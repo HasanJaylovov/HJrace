@@ -695,8 +695,14 @@ export class SimVisualFxManager {
       col[idx + 3] = a;
     }
 
-    (this.skidGeom.attributes.position as THREE.BufferAttribute).needsUpdate = true;
-    (this.skidGeom.attributes.color as THREE.BufferAttribute).needsUpdate = true;
+    // Only this segment's floats go to the GPU, not the whole ring: the renderer merges a frame's neighbouring
+    // segments into one upload, and a frame that wraps past the ring's end uploads its two ends separately
+    const posAttr = this.skidGeom.attributes.position as THREE.BufferAttribute;
+    const colAttr = this.skidGeom.attributes.color as THREE.BufferAttribute;
+    posAttr.addUpdateRange(vBase, 12);
+    posAttr.needsUpdate = true;
+    colAttr.addUpdateRange(cBase, 16);
+    colAttr.needsUpdate = true;
   }
 
   private spawnParticle(
