@@ -904,6 +904,8 @@
     "calibratePedals": "Hiệu chỉnh bàn đạp",
     "holdForLightsOut": "Giữ chân ga chờ tắt đèn xuất phát",
     "mouseSteering": "Lái bằng chuột · nhấn {key} để thoát",
+    "mouseDriving": "Lái và bàn đạp bằng chuột · nhấn {key} để thoát",
+    "mousePedalsCentre": "Đưa chuột về giữa để dùng bàn đạp",
     "keyMenu": "Menu",
     "keyCamera": "Camera",
     "keyLine": "Đường chạy",

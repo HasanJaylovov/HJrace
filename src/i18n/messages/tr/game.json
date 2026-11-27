@@ -904,6 +904,8 @@
     "calibratePedals": "Pedalları kalibre et",
     "holdForLightsOut": "Işıklar sönene kadar gaza basılı tut",
     "mouseSteering": "Fare ile direksiyon · çıkış: {key}",
+    "mouseDriving": "Fare ile direksiyon ve pedal · çıkış: {key}",
+    "mousePedalsCentre": "Pedalları kullanmak için fareyi ortaya getir",
     "keyMenu": "Menü",
     "keyCamera": "Kamera",
     "keyLine": "Çizgi",

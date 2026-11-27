@@ -904,6 +904,8 @@
     "calibratePedals": "Calibrar pedais",
     "holdForLightsOut": "Segure o acelerador até as luzes apagarem",
     "mouseSteering": "Direção com mouse · {key} para sair",
+    "mouseDriving": "Direção e pedais com mouse · {key} para sair",
+    "mousePedalsCentre": "Leve o mouse ao centro para usar os pedais",
     "keyMenu": "Menu",
     "keyCamera": "Câmera",
     "keyLine": "Linha",

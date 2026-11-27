@@ -39,7 +39,7 @@ import { CameraToast } from "./hud/CameraToast";
 import { F12026ChannelsPanel } from "./hud/F12026ChannelsPanel";
 import { MultiPageMfd } from "./hud/MultiPageMfd";
 import { useLapDeltaTracker } from "./hud/useLapDelta";
-import { HUD_GLASS, HUD_INFO, HUD_LBL, aidsActive, raceState } from "./hud/hud-format";
+import { HUD_BRAKE, HUD_GLASS, HUD_INFO, HUD_LBL, HUD_THROTTLE, HUD_YELLOW, aidsActive, raceState } from "./hud/hud-format";
 import { Badge } from "./ui/Badge";
 import { Button } from "./ui/Button";
 import { Icon } from "./ui/icons/Icon";
@@ -177,6 +177,9 @@ interface F1TelemetryHudProps extends MultiplayerPanelProps {
   /** Controller button that shows / hides the HUD (RS by default), named in the "HUD hidden" note */
   hudToggleButton?: string;
   mouseSteerEnabled?: boolean;
+  /** The mouse works the pedals too (with mouse steering), and whether they wait for the pointer at the middle */
+  mousePedalsEnabled?: boolean;
+  mousePedalsWaiting?: boolean;
   gamepadAssist?: boolean;
   /** Automatic gearbox (pause menu toggle) */
   autoGearbox?: boolean;
@@ -365,6 +368,8 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
     showLaunchHint = false,
     launchHintText: launchHintProp,
     mouseSteerEnabled = false,
+    mousePedalsEnabled = false,
+    mousePedalsWaiting = false,
     gamepadAssist = true,
     paused,
     onCycleCamera,
@@ -439,7 +444,15 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
   // The mouse-steer key as bound, named as printed on this keyboard
   useKeyLayout();
   const mouseSteerKey = keyLabel(props.displayPanel?.settings.keys.mouseSteer[0] ?? "KeyV");
-  const mouseSteerLabel = useMemo(() => tx("telemetryHud.mouseSteering", { key: mouseSteerKey }), [tx, mouseSteerKey]);
+  const mouseSteerLabel = useMemo(
+    () =>
+      mousePedalsWaiting
+        ? tx("telemetryHud.mousePedalsCentre")
+        : tx(mousePedalsEnabled ? "telemetryHud.mouseDriving" : "telemetryHud.mouseSteering", { key: mouseSteerKey }),
+    [tx, mouseSteerKey, mousePedalsEnabled, mousePedalsWaiting]
+  );
+  // The mouse pedals' gauge: throttle up from the middle, brake down, as the mouse moves
+  const mousePedal = mousePedalsEnabled ? telemetry.throttle - telemetry.brake : 0;
   // Under the virtual mirror's strip (its rect is shared with the renderer), with a little air
   // The renderer draws the mirror into this rect; the HUD frames it and starts the top-centre column under it
   const mirrorRect = props.virtualMirror && !phone && typeof window !== "undefined" ? virtualMirrorRect(uiViewportWidth(), window.innerHeight) : null;
@@ -881,26 +894,59 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
         {mouseSteerEnabled ? (
           isThirdParty ? (
             <SkinPanel cut="sm" innerClassName="flex flex-col items-center gap-1.5 px-4 py-2">
-              <span className={`text-[10px] font-bold uppercase ${skinCss.inkInfo}`}>{mouseSteerLabel}</span>
-              <span className={`relative h-2 w-44 overflow-hidden ${skinCss.bgDeep} ${skinCss.radiusSm}`}>
-                <span className={`absolute inset-y-0 left-1/2 w-px ${skinCss.fillDim}`} />
-                <span
-                  className={`absolute inset-y-0 w-2.5 -translate-x-1/2 ${skinCss.radiusSm} ${skinCss.fillInfo}`}
-                  style={{ left: `${50 + telemetry.steering * 48}%` }}
-                />
+              <span className={`text-[10px] font-bold uppercase ${mousePedalsWaiting ? skinCss.inkCaution : skinCss.inkInfo}`}>
+                {mouseSteerLabel}
+              </span>
+              <span className="flex items-center gap-2.5">
+                <span className={`relative h-2 w-44 overflow-hidden ${skinCss.bgDeep} ${skinCss.radiusSm}`}>
+                  <span className={`absolute inset-y-0 left-1/2 w-px ${skinCss.fillDim}`} />
+                  <span
+                    className={`absolute inset-y-0 w-2.5 -translate-x-1/2 ${skinCss.radiusSm} ${skinCss.fillInfo}`}
+                    style={{ left: `${50 + telemetry.steering * 48}%` }}
+                  />
+                </span>
+                {mousePedalsEnabled ? (
+                  <span className={`relative h-7 w-2 overflow-hidden ${skinCss.bgDeep} ${skinCss.radiusSm}`}>
+                    <span
+                      className={`absolute inset-x-0 bottom-1/2 h-1/2 origin-bottom ${skinCss.fillGain}`}
+                      style={{ transform: `scaleY(${Math.max(0, mousePedal)})` }}
+                    />
+                    <span
+                      className={`absolute inset-x-0 top-1/2 h-1/2 origin-top ${skinCss.fillLoss}`}
+                      style={{ transform: `scaleY(${Math.max(0, -mousePedal)})` }}
+                    />
+                    <span className={`absolute inset-x-0 top-1/2 h-px ${skinCss.fillDim}`} />
+                  </span>
+                ) : null}
               </span>
             </SkinPanel>
           ) : (
             <div className={`flex flex-col items-center gap-1.5 rounded-lc-tile px-4 py-2 ${HUD_GLASS}`}>
-              <span className={HUD_LBL} style={{ color: HUD_INFO }}>
+              <span className={HUD_LBL} style={{ color: mousePedalsWaiting ? HUD_YELLOW : HUD_INFO }}>
                 {mouseSteerLabel}
               </span>
-              <span className="relative h-2 w-44 overflow-hidden rounded-full bg-lc-titanium">
-                <span className="absolute inset-y-0 left-1/2 w-px bg-lc-chalk/40" />
-                {/* Moved by transform, so the steering dot doesn't lay out every tick */}
-                <span className="absolute inset-0" style={{ transform: `translateX(${telemetry.steering * 48}%)` }}>
-                  <span className="absolute inset-y-0 left-1/2 w-2.5 -translate-x-1/2 rounded-full" style={{ backgroundColor: HUD_INFO }} />
+              <span className="flex items-center gap-2.5">
+                <span className="relative h-2 w-44 overflow-hidden rounded-full bg-lc-titanium">
+                  <span className="absolute inset-y-0 left-1/2 w-px bg-lc-chalk/40" />
+                  {/* Moved by transform, so the steering dot doesn't lay out every tick */}
+                  <span className="absolute inset-0" style={{ transform: `translateX(${telemetry.steering * 48}%)` }}>
+                    <span className="absolute inset-y-0 left-1/2 w-2.5 -translate-x-1/2 rounded-full" style={{ backgroundColor: HUD_INFO }} />
+                  </span>
                 </span>
+                {/* The mouse pedals: throttle fills up from the middle line, brake down, scaled so nothing lays out */}
+                {mousePedalsEnabled ? (
+                  <span className="relative h-7 w-2 overflow-hidden rounded-full bg-lc-titanium">
+                    <span
+                      className="absolute inset-x-0 bottom-1/2 h-1/2 origin-bottom"
+                      style={{ backgroundColor: HUD_THROTTLE, transform: `scaleY(${Math.max(0, mousePedal)})` }}
+                    />
+                    <span
+                      className="absolute inset-x-0 top-1/2 h-1/2 origin-top"
+                      style={{ backgroundColor: HUD_BRAKE, transform: `scaleY(${Math.max(0, -mousePedal)})` }}
+                    />
+                    <span className="absolute inset-x-0 top-1/2 h-px bg-lc-chalk/40" />
+                  </span>
+                ) : null}
               </span>
             </div>
           )

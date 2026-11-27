@@ -295,6 +295,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     pauseNotice,
     seatPanel,
     boostLatch,
+    mousePedalsWaiting,
     tireCompound,
     tyreSetup,
     defaultTyreSetup,
@@ -343,6 +344,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
   const gamepadAssist = settings.gamepadAssist;
   const autoGearbox = settings.autoGearbox;
   const mouseSteerEnabled = settings.mouseSteer;
+  const mousePedalsEnabled = settings.mouseSteer && settings.mousePedals.enabled;
   const selectedLivery = useMemo(
     () => resolveLivery(settings.liveryId, settings.customLivery, carId),
     [settings.liveryId, settings.customLivery, carId]
@@ -2455,6 +2457,8 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     showRacingLine,
     isMuted: muted,
     mouseSteerEnabled,
+    mousePedalsEnabled,
+    mousePedalsWaiting,
     gamepadAssist,
     autoGearbox,
     onSetAutoGearbox: setAutoGearbox,

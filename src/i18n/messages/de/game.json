@@ -904,6 +904,8 @@
     "calibratePedals": "Pedale kalibrieren",
     "holdForLightsOut": "Gas halten bis „Lichter aus“",
     "mouseSteering": "Mauslenkung · {key} zum Beenden",
+    "mouseDriving": "Mauslenkung und -pedale · {key} zum Beenden",
+    "mousePedalsCentre": "Maus zur Mitte führen, um die Pedale zu nutzen",
     "keyMenu": "Menü",
     "keyCamera": "Kamera",
     "keyLine": "Linie",

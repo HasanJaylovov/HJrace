@@ -904,6 +904,8 @@
     "calibratePedals": "معايرة الدواسات",
     "holdForLightsOut": "اضغط مطوّلًا على التسارع حتى انطفاء الأضواء",
     "mouseSteering": "التوجيه بالفأرة · {key} للخروج",
+    "mouseDriving": "التوجيه والدواسات بالفأرة · {key} للخروج",
+    "mousePedalsCentre": "حرّك الفأرة إلى المنتصف لاستخدام الدواسات",
     "keyMenu": "القائمة",
     "keyCamera": "الكاميرا",
     "keyLine": "الخط",

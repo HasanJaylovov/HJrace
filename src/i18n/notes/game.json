@@ -420,6 +420,8 @@
   "telemetryHud.calibratePedals": "Button while driving when the wheel's pedals look uncalibrated: opens the pedal setup.",
   "telemetryHud.holdForLightsOut": "Prompt on the grid before the start lights go out.",
   "telemetryHud.mouseSteering": "Shown while steering with the mouse. {key}: the key that turns it off.",
+  "telemetryHud.mouseDriving": "Shown while steering and working the throttle and brake with the mouse. {key}: the key that turns it off.",
+  "telemetryHud.mousePedalsCentre": "Shown when the mouse pedals wait (after a pause or switching windows) for the pointer to come back to the middle of the screen.",
   "telemetryHud.keyMenu": "Key hint at the bottom of the HUD, next to the Esc key (or the controller's Menu button): opens the menu.",
   "telemetryHud.keyCamera": "Key hint: changes the camera view.",
   "telemetryHud.keyLine": "Key hint: shows or hides the racing line (the drawn ideal line).",
