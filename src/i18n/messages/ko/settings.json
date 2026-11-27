@@ -259,6 +259,18 @@
       "label": "기울기 범위",
       "off": "기울여 조향 필요"
     },
+    "touchSize": {
+      "label": "크기",
+      "hint": "페달, 조향, 주행 버튼을 함께 조절"
+    },
+    "touchInset": {
+      "label": "가장자리와의 거리",
+      "hint": "조작 버튼을 양옆에서 안쪽으로 이동"
+    },
+    "touchLift": {
+      "label": "높이",
+      "hint": "조작 버튼을 화면 위쪽으로 올림"
+    },
     "ffbEnabled": {
       "label": "포스 피드백"
     },
@@ -605,7 +617,13 @@
     "quickSetup": "빠른 설정",
     "runSetupWizard": "설정 마법사 실행",
     "runSetup": "설정 실행",
-    "touch": "터치"
+    "touch": "터치",
+    "touchPlacement": {
+      "title": "크기 및 위치",
+      "resetWhat": "터치 조작의 크기와 위치",
+      "preview": "이 화면의 터치 조작",
+      "fits": "이 화면에서는 최대 {size}까지 맞습니다"
+    }
   },
   "display": {
     "layout": {

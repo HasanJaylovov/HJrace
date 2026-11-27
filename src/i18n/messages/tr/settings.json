@@ -259,6 +259,18 @@
       "label": "Eğim aralığı",
       "off": "Eğimle direksiyon gerekir"
     },
+    "touchSize": {
+      "label": "Boyut",
+      "hint": "Pedallar, direksiyon ve sürüş tuşları birlikte"
+    },
+    "touchInset": {
+      "label": "Kenardan uzaklık",
+      "hint": "Kontrolleri yanlardan içeri taşır"
+    },
+    "touchLift": {
+      "label": "Yükseklik",
+      "hint": "Kontrolleri ekranda yukarı taşır"
+    },
     "ffbEnabled": {
       "label": "Force feedback"
     },
@@ -605,7 +617,13 @@
     "quickSetup": "Hızlı kurulum",
     "runSetupWizard": "Kurulum sihirbazını çalıştır",
     "runSetup": "Kurulumu başlat",
-    "touch": "Dokunmatik"
+    "touch": "Dokunmatik",
+    "touchPlacement": {
+      "title": "Boyut ve konum",
+      "resetWhat": "dokunmatik kontrollerin boyutu ve konumu",
+      "preview": "Bu ekranda dokunmatik kontroller",
+      "fits": "Bu ekrana en fazla {size} sığar"
+    }
   },
   "display": {
     "layout": {
