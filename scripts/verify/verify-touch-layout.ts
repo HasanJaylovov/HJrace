@@ -73,6 +73,7 @@ const round = (b: Box) => [b.x, b.y, b.w, b.h].map((v) => Math.round(v * 10) / 1
 const boxOf = (f: TouchFit, id: string, side?: string) => f.items.find((it) => it.id === id && (!side || it.side === side))?.box;
 const overlaps = (a: Box, b: Box, gap = 0) =>
   a.x < b.x + b.w + gap - 1e-6 && b.x < a.x + a.w + gap - 1e-6 && a.y < b.y + b.h + gap - 1e-6 && b.y < a.y + a.h + gap - 1e-6;
+const clearance = (a: Box, b: Box) => Math.max(b.x - (a.x + a.w), a.x - (b.x + b.w), b.y - (a.y + a.h), a.y - (b.y + b.h));
 
 // ---- 100 %, at the edges and the bottom: the boxes the overlay drew before (measured in the HUD harness)
 
@@ -95,6 +96,9 @@ const overlaps = (a: Box, b: Box, gap = 0) =>
   const portrait = fit({ width: 390, height: 844, layout: 'sliders' });
   check('portrait phone: slider ends short of the pedals (100vw - 216 px)', round(boxOf(portrait, 'steer')!) === '16,764,174,64', round(boxOf(portrait, 'steer')!));
   check('portrait phone: driving buttons wrap three to a row', round(boxOf(portrait, 'buttons')!) === '214,600,160,104', round(boxOf(portrait, 'buttons')!));
+  const small = fit({ width: 360, height: 740, layout: 'sliders', tiltNote: true });
+  const smallTilt = fit({ width: 360, height: 740, layout: 'sliders', tilt: true });
+  check('360 px portrait phone: the tilt notes stop a gap short of the pedals, as before', small.noteMaxW.left <= 360 - 216 + 4 && smallTilt.noteMaxW.centre <= 360 - 232 + 16, `${small.noteMaxW.left}, ${smallTilt.noteMaxW.centre}`);
   const notch = fit({ width: 844, height: 390, safe: NOTCH_SAFE, layout: 'sliders' });
   check('notched phone: 16 px in from the safe area, the vw sizes as before', round(boxOf(notch, 'steer')!) === '16,289,253.2,64' && round(boxOf(notch, 'pedals')!) === '550,237,184,116');
   const defaults = [phone, tablet, buttons, tilt, portrait, notch];
@@ -108,6 +112,7 @@ const SCREENS: { name: string; width: number; height: number; safe?: SafeInsets 
   { name: 'notched phone 932x430', width: 932, height: 430, safe: NOTCH_SAFE },
   { name: 'small phone 667x375', width: 667, height: 375 },
   { name: 'portrait phone 390x844', width: 390, height: 844, safe: { top: 47, right: 0, bottom: 34, left: 0 } },
+  { name: 'small portrait phone 360x740', width: 360, height: 740 },
   { name: '13" tablet 1366x1024', width: 1366, height: 1024 },
   { name: '11" tablet 1180x820', width: 1180, height: 820, safe: { top: 24, right: 0, bottom: 20, left: 0 } },
   { name: 'portrait tablet 1024x1366', width: 1024, height: 1366 },
@@ -143,19 +148,24 @@ for (const screen of SCREENS) {
                     const was = at100.items.find((a) => a.id === it.id && a.side === it.side)!.box;
                     if (overlaps(b, k, 8) && !overlaps(was, k, 8)) issues.push(`${tag}: ${it.id} over a HUD panel ${round(k)}`);
                   }
-                  if (centre && overlaps(b, centre.box, 8)) issues.push(`${tag}: ${it.id} over tilt's readout`);
+                  // Tilt's readout keeps its 8 px, or on a screen where 100 % has the pedals closer, never less than that
+                  if (centre) {
+                    const was = at100.items.find((a) => a.id === it.id && a.side === it.side)!.box;
+                    if (clearance(b, centre.box) < Math.min(8, clearance(was, centre.box)) - 1e-6) issues.push(`${tag}: ${it.id} over tilt's readout`);
+                  }
                 }
                 for (const l of controls.filter((it) => it.side === 'left')) {
                   for (const r of controls.filter((it) => it.side === 'right')) {
                     const wasL = at100.items.find((a) => a.id === l.id && a.side === 'left')!.box;
                     const wasR = at100.items.find((a) => a.id === r.id && a.side === 'right')!.box;
-                    if (overlaps(l.box, r.box, 12) && !overlaps(wasL, wasR, 12)) issues.push(`${tag}: ${l.id} into ${r.id}`);
+                    if (clearance(l.box, r.box) < Math.min(12, clearance(wasL, wasR)) - 1e-6) issues.push(`${tag}: ${l.id} into ${r.id}`);
                   }
                 }
                 if (f.scale > size + 1e-9 && size >= 1) issues.push(`${tag}: drawn bigger than asked`);
                 if (size <= 1 && f.scale !== size && !f.sizeCapped) issues.push(`${tag}: smaller size not kept`);
-                if (mode === 'note' && f.noteMaxW.left < TOUCH_NOTE_MIN) issues.push(`${tag}: no room for the tilt note`);
-                if (mode === 'tilt' && f.noteMaxW.centre < TOUCH_NOTE_MIN) issues.push(`${tag}: no room for the tilt note between the pedals`);
+                // The note keeps its least width, or what the 100 % layout gave it on a screen too narrow for that
+                if (mode === 'note' && f.noteMaxW.left < Math.min(TOUCH_NOTE_MIN, at100.noteMaxW.left)) issues.push(`${tag}: no room for the tilt note`);
+                if (mode === 'tilt' && f.noteMaxW.centre < Math.min(TOUCH_NOTE_MIN, at100.noteMaxW.centre)) issues.push(`${tag}: no room for the tilt note between the pedals`);
               }
             }
           }
@@ -189,7 +199,8 @@ console.log(`      (${placements} placements)`);
 
 // ---- What the sizes give
 
-for (const screen of [SCREENS[4], SCREENS[5]]) {
+const screenNamed = (name: string) => SCREENS.find((sc) => sc.name.startsWith(name))!;
+for (const screen of [screenNamed('13"'), screenNamed('11"')]) {
   const sizes = (['sliders', 'buttons'] as const).flatMap((layout) =>
     [false, true].map((tilt) => fit({ ...screen, layout, tilt, size: TOUCH_SIZE_MAX, inset: 1, lift: 1 })),
   );
@@ -210,7 +221,7 @@ for (const screen of [SCREENS[4], SCREENS[5]]) {
 
 // ---- Distance from edge and height: as far as they go, and no further
 
-for (const screen of [SCREENS[0], SCREENS[4], SCREENS[5]]) {
+for (const screen of [screenNamed('phone 844'), screenNamed('13"'), screenNamed('11"')]) {
   const c: Case = { ...screen, layout: 'sliders', size: 1.2 };
   const full = fit({ ...c, inset: 1, lift: 1 });
   const input = inputOf(c);

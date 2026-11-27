@@ -186,8 +186,8 @@ export function touchClusters(m: TouchMetrics, o: TouchLayoutOptions): TouchClus
       left: stack({ id: "brake", x: 0, y: 0, w: pedalW, h: pedalH }, buttonRow(m, o.slots.left, false)),
       right: stack({ id: "throttle", x: 0, y: 0, w: pedalW, h: pedalH }, buttonRow(m, o.slots.right, true)),
       // The readout's tick reaches 4 px either side of its 4 px bar at 18 px up; the note (asking, tap for tilt) is
-      // 32 px tall from the same line
-      centre: { w: Math.max(m.meterW, TOUCH_NOTE_MIN), bottom: 14, h: NOTE_H + 4 },
+      // 32 px tall from the same line, and keeps a cluster's gap from the pedals at its narrowest
+      centre: { w: Math.max(m.meterW, TOUCH_NOTE_MIN + 2 * (CLUSTER_GAP - KEEP_GAP)), bottom: 14, h: NOTE_H + 4 },
     };
   }
   const steer: ClusterItem = buttons
@@ -278,6 +278,8 @@ export interface TouchFit {
 
 const overlaps = (a: Box, b: Box, gap: number) =>
   a.x < b.x + b.w + gap && b.x < a.x + a.w + gap && a.y < b.y + b.h + gap && b.y < a.y + a.h + gap;
+/** How far apart two boxes are along the clearer axis (px); negative where they overlap */
+const clearance = (a: Box, b: Box) => Math.max(b.x - (a.x + a.w), a.x - (b.x + b.w), b.y - (a.y + a.h), a.y - (b.y + b.h));
 
 interface Frame {
   W: number;
@@ -311,7 +313,12 @@ function centreBox(clusters: TouchClusters, f: Frame): Box | null {
 /** One rule a placement keeps: a control clear of something (the other cluster, a HUD panel, the screen's top) */
 type Rule = (items: PlacedItem[]) => boolean;
 
-function rules(clusters: TouchClusters, f: Frame, keepOuts: Box[]): Rule[] {
+/**
+ * The rules, against the 100 % layout (`base`). The overlay's own pieces (the two clusters, tilt's readout) keep their
+ * gap, or on a screen where the 100 % layout has them closer, never come closer than that. A HUD panel the 100 %
+ * layout already covers (a third-party layout drawn round the old pads) is no rule at all, so it holds nothing back.
+ */
+function rules(clusters: TouchClusters, f: Frame, keepOuts: Box[], base: PlacedItem[]): Rule[] {
   const n = clusters.left.length + clusters.right.length;
   const out: Rule[] = [];
   const centre = centreBox(clusters, f);
@@ -319,10 +326,15 @@ function rules(clusters: TouchClusters, f: Frame, keepOuts: Box[]): Rule[] {
     // Inside the frame, a gap short of its top (the sides and bottom only ever move away from the edges)
     out.push((items) => items[i].box.y >= KEEP_GAP);
     for (let j = i + 1; j < n; j++) {
-      out.push((items) => items[i].side === items[j].side || !overlaps(items[i].box, items[j].box, CLUSTER_GAP));
+      if (base[i].side === base[j].side) continue;
+      const need = Math.min(CLUSTER_GAP, clearance(base[i].box, base[j].box)) - 1e-6;
+      out.push((items) => clearance(items[i].box, items[j].box) >= need);
     }
     for (const k of keepOuts) out.push((items) => !overlaps(items[i].box, k, KEEP_GAP));
-    if (centre) out.push((items) => !overlaps(items[i].box, centre, KEEP_GAP));
+    if (centre) {
+      const need = Math.min(KEEP_GAP, clearance(base[i].box, centre)) - 1e-6;
+      out.push((items) => clearance(items[i].box, centre) >= need);
+    }
   }
   return out;
 }
@@ -354,10 +366,9 @@ function freeSpan(items: PlacedItem[], keepOuts: Box[], f: Frame, y: number, h: 
 export function fitTouchLayout(input: TouchFitInput): TouchFit {
   const f: Frame = { W: input.width - input.safe.left - input.safe.right, H: input.height - input.safe.top - input.safe.bottom };
   const { clusters, keepOuts } = input;
-  const all = rules(clusters, f, keepOuts);
-  // What today's layout already breaks (a panel under it, a phone too narrow for both clusters) is no rule here
+  // What today's layout already breaks (a panel under it) is no rule here
   const base = place(clusters, f, 1, 0, 0);
-  const kept = all.filter((r) => r(base));
+  const kept = rules(clusters, f, keepOuts, base).filter((r) => r(base));
   const fits = (s: number, inset: number, lift: number) => {
     const items = place(clusters, f, s, inset, lift);
     return kept.every((r) => r(items));
@@ -391,9 +402,11 @@ export function fitTouchLayout(input: TouchFitInput): TouchFit {
   if (centre) items.push({ id: "centre", side: "centre", box: centre, scale: 1 });
 
   const note = items.find((it) => it.id === "note");
+  // The room the note has, a cluster gap short of the pedals; TOUCH_NOTE_MIN or more wherever the 100 % layout gave it
+  // that (a 360 px portrait phone gives it less, and the note cuts its words shorter)
   const noteMaxW = {
-    left: note ? Math.max(TOUCH_NOTE_MIN, Math.floor(freeSpan(items, keepOuts, f, note.box.y, note.box.h, { x: note.box.x }) / note.scale)) : 0,
-    centre: centre ? Math.max(TOUCH_NOTE_MIN, Math.floor(freeSpan(items, keepOuts, f, centre.y, centre.h, "centre"))) : 0,
+    left: note ? Math.max(0, Math.floor(freeSpan(items, keepOuts, f, note.box.y, note.box.h, { x: note.box.x }) / note.scale)) : 0,
+    centre: centre ? Math.max(0, Math.floor(freeSpan(items, keepOuts, f, centre.y, centre.h, "centre"))) : 0,
   };
   return { scale, sizeCapped: Math.abs(scale - asked) > 1e-6, inset, lift, insetMax, liftMax, items, frame: f, noteMaxW };
 }
