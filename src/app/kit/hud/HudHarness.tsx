@@ -262,7 +262,7 @@ function Harness({ query, onChange }: { query: HarnessQuery; onChange: (q: Parti
             revRange={revRangeOf(fixture.t)}
             scale={zoom * query.size}
             trackCode="RWA"
-            mfd={phone ? undefined : mfd}
+            mfd={phone || query.touch ? undefined : mfd}
             ffb={query.ffb ? <FfbMeter force={0.34} clipping={false} peak={0.78} /> : null}
             lapInvalid={false}
             towerGaps="interval"
