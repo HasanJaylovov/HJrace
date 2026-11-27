@@ -18,9 +18,11 @@ import {
   AERIAL_PERSPECTIVE_REVERSED_DEPTH_PATCHES,
   cloudDriftVelocity,
   CLOUDS_COMPOSITE_PATCHES,
+  CLOUDS_COMPOSITE_REVERSED_DEPTH_PATCHES,
   CLOUDS_REVERSED_DEPTH_PATCHES,
   createSpatiotemporalNoise,
   cubeSphereUv,
+  patchCloudsComposite,
   sceneToECEFMatrix,
   SKY_FRAGMENT_PATCHES,
   SKY_VERTEX_REVERSED_DEPTH_PATCHES,
@@ -47,6 +49,9 @@ function check(name: string, cond: boolean, detail = ''): void {
   console.log(`  ok  ${name}${detail ? `  (${detail})` : ''}`);
 }
 const count = (source: string, anchor: string) => source.split(anchor).length - 1;
+/** A source with each patch applied in turn, as patchShader does (every anchor is checked to occur once first) */
+const patchAll = (source: string, patches: readonly (readonly [string, string])[]) =>
+  patches.reduce((out, [anchorText, replacement]) => out.split(anchorText).join(replacement), source);
 const DEG = 180 / Math.PI;
 
 // --- The scene on the globe ---------------------------------------------------------------------------------------
@@ -97,7 +102,53 @@ check('clouds pass is the one scene-depth reader', count(cloudsFragment, 'depthB
   count(clouds.shadowPass.currentMaterial.fragmentShader, 'depthBuffer') === 0);
 const composite = clouds.getFragmentShader();
 for (const [anchorText] of CLOUDS_COMPOSITE_PATCHES) check(`clouds composite anchor once: ${anchorText.slice(0, 48)}`, count(composite, anchorText) === 1);
+const patchedComposite = patchAll(composite, CLOUDS_COMPOSITE_PATCHES);
+for (const [anchorText] of CLOUDS_COMPOSITE_REVERSED_DEPTH_PATCHES) {
+  check(`clouds composite depth anchor once: ${anchorText.slice(0, 48)}`, count(patchedComposite, anchorText) === 1);
+}
 clouds.dispose();
+
+// Issue #245: the composite depth-tests the clouds against the scene, in both depth conventions, on a real CloudsEffect,
+// with every uniform the patch names wired to the clouds pass's own
+for (const reversed of [false, true]) {
+  const label = reversed ? 'reversed depth' : 'standard depth';
+  const effect = new CloudsEffect();
+  const own = patchCloudsComposite(effect, reversed);
+  const fs = effect.getFragmentShader();
+  const sky = reversed ? 'cloudsSceneDepth > 1e-7' : 'cloudsSceneDepth < 1.0 - 1e-7';
+  const viewZ = reversed
+    ? '(cloudsCameraNear - cloudsCameraFar) * cloudsSceneDepth - cloudsCameraNear'
+    : '(cloudsCameraFar - cloudsCameraNear) * cloudsSceneDepth - cloudsCameraFar';
+  check(`composite depth test, ${label}`, count(fs, sky) === 1 && count(fs, viewZ) === 1 &&
+    count(fs, 'texture(depthBuffer, uv)') === 1 &&
+    count(fs, 'clouds *= min(1.0, cloudsMaxAlpha / max(clouds.a, 1e-6));') === 1);
+  // The clipped clouds are what gets drawn: the test sits between the buffer's read and the blend that uses it
+  const gate = fs.indexOf('clouds *= min(1.0');
+  check(`composite clips before it blends, ${label}`, fs.indexOf('vec4 clouds = texture(cloudsBuffer, uv);') < gate &&
+    gate < fs.indexOf('outputColor.rgb = inputColor.rgb * (1.0 - clouds.a) + cloudsColor;') &&
+    gate < fs.indexOf('outputColor.a = inputColor.a * (1.0 - clouds.a) + clouds.a;'));
+  const map = effect.uniforms as unknown as Map<string, THREE.Uniform>;
+  const declared = [...fs.matchAll(/uniform\s+\w+\s+(clouds\w+);/g)].map((m) => m[1]);
+  const unset = declared.filter((name) => !(map.get(name) instanceof THREE.Uniform));
+  check(`composite uniforms all set, ${label}`, declared.length >= 14 && unset.length === 0, unset.join(', '));
+  const pass = effect.cloudsPass.currentMaterial.uniforms as unknown as Record<string, THREE.Uniform>;
+  const shared: Record<string, string> = {
+    cloudsInverseProjection: 'inverseProjectionMatrix',
+    cloudsInverseView: 'inverseViewMatrix',
+    cloudsCameraNear: 'cameraNear',
+    cloudsCameraFar: 'cameraFar',
+    cloudsCameraHeight: 'cameraHeight',
+    cloudsCoverage: 'coverage',
+    cloudsHazeDensityScale: 'hazeDensityScale',
+    cloudsHazeExponent: 'hazeExponent',
+  };
+  check(`composite shares the clouds pass's camera and haze uniforms, ${label}`,
+    Object.entries(shared).every(([name, source]) => pass[source] instanceof THREE.Uniform && map.get(name) === pass[source]));
+  check(`composite base altitude is its own uniform, ${label}`, map.get('cloudsBaseAltitude') === own.cloudsBaseAltitude);
+  effect.coverage = 0.37;
+  check(`composite sees the clouds' coverage, ${label}`, map.get('cloudsCoverage')?.value === 0.37);
+  effect.dispose();
+}
 
 const aerial = new AerialPerspectiveEffect(undefined, { sunLight: false, skyLight: false, sky: false, transmittance: true, inscatter: true });
 const aerialFragment = aerial.getFragmentShader();
