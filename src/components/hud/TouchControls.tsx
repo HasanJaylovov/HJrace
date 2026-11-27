@@ -20,7 +20,7 @@ import {
   type PlacedItem,
   type TouchFit,
 } from "@/lib/input/touch-layout";
-import { useTouchFrame } from "./touch-frame";
+import { hudPanelsKey, rememberHudPanels, useTouchFrame } from "./touch-frame";
 import { Icon } from "@/components/ui/icons/Icon";
 import { HUD_BRAKE, HUD_GAIN, HUD_INFO, HUD_THROTTLE, HUD_VOID, HUD_VOLT, HUD_WHITE } from "./hud-format";
 import { useHudMode } from "./hud-mode";
@@ -661,8 +661,11 @@ export interface TouchControlsProps {
   /** How far the clusters move in from the sides and up from the bottom, as shares of the room they have (0..1) */
   inset?: number;
   lift?: number;
-  /** The Phone HUD's scale while it is up, whose panels the controls keep clear of; null under a third-party layout */
-  hudScale?: number | null;
+  /** The HUD's layout and size (with the big-screen zoom), for the panels the controls keep clear of */
+  hudLayout?: string;
+  hudScale?: number;
+  /** The Phone HUD is up: its panels are known by rule (touch-layout.ts); any other layout's are read off the page */
+  phoneHud?: boolean;
 }
 
 /** A HUD panel's visible extent: its shown children, as the layout editor frames it (a column can outgrow its panels) */
@@ -755,7 +758,9 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
   size = DEFAULT_TOUCH_SETTINGS.size,
   inset = DEFAULT_TOUCH_SETTINGS.inset,
   lift = DEFAULT_TOUCH_SETTINGS.lift,
-  hudScale = null,
+  hudLayout = "",
+  hudScale = 1,
+  phoneHud = false,
   car,
 }) => {
   const [vis, setVis] = useState<Visual>(ZERO_VISUAL);
@@ -1070,13 +1075,15 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
       }),
     [m, layout, tilt, tiltFallback, autoGearbox, hasErs, hasAero, lamps],
   );
-  const frameKey = `${screen.width}x${screen.height}:${screen.safe.top},${screen.safe.right},${screen.safe.bottom},${screen.safe.left}:${hudScale}`;
-  const seenPanels = useHudPanels(rootRef, !suspended, frameKey);
-  const phoneHud = useMemo(
-    () => (hudScale === null ? NO_BOXES : phoneHudKeepOuts(screen.width, screen.height, screen.safe, hudScale)),
-    [screen, hudScale],
+  const panelsKey = hudPanelsKey(screen, hudLayout, hudScale);
+  const seenPanels = useHudPanels(rootRef, !suspended, panelsKey);
+  // Kept for the Settings preview, which draws the same panels while the drive is paused
+  useEffect(() => rememberHudPanels(panelsKey, seenPanels), [panelsKey, seenPanels]);
+  const ruledPanels = useMemo(
+    () => (phoneHud ? phoneHudKeepOuts(screen.width, screen.height, screen.safe, hudScale) : NO_BOXES),
+    [screen, phoneHud, hudScale],
   );
-  const keepOuts = useMemo(() => [TOUCH_CHROME, ...phoneHud, ...seenPanels], [phoneHud, seenPanels]);
+  const keepOuts = useMemo(() => [TOUCH_CHROME, ...ruledPanels, ...seenPanels], [ruledPanels, seenPanels]);
   // A panel first seen mid-drive moves the controls only if it would sit over them
   const lastFit = useRef<{ key: unknown[]; keepOuts: Box[]; fit: TouchFit } | null>(null);
   const fit = useMemo(() => {

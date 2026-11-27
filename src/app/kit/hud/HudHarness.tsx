@@ -299,7 +299,9 @@ function Harness({ query, onChange }: { query: HarnessQuery; onChange: (q: Parti
           size={query.touch.size}
           inset={query.touch.inset}
           lift={query.touch.lift}
-          hudScale={phone ? zoom * query.size : null}
+          hudLayout={query.style}
+          hudScale={zoom * query.size}
+          phoneHud={phone}
           car={touchCar(query.touch)}
         />
       ) : null}

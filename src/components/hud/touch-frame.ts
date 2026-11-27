@@ -1,7 +1,7 @@
 "use client";
 
 import { useLayoutEffect, useState, type RefObject } from "react";
-import type { SafeInsets } from "@/lib/input/touch-layout";
+import type { Box, SafeInsets } from "@/lib/input/touch-layout";
 
 /**
  * The window and the safe area the touch controls are laid out in (touch-layout.ts), read from a `.lc-safe-frame`
@@ -51,4 +51,22 @@ export function useTouchFrame(ref: RefObject<HTMLElement | null>): TouchFrame {
     };
   }, [ref]);
   return frame;
+}
+
+/**
+ * Which screen and HUD a set of panels was seen on: the window, its safe area, the HUD layout and its size. The Settings
+ * preview draws the panels the overlay last saw only when it is looking at the same.
+ */
+export const hudPanelsKey = (frame: TouchFrame, layout: string, hudScale: number) =>
+  `${frame.width}x${frame.height}:${frame.safe.top},${frame.safe.right},${frame.safe.bottom},${frame.safe.left}:${layout}@${hudScale}`;
+
+let lastPanels: { key: string; boxes: Box[] } | null = null;
+
+/** The HUD panels the touch overlay kept clear of last, read by the Settings preview while the drive is paused */
+export function rememberHudPanels(key: string, boxes: Box[]): void {
+  lastPanels = { key, boxes };
+}
+
+export function rememberedHudPanels(key: string): Box[] {
+  return lastPanels?.key === key ? lastPanels.boxes : [];
 }

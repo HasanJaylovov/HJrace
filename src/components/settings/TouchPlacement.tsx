@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import { useTranslations } from "use-intl/react";
 import { HUD_BRAKE, HUD_THROTTLE } from "@/components/hud/hud-format";
 import { usePhoneLayout } from "@/components/hud/styles/PhoneHud";
-import { useTouchFrame } from "@/components/hud/touch-frame";
+import { hudPanelsKey, rememberedHudPanels, useTouchFrame } from "@/components/hud/touch-frame";
 import {
   TOUCH_CHROME,
   fitTouchLayout,
@@ -71,9 +71,14 @@ export function TouchPlacement() {
     const m = touchMetrics(screen.width, screen.height);
     const slots = touchButtonSlots({ autoGearbox, hasErs: true, hasAero: true, headlights: true }, tilt);
     const clusters = touchClusters(m, { layout: touch.layout, tilt, tiltNote: false, slots });
-    // The Phone HUD is what the touch controls drive under, but a third-party layout on a tablet keeps its own
+    // The Phone HUD is what the touch controls drive under, but a third-party layout on a tablet keeps its own: its
+    // panels are the ones the overlay saw on this screen with this layout (from the pause menu), if it has
+    const hudScale = hud.scale * zoom;
     const phoneHud = showsPhoneHud(hud.preset, { phone: phoneSized, touchControls: true });
-    const panels = phoneHud ? phoneHudKeepOuts(screen.width, screen.height, screen.safe, hud.scale * zoom) : [];
+    const panels = [
+      ...(phoneHud ? phoneHudKeepOuts(screen.width, screen.height, screen.safe, hudScale) : []),
+      ...rememberedHudPanels(hudPanelsKey(screen, hud.preset, hudScale)),
+    ];
     const fit = fitTouchLayout({
       width: screen.width,
       height: screen.height,

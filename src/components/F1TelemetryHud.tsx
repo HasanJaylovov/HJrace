@@ -1044,7 +1044,7 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
 
       {props.touchControls && touchCar ? (
         <div className="pointer-events-auto">
-          <TouchControls {...props.touchControls} car={touchCar} hudScale={phone ? scale : null} />
+          <TouchControls {...props.touchControls} car={touchCar} hudLayout={preset} hudScale={scale} phoneHud={phone} />
         </div>
       ) : null}
 
