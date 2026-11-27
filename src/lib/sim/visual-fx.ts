@@ -819,10 +819,21 @@ export class SimVisualFxManager {
     this.particleMesh.count = this.activeParticles;
     this.particleMesh.visible = this.activeParticles > 0;
     if (this.activeParticles > 0) {
-      this.particleMesh.instanceMatrix.needsUpdate = true;
+      // Only the live slots (packed at the front) go to the GPU, not the whole pool: the rest are not drawn
+      const n = this.activeParticles;
+      const matrices = this.particleMesh.instanceMatrix;
+      matrices.clearUpdateRanges();
+      matrices.addUpdateRange(0, n * 16);
+      matrices.needsUpdate = true;
+      this.puffAttr.clearUpdateRanges();
+      this.puffAttr.addUpdateRange(0, n * 2);
       this.puffAttr.needsUpdate = true;
       if (this.particleColorDirty && this.particleMesh.instanceColor) {
-        this.particleMesh.instanceColor.needsUpdate = true;
+        // A slot's colour is set whenever a particle comes to it (spawned or moved down), so only live slots need it
+        const colors = this.particleMesh.instanceColor;
+        colors.clearUpdateRanges();
+        colors.addUpdateRange(0, n * 3);
+        colors.needsUpdate = true;
         this.particleColorDirty = false;
       }
     }
