@@ -1,0 +1,268 @@
+/**
+ * Headless checks of the touch controls' layout (src/lib/input/touch-layout.ts, issue #228): at 100 %, at the edges
+ * and at the bottom every control lands where the overlay drew it before the size settings; from the smallest size to
+ * the largest, at any distance from the edge and any height, on phones and tablets either way up (with a notch's safe
+ * area too), nothing overlaps the other cluster, the Phone HUD's panels, the overlay's own buttons or tilt's readout;
+ * a 13-inch and an 11-inch tablet get the full 150 % with every driving button an F1 car shows; the distance and
+ * height run as far as they can and no further; and the three settings are saved, clamped and kept on the device.
+ *
+ *   node scripts/verify/run-verify.mjs touch-layout
+ */
+import {
+  TOUCH_CHROME,
+  TOUCH_NOTE_MIN,
+  fitTouchLayout,
+  phoneHudKeepOuts,
+  touchButtonSlots,
+  touchClusters,
+  touchMetrics,
+  type Box,
+  type SafeInsets,
+  type TouchCarButtons,
+  type TouchFit,
+  type TouchFitInput,
+} from '../../src/lib/input/touch-layout';
+import {
+  DEFAULT_PLAYER_SETTINGS,
+  DEFAULT_TOUCH_SETTINGS,
+  TOUCH_SIZE_MAX,
+  TOUCH_SIZE_MIN,
+  parsePlayerSettings,
+  type TouchLayout,
+} from '../../src/lib/settings/player-settings';
+import { SETTINGS_SPLIT } from '../../src/lib/account/save-model';
+
+const failures: string[] = [];
+const check = (name: string, ok: boolean, detail = '') => {
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name.padEnd(72)} ${detail}`);
+  if (!ok) failures.push(name);
+};
+
+const NO_SAFE: SafeInsets = { top: 0, right: 0, bottom: 0, left: 0 };
+/** A notched phone on its side: the notch's side and the far side both kept clear, the home indicator under */
+const NOTCH_SAFE: SafeInsets = { top: 0, right: 47, bottom: 21, left: 47 };
+const F1: TouchCarButtons = { autoGearbox: false, hasErs: true, hasAero: true, headlights: true };
+const PLAIN: TouchCarButtons = { autoGearbox: true, hasErs: false, hasAero: false, headlights: false };
+
+interface Case {
+  width: number;
+  height: number;
+  safe?: SafeInsets;
+  layout: TouchLayout;
+  tilt?: boolean;
+  tiltNote?: boolean;
+  car?: TouchCarButtons;
+  hudScale?: number | null;
+  size?: number;
+  inset?: number;
+  lift?: number;
+}
+
+function inputOf(c: Case): TouchFitInput {
+  const safe = c.safe ?? NO_SAFE;
+  const tilt = Boolean(c.tilt);
+  const m = touchMetrics(c.width, c.height);
+  const clusters = touchClusters(m, { layout: c.layout, tilt, tiltNote: Boolean(c.tiltNote), slots: touchButtonSlots(c.car ?? F1, tilt) });
+  const hudScale = c.hudScale === undefined ? 1 : c.hudScale;
+  const keepOuts = [TOUCH_CHROME, ...(hudScale === null ? [] : phoneHudKeepOuts(c.width, c.height, safe, hudScale))];
+  return { width: c.width, height: c.height, safe, clusters, keepOuts, size: c.size ?? 1, inset: c.inset ?? 0, lift: c.lift ?? 0 };
+}
+const fit = (c: Case) => fitTouchLayout(inputOf(c));
+
+const round = (b: Box) => [b.x, b.y, b.w, b.h].map((v) => Math.round(v * 10) / 10).join(',');
+const boxOf = (f: TouchFit, id: string, side?: string) => f.items.find((it) => it.id === id && (!side || it.side === side))?.box;
+const overlaps = (a: Box, b: Box, gap = 0) =>
+  a.x < b.x + b.w + gap - 1e-6 && b.x < a.x + a.w + gap - 1e-6 && a.y < b.y + b.h + gap - 1e-6 && b.y < a.y + a.h + gap - 1e-6;
+
+// ---- 100 %, at the edges and the bottom: the boxes the overlay drew before (measured in the HUD harness)
+
+{
+  const phone = fit({ width: 844, height: 390, layout: 'sliders' });
+  check('phone, sliders: steering slider where it was', round(boxOf(phone, 'steer')!) === '16,310,253.2,64', round(boxOf(phone, 'steer')!));
+  check('phone, sliders: brake and throttle where they were', round(boxOf(phone, 'pedals')!) === '644,258,184,116', round(boxOf(phone, 'pedals')!));
+  check('phone, sliders: six driving buttons where they were', round(boxOf(phone, 'buttons')!) === '500,202,328,48', round(boxOf(phone, 'buttons')!));
+  const tablet = fit({ width: 1366, height: 1024, layout: 'sliders' });
+  check('13" tablet, sliders: steering slider where it was', round(boxOf(tablet, 'steer')!) === '16,928,400,80', round(boxOf(tablet, 'steer')!));
+  check('13" tablet, sliders: pedals where they were', round(boxOf(tablet, 'pedals')!) === '1138,858,212,150', round(boxOf(tablet, 'pedals')!));
+  check('13" tablet, sliders: driving buttons where they were', round(boxOf(tablet, 'buttons')!) === '998,794,352,52', round(boxOf(tablet, 'buttons')!));
+  const buttons = fit({ width: 1180, height: 820, layout: 'buttons' });
+  check('11" tablet, buttons: steering buttons where they were', round(boxOf(buttons, 'steer')!) === '16,716,204,88', round(boxOf(buttons, 'steer')!));
+  check('11" tablet, buttons: pedal buttons where they were', round(boxOf(buttons, 'pedals')!) === '960,676,204,128', round(boxOf(buttons, 'pedals')!));
+  const tilt = fit({ width: 844, height: 390, layout: 'sliders', tilt: true });
+  check('phone, tilt: brake bottom left, shift down over it', round(boxOf(tilt, 'brake')!) === '16,258,88,116' && round(boxOf(tilt, 'buttons', 'left')!) === '16,202,48,48');
+  check('phone, tilt: throttle bottom right, five buttons over it', round(boxOf(tilt, 'throttle')!) === '740,258,88,116' && round(boxOf(tilt, 'buttons', 'right')!) === '556,202,272,48');
+  check('phone, tilt: the note between the pedals as wide as before (100vw - 232 px)', tilt.noteMaxW.centre === 844 - 232, String(tilt.noteMaxW.centre));
+  const portrait = fit({ width: 390, height: 844, layout: 'sliders' });
+  check('portrait phone: slider ends short of the pedals (100vw - 216 px)', round(boxOf(portrait, 'steer')!) === '16,764,174,64', round(boxOf(portrait, 'steer')!));
+  check('portrait phone: driving buttons wrap three to a row', round(boxOf(portrait, 'buttons')!) === '214,600,160,104', round(boxOf(portrait, 'buttons')!));
+  const notch = fit({ width: 844, height: 390, safe: NOTCH_SAFE, layout: 'sliders' });
+  check('notched phone: 16 px in from the safe area, the vw sizes as before', round(boxOf(notch, 'steer')!) === '16,289,253.2,64' && round(boxOf(notch, 'pedals')!) === '550,237,184,116');
+  const defaults = [phone, tablet, buttons, tilt, portrait, notch];
+  check('defaults: drawn at 100 %, no distance from the edge, no height', defaults.every((f) => f.scale === 1 && f.inset === 0 && f.lift === 0 && !f.sizeCapped));
+}
+
+// ---- Every size, distance and height: nothing overlaps
+
+const SCREENS: { name: string; width: number; height: number; safe?: SafeInsets }[] = [
+  { name: 'phone 844x390', width: 844, height: 390 },
+  { name: 'notched phone 932x430', width: 932, height: 430, safe: NOTCH_SAFE },
+  { name: 'small phone 667x375', width: 667, height: 375 },
+  { name: 'portrait phone 390x844', width: 390, height: 844, safe: { top: 47, right: 0, bottom: 34, left: 0 } },
+  { name: '13" tablet 1366x1024', width: 1366, height: 1024 },
+  { name: '11" tablet 1180x820', width: 1180, height: 820, safe: { top: 24, right: 0, bottom: 20, left: 0 } },
+  { name: 'portrait tablet 1024x1366', width: 1024, height: 1366 },
+];
+const SIZES = [TOUCH_SIZE_MIN, 0.85, 1, 1.2, 1.35, TOUCH_SIZE_MAX];
+const SHARES = [0, 0.5, 1];
+
+let placements = 0;
+for (const screen of SCREENS) {
+  const issues: string[] = [];
+  for (const layout of ['sliders', 'buttons'] as const) {
+    for (const mode of ['plain', 'tilt', 'note'] as const) {
+      for (const car of [F1, PLAIN]) {
+        for (const hudScale of [1, 1.25, null]) {
+          const base: Case = { ...screen, layout, tilt: mode === 'tilt', tiltNote: mode === 'note', car, hudScale };
+          const input = inputOf(base);
+          const at100 = fitTouchLayout(input);
+          for (const size of SIZES) {
+            for (const inset of SHARES) {
+              for (const lift of SHARES) {
+                const f = fitTouchLayout({ ...input, size, inset, lift });
+                placements++;
+                const tag = `${layout}/${mode}/${car === F1 ? 'f1' : 'plain'}/hud ${hudScale}/size ${size} inset ${inset} lift ${lift}`;
+                const frameW = screen.width - input.safe.left - input.safe.right;
+                const frameH = screen.height - input.safe.top - input.safe.bottom;
+                const controls = f.items.filter((it) => it.side !== 'centre');
+                const centre = f.items.find((it) => it.side === 'centre');
+                for (const it of controls) {
+                  const b = it.box;
+                  if (b.x < 16 - 1e-6 || b.x + b.w > frameW - 16 + 1e-6 || b.y < 8 - 1e-6 || b.y + b.h > frameH - 16 + 1e-6) issues.push(`${tag}: ${it.id} off the screen`);
+                  // Only what the 100 % layout already touched may touch at another size
+                  for (const k of input.keepOuts) {
+                    const was = at100.items.find((a) => a.id === it.id && a.side === it.side)!.box;
+                    if (overlaps(b, k, 8) && !overlaps(was, k, 8)) issues.push(`${tag}: ${it.id} over a HUD panel ${round(k)}`);
+                  }
+                  if (centre && overlaps(b, centre.box, 8)) issues.push(`${tag}: ${it.id} over tilt's readout`);
+                }
+                for (const l of controls.filter((it) => it.side === 'left')) {
+                  for (const r of controls.filter((it) => it.side === 'right')) {
+                    const wasL = at100.items.find((a) => a.id === l.id && a.side === 'left')!.box;
+                    const wasR = at100.items.find((a) => a.id === r.id && a.side === 'right')!.box;
+                    if (overlaps(l.box, r.box, 12) && !overlaps(wasL, wasR, 12)) issues.push(`${tag}: ${l.id} into ${r.id}`);
+                  }
+                }
+                if (f.scale > size + 1e-9 && size >= 1) issues.push(`${tag}: drawn bigger than asked`);
+                if (size <= 1 && f.scale !== size && !f.sizeCapped) issues.push(`${tag}: smaller size not kept`);
+                if (mode === 'note' && f.noteMaxW.left < TOUCH_NOTE_MIN) issues.push(`${tag}: no room for the tilt note`);
+                if (mode === 'tilt' && f.noteMaxW.centre < TOUCH_NOTE_MIN) issues.push(`${tag}: no room for the tilt note between the pedals`);
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+  check(`${screen.name}: nothing overlaps at any size, distance or height`, issues.length === 0, issues.slice(0, 3).join(' | '));
+}
+console.log(`      (${placements} placements)`);
+
+// ---- What the sizes give
+
+for (const screen of [SCREENS[4], SCREENS[5]]) {
+  const sizes = (['sliders', 'buttons'] as const).flatMap((layout) =>
+    [false, true].map((tilt) => fit({ ...screen, layout, tilt, size: TOUCH_SIZE_MAX, inset: 1, lift: 1 })),
+  );
+  check(`${screen.name}: the full 150 % with every F1 button, moved fully in and up`, sizes.every((f) => f.scale === TOUCH_SIZE_MAX), sizes.map((f) => f.scale).join(','));
+  const lifted = fit({ ...screen, layout: 'sliders', size: TOUCH_SIZE_MAX, lift: 1 });
+  check(`${screen.name}: at 150 % the pedals still rise a third of the screen or more`, lifted.lift >= screen.height / 3, `${lifted.lift} px`);
+}
+{
+  const phone = fit({ width: 844, height: 390, layout: 'sliders', size: TOUCH_SIZE_MAX, car: PLAIN });
+  check('phone, a car with one driving button: the full 150 %', phone.scale === TOUCH_SIZE_MAX, String(phone.scale));
+  const f1 = fit({ width: 844, height: 390, layout: 'sliders', size: TOUCH_SIZE_MAX });
+  check('phone, an F1 car: as big as fits under race control\'s notices, said so', f1.sizeCapped && f1.scale > 1.2 && f1.scale < TOUCH_SIZE_MAX, String(f1.scale));
+  const small = fit({ width: 844, height: 390, layout: 'sliders', size: TOUCH_SIZE_MIN });
+  check('phone: 70 % is always 70 %', small.scale === TOUCH_SIZE_MIN && !small.sizeCapped);
+  const portrait = fit({ width: 390, height: 844, layout: 'sliders', size: TOUCH_SIZE_MAX });
+  check('portrait phone: no bigger than the width allows', portrait.sizeCapped && portrait.scale < 1.05, String(portrait.scale));
+}
+
+// ---- Distance from edge and height: as far as they go, and no further
+
+for (const screen of [SCREENS[0], SCREENS[4], SCREENS[5]]) {
+  const c: Case = { ...screen, layout: 'sliders', size: 1.2 };
+  const full = fit({ ...c, inset: 1, lift: 1 });
+  const input = inputOf(c);
+  // One px further up, or in, runs a control into something
+  const blocked = (dx: number, dy: number) => {
+    const moved = full.items
+      .filter((it) => it.side !== 'centre')
+      .map((it) => ({ ...it, box: { ...it.box, x: it.box.x + (it.side === 'left' ? dx : -dx), y: it.box.y + dy } }));
+    return moved.some(
+      (it) =>
+        it.box.y < 8 ||
+        input.keepOuts.some((k) => overlaps(it.box, k, 8)) ||
+        moved.some((o) => o.side !== it.side && overlaps(it.box, o.box, 12)),
+    );
+  };
+  check(`${screen.name}: full height is the most the controls can rise`, full.lift === full.liftMax && full.liftMax > 0, `${full.lift}/${full.liftMax}`);
+  check(`${screen.name}: full distance is the most they can move in at that height`, full.inset === full.insetMax && full.insetMax > 0, `${full.inset}/${full.insetMax}`);
+  check(`${screen.name}: one px further in runs into something`, blocked(1, 0));
+  check(`${screen.name}: one px higher (at the edges) runs into something`, (() => {
+    const edge = fit({ ...c, lift: 1 });
+    const moved = edge.items.filter((it) => it.side !== 'centre').map((it) => ({ ...it, box: { ...it.box, y: it.box.y - 1 } }));
+    return moved.some((it) => it.box.y < 8 || input.keepOuts.some((k) => overlaps(it.box, k, 8)) || moved.some((o) => o.side !== it.side && overlaps(it.box, o.box, 12)));
+  })());
+  const halves = fit({ ...c, inset: 0.5, lift: 0.5 });
+  check(`${screen.name}: half way is half the room`, Math.abs(halves.lift - full.liftMax / 2) <= 1, `${halves.lift} of ${full.liftMax}`);
+  let monotonic = true;
+  let prev = -1;
+  for (let share = 0; share <= 1.0001; share += 0.05) {
+    const l = fit({ ...c, lift: share }).lift;
+    if (l < prev) monotonic = false;
+    prev = l;
+  }
+  check(`${screen.name}: more height never lowers the controls`, monotonic);
+}
+{
+  // A panel in the way: the controls stop under it rather than jump past it
+  const c: Case = { width: 1366, height: 1024, layout: 'sliders', hudScale: null };
+  const input = inputOf(c);
+  const shelf: Box = { x: 900, y: 500, w: 466, h: 40 };
+  const f = fitTouchLayout({ ...input, keepOuts: [...input.keepOuts, shelf], lift: 1 });
+  const top = Math.min(...f.items.filter((it) => it.side === 'right').map((it) => it.box.y));
+  check('a HUD panel above the pedals: they rise to just under it, not past it', top >= shelf.y + shelf.h + 8 && top <= shelf.y + shelf.h + 10, `top ${top}`);
+  const under: Box = { x: 1100, y: 900, w: 200, h: 60 };
+  const g = fitTouchLayout({ ...input, keepOuts: [...input.keepOuts, under], size: 1.5, lift: 1, inset: 1 });
+  check('a panel the 100 % pedals already cover (a third-party layout) holds nothing back', g.scale === 1.5 && g.lift > 400);
+}
+{
+  const f = fit({ width: 844, height: 390, layout: 'sliders', size: Number.NaN, inset: Number.NaN, lift: 7 });
+  check('a bad size or share falls back or clamps', f.scale === 1 && f.inset === 0 && f.lift === f.liftMax);
+}
+
+// ---- The driving buttons each cluster makes room for
+
+check('manual F1 car: six over the pedals', touchButtonSlots(F1, false).right === 6 && touchButtonSlots(F1, false).left === 0);
+check('manual F1 car with tilt: shift down by the brake, five by the throttle', touchButtonSlots(F1, true).left === 1 && touchButtonSlots(F1, true).right === 5);
+check('automatic, no ERS, aero or lamps: reverse alone', touchButtonSlots(PLAIN, false).right === 1);
+
+// ---- The saved settings
+
+check('defaults: 100 %, at the edges, at the bottom', DEFAULT_TOUCH_SETTINGS.size === 1 && DEFAULT_TOUCH_SETTINGS.inset === 0 && DEFAULT_TOUCH_SETTINGS.lift === 0);
+check('a save from before keeps the default layout', JSON.stringify(parsePlayerSettings({ touch: { mode: 'on', layout: 'buttons' } }).touch) === JSON.stringify({ ...DEFAULT_TOUCH_SETTINGS, mode: 'on', layout: 'buttons' }));
+{
+  const p = parsePlayerSettings({ touch: { size: 1.3, inset: 0.4, lift: 0.75 } }).touch;
+  check('size, distance and height survive a reload', p.size === 1.3 && p.inset === 0.4 && p.lift === 0.75);
+  const q = parsePlayerSettings({ touch: { size: 9, inset: -1, lift: 'high' } }).touch;
+  check('out of range or malformed: clamped or default', q.size === TOUCH_SIZE_MAX && q.inset === 0 && q.lift === 0);
+}
+check('the touch layout stays on the device (a phone and a tablet want different sizes)', SETTINGS_SPLIT.touch === 'device');
+check('the defaults are the settings a new player starts on', DEFAULT_PLAYER_SETTINGS.touch.size === 1);
+
+if (failures.length) {
+  console.error(`\n${failures.length} check(s) failed`);
+  process.exit(1);
+}
+console.log('\nAll touch layout checks passed.');
