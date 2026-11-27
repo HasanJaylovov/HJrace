@@ -189,7 +189,9 @@ One part per job; a screen does not draw its own button, chip, toggle, tab, slid
   resize; `anchor` owns the element's inline `transform`, so centring and slants go on `translate` or an inner element.
 - `/kit/hud` (development only) draws any layout over a still frame with a fixed moment of a race:
   `?style=<id>&scenario=race|practice|gt3|lights`, plus `edit=1` (the layout editor), `parts=shrunk|grown|moved`,
-  `size=0.75..1.5`, `extras=1`, `map=local`; `?previews=1` shows the pickers' pictures.
+  `size=0.75..1.5`, `extras=1`, `map=local`; `?previews=1` shows the pickers' pictures. `touch=1` puts the touch
+  controls over it with every driving button a car can show (`car=plain`, `gearbox=auto`, `lamps=0` drop some,
+  `touchLayout=buttons`, `tilt=1`), at `tsize=0.7..1.5`, `tinset=0..1` and `tlift=0..1`.
 - Semantics come from the semantic tokens (§2) and follow the colour-blind palette, in CSS and on canvas. Speeds, temperatures, pressures, distances and heights go through `src/lib/settings/units.ts`.
 - Text over the scene gets `.hud-text-shadow` only when it is not on glass.
 
@@ -202,8 +204,8 @@ One part per job; a screen does not draw its own button, chip, toggle, tab, slid
 - Below `lg` an open panel takes the screen: the rail hides (it would stack thirteen rows above the panel), Close and Ⓑ / Esc go straight back to the title screen.
 - On phones a segmented row tightens (13 px, 8 px padding) and wraps a long label rather than clipping it; the browsers keep Search in view and fold their filters and sort behind one Filters button, which counts the filters that are on; content cards are picture tiles in two or three columns and long names wrap in full (two lines elsewhere, the full name on hover). Nothing may widen the page past the screen.
 - Safe area: the page draws under the notch, Dynamic Island and home indicator (`viewportFit: "cover"`), so no text or control may sit in `env(safe-area-inset-*)`. The scene, glows and letterbox bars run to the true edge.
-  - The HUD layer is a `.lc-safe-frame` (`globals.css`): groups anchored inside it clear the insets with plain offsets. Never add `env()` inside it.
-  - Every other fixed root adds the inset itself. Menu roots pad with `max(<padding>, env(safe-area-inset-<side>))` on every side and at every breakpoint; touch pads, toasts and portalled panels offset with `calc(env(safe-area-inset-<side>, 0px) + <gap>)`.
+  - The HUD layer and the touch pads are each a `.lc-safe-frame` (`globals.css`): groups anchored inside clear the insets with plain offsets. Never add `env()` inside one. The touch pads' sizes and places come from `src/lib/input/touch-layout.ts`, which keeps them clear of each other and of the Phone HUD at every Size, Distance from edge and Height.
+  - Every other fixed root adds the inset itself. Menu roots pad with `max(<padding>, env(safe-area-inset-<side>))` on every side and at every breakpoint; toasts and portalled panels offset with `calc(env(safe-area-inset-<side>, 0px) + <gap>)`.
   - Centre a bottom pill between `left` / `right` of `max(1rem, env(…))` with `mx-auto`, not with `left-1/2` and a `100vw` width: the insets need not be equal.
   - Scrolling content may pass under the top and bottom insets, but must clear them at each end of the scroll.
 
