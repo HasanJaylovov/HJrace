@@ -954,7 +954,6 @@
   "startCountdown": {
     "clock": "Contagem regressiva para a largada",
     "badge": "Largada",
-    "reminder": "Largada em <n>{seconds} s</n>",
     "manualTip": "Segure embreagem e rotação, solte quando as luzes apagarem",
     "manualTipPenalty": "Segure embreagem e rotação, solte quando as luzes apagarem (punição por queima de largada de +{small} s / +{big} s)",
     "rollingTip": "Mantenha a velocidade até a bandeira verde",

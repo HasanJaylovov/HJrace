@@ -954,7 +954,6 @@
   "startCountdown": {
     "clock": "Cuenta atrás para la salida",
     "badge": "Salida",
-    "reminder": "La carrera empieza en <n>{seconds} s</n>",
     "manualTip": "Mantén embrague y revoluciones, suelta al apagarse el semáforo",
     "manualTipPenalty": "Mantén embrague y revoluciones, suelta al apagarse el semáforo (+{small} s / +{big} s por salida en falso)",
     "rollingTip": "Mantén tu velocidad hasta la bandera verde",

@@ -954,7 +954,6 @@
   "startCountdown": {
     "clock": "Countdown zum Rennstart",
     "badge": "Rennstart",
-    "reminder": "Rennstart in <n>{seconds} s</n>",
     "manualTip": "Kupplung und Drehzahl halten, bei „Lichter aus“ loslassen",
     "manualTipPenalty": "Kupplung und Drehzahl halten, bei „Lichter aus“ loslassen (+{small} s / +{big} s Frühstartstrafe)",
     "rollingTip": "Tempo halten bis zur grünen Flagge",

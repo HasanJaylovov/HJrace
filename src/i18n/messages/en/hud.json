@@ -954,7 +954,6 @@
   "startCountdown": {
     "clock": "Race start countdown",
     "badge": "Race start",
-    "reminder": "Race starts in <n>{seconds} s</n>",
     "manualTip": "Hold clutch and revs, release at lights out",
     "manualTipPenalty": "Hold clutch and revs, release at lights out (+{small} s / +{big} s jump penalty)",
     "rollingTip": "Hold your speed until the green flag",

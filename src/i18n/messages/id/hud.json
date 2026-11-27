@@ -954,7 +954,6 @@
   "startCountdown": {
     "clock": "Hitung mundur start balapan",
     "badge": "Start balapan",
-    "reminder": "Balapan dimulai dalam <n>{seconds} s</n>",
     "manualTip": "Tahan kopling dan RPM, lepas saat lampu padam",
     "manualTipPenalty": "Tahan kopling dan RPM, lepas saat lampu padam (penalti jump start +{small} s / +{big} s)",
     "rollingTip": "Tahan kecepatan Anda hingga bendera hijau",

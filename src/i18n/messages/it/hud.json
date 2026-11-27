@@ -954,7 +954,6 @@
   "startCountdown": {
     "clock": "Conto alla rovescia per la partenza",
     "badge": "Partenza",
-    "reminder": "La gara parte tra <n>{seconds} s</n>",
     "manualTip": "Tieni la frizione e porta su i giri, rilascia allo spegnimento dei semafori",
     "manualTipPenalty": "Tieni la frizione e porta su i giri, rilascia allo spegnimento dei semafori (falsa partenza: +{small} s / +{big} s)",
     "rollingTip": "Mantieni la velocità fino alla bandiera verde",

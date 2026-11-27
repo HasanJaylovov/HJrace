@@ -954,7 +954,6 @@
   "startCountdown": {
     "clock": "Đếm ngược đến giờ xuất phát",
     "badge": "Xuất phát",
-    "reminder": "Cuộc đua bắt đầu sau <n>{seconds} s</n>",
     "manualTip": "Giữ côn và vòng tua, nhả khi tắt đèn xuất phát",
     "manualTipPenalty": "Giữ côn và vòng tua, nhả khi tắt đèn xuất phát (phạt +{small} s / +{big} s nếu xuất phát sớm)",
     "rollingTip": "Giữ nguyên tốc độ đến khi có cờ xanh lá",
