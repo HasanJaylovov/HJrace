@@ -420,8 +420,9 @@ vec3 lc26PerturbNormal( vec3 eyePos, vec3 surfNorm, vec2 dHdxy, float faceDir ) 
 	vec3 bumped = abs( det ) * surfNorm - grad;
 	// Where the screen derivatives give no area (det 0, as the reflection probe's small faces can on Sachsenring's
 	// trackside objects) the bump is nothing, and normalize( 0 ) would be NaN: one such texel, prefiltered, turned
-	// the cars' whole reflection map NaN and bloom spread it into black blocks over the car
-	return dot( bumped, bumped ) > 0.0 ? normalize( bumped ) : surfNorm;
+	// the cars' whole reflection map NaN and bloom spread it into black blocks over the car. The floor is a normal
+	// float, not 0: a GPU may keep a denormal length in the compare yet flush it to 0 in normalize's inversesqrt
+	return dot( bumped, bumped ) > 1e-30 ? normalize( bumped ) : surfNorm;
 }
 `;
 
