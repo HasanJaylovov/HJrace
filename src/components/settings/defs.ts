@@ -1,5 +1,6 @@
 import { keyLabel, PAD_PEDALS, pedalsOnTriggers } from "@/lib/input/bindings";
 import { PAD_SENSITIVITY } from "@/lib/input/device-input";
+import { MOUSE_PEDAL_DEADZONE_MAX, MOUSE_PEDAL_TRAVEL_MAX, MOUSE_PEDAL_TRAVEL_MIN } from "@/lib/input/mouse-pedals";
 import { isTouchDevice, requestTiltPermission } from "@/lib/input/touch-input";
 import { mobileClassGpu } from "@/lib/vr/headset";
 import { CAMERA_MODES, DEFAULT_DRIVING_CAMERA, DRIVING_CAMERA_MODES } from "@/lib/render/camera-modes";
@@ -41,6 +42,7 @@ import {
   hud,
   kb,
   lens,
+  mouse,
   pad,
   pct,
   pctOrOff,
@@ -290,6 +292,57 @@ export const mouseSteer = toggle({
   hint: (env) => rt("mouseSteer.hint", { key: key(env, "mouseSteer") }),
   ...top("mouseSteer"),
 });
+
+/** The mouse pedals ride on mouse steering (its key switches both), and their tuning on the pedals */
+const needsMouseSteer = (env: SettingsEnv) => (env.settings.mouseSteer ? null : t("settings.off.mouseSteer"));
+const needsMousePedals = (env: SettingsEnv) =>
+  needsMouseSteer(env) ?? (env.settings.mousePedals.enabled ? null : t("settings.off.mousePedals"));
+
+export const mousePedals = toggle({
+  id: "mousePedals",
+  get label() { return rt("mousePedals.label"); },
+  hint: () => rt("mousePedals.hint"),
+  off: needsMouseSteer,
+  ...mouse("enabled"),
+});
+
+/** Controls > Keyboard's Mouse card: steering, then the pedals and their tuning */
+export const mouseRows: RowDef[] = [
+  mouseSteer,
+  mousePedals,
+  slider({
+    id: "mousePedalTravel",
+    get label() { return rt("mousePedalTravel.label"); },
+    hint: () => rt("mousePedalTravel.hint"),
+    advanced: true,
+    min: MOUSE_PEDAL_TRAVEL_MIN,
+    max: MOUSE_PEDAL_TRAVEL_MAX,
+    step: 0.05,
+    format: pct,
+    off: needsMousePedals,
+    ...mouse("travel"),
+  }),
+  slider({
+    id: "mousePedalDeadzone",
+    get label() { return rt("mousePedalDeadzone.label"); },
+    hint: () => rt("mousePedalDeadzone.hint"),
+    advanced: true,
+    min: 0,
+    max: MOUSE_PEDAL_DEADZONE_MAX,
+    step: 0.01,
+    format: pct,
+    off: needsMousePedals,
+    ...mouse("deadzone"),
+  }),
+  toggle({
+    id: "mousePedalInvert",
+    get label() { return rt("mousePedalInvert.label"); },
+    hint: () => rt("mousePedalInvert.hint"),
+    advanced: true,
+    off: needsMousePedals,
+    ...mouse("invert"),
+  }),
+];
 
 export const keyboardFeel: RowDef[] = [
   slider({ id: "throttleRiseS", get label() { return rt("throttleRiseS.label"); }, advanced: true, min: 0, max: 1, step: 0.01, format: ms, ...kb("throttleRiseS") }),

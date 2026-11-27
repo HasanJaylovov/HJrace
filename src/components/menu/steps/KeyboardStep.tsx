@@ -18,7 +18,7 @@ import { Icon } from "@/components/ui/icons";
 import { KeyCap } from "@/components/ui/prompts";
 import { useSettingsEnv } from "@/components/settings/env";
 import { SettingsCard } from "@/components/settings/fields";
-import { keyboardFeel, mouseSteer } from "@/components/settings/defs";
+import { keyboardFeel, mouseRows } from "@/components/settings/defs";
 import { suspendMenuNav } from "../useMenuNav";
 import { CAPTURE_TIMEOUT_S } from "./button-capture";
 import { StatusPill } from "./setup-ui";
@@ -255,7 +255,7 @@ export function KeyboardSetup({ essentials, autoFocusFirst = true }: { essential
   return (
     <>
       <KeyBindingsCard first={autoFocusFirst} essentials={essentials} />
-      <SettingsCard title={tx("mouse")} rows={[mouseSteer]} />
+      <SettingsCard title={tx("mouse")} rows={mouseRows} />
       <SettingsCard title={tx("feel")} rows={keyboardFeel} />
       <FixedKeysCard />
     </>

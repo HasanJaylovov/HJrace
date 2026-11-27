@@ -80,7 +80,9 @@
   },
   "off": {
     "triggerPedals": "Tetik pedalları gerekir",
-    "touchScreen": "Dokunmatik ekran gerekir"
+    "touchScreen": "Dokunmatik ekran gerekir",
+    "mouseSteer": "Fare ile direksiyon gerekir",
+    "mousePedals": "Fare ile pedal gerekir"
   },
   "rows": {
     "assistLevel": {
@@ -169,6 +171,22 @@
     "mouseSteer": {
       "label": "Fare ile direksiyon",
       "hint": "Tuş {key}"
+    },
+    "mousePedals": {
+      "label": "Fare ile pedal",
+      "hint": "Ekranın ortasının üstü gaz, altı fren"
+    },
+    "mousePedalTravel": {
+      "label": "Pedal mesafesi",
+      "hint": "Pedala tam basılan noktanın ortaya uzaklığı"
+    },
+    "mousePedalDeadzone": {
+      "label": "Orta ölü bölge",
+      "hint": "Ortaya bu kadar yakınken hiçbir pedala basılmaz"
+    },
+    "mousePedalInvert": {
+      "label": "Pedalları ters çevir",
+      "hint": "Aşağı gaz, yukarı fren"
     },
     "throttleRiseS": {
       "label": "Gaz yükselme süresi"

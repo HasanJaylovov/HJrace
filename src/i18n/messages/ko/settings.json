@@ -80,7 +80,9 @@
   },
   "off": {
     "triggerPedals": "트리거 페달 필요",
-    "touchScreen": "터치스크린 필요"
+    "touchScreen": "터치스크린 필요",
+    "mouseSteer": "마우스 조향 필요",
+    "mousePedals": "마우스 페달 필요"
   },
   "rows": {
     "assistLevel": {
@@ -169,6 +171,22 @@
     "mouseSteer": {
       "label": "마우스 조향",
       "hint": "{key} 키"
+    },
+    "mousePedals": {
+      "label": "마우스 페달",
+      "hint": "화면 중앙보다 위는 스로틀, 아래는 브레이크입니다"
+    },
+    "mousePedalTravel": {
+      "label": "페달 스트로크",
+      "hint": "중앙에서 페달이 끝까지 밟히는 거리입니다"
+    },
+    "mousePedalDeadzone": {
+      "label": "중앙 데드존",
+      "hint": "중앙에서 이 거리 안에서는 어떤 페달도 밟히지 않습니다"
+    },
+    "mousePedalInvert": {
+      "label": "페달 반전",
+      "hint": "아래는 스로틀, 위는 브레이크입니다"
     },
     "throttleRiseS": {
       "label": "스로틀 상승 시간"

@@ -94,7 +94,7 @@ export function lens<T>(get: (s: S) => T, put: (s: S, value: T) => S) {
   };
 }
 
-type Group = "hud" | "graphics" | "touch" | "wheel" | "padTuning" | "keyboardTuning" | "audio" | "profile";
+type Group = "hud" | "graphics" | "touch" | "wheel" | "padTuning" | "keyboardTuning" | "mousePedals" | "audio" | "profile";
 
 /** A field of one of the settings' groups (`hud.radar`, `wheel.ffbGain`) */
 const inGroup =
@@ -111,6 +111,7 @@ export const touch = inGroup("touch");
 export const wheel = inGroup("wheel");
 export const pad = inGroup("padTuning");
 export const kb = inGroup("keyboardTuning");
+export const mouse = inGroup("mousePedals");
 export const audio = inGroup("audio");
 export const profile = inGroup("profile");
 export const top = <K extends keyof S>(key: K) => lens<S[K]>((s) => s[key], (s, value) => ({ ...s, [key]: value }));

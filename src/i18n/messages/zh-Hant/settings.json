@@ -80,7 +80,9 @@
   },
   "off": {
     "triggerPedals": "需要將踏板設於扳機鍵",
-    "touchScreen": "需要觸控螢幕"
+    "touchScreen": "需要觸控螢幕",
+    "mouseSteer": "需要啟用滑鼠轉向",
+    "mousePedals": "需要啟用滑鼠踏板"
   },
   "rows": {
     "assistLevel": {
@@ -169,6 +171,22 @@
     "mouseSteer": {
       "label": "滑鼠轉向",
       "hint": "按鍵 {key}"
+    },
+    "mousePedals": {
+      "label": "滑鼠踏板",
+      "hint": "高於畫面中央為油門，低於中央為煞車"
+    },
+    "mousePedalTravel": {
+      "label": "踏板行程",
+      "hint": "距離中央多遠時踏板踩到底"
+    },
+    "mousePedalDeadzone": {
+      "label": "中央死區",
+      "hint": "在中央附近此範圍內不會踩下任何踏板"
+    },
+    "mousePedalInvert": {
+      "label": "反轉踏板",
+      "hint": "向下為油門，向上為煞車"
     },
     "throttleRiseS": {
       "label": "油門上升時間"

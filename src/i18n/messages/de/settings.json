@@ -80,7 +80,9 @@
   },
   "off": {
     "triggerPedals": "Benötigt Trigger-Pedale",
-    "touchScreen": "Benötigt einen Touchscreen"
+    "touchScreen": "Benötigt einen Touchscreen",
+    "mouseSteer": "Benötigt Mauslenkung",
+    "mousePedals": "Benötigt Mauspedale"
   },
   "rows": {
     "assistLevel": {
@@ -169,6 +171,22 @@
     "mouseSteer": {
       "label": "Mauslenkung",
       "hint": "Taste {key}"
+    },
+    "mousePedals": {
+      "label": "Mauspedale",
+      "hint": "Über der Bildschirmmitte Gas, darunter Bremse"
+    },
+    "mousePedalTravel": {
+      "label": "Pedalweg",
+      "hint": "Abstand zur Mitte, bei dem das Pedal voll durchgedrückt ist"
+    },
+    "mousePedalDeadzone": {
+      "label": "Totzone in der Mitte",
+      "hint": "So nah an der Mitte wird kein Pedal gedrückt"
+    },
+    "mousePedalInvert": {
+      "label": "Pedale umkehren",
+      "hint": "Unten Gas, oben Bremse"
     },
     "throttleRiseS": {
       "label": "Gasanstieg"
