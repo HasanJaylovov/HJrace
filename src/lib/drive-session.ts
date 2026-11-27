@@ -139,6 +139,8 @@ import { loadTyreSetup } from "@/lib/sim/tyre-setup";
 import { assetProgress } from "@/lib/loading/asset-progress";
 import { prefetchSoundBank } from "@/lib/sim/lc26-audio";
 import { CarReflectionProbe } from "@/lib/render/car-reflection-probe";
+import { bareRequested, type PreparedRenderer } from "@/lib/render/webgpu-renderer";
+import { createBarePostFx } from "@/lib/render/bare-post";
 import { makeWetLamp, pickWetRoadLamps, WET_LAMPS_BY_QUALITY, type WetLamp } from "@/lib/render/wet-road-lamps";
 import { StartupMonitor } from "@/lib/render/startup-monitor";
 import { browserStore, classifyRenderer, noteRenderer, readLossMemory, recordContextLoss, rendererName, safeStartPlan } from "@/lib/render/gpu-health";
@@ -551,6 +553,11 @@ export interface ReplayUi {
 export interface DriveSessionHost {
   /** The car to start with (setCar swaps it later) */
   car: CarId;
+  /**
+   * A WebGPURenderer made and initialised before the session (`?renderer=webgpu`, webgpu-renderer.ts). The session
+   * then runs the bare scene on it; without one it makes its WebGLRenderer itself, synchronously, as always
+   */
+  prepared?: PreparedRenderer | null;
   cycleCamera: () => void;
   getTrackEnv: () => TrackEnvironment;
   handleToggleRacingLine: () => void;
@@ -1504,7 +1511,14 @@ export class DriveSession {
     let latestRemotePeers: readonly InterpolatedPeerState[] = [];
 
     let renderer: THREE.WebGLRenderer;
-    try {
+    const prepared = host.prepared ?? null;
+    /**
+     * The bare scene (webgpu-renderer.ts): no composer, physical sky, environment bake, probe, mirrors or WebGL fences.
+     * Always on a prepared WebGPU renderer, and on WebGL with `?bare` to measure the two on the same scene
+     */
+    const bare = prepared !== null || bareRequested();
+    if (prepared) renderer = prepared.renderer;
+    else try {
       const headset = isStandaloneHeadset();
       // A standalone headset's context is made XR compatible from the start: three makes it so only when the session
       // starts, which may lose the context, and a lost context is a black screen. three does not pass the flag on, so
@@ -1538,7 +1552,7 @@ export class DriveSession {
       throw new WebGLUnavailableError(reason);
     }
     // The GPU for the bug form, read now: after a context loss the browser may refuse to tell
-    const gpuName = rendererName(renderer.getContext());
+    const gpuName = prepared ? prepared.gpuName : rendererName(renderer.getContext());
     noteRenderer(gpuName);
     /**
      * A gentle start on a CPU rasteriser, an older Intel HD / UHD chip, or within two weeks of a context loss: no
@@ -1576,6 +1590,10 @@ export class DriveSession {
     };
     renderer.domElement.addEventListener("webglcontextlost", onContextLost);
     renderer.domElement.addEventListener("webglcontextrestored", onContextRestored);
+    // A WebGPU device that goes is a lost context too (no device comes back: the player reloads the circuit)
+    prepared?.onDeviceLost(() => onContextLost(new Event("devicelost")));
+    // The perf harness reads the renderer's own counters (draws, triangles) through this
+    if (new URLSearchParams(window.location.search).has("profile")) (window as unknown as { __lcRenderer?: unknown }).__lcRenderer = renderer;
     // AgX exposure, pixel ratio clamp and shadow type; set before the composer is created
     configureRenderer(renderer);
     // The GPU formats the circuit's KTX2 textures transcode to (render/ktx2.ts)
@@ -1590,8 +1608,9 @@ export class DriveSession {
     // dome on every preset, and so does a gentle start. It is built once the loading's warm-up is done (settleWarmup),
     // so its precompute never shares the GPU with the circuit's uploads
     const env = createGoldenHourEnvironment(renderer, scene, {
-      physicalSky: !gentle && new URLSearchParams(window.location.search).get("sky") !== "classic",
+      physicalSky: !bare && !gentle && new URLSearchParams(window.location.search).get("sky") !== "classic",
       deferPhysicalSky: true,
+      bare,
     });
     // Rain streaks around the camera (one GPU-animated draw, hidden in the dry)
     const rainFx = createRainFx(scene);
@@ -1603,9 +1622,11 @@ export class DriveSession {
     // Read the phone profile once per session so MSAA, the reflection probe, the step-down order and the
     // HUD rate always agree (and phones never allocate a 4x MSAA renderbuffer at startup).
     const touchGraphics = mobileClassGpu();
-    const postFx = createPostFx(renderer, scene, camera, {
-      multisampling: touchGraphics ? 0 : undefined,
-    });
+    const postFx = bare
+      ? createBarePostFx(renderer, scene, camera)
+      : createPostFx(renderer, scene, camera, {
+          multisampling: touchGraphics ? 0 : undefined,
+        });
     // Rain on the windscreen (closed cars) or the visor (open cars) in the onboard views, drawn on the frame's own glass
     const windscreenWater = new WindscreenWaterPass(scene);
     postFx.addScenePass(windscreenWater);
@@ -1613,8 +1634,9 @@ export class DriveSession {
     const reflectionProbe = new CarReflectionProbe(renderer, scene, { mobile: touchGraphics });
     // `?perf=1`: a report of the first 30 s on track (startup-monitor.ts), and a line every 10 s for the whole session
     // (session-perf.ts) with the simulation worker's own timing in it
-    const startupMonitor = StartupMonitor.requested() ? new StartupMonitor(renderer) : null;
-    const sessionPerf = SessionPerfMonitor.requested() ? new SessionPerfMonitor(renderer) : null;
+    // (Both time the GPU through WebGL queries: not on WebGPU yet)
+    const startupMonitor = !prepared && StartupMonitor.requested() ? new StartupMonitor(renderer) : null;
+    const sessionPerf = !prepared && SessionPerfMonitor.requested() ? new SessionPerfMonitor(renderer) : null;
     if (sessionPerf) {
       (window as unknown as { __lcPerfReport?: SessionPerfMonitor }).__lcPerfReport = sessionPerf;
       // The rain's own parts, for timing them on and off in one session
@@ -2031,7 +2053,7 @@ export class DriveSession {
       headlightCones.setQuality(g.quality);
       // Phones keep Low's drop count and water map whatever the preset
       windscreenWater.setQuality(touchGraphics ? "low" : g.quality);
-      reflectionProbe.setQuality(plan.reflections && g.quality !== "low" ? g.quality : "off");
+      reflectionProbe.setQuality(!bare && plan.reflections && g.quality !== "low" ? g.quality : "off");
       if (!renderer.xr.isPresenting) postFx.setSize(container.clientWidth, container.clientHeight);
       const lowered = level > 0 ? loweredSummary(g.quality, g.renderScale, level, opts) : null;
       if (lowered !== this.snapshot.autoQualityLowered) this.publish({ autoQualityLowered: lowered });
@@ -3349,6 +3371,9 @@ export class DriveSession {
       });
     };
     function compileForComposer(): Promise<THREE.Object3D> {
+      // WebGPU: three r187's compileAsync keeps one precompile state per renderer and breaks when the frame loop draws
+      // while it yields. The warm-up's full frame below builds every pipeline behind the loading screen instead
+      if (prepared) return Promise.resolve(scene);
       const prevTarget = renderer.getRenderTarget();
       renderer.setRenderTarget(postFx.composer.inputBuffer);
       try {
@@ -3369,6 +3394,8 @@ export class DriveSession {
     const warmUpGpu = async (): Promise<void> => {
       const t0 = performance.now();
       const gl = renderer.getContext();
+      // Each piece finished before the next goes: a WebGL fence, or the WebGPU queue's own signal
+      const gpuDone = () => (prepared ? prepared.queueDone() : gpuFinished(gl));
       const stop = () => disposed || gpuLost || warmupSettled;
       const textures = new Set<THREE.Texture>();
       // What this frame draws: a hidden object (or one under a hidden parent) is left for the frame that shows it,
@@ -3401,14 +3428,14 @@ export class DriveSession {
         for (const slice of slices) {
           if (stop()) return;
           for (const tex of slice) renderer.initTexture(tex);
-          await gpuFinished(gl);
+          await gpuDone();
         }
         if (stop()) return;
         // The reflection probe's first full turn and prefilter: their programs differ from the main view's (another
         // target), so they compile here, not on lap one
         step = "probe";
         unculled(() => reflectionProbe.update(physics.worldPosition, carRig.root, scene.environmentIntensity));
-        await gpuFinished(gl);
+        await gpuDone();
         if (stop()) return;
         // A gentle start draws the camera's view in parts first, each finished before the next: an object's first draw
         // with a material is the costly one (its shader specialised, its textures bound), so each part holds a few
@@ -3436,13 +3463,13 @@ export class DriveSession {
               renderer.setRenderTarget(prevTarget);
               for (const o of hidden) o.visible = true;
             }
-            await gpuFinished(gl);
+            await gpuDone();
           }
           if (stop()) return;
         }
         step = "frame";
         unculled(() => postFx.render(0));
-        await gpuFinished(gl);
+        await gpuDone();
       } catch (err) {
         console.warn(`GPU warm-up failed at the ${step} (the first frames will do it instead)`, err);
       }
@@ -5496,14 +5523,14 @@ export class DriveSession {
         // draws under about 45 fps (the 30 fps cap included), so they never drop below about 25 Hz. Low's every fourth
         // frame showed a 7-10 Hz mirror on a 30-40 fps machine (#186)
         const mirrorRefresh = mirrorClock.tick(drawIntervalMs);
-        virtualMirror.update(mirrorRefresh, vmOn, carRig.chassisGroup, carRig.root);
+        virtualMirror.update(mirrorRefresh, vmOn && !bare, carRig.chassisGroup, carRig.root);
         if (vmOn !== virtualMirrorShown) {
           virtualMirrorShown = vmOn;
           setVirtualMirrorOn(vmOn);
         }
         // Single 256x128 rear-view pass for the car's own mirrors and dash monitor across cabin views (#204), in a headset
         // too, where they are the only rear view
-        wingMirrors?.update(mirrorRefresh, carMirrorsInShot && !podium.playing, carRig.chassisGroup);
+        wingMirrors?.update(mirrorRefresh, !bare && carMirrorsInShot && !podium.playing, carRig.chassisGroup);
         if (inVr) {
           // The head's pose on top of the driver's eye point; the HUD panel shows what the page's HUD would
           const panel = headsetPanel({ inMenu, paused: this.snapshot.paused, seatPanel: this.snapshot.seatPanel });
@@ -5534,7 +5561,7 @@ export class DriveSession {
             loggedFirstFrame = true;
             if (process.env.NODE_ENV !== "production") {
               // The frame right after the loading screen: it stalls when the warm-up missed something
-              renderer.getContext().finish();
+              if (!prepared) renderer.getContext().finish();
               console.info(`[load] first visible frame: ${(performance.now() - t0).toFixed(0)} ms`);
             }
           }
@@ -5665,8 +5692,8 @@ export class DriveSession {
       disposed = true;
       // A context the browser gave back after a loss holds none of this session's GPU objects: let go of it first, and
       // the disposals below are no-ops instead of a WebGL warning each
-      const gl = renderer.getContext();
-      if (gpuLost && !gl.isContextLost()) gl.getExtension("WEBGL_lose_context")?.loseContext();
+      const gl = prepared ? null : renderer.getContext();
+      if (gl && gpuLost && !gl.isContextLost()) gl.getExtension("WEBGL_lose_context")?.loseContext();
       unsubscribeAssets();
       window.clearInterval(assetWatchdog);
       renderer.setAnimationLoop(null);

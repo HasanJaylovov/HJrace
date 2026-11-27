@@ -105,6 +105,7 @@ import { clampFov, codeFromName, confirmDriverProfileName, DEFAULT_PLAYER_SETTIN
 import { signalBoardLap } from "@/components/hud/BoardWidget";
 import type { AeroSetupPreset, AssistPreset, CameraMode, LiveTunerPatch, LiveryConfig, PitStrategyState, TireCompound, TyreSetup, VehicleModelId } from "@/types/f1";
 import { aiFieldOf, autoCompoundFor, DEFAULT_AERO_PRESET, DriveSession, idleDriveSnapshot, mpRaceOf, WebGLUnavailableError, type AppPhase, type SessionRace } from "@/lib/drive-session";
+import { prepareWebGPURenderer, requestedRenderer, type PreparedRenderer } from "@/lib/render/webgpu-renderer";
 import { GpuLostNotice } from "@/components/menu/GpuLostNotice";
 import { NowPlayingToast } from "@/components/hud/NowPlayingToast";
 import { browserStore, lostRecently, probeRenderer, settleLoss } from "@/lib/render/gpu-health";
@@ -1807,32 +1808,50 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
-    let session: DriveSession;
-    try {
-      session = new DriveSession(container, {
-        car: carIdRef.current,
-        cycleCamera,
-        getTrackEnv,
-        handleToggleRacingLine,
-        setSettings,
-        setRaceKind,
-        onRunReset,
-        track,
-        trackId,
-        // The save itself, read here as well as below: the state still holds the prerendered defaults at this point
-        settings: loadPlayerSettings(),
-        nameplatesRef,
+    let session: DriveSession | null = null;
+    let cancelled = false;
+    const start = (prepared: PreparedRenderer | null) => {
+      try {
+        session = new DriveSession(container, {
+          prepared,
+          car: carIdRef.current,
+          cycleCamera,
+          getTrackEnv,
+          handleToggleRacingLine,
+          setSettings,
+          setRaceKind,
+          onRunReset,
+          track,
+          trackId,
+          // The save itself, read here as well as below: the state still holds the prerendered defaults at this point
+          settings: loadPlayerSettings(),
+          nameplatesRef,
+        });
+      } catch (err) {
+        // No WebGL for this page (switched off, or refused after a GPU reset): say so rather than the error screen
+        if (!(err instanceof WebGLUnavailableError)) throw err;
+        console.warn("[gpu]", err.message);
+        setWebglRefused(true);
+        return;
+      }
+      setSession(session);
+    };
+    // WebGL (everyone): made at once, as before. `?renderer=webgpu`: the WebGPU renderer is made and initialised first
+    // (it can't be made synchronously), and the session starts on it, or on WebGL if it can't be had
+    const request = requestedRenderer();
+    if (request === "webgl") start(null);
+    else
+      void prepareWebGPURenderer(request, {
+        reversedDepthBuffer: new URLSearchParams(window.location.search).get("depth") !== "standard",
+      }).then((prepared) => {
+        if (cancelled) prepared?.renderer.dispose();
+        else start(prepared);
       });
-    } catch (err) {
-      // No WebGL for this page (switched off, or refused after a GPU reset): say so rather than the error screen
-      if (!(err instanceof WebGLUnavailableError)) throw err;
-      console.warn("[gpu]", err.message);
-      setWebglRefused(true);
-      return;
-    }
-    setSession(session);
     return () => {
+      cancelled = true;
+      if (!session) return;
       session.dispose();
+      session = null;
       setSession(null);
     };
   }, [track, getTrackEnv, handleToggleRacingLine, onRunReset]);
