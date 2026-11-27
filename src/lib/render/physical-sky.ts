@@ -217,12 +217,59 @@ export const CLOUDS_REVERSED_DEPTH_PATCHES: readonly ShaderPatch[] = [
  * thick deck leaves a rain sky pale and tinted by the low sun. Its SKIP_RENDERING switch never worked here: postprocessing
  * renames the effect's define (to e0SKIP_RENDERING) but not this `#ifdef`, so the composite always ran. It is made
  * unconditional, and the clouds are switched off by disabling their pass instead (PhysicalSky.cloudsActive).
+ *
+ * It also depth-tests the clouds against the scene (issue #245). The clouds are marched at a quarter of the resolution
+ * and the other fifteen pixels in sixteen are filled in from earlier frames, reprojected as if every surface stood
+ * still. The cockpit moves with the camera, so while the car drives its edges took sky haze and cloud from wherever
+ * that reprojection pointed, and the composite drew them over the roll cage, the mirror and the antennas as white
+ * fringes. Where the scene has a surface and both it and the camera sit below the clouds' base, no cloud can lie in
+ * front of it: the clouds' buffer may then be no more opaque than the library's haze up to that surface, and anything
+ * beyond that is clipped away. The sky, and scenery reaching into the clouds, keep the buffer as it is.
  */
 export const CLOUDS_COMPOSITE_PATCHES: readonly ShaderPatch[] = [
   ["#ifdef SKIP_RENDERING", "#if 0 // SKIP_RENDERING (the pass is disabled instead)"],
   [
     "uniform sampler2D cloudsBuffer;",
-    "uniform sampler2D cloudsBuffer;\nuniform float cloudsRadianceScale;\nuniform float cloudsGrey;\nuniform vec3 cloudsGreyTint;\nuniform vec3 cloudsNightGlow;",
+    /* glsl */ `uniform sampler2D cloudsBuffer;
+uniform float cloudsRadianceScale;
+uniform float cloudsGrey;
+uniform vec3 cloudsGreyTint;
+uniform vec3 cloudsNightGlow;
+uniform mat4 cloudsInverseProjection;
+uniform mat4 cloudsInverseView;
+uniform float cloudsCameraNear;
+uniform float cloudsCameraFar;
+uniform float cloudsCameraHeight;
+uniform float cloudsCoverage;
+uniform float cloudsHazeDensityScale;
+uniform float cloudsHazeExponent;
+uniform float cloudsBaseAltitude;`,
+  ],
+  [
+    "vec4 clouds = texture(cloudsBuffer, uv);",
+    /* glsl */ `vec4 clouds = texture(cloudsBuffer, uv);
+  // The scene's own depth at this pixel (the pass's depth buffer, read raw), at full resolution
+  float cloudsSceneDepth = texture(depthBuffer, uv).r;
+  if (cloudsSceneDepth < 1.0 - 1e-7) {
+    float cloudsViewZ = cloudsCameraNear * cloudsCameraFar /
+      ((cloudsCameraFar - cloudsCameraNear) * cloudsSceneDepth - cloudsCameraFar);
+    vec4 cloudsRay = cloudsInverseProjection * vec4(uv * 2.0 - 1.0, 0.5, 1.0);
+    vec3 cloudsView = cloudsRay.xyz / cloudsRay.w;
+    cloudsView *= cloudsViewZ / cloudsView.z;
+    float cloudsDistance = length(cloudsView);
+    // The higher end of the sight line, in metres above the ground at the scene's origin; the Earth's curvature lowers
+    // the cloud base by d^2 / 2R under a surface d away
+    float cloudsSurfaceY = (cloudsInverseView * vec4(cloudsView, 1.0)).y + cloudsDistance * cloudsDistance * 7.85e-8;
+    if (max(cloudsInverseView[3].y, cloudsSurfaceY) < cloudsBaseAltitude) {
+      // The library's haze is thickest at the camera's height and thins upwards, so its density there bounds the
+      // haze's optical depth up to the surface
+      float cloudsHazeDensity = clamp((cloudsCoverage - 0.2) / 0.2, 0.0, 1.0) * cloudsHazeDensityScale *
+        exp(-cloudsCameraHeight * cloudsHazeExponent);
+      float cloudsMaxAlpha = 1.0 - exp(-cloudsHazeDensity * cloudsDistance);
+      // Premultiplied, so colour and alpha scale together
+      clouds *= min(1.0, cloudsMaxAlpha / max(clouds.a, 1e-6));
+    }
+  }`,
   ],
   [
     "outputColor.rgb = inputColor.rgb * (1.0 - clouds.a) + clouds.rgb;",
@@ -232,6 +279,52 @@ export const CLOUDS_COMPOSITE_PATCHES: readonly ShaderPatch[] = [
   cloudsColor += cloudsNightGlow * clouds.a;
   outputColor.rgb = inputColor.rgb * (1.0 - clouds.a) + cloudsColor;`,
   ],
+];
+
+/** The composite's depth test under a reversed depth buffer: the sky at depth 0, view z from three's reversed formula */
+export const CLOUDS_COMPOSITE_REVERSED_DEPTH_PATCHES: readonly ShaderPatch[] = [
+  ["if (cloudsSceneDepth < 1.0 - 1e-7) {", "if (cloudsSceneDepth > 1e-7) {"],
+  [
+    "((cloudsCameraFar - cloudsCameraNear) * cloudsSceneDepth - cloudsCameraFar);",
+    "((cloudsCameraNear - cloudsCameraFar) * cloudsSceneDepth - cloudsCameraNear);",
+  ],
+];
+
+/**
+ * The clouds' temporal upscale, for the sky beside a nearer surface (issue #245). Each pixel is reprojected with the
+ * motion of the nearest texel around it, which suits a surface's own edge, but a sky pixel beside the cockpit then took
+ * the cockpit's motion, worked out as if it stood still in the world, and its history came from the wrong place: a
+ * faint band of brighter sky along the roll cage. A pixel that shows sky (the scene's depth at full resolution) takes
+ * the farthest texel's motion instead, the sky's or a cloud's; every other pixel keeps the nearest.
+ */
+export const CLOUDS_RESOLVE_PATCHES: readonly ShaderPatch[] = [
+  ["uniform sampler2D depthVelocityBuffer;", "uniform sampler2D depthVelocityBuffer;\nuniform highp sampler2D sceneDepthBuffer;"],
+  [
+    "vec4 getClosestFragment(const ivec2 coord) {",
+    /* glsl */ `vec4 getNearestFragment(const ivec2 coord);
+
+vec4 getClosestFragment(const ivec2 coord) {
+  if (texture(sceneDepthBuffer, vUv).r < 1.0 - 1e-7) {
+    return getNearestFragment(coord);
+  }
+  ivec2 maxCoord = textureSize(depthVelocityBuffer, 0) - 1;
+  vec4 result = vec4(-1.0, 0.0, 0.0, 0.0);
+  for (int i = 0; i < 9; ++i) {
+    vec4 neighbor = texelFetch(depthVelocityBuffer, clamp(coord + neighborOffsets[i], ivec2(0), maxCoord), 0);
+    if (neighbor.r > result.r) {
+      result = neighbor;
+    }
+  }
+  return result;
+}
+
+vec4 getNearestFragment(const ivec2 coord) {`,
+  ],
+];
+
+/** The resolve's sky test under a reversed depth buffer: the sky at depth 0 */
+export const CLOUDS_RESOLVE_REVERSED_DEPTH_PATCHES: readonly ShaderPatch[] = [
+  ["if (texture(sceneDepthBuffer, vUv).r < 1.0 - 1e-7) {", "if (texture(sceneDepthBuffer, vUv).r > 1e-7) {"],
 ];
 
 /**
@@ -348,29 +441,67 @@ function patchCloudsForReversedDepth(clouds: CloudsEffect): void {
   material.needsUpdate = true;
 }
 
+/**
+ * Lets the clouds' temporal upscale tell sky from a surface (CLOUDS_RESOLVE_PATCHES). Exported for
+ * scripts/verify/verify-physical-sky.ts
+ */
+export function patchCloudsResolve(clouds: CloudsEffect, reversedDepth: boolean): void {
+  const material = clouds.cloudsPass.resolveMaterial;
+  let fs = patchShader(material.fragmentShader, CLOUDS_RESOLVE_PATCHES, "clouds resolve");
+  if (reversedDepth) fs = patchShader(fs, CLOUDS_RESOLVE_REVERSED_DEPTH_PATCHES, "clouds resolve (reversed depth)");
+  material.fragmentShader = fs;
+  // The clouds pass's own scene-depth uniform, shared, so it follows whichever depth texture the post chain hands it
+  const uniforms = material.uniforms as unknown as Record<string, THREE.IUniform>;
+  uniforms.sceneDepthBuffer = clouds.cloudsPass.currentMaterial.uniforms.depthBuffer;
+  material.needsUpdate = true;
+}
+
 /** The composite's own uniforms: radiance scale, and how far toward a neutral grey (0..1) */
-interface CloudsCompositeUniforms {
+export interface CloudsCompositeUniforms {
   cloudsRadianceScale: THREE.Uniform<number>;
   cloudsGrey: THREE.Uniform<number>;
   /** Scene radiance of a night cloud's underside (night-sky.ts) */
   cloudsNightGlow: THREE.Uniform<THREE.Color>;
+  /** Height (m) of the lowest cloud layer's base, less a margin: the composite's depth test clips surfaces below it */
+  cloudsBaseAltitude: THREE.Uniform<number>;
 }
 
-/** Scales the clouds by SKY_RADIANCE_SCALE where the effect composites them over the frame, greyed by the weather */
-function patchCloudsComposite(clouds: CloudsEffect): CloudsCompositeUniforms {
+/** Below the lowest layer's altitude (m), what the composite's depth test still counts as inside the clouds */
+const CLOUD_BASE_MARGIN_M = 50;
+
+/**
+ * Scales the clouds by SKY_RADIANCE_SCALE where the effect composites them over the frame, greyed by the weather, and
+ * depth-tests them against the scene (CLOUDS_COMPOSITE_PATCHES). Exported for scripts/verify/verify-physical-sky.ts
+ */
+export function patchCloudsComposite(clouds: CloudsEffect, reversedDepth: boolean): CloudsCompositeUniforms {
   // postprocessing's Effect keeps its shader behind a protected setter
   const effect = clouds as unknown as { getFragmentShader(): string; setFragmentShader(source: string): void };
-  effect.setFragmentShader(patchShader(effect.getFragmentShader(), CLOUDS_COMPOSITE_PATCHES, "clouds composite"));
+  let fs = patchShader(effect.getFragmentShader(), CLOUDS_COMPOSITE_PATCHES, "clouds composite");
+  if (reversedDepth) fs = patchShader(fs, CLOUDS_COMPOSITE_REVERSED_DEPTH_PATCHES, "clouds composite (reversed depth)");
+  effect.setFragmentShader(fs);
   const u: CloudsCompositeUniforms = {
     cloudsRadianceScale: new THREE.Uniform(SKY_RADIANCE_SCALE),
     cloudsGrey: new THREE.Uniform(0),
     cloudsNightGlow: new THREE.Uniform(new THREE.Color(0, 0, 0)),
+    cloudsBaseAltitude: new THREE.Uniform(0),
   };
   const map = clouds.uniforms as unknown as Map<string, THREE.Uniform>;
   map.set("cloudsRadianceScale", u.cloudsRadianceScale);
   map.set("cloudsGrey", u.cloudsGrey);
   map.set("cloudsNightGlow", u.cloudsNightGlow);
   map.set("cloudsGreyTint", new THREE.Uniform(OVERCAST_TINT.clone()));
+  map.set("cloudsBaseAltitude", u.cloudsBaseAltitude);
+  // The depth test's camera and haze are the clouds pass's own uniforms, shared: that pass refreshes them from the
+  // camera every frame before the composite draws
+  const pass = clouds.cloudsPass.currentMaterial.uniforms;
+  map.set("cloudsInverseProjection", pass.inverseProjectionMatrix);
+  map.set("cloudsInverseView", pass.inverseViewMatrix);
+  map.set("cloudsCameraNear", pass.cameraNear);
+  map.set("cloudsCameraFar", pass.cameraFar);
+  map.set("cloudsCameraHeight", pass.cameraHeight);
+  map.set("cloudsCoverage", pass.coverage);
+  map.set("cloudsHazeDensityScale", pass.hazeDensityScale);
+  map.set("cloudsHazeExponent", pass.hazeExponent);
   return u;
 }
 
@@ -548,7 +679,8 @@ export class PhysicalSky {
     // Light shafts need the atmosphere's aerial-perspective pass, which this renderer does not run
     clouds.lightShafts = false;
     if (this.reversedDepth) patchCloudsForReversedDepth(clouds);
-    const composite = patchCloudsComposite(clouds);
+    patchCloudsResolve(clouds, this.reversedDepth);
+    const composite = patchCloudsComposite(clouds, this.reversedDepth);
     clouds.skipRendering = false;
 
     const aerialPerspective = new AerialPerspectiveEffect(undefined, {
@@ -717,6 +849,10 @@ export class PhysicalSky {
     const recipe = this.ensureRecipe();
     cloudSkyFor(recipe, cloud, rain, this.setup);
     this.anyClouds = this.setup.layers.some((l) => l.height > 0);
+    // The lowest layer's base, for the composite's depth test (no layer: nothing in the scene reaches a cloud)
+    const lowest = Math.min(...this.setup.layers.map((l) => (l.height > 0 ? l.altitude : Infinity)));
+    const baseAltitude = Number.isFinite(lowest) ? lowest - CLOUD_BASE_MARGIN_M : 1e6;
+    for (const { composite } of this.views) composite.cloudsBaseAltitude.value = baseAltitude;
     const volumetric = this.cloudsActive;
     // Drift with the wind aloft, along the recipe's own heading in a calm
     const calm = Math.hypot(this.windX, this.windZ) < 0.1;
