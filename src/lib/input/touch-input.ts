@@ -85,6 +85,18 @@ export function isTouchDevice(): boolean {
 const TILT_DEAD_ZONE_DEG = 2;
 
 /**
+ * How far the screen is turned from the frame the motion sensors report in, in degrees, for tiltToSteer. The legacy
+ * window.orientation comes first: wherever it exists it is measured from the same frame as beta and gamma, while
+ * iPadOS Safari reports screen.orientation.angle 0 in landscape with its sensors still in the portrait frame, so
+ * tilting forward and back steered there (#241). Without it, screen.orientation.angle; without either, 0.
+ */
+export function sensorFrameAngle(screenAngle: number | undefined, legacyAngle: number | undefined): number {
+  if (typeof legacyAngle === "number" && Number.isFinite(legacyAngle)) return legacyAngle;
+  if (typeof screenAngle === "number" && Number.isFinite(screenAngle)) return screenAngle;
+  return 0;
+}
+
+/**
  * Steering −1..1 from device tilt. Landscape uses beta (sign from the orientation angle),
  * portrait uses gamma. Full lock at ±rangeDeg, with a 2° dead zone. Returns 0 when the
  * axis is unavailable.
