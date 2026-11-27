@@ -49,6 +49,8 @@ export interface PreparedRenderer {
   onDeviceLost(listener: (message: string) => void): void;
   /** Resolves when the GPU has finished the work handed to it so far */
   queueDone(): Promise<void>;
+  /** The WebGPU-only builders (src/lib/render/webgpu/), loaded with the renderer */
+  kit: import("./webgpu").WebGPUKit;
 }
 
 const INIT_TIMEOUT_MS = 5000;
@@ -75,10 +77,12 @@ export async function prepareWebGPURenderer(
   }
   let made: { dispose(): void } | null = null;
   try {
-    const [webgpu, { SunLight }, { SunLightNode }] = await Promise.all([
+    const [webgpu, { SunLight }, { SunLightNode }, { loadWebGPUKit }] = await Promise.all([
       import("three/webgpu"),
       import("three/examples/jsm/lights/SunLight.js"),
       import("three/examples/jsm/lights/SunLightNode.js"),
+      // The WebGPU-only modules (node patches, post chain, sky, ...): registered before the session builds anything
+      import("./webgpu"),
     ]);
     // The sun's cascaded shadows: SunLight carries its own node for the WebGPU renderer
     SunLight.registerNode(SunLightNode);
@@ -126,6 +130,7 @@ export async function prepareWebGPURenderer(
       lostListener?.(lostMessage);
     };
 
+    const kit = loadWebGPUKit();
     console.info(`[gpu] ${request === "webgpu" ? "WebGPU" : "WebGPURenderer on WebGL2"}: ${gpuName ?? "unnamed GPU"}${features.length ? ` (${features.join(", ")})` : ""}`);
     return {
       renderer: renderer as unknown as THREE.WebGLRenderer,
@@ -136,6 +141,7 @@ export async function prepareWebGPURenderer(
         lostListener = listener;
         if (lostMessage !== null) listener(lostMessage);
       },
+      kit,
       queueDone: () => (device ? device.queue.onSubmittedWorkDone() : new Promise((resolve) => setTimeout(resolve, 16))),
     };
   } catch (reason) {
