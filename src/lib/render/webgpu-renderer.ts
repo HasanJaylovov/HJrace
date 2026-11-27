@@ -1,0 +1,147 @@
+import type * as THREE from "three";
+import { rendererName } from "./gpu-health";
+
+/**
+ * The renderer a session asked for in the address:
+ * - `webgl` (default): today's WebGLRenderer, created synchronously in the session as before.
+ * - `webgpu` (`?renderer=webgpu`): three's WebGPURenderer on a WebGPU device.
+ * - `webgpu-gl` (`?renderer=webgpu-gl`): the same WebGPURenderer forced onto its WebGL2 backend, a measuring aid for
+ *   whether one node-material code path could serve the WebGL players later.
+ *
+ * The WebGPU build of three is imported only for the last two, so WebGL players download nothing extra.
+ */
+export type RendererRequest = "webgl" | "webgpu" | "webgpu-gl";
+
+export function requestedRenderer(search: string = typeof window !== "undefined" ? window.location.search : ""): RendererRequest {
+  const value = new URLSearchParams(search).get("renderer");
+  return value === "webgpu" || value === "webgpu-gl" ? value : "webgl";
+}
+
+/**
+ * The stripped-down "bare" scene: no post-processing chain, no physical sky or environment bake, no reflection probe,
+ * no mirrors and no GPU pacing through WebGL fences. A prepared WebGPU renderer always runs bare until the ports land
+ * (the WebGL-only pieces would fail there); `?bare` asks for it on WebGL too, so the two renderers can be measured on
+ * the same scene. A WebGPU request that falls back to WebGL gets the full scene. Sun shadows stay on.
+ */
+export function bareRequested(search: string = typeof window !== "undefined" ? window.location.search : ""): boolean {
+  return new URLSearchParams(search).has("bare");
+}
+
+/** True for three's WebGPURenderer, on either of its backends (no import of the WebGPU build needed to ask) */
+export function isWebGPURenderer(renderer: unknown): boolean {
+  return Boolean(renderer && (renderer as { isWebGPURenderer?: boolean }).isWebGPURenderer);
+}
+
+/** The device features the later ports care about, as the device reports them */
+const WATCHED_FEATURES = ["timestamp-query", "float32-filterable", "shader-f16", "texture-compression-bc", "texture-compression-astc"] as const;
+
+export interface PreparedRenderer {
+  /**
+   * A WebGPURenderer, typed as the WebGLRenderer the session's helpers take. A prepared renderer always runs the bare
+   * scene, so the session never hands it to a WebGL-only helper (the context, fences, the composer, the probe).
+   */
+  renderer: THREE.WebGLRenderer;
+  backend: Exclude<RendererRequest, "webgl">;
+  gpuName: string | null;
+  /** Of WATCHED_FEATURES, those the device has (empty on the WebGL2 backend) */
+  features: string[];
+  /** Called once if the device goes (driver reset, GPU unplugged): the session treats it as a lost context */
+  onDeviceLost(listener: (message: string) => void): void;
+  /** Resolves when the GPU has finished the work handed to it so far */
+  queueDone(): Promise<void>;
+}
+
+const INIT_TIMEOUT_MS = 5000;
+
+interface BackendLike {
+  isWebGPUBackend?: boolean;
+  isWebGLBackend?: boolean;
+  device?: GPUDevice & { adapterInfo?: GPUAdapterInfo };
+  gl?: WebGL2RenderingContext;
+}
+
+/**
+ * Creates and initialises a WebGPURenderer for `?renderer=webgpu` / `webgpu-gl`. Resolves null when it can't (no
+ * WebGPU in this browser, init failed or took over 5 s, or three quietly fell back to its WebGL2 backend when WebGPU was
+ * asked for); the caller then makes the usual WebGLRenderer. Never throws.
+ */
+export async function prepareWebGPURenderer(
+  request: Exclude<RendererRequest, "webgl">,
+  options: { reversedDepthBuffer: boolean; timeoutMs?: number }
+): Promise<PreparedRenderer | null> {
+  if (request === "webgpu" && (typeof navigator === "undefined" || !("gpu" in navigator) || !navigator.gpu)) {
+    console.warn("[gpu] WebGPU asked for, but this browser has none: WebGL instead");
+    return null;
+  }
+  let made: { dispose(): void } | null = null;
+  try {
+    const [webgpu, { SunLight }, { SunLightNode }] = await Promise.all([
+      import("three/webgpu"),
+      import("three/examples/jsm/lights/SunLight.js"),
+      import("three/examples/jsm/lights/SunLightNode.js"),
+    ]);
+    // The sun's cascaded shadows: SunLight carries its own node for the WebGPU renderer
+    SunLight.registerNode(SunLightNode);
+    const renderer = new webgpu.WebGPURenderer({
+      // As on WebGL: the canvas is opaque and the scene draws its own background
+      alpha: false,
+      antialias: false,
+      stencil: false,
+      powerPreference: "high-performance",
+      reversedDepthBuffer: options.reversedDepthBuffer,
+      forceWebGL: request === "webgpu-gl",
+    });
+    made = renderer;
+    const timeoutMs = options.timeoutMs ?? INIT_TIMEOUT_MS;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await Promise.race([
+        renderer.init(),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new Error(`init took over ${timeoutMs} ms`)), timeoutMs);
+        }),
+      ]);
+    } finally {
+      if (timer !== undefined) clearTimeout(timer);
+    }
+    const backend = renderer.backend as unknown as BackendLike;
+    if (request === "webgpu" && !backend.isWebGPUBackend) throw new Error("three fell back to its WebGL2 backend");
+    if (request === "webgpu-gl" && !backend.isWebGLBackend) throw new Error("no WebGL2 backend");
+
+    const device = backend.device;
+    const info = device?.adapterInfo;
+    const gpuName = device
+      ? [info?.description, info?.vendor && `${info.vendor} ${info.architecture ?? ""}`.trim()].find((s) => s) || null
+      : rendererName(backend.gl ?? null);
+    const features = device ? WATCHED_FEATURES.filter((f) => device.features.has(f)) : [];
+
+    let lostListener: ((message: string) => void) | null = null;
+    let lostMessage: string | null = null;
+    renderer.onDeviceLost = (lost: { message?: string | null; reason?: string | null }) => {
+      lostMessage = lost?.message || lost?.reason || "device lost";
+      console.warn(`[gpu] WebGPU device lost: ${lostMessage}`);
+      lostListener?.(lostMessage);
+    };
+
+    console.info(`[gpu] ${request === "webgpu" ? "WebGPU" : "WebGPURenderer on WebGL2"}: ${gpuName ?? "unnamed GPU"}${features.length ? ` (${features.join(", ")})` : ""}`);
+    return {
+      renderer: renderer as unknown as THREE.WebGLRenderer,
+      backend: request,
+      gpuName,
+      features,
+      onDeviceLost(listener) {
+        lostListener = listener;
+        if (lostMessage !== null) listener(lostMessage);
+      },
+      queueDone: () => (device ? device.queue.onSubmittedWorkDone() : new Promise((resolve) => setTimeout(resolve, 16))),
+    };
+  } catch (reason) {
+    console.warn(`[gpu] ${request} renderer unavailable, WebGL instead:`, reason);
+    try {
+      made?.dispose();
+    } catch {
+      // a half-made renderer may refuse to go; nothing else holds it
+    }
+    return null;
+  }
+}
