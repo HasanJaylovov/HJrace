@@ -951,6 +951,15 @@
   "finalLapNotice": {
     "title": "Son tur"
   },
+  "startCountdown": {
+    "clock": "Yarış başlangıcına geri sayım",
+    "badge": "Yarış başlangıcı",
+    "reminder": "Yarış <n>{seconds} sn</n> içinde başlıyor",
+    "manualTip": "Debriyaj ve devri tut, ışıklar sönünce bırak",
+    "manualTipPenalty": "Debriyaj ve devri tut, ışıklar sönünce bırak (+{small} s / +{big} s erken çıkış cezası)",
+    "rollingTip": "Yeşil bayrağa kadar hızını koru",
+    "rollingTipPenalty": "Yeşil bayrağa kadar hızını koru (sınırın üstünde +{small} s / +{big} s ceza)"
+  },
   "raceControlBanner": {
     "decisions": {
       "warning": "Uyarı",

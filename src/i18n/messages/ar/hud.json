@@ -951,6 +951,15 @@
   "finalLapNotice": {
     "title": "اللفة الأخيرة"
   },
+  "startCountdown": {
+    "clock": "العد التنازلي لانطلاق السباق",
+    "badge": "انطلاق السباق",
+    "reminder": "يبدأ السباق خلال <n>{seconds} s</n>",
+    "manualTip": "اضغط القابض وارفع دورات المحرك، ثم حرّر عند انطفاء الأضواء",
+    "manualTipPenalty": "اضغط القابض وارفع دورات المحرك، ثم حرّر عند انطفاء الأضواء (عقوبة انطلاق مبكر +{small} s / +{big} s)",
+    "rollingTip": "حافظ على سرعتك حتى العلم الأخضر",
+    "rollingTipPenalty": "حافظ على سرعتك حتى العلم الأخضر (عقوبة +{small} s / +{big} s عند تجاوز الحد)"
+  },
   "raceControlBanner": {
     "decisions": {
       "warning": "تحذير",

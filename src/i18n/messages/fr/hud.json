@@ -951,6 +951,15 @@
   "finalLapNotice": {
     "title": "Dernier tour"
   },
+  "startCountdown": {
+    "clock": "Compte à rebours du départ",
+    "badge": "Départ",
+    "reminder": "Départ dans <n>{seconds} s</n>",
+    "manualTip": "Maintenez l’embrayage et le régime, relâchez à l’extinction des feux",
+    "manualTipPenalty": "Maintenez l’embrayage et le régime, relâchez à l’extinction des feux (pénalité de faux départ +{small} s / +{big} s)",
+    "rollingTip": "Maintenez votre vitesse jusqu’au drapeau vert",
+    "rollingTipPenalty": "Maintenez votre vitesse jusqu’au drapeau vert (pénalité de +{small} s / +{big} s au-dessus de la limite)"
+  },
   "raceControlBanner": {
     "decisions": {
       "warning": "Avertissement",

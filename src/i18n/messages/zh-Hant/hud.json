@@ -951,6 +951,15 @@
   "finalLapNotice": {
     "title": "最後一圈"
   },
+  "startCountdown": {
+    "clock": "起跑倒數",
+    "badge": "起跑",
+    "reminder": "距離起跑 <n>{seconds} 秒</n>",
+    "manualTip": "踩住離合器並控制轉速，燈滅時放開",
+    "manualTipPenalty": "踩住離合器並控制轉速，燈滅時放開（搶跑加罰 +{small} s／+{big} s）",
+    "rollingTip": "維持目前速度直到綠旗",
+    "rollingTipPenalty": "維持目前速度直到綠旗（超過限速加罰 +{small} s／+{big} s）"
+  },
   "raceControlBanner": {
     "decisions": {
       "warning": "警告",
