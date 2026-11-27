@@ -34,6 +34,8 @@ export interface SafeInsets {
 
 /** Gap from the safe frame's sides and bottom to the clusters at their default place (px) */
 export const TOUCH_EDGE = 16;
+/** Nothing a finger presses is drawn smaller than this (px, docs/DESIGN.md): the round driving buttons stop here */
+export const TOUCH_TARGET_MIN = 44;
 /** Narrowest a tilt note may get (px): its icon and a few letters, the rest cut short */
 export const TOUCH_NOTE_MIN = 160;
 /** The tilt notes' height (px, `h-8`) */
@@ -132,13 +134,18 @@ export function touchButtonSlots(car: TouchCarButtons, tilt: boolean): { left: n
   return { left: 0, right: extras + (car.autoGearbox ? 1 : 2) };
 }
 
-/** A control in its cluster at 100 %: x in from the cluster's side of the screen, y up from its bottom */
+/**
+ * A control in its cluster at 100 %: x in from the cluster's side of the screen, y up from its bottom. It sits where
+ * the cluster's scale puts it, drawn at that scale or `minScale` if more (the round buttons never under a finger's
+ * 44 px, the tilt note's words never under their own size).
+ */
 export interface ClusterItem {
   id: "steer" | "pedals" | "brake" | "throttle" | "buttons" | "note";
   x: number;
   y: number;
   w: number;
   h: number;
+  minScale?: number;
 }
 
 export interface TouchClusters {
@@ -170,8 +177,9 @@ export function touchClusters(m: TouchMetrics, o: TouchLayoutOptions): TouchClus
   const buttons = o.layout === "buttons";
   const pedalW = buttons ? m.holdPedalW : m.pedalW;
   const pedalH = buttons ? m.holdPedalH : m.pedalH;
+  const minScale = TOUCH_TARGET_MIN / m.button;
   const stack = (base: ClusterItem, row: { w: number; h: number } | null): ClusterItem[] =>
-    row ? [base, { id: "buttons", x: 0, y: base.h + m.clusterGap, ...row }] : [base];
+    row ? [base, { id: "buttons", x: 0, y: base.h + m.clusterGap, ...row, minScale }] : [base];
 
   if (o.tilt) {
     return {
@@ -187,7 +195,7 @@ export function touchClusters(m: TouchMetrics, o: TouchLayoutOptions): TouchClus
     : { id: "steer", x: 0, y: 0, w: m.padW, h: m.padH };
   const pairGap = buttons ? m.holdGap : m.pedalGap;
   return {
-    left: o.tiltNote ? [steer, { id: "note", x: 0, y: steer.h + m.steerGap, w: TOUCH_NOTE_MIN, h: NOTE_H }] : [steer],
+    left: o.tiltNote ? [steer, { id: "note", x: 0, y: steer.h + m.steerGap, w: TOUCH_NOTE_MIN, h: NOTE_H, minScale: 1 }] : [steer],
     right: stack({ id: "pedals", x: 0, y: 0, w: 2 * pedalW + pairGap, h: pedalH }, buttonRow(m, o.slots.right, true)),
     centre: null,
   };
@@ -245,6 +253,8 @@ export interface PlacedItem {
   id: ClusterItem["id"] | "centre";
   side: "left" | "right" | "centre";
   box: Box;
+  /** What it is drawn at: the cluster's scale, or its own least */
+  scale: number;
 }
 
 export interface TouchFit {
@@ -260,7 +270,9 @@ export interface TouchFit {
   liftMax: number;
   /** Every control's box, placed */
   items: PlacedItem[];
-  /** The longest the tilt notes may be (px, before the cluster's scale): over the steering, and between the pedals */
+  /** The safe frame's size (px): a box's distance from its right and bottom edges is read against it */
+  frame: { W: number; H: number };
+  /** The longest the tilt notes may be (px, before the note's scale): over the steering, and between the pedals */
   noteMaxW: { left: number; centre: number };
 }
 
@@ -276,11 +288,17 @@ function place(clusters: TouchClusters, f: Frame, s: number, inset: number, lift
   const bottom = f.H - TOUCH_EDGE - lift;
   const side = TOUCH_EDGE + inset;
   const out: PlacedItem[] = [];
-  for (const it of clusters.left) {
-    out.push({ id: it.id, side: "left", box: { x: side + s * it.x, y: bottom - s * (it.y + it.h), w: s * it.w, h: s * it.h } });
-  }
-  for (const it of clusters.right) {
-    out.push({ id: it.id, side: "right", box: { x: f.W - side - s * (it.x + it.w), y: bottom - s * (it.y + it.h), w: s * it.w, h: s * it.h } });
+  for (const [items, which] of [
+    [clusters.left, "left"],
+    [clusters.right, "right"],
+  ] as const) {
+    for (const it of items) {
+      const k = Math.max(s, it.minScale ?? 0);
+      const w = k * it.w;
+      const h = k * it.h;
+      const x = which === "left" ? side + s * it.x : f.W - side - s * it.x - w;
+      out.push({ id: it.id, side: which, box: { x, y: bottom - s * it.y - h, w, h }, scale: k });
+    }
   }
   return out;
 }
@@ -370,12 +388,12 @@ export function fitTouchLayout(input: TouchFitInput): TouchFit {
 
   const items = place(clusters, f, scale, inset, lift);
   const centre = centreBox(clusters, f);
-  if (centre) items.push({ id: "centre", side: "centre", box: centre });
+  if (centre) items.push({ id: "centre", side: "centre", box: centre, scale: 1 });
 
   const note = items.find((it) => it.id === "note");
   const noteMaxW = {
-    left: note ? Math.max(TOUCH_NOTE_MIN, Math.floor(freeSpan(items, keepOuts, f, note.box.y, note.box.h, { x: note.box.x }) / scale)) : 0,
+    left: note ? Math.max(TOUCH_NOTE_MIN, Math.floor(freeSpan(items, keepOuts, f, note.box.y, note.box.h, { x: note.box.x }) / note.scale)) : 0,
     centre: centre ? Math.max(TOUCH_NOTE_MIN, Math.floor(freeSpan(items, keepOuts, f, centre.y, centre.h, "centre"))) : 0,
   };
-  return { scale, sizeCapped: Math.abs(scale - asked) > 1e-6, inset, lift, insetMax, liftMax, items, noteMaxW };
+  return { scale, sizeCapped: Math.abs(scale - asked) > 1e-6, inset, lift, insetMax, liftMax, items, frame: f, noteMaxW };
 }

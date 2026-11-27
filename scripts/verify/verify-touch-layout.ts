@@ -167,6 +167,26 @@ for (const screen of SCREENS) {
 }
 console.log(`      (${placements} placements)`);
 
+// ---- Small sizes keep what a finger and an eye need (docs/DESIGN.md)
+
+{
+  const issues: string[] = [];
+  for (const screen of SCREENS) {
+    for (const layout of ['sliders', 'buttons'] as const) {
+      for (const mode of ['plain', 'tilt', 'note'] as const) {
+        const f = fit({ ...screen, layout, tilt: mode === 'tilt', tiltNote: mode === 'note', size: TOUCH_SIZE_MIN });
+        const m = touchMetrics(screen.width, screen.height);
+        for (const it of f.items) {
+          if (it.id === 'buttons' && m.button * it.scale < 44 - 1e-6) issues.push(`${screen.name} ${layout}/${mode}: driving buttons ${m.button * it.scale} px`);
+          if (it.id === 'note' && it.scale < 1) issues.push(`${screen.name} ${layout}/${mode}: tilt note at ${it.scale}`);
+          if (['steer', 'pedals', 'brake', 'throttle'].includes(it.id) && Math.min(it.box.w, it.box.h) < 44 - 1e-6) issues.push(`${screen.name} ${layout}/${mode}: ${it.id} ${round(it.box)}`);
+        }
+      }
+    }
+  }
+  check('at 70 %: no control under 44 px, round buttons included; the tilt note at full size', issues.length === 0, issues.slice(0, 3).join(' | '));
+}
+
 // ---- What the sizes give
 
 for (const screen of [SCREENS[4], SCREENS[5]]) {
