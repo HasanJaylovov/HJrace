@@ -117,7 +117,10 @@ export async function prepareWebGPURenderer(
 
     let lostListener: ((message: string) => void) | null = null;
     let lostMessage: string | null = null;
+    // three's own handler first: it logs the loss and stops the renderer submitting to the dead device
+    const threeOnDeviceLost = renderer.onDeviceLost.bind(renderer);
     renderer.onDeviceLost = (lost: { message?: string | null; reason?: string | null }) => {
+      threeOnDeviceLost(lost as Parameters<typeof threeOnDeviceLost>[0]);
       lostMessage = lost?.message || lost?.reason || "device lost";
       console.warn(`[gpu] WebGPU device lost: ${lostMessage}`);
       lostListener?.(lostMessage);
