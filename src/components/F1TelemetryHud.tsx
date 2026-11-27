@@ -33,7 +33,8 @@ import { SpeedCluster } from "./hud/SpeedCluster";
 import { StartLights } from "./hud/StartLights";
 import { QualifyingClock, QualifyingGrid } from "./hud/QualifyingHud";
 import { LaunchCue } from "./hud/LaunchCue";
-import { GridLaunchTip, StartClock, StartReminder } from "./hud/StartCountdown";
+import { GridLaunchTip, StartClock } from "./hud/StartCountdown";
+import { startView } from "@/lib/sim/start-reminder";
 import { PauseMenu } from "./hud/PauseMenu";
 import { HudEditor } from "./hud/HudEditor";
 import { CameraToast } from "./hud/CameraToast";
@@ -511,12 +512,12 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
     ]
   );
   const handleCloseResults = useCallback(() => props.onCloseResults?.(), [props.onCloseResults]);
-  // An assisted start's cue: a manual start has its own checklist (LaunchCue), and the throttle with the clutch out
-  // there takes the car away early. Through a multiplayer grid's countdown before the lights (no checklist yet), a
-  // manual start shows its tip instead
+  // One start message at a time (start-reminder.ts): the clock to a scheduled race's grid; on the grid before the
+  // lights, the tip for the launch the start asks for, or the assisted start's throttle cue; under the lights, a manual
+  // start's own checklist (LaunchCue), since the throttle with the clutch out there takes the car away early
   const startNotice = telemetry.startNotice;
-  const manualTipCue = lightsPhase && !telemetry.start && startNotice?.launch === "manual";
-  const throttleCue = lightsPhase && !telemetry.start && !manualTipCue;
+  const startCue = startView(startNotice, { lightsPhase, launchCue: Boolean(telemetry.start) });
+  const throttleCue = startCue.throttle;
   const style = phone ? PHONE_STYLE : HUD_STYLES[preset];
   const thirdPartySkin = thirdPartySkinOf(preset, phone);
   const isThirdParty = thirdPartySkin !== null;
@@ -772,10 +773,8 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
         {style && !touch ? menuButton : null}
         <StartLights race={race} speedKmh={telemetry.speedKmh} reactionMs={telemetry.startReactionMs} />
         {telemetry.qualifying ? <QualifyingClock q={telemetry.qualifying} /> : null}
-        {/* The clock to a multiplayer race's start while the player waits for it (cleared with the other panels), and the
-            reminder 30 s before it, which stays */}
-        {startNotice?.clock && !hudHidden ? <StartClock notice={startNotice} /> : null}
-        {startNotice?.reminder ? <StartReminder notice={startNotice} /> : null}
+        {/* The clock to a scheduled race's lights while the player waits for its grid (cleared with the other panels) */}
+        {startCue.clock && startNotice && !hudHidden ? <StartClock notice={startNotice} /> : null}
         {/* The grid qualifying set, while it stands before the first red light */}
         {lightsPhase && race?.qualifying && race.countdownS ? <QualifyingGrid rows={race.qualifying} /> : null}
         {/* The ±1 s ribbon sits under every preset except the Phone HUD, whose speed pod owns this spot, and the
@@ -869,7 +868,7 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
             )}
           </span>
         ) : null}
-        {manualTipCue && startNotice ? <GridLaunchTip notice={startNotice} /> : null}
+        {startCue.tip ? <GridLaunchTip launch={startCue.tip} penalties={startNotice?.penalties !== false} /> : null}
         {throttleCue ? (
           isThirdParty ? (
             <SkinBanner cut="sm" className="inline-flex h-10 items-center gap-2.5 pe-4 ps-3">

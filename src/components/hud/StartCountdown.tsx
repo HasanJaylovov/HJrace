@@ -42,8 +42,9 @@ export function useLaunchTip(launch: StartNotice["launch"] | undefined, penaltie
 }
 
 /**
- * The clock to a multiplayer race's start lights (issue #222), one small pill at the top as qualifying's clock is,
- * while the player drives around before a scheduled race. The HUD toggle clears it with the other panels
+ * The clock to a scheduled race's lights (issue #222), one small pill at the top as qualifying's clock is, while the
+ * player drives around waiting for its grid to form; on the grid the lights' own countdown takes over. The HUD toggle
+ * clears it with the other panels
  */
 export const StartClock: React.FC<{ notice: StartNotice }> = ({ notice }) => {
   const skin = useHudSkin();
@@ -70,55 +71,13 @@ export const StartClock: React.FC<{ notice: StartNotice }> = ({ notice }) => {
 };
 
 /**
- * The reminder 30 s before a multiplayer race's start lights (issue #222), at the top centre with race control's notices:
- * the seconds left and, when the start can cost a penalty, how to launch. It stays up with the HUD cleared, as the
- * other calls do
+ * On the grid before the lights (issue #222), in place of the assisted start's "hold the throttle": a manual start's
+ * tip, since the throttle held with the clutch out takes the car away at the first light, a jump start; or a rolling
+ * start's, to hold the formation speed to the green flag
  */
-export const StartReminder: React.FC<{ notice: StartNotice }> = ({ notice }) => {
+export const GridLaunchTip: React.FC<{ launch: "manual" | "rolling"; penalties: boolean }> = ({ launch, penalties }) => {
   const skin = useHudSkin();
-  const tx = useTranslations("hud.startCountdown");
-  const tip = useLaunchTip(notice.launch, notice.penalties);
-  const seconds = Math.max(1, Math.ceil(notice.leftS));
-  // The seconds and their unit keep their case: the title's capitals would make "28 s" read "28 S". The words take
-  // their own direction in the left-to-right HUD, so Arabic keeps the number and its unit together
-  const title = useMemo(
-    () => tx.rich("reminder", { seconds, n: (chunks) => <span className="normal-case tabular-nums">{chunks}</span> }),
-    [tx, seconds]
-  );
-  if (skin !== null) {
-    return (
-      <SkinBanner role="status" tone="caution" cut="sm" className="relative mt-1 inline-flex min-h-10 max-w-[560px] items-center gap-2.5 py-1.5 pe-4 ps-2.5">
-        <SkinTag tone="caution" filled className="inline-flex items-center px-1.5 py-1">
-          <Icon name="time" size="xs" />
-        </SkinTag>
-        <span className="flex min-w-0 flex-col gap-0.5">
-          <span dir="auto" className="text-[15px] font-bold whitespace-nowrap uppercase">{title}</span>
-          {tip ? <span dir="auto" className="text-[13px] leading-snug font-semibold">{tip}</span> : null}
-        </span>
-      </SkinBanner>
-    );
-  }
-  return (
-    <div
-      role="status"
-      className={`relative mt-1 inline-flex min-h-10 max-w-[560px] items-center gap-2.5 rounded-lc-row py-1.5 pe-4 ps-2.5 text-lc-chalk inset-ring inset-ring-lc-caution/60 ${HUD_GLASS}`}
-    >
-      <Badge tone="warn" variant="soft" size="lg" icon="time" />
-      <span className="flex min-w-0 flex-col gap-1">
-        <span dir="auto" className="lc-disp text-[17px] leading-none whitespace-nowrap">{title}</span>
-        {tip ? <span dir="auto" className="text-[13px] leading-snug font-medium text-lc-fog">{tip}</span> : null}
-      </span>
-    </div>
-  );
-};
-
-/**
- * In place of the assisted start's "hold the throttle" through the grid's countdown before the lights: a manual start's
- * tip, since the throttle held with the clutch out takes the car away at the first light, a jump start
- */
-export const GridLaunchTip: React.FC<{ notice: StartNotice }> = ({ notice }) => {
-  const skin = useHudSkin();
-  const tip = useLaunchTip(notice.launch, notice.penalties);
+  const tip = useLaunchTip(launch, penalties);
   if (!tip) return null;
   if (skin !== null) {
     return (
