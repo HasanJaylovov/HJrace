@@ -16,6 +16,7 @@ import {
   ToneMappingMode,
 } from "postprocessing";
 import { patchShader } from "./shader-patch";
+import { guardBloomInput, guardPmremSource } from "./finite-guard";
 import { PhysicalSky } from "./physical-sky";
 import { nightShareOfElevation, nightSkyGlsl, starShare } from "./night-sky";
 import { mobileClassGpu } from "@/lib/vr/headset";
@@ -564,6 +565,8 @@ class SkyBaker {
     this.ground.position.y = -1.5;
     this.scene.add(this.ground, this.groundSun, this.groundFill);
     this.pmrem = new THREE.PMREMGenerator(renderer);
+    // A non-finite texel of the filmed sky would turn the whole environment map NaN (finite-guard.ts)
+    guardPmremSource(this.pmrem);
   }
 
   setPhysicalSky(quad: THREE.Object3D): void {
@@ -1175,6 +1178,9 @@ export function createPostFx(
       radius: 0.7,
       levels: 5,
     });
+    // A NaN or infinite pixel in the scene gives no bloom: the mip blur spread one into stepped black blocks
+    // round the car (issues #161, #244)
+    guardBloomInput(bloom);
     const bloomPass = new EffectPass(cam, bloom, ...toneMapAndGrade(parts));
     // Low and cloudless Medium have no bloom and no clouds: the same pass without either.
     const plainPass = new EffectPass(cam, ...toneMapAndGrade(parts));

@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { mobileClassGpu } from "@/lib/vr/headset";
+import { guardPmremSource } from "./finite-guard";
 
 /**
  * Live reflections for the cars: a cube camera that rides above the player's car and films the world around it (track,
@@ -68,6 +69,9 @@ export class CarReflectionProbe {
     // at 300-350 m drops distant trackside clutter and far opponents while the full sky dome still films cleanly.
     this.cubeCamera = new THREE.CubeCamera(0.3, this.farDistanceM, this.cubeTarget);
     this.pmrem = new THREE.PMREMGenerator(renderer);
+    // A NaN or infinite texel filmed on one face would spread through the prefilter's mipmaps into every car's whole
+    // lighting, black until the next turn (issue #244): the prefilter takes such a texel as black (finite-guard.ts)
+    guardPmremSource(this.pmrem);
   }
 
   /**
