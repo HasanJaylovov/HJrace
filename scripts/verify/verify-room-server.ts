@@ -13,7 +13,8 @@ import { cleanIceServers, generateIceServers } from '../../cloudflare/api/turn';
 import type { Env } from '../../cloudflare/api/types';
 import { FakeSocket, fakeState } from '../lib/fake-cloudflare';
 import { parseApiBase, parseOnlineConfig } from '../../src/lib/net/online-config';
-import { sanitizeIceServers } from '../../src/lib/sim/multiplayer-sync';
+import { MultiplayerSyncManager, ROOM_GRID_MS, ROOM_ROLLING_COUNTDOWN_MS, sanitizeIceServers, type RaceStartInfo } from '../../src/lib/sim/multiplayer-sync';
+import { MultiplayerRace } from '../../src/lib/sim/race-session';
 import { buildRaceGrid, sanitizeControl, sanitizeLobby, sanitizeLobbySettings, sanitizeStart, withLobbyDefaults } from '../../src/lib/net/wire';
 import { vehicleModelSpec, vehicleModelsFor } from '../../src/lib/cars/vehicle-models';
 
@@ -616,6 +617,37 @@ async function main() {
       revQuali.join(',') === 'p1,p4,p2,p3',
       revQuali.join(','),
     );
+  }
+
+  // A room's start (issue #222): the host's Start gives a standing start 30 s on the grid, the grid phase the scheduled
+  // races have; a rolling start keeps its short countdown; qualifying running out gives the grid phase too
+  {
+    let clockMs = 100_000;
+    const host = new MultiplayerSyncManager({ clock: () => clockMs });
+    host.hostLocal();
+    const lead = (s: RaceStartInfo | null) => (s ? s.lightsStartHostMs - host.hostNowMs() : NaN);
+    host.setLobbySettings({ startType: 'standing' });
+    const standing = host.startRace();
+    check("a room's standing start: everyone on the grid 30 s before the lights", ROOM_GRID_MS === 30_000 && lead(standing) === 30_000, `${lead(standing)} ms`);
+    host.abortRace();
+    host.setLobbySettings({ startType: 'rolling' });
+    const rolling = host.startRace();
+    check('a rolling start keeps its short countdown (its cars are placed rolling)', ROOM_ROLLING_COUNTDOWN_MS === 6_000 && lead(rolling) === 6_000, `${lead(rolling)} ms`);
+    host.abortRace();
+    host.setLobbySettings({ startType: 'standing', qualifyingMinutes: 3 });
+    const session = host.startSession();
+    check('with qualifying on, Start starts qualifying', host.activeQualifying !== null && session !== null && 'phase' in session);
+    let fromQuali: RaceStartInfo | null = null;
+    host.onRaceStart = (s) => (fromQuali = s);
+    clockMs += 3 * 60_000;
+    host.update(clockMs, null);
+    const quali = fromQuali as RaceStartInfo | null;
+    check('qualifying runs out: the grid phase starts there, 30 s to the lights', host.activeQualifying === null && lead(quali) === 30_000, `${lead(quali)} ms`);
+    // A guest who comes in while the grid stands lines up behind it (the grid was made at the start)
+    const late = new MultiplayerRace(quali ?? standing!, 4000, 'peer_late', { name: 'Late', code: 'LAT', color: '#00FF00' }, []);
+    check('someone who joins during the grid phase gets the slot behind the grid', late.gridSlot === (quali ?? standing!).grid.length, `${late.gridSlot}`);
+    const early = late.frame(late.start.lightsStartHostMs - 30_000);
+    check('their race is on the grid until the lights, whatever is left of the 30 s', early.phase === 'countdown' && early.countdownS === 30);
   }
 
   if (failures.length > 0) {

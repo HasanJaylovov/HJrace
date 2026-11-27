@@ -74,6 +74,7 @@ import { carPhysicsVersion } from '@/lib/sim/lap-types';
 import { roomModRefOf, roomTrackStatus } from '@/lib/mods/room-content';
 import { MP_HEAVY_JITTER_MS, MP_HEAVY_LOSS_PCT } from '@/lib/sim/mp-contact';
 import type { FinishMessage, ResultMessage } from '@/lib/net/official-result';
+import { START_GRID_MS } from '@/lib/net/race-schedule';
 
 // What goes over the wire, and the checks on it, live in a module of their own (the race server reads them too)
 export { isVehicleAllowed, isVehicleRestricted, MP_QUALIFYING_MINUTES, sanitizePacket, vehicleClassOf, withLobbyDefaults };
@@ -443,8 +444,19 @@ const PREDICT_MAX_CATCHUP_MS = 24;
 const PREDICT_SNAP_M = 3;
 const PREDICT_HARD_SNAP_M = 15;
 const PREDICT_GRACE_MS = 400;
-/** Default pre-lights grid preparation countdown for private room races (ms) */
-export const DEFAULT_ROOM_COUNTDOWN_MS = 6000;
+/**
+ * A room's standing start: everyone is put on their grid slot and held there this long before the lights (ms), the
+ * scheduled races' grid phase (issue #222)
+ */
+export const ROOM_GRID_MS = START_GRID_MS;
+/**
+ * A room's rolling start keeps a short countdown (ms): its cars are placed rolling behind the line at the formation
+ * pace and frozen there until the lights, and the formation run to the green flag is its own lead-in
+ */
+export const ROOM_ROLLING_COUNTDOWN_MS = 6000;
+/** The countdown a room's race starts with: the grid phase, or a rolling start's short one */
+export const roomStartCountdownMs = (startType: MpStartType | undefined): number =>
+  startType === 'rolling' ? ROOM_ROLLING_COUNTDOWN_MS : ROOM_GRID_MS;
 /** The acceleration the prediction carries forward is clamped to this (m/s²) */
 const PREDICT_MAX_ACCEL_MS2 = 60;
 const AXIS_Y = new THREE.Vector3(0, 1, 0);
@@ -838,7 +850,7 @@ export class MultiplayerSyncManager {
           // Room server timer expired (DO alarm): merge any valid server times and build the grid from the host's
           // live lobby roster so P2P guests whose signaling WS closed are never dropped and both timers agree
           if (Array.isArray(msg.qualifying)) this.mergeQualifyingTimes(msg.qualifying as QualifyingTime[]);
-          this.launchRaceInternal(DEFAULT_ROOM_COUNTDOWN_MS, undefined, undefined, false);
+          this.launchRaceInternal(undefined, undefined, undefined, false);
         }
       } catch {
         // Ignore a malformed message
@@ -1671,7 +1683,7 @@ export class MultiplayerSyncManager {
    * Host: starts the session configured in the lobby — qualifying first in a private room when
    * `qualifyingMinutes > 0`, otherwise straight to the race.
    */
-  public startSession(countdownMs = DEFAULT_ROOM_COUNTDOWN_MS): RaceStartInfo | RoomSessionInfo | null {
+  public startSession(countdownMs?: number): RaceStartInfo | RoomSessionInfo | null {
     if (!this.isHost) return null;
     if (!this.inScheduledRace && !this.activeQualifying && (this.lobbySettings.qualifyingMinutes ?? 0) > 0) {
       return this.startQualifying();
@@ -1743,13 +1755,16 @@ export class MultiplayerSyncManager {
     }
   }
 
-  /** Host: lines everyone up and starts the lights `countdownMs` from now. Returns the start, or null when not hosting */
-  public startRace(countdownMs = DEFAULT_ROOM_COUNTDOWN_MS): RaceStartInfo | null {
+  /**
+   * Host: lines everyone up and starts the lights `countdownMs` from now: by default the grid phase for a standing
+   * start, a short countdown for a rolling one (`roomStartCountdownMs`). Returns the start, or null when not hosting
+   */
+  public startRace(countdownMs?: number): RaceStartInfo | null {
     return this.launchRaceInternal(countdownMs, undefined, undefined, true);
   }
 
   private launchRaceInternal(
-    countdownMs: number,
+    countdownMs: number | undefined,
     forcedGrid?: string[],
     forcedQualifying?: QualifyingTime[],
     notifyServer = true,
@@ -1777,7 +1792,7 @@ export class MultiplayerSyncManager {
     const rolling = this.lobbySettings.startType === 'rolling';
     const start: RaceStartInfo = {
       id: Math.random().toString(36).slice(2, 10),
-      lightsStartHostMs: this.hostNowMs() + countdownMs,
+      lightsStartHostMs: this.hostNowMs() + (countdownMs ?? roomStartCountdownMs(this.lobbySettings.startType)),
       holdMs: rolling ? 0 : 200 + Math.random() * 2800,
       laps: this.lobbySettings.laps,
       collisions: this.lobbySettings.collisions,

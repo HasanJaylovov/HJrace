@@ -82,7 +82,7 @@ import type { WakeEmitterCar } from "@/lib/sim/aero-wake";
 import { GamepadHaptics } from "@/lib/sim/gamepad-haptics";
 import { DualSenseDriver } from "@/lib/input/dualsense-driver";
 import { dualSenseHid } from "@/lib/input/webhid-dualsense";
-import { DEFAULT_ROOM_COUNTDOWN_MS, getMultiplayerManager, type InterpolatedPeerState, type P2PConnectionStatus } from "@/lib/sim/multiplayer-sync";
+import { getMultiplayerManager, roomStartCountdownMs, type InterpolatedPeerState, type P2PConnectionStatus } from "@/lib/sim/multiplayer-sync";
 import { scheduledStartKey, startLaunch, StartReminderWatch, type StartLaunch } from "@/lib/sim/start-reminder";
 import { flagMultiplayerRace } from "@/lib/sim/mp-flags"; // polish:D
 import { vehicleOwnSpeedMs } from "@/lib/sim/own-pace";
@@ -4193,7 +4193,7 @@ export class DriveSession {
         } else if (mpQuali?.endsAtHostMs !== undefined && multiplayerSync.clockSynced) {
           // A room's qualifying: the host lines the grid up as its clock runs out, with the room's countdown to the lights.
           // The qualifying clock already counts down to it, so only the reminder shows
-          const leftS = (mpQuali.endsAtHostMs + DEFAULT_ROOM_COUNTDOWN_MS - multiplayerSync.hostNowMs(nowMs)) / 1000;
+          const leftS = (mpQuali.endsAtHostMs + roomStartCountdownMs(room?.startType) - multiplayerSync.hostNowMs(nowMs)) / 1000;
           if (leftS > 0) {
             const launch = startLaunch({ ...own, startType: room?.startType, manualStart: room?.manualStart });
             wait = { key: `quali:${mpQuali.id}`, leftS, clock: false, launch, penalties: room?.rules?.penalties !== false };
