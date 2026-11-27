@@ -291,6 +291,43 @@ export const CLOUDS_COMPOSITE_REVERSED_DEPTH_PATCHES: readonly ShaderPatch[] = [
 ];
 
 /**
+ * The clouds' temporal upscale, for the sky beside a nearer surface (issue #245). Each pixel is reprojected with the
+ * motion of the nearest texel around it, which suits a surface's own edge, but a sky pixel beside the cockpit then took
+ * the cockpit's motion, worked out as if it stood still in the world, and its history came from the wrong place: a
+ * faint band of brighter sky along the roll cage. A pixel that shows sky (the scene's depth at full resolution) takes
+ * the farthest texel's motion instead, the sky's or a cloud's; every other pixel keeps the nearest.
+ */
+export const CLOUDS_RESOLVE_PATCHES: readonly ShaderPatch[] = [
+  ["uniform sampler2D depthVelocityBuffer;", "uniform sampler2D depthVelocityBuffer;\nuniform highp sampler2D sceneDepthBuffer;"],
+  [
+    "vec4 getClosestFragment(const ivec2 coord) {",
+    /* glsl */ `vec4 getNearestFragment(const ivec2 coord);
+
+vec4 getClosestFragment(const ivec2 coord) {
+  if (texture(sceneDepthBuffer, vUv).r < 1.0 - 1e-7) {
+    return getNearestFragment(coord);
+  }
+  ivec2 maxCoord = textureSize(depthVelocityBuffer, 0) - 1;
+  vec4 result = vec4(-1.0, 0.0, 0.0, 0.0);
+  for (int i = 0; i < 9; ++i) {
+    vec4 neighbor = texelFetch(depthVelocityBuffer, clamp(coord + neighborOffsets[i], ivec2(0), maxCoord), 0);
+    if (neighbor.r > result.r) {
+      result = neighbor;
+    }
+  }
+  return result;
+}
+
+vec4 getNearestFragment(const ivec2 coord) {`,
+  ],
+];
+
+/** The resolve's sky test under a reversed depth buffer: the sky at depth 0 */
+export const CLOUDS_RESOLVE_REVERSED_DEPTH_PATCHES: readonly ShaderPatch[] = [
+  ["if (texture(sceneDepthBuffer, vUv).r < 1.0 - 1e-7) {", "if (texture(sceneDepthBuffer, vUv).r > 1e-7) {"],
+];
+
+/**
  * Reversed-depth patches for `@takram/three-atmosphere`'s `AerialPerspectiveEffect`:
  * under three r187 `reversedDepthBuffer` (WebGL2 `ZERO_TO_ONE`), the sky sits at `depth <= 1e-8`,
  * `depth` is already clip-Z in `[0, 1]` (not `[-1, 1]`), and `viewZ` follows the reversed perspective formula.
@@ -401,6 +438,21 @@ function createSkyQuad(material: PatchedSkyMaterial): THREE.Mesh<THREE.PlaneGeom
 function patchCloudsForReversedDepth(clouds: CloudsEffect): void {
   const material = clouds.cloudsPass.currentMaterial;
   material.fragmentShader = patchShader(material.fragmentShader, CLOUDS_REVERSED_DEPTH_PATCHES, "clouds (reversed depth)");
+  material.needsUpdate = true;
+}
+
+/**
+ * Lets the clouds' temporal upscale tell sky from a surface (CLOUDS_RESOLVE_PATCHES). Exported for
+ * scripts/verify/verify-physical-sky.ts
+ */
+export function patchCloudsResolve(clouds: CloudsEffect, reversedDepth: boolean): void {
+  const material = clouds.cloudsPass.resolveMaterial;
+  let fs = patchShader(material.fragmentShader, CLOUDS_RESOLVE_PATCHES, "clouds resolve");
+  if (reversedDepth) fs = patchShader(fs, CLOUDS_RESOLVE_REVERSED_DEPTH_PATCHES, "clouds resolve (reversed depth)");
+  material.fragmentShader = fs;
+  // The clouds pass's own scene-depth uniform, shared, so it follows whichever depth texture the post chain hands it
+  const uniforms = material.uniforms as unknown as Record<string, THREE.IUniform>;
+  uniforms.sceneDepthBuffer = clouds.cloudsPass.currentMaterial.uniforms.depthBuffer;
   material.needsUpdate = true;
 }
 
@@ -627,6 +679,7 @@ export class PhysicalSky {
     // Light shafts need the atmosphere's aerial-perspective pass, which this renderer does not run
     clouds.lightShafts = false;
     if (this.reversedDepth) patchCloudsForReversedDepth(clouds);
+    patchCloudsResolve(clouds, this.reversedDepth);
     const composite = patchCloudsComposite(clouds, this.reversedDepth);
     clouds.skipRendering = false;
 

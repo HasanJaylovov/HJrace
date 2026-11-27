@@ -19,10 +19,13 @@ import {
   cloudDriftVelocity,
   CLOUDS_COMPOSITE_PATCHES,
   CLOUDS_COMPOSITE_REVERSED_DEPTH_PATCHES,
+  CLOUDS_RESOLVE_PATCHES,
+  CLOUDS_RESOLVE_REVERSED_DEPTH_PATCHES,
   CLOUDS_REVERSED_DEPTH_PATCHES,
   createSpatiotemporalNoise,
   cubeSphereUv,
   patchCloudsComposite,
+  patchCloudsResolve,
   sceneToECEFMatrix,
   SKY_FRAGMENT_PATCHES,
   SKY_VERTEX_REVERSED_DEPTH_PATCHES,
@@ -97,23 +100,36 @@ sky.dispose();
 const clouds = new CloudsEffect();
 const cloudsFragment = clouds.cloudsPass.currentMaterial.fragmentShader;
 for (const [anchorText] of CLOUDS_REVERSED_DEPTH_PATCHES) check(`clouds depth anchor once: ${anchorText.slice(0, 48)}`, count(cloudsFragment, anchorText) === 1);
-// Only the clouds pass reads scene depth: the shadow pass marches from the sun and the resolve pass reprojects its own
+// Only the clouds pass reads scene depth in the library's own source: the shadow pass marches from the sun and the
+// resolve pass reprojects its own (it reads the scene's depth only through CLOUDS_RESOLVE_PATCHES, checked below)
 check('clouds pass is the one scene-depth reader', count(cloudsFragment, 'depthBuffer') >= 1 &&
-  count(clouds.shadowPass.currentMaterial.fragmentShader, 'depthBuffer') === 0);
+  count(clouds.shadowPass.currentMaterial.fragmentShader, 'depthBuffer') === 0 &&
+  count(clouds.cloudsPass.resolveMaterial.fragmentShader, 'DepthBuffer') === 0);
 const composite = clouds.getFragmentShader();
 for (const [anchorText] of CLOUDS_COMPOSITE_PATCHES) check(`clouds composite anchor once: ${anchorText.slice(0, 48)}`, count(composite, anchorText) === 1);
 const patchedComposite = patchAll(composite, CLOUDS_COMPOSITE_PATCHES);
 for (const [anchorText] of CLOUDS_COMPOSITE_REVERSED_DEPTH_PATCHES) {
   check(`clouds composite depth anchor once: ${anchorText.slice(0, 48)}`, count(patchedComposite, anchorText) === 1);
 }
+// The resolve's source is unrolled at construction, so its patches anchor on the function's head, not its loop
+const resolve = clouds.cloudsPass.resolveMaterial.fragmentShader;
+for (const [anchorText] of CLOUDS_RESOLVE_PATCHES) {
+  check(`clouds resolve anchor once: ${anchorText.slice(0, 48)}`, count(resolve, anchorText) === 1);
+}
+check('clouds resolve picks its reprojection in getClosestFragment', count(resolve, 'getClosestFragment(') === 3);
+const patchedResolve = patchAll(resolve, CLOUDS_RESOLVE_PATCHES);
+for (const [anchorText] of CLOUDS_RESOLVE_REVERSED_DEPTH_PATCHES) {
+  check(`clouds resolve depth anchor once: ${anchorText.slice(0, 48)}`, count(patchedResolve, anchorText) === 1);
+}
 clouds.dispose();
 
-// Issue #245: the composite depth-tests the clouds against the scene, in both depth conventions, on a real CloudsEffect,
-// with every uniform the patch names wired to the clouds pass's own
+// Issue #245: the composite depth-tests the clouds against the scene and the resolve tells sky from a surface, in both
+// depth conventions, on a real CloudsEffect, with every uniform the patches name wired to the clouds pass's own
 for (const reversed of [false, true]) {
   const label = reversed ? 'reversed depth' : 'standard depth';
   const effect = new CloudsEffect();
   const own = patchCloudsComposite(effect, reversed);
+  patchCloudsResolve(effect, reversed);
   const fs = effect.getFragmentShader();
   const sky = reversed ? 'cloudsSceneDepth > 1e-7' : 'cloudsSceneDepth < 1.0 - 1e-7';
   const viewZ = reversed
@@ -147,6 +163,24 @@ for (const reversed of [false, true]) {
   check(`composite base altitude is its own uniform, ${label}`, map.get('cloudsBaseAltitude') === own.cloudsBaseAltitude);
   effect.coverage = 0.37;
   check(`composite sees the clouds' coverage, ${label}`, map.get('cloudsCoverage')?.value === 0.37);
+
+  const rs = effect.cloudsPass.resolveMaterial.fragmentShader;
+  const resolveSky = `texture(sceneDepthBuffer, vUv).r ${reversed ? '> 1e-7' : '< 1.0 - 1e-7'}`;
+  check(`resolve sky test, ${label}`,
+    count(rs, resolveSky) === 1 && count(rs, 'uniform highp sampler2D sceneDepthBuffer;') === 1);
+  // Sky takes the farthest texel's motion, a surface the library's nearest, which stays whole under its new name
+  check(`resolve keeps the library's nearest search for surfaces, ${label}`,
+    count(rs, 'vec4 getNearestFragment(const ivec2 coord) {') === 1 &&
+      count(rs, 'if (neighbor.r < result.r) {') === 9 &&
+      count(rs, 'if (neighbor.r > result.r) {') === 1);
+  const resolveUniforms = effect.cloudsPass.resolveMaterial.uniforms as unknown as Record<string, THREE.Uniform>;
+  check(`resolve reads the clouds pass's own depth uniform, ${label}`,
+    resolveUniforms.sceneDepthBuffer !== undefined && resolveUniforms.sceneDepthBuffer === pass.depthBuffer);
+  const depth = new THREE.DepthTexture(4, 4);
+  effect.setDepthTexture(depth);
+  check(`resolve follows the depth texture the chain hands the clouds, ${label}`,
+    resolveUniforms.sceneDepthBuffer.value === depth);
+  depth.dispose();
   effect.dispose();
 }
 
