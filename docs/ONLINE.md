@@ -29,6 +29,7 @@ A few ground rules for rooms:
 - The **Drivers** card lists every participant with their code, name, car, **Host** badge, **Ready** / **Not ready** status, and live ping and packet loss for remote players.
 - If you are loaded onto a different circuit from the host, the lobby displays `"The host is on"` followed by that circuit and a **Switch circuit** button. If your car does not match the room's allowed class, eligible cars are listed and other drivers see a **Wrong class** badge next to your name.
 - Guests click **Ready up**, and the host launches the session with **Start race**. If qualifying is enabled, that button launches qualifying instead (for example, **Start 5 min qualifying**), and the host can skip straight to the grid using **Start race now**.
+- A standing start begins with a 30-second grid phase: every driver is placed on their grid slot and held there while the countdown to the start lights runs, so nobody is caught mid-lap. With qualifying on, the grid phase begins when the qualifying clock runs out. A host restart does the same. Rolling starts keep a short 6-second countdown before the formation run.
 - **End qualifying** and **End race for everyone** return the entire lobby to the waiting room. Host settings are locked once qualifying or a race is underway.
 - At the checkered flag, the host distributes one canonical race result to all drivers. Private room results are ephemeral and never stored on the server.
 
@@ -76,11 +77,13 @@ How the track-limits rule sets score off-track strikes:
 - Races start every **20 minutes** using the current weekly challenge's circuit and car. Lap counts are tuned for roughly 10 minutes of racing, with a minimum of 3 laps.
 - When the weekly challenge visits Dunsfold (a time-trial-only venue), open races run at **RISE Motordrome (Grand Prix layout)** in the **LC26 Prototype** instead.
 - Click **Join next race** to register; the card previews the number of waiting drivers and a sample of their names. Click **Leave race** to withdraw at any time before entry closes.
-- Registration locks **15 seconds before lights out** (joining later places you in the following race), with a grid cap of 16 cars.
+- Registration locks **35 seconds before the start lights** (joining later places you in the following race), with a grid cap of 16 cars.
+- Once you have joined, a **Race start** clock at the top of the screen counts down to the lights while you drive.
 
 ### Grid, start, and results
 
-- Ten seconds before lights out, the grid locks. Drivers who have posted a time on the current weekly challenge board line up in order of pace, followed by unranked entrants in join order. If no other human drivers join, you race against the AI field.
+- Thirty seconds before the start lights, the grid locks and every driver is placed on their grid slot and held there while the countdown runs, even from the pause menu or the main menu. Drivers who have posted a time on the current weekly challenge board line up in order of pace, followed by unranked entrants in join order. If no other human drivers join, you race against the AI field.
+- On the grid, the screen shows the tip for your launch: hold the clutch and the revs and release at lights out on a manual start (a jump start costs +5 s, or +10 s for a big one), or hold the throttle on an assisted start.
 - Everyone spawns in the scheduled car on a dry track with the week's fixed assists and realism settings. Five red lights illuminate one second apart and extinguish after a random hold.
 - Open races enforce **Protected** collisions: all cars are ghosted on lap 1, and from lap 2 onward any car that is stopped, crawling, driving the wrong way, off-track, or attempting to ram passes harmlessly through other cars. Across all online modes, cars that have crossed the finish line also become ghosts.
 - If you disconnect mid-race, the client automatically attempts to reconnect; only drivers who started on the grid can rejoin an active race.
