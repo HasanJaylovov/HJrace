@@ -135,7 +135,7 @@ import {
 } from '../../src/lib/sim/steering-assist';
 import { resetAllSettings } from '../../src/components/settings/storage';
 import { tiltSteer, touchLayout } from '../../src/components/settings/defs';
-import { resetTouchInput, touchInput } from '../../src/lib/input/touch-input';
+import { resetTouchInput, sensorFrameAngle, tiltToSteer, touchInput } from '../../src/lib/input/touch-input';
 import { drivingInputOf } from '../../src/lib/sim/lap-types';
 import type { SettingsEnv } from '../../src/components/settings/env';
 import {
@@ -1701,6 +1701,29 @@ check('Settings > Touch: touch style toggles between sliders and buttons, persis
   assert.equal(legacy.touch.layout, 'sliders', 'older save without layout keeps sliders');
   settings = { ...settings, touch: { ...settings.touch, mode: 'off' } };
   assert.ok(touchLayout.off?.(env), 'touch style is disabled when touch controls are off');
+});
+check('Tilt: the sensor frame follows window.orientation, so an iPad in landscape steers on beta (#241)', () => {
+  // iPadOS Safari in landscape: screen.orientation.angle 0, window.orientation 90
+  const ipad = sensorFrameAngle(0, 90);
+  assert.equal(ipad, 90);
+  assert.ok(tiltToSteer({ alpha: 0, beta: 20, gamma: 0 }, ipad, 30) > 0, 'turning the iPad like a wheel steers');
+  assert.equal(tiltToSteer({ alpha: 0, beta: 0, gamma: 20 }, ipad, 30), 0, 'tilting it forward does not steer');
+  // The other landscape: window.orientation -90 is the same frame as screen angle 270, steering mirrored
+  assert.equal(sensorFrameAngle(0, -90), -90);
+  assert.equal(
+    tiltToSteer({ alpha: 0, beta: 20, gamma: 0 }, sensorFrameAngle(0, -90), 30),
+    tiltToSteer({ alpha: 0, beta: 20, gamma: 0 }, 270, 30),
+  );
+  assert.ok(tiltToSteer({ alpha: 0, beta: 20, gamma: 0 }, -90, 30) < 0);
+  // Phones agree on both, desktops and browsers without window.orientation use the screen angle, nothing at all is 0
+  assert.equal(sensorFrameAngle(90, 90), 90);
+  assert.equal(sensorFrameAngle(0, 0), 0);
+  assert.equal(sensorFrameAngle(270, undefined), 270);
+  assert.equal(sensorFrameAngle(undefined, undefined), 0);
+  assert.equal(sensorFrameAngle(90, Number.NaN), 90, 'a broken legacy reading falls back to the screen angle');
+  // Portrait still steers on gamma
+  assert.ok(tiltToSteer({ alpha: 0, beta: 0, gamma: 20 }, sensorFrameAngle(0, 0), 30) > 0);
+  assert.equal(tiltToSteer({ alpha: 0, beta: 20, gamma: 0 }, sensorFrameAngle(0, 0), 30), 0);
 });
 check('Touch buttons: digital flags and analogSteerActive reset cleanly and tag laps as touch input', () => {
   touchInput.active = true;

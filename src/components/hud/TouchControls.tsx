@@ -5,6 +5,7 @@ import { useTranslations } from "use-intl/react";
 import {
   requestTiltPermission,
   resetTouchInput,
+  sensorFrameAngle,
   tiltToSteer,
   touchInput,
 } from "@/lib/input/touch-input";
@@ -77,13 +78,11 @@ function tiltNeedsPermission(): boolean {
   );
 }
 
-/** Screen orientation angle in degrees, with the legacy window.orientation fallback */
+/** How far the screen is turned from the motion sensors' frame, in degrees (touch-input.ts sensorFrameAngle) */
 function currentOrientationAngle(): number {
   if (typeof window === "undefined") return 0;
-  const screenAngle = window.screen?.orientation?.angle;
-  if (typeof screenAngle === "number") return screenAngle;
   const legacy = (window as unknown as { orientation?: number }).orientation;
-  return typeof legacy === "number" ? legacy : 0;
+  return sensorFrameAngle(window.screen?.orientation?.angle, legacy);
 }
 
 interface SteerPadProps {
