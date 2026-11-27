@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { planarUvGeometry } from "./planar-uv";
+import { isWebGPURenderer } from "./webgpu-renderer";
 import { aimMirrorCamera, fitMirrorView, reflectingGeometry, reflectingMirrorMaterial, type MirrorIsland } from "./mirror-reflection";
 
 /**
@@ -413,7 +414,8 @@ export class WingMirrors {
   private prewarm(): void {
     const r = this.renderer;
     const rt = this.rt;
-    if (!rt) return;
+    // WebGPU's compile is asynchronous and three r187 can't overlap two of them; its mirrors aren't ported yet anyway
+    if (!rt || isWebGPURenderer(r)) return;
     const prevTarget = r.getRenderTarget();
     const carVisible = this.hideRoot.visible;
     try {

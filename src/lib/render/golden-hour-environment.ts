@@ -21,6 +21,7 @@ import { PhysicalSky } from "./physical-sky";
 import { nightShareOfElevation, nightSkyGlsl, starShare } from "./night-sky";
 import { mobileClassGpu } from "@/lib/vr/headset";
 import { pixelRatioCap, type RenderPlan } from "./adaptive-quality";
+import { isWebGPURenderer } from "./webgpu-renderer";
 import type { AerialPerspectiveEffect } from "@takram/three-atmosphere";
 import type { CloudsEffect } from "@takram/three-clouds";
 
@@ -302,9 +303,16 @@ export function applyGraphicsQuality(renderer: THREE.WebGLRenderer, postFx: Post
 
 /** The largest pixel ratio at which the canvas still fits the GPU's largest drawing buffer and viewport */
 function maxCanvasPixelRatio(renderer: THREE.WebGLRenderer): number {
-  const gl = renderer.getContext();
-  const dims = gl.getParameter(gl.MAX_VIEWPORT_DIMS) as Int32Array | null;
-  const maxDim = Math.min(Number(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE)) || 16384, dims?.[0] ?? 16384, dims?.[1] ?? 16384);
+  let maxDim: number;
+  if (isWebGPURenderer(renderer)) {
+    // A WebGPU canvas is a texture: the device's largest 2D texture bounds it
+    const backend = (renderer as unknown as { backend: { device?: GPUDevice } }).backend;
+    maxDim = backend.device?.limits.maxTextureDimension2D ?? 8192;
+  } else {
+    const gl = renderer.getContext();
+    const dims = gl.getParameter(gl.MAX_VIEWPORT_DIMS) as Int32Array | null;
+    maxDim = Math.min(Number(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE)) || 16384, dims?.[0] ?? 16384, dims?.[1] ?? 16384);
+  }
   const el = renderer.domElement;
   const w = el.clientWidth || (typeof window !== "undefined" ? window.innerWidth : 0);
   const h = el.clientHeight || (typeof window !== "undefined" ? window.innerHeight : 0);
@@ -639,9 +647,13 @@ export function createGoldenHourEnvironment(
   /**
    * `physicalSky`: allow the physically based sky on Medium and High (default false: the classic sky everywhere).
    * `deferPhysicalSky`: build it only after startPhysicalSky()
+   * `bare`: the bare scene (webgpu-renderer.ts): no sky dome and no baked environment map, a plain sky-blue background;
+   * the lights, fog and cascaded sun shadows as usual. Runs on WebGPURenderer, whose node materials can't take the
+   * dome's shader or the WebGL PMREM bake
    */
-  options: { physicalSky?: boolean; deferPhysicalSky?: boolean } = {}
+  options: { physicalSky?: boolean; deferPhysicalSky?: boolean; bare?: boolean } = {}
 ): GoldenHourEnvironment {
+  const bare = options.bare === true;
   const sunDirection = sunDirectionUnit();
 
   // Scratch vector, reused every frame so update() does not allocate.
@@ -654,18 +666,18 @@ export function createGoldenHourEnvironment(
   // Drawn after opaque geometry so early-Z rejects sky pixels hidden by the car/track.
   sky.renderOrder = 1000;
   configureSkyUniforms(sky, true);
-  scene.add(sky);
+  if (!bare) scene.add(sky);
 
   // The physical sky (Medium / High) is built the first time it is needed and takes over from the classic sky once its
   // lookup tables are computed (a fraction of a second); until then, on Low and if that fails, the classic sky shows
   let physicalSky: PhysicalSky | null = null;
 
   // --- Environment map (PMREM, re-baked only when the sky changes visibly) ---
-  const baker = new SkyBaker(renderer);
+  const baker = bare ? null : new SkyBaker(renderer);
   const skyLook = skyLookFor(GOLDEN_HOUR_SKY, {} as SkyLook);
   const skySunDir = sunDirection.clone();
   // The first bake, before the scene's lights exist: their starting values. Later bakes refresh this same texture
-  const envMap = baker.bake(
+  const envMap = baker?.bake(
     skySunDir,
     sunDirection,
     skyLook,
@@ -675,9 +687,9 @@ export function createGoldenHourEnvironment(
   let baked: SkyConditions = { ...GOLDEN_HOUR_SKY };
   let lastBakeMs = -Infinity;
   let pendingBake = false;
-  scene.environment = envMap;
+  scene.environment = envMap ?? null;
   scene.environmentIntensity = 1.0;
-  scene.background = null;
+  scene.background = bare ? new THREE.Color(0x9db7d3) : null;
 
   const fog = new THREE.FogExp2(FOG_COLOR, FOG_DENSITY);
   scene.fog = fog;
@@ -719,7 +731,7 @@ export function createGoldenHourEnvironment(
   let classicCloudClockS = 0;
 
   const rebake = () => {
-    baker.bake(skySunDir, sunDirection, skyLook, sunLight, fillLight);
+    baker?.bake(skySunDir, sunDirection, skyLook, sunLight, fillLight);
     baked = { ...current };
     lastBakeMs = performance.now();
     pendingBake = false;
@@ -749,7 +761,7 @@ export function createGoldenHourEnvironment(
     if (!physicalSky && options.physicalSky && !physicalSkyHeld && quality !== "low") {
       physicalSky = new PhysicalSky(renderer, applySkyChoice);
       scene.add(physicalSky.mesh);
-      baker.setPhysicalSky(physicalSky.bakeMesh);
+      baker?.setPhysicalSky(physicalSky.bakeMesh);
       physicalSky.setSeed(cloudSeed);
       physicalSky.setConditions({
         sunDirection: skySunDir,
@@ -903,14 +915,15 @@ export function createGoldenHourEnvironment(
       disposed = true;
 
       scene.remove(sky, fillLight, sunLight);
-      if (scene.environment === envMap) scene.environment = null;
+      if (envMap && scene.environment === envMap) scene.environment = null;
+      if (bare && scene.background instanceof THREE.Color) scene.background = null;
       if (scene.fog === fog) scene.fog = null;
 
       sky.geometry.dispose();
       sky.material.dispose();
       sunLight.shadow.dispose();
       // The environment map with it
-      baker.dispose();
+      baker?.dispose();
       physicalSky?.dispose();
     },
   };

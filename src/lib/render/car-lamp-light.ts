@@ -68,7 +68,8 @@ const cars = new WeakMap<THREE.Object3D, CarState>();
  * program here instead would make three.js skip the upload of the camera and the lights for the draw.)
  */
 function forceUniformUpload(renderer: THREE.WebGLRenderer): void {
-  renderer.state.useProgram(null as unknown as WebGLProgram);
+  // WebGPURenderer has no WebGL state (and no GLSL uniforms to upload): nothing to do there
+  renderer.state?.useProgram(null as unknown as WebGLProgram);
 }
 
 function hook(mesh: THREE.Mesh, state: CarState): void {
