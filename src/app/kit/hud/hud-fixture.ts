@@ -12,12 +12,13 @@ import type { WeatherHudState } from "@/components/hud/WeatherBadge";
  * - gt3: the race in a GT3 (no ERS, no aero flaps)
  * - lights: the race on the grid, the lights coming on
  * - final: the race on its last lap, lap 5 of 5, the leader and the player on it
+ * - start: practice before a scheduled online race, 27 s to its lights on a manual start: the clock and the reminder
  *
  * Every race has pit stops (one required, none made, the medium tyres chosen for the stop, the car 6 % damaged), as an
  * offline race with a pit lane does: the MFD shows its Pit page.
  */
-export type HudScenario = "race" | "practice" | "gt3" | "lights" | "final";
-export const HUD_SCENARIOS: readonly HudScenario[] = ["race", "practice", "gt3", "lights", "final"];
+export type HudScenario = "race" | "practice" | "gt3" | "lights" | "final" | "start";
+export const HUD_SCENARIOS: readonly HudScenario[] = ["race", "practice", "gt3", "lights", "final", "start"];
 
 export interface HudFixture {
   t: CarTelemetry;
@@ -147,7 +148,9 @@ export function hudFixture(track: BuiltTrackData, scenario: HudScenario): HudFix
       ? { ...base.liveTuner, tcLevel: 5, absLevel: 3, brakeBiasPct: 56.5, engineMap: 2, ersMode: "BAL", hasErs: !gt3 }
       : base.liveTuner,
   };
-  if (scenario !== "practice") {
+  if (scenario === "start") {
+    t.startNotice = { leftS: 27.2, clock: true, reminder: true, launch: "manual", penalties: true };
+  } else if (scenario !== "practice") {
     const standings: RaceStandingEntry[] = FIELD.map((f, i) => ({
       driverCode: f.code,
       name: f.name,

@@ -8,6 +8,7 @@ import { SplitGaps } from "@/components/hud/SplitGaps";
 import { HudEditor } from "@/components/hud/HudEditor";
 import { FfbMeter } from "@/components/hud/FfbMeter";
 import { FinalLapNotice } from "@/components/hud/FinalLapNotice";
+import { StartClock, StartReminder } from "@/components/hud/StartCountdown";
 import type { PitStrategyState } from "@/types/f1";
 import { cleanHudLayoutParts, HUD_PART_IDS, type HudLayoutParts } from "@/lib/settings/hud-parts";
 import { useLapDeltaTracker } from "@/components/hud/useLapDelta";
@@ -116,12 +117,12 @@ function readQuery(): HarnessQuery {
 
 /**
  * The HUD test page: one layout over a still game frame, fed a fixed moment of a session (hud-fixture.ts).
- * `?style=blade&scenario=race|practice|gt3|lights|final&bg=/path.jpg&mfd=0&extras=1&map=local&chrome=0&ffb=1&trace=1`.
+ * `?style=blade&scenario=race|practice|gt3|lights|final|start&bg=/path.jpg&mfd=0&extras=1&map=local&chrome=0&ffb=1&trace=1`.
  * `style=` takes any layout id but Minimal (hud-layouts.ts), or `phone`; a phone-sized window draws the Phone HUD for
  * every layout, as the game does.
  * `ffb=1` draws a force-feedback wheel's meter (without it, the HUD is a controller's or the keyboard's), `trace=1`
  * turns the Input trace setting on. The MFD's Pit page takes its choices (pointer, D-pad keys , . − =), and the top
- * centre calls the last lap (`scenario=final`).
+ * centre calls the last lap (`scenario=final`), or counts down to an online race's start (`scenario=start`).
  * `size=0.75..1.5` is the HUD size, `parts=shrunk|grown|moved|<json>` the layout editor's moved and resized parts, and
  * `edit=1` puts the layout editor over it. `chrome=0` drops the page's own switcher, for screenshots; `?previews=1`
  * shows every layout's picker picture instead.
@@ -216,7 +217,9 @@ function Harness({ query, onChange }: { query: HarnessQuery; onChange: (q: Parti
         {/* The top centre's race notices, where the in-race HUD stacks them under the layout's own group */}
         <div className="absolute left-1/2 w-max -translate-x-1/2" style={{ top: phone ? 96 : 16 + Math.round((style.options.topClearance ?? 0) * zoom * query.size) }}>
           <div className="flex flex-col items-center gap-2" style={anchor(zoom * query.size, "top center")}>
+            {t.startNotice?.clock ? <StartClock notice={t.startNotice} /> : null}
             <FinalLapNotice race={t.race} hold />
+            {t.startNotice?.reminder ? <StartReminder notice={t.startNotice} /> : null}
           </div>
         </div>
       </div>
