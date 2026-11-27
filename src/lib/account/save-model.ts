@@ -145,6 +145,7 @@ export const SETTINGS_SPLIT = {
   padSensitivity: "device",
   wheel: "device",
   mouseSteer: "device",
+  mousePedals: "device",
   padTuning: "device",
   dualSense: "device",
   keyboardTuning: "device",

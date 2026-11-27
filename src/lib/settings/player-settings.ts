@@ -42,6 +42,12 @@ import {
 } from "@/lib/input/device-input";
 import { KB_STEER_RETURN_S, KB_STEER_RISE_S } from "@/lib/input/keyboard-steer";
 import { GYRO_LOCK_MAX_DEG, GYRO_LOCK_MIN_DEG, GYRO_SENSITIVITY_MAX, GYRO_SENSITIVITY_MIN } from "@/lib/input/gyro-steer";
+import {
+  MOUSE_PEDAL_DEADZONE_MAX,
+  MOUSE_PEDAL_TRAVEL_MAX,
+  MOUSE_PEDAL_TRAVEL_MIN,
+  type MousePedalTuning,
+} from "@/lib/input/mouse-pedals";
 import { mobileClassGpu } from "@/lib/vr/headset";
 import { isDrivingCameraMode } from "@/lib/render/camera-modes";
 import { parseCameraNudges, type CameraNudges } from "@/lib/settings/camera-nudges";
@@ -72,6 +78,8 @@ export interface PlayerSettings {
   /** Automatic clutch and anti-stall; off with manual gears = bite point, clutch slip and stalls */
   autoClutch: boolean;
   mouseSteer: boolean;
+  /** With mouse steering on, the pointer's height works the throttle and the brake (mouse-pedals.ts) */
+  mousePedals: MousePedalSettings;
   liveryId: string | null;
   /** User-picked primary, secondary and accent colours when `liveryId === "custom"` */
   customLivery: CustomLiveryColors;
@@ -227,6 +235,12 @@ export const DEFAULT_DUALSENSE_SETTINGS: DualSenseSettings = {
   gyroLockDeg: 35,
   gyroSensitivity: 1,
 };
+
+/** Mouse pedals: up from the middle of the window is throttle, down is brake (mouse-pedals.ts) */
+export interface MousePedalSettings extends MousePedalTuning {
+  /** On while mouse steering is on; off leaves the pedals on the keys */
+  enabled: boolean;
+}
 
 export interface KeyboardTuning extends DeviceAssistTuning {
   /** Pedal ramp times 0 → 1 (s) */
@@ -391,6 +405,13 @@ export const DEFAULT_PAD_TUNING: PadTuning = {
   triggerRumble: true,
   triggerSlipAlwaysOn: false,
   ...DEFAULT_DEVICE_ASSIST_TUNING,
+};
+
+export const DEFAULT_MOUSE_PEDALS: MousePedalSettings = {
+  enabled: false,
+  travel: 0.7,
+  deadzone: 0.08,
+  invert: false,
 };
 
 export const DEFAULT_KEYBOARD_TUNING: KeyboardTuning = {
@@ -600,6 +621,7 @@ export const DEFAULT_PLAYER_SETTINGS: PlayerSettings = {
   autoOvertake: true,
   autoClutch: true,
   mouseSteer: false,
+  mousePedals: DEFAULT_MOUSE_PEDALS,
   liveryId: null,
   customLivery: { primary: "#00c8ff", secondary: "#12151e", accent: "#ff3355" },
   camera: null,
@@ -834,6 +856,17 @@ function parseDualSense(v: unknown): DualSenseSettings {
   };
 }
 
+function parseMousePedals(v: unknown): MousePedalSettings {
+  const d = DEFAULT_MOUSE_PEDALS;
+  if (!isObj(v)) return structuredClone(d);
+  return {
+    enabled: bool(v.enabled, d.enabled),
+    travel: num(v.travel, MOUSE_PEDAL_TRAVEL_MIN, MOUSE_PEDAL_TRAVEL_MAX, d.travel),
+    deadzone: num(v.deadzone, 0, MOUSE_PEDAL_DEADZONE_MAX, d.deadzone),
+    invert: bool(v.invert, d.invert),
+  };
+}
+
 function parseKeyboardTuning(v: unknown): KeyboardTuning {
   const d = DEFAULT_KEYBOARD_TUNING;
   if (!isObj(v)) return structuredClone(d);
@@ -1014,6 +1047,7 @@ export function parsePlayerSettings(raw: unknown): PlayerSettings {
     autoOvertake: bool(raw.autoOvertake, d.autoOvertake),
     autoClutch: bool(raw.autoClutch, d.autoClutch),
     mouseSteer: bool(raw.mouseSteer, d.mouseSteer),
+    mousePedals: parseMousePedals(raw.mousePedals),
     liveryId: isStr(raw.liveryId) ? raw.liveryId : null,
     customLivery: parseCustomLivery(raw.customLivery),
     camera: isDrivingCameraMode(raw.camera) ? raw.camera : null,
