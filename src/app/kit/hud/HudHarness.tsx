@@ -30,8 +30,10 @@ import { TelemetryHud } from "@/components/hud/styles/TelemetryHud";
 import { GtLikeHud } from "@/components/hud/styles/GtLikeHud";
 import { F1LikeHud } from "@/components/hud/styles/F1LikeHud";
 import { HudPreview } from "@/components/settings/hud-preview";
-import { HUD_LAYOUTS, isHudPreset } from "@/lib/settings/hud-layouts";
+import { HUD_LAYOUTS, isHudPreset, showsPhoneHud } from "@/lib/settings/hud-layouts";
 import { HUD_SCENARIOS, hudFixture, type HudScenario } from "./hud-fixture";
+import { TouchControls, type TouchCarState } from "@/components/hud/TouchControls";
+import { TOUCH_LAYOUTS, TOUCH_SIZE_MAX, TOUCH_SIZE_MIN, type TouchLayout } from "@/lib/settings/player-settings";
 
 /** The layouts this page draws, with the options the in-race HUD gives each */
 const STYLES: Record<string, { component: React.FC<HudDesignProps>; options: HudStyleOptions }> = {
@@ -74,6 +76,62 @@ interface HarnessQuery {
   ffb: boolean;
   /** The player's Input trace setting on */
   trace: boolean;
+  /** The touch controls over the HUD, as a phone or tablet drives (null: none) */
+  touch: TouchQuery | null;
+}
+
+/**
+ * `touch=1` puts the touch controls over the layout with every driving button a car can show: `car=plain` drops the
+ * ERS and active-aero buttons, `gearbox=auto` the shift buttons, `lamps=0` the headlamp. `touchLayout=buttons` and
+ * `tilt=1` pick the style; `tsize`, `tinset` and `tlift` are Settings > Controls > Touch's size, distance from edge and
+ * height.
+ */
+interface TouchQuery {
+  layout: TouchLayout;
+  tilt: boolean;
+  autoGearbox: boolean;
+  plain: boolean;
+  lamps: boolean;
+  size: number;
+  inset: number;
+  lift: number;
+}
+
+const unit = (raw: string | null, lo: number, hi: number, fallback: number) => {
+  const v = Number(raw ?? fallback);
+  return Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : fallback;
+};
+
+function readTouch(q: URLSearchParams): TouchQuery | null {
+  if (q.get("touch") !== "1") return null;
+  const layout = q.get("touchLayout") as TouchLayout | null;
+  return {
+    layout: layout && TOUCH_LAYOUTS.includes(layout) ? layout : "sliders",
+    tilt: q.get("tilt") === "1",
+    autoGearbox: q.get("gearbox") === "auto",
+    plain: q.get("car") === "plain",
+    lamps: q.get("lamps") !== "0",
+    size: unit(q.get("tsize"), TOUCH_SIZE_MIN, TOUCH_SIZE_MAX, 1),
+    inset: unit(q.get("tinset"), 0, 1, 0),
+    lift: unit(q.get("tlift"), 0, 1, 0),
+  };
+}
+
+/** The car the harness's touch controls drive: on the move, so a manual car shows its shift buttons */
+function touchCar(q: TouchQuery): TouchCarState {
+  return {
+    hasErs: !q.plain,
+    hasAero: !q.plain,
+    aeroOpen: false,
+    aeroArmed: true,
+    boostOn: false,
+    boostLocked: false,
+    overtake: q.plain ? null : "available",
+    gear: 4,
+    speedKmh: 180,
+    runId: 1,
+    lights: false,
+  };
 }
 
 /**
@@ -111,6 +169,7 @@ function readQuery(): HarnessQuery {
     edit: q.get("edit") === "1",
     ffb: q.get("ffb") === "1",
     trace: q.get("trace") === "1",
+    touch: readTouch(q),
   };
 }
 
@@ -164,8 +223,12 @@ function Harness({ query, onChange }: { query: HarnessQuery; onChange: (q: Parti
   const [parts, setParts] = useState<HudLayoutParts>(query.parts);
   // As F1TelemetryHud does: the layout's corner groups read the parts while they render (`anchor`)
   setActiveHudParts(parts, query.edit);
-  // A phone-sized screen draws the Phone HUD whatever the layout, as the in-race HUD does
-  const phone = usePhoneLayout() || query.style === "phone";
+  // A phone-sized screen draws the Phone HUD whatever the layout, as the in-race HUD does, and so do the game's own
+  // layouts wherever the touch controls are up
+  const phoneSized = usePhoneLayout();
+  const phone =
+    query.style === "phone" ||
+    (isHudPreset(query.style) ? showsPhoneHud(query.style, { phone: phoneSized, touchControls: Boolean(query.touch) }) : phoneSized);
   const style = phone ? STYLES.phone : STYLES[query.style];
   const Style = style.component;
   const skin = isHudPreset(query.style) ? thirdPartySkinOf(query.style, phone) : null;
@@ -211,16 +274,35 @@ function Harness({ query, onChange }: { query: HarnessQuery; onChange: (q: Parti
             showTrace={query.trace}
             cameraMode="chase"
             carId={query.scenario === "gt3" ? "amg-gt3" : "lc26"}
+            touch={Boolean(query.touch)}
           />
         </HudRunProvider>
         {/* The top centre's race notices, where the in-race HUD stacks them under the layout's own group */}
-        <div className="absolute left-1/2 w-max -translate-x-1/2" style={{ top: phone ? 96 : 16 + Math.round((style.options.topClearance ?? 0) * zoom * query.size) }}>
+        <div data-touch-ignore="" className="absolute left-1/2 w-max -translate-x-1/2" style={{ top: phone ? 96 : 16 + Math.round((style.options.topClearance ?? 0) * zoom * query.size) }}>
           <div className="flex flex-col items-center gap-2" style={anchor(zoom * query.size, "top center")}>
             <FinalLapNotice race={t.race} hold />
           </div>
         </div>
       </div>
       </HudSkinProvider>
+      {query.touch ? (
+        <TouchControls
+          layout={query.touch.layout}
+          tiltSteer={query.touch.tilt}
+          tiltRangeDeg={30}
+          autoGearbox={query.touch.autoGearbox}
+          onPause={() => {}}
+          onCycleCamera={() => {}}
+          showHeadlights={query.touch.lamps}
+          headlightsOn={false}
+          onToggleHeadlights={() => {}}
+          size={query.touch.size}
+          inset={query.touch.inset}
+          lift={query.touch.lift}
+          hudScale={phone ? zoom * query.size : null}
+          car={touchCar(query.touch)}
+        />
+      ) : null}
       {query.edit ? <HudEditor parts={parts} hudRootRef={frameRef} onChange={setParts} onDone={() => {}} onCancel={() => setParts(query.parts)} /> : null}
       {query.chrome ? (
         <div className="fixed top-1/2 left-1/2 z-50 flex -translate-x-1/2 -translate-y-1/2 flex-wrap items-center gap-2 bg-lc-void/90 p-2 text-[12px] opacity-0 transition-opacity hover:opacity-100">
