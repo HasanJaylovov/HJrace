@@ -695,8 +695,14 @@ export class SimVisualFxManager {
       col[idx + 3] = a;
     }
 
-    (this.skidGeom.attributes.position as THREE.BufferAttribute).needsUpdate = true;
-    (this.skidGeom.attributes.color as THREE.BufferAttribute).needsUpdate = true;
+    // Only this segment's floats go to the GPU, not the whole ring: the renderer merges a frame's neighbouring
+    // segments into one upload, and a frame that wraps past the ring's end uploads its two ends separately
+    const posAttr = this.skidGeom.attributes.position as THREE.BufferAttribute;
+    const colAttr = this.skidGeom.attributes.color as THREE.BufferAttribute;
+    posAttr.addUpdateRange(vBase, 12);
+    posAttr.needsUpdate = true;
+    colAttr.addUpdateRange(cBase, 16);
+    colAttr.needsUpdate = true;
   }
 
   private spawnParticle(
@@ -813,10 +819,21 @@ export class SimVisualFxManager {
     this.particleMesh.count = this.activeParticles;
     this.particleMesh.visible = this.activeParticles > 0;
     if (this.activeParticles > 0) {
-      this.particleMesh.instanceMatrix.needsUpdate = true;
+      // Only the live slots (packed at the front) go to the GPU, not the whole pool: the rest are not drawn
+      const n = this.activeParticles;
+      const matrices = this.particleMesh.instanceMatrix;
+      matrices.clearUpdateRanges();
+      matrices.addUpdateRange(0, n * 16);
+      matrices.needsUpdate = true;
+      this.puffAttr.clearUpdateRanges();
+      this.puffAttr.addUpdateRange(0, n * 2);
       this.puffAttr.needsUpdate = true;
       if (this.particleColorDirty && this.particleMesh.instanceColor) {
-        this.particleMesh.instanceColor.needsUpdate = true;
+        // A slot's colour is set whenever a particle comes to it (spawned or moved down), so only live slots need it
+        const colors = this.particleMesh.instanceColor;
+        colors.clearUpdateRanges();
+        colors.addUpdateRange(0, n * 3);
+        colors.needsUpdate = true;
         this.particleColorDirty = false;
       }
     }
