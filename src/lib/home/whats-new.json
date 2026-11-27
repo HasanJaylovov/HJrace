@@ -1,5 +1,19 @@
 [
   {
+    "date": "2026-11-28",
+    "title": "Grid phase for online starts, mouse pedals, resizable touch controls and graphics fixes",
+    "items": [
+      "Added a 30 s grid phase to online races: every driver is put on their grid slot 30 s before the lights (even from the pause menu or the title menu) with a countdown and a launch tip for their start type, a race start clock shows at the top while you wait for a scheduled race, and rooms get the same 30 s on the grid when the host starts the race or qualifying ends (#222).",
+      "Fixed manual starters being told to hold the throttle before the lights in online and AI races, which pulled the car away early and earned a jump-start penalty; they now get the clutch-and-revs tip.",
+      "Added mouse pedals: with mouse steering on, moving the mouse up and down works the throttle and brake, with pedal travel, dead zone and invert settings, and the pedals wait for the pointer to come back to the middle after a pause so Resume never floors the throttle (#229).",
+      "Added touch control size, distance from edge and height settings under Controls > Touch, with a live preview of where the controls land, so tablet players can bring the pedals and buttons within reach of their thumbs (#228).",
+      "Fixed tilt steering on iPads in landscape, where tilting the iPad forward steered instead of turning it like a wheel (#241).",
+      "Fixed white cloud fringes along the roll cage, mirrors and light poles while driving on Medium and High graphics (#245), and stopped a single bad lighting value from flashing the cars and cockpit black every few seconds on some Linux GPUs (#244)."
+    ],
+    "commits": 2,
+    "lastSha": "d44cf38c9e4268dd663282b18f51ab2be161d264"
+  },
+  {
     "date": "2026-11-27",
     "title": "Career mode, F1 2007 grid, LC25 Prototype, wet weather, VR, triple screens, new HUDs and pre-release fixes",
     "items": [
