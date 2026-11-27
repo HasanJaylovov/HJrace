@@ -33,7 +33,7 @@ import { SpeedCluster } from "./hud/SpeedCluster";
 import { StartLights } from "./hud/StartLights";
 import { QualifyingClock, QualifyingGrid } from "./hud/QualifyingHud";
 import { LaunchCue } from "./hud/LaunchCue";
-import { StartClock, StartReminder } from "./hud/StartCountdown";
+import { GridLaunchTip, StartClock, StartReminder } from "./hud/StartCountdown";
 import { PauseMenu } from "./hud/PauseMenu";
 import { HudEditor } from "./hud/HudEditor";
 import { CameraToast } from "./hud/CameraToast";
@@ -512,9 +512,11 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
   );
   const handleCloseResults = useCallback(() => props.onCloseResults?.(), [props.onCloseResults]);
   // An assisted start's cue: a manual start has its own checklist (LaunchCue), and the throttle with the clutch out
-  // there takes the car away early
-  const throttleCue = lightsPhase && !telemetry.start;
+  // there takes the car away early. Through a multiplayer grid's countdown before the lights (no checklist yet), a
+  // manual start shows its tip instead
   const startNotice = telemetry.startNotice;
+  const manualTipCue = lightsPhase && !telemetry.start && startNotice?.launch === "manual";
+  const throttleCue = lightsPhase && !telemetry.start && !manualTipCue;
   const style = phone ? PHONE_STYLE : HUD_STYLES[preset];
   const thirdPartySkin = thirdPartySkinOf(preset, phone);
   const isThirdParty = thirdPartySkin !== null;
@@ -867,6 +869,7 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
             )}
           </span>
         ) : null}
+        {manualTipCue && startNotice ? <GridLaunchTip notice={startNotice} /> : null}
         {throttleCue ? (
           isThirdParty ? (
             <SkinBanner cut="sm" className="inline-flex h-10 items-center gap-2.5 pe-4 ps-3">
