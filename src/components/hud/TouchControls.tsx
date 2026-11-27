@@ -1084,10 +1084,11 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
     [screen, phoneHud, hudScale],
   );
   const keepOuts = useMemo(() => [TOUCH_CHROME, ...ruledPanels, ...seenPanels], [ruledPanels, seenPanels]);
-  // A panel first seen mid-drive moves the controls only if it would sit over them
+  // A panel first seen mid-drive moves the controls only if it would sit over them; another screen, HUD or setting
+  // fits them again from the start
   const lastFit = useRef<{ key: unknown[]; keepOuts: Box[]; fit: TouchFit } | null>(null);
   const fit = useMemo(() => {
-    const key = [screen, clusters, size, inset, lift];
+    const key = [screen, clusters, size, inset, lift, panelsKey, phoneHud];
     const prev = lastFit.current;
     if (prev && prev.key.every((v, i) => v === key[i])) {
       const added = keepOuts.filter((k) => !prev.keepOuts.includes(k));
@@ -1100,7 +1101,7 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
     const next = fitTouchLayout({ width: screen.width, height: screen.height, safe: screen.safe, clusters, keepOuts, size, inset, lift });
     lastFit.current = { key, keepOuts, fit: next };
     return next;
-  }, [screen, clusters, keepOuts, size, inset, lift]);
+  }, [screen, clusters, keepOuts, size, inset, lift, panelsKey, phoneHud]);
 
   const pedalSize = { w: m.holdPedalW, h: m.holdPedalH };
   const steerSize = { w: m.holdSteerW, h: m.holdSteerH };
