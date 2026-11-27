@@ -678,6 +678,19 @@ export interface CarTelemetry {
   /** The player's reaction to the lights going out at the last start (ms), set by the session (race-start.ts ReactionWatch) */
   startReactionMs?: number;
   /**
+   * A multiplayer race's start still to come, set by the session (start-reminder.ts): the seconds to its lights, whether
+   * the HUD shows them as a clock (not while a room's qualifying clock counts down to the same start, nor once the grid
+   * has formed and the lights count the last seconds), the 30 s reminder while it is up, the launch the start asks for
+   * and whether the room gives time penalties for getting it wrong
+   */
+  startNotice?: {
+    leftS: number;
+    clock: boolean;
+    reminder: boolean;
+    launch: "manual" | "rolling" | "assisted";
+    penalties: boolean;
+  };
+  /**
    * Qualifying before an AI race (qualifying.ts), set by the session: the clock left (s), whether the lap under way is
    * the last one (the clock has run out) and still counts, and the best clean lap so far (ms)
    */

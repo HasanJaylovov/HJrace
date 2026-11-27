@@ -82,7 +82,8 @@ import type { WakeEmitterCar } from "@/lib/sim/aero-wake";
 import { GamepadHaptics } from "@/lib/sim/gamepad-haptics";
 import { DualSenseDriver } from "@/lib/input/dualsense-driver";
 import { dualSenseHid } from "@/lib/input/webhid-dualsense";
-import { getMultiplayerManager, type InterpolatedPeerState, type P2PConnectionStatus } from "@/lib/sim/multiplayer-sync";
+import { DEFAULT_ROOM_COUNTDOWN_MS, getMultiplayerManager, type InterpolatedPeerState, type P2PConnectionStatus } from "@/lib/sim/multiplayer-sync";
+import { scheduledStartKey, startLaunch, StartReminderWatch, type StartLaunch } from "@/lib/sim/start-reminder";
 import { flagMultiplayerRace } from "@/lib/sim/mp-flags"; // polish:D
 import { vehicleOwnSpeedMs } from "@/lib/sim/own-pace";
 import { MultiplayerRace, placePeersWhereDrawn, type MultiplayerRaceFrame } from "@/lib/sim/race-session";
@@ -827,6 +828,8 @@ export class DriveSession {
     const reactionWatch = new ReactionWatch();
     const startClutch = { active: false };
     let gridHeldLastFrame = false;
+    /** The reminder before a multiplayer race's start, once per start (start-reminder.ts) */
+    const startReminder = new StartReminderWatch();
     /** Last device that actually sent driving/clutch input; lets an idle plugged-in pad coexist with keyboard clutch. */
     let lastDrivingInput: LapInput | null = null;
     let prevSettingsDevice = initialSettings.device;
@@ -4174,6 +4177,42 @@ export class DriveSession {
         gridHeldLastFrame || jumpWatch.jumped || startClutch.active
           ? { held: gridHeldLastFrame, jumped: jumpWatch.jumped, penaltyS: jumpWatch.penaltyS, clutch: startClutchControl, clutchIn: startClutchIn }
           : undefined;
+      // A multiplayer start still to come (issue #222): the clock to its lights while the player drives around before it
+      // (a scheduled race's, or a room's when its qualifying runs out and the host's grid follows), and the reminder 30 s
+      // before them with the countdown pip. Once the grid has formed, the launch it asks for, so a manual start never
+      // shows the assisted start's cue through the seconds before the lights
+      {
+        const entry = multiplayerSync.raceStatus;
+        const room = multiplayerSync.lobby?.settings;
+        const own = { ownLaunch: settingsNow.race.launch, autoGearbox: settingsNow.autoGearbox };
+        let wait: { key: string; leftS: number; clock: boolean; launch: StartLaunch; penalties: boolean } | null = null;
+        if (!mpRace && entry.state === "joined" && entry.startsMs !== null) {
+          // A scheduled race: its start on this device's clock, its rules the same for everyone (penalties on)
+          const leftS = (entry.startsMs - Date.now()) / 1000;
+          if (leftS > 0) wait = { key: scheduledStartKey(entry.startsMs), leftS, clock: true, launch: startLaunch(own), penalties: true };
+        } else if (mpQuali?.endsAtHostMs !== undefined && multiplayerSync.clockSynced) {
+          // A room's qualifying: the host lines the grid up as its clock runs out, with the room's countdown to the lights.
+          // The qualifying clock already counts down to it, so only the reminder shows
+          const leftS = (mpQuali.endsAtHostMs + DEFAULT_ROOM_COUNTDOWN_MS - multiplayerSync.hostNowMs(nowMs)) / 1000;
+          if (leftS > 0) {
+            const launch = startLaunch({ ...own, startType: room?.startType, manualStart: room?.manualStart });
+            wait = { key: `quali:${mpQuali.id}`, leftS, clock: false, launch, penalties: room?.rules?.penalties !== false };
+          }
+        }
+        const reminder = startReminder.update(wait?.key ?? null, wait?.leftS ?? null);
+        if (reminder.remind && driving) audio?.cue("rolling_countdown");
+        physics.telemetry.startNotice = wait
+          ? { leftS: wait.leftS, clock: wait.clock, reminder: reminder.showing, launch: wait.launch, penalties: wait.penalties }
+          : mpRace && mpFrame?.phase === "countdown"
+            ? {
+                leftS: mpFrame.countdownS,
+                clock: false,
+                reminder: false,
+                launch: startLaunch({ ...own, startType: mpRace.start.startType, manualStart: mpRace.start.manualStart }),
+                penalties: mpRace.start.rules?.penalties !== false,
+              }
+            : undefined;
+      }
 
       // Track limits: in a race, race control judges each excursion once the car is back on the asphalt (warnings,
       // and every third one is a time penalty served at the flag). Any other driving is strict: off is a deleted lap.
