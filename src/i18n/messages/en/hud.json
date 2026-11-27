@@ -951,6 +951,14 @@
   "finalLapNotice": {
     "title": "Final lap"
   },
+  "startCountdown": {
+    "clock": "Race start countdown",
+    "badge": "Race start",
+    "manualTip": "Hold clutch and revs, release at lights out",
+    "manualTipPenalty": "Hold clutch and revs, release at lights out (+{small} s / +{big} s jump penalty)",
+    "rollingTip": "Hold your speed until the green flag",
+    "rollingTipPenalty": "Hold your speed until the green flag (+{small} s / +{big} s over the limit)"
+  },
   "raceControlBanner": {
     "decisions": {
       "warning": "Warning",

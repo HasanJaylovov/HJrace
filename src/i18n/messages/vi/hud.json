@@ -951,6 +951,14 @@
   "finalLapNotice": {
     "title": "Vòng cuối"
   },
+  "startCountdown": {
+    "clock": "Đếm ngược đến giờ xuất phát",
+    "badge": "Xuất phát",
+    "manualTip": "Giữ côn và vòng tua, nhả khi tắt đèn xuất phát",
+    "manualTipPenalty": "Giữ côn và vòng tua, nhả khi tắt đèn xuất phát (phạt +{small} s / +{big} s nếu xuất phát sớm)",
+    "rollingTip": "Giữ nguyên tốc độ đến khi có cờ xanh lá",
+    "rollingTipPenalty": "Giữ nguyên tốc độ đến khi có cờ xanh lá (phạt +{small} s / +{big} s nếu vượt giới hạn)"
+  },
   "raceControlBanner": {
     "decisions": {
       "warning": "Cảnh cáo",

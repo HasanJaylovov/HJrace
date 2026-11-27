@@ -73,6 +73,8 @@ async function main() {
   check('schedule: too close to the lights, the next race is the one after', nextRaceSlot(slot.startsMs - RACE_JOIN_CUTOFF_MS + 1, SLOT_S).index === slot.index + 1 && nextRaceSlot(slot.startsMs - RACE_JOIN_CUTOFF_MS, SLOT_S).index === slot.index);
   check('schedule: this week has a time trial that is not raced on, so its races are on another circuit and car', rules.trackId === 'dunsfold' && rules.race.trackId !== rules.trackId && rules.race.vehicle !== rules.vehicle);
   check('schedule: a race is run to the rules of its week', rules.trackId.length > 0 && rules.race.laps >= 1 && rules.startsMs <= slot.startsMs && slot.startsMs < rules.endsMs);
+  check('schedule: the grid forms 30 s before the lights, and entries close 5 s before that', RACE_COUNTDOWN_MS === 30_000 && RACE_JOIN_CUTOFF_MS === 35_000);
+  check('schedule: joining once the grid has formed is joining the race after', nextRaceSlot(slot.startsMs - 20_000, SLOT_S).index === slot.index + 1 && nextRaceSlot(slot.startsMs - 34_000, SLOT_S).index === slot.index + 1);
   check('schedule: the countdown reads minutes and seconds', countdownLabel(slot.startsMs, slot.startsMs - 754_000) === '12:34' && countdownLabel(slot.startsMs, slot.startsMs + 5000) === '0:00');
 
   const state = fakeState();
@@ -96,7 +98,7 @@ async function main() {
   check('a look at the race before anyone joins: nobody waiting, and nothing set up', before.waiting === 0 && before.names.length === 0 && state.alarmMs === null, JSON.stringify(before));
   const al = await join_('peer_al', token('a'), 'Al');
   check('an entrant is welcomed with the start time, then the lobby', al.sent[0].t === 'welcome' && al.sent[0].startsMs === slot.startsMs && sanitizeControl(al.sent[1].ctl)?.type === 'lobby' && al.sent[1].from === RACE_SERVER_ID);
-  check('the grid alarm is set for shortly before the lights', state.alarmMs === slot.startsMs - RACE_COUNTDOWN_MS);
+  check('the grid alarm is set for 30 s before the lights', state.alarmMs === slot.startsMs - 30_000);
   const lobby = lobbyOf(al);
   check('the lobby names the server as host and the week\'s circuit, car and laps', lobby?.hostId === RACE_SERVER_ID && lobby.settings.trackId === rules.race.trackId && lobby.settings.vehicle === rules.race.vehicle && lobby.settings.laps === rules.race.laps && lobby.race === null);
   check('an entrant is in the lobby once it has said hello', lobby?.players.length === 1 && lobby.players[0].name === 'Al' && lobby.players[0].isHost === false);
@@ -164,9 +166,13 @@ async function main() {
   await server.alarm();
   const start = startOf(al);
   check('at the alarm everyone gets the same start', start !== undefined && JSON.stringify(start) === JSON.stringify(startOf(bea)));
+  check('the start comes 30 s before the lights: the grid phase', start !== undefined && start.lightsStartHostMs - nowMs === 30_000);
   check('the lights are on the server\'s clock at the slot time', start?.lightsStartHostMs === slot.startsMs && start.trackId === rules.race.trackId && start.vehicle === rules.race.vehicle && start.laps === rules.race.laps);
   check('the grid: this week\'s fastest first, then the order they joined; no one who never said hello', start?.grid.join() === 'peer_bea,peer_al', start?.grid.join());
   check('every lobby from now on carries the race', lobbyOf(al)?.race?.id === start?.id);
+  nowMs += 10_000;
+  check('someone new on the formed grid is not taken into this race (the server sends them to the next)', (await join_('peer_gus', token('g'), 'Gus')).last()?.t === 'started');
+  nowMs -= 10_000;
   check('the room is set to close well after the race', (state.alarmMs ?? 0) > slot.startsMs + rules.race.laps * 60_000);
   void dee;
 
@@ -306,7 +312,8 @@ async function main() {
     const a = new FakeSocket();
     const b = new FakeSocket();
     const slot2 = raceSlot(slot.index + 1, SLOT_S);
-    t = slot2.startsMs - 20_000;
+    // In before entries close (they close a little before the grid forms)
+    t = slot2.startsMs - RACE_JOIN_CUTOFF_MS - 5_000;
     await srv.connect(a, 'peer_x', token('x'), slot2, V);
     await srv.connect(b, 'peer_y', token('y'), slot2, V);
     for (const [ws, peer, name] of [[a, 'peer_x', 'Xan'], [b, 'peer_y', 'Yul']] as const) {

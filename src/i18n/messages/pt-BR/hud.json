@@ -951,6 +951,14 @@
   "finalLapNotice": {
     "title": "Última volta"
   },
+  "startCountdown": {
+    "clock": "Contagem regressiva para a largada",
+    "badge": "Largada",
+    "manualTip": "Segure embreagem e rotação, solte quando as luzes apagarem",
+    "manualTipPenalty": "Segure embreagem e rotação, solte quando as luzes apagarem (punição por queima de largada de +{small} s / +{big} s)",
+    "rollingTip": "Mantenha a velocidade até a bandeira verde",
+    "rollingTipPenalty": "Mantenha a velocidade até a bandeira verde (punição de +{small} s / +{big} s acima do limite)"
+  },
   "raceControlBanner": {
     "decisions": {
       "warning": "Aviso",

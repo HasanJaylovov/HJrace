@@ -12,12 +12,14 @@ import type { WeatherHudState } from "@/components/hud/WeatherBadge";
  * - gt3: the race in a GT3 (no ERS, no aero flaps)
  * - lights: the race on the grid, the lights coming on
  * - final: the race on its last lap, lap 5 of 5, the leader and the player on it
+ * - start: practice before a scheduled online race, 1:35 to its lights: the clock to its grid
+ * - grid: an online race's grid phase, 24 s to the lights on a manual start: the countdown and the launch tip
  *
  * Every race has pit stops (one required, none made, the medium tyres chosen for the stop, the car 6 % damaged), as an
  * offline race with a pit lane does: the MFD shows its Pit page.
  */
-export type HudScenario = "race" | "practice" | "gt3" | "lights" | "final";
-export const HUD_SCENARIOS: readonly HudScenario[] = ["race", "practice", "gt3", "lights", "final"];
+export type HudScenario = "race" | "practice" | "gt3" | "lights" | "final" | "start" | "grid";
+export const HUD_SCENARIOS: readonly HudScenario[] = ["race", "practice", "gt3", "lights", "final", "start", "grid"];
 
 export interface HudFixture {
   t: CarTelemetry;
@@ -89,7 +91,9 @@ const GT3_CHANNELS: F12026Channels = {
 export function hudFixture(track: BuiltTrackData, scenario: HudScenario): HudFixture {
   const base = new F1Physics2026(track).telemetry;
   const gt3 = scenario === "gt3";
-  const lights = scenario === "lights";
+  // The grid phase is the lights' scene before the first light
+  const grid = scenario === "grid";
+  const lights = scenario === "lights" || grid;
   // The player's laps done (none on the grid); a race counts its first lap from the grid (race-session.ts)
   const lap = lights ? 0 : scenario === "final" ? 5 : 4;
   const raceLap = Math.max(1, lap);
@@ -147,7 +151,9 @@ export function hudFixture(track: BuiltTrackData, scenario: HudScenario): HudFix
       ? { ...base.liveTuner, tcLevel: 5, absLevel: 3, brakeBiasPct: 56.5, engineMap: 2, ersMode: "BAL", hasErs: !gt3 }
       : base.liveTuner,
   };
-  if (scenario !== "practice") {
+  if (scenario === "start") {
+    t.startNotice = { leftS: 94.6, clock: true, grid: false, launch: "manual", penalties: true };
+  } else if (scenario !== "practice") {
     const standings: RaceStandingEntry[] = FIELD.map((f, i) => ({
       driverCode: f.code,
       name: f.name,
@@ -165,7 +171,8 @@ export function hudFixture(track: BuiltTrackData, scenario: HudScenario): HudFix
     }));
     t.race = {
       phase: lights ? "lights" : "racing",
-      lightsOn: lights ? 3 : 0,
+      lightsOn: lights && !grid ? 3 : 0,
+      countdownS: grid ? 24 : undefined,
       totalLaps: 5,
       position: 3,
       fieldSize: 8,
@@ -184,6 +191,7 @@ export function hudFixture(track: BuiltTrackData, scenario: HudScenario): HudFix
     };
     // On the grid the car is whole: nothing for the crew to repair
     t.pit = lights ? { ...PIT, damage: 0, repairS: 0 } : PIT;
+    if (grid) t.startNotice = { leftS: 24, clock: false, grid: true, launch: "manual", penalties: true };
   }
   return { t, deltaS: lights ? null : -0.214, compound: "soft", weather: WEATHER };
 }

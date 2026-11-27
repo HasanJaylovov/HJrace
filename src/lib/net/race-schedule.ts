@@ -6,10 +6,19 @@
 import { challengeAt, type WeeklyChallenge } from "./weekly-challenge";
 
 export const DEFAULT_RACE_SLOT_S = 20 * 60;
-/** Nobody new is taken this close to the lights (ms): they are in time for the next race instead */
-export const RACE_JOIN_CUTOFF_MS = 15_000;
-/** The race server tells everyone the grid this long before the lights (ms) */
-export const RACE_COUNTDOWN_MS = 10_000;
+/**
+ * The grid phase of an online race (ms), as ACC runs it: this long before the lights everyone in the race is put on
+ * their grid slot and held there, with the countdown running, so nobody is caught mid-lap by the start (issue #222).
+ * Rooms give their standing starts the same
+ */
+export const START_GRID_MS = 30_000;
+/** The race server tells everyone the grid this long before the lights (ms): the grid phase */
+export const RACE_COUNTDOWN_MS = START_GRID_MS;
+/**
+ * Nobody new is taken this close to the lights (ms): a little before the grid forms, as once it has, the race is under
+ * way to the server and refuses them. They are in time for the next race instead
+ */
+export const RACE_JOIN_CUTOFF_MS = RACE_COUNTDOWN_MS + 5_000;
 
 export interface RaceSlot {
   /** Slots since the epoch: the race's number */

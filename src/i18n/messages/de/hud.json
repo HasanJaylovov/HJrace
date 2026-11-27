@@ -951,6 +951,14 @@
   "finalLapNotice": {
     "title": "Letzte Runde"
   },
+  "startCountdown": {
+    "clock": "Countdown zum Rennstart",
+    "badge": "Rennstart",
+    "manualTip": "Kupplung und Drehzahl halten, bei „Lichter aus“ loslassen",
+    "manualTipPenalty": "Kupplung und Drehzahl halten, bei „Lichter aus“ loslassen (+{small} s / +{big} s Frühstartstrafe)",
+    "rollingTip": "Tempo halten bis zur grünen Flagge",
+    "rollingTipPenalty": "Tempo halten bis zur grünen Flagge (+{small} s / +{big} s Strafe über dem Limit)"
+  },
   "raceControlBanner": {
     "decisions": {
       "warning": "Verwarnung",

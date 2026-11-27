@@ -83,6 +83,7 @@ import { GamepadHaptics } from "@/lib/sim/gamepad-haptics";
 import { DualSenseDriver } from "@/lib/input/dualsense-driver";
 import { dualSenseHid } from "@/lib/input/webhid-dualsense";
 import { getMultiplayerManager, type InterpolatedPeerState, type P2PConnectionStatus } from "@/lib/sim/multiplayer-sync";
+import { GridCallWatch, startLaunch, type StartNotice } from "@/lib/sim/start-reminder";
 import { flagMultiplayerRace } from "@/lib/sim/mp-flags"; // polish:D
 import { vehicleOwnSpeedMs } from "@/lib/sim/own-pace";
 import { MultiplayerRace, placePeersWhereDrawn, type MultiplayerRaceFrame } from "@/lib/sim/race-session";
@@ -831,6 +832,8 @@ export class DriveSession {
     const reactionWatch = new ReactionWatch();
     const startClutch = { active: false };
     let gridHeldLastFrame = false;
+    /** The pip as the player is put on a multiplayer race's grid, once per race (start-reminder.ts) */
+    const gridCall = new GridCallWatch();
     /** Last device that actually sent driving/clutch input; lets an idle plugged-in pad coexist with keyboard clutch. */
     let lastDrivingInput: LapInput | null = null;
     let prevSettingsDevice = initialSettings.device;
@@ -4203,6 +4206,34 @@ export class DriveSession {
         gridHeldLastFrame || jumpWatch.jumped || startClutch.active
           ? { held: gridHeldLastFrame, jumped: jumpWatch.jumped, penaltyS: jumpWatch.penaltyS, clutch: startClutchControl, clutchIn: startClutchIn }
           : undefined;
+      // A race's start (issue #222): the clock to its lights while the player drives around waiting for a scheduled
+      // race's grid to form; then the grid phase (an online race's, or an AI race's after qualifying), the player on their
+      // slot with the countdown to the lights running, and the launch the start asks for, so the HUD gives its own tip
+      // (a manual start never sees the assisted start's cue). The countdown pip as the player is put on an online grid
+      {
+        const entry = multiplayerSync.raceStatus;
+        const own = { ownLaunch: settingsNow.race.launch, autoGearbox: settingsNow.autoGearbox };
+        let notice: StartNotice | undefined;
+        if (mpRace && mpFrame?.phase === "countdown") {
+          notice = {
+            leftS: mpFrame.countdownS,
+            clock: false,
+            grid: true,
+            launch: startLaunch({ ...own, startType: mpRace.start.startType, manualStart: mpRace.start.manualStart }),
+            penalties: mpRace.start.rules?.penalties !== false,
+          };
+        } else if (aiField?.gridStanding && physics.telemetry.race?.phase === "lights") {
+          // An AI race's grid after qualifying, standing before its lights: a manual start gets its tip there too
+          const launch = aiField.manualStart ? "manual" : "assisted";
+          notice = { leftS: physics.telemetry.race.countdownS ?? 0, clock: false, grid: true, launch, penalties: true };
+        } else if (!mpRace && entry.state === "joined" && entry.startsMs !== null) {
+          // A scheduled race: its lights on this device's clock, its rules the same for everyone (penalties on)
+          const leftS = (entry.startsMs - Date.now()) / 1000;
+          if (leftS > 0) notice = { leftS, clock: true, grid: false, launch: startLaunch(own), penalties: true };
+        }
+        if (gridCall.update(notice?.grid && mpRace ? mpRace.start.id : null) && driving) audio?.cue("rolling_countdown");
+        physics.telemetry.startNotice = notice;
+      }
 
       // Track limits: in a race, race control judges each excursion once the car is back on the asphalt (warnings,
       // and every third one is a time penalty served at the flag). Any other driving is strict: off is a deleted lap.

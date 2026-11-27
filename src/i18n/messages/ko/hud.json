@@ -951,6 +951,14 @@
   "finalLapNotice": {
     "title": "마지막 랩"
   },
+  "startCountdown": {
+    "clock": "레이스 시작 카운트다운",
+    "badge": "레이스 시작",
+    "manualTip": "클러치와 RPM을 유지하다 라이트 아웃 시 해제합니다",
+    "manualTipPenalty": "클러치와 RPM을 유지하다 라이트 아웃 시 해제합니다(부정 출발 +{small}초 / +{big}초 페널티)",
+    "rollingTip": "녹기가 나올 때까지 속도를 유지하세요",
+    "rollingTipPenalty": "녹기가 나올 때까지 속도를 유지하세요(제한 초과 시 +{small}초 / +{big}초 페널티)"
+  },
   "raceControlBanner": {
     "decisions": {
       "warning": "경고",
