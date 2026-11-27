@@ -26,7 +26,7 @@ import { carModelSource, trackModelSource } from "@/lib/model-source";
 import { moddersList } from "@/lib/modders";
 import { coverage } from "@/lib/press";
 import { homeQualityText } from "@/lib/home/quality";
-import { CONTACT_EMAIL, REPO_URL, SUPPORT_URL } from "@/lib/site";
+import { CONTACT_EMAIL, REPO_URL } from "@/lib/site";
 import { CIRCUIT_TYPE_LABELS, CIRCUIT_VENUES, DEFAULT_TRACK_ID, VENUE_HERO_WIDTHS, circuitModder, circuitType, venueHeroUrl } from "@/lib/track-registry";
 
 /** Written by scripts/site/build-home-outlines.ts, so its shape is LapOutline's (JSON reads a tuple as an array) */
@@ -156,7 +156,7 @@ export default function HomePage() {
     coverageCount: articles.length,
     contactEmail: CONTACT_EMAIL,
     repoUrl: REPO_URL,
-    supportUrl: SUPPORT_URL,
+    supportUrl: withBasePath("/support"),
     modders: moddersList(),
     boardCars: Object.fromEntries(VEHICLE_MODEL_IDS.map((v) => [v, carBoardTag(v)])),
     // A board two cars share is named for the first, with the other under it

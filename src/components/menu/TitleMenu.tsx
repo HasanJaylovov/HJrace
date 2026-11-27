@@ -61,7 +61,7 @@ import { useBestLapSummaries } from "@/lib/sim/use-best-laps";
 import { TIME_OF_DAY_LABELS, WEATHER_LABELS } from "@/lib/sim/weather";
 import { LibreCorsaLogo } from "@/components/ui/LibreCorsaLogo";
 import { AI_SKILL_DEFAULT, aiSkillLabel } from "@/lib/sim/ai-tuning";
-import { DOCS_URL, REPO_URL, SUPPORT_URL, TAKEDOWN_URL } from "@/lib/site";
+import { DOCS_URL, REPO_URL, TAKEDOWN_URL } from "@/lib/site";
 import { HOSTED_CONTENT } from "@/lib/hosted-content";
 import { useStoreBuild } from "@/lib/use-store-build";
 import { moddersList } from "@/lib/modders";
@@ -905,10 +905,10 @@ export const TitleMenu: React.FC<TitleMenuProps> = (props) => {
       panel: "request",
       run: () => openPanel("request"),
     },
-    // Not in the Android app (store-mode.ts)
+    // The support page (src/app/support), in a new tab; not in the Android app (store-mode.ts)
     ...(storeBuild
       ? []
-      : [{ id: "support", label: t("support"), icon: "support" as const, href: SUPPORT_URL }]),
+      : [{ id: "support", label: t("support"), icon: "support" as const, href: withBasePath("/support") }]),
     {
       id: "whatsNew",
       label: th("tabs.whatsNew"),
