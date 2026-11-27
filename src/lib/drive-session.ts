@@ -116,6 +116,7 @@ import { WindscreenWaterPass, type WaterMode } from "@/lib/render/windscreen-wat
 import { HeadlightCones } from "@/lib/render/headlight-cones";
 import { DETAIL_LAYER, DRIVER_HEAD_LAYER, OVERLAY_LAYER, VR_HUD_LAYER } from "@/lib/render/layers";
 import { KeyboardPedalAssist } from "@/lib/input/keyboard-pedals";
+import { MousePedals, mouseOffsetOf } from "@/lib/input/mouse-pedals";
 import { HELD_KEYS, heldActionsOf, isHeldKeyAction, PhysicalKeys, type HeldKeyAction } from "@/lib/input/held-keys";
 import { shapeStick } from "@/lib/input/stick-shape";
 import { combineStickAndGyro, gyroSteerValue } from "@/lib/input/gyro-steer";
@@ -415,6 +416,8 @@ export interface DriveSnapshot {
   replayAvailable: boolean;
   /** An AI race's qualifying is under way (the pause menu offers to end it: `finishQualifyingNow`) */
   qualifying: boolean;
+  /** The mouse pedals are on and wait for the pointer to come back to the middle of the window (mouse-pedals.ts) */
+  mousePedalsWaiting: boolean;
 }
 
 /** A lost WebGL context: whether the page was hidden at the time, and where the player was */
@@ -461,6 +464,7 @@ export function idleDriveSnapshot(track: BuiltTrackData): DriveSnapshot {
     cameraOverride: null,
     replayAvailable: false,
     qualifying: false,
+    mousePedalsWaiting: false,
   };
 }
 
@@ -838,6 +842,9 @@ export class DriveSession {
     const kbPedalAssist = new KeyboardPedalAssist();
     /** The mouse's steering, -1..1, while mouse steering is on */
     let mouseSteerValue = 0;
+    /** The mouse's throttle and brake while mouse steering and its pedals are on, and where the pointer last was */
+    const mousePedals = new MousePedals();
+    let mouseClientY = Number.NaN;
     /** Typed "/boost" so far */
     let slashCommandBuffer = "";
     /** Transient camera override (e.g. Free camera); never persisted to saved settings */
@@ -862,6 +869,8 @@ export class DriveSession {
       kbInput.clutch = 0;
       kbInput.padClutch = 0;
       kbPedalAssist.reset();
+      // The mouse pedals too: they wait for the pointer to come back to the middle, wherever it was left
+      mousePedals.release();
       freeCamKeys.clear();
       freeCamDrag = null;
     };
@@ -1325,6 +1334,7 @@ export class DriveSession {
       cameraOverride: null,
       replayAvailable: false,
       qualifying: false,
+      mousePedalsWaiting: false,
     };
 
     /**
@@ -2073,6 +2083,8 @@ export class DriveSession {
       if (next.autoClutch !== prev.autoClutch) physics.autoClutch = next.autoClutch;
       builtCircuit.racingLineMesh.visible = racingLineShown(next.racingLine);
       if (prev.mouseSteer && !next.mouseSteer) mouseSteerValue = 0;
+      // Switched on with the pointer anywhere, the mouse pedals wait for it to come back to the middle
+      if (next.mouseSteer !== prev.mouseSteer || next.mousePedals.enabled !== prev.mousePedals.enabled) mousePedals.release();
       const customChanged =
         next.customLivery.primary !== prev.customLivery.primary ||
         next.customLivery.secondary !== prev.customLivery.secondary ||
@@ -2265,6 +2277,7 @@ export class DriveSession {
         cursorOverUi = e.target !== renderer.domElement && e.target !== container;
         setCursorHidden(false);
       }
+      mouseClientY = e.clientY;
       if (!settings.mouseSteer) return;
       const w = Math.max(1, window.innerWidth);
       // Center 65% of screen maps smoothly to [-1, 1] steering lock with slight precision curve
@@ -2272,6 +2285,11 @@ export class DriveSession {
       const clamped = THREE.MathUtils.clamp(rawNorm, -1, 1);
       mouseSteerValue =
         Math.sign(clamped) * Math.pow(Math.abs(clamped), 1.18);
+    };
+
+    // The pointer gone off the page: the game no longer sees where it is, so the mouse pedals lift until it is back
+    const onMouseOut = (e: MouseEvent) => {
+      if (e.relatedTarget === null) mouseClientY = Number.NaN;
     };
 
     /** Keys pressed with Alt to move the camera, until they are let go */
@@ -2698,12 +2716,15 @@ export class DriveSession {
     };
 
     window.addEventListener("mousemove", onMouseMove);
+    window.addEventListener("mouseout", onMouseOut);
     window.addEventListener("pointerdown", onCursorPointerDown);
     document.addEventListener("mouseleave", onCursorLeave);
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
 
     const onResize = () => {
+      // The middle of the window moved under the pointer: the mouse pedals wait for it again
+      mousePedals.release();
       // A headset fixes the canvas while it presents; the page is sized again when it ends
       if (!container || renderer.xr.isPresenting) return;
       renderer.setSize(container.clientWidth, container.clientHeight);
@@ -3677,6 +3698,13 @@ export class DriveSession {
         dtSeconds / (brakeRising ? kbTuning.brakeRiseS || KB_BRAKE_RISE_S : KB_BRAKE_FALL_S)
       );
       kb.clutch = approach(kb.clutch, keys.clutch ? 1 : 0, dtSeconds / (keys.clutch ? KB_CLUTCH_IN_S : KB_CLUTCH_OUT_S));
+      // The mouse pedals, with mouse steering: analogue like a pad's triggers, so no ramp and no pedal help. Up while
+      // the car isn't being driven with them, and then they wait for the pointer to come back to the middle
+      const mousePedalsOn = settingsNow.mouseSteer && settingsNow.mousePedals.enabled;
+      const mousePedalsLive = mousePedalsOn && driving && !freeCamControl;
+      const mousePedal = mousePedals.update(mouseOffsetOf(mouseClientY, window.innerHeight), settingsNow.mousePedals, mousePedalsLive);
+      const mousePedalsWaiting = mousePedalsLive && mousePedals.waiting;
+      if (mousePedalsWaiting !== this.snapshot.mousePedalsWaiting) this.publish({ mousePedalsWaiting });
       // What drives the car this frame (also checked before clutch resolution so an idle plugged-in gamepad never
       // disables a keyboard player's manual clutch, while actually driving on the pad switches to pad clutch rules)
       if (settingsNow.device !== prevSettingsDevice) {
@@ -3809,8 +3837,9 @@ export class DriveSession {
             : gamepadSteer;
 
       const inputs: ControlInputs = {
-        throttle: Math.max(kb.throttle * kbThrottleScale, gamepadThrottle, touch?.throttle ?? 0),
-        brake: Math.max(kb.brake * kbBrakeScale, gamepadBrake, touch?.brake ?? 0),
+        // Every device at once: the one pressing furthest wins
+        throttle: Math.max(kb.throttle * kbThrottleScale, gamepadThrottle, touch?.throttle ?? 0, mousePedal.throttle),
+        brake: Math.max(kb.brake * kbBrakeScale, gamepadBrake, touch?.brake ?? 0, mousePedal.brake),
         steerLeft: 0,
         steerRight: 0,
         analogSteer: directSteer,
@@ -5632,6 +5661,7 @@ export class DriveSession {
       window.removeEventListener("pageshow", onPageShow);
       window.removeEventListener("blur", onWindowBlur);
       window.removeEventListener("mousemove", onMouseMove);
+      window.removeEventListener("mouseout", onMouseOut);
       window.removeEventListener("pointerdown", onCursorPointerDown);
       document.removeEventListener("mouseleave", onCursorLeave);
       setCursorHidden(false);

@@ -133,7 +133,7 @@ Invalid laps display **Invalid: track limits** or **Invalid: wall contact** on t
 ### Input icons
 
 - Each leaderboard row shows an icon for the primary input used on that lap: keyboard, controller, wheel, or touch screen. Hover over the icon to view `"Driven with ..."` details.
-- The tag reflects whichever input you actively drove with most during the lap (touch controls pressed, bound wheel axes, keys or mouse steering, or controller sticks/pedals).
+- The tag reflects whichever input you actively drove with most during the lap (touch controls pressed, bound wheel axes, keys or the mouse (steering and pedals), or controller sticks/pedals).
 - Non-standard gamepads count as a wheel when **Wheel** is selected as your active device. Older laps uploaded before input tracking existed display no icon.
 
 ### Physics and circuit version updates

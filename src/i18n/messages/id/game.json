@@ -904,6 +904,8 @@
     "calibratePedals": "Kalibrasi pedal",
     "holdForLightsOut": "Tahan gas hingga lampu padam",
     "mouseSteering": "Kemudi mouse · {key} untuk keluar",
+    "mouseDriving": "Kemudi dan pedal mouse · {key} untuk keluar",
+    "mousePedalsCentre": "Bawa mouse ke tengah untuk memakai pedal",
     "keyMenu": "Menu",
     "keyCamera": "Kamera",
     "keyLine": "Garis",

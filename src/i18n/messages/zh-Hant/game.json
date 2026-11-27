@@ -904,6 +904,8 @@
     "calibratePedals": "校準踏板",
     "holdForLightsOut": "按住油門等待燈滅起跑",
     "mouseSteering": "滑鼠轉向 · 按 {key} 離開",
+    "mouseDriving": "滑鼠轉向與踏板 · 按 {key} 離開",
+    "mousePedalsCentre": "將滑鼠移回中央即可使用踏板",
     "keyMenu": "選單",
     "keyCamera": "視角",
     "keyLine": "行車線",

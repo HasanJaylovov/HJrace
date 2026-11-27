@@ -80,7 +80,9 @@
   },
   "off": {
     "triggerPedals": "Cần dùng cò bấm làm bàn đạp",
-    "touchScreen": "Cần có màn hình cảm ứng"
+    "touchScreen": "Cần có màn hình cảm ứng",
+    "mouseSteer": "Cần bật lái bằng chuột",
+    "mousePedals": "Cần bật bàn đạp bằng chuột"
   },
   "rows": {
     "assistLevel": {
@@ -169,6 +171,22 @@
     "mouseSteer": {
       "label": "Lái bằng chuột",
       "hint": "Phím {key}"
+    },
+    "mousePedals": {
+      "label": "Bàn đạp bằng chuột",
+      "hint": "Trên giữa màn hình là ga, dưới là phanh"
+    },
+    "mousePedalTravel": {
+      "label": "Hành trình bàn đạp",
+      "hint": "Khoảng cách từ giữa để bàn đạp được nhấn hết"
+    },
+    "mousePedalDeadzone": {
+      "label": "Vùng chết ở giữa",
+      "hint": "Trong khoảng này quanh giữa màn hình, không bàn đạp nào được nhấn"
+    },
+    "mousePedalInvert": {
+      "label": "Đảo bàn đạp",
+      "hint": "Xuống là ga, lên là phanh"
     },
     "throttleRiseS": {
       "label": "Tốc độ lên ga"

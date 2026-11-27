@@ -904,6 +904,8 @@
     "calibratePedals": "페달 보정",
     "holdForLightsOut": "라이트 아웃에 맞춰 스로틀 유지",
     "mouseSteering": "마우스 조향 · {key}로 종료",
+    "mouseDriving": "마우스 조향 및 페달 · {key}로 종료",
+    "mousePedalsCentre": "페달을 사용하려면 마우스를 중앙으로 옮기십시오",
     "keyMenu": "메뉴",
     "keyCamera": "카메라",
     "keyLine": "라인",

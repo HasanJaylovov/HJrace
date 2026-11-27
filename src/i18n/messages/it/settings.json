@@ -80,7 +80,9 @@
   },
   "off": {
     "triggerPedals": "Richiede pedali a trigger",
-    "touchScreen": "Richiede un touchscreen"
+    "touchScreen": "Richiede un touchscreen",
+    "mouseSteer": "Richiede lo sterzo con il mouse",
+    "mousePedals": "Richiede i pedali con il mouse"
   },
   "rows": {
     "assistLevel": {
@@ -169,6 +171,22 @@
     "mouseSteer": {
       "label": "Sterzo con il mouse",
       "hint": "Tasto {key}"
+    },
+    "mousePedals": {
+      "label": "Pedali con il mouse",
+      "hint": "Sopra il centro dello schermo per accelerare, sotto per frenare"
+    },
+    "mousePedalTravel": {
+      "label": "Corsa dei pedali",
+      "hint": "A che distanza dal centro il pedale è a fondo"
+    },
+    "mousePedalDeadzone": {
+      "label": "Zona morta centrale",
+      "hint": "Così vicino al centro nessun pedale è premuto"
+    },
+    "mousePedalInvert": {
+      "label": "Inverti pedali",
+      "hint": "Giù per accelerare, su per frenare"
     },
     "throttleRiseS": {
       "label": "Salita acceleratore"

@@ -904,6 +904,8 @@
     "calibratePedals": "Calibrate pedals",
     "holdForLightsOut": "Hold throttle for lights out",
     "mouseSteering": "Mouse steering · {key} to exit",
+    "mouseDriving": "Mouse steering and pedals · {key} to exit",
+    "mousePedalsCentre": "Centre the mouse to use the pedals",
     "keyMenu": "Menu",
     "keyCamera": "Camera",
     "keyLine": "Line",

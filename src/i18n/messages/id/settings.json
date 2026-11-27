@@ -80,7 +80,9 @@
   },
   "off": {
     "triggerPedals": "Memerlukan pedal di pemicu",
-    "touchScreen": "Memerlukan layar sentuh"
+    "touchScreen": "Memerlukan layar sentuh",
+    "mouseSteer": "Memerlukan kemudi mouse",
+    "mousePedals": "Memerlukan pedal mouse"
   },
   "rows": {
     "assistLevel": {
@@ -169,6 +171,22 @@
     "mouseSteer": {
       "label": "Kemudi mouse",
       "hint": "Tombol {key}"
+    },
+    "mousePedals": {
+      "label": "Pedal mouse",
+      "hint": "Di atas tengah layar untuk gas, di bawahnya untuk rem"
+    },
+    "mousePedalTravel": {
+      "label": "Jarak pedal",
+      "hint": "Seberapa jauh dari tengah pedal tertekan penuh"
+    },
+    "mousePedalDeadzone": {
+      "label": "Zona mati tengah",
+      "hint": "Sedekat ini dengan tengah, tidak ada pedal yang ditekan"
+    },
+    "mousePedalInvert": {
+      "label": "Balik pedal",
+      "hint": "Bawah untuk gas, atas untuk rem"
     },
     "throttleRiseS": {
       "label": "Naiknya gas"
