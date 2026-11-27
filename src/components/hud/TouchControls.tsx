@@ -8,7 +8,19 @@ import {
   tiltToSteer,
   touchInput,
 } from "@/lib/input/touch-input";
-import type { TouchLayout } from "@/lib/settings/player-settings";
+import { DEFAULT_TOUCH_SETTINGS, type TouchLayout } from "@/lib/settings/player-settings";
+import {
+  TOUCH_CHROME,
+  fitTouchLayout,
+  phoneHudKeepOuts,
+  touchButtonSlots,
+  touchClusters,
+  touchMetrics,
+  type Box,
+  type PlacedItem,
+  type TouchFit,
+} from "@/lib/input/touch-layout";
+import { useTouchFrame } from "./touch-frame";
 import { Icon } from "@/components/ui/icons/Icon";
 import { HUD_BRAKE, HUD_GAIN, HUD_INFO, HUD_THROTTLE, HUD_VOID, HUD_VOLT, HUD_WHITE } from "./hud-format";
 import { useHudMode } from "./hud-mode";
@@ -47,13 +59,6 @@ const ZERO_VISUAL: Visual = {
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
-/**
- * Width of the steering slider: on a portrait phone it ends a gap short of the pedal column
- * (16 px edges, two 80 px pedals and their 12 px gap, 12 px between); on a landscape phone it stays
- * a thumb's sweep wide instead of taking a third of the screen
- */
-const STICK_WIDTH = "w-[min(clamp(200px,38vw,400px),calc(100vw-216px))] phone:w-[min(clamp(180px,30vw,280px),calc(100vw-216px))]";
-
 /** Steering knob diameter (px) */
 const KNOB = 52;
 /**
@@ -64,10 +69,6 @@ const GHOST_BG = "rgb(0 0 0 / 0.2)";
 const GHOST_RING = "inset 0 0 0 1.5px rgb(255 255 255 / 0.26), 0 0 0 1px rgb(0 0 0 / 0.16)";
 /** Mixes a CSS colour with transparency (the pedal colours are theme variables) */
 const tint = (color: string, pct: number) => `color-mix(in srgb, ${color} ${pct}%, transparent)`;
-
-/** Safe-area-aware offset from a viewport edge */
-const edge = (side: "top" | "right" | "bottom" | "left", px: number) =>
-  `calc(env(safe-area-inset-${side}, 0px) + ${px}px)`;
 
 /** True where the browser asks the player before it sends tilt (iOS); elsewhere tilt simply arrives */
 function tiltNeedsPermission(): boolean {
@@ -89,6 +90,9 @@ function currentOrientationAngle(): number {
 interface SteerPadProps {
   /** Accessible name */
   label: string;
+  /** At 100 %: the cluster's scale does the rest (touch-layout.ts) */
+  width: number;
+  height: number;
   value: number;
   onChange: (v: number) => void;
   /** Hidden under the pause menu or a replay: a finger still down is let go */
@@ -106,7 +110,7 @@ function releaseCapture(el: Element | null, id: number): void {
 }
 
 /** Horizontal steering slider: the finger's travel from its touch-down point maps to −1..1 */
-const SteerPad: React.FC<SteerPadProps> = ({ label, value, onChange, suspended }) => {
+const SteerPad: React.FC<SteerPadProps> = ({ label, width, height, value, onChange, suspended }) => {
   const pid = useRef<number | null>(null);
   const padRef = useRef<HTMLDivElement | null>(null);
   const origin = useRef(0);
@@ -158,8 +162,8 @@ const SteerPad: React.FC<SteerPadProps> = ({ label, value, onChange, suspended }
       aria-valuemin={-100}
       aria-valuemax={100}
       aria-valuenow={Math.round(value * 100)}
-      className={`${STICK_WIDTH} pointer-events-auto touch-none relative h-20 rounded-full px-3 phone:h-16`}
-      style={{ touchAction: "none", backgroundColor: GHOST_BG, boxShadow: GHOST_RING }}
+      className="pointer-events-auto touch-none relative rounded-full px-3"
+      style={{ width, height, touchAction: "none", backgroundColor: GHOST_BG, boxShadow: GHOST_RING }}
       onPointerDown={down}
       onPointerMove={move}
       onPointerUp={release}
@@ -228,9 +232,9 @@ const TiltMeter: React.FC<{ value: number }> = ({ value }) => {
 };
 
 /** One line about tilt while it is not steering: off, being asked for, refused or missing */
-const TiltNote: React.FC<{ children: React.ReactNode; onRetry?: () => void; maxWidth: string }> = ({ children, onRetry, maxWidth }) => {
-  // Capped to the room it has on a portrait phone (between the pedals, or over the slider)
-  const cls = `inline-flex h-8 items-center gap-2 whitespace-nowrap rounded-full bg-lc-void/62 pe-3.5 ps-2.5 text-[12px] font-bold text-lc-chalk ${maxWidth}`;
+const TiltNote: React.FC<{ children: React.ReactNode; onRetry?: () => void; maxWidth: number }> = ({ children, onRetry, maxWidth }) => {
+  // Capped to the room it has (between the pedals, or over the slider short of the pedals: touch-layout.ts)
+  const cls = "inline-flex h-8 items-center gap-2 whitespace-nowrap rounded-full bg-lc-void/62 pe-3.5 ps-2.5 text-[12px] font-bold text-lc-chalk";
   const body = (
     <>
       <Icon name="tilt" size="xs" />
@@ -239,11 +243,11 @@ const TiltNote: React.FC<{ children: React.ReactNode; onRetry?: () => void; maxW
   );
   // A retry asks for permission as the finger lifts: iOS takes a pointerup as a user gesture, not a pointerdown
   return onRetry ? (
-    <button type="button" className={`${cls} pointer-events-auto relative touch-none before:absolute before:inset-x-0 before:-inset-y-1.5 active:scale-95`} style={{ touchAction: "none" }} onPointerUp={onRetry}>
+    <button type="button" className={`${cls} pointer-events-auto relative touch-none before:absolute before:inset-x-0 before:-inset-y-1.5 active:scale-95`} style={{ maxWidth, touchAction: "none" }} onPointerUp={onRetry}>
       {body}
     </button>
   ) : (
-    <span role="status" className={cls}>
+    <span role="status" className={cls} style={{ maxWidth }}>
       {body}
     </span>
   );
@@ -251,6 +255,11 @@ const TiltNote: React.FC<{ children: React.ReactNode; onRetry?: () => void; maxW
 
 interface PedalProps {
   label: string;
+  /** At 100 %: the cluster's scale does the rest (touch-layout.ts) */
+  width: number;
+  height: number;
+  /** A phone's tighter corner and padding */
+  phone: boolean;
   color: string;
   icon: "brake" | "keyUp";
   value: number;
@@ -260,7 +269,7 @@ interface PedalProps {
 }
 
 /** Vertical pedal: the finger's height on the pedal (bottom 0 → top 1) is the input */
-const Pedal: React.FC<PedalProps> = ({ label, color, icon, value, onChange, suspended }) => {
+const Pedal: React.FC<PedalProps> = ({ label, width, height, phone, color, icon, value, onChange, suspended }) => {
   const pid = useRef<number | null>(null);
   const pedalRef = useRef<HTMLDivElement | null>(null);
   // The pedal never moves while held: read its box once per press, not on every pointer move
@@ -315,8 +324,10 @@ const Pedal: React.FC<PedalProps> = ({ label, color, icon, value, onChange, susp
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={Math.round(value * 100)}
-      className="pointer-events-auto touch-none relative flex h-37.5 w-25 items-end justify-center overflow-hidden rounded-lc-sheet pb-3 max-sm:portrait:w-20 short:w-22 phone:h-29 phone:rounded-lc-card phone:pb-2.5"
+      className={`pointer-events-auto touch-none relative flex items-end justify-center overflow-hidden ${phone ? "rounded-lc-card pb-2.5" : "rounded-lc-sheet pb-3"}`}
       style={{
+        width,
+        height,
         touchAction: "none",
         backgroundColor: pressed ? tint(color, 14) : GHOST_BG,
         boxShadow: `inset 0 0 0 1.5px ${tint(color, pressed ? 95 : 55)}, 0 0 0 1px rgb(0 0 0 / 0.16)`,
@@ -347,7 +358,10 @@ interface HoldButtonProps {
   onChange: (down: boolean) => void;
   /** Hidden under the pause menu or a replay: a finger still down is let go */
   suspended: boolean;
-  className: string;
+  /** At 100 %: the cluster's scale does the rest (touch-layout.ts) */
+  size: { w: number; h: number };
+  /** A phone's tighter corner */
+  phone: boolean;
 }
 
 /**
@@ -361,7 +375,8 @@ const HoldButton: React.FC<HoldButtonProps> = ({
   pressed,
   onChange,
   suspended,
-  className,
+  size,
+  phone,
 }) => {
   const pid = useRef<number | null>(null);
   const btnRef = useRef<HTMLButtonElement | null>(null);
@@ -401,8 +416,10 @@ const HoldButton: React.FC<HoldButtonProps> = ({
       type="button"
       aria-label={label}
       aria-pressed={pressed}
-      className={`pointer-events-auto touch-none relative flex items-center justify-center rounded-lc-sheet phone:rounded-lc-card transition-transform duration-75 ${pressed ? "scale-95" : ""} ${className}`}
+      className={`pointer-events-auto touch-none relative flex items-center justify-center transition-transform duration-75 ${phone ? "rounded-lc-card" : "rounded-lc-sheet"} ${pressed ? "scale-95" : ""}`}
       style={{
+        width: size.w,
+        height: size.h,
         touchAction: "none",
         backgroundColor: pressed ? tint(color, 55) : GHOST_BG,
         boxShadow: pressed
@@ -437,9 +454,11 @@ const HoldButtonPair: React.FC<{
   left: PairButtonSpec;
   right: PairButtonSpec;
   suspended: boolean;
-  buttonClassName: string;
-  gapClassName: string;
-}> = ({ left, right, suspended, buttonClassName, gapClassName }) => {
+  /** Each button at 100 %, and the gap between the two */
+  size: { w: number; h: number };
+  gap: number;
+  phone: boolean;
+}> = ({ left, right, suspended, size, gap, phone }) => {
   const pointers = useRef(new Map<number, "left" | "right">());
   const pairRef = useRef<HTMLDivElement | null>(null);
   const leftOnChange = left.onChange;
@@ -509,8 +528,10 @@ const HoldButtonPair: React.FC<{
       type="button"
       aria-label={spec.label}
       aria-pressed={spec.pressed}
-      className={`pointer-events-auto touch-none relative flex items-center justify-center rounded-lc-sheet phone:rounded-lc-card transition-transform duration-75 ${spec.pressed ? "scale-95" : ""} ${buttonClassName}`}
+      className={`pointer-events-auto touch-none relative flex items-center justify-center transition-transform duration-75 ${phone ? "rounded-lc-card" : "rounded-lc-sheet"} ${spec.pressed ? "scale-95" : ""}`}
       style={{
+        width: size.w,
+        height: size.h,
         touchAction: "none",
         backgroundColor: spec.pressed ? tint(spec.color, 55) : GHOST_BG,
         boxShadow: spec.pressed
@@ -527,8 +548,8 @@ const HoldButtonPair: React.FC<{
   return (
     <div
       ref={pairRef}
-      className={`pointer-events-auto touch-none flex ${gapClassName}`}
-      style={{ touchAction: "none" }}
+      className="pointer-events-auto touch-none flex"
+      style={{ gap, touchAction: "none" }}
       onPointerMove={onMove}
       onPointerUp={onRelease}
       onPointerCancel={onRelease}
@@ -562,7 +583,7 @@ const GhostButton: React.FC<GhostButtonProps> = ({ label, children, onTap, on, a
     type="button"
     aria-label={label}
     aria-pressed={on === undefined ? undefined : on}
-    className={`pointer-events-auto touch-none flex size-13 items-center justify-center rounded-full active:scale-95 phone:size-12 ${dim ? "opacity-45" : ""}`}
+    className={`pointer-events-auto touch-none flex size-(--lc-touch-button) items-center justify-center rounded-full active:scale-95 ${dim ? "opacity-45" : ""}`}
     style={{
       touchAction: "none",
       color: on ? HUD_VOID : HUD_WHITE,
@@ -635,6 +656,85 @@ export interface TouchControlsProps {
   /** Player headlights are currently lit */
   headlightsOn?: boolean;
   onToggleHeadlights?: () => void;
+  /** Size of the pedals, steering and driving buttons (Settings > Controls > Touch): TOUCH_SIZE_MIN..TOUCH_SIZE_MAX */
+  size?: number;
+  /** How far the clusters move in from the sides and up from the bottom, as shares of the room they have (0..1) */
+  inset?: number;
+  lift?: number;
+  /** The Phone HUD's scale while it is up, whose panels the controls keep clear of; null under a third-party layout */
+  hudScale?: number | null;
+}
+
+/** A HUD panel's visible extent: its shown children, as the layout editor frames it (a column can outgrow its panels) */
+function panelBox(el: HTMLElement, origin: DOMRect): Box | null {
+  let l = Infinity;
+  let t = Infinity;
+  let r = -Infinity;
+  let b = -Infinity;
+  const take = (rect: DOMRect) => {
+    if (rect.width < 4 || rect.height < 4) return;
+    l = Math.min(l, rect.left);
+    t = Math.min(t, rect.top);
+    r = Math.max(r, rect.right);
+    b = Math.max(b, rect.bottom);
+  };
+  for (const child of Array.from(el.children)) if (child instanceof HTMLElement) take(child.getBoundingClientRect());
+  if (!Number.isFinite(l)) take(el.getBoundingClientRect());
+  if (!Number.isFinite(l) || r - l < 8 || b - t < 8) return null;
+  return { x: l - origin.left, y: t - origin.top, w: r - l, h: b - t };
+}
+
+const contains = (a: Box, b: Box) => a.x <= b.x + 1 && a.y <= b.y + 1 && a.x + a.w >= b.x + b.w - 1 && a.y + a.h >= b.y + b.h - 1;
+
+/** Boxes seen so far plus the new ones none of them covers; the same array when nothing grew (no re-render) */
+function grow(seen: Box[], found: Box[]): Box[] {
+  let out = seen;
+  for (const f of found) {
+    if (out.some((s) => contains(s, f))) continue;
+    out = [...out.filter((s) => !contains(f, s)), f];
+  }
+  // Something moving keeps adding boxes: start again from what is on screen now
+  return out.length > 24 ? found : out;
+}
+
+const NO_BOXES: Box[] = [];
+
+/**
+ * The HUD's panels on screen (the corner groups `anchor()` tags, and what other overlays keep clear of), in the
+ * overlay's frame, read once a second while driving. They are kept as they grow, never shrunk until the screen or the
+ * layout changes, so a panel that comes and goes never moves the controls back and forth. A third-party layout on a
+ * tablet is known only this way; the Phone HUD also through `phoneHudKeepOuts`, and this adds its moved panels.
+ */
+function useHudPanels(rootRef: React.RefObject<HTMLElement | null>, active: boolean, resetKey: string): Box[] {
+  const [seen, setSeen] = useState<{ key: string; boxes: Box[] }>({ key: resetKey, boxes: NO_BOXES });
+  const keyRef = useRef(resetKey);
+  keyRef.current = resetKey;
+  useEffect(() => {
+    if (!active) return;
+    const measure = () => {
+      const root = rootRef.current;
+      if (!root) return;
+      const origin = root.getBoundingClientRect();
+      const found: Box[] = [];
+      for (const el of document.querySelectorAll<HTMLElement>("[style*='--lc-hud-part'], [data-hud-avoid]")) {
+        if (el.closest("[data-touch-controls], [data-touch-ignore]")) continue;
+        const st = getComputedStyle(el);
+        if (st.display === "none" || st.visibility === "hidden") continue;
+        const box = panelBox(el, origin);
+        if (box) found.push(box);
+      }
+      setSeen((prev) => {
+        const key = keyRef.current;
+        const base = prev.key === key ? prev.boxes : NO_BOXES;
+        const boxes = grow(base, found);
+        return boxes === base && prev.key === key ? prev : { key, boxes };
+      });
+    };
+    measure();
+    const id = window.setInterval(measure, 1000);
+    return () => window.clearInterval(id);
+  }, [active, rootRef]);
+  return seen.key === resetKey ? seen.boxes : NO_BOXES;
 }
 
 /**
@@ -652,6 +752,10 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
   showHeadlights,
   headlightsOn,
   onToggleHeadlights,
+  size = DEFAULT_TOUCH_SETTINGS.size,
+  inset = DEFAULT_TOUCH_SETTINGS.inset,
+  lift = DEFAULT_TOUCH_SETTINGS.lift,
+  hudScale = null,
   car,
 }) => {
   const [vis, setVis] = useState<Visual>(ZERO_VISUAL);
@@ -948,12 +1052,72 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
     touchInput.analogSteerActive = !suspended && (!buttonsMode || (tilt && tiltStatus === "ready"));
   }, [suspended, buttonsMode, tilt, tiltStatus]);
 
-  // Size classes use mutually exclusive `short:` (landscape phones) and `max-sm:portrait:` (portrait phones)
-  // so the `phone:` variant never overrides the narrower portrait widths and causes button overlap on 360–375 px screens.
-  const pedalBtnCls =
-    "h-32 w-24 short:h-24 short:w-21 max-sm:portrait:h-24 max-sm:portrait:w-16";
-  const steerBtnCls =
-    "h-22 w-24 short:h-18 short:w-21 max-sm:portrait:h-18 max-sm:portrait:w-16";
+  // Where everything goes (touch-layout.ts): today's sizes for this screen, scaled and moved by the player's settings
+  // as far as the room allows, reserving the widest button rows this car can show so none appearing moves anything
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const screen = useTouchFrame(rootRef);
+  const m = useMemo(() => touchMetrics(screen.width, screen.height), [screen.width, screen.height]);
+  const hasErs = car.hasErs;
+  const hasAero = car.hasAero;
+  const lamps = Boolean(onToggleHeadlights);
+  const clusters = useMemo(
+    () =>
+      touchClusters(m, {
+        layout,
+        tilt,
+        tiltNote: tiltFallback,
+        slots: touchButtonSlots({ autoGearbox, hasErs, hasAero, headlights: lamps }, tilt),
+      }),
+    [m, layout, tilt, tiltFallback, autoGearbox, hasErs, hasAero, lamps],
+  );
+  const frameKey = `${screen.width}x${screen.height}:${screen.safe.top},${screen.safe.right},${screen.safe.bottom},${screen.safe.left}:${hudScale}`;
+  const seenPanels = useHudPanels(rootRef, !suspended, frameKey);
+  const phoneHud = useMemo(
+    () => (hudScale === null ? NO_BOXES : phoneHudKeepOuts(screen.width, screen.height, screen.safe, hudScale)),
+    [screen, hudScale],
+  );
+  const keepOuts = useMemo(() => [TOUCH_CHROME, ...phoneHud, ...seenPanels], [phoneHud, seenPanels]);
+  // A panel first seen mid-drive moves the controls only if it would sit over them
+  const lastFit = useRef<{ key: unknown[]; keepOuts: Box[]; fit: TouchFit } | null>(null);
+  const fit = useMemo(() => {
+    const key = [screen, clusters, size, inset, lift];
+    const prev = lastFit.current;
+    if (prev && prev.key.every((v, i) => v === key[i])) {
+      const added = keepOuts.filter((k) => !prev.keepOuts.includes(k));
+      const clear = added.every((k) => prev.fit.items.every((it) => !boxesTouch(it.box, k)));
+      if (clear) {
+        lastFit.current = { ...prev, keepOuts };
+        return prev.fit;
+      }
+    }
+    const next = fitTouchLayout({ width: screen.width, height: screen.height, safe: screen.safe, clusters, keepOuts, size, inset, lift });
+    lastFit.current = { key, keepOuts, fit: next };
+    return next;
+  }, [screen, clusters, keepOuts, size, inset, lift]);
+
+  const pedalSize = { w: m.holdPedalW, h: m.holdPedalH };
+  const steerSize = { w: m.holdSteerW, h: m.holdSteerH };
+  /**
+   * A control where the layout put it: drawn at its 100 % size and scaled from the corner nearest its side of the
+   * screen, so its box is the layout's box. Nothing when the control is not up.
+   */
+  const placed = (id: PlacedItem["id"], side: "left" | "right", node: React.ReactNode) => {
+    const it = fit.items.find((p) => p.id === id && p.side === side);
+    if (!it || !node) return null;
+    const b = it.box;
+    return (
+      <div
+        className="absolute"
+        style={{
+          [side]: side === "left" ? b.x : fit.frame.W - b.x - b.w,
+          bottom: fit.frame.H - b.y - b.h,
+          ...(it.scale !== 1 ? { transform: `scale(${it.scale})`, transformOrigin: `bottom ${side}` } : null),
+        }}
+      >
+        {node}
+      </div>
+    );
+  };
 
   const brakePedal = buttonsMode ? (
     <HoldButton
@@ -963,10 +1127,21 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
       pressed={vis.brakeBtn}
       onChange={setBrakeBtn}
       suspended={suspended}
-      className={pedalBtnCls}
+      size={pedalSize}
+      phone={m.phone}
     />
   ) : (
-    <Pedal label={lbl.brake} color={HUD_BRAKE} icon="brake" value={vis.brake} onChange={setBrake} suspended={suspended} />
+    <Pedal
+      label={lbl.brake}
+      width={m.pedalW}
+      height={m.pedalH}
+      phone={m.phone}
+      color={HUD_BRAKE}
+      icon="brake"
+      value={vis.brake}
+      onChange={setBrake}
+      suspended={suspended}
+    />
   );
   const throttlePedal = buttonsMode ? (
     <HoldButton
@@ -976,21 +1151,33 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
       pressed={vis.throttleBtn}
       onChange={setThrottleBtn}
       suspended={suspended}
-      className={pedalBtnCls}
+      size={pedalSize}
+      phone={m.phone}
     />
   ) : (
-    <Pedal label={lbl.throttle} color={HUD_THROTTLE} icon="keyUp" value={vis.throttle} onChange={setThrottle} suspended={suspended} />
+    <Pedal
+      label={lbl.throttle}
+      width={m.pedalW}
+      height={m.pedalH}
+      phone={m.phone}
+      color={HUD_THROTTLE}
+      icon="keyUp"
+      value={vis.throttle}
+      onChange={setThrottle}
+      suspended={suspended}
+    />
   );
   const pedalPair = buttonsMode ? (
     <HoldButtonPair
       left={{ label: lbl.brake, color: HUD_BRAKE, icon: "brake", pressed: vis.brakeBtn, onChange: setBrakeBtn }}
       right={{ label: lbl.throttle, color: HUD_THROTTLE, icon: "keyUp", pressed: vis.throttleBtn, onChange: setThrottleBtn }}
       suspended={suspended}
-      buttonClassName={pedalBtnCls}
-      gapClassName="gap-3 short:gap-2 max-sm:portrait:gap-2"
+      size={pedalSize}
+      gap={m.holdGap}
+      phone={m.phone}
     />
   ) : (
-    <div className="flex gap-3 phone:gap-2">
+    <div className="flex" style={{ gap: m.pedalGap }}>
       {brakePedal}
       {throttlePedal}
     </div>
@@ -1000,36 +1187,43 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
       left={{ label: lbl.steerLeft, color: HUD_VOLT, icon: "keyLeft", pressed: vis.steerLeft, onChange: setSteerLeft }}
       right={{ label: lbl.steerRight, color: HUD_VOLT, icon: "keyRight", pressed: vis.steerRight, onChange: setSteerRight }}
       suspended={suspended}
-      buttonClassName={steerBtnCls}
-      gapClassName="gap-3 short:gap-2 max-sm:portrait:gap-2"
+      size={steerSize}
+      gap={m.holdGap}
+      phone={m.phone}
     />
   ) : (
-    <SteerPad label={lbl.steering} value={vis.steer} onChange={setSteer} suspended={suspended} />
+    <SteerPad label={lbl.steering} width={m.padW} height={m.padH} value={vis.steer} onChange={setSteer} suspended={suspended} />
   );
   /**
    * Driving buttons over a pedal; nothing at all when the car and gearbox use none.
    * Right-aligned clusters (`align === "end"`) expect buttons in right-to-left priority order so `flex-row-reverse`
    * keeps the primary buttons anchored to the right edge and `flex-wrap-reverse` wraps overflow upward on narrow
-   * portrait phones (`< 640 px`, max 3 per row = 160 px) — keeping clear of `TiltNote` and never shifting existing
-   * buttons when `Headlights` appears or disappears.
+   * portrait phones (three to a row) — keeping clear of `TiltNote` and never shifting existing buttons when
+   * `Headlights` appears or disappears.
    */
   const buttonRow = (buttons: React.ReactNode[], align: "start" | "end") => {
     const shown = buttons.filter(Boolean);
     if (!shown.length) return null;
     if (align === "end") {
+      const maxWidth = Number.isFinite(m.rowMax) ? m.rowMax * m.button + (m.rowMax - 1) * m.buttonGap : undefined;
       return (
-        <div className="flex flex-row-reverse flex-wrap-reverse justify-start gap-2 max-sm:portrait:max-w-42">
+        <div className="flex flex-row-reverse flex-wrap-reverse justify-start" style={{ gap: m.buttonGap, maxWidth }}>
           {shown}
         </div>
       );
     }
-    return <div className="flex justify-start gap-2">{shown}</div>;
+    return <div className="flex justify-start" style={{ gap: m.buttonGap }}>{shown}</div>;
   };
 
   return (
-    <div className="pointer-events-none fixed inset-0 z-30 touch-none select-none">
+    <div
+      ref={rootRef}
+      data-touch-controls=""
+      className="lc-safe-frame pointer-events-none fixed z-30 touch-none select-none"
+      style={{ "--lc-touch-button": `${m.button}px` } as React.CSSProperties}
+    >
       {/* Top-left: pause, camera and (tilt steering) recentre — max 3 buttons (164 px) so it stays clear of PhoneHud */}
-      <div className="absolute flex gap-2" style={{ top: edge("top", 12), left: edge("left", 16) }}>
+      <div className="absolute flex gap-2" style={{ top: TOUCH_CHROME.y, left: TOUCH_CHROME.x }}>
         <ChromeButton label={lbl.pause} icon="pause" onTap={onPause} />
         <ChromeButton label={lbl.camera} icon="camera" onTap={onCycleCamera} />
         {tilt && tiltStatus === "ready" ? <ChromeButton label={lbl.recentreTilt} icon="tilt" onTap={onRecentre} /> : null}
@@ -1038,58 +1232,45 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
       {tilt ? (
         <>
           {/* Bottom-left: brake under the left thumb (and the gear buttons that go down) */}
-          <div
-            className="absolute flex flex-col items-start gap-3 phone:gap-2"
-            style={{ left: edge("left", 16), bottom: edge("bottom", 16) }}
-          >
-            {buttonRow([shiftDown, gearButton], "start")}
-            {brakePedal}
-          </div>
+          {placed("buttons", "left", buttonRow([shiftDown, gearButton], "start"))}
+          {placed("brake", "left", brakePedal)}
           {/* Bottom-centre: the steering readout, or why tilt is not steering yet */}
-          <div className="absolute left-1/2 -translate-x-1/2" style={{ bottom: edge("bottom", 18) }}>
+          <div className="absolute left-1/2 -translate-x-1/2" style={{ bottom: 18 }}>
             {tiltStatus === "ready" ? (
               <TiltMeter value={vis.steer} />
             ) : (
-              <TiltNote maxWidth="max-w-[calc(100vw-232px)]">{tiltStatus === "asking" ? lbl.allowMotion : lbl.tapForTilt}</TiltNote>
+              <TiltNote maxWidth={fit.noteMaxW.centre}>{tiltStatus === "asking" ? lbl.allowMotion : lbl.tapForTilt}</TiltNote>
             )}
           </div>
           {/* Bottom-right: throttle under the right thumb, the other buttons over it (right-to-left so headlights never shift existing buttons) */}
-          <div
-            className="absolute flex flex-col items-end gap-3 phone:gap-2"
-            style={{ right: edge("right", 16), bottom: edge("bottom", 16) }}
-          >
-            {buttonRow([aero, boost, overtake, shiftUp, headlights], "end")}
-            {throttlePedal}
-          </div>
+          {placed("buttons", "right", buttonRow([aero, boost, overtake, shiftUp, headlights], "end"))}
+          {placed("throttle", "right", throttlePedal)}
         </>
       ) : (
         <>
           {/* Bottom-left: steering slider (and why tilt is not steering, when it was chosen) */}
-          <div
-            className="absolute flex flex-col items-start gap-2"
-            style={{ left: edge("left", 16), bottom: edge("bottom", 16) }}
-          >
-            {tiltFallback ? (
+          {placed(
+            "note",
+            "left",
+            tiltFallback ? (
               tiltStatus === "denied" ? (
-                <TiltNote maxWidth="max-w-[calc(100vw-216px)]" onRetry={onRetryTilt}>{lbl.tiltBlocked}</TiltNote>
+                <TiltNote maxWidth={fit.noteMaxW.left} onRetry={onRetryTilt}>{lbl.tiltBlocked}</TiltNote>
               ) : (
-                <TiltNote maxWidth="max-w-[calc(100vw-216px)]">{lbl.noTiltSensor}</TiltNote>
+                <TiltNote maxWidth={fit.noteMaxW.left}>{lbl.noTiltSensor}</TiltNote>
               )
-            ) : null}
-            {steerControl}
-          </div>
+            ) : null,
+          )}
+          {placed("steer", "left", steerControl)}
           {/* Bottom-right: driving buttons above the pedals (right-to-left: shift paddles stay adjacent on the bottom row in portrait wrap, headlights last so toggling never shifts existing buttons) */}
-          <div
-            className="absolute flex flex-col items-end gap-3 phone:gap-2"
-            style={{ right: edge("right", 16), bottom: edge("bottom", 16) }}
-          >
-            {buttonRow([shiftUp, shiftDown, aero, boost, overtake, gearButton, headlights], "end")}
-            {pedalPair}
-          </div>
+          {placed("buttons", "right", buttonRow([shiftUp, shiftDown, aero, boost, overtake, gearButton, headlights], "end"))}
+          {placed("pedals", "right", pedalPair)}
         </>
       )}
     </div>
   );
 };
+
+/** Two boxes closer than the layout's gap to a HUD panel */
+const boxesTouch = (a: Box, b: Box) => a.x < b.x + b.w + 8 && b.x < a.x + a.w + 8 && a.y < b.y + b.h + 8 && b.y < a.y + a.h + 8;
 
 export const TouchControls = React.memo(TouchControlsView);

@@ -1,0 +1,54 @@
+"use client";
+
+import { useLayoutEffect, useState, type RefObject } from "react";
+import type { SafeInsets } from "@/lib/input/touch-layout";
+
+/**
+ * The window and the safe area the touch controls are laid out in (touch-layout.ts), read from a `.lc-safe-frame`
+ * element: the overlay itself, or the Settings preview's stand-in
+ */
+export interface TouchFrame {
+  width: number;
+  height: number;
+  safe: SafeInsets;
+}
+
+const NO_SAFE: SafeInsets = { top: 0, right: 0, bottom: 0, left: 0 };
+
+/** The window, and the safe area's insets from the frame element's box */
+function readFrame(el: HTMLElement | null): TouchFrame {
+  const width = typeof window === "undefined" ? 0 : window.innerWidth;
+  const height = typeof window === "undefined" ? 0 : window.innerHeight;
+  if (!el) return { width, height, safe: NO_SAFE };
+  const r = el.getBoundingClientRect();
+  const px = (v: number) => Math.max(0, Math.round(v));
+  return { width, height, safe: { top: px(r.top), right: px(width - r.right), bottom: px(height - r.bottom), left: px(r.left) } };
+}
+
+const sameFrame = (a: TouchFrame, b: TouchFrame) =>
+  a.width === b.width &&
+  a.height === b.height &&
+  a.safe.top === b.safe.top &&
+  a.safe.right === b.safe.right &&
+  a.safe.bottom === b.safe.bottom &&
+  a.safe.left === b.safe.left;
+
+/** The frame, read again as the window turns or resizes and as the safe area changes with it */
+export function useTouchFrame(ref: RefObject<HTMLElement | null>): TouchFrame {
+  const [frame, setFrame] = useState<TouchFrame>(() => readFrame(null));
+  useLayoutEffect(() => {
+    const update = () => setFrame((prev) => {
+      const next = readFrame(ref.current);
+      return sameFrame(prev, next) ? prev : next;
+    });
+    update();
+    const ro = new ResizeObserver(update);
+    if (ref.current) ro.observe(ref.current);
+    window.addEventListener("resize", update);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("resize", update);
+    };
+  }, [ref]);
+  return frame;
+}
