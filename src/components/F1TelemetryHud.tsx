@@ -771,7 +771,10 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
       {/* Top-centre: start lights and race-control notifications (under the Phone HUD's speed pod). As wide as its
           widest notice up to the screen's width less a margin: placed at left 50 % it would otherwise get only half
           the screen, and in portrait the notices wrapped to three lines and spilled out of their pills */}
+      {/* data-touch-ignore: the touch controls keep clear of a notice line here by rule (touch-layout.ts), not of each
+          notice as it comes and goes */}
       <div
+        data-touch-ignore=""
         className={`absolute left-1/2 w-max max-w-[calc(100cqw-2rem)] -translate-x-1/2 ${phone ? "top-[96px] portrait:top-[208px]" : "top-4"}`}
         style={
           mirrorTop !== null
@@ -1095,7 +1098,7 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
 
       {props.touchControls && touchCar ? (
         <div className="pointer-events-auto">
-          <TouchControls {...props.touchControls} car={touchCar} />
+          <TouchControls {...props.touchControls} car={touchCar} hudLayout={preset} hudScale={scale} phoneHud={phone} />
         </div>
       ) : null}
 

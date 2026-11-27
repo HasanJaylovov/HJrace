@@ -277,6 +277,18 @@
       "label": "Tilt range",
       "off": "Requires Tilt to steer"
     },
+    "touchSize": {
+      "label": "Size",
+      "hint": "Pedals, steering and driving buttons together"
+    },
+    "touchInset": {
+      "label": "Distance from edge",
+      "hint": "Moves the controls in from the sides"
+    },
+    "touchLift": {
+      "label": "Height",
+      "hint": "Raises the controls up the screen"
+    },
     "ffbEnabled": {
       "label": "Force feedback"
     },
@@ -623,7 +635,13 @@
     "quickSetup": "Quick setup",
     "runSetupWizard": "Run setup wizard",
     "runSetup": "Run setup",
-    "touch": "Touch"
+    "touch": "Touch",
+    "touchPlacement": {
+      "title": "Size and position",
+      "resetWhat": "the touch controls' size and position",
+      "preview": "The touch controls on this screen",
+      "fits": "This screen fits them up to {size}"
+    }
   },
   "display": {
     "layout": {

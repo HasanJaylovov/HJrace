@@ -277,6 +277,18 @@
       "label": "Plage d’inclinaison",
       "off": "Nécessite Inclinaison pour braquer"
     },
+    "touchSize": {
+      "label": "Taille",
+      "hint": "Pédales, direction et boutons de conduite ensemble"
+    },
+    "touchInset": {
+      "label": "Distance du bord",
+      "hint": "Rapproche les commandes depuis les côtés"
+    },
+    "touchLift": {
+      "label": "Hauteur",
+      "hint": "Remonte les commandes sur l’écran"
+    },
     "ffbEnabled": {
       "label": "Force Feedback"
     },
@@ -623,7 +635,13 @@
     "quickSetup": "Réglage rapide",
     "runSetupWizard": "Lancer l’assistant de configuration",
     "runSetup": "Lancer",
-    "touch": "Tactile"
+    "touch": "Tactile",
+    "touchPlacement": {
+      "title": "Taille et position",
+      "resetWhat": "la taille et la position des commandes tactiles",
+      "preview": "Les commandes tactiles sur cet écran",
+      "fits": "Cet écran les accepte jusqu’à {size}"
+    }
   },
   "display": {
     "layout": {

@@ -277,6 +277,18 @@
       "label": "Góc nghiêng tối đa",
       "off": "Cần bật Nghiêng máy để lái"
     },
+    "touchSize": {
+      "label": "Kích thước",
+      "hint": "Bàn đạp, đánh lái và nút lái xe cùng lúc"
+    },
+    "touchInset": {
+      "label": "Khoảng cách tới mép",
+      "hint": "Đưa các nút điều khiển từ hai bên vào trong"
+    },
+    "touchLift": {
+      "label": "Độ cao",
+      "hint": "Nâng các nút điều khiển lên trên màn hình"
+    },
     "ffbEnabled": {
       "label": "Phản hồi lực"
     },
@@ -623,7 +635,13 @@
     "quickSetup": "Thiết lập nhanh",
     "runSetupWizard": "Chạy trình hướng dẫn thiết lập",
     "runSetup": "Chạy thiết lập",
-    "touch": "Cảm ứng"
+    "touch": "Cảm ứng",
+    "touchPlacement": {
+      "title": "Kích thước và vị trí",
+      "resetWhat": "kích thước và vị trí của điều khiển cảm ứng",
+      "preview": "Điều khiển cảm ứng trên màn hình này",
+      "fits": "Màn hình này vừa tối đa {size}"
+    }
   },
   "display": {
     "layout": {

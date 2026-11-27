@@ -277,6 +277,18 @@
       "label": "Amplitude da inclinação",
       "off": "Exige Inclinar para esterçar"
     },
+    "touchSize": {
+      "label": "Tamanho",
+      "hint": "Pedais, direção e botões de pilotagem juntos"
+    },
+    "touchInset": {
+      "label": "Distância da borda",
+      "hint": "Aproxima os controles a partir das laterais"
+    },
+    "touchLift": {
+      "label": "Altura",
+      "hint": "Sobe os controles na tela"
+    },
     "ffbEnabled": {
       "label": "Force feedback"
     },
@@ -623,7 +635,13 @@
     "quickSetup": "Configuração rápida",
     "runSetupWizard": "Executar assistente de configuração",
     "runSetup": "Executar",
-    "touch": "Toque"
+    "touch": "Toque",
+    "touchPlacement": {
+      "title": "Tamanho e posição",
+      "resetWhat": "o tamanho e a posição dos controles por toque",
+      "preview": "Os controles por toque nesta tela",
+      "fits": "Nesta tela cabem até {size}"
+    }
   },
   "display": {
     "layout": {

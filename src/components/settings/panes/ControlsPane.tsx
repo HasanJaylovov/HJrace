@@ -9,9 +9,10 @@ import { ControllerSetup } from "@/components/menu/steps/ControllerStep";
 import { WheelSetup } from "@/components/menu/steps/WheelStep";
 import { useGamepads } from "@/components/menu/useMenuNav";
 import type { InputDevice } from "@/lib/input/device-input";
-import { tiltRange, tiltSteer, touchLayout, touchMode } from "../defs";
+import { tiltRange, tiltSteer, touchInset, touchLayout, touchLift, touchMode, touchSize } from "../defs";
 import { useSettingsEnv } from "../env";
 import { SettingsCard } from "../fields";
+import { TouchPlacement } from "../TouchPlacement";
 
 /**
  * Settings > Controls > Device: the device the game drives with is chosen here and only here (bug F02: looking at
@@ -52,5 +53,16 @@ export const WheelTab = () => <WheelSetup first />;
 
 export function TouchTab() {
   const tx = useTranslations("settings.controls");
-  return <SettingsCard title={tx("touch")} rows={[touchMode, touchLayout, tiltSteer, tiltRange]} first />;
+  return (
+    <>
+      <SettingsCard title={tx("touch")} rows={[touchMode, touchLayout, tiltSteer, tiltRange]} first />
+      <SettingsCard
+        title={tx("touchPlacement.title")}
+        rows={[touchSize, touchInset, touchLift]}
+        resetWhat={tx("touchPlacement.resetWhat")}
+      >
+        <TouchPlacement />
+      </SettingsCard>
+    </>
+  );
 }

@@ -376,7 +376,17 @@ export interface TouchSettings {
   tiltSteer: boolean;
   /** Tilt angle for full lock (degrees, 10..60) */
   tiltRangeDeg: number;
+  /** Size of the pedals, steering and driving buttons together (TOUCH_SIZE_MIN..TOUCH_SIZE_MAX, 1 = as drawn) */
+  size: number;
+  /** How far the two clusters move in from the sides, as a share of the room they have there (0..1) */
+  inset: number;
+  /** How far the two clusters move up from the bottom, as a share of the room under the HUD (0..1) */
+  lift: number;
 }
+
+/** The touch controls' size range: small enough for a phone held close, big enough for a 13-inch tablet's thumbs */
+export const TOUCH_SIZE_MIN = 0.7;
+export const TOUCH_SIZE_MAX = 1.5;
 
 export interface DriverProfile {
   name: string;
@@ -536,7 +546,15 @@ export function defaultGraphicsSettings(): GraphicsSettings {
   };
 }
 
-export const DEFAULT_TOUCH_SETTINGS: TouchSettings = { mode: "auto", layout: "sliders", tiltSteer: false, tiltRangeDeg: 30 };
+export const DEFAULT_TOUCH_SETTINGS: TouchSettings = {
+  mode: "auto",
+  layout: "sliders",
+  tiltSteer: false,
+  tiltRangeDeg: 30,
+  size: 1,
+  inset: 0,
+  lift: 0,
+};
 
 /** The race music 12 dB under the menus' (a quarter of the level), under the engine and the tyres */
 export const DEFAULT_AUDIO_SETTINGS: AudioSettings = {
@@ -953,6 +971,9 @@ function parseTouch(v: unknown): TouchSettings {
     layout: oneOf(v.layout, TOUCH_LAYOUTS, d.layout),
     tiltSteer: bool(v.tiltSteer, d.tiltSteer),
     tiltRangeDeg: num(v.tiltRangeDeg, 10, 60, d.tiltRangeDeg),
+    size: num(v.size, TOUCH_SIZE_MIN, TOUCH_SIZE_MAX, d.size),
+    inset: num(v.inset, 0, 1, d.inset),
+    lift: num(v.lift, 0, 1, d.lift),
   };
 }
 

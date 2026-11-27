@@ -277,6 +277,18 @@
       "label": "傾斜角度範圍",
       "off": "需要開啟「傾斜轉向」"
     },
+    "touchSize": {
+      "label": "大小",
+      "hint": "踏板、轉向與駕駛按鍵一起調整"
+    },
+    "touchInset": {
+      "label": "與邊緣距離",
+      "hint": "將操作從兩側往內移"
+    },
+    "touchLift": {
+      "label": "高度",
+      "hint": "將操作往螢幕上方移"
+    },
     "ffbEnabled": {
       "label": "力回饋"
     },
@@ -623,7 +635,13 @@
     "quickSetup": "快速設定",
     "runSetupWizard": "執行設定精靈",
     "runSetup": "開始設定",
-    "touch": "觸控"
+    "touch": "觸控",
+    "touchPlacement": {
+      "title": "大小與位置",
+      "resetWhat": "觸控操作的大小與位置",
+      "preview": "此螢幕上的觸控操作",
+      "fits": "此螢幕最多可容納 {size}"
+    }
   },
   "display": {
     "layout": {

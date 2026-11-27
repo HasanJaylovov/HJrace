@@ -11,6 +11,8 @@ import {
   COCKPIT_FOV_MIN_DEG,
   DEFAULT_PLAYER_SETTINGS,
   defaultPlayerSettings,
+  TOUCH_SIZE_MAX,
+  TOUCH_SIZE_MIN,
   UI_SCALE_MAX,
   UI_SCALE_MIN,
   type PlayerSettings,
@@ -559,6 +561,48 @@ export const tiltRange = slider({
   step: 1,
   format: (v) => `${Math.round(v)}°`,
   ...touch("tiltRangeDeg"),
+});
+
+// The touch controls' size and place (touch-layout.ts): each drawn on the screen as it changes (TouchPlacement)
+
+const touchOff = (env: SettingsEnv) => (env.settings.touch.mode === "off" ? rt("touchLayout.off") : null);
+
+export const touchSize = slider({
+  id: "touchSize",
+  get label() { return rt("touchSize.label"); },
+  hint: () => rt("touchSize.hint"),
+  off: touchOff,
+  min: TOUCH_SIZE_MIN,
+  max: TOUCH_SIZE_MAX,
+  step: 0.05,
+  mark: 1,
+  format: pct,
+  ...touch("size"),
+});
+
+/** A share of the room the controls have on this screen: 100 % is as far as they go without touching anything */
+export const touchInset = slider({
+  id: "touchInset",
+  get label() { return rt("touchInset.label"); },
+  hint: () => rt("touchInset.hint"),
+  off: touchOff,
+  min: 0,
+  max: 1,
+  step: 0.05,
+  format: pct,
+  ...touch("inset"),
+});
+
+export const touchLift = slider({
+  id: "touchLift",
+  get label() { return rt("touchLift.label"); },
+  hint: () => rt("touchLift.hint"),
+  off: touchOff,
+  min: 0,
+  max: 1,
+  step: 0.05,
+  format: pct,
+  ...touch("lift"),
 });
 
 // ---- Force feedback

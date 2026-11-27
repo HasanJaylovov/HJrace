@@ -277,6 +277,18 @@
       "label": "Rentang kemiringan",
       "off": "Memerlukan Miringkan untuk berbelok"
     },
+    "touchSize": {
+      "label": "Ukuran",
+      "hint": "Pedal, kemudi, dan tombol berkendara sekaligus"
+    },
+    "touchInset": {
+      "label": "Jarak dari tepi",
+      "hint": "Menggeser kontrol ke dalam dari sisi layar"
+    },
+    "touchLift": {
+      "label": "Tinggi",
+      "hint": "Menaikkan kontrol ke atas layar"
+    },
     "ffbEnabled": {
       "label": "Force feedback"
     },
@@ -623,7 +635,13 @@
     "quickSetup": "Penyiapan cepat",
     "runSetupWizard": "Jalankan panduan penyiapan",
     "runSetup": "Jalankan penyiapan",
-    "touch": "Sentuh"
+    "touch": "Sentuh",
+    "touchPlacement": {
+      "title": "Ukuran dan posisi",
+      "resetWhat": "ukuran dan posisi kontrol sentuh",
+      "preview": "Kontrol sentuh di layar ini",
+      "fits": "Layar ini muat hingga {size}"
+    }
   },
   "display": {
     "layout": {
