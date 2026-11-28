@@ -5778,6 +5778,8 @@ export class DriveSession {
       wheelFfb.dispose();
       simHost?.dispose();
       document.removeEventListener("visibilitychange", onVisibilityChange);
+      // Before the GPU layer: each puts back the shadow pass it wrapped, in the reverse order
+      farCascade?.dispose();
       gpuLayer.dispose();
       renderer.domElement.removeEventListener("pointerdown", onFreeCamPointerDown);
       renderer.domElement.removeEventListener("pointermove", onFreeCamPointerMove);
@@ -5813,7 +5815,6 @@ export class DriveSession {
       reflectionProbe.dispose();
       venueNight?.dispose();
       opponentBeams?.dispose();
-      farCascade?.dispose();
       env.dispose();
       rainFx.dispose();
       windscreenWater.dispose();

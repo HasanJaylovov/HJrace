@@ -73,7 +73,7 @@ export class FarCascadeCadence {
     const ownRender = shadowMap.render;
     const ownCount = shadow.getViewportCount.bind(shadow);
     const ownUpdate = shadow.updateMatrices.bind(shadow);
-    shadowMap.render = (lights, scene, camera) => {
+    const cadenced: typeof ownRender = (lights, scene, camera) => {
       // Only a pass that draws, for the camera the frame armed it for (the mirrors and the probe hold the map)
       const draws = shadowMap.enabled && (shadowMap.autoUpdate || shadowMap.needsUpdate) && lights.length > 0;
       if (draws && camera === this.armedFor) {
@@ -86,6 +86,7 @@ export class FarCascadeCadence {
         this.skipping = false;
       }
     };
+    shadowMap.render = cadenced;
     shadow.getViewportCount = () => (this.skipping ? 1 : ownCount());
     shadow.updateMatrices = (l: THREE.Light, camera: THREE.Camera) => {
       ownUpdate(l, camera);
@@ -116,7 +117,7 @@ export class FarCascadeCadence {
       this.drawn++;
     };
     this.restore = () => {
-      shadowMap.render = ownRender;
+      if (shadowMap.render === cadenced) shadowMap.render = ownRender;
       delete (shadow as { getViewportCount?: unknown }).getViewportCount;
       delete (shadow as { updateMatrices?: unknown }).updateMatrices;
       if (shadow.map) shadow.map.scissorTest = false;
