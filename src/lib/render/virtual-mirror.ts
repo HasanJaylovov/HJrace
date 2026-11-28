@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { ShadowHold } from "./shadow-hold";
 
 /**
  * Virtual rear-view mirror: a top-centre strip on screen showing the road behind, for the views where the car's own
@@ -84,6 +85,7 @@ export class VirtualMirror {
   private readonly prevViewport = new THREE.Vector4();
   private readonly prevScissor = new THREE.Vector4();
   private readonly size = new THREE.Vector2();
+  private readonly shadows = new ShadowHold();
 
   constructor(renderer: THREE.WebGLRenderer, scene: THREE.Scene) {
     this.renderer = renderer;
@@ -133,10 +135,9 @@ export class VirtualMirror {
 
     const r = this.renderer;
     const prevTarget = r.getRenderTarget();
-    const prevAutoUpdate = r.shadowMap.autoUpdate;
     const visible = hide.visible;
     hide.visible = false;
-    r.shadowMap.autoUpdate = false;
+    this.shadows.hold(r, this.scene);
     // Restored even if the render throws, or the player's car would stay hidden
     try {
       r.setRenderTarget(this.rt);
@@ -144,7 +145,7 @@ export class VirtualMirror {
       r.render(this.scene, this.cam);
     } finally {
       r.setRenderTarget(prevTarget);
-      r.shadowMap.autoUpdate = prevAutoUpdate;
+      this.shadows.release(r);
       hide.visible = visible;
     }
   }

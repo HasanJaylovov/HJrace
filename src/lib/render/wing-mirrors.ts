@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { planarUvGeometry } from "./planar-uv";
 import { isWebGPURenderer } from "./webgpu-renderer";
+import { ShadowHold } from "./shadow-hold";
 import { aimMirrorCamera, fitMirrorView, reflectingGeometry, reflectingMirrorMaterial, type MirrorIsland } from "./mirror-reflection";
 
 /**
@@ -193,6 +194,7 @@ export class WingMirrors {
   private readonly islandNormal = new THREE.Vector3();
   private readonly camWorld = new THREE.Vector3();
   private readonly sphere = new THREE.Sphere();
+  private readonly shadows = new ShadowHold();
 
   constructor(
     renderer: THREE.WebGLRenderer,
@@ -384,12 +386,11 @@ export class WingMirrors {
     this.cam.updateMatrixWorld(true);
 
     const prevTarget = r.getRenderTarget();
-    const prevAutoUpdate = r.shadowMap.autoUpdate;
     const prevXr = r.xr.enabled;
     const carVisible = this.hideRoot.visible;
 
     this.hideRoot.visible = false;
-    r.shadowMap.autoUpdate = false;
+    this.shadows.hold(r, this.scene);
     // In a headset every render() draws with the headset's eyes unless XR is off
     r.xr.enabled = false;
     // Restored even if the render throws, or the player's car would stay hidden
@@ -402,7 +403,7 @@ export class WingMirrors {
       r.setRenderTarget(prevTarget);
       r.xr.enabled = prevXr;
       this.hideRoot.visible = carVisible;
-      r.shadowMap.autoUpdate = prevAutoUpdate;
+      this.shadows.release(r);
     }
   }
 

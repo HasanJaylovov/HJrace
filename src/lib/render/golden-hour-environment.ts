@@ -747,6 +747,9 @@ export function createGoldenHourEnvironment(
   sunLight.shadow.camera.layers.enable(DRIVER_HEAD_LAYER);
   // Shadow-only stand-ins (the middle-distance trees cast with lighter crowns)
   sunLight.shadow.camera.layers.enable(SHADOW_PROXY_LAYER);
+  // WebGPU draws each cascade with its own camera and that camera's layers (WebGL takes the shadow camera's): the same
+  // layers on both, or the helmet and the trees' shadow stand-ins cast nothing there
+  for (let i = 0; i < sunLight.shadow.getViewportCount(); i++) sunLight.shadow.getCamera(i).layers.mask = sunLight.shadow.camera.layers.mask;
 
   sunLight.shadow.bias = -0.0004;
   sunLight.shadow.normalBias = 0.04;
