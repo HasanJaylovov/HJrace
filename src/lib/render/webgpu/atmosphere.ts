@@ -76,8 +76,12 @@ import type { PostVolumeLights } from "../golden-hour-environment";
  *   samples: equiangular samples per light per pixel
  *   g: the phase's forward scattering
  *   lampGain, beamGain: the lamps' and the headlights' light in the air over their light on the surfaces
+ *   denseM: the air's scattering (per metre) at which the beams take it in full; thinner air lights them less again
+ *   (the beams' density goes with the square of the air's: clear night air keeps a faint halo round each lamp, about a
+ *   quarter of the full share, a storm's rain about half; every lamp of a street summed lit the whole sky at the full
+ *   share in clear air)
  */
-const VOLUMETRIC = { maxLights: 24, minShare: 1 / 200, scale: 0.5, maxRayM: 400, minDistM: 0.3, samples: 1, g: 0.45, lampGain: 1, beamGain: 1 } as const;
+const VOLUMETRIC = { maxLights: 24, minShare: 1 / 200, scale: 0.5, maxRayM: 400, minDistM: 0.3, samples: 1, g: 0.45, lampGain: 1, beamGain: 1, denseM: 0.0046 } as const;
 
 /**
  * The sun's rays:
@@ -86,8 +90,10 @@ const VOLUMETRIC = { maxLights: 24, minShare: 1 / 200, scale: 0.5, maxRayM: 400,
  *   open: the share added where the way to the sun is open (the rest is taken away where it is shut: the sky's haze
  *   already holds the unshadowed light, so the rays mostly carve the shadows out of it)
  *   fullDeg..fadeDeg: the sun's elevation they fade out over; offScreen: how far off screen (in screens) the sun may be
+ *   keep: the least share of a pixel's light the shadows leave (they take out haze the sky put in, never the surface)
+ *   selfShare: how much farther than a pixel (a share of its distance) a sample still counts as in the sun's way
  */
-const SUNRAYS = { scale: 0.25, samples: 24, reach: 0.9, g: 0.7, strength: 0.6, open: 0.2, maxRayM: 600, fullDeg: 8, fadeDeg: 24, offScreen: 0.6 } as const;
+const SUNRAYS = { scale: 0.25, samples: 24, reach: 0.9, g: 0.7, strength: 0.6, open: 0.2, maxRayM: 600, fullDeg: 8, fadeDeg: 24, offScreen: 0.6, keep: 0.6, selfShare: 0.03 } as const;
 
 /**
  * A headlight's beam in the air: the bright core of its cone (`innerRad`..`outerRad`, narrower than the light it puts on
@@ -168,6 +174,8 @@ export function createAtmosphere(air: AirUniforms, opts: { reversedDepth: boolea
   const lightOuter = uniformArray(outerArr, "vec4") as Loose;
   const lightCount = uniform(0, "int");
   const scatter = uniform(0);
+  /** The beams' own share of the air (VOLUMETRIC.denseM) */
+  const beamAir = uniform(0);
   const frame = uniform(0);
   const sunUv = uniform(new THREE.Vector2(0.5, 0.5));
   const raysLevel = uniform(0);
@@ -188,6 +196,7 @@ export function createAtmosphere(air: AirUniforms, opts: { reversedDepth: boolea
   const sphere = new THREE.Sphere();
   const camPos = new THREE.Vector3();
   const tmp = new THREE.Vector3();
+  const camFwd = new THREE.Vector3();
   const score = new Float64Array(K);
   type Pick = { x: number; y: number; z: number; range: number; dx: number; dy: number; dz: number; cosOuter: number; r: number; g: number; b: number; cosInner: number; decay: number };
   const picks: Pick[] = Array.from({ length: K }, () => ({ x: 0, y: 0, z: 0, range: 0, dx: 0, dy: 0, dz: 1, cosOuter: 0, r: 0, g: 0, b: 0, cosInner: 1, decay: 2 }));
@@ -248,7 +257,7 @@ export function createAtmosphere(air: AirUniforms, opts: { reversedDepth: boolea
       const len = sky.select(float(VOLUMETRIC.maxRayM), min(length(toPx), float(VOLUMETRIC.maxRayM))).toVar();
       const jitter = (interleavedGradientNoise as Loose)(screenCoordinate.xy.add(frame.mul(5.588238))).toVar();
       const sum = vec3(0).toVar();
-      If(scatter.greaterThan(1e-7), () => {
+      If(beamAir.greaterThan(1e-7), () => {
         (Loop as Loose)({ start: int(0), end: lightCount, type: "int", condition: "<" }, ({ i }: { i: Loose }) => {
           const lp = lightPos.element(i).toVar();
           const m = lp.xyz.sub(cp).toVar();
@@ -322,7 +331,7 @@ export function createAtmosphere(air: AirUniforms, opts: { reversedDepth: boolea
                   const q = dl.div(lp.w);
                   const fall = clamp(float(1).sub(q.mul(q).mul(q).mul(q)), 0.0, 1.0);
                   // the inverse square cancels against the samples' density (every light falls off so in the air)
-                  const trans = exp(scatter.mul(t).negate());
+                  const trans = exp(beamAir.mul(t).negate());
                   acc.addAssign(lc.xyz.mul(cone.mul(fall).mul(fall).mul(trans).mul(phaseHG(dot(toLight, rd), VOLUMETRIC.g))));
                 }
                 sum.addAssign(acc.mul(tb.sub(ta).div(dist.mul(volSamples))));
@@ -331,7 +340,7 @@ export function createAtmosphere(air: AirUniforms, opts: { reversedDepth: boolea
           });
         });
       });
-      return vec4(sum.mul(scatter), min(vp.z.negate(), 60000));
+      return vec4(sum.mul(beamAir), min(vp.z.negate(), 60000));
     })();
 
   /** The sun's rays at the pass's resolution */
@@ -347,30 +356,45 @@ export function createAtmosphere(air: AirUniforms, opts: { reversedDepth: boolea
         const stepUv = sunUv.sub(at).mul(SUNRAYS.reach / SUNRAYS.samples).toVar();
         const jitter = (interleavedGradientNoise as Loose)(screenCoordinate.xy.add(frame.mul(5.588238))).toVar();
         const pd = projectionDepth(depth.sample(at).level(float(0)).r, near, far).toVar();
-        const open = float(0).toVar();
-        const weights = float(0).toVar();
-        Loop(SUNRAYS.samples, ({ i }) => {
-          const s = at.add(stepUv.mul(float(i).add(jitter))).toVar();
-          const inside = step(0.0, s.x).mul(step(s.x, 1.0)).mul(step(0.0, s.y)).mul(step(s.y, 1.0));
-          const sd = projectionDepth(depth.sample(clamp(s, 0.0, 1.0)).level(float(0)).r, near, far);
-          // only what stands nearer than this pixel shades the air in front of it toward the sun (the ground beyond a
-          // patch of grass does not); the sky's pixels are shaded by anything
-          const nearer = opts.reversedDepth ? sd.greaterThan(pd.add(1e-7)) : sd.lessThan(pd.sub(1e-7));
-          const clear = isBackgroundDepth(sd).or(nearer.not()).select(float(1), float(0));
-          // off the screen nothing is known: counted half open
-          open.addAssign(mix01(float(0.5), clear, inside));
-          weights.addAssign(1);
-        });
-        const vis = open.div(max(weights, 1)).toVar();
         const vp = getViewPosition(at, pd, projInv).toVar();
         const toPx = camWorld.mul(vec4(vp, 0)).xyz.toVar();
         const rd = normalize(toPx).toVar();
-        const len = isBackgroundDepth(pd).select(float(SUNRAYS.maxRayM), min(length(toPx), float(SUNRAYS.maxRayM))).toVar();
+        const pxSky = isBackgroundDepth(pd).toVar();
+        const len = pxSky.select(float(SUNRAYS.maxRayM), min(length(toPx), float(SUNRAYS.maxRayM))).toVar();
+        // how far a sample may stand behind this pixel and still count as in the sun's way: a tree's, a stand's or a
+        // wall's own face toward the sun shades the air in front of it too (a strictly nearer test left an occluder's
+        // own pixels lit, so a near treeline kept its glow and a far one behind it went black, a hard edge between)
+        const reachM = pxSky.select(float(1e9), length(vp).mul(1 + SUNRAYS.selfShare).add(0.5)).toVar();
+        const open = float(0).toVar();
+        const weights = float(0).toVar();
+        // the nearest thing on screen in the sun's way: facing the sun, the air between the camera and it is in its shadow
+        const occM = float(1e9).toVar();
+        Loop(SUNRAYS.samples, ({ i }) => {
+          const s = at.add(stepUv.mul(float(i).add(jitter))).toVar();
+          const inside = step(0.0, s.x).mul(step(s.x, 1.0)).mul(step(0.0, s.y)).mul(step(s.y, 1.0));
+          const sc = clamp(s, 0.0, 1.0).toVar();
+          const sd = projectionDepth(depth.sample(sc).level(float(0)).r, near, far).toVar();
+          const sm = length(getViewPosition(sc, sd, projInv)).toVar();
+          // only what stands about as near as this pixel or nearer shades the air in front of it toward the sun (the
+          // ground beyond a patch of grass, up the screen, does not); the sky's pixels are shaded by anything
+          const shut = isBackgroundDepth(sd).not().and(sm.lessThan(reachM));
+          If(shut.and(inside.greaterThan(0.5)), () => {
+            occM.assign(min(occM, sm));
+          });
+          // off the screen nothing is known: counted half open
+          open.addAssign(mix01(float(0.5), shut.select(float(0), float(1)), inside));
+          weights.addAssign(1);
+        });
+        const vis = open.div(max(weights, 1)).toVar();
         const mu = dot(rd, air.sunDir).toVar();
         const sunIn = (air.sunColor as unknown as THREE.Node<"vec3">).mul(phaseHG(mu, SUNRAYS.g)).toVar();
         // the thin air's share: a little more where the way to the sun is open, the shut share taken out
-        const thin = float(1).sub(exp(scatter.mul(len).negate()));
-        out.assign(sunIn.mul(thin.mul(vis.sub(1 - SUNRAYS.open)).mul(SUNRAYS.strength)));
+        const thin = float(1).sub(exp(scatter.mul(len).negate())).toVar();
+        // the shadowed stretch of the ray: the camera out to the nearest thing in the sun's way (none known when every
+        // shut sample was off the screen: nothing taken out on a guess)
+        const shutThin = float(1).sub(exp(scatter.mul(min(occM, len)).negate())).toVar();
+        const shutShare = shutThin.div(max(thin, 1e-5)).toVar();
+        out.assign(sunIn.mul(thin.mul(vis).mul(SUNRAYS.open).sub(shutThin.mul(float(1).sub(vis)).mul(1 - SUNRAYS.open)).mul(SUNRAYS.strength)));
         // the mist's (post.ts FOG) unshadowed sun glow, its shadowed share taken back out (when it draws)
         if (mist) If(air.fogDensity.greaterThan(1e-6), () => {
           const cp = camWorld.mul(vec4(0, 0, 0, 1)).xyz;
@@ -381,7 +405,7 @@ export function createAtmosphere(air: AirUniforms, opts: { reversedDepth: boolea
           const mist = float(1).sub(exp(d0.mul(len).mul(along).negate()));
           // post.ts FOG's own phase and scale (g 0.6, x2.2)
           const fogSun = (air.sunColor as unknown as THREE.Node<"vec3">).mul(phaseHG(mu, 0.6).mul(2.2)).mul(mist);
-          out.subAssign(fogSun.mul(float(1).sub(vis)));
+          out.subAssign(fogSun.mul(float(1).sub(vis)).mul(shutShare));
         });
         out.assign(out.mul(raysLevel));
       });
@@ -429,7 +453,7 @@ export function createAtmosphere(air: AirUniforms, opts: { reversedDepth: boolea
         out.assign(vec4(out.rgb.add(max(scattered, vec3(0))), out.a));
       }
       if (rays) {
-        out.assign(vec4(max(out.rgb.add(rays.sample(at).level(float(0)).rgb), vec3(0)), out.a));
+        out.assign(vec4(max(out.rgb.add(rays.sample(at).level(float(0)).rgb), out.rgb.mul(SUNRAYS.keep)), out.a));
       }
       if (flash) {
         If(flashLevel.greaterThan(1e-3).and(sky), () => {
@@ -552,6 +576,7 @@ export function createAtmosphere(air: AirUniforms, opts: { reversedDepth: boolea
 
     setScatter(perM) {
       scatter.value = Number.isFinite(perM) ? Math.max(0, perM) * gain : 0;
+      beamAir.value = scatter.value * Math.min(1, scatter.value / VOLUMETRIC.denseM);
     },
 
     update(cam, jitter) {
@@ -564,7 +589,7 @@ export function createAtmosphere(air: AirUniforms, opts: { reversedDepth: boolea
         cam.getWorldPosition(camPos);
         tmp.copy(dir).multiplyScalar(1e4).add(camPos).project(cam);
         // behind the camera the projection flips: nothing then
-        const fwd = new THREE.Vector3(0, 0, -1).transformDirection(cam.matrixWorld);
+        const fwd = camFwd.set(0, 0, -1).transformDirection(cam.matrixWorld);
         const facing = THREE.MathUtils.smoothstep(fwd.dot(dir), 0.05, 0.35);
         const u = tmp.x * 0.5 + 0.5;
         const v = 0.5 - tmp.y * 0.5;
