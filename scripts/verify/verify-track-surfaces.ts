@@ -4,7 +4,7 @@
  *
  *   npx tsx scripts/verify/verify-track-surfaces.ts
  */
-import { DEFAULT_SURFACE_TABLE, MAX_BUMP_RISE, resolveSurfaceTable, surfaceRippleM, type SurfaceProps } from '../../src/lib/sim/track-surfaces';
+import { DEFAULT_SURFACE_TABLE, MAX_BUMP_RISE, resolveSurfaceTable, surfaceDragN, surfaceRippleM, type SurfaceProps } from '../../src/lib/sim/track-surfaces';
 
 const failures: string[] = [];
 const check = (name: string, ok: boolean, detail = '') => {
@@ -64,6 +64,24 @@ check("a circuit's blocks replace the kerb's ripple and nothing else",
     table.kerb.wetFriction === kerb.wetFriction && table.kerb.vibration === kerb.vibration && table.gravel.bumpRise === 0 && table.grass.bumpHeightM === 0.01);
 check('an override of the wrong kind is ignored',
   resolveSurfaceTable({ kerb: { bumpRise: 'saw' as unknown as number } }).kerb.bumpRise === 0 && resolveSurfaceTable(null).kerb.bumpRise === 0);
+
+// ---- Off the track: paved run-off grips, loose ground ploughs (and a fast car skims over it)
+{
+  const T = DEFAULT_SURFACE_TABLE;
+  check('paved run-off grips within a tenth of the road in the dry, with no plough drag',
+    T.runoff.friction >= 0.9 && T.runoff.friction < T.road.friction && T.runoff.rollingResistance === 0, `friction ${T.runoff.friction}`);
+  check('wet, its paint and turf go slicker than the wet road, about as before', T.runoff.friction * T.runoff.wetFriction <= 0.72,
+    `${(T.runoff.friction * T.runoff.wetFriction).toFixed(3)} of wet asphalt`);
+  check('gravel and grass grip far less than run-off', T.gravel.friction < 0.6 && T.grass.friction < 0.75 && T.gravel.friction < T.grass.friction);
+  const fz = 4000;
+  const slow = surfaceDragN(T.gravel.rollingResistance, fz, 20);
+  const fast = surfaceDragN(T.gravel.rollingResistance, fz, 60);
+  check('gravel ploughs at its full drag around 70-80 km/h', Math.abs(slow - T.gravel.rollingResistance * fz) < 1e-6 && surfaceDragN(T.gravel.rollingResistance, fz, 22) === slow,
+    `${slow.toFixed(0)} N on ${fz} N`);
+  check('a tyre skimming over it at 200 km/h ploughs at under half of that', fast < 0.5 * slow && fast > 0.4 * slow, `${fast.toFixed(0)} N`);
+  check('the skim eases in without a step', Math.abs(surfaceDragN(0.5, fz, 36) - surfaceDragN(0.5, fz, 36.01)) < 2);
+  check('the road and paved run-off have none', surfaceDragN(T.road.rollingResistance, fz, 40) === 0 && surfaceDragN(T.runoff.rollingResistance, fz, 40) === 0);
+}
 
 console.log(failures.length ? `\n${failures.length} check(s) failed: ${failures.join(', ')}` : '\nAll track surface checks passed.');
 process.exit(failures.length ? 1 : 0);
