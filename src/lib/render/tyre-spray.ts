@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { mobileClassGpu } from "@/lib/vr/headset";
 import { DETAIL_LAYER } from "./layers";
 import { RAIN_BEAMS, type RainLight } from "./rain-fx";
+import type { EffectsGpu, FxUniforms } from "./effects-gpu";
 
 /**
  * Water thrown up by the cars on a wet road: jets off the rear tyres, a low wash off the fronts, and the rooster tail,
@@ -214,9 +215,11 @@ interface Owed {
 const _right = new THREE.Vector3();
 
 export class TyreSpray {
-  readonly mesh: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
+  readonly mesh: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.Material>;
   private readonly geometry: THREE.InstancedBufferGeometry;
-  private readonly material: THREE.ShaderMaterial;
+  private readonly material: THREE.Material;
+  /** The GLSL's uniforms, which the WebGPU node material reads too */
+  private readonly uniforms: FxUniforms;
   private readonly centers: THREE.InstancedBufferAttribute;
   private readonly puffAttr: THREE.InstancedBufferAttribute;
   private readonly noise: THREE.DataTexture;
@@ -233,7 +236,8 @@ export class TyreSpray {
   private readonly beamPos = Array.from({ length: RAIN_BEAMS }, () => new THREE.Vector4());
   private readonly beamDir = Array.from({ length: RAIN_BEAMS }, () => new THREE.Vector4());
 
-  constructor(options: { touch?: boolean } = {}) {
+  /** `gpu`: on a WebGPU session, the kit's node materials (effects-gpu.ts) */
+  constructor(options: { touch?: boolean; gpu?: EffectsGpu } = {}) {
     this.touch = options.touch ?? mobileClassGpu();
     this.noise = createNoiseTexture();
     const geometry = new THREE.InstancedBufferGeometry();
@@ -249,33 +253,31 @@ export class TyreSpray {
     geometry.setAttribute("aPuff", this.puffAttr);
     geometry.instanceCount = 0;
     this.geometry = geometry;
-    this.material = new THREE.ShaderMaterial({
-      vertexShader: VERT,
-      fragmentShader: FRAG,
-      uniforms: THREE.UniformsUtils.merge([
-        THREE.UniformsLib.fog,
-        {
-          uAmbient: { value: new THREE.Color(0.15, 0.15, 0.15) },
-          uLamp: { value: new THREE.Color(0, 0, 0) },
-          uSunDir: { value: new THREE.Vector3(0, 1, 0) },
-          uSunColor: { value: new THREE.Color(0, 0, 0) },
-          uBeamPos: { value: this.beamPos },
-          uBeamDir: { value: this.beamDir },
-          uBeamScale: { value: 1 },
-          uMist: { value: MIST_ALBEDO.clone() },
-          uGlow: { value: GLOW_COLOR.clone() },
-          uNoise: { value: null },
-          uDetail: { value: 1 },
-        },
-      ]),
-      transparent: true,
-      depthWrite: false,
-      fog: true,
-    });
+    const uniforms: FxUniforms = THREE.UniformsUtils.merge([
+      THREE.UniformsLib.fog,
+      {
+        uAmbient: { value: new THREE.Color(0.15, 0.15, 0.15) },
+        uLamp: { value: new THREE.Color(0, 0, 0) },
+        uSunDir: { value: new THREE.Vector3(0, 1, 0) },
+        uSunColor: { value: new THREE.Color(0, 0, 0) },
+        uBeamPos: { value: this.beamPos },
+        uBeamDir: { value: this.beamDir },
+        uBeamScale: { value: 1 },
+        uMist: { value: MIST_ALBEDO.clone() },
+        uGlow: { value: GLOW_COLOR.clone() },
+        uNoise: { value: null },
+        uDetail: { value: 1 },
+      },
+    ]);
     // merge() clones its values: the arrays and the texture are set after it, so these stay the ones written to
-    this.material.uniforms.uBeamPos.value = this.beamPos;
-    this.material.uniforms.uBeamDir.value = this.beamDir;
-    this.material.uniforms.uNoise.value = this.noise;
+    uniforms.uBeamPos.value = this.beamPos;
+    uniforms.uBeamDir.value = this.beamDir;
+    uniforms.uNoise.value = this.noise;
+    this.uniforms = uniforms;
+    const params = { transparent: true, depthWrite: false, fog: true };
+    this.material = options.gpu
+      ? options.gpu.spray(uniforms, params)
+      : new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms, ...params });
     this.mesh = new THREE.Mesh(geometry, this.material);
     this.mesh.name = "tyre-spray";
     this.mesh.frustumCulled = false;
@@ -304,7 +306,7 @@ export class TyreSpray {
 
   setQuality(quality: SprayQuality): void {
     this.quality = quality;
-    this.material.uniforms.uDetail.value = quality === "low" || this.touch ? 0 : 1;
+    this.uniforms.uDetail.value = quality === "low" || this.touch ? 0 : 1;
     const budget = this.budget;
     if (this.active > budget) this.active = budget;
   }
@@ -321,7 +323,7 @@ export class TyreSpray {
    * daylight under its cloud): a grey about as bright as the rain clouds by day, near black at night but for the lamps
    */
   setLight(light: RainLight | null, brightness: number): void {
-    const u = this.material.uniforms;
+    const u = this.uniforms;
     const b = THREE.MathUtils.clamp(Number.isFinite(brightness) ? brightness : 0, 0, 1);
     (u.uAmbient.value as THREE.Color).setScalar(0.012 + 0.24 * b);
     // The lamps' red shows through the mist at night, faintly by day

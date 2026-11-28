@@ -41,6 +41,7 @@ import { poolCarFx } from '@/lib/render/car-fx-slots';
 import { CarHeadlights, type HeadlightBeam } from '@/lib/render/car-headlights';
 import { makeWetLamp, type WetLamp } from '@/lib/render/wet-road-lamps';
 import { TyreSpray } from '@/lib/render/tyre-spray';
+import type { EffectsGpu } from '@/lib/render/effects-gpu';
 import { disposeTree } from '@/lib/render/dispose-tree';
 import { LIVERIES, liveryForDriverCode, resolveLivery } from '@/lib/track-data';
 import { CarTelemetry, LiveryConfig, type VehicleModelId } from '@/types/f1';
@@ -167,7 +168,8 @@ export class SimVisualFxManager {
 
   // Instanced smoke / gravel / spray particle state (densely compacted: active slots are always [0, activeParticles))
   private particleMesh: THREE.InstancedMesh;
-  private particleMat: THREE.ShaderMaterial;
+  private particleMat: THREE.Material;
+  private readonly particleUniforms = { uLight: { value: 1 } };
   private puffAttr: THREE.InstancedBufferAttribute;
   private particles: ParticleInstance[] = [];
   private activeParticles = 0;
@@ -177,7 +179,7 @@ export class SimVisualFxManager {
   /** Road wetness under the player's car (0..1): rear-wheel spray at speed */
   private wetness = 0;
   /** The cars' spray on a wet road (its own pool of puffs, on the view-only layer) */
-  public readonly spray = new TyreSpray();
+  public readonly spray: TyreSpray;
   /** The player's rear lamps for the spray's red (0 off, 1 on, more braking) */
   private playerLamp = 0;
   private readonly sprayWheels = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
@@ -325,7 +327,9 @@ export class SimVisualFxManager {
    */
   private prewarms = new Map<string, Promise<boolean>>();
 
-  constructor() {
+  /** `gpu`: on a WebGPU session, the kit's node materials for the puffs and the spray (effects-gpu.ts) */
+  constructor(gpu?: EffectsGpu) {
+    this.spray = new TyreSpray({ gpu });
     // 1. Initialize Persistent Tire Skidmark Ribbon Mesh
     const vertCount = MAX_SKID_SEGMENTS * 4;
     this.skidPositions = new Float32Array(vertCount * 3);
@@ -372,14 +376,15 @@ export class SimVisualFxManager {
     this.puffAttr = new THREE.InstancedBufferAttribute(new Float32Array(MAX_PARTICLES * 2), 2);
     this.puffAttr.setUsage(THREE.DynamicDrawUsage);
     puffGeom.setAttribute('aPuff', this.puffAttr);
-    this.particleMat = new THREE.ShaderMaterial({
-      vertexShader: PUFF_VERT,
-      fragmentShader: PUFF_FRAG,
-      uniforms: { uLight: { value: 1 } },
-      transparent: true,
-      depthWrite: false,
-      fog: false,
-    });
+    const puffParams = { transparent: true, depthWrite: false, fog: false };
+    this.particleMat = gpu
+      ? gpu.puff(this.particleUniforms, puffParams)
+      : new THREE.ShaderMaterial({
+          vertexShader: PUFF_VERT,
+          fragmentShader: PUFF_FRAG,
+          uniforms: this.particleUniforms,
+          ...puffParams,
+        });
     this.particleMesh = new THREE.InstancedMesh(puffGeom, this.particleMat, MAX_PARTICLES);
     this.particleMesh.frustumCulled = false;
     this.particleMesh.renderOrder = 2;
@@ -427,7 +432,7 @@ export class SimVisualFxManager {
 
   /** Daylight on the puffs (0..1, the sky brightness): smoke and spray do not glow at dusk or under rain clouds */
   public setLightLevel(level: number): void {
-    this.particleMat.uniforms.uLight.value = THREE.MathUtils.clamp(0.3 + 0.7 * level, 0.25, 1);
+    this.particleUniforms.uLight.value = THREE.MathUtils.clamp(0.3 + 0.7 * level, 0.25, 1);
   }
 
   /** Wetness of the road under the player's car (weather.ts): spray behind the rear wheels, no smoke */

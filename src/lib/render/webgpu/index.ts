@@ -10,6 +10,9 @@ import { nodeSky } from "./sky";
 // Registers the reflecting mirror glass's node patch, and builds the HUD mirror's composite
 import { virtualMirror } from "./mirrors";
 import type { VirtualMirrorGpu } from "../virtual-mirror";
+// The raw-GLSL effects' node twins (rain, spray, headlight cones, tyre smoke, the water on the glass)
+import { effects } from "./effects";
+import type { EffectsGpu } from "../effects-gpu";
 // The world materials' node patches register themselves (node-patches.ts)
 import "./world-patches";
 import "./asphalt";
@@ -34,6 +37,8 @@ export interface WebGPUKit {
   readonly nodeSky: NodeSkyKit;
   /** The HUD mirror's on-screen composite (virtual-mirror.ts) */
   readonly virtualMirror: VirtualMirrorGpu;
+  /** The effects drawn with raw GLSL on WebGL, as node materials (effects-gpu.ts) */
+  readonly effects: EffectsGpu;
 }
 
 export function loadWebGPUKit(): WebGPUKit {
@@ -43,5 +48,6 @@ export function loadWebGPUKit(): WebGPUKit {
       createWebGPUPostFx(renderer, scene as unknown as Parameters<typeof createWebGPUPostFx>[1], camera as unknown as Parameters<typeof createWebGPUPostFx>[2], opts),
     nodeSky,
     virtualMirror,
+    effects,
   };
 }

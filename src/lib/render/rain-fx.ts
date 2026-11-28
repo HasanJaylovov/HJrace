@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { anyCarById, type CarClassId, type CarId } from "@/lib/cars/car-registry";
 import type { GraphicsQuality } from "@/lib/settings/player-settings";
 import { DETAIL_LAYER } from "@/lib/render/layers";
+import type { EffectsGpu, FxUniforms } from "@/lib/render/effects-gpu";
 
 /**
  * Falling rain around the camera: one instanced draw of streaks on `DETAIL_LAYER` (main view only, never
@@ -503,7 +504,7 @@ export interface RainLight {
 }
 
 export interface RainFx {
-  readonly object: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
+  readonly object: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.Material>;
   readonly windscreenState: WindscreenWetState;
   /** Sets the graphics tier and adaptive render-scale LOD (0.5..1) that cap active rain streak draw count */
   setQuality(quality: GraphicsQuality, lodScale?: number): void;
@@ -533,7 +534,8 @@ export interface RainFx {
   dispose(): void;
 }
 
-export function createRainFx(scene: THREE.Scene): RainFx {
+/** `gpu`: on a WebGPU session, the kit's node materials (effects-gpu.ts) */
+export function createRainFx(scene: THREE.Scene, gpu?: EffectsGpu): RainFx {
   const windscreenState: WindscreenWetState = {
     dropletDensity: 0,
     wiperPhase: 0,
@@ -556,38 +558,34 @@ export function createRainFx(scene: THREE.Scene): RainFx {
 
   const beamPos = Array.from({ length: RAIN_BEAMS }, () => new THREE.Vector4());
   const beamDir = Array.from({ length: RAIN_BEAMS }, () => new THREE.Vector4());
-  const material = new THREE.ShaderMaterial({
-    vertexShader: VERT,
-    fragmentShader: FRAG,
-    uniforms: {
-      uTime: { value: 0 },
-      uCamPos: { value: new THREE.Vector3() },
-      uBox: { value: BOX.clone() },
-      uBoxFar: { value: BOX_FAR.clone() },
-      uVel: { value: new THREE.Vector3() },
-      uWindXZ: { value: new THREE.Vector2() },
-      uLength: { value: 0.55 },
-      uPixelAngle: { value: 0.001 },
-      uAmbient: { value: new THREE.Color(0xb8c2cc) },
-      uLamp: { value: new THREE.Color(0, 0, 0) },
-      uSunDir: { value: new THREE.Vector3(0, 1, 0) },
-      uSunColor: { value: new THREE.Color(0, 0, 0) },
-      uBeamPos: { value: beamPos },
-      uBeamDir: { value: beamDir },
-      uBeamScale: { value: 1 },
-      uOpacity: { value: 0.32 },
-      uCockpitEnabled: { value: 0 },
-      uCockpitInvMatrix: { value: new THREE.Matrix4() },
-      uCockpitMin: { value: new THREE.Vector3() },
-      uCockpitMax: { value: new THREE.Vector3() },
-      uCockpitWindscreen: { value: new THREE.Vector4(0, 0, 1, 10) },
-    },
-    transparent: true,
-    depthWrite: false,
-    // The quad turns to face the camera whichever way its corners wind
-    side: THREE.DoubleSide,
-    fog: false,
-  });
+  const uniforms: FxUniforms = {
+    uTime: { value: 0 },
+    uCamPos: { value: new THREE.Vector3() },
+    uBox: { value: BOX.clone() },
+    uBoxFar: { value: BOX_FAR.clone() },
+    uVel: { value: new THREE.Vector3() },
+    uWindXZ: { value: new THREE.Vector2() },
+    uLength: { value: 0.55 },
+    uPixelAngle: { value: 0.001 },
+    uAmbient: { value: new THREE.Color(0xb8c2cc) },
+    uLamp: { value: new THREE.Color(0, 0, 0) },
+    uSunDir: { value: new THREE.Vector3(0, 1, 0) },
+    uSunColor: { value: new THREE.Color(0, 0, 0) },
+    uBeamPos: { value: beamPos },
+    uBeamDir: { value: beamDir },
+    uBeamScale: { value: 1 },
+    uOpacity: { value: 0.32 },
+    uCockpitEnabled: { value: 0 },
+    uCockpitInvMatrix: { value: new THREE.Matrix4() },
+    uCockpitMin: { value: new THREE.Vector3() },
+    uCockpitMax: { value: new THREE.Vector3() },
+    uCockpitWindscreen: { value: new THREE.Vector4(0, 0, 1, 10) },
+    // The GLSL bakes the fall speed in; the WebGPU twin reads it here (an unused uniform is left out of the program)
+    uFallMs: { value: FALL_MS },
+  };
+  // The quad turns to face the camera whichever way its corners wind
+  const params = { transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false };
+  const material = gpu ? gpu.rain(uniforms, params) : new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms, ...params });
 
   const object = new THREE.Mesh(geometry, material);
   object.frustumCulled = false;
@@ -597,17 +595,17 @@ export function createRainFx(scene: THREE.Scene): RainFx {
   object.layers.set(DETAIL_LAYER);
   scene.add(object);
 
-  const camPos = material.uniforms.uCamPos.value as THREE.Vector3;
-  const vel = material.uniforms.uVel.value as THREE.Vector3;
-  const windXZ = material.uniforms.uWindXZ.value as THREE.Vector2;
-  const ambient = material.uniforms.uAmbient.value as THREE.Color;
-  const lamp = material.uniforms.uLamp.value as THREE.Color;
-  const sunDir = material.uniforms.uSunDir.value as THREE.Vector3;
-  const sunColor = material.uniforms.uSunColor.value as THREE.Color;
-  const cockpitInvMatrix = material.uniforms.uCockpitInvMatrix.value as THREE.Matrix4;
-  const cockpitMin = material.uniforms.uCockpitMin.value as THREE.Vector3;
-  const cockpitMax = material.uniforms.uCockpitMax.value as THREE.Vector3;
-  const cockpitWindscreen = material.uniforms.uCockpitWindscreen.value as THREE.Vector4;
+  const camPos = uniforms.uCamPos.value as THREE.Vector3;
+  const vel = uniforms.uVel.value as THREE.Vector3;
+  const windXZ = uniforms.uWindXZ.value as THREE.Vector2;
+  const ambient = uniforms.uAmbient.value as THREE.Color;
+  const lamp = uniforms.uLamp.value as THREE.Color;
+  const sunDir = uniforms.uSunDir.value as THREE.Vector3;
+  const sunColor = uniforms.uSunColor.value as THREE.Color;
+  const cockpitInvMatrix = uniforms.uCockpitInvMatrix.value as THREE.Matrix4;
+  const cockpitMin = uniforms.uCockpitMin.value as THREE.Vector3;
+  const cockpitMax = uniforms.uCockpitMax.value as THREE.Vector3;
+  const cockpitWindscreen = uniforms.uCockpitWindscreen.value as THREE.Vector4;
   const baseColor = new THREE.Color(0xb8c2cc);
   let qualityNow: GraphicsQuality = "high";
   let lodScaleNow = 1;
@@ -623,7 +621,7 @@ export function createRainFx(scene: THREE.Scene): RainFx {
     },
     setCockpitOcclusion(volume, chassisMatrixWorld) {
       if (!volume || !chassisMatrixWorld || Math.abs(chassisMatrixWorld.determinant()) < 1e-12) {
-        material.uniforms.uCockpitEnabled.value = 0;
+        uniforms.uCockpitEnabled.value = 0;
         return;
       }
       cockpitInvMatrix.copy(chassisMatrixWorld).invert();
@@ -635,7 +633,7 @@ export function createRainFx(scene: THREE.Scene): RainFx {
         volume.windscreenPlane[2],
         volume.windscreenPlane[3]
       );
-      material.uniforms.uCockpitEnabled.value = 1;
+      uniforms.uCockpitEnabled.value = 1;
     },
     setViewportHeight(px) {
       if (Number.isFinite(px) && px > 0) viewportPx = px;
@@ -674,7 +672,7 @@ export function createRainFx(scene: THREE.Scene): RainFx {
 
       object.visible = streaksShown;
       if (!object.visible) return;
-      material.uniforms.uTime.value = time;
+      uniforms.uTime.value = time;
       camera.getWorldPosition(camPos);
       // Smooth the camera velocity so camera cuts do not flick the streaks
       vel.lerp(cameraVelocity, 1 - Math.exp(-dt * 8));
@@ -683,13 +681,13 @@ export function createRainFx(scene: THREE.Scene): RainFx {
       // A pixel's angle at the screen's middle, for the streaks' smallest width
       const cam = camera as THREE.PerspectiveCamera;
       if (cam.isPerspectiveCamera) {
-        material.uniforms.uPixelAngle.value = (2 * Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2)) / viewportPx;
+        uniforms.uPixelAngle.value = (2 * Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2)) / viewportPx;
       }
       // The sky's light on the rain: by day a pale grey that shows against the stands and trees, at night barely
       // there (the beams and the lamps light it)
       ambient.copy(baseColor).multiplyScalar(0.06 + 1.3 * THREE.MathUtils.clamp(brightness, 0, 1));
-      material.uniforms.uBeamScale.value = 1 - 0.85 * THREE.MathUtils.clamp(brightness * 1.5, 0, 1);
-      material.uniforms.uOpacity.value = 0.35 + 0.25 * effectiveIntensity;
+      uniforms.uBeamScale.value = 1 - 0.85 * THREE.MathUtils.clamp(brightness * 1.5, 0, 1);
+      uniforms.uOpacity.value = 0.35 + 0.25 * effectiveIntensity;
     },
     dispose() {
       scene.remove(object);

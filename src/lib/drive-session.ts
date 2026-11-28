@@ -1634,9 +1634,11 @@ export class DriveSession {
       nodeSky: webgpuKit?.nodeSky,
     });
     // Rain streaks around the camera (one GPU-animated draw, hidden in the dry)
-    const rainFx = createRainFx(scene);
+    // On WebGPU the raw-GLSL effects take the kit's node twins (`?bare` too: a ShaderMaterial cannot draw there)
+    const effectsGpu = prepared?.kit.effects;
+    const rainFx = createRainFx(scene, effectsGpu);
     // Headlight beams caught by the rain at night (one draw, hidden by day and in the dry)
-    const headlightCones = new HeadlightCones();
+    const headlightCones = new HeadlightCones({ gpu: effectsGpu });
     scene.add(headlightCones.mesh);
     // Scene render + one merged effect pass (mipmap bloom on High, then AgX tone mapping and the grade);
     // applyGraphicsQuality puts the physical sky's clouds in front of it.
@@ -1651,7 +1653,7 @@ export class DriveSession {
           multisampling: touchGraphics ? 0 : undefined,
         });
     // Rain on the windscreen (closed cars) or the visor (open cars) in the onboard views, drawn on the frame's own glass
-    const windscreenWater = new WindscreenWaterPass(scene);
+    const windscreenWater = new WindscreenWaterPass(scene, effectsGpu?.windscreen);
     postFx.addScenePass(windscreenWater);
     // Live reflections of the world on the cars (High / Medium); Low keeps the sky's
     const reflectionProbe = new CarReflectionProbe(renderer, scene, { mobile: touchGraphics, gpu: webgpuKit?.nodeSky });
@@ -1969,7 +1971,7 @@ export class DriveSession {
     };
 
     // Persistent 4-Wheel Skidmarks, Instanced Tire Smoke/Gravel & Multiplayer/AI Opponent Renderer
-    const visualFx = new SimVisualFxManager();
+    const visualFx = new SimVisualFxManager(effectsGpu);
     scene.add(visualFx.group);
     // Every render of the scene (view, mirrors, probe faces, headset) refills the opponents' shared shadow and flare
     // pools first: after three updates the world matrices, before anything is culled or drawn
