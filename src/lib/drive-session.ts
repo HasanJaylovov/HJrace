@@ -1519,10 +1519,15 @@ export class DriveSession {
      */
     const bare = prepared !== null || bareRequested();
     /**
-     * WebGPU with the parts ported so far (the post chain, the classic sky and its environment bake); `?bare` strips them
-     * on WebGPU too. The probe and mirrors still follow `bare`
+     * WebGPU with the parts ported so far (the post chain, the classic sky and its environment bake, the probe and the
+     * mirrors); `?bare` strips them on WebGPU too
      */
     const webgpuKit = prepared && !bareRequested() ? prepared.kit : null;
+    /**
+     * The off-screen views (the cars' reflection probe, the wing mirrors, the HUD mirror): ported to WebGPU, so they run
+     * on both renderers and only `?bare` strips them
+     */
+    const offscreenBare = bareRequested();
     if (prepared) renderer = prepared.renderer;
     else try {
       const headset = isStandaloneHeadset();
@@ -1640,7 +1645,7 @@ export class DriveSession {
     const windscreenWater = new WindscreenWaterPass(scene);
     postFx.addScenePass(windscreenWater);
     // Live reflections of the world on the cars (High / Medium); Low keeps the sky's
-    const reflectionProbe = new CarReflectionProbe(renderer, scene, { mobile: touchGraphics });
+    const reflectionProbe = new CarReflectionProbe(renderer, scene, { mobile: touchGraphics, gpu: webgpuKit?.nodeSky });
     // `?perf=1`: a report of the first 30 s on track (startup-monitor.ts), and a line every 10 s for the whole session
     // (session-perf.ts) with the simulation worker's own timing in it
     // (Both time the GPU through WebGL queries: not on WebGPU yet)
@@ -2062,7 +2067,7 @@ export class DriveSession {
       headlightCones.setQuality(g.quality);
       // Phones keep Low's drop count and water map whatever the preset
       windscreenWater.setQuality(touchGraphics ? "low" : g.quality);
-      reflectionProbe.setQuality(!bare && plan.reflections && g.quality !== "low" ? g.quality : "off");
+      reflectionProbe.setQuality(!offscreenBare && plan.reflections && g.quality !== "low" ? g.quality : "off");
       if (!renderer.xr.isPresenting) postFx.setSize(container.clientWidth, container.clientHeight);
       const lowered = level > 0 ? loweredSummary(g.quality, g.renderScale, level, opts) : null;
       if (lowered !== this.snapshot.autoQualityLowered) this.publish({ autoQualityLowered: lowered });
