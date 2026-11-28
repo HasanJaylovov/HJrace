@@ -944,8 +944,10 @@ export function createWebGPUPostFx(
         focusM.value = view.focusM;
         focusRangeM.value = Math.max(DOF.minRangeM, view.focusM * DOF.rangeShare);
       }
-      if (view.replay !== replayNow) {
-        replayNow = view.replay;
+      // Depth of field in replays filmed from outside: onboard the car is at the lens (no focus to pull)
+      const dofWanted = view.replay && !view.onboard;
+      if (dofWanted !== replayNow) {
+        replayNow = dofWanted;
         if (ultra.dof) build(main);
       }
     },

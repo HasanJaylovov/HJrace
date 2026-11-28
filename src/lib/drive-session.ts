@@ -1975,7 +1975,8 @@ export class DriveSession {
         }
       }
       // Ultra on WebGPU: the circuit's materials take the TV cameras' see-through (switched by the rung, per frame)
-      if (webgpuKit && settings.graphics.quality === "ultra") {
+      // (`?ultra-dither=off` leaves the patch out, so the A/B measures its standing cost too)
+      if (webgpuKit && settings.graphics.quality === "ultra" && presetPlan("ultra", 1).dither) {
         const seen = new Set<THREE.Material>();
         root.traverse((obj) => {
           const mesh = obj as THREE.Mesh;
