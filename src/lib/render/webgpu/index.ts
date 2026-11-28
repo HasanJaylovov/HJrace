@@ -9,6 +9,7 @@ import { createWebGPUPostFx, type WebGPUPostFx } from "./post";
 import { nodeSky } from "./sky";
 // The world materials' node patches register themselves (node-patches.ts)
 import "./world-patches";
+import "./asphalt";
 
 export type { HdrStage, WebGPUPostFx } from "./post";
 
