@@ -89,8 +89,14 @@ export { sensorFrameAngle, screenTiltDeg, tiltSteerValue, tiltToSteer } from "./
 export function currentSensorFrameAngle(): number {
   if (typeof window === "undefined") return 0;
   const legacy = (window as unknown as { orientation?: number }).orientation;
-  const landscape = typeof window.matchMedia === "function" && window.matchMedia("(orientation: landscape)").matches;
-  return sensorFrameAngle(window.screen?.orientation?.angle, legacy, landscape);
+  const screenAngle = window.screen?.orientation?.angle;
+  // Read on every tilt reading while driving: the window's shape only when neither angle exists
+  const landscape =
+    legacy === undefined &&
+    screenAngle === undefined &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(orientation: landscape)").matches;
+  return sensorFrameAngle(screenAngle, legacy, landscape);
 }
 
 /** How long Recentre averages the tilt for, from its first reading (ms): the tap's own jolt settles in it */

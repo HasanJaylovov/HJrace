@@ -305,11 +305,11 @@ for (const lean of [0, 25, 45]) {
   check(`lean ${lean}°: the old raw offset steered after the same flip (twice the habit)`, Math.abs(oldAfterFlip) > 0.2, `old ${oldAfterFlip.toFixed(2)}`);
 }
 {
-  // Taken in landscape, back to portrait at the same lean: still close to straight (the two read the same 6° turn
-  // a little differently, inside the dead zone or near it)
+  // Portrait reads the same hold on another scale (its tilt about the screen's upright axis, as raw gamma did), so
+  // a zero taken in landscape is only roughly right there: same side, small. Landscape to landscape is exact (above)
   const zero = tiltOf({ screenAngle: 90, leanBackDeg: 0, wheelDeg: 6 });
   const portrait = tiltOf({ screenAngle: 0, leanBackDeg: 30, wheelDeg: 6 });
-  check('a zero taken in landscape stays near straight in portrait for the same hold', Math.abs(tiltSteerValue(portrait, 30, { zeroDeg: zero })) < 0.1, `${portrait.toFixed(2)}° vs ${zero.toFixed(2)}°`);
+  check('portrait reads the same 6° hold on its own scale: same side, under 12°', portrait > 0 && portrait < 12, `${portrait.toFixed(2)}° vs ${zero.toFixed(2)}° in landscape`);
 }
 
 // ---- Recentre's average and the saved zero

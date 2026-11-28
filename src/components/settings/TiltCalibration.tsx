@@ -124,7 +124,12 @@ export function TiltCalibration() {
         />
         {status ? <p className="lc-body pt-2 text-lc-dim">{status}</p> : null}
       </div>
-      <SettingRow label={tx("straight")} hint={touch.tiltZeroDeg === null ? tx("hintAuto") : tx("hintSaved")}>
+      <SettingRow
+        label={tx("straight")}
+        hint={touch.tiltZeroDeg === null ? tx("hintAuto") : tx("hintSaved")}
+        changed={touch.tiltZeroDeg !== null}
+        onReset={() => env.update((s) => ({ ...s, touch: { ...s.touch, tiltZeroDeg: null } }))}
+      >
         <Button size="sm" variant="secondary" onClick={recentre} disabled={busy}>
           {tx("recentre")}
         </Button>

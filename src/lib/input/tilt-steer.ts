@@ -85,7 +85,7 @@ export interface TiltSteerOptions {
 /**
  * Steering −1..1 from the screen's tilt (screenTiltDeg): measured from the player's straight ahead, a 2° dead zone,
  * full lock at ±rangeDeg, then inverted if asked. The straight ahead is in the screen's own terms, so a zero taken in
- * one landscape still holds after the screen flips to the other, or to portrait.
+ * one landscape still holds exactly after the screen flips to the other.
  */
 export function tiltSteerValue(tiltDeg: number | null, rangeDeg: number, opts: TiltSteerOptions = {}): number {
   if (!isFiniteNum(tiltDeg) || !isFiniteNum(rangeDeg) || rangeDeg <= TILT_DEAD_ZONE_DEG) return 0;
