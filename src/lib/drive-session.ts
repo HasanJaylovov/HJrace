@@ -58,7 +58,8 @@ import {
 } from "@/lib/render/golden-hour-environment";
 import { createVenueNightLighting, type VenueNightLighting } from "@/lib/render/venue-night-lighting";
 import { createFloodLights, type FloodLights } from "@/lib/render/flood-lights";
-import { FLOOD, lightingOn } from "@/lib/render/lighting-look";
+import { BAKED_AO, FLOOD, lightingOn } from "@/lib/render/lighting-look";
+import { installVertexOcclusion } from "@/lib/render/vertex-occlusion";
 import { applyCircuitNightLights, circuitNightSpec } from "@/lib/render/circuit-night-lights";
 import { createCrowds, crowdsRequested, type CrowdTier, type Crowds } from "@/lib/render/crowds";
 import { FlashTimer, HeadlightButton } from "@/lib/input/headlight-button";
@@ -1976,6 +1977,8 @@ export class DriveSession {
     void builtCircuit.trackRoot.then((root) => {
       if (disposed) return;
       trackRoot = root;
+      // A circuit baked with occlusion (scripts/tracks/bake-ao.mjs) draws it; one without draws as before
+      if (lightingOn("bakedao") && installVertexOcclusion([root], BAKED_AO.directShare)) console.info("[light] baked occlusion on the circuit");
       ensureVenueNight(root);
       ensureOpponentBeams(root);
       physics.attachTrackRoot?.(root);
