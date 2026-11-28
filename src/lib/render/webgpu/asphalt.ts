@@ -57,7 +57,7 @@ type Value<T> = { value: T };
 
 export interface AsphaltNodeArgs {
   mask: { texture: THREE.Texture; worldMin: THREE.Vector2; worldSize: THREE.Vector2 };
-  quality: { uAsphaltDetail: Value<number> };
+  quality: { uAsphaltDetail: Value<number>; uPuddleQuality: Value<number> };
   surface: SurfaceNodeArgs;
   wet: { uWetness: Value<number>; uLineWetness: Value<number>; uRainIntensity: Value<number>; uWetTime: Value<number> };
   water: { uWaterLevel: Value<number>; uLineWaterLevel: Value<number> };
@@ -159,6 +159,7 @@ registerNodePatch("asphalt-sheen", (material, ...args) => {
       const mask = ownTexture(m, "lcRubberMask", P.xz.sub(maskMin).div(maskSize)).toVar();
       const rubber = mask.r.toVar();
       const detail = f(a.quality.uAsphaltDetail);
+      const puddleQ = f(a.quality.uPuddleQuality);
       // Where the cars have been (the track's state map): laid rubber, skid marks, dirt, marbles or the drier paths
       const stateOn = f(a.state.uStateOn).greaterThan(0.5);
       const drying = f(a.state.uStateDrying).greaterThan(0.5);
@@ -241,7 +242,7 @@ registerNodePatch("asphalt-sheen", (material, ...args) => {
         film.assign(smoothstep(0.0, 0.55, level));
         const relief = mask.g.add(broad.mul(0.16)).add(fine.mul(0.07));
         const shore = float(1.05).sub(level.mul(0.45));
-        puddle.assign(level.greaterThan(0.0).select(smoothstep(shore, shore.add(0.035), relief), float(0.0)));
+        puddle.assign(level.greaterThan(0.0).and(puddleQ.greaterThan(0.5)).select(smoothstep(shore, shore.add(0.035), relief), float(0.0)));
         const soak = smoothstep(0.0, 0.6, wet).toVar();
         // Water in the pores: much darker, and a little more saturated
         col.assign(max(mix(vec3(luminance(col)), col, soak.mul(0.3).add(1.0)), 0.0));
@@ -266,11 +267,11 @@ registerNodePatch("asphalt-sheen", (material, ...args) => {
         .toVar();
       // Raindrop rings: on standing water above all, faintly on the film
       const rain = f(a.wet.uRainIntensity);
-      const rippleW = rain.mul(puddle.add(film.mul(wet).mul(0.4).mul(float(1.0).sub(puddle))));
+      const rippleW = rain.mul(puddle.add(puddleQ.greaterThan(1.5).select(film.mul(wet).mul(0.4).mul(float(1.0).sub(puddle)), float(0.0))));
       const rippleFade = float(1.0).sub(smoothstep(0.012, 0.03, foot));
       const ripple = vec2(0.0).toVar();
       If(detail.greaterThan(0.5).and(rippleW.mul(rippleFade).greaterThan(0.01)), () => {
-        ripple.assign(ripples(P.xz, f(a.wet.uWetTime), rain).mul(rippleW.mul(rippleFade)));
+        ripple.assign(ripples(P.xz, f(a.wet.uWetTime), rain, puddleQ).mul(rippleW.mul(rippleFade)));
       });
       state.set(self, { rubber, wetRaw, wet, film, puddle, mirror, rough, skid, aggGrad, ripple } as unknown as AsphaltState);
     },

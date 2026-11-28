@@ -11,6 +11,9 @@ import {
   PUDDLE_FULL_MM,
   PUDDLE_START_MM,
   puddleReliefAt,
+  puddleReliefAtS,
+  puddleReliefGrid,
+  setAsphaltQuality,
   setAsphaltStandingWater,
   setAsphaltWetness,
   setWetRoadProbe,
@@ -105,6 +108,37 @@ check(
   `9% ${puddleReliefAt(steep, 0).toFixed(2)} / flat ${puddleReliefAt(flat, 0).toFixed(2)}`
 );
 
+// --- The road's own hollows -------------------------------------------------------------------------------------------
+// A straight road 300 m long, 3 m between samples: a sag (a dip of a few centimetres over some 20 m) at 150 m, and a
+// steady 3 % climb from 220 m on; flat across (no camber)
+const roadAt = (z: number) => (z < 220 ? -0.06 * Math.exp(-(((z - 150) / 9) ** 2)) : 0.03 * (z - 220));
+const road: TrackSamplePoint[] = [];
+for (let i = 0; i <= 100; i++) {
+  const z = i * 3;
+  const y = roadAt(z);
+  road.push(sample({ index: i, s: z, position: new THREE.Vector3(0, y, z), yProf: [y, y, y, y, y, y, y, y, y], slopeSin: z < 220 ? 0 : 0.03 }));
+}
+const grid = puddleReliefGrid(road);
+const stripAt = (i: number, lat: number) => puddleReliefAtS(grid, road[i].s, lat);
+let neverBelow = true;
+for (let i = 0; i < grid.samples.length; i++)
+  for (let j = 0; j < 24; j++) {
+    const lat = (-1 + (2 * j + 1) / 24) * grid.halfWidthM[i];
+    if (grid.values[i * 24 + j] < puddleReliefAt(grid.samples[i], lat) - 1e-6) neverBelow = false;
+  }
+check("The road's hollows only ever add to the physics' puddle factor", neverBelow && !grid.closed);
+check(
+  "A sag in the road's long profile pools water at its lowest point",
+  stripAt(50, 0) > puddleReliefAt(road[50], 0) + 0.2 && Math.abs(stripAt(20, 0) - puddleReliefAt(road[20], 0)) < 1e-6,
+  `sag ${stripAt(50, 0).toFixed(2)} / physics ${puddleReliefAt(road[50], 0).toFixed(2)}, level road ${stripAt(20, 0).toFixed(2)}`
+);
+check(
+  "A steady climb holds no more than the physics gives it",
+  Math.abs(stripAt(85, 0) - puddleReliefAt(road[85], 0)) < 1e-6,
+  `${stripAt(85, 0).toFixed(2)} / ${puddleReliefAt(road[85], 0).toFixed(2)}`
+);
+check("Off the road and its gutters, no relief", puddleReliefAtS(grid, 150, 30) === 0 && puddleReliefAtS(grid, NaN, 0) === 0);
+
 // --- The shader ---------------------------------------------------------------------------------------------------
 const mask: RacingLineMask = {
   texture: new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1),
@@ -134,6 +168,13 @@ check(
   "Raindrop rings only near the camera, on water, in rain, above Low",
   frag.includes("if ( lc26RippleW * lc26RippleFade > 0.01 )") && frag.includes("if ( uAsphaltDetail > 0.5 ) {"),
 );
+check(
+  "No puddles on Low; Medium's puddles carry one layer of rings and none on the film",
+  frag.includes("uPuddleQuality > 0.5 ? smoothstep( lc26Shore") && frag.includes("if ( layers > 1.5 )") && frag.includes("uPuddleQuality > 1.5 ? 0.4 * lc26Film")
+);
+const puddleQ = (q: "low" | "medium" | "high") => (setAsphaltQuality(q), (shader.uniforms.uPuddleQuality as { value: number }).value);
+check("Puddle quality by preset: off on Low, limited on Medium, full on High", puddleQ("low") === 0 && puddleQ("medium") === 1 && puddleQ("high") === 2);
+
 const u = shader.uniforms;
 check(
   "One shared set of wet, water and probe uniforms reaches the material",
