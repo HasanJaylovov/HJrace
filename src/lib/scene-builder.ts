@@ -14,6 +14,7 @@ import { acquireKtx2Loader, ktx2Ready, releaseKtx2Loader } from "@/lib/render/kt
 import { ktx2ModelUrl } from "@/lib/ktx2-models";
 import { assetProgress } from "@/lib/loading/asset-progress";
 import { applySceneryDetail, prepareTreeGeometry, sceneryKind, setSceneryTime } from "@/lib/render/scenery-detail";
+import { registerCutout } from "@/lib/render/alpha-coverage";
 import { attachSceneryInstances, loadSceneryInstances, resetSceneryInstances } from "@/lib/render/scenery-instances";
 import { cleanScanMaterial } from "@/lib/render/scan-materials";
 import { applyTracksideWetness } from "@/lib/render/trackside-wet";
@@ -431,6 +432,8 @@ function loadTrackGlb(
         }
         for (const mat of mats) {
           singlePassTransparency(mat);
+          // Alpha-tested cut-outs (leaf cards, fences): alpha-to-coverage on the MSAA tiers
+          registerCutout(mat);
           applySceneryDetail(mat, { baseY, treeShading });
           if (!(mat instanceof THREE.MeshStandardMaterial)) continue;
           if (!isDecal && !mat.transparent && (topName === "Track_Asphalt_Road" || (topName === "Track_Model" && roadMaterialNames.has(mat.name)))) {

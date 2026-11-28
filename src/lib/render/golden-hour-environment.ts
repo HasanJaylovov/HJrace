@@ -5,11 +5,13 @@ import { DRIVER_HEAD_LAYER, SHADOW_PROXY_LAYER } from "@/lib/render/layers";
 import { setAsphaltQuality } from "@/lib/render/asphalt-sheen";
 import { setSceneryQuality } from "@/lib/render/scenery-detail";
 import { setSceneryDensity } from "@/lib/render/scenery-instances";
+import { setAlphaToCoverage } from "@/lib/render/alpha-coverage";
 import {
   BloomEffect,
   Effect,
   EffectComposer,
   EffectPass,
+  FXAAEffect,
   type Pass,
   RenderPass,
   ToneMappingEffect,
@@ -292,6 +294,8 @@ export function applyGraphicsQuality(renderer: THREE.WebGLRenderer, postFx: Post
   const shadowSize = plan.shadows === "half" ? SHADOW_MAP_SIZE / 2 : SHADOW_MAP_SIZE;
   env.sunLight.shadow.mapSize.set(shadowSize, shadowSize);
   postFx.setQuality(quality, plan.msaa, plan.bloom);
+  // Cut-out edges resolve through the MSAA samples where there are some
+  setAlphaToCoverage(POST_LOOK.postSamples(quality, plan.msaa, mobileClassGpu()) > 0);
   const autoSharp = rcasSharpnessForRatio(pixelRatio / nativeDpr);
   const sharpness = plan.sharpen === true ? Math.max(0.4, autoSharp) : plan.sharpen === false ? 0 : autoSharp;
   postFx.setSharpness(sharpness);
@@ -1074,6 +1078,56 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
 }
 
 /**
+ * FXAA on the scene's linear HDR image, merged as the first effect into the terminal EffectPass where the scene buffer
+ * has no MSAA (Low, touch screens): no pass, buffer or full-screen write of its own. postprocessing's FXAA expects a
+ * display-referred image, so two things change: edges are found on a compressed luma (the RCAS one, sqrt(y/(1+y)),
+ * close to how bright AgX shows them) so dark edges under trees and in shadow are caught, and the final blend mixes
+ * the two texels across the edge in a compressed space (x/(1+y), undone after) rather than one bilinear tap in linear
+ * HDR, where a sky texel would outweigh a pole and the edge would stay stepped after tone mapping. A uniform turns it
+ * on and off, so a change of quality never recompiles the pass.
+ */
+class HdrFxaaEffect extends FXAAEffect {
+  constructor(on: boolean) {
+    super();
+    this.uniforms.set("uAaOn", new THREE.Uniform(on ? 1 : 0));
+    const src = this.getFragmentShader();
+    const lumaCalls = src.split("luminance(").length - 1;
+    if (lumaCalls === 0) console.warn("[fxaa] postprocessing's FXAA shader changed: luma not replaced");
+    const helpers = /* glsl */ `
+uniform float uAaOn;
+float lcAaY(const in vec3 c) { return max(dot(max(c, vec3(0.0)), vec3(0.2126, 0.7152, 0.0722)), 0.0); }
+float lcAaLuma(const in vec3 c) { float y = lcAaY(c); return sqrt(y / (1.0 + y)); }
+vec3 lcAaCompress(const in vec3 c) { vec3 x = max(c, vec3(0.0)); return x / (1.0 + lcAaY(x)); }
+vec3 lcAaExpand(const in vec3 m) { return m / max(1.0 - lcAaY(m), 1e-3); }
+`;
+    this.setFragmentShader(
+      helpers +
+        patchShader(
+          src.split("luminance(").join("lcAaLuma("),
+          [
+            [
+              "return texture2D(inputBuffer,finalUv);",
+              "vec2 lcStep=isHorizontal?vec2(0.0,stepLength):vec2(stepLength,0.0);" +
+                "vec3 lcA=lcAaCompress(texture2D(inputBuffer,uv).rgb);" +
+                "vec3 lcB=lcAaCompress(texture2D(inputBuffer,uv+lcStep).rgb);" +
+                "return vec4(lcAaExpand(mix(lcA,lcB,finalOffset)),inputColor.a);",
+            ],
+            [
+              "outputColor=fxaa(inputColor,uv);",
+              "if(uAaOn<0.5){outputColor=inputColor;return;}outputColor=fxaa(inputColor,uv);",
+            ],
+          ],
+          "hdr fxaa"
+        )
+    );
+  }
+
+  setOn(on: boolean): void {
+    (this.uniforms.get("uAaOn") as THREE.Uniform<number>).value = on ? 1 : 0;
+  }
+}
+
+/**
  * Contrast about mid-grey and saturation about luma, on the tone-mapped image; alpha forced opaque. Then the off-track
  * edge glow, when on: the HUD's colour fading in from 62 % of the way to the corners to 32 % at them, on an ellipse
  * the screen's shape. Drawn here, it costs a few instructions in a pass that runs anyway, where a full-screen page
@@ -1141,9 +1195,37 @@ const hexColor = (css: string): THREE.Vector3 | null => {
   return new THREE.Vector3(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255);
 };
 
+type PostQuality = "low" | "medium" | "high";
+
 /**
- * The display grade's values and the edge glow's helpers, for the WebGPU chain (webgpu/post.ts): handed over by the
- * session, so the WebGPU chunk imports nothing from this module at run time
+ * The scene buffer's MSAA samples for a preset (both renderers): 4x on High, 2x on Medium, none on Low, on touch
+ * screens (tile-based GPUs pay heavily to resolve a half-float MSAA buffer) or once the step-down turned it off
+ */
+const postSamples = (q: PostQuality, msaa: boolean, touch: boolean): number =>
+  !msaa || touch ? 0 : q === "high" ? 4 : q === "medium" ? 2 : 0;
+
+/** `?aa=off|fxaa`: the post anti-aliasing forced either way, for measuring and comparing */
+const postAaOverride = (): "off" | "fxaa" | null => {
+  if (typeof window === "undefined") return null;
+  const v = new URLSearchParams(window.location.search).get("aa");
+  return v === "off" || v === "fxaa" ? v : null;
+};
+
+/**
+ * Whether the post chain anti-aliases (FXAA in the terminal pass): where the preset has no MSAA (Low, touch screens),
+ * so those edges are no longer bare. Not where the step-down turned MSAA off on Medium or High: that rung saves GPU
+ * time and says "anti-aliasing off"
+ */
+const postAntiAlias = (q: PostQuality, msaa: boolean, touch: boolean): boolean => {
+  const forced = postAaOverride();
+  if (forced) return forced !== "off";
+  return touch || q === "low" || (msaa && postSamples(q, msaa, touch) === 0);
+};
+
+/**
+ * The display grade's values, the edge glow's helpers and the MSAA / anti-aliasing rules, for the WebGPU chain
+ * (webgpu/post.ts): handed over by the session, so the WebGPU chunk imports nothing from this module at run time and
+ * the two chains follow one set of rules
  */
 export const POST_LOOK = {
   contrast: GRADE_CONTRAST,
@@ -1151,6 +1233,8 @@ export const POST_LOOK = {
   saturation: GRADE_SATURATION,
   edgeGlowLevel,
   hexColor,
+  postSamples,
+  postAntiAlias,
 } as const;
 export type PostLook = typeof POST_LOOK;
 
@@ -1199,6 +1283,8 @@ interface Chain {
   scenePasses: Pass[];
   rcas: RcasEffect[];
   grades: DisplayGradeEffect[];
+  /** The FXAA of each terminal pass (on where the scene buffer has no MSAA) */
+  aa: HdrFxaaEffect[];
   /** Device-pixel size set by hand (a screen of several), or null: the composer follows the canvas */
   sizePx: { w: number; h: number } | null;
 }
@@ -1228,7 +1314,11 @@ export function createPostFx(
   // When the edge glow came on (null: off), and whether it holds still for reduced motion
   let edgeGlowSinceMs: number | null = null;
   let edgeGlowSteady = false;
-  let quality: { samples: number; bloom: boolean } = { samples: opts?.multisampling ?? 4, bloom: true };
+  let quality: { samples: number; bloom: boolean; aa: boolean } = {
+    samples: opts?.multisampling ?? 4,
+    bloom: true,
+    aa: POST_LOOK.postAntiAlias("high", (opts?.multisampling ?? 4) > 0, mobileClassGpu()),
+  };
   /** The sky the main chain composites (setClouds), and how to give another camera its own */
   let skySource: (PostFxSky & { createView?: (camera: THREE.Camera) => PostFxSkyView }) | null = null;
 
@@ -1250,6 +1340,12 @@ export function createPostFx(
     }
     chain.grades.push(grade);
     return [rcas, new ToneMappingEffect({ mode: ToneMappingMode.AGX }), grade];
+  };
+  // The anti-aliasing that leads each terminal pass: it reads the scene buffer itself, so it has to come first
+  const antiAlias = (chain: Pick<Chain, "aa">): Effect => {
+    const fxaa = new HdrFxaaEffect(quality.aa && quality.samples === 0);
+    chain.aa.push(fxaa);
+    return fxaa;
   };
 
   // `outputBuffer` only ever receives fullscreen post passes (cloudsPass on High), never 3D geometry, so keeping its
@@ -1274,7 +1370,7 @@ export function createPostFx(
     keepOutputNonMsaa(composer);
     const renderPass = new RenderPass(scene, cam);
     renderPass.needsDepthBlit = false;
-    const parts = { rcas: [] as RcasEffect[], grades: [] as DisplayGradeEffect[] };
+    const parts = { rcas: [] as RcasEffect[], grades: [] as DisplayGradeEffect[], aa: [] as HdrFxaaEffect[] };
     const bloom = new BloomEffect({
       mipmapBlur: true,
       luminanceThreshold: 1.1,
@@ -1286,9 +1382,9 @@ export function createPostFx(
     // A NaN or infinite pixel in the scene gives no bloom: the mip blur spread one into stepped black blocks
     // round the car (issues #161, #244)
     guardBloomInput(bloom);
-    const bloomPass = new EffectPass(cam, bloom, ...toneMapAndGrade(parts));
+    const bloomPass = new EffectPass(cam, antiAlias(parts), bloom, ...toneMapAndGrade(parts));
     // Low and cloudless Medium have no bloom and no clouds: the same pass without either.
-    const plainPass = new EffectPass(cam, ...toneMapAndGrade(parts));
+    const plainPass = new EffectPass(cam, antiAlias(parts), ...toneMapAndGrade(parts));
     plainPass.enabled = false;
     // Terminal passes end the chain and one runs at a time, so each draws to the screen itself. Set before they are
     // added, this also stops the composer moving the screen output to whichever pass is last
@@ -1337,7 +1433,7 @@ export function createPostFx(
       chain.aerialPass.mainCamera = cam;
       chain.aerialPass.enabled = false;
     }
-    const cloudsPlainPass = new EffectPass(cam, next.clouds, ...toneMapAndGrade(chain));
+    const cloudsPlainPass = new EffectPass(cam, antiAlias(chain), next.clouds, ...toneMapAndGrade(chain));
     cloudsPlainPass.mainCamera = cam;
     cloudsPlainPass.renderToScreen = true;
     cloudsPlainPass.enabled = false;
@@ -1383,6 +1479,8 @@ export function createPostFx(
     chain.composer.multisampling = quality.samples;
     keepOutputNonMsaa(chain.composer);
     chain.bloomPass.enabled = quality.bloom;
+    const aaOn = quality.aa && quality.samples === 0;
+    for (const fxaa of chain.aa) fxaa.setOn(aaOn);
     syncPassRouting(chain);
   };
 
@@ -1522,7 +1620,7 @@ export function createPostFx(
 
     setQuality(q: "low" | "medium" | "high", msaa = true, bloom = q === "high" && msaa): void {
       const touch = mobileClassGpu();
-      quality = { samples: !msaa || touch ? 0 : q === "high" ? 4 : q === "medium" ? 2 : 0, bloom: bloom && q === "high" };
+      quality = { samples: POST_LOOK.postSamples(q, msaa, touch), bloom: bloom && q === "high", aa: POST_LOOK.postAntiAlias(q, msaa, touch) };
       for (const chain of chains()) {
         applyQuality(chain);
         // A new sample count re-made the buffers at the composer's own idea of the size

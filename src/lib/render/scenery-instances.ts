@@ -4,6 +4,7 @@ import { createGltfLoader } from "@/lib/render/gltf-loader";
 import { DETAIL_LAYER, SHADOW_PROXY_LAYER } from "@/lib/render/layers";
 import { applySceneryDetail, sceneryKind } from "@/lib/render/scenery-detail";
 import { leafShading } from "./leaf-shading";
+import { registerCutout } from "./alpha-coverage";
 
 /**
  * Trackside scenery that replaces some of a circuit's own (public/tracks/<id>/scenery/*.glb). Each file's root
@@ -104,6 +105,7 @@ export function attachSceneryInstances(trackRoot: THREE.Object3D, scenery: THREE
       // Leaf cards are alpha-tested and seen from both sides
       mat.side = THREE.DoubleSide;
       leafShading(mat);
+      registerCutout(mat);
     }
     meshes.add(mesh);
     applyDensity(mesh);
