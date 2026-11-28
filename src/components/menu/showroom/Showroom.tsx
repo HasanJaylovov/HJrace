@@ -20,11 +20,11 @@ export const Showroom: React.FC<ShowroomProps> = (props) => {
   const tx = useTranslations("menu.showroom");
   const { onCamera, onNudge } = props;
 
-  // The camera: the filmed cuts while the page is up, the viewer's own when it is open; the menus' orbit after
+  // The camera: the filmed cuts while the page is up, the viewer's own when it is open, the whole screen for the car.
+  // Closed, the title menu hands it its backdrop again
   useEffect(() => {
-    onCamera({ shot: viewer ? viewerShot : "cinematic", frame: "center" });
+    onCamera({ shot: viewer ? viewerShot : "cinematic", frameX: 0, space: 1 });
   }, [onCamera, viewer, viewerShot]);
-  useEffect(() => () => onCamera(null), [onCamera]);
 
   const openViewer = () => {
     setViewerShot("viewer");

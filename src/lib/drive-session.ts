@@ -3525,10 +3525,13 @@ export class DriveSession {
       const inMenu = appPhase !== "driving";
       // Only the title screen counts its idle time: back on it from anywhere else, the clock starts over
       const menuIdleMs = menuIdle.idleMs(nowMs, pads);
-      // The showroom open is the player looking at the car: no tour, and its clock starts over when they leave
-      if (appPhase !== "title" || showroom.active) menuIdle.reset(nowMs);
-      // Never in a headset: a climb of a hundred metres is no backdrop there
-      const menuAerial = appPhase === "title" && !showroom.active && menuIdleMs >= AERIAL_IDLE_MS && !renderer.xr.isPresenting;
+      if (appPhase !== "title") menuIdle.reset(nowMs);
+      // Left alone, the title screen films the car in the garage in cuts; the aerial tour of the circuit is only for a
+      // title screen with no garage behind it (none sets the garage's camera). Never in a headset: a climb of a hundred
+      // metres is no backdrop there
+      const menuIdleLong = appPhase === "title" && menuIdleMs >= AERIAL_IDLE_MS && !renderer.xr.isPresenting;
+      showroom.setAttract(menuIdleLong);
+      const menuAerial = menuIdleLong && !showroom.active;
       if (appPhase === "title") showroom.padInput(pads, dtSeconds);
       const rp = replay;
       if (rp.active && inMenu) exitReplay();
@@ -5090,7 +5093,6 @@ export class DriveSession {
               height: container.clientHeight,
               dt: drawDtS,
               still: reducedMotion?.matches ?? false,
-              fogDensity: podiumView.fogDensity,
             }
           );
         if (!placeShowCamera() && !podium.placeCamera(camera, podiumView) && !placeShowroom()) cameraRig.update({
@@ -5487,8 +5489,9 @@ export class DriveSession {
         env.update(physics.worldPosition, camera);
         startupMonitor?.begin();
         // Not in the aerial tour or while paused (once primed): reflections are static when the scene is frozen
-        // The showroom's garage stands in for the circuit in the probe's film and in the frame (and nowhere else)
-        const garageUp = appPhase === "title" && showroom.active && !renderer.xr.isPresenting;
+        // The garage stands in for the circuit behind the menus (the title screen, its showroom and the first-run setup),
+        // in the probe's film and in the frame, and nowhere else. Not in a headset, which keeps the circuit
+        const garageUp = (appPhase === "title" || appPhase === "wizard") && !renderer.xr.isPresenting;
         if (garageUp) {
           showroomGarage.place(carRig.root.position, carRig.root.quaternion);
           showroomGarage.begin(carRig.root);

@@ -3,7 +3,7 @@ import { seriesById } from "@/lib/career/ladder";
 import { seriesName } from "@/components/career/career-ui";
 import { useTranslations } from "use-intl/react";
 
-import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import dynamic from "next/dynamic";
 import { flushSync } from "react-dom";
 import type { PauseMenuProps } from "@/components/hud/PauseMenu";
@@ -76,7 +76,19 @@ import { UpdateReady } from "./UpdateReady";
 import { LauncherUpdate } from "@/components/launcher/LauncherUpdate";
 import { TitleMusic } from "./TitleMusic";
 import { Showroom } from "./showroom/Showroom";
-import type { ShowroomState } from "@/lib/render/showroom-camera";
+import type { BackdropPreset, ShowroomState } from "@/lib/render/showroom-camera";
+
+/** The garage backdrop's angle for each panel (render/showroom-camera.ts BACKDROP): the rest share one */
+const BACKDROP_FOR: Partial<Record<TitlePanel, BackdropPreset>> = {
+  race: "race",
+  multiplayer: "multiplayer",
+  challenge: "challenge",
+  circuit: "circuit",
+  car: "car",
+  conditions: "conditions",
+  garage: "garage",
+  leaderboard: "leaderboard",
+};
 
 type TitlePanel = "race" | "circuit" | "car" | "conditions" | "garage" | "multiplayer" | "challenge" | "leaderboard" | "display" | "credits" | "mods" | "request" | "whatsNew";
 
@@ -1016,6 +1028,36 @@ export const TitleMenu: React.FC<TitleMenuProps> = (props) => {
   const rowResettable = useRowResettable(panel === "garage");
   // Up / down inside an open panel follow reading order and never fall out to the rail
   usePanelReadingOrder(rootRef);
+
+  // The garage behind the menus: the car framed in the part of the screen they leave clear (right of the open panel, or
+  // of the rail on the title screen; the whole screen below lg, where a panel takes it), at the panel's own angle
+  const [clearArea, setClearArea] = useState({ frameX: 0.15, space: 0.62 });
+  useLayoutEffect(() => {
+    if (showroomOpen) return;
+    const measure = () => {
+      const w = window.innerWidth;
+      if (w < 1024) {
+        setClearArea((a) => (a.frameX === 0 && a.space === 1 ? a : { frameX: 0, space: 1 }));
+        return;
+      }
+      const edge = panel ? panelRef.current : rootRef.current?.querySelector<HTMLElement>('[data-nav-zone="rail"]');
+      const right = edge ? edge.getBoundingClientRect().right : w * 0.3;
+      const from = Math.min(w - 120, right + 24);
+      const next = { frameX: (from + (w - from) / 2) / w - 0.5, space: (w - from) / w };
+      setClearArea((a) => (Math.abs(a.frameX - next.frameX) < 0.002 && Math.abs(a.space - next.space) < 0.002 ? a : next));
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [panel, showroomOpen]);
+  const onShowroomCamera = props.onShowroomCamera;
+  useEffect(() => {
+    // The Showroom sets its own shots while it is open
+    if (!onShowroomCamera || showroomOpen) return;
+    onShowroomCamera({ shot: "backdrop", preset: panel ? (BACKDROP_FOR[panel] ?? "other") : "title", ...clearArea });
+  }, [onShowroomCamera, showroomOpen, panel, clearArea]);
+  // Gone (driving, the HUD editor): the menus' own orbit until a menu sets the garage's camera again
+  useEffect(() => () => onShowroomCamera?.(null), [onShowroomCamera]);
 
   const panelTitle = items.find((i) => i.panel === panel)?.label;
   // The heading speaks for itself; the race setup says which circuit it is on, under it (Lap times picks its own)
