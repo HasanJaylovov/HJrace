@@ -77,7 +77,9 @@ const ZERO4 = new THREE.Vector4(0, 0, 0, 0);
 const RESCAN_MS = 1500;
 
 /** Materials a car never gets dirty, nor needs a finish patch on: the cabin, the driver and lit or screen parts */
-const SKIP_NAME = /int_|interior|cockpit|seat|belt|harness|cintur|^drv_|driver|helmet|visor|suit|glove|lcd|display|screen|dash|led|lamp|light|lens|mirror|sticker|shadow/i;
+const SKIP_NAME = /(?:^|[^a-z])int_|interior|cockpit|seat|belt|harness|cintur|^drv_|driver|helmet|visor|suit|glove|lcd|display|screen|dash|(?:^|[^a-z])led|lamp|light|lens|mirror|shadow/i;
+/** Meshes of the driver (their materials have no names): never dirty */
+const SKIP_MESH = /driver|helmet|^drv_|contactshadow/i;
 const GLASS_NAME = /glass|glaaass|glss|window|windscreen|windshield|canopy/i;
 const NOT_GLASS = /light|lamp|lens|led|reverse|indicator|black_glass/i;
 
@@ -387,7 +389,7 @@ const _rel = new THREE.Matrix4();
 function scan(root: THREE.Object3D, s: CarSurfaceState): void {
   root.traverse((obj) => {
     const mesh = obj as THREE.Mesh;
-    if (!mesh.isMesh) return;
+    if (!mesh.isMesh || SKIP_MESH.test(mesh.name)) return;
     let any = false;
     for (const mat of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
       const kind = kindOf(mat);

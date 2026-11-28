@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import type { CarTelemetry, LiveryConfig, LiveryFinish, TireCompound } from "@/types/f1";
-import { SATIN_PAINT } from "@/lib/render/paint-finish";
+import { paintMaterial, SATIN_PAINT } from "@/lib/render/paint-finish";
 import {
   applyLiveryFinishToMaterial,
   installF1LiveryPaint,
@@ -1021,10 +1021,10 @@ export function createF1Car2026(
   const carbonTex = createCarbonWeaveTexture();
 
   // Satin race livery (paint-finish.ts), upgraded dynamically with procedural finish & 2048px tri-orthographic shader
-  const primaryPaintMat = new THREE.MeshPhysicalMaterial({ color: initialLivery.primary, ...SATIN_PAINT });
-  const secondaryPaintMat = new THREE.MeshPhysicalMaterial({ color: initialLivery.secondary, ...SATIN_PAINT });
-  const accentPaintMat = new THREE.MeshPhysicalMaterial({ color: initialLivery.accent, ...SATIN_PAINT });
-  const bodyLiveryMat = new THREE.MeshPhysicalMaterial({ color: initialLivery.primary, ...SATIN_PAINT });
+  const primaryPaintMat = paintMaterial(initialLivery.primary, SATIN_PAINT);
+  const secondaryPaintMat = paintMaterial(initialLivery.secondary, SATIN_PAINT);
+  const accentPaintMat = paintMaterial(initialLivery.accent, SATIN_PAINT);
+  const bodyLiveryMat = paintMaterial(initialLivery.primary, SATIN_PAINT);
   const proceduralBodyPaint = installF1LiveryPaint([{ material: bodyLiveryMat }]);
   const applyProceduralFinish = (liv: LiveryConfig) => {
     const applied = proceduralBodyPaint.set(liv);

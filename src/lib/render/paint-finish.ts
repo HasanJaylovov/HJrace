@@ -34,6 +34,13 @@ export function applyPaintFinish(p: THREE.MeshPhysicalMaterial, finish: PaintFin
   tagPaintDetail(p, finish);
 }
 
+/** A new physical material in `color` with `finish` (and its flake and peel tag) */
+export function paintMaterial(color: THREE.ColorRepresentation, finish: PaintFinish): THREE.MeshPhysicalMaterial {
+  const p = new THREE.MeshPhysicalMaterial({ color });
+  applyPaintFinish(p, finish);
+  return p;
+}
+
 /** Marks a paint for car-surface.ts' flake and orange peel (userData: a livery's copy keeps it) */
 export function tagPaintDetail(p: THREE.Material, finish: PaintFinish): void {
   if (!finish.flake && !finish.peel) return;

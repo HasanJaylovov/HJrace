@@ -1672,7 +1672,7 @@ export class DriveSession {
     if (prepared?.kit.inspectorRequested()) void prepared.kit.openInspector(renderer).catch((reason) => console.warn("[gpu] Inspector unavailable:", reason));
     // The perf harness reads the renderer's own counters (draws, triangles) through this
     const profiling = new URLSearchParams(window.location.search).has("profile");
-    if (profiling) (window as unknown as { __lcRenderer?: unknown }).__lcRenderer = renderer;
+    if (profiling) Object.assign(window as unknown as Record<string, unknown>, { __lcRenderer: renderer, __lcScene: scene });
     /**
      * `?profile`: the first drawn frames once the loading's warm-up is done ([time, gap since the last drawn frame, the
      * draw call's own ms]), so the harness can see whether the first visible frames stall on pipelines the warm-up missed

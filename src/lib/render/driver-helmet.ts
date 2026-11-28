@@ -66,7 +66,7 @@ let shared: {
 
 /** The visor's coating: a thin film over the mirror that turns its reflection blue-violet to gold with the angle */
 const VISOR_FILM_IOR = 1.8;
-const VISOR_FILM_NM: [number, number] = [100, 420];
+const VISOR_FILM_NM = { min: 100, max: 420 };
 
 function sharedParts(): NonNullable<typeof shared> {
   if (shared) return shared;
@@ -150,7 +150,8 @@ export function createDriverHelmet(): DriverHelmet {
     clearcoatRoughnessMap: parts.coatRoughness,
     iridescenceMap: parts.iridescence,
     iridescenceIOR: VISOR_FILM_IOR,
-    iridescenceThicknessRange: VISOR_FILM_NM,
+    iridescenceThicknessMinimum: VISOR_FILM_NM.min,
+    iridescenceThicknessMaximum: VISOR_FILM_NM.max,
   });
   // The visor's film (Medium and up)
   registerFinishLobe(material, (on) => {
