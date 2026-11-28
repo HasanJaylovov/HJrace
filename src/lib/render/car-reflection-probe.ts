@@ -1,6 +1,8 @@
 import * as THREE from "three";
 import { mobileClassGpu } from "@/lib/vr/headset";
 import { guardPmremSource } from "./finite-guard";
+import { ShadowHold } from "./shadow-hold";
+import type { NodeSkyKit } from "./golden-hour-environment";
 
 /**
  * Live reflections for the cars: a cube camera that rides above the player's car and films the world around it (track,
@@ -19,6 +21,11 @@ export type ReflectionQuality = "off" | "medium" | "high";
 export interface CarReflectionProbeOptions {
   /** Override the phone-class GPU detection (`mobileClassGpu()`) for deterministic tests. */
   mobile?: boolean;
+  /**
+   * The WebGPU renderer's cube target and PMREM generator (the session's WebGPU kit: three/webgpu's CubeRenderTarget and
+   * PMREMGenerator, which films and prefilters with node materials). Without it, WebGL's
+   */
+  gpu?: Pick<NodeSkyKit, "createCubeTarget" | "createPmrem">;
 }
 
 const CUBE_SIZE = 256;
@@ -55,6 +62,7 @@ export class CarReflectionProbe {
   /** The visible sky's sun-disc switch: hidden while the probe films (as the sky's own environment bake does) */
   private sunDisc: { value: number } | null = null;
   private readonly skyPosScratch = new THREE.Vector3();
+  private readonly shadows = new ShadowHold();
 
   constructor(
     private readonly renderer: THREE.WebGLRenderer,
@@ -64,14 +72,16 @@ export class CarReflectionProbe {
     this.isMobile = options?.mobile ?? mobileClassGpu();
     this.faceSize = this.isMobile ? CUBE_SIZE_MOBILE : CUBE_SIZE;
     this.farDistanceM = this.isMobile ? PROBE_FAR_MOBILE_M : PROBE_FAR_M;
-    this.cubeTarget = new THREE.WebGLCubeRenderTarget(this.faceSize, { type: THREE.HalfFloatType, generateMipmaps: false });
+    const gpu = options?.gpu;
+    this.cubeTarget = gpu?.createCubeTarget(this.faceSize) ?? new THREE.WebGLCubeRenderTarget(this.faceSize, { type: THREE.HalfFloatType, generateMipmaps: false });
     // Both classic Sky and PhysicalSky pin their vertices to the far plane (frustumCulled = false), so clipping
     // at 300-350 m drops distant trackside clutter and far opponents while the full sky dome still films cleanly.
     this.cubeCamera = new THREE.CubeCamera(0.3, this.farDistanceM, this.cubeTarget);
-    this.pmrem = new THREE.PMREMGenerator(renderer);
+    this.pmrem = gpu?.createPmrem(renderer) ?? new THREE.PMREMGenerator(renderer);
     // A NaN or infinite texel filmed on one face would spread through the prefilter's mipmaps into every car's whole
-    // lighting, black until the next turn (issue #244): the prefilter takes such a texel as black (finite-guard.ts)
-    guardPmremSource(this.pmrem);
+    // lighting, black until the next turn (issue #244): the prefilter takes such a texel as black (finite-guard.ts).
+    // The GLSL guard has no WebGPU twin yet: there the sky guards its own output, the rest of the world does not
+    if (!gpu) guardPmremSource(this.pmrem);
   }
 
   /**
@@ -125,12 +135,11 @@ export class CarReflectionProbe {
 
     const r = this.renderer;
     const prevTarget = r.getRenderTarget();
-    const prevAutoUpdate = r.shadowMap.autoUpdate;
     const prevXr = r.xr.enabled;
     const prevAutoClear = r.autoClear;
     const hidden = hide?.visible ?? false;
     if (hide) hide.visible = false;
-    r.shadowMap.autoUpdate = false;
+    this.shadows.hold(r, this.scene);
     r.xr.enabled = false;
     // The post-processing chain turns the renderer's autoClear off. Uncleared, each face kept the depth of what it
     // filmed a turn earlier, the sky (drawn last, at the far plane) failed the depth test there, and the old grass
@@ -142,7 +151,8 @@ export class CarReflectionProbe {
     // camera (warmup or TV cam on a large circuit) cannot place the probe outside the box.
     let skyObj: THREE.Object3D | null = null;
     for (const child of this.scene.children) {
-      if ((child as { isSky?: boolean }).isSky && child.visible) {
+      const sky = child as { isSky?: boolean; isNodeSky?: boolean };
+      if ((sky.isSky || sky.isNodeSky) && child.visible) {
         skyObj = child;
         break;
       }
@@ -186,7 +196,7 @@ export class CarReflectionProbe {
         skyObj.updateMatrixWorld();
       }
       r.setRenderTarget(prevTarget);
-      r.shadowMap.autoUpdate = prevAutoUpdate;
+      this.shadows.release(r);
       r.xr.enabled = prevXr;
       r.autoClear = prevAutoClear;
       if (this.sunDisc) this.sunDisc.value = disc;

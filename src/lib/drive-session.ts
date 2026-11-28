@@ -141,6 +141,7 @@ import { assetProgress } from "@/lib/loading/asset-progress";
 import { prefetchSoundBank } from "@/lib/sim/lc26-audio";
 import { CarReflectionProbe } from "@/lib/render/car-reflection-probe";
 import { bareRequested, type PreparedRenderer } from "@/lib/render/webgpu-renderer";
+import { compileBusy, compileIdle, precompile } from "@/lib/render/compile-queue";
 import { createBarePostFx } from "@/lib/render/bare-post";
 import { makeWetLamp, pickWetRoadLamps, WET_LAMPS_BY_QUALITY, type WetLamp } from "@/lib/render/wet-road-lamps";
 import { StartupMonitor } from "@/lib/render/startup-monitor";
@@ -1519,10 +1520,15 @@ export class DriveSession {
      */
     const bare = prepared !== null || bareRequested();
     /**
-     * WebGPU with the parts ported so far (the post chain, the classic sky and its environment bake); `?bare` strips them
-     * on WebGPU too. The probe and mirrors still follow `bare`
+     * WebGPU with the parts ported so far (the post chain, the classic sky and its environment bake, the probe and the
+     * mirrors); `?bare` strips them on WebGPU too
      */
     const webgpuKit = prepared && !bareRequested() ? prepared.kit : null;
+    /**
+     * The off-screen views (the cars' reflection probe, the wing mirrors, the HUD mirror): ported to WebGPU, so they run
+     * on both renderers and only `?bare` strips them
+     */
+    const offscreenBare = bareRequested();
     if (prepared) renderer = prepared.renderer;
     else try {
       const headset = isStandaloneHeadset();
@@ -1599,7 +1605,15 @@ export class DriveSession {
     // A WebGPU device that goes is a lost context too (no device comes back: the player reloads the circuit)
     prepared?.onDeviceLost(() => onContextLost(new Event("devicelost")));
     // The perf harness reads the renderer's own counters (draws, triangles) through this
-    if (new URLSearchParams(window.location.search).has("profile")) (window as unknown as { __lcRenderer?: unknown }).__lcRenderer = renderer;
+    const profiling = new URLSearchParams(window.location.search).has("profile");
+    if (profiling) (window as unknown as { __lcRenderer?: unknown }).__lcRenderer = renderer;
+    /**
+     * `?profile`: the first drawn frames once the loading's warm-up is done ([time, gap since the last drawn frame, the
+     * draw call's own ms]), so the harness can see whether the first visible frames stall on pipelines the warm-up missed
+     */
+    const firstFrameLog: Array<[number, number, number]> | null = profiling ? [] : null;
+    if (firstFrameLog) (window as unknown as { __lcFirstFrames?: unknown }).__lcFirstFrames = firstFrameLog;
+    let lastDrawnAtMs = 0;
     // AgX exposure, pixel ratio clamp and shadow type; set before the composer is created
     configureRenderer(renderer);
     // The GPU formats the circuit's KTX2 textures transcode to (render/ktx2.ts)
@@ -1640,7 +1654,7 @@ export class DriveSession {
     const windscreenWater = new WindscreenWaterPass(scene);
     postFx.addScenePass(windscreenWater);
     // Live reflections of the world on the cars (High / Medium); Low keeps the sky's
-    const reflectionProbe = new CarReflectionProbe(renderer, scene, { mobile: touchGraphics });
+    const reflectionProbe = new CarReflectionProbe(renderer, scene, { mobile: touchGraphics, gpu: webgpuKit?.nodeSky });
     // `?perf=1`: a report of the first 30 s on track (startup-monitor.ts), and a line every 10 s for the whole session
     // (session-perf.ts) with the simulation worker's own timing in it
     // (Both time the GPU through WebGL queries: not on WebGPU yet)
@@ -1690,7 +1704,7 @@ export class DriveSession {
     };
     reflectionProbe.setSky(env.probeSky);
     // Top-centre virtual rear-view mirror for the views without wing mirrors in shot
-    const virtualMirror = new VirtualMirror(renderer, scene);
+    const virtualMirror = new VirtualMirror(renderer, scene, webgpuKit?.virtualMirror);
     let virtualMirrorShown = false;
 
     // Three screens (Settings > Display > Screens): each screen draws its own view (TripleViewRig), turned and framed
@@ -2065,7 +2079,7 @@ export class DriveSession {
       headlightCones.setQuality(g.quality);
       // Phones keep Low's drop count and water map whatever the preset
       windscreenWater.setQuality(touchGraphics ? "low" : g.quality);
-      reflectionProbe.setQuality(!bare && plan.reflections && g.quality !== "low" ? g.quality : "off");
+      reflectionProbe.setQuality(!offscreenBare && plan.reflections && g.quality !== "low" ? g.quality : "off");
       if (!renderer.xr.isPresenting) postFx.setSize(container.clientWidth, container.clientHeight);
       const lowered = level > 0 ? loweredSummary(g.quality, g.renderScale, level, opts) : null;
       if (lowered !== this.snapshot.autoQualityLowered) this.publish({ autoQualityLowered: lowered });
@@ -3164,6 +3178,8 @@ export class DriveSession {
     // Cockpit extras, created once the LC26 model has loaded: the wheel's LCD and the live wing mirrors
     let wheelDisplay: SteeringWheelDisplay | null = null;
     let wingMirrors: WingMirrors | null = null;
+    /** WebGPU: the target the main view draws the scene into, for the mirrors' pipeline precompile */
+    const mirrorScreenTarget = prepared ? () => postFx.composer.inputBuffer as THREE.RenderTarget | null : undefined;
     /** The LC26 body the wheel display and mirrors above were built for */
     let lc26ExtrasFor: THREE.Object3D | null = null;
     /** The ported body (`PORTED_BODY`) whose mirrors.ini mirrors were looked for: a livery can bring another body */
@@ -3382,13 +3398,19 @@ export class DriveSession {
           .finally(settleWarmup);
       });
     };
-    function compileForComposer(): Promise<THREE.Object3D> {
+    function compileForComposer(): Promise<unknown> {
       // WebGPU: three r187's compileAsync keeps one precompile state per renderer and breaks when the frame loop draws
-      // while it yields. The warm-up's full frame below builds every pipeline behind the loading screen instead
-      if (prepared) return Promise.resolve(scene);
+      // while it yields, so it goes through the one queue, which holds the frame loop's drawing meanwhile. The scene's
+      // pipelines for the post chain's scene pass, then for the off-screen views' half-float targets (the mirrors', the
+      // probe's: the same formats) and the HUD mirror's composite. The post chain's own passes come with the warm-up's
+      // full frame.
       // three's compile skips hidden meshes: the pools are shown once they hold the parked opponents' extras
       scene.updateMatrixWorld();
       visualFx.syncFxPool(camera);
+      if (prepared) {
+        const target = postFx.composer.inputBuffer as THREE.RenderTarget | null;
+        return Promise.all([precompile(renderer, scene, camera, target, undefined, "precompile scene"), offscreenBare ? null : virtualMirror.prewarm()]);
+      }
       const prevTarget = renderer.getRenderTarget();
       renderer.setRenderTarget(postFx.composer.inputBuffer);
       try {
@@ -3411,6 +3433,9 @@ export class DriveSession {
       const gl = renderer.getContext();
       // Each piece finished before the next goes: a WebGL fence, or the WebGPU queue's own signal
       const gpuDone = () => (prepared ? prepared.queueDone() : gpuFinished(gl));
+      // WebGPU: no draw while a queued precompile runs (compile-queue.ts), the warm-up's own draws included. Others may
+      // queue after the warm-up's (the car's mirrors as its body attaches, a model change's)
+      const compilesDone = () => (prepared ? compileIdle(renderer) : Promise.resolve());
       const stop = () => disposed || gpuLost || warmupSettled;
       const textures = new Set<THREE.Texture>();
       // What this frame draws: a hidden object (or one under a hidden parent) is left for the frame that shows it,
@@ -3449,6 +3474,8 @@ export class DriveSession {
         // The reflection probe's first full turn and prefilter: their programs differ from the main view's (another
         // target), so they compile here, not on lap one
         step = "probe";
+        await compilesDone();
+        if (stop()) return;
         unculled(() => reflectionProbe.update(physics.worldPosition, carRig.root, scene.environmentIntensity));
         await gpuDone();
         if (stop()) return;
@@ -3466,6 +3493,7 @@ export class DriveSession {
             return Array.isArray(m) ? m : m ? [m] : [];
           };
           for (const run of partsByNewKeys(drawn, materialsOf, WARMUP_GENTLE_NEW_MATERIALS)) {
+            await compilesDone();
             if (stop()) return;
             const part = new Set(run);
             const hidden = drawn.filter((o) => !part.has(o));
@@ -3483,6 +3511,8 @@ export class DriveSession {
           if (stop()) return;
         }
         step = "frame";
+        await compilesDone();
+        if (stop()) return;
         unculled(() => postFx.render(0));
         await gpuDone();
       } catch (err) {
@@ -3522,7 +3552,9 @@ export class DriveSession {
       // The frame-rate cap: this frame draws, or only runs input, the simulation, the network and the laps. The
       // drawing catches up with the time since the last drawn frame. Never in a headset, which sets its own rate. With
       // the GPU context lost nothing is drawn at all.
-      const draw = !gpuLost && (renderer.xr.isPresenting || pacer.shouldDraw(nowMs));
+      // On WebGPU nothing is drawn while a pipeline precompile runs either (compile-queue.ts): three r187 can't draw
+      // during one. The picture holds for it, the rest of the frame goes on
+      const draw = !gpuLost && !(prepared && compileBusy(renderer)) && (renderer.xr.isPresenting || pacer.shouldDraw(nowMs));
       pendingDrawS += dtSeconds;
       const drawDtS = draw ? pendingDrawS : 0;
       const drawIntervalMs = draw ? nowMs - lastDrawMs : 0;
@@ -4899,7 +4931,7 @@ export class DriveSession {
           lc26ExtrasFor = lc26Body;
           const steerBase = lc26Body.getObjectByName("STEER_BASE");
           if (steerBase) wheelDisplay = new SteeringWheelDisplay(steerBase);
-          wingMirrors = new WingMirrors(renderer, scene, lc26Body);
+          wingMirrors = new WingMirrors(renderer, scene, lc26Body, { screenTarget: mirrorScreenTarget });
         }
         // Probe ported wheel and GT3 cockpit dashes as soon as the GLB attaches (anchors become non-null on load),
         // rather than waiting up to 30 frames with an uninitialized grey screen
@@ -4916,6 +4948,7 @@ export class DriveSession {
                 materials: [],
                 eyeInModel: anchors.cockpit.pos,
                 glassPatches,
+                screenTarget: mirrorScreenTarget,
               });
             }
           }
@@ -4938,6 +4971,7 @@ export class DriveSession {
                 reflecting: glass,
                 hide: carRig.root,
                 outside: true,
+                screenTarget: mirrorScreenTarget,
               });
             }
           }
@@ -5538,14 +5572,14 @@ export class DriveSession {
         // draws under about 45 fps (the 30 fps cap included), so they never drop below about 25 Hz. Low's every fourth
         // frame showed a 7-10 Hz mirror on a 30-40 fps machine (#186)
         const mirrorRefresh = mirrorClock.tick(drawIntervalMs);
-        virtualMirror.update(mirrorRefresh, vmOn && !bare, carRig.chassisGroup, carRig.root);
+        virtualMirror.update(mirrorRefresh, vmOn && !offscreenBare, carRig.chassisGroup, carRig.root);
         if (vmOn !== virtualMirrorShown) {
           virtualMirrorShown = vmOn;
           setVirtualMirrorOn(vmOn);
         }
         // Single 256x128 rear-view pass for the car's own mirrors and dash monitor across cabin views (#204), in a headset
         // too, where they are the only rear view
-        wingMirrors?.update(mirrorRefresh, !bare && carMirrorsInShot && !podium.playing, carRig.chassisGroup);
+        wingMirrors?.update(mirrorRefresh, !offscreenBare && carMirrorsInShot && !podium.playing, carRig.chassisGroup);
         if (inVr) {
           // The head's pose on top of the driver's eye point; the HUD panel shows what the page's HUD would
           const panel = headsetPanel({ inMenu, paused: this.snapshot.paused, seatPanel: this.snapshot.seatPanel });
@@ -5562,7 +5596,7 @@ export class DriveSession {
                   );
           vr.render(scene, camera.position, camera.quaternion, hudModel, nowMs);
         } else {
-          const t0 = loggedFirstFrame ? 0 : performance.now();
+          const t0 = loggedFirstFrame && !firstFrameLog ? 0 : performance.now();
           startupMonitor?.begin();
           postFx.render(drawDtS);
           virtualMirror.draw(screensNow ? screensNow.rects[1] : undefined);
@@ -5572,6 +5606,11 @@ export class DriveSession {
             captureWaiting = null;
             take(renderer.domElement);
           }
+          if (firstFrameLog && warmupSettled && firstFrameLog.length < 900) {
+            const doneMs = performance.now();
+            firstFrameLog.push([Math.round(nowMs), lastDrawnAtMs ? Math.round(nowMs - lastDrawnAtMs) : 0, +(doneMs - t0).toFixed(1)]);
+          }
+          lastDrawnAtMs = nowMs;
           if (!loggedFirstFrame) {
             loggedFirstFrame = true;
             if (process.env.NODE_ENV !== "production") {
