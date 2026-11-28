@@ -144,13 +144,35 @@ float lcValueNoise( vec3 p ) {
 `;
 
 const VERTEX: readonly ShaderPatch[] = [
-  ["#include <common>", "#include <common>\nvarying vec3 vLcSurfObj;\nvarying vec3 vLcSurfWorld;"],
+  [
+    "#include <common>",
+    /* glsl */ `#include <common>
+varying vec3 vLcSurfObj;
+varying vec3 vLcSurfWorld;
+uniform vec4 uLcGrime;
+uniform vec4 uLcGrimePlane;
+varying vec4 vLcGrime;
+varying vec4 vLcGrimePlane;
+#ifdef USE_INSTANCING
+attribute vec4 aLcGrime;
+attribute vec4 aLcGrimePlane;
+#endif`,
+  ],
   [
     "#include <project_vertex>",
     /* glsl */ `#include <project_vertex>
 	{
-		// The surface point in the mesh's frame, in metres (a model node's scale applied), and in the world
-		vLcSurfObj = transformed * length( modelMatrix[ 0 ].xyz );
+		// The surface point in the mesh's frame, in metres (a model node's scale applied), and in the world. The AI
+		// field's instanced pool (opponent-instanced-pool.ts) brings each instance's car's dirt and the part's scale
+		#ifdef USE_INSTANCING
+			vLcSurfObj = transformed * aLcGrime.y;
+			vLcGrime = vec4( aLcGrime.x, 0.0, 0.0, 0.0 );
+			vLcGrimePlane = aLcGrimePlane;
+		#else
+			vLcSurfObj = transformed * length( modelMatrix[ 0 ].xyz );
+			vLcGrime = uLcGrime;
+			vLcGrimePlane = uLcGrimePlane;
+		#endif
 		vec4 lcWorld = vec4( transformed, 1.0 );
 		#ifdef USE_BATCHING
 			lcWorld = batchingMatrix * lcWorld;
@@ -164,8 +186,8 @@ const VERTEX: readonly ShaderPatch[] = [
 ];
 
 const FRAGMENT_COMMON = /* glsl */ `#include <common>
-uniform vec4 uLcGrime;
-uniform vec4 uLcGrimePlane;
+varying vec4 vLcGrime;
+varying vec4 vLcGrimePlane;
 uniform vec2 uLcPaint;
 varying vec3 vLcSurfObj;
 varying vec3 vLcSurfWorld;
@@ -177,9 +199,9 @@ ${NOISE_GLSL}`;
 
 /** Dirt over the lower body: after the material's own colour, roughness and metalness */
 const DIRT_GLSL = /* glsl */ `#include <metalnessmap_fragment>
-	if ( uLcGrime.x > 0.0 ) {
-		float lcH = dot( uLcGrimePlane.xyz, vLcSurfWorld ) + uLcGrimePlane.w;
-		float lcCover = uLcGrime.x * ( 1.0 - smoothstep( 0.06, 0.62, lcH ) );
+	if ( vLcGrime.x > 0.0 ) {
+		float lcH = dot( vLcGrimePlane.xyz, vLcSurfWorld ) + vLcGrimePlane.w;
+		float lcCover = vLcGrime.x * ( 1.0 - smoothstep( 0.06, 0.62, lcH ) );
 		float lcN = lcValueNoise( vLcSurfObj * 7.0 ) * 0.65 + lcValueNoise( vLcSurfObj * 23.0 ) * 0.35;
 		lcDirt = smoothstep( 0.0, 0.35, lcCover * 1.3 - lcN * 0.6 ) * 0.9;
 		diffuseColor.rgb = mix( diffuseColor.rgb, vec3( ${DIRT_COLOR.r}, ${DIRT_COLOR.g}, ${DIRT_COLOR.b} ), lcDirt * 0.85 );
@@ -493,6 +515,12 @@ export function resetCarSurface(root: THREE.Object3D): void {
   s.grime.set(0, 0, 0, 0);
   s.aiTyreDirt = 0;
   s.dirty = false;
+}
+
+/** A car's dirt and ground plane for this frame's draws (the instanced pool's), or null while it is clean */
+export function carSurfaceValuesOf(root: THREE.Object3D): { grime: THREE.Vector4; plane: THREE.Vector4 } | null {
+  const s = cars.get(root);
+  return s && s.dirty && detailOn ? { grime: s.grime, plane: s.plane } : null;
 }
 
 /** A car's dirt now, 0-1 (tests, debugging) */

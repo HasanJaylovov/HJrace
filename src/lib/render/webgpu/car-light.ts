@@ -1,5 +1,6 @@
 import * as THREE from "three/webgpu";
-import { clamp, dot, float, length, max, normalWorld, positionWorld, pow, reference, smoothstep, uniform, uniformArray } from "three/tsl";
+import { attribute, clamp, dot, float, length, max, normalWorld, positionWorld, pow, reference, smoothstep, uniform, uniformArray } from "three/tsl";
+import { isPooled } from "./car-surface";
 import { registerNodePatch } from "../node-patches";
 import { hookStep, wrapModel, type LightingModelLike } from "./material-hooks";
 import type { F, V3, V4 } from "./world-noise";
@@ -12,14 +13,14 @@ import type { F, V3, V4 } from "./world-noise";
  *  - opponent-beams.ts: the other cars' merged headlight beams on the circuit's materials.
  */
 
-const addIrradiance = (material: THREE.Material, light: () => V3): void => {
+const addIrradiance = (material: THREE.Material, light: (builder: THREE.NodeBuilder) => V3): void => {
   hookStep(material, "setupLightingModel", {
     after: (_self, model) => {
       const lm = model as LightingModelLike | null;
       if (!lm) return model;
       wrapModel(lm, "indirectDiffuse", (base, builder) => {
         const irradiance = (builder.context as unknown as { irradiance: V3 }).irradiance;
-        irradiance.addAssign(light());
+        irradiance.addAssign(light(builder));
         base(builder);
       });
       return lm;
@@ -38,8 +39,9 @@ registerNodePatch("car-lamp-light", (material, ...args) => {
   const lightOf = args[0] as (object: THREE.Object3D) => THREE.Color | null;
   if (lampLit.has(material)) return;
   lampLit.add(material);
-  addIrradiance(material, () =>
-    (uniform as unknown as (v: THREE.Color, t: string) => THREE.UniformNode<"color", THREE.Color>)(new THREE.Color(), "color").onObjectUpdate(
+  addIrradiance(material, (builder) =>
+    // The AI field's instanced pool brings each instance's car's light
+    isPooled(builder) ? (attribute("aLcLamp", "vec3") as unknown as V3) : (uniform as unknown as (v: THREE.Color, t: string) => THREE.UniformNode<"color", THREE.Color>)(new THREE.Color(), "color").onObjectUpdate(
       ({ object }) => lightOf(object as THREE.Object3D) ?? BLACK
     ) as unknown as V3
   );
