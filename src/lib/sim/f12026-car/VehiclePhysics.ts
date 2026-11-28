@@ -1235,6 +1235,13 @@ const managementLuts = (m: PerformanceModeData): ManagementLuts | null => {
   return em ? { deployAbove: new Lut(em.deployAboveSPerMJ), superclipBelow: new Lut(em.superclipBelowSPerMJ) } : null;
 };
 
+/**
+ * CPU levers of the AI-lite tier (`VehiclePhysics.aiLitePhysics`; the player's car never reads them). The race A/B
+ * (`scripts/ai/race-ab.ts --a-levers / --b-levers`) turns them off to race the old tier against the new in one tree,
+ * and `scripts/ai/ai-physics-cost.ts` times each.
+ */
+export const AI_LITE_LEVERS = {};
+
 export class VehiclePhysics {
   public static readonly FIXED_DT = 0.002;
   public static readonly SUBSTEPS = 4;
