@@ -2005,8 +2005,12 @@ export class DriveSession {
       : settings.conditions;
     let headlightMode: HeadlightMode = "auto";
     // (a car without headlights, an F1 car, has no beam to build)
-    /** Ultra's shaped, shadowed headlight (the plan's `beams`): one merged spot from the kit */
-    const shapedBeams = () => webgpuKit !== null && planNow?.beams === true;
+    /**
+     * Ultra's shaped, shadowed headlight (the plan's `beams`): one merged spot from the kit, for a session that starts
+     * with it. The rung switches its shadow off and keeps the light (another light would rebuild every lit material)
+     */
+    let beamsSession: boolean | null = null;
+    const shapedBeams = () => beamsSession === true;
     const desiredHeadlightSpots = (): HeadlightSpotCount => {
       const n = carHasHeadlights(carRigCar)
         ? headlightSpotCountFor(getTrackEnv().weather.conditions, settings.graphics.quality, headlightMode === "on")
@@ -2162,6 +2166,16 @@ export class DriveSession {
     // A carried level names the rungs in the order they were taken
     if (startLevel > 0) rungOrder = carriedOrder(settings.graphics.quality, settings.graphics.renderScale, performance.now(), planOpts(settings.graphics));
     const governor = new QualityGovernor(ladderLength(settings.graphics), startLevel);
+    /** `?profile`: a ladder level set from the page (window.__lcQualityLevel), for testing the rungs; null: the governor's */
+    let forcedQualityLevel: number | null = null;
+    if (new URLSearchParams(window.location.search).has("profile")) {
+      (window as unknown as { __lcQualityLevel?: (level: number | null) => string | null }).__lcQualityLevel = (level) => {
+        forcedQualityLevel = level;
+        this.applyGraphics();
+        const g = settings.graphics;
+        return level ? loweredSummary(g.quality, g.renderScale, level, planOpts(g)) : null;
+      };
+    }
     // Carried in from the last session: this one ending without a step leaves the next one rung better again
     if (startLevel > 0) {
       rememberLevel(settings.graphics.quality, settings.graphics.renderScale, startLevel, performance.now(), planOpts(settings.graphics));
@@ -2192,12 +2206,15 @@ export class DriveSession {
       if (disposed) return;
       const g = settings.graphics;
       const opts = planOpts(g);
-      const level = g.autoQuality ? governor.level : 0;
+      const level = forcedQualityLevel ?? (g.autoQuality ? governor.level : 0);
       const plan = level > 0 ? planAt(g.quality, g.renderScale, level, opts) : presetPlan(g.quality, g.renderScale, opts);
       applyGraphicsQuality(renderer, postFx, env, plan);
       planNow = plan;
-      // Ultra's shaped headlight comes and goes with the plan
-      syncHeadlightSpots();
+      // Ultra's shaped headlight: decided by the session's first plan
+      if (beamsSession === null) {
+        beamsSession = webgpuKit !== null && plan.beams === true;
+        syncHeadlightSpots();
+      }
       // Ultra draws High's look in the effects that have no Ultra of their own (the tables below have an Ultra entry)
       const drawn = renderQuality(g.quality);
       venueNight?.setQuality(drawn);
@@ -5549,8 +5566,14 @@ export class DriveSession {
         }
         carHeadlights.setFlash(playerFlashing && !replaying);
         carHeadlights.setEnabled(headlights.player, playerBrakingNow, camera, view.anchor !== null && (!replaying || rp.focusedCarId === "player"));
-        // Ultra's shaped headlight draws its shadow only while it shines
-        if (carHeadlights.shaped) for (const spot of carHeadlights.spotLights) spot.shadow.autoUpdate = spot.intensity > 0;
+        // Ultra's shaped headlight draws its shadow only while it shines, and not once the rung took it
+        if (carHeadlights.shaped) {
+          const shadowed = planNow?.beams === true;
+          for (const spot of carHeadlights.spotLights) {
+            spot.shadow.autoUpdate = shadowed && spot.intensity > 0;
+            spot.shadow.intensity = shadowed ? 1 : 0;
+          }
+        }
         // Its rear lamps light its spray red: dim tail lamps by day, brighter with the lights on and braking
         visualFx.setPlayerLamps((headlights.player ? 1 : 0.3) + (playerBrakingNow ? 0.7 : 0));
         visualFx.setHeadlights(headlights.opponents, camera);

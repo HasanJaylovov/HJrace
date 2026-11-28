@@ -9,8 +9,8 @@ import type { HeadlightSpotParams } from "../car-headlights";
  * nose's middle (the two lamps' light, as Low and Medium have it), so one shadow map draws per frame.
  *
  * The profile is an IES map as three reads one: the angle off the beam's axis (0..180 degrees) across, the turn
- * round the axis (0..360 degrees, from the light's right towards its up) down. The rung builds the player's
- * headlights again with High's two plain spot lights.
+ * round the axis (0..360 degrees, from the light's right towards its up) down. The rung switches the shadow off
+ * (its intensity to 0, its map no longer drawn) and keeps the light.
  */
 
 const TILT = 512;

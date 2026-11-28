@@ -487,7 +487,7 @@ export function createWebGPUPostFx(
     if (history && history.width > 1) history.setSize(1, 1);
   };
   const watchCut = () => {
-    if (!main.traa) {
+    if (!main.traa && !main.meter) {
       lastCam = null;
       return;
     }
@@ -496,7 +496,11 @@ export function createWebGPUPostFx(
     const pos = camPos.setFromMatrixPosition(cam.matrixWorld);
     const quat = camQuat.setFromRotationMatrix(cam.matrixWorld);
     const cut = lastCam !== cam || pos.distanceTo(lastCamPos) > CUT_JUMP_M || quat.angleTo(lastCamQuat) > CUT_TURN_RAD;
-    if ((cut && lastCam !== null) || historyStale) restartHistory(main);
+    if ((cut && lastCam !== null) || historyStale) {
+      restartHistory(main);
+      // the exposure starts from the new picture too
+      meterSnap.value = 1;
+    }
     historyStale = false;
     lastCam = cam;
     lastCamPos.copy(pos);
@@ -639,14 +643,14 @@ export function createWebGPUPostFx(
         main.sizePx = null;
         setChainCamera(main, baseCamera);
         // One picture again: the main chain takes Ultra's TRAA back
-        if (ultra.traa) build(main);
+        if (ultra.traa || ultra.exposure || ultra.lens) build(main);
         sizeScenePasses();
         return;
       }
       const wasOne = views === null;
       views = next;
       // Three screens: the main chain gives up Ultra's TRAA (the side screens' cameras are their own)
-      if (wasOne && ultra.traa) build(main);
+      if (wasOne && (ultra.traa || ultra.exposure || ultra.lens)) build(main);
       if (main.camera !== next[1].camera) setChainCamera(main, next[1].camera);
       for (const [i, viewIndex] of [[0, 0], [1, 2]] as const) {
         let chain = sides[i];
