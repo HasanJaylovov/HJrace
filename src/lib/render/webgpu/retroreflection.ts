@@ -17,20 +17,20 @@ const { abs, cameraPosition, diffuseColor, dot, exp, float, length, materialEmis
 
 /** The lobe's half width (rad): sheeting returns light within a few degrees of the lamp */
 const LOBE_RAD = 0.06;
-/** How much brighter than a white diffuse surface the sheeting returns the light inside its lobe */
-const GAIN = 45;
 
 /**
  * One set of uniform nodes for every patched material, read once a frame from the shared `{ value }` objects (per
  * material `reference` nodes cost a uniform update on every draw of every sign)
  */
-const shared = new WeakMap<object, { on: N; pos: N[]; dir: N[] }>();
+const shared = new WeakMap<object, { on: N; gain: N; knee: N; pos: N[]; dir: N[] }>();
 
-function nodesFor(u: typeof RetroUniforms): { on: N; pos: N[]; dir: N[] } {
+function nodesFor(u: typeof RetroUniforms): { on: N; gain: N; knee: N; pos: N[]; dir: N[] } {
   let n = shared.get(u);
   if (!n) {
     n = {
       on: uniform(0).onFrameUpdate(() => u.uRetroOn.value),
+      gain: uniform(0).onFrameUpdate(() => u.uRetroGain.value / Math.PI),
+      knee: uniform(0).onFrameUpdate(() => u.uRetroKnee.value),
       // The nodes hold the same vectors the CPU side writes in place
       pos: u.uRetroPos.map((p) => uniform(p.value)),
       dir: u.uRetroDir.map((d) => uniform(d.value)),
@@ -64,7 +64,9 @@ registerNodePatch("retroreflect", (material, ...args) => {
         const entrance = sqrt(abs(dot(normalWorld, L)));
         sum = sum.add(fall.mul(spot).mul(lobe).mul(entrance));
       }
-      const term = diffuseColor.rgb.mul(sum.mul(on).mul(GAIN / Math.PI));
+      // Past the knee the return rolls off (k / (1 + k / knee)): bright, and still the sheeting's colour
+      const k = sum.mul(on).mul(nodes.gain);
+      const term = diffuseColor.rgb.mul(k.div(k.div(nodes.knee).add(1.0)));
       const own = (self as unknown as { emissive?: { isColor?: boolean } }).emissive?.isColor ? materialEmissive : vec3(0);
       const prev = (self.emissiveNode as N) ?? own;
       self.emissiveNode = prev.add(term);

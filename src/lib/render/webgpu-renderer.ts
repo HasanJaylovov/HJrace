@@ -1,5 +1,6 @@
 import type * as THREE from "three";
 import { rendererName } from "./gpu-health";
+import { installMrtGuard, watchEmptyOutputs } from "./mrt-guard";
 
 /**
  * The renderer a session asked for in the address:
@@ -168,6 +169,9 @@ export async function prepareWebGPURenderer(
       lostListener?.(lostMessage);
     };
 
+    // A draw into a target without the bound MRT's outputs would build an empty output struct (mrt-guard.ts)
+    installMrtGuard(renderer);
+    watchEmptyOutputs(renderer);
     console.info(`[gpu] ${request === "webgpu" ? "WebGPU" : "WebGPURenderer on WebGL2"}: ${gpuName ?? "unnamed GPU"}${features.length ? ` (${features.join(", ")})` : ""}`);
     return {
       renderer: renderer as unknown as THREE.WebGLRenderer,

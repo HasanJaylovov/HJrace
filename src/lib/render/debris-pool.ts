@@ -8,8 +8,8 @@ import type { DebrisChunk } from "./offtrack-debris";
  * always [0, count)), so only those reach the GPU. Visual only.
  */
 
-/** Chunks alive at once per preset (phones take Low's) */
-export const DEBRIS_BUDGET = { low: 48, medium: 128, high: 256 } as const;
+/** Chunks alive at once per preset (phones their own, the fewest) */
+export const DEBRIS_BUDGET = { phone: 40, low: 64, medium: 128, high: 256 } as const;
 const MAX_DEBRIS = DEBRIS_BUDGET.high;
 
 /** Share of its life over which a chunk shrinks away */

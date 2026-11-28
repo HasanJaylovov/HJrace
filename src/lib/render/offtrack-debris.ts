@@ -136,9 +136,10 @@ export class WheelDebris {
 
   /**
    * Throws this frame's debris off the wheel into `sink`. `wet`: the road's wetness (0..1); `rate`: the preset's
-   * share of the full rates (the GPU expands each spawn further)
+   * share of the full rates (the GPU expands each spawn further); `chunkRate`: its share for the stones and clods,
+   * when that differs (Low keeps a few chunks flying, they are what reads as debris)
    */
-  emit(w: DebrisWheel, dt: number, wet: number, rate: number, sink: DebrisSink): void {
+  emit(w: DebrisWheel, dt: number, wet: number, rate: number, sink: DebrisSink, chunkRate = rate): void {
     const speed = Math.hypot(w.vx, w.vz);
     const code = w.code;
     const loose = code === SURFACE_CODE.gravel || code === SURFACE_CODE.grass;
@@ -161,7 +162,7 @@ export class WheelDebris {
     }
 
     if (code === SURFACE_CODE.gravel) {
-      this.chunks = Math.min(MAX_PER_FRAME, this.chunks + dt * 28 * churn * (1 - 0.3 * (1 - dry)) * rate);
+      this.chunks = Math.min(MAX_PER_FRAME, this.chunks + dt * 28 * churn * (1 - 0.3 * (1 - dry)) * chunkRate);
       for (; this.chunks >= 1; this.chunks--) this.stone(w, speed, wet, sink);
       this.bits = 0;
       this.puffs = Math.min(MAX_PER_FRAME, this.puffs + dt * 22 * dry * Math.min(1.2, churn) * rate);
@@ -171,7 +172,7 @@ export class WheelDebris {
 
     // Grass: clods and blades dry, mud wet
     const wetK = 1 - dry;
-    this.chunks = Math.min(MAX_PER_FRAME, this.chunks + dt * (16 * dry + 26 * wetK) * churn * rate);
+    this.chunks = Math.min(MAX_PER_FRAME, this.chunks + dt * (16 * dry + 26 * wetK) * churn * chunkRate);
     for (; this.chunks >= 1; this.chunks--) {
       if (Math.random() < wetK) this.mud(w, speed, sink);
       else this.clod(w, speed, sink);

@@ -69,17 +69,17 @@ registerNodePatch("grass-blades", (classic, ...args) => {
   const xz = root.xz.add(spread.mul(shown)).add(across.mul(w)).add(lean.mul(out));
   material.positionNode = vec3(xz.x, root.y.add(up), xz.y);
 
-  // Soft lighting: mostly the ground's up, a little of the blade's face; flattened blades face the sky
-  const face = vec3(across.x, 0.0, across.y);
-  const n = varying(normalize(mix(vec3(0.0, 1.0, 0.0), face, float(0.35).mul(float(1.0).sub(flat)))));
-  material.normalNode = normalize(cameraViewMatrix.mul(vec4(n, 0.0)).xyz);
+  // Lit as the ground they stand in: the ground's up for every blade, so the sun, the moon, the sky and the headlights
+  // fall on them as on the verge round them (a blade's own face, lit at a low moon or in a beam, glowed white on one
+  // side and went black on the other)
+  material.normalNode = normalize(cameraViewMatrix.mul(vec4(0.0, 1.0, 0.0, 0.0)).xyz);
 
-  // Colour: the circuit's grass, darker at the root, varied per clump, paler tips, flattened blades show their sheen
+  // Colour: the verge's own, a little darker at the root, varied per clump, paler tips, flattened blades show their sheen
   const base = reference("value", "color", a.colour);
-  const vary = mix(0.8, 1.15, hash(seed.add(3.3)));
-  const tint = mix(vec3(1.0), vec3(1.25, 1.15, 0.7), smoothstep(0.6, 1.0, t).mul(hash(seed.add(6.6)).mul(0.6)));
-  const ao = mix(0.45, 1.0, t);
-  const shade = varying(vary.mul(ao).mul(flat.mul(0.25).add(1.0)));
+  const vary = mix(0.85, 1.12, hash(seed.add(3.3)));
+  const tint = mix(vec3(1.0), vec3(1.15, 1.1, 0.8), smoothstep(0.6, 1.0, t).mul(hash(seed.add(6.6)).mul(0.5)));
+  const ao = mix(0.68, 1.0, t);
+  const shade = varying(vary.mul(ao).mul(flat.mul(0.15).add(1.0)));
   material.colorNode = vec4(base.mul(tint).mul(shade), 1.0);
   return "v1";
 });
