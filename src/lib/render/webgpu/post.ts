@@ -250,7 +250,7 @@ const FOG = { skyM: 1500, g: 0.6, sunScale: 2.2, patchM: 90, patchAmount: 0.45 }
  * Ultra's contact shadows: from each pixel within `farM`, `steps` taps toward the sun out to `reachM`; a tap behind
  * something nearer than `thicknessM` shades the pixel by up to `strength` of the sun's share of the light
  */
-const CONTACT = { steps: 10, reachM: 0.7, thicknessM: 0.3, strength: 0.45, farM: 60 } as const;
+const CONTACT = { steps: 6, reachM: 0.6, thicknessM: 0.3, strength: 0.45, farM: 40 } as const;
 
 /** A procedural lens dirt (soft smudges and specks, denser at the edges), made once */
 let dirtTexture: THREE.CanvasTexture | null = null;
