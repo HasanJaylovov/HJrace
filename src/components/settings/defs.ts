@@ -1,5 +1,7 @@
 import { keyLabel, PAD_PEDALS, pedalsOnTriggers } from "@/lib/input/bindings";
 import { PAD_SENSITIVITY } from "@/lib/input/device-input";
+import { FREE_LOOK_RANGE_MAX, FREE_LOOK_RANGE_MIN, rightStickBusy } from "@/lib/input/free-look";
+import { HELMET_CAM_STRENGTH_MAX, HELMET_CAM_STRENGTH_MIN } from "@/lib/render/head-motion";
 import { MOUSE_PEDAL_DEADZONE_MAX, MOUSE_PEDAL_TRAVEL_MAX, MOUSE_PEDAL_TRAVEL_MIN } from "@/lib/input/mouse-pedals";
 import { isTouchDevice, requestTiltPermission } from "@/lib/input/touch-input";
 import { mobileClassGpu } from "@/lib/vr/headset";
@@ -472,6 +474,41 @@ export const triggerSlip = toggle({
   ...pad("triggerSlipAlwaysOn"),
 });
 
+// ---- Controls > Controller > Look around
+
+/** A pedal on the right stick (the stick pedals, a clutch on it): the stick can't also turn the head */
+const rightStickTaken = (env: SettingsEnv) =>
+  rightStickBusy(env.settings.padTuning.pedalSources) ? rt("freeLook.offStickPedals") : null;
+const lookOff = (env: SettingsEnv) => rightStickTaken(env) ?? (env.settings.padTuning.freeLook ? null : rt("freeLookRange.off"));
+
+export const freeLookRows: RowDef[] = [
+  toggle({
+    id: "freeLook",
+    get label() { return rt("freeLook.label"); },
+    hint: () => rt("freeLook.hint"),
+    off: rightStickTaken,
+    ...pad("freeLook"),
+  }),
+  slider({
+    id: "freeLookRange",
+    get label() { return rt("freeLookRange.label"); },
+    advanced: true,
+    min: FREE_LOOK_RANGE_MIN,
+    max: FREE_LOOK_RANGE_MAX,
+    step: 0.05,
+    mark: 1,
+    format: pct,
+    off: lookOff,
+    ...pad("freeLookRange"),
+  }),
+  toggle({
+    id: "freeLookInvertY",
+    get label() { return rt("freeLookInvertY.label"); },
+    off: lookOff,
+    ...pad("freeLookInvertY"),
+  }),
+];
+
 // ---- Controls > Wheel
 
 export const wheelSteerFilters: RowDef[] = [
@@ -932,6 +969,30 @@ export const headMovement = choice("segmented", {
     { id: "static", label: rt("headMovement.options.static") },
   ],
   ...hud("headMovement"),
+});
+
+/** The helmet cam moves the head on top of the natural neck: with the head locked to the car it does nothing */
+const needsNaturalHead = (env: SettingsEnv) => (env.settings.hud.headMovement === "natural" ? null : rt("helmetCam.offLocked"));
+
+export const helmetCam = toggle({
+  id: "helmetCam",
+  get label() { return rt("helmetCam.label"); },
+  hint: () => rt("helmetCam.hint"),
+  off: needsNaturalHead,
+  ...hud("helmetCam"),
+});
+
+export const helmetCamStrength = slider({
+  id: "helmetCamStrength",
+  get label() { return rt("helmetCamStrength.label"); },
+  advanced: true,
+  min: HELMET_CAM_STRENGTH_MIN,
+  max: HELMET_CAM_STRENGTH_MAX,
+  step: 0.05,
+  mark: 1,
+  format: pct,
+  off: (env) => needsNaturalHead(env) ?? (env.settings.hud.helmetCam ? null : rt("helmetCamStrength.off")),
+  ...hud("helmetCamStrength"),
 });
 
 // ---- Display > Screens

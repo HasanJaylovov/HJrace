@@ -29,7 +29,7 @@ import { Badge } from "@/components/ui/Badge";
 import type { PadButtonName } from "@/components/ui/prompts";
 import { useSettingsEnv } from "@/components/settings/env";
 import { choice, SettingsCard, type RowDef } from "@/components/settings/fields";
-import { controllerFineTuning, triggerRumble, triggerSlip, vibration } from "@/components/settings/defs";
+import { controllerFineTuning, freeLookRows, triggerRumble, triggerSlip, vibration } from "@/components/settings/defs";
 import { DEFAULT_PLAYER_SETTINGS, type DualSenseSettings } from "@/lib/settings/player-settings";
 import { dualSenseHid } from "@/lib/input/webhid-dualsense";
 import { useGamepads } from "../useMenuNav";
@@ -367,6 +367,12 @@ export function ControllerFineTuningCard() {
   );
 }
 
+/** Looking around from the cockpit with the right stick, when no pedal is on it */
+export function FreeLookCard() {
+  const tx = useTranslations("setup.freeLook");
+  return <SettingsCard title={tx("title")} rows={freeLookRows} />;
+}
+
 /** Settings > Controls > Controller, and the controller step of first-run setup */
 export function ControllerSetup() {
   return (
@@ -376,6 +382,7 @@ export function ControllerSetup() {
       <DualSenseCard />
       <GyroSteeringCard />
       <ControllerButtonsCard />
+      <FreeLookCard />
       <ControllerFineTuningCard />
     </>
   );

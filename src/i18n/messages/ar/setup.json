@@ -84,6 +84,9 @@
     "buttonMap": "خريطة الأزرار",
     "hideMap": "إخفاء الخريطة"
   },
+  "freeLook": {
+    "title": "النظر حولك"
+  },
   "fineTuning": {
     "title": "الضبط الدقيق"
   },

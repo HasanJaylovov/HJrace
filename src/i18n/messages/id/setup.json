@@ -84,6 +84,9 @@
     "buttonMap": "Peta tombol",
     "hideMap": "Sembunyikan peta"
   },
+  "freeLook": {
+    "title": "Melihat sekeliling"
+  },
   "fineTuning": {
     "title": "Penyetelan halus"
   },

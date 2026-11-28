@@ -84,6 +84,9 @@
     "buttonMap": "Sơ đồ nút",
     "hideMap": "Ẩn sơ đồ"
   },
+  "freeLook": {
+    "title": "Nhìn quanh"
+  },
   "fineTuning": {
     "title": "Tinh chỉnh"
   },

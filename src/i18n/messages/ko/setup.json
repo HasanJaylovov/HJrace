@@ -84,6 +84,9 @@
     "buttonMap": "버튼 배치도",
     "hideMap": "배치도 숨기기"
   },
+  "freeLook": {
+    "title": "둘러보기"
+  },
   "fineTuning": {
     "title": "세부 조정"
   },

@@ -243,6 +243,18 @@
       "label": "Slittamento sui trigger con ABS/TC attivi",
       "off": "Richiede Vibrazione dei trigger"
     },
+    "freeLook": {
+      "label": "Guarda con lo stick destro",
+      "hint": "Gira la testa nelle visuali dall’abitacolo; rilascia per guardare avanti",
+      "offStickPedals": "Lo stick destro comanda i pedali"
+    },
+    "freeLookRange": {
+      "label": "Ampiezza dello sguardo",
+      "off": "Richiede Guarda con lo stick destro"
+    },
+    "freeLookInvertY": {
+      "label": "Inverti su e giù"
+    },
     "steerDeadzone": {
       "label": "Zona morta centrale"
     },
@@ -482,6 +494,15 @@
         "natural": "Naturale",
         "static": "Bloccato"
       }
+    },
+    "helmetCam": {
+      "label": "Camera casco",
+      "hint": "La testa si muove in frenata, in curva e sui dossi; negli abitacoli aperti vibra anche ad alta velocità. Può dare nausea",
+      "offLocked": "Richiede Movimento della testa Naturale"
+    },
+    "helmetCamStrength": {
+      "label": "Intensità camera casco",
+      "off": "Richiede Camera casco"
     },
     "language": {
       "label": "Lingua",

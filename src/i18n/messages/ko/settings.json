@@ -243,6 +243,18 @@
       "label": "ABS/TC 켜짐 시 트리거 슬립 유지",
       "off": "트리거 진동 필요"
     },
+    "freeLook": {
+      "label": "오른쪽 스틱으로 둘러보기",
+      "hint": "차량 내부 시점에서 고개를 돌립니다. 놓으면 정면을 봅니다",
+      "offStickPedals": "오른쪽 스틱이 페달로 사용 중입니다"
+    },
+    "freeLookRange": {
+      "label": "둘러보기 범위",
+      "off": "오른쪽 스틱으로 둘러보기 필요"
+    },
+    "freeLookInvertY": {
+      "label": "상하 반전"
+    },
     "steerDeadzone": {
       "label": "중앙 데드존"
     },
@@ -482,6 +494,15 @@
         "natural": "자연스럽게",
         "static": "고정"
       }
+    },
+    "helmetCam": {
+      "label": "헬멧 캠",
+      "hint": "제동, 코너링, 요철에 따라 머리가 움직이고, 오픈 콕핏 차량은 고속에서 흔들림도 더해집니다. 멀미를 유발할 수 있습니다",
+      "offLocked": "시선 흔들림 ‘자연스럽게’ 필요"
+    },
+    "helmetCamStrength": {
+      "label": "헬멧 캠 강도",
+      "off": "헬멧 캠 필요"
     },
     "language": {
       "label": "언어",

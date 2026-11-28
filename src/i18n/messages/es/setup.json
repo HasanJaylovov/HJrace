@@ -84,6 +84,9 @@
     "buttonMap": "Mapa de botones",
     "hideMap": "Ocultar mapa"
   },
+  "freeLook": {
+    "title": "Mirar alrededor"
+  },
   "fineTuning": {
     "title": "Ajuste fino"
   },

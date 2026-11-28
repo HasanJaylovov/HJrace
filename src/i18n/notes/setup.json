@@ -59,6 +59,7 @@
   "padButtons.hint": "A slot is one of the binding buttons in the list. Gear up and Gear down are action names in the list.",
   "padButtons.buttonMap": "Button: shows a drawing of the controller with what every button does.",
   "padButtons.hideMap": "Button: hides the controller drawing again.",
+  "freeLook.title": "Card title: looking around from inside the car with the controller's right stick.",
   "fineTuning.title": "Card title: advanced controller settings (dead zones, curves).",
   "tuning.stickResponse": "Title of a small graph: how stick movement turns into steering.",
   "tuning.stickResponseCurve": "Screen-reader name of that graph.",

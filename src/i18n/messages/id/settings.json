@@ -243,6 +243,18 @@
       "label": "Selip pemicu saat ABS/TC aktif",
       "off": "Memerlukan Getaran pemicu"
     },
+    "freeLook": {
+      "label": "Melihat dengan stik kanan",
+      "hint": "Memutar kepalamu di tampilan dalam mobil; lepaskan untuk melihat ke depan",
+      "offStickPedals": "Stik kanan dipakai untuk pedal"
+    },
+    "freeLookRange": {
+      "label": "Jangkauan pandangan",
+      "off": "Memerlukan Melihat dengan stik kanan"
+    },
+    "freeLookInvertY": {
+      "label": "Balik arah atas dan bawah"
+    },
     "steerDeadzone": {
       "label": "Zona mati tengah"
     },
@@ -482,6 +494,15 @@
         "natural": "Alami",
         "static": "Terkunci"
       }
+    },
+    "helmetCam": {
+      "label": "Kamera helm",
+      "hint": "Kepala bergerak saat mengerem, menikung, dan melewati gundukan; di kokpit terbuka juga bergetar di kecepatan tinggi. Bisa membuat mual",
+      "offLocked": "Memerlukan Gerakan kepala Alami"
+    },
+    "helmetCamStrength": {
+      "label": "Kekuatan kamera helm",
+      "off": "Memerlukan Kamera helm"
     },
     "language": {
       "label": "Bahasa",

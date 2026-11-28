@@ -243,6 +243,18 @@
       "label": "開啟 ABS/TC 時保留扳機打滑回饋",
       "off": "需要開啟「扳機震動」"
     },
+    "freeLook": {
+      "label": "右搖桿環顧",
+      "hint": "在車內視角轉動頭部；放開即回到正前方",
+      "offStickPedals": "右搖桿已用於踏板"
+    },
+    "freeLookRange": {
+      "label": "環顧幅度",
+      "off": "需要開啟「右搖桿環顧」"
+    },
+    "freeLookInvertY": {
+      "label": "反轉上下"
+    },
     "steerDeadzone": {
       "label": "中央死區"
     },
@@ -482,6 +494,15 @@
         "natural": "自然",
         "static": "鎖定"
       }
+    },
+    "helmetCam": {
+      "label": "頭盔視角",
+      "hint": "頭部會隨煞車、過彎與顛簸晃動；開放式座艙在高速時還會震動。可能引起暈眩",
+      "offLocked": "需要將「頭部動態」設為「自然」"
+    },
+    "helmetCamStrength": {
+      "label": "頭盔視角強度",
+      "off": "需要開啟「頭盔視角」"
     },
     "language": {
       "label": "語言",

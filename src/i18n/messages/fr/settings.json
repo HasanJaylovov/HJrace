@@ -243,6 +243,18 @@
       "label": "Patinage aux gâchettes avec ABS/TC actifs",
       "off": "Nécessite Vibration des gâchettes"
     },
+    "freeLook": {
+      "label": "Regard au stick droit",
+      "hint": "Tourne la tête dans les vues intérieures. Relâchez pour regarder devant",
+      "offStickPedals": "Le stick droit commande les pédales"
+    },
+    "freeLookRange": {
+      "label": "Amplitude du regard",
+      "off": "Nécessite Regard au stick droit"
+    },
+    "freeLookInvertY": {
+      "label": "Inverser haut et bas"
+    },
     "steerDeadzone": {
       "label": "Zone morte centrale"
     },
@@ -482,6 +494,15 @@
         "natural": "Naturel",
         "static": "Verrouillé"
       }
+    },
+    "helmetCam": {
+      "label": "Caméra casque",
+      "hint": "La tête bouge au freinage, en virage et sur les bosses. Dans un cockpit ouvert, elle tremble aussi à haute vitesse. Peut donner le mal des transports",
+      "offLocked": "Nécessite Mouvement de tête Naturel"
+    },
+    "helmetCamStrength": {
+      "label": "Intensité de la caméra casque",
+      "off": "Nécessite Caméra casque"
     },
     "language": {
       "label": "Langue",
