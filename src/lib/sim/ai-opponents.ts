@@ -1878,6 +1878,12 @@ export class AiOpponentField implements AiRace {
         this.stepPit(car, dt);
         continue;
       }
+      // The physics' detail by the distance from the player (a spectated field, with no player to watch, keeps all near)
+      if (sim.aiPlayerGap) {
+        const L = this.track.totalLengthM;
+        const ds = (((sim.sMeters - this.player.sMeters) % L) + 1.5 * L) % L - 0.5 * L;
+        sim.aiPlayerGap(this.spectate ? 0 : Math.abs(ds));
+      }
       const ctl = car.control as AiCarControl;
       const wasSpinning = ctl.mode === 'spinning';
       const wasDriving = ctl.mode === 'racing' || ctl.mode === 'rejoining';

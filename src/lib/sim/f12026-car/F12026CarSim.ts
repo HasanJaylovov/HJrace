@@ -1386,6 +1386,10 @@ export class F12026CarSim implements SimulatorCar {
   public aiLineBiasM = 0;
   /** Speed cap for AI traffic when following another car (m/s) */
   public aiSpeedCapMs = Infinity;
+
+  aiPlayerGap(gapM: number): void {
+    this.vehicle.setAiPlayerGap(gapM);
+  }
   /** The plan's top speed is no limit (`SimulatorCar.aiTopSpeedOpen`) */
   public aiTopSpeedOpen = false;
   /**
