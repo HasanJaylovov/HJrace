@@ -127,8 +127,32 @@ function vergeMaterial(hit: THREE.Intersection): THREE.MeshStandardMaterial | nu
   const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
   const mat = (hit.face && Array.isArray(mesh.material) ? mats[hit.face.materialIndex] : mats[0]) as THREE.MeshStandardMaterial | undefined;
   if (!mat?.isMeshStandardMaterial || !mat.visible || mat.transparent || mat.metalness > 0.5) return null;
+  if (/paint|line|marking/i.test(mat.name)) return null;
   const kind = surfaceKindForName(mat.name);
   return kind === null || kind === "grass" ? mat : null;
+}
+
+/** Hits on one verge material: how many, their uvs, and the sum of their vertex colours (over `tinted` of them) */
+interface VergeVotes {
+  n: number;
+  uvs: THREE.Vector2[];
+  tint: THREE.Color;
+  tinted: number;
+}
+
+/** Adds the vertex colour at a ray's hit to `sum` when its material draws vertex colours; false when it does not */
+function addVertexColour(hit: THREE.Intersection, sum: THREE.Color): boolean {
+  const mesh = hit.object as THREE.Mesh;
+  const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+  const mat = hit.face && Array.isArray(mesh.material) ? mats[hit.face.materialIndex] : mats[0];
+  const col = mesh.geometry.getAttribute("color") as THREE.BufferAttribute | undefined;
+  if (!mat?.vertexColors || !col || !hit.face || !hit.barycoord) return false;
+  const { a, b, c } = hit.face;
+  const w = hit.barycoord;
+  sum.r += col.getX(a) * w.x + col.getX(b) * w.y + col.getX(c) * w.z;
+  sum.g += col.getY(a) * w.x + col.getY(b) * w.y + col.getY(c) * w.z;
+  sum.b += col.getZ(a) * w.x + col.getZ(b) * w.y + col.getZ(c) * w.z;
+  return true;
 }
 
 /** A seeded random number (mulberry32) */
@@ -179,6 +203,8 @@ export class GrassEdge {
   private readonly slots: Slot[] = [];
   private readonly material: THREE.MeshStandardMaterial;
   private readonly colour = { value: DEFAULT_GRASS.clone() };
+  /** Where the blades' colour came from (`?profile` checks): the material, its hits, and how many were tinted */
+  colourFrom = "default";
   /** The verge's texture and colour while its mean waits for the GPU (`measureColour`) */
   private pendingMap: { map: THREE.Texture; colour: THREE.Color; uvs: THREE.Vector2[] } | null = null;
   private enabled = false;
@@ -241,7 +267,7 @@ export class GrassEdge {
    * material's.
    */
   takeColourFrom(root: THREE.Object3D): void {
-    const votes = new Map<THREE.MeshStandardMaterial, THREE.Vector2[]>();
+    const votes = new Map<THREE.MeshStandardMaterial, VergeVotes>();
     const s = this.track.samples;
     const ray = new THREE.Raycaster();
     const down = new THREE.Vector3(0, -1, 0);
@@ -264,13 +290,15 @@ export class GrassEdge {
         const hit = hits.find((h) => Math.abs(h.point.y - ground) < 1 && vergeMaterial(h) !== null);
         const mat = hit ? vergeMaterial(hit) : null;
         if (!hit || !mat) continue;
-        const uvs = votes.get(mat) ?? [];
-        if (hit.uv) uvs.push(hit.uv.clone());
-        votes.set(mat, uvs);
+        const v = votes.get(mat) ?? { n: 0, uvs: [], tint: new THREE.Color(0, 0, 0), tinted: 0 };
+        v.n++;
+        if (hit.uv) v.uvs.push(hit.uv.clone());
+        if (addVertexColour(hit, v.tint)) v.tinted++;
+        votes.set(mat, v);
       }
     }
     let picked: THREE.MeshStandardMaterial | null = null;
-    for (const [mat, uvs] of votes) if (!picked || uvs.length > (votes.get(picked)?.length ?? 0)) picked = mat;
+    for (const [mat, v] of votes) if (!picked || v.n > (votes.get(picked)?.n ?? 0)) picked = mat;
     if (!picked) {
       root.traverse((obj) => {
         const mesh = obj as THREE.Mesh;
@@ -285,10 +313,15 @@ export class GrassEdge {
     if (!mat) return;
     // The blades shine as the ground does (they take its up as their normal too)
     this.material.roughness = mat.roughness;
+    // Its colour, tinted by the ground's vertex colours where the rays met it (a grey texture coloured per vertex)
+    const v = votes.get(mat);
+    this.colourFrom = `${mat.name || "unnamed"}: ${v ? `${v.n} hits, ${v.tinted} tinted` : "by name"}`;
+    const colour = mat.color.clone();
+    if (v && v.tinted > 0) colour.multiply(v.tint.multiplyScalar(1 / v.tinted));
     const mean = mat.map ? textureMean(mat.map) : null;
-    if (!mat.map || mean) this.setColour(mean ? mat.color.clone().multiply(mean) : mat.color);
-    const uvs = (votes.get(mat) ?? []).slice(0, MAX_VERGE_SAMPLES);
-    if (mat.map && uvs.length > 0) this.pendingMap = { map: mat.map, colour: mat.color.clone(), uvs };
+    if (!mat.map || mean) this.setColour(mean ? colour.clone().multiply(mean) : colour);
+    const uvs = (v?.uvs ?? []).slice(0, MAX_VERGE_SAMPLES);
+    if (mat.map && uvs.length > 0) this.pendingMap = { map: mat.map, colour, uvs };
   }
 
   /**
