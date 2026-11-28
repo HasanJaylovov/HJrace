@@ -307,7 +307,8 @@
     "board": "開啟／關閉圈速榜",
     "headlights": "開啟／關閉頭燈",
     "headlightFlash": "閃爍頭燈（按住）",
-    "pitLimiter": "維修區限速器"
+    "pitLimiter": "維修區限速器",
+    "tearOff": "撕下護目鏡保護膜"
   },
   "padActions": {
     "shiftUp": "升檔",
@@ -333,7 +334,8 @@
     "board": "開啟／關閉圈速榜",
     "headlights": "頭燈（輕按：閃燈，長按：開／關）",
     "headlightFlash": "閃爍頭燈（按住）",
-    "pitLimiter": "維修區限速器"
+    "pitLimiter": "維修區限速器",
+    "tearOff": "撕下護目鏡保護膜"
   },
   "pedals": {
     "throttle": "油門",

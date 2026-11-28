@@ -7,6 +7,7 @@
  */
 import * as THREE from "three";
 import {
+  ChassisMotion,
   DropletField,
   findModelWiper,
   findSideGlass,
@@ -288,6 +289,43 @@ console.log("\n== Cost");
     "a frame of High's drops, blade and wetness costs well under a millisecond",
     ms < budgetMs,
     `${ms.toFixed(3)} ms per frame (fastest of ${BATCHES} batches, budget ${budgetMs} ms), ${f.count} drops`
+  );
+}
+
+// The acceleration the drops feel is the car's real one at any frame rate, cornering included
+{
+  const felt = (hz: number, pose: (t: number, m: THREE.Matrix4) => void): THREE.Vector3 => {
+    const cm = new ChassisMotion();
+    const m = new THREE.Matrix4();
+    const dt = 1 / hz;
+    for (let t = 0; t <= 3; t += dt) {
+      pose(t, m);
+      cm.update(m, dt);
+    }
+    return cm.acceleration.clone();
+  };
+  // Straight ahead (+z, the chassis' forward), braking from 60 m/s at 12 m/s²
+  const braking = (t: number, m: THREE.Matrix4) => m.makeTranslation(0, 0, 60 * t - 6 * t * t);
+  const brake = [30, 60, 144].map((hz) => felt(hz, braking).z);
+  check(
+    "braking feels the same at 30, 60 and 144 fps (the real deceleration)",
+    brake.every((a) => Math.abs(a + 12) < 1.2),
+    brake.map((a) => a.toFixed(2)).join(" / ") + " m/s²"
+  );
+  // A steady left-hand corner (turning about +y from +z towards +x), 30 m/s on a 100 m radius: 9 m/s² towards the centre
+  const R = 100;
+  const V = 30;
+  const q = new THREE.Quaternion();
+  const corner = (t: number, m: THREE.Matrix4) => {
+    const th = (V / R) * t;
+    q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), th);
+    m.compose(new THREE.Vector3(R - R * Math.cos(th), 0, R * Math.sin(th)), q, new THREE.Vector3(1, 1, 1));
+  };
+  const lat = [30, 60, 144].map((hz) => felt(hz, corner));
+  check(
+    "a steady corner is felt sideways, towards the corner's centre, at any frame rate",
+    lat.every((a) => Math.abs(a.x - (V * V) / R) < 1 && Math.abs(a.z) < 1),
+    lat.map((a) => `x ${a.x.toFixed(2)} z ${a.z.toFixed(2)}`).join(" / ")
   );
 }
 

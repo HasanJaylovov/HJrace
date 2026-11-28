@@ -3,6 +3,8 @@ import {
   abs,
   attribute,
   anisotropyB,
+  cameraViewMatrix,
+  normalViewGeometry,
   anisotropyT,
   cross,
   dFdx,
@@ -48,7 +50,7 @@ import { hookStep, perBuild, wrapModel, type LightingModelLike } from "./materia
 import type { F, V3, V4 } from "./world-noise";
 
 /*
- * car-surface.ts on WebGPU: the same dirt, paint flake, orange peel and glass Fresnel, from the same values. The car's
+ * car-surface.ts on WebGPU: the same dirt, water, paint flake, orange peel and glass Fresnel, from the same values. The car's
  * dirt and ground plane are read per draw from the drawn object (`valuesOf`), so the cars of one model share their
  * material and their build.
  */
@@ -107,12 +109,46 @@ function perturbNormal(n: V3, height: F): V3 {
 interface BuildState {
   objM: V3;
   dirt: F;
+  /** The water: wetness, its film share, and the beads' and rivulets' height (m) */
+  wet: F;
+  film: F;
+  wetH: F;
   flakeN?: V3;
   flakeAmt?: F;
   flakeTint?: V3;
 }
 
 const builds = perBuild<BuildState>();
+
+/** car-surface.ts' lcBead: one shallow cap per cell of a lattice in the part's frame */
+function bead(p: V3, cell: number, cover: F, salt: number): F {
+  const id = floor(p.div(cell)).toVar() as unknown as V3;
+  const h = hash33(id.add(salt) as unknown as V3);
+  const r = float(cell).mul(h.y.mul(0.2).add(0.18)).toVar();
+  const c = id.add(0.5).add(hash33(id.add(salt + 7.1) as unknown as V3).sub(0.5).mul(float(1.0).sub(r.mul(2.0 / cell)))).mul(cell);
+  const d = p.sub(c);
+  const d2 = dot(d, d).div(r.mul(r)).toVar();
+  return select(h.x.lessThan(cover).and(d2.lessThan(1.0)), r.mul(0.6).mul(float(1.0).sub(d2)), float(0.0)) as unknown as F;
+}
+
+/** car-surface.ts' lcRivulet: u across the side (m), v the height above the car's ground (m) */
+function rivulet(u: F, v: F, cover: F): F {
+  const cellU = 0.009;
+  const col = floor(u.div(cellU)).toVar();
+  const h = hash33(vec3(col, 3.7, 11.1) as unknown as V3);
+  const cellV = h.z.mul(0.1).add(0.05);
+  const vv = v.div(cellV).add(h.y).toVar();
+  const k = hash33(vec3(col, floor(vv), 5.3) as unknown as V3).toVar() as unknown as V3;
+  const t = fract(vv);
+  const w = mix(float(0.06), float(0.22), smoothstep(0.95, 0.15, t)).mul(k.y.mul(0.6).add(0.7)).mul(cellU).toVar();
+  const x = fract(u.div(cellU)).sub(0.5).sub(k.z.sub(0.5).mul(0.4)).mul(cellU);
+  const a = x.div(w).toVar();
+  return select(
+    k.x.lessThan(cover).and(abs(a).lessThan(1.0)),
+    w.mul(0.5).mul(float(1.0).sub(a.mul(a))).mul(smoothstep(0.98, 0.9, t)),
+    float(0.0)
+  ) as unknown as F;
+}
 
 /** A draw of the AI field's instanced pool: an InstancedMesh carrying the pool's per-instance attributes */
 export function isPooled(builder: THREE.NodeBuilder): boolean {
@@ -143,19 +179,26 @@ export function poolVaryings(builder: THREE.NodeBuilder): PoolVaryings {
   let v = poolVars.get(builder);
   if (v) return v;
   const g = (builder as unknown as { geometry: THREE.BufferGeometry }).geometry;
-  const grime = attribute("aLcGrime", "vec4") as unknown as { x: F; y: F };
+  const grime = attribute("aLcGrime", "vec4") as unknown as { x: F; y: F; z: F; w: F };
   const plane = attribute("aLcGrimePlane", "vec4") as unknown as { xyz: V3; w: F };
   const fin = (g.getAttribute("aLcFinish") ? attribute("aLcFinish", "vec2") : vec2(0.0, 0.0)) as unknown as { x: F; y: F };
   const sc = (g.getAttribute("aLcPoolSc") ? attribute("aLcPoolSc", "float") : float(0.0)) as unknown as F;
   const h = dot(plane.xyz, positionWorld as unknown as V3).add(plane.w);
   v = {
-    car: varying(vec4(grime.x, h, fin.x, fin.y), "vLcPoolCar") as unknown as V4,
+    // x: dirt (10 bits), wetness and speed share (5 bits each), packed (car-surface stateFor unpacks it)
+    car: varying(vec4(packWet(grime.x, grime.z, grime.w), h, fin.x, fin.y), "vLcPoolCar") as unknown as V4,
     lamp: varying(vec4(attribute("aLcLamp", "vec3") as unknown as V3, sc), "vLcPoolLamp") as unknown as V4,
     tile: g.getAttribute("aLcLivTile") ? (varying(attribute("aLcLivTile", "vec4"), "vLcPoolTile") as unknown as V4) : null,
     scale: grime.y,
   };
   poolVars.set(builder, v);
   return v;
+}
+
+/** Dirt, wetness and speed share (0-1 each) as one float: 10, 5 and 5 bits */
+function packWet(dirt: F, wet: F, speed: F): F {
+  const q = (v: F, n: number) => floor(saturate(v).mul(n).add(0.5));
+  return q(dirt, 1023).mul(1024.0).add(q(wet, 31).mul(32.0)).add(q(speed, 31)) as unknown as F;
 }
 
 /** A packed pair's halves (opponent-instanced-pool.ts packPair): x the high, y the low, each 0-1 */
@@ -199,12 +242,36 @@ registerNodePatch("car-surface", (material, ...args) => {
       const objM = (pv
         ? varying((positionGeometry as unknown as V3).mul(pv.scale), "vLcSurfObj")
         : varying(positionLocal.mul(scaleU as unknown as F), "vLcSurfObj")) as unknown as V3;
-      const amount = pv ? pv.car.x : grime.x;
+      // The pool packs dirt (10 bits) with wetness and speed share (5 bits each) in one varying (poolVaryings)
+      const packed = pv ? floor(pv.car.x.add(0.5)).toVar() : null;
+      const low = packed ? packed.sub(floor(packed.div(1024.0)).mul(1024.0)).toVar() : null;
+      const amount = packed ? floor(packed.div(1024.0)).div(1023.0) : grime.x;
+      const wet = (low ? floor(low.div(32.0)).div(31.0) : (grimeU as unknown as { z: F }).z).toVar() as unknown as F;
+      const speed = (low ? low.sub(floor(low.div(32.0)).mul(32.0)).div(31.0) : grime.w) as unknown as F;
       const h = pv ? pv.car.y : dot(plane.xyz, positionWorld as unknown as V3).add(plane.w);
       const cover = amount.mul(float(1.0).sub(smoothstep(0.06, 0.62, h)));
       const n = valueNoise3(objM.mul(7.0) as unknown as V3).mul(0.65).add(valueNoise3(objM.mul(23.0) as unknown as V3).mul(0.35));
       const dirt = select(amount.greaterThan(0.0), smoothstep(0.0, 0.35, cover.mul(1.3).sub(n.mul(0.6))).mul(0.9), float(0.0)).toVar() as unknown as F;
-      s = { objM, dirt };
+      // The water (car-surface.ts WET_GLSL): beads on the upward panels, rivulets down the sides, a rippled sheet at speed
+      const up = pv ? vec3(0.0, 1.0, 0.0) : plane.xyz;
+      const nW = normalize(vec4(normalViewGeometry as unknown as V3, 0.0).mul(cameraViewMatrix).xyz);
+      const upness = dot(nW, up as unknown as V3).toVar();
+      const flat = smoothstep(0.3, 0.75, upness);
+      const sideOn = float(1.0).sub(smoothstep(0.2, 0.6, abs(upness)));
+      const air = smoothstep(0.3, 0.8, speed);
+      const fw = fwidth(objM);
+      const near = float(1.0).sub(smoothstep(0.0025, 0.007, max(fw.x, max(fw.y, fw.z)))).toVar();
+      const wetCover = smoothstep(0.15, 0.7, wet).mul(float(1.0).sub(air.mul(0.75))).toVar() as unknown as F;
+      const b = max(bead(objM, 0.014, wetCover.mul(0.75) as unknown as F, 0.0), bead(objM.add(0.0031) as unknown as V3, 0.0065, wetCover.mul(0.6) as unknown as F, 17.0));
+      const riv = rivulet(objM.x.add(objM.y).add(objM.z) as unknown as F, h as unknown as F, wetCover.mul(0.7) as unknown as F);
+      const sheet = air.mul(wet).mul(flat).mul(valueNoise3(objM.mul(45.0) as unknown as V3)).mul(0.00025);
+      const wetH = select(
+        wet.greaterThan(0.0),
+        flat.mul(b).add(sideOn.mul(max(riv, b.mul(0.5)))).add(sheet).mul(near),
+        float(0.0)
+      ).toVar() as unknown as F;
+      const film = wet.mul(select(upness.greaterThan(-0.4), float(1.0), float(0.5))).toVar() as unknown as F;
+      s = { objM, dirt, wet, film, wetH };
       builds.set(self, s);
     }
     return s;
@@ -215,6 +282,9 @@ registerNodePatch("car-surface", (material, ...args) => {
       if (!on()) return;
       const s = stateFor(self, builder);
       diffuseColor.assign(vec4(mix(diffuseColor.rgb, vec3(0.16, 0.13, 0.095), s.dirt.mul(0.85)), diffuseColor.a));
+      // Wet: darker where the surface is not metal (the metalness is set in the next step: the material's own here)
+      const metal = (self.metalnessNode ? float(self.metalnessNode as F) : materialMetalness) as F;
+      diffuseColor.rgb.mulAssign(float(1.0).sub(s.film.mul(0.22).mul(float(1.0).sub(metal))));
       if (a.kind === "paint") {
         // Flakes in cells about a pixel across (never under 0.25 mm), fixed to the body
         const foot = max(max(fwidth(s.objM.x), fwidth(s.objM.y)), fwidth(s.objM.z));
@@ -240,7 +310,9 @@ registerNodePatch("car-surface", (material, ...args) => {
       const s = stateFor(self, builder);
       const rough = (self.roughnessNode ? float(self.roughnessNode as F) : materialRoughness) as F;
       const metal = (self.metalnessNode ? float(self.metalnessNode as F) : materialMetalness) as F;
-      self.roughnessNode = mix(rough, 0.92, s.dirt);
+      const dirtRough = mix(rough, 0.92, s.dirt);
+      // Water is glossy: the film over everything, the beads glossier still
+      self.roughnessNode = mix(dirtRough, 0.05, max(s.film.mul(0.75), step(1e-6, s.wetH).mul(s.wet)));
       self.metalnessNode = metal.mul(float(1.0).sub(s.dirt));
       const phys = self as unknown as { isMeshPhysicalNodeMaterial?: boolean; clearcoat: number; clearcoatNode: unknown; clearcoatNormalNode: unknown };
       if (phys.isMeshPhysicalNodeMaterial && phys.clearcoat > 0) {
@@ -255,6 +327,14 @@ registerNodePatch("car-surface", (material, ...args) => {
           phys.clearcoatNormalNode = perturbNormal(normalView as unknown as V3, peel);
         }
       }
+    },
+  });
+  // The beads' and rivulets' height bends the normal (and through it the coat's, which reads the normal)
+  hookStep(material, "setupNormal", {
+    after: (self, result, builder) => {
+      if (!on()) return result;
+      const s = stateFor(self, builder);
+      return perturbNormal(result as V3, s.wetH);
     },
   });
   hookStep(material, "setupVariants", {

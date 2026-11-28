@@ -8,6 +8,9 @@ import type { ShaderPatch } from "./shader-patch";
  * - Dirt: the lower body and the wheels gather dust and grass stains while the car runs off the road, patchy, heaviest
  *   nearest the ground, and rain washes it off over a minute or two. The player's car takes it from the simulated tyre
  *   dirt (telemetry `tireDirtyLevel`); an AI car from the surface under each wheel (field frame: 2 run-off, 3 grass).
+ * - Water: in the rain every car gets wet within seconds and dries over minutes once it stops (faster at speed). Wet
+ *   bodywork is glossier, with beads standing on the upward panels at low speed (their caps bend the reflections),
+ *   rivulets running down the sides, and at speed the air takes the beads and leaves a rippled sheet.
  * - Paint (materials `applyPaintFinish` tagged, paint-finish.ts): metal flake, a fine sparkle of the sun and lamps
  *   off single flakes that changes with the view, and orange peel, a faint ripple in the clear coat's reflection seen
  *   up close. Both fade out where a pixel covers more than they hold, so they do not shimmer.
@@ -41,6 +44,13 @@ const DIRT_GAIN = 0.09;
  * level): it does not reach the bodywork. Above it the car has been on grass, gravel or run-off.
  */
 const TYRE_DIRT_ON_LINE = 0.3;
+/** Seconds for heavy rain to wet a car about two thirds through (lighter rain: longer) */
+const WET_S = 4;
+/** Seconds a wet car standing still takes to dry once the rain stops; the air dries it faster (WET_DRY_AIR_MS) */
+const DRY_S = 240;
+const WET_DRY_AIR_MS = 15;
+/** Speed at which the air has taken the beads and left a sheet (m/s) */
+const SPEED_SHEET_MS = 50;
 /** How fast an AI car's estimated tyre dirt follows the share of its wheels off the road (1/s) */
 const AI_TYRE_DIRT_RISE = 0.8;
 /** And how it cleans on the road, per metre rolled (the sim's own tyres: ac-tyre.ts DIRT_CLEAN_PER_M) */
@@ -48,7 +58,7 @@ const AI_TYRE_DIRT_CLEAN_PER_M = 1 / 350;
 
 /** Per-car state: what it has gathered, and where its ground is */
 interface CarSurfaceState {
-  /** x body dirt 0-1 (y, z, w spare) */
+  /** x body dirt 0-1, z wetness 0-1, w speed share (speed / SPEED_SHEET_MS, 0-1); y spare (the pool's part scale) */
   grime: THREE.Vector4;
   /** The car's ground plane (world): up xyz, offset w; height above it = dot(up, p) + w */
   plane: THREE.Vector4;
@@ -143,6 +153,79 @@ float lcValueNoise( vec3 p ) {
 }
 `;
 
+/**
+ * Water on the bodywork: one bead (a shallow cap) per cell of a lattice in the part's own frame, so the beads ride with
+ * the car; rivulets on the sides in a lattice drawn out down the car's height; their height bends the normal (and the
+ * coat's) and the water is glossy
+ */
+const WET_COMMON_GLSL = /* glsl */ `
+float lcBead( vec3 p, float cell, float cover, float salt ) {
+	vec3 id = floor( p / cell );
+	vec3 h = lcHash33( id + salt );
+	float r = cell * ( 0.18 + 0.2 * h.y );
+	vec3 c = ( id + 0.5 + ( lcHash33( id + salt + 7.1 ) - 0.5 ) * ( 1.0 - 2.0 * r / cell ) ) * cell;
+	vec3 d = p - c;
+	float d2 = dot( d, d ) / ( r * r );
+	return h.x < cover && d2 < 1.0 ? r * 0.6 * ( 1.0 - d2 ) : 0.0;
+}
+// A rivulet down a side: u across it (m), v its height above the car's ground (m)
+float lcRivulet( float u, float v, float cover ) {
+	float cellU = 0.009;
+	float col = floor( u / cellU );
+	vec3 h = lcHash33( vec3( col, 3.7, 11.1 ) );
+	float cellV = 0.05 + 0.1 * h.z;
+	float vv = v / cellV + h.y;
+	vec3 k = lcHash33( vec3( col, floor( vv ), 5.3 ) );
+	float t = fract( vv );
+	// Narrow at its top, a bead at its foot
+	float w = cellU * mix( 0.06, 0.22, smoothstep( 0.95, 0.15, t ) ) * ( 0.7 + 0.6 * k.y );
+	float x = ( fract( u / cellU ) - 0.5 - ( k.z - 0.5 ) * 0.4 ) * cellU;
+	float a = x / w;
+	return k.x < cover && abs( a ) < 1.0 ? w * 0.5 * ( 1.0 - a * a ) * smoothstep( 0.98, 0.9, t ) : 0.0;
+}
+vec3 lcWetPerturb( vec3 eyePos, vec3 n, vec2 dH, float faceDir ) {
+	vec3 dPdx = dFdx( eyePos );
+	vec3 dPdy = dFdy( eyePos );
+	vec3 R1 = cross( dPdy, n );
+	vec3 R2 = cross( n, dPdx );
+	float det = dot( dPdx, R1 ) * faceDir;
+	vec3 grad = sign( det ) * ( dH.x * R1 + dH.y * R2 );
+	vec3 bumped = abs( det ) * n - grad;
+	return dot( bumped, bumped ) > 1e-30 ? normalize( bumped ) : n;
+}
+`;
+
+/** The water, on the normals and roughness before the lights read them (vLcGrime: z wetness, w speed share) */
+const WET_GLSL = /* glsl */ `
+	if ( vLcGrime.z > 0.0 ) {
+		float lcWet = vLcGrime.z;
+		vec3 lcNw = inverseTransformDirection( normal, viewMatrix );
+		float lcUp = dot( lcNw, vLcGrimePlane.xyz );
+		float lcFlat = smoothstep( 0.3, 0.75, lcUp );
+		float lcSide = 1.0 - smoothstep( 0.2, 0.6, abs( lcUp ) );
+		float lcAir = smoothstep( 0.3, 0.8, vLcGrime.w );
+		// Beads where a pixel still sees them (a few mm); further off only the gloss
+		vec3 lcFw = fwidth( vLcSurfObj );
+		float lcNear = 1.0 - smoothstep( 0.0025, 0.007, max( lcFw.x, max( lcFw.y, lcFw.z ) ) );
+		float lcCover = smoothstep( 0.15, 0.7, lcWet ) * ( 1.0 - 0.75 * lcAir );
+		float lcB = max( lcBead( vLcSurfObj, 0.014, lcCover * 0.75, 0.0 ), lcBead( vLcSurfObj + 0.0031, 0.0065, lcCover * 0.6, 17.0 ) );
+		float lcHt = dot( vLcGrimePlane.xyz, vLcSurfWorld ) + vLcGrimePlane.w;
+		float lcR = lcRivulet( vLcSurfObj.x + vLcSurfObj.y + vLcSurfObj.z, lcHt, lcCover * 0.7 );
+		float lcH = ( lcFlat * lcB + lcSide * max( lcR, lcB * 0.5 ) ) * lcNear;
+		// At speed: a sheet the air ripples
+		lcH += lcAir * lcWet * lcFlat * lcValueNoise( vLcSurfObj * 45.0 ) * 0.00025 * lcNear;
+		vec2 lcDH = vec2( dFdx( lcH ), dFdy( lcH ) );
+		normal = lcWetPerturb( - vViewPosition, normal, lcDH, faceDirection );
+		#ifdef USE_CLEARCOAT
+			clearcoatNormal = lcWetPerturb( - vViewPosition, clearcoatNormal, lcDH, faceDirection );
+		#endif
+		float lcFilm = lcWet * ( lcUp > -0.4 ? 1.0 : 0.5 );
+		roughnessFactor = mix( roughnessFactor, 0.05, max( lcFilm * 0.75, step( 1e-6, lcH ) * lcWet ) );
+		diffuseColor.rgb *= 1.0 - 0.22 * lcFilm * ( 1.0 - metalnessFactor );
+	}
+#include <lights_physical_fragment>`;
+
+
 const VERTEX: readonly ShaderPatch[] = [
   [
     "#include <common>",
@@ -166,7 +249,7 @@ attribute vec4 aLcGrimePlane;
 		// field's instanced pool (opponent-instanced-pool.ts) brings each instance's car's dirt and the part's scale
 		#ifdef USE_INSTANCING
 			vLcSurfObj = transformed * aLcGrime.y;
-			vLcGrime = vec4( aLcGrime.x, 0.0, 0.0, 0.0 );
+			vLcGrime = vec4( aLcGrime.x, 0.0, aLcGrime.z, aLcGrime.w );
 			vLcGrimePlane = aLcGrimePlane;
 		#else
 			vLcSurfObj = transformed * length( modelMatrix[ 0 ].xyz );
@@ -195,7 +278,8 @@ float lcDirt = 0.0;
 vec3 lcFlakeN = vec3( 0.0, 0.0, 1.0 );
 float lcFlakeAmt = 0.0;
 vec3 lcFlakeTint = vec3( 1.0 );
-${NOISE_GLSL}`;
+${NOISE_GLSL}
+${WET_COMMON_GLSL}`;
 
 /** Dirt over the lower body: after the material's own colour, roughness and metalness */
 const DIRT_GLSL = /* glsl */ `#include <metalnessmap_fragment>
@@ -299,6 +383,7 @@ function patchShaders(shader: THREE.WebGLProgramParametersWithUniforms, kind: Ki
   const fragPatches: ShaderPatch[] = [
     ["#include <common>", FRAGMENT_COMMON],
     ["#include <metalnessmap_fragment>", DIRT_GLSL],
+    ["#include <lights_physical_fragment>", WET_GLSL],
     ["#include <lights_physical_fragment>", DIRT_COAT_GLSL],
   ];
   if (kind === "paint") {
@@ -461,6 +546,14 @@ const forcedDirt: number | null = (() => {
   return Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : null;
 })();
 
+/** `?carWet=0-1` in the URL: every car held that wet (screenshots and checks) */
+const forcedWet: number | null = (() => {
+  if (typeof window === "undefined") return null;
+  const raw = new URLSearchParams(window.location.search).get("carWet");
+  const v = raw === null ? NaN : Number(raw);
+  return Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : null;
+})();
+
 /** Rain on the cars, 0-1 (the weather's rain intensity): washes the dirt off */
 let rain = 0;
 
@@ -500,7 +593,13 @@ export function updateCarSurface(root: THREE.Object3D, input: CarSurfaceInput, d
   if (rain > 0) dirt *= Math.exp((-rain * step) / RAIN_WASH_S);
   // Not snapped to 0 below a threshold: a frame's gain is far smaller than any threshold worth having
   s.grime.x = forcedDirt ?? Math.min(1, Math.max(0, dirt));
-  s.dirty = s.grime.x > 1e-3;
+  // Wet in the rain within seconds; dry over minutes once it stops, faster in the air at speed
+  let wet = s.grime.z;
+  if (rain > 0.02) wet += (1 - wet) * (1 - Math.exp((-rain * step) / WET_S));
+  else wet = Math.max(0, wet - (step / DRY_S) * (1 + speed / WET_DRY_AIR_MS));
+  s.grime.z = forcedWet ?? wet;
+  s.grime.w = Math.min(1, speed / SPEED_SHEET_MS);
+  s.dirty = s.grime.x > 1e-3 || s.grime.z > 1e-3;
   if (s.dirty) {
     _up.set(0, 1, 0).transformDirection(root.matrixWorld);
     _p.set(0, s.groundY ?? 0, 0).applyMatrix4(root.matrixWorld);
@@ -521,6 +620,11 @@ export function resetCarSurface(root: THREE.Object3D): void {
 export function carSurfaceValuesOf(root: THREE.Object3D): { grime: THREE.Vector4; plane: THREE.Vector4 } | null {
   const s = cars.get(root);
   return s && s.dirty && detailOn ? { grime: s.grime, plane: s.plane } : null;
+}
+
+/** A car's wetness now, 0-1 (tests, debugging) */
+export function carWetnessOf(root: THREE.Object3D): number {
+  return cars.get(root)?.grime.z ?? 0;
 }
 
 /** A car's dirt now, 0-1 (tests, debugging) */

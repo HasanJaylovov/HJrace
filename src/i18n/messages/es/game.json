@@ -307,7 +307,8 @@
     "board": "Abrir / cerrar clasificación",
     "headlights": "Faros encendidos / apagados",
     "headlightFlash": "Ráfagas de faros (mantener)",
-    "pitLimiter": "Limitador de pit lane"
+    "pitLimiter": "Limitador de pit lane",
+    "tearOff": "Lámina desechable del visor"
   },
   "padActions": {
     "shiftUp": "Subir marcha",
@@ -333,7 +334,8 @@
     "board": "Abrir / cerrar clasificación",
     "headlights": "Faros (toque: ráfaga, mantener: encender / apagar)",
     "headlightFlash": "Ráfagas de faros (mantener)",
-    "pitLimiter": "Limitador de pit lane"
+    "pitLimiter": "Limitador de pit lane",
+    "tearOff": "Lámina desechable del visor"
   },
   "pedals": {
     "throttle": "Acelerador",

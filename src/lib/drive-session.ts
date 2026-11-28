@@ -2304,6 +2304,9 @@ export class DriveSession {
       headlightCones.setQuality(drawn);
       // Phones keep Low's drop count and water map whatever the preset
       windscreenWater.setQuality(touchGraphics ? "low" : g.quality);
+      // Ultra's rain on the glass (WebGPU): the GPU's drops and the glass's extras
+      const glassKit = webgpuKit;
+      windscreenWater.setUltraGlass(glassKit && plan.glass === true && !touchGraphics ? (opts) => glassKit.createRainGlass(renderer, opts) : null);
       reflectionProbe.setQuality(!offscreenBare && plan.reflections && drawn !== "low" ? drawn : "off");
       if (!renderer.xr.isPresenting) postFx.setSize(container.clientWidth, container.clientHeight);
       const lowered = level > 0 ? loweredSummary(g.quality, g.renderScale, level, opts) : null;
@@ -2952,6 +2955,10 @@ export class DriveSession {
           break;
         case "pitLimiter":
           pitStop.toggleLimiter();
+          break;
+        // Ultra: the visor's tear-off (open cars, from the driver's eye)
+        case "tearOff":
+          windscreenWater.tearOff();
           break;
         case "headlights": {
           const onNow = shouldHeadlightsBeOn(headlightMode, skyConditions.elevationDeg, getTrackEnv().weather.rainIntensity);

@@ -307,7 +307,8 @@
     "board": "Apri / chiudi classifica",
     "headlights": "Fari accesi / spenti",
     "headlightFlash": "Lampeggia fari (tieni premuto)",
-    "pitLimiter": "Limitatore box"
+    "pitLimiter": "Limitatore box",
+    "tearOff": "Pellicola a strappo della visiera"
   },
   "padActions": {
     "shiftUp": "Marcia su",
@@ -333,7 +334,8 @@
     "board": "Apri / chiudi classifica",
     "headlights": "Fari (tocco: lampeggio, pressione lunga: accesi / spenti)",
     "headlightFlash": "Lampeggia fari (tieni premuto)",
-    "pitLimiter": "Limitatore box"
+    "pitLimiter": "Limitatore box",
+    "tearOff": "Pellicola a strappo della visiera"
   },
   "pedals": {
     "throttle": "Acceleratore",

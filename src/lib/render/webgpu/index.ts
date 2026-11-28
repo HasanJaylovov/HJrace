@@ -42,6 +42,9 @@ import { createNightLights, installClusteredLighting } from "./night-lights";
 import type { NightLightsGpu } from "../night-lights-gpu";
 // Ultra's shaped, shadowed headlight for the player's car
 import { makeShapedHeadlight } from "./headlight-beam";
+// Ultra's rain on the glass: the windscreen's drops in compute shaders
+import { createRainGlass } from "./rain-glass";
+import type { RainGlassGpu, RainGlassOptions } from "../rain-glass-gpu";
 import type { HeadlightSpotParams } from "../car-headlights";
 
 export type { HdrStage, WebGPUPostFx } from "./post";
@@ -86,6 +89,8 @@ export interface WebGPUKit {
   createNightLights(scene: THREE.Scene): NightLightsGpu;
   /** Ultra's shaped headlight: an IES spot light with a low beam's profile, casting a shadow (CarHeadlights spotFactory) */
   makeShapedHeadlight(params: HeadlightSpotParams): THREE.SpotLight;
+  /** Ultra's rain on the glass: the windscreen's drops on the GPU (null on three's WebGL2 backend) */
+  createRainGlass(renderer: THREE.WebGLRenderer, opts: RainGlassOptions): RainGlassGpu | null;
 }
 
 export function loadWebGPUKit(): WebGPUKit {
@@ -104,6 +109,7 @@ export function loadWebGPUKit(): WebGPUKit {
     useSunCascades,
     installClusteredLighting,
     makeShapedHeadlight: (params) => makeShapedHeadlight(params) as unknown as THREE.SpotLight,
+    createRainGlass: (renderer, opts) => createRainGlass(renderer as unknown as Parameters<typeof createRainGlass>[0], opts),
     createNightLights: (scene) => createNightLights(scene as unknown as Parameters<typeof createNightLights>[0]),
   };
 }

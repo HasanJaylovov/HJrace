@@ -66,20 +66,20 @@ const {
 } = TSL as N;
 
 /** A `{ value }` uniform of the effect's, read every draw (the effect may replace its value, not only change it) */
-const ref = (u: FxUniforms, name: string, type: string): N => reference("value", type, u[name]);
+export const ref = (u: FxUniforms, name: string, type: string): N => reference("value", type, u[name]);
 
 /**
  * A texture uniform the effect may point at another texture (a render target's after a resize, the grid's after a
  * rebuild): the node follows it every frame. `fallback` stands in while the uniform holds none yet
  */
-function liveTexture(u: FxUniforms, name: string, fallback: THREE.Texture): N {
+export function liveTexture(u: FxUniforms, name: string, fallback: THREE.Texture): N {
   const node = texture((u[name].value as THREE.Texture | null) ?? fallback) as N;
   node.onRenderUpdate(() => (u[name].value as THREE.Texture | null) ?? fallback);
   return node;
 }
 
 let blank: THREE.DataTexture | null = null;
-const blankTexture = (): THREE.DataTexture => {
+export const blankTexture = (): THREE.DataTexture => {
   if (!blank) {
     blank = new THREE.DataTexture(new Uint8Array([0, 128, 128, 255]), 1, 1);
     blank.needsUpdate = true;
@@ -87,7 +87,7 @@ const blankTexture = (): THREE.DataTexture => {
   return blank;
 };
 
-function nodeMaterial<M extends THREE.NodeMaterial>(material: M, name: string, params: THREE.MaterialParameters): M {
+export function nodeMaterial<M extends THREE.NodeMaterial>(material: M, name: string, params: THREE.MaterialParameters): M {
   material.name = name;
   // A ShaderMaterial has no fog unless asked for; a node material has it by default
   material.fog = false;
@@ -394,7 +394,7 @@ function cones(u: FxUniforms, params: THREE.MaterialParameters): THREE.Material 
 // Tyre smoke, dust and the player's spray puffs (sim/visual-fx.ts PUFF_VERT / PUFF_FRAG)
 
 /** The GLSL's hash and value noise */
-const hash = (p: N): N => {
+export const hash = (p: N): N => {
   const p30 = fract(vec3(p.x, p.y, p.x).mul(0.1031));
   const p3 = p30.add(dot(p30, p30.yzx.add(33.33)));
   return fract(p3.x.add(p3.y).mul(p3.z));
@@ -448,10 +448,10 @@ function puff(u: FxUniforms, params: THREE.MaterialParameters): THREE.Material {
  * backends, so the drops are drawn upside down here: the map's v then runs up the glass as it does on WebGL, and every
  * reader samples it at the same coordinates as the GLSL
  */
-const flipToTexture = (ndc: N): N => vec4(ndc.x, ndc.y.negate(), 0.0, 1.0);
+export const flipToTexture = (ndc: N): N => vec4(ndc.x, ndc.y.negate(), 0.0, 1.0);
 
 /** Writes one drop: height, slope, and the depth that keeps the highest water (WATER_OUT) */
-function writeWater(m: THREE.NodeMaterial, u: FxUniforms, h: N, slope: N): N {
+export function writeWater(m: THREE.NodeMaterial, u: FxUniforms, h: N, slope: N): N {
   const reversed = ref(u, "uReversed", "float");
   m.depthNode = select(reversed.greaterThan(0.5), h, float(1.0).sub(h));
   const range = (u.uSlopeRange?.value as number | undefined) ?? 2.4;
@@ -586,7 +586,109 @@ function waterShade(u: FxUniforms) {
     );
     return vec4(col.add(gathered), smoothstep(edge0, edge1, w.x));
   };
-  return { waterAt, shadeDrop };
+  /** The frame copy at a screen place (y up, as the offsets are worked out) */
+  const sceneAt = (at: N): N => scene.sample(clamp(vec2(at.x, float(1.0).sub(at.y)), vec2(0.001), vec2(0.999))).rgb;
+  return { waterAt, shadeDrop, sceneAt };
+}
+
+/**
+ * Ultra's glass extras (windscreen-water.ts `ultra` uniforms), over the drop's own shading `drop` (rgb, cover):
+ * - focus blur: the eye looks through the glass at the road, so the drops are soft: the drop is shaded at four places
+ *   round the pixel on the water map and averaged
+ * - the lights' streaks at night: bright parts of the view above and below the pixel smeared along the glass's up
+ *   (the way the water runs), where there is water
+ * - mist creeping in from the glass's edges in the rain
+ * - dirt (heaviest low on the glass) and bugs (splats with a smear up the glass), which the wiper clears where it sweeps
+ * Returns the colour and cover (alpha) with the extras on, or the input with them off
+ */
+function glassExtras(u: FxUniforms, shade: ReturnType<typeof waterShade>, args: {
+  drop: N; w: N; map: N; p: N; dirU: N; dirV: N; lookDown: N; bladeA: N; bladeB: N; shape: N;
+}): { col: N; a: N; any: N } {
+  const uUltra = ref(u, "uUltra", "float");
+  const uNight = ref(u, "uNight", "float");
+  const uMist = ref(u, "uMist", "float");
+  const uDirt = ref(u, "uDirt", "float");
+  const uBugs = ref(u, "uBugs", "float");
+  const uArc = ref(u, "uWipeArc", "vec2");
+  const uSky = ref(u, "uSky", "color");
+  const { waterAt, shadeDrop, sceneAt } = shade;
+  const { drop, map, p, dirU, dirV, lookDown } = args;
+  // Focus blur: four more shadings round the pixel (about 1.5 mm on the glass)
+  const texel = vec2(1.0 / 1536.0, 1.0 / 768.0).mul(2.0);
+  let soft: N = drop;
+  for (const [ox, oy] of [[1, 0.4], [-0.4, 1], [-1, -0.4], [0.4, -1]]) {
+    const at = map.add(texel.mul(vec2(ox, oy)));
+    soft = soft.add(shadeDrop(waterAt(at), dirU, dirV, 0.004, 0.03, lookDown));
+  }
+  soft = soft.div(5.0);
+  const wet = max(soft.a, smoothstep(0.0, 0.01, args.w.x)).toVar();
+  // The lights' streaks: the bright part of the view along the glass's up, either way, where there is water
+  const here = screenUV.toVar();
+  const hereUp = vec2(here.x, float(1.0).sub(here.y));
+  let streak: N = vec3(0.0);
+  for (let k = 1; k <= 6; k++) {
+    const d = dirV.mul(0.012 * k);
+    for (const sgn of [1, -1]) {
+      // Clamped: a lamp's pixel can be past half float's range (Inf), which bloom would spread over the frame
+      const c = min(max(sceneAt(hereUp.add(d.mul(sgn))), vec3(0.0)), vec3(24.0));
+      const lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
+      streak = streak.add(c.mul(smoothstep(2.0, 6.0, lum)).mul(1.0 - k / 7.5));
+    }
+  }
+  streak = min(streak.mul(uNight).mul(wet).mul(0.13), vec3(4.0));
+  // Mist from the edges
+  const edge = min(min(map.x, float(1.0).sub(map.x)), min(map.y, float(1.0).sub(map.y)));
+  const mistNoise = hash(floor(p.mul(18.0))).mul(0.35).add(0.65);
+  const mist = uMist.mul(float(1.0).sub(smoothstep(0.0, 0.09, edge))).mul(mistNoise).mul(0.4).toVar();
+  const behind = sceneAt(hereUp);
+  const mistCol = behind.mul(0.75).add(uSky.mul(0.6)).add(behind.mul(0.1));
+  // Where the blades sweep (their arc from park through the sweep): dirt and bugs there are mostly cleared
+  const arcOf = (blade: N): N => {
+    const rel = p.sub(blade.xy);
+    const rho = length(rel);
+    const ang0 = TSL.atan(rel.y, rel.x);
+    const ang = select(ang0.lessThan(-Math.PI / 2), ang0.add(Math.PI * 2), ang0);
+    const lo = min(uArc.x, uArc.x.add(uArc.y));
+    const hi = max(uArc.x, uArc.x.add(uArc.y));
+    const inside = rho.greaterThan(args.shape.x).and(rho.lessThan(args.shape.y)).and(ang.greaterThan(lo)).and(ang.lessThan(hi));
+    return select(blade.w.greaterThan(0.5).and(inside), float(1.0), float(0.0));
+  };
+  const wiped = max(arcOf(args.bladeA), arcOf(args.bladeB));
+  const keep = float(1.0).sub(wiped.mul(0.8));
+  const dirtNoise = valueNoise(p.mul(22.0)).mul(0.6).add(valueNoise(p.mul(90.0)).mul(0.4));
+  const dirt = uDirt.mul(float(1.0).sub(smoothstep(0.0, 0.5, map.y)).mul(0.7).add(0.3)).mul(smoothstep(0.25, 0.8, dirtNoise)).mul(keep).toVar();
+  // Bugs: a splat per 3 cm cell for some cells, its body dark, a yellowish smear up the glass from it
+  const cellM = 0.03;
+  const cell = floor(p.div(cellM));
+  const hb = hash(cell.add(17.3));
+  const centre = cell.add(0.5).add(vec2(hash(cell.add(3.3)), hash(cell.add(9.1))).sub(0.5).mul(0.6)).mul(cellM);
+  const rel = p.sub(centre);
+  const rBug = float(0.0012).add(hash(cell.add(5.5)).mul(0.0016));
+  const body = float(1.0).sub(smoothstep(rBug.mul(0.6), rBug, length(rel)));
+  const smearAlong = rel.y.div(rBug.mul(5.0));
+  const smear = float(1.0)
+    .sub(smoothstep(rBug.mul(0.4), rBug.mul(0.9), abs(rel.x)))
+    .mul(step(0.0, smearAlong))
+    .mul(float(1.0).sub(smoothstep(0.3, 1.0, smearAlong)));
+  const bugOn = step(hb, uBugs.mul(0.35)).mul(keep.mul(0.5).add(0.5));
+  const bug = max(body, smear.mul(0.55)).mul(bugOn).toVar();
+  const bugCol = mix(vec3(0.16, 0.14, 0.05), vec3(0.02, 0.018, 0.015), body);
+  // Composed: the soft drop, the streaks, then the grime over it and the mist over all
+  let col: N = soft.rgb.add(streak);
+  let a: N = max(soft.a, min(length(streak), 1.0));
+  const lit = behind.mul(0.35).add(uSky.mul(0.15));
+  col = mix(col, vec3(0.13, 0.11, 0.08).mul(lit.add(0.25)), select(a.greaterThan(0.0), dirt.mul(0.6), float(1.0)));
+  a = max(a, dirt.mul(0.55));
+  col = mix(col, bugCol.mul(lit.add(0.4)), bug);
+  a = max(a, bug.mul(0.9));
+  col = mix(col, mistCol, mist);
+  a = max(a, mist);
+  const on = uUltra.greaterThan(0.5);
+  return {
+    col: select(on, col, drop.rgb),
+    a: select(on, a, drop.a),
+    any: on.and(max(max(dirt, bug), max(mist, length(streak))).greaterThan(0.01)),
+  };
 }
 
 function glass(u: FxUniforms, params: THREE.MaterialParameters): THREE.Material {
@@ -604,7 +706,8 @@ function glass(u: FxUniforms, params: THREE.MaterialParameters): THREE.Material 
   const uBladeB = ref(u, "uBladeB", "vec4");
   const shape = ref(u, "uBladeShape", "vec4");
   const uBladeColor = ref(u, "uBladeColor", "color");
-  const { waterAt, shadeDrop } = waterShade(u);
+  const shade = waterShade(u);
+  const { waterAt, shadeDrop } = shade;
 
   const pc = M.mul(vec4(positionGeometry, 1.0)).xyz;
   const nc = normalize(M.mul(vec4(normalGeometry, 0.0)).xyz);
@@ -637,17 +740,25 @@ function glass(u: FxUniforms, params: THREE.MaterialParameters): THREE.Material 
     const aa = max(fwidth(p.x), fwidth(p.y)).mul(0.75).toVar();
     const blade = max(bladeCover(uBladeA, p, aa), bladeCover(uBladeB, p, aa)).toVar();
     const w = waterAt(vMap).toVar();
-    const dropC = shadeDrop(w, uDirU, uDirV, 0.004, 0.03, mix(float(0.25), float(1.0), smoothstep(0.3, 0.6, vMap.y))).toVar();
-    const col = mix(dropC.rgb, uBladeColor, blade);
-    const a = max(dropC.a, blade).toVar();
+    const lookDown = mix(float(0.25), float(1.0), smoothstep(0.3, 0.6, vMap.y));
+    const drop0 = shadeDrop(w, uDirU, uDirV, 0.004, 0.03, lookDown).toVar();
+    // Ultra's extras (off unless the pass hands this material their uniforms)
+    const ex = u.uUltra
+      ? glassExtras(u, shade, { drop: drop0, w, map: vMap, p, dirU: uDirU, dirV: uDirV, lookDown, bladeA: uBladeA, bladeB: uBladeB, shape })
+      : null;
+    const dropRgb = (ex ? ex.col : drop0.rgb).toVar();
+    const dropA = (ex ? ex.a : drop0.a).toVar();
+    const col = mix(dropRgb, uBladeColor, blade);
+    const a = max(dropA, blade).toVar();
     const outside = vMap.x.lessThan(0.0).or(vMap.y.lessThan(0.0)).or(vMap.x.greaterThan(1.0)).or(vMap.y.greaterThan(1.0));
+    const empty = w.x.lessThan(0.004).and(blade.lessThan(0.01));
     Discard(
       vFacing
         .lessThan(0.5)
         .or(abs(vPlane).greaterThan(0.16))
         .or(outside)
-        .or(w.x.lessThan(0.004).and(blade.lessThan(0.01)))
-        .or(a.lessThan(0.12))
+        .or(ex ? empty.and(ex.any.not()) : empty)
+        .or(a.lessThan(ex ? 0.02 : 0.12))
     );
     return vec4(col, a);
   })();
@@ -712,13 +823,35 @@ function visor(u: FxUniforms, params: THREE.MaterialParameters): THREE.Material 
   })();
   const vUv = varying(pos.xy.mul(0.5).add(0.5), "vVisorUv") as N;
   m.fragmentNode = Fn(() => {
-    const w = waterAt(vUv).toVar();
+    // Ultra: a tear-off coming away slides the old layer (its water, dirt and bugs) off to the side and fades it
+    const tear = u.uTear ? ref(u, "uTear", "float") : float(0.0);
+    const tearEase = tear.mul(tear);
+    const at = vec2(vUv.x.add(tearEase.mul(1.3)), vUv.y.add(tearEase.mul(0.1)));
+    const w = waterAt(at).toVar();
     const dropC = shadeDrop(w, vec2(1.0, 0.0), vec2(0.0, 1.0), 0.02, 0.35, float(0.5)).toVar();
     // Out of focus this close to the eye: a soft, slightly milky lens rather than a crisp bead
-    const col = mix(dropC.rgb, dropC.rgb.mul(0.9).add(uSky.mul(0.06)), 0.5);
-    const a = dropC.a.mul(0.85).toVar();
-    Discard(w.x.lessThan(0.01).or(a.lessThan(0.02)));
-    return vec4(col, a);
+    let col: N = mix(dropC.rgb, dropC.rgb.mul(0.9).add(uSky.mul(0.06)), 0.5);
+    let a: N = dropC.a.mul(0.85);
+    if (u.uUltra) {
+      const on = ref(u, "uUltra", "float").greaterThan(0.5);
+      const vDirt = ref(u, "uVisorDirt", "float");
+      const vBugs = ref(u, "uVisorBugs", "float");
+      // Grime on the visor, out of focus: soft blotches, more towards the bottom; bugs as soft dark spots
+      const q = at.mul(vec2(16.0, 9.0));
+      const blot = valueNoise(q.mul(1.3)).mul(0.6).add(valueNoise(q.mul(4.1)).mul(0.4));
+      const dirt = vDirt.mul(smoothstep(0.3, 0.75, blot)).mul(float(1.0).sub(at.y.mul(0.5))).mul(0.5);
+      const cell = floor(q.mul(1.6));
+      const c = cell.add(0.5).add(vec2(hash(cell.add(2.2)), hash(cell.add(6.6))).sub(0.5).mul(0.5));
+      const spot = float(1.0).sub(smoothstep(0.04, 0.16, length(q.mul(1.6).sub(c)))).mul(step(hash(cell.add(13.1)), vBugs.mul(0.3)));
+      const fade = float(1.0).sub(tear);
+      const grime = max(dirt, spot.mul(0.8)).mul(fade).toVar();
+      const ultraCol = mix(col, vec3(0.1, 0.09, 0.07).mul(uSky.add(0.2)), grime);
+      col = select(on, ultraCol, col);
+      a = select(on, max(a.mul(fade), grime), a);
+    }
+    const aV = a.toVar();
+    Discard(aV.lessThan(0.02));
+    return vec4(col, aV);
   })();
   return m;
 }
