@@ -18,14 +18,14 @@ const VERTEX_PATCHES: readonly ShaderPatch[] = [
   ["#include <begin_vertex>", `#include <begin_vertex>\n\tvBakedOcclusion = ${ATTRIBUTE};`],
 ];
 
-const FRAGMENT_PATCHES: readonly ShaderPatch[] = [
+const fragmentPatches = (directShare: number): readonly ShaderPatch[] => [
   ["#include <common>", "#include <common>\nvarying float vBakedOcclusion;"],
   [
     "#include <aomap_fragment>",
     /* glsl */ `#include <aomap_fragment>
 	{
 		float bakedOcclusion = clamp( vBakedOcclusion, 0.0, 1.0 );
-		float bakedDirect = mix( 1.0, bakedOcclusion, ${DIRECT_SHARE.toFixed(2)} );
+		float bakedDirect = mix( 1.0, bakedOcclusion, ${directShare.toFixed(2)} );
 		reflectedLight.indirectDiffuse *= bakedOcclusion;
 		reflectedLight.directDiffuse *= bakedDirect;
 		reflectedLight.directSpecular *= bakedDirect;
@@ -50,7 +50,7 @@ const materialsOf = (mesh: THREE.Mesh): THREE.Material[] => (Array.isArray(mesh.
  * After the materials are final (upgraded, cloned per car, their other shader hooks installed): this one chains onto
  * what is there. Returns whether anything carries it.
  */
-export function installVertexOcclusion(roots: readonly THREE.Object3D[]): boolean {
+export function installVertexOcclusion(roots: readonly THREE.Object3D[], directShare = DIRECT_SHARE): boolean {
   const meshes: THREE.Mesh[] = [];
   for (const root of roots) {
     root.traverse((obj) => {
@@ -74,12 +74,12 @@ export function installVertexOcclusion(roots: readonly THREE.Object3D[]): boolea
     m.onBeforeCompile = (shader, renderer) => {
       prev?.call(m, shader, renderer);
       shader.vertexShader = patchShader(shader.vertexShader, VERTEX_PATCHES, `${m.name} occlusion`);
-      shader.fragmentShader = patchShader(shader.fragmentShader, FRAGMENT_PATCHES, `${m.name} occlusion`);
+      shader.fragmentShader = patchShader(shader.fragmentShader, fragmentPatches(directShare), `${m.name} occlusion`);
     };
     const key = m.customProgramCacheKey.bind(m);
-    m.customProgramCacheKey = () => `${key()}|vertex-occlusion`;
+    m.customProgramCacheKey = () => `${key()}|vertex-occlusion-${directShare}`;
     m.needsUpdate = true;
-    applyNodePatch("vertex-occlusion", m, ATTRIBUTE, DIRECT_SHARE);
+    applyNodePatch("vertex-occlusion", m, ATTRIBUTE, directShare);
   }
 
   for (const mesh of meshes) {

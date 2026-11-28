@@ -28,6 +28,9 @@ import { mobileClassGpu } from "@/lib/vr/headset";
 import { pixelRatioCap, type RenderPlan } from "./adaptive-quality";
 import { isWebGPURenderer } from "./webgpu-renderer";
 import { GRADE_LUT_DELTA_SCALE, GRADE_LUT_SIZE, GRADE_LUT_ZERO, idleGradeLut } from "./grade-lut";
+import { ScreenAoPass } from "./screen-ao";
+import { PCF_SHADOW_RADIUS, SOFT_SHADOW_RADIUS, installSoftSunShadows } from "./soft-sun-shadow";
+import { SKY_FILL, aoDebug, lightingOn } from "./lighting-look";
 import type { AerialPerspectiveEffect } from "@takram/three-atmosphere";
 import type { CloudsEffect } from "@takram/three-clouds";
 
@@ -285,6 +288,11 @@ export interface PostFx {
   setViews(views: [PostFxView, PostFxView, PostFxView] | null): void;
   /** Graphics preset: MSAA samples and bloom on / off (`bloom` decouples touch High bloom from disabled touch MSAA) */
   setQuality(quality: "low" | "medium" | "high", msaa?: boolean, bloom?: boolean): void;
+  /**
+   * Screen-space ambient occlusion (lighting-look.ts AO): on or off, with High's sample count or Medium's. Absent on a
+   * chain with no post-processing
+   */
+  setAo?(on: boolean, high: boolean): void;
   /** Ultra's extras on the WebGPU chain (TRAA in place of MSAA); absent on WebGL */
   setUltra?(extras: {
     traa: boolean;
@@ -375,9 +383,12 @@ export function applyGraphicsQuality(renderer: THREE.WebGLRenderer, postFx: Post
   // Half the texels per side: three resizes the shadow map in place, with no shader change
   const shadowSize = plan.shadows === "half" ? SHADOW_MAP_SIZE / 2 : SHADOW_MAP_SIZE;
   env.sunLight.shadow.mapSize.set(shadowSize, shadowSize);
+  // High's distance-softened edge (soft-sun-shadow.ts): the radius carries the mode, no shader change
+  env.sunLight.shadow.radius = plan.softShadows ? SOFT_SHADOW_RADIUS : PCF_SHADOW_RADIUS;
   env.setLongShadows(Boolean(plan.cascades));
   env.setUltraSky({ shafts: Boolean(plan.shafts), cirrus: Boolean(plan.cirrus), evolving: Boolean(plan.evolving), moonlight: Boolean(plan.moonlight) });
   postFx.setQuality(quality, plan.msaa, plan.bloom);
+  postFx.setAo?.(Boolean(plan.ao), quality === "high");
   postFx.setUltra?.({
     traa: Boolean(plan.traa),
     exposure: Boolean(plan.exposure),
@@ -437,6 +448,7 @@ export function configureRenderer(renderer: THREE.WebGLRenderer): void {
   renderer.shadowMap.enabled = true;
   // PCFSoftShadowMap was removed in three r186; PCF + shadow.radius replaces it.
   renderer.shadowMap.type = THREE.PCFShadowMap;
+  installSoftSunShadows();
   renderer.outputColorSpace = THREE.SRGBColorSpace;
 }
 
@@ -554,6 +566,13 @@ const FILL_INTENSITY_KEYS: readonly Key[] = [[-18, 0.22], [-8, 0.20], [-3, 0.15]
 const FOG_COLOR_KEYS: readonly Key[] = [[-18, 0x0b1224], [-8, 0x1a2138], [-3, 0x5e5468], [4, 0xd49c7c], [14, FOG_COLOR], [35, 0xd8dade], [70, 0xc8d4e2]];
 const ENV_INTENSITY_KEYS: readonly Key[] = [[-18, 0.36], [-8, 0.36], [-3, 0.42], [4, 0.7], [14, 1], [70, 1.1]];
 const EXPOSURE_KEYS: readonly Key[] = [[-18, 1.85], [-8, 1.72], [-3, 1.55], [4, 1.32], [14, EXPOSURE], [35, 1.08], [70, 1.05]];
+const SKY_FILL_KEYS: readonly Key[] = SKY_FILL.colorKeys.map(([e, c]) => [e, c] as Key);
+/** `c` scaled to `ref`'s luminance (linear), keeping its hue */
+function matchLuminance(c: THREE.Color, ref: THREE.Color): THREE.Color {
+  const l = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+  const target = 0.2126 * ref.r + 0.7152 * ref.g + 0.0722 * ref.b;
+  return l > 1e-6 ? c.multiplyScalar(target / l) : c.copy(ref);
+}
 const NIGHT_FILL_SKY = 0x263a62;
 /** Fill added on a fully overcast night */
 const NIGHT_OVERCAST_FILL = 0.18;
@@ -906,7 +925,7 @@ export function createGoldenHourEnvironment(
 
   sunLight.shadow.bias = -0.0004;
   sunLight.shadow.normalBias = 0.04;
-  sunLight.shadow.radius = 2.5;
+  sunLight.shadow.radius = PCF_SHADOW_RADIUS;
 
   sunLight.position.copy(sunDirection).multiplyScalar(SUN_DISTANCE_M);
   scene.add(sunLight);
@@ -915,6 +934,8 @@ export function createGoldenHourEnvironment(
   let current: SkyConditions = { ...GOLDEN_HOUR_SKY };
   let floodlit: Readonly<FloodlitNightLook> | null = null;
   const tint = new THREE.Color();
+  const skyTint = new THREE.Color();
+  const skyFill = lightingOn("skyfill");
   let cloudSeed = 1;
   /** Where the classic sky's drifting clouds start (s on its cloud clock), from the cloud seed */
   let classicCloudClockS = 0;
@@ -1036,6 +1057,16 @@ export function createGoldenHourEnvironment(
     fillLight.groundColor.setHex(FILL_GROUND).lerp(tint.setHex(WET_FILL_GROUND), rain).lerp(tint.setHex(NIGHT_FILL_GROUND), nightShare);
     // (an overcast night is lit from the whole sky by the glow under the clouds, the moon hidden behind them)
     fillLight.intensity = curve(FILL_INTENSITY_KEYS, e) * (1 + 1.1 * cloud) + NIGHT_OVERCAST_FILL * nightShare * cloud;
+    if (skyFill) {
+      // The clear sky's colour by day (lighting-look.ts SKY_FILL), at the fill's own luminance
+      const share = SKY_FILL.dayShare * THREE.MathUtils.smoothstep(e, SKY_FILL.fadeInDeg[0], SKY_FILL.fadeInDeg[1]) * (1 - cloud) * (1 - nightShare);
+      if (share > 0) {
+        matchLuminance(colorCurve(SKY_FILL_KEYS, e, skyTint), fillLight.color);
+        fillLight.color.lerp(skyTint, share);
+        matchLuminance(skyTint.setHex(SKY_FILL.groundColor), fillLight.groundColor);
+        fillLight.groundColor.lerp(skyTint, SKY_FILL.groundShare * share * (1 - rain));
+      }
+    }
 
     colorCurve(FOG_COLOR_KEYS, e, fog.color)
       .lerp(tint.setHex(OVERCAST_FOG), 0.8 * cloud * (1 - 0.9 * nightShare))
@@ -1426,6 +1457,8 @@ interface Chain {
   camera: THREE.Camera;
   composer: EffectComposer;
   renderPass: RenderPass;
+  /** Ambient occlusion right after the scene render (screen-ao.ts); its composites are in the terminal passes */
+  ao: ScreenAoPass;
   bloomPass: EffectPass;
   plainPass: EffectPass;
   cloudsPass: EffectPass | null;
@@ -1476,6 +1509,9 @@ export function createPostFx(
     bloom: true,
     aa: POST_LOOK.postAntiAlias("high", (opts?.multisampling ?? 4) > 0, mobileClassGpu()),
   };
+  /** Ambient occlusion (setAo): every chain's, and new chains start with it */
+  let aoNow = { on: false, high: true, debug: aoDebug() };
+  const depthReversed = () => renderer.state.buffers.depth.getReversed();
   /** The sky the main chain composites (setClouds), and how to give another camera its own */
   let skySource: (PostFxSky & { createView?: (camera: THREE.Camera) => PostFxSkyView }) | null = null;
 
@@ -1528,6 +1564,8 @@ export function createPostFx(
     const renderPass = new RenderPass(scene, cam);
     renderPass.needsDepthBlit = false;
     const parts = { rcas: [] as RcasEffect[], grades: [] as DisplayGradeEffect[], aa: [] as HdrFxaaEffect[] };
+    const ao = new ScreenAoPass(cam, depthReversed());
+    ao.setMode(aoNow.on, aoNow.high, aoNow.debug);
     const bloom = new BloomEffect({
       mipmapBlur: true,
       luminanceThreshold: 1.1,
@@ -1539,21 +1577,23 @@ export function createPostFx(
     // A NaN or infinite pixel in the scene gives no bloom: the mip blur spread one into stepped black blocks
     // round the car (issues #161, #244)
     guardBloomInput(bloom);
-    const bloomPass = new EffectPass(cam, antiAlias(parts), bloom, ...toneMapAndGrade(parts));
+    const bloomPass = new EffectPass(cam, antiAlias(parts), ao.createComposite(), bloom, ...toneMapAndGrade(parts));
     // Low and cloudless Medium have no bloom and no clouds: the same pass without either.
-    const plainPass = new EffectPass(cam, antiAlias(parts), ...toneMapAndGrade(parts));
+    const plainPass = new EffectPass(cam, antiAlias(parts), ao.createComposite(), ...toneMapAndGrade(parts));
     plainPass.enabled = false;
     // Terminal passes end the chain and one runs at a time, so each draws to the screen itself. Set before they are
     // added, this also stops the composer moving the screen output to whichever pass is last
     bloomPass.renderToScreen = true;
     plainPass.renderToScreen = true;
     composer.addPass(renderPass);
+    composer.addPass(ao);
     composer.addPass(bloomPass);
     composer.addPass(plainPass);
     return {
       camera: cam,
       composer,
       renderPass,
+      ao,
       bloomPass,
       plainPass,
       cloudsPass: null,
@@ -1590,12 +1630,13 @@ export function createPostFx(
       chain.aerialPass.mainCamera = cam;
       chain.aerialPass.enabled = false;
     }
-    const cloudsPlainPass = new EffectPass(cam, antiAlias(chain), next.clouds, ...toneMapAndGrade(chain));
+    const cloudsPlainPass = new EffectPass(cam, antiAlias(chain), chain.ao.createComposite(), next.clouds, ...toneMapAndGrade(chain));
     cloudsPlainPass.mainCamera = cam;
     cloudsPlainPass.renderToScreen = true;
     cloudsPlainPass.enabled = false;
     chain.cloudsPlainPass = cloudsPlainPass;
-    const afterScene = 1 + chain.scenePasses.length;
+    // After the scene render, its ambient occlusion and the passes reading the scene buffer
+    const afterScene = 2 + chain.scenePasses.length;
     chain.composer.addPass(cloudsPass, afterScene);
     if (chain.aerialPass) chain.composer.addPass(chain.aerialPass, afterScene + 1);
     chain.composer.addPass(cloudsPlainPass);
@@ -1646,6 +1687,7 @@ export function createPostFx(
     // PhysicalSky disposes again: three's dispose calls are idempotent)
     chain.composer.removeAllPasses();
     chain.renderPass.dispose();
+    chain.ao.dispose();
     chain.cloudsPass?.dispose();
     chain.aerialPass?.dispose();
     chain.cloudsPlainPass?.dispose();
@@ -1785,6 +1827,11 @@ export function createPostFx(
       }
     },
 
+    setAo(on: boolean, high: boolean): void {
+      aoNow = { ...aoNow, on, high };
+      for (const chain of chains()) chain.ao.setMode(on, high, aoNow.debug);
+    },
+
     setClouds(next): void {
       // WebGPU's sky goes into its own chain (webgpu/post.ts)
       if ("isNodePhysicalSky" in next || main.cloudsPass) return;
@@ -1800,7 +1847,7 @@ export function createPostFx(
 
     addScenePass(pass): void {
       if (main.scenePasses.includes(pass)) return;
-      main.composer.addPass(pass, 1 + main.scenePasses.length);
+      main.composer.addPass(pass, 2 + main.scenePasses.length);
       main.scenePasses.push(pass);
       resize(main);
     },
@@ -1849,6 +1896,7 @@ export function createPostFx(
   function setChainCamera(chain: Chain, next: THREE.Camera): void {
     chain.camera = next;
     chain.renderPass.mainCamera = next;
+    chain.ao.setViewCamera(next);
     if (chain.cloudsPass) chain.cloudsPass.mainCamera = next;
     if (chain.aerialPass) chain.aerialPass.mainCamera = next;
     if (chain.cloudsPlainPass) chain.cloudsPlainPass.mainCamera = next;
