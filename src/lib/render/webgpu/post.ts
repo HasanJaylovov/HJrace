@@ -227,8 +227,8 @@ export function createWebGPUPostFx(
   const setChainCamera = (chain: Chain, next: THREE.Camera) => {
     chain.camera = next;
     if (chain.scenePass) chain.scenePass.camera = next;
-    // An HDR stage was made for its camera
-    if (hdrStage) build(chain);
+    // An HDR stage (and the sky's, on the main screen) was made for its camera
+    if (hdrStage || (chain.main && skyStage)) build(chain);
   };
 
   const sizeChainToView = (chain: Chain, view: PostFxView) => {
