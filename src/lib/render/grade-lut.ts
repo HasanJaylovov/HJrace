@@ -52,7 +52,7 @@ export const GRADE_LOOKS = {
   /** Flat grey light: a touch cooler and paler, the shadows lifted so the cloud's soft light reads */
   overcast: look({ warmth: -0.012, saturation: -0.05, lift: 0.008, highlights: [-0.004, 0, 0.006] }),
   /** Rain: cooler, paler still, a blue-green cast in the shadows and wet highlights a little silvery */
-  rain: look({ warmth: -0.022, tint: -0.004, saturation: -0.1, lift: 0.01, shadows: [-0.006, 0.004, 0.012], highlights: [0, 0.004, 0.01] }),
+  rain: look({ warmth: -0.013, tint: -0.003, saturation: -0.07, lift: 0.006, shadows: [-0.004, 0.003, 0.007], highlights: [0, 0.002, 0.006] }),
   /** Dawn and dusk: warm highlights against slightly teal shadows */
   dusk: look({ warmth: 0.012, saturation: 0.03, shadows: [-0.006, 0.002, 0.01], highlights: [0.016, 0.006, -0.01] }),
   /** Night: cool moonlit shadows, the lamps' warmth kept in the highlights, colour held back in the dark */

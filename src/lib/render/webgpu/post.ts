@@ -234,7 +234,7 @@ const MOTION_BLUR = { shutter: 0.35, refDtS: 1 / 60, maxUv: 0.025, samples: 8, m
  * Ultra's depth of field in replays: sharp on the followed car, out of focus from `rangeShare` of its distance (at
  * least `minRangeM`) either side, the bokeh at `bokeh`
  */
-const DOF = { rangeShare: 0.6, minRangeM: 4, bokeh: 1.2 } as const;
+const DOF = { rangeShare: 1.2, minRangeM: 10, bokeh: 1 } as const;
 
 /** Ultra's lens fringe: red and blue apart by about `aberration` of the screen at the corners; the vignette's darkening there */
 const LENS_FRINGE = { aberration: 0.0045, vignette: 0.14 } as const;
