@@ -244,13 +244,13 @@
       "off": "Benötigt Trigger-Vibration"
     },
     "freeLook": {
-      "label": "Mit rechtem Stick umsehen",
+      "label": "Umsehen mit rechtem Stick",
       "hint": "Dreht deinen Kopf in den Innenansichten; loslassen, um nach vorn zu sehen",
       "offStickPedals": "Der rechte Stick bedient die Pedale"
     },
     "freeLookRange": {
       "label": "Blickweite",
-      "off": "Benötigt Mit rechtem Stick umsehen"
+      "off": "Benötigt Umsehen mit rechtem Stick"
     },
     "freeLookInvertY": {
       "label": "Blick hoch/runter umkehren"
