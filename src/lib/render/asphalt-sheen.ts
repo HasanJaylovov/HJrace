@@ -7,6 +7,7 @@ import { applyNodePatch } from "./node-patches";
 import { SURFACE_DETAIL_GLSL, surfaceDetailUniforms, surfaceNodeArgs } from "./surface-detail";
 import { patchShader, type ShaderPatch } from "./shader-patch";
 import { WET_LAMP_SLOTS, wetLampUniforms } from "./wet-road-lamps";
+import { WAKE_LIFE_S, WAKE_SLOTS, wakeUniforms } from "./wet-wakes";
 
 /**
  * Rubbered-in racing line on the asphalt: a top-down world-XZ mask (white = rubber) drives roughness and a slight
@@ -31,6 +32,8 @@ export interface RacingLineMask {
   worldMin: THREE.Vector2;
   /** World XZ extent covered by the mask (square) */
   worldSize: THREE.Vector2;
+  /** The canvas it was painted on (none without a document): read back for the puddles' wakes (wet-wakes.ts) */
+  canvas?: HTMLCanvasElement;
 }
 
 /** Margin around the racing line covered by the mask (m) */
@@ -430,12 +433,14 @@ export function createRacingLineMask(
   const worldSize = new THREE.Vector2(side, side);
 
   let texture: THREE.Texture;
+  let maskCanvas: HTMLCanvasElement | undefined;
   if (typeof document === "undefined") {
     // No canvas (server or headless): an empty mask, so the sheen simply does nothing
     texture = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
     texture.needsUpdate = true;
   } else {
     const canvas = document.createElement("canvas");
+    maskCanvas = canvas;
     canvas.width = size;
     canvas.height = size;
     const ctx = canvas.getContext("2d");
@@ -482,7 +487,7 @@ export function createRacingLineMask(
     texture = canvasTex;
   }
 
-  const mask: RacingLineMask = { texture, worldMin, worldSize };
+  const mask: RacingLineMask = { texture, worldMin, worldSize, canvas: maskCanvas };
   perTrack.set(key, mask);
   return mask;
 }
@@ -521,6 +526,7 @@ export function applyAsphaltSheen(material: THREE.MeshStandardMaterial, mask: Ra
     water: waterUniforms,
     lamps: wetLampUniforms,
     state: stateMapUniforms,
+    wakes: { ...wakeUniforms, slots: WAKE_SLOTS, lifeS: WAKE_LIFE_S },
     surface: surfaceNodeArgs("asphalt"),
     look: {
       dryRoughness: DRY_ROUGHNESS,

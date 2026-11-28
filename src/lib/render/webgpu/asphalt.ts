@@ -60,6 +60,8 @@ export interface AsphaltNodeArgs {
   mask: { texture: THREE.Texture; worldMin: THREE.Vector2; worldSize: THREE.Vector2 };
   quality: { uAsphaltDetail: Value<number>; uPuddleQuality: Value<number> };
   surface: SurfaceNodeArgs;
+  /** Ultra's puddle wakes (wet-wakes.ts): ring points laid where wheels ran through standing water */
+  wakes: { uWakes: Value<THREE.Vector4[]>; uWakeTime: Value<number>; uWakeOn: Value<number>; slots: number; lifeS: number };
   wet: { uWetness: Value<number>; uLineWetness: Value<number>; uRainIntensity: Value<number>; uWetTime: Value<number> };
   water: { uWaterLevel: Value<number>; uLineWaterLevel: Value<number> };
   lamps: { uWetLampPos: Value<THREE.Vector4[]>; uWetLampColor: Value<THREE.Vector3[]>; uWetLampDir: Value<THREE.Vector4[]>; uWetLampCount: Value<number> };
@@ -273,6 +275,32 @@ registerNodePatch("asphalt-sheen", (material, ...args) => {
       const ripple = vec2(0.0).toVar();
       If(detail.greaterThan(0.5).and(rippleW.mul(rippleFade).greaterThan(0.01)), () => {
         ripple.assign(ripples(P.xz, f(a.wet.uWetTime), rain, puddleQ).mul(rippleW.mul(rippleFade)));
+      });
+      // Wakes: rings spreading on the puddles (and faintly on the film) behind the wheels that ran through them
+      const wakeW = puddle.add(film.mul(wet).mul(0.25)).mul(float(1.0).sub(smoothstep(0.02, 0.05, foot))).toVar();
+      If(f(a.wakes.uWakeOn).greaterThan(0.5).and(wakeW.greaterThan(0.01)), () => {
+        const wakeArr = reference("value", "vec4", a.wakes.uWakes) as unknown as { element(i: unknown): THREE.Node<"vec4"> };
+        const now = f(a.wakes.uWakeTime);
+        const slope = vec2(0.0).toVar();
+        Loop(a.wakes.slots, ({ i }: { i: THREE.Node<"int"> }) => {
+          const w = wakeArr.element(i);
+          const age = now.sub(w.z).toVar();
+          If(age.greaterThan(0.0).and(age.lessThan(a.wakes.lifeS)), () => {
+            const d = P.xz.sub(w.xy).toVar();
+            const r = length(d).toVar();
+            // The ring runs out at about 1.4 m/s and widens as it goes
+            const width = age.mul(0.12).add(0.07);
+            const x = r.sub(age.mul(1.4).add(0.15)).div(width).toVar();
+            If(x.abs().lessThan(2.6), () => {
+              const e = x.mul(x).negate().exp();
+              const fade = float(1.0).sub(age.div(a.wakes.lifeS));
+              const pix = x.mul(Math.PI);
+              const dhdr = pix.cos().mul(Math.PI).sub(x.mul(2.0).mul(pix.sin())).mul(e).mul(fade.mul(fade)).mul(w.w).mul(0.05).div(width.mul(4.0));
+              slope.addAssign(d.div(max(r, 1e-3)).mul(dhdr));
+            });
+          });
+        });
+        ripple.addAssign(slope.mul(wakeW));
       });
       state.set(self, { rubber, wetRaw, wet, film, puddle, mirror, rough, skid, aggGrad, ripple } as unknown as AsphaltState);
       // Ultra's wet reflections: where the road mirrors, and how much (none dry, none on skid marks)

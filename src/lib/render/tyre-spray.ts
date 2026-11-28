@@ -3,6 +3,7 @@ import { mobileClassGpu } from "@/lib/vr/headset";
 import { DETAIL_LAYER } from "./layers";
 import { RAIN_BEAMS, type RainLight } from "./rain-fx";
 import type { EffectsGpu, FxUniforms } from "./effects-gpu";
+import type { PuddleWakes } from "./wet-wakes";
 
 /**
  * Water thrown up by the cars on a wet road: jets off the rear tyres, a low wash off the fronts, and the rooster tail,
@@ -32,6 +33,15 @@ const MAX_SPRAY = SPRAY_BUDGET.high;
 
 /** Puffs per second at full speed and water: off the rear tyres, off the fronts, the plume */
 const REAR_JET_RATE = 80;
+/** Ultra: sheets of water per second off a wheel running through a full puddle at speed */
+const PUDDLE_SPLASH_RATE = 45;
+/** Each wheel's key for its wakes (no string built per frame per wheel once a car has been seen) */
+const wheelIdCache: Array<Map<string, string>> = [new Map(), new Map(), new Map(), new Map()];
+const wheelIds: ReadonlyArray<(car: string) => string> = [0, 1, 2, 3].map((k) => (car: string) => {
+  let v = wheelIdCache[k].get(car);
+  if (v === undefined) wheelIdCache[k].set(car, (v = `${car}:${k}`));
+  return v;
+});
 const FRONT_RATE = 12;
 const PLUME_RATE = 44;
 /**
@@ -209,6 +219,8 @@ interface Owed {
   rear: number;
   front: number;
   plume: number;
+  /** Ultra's puddle splashes: sheets thrown out to the side where a wheel runs through standing water */
+  splash: number;
   seenFrame: number;
 }
 
@@ -229,6 +241,8 @@ export class TyreSpray {
   private quality: SprayQuality = "high";
   private readonly touch: boolean;
   private readonly owed = new Map<string, Owed>();
+  /** Ultra's puddle wakes and splashes (wet-wakes.ts), or null: none */
+  puddles: PuddleWakes | null = null;
   private frame = 0;
   private windX = 0;
   private windZ = 0;
@@ -372,7 +386,7 @@ export class TyreSpray {
       if (o) o.rear = o.front = o.plume = 0;
       return;
     }
-    if (!o) this.owed.set(id, (o = { rear: 0, front: 0, plume: 0, seenFrame: this.frame }));
+    if (!o) this.owed.set(id, (o = { rear: 0, front: 0, plume: 0, splash: 0, seenFrame: this.frame }));
     o.seenFrame = this.frame;
     // Low and phones keep the plume a little smaller: its overdraw is most of the cost
     const sp = THREE.MathUtils.smoothstep(speedMs, SPRAY_START_MS, SPRAY_FULL_MS) * (this.quality === "low" || this.touch ? 0.8 : 1);
@@ -428,6 +442,45 @@ export class TyreSpray {
         glowFade,
         -1.5
       );
+    }
+    // Ultra's puddles: a wheel through standing water leaves a wake on it and throws a sheet of water out to its side
+    const puddles = this.puddles;
+    if (puddles) {
+      let deepest = 0;
+      let deepWheel = 0;
+      for (let k = 0; k < 4; k++) {
+        const w = wheels[k];
+        const depth = puddles.puddleAt(w.x, w.z);
+        puddles.wake(wheelIds[k](id), w.x, w.z, depth, speedMs);
+        if (depth > deepest) {
+          deepest = depth;
+          deepWheel = k;
+        }
+      }
+      o.splash = Math.min(4, o.splash + dt * PUDDLE_SPLASH_RATE * deepest * sp * share);
+      while (o.splash >= 1) {
+        o.splash -= 1;
+        const w = wheels[deepWheel];
+        // FR and RR are on the right (physics order FR, FL, RR, RL)
+        const out = deepWheel % 2 === 0 ? 1 : -1;
+        const throwMs = 2.5 + 3.5 * Math.random() * sp;
+        this.spawn(
+          w.x + right.x * out * 0.2,
+          w.y + 0.06,
+          w.z + right.z * out * 0.2,
+          vel.x * 0.35 + right.x * out * throwMs,
+          1.4 + 1.8 * Math.random() * sp,
+          vel.z * 0.35 + right.z * out * throwMs,
+          w.y,
+          0.45 + 0.3 * Math.random(),
+          0.18,
+          0.7 + 0.5 * Math.random(),
+          0.55 * thick,
+          lamp * 0.3,
+          glowFade,
+          -1
+        );
+      }
     }
     // The rooster tail: a plume of mist off the back of the car, rising and hanging in the air behind it
     o.plume = Math.min(4, o.plume + dt * PLUME_RATE * amount);
