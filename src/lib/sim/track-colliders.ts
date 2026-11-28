@@ -570,7 +570,7 @@ function drawnPitFaces(
  * ground's where nothing is drawn). Out from the centre each side it follows the drawn road to `PIT_ROAD_EDGE_M`, and
  * on the box side past the boxes (`pitReach`), ending at the first step of `PIT_ROAD_STEP_M` (a curb, a wall's foot);
  * it never reaches the lap (`PIT_ROAD_LAP_CLEAR_M` short of its road's edge, and `PIT_ROAD_LAP_REACH_M` short of it
- * unless a wall stands between) or lies over a kerb or gravel. It is pit
+ * unless a wall stands between) or lies over a kerb, gravel or a drawn-surface rule's ground. It is pit
  * lane (`Track_Surface_Pitlane_Road`) out to `PIT_ROAD_SIDE_M` and past the boxes, and past that wherever the bands
  * called it run-off or road; where they called it grass it stays grass (`Track_Surface_Pitlane_Verge`). Both override
  * the bands (`overrideGround`): the contact is theirs whether the bands lie over or under them.
@@ -735,7 +735,9 @@ function buildPitRoad(
         }
         const refY = Number.isFinite(prevH) ? prevH : cy[k];
         const grounded = ground.query(x, z, Math.max(refY, cy[k]) + 2.5, hit) && hit.height >= refY - PIT_VOID_DROP_M;
-        if (grounded && (hit.surface === 'kerb' || hit.surface === 'sausage' || hit.surface === 'gravel')) {
+        // A kerb, gravel, or ground a circuit's drawn-surface rule decided (drawn-surfaces.ts: Norisring's pit entry is
+        // the track, the Red Bull Ring's pit exit beside Castrol Edge run-off) stays as it is
+        if (grounded && (hit.surface === 'kerb' || hit.surface === 'sausage' || hit.surface === 'gravel' || hit.source.includes('_Drawn_From_'))) {
           prevH = NaN;
           continue;
         }
