@@ -4,6 +4,7 @@ import type { FloodlitNightLook } from "./golden-hour-environment";
 import type { CircuitNightMode, ModelLamp } from "./circuit-night-lights";
 import { applyNodePatch } from "./node-patches";
 import { patchShader } from "./shader-patch";
+import { FLOOD } from "./lighting-look";
 
 /*
  * Night at a circuit raced under lights (track data `nightLighting`): the road and what stands beside it are floodlit,
@@ -72,6 +73,12 @@ export interface VenueNightLighting {
    * lightAt keeps only the map's other light). A no-op without it
    */
   setLampPools(on: boolean): void;
+  /**
+   * With `poolHandoff` (WebGL's flood lights, flood-lights.ts): the lamps lit by real lights now, each with its
+   * crossfade weight (0..1); their pools step out of the map (and out of lightAt) by that weight. At most
+   * POOL_HANDOFF_MAX
+   */
+  setPoolHandoff(slots: ReadonlyArray<{ light: VenueLampLight; weight: number }>): void;
   /** 0 by day .. 1 at night (the environment's night share) */
   setNight(share: number): void;
   setQuality(quality: "low" | "medium" | "high"): void;
@@ -102,7 +109,12 @@ export interface VenueLampLight {
   distance: number;
   angle: number;
   penumbra: number;
+  /** The pool this light stands in for in the map: middle, radius (m), strength, and (moonlit) its sRGB colour */
+  pool: { x: number; z: number; radiusM: number; weight: number; srgb: readonly [number, number, number] };
 }
+
+/** Lamps whose pools can hand over to real lights at once (flood-lights.ts) */
+export const POOL_HANDOFF_MAX = 6;
 
 /** A spot light from `head` onto `pool` lighting the pool's middle with `irradiance` (as the map's pool does) */
 function lampLight(
@@ -110,7 +122,9 @@ function lampLight(
   pool: THREE.Vector3Like,
   radiusM: number,
   color: THREE.Color,
-  irradiance: number
+  irradiance: number,
+  poolWeight = 1,
+  poolSrgb: readonly [number, number, number] = [1, 1, 1]
 ): VenueLampLight {
   const dx = pool.x - head.x;
   const dy = pool.y - head.y;
@@ -134,6 +148,7 @@ function lampLight(
     distance: reach,
     angle: THREE.MathUtils.clamp(Math.atan2(radiusM, d), 0.45, 1.15),
     penumbra: 0.75,
+    pool: { x: pool.x, z: pool.z, radiusM, weight: poolWeight, srgb: poolSrgb },
   };
 }
 
@@ -191,6 +206,8 @@ export function chainShaderPatch(mat: THREE.Material, key: string, patch: (shade
   mat.needsUpdate = true;
 }
 
+const POOL_HANDOFF_MAX_GLSL = 6;
+
 const VENUE_VERTEX_PATCHES = [
   ["#include <common>", "#include <common>\nuniform vec4 uLcVenueBox;\nvarying vec2 vLcVenueUv;"],
   [
@@ -218,16 +235,38 @@ const venueLightsBegin = () =>
     "venue night key"
   );
 
-const venueFragmentPatches = () =>
+/**
+ * The pools of the lamps real lights stand in for, out of the map (flood-lights.ts): the same radial shapes
+ * buildVenueMap paints, in the key (floodlit) or in the lamp's colour (moonlit, decoded from sRGB)
+ */
+const POOL_HANDOFF_GLSL = /* glsl */ `
+	{
+		vec2 lcW = vLcVenueUv / uLcVenueBox.zw + uLcVenueBox.xy;
+		for ( int i = 0; i < ${POOL_HANDOFF_MAX_GLSL}; i ++ ) {
+			vec4 p = uLcPoolOff[ i ];
+			if ( p.w <= 0.0 ) continue;
+			float t = clamp( length( lcW - p.xy ) / p.z, 0.0, 1.0 );
+			if ( uLcVenueFlood > 0.5 ) {
+				lcVenue.a -= p.w * ( t < 0.45 ? mix( 0.34, 0.2, t / 0.45 ) : mix( 0.2, 0.0, ( t - 0.45 ) / 0.55 ) );
+			} else {
+				float k = t < 0.35 ? mix( 0.9, 0.495, t / 0.35 ) : t < 0.7 ? mix( 0.495, 0.144, ( t - 0.35 ) / 0.35 ) : mix( 0.144, 0.0, ( t - 0.7 ) / 0.3 );
+				lcVenue.rgb -= pow( uLcPoolCol[ i ] * ( p.w * k ), vec3( 2.2 ) );
+			}
+		}
+		lcVenue = max( lcVenue, vec4( 0.0 ) );
+	}`;
+
+const venueFragmentPatches = (handoff: boolean) =>
   [
     [
       "#include <common>",
-      "#include <common>\nuniform sampler2D uLcVenueMap;\nuniform float uLcVenueNight;\nuniform float uLcVenueFlood;\nuniform float uLcVenueAccent;\nvarying vec2 vLcVenueUv;",
+      "#include <common>\nuniform sampler2D uLcVenueMap;\nuniform float uLcVenueNight;\nuniform float uLcVenueFlood;\nuniform float uLcVenueAccent;\nvarying vec2 vLcVenueUv;" +
+        (handoff ? `\nuniform vec4 uLcVenueBox;\nuniform vec4 uLcPoolOff[ ${POOL_HANDOFF_MAX_GLSL} ];\nuniform vec3 uLcPoolCol[ ${POOL_HANDOFF_MAX_GLSL} ];` : ""),
     ],
     [
       "#include <lights_fragment_begin>",
       /* glsl */ `
-	vec4 lcVenue = texture2D( uLcVenueMap, vLcVenueUv );
+	vec4 lcVenue = texture2D( uLcVenueMap, vLcVenueUv );${handoff ? POOL_HANDOFF_GLSL : ""}
 	// off the map: the open country, in moonlight
 	float lcVenueIn = step( 0.0, vLcVenueUv.x ) * step( vLcVenueUv.x, 1.0 ) * step( 0.0, vLcVenueUv.y ) * step( vLcVenueUv.y, 1.0 );
 	// (a moonlit circuit with lamps keeps its key light as it is: uLcVenueFlood 0)
@@ -694,6 +733,42 @@ function glowSprite(): THREE.Texture | null {
 }
 
 /**
+ * Glare round a lamp head (lighting-look.ts FLOOD): a wide faint halo and a thin horizontal streak, as a camera lens
+ * sees a bright lamp at night
+ */
+function glareSprite(): THREE.Texture | null {
+  if (typeof document === "undefined") return null;
+  const c = document.createElement("canvas");
+  c.width = 256;
+  c.height = 64;
+  const ctx = c.getContext("2d");
+  if (!ctx) return null;
+  // A point sprite is square: the 4:1 canvas is squeezed into it, so the halo is drawn 4x wide to come out round
+  ctx.save();
+  ctx.scale(4, 1);
+  const halo = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+  halo.addColorStop(0, "rgba(255,255,255,0.55)");
+  halo.addColorStop(0.35, "rgba(255,250,240,0.18)");
+  halo.addColorStop(1, "rgba(255,245,230,0)");
+  ctx.fillStyle = halo;
+  ctx.fillRect(0, 0, 64, 64);
+  ctx.restore();
+  const streak = ctx.createLinearGradient(0, 0, 256, 0);
+  streak.addColorStop(0, "rgba(220,235,255,0)");
+  streak.addColorStop(0.5, `rgba(235,242,255,${FLOOD.streakStrength.toFixed(3)})`);
+  streak.addColorStop(1, "rgba(220,235,255,0)");
+  ctx.fillStyle = streak;
+  for (const [h, a] of [[1.5, 1], [4, 0.35]] as const) {
+    ctx.globalAlpha = a;
+    ctx.fillRect(0, 32 - h, 256, 2 * h);
+  }
+  ctx.globalAlpha = 1;
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/**
  * Sets up the night lighting of a circuit that has it. Call once its model is loaded, with the model's root: its
  * materials take the venue map, and its light sources are found by their `nightEmissive` extras.
  */
@@ -709,6 +784,8 @@ export function createVenueNightLighting(
     modelLamps?: readonly ModelLamp[];
     /** Keep the map without the pools too, so real lights can take over from them (setLampPools; Ultra) */
     poolsSwitchable?: boolean;
+    /** Pools that step aside for WebGL's few real lights (setPoolHandoff; flood-lights.ts) */
+    poolHandoff?: boolean;
   } = {}
 ): VenueNightLighting {
   const group = new THREE.Group();
@@ -726,9 +803,12 @@ export function createVenueNightLighting(
     uLcVenueNight: { value: 0 },
     uLcVenueFlood: { value: mode === "floodlit" ? 1 : 0 },
     uLcVenueAccent: { value: mode === "lamps" ? LAMP_POOL_IRRADIANCE : ACCENT_IRRADIANCE },
+    uLcPoolOff: { value: Array.from({ length: POOL_HANDOFF_MAX }, () => new THREE.Vector4(0, 0, 1, 0)) },
+    uLcPoolCol: { value: Array.from({ length: POOL_HANDOFF_MAX }, () => new THREE.Vector3(1, 1, 1)) },
   };
+  const handoff = opts.poolHandoff === true && map !== null;
   if (map) disposables.push(map.texture);
-  const fragmentPatches = venueFragmentPatches();
+  const fragmentPatches = venueFragmentPatches(handoff);
   const patched = new Set<THREE.Material>();
   const lit: { mat: THREE.MeshStandardMaterial; spec: NightEmissive }[] = [];
   const venuePatch = (mat: THREE.Material) => {
@@ -742,7 +822,7 @@ export function createVenueNightLighting(
       if (emissive.vertexColor) std.emissive.setRGB(1, 1, 1);
     }
     if (!map && !emissive?.vertexColor) return;
-    chainShaderPatch(mat, `venue-night-v2${emissive?.vertexColor ? "-vc" : ""}${map ? "" : "-nomap"}`, (shader) => {
+    chainShaderPatch(mat, `venue-night-v2${emissive?.vertexColor ? "-vc" : ""}${map ? "" : "-nomap"}${handoff ? "-h" : ""}`, (shader) => {
       if (map) {
         Object.assign(shader.uniforms, uniforms);
         shader.vertexShader = patchShader(shader.vertexShader, VENUE_VERTEX_PATCHES, "venue night");
@@ -774,6 +854,37 @@ export function createVenueNightLighting(
   visitVenue(root);
 
   // --- Masts --------------------------------------------------------------------
+  // Glare on the lamp heads (one draw per glow group): a wide halo and a horizontal streak, round every lamp
+  const glareMaterials: THREE.PointsMaterial[] = [];
+  let glareTex: THREE.Texture | null | undefined;
+  const addGlare = (geometry: THREE.BufferGeometry, color: THREE.ColorRepresentation, sizeM: number) => {
+    if (glareTex === undefined) {
+      glareTex = glareSprite();
+      if (glareTex) disposables.push(glareTex);
+    }
+    if (!glareTex) return;
+    const material = new THREE.PointsMaterial({
+      map: glareTex,
+      color,
+      size: sizeM * FLOOD.glareScale,
+      sizeAttenuation: true,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      fog: true,
+    });
+    material.name = "VenueLampGlare";
+    const glare = new THREE.Points(geometry, material);
+    glare.frustumCulled = false;
+    glare.matrixAutoUpdate = false;
+    glare.renderOrder = 4;
+    glare.name = "VenueLampGlare";
+    group.add(glare);
+    glareMaterials.push(material);
+    disposables.push(material);
+  };
+
   const wetLamps: VenueWetLamp[] = [];
   const lamps = def.lamps ?? [];
   let headMaterial: THREE.MeshStandardMaterial | null = null;
@@ -842,6 +953,7 @@ export function createVenueNightLighting(
     glow.matrixAutoUpdate = false;
     glow.renderOrder = 3;
     group.add(glow);
+    addGlare(glowGeometry, LAMP_COLOR, 5.5);
     disposables.push(poleGeometry, poleMaterial, headGeometry, headMaterial, glowGeometry, glowMaterial);
     if (sprite) disposables.push(sprite);
   }
@@ -893,6 +1005,7 @@ export function createVenueNightLighting(
     points.renderOrder = 3;
     points.name = "VenueLampGlow";
     group.add(points);
+    addGlare(geometry, list[0].color, list[0].glowSizeM);
     lampGlowMaterials.push(material);
     disposables.push(geometry, material);
   }
@@ -916,7 +1029,7 @@ export function createVenueNightLighting(
       const pool = lampPool(l);
       head.set(l.x, l.y, l.z);
       foot.set(pool.x, l.y - l.heightM, pool.z);
-      lampLights.push(lampLight(head, foot, pool.radiusM, keyColor, 0.34 * l.pool * keyOnGround));
+      lampLights.push(lampLight(head, foot, pool.radiusM, keyColor, 0.34 * l.pool * keyOnGround, l.pool));
     }
   } else {
     // A moonlit pool: the lamp's colour at LAMP_POOL_PEAK x pool (sRGB) in the map, times LAMP_POOL_IRRADIANCE
@@ -926,7 +1039,9 @@ export function createVenueNightLighting(
       head.set(l.x + l.towardX * 0.3, l.y - 0.35, l.z + l.towardZ * 0.3);
       foot.set(pool.x, l.y - l.heightM, pool.z);
       const peak = srgbToLinear(LAMP_POOL_PEAK * l.pool);
-      lampLights.push(lampLight(head, foot, pool.radiusM, new THREE.Color(l.color), LAMP_POOL_IRRADIANCE * peak));
+      const c = new THREE.Color(l.color);
+      const srgb = c.clone().convertLinearToSRGB();
+      lampLights.push(lampLight(head, foot, pool.radiusM, c, LAMP_POOL_IRRADIANCE * peak, l.pool, [srgb.r, srgb.g, srgb.b]));
     }
   }
 
@@ -945,6 +1060,10 @@ export function createVenueNightLighting(
       mat.opacity = glowGain * k;
       mat.visible = k > 0.02;
     }
+    for (const mat of glareMaterials) {
+      mat.opacity = FLOOD.glareStrength * k;
+      mat.visible = k > 0.02;
+    }
   };
 
   const api: VenueNightLighting = {
@@ -959,6 +1078,19 @@ export function createVenueNightLighting(
       map.data = on ? map.withPools : map.noPools;
       map.texture.image.data = map.data;
       map.texture.needsUpdate = true;
+    },
+    setPoolHandoff(slots): void {
+      for (let i = 0; i < POOL_HANDOFF_MAX; i++) {
+        const slot = slots[i];
+        const off = uniforms.uLcPoolOff.value[i];
+        if (!slot || slot.weight <= 0) {
+          off.w = 0;
+          continue;
+        }
+        const p = slot.light.pool;
+        off.set(p.x, p.z, Math.max(1, p.radiusM), p.weight * slot.weight);
+        uniforms.uLcPoolCol.value[i].set(p.srgb[0], p.srgb[1], p.srgb[2]);
+      }
     },
     lightAt(x: number, z: number, out: THREE.Color): THREE.Color {
       const k = Math.max(0, night);
@@ -982,7 +1114,19 @@ export function createVenueNightLighting(
         const e = SRGB_TO_LINEAR[data[(z1 * w + x1) * 4 + c]];
         return ((a + (b - a) * tx) * (1 - tz) + (d + (e - d) * tx) * tz) * scale;
       };
-      return out.setRGB(ch(0), ch(1), ch(2));
+      out.setRGB(ch(0), ch(1), ch(2));
+      // the pools real lights stand in for now (setPoolHandoff), as the shader takes them out
+      for (const off of handoff ? uniforms.uLcPoolOff.value : []) {
+        if (off.w <= 0) continue;
+        const t = Math.min(1, Math.hypot(x - off.x, z - off.y) / off.z);
+        if (t >= 1) continue;
+        const k = off.w * (t < 0.35 ? 0.9 + (0.495 - 0.9) * (t / 0.35) : t < 0.7 ? 0.495 + (0.144 - 0.495) * ((t - 0.35) / 0.35) : 0.144 * (1 - (t - 0.7) / 0.3));
+        const col = uniforms.uLcPoolCol.value[uniforms.uLcPoolOff.value.indexOf(off)];
+        out.r = Math.max(0, out.r - scale * (col.x * k) ** 2.2);
+        out.g = Math.max(0, out.g - scale * (col.y * k) ** 2.2);
+        out.b = Math.max(0, out.b - scale * (col.z * k) ** 2.2);
+      }
+      return out;
     },
     setNight(share: number): void {
       const k = THREE.MathUtils.clamp(share, 0, 1);

@@ -57,6 +57,8 @@ import {
   POST_LOOK,
 } from "@/lib/render/golden-hour-environment";
 import { createVenueNightLighting, type VenueNightLighting } from "@/lib/render/venue-night-lighting";
+import { createFloodLights, type FloodLights } from "@/lib/render/flood-lights";
+import { FLOOD, lightingOn } from "@/lib/render/lighting-look";
 import { applyCircuitNightLights, circuitNightSpec } from "@/lib/render/circuit-night-lights";
 import { createCrowds, crowdsRequested, type CrowdTier, type Crowds } from "@/lib/render/crowds";
 import { FlashTimer, HeadlightButton } from "@/lib/input/headlight-button";
@@ -1913,6 +1915,8 @@ export class DriveSession {
     // A circuit raced under lights: its floodlit night (masts, lit tunnels, the model's glowing light sources),
     // or one whose own model has lamps (street lamps, light poles): they glow and light the ground round them
     let venueNight: VenueNightLighting | null = null;
+    /** WebGL's few real lights at the nearest lamps (flood-lights.ts); Ultra lights them all instead */
+    let floodLights: FloodLights | null = null;
     const lampSpec = track.nightLighting ? null : circuitNightSpec(trackId);
     /**
      * Sets the night lighting up once the circuit's model is in. A circuit with lamps of its own waits until its
@@ -1924,7 +1928,17 @@ export class DriveSession {
       if (!track.nightLighting && !(lampSpec && canSessionGetDark(getTrackEnv().weather.conditions))) return;
       const modelLamps = lampSpec ? applyCircuitNightLights(root, track, lampSpec) : [];
       const mode = lampSpec?.mode ?? "floodlit";
-      venueNight = createVenueNightLighting(root, track, track.nightLighting ?? {}, { mode, modelLamps, poolsSwitchable: nightLights !== null });
+      // WebGL Medium / High: the nearest lamps as real lights, their pools stepping aside (the count is fixed for the session)
+      const startQuality = renderQuality(settings.graphics.quality);
+      const floodCount = startQuality === "high" ? FLOOD.webglLightsHigh : startQuality === "medium" ? FLOOD.webglLightsMedium : 0;
+      const flood = !webgpuKit && nightLights === null && floodCount > 0 && !touchGraphics && lightingOn("flood");
+      venueNight = createVenueNightLighting(root, track, track.nightLighting ?? {}, {
+        mode,
+        modelLamps,
+        poolsSwitchable: nightLights !== null,
+        poolHandoff: flood,
+      });
+      if (flood) floodLights = createFloodLights(scene, venueNight, floodCount);
       nightLights?.setLamps(venueNight.lampLights);
       venueNight.setQuality(renderQuality(settings.graphics.quality));
       venueNight.setNight(nightShareOf(getTrackEnv().weather.sun.elevationDeg));
@@ -2289,6 +2303,7 @@ export class DriveSession {
       // Ultra draws High's look in the effects that have no Ultra of their own (the tables below have an Ultra entry)
       const drawn = renderQuality(g.quality);
       venueNight?.setQuality(drawn);
+      floodLights?.setEnabled(drawn !== "low");
       crowds?.setTier(crowdTier());
       visualFx.setGraphicsQuality(drawn);
       trackState.setQuality(touchGraphics || bareRequested() || g.quality === "low" ? "off" : g.quality === "ultra" ? "ultra" : "high");
@@ -5743,6 +5758,7 @@ export class DriveSession {
         const realLamps = nightLights !== null && planNow?.lamps === true;
         venueNight?.setLampPools(!realLamps);
         nightLights?.update(nightShareOf(skyConditions.elevationDeg), beamScratch, beamCount, rainCamPos, realLamps);
+        floodLights?.update(nightShareOf(skyConditions.elevationDeg), rainCamPos, drawDtS);
         if (opponentBeams) opponentBeams.update(beamScratch, realLamps ? 0 : beamCount, rainCamPos);
         let wetLampCount = 0;
         if (wetRoadNow) {
@@ -6106,6 +6122,7 @@ export class DriveSession {
       // The wet road's probe uniform is shared module state: it must not hand this renderer's map to the next session
       setWetRoadProbe(null, scene.position, 0);
       reflectionProbe.dispose();
+      floodLights?.dispose();
       venueNight?.dispose();
       crowds?.dispose();
       nightLights?.dispose();
