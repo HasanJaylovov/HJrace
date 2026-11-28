@@ -28,6 +28,7 @@ import { Icon } from "@/components/ui/icons/Icon";
 import { InputIcon } from "./InputIcon";
 import { LapConditionBadges } from "./LapConditionBadges";
 import { BoardError, BoardSkeleton } from "./board-table";
+import { safetyGrade } from "@/lib/net/safety-rating";
 
 export interface ProfileCarTag {
   label: string;
@@ -201,6 +202,11 @@ export const DriverProfileBody: React.FC<DriverProfileBodyProps> = ({
               </Well>
             </div>
           )}
+          {record.safety ? (
+            <p className="lc-hint m-0" title={tx("safetyTitle")}>
+              {tx("safety", { grade: safetyGrade(record.safety.sr), rating: record.safety.sr.toFixed(1), count: record.safety.races })}
+            </p>
+          ) : null}
         </Card>
       ) : null}
 

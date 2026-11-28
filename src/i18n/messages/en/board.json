@@ -171,6 +171,8 @@
     "refresh": "Refresh",
     "report": "Report lap",
     "reportLabel": "Report {name}''s lap at {circuit} ({car})",
-    "colReport": "Report"
+    "colReport": "Report",
+    "safety": "Safety rating {grade} · {rating} of 100, from {count, plural, one {# race} other {# races}}",
+    "safetyTitle": "Climbs with clean racing, most of all close to other cars; falls with contact and race control's calls"
   }
 }
