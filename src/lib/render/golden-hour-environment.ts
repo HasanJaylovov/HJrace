@@ -14,7 +14,6 @@ import {
   FXAAEffect,
   type Pass,
   RenderPass,
-  SMAAEffect,
   ToneMappingEffect,
   ToneMappingMode,
 } from "postprocessing";
@@ -1162,14 +1161,11 @@ type PostQuality = "low" | "medium" | "high";
 const postSamples = (q: PostQuality, msaa: boolean, touch: boolean): number =>
   !msaa || touch ? 0 : q === "high" ? 4 : q === "medium" ? 2 : 0;
 
-/** `?aa=smaa`: SMAA in place of FXAA on WebGL */
-const POST_LOOK_AA_SMAA = (): boolean => postAaOverride() === "smaa";
-
-/** `?aa=off|fxaa|smaa`: the post anti-aliasing forced either way, for measuring and comparing (smaa: WebGL only) */
-const postAaOverride = (): "off" | "fxaa" | "smaa" | null => {
+/** `?aa=off|fxaa`: the post anti-aliasing forced either way, for measuring and comparing */
+const postAaOverride = (): "off" | "fxaa" | null => {
   if (typeof window === "undefined") return null;
   const v = new URLSearchParams(window.location.search).get("aa");
-  return v === "off" || v === "fxaa" || v === "smaa" ? v : null;
+  return v === "off" || v === "fxaa" ? v : null;
 };
 
 /**
@@ -1246,8 +1242,6 @@ interface Chain {
   grades: DisplayGradeEffect[];
   /** The FXAA of each terminal pass (on where the scene buffer has no MSAA) */
   aa: HdrFxaaEffect[];
-  /** `?aa=smaa` only: SMAA in place of FXAA, for comparing their cost */
-  smaa: SMAAEffect[];
   /** Device-pixel size set by hand (a screen of several), or null: the composer follows the canvas */
   sizePx: { w: number; h: number } | null;
 }
@@ -1282,7 +1276,6 @@ export function createPostFx(
     bloom: true,
     aa: POST_LOOK.postAntiAlias("high", (opts?.multisampling ?? 4) > 0, mobileClassGpu()),
   };
-  const smaaForced = POST_LOOK_AA_SMAA();
   /** The sky the main chain composites (setClouds), and how to give another camera its own */
   let skySource: (PostFxSky & { createView?: (camera: THREE.Camera) => PostFxSkyView }) | null = null;
 
@@ -1306,12 +1299,7 @@ export function createPostFx(
     return [rcas, new ToneMappingEffect({ mode: ToneMappingMode.AGX }), grade];
   };
   // The anti-aliasing that leads each terminal pass: it reads the scene buffer itself, so it has to come first
-  const antiAlias = (chain: Pick<Chain, "aa" | "smaa">): Effect => {
-    if (smaaForced) {
-      const smaa = new SMAAEffect();
-      chain.smaa.push(smaa);
-      return smaa;
-    }
+  const antiAlias = (chain: Pick<Chain, "aa">): Effect => {
     const fxaa = new HdrFxaaEffect(quality.aa && quality.samples === 0);
     chain.aa.push(fxaa);
     return fxaa;
@@ -1339,7 +1327,7 @@ export function createPostFx(
     keepOutputNonMsaa(composer);
     const renderPass = new RenderPass(scene, cam);
     renderPass.needsDepthBlit = false;
-    const parts = { rcas: [] as RcasEffect[], grades: [] as DisplayGradeEffect[], aa: [] as HdrFxaaEffect[], smaa: [] as SMAAEffect[] };
+    const parts = { rcas: [] as RcasEffect[], grades: [] as DisplayGradeEffect[], aa: [] as HdrFxaaEffect[] };
     const bloom = new BloomEffect({
       mipmapBlur: true,
       luminanceThreshold: 1.1,
