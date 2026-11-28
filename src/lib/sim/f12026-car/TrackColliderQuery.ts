@@ -71,11 +71,18 @@ const SPLIT_MAX = 8;
 export const GROUND_QUERY_MANY_MAX = 8;
 /** Tagged surfaces kept per point to classify its contact */
 const MAX_TAGS = 32;
-/** Candidate slots per scanned point: the highest road-collider, raised (kerb, sausage), any and drivable surface */
+/**
+ * Candidate slots per scanned point: the highest road-collider, raised (kerb, sausage), any and drivable surface, and
+ * the highest ground that overrides the rest (`Layer.override`)
+ */
 const CAND_ROAD = 0;
 const CAND_RAISED = 1;
 const CAND_ANY = 2;
 const CAND_DRIVE = 3;
+const CAND_OVERRIDE = 4;
+const CAND_SLOTS = 5;
+/** Drivable ground more than this far over an overriding layer is a level of its own, not a band over it (m) */
+const OVERRIDE_REACH_M = 1.0;
 
 export interface GroundHit {
   /** Contact height (world Y, m) */
@@ -136,6 +143,12 @@ interface Layer {
   drivable: boolean;
   /** Metres along the surface per texture u; 0 when the layer has no ripple */
   uvScaleM: number;
+  /**
+   * The ground wherever it lies (`userData.overrideGround`): under a point it covers, the contact is its own height and
+   * surface whatever else lies over or under it (a kerb on it still carries the wheel), so a band swept out from the
+   * lap over it or under it is not driven on there (the pit road, track-colliders.ts)
+   */
+  override?: boolean;
 }
 
 /**
@@ -938,7 +951,8 @@ export class TrackColliderQuery implements GroundQuery {
       const li = this.layers.length;
       const isTagged = !!(src.surface ?? tagged);
       const drivable = isTagged && (DRIVABLE_SURFACES.has(surface) || (fitted && surface === 'grass'));
-      this.layers.push({ name: src.object.name, isRoadCollider, surface, grip, props, tagged: isTagged, drivable, uvScaleM });
+      const override = ud.overrideGround === true || undefined;
+      this.layers.push({ name: src.object.name, isRoadCollider, surface, grip, props, tagged: isTagged, drivable, uvScaleM, override });
 
       src.object.updateWorldMatrix(true, true);
       src.object.traverse((o) => {
@@ -1266,7 +1280,7 @@ export class TrackColliderQuery implements GroundQuery {
 
   /** Point `p` starts a scan with no candidates */
   private clearCandidates(p: number): void {
-    for (let c = p * 4, e = c + 4; c < e; c++) {
+    for (let c = p * CAND_SLOTS, e = c + CAND_SLOTS; c < e; c++) {
       this.candH[c] = -Infinity;
       this.candT[c] = -1;
       this.candU[c] = 0;
@@ -1281,8 +1295,9 @@ export class TrackColliderQuery implements GroundQuery {
    */
   private addCandidate(p: number, t: number, u: number, v: number, h: number): void {
     const cH = this.candH;
-    const c = p * 4;
+    const c = p * CAND_SLOTS;
     const layer = this.layers[this.triLayer[t]];
+    if (layer.override && h > cH[c + CAND_OVERRIDE]) this.setCandidate(c + CAND_OVERRIDE, t, u, v, h);
     if (layer.isRoadCollider) {
       if (h > cH[c + CAND_ROAD]) this.setCandidate(c + CAND_ROAD, t, u, v, h);
       return;
@@ -1321,7 +1336,7 @@ export class TrackColliderQuery implements GroundQuery {
    * `full`, only its height is written (no normal or surface tags). Without `raised`, kerbs and sausages are left out.
    */
   private resolve(p: number, out: GroundHit, full = true, raised = true): boolean {
-    const c = p * 4;
+    const c = p * CAND_SLOTS;
     const roadH = this.candH[c + CAND_ROAD];
     const roadT = this.candT[c + CAND_ROAD];
     const roadU = this.candU[c + CAND_ROAD];
@@ -1348,7 +1363,15 @@ export class TrackColliderQuery implements GroundQuery {
     let baseH = -Infinity;
     let baseU = 0;
     let baseV = 0;
-    if (driveT >= 0 && (roadT < 0 || driveH >= roadH - 0.5)) {
+    // Ground over the overriding layer by more than `OVERRIDE_REACH_M` is another level (a bridge over it): driven on
+    const overT = this.candT[c + CAND_OVERRIDE];
+    const topH = Math.max(driveT >= 0 ? driveH : -Infinity, roadT >= 0 ? roadH : -Infinity);
+    if (overT >= 0 && topH <= this.candH[c + CAND_OVERRIDE] + OVERRIDE_REACH_M) {
+      baseT = overT;
+      baseH = this.candH[c + CAND_OVERRIDE];
+      baseU = this.candU[c + CAND_OVERRIDE];
+      baseV = this.candV[c + CAND_OVERRIDE];
+    } else if (driveT >= 0 && (roadT < 0 || driveH >= roadH - 0.5)) {
       baseT = driveT;
       baseH = driveH;
       baseU = driveU;
@@ -1422,7 +1445,7 @@ export class TrackColliderQuery implements GroundQuery {
     let bestTagT = -1;
     let bestTagH = -Infinity;
     let bestTagRaised = false;
-    if (RAISED_SURFACES.has(this.layers[this.triLayer[contactT]].surface)) {
+    if (RAISED_SURFACES.has(this.layers[this.triLayer[contactT]].surface) || this.layers[this.triLayer[contactT]].override) {
       bestTagT = contactT;
       bestTagH = contactH;
       bestTagRaised = true;
@@ -1466,11 +1489,11 @@ export class TrackColliderQuery implements GroundQuery {
   private readonly groupX = new Float64Array(GROUND_QUERY_MANY_MAX);
   private readonly groupZ = new Float64Array(GROUND_QUERY_MANY_MAX);
   private readonly groupSlots = new Int32Array(GROUND_QUERY_MANY_MAX);
-  /** Per point, its highest road-collider / raised / any / drivable candidate (`CAND_*`): height, triangle, u, v */
-  private readonly candH = new Float64Array(GROUND_QUERY_MANY_MAX * 4);
-  private readonly candT = new Int32Array(GROUND_QUERY_MANY_MAX * 4);
-  private readonly candU = new Float64Array(GROUND_QUERY_MANY_MAX * 4);
-  private readonly candV = new Float64Array(GROUND_QUERY_MANY_MAX * 4);
+  /** Per point, its highest road-collider / raised / any / drivable / overriding candidate (`CAND_*`): height, triangle, u, v */
+  private readonly candH = new Float64Array(GROUND_QUERY_MANY_MAX * CAND_SLOTS);
+  private readonly candT = new Int32Array(GROUND_QUERY_MANY_MAX * CAND_SLOTS);
+  private readonly candU = new Float64Array(GROUND_QUERY_MANY_MAX * CAND_SLOTS);
+  private readonly candV = new Float64Array(GROUND_QUERY_MANY_MAX * CAND_SLOTS);
   /** Per point, up to `MAX_TAGS` tagged surfaces (height, triangle) */
   private readonly tagCount = new Int32Array(GROUND_QUERY_MANY_MAX);
   private readonly scratchH = new Float64Array(GROUND_QUERY_MANY_MAX * MAX_TAGS);
