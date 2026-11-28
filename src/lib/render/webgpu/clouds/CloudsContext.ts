@@ -834,6 +834,9 @@ export class CloudsContext implements QualityPresetTarget {
   /** Whether the context may warn on the console, a stale frame for example */
   warnings = true
 
+  /** Experimental warnings the app takes on knowingly (their ids), never logged */
+  acceptedWarnings: ReadonlySet<string> = new Set()
+
   // Cite: AUDIT-3 (enabled false→true calls resetHistory internally)
   private _enabled = true
 

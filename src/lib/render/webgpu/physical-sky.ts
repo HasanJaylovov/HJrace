@@ -304,6 +304,9 @@ class WebGPUPhysicalSky implements NodePhysicalSky {
     Object.assign(ctx, { localWeatherTexture: localWeather, shapeTexture: shape, shapeDetailTexture: shapeDetail, turbulenceTexture: turbulence });
     ctx.worldToECEFMatrix.copy(this.worldToECEF);
     ctx.lightShafts = false;
+    // The rain shafts go without the marched light shafts (their cost): a shaft is lit as the sky round it is, also
+    // under the cell that drops it, which an overcast rain sky hides
+    ctx.acceptedWarnings = new Set(["rainShafts/noLightShafts"]);
     this.pass.compositeFilter = (c) => this.shapeClouds(c);
     this.u.cameraHeight.onRenderUpdate(() => ctx.cameraHeight);
 
@@ -460,6 +463,7 @@ class WebGPUPhysicalSky implements NodePhysicalSky {
     if (to.qualityPreset !== from.qualityPreset) to.qualityPreset = from.qualityPreset;
     to.resolutionScale = from.resolutionScale;
     to.lightShafts = false;
+    to.acceptedWarnings = from.acceptedWarnings;
     to.coverage = from.coverage;
     for (let i = 0; i < 4; i++) to.cloudLayers[i].copy(from.cloudLayers[i]);
     to.localWeatherRepeat.copy(from.localWeatherRepeat);
