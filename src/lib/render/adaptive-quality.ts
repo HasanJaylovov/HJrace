@@ -127,6 +127,8 @@ export interface RenderPlan {
   evolving?: boolean;
   /** Ultra: a moon in the night sky, lighting the clouds (webgpu/physical-sky.ts) */
   moonlight?: boolean;
+  /** Ultra: Ultra's own warmer, brighter look (webgpu/post.ts ULTRA_GRADE); its rung is the last step to High */
+  grade?: boolean;
   /** Multiplies the device pixel ratio after the preset's own cap */
   renderScale: number;
   /** The live car reflections (the probe); off on Low */
@@ -241,7 +243,8 @@ export type UltraExtraId =
   | "shafts"
   | "cirrus"
   | "evolving"
-  | "moonlight";
+  | "moonlight"
+  | "grade";
 export type RungId = "res85" | "res70" | "reflections" | "msaa" | "shadows" | "sharp" | UltraExtraId;
 
 /** Each Ultra extra's plan field */
@@ -267,6 +270,7 @@ const ULTRA_EXTRA_FIELD: Record<UltraExtraId, UltraExtraId> = {
   cirrus: "cirrus",
   evolving: "evolving",
   moonlight: "moonlight",
+  grade: "grade",
 };
 /** Each Ultra extra's name in the address (`?ultra-<name>=off`) */
 export const ULTRA_EXTRA_NAMES: Record<UltraExtraId, string> = {
@@ -291,6 +295,7 @@ export const ULTRA_EXTRA_NAMES: Record<UltraExtraId, string> = {
   cirrus: "cirrus",
   evolving: "evolving",
   moonlight: "moonlight",
+  grade: "grade",
 };
 /** What each Ultra extra's rung did, for the report */
 const ULTRA_EXTRA_LABEL: Record<UltraExtraId, string> = {
@@ -315,6 +320,7 @@ const ULTRA_EXTRA_LABEL: Record<UltraExtraId, string> = {
   cirrus: "cirrus sheet off",
   evolving: "changing clouds off",
   moonlight: "moonlight off",
+  grade: "Ultra look off",
 };
 const extraRung = (id: UltraExtraId): Rung => ({
   id,
@@ -374,6 +380,7 @@ const RUNG_BY_ID: Record<RungId, Rung> = {
   cirrus: extraRung("cirrus"),
   evolving: extraRung("evolving"),
   moonlight: extraRung("moonlight"),
+  grade: extraRung("grade"),
   lamps: extraRung("lamps"),
   exposure: extraRung("exposure"),
   lens: extraRung("lens"),
@@ -428,6 +435,7 @@ export const ULTRA_EXTRAS: readonly UltraExtraId[] = [
   "cirrus",
   "moonlight",
   "exposure",
+  "grade",
 ];
 
 const defaultOrder = (opts?: PlanOptions, quality?: GraphicsQuality): readonly RungId[] => {

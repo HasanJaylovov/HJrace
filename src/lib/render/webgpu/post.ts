@@ -192,7 +192,21 @@ export interface UltraPost {
   outline?: boolean;
   /** The TV cameras' see-through (occlusion-dither.ts; in the circuit's materials, switched from here) */
   dither?: boolean;
+  /** Ultra's own look (ULTRA_GRADE) */
+  grade?: boolean;
 }
+
+/**
+ * Ultra's own look: warmer and brighter than High, the golden look the WebGPU Ultra frames had before its sky and
+ * exposure were brought to WebGL High's (the owner chose to keep it). Those frames sat ~15 % over WebGL High by day
+ * (linear), level at dusk and ~6 % under at golden hour; one exposure can't follow all of that, so it is set between. Ultra only (the plan's `grade`; its rung is the
+ * last step down to High, and `?ultra-grade=off` leaves it out); High on either renderer stays at the shared look.
+ *   exposure: a multiplier on the image before tone mapping
+ *   white: a white balance, also before tone mapping (red, green, blue; green is the reference)
+ *   saturation: added to the display grade's saturation
+ * `?ultragrade=<exposure>,<red>,<green>,<blue>,<saturation>` overrides it for tuning.
+ */
+const ULTRA_GRADE = { exposure: 1.1, white: [1.04, 1.0, 0.95], saturation: 0.03 } as const;
 
 /**
  * Ultra's rain hitting the ground: on every surface facing up within `reachM` of the camera, drops land in world cells
@@ -319,6 +333,16 @@ export function createWebGPUPostFx(
   const sharpness = uniform(0);
   const contrast = uniform(look.contrast);
   const saturation = uniform(look.saturation);
+  // Ultra's look (ULTRA_GRADE): a gain before tone mapping and extra saturation, 1 and 0 while it is off
+  const ultraLook = (() => {
+    const tuned = new URLSearchParams(window.location.search).get("ultragrade")?.split(",").map(Number);
+    const ok = tuned?.length === 5 && tuned.every(Number.isFinite);
+    const e = ok ? tuned![0] : ULTRA_GRADE.exposure;
+    const w = ok ? tuned!.slice(1, 4) : ULTRA_GRADE.white;
+    return { gain: new THREE.Vector3(e * w[0], e * w[1], e * w[2]), saturation: ok ? tuned![4] : ULTRA_GRADE.saturation };
+  })();
+  const ultraGain = uniform(new THREE.Vector3(1, 1, 1));
+  const ultraSaturation = uniform(0);
   const edgeGlow = uniform(0);
   const edgeColor = uniform(new THREE.Vector3(1, 42 / 255, 60 / 255));
   // The weather's and the circuit's look (grade-lut.ts), shared by every chain's grade: the texture is swapped in place
@@ -621,7 +645,7 @@ export function createWebGPUPostFx(
     Fn(() => {
       const c = pow(clamp(color.rgb, 0.0, 1.0), vec3(1.0 / 2.2)).toVar();
       c.assign(c.sub(0.5).mul(contrast.add(1.0)).add(0.5));
-      c.assign(mix(vec3(dot(c, LUMA)), c, saturation.add(1.0)));
+      c.assign(mix(vec3(dot(c, LUMA)), c, saturation.add(ultraSaturation).add(1.0)));
       If(gradeLutMix.greaterThan(0.0), () => {
         // The LUT holds the change, scaled up, about 128/255 (grade-lut.ts); one lookup, at a fixed level
         const at = clamp(c, 0.0, 1.0).mul((lutSpec.size - 1) / lutSpec.size).add(0.5 / lutSpec.size);
@@ -798,7 +822,7 @@ export function createWebGPUPostFx(
       chain.meter = makeMeter(scenePass.getTexture("output"));
       exposure = (toneMappingExposure as unknown as N).mul(meterScale()) as unknown as N;
     }
-    const toned = agxToneMapping(vec4(rcas(hdr, color)).rgb, exposure as never) as unknown as N;
+    const toned = agxToneMapping(vec4(rcas(hdr, color)).rgb.mul(ultraGain), exposure as never) as unknown as N;
     chain.pipeline.outputColorTransform = false;
     const graded = grade(toned, useFringe);
     const display = hdrOut
@@ -947,6 +971,9 @@ export function createWebGPUPostFx(
       if (extras.exposure && !ultra.exposure) meterSnap.value = 1;
       ultra = { ...extras };
       fringe.value = ultra.aberration ? 1 : 0;
+      if (ultra.grade) ultraGain.value.copy(ultraLook.gain);
+      else ultraGain.value.set(1, 1, 1);
+      ultraSaturation.value = ultra.grade ? ultraLook.saturation : 0;
       setGhostRim(Boolean(ultra.outline));
       if (!ultra.dither) setOcclusionDither(null);
       // Only the main chain runs them (one screen)
