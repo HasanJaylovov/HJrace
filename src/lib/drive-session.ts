@@ -1942,6 +1942,8 @@ export class DriveSession {
       trackRoot = root;
       ensureVenueNight(root);
       ensureOpponentBeams(root);
+      physics.attachTrackRoot?.(root);
+      // After the attach: the marshals without posts stand on the colliders' ground
       if (!bareRequested() && crowdsRequested()) {
         crowds = createCrowds(root, track, physics.groundQuery ?? null, trackId.length * 7919 + trackId.charCodeAt(0));
         if (crowds) {
@@ -1950,7 +1952,6 @@ export class DriveSession {
           if (profiling) (window as unknown as { __lcCrowds?: unknown }).__lcCrowds = crowds.survey;
         }
       }
-      physics.attachTrackRoot?.(root);
       aiFieldOf(raceNow())?.attachTrackRoot(root);
       aiFieldSpare?.field.attachTrackRoot(root);
       for (const peer of sparePeers?.cars ?? []) peer.attachTrackRoot?.(root);

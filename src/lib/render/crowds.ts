@@ -93,6 +93,17 @@ export interface CrowdUniforms {
 }
 export const CROWD_CARS = 6;
 
+/**
+ * One set for every crowd material: WebGPU shares one node build between materials with the same cache key, so the
+ * values it reads must not belong to one session's material (a later session would read a disposed one's)
+ */
+const crowdUniforms: CrowdUniforms = {
+  uCrowdTime: { value: 0 },
+  uCrowdCars: { value: Array.from({ length: CROWD_CARS }, () => new THREE.Vector4(0, -1e4, 0, 0)) },
+  uCrowdNight: { value: 0 },
+  uCrowdCheer: { value: 0 },
+};
+
 /** The figure's rig: GLSL (the WebGPU twin in webgpu/crowds.ts follows it line for line) */
 const RIG_GLSL = /* glsl */ `
 attribute vec4 aPlace;
@@ -439,7 +450,12 @@ function placeCrowd(
     const cells = new Set<string>();
     const e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), n = new THREE.Vector3(), q = new THREE.Vector3();
     const candidates: number[] = [];
+    /** Candidates on upright seat panels: the panel's horizontal normal, to put the person on the track's side */
+    const panelNormals = new Map<number, [number, number]>();
+    const keyOf = (v: THREE.Vector3) => `${Math.round(v.x / 0.5)},${Math.round(v.y / 0.5)},${Math.round(v.z / 0.5)}`;
     for (const mesh of seatMeshes) {
+      // Seats modelled as upright panels (their backs alone): a person sits in front of each, at its foot
+      const panels = materialNames(mesh).some((name) => /seat/i.test(name));
       forEachWorldTriangle(mesh, (a, b, c, flip) => {
         e1.subVectors(b, a);
         e2.subVectors(c, a);
@@ -447,6 +463,24 @@ function placeCrowd(
         const len = n.length();
         if (len < 1e-6) return;
         const ny = (n.y / len) * (flip ? -1 : 1);
+        if (panels && Math.abs(ny) < 0.25) {
+          const footY = Math.min(a.y, b.y, c.y);
+          let count = (len / 2) * 1.2;
+          count = Math.floor(count) + (random() < count - Math.floor(count) ? 1 : 0);
+          for (let i = 0; i < count; i++) {
+            let u = random(), v = random();
+            if (u + v > 1) { u = 1 - u; v = 1 - v; }
+            q.copy(a).addScaledVector(e1, u).addScaledVector(e2, v);
+            q.y = footY;
+            const key = keyOf(q);
+            if (cells.has(key)) continue;
+            cells.add(key);
+            // Which side of the panel is decided against the track when the seat is placed
+            candidates.push(q.x, q.y, q.z);
+            panelNormals.set(candidates.length / 3 - 1, [n.x / len, n.z / len]);
+          }
+          return;
+        }
         if (ny < 0.8) return;
         upTris++;
         const area = len / 2;
@@ -474,7 +508,7 @@ function placeCrowd(
             q.z += dz * shift;
             q.y = a.y - (nx * (q.x - a.x) + nz * (q.z - a.z)) / nyy;
           }
-          const key = `${Math.round(q.x / 0.5)},${Math.round(q.y / 0.5)},${Math.round(q.z / 0.5)}`;
+          const key = keyOf(q);
           if (cells.has(key)) continue;
           cells.add(key);
           candidates.push(q.x, q.y, q.z);
@@ -491,8 +525,17 @@ function placeCrowd(
     }
     for (const i of order) {
       if (seats >= MAX_SEATS || flashPoints >= MAX_FLASH_POINTS / 2) break;
-      const x = candidates[i * 3], y = candidates[i * 3 + 1], z = candidates[i * 3 + 2];
-      const pr = projectYaw(x, z);
+      let x = candidates[i * 3], z = candidates[i * 3 + 2];
+      const y = candidates[i * 3 + 1];
+      let pr = projectYaw(x, z);
+      const pn = panelNormals.get(i);
+      if (pn) {
+        const h = Math.hypot(pn[0], pn[1]) || 1;
+        const side = pn[0] * Math.sin(pr.yaw) + pn[1] * Math.cos(pr.yaw) >= 0 ? 1 : -1;
+        x += (pn[0] / h) * side * 0.3;
+        z += (pn[1] / h) * side * 0.3;
+        pr = projectYaw(x, z);
+      }
       // Off the road, near enough to watch it, not on a roof high over it
       if (pr.lateral < pr.halfWidth + 2.5 || pr.lateral > 320 || y - pr.trackY > 45) continue;
       if (ownCrowd) {
@@ -647,12 +690,7 @@ export function createCrowds(
   geometry.setAttribute("aCol", aCol);
   geometry.instanceCount = 0;
 
-  const uniforms: CrowdUniforms = {
-    uCrowdTime: { value: 0 },
-    uCrowdCars: { value: Array.from({ length: CROWD_CARS }, () => new THREE.Vector4(0, -1e4, 0, 0)) },
-    uCrowdNight: { value: 0 },
-    uCrowdCheer: { value: 0 },
-  };
+  const uniforms = crowdUniforms;
   const material = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, metalness: 0, name: "LC_Crowd" });
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
@@ -705,8 +743,10 @@ export function createCrowds(
     let n = 0;
     const P = placement.place, L = placement.look, C = placement.col;
     const dp = aPlace.array as Float32Array, dl = aLook.array as Float32Array, dc = aCol.array as Float32Array;
-    for (let i = 0; i < placement.count && n < capacity; i++) {
+    // Marshals and flash points first, so the seats never crowd them out of the cap
+    for (let pass = 0; pass < 2; pass++) for (let i = 0; i < placement.count && n < capacity; i++) {
       const mode = L[i * 4 + 1];
+      if ((mode === MODE_SEATED) !== (pass === 1)) continue;
       if (mode === MODE_FLASH_ONLY && !lastNightOn) continue;
       const dx = P[i * 4] - camPos.x, dy = P[i * 4 + 1] - camPos.y, dz = P[i * 4 + 2] - camPos.z;
       const d2 = dx * dx + dy * dy + dz * dz;
