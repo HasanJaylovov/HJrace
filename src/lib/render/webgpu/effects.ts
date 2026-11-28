@@ -141,10 +141,11 @@ const cameraUp = (): N => (cameraWorldMatrix as N).element(1).xyz;
 /**
  * The streaks under Ultra's TRAA (rain-fx.ts setTemporalAA): a streak crosses a pixel in one frame, and the resolve's
  * history (variance-clipped to a neighbourhood the thin streak barely moves) keeps most of the pixel as it was. Drawn
- * this much wider and stronger (the opacity capped at 1), they come out about as dense and bright as WebGL High's
- * (tuned side by side in heavy rain at RISE; wider than this the streaks read as rods)
+ * this much wider and stronger (the opacity capped at 1, which heavy rain reaches), they come out about as dense and
+ * bright as WebGL High's by day (tuned side by side in heavy rain at RISE and at night at Monaco: at speed the TRAA
+ * keeps more of the frame, and a stronger gain overshot there; wider still the streaks read as rods)
  */
-const RAIN_TAA = { width: 2.5, opacity: 4.5 } as const;
+const RAIN_TAA = { width: 1.9, opacity: 3.1 } as const;
 
 function rain(u: FxUniforms, params: THREE.MaterialParameters): THREE.Material {
   const m = nodeMaterial(new THREE.MeshBasicNodeMaterial(), "RAIN_STREAKS", params);
