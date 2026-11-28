@@ -58,6 +58,7 @@ import {
 } from "@/lib/render/golden-hour-environment";
 import { createVenueNightLighting, type VenueNightLighting } from "@/lib/render/venue-night-lighting";
 import { applyCircuitNightLights, circuitNightSpec } from "@/lib/render/circuit-night-lights";
+import { createCrowds, crowdsRequested, type CrowdTier, type Crowds } from "@/lib/render/crowds";
 import { FlashTimer, HeadlightButton } from "@/lib/input/headlight-button";
 import { lightCarByLamps, prepareCarForLamps } from "@/lib/render/car-lamp-light";
 import { createOpponentBeams, MAX_BEAMS, type OpponentBeams } from "@/lib/render/opponent-beams";
@@ -1927,6 +1928,15 @@ export class DriveSession {
       if (opponentBeams || disposed || !canSessionGetDark(getTrackEnv().weather.conditions)) return;
       opponentBeams = createOpponentBeams(root, MAX_BEAMS[settings.graphics.quality]);
     };
+    // The grandstand crowd, the marshals and the camera flashes at night (crowds.ts): one draw in the main view
+    let crowds: Crowds | null = null;
+    const crowdCars: THREE.Vector3[] = [];
+    const crowdTier = (): CrowdTier => {
+      const g = settings.graphics;
+      if (g.quality === "low") return "off";
+      if (g.quality === "ultra") return planNow?.crowds === false ? "high" : "ultra";
+      return g.quality;
+    };
     const lampLight = new THREE.Color();
     const lightOpponentByLamps = (root: THREE.Object3D) => {
       if (venueNight) lightCarByLamps(root, venueNight.lightAt(root.position.x, root.position.z, lampLight), performance.now());
@@ -1938,6 +1948,15 @@ export class DriveSession {
       ensureVenueNight(root);
       ensureOpponentBeams(root);
       physics.attachTrackRoot?.(root);
+      // After the attach: the marshals without posts stand on the colliders' ground
+      if (!bareRequested() && crowdsRequested()) {
+        crowds = createCrowds(root, track, physics.groundQuery ?? null, trackId.length * 7919 + trackId.charCodeAt(0));
+        if (crowds) {
+          crowds.setTier(crowdTier());
+          scene.add(crowds.mesh);
+          if (profiling) (window as unknown as { __lcCrowds?: unknown }).__lcCrowds = crowds.survey;
+        }
+      }
       aiFieldOf(raceNow())?.attachTrackRoot(root);
       aiFieldSpare?.field.attachTrackRoot(root);
       for (const peer of sparePeers?.cars ?? []) peer.attachTrackRoot?.(root);
@@ -2239,6 +2258,7 @@ export class DriveSession {
       // Ultra draws High's look in the effects that have no Ultra of their own (the tables below have an Ultra entry)
       const drawn = renderQuality(g.quality);
       venueNight?.setQuality(drawn);
+      crowds?.setTier(crowdTier());
       visualFx.setGraphicsQuality(drawn);
       trackState.setQuality(touchGraphics || bareRequested() || g.quality === "low" ? "off" : g.quality === "ultra" ? "ultra" : "high");
       visualFx.pavedMarksOnMap = trackState.enabled;
@@ -5711,6 +5731,12 @@ export class DriveSession {
         };
         rainFx.setLight(rainLight);
         headlightCones.update(rainBeams, rainBeamCount, wx.rainIntensity, skyLight);
+        if (crowds) {
+          crowdCars.length = 0;
+          crowdCars.push(carRig.root.position);
+          visualFx.forEachOpponentRoot((r) => void crowdCars.push(r.position));
+          crowds.update(nowMs, camera, crowdCars, nightShareOf(skyConditions.elevationDeg));
+        }
         // The cars' spray takes the same lights (render/tyre-spray.ts)
         visualFx.spray.setLight(rainLight, skyLight);
         rainFx.setViewportHeight(renderer.domElement.height);
@@ -5997,6 +6023,7 @@ export class DriveSession {
       setWetRoadProbe(null, scene.position, 0);
       reflectionProbe.dispose();
       venueNight?.dispose();
+      crowds?.dispose();
       nightLights?.dispose();
       opponentBeams?.dispose();
       env.dispose();
