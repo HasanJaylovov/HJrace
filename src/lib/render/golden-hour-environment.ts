@@ -28,6 +28,8 @@ import { mobileClassGpu } from "@/lib/vr/headset";
 import { pixelRatioCap, type RenderPlan } from "./adaptive-quality";
 import { isWebGPURenderer } from "./webgpu-renderer";
 import { GRADE_LUT_DELTA_SCALE, GRADE_LUT_SIZE, GRADE_LUT_ZERO, idleGradeLut } from "./grade-lut";
+import { ScreenAoPass } from "./screen-ao";
+import { aoDebug } from "./lighting-look";
 import type { AerialPerspectiveEffect } from "@takram/three-atmosphere";
 import type { CloudsEffect } from "@takram/three-clouds";
 
@@ -283,6 +285,11 @@ export interface PostFx {
   setViews(views: [PostFxView, PostFxView, PostFxView] | null): void;
   /** Graphics preset: MSAA samples and bloom on / off (`bloom` decouples touch High bloom from disabled touch MSAA) */
   setQuality(quality: "low" | "medium" | "high", msaa?: boolean, bloom?: boolean): void;
+  /**
+   * Screen-space ambient occlusion (lighting-look.ts AO): on or off, with High's sample count or Medium's. Absent on a
+   * chain with no post-processing
+   */
+  setAo?(on: boolean, high: boolean): void;
   /** Ultra's extras on the WebGPU chain (TRAA in place of MSAA); absent on WebGL */
   setUltra?(extras: {
     traa: boolean;
@@ -374,6 +381,7 @@ export function applyGraphicsQuality(renderer: THREE.WebGLRenderer, postFx: Post
   env.sunLight.shadow.mapSize.set(shadowSize, shadowSize);
   env.setLongShadows(Boolean(plan.cascades));
   postFx.setQuality(quality, plan.msaa, plan.bloom);
+  postFx.setAo?.(Boolean(plan.ao), quality === "high");
   postFx.setUltra?.({
     traa: Boolean(plan.traa),
     exposure: Boolean(plan.exposure),
@@ -1404,6 +1412,8 @@ interface Chain {
   camera: THREE.Camera;
   composer: EffectComposer;
   renderPass: RenderPass;
+  /** Ambient occlusion right after the scene render (screen-ao.ts); its composites are in the terminal passes */
+  ao: ScreenAoPass;
   bloomPass: EffectPass;
   plainPass: EffectPass;
   cloudsPass: EffectPass | null;
@@ -1454,6 +1464,9 @@ export function createPostFx(
     bloom: true,
     aa: POST_LOOK.postAntiAlias("high", (opts?.multisampling ?? 4) > 0, mobileClassGpu()),
   };
+  /** Ambient occlusion (setAo): every chain's, and new chains start with it */
+  let aoNow = { on: false, high: true, debug: aoDebug() };
+  const depthReversed = () => renderer.state.buffers.depth.getReversed();
   /** The sky the main chain composites (setClouds), and how to give another camera its own */
   let skySource: (PostFxSky & { createView?: (camera: THREE.Camera) => PostFxSkyView }) | null = null;
 
@@ -1506,6 +1519,8 @@ export function createPostFx(
     const renderPass = new RenderPass(scene, cam);
     renderPass.needsDepthBlit = false;
     const parts = { rcas: [] as RcasEffect[], grades: [] as DisplayGradeEffect[], aa: [] as HdrFxaaEffect[] };
+    const ao = new ScreenAoPass(cam, depthReversed());
+    ao.setMode(aoNow.on, aoNow.high, aoNow.debug);
     const bloom = new BloomEffect({
       mipmapBlur: true,
       luminanceThreshold: 1.1,
@@ -1517,21 +1532,23 @@ export function createPostFx(
     // A NaN or infinite pixel in the scene gives no bloom: the mip blur spread one into stepped black blocks
     // round the car (issues #161, #244)
     guardBloomInput(bloom);
-    const bloomPass = new EffectPass(cam, antiAlias(parts), bloom, ...toneMapAndGrade(parts));
+    const bloomPass = new EffectPass(cam, antiAlias(parts), ao.createComposite(), bloom, ...toneMapAndGrade(parts));
     // Low and cloudless Medium have no bloom and no clouds: the same pass without either.
-    const plainPass = new EffectPass(cam, antiAlias(parts), ...toneMapAndGrade(parts));
+    const plainPass = new EffectPass(cam, antiAlias(parts), ao.createComposite(), ...toneMapAndGrade(parts));
     plainPass.enabled = false;
     // Terminal passes end the chain and one runs at a time, so each draws to the screen itself. Set before they are
     // added, this also stops the composer moving the screen output to whichever pass is last
     bloomPass.renderToScreen = true;
     plainPass.renderToScreen = true;
     composer.addPass(renderPass);
+    composer.addPass(ao);
     composer.addPass(bloomPass);
     composer.addPass(plainPass);
     return {
       camera: cam,
       composer,
       renderPass,
+      ao,
       bloomPass,
       plainPass,
       cloudsPass: null,
@@ -1568,12 +1585,13 @@ export function createPostFx(
       chain.aerialPass.mainCamera = cam;
       chain.aerialPass.enabled = false;
     }
-    const cloudsPlainPass = new EffectPass(cam, antiAlias(chain), next.clouds, ...toneMapAndGrade(chain));
+    const cloudsPlainPass = new EffectPass(cam, antiAlias(chain), chain.ao.createComposite(), next.clouds, ...toneMapAndGrade(chain));
     cloudsPlainPass.mainCamera = cam;
     cloudsPlainPass.renderToScreen = true;
     cloudsPlainPass.enabled = false;
     chain.cloudsPlainPass = cloudsPlainPass;
-    const afterScene = 1 + chain.scenePasses.length;
+    // After the scene render, its ambient occlusion and the passes reading the scene buffer
+    const afterScene = 2 + chain.scenePasses.length;
     chain.composer.addPass(cloudsPass, afterScene);
     if (chain.aerialPass) chain.composer.addPass(chain.aerialPass, afterScene + 1);
     chain.composer.addPass(cloudsPlainPass);
@@ -1624,6 +1642,7 @@ export function createPostFx(
     // PhysicalSky disposes again: three's dispose calls are idempotent)
     chain.composer.removeAllPasses();
     chain.renderPass.dispose();
+    chain.ao.dispose();
     chain.cloudsPass?.dispose();
     chain.aerialPass?.dispose();
     chain.cloudsPlainPass?.dispose();
@@ -1763,6 +1782,11 @@ export function createPostFx(
       }
     },
 
+    setAo(on: boolean, high: boolean): void {
+      aoNow = { ...aoNow, on, high };
+      for (const chain of chains()) chain.ao.setMode(on, high, aoNow.debug);
+    },
+
     setClouds(next): void {
       // WebGPU's sky goes into its own chain (webgpu/post.ts)
       if ("isNodePhysicalSky" in next || main.cloudsPass) return;
@@ -1778,7 +1802,7 @@ export function createPostFx(
 
     addScenePass(pass): void {
       if (main.scenePasses.includes(pass)) return;
-      main.composer.addPass(pass, 1 + main.scenePasses.length);
+      main.composer.addPass(pass, 2 + main.scenePasses.length);
       main.scenePasses.push(pass);
       resize(main);
     },
@@ -1827,6 +1851,7 @@ export function createPostFx(
   function setChainCamera(chain: Chain, next: THREE.Camera): void {
     chain.camera = next;
     chain.renderPass.mainCamera = next;
+    chain.ao.setViewCamera(next);
     if (chain.cloudsPass) chain.cloudsPass.mainCamera = next;
     if (chain.aerialPass) chain.aerialPass.mainCamera = next;
     if (chain.cloudsPlainPass) chain.cloudsPlainPass.mainCamera = next;

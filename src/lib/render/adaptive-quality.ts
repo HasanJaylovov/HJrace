@@ -55,6 +55,8 @@
  * anti-aliasing rung takes it away with MSAA.
  */
 
+import { lightingOn } from "./lighting-look";
+
 export type GraphicsQuality = "low" | "medium" | "high" | "ultra";
 
 /** The preset the render code draws: Ultra draws High's (its extras ride on the plan's own fields) */
@@ -134,6 +136,13 @@ export interface RenderPlan {
   bloom: boolean;
   /** The sun's cascaded shadow maps: full resolution, half per side, or none (Low) */
   shadows: "full" | "half" | "off";
+  /**
+   * Screen-space ambient occlusion (lighting-look.ts AO): Medium and High off touch screens. The "lighter shadows"
+   * rung takes it away with the soft shadows. `?light-ao=off` leaves it out
+   */
+  ao?: boolean;
+  /** The sun's distance-softened shadow edge (lighting-look.ts SOFT_SHADOW): High off touch screens; `?light-pcss=off` */
+  softShadows?: boolean;
   /** Keep the 1.5x pixel-ratio cap on Low instead of dropping to 1x ("Sharp Low") */
   sharpLow?: boolean;
   /** Contrast-adaptive sharpening in the final post-processing pass */
@@ -174,6 +183,8 @@ export function presetPlan(quality: GraphicsQuality, renderScale: number, opts?:
     msaa: !touch && quality !== "low",
     bloom: quality === "high",
     shadows: quality === "low" ? "off" : "full",
+    ao: !touch && quality !== "low" && lightingOn("ao"),
+    softShadows: !touch && quality === "high" && lightingOn("pcss"),
     sharpLow: opts?.sharpLow ?? false,
     sharpen: opts?.sharpen ?? false,
   };
@@ -328,7 +339,8 @@ const RUNG_BY_ID: Record<RungId, Rung> = {
     // Ultra's TRAA goes with MSAA (it stands in for it)
     apply: (p) => (p.msaa || p.bloom || p.traa ? { ...p, msaa: false, bloom: false, traa: false } : p),
   },
-  shadows: { id: "shadows", label: "lighter shadows", apply: (p) => (p.shadows === "full" ? { ...p, shadows: "half" } : p) },
+  // The ambient occlusion and the soft shadow edge go with the shadow map's resolution
+  shadows: { id: "shadows", label: "lighter shadows", apply: (p) => (p.shadows === "full" ? { ...p, shadows: "half", ao: false, softShadows: false } : p) },
   cascades: extraRung("cascades"),
   fog: extraRung("fog"),
   dof: extraRung("dof"),
@@ -463,6 +475,8 @@ const samePlan = (a: RenderPlan, b: RenderPlan) =>
   a.msaa === b.msaa &&
   a.bloom === b.bloom &&
   a.shadows === b.shadows &&
+  Boolean(a.ao) === Boolean(b.ao) &&
+  Boolean(a.softShadows) === Boolean(b.softShadows) &&
   Boolean(a.sharpLow) === Boolean(b.sharpLow) &&
   Boolean(a.sharpen) === Boolean(b.sharpen);
 
