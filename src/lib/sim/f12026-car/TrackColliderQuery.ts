@@ -6,7 +6,8 @@
  *    It carries no grip/surface tags, so it reads as `surface: 'road'`, `grip: 1` unless tagged.
  *  - Visual surfaces tagged with `userData.surface` and optionally `userData.grip`:
  *    `Track_Asphalt_Road` (road, 1.0), `Track_Kerbs` (kerb), `Track_Kerbs_Sausage` (sausage),
- *    `Track_Runoff_Paint` (runoff, 0.75), `Track_Pitlane` (pitlane), `Terrain` (grass).
+ *    `Track_Runoff_Paint` (runoff), `Track_Pitlane` (pitlane), `Terrain` (grass). A run-off node's `grip` is ignored
+ *    (its table friction applies).
  *
  * Height comes from the highest drivable visual surface under the wheel (road, run-off, pit lane, gravel): those
  * are swept at the full sample resolution, so they carry the real vertical curves. The road collider (one row every
@@ -931,7 +932,9 @@ export class TrackColliderQuery implements GroundQuery {
       const surface = src.surface ?? tagged ?? 'road';
       // A node may cap its own rise (`userData.maxRiseM`): faces renamed from a kerb keep the kerb's (drawn-surfaces.ts)
       const props = typeof ud.maxRiseM === 'number' ? { ...table[surface], maxRiseM: ud.maxRiseM } : table[surface];
-      const grip = src.grip ?? (typeof ud.grip === 'number' ? ud.grip : props.friction);
+      // A run-off node's own `grip` is not read: RISE Motordrome's run-off paint carries the table's old 0.75 in its file,
+      // and the table (track-surfaces.ts) is what decides how paved run-off grips
+      const grip = src.grip ?? (typeof ud.grip === 'number' && surface !== 'runoff' ? ud.grip : props.friction);
       const ripple = !isRoadCollider && props.bumpHeightM > 0 && props.bumpLengthM > 0;
       const uvScaleM = ripple ? (typeof ud.uvScaleM === 'number' ? ud.uvScaleM : DEFAULT_UV_SCALE_M) : 0;
       if (this.layers.length >= 255) throw new Error('TrackColliderQuery: too many layers');
