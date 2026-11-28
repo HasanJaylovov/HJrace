@@ -46,8 +46,12 @@ type Tex = THREE.TextureNode;
 
 const LUMA = vec3(0.2126, 0.7152, 0.0722);
 
-/** postprocessing's mipmap bloom (threshold 1.1, smoothing 0.1, intensity 0.4, radius 0.7) as BloomNode values */
-const BLOOM = { strength: 0.15, radius: 0.7, threshold: 1.1, smoothWidth: 0.1 } as const;
+/**
+ * postprocessing's mipmap bloom (threshold 1.1, smoothing 0.1, intensity 0.4, radius 0.7) as BloomNode values: fitted
+ * to the WebGL glow's falloff round small red, white and very bright emitters (within a few 8-bit levels out to 80 px
+ * at 1080p). BloomNode's radius weights its wider mips, unlike postprocessing's, hence 0 here
+ */
+const BLOOM = { strength: 0.13, radius: 0, threshold: 1.1, smoothWidth: 0.1 } as const;
 
 /**
  * A stage on the scene's HDR image before bloom and tone mapping: scene colour and depth in, an image out (the
@@ -100,6 +104,8 @@ export function createWebGPUPostFx(
     threshold: uniform(BLOOM.threshold),
     smoothWidth: uniform(BLOOM.smoothWidth),
   };
+  // The perf harness reads (and the look is matched through) these under `?profile`
+  if (new URLSearchParams(window.location.search).has("profile")) (window as unknown as { __lcBloom?: unknown }).__lcBloom = bloomValues;
   let edgeGlowSinceMs: number | null = null;
   let edgeGlowSteady = false;
   let quality = { samples: opts.multisampling ?? 4, bloom: true };
