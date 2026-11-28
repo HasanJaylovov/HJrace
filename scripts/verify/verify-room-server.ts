@@ -680,6 +680,19 @@ async function main() {
     const other = new FakeSocket();
     await kRoom.connect('guest', 'newtok0123456789abcdef00', other);
     check('kick: someone else still gets in', other.closed === null && other.last()?.t !== 'kicked');
+    // A guest whose socket dropped (between networks) when the host kicks it is barred all the same
+    const DROP_TOK = 'droptok0123456789abcdef0';
+    const drop = new FakeSocket();
+    await kRoom.connect('guest', DROP_TOK, drop);
+    await kRoom.webSocketMessage(drop, JSON.stringify({ t: 'join', peerId: 'peer_drop' }));
+    drop.closing = true;
+    drop.closed = 1006;
+    await kRoom.webSocketClose(drop, 1006);
+    drop.closing = false;
+    await kRoom.webSocketMessage(kh, JSON.stringify({ t: 'kick', peerId: 'peer_drop' }));
+    const dropBack = new FakeSocket();
+    await kRoom.connect('guest', DROP_TOK, dropBack);
+    check('kick: a guest kicked while its socket was down is turned away when it comes back', dropBack.last()?.t === 'kicked' && dropBack.closed !== null);
     const kh2 = new FakeSocket();
     await kRoom.connect('host', 'otherhost0123456789abcde', kh2, 'private');
     const again = new FakeSocket();
