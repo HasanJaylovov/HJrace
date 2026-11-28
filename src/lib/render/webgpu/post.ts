@@ -410,7 +410,7 @@ export function createWebGPUPostFx(
   const sunShare = uniform(0);
   // Ultra's light in the air (atmosphere.ts): each part's stage is built the first time it has something to draw
   // (a lit lamp or beam, a low sun in view, a storm's rain) and kept, so the chain is rebuilt once at most for each
-  const atmo = createAtmosphere({ sunDir, sunColor, fogDensity, fogHeightM, fogGroundY });
+  const atmo = createAtmosphere({ sunDir, sunColor, fogDensity, fogHeightM, fogGroundY }, { reversedDepth: renderer.reversedDepthBuffer === true });
   let lamplit = false;
   let lowSun = false;
   let stormy = false;
@@ -877,7 +877,7 @@ export function createWebGPUPostFx(
     const air: HdrStage | null =
       useFog || useContact ? (c, d, cam) => airStage(c, d, cam, { contact: useContact, fog: useFog }) : null;
     // Ultra's light in the air after the mist (the sun's rays shadow its glow), before the TRAA resolve
-    const parts = { volumetric: volOn(chain), sunrays: raysOn(chain), flash: flashOn(chain) };
+    const parts = { volumetric: volOn(chain), sunrays: raysOn(chain), flash: flashOn(chain), mist: useFog };
     const lit: HdrStage | null = atmoOn(chain)
       ? (c, d, cam) => atmo.stage(c, d, cam, parts, chain.staged, (n) => pinSize(n as { setSize(w: number, h: number): void }, chain))
       : null;

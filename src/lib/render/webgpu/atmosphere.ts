@@ -37,7 +37,6 @@ import {
   vec4,
 } from "three/tsl";
 import { HEADLIGHT_BEAM_DECAY } from "../car-headlights";
-import { CONE_OUTER_RAD, CONE_PENUMBRA } from "../opponent-beams";
 // Types only: the values come in through the post chain's setters
 import type { PostVolumeLights } from "../golden-hour-environment";
 
@@ -55,9 +54,11 @@ import type { PostVolumeLights } from "../golden-hour-environment";
  *   phase (`g`). The air's density comes from the weather (drive-session.ts AIR_SCATTER: thin in clear night air,
  *   thicker in mist, overcast and rain). A depth-aware upsample puts it on the full-resolution image. The lamps cast no
  *   shadows (as on the surfaces), so neither do their beams in the air.
- * - sunrays (SUNRAYS): the low sun's rays through the trees, the grandstands and the gaps in the clouds' silhouette. A
+ * - sunrays (SUNRAYS): the low sun's rays through the trees, the grandstands and the buildings (not through the clouds:
+ *   the depth they read has no clouds in it; the clouds' own light shafts are a separate, costlier option). A
  *   screen-space march at quarter resolution from each pixel toward the sun's place on screen, `samples` taps weighing
- *   the open sky (the background depth) along the way. The sky's aerial haze and the mist (post.ts FOG) are lit by the
+ *   the open sky along the way (only geometry nearer than the pixel shades its air). The sky's aerial haze and the mist
+ *   (post.ts FOG, when it draws) are lit by the
  *   sun unshadowed, so the rays take the shut share of the sun's in-scattering along the ray (its phase, `g`) back out
  *   of the image and add only a little (`open`) where the way is open: dark shafts behind the trees and stands, the
  *   light between them a touch brighter, never a second haze. Fades out once the sun is over `fadeDeg`, below the
@@ -87,6 +88,13 @@ const VOLUMETRIC = { maxLights: 24, minShare: 1 / 200, scale: 0.5, maxRayM: 400,
  *   fullDeg..fadeDeg: the sun's elevation they fade out over; offScreen: how far off screen (in screens) the sun may be
  */
 const SUNRAYS = { scale: 0.25, samples: 24, reach: 0.9, g: 0.7, strength: 0.6, open: 0.2, maxRayM: 600, fullDeg: 8, fadeDeg: 24, offScreen: 0.6 } as const;
+
+/**
+ * A headlight's beam in the air: the bright core of its cone (`innerRad`..`outerRad`, narrower than the light it puts on
+ * the road), out to `reachM`, falling off by the inverse square from the beam's own strength at `matchM` (the beams'
+ * softer fall-off on the road would light the air to their full reach, and sample badly)
+ */
+const BEAM_AIR = { outerRad: 0.3, innerRad: 0.1, reachM: 40, matchM: 10 } as const;
 
 /** The flash on the open sky: its colour (linear, times the flash's level and gain) and how it gathers toward the strike */
 const FLASH = { color: [0.75, 0.82, 1] as const, gain: 1.5, toward: 6 } as const;
@@ -120,6 +128,8 @@ export interface AtmosphereParts {
   volumetric: boolean;
   sunrays: boolean;
   flash: boolean;
+  /** The mist (post.ts FOG) draws: the rays take its shadowed sun glow back out */
+  mist: boolean;
 }
 
 export interface Atmosphere {
@@ -139,8 +149,14 @@ export interface Atmosphere {
   readonly raysWanted: boolean;
 }
 
-export function createAtmosphere(air: AirUniforms): Atmosphere {
+export function createAtmosphere(air: AirUniforms, opts: { reversedDepth: boolean }): Atmosphere {
   const K = VOLUMETRIC.maxLights;
+  // `?volres=<share>` and `?volsamples=<n>` (testing: an amplified pass to measure its cost above the noise)
+  const params = new URLSearchParams(window.location.search);
+  const tunedRes = Number(params.get("volres"));
+  const volScale = Number.isFinite(tunedRes) && tunedRes > 0 && tunedRes <= 1 ? tunedRes : VOLUMETRIC.scale;
+  const tunedSamples = Math.floor(Number(params.get("volsamples")));
+  const volSamples = Number.isFinite(tunedSamples) && tunedSamples >= 1 && tunedSamples <= 16 ? tunedSamples : VOLUMETRIC.samples;
   const posArr = Array.from({ length: K }, () => new THREE.Vector4());
   const dirArr = Array.from({ length: K }, () => new THREE.Vector4());
   const colArr = Array.from({ length: K }, () => new THREE.Vector4());
@@ -175,8 +191,8 @@ export function createAtmosphere(air: AirUniforms): Atmosphere {
   const score = new Float64Array(K);
   type Pick = { x: number; y: number; z: number; range: number; dx: number; dy: number; dz: number; cosOuter: number; r: number; g: number; b: number; cosInner: number; decay: number };
   const picks: Pick[] = Array.from({ length: K }, () => ({ x: 0, y: 0, z: 0, range: 0, dx: 0, dy: 0, dz: 1, cosOuter: 0, r: 0, g: 0, b: 0, cosInner: 1, decay: 2 }));
-  const coneOuterCos = Math.cos(CONE_OUTER_RAD);
-  const coneInnerCos = Math.cos(CONE_OUTER_RAD * (1 - CONE_PENUMBRA));
+  const beamOuterCos = Math.cos(BEAM_AIR.outerRad);
+  const beamInnerCos = Math.cos(BEAM_AIR.innerRad);
   const BEAM_RGB = new THREE.Color(0xf6f9ff);
 
   const offer = (s: number, fill: (p: Pick) => void) => {
@@ -205,6 +221,8 @@ export function createAtmosphere(air: AirUniforms): Atmosphere {
    */
   const BEAM_SLOTS = 8;
   const BEAM_SCORE = 1e12;
+  const beamOrder: number[] = [];
+  const beamScore: number[] = [];
   const scoreOf = (x: number, y: number, z: number, range: number, lum: number, beam: boolean) => {
     sphere.center.set(x, y, z);
     sphere.radius = range;
@@ -244,29 +262,71 @@ export function createAtmosphere(air: AirUniforms): Atmosphere {
             If(b.greaterThan(a), () => {
               const ld = lightDir.element(i).toVar();
               const lc = lightCol.element(i).toVar();
-              const decay = lc.w.toVar();
               const cosInner = ld.w.toVar();
               const cosOuter = lightOuter.element(i).x.toVar();
-              const dist = max(sqrt(max(d2, 0.0)), VOLUMETRIC.minDistM).toVar();
-              const ta = atan(a.sub(tc).div(dist)).toVar();
-              const tb = atan(b.sub(tc).div(dist)).toVar();
-              const acc = vec3(0).toVar();
-              for (let k = 0; k < VOLUMETRIC.samples; k++) {
-                const xi = fract(jitter.add(k / VOLUMETRIC.samples));
-                const t = tc.add(dist.mul(tan(ta.add(tb.sub(ta).mul(xi))))).toVar();
-                const l = lp.xyz.sub(cp.add(rd.mul(t))).toVar();
-                const dl = max(length(l), VOLUMETRIC.minDistM).toVar();
-                const toLight = l.div(dl).toVar();
-                const cone = smoothstep(cosOuter, cosInner, dot(toLight.negate(), ld.xyz));
-                const q = dl.div(lp.w);
-                const fall = clamp(float(1).sub(q.mul(q).mul(q).mul(q)), 0.0, 1.0);
-                // the inverse square cancels against the samples' density; a softer fall-off (the headlights') keeps
-                // d^(2 - decay), for the decays the lights use (2, 0.8) as 1 or d^1.2
-                const extra = decay.greaterThan(1.5).select(float(1), dl.mul(pow(dl, 0.2)));
-                const trans = exp(scatter.mul(t).negate());
-                acc.addAssign(lc.xyz.mul(cone.mul(fall).mul(fall).mul(extra).mul(trans).mul(phaseHG(dot(toLight, rd), VOLUMETRIC.g))));
-              }
-              sum.addAssign(acc.mul(tb.sub(ta).div(dist.mul(VOLUMETRIC.samples))));
+              // the part of the ray inside the spot's cone (its forward half): the samples go there only, so a narrow
+              // beam is never a scatter of single bright pixels
+              const co = cp.sub(lp.xyz).toVar();
+              const dv = dot(rd, ld.xyz).toVar();
+              const cv = dot(co, ld.xyz).toVar();
+              const c2 = cosOuter.mul(cosOuter).toVar();
+              const qa = dv.mul(dv).sub(c2).toVar();
+              const qb = dv.mul(cv).sub(c2.mul(dot(rd, co))).mul(2).toVar();
+              const qc = cv.mul(cv).sub(c2.mul(dot(co, co))).toVar();
+              const disc = qb.mul(qb).sub(qa.mul(qc).mul(4)).toVar();
+              const lo = float(1e9).toVar();
+              const hi = float(-1e9).toVar();
+              // how far along the axis a point of the ray lies (in front of the lamp: positive)
+              const ahead = (t: THREE.Node<"float">) => cv.add(dv.mul(t));
+              If(disc.greaterThanEqual(0.0).and(abs(qa).greaterThan(1e-6)), () => {
+                const root = sqrt(disc);
+                const r1 = qb.negate().sub(root).div(qa.mul(2));
+                const r2 = qb.negate().add(root).div(qa.mul(2));
+                const t1 = min(r1, r2).toVar();
+                const t2 = max(r1, r2).toVar();
+                If(qa.lessThan(0.0), () => {
+                  // inside between the roots, if that stretch is on the forward half
+                  If(ahead(t1.add(t2).mul(0.5)).greaterThan(0.0), () => {
+                    lo.assign(t1);
+                    hi.assign(t2);
+                  });
+                }).Else(() => {
+                  // inside beyond either root: the forward half's
+                  If(ahead(t2.add(1.0)).greaterThan(0.0), () => {
+                    lo.assign(t2);
+                    hi.assign(1e9);
+                  }).Else(() => {
+                    lo.assign(-1e9);
+                    hi.assign(t1);
+                  });
+                });
+              }).ElseIf(qc.greaterThan(0.0).and(cv.greaterThan(0.0)), () => {
+                // the whole ray inside (the camera in the cone, looking along it)
+                lo.assign(-1e9);
+                hi.assign(1e9);
+              });
+              const a2 = max(a, lo).toVar();
+              const b2 = min(b, hi).toVar();
+              If(b2.greaterThan(a2), () => {
+                const dist = max(sqrt(max(d2, 0.0)), VOLUMETRIC.minDistM).toVar();
+                const ta = atan(a2.sub(tc).div(dist)).toVar();
+                const tb = atan(b2.sub(tc).div(dist)).toVar();
+                const acc = vec3(0).toVar();
+                for (let k = 0; k < volSamples; k++) {
+                  const xi = fract(jitter.add(k / volSamples));
+                  const t = tc.add(dist.mul(tan(ta.add(tb.sub(ta).mul(xi))))).toVar();
+                  const l = lp.xyz.sub(cp.add(rd.mul(t))).toVar();
+                  const dl = max(length(l), VOLUMETRIC.minDistM).toVar();
+                  const toLight = l.div(dl).toVar();
+                  const cone = smoothstep(cosOuter, cosInner, dot(toLight.negate(), ld.xyz));
+                  const q = dl.div(lp.w);
+                  const fall = clamp(float(1).sub(q.mul(q).mul(q).mul(q)), 0.0, 1.0);
+                  // the inverse square cancels against the samples' density (every light falls off so in the air)
+                  const trans = exp(scatter.mul(t).negate());
+                  acc.addAssign(lc.xyz.mul(cone.mul(fall).mul(fall).mul(trans).mul(phaseHG(dot(toLight, rd), VOLUMETRIC.g))));
+                }
+                sum.addAssign(acc.mul(tb.sub(ta).div(dist.mul(volSamples))));
+              });
             });
           });
         });
@@ -275,7 +335,7 @@ export function createAtmosphere(air: AirUniforms): Atmosphere {
     })();
 
   /** The sun's rays at the pass's resolution */
-  const raysNode = (depth: Tex, cam: THREE.Camera): N =>
+  const raysNode = (depth: Tex, cam: THREE.Camera, mist: boolean): N =>
     Fn(() => {
       const near = reference("near", "float", cam) as unknown as THREE.Node<"float">;
       const far = reference("far", "float", cam) as unknown as THREE.Node<"float">;
@@ -295,7 +355,8 @@ export function createAtmosphere(air: AirUniforms): Atmosphere {
           const sd = projectionDepth(depth.sample(clamp(s, 0.0, 1.0)).level(float(0)).r, near, far);
           // only what stands nearer than this pixel shades the air in front of it toward the sun (the ground beyond a
           // patch of grass does not); the sky's pixels are shaded by anything
-          const clear = sd.greaterThanEqual(pd.sub(1e-5)).or(isBackgroundDepth(sd)).select(float(1), float(0));
+          const nearer = opts.reversedDepth ? sd.greaterThan(pd.add(1e-7)) : sd.lessThan(pd.sub(1e-7));
+          const clear = isBackgroundDepth(sd).or(nearer.not()).select(float(1), float(0));
           // off the screen nothing is known: counted half open
           open.addAssign(mix01(float(0.5), clear, inside));
           weights.addAssign(1);
@@ -310,8 +371,8 @@ export function createAtmosphere(air: AirUniforms): Atmosphere {
         // the thin air's share: a little more where the way to the sun is open, the shut share taken out
         const thin = float(1).sub(exp(scatter.mul(len).negate()));
         out.assign(sunIn.mul(thin.mul(vis.sub(1 - SUNRAYS.open)).mul(SUNRAYS.strength)));
-        // the mist's (post.ts FOG) unshadowed sun glow, its shadowed share taken back out
-        If(air.fogDensity.greaterThan(1e-6), () => {
+        // the mist's (post.ts FOG) unshadowed sun glow, its shadowed share taken back out (when it draws)
+        if (mist) If(air.fogDensity.greaterThan(1e-6), () => {
           const cp = camWorld.mul(vec4(0, 0, 0, 1)).xyz;
           const h = max(air.fogHeightM, 1.0);
           const d0 = air.fogDensity.mul(exp(cp.y.sub(air.fogGroundY).negate().div(h)));
@@ -388,13 +449,13 @@ export function createAtmosphere(air: AirUniforms): Atmosphere {
       let vol: Tex | null = null;
       let rays: Tex | null = null;
       if (parts.volumetric) {
-        const t = convertToTexture(volumeNode(depth, cam), null as never, null as never, { resolutionScale: VOLUMETRIC.scale } as never) as unknown as Staged;
+        const t = convertToTexture(volumeNode(depth, cam), null as never, null as never, { resolutionScale: volScale } as never) as unknown as Staged;
         if (t.setSize) pin(t);
         staged.push(t);
         vol = t;
       }
       if (parts.sunrays) {
-        const t = convertToTexture(raysNode(depth, cam), null as never, null as never, { resolutionScale: SUNRAYS.scale } as never) as unknown as Staged;
+        const t = convertToTexture(raysNode(depth, cam, parts.mist), null as never, null as never, { resolutionScale: SUNRAYS.scale } as never) as unknown as Staged;
         if (t.setSize) pin(t);
         staged.push(t);
         rays = t;
@@ -437,15 +498,23 @@ export function createAtmosphere(air: AirUniforms): Atmosphere {
           });
         }
       }
-      let beams = 0;
-      for (let i = 0; i < lights.beamCount && beams < BEAM_SLOTS; i++) {
+      // the beams in view, nearest first, up to their slots
+      beamOrder.length = 0;
+      for (let i = 0; i < lights.beamCount; i++) {
         const b = lights.beams[i];
         if (!(b.intensity > 0)) continue;
-        const range = Math.max(1, b.range);
-        const k = b.intensity * VOLUMETRIC.beamGain;
-        const s = scoreOf(b.pos.x, b.pos.y, b.pos.z, range, k, true);
-        if (s > 0) beams++;
-        offer(s, (p) =>
+        const sc = scoreOf(b.pos.x, b.pos.y, b.pos.z, Math.max(1, b.range), 1, true);
+        if (sc <= 0) continue;
+        beamScore[i] = sc;
+        beamOrder.push(i);
+      }
+      beamOrder.sort((x, y) => beamScore[y] - beamScore[x]);
+      for (let j = 0; j < Math.min(BEAM_SLOTS, beamOrder.length); j++) {
+        const b = lights.beams[beamOrder[j]];
+        const range = Math.min(Math.max(1, b.range), BEAM_AIR.reachM);
+        // inverse-square in the air, as bright as the beam's own fall-off at `matchM`
+        const k = b.intensity * Math.pow(BEAM_AIR.matchM, 2 - HEADLIGHT_BEAM_DECAY) * VOLUMETRIC.beamGain;
+        offer(beamScore[beamOrder[j]], (p) =>
           Object.assign(p, {
             x: b.pos.x,
             y: b.pos.y,
@@ -454,12 +523,12 @@ export function createAtmosphere(air: AirUniforms): Atmosphere {
             dx: b.dir.x,
             dy: b.dir.y,
             dz: b.dir.z,
-            cosOuter: coneOuterCos,
-            cosInner: coneInnerCos,
+            cosOuter: beamOuterCos,
+            cosInner: beamInnerCos,
             r: BEAM_RGB.r * k,
             g: BEAM_RGB.g * k,
             b: BEAM_RGB.b * k,
-            decay: HEADLIGHT_BEAM_DECAY,
+            decay: 2,
           })
         );
       }
