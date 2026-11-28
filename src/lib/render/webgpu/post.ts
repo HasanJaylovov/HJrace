@@ -232,8 +232,6 @@ export function createWebGPUPostFx(
 
   const fullViewport = new THREE.Vector4();
   const fullScissor = new THREE.Vector4();
-  // The WebGPU backend's viewport is from the top left; its WebGL2 backend's from the bottom left
-  const topLeftViewport = Boolean((renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend);
 
   return {
     get composer() {
@@ -252,7 +250,6 @@ export function createWebGPUPostFx(
       renderer.getScissor(fullScissor);
       const scissorWas = renderer.getScissorTest();
       const autoClearWas = renderer.autoClear;
-      const height = renderer.domElement.clientHeight || views[1].rect.h;
       const pr = renderer.getPixelRatio();
       const order: Array<[Chain, PostFxView]> = [[main, views[1]]];
       if (sides[0]) order.push([sides[0], views[0]]);
@@ -260,7 +257,8 @@ export function createWebGPUPostFx(
       try {
         order.forEach(([chain, view], i) => {
           const { x, y, w, h } = view.rect;
-          const top = topLeftViewport ? y : height - y - h;
+          // The WebGPU renderer's viewport is from the top left on both its backends (its WebGL2 backend turns it over)
+          const top = y;
           // A quarter pixel in keeps neighbouring screens on the same device-pixel seam (three floors x pixel ratio)
           const vx = (Math.round(x * pr) + 0.25) / pr;
           const vy = (Math.round(top * pr) + 0.25) / pr;
