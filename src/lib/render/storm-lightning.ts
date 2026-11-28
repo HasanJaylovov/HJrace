@@ -27,6 +27,8 @@ export interface StormTargets {
   setSkyFlash?(level: number, toward: THREE.Vector3 | null): void;
 }
 
+/** The clock not moving for this long (ms) counts as stopped */
+const STOPPED_MS = 250;
 /** Where the idle bolt waits: beyond any camera's far plane */
 const IDLE_Y = -1e5;
 /** The most points a bolt's ribbons have (the main stroke and its forks of 9 each) */
@@ -48,6 +50,9 @@ export class StormLightning {
   lastFlash: LightningFlash | null = null;
   /** `?profile` testing: a flash held lit in place of the schedule's (null: the schedule) */
   hold: LightningFlash | null = null;
+  /** The clock last seen and when it last moved (a stopped clock, paused, lights nothing) */
+  private lastTimeS = -1;
+  private movedMs = 0;
 
   constructor(scene: THREE.Scene) {
     const material = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false, side: THREE.DoubleSide });
@@ -73,11 +78,18 @@ export class StormLightning {
   }
 
   /**
-   * Each drawn frame. `on` false (the rung taken, not WebGPU Ultra) clears any flash; `seed` and `timeS` are the
-   * weather's (sim/weather.ts), `rain` its intensity
+   * Each drawn frame. `on` false (the rung taken, not WebGPU Ultra) clears any flash; `seed` is the weather's
+   * (sim/weather.ts) and `timeS` its clock in real seconds (the weather's clock over the session's time scale, so a
+   * faster clock never strobes), `rain` its intensity. A clock that stopped moving (paused) lights nothing
    */
   update(on: boolean, seed: number, timeS: number, rain: number, camera: THREE.Camera, t: StormTargets): LightningFlash | null {
-    const flash = on ? (this.hold ?? lightningAt(seed, timeS, rain)) : null;
+    const nowMs = performance.now();
+    if (timeS !== this.lastTimeS) {
+      this.lastTimeS = timeS;
+      this.movedMs = nowMs;
+    }
+    const running = nowMs - this.movedMs < STOPPED_MS;
+    const flash = on ? (this.hold ?? (running ? lightningAt(seed, timeS, rain) : null)) : null;
     this.lastFlash = flash;
     const level = flash?.level ?? 0;
     // the fill and the environment: the old share out, the new one in

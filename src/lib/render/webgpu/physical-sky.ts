@@ -287,6 +287,8 @@ class WebGPUPhysicalSky implements NodePhysicalSky {
   private readonly composites = new Set<{ dispose(): void }>();
   /** Ultra's sky extras (setUltraSky) */
   private ultraSky: UltraSky = { shafts: false, cirrus: false, evolving: false, moonlight: false };
+  /** A storm's rain has come this session (Ultra's lightning term stays in the clouds' march from then on) */
+  private stormed = false;
   /** Ultra's lightning flash in the clouds now (setLightning; ECEF), or null */
   private flash: { position: THREE.Vector3; intensity: number; colour: THREE.Vector3 } | null = null;
   private readonly lightningGain = (() => {
@@ -386,8 +388,10 @@ class WebGPUPhysicalSky implements NodePhysicalSky {
   private applyUltraSky(ctx: CloudsContext): void {
     const x = this.ultraSky;
     const shafts = x.shafts && this.rain >= ULTRA_SKY.shaftsFromRain;
-    // Lightning's term in the march only once a storm can flash (its graph is built once then, and kept)
-    const lightning = Boolean(x.lightning) && this.rain >= LIGHTNING.fromRain;
+    // Lightning's term in the march from the first rain a storm can flash in, kept from then on (its graph is built
+    // once: rain wavering round the threshold never rebuilds it, nor resets the clouds' history)
+    if (this.rain >= LIGHTNING.fromRain) this.stormed = true;
+    const lightning = Boolean(x.lightning) && this.stormed;
     ctx.experimental = { convectiveProfile: shafts, rainShafts: shafts, cirrusDeck: x.cirrus, evolvingWeather: x.evolving, moonlight: x.moonlight, lightning };
     if (!lightning) ctx.lightning = null;
     ctx.rainShafts.strength = shafts ? ULTRA_SKY.shafts * THREE.MathUtils.smoothstep(this.rain, ULTRA_SKY.shaftsFromRain, 0.7) : 0;

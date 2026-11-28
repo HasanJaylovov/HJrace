@@ -5899,8 +5899,8 @@ export class DriveSession {
             beamCount: volumeBeams.length,
           });
         }
-        // Ultra's lightning: the weather's seed and clock say when (the same for a replay and every peer)
-        stormLightning?.update(planNow?.lightning === true, wx.conditions.seed, wx.weatherS, wx.rainIntensity, camera, {
+        // Ultra's lightning: the weather's seed and clock say when (the same for every peer on the same clock)
+        stormLightning?.update(planNow?.lightning === true, wx.conditions.seed, wx.weatherS / Math.max(1, wx.conditions.timeScale), wx.rainIntensity, camera, {
           fillLight: env.fillLight,
           scene,
           setLightning: (f) => env.setLightning(f),

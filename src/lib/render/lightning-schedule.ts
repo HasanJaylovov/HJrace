@@ -1,8 +1,9 @@
 /**
  * Ultra's lightning (the plan's `lightning`; WebGPU, visual only): when the flashes of a storm are, from the weather's
- * seed and its clock alone (sim/weather.ts `conditions.seed`, `weatherS`). Nothing here keeps state or draws from a
- * random generator, so a replay or an online peer with the same seed and clock sees the same flashes with no packet of
- * its own, and nothing the simulation reads ever changes.
+ * seed and its clock alone (sim/weather.ts `conditions.seed`, `weatherS` over the time scale). Nothing here keeps state
+ * or draws from a random generator, so every online peer on the same seed and clock sees the same flashes with no
+ * packet of its own (a replay shows the flashes of the clock as it runs then, not those of the race), and nothing the
+ * simulation reads ever changes.
  *
  * The clock is cut into `slotS` slots; each slot holds a flash with a chance that grows with the rain from `fromRain`
  * (heavy rain is 0.85, a storm 1) to `fullRain`, at a hashed moment inside it. A flash is one to `maxStrokes` return
