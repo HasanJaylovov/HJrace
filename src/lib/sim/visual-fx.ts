@@ -37,6 +37,9 @@ import { assetProgress } from '@/lib/loading/asset-progress';
 import { addContactShadow, seatContactShadow } from '@/lib/render/contact-shadow';
 import { addCarShadowProxy } from '@/lib/render/car-shadow-proxy';
 import { CarFxPool } from '@/lib/render/car-fx-pool';
+import { OpponentCarPool, type PoolCarValues } from '@/lib/render/opponent-instanced-pool';
+import { carLampLightOf, carLampsInUse } from '@/lib/render/car-lamp-light';
+import { disposeTyrePoolMaterials } from '@/lib/render/tyre-deformation';
 import { poolCarFx } from '@/lib/render/car-fx-slots';
 import { CarHeadlights, type HeadlightBeam } from '@/lib/render/car-headlights';
 import { makeWetLamp, type WetLamp } from '@/lib/render/wet-road-lamps';
@@ -51,7 +54,8 @@ import { GHOST_OPACITY, ghostFade } from './ghost-align';
 import { InterpolatedPeerState } from './multiplayer-sync';
 import { tyreMarkLevel, tyreSmokeLevel } from './tyre-slide-fx';
 import { BrakeHeatEstimate } from '@/lib/render/brake-glow';
-import { updateCarSurface } from '@/lib/render/car-surface';
+import { carSurfaceValuesOf, updateCarSurface } from '@/lib/render/car-surface';
+import { SHADOW_PROXY_LAYER } from '@/lib/render/layers';
 
 const MAX_SKID_SEGMENTS = 900; // Ring buffer of 4-vertex quad segments across all 4 wheels
 const MAX_PARTICLES = 360;
@@ -153,6 +157,24 @@ export class SimVisualFxManager {
   public readonly group = new THREE.Group();
   /** The solid opponents' shadow proxies, contact and tyre shadows and lamp flares, a draw or two for the whole field */
   private readonly fxPool = new CarFxPool();
+  /**
+   * The solid opponents' own meshes, drawn by part for the whole field (opponent-instanced-pool.ts): every car but the
+   * ones close to the player's (where their tyres deform), the one a replay follows, and ghosts. `?carPool=0` turns it
+   * off (A/B checks)
+   */
+  private readonly carPool = new OpponentCarPool();
+  private readonly carPoolOn = typeof window === 'undefined' || new URLSearchParams(window.location.search).get('carPool') !== '0';
+  /** update() calls, and the one the pool was last filled for */
+  private frameNo = 0;
+  private carPoolFrame = -1;
+  /** The warm-up's rigs are in the pool: every render draws all of it (the shader compile skips what is not drawn) */
+  private carPoolWarming = false;
+  /**
+   * Rigs whose livery brings its own body (the 2007 F1 teams): their parts share with no other team's, so they stay on
+   * their own meshes
+   */
+  private readonly ownBodyRigs = new WeakSet<SimCarRig>();
+  private readonly poolValues: PoolCarValues = { grime: null, plane: new THREE.Vector4(0, 1, 0, 0), lamp: null };
 
   /** The track's state map draws the skid marks on the asphalt: the ribbon lays them only off it */
   public pavedMarksOnMap = false;
@@ -233,6 +255,12 @@ export class SimVisualFxManager {
       lod?: 0 | 1;
       /** What the solid rig was painted from (liveryKeyOf): a peer that picks another livery is repainted */
       liveryKey?: string;
+      /** Drawn by the instanced pool (not its own meshes) */
+      pooled?: boolean;
+      /** The update() a replay camera last asked for this car's rig (it is then drawn as its own) */
+      focusFrame?: number;
+      /** Its livery brings its own body (ownBodyRigs): drawn by its own meshes */
+      ownBody?: boolean;
     }
   >();
   /** Lights-only CarHeadlights (front/rear flares + cloned emissive lenses, zero SpotLights) attached to solid opponent rigs */
@@ -246,6 +274,9 @@ export class SimVisualFxManager {
   public setGraphicsQuality(quality: 'low' | 'medium' | 'high'): void {
     this.graphicsQuality = quality;
     this.spray.setQuality(quality);
+    // The AI field's liveries at half the resolution on Low and on phones
+    const phone = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches;
+    this.carPool.setLiveryTile(quality === 'low' || phone ? 512 : 1024);
     const budget = PARTICLE_BUDGET[quality];
     if (this.activeParticles > budget) {
       for (let i = budget; i < this.activeParticles; i++) this.particles[i].active = false;
@@ -321,7 +352,15 @@ export class SimVisualFxManager {
 
   /** Active 3D car rig for an opponent peer (used by race replay cameras to ride onboard any car) */
   public getOpponentRig(peerId: string): SimCarRig | null {
-    return this.opponentCars.get(peerId)?.rig ?? null;
+    const entry = this.opponentCars.get(peerId);
+    if (!entry) return null;
+    // A replay rides with this car (onboard, or close behind it): its own meshes draw it, tyres deforming
+    entry.focusFrame = this.frameNo;
+    if (entry.pooled) {
+      entry.pooled = false;
+      this.carPool.release(entry.rig.root);
+    }
+    return entry.rig;
   }
   /**
    * Rigs built during loading (one racing car and one ghost per opponent model) so the shader warm-up covers them;
@@ -422,6 +461,7 @@ export class SimVisualFxManager {
     this.group.add(this.particleMesh);
     this.group.add(this.spray.mesh);
     this.group.add(this.fxPool.group);
+    this.group.add(this.carPool.group);
   }
 
   /**
@@ -429,12 +469,58 @@ export class SimVisualFxManager {
    * the scene (after its world matrices are updated), with the camera that render draws for
    */
   public syncFxPool(camera: THREE.Camera): void {
+    if (this.carPoolFrame !== this.frameNo) {
+      this.carPoolFrame = this.frameNo;
+      this.fillCarPool();
+    }
+    // Each render draws the pooled cars its camera can see (the sun's shadow passes draw none of them: the cars cast
+    // through their shadow proxies)
+    if (!(camera as THREE.OrthographicCamera).isOrthographicCamera && !camera.layers.isEnabled(SHADOW_PROXY_LAYER)) this.carPool.draw(camera, this.carPoolWarming);
     this.fxPool.sync(camera, this.group.children);
+  }
+
+  /** The pooled opponents' parts, once a frame (their world matrices current); the warm-up's rigs as well, unhidden */
+  private fillCarPool(): void {
+    const pool = this.carPool;
+    if (carLampsInUse()) pool.enableLamps();
+    pool.begin();
+    const now = performance.now();
+    const v = this.poolValues;
+    for (const entry of this.opponentCars.values()) {
+      if (!entry.pooled || !entry.rig.root.visible) continue;
+      const root = entry.rig.root;
+      const surface = carSurfaceValuesOf(root);
+      v.grime = surface?.grime ?? null;
+      if (surface) v.plane.copy(surface.plane);
+      v.lamp = carLampLightOf(root);
+      pool.add(root, v, now);
+    }
+    // The rigs the shader warm-up compiles: the pool's programs are built with their own
+    this.carPoolWarming = false;
+    if (this.carPoolOn) {
+      v.grime = null;
+      v.lamp = null;
+      for (const [key, rigs] of this.pool) {
+        if (key.endsWith(':ghost')) continue;
+        for (const rig of rigs) {
+          if (!rig.root.visible || this.ownBodyRigs.has(rig)) continue;
+          pool.add(rig.root, v, now, false);
+          this.carPoolWarming = true;
+        }
+      }
+    }
+  }
+
+  /** Instanced draws the pool makes and the car parts in them (debugging, perf checks) */
+  public carPoolStats(): { draws: number; instances: number } {
+    return this.carPool.stats();
   }
 
   /** Frees the shared pools' GPU buffers on teardown */
   public disposeFxPool(): void {
     this.fxPool.dispose();
+    this.carPool.dispose();
+    disposeTyrePoolMaterials();
   }
 
   /** Daylight on the puffs (0..1, the sky brightness): smoke and spray do not glow at dusk or under rain clouds */
@@ -503,6 +589,7 @@ export class SimVisualFxManager {
       this.wheelVelValid = false;
     }
     this.stepParticles(dt);
+    this.frameNo++;
     this.playerPosValid = emit;
     if (emit) {
       this.playerPos.set(0, 0, 0);
@@ -957,6 +1044,7 @@ export class SimVisualFxManager {
             this.rigHeadlights.set(rig, hl);
           }
           rig.root.position.set(0, -500, 0);
+          if (skin?.modelUrl) this.ownBodyRigs.add(rig);
           this.group.add(rig.root);
           const key = poolKey(vehicle, ghost);
           this.pool.set(key, [...(this.pool.get(key) ?? []), rig]);
@@ -999,6 +1087,8 @@ export class SimVisualFxManager {
         // In an open race a car changes look whenever it runs wide, so each car builds its second rig once at most
         const other = entry.spare ?? this.createOpponentRig(peer);
         if (!entry.spare) this.group.add(other.root);
+        this.carPool.release(entry.rig.root);
+        entry.pooled = false;
         entry.rig.root.visible = false;
         entry.spare = entry.rig;
         entry.rig = other;
@@ -1015,6 +1105,7 @@ export class SimVisualFxManager {
       } else if (!ghost && entry.liveryKey !== liveryKey) {
         // Picked another livery mid-session, or went back to the default: a ghost keeps its look until it is solid again
         entry.liveryKey = liveryKey;
+        entry.ownBody = undefined;
         entry.rig.setLivery(this.liveryOf(peer));
       }
       const carRig = entry.rig;
@@ -1101,6 +1192,14 @@ export class SimVisualFxManager {
           wheels.lod = entry.lod;
         }
       }
+      // Drawn by the instanced pool, except a ghost, a car a replay follows and one close to the player's car (where its
+      // tyres deform: the pool draws them at rest). Enters past POOL_ENTER_M, leaves inside POOL_EXIT_M
+      const focused = entry.focusFrame !== undefined && this.frameNo - entry.focusFrame < POOL_FOCUS_FRAMES;
+      const distToPlayer = this.playerPosValid ? peer.position.distanceTo(this.playerPos) : Infinity;
+      const ownBody = (entry.ownBody ??= Boolean(opponentSkin(peer.vehicle, liveryCodeOf(peer))?.modelUrl));
+      const pooled = this.carPoolOn && !entry.ghost && !ownBody && !focused && distToPlayer > (entry.pooled ? POOL_EXIT_M : POOL_ENTER_M);
+      if (entry.pooled && !pooled) this.carPool.release(carRig.root);
+      entry.pooled = pooled;
       carRig.updateFromTelemetry(syntheticTelemetry, pitchRad, rollRad, wheelRot, dt, wheels);
       // Dirt from the surfaces under its wheels (a ghost stays clean)
       if (!entry.ghost) updateCarSurface(carRig.root, { surfaces: peer.wheelFx?.surface, speedMs }, dt, performance.now());
@@ -1146,6 +1245,7 @@ export class SimVisualFxManager {
         hl.dispose();
         this.rigHeadlights.delete(rig);
       }
+      this.carPool.forget(rig.root);
       this.group.remove(rig.root);
       // The rig's own dispose() only stops its updates: its canvases, geometry and materials (and the contact
       // shadow) would otherwise stay on the GPU for every car that ever left
@@ -1163,6 +1263,16 @@ export class SimVisualFxManager {
  * samples cost ~25 µs a car per frame at full detail, so the radii are generous (chase and TV shots frame cars well
  * away from the player's)
  */
+/**
+ * A car joins the instanced pool past this distance from the player's car (m) and leaves it inside the second.
+ * `?carPoolNear=<m>` sets the first (checks of the pool's look up close)
+ */
+const POOL_NEAR_PARAM = typeof window === 'undefined' ? NaN : Number(new URLSearchParams(window.location.search).get('carPoolNear') ?? NaN);
+const POOL_ENTER_M = Number.isFinite(POOL_NEAR_PARAM) ? Math.max(0, POOL_NEAR_PARAM) : 18;
+const POOL_EXIT_M = Math.max(0, POOL_ENTER_M - 3);
+/** Frames a car stays on its own rig after a replay camera last asked for it */
+const POOL_FOCUS_FRAMES = 30;
+
 /** Distance thresholds (m) for switching opponent cars between LOD0 (full detail) and LOD1 (simplified + micro-culled) */
 const OPPONENT_LOD1_ENTER_M = 48;
 const OPPONENT_LOD1_EXIT_M = 42;

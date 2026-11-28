@@ -3,6 +3,7 @@ import type { F1AtlasCarId, LiveryConfig, LiveryFinish, LiveryPatternId, LiveryV
 import { withBasePath } from "@/lib/base-path";
 import { F1_LIVERY_SHADERS, F1_PROJECTION } from "@/lib/render/livery-projection";
 import { applyNodePatch } from "@/lib/render/node-patches";
+import { POOL_LIVERY_VERTEX, poolLiveryFragment, registerPoolLivery } from "@/lib/render/pool-livery";
 
 /**
  * Broadcast-grade procedural 2048px F1 livery generator + object-space tri-orthographic projection shader.
@@ -3368,6 +3369,37 @@ export interface F1LiveryPaintController {
   dispose?: () => void;
 }
 
+/**
+ * The AI field's instanced pool's material for a painted surface like `own` (same zone, frame and coat), sampling
+ * `sheet` (pool-livery.ts): the sheet's tile, the livery's switch, carbon and finish come per instance, and the base
+ * colour per instance (instanceColor)
+ */
+function f1LiveryPoolMaterial(own: THREE.MeshPhysicalMaterial, frame: THREE.Matrix4, sheet: { value: THREE.Texture }): THREE.Material {
+  const m = own.clone();
+  m.color.setRGB(1, 1, 1);
+  const shared = { uLiveryAtlas: sheet, uLiveryEnabled: { value: 1 }, uLiveryCarbonStrength: { value: 1 } };
+  const frameUniform = { value: frame.clone() };
+  m.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, { uLiveryAtlas: sheet, uLiveryFrame: frameUniform });
+    let vert = shader.vertexShader.replace("#include <common>", LIV_VERTEX_PATCH).replace("#include <begin_vertex>", LIV_VERTEX_BODY);
+    for (const [anchor, rep] of POOL_LIVERY_VERTEX) vert = vert.replace(anchor, rep);
+    shader.vertexShader = vert;
+    shader.fragmentShader = poolLiveryFragment(
+      shader.fragmentShader
+        .replace("#include <common>", LIV_FRAGMENT_PATCH)
+        .replace("#include <map_fragment>", LIV_FRAGMENT_MAP)
+        .replace("#include <roughnessmap_fragment>", LIV_FRAGMENT_ROUGHNESS),
+      { atlas: "uLiveryAtlas", enabled: "uLiveryEnabled", carbon: "uLiveryCarbonStrength", clamp: "f1AtlasClamp" }
+    );
+  };
+  m.customProgramCacheKey = () => "f1-procedural-livery-v1|lcpool-paint";
+  // WebGPU: the finish per instance first (the livery's carbon and the dirt then adjust it), then the same projection,
+  // whose node patch reads the tile and the switches per instance on the pool's draws
+  applyNodePatch("car-pool-finish", m);
+  applyNodePatch("f1-livery", m, shared, frameUniform, F1_PROJECTION);
+  return m;
+}
+
 export interface InstallF1LiveryPaintOptions {
   /** Which F1 car body this controller paints (`"lc26"` or `"lc25"`), used to pick the matching image atlas */
   carId?: F1AtlasCarId;
@@ -3425,6 +3457,14 @@ export function installF1LiveryPaint(
     const prevKey = m.customProgramCacheKey.bind(m);
     m.customProgramCacheKey = () => `${prevKey()}|f1-procedural-livery-v1`;
     applyNodePatch("f1-livery", m, sharedUniforms, frameUniform, F1_PROJECTION);
+    registerPoolLivery(m, {
+      atlas: sharedUniforms.uLiveryAtlas,
+      enabled: sharedUniforms.uLiveryEnabled,
+      carbon: sharedUniforms.uLiveryCarbonStrength,
+      frame: frameUniform,
+      family: "f1",
+      make: (sheet) => f1LiveryPoolMaterial(m, frameUniform.value, sheet),
+    });
     m.needsUpdate = true;
   }
 

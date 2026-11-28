@@ -30,6 +30,8 @@ import "./crowds";
 // Ultra's ghost outline and the TV cameras' see-through (their patches register; post.ts switches them)
 import "./ghost-rim";
 import "./occlusion-dither";
+// The AI field's instanced pool's shared emissive copies
+import "./car-pool";
 import { createGpuTimer, inspectorRequested, openInspector } from "./gpu-timing";
 import type { GpuTimer } from "../gpu-layer";
 // The sun's cascaded shadow with as many cascades as Ultra asks for (three's, vendored)

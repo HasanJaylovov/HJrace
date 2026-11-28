@@ -1,6 +1,7 @@
 import * as THREE from "three/webgpu";
 import {
   abs,
+  attribute,
   anisotropyB,
   anisotropyT,
   cross,
@@ -24,6 +25,7 @@ import {
   mix,
   normalize,
   normalView,
+  positionGeometry,
   positionLocal,
   positionView,
   positionViewDirection,
@@ -36,12 +38,14 @@ import {
   step,
   uniform,
   varying,
+  vec2,
   vec3,
   vec4,
+  mod,
 } from "three/tsl";
 import { registerNodePatch } from "../node-patches";
 import { hookStep, perBuild, wrapModel, type LightingModelLike } from "./material-hooks";
-import type { F, V3 } from "./world-noise";
+import type { F, V3, V4 } from "./world-noise";
 
 /*
  * car-surface.ts on WebGPU: the same dirt, paint flake, orange peel and glass Fresnel, from the same values. The car's
@@ -109,6 +113,55 @@ interface BuildState {
 }
 
 const builds = perBuild<BuildState>();
+
+/** A draw of the AI field's instanced pool: an InstancedMesh carrying the pool's per-instance attributes */
+export function isPooled(builder: THREE.NodeBuilder): boolean {
+  const b = builder as unknown as { object?: { isInstancedMesh?: boolean }; geometry?: THREE.BufferGeometry };
+  return Boolean(b.object?.isInstancedMesh && b.geometry?.getAttribute("aLcGrime"));
+}
+
+/**
+ * The pool's per-instance values as they reach the fragment stage, packed into few varyings (WebGPU allows 16 in all,
+ * and a painted part under Ultra's lights needs most of them; opponent-instanced-pool.ts has the layout):
+ * - car: dirt, height above the car's ground plane (from the vertex), packed roughness / metalness and coat / coat
+ *   roughness of a painted part
+ * - lamp: the lamps' light, and a painted part's packed specular / carbon
+ * - tile: a painted part's livery tile (zero: no livery on)
+ * One set per build, shared by the patches that read them (dirt, lamp light, livery, finish).
+ */
+export interface PoolVaryings {
+  car: V4;
+  lamp: V4;
+  tile: V4 | null;
+  /** The part's scale (vertex stage) */
+  scale: F;
+}
+
+const poolVars = new WeakMap<object, PoolVaryings>();
+
+export function poolVaryings(builder: THREE.NodeBuilder): PoolVaryings {
+  let v = poolVars.get(builder);
+  if (v) return v;
+  const g = (builder as unknown as { geometry: THREE.BufferGeometry }).geometry;
+  const grime = attribute("aLcGrime", "vec4") as unknown as { x: F; y: F };
+  const plane = attribute("aLcGrimePlane", "vec4") as unknown as { xyz: V3; w: F };
+  const fin = (g.getAttribute("aLcFinish") ? attribute("aLcFinish", "vec2") : vec2(0.0, 0.0)) as unknown as { x: F; y: F };
+  const sc = (g.getAttribute("aLcPoolSc") ? attribute("aLcPoolSc", "float") : float(0.0)) as unknown as F;
+  const h = dot(plane.xyz, positionWorld as unknown as V3).add(plane.w);
+  v = {
+    car: varying(vec4(grime.x, h, fin.x, fin.y), "vLcPoolCar") as unknown as V4,
+    lamp: varying(vec4(attribute("aLcLamp", "vec3") as unknown as V3, sc), "vLcPoolLamp") as unknown as V4,
+    tile: g.getAttribute("aLcLivTile") ? (varying(attribute("aLcLivTile", "vec4"), "vLcPoolTile") as unknown as V4) : null,
+    scale: grime.y,
+  };
+  poolVars.set(builder, v);
+  return v;
+}
+
+/** A packed pair's halves (opponent-instanced-pool.ts packPair): x the high, y the low, each 0-1 */
+export function unpackPair(p: F): { x: F; y: F } {
+  return { x: floor(p.div(1024.0)).div(1023.0) as unknown as F, y: mod(p, 1024.0).div(1023.0) as unknown as F };
+}
 const done = new WeakSet<THREE.Material>();
 
 registerNodePatch("car-surface", (material, ...args) => {
@@ -135,16 +188,22 @@ registerNodePatch("car-surface", (material, ...args) => {
   const scaleU = (uniform as unknown as UniformFn)(1, "float").onObjectUpdate(({ object }) => (object ? _col.setFromMatrixColumn(object.matrixWorld, 0).length() : 1) as never);
   const paintU = (uniform as unknown as UniformFn)(new THREE.Vector2(), "vec2").onObjectUpdate(({ material }) => a.paint(material as THREE.Material) as never);
 
-  const stateFor = (self: object): BuildState => {
+  const stateFor = (self: object, builder: THREE.NodeBuilder): BuildState => {
     let s = builds.get(self);
     if (!s) {
-      const grime = grimeU as unknown as THREE.Node<"vec4"> & { x: F; xyz: V3; w: F };
+      // The AI field's instanced pool (opponent-instanced-pool.ts): each instance brings its car's dirt and ground plane
+      // and the part's scale (aLcGrime.y), and positionLocal is already in the pool's frame there
+      const pv = isPooled(builder) ? poolVaryings(builder) : null;
+      const grime = grimeU as unknown as THREE.Node<"vec4"> & { x: F; y: F; xyz: V3; w: F };
       const plane = planeU as unknown as { xyz: V3; w: F };
-      const objM = varying(positionLocal.mul(scaleU as unknown as F), "vLcSurfObj") as unknown as V3;
-      const h = dot(plane.xyz, positionWorld as unknown as V3).add(plane.w);
-      const cover = grime.x.mul(float(1.0).sub(smoothstep(0.06, 0.62, h)));
+      const objM = (pv
+        ? varying((positionGeometry as unknown as V3).mul(pv.scale), "vLcSurfObj")
+        : varying(positionLocal.mul(scaleU as unknown as F), "vLcSurfObj")) as unknown as V3;
+      const amount = pv ? pv.car.x : grime.x;
+      const h = pv ? pv.car.y : dot(plane.xyz, positionWorld as unknown as V3).add(plane.w);
+      const cover = amount.mul(float(1.0).sub(smoothstep(0.06, 0.62, h)));
       const n = valueNoise3(objM.mul(7.0) as unknown as V3).mul(0.65).add(valueNoise3(objM.mul(23.0) as unknown as V3).mul(0.35));
-      const dirt = select(grime.x.greaterThan(0.0), smoothstep(0.0, 0.35, cover.mul(1.3).sub(n.mul(0.6))).mul(0.9), float(0.0)).toVar() as unknown as F;
+      const dirt = select(amount.greaterThan(0.0), smoothstep(0.0, 0.35, cover.mul(1.3).sub(n.mul(0.6))).mul(0.9), float(0.0)).toVar() as unknown as F;
       s = { objM, dirt };
       builds.set(self, s);
     }
@@ -152,9 +211,9 @@ registerNodePatch("car-surface", (material, ...args) => {
   };
 
   hookStep(material, "setupDiffuseColor", {
-    after: (self) => {
+    after: (self, _result, builder) => {
       if (!on()) return;
-      const s = stateFor(self);
+      const s = stateFor(self, builder);
       diffuseColor.assign(vec4(mix(diffuseColor.rgb, vec3(0.16, 0.13, 0.095), s.dirt.mul(0.85)), diffuseColor.a));
       if (a.kind === "paint") {
         // Flakes in cells about a pixel across (never under 0.25 mm), fixed to the body
@@ -176,9 +235,9 @@ registerNodePatch("car-surface", (material, ...args) => {
     },
   });
   hookStep(material, "setupVariants", {
-    before: (self) => {
+    before: (self, builder) => {
       if (!on()) return;
-      const s = stateFor(self);
+      const s = stateFor(self, builder);
       const rough = (self.roughnessNode ? float(self.roughnessNode as F) : materialRoughness) as F;
       const metal = (self.metalnessNode ? float(self.metalnessNode as F) : materialMetalness) as F;
       self.roughnessNode = mix(rough, 0.92, s.dirt);

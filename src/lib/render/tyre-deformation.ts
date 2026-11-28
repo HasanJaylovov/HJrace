@@ -35,6 +35,7 @@ import { createPirelliSidewall, loadSidewallTexture } from './pirelli-sidewall';
 import { createGtTyreSidewall, type GtTyreBrand } from './gt-tyre-sidewall';
 import { createTyreWrap, TYRE_WRAP_LAYOUT } from './tyre-wrap';
 import { applyNodePatch } from './node-patches';
+import { markPerCarCopy } from './car-pool-source';
 import { subdivideTyreTread } from './tyre-subdivide';
 
 /** Default visual exaggeration of the radial deflection and the carcass shear */
@@ -327,6 +328,24 @@ export function installTyreDeformation(
   // Tyres with and without the sidewall and the wrap compile to different programs
   const programKey = `lc26-tyre-deform${sidewall ? '-sidewall' : ''}${gtSidewall ? '-gt-sidewall' : ''}${wrap ? '-wrap' : ''}`;
   material.customProgramCacheKey = () => programKey;
+  // The AI field's instanced pool draws this tyre undeformed, with its printed surfaces (tyrePoolMaterial)
+  markPerCarCopy(material, original, 'tyre');
+  const spec: TyrePoolSpec = {
+    original,
+    key: `${programKey}|${opts.tyreWrapOuterSide ?? 0}|${unloaded.toFixed(4)}|${halfWidth.toFixed(4)}`,
+    compound: opts.pirelliSidewall ?? opts.gtSidewall?.compound ?? 'medium',
+    patch: (shader) => {
+      wrap?.patch(shader);
+      sidewall?.patch(shader);
+      gtSidewall?.patch(shader);
+    },
+    nodePatches: (m) => {
+      if (gtSidewall) applyNodePatch('gt-tyre-sidewall', m, gtSidewall.uniforms);
+      if (sidewall) applyNodePatch('pirelli-sidewall', m, sidewall.uniforms);
+      if (wrap) applyNodePatch('tyre-wrap', m, wrap.uniforms, TYRE_WRAP_LAYOUT);
+    },
+  };
+  poolSpecs.set(material, spec);
   // WebGPU (node-patches.ts): the same, in the order the GLSL above runs them (the sidewall's colour before the wrap's).
   // The deformation is the material's position, which three's shadow pass takes too (no depth / distance materials)
   applyNodePatch('tyre-deform', material, uniforms);
@@ -385,6 +404,7 @@ export function installTyreDeformation(
       handle.axleDropM = visual;
     },
     setCompound(compound) {
+      spec.compound = compound;
       sidewall?.setCompound(compound);
       gtSidewall?.setCompound(compound);
       wrap?.setCompound(compound);
@@ -401,6 +421,64 @@ export function installTyreDeformation(
     },
   };
   return handle;
+}
+
+/** What the instanced pool needs to draw one corner's tyre undeformed (installTyreDeformation) */
+interface TyrePoolSpec {
+  original: THREE.MeshPhysicalMaterial | THREE.MeshStandardMaterial;
+  /** The corner's kind of tyre: its patches, the side its wrap faces, its size */
+  key: string;
+  /** The compound its printed surfaces show now */
+  compound: string;
+  /** The printed surfaces' GLSL (the corner's own uniforms) and their WebGPU node patches */
+  patch: (shader: THREE.WebGLProgramParametersWithUniforms) => void;
+  nodePatches: (material: THREE.Material) => void;
+}
+
+const poolSpecs = new WeakMap<THREE.Material, TyrePoolSpec>();
+const poolMaterials = new Map<string, { material: THREE.Material; owner: TyrePoolSpec; compound: string }>();
+
+/**
+ * The material the AI field's instanced pool draws a deforming tyre (`material`, a corner's) with: the tyre at rest
+ * with its compound's printed surfaces, one for every car's tyres of a kind, compound and side. Its surfaces read the
+ * uniforms of the first corner that asked; once that corner's car changes compound, the next ask makes a new one.
+ * Null for a material that is no deforming tyre.
+ */
+export function tyrePoolMaterial(material: THREE.Material): THREE.Material | null {
+  const spec = poolSpecs.get(material);
+  if (!spec) return null;
+  const map = (material as THREE.MeshStandardMaterial).map;
+  // Asked every frame for every pooled tyre: the last answer while nothing it depends on changed
+  const last = lastAnswer.get(material);
+  if (last && last.compound === spec.compound && last.map === map && last.entry.owner.compound === last.entry.compound) {
+    return last.entry.material;
+  }
+  const key = `${spec.key}|${spec.compound}|${map?.id ?? -1}`;
+  let entry = poolMaterials.get(key);
+  if (entry && entry.owner.compound !== entry.compound) entry = undefined;
+  if (!entry) {
+    const m = spec.original.clone();
+    m.map = map;
+    m.onBeforeCompile = spec.patch;
+    const programKey = `${spec.key.split('|')[0]}-pool`;
+    m.customProgramCacheKey = () => programKey;
+    spec.nodePatches(m);
+    entry = { material: m, owner: spec, compound: spec.compound };
+    poolMaterials.set(key, entry);
+  }
+  lastAnswer.set(material, { compound: spec.compound, map, entry });
+  return entry.material;
+}
+
+const lastAnswer = new WeakMap<
+  THREE.Material,
+  { compound: string; map: THREE.Texture | null; entry: { material: THREE.Material; owner: TyrePoolSpec; compound: string } }
+>();
+
+/** Frees the pool's tyre materials (a session's teardown) */
+export function disposeTyrePoolMaterials(): void {
+  for (const e of poolMaterials.values()) e.material.dispose();
+  poolMaterials.clear();
 }
 
 /**

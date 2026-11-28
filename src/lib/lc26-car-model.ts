@@ -14,6 +14,7 @@ import {
 import { applyRearRainLight } from "@/lib/render/golden-hour-environment";
 import { PAINT_ZONE_MATERIALS, setLc26LiveryColours, upgradeLc26Materials } from "@/lib/render/car-materials";
 import { brakeGlowIntensity, BRAKE_GLOW_COLOR, PHYSICS_TO_TELEMETRY } from "@/lib/render/brake-glow";
+import { markPerCarCopy } from "@/lib/render/car-pool-source";
 import { installVertexOcclusion } from "@/lib/render/vertex-occlusion";
 import { createDriverFigure } from "@/lib/render/driver-figure";
 import { createDriverHelmet } from "@/lib/render/driver-helmet";
@@ -253,6 +254,7 @@ export function attachLc26Model(
       const dm = disc as THREE.Mesh;
       if (dm.isMesh) {
         discMat = (dm.material as THREE.MeshStandardMaterial).clone();
+        markPerCarCopy(discMat, dm.material as THREE.Material, "emissive");
         discMat.emissive = new THREE.Color(BRAKE_GLOW_COLOR);
         discMat.emissiveIntensity = 0;
         dm.material = discMat;
@@ -406,6 +408,7 @@ export function attachLc26Model(
       let c = ownZone.get(key);
       if (!c) {
         c = (m as THREE.MeshStandardMaterial).clone();
+        markPerCarCopy(c, m, "paint");
         ownZone.set(key, c);
         zoneMats.set(m.name, [...(zoneMats.get(m.name) ?? []), c]);
         if ((c as THREE.MeshPhysicalMaterial).isMeshPhysicalMaterial) {
@@ -431,6 +434,7 @@ export function attachLc26Model(
         if (m.name !== "EXT_RIM" || !(m as THREE.MeshStandardMaterial).isMeshStandardMaterial) return m;
         if (!ownRimMat) {
           ownRimMat = (m as THREE.MeshStandardMaterial).clone();
+          markPerCarCopy(ownRimMat, m, "color");
           defaultRimColor = ownRimMat.color.clone();
         }
         return ownRimMat;

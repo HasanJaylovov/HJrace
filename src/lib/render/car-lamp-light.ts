@@ -21,13 +21,28 @@ import { applyNodePatch } from "./node-patches";
  * values that changed).
  */
 
+/*
+ * The AI field's instanced pool (opponent-instanced-pool.ts) draws many cars in one draw: there each instance brings its
+ * car's light (aLcLamp). The vertex stage picks the uniform or the instance's value for the fragment stage.
+ */
+const VERTEX_PATCHES: readonly ShaderPatch[] = [
+  [
+    "#include <common>",
+    "#include <common>\nuniform vec3 uLcLampLight;\nvarying vec3 vLcLampLight;\n#ifdef USE_INSTANCING\nattribute vec3 aLcLamp;\n#endif",
+  ],
+  [
+    "#include <begin_vertex>",
+    "#include <begin_vertex>\n#ifdef USE_INSTANCING\n\tvLcLampLight = aLcLamp;\n#else\n\tvLcLampLight = uLcLampLight;\n#endif",
+  ],
+];
+
 const PATCHES: readonly ShaderPatch[] = [
-  ["#include <common>", "#include <common>\nuniform vec3 uLcLampLight;"],
+  ["#include <common>", "#include <common>\nvarying vec3 vLcLampLight;"],
   [
     "#include <lights_fragment_end>",
     /* glsl */ `
 	#if defined( RE_IndirectDiffuse )
-		irradiance += uLcLampLight;
+		irradiance += vLcLampLight;
 	#endif
 #include <lights_fragment_end>`,
   ],
@@ -44,6 +59,10 @@ function uniformFor(mat: THREE.Material): { value: THREE.Color } | null {
   uniforms.set(mat, u);
   chainShaderPatch(mat, "car-lamp-v1", (shader) => {
     shader.uniforms.uLcLampLight = u;
+    // A copy made with its source's hooks (cloneWithHooks) runs the source's patch first: this one only binds its own
+    // light, as declaring it twice would not compile
+    if (shader.vertexShader.includes("vLcLampLight")) return;
+    shader.vertexShader = patchShader(shader.vertexShader, VERTEX_PATCHES, "car lamp light");
     shader.fragmentShader = patchShader(shader.fragmentShader, PATCHES, "car lamp light");
   });
   // WebGPU: the light is read per draw from the drawn mesh's car (meshLight), no uniform juggling around draws
@@ -65,6 +84,7 @@ const RESCAN_MS = 1000;
 const MIN_LIGHT = 0.004;
 
 const cars = new WeakMap<THREE.Object3D, CarState>();
+let lampsUsed = false;
 /** Each hooked mesh's car (for WebGPU's per-draw light) */
 const meshCars = new WeakMap<THREE.Object3D, CarState>();
 
@@ -111,6 +131,7 @@ function hook(mesh: THREE.Mesh, state: CarState): void {
  * (`prepareCarForLamps`), not when the car first drives under a lamp.
  */
 export function lightCarByLamps(root: THREE.Object3D, light: THREE.Color, nowMs: number): void {
+  lampsUsed = true;
   let state = cars.get(root);
   if (!state) {
     state = { light: new THREE.Color(0, 0, 0), lit: false, hooked: new WeakSet(), nextScanMs: 0 };
@@ -136,6 +157,22 @@ export function lightCarByLamps(root: THREE.Object3D, light: THREE.Color, nowMs:
 }
 
 const BLACK = new THREE.Color(0, 0, 0);
+
+/** The lamps' light on a car now (the instanced pool's), or null outside it or on a circuit without lamps */
+export function carLampLightOf(root: THREE.Object3D): THREE.Color | null {
+  const state = cars.get(root);
+  return state?.lit ? state.light : null;
+}
+
+/** True once any car was lit by (or prepared for) the circuit lamps this page */
+export function carLampsInUse(): boolean {
+  return lampsUsed;
+}
+
+/** Patches one material for lamp light (the instanced pool's shared materials, which are on no car's mesh) */
+export function prepareLampMaterial(mat: THREE.Material): void {
+  uniformFor(mat);
+}
 
 /** Patches a car's materials for lamp light now (in the dark), so the shader compiles happen while loading */
 export function prepareCarForLamps(root: THREE.Object3D): void {

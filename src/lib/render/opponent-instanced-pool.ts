@@ -1,0 +1,749 @@
+import * as THREE from "three";
+import { cloneWithHooks } from "./brake-glow";
+import { perCarCopyOf } from "./car-pool-source";
+import { prepareCarSurfaceMaterial } from "./car-surface";
+import { prepareLampMaterial } from "./car-lamp-light";
+import { applyNodePatch } from "./node-patches";
+import { patchShader, type ShaderPatch } from "./shader-patch";
+import { tyrePoolMaterial } from "./tyre-deformation";
+import { poolLiveryFrameKey, poolLiveryOf } from "./pool-livery";
+import { LiverySheet } from "./livery-sheet";
+
+/*
+ * The AI field drawn by part, not by car. Every opponent's rig is still built, posed and updated as before (LOD, wheel
+ * spin, steering, aero flaps, lamps, brake glow, dirt), but its meshes are not drawn: each frame the pool reads their
+ * world matrices and draws every car's copy of a part (one geometry, at one level of detail, in one material) as one
+ * instanced draw. Eleven cars of one model cost about what one did.
+ *
+ * What differs per car rides along per instance:
+ * - aLcGrime / aLcGrimePlane: the car's dirt and its ground plane (car-surface.ts), and the part's scale for the dirt's
+ *   noise (aLcGrime.y)
+ * - aLcLamp: the circuit lamps' light at the car (car-lamp-light.ts)
+ * - aLcEmissive: a disc's glow or a lamp lens's light, from the car's own copy of the material (`emissive` copies)
+ * - instanceColor: a rim's livery tint (`color` copies)
+ * A car's own copy nobody marked (car-pool-source.ts) is drawn as its own material: one draw for that car, as before.
+ * Deforming tyres are drawn at rest (tyre-deformation.ts tyrePoolMaterial); the visual-fx manager keeps the cars close
+ * to the player's (and the one a replay follows) on their own rigs, where the tyres deform.
+ *
+ * A rig mesh the pool draws keeps its visibility (LOD, hidden parts, a hidden car still read it) and drops out of every
+ * camera by an empty layer mask; `release` gives it back its layers.
+ */
+
+/** How often a car is walked for meshes it added (a late model load) */
+const RESCAN_MS = 1000;
+
+interface Part {
+  mesh: THREE.Mesh;
+  /** Its own layers, while the pool hides it */
+  mask: number;
+  hidden: boolean;
+  /** The bucket it was last drawn in, and the geometry / material it was for */
+  bucket: Bucket | null;
+  geometry: THREE.BufferGeometry | null;
+  material: THREE.Material | THREE.Material[] | null;
+  /** The shared material it was drawn with (a single-material mesh) */
+  shared: THREE.Material | null;
+  layers: number;
+}
+
+interface CarParts {
+  parts: Part[];
+  known: WeakSet<THREE.Object3D>;
+  nextScanMs: number;
+  /** This frame's instances: their buckets, the car's own materials and the matrices (16 floats each) */
+  buckets: Bucket[];
+  owns: (THREE.Material | null)[];
+  matrices: Float32Array;
+  /** A painted part's livery tile (4), switch, carbon, specular (3 of 4) and finish (roughness, metalness, coat, coat roughness) */
+  extras: Float32Array;
+  count: number;
+  /** The car's values this frame */
+  grime: number;
+  plane: THREE.Vector4;
+  lamp: THREE.Color;
+  lit: boolean;
+  /** Its reach this frame (in the pool's frame): a camera that cannot see it draws none of its parts */
+  center: THREE.Vector3;
+  radius: number;
+}
+
+/** A car's values for this frame's instances */
+export interface PoolCarValues {
+  /** Dirt (x, 0-1) and ground plane (world: up xyz, offset w), or null for a clean car */
+  grime: THREE.Vector4 | null;
+  plane: THREE.Vector4;
+  /** The circuit lamps' light at the car (linear), or null outside it */
+  lamp: THREE.Color | null;
+}
+
+type Vary = "emissive" | "color" | "paint" | null;
+
+const _m = new THREE.Matrix4();
+const IDENTITY = new THREE.Matrix4();
+const _inv = new THREE.Matrix4();
+const _proj = new THREE.Matrix4();
+const _frustum = new THREE.Frustum();
+const _camPos = new THREE.Vector3();
+const _corner = new THREE.Vector3();
+const _min = new THREE.Vector3();
+const _max = new THREE.Vector3();
+const _c = new THREE.Color();
+
+/** A sphere (pool frame) beside the camera's view (its four side planes) and nearer than `far` */
+function seen(center: THREE.Vector3, radius: number, far: number): boolean {
+  for (let i = 0; i < 4; i++) if (_frustum.planes[i].distanceToPoint(center) < -radius) return false;
+  return center.distanceTo(_camPos) - radius <= far;
+}
+
+/**
+ * Each instance's own values, interleaved in one buffer (one upload a render), packed so they reach the fragment stage
+ * in few varyings (WebGPU allows 16 in all):
+ *  0-3  aLcGrime: x dirt, y the part's scale
+ *  4-7  aLcGrimePlane: the car's ground plane
+ *  8-10 aLcLamp: the lamps' light at the car; 11 (aLcPoolSc): a painted part's specular and carbon, packed (packPair)
+ *  12-14 aLcEmissive: a disc's or lens's emissive; or 12-15 aLcLivTile: a painted part's livery tile (zero: no livery)
+ *  16-17 aLcFinish: a painted part's roughness and metalness, coat and coat roughness, packed
+ */
+const BASE_STRIDE = 12;
+function strideOf(vary: Vary): number {
+  return vary === "paint" ? 20 : vary === "emissive" ? 16 : BASE_STRIDE;
+}
+
+/** Two values 0-1 in one float, ten bits each (unpacked in the shaders: hi = floor(p / 1024) / 1023, lo = mod(p, 1024) / 1023) */
+export function packPair(hi: number, lo: number): number {
+  const q = (v: number) => Math.round(Math.min(1, Math.max(0, Number.isFinite(v) ? v : 0)) * 1023);
+  return q(hi) * 1024 + q(lo);
+}
+
+class Bucket {
+  mesh: THREE.InstancedMesh;
+  count = 0;
+  /** Drawn this render or the one before (its buffers then need writing or hiding) */
+  active = false;
+  private readonly geometry: THREE.BufferGeometry;
+  private data: THREE.InstancedInterleavedBuffer;
+  private readonly stride: number;
+  private readonly min = new THREE.Vector3();
+  private readonly max = new THREE.Vector3();
+  private readonly radius: number;
+
+  constructor(
+    private readonly parent: THREE.Object3D,
+    source: THREE.BufferGeometry,
+    private readonly material: THREE.Material | THREE.Material[],
+    readonly vary: Vary,
+    private readonly layers: number,
+    private readonly castShadow: boolean,
+    private readonly receiveShadow: boolean,
+    private readonly renderOrder: number
+  ) {
+    // The rig's geometry's buffers, shared, and the instances' own attributes (never added to the rig's geometry)
+    const g = new THREE.BufferGeometry();
+    g.index = source.index;
+    for (const [name, attr] of Object.entries(source.attributes)) g.setAttribute(name, attr);
+    for (const grp of source.groups) g.addGroup(grp.start, grp.count, grp.materialIndex);
+    g.drawRange = { ...source.drawRange };
+    if (!source.boundingSphere) source.computeBoundingSphere();
+    g.boundingSphere = source.boundingSphere!.clone();
+    this.geometry = g;
+    this.radius = g.boundingSphere.radius + g.boundingSphere.center.length();
+    this.stride = strideOf(vary);
+    this.data = this.makeData(16);
+    this.mesh = this.build(16);
+  }
+
+  private makeData(capacity: number): THREE.InstancedInterleavedBuffer {
+    const data = new THREE.InstancedInterleavedBuffer(new Float32Array(capacity * this.stride), this.stride);
+    data.setUsage(THREE.DynamicDrawUsage);
+    const g = this.geometry;
+    g.setAttribute("aLcGrime", new THREE.InterleavedBufferAttribute(data, 4, 0));
+    g.setAttribute("aLcGrimePlane", new THREE.InterleavedBufferAttribute(data, 4, 4));
+    g.setAttribute("aLcLamp", new THREE.InterleavedBufferAttribute(data, 3, 8));
+    if (this.vary === "emissive") g.setAttribute("aLcEmissive", new THREE.InterleavedBufferAttribute(data, 3, 12));
+    if (this.vary === "paint") {
+      g.setAttribute("aLcPoolSc", new THREE.InterleavedBufferAttribute(data, 1, 11));
+      g.setAttribute("aLcLivTile", new THREE.InterleavedBufferAttribute(data, 4, 12));
+      g.setAttribute("aLcFinish", new THREE.InterleavedBufferAttribute(data, 2, 16));
+    }
+    return data;
+  }
+
+  private build(capacity: number): THREE.InstancedMesh {
+    const mesh = new THREE.InstancedMesh(this.geometry, this.material, capacity);
+    mesh.name = "OpponentPoolPart";
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    if (this.vary === "color" || this.vary === "paint") {
+      mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3);
+      mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
+    }
+    mesh.count = 0;
+    mesh.visible = false;
+    mesh.layers.mask = this.layers;
+    mesh.castShadow = this.castShadow;
+    mesh.receiveShadow = this.receiveShadow;
+    mesh.renderOrder = this.renderOrder;
+    mesh.matrixAutoUpdate = false;
+    mesh.boundingSphere = new THREE.Sphere();
+    this.parent.add(mesh);
+    return mesh;
+  }
+
+  begin(): void {
+    this.count = 0;
+    this.min.set(Infinity, Infinity, Infinity);
+    this.max.set(-Infinity, -Infinity, -Infinity);
+  }
+
+  push(e: Float32Array, off: number, car: CarParts, own: THREE.Material | null, extra: number): void {
+    let mesh = this.mesh;
+    if (this.count >= mesh.instanceMatrix.count) {
+      // Twice the room, keeping what this render has written so far
+      const capacity = mesh.instanceMatrix.count * 2;
+      const old = this.data;
+      this.data = this.makeData(capacity);
+      (this.data.array as Float32Array).set(old.array as Float32Array);
+      const grown = this.build(capacity);
+      (grown.instanceMatrix.array as Float32Array).set(mesh.instanceMatrix.array as Float32Array);
+      if (grown.instanceColor && mesh.instanceColor) (grown.instanceColor.array as Float32Array).set(mesh.instanceColor.array as Float32Array);
+      mesh.removeFromParent();
+      mesh.dispose();
+      this.mesh = mesh = grown;
+    }
+    const i = this.count;
+    const m = mesh.instanceMatrix.array as Float32Array;
+    for (let k = 0; k < 16; k++) m[i * 16 + k] = e[off + k];
+    const d = this.data.array as Float32Array;
+    const o = i * this.stride;
+    d[o] = car.grime;
+    d[o + 1] = Math.sqrt(e[off] * e[off] + e[off + 1] * e[off + 1] + e[off + 2] * e[off + 2]);
+    d[o + 2] = 0;
+    d[o + 3] = 0;
+    const pl = car.plane;
+    d[o + 4] = pl.x;
+    d[o + 5] = pl.y;
+    d[o + 6] = pl.z;
+    d[o + 7] = pl.w;
+    if (car.lit) {
+      d[o + 8] = car.lamp.r;
+      d[o + 9] = car.lamp.g;
+      d[o + 10] = car.lamp.b;
+    } else d[o + 8] = d[o + 9] = d[o + 10] = 0;
+    d[o + 11] = 0;
+    if (this.vary === "emissive") {
+      const mat = own as THREE.MeshStandardMaterial | null;
+      const k = mat?.emissive ? (mat.emissiveIntensity ?? 1) : 0;
+      d[o + 12] = mat?.emissive ? mat.emissive.r * k : 0;
+      d[o + 13] = mat?.emissive ? mat.emissive.g * k : 0;
+      d[o + 14] = mat?.emissive ? mat.emissive.b * k : 0;
+      d[o + 15] = 0;
+    } else if (this.vary !== null && mesh.instanceColor) {
+      const mat = own as THREE.MeshStandardMaterial | null;
+      const c = mesh.instanceColor.array as Float32Array;
+      c[i * 3] = mat?.color ? mat.color.r : 1;
+      c[i * 3 + 1] = mat?.color ? mat.color.g : 1;
+      c[i * 3 + 2] = mat?.color ? mat.color.b : 1;
+      if (this.vary === "paint") {
+        const x = car.extras;
+        d[o + 11] = x[extra + 4];
+        for (let k = 0; k < 4; k++) d[o + 12 + k] = x[extra + k];
+        d[o + 16] = x[extra + 5];
+        d[o + 17] = x[extra + 6];
+        d[o + 18] = 0;
+        d[o + 19] = 0;
+      }
+    }
+    // The instance's reach: its translation and the geometry's radius at the matrix's largest scale
+    const r = this.reach(e, off);
+    const min = this.min;
+    const max = this.max;
+    if (e[off + 12] - r < min.x) min.x = e[off + 12] - r;
+    if (e[off + 13] - r < min.y) min.y = e[off + 13] - r;
+    if (e[off + 14] - r < min.z) min.z = e[off + 14] - r;
+    if (e[off + 12] + r > max.x) max.x = e[off + 12] + r;
+    if (e[off + 13] + r > max.y) max.y = e[off + 13] + r;
+    if (e[off + 14] + r > max.z) max.z = e[off + 14] + r;
+    this.count++;
+  }
+
+  /** How far an instance with this matrix reaches from its origin */
+  reach(e: Float32Array, off: number): number {
+    const sx = e[off] * e[off] + e[off + 1] * e[off + 1] + e[off + 2] * e[off + 2];
+    const sy = e[off + 4] * e[off + 4] + e[off + 5] * e[off + 5] + e[off + 6] * e[off + 6];
+    const sz = e[off + 8] * e[off + 8] + e[off + 9] * e[off + 9] + e[off + 10] * e[off + 10];
+    return this.radius * Math.sqrt(Math.max(sx, sy, sz));
+  }
+
+  end(): void {
+    const mesh = this.mesh;
+    mesh.count = this.count;
+    mesh.visible = this.count > 0;
+    this.active = this.count > 0;
+    if (!this.count) return;
+    const flag = (a: THREE.BufferAttribute | THREE.InterleavedBuffer, size: number) => {
+      a.clearUpdateRanges();
+      a.addUpdateRange(0, this.count * size);
+      a.needsUpdate = true;
+    };
+    flag(mesh.instanceMatrix, 16);
+    if (mesh.instanceColor) flag(mesh.instanceColor, 3);
+    flag(this.data, this.stride);
+    const sphere = mesh.boundingSphere!;
+    sphere.center.addVectors(this.min, this.max).multiplyScalar(0.5);
+    sphere.radius = this.min.distanceTo(this.max) * 0.5;
+  }
+
+  dispose(): void {
+    this.mesh.removeFromParent();
+    this.mesh.dispose();
+    this.geometry.dispose();
+  }
+}
+
+// --- Materials ---------------------------------------------------------------------------------------------------
+
+const EMISSIVE_VERTEX: readonly ShaderPatch[] = [
+  ["#include <common>", "#include <common>\nattribute vec3 aLcEmissive;\nvarying vec3 vLcEmissive;"],
+  ["#include <begin_vertex>", "#include <begin_vertex>\n\tvLcEmissive = aLcEmissive;"],
+];
+const EMISSIVE_FRAGMENT: readonly ShaderPatch[] = [
+  ["#include <common>", "#include <common>\nvarying vec3 vLcEmissive;"],
+  ["#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n\ttotalEmissiveRadiance *= vLcEmissive;"],
+];
+
+const OWN = (material: THREE.Material): { material: THREE.Material; vary: Vary } => ({ material, vary: null });
+
+/** Floats per instance of a painted part's own values (CarParts.extras: tile, then the packed pairs) */
+const EXTRA = 8;
+
+/*
+ * A pooled paint's finish per instance (its livery's gloss, satin, matte...): roughness and metalness right after
+ * three's own (before the livery's carbon and the dirt adjust them), the specular through the chunk that reads it, the
+ * coat after it. Chained after the dirt's patch (car-surface.ts), whose code then follows these lines.
+ */
+const FINISH_VERTEX: readonly ShaderPatch[] = [
+  [
+    "#include <common>",
+    "#include <common>\nattribute vec2 aLcFinish;\nvarying vec4 vLcFin;\nvarying float vLcFinSpec;\nvec2 lcUnpack( float p ) {\n\treturn vec2( floor( p / 1024.0 ), mod( p, 1024.0 ) ) / 1023.0;\n}",
+  ],
+  ["#include <begin_vertex>", "#include <begin_vertex>\n\tvLcFin = vec4( lcUnpack( aLcFinish.x ), lcUnpack( aLcFinish.y ) );\n\tvLcFinSpec = lcUnpack( aLcPoolSc ).x;"],
+];
+const FINISH_FRAGMENT: readonly ShaderPatch[] = [
+  ["#include <common>", "#include <common>\nvarying vec4 vLcFin;\nvarying float vLcFinSpec;"],
+  ["#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\n\troughnessFactor = vLcFin.x;"],
+  ["#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\n\tmetalnessFactor = vLcFin.y;"],
+  [
+    "#include <lights_physical_fragment>",
+    `#define specularIntensity vLcFinSpec
+#include <lights_physical_fragment>
+#undef specularIntensity
+	#ifdef USE_CLEARCOAT
+		material.clearcoat = saturate( vLcFin.z );
+		material.clearcoatRoughness = min( max( vLcFin.w, 0.045 ) + geometryRoughness, 1.0 );
+	#endif`,
+  ],
+];
+
+function patchPoolFinish(m: THREE.Material): void {
+  const prev = m.onBeforeCompile;
+  m.onBeforeCompile = function (shader, renderer) {
+    prev.call(this, shader, renderer);
+    shader.vertexShader = patchShader(shader.vertexShader, FINISH_VERTEX, "pool finish");
+    shader.fragmentShader = patchShader(shader.fragmentShader, FINISH_FRAGMENT, "pool finish");
+  };
+  const prevKey = m.customProgramCacheKey.bind(m);
+  m.customProgramCacheKey = () => `${prevKey()}|lcpool-finish`;
+  // WebGPU: the finish's node patch is applied with the livery (pool-livery.ts make), before the dirt's and carbon's
+}
+
+/** The pool's shared copy of a car's own copy: emissive (white x 1, scaled per instance) or base colour (white) */
+function sharedCopy(own: THREE.MeshStandardMaterial, vary: "emissive" | "color"): THREE.Material {
+  const m = cloneWithHooks(own);
+  if (vary === "color") {
+    m.color.setRGB(1, 1, 1);
+    return m;
+  }
+  m.emissive = new THREE.Color(1, 1, 1);
+  m.emissiveIntensity = 1;
+  const prev = m.onBeforeCompile;
+  m.onBeforeCompile = function (shader, renderer) {
+    prev.call(this, shader, renderer);
+    shader.vertexShader = patchShader(shader.vertexShader, EMISSIVE_VERTEX, "pool emissive");
+    shader.fragmentShader = patchShader(shader.fragmentShader, EMISSIVE_FRAGMENT, "pool emissive");
+  };
+  const prevKey = m.customProgramCacheKey.bind(m);
+  m.customProgramCacheKey = () => `${prevKey()}|lcpool-emissive`;
+  applyNodePatch("car-pool-emissive", m);
+  return m;
+}
+
+export class OpponentCarPool {
+  readonly group = new THREE.Group();
+  private readonly cars = new WeakMap<THREE.Object3D, CarParts>();
+  private readonly buckets = new Map<string, Bucket>();
+  /** The pool's shared materials, by the car copy's source, what it varies and the copy's maps */
+  private readonly shared = new Map<string, THREE.Material>();
+  /** Materials prepared for dirt and lamp light already */
+  private readonly prepared = new WeakSet<THREE.Material>();
+  private lampsOn = false;
+  /** This frame's cars */
+  private readonly frameCars: CarParts[] = [];
+  private atOrigin = true;
+  /** The cars' liveries on one texture (made on the first painted part), and the pool's paint's `{ value }` of it */
+  private sheet: LiverySheet | null = null;
+  private readonly sheetU: { value: THREE.Texture } = { value: new THREE.Texture() };
+  private sheetTile = 1024;
+
+  /** The livery sheet's tile size (px): 512 on Low and phones. Takes effect for a sheet made after it */
+  setLiveryTile(px: number): void {
+    this.sheetTile = px;
+  }
+
+  /** A painted part's tile in the sheet and its livery's switch and carbon, into `out` at `at` */
+  private writeLivery(own: THREE.Material, out: Float32Array, at: number): void {
+    const lv = poolLiveryOf(own);
+    const on = lv !== undefined && lv.enabled.value > 0.5;
+    const tile = on && this.sheet ? this.sheet.tileOf(lv!.atlas.value) : null;
+    if (tile) tile.toArray(out, at);
+    else out.fill(0, at, at + 4);
+    const p = own as THREE.MeshPhysicalMaterial;
+    out[at + 4] = packPair(p.specularIntensity ?? 1, tile ? lv!.carbon.value : 0);
+    out[at + 5] = packPair(p.roughness, p.metalness);
+    out[at + 6] = packPair(p.clearcoat ?? 0, p.clearcoatRoughness ?? 0);
+    out[at + 7] = 0;
+  }
+
+  constructor() {
+    this.group.name = "OpponentCarPool";
+    this.group.matrixAutoUpdate = false;
+  }
+
+  /** Cars are lit by the circuit lamps from now on: the pool's materials get the lamp light patch too */
+  enableLamps(): void {
+    this.lampsOn = true;
+  }
+
+  /** Starts a frame's cars (their world matrices current) */
+  begin(): void {
+    this.frameCars.length = 0;
+    if (this.sheet) {
+      this.sheet.tick();
+      this.sheetU.value = this.sheet.texture;
+    }
+    this.group.updateWorldMatrix(true, false);
+    _inv.copy(this.group.matrixWorld).invert();
+    this.atOrigin = this.group.matrixWorld.equals(IDENTITY);
+  }
+
+  /**
+   * Draws the car at `root` through the pool this frame. `hide`: its own meshes leave the cameras (false while the
+   * shader warm-up wants both its own and the pool's programs).
+   */
+  add(root: THREE.Object3D, car: PoolCarValues, nowMs: number, hide = true): void {
+    const parts = this.partsOf(root, nowMs);
+    parts.count = 0;
+    parts.grime = car.grime ? car.grime.x : 0;
+    parts.plane.copy(car.plane);
+    parts.lit = car.lamp !== null;
+    if (car.lamp) parts.lamp.copy(car.lamp);
+    const min = _min.set(Infinity, Infinity, Infinity);
+    const max = _max.set(-Infinity, -Infinity, -Infinity);
+    for (const p of parts.parts) {
+      const mesh = p.mesh;
+      if (mesh.layers.mask !== 0) {
+        // Not hidden, or something gave it layers since: those are its own now
+        p.mask = mesh.layers.mask;
+        p.hidden = false;
+      }
+      if (p.mask === 0 || !shownUnder(mesh, root)) continue;
+      const bucket = this.bucketFor(p);
+      if (!bucket) {
+        this.restore(p);
+        continue;
+      }
+      const n = parts.count++;
+      if (parts.matrices.length < (n + 1) * 16) {
+        const grown = new Float32Array(parts.matrices.length * 2);
+        grown.set(parts.matrices);
+        parts.matrices = grown;
+      }
+      // In the pool's frame (the world's, as the pool sits at the origin)
+      if (this.atOrigin) {
+        const src = mesh.matrixWorld.elements;
+        const dst = parts.matrices;
+        for (let k = 0; k < 16; k++) dst[n * 16 + k] = src[k];
+      } else _m.multiplyMatrices(_inv, mesh.matrixWorld).toArray(parts.matrices, n * 16);
+      parts.buckets[n] = bucket;
+      parts.owns[n] = Array.isArray(mesh.material) ? null : mesh.material;
+      if (parts.extras.length < (n + 1) * EXTRA) {
+        const grown = new Float32Array(parts.extras.length * 2);
+        grown.set(parts.extras);
+        parts.extras = grown;
+      }
+      if (bucket.vary === "paint") this.writeLivery(parts.owns[n]!, parts.extras, n * EXTRA);
+      const e = parts.matrices;
+      const r = bucket.reach(e, n * 16);
+      min.min(_corner.set(e[n * 16 + 12] - r, e[n * 16 + 13] - r, e[n * 16 + 14] - r));
+      max.max(_corner.set(e[n * 16 + 12] + r, e[n * 16 + 13] + r, e[n * 16 + 14] + r));
+      if (hide && !p.hidden) {
+        mesh.layers.mask = 0;
+        p.hidden = true;
+      } else if (!hide) this.restore(p);
+    }
+    if (parts.count === 0) return;
+    parts.center.addVectors(min, max).multiplyScalar(0.5);
+    parts.radius = min.distanceTo(max) * 0.5;
+    this.frameCars.push(parts);
+  }
+
+  /**
+   * Fills the instances for one render with this frame's cars that `camera` can see (beside it and nearer than its
+   * far plane): a car out of a mirror's or a reflection face's view adds no draw there. `all`: every car, seen or not
+   */
+  draw(camera: THREE.Camera, all = false): void {
+    for (const b of this.buckets.values()) b.begin();
+    const persp = (camera as THREE.PerspectiveCamera).isPerspectiveCamera ? (camera as THREE.PerspectiveCamera) : null;
+    _proj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(this.group.matrixWorld);
+    _frustum.setFromProjectionMatrix(_proj, camera.coordinateSystem);
+    _camPos.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(_inv);
+    const far = persp ? persp.far : Infinity;
+    for (const car of this.frameCars) {
+      if (!all && !seen(car.center, car.radius, far)) continue;
+      for (let i = 0; i < car.count; i++) car.buckets[i].push(car.matrices, i * 16, car, car.owns[i], i * EXTRA);
+    }
+    for (const b of this.buckets.values()) b.end();
+  }
+
+  /** The car at `root` draws its own meshes again (it came close, became a ghost, left the field) */
+  release(root: THREE.Object3D): void {
+    const parts = this.cars.get(root);
+    if (!parts) return;
+    for (const p of parts.parts) this.restore(p);
+  }
+
+  /** Forgets a car (its rig is being disposed): its meshes get their layers back first */
+  forget(root: THREE.Object3D): void {
+    this.release(root);
+    this.cars.delete(root);
+  }
+
+  dispose(): void {
+    for (const b of this.buckets.values()) b.dispose();
+    this.buckets.clear();
+    for (const m of this.shared.values()) m.dispose();
+    this.shared.clear();
+    this.sheet?.dispose();
+    this.sheet = null;
+  }
+
+  /** Live instanced draws and the instances in them (debugging, tests) */
+  stats(): { draws: number; instances: number } {
+    let draws = 0;
+    let instances = 0;
+    for (const b of this.buckets.values()) {
+      if (b.mesh.visible && b.mesh.count > 0) {
+        draws++;
+        instances += b.mesh.count;
+      }
+    }
+    return { draws, instances };
+  }
+
+  private restore(p: Part): void {
+    if (!p.hidden) return;
+    p.mesh.layers.mask = p.mask;
+    p.hidden = false;
+  }
+
+  private partsOf(root: THREE.Object3D, nowMs: number): CarParts {
+    let c = this.cars.get(root);
+    if (!c) {
+      c = {
+        parts: [],
+        known: new WeakSet(),
+        nextScanMs: 0,
+        buckets: [],
+        owns: [],
+        matrices: new Float32Array(64 * 16),
+        extras: new Float32Array(64 * EXTRA),
+        count: 0,
+        grime: 0,
+        plane: new THREE.Vector4(0, 1, 0, 0),
+        lamp: new THREE.Color(),
+        lit: false,
+        center: new THREE.Vector3(),
+        radius: 0,
+      };
+      this.cars.set(root, c);
+    }
+    if (nowMs >= c.nextScanMs) {
+      c.nextScanMs = nowMs + RESCAN_MS;
+      const cc = c;
+      root.traverse((obj) => {
+        const mesh = obj as THREE.Mesh;
+        if (cc.known.has(mesh) || !poolable(mesh)) return;
+        cc.known.add(mesh);
+        cc.parts.push({ mesh, mask: mesh.layers.mask, hidden: false, bucket: null, geometry: null, material: null, shared: null, layers: -1 });
+      });
+      // Meshes the rig dropped (a rebuilt model): give them their layers back and let them go
+      if (cc.parts.some((p) => p.mesh.parent === null || !isUnder(p.mesh, root))) {
+        cc.parts = cc.parts.filter((p) => {
+          if (p.mesh.parent !== null && isUnder(p.mesh, root)) return true;
+          this.restore(p);
+          cc.known.delete(p.mesh);
+          return false;
+        });
+      }
+    }
+    return c;
+  }
+
+  private bucketFor(p: Part): Bucket | null {
+    const mesh = p.mesh;
+    // Tyres and paint are looked up each time: the shared tyre changes when its first car changes compound, a livery
+    // is drawn by the car itself until its atlas is on the sheet
+    const same = p.bucket !== null && p.geometry === mesh.geometry && p.layers === p.mask;
+    if (same && p.material === mesh.material && !isDynamic(mesh.material)) return p.bucket;
+    if (same && !Array.isArray(mesh.material)) {
+      // A tyre or a painted zone: the same shared material as last time keeps its bucket
+      const resolved = this.sharedFor(mesh.material);
+      if (resolved && resolved.material === p.shared) {
+        p.material = mesh.material;
+        return p.bucket;
+      }
+    }
+    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    const shared: THREE.Material[] = [];
+    let vary: Vary = null;
+    for (const own of mats) {
+      const resolved = this.sharedFor(own);
+      if (!resolved) return null;
+      if (resolved.vary) {
+        // One varying material per mesh (a multi-material mesh with one is drawn per car)
+        if (vary || mats.length > 1) return null;
+        vary = resolved.vary;
+      }
+      shared.push(resolved.material);
+    }
+    const key = `${mesh.geometry.id}|${shared.map((m) => m.id).join(",")}|${p.mask}|${mesh.castShadow ? 1 : 0}${mesh.receiveShadow ? 1 : 0}|${mesh.renderOrder}`;
+    let bucket = this.buckets.get(key);
+    if (!bucket) {
+      bucket = new Bucket(this.group, mesh.geometry, Array.isArray(mesh.material) ? shared : shared[0], vary, p.mask, mesh.castShadow, mesh.receiveShadow, mesh.renderOrder);
+      this.buckets.set(key, bucket);
+    }
+    p.bucket = bucket;
+    p.geometry = mesh.geometry;
+    p.material = mesh.material;
+    p.shared = shared.length === 1 ? shared[0] : null;
+    p.layers = p.mask;
+    return bucket;
+  }
+
+  /**
+   * A painted zone: the pool's shared paint for its zone, frame and finish once its livery is on the sheet (or it has
+   * none on), else the car's own material (its own draw)
+   */
+  private paintFor(own: THREE.Material, source: THREE.Material): { material: THREE.Material; vary: Vary } {
+    const lv = poolLiveryOf(own);
+    if (!lv) return OWN(own);
+    const on = lv.enabled.value > 0.5;
+    const atlas = lv.atlas.value;
+    if (on) {
+      this.sheet ??= new LiverySheet(this.sheetTile);
+      this.sheetU.value = this.sheet.texture;
+      if (!this.sheet.tileOf(atlas)) return OWN(own);
+    }
+    // The finish (roughness, metalness, coat, specular) comes per instance; a coat or none compiles apart
+    const p = own as THREE.MeshPhysicalMaterial;
+    const coat = (p.clearcoat ?? 0) > 0;
+    const last = this.lastPaint.get(own);
+    if (last && last.coat === coat && last.map === p.map) return last.answer;
+    const frame = poolLiveryFrameKey(own);
+    if (frame === null) return OWN(own);
+    // A ported car's skin may give its paint its own textures: only cars with the same ones share
+    const maps = `${p.map?.id ?? -1},${p.normalMap?.id ?? -1},${p.roughnessMap?.id ?? -1},${p.metalnessMap?.id ?? -1}`;
+    const key = `${source.id}|paint|${frame}|${coat ? 1 : 0}|${maps}`;
+    let m = this.shared.get(key);
+    if (!m) {
+      m = lv.make(this.sheetU);
+      prepareCarSurfaceMaterial(m);
+      patchPoolFinish(m);
+      this.prepared.add(m);
+      this.shared.set(key, m);
+    }
+    const answer = { material: m, vary: "paint" as Vary };
+    this.lastPaint.set(own, { coat, map: p.map, answer });
+    return answer;
+  }
+
+  /** Each painted surface's last shared paint, while its coat stays on (or off) */
+  private readonly lastPaint = new WeakMap<THREE.Material, { coat: boolean; map: THREE.Texture | null; answer: { material: THREE.Material; vary: Vary } }>();
+
+  /** The material the pool draws `own` with, and what varies per instance */
+  private sharedFor(own: THREE.Material): { material: THREE.Material; vary: Vary } | null {
+    const src = perCarCopyOf(own);
+    let material: THREE.Material;
+    let vary: Vary = null;
+    if (!src) material = own;
+    else if (src.vary === "tyre") {
+      const m = tyrePoolMaterial(own);
+      if (!m) return null;
+      material = m;
+    } else if (src.vary === "paint") {
+      const resolved = this.paintFor(own, src.source);
+      material = resolved.material;
+      vary = resolved.vary;
+    } else {
+      const std = own as THREE.MeshStandardMaterial;
+      if (!std.isMeshStandardMaterial) return null;
+      vary = src.vary;
+      const key = `${src.source.id}|${vary}|${std.map?.id ?? -1}|${std.emissiveMap?.id ?? -1}`;
+      let m = this.shared.get(key);
+      if (!m) {
+        m = sharedCopy(std, vary);
+        this.shared.set(key, m);
+      }
+      material = m;
+    }
+    if (!this.prepared.has(material) || (this.lampsOn && !lampPrepared.has(material))) {
+      this.prepared.add(material);
+      prepareCarSurfaceMaterial(material);
+      if (this.lampsOn) {
+        prepareLampMaterial(material);
+        lampPrepared.add(material);
+      }
+    }
+    return { material, vary };
+  }
+}
+
+const lampPrepared = new WeakSet<THREE.Material>();
+
+function isDynamic(material: THREE.Material | THREE.Material[]): boolean {
+  if (Array.isArray(material)) return false;
+  const vary = perCarCopyOf(material)?.vary;
+  return vary === "tyre" || vary === "paint";
+}
+
+/** A mesh the pool can draw: plain meshes (no skinning, morphs or instancing of their own) */
+function poolable(mesh: THREE.Mesh): boolean {
+  if (!mesh.isMesh || (mesh as THREE.SkinnedMesh).isSkinnedMesh || (mesh as THREE.InstancedMesh).isInstancedMesh) return false;
+  if ((mesh as unknown as { isBatchedMesh?: boolean }).isBatchedMesh) return false;
+  const g = mesh.geometry;
+  if (!g || !g.attributes.position || Object.keys(g.morphAttributes).length > 0) return false;
+  const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+  for (const m of mats) if (!m || (m as unknown as { isShaderMaterial?: boolean }).isShaderMaterial) return false;
+  return true;
+}
+
+function shownUnder(obj: THREE.Object3D, root: THREE.Object3D): boolean {
+  for (let o: THREE.Object3D | null = obj; o; o = o.parent) {
+    if (!o.visible) return false;
+    if (o === root) return true;
+  }
+  return false;
+}
+
+function isUnder(obj: THREE.Object3D, root: THREE.Object3D): boolean {
+  for (let o: THREE.Object3D | null = obj; o; o = o.parent) if (o === root) return true;
+  return false;
+}
