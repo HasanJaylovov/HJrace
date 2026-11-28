@@ -13,6 +13,7 @@ import { moveToDriverHeadLayer } from "@/lib/render/layers";
 import { disposeTree } from "@/lib/render/dispose-tree";
 import { PIRELLI_COMPOUND_COLORS } from "@/lib/render/pirelli-sidewall";
 import { ersButtons } from "@/components/hud/ers-buttons";
+import { brakeGlowIntensity, BRAKE_GLOW_COLOR } from "@/lib/render/brake-glow";
 
 /** What the simulator drives on any car rig (the F1 rig below, or the GT3's in gt3-car-model) */
 /**
@@ -2622,7 +2623,7 @@ export function createF1Car2026(
     // Non-spinning Upright: Glowing Carbon-Ceramic Brake Disc + 2026 Over-Wheel Wake Deflector Winglet
     const brakeGlowMat = new THREE.MeshStandardMaterial({
       color: 0x331108,
-      emissive: 0xff3b00,
+      emissive: BRAKE_GLOW_COLOR,
       emissiveIntensity: 0,
       roughness: 0.35,
     });
@@ -2868,9 +2869,7 @@ export function createF1Car2026(
 
     // Glowing Carbon-Ceramic Brake Discs under heavy braking (>550°C)
     for (let i = 0; i < 4; i++) {
-      const temp = telemetry.brakeTempsC[i] || 300;
-      const glow = THREE.MathUtils.clamp((temp - 520) / 480, 0, 1);
-      brakeGlowMaterials[i].emissiveIntensity = glow * 3.5;
+      brakeGlowMaterials[i].emissiveIntensity = brakeGlowIntensity(telemetry.brakeTempsC[i] ?? 0);
     }
 
     // Rear FIA Rain / ERS Harvest Light + Endplate LEDs

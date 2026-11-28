@@ -9,6 +9,7 @@ import type { Lc26ModelInstance } from "@/lib/lc26-car-model";
 import { installTyreDeformation, type TyreDeformationHandle } from "@/lib/render/tyre-deformation";
 import type { GtTyreBrand } from "@/lib/render/gt-tyre-sidewall";
 import { cleanPortedCarMaterial, sharpenCarMaps } from "@/lib/render/ported-car-materials";
+import { installBrakeGlow, type BrakeGlow } from "@/lib/render/brake-glow";
 import {
   relativeMatrix,
   updateCorners,
@@ -576,6 +577,7 @@ export function createPortedCarRig(options: PortedCarOptions): SimCarRig {
   // The livery: this rig's copies of the materials it repaints (with their own textures), and the skin it wears
   const skinSlots: SkinSlot[] = [];
   let proceduralLivery: ProceduralLiveryController | null = null;
+  let brakeGlow: BrakeGlow | null = null;
   let skin = options.skin ?? null;
   // A livery's own parts (the GLB's `partVariants`): each shown only for the liveries of its variants
   const parts: { node: THREE.Object3D; variants: readonly string[] }[] = [];
@@ -815,6 +817,12 @@ export function createPortedCarRig(options: PortedCarOptions): SimCarRig {
       }
     }
     const skinned = applySkin();
+    // Each corner's own disc material, glowing by its temperature (a livery's slots and the tyres stay as they are)
+    brakeGlow = installBrakeGlow(
+      corners.map((c) => c.steer),
+      new Set<THREE.Material>([...skinSlots.map((s) => s.mat), ...tyreMaterials]),
+      bodyGroup
+    );
     if (options.opponent) {
       disableCarCastShadow(bodyGroup);
       for (const c of corners) disableCarCastShadow(c.steer);
@@ -840,6 +848,8 @@ export function createPortedCarRig(options: PortedCarOptions): SimCarRig {
       opponentWheel = null;
       proceduralLivery?.dispose();
       proceduralLivery = null;
+      brakeGlow?.dispose();
+      brakeGlow = null;
       for (const c of corners) {
         c.tyre?.dispose();
         c.steer.removeFromParent();
@@ -889,6 +899,7 @@ export function createPortedCarRig(options: PortedCarOptions): SimCarRig {
       steerPivot.rotateZ(t.steering * steerLockRad);
     }
     updateCorners(corners, roadWheel, wheelRotationRad, wheels);
+    brakeGlow?.update(t.brakeTempsC);
     if (options.opponent) {
       const lod: 0 | 1 = wheels?.lod ?? 0;
       lastLod = lod;

@@ -13,6 +13,7 @@ import {
 } from "@/lib/render/tyre-deformation";
 import { applyRearRainLight } from "@/lib/render/golden-hour-environment";
 import { PAINT_ZONE_MATERIALS, setLc26LiveryColours, upgradeLc26Materials } from "@/lib/render/car-materials";
+import { brakeGlowIntensity, BRAKE_GLOW_COLOR, PHYSICS_TO_TELEMETRY } from "@/lib/render/brake-glow";
 import { installVertexOcclusion } from "@/lib/render/vertex-occlusion";
 import { createDriverFigure } from "@/lib/render/driver-figure";
 import { createDriverHelmet } from "@/lib/render/driver-helmet";
@@ -143,7 +144,6 @@ export function loadLc26Template(modelUrl: string = LC26_MODEL_URL, task: AssetT
 const WHEELS = WHEEL_NODES;
 const SIDE = WHEEL_SIDES;
 /** Index into a CarTelemetry [FL, FR, RL, RR] array for each physics wheel (FR, FL, RR, RL) */
-const PHYSICS_TO_TELEMETRY = [1, 0, 3, 2] as const;
 
 
 function setFromMatrix(obj: THREE.Object3D, m: THREE.Matrix4): void {
@@ -253,7 +253,7 @@ export function attachLc26Model(
       const dm = disc as THREE.Mesh;
       if (dm.isMesh) {
         discMat = (dm.material as THREE.MeshStandardMaterial).clone();
-        discMat.emissive = new THREE.Color(0xff3a0a);
+        discMat.emissive = new THREE.Color(BRAKE_GLOW_COLOR);
         discMat.emissiveIntensity = 0;
         dm.material = discMat;
       }
@@ -571,8 +571,7 @@ export function attachLc26Model(
     corners.forEach((c, i) => {
       if (!c.discMat) return;
       // `corners` follow the physics wheel order (FR, FL, RR, RL); telemetry arrays are [FL, FR, RL, RR]
-      const temp = t.brakeTempsC?.[PHYSICS_TO_TELEMETRY[i]] ?? 300;
-      c.discMat.emissiveIntensity = THREE.MathUtils.clamp((temp - 520) / 480, 0, 1) * 3.5;
+      c.discMat.emissiveIntensity = brakeGlowIntensity(t.brakeTempsC?.[PHYSICS_TO_TELEMETRY[i]] ?? 0);
     });
     if (ledMats.length) {
       const rpmFrac = THREE.MathUtils.clamp((t.rpm - 8800) / (12850 - 8800), 0, 1);

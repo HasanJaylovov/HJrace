@@ -49,6 +49,7 @@ import type { SimulatorWheel as SimWheelState } from './simulator-car';
 import { GHOST_OPACITY, ghostFade } from './ghost-align';
 import { InterpolatedPeerState } from './multiplayer-sync';
 import { tyreMarkLevel, tyreSmokeLevel } from './tyre-slide-fx';
+import { BrakeHeatEstimate } from '@/lib/render/brake-glow';
 
 const MAX_SKID_SEGMENTS = 900; // Ring buffer of 4-vertex quad segments across all 4 wheels
 const MAX_PARTICLES = 360;
@@ -222,6 +223,8 @@ export class SimVisualFxManager {
       ghostMats?: THREE.Material[];
       /** Last frame's braking state for opponent tail-light brightening */
       braking?: boolean;
+      /** The car's disc temperatures, estimated from its brake pedal and speed (the field frame has none) */
+      brakeHeat?: BrakeHeatEstimate;
       /** The car is flashing its headlights (a remote player's flash) */
       flash?: boolean;
       /** Current opponent mesh LOD (0 = full, 1 = simplified >48 m with 42 m exit hysteresis) */
@@ -1059,9 +1062,10 @@ export class SimVisualFxManager {
       const braking = peer.brake > 0.2;
       entry.braking = braking;
       entry.flash = peer.flash === true;
+      const heat = (entry.brakeHeat ??= new BrakeHeatEstimate());
+      heat.step(peer.brake, speedMs, dt);
       const bt = syntheticTelemetry.brakeTempsC;
-      bt[0] = bt[1] = braking ? 780 : 340;
-      bt[2] = bt[3] = braking ? 720 : 320;
+      for (let i = 0; i < 4; i++) bt[i] = heat.tempsC[i];
       syntheticTelemetry.trackDistanceM = peer.trackS;
 
       let wheels: WheelSeating | undefined;
