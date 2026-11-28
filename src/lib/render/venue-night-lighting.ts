@@ -71,8 +71,8 @@ export interface VenueNightLighting {
    */
   readonly lampLights: readonly VenueLampLight[];
   /**
-   * With `poolsSwitchable`: the map's pools on (the default) or off (real lights light the pools then, and the cars:
-   * lightAt keeps only the map's other light). A no-op without it
+   * With `poolsSwitchable`: the map's pools on (the default) or handed to real lights (off: the map keeps
+   * LAMP_MAP_FILL of each pool as fill, the real lights the rest, and lightAt reads the map as it is). A no-op without it
    */
   setLampPools(on: boolean): void;
   /**
@@ -114,6 +114,14 @@ export interface VenueLampLight {
   /** The pool this light stands in for in the map: middle, radius (m), strength, and (moonlit) its sRGB colour */
   pool: { x: number; z: number; radiusM: number; weight: number; srgb: readonly [number, number, number] };
 }
+
+/**
+ * Share of each lamp's pool the map keeps while real lights stand in for the pools (setLampPools(false), Ultra's
+ * lights): the map's pool lights whatever stands under the lamp whichever way it faces, the walls and fences beside
+ * the road included, where a spot light from above barely reaches a vertical face. The real lights take the rest
+ * (webgpu/night-lights.ts scales them by 1 - this), so the ground under a lamp is as bright as before
+ */
+export const LAMP_MAP_FILL = 0.6;
 
 /** Lamps whose pools can hand over to real lights at once (flood-lights.ts) */
 export const POOL_HANDOFF_MAX = 6;
@@ -309,6 +317,22 @@ interface VenueMap {
    */
   noPools?: Uint8Array;
   withPools?: Uint8Array;
+  /** The map under real lights: LAMP_MAP_FILL of each pool kept (made on first use) */
+  fillPools?: Uint8Array;
+}
+
+/** The map with `share` of its pools, mixed in linear light (the sampler decodes the colour from sRGB) */
+function partPools(noPools: Uint8Array, withPools: Uint8Array, share: number): Uint8Array {
+  const out = new Uint8Array(withPools.length);
+  for (let i = 0; i < out.length; i++) {
+    if ((i & 3) === 3) {
+      out[i] = Math.round(noPools[i] + (withPools[i] - noPools[i]) * share);
+      continue;
+    }
+    const a = SRGB_TO_LINEAR[noPools[i]];
+    out[i] = Math.round(linearToSrgb(a + (SRGB_TO_LINEAR[withPools[i]] - a) * share) * 255);
+  }
+  return out;
 }
 
 /** A soft-edged band along a polyline: strokes from the widest, each adding a share, so the light fades with distance */
@@ -1077,7 +1101,8 @@ export function createVenueNightLighting(
     setLampPools(on: boolean): void {
       if (!map?.noPools || !map.withPools || on === poolsOn) return;
       poolsOn = on;
-      map.data = on ? map.withPools : map.noPools;
+      if (!on && !map.fillPools) map.fillPools = partPools(map.noPools, map.withPools, LAMP_MAP_FILL);
+      map.data = on ? map.withPools : map.fillPools!;
       map.texture.image.data = map.data;
       map.texture.needsUpdate = true;
     },
