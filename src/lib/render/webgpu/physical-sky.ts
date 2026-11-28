@@ -75,6 +75,41 @@ const HAZE_EXPONENT = 1e-3;
 const AERIAL_NEAR_M = 10;
 
 /**
+ * The environment bake's sky radiance on WebGPU against WebGL High's, by the sine of the sun's elevation (linear in
+ * between, flat beyond the ends). The port's atmosphere precomputes multiple scattering its own way (an all-orders
+ * approximation where the WebGL library sums four orders), and the bake it lights the scene with came out about a
+ * quarter too dark with the sun low: at golden hour (14 deg) everything in shade was 11-16 % darker than on WebGL
+ * High while the visible sky matched within 3 %, at noon and in the morning 2 % brighter, at dusk 4 % darker.
+ * Measured on RISE and Monaco against WebGL High, chase camera, every Ultra extra off. `?bakematch=<k>` multiplies it
+ * (for tuning)
+ */
+const BAKE_MATCH: readonly (readonly [number, number])[] = [
+  [-0.1, 1],
+  [0.005, 1.06],
+  [0.24, 1.4],
+  [0.68, 0.97],
+  [1, 0.95],
+];
+
+function bakeMatch(sunElevationSin: number): number {
+  const tuned = typeof location !== "undefined" ? Number(new URLSearchParams(location.search).get("bakematch")) : NaN;
+  const t = Number.isFinite(tuned) && tuned > 0 ? tuned : 1;
+  const e = Number.isFinite(sunElevationSin) ? sunElevationSin : 0.25;
+  let k = BAKE_MATCH[BAKE_MATCH.length - 1][1];
+  if (e <= BAKE_MATCH[0][0]) k = BAKE_MATCH[0][1];
+  else
+    for (let i = 1; i < BAKE_MATCH.length; i++) {
+      const [e1, k1] = BAKE_MATCH[i];
+      if (e <= e1) {
+        const [e0, k0] = BAKE_MATCH[i - 1];
+        k = k0 + ((k1 - k0) * (e - e0)) / (e1 - e0);
+        break;
+      }
+    }
+  return k * t;
+}
+
+/**
  * Ultra's sky extras (adaptive-quality.ts `shafts`, `cirrus`, `evolving`, `moonlight`), on the port's experiments:
  *   - shafts: grey curtains of rain hanging from the low cloud's cells once it rains (from `shaftsFromRain`), at up to
  *     `shafts` opacity. The cells shape the lowest layer only (a LibreCorsa edit in density/sampleWeather.ts), so the
@@ -599,6 +634,7 @@ class WebGPUPhysicalSky implements NodePhysicalSky {
     const bake = this.bakeMesh.material.uniforms;
     // The visible sky dims with the rain clouds; the bake keeps the full scale (as on WebGL)
     sky.skyRadianceScale.value = look.skyRadianceScale;
+    bake.skyRadianceScale.value = SKY_RADIANCE_SCALE * bakeMatch(this.sunElevationSin);
     bake.overcast.value = look.bakeOvercast;
     sky.overcast.value = look.skyOvercast;
     for (const s of [sky, bake]) {
