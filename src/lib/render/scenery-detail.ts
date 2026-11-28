@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { sharedWetUniforms, WORLD_NOISE_GLSL } from "@/lib/render/asphalt-sheen";
+import { applyNodePatch } from "@/lib/render/node-patches";
 import { patchShader, type ShaderPatch } from "@/lib/render/shader-patch";
 
 /**
@@ -77,6 +78,7 @@ export function applySceneryDetail(mat: THREE.Material, opts: { baseY?: number; 
   };
   std.customProgramCacheKey = () => "scenery-detail-v1";
   std.needsUpdate = true;
+  applyNodePatch("scenery-detail", std, { kind, treeShading, baseY: opts.baseY ?? 0, scenery: sceneryUniforms, wet: sharedWetUniforms });
   return true;
 }
 

@@ -10,6 +10,7 @@ import { nodeSky } from "./sky";
 // The world materials' node patches register themselves (node-patches.ts)
 import "./world-patches";
 import "./asphalt";
+import "./scenery";
 
 export type { HdrStage, WebGPUPostFx } from "./post";
 
