@@ -61,8 +61,8 @@ export class FloorSparks {
       const forward = this.fwd.set(0, 0, 1).applyQuaternion(car.worldQuaternion);
       const right = this.right.set(-1, 0, 0).applyQuaternion(car.worldQuaternion);
       this.contact.copy(car.worldPosition).addScaledVector(forward, -EMIT_BEHIND_M);
-      if (this.gpuSink) this.owed = 0;
-      this.owed = Math.min(SPARK_COUNT, this.owed + dt * SPARKS_PER_S);
+      // Ultra's GPU takes them all; this pool runs dry
+      this.owed = this.gpuSink ? 0 : Math.min(SPARK_COUNT, this.owed + dt * SPARKS_PER_S);
       for (; this.owed >= 1; this.owed--) {
         const idx = this.next % SPARK_COUNT;
         this.next++;

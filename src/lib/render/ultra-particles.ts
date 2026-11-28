@@ -39,7 +39,7 @@ export interface UltraParticleTargets {
  * Where the exhaust sits behind the rear axle and above the road (m): an open-wheeler's or a GT's tailpipe, near
  * enough. An opponent's comes from its origin (on the road, as its rig is placed)
  */
-const EXHAUST_BEHIND_AXLE_M = 0.95;
+const EXHAUST_BEHIND_AXLE_M = 0.6;
 const EXHAUST_UP_M = 0.55;
 /** An opponent's wheels round its origin (m), as visual-fx.ts places its spray */
 const AXLE_FRONT_M = 1.75;
@@ -141,6 +141,7 @@ export class UltraParticles {
       this.pops.length = 0;
       this.setSparkGlow(0, null);
     }
+    if (player && fxTest("debug")) this.debugMarkers(player);
     this.opponentFlames();
     if (d > 0) this.fieldDirt(d, player, peers);
     // The camera rides with the player's car (chase and onboard views; near enough for the streaks elsewhere)
@@ -178,9 +179,9 @@ export class UltraParticles {
     s.x = at.x;
     s.y = at.y;
     s.z = at.z;
-    s.vx = fwd.x * (speedMs * 0.92 - 4.5);
+    s.vx = fwd.x * (speedMs * 0.95 - 2.5);
     s.vy = 0.3;
-    s.vz = fwd.z * (speedMs * 0.92 - 4.5);
+    s.vz = fwd.z * (speedMs * 0.95 - 2.5);
     s.ground = at.y - 1;
     s.life = 0.06 + 0.06 * Math.random();
     s.size0 = 0.1 * big;
@@ -422,6 +423,23 @@ export class UltraParticles {
       }
     }
     if (this.frameNo % 240 === 0) for (const [id, o] of this.owed) if (this.frameNo - o.seen > 240) this.owed.delete(id);
+  }
+
+  /** `?fxtest=debug`: one still particle of each group in a row above the car (soft, glow, solid, haze) */
+  private debugMarkers(car: UltraPlayerCar): void {
+    const at = this.playerExhaust(car, _pos);
+    const s = this.s;
+    const groups = ["soft", "glow", "solid", "haze"] as const;
+    _right.crossVectors(_fwd, THREE.Object3D.DEFAULT_UP).normalize();
+    for (let i = 0; i < 4; i++) {
+      Object.assign(s, {
+        x: at.x + _right.x * (i - 1.5) * 1.2, y: at.y + 1.6, z: at.z + _right.z * (i - 1.5) * 1.2, vx: 0, vy: 0, vz: 0,
+        ground: at.y - 5, life: 0.2, size0: 0.8, size1: 0.8, alpha: 1, spin: 0, spinRate: 0, glow: 0, glowFade: 0,
+        r: i === 1 ? 6 : 0.9, g: i === 1 ? 1 : 0.3, b: i === 1 ? 6 : 0.3, solidLight: 1, drag: 0, gravity: 0, rise: 0,
+        bounce: 0, count: 1, posJitter: 0, velJitter: 0, sizeJitter: 0,
+      });
+      this.gpu.spawn(groups[i], s);
+    }
   }
 
   private puff(

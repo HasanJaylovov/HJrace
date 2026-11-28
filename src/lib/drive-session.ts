@@ -2545,7 +2545,7 @@ export class DriveSession {
     scene.add(floorSparks.points);
     syncUltraParticles = () => {
       if (particlesWanted && !ultraParticles && webgpuKit) {
-        const gpu = webgpuKit.createGpuParticles(renderer, { light: visualFx.spray.lightUniforms, daylight: visualFx.smokeDaylight, softEdges: true });
+        const gpu = webgpuKit.createGpuParticles(renderer, { light: visualFx.spray.lightUniforms, daylight: visualFx.smokeDaylight, softEdges: new URLSearchParams(window.location.search).get("gpusoft") !== "off" });
         if (gpu) {
           gpu.object.traverse((o) => o.layers.set(DETAIL_LAYER));
           scene.add(gpu.object);

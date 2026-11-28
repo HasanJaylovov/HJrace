@@ -78,6 +78,8 @@ const MAX_K = 8;
 /** vec4s a spawn record takes */
 const REC = 8;
 const GROUND_GLOWS = 4;
+/** Seconds the draws stay on with nothing alive, for the session's precompile */
+const WARM_S = 15;
 /** Soft puffs: the sun's share on the lit side, and the daylight's on every side (smoke) */
 const SMOKE_SUN = 1.25;
 const SMOKE_SKY = 0.72;
@@ -289,7 +291,8 @@ export function createGpuParticles(opts: GpuParticlesOptions, reversedDepth: boo
       const along = select(speed.greaterThan(0.05), seen.div(max(speed, 0.05)), camUp()).toVar();
       const axis = along.sub(view.mul(dot(along, view))).toVar();
       const axisN = select(length(axis).greaterThan(0.02), normalize(axis), camUp()).toVar();
-      const side = normalize(cross(axisN, view));
+      // (view × axis: the quad faces the camera, as the billboards' right × up does)
+      const side = normalize(cross(view, axisN));
       const q = positionGeometry.xy as N;
       const len = a.size.add(speed.mul(STREAK_S)).mul(select(a.size.greaterThan(0.0), float(1), float(0)));
       const world = a.p.xyz.add(axisN.mul(q.y.mul(len))).add(side.mul(q.x.mul(a.size)));
@@ -314,7 +317,8 @@ export function createGpuParticles(opts: GpuParticlesOptions, reversedDepth: boo
     const vAlbedo = varyingProperty("vec3", "vGpChunk") as N;
     m.positionNode = Fn(() => {
       const a = read("solid");
-      const off = quadCorner(a.spin, a.size);
+      // Nothing thrown lands on the lens: a chunk this close to the camera is not drawn
+      const off = quadCorner(a.spin, a.size.mul(smoothstep(1.2, 1.8, viewDepth(a.p.xyz))));
       vAlbedo.assign(C.element(a.idx).rgb);
       return a.p.xyz.add(camRight().mul(off.x)).add(camUp().mul(off.y));
     })();
@@ -402,7 +406,8 @@ export function createGpuParticles(opts: GpuParticlesOptions, reversedDepth: boo
       const spot = spots.element(instanceIndex);
       vLevel.assign(levels.element(instanceIndex).x);
       const q = positionGeometry.xy as N;
-      return spot.xyz.add(vec3(q.x, 0.0, q.y).mul(spot.w.mul(2.0))).add(vec3(0, 0.02, 0));
+      // Facing up (x across, -y along: the quad's front to the sky)
+      return spot.xyz.add(vec3(q.x, 0.0, q.y.negate()).mul(spot.w.mul(2.0))).add(vec3(0, 0.02, 0));
     })();
     const q = uv().sub(0.5).mul(2.0);
     const fall = exp(dot(q, q).mul(-4.5));
@@ -490,6 +495,7 @@ export function createGpuParticles(opts: GpuParticlesOptions, reversedDepth: boo
       if (slot < 0 || slot >= GROUND_GLOWS) return;
       glowSpots[slot].set(gg.x, gg.y, gg.z, gg.radius);
       glowLevels[slot].x = gg.intensity > 0 ? gg.intensity : 0;
+      glowMesh.visible = clock < WARM_S || glowLevels.some((l) => l.x > 0);
     },
     setViewVelocity(x: number, y: number, z: number) {
       (uViewVel.value as THREE.Vector3).set(x, y, z);
@@ -524,6 +530,9 @@ export function createGpuParticles(opts: GpuParticlesOptions, reversedDepth: boo
           cursor[g] = 0;
         }
         meshes[g].geometry.instanceCount = Math.max(1, reached[g]);
+        // Nothing alive: no draw (the soft edges' depth copy and the haze's colour copy each break the scene's pass).
+        // The first seconds keep the dead instance drawn so the session's precompile builds the pipelines
+        meshes[g].visible = reached[g] > 0 || clock < WARM_S;
         live ||= on;
       }
       if (live || anyLive || clearNext) {
