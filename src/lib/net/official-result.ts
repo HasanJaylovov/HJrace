@@ -4,6 +4,10 @@
  * running order (src/lib/sim/race-order.ts) and sends `result`: provisional as the finishes come in, final once every
  * car on the grid has finished or RESULT_CLOSE_MS after the first finish, with the rest DNF.
  *
+ * Race control's calls (src/lib/net/steward) are the keeper's, not the car's: its time penalties are added to the
+ * car's own, a disqualified car is classified last, and a car taken out of the race counts as in for the close (it
+ * never reports a finish).
+ *
  * The book is plain data, so the race server can keep it in its storage. No three.js and no DOM: the Worker imports
  * this file.
  */
@@ -24,6 +28,19 @@ export interface FinishReport {
   penaltyS: number;
   laps: number;
   bestLapMs: number | null;
+  /** The car's own track-limits judging disqualified it */
+  dq?: boolean;
+  /** Its track-limit strikes (the safety rating counts them) */
+  tl?: number;
+}
+
+/** What race control called for a car, as the keeper adds it to the car's own report */
+export interface StewardTally {
+  /** Time penalties (s) */
+  penaltyS: number;
+  dq: boolean;
+  /** Taken out of the race (auto-moderation): it won't report a finish */
+  out: boolean;
 }
 
 export interface ResultBook {
@@ -35,6 +52,8 @@ export interface ResultBook {
   /** The keeper's clock (ms) at the first finish accepted; null before one */
   firstFinishMs: number | null;
   final: boolean;
+  /** Race control's calls per car (absent before any, and from keepers without race control) */
+  stewards?: Record<string, StewardTally>;
 }
 
 export const newResultBook = (start: Pick<RaceStartInfo, "id" | "grid" | "laps">): ResultBook => ({
@@ -73,7 +92,14 @@ export function finishProblem(book: ResultBook, peer: string, f: FinishMessage, 
 /** Puts a report in the book at the keeper's clock `nowMs`; false when the car already has one (the first stands) */
 export function addFinish(book: ResultBook, peer: string, f: FinishMessage, nowMs: number): boolean {
   if (book.reports[peer]) return false;
-  book.reports[peer] = { timeS: f.timeS, penaltyS: f.penaltyS, laps: f.laps, bestLapMs: f.bestLapMs };
+  book.reports[peer] = {
+    timeS: f.timeS,
+    penaltyS: f.penaltyS,
+    laps: f.laps,
+    bestLapMs: f.bestLapMs,
+    ...(f.dq ? { dq: true } : {}),
+    ...(f.tl ? { tl: f.tl } : {}),
+  };
   book.firstFinishMs ??= nowMs;
   return true;
 }
@@ -86,7 +112,17 @@ export const resultCloseMs = (book: ResultBook): number | null =>
 export function resultDue(book: ResultBook, nowMs: number): boolean {
   const close = resultCloseMs(book);
   if (close === null) return false;
-  return nowMs >= close || book.grid.every((p) => book.reports[p] !== undefined);
+  return nowMs >= close || book.grid.every((p) => book.reports[p] !== undefined || book.stewards?.[p]?.out === true || book.stewards?.[p]?.dq === true);
+}
+
+/** Sets race control's calls for a car; true when that changed the book */
+export function setStewardTally(book: ResultBook, peer: string, tally: StewardTally): boolean {
+  if (!book.grid.includes(peer)) return false;
+  const old = book.stewards?.[peer];
+  if (old && old.penaltyS === tally.penaltyS && old.dq === tally.dq && old.out === tally.out) return false;
+  if (!old && tally.penaltyS === 0 && !tally.dq && !tally.out) return false;
+  book.stewards = { ...(book.stewards ?? {}), [peer]: { ...tally } };
+  return true;
 }
 
 /** What the keeper knows of a car still out: its race distance (m) and laps done, for the order of the cars still out */
@@ -97,6 +133,8 @@ export type CarProgress = (peer: string) => { distM: number; laps?: number } | u
  * once final), ties on the grid
  */
 export function resultRows(book: ResultBook, final: boolean, progress?: CarProgress): OfficialResultRow[] {
+  const extraS = (peer: string) => book.stewards?.[peer]?.penaltyS ?? 0;
+  const dq = (peer: string) => book.reports[peer]?.dq === true || book.stewards?.[peer]?.dq === true;
   const field: RacerProgress[] = book.grid.map((peer, i) => {
     const f = book.reports[peer];
     return {
@@ -108,22 +146,28 @@ export function resultRows(book: ResultBook, final: boolean, progress?: CarProgr
       distM: progress?.(peer)?.distM ?? -i,
       speedMs: 0,
       finishTimeS: f ? f.timeS : null,
-      penaltyS: f?.penaltyS,
+      penaltyS: f ? f.penaltyS + extraS(peer) : undefined,
       finishLaps: f?.laps,
       bestLapMs: f?.bestLapMs ?? null,
       grid: i,
     };
   });
-  return raceOrder(field).map((r, i) => {
+  // A disqualified car is classified after every other, in the order it ran
+  const ordered = raceOrder(field);
+  const classified = [...ordered.filter((r) => !dq(r.id)), ...ordered.filter((r) => dq(r.id))];
+  return classified.map((r, i) => {
     const f = book.reports[r.id];
+    const out = dq(r.id);
+    const penaltyS = (f?.penaltyS ?? 0) + extraS(r.id);
     return {
       peer: r.id,
       position: i + 1,
-      timeS: f ? f.timeS + f.penaltyS : null,
-      penaltyS: f?.penaltyS ?? 0,
+      timeS: f && !out ? f.timeS + penaltyS : null,
+      penaltyS,
       laps: f ? f.laps : Math.max(0, Math.min(book.laps, Math.floor(progress?.(r.id)?.laps ?? 0))),
       bestLapMs: f?.bestLapMs ?? null,
-      dnf: final && !f,
+      dnf: out || (final && !f),
+      ...(out ? { dq: true } : {}),
       grid: (r.grid ?? 0) + 1,
     };
   });

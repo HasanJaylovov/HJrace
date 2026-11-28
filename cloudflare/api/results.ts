@@ -75,7 +75,7 @@ export async function storeRaceResult(db: D1Database, race: StoredRace, rows: Of
     writes.push(
       db
         .prepare(
-          "INSERT OR IGNORE INTO race_cars (race_id, position, name_key, name, code, time_s, penalty_s, laps, best_lap_ms, dnf, grid) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+          `INSERT OR IGNORE INTO race_cars (race_id, position, name_key, name, code, time_s, penalty_s, laps, best_lap_ms, dnf, grid${r.dq ? ", dq" : ""}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?${r.dq ? ", 1" : ""})`,
         )
         .bind(race.id, r.position, proven.get(r.peer) ?? null, e?.name ?? "Driver", e?.code ?? "DRV", r.dnf ? null : r.timeS, r.penaltyS, r.laps, r.bestLapMs, r.dnf ? 1 : 0, r.grid),
     );
