@@ -13,6 +13,7 @@ import { raceRules, raceSlot, RACE_COUNTDOWN_MS } from '../../src/lib/net/race-s
 import { encodeState, PROTOCOL_VERSION, sanitizeControl, stateInfoJson, type ControlMessage, type LobbyState, type RaceStartInfo, type StewardCall } from '../../src/lib/net/wire';
 import type { StatePacketFields } from '../../src/lib/net/state-codec';
 import { sha256Hex } from '../../cloudflare/api/board';
+import { adminIncident, adminListIncidents, adminReviewIncident } from '../../cloudflare/api/steward-log';
 import { FakeSocket, fakeD1, fakeState } from '../lib/fake-cloudflare';
 
 const failures: string[] = [];
@@ -219,6 +220,19 @@ async function main() {
     check('log mode: the result has no race control penalty', res?.final === true && res.rows.every((r) => r.penaltyS === 0 && !r.dq));
     const raced = await s.db.prepare('SELECT points FROM safety_races ORDER BY identity').all<{ points: number }>();
     check('log mode: the ratings count the contact no-fault (the same points each)', raced.results.length === 2 && raced.results[0].points === raced.results[1].points && raced.results[0].points === 4, JSON.stringify(raced.results));
+    // The owner's review in /admin
+    const list = await adminListIncidents(s.db, new URL('https://x.test/api/admin/incidents?days=7&review=open'), s.now() + 1000);
+    const lb = list.body as { ready: boolean; incidents: { raceId: string; n: number; fault: string | null; applied: boolean }[]; summary: { contacts: number; atFault: number; penalised: number; agree: number } };
+    check('admin: the log lists the incident, with a summary', lb.ready && lb.incidents.length === 1 && lb.incidents[0].fault?.endsWith('Al') === true && !lb.incidents[0].applied && lb.summary.contacts === 1 && lb.summary.atFault === 1 && lb.summary.penalised === 1, JSON.stringify(lb.summary));
+    const one = await adminIncident(s.db, lb.incidents[0].raceId, lb.incidents[0].n);
+    const ob = one.body as { incident: { data: { samples: Record<string, number[][]> } } };
+    check('admin: one incident comes with both cars\u2019 states', Object.keys(ob.incident.data.samples).length === 2);
+    const marked = await adminReviewIncident(s.db, lb.incidents[0].raceId, lb.incidents[0].n, new Request('https://x.test', { method: 'POST', body: JSON.stringify({ review: 'agree' }) }));
+    const after = await adminListIncidents(s.db, new URL('https://x.test/api/admin/incidents?days=7&review=open'), s.now() + 1000);
+    const ab = after.body as { incidents: unknown[]; summary: { agree: number } };
+    check('admin: a mark takes the incident off the open list and counts in the summary', marked.status === 200 && ab.incidents.length === 0 && ab.summary.agree === 1);
+    const bad = await adminReviewIncident(s.db, lb.incidents[0].raceId, lb.incidents[0].n, new Request('https://x.test', { method: 'POST', body: JSON.stringify({ review: 'maybe' }) }));
+    check('admin: only agree, disagree or none is a mark', bad.status === 400);
   }
 
   // -------------------------------------------------------------------------------------------------------------------

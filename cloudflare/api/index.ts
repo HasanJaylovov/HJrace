@@ -12,6 +12,8 @@
  *   GET /api/admin/cloudflare     Cloudflare's numbers for the site, the same way, once an analytics token is set (analytics.ts)
  *   GET/POST /api/admin/awards, DELETE /api/admin/awards/<id>  driver badges given by hand (awards.ts, admin.ts)
  *   GET /api/admin/bans, POST/DELETE /api/admin/bans/<name>     drivers barred from the boards, their laps deleted (admin.ts)
+ *   GET /api/admin/incidents, GET/POST /api/admin/incidents/<race>/<n>   online race control's incidents, the owner's
+ *                                 review of them (steward-log.ts)
  *   GET /api/hall-of-fame, GET /api/badges                     weekly challenge podiums (V1 & V2) and driver badges (awards.ts)
  *   GET /api/races/results, GET /api/drivers/record     the open races' results (results.ts)
  *   GET /api/drivers/profile                            a driver's best laps, ranks and rating across circuits (profile.ts)
@@ -38,6 +40,7 @@ import { driverProfile } from "./profile";
 import { ROOM_CODE_RE } from "./room";
 import { adminBanDriver, adminClearDriverLaps, adminDeleteLap, adminGrantAward, adminKeyMatches, adminLiftBan, adminListAwards, adminListBans, adminRevokeAward, adminStats } from "./admin";
 import { hallOfFame, listBadges, parseCreatorKeyHashes } from "./awards";
+import { adminIncident, adminListIncidents, adminReviewIncident } from "./steward-log";
 import { analyticsConfigured, cloudflareStats } from "./analytics";
 import { turnConfigured } from "./turn";
 import { recordUsage } from "./usage";
@@ -620,6 +623,28 @@ export async function handleApi(request: Request, env: Env, url: URL, inject: Ap
         return json(answer.body, answer.status, origin);
       } catch (err) {
         console.error("admin ban failed:", err instanceof Error ? err.message : "error");
+        return notFound(origin);
+      }
+    }
+    if (path === "/api/admin/incidents" && request.method === "GET" && env.BOARD_DB) {
+      try {
+        const answer = await adminListIncidents(env.BOARD_DB, url, Date.now());
+        return json(answer.body, answer.status, origin);
+      } catch (err) {
+        console.error("admin incidents failed:", err instanceof Error ? err.message : "error");
+        return notFound(origin);
+      }
+    }
+    const incident = /^\/api\/admin\/incidents\/(open-\d{10,16}-\d{1,9})\/(\d{1,6})$/.exec(path);
+    if (incident && (request.method === "GET" || request.method === "POST") && env.BOARD_DB) {
+      try {
+        const answer =
+          request.method === "GET"
+            ? await adminIncident(env.BOARD_DB, incident[1], Number(incident[2]))
+            : await adminReviewIncident(env.BOARD_DB, incident[1], Number(incident[2]), request);
+        return json(answer.body, answer.status, origin);
+      } catch (err) {
+        console.error("admin incident failed:", err instanceof Error ? err.message : "error");
         return notFound(origin);
       }
     }
