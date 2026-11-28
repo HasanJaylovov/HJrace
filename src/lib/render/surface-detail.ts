@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { applyNodePatch } from "./node-patches";
+import { offroadUniforms } from "./offroad-uniforms";
 import { patchShader, type ShaderPatch } from "./shader-patch";
 import { chainShaderPatch } from "./venue-night-lighting";
 
@@ -296,7 +297,9 @@ export function applySurfaceDetail(mat: THREE.Material, kind: SurfaceKind): bool
 export function surfaceNodeArgs(kind: SurfaceKind) {
   // Registers the kind, so loadForQuality fetches its maps
   const m = surfaceMaps(kind);
-  return { kind, look: SURFACE_LOOKS[kind], maps: m, quality: surfaceQuality, aaTiles: SURFACE_AA_TILES };
+  // Gravel and grass read Ultra's off-road map (ruts, flattened and worn grass) on WebGPU
+  const offroad = kind === "gravel" || kind === "grass" ? offroadUniforms : null;
+  return { kind, look: SURFACE_LOOKS[kind], maps: m, quality: surfaceQuality, aaTiles: SURFACE_AA_TILES, offroad };
 }
 
 /** For the road and ground shaders: registers the kind's maps for loading and returns its uniforms */

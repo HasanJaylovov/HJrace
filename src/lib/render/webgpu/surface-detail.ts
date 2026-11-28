@@ -32,6 +32,7 @@ import {
 } from "three/tsl";
 import { registerNodePatch } from "../node-patches";
 import { hookStep, perBuild } from "./material-hooks";
+import { trackState, type TileAtlasUniforms } from "./tile-atlas";
 import type { F, V2, V3 } from "./world-noise";
 
 /*
@@ -49,7 +50,20 @@ export interface SurfaceNodeArgs {
   maps: { nr: Value<THREE.Texture>; h: Value<THREE.Texture> };
   quality: Value<number>;
   aaTiles: readonly [number, number];
+  /** Ultra's off-road map (offroad-uniforms.ts), on gravel and grass */
+  offroad?: (TileAtlasUniforms & { uRuts: Value<number>; uGrass: Value<number> }) | null;
 }
+
+/** A full rut's depth and a full ridge's height (m), and how far out (m) the ruts' light fades */
+const RUT_M = 0.075;
+const RIDGE_M = 0.03;
+const RUT_FADE_M: readonly [number, number] = [70, 140];
+/** Step (m) of the finite differences that tilt the light across a rut */
+const RUT_STEP_M = 0.1;
+/** The darker, damper gravel a rut turns up; the grass's worn colour (multiplier) and flattened blades' sheen */
+const RUT_ALBEDO = 0.3;
+const WORN_GRASS: readonly [number, number, number] = [0.92, 0.8, 0.55];
+const FLAT_SHEEN = 0.1;
 
 const f = (v: Value<number>) => reference("value", "float", v) as unknown as F;
 
@@ -210,10 +224,46 @@ registerNodePatch("surface-detail", (material, ...args) => {
         .greaterThan(0.5)
         .select(float(1.0).sub(smoothstep(look.fadeNearM, look.fadeFarM, dist)).mul(sdAa(dx, dy, a.aaTiles)), float(0.0))
         .toVar();
+      // Ultra's off-road map: ruts dug in the gravel (depth, and the light tilted across them), worn and flattened grass
+      const o = a.offroad;
+      const rutTilt = vec3(0.0).toVar();
+      const rutDepth = float(0.0).toVar();
+      if (o && a.kind === "gravel") {
+        const k = f(o.uRuts)
+          .greaterThan(0.5)
+          .select(float(1.0).sub(smoothstep(RUT_FADE_M[0], RUT_FADE_M[1], dist)), float(0.0))
+          .mul(onY.select(1.0, 0.0))
+          .toVar();
+        If(k.greaterThan(0.0), () => {
+          type RB = { r: F; b: F };
+          const h = (s: RB): F => s.b.mul(RIDGE_M).sub(s.r.mul(RUT_M));
+          const at = (dx: number, dz: number) => trackState(o, P.xz.add(vec2(dx, dz))) as unknown as RB;
+          const c = trackState(o, P.xz).toVar();
+          const h0 = h(c as unknown as RB);
+          const hx = h(at(RUT_STEP_M, 0.0));
+          const hz = h(at(0.0, RUT_STEP_M));
+          // The slopes as the normal's tilt (-dh/dx, -dh/dz)
+          rutTilt.assign(vec3(h0.sub(hx), 0.0, h0.sub(hz)).div(RUT_STEP_M).mul(k));
+          rutDepth.assign(c.r.mul(k));
+          diffuseColor.assign(vec4(diffuseColor.rgb.mul(float(1.0).sub(c.r.mul(RUT_ALBEDO * 1.0)).add(c.b.mul(0.06)).mul(k).add(float(1.0).sub(k))), diffuseColor.a));
+        });
+      }
+      if (o && a.kind === "grass") {
+        If(f(o.uGrass).greaterThan(0.5).and(dist.lessThan(RUT_FADE_M[1])), () => {
+          const c = trackState(o, P.xz).toVar();
+          const worn = mix(vec3(1.0), vec3(...WORN_GRASS), c.a.mul(0.85));
+          diffuseColor.assign(vec4(diffuseColor.rgb.mul(worn).mul(c.g.mul(FLAT_SHEEN).add(1.0)), diffuseColor.a));
+        });
+      }
       const sd = vec3(0.0).toVar();
       If(fade.greaterThan(0.0), () => {
         const cell = sdCell(uv).toVar();
         const at = uv.toVar();
+        if (o && a.kind === "gravel") {
+          // The grain at the rut's floor, seen along the view ray (one offset step: the rut is wide against its depth)
+          const V = normalize(cameraPosition.sub(P));
+          at.subAssign(V.xz.div(max(V.y, 0.2)).mul(rutDepth.mul(RUT_M / look.tileM)));
+        }
         if (look.depthM > 0) {
           const depth = sdParallaxDepth(a, dist).mul(onY.select(1.0, 0.0)).toVar();
           If(depth.greaterThan(0.0), () => {
@@ -228,7 +278,7 @@ registerNodePatch("surface-detail", (material, ...args) => {
         if (look.albedo > 0) diffuseColor.assign(vec4(diffuseColor.rgb.mul(float(1.0).sub(sd.z.clamp(-0.5, 0.5).mul(2.0 * look.albedo))), diffuseColor.a));
       });
       const s = sd.xy.mul(look.normal);
-      const tilt = select(onY, vec3(s.x, 0.0, s.y), select(onX, vec3(0.0, s.y, s.x), vec3(s.x, s.y, 0.0))).toVar();
+      const tilt = select(onY, vec3(s.x, 0.0, s.y), select(onX, vec3(0.0, s.y, s.x), vec3(s.x, s.y, 0.0))).add(rutTilt).toVar();
       state.set(self, { sd: sd as unknown as V3, tilt: tilt as unknown as V3 });
     },
   });
@@ -247,5 +297,6 @@ registerNodePatch("surface-detail", (material, ...args) => {
       return normalize((normalIn as V3).add(cameraViewMatrix.mul(vec4(s.tilt, 0.0)).xyz));
     },
   });
-  return a.kind;
+  // The off-road reads change the node graph: their own build
+  return a.offroad ? `${a.kind}+offroad` : a.kind;
 });

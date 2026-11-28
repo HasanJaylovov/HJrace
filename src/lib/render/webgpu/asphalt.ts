@@ -42,6 +42,7 @@ import { clearSteps, hookStep, perBuild, wrapModel, type LightingModelLike, type
 import { ownTexture } from "./world-patches";
 import { CAVITY_ALBEDO, sdAa, sdCell, sdParallax, sdParallaxDepth, sdSample, type SurfaceNodeArgs } from "./surface-detail";
 import { hash, ripples, valueNoise, type F, type V2, type V3 } from "./world-noise";
+import { trackState } from "./tile-atlas";
 import { wetMrtFor } from "./wet-mrt";
 
 /*
@@ -91,39 +92,6 @@ export interface AsphaltNodeArgs {
     dirtColor: readonly [number, number, number];
     marbleAlbedo: number;
   };
-}
-
-/**
- * The track's state map at a world XZ (asphalt-sheen.ts' lc26TrackState): the tile's slot from the index, then the
- * atlas inside it, clamped half a texel in from the tile's edge. Explicit level 0: no mips, and WGSL allows no implicit
- * derivatives in a branch. The textures are shared by every asphalt material and swapped when the map is rebuilt
- */
-function trackState(st: AsphaltNodeArgs["state"], xz: V2) {
-  const f = (v: Value<number>) => reference("value", "float", v) as unknown as F;
-  const grid = reference("value", "vec4", st.uStateGrid) as unknown as THREE.Node<"vec4">;
-  const gridSize = reference("value", "vec2", st.uStateGridSize) as unknown as V2;
-  const info = reference("value", "vec3", st.uStateAtlasInfo) as unknown as V3;
-  const g = xz.sub(grid.xy).mul(grid.z).toVar();
-  const inside = f(st.uStateOn)
-    .greaterThan(0.5)
-    .and(g.x.greaterThanEqual(0.0))
-    .and(g.y.greaterThanEqual(0.0))
-    .and(g.x.lessThan(gridSize.x))
-    .and(g.y.lessThan(gridSize.y));
-  const out = vec4(0.0).toVar();
-  If(inside, () => {
-    const slot = texture(st.uStateIndex.value, floor(g).add(0.5).div(gridSize))
-      .onRenderUpdate(() => st.uStateIndex.value)
-      .level(float(0))
-      .toVar();
-    If(slot.b.greaterThan(0.5), () => {
-      const t = info.x;
-      const local = clamp(fract(g).mul(t), vec2(0.5), vec2(t.sub(0.5)));
-      const uv = floor(slot.xy.mul(255.0).add(0.5)).mul(t).add(local).mul(info.yz);
-      out.assign(texture(st.uStateAtlas.value, uv).onRenderUpdate(() => st.uStateAtlas.value).level(float(0)));
-    });
-  });
-  return out;
 }
 
 interface AsphaltState {

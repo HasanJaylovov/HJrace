@@ -4,6 +4,7 @@ import type { InterpolatedPeerState } from "@/lib/sim/multiplayer-sync";
 import type { SimulatorWheel } from "@/lib/sim/simulator-car";
 import { tyreMarkLevel, wheelSurfaceCode } from "@/lib/sim/tyre-slide-fx";
 import { placeholderStateTexture, sharedWetUniforms, stateMapUniforms } from "./asphalt-sheen";
+import type { OffroadMap } from "./offroad-map";
 
 /**
  * The track's state map: what every car does to the road, kept in a texture the asphalt reads (asphalt-sheen.ts and
@@ -318,6 +319,9 @@ export class TrackStateMap {
     this.scene.matrixWorldAutoUpdate = true;
   }
 
+  /** Ultra's off-road map (offroad-map.ts), handed each wheel segment off the paved road while it is enabled */
+  offroad: OffroadMap | null = null;
+
   /** `?profile` testing: the player's tyres mark the road as if locked, to see where the marks land */
   debugMarks = false;
 
@@ -531,6 +535,9 @@ export class TrackStateMap {
         }
         if (dirt > 0) this.stats.dirtSegments++;
         t.dirt[i] *= Math.exp(-len / DIRT_CARRY_M);
+      } else if (this.offroad?.enabled) {
+        // Off the paved road: Ultra's ruts in the gravel and flattened grass (offroad-map.ts)
+        this.offroad.stampWheel(t.x[i], t.z[i], x, z, surface, i < 2 ? FRONT_HALF_W : REAR_HALF_W, this.wm[i]);
       }
       t.x[i] = x;
       t.z[i] = z;
@@ -787,7 +794,7 @@ export class TrackStateMap {
  * Sutherland-Hodgman against one axis-aligned edge, in place: keeps the side where `sign * (coord - at) >= 0`
  * (`axis` 0 = x, 1 = z), interpolating the colours along cut edges
  */
-function clipAxis(p: Float64Array, n: number, axis: 0 | 1, at: number, sign: 1 | -1, tmp: Float64Array): number {
+export function clipAxis(p: Float64Array, n: number, axis: 0 | 1, at: number, sign: 1 | -1, tmp: Float64Array): number {
   if (n < 3) return 0;
   let m = 0;
   for (let i = 0; i < n; i++) {
