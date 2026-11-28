@@ -70,7 +70,7 @@ import { setOcclusionDither } from "./occlusion-dither";
  * The post-processing chain on WebGPU: the WebGL chain (golden-hour-environment.ts createPostFx) rebuilt as one three
  * RenderPipeline per screen, feature for feature:
  *   scene pass (half float, 4x MSAA on High, 2x on Medium, none on Low and touch screens)
- *   -> [the physical sky's clouds and haze on the main screen, setClouds] -> [an HDR stage, setHdrStage]
+ *   -> [the physical sky's clouds and haze on every screen, setClouds] -> [an HDR stage, setHdrStage]
  *   -> bloom on High (three's BloomNode, its input guarded against non-finite pixels)
  *   -> RCAS sharpening (reading the pre-bloom image, as on WebGL) -> AgX at the renderer's exposure
  *   -> the display grade (contrast and saturation in display space, the off-track edge glow) -> sRGB
@@ -112,9 +112,10 @@ const BLOOM = { strength: 0.13, radius: 0, threshold: 1.1, smoothWidth: 0.1 } as
 
 /**
  * A stage on the scene's HDR image before bloom and tone mapping: scene colour and depth in, an image out (the
- * volumetric clouds and the aerial perspective go here once ported). Called once per screen, with its camera.
+ * volumetric clouds and the aerial perspective go here once ported). Called once per screen, with its camera, and
+ * whether it is the main screen (the centre of three).
  */
-export type HdrStage = (color: Tex, depth: Tex, camera: THREE.Camera) => N;
+export type HdrStage = (color: Tex, depth: Tex, camera: THREE.Camera, main?: boolean) => N;
 
 export interface WebGPUPostFx extends PostFx {
   /** Puts a stage before bloom and tone mapping on every screen (null removes it); rebuilds the chains' graphs */
@@ -733,9 +734,10 @@ export function createWebGPUPostFx(
     const useContact = contactOn(chain);
     const air: HdrStage | null =
       useFog || useContact ? (c, d, cam) => airStage(c, d, cam, { contact: useContact, fog: useFog }) : null;
-    for (const stage of [chain.main ? skyStage : null, air, hdrStage]) {
+    // The physical sky's clouds and haze on every screen (each side screen marches its own)
+    for (const stage of [skyStage, air, hdrStage]) {
       if (!stage) continue;
-      const staged = convertToTexture(stage(hdr, sceneDepth, chain.camera)) as unknown as Tex & {
+      const staged = convertToTexture(stage(hdr, sceneDepth, chain.camera, chain.main)) as unknown as Tex & {
         dispose?: () => void;
         setSize?: (w: number, h: number) => void;
       };
@@ -851,8 +853,8 @@ export function createWebGPUPostFx(
   const setChainCamera = (chain: Chain, next: THREE.Camera) => {
     chain.camera = next;
     if (chain.scenePass) chain.scenePass.camera = next;
-    // An HDR stage (and the sky's, on the main screen) was made for its camera
-    if (hdrStage || (chain.main && skyStage) || chain.ssr || chain.dof || (chain.main && (hitsOn(chain) || fogOn(chain) || contactOn(chain)))) build(chain);
+    // An HDR stage (the sky's too, on every screen) was made for its camera
+    if (hdrStage || skyStage || chain.ssr || chain.dof || (chain.main && (hitsOn(chain) || fogOn(chain) || contactOn(chain)))) build(chain);
   };
 
   const sizeChainToView = (chain: Chain, view: PostFxView) => {
@@ -1011,7 +1013,7 @@ export function createWebGPUPostFx(
         const next = sky.hdrStage;
         if (next !== skyStage) {
           skyStage = next;
-          build(main);
+          for (const chain of chains()) build(chain);
         }
       }
       if (edgeGlowSinceMs !== null) edgeGlow.value = edgeGlowSteady ? 1 : edgeGlowLevel(performance.now() - edgeGlowSinceMs);

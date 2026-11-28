@@ -294,6 +294,12 @@ export class CloudsPassNode extends Node {
    */
   compositeFilter: ((clouds: Node<'vec4'>) => Node<'vec4'>) | null = null
 
+  /**
+   * LibreCorsa: the size of the picture the clouds are drawn for (one of three screens), read every frame; null or
+   * unset sizes them by the canvas's drawing buffer, as upstream
+   */
+  sizeSource: (() => { width: number; height: number } | null) | null = null
+
   static get type(): string {
     return 'CloudsPassNode'
   }
@@ -913,7 +919,12 @@ export class CloudsPassNode extends Node {
     marchH: number
   } {
     const ctx = this.cloudsContext
-    const size = renderer.getDrawingBufferSize(sizeScratch)
+    // LibreCorsa: one screen of three marches at its own size (sizeSource)
+    const own = this.sizeSource?.()
+    const size =
+      own != null && own.width > 0 && own.height > 0
+        ? sizeScratch.set(own.width, own.height)
+        : renderer.getDrawingBufferSize(sizeScratch)
     const fullW = Math.ceil(size.x * ctx.resolutionScale)
     const fullH = Math.ceil(size.y * ctx.resolutionScale)
     // Cite: CloudsPass.ts:205–225 (shared by early shadows and the colour pass)

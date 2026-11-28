@@ -58,7 +58,9 @@ import { addNightSky, finiteRgb } from "./sky";
  *
  * What differs from WebGL
  *   - The clouds' ray-march jitter is the port's own generated blue noise (WebGL fetches ours).
- *   - One screen: the side screens of three show the sky without the clouds (one clouds context per renderer).
+ *   - Three screens: each side screen marches its own clouds (a pass and context per camera, sharing the noise
+ *     volumes and the atmosphere), set up as the centre's every time the look changes. They cost about what one
+ *     full-width screen's clouds do, as the three screens share the canvas.
  *   - The port refuses three's WebGL2 backend: `?renderer=webgpu-gl` keeps the classic sky.
  */
 
@@ -84,6 +86,9 @@ type SkyUniforms = {
   rainDeck: THREE.UniformNode<"float", number>;
   rainDeckScale: THREE.UniformNode<"float", number>;
 };
+
+/** A side screen's clouds: its pass and its composites, and the depth and camera its composite tests against */
+type SideClouds = { pass: CloudsPassNode; composites: Set<{ dispose(): void }>; depth: THREE.TextureNode | null; camera: THREE.Camera | null };
 
 type SkyQuad = THREE.Mesh<THREE.PlaneGeometry, THREE.NodeMaterial & { uniforms: SkyUniforms }>;
 
@@ -204,6 +209,8 @@ class WebGPUPhysicalSky implements NodePhysicalSky {
   private stageKey = "";
   private stage: HdrStage | null = null;
   private readonly composites = new Set<{ dispose(): void }>();
+  /** The side screens' clouds, by camera (the main screen's are `pass`) */
+  private readonly sides = new Map<THREE.Camera, SideClouds>();
 
   constructor(rendererIn: unknown, onReady: () => void, look: NodeSkyLook, touch: boolean) {
     this.renderer = rendererIn as THREE.WebGPURenderer;
@@ -318,7 +325,7 @@ class WebGPUPhysicalSky implements NodePhysicalSky {
     const key = `${clouds ? "c" : ""}${aerial ? "a" : ""}`;
     if (key !== this.stageKey) {
       this.stageKey = key;
-      this.stage = key ? (color, depth, camera) => this.buildStage(color, depth, camera, clouds, aerial) : null;
+      this.stage = key ? (color, depth, camera, main = true) => this.buildStage(color, depth, camera, clouds, aerial, main) : null;
     }
     return this.stage;
   }
@@ -327,24 +334,76 @@ class WebGPUPhysicalSky implements NodePhysicalSky {
     const ctx = this.pass.cloudsContext;
     if (Number.isFinite(dtSeconds) && dtSeconds > 0) ctx.time += Math.min(dtSeconds, 0.25);
     ctx.frame += 1;
+    for (const side of this.sides.values()) {
+      side.pass.cloudsContext.time = ctx.time;
+      side.pass.cloudsContext.frame += 1;
+    }
+  }
+
+  /** A side screen's clouds: its own pass and context (their history follows its camera), the main one's noise volumes */
+  private sideClouds(camera: THREE.Camera): SideClouds {
+    let side = this.sides.get(camera);
+    if (side) return side;
+    const pass = createCloudsPass({ sceneDepth: null });
+    const ctx = pass.cloudsContext;
+    const [localWeather, shape, shapeDetail, turbulence] = this.textures;
+    Object.assign(ctx, { localWeatherTexture: localWeather, shapeTexture: shape, shapeDetailTexture: shapeDetail, turbulenceTexture: turbulence });
+    ctx.worldToECEFMatrix.copy(this.worldToECEF);
+    const made: SideClouds = { pass, composites: new Set(), depth: null, camera };
+    pass.compositeFilter = (c) => this.shapeClouds(c, made.depth, made.camera);
+    this.sides.set(camera, made);
+    this.syncSide(made);
+    return made;
+  }
+
+  /** A side screen's clouds set up as the main screen's (the look, the quality, the drift, the clock) */
+  private syncSide(side: SideClouds): void {
+    const from = this.pass.cloudsContext;
+    const to = side.pass.cloudsContext;
+    if (to.qualityPreset !== from.qualityPreset) to.qualityPreset = from.qualityPreset;
+    to.resolutionScale = from.resolutionScale;
+    to.lightShafts = false;
+    to.coverage = from.coverage;
+    for (let i = 0; i < 4; i++) to.cloudLayers[i].copy(from.cloudLayers[i]);
+    to.localWeatherRepeat.copy(from.localWeatherRepeat);
+    to.localWeatherOffset.copy(from.localWeatherOffset);
+    to.localWeatherVelocity.copy(from.localWeatherVelocity);
+    to.shapeOffset.copy(from.shapeOffset);
+    to.shapeDetailOffset.copy(from.shapeDetailOffset);
+    to.sunDirection.copy(from.sunDirection);
+    to.time = from.time;
   }
 
   /** The clouds over the scene's HDR image, with the aerial perspective under them on High (one camera: the main one) */
-  private buildStage(color: THREE.TextureNode, depth: THREE.TextureNode, camera: THREE.Camera, clouds: boolean, aerial: boolean): N {
-    for (const c of this.composites) c.dispose();
-    this.composites.clear();
-    (this.atmosphere as Loose).camera = camera;
+  private buildStage(color: THREE.TextureNode, depth: THREE.TextureNode, camera: THREE.Camera, clouds: boolean, aerial: boolean, main: boolean): N {
+    // The side screens share the main camera's eye, so the atmosphere follows the main one alone
+    const side = main ? null : this.sideClouds(camera);
+    const pass = side ? side.pass : this.pass;
+    const composites = side ? side.composites : this.composites;
+    for (const c of composites) c.dispose();
+    composites.clear();
+    if (main) (this.atmosphere as Loose).camera = camera;
     let hdr: N = color as unknown as N;
     if (clouds) {
-      this.pass.sceneDepth = depth as never;
-      this.pass.camera = camera;
+      pass.sceneDepth = depth as never;
+      pass.camera = camera;
+      // Marched at its screen's size (the scene pass's), not the whole canvas's: one of three screens is a third of it
+      pass.sizeSource = () => {
+        const image = (depth as Loose).value?.image as { width?: number; height?: number } | undefined;
+        return image?.width && image.height ? { width: image.width, height: image.height } : null;
+      };
     }
-    if (aerial) hdr = this.aerialPerspective(color, depth, camera, clouds);
+    if (aerial) hdr = this.aerialPerspective(color, depth, camera, clouds, pass);
     if (!clouds) return hdr;
-    this.depth = depth;
-    this.camera = camera;
-    const composite = this.pass.composite(hdr as never);
-    this.composites.add(composite as unknown as { dispose(): void });
+    if (side) {
+      side.depth = depth;
+      side.camera = camera;
+    } else {
+      this.depth = depth;
+      this.camera = camera;
+    }
+    const composite = pass.composite(hdr as never);
+    composites.add(composite as unknown as { dispose(): void });
     return composite as unknown as N;
   }
 
@@ -363,10 +422,9 @@ class WebGPUPhysicalSky implements NodePhysicalSky {
   }
 
   /** physical-sky.ts AERIAL_PERSPECTIVE_PATCHES on the scene's image: haze to each surface, and the clouds' shadows */
-  private aerialPerspective(color: THREE.TextureNode, depth: THREE.TextureNode, camera: THREE.Camera, clouds: boolean): N {
+  private aerialPerspective(color: THREE.TextureNode, depth: THREE.TextureNode, camera: THREE.Camera, clouds: boolean, pass: CloudsPassNode): N {
     const a = this.atmosphere as Loose;
     const u = this.u;
-    const pass = this.pass;
     return Fn(() => {
       const out = vec4(color as Loose).toVar();
       const { world, distance, hasSurface } = this.surface(depth, camera);
@@ -396,10 +454,8 @@ class WebGPUPhysicalSky implements NodePhysicalSky {
    * physical-sky.ts CLOUDS_COMPOSITE_PATCHES on the resolved cloud sample: depth-tested against the scene (#245), scaled
    * to the scene, greyed in rain, lit from below at night
    */
-  private shapeClouds(sample: N): N {
+  private shapeClouds(sample: N, depth = this.depth, camera = this.camera): N {
     const u = this.u;
-    const depth = this.depth;
-    const camera = this.camera;
     return Fn(() => {
       const c = vec4(sample as Loose).toVar();
       if (depth && camera) {
@@ -485,6 +541,7 @@ class WebGPUPhysicalSky implements NodePhysicalSky {
     this.u.aerialGrey.value = look.aerialGrey;
     this.u.aerialStrength.value = look.aerialStrength;
     this.u.cloudShadowStrength.value = look.cloudShadowStrength;
+    for (const side of this.sides.values()) this.syncSide(side);
   }
 
   dispose(): void {
@@ -497,6 +554,18 @@ class WebGPUPhysicalSky implements NodePhysicalSky {
     }
     for (const c of this.composites) c.dispose();
     this.composites.clear();
+    for (const side of this.sides.values()) {
+      for (const c of side.composites) c.dispose();
+      const sideCtx = side.pass.cloudsContext;
+      side.pass.dispose();
+      // The noise volumes are the main context's: let go of them before the side's context releases what it holds
+      sideCtx.localWeatherTexture = null;
+      sideCtx.shapeTexture = null;
+      sideCtx.shapeDetailTexture = null;
+      sideCtx.turbulenceTexture = null;
+      sideCtx.dispose();
+    }
+    this.sides.clear();
     const ctx = this.pass.cloudsContext;
     this.pass.dispose();
     ctx.localWeatherTexture = null;
