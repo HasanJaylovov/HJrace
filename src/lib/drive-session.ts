@@ -22,6 +22,8 @@ import { createPortedCarRig, lcLmdhCameraAnchors } from "@/lib/ported-car-model"
 import { defaultGtTyreBrand, resolveGtTyreBrand } from "@/lib/render/gt-tyre-sidewall";
 import { staticFloorOf } from "@/lib/render/body-floor";
 import { FloorSparks } from "@/lib/render/floor-sparks";
+import { UltraParticles } from "@/lib/render/ultra-particles";
+import { queueCompile } from "@/lib/render/compile-queue";
 import {
   CarHeadlights,
   canSessionGetDark,
@@ -1886,6 +1888,11 @@ export class DriveSession {
     // Ultra's puddle wakes and splashes: where the road's look stands water (the asphalt's mask and water level)
     let puddleLevelNow = 0;
     const puddleWakes = new PuddleWakes(createRacingLineMask(track), () => puddleLevelNow);
+    // Ultra's particles on the GPU (ultra-particles.ts): built once a plan first asks for them (after the sparks)
+    let ultraParticles: UltraParticles | null = null;
+    let particlesWanted = false;
+    let hazeWanted = false;
+    let syncUltraParticles = () => {};
     if (profiling) (window as unknown as { __lcTrackState?: unknown }).__lcTrackState = trackState;
     /**
      * The racing line is a driving aid: never drawn behind the title menu, the setup screens or Settings over them
@@ -2298,6 +2305,9 @@ export class DriveSession {
       puddleWakes.enabled = webgpuKit !== null && plan.wakes === true;
       if (puddleWakes.enabled) puddleWakes.prime();
       visualFx.spray.puddles = puddleWakes.enabled ? puddleWakes : null;
+      particlesWanted = webgpuKit !== null && plan.particles === true && !touchGraphics;
+      hazeWanted = plan.haze === true;
+      syncUltraParticles();
       // Scanned surface detail: none on Low, parallax on Ultra while the governor keeps it at High
       setSurfaceDetailQuality(plan.quality === "high" && g.quality === "ultra" ? "ultra" : plan.quality, onWebGPU);
       rainFx.setQuality(g.quality, plan.renderScale);
@@ -2533,6 +2543,22 @@ export class DriveSession {
     // Sparks from under the floor of the cars that throw them
     const floorSparks = new FloorSparks();
     scene.add(floorSparks.points);
+    syncUltraParticles = () => {
+      if (particlesWanted && !ultraParticles && webgpuKit) {
+        const gpu = webgpuKit.createGpuParticles(renderer, { light: visualFx.spray.lightUniforms, daylight: visualFx.smokeDaylight, softEdges: true });
+        if (gpu) {
+          gpu.object.traverse((o) => o.layers.set(DETAIL_LAYER));
+          scene.add(gpu.object);
+          ultraParticles = new UltraParticles(gpu, { spray: visualFx.spray, fx: visualFx, sparks: floorSparks });
+          void queueCompile(renderer, () => gpu.warm(renderer), "gpu particles");
+        }
+      }
+      if (ultraParticles) {
+        ultraParticles.enabled = particlesWanted;
+        ultraParticles.haze = hazeWanted;
+      }
+    };
+    syncUltraParticles();
 
     // Auto-hide the mouse cursor over the game canvas after 2 s of inactivity while actively driving
     const CURSOR_HIDE_IDLE_MS = 2000;
@@ -5269,6 +5295,8 @@ export class DriveSession {
         trackState.update(drawDtS, driving ? physics : null, drawnPeers, !replaying && !frozen && !podium.playing);
 
         floorSparks.update(drawDtS, driving && rigModel(carRigCar).floorSparks ? physics : null);
+        // Ultra's particles: its extras, then the GPU's step for everything thrown this frame
+        ultraParticles?.frame(renderer, drawDtS, driving ? physics : null, drawnPeers);
 
         let freeMinY: number | undefined;
         if (mode === "free") {
@@ -6116,6 +6144,7 @@ export class DriveSession {
       virtualMirror.dispose();
       pitBoxVisual?.dispose();
       floorSparks.dispose();
+      ultraParticles?.dispose();
       setKtx2Renderer(null);
       renderer.dispose();
       window.clearInterval(nameplateBadgeTimer);

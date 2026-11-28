@@ -4,6 +4,7 @@ import { DETAIL_LAYER } from "./layers";
 import { RAIN_BEAMS, type RainLight } from "./rain-fx";
 import type { EffectsGpu, FxUniforms } from "./effects-gpu";
 import type { PuddleWakes } from "./wet-wakes";
+import { newSpawn, type GpuParticleSink } from "./gpu-particles-gpu";
 
 /**
  * Water thrown up by the cars on a wet road: jets off the rear tyres, a low wash off the fronts, and the rooster tail,
@@ -243,9 +244,15 @@ export class TyreSpray {
   private readonly owed = new Map<string, Owed>();
   /** Ultra's puddle wakes and splashes (wet-wakes.ts), or null: none */
   puddles: PuddleWakes | null = null;
+  /**
+   * Ultra's GPU particles (gpu-particles-gpu.ts), or null: new puffs go there instead of this pool (which runs dry),
+   * expanded to more of them
+   */
+  gpuSink: GpuParticleSink | null = null;
+  private readonly gpuSpawn = newSpawn();
   private frame = 0;
-  private windX = 0;
-  private windZ = 0;
+  private windXMs = 0;
+  private windZMs = 0;
   private waterMm = 0;
   private readonly beamPos = Array.from({ length: RAIN_BEAMS }, () => new THREE.Vector4());
   private readonly beamDir = Array.from({ length: RAIN_BEAMS }, () => new THREE.Vector4());
@@ -303,6 +310,19 @@ export class TyreSpray {
     }
   }
 
+  /** The light the puffs are drawn in (shared with Ultra's GPU particles) */
+  get lightUniforms(): FxUniforms {
+    return this.uniforms;
+  }
+
+  /** The air the mist drifts with (m/s, x and z) */
+  get windX(): number {
+    return this.windXMs;
+  }
+  get windZ(): number {
+    return this.windZMs;
+  }
+
   /** The puffs alive at most now */
   get budget(): number {
     const tier = SPRAY_BUDGET[this.quality];
@@ -328,8 +348,8 @@ export class TyreSpray {
   /** The water standing on the track (mm), and the wind (m/s along scene X and Z) the mist drifts with */
   setConditions(waterMm: number, windVxMs = 0, windVzMs = 0): void {
     this.waterMm = Number.isFinite(waterMm) ? waterMm : 0;
-    this.windX = Number.isFinite(windVxMs) ? windVxMs : 0;
-    this.windZ = Number.isFinite(windVzMs) ? windVzMs : 0;
+    this.windXMs = Number.isFinite(windVxMs) ? windVxMs : 0;
+    this.windZMs = Number.isFinite(windVzMs) ? windVzMs : 0;
   }
 
   /**
@@ -531,6 +551,41 @@ export class TyreSpray {
     glowFade: number,
     rise: number
   ): void {
+    const sink = this.gpuSink;
+    if (sink) {
+      const g = this.gpuSpawn;
+      g.x = x;
+      g.y = y;
+      g.z = z;
+      g.vx = vx;
+      g.vy = vy;
+      g.vz = vz;
+      g.ground = ground;
+      g.life = life;
+      g.size0 = size0 * (0.85 + 0.3 * Math.random());
+      g.size1 = size1 * (0.85 + 0.3 * Math.random());
+      g.alpha = alpha;
+      g.spin = Math.random() * Math.PI * 2;
+      g.spinRate = (Math.random() - 0.5) * 1.4;
+      g.glow = glow;
+      g.glowFade = glowFade;
+      const mist = this.uniforms.uMist.value as THREE.Color;
+      g.r = mist.r;
+      g.g = mist.g;
+      g.b = mist.b;
+      g.solidLight = 0;
+      // The air takes its speed within about half a second (step's relax and settle)
+      g.drag = 2.4;
+      g.gravity = 0;
+      g.rise = rise;
+      g.bounce = 0;
+      g.count = sink.thicken.spray;
+      g.posJitter = 0.18 + 0.12 * size0;
+      g.velJitter = 0.5;
+      g.sizeJitter = 0.3;
+      sink.spawn("soft", g);
+      return;
+    }
     const budget = this.budget;
     if (budget <= 0) return;
     let i: number;
@@ -589,8 +644,8 @@ export class TyreSpray {
         }
         continue;
       }
-      p.vx += (this.windX - p.vx) * relax;
-      p.vz += (this.windZ - p.vz) * relax;
+      p.vx += (this.windXMs - p.vx) * relax;
+      p.vz += (this.windZMs - p.vz) * relax;
       p.vy += (p.rise - p.vy) * settle;
       p.x += p.vx * d;
       p.y += p.vy * d;

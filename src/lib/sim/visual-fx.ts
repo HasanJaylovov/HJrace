@@ -56,6 +56,8 @@ import { tyreMarkLevel, tyreSmokeLevel } from './tyre-slide-fx';
 import { BrakeHeatEstimate } from '@/lib/render/brake-glow';
 import { carSurfaceValuesOf, updateCarSurface } from '@/lib/render/car-surface';
 import { SHADOW_PROXY_LAYER } from '@/lib/render/layers';
+import { newSpawn, type GpuParticleSink } from '@/lib/render/gpu-particles-gpu';
+import { fxTest } from '@/lib/render/fx-test';
 
 const MAX_SKID_SEGMENTS = 900; // Ring buffer of 4-vertex quad segments across all 4 wheels
 const MAX_PARTICLES = 360;
@@ -197,6 +199,16 @@ export class SimVisualFxManager {
   private particleMesh: THREE.InstancedMesh;
   private particleMat: THREE.Material;
   private readonly particleUniforms = { uLight: { value: 1 } };
+  /**
+   * Ultra's GPU particles (gpu-particles-gpu.ts), or null: the smoke and the dust go there instead of this pool (which
+   * runs dry), thicker, and the run-off throws gravel that bounces. Set on the spray too (`spray.gpuSink`)
+   */
+  public gpuSink: GpuParticleSink | null = null;
+  private readonly gpuSpawn = newSpawn();
+  /** The smoke's daylight (`setLightLevel`), shared with Ultra's GPU particles */
+  public get smokeDaylight(): { value: number } {
+    return this.particleUniforms.uLight;
+  }
   private puffAttr: THREE.InstancedBufferAttribute;
   private particles: ParticleInstance[] = [];
   private activeParticles = 0;
@@ -528,6 +540,11 @@ export class SimVisualFxManager {
     this.particleUniforms.uLight.value = THREE.MathUtils.clamp(0.3 + 0.7 * level, 0.25, 1);
   }
 
+  /** Wetness of the road under the player's car (0..1) */
+  public get roadWetness(): number {
+    return this.wetness;
+  }
+
   /** Wetness of the road under the player's car (weather.ts): spray behind the rear wheels, no smoke */
   public setWetness(wetness: number): void {
     this.wetness = THREE.MathUtils.clamp(wetness, 0, 1);
@@ -676,8 +693,11 @@ export class SimVisualFxManager {
       for (let wIdx = 0; wIdx < 4; wIdx++) {
         const w = wheels[wIdx];
         if (w.fzN <= 100) continue;
-        if (this.wetness > 0.14 && w.surfaceType !== 'grass') continue;
-        if (w.surfaceType === 'grass' || w.surfaceType === 'runoff') {
+        // `?fxtest=gravel`: the wheels run as if on the run-off (fx-test.ts)
+        const surface = fxTest('gravel') ? 'runoff' : w.surfaceType;
+        if (this.wetness > 0.14 && surface !== 'grass') continue;
+        if (surface === 'grass' || surface === 'runoff') {
+          if (this.gpuSink) this.throwGravel(w.worldPos.x, w.zRoad, w.worldPos.z, carForward, carSpeedMs, surface === 'grass');
           this.spawnParticle(
             w.worldPos.x,
             w.zRoad + 0.14,
@@ -688,8 +708,9 @@ export class SimVisualFxManager {
             0.3,
             1.6,
             0.6,
-            w.surfaceType === 'grass' ? 0x8a6a48 : 0xb9b2a6,
-            0.3
+            surface === 'grass' ? 0x8a6a48 : 0xb9b2a6,
+            0.3,
+            'dust'
           );
         }
       }
@@ -728,7 +749,9 @@ export class SimVisualFxManager {
       prev.set(w.worldPos.x, w.worldPos.y, w.worldPos.z);
 
       const onRoad = w.surfaceType === 'asphalt' || w.surfaceType === 'kerb';
-      const target = onRoad ? dry * tyreSmokeLevel(w.fzN, w.combinedSlipNorm, w.slideSpeedMs, w.lockShare) : 0;
+      // `?fxtest=smoke`: the rear tyres smoke as if they spun up (fx-test.ts)
+      const forced = i >= 2 && fxTest('smoke') ? 1 : 0;
+      const target = Math.max(forced, onRoad ? dry * tyreSmokeLevel(w.fzN, w.combinedSlipNorm, w.slideSpeedMs, w.lockShare) : 0);
       const level = this.smokeLevel[i];
       this.smokeLevel[i] = level + (target - level) * (1 - Math.exp(-dt / (target > level ? SMOKE_RISE_S : SMOKE_FALL_S)));
       const L = this.smokeLevel[i];
@@ -752,7 +775,8 @@ export class SimVisualFxManager {
           1.8 + 2.2 * L,
           0.8 + 1.2 * L,
           0xdfe2e5,
-          0.1 + 0.3 * L
+          0.1 + 0.3 * L,
+          'smoke'
         );
       }
     }
@@ -836,7 +860,8 @@ export class SimVisualFxManager {
     scale1: number,
     maxAge: number,
     colorHex: number,
-    alpha: number
+    alpha: number,
+    kind: 'smoke' | 'dust'
   ): void {
     const vel = this.puffVel
       .copy(carForward)
@@ -844,7 +869,50 @@ export class SimVisualFxManager {
       .addScaledVector(carUp, 1.4 + Math.random() * 1.6);
     vel.x += (Math.random() - 0.5) * 1.8;
     vel.z += (Math.random() - 0.5) * 1.8;
-    this.spawnPuff(wx, wy, wz, vel, scale0, scale1, maxAge, colorHex, alpha);
+    this.spawnPuff(wx, wy, wz, vel, scale0, scale1, maxAge, colorHex, alpha, kind);
+  }
+
+  private readonly gravelColor = new THREE.Color();
+
+  /**
+   * Ultra: stones (or clods of earth and grass) thrown up and back off a wheel on the run-off, falling back and bouncing
+   * on the ground they came from
+   */
+  private throwGravel(wx: number, ground: number, wz: number, carForward: THREE.Vector3, carSpeedMs: number, grass: boolean): void {
+    const sink = this.gpuSink;
+    if (!sink) return;
+    const g = this.gpuSpawn;
+    const throwMs = Math.min(carSpeedMs, 40);
+    g.x = wx - carForward.x * 0.3;
+    g.y = ground + 0.06;
+    g.z = wz - carForward.z * 0.3;
+    // Off the back of the tyre: some of the car's speed, up and back
+    g.vx = carForward.x * throwMs * 0.35;
+    g.vy = 1.2 + Math.random() * (1.5 + throwMs * 0.06);
+    g.vz = carForward.z * throwMs * 0.35;
+    g.ground = ground + 0.02;
+    g.life = 1.4 + Math.random() * 0.8;
+    g.size0 = grass ? 0.07 : 0.045;
+    g.size1 = g.size0;
+    g.alpha = 1;
+    g.spin = Math.random() * Math.PI * 2;
+    g.spinRate = (Math.random() - 0.5) * 12;
+    g.glow = 0;
+    g.glowFade = 0;
+    this.gravelColor.setHex(grass ? (Math.random() < 0.5 ? 0x4a3a26 : 0x3d5a24) : Math.random() < 0.5 ? 0x8d877c : 0xa69d8c);
+    g.r = this.gravelColor.r;
+    g.g = this.gravelColor.g;
+    g.b = this.gravelColor.b;
+    g.solidLight = 1;
+    g.drag = 0.25;
+    g.gravity = 9.81;
+    g.rise = 0;
+    g.bounce = grass ? 0.15 : 0.38;
+    g.count = 2 * sink.thicken.dust;
+    g.posJitter = 0.12;
+    g.velJitter = 0.9 + throwMs * 0.03;
+    g.sizeJitter = 0.5;
+    sink.spawn('solid', g);
   }
 
   /** One soft puff at (wx, wy, wz) moving at `vel` (m/s, copied) */
@@ -857,8 +925,13 @@ export class SimVisualFxManager {
     scale1: number,
     maxAge: number,
     colorHex: number,
-    alpha: number
+    alpha: number,
+    kind: 'smoke' | 'dust'
   ): void {
+    if (this.gpuSink) {
+      this.spawnGpuPuff(this.gpuSink, wx, wy, wz, vel, scale0, scale1, maxAge, colorHex, alpha, kind);
+      return;
+    }
     const budget = PARTICLE_BUDGET[this.graphicsQuality];
     let idx: number;
     if (this.activeParticles < budget) {
@@ -886,6 +959,54 @@ export class SimVisualFxManager {
     p.color.setHex(colorHex);
     this.particleMesh.setColorAt(idx, p.color);
     this.particleColorDirty = true;
+  }
+
+  /** Ultra: the puff on the GPU, thicker (more of them round it), lit by the sun; smoke rises slowly as it spreads */
+  private spawnGpuPuff(
+    sink: GpuParticleSink,
+    wx: number,
+    wy: number,
+    wz: number,
+    vel: THREE.Vector3,
+    scale0: number,
+    scale1: number,
+    maxAge: number,
+    colorHex: number,
+    alpha: number,
+    kind: 'smoke' | 'dust'
+  ): void {
+    const g = this.gpuSpawn;
+    const smoke = kind === 'smoke';
+    g.x = wx + (Math.random() - 0.5) * 0.22;
+    g.y = wy;
+    g.z = wz + (Math.random() - 0.5) * 0.22;
+    g.vx = vel.x;
+    g.vy = vel.y;
+    g.vz = vel.z;
+    g.ground = wy - 0.15;
+    g.life = maxAge * (smoke ? 1.35 : 1.1);
+    g.size0 = scale0 * (0.8 + 0.4 * Math.random());
+    g.size1 = scale1 * (0.8 + 0.4 * Math.random()) * (smoke ? 1.2 : 1);
+    g.alpha = alpha * (smoke ? 1.1 : 1);
+    g.spin = Math.random() * Math.PI * 2;
+    g.spinRate = (Math.random() - 0.5) * 1.2;
+    g.glow = 0;
+    g.glowFade = 0;
+    this.gravelColor.setHex(colorHex);
+    g.r = this.gravelColor.r;
+    g.g = this.gravelColor.g;
+    g.b = this.gravelColor.b;
+    g.solidLight = 1;
+    // The CPU's drag (2.2/s) towards still air; the smoke's heat lifts it a little
+    g.drag = 2.2;
+    g.gravity = 0;
+    g.rise = smoke ? 0.3 : 0.05;
+    g.bounce = 0;
+    g.count = smoke ? sink.thicken.smoke : sink.thicken.dust;
+    g.posJitter = smoke ? 0.25 : 0.2;
+    g.velJitter = smoke ? 0.45 : 0.6;
+    g.sizeJitter = 0.35;
+    sink.spawn('soft', g);
   }
 
   private stepParticles(dt: number): void {
