@@ -858,6 +858,8 @@ export function createWebGPUPostFx(
   const camPos = new THREE.Vector3();
   const camQuat = new THREE.Quaternion();
   let historyStale = false;
+  /** The exposure snaps again on the frame after a cut (watchCut) */
+  let meterSnapNext = false;
   /** TRAANode keeps no reset: a history target of another size makes its next frame start from the current image */
   const restartHistory = (chain: Chain) => {
     const history = (chain.traa as unknown as { _historyRenderTarget?: THREE.RenderTarget } | null)?._historyRenderTarget;
@@ -876,8 +878,11 @@ export function createWebGPUPostFx(
     cutNow = (cut && lastCam !== null) || historyStale;
     if ((cut && lastCam !== null) || historyStale) {
       restartHistory(main);
-      // the exposure starts from the new picture too
+      // the exposure starts from the new picture too: the meter reads the frame before, so it snaps again on the next
+      // frame, the first to read the new camera's picture (snapping on the old one kept a brighter view's baseline
+      // and over-exposed the new view while the baseline drifted down)
       meterSnap.value = 1;
+      meterSnapNext = true;
     }
     historyStale = false;
     lastCam = cam;
@@ -1013,7 +1018,8 @@ export function createWebGPUPostFx(
           meterDt.value = Math.min(0.25, Math.max(0, dtSeconds));
           meterFrame.value = (meterFrame.value + 1) % 4096;
           renderer.compute(main.meter);
-          meterSnap.value = 0;
+          meterSnap.value = meterSnapNext ? 1 : 0;
+          meterSnapNext = false;
         }
         main.pipeline.render();
         runScenePasses();
