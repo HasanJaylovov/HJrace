@@ -308,6 +308,7 @@ export interface PostFx {
     outline?: boolean;
     dither?: boolean;
     grade?: boolean;
+    oit?: boolean;
   }): void;
   /**
    * WebGPU, each frame: what the camera is doing, for Ultra's camera effects (motion blur outside onboard views, depth
@@ -403,6 +404,7 @@ export function applyGraphicsQuality(renderer: THREE.WebGLRenderer, postFx: Post
     outline: Boolean(plan.outline),
     dither: Boolean(plan.dither),
     grade: Boolean(plan.grade),
+    oit: Boolean(plan.oit),
   });
   // Cut-out edges resolve through the MSAA samples where there are some (TRAA has none)
   setAlphaToCoverage(postFx.multisampled ?? POST_LOOK.postSamples(quality, plan.msaa, mobileClassGpu()) > 0);

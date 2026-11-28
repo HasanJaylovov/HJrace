@@ -50,6 +50,7 @@ import {
 } from "three/tsl";
 import { bloom, type default as BloomNode } from "three/examples/jsm/tsl/display/BloomNode.js";
 import { fxaa } from "three/examples/jsm/tsl/display/FXAANode.js";
+import { oitPass } from "three/examples/jsm/tsl/display/OITPassNode.js";
 import { traa, type default as TRAANode } from "three/examples/jsm/tsl/display/TRAANode.js";
 import { lensflare, type default as LensflareNode } from "three/examples/jsm/tsl/display/LensflareNode.js";
 import { gaussianBlur, type default as GaussianBlurNode } from "three/examples/jsm/tsl/display/GaussianBlurNode.js";
@@ -198,6 +199,12 @@ export interface UltraPost {
   dither?: boolean;
   /** Ultra's own look (ULTRA_GRADE) */
   grade?: boolean;
+  /**
+   * Order-independent transparency (three's OITPassNode, weighted blended): every see-through surface drawn with normal
+   * blending (smoke, spray, glass, rain) is summed in a pass of its own, so they layer the same whatever order they
+   * come in. The main chain only
+   */
+  oit?: boolean;
 }
 
 /**
@@ -454,6 +461,7 @@ export function createWebGPUPostFx(
   const oneMain = (chain: Chain) => chain.main && views === null;
   const fogOn = (chain: Chain) => Boolean(ultra.fog) && misty && oneMain(chain);
   const contactOn = (chain: Chain) => Boolean(ultra.contact) && oneMain(chain);
+  const oitOn = (chain: Chain) => Boolean(ultra.oit) && oneMain(chain);
   const dofOn = (chain: Chain) => Boolean(ultra.dof) && replayNow && oneMain(chain);
   const blurOn = (chain: Chain) => Boolean(ultra.blur) && traaOn(chain);
   /** Ambient occlusion (setAo; lighting-look.ts AO) on every screen */
@@ -734,7 +742,8 @@ export function createWebGPUPostFx(
     const useSsr = ssrOn(chain);
     const useHits = hitsOn(chain);
     // TRAA replaces MSAA: the jittered frames are the samples
-    const scenePass = pass(scene, chain.camera, { samples: useTraa ? 0 : quality.samples });
+    // Ultra's OIT draws the scene's see-through surfaces in a second pass sharing this one's depth
+    const scenePass = (oitOn(chain) ? oitPass : pass)(scene, chain.camera, { samples: useTraa ? 0 : quality.samples }) as THREE.PassNode;
     pinSize(scenePass, chain);
     if (useTraa || useSsr) {
       // The resolve reprojects by the velocity; the wet reflections trace from what the mirroring surfaces wrote
@@ -749,7 +758,21 @@ export function createWebGPUPostFx(
     const depthTexture = scenePass.renderTarget.depthTexture;
     if (renderer.reversedDepthBuffer && depthTexture) depthTexture.type = THREE.FloatType;
     chain.scenePass = scenePass;
-    const sceneColor = scenePass.getTextureNode("output");
+    let sceneColor: Tex = scenePass.getTextureNode("output");
+    if (oitOn(chain)) {
+      // The OIT pass's value is its composite (the see-through surfaces summed over the rest); its "output" texture holds
+      // the rest alone. The chain samples a texture (round a pixel too), so the composite is drawn into one
+      // (from its accumulation targets: drawing the pass node itself would run the scene's draw inside the copy's own)
+      const oit = (scenePass as unknown as { _oitRenderTarget: THREE.RenderTarget })._oitRenderTarget;
+      const accum = texture(oit.textures[0]) as N;
+      const reveal = (texture(oit.textures[1]) as N).r;
+      const beauty = sceneColor as N;
+      const composite = vec4(mix(accum.rgb.div(max(accum.a, 1e-5)), beauty.rgb, reveal), beauty.a);
+      const staged = convertToTexture(composite) as unknown as Tex & { dispose?: () => void; setSize?: (w: number, h: number) => void };
+      if (staged.setSize) pinSize(staged as { setSize(w: number, h: number): void }, chain);
+      chain.staged.push(staged);
+      sceneColor = staged;
+    }
     const sceneDepth = scenePass.getTextureNode("depth");
     let hdr: Tex = sceneColor;
     if (useSsr) {

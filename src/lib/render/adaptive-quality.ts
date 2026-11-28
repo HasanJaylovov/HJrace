@@ -106,6 +106,18 @@ export interface RenderPlan {
    * lights' streaks at night, edge mist, dirt and bugs, and the visor's tear-offs
    */
   glass?: boolean;
+  /**
+   * Ultra: particles on the GPU (webgpu/gpu-particles.ts, ultra-particles.ts): thicker smoke lit by the sun, spray,
+   * dust and bouncing gravel, sparks lighting the road, exhaust flames, brake steam, the other cars' smoke and dirt
+   */
+  particles?: boolean;
+  /** Ultra: heat haze behind the exhaust (with `particles`) */
+  haze?: boolean;
+  /**
+   * Ultra: order-independent transparency (webgpu/post.ts, three's OITPassNode): smoke, spray and glass layer
+   * correctly whatever order they are drawn in
+   */
+  oit?: boolean;
   /** Ultra: rings and splashes where the cars' wheels run through standing water (webgpu/wet-wakes.ts) */
   wakes?: boolean;
   /** Ultra: the circuit's harbour, lakes and ponds as moving water (webgpu/water.ts) */
@@ -247,6 +259,9 @@ export type UltraExtraId =
   | "ssr"
   | "splashes"
   | "glass"
+  | "particles"
+  | "haze"
+  | "oit"
   | "wakes"
   | "water"
   | "crowds"
@@ -274,6 +289,9 @@ const ULTRA_EXTRA_FIELD: Record<UltraExtraId, UltraExtraId> = {
   ssr: "ssr",
   splashes: "splashes",
   glass: "glass",
+  particles: "particles",
+  haze: "haze",
+  oit: "oit",
   wakes: "wakes",
   water: "water",
   crowds: "crowds",
@@ -300,6 +318,9 @@ export const ULTRA_EXTRA_NAMES: Record<UltraExtraId, string> = {
   ssr: "ssr",
   splashes: "splashes",
   glass: "glass",
+  particles: "particles",
+  haze: "haze",
+  oit: "oit",
   wakes: "wakes",
   water: "water",
   crowds: "crowds",
@@ -326,6 +347,9 @@ const ULTRA_EXTRA_LABEL: Record<UltraExtraId, string> = {
   ssr: "wet reflections off",
   splashes: "rain splashes off",
   glass: "rain on the glass simplified",
+  particles: "GPU particles off",
+  haze: "heat haze off",
+  oit: "transparency layering off",
   wakes: "puddle wakes off",
   water: "moving water off",
   crowds: "denser crowd off",
@@ -409,6 +433,9 @@ const RUNG_BY_ID: Record<RungId, Rung> = {
   ssr: extraRung("ssr"),
   splashes: extraRung("splashes"),
   glass: extraRung("glass"),
+  particles: extraRung("particles"),
+  haze: extraRung("haze"),
+  oit: extraRung("oit"),
   wakes: extraRung("wakes"),
   water: extraRung("water"),
   crowds: extraRung("crowds"),
@@ -436,6 +463,7 @@ const TOUCH_ORDER: readonly RungId[] = ["reflections", "msaa", "shadows", "res85
  * any of High's. Each has its id in UltraExtraId, a plan field (ULTRA_EXTRA_FIELD) and a name in the address.
  */
 export const ULTRA_EXTRAS: readonly UltraExtraId[] = [
+  "oit",
   "fog",
   "shafts",
   "lens",
@@ -446,6 +474,8 @@ export const ULTRA_EXTRAS: readonly UltraExtraId[] = [
   "contact",
   "cascades",
   "splashes",
+  "haze",
+  "particles",
   "glass",
   "lamps",
   "crowds",
