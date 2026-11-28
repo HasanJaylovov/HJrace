@@ -62,6 +62,8 @@ type DriveMode = "race" | "test";
 
 /** A round or test day asked for from another circuit: driven once that circuit (`trackId`) has loaded */
 let pendingCareer: { runId: string; mode: DriveMode; trackId: string } | null = null;
+/** A round waits for its circuit to load: the loading screen stays up for it (LibreCorsaSimulator) */
+export const careerStartPending = (): boolean => pendingCareer !== null;
 /** The career screen opens again on the title menu after a remount */
 let careerScreenResume = false;
 /** What is being driven for the career, and the player's own car to give back */
@@ -102,6 +104,8 @@ export interface CareerDriveDeps {
   onSelectTrack?: (id: string, opts?: { remember?: boolean }) => void | Promise<void>;
   /** The loading screen leaves for the drive (a round asked for from another circuit) */
   leaveLoading: () => void;
+  /** Runs a drive once the circuit is ready (the menus can show before it is: the loading screen comes back meanwhile) */
+  whenCircuitReady: (run: () => void) => void;
   /** The round's weather and time of day, for this drive only (the player's own come back on leaving) */
   applyConditions: (c: { weather: WeatherPresetId; timeOfDay: TimeOfDayId }) => void;
   setLaunchHint: (on: boolean) => void;
@@ -337,10 +341,10 @@ export function useCareerDrive(d: CareerDriveDeps) {
         void d.onSelectTrack(plan.trackId, { remember: false });
         return;
       }
-      drive(runId, "race");
+      d.whenCircuitReady(() => drive(runId, "race"));
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [d.trackId, d.onSelectTrack, drive]
+    [d.trackId, d.onSelectTrack, d.whenCircuitReady, drive]
   );
 
   /** A test day: practice on the next round's circuit (the first before the season starts) in the season's car */
@@ -356,10 +360,10 @@ export function useCareerDrive(d: CareerDriveDeps) {
         void d.onSelectTrack(circuit, { remember: false });
         return;
       }
-      drive(runId, "test");
+      d.whenCircuitReady(() => drive(runId, "test"));
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [d.trackId, d.onSelectTrack, drive]
+    [d.trackId, d.onSelectTrack, d.whenCircuitReady, drive]
   );
 
   // The round asked for from another circuit, once that circuit has loaded
