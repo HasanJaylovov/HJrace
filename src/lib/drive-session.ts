@@ -152,16 +152,20 @@ import { SessionPerfMonitor, type PerfPhase } from "@/lib/render/session-perf";
 import { FramePacer } from "@/lib/render/frame-pacer";
 import {
   carriedLevel,
+  carriedOrder,
   DisplayRate,
+  frameBound,
   frameBudgetMs,
   ladderFor,
   loweredSummary,
+  orderForBound,
   planAt,
   presetPlan,
   QualityGovernor,
   rememberLevel,
   type GovernorEvent,
   type PlanOptions,
+  type RungId,
 } from "@/lib/render/adaptive-quality";
 import { pageBuild } from "@/lib/build-id";
 import { addContactShadow, seatContactShadow } from "@/lib/render/contact-shadow";
@@ -2046,12 +2050,15 @@ export class DriveSession {
     // frames that draw; input, the simulation, the network and the laps run on every frame.
     const pacer = new FramePacer(settings.graphics.fpsCap);
     const displayRate = new DisplayRate();
+    /** The rung order when the GPU timer moved it at a step (orderForBound); the default order until then */
+    let rungOrder: readonly RungId[] | undefined;
     const planOpts = (g: PlayerSettings["graphics"]): PlanOptions => ({
       touch: touchGraphics,
       sharpLow: g.sharpLow,
       sharpen: g.sharpen,
       // The player's Lowest resolution: the resolution rungs stop there (the effects rungs still run)
       minScale: g.autoQualityMinScale,
+      order: rungOrder,
     });
     const autoQualityText = (g: PlayerSettings["graphics"]) =>
       g.autoQuality ? `auto quality on (lowest ${Math.round(g.autoQualityMinScale * 100)}%)` : "auto quality off";
@@ -2059,6 +2066,8 @@ export class DriveSession {
     const startLevel = settings.graphics.autoQuality
       ? carriedLevel(settings.graphics.quality, settings.graphics.renderScale, performance.now(), planOpts(settings.graphics))
       : 0;
+    // A carried level names the rungs in the order they were taken
+    if (startLevel > 0) rungOrder = carriedOrder(settings.graphics.quality, settings.graphics.renderScale, performance.now(), planOpts(settings.graphics));
     const governor = new QualityGovernor(ladderLength(settings.graphics), startLevel);
     // Carried in from the last session: this one ending without a step leaves the next one rung better again
     if (startLevel > 0) {
@@ -2117,12 +2126,17 @@ export class DriveSession {
         if (g.fpsCap === 0) this.publish({ qualityNotice: { id: ++qualityNoticeId, kind: "floor" } });
         return;
       }
+      // GPU-bound or CPU-bound (desktops with a GPU timer): the next rung is one that helps that side
+      const gpuMs = gpuLayer.recentGpuMs(nowMs);
+      const bound = frameBound(gpuMs, event.budgetMs);
+      rungOrder = orderForBound(g.quality, g.renderScale, event.level - 1, bound, planOpts(g));
       const opts = planOpts(g);
       rememberLevel(g.quality, g.renderScale, event.level, nowMs, opts);
       this.applyGraphics();
       const lowered = loweredSummary(g.quality, g.renderScale, event.level, opts);
-      console.info(`[quality] stepped down (${event.level}/${governor.floor}): ${lowered}; ${why}`);
-      sessionPerf?.note(nowMs, `stepped down ${event.level}/${governor.floor}: ${lowered} (${why})`);
+      const side = gpuMs === null ? "" : `; GPU ${gpuMs.toFixed(1)} ms a frame${bound ? `, ${bound.toUpperCase()}-bound` : ""}`;
+      console.info(`[quality] stepped down (${event.level}/${governor.floor}): ${lowered}; ${why}${side}`);
+      sessionPerf?.note(nowMs, `stepped down ${event.level}/${governor.floor}: ${lowered} (${why}${side})`);
       if (nowMs - lastQualityNoticeMs >= QUALITY_NOTICE_GAP_MS) {
         lastQualityNoticeMs = nowMs;
         this.publish({ qualityNotice: { id: ++qualityNoticeId, kind: "lowered" } });
@@ -2173,7 +2187,8 @@ export class DriveSession {
         g.sharpLow !== pg.sharpLow ||
         g.autoQualityMinScale !== pg.autoQualityMinScale
       ) {
-        // The player's own choice: the automatic steps start over from it
+        // The player's own choice: the automatic steps start over from it, in the default order
+        rungOrder = undefined;
         governor.reset(ladderLength(g), 0);
         rememberLevel(g.quality, g.renderScale, 0, performance.now(), planOpts(g));
         this.applyGraphics();

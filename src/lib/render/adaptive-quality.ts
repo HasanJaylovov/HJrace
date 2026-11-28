@@ -20,6 +20,20 @@
  * A rung that would change nothing for the chosen preset (Low has no reflections or MSAA), or that the Lowest
  * resolution rules out, is not on its ladder: the governor's "floor" (every rung on) is then reached sooner.
  *
+ * GPU-bound or CPU-bound (desktops with a GPU timer, gpu-layer.ts): at each step the GPU's median ms per frame over the
+ * slow seconds says which side made them slow (frameBound). The rung taken next is then the first not yet taken that
+ * helps that side, the rest keep their order (orderForBound; the rungs already taken stay where they are, so a level
+ * still names the same plan):
+ *   - GPU-bound (the GPU alone near the budget): resolution, then MSAA and bloom: the per-pixel work. (The clouds,
+ *     once ported to WebGPU, belong here too: their ray march is per pixel.)
+ *   - CPU-bound (the GPU idle half the budget while the frames run late): the car reflections and the shadows: each
+ *     re-draws the scene (the probe's faces, the shadow cascades), which is draw calls on the CPU. Resolution and
+ *     MSAA do nothing for the CPU. What else would help it is not on the ladder: fewer draws (merged meshes, a shorter
+ *     draw distance, fewer cars drawn in full), and the simulation's own share (the sim worker).
+ * Without a timer, with an unclear reading, or on a touch device (whose order keeps the image sharp first, and which
+ * runs no timer outside `?perf=1`), the order is exactly the one above. Only the order changes: when to step (the
+ * percentile, the thresholds, the grace periods) does not.
+ *
  * When: once a second the frames drawn in that second are judged against the frame budget (16.7 ms, or 33.3 ms with
  * the 30 fps cap, or the screen's own rate when the system holds it lower). A second is slow when its 90th percentile
  * is over 1.3 x the budget: on a 60 Hz screen, where a late frame waits for the next vsync, that is more than one frame
@@ -69,6 +83,11 @@ export interface PlanOptions {
    * RENDER_SCALE_FLOOR when not given
    */
   minScale?: number;
+  /**
+   * The order the rungs are taken in, when the GPU timer moved it (orderForBound); the default order (desktop or
+   * touch) when not given
+   */
+  order?: readonly RungId[];
 }
 
 /** The base plan of a preset at the player's render scale */
@@ -177,6 +196,55 @@ const DESKTOP_ORDER: readonly RungId[] = ["res85", "res70", "reflections", "msaa
 // On touch screens, cut costly effects before dropping render resolution so the image stays sharp until needed
 const TOUCH_ORDER: readonly RungId[] = ["reflections", "msaa", "shadows", "res85", "res70", "sharp"];
 
+const defaultOrder = (opts?: PlanOptions): readonly RungId[] => (opts?.touch ? TOUCH_ORDER : DESKTOP_ORDER);
+
+/** What made the slow seconds slow, from the GPU timer: the GPU, the CPU, or not clear (null: no timer either) */
+export type FrameBound = "gpu" | "cpu" | null;
+
+/** GPU ms per frame at or over this share of the budget: the GPU alone fills the frame */
+export const GPU_BOUND_SHARE = 0.85;
+/** GPU ms at or under this share while the frames run over budget: the GPU waits on the CPU (or the system) */
+export const CPU_BOUND_SHARE = 0.5;
+
+/**
+ * Which side a slow stretch is on, from the GPU's median ms per drawn frame over it (null without a timer). The
+ * shares are wide apart on purpose: between them, or with the GPU's passes summed past the frame (WebGPU may overlap
+ * them), the reading is left unclear and the ladder keeps its own order.
+ */
+export function frameBound(gpuMs: number | null, budgetMs: number): FrameBound {
+  if (gpuMs === null || !Number.isFinite(gpuMs) || gpuMs <= 0 || !(budgetMs > 0)) return null;
+  if (gpuMs >= budgetMs * GPU_BOUND_SHARE) return "gpu";
+  if (gpuMs <= budgetMs * CPU_BOUND_SHARE) return "cpu";
+  return null;
+}
+
+/** The rungs that help each side first (in the default order among themselves: 85 % before 70 %) */
+const HELPS: Record<"gpu" | "cpu", readonly RungId[]> = {
+  gpu: ["res85", "res70", "msaa"],
+  cpu: ["reflections", "shadows"],
+};
+
+/**
+ * The rung order for the next step: the `taken` rungs already on stay first and in place, then the rungs that help
+ * `bound`'s side, then the rest in their order. Unchanged (opts.order, or the default) with no bound or on touch.
+ */
+export function orderForBound(
+  quality: GraphicsQuality,
+  renderScale: number,
+  taken: number,
+  bound: FrameBound,
+  opts?: PlanOptions
+): readonly RungId[] {
+  const current = opts?.order ?? defaultOrder(opts);
+  if (!bound || opts?.touch) return current;
+  const done = ladderFor(quality, renderScale, opts)
+    .slice(0, Math.max(0, taken))
+    .map((r) => r.id);
+  const rest = current.filter((id) => !done.includes(id));
+  const helps = rest.filter((id) => HELPS[bound].includes(id));
+  return [...done, ...helps, ...rest.filter((id) => !helps.includes(id))];
+}
+
 const samePlan = (a: RenderPlan, b: RenderPlan) =>
   a.quality === b.quality &&
   Math.abs(a.renderScale - b.renderScale) < 1e-6 &&
@@ -189,7 +257,7 @@ const samePlan = (a: RenderPlan, b: RenderPlan) =>
 
 /** The rungs that change something for this preset and render scale, in order: level n has the first n on */
 export function ladderFor(quality: GraphicsQuality, renderScale: number, opts?: PlanOptions): readonly Rung[] {
-  const order = opts?.touch ? TOUCH_ORDER : DESKTOP_ORDER;
+  const order = opts?.order ?? defaultOrder(opts);
   const ctx: LadderContext = { chosenScale: renderScale, minScale: minScaleOf(opts) };
   const out: Rung[] = [];
   let plan = presetPlan(quality, renderScale, opts);
@@ -408,7 +476,7 @@ export class QualityGovernor {
  * What the last session ended on, for the next one in this page (a circuit switch remounts the drive): the player's
  * graphics it was for, the level, and when it last stepped down (ms, performance.now())
  */
-let lastSession: { key: string; level: number; atMs: number } | null = null;
+let lastSession: { key: string; level: number; atMs: number; order?: readonly RungId[] } | null = null;
 
 // The Lowest resolution is part of it: a level from another floor's ladder would name another rung
 const choiceKey = (quality: GraphicsQuality, renderScale: number, opts?: PlanOptions) =>
@@ -421,7 +489,12 @@ export function carriedLevel(quality: GraphicsQuality, renderScale: number, nowM
   return Math.max(0, last.level - 1);
 }
 
+/** The rung order the carried level was taken in (orderForBound), so the carried level names the same rungs */
+export function carriedOrder(quality: GraphicsQuality, renderScale: number, nowMs: number, opts?: PlanOptions): readonly RungId[] | undefined {
+  return carriedLevel(quality, renderScale, nowMs, opts) > 0 ? lastSession?.order : undefined;
+}
+
 /** Remembers a session's level for the next (on every step, so a session that ends any way is remembered) */
 export function rememberLevel(quality: GraphicsQuality, renderScale: number, level: number, nowMs: number, opts?: PlanOptions): void {
-  lastSession = level > 0 ? { key: choiceKey(quality, renderScale, opts), level, atMs: nowMs } : null;
+  lastSession = level > 0 ? { key: choiceKey(quality, renderScale, opts), level, atMs: nowMs, order: opts?.order } : null;
 }

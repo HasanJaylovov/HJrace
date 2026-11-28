@@ -3,16 +3,23 @@
  * player's Lowest resolution: respected, 100% never lowering the resolution, the default as before), when a
  * second counts as slow (the 90th percentile over 1.3 x the budget, i.e. more than one frame in ten missing a 60 Hz
  * vsync), three slow seconds per step, the grace periods, the frame budget under the 30 fps cap and iOS Low Power Mode,
- * and the hysteresis: never back up within a session, one rung better at the next.
+ * and the hysteresis: never back up within a session, one rung better at the next. And the GPU timer's part: a
+ * GPU-bound or CPU-bound reading moves the next rung to one that helps that side, keeping the rungs taken, the ladder's
+ * length and (with no reading, or on touch) today's order.
  *
  *   npx tsx scripts/verify/verify-adaptive-quality.ts
  */
 import {
   carriedLevel,
+  carriedOrder,
+  CPU_BOUND_SHARE,
   DisplayRate,
+  frameBound,
   frameBudgetMs,
+  GPU_BOUND_SHARE,
   ladderFor,
   loweredSummary,
+  orderForBound,
   percentile,
   pixelRatioCap,
   planAt,
@@ -412,6 +419,63 @@ check("Budget: the system's 30 Hz (iOS Low Power Mode) when it holds every page 
   check("No Lowest resolution given and an explicit 60% are the same choice", carriedLevel("medium", 1, 8000, { minScale: 0.6 }) === 2);
   const g = new QualityGovernor(5, 7);
   check("A carried level is clamped to the ladder", g.level === 5);
+}
+
+// --- GPU-bound or CPU-bound (the GPU timer) ---
+{
+  const ids = (q: GraphicsQuality, scale: number, opts?: PlanOptions) => ladderFor(q, scale, opts).map((r) => r.id).join(",");
+  check("No GPU timer: no reading", frameBound(null, HZ60) === null);
+  check("GPU at the budget: GPU-bound", frameBound(HZ60 * GPU_BOUND_SHARE, HZ60) === "gpu" && frameBound(30, HZ60) === "gpu");
+  check("GPU idle half the frame: CPU-bound", frameBound(HZ60 * CPU_BOUND_SHARE, HZ60) === "cpu" && frameBound(3, HZ60) === "cpu");
+  check("In between: unclear", frameBound(HZ60 * 0.7, HZ60) === null);
+  check("A zero or broken reading: unclear", frameBound(0, HZ60) === null && frameBound(Number.NaN, HZ60) === null && frameBound(5, 0) === null);
+  check("Under the 30 fps cap the budget is 33.3 ms: 20 ms of GPU is not GPU-bound", frameBound(20, frameBudgetMs(30, HZ60)) === null);
+
+  for (const q of ["low", "medium", "high"] as GraphicsQuality[]) {
+    const base = ids(q, 1);
+    const same = orderForBound(q, 1, 0, null);
+    check(`${q}: no reading keeps today's order`, ids(q, 1, { order: same }) === base, base);
+    for (const touch of [false, true]) {
+      const len = ladderFor(q, 1, { touch }).length;
+      for (const bound of ["gpu", "cpu"] as const) {
+        for (let taken = 0; taken < len; taken++) {
+          // The order after `taken` steps in today's order, then a reading
+          const order = orderForBound(q, 1, taken, bound, { touch });
+          const after = ladderFor(q, 1, { touch, order });
+          const before = ladderFor(q, 1, { touch });
+          const prefixKept = after.slice(0, taken).every((r, i) => r.id === before[i].id);
+          const samePlans = Array.from({ length: taken + 1 }, (_, l) => l).every(
+            (l) => JSON.stringify(planAt(q, 1, l, { touch, order })) === JSON.stringify(planAt(q, 1, l, { touch })) || l === taken
+          );
+          if (!(after.length === len && prefixKept && samePlans)) {
+            check(`${q}${touch ? " touch" : ""} ${bound}-bound after ${taken}: rungs taken kept, same length`, false, after.map((r) => r.id).join(","));
+          }
+        }
+      }
+    }
+  }
+  check("Every preset and step: a reading keeps the rungs taken and the ladder's length", true);
+
+  const touchBase = ids("high", 1, { touch: true });
+  check("Touch: a reading never moves the order", ["gpu", "cpu"].every((b) => ids("high", 1, { touch: true, order: orderForBound("high", 1, 0, b as "gpu", { touch: true }) }) === touchBase));
+  const gpuFirst = ids("high", 1, { order: orderForBound("high", 1, 2, "gpu") });
+  check("High, GPU-bound after the two resolution rungs: MSAA and bloom next", gpuFirst.startsWith("res85,res70,msaa"), gpuFirst);
+  const cpuFirst = ids("high", 1, { order: orderForBound("high", 1, 0, "cpu") });
+  check("High, CPU-bound from the top: reflections and shadows before resolution", cpuFirst.startsWith("reflections,shadows,res85,res70"), cpuFirst);
+  const cpuLater = ids("high", 1, { order: orderForBound("high", 1, 1, "cpu") });
+  check("High, CPU-bound after 85%: 85% stays first, then reflections and shadows", cpuLater.startsWith("res85,reflections,shadows,res70"), cpuLater);
+  check(
+    "CPU-bound summary names what was taken",
+    loweredSummary("high", 1, 2, { order: orderForBound("high", 1, 0, "cpu") }) === "car reflections off, lighter shadows",
+    loweredSummary("high", 1, 2, { order: orderForBound("high", 1, 0, "cpu") })
+  );
+  check("Medium GPU-bound from the top: the order is today's for the first rungs", ids("medium", 1, { order: orderForBound("medium", 1, 0, "gpu") }).startsWith("res85,res70,msaa"));
+
+  const order = orderForBound("high", 1, 0, "cpu");
+  rememberLevel("high", 1, 3, 10_000, { order });
+  check("The next session carries the order with the level", carriedLevel("high", 1, 20_000) === 2 && carriedOrder("high", 1, 20_000)?.join(",") === order.join(","));
+  rememberLevel("high", 1, 0, 30_000);
+  check("Nothing carried: no order either", carriedOrder("high", 1, 31_000) === undefined);
 }
 
 if (failed) {
