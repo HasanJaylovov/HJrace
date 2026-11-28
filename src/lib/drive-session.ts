@@ -134,7 +134,7 @@ import { PuddleWakes } from "@/lib/render/wet-wakes";
 import { TrackStateMap } from "@/lib/render/track-state-map";
 import { setSurfaceDetailQuality, surfaceQuality } from "@/lib/render/surface-detail";
 import { setTracksideWetness } from "@/lib/render/trackside-wet";
-import { circuitWaterCount, setCircuitWater } from "@/lib/render/circuit-water";
+import { circuitWaterCount, resetCircuitWater, setCircuitWater } from "@/lib/render/circuit-water";
 import {
   isRainCompound,
   recommendedCompound,
@@ -2243,6 +2243,7 @@ export class DriveSession {
       // Ultra's moving water in the harbour, ponds and pools (WebGPU)
       setCircuitWater(webgpuKit !== null && plan.water === true);
       puddleWakes.enabled = webgpuKit !== null && plan.wakes === true;
+      if (puddleWakes.enabled) puddleWakes.prime();
       visualFx.spray.puddles = puddleWakes.enabled ? puddleWakes : null;
       // Scanned surface detail: none on Low, parallax on Ultra while the governor keeps it at High
       setSurfaceDetailQuality(plan.quality === "high" && g.quality === "ultra" ? "ultra" : plan.quality, onWebGPU);
@@ -3590,6 +3591,11 @@ export class DriveSession {
       scene.updateMatrixWorld();
       visualFx.syncFxPool(camera);
       if (prepared) {
+        // Ultra's wet reflections and rain splashes join the chain now, so the scene's pipelines are built for the
+        // scene pass they will draw into (its outputs are part of each pipeline's key)
+        const wxStart = getTrackEnv().weather;
+        postFx.setReflective?.(wetnessFromWater(wxStart.waterMm) > 0.05 || circuitWaterCount() > 0);
+        postFx.setRain?.(wxStart.rainIntensity, 0);
         const target = postFx.composer.inputBuffer as THREE.RenderTarget | null;
         return Promise.all([precompile(renderer, scene, camera, target, undefined, "precompile scene"), offscreenBare ? null : virtualMirror.prewarm()]);
       }
@@ -5972,6 +5978,7 @@ export class DriveSession {
       visualFx.spray.dispose();
       trackState.dispose();
       puddleWakes.dispose();
+      resetCircuitWater();
       headlightCones.dispose();
       unsubscribeCarSkins();
       postFx.dispose();

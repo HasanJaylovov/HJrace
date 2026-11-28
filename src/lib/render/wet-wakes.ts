@@ -8,12 +8,16 @@ import type { RacingLineMask } from "./asphalt-sheen";
  * the weather's water level, as the shader draws them), never the tyres' grip.
  */
 
-/** Wake points the road shader reads (a ring buffer, the oldest overwritten) */
-export const WAKE_SLOTS = 32;
+/**
+ * Wake points the road shader reads (a ring buffer, the oldest overwritten). Only the rear wheels of the cars near the
+ * player lay them (tyre-spray.ts), one every WAKE_SPACING_M: a car at 50 m/s lays 40 a second, so a lone car's rings
+ * live their whole WAKE_LIFE_S; with more cars about, the oldest go first
+ */
+export const WAKE_SLOTS = 40;
 /** A wake's rings live this long (s) */
-export const WAKE_LIFE_S = 1.1;
+export const WAKE_LIFE_S = 1.0;
 /** A wheel leaves a new wake point every this many metres it runs through a puddle */
-const WAKE_SPACING_M = 1.4;
+const WAKE_SPACING_M = 2.5;
 
 /** Shared with the WebGPU asphalt: each slot is world X, Z, the time it was laid (uWakeTime's clock) and its strength */
 export const wakeUniforms = {
@@ -65,6 +69,11 @@ export class PuddleWakes {
     const slot = wakeUniforms.uWakes.value[this.next];
     slot.set(x, z, wakeUniforms.uWakeTime.value, Math.min(1, depth * (0.4 + speedMs / 40)));
     this.next = (this.next + 1) % WAKE_SLOTS;
+  }
+
+  /** Reads the mask's relief back now (switching the wakes on), not at the first puddle a wheel finds */
+  prime(): void {
+    this.reliefAt(0, 0);
   }
 
   /** Runs the wakes' clock (call every frame with the frame time) */

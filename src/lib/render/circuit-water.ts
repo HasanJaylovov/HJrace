@@ -35,27 +35,27 @@ interface WaterMesh {
   water: THREE.Material;
 }
 
-/**
- * The water meshes of the circuit being built (one circuit at a time, as the session builds one). A new circuit's
- * first registration drops the last one's
- */
+/** The water meshes of the circuit being built (one circuit at a time, as the session builds one; resetCircuitWater) */
 let meshes: WaterMesh[] = [];
 let lakes = 0;
-let builtFor: object | null = null;
 let on = false;
 
+/** Forgets the last circuit's water (a new circuit's build, a session's end) */
+export function resetCircuitWater(): void {
+  for (const m of meshes) {
+    if (m.mesh.material === m.water) m.mesh.material = m.own;
+    m.water.dispose();
+  }
+  meshes = [];
+  lakes = 0;
+}
+
 /**
- * Registers a water mesh of `circuit` (scene-builder) and gives it the moving water's copy while the extra is on. Does
+ * Registers a water mesh of the circuit being built (scene-builder) and gives it the moving water's copy while the extra is on. Does
  * nothing on WebGL (no node patches) or for a mesh with several materials.
  */
-export function registerCircuitWater(circuit: object, mesh: THREE.Mesh): void {
+export function registerCircuitWater(mesh: THREE.Mesh): void {
   if (!nodePatchesActive() || Array.isArray(mesh.material)) return;
-  if (builtFor !== circuit) {
-    for (const m of meshes) m.water.dispose();
-    meshes = [];
-    lakes = 0;
-    builtFor = circuit;
-  }
   const own = mesh.material;
   if (own.name === LAKE) {
     lakes++;

@@ -451,7 +451,9 @@ export class TyreSpray {
       for (let k = 0; k < 4; k++) {
         const w = wheels[k];
         const depth = puddles.puddleAt(w.x, w.z);
-        puddles.wake(wheelIds[k](id), w.x, w.z, depth, speedMs);
+        // Wakes off the rear wheels of the cars near the player only (the slots are few; the fronts' rings lie under
+        // the rears'); splashes off any wheel
+        if (k >= 2 && share > 0.6) puddles.wake(wheelIds[k](id), w.x, w.z, depth, speedMs);
         if (depth > deepest) {
           deepest = depth;
           deepWheel = k;

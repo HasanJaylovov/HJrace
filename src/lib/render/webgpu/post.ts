@@ -169,7 +169,7 @@ export interface UltraPost {
  * `ringM` over `lifeS`, lit by the sky. Sub-pixel splashes keep their share of the pixel, so the far ones fade out
  * rather than flicker
  */
-const RAIN_HITS = { reachM: 28, layers: [{ cellM: 0.34, rate: 2.1, seed: 0 }, { cellM: 0.25, rate: 2.7, seed: 11.3 }], lifeS: 0.06, ringM: 0.035, density: 0.6 } as const;
+const RAIN_HITS = { reachM: 28, nearM: 1.5, layers: [{ cellM: 0.34, rate: 2.1, seed: 0 }, { cellM: 0.25, rate: 2.7, seed: 11.3 }], lifeS: 0.06, ringM: 0.035, density: 0.6 } as const;
 
 /**
  * Ultra's wet reflections: traced at `scale` of the screen's resolution, `quality` of a step per pixel along the ray,
@@ -344,7 +344,8 @@ export function createWebGPUPostFx(
       const up = abs(normalize(cross(dx, dy)).y).toVar();
       const fw = max(length(dx.xz), length(dy.xz)).toVar();
       const dist = length(vp).toVar();
-      If(rainAmount.greaterThan(0.02).and(dist.lessThan(RAIN_HITS.reachM)).and(up.greaterThan(0.8)).and(isBackgroundDepth(pd).not()), () => {
+      // Not within arm's reach (a cockpit's own dashboard and cowl, the visor's view)
+      If(rainAmount.greaterThan(0.02).and(dist.lessThan(RAIN_HITS.reachM)).and(dist.greaterThan(RAIN_HITS.nearM)).and(up.greaterThan(0.8)).and(isBackgroundDepth(pd).not()), () => {
         const total = float(0).toVar();
         for (const layer of RAIN_HITS.layers) {
           const q = wp.xz.div(layer.cellM).add(layer.seed).toVar();
