@@ -14,6 +14,10 @@ import type { VirtualMirrorGpu } from "../virtual-mirror";
 import "./world-patches";
 import "./asphalt";
 import "./scenery";
+// The cars' node patches: tyres, paint and liveries, lamp light and the other cars' beams
+import "./car-tyres";
+import "./car-paint";
+import "./car-light";
 
 export type { HdrStage, WebGPUPostFx } from "./post";
 

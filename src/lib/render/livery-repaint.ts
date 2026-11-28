@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { LiveryConfig } from "@/types/f1";
+import { carryNodePatches } from "@/lib/render/node-patches";
 
 /**
  * Livery repaint for car models that ship an authored colour texture (no livery mask).
@@ -215,7 +216,7 @@ function evictOldest<V>(cache: Map<string, V>, dispose: (v: V) => void, limit = 
 
 /**
  * A copy of `base` whose colour map is repainted in the livery, shared by every mesh and car that asks for the
- * same base and colours. Shader hooks (`onBeforeCompile`, program cache key) carry over. Returns `base` itself
+ * same base and colours. Shader hooks (`onBeforeCompile`, program cache key, WebGPU node patches) carry over. Returns `base` itself
  * when it has no map or the map cannot be repainted.
  */
 export function liveryMaterial<M extends THREE.Material & { map: THREE.Texture | null }>(
@@ -239,6 +240,7 @@ export function liveryMaterial<M extends THREE.Material & { map: THREE.Texture |
   const out = base.clone() as M;
   out.onBeforeCompile = base.onBeforeCompile;
   out.customProgramCacheKey = base.customProgramCacheKey;
+  carryNodePatches(base, out);
   out.map = map;
   let cache = bucket.get(base);
   if (!cache) {
