@@ -76,6 +76,39 @@ function transformType(type: FnLayoutType): string {
   throw new Error(`Unsupported layout type: ${type}`)
 }
 
+// LibreCorsa: three r187 builds a layout function's body (buildFunctionNode) before the arguments of its first call,
+// so a struct-typed parameter's members were looked up before anything had registered that struct in the builder's
+// current stage ("Member ... not found in struct ..."), and the clouds' pipeline failed. The wrapper below registers
+// each struct the layout names (and the structs nested in it, registerStructDependencies) before the body builds.
+const structDependencies = new WeakMap<object, readonly object[]>()
+
+/** Structs whose members a struct's own members are (set up with it, before it) */
+export function registerStructDependencies(struct: object, dependencies: readonly object[]): void {
+  structDependencies.set(struct, dependencies)
+}
+
+function setupStruct(struct: object, builder: NodeBuilder, seen: Set<object>): void {
+  if (seen.has(struct)) return
+  seen.add(struct)
+  for (const dependency of structDependencies.get(struct) ?? []) setupStruct(dependency, builder, seen)
+  // struct() hands back a proxy of its StructTypeNode; an instance holds the node itself, the one later code keys on
+  const typeNode = (struct as (...args: unknown[]) => { structTypeNode: { setup(b: NodeBuilder): void } })().structTypeNode
+  typeNode.setup(builder)
+}
+
+function withStructsRegistered(layoutTypes: readonly FnLayoutType[], callback: any): any {
+  const structs = layoutTypes.filter(
+    t => typeof t !== 'string' && Reflect.get(t as object, 'isStructTypeNode') === true
+  ) as object[]
+  if (structs.length === 0) return callback
+  return (...args: any[]) => {
+    const builder = args[args.length - 1] as NodeBuilder
+    const seen = new Set<object>()
+    for (const struct of structs) setupStruct(struct, builder, seen)
+    return callback(...args)
+  }
+}
+
 export function FnLayout<
   T extends FnLayoutType,
   const Inputs extends readonly FnLayoutInput[] = []
@@ -86,7 +119,7 @@ export function FnLayout<
   return typeOnly
     ? callback => Fn(callback as any)
     : callback =>
-        Fn(callback as any).setLayout({
+        Fn(withStructsRegistered([layout.type, ...(layout.inputs?.map(input => input.type) ?? [])], callback)).setLayout({
           ...layout,
           type: transformType(layout.type),
           inputs:

@@ -4,6 +4,7 @@ import type { NodeBuilder, StructNode } from 'three/webgpu'
 
 import { reinterpretType } from '@takram/three-geospatial'
 import type { Node, NodeType } from '../../three-geospatial/webgpu/node'
+import { registerStructDependencies } from '../../three-geospatial/webgpu/FnLayout'
 
 import type {
   AtmosphereParameters,
@@ -83,6 +84,10 @@ export const atmosphereParametersStruct = /*#__PURE__*/ struct(
   atmosphereParametersLayout,
   'AtmosphereParameters'
 )
+
+// LibreCorsa: the nested structs set up with their parents in layout functions (FnLayout.ts)
+registerStructDependencies(densityProfileStruct, [densityProfileLayerStruct])
+registerStructDependencies(atmosphereParametersStruct, [densityProfileStruct])
 
 function densityProfileLayer(
   layer: DensityProfileLayer,
