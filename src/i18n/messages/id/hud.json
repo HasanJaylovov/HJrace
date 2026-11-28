@@ -316,6 +316,10 @@
       "skipTrack": "Lewati lagu",
       "nowPlaying": "{title}, {composer}",
       "enterVr": "Masuk VR",
+      "recentreTilt": "Pusatkan kemiringan",
+      "recentreTiltHint": "Pegang layar seperti saat menyetir, lalu ketuk",
+      "recentred": "Disimpan sebagai posisi lurus",
+      "noTilt": "Tidak ada data kemiringan. Periksa akses gerak",
       "settings": "Pengaturan",
       "mainMenu": "Menu utama"
     },

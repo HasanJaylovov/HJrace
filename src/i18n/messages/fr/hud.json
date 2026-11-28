@@ -316,6 +316,10 @@
       "skipTrack": "Piste suivante",
       "nowPlaying": "{title}, {composer}",
       "enterVr": "Entrer en VR",
+      "recentreTilt": "Recentrer l’inclinaison",
+      "recentreTiltHint": "Tenez l’écran comme en conduisant, puis touchez",
+      "recentred": "Enregistrée comme position tout droit",
+      "noTilt": "Aucune mesure d’inclinaison. Vérifiez l’accès au mouvement",
       "settings": "Paramètres",
       "mainMenu": "Menu principal"
     },

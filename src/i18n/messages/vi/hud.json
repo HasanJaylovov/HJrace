@@ -316,6 +316,10 @@
       "skipTrack": "Qua bài nhạc",
       "nowPlaying": "{title}, {composer}",
       "enterVr": "Vào chế độ VR",
+      "recentreTilt": "Căn giữa độ nghiêng",
+      "recentreTiltHint": "Cầm màn hình như khi lái rồi chạm",
+      "recentred": "Đã lưu làm vị trí lái thẳng",
+      "noTilt": "Không đọc được độ nghiêng. Hãy kiểm tra quyền truy cập cảm biến",
       "settings": "Cài đặt",
       "mainMenu": "Menu chính"
     },

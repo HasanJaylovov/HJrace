@@ -1193,6 +1193,7 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
         openMultiplayer={!inviteUsed && Boolean(inviteRoom) && (props.p2pStatus?.connectedWebRtcPeers ?? 0) === 0}
         onCycleCamera={onCycleCamera}
         covered={props.pauseMenuCovered}
+        onCalibrateTilt={props.touchControls?.tiltSteer ? props.touchControls.onCalibrateTilt : undefined}
       />
     ) : null}
     </HudRunProvider>

@@ -316,6 +316,10 @@
       "skipTrack": "트랙 건너뛰기",
       "nowPlaying": "{title}, {composer}",
       "enterVr": "VR 입장",
+      "recentreTilt": "기울기 중심 재설정",
+      "recentreTiltHint": "주행할 때처럼 화면을 잡고 누르세요",
+      "recentred": "직진 위치로 저장됨",
+      "noTilt": "기울기 값이 없습니다. 모션 접근을 확인하세요",
       "settings": "설정",
       "mainMenu": "메인 메뉴"
     },
