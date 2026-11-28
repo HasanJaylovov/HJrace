@@ -7,7 +7,11 @@ import {
   exp,
   exp2,
   fract,
+  getViewPosition,
   instancedArray,
+  normalize,
+  sample,
+  step,
   log2,
   texture,
   clamp,
@@ -40,11 +44,13 @@ import { traa, type default as TRAANode } from "three/examples/jsm/tsl/display/T
 import { lensflare, type default as LensflareNode } from "three/examples/jsm/tsl/display/LensflareNode.js";
 import { gaussianBlur, type default as GaussianBlurNode } from "three/examples/jsm/tsl/display/GaussianBlurNode.js";
 import { lensDirt } from "three/examples/jsm/tsl/display/lensDirt.js";
+import { ssr, type default as SSRNode } from "three/examples/jsm/tsl/display/SSRNode.js";
 import type { EffectComposer, Pass } from "postprocessing";
 // Types only: the values come in through `opts.look`, so this chunk shares no module with the WebGL bundle at run time
 import type { NodePhysicalSky, PostFx, PostFxView, PostLook } from "../golden-hour-environment";
 import { finiteRgb } from "./sky";
 import { setTargetMrt } from "../compile-queue";
+import { WET_MRT } from "./wet-mrt";
 
 /*
  * The post-processing chain on WebGPU: the WebGL chain (golden-hour-environment.ts createPostFx) rebuilt as one three
@@ -65,6 +71,12 @@ import { setTargetMrt } from "../compile-queue";
  * resolved where MSAA leaves broken dots. GTAO was tried on top (half resolution, 12 samples, filtered by the TRAA)
  * and left out for now: a barely visible darkening of creases, and its cost unclear (the machine was loaded; the GPU
  * timer read far over the frame time with it).
+ *
+ * Ultra's wet reflections (setUltra `ssr`, while setReflective says something on screen mirrors): the wet road and the
+ * circuit's water write their normal, mirror share and roughness into an output of the scene pass (wet-mrt.ts); three's
+ * SSRNode traces from those pixels only (half resolution, one mirror ray, blurred by roughness), and the hits replace
+ * the reflection the material drew (the probe's or the sky's) by the mirror's share. A miss keeps what the material
+ * drew. Composited on the scene's image before the clouds, the haze and the TRAA resolve.
  */
 
 type N = THREE.Node<"vec4">;
@@ -90,6 +102,11 @@ export interface WebGPUPostFx extends PostFx {
   setHdrStage(stage: HdrStage | null): void;
   /** Ultra's extras (TRAA in place of MSAA); off is High's chain */
   setUltra(extras: UltraPost): void;
+  /**
+   * Something on screen mirrors the world (a wet road, the circuit's water): Ultra traces its reflections. Turning it
+   * on rebuilds the chain (the scene pass gains an output); off leaves the chain as it is, the trace skipping dry pixels
+   */
+  setReflective(on: boolean): void;
   /** Whether the main chain's scene pass is multisampled now (cut-outs use alpha to coverage then) */
   readonly multisampled: boolean;
   /** Starts the TRAA history again (a teleport, a reset): the next frame shows no trail from the last */
@@ -117,6 +134,8 @@ interface Chain {
   lens: Array<LensflareNode | GaussianBlurNode>;
   /** Ultra's exposure metering (a compute dispatch per frame), while this chain runs it */
   meter: THREE.ComputeNode | null;
+  /** Ultra's wet reflections, while this chain traces them */
+  ssr: SSRNode | null;
 }
 
 /** Ultra's extras the post chain draws (adaptive-quality.ts RenderPlan `traa`, `exposure`, `lens`) */
@@ -124,7 +143,15 @@ export interface UltraPost {
   traa: boolean;
   exposure: boolean;
   lens: boolean;
+  /** Screen-space reflections in the wet road and the water (WET_SSR) */
+  ssr?: boolean;
 }
+
+/**
+ * Ultra's wet reflections: traced at `scale` of the screen's resolution, `quality` of a step per pixel along the ray,
+ * out to `maxDistanceM` from the reflecting plane, a hit counted within `thicknessM` behind a surface
+ */
+const WET_SSR = { scale: 0.5, quality: 0.4, maxDistanceM: 60, thicknessM: 0.6 } as const;
 
 /**
  * Ultra's auto exposure: the eye adapting to tunnels and shade, never to the time of day. Each frame one GPU thread
@@ -216,7 +243,8 @@ export function createWebGPUPostFx(
   let edgeGlowSinceMs: number | null = null;
   let edgeGlowSteady = false;
   let quality = { samples: opts.multisampling ?? 4, bloom: true, aa: look.postAntiAlias("high", (opts.multisampling ?? 4) > 0, touch) };
-  let ultra: UltraPost = { traa: false, exposure: false, lens: false };
+  let ultra: UltraPost = { traa: false, exposure: false, lens: false, ssr: false };
+  let reflective = false;
   // Auto exposure's state (adapted log2 luminance, the baseline, set yet) and its per-frame values
   const meterState = instancedArray(3, "float");
   const meterDt = uniform(0);
@@ -268,6 +296,8 @@ export function createWebGPUPostFx(
   let views: PostFxView[] | null = null;
   /** Ultra's TRAA on a chain: the main one, while one picture fills the canvas (the side screens' cameras are their own) */
   const traaOn = (chain: Chain) => ultra.traa && chain.main && views === null;
+  /** Ultra's wet reflections on a chain: the main one, one picture, and something on screen mirrors */
+  const ssrOn = (chain: Chain) => Boolean(ultra.ssr) && reflective && chain.main && views === null;
   let hdrStage: HdrStage | null = null;
   /** The physical sky (setClouds) and the stage it hands the main chain now */
   let sky: NodePhysicalSky | null = null;
@@ -333,6 +363,8 @@ export function createWebGPUPostFx(
     chain.lens = [];
     chain.meter?.dispose();
     chain.meter = null;
+    chain.ssr?.dispose();
+    chain.ssr = null;
     chain.scenePass = null;
     chain.bloom = null;
     chain.staged = [];
@@ -343,12 +375,16 @@ export function createWebGPUPostFx(
   const build = (chain: Chain) => {
     disposeParts(chain);
     const useTraa = traaOn(chain);
+    const useSsr = ssrOn(chain);
     // TRAA replaces MSAA: the jittered frames are the samples
     const scenePass = pass(scene, chain.camera, { samples: useTraa ? 0 : quality.samples });
     pinSize(scenePass, chain);
-    if (useTraa) {
-      // The resolve reprojects by the velocity
-      scenePass.setMRT(mrt({ output, velocity }));
+    if (useTraa || useSsr) {
+      // The resolve reprojects by the velocity; the wet reflections trace from what the mirroring surfaces wrote
+      const outputs: Record<string, THREE.Node> = { output };
+      if (useTraa) outputs.velocity = velocity;
+      if (useSsr) outputs[WET_MRT] = vec4(0);
+      scenePass.setMRT(mrt(outputs));
       setTargetMrt(scenePass.renderTarget, scenePass.getMRT());
     }
     // PassNode gives its depth the reversed buffer's float format only once the chain first draws: set now, the
@@ -359,6 +395,49 @@ export function createWebGPUPostFx(
     const sceneColor = scenePass.getTextureNode("output");
     const sceneDepth = scenePass.getTextureNode("depth");
     let hdr: Tex = sceneColor;
+    if (useSsr) {
+      const wetTex = scenePass.getTextureNode(WET_MRT);
+      const view = uniform(chain.camera.matrixWorldInverse);
+      const projInv = uniform(chain.camera.projectionMatrixInverse);
+      // The surface's normal in view space, from its world X and Z (the mirroring surfaces face up). A pixel nothing
+      // mirroring wrote (roughness 0: the pass's default) faces the camera: the trace takes a hit only on a surface
+      // turned to the ray, and the cars, walls and buildings it finds there wrote no normal
+      const viewNormal = (t: THREE.Node<"vec4">) =>
+        t.a
+          .greaterThan(0.0)
+          .select(normalize(view.mul(vec4(t.r, sqrt(max(float(1).sub(t.r.mul(t.r)).sub(t.g.mul(t.g)), 0)), t.g, 0)).xyz), vec3(0, 0, 1)) as unknown as THREE.Node<"vec3">;
+      const normalNode = sample((at: THREE.Node<"vec2">) => viewNormal(wetTex.sample(at) as unknown as THREE.Node<"vec4">));
+      const trace = ssr(sceneColor, sceneDepth, normalNode, {
+        metalnessNode: wetTex.b,
+        roughnessNode: wetTex.a,
+        camera: chain.camera,
+      } as never) as unknown as SSRNode;
+      trace.resolutionScale = WET_SSR.scale;
+      trace.quality.value = WET_SSR.quality;
+      trace.maxDistance.value = WET_SSR.maxDistanceM;
+      trace.thickness.value = WET_SSR.thicknessM;
+      chain.ssr = trace;
+      console.info(`[gpu] wet reflections traced at ${Math.round(WET_SSR.scale * 100)}% resolution`);
+      const hits = texture(trace.getRenderTarget().texture);
+      const reflection = trace.getTextureNode() as unknown as N;
+      const composite = Fn(() => {
+        const wet = vec4(wetTex).toVar();
+        const out = vec4(sceneColor).toVar();
+        If(wet.b.greaterThan(0.0), () => {
+          // The trace dims what it finds by (1 + I.R) / 2 = 1 - (N.I)^2: taken back out, the mirror's own share applied
+          const eye = normalize(getViewPosition(uv(), float(0.5), projInv));
+          const ni = dot(viewNormal(wet), eye);
+          const dim = max(float(1).sub(ni.mul(ni)), 0.05);
+          const hit = step(1e-4, hits.a);
+          out.assign(vec4(mix(out.rgb, reflection.rgb.div(dim), hit.mul(wet.b)), out.a));
+        });
+        return out;
+      })();
+      const staged = convertToTexture(composite) as unknown as Tex & { dispose?: () => void; setSize?: (w: number, h: number) => void };
+      if (staged.setSize) pinSize(staged as { setSize(w: number, h: number): void }, chain);
+      chain.staged.push(staged);
+      hdr = staged;
+    }
     for (const stage of [chain.main ? skyStage : null, hdrStage]) {
       if (!stage) continue;
       const staged = convertToTexture(stage(hdr, sceneDepth, chain.camera)) as unknown as Tex & {
@@ -445,6 +524,7 @@ export function createWebGPUPostFx(
       aaInput: null,
       sizePx: null,
       traa: null,
+      ssr: null,
       lens: [],
       meter: null,
     };
@@ -466,7 +546,7 @@ export function createWebGPUPostFx(
     chain.camera = next;
     if (chain.scenePass) chain.scenePass.camera = next;
     // An HDR stage (and the sky's, on the main screen) was made for its camera
-    if (hdrStage || (chain.main && skyStage)) build(chain);
+    if (hdrStage || (chain.main && skyStage) || chain.ssr) build(chain);
   };
 
   const sizeChainToView = (chain: Chain, view: PostFxView) => {
@@ -547,12 +627,18 @@ export function createWebGPUPostFx(
       meterSnap.value = 1;
     },
     setUltra(extras: UltraPost): void {
-      if (extras.traa === ultra.traa && extras.exposure === ultra.exposure && extras.lens === ultra.lens) return;
+      if (extras.traa === ultra.traa && extras.exposure === ultra.exposure && extras.lens === ultra.lens && Boolean(extras.ssr) === Boolean(ultra.ssr)) return;
       // Metering starts from the image it first sees
       if (extras.exposure && !ultra.exposure) meterSnap.value = 1;
       ultra = { ...extras };
       // Only the main chain runs them (one screen)
       build(main);
+    },
+    setReflective(on: boolean): void {
+      // Once on, kept for the session: a road drying out would rebuild every material's pipelines for nothing
+      if (!on || reflective) return;
+      reflective = true;
+      if (ultra.ssr) build(main);
     },
     get composer() {
       // The loading warm-up draws the scene into this target to build its pipelines (a gentle start only)
@@ -643,14 +729,14 @@ export function createWebGPUPostFx(
         main.sizePx = null;
         setChainCamera(main, baseCamera);
         // One picture again: the main chain takes Ultra's TRAA back
-        if (ultra.traa || ultra.exposure || ultra.lens) build(main);
+        if (ultra.traa || ultra.exposure || ultra.lens || ultra.ssr) build(main);
         sizeScenePasses();
         return;
       }
       const wasOne = views === null;
       views = next;
       // Three screens: the main chain gives up Ultra's TRAA (the side screens' cameras are their own)
-      if (wasOne && (ultra.traa || ultra.exposure || ultra.lens)) build(main);
+      if (wasOne && (ultra.traa || ultra.exposure || ultra.lens || ultra.ssr)) build(main);
       if (main.camera !== next[1].camera) setChainCamera(main, next[1].camera);
       for (const [i, viewIndex] of [[0, 0], [1, 2]] as const) {
         let chain = sides[i];

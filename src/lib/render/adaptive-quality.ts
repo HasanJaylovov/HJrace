@@ -92,6 +92,17 @@ export interface RenderPlan {
   lens?: boolean;
   /** Ultra: the player's headlight as one shaped (IES) beam casting a shadow (webgpu/headlight-beam.ts) */
   beams?: boolean;
+  /**
+   * Ultra: screen-space reflections in the wet road and the circuit's water (webgpu/post.ts WET_SSR), in place of the
+   * probe's view
+   */
+  ssr?: boolean;
+  /** Ultra: rain splashing on the ground round the camera (webgpu/post.ts RAIN_HITS) */
+  splashes?: boolean;
+  /** Ultra: rings and splashes where the cars' wheels run through standing water (webgpu/wet-wakes.ts) */
+  wakes?: boolean;
+  /** Ultra: the circuit's harbour, lakes and ponds as moving water (webgpu/water.ts) */
+  water?: boolean;
   /** Multiplies the device pixel ratio after the preset's own cap */
   renderScale: number;
   /** The live car reflections (the probe); off on Low */
@@ -185,7 +196,7 @@ interface LadderContext {
 }
 
 /** Ultra's extras as rungs: each turns its plan field off (ULTRA_EXTRA_FIELD) */
-export type UltraExtraId = "cascades" | "lamps" | "exposure" | "lens" | "beams";
+export type UltraExtraId = "cascades" | "lamps" | "exposure" | "lens" | "beams" | "ssr" | "splashes" | "wakes" | "water";
 export type RungId = "res85" | "res70" | "reflections" | "msaa" | "shadows" | "sharp" | UltraExtraId;
 
 /** Each Ultra extra's plan field */
@@ -195,6 +206,10 @@ const ULTRA_EXTRA_FIELD: Record<UltraExtraId, UltraExtraId> = {
   exposure: "exposure",
   lens: "lens",
   beams: "beams",
+  ssr: "ssr",
+  splashes: "splashes",
+  wakes: "wakes",
+  water: "water",
 };
 /** Each Ultra extra's name in the address (`?ultra-<name>=off`) */
 export const ULTRA_EXTRA_NAMES: Record<UltraExtraId, string> = {
@@ -203,6 +218,10 @@ export const ULTRA_EXTRA_NAMES: Record<UltraExtraId, string> = {
   exposure: "exposure",
   lens: "lens",
   beams: "beams",
+  ssr: "ssr",
+  splashes: "splashes",
+  wakes: "wakes",
+  water: "water",
 };
 /** What each Ultra extra's rung did, for the report */
 const ULTRA_EXTRA_LABEL: Record<UltraExtraId, string> = {
@@ -211,6 +230,10 @@ const ULTRA_EXTRA_LABEL: Record<UltraExtraId, string> = {
   exposure: "auto exposure off",
   lens: "lens effects off",
   beams: "headlight shadow off",
+  ssr: "wet reflections off",
+  splashes: "rain splashes off",
+  wakes: "puddle wakes off",
+  water: "moving water off",
 };
 const extraRung = (id: UltraExtraId): Rung => ({
   id,
@@ -263,6 +286,10 @@ const RUNG_BY_ID: Record<RungId, Rung> = {
   exposure: extraRung("exposure"),
   lens: extraRung("lens"),
   beams: extraRung("beams"),
+  ssr: extraRung("ssr"),
+  splashes: extraRung("splashes"),
+  wakes: extraRung("wakes"),
+  water: extraRung("water"),
   sharp: {
     id: "sharp",
     label: "Sharp Low off",
@@ -286,7 +313,7 @@ const TOUCH_ORDER: readonly RungId[] = ["reflections", "msaa", "shadows", "res85
  * Ultra's extras, the first rungs Ultra's ladder takes (in this order: the costliest for what it shows first), before
  * any of High's. Each has its id in UltraExtraId, a plan field (ULTRA_EXTRA_FIELD) and a name in the address.
  */
-export const ULTRA_EXTRAS: readonly UltraExtraId[] = ["lens", "beams", "cascades", "lamps", "exposure"];
+export const ULTRA_EXTRAS: readonly UltraExtraId[] = ["lens", "beams", "ssr", "cascades", "splashes", "lamps", "wakes", "water", "exposure"];
 
 const defaultOrder = (opts?: PlanOptions, quality?: GraphicsQuality): readonly RungId[] => {
   const base = opts?.touch ? TOUCH_ORDER : DESKTOP_ORDER;

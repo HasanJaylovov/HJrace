@@ -42,6 +42,7 @@ import { clearSteps, hookStep, perBuild, wrapModel, type LightingModelLike, type
 import { ownTexture } from "./world-patches";
 import { CAVITY_ALBEDO, sdAa, sdCell, sdParallax, sdParallaxDepth, sdSample, type SurfaceNodeArgs } from "./surface-detail";
 import { hash, ripples, valueNoise, type F, type V2, type V3 } from "./world-noise";
+import { wetMrtFor } from "./wet-mrt";
 
 /*
  * The asphalt sheen (asphalt-sheen.ts, "asphalt-sheen-v8") on WebGPU: the rubbered line's darker, smoother band, the
@@ -152,7 +153,7 @@ registerNodePatch("asphalt-sheen", (material, ...args) => {
   const f = (v: Value<number>) => reference("value", "float", v) as unknown as F;
 
   hookStep(material, "setupDiffuseColor", {
-    after: (self) => {
+    after: (self, _result, builder) => {
       const P = positionWorld;
       const maskMin = materialReference("lcMaskMin", "vec2") as unknown as V2;
       const maskSize = materialReference("lcMaskSize", "vec2") as unknown as V2;
@@ -274,6 +275,8 @@ registerNodePatch("asphalt-sheen", (material, ...args) => {
         ripple.assign(ripples(P.xz, f(a.wet.uWetTime), rain, puddleQ).mul(rippleW.mul(rippleFade)));
       });
       state.set(self, { rubber, wetRaw, wet, film, puddle, mirror, rough, skid, aggGrad, ripple } as unknown as AsphaltState);
+      // Ultra's wet reflections: where the road mirrors, and how much (none dry, none on skid marks)
+      self.mrtNode = wetMrtFor(builder, mirror.mul(float(1.0).sub(skid.mul(1.0 - look.skidSpecular))), rough);
     },
   });
 
