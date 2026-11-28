@@ -87,6 +87,33 @@ export const blankTexture = (): THREE.DataTexture => {
   return blank;
 };
 
+/** A blend that leaves the target as it was (source x 0 + destination x 1) */
+const KEEP_TARGET = (() => {
+  const b = new THREE.BlendMode(THREE.CustomBlending);
+  b.blendSrc = THREE.ZeroFactor;
+  b.blendDst = THREE.OneFactor;
+  return b;
+})();
+const keepers = new WeakMap<object, THREE.MRTNode>();
+
+/**
+ * For a see-through effect drawn into a pass with more outputs than its colour (Ultra's MRT: the TRAA's velocity, the
+ * wet reflections' mirror share), an MRT that leaves those outputs as the surfaces behind wrote them. Those outputs
+ * take no blending, so a puff, a glow or a heat haze quad overwrote them over its whole footprint, and the TRAA's
+ * reprojection and the wet reflections showed each one as a rectangle (a hole in the reflections, a smear of history)
+ */
+function keepSideOutputs(current: THREE.MRTNode): THREE.MRTNode {
+  let keep = keepers.get(current);
+  if (!keep) {
+    keep = TSL.mrt({}) as unknown as THREE.MRTNode;
+    for (const name of Object.keys((current as unknown as { outputNodes: Record<string, unknown> }).outputNodes)) {
+      if (name !== "output") keep.setBlendMode(name, KEEP_TARGET);
+    }
+    keepers.set(current, keep);
+  }
+  return keep;
+}
+
 export function nodeMaterial<M extends THREE.NodeMaterial>(material: M, name: string, params: THREE.MaterialParameters): M {
   material.name = name;
   // A ShaderMaterial has no fog unless asked for; a node material has it by default
@@ -99,6 +126,9 @@ export function nodeMaterial<M extends THREE.NodeMaterial>(material: M, name: st
   const setup = material.setup.bind(material);
   material.setup = (builder: THREE.NodeBuilder) => {
     (builder as unknown as { needsPreviousData(): boolean }).needsPreviousData = () => false;
+    // (set per build: with no MRT a material's own `mrtNode` would be all it draws)
+    const current = builder.renderer.getMRT() as THREE.MRTNode | null;
+    material.mrtNode = current && material.transparent ? keepSideOutputs(current) : null;
     if (material.fragmentNode && builder.renderer.getMRT()) {
       material.outputNode = material.fragmentNode;
       material.fragmentNode = null;
