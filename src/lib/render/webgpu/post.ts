@@ -25,7 +25,7 @@ import {
   vec4,
 } from "three/tsl";
 import { bloom, type default as BloomNode } from "three/examples/jsm/tsl/display/BloomNode.js";
-import type { EffectComposer } from "postprocessing";
+import type { EffectComposer, Pass } from "postprocessing";
 // Types only: the values come in through `opts.look`, so this chunk shares no module with the WebGL bundle at run time
 import type { PostFx, PostFxView, PostLook } from "../golden-hour-environment";
 import { finiteRgb } from "./sky";
@@ -233,6 +233,33 @@ export function createWebGPUPostFx(
   const fullViewport = new THREE.Vector4();
   const fullScissor = new THREE.Vector4();
 
+  /**
+   * Passes that read the scene's image right after it is drawn (addScenePass: the windscreen water's frame copy). Run
+   * after the main screen's chain, from its scene pass's target (resolved), as the WebGL composer runs them after its
+   * RenderPass; the main chain only, as on WebGL
+   */
+  const scenePasses: Pass[] = [];
+  const drawingSize = new THREE.Vector2();
+  const sizeScenePasses = () => {
+    renderer.getDrawingBufferSize(drawingSize);
+    // A screen of three gets its own share of the canvas
+    const w = main.sizePx ? main.sizePx.w : drawingSize.x;
+    const h = main.sizePx ? main.sizePx.h : drawingSize.y;
+    for (const p of scenePasses) p.setSize(w, h);
+  };
+  const runScenePasses = () => {
+    const target = main.scenePass?.renderTarget;
+    if (!target || scenePasses.length === 0) return;
+    const prevTarget = renderer.getRenderTarget();
+    try {
+      for (const p of scenePasses) {
+        if (p.enabled) p.render(renderer as unknown as Parameters<Pass["render"]>[0], target as unknown as Parameters<Pass["render"]>[1], null);
+      }
+    } finally {
+      renderer.setRenderTarget(prevTarget);
+    }
+  };
+
   return {
     get composer() {
       // The loading warm-up draws the scene into this target to build its pipelines (a gentle start only)
@@ -244,6 +271,7 @@ export function createWebGPUPostFx(
       if (edgeGlowSinceMs !== null) edgeGlow.value = edgeGlowSteady ? 1 : edgeGlowLevel(performance.now() - edgeGlowSinceMs);
       if (!views) {
         main.pipeline.render();
+        runScenePasses();
         return;
       }
       renderer.getViewport(fullViewport);
@@ -277,6 +305,7 @@ export function createWebGPUPostFx(
         renderer.setScissor(fullScissor);
         renderer.setScissorTest(scissorWas);
       }
+      runScenePasses();
     },
 
     setSize(width: number, height: number): void {
@@ -284,10 +313,12 @@ export function createWebGPUPostFx(
       if (size.x !== width || size.y !== height) renderer.setSize(width, height);
       if (!views) {
         main.sizePx = null;
+        sizeScenePasses();
         return;
       }
       sizeChainToView(main, views[1]);
       sides.forEach((chain, i) => sizeChainToView(chain, views![i === 0 ? 0 : 2]));
+      sizeScenePasses();
     },
 
     setViews(next: [PostFxView, PostFxView, PostFxView] | null): void {
@@ -298,6 +329,7 @@ export function createWebGPUPostFx(
         views = null;
         main.sizePx = null;
         setChainCamera(main, baseCamera);
+        sizeScenePasses();
         return;
       }
       views = next;
@@ -313,6 +345,7 @@ export function createWebGPUPostFx(
         sizeChainToView(chain, next[viewIndex]);
       }
       sizeChainToView(main, next[1]);
+      sizeScenePasses();
     },
 
     setCamera(next: THREE.Camera): void {
@@ -333,8 +366,12 @@ export function createWebGPUPostFx(
       for (const chain of chains()) build(chain);
     },
 
-    // The windscreen water reads the WebGL composer's buffer: not ported yet (it gets its own pass node later)
-    addScenePass(): void {},
+    addScenePass(pass: Pass): void {
+      if (scenePasses.includes(pass)) return;
+      pass.setRenderer(renderer as unknown as Parameters<Pass["setRenderer"]>[0]);
+      scenePasses.push(pass);
+      sizeScenePasses();
+    },
     // The physical sky's clouds are WebGL-only until their port; it will come in through setHdrStage
     setClouds(): void {},
 
@@ -361,6 +398,8 @@ export function createWebGPUPostFx(
     },
 
     dispose(): void {
+      // The passes are their owners' to dispose (as the WebGL composer's scene passes are the session's)
+      scenePasses.length = 0;
       for (const chain of chains()) disposeChain(chain);
       sides = [];
       views = null;
