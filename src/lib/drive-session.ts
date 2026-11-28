@@ -2737,10 +2737,12 @@ export class DriveSession {
         track.samples.map((p) => [p.position.x, p.position.y, p.position.z, p.binormal.x, p.binormal.z, p.width ?? 15]);
       // ...the player's car put at a distance along the lap (a chosen sign in its headlights), the retroreflection's
       // uniforms (its gain tuned live), and the graphics settings changed in place (a switch to Ultra mid-drive)
-      (window as unknown as { __lcTeleport?: unknown }).__lcTeleport = (sM: number) => physics.teleportToDistance(sM, 0);
+      (window as unknown as { __lcTeleport?: unknown }).__lcTeleport = (sM: number, lateralM?: number) => physics.teleportToDistance(sM, 0, lateralM);
       (window as unknown as { __lcRetro?: unknown }).__lcRetro = retroUniforms;
-      (window as unknown as { __lcApplyGraphics?: unknown }).__lcApplyGraphics = (patch: Partial<typeof settings.graphics>) =>
+      (window as unknown as { __lcApplyGraphics?: unknown }).__lcApplyGraphics = (patch: Partial<typeof settings.graphics>) => {
         this.applySettings({ ...settings, graphics: { ...settings.graphics, ...patch } });
+        return settings.graphics.quality;
+      };
     }
 
     const isFreeCamInteractive = () =>
