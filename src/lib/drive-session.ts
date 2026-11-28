@@ -59,6 +59,7 @@ import { applyCircuitNightLights, circuitNightSpec } from "@/lib/render/circuit-
 import { FlashTimer, HeadlightButton } from "@/lib/input/headlight-button";
 import { lightCarByLamps, prepareCarForLamps } from "@/lib/render/car-lamp-light";
 import { createOpponentBeams, MAX_BEAMS, type OpponentBeams } from "@/lib/render/opponent-beams";
+import type { NightLightsGpu } from "@/lib/render/night-lights-gpu";
 import { sameConditions, type SessionConditions } from "@/lib/sim/weather";
 import { SteeringWheelDisplay } from "@/lib/render/steering-display";
 import { PortedWheelDash } from "@/lib/render/ported-wheel-dash";
@@ -173,6 +174,7 @@ import {
   orderForBound,
   planAt,
   presetPlan,
+  type RenderPlan,
   QualityGovernor,
   renderQuality,
   rememberLevel,
@@ -1697,6 +1699,18 @@ export class DriveSession {
     });
     // WebGPU: the sun's shadow has room for Ultra's four cascades (it draws two until the plan asks for them)
     if (webgpuKit) webgpuKit.useSunCascades(env.sunLight, SUN_CASCADE_CAPACITY);
+    // Ultra's night (the plan's `lamps`): the lamps and the other cars' headlights as real, clustered lights. Set up
+    // when the session starts on Ultra and can get dark (the lighting is built into every lit material); the ladder
+    // turns the lights off and the approximations back on, never the lighting itself
+    const nightLights =
+      webgpuKit && presetPlan(settings.graphics.quality, 1).lamps && canSessionGetDark(getTrackEnv().weather.conditions)
+        ? (webgpuKit.installClusteredLighting(renderer), webgpuKit.createNightLights(scene))
+        : null;
+    if (nightLights && new URLSearchParams(window.location.search).has("profile")) {
+      (window as unknown as { __lcNightLights?: NightLightsGpu }).__lcNightLights = nightLights;
+    }
+    /** The plan drawn now (applyGraphics) */
+    let planNow: RenderPlan | null = null;
     // WebGL: the sun's far shadow cascade drawn every other frame while no car is in it (far-cascade-cadence.ts)
     // (`?farcascade=off` draws it every frame, for comparing)
     const farCascade =
@@ -1869,7 +1883,8 @@ export class DriveSession {
       if (!track.nightLighting && !(lampSpec && canSessionGetDark(getTrackEnv().weather.conditions))) return;
       const modelLamps = lampSpec ? applyCircuitNightLights(root, track, lampSpec) : [];
       const mode = lampSpec?.mode ?? "floodlit";
-      venueNight = createVenueNightLighting(root, track, track.nightLighting ?? {}, { mode, modelLamps });
+      venueNight = createVenueNightLighting(root, track, track.nightLighting ?? {}, { mode, modelLamps, poolsSwitchable: nightLights !== null });
+      nightLights?.setLamps(venueNight.lampLights);
       venueNight.setQuality(renderQuality(settings.graphics.quality));
       venueNight.setNight(nightShareOf(getTrackEnv().weather.sun.elevationDeg));
       scene.add(venueNight.group);
@@ -2158,6 +2173,7 @@ export class DriveSession {
       const level = g.autoQuality ? governor.level : 0;
       const plan = level > 0 ? planAt(g.quality, g.renderScale, level, opts) : presetPlan(g.quality, g.renderScale, opts);
       applyGraphicsQuality(renderer, postFx, env, plan);
+      planNow = plan;
       // Ultra draws High's look in the effects that have no Ultra of their own (the tables below have an Ultra entry)
       const drawn = renderQuality(g.quality);
       venueNight?.setQuality(drawn);
@@ -5517,7 +5533,11 @@ export class DriveSession {
         // Every car's beams: the opponent beams, the rain they light (rain-fx.ts) and their lamps in the wet road
         const beamCount = visualFx.collectBeams(beamScratch);
         const opponentBeamCount = beamCount;
-        if (opponentBeams) opponentBeams.update(beamScratch, beamCount, rainCamPos);
+        // Ultra's real lights take over from the map's pools and the merged beams
+        const realLamps = nightLights !== null && planNow?.lamps === true;
+        venueNight?.setLampPools(!realLamps);
+        nightLights?.update(nightShareOf(skyConditions.elevationDeg), beamScratch, beamCount, rainCamPos, realLamps);
+        if (opponentBeams) opponentBeams.update(beamScratch, realLamps ? 0 : beamCount, rainCamPos);
         let wetLampCount = 0;
         if (wetRoadNow) {
           wetLampCount = carHeadlights.wetRoadLamps(wetLampScratch, 0);
@@ -5870,6 +5890,7 @@ export class DriveSession {
       setWetRoadProbe(null, scene.position, 0);
       reflectionProbe.dispose();
       venueNight?.dispose();
+      nightLights?.dispose();
       opponentBeams?.dispose();
       env.dispose();
       rainFx.dispose();

@@ -28,6 +28,9 @@ import type { GpuTimer } from "../gpu-layer";
 // The sun's cascaded shadow with as many cascades as Ultra asks for (three's, vendored)
 import { SunLightNodeN } from "./sun-shadow-node";
 import { useSunCascades } from "./sun-cascades";
+// Ultra's night: clustered lighting, the circuit's lamps and the other cars' beams as real lights
+import { createNightLights, installClusteredLighting } from "./night-lights";
+import type { NightLightsGpu } from "../night-lights-gpu";
 
 export type { HdrStage, WebGPUPostFx } from "./post";
 
@@ -65,6 +68,10 @@ export interface WebGPUKit {
    * before anything lit is built
    */
   useSunCascades(sunLight: THREE.Light, capacity: number): void;
+  /** Ultra's night: clustered lighting on the renderer (before anything lit is built) */
+  installClusteredLighting(renderer: THREE.WebGLRenderer): void;
+  /** Ultra's night: the lamps and the other cars' beams as real lights in `scene` (clustered once installed) */
+  createNightLights(scene: THREE.Scene): NightLightsGpu;
 }
 
 export function loadWebGPUKit(): WebGPUKit {
@@ -81,5 +88,7 @@ export function loadWebGPUKit(): WebGPUKit {
     createPhysicalSky: createWebGPUPhysicalSky,
     sunLightNode: SunLightNodeN,
     useSunCascades,
+    installClusteredLighting,
+    createNightLights: (scene) => createNightLights(scene as unknown as Parameters<typeof createNightLights>[0]),
   };
 }
