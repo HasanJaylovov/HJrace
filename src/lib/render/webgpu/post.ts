@@ -25,6 +25,7 @@ import {
   vec4,
 } from "three/tsl";
 import { bloom, type default as BloomNode } from "three/examples/jsm/tsl/display/BloomNode.js";
+import { fxaa } from "three/examples/jsm/tsl/display/FXAANode.js";
 import type { EffectComposer, Pass } from "postprocessing";
 // Types only: the values come in through `opts.look`, so this chunk shares no module with the WebGL bundle at run time
 import type { PostFx, PostFxView, PostLook } from "../golden-hour-environment";
@@ -38,6 +39,8 @@ import { finiteRgb } from "./sky";
  *   -> bloom on High (three's BloomNode, its input guarded against non-finite pixels)
  *   -> RCAS sharpening (reading the pre-bloom image, as on WebGL) -> AgX at the renderer's exposure
  *   -> the display grade (contrast and saturation in display space, the off-track edge glow) -> sRGB
+ *   -> FXAA where the scene has no MSAA (Low, touch screens; the rules are WebGL's, `look.postAntiAlias`): three's
+ *      FXAA wants the display image, so the graded image goes through a texture of its own first
  * three's own output transform is off: AgX has to come after bloom and before the grade, as on WebGL.
  */
 
@@ -73,6 +76,8 @@ interface Chain {
   bloom: BloomNode | null;
   /** The HDR stage's own texture, if it made one */
   staged: { dispose?: () => void } | null;
+  /** The graded display image FXAA reads, when it runs */
+  aaInput: { dispose?: () => void } | null;
   /** Device-pixel size of a screen of several, or null: the passes follow the canvas */
   sizePx: { w: number; h: number } | null;
 }
@@ -108,7 +113,7 @@ export function createWebGPUPostFx(
   if (new URLSearchParams(window.location.search).has("profile")) (window as unknown as { __lcBloom?: unknown }).__lcBloom = bloomValues;
   let edgeGlowSinceMs: number | null = null;
   let edgeGlowSteady = false;
-  let quality = { samples: opts.multisampling ?? 4, bloom: true };
+  let quality = { samples: opts.multisampling ?? 4, bloom: true, aa: look.postAntiAlias("high", (opts.multisampling ?? 4) > 0, touch) };
   let hdrStage: HdrStage | null = null;
 
   /** FidelityFX RCAS on the HDR image, as RcasEffect (golden-hour-environment.ts): `raw` is the image before bloom */
@@ -164,9 +169,11 @@ export function createWebGPUPostFx(
     chain.scenePass?.dispose();
     chain.bloom?.dispose();
     chain.staged?.dispose?.();
+    chain.aaInput?.dispose?.();
     chain.scenePass = null;
     chain.bloom = null;
     chain.staged = null;
+    chain.aaInput = null;
   };
 
   /** (Re)builds a chain's graph for the quality, camera and HDR stage now; a new sample count needs a new scene target */
@@ -197,12 +204,20 @@ export function createWebGPUPostFx(
     }
     const toned = agxToneMapping(vec4(rcas(hdr, color)).rgb, toneMappingExposure) as unknown as N;
     chain.pipeline.outputColorTransform = false;
-    chain.pipeline.outputNode = vec4((sRGBTransferOETF(grade(toned)) as unknown as N).rgb, 1.0);
+    const display = vec4((sRGBTransferOETF(grade(toned)) as unknown as N).rgb, 1.0);
+    if (quality.aa && quality.samples === 0) {
+      const aaInput = convertToTexture(display) as unknown as Tex & { dispose?: () => void; setSize?: (w: number, h: number) => void };
+      if (aaInput.setSize) pinSize(aaInput as { setSize(w: number, h: number): void }, chain);
+      chain.aaInput = aaInput;
+      chain.pipeline.outputNode = vec4((fxaa(aaInput) as unknown as N).rgb, 1.0);
+    } else {
+      chain.pipeline.outputNode = display;
+    }
     chain.pipeline.needsUpdate = true;
   };
 
   const makeChain = (cam: THREE.Camera): Chain => {
-    const chain: Chain = { camera: cam, pipeline: new THREE.RenderPipeline(renderer), scenePass: null, bloom: null, staged: null, sizePx: null };
+    const chain: Chain = { camera: cam, pipeline: new THREE.RenderPipeline(renderer), scenePass: null, bloom: null, staged: null, aaInput: null, sizePx: null };
     build(chain);
     return chain;
   };
@@ -354,8 +369,8 @@ export function createWebGPUPostFx(
     },
 
     setQuality(q: "low" | "medium" | "high", msaa = true, bloomOn = q === "high" && msaa): void {
-      const next = { samples: !msaa || touch ? 0 : q === "high" ? 4 : q === "medium" ? 2 : 0, bloom: bloomOn && q === "high" };
-      if (next.samples === quality.samples && next.bloom === quality.bloom) return;
+      const next = { samples: look.postSamples(q, msaa, touch), bloom: bloomOn && q === "high", aa: look.postAntiAlias(q, msaa, touch) };
+      if (next.samples === quality.samples && next.bloom === quality.bloom && next.aa === quality.aa) return;
       quality = next;
       for (const chain of chains()) build(chain);
     },
