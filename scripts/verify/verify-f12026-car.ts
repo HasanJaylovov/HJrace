@@ -10,6 +10,7 @@
 import * as THREE from 'three';
 import { getActiveTrackData, RWANDA_DRS_ZONES, RWANDA_SPAWN_GRID } from '../../src/lib/track-data';
 import { Lut } from '../../src/lib/sim/lut';
+import { DEFAULT_SURFACE_TABLE } from '../../src/lib/sim/track-surfaces';
 import { F12026_CAR_CONFIG, type CarPhysicsConfig } from '../../src/lib/sim/f12026-car/F12026CarConfig';
 import {
   createGroundHit,
@@ -159,7 +160,7 @@ const track = getActiveTrackData();
     const edge = p.clone().addScaledVector(s.binormal, s.width / 2 + 4);
     if (colliders.query(edge.x, edge.z, edge.y + 3, hit)) {
       offEdge[hit.surface] = (offEdge[hit.surface] ?? 0) + 1;
-      if (hit.surface === 'runoff' && Math.abs(hit.grip - 0.75) < 1e-6) runoff++;
+      if (hit.surface === 'runoff' && Math.abs(hit.grip - DEFAULT_SURFACE_TABLE.runoff.friction) < 1e-6) runoff++;
     }
   }
   check('Centreline: every sample hits road', misses === 0 && roadHits === track.samples.length, `${roadHits}/${track.samples.length}, max |Δy| ${fmt(maxDy, 3)} m`);
