@@ -138,6 +138,14 @@ const cameraUp = (): N => (cameraWorldMatrix as N).element(1).xyz;
 // ---------------------------------------------------------------------------------------------------------------------
 // Rain streaks (rain-fx.ts VERT / FRAG)
 
+/**
+ * The streaks under Ultra's TRAA (rain-fx.ts setTemporalAA): a streak crosses a pixel in one frame, and the resolve's
+ * history (variance-clipped to a neighbourhood the thin streak barely moves) keeps most of the pixel as it was. Drawn
+ * this much wider and stronger (the opacity capped at 1), they come out about as dense and bright as WebGL High's
+ * (tuned side by side in heavy rain at RISE; wider than this the streaks read as rods)
+ */
+const RAIN_TAA = { width: 2.5, opacity: 4.5 } as const;
+
 function rain(u: FxUniforms, params: THREE.MaterialParameters): THREE.Material {
   const m = nodeMaterial(new THREE.MeshBasicNodeMaterial(), "RAIN_STREAKS", params);
   const uTime = ref(u, "uTime", "float");
@@ -154,6 +162,7 @@ function rain(u: FxUniforms, params: THREE.MaterialParameters): THREE.Material {
   const uSunColor = ref(u, "uSunColor", "color");
   const uBeamScale = ref(u, "uBeamScale", "float");
   const uOpacity = ref(u, "uOpacity", "float");
+  const uTaa = ref(u, "uTaa", "float");
   const uCockpitEnabled = ref(u, "uCockpitEnabled", "float");
   const uCockpitInv = ref(u, "uCockpitInvMatrix", "mat4");
   const uCockpitMin = ref(u, "uCockpitMin", "vec3");
@@ -258,7 +267,9 @@ function rain(u: FxUniforms, params: THREE.MaterialParameters): THREE.Material {
         // A drop is about 1.5 mm across; drawn no thinner than about a pixel (far ones a little more), fainter to match
         const halfTrue = float(0.0008);
         const halfWidth = max(halfTrue, dist.mul(uPixelAngle).mul(select(far, float(0.9), float(0.6)))).toVar();
-        out.assign(p.add(side.mul(positionGeometry.x.mul(halfWidth))));
+        // Under the TRAA a little wider (RAIN_TAA): the faintness the width brings is still the unwidened one's
+        const drawnWidth = max(halfTrue, halfWidth.mul(uTaa.mul(RAIN_TAA.width - 1).add(1)));
+        out.assign(p.add(side.mul(positionGeometry.x.mul(drawnWidth))));
         vQuad.assign(positionGeometry.xy);
         const fade = smoothstep(0.6, 2.0, dist)
           .mul(float(1.0).sub(smoothstep(reach.mul(0.7), reach, dist)))
@@ -279,7 +290,7 @@ function rain(u: FxUniforms, params: THREE.MaterialParameters): THREE.Material {
   const across = exp(vQuad.x.mul(vQuad.x).mul(-3.5));
   const along = smoothstep(0.0, 0.12, vQuad.y).mul(float(1.0).sub(smoothstep(0.25, 1.0, vQuad.y).mul(0.65)));
   m.colorNode = vColor;
-  m.opacityNode = uOpacity.mul(vAlpha).mul(across).mul(along);
+  m.opacityNode = min(uOpacity.mul(uTaa.mul(RAIN_TAA.opacity - 1).add(1)), 1.0).mul(vAlpha).mul(across).mul(along);
   m.alphaTest = 0.003;
   return m;
 }

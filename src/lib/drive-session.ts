@@ -2375,6 +2375,7 @@ export class DriveSession {
       // Scanned surface detail: none on Low, parallax on Ultra while the governor keeps it at High
       setSurfaceDetailQuality(plan.quality === "high" && g.quality === "ultra" ? "ultra" : plan.quality, onWebGPU);
       rainFx.setQuality(g.quality, plan.renderScale);
+      rainFx.setTemporalAA(webgpuKit !== null && plan.traa === true);
       headlightCones.setQuality(drawn);
       // Phones keep Low's drop count and water map whatever the preset
       windscreenWater.setQuality(touchGraphics ? "low" : g.quality);
