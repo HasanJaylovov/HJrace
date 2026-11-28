@@ -7,6 +7,9 @@ import type * as THREE from "three";
 import type { NodeSkyKit, PostLook } from "../golden-hour-environment";
 import { createWebGPUPostFx, type WebGPUPostFx } from "./post";
 import { nodeSky } from "./sky";
+// Registers the reflecting mirror glass's node patch, and builds the HUD mirror's composite
+import { virtualMirror } from "./mirrors";
+import type { VirtualMirrorGpu } from "../virtual-mirror";
 
 export type { HdrStage, WebGPUPostFx } from "./post";
 
@@ -21,6 +24,8 @@ export interface WebGPUKit {
   ): WebGPUPostFx;
   /** The classic sky and its environment bake (createGoldenHourEnvironment's `nodeSky`) */
   readonly nodeSky: NodeSkyKit;
+  /** The HUD mirror's on-screen composite (virtual-mirror.ts) */
+  readonly virtualMirror: VirtualMirrorGpu;
 }
 
 export function loadWebGPUKit(): WebGPUKit {
@@ -29,5 +34,6 @@ export function loadWebGPUKit(): WebGPUKit {
     createPostFx: (renderer, scene, camera, opts) =>
       createWebGPUPostFx(renderer, scene as unknown as Parameters<typeof createWebGPUPostFx>[1], camera as unknown as Parameters<typeof createWebGPUPostFx>[2], opts),
     nodeSky,
+    virtualMirror,
   };
 }

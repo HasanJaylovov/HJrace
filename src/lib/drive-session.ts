@@ -1695,7 +1695,7 @@ export class DriveSession {
     };
     reflectionProbe.setSky(env.probeSky);
     // Top-centre virtual rear-view mirror for the views without wing mirrors in shot
-    const virtualMirror = new VirtualMirror(renderer, scene);
+    const virtualMirror = new VirtualMirror(renderer, scene, webgpuKit?.virtualMirror);
     let virtualMirrorShown = false;
 
     // Three screens (Settings > Display > Screens): each screen draws its own view (TripleViewRig), turned and framed
@@ -3166,6 +3166,8 @@ export class DriveSession {
     // Cockpit extras, created once the LC26 model has loaded: the wheel's LCD and the live wing mirrors
     let wheelDisplay: SteeringWheelDisplay | null = null;
     let wingMirrors: WingMirrors | null = null;
+    /** WebGPU: the target the main view draws the scene into, for the mirrors' pipeline precompile */
+    const mirrorScreenTarget = prepared ? () => postFx.composer.inputBuffer as THREE.RenderTarget | null : undefined;
     /** The LC26 body the wheel display and mirrors above were built for */
     let lc26ExtrasFor: THREE.Object3D | null = null;
     /** The ported body (`PORTED_BODY`) whose mirrors.ini mirrors were looked for: a livery can bring another body */
@@ -4898,7 +4900,7 @@ export class DriveSession {
           lc26ExtrasFor = lc26Body;
           const steerBase = lc26Body.getObjectByName("STEER_BASE");
           if (steerBase) wheelDisplay = new SteeringWheelDisplay(steerBase);
-          wingMirrors = new WingMirrors(renderer, scene, lc26Body);
+          wingMirrors = new WingMirrors(renderer, scene, lc26Body, { screenTarget: mirrorScreenTarget });
         }
         // Probe ported wheel and GT3 cockpit dashes as soon as the GLB attaches (anchors become non-null on load),
         // rather than waiting up to 30 frames with an uninitialized grey screen
@@ -4915,6 +4917,7 @@ export class DriveSession {
                 materials: [],
                 eyeInModel: anchors.cockpit.pos,
                 glassPatches,
+                screenTarget: mirrorScreenTarget,
               });
             }
           }
@@ -4937,6 +4940,7 @@ export class DriveSession {
                 reflecting: glass,
                 hide: carRig.root,
                 outside: true,
+                screenTarget: mirrorScreenTarget,
               });
             }
           }
@@ -5537,14 +5541,14 @@ export class DriveSession {
         // draws under about 45 fps (the 30 fps cap included), so they never drop below about 25 Hz. Low's every fourth
         // frame showed a 7-10 Hz mirror on a 30-40 fps machine (#186)
         const mirrorRefresh = mirrorClock.tick(drawIntervalMs);
-        virtualMirror.update(mirrorRefresh, vmOn && !bare, carRig.chassisGroup, carRig.root);
+        virtualMirror.update(mirrorRefresh, vmOn && !offscreenBare, carRig.chassisGroup, carRig.root);
         if (vmOn !== virtualMirrorShown) {
           virtualMirrorShown = vmOn;
           setVirtualMirrorOn(vmOn);
         }
         // Single 256x128 rear-view pass for the car's own mirrors and dash monitor across cabin views (#204), in a headset
         // too, where they are the only rear view
-        wingMirrors?.update(mirrorRefresh, !bare && carMirrorsInShot && !podium.playing, carRig.chassisGroup);
+        wingMirrors?.update(mirrorRefresh, !offscreenBare && carMirrorsInShot && !podium.playing, carRig.chassisGroup);
         if (inVr) {
           // The head's pose on top of the driver's eye point; the HUD panel shows what the page's HUD would
           const panel = headsetPanel({ inMenu, paused: this.snapshot.paused, seatPanel: this.snapshot.seatPanel });

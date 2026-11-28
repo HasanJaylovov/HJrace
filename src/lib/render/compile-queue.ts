@@ -1,0 +1,86 @@
+import type * as THREE from "three";
+
+/**
+ * Pipeline precompiles on the WebGPU renderer, one at a time. three r187's compileAsync keeps one precompile state per
+ * renderer: two of them must not overlap, and a frame drawn while one waits on its pipelines can pick that state up.
+ * So every WebGPU precompile goes through `precompile` here, and the session's frame loop skips drawing while
+ * `compileBusy` says one runs (the simulation, input and sound go on; the picture holds). A compile that takes longer
+ * than `HOLD_MAX_MS` no longer holds the picture (a lost device never finishes one). WebGL never uses this: its
+ * compile is synchronous.
+ */
+const HOLD_MAX_MS = 8000;
+
+interface QueueState {
+  tail: Promise<void>;
+  /** When the running job started (performance.now()), or null when none runs */
+  runningSinceMs: number | null;
+}
+
+const queues = new WeakMap<object, QueueState>();
+
+function stateOf(renderer: object): QueueState {
+  let state = queues.get(renderer);
+  if (!state) queues.set(renderer, (state = { tail: Promise.resolve(), runningSinceMs: null }));
+  return state;
+}
+
+/** Runs `job` after every job queued before it on `renderer`; its result (or its failure) comes back to the caller */
+export function queueCompile<T>(renderer: object, job: () => Promise<T>): Promise<T> {
+  const state = stateOf(renderer);
+  const run = state.tail.then(async () => {
+    state.runningSinceMs = performance.now();
+    try {
+      return await job();
+    } finally {
+      state.runningSinceMs = null;
+    }
+  });
+  // The next job waits for this one whether it worked or not
+  state.tail = run.then(
+    () => undefined,
+    () => undefined
+  );
+  return run;
+}
+
+/** Whether a queued precompile is running on `renderer` now (and has not outlasted the hold) */
+export function compileBusy(renderer: object): boolean {
+  const since = queues.get(renderer)?.runningSinceMs ?? null;
+  return since !== null && performance.now() - since < HOLD_MAX_MS;
+}
+
+/**
+ * Queues the pipelines `camera` draws `scene` with into `target` (null: the canvas), every shown object whatever the
+ * camera's frustum (three's compileAsync culls like a draw does). Pipelines are keyed on the target's formats and
+ * sample count, so compile once per kind of target that draws the scene. `prepare`/`restore` run around the call:
+ * three takes the render list and the bound target synchronously when the call starts, so whatever they hide or
+ * change only has to hold for the call itself.
+ */
+export function precompile(
+  renderer: THREE.WebGLRenderer,
+  scene: THREE.Object3D,
+  camera: THREE.Camera,
+  target: THREE.RenderTarget | null,
+  hooks?: { prepare?: () => void; restore?: () => void }
+): Promise<void> {
+  return queueCompile(renderer, async () => {
+    const culled: THREE.Object3D[] = [];
+    const prevTarget = renderer.getRenderTarget();
+    let compiled: Promise<unknown>;
+    try {
+      hooks?.prepare?.();
+      scene.traverseVisible((o) => {
+        if (!o.frustumCulled) return;
+        o.frustumCulled = false;
+        culled.push(o);
+      });
+      renderer.setRenderTarget(target as THREE.WebGLRenderTarget | null);
+      compiled = renderer.compileAsync(scene, camera);
+    } finally {
+      renderer.setRenderTarget(prevTarget);
+      for (const o of culled) o.frustumCulled = true;
+      hooks?.restore?.();
+    }
+    await compiled;
+  });
+}
