@@ -6,6 +6,7 @@ import {
   cameraViewMatrix,
   clamp,
   cross,
+  cubeTexture,
   dFdx,
   dFdy,
   diffuseColor,
@@ -33,6 +34,7 @@ import {
   sqrt,
   step,
   texture,
+  uniform,
   vec2,
   vec3,
   vec4,
@@ -51,8 +53,9 @@ import { wetMrtFor } from "./wet-mrt";
  * the wet road. The constants and the shared `{ value }` objects come from the GLSL module through applyNodePatch, so
  * the two paths read the same numbers. Adapted from adamikoo's PR #212 (its noise helpers and node layout).
  *
- * Not ported: the reflection probe's view in the wet road (the probe does not run on WebGPU yet); the sky's
- * environment map is reflected instead, as on WebGL without a probe.
+ * The wet road reflects the cars' reflection probe (car-reflection-probe.ts, prefiltered by three/webgpu's PMREM into a
+ * mipmapped cube) as the GLSL does; with no probe yet (or reflections off), the sky's environment map. Ultra's traced
+ * reflections (post.ts WET_SSR) replace it where they hit.
  */
 
 type Value<T> = { value: T };
@@ -65,6 +68,8 @@ export interface AsphaltNodeArgs {
   wakes: { uWakes: Value<THREE.Vector4[]>; uWakeTime: Value<number>; uWakeOn: Value<number>; slots: number; lifeS: number };
   wet: { uWetness: Value<number>; uLineWetness: Value<number>; uRainIntensity: Value<number>; uWetTime: Value<number> };
   water: { uWaterLevel: Value<number>; uLineWaterLevel: Value<number> };
+  /** The cars' reflection probe (asphalt-sheen.ts setWetRoadProbe): its map, null until it has filmed a turn */
+  probe: { uWetProbe: Value<THREE.Texture | null>; uWetProbeOn: Value<number>; uWetProbePos: Value<THREE.Vector3>; uWetProbeIntensity: Value<number>; radiusM: number };
   lamps: { uWetLampPos: Value<THREE.Vector4[]>; uWetLampColor: Value<THREE.Vector3[]>; uWetLampDir: Value<THREE.Vector4[]>; uWetLampCount: Value<number> };
   state: {
     uStateOn: Value<number>;
@@ -111,9 +116,41 @@ interface AsphaltState {
 
 const state = perBuild<AsphaltState>();
 
+/** A black 1x1 cube with all six faces: what the probe's node binds until the probe has filmed a turn */
+let blankCube: THREE.CubeTexture | null = null;
+function blankProbe(): THREE.CubeTexture {
+  if (!blankCube) {
+    const face = () => {
+      const t = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
+      t.needsUpdate = true;
+      return t;
+    };
+    blankCube = new THREE.CubeTexture([face(), face(), face(), face(), face(), face()]);
+    blankCube.needsUpdate = true;
+  }
+  return blankCube;
+}
+
+/**
+ * The probe's map as the GLSL samples it (textureLod at roughness's mip): a cube node whose texture follows the
+ * probe's (a blank cube until there is one), and the mip count with it
+ */
+function probeSampler(p: AsphaltNodeArgs["probe"]): { cube: THREE.Node; maxLod: F } {
+  const blank = blankProbe();
+  const current = () => (p.uWetProbe.value as (THREE.Texture & { mipmaps?: unknown[] }) | null) ?? null;
+  const cube = (cubeTexture(blank) as unknown as THREE.Node & { onRenderUpdate(fn: () => unknown): THREE.Node }).onRenderUpdate(
+    () => current() ?? blank
+  );
+  const maxLod = (uniform(0) as unknown as { onRenderUpdate(fn: () => number): F }).onRenderUpdate(() =>
+    Math.max(0, (current()?.mipmaps?.length ?? 1) - 1)
+  );
+  return { cube, maxLod };
+}
+
 registerNodePatch("asphalt-sheen", (material, ...args) => {
   const a = args[0] as AsphaltNodeArgs;
   const { look } = a;
+  const probe = probeSampler(a.probe);
   const m = material as THREE.Material & Record<string, unknown>;
   // applyAsphaltSheen replaces the material's shader hook: so does this
   clearSteps(material);
@@ -302,8 +339,30 @@ registerNodePatch("asphalt-sheen", (material, ...args) => {
       const lm = model as LightingModelLike | null;
       if (!lm) return model;
       wrapModel(lm, "indirect", (base, builder) => {
-        base(builder);
         const s = state.get(self);
+        if (s) {
+          // The wet road reflects the world round the car (the probe's view) instead of the sky alone. A sphere round
+          // the probe stands in for the stands and walls, so what this point reflects is looked up where its ray would
+          // meet them; past it, the probe's view of the distance and the sky is everyone's (asphalt-sheen.ts)
+          const ctx = builder.context as unknown as { radiance: V3 };
+          If(s.mirror.greaterThan(0.0).and(f(a.probe.uWetProbeOn).greaterThan(0.5)), () => {
+            const V = normalize(cameraPosition.sub(positionWorld));
+            const N = normalWorld.toVar();
+            const R0 = V.negate().reflect(N);
+            const R = vec3(R0.x, max(R0.y, 0.0), R0.z).toVar();
+            const P = positionWorld.sub(reference("value", "vec3", a.probe.uWetProbePos)).toVar();
+            const B = dot(P, R);
+            const C = dot(P, P).sub(a.probe.radiusM * a.probe.radiusM);
+            const dir0 = C.lessThan(0.0).select(P.add(R.mul(sqrt(max(B.mul(B).sub(C), 0.0)).sub(B))), R);
+            const rgh = roughness as unknown as F;
+            const r4 = rgh.mul(rgh).mul(rgh).mul(rgh);
+            const dir = mix(normalize(dir0), N, r4);
+            const level = probe.maxLod.mul(clamp(rgh, 0.0, 1.0)).mul(float(2.0).sub(clamp(rgh, 0.0, 1.0)));
+            const seen = (probe.cube as unknown as { sample(d: V3): { level(l: F): THREE.Node<"vec4"> & { rgb: V3 } } }).sample(dir).level(level).rgb;
+            ctx.radiance.assign(mix(ctx.radiance, seen.mul(f(a.probe.uWetProbeIntensity)), s.mirror));
+          });
+        }
+        base(builder);
         if (!s) return;
         // Rubber on the road takes the sky's reflection away too: from grazing views a mark is mostly a duller road
         const refl = (builder.context as unknown as { reflectedLight: ReflectedLight }).reflectedLight;

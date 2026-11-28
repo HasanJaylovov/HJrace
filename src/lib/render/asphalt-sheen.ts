@@ -525,6 +525,7 @@ export function applyAsphaltSheen(material: THREE.MeshStandardMaterial, mask: Ra
     wet: wetUniforms,
     water: waterUniforms,
     lamps: wetLampUniforms,
+    probe: { ...probeUniforms, radiusM: WET_PROBE_RADIUS_M },
     state: stateMapUniforms,
     wakes: { ...wakeUniforms, slots: WAKE_SLOTS, lifeS: WAKE_LIFE_S },
     surface: surfaceNodeArgs("asphalt"),
