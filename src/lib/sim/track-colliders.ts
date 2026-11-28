@@ -7,6 +7,8 @@ import {
   TrackWallQuery,
   type PitLaneWallMask,
   type RoadFacing,
+  type WallQuery,
+  WALL_SEGMENT_STRIDE,
   type TrackColliderBuffers,
   type TrackWallBuffers,
 } from './f12026-car/TrackColliderQuery';
@@ -423,11 +425,12 @@ const PIT_ROAD_EDGE_M = 8.0;
 const PIT_ROAD_COL_M = 0.5;
 const PIT_ROAD_ROW_M = 1.0;
 /**
- * The pit road stops this far short of the lap's road edge, and leaves the lap's road physics (`road`) as it is within
- * `PIT_ROAD_LAP_ROAD_M` of it: the lap's own road, and what counts as on it, are the circuit's (m)
+ * The pit road stops `PIT_ROAD_LAP_CLEAR_M` short of the lap's road edge, and within `PIT_ROAD_LAP_REACH_M` of it lies
+ * only behind a wall: a car on the lap, two wheels off its edge, never touches it, so the grip and the ground it finds
+ * there are the circuit's as before, and what counts as on the track too (m)
  */
 const PIT_ROAD_LAP_CLEAR_M = 0.3;
-const PIT_ROAD_LAP_ROAD_M = 3.0;
+const PIT_ROAD_LAP_REACH_M = 3.0;
 /** A drawn face is the pit road's when it lies this far under to this far over the ground or the lane's own height (m) */
 const PIT_ROAD_BELOW_M = 0.8;
 const PIT_ROAD_ABOVE_M = 0.6;
@@ -566,8 +569,8 @@ function drawnPitFaces(
  * drawn model within `PIT_ROAD_BELOW_M` under to `PIT_ROAD_ABOVE_M` over the ground or the lane's own height; the
  * ground's where nothing is drawn). Out from the centre each side it follows the drawn road to `PIT_ROAD_EDGE_M`, and
  * on the box side past the boxes (`pitReach`), ending at the first step of `PIT_ROAD_STEP_M` (a curb, a wall's foot);
- * it never reaches the lap's road (`PIT_ROAD_LAP_CLEAR_M` short of its edge, and its road physics near it) or lies over a
- * kerb or gravel. It is pit
+ * it never reaches the lap (`PIT_ROAD_LAP_CLEAR_M` short of its road's edge, and `PIT_ROAD_LAP_REACH_M` short of it
+ * unless a wall stands between) or lies over a kerb or gravel. It is pit
  * lane (`Track_Surface_Pitlane_Road`) out to `PIT_ROAD_SIDE_M` and past the boxes, and past that wherever the bands
  * called it run-off or road; where they called it grass it stays grass (`Track_Surface_Pitlane_Verge`). Both override
  * the bands (`overrideGround`): the contact is theirs whether the bands lie over or under them.
@@ -576,7 +579,18 @@ function buildPitRoad(
   root: THREE.Object3D,
   ground: TrackColliderQuery,
   pitLane: PitGroundLane | null | undefined,
-  track?: { projectWorldToTrack(x: number, z: number, hintS?: number): { s: number; lateralOffset: number; sample: { width: number } } }
+  track?: {
+    projectWorldToTrack(
+      x: number,
+      z: number,
+      hintS?: number
+    ): {
+      s: number;
+      lateralOffset: number;
+      sample: { width: number; position: { x: number; z: number }; binormal: { x: number; z: number } };
+    };
+  },
+  walls?: WallQuery
 ): THREE.Mesh[] {
   if (!pitLane || pitLane.px.length < 2) return [];
   const { px, py, pz, cum, leaveM, rejoinM } = pitLane;
@@ -656,13 +670,43 @@ function buildPitRoad(
   const drawn = drawnPitFaces(root, near, { x0: x0 - 1, x1: x1 + 1, z0: z0 - 1, z1: z1 + 1 });
 
   let hintS: number | undefined;
-  let lapPast = Infinity;
+  const nearBuf = new Int32Array(512);
+  const cross = (ux: number, uz: number, vx: number, vz: number) => ux * vz - uz * vx;
+  /** Whether a wall stands between (x, z) and the lap's road edge at `edgeX`, `edgeZ` */
+  const walledOff = (x: number, z: number, edgeX: number, edgeZ: number): boolean => {
+    if (!walls) return false;
+    const r = Math.hypot(edgeX - x, edgeZ - z) / 2 + 0.5;
+    const n = walls.near((x + edgeX) / 2, (z + edgeZ) / 2, r, nearBuf);
+    const segs = walls.segments;
+    const rx = edgeX - x;
+    const rz = edgeZ - z;
+    for (let k = 0; k < n; k++) {
+      const o = nearBuf[k] * WALL_SEGMENT_STRIDE;
+      const sx = segs[o + 2] - segs[o];
+      const sz = segs[o + 3] - segs[o + 1];
+      const den = cross(rx, rz, sx, sz);
+      if (Math.abs(den) <= 1e-9) continue;
+      const qx = segs[o] - x;
+      const qz = segs[o + 1] - z;
+      const t = cross(qx, qz, sx, sz) / den;
+      const u = cross(qx, qz, rx, rz) / den;
+      if (t >= 0 && t <= 1 && u >= 0 && u <= 1) return true;
+    }
+    return false;
+  };
+  /** Whether (x, z) is the lap's: on its road, or near enough to its edge to be reached from it */
   const onLap = (x: number, z: number): boolean => {
     if (!track) return false;
     const p = track.projectWorldToTrack(x, z, hintS);
     hintS = p.s;
-    lapPast = Math.abs(p.lateralOffset) - p.sample.width / 2;
-    return lapPast < PIT_ROAD_LAP_CLEAR_M;
+    const half = p.sample.width / 2;
+    const past = Math.abs(p.lateralOffset) - half;
+    if (past < PIT_ROAD_LAP_CLEAR_M) return true;
+    if (past >= PIT_ROAD_LAP_REACH_M) return false;
+    const b = p.sample.binormal;
+    const bl = Math.hypot(b.x, b.z) || 1;
+    const sgn = Math.sign(p.lateralOffset) || 1;
+    return !walledOff(x, z, p.sample.position.x + (b.x / bl) * sgn * half, p.sample.position.z + (b.z / bl) * sgn * half);
   };
   const nL = Math.ceil(Math.max(...reachL) / PIT_ROAD_COL_M);
   const nR = Math.ceil(Math.max(...reachR) / PIT_ROAD_COL_M);
@@ -691,10 +735,7 @@ function buildPitRoad(
         }
         const refY = Number.isFinite(prevH) ? prevH : cy[k];
         const grounded = ground.query(x, z, Math.max(refY, cy[k]) + 2.5, hit) && hit.height >= refY - PIT_VOID_DROP_M;
-        if (
-          grounded &&
-          (hit.surface === 'kerb' || hit.surface === 'sausage' || hit.surface === 'gravel' || (hit.surface === 'road' && lapPast < PIT_ROAD_LAP_ROAD_M))
-        ) {
+        if (grounded && (hit.surface === 'kerb' || hit.surface === 'sausage' || hit.surface === 'gravel')) {
           prevH = NaN;
           continue;
         }
@@ -781,11 +822,18 @@ export function trackColliders(root: THREE.Object3D): TrackColliders {
           prepare: (r) => applyDrawnSurfaceRules(r, track, mesh?.roadMaterials, undefined, getActiveSurfaceTable()),
         })
       : null;
-    let pitEdges: THREE.Mesh | null = null;
+    const buildWalls = (edges: THREE.Mesh | null) => {
+      if (edges) root.add(edges);
+      const built = TrackWallQuery.fromTrackRoot(root, mesh?.barrierMeshes, roadFacing, pitLaneWallExcluder(track.pitLane));
+      if (edges) root.remove(edges);
+      return built;
+    };
+    let walls: TrackWallQuery;
     if (ground && track.pitLane) {
       const { bridge, edges } = buildPitLaneGround(ground, track.pitLane, track);
-      const road = buildPitRoad(root, ground, track.pitLane, track);
-      pitEdges = edges;
+      walls = buildWalls(edges);
+      // The pit road knows the walls, to lie near the lap only behind one
+      const road = buildPitRoad(root, ground, track.pitLane, track, walls);
       const added = [bridge, ...road].filter((m): m is THREE.Mesh => m !== null);
       if (added.length) {
         root.add(...added);
@@ -796,10 +844,9 @@ export function trackColliders(root: THREE.Object3D): TrackColliders {
         });
         root.remove(...added);
       }
+    } else {
+      walls = buildWalls(null);
     }
-    if (pitEdges) root.add(pitEdges);
-    const walls = TrackWallQuery.fromTrackRoot(root, mesh?.barrierMeshes, roadFacing, pitLaneWallExcluder(track.pitLane));
-    if (pitEdges) root.remove(pitEdges);
     colliders = { ground, walls, conformSurfaces };
     cache.set(root, colliders);
   }
