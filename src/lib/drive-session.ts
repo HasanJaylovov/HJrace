@@ -5862,7 +5862,7 @@ export class DriveSession {
         const rainLight: RainLight = {
           beams: rainBeams,
           beamCount: rainBeamCount,
-          lamp: venueNight?.mode === "lamps" ? venueNight.lightAt(rainCamPos.x, rainCamPos.z, rainLamp) : null,
+          lamp: venueNight?.mode === "lamps" ? venueNight.lightAt(rainCamPos.x, rainCamPos.z, rainLamp, true) : null,
           sunDir: env.sunDirection,
           sunShare: THREE.MathUtils.clamp(skyConditions.elevationDeg / 10, 0, 1) * (1 - wx.cloudCover) * (1 - 0.7 * wx.rainIntensity),
         };
