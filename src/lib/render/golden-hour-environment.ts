@@ -29,6 +29,7 @@ import { pixelRatioCap, type RenderPlan } from "./adaptive-quality";
 import { isWebGPURenderer } from "./webgpu-renderer";
 import { GRADE_LUT_DELTA_SCALE, GRADE_LUT_SIZE, GRADE_LUT_ZERO, idleGradeLut } from "./grade-lut";
 import { ScreenAoPass } from "./screen-ao";
+import { PCF_SHADOW_RADIUS, SOFT_SHADOW_RADIUS, installSoftSunShadows } from "./soft-sun-shadow";
 import { aoDebug } from "./lighting-look";
 import type { AerialPerspectiveEffect } from "@takram/three-atmosphere";
 import type { CloudsEffect } from "@takram/three-clouds";
@@ -379,6 +380,8 @@ export function applyGraphicsQuality(renderer: THREE.WebGLRenderer, postFx: Post
   // Half the texels per side: three resizes the shadow map in place, with no shader change
   const shadowSize = plan.shadows === "half" ? SHADOW_MAP_SIZE / 2 : SHADOW_MAP_SIZE;
   env.sunLight.shadow.mapSize.set(shadowSize, shadowSize);
+  // High's distance-softened edge (soft-sun-shadow.ts): the radius carries the mode, no shader change
+  env.sunLight.shadow.radius = plan.softShadows ? SOFT_SHADOW_RADIUS : PCF_SHADOW_RADIUS;
   env.setLongShadows(Boolean(plan.cascades));
   postFx.setQuality(quality, plan.msaa, plan.bloom);
   postFx.setAo?.(Boolean(plan.ao), quality === "high");
@@ -440,6 +443,7 @@ export function configureRenderer(renderer: THREE.WebGLRenderer): void {
   renderer.shadowMap.enabled = true;
   // PCFSoftShadowMap was removed in three r186; PCF + shadow.radius replaces it.
   renderer.shadowMap.type = THREE.PCFShadowMap;
+  installSoftSunShadows();
   renderer.outputColorSpace = THREE.SRGBColorSpace;
 }
 
@@ -899,7 +903,7 @@ export function createGoldenHourEnvironment(
 
   sunLight.shadow.bias = -0.0004;
   sunLight.shadow.normalBias = 0.04;
-  sunLight.shadow.radius = 2.5;
+  sunLight.shadow.radius = PCF_SHADOW_RADIUS;
 
   sunLight.position.copy(sunDirection).multiplyScalar(SUN_DISTANCE_M);
   scene.add(sunLight);

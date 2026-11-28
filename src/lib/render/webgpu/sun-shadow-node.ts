@@ -23,7 +23,29 @@ import {
   type Light,
   type RenderTarget,
 } from "three/webgpu";
-import { Fn, If, cameraViewMatrix, float, lightPosition, mix, normalWorld, positionView, reference, renderGroup, shadowPositionWorld, smoothstep, texture, uniform, vec4 } from "three/tsl";
+import {
+  Fn,
+  If,
+  cameraViewMatrix,
+  clamp,
+  float,
+  interleavedGradientNoise,
+  lightPosition,
+  mix,
+  normalWorld,
+  positionView,
+  reference,
+  renderGroup,
+  screenCoordinate,
+  shadowPositionWorld,
+  smoothstep,
+  texture,
+  uniform,
+  vec2,
+  vec4,
+  vogelDiskSample,
+} from "three/tsl";
+import { SOFT_SHADOW } from "../lighting-look";
 import type { Matrix4, Vector4 } from "three";
 
 type AnyNode = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -97,6 +119,9 @@ class SunShadowNodeN extends ShadowNode {
     const shadowPosition = vec4((shadowPositionWorld as AnyNode).add((normalWorld as AnyNode).mul(normalBias)), 1).toVar();
     const viewDepth = (positionView as AnyNode).z.negate().toVar();
     const shadowValue = float(1).toVar("shadowValue");
+    const radiusNode = reference("radius", "float", this._filterShadow).setGroup(renderGroup);
+    const mapSizeNode = reference("mapSize", "vec2", this._filterShadow).setGroup(renderGroup);
+    const reversed = (builder as unknown as { renderer: { reversedDepthBuffer: boolean } }).renderer.reversedDepthBuffer === true;
     // walk the cascades back to front so each fade band can blend with the shadow behind it
     for (let i = shadow.getViewportCount() - 1; i >= 0; i--) {
       const shadowMatrix = (uniform as AnyNode)("mat4").setGroup(renderGroup).onRenderUpdate(() => shadow.getMatrix(i));
@@ -104,13 +129,26 @@ class SunShadowNodeN extends ShadowNode {
       const cascade = (uniform as AnyNode)("vec4").setGroup(renderGroup).onRenderUpdate(() => shadow._cascadeData[i]);
       If(viewDepth.greaterThanEqual(cascade.x).and(viewDepth.lessThan(cascade.y)), () => {
         const shadowCoord = self.setupShadowCoord(builder, shadowMatrix.mul(shadowPosition));
-        const cascadeShadow = self.setupShadowFilter(builder, {
-          filterFn,
-          shadowTexture: shadowMap.texture,
-          depthTexture,
-          shadowCoord,
-          shadow: this._filterShadow,
-          depthLayer: self.depthLayer,
+        // High's distance-softened edge (soft-sun-shadow.ts, the same estimate as WebGL's): the radius carries the mode
+        const scaleValue = new Vector2();
+        const scale = (uniform as AnyNode)(scaleValue).setGroup(renderGroup).onRenderUpdate(() => {
+          const e = shadow.getMatrix(i).elements;
+          return scaleValue.set(Math.hypot(e[0], e[4], e[8]), Math.hypot(e[2], e[6], e[10]));
+        });
+        const cascadeShadow = float(1).toVar();
+        If(radiusNode.greaterThan(SOFT_RADIUS_GATE), () => {
+          cascadeShadow.assign(softSunShadow(depthTexture, shadowCoord, scale, mapSizeNode, radiusNode, reversed));
+        }).Else(() => {
+          cascadeShadow.assign(
+            self.setupShadowFilter(builder, {
+              filterFn,
+              shadowTexture: shadowMap.texture,
+              depthTexture,
+              shadowCoord,
+              shadow: this._filterShadow,
+              depthLayer: self.depthLayer,
+            })
+          );
         });
         shadowValue.assign(mix(cascadeShadow, shadowValue, smoothstep(cascade.z, cascade.y, viewDepth)));
       });
@@ -195,4 +233,48 @@ export class SunLightNodeN extends AnalyticLightNode<Light> {
     const lightDirection = (cameraViewMatrix as AnyNode).transformDirection(lightPosition((this as unknown as { light: Light }).light as never));
     return { lightDirection, lightColor };
   }
+}
+
+/** soft-sun-shadow.ts SOFT_SHADOW_RADIUS_GATE: a radius over it is the soft mode */
+const SOFT_RADIUS_GATE = 6;
+
+/**
+ * soft-sun-shadow.ts's soft sun shadow in TSL: blockers estimated by depth-offset comparisons, then a Vogel PCF whose
+ * radius follows their distance. `scale`: the cascade's atlas uv and depth per metre
+ */
+function softSunShadow(depthTexture: unknown, coord: AnyNode, scale: AnyNode, mapSize: AnyNode, maxRadius: AnyNode, reversed: boolean): AnyNode {
+  const cmp = (at: AnyNode, z: AnyNode) => (texture(depthTexture as never, at) as AnyNode).compare(z);
+  const [p0, p1, p2] = SOFT_SHADOW.probeM;
+  const [b0, b1, b2, b3] = SOFT_SHADOW.bandM;
+  const tanSun = Math.tan(((SOFT_SHADOW.sunDiameterDeg * SOFT_SHADOW.softness) * Math.PI) / 180);
+  const toSun = reversed ? 1 : -1;
+  const texel = (vec2(1) as AnyNode).div(mapSize).toVar();
+  const phi = (interleavedGradientNoise(screenCoordinate.xy) as AnyNode).mul(6.28318530718).toVar();
+  const search = texel.mul(SOFT_SHADOW.searchTexels).toVar();
+  const z = coord.z.toVar();
+  const occ = (vec4(0) as AnyNode).toVar();
+  for (let i = 0; i < 4; i++) {
+    const at = coord.xy.add(((vogelDiskSample as AnyNode)(i, 4, phi) as AnyNode).mul(search)).toVar();
+    occ.addAssign(
+      (vec4(1) as AnyNode).sub(
+        vec4(cmp(at, z), cmp(at, z.add(scale.y.mul(toSun * p0))), cmp(at, z.add(scale.y.mul(toSun * p1))), cmp(at, z.add(scale.y.mul(toSun * p2))))
+      )
+    );
+  }
+  const out = float(1).toVar();
+  If(occ.x.greaterThan(1e-3), () => {
+    const blockerM = occ.x
+      .sub(occ.y)
+      .mul(b0)
+      .add(occ.y.sub(occ.z).mul(b1))
+      .add(occ.z.sub(occ.w).mul(b2))
+      .add(occ.w.mul(b3))
+      .div(occ.x);
+    const radius = clamp(blockerM.mul(0.5 * tanSun).mul(scale.x).mul(mapSize.x), SOFT_SHADOW.minTexels, maxRadius);
+    const r = texel.mul(radius).toVar();
+    let sum: AnyNode = float(0);
+    for (let i = 0; i < 8; i++) sum = sum.add(cmp(coord.xy.add(((vogelDiskSample as AnyNode)(i, 8, phi) as AnyNode).mul(r)), z));
+    out.assign(sum.mul(0.125));
+  });
+  return out;
 }
