@@ -307,7 +307,8 @@
     "board": "Ouvrir / fermer le classement",
     "headlights": "Phares allumés / éteints",
     "headlightFlash": "Appels de phares (maintenir)",
-    "pitLimiter": "Limiteur de vitesse"
+    "pitLimiter": "Limiteur de vitesse",
+    "tearOff": "Film détachable de la visière"
   },
   "padActions": {
     "shiftUp": "Rapport supérieur",
@@ -333,7 +334,8 @@
     "board": "Ouvrir / fermer le classement",
     "headlights": "Phares (appui bref : appels de phares, maintenir : allumés / éteints)",
     "headlightFlash": "Appels de phares (maintenir)",
-    "pitLimiter": "Limiteur de vitesse"
+    "pitLimiter": "Limiteur de vitesse",
+    "tearOff": "Film détachable de la visière"
   },
   "pedals": {
     "throttle": "Accélérateur",

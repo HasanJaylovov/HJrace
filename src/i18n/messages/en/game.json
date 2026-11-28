@@ -307,7 +307,8 @@
     "board": "Open / close lap board",
     "headlights": "Headlights on / off",
     "headlightFlash": "Flash headlights (hold)",
-    "pitLimiter": "Pit speed limiter"
+    "pitLimiter": "Pit speed limiter",
+    "tearOff": "Visor tear-off"
   },
   "padActions": {
     "shiftUp": "Gear up",
@@ -333,7 +334,8 @@
     "board": "Open / close lap board",
     "headlights": "Headlights (tap: flash, hold: on / off)",
     "headlightFlash": "Flash headlights (hold)",
-    "pitLimiter": "Pit speed limiter"
+    "pitLimiter": "Pit speed limiter",
+    "tearOff": "Visor tear-off"
   },
   "pedals": {
     "throttle": "Throttle",

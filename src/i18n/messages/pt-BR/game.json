@@ -307,7 +307,8 @@
     "board": "Abrir / fechar ranking de tempos",
     "headlights": "Faróis ligados / desligados",
     "headlightFlash": "Piscar faróis (segurar)",
-    "pitLimiter": "Limitador de velocidade do pit"
+    "pitLimiter": "Limitador de velocidade do pit",
+    "tearOff": "Película destacável da viseira"
   },
   "padActions": {
     "shiftUp": "Subir marcha",
@@ -333,7 +334,8 @@
     "board": "Abrir / fechar ranking de tempos",
     "headlights": "Faróis (toque: piscar, segurar: ligar / desligar)",
     "headlightFlash": "Piscar faróis (segurar)",
-    "pitLimiter": "Limitador de velocidade do pit"
+    "pitLimiter": "Limitador de velocidade do pit",
+    "tearOff": "Película destacável da viseira"
   },
   "pedals": {
     "throttle": "Acelerador",

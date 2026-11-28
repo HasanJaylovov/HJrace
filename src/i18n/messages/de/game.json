@@ -307,7 +307,8 @@
     "board": "Bestenliste öffnen / schließen",
     "headlights": "Scheinwerfer an / aus",
     "headlightFlash": "Lichthupe (halten)",
-    "pitLimiter": "Boxenlimiter"
+    "pitLimiter": "Boxenlimiter",
+    "tearOff": "Visier-Abreißfolie"
   },
   "padActions": {
     "shiftUp": "Hochschalten",
@@ -333,7 +334,8 @@
     "board": "Bestenliste öffnen / schließen",
     "headlights": "Scheinwerfer (tippen: Lichthupe, halten: an / aus)",
     "headlightFlash": "Lichthupe (halten)",
-    "pitLimiter": "Boxenlimiter"
+    "pitLimiter": "Boxenlimiter",
+    "tearOff": "Visier-Abreißfolie"
   },
   "pedals": {
     "throttle": "Gas",
