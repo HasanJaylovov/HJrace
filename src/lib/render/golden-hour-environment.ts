@@ -18,7 +18,7 @@ import {
 import { patchShader } from "./shader-patch";
 import { guardBloomInput, guardPmremSource } from "./finite-guard";
 import { PhysicalSky } from "./physical-sky";
-import { nightShareOfElevation, nightSkyGlsl, starShare } from "./night-sky";
+import { NIGHT_SKY_HORIZON, NIGHT_SKY_ZENITH, nightShareOfElevation, nightSkyGlsl, starShare } from "./night-sky";
 import { mobileClassGpu } from "@/lib/vr/headset";
 import { pixelRatioCap, type RenderPlan } from "./adaptive-quality";
 import { isWebGPURenderer } from "./webgpu-renderer";
@@ -347,6 +347,12 @@ function configureSkyUniforms(sky: Sky, showSunDisc: boolean): void {
   u.cloudCoverage.value = 0;
   u.showSunDisc.value = showSunDisc ? 1 : 0;
   (u.sunPosition.value as THREE.Vector3).copy(sunDirectionUnit());
+  // The WebGPU sky (webgpu/sky.ts) has the additions below built in, as uniforms of its own
+  if ((sky as { isNodeSky?: boolean }).isNodeSky) {
+    u.skyRadianceScale.value = SKY_RADIANCE_SCALE;
+    sky.material.fog = false;
+    return;
+  }
   u.skyRadianceScale = { value: SKY_RADIANCE_SCALE };
   // The Sky shader writes HDR values directly; it must not also get scene fog.
   sky.material.fog = false;
@@ -546,16 +552,34 @@ interface GroundLight {
   intensity: number;
 }
 
+/**
+ * The classic sky and the environment bake's GPU parts on WebGPU (webgpu/sky.ts, from the session's WebGPU kit): the
+ * sky as a node material with the same uniforms (`material.uniforms`), and three/webgpu's PMREM generator and cube target
+ */
+export interface NodeSkyKit {
+  createSky(look: NodeSkyLook): Sky;
+  createPmrem(renderer: THREE.WebGLRenderer): THREE.PMREMGenerator;
+  createCubeTarget(size: number): THREE.WebGLCubeRenderTarget;
+}
+
+/** What the WebGPU sky shares with the GLSL patch, handed over so the WebGPU chunk imports nothing from here */
+export interface NodeSkyLook {
+  sunDiscMax: number;
+  nightHorizon: readonly number[];
+  nightZenith: readonly number[];
+}
+const NODE_SKY_LOOK: NodeSkyLook = { sunDiscMax: SUN_DISC_MAX_RADIANCE, nightHorizon: NIGHT_SKY_HORIZON, nightZenith: NIGHT_SKY_ZENITH };
+
 class SkyBaker {
   private readonly scene = new THREE.Scene();
-  private readonly sky = new Sky();
+  private readonly sky: Sky;
   private readonly ground: THREE.Mesh<THREE.CircleGeometry, THREE.MeshLambertMaterial>;
   private readonly groundSun = new THREE.DirectionalLight();
   private readonly groundFill = new THREE.HemisphereLight();
   private pmrem: THREE.PMREMGenerator | null;
   /** The bake scene filmed from the origin, as PMREMGenerator.fromScene would (same size, near and far) */
-  private readonly cubeTarget = new THREE.WebGLCubeRenderTarget(ENV_SIZE, { type: THREE.HalfFloatType, generateMipmaps: false });
-  private readonly cubeCamera = new THREE.CubeCamera(0.1, 1000, this.cubeTarget);
+  private readonly cubeTarget: THREE.WebGLCubeRenderTarget;
+  private readonly cubeCamera: THREE.CubeCamera;
   /** The environment map: one target, filtered again in place by every bake */
   private target: THREE.WebGLCubeRenderTarget | null = null;
   private readonly clearColor = new THREE.Color();
@@ -563,7 +587,10 @@ class SkyBaker {
   /** The physical sky's sun-less quad, baked in place of the classic sky while it shows */
   private physicalSky: THREE.Object3D | null = null;
 
-  constructor(private readonly renderer: THREE.WebGLRenderer) {
+  constructor(private readonly renderer: THREE.WebGLRenderer, nodeSky?: NodeSkyKit) {
+    this.sky = nodeSky?.createSky(NODE_SKY_LOOK) ?? new Sky();
+    this.cubeTarget = nodeSky?.createCubeTarget(ENV_SIZE) ?? new THREE.WebGLCubeRenderTarget(ENV_SIZE, { type: THREE.HalfFloatType, generateMipmaps: false });
+    this.cubeCamera = new THREE.CubeCamera(0.1, 1000, this.cubeTarget);
     this.sky.scale.setScalar(1000);
     configureSkyUniforms(this.sky, false);
     this.scene.add(this.sky);
@@ -572,9 +599,13 @@ class SkyBaker {
     this.ground.rotation.x = -Math.PI / 2;
     this.ground.position.y = -1.5;
     this.scene.add(this.ground, this.groundSun, this.groundFill);
-    this.pmrem = new THREE.PMREMGenerator(renderer);
-    // A non-finite texel of the filmed sky would turn the whole environment map NaN (finite-guard.ts)
-    guardPmremSource(this.pmrem);
+    // A non-finite texel of the filmed sky would turn the whole environment map NaN (finite-guard.ts; the WebGPU sky
+    // guards its own output)
+    if (nodeSky) this.pmrem = nodeSky.createPmrem(renderer);
+    else {
+      this.pmrem = new THREE.PMREMGenerator(renderer);
+      guardPmremSource(this.pmrem);
+    }
   }
 
   setPhysicalSky(quad: THREE.Object3D): void {
@@ -651,16 +682,18 @@ export function createGoldenHourEnvironment(
    * the lights, fog and cascaded sun shadows as usual. Runs on WebGPURenderer, whose node materials can't take the
    * dome's shader or the WebGL PMREM bake
    */
-  options: { physicalSky?: boolean; deferPhysicalSky?: boolean; bare?: boolean } = {}
+  options: { physicalSky?: boolean; deferPhysicalSky?: boolean; bare?: boolean; nodeSky?: NodeSkyKit } = {}
 ): GoldenHourEnvironment {
   const bare = options.bare === true;
+  /** `nodeSky`: the classic sky and its environment bake on WebGPU (the physical sky stays WebGL-only for now) */
+  const nodeSky = bare ? undefined : options.nodeSky;
   const sunDirection = sunDirectionUnit();
 
   // Scratch vector, reused every frame so update() does not allocate.
   const scratch = new THREE.Vector3();
 
   // --- Sky (visible dome) ---------------------------------------------------
-  const sky = new Sky();
+  const sky = nodeSky?.createSky(NODE_SKY_LOOK) ?? new Sky();
   sky.scale.setScalar(SKY_SCALE);
   sky.frustumCulled = false;
   // Drawn after opaque geometry so early-Z rejects sky pixels hidden by the car/track.
@@ -673,7 +706,7 @@ export function createGoldenHourEnvironment(
   let physicalSky: PhysicalSky | null = null;
 
   // --- Environment map (PMREM, re-baked only when the sky changes visibly) ---
-  const baker = bare ? null : new SkyBaker(renderer);
+  const baker = bare ? null : new SkyBaker(renderer, nodeSky);
   const skyLook = skyLookFor(GOLDEN_HOUR_SKY, {} as SkyLook);
   const skySunDir = sunDirection.clone();
   // The first bake, before the scene's lights exist: their starting values. Later bakes refresh this same texture
@@ -1061,6 +1094,19 @@ const hexColor = (css: string): THREE.Vector3 | null => {
   const n = parseInt(hex, 16);
   return new THREE.Vector3(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255);
 };
+
+/**
+ * The display grade's values and the edge glow's helpers, for the WebGPU chain (webgpu/post.ts): handed over by the
+ * session, so the WebGPU chunk imports nothing from this module at run time
+ */
+export const POST_LOOK = {
+  contrast: GRADE_CONTRAST,
+  contrastNight: GRADE_CONTRAST_NIGHT,
+  saturation: GRADE_SATURATION,
+  edgeGlowLevel,
+  hexColor,
+} as const;
+export type PostLook = typeof POST_LOOK;
 
 /** The physical sky's clouds and haze, as one chain draws them (setClouds) */
 export interface PostFxSky {
