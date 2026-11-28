@@ -151,6 +151,8 @@ export class SimVisualFxManager {
   /** The solid opponents' shadow proxies, contact and tyre shadows and lamp flares, a draw or two for the whole field */
   private readonly fxPool = new CarFxPool();
 
+  /** The track's state map draws the skid marks on the asphalt: the ribbon lays them only off it */
+  public pavedMarksOnMap = false;
   // Skidmark ribbon state
   private skidGeom: THREE.BufferGeometry;
   private skidPositions: Float32Array;
@@ -527,11 +529,14 @@ export class SimVisualFxManager {
     for (let wIdx = 0; wIdx < 4; wIdx++) {
       const w = wheels[wIdx];
       const isGrass = w.surfaceType === 'grass';
-      const target = isGrass ? 0 : tyreMarkLevel(w.fzN, w.combinedSlipNorm, w.slideSpeedMs, w.lockShare);
+      // The track's state map lays the marks on the asphalt itself (render/track-state-map.ts); the ribbon keeps the
+      // kerbs, the run-off and the grass, which the map's asphalt does not cover
+      const onMap = this.pavedMarksOnMap && w.surfaceType === 'asphalt';
+      const target = isGrass || onMap ? 0 : tyreMarkLevel(w.fzN, w.combinedSlipNorm, w.slideSpeedMs, w.lockShare);
       const prevLevel = this.markLevel[wIdx];
       const markLevel = prevLevel + (target - prevLevel) * (1 - Math.exp(-dt / (target > prevLevel ? MARK_RISE_S : MARK_FALL_S)));
       this.markLevel[wIdx] = markLevel;
-      const isSkidding = carSpeedMs > 2.5 && w.fzN > 250 && (isGrass || markLevel > 0.04);
+      const isSkidding = !onMap && carSpeedMs > 2.5 && w.fzN > 250 && (isGrass || markLevel > 0.04);
 
       if (isSkidding) {
         const contactPt = this.skidContactScratch.set(

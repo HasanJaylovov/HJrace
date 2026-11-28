@@ -12,6 +12,8 @@ import {
   dot,
   faceDirection,
   float,
+  floor,
+  fract,
   fwidth,
   length,
   luminance,
@@ -29,6 +31,8 @@ import {
   roughness,
   smoothstep,
   sqrt,
+  step,
+  texture,
   vec2,
   vec3,
   vec4,
@@ -36,10 +40,10 @@ import {
 import { registerNodePatch } from "../node-patches";
 import { clearSteps, hookStep, perBuild, wrapModel, type LightingModelLike, type ReflectedLight } from "./material-hooks";
 import { ownTexture } from "./world-patches";
-import { perturbNormal, ripples, valueNoise, type F, type V2, type V3 } from "./world-noise";
+import { hash, perturbNormal, ripples, valueNoise, type F, type V2, type V3 } from "./world-noise";
 
 /*
- * The asphalt sheen (asphalt-sheen.ts, "asphalt-sheen-v6") on WebGPU: the rubbered line's darker, smoother band, the
+ * The asphalt sheen (asphalt-sheen.ts, "asphalt-sheen-v7") on WebGPU: the rubbered line's darker, smoother band, the
  * aggregate bump, and rain in three stages (pores, film, standing water) with raindrop rings and the lamps' streaks in
  * the wet road. The constants and the shared `{ value }` objects come from the GLSL module through applyNodePatch, so
  * the two paths read the same numbers. Adapted from adamikoo's PR #212 (its noise helpers and node layout).
@@ -56,6 +60,16 @@ export interface AsphaltNodeArgs {
   wet: { uWetness: Value<number>; uLineWetness: Value<number>; uRainIntensity: Value<number>; uWetTime: Value<number> };
   water: { uWaterLevel: Value<number>; uLineWaterLevel: Value<number> };
   lamps: { uWetLampPos: Value<THREE.Vector4[]>; uWetLampColor: Value<THREE.Vector3[]>; uWetLampDir: Value<THREE.Vector4[]>; uWetLampCount: Value<number> };
+  state: {
+    uStateOn: Value<number>;
+    uStateIndex: Value<THREE.Texture>;
+    uStateAtlas: Value<THREE.Texture>;
+    uStateGrid: Value<THREE.Vector4>;
+    uStateGridSize: Value<THREE.Vector2>;
+    uStateAtlasInfo: Value<THREE.Vector3>;
+    uStateRubber: Value<number>;
+    uStateDrying: Value<number>;
+  };
   look: {
     dryRoughness: number;
     rubberRoughness: number;
@@ -67,7 +81,44 @@ export interface AsphaltNodeArgs {
     aggregateNormalScale: number;
     streakStretch: number;
     lampSlots: number;
+    skidAlbedo: number;
+    skidRoughness: number;
+    dirtColor: readonly [number, number, number];
+    marbleAlbedo: number;
   };
+}
+
+/**
+ * The track's state map at a world XZ (asphalt-sheen.ts' lc26TrackState): the tile's slot from the index, then the
+ * atlas inside it, clamped half a texel in from the tile's edge. Explicit level 0: no mips, and WGSL allows no implicit
+ * derivatives in a branch. The textures are shared by every asphalt material and swapped when the map is rebuilt
+ */
+function trackState(st: AsphaltNodeArgs["state"], xz: V2) {
+  const f = (v: Value<number>) => reference("value", "float", v) as unknown as F;
+  const grid = reference("value", "vec4", st.uStateGrid) as unknown as THREE.Node<"vec4">;
+  const gridSize = reference("value", "vec2", st.uStateGridSize) as unknown as V2;
+  const info = reference("value", "vec3", st.uStateAtlasInfo) as unknown as V3;
+  const g = xz.sub(grid.xy).mul(grid.z).toVar();
+  const inside = f(st.uStateOn)
+    .greaterThan(0.5)
+    .and(g.x.greaterThanEqual(0.0))
+    .and(g.y.greaterThanEqual(0.0))
+    .and(g.x.lessThan(gridSize.x))
+    .and(g.y.lessThan(gridSize.y));
+  const out = vec4(0.0).toVar();
+  If(inside, () => {
+    const slot = texture(st.uStateIndex.value, floor(g).add(0.5).div(gridSize))
+      .onRenderUpdate(() => st.uStateIndex.value)
+      .level(float(0))
+      .toVar();
+    If(slot.b.greaterThan(0.5), () => {
+      const t = info.x;
+      const local = clamp(fract(g).mul(t), vec2(0.5), vec2(t.sub(0.5)));
+      const uv = floor(slot.xy.mul(255.0).add(0.5)).mul(t).add(local).mul(info.yz);
+      out.assign(texture(st.uStateAtlas.value, uv).onRenderUpdate(() => st.uStateAtlas.value).level(float(0)));
+    });
+  });
+  return out;
 }
 
 interface AsphaltState {
@@ -104,6 +155,29 @@ registerNodePatch("asphalt-sheen", (material, ...args) => {
       const mask = ownTexture(m, "lcRubberMask", P.xz.sub(maskMin).div(maskSize)).toVar();
       const rubber = mask.r.toVar();
       const detail = f(a.quality.uAsphaltDetail);
+      // Where the cars have been (the track's state map): laid rubber, skid marks, dirt, marbles or the drier paths
+      const stateOn = f(a.state.uStateOn).greaterThan(0.5);
+      const drying = f(a.state.uStateDrying).greaterThan(0.5);
+      const sFoot2 = fwidth(P.xz);
+      const sFoot = max(sFoot2.x, sFoot2.y).toVar();
+      const st = trackState(a.state, P.xz);
+      const lineW = rubber.toVar();
+      const skid = float(0.0).toVar();
+      const dirt = float(0.0).toVar();
+      const marble = float(0.0).toVar();
+      If(stateOn, () => {
+        rubber.assign(max(rubber.mul(f(a.state.uStateRubber)), st.r));
+        lineW.assign(drying.select(st.a, rubber));
+        const grid = reference("value", "vec4", a.state.uStateGrid) as unknown as THREE.Node<"vec4">;
+        const far = smoothstep(1.5, 6.0, sFoot.div(grid.w));
+        skid.assign(st.g.mul(mix(1.0, 0.6, far)));
+        dirt.assign(st.b);
+        If(drying.not().and(st.a.greaterThan(0.004)), () => {
+          const amount = min(1.0, st.a.mul(1.6));
+          const dots = step(float(1.0).sub(amount.mul(0.7)), hash(floor(P.xz.div(0.045))));
+          marble.assign(mix(dots, amount.mul(0.7), smoothstep(0.02, 0.07, sFoot)));
+        });
+      });
       // Roughness from the material's own (at least the dry floor), smoother on the rubbered line
       const baseRough = materialReference("roughness", "float") as unknown as F;
       let rough0 = mix(max(baseRough, look.dryRoughness), look.rubberRoughness, rubber) as unknown as F;
@@ -113,9 +187,15 @@ registerNodePatch("asphalt-sheen", (material, ...args) => {
       }
       const rough = rough0.toVar();
       const col = diffuseColor.rgb.mul(mix(1.0, look.rubberAlbedo, rubber)).toVar();
+      If(stateOn, () => {
+        col.mulAssign(mix(1.0, look.skidAlbedo, skid).mul(mix(1.0, look.marbleAlbedo, marble)));
+        rough.assign(mix(rough, look.skidRoughness, skid));
+        col.assign(mix(col, vec3(...look.dirtColor), dirt.mul(0.85)));
+        rough.assign(mix(rough, 0.95, max(dirt, marble.mul(0.6))));
+      });
       // Rain, in three stages of water: in the pores (darker, still rough), a film over the stones (smoother), and
       // standing water where the level tops the road's hollows (a near mirror). The line has its own water.
-      const wetRaw = mix(f(a.wet.uWetness), f(a.wet.uLineWetness), rubber).toVar();
+      const wetRaw = mix(f(a.wet.uWetness), f(a.wet.uLineWetness), lineW).toVar();
       const wet = float(0.0).toVar();
       const film = float(0.0).toVar();
       const puddle = float(0.0).toVar();
@@ -125,7 +205,7 @@ registerNodePatch("asphalt-sheen", (material, ...args) => {
         const fine = detail.greaterThan(0.5).select(valueNoise(P.xz.div(2.3)), float(0.0)).toVar();
         // A damp road dries unevenly; a soaked one is evenly wet
         wet.assign(clamp(wetRaw.mul(broad.mul(0.22).add(fine.mul(0.08)).mul(float(1.0).sub(wetRaw)).add(1.0)), 0.0, 1.0));
-        const level = mix(f(a.water.uWaterLevel), f(a.water.uLineWaterLevel), rubber).toVar();
+        const level = mix(f(a.water.uWaterLevel), f(a.water.uLineWaterLevel), lineW).toVar();
         film.assign(smoothstep(0.0, 0.55, level));
         const relief = mask.g.add(broad.mul(0.16)).add(fine.mul(0.07));
         const shore = float(1.05).sub(level.mul(0.45));

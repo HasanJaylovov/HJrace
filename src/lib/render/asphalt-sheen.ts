@@ -106,6 +106,31 @@ const probeUniforms = {
 const qualityUniform = {
   uAsphaltDetail: { value: 1 },
 };
+/**
+ * The track's state map (track-state-map.ts): what the cars have done to the road, in tiles of world XZ. `uStateIndex`
+ * holds one texel per tile of the grid (red, green: the tile's slot in the atlas; blue: 1 where the tile is kept);
+ * the atlas's channels are the rubber the tyres have laid (red), skid marks (green), dirt dragged onto the road (blue),
+ * and marbles in the dry or the drying line in the wet (alpha, `uStateDrying`). Off (`uStateOn` 0): the static
+ * racing-line mask alone, as before.
+ */
+const placeholderState = new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1);
+placeholderState.needsUpdate = true;
+export const stateMapUniforms = {
+  uStateOn: { value: 0 },
+  uStateIndex: { value: placeholderState as THREE.Texture },
+  uStateAtlas: { value: placeholderState as THREE.Texture },
+  /** Grid's minimum world X, Z; tiles per metre; metres per atlas texel */
+  uStateGrid: { value: new THREE.Vector4(0, 0, 1, 1) },
+  /** Grid's size in tiles */
+  uStateGridSize: { value: new THREE.Vector2(1, 1) },
+  /** A tile's size in atlas texels; one over the atlas's size in texels (x, y) */
+  uStateAtlasInfo: { value: new THREE.Vector3(1, 1, 1) },
+  /** How strongly the static racing line shows under the laid rubber (the session's rubber, 0..1) */
+  uStateRubber: { value: 1 },
+  /** 1: the alpha channel is the drying line (wet); 0: marbles (dry) */
+  uStateDrying: { value: 0 },
+};
+
 /** The same uniform objects, for other surfaces that get wet with the track (scenery-detail) */
 export const sharedWetUniforms: Readonly<typeof wetUniforms> = wetUniforms;
 
@@ -356,6 +381,7 @@ export function applyAsphaltSheen(material: THREE.MeshStandardMaterial, mask: Ra
     ...waterUniforms,
     ...probeUniforms,
     ...wetLampUniforms,
+    ...stateMapUniforms,
   };
 
   material.onBeforeCompile = (shader) => {
@@ -363,7 +389,7 @@ export function applyAsphaltSheen(material: THREE.MeshStandardMaterial, mask: Ra
     shader.vertexShader = patchShader(shader.vertexShader, VERTEX_PATCHES, "asphalt");
     shader.fragmentShader = patchShader(shader.fragmentShader, FRAGMENT_PATCHES, "asphalt");
   };
-  material.customProgramCacheKey = () => "asphalt-sheen-v6";
+  material.customProgramCacheKey = () => "asphalt-sheen-v7";
   material.needsUpdate = true;
   applyNodePatch("asphalt-sheen", material, {
     mask,
@@ -371,6 +397,7 @@ export function applyAsphaltSheen(material: THREE.MeshStandardMaterial, mask: Ra
     wet: wetUniforms,
     water: waterUniforms,
     lamps: wetLampUniforms,
+    state: stateMapUniforms,
     look: {
       dryRoughness: DRY_ROUGHNESS,
       rubberRoughness: RUBBER_ROUGHNESS,
@@ -382,6 +409,10 @@ export function applyAsphaltSheen(material: THREE.MeshStandardMaterial, mask: Ra
       aggregateNormalScale: AGGREGATE_NORMAL_SCALE,
       streakStretch: STREAK_STRETCH,
       lampSlots: WET_LAMP_SLOTS,
+      skidAlbedo: SKID_ALBEDO,
+      skidRoughness: SKID_ROUGHNESS,
+      dirtColor: DIRT_COLOR,
+      marbleAlbedo: MARBLE_ALBEDO,
     },
   });
 }
@@ -501,9 +532,28 @@ uniform vec4 uWetLampPos[ ${WET_LAMP_SLOTS} ];
 uniform vec3 uWetLampColor[ ${WET_LAMP_SLOTS} ];
 uniform vec4 uWetLampDir[ ${WET_LAMP_SLOTS} ];
 uniform float uWetLampCount;
+uniform float uStateOn;
+uniform sampler2D uStateIndex;
+uniform sampler2D uStateAtlas;
+uniform vec4 uStateGrid;
+uniform vec2 uStateGridSize;
+uniform vec3 uStateAtlasInfo;
+uniform float uStateRubber;
+uniform float uStateDrying;
 varying vec3 vLc26WorldPos;
 ${WORLD_NOISE_GLSL}
-${RIPPLE_GLSL}`;
+${RIPPLE_GLSL}
+// The track's state map at a world XZ: the tile's slot from the index, then the atlas inside it (clamped half a texel
+// in from the tile's edge, so the filter never reads the next slot). Explicit level: no mips, and no derivatives
+vec4 lc26TrackState( vec2 xz ) {
+	vec2 g = ( xz - uStateGrid.xy ) * uStateGrid.z;
+	if ( uStateOn < 0.5 || any( lessThan( g, vec2( 0.0 ) ) ) || any( greaterThanEqual( g, uStateGridSize ) ) ) return vec4( 0.0 );
+	vec4 slot = textureLod( uStateIndex, ( floor( g ) + 0.5 ) / uStateGridSize, 0.0 );
+	if ( slot.b < 0.5 ) return vec4( 0.0 );
+	float t = uStateAtlasInfo.x;
+	vec2 local = clamp( fract( g ) * t, vec2( 0.5 ), vec2( t - 0.5 ) );
+	return textureLod( uStateAtlas, ( floor( slot.rg * 255.0 + 0.5 ) * t + local ) * uStateAtlasInfo.yz, 0.0 );
+}`;
 
 /** Albedo of soaked asphalt against dry: water in the pores takes the light the dry surface scattered back */
 const WET_ALBEDO = 0.42;
@@ -515,6 +565,14 @@ const PUDDLE_ROUGHNESS = 0.03;
 const WET_PROBE_RADIUS_M = 45;
 /** A lamp's highlight on the wet road, this many times longer toward the viewer than across */
 const STREAK_STRETCH = 5;
+/**
+ * The state map's looks: the darkest skid mark's albedo and roughness, the marbles' albedo, dirt's colour (linear). A
+ * mark much smoother than the road beside it mirrors the sky and reads light, not dark: it stays nearly as rough
+ */
+const SKID_ALBEDO = 0.2;
+const SKID_ROUGHNESS = 0.78;
+const MARBLE_ALBEDO = 0.45;
+const DIRT_COLOR: readonly [number, number, number] = [0.15, 0.115, 0.07];
 
 const FRAGMENT_PATCHES: readonly Patch[] = [
 	["#include <common>", "#include <common>\n" + FRAGMENT_HELPERS_GLSL],
@@ -523,15 +581,43 @@ const FRAGMENT_PATCHES: readonly Patch[] = [
 		/* glsl */ `
 vec4 lc26Mask = texture2D( uRubberMask, ( vLc26WorldPos.xz - uMaskMin ) / uMaskSize );
 float lc26Rubber = lc26Mask.r;
+// Where the cars have been (the track's state map): the rubber they laid over the static line, skid marks, dirt off
+// the grass and gravel, and marbles off the line in the dry or the drier tyre paths in the wet
+vec2 lc26StateFoot2 = fwidth( vLc26WorldPos.xz );
+float lc26StateFoot = max( lc26StateFoot2.x, lc26StateFoot2.y );
+vec4 lc26State = lc26TrackState( vLc26WorldPos.xz );
+float lc26LineW = lc26Rubber;
+float lc26Skid = 0.0;
+float lc26Dirt = 0.0;
+float lc26Marble = 0.0;
+if ( uStateOn > 0.5 ) {
+	lc26Rubber = max( lc26Rubber * uStateRubber, lc26State.r );
+	lc26LineW = uStateDrying > 0.5 ? lc26State.a : lc26Rubber;
+	// Thin marks past a few texels per pixel give way to their average shade
+	float lc26Far = smoothstep( 1.5, 6.0, lc26StateFoot / uStateGrid.w );
+	lc26Skid = lc26State.g * mix( 1.0, 0.6, lc26Far );
+	lc26Dirt = lc26State.b;
+	if ( uStateDrying < 0.5 && lc26State.a > 0.004 ) {
+		// Marbles: loose rubber pellets, a speckle of dark dots a few centimetres across, thicker where more were shed
+		float lc26Dots = step( 1.0 - 0.7 * min( 1.0, lc26State.a * 1.6 ), lc26Hash( floor( vLc26WorldPos.xz / 0.045 ) ) );
+		lc26Marble = mix( lc26Dots, 0.7 * min( 1.0, lc26State.a * 1.6 ), smoothstep( 0.02, 0.07, lc26StateFoot ) );
+	}
+}
 float roughnessFactor = mix( max( roughness, ${DRY_ROUGHNESS.toFixed(2)} ), ${RUBBER_ROUGHNESS.toFixed(2)}, lc26Rubber );
 #ifdef USE_ROUGHNESSMAP
 	// The map's variation only nudges the result
 	roughnessFactor *= mix( 1.0, texture2D( roughnessMap, vRoughnessMapUv ).g, 0.35 );
 #endif
 diffuseColor.rgb *= mix( 1.0, ${RUBBER_ALBEDO.toFixed(2)}, lc26Rubber );
+if ( uStateOn > 0.5 ) {
+	diffuseColor.rgb *= mix( 1.0, ${SKID_ALBEDO.toFixed(2)}, lc26Skid ) * mix( 1.0, ${MARBLE_ALBEDO.toFixed(2)}, lc26Marble );
+	roughnessFactor = mix( roughnessFactor, ${SKID_ROUGHNESS.toFixed(2)}, lc26Skid );
+	diffuseColor.rgb = mix( diffuseColor.rgb, vec3( ${DIRT_COLOR.map((c) => c.toFixed(3)).join(", ")} ), 0.85 * lc26Dirt );
+	roughnessFactor = mix( roughnessFactor, 0.95, max( lc26Dirt, 0.6 * lc26Marble ) );
+}
 // Rain, in three stages of water: in the pores (darker, still rough), a film over the stones (smoother), and standing
 // water where the level tops the road's hollows (a near mirror). The line, swept by the cars, has its own water.
-float lc26WetRaw = mix( uWetness, uLineWetness, lc26Rubber );
+float lc26WetRaw = mix( uWetness, uLineWetness, lc26LineW );
 float lc26Wet = 0.0;
 float lc26Mirror = 0.0;
 float lc26Film = 0.0;
@@ -541,7 +627,7 @@ if ( lc26WetRaw > 0.0 ) {
 	float lc26Fine = uAsphaltDetail > 0.5 ? lc26ValueNoise( vLc26WorldPos.xz / 2.3 ) : 0.0;
 	// A damp road dries unevenly; a soaked one is evenly wet
 	lc26Wet = clamp( lc26WetRaw * ( 1.0 + ( 0.22 * lc26Broad + 0.08 * lc26Fine ) * ( 1.0 - lc26WetRaw ) ), 0.0, 1.0 );
-	float lc26Level = mix( uWaterLevel, uLineWaterLevel, lc26Rubber );
+	float lc26Level = mix( uWaterLevel, uLineWaterLevel, lc26LineW );
 	lc26Film = smoothstep( 0.0, 0.55, lc26Level );
 	// Where the water model pools it (green), broken into shorelines by the road's own unevenness
 	float lc26Relief = lc26Mask.g + 0.16 * lc26Broad + 0.07 * lc26Fine;
