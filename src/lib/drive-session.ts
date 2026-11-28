@@ -1706,7 +1706,8 @@ export class DriveSession {
     };
     reflectionProbe.setSky(env.probeSky);
     // Top-centre virtual rear-view mirror for the views without wing mirrors in shot
-    const virtualMirror = new VirtualMirror(renderer, scene, webgpuKit?.virtualMirror);
+    // The composite is needed on any WebGPU renderer, `?bare` included: its GLSL ShaderMaterial can't draw there
+    const virtualMirror = new VirtualMirror(renderer, scene, prepared?.kit.virtualMirror);
     let virtualMirrorShown = false;
 
     // Three screens (Settings > Display > Screens): each screen draws its own view (TripleViewRig), turned and framed
