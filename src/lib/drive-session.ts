@@ -5285,7 +5285,7 @@ export class DriveSession {
         // Dirt from the simulated tyre dirt (held, not gathered, while a replay plays)
         updateCarSurface(
           carRig.root,
-          { tyreDirt: drawPlayerTelemetry.tireDirtyLevel, speedMs: drawPlayerTelemetry.speedMs },
+          { tyreDirt: drawPlayerTelemetry.tireDirtyLevel, speedMs: drawPlayerTelemetry.speedMs, mud: visualFx.roadWetness },
           replaying ? 0 : drawDtS,
           nowMs
         );

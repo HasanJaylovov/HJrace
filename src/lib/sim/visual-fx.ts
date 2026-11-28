@@ -52,12 +52,14 @@ import type { SimulatorWheel as SimWheelState } from './simulator-car';
 import { applyNodePatch } from '@/lib/render/node-patches';
 import { GHOST_OPACITY, ghostFade } from './ghost-align';
 import { InterpolatedPeerState } from './multiplayer-sync';
-import { tyreMarkLevel, tyreSmokeLevel } from './tyre-slide-fx';
+import { SURFACE_CODE, tyreMarkLevel, tyreSmokeLevel, wheelSurfaceCode } from './tyre-slide-fx';
 import { BrakeHeatEstimate } from '@/lib/render/brake-glow';
 import { carSurfaceValuesOf, updateCarSurface } from '@/lib/render/car-surface';
 import { SHADOW_PROXY_LAYER } from '@/lib/render/layers';
 import { newSpawn, type GpuParticleSink } from '@/lib/render/gpu-particles-gpu';
 import { fxTest } from '@/lib/render/fx-test';
+import { DEBRIS_BUDGET, DebrisPool } from '@/lib/render/debris-pool';
+import { GpuDebrisSink, WheelDebris, type DebrisChunk, type DebrisPuff, type DebrisSink, type DebrisWheel } from '@/lib/render/offtrack-debris';
 
 const MAX_SKID_SEGMENTS = 900; // Ring buffer of 4-vertex quad segments across all 4 wheels
 const MAX_PARTICLES = 360;
@@ -69,6 +71,12 @@ const WET_HEADLIGHT_CONE_COS = Math.cos(0.58);
 export const PARTICLE_BUDGET = { low: 120, medium: 220, high: MAX_PARTICLES } as const;
 /** An opponent's tyres in its own frame (m): half the track, the axles ahead of and behind its origin */
 const OPPONENT_HALF_TRACK_M = 0.8;
+/** The AI cars that throw debris on the CPU: the nearest few to the camera, within this reach, at a share of the rates */
+const FIELD_DEBRIS_CARS = 4;
+const FIELD_DEBRIS_REACH_M = 70;
+const FIELD_DEBRIS_SHARE = 0.6;
+/** A tyre's rolling radius for its tread speed (m): the spin beyond rolling throws the gravel back */
+const TREAD_RADIUS_M = 0.33;
 const OPPONENT_FRONT_AXLE_M = 1.6;
 const OPPONENT_REAR_AXLE_M = 1.45;
 /** Time constant (s) of an opponent body's pitch and roll easing toward the pedals' and the steering's */
@@ -236,6 +244,31 @@ export class SimVisualFxManager {
   private readonly wheelVel = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
   private wheelVelValid = false;
 
+  /** Stones, clods and torn grass thrown off the paved road, on the CPU (offtrack-debris.ts decides, this draws) */
+  private readonly debrisPool = new DebrisPool();
+  /** The player's wheels' debris emitters, and the AI cars' near the camera (by peer id) */
+  private readonly playerDebris = [new WheelDebris(), new WheelDebris(), new WheelDebris(), new WheelDebris()];
+  private readonly peerDebris = new Map<string, { wheels: WheelDebris[]; seen: number }>();
+  /** The preset's share of the full debris rates (Low and phones fewer) */
+  private debrisRate = 1;
+  private readonly debrisWheel: DebrisWheel = { x: 0, z: 0, ground: 0, code: 0, vx: 0, vz: 0, fx: 0, fz: 1, slide: 0, spin: 0 };
+  private readonly debrisPuffVel = new THREE.Vector3();
+  /** On the CPU: chunks to the instanced pool, puffs to the soft puffs */
+  private readonly cpuDebris: DebrisSink = {
+    chunk: (c: DebrisChunk) => this.spawnChunks(c),
+    puff: (p: DebrisPuff) =>
+      this.spawnPuffRgb(p.x, p.y, p.z, this.debrisPuffVel.set(p.vx, p.vy, p.vz), p.size0, p.size1, p.life, p.r, p.g, p.b, p.alpha),
+  };
+  /** Pieces per thrown chunk on the CPU (High throws two, spread a little, as the GPU expands its spawns) */
+  private debrisThicken = 2;
+  private readonly chunkScratch: DebrisChunk = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, ground: 0, size: 0, r: 0, g: 0, b: 0, bounce: 0, drag: 0, life: 1, shape: 0 };
+  /** On Ultra: the same to the GPU's particles (made with the sink) */
+  private gpuDebris: GpuDebrisSink | null = null;
+  private gpuDebrisFor: GpuParticleSink | null = null;
+  /** Where the last render's camera stood (the AI cars' debris near it) */
+  private readonly viewPos = new THREE.Vector3();
+  private viewPosValid = false;
+
   // Multiplayer / AI Opponent 3D cars
   /** wheelRot: the wheels' spin angle (rad), integrated from their speed each frame */
   private opponentCars = new Map<
@@ -289,6 +322,9 @@ export class SimVisualFxManager {
     // The AI field's liveries at half the resolution on Low and on phones
     const phone = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches;
     this.carPool.setLiveryTile(quality === 'low' || phone ? 512 : 1024);
+    this.debrisPool.setBudget(phone ? DEBRIS_BUDGET.low : DEBRIS_BUDGET[quality]);
+    this.debrisRate = phone || quality === 'low' ? 0.4 : quality === 'medium' ? 0.65 : 1;
+    this.debrisThicken = quality === 'high' && !phone ? 2 : 1;
     const budget = PARTICLE_BUDGET[quality];
     if (this.activeParticles > budget) {
       for (let i = budget; i < this.activeParticles; i++) this.particles[i].active = false;
@@ -471,6 +507,7 @@ export class SimVisualFxManager {
       this.particleMesh.setColorAt(i, defaultColor);
     }
     this.group.add(this.particleMesh);
+    this.group.add(this.debrisPool.mesh);
     this.group.add(this.spray.mesh);
     this.group.add(this.fxPool.group);
     this.group.add(this.carPool.group);
@@ -481,6 +518,10 @@ export class SimVisualFxManager {
    * the scene (after its world matrices are updated), with the camera that render draws for
    */
   public syncFxPool(camera: THREE.Camera): void {
+    if (this.carPoolFrame !== this.frameNo && !(camera as THREE.OrthographicCamera).isOrthographicCamera && !camera.layers.isEnabled(SHADOW_PROXY_LAYER)) {
+      camera.getWorldPosition(this.viewPos);
+      this.viewPosValid = true;
+    }
     if (this.carPoolFrame !== this.frameNo) {
       this.carPoolFrame = this.frameNo;
       this.fillCarPool();
@@ -530,6 +571,7 @@ export class SimVisualFxManager {
 
   /** Frees the shared pools' GPU buffers on teardown */
   public disposeFxPool(): void {
+    this.debrisPool.dispose();
     this.fxPool.dispose();
     this.carPool.dispose();
     disposeTyrePoolMaterials();
@@ -606,6 +648,7 @@ export class SimVisualFxManager {
       this.wheelVelValid = false;
     }
     this.stepParticles(dt);
+    this.debrisPool.step(dt);
     this.frameNo++;
     this.playerPosValid = emit;
     if (emit) {
@@ -614,11 +657,11 @@ export class SimVisualFxManager {
       this.playerPos.multiplyScalar(0.25);
     }
     this.updateOpponentCars(dt, peers);
+    this.emitFieldDebris(dt, peers);
     this.spray.step(dt);
   }
 
   private readonly carRight = new THREE.Vector3();
-  private readonly carUp = new THREE.Vector3();
   private readonly carForward = new THREE.Vector3();
 
   /** Skidmarks and smoke / gravel / spray from the player's four wheels */
@@ -629,7 +672,6 @@ export class SimVisualFxManager {
     wheels: readonly [SimWheelState, SimWheelState, SimWheelState, SimWheelState]
   ): void {
     const carRight = this.carRight.set(1, 0, 0).applyQuaternion(carWorldQuat);
-    const carUp = this.carUp.set(0, 1, 0).applyQuaternion(carWorldQuat);
     const carForward = this.carForward.set(0, 0, 1).applyQuaternion(carWorldQuat);
 
     // 1. Skid marks: rubber laid by a tyre sliding past its grip on a paved surface, darkest from a locked wheel
@@ -637,7 +679,9 @@ export class SimVisualFxManager {
     //    with a short rise and fall, so a mark does not break into dashes as the slide wavers
     for (let wIdx = 0; wIdx < 4; wIdx++) {
       const w = wheels[wIdx];
-      const isGrass = w.surfaceType === 'grass';
+      const code = this.wheelCode(w);
+      // Grass and gravel take a furrow, not rubber
+      const isGrass = code === SURFACE_CODE.grass || code === SURFACE_CODE.gravel;
       // The track's state map lays the marks on the asphalt itself (render/track-state-map.ts); the ribbon keeps the
       // kerbs, the run-off and the grass, which the map's asphalt does not cover
       const onMap = this.pavedMarksOnMap && w.surfaceType === 'asphalt';
@@ -664,7 +708,7 @@ export class SimVisualFxManager {
             carRight,
             wIdx < 2 ? 0.14 : 0.18,
             isGrass ? Math.min(0.85, (w.combinedSlipNorm - 0.62) * 1.1) : 0.12 + 0.73 * markLevel,
-            isGrass
+            isGrass ? (code === SURFACE_CODE.gravel ? 2 : 1) : 0
           );
           prevPt.copy(contactPt);
         } else if (!hasPrev || distSq >= 16.0) {
@@ -681,39 +725,129 @@ export class SimVisualFxManager {
 
     // 3. Spray on a wet road, off the tyres on the road (render/tyre-spray.ts)
     for (let wIdx = 0; wIdx < 4; wIdx++) this.sprayWheels[wIdx].set(wheels[wIdx].worldPos.x, wheels[wIdx].zRoad, wheels[wIdx].worldPos.z);
-    const onRoad = wheels.filter((w) => w.fzN > 100 && w.surfaceType !== 'grass').length;
+    const onRoad = wheels.filter((w) => w.fzN > 100 && w.surfaceType !== 'grass' && w.surfaceKind !== 'gravel').length;
     if (onRoad > 0) {
       this.spray.emitCar('player', dt, this.sprayWheels, carForward, this.sprayVel.copy(carForward).multiplyScalar(carSpeedMs), this.wetness, this.playerLamp, onRoad / 4);
     }
 
-    // 4. Off-track dust (none off a wet run-off)
-    this.emitTimer += dt;
-    if (this.emitTimer >= 0.018 && carSpeedMs > 3.5) {
-      this.emitTimer = 0;
-      for (let wIdx = 0; wIdx < 4; wIdx++) {
-        const w = wheels[wIdx];
-        if (w.fzN <= 100) continue;
-        // `?fxtest=gravel`: the wheels run as if on the run-off (fx-test.ts)
-        const surface = fxTest('gravel') ? 'runoff' : w.surfaceType;
-        if (this.wetness > 0.14 && surface !== 'grass') continue;
-        if (surface === 'grass' || surface === 'runoff') {
-          if (this.gpuSink) this.throwGravel(w.worldPos.x, w.zRoad, w.worldPos.z, carForward, carSpeedMs, surface === 'grass');
-          this.spawnParticle(
-            w.worldPos.x,
-            w.zRoad + 0.14,
-            w.worldPos.z,
-            carForward,
-            carUp,
-            carSpeedMs,
-            0.3,
-            1.6,
-            0.6,
-            surface === 'grass' ? 0x8a6a48 : 0xb9b2a6,
-            0.3,
-            'dust'
-          );
-        }
+    // 4. Off the paved road: stones off the gravel, clods, grass and mud off the grass, dust when dry
+    //    (offtrack-debris.ts), on the GPU on Ultra and on the CPU otherwise
+    const sink = this.debrisSink();
+    const dw = this.debrisWheel;
+    const flat = Math.hypot(carForward.x, carForward.z) || 1;
+    dw.fx = carForward.x / flat;
+    dw.fz = carForward.z / flat;
+    const forceSlide = fxTest('slide');
+    for (let wIdx = 0; wIdx < 4; wIdx++) {
+      const w = wheels[wIdx];
+      const vel = this.wheelVel[wIdx];
+      dw.x = w.worldPos.x;
+      dw.z = w.worldPos.z;
+      dw.ground = w.zRoad;
+      dw.code = w.fzN > 100 ? this.wheelCode(w) : SURFACE_CODE.air;
+      dw.vx = vel.x;
+      dw.vz = vel.z;
+      // `?fxtest=slide`: the rear wheels spin and slide (fx-test.ts)
+      const forced = forceSlide && wIdx >= 2;
+      dw.slide = forced ? 1 : Math.min(1, w.slideSpeedMs / 8);
+      dw.spin = forced ? 12 : Math.max(0, Math.abs(w.spinVel) * TREAD_RADIUS_M - Math.hypot(vel.x, vel.z));
+      this.playerDebris[wIdx].emit(dw, dt, this.wetness, sink === this.cpuDebris ? this.debrisRate : 1, sink);
+    }
+  }
+
+  /**
+   * What a player's wheel stands on, for its effects (tyre-slide-fx.ts SURFACE_CODE). `?fxtest=gravel|grass|paved`
+   * runs every wheel on that ground (fx-test.ts)
+   */
+  private wheelCode(w: SimWheelState): number {
+    if (fxTest('gravel')) return SURFACE_CODE.gravel;
+    if (fxTest('grass')) return SURFACE_CODE.grass;
+    if (fxTest('paved')) return SURFACE_CODE.paved;
+    return wheelSurfaceCode(w.surfaceType, Infinity, w.surfaceKind);
+  }
+
+  /** Where the debris goes this frame: Ultra's GPU particles when they run, else the CPU's pool */
+  private debrisSink(): DebrisSink {
+    const gpu = this.gpuSink;
+    if (!gpu) return this.cpuDebris;
+    if (this.gpuDebrisFor !== gpu || !this.gpuDebris) {
+      this.gpuDebris = new GpuDebrisSink(gpu);
+      // The player's car throws the most: each spawn twice the sink's own thickening
+      this.gpuDebris.scale = 2;
+      this.gpuDebrisFor = gpu;
+    }
+    return this.gpuDebris;
+  }
+
+  private readonly fieldNear: InterpolatedPeerState[] = [];
+  private readonly fieldDist: number[] = [];
+  private readonly fieldFwd = new THREE.Vector3();
+  private readonly fieldRight = new THREE.Vector3();
+
+  /**
+   * The AI cars' debris on the CPU (on Ultra, ultra-particles.ts throws theirs on the GPU): the few nearest the camera,
+   * within FIELD_DEBRIS_REACH_M, from each wheel's surface and slide in the field frame (`wheelFx`), fewer than the
+   * player's. `?fxtest=aigravel|aigrass` runs their wheels on that ground (fx-test.ts)
+   */
+  private emitFieldDebris(dt: number, peers: readonly InterpolatedPeerState[]): void {
+    if (this.gpuSink || !(dt > 0)) return;
+    const ref = this.viewPosValid ? this.viewPos : this.playerPosValid ? this.playerPos : null;
+    if (!ref) return;
+    const forced = fxTest('aigravel') ? SURFACE_CODE.gravel : fxTest('aigrass') ? SURFACE_CODE.grass : null;
+    const near = this.fieldNear;
+    const dist = this.fieldDist;
+    near.length = 0;
+    dist.length = 0;
+    for (const peer of peers) {
+      const fx = peer.wheelFx;
+      if (!fx || peer.ghost || peer.passThrough || peer.stale || peer.speedKmh < 7) continue;
+      if (forced === null && !(fx.surface[0] >= 2 || fx.surface[1] >= 2 || fx.surface[2] >= 2 || fx.surface[3] >= 2)) continue;
+      const d2 = peer.position.distanceToSquared(ref);
+      if (d2 > FIELD_DEBRIS_REACH_M * FIELD_DEBRIS_REACH_M) continue;
+      // Kept nearest first, at most FIELD_DEBRIS_CARS
+      let at = near.length;
+      while (at > 0 && dist[at - 1] > d2) at--;
+      if (at >= FIELD_DEBRIS_CARS) continue;
+      near.splice(at, 0, peer);
+      dist.splice(at, 0, d2);
+      if (near.length > FIELD_DEBRIS_CARS) {
+        near.pop();
+        dist.pop();
       }
+    }
+    const dw = this.debrisWheel;
+    for (let n = 0; n < near.length; n++) {
+      const peer = near[n];
+      const fx = peer.wheelFx!;
+      let st = this.peerDebris.get(peer.peerId);
+      if (!st) this.peerDebris.set(peer.peerId, (st = { wheels: [new WheelDebris(), new WheelDebris(), new WheelDebris(), new WheelDebris()], seen: 0 }));
+      st.seen = this.frameNo;
+      const fwd = this.fieldFwd.set(0, 0, 1).applyQuaternion(peer.quaternion);
+      fwd.y = 0;
+      fwd.normalize();
+      const right = this.fieldRight.crossVectors(fwd, THREE.Object3D.DEFAULT_UP).normalize();
+      // Thinner further out
+      const rate = this.debrisRate * FIELD_DEBRIS_SHARE * (1 - 0.6 * THREE.MathUtils.smoothstep(Math.sqrt(dist[n]), 20, FIELD_DEBRIS_REACH_M));
+      const p = peer.position;
+      for (let k = 0; k < 4; k++) {
+        const along = k < 2 ? OPPONENT_FRONT_AXLE_M : -OPPONENT_REAR_AXLE_M;
+        const across = k % 2 === 0 ? OPPONENT_HALF_TRACK_M : -OPPONENT_HALF_TRACK_M;
+        dw.x = p.x + fwd.x * along + right.x * across;
+        dw.z = p.z + fwd.z * along + right.z * across;
+        dw.ground = p.y;
+        dw.code = forced ?? fx.surface[k];
+        dw.vx = peer.linearVelocity.x;
+        dw.vz = peer.linearVelocity.z;
+        dw.fx = fwd.x;
+        dw.fz = fwd.z;
+        dw.slide = THREE.MathUtils.smoothstep(fx.mark[k], 0.2, 0.9);
+        dw.spin = 0;
+        st.wheels[k].emit(dw, dt, this.wetness, rate, this.cpuDebris);
+      }
+    }
+    for (const [id, st] of this.peerDebris) {
+      if (this.frameNo - st.seen > 1) for (const w of st.wheels) w.reset();
+      if (this.frameNo - st.seen > 600) this.peerDebris.delete(id);
     }
   }
 
@@ -748,7 +882,9 @@ export class SimVisualFxManager {
       else vel.set(vel.x + (tx - vel.x) * velBlend, vel.y + (ty - vel.y) * velBlend, vel.z + (tz - vel.z) * velBlend);
       prev.set(w.worldPos.x, w.worldPos.y, w.worldPos.z);
 
-      const onRoad = w.surfaceType === 'asphalt' || w.surfaceType === 'kerb';
+      // Paved run-off smokes as the road does
+      const code = this.wheelCode(w);
+      const onRoad = code === SURFACE_CODE.road || code === SURFACE_CODE.kerb || code === SURFACE_CODE.paved;
       // `?fxtest=smoke`: the rear tyres smoke as if they spun up (fx-test.ts)
       const forced = i >= 2 && fxTest('smoke') ? 1 : 0;
       const target = Math.max(forced, onRoad ? dry * tyreSmokeLevel(w.fzN, w.combinedSlipNorm, w.slideSpeedMs, w.lockShare) : 0);
@@ -789,7 +925,8 @@ export class SimVisualFxManager {
     rightVec: THREE.Vector3,
     halfWidth: number,
     intensity: number,
-    isDirt: boolean
+    // 0 rubber, 1 a furrow in grass, 2 a furrow in gravel
+    kind: 0 | 1 | 2
   ): void {
     const seg = this.skidHead % MAX_SKID_SEGMENTS;
     this.skidHead++;
@@ -825,9 +962,9 @@ export class SimVisualFxManager {
     pos[vBase + 10] = r1y;
     pos[vBase + 11] = r1z;
 
-    const r = isDirt ? 0.28 : 0.06;
-    const g = isDirt ? 0.20 : 0.06;
-    const b = isDirt ? 0.12 : 0.07;
+    const r = kind === 1 ? 0.28 : kind === 2 ? 0.2 : 0.06;
+    const g = kind === 1 ? 0.2 : kind === 2 ? 0.18 : 0.06;
+    const b = kind === 1 ? 0.12 : kind === 2 ? 0.15 : 0.07;
     const a = THREE.MathUtils.clamp(intensity, 0.12, 0.85);
 
     const col = this.skidColors;
@@ -849,70 +986,27 @@ export class SimVisualFxManager {
     colAttr.needsUpdate = true;
   }
 
-  private spawnParticle(
-    wx: number,
-    wy: number,
-    wz: number,
-    carForward: THREE.Vector3,
-    carUp: THREE.Vector3,
-    carSpeedMs: number,
-    scale0: number,
-    scale1: number,
-    maxAge: number,
-    colorHex: number,
-    alpha: number,
-    kind: 'smoke' | 'dust'
-  ): void {
-    const vel = this.puffVel
-      .copy(carForward)
-      .multiplyScalar(carSpeedMs * 0.22)
-      .addScaledVector(carUp, 1.4 + Math.random() * 1.6);
-    vel.x += (Math.random() - 0.5) * 1.8;
-    vel.z += (Math.random() - 0.5) * 1.8;
-    this.spawnPuff(wx, wy, wz, vel, scale0, scale1, maxAge, colorHex, alpha, kind);
-  }
-
   private readonly gravelColor = new THREE.Color();
 
-  /**
-   * Ultra: stones (or clods of earth and grass) thrown up and back off a wheel on the run-off, falling back and bouncing
-   * on the ground they came from
-   */
-  private throwGravel(wx: number, ground: number, wz: number, carForward: THREE.Vector3, carSpeedMs: number, grass: boolean): void {
-    const sink = this.gpuSink;
-    if (!sink) return;
-    const g = this.gpuSpawn;
-    const throwMs = Math.min(carSpeedMs, 40);
-    g.x = wx - carForward.x * 0.3;
-    g.y = ground + 0.06;
-    g.z = wz - carForward.z * 0.3;
-    // Off the back of the tyre: some of the car's speed, up and back
-    g.vx = carForward.x * throwMs * 0.35;
-    g.vy = 1.2 + Math.random() * (1.5 + throwMs * 0.06);
-    g.vz = carForward.z * throwMs * 0.35;
-    g.ground = ground + 0.02;
-    g.life = 1.4 + Math.random() * 0.8;
-    g.size0 = grass ? 0.09 : 0.06;
-    g.size1 = g.size0;
-    g.alpha = 1;
-    g.spin = Math.random() * Math.PI * 2;
-    g.spinRate = (Math.random() - 0.5) * 12;
-    g.glow = 0;
-    g.glowFade = 0;
-    this.gravelColor.setHex(grass ? (Math.random() < 0.5 ? 0x4a3a26 : 0x3d5a24) : Math.random() < 0.5 ? 0x8d877c : 0xa69d8c);
-    g.r = this.gravelColor.r;
-    g.g = this.gravelColor.g;
-    g.b = this.gravelColor.b;
-    g.solidLight = 1;
-    g.drag = 0.25;
-    g.gravity = 9.81;
-    g.rise = 0;
-    g.bounce = grass ? 0.15 : 0.38;
-    g.count = 2 * sink.thicken.dust;
-    g.posJitter = 0.12;
-    g.velJitter = 0.9 + throwMs * 0.03;
-    g.sizeJitter = 0.5;
-    sink.spawn('solid', g);
+  /** One thrown chunk into the CPU's pool, and its spread copies on High */
+  private spawnChunks(c: DebrisChunk): void {
+    this.debrisPool.spawn(c);
+    const k = this.chunkScratch;
+    for (let n = 1; n < this.debrisThicken; n++) {
+      Object.assign(k, c);
+      k.x += (Math.random() - 0.5) * 0.2;
+      k.z += (Math.random() - 0.5) * 0.2;
+      k.vx += (Math.random() - 0.5) * 1.6;
+      k.vy *= 0.7 + 0.6 * Math.random();
+      k.vz += (Math.random() - 0.5) * 1.6;
+      k.size *= 0.6 + 0.6 * Math.random();
+      this.debrisPool.spawn(k);
+    }
+  }
+
+  /** A soft puff of a linear colour (the debris' dust and mud spray); as `spawnPuff` */
+  private spawnPuffRgb(wx: number, wy: number, wz: number, vel: THREE.Vector3, scale0: number, scale1: number, maxAge: number, r: number, g: number, b: number, alpha: number): void {
+    this.spawnPuff(wx, wy, wz, vel, scale0, scale1, maxAge, this.gravelColor.setRGB(r, g, b).getHex(), alpha, 'dust');
   }
 
   /** One soft puff at (wx, wy, wz) moving at `vel` (m/s, copied) */
@@ -1324,7 +1418,7 @@ export class SimVisualFxManager {
       entry.pooled = pooled;
       carRig.updateFromTelemetry(syntheticTelemetry, pitchRad, rollRad, wheelRot, dt, wheels);
       // Dirt from the surfaces under its wheels (a ghost stays clean)
-      if (!entry.ghost) updateCarSurface(carRig.root, { surfaces: peer.wheelFx?.surface, speedMs }, dt, performance.now());
+      if (!entry.ghost) updateCarSurface(carRig.root, { surfaces: peer.wheelFx?.surface, speedMs, mud: this.wetness }, dt, performance.now());
       // On Low, wheels.ground is already null so seatContactShadow uses physics contact height with zero raycasts
       seatContactShadow(carRig.root, wheels);
 

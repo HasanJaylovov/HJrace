@@ -40,6 +40,8 @@ const DIRT_COLOR = new THREE.Color(0.16, 0.13, 0.095);
 const RAIN_WASH_S = 70;
 /** Body dirt gained per second per (tyre dirt x speed / 30 m/s) */
 const DIRT_GAIN = 0.09;
+/** How much faster wet ground's mud builds up than dry dust (at full wetness) */
+const MUD_GAIN = 1.5;
 /**
  * Tyre dirt below this is the marbles a tyre picks up on the racing line (the sim holds it up to 0.6 x the marble
  * level): it does not reach the bodywork. Above it the car has been on grass, gravel or run-off.
@@ -537,6 +539,8 @@ export interface CarSurfaceInput {
   /** Surface code per wheel (field frame, tyre-slide-fx.ts SURFACE_CODE: grass 3 and gravel 4 dirty the car) */
   surfaces?: readonly number[];
   speedMs: number;
+  /** The road's wetness under the car (0-1): wet grass and gravel throw mud, which sticks faster than dust */
+  mud?: number;
 }
 
 /** `?carDirt=0-1` in the URL: every car held that dirty (screenshots and checks) */
@@ -590,7 +594,8 @@ export function updateCarSurface(root: THREE.Object3D, input: CarSurfaceInput, d
     tyreDirt = s.aiTyreDirt;
   }
   const speed = Number.isFinite(input.speedMs) ? Math.max(0, input.speedMs) : 0;
-  let dirt = s.grime.x + DIRT_GAIN * tyreDirt * Math.min(2, speed / 30) * step;
+  const mud = Number.isFinite(input.mud) ? Math.min(1, Math.max(0, input.mud ?? 0)) : 0;
+  let dirt = s.grime.x + DIRT_GAIN * (1 + MUD_GAIN * mud) * tyreDirt * Math.min(2, speed / 30) * step;
   if (rain > 0) dirt *= Math.exp((-rain * step) / RAIN_WASH_S);
   // Not snapped to 0 below a threshold: a frame's gain is far smaller than any threshold worth having
   s.grime.x = forcedDirt ?? Math.min(1, Math.max(0, dirt));

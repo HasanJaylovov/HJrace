@@ -5,6 +5,8 @@ import { fxTest } from "./fx-test";
 import { newSpawn, type GpuParticleSink, type GpuParticlesGpu } from "./gpu-particles-gpu";
 import type { TyreSpray } from "./tyre-spray";
 import type { FloorSparks } from "./floor-sparks";
+import { GpuDebrisSink, WheelDebris, type DebrisWheel } from "./offtrack-debris";
+import { SURFACE_CODE } from "@/lib/sim/tyre-slide-fx";
 
 /**
  * Ultra's particles (rung `particles`): hands the CPU systems' spawns to the GPU (gpu-particles-gpu.ts) and adds what
@@ -47,6 +49,8 @@ const AXLE_REAR_M = 1.65;
 const HALF_TRACK_M = 0.8;
 /** The other cars throw smoke and dirt within this distance (m) of the player */
 const FIELD_REACH_M = 160;
+/** The other cars' share of the player's debris rates */
+const FIELD_DEBRIS_SHARE = 0.6;
 /** Brakes past this (°C) steam on a wet road, fully by STEAM_FULL_C */
 const STEAM_FROM_C = 180;
 const STEAM_FULL_C = 520;
@@ -59,7 +63,7 @@ const _pos = new THREE.Vector3();
 
 interface FieldOwed {
   smoke: number[];
-  dirt: number[];
+  debris: WheelDebris[];
   seen: number;
 }
 
@@ -73,6 +77,8 @@ export class UltraParticles {
   private readonly pops: { at: number; gain: number }[] = [];
   private readonly opponentPops: { id: string; gain: number }[] = [];
   private readonly owed = new Map<string, FieldOwed>();
+  private readonly gpuDebris: GpuDebrisSink;
+  private readonly debrisWheel: DebrisWheel = { x: 0, z: 0, ground: 0, code: 0, vx: 0, vz: 0, fx: 0, fz: 1, slide: 0, spin: 0 };
   private hazeOwed = 0;
   private readonly steamOwed = [0, 0, 0, 0];
   private frameNo = 0;
@@ -87,6 +93,7 @@ export class UltraParticles {
     private readonly targets: UltraParticleTargets
   ) {
     this.sink = { spawn: (g, s) => gpu.spawn(g, s), thicken: { smoke: 2, spray: 2, dust: 2, sparks: 4 } };
+    this.gpuDebris = new GpuDebrisSink(this.sink);
   }
 
   /** Particles thrown on the GPU a second, lately (`?profile`: window.__lcUltraParticles) */
@@ -355,30 +362,32 @@ export class UltraParticles {
   }
 
   /**
-   * The other cars' smoke off a sliding tyre on the road and dust and gravel off the run-off and the grass, from each
-   * wheel's slide and surface in the field frame (`wheelFx`: 0 asphalt, 1 kerb, 2 run-off, 3 grass, -1 in the air)
+   * The other cars' smoke off a sliding tyre on the road (paved run-off too), and the debris off the gravel and the
+   * grass (offtrack-debris.ts, the same as the player's at a share of its rates), from each wheel's slide and surface
+   * in the field frame (`wheelFx`, tyre-slide-fx.ts SURFACE_CODE). `?fxtest=aigravel|aigrass` runs their wheels on that
+   * ground (fx-test.ts)
    */
   private fieldDirt(d: number, player: UltraPlayerCar | null, peers: readonly InterpolatedPeerState[]): void {
     const wet = this.targets.fx.roadWetness;
     const dry = 1 - THREE.MathUtils.smoothstep(wet, 0.05, 0.2);
-    const s = this.s;
+    const forced = fxTest("aigravel") ? SURFACE_CODE.gravel : fxTest("aigrass") ? SURFACE_CODE.grass : null;
+    const dw = this.debrisWheel;
     for (const peer of peers) {
       const fx = peer.wheelFx;
       if (!fx || peer.ghost) continue;
       if (player && peer.position.distanceToSquared(player.worldPosition) > FIELD_REACH_M * FIELD_REACH_M) continue;
       const speedMs = peer.speedKmh / 3.6;
       let o = this.owed.get(peer.peerId);
-      if (!o) this.owed.set(peer.peerId, (o = { smoke: [0, 0, 0, 0], dirt: [0, 0, 0, 0], seen: this.frameNo }));
+      if (!o) this.owed.set(peer.peerId, (o = { smoke: [0, 0, 0, 0], debris: [new WheelDebris(), new WheelDebris(), new WheelDebris(), new WheelDebris()], seen: this.frameNo }));
       o.seen = this.frameNo;
       const fwd = _fwd.set(0, 0, 1).applyQuaternion(peer.quaternion);
       const right = _right.crossVectors(fwd, THREE.Object3D.DEFAULT_UP).normalize();
+      const flat = Math.hypot(fwd.x, fwd.z) || 1;
       for (let k = 0; k < 4; k++) {
-        const surface = fx.surface[k];
-        const offRoad = (surface === 2 || surface === 3) && speedMs > 4 && !(wet > 0.14 && surface === 2);
-        const slide = surface === 0 || surface === 1 ? dry * THREE.MathUtils.smoothstep(fx.mark[k], 0.25, 0.85) : 0;
-        if (!offRoad) o.dirt[k] = 0;
+        const surface = forced ?? fx.surface[k];
+        const paved = surface === SURFACE_CODE.road || surface === SURFACE_CODE.kerb || surface === SURFACE_CODE.paved;
+        const slide = paved ? dry * THREE.MathUtils.smoothstep(fx.mark[k], 0.25, 0.85) : 0;
         if (slide <= 0) o.smoke[k] = 0;
-        if (!offRoad && slide <= 0) continue;
         const along = k < 2 ? AXLE_FRONT_M : -AXLE_REAR_M;
         const across = k % 2 === 0 ? HALF_TRACK_M : -HALF_TRACK_M;
         const wx = peer.position.x + fwd.x * along + right.x * across;
@@ -390,44 +399,17 @@ export class UltraParticles {
             this.puff(wx, gy + 0.15, wz, fwd.x * speedMs * 0.25, 0.5 + Math.random() * 0.9, fwd.z * speedMs * 0.25, gy, 0.35 + 0.25 * slide, 1.8 + 2.2 * slide, 0.8 + 1.2 * slide, 0.1 + 0.3 * slide, 0.875, 0.886, 0.898, 0.3, 3);
           }
         }
-        if (offRoad) {
-          const grass = surface === 3;
-          o.dirt[k] = Math.min(3, o.dirt[k] + d * 50);
-          for (; o.dirt[k] >= 1; o.dirt[k]--) {
-            const c = grass ? [0.54, 0.42, 0.28] : [0.73, 0.7, 0.65];
-            this.puff(wx, gy + 0.14, wz, fwd.x * speedMs * 0.22, 1.4 + Math.random() * 1.6, fwd.z * speedMs * 0.22, gy, 0.3, 1.6, 0.66, 0.3, c[0], c[1], c[2], 0.05, 2);
-            // Stones (or clods) thrown up and back, bouncing where they land
-            const throwMs = Math.min(speedMs, 40);
-            s.x = wx - fwd.x * 0.3;
-            s.y = gy + 0.06;
-            s.z = wz - fwd.z * 0.3;
-            s.vx = fwd.x * throwMs * 0.35;
-            s.vy = 1.2 + Math.random() * (1.5 + throwMs * 0.06);
-            s.vz = fwd.z * throwMs * 0.35;
-            s.ground = gy + 0.02;
-            s.life = 1.4 + Math.random() * 0.8;
-            s.size0 = s.size1 = grass ? 0.09 : 0.06;
-            s.alpha = 1;
-            s.spin = Math.random() * Math.PI * 2;
-            s.spinRate = (Math.random() - 0.5) * 12;
-            s.glow = 0;
-            s.glowFade = 0;
-            const g = grass ? [0.25, 0.22, 0.14] : [0.55, 0.52, 0.47];
-            s.r = g[0];
-            s.g = g[1];
-            s.b = g[2];
-            s.solidLight = 1;
-            s.drag = 0.25;
-            s.gravity = 9.81;
-            s.rise = 0;
-            s.bounce = grass ? 0.15 : 0.38;
-            s.count = 4;
-            s.posJitter = 0.12;
-            s.velJitter = 0.9 + throwMs * 0.03;
-            s.sizeJitter = 0.5;
-            this.gpu.spawn("solid", s);
-          }
-        }
+        dw.x = wx;
+        dw.z = wz;
+        dw.ground = gy;
+        dw.code = speedMs > 2 ? surface : SURFACE_CODE.air;
+        dw.vx = peer.linearVelocity.x;
+        dw.vz = peer.linearVelocity.z;
+        dw.fx = fwd.x / flat;
+        dw.fz = fwd.z / flat;
+        dw.slide = THREE.MathUtils.smoothstep(fx.mark[k], 0.2, 0.9);
+        dw.spin = 0;
+        o.debris[k].emit(dw, d, wet, FIELD_DEBRIS_SHARE, this.gpuDebris);
       }
     }
     if (this.frameNo % 240 === 0) for (const [id, o] of this.owed) if (this.frameNo - o.seen > 240) this.owed.delete(id);
