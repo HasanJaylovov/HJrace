@@ -1948,6 +1948,9 @@ export class DriveSession {
     // Persistent 4-Wheel Skidmarks, Instanced Tire Smoke/Gravel & Multiplayer/AI Opponent Renderer
     const visualFx = new SimVisualFxManager();
     scene.add(visualFx.group);
+    // Every render of the scene (view, mirrors, probe faces, headset) refills the opponents' shared shadow and flare
+    // pools first: after three updates the world matrices, before anything is culled or drawn
+    scene.onBeforeRender = (_renderer, _scene, cam) => visualFx.syncFxPool(cam);
     // The opponents and the ghost reflect the world too
     reflectionProbe.track(visualFx.group);
     void visualFx.prewarm(carPhysics(carIdNow));
@@ -3374,6 +3377,9 @@ export class DriveSession {
       // WebGPU: three r187's compileAsync keeps one precompile state per renderer and breaks when the frame loop draws
       // while it yields. The warm-up's full frame below builds every pipeline behind the loading screen instead
       if (prepared) return Promise.resolve(scene);
+      // three's compile skips hidden meshes: the pools are shown once they hold the parked opponents' extras
+      scene.updateMatrixWorld();
+      visualFx.syncFxPool(camera);
       const prevTarget = renderer.getRenderTarget();
       renderer.setRenderTarget(postFx.composer.inputBuffer);
       try {
@@ -5734,6 +5740,7 @@ export class DriveSession {
       portedDash?.dispose();
       carHeadlights.dispose();
       visualFx.disposeHeadlights();
+      visualFx.disposeFxPool();
       visualFx.spray.dispose();
       headlightCones.dispose();
       unsubscribeCarSkins();
