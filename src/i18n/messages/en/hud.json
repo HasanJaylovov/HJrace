@@ -188,6 +188,10 @@
       "ghostModeOff": "Off (collisions on)",
       "ghostModeOnHint": "Cars pass through each other",
       "ghostModeOffHint": "Full contact (ghosted on spawn, pitlane, AFK or heavy lag)",
+      "stewards": "Race control",
+      "stewardsOn": "On",
+      "stewardsOff": "Off",
+      "stewardsHint": "Penalties for causing collisions and for punts; a warning, then the pits, for driving the wrong way or stopping on the track. Judged on the host's game",
       "collisions": "Collisions",
       "lockedQualifying": "Locked while qualifying runs",
       "lockedRace": "Locked while the race runs"
@@ -233,7 +237,15 @@
       "confirmEndRaceButton": "End race",
       "keepQualifying": "Keep qualifying",
       "keepRacing": "Keep racing",
-      "confirmBody": "Returns all drivers to the lobby."
+      "confirmBody": "Returns all drivers to the lobby.",
+      "safetyRating": "SR {grade}",
+      "safetyRatingTitle": "Safety rating {rating} of 100",
+      "kick": "Kick",
+      "kickTitle": "Remove {name} from the room",
+      "confirmKick": "Remove {name}?",
+      "confirmKickBody": "They leave the room now and can't come back while it is open.",
+      "confirmKickButton": "Remove",
+      "keepPlayer": "Keep"
     },
     "room": {
       "connected": "{count} connected",

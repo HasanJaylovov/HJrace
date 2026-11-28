@@ -388,6 +388,8 @@ const ROOM_SERVER_PING_MS = 30000;
 const ROOM_HOST_ID = 'room_host';
 const ROOM_GUEST_PREFIX = 'room_guest_';
 const HOST_TOKEN_KEY = 'lc.roomHostToken';
+/** A guest's room token, per tab (sessionStorage) */
+const GUEST_TOKEN_KEY = 'lc.roomGuestToken';
 
 const BROKER_UNREACHABLE = () => tx('game.connection.roomServerUnreachable');
 
@@ -534,6 +536,8 @@ export class MultiplayerSyncManager {
   public onRaceFinish?: (peerId: string, finish: FinishMessage) => void;
   /** The official result, from the race server or the room's host */
   public onRaceResult?: (result: ResultMessage) => void;
+  /** This guest was taken out of a private room by its host */
+  public onKicked?: () => void;
   /** A race control call (src/lib/net/steward), from the race server or the room's host */
   public onSteward?: (msg: Extract<ControlMessage, { type: 'steward' }>) => void;
   /** A room's host: a car's contact report, for its race control */
@@ -992,9 +996,22 @@ export class MultiplayerSyncManager {
   /** Guest: joins a room through this site's room server, which says at once when nobody hosts the code */
   private joinRoomServer(roomCode: string): void {
     if (!this.guestToken) {
-      const bytes = new Uint8Array(18);
-      crypto.getRandomValues(bytes);
-      this.guestToken = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+      // Kept for this tab (a reload is still the same guest, so a kick holds), not across tabs: two tabs are two guests
+      try {
+        this.guestToken = sessionStorage.getItem(GUEST_TOKEN_KEY) ?? '';
+      } catch {
+        // No session storage: a token for this page only
+      }
+      if (!/^[0-9a-f]{36}$/.test(this.guestToken)) {
+        const bytes = new Uint8Array(18);
+        crypto.getRandomValues(bytes);
+        this.guestToken = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+        try {
+          sessionStorage.setItem(GUEST_TOKEN_KEY, this.guestToken);
+        } catch {
+          // As above
+        }
+      }
     }
     let ws: WebSocket;
     try {
@@ -1047,6 +1064,8 @@ export class MultiplayerSyncManager {
           } else {
             fail(tx('game.connection.playerIdTaken'));
           }
+        } else if (msg.t === 'kicked') {
+          this.leaveForKick();
         } else if (msg.t === 'nohost') {
           notFound();
         } else if (msg.t === 'full') {
@@ -1473,6 +1492,36 @@ export class MultiplayerSyncManager {
 
   private helloMessage(): ControlMessage {
     return { type: 'hello', ...this.identity, vehicle: this.localVehicle, trackId: this.localTrackId, proto: PROTOCOL_VERSION, sim: this.simVersion() };
+  }
+
+  /** Guest: the host took this player out of the room: out, and told why */
+  private leaveForKick(): void {
+    this.closeSignaling();
+    this.becomeGuest();
+    this.emitStatus({ state: 'error', roomCode: '', statusText: tx('game.connection.kickedByHost') });
+    this.onKicked?.();
+  }
+
+  /**
+   * A private room's host: takes a guest out of the room at once. It is told so on its own channel, the link is
+   * closed once that is out, and the room server keeps it from coming back while the room lasts
+   */
+  public kickPeer(peerId: string): boolean {
+    if (!this.isHost || peerId === this.localPeerId || !this.members.has(peerId)) return false;
+    for (const entry of this.rtcPeers.values()) {
+      if (entry.gamePeerId !== peerId || entry.refused) continue;
+      entry.refused = true;
+      try {
+        entry.ctl?.send(JSON.stringify({ ctl: { type: 'refuse', reason: 'kicked' }, from: this.localPeerId, to: peerId }));
+      } catch {
+        // Closed meanwhile
+      }
+      setTimeout(() => this.losePeer(entry), REFUSED_CLOSE_MS);
+    }
+    this.peers.delete(peerId);
+    this.dropMember(peerId);
+    this.sendRoomServer({ t: 'kick', peerId });
+    return true;
   }
 
   /** Guest: the host runs another version of the game: out of the room, and told why */
@@ -2114,6 +2163,8 @@ export class MultiplayerSyncManager {
         if (!this.isHost) {
           if (msg.reason === 'version' && via) {
             this.leaveForVersion();
+          } else if (msg.reason === 'kicked' && (via || from === this.hostId)) {
+            this.leaveForKick();
           } else if (msg.reason === 'car_class' && (via || from === this.hostId)) {
             this.onRoomCarRule?.(
               {

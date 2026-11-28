@@ -393,6 +393,7 @@
   "connection.answerAccepted": "Manual connection status. Keep the • separator.",
   "connection.inNextRace": "Status: the player has joined the next scheduled online race.",
   "connection.connected": "Multiplayer status: connected to the other player.",
+  "connection.kickedByHost": "Shown to a player when the host of a private room took them out of it (they can't rejoin that room).",
   "downloads.windowsZipNote": "Windows card. LibreCorsa.exe, LibreCorsa (the folder) and Program Files are names: keep them. SignPath Foundation = a code-signing service; SmartScreen = Windows' download warning. 'More info' and 'Run anyway' are Windows button labels: use the words Windows shows in your language.",
   "downloads.windowsZipLabel": "Download button. Keep '.zip', the file type.",
   "downloads.macosDmgNote": "macOS card. Keep '.dmg', the file type. Notarised = checked by Apple. 'Applications', 'System Settings > Privacy & Security' and 'Open Anyway' are macOS names: use the names macOS shows in your language.",

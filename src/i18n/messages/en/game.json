@@ -854,7 +854,8 @@
     "raceServerUnreachable": "Couldn't reach the race server. Check your connection and try again.",
     "racesOff": "Scheduled races are not running right now.",
     "raceLost": "Lost the connection to the race.",
-    "ready": "Ready. Tabs in this browser find each other; other devices join with a room code."
+    "ready": "Ready. Tabs in this browser find each other; other devices join with a room code.",
+    "kickedByHost": "The host removed you from the room."
   },
   "downloads": {
     "windowsZipNote": "Unzip it anywhere you can write to (not Program Files) and run LibreCorsa.exe in the LibreCorsa folder. Until its code signing through SignPath Foundation is approved, SmartScreen may stop it: click More info, then Run anyway.",

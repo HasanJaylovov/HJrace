@@ -150,6 +150,14 @@
   "multiplayerPanel.drivers.confirmEndRaceButton": "Confirm button: end the race.",
   "multiplayerPanel.drivers.keepQualifying": "Cancel button: let qualifying go on.",
   "multiplayerPanel.drivers.keepRacing": "Cancel button: let the race go on.",
+  "multiplayerPanel.drivers.safetyRating": "Badge beside a driver in an online race lobby: their safety rating as a letter grade (A best to E), e.g. 'SR B'. SR = safety rating.",
+  "multiplayerPanel.drivers.safetyRatingTitle": "Tooltip on the safety rating badge: the exact rating, a number from 0 to 100.",
+  "multiplayerPanel.drivers.kick": "Button the host of a private room presses to remove a player from the room.",
+  "multiplayerPanel.drivers.kickTitle": "Tooltip on the Kick button.",
+  "multiplayerPanel.drivers.confirmKick": "Confirmation question before the host removes a player ({name}) from the room.",
+  "multiplayerPanel.drivers.confirmKickBody": "Explains what removing the player does.",
+  "multiplayerPanel.drivers.confirmKickButton": "Confirm button: remove the player.",
+  "multiplayerPanel.drivers.keepPlayer": "Cancel button: don't remove the player.",
   "multiplayerPanel.room.connected": "Connection badge: how many other players you are connected to.",
   "multiplayerPanel.room.connecting": "Connection badge: the connection to the room is being set up.",
   "multiplayerPanel.room.title": "Card title: a room you host or join with a code, for racing friends.",
@@ -952,5 +960,9 @@
   "tripleScreenPrompt.label": "Name of a small prompt shown when the game window is the shape of three monitors side by side.",
   "tripleScreenPrompt.text": "Keep <b> and </b>. The prompt offers to set up triple monitors so each monitor shows its own view.",
   "tripleScreenPrompt.setUp": "Button: opens the triple-monitor settings.",
-  "tripleScreenPrompt.dismiss": "Button: hides the prompt for good."
+  "tripleScreenPrompt.dismiss": "Button: hides the prompt for good.",
+  "multiplayerPanel.settings.stewards": "Private room setting (the host's): online race control, which judges collisions and hands out penalties automatically.",
+  "multiplayerPanel.settings.stewardsOn": "Value of the Race control setting: switched on.",
+  "multiplayerPanel.settings.stewardsOff": "Value of the Race control setting: switched off.",
+  "multiplayerPanel.settings.stewardsHint": "Explains what Race control does. A 'punt' is running into the back of a braking car. 'The pits' means the car is moved back to the pit lane."
 }
