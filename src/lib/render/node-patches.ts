@@ -2,6 +2,9 @@ import { BufferAttribute } from "three";
 import type * as THREE from "three";
 
 /**
+ * Porting a patch: `node scripts/webgpu/glsl-to-tsl.mjs <snippet.glsl>` runs three's GLSL-to-TSL transpiler on a GLSL
+ * snippet (its declarations and the code it splices in) and prints a TSL draft to start the node patch from.
+ *
  * The WebGPU side of the GLSL shader patches. A WebGL material is patched with `onBeforeCompile` (GLSL); the same
  * material on WebGPURenderer is converted to a node material by three at every build (`NodeLibrary.fromMaterial`
  * copies each enumerable property, own ones included), so a patch that sets node properties (`colorNode`,
