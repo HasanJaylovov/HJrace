@@ -164,7 +164,7 @@ export const PIT_LIMIT_LINES: Readonly<Record<string, PitLimitLines>> = {
   okayama_drift: { kmh: 80, start: [203.3, 82], end: [-101.8, 106.3] },
   okayama_piper: { kmh: 80, start: [203.2, 81.9], end: [-101.9, 106.2] },
   oschersleben: { kmh: 50, start: [-299.1, -63.5], end: [25.9, -64.5] },
-  qiddiya: { kmh: 60, start: [-128.4, -45.8], end: [491.4, 132.3] },
+  qiddiya: { kmh: 80, start: [-128.4, -45.8], end: [491.4, 132.3] },
   riverside: { kmh: 60, start: [-325, 471.4], end: [-262.5, 176.3] },
   riverside_nascar: { kmh: 60, start: [-325, 471.3], end: [-262.4, 176.3] },
   riverside_short: { kmh: 60, start: [-182.5, 471.4], end: [-119.9, 176.4] },
