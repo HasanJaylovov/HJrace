@@ -47,10 +47,21 @@ const WATER_MAP_SIZE: Readonly<Record<GraphicsQuality, readonly [number, number]
   ultra: [1536, 768],
 };
 /**
- * Low (and every phone): the drops step 30 times a second and the water map is redrawn only when they did, the frame
- * copy seen through them is a quarter of the screen's width, and the fine beads' wetness is kept in coarser cells
+ * The drops step at a fixed rate whatever the frame rate (the same water at 30, 60 or 144 fps), and the water map is
+ * redrawn only on a frame they stepped. Low (and every phone): 30 steps a second, the frame copy seen through them is
+ * a quarter of the screen's width, and the fine beads' wetness is kept in coarser cells
  */
-const LOW_STEP_EVERY = 2;
+const STEP_HZ = 60;
+const LOW_STEP_HZ = 30;
+/** Steps one frame may take at most (a long frame's remainder is let go: the water does not race to catch up) */
+const MAX_STEPS_PER_FRAME = 4;
+/**
+ * The car's acceleration as the drops feel it: the real one (world-frame derivative of the smoothed velocity, so
+ * cornering counts as well as braking). Before this the estimate's gain grew with the frame rate (about 3.5x the real
+ * acceleration at 30 fps, 6x at 60, 13x at 144) and missed cornering.
+ */
+const FELT_ACC_GAIN = 1;
+const FELT_ACC_MAX = 40;
 const SCENE_COPY_SCALE: Readonly<Record<GraphicsQuality, number>> = { low: 0.25, medium: 0.5, high: 0.5, ultra: 0.5 };
 const WET_CELL_LOW_M = 0.02;
 const VISOR_DROP_BUDGET = 140;
@@ -867,6 +878,52 @@ export class DropletField {
   }
 }
 
+/**
+ * A car's velocity and acceleration in its own frame (m/s, m/s², smoothed) from its drawn pose frame to frame, as the
+ * drops on its glass feel them. The velocity is smoothed in the world's frame and the acceleration is that smoothed
+ * velocity's derivative, so cornering (the velocity turning) counts as well as braking, at any frame rate.
+ */
+export class ChassisMotion {
+  readonly velocity = new THREE.Vector3();
+  readonly acceleration = new THREE.Vector3();
+  private readonly worldVel = new THREE.Vector3();
+  private readonly prevPos = new THREE.Vector3();
+  private hasPrev = false;
+  private primed = false;
+
+  update(matrixWorld: THREE.Matrix4, dt: number): void {
+    const pos = _m1v.setFromMatrixPosition(matrixWorld);
+    if (!this.hasPrev || dt <= 0) {
+      this.prevPos.copy(pos);
+      this.hasPrev = true;
+      return;
+    }
+    const vWorld = _m2v.subVectors(pos, this.prevPos).divideScalar(dt);
+    this.prevPos.copy(pos);
+    // A teleport (reset, replay seek) is not a speed
+    if (vWorld.lengthSq() > 120 * 120) {
+      this.primed = false;
+      return;
+    }
+    // The first speed seen is taken as it is (no acceleration from standing to it)
+    if (!this.primed) {
+      this.primed = true;
+      this.worldVel.copy(vWorld);
+    }
+    const before = _m3v.copy(this.worldVel);
+    this.worldVel.lerp(vWorld, 1 - Math.exp(-dt * 12));
+    const aWorld = before.subVectors(this.worldVel, before).divideScalar(dt);
+    _mq.setFromRotationMatrix(matrixWorld).invert();
+    this.velocity.copy(this.worldVel).applyQuaternion(_mq);
+    const aLocal = aWorld.applyQuaternion(_mq).multiplyScalar(FELT_ACC_GAIN).clampLength(0, FELT_ACC_MAX);
+    this.acceleration.lerp(aLocal, 1 - Math.exp(-dt * 6));
+  }
+}
+const _m1v = new THREE.Vector3();
+const _m2v = new THREE.Vector3();
+const _m3v = new THREE.Vector3();
+const _mq = new THREE.Quaternion();
+
 /** The blades' sweep over the last step, in the field's own coordinates (m) */
 export interface WiperSweep {
   pivots: readonly (readonly [number, number])[];
@@ -1402,16 +1459,14 @@ export class WindscreenWaterPass extends Pass {
   private modeNow: WaterMode = "off";
   private wiper: WiperSpec | null = null;
   private wiperDeg = 0;
-  private readonly prevChassisPos = new THREE.Vector3();
-  private readonly chassisVel = new THREE.Vector3();
-  private readonly chassisAcc = new THREE.Vector3();
-  private hasPrevPose = false;
+  private readonly motion = new ChassisMotion();
+  private readonly chassisVel = this.motion.velocity;
+  private readonly chassisAcc = this.motion.acceleration;
   private viewport = new THREE.Vector2(1, 1);
   private readonly bladeColor = new THREE.Color(0.012, 0.012, 0.013);
   private readonly sky = new THREE.Color();
   private activeSince = -1;
   private pendingDt = 0;
-  private frameNo = 0;
   /** Whether the drops stepped this frame (the water map is redrawn only then) */
   private mapDirty = true;
   /** The blade where it is drawn this frame (the drops' sweep follows it at their own step rate) */
@@ -1791,16 +1846,23 @@ export class WindscreenWaterPass extends Pass {
     // Coming into the view in the rain: the glass is already as wet as it would be by now
     const prime = this.activeSince < 0 && wet;
     this.activeSince = nowMs;
-    // Low steps every other frame with both frames' time (the blade still moves every frame)
+    // Fixed steps (the blade is still drawn where it is every frame)
+    const stepS = 1 / (this.quality === "low" ? LOW_STEP_HZ : STEP_HZ);
     this.pendingDt += dt;
-    this.frameNo++;
-    const due = prime || this.quality !== "low" || this.frameNo % LOW_STEP_EVERY === 0;
+    let steps = prime ? 24 : Math.floor(this.pendingDt / stepS + 1e-6);
+    if (prime) this.pendingDt = 0;
+    else {
+      this.pendingDt -= steps * stepS;
+      if (steps > MAX_STEPS_PER_FRAME) {
+        steps = MAX_STEPS_PER_FRAME;
+        this.pendingDt = 0;
+      }
+    }
+    const due = steps > 0;
     if (mode === "windscreen" && this.wiper) this.wiperDegNow = wiperBladeDeg(this.wiper, f.wiperPhase);
     this.mapDirty = due;
     if (due) {
-      const steps = prime ? 24 : 1;
-      const stepDt = prime ? 0.1 : Math.min(0.1, this.pendingDt);
-      this.pendingDt = 0;
+      const stepDt = prime ? 0.1 : stepS;
       for (let s = 0; s < steps; s++) {
         if (mode === "visor") this.stepVisor(stepDt, f);
         else this.stepWindscreen(stepDt, f, s === steps - 1);
@@ -1848,24 +1910,8 @@ export class WindscreenWaterPass extends Pass {
     this.u(this.visorMesh.material).uNearZ.value = this.reversedDepth.value > 0.5 ? 1 : -1;
   }
 
-  /** The chassis' velocity and acceleration in its own frame, from its pose over the last frames (smoothed) */
   private trackChassis(chassis: THREE.Object3D, dt: number): void {
-    const pos = _v1.setFromMatrixPosition(chassis.matrixWorld);
-    if (!this.hasPrevPose || dt <= 0) {
-      this.prevChassisPos.copy(pos);
-      this.hasPrevPose = true;
-      return;
-    }
-    const vWorld = _v2.subVectors(pos, this.prevChassisPos).divideScalar(dt);
-    this.prevChassisPos.copy(pos);
-    // A teleport (reset, replay seek) is not a speed
-    if (vWorld.lengthSq() > 120 * 120) return;
-    _q.setFromRotationMatrix(chassis.matrixWorld).invert();
-    const vLocal = vWorld.applyQuaternion(_q);
-    const k = 1 - Math.exp(-dt * 6);
-    const aLocal = _v3.subVectors(vLocal, this.chassisVel).divideScalar(dt).clampLength(0, 40);
-    this.chassisAcc.lerp(aLocal, k);
-    this.chassisVel.lerp(vLocal, 1 - Math.exp(-dt * 12));
+    this.motion.update(chassis.matrixWorld, dt);
   }
 
   private stepWindscreen(dt: number, f: WindscreenWaterFrame, last: boolean): void {
