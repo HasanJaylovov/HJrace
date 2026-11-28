@@ -236,6 +236,39 @@ export interface GoldenHourEnvironment {
   dispose(): void;
 }
 
+/** What the camera is doing this frame (PostFx.setCameraFx) */
+export interface PostCameraFx {
+  /** An onboard view (cockpit, dash, nose, shoulder): no motion blur */
+  onboard: boolean;
+  /** A replay is playing (depth of field on the followed car) */
+  replay: boolean;
+  /** Distance from the camera to the car it follows (m) */
+  focusM: number;
+  /** The player asked for reduced motion: no motion blur */
+  reducedMotion: boolean;
+  /** A trackside TV camera films the car: what stands between fades out (Ultra's see-through) */
+  tv?: boolean;
+  /** The camera's world position, and the car it follows (world, its middle) */
+  eye?: THREE.Vector3;
+  target?: THREE.Vector3;
+}
+
+/** The air for Ultra's fog and contact shadows (PostFx.setAtmosphere) */
+export interface PostAtmosphere {
+  /** Unit vector toward the sun (world) */
+  sunDir: THREE.Vector3;
+  /** The sun's light reaching the ground (linear RGB, already times its intensity), 0 at night */
+  sunColor: THREE.Color;
+  /** The sky's ambient light on the fog (linear RGB) */
+  skyColor: THREE.Color;
+  /** The mist's density at the ground (per metre; 0: no fog) */
+  density: number;
+  /** How quickly the mist thins with height (m: the density halves about every this many metres above the ground) */
+  heightM: number;
+  /** The ground's height under the camera (m) */
+  groundY: number;
+}
+
 export interface PostFx {
   /** The main chain's composer (the whole canvas, or the centre screen of three) */
   readonly composer: EffectComposer;
@@ -251,7 +284,27 @@ export interface PostFx {
   /** Graphics preset: MSAA samples and bloom on / off (`bloom` decouples touch High bloom from disabled touch MSAA) */
   setQuality(quality: "low" | "medium" | "high", msaa?: boolean, bloom?: boolean): void;
   /** Ultra's extras on the WebGPU chain (TRAA in place of MSAA); absent on WebGL */
-  setUltra?(extras: { traa: boolean; exposure: boolean; lens: boolean; ssr?: boolean; splashes?: boolean }): void;
+  setUltra?(extras: {
+    traa: boolean;
+    exposure: boolean;
+    lens: boolean;
+    ssr?: boolean;
+    splashes?: boolean;
+    fog?: boolean;
+    dof?: boolean;
+    blur?: boolean;
+    contact?: boolean;
+    aberration?: boolean;
+    outline?: boolean;
+    dither?: boolean;
+  }): void;
+  /**
+   * WebGPU, each frame: what the camera is doing, for Ultra's camera effects (motion blur outside onboard views, depth
+   * of field in replays focused on the followed car)
+   */
+  setCameraFx?(view: PostCameraFx): void;
+  /** WebGPU: the air's state for Ultra's volumetric fog and contact shadows (sun direction, light and the mist) */
+  setAtmosphere?(air: PostAtmosphere): void;
   /** WebGPU: the rain's intensity (0..1) and the sky's light on it, for Ultra's splashes on the ground */
   setRain?(intensity: number, light: number): void;
   /** WebGPU: something on screen mirrors the world (a wet road, the circuit's water), for Ultra's wet reflections */
@@ -321,7 +374,20 @@ export function applyGraphicsQuality(renderer: THREE.WebGLRenderer, postFx: Post
   env.sunLight.shadow.mapSize.set(shadowSize, shadowSize);
   env.setLongShadows(Boolean(plan.cascades));
   postFx.setQuality(quality, plan.msaa, plan.bloom);
-  postFx.setUltra?.({ traa: Boolean(plan.traa), exposure: Boolean(plan.exposure), lens: Boolean(plan.lens), ssr: Boolean(plan.ssr), splashes: Boolean(plan.splashes) });
+  postFx.setUltra?.({
+    traa: Boolean(plan.traa),
+    exposure: Boolean(plan.exposure),
+    lens: Boolean(plan.lens),
+    ssr: Boolean(plan.ssr),
+    splashes: Boolean(plan.splashes),
+    fog: Boolean(plan.fog),
+    dof: Boolean(plan.dof),
+    blur: Boolean(plan.blur),
+    contact: Boolean(plan.contact),
+    aberration: Boolean(plan.aberration),
+    outline: Boolean(plan.outline),
+    dither: Boolean(plan.dither),
+  });
   // Cut-out edges resolve through the MSAA samples where there are some (TRAA has none)
   setAlphaToCoverage(postFx.multisampled ?? POST_LOOK.postSamples(quality, plan.msaa, mobileClassGpu()) > 0);
   const autoSharp = rcasSharpnessForRatio(pixelRatio / nativeDpr);

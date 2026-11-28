@@ -136,6 +136,7 @@ import { TrackStateMap } from "@/lib/render/track-state-map";
 import { setSurfaceDetailQuality, surfaceQuality } from "@/lib/render/surface-detail";
 import { setTracksideWetness } from "@/lib/render/trackside-wet";
 import { createGradeLut } from "@/lib/render/grade-lut";
+import { applyNodePatch } from "@/lib/render/node-patches";
 import { resetCarSurface, setCarSurfaceRain, updateCarSurface } from "@/lib/render/car-surface";
 import { circuitWaterCount, resetCircuitWater, setCircuitWater } from "@/lib/render/circuit-water";
 import {
@@ -241,6 +242,17 @@ import type {
   TyreSetup,
   VehicleModelId,
 } from "@/types/f1";
+
+/**
+ * Ultra's mist (PostFx.setAtmosphere): the ground density (per metre) of a still, near-saturated morning and of full
+ * rain, and how quickly each thins with height (m)
+ */
+const ULTRA_MIST = { morning: 0.0016, rain: 0.0012, mistHeightM: 18, rainHeightM: 60 } as const;
+
+/** The onboard views: Ultra's motion blur stays off there (the eye follows the road) */
+const ONBOARD_MODES: ReadonlySet<CameraMode> = new Set<CameraMode>(["cockpit", "cockpit_shoulder", "dash", "nose"]);
+/** The trackside and aerial TV views: on Ultra what stands between them and the car fades out */
+const TV_MODES: ReadonlySet<CameraMode> = new Set<CameraMode>(["tv_side", "helicopter"]);
 
 /** What the start cue names as the clutch when no clutch is bound: the controller's Gear up, a wheel's paddle */
 const startClutchNames = perLanguage(() => ({ gearUp: tx("game.session.clutchGearUp"), paddle: tx("game.session.clutchPaddle") }));
@@ -1755,6 +1767,8 @@ export class DriveSession {
         });
     // The colour grade's look for the weather, the time and the circuit (grade-lut.ts), baked as they change
     const gradeLut = createGradeLut();
+    // The perf harness switches Ultra's extras on and off in one session through this
+    if (profiling) (window as unknown as { __lcPostFx?: unknown }).__lcPostFx = postFx;
     // Rain on the windscreen (closed cars) or the visor (open cars) in the onboard views, drawn on the frame's own glass
     const windscreenWater = new WindscreenWaterPass(scene, effectsGpu?.windscreen);
     postFx.addScenePass(windscreenWater);
@@ -1959,6 +1973,19 @@ export class DriveSession {
           scene.add(crowds.mesh);
           if (profiling) (window as unknown as { __lcCrowds?: unknown }).__lcCrowds = crowds.survey;
         }
+      }
+      // Ultra on WebGPU: the circuit's materials take the TV cameras' see-through (switched by the rung, per frame)
+      if (webgpuKit && settings.graphics.quality === "ultra") {
+        const seen = new Set<THREE.Material>();
+        root.traverse((obj) => {
+          const mesh = obj as THREE.Mesh;
+          if (!mesh.isMesh) return;
+          for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+            if (seen.has(m)) continue;
+            seen.add(m);
+            applyNodePatch("occlusion-dither", m);
+          }
+        });
       }
       aiFieldOf(raceNow())?.attachTrackRoot(root);
       aiFieldSpare?.field.attachTrackRoot(root);
@@ -3431,6 +3458,13 @@ export class DriveSession {
     // The title screen left alone this long tours the circuit from the air (menu-aerial.ts); reduced motion holds one frame
     const menuIdle = new MenuIdleWatch(window);
     const reducedMotion = typeof window.matchMedia === "function" ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
+    const airSunDir = new THREE.Vector3(0, 1, 0);
+    const airSunColor = new THREE.Color(0, 0, 0);
+    const airSkyColor = new THREE.Color(0, 0, 0);
+    const camFxPos = new THREE.Vector3();
+    const camFxDir = new THREE.Vector3();
+    const camFxTo = new THREE.Vector3();
+    const camFxTarget = new THREE.Vector3();
     let aerialOverlayOff = false;
     // polish:B the podium shot takes the camera for a few seconds after a race; the drive's cameras start over after it
     const podium = new PodiumDirector(track, () => {
@@ -5388,6 +5422,20 @@ export class DriveSession {
               }
             : null,
         });
+        // Ultra's camera effects (WebGPU): no motion blur onboard; the replay's focus on the car it follows
+        if (postFx.setCameraFx) {
+          camera.getWorldPosition(camFxPos);
+          camera.getWorldDirection(camFxDir);
+          postFx.setCameraFx({
+            onboard: view.driverEye || ONBOARD_MODES.has(mode),
+            replay: replaying,
+            focusM: camFxTo.subVectors(camCarPos, camFxPos).dot(camFxDir),
+            reducedMotion: reducedMotion?.matches ?? false,
+            tv: TV_MODES.has(mode),
+            eye: camFxPos,
+            target: camFxTarget.copy(camCarPos).setY(camCarPos.y + 0.6),
+          });
+        }
         // The driving aids' overlay (the racing line) is not drawn from the air: the tour is a broadcast shot
         if (cameraRig.aerialUp !== aerialOverlayOff) {
           aerialOverlayOff = cameraRig.aerialUp;
@@ -5588,6 +5636,26 @@ export class DriveSession {
         // The weather's, the time's and the circuit's colour grade (a clear day at most circuits: today's look)
         if (gradeLut.update({ night: nightShare, elevationDeg: skyConditions.elevationDeg, cloud: wx.cloudCover, rain: wx.rainIntensity, trackId })) {
           postFx.setGradeLut(gradeLut.texture, gradeLut.mix);
+        }
+        // Ultra's mist (WebGPU): a morning's when the air is near saturation round sunrise, the rain's haze; clear air none
+        if (postFx.setAtmosphere) {
+          const el = skyConditions.elevationDeg;
+          const morning = THREE.MathUtils.smoothstep(el, -4, 1) * (1 - THREE.MathUtils.smoothstep(el, 8, 16));
+          const damp = THREE.MathUtils.smoothstep(wx.humidityPct, 70, 95);
+          const calm = 1 - THREE.MathUtils.smoothstep(wx.windSpeedKmh, 10, 30);
+          const density = ULTRA_MIST.morning * morning * damp * calm + ULTRA_MIST.rain * wx.rainIntensity;
+          airSunDir.copy(env.sunLight.position).normalize();
+          airSunColor.copy(env.sunLight.color).multiplyScalar(env.sunLight.intensity * THREE.MathUtils.smoothstep(el, -2, 3));
+          if (scene.fog) airSkyColor.copy(scene.fog.color);
+          postFx.setAtmosphere({
+            sunDir: airSunDir,
+            sunColor: airSunColor,
+            skyColor: airSkyColor,
+            density,
+            // the rain's haze stands taller than a morning's ground mist
+            heightM: THREE.MathUtils.lerp(ULTRA_MIST.mistHeightM, ULTRA_MIST.rainHeightM, Math.min(1, wx.rainIntensity * 2)),
+            groundY: carRig.root.position.y,
+          });
         }
         setAsphaltWetness(wetnessFromWater(wx.waterMm), wetnessFromWater(wx.lineWaterMm), wx.rainIntensity);
         setTracksideWetness(wetnessFromWater(wx.waterMm));

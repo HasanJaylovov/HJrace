@@ -105,6 +105,20 @@ export interface RenderPlan {
   water?: boolean;
   /** Ultra: the denser, further grandstand crowd (crowds.ts); High's crowd once the rung takes it */
   crowds?: boolean;
+  /** Ultra: sunlit volumetric fog (morning mist, rain haze; webgpu/post.ts FOG) */
+  fog?: boolean;
+  /** Ultra: depth of field in replays, focused on the followed car (webgpu/post.ts DOF) */
+  dof?: boolean;
+  /** Ultra: motion blur from the TRAA's velocity, outside views and replays only (webgpu/post.ts MOTION_BLUR) */
+  blur?: boolean;
+  /** Ultra: screen-space contact shadows toward the sun (webgpu/post.ts CONTACT) */
+  contact?: boolean;
+  /** Ultra: trackside objects between a TV camera and the car fade out in a dither (webgpu/occlusion-dither.ts) */
+  dither?: boolean;
+  /** Ultra: a glowing rim on the best-lap ghost (webgpu/ghost-rim.ts) */
+  outline?: boolean;
+  /** Ultra: a faint lens fringe (chromatic aberration) and vignette (webgpu/post.ts LENS_FRINGE) */
+  aberration?: boolean;
   /** Multiplies the device pixel ratio after the preset's own cap */
   renderScale: number;
   /** The live car reflections (the probe); off on Low */
@@ -198,7 +212,7 @@ interface LadderContext {
 }
 
 /** Ultra's extras as rungs: each turns its plan field off (ULTRA_EXTRA_FIELD) */
-export type UltraExtraId = "cascades" | "lamps" | "exposure" | "lens" | "beams" | "ssr" | "splashes" | "wakes" | "water" | "crowds";
+export type UltraExtraId = "cascades" | "lamps" | "exposure" | "lens" | "beams" | "ssr" | "splashes" | "wakes" | "water" | "crowds" | "fog" | "dof" | "blur" | "contact" | "dither" | "outline" | "aberration";
 export type RungId = "res85" | "res70" | "reflections" | "msaa" | "shadows" | "sharp" | UltraExtraId;
 
 /** Each Ultra extra's plan field */
@@ -213,6 +227,13 @@ const ULTRA_EXTRA_FIELD: Record<UltraExtraId, UltraExtraId> = {
   wakes: "wakes",
   water: "water",
   crowds: "crowds",
+  fog: "fog",
+  dof: "dof",
+  blur: "blur",
+  contact: "contact",
+  dither: "dither",
+  outline: "outline",
+  aberration: "aberration",
 };
 /** Each Ultra extra's name in the address (`?ultra-<name>=off`) */
 export const ULTRA_EXTRA_NAMES: Record<UltraExtraId, string> = {
@@ -226,6 +247,13 @@ export const ULTRA_EXTRA_NAMES: Record<UltraExtraId, string> = {
   wakes: "wakes",
   water: "water",
   crowds: "crowds",
+  fog: "fog",
+  dof: "dof",
+  blur: "blur",
+  contact: "contact",
+  dither: "dither",
+  outline: "outline",
+  aberration: "aberration",
 };
 /** What each Ultra extra's rung did, for the report */
 const ULTRA_EXTRA_LABEL: Record<UltraExtraId, string> = {
@@ -239,6 +267,13 @@ const ULTRA_EXTRA_LABEL: Record<UltraExtraId, string> = {
   wakes: "puddle wakes off",
   water: "moving water off",
   crowds: "denser crowd off",
+  fog: "volumetric fog off",
+  dof: "replay depth of field off",
+  blur: "motion blur off",
+  contact: "contact shadows off",
+  dither: "camera see-through off",
+  outline: "ghost outline off",
+  aberration: "lens fringe off",
 };
 const extraRung = (id: UltraExtraId): Rung => ({
   id,
@@ -287,6 +322,13 @@ const RUNG_BY_ID: Record<RungId, Rung> = {
   },
   shadows: { id: "shadows", label: "lighter shadows", apply: (p) => (p.shadows === "full" ? { ...p, shadows: "half" } : p) },
   cascades: extraRung("cascades"),
+  fog: extraRung("fog"),
+  dof: extraRung("dof"),
+  blur: extraRung("blur"),
+  contact: extraRung("contact"),
+  dither: extraRung("dither"),
+  outline: extraRung("outline"),
+  aberration: extraRung("aberration"),
   lamps: extraRung("lamps"),
   exposure: extraRung("exposure"),
   lens: extraRung("lens"),
@@ -319,7 +361,25 @@ const TOUCH_ORDER: readonly RungId[] = ["reflections", "msaa", "shadows", "res85
  * Ultra's extras, the first rungs Ultra's ladder takes (in this order: the costliest for what it shows first), before
  * any of High's. Each has its id in UltraExtraId, a plan field (ULTRA_EXTRA_FIELD) and a name in the address.
  */
-export const ULTRA_EXTRAS: readonly UltraExtraId[] = ["lens", "beams", "ssr", "cascades", "splashes", "lamps", "crowds", "wakes", "water", "exposure"];
+export const ULTRA_EXTRAS: readonly UltraExtraId[] = [
+  "fog",
+  "lens",
+  "dof",
+  "blur",
+  "beams",
+  "ssr",
+  "contact",
+  "cascades",
+  "splashes",
+  "lamps",
+  "crowds",
+  "wakes",
+  "water",
+  "dither",
+  "outline",
+  "aberration",
+  "exposure",
+];
 
 const defaultOrder = (opts?: PlanOptions, quality?: GraphicsQuality): readonly RungId[] => {
   const base = opts?.touch ? TOUCH_ORDER : DESKTOP_ORDER;
