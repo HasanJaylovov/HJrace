@@ -44,11 +44,13 @@ import { wetMrtFor } from "./wet-mrt";
 
 /**
  * A circuit's water texture's share of the colour, a deep water's own colour added (linear), water's roughness, and
- * the share of the sky's reflection kept (the harbour's light grey sky swamped the water's colour at every grazing view)
+ * the share of the sky's reflection kept (the harbour's light grey sky swamped the water's colour at every grazing view).
+ * The painted texture is a bright shallow-water caustic: a quarter of it over a dark blue-green body reads as deep
+ * harbour water, and the reflection (the sky's, the traced scene's) carries the rest by its Fresnel
  */
-const CIRCUIT_WATER_ALBEDO = 0.5;
-const CIRCUIT_WATER_SKY = 0.6;
-const CIRCUIT_WATER_TINT: readonly [number, number, number] = [0.004, 0.012, 0.014];
+const CIRCUIT_WATER_ALBEDO = 0.26;
+const CIRCUIT_WATER_SKY = 0.8;
+const CIRCUIT_WATER_TINT: readonly [number, number, number] = [0.002, 0.011, 0.016];
 const CIRCUIT_WATER_ROUGHNESS = 0.03;
 
 /*
