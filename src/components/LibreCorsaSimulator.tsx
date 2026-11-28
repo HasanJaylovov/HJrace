@@ -105,7 +105,7 @@ import { clampFov, codeFromName, confirmDriverProfileName, DEFAULT_PLAYER_SETTIN
 import { signalBoardLap } from "@/components/hud/BoardWidget";
 import type { AeroSetupPreset, AssistPreset, CameraMode, LiveTunerPatch, LiveryConfig, PitStrategyState, TireCompound, TyreSetup, VehicleModelId } from "@/types/f1";
 import { aiFieldOf, autoCompoundFor, DEFAULT_AERO_PRESET, DriveSession, idleDriveSnapshot, mpRaceOf, WebGLUnavailableError, type AppPhase, type SessionRace } from "@/lib/drive-session";
-import { prepareWebGPURenderer, rendererFor, rendererOverride, type PreparedRenderer, type RendererRequest } from "@/lib/render/webgpu-renderer";
+import { prepareWebGPURenderer, rendererFor, rendererOverride, wantsHdrOutput, type PreparedRenderer, type RendererRequest } from "@/lib/render/webgpu-renderer";
 import { probeWebGPU } from "@/lib/render/webgpu-support";
 import { mobileClassGpu } from "@/lib/vr/headset";
 import { ToastRegion, useToasts } from "@/components/ui/Toast";
@@ -1928,6 +1928,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     else
       void prepareWebGPURenderer(request, {
         reversedDepthBuffer: new URLSearchParams(window.location.search).get("depth") !== "standard",
+        hdr: wantsHdrOutput(),
       }).then((prepared) => {
         if (cancelled) prepared?.renderer.dispose();
         else if (prepared || rendererOverride()) start(prepared);

@@ -72,6 +72,19 @@ export interface PreparedRenderer {
 
 const INIT_TIMEOUT_MS = 5000;
 
+/**
+ * Whether the canvas should carry HDR (Ultra on WebGPU). Opt-in for now with `?ultra-hdr=on`, on a screen that reports
+ * a high dynamic range (`?ultra-hdr=force` skips that check, for testing on an SDR screen): the look has not been seen
+ * on a real HDR screen yet. The canvas format is fixed when the renderer is made, so moving the window to another
+ * screen keeps what it started with.
+ */
+export function wantsHdrOutput(): boolean {
+  if (typeof window === "undefined") return false;
+  const flag = new URLSearchParams(window.location.search).get("ultra-hdr");
+  if (flag === "force") return true;
+  return flag === "on" && typeof window.matchMedia === "function" && window.matchMedia("(dynamic-range: high)").matches;
+}
+
 interface BackendLike {
   isWebGPUBackend?: boolean;
   isWebGLBackend?: boolean;
@@ -86,7 +99,7 @@ interface BackendLike {
  */
 export async function prepareWebGPURenderer(
   request: Exclude<RendererRequest, "webgl">,
-  options: { reversedDepthBuffer: boolean; timeoutMs?: number }
+  options: { reversedDepthBuffer: boolean; timeoutMs?: number; hdr?: boolean }
 ): Promise<PreparedRenderer | null> {
   if (request === "webgpu" && (typeof navigator === "undefined" || !("gpu" in navigator) || !navigator.gpu)) {
     console.warn("[gpu] WebGPU asked for, but this browser has none: WebGL instead");
@@ -114,7 +127,11 @@ export async function prepareWebGPURenderer(
       // GPU timing (gpu-layer.ts): three keeps it only where the device has timestamp queries, and the session's GPU
       // layer switches it off again when nothing reads the times
       trackTimestamp: true,
+      // HDR screens: a half-float canvas in extended range, so the post chain's highlights can go past SDR white
+      // (webgpu/post.ts); the SDR canvas is untouched otherwise
+      ...(options.hdr && request === "webgpu" ? { outputType: webgpu.HalfFloatType } : {}),
     });
+    if (options.hdr && request === "webgpu") console.info("[gpu] HDR canvas (extended range)");
     made = renderer;
     const timeoutMs = options.timeoutMs ?? INIT_TIMEOUT_MS;
     let timer: ReturnType<typeof setTimeout> | undefined;

@@ -92,6 +92,19 @@ function nodeMaterial<M extends THREE.NodeMaterial>(material: M, name: string, p
   // A ShaderMaterial has no fog unless asked for; a node material has it by default
   material.fog = false;
   material.setValues(params as Parameters<M["setValues"]>[0]);
+  // Ultra's TRAA draws a velocity target beside the scene's colour (MRT). Three then adds each instance's previous
+  // matrix as four more vertex inputs, which takes the instanced puffs past WebGPU's 16: the effects' own motion needs
+  // no reprojecting (soft, see-through). And a `fragmentNode` writes the colour target alone: under MRT it becomes the
+  // `outputNode`, which three routes into the colour output and fills the others
+  const setup = material.setup.bind(material);
+  material.setup = (builder: THREE.NodeBuilder) => {
+    (builder as unknown as { needsPreviousData(): boolean }).needsPreviousData = () => false;
+    if (material.fragmentNode && builder.renderer.getMRT()) {
+      material.outputNode = material.fragmentNode;
+      material.fragmentNode = null;
+    }
+    return setup(builder);
+  };
   return material;
 }
 

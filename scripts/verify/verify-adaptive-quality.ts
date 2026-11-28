@@ -486,9 +486,14 @@ check("Budget: the system's 30 Hz (iOS Low Power Mode) when it holds every page 
 
 // Ultra (beta): High's plan on WebGPU plus extras, none yet: its ladder is High's, its extras (when any) come first
 {
-  const strip = (p: ReturnType<typeof presetPlan>) => JSON.stringify({ ...p, ultra: undefined });
+  const strip = (p: ReturnType<typeof presetPlan>) => JSON.stringify({ ...p, ultra: undefined, traa: undefined });
   check("Ultra draws High's preset", presetPlan("ultra", 1).quality === "high" && presetPlan("ultra", 1).ultra === true);
-  check("Ultra's plan is High's apart from the Ultra flag", strip(presetPlan("ultra", 0.9)) === strip(presetPlan("high", 0.9)));
+  check("Ultra anti-aliases with TRAA", presetPlan("ultra", 1).traa === true && !presetPlan("high", 1).traa);
+  check(
+    "The anti-aliasing rung takes Ultra's TRAA with MSAA",
+    planAt("ultra", 1, ladderFor("ultra", 1).findIndex((r) => r.id === "msaa") + 1).traa === false
+  );
+  check("Ultra's plan is High's apart from the Ultra flag and TRAA", strip(presetPlan("ultra", 0.9)) === strip(presetPlan("high", 0.9)));
   check("Ultra's ladder is High's while it has no extras", ids("ultra", 1) === ids("high", 1), ids("ultra", 1));
   check(
     "Ultra's plans down the ladder match High's",
