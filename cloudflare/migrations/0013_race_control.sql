@@ -51,5 +51,32 @@ CREATE TABLE steward_incidents (
 );
 CREATE INDEX steward_incidents_created ON steward_incidents (created_ms);
 
+-- Players' reports of other drivers in online races (cloudflare/api/reports.ts), for the owner's review in /admin. The
+-- clip of car states is on R2 (GHOSTS, reports/<id>.json); `reporter_key` is the reporter's driver key's SHA-256, for
+-- the daily cap. Kept 30 days.
+CREATE TABLE reports (
+  id TEXT PRIMARY KEY,
+  race_id TEXT NOT NULL,
+  -- 'open' | 'room'
+  race_kind TEXT NOT NULL,
+  track_id TEXT NOT NULL DEFAULT '',
+  reporter_name TEXT NOT NULL,
+  reporter_code TEXT NOT NULL DEFAULT '',
+  reporter_key TEXT NOT NULL,
+  accused_name TEXT NOT NULL,
+  accused_code TEXT NOT NULL DEFAULT '',
+  reason TEXT NOT NULL,
+  text TEXT NOT NULL DEFAULT '',
+  at_s REAL,
+  -- 'open' | 'dismissed' | 'actioned'
+  status TEXT NOT NULL,
+  -- Safety rating taken off the accused when actioned (applied only to a proven name in an open race)
+  sr_penalty REAL,
+  created_ms INTEGER NOT NULL,
+  resolved_ms INTEGER
+);
+CREATE INDEX reports_created ON reports (created_ms);
+CREATE INDEX reports_reporter ON reports (reporter_key, created_ms);
+
 -- A disqualified car (also `dnf`, so standings that count finishes never count it)
 ALTER TABLE race_cars ADD COLUMN dq INTEGER NOT NULL DEFAULT 0;

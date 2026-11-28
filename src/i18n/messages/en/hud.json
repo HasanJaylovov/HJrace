@@ -495,7 +495,32 @@
       "dnf": "DNF",
       "position": "P{position}"
     },
-    "joinNext": "Join the next race <time>{countdown}</time>"
+    "joinNext": "Join the next race <time>{countdown}</time>",
+    "report": {
+      "open": "Report a driver",
+      "title": "Report a driver",
+      "driver": "Driver",
+      "what": "What happened",
+      "when": "When",
+      "contactAt": "Contact at {time}",
+      "lastMinute": "The last minute of my race",
+      "details": "Details (optional)",
+      "detailsPlaceholder": "Which corner, what they did",
+      "note": "The report sends a one-minute clip of the cars around you, with your name, to the game's owner, who reviews it. Reports are kept for 30 days.",
+      "send": "Send report",
+      "sending": "Sending…",
+      "sent": "Report sent. Thanks for helping keep the racing clean.",
+      "done": "Done",
+      "cancel": "Cancel",
+      "reasons": {
+        "punt": "Hit me from behind",
+        "collision": "Caused a collision",
+        "blocking": "Blocking or weaving",
+        "brake_test": "Brake-tested me",
+        "wrong_way": "Drove the wrong way",
+        "other": "Something else"
+      }
+    }
   },
   "podiumOverlay": {
     "label": "Podium",

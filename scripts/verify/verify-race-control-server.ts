@@ -251,6 +251,19 @@ async function main() {
     const s2 = await setup({}, { [KEY_AL]: 12 });
     check('ghost line off (the default): nobody is ghosted', s2.start.ghostedPeers === undefined);
   }
+  {
+    // A driver the owner barred (driver_bans) is turned away once its key is known
+    const state = fakeState();
+    const db = fakeD1(SCHEMA);
+    await db.prepare("INSERT INTO driver_bans (name_key, key_hash, reason, banned_at) VALUES ('al', ?, 'wrecking', 1)").bind(await sha256Hex(KEY_AL)).run();
+    const nowMs = slot.startsMs - 10 * 60_000;
+    const server = new RaceServer(state, { BOARD_DB: db } as unknown as Env, () => nowMs);
+    const ws = new FakeSocket();
+    await server.connect(ws, 'peer_al', token('a'), slot, V);
+    await server.webSocketMessage(ws, JSON.stringify({ ctl: { type: 'hello', name: 'Al', code: 'AL', color: '#00FF00', vehicle: rules.race.vehicle }, from: 'peer_al' }));
+    await server.webSocketMessage(ws, JSON.stringify({ ctl: { type: 'identify', driverKey: KEY_AL }, from: 'peer_al' }));
+    check('a barred driver key is turned away from the open race', ws.sent.some((m) => m.t === 'banned') && ws.closed !== null);
+  }
   console.error = quiet;
 
   if (failures.length) {

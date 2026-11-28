@@ -371,6 +371,7 @@ const RACE_REFUSALS = {
   taken: 'game.connection.raceTaken',
   bad: 'game.connection.raceBad',
   update: 'game.connection.raceUpdate',
+  banned: 'game.connection.raceBanned',
 } as const;
 const raceRefusal = (code: string): string =>
   tx(Object.prototype.hasOwnProperty.call(RACE_REFUSALS, code) ? RACE_REFUSALS[code as keyof typeof RACE_REFUSALS] : RACE_REFUSALS.bad);

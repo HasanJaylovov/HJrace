@@ -5,6 +5,8 @@ import { useCareerDrive } from "@/components/career/useCareerDrive";
 import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslations } from "use-intl/react";
 import { t as tr } from "@/i18n/runtime";
+import { sendReport } from "@/lib/net/report-client";
+import type { ReportProps } from "@/components/hud/ReportDriverDialog";
 import { DEFAULT_TRACK_ID, TURN_METADATA, getActivePointToPoint, getActiveTrackData, resolveLivery } from "@/lib/track-data";
 import { FfbPairPrompt } from "@/components/hud/FfbPairPrompt";
 import { DualSensePairPrompt } from "@/components/hud/DualSensePairPrompt";
@@ -2364,6 +2366,28 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
    * Out of this open race (the others finish without this player) and into the next one, waited for on the title's
    * Multiplayer panel, where its entry counts down
    */
+  /** An online race's results: report another driver, with a minute of the replay (cloudflare/api/reports.ts) */
+  const reportProps = useMemo<ReportProps | undefined>(() => {
+    if (raceKind !== "mp" || !session) return undefined;
+    return {
+      moments: () => session.reportMoments(),
+      send: (draft) => {
+        const race = mpRaceOf(session.race);
+        if (!race) return Promise.resolve(tr("game.report.failed"));
+        return sendReport({
+          start: race.start,
+          open: getMultiplayerManager().inScheduledRace,
+          reporter: { name: settingsRef.current.profile.name, code: settingsRef.current.profile.code },
+          accused: draft.accused,
+          reason: draft.reason,
+          text: draft.text,
+          atS: draft.moment?.raceS ?? null,
+          clip: session.reportClip(draft.moment?.replayS ?? null),
+        });
+      },
+    };
+  }, [raceKind, session]);
+
   const handleJoinNextRace = useCallback(() => {
     handleBackToLobby();
     handleJoinRace();
@@ -2805,6 +2829,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
             podiumTimeS: session?.podium.boardTimeS,
             history: raceHistory,
             nextRace: raceKind === "mp" && inScheduledRace && races.on ? { slotS: races.slotS, onJoin: handleJoinNextRace } : undefined,
+            report: reportProps,
           }}
           onWatchReplay={raceKind !== "mp" && p2pStatus.state !== "connected" && p2pStatus.roomCode.length === 0 && replayAvailable ? handleWatchRaceReplay : undefined}
           onOpenReplay={raceKind !== "mp" && p2pStatus.state !== "connected" && p2pStatus.roomCode.length === 0 && replayAvailable ? handleOpenPauseReplay : undefined}

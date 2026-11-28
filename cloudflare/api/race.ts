@@ -8,7 +8,8 @@
  *   client -> server  { ctl: hello | identify | ping | pong | finish, from }   and car state packets (binary, state-codec.ts)
  *   server -> client  { t: "welcome", now, startsMs, index }, then { ctl: lobby | start | pong | result, from: "race_server" },
  *                     the other cars' state packets, and their pings and pongs (each car measures its delay to each other)
- *                     { t: "closed" | "full" | "started" | "taken" | "bad" | "update" } when it won't take the socket
+ *                     { t: "closed" | "full" | "started" | "taken" | "bad" | "update" } when it won't take the socket,
+ *                     { t: "banned" } when the car's driver key (or its player account) is barred (driver_bans)
  *                     ("update": the game is another version than this server's, PROTOCOL_VERSION, which it says in `v`)
  * Only the server ever sends a lobby, a start or a result. A socket speaks for one car: the id it connected with.
  *
@@ -498,6 +499,12 @@ export class RaceServer {
     ws.serializeAttachment({ ...who, identified: true } satisfies Entrant);
     const keys = (await this.state.storage.get<Record<string, string>>("keys")) ?? {};
     const keyHash = await sha256Hex(driverKey);
+    // A driver the owner barred (driver_bans, by key or player account) races no open race
+    if (await this.barred(keyHash)) {
+      send(ws, JSON.stringify({ t: "banned" }));
+      close(ws, 4000, "banned");
+      return;
+    }
     keys[who.peer] = keyHash;
     await this.state.storage.put("keys", keys);
     // The lobby shows the driver's safety rating once it is known
@@ -506,6 +513,21 @@ export class RaceServer {
       const now = entrantOf(ws);
       if (now) ws.serializeAttachment({ ...now, identified: true, sr } satisfies Entrant);
       await this.broadcastLobby();
+    }
+  }
+
+  /** The key, or the player account it is on, is barred (driver_bans); false without the table */
+  private async barred(keyHash: string): Promise<boolean> {
+    const db: D1Database | undefined = this.env.BOARD_DB;
+    if (!db) return false;
+    try {
+      const account = (await accountsOfKeys(db, [keyHash]).catch(() => undefined))?.get(keyHash);
+      const row = account
+        ? await db.prepare("SELECT 1 AS x FROM driver_bans WHERE key_hash = ? OR account_id = ? LIMIT 1").bind(keyHash, account).first()
+        : await db.prepare("SELECT 1 AS x FROM driver_bans WHERE key_hash = ? LIMIT 1").bind(keyHash).first();
+      return row !== null;
+    } catch {
+      return false;
     }
   }
 

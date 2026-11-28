@@ -381,6 +381,7 @@
   "connection.roomServerUnreachable": "Advanced = the name of a section of the multiplayer panel. A manual connection = pasting connection codes by hand.",
   "connection.raceClosed": "A scheduled online race refused the player: it is about to start.",
   "connection.raceTaken": "The player is already in the race in another browser tab or window.",
+  "connection.raceBanned": "Shown when a player who was barred by the game's owner (for cheating or wrecking others) tries to join an online race.",
   "connection.versionMismatch": "LibreCorsa is the game's name.",
   "connection.connectedPlayers": "Multiplayer status: how many other players are connected.",
   "connection.peerFailed": "Couldn't make a direct connection to another player.",
@@ -513,5 +514,8 @@
   "board.errors.standingStartRun": "On the lap card when a hill climb's timed run can't go on the online lap board: the run must start with the car stopped at the start line. Use the same words as the game's term for a point-to-point timed run and for a standing start.",
   "board.errors.speedsVsDistance": "On the lap card when a lap can't go on the online lap board: the speeds saved in the recording don't add up to the distance its positions cover.",
   "board.errors.distanceVsLength": "On the lap card when a lap can't go on the online lap board: the distance the recording covers doesn't match the length of the circuit's lap.",
-  "board.errors.impliedSpeed": "The server's answer when a lap's recording has two positions so far apart for the time between them that the car would have gone faster than 420 km/h. Keep the number and the unit as they are."
+  "board.errors.impliedSpeed": "The server's answer when a lap's recording has two positions so far apart for the time between them that the car would have gone faster than 420 km/h. Keep the number and the unit as they are.",
+  "report.offline": "A report can't be sent: this copy of the game has no online server.",
+  "report.noClip": "A report can't be sent: the game kept no replay of the race to attach.",
+  "report.failed": "Sending a report failed (network or server)."
 }

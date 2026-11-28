@@ -826,6 +826,7 @@
     "raceTaken": "You are already in this race in another window.",
     "raceBad": "Couldn't join the race. Reload the game and try again.",
     "raceUpdate": "LibreCorsa has been updated. Reload the page to join the race.",
+    "raceBanned": "You can't join the online races.",
     "versionMismatch": "This room runs another version of LibreCorsa. Everyone in it needs to reload the page.",
     "roomServerUnreachable": "Couldn't reach the room server. Check your connection and try again, or use a manual connection under Advanced.",
     "idle": "Host a room and send the link, or join with a friend's code.",
@@ -1040,5 +1041,10 @@
   "pit": {
     "speeding": "Pit lane speeding (over {limit} km/h)",
     "stopMissed": "{count, plural, one {Required pit stop not made} other {# required pit stops not made}}"
+  },
+  "report": {
+    "offline": "Reports need the online side of the game.",
+    "noClip": "There is no replay of this race to send with the report.",
+    "failed": "The report couldn't be sent. Try again in a moment."
   }
 }

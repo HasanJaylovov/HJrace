@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "use-intl/react";
 import { t as tr } from "@/i18n/runtime";
 import { useFocusNav } from "@/components/menu/useFocusNav";
@@ -14,6 +14,7 @@ import type { RaceResultEntry, RaceStatus } from "@/types/f1";
 import { dnfReasonLabel, formatLapTime } from "./hud-format";
 import { placesGained, type RaceRecord } from "@/lib/sim/race-history";
 import { countdownLabel, nextRaceSlot } from "@/lib/net/race-schedule";
+import { ReportDriverDialog, type ReportProps } from "./ReportDriverDialog";
 import { TRACKS } from "@/lib/track-registry";
 
 /** Race time at the flag: m:ss.mmm, or h:mm:ss.mmm past one hour */
@@ -65,6 +66,8 @@ interface RaceResultsProps {
   history?: readonly RaceRecord[];
   /** An open race: the next one to join */
   nextRace?: NextRaceProps;
+  /** An online race: report another driver (ReportDriverDialog) */
+  report?: ReportProps;
 }
 
 function sameRaceResults(a: RaceResultsProps, b: RaceResultsProps): boolean {
@@ -74,6 +77,7 @@ function sameRaceResults(a: RaceResultsProps, b: RaceResultsProps): boolean {
     a.trackLimitStrikes !== b.trackLimitStrikes ||
     a.history !== b.history ||
     a.nextRace !== b.nextRace ||
+    a.report !== b.report ||
     a.onClose !== b.onClose ||
     a.onRestart !== b.onRestart ||
     a.onWatchReplay !== b.onWatchReplay ||
@@ -111,7 +115,9 @@ function sameRaceResults(a: RaceResultsProps, b: RaceResultsProps): boolean {
   return true;
 }
 
-const RaceResultsView: React.FC<RaceResultsProps> = ({ race, trackName, onClose, onRestart, onWatchReplay, onBackToLobby, backLabel, trackLimitStrikes = 0, history, nextRace }) => {
+const RaceResultsView: React.FC<RaceResultsProps> = ({ race, trackName, onClose, onRestart, onWatchReplay, onBackToLobby, backLabel, trackLimitStrikes = 0, history, nextRace, report }) => {
+  const [reporting, setReporting] = useState(false);
+  const reportDrivers = useMemo(() => (race.results ?? []).filter((r) => !r.isPlayer).map((r) => ({ code: r.driverCode, name: r.name })), [race.results]);
   const tx = useTranslations("hud.raceResults");
   const results = race.results;
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -341,6 +347,11 @@ const RaceResultsView: React.FC<RaceResultsProps> = ({ race, trackName, onClose,
             }
           />
           <div className="flex flex-wrap justify-end gap-2">
+            {report && reportDrivers.length > 0 ? (
+              <Button variant="ghost" icon={<Icon name="report" />} onClick={() => setReporting(true)}>
+                {tx("report.open")}
+              </Button>
+            ) : null}
             {onRestart ? (
               <Button
                 variant={primary === "restart" ? "primary" : "secondary"}
@@ -375,6 +386,7 @@ const RaceResultsView: React.FC<RaceResultsProps> = ({ race, trackName, onClose,
           </div>
         </div>
       </div>
+      {report ? <ReportDriverDialog open={reporting} onClose={() => setReporting(false)} drivers={reportDrivers} report={report} /> : null}
     </div>
   );
 };

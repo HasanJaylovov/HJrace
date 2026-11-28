@@ -195,6 +195,7 @@ import { VrPresenter } from "@/lib/vr/vr-presenter";
 import { isStandaloneHeadset, mobileClassGpu } from "@/lib/vr/headset";
 import { driveModel as driveVrHud, headsetPanel, menuModel as menuVrHud, pausedModel as pausedVrHud } from "@/lib/vr/vr-hud";
 import { headsetTookPress } from "@/lib/vr/xr-pad";
+import { buildReportClip, type ReportClip } from "@/lib/net/report-clip";
 import type {
   AeroSetupPreset,
   CameraMode,
@@ -218,6 +219,13 @@ export const DEFAULT_AERO_PRESET: AeroSetupPreset = "balanced";
 const MAX_FRAME_CATCH_UP_S = F1Physics2026.MAX_CATCH_UP_S;
 
 // Keyboard-only input shaping: a key press becomes a pedal squeeze, not a step
+/** A moment this car touched another in an online race: the other car's code, on the replay's and the race's clocks */
+export interface ReportMoment {
+  raceId: string;
+  code: string;
+  replayS: number;
+  raceS: number;
+}
 /** A car reports a contact with the same other car at most this often (ms): a scrape is one contact */
 const CONTACT_REPORT_GAP_MS = 1500;
 /** A replay opens this far before the present, paused (s) */
@@ -714,6 +722,10 @@ export class DriveSession {
    * menus are page elements on top of it). Null with no frame drawn within 1.5 s (a lost GPU context, a headset).
    */
   readonly captureFrame: (maxWidth?: number) => Promise<Blob | null>;
+  /** Online race reports (cloudflare/api/reports.ts): the moments this car touched another in the race under way */
+  readonly reportMoments: () => ReportMoment[];
+  /** A clip of the replay around `markReplayS` (the replay's clock; the last minute when null), for a report */
+  readonly reportClip: (markReplayS: number | null) => ReportClip | null;
   /** Asks the headset for a VR session (one request at a time) */
   readonly enterVr: () => void;
   /** Ends the headset session (the page's pause menu takes over) */
@@ -2840,6 +2852,19 @@ export class DriveSession {
     };
     /** Look of every car seen in the replay window (the frames only hold poses) */
     const replayNames = new Map<string, { code: string; color: string; vehicle?: VehicleModelId }>();
+    /** The moments this car touched another online (for a report), newest last */
+    const reportMoments: ReportMoment[] = [];
+    this.reportMoments = () => {
+      const raceId = mpRaceOf(raceNow())?.start.id;
+      return raceId ? reportMoments.filter((m) => m.raceId === raceId) : [];
+    };
+    this.reportClip = (markReplayS) =>
+      buildReportClip(replay.buffer, {
+        markS: markReplayS,
+        focusId: "player",
+        labelOf: (id) => (id === "player" ? (settings.profile.code || "YOU").slice(0, 3).toUpperCase() : (replayNames.get(id)?.code ?? id.slice(0, 4))),
+        centreline: track.samples.filter((_, i) => i % 2 === 0).map((p) => ({ x: p.position.x, z: p.position.z })),
+      });
     const buildReplayCarOptions = (): ReplayCarOption[] => {
       const playerCode = (settings.profile.code || "YOU").slice(0, 3).toUpperCase();
       const playerColor = settings.profile.color || "#CCFF00";
@@ -4589,6 +4614,8 @@ export class DriveSession {
             const t = multiplayerSync.hostNowMs();
             if (t - (contactReportedAt.get(p.peerId) ?? -Infinity) > CONTACT_REPORT_GAP_MS) {
               contactReportedAt.set(p.peerId, t);
+              reportMoments.push({ raceId: mpRace.start.id, code: p.driverCode, replayS: replayClockS, raceS: mpFrame.raceTimeS });
+              if (reportMoments.length > 40) reportMoments.splice(0, reportMoments.length - 40);
               const closingMs = Math.hypot(carVelocityWorld.x - p.linearVelocity.x, carVelocityWorld.z - p.linearVelocity.z);
               if (mpRace.stewardHost) mpRace.stewardContact(multiplayerSync.localPeerId, p.peerId, t, closingMs, t);
               else multiplayerSync.sendContact({ type: "contact", id: mpRace.start.id, other: p.peerId, t, closing: Math.round(closingMs * 100) / 100 });

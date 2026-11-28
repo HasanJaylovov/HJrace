@@ -19,6 +19,7 @@ import type {
   VehicleModelId,
 } from "@/types/f1";
 import type { MultiplayerPanelProps } from "./hud/MultiplayerPanel";
+import type { ReportProps } from "./hud/ReportDriverDialog";
 import type { HudSettings } from "@/lib/settings/player-settings";
 import type { DisplayPanelProps } from "./hud/PauseMenu";
 import type { ConditionsPanelProps } from "./menu/ConditionsPanel";
@@ -277,6 +278,8 @@ interface F1TelemetryHudProps extends MultiplayerPanelProps {
     podiumTimeS?: () => number;
     history: readonly RaceRecord[];
     nextRace?: NextRaceProps;
+    /** An online race: report another driver */
+    report?: ReportProps;
   };
   /** The career's pre-race show: its scenes, its clock, Skip and Start */
   preRaceShow?: { ui: PreRaceShowUi; timeS: () => number; onNext: () => void; onSkip: () => void; onStart: () => void };
@@ -1116,6 +1119,7 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
             trackLimitStrikes={telemetry.trackLimits?.totalStrikes ?? 0}
             history={props.raceEnd?.history}
             nextRace={props.raceEnd?.nextRace}
+            report={props.raceEnd?.report}
           />
         </div>
       ) : null}

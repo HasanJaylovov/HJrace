@@ -38,7 +38,7 @@ function poseAt(samples: number[][], t: number): number[] | null {
   return a.map((v, k) => (k === 3 ? a[3] + dy * f : v + (b[k] - v) * f));
 }
 
-export function ClipViewer({ cars, markMs = 0, outline }: { cars: ClipCar[]; markMs?: number; outline?: number[][] }) {
+export function ClipViewer({ cars, markMs = 0, outline }: { cars: ClipCar[]; markMs?: number; outline?: number[][][] }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const boxRef = useRef<HTMLDivElement | null>(null);
   const [width, setWidth] = useState(640);
@@ -136,11 +136,12 @@ export function ClipViewer({ cars, markMs = 0, outline }: { cars: ClipCar[]; mar
       g.lineTo(width, pz(z));
       g.stroke();
     }
-    if (outline && outline.length > 1) {
-      g.strokeStyle = "rgba(255,255,255,0.22)";
-      g.lineWidth = 1.5;
+    // The circuit's centreline, a run at a time
+    g.strokeStyle = "rgba(255,255,255,0.22)";
+    g.lineWidth = 1.5;
+    for (const run of outline ?? []) {
       g.beginPath();
-      outline.forEach((p, i) => (i === 0 ? g.moveTo(px(p[0]), pz(p[1])) : g.lineTo(px(p[0]), pz(p[1]))));
+      run.forEach((p, i) => (i === 0 ? g.moveTo(px(p[0]), pz(p[1])) : g.lineTo(px(p[0]), pz(p[1]))));
       g.stroke();
     }
     for (const c of cars) {
