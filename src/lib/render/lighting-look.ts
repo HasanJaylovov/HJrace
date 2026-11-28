@@ -45,7 +45,7 @@ export const AO = {
    */
   gtaoRadiusM: 1.6,
   gtaoPower: 2.4,
-  gtaoSamples: 12,
+  gtaoSamples: 16,
   gtaoThicknessM: 2,
   gtaoDistanceExponent: 1,
   /** Depth-aware blur reach at half resolution (taps each side) and how much depth may differ (share of distance) */

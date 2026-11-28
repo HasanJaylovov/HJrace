@@ -763,8 +763,8 @@ export function createWebGPUPostFx(
     }
     if (aoState.on) {
       // Ambient occlusion on the scene's light, before the splashes, the haze and the clouds: three's GTAO at half
-      // resolution (it reads the reversed depth through projectionDepth), noise filtered by the TRAA when it runs,
-      // else by a depth-aware 3x3 in the composite
+      // resolution (it reads the reversed depth through projectionDepth), its noise filtered by a depth-aware 3x3 in
+      // the composite (the TRAA alone can't settle it at racing speed)
       const node = gtao(sceneDepth, null as never, chain.camera) as unknown as GTAONode;
       node.resolutionScale = 0.5;
       node.radius.value = AO.gtaoRadiusM;
@@ -774,7 +774,7 @@ export function createWebGPUPostFx(
       node.samples.value = aoState.high ? AO.gtaoSamples : AO.samplesMedium;
       pinSize(node as unknown as { setSize(w: number, h: number): void }, chain);
       chain.ao = node;
-      const staged = convertToTexture(aoComposite(hdr, sceneDepth, (node as unknown as { getTextureNode(): Tex }).getTextureNode(), chain.camera, !useTraa)) as unknown as Tex & {
+      const staged = convertToTexture(aoComposite(hdr, sceneDepth, (node as unknown as { getTextureNode(): Tex }).getTextureNode(), chain.camera, true)) as unknown as Tex & {
         dispose?: () => void;
         setSize?: (w: number, h: number) => void;
       };

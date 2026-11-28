@@ -3,7 +3,7 @@
     <blender> -b --factory-startup -P scripts/tracks/bake_ao.py -- <work.bin> <ao.bin> [--rays 16] [--distance 4]
 
 Reads the world-space triangles `bake-ao.mjs export` wrote, builds one Blender mesh of all of them and its BVH, and
-casts `--rays` cosine-weighted rays over each receiving vertex's hemisphere (a fixed set turned by a per-vertex angle,
+casts `--rays` cosine-weighted rays (from 6 cm off the surface, hits nearer than 4 cm ignored) over each receiving vertex's hemisphere (a fixed set turned by a per-vertex angle,
 so neighbours don't band). A hit at distance d occludes by 1 - (d / distance)^2, so near walls and the car-sized
 gaps under barriers darken most and nothing past `--distance` metres counts. Writes one float per vertex, every block
 in order (1 = open sky), for `bake-ao.mjs apply`.
@@ -113,7 +113,9 @@ def bake(blocks, bvh, rays, distance):
             ang = rng.random(n).astype(np.float32) * 2 * math.pi
             c, si = np.cos(ang)[:, None], np.sin(ang)[:, None]
             t, s = t * c + s * si, s * c - t * si
-            origin = p + nrm * 0.02
+            # past the quantization step of the hosted positions (16-bit over the circuit: ~2-3 cm), so a vertex
+            # doesn't hit its own or a coplanar neighbour's triangle
+            origin = p + nrm * 0.06
             for i in range(n):
                 o = origin[i]
                 occ = 0.0
@@ -121,7 +123,7 @@ def bake(blocks, bvh, rays, distance):
                 for d in dirs0:
                     v = ti * d[0] + sii * d[1] + ni * d[2]
                     hit = bvh.ray_cast(o, v, distance)
-                    if hit[0] is not None:
+                    if hit[0] is not None and hit[3] > 0.04:
                         f = hit[3] / distance
                         occ += 1 - f * f
                 ao[i] = 1 - occ / rays
