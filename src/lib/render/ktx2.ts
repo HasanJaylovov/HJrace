@@ -1,30 +1,44 @@
 import type * as THREE from "three";
 import { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js";
+import type { KTX2LoaderWorkerConfig } from "three/examples/jsm/loaders/KTX2Loader.js";
 import type { GLTFLoaderPlugin, GLTFParser } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { withBasePath } from "@/lib/base-path";
 import { mobileClassGpu } from "@/lib/vr/headset";
 
 /**
- * GPU-compressed circuit textures for phones: KTX2 files with Basis Universal data (scripts/tracks/ktx2-track-textures.mjs),
- * which the GPU keeps compressed. A WebP texture takes 4 bytes per texel on the GPU; ETC1S transcodes to ETC2 at half a
- * byte (one with alpha) and UASTC to ASTC at one, which is most of a circuit's memory on a phone.
+ * GPU-compressed circuit textures: KTX2 files with Basis Universal data (scripts/tracks/ktx2-track-textures.mjs), which
+ * the GPU keeps compressed. A WebP texture takes 4 bytes per texel on the GPU; the transcoded ones take half a byte
+ * (opaque) or one (with alpha, and normal maps).
  *
- * Phones and tablets only: the same test that starts them on Medium graphics (a coarse primary pointer,
- * touch-input.ts). Desktops keep the WebP files: they have the memory, and their GPU formats (BC1-7) would need the
- * textures' sizes in multiples of 4. The transcoder targets ETC2 and ASTC only; a device with neither loads WebP.
+ * Phones and tablets (the same test that starts them on Medium graphics: a coarse primary pointer, touch-input.ts)
+ * transcode ETC1S to ETC2 and UASTC to ASTC, which take any texture size.
+ *
+ * Desktops transcode to the BC formats every desktop GPU has: ETC1S to BC1 (BC3 with alpha), UASTC to BC7
+ * (`WEBGL_compressed_texture_s3tc` / `EXT_texture_compression_bptc`, WebGPU's `texture-compression-bc`). BC works in
+ * 4 x 4 blocks, and WebGL takes a mip level only when its sides are multiples of 4 (or 1 or 2 below level 0), which
+ * many textures of the phone builds aren't (Grobnik's 597 x 597; WebGPU asks it of level 0 only). Each texture is
+ * sorted by its KTX2 header before it is transcoded: one whose sizes don't fit goes to ETC2/ASTC where WebGL has them
+ * (Apple silicon), and to plain RGBA otherwise (the memory of its WebP texture, no worse than before; WebGPU wants
+ * block-sized textures in every compressed format). Desktop builds made with `--desktop`
+ * have only block-friendly sizes. A desktop without BC loads the WebP files.
  *
  * The transcoder (public/basis/, the copy that ships with three) runs in workers, which hold a WebAssembly heap that
  * never shrinks: a circuit load acquires the loader, and the last release frees the workers once its textures are in.
  * Each new loader first transcodes a 4 x 4 texture (ktx2Ready): a transcoder that can't start (a corrupt or blocked
  * .wasm aborts its worker, and the textures would never arrive) sends that load and every later one to WebP.
  *
- * `?ktx2=off` loads the WebP files; `?ktx2=on` loads KTX2 on any device with ETC2 or ASTC (a desktop, for testing);
- * `?ktx2=etc` or `astc` does that with one format only.
+ * `?ktx2=off` loads the WebP files; `?ktx2=on` loads KTX2 the phones' way on any device with ETC2 or ASTC (a desktop,
+ * for testing); `?ktx2=etc` or `astc` does that with one format only. `?ktx2=bc` takes the desktops' way on any
+ * device; `?ktx2=bc7` does that with BC7 for every texture (twice BC1's memory); `?ktx2=bc-only` without ETC2/ASTC
+ * (a Windows or Linux desktop's set, to test on a Mac). `?ktx2res=2k|4k` picks the desktop
+ * texture set whatever the graphics preset (ktx2HiresWanted).
  */
 
-type Ktx2Mode = "auto" | "on" | "off" | "etc" | "astc";
+type Ktx2Mode = "auto" | "on" | "off" | "etc" | "astc" | "bc" | "bc7" | "bc-only";
 
 let renderer: THREE.WebGLRenderer | null = null;
+/** The session's preset asks for the 4K desktop textures (High, Ultra) */
+let hiresPreset = false;
 let loader: KTX2Loader | null = null;
 let ready: Promise<void> | null = null;
 let users = 0;
@@ -55,34 +69,156 @@ function probe(next: KTX2Loader): Promise<void> {
   });
 }
 
-/** The renderer whose GPU formats the transcoder targets (the drive session's) */
-export function setKtx2Renderer(next: THREE.WebGLRenderer | null): void {
+/**
+ * The renderer whose GPU formats the transcoder targets (the drive session's: a WebGLRenderer or three's
+ * WebGPURenderer, which KTX2Loader.detectSupport tells apart), and whether its preset wants the 4K desktop textures
+ */
+export function setKtx2Renderer(next: THREE.WebGLRenderer | null, hires = false): void {
   renderer = next;
+  hiresPreset = hires;
 }
 
 function ktx2Mode(): Ktx2Mode {
   if (typeof window === "undefined") return "off";
   const value = new URLSearchParams(window.location.search).get("ktx2");
-  return value === "off" || value === "on" || value === "etc" || value === "astc" ? value : "auto";
+  return value === "off" || value === "on" || value === "etc" || value === "astc" || value === "bc" || value === "bc7" || value === "bc-only" ? value : "auto";
+}
+
+/** Whether this page takes the desktops' way (BC) rather than the phones' (ETC2 / ASTC) */
+function desktopWay(mode: Ktx2Mode): boolean {
+  return mode === "bc" || mode === "bc7" || mode === "bc-only" || (mode === "auto" && !mobileClassGpu());
 }
 
 /**
- * The KTX2 loader for a circuit load, or null when this device should load the WebP files: not a phone or tablet
- * (unless `?ktx2=on`), no renderer yet, `?ktx2=off`, a transcoder that failed before, or neither ETC2 nor ASTC.
- * Starts fetching the transcoder at once, alongside the model. Pair with releaseKtx2Loader.
+ * Whether a circuit load should try its 4K desktop textures first (ktx2-models.ts `hires`): the desktops' way on
+ * High or Ultra, or `?ktx2res=4k`; `?ktx2res=2k` keeps the standard set
+ */
+export function ktx2HiresWanted(): boolean {
+  const mode = ktx2Mode();
+  if (!renderer || mode === "off" || transcoderFailed || !desktopWay(mode)) return false;
+  const res = new URLSearchParams(window.location.search).get("ktx2res");
+  return res === "4k" || (res !== "2k" && hiresPreset);
+}
+
+/** KTX2 header fields (KTX 2.0, section 3.1) the desktop loader sorts a texture by */
+function ktx2Header(buffer: ArrayBuffer): { vkFormat: number; width: number; height: number; levels: number; etc1s: boolean } | null {
+  if (buffer.byteLength < 48) return null;
+  const v = new DataView(buffer);
+  return {
+    vkFormat: v.getUint32(12, true),
+    width: v.getUint32(20, true),
+    height: v.getUint32(24, true),
+    levels: Math.max(1, v.getUint32(40, true)),
+    // Supercompression 1 is BasisLZ, which only ETC1S uses; UASTC is uncompressed or Zstandard
+    etc1s: v.getUint32(44, true) === 1,
+  };
+}
+
+/**
+ * Whether a texture's mip levels fit 4 x 4 blocks the way the API takes them: WebGL wants every level's sides in
+ * multiples of 4 (1 or 2 below level 0), WebGPU only level 0's
+ */
+export function bcFriendlySize(width: number, height: number, levels: number, webgpu = false): boolean {
+  for (let level = 0; level < (webgpu ? 1 : levels); level++) {
+    const fits = (side: number) => side % 4 === 0 || (level > 0 && side <= 2);
+    if (!fits(Math.max(1, width >> level)) || !fits(Math.max(1, height >> level))) return false;
+  }
+  return true;
+}
+
+type DesktopTarget = "etc1s" | "uastc" | "any";
+type CreateTexture = (buffer: ArrayBuffer, config?: object) => Promise<THREE.Texture>;
+
+/**
+ * The desktops' KTX2 loader: sends each texture to one of up to three transcoders, each set up for one target
+ * (KTX2Loader picks a texture's format from its file's set of GPU formats alone): ETC1S to BC1/BC3 (BC7 under
+ * `?ktx2=bc7` or without S3TC), UASTC to BC7 (BC3 without BPTC), and a texture whose sizes BC can't take to
+ * ETC2/ASTC (WebGL) or plain RGBA. A transcoder starts with its first texture; the ETC1S one at once (init, the probe).
+ * three warns about several active KTX2 loaders when a second one starts; that is these, and expected.
+ */
+class DesktopKtx2Loader extends KTX2Loader {
+  private readonly children = new Map<DesktopTarget, KTX2Loader>();
+
+  constructor(
+    private readonly device: KTX2LoaderWorkerConfig,
+    private readonly bc7Everywhere: boolean,
+    private readonly webgpu: boolean
+  ) {
+    super();
+  }
+
+  private child(target: DesktopTarget): KTX2Loader {
+    let next = this.children.get(target);
+    if (next) return next;
+    const d = this.device;
+    const none = { ...d, astcSupported: false, astcHDRSupported: false, etc1Supported: false, etc2Supported: false, dxtSupported: false, bptcSupported: false, pvrtcSupported: false };
+    const config: KTX2LoaderWorkerConfig =
+      target === "etc1s"
+        ? { ...none, dxtSupported: d.dxtSupported, bptcSupported: d.bptcSupported && (this.bc7Everywhere || !d.dxtSupported) }
+        : target === "uastc"
+          ? { ...none, dxtSupported: d.dxtSupported, bptcSupported: d.bptcSupported }
+          : this.webgpu
+            ? none
+            : { ...none, etc2Supported: d.etc2Supported, astcSupported: d.astcSupported };
+    next = new KTX2Loader().setTranscoderPath(this.transcoderPath).setWorkerLimit(target === "etc1s" ? 4 : 2);
+    next.workerConfig = config;
+    this.children.set(target, next);
+    return next;
+  }
+
+  override init(): Promise<void> {
+    return this.child("etc1s").init();
+  }
+
+  override dispose(): this {
+    for (const c of this.children.values()) c.dispose();
+    this.children.clear();
+    return this;
+  }
+
+  /** KTX2Loader.parse hands every texture's bytes to this (three's own, undocumented, hook) */
+  _createTexture(buffer: ArrayBuffer): Promise<THREE.Texture> {
+    const h = ktx2Header(buffer);
+    const target: DesktopTarget = !h || (h.vkFormat === 0 && !bcFriendlySize(h.width, h.height, h.levels, this.webgpu)) ? "any" : h.etc1s ? "etc1s" : "uastc";
+    const create = (this.child(target) as unknown as { _createTexture: CreateTexture })._createTexture;
+    return create.call(this.child(target), buffer);
+  }
+}
+
+/** The phones' loader: ETC2 and ASTC only (they take any texture size, which the phone builds keep) */
+function phoneLoader(mode: Ktx2Mode): KTX2Loader | null {
+  const next = new KTX2Loader().setTranscoderPath(withBasePath("/basis/")).detectSupport(renderer!);
+  const config = next.workerConfig;
+  config.bptcSupported = config.dxtSupported = config.etc1Supported = config.pvrtcSupported = false;
+  if (mode === "etc") config.astcSupported = false;
+  if (mode === "astc") config.etc2Supported = false;
+  return config.astcSupported || config.etc2Supported ? next : null;
+}
+
+/** The desktops' loader, or null without BC (such a desktop loads WebP) */
+function desktopLoader(mode: Ktx2Mode): KTX2Loader | null {
+  const device = new KTX2Loader().detectSupport(renderer!).workerConfig;
+  const webgpu = (renderer as unknown as { isWebGPURenderer?: boolean }).isWebGPURenderer === true;
+  // three uploads an sRGB colour texture in S3TC only through this extension (else no format at all, nothing to see)
+  if (!webgpu && !renderer!.extensions.has("WEBGL_compressed_texture_s3tc_srgb")) device.dxtSupported = false;
+  if (mode === "bc-only") device.etc2Supported = device.astcSupported = false;
+  if (!device.dxtSupported && !device.bptcSupported) return null;
+  const next = new DesktopKtx2Loader({ ...device }, mode === "bc7", webgpu).setTranscoderPath(withBasePath("/basis/"));
+  next.workerConfig = { ...device };
+  return next;
+}
+
+/**
+ * The KTX2 loader for a circuit load, or null when this device should load the WebP files: no renderer yet,
+ * `?ktx2=off`, a transcoder that failed before, or none of the GPU formats its way needs (a phone without ETC2 and
+ * ASTC, a desktop without BC). Starts fetching the transcoder at once, alongside the model. Pair with releaseKtx2Loader.
  */
 export function acquireKtx2Loader(): KTX2Loader | null {
   const mode = ktx2Mode();
   if (!renderer || mode === "off" || transcoderFailed) return null;
-  if (mode === "auto" && !mobileClassGpu()) return null;
   if (!loader) {
-    const next = new KTX2Loader().setTranscoderPath(withBasePath("/basis/")).detectSupport(renderer);
-    const config = next.workerConfig;
-    // ETC2 and ASTC only: they take any texture size, which the converter keeps
-    config.bptcSupported = config.dxtSupported = config.etc1Supported = config.pvrtcSupported = false;
-    if (mode === "etc") config.astcSupported = false;
-    if (mode === "astc") config.etc2Supported = false;
-    if (!config.astcSupported && !config.etc2Supported) return null;
+    const next = desktopWay(mode) ? desktopLoader(mode) : phoneLoader(mode);
+    if (!next) return null;
     ready = next.init().then(() => probe(next));
     ready.catch((err) => {
       // A loader released before its probe answered was disposed, not broken
