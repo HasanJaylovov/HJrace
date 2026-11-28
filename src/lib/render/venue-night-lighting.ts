@@ -2,6 +2,7 @@ import * as THREE from "three";
 import type { BuiltTrackData, NightLightingDef } from "@/lib/track-data";
 import type { FloodlitNightLook } from "./golden-hour-environment";
 import type { CircuitNightMode, ModelLamp } from "./circuit-night-lights";
+import { applyNodePatch } from "./node-patches";
 import { patchShader } from "./shader-patch";
 
 /*
@@ -80,7 +81,8 @@ const WET_MAST_LAMP = 90;
 const WET_MODEL_LAMP = 30;
 
 /** Share of the key light left away from the circuit, per channel: a readable cool moonlight floor */
-const MOONLIGHT_FLOOR = "vec3( 0.028, 0.044, 0.078 )";
+const MOONLIGHT_FLOOR_RGB = [0.028, 0.044, 0.078] as const;
+const MOONLIGHT_FLOOR = `vec3( ${MOONLIGHT_FLOOR_RGB.join(", ")} )`;
 /** How far beyond the road's edge the floodlight reaches before it has faded out (m) */
 const FLOOD_REACH_M = 42;
 /** A mast's own pool of light on the ground (m) */
@@ -663,6 +665,15 @@ export function createVenueNightLighting(
       if (emissive?.vertexColor) {
         shader.fragmentShader = patchShader(shader.fragmentShader, VERTEX_COLOR_EMISSIVE_PATCH, "venue night emissive");
       }
+    });
+    applyNodePatch("venue-night", mat, {
+      map: uniforms.uLcVenueMap,
+      box: uniforms.uLcVenueBox,
+      night: uniforms.uLcVenueNight,
+      flood: uniforms.uLcVenueFlood,
+      accent: uniforms.uLcVenueAccent,
+      moonlightFloor: MOONLIGHT_FLOOR_RGB,
+      vertexColorEmissive: emissive?.vertexColor === true,
     });
   };
   // Skip hidden non-LOD subtrees (e.g. replaced scenery nodes), but still visit hidden LOD levels so far trees get patched too

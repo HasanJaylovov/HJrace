@@ -3,6 +3,7 @@ import type { BuiltTrackData } from "@/lib/track-data";
 import type { TrackSamplePoint } from "@/types/f1";
 import { aiLineOffsetM } from "@/lib/sim/speed-profile";
 import { topographicalPuddleFactor } from "@/lib/sim/weather";
+import { applyNodePatch } from "./node-patches";
 import { patchShader, type ShaderPatch } from "./shader-patch";
 import { WET_LAMP_SLOTS, wetLampUniforms } from "./wet-road-lamps";
 
@@ -44,6 +45,8 @@ const DRY_ROUGHNESS = 0.86;
  * times over the bloom threshold, a white streak down the road. 0.6 keeps a bright sheen into the sun.
  */
 const RUBBER_ROUGHNESS = 0.6;
+/** The rubbered line's albedo against the bare asphalt's */
+const RUBBER_ALBEDO = 0.85;
 
 /**
  * Standing water (mm, the weather's `waterMm`) at which the deepest hollows start to hold a puddle, and at which the
@@ -362,6 +365,25 @@ export function applyAsphaltSheen(material: THREE.MeshStandardMaterial, mask: Ra
   };
   material.customProgramCacheKey = () => "asphalt-sheen-v6";
   material.needsUpdate = true;
+  applyNodePatch("asphalt-sheen", material, {
+    mask,
+    quality: qualityUniform,
+    wet: wetUniforms,
+    water: waterUniforms,
+    lamps: wetLampUniforms,
+    look: {
+      dryRoughness: DRY_ROUGHNESS,
+      rubberRoughness: RUBBER_ROUGHNESS,
+      rubberAlbedo: RUBBER_ALBEDO,
+      wetAlbedo: WET_ALBEDO,
+      dampRoughness: DAMP_ROUGHNESS,
+      filmRoughness: FILM_ROUGHNESS,
+      puddleRoughness: PUDDLE_ROUGHNESS,
+      aggregateNormalScale: AGGREGATE_NORMAL_SCALE,
+      streakStretch: STREAK_STRETCH,
+      lampSlots: WET_LAMP_SLOTS,
+    },
+  });
 }
 
 type Patch = ShaderPatch;
@@ -506,7 +528,7 @@ float roughnessFactor = mix( max( roughness, ${DRY_ROUGHNESS.toFixed(2)} ), ${RU
 	// The map's variation only nudges the result
 	roughnessFactor *= mix( 1.0, texture2D( roughnessMap, vRoughnessMapUv ).g, 0.35 );
 #endif
-diffuseColor.rgb *= mix( 1.0, 0.85, lc26Rubber );
+diffuseColor.rgb *= mix( 1.0, ${RUBBER_ALBEDO.toFixed(2)}, lc26Rubber );
 // Rain, in three stages of water: in the pores (darker, still rough), a film over the stones (smoother), and standing
 // water where the level tops the road's hollows (a near mirror). The line, swept by the cars, has its own water.
 float lc26WetRaw = mix( uWetness, uLineWetness, lc26Rubber );

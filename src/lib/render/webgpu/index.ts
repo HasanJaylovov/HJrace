@@ -10,6 +10,10 @@ import { nodeSky } from "./sky";
 // Registers the reflecting mirror glass's node patch, and builds the HUD mirror's composite
 import { virtualMirror } from "./mirrors";
 import type { VirtualMirrorGpu } from "../virtual-mirror";
+// The world materials' node patches register themselves (node-patches.ts)
+import "./world-patches";
+import "./asphalt";
+import "./scenery";
 
 export type { HdrStage, WebGPUPostFx } from "./post";
 
