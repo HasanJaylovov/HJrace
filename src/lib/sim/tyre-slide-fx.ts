@@ -65,10 +65,13 @@ export function tyreMarkLevel(fzN: number, combinedSlipNorm: number, slideSpeedM
   return smoothstep(MARK_HEAT_START_KW, MARK_HEAT_FULL_KW, tyreSlideHeatKw(fzN, combinedSlipNorm, slideSpeedMs, lockShare));
 }
 
-/** What a wheel stands on, as a number for packed frames: asphalt 0, kerb 1, run-off 2, grass 3; -1 off the ground */
+/**
+ * What a wheel stands on, as a number for packed frames: asphalt 0, kerb 1, run-off or gravel 2, grass 3; -1 off the
+ * ground
+ */
 export function wheelSurfaceCode(surfaceType: string, fzN: number): number {
   if (!(fzN > MIN_LOAD_N)) return -1;
-  return surfaceType === "kerb" ? 1 : surfaceType === "runoff" ? 2 : surfaceType === "grass" ? 3 : 0;
+  return surfaceType === "kerb" ? 1 : surfaceType === "runoff" || surfaceType === "gravel" ? 2 : surfaceType === "grass" ? 3 : 0;
 }
 
 /** A wheel's state as the skid marks and the track's state map read it */
