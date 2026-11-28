@@ -17,6 +17,8 @@ interface QueueState {
 }
 
 const queues = new WeakMap<object, QueueState>();
+/** `?profile`: each job's time goes to the console (the perf harness reads it) */
+const logJobs = typeof window !== "undefined" && new URLSearchParams(window.location.search).has("profile");
 
 function stateOf(renderer: object): QueueState {
   let state = queues.get(renderer);
@@ -25,14 +27,16 @@ function stateOf(renderer: object): QueueState {
 }
 
 /** Runs `job` after every job queued before it on `renderer`; its result (or its failure) comes back to the caller */
-export function queueCompile<T>(renderer: object, job: () => Promise<T>): Promise<T> {
+export function queueCompile<T>(renderer: object, job: () => Promise<T>, label = "precompile"): Promise<T> {
   const state = stateOf(renderer);
   const run = state.tail.then(async () => {
-    state.runningSinceMs = performance.now();
+    const startMs = performance.now();
+    state.runningSinceMs = startMs;
     try {
       return await job();
     } finally {
       state.runningSinceMs = null;
+      if (logJobs) console.info(`[gpu] ${label}: ${(performance.now() - startMs).toFixed(0)} ms`);
     }
   });
   // The next job waits for this one whether it worked or not
@@ -41,6 +45,11 @@ export function queueCompile<T>(renderer: object, job: () => Promise<T>): Promis
     () => undefined
   );
   return run;
+}
+
+/** Resolves once every job queued on `renderer` so far has finished (worked or not) */
+export function compileIdle(renderer: object): Promise<void> {
+  return queues.get(renderer)?.tail ?? Promise.resolve();
 }
 
 /** Whether a queued precompile is running on `renderer` now (and has not outlasted the hold) */
@@ -61,7 +70,8 @@ export function precompile(
   scene: THREE.Object3D,
   camera: THREE.Camera,
   target: THREE.RenderTarget | null,
-  hooks?: { prepare?: () => void; restore?: () => void }
+  hooks?: { prepare?: () => void; restore?: () => void },
+  label?: string
 ): Promise<void> {
   return queueCompile(renderer, async () => {
     const culled: THREE.Object3D[] = [];
@@ -82,5 +92,5 @@ export function precompile(
       hooks?.restore?.();
     }
     await compiled;
-  });
+  }, label);
 }

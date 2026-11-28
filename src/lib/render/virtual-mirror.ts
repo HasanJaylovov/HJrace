@@ -225,7 +225,7 @@ export class VirtualMirror {
     const toneMapping = r.toneMapping;
     const outputColorSpace = r.outputColorSpace;
     return Promise.all([
-      precompile(r, this.scene, this.cam, this.rt),
+      precompile(r, this.scene, this.cam, this.rt, undefined, "precompile off-screen views"),
       precompile(r, this.quadScene, this.quadCam, null, {
         prepare: () => {
           r.toneMapping = THREE.NoToneMapping;
@@ -235,7 +235,7 @@ export class VirtualMirror {
           r.toneMapping = toneMapping;
           r.outputColorSpace = outputColorSpace;
         },
-      }),
+      }, "precompile HUD mirror"),
     ]).then(() => undefined);
   }
 

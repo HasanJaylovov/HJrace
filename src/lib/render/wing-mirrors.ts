@@ -443,8 +443,8 @@ export class WingMirrors {
         restore: () => {
           this.hideRoot.visible = carVisible;
         },
-      }).catch(() => {});
-      void precompile(r, proxy, this.cam, this.screenTarget?.() ?? null).catch(() => {});
+      }, "precompile car mirrors' view").catch(() => {});
+      void precompile(r, proxy, this.cam, this.screenTarget?.() ?? null, undefined, "precompile car mirrors' glass").catch(() => {});
       return;
     }
     const prevTarget = r.getRenderTarget();

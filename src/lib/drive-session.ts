@@ -141,7 +141,7 @@ import { assetProgress } from "@/lib/loading/asset-progress";
 import { prefetchSoundBank } from "@/lib/sim/lc26-audio";
 import { CarReflectionProbe } from "@/lib/render/car-reflection-probe";
 import { bareRequested, type PreparedRenderer } from "@/lib/render/webgpu-renderer";
-import { compileBusy, precompile } from "@/lib/render/compile-queue";
+import { compileBusy, compileIdle, precompile } from "@/lib/render/compile-queue";
 import { createBarePostFx } from "@/lib/render/bare-post";
 import { makeWetLamp, pickWetRoadLamps, WET_LAMPS_BY_QUALITY, type WetLamp } from "@/lib/render/wet-road-lamps";
 import { StartupMonitor } from "@/lib/render/startup-monitor";
@@ -3403,7 +3403,7 @@ export class DriveSession {
       // full frame
       if (prepared) {
         const target = postFx.composer.inputBuffer as THREE.RenderTarget | null;
-        return Promise.all([precompile(renderer, scene, camera, target), offscreenBare ? null : virtualMirror.prewarm()]);
+        return Promise.all([precompile(renderer, scene, camera, target, undefined, "precompile scene"), offscreenBare ? null : virtualMirror.prewarm()]);
       }
       const prevTarget = renderer.getRenderTarget();
       renderer.setRenderTarget(postFx.composer.inputBuffer);
@@ -3427,6 +3427,9 @@ export class DriveSession {
       const gl = renderer.getContext();
       // Each piece finished before the next goes: a WebGL fence, or the WebGPU queue's own signal
       const gpuDone = () => (prepared ? prepared.queueDone() : gpuFinished(gl));
+      // WebGPU: no draw while a queued precompile runs (compile-queue.ts), the warm-up's own draws included. Others may
+      // queue after the warm-up's (the car's mirrors as its body attaches, a model change's)
+      const compilesDone = () => (prepared ? compileIdle(renderer) : Promise.resolve());
       const stop = () => disposed || gpuLost || warmupSettled;
       const textures = new Set<THREE.Texture>();
       // What this frame draws: a hidden object (or one under a hidden parent) is left for the frame that shows it,
@@ -3465,6 +3468,8 @@ export class DriveSession {
         // The reflection probe's first full turn and prefilter: their programs differ from the main view's (another
         // target), so they compile here, not on lap one
         step = "probe";
+        await compilesDone();
+        if (stop()) return;
         unculled(() => reflectionProbe.update(physics.worldPosition, carRig.root, scene.environmentIntensity));
         await gpuDone();
         if (stop()) return;
@@ -3482,6 +3487,7 @@ export class DriveSession {
             return Array.isArray(m) ? m : m ? [m] : [];
           };
           for (const run of partsByNewKeys(drawn, materialsOf, WARMUP_GENTLE_NEW_MATERIALS)) {
+            await compilesDone();
             if (stop()) return;
             const part = new Set(run);
             const hidden = drawn.filter((o) => !part.has(o));
@@ -3499,6 +3505,8 @@ export class DriveSession {
           if (stop()) return;
         }
         step = "frame";
+        await compilesDone();
+        if (stop()) return;
         unculled(() => postFx.render(0));
         await gpuDone();
       } catch (err) {
