@@ -46,6 +46,7 @@ import { disposeTree } from '@/lib/render/dispose-tree';
 import { LIVERIES, liveryForDriverCode, resolveLivery } from '@/lib/track-data';
 import { CarTelemetry, LiveryConfig, type VehicleModelId } from '@/types/f1';
 import type { SimulatorWheel as SimWheelState } from './simulator-car';
+import { applyNodePatch } from '@/lib/render/node-patches';
 import { GHOST_OPACITY, ghostFade } from './ghost-align';
 import { InterpolatedPeerState } from './multiplayer-sync';
 import { tyreMarkLevel, tyreSmokeLevel } from './tyre-slide-fx';
@@ -1423,6 +1424,8 @@ function ghostify(root: THREE.Object3D): void {
       g.opacity = GHOST_OPACITY;
       g.depthWrite = false;
       g.userData.ghost = true;
+      // Ultra's outline on WebGPU (webgpu/ghost-rim.ts); nothing on WebGL
+      applyNodePatch('ghost-rim', g);
       return g;
     });
     mesh.material = Array.isArray(mesh.material) ? next : next[0];

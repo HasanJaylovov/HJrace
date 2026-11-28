@@ -22,6 +22,7 @@ import {
   step,
   log2,
   texture,
+  texture3D,
   clamp,
   convertToTexture,
   dot,
@@ -33,6 +34,7 @@ import {
   mrt,
   output,
   pass,
+  passTexture,
   pow,
   smoothstep,
   sqrt,
@@ -53,13 +55,16 @@ import { lensflare, type default as LensflareNode } from "three/examples/jsm/tsl
 import { gaussianBlur, type default as GaussianBlurNode } from "three/examples/jsm/tsl/display/GaussianBlurNode.js";
 import { lensDirt } from "three/examples/jsm/tsl/display/lensDirt.js";
 import { ssr, type default as SSRNode } from "three/examples/jsm/tsl/display/SSRNode.js";
+import { dof, type default as DepthOfFieldNode } from "three/examples/jsm/tsl/display/DepthOfFieldNode.js";
 import type { EffectComposer, Pass } from "postprocessing";
 // Types only: the values come in through `opts.look`, so this chunk shares no module with the WebGL bundle at run time
-import type { NodePhysicalSky, PostFx, PostFxView, PostLook } from "../golden-hour-environment";
+import type { NodePhysicalSky, PostAtmosphere, PostCameraFx, PostFx, PostFxView, PostLook } from "../golden-hour-environment";
 import { finiteRgb } from "./sky";
 import { setTargetMrt } from "../compile-queue";
 import { WET_MRT } from "./wet-mrt";
-import { hash } from "./world-noise";
+import { hash, valueNoise } from "./world-noise";
+import { setGhostRim } from "./ghost-rim";
+import { setOcclusionDither } from "./occlusion-dither";
 
 /*
  * The post-processing chain on WebGPU: the WebGL chain (golden-hour-environment.ts createPostFx) rebuilt as one three
@@ -86,6 +91,11 @@ import { hash } from "./world-noise";
  * SSRNode traces from those pixels only (half resolution, one mirror ray, blurred by roughness), and the hits replace
  * the reflection the material drew (the probe's or the sky's) by the mirror's share. A miss keeps what the material
  * drew. Composited on the scene's image before the clouds, the haze and the TRAA resolve.
+ *
+ * Ultra's camera effects (each its own rung): contact shadows and a sunlit volumetric mist in one stage after the sky's
+ * clouds and haze, before the TRAA resolve (its jitter smooths their steps); after the resolve, depth of field in
+ * replays (three's DepthOfFieldNode, focused on the followed car), then motion blur from the TRAA's velocity (outside
+ * the onboard views) and a faint lens fringe read from the same texture; the vignette in the grade.
  */
 
 type N = THREE.Node<"vec4">;
@@ -125,6 +135,10 @@ export interface WebGPUPostFx extends PostFx {
   readonly multisampled: boolean;
   /** Starts the TRAA history again (a teleport, a reset): the next frame shows no trail from the last */
   resetHistory(): void;
+  /** What the camera is doing (each frame): motion blur, replay depth of field */
+  setCameraFx(view: PostCameraFx): void;
+  /** The air (sun, sky light, mist) for Ultra's fog and contact shadows */
+  setAtmosphere(air: PostAtmosphere): void;
   /** The bloom's values, live (for matching the WebGL look by eye) */
   readonly bloomValues: { strength: { value: number }; radius: { value: number }; threshold: { value: number }; smoothWidth: { value: number } };
 }
@@ -150,6 +164,8 @@ interface Chain {
   meter: THREE.ComputeNode | null;
   /** Ultra's wet reflections, while this chain traces them */
   ssr: SSRNode | null;
+  /** Ultra's replay depth of field, while this chain runs it */
+  dof: DepthOfFieldNode | null;
 }
 
 /** Ultra's extras the post chain draws (adaptive-quality.ts RenderPlan `traa`, `exposure`, `lens`) */
@@ -161,6 +177,20 @@ export interface UltraPost {
   ssr?: boolean;
   /** Rain splashing on the ground round the camera (RAIN_HITS) */
   splashes?: boolean;
+  /** Sunlit volumetric mist (FOG), while the air has any */
+  fog?: boolean;
+  /** Depth of field in replays (DOF) */
+  dof?: boolean;
+  /** Motion blur (MOTION_BLUR), needs the TRAA's velocity */
+  blur?: boolean;
+  /** Contact shadows (CONTACT) */
+  contact?: boolean;
+  /** Lens fringe and vignette (LENS_FRINGE) */
+  aberration?: boolean;
+  /** The ghost's rim (ghost-rim.ts; in its materials, switched from here) */
+  outline?: boolean;
+  /** The TV cameras' see-through (occlusion-dither.ts; in the circuit's materials, switched from here) */
+  dither?: boolean;
 }
 
 /**
@@ -192,6 +222,35 @@ const AUTO_EXPOSURE = { gridX: 24, gridY: 14, upS: 0.45, downS: 1.3, baseS: 25, 
  * lit by the bloom, and a faint horizontal streak through the brightest lights (the bloom blurred sideways only)
  */
 const LENS = { threshold: 0.45, ghosts: 4, spacing: 0.32, attenuation: 18, flare: 0.15, dirt: 0.9, streak: 0.4 } as const;
+
+/**
+ * Ultra's motion blur: the frame's own movement (the TRAA's velocity) spread over `shutter` of a 60 fps frame,
+ * whatever the frame rate, at most `maxUv` of the screen, in `samples` taps; under `minPx` pixels it is skipped.
+ * Outside views and replays only (onboard the eye follows the road), never under reduced motion
+ */
+const MOTION_BLUR = { shutter: 0.35, refDtS: 1 / 60, maxUv: 0.025, samples: 8, minPx: 0.75 } as const;
+
+/**
+ * Ultra's depth of field in replays: sharp on the followed car, out of focus from `rangeShare` of its distance (at
+ * least `minRangeM`) either side, the bokeh at `bokeh`
+ */
+const DOF = { rangeShare: 1.2, minRangeM: 10, bokeh: 1 } as const;
+
+/** Ultra's lens fringe: red and blue apart by about `aberration` of the screen at the corners; the vignette's darkening there */
+const LENS_FRINGE = { aberration: 0.0045, vignette: 0.14 } as const;
+
+/**
+ * Ultra's mist (PostFx.setAtmosphere): height fog thinning with height, integrated along each ray (out to `skyM` for
+ * the sky), lit by the sky and by the sun through a forward-scattering phase (`g`), its density drifting in patches
+ * `patchM` across with the wind
+ */
+const FOG = { skyM: 1500, g: 0.6, sunScale: 2.2, patchM: 90, patchAmount: 0.45 } as const;
+
+/**
+ * Ultra's contact shadows: from each pixel within `farM`, `steps` taps toward the sun out to `reachM`; a tap behind
+ * something nearer than `thicknessM` shades the pixel by up to `strength` of the sun's share of the light
+ */
+const CONTACT = { steps: 6, reachM: 0.6, thicknessM: 0.3, strength: 0.45, farM: 40 } as const;
 
 /** A procedural lens dirt (soft smudges and specks, denser at the edges), made once */
 let dirtTexture: THREE.CanvasTexture | null = null;
@@ -256,6 +315,10 @@ export function createWebGPUPostFx(
   const saturation = uniform(look.saturation);
   const edgeGlow = uniform(0);
   const edgeColor = uniform(new THREE.Vector3(1, 42 / 255, 60 / 255));
+  // The weather's and the circuit's look (grade-lut.ts), shared by every chain's grade: the texture is swapped in place
+  const lutSpec = look.gradeLut;
+  const gradeLutTex = texture3D(lutSpec.idle() as unknown as THREE.Data3DTexture);
+  const gradeLutMix = uniform(0);
   const bloomValues = {
     strength: uniform(BLOOM.strength),
     radius: uniform(BLOOM.radius),
@@ -268,6 +331,27 @@ export function createWebGPUPostFx(
   let edgeGlowSteady = false;
   let quality = { samples: opts.multisampling ?? 4, bloom: true, aa: look.postAntiAlias("high", (opts.multisampling ?? 4) > 0, touch) };
   let ultra: UltraPost = { traa: false, exposure: false, lens: false, ssr: false };
+  // Ultra's camera effects: the blur's scale (0: none), the replay's focus, the fringe and vignette (0: off)
+  const blurScale = uniform(0);
+  const focusM = uniform(10);
+  const focusRangeM = uniform(DOF.minRangeM);
+  const fringe = uniform(0);
+  let replayNow = false;
+  let onboardNow = true;
+  let stillNow = false;
+  let cutNow = false;
+  let lastDt = MOTION_BLUR.refDtS;
+  // The air for the mist and the contact shadows (setAtmosphere)
+  const sunDir = uniform(new THREE.Vector3(0, 1, 0));
+  const sunColor = uniform(new THREE.Color(0, 0, 0));
+  const skyColor = uniform(new THREE.Color(0, 0, 0));
+  const fogDensity = uniform(0);
+  const fogHeightM = uniform(30);
+  const fogGroundY = uniform(0);
+  const fogTime = uniform(0);
+  /** The sun's share of the light on a surface it reaches (the contact shadows take it away) */
+  const sunShare = uniform(0);
+  let misty = false;
   let reflective = false;
   let rained = false;
   const rainAmount = uniform(0);
@@ -328,6 +412,116 @@ export function createWebGPUPostFx(
   const ssrOn = (chain: Chain) => Boolean(ultra.ssr) && reflective && chain.main && views === null;
   /** Ultra's rain splashes on a chain: the main one, one picture, once it has rained */
   const hitsOn = (chain: Chain) => Boolean(ultra.splashes) && rained && chain.main && views === null;
+  /** Ultra's extras that only the main chain draws, one picture filling the canvas */
+  const oneMain = (chain: Chain) => chain.main && views === null;
+  const fogOn = (chain: Chain) => Boolean(ultra.fog) && misty && oneMain(chain);
+  const contactOn = (chain: Chain) => Boolean(ultra.contact) && oneMain(chain);
+  const dofOn = (chain: Chain) => Boolean(ultra.dof) && replayNow && oneMain(chain);
+  const blurOn = (chain: Chain) => Boolean(ultra.blur) && traaOn(chain);
+  const fringeOn = (chain: Chain) => Boolean(ultra.aberration) && oneMain(chain);
+
+  /**
+   * CONTACT and FOG on the HDR image (after the sky's clouds and haze), from the scene's depth: the contact shadows
+   * first (on the surfaces), then the mist between the camera and them
+   */
+  const airStage = (color: Tex, depth: Tex, cam: THREE.Camera, parts: { contact: boolean; fog: boolean }): N =>
+    Fn(() => {
+      const out = vec4(color).toVar();
+      const near = reference("near", "float", cam) as unknown as THREE.Node<"float">;
+      const far = reference("far", "float", cam) as unknown as THREE.Node<"float">;
+      const projInv = uniform(cam.projectionMatrixInverse);
+      const proj = uniform(cam.projectionMatrix);
+      const camWorld = uniform(cam.matrixWorld);
+      const view = uniform(cam.matrixWorldInverse);
+      const pd = projectionDepth(depth.r, near, far).toVar();
+      const sky = isBackgroundDepth(pd).toVar();
+      const vp = getViewPosition(uv(), pd, projInv).toVar();
+      if (parts.contact) {
+        If(sky.not().and(sunShare.greaterThan(0.01)).and(vp.z.negate().lessThan(CONTACT.farM)), () => {
+          const sv = normalize(view.mul(vec4(sunDir, 0)).xyz).toVar();
+          // a different start along the ray each pixel and frame (the TRAA averages it)
+          const jitter = hash(uv().mul(1733.1).add(fogTime.mul(61.7).fract())).toVar();
+          const shade = float(0).toVar();
+          const bias = vp.z.negate().mul(0.004).add(0.01);
+          Loop(CONTACT.steps, ({ i }) => {
+            const t = float(i).add(jitter).div(CONTACT.steps).mul(CONTACT.reachM);
+            const p = vp.add(sv.mul(t)).toVar();
+            const clip = proj.mul(vec4(p, 1)).toVar();
+            const at = clip.xy.div(clip.w).mul(vec2(0.5, -0.5)).add(0.5);
+            If(at.x.greaterThan(0).and(at.x.lessThan(1)).and(at.y.greaterThan(0)).and(at.y.lessThan(1)), () => {
+              const d = depth.sample(at).level(float(0)).r;
+              const sz = getViewPosition(at, projectionDepth(d, near, far), projInv).z;
+              // something in front of the ray's point, but not far in front (a thin thing, not a wall behind)
+              const gap = sz.sub(p.z);
+              const hit = step(bias, gap).mul(float(1).sub(step(CONTACT.thicknessM, gap)));
+              shade.assign(max(shade, hit.mul(float(1).sub(float(i).div(CONTACT.steps)))));
+            });
+          });
+          const fade = float(1).sub(smoothstep(CONTACT.farM * 0.6, CONTACT.farM, vp.z.negate()));
+          out.assign(vec4(out.rgb.mul(float(1).sub(shade.mul(fade).mul(sunShare).mul(CONTACT.strength))), out.a));
+        });
+      }
+      if (parts.fog) {
+        If(fogDensity.greaterThan(1e-6), () => {
+          const cp = camWorld.mul(vec4(0, 0, 0, 1)).xyz.toVar();
+          const toPx = camWorld.mul(vec4(vp, 0)).xyz.toVar();
+          const rd = normalize(toPx).toVar();
+          const len = sky.select(float(FOG.skyM), min(length(toPx), float(FOG.skyM))).toVar();
+          // optical depth of density d0 exp(-(y - ground) / H) along the ray, in closed form (straight on when level)
+          const h = max(fogHeightM, 1.0);
+          const d0 = fogDensity.mul(exp(cp.y.sub(fogGroundY).negate().div(h)));
+          const ry = rd.y.mul(len).div(h).toVar();
+          const along = abs(ry).greaterThan(1e-3).select(float(1).sub(exp(ry.negate())).div(ry), float(1).sub(ry.mul(0.5)));
+          // patches drifting with the wind: the density 30 m along the ray (or at the surface)
+          const probe = cp.add(rd.mul(min(len, 30))).xz.div(FOG.patchM).add(vec2(fogTime.mul(0.011), fogTime.mul(0.007)));
+          const patch = float(1).add(valueNoise(probe).sub(0.5).mul(2 * FOG.patchAmount));
+          const tau = d0.mul(len).mul(along).mul(patch);
+          const trans = exp(tau.negate()).toVar();
+          // Henyey-Greenstein toward the sun (the glow round it through the mist), plus the sky's light
+          const mu = dot(rd, sunDir);
+          const g2 = FOG.g * FOG.g;
+          const phase = float((1 - g2) / (4 * Math.PI)).div(pow(max(float(1 + g2).sub(mu.mul(2 * FOG.g)), 1e-3), 1.5));
+          const light = (skyColor as unknown as THREE.Node<"vec3">).add((sunColor as unknown as THREE.Node<"vec3">).mul(phase.mul(FOG.sunScale)));
+          out.assign(vec4(out.rgb.mul(trans).add(light.mul(float(1).sub(trans))), out.a));
+        });
+      }
+      return out;
+    })();
+
+  /**
+   * After the TRAA resolve: MOTION_BLUR along the velocity (when `vel`), the lens fringe (when `useFringe`), from one
+   * texture; the image as it was when neither applies
+   */
+  const cameraLook = (src: Tex, vel: Tex | null, useFringe: boolean): N =>
+    Fn(() => {
+      const at = uv().toVar();
+      const out = vec4(src.sample(at).level(float(0))).toVar();
+      if (useFringe) {
+        If(fringe.greaterThan(0.0), () => {
+          const d = at.sub(0.5);
+          const off = d.mul(dot(d, d)).mul(fringe.mul(LENS_FRINGE.aberration * 2.8));
+          out.assign(vec4(src.sample(at.add(off)).level(float(0)).r, out.g, src.sample(at.sub(off)).level(float(0)).b, out.a));
+        });
+      }
+      if (vel) {
+        If(blurScale.greaterThan(0.0), () => {
+          const v = vel.sample(at).level(float(0)).xy.mul(vec2(0.5, -0.5)).mul(blurScale).toVar();
+          const len = length(v).toVar();
+          v.assign(v.mul(min(float(1), float(MOTION_BLUR.maxUv).div(max(len, 1e-6)))));
+          const px = length(v.mul(vec2(textureSize(src) as unknown as THREE.Node<"ivec2">)));
+          If(px.greaterThan(MOTION_BLUR.minPx), () => {
+            const acc = vec3(0).toVar();
+            Loop(MOTION_BLUR.samples, ({ i }) => {
+              const t = float(i).div(MOTION_BLUR.samples - 1).sub(0.5);
+              acc.addAssign(src.sample(at.add(v.mul(t))).level(float(0)).rgb);
+            });
+            // the middle keeps the fringe's colour split (the blur's own taps are plain)
+            out.assign(vec4(acc.div(MOTION_BLUR.samples), out.a));
+          });
+        });
+      }
+      return out;
+    })();
 
   /** RAIN_HITS on the HDR image, from the scene's depth (world position, and whether the surface faces up) */
   const rainHits = (color: Tex, depth: Tex, cam: THREE.Camera): N =>
@@ -413,12 +607,19 @@ export function createWebGPUPostFx(
     })();
 
   /** DisplayGradeEffect: contrast about mid-grey and saturation in display space, then the edge glow; linear out */
-  const grade = (color: N): N =>
+  const grade = (color: N, vignette = false): N =>
     Fn(() => {
       const c = pow(clamp(color.rgb, 0.0, 1.0), vec3(1.0 / 2.2)).toVar();
       c.assign(c.sub(0.5).mul(contrast.add(1.0)).add(0.5));
       c.assign(mix(vec3(dot(c, LUMA)), c, saturation.add(1.0)));
+      If(gradeLutMix.greaterThan(0.0), () => {
+        // The LUT holds the change, scaled up, about 128/255 (grade-lut.ts); one lookup, at a fixed level
+        const at = clamp(c, 0.0, 1.0).mul((lutSpec.size - 1) / lutSpec.size).add(0.5 / lutSpec.size);
+        const lutRgb = gradeLutTex.sample(at).level(float(0)).rgb;
+        c.addAssign(lutRgb.sub(lutSpec.zero).mul(gradeLutMix.div(lutSpec.deltaScale)));
+      });
       const r = length(uv().sub(0.5).mul(2.0)).mul(0.70710678);
+      if (vignette) c.assign(c.mul(float(1).sub(smoothstep(0.45, 1.0, r).mul(fringe.mul(LENS_FRINGE.vignette)))));
       c.assign(mix(clamp(c, 0.0, 1.0), edgeColor, clamp(r.sub(0.62).div(0.38), 0.0, 1.0).mul(0.32).mul(edgeGlow)));
       return vec4(pow(clamp(c, 0.0, 1.0), vec3(2.2)), 1.0);
     })();
@@ -436,6 +637,8 @@ export function createWebGPUPostFx(
     chain.meter = null;
     chain.ssr?.dispose();
     chain.ssr = null;
+    chain.dof?.dispose();
+    chain.dof = null;
     chain.scenePass = null;
     chain.bloom = null;
     chain.staged = [];
@@ -517,7 +720,11 @@ export function createWebGPUPostFx(
       chain.staged.push(staged);
       hdr = staged;
     }
-    for (const stage of [chain.main ? skyStage : null, hdrStage]) {
+    const useFog = fogOn(chain);
+    const useContact = contactOn(chain);
+    const air: HdrStage | null =
+      useFog || useContact ? (c, d, cam) => airStage(c, d, cam, { contact: useContact, fog: useFog }) : null;
+    for (const stage of [chain.main ? skyStage : null, air, hdrStage]) {
       if (!stage) continue;
       const staged = convertToTexture(stage(hdr, sceneDepth, chain.camera)) as unknown as Tex & {
         dispose?: () => void;
@@ -533,14 +740,24 @@ export function createWebGPUPostFx(
       chain.traa = resolve;
       hdr = (resolve as unknown as { getTextureNode(): Tex }).getTextureNode();
     }
-    let color: N = hdr as unknown as N;
+    if (dofOn(chain)) {
+      const focus = dof(hdr, scenePass.getViewZNode(), focusM, focusRangeM, float(DOF.bokeh)) as unknown as DepthOfFieldNode;
+      chain.dof = focus;
+      // A texture of the node itself, so the graph runs its passes (its own texture node is a plain texture)
+      hdr = passTexture(focus as never, (focus as unknown as { _compositeRT: THREE.RenderTarget })._compositeRT.texture) as unknown as Tex;
+    }
+    const useBlur = blurOn(chain);
+    const useFringe = fringeOn(chain);
+    // The camera's look on the resolved image; bloom and the sharpening read the image before it
+    const seen: N = useBlur || useFringe ? cameraLook(hdr, useBlur ? scenePass.getTextureNode("velocity") : null, useFringe) : (hdr as unknown as N);
+    let color: N = seen;
     if (quality.bloom) {
       // A NaN or infinite pixel gives no bloom: the blur spread one into black blocks round the car (#161, #244)
       const b = bloom(vec4(finiteRgb(hdr.rgb as unknown as THREE.Node<"vec3">), 1.0), bloomValues.strength, bloomValues.radius, bloomValues.threshold);
       b.smoothWidth = bloomValues.smoothWidth;
       pinSize(b, chain);
       chain.bloom = b;
-      color = vec4(hdr.rgb.add(b.rgb), 1.0);
+      color = vec4(seen.rgb.add(b.rgb), 1.0);
       if (ultra.lens && chain.main && views === null) {
         // Ghosts of the lights through the middle, softened; dirt on the lens lit by the bloom; a sideways streak
         const ghosts = lensflare(b, {
@@ -572,7 +789,7 @@ export function createWebGPUPostFx(
     }
     const toned = agxToneMapping(vec4(rcas(hdr, color)).rgb, exposure as never) as unknown as N;
     chain.pipeline.outputColorTransform = false;
-    const graded = grade(toned);
+    const graded = grade(toned, useFringe);
     const display = hdrOut
       ? vec4(
           (sRGBTransferOETF(
@@ -604,6 +821,7 @@ export function createWebGPUPostFx(
       sizePx: null,
       traa: null,
       ssr: null,
+      dof: null,
       lens: [],
       meter: null,
     };
@@ -625,7 +843,7 @@ export function createWebGPUPostFx(
     chain.camera = next;
     if (chain.scenePass) chain.scenePass.camera = next;
     // An HDR stage (and the sky's, on the main screen) was made for its camera
-    if (hdrStage || (chain.main && skyStage) || chain.ssr || (chain.main && hitsOn(chain))) build(chain);
+    if (hdrStage || (chain.main && skyStage) || chain.ssr || chain.dof || (chain.main && (hitsOn(chain) || fogOn(chain) || contactOn(chain)))) build(chain);
   };
 
   const sizeChainToView = (chain: Chain, view: PostFxView) => {
@@ -655,6 +873,7 @@ export function createWebGPUPostFx(
     const pos = camPos.setFromMatrixPosition(cam.matrixWorld);
     const quat = camQuat.setFromRotationMatrix(cam.matrixWorld);
     const cut = lastCam !== cam || pos.distanceTo(lastCamPos) > CUT_JUMP_M || quat.angleTo(lastCamQuat) > CUT_TURN_RAD;
+    cutNow = (cut && lastCam !== null) || historyStale;
     if ((cut && lastCam !== null) || historyStale) {
       restartHistory(main);
       // the exposure starts from the new picture too
@@ -706,19 +925,46 @@ export function createWebGPUPostFx(
       meterSnap.value = 1;
     },
     setUltra(extras: UltraPost): void {
-      if (
-        extras.traa === ultra.traa &&
-        extras.exposure === ultra.exposure &&
-        extras.lens === ultra.lens &&
-        Boolean(extras.ssr) === Boolean(ultra.ssr) &&
-        Boolean(extras.splashes) === Boolean(ultra.splashes)
-      )
-        return;
+      const keys = new Set([...Object.keys(extras), ...Object.keys(ultra)]) as Set<keyof UltraPost>;
+      if ([...keys].every((k) => Boolean(extras[k]) === Boolean(ultra[k]))) return;
       // Metering starts from the image it first sees
       if (extras.exposure && !ultra.exposure) meterSnap.value = 1;
       ultra = { ...extras };
+      fringe.value = ultra.aberration ? 1 : 0;
+      setGhostRim(Boolean(ultra.outline));
+      if (!ultra.dither) setOcclusionDither(null);
       // Only the main chain runs them (one screen)
       build(main);
+    },
+    setCameraFx(view: PostCameraFx): void {
+      setOcclusionDither(ultra.dither && view.tv && view.target && views === null ? { eye: view.eye ?? view.target, target: view.target } : null);
+      onboardNow = view.onboard;
+      stillNow = view.reducedMotion;
+      if (Number.isFinite(view.focusM) && view.focusM > 0) {
+        focusM.value = view.focusM;
+        focusRangeM.value = Math.max(DOF.minRangeM, view.focusM * DOF.rangeShare);
+      }
+      // Depth of field in replays filmed from outside: onboard the car is at the lens (no focus to pull)
+      const dofWanted = view.replay && !view.onboard;
+      if (dofWanted !== replayNow) {
+        replayNow = dofWanted;
+        if (ultra.dof) build(main);
+      }
+    },
+    setAtmosphere(next: PostAtmosphere): void {
+      sunDir.value.copy(next.sunDir);
+      sunColor.value.copy(next.sunColor);
+      skyColor.value.copy(next.skyColor);
+      fogDensity.value = Number.isFinite(next.density) ? Math.max(0, next.density) : 0;
+      fogHeightM.value = next.heightM;
+      fogGroundY.value = next.groundY;
+      const sunL = next.sunColor.r * 0.2126 + next.sunColor.g * 0.7152 + next.sunColor.b * 0.0722;
+      const skyL = next.skyColor.r * 0.2126 + next.skyColor.g * 0.7152 + next.skyColor.b * 0.0722;
+      sunShare.value = sunL > 1e-4 ? sunL / (sunL + skyL * 3) : 0;
+      // The first mist builds the stage once; clear air keeps it, drawing nothing
+      if (misty || fogDensity.value <= 1e-6) return;
+      misty = true;
+      if (ultra.fog) build(main);
     },
     setReflective(on: boolean): void {
       // Once on, kept for the session: a road drying out would rebuild every material's pipelines for nothing
@@ -740,6 +986,10 @@ export function createWebGPUPostFx(
     bloomValues,
 
     render(dtSeconds: number): void {
+      if (Number.isFinite(dtSeconds) && dtSeconds > 0) {
+        lastDt = Math.min(0.1, Math.max(1 / 360, dtSeconds));
+        fogTime.value = (fogTime.value + lastDt) % 3600;
+      }
       if (rained && Number.isFinite(dtSeconds) && dtSeconds > 0) rainTime.value = (rainTime.value + Math.min(0.1, dtSeconds)) % 3600;
       if (sky) {
         sky.tick(dtSeconds);
@@ -757,6 +1007,8 @@ export function createWebGPUPostFx(
       if (renderer.getMRT() !== null) renderer.setMRT(null);
       if (!views) {
         watchCut();
+        // No blur onboard, under reduced motion, or across a cut; the same smear at any frame rate
+        blurScale.value = main.traa && !onboardNow && !stillNow && !cutNow ? (MOTION_BLUR.shutter * MOTION_BLUR.refDtS) / lastDt : 0;
         if (main.meter) {
           meterDt.value = Math.min(0.25, Math.max(0, dtSeconds));
           meterFrame.value = (meterFrame.value + 1) % 4096;
@@ -823,14 +1075,14 @@ export function createWebGPUPostFx(
         main.sizePx = null;
         setChainCamera(main, baseCamera);
         // One picture again: the main chain takes Ultra's TRAA back
-        if (ultra.traa || ultra.exposure || ultra.lens || ultra.ssr || ultra.splashes) build(main);
+        if (Object.values(ultra).some(Boolean)) build(main);
         sizeScenePasses();
         return;
       }
       const wasOne = views === null;
       views = next;
       // Three screens: the main chain gives up Ultra's TRAA (the side screens' cameras are their own)
-      if (wasOne && (ultra.traa || ultra.exposure || ultra.lens || ultra.ssr || ultra.splashes)) build(main);
+      if (wasOne && Object.values(ultra).some(Boolean)) build(main);
       if (main.camera !== next[1].camera) setChainCamera(main, next[1].camera);
       for (const [i, viewIndex] of [[0, 0], [1, 2]] as const) {
         let chain = sides[i];
@@ -890,6 +1142,11 @@ export function createWebGPUPostFx(
       edgeGlow.value = 1;
       edgeGlowSinceMs = performance.now();
       edgeGlowSteady = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    },
+
+    setGradeLut(lut: THREE.Data3DTexture, mixNow: number): void {
+      if (gradeLutTex.value !== lut) gradeLutTex.value = lut as unknown as THREE.Texture;
+      gradeLutMix.value = Number.isFinite(mixNow) ? Math.min(1, Math.max(0, mixNow)) : 0;
     },
 
     setNightShare(share: number): void {
