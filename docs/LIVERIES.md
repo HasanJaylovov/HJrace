@@ -59,7 +59,7 @@ A view paints every surface that faces it along its line of sight, so parts that
 
 ![The LC26 Prototype's unfolded guide. The top two thirds is the body seen from above with its sides folded out flat: the nose points right, the dashed centre line runs along the middle, the car's left side is unfolded upward and its right side downward. Under it on the left are two narrow side views, left and right, holding only the parts that stand above the body: halo, mirrors, the fin, the rear wing endplates and the small fences on the floor. A box on the right explains how to read the body area. The bottom row is the same as in the other template: rear view, front view and both front wing endplates.](livery-templates/lc26/lc26-unfolded-preview.webp)
 
-The unfolded template lays the body out as one piece. Picture the car from above, then fold its sides out flat like the pages of an open book: the dashed centre line runs along the top of the car (nose, cockpit rim, engine cover), and going away from it you move over the top, down the side and out along the floor, all in one area. A stripe that crosses from the top to a side is one straight stroke, and a decal keeps its shape wherever it goes, because the area is drawn at the same scale both ways.
+The unfolded template lays the body out as one piece. Picture the car from above, then fold its sides out flat like the pages of an open book: the dashed centre line runs along the top of the car (nose, cockpit rim, engine cover), and going away from it you move over the top, down the side and out along the floor, all in one area. A stripe that crosses from the top to a side is one straight stroke, and the area is drawn at the same scale both ways, so a decal on a flat or gently curved panel keeps its shape. Surfaces that slope steeply toward the front or back (the sidepod inlets, the front of the engine cover) still come out squeezed along the car, as in the other template.
 
 How to read it:
 
@@ -70,7 +70,11 @@ How to read it:
 - **Rear, front and front wing endplates**: the bottom row is the same as in the other template.
 - **Where a wing, the halo or a mirror meets the body**, the colour hands over from the body area to the side view across a few centimetres, so keep plain colours there.
 
-Painting works the same as with the other template: paint past the outlines, keep near-black for carbon, and test on the car. To use the unfolded template, add `"layout": "unfolded"` to the livery in your `mod.json` (below); without it the game reads the picture as the other template.
+Painting works the same as with the other template: paint past the outlines, keep near-black for carbon, and test on the car. To use the unfolded template, add `"layout": "unfolded"` to the livery in your `mod.json`; without it the game reads the picture as the other template:
+
+```json
+{ "car": "lc26", "id": "teal-works", "name": "Teal Works", "swatch": ["#00a896", "#111827", "#f0f3bd"], "atlas": "atlas.png", "layout": "unfolded" }
+```
 
 ### Car notes
 
@@ -96,7 +100,7 @@ yourname.lc26-liveries/
   "version": "1.0.0",
   "credit": { "author": "Your Name", "license": "CC BY 4.0", "licenseUrl": "https://creativecommons.org/licenses/by/4.0/" },
   "skins": [
-    { "car": "lc26", "id": "teal-works", "name": "Teal Works", "swatch": ["#00a896", "#111827", "#f0f3bd"], "atlas": "atlas.png", "finish": "gloss", "layout": "unfolded" }
+    { "car": "lc26", "id": "teal-works", "name": "Teal Works", "swatch": ["#00a896", "#111827", "#f0f3bd"], "atlas": "atlas.png", "finish": "gloss" }
   ]
 }
 ```
