@@ -29,6 +29,8 @@ import "./car-light";
 import "./crowds";
 // Ultra's trackside grass blades (grass-edge.ts)
 import "./grass-blades";
+// Ultra's retroreflective signs, boards and vests (retroreflection.ts)
+import "./retroreflection";
 // Ultra's ghost outline and the TV cameras' see-through (their patches register; post.ts switches them)
 import "./ghost-rim";
 import "./occlusion-dither";

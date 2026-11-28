@@ -141,6 +141,7 @@ import { TrackStateMap } from "@/lib/render/track-state-map";
 import { OffroadMap } from "@/lib/render/offroad-map";
 import { offroadUniforms } from "@/lib/render/offroad-uniforms";
 import { GrassEdge } from "@/lib/render/grass-edge";
+import { applyRetroreflection, updateRetroBeams } from "@/lib/render/retroreflection";
 import { setSurfaceDetailQuality, surfaceQuality } from "@/lib/render/surface-detail";
 import { setTracksideWetness } from "@/lib/render/trackside-wet";
 import { createGradeLut } from "@/lib/render/grade-lut";
@@ -2018,6 +2019,11 @@ export class DriveSession {
           scene.add(crowds.mesh);
           if (profiling) (window as unknown as { __lcCrowds?: unknown }).__lcCrowds = crowds.survey;
         }
+      }
+      // Ultra on WebGPU: signs, marker boards and vests shine back in the headlights (`?ultra-retro=off` leaves it out)
+      if (webgpuKit && settings.graphics.quality === "ultra" && presetPlan("ultra", 1).retro) {
+        const retro = applyRetroreflection(root);
+        if (profiling) console.info(`[retro] ${retro.length} materials: ${retro.join(", ")}`);
       }
       // Ultra on WebGPU: the circuit's materials take the TV cameras' see-through (switched by the rung, per frame)
       // (`?ultra-dither=off` leaves the patch out, so the A/B measures its standing cost too)
@@ -5909,6 +5915,7 @@ export class DriveSession {
         };
         rainFx.setLight(rainLight);
         headlightCones.update(rainBeams, rainBeamCount, wx.rainIntensity, skyLight);
+        updateRetroBeams(rainBeams, rainBeamCount, webgpuKit !== null && planNow?.retro === true);
         grassEdge?.update(camera.position);
         if (crowds) {
           crowdCars.length = 0;
