@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { patchShader, type ShaderPatch } from "./shader-patch";
 import { toPhysical } from "./to-physical";
 import { applyPaintFinish, SATIN_PAINT } from "./paint-finish";
+import { applyNodePatch } from "./node-patches";
 
 /**
  * PBR upgrades for the LC26 GLB materials (see lc26-car-model.ts; the GLB itself is not edited).
@@ -155,6 +156,7 @@ function configure(
           Object.assign(shader.uniforms, liveryUniforms);
           shader.fragmentShader = patch(shader.fragmentShader, SKIN_MASK_FRAGMENT_PATCHES, out.name);
         };
+        applyNodePatch("lc26-livery-mask", out, liveryUniforms);
       }
       break;
     }
@@ -181,6 +183,7 @@ function configure(
         shader.vertexShader = patch(shader.vertexShader, CARBON_VERTEX_PATCHES, out.name);
         shader.fragmentShader = patch(shader.fragmentShader, CARBON_FRAGMENT_PATCHES, out.name);
       };
+      applyNodePatch("lc26-carbon", out, { towPitch: CARBON_TOW_PITCH, reliefM: CARBON_RELIEF_M });
       break;
     }
   }

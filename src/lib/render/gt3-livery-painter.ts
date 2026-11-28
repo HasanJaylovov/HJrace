@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { LIVERY_FINISH_PROFILES } from "@/lib/render/f1-livery-painter";
 import { GT3_LIVERY_SHADERS, PORTED_PROJECTION } from "@/lib/render/livery-projection";
+import { applyNodePatch } from "@/lib/render/node-patches";
 import type { LiveryFinish } from "@/types/f1";
 
 /**
@@ -3341,6 +3342,14 @@ export function installGt3LiveryPaint(
     };
     const prevKey = m.customProgramCacheKey.bind(m);
     m.customProgramCacheKey = () => `${prevKey()}|gt3-procedural-livery-v1`;
+    // The GLSL's fixed hood and wing heights (0.50 m, 1.00 m) where the ported cars' read uniforms
+    applyNodePatch("ported-livery", m, sharedUniforms, frameUniform, PORTED_PROJECTION, {
+      prefix: "uGt3",
+      hoodMinY: 0.5,
+      wingMinY: 1.0,
+      hoodWyMul: PORTED_PROJECTION.weights.gt3HoodWyMul,
+      flipBackfacing: false,
+    });
     m.needsUpdate = true;
   }
 

@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import { withBasePath } from "@/lib/base-path";
 import { chooseAtlasResolution, LIVERY_FINISH_PROFILES } from "@/lib/render/f1-livery-painter";
-import { PORTED_LIVERY_SHADERS } from "@/lib/render/livery-projection";
+import { PORTED_LIVERY_SHADERS, PORTED_PROJECTION } from "@/lib/render/livery-projection";
+import { applyNodePatch } from "@/lib/render/node-patches";
 import {
   clearGt3LiveryCache,
   getGt3LiveryAtlasTexture,
@@ -343,6 +344,13 @@ export function installPortedProceduralLivery(
     };
     const prevKey = m.customProgramCacheKey.bind(m);
     m.customProgramCacheKey = () => `${prevKey()}|ported-procedural-livery-v1`;
+    applyNodePatch("ported-livery", m, sharedUniforms, frameUniform, PORTED_PROJECTION, {
+      prefix: "uProc",
+      hoodMinY: null,
+      wingMinY: null,
+      hoodWyMul: PORTED_PROJECTION.weights.hoodWyMul,
+      flipBackfacing: true,
+    });
     m.needsUpdate = true;
   }
 

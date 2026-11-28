@@ -2,6 +2,7 @@ import * as THREE from "three";
 import type { F1AtlasCarId, LiveryConfig, LiveryFinish, LiveryPatternId, LiveryVisualSpec } from "@/types/f1";
 import { withBasePath } from "@/lib/base-path";
 import { F1_LIVERY_SHADERS, F1_PROJECTION } from "@/lib/render/livery-projection";
+import { applyNodePatch } from "@/lib/render/node-patches";
 
 /**
  * Broadcast-grade procedural 2048px F1 livery generator + object-space tri-orthographic projection shader.
@@ -3423,6 +3424,7 @@ export function installF1LiveryPaint(
     };
     const prevKey = m.customProgramCacheKey.bind(m);
     m.customProgramCacheKey = () => `${prevKey()}|f1-procedural-livery-v1`;
+    applyNodePatch("f1-livery", m, sharedUniforms, frameUniform, F1_PROJECTION);
     m.needsUpdate = true;
   }
 
