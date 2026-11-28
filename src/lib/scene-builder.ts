@@ -19,6 +19,7 @@ import { registerCutout } from "@/lib/render/alpha-coverage";
 import { attachSceneryInstances, loadSceneryInstances, resetSceneryInstances } from "@/lib/render/scenery-instances";
 import { cleanScanMaterial } from "@/lib/render/scan-materials";
 import { applyTracksideWetness } from "@/lib/render/trackside-wet";
+import { isCircuitWater, registerCircuitWater } from "@/lib/render/circuit-water";
 import { trackColliders } from "@/lib/sim/track-colliders";
 import { fitVisualRoad, inheritedTag } from "@/lib/render/fit-visual-road";
 import { fillRoadSeams, type SeamFillOptions } from "@/lib/render/seam-fill";
@@ -465,6 +466,8 @@ function loadTrackGlb(
           }
         }
         if (offset !== undefined) obj.renderOrder = 1;
+        // The harbour, ponds and pools: Ultra draws them as moving water (circuit-water.ts; WebGPU only)
+        if (!isDecal && !Array.isArray(obj.material) && isCircuitWater(obj.material.name)) registerCircuitWater(root, obj);
       });
       return sceneryLoad.then((files) => {
         if (!current()) throw new SupersededLoad();

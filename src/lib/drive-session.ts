@@ -133,6 +133,7 @@ import { advanceAsphaltRain, setAsphaltStandingWater, setAsphaltWetness, setWetR
 import { TrackStateMap } from "@/lib/render/track-state-map";
 import { setSurfaceDetailQuality, surfaceQuality } from "@/lib/render/surface-detail";
 import { setTracksideWetness } from "@/lib/render/trackside-wet";
+import { circuitWaterCount, setCircuitWater } from "@/lib/render/circuit-water";
 import {
   isRainCompound,
   recommendedCompound,
@@ -2235,6 +2236,8 @@ export class DriveSession {
       visualFx.setGraphicsQuality(drawn);
       trackState.setQuality(touchGraphics || bareRequested() || g.quality === "low" ? "off" : g.quality === "ultra" ? "ultra" : "high");
       visualFx.pavedMarksOnMap = trackState.enabled;
+      // Ultra's moving water in the harbour, ponds and pools (WebGPU)
+      setCircuitWater(webgpuKit !== null && plan.water === true);
       // Scanned surface detail: none on Low, parallax on Ultra while the governor keeps it at High
       setSurfaceDetailQuality(plan.quality === "high" && g.quality === "ultra" ? "ultra" : plan.quality, onWebGPU);
       rainFx.setQuality(g.quality, plan.renderScale);
@@ -5601,6 +5604,8 @@ export class DriveSession {
         visualFx.setHeadlights(headlights.opponents, camera);
         // Lamps in the wet road (wet-road-lamps.ts): the cars' rear lamps and headlights, the circuit's lamps at night
         const wetRoadNow = wetnessFromWater(wx.waterMm) > 0.05;
+        // Ultra's wet reflections: traced once the road is wet, or from the start where the circuit has water
+        postFx.setReflective?.(wetRoadNow || circuitWaterCount() > 0);
         // Every car's beams: the opponent beams, the rain they light (rain-fx.ts) and their lamps in the wet road
         const beamCount = visualFx.collectBeams(beamScratch);
         const opponentBeamCount = beamCount;

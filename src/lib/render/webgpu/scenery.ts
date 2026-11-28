@@ -40,6 +40,16 @@ import {
 import { registerNodePatch } from "../node-patches";
 import { clearSteps, hookStep, isSunLight, perBuild, wrapModel, type LightingModelLike, type ReflectedLight } from "./material-hooks";
 import { perturbNormal, rainSplash, valueNoise, type F, type V2, type V3 } from "./world-noise";
+import { wetMrtFor } from "./wet-mrt";
+
+/**
+ * A circuit's water texture's share of the colour, a deep water's own colour added (linear), water's roughness, and
+ * the share of the sky's reflection kept (the harbour's light grey sky swamped the water's colour at every grazing view)
+ */
+const CIRCUIT_WATER_ALBEDO = 0.5;
+const CIRCUIT_WATER_SKY = 0.6;
+const CIRCUIT_WATER_TINT: readonly [number, number, number] = [0.004, 0.012, 0.014];
+const CIRCUIT_WATER_ROUGHNESS = 0.03;
 
 /*
  * The flat scenery's detail (scenery-detail.ts, "scenery-detail-v1") on WebGPU: world-noise weathering on roofs and
@@ -56,6 +66,11 @@ interface SceneryArgs {
   baseY: number;
   scenery: { uSceneryDetail: Value<number>; uSceneryTime: Value<number> };
   wet: { uWetness: Value<number>; uRainIntensity: Value<number>; uWetTime: Value<number> };
+  /**
+   * A circuit's textured water drawn as the lake (Ultra, circuit-water.ts): its texture darkened to water's colour and
+   * its roughness water's, whatever the model's material says
+   */
+  circuitWater?: boolean;
 }
 
 interface SceneryState {
@@ -128,6 +143,9 @@ registerNodePatch("scenery-detail", (material, ...args) => {
         oct = float(1.0).sub(smoothstep(vec3(0.25), vec3(0.5), vec3(fw).div(vec3(9.0, 3.2, 0.8)))).toVar() as unknown as V3;
         lost = gust.mul(dot(float(1.0).sub(oct.mul(sceneryDetail)), vec3(0.05, 0.06, 0.05))).toVar() as unknown as F;
         col.mulAssign(gust.mul(0.16).add(0.92));
+        // A model's water texture is a painting of water, reflections and all: its colour, much darker, stays under
+        // the drawn reflections
+        if (a.circuitWater) col.assign(col.mul(CIRCUIT_WATER_ALBEDO).add(vec3(...CIRCUIT_WATER_TINT)));
       }
       diffuseColor.assign(vec4(col, diffuseColor.a));
       const h = float(0.0).toVar();
@@ -157,7 +175,7 @@ registerNodePatch("scenery-detail", (material, ...args) => {
 
   if (walls || kind === "PAINT" || water) {
     hookStep(material, "setupVariants", {
-      before: (self) => {
+      before: (self, builder) => {
         const s = state.get(self);
         if (!s) return;
         const r = (self.roughnessNode as F | null) ?? (materialRoughness as unknown as F);
@@ -167,11 +185,14 @@ registerNodePatch("scenery-detail", (material, ...args) => {
         } else if (kind === "PAINT") {
           self.roughnessNode = mix(r, 0.12, f(a.wet.uWetness).mul(0.8));
         } else {
-          const r1 = min(sqrt(r.mul(r).add(s.lost.mul(s.lost).mul(0.7))), 0.2);
+          const rBase = a.circuitWater ? (float(CIRCUIT_WATER_ROUGHNESS) as unknown as F) : r;
+          const r1 = min(sqrt(rBase.mul(rBase).add(s.lost.mul(s.lost).mul(0.7))), 0.2);
           // Specular anti-aliasing: the bumped normal's spread across a pixel widens the lobe (from beautiful-water)
           const nx = dFdx(normalView);
           const ny = dFdy(normalView);
           self.roughnessNode = sqrt(r1.mul(r1).add(min(max(dot(nx, nx), dot(ny, ny)).mul(0.32), 0.012)));
+          // Ultra's wet reflections trace the water as a mirror
+          self.mrtNode = wetMrtFor(builder, float(1.0) as unknown as F, self.roughnessNode as F);
         }
       },
     });
@@ -254,6 +275,7 @@ registerNodePatch("scenery-detail", (material, ...args) => {
           if (water) {
             // The sun's reflection is no brighter than the sky draws the sun: uncapped, it bloomed into a blob
             (reflected.directSpecular as V3).assign(min(reflected.directSpecular as V3, vec3(12.0)));
+            if (a.circuitWater) (reflected.indirectSpecular as V3).mulAssign(CIRCUIT_WATER_SKY);
           }
         });
         return lm;
@@ -261,5 +283,5 @@ registerNodePatch("scenery-detail", (material, ...args) => {
     });
   }
 
-  return `${kind}${a.treeShading ? "-ao" : ""}`;
+  return `${kind}${a.treeShading ? "-ao" : ""}${a.circuitWater ? "-circuit" : ""}`;
 });
