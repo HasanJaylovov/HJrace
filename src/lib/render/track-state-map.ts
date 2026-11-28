@@ -43,7 +43,16 @@ const SKID_PASS = 210;
 const DIRT_PASS = 150;
 const DRYING_PASS = 60;
 /** Marbles thrown off line per pass of a car cornering at full lateral acceleration */
-const MARBLE_PASS = 70;
+const MARBLE_PASS = 14;
+/**
+ * Rubber a tyre leaves braking at the threshold without sliding past its peak (front, rear): too faint to see from one
+ * car, it darkens a braking zone over a race's laps as real ones do
+ */
+const BRAKE_PASS_FRONT = 14;
+const BRAKE_PASS_REAR = 7;
+/** Brake pedal and speed (m/s) from which a braking tyre lays that rubber */
+const BRAKE_MARK_PEDAL = 0.75;
+const BRAKE_MARK_SPEED_MS = 18;
 /** Seconds per 1/255 of fade: rubber (faster in the rain), skid marks, dirt, marbles, the drying line (in the rain) */
 const RUBBER_FADE_S = 2.0;
 const SKID_FADE_S = 1.2;
@@ -382,6 +391,7 @@ export class TrackStateMap {
       readonly worldQuaternion: THREE.Quaternion;
       readonly yawRateRadS: number;
       readonly vxMs: number;
+      readonly telemetry: { readonly brake: number };
     } | null,
     peers: readonly InterpolatedPeerState[],
     peersActive: boolean
@@ -409,7 +419,7 @@ export class TrackStateMap {
         this.ws[i] = wheelSurfaceCode(w[i].surfaceType, w[i].fzN);
       }
       _left.set(1, 0, 0).applyQuaternion(player.worldQuaternion);
-      this.stampCar("player", d, Math.abs(player.vxMs), player.yawRateRadS, false);
+      this.stampCar("player", d, Math.abs(player.vxMs), player.yawRateRadS, player.telemetry.brake, false);
     }
     if (peersActive) {
       for (let k = 0; k < peers.length; k++) this.stampPeer(peers[k], d);
@@ -454,15 +464,16 @@ export class TrackStateMap {
         this.ws[i] = 0;
       }
     }
-    this.stampCar(p.peerId, dt, speed, p.yawRateRadS ?? 0, true);
+    this.stampCar(p.peerId, dt, speed, p.yawRateRadS ?? 0, p.brake, true);
   }
 
   /** Stamps one car's wheels from `wx`/`wz`/`wm`/`ws`; `_left` holds its left axis */
-  private stampCar(id: string, dt: number, speed: number, yawRate: number, peer: boolean): void {
+  private stampCar(id: string, dt: number, speed: number, yawRate: number, brake: number, peer: boolean): void {
     let t = this.trails.get(id);
     if (!t) this.trails.set(id, (t = newTrail()));
     t.seen = this.frame;
     const drying = this.dryingAlpha;
+    const braking = !drying && brake > BRAKE_MARK_PEDAL && speed > BRAKE_MARK_SPEED_MS;
     let cx = 0;
     let cz = 0;
     for (let i = 0; i < 4; i++) {
@@ -505,7 +516,7 @@ export class TrackStateMap {
           z,
           i < 2 ? FRONT_HALF_W : REAR_HALF_W,
           RUBBER_PASS / 255,
-          (mark * SKID_PASS) / 255,
+          (mark * SKID_PASS + (braking ? (i < 2 ? BRAKE_PASS_FRONT : BRAKE_PASS_REAR) : 0)) / 255,
           (dirt * DIRT_PASS) / 255,
           drying ? DRYING_PASS / 255 : 0
         );
@@ -532,8 +543,8 @@ export class TrackStateMap {
       t.mValid = false;
       return;
     }
-    // Yaw rate + turns right: the outside is the car's left
-    const side = yawRate > 0 ? 2.4 : -2.4;
+    // Yaw rate + turns right: the outside is the car's left; scattered across a band a metre or so wide
+    const side = (yawRate > 0 ? 1 : -1) * (1.9 + 1.2 * Math.random());
     const mx = cx + _left.x * side;
     const mz = cz + _left.z * side;
     if (!t.mValid) {
