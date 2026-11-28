@@ -343,6 +343,8 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
    */
   const pendingDriveRef = useRef<(() => void) | null>(null);
   const [drivePending, setDrivePending] = useState(false);
+  /** An online start parked in a module variable (pendingRaceStart, pendingQualifying): renders again to read it */
+  const [, setStartWaiting] = useState(0);
   /** Opened by the home page's Drive (lib/home/drive-link.ts): the loading screen goes straight out on track */
   const [driveLink, setDriveLink] = useState(false);
   const whenCircuitReady = useCallback(
@@ -1151,6 +1153,8 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       // Not loaded yet (the menus can show before the circuit has): the loading screen comes back until it is
       if (!session?.getSnapshot().assetsReady) {
         pendingRaceStart = start;
+        // The loading screen may be offering the menus: it waits for the circuit instead
+        setStartWaiting((n) => n + 1);
         if (session && phaseRef.current !== "loading") {
           setLoadingVisible(true);
           setPhase("loading");
@@ -1175,6 +1179,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       // Not loaded yet (the menus can show before the circuit has): the loading screen comes back until it is
       if (!session?.getSnapshot().assetsReady) {
         pendingQualifying = { id: quali.id, trackId: expectedTrackId };
+        setStartWaiting((n) => n + 1);
         if (session && phaseRef.current !== "loading") {
           setLoadingVisible(true);
           setPhase("loading");
