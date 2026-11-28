@@ -107,5 +107,11 @@ export function rightStickBusy(
  * the player drives with a wheel
  */
 export function lookPad<P extends PadLike>(pads: readonly P[], device: "keyboard" | "controller" | "wheel"): P | undefined {
-  return device !== "wheel" ? pads.find((p) => p.mapping === "standard" && !isLikelyWheel(p)) : undefined;
+  if (device === "wheel") return undefined;
+  // A plain loop: this runs every frame
+  for (let i = 0; i < pads.length; i++) {
+    const p = pads[i];
+    if (p.mapping === "standard" && !isLikelyWheel(p)) return p;
+  }
+  return undefined;
 }

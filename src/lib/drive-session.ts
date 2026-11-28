@@ -172,7 +172,15 @@ import {
 } from "@/lib/input/bindings";
 import { carWheelLockDeg, connectedPads, DeviceInputReader, findPad } from "@/lib/input/device-input";
 import { MenuIdleWatch } from "@/lib/input/menu-idle";
-import { lookPad, RIGHT_STICK_X_AXIS, RIGHT_STICK_Y_AXIS, rightStickBusy, stickToLook, type LookAngles } from "@/lib/input/free-look";
+import {
+  lookPad,
+  RIGHT_STICK_X_AXIS,
+  RIGHT_STICK_Y_AXIS,
+  rightStickBusy,
+  stickToLook,
+  type FreeLookTuning,
+  type LookAngles,
+} from "@/lib/input/free-look";
 import type { CameraRigHelmetCam } from "@/lib/render/camera-rig";
 import { isMfdDialAction, MfdRepeatController } from "@/lib/input/mfd-input";
 import { AERIAL_IDLE_MS } from "@/lib/render/menu-aerial";
@@ -860,7 +868,10 @@ export class DriveSession {
     const freeCamGroundHit = createGroundHit();
     /** Where the right stick has the driver look, and the helmet cam's settings, handed to the camera each frame */
     const freeLookTarget: LookAngles = { yawRad: 0, pitchRad: 0 };
+    const freeLookTuning: FreeLookTuning = { range: 1, invertY: false };
     const helmetCamFrame: CameraRigHelmetCam = { strength: 1, openCockpit: false };
+    /** Whether the right stick is busy, worked out again only when the pedals, the wheel or the pad change */
+    const freeLookBusy = { sources: null as unknown, wheel: null as unknown, padId: "", busy: false };
     // ControlLeft/ControlRight intentionally omitted: Ctrl+W closes browser/Electron tabs and Ctrl+Arrows switches macOS desktops
     const FREE_CAM_MOVE_CODES = new Set([
       "KeyW", "KeyS", "KeyA", "KeyD",
@@ -5054,13 +5065,19 @@ export class DriveSession {
         let freeLook: LookAngles | null = null;
         if (settingsNow.padTuning.freeLook && driving && !freeCamControl && !inVr) {
           const pad = lookPad(pads, settingsNow.device);
-          if (pad && !rightStickBusy(settingsNow.padTuning.pedalSources, settingsNow.wheel, pad.id)) {
-            freeLook = stickToLook(
-              pad.axes[RIGHT_STICK_X_AXIS] ?? 0,
-              pad.axes[RIGHT_STICK_Y_AXIS] ?? 0,
-              { range: settingsNow.padTuning.freeLookRange, invertY: settingsNow.padTuning.freeLookInvertY },
-              freeLookTarget
-            );
+          if (pad) {
+            const b = freeLookBusy;
+            if (b.sources !== settingsNow.padTuning.pedalSources || b.wheel !== settingsNow.wheel || b.padId !== pad.id) {
+              b.sources = settingsNow.padTuning.pedalSources;
+              b.wheel = settingsNow.wheel;
+              b.padId = pad.id;
+              b.busy = rightStickBusy(settingsNow.padTuning.pedalSources, settingsNow.wheel, pad.id);
+            }
+            if (!b.busy) {
+              freeLookTuning.range = settingsNow.padTuning.freeLookRange;
+              freeLookTuning.invertY = settingsNow.padTuning.freeLookInvertY;
+              freeLook = stickToLook(pad.axes[RIGHT_STICK_X_AXIS] ?? 0, pad.axes[RIGHT_STICK_Y_AXIS] ?? 0, freeLookTuning, freeLookTarget);
+            }
           }
         }
         let helmetCam: CameraRigHelmetCam | null = null;
