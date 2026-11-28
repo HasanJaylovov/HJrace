@@ -1245,6 +1245,8 @@ export const AI_LITE_LEVERS = {
   kinematicsOncePerStep: true,
   /** The rear axle's solve (no steer: compression and loaded radius alone) reused while those stay within 0.5 mm */
   rearKinematicsCache: true,
+  /** No road micro-texture (`roadTextureHeightM`) under an AI car's tyres: the collider's own surface alone */
+  skipRoadTexture: true,
 };
 /** How far (m) a rear wheel's compression or loaded radius may move before an AI car's cached rear solve is redone */
 const REAR_KIN_CACHE_M = 0.0005;
@@ -3415,6 +3417,7 @@ export class VehiclePhysics {
     // Scratch arrays (module level) reused every 2 kHz sub-step instead of allocated
     const tyreTorque = _tyreTorque.fill(0);
     let ffbMz = 0;
+    const roadTexture = !(this.aiLitePhysics && AI_LITE_LEVERS.skipRoadTexture);
     for (let i = 0; i < 4; i++) {
       const w = this.wheels[i];
       const axle = this.axles[w.isFront ? 0 : 1];
@@ -3440,8 +3443,8 @@ export class VehiclePhysics {
       let delta = 0;
       if (w.grounded) {
         // Road micro-texture under the patch (position-based, so the tyre and through it the rack feel the same bumps)
-        const roadDz = roadTextureHeightM(w.hardpointWorld.x, w.hardpointWorld.z, w.patchHalfLengthM, _roadSlope);
-        const roadVy = _roadSlope.dhdx * w.hardpointVel.x + _roadSlope.dhdz * w.hardpointVel.z;
+        const roadDz = roadTexture ? roadTextureHeightM(w.hardpointWorld.x, w.hardpointWorld.z, w.patchHalfLengthM, _roadSlope) : 0;
+        const roadVy = roadTexture ? _roadSlope.dhdx * w.hardpointVel.x + _roadSlope.dhdz * w.hardpointVel.z : 0;
         delta = R0 - (w.hubY - g.height - roadDz) * g.ny;
         const vRelN = w.hardpointVel.x * g.nx + (w.hubVy - roadVy) * g.ny + w.hardpointVel.z * g.nz;
         if (delta > 0) fz = Math.max(0, w.verticalRate * delta - model.verticalDamping * vRelN);
