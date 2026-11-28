@@ -3,6 +3,7 @@ import { Pass } from "postprocessing";
 import { anyCarById, type CarId } from "@/lib/cars/car-registry";
 import type { GraphicsQuality } from "@/lib/settings/player-settings";
 import { DETAIL_LAYER } from "@/lib/render/layers";
+import type { FxUniforms, WindscreenGpu } from "@/lib/render/effects-gpu";
 
 /*
  * Rain water on the glass in front of the driver.
@@ -1349,7 +1350,7 @@ export interface WindscreenWaterFrame {
 
 interface GlassProxy {
   source: THREE.Mesh;
-  mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  mesh: THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
 }
 
 /**
@@ -1363,20 +1364,22 @@ export class WindscreenWaterPass extends Pass {
   private readonly dropScene = new THREE.Scene();
   private readonly dropCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   private readonly copyScene = new THREE.Scene();
-  private readonly copyMaterial: THREE.ShaderMaterial;
-  private readonly dropMaterial: THREE.ShaderMaterial;
+  private readonly copyMaterial: THREE.Material;
+  private readonly dropMaterial: THREE.Material;
   private dropGeometry: THREE.InstancedBufferGeometry;
   private dropAttr: THREE.InstancedBufferAttribute;
   private stretchAttr: THREE.InstancedBufferAttribute;
-  private waterTarget: THREE.WebGLRenderTarget;
-  private visorTarget: THREE.WebGLRenderTarget;
-  private sceneTarget: THREE.WebGLRenderTarget;
-  private readonly visorMesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
-  private readonly visorDropMaterial: THREE.ShaderMaterial;
+  private waterTarget: THREE.RenderTarget;
+  private visorTarget: THREE.RenderTarget;
+  private sceneTarget: THREE.RenderTarget;
+  private readonly visorMesh: THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
+  private readonly visorDropMaterial: THREE.Material;
   private field: DropletField;
   private readonly visorField = new DropletField(VISOR_DROP_BUDGET, VISOR_HEIGHT * 1.78, VISOR_HEIGHT, "visor");
   private readonly wetGrid = new WetnessGrid(1.4, 0.7);
-  private readonly microMaterial: THREE.ShaderMaterial;
+  private readonly microMaterial: THREE.Material;
+  /** Each material's uniforms: the GLSL's, which a WebGPU node material reads too */
+  private readonly uniformsOf = new WeakMap<THREE.Material, FxUniforms>();
   private readonly microMesh: THREE.Mesh;
   private glass: WindscreenGlass | null = null;
   private sideGlass: SideGlass[] = [];
@@ -1414,7 +1417,11 @@ export class WindscreenWaterPass extends Pass {
   /** Whether the renderer's depth runs reversed (the water maps' highest-water test writes depth to match) */
   private reversedDepth: THREE.IUniform<number>;
 
-  constructor(private readonly host: THREE.Scene) {
+  constructor(
+    private readonly host: THREE.Scene,
+    /** On a WebGPU session: the kit's node materials (effects-gpu.ts) */
+    private readonly gpu?: WindscreenGpu
+  ) {
     super("WindscreenWaterPass");
     this.needsSwap = false;
     this.enabled = false;
@@ -1445,63 +1452,67 @@ export class WindscreenWaterPass extends Pass {
     } as const;
     const reversed = { value: 1 };
     this.reversedDepth = reversed;
-    this.dropMaterial = new THREE.ShaderMaterial({
-      vertexShader: DROP_VERT,
-      fragmentShader: DROP_FRAG,
-      uniforms: { uExtent: { value: new THREE.Vector2(1, 1) }, uRMax: { value: R_MAX_DRAWN }, uSoft: { value: 0 }, uReversed: reversed },
-      ...topWater,
-    });
-    this.visorDropMaterial = new THREE.ShaderMaterial({
-      vertexShader: DROP_VERT,
-      fragmentShader: DROP_FRAG,
-      uniforms: {
+    // Constants the GLSL bakes in, for the WebGPU twins (an unused uniform is left out of the GLSL program)
+    const slopeRange = { value: SLOPE_RANGE };
+    this.dropMaterial = this.makeMaterial(
+      "drop",
+      DROP_VERT,
+      DROP_FRAG,
+      { uExtent: { value: new THREE.Vector2(1, 1) }, uRMax: { value: R_MAX_DRAWN }, uSoft: { value: 0 }, uReversed: reversed, uSlopeRange: slopeRange },
+      topWater
+    );
+    this.visorDropMaterial = this.makeMaterial(
+      "drop",
+      DROP_VERT,
+      DROP_FRAG,
+      {
         uExtent: { value: new THREE.Vector2(VISOR_HEIGHT * 1.78, VISOR_HEIGHT) },
         uRMax: { value: VISOR_R_MAX },
         uSoft: { value: 1 },
         uReversed: reversed,
+        uSlopeRange: slopeRange,
       },
-      ...topWater,
-    });
+      topWater
+    );
     const drops = new THREE.Mesh(this.dropGeometry, this.dropMaterial);
     drops.frustumCulled = false;
     this.dropScene.add(drops);
 
     const tri = fullscreenTriangle();
-    this.microMaterial = new THREE.ShaderMaterial({
-      vertexShader: COPY_VERT,
-      fragmentShader: MICRO_FRAG,
-      uniforms: {
+    this.microMaterial = this.makeMaterial(
+      "micro",
+      COPY_VERT,
+      MICRO_FRAG,
+      {
         uWet: { value: this.wetGrid.texture },
         uExtent: { value: new THREE.Vector2(1.4, 0.7) },
         uRMax: { value: R_MAX_DRAWN },
         uReversed: reversed,
+        uSlopeRange: slopeRange,
       },
-      ...topWater,
-    });
+      topWater
+    );
     this.microMesh = new THREE.Mesh(tri, this.microMaterial);
     this.microMesh.frustumCulled = false;
     this.microMesh.visible = false;
     this.dropScene.add(this.microMesh);
-    this.copyMaterial = new THREE.ShaderMaterial({
-      vertexShader: COPY_VERT,
-      fragmentShader: COPY_FRAG,
-      uniforms: { tInput: { value: null } },
-      depthTest: false,
-      depthWrite: false,
-    });
+    this.copyMaterial = this.makeMaterial("copy", COPY_VERT, COPY_FRAG, { tInput: { value: null } }, { depthTest: false, depthWrite: false });
     const copy = new THREE.Mesh(tri, this.copyMaterial);
     copy.frustumCulled = false;
     this.copyScene.add(copy);
 
     // The water maps: RGBA8 (height, slope) with a depth buffer for the highest-water test; the scene copy keeps the
     // frame's linear HDR
-    const rt = (w: number, h: number, hdr: boolean) =>
-      new THREE.WebGLRenderTarget(w, h, {
+    const rt = (w: number, h: number, hdr: boolean) => {
+      const options = {
         type: hdr ? THREE.HalfFloatType : THREE.UnsignedByteType,
         depthBuffer: !hdr,
         minFilter: THREE.LinearFilter,
         magFilter: THREE.LinearFilter,
-      });
+      };
+      // The WebGPU renderer takes plain render targets (WebGLRenderTarget is WebGL's own)
+      return this.gpu ? new THREE.RenderTarget(w, h, options) : new THREE.WebGLRenderTarget(w, h, options);
+    };
     const [mw, mh] = WATER_MAP_SIZE.high;
     this.waterTarget = rt(mw, mh, false);
     this.visorTarget = rt(VISOR_MAP_SIZE[0], VISOR_MAP_SIZE[1], false);
@@ -1509,10 +1520,7 @@ export class WindscreenWaterPass extends Pass {
 
     this.visorMesh = new THREE.Mesh(
       tri,
-      new THREE.ShaderMaterial({
-        vertexShader: VISOR_VERT,
-        fragmentShader: VISOR_FRAG,
-        uniforms: this.waterUniforms(this.visorTarget, 0.05, { uNearZ: { value: 1 } }),
+      this.makeMaterial("visor", VISOR_VERT, VISOR_FRAG, this.waterUniforms(this.visorTarget, 0.05, { uNearZ: { value: 1 } }), {
         transparent: true,
         // Depth writes need the test on: always passes, and the drops then keep the clouds and haze off them
         depthTest: true,
@@ -1528,9 +1536,26 @@ export class WindscreenWaterPass extends Pass {
     this.group.add(this.visorMesh);
   }
 
+  /** A water material: the GLSL on WebGL, the kit's node twin on WebGPU, both over the same uniforms */
+  private makeMaterial(
+    kind: keyof WindscreenGpu,
+    vertexShader: string,
+    fragmentShader: string,
+    uniforms: FxUniforms,
+    params: THREE.MaterialParameters
+  ): THREE.Material {
+    const material = this.gpu ? this.gpu[kind](uniforms, params) : new THREE.ShaderMaterial({ vertexShader, fragmentShader, uniforms, ...params });
+    this.uniformsOf.set(material, uniforms);
+    return material;
+  }
+
+  private u(material: THREE.Material): FxUniforms {
+    return this.uniformsOf.get(material)!;
+  }
+
   /** The uniforms both water materials share */
   private waterUniforms(
-    target: THREE.WebGLRenderTarget,
+    target: THREE.RenderTarget,
     refract: number,
     extra: Record<string, THREE.IUniform> = {}
   ): Record<string, THREE.IUniform> {
@@ -1540,6 +1565,7 @@ export class WindscreenWaterPass extends Pass {
       uViewport: { value: this.viewport },
       uRefract: { value: refract },
       uSky: { value: this.sky },
+      uSlopeRange: { value: SLOPE_RANGE },
       ...extra,
     };
   }
@@ -1551,7 +1577,7 @@ export class WindscreenWaterPass extends Pass {
     this.waterTarget.setSize(mw, mh);
     this.field = new DropletField(WINDSCREEN_DROP_BUDGET[quality], this.field.width, this.field.height);
     this.wetGrid.setCellSize(quality === "low" ? WET_CELL_LOW_M : WET_CELL_M);
-    for (const p of this.proxies) this.syncGlassUniforms(p.mesh.material);
+    for (const p of this.proxies) this.syncGlassUniforms(this.u(p.mesh.material));
     this.activeSince = -1;
     this.setSize(this.viewport.x, this.viewport.y);
   }
@@ -1592,12 +1618,11 @@ export class WindscreenWaterPass extends Pass {
     this.modelWipers = [];
   }
 
-  private syncGlassUniforms(mat: THREE.ShaderMaterial): void {
+  private syncGlassUniforms(u: FxUniforms): void {
     const g = this.glass;
     if (!g) return;
     const w = g.uMax - g.uMin;
     const h = g.vMax - g.vMin;
-    const u = mat.uniforms;
     u.uOrigin.value.copy(g.origin);
     u.uAxisU.value.copy(g.axisU);
     u.uAxisV.value.copy(g.axisV);
@@ -1611,10 +1636,7 @@ export class WindscreenWaterPass extends Pass {
     const g = this.glass;
     if (!g) return;
     for (const source of g.meshes) {
-      const mat = new THREE.ShaderMaterial({
-        vertexShader: GLASS_VERT,
-        fragmentShader: GLASS_FRAG,
-        uniforms: {
+      const glassUniforms: FxUniforms = {
           ...this.waterUniforms(this.waterTarget, 0.16),
           uMeshToChassis: { value: new THREE.Matrix4() },
           uOrigin: { value: new THREE.Vector3() },
@@ -1629,7 +1651,8 @@ export class WindscreenWaterPass extends Pass {
           uBladeB: { value: new THREE.Vector4() },
           uBladeShape: { value: new THREE.Vector4() },
           uBladeColor: { value: this.bladeColor },
-        },
+      };
+      const mat = this.makeMaterial("glass", GLASS_VERT, GLASS_FRAG, glassUniforms, {
         transparent: true,
         depthTest: true,
         depthWrite: true,
@@ -1639,7 +1662,7 @@ export class WindscreenWaterPass extends Pass {
         polygonOffsetFactor: -1,
         polygonOffsetUnits: -4,
       });
-      this.syncGlassUniforms(mat);
+      this.syncGlassUniforms(glassUniforms);
       const mesh = new THREE.Mesh(source.geometry, mat);
       mesh.name = "windscreen-water-glass";
       mesh.matrixAutoUpdate = false;
@@ -1652,10 +1675,7 @@ export class WindscreenWaterPass extends Pass {
       this.proxies.push({ source, mesh });
     }
     for (const { mesh: source, side } of this.sideGlass) {
-      const mat = new THREE.ShaderMaterial({
-        vertexShader: SIDE_VERT,
-        fragmentShader: SIDE_FRAG,
-        uniforms: {
+      const sideUniforms: FxUniforms = {
           ...this.waterUniforms(this.waterTarget, 0.12),
           uMeshToChassis: { value: new THREE.Matrix4() },
           uDirU: { value: new THREE.Vector2(1, 0) },
@@ -1664,7 +1684,9 @@ export class WindscreenWaterPass extends Pass {
           uSideSlide: { value: 0 },
           uSideStretch: { value: 0 },
           uSideDetail: { value: 1 },
-        },
+          uSideFacing: { value: SIDE_FACING },
+      };
+      const mat = this.makeMaterial("side", SIDE_VERT, SIDE_FRAG, sideUniforms, {
         transparent: true,
         depthTest: true,
         depthWrite: true,
@@ -1715,7 +1737,7 @@ export class WindscreenWaterPass extends Pass {
       this.field.clear();
       this.wetGrid.resize(w, h);
       this.wetGrid.clear();
-      (this.microMaterial.uniforms.uExtent.value as THREE.Vector2).set(w, h);
+      (this.u(this.microMaterial).uExtent.value as THREE.Vector2).set(w, h);
       this.activeSince = -1;
     }
     return this.glass !== null;
@@ -1783,7 +1805,7 @@ export class WindscreenWaterPass extends Pass {
       this.uploadDrops(field, mode === "visor" ? VISOR_R_MAX : R_MAX_DRAWN, mode === "visor" ? 1 : DRAW_SCALE);
       if (mode === "windscreen") {
         this.wetGrid.upload();
-        this.microMaterial.uniforms.uWet.value = this.wetGrid.texture;
+        this.u(this.microMaterial).uWet.value = this.wetGrid.texture;
       }
     }
     this.microMesh.visible = mode === "windscreen";
@@ -1813,14 +1835,14 @@ export class WindscreenWaterPass extends Pass {
     const clear = renderer.getClearColor(_color);
     const clearAlpha = renderer.getClearAlpha();
     // Dry glass is no height and a level slope
-    this.reversedDepth.value = renderer.state.buffers.depth.getReversed() ? 1 : 0;
+    this.reversedDepth.value = depthReversed(renderer) ? 1 : 0;
     renderer.setClearColor(_dryGlass, 0);
-    renderer.setRenderTarget(this.modeNow === "visor" ? this.visorTarget : this.waterTarget);
+    renderer.setRenderTarget((this.modeNow === "visor" ? this.visorTarget : this.waterTarget) as THREE.WebGLRenderTarget);
     renderer.clear(true, true, false);
     if (this.dropGeometry.instanceCount > 0 || this.microMesh.visible) renderer.render(this.dropScene, this.dropCamera);
     renderer.setClearColor(clear, clearAlpha);
     renderer.setRenderTarget(prevTarget);
-    this.visorMesh.material.uniforms.uNearZ.value = this.reversedDepth.value > 0.5 ? 1 : -1;
+    this.u(this.visorMesh.material).uNearZ.value = this.reversedDepth.value > 0.5 ? 1 : -1;
   }
 
   /** The chassis' velocity and acceleration in its own frame, from its pose over the last frames (smoothed) */
@@ -1915,7 +1937,7 @@ export class WindscreenWaterPass extends Pass {
     this.stretchAttr.needsUpdate = true;
     this.dropGeometry.instanceCount = n;
     const mat = field === this.visorField ? this.visorDropMaterial : this.dropMaterial;
-    (mat.uniforms.uExtent.value as THREE.Vector2).set(field.width, field.height);
+    (this.u(mat).uExtent.value as THREE.Vector2).set(field.width, field.height);
     (this.dropScene.children[0] as THREE.Mesh).material = mat;
   }
 
@@ -1938,7 +1960,7 @@ export class WindscreenWaterPass extends Pass {
     for (const p of this.proxies) {
       const mesh = p.mesh;
       mesh.matrixWorld.copy(p.source.matrixWorld);
-      const u = mesh.material.uniforms;
+      const u = this.u(mesh.material);
       (u.uMeshToChassis.value as THREE.Matrix4).multiplyMatrices(chassisInv, p.source.matrixWorld);
       (u.uDirU.value as THREE.Vector2).set(du.x / duLen, du.y / duLen);
       (u.uDirV.value as THREE.Vector2).set(dv.x / dvLen, dv.y / dvLen);
@@ -1961,7 +1983,7 @@ export class WindscreenWaterPass extends Pass {
     for (const p of this.sideProxies) {
       const mesh = p.mesh;
       mesh.matrixWorld.copy(p.source.matrixWorld);
-      const u = mesh.material.uniforms;
+      const u = this.u(mesh.material);
       (u.uMeshToChassis.value as THREE.Matrix4).multiplyMatrices(chassisInv, p.source.matrixWorld);
       (u.uDirU.value as THREE.Vector2).set(back.x / backLen, back.y / backLen);
       (u.uDirV.value as THREE.Vector2).set(up.x / upLen, up.y / upLen);
@@ -1976,8 +1998,8 @@ export class WindscreenWaterPass extends Pass {
   /** Runs right after the scene render: a smaller copy of the frame, for next frame's drops to see through */
   override render(renderer: THREE.WebGLRenderer, inputBuffer: THREE.WebGLRenderTarget | null): void {
     if (!inputBuffer || this.modeNow === "off") return;
-    this.copyMaterial.uniforms.tInput.value = inputBuffer.texture;
-    renderer.setRenderTarget(this.sceneTarget);
+    this.u(this.copyMaterial).tInput.value = inputBuffer.texture;
+    renderer.setRenderTarget(this.sceneTarget as THREE.WebGLRenderTarget);
     renderer.render(this.copyScene, this.dropCamera);
   }
 
@@ -1997,6 +2019,12 @@ export class WindscreenWaterPass extends Pass {
     this.host.remove(this.group);
     super.dispose();
   }
+}
+
+/** Whether the renderer's depth runs reversed: WebGL's depth state, or the WebGPU renderer's own flag */
+function depthReversed(renderer: THREE.WebGLRenderer): boolean {
+  const r = renderer as THREE.WebGLRenderer & { reversedDepthBuffer?: boolean };
+  return r.state ? r.state.buffers.depth.getReversed() : r.reversedDepthBuffer === true;
 }
 
 const _v1 = new THREE.Vector3();

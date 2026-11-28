@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { mobileClassGpu } from "@/lib/vr/headset";
 import { DETAIL_LAYER } from "./layers";
 import type { HeadlightBeam } from "./car-headlights";
+import type { EffectsGpu } from "./effects-gpu";
 
 /**
  * Headlight beams seen in the rain at night: a soft cone of light out of each lamp, where the rain and the mist in the
@@ -92,12 +93,13 @@ const _side = new THREE.Vector3();
 const _z = new THREE.Vector3(0, 0, 1);
 
 export class HeadlightCones {
-  readonly mesh: THREE.InstancedMesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  readonly mesh: THREE.InstancedMesh<THREE.BufferGeometry, THREE.Material>;
   private readonly coneAttr: THREE.InstancedBufferAttribute;
   private readonly touch: boolean;
   private quality: ConeQuality = "high";
 
-  constructor(options: { touch?: boolean } = {}) {
+  /** `gpu`: on a WebGPU session, the kit's node materials (effects-gpu.ts) */
+  constructor(options: { touch?: boolean; gpu?: EffectsGpu } = {}) {
     this.touch = options.touch ?? mobileClassGpu();
     // An open cone from its apex at the origin along +Z to a unit circle at z = 1
     const geometry = new THREE.CylinderGeometry(1, 0, 1, 20, 6, true);
@@ -106,16 +108,11 @@ export class HeadlightCones {
     this.coneAttr = new THREE.InstancedBufferAttribute(new Float32Array(MAX_CONES * 2), 2);
     this.coneAttr.setUsage(THREE.DynamicDrawUsage);
     geometry.setAttribute("aCone", this.coneAttr);
-    const material = new THREE.ShaderMaterial({
-      vertexShader: VERT,
-      fragmentShader: FRAG,
-      uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uColor: { value: new THREE.Color(1, 0.95, 0.86) } }]),
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      side: THREE.DoubleSide,
-      fog: true,
-    });
+    const uniforms = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uColor: { value: new THREE.Color(1, 0.95, 0.86) } }]);
+    const params = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: true };
+    const material = options.gpu
+      ? options.gpu.cones(uniforms, params)
+      : new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms, ...params });
     this.mesh = new THREE.InstancedMesh(geometry, material, MAX_CONES);
     this.mesh.name = "headlight-cones";
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
