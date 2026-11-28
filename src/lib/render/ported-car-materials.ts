@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { toPhysical } from "./to-physical";
 import { applyMaskedMetallicFinish, applyPaintFinish, blueWeight, SATIN_CARBON, SATIN_PAINT } from "./paint-finish";
+import { prepareCarSurfaceMaterial, registerFinishLobe } from "./car-surface";
 
 /**
  * Shading clean-up for ported Sketchfab cars (`ported-car-model.ts`).
@@ -31,6 +32,13 @@ const MIRROR = /mirror/i;
 const METAL = /chrome|metal|allu|alu\b|alloy|exhaust|rim|hub|disc|disk|brake|caliper|calliper|spoke|titanium|steel/i;
 const GLASS = /glass|windshield|windscreen|visor|clearled|led|lcd|light/i;
 const DECAL = /decal|sticker|stiker|number|logo|colou?r/i;
+/** Cloth seats, belts and harnesses: a soft sheen at grazing angles (three's sheen lobe) */
+const FABRIC = /seat_?cloth|seat_black|interior_seat|fabric|cloth|alcantara|suede|seat_?belt|harness|cintur/i;
+/** Brushed or bead-blasted metal (not the wheels, discs or polished chrome): anisotropic highlights */
+const BRUSHED = /brush|_alu\b|\balu\b|alumin|titan|steel|exhaust/i;
+const NOT_BRUSHED = /rim|wheel|hub|dis[ck]|brake|spoke|calip|callip|chrome|mirror/i;
+const FABRIC_SHEEN_ROUGHNESS = 0.8;
+const BRUSHED_ANISOTROPY = 0.6;
 /** Paints with metal flake, and which pixels of their colour texture carry it */
 const METALLIC_PAINTS: readonly { name: RegExp; isMetal: (r: number, g: number, b: number) => number }[] = [
   { name: /^redbull_paint\b/i, isMetal: blueWeight },
@@ -106,6 +114,7 @@ export function cleanPortedCarMaterial(mat: THREE.Material): THREE.Material {
     // its roughness, reflection head on and at grazing angles, and coat are the source's, kept as made
     mat.needsUpdate = true;
     upgraded.set(mat, mat);
+    prepareCarSurfaceMaterial(mat);
     return mat;
   }
   // a solid-white placeholder map says nothing: drop it and fall back to the rules below
@@ -151,8 +160,28 @@ export function cleanPortedCarMaterial(mat: THREE.Material): THREE.Material {
     if (!ownRough) std.roughness = Math.max(std.roughness, SATIN_PAINT.roughness);
   } else if (MIRROR.test(name)) {
     // a mirror face stays a mirror
-  } else if (METAL.test(name)) {
+  } else if (FABRIC.test(name) && !CARBON.test(name)) {
+    if (!ownMetal) std.metalness = 0;
+    if (!ownRough) std.roughness = Math.max(std.roughness, 0.75);
+    const p = toPhysical(std);
+    p.sheenRoughness = FABRIC_SHEEN_ROUGHNESS;
+    // The fibres' own colour, lifted: a dark seat's nap shows grey at grazing angles
+    p.sheenColor.copy(p.color).lerp(new THREE.Color(1, 1, 1), 0.35);
+    registerFinishLobe(p, (on) => {
+      p.sheen = on ? 1 : 0;
+    });
+    out = p;
+  } else if (METAL.test(name) || BRUSHED.test(name)) {
     if (!ownRough) std.roughness = Math.max(std.roughness, 0.15);
+    if (BRUSHED.test(name) && !NOT_BRUSHED.test(name)) {
+      const p = toPhysical(std);
+      // car-surface.ts patches it wherever it is (the cabin too): its patch gives a mesh without UVs a tangent frame
+      p.userData.lcAniso = true;
+      registerFinishLobe(p, (on) => {
+        p.anisotropy = on ? BRUSHED_ANISOTROPY : 0;
+      });
+      out = p;
+    }
   } else {
     // Not named as metal: decals, colour layers, plastics and fabric are dielectrics (the exports' 0.5-0.8 left the
     // sponsor colours greyed and silvery)
@@ -163,6 +192,7 @@ export function cleanPortedCarMaterial(mat: THREE.Material): THREE.Material {
   if ((out as THREE.MeshPhysicalMaterial).isMeshPhysicalMaterial && !GLASS.test(name)) fullReflectance(out as THREE.MeshPhysicalMaterial);
   out.needsUpdate = true;
   upgraded.set(mat, out);
+  prepareCarSurfaceMaterial(out);
   return out;
 }
 
@@ -178,4 +208,5 @@ export function cleanGt3Material(mat: THREE.Material): void {
   fullReflectance(p);
   if (/Paint_/i.test(name)) applyPaintFinish(p, SATIN_PAINT);
   p.needsUpdate = true;
+  prepareCarSurfaceMaterial(p);
 }

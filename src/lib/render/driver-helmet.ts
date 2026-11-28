@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { moveToDriverHeadLayer } from "./layers";
 import { SATIN_PAINT } from "./paint-finish";
+import { registerFinishLobe } from "./car-surface";
 
 /**
  * The driver's helmet for a car body without a driver of its own (the 2026 Prototype's): an aero shell in the livery's
@@ -55,7 +56,17 @@ function strip(data: Uint8Array, colorSpace: THREE.ColorSpace): THREE.DataTextur
   return tex;
 }
 
-let shared: { geometry: THREE.BufferGeometry; finish: THREE.DataTexture; coatRoughness: THREE.DataTexture } | null = null;
+let shared: {
+  geometry: THREE.BufferGeometry;
+  finish: THREE.DataTexture;
+  coatRoughness: THREE.DataTexture;
+  /** R: the visor's thin-film iridescence, nothing elsewhere */
+  iridescence: THREE.DataTexture;
+} | null = null;
+
+/** The visor's coating: a thin film over the mirror that turns its reflection blue-violet to gold with the angle */
+const VISOR_FILM_IOR = 1.8;
+const VISOR_FILM_NM: [number, number] = [100, 420];
 
 function sharedParts(): NonNullable<typeof shared> {
   if (shared) return shared;
@@ -93,7 +104,14 @@ function sharedParts(): NonNullable<typeof shared> {
     finish.set([Math.round(clearcoat * 255), Math.round(roughness * 255), Math.round(metalness * 255), 255], i * 4);
     coat.set([0, Math.round(coatRoughness * 255), 0, 255], i * 4);
   });
-  shared = { geometry, finish: strip(finish, THREE.NoColorSpace), coatRoughness: strip(coat, THREE.NoColorSpace) };
+  const film = new Uint8Array(PARTS * 4);
+  film.set([255, 255, 255, 255], VISOR * 4);
+  shared = {
+    geometry,
+    finish: strip(finish, THREE.NoColorSpace),
+    coatRoughness: strip(coat, THREE.NoColorSpace),
+    iridescence: strip(film, THREE.NoColorSpace),
+  };
   return shared;
 }
 
@@ -130,6 +148,13 @@ export function createDriverHelmet(): DriverHelmet {
     clearcoatMap: parts.finish,
     clearcoatRoughness: 1,
     clearcoatRoughnessMap: parts.coatRoughness,
+    iridescenceMap: parts.iridescence,
+    iridescenceIOR: VISOR_FILM_IOR,
+    iridescenceThicknessRange: VISOR_FILM_NM,
+  });
+  // The visor's film (Medium and up)
+  registerFinishLobe(material, (on) => {
+    material.iridescence = on ? 1 : 0;
   });
   const mesh = new THREE.Mesh(parts.geometry, material);
   mesh.name = "DRIVER_HELMET_Shell";
