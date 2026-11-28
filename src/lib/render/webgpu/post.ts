@@ -611,6 +611,38 @@ export function createWebGPUPostFx(
       return out;
     })();
 
+  /**
+   * GTAO's denoise at its own half resolution (AO.gtaoBlurTexels): a depth-aware box as wide as the AO's noise tile,
+   * so each pixel averages every ray rotation once and the tile's pattern can't show as a grain
+   */
+  const aoBlur = (occ: Tex, depth: Tex, cam: THREE.Camera): N =>
+    Fn(() => {
+      const near = reference("near", "float", cam) as unknown as THREE.Node<"float">;
+      const far = reference("far", "float", cam) as unknown as THREE.Node<"float">;
+      const projInv = uniform(cam.projectionMatrixInverse);
+      const a = float(1).toVar();
+      const pd = projectionDepth(depth.sample(uv()).r, near, far).toVar();
+      If(isBackgroundDepth(pd).not(), () => {
+        const z = getViewPosition(uv(), pd, projInv).z.negate().toVar();
+        const texel = vec2(1).div(vec2(textureSize(occ) as unknown as THREE.Node<"ivec2">)).toVar();
+        const tol = z.mul(AO.blurDepthShare).add(0.05).toVar();
+        const sum = float(0).toVar();
+        const wsum = float(0).toVar();
+        const r = AO.gtaoBlurTexels;
+        for (let j = -r; j <= r; j++) {
+          for (let i = -r; i <= r; i++) {
+            const at = uv().add(vec2(i, j).mul(texel)).toVar();
+            const sz = getViewPosition(at, projectionDepth(depth.sample(at).r, near, far), projInv).z.negate();
+            const w = max(float(1).sub(abs(sz.sub(z)).div(tol)), 0.0);
+            sum.addAssign((occ.sample(at) as unknown as N).r.mul(w));
+            wsum.addAssign(w);
+          }
+        }
+        a.assign(wsum.greaterThan(1e-4).select(sum.div(wsum), float(1)));
+      });
+      return vec4(a, a, a, 1);
+    })();
+
   /** RAIN_HITS on the HDR image, from the scene's depth (world position, and whether the surface faces up) */
   const rainHits = (color: Tex, depth: Tex, cam: THREE.Camera): N =>
     Fn(() => {
@@ -820,18 +852,32 @@ export function createWebGPUPostFx(
     }
     if (aoState.on) {
       // Ambient occlusion on the scene's light, before the splashes, the haze and the clouds: three's GTAO at half
-      // resolution (it reads the reversed depth through projectionDepth), its noise filtered by a depth-aware 3x3 in
-      // the composite (the TRAA alone can't settle it at racing speed)
+      // resolution (it reads the reversed depth through projectionDepth), its noise filtered by a depth-aware box as
+      // wide as its noise tile at half resolution, then a depth-aware 3x3 in the composite (the TRAA alone can't
+      // settle it at racing speed)
       const node = gtao(sceneDepth, null as never, chain.camera) as unknown as GTAONode;
       node.resolutionScale = 0.5;
-      node.radius.value = AO.gtaoRadiusM;
+      // The search radius capped on screen as WebGL's is (AO.maxRadiusShare of the frame's height): close to the
+      // camera (the car from the chase and cockpit views) a full radius spans most of the screen, too few samples
+      // for so wide a search, and the occlusion came out dark and blotchy. Read when the node builds its shader
+      const cam = chain.camera as THREE.PerspectiveCamera;
+      const focal = uniform(1).onRenderUpdate(() => cam.projectionMatrix.elements[5]);
+      const camNear = reference("near", "float", cam) as unknown as THREE.Node<"float">;
+      const camFar = reference("far", "float", cam) as unknown as THREE.Node<"float">;
+      const viewZ = getViewPosition(uv(), projectionDepth(sceneDepth.sample(uv()).r, camNear, camFar), uniform(cam.projectionMatrixInverse)).z.negate();
+      (node as unknown as { radius: unknown }).radius = min(float(AO.gtaoRadiusM), viewZ.mul(2 * AO.maxRadiusShare).div(focal));
       node.scale.value = AO.gtaoPower;
       node.thickness.value = AO.gtaoThicknessM;
       node.distanceExponent.value = AO.gtaoDistanceExponent;
       node.samples.value = aoState.high ? AO.gtaoSamples : AO.samplesMedium;
       pinSize(node as unknown as { setSize(w: number, h: number): void }, chain);
       chain.ao = node;
-      const staged = convertToTexture(aoComposite(hdr, sceneDepth, (node as unknown as { getTextureNode(): Tex }).getTextureNode(), chain.camera, true)) as unknown as Tex & {
+      const blurred = convertToTexture(aoBlur((node as unknown as { getTextureNode(): Tex }).getTextureNode(), sceneDepth, chain.camera), null, null, {
+        resolutionScale: 0.5,
+      } as never) as unknown as Tex & { dispose?: () => void; setSize?: (w: number, h: number) => void };
+      if (blurred.setSize) pinSize(blurred as { setSize(w: number, h: number): void }, chain);
+      chain.staged.push(blurred);
+      const staged = convertToTexture(aoComposite(hdr, sceneDepth, blurred, chain.camera, true)) as unknown as Tex & {
         dispose?: () => void;
         setSize?: (w: number, h: number) => void;
       };
