@@ -42,6 +42,7 @@ import {
 } from "@/lib/input/device-input";
 import { KB_STEER_RETURN_S, KB_STEER_RISE_S } from "@/lib/input/keyboard-steer";
 import { GYRO_LOCK_MAX_DEG, GYRO_LOCK_MIN_DEG, GYRO_SENSITIVITY_MAX, GYRO_SENSITIVITY_MIN } from "@/lib/input/gyro-steer";
+import { parseTiltZero } from "@/lib/input/tilt-steer";
 import {
   MOUSE_PEDAL_DEADZONE_MAX,
   MOUSE_PEDAL_TRAVEL_MAX,
@@ -376,6 +377,13 @@ export interface TouchSettings {
   tiltSteer: boolean;
   /** Tilt angle for full lock (degrees, 10..60) */
   tiltRangeDeg: number;
+  /** Tilt steering with left and right swapped */
+  tiltInvert: boolean;
+  /**
+   * The screen tilt that steers straight (tilt-steer.ts screenTiltDeg, degrees), saved by Recentre; null takes how
+   * the screen is held as each drive starts or resumes
+   */
+  tiltZeroDeg: number | null;
   /** Size of the pedals, steering and driving buttons together (TOUCH_SIZE_MIN..TOUCH_SIZE_MAX, 1 = as drawn) */
   size: number;
   /** How far the two clusters move in from the sides, as a share of the room they have there (0..1) */
@@ -551,6 +559,8 @@ export const DEFAULT_TOUCH_SETTINGS: TouchSettings = {
   layout: "sliders",
   tiltSteer: false,
   tiltRangeDeg: 30,
+  tiltInvert: false,
+  tiltZeroDeg: null,
   size: 1,
   inset: 0,
   lift: 0,
@@ -971,6 +981,8 @@ function parseTouch(v: unknown): TouchSettings {
     layout: oneOf(v.layout, TOUCH_LAYOUTS, d.layout),
     tiltSteer: bool(v.tiltSteer, d.tiltSteer),
     tiltRangeDeg: num(v.tiltRangeDeg, 10, 60, d.tiltRangeDeg),
+    tiltInvert: bool(v.tiltInvert, d.tiltInvert),
+    tiltZeroDeg: parseTiltZero(v.tiltZeroDeg),
     size: num(v.size, TOUCH_SIZE_MIN, TOUCH_SIZE_MAX, d.size),
     inset: num(v.inset, 0, 1, d.inset),
     lift: num(v.lift, 0, 1, d.lift),

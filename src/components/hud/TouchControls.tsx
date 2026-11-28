@@ -3,10 +3,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "use-intl/react";
 import {
+  currentSensorFrameAngle,
+  readScreenTilt,
   requestTiltPermission,
   resetTouchInput,
-  sensorFrameAngle,
-  tiltToSteer,
+  screenTiltDeg,
+  tiltNeedsPermission,
+  tiltSteerValue,
   touchInput,
 } from "@/lib/input/touch-input";
 import { DEFAULT_TOUCH_SETTINGS, type TouchLayout } from "@/lib/settings/player-settings";
@@ -70,21 +73,6 @@ const GHOST_BG = "rgb(0 0 0 / 0.2)";
 const GHOST_RING = "inset 0 0 0 1.5px rgb(255 255 255 / 0.26), 0 0 0 1px rgb(0 0 0 / 0.16)";
 /** Mixes a CSS colour with transparency (the pedal colours are theme variables) */
 const tint = (color: string, pct: number) => `color-mix(in srgb, ${color} ${pct}%, transparent)`;
-
-/** True where the browser asks the player before it sends tilt (iOS); elsewhere tilt simply arrives */
-function tiltNeedsPermission(): boolean {
-  return (
-    typeof DeviceOrientationEvent !== "undefined" &&
-    typeof (DeviceOrientationEvent as unknown as { requestPermission?: unknown }).requestPermission === "function"
-  );
-}
-
-/** How far the screen is turned from the motion sensors' frame, in degrees (touch-input.ts sensorFrameAngle) */
-function currentOrientationAngle(): number {
-  if (typeof window === "undefined") return 0;
-  const legacy = (window as unknown as { orientation?: number }).orientation;
-  return sensorFrameAngle(window.screen?.orientation?.angle, legacy);
-}
 
 interface SteerPadProps {
   /** Accessible name */
@@ -646,6 +634,12 @@ export interface TouchControlsProps {
   tiltSteer: boolean;
   /** Tilt angle that gives full steering lock, in degrees */
   tiltRangeDeg: number;
+  /** Tilt steering with left and right swapped */
+  tiltInvert?: boolean;
+  /** The saved straight ahead (tilt-steer.ts screenTiltDeg); null or absent takes the tilt as each drive starts */
+  tiltZeroDeg?: number | null;
+  /** Recentre tilt: saves the screen's tilt now as straight ahead */
+  onCalibrateTilt?: (zeroDeg: number) => void;
   /** Automatic gearbox: no shift buttons, only reverse (or drive) once the car has stopped */
   autoGearbox: boolean;
   onPause: () => void;
@@ -748,6 +742,9 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
   layout = "sliders",
   tiltSteer,
   tiltRangeDeg,
+  tiltInvert = false,
+  tiltZeroDeg = null,
+  onCalibrateTilt,
   autoGearbox,
   onPause,
   onCycleCamera,
@@ -804,8 +801,15 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
 
   const live = useRef<Visual>({ ...ZERO_VISUAL });
   const frame = useRef<number | null>(null);
-  const tiltOffset = useRef({ beta: 0, gamma: 0 });
+  // Straight ahead (screenTiltDeg): the saved one, else the first reading after enabling or unpausing. The listener
+  // reads the settings through refs, so changing them never takes a new zero mid-drive
+  const tiltZero = useRef(tiltZeroDeg ?? 0);
   const tiltNeedsZero = useRef(true);
+  const tiltTuning = useRef({ rangeDeg: tiltRangeDeg, invert: tiltInvert, savedZero: tiltZeroDeg });
+  tiltTuning.current = { rangeDeg: tiltRangeDeg, invert: tiltInvert, savedZero: tiltZeroDeg };
+  useEffect(() => {
+    if (tiltZeroDeg !== null) tiltZero.current = tiltZeroDeg;
+  }, [tiltZeroDeg]);
 
   /** Coalesce visual updates into one React render per animation frame */
   const schedule = useCallback(() => {
@@ -916,13 +920,15 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
   }, [tiltSteer, tiltStatus, suspended, enableTilt]);
 
   /**
-   * Tilt listener, only while tilt is ready and shown: the first sample after enabling (or unpausing, or Recentre)
-   * becomes the zero. A browser with the API but no sensor (a laptop, the iOS simulator, some tablets) sends nothing,
-   * or only empty readings: after a quiet spell the slider takes over.
+   * Tilt listener, only while tilt is ready and shown. Straight ahead is the one saved by Recentre; with none saved,
+   * the first reading after enabling (or unpausing) becomes it. It is kept in the screen's own terms, so it still
+   * holds after the screen flips to the other landscape (tilt-steer.ts). A browser with the API but no sensor (a
+   * laptop, the iOS simulator, some tablets) sends nothing, or only empty readings: after a quiet spell the slider
+   * takes over.
    */
   useEffect(() => {
     if (!tiltSteer || tiltStatus !== "ready" || suspended) return;
-    tiltNeedsZero.current = true;
+    tiltNeedsZero.current = tiltTuning.current.savedZero === null;
     let heard = false;
     const silent = window.setTimeout(() => {
       if (!heard) setTiltStatus("unsupported");
@@ -930,22 +936,14 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
     const onOrientation = (ev: DeviceOrientationEvent) => {
       if (ev.beta === null && ev.gamma === null) return;
       heard = true;
+      const deg = screenTiltDeg(ev.beta, ev.gamma, currentSensorFrameAngle());
+      if (deg === null) return;
       if (tiltNeedsZero.current) {
-        tiltOffset.current = { beta: ev.beta ?? 0, gamma: ev.gamma ?? 0 };
+        tiltZero.current = deg;
         tiltNeedsZero.current = false;
       }
-      const off = tiltOffset.current;
-      setSteer(
-        tiltToSteer(
-          {
-            alpha: ev.alpha,
-            beta: ev.beta === null ? null : ev.beta - off.beta,
-            gamma: ev.gamma === null ? null : ev.gamma - off.gamma,
-          },
-          currentOrientationAngle(),
-          tiltRangeDeg,
-        ),
-      );
+      const { rangeDeg, invert } = tiltTuning.current;
+      setSteer(tiltSteerValue(deg, rangeDeg, { zeroDeg: tiltZero.current, invert }));
     };
     window.addEventListener("deviceorientation", onOrientation);
     return () => {
@@ -953,7 +951,7 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
       window.removeEventListener("deviceorientation", onOrientation);
       setSteer(0);
     };
-  }, [tiltSteer, tiltStatus, suspended, tiltRangeDeg, setSteer, setTiltStatus]);
+  }, [tiltSteer, tiltStatus, suspended, setSteer, setTiltStatus]);
 
   /** Taken for sensorless after a quiet start: a real reading arriving later still hands steering back to tilt */
   useEffect(() => {
@@ -965,8 +963,18 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
     return () => window.removeEventListener("deviceorientation", onOrientation);
   }, [tiltSteer, tiltStatus, suspended, setTiltStatus]);
 
+  // Recentre: the screen's tilt now (averaged over a moment, past the tap's jolt) becomes straight ahead, saved
+  const recentring = useRef(false);
   const onRecentre = () => {
-    tiltNeedsZero.current = true;
+    if (recentring.current) return;
+    recentring.current = true;
+    void readScreenTilt().then((deg) => {
+      recentring.current = false;
+      if (deg === null) return;
+      tiltZero.current = deg;
+      tiltNeedsZero.current = false;
+      onCalibrateTilt?.(deg);
+    });
   };
   // On the release, like the first tap: the press is no user gesture to iOS
   const onRetryTilt = () => {

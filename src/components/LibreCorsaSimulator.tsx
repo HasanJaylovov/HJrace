@@ -74,6 +74,7 @@ import { countUsageLap, useUsageCounter } from "@/lib/net/use-usage-counter"; //
 import { timeTrialRules } from "@/lib/sim/time-trial";
 import { challengeTarget, type ChallengeTarget } from "@/lib/net/challenge-target";
 import { isTouchDevice, resetTouchInput } from "@/lib/input/touch-input";
+import { parseTiltZero } from "@/lib/input/tilt-steer";
 import { isFatalHidStatus } from "@/lib/input/webhid-ffb";
 import { SIM_REALISM_FLAGS, type SimRealism } from "@/lib/sim/sim-realism";
 import { applyConditionsChoice, effectiveConditions, resolveTimeOfDay, type RoomConditionsOverride, type SessionConditions } from "@/lib/sim/weather";
@@ -904,6 +905,11 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
 
   const handleChangeSettings = useCallback((update: (prev: PlayerSettings) => PlayerSettings) => {
     setSettings((prev) => update(prev));
+  }, []);
+
+  /** Recentre tilt (the touch controls' button, the pause menu): the screen's tilt as straight ahead, kept on the device */
+  const calibrateTilt = useCallback((zeroDeg: number) => {
+    setSettings((prev) => ({ ...prev, touch: { ...prev.touch, tiltZeroDeg: parseTiltZero(zeroDeg) } }));
   }, []);
 
   /** Car and circuit browsers: stars, saved with the settings */
@@ -2819,6 +2825,9 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
                   layout: settings.touch.layout,
                   tiltSteer: settings.touch.tiltSteer,
                   tiltRangeDeg: settings.touch.tiltRangeDeg,
+                  tiltInvert: settings.touch.tiltInvert,
+                  tiltZeroDeg: settings.touch.tiltZeroDeg,
+                  onCalibrateTilt: calibrateTilt,
                   size: settings.touch.size,
                   inset: settings.touch.inset,
                   lift: settings.touch.lift,

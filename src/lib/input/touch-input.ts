@@ -3,6 +3,8 @@
  * game loop reads it every frame, so nothing here goes through React.
  */
 
+import { averageTiltDeg, screenTiltDeg, sensorFrameAngle } from "./tilt-steer";
+
 export interface TouchInputState {
   /** True while the TouchControls overlay is mounted */
   active: boolean;
@@ -81,43 +83,65 @@ export function isTouchDevice(): boolean {
   return window.matchMedia("(pointer: coarse)").matches;
 }
 
-/** Tilt dead zone around the zero offset, in degrees */
-const TILT_DEAD_ZONE_DEG = 2;
+export { sensorFrameAngle, screenTiltDeg, tiltSteerValue, tiltToSteer } from "./tilt-steer";
+
+/** How far the screen is turned from the motion sensors' frame now, in degrees (tilt-steer.ts sensorFrameAngle) */
+export function currentSensorFrameAngle(): number {
+  if (typeof window === "undefined") return 0;
+  const legacy = (window as unknown as { orientation?: number }).orientation;
+  const landscape = typeof window.matchMedia === "function" && window.matchMedia("(orientation: landscape)").matches;
+  return sensorFrameAngle(window.screen?.orientation?.angle, legacy, landscape);
+}
+
+/** How long Recentre averages the tilt for, from its first reading (ms): the tap's own jolt settles in it */
+const TILT_CAPTURE_MS = 250;
+/** Recentre gives up when no reading comes in this long (ms): no sensor, or no access */
+const TILT_CAPTURE_TIMEOUT_MS = 1500;
 
 /**
- * How far the screen is turned from the frame the motion sensors report in, in degrees, for tiltToSteer. The legacy
- * window.orientation comes first: wherever it exists it is measured from the same frame as beta and gamma, while
- * iPadOS Safari reports screen.orientation.angle 0 in landscape with its sensors still in the portrait frame, so
- * tilting forward and back steered there (#241). Without it, screen.orientation.angle; without either, 0.
+ * The screen's tilt now (screenTiltDeg), averaged over a moment of readings: what straight ahead becomes on Recentre.
+ * Null when no reading comes (no sensor, no motion access, or a page that is not secure).
  */
-export function sensorFrameAngle(screenAngle: number | undefined, legacyAngle: number | undefined): number {
-  if (typeof legacyAngle === "number" && Number.isFinite(legacyAngle)) return legacyAngle;
-  if (typeof screenAngle === "number" && Number.isFinite(screenAngle)) return screenAngle;
-  return 0;
+export function readScreenTilt(): Promise<number | null> {
+  return new Promise((resolve) => {
+    if (typeof window === "undefined" || !("DeviceOrientationEvent" in window)) {
+      resolve(null);
+      return;
+    }
+    const samples: number[] = [];
+    let settle: number | undefined;
+    const finish = () => {
+      window.clearTimeout(timeout);
+      window.clearTimeout(settle);
+      window.removeEventListener("deviceorientation", onReading);
+      resolve(averageTiltDeg(samples));
+    };
+    const onReading = (ev: DeviceOrientationEvent) => {
+      const deg = screenTiltDeg(ev.beta, ev.gamma, currentSensorFrameAngle());
+      if (deg === null) return;
+      samples.push(deg);
+      if (settle === undefined) settle = window.setTimeout(finish, TILT_CAPTURE_MS);
+    };
+    const timeout = window.setTimeout(finish, TILT_CAPTURE_TIMEOUT_MS);
+    window.addEventListener("deviceorientation", onReading);
+  });
 }
 
 /**
- * Steering −1..1 from device tilt. Landscape uses beta (sign from the orientation angle),
- * portrait uses gamma. Full lock at ±rangeDeg, with a 2° dead zone. Returns 0 when the
- * axis is unavailable.
+ * Recentre from a tap: asks for motion access first (iOS shows its prompt only to a request made inside the tap, and
+ * this asks before its first await), then reads the screen's tilt. Null when access is refused or no reading comes.
  */
-export function tiltToSteer(
-  e: { alpha: number | null; beta: number | null; gamma: number | null },
-  orientationAngleDeg: number,
-  rangeDeg: number,
-): number {
-  const angle = ((orientationAngleDeg % 360) + 360) % 360;
-  const landscape = angle === 90 || angle === 270;
-  const raw = landscape ? e.beta : e.gamma;
-  const sign = landscape ? (angle === 90 ? 1 : -1) : angle === 180 ? -1 : 1;
+export async function captureTiltZero(): Promise<number | null> {
+  if (!(await requestTiltPermission())) return null;
+  return readScreenTilt();
+}
 
-  if (raw === null || !Number.isFinite(raw) || rangeDeg <= TILT_DEAD_ZONE_DEG) return 0;
-
-  const magnitude = Math.abs(raw) - TILT_DEAD_ZONE_DEG;
-  if (magnitude <= 0) return 0;
-
-  const steer = sign * Math.sign(raw) * Math.min(1, magnitude / (rangeDeg - TILT_DEAD_ZONE_DEG));
-  return steer;
+/** True where the browser asks the player before it sends tilt (iOS); elsewhere tilt simply arrives */
+export function tiltNeedsPermission(): boolean {
+  return (
+    typeof DeviceOrientationEvent !== "undefined" &&
+    typeof (DeviceOrientationEvent as unknown as { requestPermission?: unknown }).requestPermission === "function"
+  );
 }
 
 interface DeviceOrientationEventWithPermission {
