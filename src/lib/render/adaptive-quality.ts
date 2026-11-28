@@ -148,6 +148,14 @@ export interface RenderPlan {
   moonlight?: boolean;
   /** Ultra: Ultra's own warmer, brighter look (webgpu/post.ts ULTRA_GRADE); its rung is the last step to High */
   grade?: boolean;
+  /** Ultra: ruts the cars dig in the gravel traps, read by the gravel's surface detail (offroad-map.ts) */
+  ruts?: boolean;
+  /** Ultra: grass blades along the road's edges that the cars flatten (webgpu/grass-blades.ts) */
+  grass?: boolean;
+  /** Ultra: the trees and shrubs drawn in detail further out (scenery-instances.ts ULTRA_REACH) */
+  reach?: boolean;
+  /** Ultra: signs, marker boards and marshals' vests shine back in the headlights (webgpu/retroreflection.ts) */
+  retro?: boolean;
   /** Multiplies the device pixel ratio after the preset's own cap */
   renderScale: number;
   /** The live car reflections (the probe); off on Low */
@@ -276,7 +284,11 @@ export type UltraExtraId =
   | "cirrus"
   | "evolving"
   | "moonlight"
-  | "grade";
+  | "grade"
+  | "ruts"
+  | "grass"
+  | "reach"
+  | "retro";
 export type RungId = "res85" | "res70" | "reflections" | "msaa" | "shadows" | "sharp" | UltraExtraId;
 
 /** Each Ultra extra's plan field */
@@ -307,6 +319,10 @@ const ULTRA_EXTRA_FIELD: Record<UltraExtraId, UltraExtraId> = {
   evolving: "evolving",
   moonlight: "moonlight",
   grade: "grade",
+  ruts: "ruts",
+  grass: "grass",
+  reach: "reach",
+  retro: "retro",
 };
 /** Each Ultra extra's name in the address (`?ultra-<name>=off`) */
 export const ULTRA_EXTRA_NAMES: Record<UltraExtraId, string> = {
@@ -336,6 +352,10 @@ export const ULTRA_EXTRA_NAMES: Record<UltraExtraId, string> = {
   evolving: "evolving",
   moonlight: "moonlight",
   grade: "grade",
+  ruts: "ruts",
+  grass: "grass",
+  reach: "reach",
+  retro: "retro",
 };
 /** What each Ultra extra's rung did, for the report */
 const ULTRA_EXTRA_LABEL: Record<UltraExtraId, string> = {
@@ -365,6 +385,10 @@ const ULTRA_EXTRA_LABEL: Record<UltraExtraId, string> = {
   evolving: "changing clouds off",
   moonlight: "moonlight off",
   grade: "Ultra look off",
+  ruts: "gravel ruts off",
+  grass: "trackside grass off",
+  reach: "far foliage detail off",
+  retro: "sign reflectors off",
 };
 const extraRung = (id: UltraExtraId): Rung => ({
   id,
@@ -426,6 +450,10 @@ const RUNG_BY_ID: Record<RungId, Rung> = {
   evolving: extraRung("evolving"),
   moonlight: extraRung("moonlight"),
   grade: extraRung("grade"),
+  ruts: extraRung("ruts"),
+  grass: extraRung("grass"),
+  reach: extraRung("reach"),
+  retro: extraRung("retro"),
   lamps: extraRung("lamps"),
   exposure: extraRung("exposure"),
   lens: extraRung("lens"),
@@ -479,6 +507,8 @@ export const ULTRA_EXTRAS: readonly UltraExtraId[] = [
   "glass",
   "lamps",
   "crowds",
+  "grass",
+  "reach",
   "wakes",
   "water",
   "dither",
@@ -487,6 +517,8 @@ export const ULTRA_EXTRAS: readonly UltraExtraId[] = [
   "evolving",
   "cirrus",
   "moonlight",
+  "ruts",
+  "retro",
   "exposure",
   "grade",
 ];

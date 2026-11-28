@@ -2,8 +2,9 @@ import * as THREE from "three";
 import type { BuiltTrackData } from "@/lib/track-data";
 import type { InterpolatedPeerState } from "@/lib/sim/multiplayer-sync";
 import type { SimulatorWheel } from "@/lib/sim/simulator-car";
-import { tyreMarkLevel, wheelSurfaceCode } from "@/lib/sim/tyre-slide-fx";
+import { looseSurfaceCode, tyreMarkLevel, wheelSurfaceCode } from "@/lib/sim/tyre-slide-fx";
 import { placeholderStateTexture, sharedWetUniforms, stateMapUniforms } from "./asphalt-sheen";
+import type { OffroadMap } from "./offroad-map";
 
 /**
  * The track's state map: what every car does to the road, kept in a texture the asphalt reads (asphalt-sheen.ts and
@@ -318,6 +319,9 @@ export class TrackStateMap {
     this.scene.matrixWorldAutoUpdate = true;
   }
 
+  /** Ultra's off-road map (offroad-map.ts), handed each wheel segment off the paved road while it is enabled */
+  offroad: OffroadMap | null = null;
+
   /** `?profile` testing: the player's tyres mark the road as if locked, to see where the marks land */
   debugMarks = false;
 
@@ -416,7 +420,7 @@ export class TrackStateMap {
         wx[i] = w[i].worldPos.x;
         wz[i] = w[i].worldPos.z;
         this.wm[i] = this.debugMarks ? 1 : tyreMarkLevel(w[i].fzN, w[i].combinedSlipNorm, w[i].slideSpeedMs, w[i].lockShare);
-        this.ws[i] = wheelSurfaceCode(w[i].surfaceType, w[i].fzN);
+        this.ws[i] = wheelSurfaceCode(w[i].surfaceType, w[i].fzN, w[i].surfaceKind);
       }
       _left.set(1, 0, 0).applyQuaternion(player.worldQuaternion);
       this.stampCar("player", d, Math.abs(player.vxMs), player.yawRateRadS, player.telemetry.brake, false);
@@ -487,11 +491,14 @@ export class TrackStateMap {
         t.valid[i] = 0;
         continue;
       }
+      // The road and its kerbs: the map's own surface (paved run-off, code 2, takes its marks from the ribbon)
       const paved = surface <= 1;
+      const loose = looseSurfaceCode(surface);
       const target = paved ? this.wm[i] : 0;
       const prev = t.mark[i];
       t.mark[i] = prev + (target - prev) * (1 - Math.exp(-dt / (target > prev ? MARK_RISE_S : MARK_FALL_S)));
-      if (!paved && speed > 2) t.dirt[i] = 1;
+      // Grass and gravel stick to the tyre and come back onto the road with it; paved run-off does not
+      if (loose && speed > 2) t.dirt[i] = 1;
       if (!t.valid[i]) {
         t.x[i] = x;
         t.z[i] = z;
@@ -531,6 +538,9 @@ export class TrackStateMap {
         }
         if (dirt > 0) this.stats.dirtSegments++;
         t.dirt[i] *= Math.exp(-len / DIRT_CARRY_M);
+      } else if (loose && this.offroad?.enabled) {
+        // Off the paved road: Ultra's ruts in the gravel and flattened grass (offroad-map.ts)
+        this.offroad.stampWheel(t.x[i], t.z[i], x, z, surface, i < 2 ? FRONT_HALF_W : REAR_HALF_W, this.wm[i]);
       }
       t.x[i] = x;
       t.z[i] = z;
@@ -787,7 +797,7 @@ export class TrackStateMap {
  * Sutherland-Hodgman against one axis-aligned edge, in place: keeps the side where `sign * (coord - at) >= 0`
  * (`axis` 0 = x, 1 = z), interpolating the colours along cut edges
  */
-function clipAxis(p: Float64Array, n: number, axis: 0 | 1, at: number, sign: 1 | -1, tmp: Float64Array): number {
+export function clipAxis(p: Float64Array, n: number, axis: 0 | 1, at: number, sign: 1 | -1, tmp: Float64Array): number {
   if (n < 3) return 0;
   let m = 0;
   for (let i = 0; i < n; i++) {

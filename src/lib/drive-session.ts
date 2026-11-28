@@ -138,6 +138,11 @@ import { gyroSource } from "@/lib/input/gyro-source";
 import { advanceAsphaltRain, createRacingLineMask, setAsphaltStandingWater, setAsphaltWetness, setWetRoadProbe, standingWaterLevel } from "@/lib/render/asphalt-sheen";
 import { PuddleWakes } from "@/lib/render/wet-wakes";
 import { TrackStateMap } from "@/lib/render/track-state-map";
+import { OffroadMap } from "@/lib/render/offroad-map";
+import { offroadUniforms } from "@/lib/render/offroad-uniforms";
+import { GrassEdge } from "@/lib/render/grass-edge";
+import { applyRetroreflection, updateRetroBeams } from "@/lib/render/retroreflection";
+import { setSceneryReach, ULTRA_REACH } from "@/lib/render/scenery-instances";
 import { setSurfaceDetailQuality, surfaceQuality } from "@/lib/render/surface-detail";
 import { setTracksideWetness } from "@/lib/render/trackside-wet";
 import { createGradeLut } from "@/lib/render/grade-lut";
@@ -1889,6 +1894,11 @@ export class DriveSession {
      * reads, on both renderers; its size follows the preset (applyGraphics), off on Low and phones and with `?bare`
      */
     const trackState = new TrackStateMap(track);
+    /** Ultra on WebGPU: ruts in the gravel and flattened grass (offroad-map.ts), fed by the state map; built on first use */
+    let offroadMap: OffroadMap | null = null;
+    /** Ultra on WebGPU: grass blades along the road's edges that the cars flatten (grass-edge.ts) */
+    let grassEdge: GrassEdge | null = null;
+    let grassWanted = false;
     // Ultra's puddle wakes and splashes: where the road's look stands water (the asphalt's mask and water level)
     let puddleLevelNow = 0;
     const puddleWakes = new PuddleWakes(createRacingLineMask(track), () => puddleLevelNow);
@@ -1994,6 +2004,15 @@ export class DriveSession {
       ensureVenueNight(root);
       ensureOpponentBeams(root);
       physics.attachTrackRoot?.(root);
+      // Ultra on WebGPU: the trackside grass, planted on the colliders' grass near the camera as it goes
+      const groundForGrass = physics.groundQuery;
+      if (webgpuKit && GrassEdge.available() && settings.graphics.quality === "ultra" && !touchGraphics && !bareRequested() && groundForGrass?.stateless === true) {
+        grassEdge = new GrassEdge(track, groundForGrass);
+        grassEdge.takeColourFrom(root);
+        grassEdge.setEnabled(grassWanted);
+        scene.add(grassEdge.group);
+        if (profiling) (window as unknown as { __lcGrass?: unknown }).__lcGrass = grassEdge;
+      }
       // After the attach: the marshals without posts stand on the colliders' ground
       if (!bareRequested() && crowdsRequested()) {
         crowds = createCrowds(root, track, physics.groundQuery ?? null, trackId.length * 7919 + trackId.charCodeAt(0));
@@ -2002,6 +2021,11 @@ export class DriveSession {
           scene.add(crowds.mesh);
           if (profiling) (window as unknown as { __lcCrowds?: unknown }).__lcCrowds = crowds.survey;
         }
+      }
+      // Ultra on WebGPU: signs, marker boards and vests shine back in the headlights (`?ultra-retro=off` leaves it out)
+      if (webgpuKit && settings.graphics.quality === "ultra" && presetPlan("ultra", 1).retro) {
+        const retro = applyRetroreflection(root);
+        if (profiling) console.info(`[retro] ${retro.length} materials: ${retro.join(", ")}`);
       }
       // Ultra on WebGPU: the circuit's materials take the TV cameras' see-through (switched by the rung, per frame)
       // (`?ultra-dither=off` leaves the patch out, so the A/B measures its standing cost too)
@@ -2324,6 +2348,20 @@ export class DriveSession {
       visualFx.setGraphicsQuality(drawn);
       trackState.setQuality(touchGraphics || bareRequested() || g.quality === "low" ? "off" : g.quality === "ultra" ? "ultra" : "high");
       visualFx.pavedMarksOnMap = trackState.enabled;
+      // Ultra's ruts and trackside grass: the off-road map they read, while either rung is on
+      const offroadWanted = webgpuKit !== null && trackState.enabled && g.quality === "ultra" && (plan.ruts === true || plan.grass === true);
+      if (offroadWanted && !offroadMap) {
+        offroadMap = new OffroadMap(track);
+        trackState.offroad = offroadMap;
+        if (profiling) (window as unknown as { __lcOffroad?: unknown }).__lcOffroad = offroadMap;
+      }
+      offroadMap?.setEnabled(offroadWanted);
+      offroadUniforms.uRuts.value = offroadWanted && plan.ruts === true ? 1 : 0;
+      offroadUniforms.uGrass.value = offroadWanted && plan.grass === true ? 1 : 0;
+      grassWanted = offroadWanted && plan.grass === true;
+      grassEdge?.setEnabled(grassWanted);
+      // Ultra's trees keep their detail further out
+      setSceneryReach(webgpuKit !== null && g.quality === "ultra" && plan.reach === true ? ULTRA_REACH : 1);
       // Ultra's moving water in the harbour, ponds and pools (WebGPU)
       setCircuitWater(webgpuKit !== null && plan.water === true);
       puddleWakes.enabled = webgpuKit !== null && plan.wakes === true;
@@ -2683,6 +2721,19 @@ export class DriveSession {
     this.resetFreeCamera = () => {
       if (!disposed) cameraRig.freeCamera.reset();
     };
+    // `?profile`: the free camera put at a spot, looking at another (screenshots of a chosen place)
+    if (profiling) {
+      (window as unknown as { __lcPlaceCamera?: unknown }).__lcPlaceCamera = (x: number, y: number, z: number, tx: number, ty: number, tz: number) => {
+        this.setCameraOverride("free");
+        cameraRig.freeCamera.place(new THREE.Vector3(x, y, z), new THREE.Vector3(tx, ty, tz));
+      };
+      // ...and what the ground is at a spot, and the lap's samples, to find a gravel trap or a grass verge
+      const probeHit = createGroundHit();
+      (window as unknown as { __lcGroundAt?: unknown }).__lcGroundAt = (x: number, z: number) =>
+        physics.groundQuery?.query(x, z, 500, probeHit) ? { height: probeHit.height, surface: probeHit.surface, source: probeHit.source } : null;
+      (window as unknown as { __lcTrackSamples?: unknown }).__lcTrackSamples = () =>
+        track.samples.map((p) => [p.position.x, p.position.y, p.position.z, p.binormal.x, p.binormal.z, p.width ?? 15]);
+    }
 
     const isFreeCamInteractive = () =>
       cameraOverride === "free" &&
@@ -5235,7 +5286,7 @@ export class DriveSession {
         // Dirt from the simulated tyre dirt (held, not gathered, while a replay plays)
         updateCarSurface(
           carRig.root,
-          { tyreDirt: drawPlayerTelemetry.tireDirtyLevel, speedMs: drawPlayerTelemetry.speedMs },
+          { tyreDirt: drawPlayerTelemetry.tireDirtyLevel, speedMs: drawPlayerTelemetry.speedMs, mud: visualFx.roadWetness },
           replaying ? 0 : drawDtS,
           nowMs
         );
@@ -5868,6 +5919,8 @@ export class DriveSession {
         };
         rainFx.setLight(rainLight);
         headlightCones.update(rainBeams, rainBeamCount, wx.rainIntensity, skyLight);
+        updateRetroBeams(rainBeams, rainBeamCount, webgpuKit !== null && planNow?.retro === true);
+        grassEdge?.update(camera.position);
         if (crowds) {
           crowdCars.length = 0;
           crowdCars.push(carRig.root.position);
@@ -5994,6 +6047,7 @@ export class DriveSession {
             farCascade.arm(camera, !screensNow);
           }
           trackState.render(renderer, drawDtS);
+          offroadMap?.render(renderer, drawDtS);
           postFx.render(drawDtS);
           virtualMirror.draw(screensNow ? screensNow.rects[1] : undefined);
           startupMonitor?.end("render");
@@ -6151,6 +6205,10 @@ export class DriveSession {
       visualFx.disposeFxPool();
       visualFx.spray.dispose();
       trackState.dispose();
+      offroadMap?.dispose();
+      grassEdge?.dispose();
+      offroadUniforms.uRuts.value = 0;
+      offroadUniforms.uGrass.value = 0;
       puddleWakes.dispose();
       resetCircuitWater();
       headlightCones.dispose();

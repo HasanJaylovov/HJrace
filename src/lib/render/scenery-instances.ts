@@ -35,7 +35,15 @@ const MAIN_CAMERA_LAYERS = new THREE.Layers();
 MAIN_CAMERA_LAYERS.set(DETAIL_LAYER);
 
 let quality: Quality = "high";
+/**
+ * Ultra (the `reach` rung): every tile's level switches and its last cut-off pushed this much further out, so the
+ * trees keep their near detail and the far ones stay drawn further. The file's tiles hold every tree it has, so this
+ * is the furthest density goes without a new foliage file
+ */
+export const ULTRA_REACH = 1.6;
+let reach = 1;
 const meshes = new Set<THREE.InstancedMesh>();
+const tileLods = new Set<TileLod>();
 const farBatches = new Set<FarTileBatch>();
 
 function applyDensity(mesh: THREE.InstancedMesh): void {
@@ -48,6 +56,13 @@ export function setSceneryDensity(q: Quality): void {
   quality = q;
   for (const m of meshes) applyDensity(m);
   for (const b of farBatches) b.dirty = true;
+}
+
+/** How far out the trees keep their detail: 1, or ULTRA_REACH on Ultra (remembered for scenery that loads later) */
+export function setSceneryReach(scale: number): void {
+  if (scale === reach) return;
+  reach = scale;
+  for (const lod of tileLods) lod.applyReach();
 }
 
 /**
@@ -223,6 +238,12 @@ class TileLod extends THREE.LOD {
   farLevelIndex = -1;
   farSlots: FarBatchSlot[] = [];
   private farActive = false;
+  /** Each level's switch distance as the file sets it (`reach` scales them) */
+  baseDistances: number[] = [];
+
+  applyReach(): void {
+    for (let i = 0; i < this.levels.length; i++) this.levels[i].distance = (this.baseDistances[i] ?? this.levels[i].distance) * reach;
+  }
 
   override update(camera: THREE.Camera): void {
     const levels = this.levels;
@@ -297,6 +318,9 @@ function groupTileLevels(levels: TileLevel[]): TileLod | null {
   }
   const last = levels[levels.length - 1].extras;
   if (typeof last.until === "number") lod.addLevel(new THREE.Object3D(), last.until, LOD_HYSTERESIS);
+  lod.baseDistances = lod.levels.map((l) => l.distance);
+  lod.applyReach();
+  tileLods.add(lod);
   lod.updateMatrixWorld(true);
   return lod;
 }
@@ -514,5 +538,6 @@ function addShadowProxies(level: THREE.Object3D, source: THREE.Object3D): void {
 /** Forget scenery from a previous circuit (its meshes are disposed with the scene) */
 export function resetSceneryInstances(): void {
   meshes.clear();
+  tileLods.clear();
   farBatches.clear();
 }

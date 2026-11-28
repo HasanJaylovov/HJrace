@@ -4,6 +4,7 @@
 
 import type { SurfaceType } from '@/types/f1';
 import type { TyreRuntime } from './ac-tyre';
+import type { TrackSurfaceKind } from './track-surfaces';
 
 /** Wheel index order: 0 = FR, 1 = FL, 2 = RR, 3 = RL */
 export type WheelCornerIndex = 0 | 1 | 2 | 3;
@@ -19,6 +20,11 @@ export interface VehicleWheelState {
   /** Road surface height under the wheel (world Y, m) */
   zRoad: number;
   surfaceType: SurfaceType;
+  /**
+   * The ground's own kind under the wheel (the surface table's: paved run-off and gravel apart, which `surfaceType`
+   * lumps together as 'runoff'). Visual only: the debris, marks and dirt read it, never the physics, audio or FFB
+   */
+  surfaceKind?: TrackSurfaceKind;
   surfaceFrictionMult: number;
   surfaceBumpM: number;
   /** Road height relative to the car's reference plane (m), previous/current outer step */
