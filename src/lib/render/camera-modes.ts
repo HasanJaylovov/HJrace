@@ -26,6 +26,8 @@ export interface CameraModeSpec {
   driverEye: boolean;
   /** At the driver's head: the neck moves it, unless head movement is "static" */
   driverHead: boolean;
+  /** Seen from inside the car: the controller's right stick can look around from it (render/head-motion.ts) */
+  freeLook: boolean;
   /** The steering wheel is in shot, so its display redraws */
   wheelInShot: boolean;
   /** The car's own mirrors or dash rear-view monitor can be in shot, so their live rear-view pass runs */
@@ -54,6 +56,7 @@ export const CAMERA_MODES: Readonly<Record<CameraMode, CameraModeSpec>> = {
     anchor: null,
     driverEye: false,
     driverHead: false,
+    freeLook: false,
     wheelInShot: false,
     mirrorsInShot: false,
     outsideMirrorsInShot: true,
@@ -67,6 +70,7 @@ export const CAMERA_MODES: Readonly<Record<CameraMode, CameraModeSpec>> = {
     anchor: null,
     driverEye: false,
     driverHead: false,
+    freeLook: false,
     wheelInShot: false,
     mirrorsInShot: false,
     outsideMirrorsInShot: true,
@@ -80,6 +84,7 @@ export const CAMERA_MODES: Readonly<Record<CameraMode, CameraModeSpec>> = {
     anchor: null,
     driverEye: false,
     driverHead: false,
+    freeLook: false,
     wheelInShot: false,
     mirrorsInShot: false,
     outsideMirrorsInShot: true,
@@ -93,6 +98,7 @@ export const CAMERA_MODES: Readonly<Record<CameraMode, CameraModeSpec>> = {
     anchor: null,
     driverEye: false,
     driverHead: false,
+    freeLook: false,
     wheelInShot: false,
     mirrorsInShot: false,
     outsideMirrorsInShot: true,
@@ -106,6 +112,7 @@ export const CAMERA_MODES: Readonly<Record<CameraMode, CameraModeSpec>> = {
     anchor: "tcam",
     driverEye: false,
     driverHead: false,
+    freeLook: false,
     wheelInShot: true,
     mirrorsInShot: false,
     outsideMirrorsInShot: true,
@@ -118,6 +125,7 @@ export const CAMERA_MODES: Readonly<Record<CameraMode, CameraModeSpec>> = {
     anchor: "shoulder",
     driverEye: false,
     driverHead: true,
+    freeLook: true,
     wheelInShot: true,
     mirrorsInShot: true,
     outsideMirrorsInShot: true,
@@ -131,6 +139,7 @@ export const CAMERA_MODES: Readonly<Record<CameraMode, CameraModeSpec>> = {
     anchor: "cockpit",
     driverEye: true,
     driverHead: true,
+    freeLook: true,
     wheelInShot: true,
     mirrorsInShot: true,
     outsideMirrorsInShot: true,
@@ -144,6 +153,7 @@ export const CAMERA_MODES: Readonly<Record<CameraMode, CameraModeSpec>> = {
     anchor: "overWheel",
     driverEye: false,
     driverHead: false,
+    freeLook: true,
     wheelInShot: true,
     mirrorsInShot: true,
     outsideMirrorsInShot: true,
@@ -156,6 +166,7 @@ export const CAMERA_MODES: Readonly<Record<CameraMode, CameraModeSpec>> = {
     anchor: "bumper",
     driverEye: false,
     driverHead: false,
+    freeLook: false,
     wheelInShot: false,
     mirrorsInShot: false,
     outsideMirrorsInShot: false,
@@ -168,6 +179,7 @@ export const CAMERA_MODES: Readonly<Record<CameraMode, CameraModeSpec>> = {
     anchor: null,
     driverEye: false,
     driverHead: false,
+    freeLook: false,
     wheelInShot: false,
     mirrorsInShot: false,
     outsideMirrorsInShot: false,
@@ -180,6 +192,7 @@ export const CAMERA_MODES: Readonly<Record<CameraMode, CameraModeSpec>> = {
     anchor: null,
     driverEye: false,
     driverHead: false,
+    freeLook: false,
     wheelInShot: false,
     mirrorsInShot: false,
     outsideMirrorsInShot: false,
@@ -193,6 +206,7 @@ export const CAMERA_MODES: Readonly<Record<CameraMode, CameraModeSpec>> = {
     anchor: null,
     driverEye: false,
     driverHead: false,
+    freeLook: false,
     wheelInShot: false,
     mirrorsInShot: false,
     outsideMirrorsInShot: true,

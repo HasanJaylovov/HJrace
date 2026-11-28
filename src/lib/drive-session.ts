@@ -170,8 +170,10 @@ import {
   resolveActiveClutchBinding,
   type KeyAction,
 } from "@/lib/input/bindings";
-import { carWheelLockDeg, connectedPads, DeviceInputReader, findPad, isLikelyWheel } from "@/lib/input/device-input";
+import { carWheelLockDeg, connectedPads, DeviceInputReader, findPad } from "@/lib/input/device-input";
 import { MenuIdleWatch } from "@/lib/input/menu-idle";
+import { lookPad, RIGHT_STICK_X_AXIS, RIGHT_STICK_Y_AXIS, rightStickBusy, stickToLook, type LookAngles } from "@/lib/input/free-look";
+import type { CameraRigHelmetCam } from "@/lib/render/camera-rig";
 import { isMfdDialAction, MfdRepeatController } from "@/lib/input/mfd-input";
 import { AERIAL_IDLE_MS } from "@/lib/render/menu-aerial";
 import { webHidFfb, wheelFfb } from "@/lib/input/wheel-ffb";
@@ -856,6 +858,9 @@ export class DriveSession {
     let freeCamDrag: { id: number; x: number; y: number } | null = null;
     const freeCamInput: FreeCameraInput = { forward: 0, right: 0, up: 0, fast: false, slow: false, lookYawRate: 0, lookPitchRate: 0 };
     const freeCamGroundHit = createGroundHit();
+    /** Where the right stick has the driver look, and the helmet cam's settings, handed to the camera each frame */
+    const freeLookTarget: LookAngles = { yawRad: 0, pitchRad: 0 };
+    const helmetCamFrame: CameraRigHelmetCam = { strength: 1, openCockpit: false };
     // ControlLeft/ControlRight intentionally omitted: Ctrl+W closes browser/Electron tabs and Ctrl+Arrows switches macOS desktops
     const FREE_CAM_MOVE_CODES = new Set([
       "KeyW", "KeyS", "KeyA", "KeyD",
@@ -4935,7 +4940,7 @@ export class DriveSession {
             let lookYaw = 0;
             let lookPitch = 0;
             // Only fly with a standard non-wheel controller when the player isn't using a steering wheel device
-            const pad = settingsNow.device !== "wheel" ? pads.find((p) => p.mapping === "standard" && !isLikelyWheel(p)) : undefined;
+            const pad = lookPad(pads, settingsNow.device);
             if (pad) {
               const dz = (v: number) => (Math.abs(v) > 0.14 ? v : 0);
               right += dz(pad.axes[0] ?? 0);
@@ -5044,6 +5049,26 @@ export class DriveSession {
         }
         rainCockpitCarId = camCarId;
         rainCockpitChassis = camChassis;
+        // Looking around with the right stick while driving, when it is on and no pedal sits on the stick; the camera
+        // keeps it to the onboard views (CameraModeSpec.freeLook)
+        let freeLook: LookAngles | null = null;
+        if (settingsNow.padTuning.freeLook && driving && !freeCamControl && !inVr) {
+          const pad = lookPad(pads, settingsNow.device);
+          if (pad && !rightStickBusy(settingsNow.padTuning.pedalSources, settingsNow.wheel, pad.id)) {
+            freeLook = stickToLook(
+              pad.axes[RIGHT_STICK_X_AXIS] ?? 0,
+              pad.axes[RIGHT_STICK_Y_AXIS] ?? 0,
+              { range: settingsNow.padTuning.freeLookRange, invertY: settingsNow.padTuning.freeLookInvertY },
+              freeLookTarget
+            );
+          }
+        }
+        let helmetCam: CameraRigHelmetCam | null = null;
+        if (settingsNow.hud.helmetCam) {
+          helmetCamFrame.strength = settingsNow.hud.helmetCamStrength;
+          helmetCamFrame.openCockpit = !carHasClosedCockpit(camCarId);
+          helmetCam = helmetCamFrame;
+        }
         rainCockpitEye = camAnchors?.cockpit.pos ?? null;
         // The pre-race show films the cars where they stand: the player's drawn car and the others by race code
         const placeShowCamera = (): boolean => {
@@ -5074,6 +5099,8 @@ export class DriveSession {
           inVr,
           freeInput: mode === "free" ? freeCamInput : undefined,
           freeMinY,
+          freeLook,
+          helmetCam,
           menu: inMenu
             ? {
                 close: appPhase === "wizard" && wizardStep === "car",

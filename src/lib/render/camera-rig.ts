@@ -9,6 +9,7 @@ import { type BuiltTrackData, createTrackSampleBuffer, type TrackProjectionResul
 import type { SimulatorCar } from "@/lib/sim/simulator-car";
 import type { Lc26CameraAnchor } from "@/lib/lc26-car-model";
 import { type AerialPose, MenuAerial } from "./menu-aerial";
+import { FreeLookHead, HelmetCam } from "./head-motion";
 
 const TWO_PI = Math.PI * 2;
 const RAD2DEG = 180 / Math.PI;
@@ -608,6 +609,20 @@ export interface CameraRigFrame {
   freeInput?: FreeCameraInput;
   /** Minimum world Y height for the free camera (optional ground clearance) */
   freeMinY?: number;
+  /**
+   * Where the player is looking with the controller's right stick (input/free-look.ts stickToLook), in the views that
+   * allow it; null or absent: ahead (the head eases back)
+   */
+  freeLook?: { yawRad: number; pitchRad: number } | null;
+  /** The helmet cam, when the player turned it on (render/head-motion.ts); null or absent: off */
+  helmetCam?: CameraRigHelmetCam | null;
+}
+
+export interface CameraRigHelmetCam {
+  /** The player's strength (0.1..1.5) */
+  strength: number;
+  /** The car in shot has an open cockpit: the helmet is in the wind and buffets with speed */
+  openCockpit: boolean;
 }
 
 export interface CameraRigMenu {
@@ -719,6 +734,10 @@ export class CameraRig {
   /** The head's sense of "up": follows the car's up with a 0.4 s lag, so quick body pitch and roll are held off */
   private readonly headUp = new THREE.Vector3(0, 1, 0);
   private readonly headCross = new THREE.Vector3();
+  /** The head turned by the right stick, and the head moved by the g-forces (head-motion.ts) */
+  private readonly freeLookHead = new FreeLookHead();
+  private readonly helmetCam = new HelmetCam();
+  private readonly lookQuat = new THREE.Quaternion();
   // Per-frame scratch
   private readonly carRight = new THREE.Vector3();
   private readonly carUp = new THREE.Vector3();
@@ -741,6 +760,8 @@ export class CameraRig {
   /** Starts the smoothed cameras over: the run started over, or the replay moved the drawn car */
   reset(): void {
     this.cockpitShake.reset();
+    this.freeLookHead.reset();
+    this.helmetCam.reset();
     this.chaseCamera.reset();
     this.freeCamera.reset();
     this.tvDirector.reset();
@@ -769,7 +790,12 @@ export class CameraRig {
 
     const speedNorm = THREE.MathUtils.clamp(physics.telemetry.speedKmh / 350, 0, 1);
     const kerbShake = physics.telemetry.onKerbLeft || physics.telemetry.onKerbRight ? Math.sin(nowMs * 0.095) * 0.018 : 0;
-    const highSpeedBuffet = speedNorm > 0.72 ? Math.sin(nowMs * 0.07) * 0.007 * (speedNorm - 0.72) : 0;
+    // The helmet cam moves the head with the g-forces (and buffets it in an open cockpit) in the views at the driver's
+    // head, where the natural neck is on; never in a headset, where the player's own head is the head
+    const helmet = f.helmetCam && f.headMovement === "natural" && f.driving && !f.inVr && view.driverHead && !f.menu ? f.helmetCam : null;
+    // Its own buffet replaces the fallback views' simpler one
+    const highSpeedBuffet =
+      speedNorm > 0.72 && !(helmet && helmet.openCockpit) ? Math.sin(nowMs * 0.07) * 0.007 * (speedNorm - 0.72) : 0;
     const target = this.target;
 
     const anchor = f.anchor;
@@ -1088,6 +1114,36 @@ export class CameraRig {
       if (Math.abs(neckRoll) > 1e-4) {
         camera.quaternion.premultiply(this.neckRollQuat.setFromAxisAngle(carForward, neckRoll));
       }
+    }
+
+    // The helmet cam: the head carried by the g-forces, and in an open cockpit buffeted by the air. Small turns about
+    // the car's axes, as the neck's; the offsets move the eye in the car's frame
+    if (helmet) {
+      const pose = this.helmetCam.update(dtSeconds, physics.telemetry, helmet.strength, helmet.openCockpit);
+      camera.position
+        .addScaledVector(carRight, pose.xM)
+        .addScaledVector(carUp, pose.yM)
+        .addScaledVector(carForward, pose.zM);
+      if (pose.yawRad !== 0) camera.quaternion.premultiply(this.lookQuat.setFromAxisAngle(carUp, pose.yawRad));
+      if (pose.pitchRad !== 0) camera.quaternion.premultiply(this.lookQuat.setFromAxisAngle(carRight, pose.pitchRad));
+      if (pose.rollRad !== 0) camera.quaternion.premultiply(this.lookQuat.setFromAxisAngle(carForward, pose.rollRad));
+    } else {
+      this.helmetCam.reset();
+    }
+
+    // Looking around with the right stick, last, so it carries the neck and the helmet with it: the turn about the
+    // car's up, then the tilt about the lens' own sideways axis (about the car's right it would roll the view once
+    // the head is turned to the side). Off the views that allow it and in a headset, the head is ahead at once
+    if (view.freeLook && !f.inVr && !f.menu) {
+      const look = f.freeLook;
+      this.freeLookHead.update(dtSeconds, look ? look.yawRad : 0, look ? look.pitchRad : 0);
+      const head = this.freeLookHead;
+      if (head.turned) {
+        if (head.yawRad !== 0) camera.quaternion.premultiply(this.lookQuat.setFromAxisAngle(carUp, head.yawRad));
+        if (head.pitchRad !== 0) camera.quaternion.multiply(this.lookQuat.setFromAxisAngle(CAM_X_AXIS, head.pitchRad));
+      }
+    } else {
+      this.freeLookHead.reset();
     }
   }
 }
