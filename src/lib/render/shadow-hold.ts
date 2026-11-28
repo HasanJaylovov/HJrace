@@ -8,6 +8,12 @@ import { isWebGPURenderer } from "./webgpu-renderer";
  * so there each shadow-casting light at the scene's top level (the sun) is held through its own `shadow.autoUpdate`.
  * Nothing is allocated per hold.
  */
+/**
+ * Shadow-casting lights below the scene's top level that off-screen views hold too (Ultra's shaped headlight on the
+ * player's car): add while they cast, remove after
+ */
+export const heldShadows = new Set<THREE.LightShadow>();
+
 export class ShadowHold {
   private readonly held: THREE.LightShadow[] = [];
   private prevAutoUpdate = true;
@@ -24,6 +30,11 @@ export class ShadowHold {
       if (!light.isLight || !light.castShadow || !light.shadow?.autoUpdate) continue;
       light.shadow.autoUpdate = false;
       this.held.push(light.shadow);
+    }
+    for (const shadow of heldShadows) {
+      if (!shadow.autoUpdate) continue;
+      shadow.autoUpdate = false;
+      this.held.push(shadow);
     }
   }
 

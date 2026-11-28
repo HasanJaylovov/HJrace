@@ -18,10 +18,10 @@ import { applyNodePatch } from "./node-patches";
 /** Beams the circuit's shaders loop over, by graphics quality */
 export const MAX_BEAMS = { low: 2, medium: 4, high: 8, ultra: 8 } as const;
 /** Cars further from the camera than this light nothing worth the slot (m) */
-const BEAM_CULL_M = 260;
+export const BEAM_CULL_M = 260;
 /** The merged beam's cone (matching car-headlights' single SpotLight) */
-const CONE_OUTER_RAD = 0.58;
-const CONE_PENUMBRA = 0.72;
+export const CONE_OUTER_RAD = 0.58;
+export const CONE_PENUMBRA = 0.72;
 
 const vertexPatches: readonly ShaderPatch[] = [
   ["#include <common>", "#include <common>\nvarying vec3 vLcBeamWorld;"],

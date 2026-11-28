@@ -25,6 +25,15 @@ import "./car-paint";
 import "./car-light";
 import { createGpuTimer, inspectorRequested, openInspector } from "./gpu-timing";
 import type { GpuTimer } from "../gpu-layer";
+// The sun's cascaded shadow with as many cascades as Ultra asks for (three's, vendored)
+import { SunLightNodeN } from "./sun-shadow-node";
+import { useSunCascades } from "./sun-cascades";
+// Ultra's night: clustered lighting, the circuit's lamps and the other cars' beams as real lights
+import { createNightLights, installClusteredLighting } from "./night-lights";
+import type { NightLightsGpu } from "../night-lights-gpu";
+// Ultra's shaped, shadowed headlight for the player's car
+import { makeShapedHeadlight } from "./headlight-beam";
+import type { HeadlightSpotParams } from "../car-headlights";
 
 export type { HdrStage, WebGPUPostFx } from "./post";
 
@@ -54,6 +63,20 @@ export interface WebGPUKit {
    * null on three's WebGL2 backend
    */
   createPhysicalSky(renderer: THREE.WebGLRenderer, onReady: () => void, look: NodeSkyLook, touch: boolean): NodePhysicalSky | null;
+  /** The sun's light node (registered on SunLight before anything is built): draws the cascades a shadow has active */
+  readonly sunLightNode: unknown;
+  /**
+   * Gives the sun a shadow with room for `capacity` cascades (sun-light-shadow.ts), its settings copied from the one it
+   * replaces; it draws two until `setCascades` (golden-hour-environment.ts applyGraphicsQuality) asks for more. Call
+   * before anything lit is built
+   */
+  useSunCascades(sunLight: THREE.Light, capacity: number): void;
+  /** Ultra's night: clustered lighting on the renderer (before anything lit is built) */
+  installClusteredLighting(renderer: THREE.WebGLRenderer): void;
+  /** Ultra's night: the lamps and the other cars' beams as real lights in `scene` (clustered once installed) */
+  createNightLights(scene: THREE.Scene): NightLightsGpu;
+  /** Ultra's shaped headlight: an IES spot light with a low beam's profile, casting a shadow (CarHeadlights spotFactory) */
+  makeShapedHeadlight(params: HeadlightSpotParams): THREE.SpotLight;
 }
 
 export function loadWebGPUKit(): WebGPUKit {
@@ -68,5 +91,10 @@ export function loadWebGPUKit(): WebGPUKit {
     inspectorRequested: () => inspectorRequested(),
     openInspector,
     createPhysicalSky: createWebGPUPhysicalSky,
+    sunLightNode: SunLightNodeN,
+    useSunCascades,
+    installClusteredLighting,
+    makeShapedHeadlight: (params) => makeShapedHeadlight(params) as unknown as THREE.SpotLight,
+    createNightLights: (scene) => createNightLights(scene as unknown as Parameters<typeof createNightLights>[0]),
   };
 }

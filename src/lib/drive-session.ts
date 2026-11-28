@@ -31,7 +31,9 @@ import {
   shouldHeadlightsBeOn,
   type HeadlightBeam,
   type HeadlightMode,
+  type HeadlightSpotCount,
 } from "@/lib/render/car-headlights";
+import { heldShadows } from "@/lib/render/shadow-hold";
 import { carTyreCompounds, createVehicleSim, switchedCarCompound, vehicleModelSpec } from "@/lib/cars/vehicle-models";
 import type { CarSoundSource } from "@/lib/sim/CarAudio";
 import { OpponentAudio } from "@/lib/sim/opponent-audio";
@@ -47,6 +49,7 @@ import { carPhysics } from "@/lib/cars/f1-mod-physics";
 import { buildCircuitScene } from "@/lib/scene-builder";
 import {
   applyGraphicsQuality,
+  SUN_CASCADE_CAPACITY,
   configureRenderer,
   createGoldenHourEnvironment,
   createPostFx,
@@ -58,6 +61,7 @@ import { applyCircuitNightLights, circuitNightSpec } from "@/lib/render/circuit-
 import { FlashTimer, HeadlightButton } from "@/lib/input/headlight-button";
 import { lightCarByLamps, prepareCarForLamps } from "@/lib/render/car-lamp-light";
 import { createOpponentBeams, MAX_BEAMS, type OpponentBeams } from "@/lib/render/opponent-beams";
+import type { NightLightsGpu } from "@/lib/render/night-lights-gpu";
 import { sameConditions, type SessionConditions } from "@/lib/sim/weather";
 import { SteeringWheelDisplay } from "@/lib/render/steering-display";
 import { PortedWheelDash } from "@/lib/render/ported-wheel-dash";
@@ -173,6 +177,7 @@ import {
   orderForBound,
   planAt,
   presetPlan,
+  type RenderPlan,
   QualityGovernor,
   renderQuality,
   rememberLevel,
@@ -1695,6 +1700,20 @@ export class DriveSession {
       nodeSky: webgpuKit?.nodeSky,
       nodePhysicalSky: webgpuKit ? (r, onReady, look) => webgpuKit.createPhysicalSky(r, onReady, look, mobileClassGpu()) : undefined,
     });
+    // WebGPU: the sun's shadow has room for Ultra's four cascades (it draws two until the plan asks for them)
+    if (webgpuKit) webgpuKit.useSunCascades(env.sunLight, SUN_CASCADE_CAPACITY);
+    // Ultra's night (the plan's `lamps`): the lamps and the other cars' headlights as real, clustered lights. Set up
+    // when the session starts on Ultra and can get dark (the lighting is built into every lit material); the ladder
+    // turns the lights off and the approximations back on, never the lighting itself
+    const nightLights =
+      webgpuKit && presetPlan(settings.graphics.quality, 1).lamps && canSessionGetDark(getTrackEnv().weather.conditions)
+        ? (webgpuKit.installClusteredLighting(renderer), webgpuKit.createNightLights(scene))
+        : null;
+    if (nightLights && new URLSearchParams(window.location.search).has("profile")) {
+      (window as unknown as { __lcNightLights?: NightLightsGpu }).__lcNightLights = nightLights;
+    }
+    /** The plan drawn now (applyGraphics) */
+    let planNow: RenderPlan | null = null;
     // WebGL: the sun's far shadow cascade drawn every other frame while no car is in it (far-cascade-cadence.ts)
     // (`?farcascade=off` draws it every frame, for comparing)
     const farCascade =
@@ -1873,7 +1892,8 @@ export class DriveSession {
       if (!track.nightLighting && !(lampSpec && canSessionGetDark(getTrackEnv().weather.conditions))) return;
       const modelLamps = lampSpec ? applyCircuitNightLights(root, track, lampSpec) : [];
       const mode = lampSpec?.mode ?? "floodlit";
-      venueNight = createVenueNightLighting(root, track, track.nightLighting ?? {}, { mode, modelLamps });
+      venueNight = createVenueNightLighting(root, track, track.nightLighting ?? {}, { mode, modelLamps, poolsSwitchable: nightLights !== null });
+      nightLights?.setLamps(venueNight.lampLights);
       venueNight.setQuality(renderQuality(settings.graphics.quality));
       venueNight.setNight(nightShareOf(getTrackEnv().weather.sun.elevationDeg));
       scene.add(venueNight.group);
@@ -1992,19 +2012,43 @@ export class DriveSession {
       : settings.conditions;
     let headlightMode: HeadlightMode = "auto";
     // (a car without headlights, an F1 car, has no beam to build)
-    const desiredHeadlightSpots = () =>
-      carHasHeadlights(carRigCar)
+    /**
+     * Ultra's shaped, shadowed headlight (the plan's `beams`): one merged spot from the kit, for a session that starts
+     * with it. The rung switches its shadow off and keeps the light (another light would rebuild every lit material)
+     */
+    let beamsSession: boolean | null = null;
+    const shapedBeams = () => beamsSession === true;
+    const desiredHeadlightSpots = (): HeadlightSpotCount => {
+      const n = carHasHeadlights(carRigCar)
         ? headlightSpotCountFor(getTrackEnv().weather.conditions, settings.graphics.quality, headlightMode === "on")
         : 0;
+      return n > 0 && shapedBeams() ? 1 : n;
+    };
+    /** The headlights' spots as the plan wants them (the kit's shaped one on Ultra), its shadow held by off-screen views */
+    const makeHeadlights = (car: CarId, spotCount: HeadlightSpotCount): CarHeadlights => {
+      const made = new CarHeadlights(car, { spotCount, spotFactory: spotCount === 1 && shapedBeams() ? webgpuKit!.makeShapedHeadlight : undefined });
+      made.group.traverse((o) => {
+        const light = o as THREE.SpotLight;
+        if (light.isSpotLight && light.castShadow) heldShadows.add(light.shadow);
+      });
+      return made;
+    };
+    const dropHeadlights = (h: CarHeadlights) => {
+      h.group.traverse((o) => {
+        const light = o as THREE.SpotLight;
+        if (light.isSpotLight) heldShadows.delete(light.shadow);
+      });
+      h.dispose();
+    };
     let carHeadlights = new CarHeadlights(carIdNow, {
       spotCount: headlightSpotCountFor(initialHeadlightConditions, settings.graphics.quality),
     });
     carHeadlights.attach(carRig.chassisGroup);
     const syncHeadlightSpots = () => {
       const wanted = desiredHeadlightSpots();
-      if (wanted === carHeadlights.spotCount) return;
-      carHeadlights.dispose();
-      carHeadlights = new CarHeadlights(carRigCar, { spotCount: wanted });
+      if (wanted === carHeadlights.spotCount && (wanted !== 1 || carHeadlights.shaped === shapedBeams())) return;
+      dropHeadlights(carHeadlights);
+      carHeadlights = makeHeadlights(carRigCar, wanted);
       carHeadlights.attach(carRig.chassisGroup);
     };
     // A livery with an engine of its own (an F1 2007 team's) is heard at once
@@ -2035,7 +2079,7 @@ export class DriveSession {
       gt3Dash = null;
       portedDash?.dispose();
       portedDash = null;
-      carHeadlights.dispose();
+      dropHeadlights(carHeadlights);
       reflectionProbe.untrack(carRig.root);
       carRig.dispose();
       // Free the old car's GPU memory: switching cars otherwise stacks every model's textures on the GPU
@@ -2043,7 +2087,7 @@ export class DriveSession {
       livery = resolveLivery(settings.liveryId, settings.customLivery, car);
       carRig = createCarRig(car);
       carRigCar = car;
-      carHeadlights = new CarHeadlights(car, { spotCount: desiredHeadlightSpots() });
+      carHeadlights = makeHeadlights(car, desiredHeadlightSpots());
       carHeadlights.attach(carRig.chassisGroup);
       // A different model for the opponents and the ghost: build and compile them now, not at the next race start
       void visualFx.prewarm(carPhysics(car)).then(() => {
@@ -2129,6 +2173,16 @@ export class DriveSession {
     // A carried level names the rungs in the order they were taken
     if (startLevel > 0) rungOrder = carriedOrder(settings.graphics.quality, settings.graphics.renderScale, performance.now(), planOpts(settings.graphics));
     const governor = new QualityGovernor(ladderLength(settings.graphics), startLevel);
+    /** `?profile`: a ladder level set from the page (window.__lcQualityLevel), for testing the rungs; null: the governor's */
+    let forcedQualityLevel: number | null = null;
+    if (new URLSearchParams(window.location.search).has("profile")) {
+      (window as unknown as { __lcQualityLevel?: (level: number | null) => string | null }).__lcQualityLevel = (level) => {
+        forcedQualityLevel = level;
+        this.applyGraphics();
+        const g = settings.graphics;
+        return level ? loweredSummary(g.quality, g.renderScale, level, planOpts(g)) : null;
+      };
+    }
     // Carried in from the last session: this one ending without a step leaves the next one rung better again
     if (startLevel > 0) {
       rememberLevel(settings.graphics.quality, settings.graphics.renderScale, startLevel, performance.now(), planOpts(settings.graphics));
@@ -2159,9 +2213,15 @@ export class DriveSession {
       if (disposed) return;
       const g = settings.graphics;
       const opts = planOpts(g);
-      const level = g.autoQuality ? governor.level : 0;
+      const level = forcedQualityLevel ?? (g.autoQuality ? governor.level : 0);
       const plan = level > 0 ? planAt(g.quality, g.renderScale, level, opts) : presetPlan(g.quality, g.renderScale, opts);
       applyGraphicsQuality(renderer, postFx, env, plan);
+      planNow = plan;
+      // Ultra's shaped headlight: decided by the session's first plan
+      if (beamsSession === null) {
+        beamsSession = webgpuKit !== null && plan.beams === true;
+        syncHeadlightSpots();
+      }
       // Ultra draws High's look in the effects that have no Ultra of their own (the tables below have an Ultra entry)
       const drawn = renderQuality(g.quality);
       venueNight?.setQuality(drawn);
@@ -5519,6 +5579,14 @@ export class DriveSession {
         }
         carHeadlights.setFlash(playerFlashing && !replaying);
         carHeadlights.setEnabled(headlights.player, playerBrakingNow, camera, view.anchor !== null && (!replaying || rp.focusedCarId === "player"));
+        // Ultra's shaped headlight draws its shadow only while it shines, and not once the rung took it
+        if (carHeadlights.shaped) {
+          const shadowed = planNow?.beams === true;
+          for (const spot of carHeadlights.spotLights) {
+            spot.shadow.autoUpdate = shadowed && spot.intensity > 0;
+            spot.shadow.intensity = shadowed ? 1 : 0;
+          }
+        }
         // Its rear lamps light its spray red: dim tail lamps by day, brighter with the lights on and braking
         visualFx.setPlayerLamps((headlights.player ? 1 : 0.3) + (playerBrakingNow ? 0.7 : 0));
         visualFx.setHeadlights(headlights.opponents, camera);
@@ -5527,7 +5595,11 @@ export class DriveSession {
         // Every car's beams: the opponent beams, the rain they light (rain-fx.ts) and their lamps in the wet road
         const beamCount = visualFx.collectBeams(beamScratch);
         const opponentBeamCount = beamCount;
-        if (opponentBeams) opponentBeams.update(beamScratch, beamCount, rainCamPos);
+        // Ultra's real lights take over from the map's pools and the merged beams
+        const realLamps = nightLights !== null && planNow?.lamps === true;
+        venueNight?.setLampPools(!realLamps);
+        nightLights?.update(nightShareOf(skyConditions.elevationDeg), beamScratch, beamCount, rainCamPos, realLamps);
+        if (opponentBeams) opponentBeams.update(beamScratch, realLamps ? 0 : beamCount, rainCamPos);
         let wetLampCount = 0;
         if (wetRoadNow) {
           wetLampCount = carHeadlights.wetRoadLamps(wetLampScratch, 0);
@@ -5870,7 +5942,7 @@ export class DriveSession {
       wingMirrors?.dispose();
       gt3Dash?.dispose();
       portedDash?.dispose();
-      carHeadlights.dispose();
+      dropHeadlights(carHeadlights);
       visualFx.disposeHeadlights();
       visualFx.disposeFxPool();
       visualFx.spray.dispose();
@@ -5882,6 +5954,7 @@ export class DriveSession {
       setWetRoadProbe(null, scene.position, 0);
       reflectionProbe.dispose();
       venueNight?.dispose();
+      nightLights?.dispose();
       opponentBeams?.dispose();
       env.dispose();
       rainFx.dispose();

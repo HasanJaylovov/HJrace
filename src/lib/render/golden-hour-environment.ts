@@ -91,6 +91,15 @@ const SHADOW_MAP_SIZE = 2048;
  * cascade keeps ~6 cm texels around the car, the far one covers grandstands, trees and barriers at ~20 cm.
  */
 const SHADOW_DISTANCE_M = 250;
+/**
+ * Ultra's long shadows (WebGPU, the plan's `cascades`): four cascades reaching 700 m, the splits weighted towards the
+ * logarithmic (0.75) so the nearest cascade is tighter than High's (about 0-44 m, 44-94 m, 94-190 m, 190-700 m).
+ * Only while the sun is low (up to `maxElevationDeg`), when shadows are long: with a high sun, the moon or a
+ * floodlight, High's two cascades show the same, for about a third fewer draws
+ */
+const ULTRA_CASCADES = { count: 4, reachM: 700, splitLambda: 0.75, maxElevationDeg: 28 } as const;
+/** Ultra's cascades: the sun's shadow (WebGPU, webgpu/sun-light-shadow.ts) has room for this many */
+export const SUN_CASCADE_CAPACITY = ULTRA_CASCADES.count;
 
 const SKY_SCALE = 4500;
 /** Linear radiance cap for the visible sun disc (bloom threshold is 1.1) */
@@ -202,6 +211,8 @@ export interface GoldenHourEnvironment {
   update(carWorldPos: THREE.Vector3, camera: THREE.Camera): void;
   /** Time of day and weather: moves the sun and sets sky, fill, fog and exposure (cheap; re-bakes the environment only on a visible change) */
   setConditions(conditions: SkyConditions): void;
+  /** Ultra's long shadows (the plan's `cascades`; WebGPU): four cascades while the sun is low */
+  setLongShadows(on: boolean): void;
   /**
    * A circuit raced under floodlights: at night the key light is its floodlight (steep, near white, with the shadows)
    * instead of the moon, and fill, environment, fog and exposure follow. null: moonlit nights again. Day is unchanged.
@@ -238,7 +249,7 @@ export interface PostFx {
   /** Graphics preset: MSAA samples and bloom on / off (`bloom` decouples touch High bloom from disabled touch MSAA) */
   setQuality(quality: "low" | "medium" | "high", msaa?: boolean, bloom?: boolean): void;
   /** Ultra's extras on the WebGPU chain (TRAA in place of MSAA); absent on WebGL */
-  setUltra?(extras: { traa: boolean }): void;
+  setUltra?(extras: { traa: boolean; exposure: boolean; lens: boolean }): void;
   /** Whether the main chain's scene is multisampled now, where the chain can say (WebGPU: not while TRAA runs) */
   readonly multisampled?: boolean;
   /**
@@ -297,8 +308,9 @@ export function applyGraphicsQuality(renderer: THREE.WebGLRenderer, postFx: Post
   // Half the texels per side: three resizes the shadow map in place, with no shader change
   const shadowSize = plan.shadows === "half" ? SHADOW_MAP_SIZE / 2 : SHADOW_MAP_SIZE;
   env.sunLight.shadow.mapSize.set(shadowSize, shadowSize);
+  env.setLongShadows(Boolean(plan.cascades));
   postFx.setQuality(quality, plan.msaa, plan.bloom);
-  postFx.setUltra?.({ traa: Boolean(plan.traa) });
+  postFx.setUltra?.({ traa: Boolean(plan.traa), exposure: Boolean(plan.exposure), lens: Boolean(plan.lens) });
   // Cut-out edges resolve through the MSAA samples where there are some (TRAA has none)
   setAlphaToCoverage(postFx.multisampled ?? POST_LOOK.postSamples(quality, plan.msaa, mobileClassGpu()) > 0);
   const autoSharp = rcasSharpnessForRatio(pixelRatio / nativeDpr);
@@ -876,12 +888,27 @@ export function createGoldenHourEnvironment(
     },
   };
 
+  // Ultra's long shadows: WebGPU's sun shadow has room for four cascades (webgpu/sun-cascades.ts), three's on WebGL two
+  let longShadows = false;
+  let cascadesDrawn = 0;
+  const applyCascades = () => {
+    const e = current.elevationDeg;
+    const long = longShadows && e > -1 && e < ULTRA_CASCADES.maxElevationDeg;
+    const count = long ? ULTRA_CASCADES.count : 2;
+    if (count === cascadesDrawn) return;
+    cascadesDrawn = count;
+    const cascaded = sunLight.shadow as unknown as { setCascades?(count: number, reachM: number, splitLambda: number): void };
+    if (long) cascaded.setCascades?.(ULTRA_CASCADES.count, ULTRA_CASCADES.reachM, ULTRA_CASCADES.splitLambda);
+    else cascaded.setCascades?.(2, SHADOW_DISTANCE_M, 0.5);
+  };
+
   const setConditions = (c: SkyConditions) => {
     if (disposed) return;
     const e = c.elevationDeg;
     const cloud = THREE.MathUtils.clamp(c.cloud, 0, 1);
     const rain = THREE.MathUtils.clamp(c.rain, 0, 1);
     current = { elevationDeg: e, azimuthDeg: c.azimuthDeg, cloud, rain, windVxMs: c.windVxMs, windVzMs: c.windVzMs };
+    applyCascades();
 
     const nightShare = nightShareOf(e);
     // Sun: the light never comes from below the horizon (shadows stay sane at dawn / dusk); between -2° and -6° it
@@ -972,6 +999,12 @@ export function createGoldenHourEnvironment(
     },
 
     setConditions,
+    setLongShadows(on: boolean): void {
+      longShadows = on;
+      // the shadow may have been swapped for WebGPU's since the last call (webgpu/sun-cascades.ts)
+      cascadesDrawn = 0;
+      applyCascades();
+    },
     setFloodlitNight(look): void {
       if (disposed || look === floodlit) return;
       floodlit = look;
