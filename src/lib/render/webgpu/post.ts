@@ -2,7 +2,14 @@ import * as THREE from "three/webgpu";
 import {
   Fn,
   If,
+  Loop,
   agxToneMapping,
+  exp,
+  exp2,
+  fract,
+  instancedArray,
+  log2,
+  texture,
   clamp,
   convertToTexture,
   dot,
@@ -30,6 +37,9 @@ import {
 import { bloom, type default as BloomNode } from "three/examples/jsm/tsl/display/BloomNode.js";
 import { fxaa } from "three/examples/jsm/tsl/display/FXAANode.js";
 import { traa, type default as TRAANode } from "three/examples/jsm/tsl/display/TRAANode.js";
+import { lensflare, type default as LensflareNode } from "three/examples/jsm/tsl/display/LensflareNode.js";
+import { gaussianBlur, type default as GaussianBlurNode } from "three/examples/jsm/tsl/display/GaussianBlurNode.js";
+import { lensDirt } from "three/examples/jsm/tsl/display/lensDirt.js";
 import type { EffectComposer, Pass } from "postprocessing";
 // Types only: the values come in through `opts.look`, so this chunk shares no module with the WebGL bundle at run time
 import type { NodePhysicalSky, PostFx, PostFxView, PostLook } from "../golden-hour-environment";
@@ -103,11 +113,64 @@ interface Chain {
   sizePx: { w: number; h: number } | null;
   /** Ultra's TRAA resolve, while this chain runs it */
   traa: TRAANode | null;
+  /** Ultra's lens effects (flare ghosts, their blur, the streaks), while this chain runs them */
+  lens: Array<LensflareNode | GaussianBlurNode>;
+  /** Ultra's exposure metering (a compute dispatch per frame), while this chain runs it */
+  meter: THREE.ComputeNode | null;
 }
 
-/** Ultra's extras the post chain draws (adaptive-quality.ts RenderPlan `traa`) */
+/** Ultra's extras the post chain draws (adaptive-quality.ts RenderPlan `traa`, `exposure`, `lens`) */
 export interface UltraPost {
   traa: boolean;
+  exposure: boolean;
+  lens: boolean;
+}
+
+/**
+ * Ultra's auto exposure: the eye adapting to tunnels and shade, never to the time of day. Each frame one GPU thread
+ * meters the last frame's scene (the log of its luminance at a jittered 24 x 14 grid, the middle weighted), the
+ * adapted level follows it (brighter in about `upS`, darker in about `downS`), and a slow baseline (`baseS`) follows the
+ * adapted level down and jumps to it up. The exposure is the hand-tuned one times 2^(strength x (baseline - adapted)),
+ * at most `max`: in a tunnel or deep shade the image opens up, back in the light it settles again (over-exposed for a
+ * moment, as eyes are), and a night or a dusk keeps its own look. Nothing is read back to the CPU.
+ */
+const AUTO_EXPOSURE = { gridX: 24, gridY: 14, upS: 0.45, downS: 1.3, baseS: 25, strength: 0.75, min: 1, max: 2.4 } as const;
+
+/**
+ * Ultra's lens: ghosts of the bright lights mirrored through the middle (three's LensflareNode on the bloom), lens dirt
+ * lit by the bloom, and a faint horizontal streak through the brightest lights (the bloom blurred sideways only)
+ */
+const LENS = { threshold: 0.2, ghosts: 4, spacing: 0.32, attenuation: 18, flare: 0.9, dirt: 1.1, streak: 0.45 } as const;
+
+/** A procedural lens dirt (soft smudges and specks, denser at the edges), made once */
+let dirtTexture: THREE.CanvasTexture | null = null;
+function lensDirtTexture(): THREE.CanvasTexture {
+  if (dirtTexture) return dirtTexture;
+  const c = document.createElement("canvas");
+  c.width = 512;
+  c.height = 288;
+  const ctx = c.getContext("2d")!;
+  ctx.fillStyle = "#000";
+  ctx.fillRect(0, 0, c.width, c.height);
+  // a fixed seed: the same smudges every session
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  ctx.globalCompositeOperation = "lighter";
+  for (let i = 0; i < 140; i++) {
+    const x = rnd() * c.width;
+    const y = rnd() * c.height;
+    const edge = Math.hypot(x / c.width - 0.5, y / c.height - 0.5) * 1.4;
+    const r = (i < 30 ? 18 + rnd() * 40 : 2 + rnd() * 9) * (0.6 + 0.4 * rnd());
+    const a = (i < 30 ? 0.05 + 0.08 * rnd() : 0.12 + 0.25 * rnd()) * (0.45 + edge);
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, `rgba(255,248,236,${a.toFixed(3)})`);
+    g.addColorStop(1, "rgba(255,248,236,0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(x - r, y - r, 2 * r, 2 * r);
+  }
+  dirtTexture = new THREE.CanvasTexture(c);
+  dirtTexture.colorSpace = THREE.NoColorSpace;
+  return dirtTexture;
 }
 
 /**
@@ -153,7 +216,52 @@ export function createWebGPUPostFx(
   let edgeGlowSinceMs: number | null = null;
   let edgeGlowSteady = false;
   let quality = { samples: opts.multisampling ?? 4, bloom: true, aa: look.postAntiAlias("high", (opts.multisampling ?? 4) > 0, touch) };
-  let ultra: UltraPost = { traa: false };
+  let ultra: UltraPost = { traa: false, exposure: false, lens: false };
+  // Auto exposure's state (adapted log2 luminance, the baseline, set yet) and its per-frame values
+  const meterState = instancedArray(3, "float");
+  const meterDt = uniform(0);
+  const meterSnap = uniform(1);
+  const meterFrame = uniform(0);
+  /** The exposure's multiplier from the metered state (1 until the first metering) */
+  const meterScale = (): N =>
+    clamp(
+      exp2(meterState.element(1).sub(meterState.element(0)).mul(AUTO_EXPOSURE.strength)).mul(meterState.element(2)).add(float(1).sub(meterState.element(2))),
+      AUTO_EXPOSURE.min,
+      AUTO_EXPOSURE.max
+    ) as unknown as N;
+  const makeMeter = (source: THREE.Texture): THREE.ComputeNode =>
+    Fn(() => {
+      const { gridX, gridY } = AUTO_EXPOSURE;
+      const sum = float(0).toVar();
+      const weights = float(0).toVar();
+      // a different spot in each cell every frame (the sum averages over time too)
+      const jitter = fract(vec2(meterFrame.mul(0.618034), meterFrame.mul(0.754878))).toVar();
+      Loop(gridX * gridY, ({ i }) => {
+        const fi = float(i);
+        const cell = vec2(fi.mod(gridX), fi.div(gridX).floor());
+        const at = cell.add(jitter).div(vec2(gridX, gridY));
+        const rgb = texture(source, at).level(float(0)).rgb;
+        const lum = max(dot(max(rgb, vec3(0)), LUMA), 1e-4);
+        const w = float(1.2).sub(length(at.sub(0.5)).mul(1.4));
+        sum.addAssign(log2(lum).mul(w));
+        weights.addAssign(w);
+      });
+      const level = sum.div(max(weights, 1e-3)).toVar();
+      const adapted = meterState.element(0);
+      const base = meterState.element(1);
+      const set = meterState.element(2);
+      If(set.lessThan(0.5).or(meterSnap.greaterThan(0.5)), () => {
+        adapted.assign(level);
+        base.assign(level);
+        set.assign(1);
+      }).Else(() => {
+        const tau = level.greaterThan(adapted).select(float(AUTO_EXPOSURE.upS), float(AUTO_EXPOSURE.downS));
+        adapted.assign(mix(adapted, level, float(1).sub(exp(meterDt.negate().div(tau)))));
+        // the baseline drifts down slowly and jumps up at once: a darker stretch opens the image up, a brighter one
+        // never closes it below the hand-tuned exposure (nor do the dark loading frames the metering may start on)
+        base.assign(max(adapted, mix(base, adapted, float(1).sub(exp(meterDt.negate().div(AUTO_EXPOSURE.baseS))))));
+      });
+    })().compute(1) as unknown as THREE.ComputeNode;
   /** The canvas is half float in extended range (an HDR screen): see HDR */
   const hdrOut = (renderer.backend as unknown as { parameters?: { outputType?: number } }).parameters?.outputType === THREE.HalfFloatType;
   /** Three screens (setViews), or null while one picture fills the canvas */
@@ -221,6 +329,10 @@ export function createWebGPUPostFx(
     chain.aaInput?.dispose?.();
     chain.traa?.dispose();
     chain.traa = null;
+    for (const n of chain.lens) n.dispose();
+    chain.lens = [];
+    chain.meter?.dispose();
+    chain.meter = null;
     chain.scenePass = null;
     chain.bloom = null;
     chain.staged = [];
@@ -271,14 +383,42 @@ export function createWebGPUPostFx(
       pinSize(b, chain);
       chain.bloom = b;
       color = vec4(hdr.rgb.add(b.rgb), 1.0);
+      if (ultra.lens && chain.main && views === null) {
+        // Ghosts of the lights through the middle, softened; dirt on the lens lit by the bloom; a sideways streak
+        const ghosts = lensflare(b, {
+          threshold: float(LENS.threshold),
+          ghostSamples: float(LENS.ghosts),
+          ghostSpacing: float(LENS.spacing),
+          ghostAttenuationFactor: float(LENS.attenuation),
+          ghostTint: vec3(0.8, 0.9, 1.0),
+        } as never) as unknown as LensflareNode;
+        const soft = gaussianBlur(ghosts, float(1), 4, { resolutionScale: 0.5 }) as unknown as GaussianBlurNode;
+        const streak = gaussianBlur(b, vec2(2.5, 0), 24, { resolutionScale: 0.25 }) as unknown as GaussianBlurNode;
+        for (const n of [ghosts, soft, streak]) pinSize(n as unknown as { setSize(w: number, h: number): void }, chain);
+        chain.lens.push(ghosts, soft, streak);
+        const softRgb = (soft as unknown as N).rgb;
+        const dirt = lensDirt(vec4(b.rgb.add(softRgb), 1.0), texture(lensDirtTexture()), float(LENS.dirt)) as unknown as N;
+        color = vec4(
+          color.rgb
+            .add(softRgb.mul(LENS.flare))
+            .add(dirt.rgb)
+            .add((streak as unknown as N).rgb.mul(vec3(0.75, 0.85, 1.0)).mul(LENS.streak)),
+          1.0
+        );
+      }
     }
-    const toned = agxToneMapping(vec4(rcas(hdr, color)).rgb, toneMappingExposure) as unknown as N;
+    let exposure = toneMappingExposure as unknown as N;
+    if (ultra.exposure && chain.main && views === null) {
+      chain.meter = makeMeter(scenePass.getTexture("output"));
+      exposure = (toneMappingExposure as unknown as N).mul(meterScale()) as unknown as N;
+    }
+    const toned = agxToneMapping(vec4(rcas(hdr, color)).rgb, exposure as never) as unknown as N;
     chain.pipeline.outputColorTransform = false;
     const graded = grade(toned);
     const display = hdrOut
       ? vec4(
           (sRGBTransferOETF(
-            vec4(graded.rgb.mul(float(1).add(smoothstep(HDR.knee, HDR.full, dot(color.rgb, LUMA).mul(toneMappingExposure as unknown as THREE.Node<"float">)).mul(HDR.gain))), 1.0)
+            vec4(graded.rgb.mul(float(1).add(smoothstep(HDR.knee, HDR.full, dot(color.rgb, LUMA).mul(exposure as unknown as THREE.Node<"float">)).mul(HDR.gain))), 1.0)
           ) as unknown as N).rgb,
           1.0
         )
@@ -305,6 +445,8 @@ export function createWebGPUPostFx(
       aaInput: null,
       sizePx: null,
       traa: null,
+      lens: [],
+      meter: null,
     };
     build(chain);
     return chain;
@@ -397,10 +539,14 @@ export function createWebGPUPostFx(
     },
     resetHistory(): void {
       historyStale = true;
+      // A cut: the exposure starts from the new picture
+      meterSnap.value = 1;
     },
     setUltra(extras: UltraPost): void {
-      if (extras.traa === ultra.traa) return;
-      ultra = { traa: extras.traa };
+      if (extras.traa === ultra.traa && extras.exposure === ultra.exposure && extras.lens === ultra.lens) return;
+      // Metering starts from the image it first sees
+      if (extras.exposure && !ultra.exposure) meterSnap.value = 1;
+      ultra = { ...extras };
       // Only the main chain runs them (one screen)
       build(main);
     },
@@ -427,6 +573,12 @@ export function createWebGPUPostFx(
       if (renderer.getMRT() !== null) renderer.setMRT(null);
       if (!views) {
         watchCut();
+        if (main.meter) {
+          meterDt.value = Math.min(0.25, Math.max(0, dtSeconds));
+          meterFrame.value = (meterFrame.value + 1) % 4096;
+          renderer.compute(main.meter);
+          meterSnap.value = 0;
+        }
         main.pipeline.render();
         runScenePasses();
         return;
