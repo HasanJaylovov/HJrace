@@ -161,6 +161,36 @@ export function beamsSum(p: N, view: N, u: FxUniforms, cone0: number, cone1: num
   return sum;
 }
 
+/**
+ * The street lamps' light on a drop at p (rain-fx.ts RainLight.lamps): each lamp's spot light, over the distance
+ * squared (no nearer than 2 m: a drop brushing the head would flash white) and inside its cone only, so a lamp lights
+ * the rain falling through its beam and the streaks between the lamps stay dark
+ */
+export function streakLamps(p: N, u: FxUniforms, count: N): N {
+  const posArr = u.uStreakLampPos.value as THREE.Vector4[];
+  const pos = uniformArray(posArr, "vec4") as N;
+  const col = uniformArray(u.uStreakLampCol.value as THREE.Vector3[], "vec3") as N;
+  const dir = uniformArray(u.uStreakLampDir.value as THREE.Vector4[], "vec4") as N;
+  let sum: N = vec3(0.0);
+  for (let i = 0; i < posArr.length; i++) {
+    const head = pos.element(i);
+    const aim = dir.element(i);
+    const d = p.sub(head.xyz);
+    const d2 = dot(d, d);
+    const cone = smoothstep(head.w, aim.w, dot(d.div(sqrt(max(d2, 1e-4))), aim.xyz));
+    const on = float(i).lessThan(count).select(float(1.0), float(0.0));
+    sum = sum.add(col.element(i).mul(cone.mul(on).div(max(d2, 4.0))));
+  }
+  return sum.mul(LAMP_DROP_SHARE);
+}
+
+/** The lamps' light at p: the nearby lamps' own (streakLamps) when the frame has them, else `lamp` (the camera's pool) */
+export function localLamps(p: N, u: FxUniforms, lamp: N): N {
+  if (!u.uStreakLampCount) return lamp;
+  const count = ref(u, "uStreakLampCount", "float");
+  return count.greaterThan(0.5).select(streakLamps(p, u, count), lamp);
+}
+
 /** The camera's right and up in the world: a camera-facing quad's corner in the world, from its view-space offset */
 const cameraRight = (): N => (cameraWorldMatrix as N).element(0).xyz;
 const cameraUp = (): N => (cameraWorldMatrix as N).element(1).xyz;
@@ -173,9 +203,18 @@ const cameraUp = (): N => (cameraWorldMatrix as N).element(1).xyz;
  * history (variance-clipped to a neighbourhood the thin streak barely moves) keeps most of the pixel as it was. Drawn
  * this much wider and stronger (the opacity capped at 1, which heavy rain reaches), they come out about as dense and
  * bright as WebGL High's by day (tuned side by side in heavy rain at RISE and at night at Monaco: at speed the TRAA
- * keeps more of the frame, and a stronger gain overshot there; wider still the streaks read as rods)
+ * keeps more of the frame, and a stronger gain overshot there; wider still the streaks read as rods). At night the
+ * gain eases to the night pair: lit only near the lamps and the beams, the day's gain drew the near streaks as a
+ * bright curtain against WebGL High's
  */
-const RAIN_TAA = { width: 1.9, opacity: 3.1 } as const;
+const RAIN_TAA = { width: 1.9, opacity: 3.1, nightWidth: 1.5, nightOpacity: 1.6 } as const;
+
+/**
+ * The share of a lamp's light a drop (or a spray puff) shows: at its full share the streaks round the heads, lit far
+ * more than the ground under them, drew a bright curtain beside WebGL High's single pool value (provisional: tuned
+ * parked and at speed under heavy load, frames not matched in speed)
+ */
+const LAMP_DROP_SHARE = 0.5;
 
 function rain(u: FxUniforms, params: THREE.MaterialParameters): THREE.Material {
   const m = nodeMaterial(new THREE.MeshBasicNodeMaterial(), "RAIN_STREAKS", params);
@@ -192,6 +231,8 @@ function rain(u: FxUniforms, params: THREE.MaterialParameters): THREE.Material {
   const uSunDir = ref(u, "uSunDir", "vec3");
   const uSunColor = ref(u, "uSunColor", "color");
   const uBeamScale = ref(u, "uBeamScale", "float");
+  // 0 by day, 1 at night (rain-fx.ts sets the beams' scale from the sky's brightness: 0.15 in daylight, 1 in the dark)
+  const taaNight = clamp(uBeamScale.sub(0.15).div(0.85), 0.0, 1.0);
   const uOpacity = ref(u, "uOpacity", "float");
   const uTaa = ref(u, "uTaa", "float");
   const uCockpitEnabled = ref(u, "uCockpitEnabled", "float");
@@ -299,7 +340,7 @@ function rain(u: FxUniforms, params: THREE.MaterialParameters): THREE.Material {
         const halfTrue = float(0.0008);
         const halfWidth = max(halfTrue, dist.mul(uPixelAngle).mul(select(far, float(0.9), float(0.6)))).toVar();
         // Under the TRAA a little wider (RAIN_TAA): the faintness the width brings is still the unwidened one's
-        const drawnWidth = max(halfTrue, halfWidth.mul(uTaa.mul(RAIN_TAA.width - 1).add(1)));
+        const drawnWidth = max(halfTrue, halfWidth.mul(uTaa.mul(mix(float(RAIN_TAA.width), float(RAIN_TAA.nightWidth), taaNight).sub(1)).add(1)));
         out.assign(p.add(side.mul(positionGeometry.x.mul(drawnWidth))));
         vQuad.assign(positionGeometry.xy);
         const fade = smoothstep(0.6, 2.0, dist)
@@ -309,7 +350,9 @@ function rain(u: FxUniforms, params: THREE.MaterialParameters): THREE.Material {
         vAlpha.assign(fade.mul(thin));
         // Lit where it falls
         const view = toCam.negate().div(dist);
-        const light = uAmbient.add(uLamp).add(uSunColor.mul(pow(max(dot(view, uSunDir), 0.0), 6.0)));
+        // The street lamps light the drops round them (RainLight.lamps), not every streak by the camera's pool
+        const lamps = localLamps(p, u, uLamp);
+        const light = uAmbient.add(lamps).add(uSunColor.mul(pow(max(dot(view, uSunDir), 0.0), 6.0)));
         const beams = beamsSum(p, view, u, 0.82, 0.96, (vd) => float(0.45).add(pow(max(vd, 0.0), 4.0).mul(1.6)));
         vColor.assign(light.add(beams.mul(uBeamScale)));
       });
@@ -321,7 +364,8 @@ function rain(u: FxUniforms, params: THREE.MaterialParameters): THREE.Material {
   const across = exp(vQuad.x.mul(vQuad.x).mul(-3.5));
   const along = smoothstep(0.0, 0.12, vQuad.y).mul(float(1.0).sub(smoothstep(0.25, 1.0, vQuad.y).mul(0.65)));
   m.colorNode = vColor;
-  m.opacityNode = min(uOpacity.mul(uTaa.mul(RAIN_TAA.opacity - 1).add(1)), 1.0).mul(vAlpha).mul(across).mul(along);
+  const taaGain = uTaa.mul(mix(float(RAIN_TAA.opacity), float(RAIN_TAA.nightOpacity), taaNight).sub(1)).add(1);
+  m.opacityNode = min(uOpacity.mul(taaGain), 1.0).mul(vAlpha).mul(across).mul(along);
   m.alphaTest = 0.003;
   return m;
 }
@@ -364,7 +408,8 @@ function spray(u: FxUniforms, params: THREE.MaterialParameters): THREE.Material 
     vAlpha.assign(puff.x.mul(smoothstep(0.4, 1.8, viewZ.negate())));
     // Lit where it hangs: the sky, a street lamp, the sun through thin cloud (mostly looking towards it), the beams
     const view = normalize(center.xyz.sub(cameraPosition));
-    const light = uAmbient.add(uLamp).add(uSunColor.mul(float(0.2).add(pow(max(dot(view, uSunDir), 0.0), 5.0).mul(1.6))));
+    const lamps = localLamps(center.xyz, u, uLamp);
+    const light = uAmbient.add(lamps).add(uSunColor.mul(float(0.2).add(pow(max(dot(view, uSunDir), 0.0), 5.0).mul(1.6))));
     const beams = beamsSum(center.xyz, view, u, 0.8, 0.95, (vd) => float(0.3).add(pow(max(vd.negate(), 0.0), 4.0).mul(1.7)));
     vColor.assign(light.add(beams.mul(uBeamScale)).mul(uMist).add(uGlow.mul(puff.w)));
     return world;

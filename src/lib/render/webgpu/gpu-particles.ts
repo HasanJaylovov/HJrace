@@ -8,7 +8,7 @@ import type {
   GpuParticlesGpu,
   GpuParticlesOptions,
 } from "../gpu-particles-gpu";
-import { beamsSum, nodeMaterial, ref } from "./effects";
+import { beamsSum, localLamps, nodeMaterial, ref } from "./effects";
 
 /*
  * Ultra's particles on the GPU (gpu-particles-gpu.ts). The CPU queues spawns; each frame they go up in one buffer and
@@ -249,7 +249,7 @@ export function createGpuParticles(opts: GpuParticlesOptions, reversedDepth: boo
       const towardSun = pow(max(dot(view, uSunDir), 0.0), 5.0).mul(1.6);
       const sprayLight = uAmbient.add(uSunColor.mul(float(0.2).add(towardSun)));
       const smokeLight = vec3(uDaylight.mul(SMOKE_SKY)).add(uSunColor.mul(towardSun.mul(0.5)));
-      vLight.assign(mix(sprayLight, smokeLight, col.w).add(uLamp).add(beams.mul(uBeamScale)));
+      vLight.assign(mix(sprayLight, smokeLight, col.w).add(localLamps(a.p.xyz, u, uLamp)).add(beams.mul(uBeamScale)));
       vAlbedo.assign(col.rgb);
       vGlow.assign(uGlow.mul(a.rr.z.mul(exp(a.p.w.mul(a.rr.w).negate()))));
       return world;

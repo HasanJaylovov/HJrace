@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { mobileClassGpu } from "@/lib/vr/headset";
 import { DETAIL_LAYER } from "./layers";
-import { RAIN_BEAMS, type RainLight } from "./rain-fx";
+import { RAIN_BEAMS, streakLampUniforms, writeStreakLamps, type RainLight } from "./rain-fx";
 import type { EffectsGpu, FxUniforms } from "./effects-gpu";
 import type { PuddleWakes } from "./wet-wakes";
 import { newSpawn, type GpuParticleSink } from "./gpu-particles-gpu";
@@ -290,6 +290,8 @@ export class TyreSpray {
         uDetail: { value: 1 },
       },
     ]);
+    // Added after merge() (which clones): the WebGPU spray and puffs read RainLight.lamps from these
+    Object.assign(uniforms, streakLampUniforms());
     // merge() clones its values: the arrays and the texture are set after it, so these stay the ones written to
     uniforms.uBeamPos.value = this.beamPos;
     uniforms.uBeamDir.value = this.beamDir;
@@ -377,6 +379,7 @@ export class TyreSpray {
     const lamp = u.uLamp.value as THREE.Color;
     if (light?.lamp) lamp.copy(light.lamp).multiplyScalar(0.3);
     else lamp.setRGB(0, 0, 0);
+    writeStreakLamps(u, light, 0.3);
     if (light?.sunDir) (u.uSunDir.value as THREE.Vector3).copy(light.sunDir).normalize();
     (u.uSunColor.value as THREE.Color).setRGB(1, 0.95, 0.85).multiplyScalar(0.5 * THREE.MathUtils.clamp(light?.sunShare ?? 0, 0, 1));
   }

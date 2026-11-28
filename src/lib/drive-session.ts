@@ -125,7 +125,7 @@ import { MIN_QUALIFYING_LAP_MS } from "@/lib/net/wire";
 import { buildTelemetryPacket } from "@/lib/input/telemetry-out";
 import { touchInput } from "@/lib/input/touch-input";
 import { ScreenWakeLock } from "@/lib/screen-wake-lock";
-import { carHasClosedCockpit, cockpitRainVolumeFor, createRainFx, RAIN_BEAMS, type CockpitRainVolume, type RainLight } from "@/lib/render/rain-fx";
+import { carHasClosedCockpit, cockpitRainVolumeFor, createRainFx, RAIN_BEAMS, RAIN_STREAK_LAMPS, type CockpitRainVolume, type RainLight } from "@/lib/render/rain-fx";
 import { WindscreenWaterPass, type WaterMode } from "@/lib/render/windscreen-water";
 import { HeadlightCones } from "@/lib/render/headlight-cones";
 import { DETAIL_LAYER, DRIVER_HEAD_LAYER, OVERLAY_LAYER, VR_HUD_LAYER } from "@/lib/render/layers";
@@ -3683,6 +3683,43 @@ export class DriveSession {
     const rainBeams: HeadlightBeam[] = Array.from({ length: RAIN_BEAMS }, () => ({ pos: new THREE.Vector3(), dir: new THREE.Vector3(), intensity: 0, range: 1 }));
     const rainBeamOrder: number[] = [];
     const rainLamp = new THREE.Color();
+    /**
+     * WebGPU: the street lamps nearest the camera, lighting the streaks under them (rain-fx.ts RainLight.lamps) as
+     * their spot lights light the ground: each pool's whole light, whichever light paints the ground (as lightAt's media)
+     */
+    const rainStreakLamps = Array.from({ length: RAIN_STREAK_LAMPS }, () => ({
+      pos: new THREE.Vector3(),
+      color: new THREE.Color(),
+      dir: new THREE.Vector3(),
+      cosOuter: 0,
+      cosInner: 0,
+    }));
+    const rainStreakPick: number[] = [];
+    const rainStreakDist: number[] = [];
+    const pickRainStreakLamps = (): number => {
+      if (webgpuKit === null || venueNight?.mode !== "lamps") return 0;
+      const lights = venueNight.lampLights;
+      rainStreakPick.length = 0;
+      for (let i = 0; i < lights.length; i++) {
+        const d = Math.hypot(lights[i].x - rainCamPos.x, lights[i].z - rainCamPos.z);
+        if (d > 55) continue;
+        rainStreakDist[i] = d;
+        rainStreakPick.push(i);
+      }
+      rainStreakPick.sort((a, b) => rainStreakDist[a] - rainStreakDist[b]);
+      const n = Math.min(RAIN_STREAK_LAMPS, rainStreakPick.length);
+      const night = nightShareOf(skyConditions.elevationDeg);
+      for (let k = 0; k < n; k++) {
+        const l = lights[rainStreakPick[k]];
+        const out = rainStreakLamps[k];
+        out.pos.set(l.x, l.y, l.z);
+        out.dir.set(l.targetX - l.x, l.targetY - l.y, l.targetZ - l.z).normalize();
+        out.color.copy(l.color).multiplyScalar(l.intensity * night);
+        out.cosOuter = Math.cos(l.angle);
+        out.cosInner = Math.cos(l.angle * (1 - l.penumbra));
+      }
+      return n;
+    };
     const rainCamPrev = new THREE.Vector3();
     const rainCamVel = new THREE.Vector3();
     let rainCockpitCarId: CarId = carIdNow;
@@ -5954,6 +5991,8 @@ export class DriveSession {
           beams: rainBeams,
           beamCount: rainBeamCount,
           lamp: venueNight?.mode === "lamps" ? venueNight.lightAt(rainCamPos.x, rainCamPos.z, rainLamp, true) : null,
+          lamps: rainStreakLamps,
+          lampCount: pickRainStreakLamps(),
           sunDir: env.sunDirection,
           sunShare: THREE.MathUtils.clamp(skyConditions.elevationDeg / 10, 0, 1) * (1 - wx.cloudCover) * (1 - 0.7 * wx.rainIntensity),
         };
