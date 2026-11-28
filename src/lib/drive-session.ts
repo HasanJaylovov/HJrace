@@ -1947,6 +1947,8 @@ export class DriveSession {
         poolsSwitchable: nightLights !== null,
         poolHandoff: flood,
       });
+      // The lamps' glow and glare points as sized sprites (WebGPU draws a point one pixel wide)
+      webgpuKit?.pointsAsSprites(venueNight.group);
       if (flood) {
         floodLights = createFloodLights(scene, venueNight, floodCount);
         // Already dark: the lights join now, before the materials first compile (joining later recompiles them all)

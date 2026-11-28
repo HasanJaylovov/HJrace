@@ -49,6 +49,8 @@ import type { HeadlightSpotParams } from "../car-headlights";
 // Ultra's particles: smoke, spray, dust, gravel, sparks, flames, steam and heat haze moved in compute shaders
 import { createGpuParticles } from "./gpu-particles";
 import type { GpuParticlesGpu, GpuParticlesOptions } from "../gpu-particles-gpu";
+// Points drawn as sized sprites (WebGPU has no point size)
+import { pointsAsSprites } from "./points-sprites";
 
 export type { HdrStage, WebGPUPostFx } from "./post";
 
@@ -96,6 +98,8 @@ export interface WebGPUKit {
   createRainGlass(renderer: THREE.WebGLRenderer, opts: RainGlassOptions): RainGlassGpu | null;
   /** Ultra's particles on the GPU (null on three's WebGL2 backend) */
   createGpuParticles(renderer: THREE.WebGLRenderer, opts: GpuParticlesOptions): GpuParticlesGpu | null;
+  /** Every THREE.Points under `root` swapped for an instanced sprite at WebGL's size (WebGPU draws points one pixel wide) */
+  pointsAsSprites(root: THREE.Object3D): void;
 }
 
 export function loadWebGPUKit(): WebGPUKit {
@@ -120,5 +124,6 @@ export function loadWebGPUKit(): WebGPUKit {
         ? createGpuParticles(opts, (renderer as unknown as { reversedDepthBuffer?: boolean }).reversedDepthBuffer === true)
         : null,
     createNightLights: (scene) => createNightLights(scene as unknown as Parameters<typeof createNightLights>[0]),
+    pointsAsSprites: (root) => pointsAsSprites(root as unknown as Parameters<typeof pointsAsSprites>[0]),
   };
 }
