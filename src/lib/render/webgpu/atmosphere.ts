@@ -76,7 +76,7 @@ import type { PostVolumeLights } from "../golden-hour-environment";
  *   g: the phase's forward scattering
  *   lampGain, beamGain: the lamps' and the headlights' light in the air over their light on the surfaces
  */
-const VOLUMETRIC = { maxLights: 24, minShare: 1 / 40, scale: 0.5, maxRayM: 400, minDistM: 0.3, samples: 1, g: 0.45, lampGain: 1, beamGain: 1 } as const;
+const VOLUMETRIC = { maxLights: 24, minShare: 1 / 200, scale: 0.5, maxRayM: 400, minDistM: 0.3, samples: 1, g: 0.45, lampGain: 1, beamGain: 1 } as const;
 
 /**
  * The sun's rays:
@@ -198,13 +198,19 @@ export function createAtmosphere(air: AirUniforms): Atmosphere {
     fill(picks[at]);
   };
 
-  /** Whether a light's reach is in view, and its score (how much it can show from here), 0 when not */
-  const scoreOf = (x: number, y: number, z: number, range: number, lum: number, decay: number) => {
+  /**
+   * Whether a light's reach is in view, and its score, 0 when not. A lamp scores about what its beam in the air shows
+   * from here (its strength over its distance); a headlight scores over every lamp, the nearest first, up to
+   * `BEAM_SLOTS` of them (their strengths are in other units than the lamps')
+   */
+  const BEAM_SLOTS = 8;
+  const BEAM_SCORE = 1e12;
+  const scoreOf = (x: number, y: number, z: number, range: number, lum: number, beam: boolean) => {
     sphere.center.set(x, y, z);
     sphere.radius = range;
     if (!frustum.intersectsSphere(sphere)) return 0;
     const d = Math.max(2, sphere.center.distanceTo(camPos) - range * 0.5);
-    return lum / Math.pow(d, decay);
+    return beam ? BEAM_SCORE / d : lum / d;
   };
 
   /** The lamps' and beams' scattering at the pass's resolution: rgb, and the view depth of the pixel it was traced for */
@@ -410,7 +416,7 @@ export function createAtmosphere(air: AirUniforms): Atmosphere {
           const range = v.distance > 0 ? v.distance : 60;
           const k = v.intensity * night * VOLUMETRIC.lampGain;
           const lum = k * (v.color.r * 0.2126 + v.color.g * 0.7152 + v.color.b * 0.0722);
-          const s = scoreOf(v.x, v.y, v.z, range, lum, 2);
+          const s = scoreOf(v.x, v.y, v.z, range, lum, false);
           offer(s, (p) => {
             tmp.set(v.targetX - v.x, v.targetY - v.y, v.targetZ - v.z).normalize();
             Object.assign(p, {
@@ -431,12 +437,14 @@ export function createAtmosphere(air: AirUniforms): Atmosphere {
           });
         }
       }
-      for (let i = 0; i < lights.beamCount; i++) {
+      let beams = 0;
+      for (let i = 0; i < lights.beamCount && beams < BEAM_SLOTS; i++) {
         const b = lights.beams[i];
         if (!(b.intensity > 0)) continue;
         const range = Math.max(1, b.range);
         const k = b.intensity * VOLUMETRIC.beamGain;
-        const s = scoreOf(b.pos.x, b.pos.y, b.pos.z, range, k, HEADLIGHT_BEAM_DECAY);
+        const s = scoreOf(b.pos.x, b.pos.y, b.pos.z, range, k, true);
+        if (s > 0) beams++;
         offer(s, (p) =>
           Object.assign(p, {
             x: b.pos.x,
@@ -455,8 +463,10 @@ export function createAtmosphere(air: AirUniforms): Atmosphere {
           })
         );
       }
-      // the dim tail left out
-      while (count > 1 && score[count - 1] < score[0] * VOLUMETRIC.minShare) count--;
+      // the lamps' dim tail left out (the beams rank first)
+      let best = 0;
+      for (let i = 0; i < count; i++) if (score[i] < BEAM_SCORE / 1e6) best = Math.max(best, score[i]);
+      while (count > 0 && score[count - 1] < best * VOLUMETRIC.minShare) count--;
       for (let i = 0; i < count; i++) {
         const p = picks[i];
         posArr[i].set(p.x, p.y, p.z, p.range);
