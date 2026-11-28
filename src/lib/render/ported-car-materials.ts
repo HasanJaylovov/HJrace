@@ -97,6 +97,12 @@ export function sharpenCarMaps(mat: THREE.Material, anisotropy = 8): void {
   }
 }
 
+/** Whether an AC port's GLB marks the material as car paint (glTF extras `kn5`: the KN5 shader names) */
+function isKn5CarPaint(mat: THREE.Material): boolean {
+  const kn5 = mat.userData?.kn5 as unknown;
+  return Array.isArray(kn5) && kn5.some((s) => typeof s === "string" && /CARPAINT/i.test(s));
+}
+
 /** Whether the GLB gives the material a finish of its own from its AC values (glTF extras `acFinish`) */
 export function hasAcFinish(mat: THREE.Material): boolean {
   return typeof mat.userData?.acFinish === "object" && mat.userData.acFinish !== null;
@@ -113,7 +119,7 @@ export function cleanPortedCarMaterial(mat: THREE.Material): THREE.Material {
     // A finish the AC porter made from the material's own shader values (scripts/cars/port_ac_car.py `apply_ac_finish`):
     // its roughness, reflection head on and at grazing angles, and coat are the source's, kept as made
     // Its paint still gets the flake and orange peel (the finish's own values stay as the porter made them)
-    if (PAINT.test(name) && !INTERIOR.test(name) && !GLASS.test(name)) tagPaintDetail(mat, SATIN_PAINT);
+    if ((PAINT.test(name) && !INTERIOR.test(name) && !GLASS.test(name)) || isKn5CarPaint(mat)) tagPaintDetail(mat, SATIN_PAINT);
     mat.needsUpdate = true;
     upgraded.set(mat, mat);
     prepareCarSurfaceMaterial(mat);
@@ -192,6 +198,9 @@ export function cleanPortedCarMaterial(mat: THREE.Material): THREE.Material {
   }
   // The exports' KHR_materials_specular dims every dielectric part to a fraction of a real F0; glass keeps its own
   if ((out as THREE.MeshPhysicalMaterial).isMeshPhysicalMaterial && !GLASS.test(name)) fullReflectance(out as THREE.MeshPhysicalMaterial);
+  // An AC port's car paint (KN5 shader EXT_CARPAINT) that the name rules above did not take for paint still gets
+  // the flake (its own values stay)
+  if (!out.userData.lcPaint && isKn5CarPaint(mat)) tagPaintDetail(out, SATIN_PAINT);
   out.needsUpdate = true;
   upgraded.set(mat, out);
   prepareCarSurfaceMaterial(out);
