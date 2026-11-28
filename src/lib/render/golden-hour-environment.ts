@@ -30,7 +30,7 @@ import { isWebGPURenderer } from "./webgpu-renderer";
 import { GRADE_LUT_DELTA_SCALE, GRADE_LUT_SIZE, GRADE_LUT_ZERO, idleGradeLut } from "./grade-lut";
 import { ScreenAoPass } from "./screen-ao";
 import { PCF_SHADOW_RADIUS, SOFT_SHADOW_RADIUS, installSoftSunShadows } from "./soft-sun-shadow";
-import { aoDebug } from "./lighting-look";
+import { SKY_FILL, aoDebug, lightingOn } from "./lighting-look";
 import type { AerialPerspectiveEffect } from "@takram/three-atmosphere";
 import type { CloudsEffect } from "@takram/three-clouds";
 
@@ -561,6 +561,13 @@ const FILL_INTENSITY_KEYS: readonly Key[] = [[-18, 0.22], [-8, 0.20], [-3, 0.15]
 const FOG_COLOR_KEYS: readonly Key[] = [[-18, 0x0b1224], [-8, 0x1a2138], [-3, 0x5e5468], [4, 0xd49c7c], [14, FOG_COLOR], [35, 0xd8dade], [70, 0xc8d4e2]];
 const ENV_INTENSITY_KEYS: readonly Key[] = [[-18, 0.36], [-8, 0.36], [-3, 0.42], [4, 0.7], [14, 1], [70, 1.1]];
 const EXPOSURE_KEYS: readonly Key[] = [[-18, 1.85], [-8, 1.72], [-3, 1.55], [4, 1.32], [14, EXPOSURE], [35, 1.08], [70, 1.05]];
+const SKY_FILL_KEYS: readonly Key[] = SKY_FILL.colorKeys.map(([e, c]) => [e, c] as Key);
+/** `c` scaled to `ref`'s luminance (linear), keeping its hue */
+function matchLuminance(c: THREE.Color, ref: THREE.Color): THREE.Color {
+  const l = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+  const target = 0.2126 * ref.r + 0.7152 * ref.g + 0.0722 * ref.b;
+  return l > 1e-6 ? c.multiplyScalar(target / l) : c.copy(ref);
+}
 const NIGHT_FILL_SKY = 0x263a62;
 /** Fill added on a fully overcast night */
 const NIGHT_OVERCAST_FILL = 0.18;
@@ -912,6 +919,8 @@ export function createGoldenHourEnvironment(
   let current: SkyConditions = { ...GOLDEN_HOUR_SKY };
   let floodlit: Readonly<FloodlitNightLook> | null = null;
   const tint = new THREE.Color();
+  const skyTint = new THREE.Color();
+  const skyFill = lightingOn("skyfill");
   let cloudSeed = 1;
   /** Where the classic sky's drifting clouds start (s on its cloud clock), from the cloud seed */
   let classicCloudClockS = 0;
@@ -1030,6 +1039,16 @@ export function createGoldenHourEnvironment(
     fillLight.groundColor.setHex(FILL_GROUND).lerp(tint.setHex(WET_FILL_GROUND), rain).lerp(tint.setHex(NIGHT_FILL_GROUND), nightShare);
     // (an overcast night is lit from the whole sky by the glow under the clouds, the moon hidden behind them)
     fillLight.intensity = curve(FILL_INTENSITY_KEYS, e) * (1 + 1.1 * cloud) + NIGHT_OVERCAST_FILL * nightShare * cloud;
+    if (skyFill) {
+      // The clear sky's colour by day (lighting-look.ts SKY_FILL), at the fill's own luminance
+      const share = SKY_FILL.dayShare * THREE.MathUtils.smoothstep(e, SKY_FILL.fadeInDeg[0], SKY_FILL.fadeInDeg[1]) * (1 - cloud) * (1 - nightShare);
+      if (share > 0) {
+        matchLuminance(colorCurve(SKY_FILL_KEYS, e, skyTint), fillLight.color);
+        fillLight.color.lerp(skyTint, share);
+        matchLuminance(skyTint.setHex(SKY_FILL.groundColor), fillLight.groundColor);
+        fillLight.groundColor.lerp(skyTint, SKY_FILL.groundShare * share * (1 - rain));
+      }
+    }
 
     colorCurve(FOG_COLOR_KEYS, e, fog.color)
       .lerp(tint.setHex(OVERCAST_FOG), 0.8 * cloud * (1 - 0.9 * nightShare))
