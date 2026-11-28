@@ -76,6 +76,15 @@ const ULTRA_RATE_SCALE = 14;
 const GLASS_DIRT_SPRAY = 0.02;
 const GLASS_DIRT_DUST = 0.0004;
 const GLASS_BUGS_PER_KM = 0.035;
+/** `?glassDirt=` / `?glassBugs=` (0-1): Ultra's glass and visor held that dirty (screenshots and checks) */
+const forcedGrime = (name: string): number | null => {
+  if (typeof window === "undefined") return null;
+  const raw = new URLSearchParams(window.location.search).get(name);
+  const v = raw === null ? NaN : Number(raw);
+  return Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : null;
+};
+const FORCED_DIRT = forcedGrime("glassDirt");
+const FORCED_BUGS = forcedGrime("glassBugs");
 /** A visor this dirty tears off its own layer (a driver would) */
 const VISOR_AUTO_TEAR = 0.65;
 const TEAR_S = 0.45;
@@ -907,8 +916,11 @@ export class ChassisMotion {
   private readonly prevPos = new THREE.Vector3();
   private hasPrev = false;
   private primed = false;
+  /** The pose jumped this update (a reset, a seek) */
+  jumped = false;
 
   update(matrixWorld: THREE.Matrix4, dt: number): void {
+    this.jumped = false;
     const pos = _m1v.setFromMatrixPosition(matrixWorld);
     if (!this.hasPrev || dt <= 0) {
       this.prevPos.copy(pos);
@@ -920,6 +932,7 @@ export class ChassisMotion {
     // A teleport (reset, replay seek) is not a speed
     if (vWorld.lengthSq() > 120 * 120) {
       this.primed = false;
+      this.jumped = true;
       return;
     }
     // The first speed seen is taken as it is (no acceleration from standing to it)
@@ -1517,6 +1530,7 @@ export class WindscreenWaterPass extends Pass {
   private visorBugs = 0;
   private tearS = 0;
   private tearAsked = false;
+  private forcedGrimeSet = false;
 
   constructor(
     private readonly host: THREE.Scene,
@@ -1690,9 +1704,12 @@ export class WindscreenWaterPass extends Pass {
    */
   setUltraGlass(factory: ((opts: RainGlassOptions) => RainGlassGpu | null) | null): void {
     if (factory === this.rainGlassFactory) return;
+    const wasOn = this.rainGlassFactory !== null;
     this.rainGlassFactory = factory;
     if (!factory) this.ultra.uUltra.value = 0;
     this.activeSince = -1;
+    // The glass's material is built with the extras or without them
+    if (wasOn !== (factory !== null) && this.glass) this.buildProxies();
   }
 
   /** Whether Ultra's GPU drops draw the windscreen now */
@@ -1790,8 +1807,8 @@ export class WindscreenWaterPass extends Pass {
           uBladeB: { value: new THREE.Vector4() },
           uBladeShape: { value: new THREE.Vector4() },
           uBladeColor: { value: this.bladeColor },
-          // Ultra's extras (the WebGPU glass reads them; WebGL's GLSL has none)
-          ...(this.gpu ? this.ultra : {}),
+          // Ultra's extras (the WebGPU glass builds them only when handed these; WebGL's GLSL has none)
+          ...(this.gpu && this.rainGlassFactory ? this.ultra : {}),
       };
       const mat = this.makeMaterial("glass", GLASS_VERT, GLASS_FRAG, glassUniforms, {
         transparent: true,
@@ -1910,6 +1927,7 @@ export class WindscreenWaterPass extends Pass {
     }
     // Another car now (a swap, a replay's focus): let go of the last one's glass
     if (this.glassFor && this.glassFor !== f.chassis && mode !== "windscreen") {
+      this.glassDirt = this.glassBugs = 0;
       this.dropProxies();
       this.glass = null;
       this.sideGlass = [];
@@ -2070,8 +2088,17 @@ export class WindscreenWaterPass extends Pass {
     const gain = (f.spray * GLASS_DIRT_SPRAY + dust) * dt;
     const wash = Math.exp((-f.rain * dt) / 90);
     const bugs = dry ? ((GLASS_BUGS_PER_KM * fwd * dt) / 1000) * THREE.MathUtils.smoothstep(fwd, 15, 40) : 0;
+    // A reset or a seek (the car jumped) starts from clean glass
+    // Forced values (`?glassDirt=` / `?glassBugs=`) are where it starts, and again after a jump (a tear-off or the
+    // wiper can still clear them)
+    if (!this.forcedGrimeSet || this.motion.jumped) {
+      this.forcedGrimeSet = true;
+      this.glassDirt = this.visorDirt = FORCED_DIRT ?? 0;
+      this.glassBugs = this.visorBugs = FORCED_BUGS ?? 0;
+    }
     this.glassDirt = THREE.MathUtils.clamp(this.glassDirt * wash + gain, 0, 1);
-    this.glassBugs = Math.min(1, this.glassBugs + bugs);
+    // Rain loosens bugs only slowly (the blade's sweep clears them, in the glass's shading)
+    this.glassBugs = Math.min(1, this.glassBugs * Math.exp((-f.rain * dt) / 600) + bugs);
     if (mode === "visor") {
       this.visorDirt = THREE.MathUtils.clamp(this.visorDirt * Math.exp((-f.rain * dt) / 30) + gain * 1.5, 0, 1);
       this.visorBugs = Math.min(1, this.visorBugs + bugs * 0.6);
