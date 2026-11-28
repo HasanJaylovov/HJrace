@@ -1054,6 +1054,8 @@ interface StampSurfaceData {
   readonly rearWingTopMask: Uint8Array;
   /** Optional per-pixel mask where the picture lands on the car torn or twice; a stamp may not touch it */
   readonly tearMask?: Uint8Array;
+  /** Optional per-pixel mask of flat bodywork a side view sees face-on (for lettering read from the side) */
+  readonly sideFacingMask?: Uint8Array;
 }
 
 interface PlacedStampRecord {
@@ -1076,6 +1078,7 @@ class BodyStampPlacer {
       rearWingTopOnlySum: Int32Array | null;
       rearWingTopSum: Int32Array | null;
       tearSum: Int32Array | null;
+      sideFacingSum: Int32Array | null;
       placed: RectBox[];
     }
   >();
@@ -1094,6 +1097,7 @@ class BodyStampPlacer {
         rearWingTopOnlySum: pid === "top" ? buildPrefixSum(surface.rearWingTopOnlyMask, rect) : null,
         rearWingTopSum: pid === "top" ? buildPrefixSum(surface.rearWingTopMask, rect) : null,
         tearSum: surface.tearMask ? buildPrefixSum(surface.tearMask, rect) : null,
+        sideFacingSum: surface.sideFacingMask ? buildPrefixSum(surface.sideFacingMask, rect) : null,
         placed: [],
       });
     }
@@ -1112,7 +1116,7 @@ class BodyStampPlacer {
       minFontSize: number;
       searchRadiusX: number;
       searchRadiusY: number;
-      mask?: "flat" | "rearWingRear" | "rearWingTop";
+      mask?: "flat" | "rearWingRear" | "rearWingTop" | "sideFacing";
       minCoverage?: number;
       maxSeamRatio?: number;
       xRange?: readonly [number, number];
@@ -1130,6 +1134,8 @@ class BodyStampPlacer {
     const candidateSums: Int32Array[] = [];
     if (opts.mask === "rearWingRear") {
       if (idx.rearWingRearSum) candidateSums.push(idx.rearWingRearSum);
+    } else if (opts.mask === "sideFacing") {
+      if (idx.sideFacingSum) candidateSums.push(idx.sideFacingSum);
     } else if (opts.mask === "rearWingTop") {
       if (idx.rearWingTopOnlySum) candidateSums.push(idx.rearWingTopOnlySum);
       if (idx.rearWingTopSum) candidateSums.push(idx.rearWingTopSum);

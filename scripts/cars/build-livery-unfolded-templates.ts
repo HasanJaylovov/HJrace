@@ -59,6 +59,14 @@ const TEAR_STACK_M = 0.04;
 const TEAR_STEP_M = 0.03;
 /** Margin (px) kept between the in-body lettering and a tear */
 const TEAR_PAD_PX = 3;
+/** A body piece faces sideways enough for the side lettering when its normal's x part is at least this */
+const SIDE_FACING_NX = 0.75;
+/** Grid step (m) of the side-on depth map that tells which bodywork a side view sees */
+const SIDE_DEPTH_STEP_M = 0.01;
+/** Bodywork within this much (m) of the outermost surface at its spot counts as seen from the side */
+const SIDE_SEEN_TOL_M = 0.015;
+/** The side lettering ends this far ahead of the rear axle (m): a 2025-26 F1 rear tyre's radius plus room for a view from slightly ahead, so the tyre doesn't hide it */
+const REAR_TYRE_CLEAR_M = 0.5;
 
 type Vec3 = [number, number, number];
 type CarId = "lc26" | "lc25";
@@ -129,6 +137,62 @@ function stackBodyPiece(L: BodyLayers, rect: AtlasPanelRect, tri: readonly { px:
   }
 }
 
+/** For each spot of the car seen side-on (z, y), the outermost bodywork on the left (max x) and the right (min x) */
+function sideDepthMap(triangles: readonly PaintTri[]) {
+  let zMin = Infinity;
+  let zMax = -Infinity;
+  let yMax = 0;
+  for (const tri of triangles) {
+    for (const v of [tri.v0, tri.v1, tri.v2]) {
+      zMin = Math.min(zMin, v[2]);
+      zMax = Math.max(zMax, v[2]);
+      yMax = Math.max(yMax, v[1]);
+    }
+  }
+  const nz = Math.ceil((zMax - zMin) / SIDE_DEPTH_STEP_M) + 1;
+  const ny = Math.ceil(yMax / SIDE_DEPTH_STEP_M) + 1;
+  const left = new Float32Array(nz * ny).fill(-Infinity);
+  const right = new Float32Array(nz * ny).fill(Infinity);
+  for (const tri of triangles) {
+    const vs = [tri.v0, tri.v1, tri.v2];
+    const u = vs.map((v) => (v[2] - zMin) / SIDE_DEPTH_STEP_M);
+    const w = vs.map((v) => v[1] / SIDE_DEPTH_STEP_M);
+    const area = (u[1] - u[0]) * (w[2] - w[0]) - (w[1] - w[0]) * (u[2] - u[0]);
+    const i0 = Math.max(0, Math.floor(Math.min(...u)));
+    const i1 = Math.min(nz - 1, Math.ceil(Math.max(...u)));
+    const j0 = Math.max(0, Math.floor(Math.min(...w)));
+    const j1 = Math.min(ny - 1, Math.ceil(Math.max(...w)));
+    for (let j = j0; j <= j1; j++) {
+      for (let i = i0; i <= i1; i++) {
+        let x: number;
+        if (Math.abs(area) < 1e-6) {
+          // Edge-on to the side view: it still blocks the spots it passes through
+          x = vs.reduce((m, v) => (Math.abs(v[0]) > Math.abs(m) ? v[0] : m), 0);
+          const d = Math.min(...u.map((uu, k) => Math.hypot(uu - i, w[k] - j)));
+          if (d > 1) continue;
+        } else {
+          const b1 = ((i - u[0]) * (w[2] - w[0]) - (j - w[0]) * (u[2] - u[0])) / area;
+          const b2 = ((u[1] - u[0]) * (j - w[0]) - (w[1] - w[0]) * (i - u[0])) / area;
+          const b0 = 1 - b1 - b2;
+          if (b0 < -0.02 || b1 < -0.02 || b2 < -0.02) continue;
+          x = b0 * vs[0][0] + b1 * vs[1][0] + b2 * vs[2][0];
+        }
+        const k = j * nz + i;
+        if (x > left[k]) left[k] = x;
+        if (x < right[k]) right[k] = x;
+      }
+    }
+  }
+  /** Whether a point on the car is the bodywork a side view sees there */
+  return (x: number, y: number, z: number): boolean => {
+    const i = Math.round((z - zMin) / SIDE_DEPTH_STEP_M);
+    const j = Math.round(y / SIDE_DEPTH_STEP_M);
+    if (i < 0 || i >= nz || j < 0 || j >= ny) return true;
+    const k = j * nz + i;
+    return x >= 0 ? x >= left[k] - SIDE_SEEN_TOL_M : x <= right[k] + SIDE_SEEN_TOL_M;
+  };
+}
+
 /**
  * Where the body area lands on the car torn (neighbouring pixels far apart on the car, as at the
  * sidepod inlet) or twice (two surfaces far apart in height on one pixel). Lettering across either
@@ -179,8 +243,10 @@ function rasterizeUnfolded(env: F1UnfoldEnvelope, triangles: readonly PaintTri[]
   const featureEdges = new Uint8Array(SIZE * SIZE);
   const clampedEdgeHatch = new Uint8Array(SIZE * SIZE);
   const flatMask = new Uint8Array(SIZE * SIZE);
+  const sideFacingMask = new Uint8Array(SIZE * SIZE);
   const rearWingRearMask = new Uint8Array(SIZE * SIZE);
   const empty = new Uint8Array(SIZE * SIZE);
+  const seenFromSide = sideDepthMap(triangles);
   const layers: BodyLayers = {
     count: new Uint16Array(SIZE * SIZE),
     yMax: new Float32Array(SIZE * SIZE),
@@ -231,6 +297,10 @@ function rasterizeUnfolded(env: F1UnfoldEnvelope, triangles: readonly PaintTri[]
         rasterizeTriangle(fillMask, rect, a.px, a.py, b.px, b.py, c.px, c.py, fillVal);
         markClampedTriangleEdges(clampedEdgeHatch, rect, a.raw, b.raw, c.raw);
         if (isFlat) rasterizeTriangle(flatMask, rect, a.px, a.py, b.px, b.py, c.px, c.py, 1);
+        if (pid === "body" && isFlat && Math.abs(tri.faceNrm[0]) >= SIDE_FACING_NX) {
+          const pc3: Vec3 = [0, 1, 2].map((k) => (piece[0][k] + piece[1][k] + piece[2][k]) / 3) as Vec3;
+          if (seenFromSide(pc3[0], pc3[1], pc3[2])) rasterizeTriangle(sideFacingMask, rect, a.px, a.py, b.px, b.py, c.px, c.py, 1);
+        }
         if (pid === "body") {
           stackBodyPiece(layers, rect, [a, b, c], (piece[0][0] + piece[1][0] + piece[2][0]) / 3, (piece[0][1] + piece[1][1] + piece[2][1]) / 3);
         }
@@ -312,6 +382,7 @@ function rasterizeUnfolded(env: F1UnfoldEnvelope, triangles: readonly PaintTri[]
     if (featureEdges[i] || silhouette[i] || hatchBand[i]) seamMask[i] = 1;
     if (hatchBand[i]) {
       flatMask[i] = 0;
+      sideFacingMask[i] = 0;
       rearWingRearMask[i] = 0;
     }
   }
@@ -323,7 +394,7 @@ function rasterizeUnfolded(env: F1UnfoldEnvelope, triangles: readonly PaintTri[]
     silhouette,
     hatchBand,
     labelBlockedMask,
-    stampSurface: { flatMask, seamMask, rearWingRearMask, rearWingTopOnlyMask: empty, rearWingTopMask: empty, tearMask: bodyTearMask(layers, P.body) },
+    stampSurface: { flatMask, seamMask, rearWingRearMask, rearWingTopOnlyMask: empty, rearWingTopMask: empty, tearMask: bodyTearMask(layers, P.body), sideFacingMask },
     clampedEdgePixels,
   };
 }
@@ -431,18 +502,21 @@ function buildVectorLayers(
   } else {
     // In-body lettering, written the way it reads on the car: the left side's turned half a turn
     if (stampPlacer) {
-      // The body stamps are required, and keep off the sidepod inlet's tear so each reads whole on the car
+      // The body stamps are required, and keep off the sidepod inlet's tear so each reads whole on the car;
+      // the side ones sit on bodywork that faces sideways, so they don't squash onto the sidepod's tail ramp,
+      // seen from the side (not hidden behind a sidepod flare), and ahead of the rear tyre
+      const sideXRange = [at(env, "body", 0, 0.5, rearAxleZ + REAR_TYRE_CLEAR_M)[0], at(env, "body", 0, 0.5, frontAxleZ)[0]] as const;
       const bodyStamps: [string, readonly [number, number], Parameters<BodyStampPlacer["findStamp"]>[3]][] = [
         ["TOP · FRONT →", at(env, "body", 0, 2, 1.35), { startFontSize: 32, minFontSize: 20, searchRadiusX: 220, searchRadiusY: 24 }],
         [
           "← FRONT · LEFT SIDE",
           at(env, "body", 0.6, 0.35, -0.9),
-          { startFontSize: 40, minFontSize: 24, searchRadiusX: 320, searchRadiusY: 0, yRange: [b.y + 8, centreY - 40], minCoverage: 0.9, rotate180: true },
+          { startFontSize: 40, minFontSize: 24, searchRadiusX: 0, searchRadiusY: 0, xRange: sideXRange, yRange: [b.y + 8, centreY - 40], mask: "sideFacing", minCoverage: 0.9, rotate180: true },
         ],
         [
           "RIGHT SIDE · FRONT →",
           at(env, "body", -0.6, 0.35, -0.9),
-          { startFontSize: 40, minFontSize: 24, searchRadiusX: 320, searchRadiusY: 0, yRange: [centreY + 40, b.y + b.h - 8], minCoverage: 0.9 },
+          { startFontSize: 40, minFontSize: 24, searchRadiusX: 0, searchRadiusY: 0, xRange: sideXRange, yRange: [centreY + 40, b.y + b.h - 8], mask: "sideFacing", minCoverage: 0.9 },
         ],
       ];
       for (const [text, target, opts] of bodyStamps) {
