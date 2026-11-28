@@ -75,6 +75,8 @@ import { LiveLine } from "./LiveLine";
 import { UpdateReady } from "./UpdateReady";
 import { LauncherUpdate } from "@/components/launcher/LauncherUpdate";
 import { TitleMusic } from "./TitleMusic";
+import { Showroom } from "./showroom/Showroom";
+import type { ShowroomState } from "@/lib/render/showroom-camera";
 
 type TitlePanel = "race" | "circuit" | "car" | "conditions" | "garage" | "multiplayer" | "challenge" | "leaderboard" | "display" | "credits" | "mods" | "request" | "whatsNew";
 
@@ -133,6 +135,10 @@ export interface TitleMenuProps extends PauseMenuProps {
   onCloseSupportNote?: () => void;
   /** A maker's donate button was pressed in the note */
   onSupportThanked?: (maker: string) => void;
+  /** The showroom's camera (drive-session setShowroom); without it there is no showroom */
+  onShowroomCamera?: (state: ShowroomState | null) => void;
+  /** The player turned, tilted or zoomed the showroom's camera */
+  onShowroomNudge?: (yaw: number, pitch: number, zoom: number) => void;
   /**
    * The car rule of the room or scheduled race the player is in. A scheduled race's lobby is not passed as `lobby`
    * (it shows on the Races card, not as a room), so the car browser takes its rule from here
@@ -674,7 +680,10 @@ export const TitleMenu: React.FC<TitleMenuProps> = (props) => {
   const whatsNew = useWhatsNewNotes();
   // The panel the circuit, car or conditions panel was opened from (the race setup's Event card, the room's Circuit
   // row): picking there returns to it
-  const returnToRef = useRef<"race" | "multiplayer" | null>(null);
+  const returnToRef = useRef<"race" | "multiplayer" | "showroom" | null>(null);
+  // The showroom takes the whole screen over the title screen; Change car and Car settings open their panels and come
+  // back to it
+  const [showroomOpen, setShowroomOpen] = useState(false);
 
   // Scrolled down a long panel, LB / RB or Ⓑ still lands on an entry the player can see
   const focusRail = (id: string) => {
@@ -700,16 +709,33 @@ export const TitleMenu: React.FC<TitleMenuProps> = (props) => {
   };
 
   // Below lg the panel opens under the rail, usually off-screen: render it now and bring it into view
-  const openPanel = (next: TitlePanel, opts: { returnTo?: "race" | "multiplayer" } = {}) => {
+  const openPanel = (next: TitlePanel, opts: { returnTo?: "race" | "multiplayer" | "showroom" } = {}) => {
     returnToRef.current = opts.returnTo ?? null;
-    flushSync(() => setPanel(next));
+    flushSync(() => {
+      setShowroomOpen(false);
+      setPanel(next);
+    });
     keepFocus(next);
     if (window.matchMedia("(min-width: 64rem)").matches) return;
     // Instant: the tap's own touch gesture would cancel a smooth scroll
     panelRef.current?.scrollIntoView({ block: "start" });
   };
 
+  const openShowroom = () => {
+    returnToRef.current = null;
+    flushSync(() => {
+      setPanel(null);
+      setShowroomOpen(true);
+    });
+  };
+  const closeShowroom = () => {
+    flushSync(() => setShowroomOpen(false));
+    focusRail("showroom");
+  };
+
   const closePanel = () => {
+    // Opened from the showroom: back there
+    if (returnToRef.current === "showroom") return openShowroom();
     const from = document.activeElement?.closest("[data-rail-id]")?.getAttribute("data-rail-id") ?? panel;
     flushSync(() => setPanel(null));
     if (from) focusRail(from);
@@ -842,6 +868,17 @@ export const TitleMenu: React.FC<TitleMenuProps> = (props) => {
       panel: "car",
       run: () => openPanel("car"),
     },
+    ...(props.onShowroomCamera && props.onShowroomNudge
+      ? [
+          {
+            id: "showroom",
+            label: t("showroom"),
+            detail: vehicle.title,
+            icon: "show" as const,
+            run: openShowroom,
+          } satisfies MenuItem,
+        ]
+      : []),
     ...(props.conditionsPanel
       ? [
           {
@@ -934,6 +971,7 @@ export const TitleMenu: React.FC<TitleMenuProps> = (props) => {
 
   // Ⓑ: out of the panel to its rail entry, then close the panel (straight out where the rail is hidden: phones)
   const back = () => {
+    if (panel && returnToRef.current === "showroom") return openShowroom();
     if (panel && focusInZone(rootRef.current, "panel")) {
       const entry = rootRef.current?.querySelector<HTMLElement>(`[data-rail-id="${panel}"]`);
       if (entry && entry.offsetParent !== null) return focusRail(panel);
@@ -959,6 +997,7 @@ export const TitleMenu: React.FC<TitleMenuProps> = (props) => {
   // Menu / Start is the screen's main action: the race on the race setup, Drive on the title screen
   const raceOpen = panel === "race" && Boolean(props.onChangeRaceSetup);
   useFocusNav(rootRef, {
+    enabled: !showroomOpen,
     onBack: back,
     onPrevTab: () => cycle(-1),
     onNextTab: () => cycle(1),
@@ -1035,6 +1074,27 @@ export const TitleMenu: React.FC<TitleMenuProps> = (props) => {
     : props.races?.entry.state === "joined" || props.races?.entry.state === "joining"
       ? t("updateLeavesRace")
       : undefined;
+
+  if (showroomOpen && props.onShowroomCamera && props.onShowroomNudge) {
+    return (
+      <Showroom
+        carId={props.carId}
+        onChangeCar={props.onChangeCar}
+        selectedLivery={props.selectedLivery}
+        onChangeLivery={props.onChangeLivery}
+        lockedReason={carLocked ? t("carFixed") : undefined}
+        allowedVehicles={lobbyCarRestriction?.allowedVehicles ?? null}
+        pb={pb}
+        trackName={track.name}
+        onOpenCarBrowser={() => openPanel("car", { returnTo: "showroom" })}
+        onOpenCarSettings={() => openPanel("garage", { returnTo: "showroom" })}
+        onDrive={onDrive}
+        onClose={closeShowroom}
+        onCamera={props.onShowroomCamera}
+        onNudge={props.onShowroomNudge}
+      />
+    );
+  }
 
   return (
     <div
@@ -1115,7 +1175,7 @@ export const TitleMenu: React.FC<TitleMenuProps> = (props) => {
               <HeroAction id={drive.id} label={drive.label} onClick={drive.run!} size="slim" />
               {byId(["race", "career", "multiplayer", "challenge"]).map((item) => row(item, "md", true))}
               <div aria-hidden className="h-3" />
-              {byId(["circuit", "car", "conditions", "garage", "leaderboard", "settings"]).map((item) => row(item, "md", true))}
+              {byId(["circuit", "car", "showroom", "conditions", "garage", "leaderboard", "settings"]).map((item) => row(item, "md", true))}
               <div aria-hidden className="h-3" />
               {byId(["credits", "mods", "request", "support", "whatsNew"]).map((item) => row(item, "md", true))}
             </nav>
@@ -1176,6 +1236,8 @@ export const TitleMenu: React.FC<TitleMenuProps> = (props) => {
                         props.onChangeCar(id);
                         // Picked from the race setup's Event card: back to the race with its new car
                         if (returnToRef.current === "race" && props.onChangeRaceSetup) openPanel("race");
+                        // From the showroom: back to it, with the new car on show
+                        if (returnToRef.current === "showroom") openShowroom();
                       }}
                       selectedLivery={props.selectedLivery}
                       onChangeLivery={props.onChangeLivery}
@@ -1237,7 +1299,7 @@ export const TitleMenu: React.FC<TitleMenuProps> = (props) => {
               </div>
               <div className="flex flex-col gap-3 pt-4 compact:pt-2 short:pt-0">
                 <div className="grid grid-cols-1 gap-1 min-[360px]:grid-cols-2">
-                  {byId(["circuit", "car", "conditions", "garage", "leaderboard", "settings"]).map((item) => row(item, "md"))}
+                  {byId(["circuit", "car", "showroom", "conditions", "garage", "leaderboard", "settings"]).map((item) => row(item, "md"))}
                 </div>
                 <div className="flex flex-wrap items-center gap-x-0.5 gap-y-0.5 border-t border-lc-line pt-2.5 short:pt-1.5">
                   {byId(["credits", "mods", "request", "support", "whatsNew"]).map((item) => row(item, "sm"))}

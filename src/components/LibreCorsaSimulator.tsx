@@ -87,6 +87,7 @@ import { clampTyreSetup, saveTyreSetup } from "@/lib/sim/tyre-setup";
 import { garageTunerFrom, resolveSetupForCar, summarizeSharedSetup } from "@/lib/sim/setup-share";
 import { LoadingScreen } from "@/components/menu/LoadingScreen";
 import { TitleMenu } from "@/components/menu/TitleMenu";
+import type { ShowroomState } from "@/lib/render/showroom-camera";
 import { useUpdateAutoReload } from "@/components/menu/UpdateReady";
 import { carBoardTag } from "@/components/menu/menu-content-ui";
 import { FirstRunWizard, type WizardMode, type WizardStepId } from "@/components/menu/FirstRunWizard";
@@ -1702,6 +1703,9 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
   }, [wizardMode, startDriving, leaveWizard]);
 
   const handleWizardStep = useCallback((step: WizardStepId) => session?.setWizardStep(step), [session]);
+  // The showroom films the car on the title screen (render/showroom-camera.ts)
+  const handleShowroomCamera = useCallback((state: ShowroomState | null) => sessionRef.current?.setShowroom(state), []);
+  const handleShowroomNudge = useCallback((yaw: number, pitch: number, zoom: number) => sessionRef.current?.nudgeShowroom(yaw, pitch, zoom), []);
 
   /** "Press any key" on the loading screen: the user gesture that unlocks audio */
   const handleLoadingStart = useCallback(() => {
@@ -2846,6 +2850,8 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
           onCloseSupportNote={closeSupportNote}
           onSupportThanked={supportThanked}
           onCycleCamera={cycleCamera}
+          onShowroomCamera={handleShowroomCamera}
+          onShowroomNudge={handleShowroomNudge}
           initialRoomCode={inviteRoom ?? ""}
           // The scheduled race's car rule: its lobby is not passed as a room's, but its car browser refuses the same cars
           carRule={inScheduledRace ? (lobby?.settings ?? null) : null}
