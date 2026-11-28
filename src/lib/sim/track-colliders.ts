@@ -33,43 +33,108 @@ export const roadFacing: RoadFacing = (x, z, nx, nz) => {
   return (-Math.sign(lateralOffset) * (nx * b.x + nz * b.z)) / bl > 0.5;
 };
 
+/** Pit ground past a box's centre, on the box side: the box strip's far edge (m) */
+const PIT_APRON_PAST_BOX_M = 4.0;
+/** Pit ground either side of the lane's centre away from the boxes, and along the entry and exit roads (m) */
+const PIT_SIDE_REACH_M = 5.7;
+/** The box strip's ground is full width this far past the first and last box, then narrows over `PIT_APRON_RAMP_M` (m) */
+const PIT_APRON_HOLD_M = 6;
+const PIT_APRON_RAMP_M = 15;
+/** Widest lateral spacing of the probe columns (m) */
+const PIT_BRIDGE_COL_M = 1.5;
+/** Ground more than this far under the lane is missing (an underpass, the void) (m) */
+const PIT_VOID_DROP_M = 4.0;
+/** Past the pit ground's edge: how far out the search for a drop-off runs, its step, and the narrowest void that is one (m) */
+const PIT_EDGE_SEARCH_M = 12;
+const PIT_EDGE_STEP_M = 0.25;
+const PIT_EDGE_MIN_VOID_M = 1.0;
+/** The void test probes from this far over the lane, over a ramp up an exit road (m) */
+const PIT_EDGE_PROBE_UP_M = 6.0;
+/** A drop-off within this far of the lap's road edge is the circuit's, not the pit's: no wall there (m) */
+const PIT_EDGE_ROAD_CLEAR_M = 2.0;
+/** Edge walls: from under the ground to over a car, and each slice's piece reaches this far along the lane (m) */
+const PIT_EDGE_WALL_DOWN_M = 0.5;
+const PIT_EDGE_WALL_UP_M = 1.6;
+const PIT_EDGE_WALL_HALF_M = 0.6;
+
+type PitGroundLane = PitLaneWallMask & {
+  readonly py: ArrayLike<number>;
+  readonly boxes: readonly { readonly laneM: number; readonly offsetM: number }[];
+};
+
 /**
- * Bridges any ground-collider holes along a circuit's pit lane and pit boxes (e.g. narrow collider strips whose outer
- * edge drops into void at Qiddiya, Spielberg, Willow Springs, Okayama, Chang, or ungrounded box strips at Watkins
- * Glen, plus sub-2m seams like VIR). Probes a 2D (longitudinal 1 m × lateral 1.5 m) grid across the fast lane and box
- * strip, and only emits upward-facing quads over cells with missing or cliff-dropped ground (seated 1.5 cm under
- * grounded boundary corners so it never protrudes over existing asphalt). Returns null when the full pit corridor and
- * boxes are already grounded.
+ * How far the pit ground reaches each side of the lane at `m` along it: `PIT_SIDE_REACH_M`, and on a side with boxes, past
+ * the boxes there by `PIT_APRON_PAST_BOX_M` (their offsets interpolated along the lane, held past the first and last box,
+ * then narrowing back)
  */
-function buildPitLaneGapBridge(
+function pitReach(boxes: readonly { readonly laneM: number; readonly offsetM: number }[], sideSign: 1 | -1): (m: number) => number {
+  const own = boxes
+    .filter((b) => Number.isFinite(b.laneM) && Number.isFinite(b.offsetM) && Math.sign(b.offsetM) === sideSign)
+    .map((b) => ({ m: b.laneM, off: Math.abs(b.offsetM) }))
+    .sort((a, b) => a.m - b.m);
+  if (!own.length) return () => PIT_SIDE_REACH_M;
+  const first = own[0];
+  const last = own[own.length - 1];
+  return (m) => {
+    let off: number;
+    if (m <= first.m) off = first.off;
+    else if (m >= last.m) off = last.off;
+    else {
+      let i = 0;
+      while (i + 1 < own.length - 1 && own[i + 1].m <= m) i++;
+      const a = own[i];
+      const b = own[i + 1];
+      const t = b.m > a.m ? (m - a.m) / (b.m - a.m) : 0;
+      off = a.off + (b.off - a.off) * t;
+    }
+    const full = Math.max(PIT_SIDE_REACH_M, off + PIT_APRON_PAST_BOX_M);
+    const outside = Math.max(0, (m < first.m ? first.m - m : m > last.m ? m - last.m : 0) - PIT_APRON_HOLD_M);
+    const t = Math.max(0, Math.min(1, 1 - outside / PIT_APRON_RAMP_M));
+    return PIT_SIDE_REACH_M + (full - PIT_SIDE_REACH_M) * t;
+  };
+}
+
+/**
+ * The pit lane's ground and its edges. Many circuits' colliders leave the pit boxes and the apron past them out of the
+ * ground (the box strip is scenery only), or end a few metres past them with nothing beyond: a car parked in its box, or
+ * pulled in past it, fell through the world.
+ *
+ * - `bridge`: ground over every hole across the lane and the box strip (`pitReach` each side, probed on a grid of 1 m
+ *   slices along the lane by columns at most `PIT_BRIDGE_COL_M` apart), heights carried in from the real ground beside
+ *   it and seated 2 cm under it where they meet, so it never stands proud of the asphalt. Null when nothing is missing.
+ * - `edges`: walls where that ground ends in a drop-off (no ground within `PIT_VOID_DROP_M` under the lane for at least
+ *   `PIT_EDGE_MIN_VOID_M`), searched up to `PIT_EDGE_SEARCH_M` past its edge, never on or beside the lap's road (that edge
+ *   is the circuit's). Null when the pit ground has no such edge.
+ */
+function buildPitLaneGround(
   ground: TrackColliderQuery,
-  pitLane:
-    | (PitLaneWallMask & {
-        readonly py: ArrayLike<number>;
-        readonly corridorM: number;
-        readonly side: 1 | -1;
-        readonly boxes: readonly { readonly offsetM: number }[];
-      })
-    | null
-    | undefined
-): THREE.Mesh | null {
-  if (!pitLane || pitLane.px.length < 2) return null;
-  const { px, py, pz, cum, leaveM, rejoinM, side } = pitLane;
+  pitLane: PitGroundLane | null | undefined,
+  track?: { projectWorldToTrack(x: number, z: number, hintS?: number): { s: number; lateralOffset: number; sample: { width: number } } }
+): { bridge: THREE.Mesh | null; edges: THREE.Mesh | null } {
+  const none = { bridge: null, edges: null };
+  if (!pitLane || pitLane.px.length < 2) return none;
+  const { px, py, pz, cum, leaveM, rejoinM } = pitLane;
   const n = px.length;
   const totalLen = cum[n - 1];
   const startM = Math.max(0, leaveM - 25);
   const endM = Math.min(totalLen, rejoinM + 25);
   const stepM = 1.0;
   const mCount = Math.floor((endM - startM) / stepM) + 1;
-  if (mCount < 2) return null;
+  if (mCount < 2) return none;
 
-  // Sample centerline positions, reference Y, and right normals every 1 m
+  // Centreline positions, heights and right normals every 1 m, and the ground's reach each side there
   const cx = new Float64Array(mCount);
   const cy = new Float64Array(mCount);
   const cz = new Float64Array(mCount);
   const rx = new Float64Array(mCount);
   const rz = new Float64Array(mCount);
   const ms = new Float64Array(mCount);
+  const reachL = new Float64Array(mCount);
+  const reachR = new Float64Array(mCount);
+  const reachLeft = pitReach(pitLane.boxes, -1);
+  const reachRight = pitReach(pitLane.boxes, 1);
+  let maxL = 0;
+  let maxR = 0;
   let seg = 0;
   for (let k = 0; k < mCount; k++) {
     const m = Math.min(endM, startM + k * stepM);
@@ -87,29 +152,18 @@ function buildPitLaneGapBridge(
     // Right normal in XZ: (-tz, tx)
     rx[k] = -dz / d;
     rz[k] = dx / d;
+    reachL[k] = reachLeft(m);
+    reachR[k] = reachRight(m);
+    if (reachL[k] > maxL) maxL = reachL[k];
+    if (reachR[k] > maxR) maxR = reachR[k];
   }
 
-  // Lateral offsets covering both sides of the fast lane (generous for tight entry bends like Monaco) AND every pit
-  // box + apron margin. Quads are only emitted over genuine ground voids, so extending past real asphalt adds nothing
-  // where ground already exists.
-  let minOff = -5.7;
-  let maxOff = 5.7;
-  const boxSideSpan = Math.max(8.0, pitLane.corridorM + 1.5);
-  if (side > 0) maxOff = Math.max(maxOff, boxSideSpan);
-  else minOff = Math.min(minOff, -boxSideSpan);
-  for (const b of pitLane.boxes) {
-    if (b.offsetM - 2.5 < minOff) minOff = b.offsetM - 2.5;
-    if (b.offsetM + 2.5 > maxOff) maxOff = b.offsetM + 2.5;
-  }
-  const latStep = 1.5;
-  const offsets: number[] = [minOff];
-  for (let o = Math.ceil(minOff / latStep) * latStep; o < maxOff - 0.25; o += latStep) {
-    if (o > minOff + 0.25) offsets.push(o);
-  }
-  if (!offsets.some((o) => Math.abs(o) < 0.25)) offsets.push(0);
-  offsets.push(maxOff);
-  offsets.sort((a, b) => a - b);
-  const cols = offsets.length;
+  // Columns: `nL` left of the centre and `nR` right of it, at fractions of each slice's reach on that side
+  const nL = Math.max(1, Math.ceil(maxL / PIT_BRIDGE_COL_M));
+  const nR = Math.max(1, Math.ceil(maxR / PIT_BRIDGE_COL_M));
+  const cols = nL + 1 + nR;
+  const centerCol = nL;
+  const offAt = (k: number, j: number): number => (j < nL ? (-reachL[k] * (nL - j)) / nL : (reachR[k] * (j - nL)) / nR);
 
   // Pass 1: centerline ground reference height at every 1 m slice
   const hit = createGroundHit();
@@ -140,28 +194,19 @@ function buildPitLaneGapBridge(
     }
   }
 
-  // Pass 2: 2D ground probe across every (k, col).
-  // Only mark genuine ground holes (no collider beneath, or a >4 m cliff drop into an underpass/void); never treat
-  // sloped pit surfaces (e.g. Monaco's downhill pit entry) as missing.
+  // Pass 2: 2D ground probe across every (k, col). Only genuine holes count (no collider beneath, or a drop of more than
+  // `PIT_VOID_DROP_M` into an underpass or the void); sloped pit surfaces (Monaco's downhill pit entry) are never missing.
   const gridH = new Float64Array(mCount * cols);
   const gridMiss = new Uint8Array(mCount * cols);
   let holeCount = 0;
-  let centerCol = 0;
-  let bestCenterAbs = Infinity;
-  for (let j = 0; j < cols; j++) {
-    if (Math.abs(offsets[j]) < bestCenterAbs) {
-      bestCenterAbs = Math.abs(offsets[j]);
-      centerCol = j;
-    }
-  }
   for (let k = 0; k < mCount; k++) {
     const refY = centerY[k];
     for (let j = 0; j < cols; j++) {
       const idx = k * cols + j;
-      const off = offsets[j];
+      const off = offAt(k, j);
       const wx = cx[k] + rx[k] * off;
       const wz = cz[k] + rz[k] * off;
-      if (ground.query(wx, wz, refY + 2.5, hit) && hit.height >= refY - 4.0) {
+      if (ground.query(wx, wz, refY + 2.5, hit) && hit.height >= refY - PIT_VOID_DROP_M) {
         gridH[idx] = hit.height;
       } else {
         gridMiss[idx] = 1;
@@ -169,11 +214,10 @@ function buildPitLaneGapBridge(
       }
     }
   }
-  if (holeCount === 0) return null;
 
-  // Pass 3: anchor the centerline column to the smoothly-interpolated `centerY[k]` whenever the centerline itself is
-  // missing, then fill any other missing column by walking strictly inward toward the centerline (stopping at
-  // `centerCol`). Never pull heights from outer berms or lower off-track roads into a missing centerline.
+  // Pass 3: a missing centre takes the slice's smoothed `centerY[k]`; any other missing column is filled walking inward
+  // toward the centre (never from outer berms or lower off-track roads), blended toward the ground outside it when the
+  // two meet within 25 cm
   for (let k = 0; k < mCount; k++) {
     const cIdx = k * cols + centerCol;
     if (gridMiss[cIdx]) gridH[cIdx] = centerY[k];
@@ -195,7 +239,10 @@ function buildPitLaneGapBridge(
       if (centerGrounded && outward >= 0 && outward < cols) {
         const yOut = gridH[k * cols + outward];
         if (Math.abs(yOut - yIn) <= 0.25) {
-          const u = Math.abs(offsets[j] - offsets[inward]) / Math.max(1e-6, Math.abs(offsets[outward] - offsets[inward]));
+          const oj = offAt(k, j);
+          const oi = offAt(k, inward);
+          const oo = offAt(k, outward);
+          const u = Math.abs(oj - oi) / Math.max(1e-6, Math.abs(oo - oi));
           gridH[idx] = yIn + (yOut - yIn) * Math.max(0, Math.min(1, u));
         } else {
           gridH[idx] = yIn;
@@ -206,43 +253,159 @@ function buildPitLaneGapBridge(
     }
   }
 
-  // Pass 4: emit upward-facing (+Y) bridge quads strictly for cells that touch a missing sample (never painting over
-  // already-grounded cells). Grounded corners sit 2 cm below real ground so the bridge never protrudes above asphalt.
-  const pos: number[] = [];
-  for (let k = 0; k + 1 < mCount; k++) {
-    for (let j = 0; j + 1 < cols; j++) {
-      const i00 = k * cols + j;
-      const i01 = k * cols + j + 1;
-      const i10 = (k + 1) * cols + j;
-      const i11 = (k + 1) * cols + j + 1;
-      if (!gridMiss[i00] && !gridMiss[i01] && !gridMiss[i10] && !gridMiss[i11]) continue;
-      const o0 = offsets[j];
-      const o1 = offsets[j + 1];
-      const aLx = cx[k] + rx[k] * o0;
-      const aLz = cz[k] + rz[k] * o0;
-      const aRx = cx[k] + rx[k] * o1;
-      const aRz = cz[k] + rz[k] * o1;
-      const bLx = cx[k + 1] + rx[k + 1] * o0;
-      const bLz = cz[k + 1] + rz[k + 1] * o0;
-      const bRx = cx[k + 1] + rx[k + 1] * o1;
-      const bRz = cz[k + 1] + rz[k + 1] * o1;
-      const y00 = gridH[i00] - (gridMiss[i00] ? 0 : 0.02);
-      const y01 = gridH[i01] - (gridMiss[i01] ? 0 : 0.02);
-      const y10 = gridH[i10] - (gridMiss[i10] ? 0 : 0.02);
-      const y11 = gridH[i11] - (gridMiss[i11] ? 0 : 0.02);
-      // Counter-clockwise from above so face normals point +Y (upward)
-      pos.push(aLx, y00, aLz, bRx, y11, bRz, bLx, y10, bLz);
-      pos.push(aLx, y00, aLz, aRx, y01, aRz, bRx, y11, bRz);
+  // Pass 4: upward-facing (+Y) quads only over cells that touch a missing sample; grounded corners sit 2 cm under the
+  // real ground so the bridge never stands proud of the asphalt
+  const bridgePos: number[] = [];
+  if (holeCount > 0) {
+    const pos = bridgePos;
+    for (let k = 0; k + 1 < mCount; k++) {
+      for (let j = 0; j + 1 < cols; j++) {
+        const i00 = k * cols + j;
+        const i01 = k * cols + j + 1;
+        const i10 = (k + 1) * cols + j;
+        const i11 = (k + 1) * cols + j + 1;
+        if (!gridMiss[i00] && !gridMiss[i01] && !gridMiss[i10] && !gridMiss[i11]) continue;
+        const a0 = offAt(k, j);
+        const a1 = offAt(k, j + 1);
+        const b0 = offAt(k + 1, j);
+        const b1 = offAt(k + 1, j + 1);
+        const aLx = cx[k] + rx[k] * a0;
+        const aLz = cz[k] + rz[k] * a0;
+        const aRx = cx[k] + rx[k] * a1;
+        const aRz = cz[k] + rz[k] * a1;
+        const bLx = cx[k + 1] + rx[k + 1] * b0;
+        const bLz = cz[k + 1] + rz[k + 1] * b0;
+        const bRx = cx[k + 1] + rx[k + 1] * b1;
+        const bRz = cz[k + 1] + rz[k + 1] * b1;
+        const y00 = gridH[i00] - (gridMiss[i00] ? 0 : 0.02);
+        const y01 = gridH[i01] - (gridMiss[i01] ? 0 : 0.02);
+        const y10 = gridH[i10] - (gridMiss[i10] ? 0 : 0.02);
+        const y11 = gridH[i11] - (gridMiss[i11] ? 0 : 0.02);
+        // Counter-clockwise from above so face normals point +Y (upward)
+        pos.push(aLx, y00, aLz, bRx, y11, bRz, bLx, y10, bLz);
+        pos.push(aLx, y00, aLz, aRx, y01, aRz, bRx, y11, bRz);
+      }
     }
   }
-  if (pos.length === 0) return null;
-  const geom = new THREE.BufferGeometry();
-  geom.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  const mesh = new THREE.Mesh(geom);
-  mesh.name = 'Track_Surface_Pitlane_Bridge';
-  mesh.visible = false;
-  mesh.userData = { surface: 'pitlane' };
-  return mesh;
+
+  // Pass 5: the edges. Out from each side's outer column, the first drop-off before `PIT_EDGE_SEARCH_M` closes with a wall
+  // on the last ground before it, unless that is the lap's road edge
+  const wallOff = [new Float64Array(mCount).fill(NaN), new Float64Array(mCount).fill(NaN)];
+  const wallY = [new Float64Array(mCount), new Float64Array(mCount)];
+  let hintS: number | undefined;
+  const nearRoad = (x: number, z: number): boolean => {
+    if (!track) return false;
+    const p = track.projectWorldToTrack(x, z, hintS);
+    hintS = p.s;
+    return Math.abs(p.lateralOffset) - p.sample.width / 2 < PIT_EDGE_ROAD_CLEAR_M;
+  };
+  let edgeCount = 0;
+  // Seams past the pit ground's edge: slice, then the offsets and heights of the ground either side (m)
+  const seams: number[] = [];
+  for (let k = 0; k < mCount; k++) {
+    for (let side = 0; side < 2; side++) {
+      const sign = side === 0 ? -1 : 1;
+      const reach = side === 0 ? reachL[k] : reachR[k];
+      const outerCol = side === 0 ? 0 : cols - 1;
+      const refY = Math.min(centerY[k], gridH[k * cols + outerCol]);
+      let lastO = reach;
+      let lastY = gridH[k * cols + outerCol];
+      let voidFrom = NaN;
+      let found = false;
+      for (let o = reach + PIT_EDGE_STEP_M; o <= reach + PIT_EDGE_SEARCH_M + 1e-6; o += PIT_EDGE_STEP_M) {
+        const x = cx[k] + rx[k] * o * sign;
+        const z = cz[k] + rz[k] * o * sign;
+        const grounded = ground.query(x, z, refY + PIT_EDGE_PROBE_UP_M, hit) && hit.height >= refY - PIT_VOID_DROP_M;
+        if (grounded) {
+          // A seam (a gap narrower than a drop-off, ground again past it) is bridged: a wheel could drop into it
+          if (!Number.isNaN(voidFrom)) seams.push(k, sign * lastO, lastY, sign * o, hit.height);
+          voidFrom = NaN;
+          lastO = o;
+          lastY = hit.height;
+          continue;
+        }
+        if (Number.isNaN(voidFrom)) voidFrom = o;
+        if (o - voidFrom >= PIT_EDGE_MIN_VOID_M - 1e-6) {
+          found = true;
+          break;
+        }
+      }
+      if (!found) continue;
+      const wx = cx[k] + rx[k] * lastO * sign;
+      const wz = cz[k] + rz[k] * lastO * sign;
+      if (nearRoad(wx, wz)) continue;
+      wallOff[side][k] = lastO * sign;
+      wallY[side][k] = lastY;
+      edgeCount++;
+    }
+  }
+  // Each seam: a strip across it, `PIT_EDGE_WALL_HALF_M` either way along the lane, from the ground on one side to the
+  // other's height, 2 cm under both
+  for (let i = 0; i < seams.length; i += 5) {
+    const k = seams[i];
+    const o0 = seams[i + 1];
+    const y0 = seams[i + 2] - 0.02;
+    const o1 = seams[i + 3];
+    const y1 = seams[i + 4] - 0.02;
+    const tx = rz[k];
+    const tz = -rx[k];
+    const h = PIT_EDGE_WALL_HALF_M;
+    const ax = cx[k] + rx[k] * o0;
+    const az = cz[k] + rz[k] * o0;
+    const bx = cx[k] + rx[k] * o1;
+    const bz = cz[k] + rz[k] * o1;
+    // Two triangles, wound so their normals point up whichever side of the lane the seam is on
+    const quad = [ax - tx * h, y0, az - tz * h, bx - tx * h, y1, bz - tz * h, bx + tx * h, y1, bz + tz * h, ax + tx * h, y0, az + tz * h];
+    const up = (quad[3] - quad[0]) * (quad[8] - quad[2]) - (quad[5] - quad[2]) * (quad[6] - quad[0]) < 0;
+    const [p0, p1, p2, p3] = up ? [0, 1, 2, 3] : [0, 3, 2, 1];
+    const v = (j: number) => [quad[j * 3], quad[j * 3 + 1], quad[j * 3 + 2]];
+    bridgePos.push(...v(p0), ...v(p1), ...v(p2), ...v(p0), ...v(p2), ...v(p3));
+  }
+  let bridge: THREE.Mesh | null = null;
+  if (bridgePos.length) {
+    const geom = new THREE.BufferGeometry();
+    geom.setAttribute('position', new THREE.Float32BufferAttribute(bridgePos, 3));
+    bridge = new THREE.Mesh(geom);
+    bridge.name = 'Track_Surface_Pitlane_Bridge';
+    bridge.visible = false;
+    bridge.userData = { surface: 'pitlane' };
+  }
+
+  let edges: THREE.Mesh | null = null;
+  if (edgeCount > 0) {
+    const pos: number[] = [];
+    const quad = (ax: number, az: number, ay: number, bx: number, bz: number, by: number) => {
+      const lo = Math.min(ay, by) - PIT_EDGE_WALL_DOWN_M;
+      const hi = Math.max(ay, by) + PIT_EDGE_WALL_UP_M;
+      pos.push(ax, lo, az, bx, lo, bz, bx, hi, bz);
+      pos.push(ax, lo, az, bx, hi, bz, ax, hi, az);
+    };
+    for (let side = 0; side < 2; side++) {
+      const offs = wallOff[side];
+      const ys = wallY[side];
+      for (let k = 0; k < mCount; k++) {
+        const o = offs[k];
+        if (Number.isNaN(o)) continue;
+        const x = cx[k] + rx[k] * o;
+        const z = cz[k] + rz[k] * o;
+        // Along the lane at this slice (its tangent is the right normal turned back: (rz, -rx))
+        const tx = rz[k];
+        const tz = -rx[k];
+        quad(x - tx * PIT_EDGE_WALL_HALF_M, z - tz * PIT_EDGE_WALL_HALF_M, ys[k], x + tx * PIT_EDGE_WALL_HALF_M, z + tz * PIT_EDGE_WALL_HALF_M, ys[k]);
+        // Joined to the next slice's piece, so a step in the edge leaves no gap
+        if (k + 1 < mCount && !Number.isNaN(offs[k + 1]) && Math.abs(offs[k + 1] - o) > 0.5) {
+          quad(x, z, ys[k], cx[k + 1] + rx[k + 1] * offs[k + 1], cz[k + 1] + rz[k + 1] * offs[k + 1], ys[k + 1]);
+        }
+      }
+    }
+    const geom = new THREE.BufferGeometry();
+    geom.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    edges = new THREE.Mesh(geom);
+    edges.name = 'Track_Collider_Wall_PitEdge';
+    edges.visible = false;
+    edges.userData = { collider: 'wall' };
+  }
+  return { bridge, edges };
 }
 
 /**
@@ -263,8 +426,10 @@ export function trackColliders(root: THREE.Object3D): TrackColliders {
           prepare: (r) => applyDrawnSurfaceRules(r, track, mesh?.roadMaterials, undefined, getActiveSurfaceTable()),
         })
       : null;
+    let pitEdges: THREE.Mesh | null = null;
     if (ground && track.pitLane) {
-      const bridge = buildPitLaneGapBridge(ground, track.pitLane);
+      const { bridge, edges } = buildPitLaneGround(ground, track.pitLane, track);
+      pitEdges = edges;
       if (bridge) {
         root.add(bridge);
         ground = TrackColliderQuery.fromTrackRoot(root, getActiveSurfaceTable(), {
@@ -275,11 +440,10 @@ export function trackColliders(root: THREE.Object3D): TrackColliders {
         root.remove(bridge);
       }
     }
-    colliders = {
-      ground,
-      walls: TrackWallQuery.fromTrackRoot(root, mesh?.barrierMeshes, roadFacing, pitLaneWallExcluder(track.pitLane)),
-      conformSurfaces,
-    };
+    if (pitEdges) root.add(pitEdges);
+    const walls = TrackWallQuery.fromTrackRoot(root, mesh?.barrierMeshes, roadFacing, pitLaneWallExcluder(track.pitLane));
+    if (pitEdges) root.remove(pitEdges);
+    colliders = { ground, walls, conformSurfaces };
     cache.set(root, colliders);
   }
   return colliders;
