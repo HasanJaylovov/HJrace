@@ -272,6 +272,9 @@ for (const id of ids) {
         const pt = lane.pointAt(m);
         for (const across of [-0.8, 0, 0.8]) {
           const x = pt.x - pt.tz * across, z = pt.z + pt.tx * across;
+          // Within reach of the lap's road (where the lane merges with it) the ground is the lap's
+          const lap = track.projectWorldToTrack(x, z);
+          if (Math.abs(lap.lateralOffset) - lap.sample.width / 2 < 3) continue;
           if (!ground.query(x, z, pt.y + 3, hit)) continue;
           samples++;
           // The lap's own road beside a lane with no wall between (Le Mans) is driven on as it is
