@@ -105,10 +105,22 @@ import { clampFov, codeFromName, confirmDriverProfileName, DEFAULT_PLAYER_SETTIN
 import { signalBoardLap } from "@/components/hud/BoardWidget";
 import type { AeroSetupPreset, AssistPreset, CameraMode, LiveTunerPatch, LiveryConfig, PitStrategyState, TireCompound, TyreSetup, VehicleModelId } from "@/types/f1";
 import { aiFieldOf, autoCompoundFor, DEFAULT_AERO_PRESET, DriveSession, idleDriveSnapshot, mpRaceOf, WebGLUnavailableError, type AppPhase, type SessionRace } from "@/lib/drive-session";
-import { prepareWebGPURenderer, requestedRenderer, type PreparedRenderer } from "@/lib/render/webgpu-renderer";
+import { prepareWebGPURenderer, rendererFor, rendererOverride, type PreparedRenderer, type RendererRequest } from "@/lib/render/webgpu-renderer";
+import { probeWebGPU } from "@/lib/render/webgpu-support";
+import { mobileClassGpu } from "@/lib/vr/headset";
+import { ToastRegion, useToasts } from "@/components/ui/Toast";
 import { GpuLostNotice } from "@/components/menu/GpuLostNotice";
 import { NowPlayingToast } from "@/components/hud/NowPlayingToast";
-import { browserStore, lostRecently, probeRenderer, settleLoss } from "@/lib/render/gpu-health";
+import {
+  browserStore,
+  clearWebGPUFailure,
+  lostRecently,
+  probeRenderer,
+  readWebGPUFailure,
+  recordWebGPUFailure,
+  settleLoss,
+  takeWebGPUFailureNotice,
+} from "@/lib/render/gpu-health";
 import { startAiRace, type RaceSetup } from "@/lib/sim/race-setup";
 import type { PodiumUi } from "@/lib/render/podium-shot";
 import { idleShowUi } from "@/lib/render/pre-race-show";
@@ -1795,15 +1807,85 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     },
     [onRestart]
   );
+  // A lost WebGPU device outside the car needs no notice: the session rebuilds on WebGL High by itself (below)
+  const webgpuLossInMenus = Boolean(gpuLost?.webgpu && phase !== "driving" && !rendererOverride());
   const gpuNoticeKind = webglRefused
     ? lostRecently()
       ? "blocked"
       : "unavailable"
-    : gpuLost
+    : gpuLost && !webgpuLossInMenus
       ? gpuLost.hidden
         ? "background"
         : "lost"
       : null;
+
+  /**
+   * The renderer the session runs on. WebGL for everyone, as before; WebGPU for the Ultra preset (beta) on a desktop,
+   * unless WebGPU failed there lately; `?renderer=` overrides both for testing. The first choice comes from the save
+   * itself (the state still holds the prerendered defaults at mount), so an Ultra player's page builds one session,
+   * not a WebGL one and then a WebGPU one.
+   */
+  const rendererWanted = (quality: string): RendererRequest =>
+    rendererFor(quality, {
+      override: rendererOverride(),
+      touch: mobileClassGpu(),
+      webgpuFailedRecently: readWebGPUFailure(browserStore(), Date.now()) !== null,
+    });
+  const [rendererChoice, setRendererChoice] = useState<RendererRequest>(() =>
+    typeof window === "undefined" ? "webgl" : rendererWanted(loadPlayerSettings().graphics.quality)
+  );
+  /** A switch to or from Ultra waiting for the player to leave the car or the online room */
+  const [rendererSwapPending, setRendererSwapPending] = useState(false);
+  /** Ultra can be offered: a desktop browser with a WebGPU adapter (asked once) whose WebGPU hasn't failed lately */
+  const [webgpuAdapter, setWebgpuAdapter] = useState(false);
+  useEffect(() => {
+    let live = true;
+    void probeWebGPU().then((ok) => {
+      if (live) setWebgpuAdapter(ok);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
+  const quality = settings.graphics.quality;
+  // Picking Ultra by hand (from another preset, not the save being read) tries WebGPU again after a failure
+  const pickedQualityRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!settingsHydrated) return;
+    const before = pickedQualityRef.current;
+    pickedQualityRef.current = quality;
+    if (before !== null && before !== "ultra" && quality === "ultra") clearWebGPUFailure(browserStore());
+  }, [settingsHydrated, quality]);
+  const ultraAvailable = webgpuAdapter && (quality === "ultra" || readWebGPUFailure(browserStore(), Date.now()) === null);
+  // Moving to or from Ultra swaps the renderer: the session is built again on the other one, in place, so the player
+  // stays where they are in the menus. A car on track (or an online room) keeps its session until the player leaves
+  // it, as the race would be lost with it; the Quality row says so meanwhile. A WebGPU device lost outside the car
+  // rebuilds on WebGL at once (the loss is remembered, so the wanted renderer is WebGL now).
+  useEffect(() => {
+    if (!settingsHydrated) return;
+    const want = rendererWanted(quality);
+    if (want === rendererChoice) {
+      setRendererSwapPending(false);
+      return;
+    }
+    if (phase === "driving" || phase === "loading" || lobby) {
+      setRendererSwapPending(true);
+      return;
+    }
+    setRendererSwapPending(false);
+    console.info(`[gpu] renderer swap: ${rendererChoice} -> ${want} (graphics ${quality})`);
+    setRendererChoice(want);
+    // rendererWanted reads the address and the failure memory: the effect follows the choices that move them
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [settingsHydrated, quality, phase, lobby, rendererChoice, gpuLost]);
+
+  // Ultra fell back to WebGL (WebGPU wouldn't start, or its device was lost): told once per failure, once the circuit
+  // is on screen so the loading screen doesn't hide it
+  const { toasts: gpuToasts, show: showGpuToast } = useToasts(8000);
+  useEffect(() => {
+    if (!session || !assetsReady || loadingVisible) return;
+    if (takeWebGPUFailureNotice(browserStore(), Date.now())) showGpuToast(tx("webgpuFallback"), { tone: "warn" });
+  }, [session, assetsReady, loadingVisible, showGpuToast, tx]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -1836,16 +1918,22 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       }
       setSession(session);
     };
-    // WebGL (everyone): made at once, as before. `?renderer=webgpu`: the WebGPU renderer is made and initialised first
-    // (it can't be made synchronously), and the session starts on it, or on WebGL if it can't be had
-    const request = requestedRenderer();
+    // WebGL (everyone): made at once, as before. WebGPU (Ultra, `?renderer=webgpu`): the WebGPU renderer is made and
+    // initialised first (it can't be made synchronously), and the session starts on it. When it can't be had, an
+    // Ultra session falls back to WebGL High through the choice (the failure is remembered, so Ultra isn't tried at
+    // every load, and the player is told once); a `?renderer=` test starts on WebGL at once, as before.
+    const request = rendererChoice;
     if (request === "webgl") start(null);
     else
       void prepareWebGPURenderer(request, {
         reversedDepthBuffer: new URLSearchParams(window.location.search).get("depth") !== "standard",
       }).then((prepared) => {
         if (cancelled) prepared?.renderer.dispose();
-        else start(prepared);
+        else if (prepared || rendererOverride()) start(prepared);
+        else {
+          recordWebGPUFailure(browserStore(), Date.now(), "init");
+          setRendererChoice("webgl");
+        }
       });
     return () => {
       cancelled = true;
@@ -1854,7 +1942,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       session = null;
       setSession(null);
     };
-  }, [track, getTrackEnv, handleToggleRacingLine, onRunReset]);
+  }, [track, getTrackEnv, handleToggleRacingLine, onRunReset, rendererChoice]);
 
   // Saved settings and the first-run flag are read after mount (the page is prerendered without storage); the
   // session takes the settings on through applySettings, whether it exists yet or not
@@ -2559,7 +2647,8 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       settings,
       onChangeSettings: handleChangeSettings,
       onRenameDriver: renameFromSettings,
-      vrSupported,
+      // VR stays on WebGL: a session on WebGPU (Ultra) offers none
+      vrSupported: vrSupported && !session?.onWebGPU,
       vrActive: vrState === "on",
       onEnterVr: () => session?.enterVr(),
       onOpenSeatPanel: phase === "driving" ? () => session?.openSeatPanel() : undefined,
@@ -2623,8 +2712,11 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     vehicleLabel,
     carFovDeg: carCockpitFov,
     vrSupported,
+    vrNeedsWebGL: Boolean(session?.onWebGPU),
     vrActive: vrState === "on",
     onEnterVr: () => session?.enterVr(),
+    ultraAvailable,
+    rendererSwapPending,
     autoQualityLowered,
     onRenameDriver: renameFromSettings,
     onOpenSeatPanel:
@@ -3014,6 +3106,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       ) : null}
 
       <NowPlayingToast nowPlaying={nowPlaying} />
+      <ToastRegion toasts={gpuToasts} />
 
       {mpCarNotice ? (
         <div

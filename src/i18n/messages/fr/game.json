@@ -897,7 +897,8 @@
     "backToCareer": "Retour à la carrière",
     "restartMulligan": "{count, plural, one {Coûte un mulligan : # restant} other {Coûte un mulligan : # restants}}",
     "carAutoSwitched": "Passé à {car} : salon verrouillé sur {rule}",
-    "carBlockedByLobby": "Voiture verrouillée sur {rule} dans ce salon"
+    "carBlockedByLobby": "Voiture verrouillée sur {rule} dans ce salon",
+    "webgpuFallback": "Ultra n'a pas pu démarrer WebGPU ici : Élevée est utilisé pour l'instant"
   },
   "telemetryHud": {
     "menu": "Menu",

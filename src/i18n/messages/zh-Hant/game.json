@@ -897,7 +897,8 @@
     "backToCareer": "返回生涯模式",
     "restartMulligan": "{count, plural, other {將使用一次重賽機會：剩 # 次}}",
     "carAutoSwitched": "已切換至 {car}：大廳已鎖定為 {rule}",
-    "carBlockedByLobby": "在此大廳期間車輛已鎖定為 {rule}"
+    "carBlockedByLobby": "在此大廳期間車輛已鎖定為 {rule}",
+    "webgpuFallback": "極致無法在此啟動 WebGPU，暫時改用高畫質"
   },
   "telemetryHud": {
     "menu": "選單",

@@ -145,7 +145,16 @@ import { compileBusy, compileIdle, precompile } from "@/lib/render/compile-queue
 import { createBarePostFx } from "@/lib/render/bare-post";
 import { makeWetLamp, pickWetRoadLamps, WET_LAMPS_BY_QUALITY, type WetLamp } from "@/lib/render/wet-road-lamps";
 import { StartupMonitor } from "@/lib/render/startup-monitor";
-import { browserStore, classifyRenderer, noteRenderer, readLossMemory, recordContextLoss, rendererName, safeStartPlan } from "@/lib/render/gpu-health";
+import {
+  browserStore,
+  classifyRenderer,
+  noteRenderer,
+  readLossMemory,
+  recordContextLoss,
+  recordWebGPUFailure,
+  rendererName,
+  safeStartPlan,
+} from "@/lib/render/gpu-health";
 import { partsByNewKeys, slicesByBytes, textureBytes } from "@/lib/render/gpu-pace";
 import { createGpuLayer } from "@/lib/render/gpu-layer";
 import { SessionPerfMonitor, type PerfPhase } from "@/lib/render/session-perf";
@@ -435,6 +444,8 @@ export interface DriveSnapshot {
 export interface GpuLoss {
   hidden: boolean;
   phase: AppPhase;
+  /** The WebGPU device went (Ultra): the page starts again on WebGL High instead of offering the WebGL notice */
+  webgpu?: boolean;
 }
 
 /** The snapshot before the drive exists: a throwaway LC26's numbers, as the menus need something to show */
@@ -727,7 +738,13 @@ export class DriveSession {
    * menus are page elements on top of it). Null with no frame drawn within 1.5 s (a lost GPU context, a headset).
    */
   readonly captureFrame: (maxWidth?: number) => Promise<Blob | null>;
-  /** Asks the headset for a VR session (one request at a time) */
+  /**
+   * The session draws on three's WebGPU renderer (Ultra, or `?renderer=webgpu`). VR stays on WebGL: such a session
+   * offers no VR (the page says why), rather than rebuilding itself on WebGL first, which would outlast the click the
+   * headset's request needs.
+   */
+  readonly onWebGPU: boolean;
+  /** Asks the headset for a VR session (one request at a time; none on WebGPU) */
   readonly enterVr: () => void;
   /** Ends the headset session (the page's pause menu takes over) */
   readonly exitVr: () => void;
@@ -986,6 +1003,7 @@ export class DriveSession {
      * on WebGL) draws High for it. Only the session's own copy changes; the save keeps Ultra.
      */
     const onWebGPU = Boolean(host.prepared);
+    this.onWebGPU = onWebGPU;
     let rawSettings: PlayerSettings | null = null;
     let sessionCopy: PlayerSettings | null = null;
     const forSession = (s: PlayerSettings): PlayerSettings => {
@@ -1612,11 +1630,14 @@ export class DriveSession {
       void renderer.xr.getSession()?.end().catch(() => {});
       // Lost in the background (or heard of just after coming back): the browser reclaimed it, nothing to remember
       const hidden = document.visibilityState === "hidden" || performance.now() - shownAtMs < BACKGROUND_LOSS_GRACE_MS;
-      recordContextLoss(browserStore(), Date.now(), hidden);
-      console.warn(`[gpu] WebGL context lost (${appPhaseNow}${hidden ? ", page hidden" : ""}): the drive is paused`);
+      // A lost WebGPU device says nothing of WebGL: it is remembered on its own, and Ultra is not tried again for a
+      // while (gpu-health.ts); the WebGL loss memory (gentle start, Low) is left alone
+      if (prepared) recordWebGPUFailure(browserStore(), Date.now(), "lost");
+      else recordContextLoss(browserStore(), Date.now(), hidden);
+      console.warn(`[gpu] ${prepared ? "WebGPU device" : "WebGL context"} lost (${appPhaseNow}${hidden ? ", page hidden" : ""}): the drive is paused`);
       releaseHeldKeys();
       this.silenceFeedback();
-      this.publish({ gpuLost: { hidden, phase: appPhaseNow } });
+      this.publish({ gpuLost: { hidden, phase: appPhaseNow, ...(prepared ? { webgpu: true } : {}) } });
     };
     const onContextRestored = () => {
       if (!disposed) console.info("[gpu] WebGL context restored; the circuit loads again on a new one when the player asks");
@@ -2342,6 +2363,10 @@ export class DriveSession {
     this.enterVr = () => {
       // One request at a time: a second click while the headset is being asked does nothing
       if (disposed || this.snapshot.vr !== "off" || vr.busy) return;
+      if (onWebGPU) {
+        console.warn("[vr] VR runs on WebGL: choose High or lower to enter VR");
+        return;
+      }
       setVrState("requesting");
       void vr.enter(settings.graphics.renderScale).then((failed) => {
         if (failed && !vr.presenting && !disposed) setVrState("off");

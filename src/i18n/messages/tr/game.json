@@ -897,7 +897,8 @@
     "backToCareer": "Kariyere dön",
     "restartMulligan": "{count, plural, one {Bir tekrar hakkı kullanılır: # kaldı} other {Bir tekrar hakkı kullanılır: # kaldı}}",
     "carAutoSwitched": "Araç değişti: {car}. Lobi kilidi: {rule}",
-    "carBlockedByLobby": "Bu lobide araç kilitli: {rule}"
+    "carBlockedByLobby": "Bu lobide araç kilitli: {rule}",
+    "webgpuFallback": "Ultra burada WebGPU'yu başlatamadı, şimdilik Yüksek kullanılıyor"
   },
   "telemetryHud": {
     "menu": "Menü",

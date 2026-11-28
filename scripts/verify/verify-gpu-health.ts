@@ -8,6 +8,12 @@
  *   npx tsx scripts/verify/verify-gpu-health.ts
  */
 import {
+  clearWebGPUFailure,
+  readWebGPUFailure,
+  recordWebGPUFailure,
+  takeWebGPUFailureNotice,
+  WEBGPU_FAIL_KEY,
+  WEBGPU_FAIL_MEMORY_MS,
   classifyRenderer,
   GPU_LOSS_KEY,
   GPU_NAME_KEY,
@@ -309,6 +315,26 @@ async function fenceChecks(): Promise<void> {
   const hiddenPage = fakeGl(Infinity);
   await gpuFinished(hiddenPage.gl, 4000, () => true);
   check("no wait in a hidden page (its timers run once a second)", hiddenPage.polls() === 0);
+}
+
+// WebGPU failures (Ultra): remembered for a while, told once, apart from the WebGL losses, forgotten on a new pick
+{
+  const store = new MapStore();
+  check("no WebGPU failure remembered at first", readWebGPUFailure(store, T0) === null);
+  recordWebGPUFailure(store, T0, "init");
+  check("a WebGPU failure is remembered", readWebGPUFailure(store, T0 + 1000)?.kind === "init");
+  check("it leaves the WebGL loss memory alone", store.map.get(GPU_LOSS_KEY) === undefined && readLossMemory(store, T0 + 1000) === null);
+  check("its notice shows once", takeWebGPUFailureNotice(store, T0 + 1000) && !takeWebGPUFailureNotice(store, T0 + 2000));
+  check("still remembered after the notice", readWebGPUFailure(store, T0 + 3000)?.told === true);
+  check("forgotten after the memory runs out", readWebGPUFailure(store, T0 + WEBGPU_FAIL_MEMORY_MS + 1) === null);
+  recordWebGPUFailure(store, T0 + 5000, "lost");
+  check("a new failure is told again", readWebGPUFailure(store, T0 + 5000)?.kind === "lost" && takeWebGPUFailureNotice(store, T0 + 6000));
+  clearWebGPUFailure(store);
+  check("picking Ultra again forgets it", readWebGPUFailure(store, T0 + 7000) === null && !store.map.has(WEBGPU_FAIL_KEY));
+  store.map.set(WEBGPU_FAIL_KEY, "{not json");
+  check("a damaged record reads as none", readWebGPUFailure(store, T0) === null);
+  recordWebGPUFailure(brokenStore, T0, "init");
+  check("blocked storage: no memory, no throw", readWebGPUFailure(brokenStore, T0) === null && !takeWebGPUFailureNotice(brokenStore, T0));
 }
 
 // The fence wait runs on timers
