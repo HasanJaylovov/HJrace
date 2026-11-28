@@ -29,11 +29,12 @@ import { mobileClassGpu } from "@/lib/vr/headset";
  *
  * `?ktx2=off` loads the WebP files; `?ktx2=on` loads KTX2 the phones' way on any device with ETC2 or ASTC (a desktop,
  * for testing); `?ktx2=etc` or `astc` does that with one format only. `?ktx2=bc` takes the desktops' way on any
- * device; `?ktx2=bc7` does that with BC7 for every texture (twice BC1's memory). `?ktx2res=2k|4k` picks the desktop
+ * device; `?ktx2=bc7` does that with BC7 for every texture (twice BC1's memory); `?ktx2=bc-only` without ETC2/ASTC
+ * (a Windows or Linux desktop's set, to test on a Mac). `?ktx2res=2k|4k` picks the desktop
  * texture set whatever the graphics preset (ktx2HiresWanted).
  */
 
-type Ktx2Mode = "auto" | "on" | "off" | "etc" | "astc" | "bc" | "bc7";
+type Ktx2Mode = "auto" | "on" | "off" | "etc" | "astc" | "bc" | "bc7" | "bc-only";
 
 let renderer: THREE.WebGLRenderer | null = null;
 /** The session's preset asks for the 4K desktop textures (High, Ultra) */
@@ -80,12 +81,12 @@ export function setKtx2Renderer(next: THREE.WebGLRenderer | null, hires = false)
 function ktx2Mode(): Ktx2Mode {
   if (typeof window === "undefined") return "off";
   const value = new URLSearchParams(window.location.search).get("ktx2");
-  return value === "off" || value === "on" || value === "etc" || value === "astc" || value === "bc" || value === "bc7" ? value : "auto";
+  return value === "off" || value === "on" || value === "etc" || value === "astc" || value === "bc" || value === "bc7" || value === "bc-only" ? value : "auto";
 }
 
 /** Whether this page takes the desktops' way (BC) rather than the phones' (ETC2 / ASTC) */
 function desktopWay(mode: Ktx2Mode): boolean {
-  return mode === "bc" || mode === "bc7" || (mode === "auto" && !mobileClassGpu());
+  return mode === "bc" || mode === "bc7" || mode === "bc-only" || (mode === "auto" && !mobileClassGpu());
 }
 
 /**
@@ -197,8 +198,11 @@ function phoneLoader(mode: Ktx2Mode): KTX2Loader | null {
 /** The desktops' loader, or null without BC (such a desktop loads WebP) */
 function desktopLoader(mode: Ktx2Mode): KTX2Loader | null {
   const device = new KTX2Loader().detectSupport(renderer!).workerConfig;
-  if (!device.dxtSupported && !device.bptcSupported) return null;
   const webgpu = (renderer as unknown as { isWebGPURenderer?: boolean }).isWebGPURenderer === true;
+  // three uploads an sRGB colour texture in S3TC only through this extension (else no format at all, nothing to see)
+  if (!webgpu && !renderer!.extensions.has("WEBGL_compressed_texture_s3tc_srgb")) device.dxtSupported = false;
+  if (mode === "bc-only") device.etc2Supported = device.astcSupported = false;
+  if (!device.dxtSupported && !device.bptcSupported) return null;
   const next = new DesktopKtx2Loader({ ...device }, mode === "bc7", webgpu).setTranscoderPath(withBasePath("/basis/"));
   next.workerConfig = { ...device };
   return next;
