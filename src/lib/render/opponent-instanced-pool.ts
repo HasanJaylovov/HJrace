@@ -16,8 +16,8 @@ import { LiverySheet } from "./livery-sheet";
  * instanced draw. Eleven cars of one model cost about what one did.
  *
  * What differs per car rides along per instance:
- * - aLcGrime / aLcGrimePlane: the car's dirt and its ground plane (car-surface.ts), and the part's scale for the dirt's
- *   noise (aLcGrime.y)
+ * - aLcGrime / aLcGrimePlane: the car's dirt, wetness and speed share and its ground plane (car-surface.ts), and the
+ *   part's scale for the dirt's noise (aLcGrime.y)
  * - aLcLamp: the circuit lamps' light at the car (car-lamp-light.ts)
  * - aLcEmissive: a disc's glow or a lamp lens's light, from the car's own copy of the material (`emissive` copies)
  * - instanceColor: a rim's livery tint (`color` copies)
@@ -57,8 +57,10 @@ interface CarParts {
   /** A painted part's livery tile (4), switch, carbon, specular (3 of 4) and finish (roughness, metalness, coat, coat roughness) */
   extras: Float32Array;
   count: number;
-  /** The car's values this frame */
+  /** The car's values this frame: dirt, wetness, speed share (car-surface.ts) */
   grime: number;
+  wet: number;
+  speed: number;
   plane: THREE.Vector4;
   lamp: THREE.Color;
   lit: boolean;
@@ -98,7 +100,7 @@ function seen(center: THREE.Vector3, radius: number, far: number): boolean {
 /**
  * Each instance's own values, interleaved in one buffer (one upload a render), packed so they reach the fragment stage
  * in few varyings (WebGPU allows 16 in all):
- *  0-3  aLcGrime: x dirt, y the part's scale
+ *  0-3  aLcGrime: x dirt, y the part's scale, z wetness, w speed share
  *  4-7  aLcGrimePlane: the car's ground plane
  *  8-10 aLcLamp: the lamps' light at the car; 11 (aLcPoolSc): a painted part's specular and carbon, packed (packPair)
  *  12-14 aLcEmissive: a disc's or lens's emissive; or 12-15 aLcLivTile: a painted part's livery tile (zero: no livery)
@@ -216,8 +218,8 @@ class Bucket {
     const o = i * this.stride;
     d[o] = car.grime;
     d[o + 1] = Math.sqrt(e[off] * e[off] + e[off + 1] * e[off + 1] + e[off + 2] * e[off + 2]);
-    d[o + 2] = 0;
-    d[o + 3] = 0;
+    d[o + 2] = car.wet;
+    d[o + 3] = car.speed;
     const pl = car.plane;
     d[o + 4] = pl.x;
     d[o + 5] = pl.y;
@@ -442,6 +444,8 @@ export class OpponentCarPool {
     const parts = this.partsOf(root, nowMs);
     parts.count = 0;
     parts.grime = car.grime ? car.grime.x : 0;
+    parts.wet = car.grime ? car.grime.z : 0;
+    parts.speed = car.grime ? car.grime.w : 0;
     parts.plane.copy(car.plane);
     parts.lit = car.lamp !== null;
     if (car.lamp) parts.lamp.copy(car.lamp);
@@ -567,6 +571,8 @@ export class OpponentCarPool {
         extras: new Float32Array(64 * EXTRA),
         count: 0,
         grime: 0,
+        wet: 0,
+        speed: 0,
         plane: new THREE.Vector4(0, 1, 0, 0),
         lamp: new THREE.Color(),
         lit: false,
