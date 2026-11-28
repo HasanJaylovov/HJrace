@@ -43,7 +43,7 @@ import { perturbNormal, rainSplash, valueNoise, type F, type V2, type V3 } from 
 
 /*
  * The flat scenery's detail (scenery-detail.ts, "scenery-detail-v1") on WebGPU: world-noise weathering on roofs and
- * buildings, leaf clumps and bark on the trees, dirt on paint, and the lake's wind waves, rain rings and sun glitter.
+ * buildings, leaf clumps and bark on the trees, and the lake's wind waves, rain rings and sun glitter.
  * One graph per kind (the GLSL defines), the shared `{ value }` objects read as references.
  */
 
@@ -117,10 +117,7 @@ registerNodePatch("scenery-detail", (material, ...args) => {
           col.mulAssign(mix(0.7, 1.0, smoothstep(0.0, 8.0, P.y.sub(baseY))));
         }
       } else if (kind === "PAINT") {
-        If(detail.greaterThan(0.0), () => {
-          const dirt = valueNoise(P.xz.div(1.3)).mul(0.6).add(valueNoise(P.xz.div(0.35)).mul(0.4));
-          col.mulAssign(float(1.0).sub(detail.mul(0.12).mul(smoothstep(-0.2, 0.8, dirt))));
-        });
+        // The paint's wear and grain come from the scanned kerb detail (surface-detail.ts)
         // Wet paint darkens like the asphalt around it
         col.mulAssign(float(1.0).sub(f(a.wet.uWetness).mul(0.22)));
       } else if (water) {

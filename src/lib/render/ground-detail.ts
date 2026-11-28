@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { applyNodePatch } from "./node-patches";
 import { patchShader } from "./shader-patch";
-import { applySurfaceDetail, SURFACE_DETAIL_GLSL } from "./surface-detail";
+import { applySurfaceDetail, SURFACE_DETAIL_GLSL, surfaceQuality } from "./surface-detail";
 
 /**
  * Close-range detail on the converted circuits' ground (scripts/tracks/port_ac_track.py). The mods paint their ground
@@ -48,6 +48,8 @@ export function applyGroundDetail(mat: THREE.Material): void {
     groundDetailTile: { value: extras.tileM },
     groundDetailMean: { value: new THREE.Vector3(...extras.mean.map((c) => Math.max(c, 0.02))) },
     groundDetailStrength: { value: STRENGTH },
+    // Low keeps the plain single tap
+    groundDetailQuality: surfaceQuality,
   };
   std.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
@@ -58,7 +60,7 @@ export function applyGroundDetail(mat: THREE.Material): void {
     shader.fragmentShader = patchShader(shader.fragmentShader, [
       [
         "#include <common>",
-        "#include <common>\nvarying vec3 vGroundWorld;\nuniform sampler2D groundDetailMap;\nuniform float groundDetailTile;\nuniform vec3 groundDetailMean;\nuniform float groundDetailStrength;\n" + SURFACE_DETAIL_GLSL,
+        "#include <common>\nvarying vec3 vGroundWorld;\nuniform sampler2D groundDetailMap;\nuniform float groundDetailTile;\nuniform vec3 groundDetailMean;\nuniform float groundDetailStrength;\nuniform float groundDetailQuality;\n" + SURFACE_DETAIL_GLSL,
       ],
       [
         "#include <map_fragment>",
@@ -69,14 +71,20 @@ export function applyGroundDetail(mat: THREE.Material): void {
 	{
 		float gdFade = 1.0 - smoothstep( ${FADE_NEAR_M.toFixed(1)}, ${FADE_FAR_M.toFixed(1)}, length( vGroundWorld - cameraPosition ) );
 		if ( gdFade > 0.0 ) {
-			// The close repeat, stochastically tiled: two cells' taps as deviations from the mean colour
-			vec2 gdCell = lcSdCell( gdUv );
-			mat2 gdRa = lcSdTurn( gdCell.x );
-			mat2 gdRb = lcSdTurn( gdCell.x + 1.0 );
-			vec3 gdA = textureGrad( groundDetailMap, gdRa * gdUv + lcSdHash2( vec2( gdCell.x, 3.7 ) ) * 8.0, gdRa * gdDx, gdRa * gdDy ).rgb / groundDetailMean - 1.0;
-			vec3 gdB = textureGrad( groundDetailMap, gdRb * gdUv + lcSdHash2( vec2( gdCell.x + 1.0, 3.7 ) ) * 8.0, gdRb * gdDx, gdRb * gdDy ).rgb / groundDetailMean - 1.0;
-			float gdW = gdCell.y;
-			vec3 gdNear = groundDetailMean * ( 1.0 + mix( gdA, gdB, gdW ) * inversesqrt( ( 1.0 - gdW ) * ( 1.0 - gdW ) + gdW * gdW ) );
+			vec3 gdNear;
+			if ( groundDetailQuality > 0.5 ) {
+				// The close repeat, stochastically tiled: two cells' taps as deviations from the mean colour
+				vec2 gdCell = lcSdCell( gdUv );
+				mat2 gdRa = lcSdTurn( gdCell.x );
+				mat2 gdRb = lcSdTurn( gdCell.x + 1.0 );
+				vec3 gdA = textureGrad( groundDetailMap, gdRa * gdUv + lcSdHash2( vec2( gdCell.x, 3.7 ) ) * 8.0, gdRa * gdDx, gdRa * gdDy ).rgb / groundDetailMean - 1.0;
+				vec3 gdB = textureGrad( groundDetailMap, gdRb * gdUv + lcSdHash2( vec2( gdCell.x + 1.0, 3.7 ) ) * 8.0, gdRb * gdDx, gdRb * gdDy ).rgb / groundDetailMean - 1.0;
+				float gdW = gdCell.y;
+				gdNear = groundDetailMean * ( 1.0 + mix( gdA, gdB, gdW ) * inversesqrt( ( 1.0 - gdW ) * ( 1.0 - gdW ) + gdW * gdW ) );
+			} else {
+				// Low: the plain repeat, one tap
+				gdNear = textureGrad( groundDetailMap, gdUv, gdDx, gdDy ).rgb;
+			}
 			vec3 gdFar = texture2D( groundDetailMap, vGroundWorld.xz / ( groundDetailTile * 5.37 ) + 0.31 ).rgb;
 			vec3 gd = clamp( ( gdNear * 0.65 + gdFar * 0.35 ) / groundDetailMean, 0.0, 2.5 );
 			diffuseColor.rgb *= mix( vec3( 1.0 ), gd, groundDetailStrength * gdFade );
@@ -101,6 +109,7 @@ export function applyGroundDetail(mat: THREE.Material): void {
     fadeNearM: FADE_NEAR_M,
     fadeFarM: FADE_FAR_M,
     specular: SPECULAR,
+    quality: surfaceQuality,
   });
   // After the ground's own patch (its WebGPU hooks start afresh)
   applySurfaceDetail(std, "grass");

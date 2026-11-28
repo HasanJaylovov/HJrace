@@ -1,5 +1,6 @@
 import * as THREE from "three/webgpu";
 import {
+  If,
   attribute,
   cameraPosition,
   clamp,
@@ -83,6 +84,8 @@ interface GroundDetailArgs {
   fadeNearM: number;
   fadeFarM: number;
   specular: number;
+  /** surface-detail.ts surfaceQuality: 0 (Low) keeps the plain single tap */
+  quality: Value<number>;
 }
 
 registerNodePatch("ground-detail", (material, ...args) => {
@@ -104,7 +107,15 @@ registerNodePatch("ground-detail", (material, ...args) => {
         texture(m.lcGroundDetailMap as THREE.Texture, uv)
           .grad(dx, dy)
           .onObjectUpdate(({ material: mm }) => (mm as Mat).lcGroundDetailMap as THREE.Texture).rgb as unknown as V3;
-      const near = sdColour(read, gdUv, dFdx(gdUv), dFdy(gdUv), mean);
+      const gdDx = dFdx(gdUv).toVar();
+      const gdDy = dFdy(gdUv).toVar();
+      const near = vec3(0.0).toVar();
+      If((reference("value", "float", a.quality) as unknown as F).greaterThan(0.5), () => {
+        near.assign(sdColour(read, gdUv, gdDx, gdDy, mean));
+      }).Else(() => {
+        // Low: the plain repeat, one tap
+        near.assign(read(gdUv, gdDx, gdDy));
+      });
       const far = ownTexture(m, "lcGroundDetailMap", p.xz.div(tile.mul(5.37)).add(0.31)).rgb;
       const gd = clamp(near.mul(0.65).add(far.mul(0.35)).div(mean), 0.0, 2.5);
       setDiffuseRgb(diffuseColor.rgb.mul(mix(vec3(1.0), gd, fade.mul(a.strength))));
