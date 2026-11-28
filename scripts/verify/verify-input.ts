@@ -1339,7 +1339,8 @@ check('a touch screen starts on Medium graphics until the player picks; a saved 
     assert.equal(defaultGraphicsSettings().quality, 'medium');
     assert.equal(loadPlayerSettings().graphics.quality, 'medium', 'first visit');
     assert.equal(parsePlayerSettings({}).graphics.quality, 'medium', 'a save without graphics');
-    assert.equal(parsePlayerSettings({ graphics: { quality: 'ultra', renderScale: 0.8 } }).graphics.quality, 'medium', 'an unknown preset');
+    assert.equal(parsePlayerSettings({ graphics: { quality: 'epic', renderScale: 0.8 } }).graphics.quality, 'medium', 'an unknown preset');
+    assert.equal(parsePlayerSettings({ graphics: { quality: 'ultra' } }).graphics.quality, 'ultra', 'a saved Ultra is kept');
     assert.equal(parsePlayerSettings({ graphics: { quality: 'high' } }).graphics.quality, 'high', 'a saved High is kept');
     store.set(SETTINGS_STORAGE_KEY, JSON.stringify({ ...DEFAULT_PLAYER_SETTINGS, graphics: { ...DEFAULT_PLAYER_SETTINGS.graphics, quality: 'low' } }));
     assert.equal(loadPlayerSettings().graphics.quality, 'low', 'a saved Low is kept');

@@ -484,6 +484,21 @@ check("Budget: the system's 30 Hz (iOS Low Power Mode) when it holds every page 
   check("Nothing carried: no order either", carriedOrder("high", 1, 31_000) === undefined);
 }
 
+// Ultra (beta): High's plan on WebGPU plus extras, none yet: its ladder is High's, its extras (when any) come first
+{
+  const strip = (p: ReturnType<typeof presetPlan>) => JSON.stringify({ ...p, ultra: undefined });
+  check("Ultra draws High's preset", presetPlan("ultra", 1).quality === "high" && presetPlan("ultra", 1).ultra === true);
+  check("Ultra's plan is High's apart from the Ultra flag", strip(presetPlan("ultra", 0.9)) === strip(presetPlan("high", 0.9)));
+  check("Ultra's ladder is High's while it has no extras", ids("ultra", 1) === ids("high", 1), ids("ultra", 1));
+  check(
+    "Ultra's plans down the ladder match High's",
+    [0, 1, 2, 3, 4, 5].every((l) => strip(planAt("ultra", 1, l)) === strip(planAt("high", 1, l)))
+  );
+  check("Ultra's GPU-bound order is High's", orderForBound("ultra", 1, 0, "gpu").join(",") === orderForBound("high", 1, 0, "gpu").join(","));
+  check("A level carried on High is not carried onto Ultra", (rememberLevel("high", 1, 3, 50_000), carriedLevel("ultra", 1, 51_000) === 0));
+  rememberLevel("high", 1, 0, 52_000);
+}
+
 if (failed) {
   console.error(`\n${failed} check(s) failed`);
   process.exit(1);

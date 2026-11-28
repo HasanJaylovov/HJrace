@@ -324,7 +324,12 @@ export const BOARD_WIDGET_MODES: readonly BoardWidgetMode[] = ["lapEnd", "open",
 
 export type VirtualMirrorMode = "auto" | "always" | "off";
 
-export type GraphicsQuality = "low" | "medium" | "high";
+/**
+ * The graphics preset. "ultra" (beta) is High drawn on the WebGPU renderer, offered only on desktops whose browser has
+ * WebGPU (render/webgpu-support.ts); a session that can't have WebGPU draws High for it. Saves from before Ultra keep
+ * their preset.
+ */
+export type GraphicsQuality = "low" | "medium" | "high" | "ultra";
 
 export interface GraphicsSettings {
   quality: GraphicsQuality;
@@ -938,7 +943,7 @@ function parseGraphics(v: unknown): GraphicsSettings {
   const d = defaultGraphicsSettings();
   if (!isObj(v)) return d;
   return {
-    quality: oneOf(v.quality, ["low", "medium", "high"] as const, d.quality),
+    quality: oneOf(v.quality, ["low", "medium", "high", "ultra"] as const, d.quality),
     renderScale: num(v.renderScale, 0.5, 1.5, d.renderScale),
     driverBody: bool(v.driverBody, d.driverBody),
     // Saves from before these take this device's defaults

@@ -162,6 +162,7 @@ import {
   planAt,
   presetPlan,
   QualityGovernor,
+  renderQuality,
   rememberLevel,
   type GovernorEvent,
   type PlanOptions,
@@ -980,8 +981,23 @@ export class DriveSession {
       this.unlockAudio();
       setSettings((prev) => ({ ...prev, audio: { ...prev.audio, muted: !prev.audio.muted } }));
     };
+    /**
+     * Ultra is High drawn on the WebGPU renderer: a session on WebGL (WebGPU failed or was lost, `?renderer=webgl`, VR
+     * on WebGL) draws High for it. Only the session's own copy changes; the save keeps Ultra.
+     */
+    const onWebGPU = Boolean(host.prepared);
+    let rawSettings: PlayerSettings | null = null;
+    let sessionCopy: PlayerSettings | null = null;
+    const forSession = (s: PlayerSettings): PlayerSettings => {
+      if (onWebGPU || s.graphics.quality !== "ultra") return s;
+      if (s !== rawSettings) {
+        rawSettings = s;
+        sessionCopy = { ...s, graphics: { ...s.graphics, quality: "high" } };
+      }
+      return sessionCopy!;
+    };
     /** The player's preferences (applySettings), and what the frame loop derives from them: the saved ones at first */
-    let settings: PlayerSettings = initialSettings;
+    let settings: PlayerSettings = forSession(initialSettings);
     let raceOverride: RaceOverride | null = null;
     const raceSetupNow = (): RaceSetup => raceOverride?.setup ?? settings.race;
     const aiSkillNow = (): number => raceOverride?.skill ?? settings.aiSkill;
@@ -1819,7 +1835,7 @@ export class DriveSession {
       const modelLamps = lampSpec ? applyCircuitNightLights(root, track, lampSpec) : [];
       const mode = lampSpec?.mode ?? "floodlit";
       venueNight = createVenueNightLighting(root, track, track.nightLighting ?? {}, { mode, modelLamps });
-      venueNight.setQuality(settings.graphics.quality);
+      venueNight.setQuality(renderQuality(settings.graphics.quality));
       venueNight.setNight(nightShareOf(getTrackEnv().weather.sun.elevationDeg));
       scene.add(venueNight.group);
       if (mode === "floodlit") env.setFloodlitNight(venueNight.look);
@@ -2107,13 +2123,15 @@ export class DriveSession {
       const level = g.autoQuality ? governor.level : 0;
       const plan = level > 0 ? planAt(g.quality, g.renderScale, level, opts) : presetPlan(g.quality, g.renderScale, opts);
       applyGraphicsQuality(renderer, postFx, env, plan);
-      venueNight?.setQuality(g.quality);
-      visualFx.setGraphicsQuality(g.quality);
+      // Ultra draws High's look in the effects that have no Ultra of their own (the tables below have an Ultra entry)
+      const drawn = renderQuality(g.quality);
+      venueNight?.setQuality(drawn);
+      visualFx.setGraphicsQuality(drawn);
       rainFx.setQuality(g.quality, plan.renderScale);
-      headlightCones.setQuality(g.quality);
+      headlightCones.setQuality(drawn);
       // Phones keep Low's drop count and water map whatever the preset
       windscreenWater.setQuality(touchGraphics ? "low" : g.quality);
-      reflectionProbe.setQuality(!offscreenBare && plan.reflections && g.quality !== "low" ? g.quality : "off");
+      reflectionProbe.setQuality(!offscreenBare && plan.reflections && drawn !== "low" ? drawn : "off");
       if (!renderer.xr.isPresenting) postFx.setSize(container.clientWidth, container.clientHeight);
       const lowered = level > 0 ? loweredSummary(g.quality, g.renderScale, level, opts) : null;
       if (lowered !== this.snapshot.autoQualityLowered) this.publish({ autoQualityLowered: lowered });
@@ -2148,8 +2166,9 @@ export class DriveSession {
       }
     };
     setDriverBodyShown(settings.graphics.driverBody);
-    this.applySettings = (next) => {
+    this.applySettings = (raw) => {
       const prev = settings;
+      const next = forSession(raw);
       if (disposed || next === prev) return;
       settings = next;
       // From the next hit (switched off, the frame loop repairs the car)

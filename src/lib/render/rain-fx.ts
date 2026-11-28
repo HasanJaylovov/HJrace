@@ -20,6 +20,8 @@ export const RAIN_STREAK_BUDGET: Readonly<Record<GraphicsQuality, number>> = {
   low: 1200,
   medium: 2800,
   high: 4800,
+  // Ultra: High's until its own extras
+  ultra: 4800,
 };
 const MAX_STREAKS = RAIN_STREAK_BUDGET.high;
 /** Box of rain around the camera (m): compact around the visible fade sphere (13 m) so every streak counts */

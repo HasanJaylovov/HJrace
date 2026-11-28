@@ -489,7 +489,7 @@ export function headlightSpotCountFor(
   manualOn = false
 ): HeadlightSpotCount {
   if (!manualOn && !canSessionGetDark(conditions)) return 0;
-  return quality === "high" ? 2 : 1;
+  return quality === "high" || quality === "ultra" ? 2 : 1;
 }
 
 let sharedFlareTexture: THREE.CanvasTexture | null = null;
