@@ -5,6 +5,7 @@ import { DRIVER_HEAD_LAYER, SHADOW_PROXY_LAYER } from "@/lib/render/layers";
 import { setAsphaltQuality } from "@/lib/render/asphalt-sheen";
 import { setSceneryQuality } from "@/lib/render/scenery-detail";
 import { setSceneryDensity } from "@/lib/render/scenery-instances";
+import { setAlphaToCoverage } from "@/lib/render/alpha-coverage";
 import {
   BloomEffect,
   Effect,
@@ -292,6 +293,8 @@ export function applyGraphicsQuality(renderer: THREE.WebGLRenderer, postFx: Post
   const shadowSize = plan.shadows === "half" ? SHADOW_MAP_SIZE / 2 : SHADOW_MAP_SIZE;
   env.sunLight.shadow.mapSize.set(shadowSize, shadowSize);
   postFx.setQuality(quality, plan.msaa, plan.bloom);
+  // Cut-out edges resolve through the MSAA samples where there are some
+  setAlphaToCoverage(POST_LOOK.postSamples(quality, plan.msaa, mobileClassGpu()) > 0);
   const autoSharp = rcasSharpnessForRatio(pixelRatio / nativeDpr);
   const sharpness = plan.sharpen === true ? Math.max(0.4, autoSharp) : plan.sharpen === false ? 0 : autoSharp;
   postFx.setSharpness(sharpness);
