@@ -18,6 +18,8 @@ import {
   GHOST_AFTER_S,
   HazardState,
   PairGuard,
+  PUNT_STRIKER_MS,
+  PUNT_VICTIM_MS,
   RAM_STRIKER_MS,
   RAM_VICTIM_MS,
   SOLID_AFTER_S,
@@ -143,6 +145,23 @@ const LAP = 5000;
   latch.update(body(0, 80), body(8, 50), false, false);
   check('a ram stays a pass-through while the cars overlap', latch.update(body(0, 52), body(1, 50), false, false) && latch.ram);
   check('and ends once they are clear', !latch.update(body(0, 52), body(-CLEAR_DIST_M - 1, 50), false, false) && !latch.ram);
+
+  // #251: driving into the back of a car with the brake off is a ram from much lower closing speeds
+  const offBrake = (closing: number, brake: number, lateral = 0) => {
+    const behind = clearPair();
+    const ahead = clearPair();
+    const back: GuardBody = { x: 0, z: 0, vx: 0, vz: 50 + closing, brake };
+    const front: GuardBody = { x: lateral, z: 5.6, vx: 0, vz: 50, brake: 0 };
+    return { striker: behind.update(back, front, false, false), victim: ahead.update(front, back, false, false) };
+  };
+  const punt = offBrake(PUNT_STRIKER_MS + 1, 0);
+  check('off the brake into the back of a car: a ram from the lower limits, for both', punt.striker && punt.victim, `${PUNT_STRIKER_MS + 1} m/s`);
+  const puntBand = offBrake((PUNT_VICTIM_MS + PUNT_STRIKER_MS) / 2, 0);
+  check('off the brake, between its limits: only the car being hit is protected', puntBand.victim && !puntBand.striker);
+  const braking = offBrake(PUNT_STRIKER_MS + 1, 0.6);
+  check('the same closing speed while braking is racing contact', !braking.striker && !braking.victim);
+  const passing = offBrake(PUNT_STRIKER_MS + 1, 0, 2.2);
+  check('pulling out to pass (2.2 m across), off the brake, is racing contact', !passing.striker && !passing.victim);
 
   const hz = clearPair();
   check('a car flagged a hazard is not touched', hz.update(body(0, 60), body(5.2, 2), false, true));
