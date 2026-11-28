@@ -146,21 +146,26 @@ import { createBarePostFx } from "@/lib/render/bare-post";
 import { makeWetLamp, pickWetRoadLamps, WET_LAMPS_BY_QUALITY, type WetLamp } from "@/lib/render/wet-road-lamps";
 import { StartupMonitor } from "@/lib/render/startup-monitor";
 import { browserStore, classifyRenderer, noteRenderer, readLossMemory, recordContextLoss, rendererName, safeStartPlan } from "@/lib/render/gpu-health";
-import { gpuFinished, partsByNewKeys, slicesByBytes, textureBytes } from "@/lib/render/gpu-pace";
+import { partsByNewKeys, slicesByBytes, textureBytes } from "@/lib/render/gpu-pace";
+import { createGpuLayer } from "@/lib/render/gpu-layer";
 import { SessionPerfMonitor, type PerfPhase } from "@/lib/render/session-perf";
 import { FramePacer } from "@/lib/render/frame-pacer";
 import {
   carriedLevel,
+  carriedOrder,
   DisplayRate,
+  frameBound,
   frameBudgetMs,
   ladderFor,
   loweredSummary,
+  orderForBound,
   planAt,
   presetPlan,
   QualityGovernor,
   rememberLevel,
   type GovernorEvent,
   type PlanOptions,
+  type RungId,
 } from "@/lib/render/adaptive-quality";
 import { pageBuild } from "@/lib/build-id";
 import { addContactShadow, seatContactShadow } from "@/lib/render/contact-shadow";
@@ -1600,10 +1605,23 @@ export class DriveSession {
     const onContextRestored = () => {
       if (!disposed) console.info("[gpu] WebGL context restored; the circuit loads again on a new one when the player asks");
     };
-    renderer.domElement.addEventListener("webglcontextlost", onContextLost);
-    renderer.domElement.addEventListener("webglcontextrestored", onContextRestored);
+    /**
+     * The GPU layer (gpu-layer.ts): the loss events, the loading's waits for the GPU, and the GPU timer for `?perf=1`
+     * and, on WebGPU, for automatic quality on a desktop (it reads whether slow frames are the GPU's or the CPU's).
+     * WebGL times only under `?perf=1`: its timer queries cost frames on a Mac (ANGLE over Metal: 115 fps, p90 9.3 ms
+     * without, 93 fps, p90 16.8 ms with, on Rwanda High), so its players' step-down is as it was. Phones run no timer
+     * unless `?perf=1` asks. `?gputimer=off` turns the timer off under `?perf=1` too, to measure its own cost.
+     */
+    const timerOff = new URLSearchParams(window.location.search).get("gputimer") === "off";
+    const gpuLayer = createGpuLayer(renderer, prepared, {
+      gpuName,
+      timing: !timerOff && (SessionPerfMonitor.requested() || (Boolean(prepared) && !mobileClassGpu() && settings.graphics.autoQuality)),
+    });
     // A WebGPU device that goes is a lost context too (no device comes back: the player reloads the circuit)
-    prepared?.onDeviceLost(() => onContextLost(new Event("devicelost")));
+    gpuLayer.onLost(onContextLost);
+    gpuLayer.onRestored(onContextRestored);
+    // `?perf=inspector` (WebGPU): three's Inspector panel
+    if (prepared?.kit.inspectorRequested()) void prepared.kit.openInspector(renderer).catch((reason) => console.warn("[gpu] Inspector unavailable:", reason));
     // The perf harness reads the renderer's own counters (draws, triangles) through this
     const profiling = new URLSearchParams(window.location.search).has("profile");
     if (profiling) (window as unknown as { __lcRenderer?: unknown }).__lcRenderer = renderer;
@@ -1659,9 +1677,15 @@ export class DriveSession {
     const reflectionProbe = new CarReflectionProbe(renderer, scene, { mobile: touchGraphics, gpu: webgpuKit?.nodeSky });
     // `?perf=1`: a report of the first 30 s on track (startup-monitor.ts), and a line every 10 s for the whole session
     // (session-perf.ts) with the simulation worker's own timing in it
-    // (Both time the GPU through WebGL queries: not on WebGPU yet)
-    const startupMonitor = !prepared && StartupMonitor.requested() ? new StartupMonitor(renderer) : null;
-    const sessionPerf = !prepared && SessionPerfMonitor.requested() ? new SessionPerfMonitor(renderer) : null;
+    // (both renderers; the GPU's own ms come from the GPU layer's timer where there is one)
+    const startupMonitor = StartupMonitor.requested() ? new StartupMonitor(renderer, gpuLayer) : null;
+    const sessionPerf = SessionPerfMonitor.requested() ? new SessionPerfMonitor(gpuLayer) : null;
+    if (startupMonitor || sessionPerf) {
+      gpuLayer.onGpuFrame((frame, nowMs) => {
+        startupMonitor?.gpu(frame, nowMs);
+        sessionPerf?.gpu(frame);
+      });
+    }
     if (sessionPerf) {
       (window as unknown as { __lcPerfReport?: SessionPerfMonitor }).__lcPerfReport = sessionPerf;
       // The rain's own parts, for timing them on and off in one session
@@ -2029,12 +2053,15 @@ export class DriveSession {
     // frames that draw; input, the simulation, the network and the laps run on every frame.
     const pacer = new FramePacer(settings.graphics.fpsCap);
     const displayRate = new DisplayRate();
+    /** The rung order when the GPU timer moved it at a step (orderForBound); the default order until then */
+    let rungOrder: readonly RungId[] | undefined;
     const planOpts = (g: PlayerSettings["graphics"]): PlanOptions => ({
       touch: touchGraphics,
       sharpLow: g.sharpLow,
       sharpen: g.sharpen,
       // The player's Lowest resolution: the resolution rungs stop there (the effects rungs still run)
       minScale: g.autoQualityMinScale,
+      order: rungOrder,
     });
     const autoQualityText = (g: PlayerSettings["graphics"]) =>
       g.autoQuality ? `auto quality on (lowest ${Math.round(g.autoQualityMinScale * 100)}%)` : "auto quality off";
@@ -2042,6 +2069,8 @@ export class DriveSession {
     const startLevel = settings.graphics.autoQuality
       ? carriedLevel(settings.graphics.quality, settings.graphics.renderScale, performance.now(), planOpts(settings.graphics))
       : 0;
+    // A carried level names the rungs in the order they were taken
+    if (startLevel > 0) rungOrder = carriedOrder(settings.graphics.quality, settings.graphics.renderScale, performance.now(), planOpts(settings.graphics));
     const governor = new QualityGovernor(ladderLength(settings.graphics), startLevel);
     // Carried in from the last session: this one ending without a step leaves the next one rung better again
     if (startLevel > 0) {
@@ -2100,12 +2129,17 @@ export class DriveSession {
         if (g.fpsCap === 0) this.publish({ qualityNotice: { id: ++qualityNoticeId, kind: "floor" } });
         return;
       }
+      // GPU-bound or CPU-bound (desktops with a GPU timer): the next rung is one that helps that side
+      const gpuMs = gpuLayer.recentGpuMs(nowMs);
+      const bound = frameBound(gpuMs, event.budgetMs, event.p90Ms);
+      rungOrder = orderForBound(g.quality, g.renderScale, event.level - 1, bound, planOpts(g));
       const opts = planOpts(g);
       rememberLevel(g.quality, g.renderScale, event.level, nowMs, opts);
       this.applyGraphics();
       const lowered = loweredSummary(g.quality, g.renderScale, event.level, opts);
-      console.info(`[quality] stepped down (${event.level}/${governor.floor}): ${lowered}; ${why}`);
-      sessionPerf?.note(nowMs, `stepped down ${event.level}/${governor.floor}: ${lowered} (${why})`);
+      const side = gpuMs === null ? "" : `; GPU ${gpuMs.toFixed(1)} ms a frame${bound ? `, ${bound.toUpperCase()}-bound` : ""}`;
+      console.info(`[quality] stepped down (${event.level}/${governor.floor}): ${lowered}; ${why}${side}`);
+      sessionPerf?.note(nowMs, `stepped down ${event.level}/${governor.floor}: ${lowered} (${why}${side})`);
       if (nowMs - lastQualityNoticeMs >= QUALITY_NOTICE_GAP_MS) {
         lastQualityNoticeMs = nowMs;
         this.publish({ qualityNotice: { id: ++qualityNoticeId, kind: "lowered" } });
@@ -2156,7 +2190,8 @@ export class DriveSession {
         g.sharpLow !== pg.sharpLow ||
         g.autoQualityMinScale !== pg.autoQualityMinScale
       ) {
-        // The player's own choice: the automatic steps start over from it
+        // The player's own choice: the automatic steps start over from it, in the default order
+        rungOrder = undefined;
         governor.reset(ladderLength(g), 0);
         rememberLevel(g.quality, g.renderScale, 0, performance.now(), planOpts(g));
         this.applyGraphics();
@@ -3433,9 +3468,8 @@ export class DriveSession {
      */
     const warmUpGpu = async (): Promise<void> => {
       const t0 = performance.now();
-      const gl = renderer.getContext();
       // Each piece finished before the next goes: a WebGL fence, or the WebGPU queue's own signal
-      const gpuDone = () => (prepared ? prepared.queueDone() : gpuFinished(gl));
+      const gpuDone = () => gpuLayer.finished();
       // WebGPU: no draw while a queued precompile runs (compile-queue.ts), the warm-up's own draws included. Others may
       // queue after the warm-up's (the car's mirrors as its body attaches, a model change's)
       const compilesDone = () => (prepared ? compileIdle(renderer) : Promise.resolve());
@@ -5742,8 +5776,15 @@ export class DriveSession {
                 : "drive";
       sessionPerf.frame(nowMs, lastDrawMs === nowMs, phase, performance.now() - startMs, frameSimMs);
     };
+    // With a GPU timer, each frame is bracketed for it (gpu-layer.ts)
+    const frameLoop = sessionPerf ? timedAnimate : animate;
+    const gpuTimedAnimate = (nowMs: number) => {
+      gpuLayer.beginFrame();
+      frameLoop(nowMs);
+      gpuLayer.endFrame(lastDrawMs === nowMs);
+    };
     // setAnimationLoop runs on window rAF normally and on the headset's frame loop in VR
-    renderer.setAnimationLoop(sessionPerf ? timedAnimate : animate);
+    renderer.setAnimationLoop(gpuLayer.timer ? gpuTimedAnimate : frameLoop);
 
     this.teardown = () => {
       disposed = true;
@@ -5763,8 +5804,7 @@ export class DriveSession {
       wheelFfb.dispose();
       simHost?.dispose();
       document.removeEventListener("visibilitychange", onVisibilityChange);
-      renderer.domElement.removeEventListener("webglcontextlost", onContextLost);
-      renderer.domElement.removeEventListener("webglcontextrestored", onContextRestored);
+      gpuLayer.dispose();
       renderer.domElement.removeEventListener("pointerdown", onFreeCamPointerDown);
       renderer.domElement.removeEventListener("pointermove", onFreeCamPointerMove);
       renderer.domElement.removeEventListener("pointerup", onFreeCamPointerUp);

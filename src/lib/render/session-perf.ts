@@ -1,5 +1,5 @@
-import type * as THREE from "three";
-import { percentile } from "./adaptive-quality";
+import { GPU_TIME_TRUSTED_RATIO, percentile } from "./adaptive-quality";
+import { GPU_PASSES, type GpuFrameTime, type GpuLayer, type GpuPass } from "./gpu-layer";
 
 /**
  * `?perf=1`, the whole session: a line every 10 s for as long as the game is open, next to the first-30-s report of
@@ -10,7 +10,13 @@ import { percentile } from "./adaptive-quality";
  * Per line: the frames drawn per second, the 50th / 95th percentile and the longest interval between drawn frames,
  * the drawn frames over 50 ms, the page's work per frame (50th / 95th percentile: low work with long frames is the
  * GPU or the system, high work is the page itself), the page's simulation and the worker's per second, the JS heap
- * where the browser tells it (Chrome), the drawing size and the step-down level. Kept on `window.__lcPerfReport`.
+ * where the browser tells it (Chrome), the drawing size and the step-down level. Where the GPU layer has a timer
+ * (gpu-layer.ts: WebGL timer queries on desktop Chrome / Edge, WebGPU timestamp queries), the GPU's own ms per drawn
+ * frame (50th / 95th percentile) and its median split into the scene, the shadow maps and the post chain: GPU ms near
+ * the frame time is a GPU-bound frame, GPU ms far under it with long frames is the CPU (or the system). A GPU figure
+ * well over the frame interval is marked `*`: that timer counts more than the GPU's work (seen on a Mac, likely
+ * overlapping passes or waiting between submit and finish). Works on both renderers. Kept on
+ * `window.__lcPerfReport`.
  */
 
 /** Seconds per line */
@@ -42,6 +48,10 @@ export interface PerfRow {
   workerPct: number | null;
   workerMaxMs: number | null;
   heapMb: number | null;
+  /** The GPU's ms per drawn frame (null without a GPU timer), and its median per pass */
+  gpu50: number | null;
+  gpu95: number | null;
+  gpuPasses: Partial<Record<GpuPass, number>> | null;
   /** The drawing buffer (px) and the step-down level then */
   size: string;
   level: number;
@@ -72,6 +82,15 @@ export interface PerfReportData {
 const r1 = (v: number) => Math.round(v * 10) / 10;
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
+/** "scene 4.1 shadows 1.2 post 0.8", the passes the timer told apart */
+const gpuSplit = (passes: Partial<Record<GpuPass, number>>) =>
+  GPU_PASSES.filter((p) => passes[p] !== undefined)
+    .map((p) => `${p} ${r1(passes[p]!)}`)
+    .join(" ");
+
+/** The GPU's median over the frames' own: its timer measures more than the GPU's work */
+const gpuOverFrame = (r: PerfRow) => r.gpu50 !== null && r.p50 > 0 && r.gpu50 > r.p50 * GPU_TIME_TRUSTED_RATIO;
+
 /** The report as plain text: a header, one line per 10 s, the step-down's notes, and the startup report */
 export function formatPerfReport(d: PerfReportData): string {
   const lines = [
@@ -79,7 +98,7 @@ export function formatPerfReport(d: PerfReportData): string {
     `device: ${d.device}`,
     `now: ${d.settings}`,
     "",
-    "time   state   fps  p50   p95   max   long  work50 work95  sim/s  worker      heap   size        step",
+    "time   state   fps  p50   p95   max   long  work50 work95  sim/s  worker      heap   size        step  gpu50 gpu95  gpu split",
   ];
   for (const r of d.rows) {
     const worker = r.workerPct === null ? "-" : `${r1(r.workerPct)}% ${r1(r.workerMaxMs ?? 0)}ms`;
@@ -99,9 +118,13 @@ export function formatPerfReport(d: PerfReportData): string {
         (r.heapMb === null ? "-" : `${Math.round(r.heapMb)}MB`).padStart(6),
         r.size.padStart(11),
         String(r.level).padStart(5),
+        (r.gpu50 === null ? "-" : `${gpuOverFrame(r) ? "*" : ""}${r1(r.gpu50)}`).padStart(6),
+        (r.gpu95 === null ? "-" : String(r1(r.gpu95))).padStart(5),
+        r.gpuPasses ? ` ${gpuSplit(r.gpuPasses)}` : "",
       ].join(" ")
     );
   }
+  if (d.rows.some(gpuOverFrame)) lines.push("* GPU ms over the frame time: this GPU timer counts more than the GPU's work");
   if (d.notes.length) {
     lines.push("", "events:");
     for (const n of d.notes) lines.push(`${clock(n.t)}  ${n.text}`);
@@ -120,6 +143,8 @@ interface Window10 {
   workerSpanMs: number;
   workerBusyMs: number;
   workerMaxMs: number;
+  gpu: number[];
+  gpuPass: Record<GpuPass, number[]>;
 }
 
 const freshWindow = (startMs: number): Window10 => ({
@@ -132,6 +157,8 @@ const freshWindow = (startMs: number): Window10 => ({
   workerSpanMs: 0,
   workerBusyMs: 0,
   workerMaxMs: 0,
+  gpu: [],
+  gpuPass: { scene: [], shadows: [], post: [] },
 });
 
 export class SessionPerfMonitor {
@@ -146,11 +173,21 @@ export class SessionPerfMonitor {
   private hasWorker = false;
   private device = "";
 
-  constructor(private readonly renderer: THREE.WebGLRenderer) {}
+  constructor(private readonly gpuLayer: GpuLayer) {}
 
-  /** Whether the page asked for it (`?perf=1`) */
+  /** Whether the page asked for it (`?perf=1`, also next to `?perf=inspector`) */
   static requested(): boolean {
-    return typeof window !== "undefined" && new URLSearchParams(window.location.search).get("perf") === "1";
+    return typeof window !== "undefined" && new URLSearchParams(window.location.search).getAll("perf").includes("1");
+  }
+
+  /** A drawn frame's GPU time from the GPU layer (it arrives a few frames late; counted in the window it lands in) */
+  gpu(frame: GpuFrameTime): void {
+    const w = this.win;
+    w.gpu.push(frame.totalMs);
+    for (const p of GPU_PASSES) {
+      const ms = frame.passes[p];
+      if (ms !== undefined) w.gpuPass[p].push(ms);
+    }
   }
 
   private nowS(nowMs: number): number {
@@ -214,7 +251,12 @@ export class SessionPerfMonitor {
     let phase: PerfPhase = "drive";
     for (const p of Object.keys(w.phases) as PerfPhase[]) if (w.phases[p] > w.phases[phase]) phase = p;
     const memory = (performance as Performance & { memory?: { usedJSHeapSize: number } }).memory;
-    const gl = this.renderer.getContext();
+    const gpu = w.gpu.sort((a, b) => a - b);
+    let gpuPasses: Partial<Record<GpuPass, number>> | null = null;
+    for (const p of GPU_PASSES) {
+      const v = w.gpuPass[p].sort((a, b) => a - b);
+      if (v.length) (gpuPasses ??= {})[p] = percentile(v, 0.5);
+    }
     this.rows.push({
       t: this.nowS(nowMs),
       phase,
@@ -229,7 +271,10 @@ export class SessionPerfMonitor {
       workerPct: this.hasWorker && w.workerSpanMs > 0 ? (100 * w.workerBusyMs) / w.workerSpanMs : null,
       workerMaxMs: this.hasWorker && w.workerSpanMs > 0 ? w.workerMaxMs : null,
       heapMb: memory ? memory.usedJSHeapSize / 1048576 : null,
-      size: `${gl.drawingBufferWidth}x${gl.drawingBufferHeight}`,
+      gpu50: gpu.length ? percentile(gpu, 0.5) : null,
+      gpu95: gpu.length ? percentile(gpu, 0.95) : null,
+      gpuPasses,
+      size: this.gpuLayer.drawingBufferSize(),
       level: this.state.level,
     });
     if (this.rows.length > MAX_ROWS) this.rows.splice(KEEP_FIRST_ROWS, 1);
@@ -238,9 +283,10 @@ export class SessionPerfMonitor {
 
   private deviceLine(): string {
     if (this.device) return this.device;
-    const gl = this.renderer.getContext();
-    const dbg = gl.getExtension("WEBGL_debug_renderer_info");
-    const gpu = String(dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
+    const layer = this.gpuLayer;
+    const renderer = layer.backend === "webgl" ? "WebGL" : layer.backend === "webgpu" ? "WebGPU" : "WebGPURenderer on WebGL2";
+    const timer = layer.timer ? `GPU timer: ${layer.timer.source}` : "no GPU timer";
+    const gpu = `${layer.gpuName ?? "unnamed"} (${renderer}, ${timer})`;
     const nav = navigator as Navigator & { deviceMemory?: number };
     const parts = [
       navigator.userAgent,
