@@ -9,13 +9,14 @@ import type * as THREE from "three/webgpu";
  *
  * The steps (NodeMaterial.setup): `setupDiffuseColor` (diffuseColor, opacity, alpha test), `setupVariants` (metalness,
  * roughness, then `setupSpecular`), `setupNormal` (the view-space normal, built when first read) and
- * `setupLightingModel` (the lighting model, whose methods a patch can wrap). A step's `before` runs first (to set a
+ * `setupLightingModel` (the lighting model, whose methods a patch can wrap), and `setupPosition` (the vertex stage's
+ * position, after the material's `positionNode`; a hook there may set `normalLocal`). A step's `before` runs first (to set a
  * node property such as `roughnessNode`, wrapping what is there); its `after` gets the step's result and may return a
  * new one.
  */
 
 type Self = THREE.NodeMaterial & Record<string, unknown>;
-type Step = "setupDiffuseColor" | "setupVariants" | "setupSpecular" | "setupNormal" | "setupLightingModel";
+type Step = "setupDiffuseColor" | "setupVariants" | "setupSpecular" | "setupNormal" | "setupLightingModel" | "setupPosition";
 
 interface Hook {
   before?: (self: Self, builder: THREE.NodeBuilder) => void;

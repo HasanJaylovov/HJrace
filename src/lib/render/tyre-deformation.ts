@@ -33,7 +33,8 @@ import type { TireCompound } from '@/types/f1';
 import type { TyreVisualState } from '../sim/simulator-car';
 import { createPirelliSidewall, loadSidewallTexture } from './pirelli-sidewall';
 import { createGtTyreSidewall, type GtTyreBrand } from './gt-tyre-sidewall';
-import { createTyreWrap } from './tyre-wrap';
+import { createTyreWrap, TYRE_WRAP_LAYOUT } from './tyre-wrap';
+import { applyNodePatch } from './node-patches';
 import { subdivideTyreTread } from './tyre-subdivide';
 
 /** Default visual exaggeration of the radial deflection and the carcass shear */
@@ -326,6 +327,12 @@ export function installTyreDeformation(
   // Tyres with and without the sidewall and the wrap compile to different programs
   const programKey = `lc26-tyre-deform${sidewall ? '-sidewall' : ''}${gtSidewall ? '-gt-sidewall' : ''}${wrap ? '-wrap' : ''}`;
   material.customProgramCacheKey = () => programKey;
+  // WebGPU (node-patches.ts): the same, in the order the GLSL above runs them (the sidewall's colour before the wrap's).
+  // The deformation is the material's position, which three's shadow pass takes too (no depth / distance materials)
+  applyNodePatch('tyre-deform', material, uniforms);
+  if (gtSidewall) applyNodePatch('gt-tyre-sidewall', material, gtSidewall.uniforms);
+  if (sidewall) applyNodePatch('pirelli-sidewall', material, sidewall.uniforms);
+  if (wrap) applyNodePatch('tyre-wrap', material, wrap.uniforms, TYRE_WRAP_LAYOUT);
   mesh.material = material;
 
   const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
