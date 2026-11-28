@@ -16,11 +16,23 @@ import { applyNodePatch } from "./node-patches";
  * (`retro`) switches it per frame through `retroUniforms.uRetroOn`.
  */
 
+// Tuned at night on VIR's boards from a GT3's chase camera: 45 with no knee turned a green sign into a white rectangle
+// in a screen-wide bloom; 20 rolling off past 2.5x the colour keeps it green, bright, its lettering legible
+const RETRO_GAIN = 20;
+const RETRO_KNEE = 2.5;
+
 /** Beams the term reads: the player's and the nearest other car's */
 export const RETRO_BEAMS = 2;
 
 export const retroUniforms = {
   uRetroOn: { value: 0 },
+  /** How much brighter than a white diffuse surface the sheeting returns the beam's light inside its lobe */
+  uRetroGain: { value: RETRO_GAIN },
+  /**
+   * Where that return rolls off (times the surface's colour): the sheeting really is 100x+ brighter than paint, more
+   * than the picture holds, so past the knee it brightens slowly and stays the sign's colour instead of clipping white
+   */
+  uRetroKnee: { value: RETRO_KNEE },
   /** Per beam: position (xyz) and intensity (w, 0 = none) */
   uRetroPos: Array.from({ length: RETRO_BEAMS }, () => ({ value: new THREE.Vector4() })),
   /** Per beam: unit direction (xyz) and reach (w, m) */
