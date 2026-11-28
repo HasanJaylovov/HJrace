@@ -1,5 +1,10 @@
 import * as THREE from "three";
+import { applyNodePatch } from "./node-patches";
 import { patchShader } from "./shader-patch";
+
+/** Leaves' specular against the stock material's, and how much each mip level the map is sampled at scales the alpha */
+const SPECULAR = 0.2;
+const ALPHA_PER_MIP = 0.6;
 
 /**
  * Leaf cards (Rwanda's instanced foliage, scenery-instances.ts, and the converted circuits' alpha-tested
@@ -28,7 +33,7 @@ export function leafShading(mat: THREE.Material): void {
       ],
       [
         "#include <lights_physical_fragment>",
-        "#include <lights_physical_fragment>\n\tmaterial.specularColor *= 0.2;\n\tmaterial.specularColorBlended *= 0.2;\n\tmaterial.specularF90 *= 0.2;",
+        `#include <lights_physical_fragment>\n\tmaterial.specularColor *= ${SPECULAR};\n\tmaterial.specularColorBlended *= ${SPECULAR};\n\tmaterial.specularF90 *= ${SPECULAR};`,
       ],
       [
         "#include <alphatest_fragment>",
@@ -38,7 +43,7 @@ export function leafShading(mat: THREE.Material): void {
 	vec2 leafDx = dFdx( leafTexel );
 	vec2 leafDy = dFdy( leafTexel );
 	float leafMip = max( 0.0, 0.5 * log2( max( max( dot( leafDx, leafDx ), dot( leafDy, leafDy ) ), 1e-8 ) ) );
-	diffuseColor.a *= 1.0 + leafMip * 0.6;
+	diffuseColor.a *= 1.0 + leafMip * ${ALPHA_PER_MIP};
 #endif
 #include <alphatest_fragment>`,
       ],
@@ -46,4 +51,5 @@ export function leafShading(mat: THREE.Material): void {
   };
   std.customProgramCacheKey = () => "scenery-leaf-v3";
   std.needsUpdate = true;
+  applyNodePatch("leaf-shading", std, { specular: SPECULAR, alphaPerMip: ALPHA_PER_MIP });
 }

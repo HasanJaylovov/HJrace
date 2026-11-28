@@ -7,6 +7,8 @@ import type * as THREE from "three";
 import type { NodeSkyKit, PostLook } from "../golden-hour-environment";
 import { createWebGPUPostFx, type WebGPUPostFx } from "./post";
 import { nodeSky } from "./sky";
+// The world materials' node patches register themselves (node-patches.ts)
+import "./world-patches";
 
 export type { HdrStage, WebGPUPostFx } from "./post";
 

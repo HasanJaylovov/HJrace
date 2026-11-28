@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { applyNodePatch } from "./node-patches";
 import { patchShader } from "./shader-patch";
 
 /**
@@ -17,6 +18,8 @@ const STRENGTH = 0.55;
 /** Distance band (m) over which the detail fades out */
 const FADE_NEAR_M = 30;
 const FADE_FAR_M = 160;
+/** The ground's specular against the stock material's */
+const SPECULAR = 0.25;
 
 interface GroundDetailExtras {
   tileM: number;
@@ -71,10 +74,19 @@ export function applyGroundDetail(mat: THREE.Material): void {
       // field into a pale, glossy sheet
       [
         "#include <lights_physical_fragment>",
-        "#include <lights_physical_fragment>\n\tmaterial.specularColor *= 0.25;\n\tmaterial.specularColorBlended *= 0.25;\n\tmaterial.specularF90 *= 0.25;",
+        `#include <lights_physical_fragment>\n\tmaterial.specularColor *= ${SPECULAR.toFixed(2)};\n\tmaterial.specularColorBlended *= ${SPECULAR.toFixed(2)};\n\tmaterial.specularF90 *= ${SPECULAR.toFixed(2)};`,
       ],
     ], "ground detail fragment");
   };
   std.customProgramCacheKey = () => "ground-detail-v2";
   std.needsUpdate = true;
+  applyNodePatch("ground-detail", std, {
+    map: detail,
+    tileM: extras.tileM,
+    mean: uniforms.groundDetailMean.value,
+    strength: STRENGTH,
+    fadeNearM: FADE_NEAR_M,
+    fadeFarM: FADE_FAR_M,
+    specular: SPECULAR,
+  });
 }

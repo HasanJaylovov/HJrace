@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { patchShader, type ShaderPatch } from "./shader-patch";
+import { applyNodePatch } from "./node-patches";
 import { chainShaderPatch } from "./venue-night-lighting";
 
 /**
@@ -123,5 +124,6 @@ export function applyTracksideWetness(mat: THREE.Material, scan: boolean, kind?:
     Object.assign(shader.uniforms, uniforms);
     shader.fragmentShader = patchShader(shader.fragmentShader, TRACKSIDE_WET_FRAGMENT_PATCHES, "trackside wet");
   });
+  applyNodePatch("trackside-wet", mat, { wetness: tracksideWetUniform, kind: uniforms.uLcTrackWetKind.value, vegetation: TRACKSIDE_WET_PARAMS.soft });
   return k;
 }
