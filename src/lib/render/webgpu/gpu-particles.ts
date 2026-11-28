@@ -365,7 +365,11 @@ export function createGpuParticles(opts: GpuParticlesOptions, reversedDepth: boo
     const flow = vec2(vSeed, time.mul(1.7));
     const ripple = vec2(noise.sample(q.mul(1.3).add(flow)).r, noise.sample(q.mul(1.3).sub(flow.yx)).r).sub(0.5);
     m.colorNode = viewportSharedTexture(screenUV.add(ripple.mul(0.012).mul(mask))).rgb;
-    m.opacityNode = float(1);
+    // Drawn only where it shifts the scene: unblended, the whole quad overwrote the pass's other outputs too (the TRAA's
+    // velocity, the wet reflections' mirror share), and behind the car the plume's squares showed as a lighter
+    // rectangle on a wet road
+    m.opacityNode = select(mask.greaterThan(0.01), float(1), float(0));
+    m.alphaTest = 0.5;
     m.fog = false;
     return m;
   };
