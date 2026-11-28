@@ -70,7 +70,7 @@ import { setOcclusionDither } from "./occlusion-dither";
  * The post-processing chain on WebGPU: the WebGL chain (golden-hour-environment.ts createPostFx) rebuilt as one three
  * RenderPipeline per screen, feature for feature:
  *   scene pass (half float, 4x MSAA on High, 2x on Medium, none on Low and touch screens)
- *   -> [the physical sky's clouds and haze on the main screen, setClouds] -> [an HDR stage, setHdrStage]
+ *   -> [the physical sky's clouds and haze on every screen, setClouds] -> [an HDR stage, setHdrStage]
  *   -> bloom on High (three's BloomNode, its input guarded against non-finite pixels)
  *   -> RCAS sharpening (reading the pre-bloom image, as on WebGL) -> AgX at the renderer's exposure
  *   -> the display grade (contrast and saturation in display space, the off-track edge glow) -> sRGB
@@ -112,9 +112,10 @@ const BLOOM = { strength: 0.13, radius: 0, threshold: 1.1, smoothWidth: 0.1 } as
 
 /**
  * A stage on the scene's HDR image before bloom and tone mapping: scene colour and depth in, an image out (the
- * volumetric clouds and the aerial perspective go here once ported). Called once per screen, with its camera.
+ * volumetric clouds and the aerial perspective go here once ported). Called once per screen, with its camera, and
+ * whether it is the main screen (the centre of three).
  */
-export type HdrStage = (color: Tex, depth: Tex, camera: THREE.Camera) => N;
+export type HdrStage = (color: Tex, depth: Tex, camera: THREE.Camera, main?: boolean) => N;
 
 export interface WebGPUPostFx extends PostFx {
   /** Puts a stage before bloom and tone mapping on every screen (null removes it); rebuilds the chains' graphs */
@@ -191,7 +192,21 @@ export interface UltraPost {
   outline?: boolean;
   /** The TV cameras' see-through (occlusion-dither.ts; in the circuit's materials, switched from here) */
   dither?: boolean;
+  /** Ultra's own look (ULTRA_GRADE) */
+  grade?: boolean;
 }
+
+/**
+ * Ultra's own look: warmer and brighter than High, the golden look the WebGPU Ultra frames had before its sky and
+ * exposure were brought to WebGL High's (the owner chose to keep it). Those frames sat ~15 % over WebGL High by day
+ * (linear), level at dusk and ~6 % under at golden hour; one exposure can't follow all of that, so it is set between. Ultra only (the plan's `grade`; its rung is the
+ * last step down to High, and `?ultra-grade=off` leaves it out); High on either renderer stays at the shared look.
+ *   exposure: a multiplier on the image before tone mapping
+ *   white: a white balance, also before tone mapping (red, green, blue; green is the reference)
+ *   saturation: added to the display grade's saturation
+ * `?ultragrade=<exposure>,<red>,<green>,<blue>,<saturation>` overrides it for tuning.
+ */
+const ULTRA_GRADE = { exposure: 1.1, white: [1.04, 1.0, 0.95], saturation: 0.03 } as const;
 
 /**
  * Ultra's rain hitting the ground: on every surface facing up within `reachM` of the camera, drops land in world cells
@@ -211,11 +226,16 @@ const WET_SSR = { scale: 0.5, quality: 0.4, maxDistanceM: 60, thicknessM: 0.6 } 
  * Ultra's auto exposure: the eye adapting to tunnels and shade, never to the time of day. Each frame one GPU thread
  * meters the last frame's scene (the log of its luminance at a jittered 24 x 14 grid, the middle weighted), the
  * adapted level follows it (brighter in about `upS`, darker in about `downS`), and a slow baseline (`baseS`) follows the
- * adapted level down and jumps to it up. The exposure is the hand-tuned one times 2^(strength x (baseline - adapted)),
- * at most `max`: in a tunnel or deep shade the image opens up, back in the light it settles again (over-exposed for a
- * moment, as eyes are), and a night or a dusk keeps its own look. Nothing is read back to the CPU.
+ * adapted level down and jumps to it up. The exposure is the hand-tuned one times
+ * 2^(strength x (baseline - adapted - band)), at least 1 and at most `max`: in a tunnel or deep shade the image opens up,
+ * back in the light it settles again (over-exposed for a moment, as eyes are), and a night or a dusk keeps its own look.
+ * Nothing is read back to the CPU.
+ *
+ * The dead band (stops) keeps ordinary daylight at High's exposure: the chase camera framing less sky, or a street in
+ * the shade of its buildings, dims the meter by 0.3-0.7 stops for tens of seconds, and without it Ultra sat ~1.2x
+ * brighter than High for most of a Monaco lap. `?exposureband=<stops>` overrides it for tuning
  */
-const AUTO_EXPOSURE = { gridX: 24, gridY: 14, upS: 0.45, downS: 1.3, baseS: 25, strength: 0.75, min: 1, max: 2.4 } as const;
+const AUTO_EXPOSURE = { gridX: 24, gridY: 14, upS: 0.45, downS: 1.3, baseS: 25, strength: 0.75, band: 0.75, min: 1, max: 2.4 } as const;
 
 /**
  * Ultra's lens: ghosts of the bright lights mirrored through the middle (three's LensflareNode on the bloom), lens dirt
@@ -313,6 +333,16 @@ export function createWebGPUPostFx(
   const sharpness = uniform(0);
   const contrast = uniform(look.contrast);
   const saturation = uniform(look.saturation);
+  // Ultra's look (ULTRA_GRADE): a gain before tone mapping and extra saturation, 1 and 0 while it is off
+  const ultraLook = (() => {
+    const tuned = new URLSearchParams(window.location.search).get("ultragrade")?.split(",").map(Number);
+    const ok = tuned?.length === 5 && tuned.every(Number.isFinite);
+    const e = ok ? tuned![0] : ULTRA_GRADE.exposure;
+    const w = ok ? tuned!.slice(1, 4) : ULTRA_GRADE.white;
+    return { gain: new THREE.Vector3(e * w[0], e * w[1], e * w[2]), saturation: ok ? tuned![4] : ULTRA_GRADE.saturation };
+  })();
+  const ultraGain = uniform(new THREE.Vector3(1, 1, 1));
+  const ultraSaturation = uniform(0);
   const edgeGlow = uniform(0);
   const edgeColor = uniform(new THREE.Vector3(1, 42 / 255, 60 / 255));
   // The weather's and the circuit's look (grade-lut.ts), shared by every chain's grade: the texture is swapped in place
@@ -362,10 +392,14 @@ export function createWebGPUPostFx(
   const meterDt = uniform(0);
   const meterSnap = uniform(1);
   const meterFrame = uniform(0);
+  const bandParam = new URLSearchParams(window.location.search).get("exposureband");
+  const exposureBand = uniform(bandParam !== null && Number.isFinite(Number(bandParam)) ? Number(bandParam) : AUTO_EXPOSURE.band);
   /** The exposure's multiplier from the metered state (1 until the first metering) */
   const meterScale = (): N =>
     clamp(
-      exp2(meterState.element(1).sub(meterState.element(0)).mul(AUTO_EXPOSURE.strength)).mul(meterState.element(2)).add(float(1).sub(meterState.element(2))),
+      exp2(max(meterState.element(1).sub(meterState.element(0)).sub(exposureBand), 0).mul(AUTO_EXPOSURE.strength))
+        .mul(meterState.element(2))
+        .add(float(1).sub(meterState.element(2))),
       AUTO_EXPOSURE.min,
       AUTO_EXPOSURE.max
     ) as unknown as N;
@@ -611,7 +645,7 @@ export function createWebGPUPostFx(
     Fn(() => {
       const c = pow(clamp(color.rgb, 0.0, 1.0), vec3(1.0 / 2.2)).toVar();
       c.assign(c.sub(0.5).mul(contrast.add(1.0)).add(0.5));
-      c.assign(mix(vec3(dot(c, LUMA)), c, saturation.add(1.0)));
+      c.assign(mix(vec3(dot(c, LUMA)), c, saturation.add(ultraSaturation).add(1.0)));
       If(gradeLutMix.greaterThan(0.0), () => {
         // The LUT holds the change, scaled up, about 128/255 (grade-lut.ts); one lookup, at a fixed level
         const at = clamp(c, 0.0, 1.0).mul((lutSpec.size - 1) / lutSpec.size).add(0.5 / lutSpec.size);
@@ -724,9 +758,10 @@ export function createWebGPUPostFx(
     const useContact = contactOn(chain);
     const air: HdrStage | null =
       useFog || useContact ? (c, d, cam) => airStage(c, d, cam, { contact: useContact, fog: useFog }) : null;
-    for (const stage of [chain.main ? skyStage : null, air, hdrStage]) {
+    // The physical sky's clouds and haze on every screen (each side screen marches its own)
+    for (const stage of [skyStage, air, hdrStage]) {
       if (!stage) continue;
-      const staged = convertToTexture(stage(hdr, sceneDepth, chain.camera)) as unknown as Tex & {
+      const staged = convertToTexture(stage(hdr, sceneDepth, chain.camera, chain.main)) as unknown as Tex & {
         dispose?: () => void;
         setSize?: (w: number, h: number) => void;
       };
@@ -787,7 +822,7 @@ export function createWebGPUPostFx(
       chain.meter = makeMeter(scenePass.getTexture("output"));
       exposure = (toneMappingExposure as unknown as N).mul(meterScale()) as unknown as N;
     }
-    const toned = agxToneMapping(vec4(rcas(hdr, color)).rgb, exposure as never) as unknown as N;
+    const toned = agxToneMapping(vec4(rcas(hdr, color)).rgb.mul(ultraGain), exposure as never) as unknown as N;
     chain.pipeline.outputColorTransform = false;
     const graded = grade(toned, useFringe);
     const display = hdrOut
@@ -842,8 +877,8 @@ export function createWebGPUPostFx(
   const setChainCamera = (chain: Chain, next: THREE.Camera) => {
     chain.camera = next;
     if (chain.scenePass) chain.scenePass.camera = next;
-    // An HDR stage (and the sky's, on the main screen) was made for its camera
-    if (hdrStage || (chain.main && skyStage) || chain.ssr || chain.dof || (chain.main && (hitsOn(chain) || fogOn(chain) || contactOn(chain)))) build(chain);
+    // An HDR stage (the sky's too, on every screen) was made for its camera
+    if (hdrStage || skyStage || chain.ssr || chain.dof || (chain.main && (hitsOn(chain) || fogOn(chain) || contactOn(chain)))) build(chain);
   };
 
   const sizeChainToView = (chain: Chain, view: PostFxView) => {
@@ -858,6 +893,8 @@ export function createWebGPUPostFx(
   const camPos = new THREE.Vector3();
   const camQuat = new THREE.Quaternion();
   let historyStale = false;
+  /** The exposure snaps again on the frame after a cut (watchCut) */
+  let meterSnapNext = false;
   /** TRAANode keeps no reset: a history target of another size makes its next frame start from the current image */
   const restartHistory = (chain: Chain) => {
     const history = (chain.traa as unknown as { _historyRenderTarget?: THREE.RenderTarget } | null)?._historyRenderTarget;
@@ -876,8 +913,11 @@ export function createWebGPUPostFx(
     cutNow = (cut && lastCam !== null) || historyStale;
     if ((cut && lastCam !== null) || historyStale) {
       restartHistory(main);
-      // the exposure starts from the new picture too
+      // the exposure starts from the new picture too: the meter reads the frame before, so it snaps again on the next
+      // frame, the first to read the new camera's picture (snapping on the old one kept a brighter view's baseline
+      // and over-exposed the new view while the baseline drifted down)
       meterSnap.value = 1;
+      meterSnapNext = true;
     }
     historyStale = false;
     lastCam = cam;
@@ -931,6 +971,9 @@ export function createWebGPUPostFx(
       if (extras.exposure && !ultra.exposure) meterSnap.value = 1;
       ultra = { ...extras };
       fringe.value = ultra.aberration ? 1 : 0;
+      if (ultra.grade) ultraGain.value.copy(ultraLook.gain);
+      else ultraGain.value.set(1, 1, 1);
+      ultraSaturation.value = ultra.grade ? ultraLook.saturation : 0;
       setGhostRim(Boolean(ultra.outline));
       if (!ultra.dither) setOcclusionDither(null);
       // Only the main chain runs them (one screen)
@@ -997,7 +1040,7 @@ export function createWebGPUPostFx(
         const next = sky.hdrStage;
         if (next !== skyStage) {
           skyStage = next;
-          build(main);
+          for (const chain of chains()) build(chain);
         }
       }
       if (edgeGlowSinceMs !== null) edgeGlow.value = edgeGlowSteady ? 1 : edgeGlowLevel(performance.now() - edgeGlowSinceMs);
@@ -1013,7 +1056,8 @@ export function createWebGPUPostFx(
           meterDt.value = Math.min(0.25, Math.max(0, dtSeconds));
           meterFrame.value = (meterFrame.value + 1) % 4096;
           renderer.compute(main.meter);
-          meterSnap.value = 0;
+          meterSnap.value = meterSnapNext ? 1 : 0;
+          meterSnapNext = false;
         }
         main.pipeline.render();
         runScenePasses();

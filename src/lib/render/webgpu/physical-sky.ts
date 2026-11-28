@@ -20,7 +20,7 @@ import {
   vec3,
   vec4,
 } from "three/tsl";
-import type { NodeSkyLook, NodePhysicalSky } from "../golden-hour-environment";
+import type { NodeSkyLook, NodePhysicalSky, UltraSky } from "../golden-hour-environment";
 import { cloudSkyFor, describeClouds, pickCloudRecipe, type CloudRecipe, type CloudSkySetup } from "../cloud-recipes";
 import {
   cloudBaseAltitude,
@@ -35,8 +35,11 @@ import {
   type SkyQuality,
 } from "../physical-sky-look";
 import { clouds as createCloudsPass, type CloudsPassNode } from "./clouds/CloudsPassNode";
+import type { CloudsContext } from "./clouds/CloudsContext";
 import { CloudShape, CloudShapeDetail, LocalWeather, Turbulence } from "./clouds/textures/generators";
 import { AtmosphereContext } from "./clouds/takram/three-atmosphere/webgpu/AtmosphereContext";
+import { AtmosphereParameters } from "./clouds/takram/three-atmosphere/webgpu/AtmosphereParameters";
+import { MoonNode } from "./clouds/takram/three-atmosphere/webgpu/MoonNode";
 import { SunNode } from "./clouds/takram/three-atmosphere/webgpu/SunNode";
 import {
   getIndirectLuminance,
@@ -57,7 +60,9 @@ import { addNightSky, finiteRgb } from "./sky";
  *
  * What differs from WebGL
  *   - The clouds' ray-march jitter is the port's own generated blue noise (WebGL fetches ours).
- *   - One screen: the side screens of three show the sky without the clouds (one clouds context per renderer).
+ *   - Three screens: each side screen marches its own clouds (a pass and context per camera, sharing the noise
+ *     volumes and the atmosphere), set up as the centre's every time the look changes. They cost about what one
+ *     full-width screen's clouds do, as the three screens share the canvas.
  *   - The port refuses three's WebGL2 backend: `?renderer=webgpu-gl` keeps the classic sky.
  */
 
@@ -68,6 +73,66 @@ const HAZE_DENSITY_SCALE = 3e-5;
 const HAZE_EXPONENT = 1e-3;
 /** Ignore a pixel's aerial perspective within this distance (m), fading in to 4x it: float32 ECEF positions (#161) */
 const AERIAL_NEAR_M = 10;
+
+/**
+ * The environment bake's sky radiance on WebGPU against WebGL High's, by the sine of the sun's elevation (linear in
+ * between, flat beyond the ends). The port's atmosphere precomputes multiple scattering its own way (an all-orders
+ * approximation where the WebGL library sums four orders), and the bake it lights the scene with came out about a
+ * quarter too dark with the sun low: at golden hour (14 deg) everything in shade was 11-16 % darker than on WebGL
+ * High while the visible sky matched within 3 %, at noon and in the morning 2 % brighter, at dusk 4 % darker.
+ * Measured on RISE and Monaco against WebGL High, chase camera, every Ultra extra off. `?bakematch=<k>` multiplies it
+ * (for tuning)
+ */
+const BAKE_MATCH: readonly (readonly [number, number])[] = [
+  [-0.1, 1],
+  [0.005, 1.06],
+  [0.24, 1.4],
+  [0.68, 0.97],
+  [1, 0.95],
+];
+
+function bakeMatch(sunElevationSin: number): number {
+  const tuned = typeof location !== "undefined" ? Number(new URLSearchParams(location.search).get("bakematch")) : NaN;
+  const t = Number.isFinite(tuned) && tuned > 0 ? tuned : 1;
+  const e = Number.isFinite(sunElevationSin) ? sunElevationSin : 0.25;
+  let k = BAKE_MATCH[BAKE_MATCH.length - 1][1];
+  if (e <= BAKE_MATCH[0][0]) k = BAKE_MATCH[0][1];
+  else
+    for (let i = 1; i < BAKE_MATCH.length; i++) {
+      const [e1, k1] = BAKE_MATCH[i];
+      if (e <= e1) {
+        const [e0, k0] = BAKE_MATCH[i - 1];
+        k = k0 + ((k1 - k0) * (e - e0)) / (e1 - e0);
+        break;
+      }
+    }
+  return k * t;
+}
+
+/**
+ * Ultra's sky extras (adaptive-quality.ts `shafts`, `cirrus`, `evolving`, `moonlight`), on the port's experiments:
+ *   - shafts: grey curtains of rain hanging from the low cloud's cells once it rains (from `shaftsFromRain`), at up to
+ *     `shafts` opacity. The cells shape the lowest layer only (a LibreCorsa edit in density/sampleWeather.ts), so the
+ *     rain deck above keeps no holes; without the shadow-length march the sun is left out of them (the deck blocks it)
+ *   - cirrus: a streaked sheet at 10 km behind the volumetric layers while the session's recipe has high cloud, at up
+ *     to `cirrus` opacity, drifting on its own
+ *   - evolving: the weather map's cells grow and fade over about `lifeS` (each between half and one and a half of it),
+ *     swelling and thinning by `lifeStrength`, swirled by a `windMs` flow on top of the wind's drift; the overcast deck
+ *     breaks up with them
+ *   - moonlight: a full moon opposite the sun lights the clouds once the sun is 6 degrees down (`moonGain` over the
+ *     physical 2.5e-6 of the sun, `moonColor`), and its disc shows in the sky (`moonDisc` over its physical radiance)
+ */
+const ULTRA_SKY = {
+  shaftsFromRain: 0.25,
+  shafts: 0.75,
+  cirrus: 0.8,
+  lifeS: 600,
+  lifeStrength: 0.35,
+  windMs: 4,
+  moonGain: 4000,
+  moonColor: [0.8, 0.86, 1] as const,
+  moonDisc: 4000,
+} as const;
 
 type N = THREE.Node<"vec4">;
 // The vendored takram nodes come untyped (their files are ts-nocheck): their results are used as plain nodes here
@@ -82,7 +147,12 @@ type SkyUniforms = {
   nightStars: THREE.UniformNode<"float", number>;
   rainDeck: THREE.UniformNode<"float", number>;
   rainDeckScale: THREE.UniformNode<"float", number>;
+  /** Ultra's moon disc (visible sky only): 0 hides it */
+  moon: THREE.UniformNode<"float", number>;
 };
+
+/** A side screen's clouds: its pass and its composites, and the depth and camera its composite tests against */
+type SideClouds = { pass: CloudsPassNode; composites: Set<{ dispose(): void }>; depth: THREE.TextureNode | null; camera: THREE.Camera | null };
 
 type SkyQuad = THREE.Mesh<THREE.PlaneGeometry, THREE.NodeMaterial & { uniforms: SkyUniforms }>;
 
@@ -105,6 +175,7 @@ function createSkyQuad(atmosphere: AtmosphereContext, look: NodeSkyLook, sun: bo
     nightStars: uniform(0),
     rainDeck: uniform(0),
     rainDeckScale: uniform(SKY_RADIANCE_SCALE),
+    moon: uniform(0),
   };
   const a = atmosphere as Loose;
   const material = new THREE.NodeMaterial() as THREE.NodeMaterial & { uniforms: SkyUniforms };
@@ -121,6 +192,13 @@ function createSkyQuad(atmosphere: AtmosphereContext, look: NodeSkyLook, sun: bo
       const disc = new SunNode() as Loose;
       disc.rayDirectionECEF = rayECEF;
       out.addAssign(disc.rgb.mul(disc.a).mul(u.showSunDisc).mul(transfer.get("transmittance")));
+      // Ultra's moon: lit by the sun from behind the viewer, so full opposite it (ULTRA_SKY)
+      const moon = new MoonNode() as Loose;
+      moon.rayDirectionECEF = rayECEF;
+      moon.intensity.value = ULTRA_SKY.moonDisc;
+      If(u.moon.greaterThan(0), () => {
+        out.addAssign(moon.rgb.mul(moon.a).mul(u.moon).mul(transfer.get("transmittance")));
+      });
     }
     out.mulAssign(u.skyRadianceScale);
     const luma = dot(out, LUMA);
@@ -148,6 +226,17 @@ function createSkyQuad(atmosphere: AtmosphereContext, look: NodeSkyLook, sun: bo
   return mesh;
 }
 
+/**
+ * The atmosphere at WebGL's parameters: the WebGL library precomputes with a ground albedo of 0.1, the port's default
+ * is 0.3, and the light the ground sends back up made the WebGPU sky's horizon and the environment bake ~10 % brighter
+ * (the shadowed sides of everything lit by it)
+ */
+function makeAtmosphere(): AtmosphereContext {
+  const parameters = new AtmosphereParameters();
+  parameters.groundAlbedo.setScalar(0.1);
+  return new AtmosphereContext(parameters);
+}
+
 /** physical-sky.ts PhysicalSky's twin (golden-hour-environment.ts drives either through NodePhysicalSky) */
 class WebGPUPhysicalSky implements NodePhysicalSky {
   readonly isNodePhysicalSky = true as const;
@@ -156,7 +245,7 @@ class WebGPUPhysicalSky implements NodePhysicalSky {
   ready = false;
 
   private readonly renderer: THREE.WebGPURenderer;
-  private readonly atmosphere = new AtmosphereContext();
+  private readonly atmosphere = makeAtmosphere();
   private readonly pass: CloudsPassNode;
   private readonly textures = [new LocalWeather(), new CloudShape(), new CloudShapeDetail(), new Turbulence()] as const;
   private readonly worldToECEF = sceneToECEFMatrix(new THREE.Matrix4() as never) as unknown as THREE.Matrix4;
@@ -192,12 +281,20 @@ class WebGPUPhysicalSky implements NodePhysicalSky {
   private stageKey = "";
   private stage: HdrStage | null = null;
   private readonly composites = new Set<{ dispose(): void }>();
+  /** Ultra's sky extras (setUltraSky) */
+  private ultraSky: UltraSky = { shafts: false, cirrus: false, evolving: false, moonlight: false };
+  /** The sun's direction in the atmosphere's frame (the moon sits opposite it) */
+  private readonly sunECEF = new THREE.Vector3(0, 1, 0);
+  /** The side screens' clouds, by camera (the main screen's are `pass`) */
+  private readonly sides = new Map<THREE.Camera, SideClouds>();
 
   constructor(rendererIn: unknown, onReady: () => void, look: NodeSkyLook, touch: boolean) {
     this.renderer = rendererIn as THREE.WebGPURenderer;
     this.touch = touch;
     const atmosphere = this.atmosphere as Loose;
     atmosphere.matrixWorldToECEF.value.copy(this.worldToECEF);
+    // The moon's surface frame (its disc's shading): no libration, the identity
+    if (!atmosphere.matrixMoonFixedToECEF.value) atmosphere.matrixMoonFixedToECEF.value = new THREE.Matrix4();
     this.mesh = createSkyQuad(this.atmosphere, look, true, "PhysicalSky");
     this.bakeMesh = createSkyQuad(this.atmosphere, look, false, "PhysicalSkyBake");
 
@@ -257,7 +354,7 @@ class WebGPUPhysicalSky implements NodePhysicalSky {
 
   setConditions(c: PhysicalSkyConditions): void {
     this.sunElevationSin = Number.isFinite(c.sunDirection.y) ? c.sunDirection.y : 0.25;
-    const sunECEF = new THREE.Vector3().copy(c.sunDirection).transformDirection(this.worldToECEF);
+    const sunECEF = this.sunECEF.copy(c.sunDirection).transformDirection(this.worldToECEF);
     (this.atmosphere as Loose).sunDirectionECEF.value.copy(sunECEF);
     this.pass.cloudsContext.sunDirection.copy(sunECEF);
     this.cloud = THREE.MathUtils.clamp(c.cloud, 0, 1);
@@ -265,6 +362,25 @@ class WebGPUPhysicalSky implements NodePhysicalSky {
     this.windX = Number.isFinite(c.windVxMs) ? c.windVxMs! : 0;
     this.windZ = Number.isFinite(c.windVzMs) ? c.windVzMs! : 0;
     this.applyLook();
+  }
+
+  setUltraSky(extras: UltraSky): void {
+    this.ultraSky = { ...extras };
+    this.applyLook();
+  }
+
+  /** Ultra's sky extras on a clouds context (ULTRA_SKY): the experiments on or off, and their settings for now */
+  private applyUltraSky(ctx: CloudsContext): void {
+    const x = this.ultraSky;
+    const shafts = x.shafts && this.rain >= ULTRA_SKY.shaftsFromRain;
+    ctx.experimental = { convectiveProfile: shafts, rainShafts: shafts, cirrusDeck: x.cirrus, evolvingWeather: x.evolving, moonlight: x.moonlight };
+    ctx.rainShafts.strength = shafts ? ULTRA_SKY.shafts * THREE.MathUtils.smoothstep(this.rain, ULTRA_SKY.shaftsFromRain, 0.7) : 0;
+    const high = this.setup.layers[2];
+    ctx.cirrusDeck.strength = high.height > 0 ? ULTRA_SKY.cirrus * Math.min(1, high.densityScale / 0.003) * (1 - this.rain) : 0;
+    Object.assign(ctx.evolvingWeather, { windSpeed: ULTRA_SKY.windMs, cellLifetime: ULTRA_SKY.lifeS, lifeStrength: ULTRA_SKY.lifeStrength });
+    ctx.moonDirection.copy(this.sunECEF).negate();
+    ctx.moonGain = ULTRA_SKY.moonGain;
+    ctx.moonColor.set(...ULTRA_SKY.moonColor);
   }
 
   setSeed(seed: number): void {
@@ -306,7 +422,7 @@ class WebGPUPhysicalSky implements NodePhysicalSky {
     const key = `${clouds ? "c" : ""}${aerial ? "a" : ""}`;
     if (key !== this.stageKey) {
       this.stageKey = key;
-      this.stage = key ? (color, depth, camera) => this.buildStage(color, depth, camera, clouds, aerial) : null;
+      this.stage = key ? (color, depth, camera, main = true) => this.buildStage(color, depth, camera, clouds, aerial, main) : null;
     }
     return this.stage;
   }
@@ -315,24 +431,83 @@ class WebGPUPhysicalSky implements NodePhysicalSky {
     const ctx = this.pass.cloudsContext;
     if (Number.isFinite(dtSeconds) && dtSeconds > 0) ctx.time += Math.min(dtSeconds, 0.25);
     ctx.frame += 1;
+    for (const side of this.sides.values()) {
+      side.pass.cloudsContext.time = ctx.time;
+      side.pass.cloudsContext.frame += 1;
+    }
+  }
+
+  /** A side screen's clouds: its own pass and context (their history follows its camera), the main one's noise volumes */
+  private sideClouds(camera: THREE.Camera): SideClouds {
+    let side = this.sides.get(camera);
+    if (side) return side;
+    const pass = createCloudsPass({ sceneDepth: null });
+    const ctx = pass.cloudsContext;
+    const [localWeather, shape, shapeDetail, turbulence] = this.textures;
+    Object.assign(ctx, { localWeatherTexture: localWeather, shapeTexture: shape, shapeDetailTexture: shapeDetail, turbulenceTexture: turbulence });
+    ctx.worldToECEFMatrix.copy(this.worldToECEF);
+    const made: SideClouds = { pass, composites: new Set(), depth: null, camera };
+    pass.compositeFilter = (c) => this.shapeClouds(c, made.depth, made.camera);
+    this.sides.set(camera, made);
+    this.syncSide(made);
+    return made;
+  }
+
+  /** A side screen's clouds set up as the main screen's (the look, the quality, the drift, the clock) */
+  private syncSide(side: SideClouds): void {
+    const from = this.pass.cloudsContext;
+    const to = side.pass.cloudsContext;
+    if (to.qualityPreset !== from.qualityPreset) to.qualityPreset = from.qualityPreset;
+    to.resolutionScale = from.resolutionScale;
+    to.lightShafts = false;
+    to.coverage = from.coverage;
+    for (let i = 0; i < 4; i++) to.cloudLayers[i].copy(from.cloudLayers[i]);
+    to.localWeatherRepeat.copy(from.localWeatherRepeat);
+    to.localWeatherOffset.copy(from.localWeatherOffset);
+    to.localWeatherVelocity.copy(from.localWeatherVelocity);
+    to.shapeOffset.copy(from.shapeOffset);
+    to.shapeDetailOffset.copy(from.shapeDetailOffset);
+    to.sunDirection.copy(from.sunDirection);
+    to.time = from.time;
+    to.experimental = from.experimental;
+    Object.assign(to.rainShafts, from.rainShafts);
+    Object.assign(to.cirrusDeck, from.cirrusDeck);
+    Object.assign(to.evolvingWeather, from.evolvingWeather);
+    to.moonDirection.copy(from.moonDirection);
+    to.moonGain = from.moonGain;
+    to.moonColor.copy(from.moonColor);
   }
 
   /** The clouds over the scene's HDR image, with the aerial perspective under them on High (one camera: the main one) */
-  private buildStage(color: THREE.TextureNode, depth: THREE.TextureNode, camera: THREE.Camera, clouds: boolean, aerial: boolean): N {
-    for (const c of this.composites) c.dispose();
-    this.composites.clear();
-    (this.atmosphere as Loose).camera = camera;
+  private buildStage(color: THREE.TextureNode, depth: THREE.TextureNode, camera: THREE.Camera, clouds: boolean, aerial: boolean, main: boolean): N {
+    // The side screens share the main camera's eye, so the atmosphere follows the main one alone
+    const side = main ? null : this.sideClouds(camera);
+    const pass = side ? side.pass : this.pass;
+    const composites = side ? side.composites : this.composites;
+    for (const c of composites) c.dispose();
+    composites.clear();
+    if (main) (this.atmosphere as Loose).camera = camera;
     let hdr: N = color as unknown as N;
     if (clouds) {
-      this.pass.sceneDepth = depth as never;
-      this.pass.camera = camera;
+      pass.sceneDepth = depth as never;
+      pass.camera = camera;
+      // Marched at its screen's size (the scene pass's), not the whole canvas's: one of three screens is a third of it
+      pass.sizeSource = () => {
+        const image = (depth as Loose).value?.image as { width?: number; height?: number } | undefined;
+        return image?.width && image.height ? { width: image.width, height: image.height } : null;
+      };
     }
-    if (aerial) hdr = this.aerialPerspective(color, depth, camera, clouds);
+    if (aerial) hdr = this.aerialPerspective(color, depth, camera, clouds, pass);
     if (!clouds) return hdr;
-    this.depth = depth;
-    this.camera = camera;
-    const composite = this.pass.composite(hdr as never);
-    this.composites.add(composite as unknown as { dispose(): void });
+    if (side) {
+      side.depth = depth;
+      side.camera = camera;
+    } else {
+      this.depth = depth;
+      this.camera = camera;
+    }
+    const composite = pass.composite(hdr as never);
+    composites.add(composite as unknown as { dispose(): void });
     return composite as unknown as N;
   }
 
@@ -351,10 +526,9 @@ class WebGPUPhysicalSky implements NodePhysicalSky {
   }
 
   /** physical-sky.ts AERIAL_PERSPECTIVE_PATCHES on the scene's image: haze to each surface, and the clouds' shadows */
-  private aerialPerspective(color: THREE.TextureNode, depth: THREE.TextureNode, camera: THREE.Camera, clouds: boolean): N {
+  private aerialPerspective(color: THREE.TextureNode, depth: THREE.TextureNode, camera: THREE.Camera, clouds: boolean, pass: CloudsPassNode): N {
     const a = this.atmosphere as Loose;
     const u = this.u;
-    const pass = this.pass;
     return Fn(() => {
       const out = vec4(color as Loose).toVar();
       const { world, distance, hasSurface } = this.surface(depth, camera);
@@ -384,10 +558,8 @@ class WebGPUPhysicalSky implements NodePhysicalSky {
    * physical-sky.ts CLOUDS_COMPOSITE_PATCHES on the resolved cloud sample: depth-tested against the scene (#245), scaled
    * to the scene, greyed in rain, lit from below at night
    */
-  private shapeClouds(sample: N): N {
+  private shapeClouds(sample: N, depth = this.depth, camera = this.camera): N {
     const u = this.u;
-    const depth = this.depth;
-    const camera = this.camera;
     return Fn(() => {
       const c = vec4(sample as Loose).toVar();
       if (depth && camera) {
@@ -437,6 +609,9 @@ class WebGPUPhysicalSky implements NodePhysicalSky {
     ctx.coverage = this.setup.coverage;
     this.u.coverage.value = this.setup.coverage;
     for (let i = 0; i < 4; i++) ctx.cloudLayers[i].set(this.setup.layers[i]);
+    this.applyUltraSky(ctx);
+    const a = this.atmosphere as Loose;
+    a.moonDirectionECEF.value.copy(ctx.moonDirection);
     this.u.cloudsBase.value = cloudBaseAltitude(this.setup);
     // A new drift keeps the pattern where it is: the port places it at offset + velocity x time
     sessionCloudDrift(this.windX, this.windZ, recipe.calmDriftRad, this.worldToECEF, recipe.repeat, this.drift);
@@ -459,6 +634,7 @@ class WebGPUPhysicalSky implements NodePhysicalSky {
     const bake = this.bakeMesh.material.uniforms;
     // The visible sky dims with the rain clouds; the bake keeps the full scale (as on WebGL)
     sky.skyRadianceScale.value = look.skyRadianceScale;
+    bake.skyRadianceScale.value = SKY_RADIANCE_SCALE * bakeMatch(this.sunElevationSin);
     bake.overcast.value = look.bakeOvercast;
     sky.overcast.value = look.skyOvercast;
     for (const s of [sky, bake]) {
@@ -469,10 +645,12 @@ class WebGPUPhysicalSky implements NodePhysicalSky {
     sky.nightStars.value = look.nightStars;
     bake.nightStars.value = 0;
     sky.showSunDisc.value = look.showSunDisc;
+    sky.moon.value = this.ultraSky.moonlight ? look.nightSky : 0;
     this.u.aerialScale.value = look.aerialRadianceScale;
     this.u.aerialGrey.value = look.aerialGrey;
     this.u.aerialStrength.value = look.aerialStrength;
     this.u.cloudShadowStrength.value = look.cloudShadowStrength;
+    for (const side of this.sides.values()) this.syncSide(side);
   }
 
   dispose(): void {
@@ -485,6 +663,18 @@ class WebGPUPhysicalSky implements NodePhysicalSky {
     }
     for (const c of this.composites) c.dispose();
     this.composites.clear();
+    for (const side of this.sides.values()) {
+      for (const c of side.composites) c.dispose();
+      const sideCtx = side.pass.cloudsContext;
+      side.pass.dispose();
+      // The noise volumes are the main context's: let go of them before the side's context releases what it holds
+      sideCtx.localWeatherTexture = null;
+      sideCtx.shapeTexture = null;
+      sideCtx.shapeDetailTexture = null;
+      sideCtx.turbulenceTexture = null;
+      sideCtx.dispose();
+    }
+    this.sides.clear();
     const ctx = this.pass.cloudsContext;
     this.pass.dispose();
     ctx.localWeatherTexture = null;

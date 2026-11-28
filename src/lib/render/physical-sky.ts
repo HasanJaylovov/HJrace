@@ -543,6 +543,8 @@ export class PhysicalSky {
     const main = this.makeView();
     this.clouds = main.clouds;
     this.aerialPerspective = main.aerialPerspective;
+    // The parity checks read it under `?profile`, as the WebGPU twin's
+    if (new URLSearchParams(window.location.search).has("profile")) (window as unknown as { __lcPhysicalSky?: unknown }).__lcPhysicalSky = this;
     this.generator
       .update()
       .then(() => {
