@@ -11,7 +11,8 @@
  *  32  f16  velocity x, y, z (m/s)
  *  38  f16  angular velocity x, y, z (rad/s)
  *  44  i8   steering (-1..1), u8 throttle, u8 brake (0..1)
- *  47  u8   lights: 1 flashing the headlights (0 from clients and servers older than it; read as not flashing)
+ *  47  u8   bits: 1 flashing the headlights, 2 in the pit lane, 4 every wheel off the track (race control's
+ *           auto-moderation reads the last two: a car parked in the pit lane or out in a run-off blocks nobody)
  *  48  f16  wheel speeds ×4 (rpm)
  *  56  f32  lap position (m)
  *  60  u16  speed (0.01 km/h)
@@ -29,13 +30,15 @@
  */
 
 /** Bumped on every change to what goes over the wire; a room's host and the race server refuse any other */
-export const PROTOCOL_VERSION = 3;
+export const PROTOCOL_VERSION = 4;
 
 const FLAG_HAZARD = 1;
 const FLAG_RACE = 2;
 const FLAG_INFO = 4;
 /** Byte 47's bits */
 const LIGHT_FLASH = 1;
+const IN_PIT_LANE = 2;
+const OFF_TRACK = 4;
 const FIXED_BYTES = 63;
 /** Longest packet accepted (bytes): a peer id and the slow fields are short */
 export const MAX_STATE_BYTES = 1024;
@@ -140,6 +143,10 @@ export interface StatePacketFields {
   hz?: boolean;
   /** Flashing the headlights */
   fl?: boolean;
+  /** In the pit lane */
+  pit?: boolean;
+  /** Every wheel off the track */
+  off?: boolean;
   driverCode: string;
   teamColorHex: string;
   liveryId?: string | null;
@@ -192,7 +199,7 @@ export function encodeState(p: StatePacketFields, infoJson?: string): ArrayBuffe
   v.setInt8(44, Math.round(clamp(p.steerAngle, -1, 1) * 127));
   v.setUint8(45, Math.round(clamp(p.throttle, 0, 1) * 255));
   v.setUint8(46, Math.round(clamp(p.brake, 0, 1) * 255));
-  v.setUint8(47, p.fl ? LIGHT_FLASH : 0);
+  v.setUint8(47, (p.fl ? LIGHT_FLASH : 0) | (p.pit ? IN_PIT_LANE : 0) | (p.off ? OFF_TRACK : 0));
   for (let i = 0; i < 4; i++) v.setUint16(48 + 2 * i, toHalf(p.wheelRPMs[i]), true);
   v.setFloat32(56, p.trackS, true);
   v.setUint16(60, Math.round(clamp(p.speedKmh, 0, 655.35) * 100), true);
@@ -301,6 +308,8 @@ export function decodeState(data: ArrayBuffer | ArrayBufferView, memory: StateIn
       speedKmh: v.getUint16(60, true) / 100,
       hz: (flags & FLAG_HAZARD) !== 0 ? true : undefined,
       fl: (v.getUint8(47) & LIGHT_FLASH) !== 0 ? true : undefined,
+      pit: (v.getUint8(47) & IN_PIT_LANE) !== 0 ? true : undefined,
+      off: (v.getUint8(47) & OFF_TRACK) !== 0 ? true : undefined,
     },
   };
 }
