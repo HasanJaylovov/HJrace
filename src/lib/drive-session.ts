@@ -141,6 +141,7 @@ import { assetProgress } from "@/lib/loading/asset-progress";
 import { prefetchSoundBank } from "@/lib/sim/lc26-audio";
 import { CarReflectionProbe } from "@/lib/render/car-reflection-probe";
 import { bareRequested, type PreparedRenderer } from "@/lib/render/webgpu-renderer";
+import { compileBusy, precompile } from "@/lib/render/compile-queue";
 import { createBarePostFx } from "@/lib/render/bare-post";
 import { makeWetLamp, pickWetRoadLamps, WET_LAMPS_BY_QUALITY, type WetLamp } from "@/lib/render/wet-road-lamps";
 import { StartupMonitor } from "@/lib/render/startup-monitor";
@@ -1604,7 +1605,15 @@ export class DriveSession {
     // A WebGPU device that goes is a lost context too (no device comes back: the player reloads the circuit)
     prepared?.onDeviceLost(() => onContextLost(new Event("devicelost")));
     // The perf harness reads the renderer's own counters (draws, triangles) through this
-    if (new URLSearchParams(window.location.search).has("profile")) (window as unknown as { __lcRenderer?: unknown }).__lcRenderer = renderer;
+    const profiling = new URLSearchParams(window.location.search).has("profile");
+    if (profiling) (window as unknown as { __lcRenderer?: unknown }).__lcRenderer = renderer;
+    /**
+     * `?profile`: the first drawn frames once the loading's warm-up is done ([time, gap since the last drawn frame, the
+     * draw call's own ms]), so the harness can see whether the first visible frames stall on pipelines the warm-up missed
+     */
+    const firstFrameLog: Array<[number, number, number]> | null = profiling ? [] : null;
+    if (firstFrameLog) (window as unknown as { __lcFirstFrames?: unknown }).__lcFirstFrames = firstFrameLog;
+    let lastDrawnAtMs = 0;
     // AgX exposure, pixel ratio clamp and shadow type; set before the composer is created
     configureRenderer(renderer);
     // The GPU formats the circuit's KTX2 textures transcode to (render/ktx2.ts)
@@ -3386,10 +3395,16 @@ export class DriveSession {
           .finally(settleWarmup);
       });
     };
-    function compileForComposer(): Promise<THREE.Object3D> {
+    function compileForComposer(): Promise<unknown> {
       // WebGPU: three r187's compileAsync keeps one precompile state per renderer and breaks when the frame loop draws
-      // while it yields. The warm-up's full frame below builds every pipeline behind the loading screen instead
-      if (prepared) return Promise.resolve(scene);
+      // while it yields, so it goes through the one queue, which holds the frame loop's drawing meanwhile. The scene's
+      // pipelines for the post chain's scene pass, then for the off-screen views' half-float targets (the mirrors', the
+      // probe's: the same formats) and the HUD mirror's composite. The post chain's own passes come with the warm-up's
+      // full frame
+      if (prepared) {
+        const target = postFx.composer.inputBuffer as THREE.RenderTarget | null;
+        return Promise.all([precompile(renderer, scene, camera, target), offscreenBare ? null : virtualMirror.prewarm()]);
+      }
       const prevTarget = renderer.getRenderTarget();
       renderer.setRenderTarget(postFx.composer.inputBuffer);
       try {
@@ -3523,7 +3538,9 @@ export class DriveSession {
       // The frame-rate cap: this frame draws, or only runs input, the simulation, the network and the laps. The
       // drawing catches up with the time since the last drawn frame. Never in a headset, which sets its own rate. With
       // the GPU context lost nothing is drawn at all.
-      const draw = !gpuLost && (renderer.xr.isPresenting || pacer.shouldDraw(nowMs));
+      // On WebGPU nothing is drawn while a pipeline precompile runs either (compile-queue.ts): three r187 can't draw
+      // during one. The picture holds for it, the rest of the frame goes on
+      const draw = !gpuLost && !(prepared && compileBusy(renderer)) && (renderer.xr.isPresenting || pacer.shouldDraw(nowMs));
       pendingDrawS += dtSeconds;
       const drawDtS = draw ? pendingDrawS : 0;
       const drawIntervalMs = draw ? nowMs - lastDrawMs : 0;
@@ -5565,7 +5582,7 @@ export class DriveSession {
                   );
           vr.render(scene, camera.position, camera.quaternion, hudModel, nowMs);
         } else {
-          const t0 = loggedFirstFrame ? 0 : performance.now();
+          const t0 = loggedFirstFrame && !firstFrameLog ? 0 : performance.now();
           startupMonitor?.begin();
           postFx.render(drawDtS);
           virtualMirror.draw(screensNow ? screensNow.rects[1] : undefined);
@@ -5575,6 +5592,11 @@ export class DriveSession {
             captureWaiting = null;
             take(renderer.domElement);
           }
+          if (firstFrameLog && warmupSettled && firstFrameLog.length < 900) {
+            const doneMs = performance.now();
+            firstFrameLog.push([Math.round(nowMs), lastDrawnAtMs ? Math.round(nowMs - lastDrawnAtMs) : 0, +(doneMs - t0).toFixed(1)]);
+          }
+          lastDrawnAtMs = nowMs;
           if (!loggedFirstFrame) {
             loggedFirstFrame = true;
             if (process.env.NODE_ENV !== "production") {
