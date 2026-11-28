@@ -129,7 +129,7 @@ def build():
     road.build('Track_Asphalt_Alt', [m['asphalt']], extras={'surface': 'road', 'grip': 1.0})
     lines.build('Track_Markings_Alt', [m['paint']], uv=False)
     kerb.build('Track_Kerbs_Alt', [m['kerb']], extras={'surface': 'kerb'})
-    paint.build('Track_Runoff_Alt', [m['runoff']], extras={'surface': 'runoff', 'grip': 0.75})
+    paint.build('Track_Runoff_Alt', [m['runoff']], extras={'surface': 'runoff'})
     verge.build('Ground_Verge_Alt', [m['grass']], extras={'surface': 'grass'})
     bar.build('Track_Barriers_Alt', [m['armco'], m['tecpro']])
     fen.build('Track_Fences_Alt', [m['fence']])
