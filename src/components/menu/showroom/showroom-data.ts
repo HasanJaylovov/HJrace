@@ -15,7 +15,8 @@ import {
 } from "@/lib/cars/car-registry";
 import { setCarSkin, useCarSkinId } from "@/lib/cars/car-skins";
 import { carPhysics } from "@/lib/cars/f1-mod-physics";
-import { carSpecs, kwToHp } from "@/lib/cars/car-specs";
+import { carSpecs, kwToHp, kwToPs } from "@/lib/cars/car-specs";
+import { useI18nState } from "@/i18n/runtime";
 import { liveriesForCar } from "@/lib/track-data";
 import { formatLapTime } from "@/components/hud/hud-format";
 import type { ShowroomState } from "@/lib/render/showroom-camera";
@@ -75,9 +76,16 @@ export interface ShowroomModel {
 
 const rpmRound = (rpm: number) => Math.round(rpm / 50) * 50;
 
+/**
+ * The languages whose horsepower is the metric one (their menu.showroom.hp unit: PS, ch, CV, cv, BG, 마력, 匹); the
+ * others' (hp, حصان, mã lực) is mechanical. A new language's translator notes say which it is
+ */
+const METRIC_HP_LOCALES = new Set(["de", "fr", "it", "es", "pt-BR", "tr", "ko", "zh-Hant"]);
+
 /** Everything the layouts show of the car, in the player's language */
 export function useShowroomModel(props: ShowroomProps): ShowroomModel {
   const tx = useTranslations("menu.showroom");
+  const toHp = METRIC_HP_LOCALES.has(useI18nState().locale) ? kwToPs : kwToHp;
   const car = carById(props.carId);
   const skinId = useCarSkinId(props.carId);
   const specs = useMemo(() => carSpecs(props.carId), [props.carId]);
@@ -93,7 +101,7 @@ export function useShowroomModel(props: ShowroomProps): ShowroomModel {
       id: "power",
       // A hybrid's figure is its engine's alone, unless a regulated cap on both together is lower
       label: specs.hybrid && !specs.powerCapped ? tx("enginePower") : tx("power"),
-      value: tx("hp", { value: Math.round(kwToHp(specs.powerKw)) }),
+      value: tx("hp", { value: Math.round(toHp(specs.powerKw)) }),
       detail: tx("kwAtRpm", { kw: Math.round(specs.powerKw), rpm: rpmRound(specs.powerRpm ?? 0) }),
     });
   }
@@ -111,7 +119,7 @@ export function useShowroomModel(props: ShowroomProps): ShowroomModel {
       label: tx("weight"),
       value: tx("kg", { value: Math.round(specs.massKg) }),
       detail:
-        specs.powerKw && specs.massKg ? tx("perTonne", { value: Math.round(kwToHp(specs.powerKw) / (specs.massKg / 1000)) }) : undefined,
+        specs.powerKw && specs.massKg ? tx("perTonne", { value: Math.round(toHp(specs.powerKw) / (specs.massKg / 1000)) }) : undefined,
     });
   }
   if (specs.frontPct) {

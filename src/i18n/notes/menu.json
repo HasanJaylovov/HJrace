@@ -624,7 +624,7 @@
   "showroom.balanceValue": "Front / rear weight percentages, e.g. \"45 / 55\". Keep as is unless the language needs other spacing.",
   "showroom.drivetrain": "Table header: which wheels are driven.",
   "showroom.engine": "Table header: engine type (turbo / naturally aspirated / hybrid).",
-  "showroom.hp": "Horsepower value, e.g. \"680 hp\". Use the usual local abbreviation (de PS, fr ch, it CV, es CV, pt-BR cv, tr HP or BG as usual in car magazines).",
+  "showroom.hp": "Horsepower value, e.g. \"680 hp\". Use the usual local abbreviation. The number is metric horsepower (735.5 W) for de, fr, it, es, pt-BR, tr, ko and zh-Hant (PS, ch, CV, cv, BG, 마력, 匹) and mechanical hp (745.7 W) for the others: a new language's unit is added to METRIC_HP_LOCALES in showroom-data.ts if it is metric.",
   "showroom.nm": "Torque value with unit, e.g. \"420 Nm\".",
   "showroom.kg": "Mass with unit, e.g. \"798 kg\".",
   "showroom.kwAtRpm": "Tooltip under power: e.g. \"507 kW at 10,500 rpm\". Use the local rev unit (de U/min, fr tr/min, it giri/min, es rpm, pt-BR rpm, tr d/dk).",

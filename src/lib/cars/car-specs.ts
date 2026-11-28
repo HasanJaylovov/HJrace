@@ -39,6 +39,8 @@ const OWN_SIM_PROFILES: Partial<Record<string, CarSimProfile>> = { lc25: LC25_SI
 
 /** Power to horsepower (mechanical, 745.7 W) */
 export const kwToHp = (kw: number): number => kw / 0.7457;
+/** Power to metric horsepower (PS, ch, CV: 735.5 W), as European and East Asian car magazines quote it */
+export const kwToPs = (kw: number): number => kw / 0.73549875;
 
 export function carSpecs(id: CarId): CarSpecs {
   const car = carById(id);
