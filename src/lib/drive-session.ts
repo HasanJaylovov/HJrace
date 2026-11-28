@@ -32,7 +32,7 @@ import {
 } from "@/lib/render/car-headlights";
 import { carTyreCompounds, createVehicleSim, switchedCarCompound, vehicleModelSpec } from "@/lib/cars/vehicle-models";
 import type { CarSoundSource } from "@/lib/sim/CarAudio";
-import { OpponentAudio } from "@/lib/sim/opponent-audio";
+import { nominalGearRpm, OpponentAudio } from "@/lib/sim/opponent-audio";
 import { carById, carForVehicle, carOvertakingRules, portedSkinFor, type CarId } from "@/lib/cars/car-registry";
 import { isModContentId } from "@/lib/mods/mod-manifest";
 import { carSkinFor, subscribeCarSkins } from "@/lib/cars/car-skins";
@@ -502,6 +502,23 @@ export interface DriveKeys {
   /** The flash key: the high beam while it is held */
   headlightFlash: boolean;
 }
+
+/** How a recorded car is drawn in the replay (the frames only hold its pose), as it was last seen live */
+interface ReplayCarLook {
+  code: string;
+  color: string;
+  vehicle?: VehicleModelId;
+  liveryId?: InterpolatedPeerState["liveryId"];
+  customLivery?: InterpolatedPeerState["customLivery"];
+  name?: string;
+  isAiPeer: boolean;
+}
+
+/** A remote player's engine limiter (rpm), for the gear and rpm their packets leave out (`nominalGearRpm`) */
+const REMOTE_FALLBACK_LIMITER_RPM = 12000;
+const limiterRpmOf = (vehicle: VehicleModelId | undefined): number =>
+  (vehicle ? (vehicleModelSpec(vehicle) as ReturnType<typeof vehicleModelSpec> | undefined)?.limiterRpm : undefined) ??
+  REMOTE_FALLBACK_LIMITER_RPM;
 
 /** A car the replay camera can focus on */
 export interface ReplayCarOption {
@@ -2790,6 +2807,8 @@ export class DriveSession {
     // Instant / full-race replay: session clock while driving, live pose saved while replaying, and camera target adapter
     let replayClockS = 0;
     let lastReplayPushS = -1;
+    /** A remote player's last estimated gear, so the recorded gear holds at a steady speed (their packets carry none) */
+    const replayEstGear = new Map<string, number>();
     const replaySaved = { pos: new THREE.Vector3(), quat: new THREE.Quaternion() };
     const replayPlayerVel = new THREE.Vector3();
     const replayFocusVel = new THREE.Vector3();
@@ -2815,11 +2834,16 @@ export class DriveSession {
     const replayPeerState = (car: ReplayCarState, timeS: number, wheelDir: number): InterpolatedPeerState => {
       const vel = replay.buffer.velocityAt(timeS, car.id, new THREE.Vector3());
       const rpm = wheelDir === 0 ? 0 : wheelDir * wheelRpmAtSpeed(car.speedKmh);
+      const look = replayNames.get(car.id);
       return {
         peerId: car.id,
-        driverCode: replayNames.get(car.id)?.code ?? "",
-        teamColorHex: replayNames.get(car.id)?.color ?? GHOST_CAR_COLOR,
-        vehicle: replayNames.get(car.id)?.vehicle,
+        driverCode: look?.code ?? "",
+        teamColorHex: look?.color ?? GHOST_CAR_COLOR,
+        vehicle: look?.vehicle,
+        // A remote player's own livery and name, as the live car had them (the rig is not repainted on the way in or out)
+        ...(look?.liveryId !== undefined ? { liveryId: look.liveryId } : {}),
+        ...(look?.customLivery ? { customLivery: look.customLivery } : {}),
+        ...(look?.name ? { name: look.name } : {}),
         position: new THREE.Vector3(car.x, car.y, car.z),
         quaternion: new THREE.Quaternion(car.qx, car.qy, car.qz, car.qw),
         linearVelocity: vel,
@@ -2831,17 +2855,17 @@ export class DriveSession {
         speedKmh: car.speedKmh,
         gear: car.gear,
         rpm: car.rpm,
-        isAiPeer: true,
+        isAiPeer: look?.isAiPeer ?? true,
         // The frames hold the body's pose: the rig rests the wheels on the road under each corner
         wheels: { ground: physics.groundQuery ?? null },
       };
     };
-    /** Look of every car seen in the replay window (the frames only hold poses) */
-    const replayNames = new Map<string, { code: string; color: string; vehicle?: VehicleModelId }>();
+    /** Look of every car seen in the replay window (the frames only hold poses); a player who left keeps theirs */
+    const replayNames = new Map<string, ReplayCarLook>();
     const buildReplayCarOptions = (): ReplayCarOption[] => {
       const playerCode = (settings.profile.code || "YOU").slice(0, 3).toUpperCase();
       const playerColor = settings.profile.color || "#CCFF00";
-      return replay.buffer.carIds().map((id) => {
+      const cars = replay.buffer.carIds().map((id) => {
         if (id === "player") return { id, label: playerCode, color: playerColor, isPlayer: true };
         const info = replayNames.get(id);
         return {
@@ -2851,6 +2875,8 @@ export class DriveSession {
           isPlayer: false,
         };
       });
+      // The player first, then by driver code (an online player's id is random)
+      return cars.sort((a, b) => (a.isPlayer ? -1 : b.isPlayer ? 1 : a.label.localeCompare(b.label)));
     };
     const publishReplayUi = () => {
       const rp = replay;
@@ -3034,6 +3060,7 @@ export class DriveSession {
       clearCameraOverride();
       replay.buffer.clear();
       replayNames.clear();
+      replayEstGear.clear();
       if (this.snapshot.replayAvailable) this.publish({ replayAvailable: false });
       onRunReset(reason);
       if (reason === "race") localContactSafety.clearSpawnProtection();
@@ -4688,9 +4715,26 @@ export class DriveSession {
           ];
           for (const p of renderPeers) {
             if (p.ghost) continue;
-            replayNames.set(p.peerId, { code: p.driverCode, color: p.teamColorHex, vehicle: p.vehicle });
+            replayNames.set(p.peerId, {
+              code: p.driverCode,
+              color: p.teamColorHex,
+              vehicle: p.vehicle,
+              liveryId: p.liveryId,
+              customLivery: p.customLivery,
+              name: p.name,
+              isAiPeer: p.isAiPeer,
+            });
             const peerRow = standings?.find((st) => !st.isPlayer && st.driverCode === p.driverCode);
             const peerDistM = peerRow?.raceDistM;
+            // A remote player's packets carry no gear or rpm: estimated from its speed (the AI field reports its own)
+            let gear = p.gear ?? 0;
+            let rpm = p.rpm ?? 0;
+            if (p.rpm === undefined) {
+              const est = nominalGearRpm(p.speedKmh / 3.6, limiterRpmOf(p.vehicle), replayEstGear.get(p.peerId) ?? 1);
+              replayEstGear.set(p.peerId, est.gear);
+              gear = est.gear;
+              rpm = est.rpm;
+            }
             cars.push({
               id: p.peerId,
               x: p.position.x,
@@ -4704,8 +4748,8 @@ export class DriveSession {
               steer: steerNormOf(p.steerAngle),
               throttle: p.throttle,
               brake: p.brake,
-              gear: p.gear ?? 0,
-              rpm: p.rpm ?? 0,
+              gear,
+              rpm,
               s: p.trackS,
               ...(peerDistM !== undefined ? { distM: peerDistM } : {}),
               ...(peerRow?.inPit ? { pit: true } : {}),
