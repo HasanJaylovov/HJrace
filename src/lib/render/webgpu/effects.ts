@@ -1,0 +1,715 @@
+import * as THREE from "three/webgpu";
+import * as TSL from "three/tsl";
+// Types only: the values come in as arguments, so this chunk shares no module with WebGL's at run time
+import type { EffectsGpu, FxUniforms, WindscreenGpu } from "../effects-gpu";
+
+/*
+ * The effects drawn with raw GLSL ShaderMaterials (rain-fx.ts, tyre-spray.ts, headlight-cones.ts, sim/visual-fx.ts,
+ * windscreen-water.ts) as TSL node materials: the same maths, reading the same `{ value }` uniforms the GLSL reads, so
+ * the effects' own code keeps writing those whichever renderer draws. The rain's camera-wrapped streaks started from
+ * adamikoo's TSL rain in PR #212.
+ *
+ * Each GLSL vertex shader's per-vertex results go to the fragment stage as varyings (`varyingProperty` assigned in the
+ * position node, or `varying()`), so the per-vertex lighting (four headlight beams) is not redone per pixel.
+ */
+
+// TSL's typings cannot follow the type promotions of shader maths written this freely; the graphs are checked when
+// three builds them
+type N = any;
+
+const {
+  Discard,
+  Fn,
+  If,
+  abs,
+  attribute,
+  cameraPosition,
+  cameraViewMatrix,
+  cameraWorldMatrix,
+  clamp,
+  cos,
+  cross,
+  dot,
+  exp,
+  float,
+  floor,
+  fract,
+  fwidth,
+  length,
+  max,
+  min,
+  mix,
+  mod,
+  modelViewMatrix,
+  normalGeometry,
+  normalize,
+  positionGeometry,
+  positionView,
+  positionWorld,
+  pow,
+  reference,
+  referenceAttribute,
+  screenUV,
+  select,
+  sin,
+  smoothstep,
+  sqrt,
+  step,
+  texture,
+  uniformArray,
+  uv,
+  varying,
+  varyingProperty,
+  vec2,
+  vec3,
+  vec4,
+} = TSL as N;
+
+/** A `{ value }` uniform of the effect's, read every draw (the effect may replace its value, not only change it) */
+const ref = (u: FxUniforms, name: string, type: string): N => reference("value", type, u[name]);
+
+/**
+ * A texture uniform the effect may point at another texture (a render target's after a resize, the grid's after a
+ * rebuild): the node follows it every frame. `fallback` stands in while the uniform holds none yet
+ */
+function liveTexture(u: FxUniforms, name: string, fallback: THREE.Texture): N {
+  const node = texture((u[name].value as THREE.Texture | null) ?? fallback) as N;
+  node.onRenderUpdate(() => (u[name].value as THREE.Texture | null) ?? fallback);
+  return node;
+}
+
+let blank: THREE.DataTexture | null = null;
+const blankTexture = (): THREE.DataTexture => {
+  if (!blank) {
+    blank = new THREE.DataTexture(new Uint8Array([0, 128, 128, 255]), 1, 1);
+    blank.needsUpdate = true;
+  }
+  return blank;
+};
+
+function nodeMaterial<M extends THREE.NodeMaterial>(material: M, name: string, params: THREE.MaterialParameters): M {
+  material.name = name;
+  // A ShaderMaterial has no fog unless asked for; a node material has it by default
+  material.fog = false;
+  material.setValues(params as Parameters<M["setValues"]>[0]);
+  return material;
+}
+
+/**
+ * A headlight's light on a drop or mist at p, seen from the camera along `view` (rain-fx.ts / tyre-spray.ts
+ * beamLight): inside the beam's cone, fading with distance, `facing` weighting how it scatters towards the eye
+ */
+function beamLight(p: N, view: N, pos: N, dir: N, cone0: number, cone1: number, facing: (viewDotDir: N) => N): N {
+  const d = p.sub(pos.xyz);
+  const dist = length(d);
+  const on = pos.w.greaterThan(0.0).and(dist.lessThanEqual(pos.w)).and(dist.greaterThanEqual(0.05));
+  const cone = smoothstep(cone0, cone1, dot(d.div(max(dist, 0.05)), dir.xyz));
+  const fall = float(1.0).sub(dist.div(max(pos.w, 1e-4)));
+  const light = vec3(1.0, 0.96, 0.88).mul(dir.w.mul(cone).mul(fall).mul(fall).mul(facing(dot(view, dir.xyz))));
+  return select(on, light, vec3(0.0));
+}
+
+function beamsSum(p: N, view: N, u: FxUniforms, cone0: number, cone1: number, facing: (viewDotDir: N) => N): N {
+  const posArr = u.uBeamPos.value as THREE.Vector4[];
+  const pos = uniformArray(posArr, "vec4") as N;
+  const dir = uniformArray(u.uBeamDir.value as THREE.Vector4[], "vec4") as N;
+  let sum: N = vec3(0.0);
+  for (let i = 0; i < posArr.length; i++) sum = sum.add(beamLight(p, view, pos.element(i), dir.element(i), cone0, cone1, facing));
+  return sum;
+}
+
+/** The camera's right and up in the world: a camera-facing quad's corner in the world, from its view-space offset */
+const cameraRight = (): N => (cameraWorldMatrix as N).element(0).xyz;
+const cameraUp = (): N => (cameraWorldMatrix as N).element(1).xyz;
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Rain streaks (rain-fx.ts VERT / FRAG)
+
+function rain(u: FxUniforms, params: THREE.MaterialParameters): THREE.Material {
+  const m = nodeMaterial(new THREE.MeshBasicNodeMaterial(), "RAIN_STREAKS", params);
+  const uTime = ref(u, "uTime", "float");
+  const uCamPos = ref(u, "uCamPos", "vec3");
+  const uBox = ref(u, "uBox", "vec3");
+  const uBoxFar = ref(u, "uBoxFar", "vec3");
+  const uVel = ref(u, "uVel", "vec3");
+  const uWindXZ = ref(u, "uWindXZ", "vec2");
+  const uLength = ref(u, "uLength", "float");
+  const uPixelAngle = ref(u, "uPixelAngle", "float");
+  const uAmbient = ref(u, "uAmbient", "color");
+  const uLamp = ref(u, "uLamp", "color");
+  const uSunDir = ref(u, "uSunDir", "vec3");
+  const uSunColor = ref(u, "uSunColor", "color");
+  const uBeamScale = ref(u, "uBeamScale", "float");
+  const uOpacity = ref(u, "uOpacity", "float");
+  const uCockpitEnabled = ref(u, "uCockpitEnabled", "float");
+  const uCockpitInv = ref(u, "uCockpitInvMatrix", "mat4");
+  const uCockpitMin = ref(u, "uCockpitMin", "vec3");
+  const uCockpitMax = ref(u, "uCockpitMax", "vec3");
+  const uCockpitWindscreen = ref(u, "uCockpitWindscreen", "vec4");
+  const fallMs = (u.uFallMs?.value as number | undefined) ?? 9;
+
+  const vAlpha = varyingProperty("float", "vRainAlpha") as N;
+  const vQuad = varyingProperty("vec2", "vRainQuad") as N;
+  const vColor = varyingProperty("vec3", "vRainColor") as N;
+
+  m.positionNode = Fn(() => {
+    const seed = attribute("aSeed", "vec4") as N;
+    const far = seed.w.greaterThan(0.5);
+    const box = vec3(select(far, uBoxFar, uBox)).toVar();
+    const fallSpeed = float(fallMs).mul(float(0.85).add(seed.x.mul(0.3))).toVar();
+    // Wrapped through a box round the camera, so the box follows it without the streaks moving with it
+    const hy = mod(seed.y.mul(box.y).sub(uTime.mul(fallSpeed)), box.y).add(uCamPos.y.sub(box.y.mul(0.5)));
+    const hxz0 = seed.xz.mul(box.xz).add(uWindXZ.mul(uTime.mul(0.35)));
+    const hxz = mod(hxz0.sub(uCamPos.xz).add(box.xz.mul(0.5)), box.xz).sub(box.xz.mul(0.5)).add(uCamPos.xz);
+    const head = vec3(hxz.x, hy, hxz.y).toVar();
+    // Along the drop's velocity (wind included) relative to the camera
+    const rel = vec3(uWindXZ.x, fallSpeed.negate(), uWindXZ.y).sub(uVel);
+    const speed = max(length(rel), 0.001).toVar();
+    const dir = rel.div(speed).toVar();
+    const tail = head.add(dir.mul(uLength.mul(clamp(speed.div(20.0), 0.6, 3.0)))).toVar();
+    const reach = float(select(far, uBoxFar.x, uBox.x)).mul(0.5).toVar();
+    const midDist = length(head.add(tail).mul(0.5).sub(uCamPos));
+
+    // A streak not drawn collapses to a point (no area, no pixels)
+    const out = vec3(head).toVar();
+    vAlpha.assign(0.0);
+    vQuad.assign(vec2(0.0));
+    vColor.assign(vec3(0.0));
+
+    If(midDist.lessThanEqual(reach.add(1.5)), () => {
+      const t0 = float(0.0).toVar();
+      const t1 = float(1.0).toVar();
+      const keep = float(1.0).toVar();
+      // Clipped against the closed cockpit's cabin and windscreen (clipRainStreakAgainstCockpit)
+      If(uCockpitEnabled.greaterThan(0.5), () => {
+        const lHead = uCockpitInv.mul(vec4(head, 1.0)).xyz.toVar();
+        const lDir = uCockpitInv.mul(vec4(tail, 1.0)).xyz.sub(lHead).toVar();
+        const tEnter = float(0.0).toVar();
+        const tExit = float(1.0).toVar();
+        const hit = float(1.0).toVar();
+        for (const c of ["x", "y", "z"] as const) {
+          const o = lHead[c];
+          const d = lDir[c];
+          const mn = uCockpitMin[c];
+          const mx = uCockpitMax[c];
+          If(abs(d).lessThan(1e-6), () => {
+            If(o.lessThan(mn).or(o.greaterThan(mx)), () => {
+              hit.assign(0.0);
+            });
+          }).Else(() => {
+            const invD = float(1.0).div(d);
+            const ta = mn.sub(o).mul(invD);
+            const tb = mx.sub(o).mul(invD);
+            tEnter.assign(max(tEnter, min(ta, tb)));
+            tExit.assign(min(tExit, max(ta, tb)));
+          });
+        }
+        If(hit.greaterThan(0.5), () => {
+          const denom = dot(uCockpitWindscreen.xyz, lDir).toVar();
+          const numer = uCockpitWindscreen.w.sub(dot(uCockpitWindscreen.xyz, lHead)).toVar();
+          If(abs(denom).lessThan(1e-6), () => {
+            If(numer.lessThan(0.0), () => {
+              hit.assign(0.0);
+            });
+          })
+            .ElseIf(denom.greaterThan(0.0), () => {
+              tExit.assign(min(tExit, numer.div(denom)));
+            })
+            .Else(() => {
+              tEnter.assign(max(tEnter, numer.div(denom)));
+            });
+        });
+        If(hit.greaterThan(0.5).and(tEnter.lessThan(tExit)), () => {
+          const pre = tEnter;
+          const post = float(1.0).sub(tExit);
+          If(pre.lessThanEqual(0.02).and(post.lessThanEqual(0.02)), () => {
+            keep.assign(0.0);
+          })
+            .ElseIf(pre.greaterThanEqual(post), () => {
+              t1.assign(tEnter);
+            })
+            .Else(() => {
+              t0.assign(tExit);
+            });
+        });
+      });
+
+      If(keep.greaterThan(0.5), () => {
+        // Along the visible span (position.y 0 head .. 1 tail), across it facing the camera
+        const p = mix(mix(head, tail, t0), mix(head, tail, t1), positionGeometry.y).toVar();
+        const toCam = uCamPos.sub(p).toVar();
+        const dist = max(length(toCam), 0.05).toVar();
+        const side0 = cross(dir, toCam.div(dist)).toVar();
+        const sideLen = length(side0);
+        const side = select(sideLen.greaterThan(1e-4), side0.div(max(sideLen, 1e-4)), vec3(1.0, 0.0, 0.0));
+        // A drop is about 1.5 mm across; drawn no thinner than about a pixel (far ones a little more), fainter to match
+        const halfTrue = float(0.0008);
+        const halfWidth = max(halfTrue, dist.mul(uPixelAngle).mul(select(far, float(0.9), float(0.6)))).toVar();
+        out.assign(p.add(side.mul(positionGeometry.x.mul(halfWidth))));
+        vQuad.assign(positionGeometry.xy);
+        const fade = smoothstep(0.6, 2.0, dist)
+          .mul(float(1.0).sub(smoothstep(reach.mul(0.7), reach, dist)))
+          .mul(select(far, smoothstep(uBox.x.mul(0.35), uBox.x.mul(0.5), dist), float(1.0)));
+        const thin = clamp(halfTrue.div(halfWidth), select(far, float(0.25), float(0.45)), 1.0);
+        vAlpha.assign(fade.mul(thin));
+        // Lit where it falls
+        const view = toCam.negate().div(dist);
+        const light = uAmbient.add(uLamp).add(uSunColor.mul(pow(max(dot(view, uSunDir), 0.0), 6.0)));
+        const beams = beamsSum(p, view, u, 0.82, 0.96, (vd) => float(0.45).add(pow(max(vd, 0.0), 4.0).mul(1.6)));
+        vColor.assign(light.add(beams.mul(uBeamScale)));
+      });
+    });
+    return out;
+  })();
+
+  // Soft across the streak, a rounded bright head and a feathered tail
+  const across = exp(vQuad.x.mul(vQuad.x).mul(-3.5));
+  const along = smoothstep(0.0, 0.12, vQuad.y).mul(float(1.0).sub(smoothstep(0.25, 1.0, vQuad.y).mul(0.65)));
+  m.colorNode = vColor;
+  m.opacityNode = uOpacity.mul(vAlpha).mul(across).mul(along);
+  m.alphaTest = 0.003;
+  return m;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The cars' spray (tyre-spray.ts VERT / FRAG)
+
+function spray(u: FxUniforms, params: THREE.MaterialParameters): THREE.Material {
+  const m = nodeMaterial(new THREE.MeshBasicNodeMaterial(), "TYRE_SPRAY", params);
+  const uAmbient = ref(u, "uAmbient", "color");
+  const uLamp = ref(u, "uLamp", "color");
+  const uSunDir = ref(u, "uSunDir", "vec3");
+  const uSunColor = ref(u, "uSunColor", "color");
+  const uBeamScale = ref(u, "uBeamScale", "float");
+  const uMist = ref(u, "uMist", "color");
+  const uGlow = ref(u, "uGlow", "color");
+  const uDetail = ref(u, "uDetail", "float");
+  const noise = texture(u.uNoise.value as THREE.Texture) as N;
+
+  const vAlpha = varyingProperty("float", "vSprayAlpha") as N;
+  const vColor = varyingProperty("vec3", "vSprayColor") as N;
+  const vHeight = varyingProperty("float", "vSprayHeight") as N;
+  const vSize = varyingProperty("float", "vSpraySize") as N;
+  const vSeed = varyingProperty("float", "vSpraySeed") as N;
+
+  m.positionNode = Fn(() => {
+    const center = attribute("aCenter", "vec4") as N; // world position, size (m)
+    const puff = attribute("aPuff", "vec4") as N; // opacity, spin, the road's height under it, rear-lamp glow
+    const c = cos(puff.y);
+    const s = sin(puff.y);
+    const q = positionGeometry.xy as N;
+    const off = vec2(c.mul(q.x).sub(s.mul(q.y)), s.mul(q.x).add(c.mul(q.y))).mul(center.w).toVar();
+    // The view-space offset turned into the world (the spray's mesh sits at the world's origin)
+    const world = center.xyz.add(cameraRight().mul(off.x)).add(cameraUp().mul(off.y)).toVar();
+    vHeight.assign(world.y.sub(puff.z));
+    vSize.assign(center.w);
+    vSeed.assign(puff.y);
+    // Never a puff across the lens
+    const viewZ = (cameraViewMatrix as N).mul(vec4(center.xyz, 1.0)).z;
+    vAlpha.assign(puff.x.mul(smoothstep(0.4, 1.8, viewZ.negate())));
+    // Lit where it hangs: the sky, a street lamp, the sun through thin cloud (mostly looking towards it), the beams
+    const view = normalize(center.xyz.sub(cameraPosition));
+    const light = uAmbient.add(uLamp).add(uSunColor.mul(float(0.2).add(pow(max(dot(view, uSunDir), 0.0), 5.0).mul(1.6))));
+    const beams = beamsSum(center.xyz, view, u, 0.8, 0.95, (vd) => float(0.3).add(pow(max(vd.negate(), 0.0), 4.0).mul(1.7)));
+    vColor.assign(light.add(beams.mul(uBeamScale)).mul(uMist).add(uGlow.mul(puff.w)));
+    return world;
+  })();
+
+  const q = uv().sub(0.5);
+  const r = length(q).mul(2.0);
+  const body = max(float(1.0).sub(r.mul(r)), 0.0);
+  // Wisps: the noise drifts through the puff as it turns
+  const drift = vec2(sin(vSeed), cos(vSeed)).mul(0.37);
+  const wisp1 = noise.sample(q.mul(0.8).add(drift)).r;
+  const wisp2 = noise.sample(q.mul(2.1).sub(drift.yx)).r;
+  const wisp = select(uDetail.greaterThan(0.5), wisp1.mul(0.6).add(wisp2.mul(0.4)), wisp1);
+  // Thins out towards the road instead of being cut off by it
+  const a = body
+    .mul(sqrt(body))
+    .mul(float(0.3).add(wisp.mul(0.95)))
+    .mul(vAlpha)
+    .mul(smoothstep(0.0, float(0.2).add(vSize.mul(0.3)), vHeight));
+  m.colorNode = vColor;
+  m.opacityNode = select(r.lessThan(1.0), a, float(0.0));
+  m.alphaTest = 0.003;
+  // Faded with the scene's fog, as the GLSL's fog chunks do
+  m.fog = (params as { fog?: boolean }).fog !== false;
+  return m;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Headlight cones (headlight-cones.ts VERT / FRAG)
+
+function cones(u: FxUniforms, params: THREE.MaterialParameters): THREE.Material {
+  const m = nodeMaterial(new THREE.MeshBasicNodeMaterial(), "HEADLIGHT_CONES", params);
+  const uColor = ref(u, "uColor", "color");
+  const cone = attribute("aCone", "vec2") as N; // strength, the road's height under the lamp
+  // As the GLSL: the normal through the instance's matrix as it is (not its inverse transpose), which leans a long thin
+  // cone's normals along it and sets how its silhouette softens
+  const instance = referenceAttribute("instanceMatrix", "mat4") as N;
+  const n = normalize(instance.mul(vec4(normalGeometry, 0.0)).xyz);
+  const toCam = cameraPosition.sub(positionWorld);
+  const dist = length(toCam);
+  const vFacing = varying(abs(dot(n, toCam.div(max(dist, 1e-4)))), "vConeFacing") as N;
+  const vNear = varying(smoothstep(1.0, 4.0, dist), "vConeNear") as N;
+  const vHeight = varying(positionWorld.y.sub(cone.y), "vConeHeight") as N;
+  const vAlong = varying(positionGeometry.z, "vConeAlong") as N;
+  const vStrength = varying(cone.x, "vConeStrength") as N;
+
+  // Bright near the lamp (but not a point at it), fading out along the beam; soft at the cone's silhouette
+  const along = smoothstep(0.0, 0.06, vAlong).mul(pow(float(1.0).sub(vAlong), 2.0));
+  const body = pow(vFacing, 1.4);
+  const a = vStrength.mul(along).mul(body).mul(vNear).mul(smoothstep(0.0, 0.5, vHeight));
+  // Added light: the fog takes it away with distance rather than tinting it
+  const fade = Fn((builder: { scene?: THREE.Scene | null }) => {
+    const fog = builder.scene?.fog;
+    if (!fog) return float(1.0);
+    const depth = positionView.z.negate();
+    if ((fog as THREE.FogExp2).isFogExp2) {
+      const density = reference("density", "float", fog) as N;
+      return exp(density.mul(density).mul(depth).mul(depth).negate());
+    }
+    return float(1.0).sub(smoothstep(reference("near", "float", fog), reference("far", "float", fog), depth));
+  })() as N;
+  m.colorNode = uColor.mul(max(a, 0.0)).mul(fade);
+  m.opacityNode = float(1.0);
+  m.fog = false;
+  return m;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Tyre smoke, dust and the player's spray puffs (sim/visual-fx.ts PUFF_VERT / PUFF_FRAG)
+
+/** The GLSL's hash and value noise */
+const hash = (p: N): N => {
+  const p30 = fract(vec3(p.x, p.y, p.x).mul(0.1031));
+  const p3 = p30.add(dot(p30, p30.yzx.add(33.33)));
+  return fract(p3.x.add(p3.y).mul(p3.z));
+};
+const valueNoise = (p: N): N => {
+  const i = floor(p);
+  const f0 = fract(p);
+  const f = f0.mul(f0).mul(float(3.0).sub(f0.mul(2.0)));
+  return mix(mix(hash(i), hash(i.add(vec2(1.0, 0.0))), f.x), mix(hash(i.add(vec2(0.0, 1.0))), hash(i.add(vec2(1.0, 1.0))), f.x), f.y);
+};
+
+function puff(u: FxUniforms, params: THREE.MaterialParameters): THREE.Material {
+  const m = nodeMaterial(new THREE.MeshBasicNodeMaterial(), "TYRE_SMOKE", params);
+  const uLight = ref(u, "uLight", "float");
+  const vAlpha = varyingProperty("float", "vPuffAlpha") as N;
+
+  m.positionNode = Fn(() => {
+    // The puffs' group sits at the world's origin: the instance's centre and scale, and a camera-facing quad round it
+    const instance = referenceAttribute("instanceMatrix", "mat4") as N;
+    const center = instance.element(3).xyz.toVar();
+    const scale = length(instance.element(0).xyz);
+    const spin = (attribute("aPuff", "vec2") as N).y;
+    const c = cos(spin);
+    const s = sin(spin);
+    const q = positionGeometry.xy as N;
+    const off = vec2(c.mul(q.x).sub(s.mul(q.y)), s.mul(q.x).add(c.mul(q.y))).mul(scale).toVar();
+    const viewZ = (modelViewMatrix as N).mul(vec4(center, 1.0)).z;
+    vAlpha.assign((attribute("aPuff", "vec2") as N).x.mul(smoothstep(0.9, 3.5, viewZ.negate())));
+    return center.add(cameraRight().mul(off.x)).add(cameraUp().mul(off.y));
+  })();
+
+  m.opacityNode = Fn(() => {
+    const q = uv().sub(0.5).toVar();
+    const r = length(q).mul(2.0).toVar();
+    const body = float(1.0).sub(smoothstep(0.15, 1.0, r));
+    const wisp = valueNoise(q.mul(5.0).add(3.1)).mul(0.55).add(valueNoise(q.mul(11.0).sub(1.7)).mul(0.45));
+    const a = body.mul(body).mul(float(0.45).add(wisp.mul(0.75))).mul(vAlpha);
+    return select(r.lessThan(1.0), a, float(0.0));
+  })();
+  // Times the instance colour (three multiplies a node material's colour by it)
+  m.colorNode = vec3(uLight);
+  m.alphaTest = 0.003;
+  return m;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The water on the glass (windscreen-water.ts)
+
+/**
+ * The water maps are drawn straight in clip space. three reads a render target's texture from its top-left on both
+ * backends, so the drops are drawn upside down here: the map's v then runs up the glass as it does on WebGL, and every
+ * reader samples it at the same coordinates as the GLSL
+ */
+const flipToTexture = (ndc: N): N => vec4(ndc.x, ndc.y.negate(), 0.0, 1.0);
+
+/** Writes one drop: height, slope, and the depth that keeps the highest water (WATER_OUT) */
+function writeWater(m: THREE.NodeMaterial, u: FxUniforms, h: N, slope: N): N {
+  const reversed = ref(u, "uReversed", "float");
+  m.depthNode = select(reversed.greaterThan(0.5), h, float(1.0).sub(h));
+  const range = (u.uSlopeRange?.value as number | undefined) ?? 2.4;
+  return vec4(h, clamp(slope.div(range).add(0.5), 0.0, 1.0), 1.0);
+}
+
+function drop(u: FxUniforms, params: THREE.MaterialParameters): THREE.Material {
+  // The flip above mirrors the quads' winding: both faces are drawn
+  const m = nodeMaterial(new THREE.NodeMaterial(), "WATER_DROP", { ...params, side: THREE.DoubleSide });
+  const uExtent = ref(u, "uExtent", "vec2");
+  const uRMax = ref(u, "uRMax", "float");
+  const uSoft = ref(u, "uSoft", "float");
+  const aDrop = attribute("aDrop", "vec4") as N; // x, y (m), radius (m)
+  const aStretch = attribute("aStretch", "vec2") as N; // run direction × elongation
+  const k = length(aStretch);
+  const dirV = select(k.greaterThan(1e-4), aStretch.div(max(k, 1e-4)), vec2(0.0, 1.0));
+  const sideV = vec2(dirV.y, dirV.x.negate());
+  const q = positionGeometry.xy as N;
+  const alongV = select(q.y.greaterThan(0.0), q.y, q.y.mul(float(1.0).add(k.mul(1.6))));
+  const p = aDrop.xy.add(sideV.mul(q.x).add(dirV.mul(alongV)).mul(aDrop.z.mul(1.05)));
+  m.vertexNode = flipToTexture(p.div(uExtent).mul(2.0).sub(1.0));
+  const vLocal = varying(vec2(q.x, alongV).mul(1.05), "vDropLocal") as N;
+  const vTail = varying(float(1.0).add(k.mul(1.6)), "vDropTail") as N;
+  const vHeight = varying(aDrop.z.div(uRMax), "vDropHeight") as N;
+  const vDir = varying(dirV, "vDropDir") as N;
+
+  m.fragmentNode = Fn(() => {
+    // A round cap in front, drawn out into a tapering tail behind a running drop
+    const tail = vLocal.y.lessThan(0.0);
+    const sa = select(tail, vTail, float(1.0));
+    const sb = select(tail, float(1.0).div(float(1.0).add(vLocal.y.negate().div(vTail).mul(0.6))), float(1.0));
+    const a = vLocal.y.div(sa);
+    const b = vLocal.x.div(sb);
+    const d2 = a.mul(a).add(b.mul(b));
+    Discard(d2.greaterThanEqual(1.0));
+    const hard = float(1.0).sub(d2);
+    const g = mix(float(1.0), hard.mul(2.0), uSoft);
+    const h = vHeight.mul(0.6).mul(mix(hard, hard.mul(hard), uSoft));
+    const local = vec2(b.div(sb), a.div(sa)).mul(g.mul(-1.2));
+    const side = vec2(vDir.y, vDir.x.negate());
+    return writeWater(m, u, h, side.mul(local.x).add(vDir.mul(local.y)));
+  })();
+  return m;
+}
+
+/** The GLSL's hash12 */
+const hash12 = hash;
+
+function micro(u: FxUniforms, params: THREE.MaterialParameters): THREE.Material {
+  const m = nodeMaterial(new THREE.NodeMaterial(), "WATER_MICRO", params);
+  const uExtent = ref(u, "uExtent", "vec2");
+  const uRMax = ref(u, "uRMax", "float");
+  const wet = liveTexture(u, "uWet", blankTexture());
+  m.vertexNode = vec4((positionGeometry as N).xy, 0.0, 1.0);
+
+  // Height (x) and slope (yz) of the cell's bead at p, or zero
+  const bead = (p: N, cellM: number, salt: number, share: number): N => {
+    const cell = floor(p.div(cellM)).toVar();
+    const wg = wet.sample(cell.add(0.5).mul(cellM).div(uExtent)).rg.toVar();
+    const gen = floor(wg.y.mul(255.0).add(0.5));
+    const seed = cell.add(vec2(gen.mul(17.13).add(salt), gen.mul(31.71).sub(salt))).toVar();
+    const present = hash12(seed).lessThanEqual(wg.x.mul(share));
+    const r = float(cellM).mul(float(0.13).add(hash12(seed.add(7.7)).mul(0.22))).mul(float(0.75).add(wg.x.mul(0.25))).toVar();
+    const jitter = vec2(hash12(seed.add(3.1)), hash12(seed.add(11.3))).sub(0.5);
+    const c = cell.add(0.5).add(jitter.mul(float(1.0).sub(r.mul(2.0).div(cellM)))).mul(cellM);
+    const d = p.sub(c).div(r).toVar();
+    const d2 = dot(d, d);
+    return select(present.and(d2.lessThan(1.0)), vec3(r.div(uRMax).mul(0.6).mul(float(1.0).sub(d2)), d.mul(-1.2)), vec3(0.0));
+  };
+
+  m.fragmentNode = Fn(() => {
+    // The texel's place on the glass: render targets are read from the top-left, so this is the map's v (flipToTexture)
+    const p = screenUV.mul(uExtent).toVar();
+    // Three grids of different pitch, none filling every cell even when soaked, so no regular pattern shows
+    const a = bead(p, 0.014, 0.0, 0.7).toVar();
+    const b = bead(p, 0.022, 51.7, 0.45).toVar();
+    const c = bead(p.add(0.0047), 0.0105, 23.3, 0.4).toVar();
+    const w0 = select(a.x.greaterThanEqual(b.x), a, b).toVar();
+    const w = select(w0.x.greaterThanEqual(c.x), w0, c).toVar();
+    Discard(w.x.lessThanEqual(0.0));
+    return writeWater(m, u, w.x, w.yz);
+  })();
+  return m;
+}
+
+function copy(u: FxUniforms, params: THREE.MaterialParameters): THREE.Material {
+  const m = nodeMaterial(new THREE.NodeMaterial(), "WATER_SCENE_COPY", params);
+  const input = liveTexture(u, "tInput", blankTexture());
+  m.vertexNode = vec4((positionGeometry as N).xy, 0.0, 1.0);
+  // Read and written from the same corner, so the copy is the frame the right way up
+  m.fragmentNode = vec4(input.sample(screenUV).rgb, 1.0);
+  return m;
+}
+
+/** WATER_SHADE: refraction through a drop from the water map's height and slope */
+function waterShade(u: FxUniforms) {
+  const water = liveTexture(u, "uWater", blankTexture());
+  const scene = liveTexture(u, "uScene", blankTexture());
+  const uRefract = ref(u, "uRefract", "float");
+  const uSky = ref(u, "uSky", "color");
+  const range = (u.uSlopeRange?.value as number | undefined) ?? 2.4;
+  // Height (x), slope across (y) and up (z) the glass at a map coordinate
+  const waterAt = (at: N): N => {
+    const t = water.sample(at);
+    return vec3(t.r, t.gb.sub(0.5).mul(range));
+  };
+  /**
+   * The scene through a drop: an inverted, shrunken view (rays through the rim bend most), darker at the rim, and the
+   * sky's light gathered at its lower edge. Offsets are worked out with y up the screen, as the GLSL's, and turned over
+   * for the frame copy, which is read from its top-left like every render target here
+   */
+  const shadeDrop = (w: N, dirU: N, dirV: N, edge0: number, edge1: number, lookDown: N): N => {
+    const nT = normalize(vec3(w.y.negate(), w.z.negate(), 1.0)).toVar();
+    // A small bead bends the view less far than a big drop (whose peak is higher): no speckle of far-off pixels
+    const off = dirU.mul(nT.x.negate()).add(dirV.mul(nT.y.negate())).mul(uRefract).mul(clamp(w.x.mul(4.0), 0.35, 1.0)).toVar();
+    // The frame copy holds the cabin too: low on the glass, looking far down the view would find the dash, not the road
+    const offY = select(off.y.lessThan(0.0), off.y.mul(lookDown), off.y);
+    const seenAt = clamp(vec2(screenUV.x.add(off.x), screenUV.y.sub(offY)), vec2(0.001), vec2(0.999));
+    const seen = scene.sample(seenAt).rgb;
+    // The light from higher up the view (the sky by day, the lamps at night), which a drop gathers low inside it
+    const up = dirV.mul(uRefract.mul(1.4));
+    const above = scene.sample(clamp(vec2(screenUV.x.add(up.x), screenUV.y.sub(up.y)), vec2(0.001), vec2(0.999))).rgb;
+    const slope = clamp(length(nT.xy), 0.0, 1.0);
+    // Through the steep rim the light reflects inside the drop instead of passing: a darker ring
+    const col = seen.mul(float(0.96).sub(smoothstep(0.42, 0.74, slope).mul(0.58)));
+    // That gathered light low in the drop, and a glint off its upper side
+    const L = normalize(vec3(0.25, 0.6, 0.76));
+    const gathered = max(above, uSky).mul(
+      pow(clamp(nT.y.mul(-1.2), 0.0, 1.0), 2.0)
+        .mul(0.3)
+        .add(pow(clamp(dot(nT, L), 0.0, 1.0), 22.0).mul(1.1))
+    );
+    return vec4(col.add(gathered), smoothstep(edge0, edge1, w.x));
+  };
+  return { waterAt, shadeDrop };
+}
+
+function glass(u: FxUniforms, params: THREE.MaterialParameters): THREE.Material {
+  const m = nodeMaterial(new THREE.NodeMaterial(), "WATER_GLASS", params);
+  const M = ref(u, "uMeshToChassis", "mat4");
+  const uOrigin = ref(u, "uOrigin", "vec3");
+  const uAxisU = ref(u, "uAxisU", "vec3");
+  const uAxisV = ref(u, "uAxisV", "vec3");
+  const uAxisN = ref(u, "uAxisN", "vec3");
+  const uRect = ref(u, "uRect", "vec4");
+  const uExtent = ref(u, "uExtent", "vec2");
+  const uDirU = ref(u, "uDirU", "vec2");
+  const uDirV = ref(u, "uDirV", "vec2");
+  const uBladeA = ref(u, "uBladeA", "vec4");
+  const uBladeB = ref(u, "uBladeB", "vec4");
+  const shape = ref(u, "uBladeShape", "vec4");
+  const uBladeColor = ref(u, "uBladeColor", "color");
+  const { waterAt, shadeDrop } = waterShade(u);
+
+  const pc = M.mul(vec4(positionGeometry, 1.0)).xyz;
+  const nc = normalize(M.mul(vec4(normalGeometry, 0.0)).xyz);
+  const d = pc.sub(uOrigin);
+  const vMap = varying(vec2(dot(d, uAxisU).sub(uRect.x).mul(uRect.z), dot(d, uAxisV).sub(uRect.y).mul(uRect.w)), "vGlassMap") as N;
+  const vPlane = varying(dot(d, uAxisN), "vGlassPlane") as N;
+  const vFacing = varying(abs(dot(nc, uAxisN)), "vGlassFacing") as N;
+
+  const bladeCover = (blade: N, p: N, aa: N): N => {
+    const dir = vec2(cos(blade.z), sin(blade.z));
+    const rel = p.sub(blade.xy);
+    const t = dot(rel, dir);
+    const s = dir.x.mul(rel.y).sub(dir.y.mul(rel.x));
+    // The rubber along the outer reach, and the arm from the pivot, a little behind the blade
+    const rubber = float(1.0)
+      .sub(smoothstep(shape.z.sub(aa), shape.z.add(aa), abs(s)))
+      .mul(step(shape.x, t))
+      .mul(step(t, shape.y));
+    const armT = clamp(t.div(max(0.01, shape.y.mul(0.6))), 0.0, 1.0);
+    const arm = float(1.0)
+      .sub(smoothstep(shape.w.sub(aa), shape.w.add(aa), abs(s.add(shape.w.mul(1.6).mul(armT)))))
+      .mul(step(0.0, t))
+      .mul(step(t, shape.y.mul(0.6)));
+    return select(blade.w.lessThan(0.5), float(0.0), max(rubber, arm));
+  };
+
+  m.fragmentNode = Fn(() => {
+    // Derivatives and samples first, the one discard last (WGSL wants them in uniform control flow)
+    const p = vMap.mul(uExtent).toVar();
+    const aa = max(fwidth(p.x), fwidth(p.y)).mul(0.75).toVar();
+    const blade = max(bladeCover(uBladeA, p, aa), bladeCover(uBladeB, p, aa)).toVar();
+    const w = waterAt(vMap).toVar();
+    const dropC = shadeDrop(w, uDirU, uDirV, 0.004, 0.03, mix(float(0.25), float(1.0), smoothstep(0.3, 0.6, vMap.y))).toVar();
+    const col = mix(dropC.rgb, uBladeColor, blade);
+    const a = max(dropC.a, blade).toVar();
+    const outside = vMap.x.lessThan(0.0).or(vMap.y.lessThan(0.0)).or(vMap.x.greaterThan(1.0)).or(vMap.y.greaterThan(1.0));
+    Discard(
+      vFacing
+        .lessThan(0.5)
+        .or(abs(vPlane).greaterThan(0.16))
+        .or(outside)
+        .or(w.x.lessThan(0.004).and(blade.lessThan(0.01)))
+        .or(a.lessThan(0.12))
+    );
+    return vec4(col, a);
+  })();
+  return m;
+}
+
+function side(u: FxUniforms, params: THREE.MaterialParameters): THREE.Material {
+  const m = nodeMaterial(new THREE.NodeMaterial(), "WATER_SIDE", params);
+  const M = ref(u, "uMeshToChassis", "mat4");
+  const uDirU = ref(u, "uDirU", "vec2");
+  const uDirV = ref(u, "uDirV", "vec2");
+  const uSideWet = ref(u, "uSideWet", "float");
+  const uSideSlide = ref(u, "uSideSlide", "float");
+  const uSideStretch = ref(u, "uSideStretch", "float");
+  const uSideDetail = ref(u, "uSideDetail", "float");
+  const facing = (u.uSideFacing?.value as number | undefined) ?? 0.7;
+  const { shadeDrop } = waterShade(u);
+  const vPc = varying(M.mul(vec4(positionGeometry, 1.0)).xyz, "vSidePc") as N;
+  const vNc = varying(M.mul(vec4(normalGeometry, 0.0)).xyz, "vSideNc") as N;
+
+  const sideDrops = (pIn: N, cell: number, salt: number, cover: N): N => {
+    const row = floor(pIn.y.div(cell));
+    const p = vec2(pIn.x.sub(uSideSlide.mul(float(0.5).add(hash(vec2(row, salt))))), pIn.y).toVar();
+    const id = floor(p.div(cell)).toVar();
+    const present = hash(id.add(salt)).lessThanEqual(cover);
+    const jitter = vec2(hash(id.add(salt + 3.1)), hash(id.add(salt + 11.3))).sub(0.5);
+    const r = mix(float(0.16), float(0.34), hash(id.add(salt + 7.7))).toVar();
+    const d0 = p.div(cell).sub(id).sub(0.5).sub(jitter.mul(float(0.9).sub(r.mul(2.0)))).div(r);
+    const d = vec2(d0.x.div(select(d0.x.lessThan(0.0), uSideStretch.add(1.0), float(1.0))), d0.y).toVar();
+    const d2 = dot(d, d);
+    return select(present.and(d2.lessThan(1.0)), vec3(float(1.0).sub(d2).mul(r).mul(0.6), d.mul(-1.2)), vec3(0.0));
+  };
+
+  m.fragmentNode = Fn(() => {
+    const p = vec2(vPc.z.negate(), vPc.y).toVar();
+    const w1 = sideDrops(p, 0.02, 0.0, uSideWet.mul(0.75)).toVar();
+    const w2 = sideDrops(p.add(0.0071), 0.012, 37.3, uSideWet.mul(0.5));
+    const w = select(uSideDetail.greaterThan(0.5).and(w1.x.lessThanEqual(0.0)), w2, w1).toVar();
+    const dropC = shadeDrop(vec3(w.x.mul(4.0), w.yz), uDirU, uDirV, 0.0, 0.1, float(1.0)).toVar();
+    Discard(
+      uSideWet
+        .lessThanEqual(0.0)
+        .or(abs(normalize(vNc).x).lessThan(facing))
+        .or(w.x.lessThanEqual(0.0))
+        .or(dropC.a.lessThan(0.12))
+    );
+    return dropC;
+  })();
+  return m;
+}
+
+function visor(u: FxUniforms, params: THREE.MaterialParameters): THREE.Material {
+  const m = nodeMaterial(new THREE.NodeMaterial(), "WATER_VISOR", params);
+  const uNearZ = ref(u, "uNearZ", "float");
+  const uSky = ref(u, "uSky", "color");
+  const { waterAt, shadeDrop } = waterShade(u);
+  const pos = positionGeometry as N;
+  // At the near plane: WebGPU's clip depth runs 0..1 (1 near when reversed), the WebGL2 backend's -1..1
+  m.vertexNode = Fn((builder: { renderer: { backend: { isWebGPUBackend?: boolean } } }) => {
+    const near = builder.renderer.backend.isWebGPUBackend ? max(uNearZ, 0.0) : uNearZ;
+    return vec4(pos.xy, near, 1.0);
+  })();
+  const vUv = varying(pos.xy.mul(0.5).add(0.5), "vVisorUv") as N;
+  m.fragmentNode = Fn(() => {
+    const w = waterAt(vUv).toVar();
+    const dropC = shadeDrop(w, vec2(1.0, 0.0), vec2(0.0, 1.0), 0.02, 0.35, float(0.5)).toVar();
+    // Out of focus this close to the eye: a soft, slightly milky lens rather than a crisp bead
+    const col = mix(dropC.rgb, dropC.rgb.mul(0.9).add(uSky.mul(0.06)), 0.5);
+    const a = dropC.a.mul(0.85).toVar();
+    Discard(w.x.lessThan(0.01).or(a.lessThan(0.02)));
+    return vec4(col, a);
+  })();
+  return m;
+}
+
+const windscreen: WindscreenGpu = { drop, micro, copy, glass, side, visor };
+
+export const effects: EffectsGpu = { rain, spray, cones, puff, windscreen };
