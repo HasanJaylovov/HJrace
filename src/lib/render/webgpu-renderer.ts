@@ -73,16 +73,16 @@ export interface PreparedRenderer {
 const INIT_TIMEOUT_MS = 5000;
 
 /**
- * Whether the canvas should carry HDR (Ultra on WebGPU): on a screen that reports a high dynamic range, unless the
- * address says `?ultra-hdr=off`; `?ultra-hdr=on` forces it (for testing on an SDR screen). The canvas format is fixed
- * when the renderer is made, so moving the window to another screen keeps what it started with.
+ * Whether the canvas should carry HDR (Ultra on WebGPU). Opt-in for now with `?ultra-hdr=on`, on a screen that reports
+ * a high dynamic range (`?ultra-hdr=force` skips that check, for testing on an SDR screen): the look has not been seen
+ * on a real HDR screen yet. The canvas format is fixed when the renderer is made, so moving the window to another
+ * screen keeps what it started with.
  */
 export function wantsHdrOutput(): boolean {
   if (typeof window === "undefined") return false;
   const flag = new URLSearchParams(window.location.search).get("ultra-hdr");
-  if (flag === "off") return false;
-  if (flag === "on") return true;
-  return typeof window.matchMedia === "function" && window.matchMedia("(dynamic-range: high)").matches;
+  if (flag === "force") return true;
+  return flag === "on" && typeof window.matchMedia === "function" && window.matchMedia("(dynamic-range: high)").matches;
 }
 
 interface BackendLike {

@@ -51,9 +51,10 @@ import { setTargetMrt } from "../compile-queue";
  * Ultra (setUltra; one screen only, the three-screen chains keep High's): TRAA (three's TRAANode) in place of MSAA.
  * The scene pass draws a velocity target beside its colour (MRT), the camera is jittered sub-pixel each frame, and the
  * resolve runs on the HDR image after the clouds and haze, before bloom. A camera cut (a jump the car can't make in a
- * frame) starts the history again. Measured at 4K on an M4 Max: about MSAA 4x's GPU cost, with fences and thin edges
+ * frame) starts the history again. Measured at 4K on an M4 Max: about MSAA 4x's cost, with fences and thin edges
  * resolved where MSAA leaves broken dots. GTAO was tried on top (half resolution, 12 samples, filtered by the TRAA)
- * and left out: it doubled the post chain's GPU time for a barely visible darkening of creases.
+ * and left out for now: a barely visible darkening of creases, and its cost unclear (the machine was loaded; the GPU
+ * timer read far over the frame time with it).
  */
 
 type N = THREE.Node<"vec4">;
@@ -335,6 +336,8 @@ export function createWebGPUPostFx(
   const lastCamPos = new THREE.Vector3();
   const lastCamQuat = new THREE.Quaternion();
   let lastCam: THREE.Camera | null = null;
+  const camPos = new THREE.Vector3();
+  const camQuat = new THREE.Quaternion();
   let historyStale = false;
   /** TRAANode keeps no reset: a history target of another size makes its next frame start from the current image */
   const restartHistory = (chain: Chain) => {
@@ -348,8 +351,8 @@ export function createWebGPUPostFx(
     }
     const cam = main.camera;
     cam.updateMatrixWorld();
-    const pos = new THREE.Vector3().setFromMatrixPosition(cam.matrixWorld);
-    const quat = new THREE.Quaternion().setFromRotationMatrix(cam.matrixWorld);
+    const pos = camPos.setFromMatrixPosition(cam.matrixWorld);
+    const quat = camQuat.setFromRotationMatrix(cam.matrixWorld);
     const cut = lastCam !== cam || pos.distanceTo(lastCamPos) > CUT_JUMP_M || quat.angleTo(lastCamQuat) > CUT_TURN_RAD;
     if ((cut && lastCam !== null) || historyStale) restartHistory(main);
     historyStale = false;
@@ -419,8 +422,9 @@ export function createWebGPUPostFx(
       }
       if (edgeGlowSinceMs !== null) edgeGlow.value = edgeGlowSteady ? 1 : edgeGlowLevel(performance.now() - edgeGlowSinceMs);
       // The chains draw to the canvas: a target left bound (a precompile's, the warm-up's) would have the output read
-      // and write the scene pass's own texture
+      // and write the scene pass's own texture, and MRT outputs left bound don't match the canvas
       if (renderer.getRenderTarget() !== null) renderer.setRenderTarget(null);
+      if (renderer.getMRT() !== null) renderer.setMRT(null);
       if (!views) {
         watchCut();
         main.pipeline.render();
