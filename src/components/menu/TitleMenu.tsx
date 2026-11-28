@@ -629,6 +629,8 @@ interface MenuItem {
   badge?: string;
   /** Label for the slim rail beside an open panel, where the full one would be cut */
   short?: string;
+  /** A panel with no rail entry of its own (Car and Car settings open from the Showroom) */
+  hidden?: boolean;
 }
 
 /** The active input device in the header */
@@ -685,9 +687,11 @@ export const TitleMenu: React.FC<TitleMenuProps> = (props) => {
   // back to it
   const [showroomOpen, setShowroomOpen] = useState(false);
 
-  // Scrolled down a long panel, LB / RB or Ⓑ still lands on an entry the player can see
+  // Scrolled down a long panel, LB / RB or Ⓑ still lands on an entry the player can see. Car and Car settings have no
+  // entry of their own: they open from the Showroom, which stands for them
   const focusRail = (id: string) => {
-    const entry = rootRef.current?.querySelector<HTMLElement>(`[data-rail-id="${id}"]`);
+    const railId = id === "car" || id === "garage" ? "showroom" : id;
+    const entry = rootRef.current?.querySelector<HTMLElement>(`[data-rail-id="${railId}"]`);
     entry?.focus({ preventScroll: true });
     entry?.scrollIntoView({ block: "nearest", inline: "nearest" });
   };
@@ -867,14 +871,15 @@ export const TitleMenu: React.FC<TitleMenuProps> = (props) => {
       icon: "car" as const,
       panel: "car",
       run: () => openPanel("car"),
+      hidden: true,
     },
     ...(props.onShowroomCamera && props.onShowroomNudge
       ? [
           {
             id: "showroom",
             label: t("showroom"),
-            detail: vehicle.title,
-            icon: "show" as const,
+            detail: carLocked ? t("carLocked", { car: vehicle.title }) : vehicle.title,
+            icon: "car" as const,
             run: openShowroom,
           } satisfies MenuItem,
         ]
@@ -893,12 +898,13 @@ export const TitleMenu: React.FC<TitleMenuProps> = (props) => {
       : []),
     {
       id: "garage",
-      label: t("garage"),
+      label: t("carSettings"),
       // The tyres the car goes out on (a road car's street tyres can't be changed)
       detail: vehicleModelSpec(vehicle.physics).onlyTyre ?? t("garageTyres", { compound: COMPOUNDS[props.tireCompound].name }),
       icon: "garage" as const,
       panel: "garage",
       run: () => openPanel("garage"),
+      hidden: true,
     },
     ...(props.leaderboardPanel
       ? [
@@ -980,10 +986,12 @@ export const TitleMenu: React.FC<TitleMenuProps> = (props) => {
   };
   // LB / RB: the neighbouring panel, with the focus on its rail entry
   const cycle = (step: number) => {
-    const i = panelItems.findIndex((p) => p.panel === panel);
+    // The panels with a rail entry (Car and Car settings belong to the Showroom)
+    const railPanels = panelItems.filter((p) => !p.hidden);
+    const i = railPanels.findIndex((p) => p.panel === panel);
     // No panel open: RB starts at the first, LB at the last (from -1, a step back would land on the one before last)
     const from = i >= 0 ? i : step > 0 ? -1 : 0;
-    const next = panelItems[(from + step + panelItems.length) % panelItems.length] ?? panelItems[0];
+    const next = railPanels[(from + step + railPanels.length) % railPanels.length] ?? railPanels[0];
     if (!next?.panel) return;
     returnToRef.current = null;
     flushSync(() => setPanel(next.panel!));
@@ -1041,7 +1049,8 @@ export const TitleMenu: React.FC<TitleMenuProps> = (props) => {
       // stay on one line
       align={slim || size === "sm" ? "center" : "top"}
       tone={slim ? "slate" : "chalk"}
-      chosen={slim && item.panel === panel}
+      // The Showroom stands for its Car and Car settings panels
+      chosen={slim && (item.panel === panel || (item.id === "showroom" && (panel === "car" || panel === "garage")))}
       expanded={item.panel ? item.panel === panel : undefined}
       href={item.href}
       onClick={item.run}
@@ -1175,7 +1184,7 @@ export const TitleMenu: React.FC<TitleMenuProps> = (props) => {
               <HeroAction id={drive.id} label={drive.label} onClick={drive.run!} size="slim" />
               {byId(["race", "career", "multiplayer", "challenge"]).map((item) => row(item, "md", true))}
               <div aria-hidden className="h-3" />
-              {byId(["circuit", "car", "showroom", "conditions", "garage", "leaderboard", "settings"]).map((item) => row(item, "md", true))}
+              {byId(["circuit", "showroom", "conditions", "leaderboard", "settings"]).map((item) => row(item, "md", true))}
               <div aria-hidden className="h-3" />
               {byId(["credits", "mods", "request", "support", "whatsNew"]).map((item) => row(item, "md", true))}
             </nav>
@@ -1246,7 +1255,13 @@ export const TitleMenu: React.FC<TitleMenuProps> = (props) => {
                       lobbyRestriction={lobbyCarRestriction}
                     />
                   ) : null}
-                  {panel === "garage" ? <EngineersGarage {...props} onOpenCarBrowser={() => openPanel("car")} /> : null}
+                  {panel === "garage" ? (
+                    <EngineersGarage
+                      {...props}
+                      // Opened from the Showroom, the car browser goes back there too
+                      onOpenCarBrowser={() => openPanel("car", { returnTo: returnToRef.current === "showroom" ? "showroom" : undefined })}
+                    />
+                  ) : null}
                   {panel === "multiplayer" ? (
                     <MultiplayerPanel
                       {...props}
@@ -1299,7 +1314,7 @@ export const TitleMenu: React.FC<TitleMenuProps> = (props) => {
               </div>
               <div className="flex flex-col gap-3 pt-4 compact:pt-2 short:pt-0">
                 <div className="grid grid-cols-1 gap-1 min-[360px]:grid-cols-2">
-                  {byId(["circuit", "car", "showroom", "conditions", "garage", "leaderboard", "settings"]).map((item) => row(item, "md"))}
+                  {byId(["circuit", "showroom", "conditions", "leaderboard", "settings"]).map((item) => row(item, "md"))}
                 </div>
                 <div className="flex flex-wrap items-center gap-x-0.5 gap-y-0.5 border-t border-lc-line pt-2.5 short:pt-1.5">
                   {byId(["credits", "mods", "request", "support", "whatsNew"]).map((item) => row(item, "sm"))}

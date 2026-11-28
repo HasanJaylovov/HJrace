@@ -20,6 +20,7 @@
     "carLocked": "{car} · locked",
     "conditions": "Conditions",
     "garage": "Garage",
+    "carSettings": "Car settings",
     "garageTyres": "{compound} tyres",
     "lapTimes": "Lap times",
     "lapTimesBest": "Best {time}",
