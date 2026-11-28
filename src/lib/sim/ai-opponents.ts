@@ -20,6 +20,7 @@ import type { PitLaneModel } from '@/lib/sim/pit/pit-lane';
 import { text as tx } from '@/lib/text';
 import { aiLineOffsetM, computeSpeedProfile, createLc26ProfileCarModel, withPlanningGrip } from '@/lib/sim/speed-profile';
 import { RacingLineDriver } from '@/lib/sim/ai-mpc';
+import { fillWheelFx } from '@/lib/sim/tyre-slide-fx';
 import {
   AI_SKILL_DEFAULT,
   AiTrackTuning,
@@ -4061,6 +4062,8 @@ export class AiOpponentField implements AiRace {
     }
     p.steerAngle = steerAngleOf(sim.steerAngleNorm);
     for (let i = 0; i < 4; i++) p.wheelRPMs[i] = wheelRpmOf(sim.wheels[i].spinVel);
+    // The skid marks and the surface each tyre is on, for the track's state map (read only)
+    fillWheelFx(sim.wheels, (p.wheelFx ??= { mark: [0, 0, 0, 0], surface: [0, 0, 0, 0] }));
     p.throttle = sim.telemetry.throttle;
     p.brake = sim.telemetry.brake;
     p.trackS = sim.sMeters;
