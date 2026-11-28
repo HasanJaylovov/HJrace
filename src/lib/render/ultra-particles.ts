@@ -35,9 +35,12 @@ export interface UltraParticleTargets {
   sparks: FloorSparks;
 }
 
-/** Where the exhaust sits behind and above a car's origin (m): an open-wheeler's or a GT's tailpipe, near enough */
-const EXHAUST_BACK_M = 2.45;
-const EXHAUST_UP_M = 0.48;
+/**
+ * Where the exhaust sits behind the rear axle and above the road (m): an open-wheeler's or a GT's tailpipe, near
+ * enough. An opponent's comes from its origin (on the road, as its rig is placed)
+ */
+const EXHAUST_BEHIND_AXLE_M = 0.95;
+const EXHAUST_UP_M = 0.55;
 /** An opponent's wheels round its origin (m), as visual-fx.ts places its spray */
 const AXLE_FRONT_M = 1.75;
 const AXLE_REAR_M = 1.65;
@@ -82,6 +85,11 @@ export class UltraParticles {
     private readonly targets: UltraParticleTargets
   ) {
     this.sink = { spawn: (g, s) => gpu.spawn(g, s), thicken: { smoke: 3, spray: 2, dust: 2, sparks: 4 } };
+  }
+
+  /** Particles thrown on the GPU a second, lately (`?profile`: window.__lcUltraParticles) */
+  get gpuSpawnRate(): number {
+    return Math.round(this.gpu.recentSpawns);
   }
 
   get enabled(): boolean {
@@ -135,18 +143,32 @@ export class UltraParticles {
     }
     this.opponentFlames();
     if (d > 0) this.fieldDirt(d, player, peers);
+    // The camera rides with the player's car (chase and onboard views; near enough for the streaks elsewhere)
+    if (player) {
+      _fwd.set(0, 0, 1).applyQuaternion(player.worldQuaternion).multiplyScalar(player.vxMs);
+      this.gpu.setViewVelocity(_fwd.x, _fwd.y, _fwd.z);
+    } else this.gpu.setViewVelocity(0, 0, 0);
     this.gpu.setWind(this.targets.spray.windX, this.targets.spray.windZ);
     this.gpu.update(renderer, d);
   }
 
   // -------------------------------------------------------------------------------------------------------------------
 
-  /** The exhaust behind a car (and its forward axis left in _fwd) */
+  /** An opponent's exhaust (and its forward axis left in _fwd) */
   private exhaustOf(pos: THREE.Vector3, quat: THREE.Quaternion, out: THREE.Vector3): THREE.Vector3 {
     _fwd.set(0, 0, 1).applyQuaternion(quat);
-    out.copy(pos).addScaledVector(_fwd, -EXHAUST_BACK_M);
+    out.copy(pos).addScaledVector(_fwd, -(AXLE_REAR_M + EXHAUST_BEHIND_AXLE_M));
     out.y += EXHAUST_UP_M;
     return out;
+  }
+
+  /** The player's exhaust, from its rear wheels on the road (and its forward axis left in _fwd) */
+  private playerExhaust(car: UltraPlayerCar, out: THREE.Vector3): THREE.Vector3 {
+    _fwd.set(0, 0, 1).applyQuaternion(car.worldQuaternion);
+    const rr = car.wheels[2];
+    const rl = car.wheels[3];
+    out.set(0.5 * (rr.worldPos.x + rl.worldPos.x), 0.5 * (rr.zRoad + rl.zRoad) + EXHAUST_UP_M, 0.5 * (rr.worldPos.z + rl.worldPos.z));
+    return out.addScaledVector(_fwd, -EXHAUST_BEHIND_AXLE_M);
   }
 
   /** A burst of flame out of the exhaust: a short, hot tongue blown back, carried along with the car */
@@ -185,16 +207,16 @@ export class UltraParticles {
   }
 
   private playerFlames(d: number, car: UltraPlayerCar): void {
-    // `?fxtest=flames`: a pop every 0.4 s (fx-test.ts)
+    // `?fxtest=flames`: a pop every 0.12 s (fx-test.ts)
     if (fxTest("flames")) {
       this.testPopS -= d;
       if (this.testPopS <= 0) {
-        this.testPopS = 0.4;
+        this.testPopS = 0.12;
         this.pops.push({ at: 0, gain: 0.8 });
       }
     }
     if (this.pops.length === 0) return;
-    const at = this.exhaustOf(car.worldPosition, car.worldQuaternion, _pos);
+    const at = this.playerExhaust(car, _pos);
     for (let i = this.pops.length - 1; i >= 0; i--) {
       const p = this.pops[i];
       p.at -= d;
@@ -221,7 +243,7 @@ export class UltraParticles {
     const thr = THREE.MathUtils.clamp(t.throttle, 0, 1);
     this.hazeOwed = Math.min(4, this.hazeOwed + d * 28);
     if (this.hazeOwed < 1) return;
-    const at = this.exhaustOf(car.worldPosition, car.worldQuaternion, _pos);
+    const at = this.playerExhaust(car, _pos);
     const s = this.s;
     for (; this.hazeOwed >= 1; this.hazeOwed--) {
       s.x = at.x;

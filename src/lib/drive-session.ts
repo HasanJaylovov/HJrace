@@ -2550,6 +2550,7 @@ export class DriveSession {
           gpu.object.traverse((o) => o.layers.set(DETAIL_LAYER));
           scene.add(gpu.object);
           ultraParticles = new UltraParticles(gpu, { spray: visualFx.spray, fx: visualFx, sparks: floorSparks });
+          if (profiling) (window as unknown as { __lcUltraParticles?: unknown }).__lcUltraParticles = ultraParticles;
           void queueCompile(renderer, () => gpu.warm(renderer), "gpu particles");
         }
       }

@@ -14,6 +14,8 @@ export interface SparkingCar {
   worldQuaternion: THREE.Quaternion;
   vxMs: number;
   telemetry: Pick<CarTelemetry, "speedKmh" | "verticalG" | "onKerbLeft" | "onKerbRight">;
+  /** Its wheels (FR, FL, RR, RL): the road's height under the rear ones (Ultra's sparks bounce off it) */
+  wheels?: readonly { readonly zRoad: number }[];
 }
 
 /**
@@ -102,16 +104,19 @@ export class FloorSparks {
     this.gpuOwed = Math.min(SPARK_COUNT, this.gpuOwed + dt * SPARKS_PER_S);
     const g = this.gpuSpawn;
     const p = car.worldPosition;
+    // The plank rides just above the road (the car's origin sits higher, inside its body)
+    const w = car.wheels;
+    const road = w && w.length >= 4 ? 0.5 * (w[2].zRoad + w[3].zRoad) : p.y;
     for (; this.gpuOwed >= 1; this.gpuOwed--) {
       const side = (Math.random() - 0.5) * 0.7;
       g.x = p.x - forward.x * EMIT_BEHIND_M + right.x * side;
-      g.y = p.y - forward.y * EMIT_BEHIND_M + right.y * side + 0.08;
+      g.y = road + 0.04;
       g.z = p.z - forward.z * EMIT_BEHIND_M + right.z * side;
       // Dragged along the road: a fifth of the car's speed, so they stream out behind it
       g.vx = forward.x * car.vxMs * 0.2;
       g.vy = 1.2 + Math.random() * 3.2;
       g.vz = forward.z * car.vxMs * 0.2;
-      g.ground = p.y - 0.02;
+      g.ground = road + 0.01;
       g.life = 0.3 + Math.random() * 0.35;
       g.size0 = 0.022;
       g.size1 = 0.016;

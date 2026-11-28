@@ -94,6 +94,8 @@ export interface GpuParticlesGpu {
   /** A ground glow slot (0..GROUND_GLOWS-1) */
   setGroundGlow(slot: number, g: GpuGroundGlow): void;
   readonly groundGlows: number;
+  /** The camera's velocity (m/s): the glowing streaks stretch along their motion as it sees them */
+  setViewVelocity(x: number, y: number, z: number): void;
   /** The air the puffs drift with (m/s) */
   setWind(x: number, z: number): void;
   /** Uploads the frame's spawns and moves every particle (once a frame, before the scene is drawn) */

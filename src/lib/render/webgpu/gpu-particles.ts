@@ -27,7 +27,6 @@ type N = any;
 const {
   Fn,
   If,
-  Return,
   abs,
   cameraFar,
   cameraNear,
@@ -85,7 +84,8 @@ const SMOKE_SKY = 0.72;
 /** Glow streaks: seconds of motion a streak's length shows */
 const STREAK_S = 0.022;
 
-export function createGpuParticles(opts: GpuParticlesOptions): GpuParticlesGpu {
+/** `reversedDepth`: the renderer's depth buffer is reversed (a float target: the soft edges' depth copy must match it) */
+export function createGpuParticles(opts: GpuParticlesOptions, reversedDepth: boolean): GpuParticlesGpu {
   const total = GROUPS.reduce((n, g) => n + GROUP_CAP[g], 0);
   const offset = {} as Record<GpuParticleGroup, number>;
   {
@@ -111,15 +111,16 @@ export function createGpuParticles(opts: GpuParticlesOptions): GpuParticlesGpu {
   const uDt = uniform(0) as N;
   const uWind = uniform(new THREE.Vector2()) as N;
   const uClear = uniform(0) as N;
+  /** The camera's velocity (m/s): a streak shows its motion as the eye sees it */
+  const uViewVel = uniform(new THREE.Vector3()) as N;
 
   // 1. inject
   const injectPass = Fn(() => {
     const r = instanceIndex.div(uint(MAX_K)).toVar();
     const k = instanceIndex.mod(uint(MAX_K)).toVar();
-    If(r.greaterThanEqual(uRecords), () => Return());
-    const base = r.mul(uint(REC)).toVar();
+    const base = r.min(uint(MAX_RECORDS - 1)).mul(uint(REC)).toVar();
     const meta = Rec.element(base.add(uint(6))).toVar(); // count, first slot in the ring, group offset, group size
-    If(float(k).greaterThanEqual(meta.x), () => Return());
+    If(r.lessThan(uRecords).and(float(k).lessThan(meta.x)), () => {
     const jit = Rec.element(base.add(uint(7))).toVar(); // position, velocity and size jitter, seed
     const slot = uint(meta.z).add(uint(meta.y).add(k).mod(uint(meta.w))).toVar();
     const seed = jit.w.mul(13.17).add(float(k).mul(7.31)).add(uSeed).toVar();
@@ -138,18 +139,17 @@ export function createGpuParticles(opts: GpuParticlesOptions): GpuParticlesGpu {
     R.element(slot).assign(vec4(rr.x.add(rnd(10).mul(6.2832).mul(spread)), rr.y, rr.z, rr.w));
     C.element(slot).assign(Rec.element(base.add(uint(4))));
     F.element(slot).assign(Rec.element(base.add(uint(5))));
+    });
   })().compute(MAX_RECORDS * MAX_K);
 
   // 2. update
   const updatePass = Fn(() => {
     const v = V.element(instanceIndex).toVar();
-    If(v.w.lessThanEqual(0.0), () => Return());
     const p = P.element(instanceIndex).toVar();
     const age = p.w.add(uDt).toVar();
-    If(age.greaterThanEqual(v.w).or(uClear.greaterThan(0.5)), () => {
+    If(v.w.greaterThan(0.0).and(age.greaterThanEqual(v.w).or(uClear.greaterThan(0.5))), () => {
       V.element(instanceIndex).assign(vec4(0, 0, 0, 0));
-      Return();
-    });
+    }).ElseIf(v.w.greaterThan(0.0), () => {
     const f = F.element(instanceIndex).toVar();
     const take = float(1).sub(exp(f.x.negate().mul(uDt)));
     const vel = v.xyz.add(vec3(uWind.x, f.z, uWind.y).sub(v.xyz).mul(take)).toVar();
@@ -172,6 +172,7 @@ export function createGpuParticles(opts: GpuParticlesOptions): GpuParticlesGpu {
     });
     P.element(instanceIndex).assign(vec4(pos, age));
     V.element(instanceIndex).assign(vec4(vel, v.w));
+    });
   })().compute(total);
 
   // -------------------------------------------------------------------------------------------------------------------
@@ -211,7 +212,9 @@ export function createGpuParticles(opts: GpuParticlesOptions): GpuParticlesGpu {
   };
   const viewDepth = (p: N): N => (cameraViewMatrix as N).mul(vec4(p, 1.0)).z.negate();
   /** The scene's depth behind a fragment, as a distance in front of the camera (m) */
-  const sceneGap = (): N => positionView.z.sub(perspectiveDepthToViewZ(viewportDepthTexture(), cameraNear, cameraFar));
+  const depthCopy = new THREE.DepthTexture(1, 1);
+  if (reversedDepth) depthCopy.type = THREE.FloatType;
+  const sceneGap = (): N => positionView.z.sub(perspectiveDepthToViewZ(viewportDepthTexture(screenUV, null, depthCopy), cameraNear, cameraFar));
 
   // Soft puffs: smoke, spray, dust, steam
   const soft = (): THREE.Material => {
@@ -281,8 +284,9 @@ export function createGpuParticles(opts: GpuParticlesOptions): GpuParticlesGpu {
     m.positionNode = Fn(() => {
       const a = read("glow");
       const view = normalize(a.p.xyz.sub(cameraPosition)).toVar();
-      const speed = length(a.v.xyz);
-      const along = select(speed.greaterThan(0.05), a.v.xyz.div(max(speed, 0.05)), camUp()).toVar();
+      const seen = a.v.xyz.sub(uViewVel).toVar();
+      const speed = length(seen);
+      const along = select(speed.greaterThan(0.05), seen.div(max(speed, 0.05)), camUp()).toVar();
       const axis = along.sub(view.mul(dot(along, view))).toVar();
       const axisN = select(length(axis).greaterThan(0.02), normalize(axis), camUp()).toVar();
       const side = normalize(cross(axisN, view));
@@ -487,6 +491,9 @@ export function createGpuParticles(opts: GpuParticlesOptions): GpuParticlesGpu {
       glowSpots[slot].set(gg.x, gg.y, gg.z, gg.radius);
       glowLevels[slot].x = gg.intensity > 0 ? gg.intensity : 0;
     },
+    setViewVelocity(x: number, y: number, z: number) {
+      (uViewVel.value as THREE.Vector3).set(x, y, z);
+    },
     setWind(x: number, z: number) {
       (uWind.value as THREE.Vector2).set(x, z);
     },
@@ -549,6 +556,7 @@ export function createGpuParticles(opts: GpuParticlesOptions): GpuParticlesGpu {
       glowMesh.geometry.dispose();
       (glowMesh.material as THREE.Material).dispose();
       quad.dispose();
+      depthCopy.dispose();
     },
   };
   return api;

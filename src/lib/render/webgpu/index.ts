@@ -116,7 +116,9 @@ export function loadWebGPUKit(): WebGPUKit {
     makeShapedHeadlight: (params) => makeShapedHeadlight(params) as unknown as THREE.SpotLight,
     createRainGlass: (renderer, opts) => createRainGlass(renderer as unknown as Parameters<typeof createRainGlass>[0], opts),
     createGpuParticles: (renderer, opts) =>
-      (renderer as unknown as { backend?: { isWebGPUBackend?: boolean } }).backend?.isWebGPUBackend ? createGpuParticles(opts) : null,
+      (renderer as unknown as { backend?: { isWebGPUBackend?: boolean } }).backend?.isWebGPUBackend
+        ? createGpuParticles(opts, (renderer as unknown as { reversedDepthBuffer?: boolean }).reversedDepthBuffer === true)
+        : null,
     createNightLights: (scene) => createNightLights(scene as unknown as Parameters<typeof createNightLights>[0]),
   };
 }
