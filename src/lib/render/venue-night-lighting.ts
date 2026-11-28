@@ -321,16 +321,29 @@ interface VenueMap {
   fillPools?: Uint8Array;
 }
 
-/** The map with `share` of its pools, mixed in linear light (the sampler decodes the colour from sRGB) */
+/**
+ * The map with `share` of its pools, mixed in linear light (the sampler decodes the colour from sRGB). Texels without
+ * a pool are copied, and the mix goes through a table (one entry per byte pair), so the 2048 x 2048 map takes about
+ * 30 ms, once, when the real lights first take over (170 ms mixing every texel)
+ */
 function partPools(noPools: Uint8Array, withPools: Uint8Array, share: number): Uint8Array {
-  const out = new Uint8Array(withPools.length);
+  const out = noPools.slice();
+  const mixed = new Int16Array(65536).fill(-1);
   for (let i = 0; i < out.length; i++) {
+    const a = noPools[i];
+    const b = withPools[i];
+    if (a === b) continue;
     if ((i & 3) === 3) {
-      out[i] = Math.round(noPools[i] + (withPools[i] - noPools[i]) * share);
+      out[i] = Math.round(a + (b - a) * share);
       continue;
     }
-    const a = SRGB_TO_LINEAR[noPools[i]];
-    out[i] = Math.round(linearToSrgb(a + (SRGB_TO_LINEAR[withPools[i]] - a) * share) * 255);
+    const key = (a << 8) | b;
+    let v = mixed[key];
+    if (v < 0) {
+      const la = SRGB_TO_LINEAR[a];
+      v = mixed[key] = Math.round(linearToSrgb(la + (SRGB_TO_LINEAR[b] - la) * share) * 255);
+    }
+    out[i] = v;
   }
   return out;
 }
