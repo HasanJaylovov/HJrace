@@ -6,7 +6,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { adminListReports, adminReport, adminResolveReport, MAX_CLIP_CHARS, REPORTS_PER_DAY, REPORTS_PER_KEY_PER_DAY, submitReport } from '../../cloudflare/api/reports';
+import { adminListReports, adminReport, adminResolveReport, MAX_CLIP_CHARS, REPORTS_PER_DAY, REPORTS_PER_IP_PER_DAY, REPORTS_PER_KEY_PER_DAY, submitReport } from '../../cloudflare/api/reports';
 import { sha256Hex } from '../../cloudflare/api/board';
 import { buildReportClip, NEAR_M, type ClipSource } from '../../src/lib/net/report-clip';
 import { reportRaceId } from '../../src/lib/net/report-client';
@@ -81,6 +81,31 @@ async function main() {
   const huge = { v: 1, hz: 10, cars: Array.from({ length: 5 }, (_, k) => ({ id: `c${k}`, label: 'X', samples: Array.from({ length: 1100 }, () => Array(7).fill(123456.789123)) })) };
   check('submit: a clip over the size cap is refused', (await post(body({ clip: huge }))).status === 413);
   check('submit: a body that says it is too long is refused before it is read', (await post(body(), { 'Content-Length': String(10_000_000) })).status === 413);
+  // A body that doesn't say how long it is: read up to the cap and no further
+  let pulled = 0;
+  const endless = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      pulled += 64 * 1024;
+      controller.enqueue(new Uint8Array(64 * 1024).fill(32));
+      if (pulled > 50_000_000) controller.close();
+    },
+  });
+  const streamed = await submitReport(deps, new Request('https://x.test/api/reports', { method: 'POST', body: endless, duplex: 'half' } as RequestInit));
+  check('submit: a body with no length is read no further than its cap', streamed.status === 413 && pulled < MAX_CLIP_CHARS * 2, `${pulled} bytes read`);
+  // The clip store failing: no row left behind for the caps to count
+  const before = (await db.prepare('SELECT COUNT(*) AS n FROM reports').first<{ n: number }>())?.n ?? 0;
+  const broken = await submitReport({ ...deps, clips: { ...clips, put: async () => { throw new Error('r2 down'); } } }, new Request('https://x.test/api/reports', { method: 'POST', body: JSON.stringify(body({ driverKey: 'v'.repeat(40) })) })).catch(() => null);
+  const after = (await db.prepare('SELECT COUNT(*) AS n FROM reports').first<{ n: number }>())?.n ?? 0;
+  check('submit: a clip that fails to store takes its row back', broken === null && after === before, `${before} -> ${after}`);
+  // One address with many keys: its own day's cap
+  const ipPost = (k: number) => post(body({ driverKey: `ip${k}`.padEnd(40, 'x') }), { 'CF-Connecting-IP': '203.0.113.9' });
+  let ipOk = 0;
+  for (let k = 0; k < REPORTS_PER_IP_PER_DAY; k++) if ((await ipPost(k)).status === 200) ipOk++;
+  const ipCapped = await ipPost(99);
+  check(`submit: one address sends ${REPORTS_PER_IP_PER_DAY} a day at most, whatever its keys`, ipOk === REPORTS_PER_IP_PER_DAY && ipCapped.status === 429, `${ipOk} then ${ipCapped.status}`);
+  const ipRows = await db.prepare("SELECT reporter_ip FROM reports WHERE reporter_ip != '' LIMIT 1").first<{ reporter_ip: string }>();
+  check('submit: the address is kept only as a hash with the day', /^[0-9a-f]{64}$/.test(ipRows?.reporter_ip ?? '') && !JSON.stringify(await db.prepare('SELECT * FROM reports').all()).includes('203.0.113.9'));
+  await db.prepare("DELETE FROM reports WHERE reporter_ip != '' AND reporter_key != ?").bind(await sha256Hex(KEY)).run();
 
   for (let i = 1; i < REPORTS_PER_KEY_PER_DAY; i++) await post(body());
   const capped = await post(body());
@@ -127,6 +152,14 @@ async function main() {
   const roomId = (room.body as { id: string }).id;
   const roomAct = await adminResolveReport(deps, roomId, new Request('https://x', { method: 'POST', body: JSON.stringify({ status: 'actioned', srPenalty: 10 }) }));
   check('admin: a room report changes no rating (no proven name there)', (roomAct.body as { applied: boolean }).applied === false);
+  // The audit beside a report: the accused's own incidents in that race, a name's % and _ matched as themselves
+  const incident = (n: number, carA: string) =>
+    db.prepare("INSERT INTO steward_incidents (race_id, n, kind, at_s, car_a, car_b, fault, calls, applied, data, created_ms) VALUES ('open-1794399600000-7', ?, 'contact', 10, ?, NULL, NULL, '[]', 0, '{}', 1)").bind(n, carA).run();
+  await incident(1, 'A_ A_');
+  await incident(2, 'AB AB');
+  const wild = await post(body({ driverKey: 'w'.repeat(40), race: { id: 'open-1794399600000-7', kind: 'open', trackId: 'spa' }, accused: { name: 'A_', code: 'A_' } }));
+  const wildRep = (await adminReport(deps, (wild.body as { id: string }).id)).body as { report: { incidents: { n: number }[] } };
+  check('admin: the audit finds the accused’s incidents by their name, never a lookalike', wildRep.report.incidents.map((i) => i.n).join() === '1', JSON.stringify(wildRep.report.incidents));
   check('admin: a bad decision is refused', (await adminResolveReport(deps, roomId, new Request('https://x', { method: 'POST', body: JSON.stringify({ status: 'nuke' }) }))).status === 400);
 
   if (failures.length) {

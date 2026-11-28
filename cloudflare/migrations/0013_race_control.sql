@@ -63,6 +63,8 @@ CREATE TABLE reports (
   reporter_name TEXT NOT NULL,
   reporter_code TEXT NOT NULL DEFAULT '',
   reporter_key TEXT NOT NULL,
+  -- SHA-256 of the sender's address with the day: counts one address's reports that day, and is no use the next
+  reporter_ip TEXT NOT NULL DEFAULT '',
   accused_name TEXT NOT NULL,
   accused_code TEXT NOT NULL DEFAULT '',
   reason TEXT NOT NULL,
@@ -77,6 +79,7 @@ CREATE TABLE reports (
 );
 CREATE INDEX reports_created ON reports (created_ms);
 CREATE INDEX reports_reporter ON reports (reporter_key, created_ms);
+CREATE INDEX reports_ip ON reports (reporter_ip, created_ms);
 
 -- A disqualified car (also `dnf`, so standings that count finishes never count it)
 ALTER TABLE race_cars ADD COLUMN dq INTEGER NOT NULL DEFAULT 0;

@@ -11,7 +11,8 @@
  *                                 was proven (results.ts)
  *
  * Free to run: a report needs a driver key, one address may send a few a minute (BOARD_LIMIT, counted apart from lap
- * uploads), one key five a day, and all players together REPORTS_PER_DAY a day; a clip is at most MAX_CLIP_CHARS; and
+ * uploads) and REPORTS_PER_IP_PER_DAY a day, one key five a day, and all players together REPORTS_PER_DAY a day; the
+ * body is read no further than its cap, a clip is at most MAX_CLIP_CHARS; and
  * every report older than 30 days goes, with its clip, when a new one comes in. At that size the queue stays inside
  * the plan's included D1 and R2 use.
  */
@@ -26,6 +27,8 @@ const fail = (error: string, status = 400): Answer => ({ status, body: { ok: fal
 export const MAX_CLIP_CHARS = 400_000;
 const MAX_BODY_CHARS = MAX_CLIP_CHARS + 8_000;
 export const REPORTS_PER_KEY_PER_DAY = 5;
+/** One address (a home, a LAN with a few players behind it) a day */
+export const REPORTS_PER_IP_PER_DAY = 10;
 export const REPORTS_PER_DAY = 200;
 const KEEP_MS = 30 * 86_400_000;
 const DAY_MS = 86_400_000;
@@ -33,6 +36,8 @@ const DRIVER_KEY_RE = /^[A-Za-z0-9_-]{32,128}$/;
 const REPORT_ID_RE = /^[0-9a-f]{24}$/;
 const RACE_ID_RE = /^[A-Za-z0-9_-]{1,40}$/;
 const clipKey = (id: string) => `reports/${id}.json`;
+/** A name matched as itself in a LIKE pattern (with a backslash as its ESCAPE): its %, _ and backslashes are no wildcards */
+const likeLiteral = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
 const clean = (v: unknown, max: number) => (typeof v === "string" ? Array.from(v.replace(/[\u0000-\u001f\u007f<>]/g, " ").trim()).slice(0, max).join("") : "");
 
 export interface ReportDeps {
@@ -53,10 +58,36 @@ function clipProblem(clip: unknown): string | null {
   return null;
 }
 
+/** The body as text, read no further than `max` bytes (null past it): a body that says nothing of its length, or lies
+ *  about it, is never held whole */
+async function readCapped(request: Request, max: number): Promise<string | null> {
+  if (!request.body) return "";
+  const reader = request.body.getReader();
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > max) {
+      await reader.cancel().catch(() => undefined);
+      return null;
+    }
+    parts.push(value);
+  }
+  const all = new Uint8Array(size);
+  let at = 0;
+  for (const p of parts) {
+    all.set(p, at);
+    at += p.byteLength;
+  }
+  return new TextDecoder().decode(all);
+}
+
 export async function submitReport(deps: ReportDeps, request: Request): Promise<Answer> {
   if (Number(request.headers.get("Content-Length") ?? 0) > MAX_BODY_CHARS) return fail("The report is too large", 413);
-  const text = await request.text();
-  if (text.length > MAX_BODY_CHARS) return fail("The report is too large", 413);
+  const text = await readCapped(request, MAX_BODY_CHARS);
+  if (text === null) return fail("The report is too large", 413);
   let raw: Record<string, unknown>;
   try {
     raw = JSON.parse(text);
@@ -79,11 +110,16 @@ export async function submitReport(deps: ReportDeps, request: Request): Promise<
 
   const now = deps.now();
   const keyHash = await sha256Hex(raw.driverKey);
+  const ipHash = await sha256Hex(`${Math.floor(now / DAY_MS)}:${request.headers.get("CF-Connecting-IP") ?? "unknown"}`);
   const counts = await deps.db
-    .prepare("SELECT (SELECT COUNT(*) FROM reports WHERE created_ms >= ?) AS day, (SELECT COUNT(*) FROM reports WHERE reporter_key = ? AND created_ms >= ?) AS mine")
-    .bind(now - DAY_MS, keyHash, now - DAY_MS)
-    .first<{ day: number; mine: number }>();
-  if ((counts?.mine ?? 0) >= REPORTS_PER_KEY_PER_DAY) return fail("You've sent the most reports a day allows. Try again tomorrow.", 429);
+    .prepare(
+      "SELECT (SELECT COUNT(*) FROM reports WHERE created_ms >= ?) AS day, (SELECT COUNT(*) FROM reports WHERE reporter_key = ? AND created_ms >= ?) AS mine, (SELECT COUNT(*) FROM reports WHERE reporter_ip = ? AND created_ms >= ?) AS here",
+    )
+    .bind(now - DAY_MS, keyHash, now - DAY_MS, ipHash, now - DAY_MS)
+    .first<{ day: number; mine: number; here: number }>();
+  if ((counts?.mine ?? 0) >= REPORTS_PER_KEY_PER_DAY || (counts?.here ?? 0) >= REPORTS_PER_IP_PER_DAY) {
+    return fail("You've sent the most reports a day allows. Try again tomorrow.", 429);
+  }
   if ((counts?.day ?? 0) >= REPORTS_PER_DAY) return fail("The report queue is full today. Try again tomorrow.", 429);
 
   // Reports past their month go, with their clips
@@ -94,14 +130,20 @@ export async function submitReport(deps: ReportDeps, request: Request): Promise<
   }
 
   const id = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, "0")).join("");
-  await deps.clips.put(clipKey(id), clipText, { httpMetadata: { contentType: "application/json" } });
   const atS = typeof raw.atS === "number" && Number.isFinite(raw.atS) && raw.atS >= 0 && raw.atS < 1e6 ? raw.atS : null;
+  // The row first, so the caps count it before its clip costs anything; a clip that fails to store takes the row back
   await deps.db
     .prepare(
-      "INSERT INTO reports (id, race_id, race_kind, track_id, reporter_name, reporter_code, reporter_key, accused_name, accused_code, reason, text, at_s, status, created_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?)",
+      "INSERT INTO reports (id, race_id, race_kind, track_id, reporter_name, reporter_code, reporter_key, reporter_ip, accused_name, accused_code, reason, text, at_s, status, created_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?)",
     )
-    .bind(id, race.id, race.kind, clean(race.trackId, 64), clean(reporter?.name, 32) || "Driver", clean(reporter?.code, 3), keyHash, accusedName, clean(accused?.code, 3), raw.reason, clean(raw.text, 300), atS, now)
+    .bind(id, race.id, race.kind, clean(race.trackId, 64), clean(reporter?.name, 32) || "Driver", clean(reporter?.code, 3), keyHash, ipHash, accusedName, clean(accused?.code, 3), raw.reason, clean(raw.text, 300), atS, now)
     .run();
+  try {
+    await deps.clips.put(clipKey(id), clipText, { httpMetadata: { contentType: "application/json" } });
+  } catch (err) {
+    await deps.db.prepare("DELETE FROM reports WHERE id = ?").bind(id).run();
+    throw err;
+  }
   return { status: 200, body: { ok: true, id } };
 }
 
@@ -171,8 +213,8 @@ export async function adminReport(deps: ReportDeps, id: string): Promise<Answer>
   if (row.race_kind === "open" && /^open-/.test(row.race_id)) {
     try {
       const r = await deps.db
-        .prepare("SELECT n, kind, at_s, car_a, car_b, fault, calls FROM steward_incidents WHERE race_id = ? AND (car_a LIKE ? OR car_b LIKE ?) ORDER BY n")
-        .bind(row.race_id, `% ${row.accused_name}`, `% ${row.accused_name}`)
+        .prepare("SELECT n, kind, at_s, car_a, car_b, fault, calls FROM steward_incidents WHERE race_id = ? AND (car_a LIKE ? ESCAPE '\\' OR car_b LIKE ? ESCAPE '\\') ORDER BY n")
+        .bind(row.race_id, `% ${likeLiteral(row.accused_name)}`, `% ${likeLiteral(row.accused_name)}`)
         .all();
       incidents = r.results;
     } catch {
