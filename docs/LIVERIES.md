@@ -69,6 +69,7 @@ How to read it:
 - **Undersides** take the colour of the top above them, mirrored, as in the other template.
 - **Rear, front and front wing endplates**: the bottom row is the same as in the other template.
 - **Where a wing, the halo or a mirror meets the body**, the colour hands over from the body area to the side view across a few centimetres, so keep plain colours there.
+- **Steps and repeats**: a stripe or a line of text running along the car steps where the sidepod starts, because the body is much wider behind the inlet than ahead of it. A sidepod channel or undercut can also repeat, mirrored, what's painted just above it. The guide's lettering sits where neither happens, so keep decals and text in areas like those too.
 
 Painting works the same as with the other template: paint past the outlines, keep near-black for carbon, and test on the car. To use the unfolded template, add `"layout": "unfolded"` to the livery in your `mod.json`; without it the game reads the picture as the other template:
 
