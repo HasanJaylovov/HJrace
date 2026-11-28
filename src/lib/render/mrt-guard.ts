@@ -58,3 +58,29 @@ export function installMrtGuard(renderer: unknown): void {
     }
   };
 }
+
+/**
+ * Watches the fragment programs the WebGPU backend creates for one whose output struct has no members (the
+ * "struct OutputType" validation errors) and names its material once, with the target and MRT bound as it was built:
+ * a route the guard above does not cover (a material's own MRT, a precompile) still says where it came from.
+ */
+export function watchEmptyOutputs(renderer: unknown): void {
+  const r = renderer as GuardedRenderer & { backend?: { createProgram?(stage: { code?: string; stage?: string; name?: string }): unknown } };
+  const backend = r.backend;
+  if (!backend?.createProgram) return;
+  const create = backend.createProgram.bind(backend);
+  const named = new Set<string>();
+  backend.createProgram = (stage) => {
+    if (stage.stage === "fragment" && stage.code) {
+      const body = /struct OutputType\s*\{([^}]*)\}/.exec(stage.code)?.[1];
+      const name = stage.name || "an unnamed material";
+      if (body !== undefined && !body.includes("@location") && !named.has(name)) {
+        named.add(name);
+        const target = r.getRenderTarget()?.textures?.map((t) => t.name || "''").join(", ") ?? "the canvas";
+        const mrt = r.getMRT();
+        console.warn(`[gpu] ${name}: a fragment shader with no outputs (target: ${target}; MRT: ${mrt ? Object.keys(mrt.outputNodes ?? {}).join(", ") : "none"})`);
+      }
+    }
+    return create(stage);
+  };
+}
