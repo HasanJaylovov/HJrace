@@ -48,7 +48,7 @@ import {
 import { registerNodePatch } from "../node-patches";
 import { hookStep, perBuild } from "./material-hooks";
 import { placeholderTexture } from "./placeholder";
-import { isPooled } from "./car-surface";
+import { isPooled, poolVaryings, unpackPair } from "./car-surface";
 import type { F, V2, V3, V4 } from "./world-noise";
 // Types only: the shared values and constants come in as arguments, so this chunk shares no module with WebGL's
 import type { F1_PROJECTION as F1Projection, PORTED_PROJECTION as PortedProjection } from "../livery-projection";
@@ -290,9 +290,10 @@ registerNodePatch("f1-livery", (material, ...args) => {
       // The AI field's instanced pool (f1-livery-painter.ts f1LiveryPoolMaterial): the livery sheet's tile and the
       // livery's switch and carbon per instance
       const g = (builder as unknown as { geometry?: THREE.BufferGeometry }).geometry;
-      const pooled = isPooled(builder) && Boolean(g?.getAttribute("aLcLivTile"));
-      const tile = pooled ? (attribute("aLcLivTile", "vec4") as unknown as V4) : undefined;
-      const liv = pooled ? (attribute("aLcLiv", "vec4") as unknown as V4) : undefined;
+      const pv = isPooled(builder) && g?.getAttribute("aLcLivTile") ? poolVaryings(builder) : null;
+      const tile = pv?.tile ?? undefined;
+      // A zero tile: no livery on (its base colours); the carbon is the low half of the packed specular and carbon
+      const liv = pv && tile ? { x: select(tile.z.notEqual(0.0), float(1.0), float(0.0)) as unknown as F, y: unpackPair(pv.lamp.w).y } : undefined;
       const b = p.bounds;
       const s = p.atlasSize;
       const pad = p.padPx / s;

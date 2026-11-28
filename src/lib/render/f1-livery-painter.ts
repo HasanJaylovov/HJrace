@@ -3411,8 +3411,12 @@ export function f1LiveryFrameKey(material: THREE.Material): string | null {
  * livery's switch and carbon (aLcLiv), and the base colour comes per instance (instanceColor).
  */
 const POOL_VERTEX: readonly [string, string][] = [
-  ["#include <common>", "#include <common>\nattribute vec4 aLcLivTile;\nattribute vec4 aLcLiv;\nvarying vec4 vLcLivTile;\nvarying vec2 vLcLiv;"],
-  ["#include <begin_vertex>", "#include <begin_vertex>\nvLcLivTile = aLcLivTile;\nvLcLiv = aLcLiv.xy;"],
+  ["#include <common>", "#include <common>\nattribute vec4 aLcLivTile;\nattribute float aLcPoolSc;\nvarying vec4 vLcLivTile;\nvarying vec2 vLcLiv;"],
+  [
+    "#include <begin_vertex>",
+    // A zero tile: no livery on (its base colours); the carbon is the low half of the packed specular and carbon
+    "#include <begin_vertex>\nvLcLivTile = aLcLivTile;\nvLcLiv = vec2( aLcLivTile.z != 0.0 ? 1.0 : 0.0, mod( aLcPoolSc, 1024.0 ) / 1023.0 );",
+  ],
 ];
 
 function poolFragment(source: string): string {
@@ -3452,7 +3456,9 @@ export function f1LiveryPoolMaterial(own: THREE.Material, sheet: { value: THREE.
     );
   };
   m.customProgramCacheKey = () => "f1-procedural-livery-v1|lcpool-paint";
-  // WebGPU: the same projection; the node patch reads the tile and the switches per instance on the pool's draws
+  // WebGPU: the finish per instance first (the livery's carbon and the dirt then adjust it), then the same projection,
+  // whose node patch reads the tile and the switches per instance on the pool's draws
+  applyNodePatch("car-pool-finish", m);
   applyNodePatch("f1-livery", m, shared, frameUniform, F1_PROJECTION);
   return m;
 }

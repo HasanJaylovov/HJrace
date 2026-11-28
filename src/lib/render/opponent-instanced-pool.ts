@@ -96,13 +96,23 @@ function seen(center: THREE.Vector3, radius: number, far: number): boolean {
 }
 
 /**
- * Each instance's own values, interleaved in one buffer (one upload a render): dirt (aLcGrime: x dirt, y the part's
- * scale), ground plane (aLcGrimePlane), lamp light (aLcLamp), then by kind a disc's or lens's emissive (aLcEmissive) or
- * a painted part's livery tile (aLcLivTile), its switch, carbon and specular (aLcLiv) and finish (aLcFinish)
+ * Each instance's own values, interleaved in one buffer (one upload a render), packed so they reach the fragment stage
+ * in few varyings (WebGPU allows 16 in all):
+ *  0-3  aLcGrime: x dirt, y the part's scale
+ *  4-7  aLcGrimePlane: the car's ground plane
+ *  8-10 aLcLamp: the lamps' light at the car; 11 (aLcPoolSc): a painted part's specular and carbon, packed (packPair)
+ *  12-14 aLcEmissive: a disc's or lens's emissive; or 12-15 aLcLivTile: a painted part's livery tile (zero: no livery)
+ *  16-17 aLcFinish: a painted part's roughness and metalness, coat and coat roughness, packed
  */
 const BASE_STRIDE = 12;
 function strideOf(vary: Vary): number {
-  return vary === "paint" ? 24 : vary === "emissive" ? 16 : BASE_STRIDE;
+  return vary === "paint" ? 20 : vary === "emissive" ? 16 : BASE_STRIDE;
+}
+
+/** Two values 0-1 in one float, ten bits each (unpacked in the shaders: hi = floor(p / 1024) / 1023, lo = mod(p, 1024) / 1023) */
+export function packPair(hi: number, lo: number): number {
+  const q = (v: number) => Math.round(Math.min(1, Math.max(0, Number.isFinite(v) ? v : 0)) * 1023);
+  return q(hi) * 1024 + q(lo);
 }
 
 class Bucket {
@@ -151,9 +161,9 @@ class Bucket {
     g.setAttribute("aLcLamp", new THREE.InterleavedBufferAttribute(data, 3, 8));
     if (this.vary === "emissive") g.setAttribute("aLcEmissive", new THREE.InterleavedBufferAttribute(data, 3, 12));
     if (this.vary === "paint") {
+      g.setAttribute("aLcPoolSc", new THREE.InterleavedBufferAttribute(data, 1, 11));
       g.setAttribute("aLcLivTile", new THREE.InterleavedBufferAttribute(data, 4, 12));
-      g.setAttribute("aLcLiv", new THREE.InterleavedBufferAttribute(data, 4, 16));
-      g.setAttribute("aLcFinish", new THREE.InterleavedBufferAttribute(data, 4, 20));
+      g.setAttribute("aLcFinish", new THREE.InterleavedBufferAttribute(data, 2, 16));
     }
     return data;
   }
@@ -234,7 +244,12 @@ class Bucket {
       c[i * 3 + 2] = mat?.color ? mat.color.b : 1;
       if (this.vary === "paint") {
         const x = car.extras;
-        for (let k = 0; k < EXTRA; k++) d[o + 12 + k] = x[extra + k];
+        d[o + 11] = x[extra + 4];
+        for (let k = 0; k < 4; k++) d[o + 12 + k] = x[extra + k];
+        d[o + 16] = x[extra + 5];
+        d[o + 17] = x[extra + 6];
+        d[o + 18] = 0;
+        d[o + 19] = 0;
       }
     }
     // The instance's reach: its translation and the geometry's radius at the matrix's largest scale
@@ -297,8 +312,8 @@ const EMISSIVE_FRAGMENT: readonly ShaderPatch[] = [
 
 const OWN = (material: THREE.Material): { material: THREE.Material; vary: Vary } => ({ material, vary: null });
 
-/** Floats per instance of a painted part's own values (CarParts.extras) */
-const EXTRA = 12;
+/** Floats per instance of a painted part's own values (CarParts.extras: tile, then the packed pairs) */
+const EXTRA = 8;
 
 /*
  * A pooled paint's finish per instance (its livery's gloss, satin, matte...): roughness and metalness right after
@@ -306,8 +321,11 @@ const EXTRA = 12;
  * coat after it. Chained after the dirt's patch (car-surface.ts), whose code then follows these lines.
  */
 const FINISH_VERTEX: readonly ShaderPatch[] = [
-  ["#include <common>", "#include <common>\nattribute vec4 aLcFinish;\nvarying vec4 vLcFin;\nvarying float vLcFinSpec;"],
-  ["#include <begin_vertex>", "#include <begin_vertex>\n\tvLcFin = aLcFinish;\n\tvLcFinSpec = aLcLiv.z;"],
+  [
+    "#include <common>",
+    "#include <common>\nattribute vec2 aLcFinish;\nvarying vec4 vLcFin;\nvarying float vLcFinSpec;\nvec2 lcUnpack( float p ) {\n\treturn vec2( floor( p / 1024.0 ), mod( p, 1024.0 ) ) / 1023.0;\n}",
+  ],
+  ["#include <begin_vertex>", "#include <begin_vertex>\n\tvLcFin = vec4( lcUnpack( aLcFinish.x ), lcUnpack( aLcFinish.y ) );\n\tvLcFinSpec = lcUnpack( aLcPoolSc ).x;"],
 ];
 const FINISH_FRAGMENT: readonly ShaderPatch[] = [
   ["#include <common>", "#include <common>\nvarying vec4 vLcFin;\nvarying float vLcFinSpec;"],
@@ -334,7 +352,7 @@ function patchPoolFinish(m: THREE.Material): void {
   };
   const prevKey = m.customProgramCacheKey.bind(m);
   m.customProgramCacheKey = () => `${prevKey()}|lcpool-finish`;
-  applyNodePatch("car-pool-finish", m);
+  // WebGPU: the finish's node patch is applied with the livery (f1LiveryPoolMaterial), before the dirt's and carbon's
 }
 
 /** The pool's shared copy of a car's own copy: emissive (white x 1, scaled per instance) or base colour (white) */
@@ -387,15 +405,11 @@ export class OpponentCarPool {
     const tile = on && this.sheet ? this.sheet.tileOf(lv!.atlas) : null;
     if (tile) tile.toArray(out, at);
     else out.fill(0, at, at + 4);
-    out[at + 4] = tile ? 1 : 0;
-    out[at + 5] = tile ? lv!.carbon : 0;
     const p = own as THREE.MeshPhysicalMaterial;
-    out[at + 6] = p.specularIntensity ?? 1;
+    out[at + 4] = packPair(p.specularIntensity ?? 1, tile ? lv!.carbon : 0);
+    out[at + 5] = packPair(p.roughness, p.metalness);
+    out[at + 6] = packPair(p.clearcoat ?? 0, p.clearcoatRoughness ?? 0);
     out[at + 7] = 0;
-    out[at + 8] = p.roughness;
-    out[at + 9] = p.metalness;
-    out[at + 10] = p.clearcoat ?? 0;
-    out[at + 11] = p.clearcoatRoughness ?? 0;
   }
 
   constructor() {

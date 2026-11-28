@@ -1,6 +1,6 @@
 import * as THREE from "three/webgpu";
 import { attribute, clamp, dot, float, length, max, normalWorld, positionWorld, pow, reference, smoothstep, uniform, uniformArray } from "three/tsl";
-import { isPooled } from "./car-surface";
+import { isPooled, poolVaryings } from "./car-surface";
 import { registerNodePatch } from "../node-patches";
 import { hookStep, wrapModel, type LightingModelLike } from "./material-hooks";
 import type { F, V3, V4 } from "./world-noise";
@@ -41,7 +41,7 @@ registerNodePatch("car-lamp-light", (material, ...args) => {
   lampLit.add(material);
   addIrradiance(material, (builder) =>
     // The AI field's instanced pool brings each instance's car's light
-    isPooled(builder) ? (attribute("aLcLamp", "vec3") as unknown as V3) : (uniform as unknown as (v: THREE.Color, t: string) => THREE.UniformNode<"color", THREE.Color>)(new THREE.Color(), "color").onObjectUpdate(
+    isPooled(builder) ? (poolVaryings(builder).lamp.xyz as unknown as V3) : (uniform as unknown as (v: THREE.Color, t: string) => THREE.UniformNode<"color", THREE.Color>)(new THREE.Color(), "color").onObjectUpdate(
       ({ object }) => lightOf(object as THREE.Object3D) ?? BLACK
     ) as unknown as V3
   );
