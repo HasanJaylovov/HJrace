@@ -3,6 +3,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import type { VehicleModelId } from "@/types/f1";
 import { SHADOW_PROXY_LAYER } from "./layers";
 import { bodyKindOf, type BodyKind } from "@/lib/cars/body-kind";
+import { carFxSlotsOf } from "./car-fx-slots";
 
 /**
  * One-draw shadow stand-ins for opponent cars (`SHADOW_PROXY_LAYER`, already enabled on `sunLight.shadow.camera.layers`).
@@ -143,23 +144,43 @@ function buildProxyGeometry(kind: ProxyKind): THREE.BufferGeometry {
   return merged;
 }
 
-/**
- * Adds a 1-draw shadow-only silhouette to an opponent car rig on `SHADOW_PROXY_LAYER`.
- * Invisible to the view, probe, and mirror cameras; seen only by the sun's cascaded shadow map.
- */
-export function addCarShadowProxy(root: THREE.Object3D, vehicle: VehicleModelId | undefined): THREE.Mesh {
-  const kind = proxyKindFor(vehicle);
+/** A body kind's silhouette, shared by every proxy of that kind (and the AI field's pool) */
+export function carShadowProxyGeometry(kind: ProxyKind): THREE.BufferGeometry {
   let geometry = geometries.get(kind);
   if (!geometry) {
     geometry = buildProxyGeometry(kind);
     geometries.set(kind, geometry);
   }
+  return geometry;
+}
+
+/** The depth-only material every proxy shares */
+export function carShadowProxyMaterial(): THREE.MeshBasicMaterial {
   material ??= new THREE.MeshBasicMaterial({
     colorWrite: false,
     depthWrite: true,
     shadowSide: THREE.BackSide,
   });
-  const mesh = new THREE.Mesh(geometry, material);
+  return material;
+}
+
+/**
+ * Adds a 1-draw shadow-only silhouette to an opponent car rig on `SHADOW_PROXY_LAYER`.
+ * Invisible to the view, probe, and mirror cameras; seen only by the sun's cascaded shadow map. A rig drawing through
+ * the AI field's pool (`car-fx-slots.ts`) gets a stand-in carrying its body kind instead, every car's drawn in one call.
+ */
+export function addCarShadowProxy(root: THREE.Object3D, vehicle: VehicleModelId | undefined): THREE.Object3D {
+  const kind = proxyKindFor(vehicle);
+  const slots = carFxSlotsOf(root);
+  if (slots) {
+    const stand = new THREE.Object3D();
+    stand.name = "CarShadowProxy";
+    stand.userData.proxyKind = kind;
+    slots.proxy = stand;
+    root.add(stand);
+    return stand;
+  }
+  const mesh = new THREE.Mesh(carShadowProxyGeometry(kind), carShadowProxyMaterial());
   mesh.name = "CarShadowProxy";
   mesh.layers.set(SHADOW_PROXY_LAYER);
   mesh.castShadow = true;

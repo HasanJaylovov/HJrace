@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { DETAIL_LAYER } from "./layers";
+import { carFxSlotsOf } from "./car-fx-slots";
 
 /**
  * A soft dark patch on the road under each tyre, where the tread meets it. The car-wide contact shadow
@@ -45,10 +46,48 @@ function shadowTexture(): THREE.CanvasTexture | null {
   return texture;
 }
 
-/** A tyre's contact shadow, added to `parent` (the car rig's root: the car frame); null without a document */
-export function createTyreContactShadow(parent: THREE.Object3D): THREE.Mesh | null {
+/** Draw order of the tyre shadows: before the other transparent objects, as the car-wide one */
+export const TYRE_SHADOW_RENDER_ORDER = -1;
+
+/**
+ * The material of the AI field's pooled tyre shadows (`car-fx-pool.ts`): each quad's darkness is the alpha of its
+ * vertex colours, so one draw fades every tyre with its own load. Null without a document.
+ */
+export function pooledTyreShadowMaterial(): THREE.MeshBasicMaterial | null {
   const map = shadowTexture();
   if (!map) return null;
+  return new THREE.MeshBasicMaterial({
+    map,
+    color: 0x000000,
+    transparent: true,
+    opacity: 1,
+    vertexColors: true,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -4,
+    polygonOffsetUnits: -4,
+    fog: false,
+  });
+}
+
+/**
+ * A tyre's contact shadow, added to `parent` (the car rig's root: the car frame); null without a document. A rig
+ * drawing through the AI field's pool (`car-fx-slots.ts`) gets a stand-in whose `userData.opacity` the pool reads.
+ */
+export function createTyreContactShadow(parent: THREE.Object3D): THREE.Object3D | null {
+  const map = shadowTexture();
+  if (!map) return null;
+  const slots = carFxSlotsOf(parent);
+  if (slots) {
+    const stand = new THREE.Object3D();
+    stand.name = "TyreContactShadow";
+    stand.layers.set(DETAIL_LAYER);
+    stand.visible = false;
+    stand.userData.opacity = 0;
+    slots.tyres.push(stand);
+    parent.add(stand);
+    return stand;
+  }
   geometry ??= new THREE.PlaneGeometry(1, 1);
   baseMaterial ??= new THREE.MeshBasicMaterial({
     map,
@@ -64,7 +103,7 @@ export function createTyreContactShadow(parent: THREE.Object3D): THREE.Mesh | nu
   const mesh = new THREE.Mesh(geometry, baseMaterial.clone());
   mesh.name = "TyreContactShadow";
   mesh.layers.set(DETAIL_LAYER);
-  mesh.renderOrder = -1;
+  mesh.renderOrder = TYRE_SHADOW_RENDER_ORDER;
   mesh.castShadow = false;
   mesh.receiveShadow = false;
   mesh.visible = false;
@@ -80,7 +119,7 @@ const _basis = new THREE.Matrix4();
  * contact patch's, `halfWidthM` the tread's, `deflectionM` the physical radial deflection (it fades the shadow).
  */
 export function placeTyreContactShadow(
-  mesh: THREE.Mesh,
+  mesh: THREE.Object3D,
   point: THREE.Vector3,
   up: THREE.Vector3,
   left: THREE.Vector3,
@@ -97,5 +136,7 @@ export function placeTyreContactShadow(
   mesh.quaternion.setFromRotationMatrix(_basis);
   mesh.position.copy(point).addScaledVector(up, LIFT_M);
   mesh.scale.set(2 * (patchHalfLengthM + WEDGE_M), 2 * halfWidthM * WIDTH_SCALE, 1);
-  (mesh.material as THREE.MeshBasicMaterial).opacity = OPACITY * strength;
+  const opacity = OPACITY * strength;
+  if ((mesh as THREE.Mesh).isMesh) ((mesh as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = opacity;
+  else mesh.userData.opacity = opacity;
 }

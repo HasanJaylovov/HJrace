@@ -27,7 +27,7 @@ export interface RigCorner {
   restY: number;
   tyre: TyreDeformationHandle | null;
   /** The tyre's contact shadow on the road (`tyre-contact-shadow.ts`), made on its first seating; null: none */
-  shadow?: THREE.Mesh | null;
+  shadow?: THREE.Object3D | null;
 }
 
 /** What seats a car's drawn wheels on the road: the physics' tyres, the car's ground and the pose it is drawn at */

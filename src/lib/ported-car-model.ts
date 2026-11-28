@@ -156,7 +156,7 @@ export function portedCarRoot(model: THREE.Object3D): THREE.Object3D {
 }
 
 /** Named body nodes/materials kept unmerged so headlight, taillight, mirror and dash hooks can find them cleanly */
-const PRESERVED_BODY_NODE_RE = /head|light|lamp|tail|brake|stop|rear_?led|mirror|dash|display|screen|glass|lens|beam|bulb|drl|fog/i;
+const PRESERVED_BODY_NODE_RE = /(?:^|[^a-z])(?:head|light|lamp|tail|brake|stop|rear_?led|mirror|dash|display|screen|glass|lens|beam|bulb|drl|fog)/i;
 
 /**
  * LC-LMDH cockpit sightline anchor relative to the steering-wheel centre: moves the eye forward and slightly lower

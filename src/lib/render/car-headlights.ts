@@ -3,6 +3,7 @@ import { makeWetLamp, type WetLamp } from "./wet-road-lamps";
 import { anyCarById, type CarClassId, type CarId } from "@/lib/cars/car-registry";
 import type { GraphicsQuality } from "@/lib/settings/player-settings";
 import { SKY_COVER_SPECS, type SessionConditions } from "@/lib/sim/weather";
+import { carFxSlotsOf, type CarFxFlares } from "./car-fx-slots";
 
 export type HeadlightMode = "auto" | "on" | "off";
 export type HeadlightSpotCount = 0 | 1 | 2;
@@ -27,6 +28,11 @@ export interface CarHeadlightsOptions {
   spotCount?: HeadlightSpotCount;
   /** Shorthand for `spotCount: 0` (opponent rigs: front/rear flares + cloned emissive lenses, zero SpotLights) */
   lightsOnly?: boolean;
+  /**
+   * The flares are stand-ins drawn by the AI field's shared pool (`car-fx-pool.ts`) rather than a sprite each: for a
+   * rig marked pooled (`car-fx-slots.ts`). Placed, scaled, shown and hidden exactly as the sprites would be.
+   */
+  pooledFlares?: boolean;
 }
 
 /** High beam (a flash) against the low beam: SpotLight intensity and reach, front flare size */
@@ -489,7 +495,7 @@ export function headlightSpotCountFor(
 let sharedFlareTexture: THREE.CanvasTexture | null = null;
 
 /** Soft radial glow texture shared across headlight and tail-light sprites (created lazily in browser) */
-function getFlareTexture(): THREE.CanvasTexture | null {
+export function getFlareTexture(): THREE.CanvasTexture | null {
   if (sharedFlareTexture) return sharedFlareTexture;
   if (typeof document === "undefined") return null;
   const size = 64;
@@ -559,8 +565,10 @@ export class CarHeadlights {
   readonly spotCount: HeadlightSpotCount;
   private readonly spots: THREE.SpotLight[] = [];
   private readonly spotIntensity: number;
-  private readonly frontFlares: THREE.Sprite[] = [];
-  private readonly rearFlares: THREE.Sprite[] = [];
+  private readonly frontFlares: THREE.Object3D[] = [];
+  private readonly rearFlares: THREE.Object3D[] = [];
+  /** The flares as the shared pool reads them, when it draws them */
+  private readonly pooled: CarFxFlares | null;
   private readonly rearFlareBaseSizes: number[] = [];
   private readonly frontMat: THREE.SpriteMaterial;
   private readonly rearMat: THREE.SpriteMaterial;
@@ -657,9 +665,11 @@ export class CarHeadlights {
       fog: false,
     });
 
+    const pooledFlares = options?.pooledFlares === true;
+    const flareOf = (mat: THREE.SpriteMaterial): THREE.Object3D => (pooledFlares ? new THREE.Object3D() : new THREE.Sprite(mat));
     const frontZ = p.measured ? p.frontZM : p.frontZM + 0.04;
     for (const side of this.hasFront ? ([1, -1] as const) : []) {
-      const flare = new THREE.Sprite(this.frontMat);
+      const flare = flareOf(this.frontMat);
       flare.position.set(side * p.halfWidthM, p.heightM, frontZ);
       flare.scale.setScalar(p.flareSizeM);
       flare.visible = false;
@@ -678,7 +688,7 @@ export class CarHeadlights {
         : [{ x: 0, y: p.rearHeightM, z: p.rearZM, size: defaultRearSize }]);
     for (const lamp of rearLamps) {
       const size = lamp.size ?? defaultRearSize;
-      const rear = new THREE.Sprite(this.rearMat);
+      const rear = flareOf(this.rearMat);
       rear.position.set(lamp.x, lamp.y, lamp.z);
       rear.scale.setScalar(size);
       rear.visible = false;
@@ -686,11 +696,18 @@ export class CarHeadlights {
       this.rearFlareBaseSizes.push(size);
       this.group.add(rear);
     }
+    this.pooled = pooledFlares
+      ? { front: this.frontFlares, rear: this.rearFlares, frontMat: this.frontMat, rearMat: this.rearMat }
+      : null;
   }
 
   /** Attach to a car's chassisGroup */
   attach(chassisGroup: THREE.Group): void {
     chassisGroup.add(this.group);
+    if (this.pooled) {
+      const slots = carFxSlotsOf(chassisGroup);
+      if (slots) slots.flares = this.pooled;
+    }
     this.scannedRoot = chassisGroup;
     this.scannedChildren = [];
   }
@@ -1065,6 +1082,10 @@ export class CarHeadlights {
     this.rearBoosted.length = 0;
     this.frontCloneByOriginal.clear();
     this.rearCloneByOriginal.clear();
+    if (this.pooled) {
+      const slots = carFxSlotsOf(this.group);
+      if (slots?.flares === this.pooled) slots.flares = null;
+    }
     this.group.removeFromParent();
     this.frontMat.dispose();
     this.rearMat.dispose();

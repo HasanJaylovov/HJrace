@@ -36,6 +36,8 @@ import { LC25_CAR_CONFIG } from '@/lib/sim/f12025-car/Lc25Config';
 import { assetProgress } from '@/lib/loading/asset-progress';
 import { addContactShadow, seatContactShadow } from '@/lib/render/contact-shadow';
 import { addCarShadowProxy } from '@/lib/render/car-shadow-proxy';
+import { CarFxPool } from '@/lib/render/car-fx-pool';
+import { poolCarFx } from '@/lib/render/car-fx-slots';
 import { CarHeadlights, type HeadlightBeam } from '@/lib/render/car-headlights';
 import { makeWetLamp, type WetLamp } from '@/lib/render/wet-road-lamps';
 import { TyreSpray } from '@/lib/render/tyre-spray';
@@ -145,6 +147,8 @@ interface ParticleInstance {
 
 export class SimVisualFxManager {
   public readonly group = new THREE.Group();
+  /** The solid opponents' shadow proxies, contact and tyre shadows and lamp flares, a draw or two for the whole field */
+  private readonly fxPool = new CarFxPool();
 
   // Skidmark ribbon state
   private skidGeom: THREE.BufferGeometry;
@@ -405,6 +409,20 @@ export class SimVisualFxManager {
     }
     this.group.add(this.particleMesh);
     this.group.add(this.spray.mesh);
+    this.group.add(this.fxPool.group);
+  }
+
+  /**
+   * Fills the shared pools of the opponents' shadows and flares from their rigs as they stand: before every render of
+   * the scene (after its world matrices are updated), with the camera that render draws for
+   */
+  public syncFxPool(camera: THREE.Camera): void {
+    this.fxPool.sync(camera, this.group.children);
+  }
+
+  /** Frees the shared pools' GPU buffers on teardown */
+  public disposeFxPool(): void {
+    this.fxPool.dispose();
   }
 
   /** Daylight on the puffs (0..1, the sky brightness): smoke and spray do not glow at dusk or under rain clouds */
@@ -855,10 +873,10 @@ export class SimVisualFxManager {
     // A ported car with liveries of its own races each driver in one of them (the ghost in the car's first)
     const skin = ghost ? null : opponentSkin(peer.vehicle, liveryCodeOf(peer));
     const pooled = this.pool.get(poolKey(peer.vehicle, ghost))?.pop();
-    const rig = pooled ?? buildOpponentRig(peer.vehicle, livery, skin);
+    const rig = pooled ?? buildOpponentRig(peer.vehicle, livery, skin, ghost);
     if (!ghost && !this.rigHeadlights.has(rig)) {
       const carId = peer.vehicle ? carForVehicle(peer.vehicle).id : 'lc26';
-      const hl = new CarHeadlights(carId, { lightsOnly: true });
+      const hl = new CarHeadlights(carId, { lightsOnly: true, pooledFlares: true });
       hl.attach(rig.chassisGroup);
       this.rigHeadlights.set(rig, hl);
     }
@@ -916,10 +934,10 @@ export class SimVisualFxManager {
           { ghost: true, livery: LIVERIES[0], skin: null },
         ];
         for (const { ghost, livery, skin } of builds) {
-          const rig = buildOpponentRig(vehicle, livery, skin);
+          const rig = buildOpponentRig(vehicle, livery, skin, ghost);
           if (!ghost) {
             const carId = vehicle ? carForVehicle(vehicle).id : 'lc26';
-            const hl = new CarHeadlights(carId, { lightsOnly: true });
+            const hl = new CarHeadlights(carId, { lightsOnly: true, pooledFlares: true });
             hl.attach(rig.chassisGroup);
             this.rigHeadlights.set(rig, hl);
           }
@@ -1278,7 +1296,12 @@ export function opponentGtTyreBrand(vehicle: VehicleModelId | undefined): GtTyre
   return def ? defaultGtTyreBrand(def.id, def.classId) : defaultGtTyreBrand(vehicle);
 }
 
-function buildOpponentRig(vehicle: VehicleModelId | undefined, livery: LiveryConfig, skin: PortedSkin | null = null): SimCarRig {
+function buildOpponentRig(
+  vehicle: VehicleModelId | undefined,
+  livery: LiveryConfig,
+  skin: PortedSkin | null,
+  ghost: boolean
+): SimCarRig {
   let rig: SimCarRig;
   const kind = rigKind(vehicle);
   if (kind === 'f1') {
@@ -1298,6 +1321,8 @@ function buildOpponentRig(vehicle: VehicleModelId | undefined, livery: LiveryCon
       skin,
     });
   }
+  // A solid car's shadows and flares go to the field's shared pools; a ghost keeps its own, which it fades
+  if (!ghost) poolCarFx(rig.root);
   addContactShadow(rig.root, vehicle);
   addCarShadowProxy(rig.root, vehicle);
   return rig;
