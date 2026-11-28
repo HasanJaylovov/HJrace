@@ -251,6 +251,12 @@ export class SimVisualFxManager {
   private readonly peerDebris = new Map<string, { wheels: WheelDebris[]; seen: number }>();
   /** The preset's share of the full debris rates (Low and phones fewer) */
   private debrisRate = 1;
+  /**
+   * Its share for the stones and clods, and their size: Low and phones throw fewer dust puffs but keep a few bigger
+   * chunks flying (a light dust alone does not read as a car in the gravel)
+   */
+  private debrisChunkRate = 1;
+  private debrisChunkSize = 1;
   private readonly debrisWheel: DebrisWheel = { x: 0, z: 0, ground: 0, code: 0, vx: 0, vz: 0, fx: 0, fz: 1, slide: 0, spin: 0 };
   private readonly debrisPuffVel = new THREE.Vector3();
   /** On the CPU: chunks to the instanced pool, puffs to the soft puffs */
@@ -261,6 +267,7 @@ export class SimVisualFxManager {
   };
   /** Pieces per thrown chunk on the CPU (High throws two, spread a little, as the GPU expands its spawns) */
   private debrisThicken = 2;
+  private readonly chunkSized: DebrisChunk = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, ground: 0, size: 0, r: 0, g: 0, b: 0, bounce: 0, drag: 0, life: 1, shape: 0 };
   private readonly chunkScratch: DebrisChunk = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, ground: 0, size: 0, r: 0, g: 0, b: 0, bounce: 0, drag: 0, life: 1, shape: 0 };
   /** On Ultra: the same to the GPU's particles (made with the sink) */
   private gpuDebris: GpuDebrisSink | null = null;
@@ -322,8 +329,10 @@ export class SimVisualFxManager {
     // The AI field's liveries at half the resolution on Low and on phones
     const phone = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches;
     this.carPool.setLiveryTile(quality === 'low' || phone ? 512 : 1024);
-    this.debrisPool.setBudget(phone ? DEBRIS_BUDGET.low : DEBRIS_BUDGET[quality]);
+    this.debrisPool.setBudget(phone ? DEBRIS_BUDGET.phone : DEBRIS_BUDGET[quality]);
     this.debrisRate = phone || quality === 'low' ? 0.4 : quality === 'medium' ? 0.65 : 1;
+    this.debrisChunkRate = phone ? 0.6 : quality === 'low' ? 0.85 : this.debrisRate;
+    this.debrisChunkSize = phone || quality === 'low' ? 1.5 : 1;
     this.debrisThicken = quality === 'high' && !phone ? 2 : 1;
     const budget = PARTICLE_BUDGET[quality];
     if (this.activeParticles > budget) {
@@ -751,7 +760,8 @@ export class SimVisualFxManager {
       const forced = forceSlide && wIdx >= 2;
       dw.slide = forced ? 1 : Math.min(1, w.slideSpeedMs / 8);
       dw.spin = forced ? 12 : Math.max(0, Math.abs(w.spinVel) * TREAD_RADIUS_M - Math.hypot(vel.x, vel.z));
-      this.playerDebris[wIdx].emit(dw, dt, this.wetness, sink === this.cpuDebris ? this.debrisRate : 1, sink);
+      const cpu = sink === this.cpuDebris;
+      this.playerDebris[wIdx].emit(dw, dt, this.wetness, cpu ? this.debrisRate : 1, sink, cpu ? this.debrisChunkRate : 1);
     }
   }
 
@@ -842,7 +852,7 @@ export class SimVisualFxManager {
         dw.fz = fwd.z;
         dw.slide = THREE.MathUtils.smoothstep(fx.mark[k], 0.2, 0.9);
         dw.spin = 0;
-        st.wheels[k].emit(dw, dt, this.wetness, rate, this.cpuDebris);
+        st.wheels[k].emit(dw, dt, this.wetness, rate, this.cpuDebris, (rate * this.debrisChunkRate) / this.debrisRate);
       }
     }
     for (const [id, st] of this.peerDebris) {
@@ -990,6 +1000,10 @@ export class SimVisualFxManager {
 
   /** One thrown chunk into the CPU's pool, and its spread copies on High */
   private spawnChunks(c: DebrisChunk): void {
+    if (this.debrisChunkSize !== 1) {
+      c = Object.assign(this.chunkSized, c);
+      c.size *= this.debrisChunkSize;
+    }
     this.debrisPool.spawn(c);
     const k = this.chunkScratch;
     for (let n = 1; n < this.debrisThicken; n++) {
