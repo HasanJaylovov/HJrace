@@ -13,6 +13,12 @@ export interface ReplayBufferOptions {
   maxSeconds?: number;
   /** Frames per second stored (default 20) */
   hz?: number;
+  /**
+   * Most cars recorded side by side (default 32: an online grid of 16 with room for players who leave and come back
+   * under a new id). A car whose recording has scrolled out of the window gives its column to the next newcomer; with
+   * every column still in the window, a newcomer is not recorded.
+   */
+  maxCars?: number;
 }
 
 export interface ReplayLapMarker {
@@ -22,6 +28,7 @@ export interface ReplayLapMarker {
 
 const DEFAULT_MAX_SECONDS = 1200;
 const DEFAULT_HZ = 20;
+const DEFAULT_MAX_CARS = 32;
 /** Tolerance so frames pushed exactly 1/hz apart are not dropped by float error (s) */
 const TIME_EPS_S = 1e-6;
 /** 512 frames per lazily-allocated chunk (~25.6 s at 20 Hz) */
@@ -81,6 +88,7 @@ function blendCar(a: ReplayCarState, b: ReplayCarState, f: number): ReplayCarSta
 export class ReplayBuffer {
   private readonly capacity: number;
   private readonly minIntervalS: number;
+  private readonly maxCars: number;
   private readonly chunks = new Map<number, ReplayChunk>();
   private readonly carIdsList: string[] = [];
   private readonly carIdToCol = new Map<string, number>();
@@ -97,6 +105,7 @@ export class ReplayBuffer {
     const hz = opts.hz !== undefined && opts.hz > 0 ? opts.hz : DEFAULT_HZ;
     this.capacity = Math.ceil(maxSeconds * hz) + 1;
     this.minIntervalS = 1 / hz;
+    this.maxCars = opts.maxCars !== undefined && opts.maxCars >= 1 ? Math.floor(opts.maxCars) : DEFAULT_MAX_CARS;
   }
 
   /** Records a frame (ignored if less than 1/hz after the previous one, or if tS goes backwards — then clear() first) */
@@ -108,18 +117,17 @@ export class ReplayBuffer {
       if (tS - last < this.minIntervalS - TIME_EPS_S) return;
     }
 
-    // Register any newly seen car IDs
+    const seq = this.tailSeq;
+    // The cars already recorded hold their columns for this frame first, so a newcomer never takes one of theirs
+    for (let i = 0; i < cars.length; i++) {
+      const col = this.carIdToCol.get(cars[i].id);
+      if (col !== undefined) this.claim(col, seq);
+    }
     for (let i = 0; i < cars.length; i++) {
       const id = cars[i].id;
-      if (!this.carIdToCol.has(id)) {
-        this.carIdToCol.set(id, this.carIdsList.length);
-        this.carIdsList.push(id);
-        this.carFirstSeq.push(Number.POSITIVE_INFINITY);
-        this.carLastSeq.push(-1);
-      }
+      if (!this.carIdToCol.has(id)) this.register(id, seq);
     }
 
-    const seq = this.tailSeq;
     const key = seq >>> CHUNK_SHIFT;
     const off = seq & CHUNK_MASK;
     const neededCols = Math.max(1, this.carIdsList.length);
@@ -153,9 +161,9 @@ export class ReplayBuffer {
     const data = chunk.data;
     for (let i = 0; i < cars.length; i++) {
       const c = cars[i];
-      const col = this.carIdToCol.get(c.id)!;
-      if (seq < this.carFirstSeq[col]) this.carFirstSeq[col] = seq;
-      this.carLastSeq[col] = seq;
+      const col = this.carIdToCol.get(c.id);
+      // Over the cap with every column still in the window: this car is not recorded
+      if (col === undefined) continue;
       const o = frameBase + col * CAR_STRIDE;
       data[o] = c.x;
       data[o + 1] = c.y;
@@ -183,6 +191,43 @@ export class ReplayBuffer {
       const newHeadKey = this.headSeq >>> CHUNK_SHIFT;
       if (newHeadKey !== oldHeadKey) this.chunks.delete(oldHeadKey);
     }
+  }
+
+  /** Marks a car's column as written at `seq` */
+  private claim(col: number, seq: number): void {
+    if (seq < this.carFirstSeq[col]) this.carFirstSeq[col] = seq;
+    this.carLastSeq[col] = seq;
+  }
+
+  /**
+   * Gives a newly seen car a column, claimed at `seq`: one whose car's recording has scrolled out of the window (or was
+   * truncated away), else a new one while under `maxCars`. Returns false when every column is still in use.
+   */
+  private register(id: string, seq: number): boolean {
+    let col = -1;
+    for (let i = 0; i < this.carIdsList.length; i++) {
+      if (this.carLastSeq[i] < this.headSeq) {
+        col = i;
+        break;
+      }
+    }
+    if (col >= 0) {
+      // The old car's samples all lie before the window (never read again), and its column is empty from there on
+      this.carIdToCol.delete(this.carIdsList[col]);
+      this.carIdsList[col] = id;
+      this.carFirstSeq[col] = Number.POSITIVE_INFINITY;
+      this.carLastSeq[col] = -1;
+    } else if (this.carIdsList.length < this.maxCars) {
+      col = this.carIdsList.length;
+      this.carIdsList.push(id);
+      this.carFirstSeq.push(Number.POSITIVE_INFINITY);
+      this.carLastSeq.push(-1);
+    } else {
+      return false;
+    }
+    this.carIdToCol.set(id, col);
+    this.claim(col, seq);
+    return true;
   }
 
   clear(): void {
@@ -256,6 +301,18 @@ export class ReplayBuffer {
 
   get frameCount(): number {
     return this.count;
+  }
+
+  /** Car columns allocated (each costs `CAR_STRIDE` floats per frame in every chunk made since it was added) */
+  get carColumns(): number {
+    return this.carIdsList.length;
+  }
+
+  /** Bytes held by the recorded chunks */
+  get byteLength(): number {
+    let bytes = 0;
+    for (const chunk of this.chunks.values()) bytes += chunk.times.byteLength + chunk.data.byteLength;
+    return bytes;
   }
 
   /** Ordered list of car IDs recorded anywhere in the retained window ("player" first when present) */
