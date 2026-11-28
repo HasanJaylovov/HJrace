@@ -1517,6 +1517,11 @@ export class DriveSession {
      * Always on a prepared WebGPU renderer, and on WebGL with `?bare` to measure the two on the same scene
      */
     const bare = prepared !== null || bareRequested();
+    /**
+     * WebGPU with the parts ported so far (the post chain, the classic sky and its environment bake); `?bare` strips them
+     * on WebGPU too. The probe and mirrors still follow `bare`
+     */
+    const webgpuKit = prepared && !bareRequested() ? prepared.kit : null;
     if (prepared) renderer = prepared.renderer;
     else try {
       const headset = isStandaloneHeadset();
@@ -1610,7 +1615,8 @@ export class DriveSession {
     const env = createGoldenHourEnvironment(renderer, scene, {
       physicalSky: !bare && !gentle && new URLSearchParams(window.location.search).get("sky") !== "classic",
       deferPhysicalSky: true,
-      bare,
+      bare: bare && !webgpuKit,
+      nodeSky: webgpuKit?.nodeSky,
     });
     // Rain streaks around the camera (one GPU-animated draw, hidden in the dry)
     const rainFx = createRainFx(scene);
@@ -1622,7 +1628,9 @@ export class DriveSession {
     // Read the phone profile once per session so MSAA, the reflection probe, the step-down order and the
     // HUD rate always agree (and phones never allocate a 4x MSAA renderbuffer at startup).
     const touchGraphics = mobileClassGpu();
-    const postFx = bare
+    const postFx = webgpuKit
+      ? webgpuKit.createPostFx(renderer, scene, camera, { multisampling: touchGraphics ? 0 : undefined })
+      : bare
       ? createBarePostFx(renderer, scene, camera)
       : createPostFx(renderer, scene, camera, {
           multisampling: touchGraphics ? 0 : undefined,

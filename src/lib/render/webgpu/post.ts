@@ -1,0 +1,372 @@
+import * as THREE from "three/webgpu";
+import {
+  Fn,
+  If,
+  agxToneMapping,
+  clamp,
+  convertToTexture,
+  dot,
+  float,
+  length,
+  max,
+  min,
+  mix,
+  pass,
+  pow,
+  smoothstep,
+  sqrt,
+  sRGBTransferOETF,
+  textureSize,
+  toneMappingExposure,
+  uniform,
+  uv,
+  vec2,
+  vec3,
+  vec4,
+} from "three/tsl";
+import { bloom, type default as BloomNode } from "three/examples/jsm/tsl/display/BloomNode.js";
+import type { EffectComposer } from "postprocessing";
+import { mobileClassGpu } from "@/lib/vr/headset";
+import {
+  GRADE_CONTRAST,
+  GRADE_CONTRAST_NIGHT,
+  GRADE_SATURATION,
+  edgeGlowLevel,
+  hexColor,
+  type PostFx,
+  type PostFxView,
+} from "../golden-hour-environment";
+import { finiteRgb } from "./sky";
+
+/*
+ * The post-processing chain on WebGPU: the WebGL chain (golden-hour-environment.ts createPostFx) rebuilt as one three
+ * RenderPipeline per screen, feature for feature:
+ *   scene pass (half float, 4x MSAA on High, 2x on Medium, none on Low and touch screens)
+ *   -> [an HDR stage: the clouds' place, setHdrStage]
+ *   -> bloom on High (three's BloomNode, its input guarded against non-finite pixels)
+ *   -> RCAS sharpening (reading the pre-bloom image, as on WebGL) -> AgX at the renderer's exposure
+ *   -> the display grade (contrast and saturation in display space, the off-track edge glow) -> sRGB
+ * three's own output transform is off: AgX has to come after bloom and before the grade, as on WebGL.
+ */
+
+type N = THREE.Node<"vec4">;
+type Tex = THREE.TextureNode;
+
+const LUMA = vec3(0.2126, 0.7152, 0.0722);
+
+/** postprocessing's mipmap bloom (threshold 1.1, smoothing 0.1, intensity 0.4, radius 0.7) as BloomNode values */
+const BLOOM = { strength: 0.15, radius: 0.7, threshold: 1.1, smoothWidth: 0.1 } as const;
+
+/**
+ * A stage on the scene's HDR image before bloom and tone mapping: scene colour and depth in, an image out (the
+ * volumetric clouds and the aerial perspective go here once ported). Called once per screen, with its camera.
+ */
+export type HdrStage = (color: Tex, depth: Tex, camera: THREE.Camera) => N;
+
+export interface WebGPUPostFx extends PostFx {
+  /** Puts a stage before bloom and tone mapping on every screen (null removes it); rebuilds the chains' graphs */
+  setHdrStage(stage: HdrStage | null): void;
+  /** The bloom's values, live (for matching the WebGL look by eye) */
+  readonly bloomValues: { strength: { value: number }; radius: { value: number }; threshold: { value: number }; smoothWidth: { value: number } };
+}
+
+interface Chain {
+  camera: THREE.Camera;
+  pipeline: THREE.RenderPipeline;
+  scenePass: THREE.PassNode | null;
+  bloom: BloomNode | null;
+  /** The HDR stage's own texture, if it made one */
+  staged: { dispose?: () => void } | null;
+  /** Device-pixel size of a screen of several, or null: the passes follow the canvas */
+  sizePx: { w: number; h: number } | null;
+}
+
+/** Makes a node that sizes itself to the canvas every frame (PassNode, BloomNode) take a screen's own size instead */
+function pinSize(node: { setSize(w: number, h: number): void }, chain: Chain): void {
+  const own = node.setSize.bind(node);
+  node.setSize = (w: number, h: number) => (chain.sizePx ? own(chain.sizePx.w, chain.sizePx.h) : own(w, h));
+}
+
+export function createWebGPUPostFx(
+  rendererIn: unknown,
+  scene: THREE.Scene,
+  camera: THREE.Camera,
+  opts?: { multisampling?: number }
+): WebGPUPostFx {
+  const renderer = rendererIn as THREE.WebGPURenderer;
+  // Shared by every chain's graph: the sharpening and edge glow follow the settings, the contrast the night
+  const sharpness = uniform(0);
+  const contrast = uniform(GRADE_CONTRAST);
+  const saturation = uniform(GRADE_SATURATION);
+  const edgeGlow = uniform(0);
+  const edgeColor = uniform(new THREE.Vector3(1, 42 / 255, 60 / 255));
+  const bloomValues = {
+    strength: uniform(BLOOM.strength),
+    radius: uniform(BLOOM.radius),
+    threshold: uniform(BLOOM.threshold),
+    smoothWidth: uniform(BLOOM.smoothWidth),
+  };
+  let edgeGlowSinceMs: number | null = null;
+  let edgeGlowSteady = false;
+  let quality = { samples: opts?.multisampling ?? 4, bloom: true };
+  let hdrStage: HdrStage | null = null;
+
+  /** FidelityFX RCAS on the HDR image, as RcasEffect (golden-hour-environment.ts): `raw` is the image before bloom */
+  const rcas = (raw: Tex, current: N): N =>
+    Fn(() => {
+      const out = vec4(current).toVar();
+      If(sharpness.greaterThan(0.001), () => {
+        const rawE = max(raw.rgb, vec3(0.0)).toVar();
+        const curE = max(out.rgb, vec3(0.0)).toVar();
+        const rawY = dot(rawE, LUMA).toVar();
+        If(rawY.greaterThan(1e-4), () => {
+          // Fade the sharpening where an earlier stage (clouds, bloom) changed the pixel a lot
+          const diff = length(curE.sub(rawE)).div(max(0.25, length(curE).add(length(rawE))));
+          const strength = sharpness.mul(float(1.0).sub(smoothstep(0.08, 0.28, diff))).toVar();
+          If(strength.greaterThan(0.001), () => {
+            const texel = vec2(1.0).div(vec2(textureSize(raw) as unknown as THREE.Node<"ivec2">));
+            // Explicit level: the taps sit in non-uniform control flow, which WGSL allows only for sampling at a level
+            const luma = (offset: THREE.Node<"vec2">) => {
+              const y = max(dot(max(raw.sample(uv().add(offset)).level(float(0)).rgb, vec3(0.0)), LUMA), 0.0);
+              return sqrt(y.div(y.add(1.0)));
+            };
+            const lE = sqrt(rawY.div(rawY.add(1.0)));
+            const lN = luma(vec2(0.0, texel.y.negate()));
+            const lS = luma(vec2(0.0, texel.y));
+            const lW = luma(vec2(texel.x.negate(), 0.0));
+            const lR = luma(vec2(texel.x, 0.0));
+            const mnL = min(lE, min(min(lN, lS), min(lW, lR)));
+            const mxL = max(lE, max(max(lN, lS), max(lW, lR)));
+            const amp = sqrt(clamp(min(mnL, float(1.0).sub(mxL)).div(max(mxL, 1e-4)), 0.0, 1.0));
+            const w = amp.mul(mix(float(0.0), float(-0.2), strength));
+            const sharpL = clamp(lE.add(w.mul(lN.add(lS).add(lW).add(lR))).div(w.mul(4.0).add(1.0)), 0.0, 0.995);
+            const targetY = sharpL.mul(sharpL).div(max(float(1.0).sub(sharpL.mul(sharpL)), 1e-4));
+            const gain = clamp(targetY.div(rawY), 0.65, 1.5);
+            out.assign(vec4(curE.mul(gain), out.a));
+          });
+        });
+      });
+      return out;
+    })();
+
+  /** DisplayGradeEffect: contrast about mid-grey and saturation in display space, then the edge glow; linear out */
+  const grade = (color: N): N =>
+    Fn(() => {
+      const c = pow(clamp(color.rgb, 0.0, 1.0), vec3(1.0 / 2.2)).toVar();
+      c.assign(c.sub(0.5).mul(contrast.add(1.0)).add(0.5));
+      c.assign(mix(vec3(dot(c, LUMA)), c, saturation.add(1.0)));
+      const r = length(uv().sub(0.5).mul(2.0)).mul(0.70710678);
+      c.assign(mix(clamp(c, 0.0, 1.0), edgeColor, clamp(r.sub(0.62).div(0.38), 0.0, 1.0).mul(0.32).mul(edgeGlow)));
+      return vec4(pow(clamp(c, 0.0, 1.0), vec3(2.2)), 1.0);
+    })();
+
+  const disposeParts = (chain: Chain) => {
+    chain.scenePass?.dispose();
+    chain.bloom?.dispose();
+    chain.staged?.dispose?.();
+    chain.scenePass = null;
+    chain.bloom = null;
+    chain.staged = null;
+  };
+
+  /** (Re)builds a chain's graph for the quality, camera and HDR stage now; a new sample count needs a new scene target */
+  const build = (chain: Chain) => {
+    disposeParts(chain);
+    const scenePass = pass(scene, chain.camera, { samples: quality.samples });
+    pinSize(scenePass, chain);
+    chain.scenePass = scenePass;
+    const sceneColor = scenePass.getTextureNode("output");
+    let hdr: Tex = sceneColor;
+    if (hdrStage) {
+      const staged = convertToTexture(hdrStage(sceneColor, scenePass.getTextureNode("depth"), chain.camera)) as unknown as Tex & {
+        dispose?: () => void;
+        setSize?: (w: number, h: number) => void;
+      };
+      if (staged.setSize) pinSize(staged as { setSize(w: number, h: number): void }, chain);
+      chain.staged = staged;
+      hdr = staged;
+    }
+    let color: N = hdr as unknown as N;
+    if (quality.bloom) {
+      // A NaN or infinite pixel gives no bloom: the blur spread one into black blocks round the car (#161, #244)
+      const b = bloom(vec4(finiteRgb(hdr.rgb as unknown as THREE.Node<"vec3">), 1.0), bloomValues.strength, bloomValues.radius, bloomValues.threshold);
+      b.smoothWidth = bloomValues.smoothWidth;
+      pinSize(b, chain);
+      chain.bloom = b;
+      color = vec4(hdr.rgb.add(b.rgb), 1.0);
+    }
+    const toned = agxToneMapping(vec4(rcas(hdr, color)).rgb, toneMappingExposure) as unknown as N;
+    chain.pipeline.outputColorTransform = false;
+    chain.pipeline.outputNode = vec4((sRGBTransferOETF(grade(toned)) as unknown as N).rgb, 1.0);
+    chain.pipeline.needsUpdate = true;
+  };
+
+  const makeChain = (cam: THREE.Camera): Chain => {
+    const chain: Chain = { camera: cam, pipeline: new THREE.RenderPipeline(renderer), scenePass: null, bloom: null, staged: null, sizePx: null };
+    build(chain);
+    return chain;
+  };
+
+  const disposeChain = (chain: Chain) => {
+    disposeParts(chain);
+    chain.pipeline.dispose();
+  };
+
+  const main = makeChain(camera);
+  let baseCamera = camera;
+  let sides: Chain[] = [];
+  let views: PostFxView[] | null = null;
+  const chains = () => (sides.length > 0 ? [main, ...sides] : [main]);
+
+  const setChainCamera = (chain: Chain, next: THREE.Camera) => {
+    chain.camera = next;
+    if (chain.scenePass) chain.scenePass.camera = next;
+    // An HDR stage was made for its camera
+    if (hdrStage) build(chain);
+  };
+
+  const sizeChainToView = (chain: Chain, view: PostFxView) => {
+    const pr = renderer.getPixelRatio();
+    chain.sizePx = { w: Math.max(1, Math.round(view.rect.w * pr * view.scale)), h: Math.max(1, Math.round(view.rect.h * pr * view.scale)) };
+  };
+
+  const fullViewport = new THREE.Vector4();
+  const fullScissor = new THREE.Vector4();
+  // The WebGPU backend's viewport is from the top left; its WebGL2 backend's from the bottom left
+  const topLeftViewport = Boolean((renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend);
+
+  return {
+    get composer() {
+      // The loading warm-up draws the scene into this target to build its pipelines (a gentle start only)
+      return { inputBuffer: main.scenePass?.renderTarget ?? null } as unknown as EffectComposer;
+    },
+    bloomValues,
+
+    render(): void {
+      if (edgeGlowSinceMs !== null) edgeGlow.value = edgeGlowSteady ? 1 : edgeGlowLevel(performance.now() - edgeGlowSinceMs);
+      if (!views) {
+        main.pipeline.render();
+        return;
+      }
+      renderer.getViewport(fullViewport);
+      renderer.getScissor(fullScissor);
+      const scissorWas = renderer.getScissorTest();
+      const autoClearWas = renderer.autoClear;
+      const height = renderer.domElement.clientHeight || views[1].rect.h;
+      const pr = renderer.getPixelRatio();
+      const order: Array<[Chain, PostFxView]> = [[main, views[1]]];
+      if (sides[0]) order.push([sides[0], views[0]]);
+      if (sides[1]) order.push([sides[1], views[2]]);
+      try {
+        order.forEach(([chain, view], i) => {
+          const { x, y, w, h } = view.rect;
+          const top = topLeftViewport ? y : height - y - h;
+          // A quarter pixel in keeps neighbouring screens on the same device-pixel seam (three floors x pixel ratio)
+          const vx = (Math.round(x * pr) + 0.25) / pr;
+          const vy = (Math.round(top * pr) + 0.25) / pr;
+          const vw = (Math.round(w * pr) + 0.25) / pr;
+          const vh = (Math.round(h * pr) + 0.25) / pr;
+          renderer.setViewport(vx, vy, vw, vh);
+          renderer.setScissor(vx, vy, vw, vh);
+          renderer.setScissorTest(true);
+          // A WebGPU clear takes the whole canvas whatever the scissor: only the first screen clears it
+          renderer.autoClear = i === 0;
+          chain.pipeline.render();
+        });
+      } finally {
+        renderer.autoClear = autoClearWas;
+        renderer.setViewport(fullViewport);
+        renderer.setScissor(fullScissor);
+        renderer.setScissorTest(scissorWas);
+      }
+    },
+
+    setSize(width: number, height: number): void {
+      const size = renderer.getSize(new THREE.Vector2());
+      if (size.x !== width || size.y !== height) renderer.setSize(width, height);
+      if (!views) {
+        main.sizePx = null;
+        return;
+      }
+      sizeChainToView(main, views[1]);
+      sides.forEach((chain, i) => sizeChainToView(chain, views![i === 0 ? 0 : 2]));
+    },
+
+    setViews(next: [PostFxView, PostFxView, PostFxView] | null): void {
+      if (!next) {
+        if (!views) return;
+        for (const chain of sides) disposeChain(chain);
+        sides = [];
+        views = null;
+        main.sizePx = null;
+        setChainCamera(main, baseCamera);
+        return;
+      }
+      views = next;
+      if (main.camera !== next[1].camera) setChainCamera(main, next[1].camera);
+      for (const [i, viewIndex] of [[0, 0], [1, 2]] as const) {
+        let chain = sides[i];
+        if (!chain) {
+          chain = makeChain(next[viewIndex].camera);
+          sides[i] = chain;
+        } else if (chain.camera !== next[viewIndex].camera) {
+          setChainCamera(chain, next[viewIndex].camera);
+        }
+        sizeChainToView(chain, next[viewIndex]);
+      }
+      sizeChainToView(main, next[1]);
+    },
+
+    setCamera(next: THREE.Camera): void {
+      baseCamera = next;
+      if (!views && main.camera !== next) setChainCamera(main, next);
+    },
+
+    setQuality(q: "low" | "medium" | "high", msaa = true, bloomOn = q === "high" && msaa): void {
+      const touch = mobileClassGpu();
+      const next = { samples: !msaa || touch ? 0 : q === "high" ? 4 : q === "medium" ? 2 : 0, bloom: bloomOn && q === "high" };
+      if (next.samples === quality.samples && next.bloom === quality.bloom) return;
+      quality = next;
+      for (const chain of chains()) build(chain);
+    },
+
+    setHdrStage(stage: HdrStage | null): void {
+      if (stage === hdrStage) return;
+      hdrStage = stage;
+      for (const chain of chains()) build(chain);
+    },
+
+    // The windscreen water reads the WebGL composer's buffer: not ported yet (it gets its own pass node later)
+    addScenePass(): void {},
+    // The physical sky's clouds are WebGL-only until their port; it will come in through setHdrStage
+    setClouds(): void {},
+
+    setSharpness(amount: number): void {
+      sharpness.value = Math.min(1, Math.max(0, amount));
+    },
+
+    setEdgeGlow(color: string | null): void {
+      if (color === null) {
+        edgeGlowSinceMs = null;
+        edgeGlow.value = 0;
+        return;
+      }
+      const rgb = hexColor(color);
+      if (rgb) edgeColor.value.copy(rgb);
+      edgeGlow.value = 1;
+      edgeGlowSinceMs = performance.now();
+      edgeGlowSteady = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    },
+
+    setNightShare(share: number): void {
+      const k = Math.min(1, Math.max(0, share));
+      contrast.value = GRADE_CONTRAST + (GRADE_CONTRAST_NIGHT - GRADE_CONTRAST) * k;
+    },
+
+    dispose(): void {
+      for (const chain of chains()) disposeChain(chain);
+      sides = [];
+      views = null;
+    },
+  };
+}
