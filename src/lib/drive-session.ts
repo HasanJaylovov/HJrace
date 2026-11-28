@@ -5882,6 +5882,8 @@ export class DriveSession {
       headlightCones.dispose();
       unsubscribeCarSkins();
       postFx.dispose();
+      // The wet road's probe uniform is shared module state: it must not hand this renderer's map to the next session
+      setWetRoadProbe(null, scene.position, 0);
       reflectionProbe.dispose();
       venueNight?.dispose();
       opponentBeams?.dispose();
