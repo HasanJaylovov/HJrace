@@ -23,7 +23,7 @@ const args = process.argv.slice(2);
 const verbose = args.includes("--verbose");
 const dirAt = args.indexOf("--dir");
 const dir = dirAt >= 0 ? args[dirAt + 1] : "public/tracks";
-const only = args.filter((a, i) => !a.startsWith("--") && i !== dirAt + 1);
+const only = args.filter((a, i) => !a.startsWith("--") && !(dirAt >= 0 && i === dirAt + 1));
 const dataOf = (id: string) => `${dir}/${id}/track_data.json`;
 const ids = (only.length ? only : existsSync(dir) ? readdirSync(dir) : [])
   .filter((id) => existsSync(dataOf(id)))
