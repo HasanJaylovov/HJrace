@@ -656,10 +656,12 @@ export class OpponentCarPool {
     const p = own as THREE.MeshPhysicalMaterial;
     const coat = (p.clearcoat ?? 0) > 0;
     const last = this.lastPaint.get(own);
-    if (last && last.coat === coat) return last.answer;
+    if (last && last.coat === coat && last.map === p.map) return last.answer;
     const frame = poolLiveryFrameKey(own);
     if (frame === null) return OWN(own);
-    const key = `${source.id}|paint|${frame}|${coat ? 1 : 0}`;
+    // A ported car's skin may give its paint its own textures: only cars with the same ones share
+    const maps = `${p.map?.id ?? -1},${p.normalMap?.id ?? -1},${p.roughnessMap?.id ?? -1},${p.metalnessMap?.id ?? -1}`;
+    const key = `${source.id}|paint|${frame}|${coat ? 1 : 0}|${maps}`;
     let m = this.shared.get(key);
     if (!m) {
       m = lv.make(this.sheetU);
@@ -669,12 +671,12 @@ export class OpponentCarPool {
       this.shared.set(key, m);
     }
     const answer = { material: m, vary: "paint" as Vary };
-    this.lastPaint.set(own, { coat, answer });
+    this.lastPaint.set(own, { coat, map: p.map, answer });
     return answer;
   }
 
   /** Each painted surface's last shared paint, while its coat stays on (or off) */
-  private readonly lastPaint = new WeakMap<THREE.Material, { coat: boolean; answer: { material: THREE.Material; vary: Vary } }>();
+  private readonly lastPaint = new WeakMap<THREE.Material, { coat: boolean; map: THREE.Texture | null; answer: { material: THREE.Material; vary: Vary } }>();
 
   /** The material the pool draws `own` with, and what varies per instance */
   private sharedFor(own: THREE.Material): { material: THREE.Material; vary: Vary } | null {
