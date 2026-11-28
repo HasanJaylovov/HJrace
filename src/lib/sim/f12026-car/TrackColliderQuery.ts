@@ -1548,34 +1548,40 @@ export type RoadFacing = (x: number, z: number, nx: number, nz: number) => boole
 /** Predicate returning true when a generated wall-collider segment (ax, az) -> (bx, bz) should be omitted */
 export type WallSegmentFilter = (ax: number, az: number, bx: number, bz: number) => boolean;
 
-/** Minimal pit-lane centerline shape needed to clear blocking wall return panels at pit entry/exit */
+/** Minimal pit-lane shape needed to clear blocking wall collider segments at entry, exit, lane and boxes */
 export interface PitLaneWallMask {
   readonly px: ArrayLike<number>;
   readonly pz: ArrayLike<number>;
   readonly cum: ArrayLike<number>;
   readonly leaveM: number;
   readonly rejoinM: number;
+  readonly boxes?: readonly { readonly x: number; readonly z: number; readonly laneM: number }[];
+  pointAt?(laneM: number): { readonly x: number; readonly z: number };
 }
 
-/** Clearance half-width (m) around the pit lane entry/exit mouths where wall collider return panels must not intrude */
-const PIT_MOUTH_CLEAR_M = 2.2;
-/** Distance along the pit lane from leaveM / rejoinM treated as the entry / exit mouth (m) */
+/** Clearance half-width (m) around the pit lane entry/exit mouths where wall collider panels must not intrude */
+const PIT_MOUTH_CLEAR_M = 2.5;
+/** Distance before leaveM / after rejoinM included in the pit entry/exit mouth (m) */
+const PIT_MOUTH_OUTSIDE_M = 35;
+/** Distance inside the lane from leaveM / rejoinM treated as the entry / exit mouth (m) */
 const PIT_MOUTH_SPAN_M = 45;
 /** Minimum unobstructed half-width (m) along the full pit lane centerline */
-const PIT_CORRIDOR_CLEAR_M = 1.6;
+const PIT_CORRIDOR_CLEAR_M = 2.0;
+/** Clearance radius (m) around each pit box centre so wall collider segments never cut through a box */
+const PIT_BOX_CLEAR_M = 1.6;
 
 /**
- * Returns a `WallSegmentFilter` that strips `Track_Collider_Wall_*` return panels cutting across a circuit's pit lane
- * entry or exit (generated where the outer track barrier steps out/in around the pit lane), while leaving the parallel
- * pit walls and outer garage walls intact.
+ * Returns a `WallSegmentFilter` that strips `Track_Collider_Wall_*` panels cutting across a circuit's pit lane
+ * entry, exit, fast-lane corridor, or pit boxes (generated where the outer track barrier steps around the pit lane),
+ * while leaving parallel pit walls and outer garage walls intact.
  */
 export function pitLaneWallExcluder(pitLane: PitLaneWallMask | null | undefined): WallSegmentFilter | undefined {
   if (!pitLane || pitLane.px.length < 2) return undefined;
   const { px, pz, cum, leaveM, rejoinM } = pitLane;
   const n = px.length;
-  // Collect the pit-lane centerline samples covering [leaveM - 10, rejoinM + 10]
-  const startM = Math.max(0, leaveM - 10);
-  const endM = Math.min(cum[n - 1], rejoinM + 10);
+  // Collect the pit-lane centerline samples covering [leaveM - PIT_MOUTH_OUTSIDE_M, rejoinM + PIT_MOUTH_OUTSIDE_M]
+  const startM = Math.max(0, leaveM - PIT_MOUTH_OUTSIDE_M);
+  const endM = Math.min(cum[n - 1], rejoinM + PIT_MOUTH_OUTSIDE_M);
   const xs: number[] = [];
   const zs: number[] = [];
   const ms: number[] = [];
@@ -1597,7 +1603,34 @@ export function pitLaneWallExcluder(pitLane: PitLaneWallMask | null | undefined)
     if (z > maxZ) maxZ = z;
   }
   if (xs.length < 2) return undefined;
-  const pad = PIT_MOUTH_CLEAR_M + 1;
+
+  // Pit box footprints and fast-lane-to-box approach rays
+  const boxCoords: number[] = []; // [bx, bz, lx, lz] per box
+  if (pitLane.boxes?.length) {
+    const sampleLaneXZ = (laneM: number): { x: number; z: number } => {
+      if (pitLane.pointAt) return pitLane.pointAt(laneM);
+      let lo = 0;
+      let hi = n - 1;
+      while (hi - lo > 1) {
+        const mid = (lo + hi) >> 1;
+        if (cum[mid] <= laneM) lo = mid;
+        else hi = mid;
+      }
+      const span = cum[hi] - cum[lo];
+      const t = span > 1e-6 ? Math.max(0, Math.min(1, (laneM - cum[lo]) / span)) : 0;
+      return { x: px[lo] + (px[hi] - px[lo]) * t, z: pz[lo] + (pz[hi] - pz[lo]) * t };
+    };
+    for (const b of pitLane.boxes) {
+      const lp = sampleLaneXZ(b.laneM);
+      boxCoords.push(b.x, b.z, lp.x, lp.z);
+      if (b.x < minX) minX = b.x;
+      if (b.x > maxX) maxX = b.x;
+      if (b.z < minZ) minZ = b.z;
+      if (b.z > maxZ) maxZ = b.z;
+    }
+  }
+
+  const pad = Math.max(PIT_MOUTH_CLEAR_M, PIT_BOX_CLEAR_M) + 1;
   minX -= pad;
   maxX += pad;
   minZ -= pad;
@@ -1627,20 +1660,28 @@ export function pitLaneWallExcluder(pitLane: PitLaneWallMask | null | undefined)
     return ex * ex + ez * ez;
   };
 
+  const mouth2 = PIT_MOUTH_CLEAR_M * PIT_MOUTH_CLEAR_M;
+  const corridor2 = PIT_CORRIDOR_CLEAR_M * PIT_CORRIDOR_CLEAR_M;
+  const box2 = PIT_BOX_CLEAR_M * PIT_BOX_CLEAR_M;
+
   return (ax: number, az: number, bx: number, bz: number): boolean => {
     if (Math.max(ax, bx) < minX || Math.min(ax, bx) > maxX || Math.max(az, bz) < minZ || Math.min(az, bz) > maxZ) {
       return false;
     }
-    const mouth2 = PIT_MOUTH_CLEAR_M * PIT_MOUTH_CLEAR_M;
-    const corridor2 = PIT_CORRIDOR_CLEAR_M * PIT_CORRIDOR_CLEAR_M;
     for (let i = 0; i < xs.length; i++) {
       const m = ms[i];
       const inMouth =
-        (m >= leaveM - 10 && m <= leaveM + PIT_MOUTH_SPAN_M) ||
-        (m >= rejoinM - PIT_MOUTH_SPAN_M && m <= rejoinM + 10);
+        (m >= startM && m <= leaveM + PIT_MOUTH_SPAN_M) ||
+        (m >= rejoinM - PIT_MOUTH_SPAN_M && m <= endM);
       const limit2 = inMouth ? mouth2 : corridor2;
       if (ptSegDist2(xs[i], zs[i], ax, az, bx, bz) < limit2) return true;
       if (i + 1 < xs.length && segsCross(xs[i], zs[i], xs[i + 1], zs[i + 1], ax, az, bx, bz)) return true;
+    }
+    for (let i = 0; i < boxCoords.length; i += 4) {
+      const qx = boxCoords[i];
+      const qz = boxCoords[i + 1];
+      if (ptSegDist2(qx, qz, ax, az, bx, bz) < box2) return true;
+      if (segsCross(boxCoords[i + 2], boxCoords[i + 3], qx, qz, ax, az, bx, bz)) return true;
     }
     return false;
   };
