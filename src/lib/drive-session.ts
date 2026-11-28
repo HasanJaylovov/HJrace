@@ -146,7 +146,8 @@ import { createBarePostFx } from "@/lib/render/bare-post";
 import { makeWetLamp, pickWetRoadLamps, WET_LAMPS_BY_QUALITY, type WetLamp } from "@/lib/render/wet-road-lamps";
 import { StartupMonitor } from "@/lib/render/startup-monitor";
 import { browserStore, classifyRenderer, noteRenderer, readLossMemory, recordContextLoss, rendererName, safeStartPlan } from "@/lib/render/gpu-health";
-import { gpuFinished, partsByNewKeys, slicesByBytes, textureBytes } from "@/lib/render/gpu-pace";
+import { partsByNewKeys, slicesByBytes, textureBytes } from "@/lib/render/gpu-pace";
+import { createGpuLayer } from "@/lib/render/gpu-layer";
 import { SessionPerfMonitor, type PerfPhase } from "@/lib/render/session-perf";
 import { FramePacer } from "@/lib/render/frame-pacer";
 import {
@@ -1600,10 +1601,20 @@ export class DriveSession {
     const onContextRestored = () => {
       if (!disposed) console.info("[gpu] WebGL context restored; the circuit loads again on a new one when the player asks");
     };
-    renderer.domElement.addEventListener("webglcontextlost", onContextLost);
-    renderer.domElement.addEventListener("webglcontextrestored", onContextRestored);
+    /**
+     * The GPU layer (gpu-layer.ts): the loss events, the loading's waits for the GPU, and the GPU timer for `?perf=1`
+     * and for automatic quality on a desktop (it reads whether slow frames are the GPU's or the CPU's). Phones run no
+     * timer unless `?perf=1` asks: their step-down is as it was.
+     */
+    const gpuLayer = createGpuLayer(renderer, prepared, {
+      gpuName,
+      timing: SessionPerfMonitor.requested() || (!mobileClassGpu() && settings.graphics.autoQuality),
+    });
     // A WebGPU device that goes is a lost context too (no device comes back: the player reloads the circuit)
-    prepared?.onDeviceLost(() => onContextLost(new Event("devicelost")));
+    gpuLayer.onLost(onContextLost);
+    gpuLayer.onRestored(onContextRestored);
+    // `?perf=inspector` (WebGPU): three's Inspector panel
+    if (prepared?.kit.inspectorRequested()) void prepared.kit.openInspector(renderer).catch((reason) => console.warn("[gpu] Inspector unavailable:", reason));
     // The perf harness reads the renderer's own counters (draws, triangles) through this
     const profiling = new URLSearchParams(window.location.search).has("profile");
     if (profiling) (window as unknown as { __lcRenderer?: unknown }).__lcRenderer = renderer;
@@ -1659,9 +1670,15 @@ export class DriveSession {
     const reflectionProbe = new CarReflectionProbe(renderer, scene, { mobile: touchGraphics, gpu: webgpuKit?.nodeSky });
     // `?perf=1`: a report of the first 30 s on track (startup-monitor.ts), and a line every 10 s for the whole session
     // (session-perf.ts) with the simulation worker's own timing in it
-    // (Both time the GPU through WebGL queries: not on WebGPU yet)
-    const startupMonitor = !prepared && StartupMonitor.requested() ? new StartupMonitor(renderer) : null;
-    const sessionPerf = !prepared && SessionPerfMonitor.requested() ? new SessionPerfMonitor(renderer) : null;
+    // (both renderers; the GPU's own ms come from the GPU layer's timer where there is one)
+    const startupMonitor = StartupMonitor.requested() ? new StartupMonitor(renderer, gpuLayer) : null;
+    const sessionPerf = SessionPerfMonitor.requested() ? new SessionPerfMonitor(gpuLayer) : null;
+    if (startupMonitor || sessionPerf) {
+      gpuLayer.onGpuFrame((frame, nowMs) => {
+        startupMonitor?.gpu(frame, nowMs);
+        sessionPerf?.gpu(frame);
+      });
+    }
     if (sessionPerf) {
       (window as unknown as { __lcPerfReport?: SessionPerfMonitor }).__lcPerfReport = sessionPerf;
       // The rain's own parts, for timing them on and off in one session
@@ -3433,9 +3450,8 @@ export class DriveSession {
      */
     const warmUpGpu = async (): Promise<void> => {
       const t0 = performance.now();
-      const gl = renderer.getContext();
       // Each piece finished before the next goes: a WebGL fence, or the WebGPU queue's own signal
-      const gpuDone = () => (prepared ? prepared.queueDone() : gpuFinished(gl));
+      const gpuDone = () => gpuLayer.finished();
       // WebGPU: no draw while a queued precompile runs (compile-queue.ts), the warm-up's own draws included. Others may
       // queue after the warm-up's (the car's mirrors as its body attaches, a model change's)
       const compilesDone = () => (prepared ? compileIdle(renderer) : Promise.resolve());
@@ -5742,8 +5758,15 @@ export class DriveSession {
                 : "drive";
       sessionPerf.frame(nowMs, lastDrawMs === nowMs, phase, performance.now() - startMs, frameSimMs);
     };
+    // With a GPU timer, each frame is bracketed for it (gpu-layer.ts)
+    const frameLoop = sessionPerf ? timedAnimate : animate;
+    const gpuTimedAnimate = (nowMs: number) => {
+      gpuLayer.beginFrame();
+      frameLoop(nowMs);
+      gpuLayer.endFrame(lastDrawMs === nowMs);
+    };
     // setAnimationLoop runs on window rAF normally and on the headset's frame loop in VR
-    renderer.setAnimationLoop(sessionPerf ? timedAnimate : animate);
+    renderer.setAnimationLoop(gpuLayer.timer ? gpuTimedAnimate : frameLoop);
 
     this.teardown = () => {
       disposed = true;
@@ -5763,8 +5786,7 @@ export class DriveSession {
       wheelFfb.dispose();
       simHost?.dispose();
       document.removeEventListener("visibilitychange", onVisibilityChange);
-      renderer.domElement.removeEventListener("webglcontextlost", onContextLost);
-      renderer.domElement.removeEventListener("webglcontextrestored", onContextRestored);
+      gpuLayer.dispose();
       renderer.domElement.removeEventListener("pointerdown", onFreeCamPointerDown);
       renderer.domElement.removeEventListener("pointermove", onFreeCamPointerMove);
       renderer.domElement.removeEventListener("pointerup", onFreeCamPointerUp);

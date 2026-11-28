@@ -1,11 +1,15 @@
 import type * as THREE from "three";
+import type { GpuFrameTime, GpuLayer } from "./gpu-layer";
 
 /**
  * `?perf=1`: a second-by-second report of the first 30 s on track, for stalls that only show on some browsers (the
  * Sketchfab circuits stutter for 10-15 s on Firefox / Windows but not on Chrome). Per second: frames, the worst frame,
  * frames over 50 ms, where the time went (simulation, reflection probe, render, the TV cameras' raycasts) and what the
  * GPU side gained: new shader programs, textures and geometries. A late program or texture next to a long frame is
- * something the loading screen's warm-up missed; long raycasts next to one are the camera placement still running. Printed with console.table at the end and kept on `window.__lcStartupReport`.
+ * something the loading screen's warm-up missed; long raycasts next to one are the camera placement still running.
+ * With a GPU timer (gpu-layer.ts), the GPU's own ms per drawn frame too (mean and worst). Both renderers (on WebGPU
+ * "programs" are three's render pipelines). Printed with console.table at the end and kept on
+ * `window.__lcStartupReport`.
  */
 
 /** "idle": the TV cameras' sight-line raycasts on the scan, which run in idle time after the track loads */
@@ -24,6 +28,9 @@ interface Bucket {
   programs: number;
   textures: number;
   geometries: number;
+  gpuMs: number;
+  gpuFrames: number;
+  maxGpuMs: number;
 }
 
 const DURATION_S = 30;
@@ -37,11 +44,23 @@ export class StartupMonitor {
   private prev = { programs: 0, textures: 0, geometries: 0 };
   private done = false;
 
-  constructor(private readonly renderer: THREE.WebGLRenderer) {}
+  constructor(
+    private readonly renderer: THREE.WebGLRenderer,
+    private readonly gpuLayer: GpuLayer
+  ) {}
 
-  /** Whether the page asked for the report (`?perf=1`) */
+  /** Whether the page asked for the report (`?perf=1`, also next to `?perf=inspector`) */
   static requested(): boolean {
-    return typeof window !== "undefined" && new URLSearchParams(window.location.search).get("perf") === "1";
+    return typeof window !== "undefined" && new URLSearchParams(window.location.search).getAll("perf").includes("1");
+  }
+
+  /** A drawn frame's GPU time, counted in the second it arrives (a few frames after it was drawn) */
+  gpu(frame: GpuFrameTime, nowMs: number): void {
+    const b = this.bucket(nowMs);
+    if (!b) return;
+    b.gpuMs += frame.totalMs;
+    b.gpuFrames++;
+    b.maxGpuMs = Math.max(b.maxGpuMs, frame.totalMs);
   }
 
   private bucket(nowMs: number): Bucket | null {
@@ -52,7 +71,7 @@ export class StartupMonitor {
       return null;
     }
     while (this.buckets.length <= s) {
-      this.buckets.push({ frames: 0, maxFrameMs: 0, over50: 0, simMs: 0, probeMs: 0, renderMs: 0, maxRenderMs: 0, idleMs: 0, maxIdleMs: 0, programs: 0, textures: 0, geometries: 0 });
+      this.buckets.push({ frames: 0, maxFrameMs: 0, over50: 0, simMs: 0, probeMs: 0, renderMs: 0, maxRenderMs: 0, idleMs: 0, maxIdleMs: 0, programs: 0, textures: 0, geometries: 0, gpuMs: 0, gpuFrames: 0, maxGpuMs: 0 });
     }
     return this.buckets[s];
   }
@@ -104,8 +123,8 @@ export class StartupMonitor {
   }
 
   private counts() {
-    const info = this.renderer.info;
-    return { programs: info.programs?.length ?? 0, textures: info.memory.textures, geometries: info.memory.geometries };
+    const info = this.renderer.info as THREE.WebGLInfo & { memory: { programs?: number } };
+    return { programs: info.programs?.length ?? info.memory.programs ?? 0, textures: info.memory.textures, geometries: info.memory.geometries };
   }
 
   private finish(): void {
@@ -125,17 +144,24 @@ export class StartupMonitor {
       newPrograms: b.programs,
       newTextures: b.textures,
       newGeometries: b.geometries,
+      gpuMs: b.gpuFrames ? Math.round((10 * b.gpuMs) / b.gpuFrames) / 10 : null,
+      worstGpuMs: b.gpuFrames ? Math.round(10 * b.maxGpuMs) / 10 : null,
     }));
-    const gl = this.renderer.getContext();
-    const dbg = gl.getExtension("WEBGL_debug_renderer_info");
+    const layer = this.gpuLayer;
+    const gl = layer.backend === "webgl" ? this.renderer.getContext() : null;
     const report = {
       userAgent: navigator.userAgent,
-      gpu: dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER),
-      parallelShaderCompile: !!gl.getExtension("KHR_parallel_shader_compile"),
+      gpu: layer.gpuName ?? "unnamed",
+      renderer: layer.backend,
+      gpuTimer: layer.timer?.source ?? null,
+      // WebGPU compiles its pipelines asynchronously by design
+      parallelShaderCompile: gl ? !!gl.getExtension("KHR_parallel_shader_compile") : true,
       rows,
     };
     (window as unknown as { __lcStartupReport: unknown }).__lcStartupReport = report;
-    console.info(`[perf] first ${DURATION_S} s on track · ${report.gpu} · parallel shader compile: ${report.parallelShaderCompile}`);
+    console.info(
+      `[perf] first ${DURATION_S} s on track · ${report.gpu} · ${report.renderer} · GPU timer: ${report.gpuTimer ?? "none"} · parallel shader compile: ${report.parallelShaderCompile}`
+    );
     console.table(rows);
     console.info("[perf] copy this:", JSON.stringify(report));
   }
