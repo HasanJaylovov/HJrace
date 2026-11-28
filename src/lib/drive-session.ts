@@ -1,3 +1,4 @@
+import { cloneHudTelemetry, createHudTelemetryCommit } from "@/lib/hud-telemetry";
 import { setDriverBodyShown } from "@/lib/render/driver-figure";
 import * as THREE from "three";
 import { SpotterEngine } from "@/lib/sim/spotter";
@@ -768,6 +769,8 @@ export class DriveSession {
     let disposed = false;
     // High-frequency telemetry goes to HUD subscribers only; the top-level snapshot updates only on structural changes
     const setTelemetry = (telemetry: CarTelemetry) => this.publishTelemetry(telemetry);
+    // The HUD commit's copies of the per-wheel arrays, in two sets filled in turn (hud-telemetry.ts)
+    const hudTelemetryCommit = createHudTelemetryCommit();
     const setReplayUi = (next: ReplayUi | ((prev: ReplayUi) => ReplayUi)) =>
       this.publish({ replay: typeof next === "function" ? next(this.snapshot.replay) : next });
     const setSteerLockDeg = (steerLockDeg: number) => this.publish({ steerLockDeg });
@@ -898,7 +901,7 @@ export class DriveSession {
       const paused = !this.snapshot.paused;
       // The snapshot's telemetry is only republished when its shape changes: the pause menu shows this moment's (its lap
       // header read a lap behind the timing tower after a lap was completed)
-      this.publish(paused ? { paused, telemetry: this.telemetrySnapshot } : { paused, pauseNotice: null });
+      this.publish(paused ? { paused, telemetry: cloneHudTelemetry(this.telemetrySnapshot) } : { paused, pauseNotice: null });
       if (paused) {
         wheelFfb.stop();
         releaseHeldKeys();
@@ -5705,53 +5708,9 @@ export class DriveSession {
             : steerSource === "controller"
               ? (gamepadStick ?? 0)
               : (directSteer ?? 0);
-        setTelemetry({
-          ...physics.telemetry,
-          steerInput,
-          steerLockDeg: physics.maxSteerAngleRad * (180 / Math.PI),
-          tireTempsC: [...physics.telemetry.tireTempsC],
-          brakeTempsC: [...physics.telemetry.brakeTempsC],
-          wheelSlipRatios: [...physics.telemetry.wheelSlipRatios],
-          wheelSlipAnglesDeg: [...physics.telemetry.wheelSlipAnglesDeg],
-          wheelLoadsN: [...physics.telemetry.wheelLoadsN],
-          wheelRideHeightsMm: [...physics.telemetry.wheelRideHeightsMm],
-          suspensionTravelMm: [...physics.telemetry.suspensionTravelMm],
-          tireWearPct: [...physics.telemetry.tireWearPct],
-          tireGripFactor: [...physics.telemetry.tireGripFactor],
-          wheelSurfaces: [...physics.telemetry.wheelSurfaces],
-          ...(physics.telemetry.tireBandTempsC
-            ? {
-                tireBandTempsC: physics.telemetry.tireBandTempsC.map(
-                  (b) => [b[0], b[1], b[2]] as [number, number, number],
-                ) as [[number, number, number], [number, number, number], [number, number, number], [number, number, number]],
-              }
-            : {}),
-          ...(physics.telemetry.tirePressuresPsi
-            ? { tirePressuresPsi: [...physics.telemetry.tirePressuresPsi] as [number, number, number, number] }
-            : {}),
-          ...(physics.telemetry.tireOptimalPsi
-            ? { tireOptimalPsi: [...physics.telemetry.tireOptimalPsi] as [number, number, number, number] }
-            : {}),
-          ...(physics.telemetry.tireFlatSpotSeverity
-            ? { tireFlatSpotSeverity: [...physics.telemetry.tireFlatSpotSeverity] as [number, number, number, number] }
-            : {}),
-          ...(physics.telemetry.tireGrainLevel
-            ? { tireGrainLevel: [...physics.telemetry.tireGrainLevel] as [number, number, number, number] }
-            : {}),
-          ...(physics.telemetry.tireBlisterLevel
-            ? { tireBlisterLevel: [...physics.telemetry.tireBlisterLevel] as [number, number, number, number] }
-            : {}),
-          ...(physics.telemetry.tireDirtyLevel
-            ? { tireDirtyLevel: [...physics.telemetry.tireDirtyLevel] as [number, number, number, number] }
-            : {}),
-          ...(physics.telemetry.brakeCoreTempsC
-            ? { brakeCoreTempsC: [...physics.telemetry.brakeCoreTempsC] as [number, number, number, number] }
-            : {}),
-          ...(physics.telemetry.brakePadMuFactor
-            ? { brakePadMuFactor: [...physics.telemetry.brakePadMuFactor] as [number, number, number, number] }
-            : {}),
-          peers: [...(physics.telemetry.peers ?? [])],
-        });
+        setTelemetry(
+          hudTelemetryCommit(physics.telemetry, { steerInput, steerLockDeg: physics.maxSteerAngleRad * (180 / Math.PI) })
+        );
         if (replaying) {
           publishReplayUi();
         }
@@ -5867,7 +5826,8 @@ export class DriveSession {
     const key = telemetryStructKeyOf(telemetry);
     if (key !== this.telemetryStructKey) {
       this.telemetryStructKey = key;
-      this.publish({ telemetry });
+      // Kept past the next commit: its own arrays (the HUD commit's are filled again two commits on)
+      this.publish({ telemetry: cloneHudTelemetry(telemetry) });
     }
   }
 
