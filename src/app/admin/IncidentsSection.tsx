@@ -34,7 +34,7 @@ interface IncidentData {
   cars?: Record<string, { name: string; code: string }>;
 }
 
-const KIND_LABELS: Record<string, string> = { contact: "Contact", wrong_way: "Wrong way", blocking: "Stopped on the road" };
+const KIND_LABELS: Record<string, string> = { contact: "Contact", wrong_way: "Wrong way", blocking: "Stopped on the road", weaving: "Weaving" };
 
 const callText = (c: IncidentRow["calls"][number], name: (peer: string) => string) =>
   `${name(c.peer)}: ${c.kind.replace("_", " ")}${c.seconds ? ` ${c.seconds} s` : ""}${c.reason && c.kind !== "nfa" ? ` (${c.reason.replace("_", " ")})` : ""}`;
@@ -187,6 +187,7 @@ export function IncidentsSection({ adminKey }: { adminKey: string }) {
                       <dd className="m-0 text-lc-chalk">
                         {String(detail.data.verdict.reason)}
                         {detail.data.verdict.punt ? " · punt" : ""}
+                        {detail.data.verdict.brakeTest ? " · the car ahead braked hard where nobody brakes" : ""}
                         {detail.data.verdict.doubt ? ` · doubt: ${String(detail.data.verdict.doubt)}` : ""}
                       </dd>
                       <dt className="text-lc-slate">Facts</dt>

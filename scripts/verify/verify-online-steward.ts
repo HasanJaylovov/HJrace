@@ -382,6 +382,64 @@ function wrongWayRace(enforce: boolean) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
+// Driving standards (driving-standards.ts): brake tests and weaving
+// ---------------------------------------------------------------------------------------------------------------------
+{
+  const run = (othersBrake: boolean) => {
+    const steward = new RaceSteward(RACE, ['A', 'B', 'C', 'D'], config(true), LIGHTS_OUT);
+    const tc = LIGHTS_OUT + 60_000;
+    // B ahead at 40 m/s brakes hard for the 0.8 s before the touch; A 5 m behind, off the brake, at the touch
+    const bz = (t: number) => 40 * ((t - LIGHTS_OUT) / 1000) + 100;
+    const zTouch = bz(tc);
+    const B: Driver = { id: 'B', clockMs: 0, tripMs: steady(30), pose: (t) => ({ x: 0, z: bz(t), vx: 0, vz: 40, brake: t > tc - 800 && t < tc + 300 ? 0.9 : 0 }) };
+    const A: Driver = { id: 'A', clockMs: 0, tripMs: steady(30), pose: (t) => ({ x: 0, z: bz(t) - 5 - Math.max(0, Math.min(3, (tc - t) / 1000)) * 10, vx: 0, vz: t < tc && t > tc - 3000 ? 50 : 40 }) };
+    // C and D went through the same stretch earlier (300 and 600 m ahead), braking there or not
+    const lead = (id: string, ahead: number): Driver => ({
+      id,
+      clockMs: 0,
+      tripMs: steady(30),
+      pose: (t) => {
+        const z = bz(t) + ahead;
+        const near = Math.abs(z - zTouch) < 40;
+        return { x: 0, z, vx: 0, vz: 40, brake: othersBrake && near ? 0.9 : 0 };
+      },
+    });
+    const calls = drive(steward, [A, B, lead('C', 300), lead('D', 600)], LIGHTS_OUT + 30_000, tc + 5000, (t) => {
+      if (t === tc) steward.report('B', 'A', tc, 10, t + 30);
+    });
+    return { calls, contact: steward.drainIncidents().find((i) => i.kind === 'contact') };
+  };
+  const test = run(false);
+  check('brake test: hard braking where nobody brakes clears the car behind', test.contact?.verdict?.brakeTest === true && test.contact.verdict.atFault === null && !test.calls.some((c) => c.kind === 'time_penalty'), JSON.stringify(test.contact?.verdict));
+  check('brake test: and never penalises the car ahead', !test.calls.some((c) => c.peer === 'B' && (c.kind === 'time_penalty' || c.kind === 'warning')));
+  const zone = run(true);
+  check('braking where the others brake is no brake test: the punt stands', zone.contact?.verdict?.brakeTest === undefined && zone.calls.some((c) => c.kind === 'time_penalty' && c.peer === 'A'), JSON.stringify(zone.contact?.verdict));
+}
+{
+  const weave = (moves: 'weave' | 'one' | 'none') => {
+    const steward = new RaceSteward(RACE, ['A', 'B'], config(true), LIGHTS_OUT);
+    const z = (t: number) => 60 * ((t - LIGHTS_OUT) / 1000);
+    const t0 = LIGHTS_OUT + 40_000;
+    // B ahead on a straight: across the road in a 2 m swing every 1.2 s (weave), one move over (one), or steady
+    const across = (t: number) => {
+      if (t < t0) return 0;
+      if (moves === 'weave') return 2 * Math.sin(((t - t0) / 1200) * Math.PI);
+      if (moves === 'one') return Math.min(2.5, ((t - t0) / 1000) * 2.5);
+      return 0;
+    };
+    const B: Driver = { id: 'B', clockMs: 0, tripMs: steady(30), pose: (t) => ({ x: across(t), z: z(t) + 12, vx: (across(t + 50) - across(t - 50)) * 10, vz: 60 }) };
+    const A: Driver = { id: 'A', clockMs: 0, tripMs: steady(30), pose: (t) => ({ x: 0, z: z(t), vx: 0, vz: 60 }) };
+    const calls = drive(steward, [A, B], LIGHTS_OUT + 30_000, t0 + 6000);
+    return { calls, incidents: steward.drainIncidents().filter((i) => i.kind === 'weaving') };
+  };
+  const w = weave('weave');
+  check('weaving: changing direction again and again in front of a close car is a warning', w.incidents.length >= 1 && w.calls.some((c) => c.kind === 'warning' && c.reason === 'weaving' && c.peer === 'B'), `${w.incidents.length} incidents`);
+  check('weaving: the second time is 5 s', w.calls.filter((c) => c.reason === 'weaving' && c.kind === 'time_penalty').length <= 1);
+  check('one move to defend is allowed', weave('one').incidents.length === 0);
+  check('driving straight is nothing', weave('none').incidents.length === 0);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
 // A car taking the calls (steward-client.ts)
 // ---------------------------------------------------------------------------------------------------------------------
 {

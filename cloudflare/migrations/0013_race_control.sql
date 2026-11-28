@@ -33,7 +33,7 @@ CREATE INDEX safety_races_identity ON safety_races (identity, finished_ms);
 CREATE TABLE steward_incidents (
   race_id TEXT NOT NULL,
   n INTEGER NOT NULL,
-  -- 'contact' | 'wrong_way' | 'blocking'
+  -- 'contact' | 'wrong_way' | 'blocking' | 'weaving'
   kind TEXT NOT NULL,
   at_s REAL NOT NULL,
   -- "<code> <name>" as the cars raced; `car_a` is the car further back in a contact

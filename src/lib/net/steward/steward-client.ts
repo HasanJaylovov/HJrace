@@ -107,6 +107,8 @@ export class StewardClient {
           return tx('game.raceControl.reasonWrongWay');
         case 'blocking':
           return tx('game.raceControl.reasonBlocking');
+        case 'weaving':
+          return tx('game.raceControl.reasonWeaving');
         default:
           return '';
       }
@@ -119,6 +121,7 @@ export class StewardClient {
       case 'warning': {
         if (call.reason === 'contact') return { kind: 'warning', text: tx('game.raceControl.warning'), detail: tx('game.raceControl.contactWith', { car: other }) };
         if (!me) return null;
+        if (call.reason === 'weaving') return { kind: 'warning', text: tx('game.raceControl.warning'), detail: tx('game.raceControl.reasonWeaving') };
         const wrongWay = call.reason === 'wrong_way';
         const advice = tx(wrongWay ? 'game.raceControl.wrongWayDetail' : 'game.raceControl.blockingDetail');
         const detail = call.next && inS > 0 ? tx(call.next === 'pits' ? 'game.raceControl.pitsIn' : 'game.raceControl.removedIn', { detail: advice, seconds: inS }) : advice;

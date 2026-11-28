@@ -10,6 +10,9 @@
  *      at fault without one, closing at 3 m/s or more: a warning, and every third warning 5 s;
  *      anything else: a racing incident;
  *  - auto-moderation (auto-moderation.ts, after AssettoServer): the wrong way, parked on the road;
+ *  - driving standards (driving-standards.ts): a car that runs into the back of a car that just brake-tested it is
+ *    not at fault (the car ahead is not penalised for it); weaving in front of a close car on a straight is a warning,
+ *    and the second such warning 5 s;
  *  - the safety rating's inputs (safety-rating.ts): distance, distance close to another car, incident points.
  *
  * With `enforce` off, race control only logs: every verdict is kept with what it would have called, for the owner to
@@ -24,6 +27,7 @@ import { POINTS, contactPoints, type RaceSafety } from '../safety-rating';
 import { CarModeration, BLOCKING_ROAD_RULE, WRONG_WAY_RULE, type ModerationAction } from './auto-moderation';
 import { CarHistory, type CarSample, type StatePacketLike } from './car-history';
 import { consequenceOf, judgeOnlineContact, type Consequence, type ContactVerdict } from './contact-judge';
+import { BrakeMap, weaving } from './driving-standards';
 
 export interface StewardConfig {
   /** Race control's calls are applied (penalties, the ghost, disqualification, the pits, removal); false: logged */
@@ -51,6 +55,8 @@ export const PENALTIES_TO_DQ = 3;
 export const AT_FAULT_GHOST_S = 5;
 /** No auto-moderation off the start: everyone is slow and bunched for a while (s) */
 export const MODERATION_START_GRACE_S = 20;
+/** A pair called for weaving is not called again for this long (ms) */
+const WEAVE_COOLDOWN_MS = 10_000;
 /** A car silent this long is not judged by auto-moderation (ms) */
 const SILENT_MS = 1500;
 /** Close racing: another car within this much race distance, or this long at the car's speed (m, s) */
@@ -71,7 +77,7 @@ export interface IncidentCall {
 /** One incident race control looked at, with its inputs: what the owner reviews */
 export interface StewardIncident {
   n: number;
-  kind: 'contact' | 'wrong_way' | 'blocking';
+  kind: 'contact' | 'wrong_way' | 'blocking' | 'weaving';
   /** Race clock (ms) and race time (s) */
   t: number;
   atS: number;
@@ -79,7 +85,7 @@ export interface StewardIncident {
   a: string;
   b?: string;
   reports?: string[];
-  verdict?: Omit<ContactVerdict, 'a' | 'b'>;
+  verdict?: Omit<ContactVerdict, 'a' | 'b'> & { brakeTest?: boolean };
   consequence?: Record<string, Consequence & { out: boolean }>;
   points: Record<string, number>;
   /** What race control called (applied) or would have called (logged) */
@@ -105,6 +111,7 @@ interface CarEntry {
   dq: boolean;
   removed: boolean;
   ghostUntilMs: number;
+  weavingWarnings: number;
 }
 
 interface Pending {
@@ -131,6 +138,7 @@ export interface StewardSnapshot {
       penaltyS: number;
       collisionPenalties: number;
       warnings: number;
+      weavingWarnings?: number;
       dq: boolean;
       removed: boolean;
       finished: boolean;
@@ -154,6 +162,10 @@ export class RaceSteward {
   private outbox: StewardCall[] = [];
   /** The last whole second of race time auto-moderation and the distances were counted for */
   private second = 0;
+  /** Where each car brakes hard along the lap, for brake tests */
+  private readonly brakeMap = new BrakeMap();
+  /** When each pair (ahead|behind) was last called for weaving (race clock ms) */
+  private readonly weavedAt = new Map<string, number>();
 
   constructor(
     readonly raceId: string,
@@ -182,6 +194,7 @@ export class RaceSteward {
       dq: false,
       removed: false,
       ghostUntilMs: -Infinity,
+      weavingWarnings: 0,
     };
   }
 
@@ -189,7 +202,8 @@ export class RaceSteward {
   ingest(peer: string, pkt: StatePacketLike, arrivalMs: number): void {
     const car = this.cars.get(peer);
     if (!car) return;
-    car.history.push(pkt, arrivalMs, this.raceId);
+    const s = car.history.push(pkt, arrivalMs, this.raceId);
+    if (s) this.brakeMap.record(peer, s);
   }
 
   /** A car's contact report: `from` touched `other` at `t` (race clock), closing at `closingMs` */
@@ -275,7 +289,11 @@ export class RaceSteward {
     const hq = this.cars.get(p.q);
     if (!hp || !hq) return;
     this.pairDecidedAt.set(p.key, p.t);
-    const v = judgeOnlineContact(p.p, hp.history, p.q, hq.history, p.t, p.closing);
+    const judged = judgeOnlineContact(p.p, hp.history, p.q, hq.history, p.t, p.closing);
+    // Into the back of a car that just braked hard where nobody brakes: not the car behind's fault
+    const brakeTest =
+      judged.confirmed && !judged.doubt && judged.atFault === 'a' && judged.reason === 'Hit the car ahead' && this.brakeMap.unexpectedBrake(judged.b, (p.p === judged.b ? hp : hq).history, p.t);
+    const v: ContactVerdict = brakeTest ? { ...judged, atFault: null, punt: false, reason: 'Brake test by the car ahead' } : judged;
     const incident: StewardIncident = {
       n: ++this.incidentN,
       kind: 'contact',
@@ -297,6 +315,7 @@ export class RaceSteward {
         bLatSpeedMs: round2(v.bLatSpeedMs),
         aBrake: round2(v.aBrake),
         bBrake: round2(v.bBrake),
+        ...(brakeTest ? { brakeTest: true } : {}),
       },
       points: {},
       calls: [],
@@ -356,6 +375,7 @@ export class RaceSteward {
     if (!car) return;
     if (c.kind === 'time_penalty' && (c.reason === 'collision' || c.reason === 'punt')) car.collisionPenalties++;
     if (c.kind === 'warning' && c.reason === 'contact') car.warnings++;
+    if (c.kind === 'warning' && c.reason === 'weaving') car.weavingWarnings++;
     if (!this.config.enforce) return;
     if (c.kind === 'time_penalty' && c.seconds) car.penaltyS += c.seconds;
     if (c.ghostS) car.ghostUntilMs = Math.max(car.ghostUntilMs, t + c.ghostS * 1000);
@@ -408,6 +428,7 @@ export class RaceSteward {
       }
       car.lastDist = s.dist;
     }
+    if (this.config.judgeContact && this.second >= MODERATION_START_GRACE_S) this.watchWeaving(live, nowMs, calls);
     if (!this.config.autoModeration || this.second < MODERATION_START_GRACE_S) return;
     for (const [peer, car, s] of live) {
       const prev = car.history.at(s.t - 1000, 400);
@@ -419,6 +440,39 @@ export class RaceSteward {
       const wrongWay = onRoad && backwards && s.speedMs > WRONG_WAY_RULE.minSpeedKph / 3.6;
       const blockingRoad = onRoad && s.speedMs < BLOCKING_ROAD_RULE.maxSpeedKph / 3.6 && (!prev || prev.speedMs < BLOCKING_ROAD_RULE.maxSpeedKph / 3.6);
       for (const action of car.moderation.update({ wrongWay, blockingRoad })) this.moderate(peer, car, action, s.t, calls);
+    }
+  }
+
+  /** Weaving: a car changing direction more than once in front of a close car on a straight */
+  private watchWeaving(live: readonly [string, CarEntry, CarSample][], nowMs: number, calls: StewardCall[]): void {
+    for (const [aheadId, ahead, sa] of live) {
+      if (sa.dist === undefined || sa.pit) continue;
+      for (const [behindId, behind, sb] of live) {
+        if (behindId === aheadId || sb.dist === undefined || sb.pit) continue;
+        const gap = sa.dist - sb.dist;
+        if (gap <= 0 || gap > 30) continue;
+        const key = `${aheadId}|${behindId}`;
+        if (nowMs - (this.weavedAt.get(key) ?? -Infinity) < WEAVE_COOLDOWN_MS) continue;
+        if (!weaving(ahead.history, behind.history, sa.t)) continue;
+        this.weavedAt.set(key, nowMs);
+        const incidentCalls: IncidentCall[] = [{ peer: aheadId, kind: 'warning', reason: 'weaving' }];
+        if ((ahead.weavingWarnings + 1) % 2 === 0) incidentCalls.push({ peer: aheadId, kind: 'time_penalty', reason: 'weaving', seconds: WARNING_PENALTY_S });
+        const pts = this.config.enforce ? 1 : 0;
+        ahead.points += pts;
+        this.incidents.push({
+          n: ++this.incidentN,
+          kind: 'weaving',
+          t: sa.t,
+          atS: this.raceS(sa.t),
+          a: aheadId,
+          b: behindId,
+          points: { [aheadId]: pts },
+          calls: incidentCalls,
+          applied: this.config.enforce,
+          samples: { [aheadId]: this.samplesOf(ahead.history, sa.t - 2000, 2500, 100), [behindId]: this.samplesOf(behind.history, sa.t - 2000, 2500, 100) },
+        });
+        for (const c of incidentCalls) this.apply(c, sa.t, calls, behindId);
+      }
     }
   }
 
@@ -501,6 +555,7 @@ export class RaceSteward {
         penaltyS: c.penaltyS,
         collisionPenalties: c.collisionPenalties,
         warnings: c.warnings,
+        weavingWarnings: c.weavingWarnings,
         dq: c.dq,
         removed: c.removed,
         finished: c.finished,
@@ -525,6 +580,7 @@ export class RaceSteward {
         penaltyS: c.penaltyS,
         collisionPenalties: c.collisionPenalties,
         warnings: c.warnings,
+        weavingWarnings: c.weavingWarnings ?? 0,
         dq: c.dq,
         removed: c.removed,
         finished: c.finished,

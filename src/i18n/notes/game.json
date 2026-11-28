@@ -370,6 +370,7 @@
   "raceControl.carRemoved": "Race control message about another driver: {car} (3-letter code) was taken out of the race.",
   "raceControl.reasonWrongWay": "Why the car was sent to the pits or removed: it drove the wrong way.",
   "raceControl.reasonBlocking": "Why the car was sent to the pits or removed: it stood still on the track for too long.",
+  "raceControl.reasonWeaving": "Why the warning or penalty: defending a position by changing direction more than once on a straight (weaving) in front of a car close behind.",
   "connection.idle": "Multiplayer status before connecting. A room = a private online lobby; the code is the room's short code.",
   "connection.openingRoom": "Multiplayer status. {code}: the room's code, e.g. 'K7Q2'.",
   "connection.reconnectingRoom": "Multiplayer status. {code}: the room's code.",
