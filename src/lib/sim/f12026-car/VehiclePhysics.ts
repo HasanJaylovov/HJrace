@@ -1252,6 +1252,13 @@ export const AI_LITE_LEVERS = {
    * there (as an AI car's wheels already do), halving an AI car's collider queries
    */
   plankProbeOncePerStep: true,
+  /**
+   * Substeps per outer step of an AI car the field marks far from the player (`aiFarDetail`), against the near AI
+   * car's 2 (2 keeps every AI car at the near detail)
+   */
+  farSubsteps: 1,
+  /** How far (m along the lap) from the player an AI car turns far (`setAiPlayerGap`), turning near again 50 m closer */
+  farDistanceM: 300,
 };
 /** How far (m) a rear wheel's compression or loaded radius may move before an AI car's cached rear solve is redone */
 const REAR_KIN_CACHE_M = 0.0005;
@@ -1266,13 +1273,23 @@ export class VehiclePhysics {
    * - 2 substeps (1 kHz) instead of 4 (2 kHz), skipping unused FFB subframe buffering
    */
   public aiLitePhysics = false;
+  /** An AI-lite car far from the player (`setAiPlayerGap`): stepped at `AI_LITE_LEVERS.farSubsteps` */
+  public aiFarDetail = false;
+
+  /** An AI-lite car's distance from the player along the lap (m, the field's each tick): far or near, with hysteresis */
+  public setAiPlayerGap(gapM: number): void {
+    if (!this.aiLitePhysics) return;
+    const far = AI_LITE_LEVERS.farDistanceM;
+    this.aiFarDetail = this.aiFarDetail ? gapM > far - 50 : gapM > far;
+  }
   /** Counter for decimating slow-varying AI physics work (thermal 125 Hz, collider ground re-probe 250 Hz) */
   private aiStepTick = 0;
   /** Elapsed time since the previous ground collider probe (s), so climbStep scales travel accurately on decimated probes */
   private probeElapsedS = 0;
 
   private get activeSubsteps(): number {
-    return this.aiLitePhysics ? 2 : VehiclePhysics.SUBSTEPS;
+    if (!this.aiLitePhysics) return VehiclePhysics.SUBSTEPS;
+    return this.aiFarDetail ? AI_LITE_LEVERS.farSubsteps : 2;
   }
 
   public readonly config: CarPhysicsConfig;
