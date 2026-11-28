@@ -63,16 +63,20 @@ type PitGroundLane = PitLaneWallMask & {
 };
 
 /**
- * How far the pit ground reaches each side of the lane at `m` along it: `PIT_SIDE_REACH_M`, and on a side with boxes, past
- * the boxes there by `PIT_APRON_PAST_BOX_M` (their offsets interpolated along the lane, held past the first and last box,
- * then narrowing back)
+ * How far the pit ground reaches each side of the lane at `m` along it: `base`, and on a side with boxes, past the boxes
+ * there by `PIT_APRON_PAST_BOX_M` (their offsets interpolated along the lane, held past the first and last box, then
+ * narrowing back)
  */
-function pitReach(boxes: readonly { readonly laneM: number; readonly offsetM: number }[], sideSign: 1 | -1): (m: number) => number {
+function pitReach(
+  boxes: readonly { readonly laneM: number; readonly offsetM: number }[],
+  sideSign: 1 | -1,
+  base = PIT_SIDE_REACH_M
+): (m: number) => number {
   const own = boxes
     .filter((b) => Number.isFinite(b.laneM) && Number.isFinite(b.offsetM) && Math.sign(b.offsetM) === sideSign)
     .map((b) => ({ m: b.laneM, off: Math.abs(b.offsetM) }))
     .sort((a, b) => a.m - b.m);
-  if (!own.length) return () => PIT_SIDE_REACH_M;
+  if (!own.length) return () => base;
   const first = own[0];
   const last = own[own.length - 1];
   return (m) => {
@@ -87,10 +91,10 @@ function pitReach(boxes: readonly { readonly laneM: number; readonly offsetM: nu
       const t = b.m > a.m ? (m - a.m) / (b.m - a.m) : 0;
       off = a.off + (b.off - a.off) * t;
     }
-    const full = Math.max(PIT_SIDE_REACH_M, off + PIT_APRON_PAST_BOX_M);
+    const full = Math.max(base, off + PIT_APRON_PAST_BOX_M);
     const outside = Math.max(0, (m < first.m ? first.m - m : m > last.m ? m - last.m : 0) - PIT_APRON_HOLD_M);
     const t = Math.max(0, Math.min(1, 1 - outside / PIT_APRON_RAMP_M));
-    return PIT_SIDE_REACH_M + (full - PIT_SIDE_REACH_M) * t;
+    return base + (full - base) * t;
   };
 }
 
@@ -409,6 +413,357 @@ function buildPitLaneGround(
 }
 
 /**
+ * The pit road is pit lane this far either side of the lane's centre away from the boxes and along the entry and exit
+ * roads, and on the box side out past the boxes (m)
+ */
+const PIT_ROAD_SIDE_M = 3.0;
+/** Past that, the drawn road is followed out to this far, to its edge (m) */
+const PIT_ROAD_EDGE_M = 8.0;
+/** The pit road surface's grid: across the lane, and along it (m) */
+const PIT_ROAD_COL_M = 0.5;
+const PIT_ROAD_ROW_M = 1.0;
+/**
+ * The pit road stops this far short of the lap's road edge, and leaves the lap's road physics (`road`) as it is within
+ * `PIT_ROAD_LAP_ROAD_M` of it: the lap's own road, and what counts as on it, are the circuit's (m)
+ */
+const PIT_ROAD_LAP_CLEAR_M = 0.3;
+const PIT_ROAD_LAP_ROAD_M = 3.0;
+/** A drawn face is the pit road's when it lies this far under to this far over the ground or the lane's own height (m) */
+const PIT_ROAD_BELOW_M = 0.8;
+const PIT_ROAD_ABOVE_M = 0.6;
+/** Across the lane, a step this tall between neighbouring points is the pit road's edge (a curb, a wall's foot) (m) */
+const PIT_ROAD_STEP_M = 0.15;
+/** A cell of the grid whose corners span more than this in height is not laid (m) */
+const PIT_ROAD_CELL_SPAN_M = 0.3;
+/** The pit road surface sits this far over the ground it is laid on, so the contact takes its surface (m) */
+const PIT_ROAD_LIFT_M = 0.003;
+/** The drawn faces' lookup grid (m) */
+const PIT_ROAD_DRAWN_CELL_M = 2;
+
+/**
+ * The drawn model's up-facing faces near the pit lane (`Track_Model`: the asphalt, the paint, the box strip), as a
+ * lookup of the highest one at a point within a height window. Decals, grooves and see-through layers are left out:
+ * only what the road is drawn as.
+ */
+function drawnPitFaces(
+  root: THREE.Object3D,
+  near: (x: number, z: number) => boolean,
+  bounds: { x0: number; x1: number; z0: number; z1: number }
+): ((x: number, z: number, lo: number, hi: number) => number) | null {
+  const models: THREE.Object3D[] = [];
+  root.traverse((o) => {
+    if (o.name === 'Track_Model') models.push(o);
+  });
+  if (!models.length) return null;
+  root.updateMatrixWorld(true);
+  const { x0, x1, z0, z1 } = bounds;
+  const C = PIT_ROAD_DRAWN_CELL_M;
+  const nx = Math.max(1, Math.ceil((x1 - x0) / C));
+  const nz = Math.max(1, Math.ceil((z1 - z0) / C));
+  const cells = new Map<number, number[]>();
+  const tris: number[] = [];
+  const a = new THREE.Vector3();
+  const b = new THREE.Vector3();
+  const c = new THREE.Vector3();
+  const box = new THREE.Box3();
+  const tagged = (o: THREE.Object3D, key: string): boolean => {
+    for (let n: THREE.Object3D | null = o; n && n !== root; n = n.parent) if (n.userData?.[key]) return true;
+    return false;
+  };
+  const seen = new Set<THREE.BufferGeometry>();
+  for (const model of models) {
+    model.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh || (mesh as THREE.InstancedMesh).isInstancedMesh || !mesh.geometry) return;
+      if (tagged(mesh, 'decal') || tagged(mesh, 'groove') || tagged(mesh, 'hidden')) return;
+      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      if (mats.some((m) => m?.transparent) || mesh.userData?.alphaMode === 'BLEND') return;
+      const geom = mesh.geometry as THREE.BufferGeometry;
+      const pos = geom.getAttribute('position');
+      if (!pos) return;
+      if (!geom.boundingBox) geom.computeBoundingBox();
+      box.copy(geom.boundingBox!).applyMatrix4(mesh.matrixWorld);
+      if (box.max.x < x0 || box.min.x > x1 || box.max.z < z0 || box.min.z > z1) return;
+      seen.add(geom);
+      const idx = geom.getIndex();
+      const n = idx ? idx.count : pos.count;
+      const mw = mesh.matrixWorld;
+      for (let i = 0; i + 2 < n; i += 3) {
+        a.fromBufferAttribute(pos, idx ? idx.getX(i) : i).applyMatrix4(mw);
+        b.fromBufferAttribute(pos, idx ? idx.getX(i + 1) : i + 1).applyMatrix4(mw);
+        c.fromBufferAttribute(pos, idx ? idx.getX(i + 2) : i + 2).applyMatrix4(mw);
+        const minX = Math.min(a.x, b.x, c.x);
+        const maxX = Math.max(a.x, b.x, c.x);
+        const minZ = Math.min(a.z, b.z, c.z);
+        const maxZ = Math.max(a.z, b.z, c.z);
+        if (maxX < x0 || minX > x1 || maxZ < z0 || minZ > z1) continue;
+        if (!near((a.x + b.x + c.x) / 3, (a.z + b.z + c.z) / 3) && !near(a.x, a.z) && !near(b.x, b.z) && !near(c.x, c.z)) continue;
+        const e1x = b.x - a.x;
+        const e1y = b.y - a.y;
+        const e1z = b.z - a.z;
+        const e2x = c.x - a.x;
+        const e2y = c.y - a.y;
+        const e2z = c.z - a.z;
+        const ny = e1z * e2x - e1x * e2z;
+        const len = Math.hypot(e1y * e2z - e1z * e2y, ny, e1x * e2y - e1y * e2x);
+        // Up-facing either way it is wound (most of a converted circuit's road is drawn double-sided)
+        if (!(len > 1e-8) || Math.abs(ny) < 0.8 * len) continue;
+        const t = tris.length / 9;
+        tris.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
+        const cx0 = Math.max(0, Math.floor((minX - x0) / C));
+        const cx1 = Math.min(nx - 1, Math.floor((maxX - x0) / C));
+        const cz0 = Math.max(0, Math.floor((minZ - z0) / C));
+        const cz1 = Math.min(nz - 1, Math.floor((maxZ - z0) / C));
+        for (let zz = cz0; zz <= cz1; zz++) {
+          for (let xx = cx0; xx <= cx1; xx++) {
+            const k = zz * nx + xx;
+            const list = cells.get(k);
+            if (list) list.push(t);
+            else cells.set(k, [t]);
+          }
+        }
+      }
+    });
+  }
+  if (!tris.length) return null;
+  const T = Float32Array.from(tris);
+  return (x, z, lo, hi) => {
+    const cxI = Math.floor((x - x0) / C);
+    const czI = Math.floor((z - z0) / C);
+    if (cxI < 0 || czI < 0 || cxI >= nx || czI >= nz) return NaN;
+    const list = cells.get(czI * nx + cxI);
+    if (!list) return NaN;
+    let best = NaN;
+    for (const t of list) {
+      const o = t * 9;
+      const ax = T[o];
+      const az = T[o + 2];
+      const bx = T[o + 3];
+      const bz = T[o + 5];
+      const qx = T[o + 6];
+      const qz = T[o + 8];
+      const d = (bz - qz) * (ax - qx) + (qx - bx) * (az - qz);
+      if (Math.abs(d) < 1e-12) continue;
+      const l1 = ((bz - qz) * (x - qx) + (qx - bx) * (z - qz)) / d;
+      const l2 = ((qz - az) * (x - qx) + (ax - qx) * (z - qz)) / d;
+      const l3 = 1 - l1 - l2;
+      if (l1 < -1e-6 || l2 < -1e-6 || l3 < -1e-6) continue;
+      const y = l1 * T[o + 1] + l2 * T[o + 4] + l3 * T[o + 7];
+      if (y >= lo && y <= hi && !(y <= best)) best = y;
+    }
+    return best;
+  };
+}
+
+/**
+ * The pit road as drawn, as ground. A converted circuit's physics has no pit lane of its own: its run-off and grass
+ * bands, swept out from the lap, run under it, so a car in the pit lane drove on run-off or grass grip, shaking as it
+ * does off the track. Where the bands lie under the drawn road (Speedvegas's entry road, Monaco's lane, two metres down)
+ * the wheels sank into it, and the drawn road, fitted to the bands where they came within its reach, sloped down into
+ * them; where they lie over it (Sachsenring, Oschersleben, Willow Springs, up to 0.7 m) the car rode over the road.
+ *
+ * A grid along the lane, `PIT_ROAD_ROW_M` by `PIT_ROAD_COL_M`, at the drawn road's height (the highest face of the
+ * drawn model within `PIT_ROAD_BELOW_M` under to `PIT_ROAD_ABOVE_M` over the ground or the lane's own height; the
+ * ground's where nothing is drawn). Out from the centre each side it follows the drawn road to `PIT_ROAD_EDGE_M`, and
+ * on the box side past the boxes (`pitReach`), ending at the first step of `PIT_ROAD_STEP_M` (a curb, a wall's foot);
+ * it never reaches the lap's road (`PIT_ROAD_LAP_CLEAR_M` short of its edge, and its road physics near it) or lies over a
+ * kerb or gravel. It is pit
+ * lane (`Track_Surface_Pitlane_Road`) out to `PIT_ROAD_SIDE_M` and past the boxes, and past that wherever the bands
+ * called it run-off or road; where they called it grass it stays grass (`Track_Surface_Pitlane_Verge`). Both override
+ * the bands (`overrideGround`): the contact is theirs whether the bands lie over or under them.
+ */
+function buildPitRoad(
+  root: THREE.Object3D,
+  ground: TrackColliderQuery,
+  pitLane: PitGroundLane | null | undefined,
+  track?: { projectWorldToTrack(x: number, z: number, hintS?: number): { s: number; lateralOffset: number; sample: { width: number } } }
+): THREE.Mesh[] {
+  if (!pitLane || pitLane.px.length < 2) return [];
+  const { px, py, pz, cum, leaveM, rejoinM } = pitLane;
+  const n = px.length;
+  const totalLen = cum[n - 1];
+  const startM = Math.max(0, leaveM - 25);
+  const endM = Math.min(totalLen, rejoinM + 25);
+  const rows = Math.floor((endM - startM) / PIT_ROAD_ROW_M) + 1;
+  if (rows < 2) return [];
+  const reachLeft = pitReach(pitLane.boxes, -1, PIT_ROAD_EDGE_M);
+  const reachRight = pitReach(pitLane.boxes, 1, PIT_ROAD_EDGE_M);
+  const coreLeft = pitReach(pitLane.boxes, -1, PIT_ROAD_SIDE_M);
+  const coreRight = pitReach(pitLane.boxes, 1, PIT_ROAD_SIDE_M);
+  const cx = new Float64Array(rows);
+  const cy = new Float64Array(rows);
+  const cz = new Float64Array(rows);
+  const rx = new Float64Array(rows);
+  const rz = new Float64Array(rows);
+  const reachL = new Float64Array(rows);
+  const reachR = new Float64Array(rows);
+  const coreL = new Float64Array(rows);
+  const coreR = new Float64Array(rows);
+  let maxReach = 0;
+  let x0 = Infinity;
+  let x1 = -Infinity;
+  let z0 = Infinity;
+  let z1 = -Infinity;
+  let seg = 0;
+  for (let k = 0; k < rows; k++) {
+    const m = Math.min(endM, startM + k * PIT_ROAD_ROW_M);
+    while (seg + 1 < n - 1 && cum[seg + 1] < m) seg++;
+    const j = Math.min(n - 1, seg + 1);
+    const span = cum[j] - cum[seg];
+    const t = span > 1e-6 ? Math.max(0, Math.min(1, (m - cum[seg]) / span)) : 0;
+    cx[k] = px[seg] + (px[j] - px[seg]) * t;
+    cy[k] = py[seg] + (py[j] - py[seg]) * t;
+    cz[k] = pz[seg] + (pz[j] - pz[seg]) * t;
+    const dx = px[j] - px[seg];
+    const dz = pz[j] - pz[seg];
+    const d = Math.hypot(dx, dz) || 1;
+    rx[k] = -dz / d;
+    rz[k] = dx / d;
+    reachL[k] = reachLeft(m);
+    reachR[k] = reachRight(m);
+    coreL[k] = coreLeft(m);
+    coreR[k] = coreRight(m);
+    const r = Math.max(reachL[k], reachR[k]);
+    if (r > maxReach) maxReach = r;
+    x0 = Math.min(x0, cx[k] - r);
+    x1 = Math.max(x1, cx[k] + r);
+    z0 = Math.min(z0, cz[k] - r);
+    z1 = Math.max(z1, cz[k] + r);
+  }
+  // Near the lane: within its widest reach of a centreline point (a coarse mask, so a long diagonal lane's bounds
+  // don't take in the whole circuit's scenery)
+  const MASK_M = 8;
+  const mnx = Math.max(1, Math.ceil((x1 - x0) / MASK_M) + 1);
+  const mnz = Math.max(1, Math.ceil((z1 - z0) / MASK_M) + 1);
+  const mask = new Uint8Array(mnx * mnz);
+  const pad = Math.ceil((maxReach + 1) / MASK_M);
+  for (let k = 0; k < rows; k += 2) {
+    const ix = Math.floor((cx[k] - x0) / MASK_M);
+    const iz = Math.floor((cz[k] - z0) / MASK_M);
+    for (let dz = -pad; dz <= pad; dz++) {
+      for (let dx = -pad; dx <= pad; dx++) {
+        const xx = ix + dx;
+        const zz = iz + dz;
+        if (xx >= 0 && zz >= 0 && xx < mnx && zz < mnz) mask[zz * mnx + xx] = 1;
+      }
+    }
+  }
+  const near = (x: number, z: number): boolean => {
+    const ix = Math.floor((x - x0) / MASK_M);
+    const iz = Math.floor((z - z0) / MASK_M);
+    return ix >= 0 && iz >= 0 && ix < mnx && iz < mnz && mask[iz * mnx + ix] === 1;
+  };
+  const drawn = drawnPitFaces(root, near, { x0: x0 - 1, x1: x1 + 1, z0: z0 - 1, z1: z1 + 1 });
+
+  let hintS: number | undefined;
+  let lapPast = Infinity;
+  const onLap = (x: number, z: number): boolean => {
+    if (!track) return false;
+    const p = track.projectWorldToTrack(x, z, hintS);
+    hintS = p.s;
+    lapPast = Math.abs(p.lateralOffset) - p.sample.width / 2;
+    return lapPast < PIT_ROAD_LAP_CLEAR_M;
+  };
+  const nL = Math.ceil(Math.max(...reachL) / PIT_ROAD_COL_M);
+  const nR = Math.ceil(Math.max(...reachR) / PIT_ROAD_COL_M);
+  const cols = nL + 1 + nR;
+  const H = new Float64Array(rows * cols).fill(NaN);
+  // Each point's kind: pit lane, or the grass beside the drawn road where the bands said grass past the pit lane's core
+  const grassAt = new Uint8Array(rows * cols);
+  const hit = createGroundHit();
+  let laid = 0;
+  for (let k = 0; k < rows; k++) {
+    for (let side = -1; side <= 1; side += 2) {
+      const reach = side < 0 ? reachL[k] : reachR[k];
+      const core = side < 0 ? coreL[k] : coreR[k];
+      let prevH = NaN;
+      // The centre column belongs to both marches; the right one starts from the centre's height
+      for (let i = side < 0 ? 0 : 1; i * PIT_ROAD_COL_M <= reach + 1e-6; i++) {
+        const off = side * i * PIT_ROAD_COL_M;
+        const x = cx[k] + rx[k] * off;
+        const z = cz[k] + rz[k] * off;
+        const col = nL + side * i;
+        const ref = i === 0 || side < 0 ? NaN : H[k * cols + nL];
+        if (i === 1 && side > 0) prevH = ref;
+        if (onLap(x, z)) {
+          prevH = NaN;
+          continue;
+        }
+        const refY = Number.isFinite(prevH) ? prevH : cy[k];
+        const grounded = ground.query(x, z, Math.max(refY, cy[k]) + 2.5, hit) && hit.height >= refY - PIT_VOID_DROP_M;
+        if (
+          grounded &&
+          (hit.surface === 'kerb' || hit.surface === 'sausage' || hit.surface === 'gravel' || (hit.surface === 'road' && lapPast < PIT_ROAD_LAP_ROAD_M))
+        ) {
+          prevH = NaN;
+          continue;
+        }
+        // The drawn road's height where it is drawn (over the ground, under it, or over a hole in it), else the ground's
+        const g = grounded ? hit.height : cy[k];
+        const d = drawn ? drawn(x, z, Math.min(g, cy[k]) - PIT_ROAD_BELOW_M, Math.max(g, cy[k]) + PIT_ROAD_ABOVE_M) : NaN;
+        if (!grounded && !(d === d)) {
+          prevH = NaN;
+          continue;
+        }
+        const h = d === d ? d : g;
+        if (Number.isFinite(prevH) && Math.abs(h - prevH) > PIT_ROAD_STEP_M) break;
+        H[k * cols + col] = h;
+        grassAt[k * cols + col] = grounded && hit.surface === 'grass' && i * PIT_ROAD_COL_M > core + 1e-6 ? 1 : 0;
+        prevH = h;
+        laid++;
+      }
+    }
+  }
+  if (!laid) return [];
+  const pos: number[] = [];
+  const verge: number[] = [];
+  const offAt = (j: number) => (j - nL) * PIT_ROAD_COL_M;
+  for (let k = 0; k + 1 < rows; k++) {
+    for (let j = 0; j + 1 < cols; j++) {
+      const y00 = H[k * cols + j];
+      const y01 = H[k * cols + j + 1];
+      const y10 = H[(k + 1) * cols + j];
+      const y11 = H[(k + 1) * cols + j + 1];
+      if (!(Number.isFinite(y00) && Number.isFinite(y01) && Number.isFinite(y10) && Number.isFinite(y11))) continue;
+      if (Math.max(y00, y01, y10, y11) - Math.min(y00, y01, y10, y11) > PIT_ROAD_CELL_SPAN_M) continue;
+      const a0 = offAt(j);
+      const a1 = offAt(j + 1);
+      const aLx = cx[k] + rx[k] * a0;
+      const aLz = cz[k] + rz[k] * a0;
+      const aRx = cx[k] + rx[k] * a1;
+      const aRz = cz[k] + rz[k] * a1;
+      const bLx = cx[k + 1] + rx[k + 1] * a0;
+      const bLz = cz[k + 1] + rz[k + 1] * a0;
+      const bRx = cx[k + 1] + rx[k + 1] * a1;
+      const bRz = cz[k + 1] + rz[k + 1] * a1;
+      const l = PIT_ROAD_LIFT_M;
+      // A cell is grass when its corners nearer the centre are
+      const inner = j + 1 <= nL ? j + 1 : j;
+      const out = grassAt[k * cols + inner] && grassAt[(k + 1) * cols + inner] ? verge : pos;
+      // Counter-clockwise from above so face normals point +Y (upward)
+      out.push(aLx, y00 + l, aLz, bRx, y11 + l, bRz, bLx, y10 + l, bLz);
+      out.push(aLx, y00 + l, aLz, aRx, y01 + l, aRz, bRx, y11 + l, bRz);
+    }
+  }
+  const meshes: THREE.Mesh[] = [];
+  for (const [faces, name, surface] of [
+    [pos, 'Track_Surface_Pitlane_Road', 'pitlane'],
+    [verge, 'Track_Surface_Pitlane_Verge', 'grass'],
+  ] as const) {
+    if (!faces.length) continue;
+    const geom = new THREE.BufferGeometry();
+    geom.setAttribute('position', new THREE.Float32BufferAttribute(faces, 3));
+    const mesh = new THREE.Mesh(geom);
+    mesh.name = name;
+    mesh.visible = false;
+    // The ground wherever it lies: the bands under the drawn road, or over it, are not driven on there
+    mesh.userData = { surface, overrideGround: true };
+    meshes.push(mesh);
+  }
+  return meshes;
+}
+
+/**
  * The active circuit's ground and barrier colliders for its loaded track root, built once and shared by the scene,
  * every car model and the AI field
  */
@@ -429,15 +784,17 @@ export function trackColliders(root: THREE.Object3D): TrackColliders {
     let pitEdges: THREE.Mesh | null = null;
     if (ground && track.pitLane) {
       const { bridge, edges } = buildPitLaneGround(ground, track.pitLane, track);
+      const road = buildPitRoad(root, ground, track.pitLane, track);
       pitEdges = edges;
-      if (bridge) {
-        root.add(bridge);
+      const added = [bridge, ...road].filter((m): m is THREE.Mesh => m !== null);
+      if (added.length) {
+        root.add(...added);
         ground = TrackColliderQuery.fromTrackRoot(root, getActiveSurfaceTable(), {
-          // Already conformed and prepared above; rebuild spatial grid with the pit-lane gap bridge included
+          // Already conformed and prepared above; rebuild spatial grid with the pit lane's bridge and road included
           conformSurfaces,
           skipConformPass: true,
         });
-        root.remove(bridge);
+        root.remove(...added);
       }
     }
     if (pitEdges) root.add(pitEdges);
