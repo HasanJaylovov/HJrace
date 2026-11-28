@@ -174,6 +174,8 @@ import { carWheelLockDeg, connectedPads, DeviceInputReader, findPad, isLikelyWhe
 import { MenuIdleWatch } from "@/lib/input/menu-idle";
 import { isMfdDialAction, MfdRepeatController } from "@/lib/input/mfd-input";
 import { AERIAL_IDLE_MS } from "@/lib/render/menu-aerial";
+import { ShowroomDirector, type ShowroomState } from "@/lib/render/showroom-camera";
+import { ShowroomGarage } from "@/lib/render/showroom-garage";
 import { webHidFfb, wheelFfb } from "@/lib/input/wheel-ffb";
 import { simMode } from "@/lib/sim/runtime/sim-mode";
 import { createSimHost } from "@/lib/sim/runtime/sim-host";
@@ -621,6 +623,10 @@ export class DriveSession {
   readonly setPhase: (phase: AppPhase) => void;
   /** The setup screen's step (the car-select step orbits closer) */
   readonly setWizardStep: (step: string) => void;
+  /** The showroom's camera on the title screen (null: the menus' orbit) */
+  readonly setShowroom: (state: ShowroomState | null) => void;
+  /** The player turned (rad), tilted (rad) or zoomed (log scale) the showroom's camera */
+  readonly nudgeShowroom: (yaw: number, pitch: number, zoom: number) => void;
   /** Pad rumble on or off */
   readonly setRumble: (on: boolean) => void;
   /** Stops the pad rumble and the wheel's force at once (the pause menu, the menus) */
@@ -774,6 +780,10 @@ export class DriveSession {
     this.setWizardStep = (step) => {
       wizardStep = step;
     };
+    // The showroom films the car on the title screen while it is open (showroom-camera.ts)
+    const showroom = new ShowroomDirector();
+    this.setShowroom = (state) => showroom.setState(state);
+    this.nudgeShowroom = (yaw, pitch, zoom) => showroom.nudge(yaw, pitch, zoom);
     this.setRumble = (on) => {
       rumbleEnabled = on;
     };
@@ -1707,6 +1717,8 @@ export class DriveSession {
 
     const builtCircuit = buildCircuitScene(track);
     scene.add(builtCircuit.sceneGroup);
+    // The showroom's garage, built the first time it is shown; the circuit is hidden for each draw while it is up
+    const showroomGarage = new ShowroomGarage(scene, renderer);
     /**
      * The racing line is a driving aid: never drawn behind the title menu, the setup screens or Settings over them
      * (paused and in a replay the car is still being driven). Behind the opaque loading screen nothing is drawn, and it
@@ -3513,9 +3525,11 @@ export class DriveSession {
       const inMenu = appPhase !== "driving";
       // Only the title screen counts its idle time: back on it from anywhere else, the clock starts over
       const menuIdleMs = menuIdle.idleMs(nowMs, pads);
-      if (appPhase !== "title") menuIdle.reset(nowMs);
+      // The showroom open is the player looking at the car: no tour, and its clock starts over when they leave
+      if (appPhase !== "title" || showroom.active) menuIdle.reset(nowMs);
       // Never in a headset: a climb of a hundred metres is no backdrop there
-      const menuAerial = appPhase === "title" && menuIdleMs >= AERIAL_IDLE_MS && !renderer.xr.isPresenting;
+      const menuAerial = appPhase === "title" && !showroom.active && menuIdleMs >= AERIAL_IDLE_MS && !renderer.xr.isPresenting;
+      if (appPhase === "title") showroom.padInput(pads, dtSeconds);
       const rp = replay;
       if (rp.active && inMenu) exitReplay();
       const replaying = rp.active;
@@ -5059,7 +5073,27 @@ export class DriveSession {
         };
         podiumView.fogDensity = scene.fog instanceof THREE.FogExp2 ? scene.fog.density : 0.00035;
         podiumView.still = reducedMotion?.matches ?? false;
-        if (!placeShowCamera() && !podium.placeCamera(camera, podiumView)) cameraRig.update({
+        // The showroom, on the title screen only (anywhere else it lets the camera go)
+        const placeShowroom = (): boolean =>
+          showroom.placeCamera(
+            camera,
+            appPhase === "title" && !renderer.xr.isPresenting
+              ? {
+                  position: carRig.root.position,
+                  quaternion: carRig.root.quaternion,
+                  wheelbaseM: physics.wheelbaseM,
+                  frontWheel: showFrontWheel(carRig),
+                }
+              : null,
+            {
+              width: screensNow ? screensNow.rects[1].w : container.clientWidth,
+              height: container.clientHeight,
+              dt: drawDtS,
+              still: reducedMotion?.matches ?? false,
+              fogDensity: podiumView.fogDensity,
+            }
+          );
+        if (!placeShowCamera() && !podium.placeCamera(camera, podiumView) && !placeShowroom()) cameraRig.update({
           dt: drawDtS,
           nowMs,
           mode,
@@ -5453,9 +5487,16 @@ export class DriveSession {
         env.update(physics.worldPosition, camera);
         startupMonitor?.begin();
         // Not in the aerial tour or while paused (once primed): reflections are static when the scene is frozen
+        // The showroom's garage stands in for the circuit in the probe's film and in the frame (and nowhere else)
+        const garageUp = appPhase === "title" && showroom.active && !renderer.xr.isPresenting;
+        if (garageUp) {
+          showroomGarage.place(carRig.root.position, carRig.root.quaternion);
+          showroomGarage.begin(carRig.root);
+        }
         if (!cameraRig.aerialUp && (!frozen || showHold || reflectionProbe.texture === null)) {
           reflectionProbe.update(podium.focus ?? preRaceShow.focus ?? physics.worldPosition, carRig.root, scene.environmentIntensity);
         }
+        showroomGarage.end();
         startupMonitor?.end("probe");
         // The wet road reflects what the probe filmed round the car (none on Low: the sky's environment map)
         setWetRoadProbe(reflectionProbe.texture, reflectionProbe.position, scene.environmentIntensity);
@@ -5522,7 +5563,9 @@ export class DriveSession {
         } else {
           const t0 = loggedFirstFrame ? 0 : performance.now();
           startupMonitor?.begin();
+          if (garageUp) showroomGarage.begin(carRig.root);
           postFx.render(drawDtS);
+          showroomGarage.end();
           virtualMirror.draw(screensNow ? screensNow.rects[1] : undefined);
           startupMonitor?.end("render");
           if (captureWaiting) {
@@ -5710,6 +5753,7 @@ export class DriveSession {
       visualFx.spray.dispose();
       headlightCones.dispose();
       unsubscribeCarSkins();
+      showroomGarage.dispose();
       postFx.dispose();
       reflectionProbe.dispose();
       venueNight?.dispose();
