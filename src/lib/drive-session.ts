@@ -126,6 +126,7 @@ import { shapeStick } from "@/lib/input/stick-shape";
 import { combineStickAndGyro, gyroSteerValue } from "@/lib/input/gyro-steer";
 import { gyroSource } from "@/lib/input/gyro-source";
 import { advanceAsphaltRain, setAsphaltStandingWater, setAsphaltWetness, setWetRoadProbe } from "@/lib/render/asphalt-sheen";
+import { TrackStateMap } from "@/lib/render/track-state-map";
 import { setTracksideWetness } from "@/lib/render/trackside-wet";
 import {
   isRainCompound,
@@ -1830,6 +1831,12 @@ export class DriveSession {
     const builtCircuit = buildCircuitScene(track);
     scene.add(builtCircuit.sceneGroup);
     /**
+     * What the cars do to the road (skid marks, laid rubber, dirt, marbles, the drying line), drawn into a map the asphalt
+     * reads, on both renderers; its size follows the preset (applyGraphics), off on Low and phones and with `?bare`
+     */
+    const trackState = new TrackStateMap(track);
+    if (profiling) (window as unknown as { __lcTrackState?: unknown }).__lcTrackState = trackState;
+    /**
      * The racing line is a driving aid: never drawn behind the title menu, the setup screens or Settings over them
      * (paused and in a replay the car is still being driven). Behind the opaque loading screen nothing is drawn, and it
      * stays on there so the shader warm-up compiles it (three's compile skips hidden meshes). The player's setting is
@@ -2159,6 +2166,8 @@ export class DriveSession {
       const drawn = renderQuality(g.quality);
       venueNight?.setQuality(drawn);
       visualFx.setGraphicsQuality(drawn);
+      trackState.setQuality(touchGraphics || bareRequested() || g.quality === "low" ? "off" : g.quality === "ultra" ? "ultra" : "high");
+      visualFx.pavedMarksOnMap = trackState.enabled;
       rainFx.setQuality(g.quality, plan.renderScale);
       headlightCones.setQuality(drawn);
       // Phones keep Low's drop count and water map whatever the preset
@@ -5097,6 +5106,8 @@ export class DriveSession {
           drawnPeers,
           driving
         );
+        // The same wheels' marks on the road itself, and every other car's (not while replaying: they were laid live)
+        trackState.update(drawDtS, driving ? physics : null, drawnPeers, !replaying && !frozen && !podium.playing);
 
         floorSparks.update(drawDtS, driving && rigModel(carRigCar).floorSparks ? physics : null);
 
@@ -5269,7 +5280,9 @@ export class DriveSession {
 
         builtCircuit.updateEnvironment(nowMs * 0.001);
         // (a race in the worker lays its rubber there)
-        builtCircuit.setGrooveRubber(aiFieldOf(raceNow())?.worker?.rubber ?? getTrackEnv().trackEvolution.meanRacingLineRubber());
+        const roadRubber = aiFieldOf(raceNow())?.worker?.rubber ?? getTrackEnv().trackEvolution.meanRacingLineRubber();
+        builtCircuit.setGrooveRubber(roadRubber);
+        trackState.setRubber(roadRubber);
       }
       const replayAud = replayAudioState({
         replaying,
@@ -5704,6 +5717,7 @@ export class DriveSession {
             for (let i = 0; i < drawnPeers.length; i++) farCascade.noteMover(drawnPeers[i].position);
             farCascade.arm(camera, !screensNow);
           }
+          trackState.render(renderer, drawDtS);
           postFx.render(drawDtS);
           virtualMirror.draw(screensNow ? screensNow.rects[1] : undefined);
           startupMonitor?.end("render");
@@ -5860,6 +5874,7 @@ export class DriveSession {
       visualFx.disposeHeadlights();
       visualFx.disposeFxPool();
       visualFx.spray.dispose();
+      trackState.dispose();
       headlightCones.dispose();
       unsubscribeCarSkins();
       postFx.dispose();

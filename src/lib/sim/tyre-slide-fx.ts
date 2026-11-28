@@ -64,3 +64,30 @@ export function tyreSmokeLevel(fzN: number, combinedSlipNorm: number, slideSpeed
 export function tyreMarkLevel(fzN: number, combinedSlipNorm: number, slideSpeedMs: number, lockShare: number): number {
   return smoothstep(MARK_HEAT_START_KW, MARK_HEAT_FULL_KW, tyreSlideHeatKw(fzN, combinedSlipNorm, slideSpeedMs, lockShare));
 }
+
+/** What a wheel stands on, as a number for packed frames: asphalt 0, kerb 1, run-off 2, grass 3; -1 off the ground */
+export function wheelSurfaceCode(surfaceType: string, fzN: number): number {
+  if (!(fzN > MIN_LOAD_N)) return -1;
+  return surfaceType === "kerb" ? 1 : surfaceType === "runoff" ? 2 : surfaceType === "grass" ? 3 : 0;
+}
+
+/** A wheel's state as the skid marks and the track's state map read it */
+export interface MarkWheel {
+  readonly fzN: number;
+  readonly combinedSlipNorm: number;
+  readonly slideSpeedMs: number;
+  readonly lockShare: number;
+  readonly surfaceType: string;
+}
+
+/** Fills `out` with each wheel's skid-mark level and surface code (visual only: reads the wheels, changes nothing) */
+export function fillWheelFx(
+  wheels: readonly MarkWheel[],
+  out: { mark: [number, number, number, number]; surface: [number, number, number, number] }
+): void {
+  for (let i = 0; i < 4; i++) {
+    const w = wheels[i];
+    out.mark[i] = w ? tyreMarkLevel(w.fzN, w.combinedSlipNorm, w.slideSpeedMs, w.lockShare) : 0;
+    out.surface[i] = w ? wheelSurfaceCode(w.surfaceType, w.fzN) : -1;
+  }
+}
