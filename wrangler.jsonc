@@ -63,7 +63,7 @@
     "ONLINE_ACCOUNTS": "on",
     // Online race control in the open races (cloudflare/api/race.ts): "log" judges and logs incidents for review in
     // /admin and applies nothing; "enforce" applies its penalties, ghosts, pit trips and removals; "off" runs none.
-    // SAFETY_GHOSTS "on" races a driver under the safety rating's ghost line as a ghost
+    // SAFETY_GHOSTS "on" (with STEWARD_MODE "enforce") races a driver under the safety rating's ghost line as a ghost
     "STEWARD_MODE": "log",
     "SAFETY_GHOSTS": "off",
     "ANALYTICS_ACCOUNT_ID": "e8e4c67fe1996448b0e6ab6238f31867",

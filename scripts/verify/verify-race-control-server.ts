@@ -50,6 +50,7 @@ const states = (ws: FakeSocket) => ws.sent.filter((m) => typeof m.peerId === 'st
 
 interface Setup {
   server: RaceServer;
+  state: ReturnType<typeof fakeState>;
   db: D1Database;
   al: FakeSocket;
   bea: FakeSocket;
@@ -86,7 +87,7 @@ async function setup(env: Record<string, string>, ratings: Record<string, number
   await server.webSocketMessage(bea, JSON.stringify({ ctl: { type: 'ping', t0: 1 }, from: 'peer_bea' }));
   await server.alarm();
   const start = startOf(al)!;
-  return { server, db, al, bea, start, lightsOut: start.lightsStartHostMs + 5000 + start.holdMs, setNow: (ms) => (nowMs = ms), now: () => nowMs };
+  return { server, state, db, al, bea, start, lightsOut: start.lightsStartHostMs + 5000 + start.holdMs, setNow: (ms) => (nowMs = ms), now: () => nowMs };
 }
 
 /** A car's binary state at race clock `t`, stamped on its own clock (`clockMs` ahead) */
@@ -246,23 +247,39 @@ async function main() {
     check('off: no race control, nothing logged, no rating shown', n?.n === 0 && stewardCalls(s.bea).length === 0 && lobbyOf(s.bea)?.players.every((p) => p.sr === undefined) === true);
   }
   {
-    const s = await setup({ SAFETY_GHOSTS: 'on' }, { [KEY_AL]: 12, [KEY_BEA]: 40 });
+    const s = await setup({ SAFETY_GHOSTS: 'on', STEWARD_MODE: 'enforce' }, { [KEY_AL]: 12, [KEY_BEA]: 40 });
     check('ghost line on: a driver rated under 20 races as a ghost, the others don’t', s.start.ghostedPeers?.join() === 'peer_al', String(s.start.ghostedPeers));
     const s2 = await setup({}, { [KEY_AL]: 12 });
     check('ghost line off (the default): nobody is ghosted', s2.start.ghostedPeers === undefined);
+    const s3 = await setup({ SAFETY_GHOSTS: 'on' }, { [KEY_AL]: 12 });
+    check('ghost line on while race control only logs: nobody is ghosted', s3.start.ghostedPeers === undefined);
   }
   {
-    // A driver the owner barred (driver_bans) is turned away once its key is known
+    // Race control's counts reach storage while the race runs, calls or none, so an evicted object keeps them
+    const s = await setup({ STEWARD_MODE: 'enforce' });
+    await race(s, s.lightsOut + 1000, s.lightsOut + 25_000, []);
+    const snap = s.state.store.get('steward') as { cars: Record<string, { km: number }> } | undefined;
+    check('race control’s counts are kept every few seconds with no call to send', (snap?.cars.peer_bea?.km ?? 0) > 0.4, JSON.stringify(snap?.cars.peer_bea));
+  }
+  {
+    // A driver the owner barred (driver_bans) is turned away: by its key once known, by its name without one
     const state = fakeState();
     const db = fakeD1(SCHEMA);
     await db.prepare("INSERT INTO driver_bans (name_key, key_hash, reason, banned_at) VALUES ('al', ?, 'wrecking', 1)").bind(await sha256Hex(KEY_AL)).run();
     const nowMs = slot.startsMs - 10 * 60_000;
     const server = new RaceServer(state, { BOARD_DB: db } as unknown as Env, () => nowMs);
+    const hello = (ws: FakeSocket, peer: string, name: string) =>
+      server.webSocketMessage(ws, JSON.stringify({ ctl: { type: 'hello', name, code: name.slice(0, 3).toUpperCase(), color: '#00FF00', vehicle: rules.race.vehicle }, from: peer }));
     const ws = new FakeSocket();
     await server.connect(ws, 'peer_al', token('a'), slot, V);
-    await server.webSocketMessage(ws, JSON.stringify({ ctl: { type: 'hello', name: 'Al', code: 'AL', color: '#00FF00', vehicle: rules.race.vehicle }, from: 'peer_al' }));
+    await hello(ws, 'peer_al', 'Alfred');
+    check('a new name on a barred key is let in until the key is shown', !ws.sent.some((m) => m.t === 'banned') && ws.closed === null);
     await server.webSocketMessage(ws, JSON.stringify({ ctl: { type: 'identify', driverKey: KEY_AL }, from: 'peer_al' }));
     check('a barred driver key is turned away from the open race', ws.sent.some((m) => m.t === 'banned') && ws.closed !== null);
+    const ws2 = new FakeSocket();
+    await server.connect(ws2, 'peer_al2', token('c'), slot, V);
+    await hello(ws2, 'peer_al2', 'AL');
+    check('a barred name is turned away though its car never shows a key', ws2.sent.some((m) => m.t === 'banned') && ws2.closed !== null);
   }
   console.error = quiet;
 

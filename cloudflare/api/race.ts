@@ -9,7 +9,7 @@
  *   server -> client  { t: "welcome", now, startsMs, index }, then { ctl: lobby | start | pong | result, from: "race_server" },
  *                     the other cars' state packets, and their pings and pongs (each car measures its delay to each other)
  *                     { t: "closed" | "full" | "started" | "taken" | "bad" | "update" } when it won't take the socket,
- *                     { t: "banned" } when the car's driver key (or its player account) is barred (driver_bans)
+ *                     { t: "banned" } when the car's name, driver key or player account is barred (driver_bans)
  *                     ("update": the game is another version than this server's, PROTOCOL_VERSION, which it says in `v`)
  * Only the server ever sends a lobby, a start or a result. A socket speaks for one car: the id it connected with.
  *
@@ -23,7 +23,8 @@
  * taken out off everyone's road). STEWARD_MODE says what it may do: "log" (the default) judges and logs every
  * incident to D1 for the owner's review (/admin) and applies nothing; "enforce" applies its calls; "off" runs none.
  * The safety rating (src/lib/net/safety-rating.ts) is counted at the final result, once per race and driver, for the
- * drivers who proved their key (`identify`); with SAFETY_GHOSTS "on", a driver under the ghost line races as a ghost.
+ * drivers who proved their key (`identify`); with SAFETY_GHOSTS "on" and race control enforcing, a driver under the
+ * ghost line races as a ghost.
  *
  * Sockets come through the Worker (GET /api/races/next, or /api/races/<n> to get back into a race under way), which
  * works out the slot from its own clock and passes it on in the query; nobody reaches this object directly.
@@ -67,6 +68,8 @@ const MAX_CONTROL_PER_S = 40;
 const GONE_AFTER_MS = 12_000;
 /** Race control's incidents stay in the log this long (ms) */
 const INCIDENT_LOG_MS = 60 * 86_400_000;
+/** Race control's counts go to storage at least this often while the race runs (ms) */
+const STEWARD_SAVE_MS = 10_000;
 /** The room closes this long after the lights: a lap is never more than a few minutes, plus time to read the results */
 const roomLifeMs = (laps: number) => (laps * 4 + 10) * 60_000;
 /**
@@ -155,6 +158,8 @@ export class RaceServer {
   private dist = new Map<string, number>();
   /** Race control once the race is on (its calls and counts also in storage; the cars' states in memory only) */
   private steward: RaceSteward | null | undefined;
+  /** When race control's counts were last kept in storage (race clock ms) */
+  private stewardSavedMs = -Infinity;
 
   constructor(
     private readonly state: DurableObjectState,
@@ -411,6 +416,12 @@ export class RaceServer {
           // The lobby, the Races card's look at who is waiting and the stored result all show this name: one the
           // boards would refuse races as "Driver"
           const name = nameProblem(msg.name) ? "Driver" : msg.name;
+          // A barred name races no open race, its key proven or not (a car need not send its key)
+          if (name !== "Driver" && who.name !== name && (await this.barredName(name))) {
+            send(ws, JSON.stringify({ t: "banned" }));
+            close(ws, 4000, "banned");
+            break;
+          }
           const code = normalizeDriverCode(msg.code, name, who.peer);
           const resolvedVehicle = msg.vehicle ?? rule?.vehicle;
           ws.serializeAttachment({ ...who, name, code, color: msg.color, vehicle: resolvedVehicle, trackId: msg.trackId, vehicleMismatch: false } satisfies Entrant);
@@ -531,6 +542,17 @@ export class RaceServer {
     }
   }
 
+  /** The name is barred (driver_bans); false without the table */
+  private async barredName(name: string): Promise<boolean> {
+    const db: D1Database | undefined = this.env.BOARD_DB;
+    if (!db) return false;
+    try {
+      return (await db.prepare("SELECT 1 AS x FROM driver_bans WHERE name_key = ? LIMIT 1").bind(driverNameKey(name)).first()) !== null;
+    } catch {
+      return false;
+    }
+  }
+
   /** Race control's mode (STEWARD_MODE): null when it is off */
   private stewardConfig(): StewardConfig | null {
     const mode = this.env.STEWARD_MODE ?? "log";
@@ -559,9 +581,14 @@ export class RaceServer {
   private async runSteward(steward: RaceSteward, nowMs: number, flush = false): Promise<void> {
     const calls = flush ? steward.flush() : steward.tick(nowMs);
     const incidents = steward.drainIncidents();
+    // The counts (distance driven, close racing, points) change every second without a call: they go to storage every
+    // STEWARD_SAVE_MS too, so an object that is evicted mid-race loses seconds of them, not the race's
+    if (flush || calls.length > 0 || incidents.length > 0 || nowMs - this.stewardSavedMs >= STEWARD_SAVE_MS) {
+      await this.state.storage.put("steward", steward.snapshot());
+      this.stewardSavedMs = nowMs;
+    }
     if (calls.length === 0 && incidents.length === 0) return;
     for (const call of calls) this.broadcast(JSON.stringify({ ctl: { type: "steward", id: steward.raceId, call }, from: RACE_SERVER_ID }));
-    await this.state.storage.put("steward", steward.snapshot());
     const book = await this.getBook();
     if (book && !book.final) {
       let changed = false;
@@ -859,12 +886,13 @@ export class RaceServer {
       vehicle: rules.race.vehicle,
     };
     // A driver under the safety rating's ghost line races as a ghost (behind its switch)
-    if (this.env.SAFETY_GHOSTS === "on") {
+    if (this.env.SAFETY_GHOSTS === "on" && this.env.STEWARD_MODE === "enforce") {
       const ghosts = entrants.filter((e) => e.sr !== undefined && e.sr < SR_GHOST_LINE).map((e) => e.peer);
       if (ghosts.length > 0) race.ghostedPeers = ghosts;
     }
     this.race = race;
     this.steward = undefined;
+    this.stewardSavedMs = -Infinity;
     await this.state.storage.put("race", race);
     await this.state.storage.put("tokens", Object.fromEntries(entrants.map((e) => [e.peer, e.token])));
     // The names the grid races under, for the results (a socket opened again later has no attachment of its own).
