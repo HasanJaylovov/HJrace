@@ -542,6 +542,8 @@ export const ONLINE_REPLAY_TAIL_S = 120;
 export interface ReplayRecordGate {
   /** The player drives (not paused, in the menus or in a replay) */
   driving: boolean;
+  /** On track and not in a replay (paused, the seat panel and a lost wheel included) */
+  onTrack: boolean;
   /** The podium shot plays (its cars are posed, not racing) */
   podium: boolean;
   /** The cool-down lap after the player's flag */
@@ -558,15 +560,20 @@ export interface ReplayRecordGate {
 }
 
 /**
- * Every driving frame up to the player's flag. Offline the replay ends there; an online race goes on for the others,
- * so it is recorded on until they are all classified, for at most `ONLINE_REPLAY_TAIL_S`, and not again once a replay
- * has been watched (the cars would jump across the gap).
+ * Offline, every driving frame up to the player's flag (the field waits with a paused player, and the replay ends at
+ * the flag). An online race goes on around the player: every frame on track is recorded, paused or under the podium
+ * shot too (the player's car standing where it waits), so the others never jump across a gap; and after the flag it
+ * is recorded on until they are all classified, for at most `ONLINE_REPLAY_TAIL_S`, and not again once a replay has
+ * been watched (the cars would jump across what went unrecorded while it played).
  */
 export function recordsReplayFrame(gate: ReplayRecordGate): boolean {
-  if (!gate.driving || gate.podium) return false;
-  if (!gate.coolDown) return true;
   const o = gate.online;
-  return o !== undefined && !o.resultsFinal && !o.replayOpened && (o.sinceFlagS ?? 0) < ONLINE_REPLAY_TAIL_S;
+  if (o) {
+    if (!gate.onTrack) return false;
+    return !gate.coolDown || (!o.resultsFinal && !o.replayOpened && (o.sinceFlagS ?? 0) < ONLINE_REPLAY_TAIL_S);
+  }
+  if (!gate.driving || gate.podium) return false;
+  return !gate.coolDown;
 }
 
 /** True when the player is in any multiplayer room/lobby or sharing the circuit with remote peers */

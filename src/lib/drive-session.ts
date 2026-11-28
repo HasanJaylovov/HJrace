@@ -4705,12 +4705,13 @@ export class DriveSession {
         }
       }
 
-      // Instant / full-race replay: record the field while driving (never during the podium shot; after the player's
-      // flag only in an online race, for the others' finishes: recordsReplayFrame), and reconstruct full vehicle
-      // telemetry, wheel spin, velocities, and focused-car targeting during playback
+      // Instant / full-race replay: record the field while driving (offline never during the podium shot nor after the
+      // player's flag; an online race through pauses and on after the flag for the others' finishes: recordsReplayFrame),
+      // and reconstruct full vehicle telemetry, wheel spin, velocities, and focused-car targeting during playback
       if (mpRace && coolDown.active && replayFlagClockS === null) replayFlagClockS = replayClockS;
       const recordReplay = recordsReplayFrame({
         driving,
+        onTrack: !inMenu && !replaying,
         podium: podium.playing,
         coolDown: coolDown.active,
         online: mpRace

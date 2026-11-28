@@ -233,7 +233,7 @@ console.log('1. The other players, recorded as drawn, played back');
     assert.ok(wraps <= 2);
   });
 
-  check('the replayed cars are where the real ones were (the netcode drew them within a metre)', () => {
+  check('the replayed cars are where the real ones were (within 3 m, p95: the netcode draws them close, the replay interpolates at 20 Hz)', () => {
     const errs: number[] = [];
     for (let t = 6; t < 38; t += 0.5) {
       const truth = host.traj.sample(t, newSample());
@@ -279,7 +279,7 @@ console.log('1. The other players, recorded as drawn, played back');
     const endBefore = buffer.endS;
     const liveBefore = liveHost.clone();
     // The replay plays: the session stops recording (no `driving`), the network keeps on
-    assert.equal(recordsReplayFrame({ driving: false, podium: false, coolDown: true, online: { sinceFlagS: 3, resultsFinal: false, replayOpened: true } }), false);
+    assert.equal(recordsReplayFrame({ driving: false, onTrack: false, podium: false, coolDown: true, online: { sinceFlagS: 3, resultsFinal: false, replayOpened: true } }), false);
     net.run(watchEndMs);
     assert.ok(liveHost.distanceTo(liveBefore) > 50, 'the live car did not move on');
     assert.equal(JSON.stringify(buffer.frameAt(tS)), before);
@@ -316,21 +316,33 @@ console.log('2. When the replay opens, and what is recorded');
     replayOpened: false,
     ...o,
   });
-  check('racing: every driving frame, never paused / in a replay / under the podium shot', () => {
-    assert.equal(recordsReplayFrame({ driving: true, podium: false, coolDown: false }), true);
-    assert.equal(recordsReplayFrame({ driving: true, podium: false, coolDown: false, online: online({}) }), true);
-    assert.equal(recordsReplayFrame({ driving: false, podium: false, coolDown: false, online: online({}) }), false);
-    assert.equal(recordsReplayFrame({ driving: true, podium: true, coolDown: false }), false);
+  const live = { driving: true, onTrack: true, podium: false, coolDown: false };
+  const paused = { ...live, driving: false };
+  const inReplay = { ...live, driving: false, onTrack: false };
+  check('offline: every driving frame, never paused / in a replay / under the podium shot (the field waits too)', () => {
+    assert.equal(recordsReplayFrame(live), true);
+    assert.equal(recordsReplayFrame(paused), false);
+    assert.equal(recordsReplayFrame(inReplay), false);
+    assert.equal(recordsReplayFrame({ ...live, podium: true }), false);
+  });
+  check('online: paused, in the seat panel or under the podium shot too (the others drive on), never in a replay', () => {
+    assert.equal(recordsReplayFrame({ ...live, online: online({}) }), true);
+    assert.equal(recordsReplayFrame({ ...paused, online: online({}) }), true);
+    assert.equal(recordsReplayFrame({ ...live, podium: true, online: online({}) }), true);
+    assert.equal(recordsReplayFrame({ ...inReplay, online: online({}) }), false);
+    assert.equal(recordsReplayFrame({ ...live, onTrack: false, driving: false, online: online({}) }), false);
   });
   check('after the flag: offline the replay ends there', () => {
-    assert.equal(recordsReplayFrame({ driving: true, podium: false, coolDown: true }), false);
+    assert.equal(recordsReplayFrame({ ...live, coolDown: true }), false);
   });
   check('after the flag online: on for the others until all are classified, at most the tail, not after a replay', () => {
-    assert.equal(recordsReplayFrame({ driving: true, podium: false, coolDown: true, online: online({ sinceFlagS: 0 }) }), true);
-    assert.equal(recordsReplayFrame({ driving: true, podium: false, coolDown: true, online: online({ sinceFlagS: ONLINE_REPLAY_TAIL_S - 1 }) }), true);
-    assert.equal(recordsReplayFrame({ driving: true, podium: false, coolDown: true, online: online({ sinceFlagS: ONLINE_REPLAY_TAIL_S }) }), false);
-    assert.equal(recordsReplayFrame({ driving: true, podium: false, coolDown: true, online: online({ sinceFlagS: 5, resultsFinal: true }) }), false);
-    assert.equal(recordsReplayFrame({ driving: true, podium: false, coolDown: true, online: online({ sinceFlagS: 5, replayOpened: true }) }), false);
+    const flag = { ...live, coolDown: true };
+    assert.equal(recordsReplayFrame({ ...flag, online: online({ sinceFlagS: 0 }) }), true);
+    assert.equal(recordsReplayFrame({ ...flag, driving: false, online: online({ sinceFlagS: 3 }) }), true);
+    assert.equal(recordsReplayFrame({ ...flag, online: online({ sinceFlagS: ONLINE_REPLAY_TAIL_S - 1 }) }), true);
+    assert.equal(recordsReplayFrame({ ...flag, online: online({ sinceFlagS: ONLINE_REPLAY_TAIL_S }) }), false);
+    assert.equal(recordsReplayFrame({ ...flag, online: online({ sinceFlagS: 5, resultsFinal: true }) }), false);
+    assert.equal(recordsReplayFrame({ ...flag, online: online({ sinceFlagS: 5, replayOpened: true }) }), false);
   });
 }
 
