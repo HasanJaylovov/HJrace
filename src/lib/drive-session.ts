@@ -99,9 +99,11 @@ import { GhostPlayer, LapRecorder } from "@/lib/sim/lap-recorder";
 import {
   applyReplayCarTelemetry,
   canFlashback,
+  canOpenReplay,
   isInOnlineRoom,
   poseFromReplayCar,
   replayAudioState,
+  recordsReplayFrame,
   ReplayBuffer,
   sanitizeReplayTelemetry,
   type ReplayLapMarker,
@@ -2807,6 +2809,9 @@ export class DriveSession {
     // Instant / full-race replay: session clock while driving, live pose saved while replaying, and camera target adapter
     let replayClockS = 0;
     let lastReplayPushS = -1;
+    /** An online race: the replay clock at the player's flag (null before it), and whether a replay has been opened since */
+    let replayFlagClockS: number | null = null;
+    let replayOpenedOnline = false;
     /** A remote player's last estimated gear, so the recorded gear holds at a steady speed (their packets carry none) */
     const replayEstGear = new Map<string, number>();
     const replaySaved = { pos: new THREE.Vector3(), quat: new THREE.Quaternion() };
@@ -2937,15 +2942,21 @@ export class DriveSession {
     const openReplay = (opts: { fromStart?: boolean; play?: boolean } = {}): boolean => {
       if (disposed) return false;
       const rp = replay;
-      // Not in a multiplayer race or active online room (where replayed poses would broadcast to peers)
+      // Not in an online room's practice, nor in an online race until it is over for the player (canOpenReplay); in an
+      // online race the others go on seeing the car parked where it was left (the frame's state sent to them)
+      const race = raceNow();
       if (
-        raceNow().kind === "mp" ||
-        isInOnlineRoom(multiplayerSync.status, peersOnTrack) ||
-        rp.buffer.durationS < 1 ||
-        appPhaseNow !== "driving"
+        !canOpenReplay({
+          raceKind: race.kind,
+          inOnlineRoom: isInOnlineRoom(multiplayerSync.status, peersOnTrack),
+          classified: race.kind === "mp" && physics.telemetry.runId === runId && physics.telemetry.race?.results !== undefined,
+          recordedS: rp.buffer.durationS,
+          onTrack: appPhaseNow === "driving",
+        })
       ) {
         return false;
       }
+      if (race.kind === "mp") replayOpenedOnline = true;
       if (!rp.active) {
         replaySaved.pos.copy(physics.worldPosition);
         replaySaved.quat.copy(physics.worldQuaternion);
@@ -3063,6 +3074,8 @@ export class DriveSession {
       replay.buffer.clear();
       replayNames.clear();
       replayEstGear.clear();
+      replayFlagClockS = null;
+      replayOpenedOnline = false;
       if (this.snapshot.replayAvailable) this.publish({ replayAvailable: false });
       onRunReset(reason);
       if (reason === "race") localContactSafety.clearSpawnProtection();
@@ -4692,9 +4705,23 @@ export class DriveSession {
         }
       }
 
-      // Instant / full-race replay: record the field while driving (never during post-race cool-down or podium),
-      // and reconstruct full vehicle telemetry, wheel spin, velocities, and focused-car targeting during playback
-      if (driving && !coolDown.active && !podium.playing) {
+      // Instant / full-race replay: record the field while driving (never during the podium shot; after the player's
+      // flag only in an online race, for the others' finishes: recordsReplayFrame), and reconstruct full vehicle
+      // telemetry, wheel spin, velocities, and focused-car targeting during playback
+      if (mpRace && coolDown.active && replayFlagClockS === null) replayFlagClockS = replayClockS;
+      const recordReplay = recordsReplayFrame({
+        driving,
+        podium: podium.playing,
+        coolDown: coolDown.active,
+        online: mpRace
+          ? {
+              sinceFlagS: replayFlagClockS === null ? null : replayClockS - replayFlagClockS,
+              resultsFinal: physics.telemetry.race?.resultsFinal === true,
+              replayOpened: replayOpenedOnline,
+            }
+          : undefined,
+      });
+      if (recordReplay) {
         replayClockS += dtSeconds;
         if (replayClockS - lastReplayPushS >= 1 / REPLAY_HZ) {
           lastReplayPushS = replayClockS;
