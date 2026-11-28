@@ -4,9 +4,11 @@
  * its node patches (node-patches.ts) or adds what the session builds on WebGPU to the kit below.
  */
 import type * as THREE from "three";
-import type { NodeSkyKit, PostLook } from "../golden-hour-environment";
+import type { NodePhysicalSky, NodeSkyKit, NodeSkyLook, PostLook } from "../golden-hour-environment";
 import { createWebGPUPostFx, type WebGPUPostFx } from "./post";
 import { nodeSky } from "./sky";
+// The physical sky: the vendored atmosphere and volumetric clouds (./clouds)
+import { createWebGPUPhysicalSky } from "./physical-sky";
 // Registers the reflecting mirror glass's node patch, and builds the HUD mirror's composite
 import { virtualMirror } from "./mirrors";
 import type { VirtualMirrorGpu } from "../virtual-mirror";
@@ -47,6 +49,11 @@ export interface WebGPUKit {
   inspectorRequested(): boolean;
   /** Opens three's Inspector (its own lazily loaded chunk) */
   openInspector(renderer: THREE.WebGLRenderer): Promise<void>;
+  /**
+   * The physical sky and its volumetric clouds (physical-sky.ts' twin, createGoldenHourEnvironment's `nodePhysicalSky`);
+   * null on three's WebGL2 backend
+   */
+  createPhysicalSky(renderer: THREE.WebGLRenderer, onReady: () => void, look: NodeSkyLook, touch: boolean): NodePhysicalSky | null;
 }
 
 export function loadWebGPUKit(): WebGPUKit {
@@ -60,5 +67,6 @@ export function loadWebGPUKit(): WebGPUKit {
     createGpuTimer,
     inspectorRequested: () => inspectorRequested(),
     openInspector,
+    createPhysicalSky: createWebGPUPhysicalSky,
   };
 }

@@ -1646,10 +1646,12 @@ export class DriveSession {
     // dome on every preset, and so does a gentle start. It is built once the loading's warm-up is done (settleWarmup),
     // so its precompute never shares the GPU with the circuit's uploads
     const env = createGoldenHourEnvironment(renderer, scene, {
-      physicalSky: !bare && !gentle && new URLSearchParams(window.location.search).get("sky") !== "classic",
+      // On WebGPU too (its twin from the kit), but not with `?bare`
+      physicalSky: (!bare || webgpuKit !== null) && !gentle && new URLSearchParams(window.location.search).get("sky") !== "classic",
       deferPhysicalSky: true,
       bare: bare && !webgpuKit,
       nodeSky: webgpuKit?.nodeSky,
+      nodePhysicalSky: webgpuKit ? (r, onReady, look) => webgpuKit.createPhysicalSky(r, onReady, look, mobileClassGpu()) : undefined,
     });
     // Rain streaks around the camera (one GPU-animated draw, hidden in the dry)
     // On WebGPU the raw-GLSL effects take the kit's node twins (`?bare` too: a ShaderMaterial cannot draw there)

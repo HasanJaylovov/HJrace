@@ -54,7 +54,7 @@ type V3 = THREE.Node<"vec3">;
 const v3 = (c: readonly number[]) => vec3(c[0], c[1], c[2]);
 
 /** The night sky's glow and stars added to `out` (night-sky.ts nightSkyGlsl, the same maths) */
-function addNightSky(look: NodeSkyLook, out: V3, dir: V3, night: F, stars: F, pixelAngle: F): void {
+export function addNightSky(look: NodeSkyLook, out: V3, dir: V3, night: F, stars: F, pixelAngle: F): void {
   const h = dir.y;
   out.addAssign(mix(v3(look.nightHorizon), v3(look.nightZenith), smoothstep(-0.04, 0.55, h)).mul(night));
   If(stars.greaterThan(0.002).and(h.greaterThan(0.03)), () => {
