@@ -4,6 +4,7 @@ import { anyCarById, type CarClassId, type CarId } from "@/lib/cars/car-registry
 import type { GraphicsQuality } from "@/lib/settings/player-settings";
 import { SKY_COVER_SPECS, type SessionConditions } from "@/lib/sim/weather";
 import { carFxSlotsOf, type CarFxFlares } from "./car-fx-slots";
+import { markPerCarCopy } from "./car-pool-source";
 
 export type HeadlightMode = "auto" | "on" | "off";
 export type HeadlightSpotCount = 0 | 1 | 2;
@@ -770,6 +771,7 @@ export class CarHeadlights {
       let clone = map.get(m);
       if (!clone) {
         clone = m.clone();
+        markPerCarCopy(clone, m, "emissive");
         clone.userData = { ...m.userData, __headlightClone: true };
         const hasOwnEmissiveMap = Boolean(m.emissiveMap);
         // Reuse the diffuse map as an emissive mask once at clone time when the material has no emissiveMap and starts

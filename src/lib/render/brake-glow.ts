@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { carryNodePatches } from "./node-patches";
+import { markPerCarCopy } from "./car-pool-source";
 
 /**
  * Brake discs that glow by their temperature, on every car that has a disc to glow.
@@ -79,6 +80,7 @@ export function installBrakeGlow(
       let copy = copies.get(src);
       if (!copy) {
         copy = cloneWithHooks(src);
+        markPerCarCopy(copy, src, "emissive");
         copy.emissive = new THREE.Color(BRAKE_GLOW_COLOR);
         copy.emissiveMap = null;
         copy.emissiveIntensity = 0;
