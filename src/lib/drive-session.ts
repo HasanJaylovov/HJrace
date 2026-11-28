@@ -129,7 +129,8 @@ import { HELD_KEYS, heldActionsOf, isHeldKeyAction, PhysicalKeys, type HeldKeyAc
 import { shapeStick } from "@/lib/input/stick-shape";
 import { combineStickAndGyro, gyroSteerValue } from "@/lib/input/gyro-steer";
 import { gyroSource } from "@/lib/input/gyro-source";
-import { advanceAsphaltRain, setAsphaltStandingWater, setAsphaltWetness, setWetRoadProbe } from "@/lib/render/asphalt-sheen";
+import { advanceAsphaltRain, createRacingLineMask, setAsphaltStandingWater, setAsphaltWetness, setWetRoadProbe, standingWaterLevel } from "@/lib/render/asphalt-sheen";
+import { PuddleWakes } from "@/lib/render/wet-wakes";
 import { TrackStateMap } from "@/lib/render/track-state-map";
 import { setSurfaceDetailQuality, surfaceQuality } from "@/lib/render/surface-detail";
 import { setTracksideWetness } from "@/lib/render/trackside-wet";
@@ -1862,6 +1863,9 @@ export class DriveSession {
      * reads, on both renderers; its size follows the preset (applyGraphics), off on Low and phones and with `?bare`
      */
     const trackState = new TrackStateMap(track);
+    // Ultra's puddle wakes and splashes: where the road's look stands water (the asphalt's mask and water level)
+    let puddleLevelNow = 0;
+    const puddleWakes = new PuddleWakes(createRacingLineMask(track), () => puddleLevelNow);
     if (profiling) (window as unknown as { __lcTrackState?: unknown }).__lcTrackState = trackState;
     /**
      * The racing line is a driving aid: never drawn behind the title menu, the setup screens or Settings over them
@@ -2238,6 +2242,8 @@ export class DriveSession {
       visualFx.pavedMarksOnMap = trackState.enabled;
       // Ultra's moving water in the harbour, ponds and pools (WebGPU)
       setCircuitWater(webgpuKit !== null && plan.water === true);
+      puddleWakes.enabled = webgpuKit !== null && plan.wakes === true;
+      visualFx.spray.puddles = puddleWakes.enabled ? puddleWakes : null;
       // Scanned surface detail: none on Low, parallax on Ultra while the governor keeps it at High
       setSurfaceDetailQuality(plan.quality === "high" && g.quality === "ultra" ? "ultra" : plan.quality, onWebGPU);
       rainFx.setQuality(g.quality, plan.renderScale);
@@ -5543,6 +5549,7 @@ export class DriveSession {
         setAsphaltWetness(wetnessFromWater(wx.waterMm), wetnessFromWater(wx.lineWaterMm), wx.rainIntensity);
         setTracksideWetness(wetnessFromWater(wx.waterMm));
         setAsphaltStandingWater(wx.waterMm, wx.lineWaterMm);
+        puddleLevelNow = standingWaterLevel(wx.waterMm);
         // The water under the player's own wheels, not the lap's mean line water
         // (in a race the worker runs, its road under the car)
         const workerRace = aiFieldOf(raceNow())?.worker;
@@ -5573,6 +5580,7 @@ export class DriveSession {
       // The drawing itself (a frame the cap skips draws nothing)
       if (draw) {
         advanceAsphaltRain(drawDtS);
+        puddleWakes.advance(drawDtS);
         camera.getWorldPosition(rainCamPos);
         if (drawDtS > 0) rainCamVel.subVectors(rainCamPos, rainCamPrev).divideScalar(drawDtS).clampLength(0, 110);
         rainCamPrev.copy(rainCamPos);
@@ -5580,6 +5588,8 @@ export class DriveSession {
         const workerRace = aiFieldOf(raceNow())?.worker;
         const sprayWake = workerRace ? workerRace.playerSpray : (trackEnv.weatherSampleFor(physics)?.sprayIntensity ?? 0);
         const skyLight = THREE.MathUtils.clamp((skyConditions.elevationDeg + 3) / 17, 0, 1) * (1 - 0.4 * wx.cloudCover);
+        // Ultra's rain splashing on the ground, lit by the sky
+        postFx.setRain?.(wx.rainIntensity, skyLight * scene.environmentIntensity);
         const headlights = resolveHeadlightStates(headlightMode, skyConditions.elevationDeg, wx.rainIntensity);
         // Onboard views (cockpit, dash, nose, shoulder, T-cam) sit on/behind the nose; hide the player's own front flares
         const playerBrakingNow = (replaying ? replayPlayerTelemetry.brake : physics.telemetry.brake) > 0.05;
@@ -5961,6 +5971,7 @@ export class DriveSession {
       visualFx.disposeFxPool();
       visualFx.spray.dispose();
       trackState.dispose();
+      puddleWakes.dispose();
       headlightCones.dispose();
       unsubscribeCarSkins();
       postFx.dispose();

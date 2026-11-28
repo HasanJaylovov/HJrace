@@ -249,7 +249,9 @@ export interface PostFx {
   /** Graphics preset: MSAA samples and bloom on / off (`bloom` decouples touch High bloom from disabled touch MSAA) */
   setQuality(quality: "low" | "medium" | "high", msaa?: boolean, bloom?: boolean): void;
   /** Ultra's extras on the WebGPU chain (TRAA in place of MSAA); absent on WebGL */
-  setUltra?(extras: { traa: boolean; exposure: boolean; lens: boolean; ssr?: boolean }): void;
+  setUltra?(extras: { traa: boolean; exposure: boolean; lens: boolean; ssr?: boolean; splashes?: boolean }): void;
+  /** WebGPU: the rain's intensity (0..1) and the sky's light on it, for Ultra's splashes on the ground */
+  setRain?(intensity: number, light: number): void;
   /** WebGPU: something on screen mirrors the world (a wet road, the circuit's water), for Ultra's wet reflections */
   setReflective?(on: boolean): void;
   /** Whether the main chain's scene is multisampled now, where the chain can say (WebGPU: not while TRAA runs) */
@@ -312,7 +314,7 @@ export function applyGraphicsQuality(renderer: THREE.WebGLRenderer, postFx: Post
   env.sunLight.shadow.mapSize.set(shadowSize, shadowSize);
   env.setLongShadows(Boolean(plan.cascades));
   postFx.setQuality(quality, plan.msaa, plan.bloom);
-  postFx.setUltra?.({ traa: Boolean(plan.traa), exposure: Boolean(plan.exposure), lens: Boolean(plan.lens), ssr: Boolean(plan.ssr) });
+  postFx.setUltra?.({ traa: Boolean(plan.traa), exposure: Boolean(plan.exposure), lens: Boolean(plan.lens), ssr: Boolean(plan.ssr), splashes: Boolean(plan.splashes) });
   // Cut-out edges resolve through the MSAA samples where there are some (TRAA has none)
   setAlphaToCoverage(postFx.multisampled ?? POST_LOOK.postSamples(quality, plan.msaa, mobileClassGpu()) > 0);
   const autoSharp = rcasSharpnessForRatio(pixelRatio / nativeDpr);
