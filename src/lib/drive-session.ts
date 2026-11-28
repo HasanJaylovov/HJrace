@@ -2128,7 +2128,7 @@ export class DriveSession {
       }
       // GPU-bound or CPU-bound (desktops with a GPU timer): the next rung is one that helps that side
       const gpuMs = gpuLayer.recentGpuMs(nowMs);
-      const bound = frameBound(gpuMs, event.budgetMs);
+      const bound = frameBound(gpuMs, event.budgetMs, event.p90Ms);
       rungOrder = orderForBound(g.quality, g.renderScale, event.level - 1, bound, planOpts(g));
       const opts = planOpts(g);
       rememberLevel(g.quality, g.renderScale, event.level, nowMs, opts);

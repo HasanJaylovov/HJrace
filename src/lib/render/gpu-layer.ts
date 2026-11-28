@@ -8,6 +8,10 @@ import type { PreparedRenderer } from "./webgpu-renderer";
  *     post-processing where that is cheap. WebGL reads EXT_disjoint_timer_query_webgl2 (Chrome and Edge on desktop;
  *     not iOS, and Firefox only behind a pref); WebGPU reads three's timestamp queries (the `timestamp-query` feature,
  *     src/lib/render/webgpu/gpu-timing.ts). Results come a few frames late and never block a frame.
+ *     What a timer counts depends on the GPU and driver: on a tile-based GPU (Apple, phones) passes overlap, so their
+ *     summed times run over the frame's (WebGPU on an M4 Max: 9-10 ms at 120 fps), and WebGL over Metal on a Mac
+ *     times a query from submit to finish, frames of latency (30+ ms at 120 fps). Readers treat GPU ms above the
+ *     frame interval as untrusted (adaptive-quality.ts GPU_TIME_TRUSTED_RATIO); on D3D / Vulkan it is the work.
  *   - pacing: `finished()`, the loading's wait for the GPU between pieces of work (a WebGL fence, gpu-pace.ts, or the
  *     WebGPU queue's own signal).
  *   - loss: one listener for a lost WebGL context or a lost WebGPU device.

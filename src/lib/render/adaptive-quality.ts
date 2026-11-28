@@ -205,14 +205,22 @@ export type FrameBound = "gpu" | "cpu" | null;
 export const GPU_BOUND_SHARE = 0.85;
 /** GPU ms at or under this share while the frames run over budget: the GPU waits on the CPU (or the system) */
 export const CPU_BOUND_SHARE = 0.5;
+/**
+ * GPU ms over this multiple of the frame interval is not the GPU's work: a GPU busier than the frames are long would
+ * hold the frame rate down to it. Such a timer counts waiting too: passes a tile-based GPU (Apple, phones) overlaps,
+ * summed, or a driver that times a query from submit to finish (WebGL over Metal on a Mac reads 30 ms at 120 fps)
+ */
+export const GPU_TIME_TRUSTED_RATIO = 1.25;
 
 /**
  * Which side a slow stretch is on, from the GPU's median ms per drawn frame over it (null without a timer). The
  * shares are wide apart on purpose: between them, or with the GPU's passes summed past the frame (WebGPU may overlap
- * them), the reading is left unclear and the ladder keeps its own order.
+ * them), the reading is left unclear and the ladder keeps its own order. `frameMs` (the slow seconds' frame interval,
+ * the 90th percentile): GPU ms well over it is a timer counting more than work (GPU_TIME_TRUSTED_RATIO), left unclear.
  */
-export function frameBound(gpuMs: number | null, budgetMs: number): FrameBound {
+export function frameBound(gpuMs: number | null, budgetMs: number, frameMs?: number): FrameBound {
   if (gpuMs === null || !Number.isFinite(gpuMs) || gpuMs <= 0 || !(budgetMs > 0)) return null;
+  if (frameMs !== undefined && frameMs > 0 && gpuMs > frameMs * GPU_TIME_TRUSTED_RATIO) return null;
   if (gpuMs >= budgetMs * GPU_BOUND_SHARE) return "gpu";
   if (gpuMs <= budgetMs * CPU_BOUND_SHARE) return "cpu";
   return null;

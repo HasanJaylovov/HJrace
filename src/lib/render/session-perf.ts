@@ -1,4 +1,4 @@
-import { percentile } from "./adaptive-quality";
+import { GPU_TIME_TRUSTED_RATIO, percentile } from "./adaptive-quality";
 import { GPU_PASSES, type GpuFrameTime, type GpuLayer, type GpuPass } from "./gpu-layer";
 
 /**
@@ -13,8 +13,10 @@ import { GPU_PASSES, type GpuFrameTime, type GpuLayer, type GpuPass } from "./gp
  * where the browser tells it (Chrome), the drawing size and the step-down level. Where the GPU layer has a timer
  * (gpu-layer.ts: WebGL timer queries on desktop Chrome / Edge, WebGPU timestamp queries), the GPU's own ms per drawn
  * frame (50th / 95th percentile) and its median split into the scene, the shadow maps and the post chain: GPU ms near
- * the frame time is a GPU-bound frame, GPU ms far under it with long frames is the CPU (or the system). Works on both
- * renderers. Kept on `window.__lcPerfReport`.
+ * the frame time is a GPU-bound frame, GPU ms far under it with long frames is the CPU (or the system). A GPU figure
+ * well over the frame interval is marked `*`: that timer counts waiting as well as work (overlapping passes on a
+ * tile-based GPU, or WebGL over Metal timing submit to finish). Works on both renderers. Kept on
+ * `window.__lcPerfReport`.
  */
 
 /** Seconds per line */
@@ -86,6 +88,9 @@ const gpuSplit = (passes: Partial<Record<GpuPass, number>>) =>
     .map((p) => `${p} ${r1(passes[p]!)}`)
     .join(" ");
 
+/** The GPU's median over the frames' own: its timer measures more than the GPU's work */
+const gpuOverFrame = (r: PerfRow) => r.gpu50 !== null && r.p50 > 0 && r.gpu50 > r.p50 * GPU_TIME_TRUSTED_RATIO;
+
 /** The report as plain text: a header, one line per 10 s, the step-down's notes, and the startup report */
 export function formatPerfReport(d: PerfReportData): string {
   const lines = [
@@ -113,12 +118,13 @@ export function formatPerfReport(d: PerfReportData): string {
         (r.heapMb === null ? "-" : `${Math.round(r.heapMb)}MB`).padStart(6),
         r.size.padStart(11),
         String(r.level).padStart(5),
-        (r.gpu50 === null ? "-" : String(r1(r.gpu50))).padStart(6),
+        (r.gpu50 === null ? "-" : `${gpuOverFrame(r) ? "*" : ""}${r1(r.gpu50)}`).padStart(6),
         (r.gpu95 === null ? "-" : String(r1(r.gpu95))).padStart(5),
         r.gpuPasses ? ` ${gpuSplit(r.gpuPasses)}` : "",
       ].join(" ")
     );
   }
+  if (d.rows.some(gpuOverFrame)) lines.push("* GPU ms over the frame time: this GPU timer counts waiting too, not only work");
   if (d.notes.length) {
     lines.push("", "events:");
     for (const n of d.notes) lines.push(`${clock(n.t)}  ${n.text}`);

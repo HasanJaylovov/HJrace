@@ -17,6 +17,7 @@ import {
   frameBound,
   frameBudgetMs,
   GPU_BOUND_SHARE,
+  GPU_TIME_TRUSTED_RATIO,
   ladderFor,
   loweredSummary,
   orderForBound,
@@ -428,6 +429,11 @@ check("Budget: the system's 30 Hz (iOS Low Power Mode) when it holds every page 
   check("GPU at the budget: GPU-bound", frameBound(HZ60 * GPU_BOUND_SHARE, HZ60) === "gpu" && frameBound(30, HZ60) === "gpu");
   check("GPU idle half the frame: CPU-bound", frameBound(HZ60 * CPU_BOUND_SHARE, HZ60) === "cpu" && frameBound(3, HZ60) === "cpu");
   check("In between: unclear", frameBound(HZ60 * 0.7, HZ60) === null);
+  check(
+    "GPU ms well over the frame interval: a timer counting waiting, unclear",
+    frameBound(33, HZ60, 25) === null && frameBound(30, HZ60, 25) === "gpu" && frameBound(3, HZ60, 25) === "cpu",
+    `ratio ${GPU_TIME_TRUSTED_RATIO}`
+  );
   check("A zero or broken reading: unclear", frameBound(0, HZ60) === null && frameBound(Number.NaN, HZ60) === null && frameBound(5, 0) === null);
   check("Under the 30 fps cap the budget is 33.3 ms: 20 ms of GPU is not GPU-bound", frameBound(20, frameBudgetMs(30, HZ60)) === null);
 
