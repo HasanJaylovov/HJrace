@@ -2810,6 +2810,8 @@ export class DriveSession {
     /** A remote player's last estimated gear, so the recorded gear holds at a steady speed (their packets carry none) */
     const replayEstGear = new Map<string, number>();
     const replaySaved = { pos: new THREE.Vector3(), quat: new THREE.Quaternion() };
+    /** What the others are sent while the replay plays: the car parked where it was left */
+    const replayParkedVel = new THREE.Vector3();
     const replayPlayerVel = new THREE.Vector3();
     const replayFocusVel = new THREE.Vector3();
     let replayPlayerS = 0;
@@ -4407,6 +4409,11 @@ export class DriveSession {
       const carVelocityWorld = physics.worldVelocity
         ? carVelWorldScratch.copy(physics.worldVelocity)
         : carVelWorldScratch.set(physics.vyMs, 0, physics.vxMs).applyQuaternion(physics.worldQuaternion);
+      // In a replay `physics.worldPosition` is the replayed car's (only the drawing moves; the physics waits): the
+      // others, and the contact checks, see the car parked where the replay found it, standing still
+      const livePos = replaying ? replaySaved.pos : physics.worldPosition;
+      const liveQuat = replaying ? replaySaved.quat : physics.worldQuaternion;
+      const liveVel = replaying ? replayParkedVel.set(0, 0, 0) : carVelocityWorld;
       // An open race's fair-play rule: this car judges itself a hazard and says so with its state
       const guard = mpRace && mpFrame?.phase === "racing" ? mpRace.guard : null;
       guard?.self.update(dtSeconds, {
@@ -4422,10 +4429,10 @@ export class DriveSession {
       let nearestPeerDistM = Infinity;
       for (const p of latestRemotePeers) {
         if (p.isAiPeer) continue;
-        const d = Math.hypot(p.position.x - physics.worldPosition.x, p.position.z - physics.worldPosition.z);
+        const d = Math.hypot(p.position.x - livePos.x, p.position.z - livePos.z);
         if (d < nearestPeerDistM) nearestPeerDistM = d;
       }
-      const localInPitlane = isInPitlaneAt(physics.worldPosition.x, physics.worldPosition.z, physics.worldPosition.y);
+      const localInPitlane = isInPitlaneAt(livePos.x, livePos.z, livePos.y);
       const localHasInput =
         Math.abs(physics.steerAngleNorm) > 0.05 ||
         physics.telemetry.throttle > 0.05 ||
@@ -4433,7 +4440,8 @@ export class DriveSession {
       const localSafety = localContactSafety.update({
         nowMs,
         dtS: dtSeconds,
-        paused: this.snapshot.paused,
+        // Watching the replay the car is parked on track as when paused: the others pass through it
+        paused: this.snapshot.paused || replaying,
         inMenu,
         inPitlane: localInPitlane,
         speedMs: physics.telemetry.speedKmh / 3.6,
@@ -4461,30 +4469,32 @@ export class DriveSession {
           fl: playerFlashing || undefined,
           vehicle: vehicleNow,
           trackId,
-          pos: [
-            physics.worldPosition.x,
-            physics.worldPosition.y,
-            physics.worldPosition.z,
-          ],
-          quat: [
-            physics.worldQuaternion.x,
-            physics.worldQuaternion.y,
-            physics.worldQuaternion.z,
-            physics.worldQuaternion.w,
-          ],
-          linVel: [carVelocityWorld.x, carVelocityWorld.y, carVelocityWorld.z],
-          angVel: [0, physics.yawRateRadS, 0],
-          steerAngle: steerAngleOf(physics.steerAngleNorm),
-          wheelRPMs: [
-            wheelRpmOf(physics.wheels[0].spinVel),
-            wheelRpmOf(physics.wheels[1].spinVel),
-            wheelRpmOf(physics.wheels[2].spinVel),
-            wheelRpmOf(physics.wheels[3].spinVel),
-          ],
-          throttle: physics.telemetry.throttle,
-          brake: physics.telemetry.brake,
+          pos: [livePos.x, livePos.y, livePos.z],
+          quat: [liveQuat.x, liveQuat.y, liveQuat.z, liveQuat.w],
+          linVel: [liveVel.x, liveVel.y, liveVel.z],
+          ...(replaying
+            ? {
+                angVel: [0, 0, 0] as [number, number, number],
+                steerAngle: 0,
+                wheelRPMs: [0, 0, 0, 0] as [number, number, number, number],
+                throttle: 0,
+                brake: 0,
+                speedKmh: 0,
+              }
+            : {
+                angVel: [0, physics.yawRateRadS, 0] as [number, number, number],
+                steerAngle: steerAngleOf(physics.steerAngleNorm),
+                wheelRPMs: [
+                  wheelRpmOf(physics.wheels[0].spinVel),
+                  wheelRpmOf(physics.wheels[1].spinVel),
+                  wheelRpmOf(physics.wheels[2].spinVel),
+                  wheelRpmOf(physics.wheels[3].spinVel),
+                ] as [number, number, number, number],
+                throttle: physics.telemetry.throttle,
+                brake: physics.telemetry.brake,
+                speedKmh: physics.telemetry.speedKmh,
+              }),
           trackS: physics.sMeters,
-          speedKmh: physics.telemetry.speedKmh,
         }
       );
 
@@ -4503,10 +4513,10 @@ export class DriveSession {
       }
       // Car-to-car contact with remote multiplayer players — active both in races AND in lobby practice/qualifying,
       // gated by ghost-mode lobbies, spawn protection, pitlane, paused/AFK, heavy lag/desync, and open-race ContactGuard
-      guardSelf.x = physics.worldPosition.x;
-      guardSelf.z = physics.worldPosition.z;
-      guardSelf.vx = carVelocityWorld.x;
-      guardSelf.vz = carVelocityWorld.z;
+      guardSelf.x = livePos.x;
+      guardSelf.z = livePos.z;
+      guardSelf.vx = liveVel.x;
+      guardSelf.vz = liveVel.z;
       for (const p of samePeers) {
         if (p.isAiPeer) continue;
         const peerInPitlane = isInPitlaneAt(p.position.x, p.position.z, p.position.y);
