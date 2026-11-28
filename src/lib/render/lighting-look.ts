@@ -131,10 +131,16 @@ export const BAKED_AO = {
 
 export type LightingFeature = "ao" | "pcss" | "skyfill" | "flood" | "bakedao";
 
-/** A feature's address switch: true unless `?light-<name>=off` */
+/**
+ * Features that start off until they're cheap enough: WebGL floodlights cost about 40 % of the frame rate at night on
+ * High (4 unshadowed spots on every lit material), so they wait behind `?light-flood=on`; Ultra lights every lamp anyway
+ */
+const OFF_BY_DEFAULT: ReadonlySet<LightingFeature> = new Set(["flood"]);
+
+/** A feature's address switch: on unless `?light-<name>=off` (or, for an off-by-default feature, unless `=on`) */
 export function lightingOn(name: LightingFeature): boolean {
-  if (typeof window === "undefined") return true;
-  return new URLSearchParams(window.location.search).get(`light-${name}`) !== "off";
+  const value = typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get(`light-${name}`);
+  return OFF_BY_DEFAULT.has(name) ? value === "on" : value !== "off";
 }
 
 /** `?light-ao=debug`: the raw occlusion on screen (tuning) */
