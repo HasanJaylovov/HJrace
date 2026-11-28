@@ -211,11 +211,16 @@ const WET_SSR = { scale: 0.5, quality: 0.4, maxDistanceM: 60, thicknessM: 0.6 } 
  * Ultra's auto exposure: the eye adapting to tunnels and shade, never to the time of day. Each frame one GPU thread
  * meters the last frame's scene (the log of its luminance at a jittered 24 x 14 grid, the middle weighted), the
  * adapted level follows it (brighter in about `upS`, darker in about `downS`), and a slow baseline (`baseS`) follows the
- * adapted level down and jumps to it up. The exposure is the hand-tuned one times 2^(strength x (baseline - adapted)),
- * at most `max`: in a tunnel or deep shade the image opens up, back in the light it settles again (over-exposed for a
- * moment, as eyes are), and a night or a dusk keeps its own look. Nothing is read back to the CPU.
+ * adapted level down and jumps to it up. The exposure is the hand-tuned one times
+ * 2^(strength x (baseline - adapted - band)), at least 1 and at most `max`: in a tunnel or deep shade the image opens up,
+ * back in the light it settles again (over-exposed for a moment, as eyes are), and a night or a dusk keeps its own look.
+ * Nothing is read back to the CPU.
+ *
+ * The dead band (stops) keeps ordinary daylight at High's exposure: the chase camera framing less sky, or a street in
+ * the shade of its buildings, dims the meter by 0.3-0.7 stops for tens of seconds, and without it Ultra sat ~1.2x
+ * brighter than High for most of a Monaco lap. `?exposureband=<stops>` overrides it for tuning
  */
-const AUTO_EXPOSURE = { gridX: 24, gridY: 14, upS: 0.45, downS: 1.3, baseS: 25, strength: 0.75, min: 1, max: 2.4 } as const;
+const AUTO_EXPOSURE = { gridX: 24, gridY: 14, upS: 0.45, downS: 1.3, baseS: 25, strength: 0.75, band: 0.75, min: 1, max: 2.4 } as const;
 
 /**
  * Ultra's lens: ghosts of the bright lights mirrored through the middle (three's LensflareNode on the bloom), lens dirt
@@ -362,10 +367,14 @@ export function createWebGPUPostFx(
   const meterDt = uniform(0);
   const meterSnap = uniform(1);
   const meterFrame = uniform(0);
+  const bandParam = new URLSearchParams(window.location.search).get("exposureband");
+  const exposureBand = uniform(bandParam !== null && Number.isFinite(Number(bandParam)) ? Number(bandParam) : AUTO_EXPOSURE.band);
   /** The exposure's multiplier from the metered state (1 until the first metering) */
   const meterScale = (): N =>
     clamp(
-      exp2(meterState.element(1).sub(meterState.element(0)).mul(AUTO_EXPOSURE.strength)).mul(meterState.element(2)).add(float(1).sub(meterState.element(2))),
+      exp2(max(meterState.element(1).sub(meterState.element(0)).sub(exposureBand), 0).mul(AUTO_EXPOSURE.strength))
+        .mul(meterState.element(2))
+        .add(float(1).sub(meterState.element(2))),
       AUTO_EXPOSURE.min,
       AUTO_EXPOSURE.max
     ) as unknown as N;
