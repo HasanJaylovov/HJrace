@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { applyNodePatch } from "./node-patches";
 import { patchShader } from "./shader-patch";
+import { applySurfaceDetail, SURFACE_DETAIL_GLSL } from "./surface-detail";
 
 /**
  * Close-range detail on the converted circuits' ground (scripts/tracks/port_ac_track.py). The mods paint their ground
@@ -9,8 +10,10 @@ import { patchShader } from "./shader-patch";
  * emissive slot, with `extras.groundDetail` = { tileM, mean }. Here the detail moves out of the emissive slot into a
  * world-space layer: sampled on the ground plane at two scales (one repeat every `tileM` metres, and a larger one that
  * breaks up the repeats), divided by its own mean colour so the ground keeps the photo's colour, and faded out with
- * distance, where the photo alone is sharp enough and the tiling would shimmer. The ground is matte: its specular is
- * cut to a quarter.
+ * distance, where the photo alone is sharp enough and the tiling would shimmer. The close repeat is stochastically
+ * tiled (surface-detail.ts: two taps at a random offset and quarter-turn per cell, blended as deviations from the mean
+ * colour), so it never shows a grid. The ground is matte: its specular is cut to a quarter. On top, the scanned grass
+ * detail (normal and roughness) from surface-detail.ts.
  */
 
 /** How strongly the detail modulates the ground close up (0 none, 1 full) */
@@ -55,15 +58,25 @@ export function applyGroundDetail(mat: THREE.Material): void {
     shader.fragmentShader = patchShader(shader.fragmentShader, [
       [
         "#include <common>",
-        "#include <common>\nvarying vec3 vGroundWorld;\nuniform sampler2D groundDetailMap;\nuniform float groundDetailTile;\nuniform vec3 groundDetailMean;\nuniform float groundDetailStrength;",
+        "#include <common>\nvarying vec3 vGroundWorld;\nuniform sampler2D groundDetailMap;\nuniform float groundDetailTile;\nuniform vec3 groundDetailMean;\nuniform float groundDetailStrength;\n" + SURFACE_DETAIL_GLSL,
       ],
       [
         "#include <map_fragment>",
         /* glsl */ `#include <map_fragment>
+	vec2 gdUv = vGroundWorld.xz / groundDetailTile;
+	vec2 gdDx = dFdx( gdUv );
+	vec2 gdDy = dFdy( gdUv );
 	{
 		float gdFade = 1.0 - smoothstep( ${FADE_NEAR_M.toFixed(1)}, ${FADE_FAR_M.toFixed(1)}, length( vGroundWorld - cameraPosition ) );
 		if ( gdFade > 0.0 ) {
-			vec3 gdNear = texture2D( groundDetailMap, vGroundWorld.xz / groundDetailTile ).rgb;
+			// The close repeat, stochastically tiled: two cells' taps as deviations from the mean colour
+			vec2 gdCell = lcSdCell( gdUv );
+			mat2 gdRa = lcSdTurn( gdCell.x );
+			mat2 gdRb = lcSdTurn( gdCell.x + 1.0 );
+			vec3 gdA = textureGrad( groundDetailMap, gdRa * gdUv + lcSdHash2( vec2( gdCell.x, 3.7 ) ) * 8.0, gdRa * gdDx, gdRa * gdDy ).rgb / groundDetailMean - 1.0;
+			vec3 gdB = textureGrad( groundDetailMap, gdRb * gdUv + lcSdHash2( vec2( gdCell.x + 1.0, 3.7 ) ) * 8.0, gdRb * gdDx, gdRb * gdDy ).rgb / groundDetailMean - 1.0;
+			float gdW = gdCell.y;
+			vec3 gdNear = groundDetailMean * ( 1.0 + mix( gdA, gdB, gdW ) * inversesqrt( ( 1.0 - gdW ) * ( 1.0 - gdW ) + gdW * gdW ) );
 			vec3 gdFar = texture2D( groundDetailMap, vGroundWorld.xz / ( groundDetailTile * 5.37 ) + 0.31 ).rgb;
 			vec3 gd = clamp( ( gdNear * 0.65 + gdFar * 0.35 ) / groundDetailMean, 0.0, 2.5 );
 			diffuseColor.rgb *= mix( vec3( 1.0 ), gd, groundDetailStrength * gdFade );
@@ -78,7 +91,7 @@ export function applyGroundDetail(mat: THREE.Material): void {
       ],
     ], "ground detail fragment");
   };
-  std.customProgramCacheKey = () => "ground-detail-v2";
+  std.customProgramCacheKey = () => "ground-detail-v3";
   std.needsUpdate = true;
   applyNodePatch("ground-detail", std, {
     map: detail,
@@ -89,4 +102,6 @@ export function applyGroundDetail(mat: THREE.Material): void {
     fadeFarM: FADE_FAR_M,
     specular: SPECULAR,
   });
+  // After the ground's own patch (its WebGPU hooks start afresh)
+  applySurfaceDetail(std, "grass");
 }

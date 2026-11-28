@@ -14,6 +14,7 @@ import { acquireKtx2Loader, ktx2Ready, releaseKtx2Loader } from "@/lib/render/kt
 import { ktx2ModelUrl } from "@/lib/ktx2-models";
 import { assetProgress } from "@/lib/loading/asset-progress";
 import { applySceneryDetail, prepareTreeGeometry, sceneryKind, setSceneryTime } from "@/lib/render/scenery-detail";
+import { applySurfaceDetail, surfaceKindForName } from "@/lib/render/surface-detail";
 import { registerCutout } from "@/lib/render/alpha-coverage";
 import { attachSceneryInstances, loadSceneryInstances, resetSceneryInstances } from "@/lib/render/scenery-instances";
 import { cleanScanMaterial } from "@/lib/render/scan-materials";
@@ -442,6 +443,10 @@ function loadTrackGlb(
             // Kerbs, run-off, pit lane, walls, grass: wet with the road (the flat scenery has its own wet look)
             applyTracksideWetness(mat, topName === "Track_Model");
           }
+          // Scanned close-up detail (kerbs, gravel, grass, concrete; the flat scenery's paint as worn kerb paint), after
+          // the material's other patches
+          const surface = sceneryKind(mat) === "PAINT" ? "kerb" : surfaceKindForName(mat.name ?? "");
+          if (surface && !isDecal && mat.customProgramCacheKey().indexOf("asphalt-sheen") < 0) applySurfaceDetail(mat, surface);
           for (const tex of [mat.map, mat.roughnessMap, mat.metalnessMap, mat.normalMap]) {
             if (tex) tex.anisotropy = 8;
           }

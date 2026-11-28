@@ -39,6 +39,7 @@ import {
 } from "three/tsl";
 import { registerNodePatch } from "../node-patches";
 import { clearSteps, hookStep, isSunLight, perBuild, wrapModel, type LightingModelLike } from "./material-hooks";
+import { sdColour } from "./surface-detail";
 import type { F, V2, V3 } from "./world-noise";
 
 /*
@@ -97,7 +98,13 @@ registerNodePatch("ground-detail", (material, ...args) => {
       const tile = materialReference("lcGroundDetailTile", "float") as unknown as F;
       const mean = materialReference("lcGroundDetailMean", "vec3") as unknown as V3;
       const fade = float(1.0).sub(smoothstep(a.fadeNearM, a.fadeFarM, length(p.sub(cameraPosition))));
-      const near = ownTexture(m, "lcGroundDetailMap", p.xz.div(tile)).rgb;
+      // The close repeat stochastically tiled (derivatives outside any branch)
+      const gdUv = p.xz.div(tile).toVar();
+      const read = (uv: V2, dx: V2, dy: V2) =>
+        texture(m.lcGroundDetailMap as THREE.Texture, uv)
+          .grad(dx, dy)
+          .onObjectUpdate(({ material: mm }) => (mm as Mat).lcGroundDetailMap as THREE.Texture).rgb as unknown as V3;
+      const near = sdColour(read, gdUv, dFdx(gdUv), dFdy(gdUv), mean);
       const far = ownTexture(m, "lcGroundDetailMap", p.xz.div(tile.mul(5.37)).add(0.31)).rgb;
       const gd = clamp(near.mul(0.65).add(far.mul(0.35)).div(mean), 0.0, 2.5);
       setDiffuseRgb(diffuseColor.rgb.mul(mix(vec3(1.0), gd, fade.mul(a.strength))));
