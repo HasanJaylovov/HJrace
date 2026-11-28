@@ -4,7 +4,7 @@ import type { HeadlightBeam } from "../car-headlights";
 import { HEADLIGHT_BEAM_DECAY } from "../car-headlights";
 import type { NightLightsGpu } from "../night-lights-gpu";
 import { BEAM_CULL_M, CONE_OUTER_RAD, CONE_PENUMBRA } from "../opponent-beams";
-import type { VenueLampLight } from "../venue-night-lighting";
+import { LAMP_MAP_FILL, type VenueLampLight } from "../venue-night-lighting";
 
 /*
  * Ultra's night (night-lights-gpu.ts): the circuit's lamps and the other cars' headlights as real spot lights,
@@ -120,7 +120,8 @@ export function createNightLights(scene: THREE.Scene): NightLightsGpu {
         l.decay = 2;
         l.intensity = 0;
         l.visible = false;
-        lamps.push({ light: l, intensity: v.intensity });
+        // The map keeps a share of the pool as fill (LAMP_MAP_FILL): the light brings the rest
+        lamps.push({ light: l, intensity: v.intensity * (1 - LAMP_MAP_FILL) });
       }
       console.info(`[gpu] night lights: ${lamps.length} lamps`);
     },

@@ -226,6 +226,7 @@ function mirrorGlass(src: THREE.MeshStandardMaterial): THREE.MeshStandardMateria
     const envChunk = patchShader(THREE.ShaderChunk.envmap_physical_pars_fragment, MIRROR_GLASS_PATCH, out.name);
     shader.fragmentShader = patchShader(shader.fragmentShader, [["#include <envmap_physical_pars_fragment>", envChunk]], out.name);
   };
+  applyNodePatch("lc26-mirror-glass", out, MIRROR_LIFT);
   return out;
 }
 
@@ -234,11 +235,12 @@ function mirrorGlass(src: THREE.MeshStandardMaterial): THREE.MeshStandardMateria
  * seen from above, 20 degrees or so below the horizon, come out a few degrees above it, where both the probe and the
  * sky's map hold the bright horizon behind the car; across the glass the image still pans side to side with the view
  */
+const MIRROR_LIFT = { squeeze: 0.2, lift: 0.12 } as const;
 const MIRROR_GLASS_PATCH: readonly ShaderPatch[] = [
   [
     "reflectVec = transformDirectionByInverseViewMatrix( reflectVec, viewMatrix );",
     /* glsl */ `reflectVec = transformDirectionByInverseViewMatrix( reflectVec, viewMatrix );
-			reflectVec = normalize( vec3( reflectVec.x, reflectVec.y * 0.2 + 0.12, reflectVec.z ) );`,
+			reflectVec = normalize( vec3( reflectVec.x, reflectVec.y * ${MIRROR_LIFT.squeeze.toFixed(2)} + ${MIRROR_LIFT.lift.toFixed(2)}, reflectVec.z ) );`,
   ],
 ];
 

@@ -26,7 +26,10 @@ export const AO = {
    * seen at a grazing angle doesn't band
    */
   angleBias: 0.22,
-  /** The largest screen radius (share of the frame's height), so the cockpit's near walls don't search the whole screen */
+  /**
+   * The largest screen radius (share of the frame's height), so the cockpit's near walls and the car seen from the
+   * chase views don't search the whole screen: WebGL's SAO and WebGPU's GTAO (its world radius capped to this) both
+   */
   maxRadiusShare: 0.12,
   /** Samples per pixel: High and Medium (WebGL); WebGPU's GTAO takes its own count below */
   samplesHigh: 12,
@@ -48,6 +51,12 @@ export const AO = {
   gtaoSamples: 16,
   gtaoThicknessM: 2,
   gtaoDistanceExponent: 1,
+  /**
+   * WebGPU GTAO's denoise: a depth-aware box this many half-resolution texels each side, before the composite's 3x3.
+   * GTAO rotates its rays by a 5 x 5 noise tile, so a 5 x 5 box (2 each side) averages every rotation once; the 3x3
+   * alone left the tile's pattern as a grain on curved car panels
+   */
+  gtaoBlurTexels: 2,
   /** Depth-aware blur reach at half resolution (taps each side) and how much depth may differ (share of distance) */
   blurTaps: 4,
   blurDepthShare: 0.04,

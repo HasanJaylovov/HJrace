@@ -66,15 +66,20 @@ uniform float uIntensity;
 uniform float uMaxPx;
 varying vec2 vUv;
 float lcIgn(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
+// A full-resolution depth texel's centre: the half-resolution pass's pixels fall on the depth's texel corners, where
+// the nearest read is a coin toss row by row; a position rebuilt at the corner from a neighbour's depth sits off the
+// surface, and on a road seen at a grazing angle that drew bands across it
+vec2 lcSnap(vec2 uv) { return (floor(uv * uFullSize) + 0.5) / uFullSize; }
 void main() {
-  float d = lcDepth(vUv);
+  vec2 uv0 = lcSnap(vUv);
+  float d = lcDepth(uv0);
   if (lcIsSky(d)) { gl_FragColor = vec4(1.0, 65000.0, 0.0, 1.0); return; }
-  vec3 p = lcViewPos(vUv, d);
+  vec3 p = lcViewPos(uv0, d);
   vec2 t = 1.0 / uFullSize;
-  vec3 pr = lcViewPos(vUv + vec2(t.x, 0.0), lcDepth(vUv + vec2(t.x, 0.0)));
-  vec3 pl = lcViewPos(vUv - vec2(t.x, 0.0), lcDepth(vUv - vec2(t.x, 0.0)));
-  vec3 pu = lcViewPos(vUv + vec2(0.0, t.y), lcDepth(vUv + vec2(0.0, t.y)));
-  vec3 pd = lcViewPos(vUv - vec2(0.0, t.y), lcDepth(vUv - vec2(0.0, t.y)));
+  vec3 pr = lcViewPos(uv0 + vec2(t.x, 0.0), lcDepth(uv0 + vec2(t.x, 0.0)));
+  vec3 pl = lcViewPos(uv0 - vec2(t.x, 0.0), lcDepth(uv0 - vec2(t.x, 0.0)));
+  vec3 pu = lcViewPos(uv0 + vec2(0.0, t.y), lcDepth(uv0 + vec2(0.0, t.y)));
+  vec3 pd = lcViewPos(uv0 - vec2(0.0, t.y), lcDepth(uv0 - vec2(0.0, t.y)));
   // The flatter side of each pair, so a silhouette's step doesn't tilt the normal
   vec3 dx = abs(pr.z - p.z) < abs(p.z - pl.z) ? pr - p : p - pl;
   vec3 dy = abs(pu.z - p.z) < abs(p.z - pd.z) ? pu - p : p - pd;
@@ -90,7 +95,7 @@ void main() {
   for (int i = 0; i < SAMPLES; i++) {
     float a = (float(i) + 0.5) / float(SAMPLES);
     float ang = a * TURNS * 6.2831853 + phi;
-    vec2 suv = vUv + vec2(cos(ang), sin(ang)) * (a * rPx) * t;
+    vec2 suv = lcSnap(uv0 + vec2(cos(ang), sin(ang)) * (a * rPx) * t);
     if (suv.x < 0.0 || suv.y < 0.0 || suv.x > 1.0 || suv.y > 1.0) continue;
     float sd = lcDepth(suv);
     if (lcIsSky(sd)) continue;

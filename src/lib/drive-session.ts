@@ -1850,6 +1850,8 @@ export class DriveSession {
     const tripleRig = new TripleViewRig();
     /** The screens drawn now (left, centre, right), or null while one picture fills the canvas (or a headset shows it) */
     let screensNow: { key: string; rects: [ScreenRect, ScreenRect, ScreenRect]; aspect: number } | null = null;
+    /** The plan's TRAA on WebGPU (the post chain resolves it only while one picture fills the canvas, no headset) */
+    let rainTaaWanted = false;
     /**
      * Lays the canvas out for one screen or three: on a resize, a change of the setting, the pixel ratio or the side
      * screens' resolution, and entering or leaving a headset. Cheap when nothing changed (every frame asks).
@@ -2377,6 +2379,7 @@ export class DriveSession {
       // Scanned surface detail: none on Low, parallax on Ultra while the governor keeps it at High
       setSurfaceDetailQuality(plan.quality === "high" && g.quality === "ultra" ? "ultra" : plan.quality, onWebGPU);
       rainFx.setQuality(g.quality, plan.renderScale);
+      rainTaaWanted = webgpuKit !== null && plan.traa === true;
       headlightCones.setQuality(drawn);
       // Phones keep Low's drop count and water map whatever the preset
       windscreenWater.setQuality(touchGraphics ? "low" : g.quality);
@@ -5942,6 +5945,7 @@ export class DriveSession {
         // The cars' spray takes the same lights (render/tyre-spray.ts)
         visualFx.spray.setLight(rainLight, skyLight);
         rainFx.setViewportHeight(renderer.domElement.height);
+        rainFx.setTemporalAA(rainTaaWanted && screensNow === null && !renderer.xr.isPresenting);
         rainFx.update(
           drawDtS,
           wx.rainIntensity,

@@ -520,6 +520,12 @@ export interface RainFx {
   /** The drawing buffer's height (px): the streaks are kept about a pixel wide at least */
   setViewportHeight(px: number): void;
   /**
+   * Whether a temporal resolve (WebGPU Ultra's TRAA) blends the frame with the last ones: it keeps only a few percent
+   * of a streak that falls through a pixel in one frame, so the WebGPU streaks are drawn a little wider and stronger
+   * then (WebGL never has one)
+   */
+  setTemporalAA(on: boolean): void;
+  /**
    * Per frame: rain intensity 0..1, the camera, its world velocity (m/s), the sky brightness (0..1, darker rain at
    * dusk), optional world wind velocity (m/s), and optional rooster-tail spray wake intensity (0..1).
    */
@@ -584,6 +590,8 @@ export function createRainFx(scene: THREE.Scene, gpu?: EffectsGpu): RainFx {
     uCockpitWindscreen: { value: new THREE.Vector4(0, 0, 1, 10) },
     // The GLSL bakes the fall speed in; the WebGPU twin reads it here (an unused uniform is left out of the program)
     uFallMs: { value: FALL_MS },
+    // 1 under a temporal resolve (setTemporalAA): read by the WebGPU twin only
+    uTaa: { value: 0 },
   };
   // The quad turns to face the camera whichever way its corners wind
   const params = { transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false };
@@ -639,6 +647,9 @@ export function createRainFx(scene: THREE.Scene, gpu?: EffectsGpu): RainFx {
     },
     setViewportHeight(px) {
       if (Number.isFinite(px) && px > 0) viewportPx = px;
+    },
+    setTemporalAA(on) {
+      uniforms.uTaa.value = on ? 1 : 0;
     },
     setLight(light) {
       const n = Math.min(RAIN_BEAMS, light.beamCount, light.beams.length);
