@@ -16,7 +16,7 @@ import { PitLaneTracker } from "../../src/lib/sim/pit/pit-lane";
 import { pitLaneWallExcluder, TrackWallQuery, WALL_SEGMENT_STRIDE, createGroundHit } from "../../src/lib/sim/f12026-car/TrackColliderQuery";
 import { trackColliders } from "../../src/lib/sim/track-colliders";
 import { createAmgGt3Sim } from "../../src/lib/sim/gt3/AmgGt3Sim";
-import { loadGlbGeometry } from "../lib/glb-geometry";
+import { loadTrackGeometry, trackModelFiles } from "../lib/glb-geometry";
 
 const NO_PIT_LANE = new Set(["borgloh", "goodwood", "dunsfold", "spielberg_inner"]);
 const args = process.argv.slice(2);
@@ -130,52 +130,109 @@ for (const id of ids) {
   }
   if (strays) fail(id, `a car running wide is in the lane away from the pits (${strays} steps, first at ${strayWhere})`);
 
-  // 3. Ground & wall colliders: if the circuit's layout/full GLB is present, verify zero wall collider segments block
-  // the pit lane and zero ground holes exist along the pit lane centerline, ±2.2 m sides, or pit boxes
-  const dirFiles = existsSync(`${dir}/${id}`) ? readdirSync(`${dir}/${id}`) : [];
-  const glbFile = dirFiles.find((f) => f.endsWith(".glb") && f.includes(".layout.")) ?? (dirFiles.includes(`${id}.glb`) ? `${id}.glb` : undefined);
+  // 3. Ground & wall colliders (with the circuit's model on disk): no wall collider crosses the lane's centreline, every
+  // pit box is ground, and out from the lane on either side the ground reaches a wall (or the lap's road) before any
+  // drop-off: a car stopped in its box, or pulled in past it, can't fall through the world
   let blockedWalls = 0;
-  let groundHoles = 0;
-  if (glbFile) {
-    const root = loadGlbGeometry(`${dir}/${id}/${glbFile}`);
+  let boxHoles = 0;
+  let openEdges = 0;
+  const openAt: string[] = [];
+  const meshUrl = (JSON.parse(readFileSync(dataOf(id), "utf8")) as { metadata?: { mesh?: { url?: string } } }).metadata?.mesh?.url;
+  let modelFiles: { path: string; shared?: string } | null = null;
+  try {
+    modelFiles = dir === "public/tracks" ? trackModelFiles({ id, meshUrl }) : null;
+  } catch {
+    modelFiles = null;
+  }
+  if (modelFiles && existsSync(modelFiles.path) && (!modelFiles.shared || existsSync(modelFiles.shared))) {
+    const root = loadTrackGeometry({ id, meshUrl });
     const { ground, walls } = trackColliders(root);
-    const nearBuf = new Int32Array(256);
+    const nearBuf = new Int32Array(512);
     const segs = walls.segments;
     const cross2 = (ux: number, uz: number, vx: number, vz: number) => ux * vz - uz * vx;
+    const crosses = (ax: number, az: number, bx: number, bz: number, cx: number, cz: number, dx: number, dz: number) => {
+      const rx = bx - ax, rz = bz - az;
+      const sx = dx - cx, sz = dz - cz;
+      const den = cross2(rx, rz, sx, sz);
+      if (Math.abs(den) <= 1e-9) return false;
+      const qx = cx - ax, qz = cz - az;
+      const tt = cross2(qx, qz, sx, sz) / den;
+      const uu = cross2(qx, qz, rx, rz) / den;
+      return tt >= 0 && tt <= 1 && uu >= 0 && uu <= 1;
+    };
     for (let m = Math.max(0, lane.leaveM - 25); m <= Math.min(lane.lengthM, lane.rejoinM + 25); m += 1) {
       const p0 = lane.pointAt(m);
       const p1 = lane.pointAt(Math.min(lane.lengthM, m + 1));
       const n = walls.near(p0.x, p0.z, 2.5, nearBuf);
       for (let k = 0; k < n; k++) {
         const o = nearBuf[k] * WALL_SEGMENT_STRIDE;
-        const ax = segs[o], az = segs[o + 1], bx = segs[o + 2], bz = segs[o + 3];
-        const rx = p1.x - p0.x, rz = p1.z - p0.z;
-        const dx = bx - ax, dz = bz - az;
-        const den = cross2(rx, rz, dx, dz);
-        if (Math.abs(den) > 1e-9) {
-          const qpx = ax - p0.x, qpz = az - p0.z;
-          const tt = cross2(qpx, qpz, dx, dz) / den;
-          const uu = cross2(qpx, qpz, rx, rz) / den;
-          if (tt >= 0 && tt <= 1 && uu >= 0 && uu <= 1) blockedWalls++;
-        }
+        if (crosses(p0.x, p0.z, p1.x, p1.z, segs[o], segs[o + 1], segs[o + 2], segs[o + 3])) blockedWalls++;
       }
     }
     if (blockedWalls > 0) fail(id, `${blockedWalls} wall collider segment(s) cross the pit lane centerline`);
     if (ground) {
       const hit = createGroundHit();
-      for (let m = Math.max(0, lane.leaveM - 20); m <= Math.min(lane.lengthM, lane.rejoinM + 20); m += 2) {
-        const pt = lane.pointAt(m);
-        const rx = -pt.tz, rz = pt.tx;
-        if (!ground.query(pt.x, pt.z, pt.y + 4, hit)) groundHoles++;
-        const refY = hit.height;
-        for (const off of [-2.2, 2.2]) {
-          if (!ground.query(pt.x + rx * off, pt.z + rz * off, refY + 3, hit)) groundHoles++;
+      for (const b of lane.boxes) {
+        const pt = lane.pointAt(b.laneM);
+        for (const along of [-2.5, 0, 2.5]) {
+          for (const across of [-1.2, 0, 1.2]) {
+            const x = b.x + pt.tx * along - pt.tz * across;
+            const z = b.z + pt.tz * along + pt.tx * across;
+            if (!ground.query(x, z, b.y + 4, hit) || hit.height < b.y - 4) boxHoles++;
+          }
         }
       }
-      for (const b of lane.boxes) {
-        if (!ground.query(b.x, b.z, b.y + 4, hit)) groundHoles++;
+      if (boxHoles > 0) fail(id, `${boxHoles} point(s) of the pit boxes have no ground`);
+      const firstBox = Math.min(...lane.boxes.map((b) => b.laneM));
+      const lastBox = Math.max(...lane.boxes.map((b) => b.laneM));
+      const maxBox = Math.max(...lane.boxes.map((b) => Math.abs(b.offsetM)));
+      let hintS: number | undefined;
+      for (let m = Math.max(0, lane.leaveM - 20); m <= Math.min(lane.lengthM, lane.rejoinM + 20); m += 2) {
+        const pt = lane.pointAt(m);
+        if (!ground.query(pt.x, pt.z, pt.y + 4, hit)) {
+          openEdges++;
+          if (openAt.length < 4) openAt.push(`${m.toFixed(0)} m, centre`);
+          continue;
+        }
+        const cy = hit.height;
+        const rx = -pt.tz, rz = pt.tx;
+        for (const sign of [1, -1] as const) {
+          const boxSide = lane.boxes.some((b) => Math.sign(b.offsetM) === sign);
+          const reach = boxSide && m >= firstBox - 12 && m <= lastBox + 12 ? maxBox + 12 : 9;
+          let px = pt.x, pz = pt.z;
+          let lastX = px, lastZ = pz;
+          let voidFrom = NaN;
+          for (let o = 0.25; o <= reach + 1e-6; o += 0.25) {
+            const x = pt.x + rx * o * sign, z = pt.z + rz * o * sign;
+            let walled = false;
+            const n = walls.near(x, z, 1, nearBuf);
+            for (let k = 0; k < n && !walled; k++) {
+              const q = nearBuf[k] * WALL_SEGMENT_STRIDE;
+              if (crosses(px, pz, x, z, segs[q], segs[q + 1], segs[q + 2], segs[q + 3])) walled = true;
+            }
+            if (walled) break;
+            px = x;
+            pz = z;
+            if (ground.query(x, z, cy + 6, hit) && hit.height >= cy - 4) {
+              voidFrom = NaN;
+              lastX = x;
+              lastZ = z;
+              continue;
+            }
+            if (Number.isNaN(voidFrom)) voidFrom = o;
+            if (o - voidFrom < 1 - 1e-6) continue;
+            // A drop-off beside the lap's road is the circuit's edge, not the pit's
+            const pr = track.projectWorldToTrack(lastX, lastZ, hintS);
+            hintS = pr.s;
+            if (Math.abs(pr.lateralOffset) - pr.sample.width / 2 >= 2) {
+              openEdges++;
+              if (openAt.length < 4) openAt.push(`${m.toFixed(0)} m, ${(voidFrom * sign).toFixed(1)} m across`);
+            }
+            break;
+          }
+        }
       }
-      if (groundHoles > 0) fail(id, `${groundHoles} ground-collider void(s) along pit lane or pit boxes`);
+      if (openEdges > 0) fail(id, `${openEdges} place(s) where the pit ground ends in a drop with no wall (${openAt.join("; ")})`);
     }
 
     // Drive an actual car into Watkins Glen pit entry, all the way down the pit lane, and out the pit exit
@@ -230,7 +287,8 @@ for (const id of ids) {
         console.log(`ok    ${id}: car drove pit entry -> pit lane -> pit exit unobstructed to lane ${reachedM.toFixed(0)} m (0 wall hits)`);
       }
       // Pit boxes sit right of the fast lane inside the painted box strip (not at +3.2 m in the fast lane)
-      const badBox = lane.boxes.find((b) => b.offsetM < 7.5 || b.offsetM > 10.5 || b.laneM < 300 || b.laneM > 700);
+      // (laid-out boxes only: the hosted data has the real ones, AC_PIT_n, from lane 217 m)
+      const badBox = lane.realBoxes ? undefined : lane.boxes.find((b) => b.offsetM < 7.5 || b.offsetM > 10.5 || b.laneM < 300 || b.laneM > 700);
       if (badBox) {
         fail(id, `pit box #${badBox.index} outside box strip (laneM=${badBox.laneM.toFixed(1)}, offsetM=${badBox.offsetM.toFixed(2)})`);
       } else {
@@ -241,7 +299,7 @@ for (const id of ids) {
     }
   }
 
-  const ok = joinedAt !== null && !back && crossings <= 1 && !unreachable && !strays && blockedWalls === 0 && groundHoles === 0;
+  const ok = joinedAt !== null && !back && crossings <= 1 && !unreachable && !strays && blockedWalls === 0 && boxHoles === 0 && openEdges === 0;
   if (ok || verbose) {
     console.log(
       `${ok ? "ok   " : "     "} ${id}: lane ${Math.round(lane.rejoinM - lane.leaveM)} m off the road (s ${Math.round(
