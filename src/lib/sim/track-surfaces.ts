@@ -58,21 +58,35 @@ export const DEFAULT_SURFACE_TABLE: Readonly<SurfaceTable> = {
   pitlane: { friction: 0.97, wetFriction: 0.95, rollingResistance: 0, bumpHeightM: 0, bumpLengthM: 0, bumpRise: 0, vibration: 0, validTrack: true, maxRiseM: Infinity },
   // Soft and uneven, and very slippery once wet
   grass: { friction: 0.6, wetFriction: 0.55, rollingResistance: 0.04, bumpHeightM: 0.01, bumpLengthM: 2.4, bumpRise: 0, vibration: 0.5, validTrack: false, maxRiseM: Infinity },
-  // Loose stones: little grip, and the car ploughs in: about 0.5 g of drag at speed on top of what the tyres give
+  // Loose stones: little grip, and the car ploughs in: about 0.5 g of drag on top of what the tyres give, less once a
+  // fast car skims over the top (`surfaceDragN`)
   gravel: { friction: 0.45, wetFriction: 0.9, rollingResistance: 0.5, bumpHeightM: 0.008, bumpLengthM: 1.1, bumpRise: 0, vibration: 0.8, validTrack: false, maxRiseM: Infinity },
 };
 
 /** Contact-patch speed (m/s) at which a surface's plough drag is fully built: a crawling car can still drive out */
 export const SURFACE_DRAG_FULL_SPEED_MS = 20;
+/**
+ * Above this patch speed (m/s, about 80 km/h) a tyre skims over loose ground instead of digging in, and the plough drag
+ * eases off to `SURFACE_DRAG_SKIM_SHARE` of itself by `SURFACE_DRAG_SKIM_FULL_MS` (180 km/h). Measured gravel beds
+ * slow a coasting car at 0.3-0.45 g and a braking one at up to 0.9 g, and racing cars into them at speed see about
+ * 0.6 g, which only builds once they are down to about 80 km/h; without the skim, a car with downforce pressing its
+ * tyres in ploughed at a full g at 200 km/h.
+ */
+export const SURFACE_DRAG_SKIM_FROM_MS = 22;
+export const SURFACE_DRAG_SKIM_FULL_MS = 50;
+export const SURFACE_DRAG_SKIM_SHARE = 0.45;
 
 /**
  * Plough drag of a loose surface on one tyre (N, ≥ 0), to apply against the contact patch's velocity over the
- * ground: `rollingResistance` × load, eased in from a standstill up to `SURFACE_DRAG_FULL_SPEED_MS`.
+ * ground: `rollingResistance` × load, eased in from a standstill up to `SURFACE_DRAG_FULL_SPEED_MS`, and eased off
+ * again as the tyre skims at speed.
  */
 export function surfaceDragN(rollingResistance: number, fzN: number, patchSpeedMs: number): number {
   if (!(rollingResistance > 0) || !(fzN > 0) || !(patchSpeedMs > 0)) return 0;
   const x = Math.min(1, patchSpeedMs / SURFACE_DRAG_FULL_SPEED_MS);
-  return rollingResistance * fzN * x * x * (3 - 2 * x);
+  const k = Math.min(1, Math.max(0, (patchSpeedMs - SURFACE_DRAG_SKIM_FROM_MS) / (SURFACE_DRAG_SKIM_FULL_MS - SURFACE_DRAG_SKIM_FROM_MS)));
+  const skim = 1 - (1 - SURFACE_DRAG_SKIM_SHARE) * k * k * (3 - 2 * k);
+  return rollingResistance * fzN * x * x * (3 - 2 * x) * skim;
 }
 
 export function isTrackSurfaceKind(v: unknown): v is TrackSurfaceKind {
