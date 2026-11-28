@@ -1247,6 +1247,11 @@ export const AI_LITE_LEVERS = {
   rearKinematicsCache: true,
   /** No road micro-texture (`roadTextureHeightM`) under an AI car's tyres: the collider's own surface alone */
   skipRoadTexture: true,
+  /**
+   * The plank's ground probed on an outer step's first substep only; the others take the height of the plane found
+   * there (as an AI car's wheels already do), halving an AI car's collider queries
+   */
+  plankProbeOncePerStep: true,
 };
 /** How far (m) a rear wheel's compression or loaded radius may move before an AI car's cached rear solve is redone */
 const REAR_KIN_CACHE_M = 0.0005;
@@ -1513,6 +1518,11 @@ export class VehiclePhysics {
   private readonly rearKin = createAxleKinematicsState();
   /** The rear compressions and loaded radii (L, R) `rearKin` was solved at, for the AI-lite rear cache */
   private readonly rearKinKey = new Float64Array([NaN, NaN, NaN, NaN]);
+  /**
+   * The plank's ground at each end (front, rear) from the outer step's first substep, for the AI-lite plank's later
+   * substeps: [found (0/1), x, z, height, nx, ny, nz] per end
+   */
+  private readonly plankGroundRef = new Float64Array(14);
   private readonly wings: WingRuntime[];
   private tyres: [TyreRuntime, TyreRuntime];
   private readonly tyreByCompound = new Map<PhysicsTyreCompound, [TyreRuntime, TyreRuntime]>();
@@ -3807,7 +3817,7 @@ export class VehiclePhysics {
     // ---- aero, then the plank if the floor reaches the road
     if (this.config.aero.rhMap) this.applyMapAero(h, this.config.aero.rhMap);
     else this.applyAero();
-    this.applyPlankContact(h);
+    this.applyPlankContact(h, firstOfStep);
 
     // ---- gravity and integration
     // Acceleration less gravity, for the next sub-step's unsprung inertia (the hubs ride with the body across)
@@ -5111,19 +5121,42 @@ export class VehiclePhysics {
   }
 
   /** Skid-block contact at the front and rear of the plank (floor reference plane) */
-  private applyPlankContact(h: number): void {
+  private applyPlankContact(h: number, firstOfStep = true): void {
     if (this.config.aero.plankPhysics) {
       this.applyWearingPlank(h, this.config.aero.plankPhysics);
       return;
     }
     const pl = this.config.aero.plank;
     const y = pl ? pl.y : this.floorOffsetY;
+    const lite = this.aiLitePhysics && AI_LITE_LEVERS.plankProbeOncePerStep;
+    const ref = this.plankGroundRef;
     for (let axle = 0; axle < 2; axle++) {
       const z = axle === 0 ? (pl ? pl.frontZ : this.cgToFrontM) : pl ? pl.rearZ : -this.cgToRearM;
       _p.set(0, y, z).applyQuaternion(this.quaternion).add(this.position);
-      // The ground under the plank itself, probed from just above it: a ledge overhead (the body has dropped
-      // off an edge the wheels still stand on) is not a surface the plank is pressed into
-      if (!this.ground.query(_p.x, _p.z, _p.y + PLANK_PROBE_UP_M, _plankHit)) continue;
+      const r = axle * 7;
+      if (lite && !firstOfStep) {
+        // An AI-lite car's later substep: the plane under this end from the step's first substep
+        if (ref[r] === 0) continue;
+        const ny = Math.max(0.2, ref[r + 5]);
+        _plankHit.height = ref[r + 3] - (ref[r + 4] * (_p.x - ref[r + 1]) + ref[r + 6] * (_p.z - ref[r + 2])) / ny;
+        _plankHit.nx = ref[r + 4];
+        _plankHit.ny = ref[r + 5];
+        _plankHit.nz = ref[r + 6];
+      } else {
+        // The ground under the plank itself, probed from just above it: a ledge overhead (the body has dropped
+        // off an edge the wheels still stand on) is not a surface the plank is pressed into
+        const found = this.ground.query(_p.x, _p.z, _p.y + PLANK_PROBE_UP_M, _plankHit);
+        if (lite) {
+          ref[r] = found ? 1 : 0;
+          ref[r + 1] = _p.x;
+          ref[r + 2] = _p.z;
+          ref[r + 3] = _plankHit.height;
+          ref[r + 4] = _plankHit.nx;
+          ref[r + 5] = _plankHit.ny;
+          ref[r + 6] = _plankHit.nz;
+        }
+        if (!found) continue;
+      }
       const pen = _plankHit.height - _p.y;
       if (pen <= 0) continue;
       _n.set(_plankHit.nx, _plankHit.ny, _plankHit.nz);
