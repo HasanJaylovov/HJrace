@@ -23,6 +23,8 @@ import { guardBloomInput, guardPmremSource } from "./finite-guard";
 import { PhysicalSky } from "./physical-sky";
 import type { PhysicalSkyConditions, SkyQuality } from "./physical-sky-look";
 import type { HdrStage } from "./webgpu/post";
+import type { HeadlightBeam } from "./car-headlights";
+import type { VenueLampLight } from "./venue-night-lighting";
 import { NIGHT_SKY_HORIZON, NIGHT_SKY_ZENITH, nightShareOfElevation, nightSkyGlsl, starShare } from "./night-sky";
 import { mobileClassGpu } from "@/lib/vr/headset";
 import { pixelRatioCap, type RenderPlan } from "./adaptive-quality";
@@ -218,8 +220,12 @@ export interface GoldenHourEnvironment {
   setConditions(conditions: SkyConditions): void;
   /** Ultra's long shadows (the plan's `cascades`; WebGPU): four cascades while the sun is low */
   setLongShadows(on: boolean): void;
-  /** Ultra's sky extras (the plan's `shafts`, `cirrus`, `evolving`, `moonlight`; WebGPU's physical sky) */
+  /** Ultra's sky extras (the plan's `shafts`, `cirrus`, `evolving`, `moonlight`, `lightning`; WebGPU's physical sky) */
   setUltraSky(extras: UltraSky): void;
+  /** Ultra's lightning in the clouds (WebGPU's physical sky; nothing elsewhere) */
+  setLightning(flash: SkyLightning | null): void;
+  /** The physical sky's cloud base (m), or null (no clouds, or the classic sky) */
+  readonly cloudBaseM: number | null;
   /**
    * A circuit raced under floodlights: at night the key light is its floodlight (steep, near white, with the shadows)
    * instead of the moon, and fill, environment, fog and exposure follow. null: moonlit nights again. Day is unchanged.
@@ -272,6 +278,22 @@ export interface PostAtmosphere {
   heightM: number;
   /** The ground's height under the camera (m) */
   groundY: number;
+  /**
+   * The air's own scattering (per metre) for Ultra's lamp and headlight beams and the sun's rays: thin in clear air,
+   * thicker in mist, overcast and rain (independent of `density`, the mist's)
+   */
+  scatter?: number;
+}
+
+/** The lights Ultra's volumetric scattering may trace, each drawn frame (PostFx.setVolumeLights) */
+export interface PostVolumeLights {
+  /** The circuit's lamps at full night strength (venue-night-lighting.ts lampLights), or null */
+  lamps: readonly VenueLampLight[] | null;
+  /** 0..1: how far into the night (the lamps' strength) */
+  night: number;
+  /** Every car's headlight beams this frame (the player's first when lit) */
+  beams: readonly HeadlightBeam[];
+  beamCount: number;
 }
 
 export interface PostFx {
@@ -309,6 +331,9 @@ export interface PostFx {
     dither?: boolean;
     grade?: boolean;
     oit?: boolean;
+    volumetric?: boolean;
+    sunrays?: boolean;
+    lightning?: boolean;
   }): void;
   /**
    * WebGPU, each frame: what the camera is doing, for Ultra's camera effects (motion blur outside onboard views, depth
@@ -319,6 +344,12 @@ export interface PostFx {
   setAtmosphere?(air: PostAtmosphere): void;
   /** WebGPU: the rain's intensity (0..1) and the sky's light on it, for Ultra's splashes on the ground */
   setRain?(intensity: number, light: number): void;
+  /** WebGPU, each drawn frame: the lamps and beams Ultra's volumetric scattering traces (the main camera culls them) */
+  setVolumeLights?(lights: PostVolumeLights): void;
+  /** WebGPU: a lightning flash on the open sky (Ultra's `lightning`): its level (0: none) and the strike's direction */
+  setLightningFlash?(level: number, toward: THREE.Vector3 | null): void;
+  /** WebGPU: whether Ultra's volumetric scattering draws now (the rain's headlight cones step aside for it) */
+  readonly volumetricActive?: boolean;
   /** WebGPU: something on screen mirrors the world (a wet road, the circuit's water), for Ultra's wet reflections */
   setReflective?(on: boolean): void;
   /** Whether the main chain's scene is multisampled now, where the chain can say (WebGPU: not while TRAA runs) */
@@ -387,7 +418,13 @@ export function applyGraphicsQuality(renderer: THREE.WebGLRenderer, postFx: Post
   // High's distance-softened edge (soft-sun-shadow.ts): the radius carries the mode, no shader change
   env.sunLight.shadow.radius = plan.softShadows ? SOFT_SHADOW_RADIUS : PCF_SHADOW_RADIUS;
   env.setLongShadows(Boolean(plan.cascades));
-  env.setUltraSky({ shafts: Boolean(plan.shafts), cirrus: Boolean(plan.cirrus), evolving: Boolean(plan.evolving), moonlight: Boolean(plan.moonlight) });
+  env.setUltraSky({
+    shafts: Boolean(plan.shafts),
+    cirrus: Boolean(plan.cirrus),
+    evolving: Boolean(plan.evolving),
+    moonlight: Boolean(plan.moonlight),
+    lightning: Boolean(plan.lightning),
+  });
   postFx.setQuality(quality, plan.msaa, plan.bloom);
   postFx.setAo?.(Boolean(plan.ao), quality === "high");
   postFx.setUltra?.({
@@ -405,6 +442,9 @@ export function applyGraphicsQuality(renderer: THREE.WebGLRenderer, postFx: Post
     dither: Boolean(plan.dither),
     grade: Boolean(plan.grade),
     oit: Boolean(plan.oit),
+    volumetric: Boolean(plan.volumetric),
+    sunrays: Boolean(plan.sunrays),
+    lightning: Boolean(plan.lightning),
   });
   // Cut-out edges resolve through the MSAA samples where there are some (TRAA has none)
   setAlphaToCoverage(postFx.multisampled ?? POST_LOOK.postSamples(quality, plan.msaa, mobileClassGpu()) > 0);
@@ -701,6 +741,14 @@ export interface UltraSky {
   cirrus: boolean;
   evolving: boolean;
   moonlight: boolean;
+  /** Lightning flashes lighting the clouds from inside in a storm (webgpu/physical-sky.ts) */
+  lightning?: boolean;
+}
+
+/** A lightning flash in the clouds (world position, metres; 0..1 level), or null for none */
+export interface SkyLightning {
+  position: THREE.Vector3;
+  level: number;
 }
 
 /** What the environment drives on either renderer's physical sky: PhysicalSky on WebGL, NodePhysicalSky on WebGPU */
@@ -721,6 +769,10 @@ export interface PhysicalSkyBase {
   setQuality(quality: SkyQuality, aerialAllowed?: boolean): void;
   /** Ultra's sky extras (WebGPU only) */
   setUltraSky?(extras: UltraSky): void;
+  /** Ultra's lightning lighting the clouds (WebGPU only, with UltraSky `lightning`) */
+  setLightning?(flash: SkyLightning | null): void;
+  /** The clouds' base height (m above the scene's origin), where a bolt leaves them; null without clouds */
+  readonly cloudBaseM?: number | null;
   dispose(): void;
 }
 
@@ -1131,6 +1183,12 @@ export function createGoldenHourEnvironment(
     setUltraSky(extras: UltraSky): void {
       ultraSky = { ...extras };
       (physicalSky as PhysicalSkyBase | null)?.setUltraSky?.(ultraSky);
+    },
+    setLightning(flash: SkyLightning | null): void {
+      (physicalSky as PhysicalSkyBase | null)?.setLightning?.(flash);
+    },
+    get cloudBaseM(): number | null {
+      return (physicalSky as PhysicalSkyBase | null)?.cloudBaseM ?? null;
     },
     setLongShadows(on: boolean): void {
       longShadows = on;

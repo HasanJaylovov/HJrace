@@ -61,13 +61,15 @@ import { ao as gtao, type default as GTAONode } from "three/examples/jsm/tsl/dis
 import { AO, aoDebug } from "../lighting-look";
 import type { EffectComposer, Pass } from "postprocessing";
 // Types only: the values come in through `opts.look`, so this chunk shares no module with the WebGL bundle at run time
-import type { NodePhysicalSky, PostAtmosphere, PostCameraFx, PostFx, PostFxView, PostLook } from "../golden-hour-environment";
+import type { NodePhysicalSky, PostAtmosphere, PostCameraFx, PostFx, PostFxView, PostLook, PostVolumeLights } from "../golden-hour-environment";
 import { finiteRgb } from "./sky";
 import { setTargetMrt } from "../compile-queue";
 import { WET_MRT } from "./wet-mrt";
 import { hash, valueNoise } from "./world-noise";
 import { setGhostRim } from "./ghost-rim";
 import { setOcclusionDither } from "./occlusion-dither";
+import { createAtmosphere } from "./atmosphere";
+import { LIGHTNING } from "../lightning-schedule";
 
 /*
  * The post-processing chain on WebGPU: the WebGL chain (golden-hour-environment.ts createPostFx) rebuilt as one three
@@ -143,6 +145,14 @@ export interface WebGPUPostFx extends PostFx {
   setCameraFx(view: PostCameraFx): void;
   /** The air (sun, sky light, mist) for Ultra's fog and contact shadows */
   setAtmosphere(air: PostAtmosphere): void;
+  /** Each drawn frame: the lamps and beams Ultra's volumetric scattering traces; the first lit one builds its stage */
+  setVolumeLights(lights: PostVolumeLights): void;
+  /** A lightning flash on the open sky (Ultra's `lightning`) */
+  setLightningFlash(level: number, toward: THREE.Vector3 | null): void;
+  /** Whether Ultra's volumetric scattering draws now (the rain's headlight cones step aside for it) */
+  readonly volumetricActive: boolean;
+  /** How many lights the scattering traces now */
+  readonly volumeLightCount: number;
   /** The bloom's values, live (for matching the WebGL look by eye) */
   readonly bloomValues: { strength: { value: number }; radius: { value: number }; threshold: { value: number }; smoothWidth: { value: number } };
 }
@@ -199,6 +209,12 @@ export interface UltraPost {
   dither?: boolean;
   /** Ultra's own look (ULTRA_GRADE) */
   grade?: boolean;
+  /** The lamps' and headlights' beams in the air (atmosphere.ts VOLUMETRIC), once a light is lit */
+  volumetric?: boolean;
+  /** The low sun's rays (atmosphere.ts SUNRAYS), once the sun is low in view */
+  sunrays?: boolean;
+  /** Lightning's flash on the sky (atmosphere.ts FLASH), once it rains hard enough */
+  lightning?: boolean;
   /**
    * Order-independent transparency (three's OITPassNode, weighted blended): every see-through surface drawn with normal
    * blending (smoke, spray, glass, rain) is summed in a pass of its own, so they layer the same whatever order they
@@ -392,6 +408,12 @@ export function createWebGPUPostFx(
   const fogTime = uniform(0);
   /** The sun's share of the light on a surface it reaches (the contact shadows take it away) */
   const sunShare = uniform(0);
+  // Ultra's light in the air (atmosphere.ts): each part's stage is built the first time it has something to draw
+  // (a lit lamp or beam, a low sun in view, a storm's rain) and kept, so the chain is rebuilt once at most for each
+  const atmo = createAtmosphere({ sunDir, sunColor, fogDensity, fogHeightM, fogGroundY }, { reversedDepth: renderer.reversedDepthBuffer === true });
+  let lamplit = false;
+  let lowSun = false;
+  let stormy = false;
   let misty = false;
   let reflective = false;
   let rained = false;
@@ -468,6 +490,10 @@ export function createWebGPUPostFx(
   let aoState = { on: false, high: true };
   const aoShow = aoDebug();
   const fringeOn = (chain: Chain) => Boolean(ultra.aberration) && oneMain(chain);
+  const volOn = (chain: Chain) => Boolean(ultra.volumetric) && lamplit && oneMain(chain);
+  const raysOn = (chain: Chain) => Boolean(ultra.sunrays) && lowSun && oneMain(chain);
+  const flashOn = (chain: Chain) => Boolean(ultra.lightning) && stormy && oneMain(chain);
+  const atmoOn = (chain: Chain) => volOn(chain) || raysOn(chain) || flashOn(chain);
 
   /**
    * CONTACT and FOG on the HDR image (after the sky's clouds and haze), from the scene's depth: the contact shadows
@@ -925,8 +951,13 @@ export function createWebGPUPostFx(
     const useContact = contactOn(chain);
     const air: HdrStage | null =
       useFog || useContact ? (c, d, cam) => airStage(c, d, cam, { contact: useContact, fog: useFog }) : null;
+    // Ultra's light in the air after the mist (the sun's rays shadow its glow), before the TRAA resolve
+    const parts = { volumetric: volOn(chain), sunrays: raysOn(chain), flash: flashOn(chain), mist: useFog };
+    const lit: HdrStage | null = atmoOn(chain)
+      ? (c, d, cam) => atmo.stage(c, d, cam, parts, chain.staged, (n) => pinSize(n as { setSize(w: number, h: number): void }, chain))
+      : null;
     // The physical sky's clouds and haze on every screen (each side screen marches its own)
-    for (const stage of [skyStage, air, hdrStage]) {
+    for (const stage of [skyStage, air, lit, hdrStage]) {
       if (!stage) continue;
       const staged = convertToTexture(stage(hdr, sceneDepth, chain.camera, chain.main)) as unknown as Tex & {
         dispose?: () => void;
@@ -1046,7 +1077,8 @@ export function createWebGPUPostFx(
     chain.camera = next;
     if (chain.scenePass) chain.scenePass.camera = next;
     // An HDR stage (the sky's too, on every screen) was made for its camera
-    if (hdrStage || skyStage || chain.ssr || chain.dof || chain.ao || (chain.main && (hitsOn(chain) || fogOn(chain) || contactOn(chain)))) build(chain);
+    if (hdrStage || skyStage || chain.ssr || chain.dof || chain.ao || (chain.main && (hitsOn(chain) || fogOn(chain) || contactOn(chain) || atmoOn(chain))))
+      build(chain);
   };
 
   const sizeChainToView = (chain: Chain, view: PostFxView) => {
@@ -1169,6 +1201,7 @@ export function createWebGPUPostFx(
       fogDensity.value = Number.isFinite(next.density) ? Math.max(0, next.density) : 0;
       fogHeightM.value = next.heightM;
       fogGroundY.value = next.groundY;
+      atmo.setScatter(next.scatter ?? 0);
       const sunL = next.sunColor.r * 0.2126 + next.sunColor.g * 0.7152 + next.sunColor.b * 0.0722;
       const skyL = next.skyColor.r * 0.2126 + next.skyColor.g * 0.7152 + next.skyColor.b * 0.0722;
       sunShare.value = sunL > 1e-4 ? sunL / (sunL + skyL * 3) : 0;
@@ -1176,6 +1209,23 @@ export function createWebGPUPostFx(
       if (misty || fogDensity.value <= 1e-6) return;
       misty = true;
       if (ultra.fog) build(main);
+    },
+    setVolumeLights(lights: PostVolumeLights): void {
+      if (!ultra.volumetric || views !== null) return;
+      atmo.setLights(lights, main.camera);
+      if (lamplit || atmo.lightCount === 0) return;
+      lamplit = true;
+      build(main);
+    },
+    setLightningFlash(level: number, toward: THREE.Vector3 | null): void {
+      atmo.setFlash(level, toward);
+    },
+    get volumetricActive() {
+      return volOn(main);
+    },
+    /** How many lights the scattering traces now (`?profile`: window.__lcPostFx) */
+    get volumeLightCount() {
+      return atmo.lightCount;
     },
     setReflective(on: boolean): void {
       // Once on, kept for the session: a road drying out would rebuild every material's pipelines for nothing
@@ -1186,6 +1236,11 @@ export function createWebGPUPostFx(
     setRain(intensity: number, light: number): void {
       rainAmount.value = Number.isFinite(intensity) ? Math.min(1, Math.max(0, intensity)) : 0;
       rainLight.value = Number.isFinite(light) ? Math.max(0, light) : 0;
+      // A storm's rain builds the lightning's flash on the sky once (before the first flash: no hitch on it)
+      if (!stormy && rainAmount.value >= LIGHTNING.fromRain) {
+        stormy = true;
+        if (ultra.lightning) build(main);
+      }
       if (rained || rainAmount.value <= 0.02) return;
       rained = true;
       if (ultra.splashes) build(main);
@@ -1218,6 +1273,12 @@ export function createWebGPUPostFx(
       if (renderer.getMRT() !== null) renderer.setMRT(null);
       if (!views) {
         watchCut();
+        // The sun's rays: where the sun is on screen now; the first low sun in view builds their stage
+        atmo.update(main.camera, Boolean(main.traa));
+        if (!lowSun && atmo.raysWanted) {
+          lowSun = true;
+          if (ultra.sunrays) build(main);
+        }
         // No blur onboard, under reduced motion, or across a cut; the same smear at any frame rate
         blurScale.value = main.traa && !onboardNow && !stillNow && !cutNow ? (MOTION_BLUR.shutter * MOTION_BLUR.refDtS) / lastDt : 0;
         if (main.meter) {

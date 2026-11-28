@@ -20,7 +20,8 @@ import {
   vec3,
   vec4,
 } from "three/tsl";
-import type { NodeSkyLook, NodePhysicalSky, UltraSky } from "../golden-hour-environment";
+import type { NodeSkyLook, NodePhysicalSky, SkyLightning, UltraSky } from "../golden-hour-environment";
+import { LIGHTNING } from "../lightning-schedule";
 import { cloudSkyFor, describeClouds, pickCloudRecipe, type CloudRecipe, type CloudSkySetup } from "../cloud-recipes";
 import {
   cloudBaseAltitude,
@@ -132,6 +133,9 @@ const ULTRA_SKY = {
   moonGain: 4000,
   moonColor: [0.8, 0.86, 1] as const,
   moonDisc: 4000,
+  /** Lightning (`lightning`): a flash's strength in the clouds at level 1 (`?lightninggain=` tunes it), its colour */
+  lightningGain: 3e9,
+  lightningColor: [0.78, 0.85, 1] as const,
 } as const;
 
 type N = THREE.Node<"vec4">;
@@ -283,6 +287,14 @@ class WebGPUPhysicalSky implements NodePhysicalSky {
   private readonly composites = new Set<{ dispose(): void }>();
   /** Ultra's sky extras (setUltraSky) */
   private ultraSky: UltraSky = { shafts: false, cirrus: false, evolving: false, moonlight: false };
+  /** A storm's rain has come this session (Ultra's lightning term stays in the clouds' march from then on) */
+  private stormed = false;
+  /** Ultra's lightning flash in the clouds now (setLightning; ECEF), or null */
+  private flash: { position: THREE.Vector3; intensity: number; colour: THREE.Vector3 } | null = null;
+  private readonly lightningGain = (() => {
+    const v = Number(new URLSearchParams(window.location.search).get("lightninggain"));
+    return Number.isFinite(v) && v > 0 ? v : ULTRA_SKY.lightningGain;
+  })();
   /** The sun's direction in the atmosphere's frame (the moon sits opposite it) */
   private readonly sunECEF = new THREE.Vector3(0, 1, 0);
   /** The side screens' clouds, by camera (the main screen's are `pass`) */
@@ -376,7 +388,12 @@ class WebGPUPhysicalSky implements NodePhysicalSky {
   private applyUltraSky(ctx: CloudsContext): void {
     const x = this.ultraSky;
     const shafts = x.shafts && this.rain >= ULTRA_SKY.shaftsFromRain;
-    ctx.experimental = { convectiveProfile: shafts, rainShafts: shafts, cirrusDeck: x.cirrus, evolvingWeather: x.evolving, moonlight: x.moonlight };
+    // Lightning's term in the march from the first rain a storm can flash in, kept from then on (its graph is built
+    // once: rain wavering round the threshold never rebuilds it, nor resets the clouds' history)
+    if (this.rain >= LIGHTNING.fromRain) this.stormed = true;
+    const lightning = Boolean(x.lightning) && this.stormed;
+    ctx.experimental = { convectiveProfile: shafts, rainShafts: shafts, cirrusDeck: x.cirrus, evolvingWeather: x.evolving, moonlight: x.moonlight, lightning };
+    if (!lightning) ctx.lightning = null;
     ctx.rainShafts.strength = shafts ? ULTRA_SKY.shafts * THREE.MathUtils.smoothstep(this.rain, ULTRA_SKY.shaftsFromRain, 0.7) : 0;
     const high = this.setup.layers[2];
     ctx.cirrusDeck.strength = high.height > 0 ? ULTRA_SKY.cirrus * Math.min(1, high.densityScale / 0.003) * (1 - this.rain) : 0;
@@ -384,6 +401,24 @@ class WebGPUPhysicalSky implements NodePhysicalSky {
     ctx.moonDirection.copy(this.sunECEF).negate();
     ctx.moonGain = ULTRA_SKY.moonGain;
     ctx.moonColor.set(...ULTRA_SKY.moonColor);
+  }
+
+  setLightning(flash: SkyLightning | null): void {
+    const ctx = this.pass.cloudsContext;
+    if (!flash || !(flash.level > 0) || !ctx.experimental.lightning) {
+      ctx.lightning = null;
+      for (const side of this.sides.values()) side.pass.cloudsContext.lightning = null;
+      return;
+    }
+    this.flash ??= { position: new THREE.Vector3(), intensity: 0, colour: new THREE.Vector3(...ULTRA_SKY.lightningColor) };
+    this.flash.position.copy(flash.position).applyMatrix4(this.worldToECEF);
+    this.flash.intensity = flash.level * this.lightningGain;
+    ctx.lightning = this.flash;
+    for (const side of this.sides.values()) side.pass.cloudsContext.lightning = this.flash;
+  }
+
+  get cloudBaseM(): number | null {
+    return this.anyClouds && this.cloudsActive ? cloudBaseAltitude(this.setup) : null;
   }
 
   setSeed(seed: number): void {
@@ -474,6 +509,7 @@ class WebGPUPhysicalSky implements NodePhysicalSky {
     to.sunDirection.copy(from.sunDirection);
     to.time = from.time;
     to.experimental = from.experimental;
+    to.lightning = from.lightning;
     Object.assign(to.rainShafts, from.rainShafts);
     Object.assign(to.cirrusDeck, from.cirrusDeck);
     Object.assign(to.evolvingWeather, from.evolvingWeather);
