@@ -99,6 +99,11 @@ export interface RenderPlan {
   ssr?: boolean;
   /** Ultra: rain splashing on the ground round the camera (webgpu/post.ts RAIN_HITS) */
   splashes?: boolean;
+  /**
+   * Ultra: rain on the glass v2 (webgpu/rain-glass.ts): the windscreen's drops simulated on the GPU, focus blur, the
+   * lights' streaks at night, edge mist, dirt and bugs, and the visor's tear-offs
+   */
+  glass?: boolean;
   /** Ultra: rings and splashes where the cars' wheels run through standing water (webgpu/wet-wakes.ts) */
   wakes?: boolean;
   /** Ultra: the circuit's harbour, lakes and ponds as moving water (webgpu/water.ts) */
@@ -212,7 +217,7 @@ interface LadderContext {
 }
 
 /** Ultra's extras as rungs: each turns its plan field off (ULTRA_EXTRA_FIELD) */
-export type UltraExtraId = "cascades" | "lamps" | "exposure" | "lens" | "beams" | "ssr" | "splashes" | "wakes" | "water" | "crowds" | "fog" | "dof" | "blur" | "contact" | "dither" | "outline" | "aberration";
+export type UltraExtraId = "cascades" | "lamps" | "exposure" | "lens" | "beams" | "ssr" | "splashes" | "glass" | "wakes" | "water" | "crowds" | "fog" | "dof" | "blur" | "contact" | "dither" | "outline" | "aberration";
 export type RungId = "res85" | "res70" | "reflections" | "msaa" | "shadows" | "sharp" | UltraExtraId;
 
 /** Each Ultra extra's plan field */
@@ -224,6 +229,7 @@ const ULTRA_EXTRA_FIELD: Record<UltraExtraId, UltraExtraId> = {
   beams: "beams",
   ssr: "ssr",
   splashes: "splashes",
+  glass: "glass",
   wakes: "wakes",
   water: "water",
   crowds: "crowds",
@@ -244,6 +250,7 @@ export const ULTRA_EXTRA_NAMES: Record<UltraExtraId, string> = {
   beams: "beams",
   ssr: "ssr",
   splashes: "splashes",
+  glass: "glass",
   wakes: "wakes",
   water: "water",
   crowds: "crowds",
@@ -264,6 +271,7 @@ const ULTRA_EXTRA_LABEL: Record<UltraExtraId, string> = {
   beams: "headlight shadow off",
   ssr: "wet reflections off",
   splashes: "rain splashes off",
+  glass: "rain on the glass simplified",
   wakes: "puddle wakes off",
   water: "moving water off",
   crowds: "denser crowd off",
@@ -335,6 +343,7 @@ const RUNG_BY_ID: Record<RungId, Rung> = {
   beams: extraRung("beams"),
   ssr: extraRung("ssr"),
   splashes: extraRung("splashes"),
+  glass: extraRung("glass"),
   wakes: extraRung("wakes"),
   water: extraRung("water"),
   crowds: extraRung("crowds"),
@@ -371,6 +380,7 @@ export const ULTRA_EXTRAS: readonly UltraExtraId[] = [
   "contact",
   "cascades",
   "splashes",
+  "glass",
   "lamps",
   "crowds",
   "wakes",

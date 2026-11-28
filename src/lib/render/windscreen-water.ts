@@ -4,6 +4,7 @@ import { anyCarById, type CarId } from "@/lib/cars/car-registry";
 import type { GraphicsQuality } from "@/lib/settings/player-settings";
 import { DETAIL_LAYER } from "@/lib/render/layers";
 import type { FxUniforms, WindscreenGpu } from "@/lib/render/effects-gpu";
+import type { RainGlassGpu, RainGlassOptions } from "@/lib/render/rain-glass-gpu";
 
 /*
  * Rain water on the glass in front of the driver.
@@ -23,6 +24,12 @@ import type { FxUniforms, WindscreenGpu } from "@/lib/render/effects-gpu";
  * the drawn one is on the glass.
  *
  * Open cars: the same drops on the driver's visor, in screen space, soft and out of focus, blown off by the air.
+ *
+ * Ultra (WebGPU, `setUltraGlass`): the windscreen's drops are tens of thousands simulated on the GPU
+ * (webgpu/rain-glass.ts) into the same water map, with a film between them that the drops' trails and the blade's
+ * sheet write; the glass then adds (effects.ts) focus blur through the water, the lights' streaks through it at night,
+ * mist creeping in from the glass's edges, and dirt and bugs the wiper clears only where it sweeps. Dirt and bugs gather
+ * on the visor too, and a tear-off (its key, or by itself once the visor is dirty) pulls them away with the water.
  *
  * The water meshes are drawn in the scene's own render (view camera only: the mirrors and the reflection probe leave
  * them out), as transparent objects that write the glass's depth where there is water, so the clouds and haze later
@@ -62,6 +69,16 @@ const MAX_STEPS_PER_FRAME = 4;
  */
 const FELT_ACC_GAIN = 1;
 const FELT_ACC_MAX = 40;
+/** Ultra's GPU drops: how many, and how many more land than the CPU's (finer: they are the beads the CPU leaves to its grid) */
+const ULTRA_DROPS = 32768;
+const ULTRA_RATE_SCALE = 14;
+/** Dirt on the glass a second of spray adds, dust a dry second at speed adds; bugs per km driven dry at speed */
+const GLASS_DIRT_SPRAY = 0.02;
+const GLASS_DIRT_DUST = 0.0004;
+const GLASS_BUGS_PER_KM = 0.035;
+/** A visor this dirty tears off its own layer (a driver would) */
+const VISOR_AUTO_TEAR = 0.65;
+const TEAR_S = 0.45;
 const SCENE_COPY_SCALE: Readonly<Record<GraphicsQuality, number>> = { low: 0.25, medium: 0.5, high: 0.5, ultra: 0.5 };
 const WET_CELL_LOW_M = 0.02;
 const VISOR_DROP_BUDGET = 140;
@@ -1474,6 +1491,32 @@ export class WindscreenWaterPass extends Pass {
   private chassis: THREE.Object3D | null = null;
   /** Whether the renderer's depth runs reversed (the water maps' highest-water test writes depth to match) */
   private reversedDepth: THREE.IUniform<number>;
+  /** The CPU drops' mesh in the water map's scene */
+  private readonly cpuDrops: THREE.Mesh;
+  /** Ultra's GPU drops: the kit's builder (null: off), the drops once built, and seconds of water left to show */
+  private rainGlassFactory: ((opts: RainGlassOptions) => RainGlassGpu | null) | null = null;
+  private rainGlass: RainGlassGpu | null = null;
+  private rainGlassTried = false;
+  private ultraWaterS = 0;
+  /** Ultra's glass extras' values, shared by every glass proxy's material (effects.ts glass) */
+  private readonly ultra = {
+    uUltra: { value: 0 },
+    uNight: { value: 0 },
+    uMist: { value: 0 },
+    uDirt: { value: 0 },
+    uBugs: { value: 0 },
+    uWipeArc: { value: new THREE.Vector2() },
+    uVisorDirt: { value: 0 },
+    uVisorBugs: { value: 0 },
+    uTear: { value: 0 },
+  };
+  /** Dirt and bugs gathered on the windscreen and the visor (0-1), and the tear-off running (s left) */
+  private glassDirt = 0;
+  private glassBugs = 0;
+  private visorDirt = 0;
+  private visorBugs = 0;
+  private tearS = 0;
+  private tearAsked = false;
 
   constructor(
     private readonly host: THREE.Scene,
@@ -1535,6 +1578,7 @@ export class WindscreenWaterPass extends Pass {
     const drops = new THREE.Mesh(this.dropGeometry, this.dropMaterial);
     drops.frustumCulled = false;
     this.dropScene.add(drops);
+    this.cpuDrops = drops;
 
     const tri = fullscreenTriangle();
     this.microMaterial = this.makeMaterial(
@@ -1578,7 +1622,7 @@ export class WindscreenWaterPass extends Pass {
 
     this.visorMesh = new THREE.Mesh(
       tri,
-      this.makeMaterial("visor", VISOR_VERT, VISOR_FRAG, this.waterUniforms(this.visorTarget, 0.05, { uNearZ: { value: 1 } }), {
+      this.makeMaterial("visor", VISOR_VERT, VISOR_FRAG, this.waterUniforms(this.visorTarget, 0.05, { uNearZ: { value: 1 }, ...(gpu ? this.ultra : {}) }), {
         transparent: true,
         // Depth writes need the test on: always passes, and the drops then keep the clouds and haze off them
         depthTest: true,
@@ -1638,6 +1682,43 @@ export class WindscreenWaterPass extends Pass {
     for (const p of this.proxies) this.syncGlassUniforms(this.u(p.mesh.material));
     this.activeSince = -1;
     this.setSize(this.viewport.x, this.viewport.y);
+  }
+
+  /**
+   * Ultra's glass on or off (`factory`: the WebGPU kit's builder, null for off). The proxies are rebuilt so their
+   * material reads the extras' switch; the GPU drops are built the first time the windscreen is wet
+   */
+  setUltraGlass(factory: ((opts: RainGlassOptions) => RainGlassGpu | null) | null): void {
+    if (factory === this.rainGlassFactory) return;
+    this.rainGlassFactory = factory;
+    if (!factory) this.ultra.uUltra.value = 0;
+    this.activeSince = -1;
+  }
+
+  /** Whether Ultra's GPU drops draw the windscreen now */
+  get ultraGlassOn(): boolean {
+    return this.rainGlass !== null && this.rainGlassFactory !== null;
+  }
+
+  /** Pulls a tear-off from the visor (its key): the water, dirt and bugs on it go with the layer */
+  tearOff(): void {
+    this.tearAsked = true;
+  }
+
+  private ensureRainGlass(): RainGlassGpu | null {
+    if (!this.rainGlassFactory || !this.renderer) return null;
+    if (!this.rainGlass && !this.rainGlassTried) {
+      this.rainGlassTried = true;
+      this.rainGlass = this.rainGlassFactory({ capacity: ULTRA_DROPS, reversed: this.reversedDepth, slopeRange: SLOPE_RANGE, rMax: R_MAX_DRAWN });
+      if (this.rainGlass) {
+        for (const m of this.rainGlass.meshes) {
+          m.visible = false;
+          this.dropScene.add(m);
+        }
+        if (this.glass) this.rainGlass.resize(this.glass.uMax - this.glass.uMin, this.glass.vMax - this.glass.vMin);
+      }
+    }
+    return this.rainGlass;
   }
 
   override setSize(width: number, height: number): void {
@@ -1709,6 +1790,8 @@ export class WindscreenWaterPass extends Pass {
           uBladeB: { value: new THREE.Vector4() },
           uBladeShape: { value: new THREE.Vector4() },
           uBladeColor: { value: this.bladeColor },
+          // Ultra's extras (the WebGPU glass reads them; WebGL's GLSL has none)
+          ...(this.gpu ? this.ultra : {}),
       };
       const mat = this.makeMaterial("glass", GLASS_VERT, GLASS_FRAG, glassUniforms, {
         transparent: true,
@@ -1795,6 +1878,7 @@ export class WindscreenWaterPass extends Pass {
       this.field.clear();
       this.wetGrid.resize(w, h);
       this.wetGrid.clear();
+      this.rainGlass?.resize(w, h);
       (this.u(this.microMaterial).uExtent.value as THREE.Vector2).set(w, h);
       this.activeSince = -1;
     }
@@ -1810,6 +1894,16 @@ export class WindscreenWaterPass extends Pass {
     let mode = f.mode;
     if (mode === "windscreen" && !this.ensureGlass(f, nowMs)) mode = "off";
     const field = mode === "visor" ? this.visorField : this.field;
+    // Ultra: the GPU's drops on the windscreen, and the glass's and visor's extras
+    const extras = this.rainGlassFactory !== null;
+    this.ultra.uUltra.value = extras ? 1 : 0;
+    const gpuDrops = mode === "windscreen" && extras ? this.ensureRainGlass() : null;
+    if (extras) this.stepGrime(f, mode, dt);
+    else if (this.tearAsked) {
+      // Below Ultra a tear-off takes the visor's water with it at once
+      if (mode === "visor") this.visorField.clear();
+      this.tearAsked = false;
+    }
     if (mode !== this.modeNow) {
       this.modeNow = mode;
       this.activeSince = -1;
@@ -1832,7 +1926,13 @@ export class WindscreenWaterPass extends Pass {
     if (this.sideWet < 0.005) this.sideWet = sideTarget > 0 ? this.sideWet : 0;
     this.sideSlide = (this.sideSlide + dt * 0.9 * THREE.MathUtils.smoothstep(air, 8, 45)) % 10000;
     this.sideStretch = 2.5 * THREE.MathUtils.smoothstep(air, 12, 50);
-    const water = field.count > 0 || (mode === "windscreen" && (this.wetGrid.maxWet > 0.01 || this.sideWet > 0.01));
+    this.ultraWaterS = wet ? 180 : Math.max(0, this.ultraWaterS - dt);
+    const grime =
+      extras && (mode === "windscreen" ? this.glassDirt + this.glassBugs > 0.01 : this.visorDirt + this.visorBugs > 0.01 || this.tearS > 0);
+    const water =
+      field.count > 0 ||
+      grime ||
+      (mode === "windscreen" && (this.wetGrid.maxWet > 0.01 || this.sideWet > 0.01 || (gpuDrops !== null && this.ultraWaterS > 0)));
     if (mode === "off" || (!wet && !water)) {
       this.enabled = false;
       this.visorMesh.visible = false;
@@ -1863,17 +1963,20 @@ export class WindscreenWaterPass extends Pass {
     this.mapDirty = due;
     if (due) {
       const stepDt = prime ? 0.1 : stepS;
+      if (prime && gpuDrops) gpuDrops.clear();
       for (let s = 0; s < steps; s++) {
         if (mode === "visor") this.stepVisor(stepDt, f);
-        else this.stepWindscreen(stepDt, f, s === steps - 1);
+        else this.stepWindscreen(stepDt, f, s === steps - 1, gpuDrops);
       }
-      this.uploadDrops(field, mode === "visor" ? VISOR_R_MAX : R_MAX_DRAWN, mode === "visor" ? 1 : DRAW_SCALE);
-      if (mode === "windscreen") {
+      if (gpuDrops) this.dropGeometry.instanceCount = 0;
+      else this.uploadDrops(field, mode === "visor" ? VISOR_R_MAX : R_MAX_DRAWN, mode === "visor" ? 1 : DRAW_SCALE);
+      if (mode === "windscreen" && !gpuDrops) {
         this.wetGrid.upload();
         this.u(this.microMaterial).uWet.value = this.wetGrid.texture;
       }
     }
-    this.microMesh.visible = mode === "windscreen";
+    this.microMesh.visible = mode === "windscreen" && !gpuDrops;
+    for (const m of this.rainGlass?.meshes ?? []) m.visible = gpuDrops !== null;
     if (mode === "visor") {
       this.visorMesh.visible = true;
       for (const p of this.proxies) p.mesh.visible = false;
@@ -1904,7 +2007,8 @@ export class WindscreenWaterPass extends Pass {
     renderer.setClearColor(_dryGlass, 0);
     renderer.setRenderTarget((this.modeNow === "visor" ? this.visorTarget : this.waterTarget) as THREE.WebGLRenderTarget);
     renderer.clear(true, true, false);
-    if (this.dropGeometry.instanceCount > 0 || this.microMesh.visible) renderer.render(this.dropScene, this.dropCamera);
+    const gpuDrops = this.modeNow === "windscreen" && this.ultraGlassOn;
+    if (this.dropGeometry.instanceCount > 0 || this.microMesh.visible || gpuDrops) renderer.render(this.dropScene, this.dropCamera);
     renderer.setClearColor(clear, clearAlpha);
     renderer.setRenderTarget(prevTarget);
     this.u(this.visorMesh.material).uNearZ.value = this.reversedDepth.value > 0.5 ? 1 : -1;
@@ -1914,7 +2018,7 @@ export class WindscreenWaterPass extends Pass {
     this.motion.update(chassis.matrixWorld, dt);
   }
 
-  private stepWindscreen(dt: number, f: WindscreenWaterFrame, last: boolean): void {
+  private stepWindscreen(dt: number, f: WindscreenWaterFrame, last: boolean, gpuDrops: RainGlassGpu | null): void {
     const g = this.glass!;
     const field = this.field;
     const area = field.width * field.height;
@@ -1943,10 +2047,60 @@ export class WindscreenWaterPass extends Pass {
     }
     // Drops from the spray are finer than rain
     const sizeScale = f.spray > f.rain ? 0.7 : 1;
-    field.step(dt, rate * dt, sizeScale, forces, sweep);
     // Fine beads: full in a couple of seconds of heavy rain standing still; the air thins them past ~150 km/h
     const airLoss = (fwd / 40) ** 2;
-    this.wetGrid.step(dt, f.rain * 0.45 * (1 + fwd / 14) + f.spray * 0.9, airLoss, sweep);
+    const wetGain = f.rain * 0.45 * (1 + fwd / 14) + f.spray * 0.9;
+    if (gpuDrops && this.renderer) {
+      const wear = 0.35;
+      gpuDrops.step(this.renderer, { dt, rate: rate * ULTRA_RATE_SCALE, sizeScale, ax: forces.ax, ay: forces.ay, airMs: fwd, wetGain, airLoss, sweep, wear });
+      return;
+    }
+    field.step(dt, rate * dt, sizeScale, forces, sweep);
+    this.wetGrid.step(dt, wetGain, airLoss, sweep);
+  }
+
+  /**
+   * Ultra: dirt and bugs on the glass in view (spray and dust gather, steady rain slowly washes; bugs splat at speed in
+   * the dry), the night's share for the lights' streaks, the mist, and the visor's tear-offs
+   */
+  private stepGrime(f: WindscreenWaterFrame, mode: WaterMode, dt: number): void {
+    const fwd = Math.max(0, this.chassisVel.z);
+    const dry = f.rain < 0.02 && f.spray < 0.02;
+    const dust = dry ? GLASS_DIRT_DUST * THREE.MathUtils.smoothstep(fwd, 10, 60) : 0;
+    const gain = (f.spray * GLASS_DIRT_SPRAY + dust) * dt;
+    const wash = Math.exp((-f.rain * dt) / 90);
+    const bugs = dry ? ((GLASS_BUGS_PER_KM * fwd * dt) / 1000) * THREE.MathUtils.smoothstep(fwd, 15, 40) : 0;
+    this.glassDirt = THREE.MathUtils.clamp(this.glassDirt * wash + gain, 0, 1);
+    this.glassBugs = Math.min(1, this.glassBugs + bugs);
+    if (mode === "visor") {
+      this.visorDirt = THREE.MathUtils.clamp(this.visorDirt * Math.exp((-f.rain * dt) / 30) + gain * 1.5, 0, 1);
+      this.visorBugs = Math.min(1, this.visorBugs + bugs * 0.6);
+      // A tear-off: asked for, or by itself once the visor is this dirty (none while one is still coming off)
+      const due = this.tearAsked || this.visorDirt + this.visorBugs * 0.5 > VISOR_AUTO_TEAR;
+      if (due && this.tearS <= 0) this.tearS = TEAR_S;
+    }
+    this.tearAsked = false;
+    if (this.tearS > 0) {
+      this.tearS -= dt;
+      if (this.tearS <= 0) {
+        // The layer is off: a clean visor under it
+        this.tearS = 0;
+        this.visorDirt = 0;
+        this.visorBugs = 0;
+        this.visorField.clear();
+      }
+    }
+    const u = this.ultra;
+    u.uTear.value = this.tearS > 0 ? 1 - this.tearS / TEAR_S : 0;
+    u.uDirt.value = this.glassDirt;
+    u.uBugs.value = this.glassBugs;
+    u.uVisorDirt.value = this.visorDirt;
+    u.uVisorBugs.value = this.visorBugs;
+    u.uNight.value = 1 - THREE.MathUtils.smoothstep(f.light, 0.03, 0.2);
+    // Mist creeps in from the glass's edges in the rain, more standing still (less air through the cabin)
+    u.uMist.value = THREE.MathUtils.clamp(f.rain * 1.2 + f.spray * 0.5, 0, 1) * (0.55 + 0.45 * (1 - THREE.MathUtils.smoothstep(fwd, 5, 40)));
+    const spec = this.wiper;
+    if (spec) u.uWipeArc.value.set(THREE.MathUtils.degToRad(spec.parkDeg), THREE.MathUtils.degToRad(spec.sweepDeg));
   }
 
   private stepVisor(dt: number, f: WindscreenWaterFrame): void {
