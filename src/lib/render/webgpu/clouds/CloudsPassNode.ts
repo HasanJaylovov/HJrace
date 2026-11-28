@@ -2056,7 +2056,7 @@ export class CloudsPassNode extends Node {
     }
     if (!ctx.warnings) return
     for (const warning of active) {
-      this.warnExperimentalOnce(warning)
+      if (!ctx.acceptedWarnings.has(warning.id)) this.warnExperimentalOnce(warning)
     }
   }
 

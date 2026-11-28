@@ -11,7 +11,8 @@ import {
   vec3,
   vec4
 } from 'three/tsl'
-import { TempNode, type NodeBuilder } from 'three/webgpu'
+import { type NodeBuilder } from 'three/webgpu'
+import { TempNode } from './TempNode'
 
 import { equirectToDirectionWorld } from '../../three-geospatial/webgpu/transformations'
 import { inverseProjectionMatrix, inverseViewMatrix } from '../../three-geospatial/webgpu/accessors'

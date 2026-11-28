@@ -1957,6 +1957,8 @@ export class DriveSession {
         poolsSwitchable: nightLights !== null,
         poolHandoff: flood,
       });
+      // The lamps' glow and glare points as sized sprites (WebGPU draws a point one pixel wide)
+      webgpuKit?.pointsAsSprites(venueNight.group);
       if (flood) {
         floodLights = createFloodLights(scene, venueNight, floodCount);
         // Already dark: the lights join now, before the materials first compile (joining later recompiles them all)
@@ -5913,7 +5915,7 @@ export class DriveSession {
         const rainLight: RainLight = {
           beams: rainBeams,
           beamCount: rainBeamCount,
-          lamp: venueNight?.mode === "lamps" ? venueNight.lightAt(rainCamPos.x, rainCamPos.z, rainLamp) : null,
+          lamp: venueNight?.mode === "lamps" ? venueNight.lightAt(rainCamPos.x, rainCamPos.z, rainLamp, true) : null,
           sunDir: env.sunDirection,
           sunShare: THREE.MathUtils.clamp(skyConditions.elevationDeg / 10, 0, 1) * (1 - wx.cloudCover) * (1 - 0.7 * wx.rainIntensity),
         };

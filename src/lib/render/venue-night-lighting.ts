@@ -54,9 +54,11 @@ export interface VenueNightLighting {
   /**
    * The lamps' light at a ground point (x, z) as irradiance (linear), as the circuit's materials take it: a moonlit
    * circuit's pools at the night share now. Black on a floodlit circuit (its key light lights the cars) and by day.
-   * For the cars (car-lamp-light.ts), which the map does not reach
+   * For the cars (car-lamp-light.ts), which the map does not reach.
+   * `media`: for what real lights don't reach (the rain's streaks, the spray, the GPU particles): every pool counts,
+   * whether the map or a real light lights the ground under it (setLampPools, setPoolHandoff)
    */
-  lightAt(x: number, z: number, out: THREE.Color): THREE.Color;
+  lightAt(x: number, z: number, out: THREE.Color, media?: boolean): THREE.Color;
   /**
    * The lamps as lights for a wet road to mirror (wet-road-lamps.ts), at full night strength: the masts' heads and
    * the model's own lamps (scale by the night share)
@@ -1092,10 +1094,11 @@ export function createVenueNightLighting(
         uniforms.uLcPoolCol.value[i].set(p.srgb[0], p.srgb[1], p.srgb[2]);
       }
     },
-    lightAt(x: number, z: number, out: THREE.Color): THREE.Color {
+    lightAt(x: number, z: number, out: THREE.Color, media = false): THREE.Color {
       const k = Math.max(0, night);
       if (!map || mode !== "lamps" || k <= 0) return out.setRGB(0, 0, 0);
-      const { data, w, h, box } = map;
+      const { w, h, box } = map;
+      const data = media ? (map.withPools ?? map.data) : map.data;
       // bilinear, texel centres at half steps, as the sampler reads it
       const fx = (x - box.x) * box.z * w - 0.5;
       const fz = (z - box.y) * box.w * h - 0.5;
@@ -1116,7 +1119,7 @@ export function createVenueNightLighting(
       };
       out.setRGB(ch(0), ch(1), ch(2));
       // the pools real lights stand in for now (setPoolHandoff), as the shader takes them out
-      for (const off of handoff ? uniforms.uLcPoolOff.value : []) {
+      for (const off of handoff && !media ? uniforms.uLcPoolOff.value : []) {
         if (off.w <= 0) continue;
         const t = Math.min(1, Math.hypot(x - off.x, z - off.y) / off.z);
         if (t >= 1) continue;

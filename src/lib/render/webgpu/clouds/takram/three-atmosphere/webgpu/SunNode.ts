@@ -1,6 +1,7 @@
 // @ts-nocheck: vendored takram source, written against its own build typings rather than @types/three 0.187
 import { cos, Fn, fwidth, If, smoothstep, uniform, vec4 } from 'three/tsl'
-import { TempNode, type NodeBuilder } from 'three/webgpu'
+import { type NodeBuilder } from 'three/webgpu'
+import { TempNode } from './TempNode'
 
 import type { Node } from '../../three-geospatial/webgpu/node'
 

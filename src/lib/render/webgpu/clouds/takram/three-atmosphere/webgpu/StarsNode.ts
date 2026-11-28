@@ -25,11 +25,11 @@ import {
   PointsNodeMaterial,
   RendererUtils,
   RenderTarget,
-  TempNode,
   type NodeBuilder,
   type NodeFrame,
   type TextureNode
 } from 'three/webgpu'
+import { TempNode } from './TempNode'
 import invariant from '../../../invariant'
 
 import { ArrayBufferLoader } from '@takram/three-geospatial'

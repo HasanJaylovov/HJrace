@@ -1,4 +1,5 @@
 import type * as THREE from "three/webgpu";
+import { abs, alphaT, anisotropy, anisotropyB, anisotropyT, cross, materialAnisotropy, normalView, normalize, roughness, select, vec3 } from "three/tsl";
 
 /*
  * Hooks over a node material's setup steps, set on the classic material as own properties. three converts a classic
@@ -35,12 +36,42 @@ export function hookStep(material: THREE.Material, step: Step, hook: Hook): void
     (material as unknown as Record<string, unknown>)[step] = function (this: Self, builder: THREE.NodeBuilder) {
       for (const h of list) h.before?.(this, builder);
       const own = Object.getPrototypeOf(this)[step] as (this: Self, builder: THREE.NodeBuilder) => unknown;
+      const frameless = step === "setupVariants" && anisotropicWithoutFrame(this, builder);
+      // The backing field, not the setter: the setter bumps the material's version when the lobe turns on or off
+      const aniso = this._anisotropy;
+      if (frameless) this._anisotropy = 0;
       let result = own.call(this, builder);
+      if (frameless) {
+        this._anisotropy = aniso;
+        normalFrameAnisotropy();
+      }
       for (const h of list) if (h.after) result = h.after(this, result, builder) ?? result;
       return result;
     };
   }
   hooks.push(hook);
+}
+
+/*
+ * three's own anisotropy setup takes its tangent frame from the UVs' screen derivatives when the geometry has no
+ * tangents, and a car part with neither (most of LC26's body) logs 'Vertex attribute "uv" not found' and gets a zero
+ * frame. Such a build skips three's setup (anisotropy held at 0 through the class's step, so the lighting model, built
+ * later, still has the lobe) and gets the same values with a frame from the normal; the patches' `after` hooks then
+ * set their own directions over it as before.
+ */
+function anisotropicWithoutFrame(self: Self, builder: THREE.NodeBuilder): boolean {
+  if (!((self.anisotropy as number) > 0) || self.anisotropyNode) return false;
+  const g = (builder as unknown as { geometry?: THREE.BufferGeometry }).geometry;
+  return Boolean(g && !g.hasAttribute("uv") && !g.hasAttribute("tangent"));
+}
+
+function normalFrameAnisotropy(): void {
+  const n = normalView;
+  const t = normalize(cross(n, select(abs(n.y).lessThan(0.9), vec3(0.0, 1.0, 0.0), vec3(1.0, 0.0, 0.0)))).toVar();
+  anisotropy.assign(materialAnisotropy.length().saturate());
+  alphaT.assign(anisotropy.pow2().mix(roughness.pow2(), 1.0));
+  anisotropyT.assign(t);
+  anisotropyB.assign(cross(n, t));
 }
 
 /**
