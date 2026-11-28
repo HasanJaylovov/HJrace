@@ -118,8 +118,10 @@ function lampLight(
   const d = Math.max(1, Math.hypot(dx, dy, dz));
   // the light reaches the pool's middle at this angle off the ground's normal
   const cosIncidence = THREE.MathUtils.clamp(-dy / d, 0.25, 1);
-  // three's range window at the pool's middle with the cut-off at 2.5 d: (1 - (1/2.5)^4)^2
-  const window = 0.949;
+  // the light ends just past its pool (as the map's pool does at its edge), and three's range window,
+  // (1 - (d / reach)^4)^2, is made up at the pool's middle
+  const reach = Math.max(1.6 * d, Math.hypot(d, 1.15 * radiusM));
+  const window = (1 - (d / reach) ** 4) ** 2;
   return {
     x: head.x,
     y: head.y,
@@ -129,7 +131,7 @@ function lampLight(
     targetZ: pool.z,
     color,
     intensity: (irradiance * d * d) / (cosIncidence * window),
-    distance: Math.max(2.5 * d, 1.4 * radiusM),
+    distance: reach,
     angle: THREE.MathUtils.clamp(Math.atan2(radiusM, d), 0.45, 1.15),
     penumbra: 0.75,
   };
