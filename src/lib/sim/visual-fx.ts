@@ -1751,7 +1751,9 @@ function ghostify(root: THREE.Object3D): void {
     const mesh = obj as THREE.Mesh;
     if (!mesh.isMesh) return;
     mesh.castShadow = false;
-    if (mesh.name === 'CarShadowProxy') {
+    // A ghost casts no shadow: its contact shadow's flat quad, made see-through and given Ultra's rim (bright on a
+    // surface seen edge-on), drew a pale rectangle on the road under it
+    if (mesh.name === 'CarShadowProxy' || mesh.name === 'ContactShadow') {
       mesh.visible = false;
       return;
     }

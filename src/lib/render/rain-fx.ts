@@ -494,12 +494,45 @@ export function stepWindscreenWipers(
 }
 
 /** What lights the rain this frame (all optional: unlit rain takes the sky's light only) */
+/** Street lamps the WebGPU streaks are lit by at most (RainLight.lamps) */
+export const RAIN_STREAK_LAMPS = 8;
+
+/** The uniforms the WebGPU rain, spray and puffs read RainLight.lamps from (webgpu/effects.ts streakLamps) */
+export function streakLampUniforms(): FxUniforms {
+  return {
+    uStreakLampPos: { value: Array.from({ length: RAIN_STREAK_LAMPS }, () => new THREE.Vector4()) },
+    uStreakLampCol: { value: Array.from({ length: RAIN_STREAK_LAMPS }, () => new THREE.Vector3()) },
+    uStreakLampDir: { value: Array.from({ length: RAIN_STREAK_LAMPS }, () => new THREE.Vector4(0, -1, 0, 0)) },
+    uStreakLampCount: { value: 0 },
+  };
+}
+
+/** Writes RainLight.lamps into streakLampUniforms, each lamp's light times `scale` (as `lamp` is scaled) */
+export function writeStreakLamps(u: FxUniforms, light: RainLight | null, scale: number): void {
+  const n = light ? Math.min(RAIN_STREAK_LAMPS, light.lampCount ?? 0, light.lamps?.length ?? 0) : 0;
+  for (let i = 0; i < n; i++) {
+    const l = light!.lamps![i];
+    (u.uStreakLampPos.value as THREE.Vector4[])[i].set(l.pos.x, l.pos.y, l.pos.z, l.cosOuter);
+    (u.uStreakLampDir.value as THREE.Vector4[])[i].set(l.dir.x, l.dir.y, l.dir.z, l.cosInner);
+    (u.uStreakLampCol.value as THREE.Vector3[])[i].set(l.color.r, l.color.g, l.color.b).multiplyScalar(scale);
+  }
+  u.uStreakLampCount.value = n;
+}
+
 export interface RainLight {
   /** Headlight beams, the player's first (unit direction; intensity as a SpotLight's, decay 1; reach in metres) */
   beams: readonly { pos: THREE.Vector3; dir: THREE.Vector3; intensity: number; range: number }[];
   beamCount: number;
   /** A street lamp's light where the camera is (linear irradiance, black where there is none) */
   lamp: THREE.Color | null;
+  /**
+   * The street lamps round the camera, each lighting the drops round it (the WebGPU twin only; WebGL takes `lamp` for
+   * every streak): its head's position, its light on a drop 1 m away (linear, as a spot light's colour times its
+   * intensity, falling off with the distance squared), where it points and its cone (cosines of the outer and inner
+   * edge). With any, they stand in for `lamp`, so only the streaks under a lamp are lit by it
+   */
+  lamps?: readonly { pos: THREE.Vector3; color: THREE.Color; dir: THREE.Vector3; cosOuter: number; cosInner: number }[];
+  lampCount?: number;
   /** Direction to the sun (or moon) and how much of it reaches the rain (0 under a thick deck) */
   sunDir: THREE.Vector3 | null;
   sunShare: number;
@@ -592,6 +625,8 @@ export function createRainFx(scene: THREE.Scene, gpu?: EffectsGpu): RainFx {
     uFallMs: { value: FALL_MS },
     // 1 under a temporal resolve (setTemporalAA): read by the WebGPU twin only
     uTaa: { value: 0 },
+    // The street lamps lighting the streaks round them (RainLight.lamps): read by the WebGPU twin only
+    ...streakLampUniforms(),
   };
   // The quad turns to face the camera whichever way its corners wind
   const params = { transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false };
@@ -665,6 +700,7 @@ export function createRainFx(scene: THREE.Scene, gpu?: EffectsGpu): RainFx {
       }
       if (light.lamp) lamp.copy(light.lamp).multiplyScalar(0.35);
       else lamp.setRGB(0, 0, 0);
+      writeStreakLamps(uniforms, light, 0.35);
       if (light.sunDir) sunDir.copy(light.sunDir).normalize();
       sunColor.setRGB(1, 0.95, 0.85).multiplyScalar(0.8 * THREE.MathUtils.clamp(light.sunShare, 0, 1));
     },
