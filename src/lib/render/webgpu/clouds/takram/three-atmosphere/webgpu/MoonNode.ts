@@ -17,7 +17,8 @@ import {
   vec3,
   vec4
 } from 'three/tsl'
-import { TempNode, type NodeBuilder, type TextureNode } from 'three/webgpu'
+import { type NodeBuilder, type TextureNode } from 'three/webgpu'
+import { TempNode } from './TempNode'
 
 import { FnLayout } from '../../three-geospatial/webgpu/FnLayout'
 import { type Node } from '../../three-geospatial/webgpu/node'
