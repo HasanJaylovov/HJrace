@@ -128,6 +128,7 @@ import { ScreenWakeLock } from "@/lib/screen-wake-lock";
 import { carHasClosedCockpit, cockpitRainVolumeFor, createRainFx, RAIN_BEAMS, type CockpitRainVolume, type RainLight } from "@/lib/render/rain-fx";
 import { WindscreenWaterPass, type WaterMode } from "@/lib/render/windscreen-water";
 import { HeadlightCones } from "@/lib/render/headlight-cones";
+import { StormLightning } from "@/lib/render/storm-lightning";
 import { DETAIL_LAYER, DRIVER_HEAD_LAYER, OVERLAY_LAYER, VR_HUD_LAYER } from "@/lib/render/layers";
 import { KeyboardPedalAssist } from "@/lib/input/keyboard-pedals";
 import { MousePedals, mouseOffsetOf } from "@/lib/input/mouse-pedals";
@@ -258,6 +259,14 @@ import type {
  * rain, and how quickly each thins with height (m)
  */
 const ULTRA_MIST = { morning: 0.0016, rain: 0.0012, mistHeightM: 18, rainHeightM: 60 } as const;
+
+/**
+ * Ultra's light in the air (PostAtmosphere `scatter`, webgpu/atmosphere.ts): how much the air itself scatters (per
+ * metre), for the lamps' and headlights' beams and the low sun's rays. Clear night air a little (`clear`), more under
+ * cloud (`cloud`, at full cover), in damp air (`damp`, at saturation), round dusk and dawn (`dusk`, the sun within a
+ * few degrees of the horizon), most in rain (`rain`, at full intensity), and the morning mist's own density on top
+ */
+const AIR_SCATTER = { clear: 0.0012, cloud: 0.0002, damp: 0.0003, dusk: 0.0004, rain: 0.0006 } as const;
 
 /** The onboard views: Ultra's motion blur stays off there (the eye follows the road) */
 const ONBOARD_MODES: ReadonlySet<CameraMode> = new Set<CameraMode>(["cockpit", "cockpit_shoulder", "dash", "nose"]);
@@ -1745,6 +1754,11 @@ export class DriveSession {
       webgpuKit && presetPlan(settings.graphics.quality, 1).lamps && canSessionGetDark(getTrackEnv().weather.conditions)
         ? (webgpuKit.installClusteredLighting(renderer), webgpuKit.createNightLights(scene))
         : null;
+    // Ultra's lightning in a storm (WebGPU, visual only): its bolt is in the scene from the start (built with the rest)
+    const stormLightning = webgpuKit && presetPlan(settings.graphics.quality, 1).lightning ? new StormLightning(scene) : null;
+    if (stormLightning && new URLSearchParams(window.location.search).has("profile")) {
+      (window as unknown as { __lcStorm?: StormLightning }).__lcStorm = stormLightning;
+    }
     if (nightLights && new URLSearchParams(window.location.search).has("profile")) {
       (window as unknown as { __lcNightLights?: NightLightsGpu }).__lcNightLights = nightLights;
     }
@@ -3654,6 +3668,9 @@ export class DriveSession {
     /** The beams lighting the rain (the player's first) and the order the others' are taken in */
     const rainBeams: HeadlightBeam[] = Array.from({ length: RAIN_BEAMS }, () => ({ pos: new THREE.Vector3(), dir: new THREE.Vector3(), intensity: 0, range: 1 }));
     const rainBeamOrder: number[] = [];
+    /** Ultra's beams in the air: the player's own beam, and the list handed to the post chain */
+    const volumePlayerBeam: HeadlightBeam = { pos: new THREE.Vector3(), dir: new THREE.Vector3(), intensity: 0, range: 1 };
+    const volumeBeams: HeadlightBeam[] = [];
     const rainLamp = new THREE.Color();
     const rainCamPrev = new THREE.Vector3();
     const rainCamVel = new THREE.Vector3();
@@ -5754,6 +5771,8 @@ export class DriveSession {
           env.setCloudSeed(fixedCloudSeed ?? Math.floor(Math.random() * 2 ** 31));
         }
         env.setConditions(skyConditions);
+        // (the fill and the environment's light set afresh: a lit flash adds its share on top again)
+        stormLightning?.lightsReset();
         const nightShare = nightShareOf(skyConditions.elevationDeg);
         venueNight?.setNight(nightShare);
         postFx.setNightShare(nightShare);
@@ -5771,7 +5790,16 @@ export class DriveSession {
           airSunDir.copy(env.sunLight.position).normalize();
           airSunColor.copy(env.sunLight.color).multiplyScalar(env.sunLight.intensity * THREE.MathUtils.smoothstep(el, -2, 3));
           if (scene.fog) airSkyColor.copy(scene.fog.color);
+          const dusk = THREE.MathUtils.smoothstep(el, -8, -2) * (1 - THREE.MathUtils.smoothstep(el, 4, 10));
+          const scatter =
+            AIR_SCATTER.clear +
+            AIR_SCATTER.cloud * wx.cloudCover +
+            AIR_SCATTER.damp * THREE.MathUtils.smoothstep(wx.humidityPct, 60, 98) +
+            AIR_SCATTER.dusk * dusk +
+            AIR_SCATTER.rain * wx.rainIntensity +
+            ULTRA_MIST.morning * morning * damp * calm;
           postFx.setAtmosphere({
+            scatter,
             sunDir: airSunDir,
             sunColor: airSunColor,
             skyColor: airSkyColor,
@@ -5859,6 +5887,26 @@ export class DriveSession {
         const realLamps = nightLights !== null && planNow?.lamps === true;
         venueNight?.setLampPools(!realLamps);
         nightLights?.update(nightShareOf(skyConditions.elevationDeg), beamScratch, beamCount, rainCamPos, realLamps);
+        // Ultra's beams in the air: the player's headlights, every other car's, the circuit's lamps
+        if (postFx.setVolumeLights && planNow?.volumetric === true) {
+          volumeBeams.length = 0;
+          if (carHeadlights.beam(volumePlayerBeam)) volumeBeams.push(volumePlayerBeam);
+          for (let i = 0; i < beamCount; i++) volumeBeams.push(beamScratch[i]);
+          postFx.setVolumeLights({
+            lamps: venueNight?.lampLights ?? null,
+            night: nightShareOf(skyConditions.elevationDeg),
+            beams: volumeBeams,
+            beamCount: volumeBeams.length,
+          });
+        }
+        // Ultra's lightning: the weather's seed and clock say when (the same for a replay and every peer)
+        stormLightning?.update(planNow?.lightning === true, wx.conditions.seed, wx.weatherS, wx.rainIntensity, camera, {
+          fillLight: env.fillLight,
+          scene,
+          setLightning: (f) => env.setLightning(f),
+          cloudBaseM: env.cloudBaseM,
+          setSkyFlash: postFx.setLightningFlash ? (level, toward) => postFx.setLightningFlash!(level, toward) : undefined,
+        });
         floodLights?.update(nightShareOf(skyConditions.elevationDeg), rainCamPos, drawDtS);
         if (opponentBeams) opponentBeams.update(beamScratch, realLamps ? 0 : beamCount, rainCamPos);
         let wetLampCount = 0;
@@ -5930,7 +5978,8 @@ export class DriveSession {
           sunShare: THREE.MathUtils.clamp(skyConditions.elevationDeg / 10, 0, 1) * (1 - wx.cloudCover) * (1 - 0.7 * wx.rainIntensity),
         };
         rainFx.setLight(rainLight);
-        headlightCones.update(rainBeams, rainBeamCount, wx.rainIntensity, skyLight);
+        // (Ultra's beams in the air take over from the cones while they draw)
+        headlightCones.update(rainBeams, postFx.volumetricActive ? 0 : rainBeamCount, wx.rainIntensity, skyLight);
         updateRetroBeams(rainBeams, rainBeamCount, webgpuKit !== null && planNow?.retro === true);
         grassEdge?.update(camera.position);
         if (crowds) {
@@ -6234,6 +6283,7 @@ export class DriveSession {
       venueNight?.dispose();
       crowds?.dispose();
       nightLights?.dispose();
+      stormLightning?.dispose();
       opponentBeams?.dispose();
       env.dispose();
       rainFx.dispose();
