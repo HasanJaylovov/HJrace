@@ -94,6 +94,9 @@ export async function prepareWebGPURenderer(
       powerPreference: "high-performance",
       reversedDepthBuffer: options.reversedDepthBuffer,
       forceWebGL: request === "webgpu-gl",
+      // GPU timing (gpu-layer.ts): three keeps it only where the device has timestamp queries, and the session's GPU
+      // layer switches it off again when nothing reads the times
+      trackTimestamp: true,
     });
     made = renderer;
     const timeoutMs = options.timeoutMs ?? INIT_TIMEOUT_MS;

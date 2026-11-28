@@ -21,6 +21,8 @@ import "./scenery";
 import "./car-tyres";
 import "./car-paint";
 import "./car-light";
+import { createGpuTimer, inspectorRequested, openInspector } from "./gpu-timing";
+import type { GpuTimer } from "../gpu-layer";
 
 export type { HdrStage, WebGPUPostFx } from "./post";
 
@@ -39,6 +41,12 @@ export interface WebGPUKit {
   readonly virtualMirror: VirtualMirrorGpu;
   /** The effects drawn with raw GLSL on WebGL, as node materials (effects-gpu.ts) */
   readonly effects: EffectsGpu;
+  /** The GPU layer's timer on timestamp queries (gpu-layer.ts), or null; `wanted` false switches timestamps off */
+  createGpuTimer(renderer: THREE.WebGLRenderer, wanted: boolean): GpuTimer | null;
+  /** `?perf=inspector`: whether the page asked for three's Inspector */
+  inspectorRequested(): boolean;
+  /** Opens three's Inspector (its own lazily loaded chunk) */
+  openInspector(renderer: THREE.WebGLRenderer): Promise<void>;
 }
 
 export function loadWebGPUKit(): WebGPUKit {
@@ -49,5 +57,8 @@ export function loadWebGPUKit(): WebGPUKit {
     nodeSky,
     virtualMirror,
     effects,
+    createGpuTimer,
+    inspectorRequested: () => inspectorRequested(),
+    openInspector,
   };
 }
