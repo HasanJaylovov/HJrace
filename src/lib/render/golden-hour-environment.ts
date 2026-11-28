@@ -3,6 +3,7 @@ import { Sky } from "three/examples/jsm/objects/Sky.js";
 import { SunLight } from "three/examples/jsm/lights/SunLight.js";
 import { DRIVER_HEAD_LAYER, SHADOW_PROXY_LAYER } from "@/lib/render/layers";
 import { setAsphaltQuality } from "@/lib/render/asphalt-sheen";
+import { setCarSurfaceQuality } from "@/lib/render/car-surface";
 import { setSceneryQuality } from "@/lib/render/scenery-detail";
 import { setSceneryDensity } from "@/lib/render/scenery-instances";
 import { setAlphaToCoverage } from "@/lib/render/alpha-coverage";
@@ -320,6 +321,7 @@ export function applyGraphicsQuality(renderer: THREE.WebGLRenderer, postFx: Post
   if (env.physicalSky) postFx.setClouds(env.physicalSky);
   // Scenery & asphalt aggregate noise/bump off on Low (baked shading & rubber line stay); fewer instanced trees below High
   setAsphaltQuality(quality);
+  setCarSurfaceQuality(quality);
   setSceneryQuality(quality);
   setSceneryDensity(quality);
 }

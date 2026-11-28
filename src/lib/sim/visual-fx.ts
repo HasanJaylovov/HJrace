@@ -50,6 +50,7 @@ import { GHOST_OPACITY, ghostFade } from './ghost-align';
 import { InterpolatedPeerState } from './multiplayer-sync';
 import { tyreMarkLevel, tyreSmokeLevel } from './tyre-slide-fx';
 import { BrakeHeatEstimate } from '@/lib/render/brake-glow';
+import { updateCarSurface } from '@/lib/render/car-surface';
 
 const MAX_SKID_SEGMENTS = 900; // Ring buffer of 4-vertex quad segments across all 4 wheels
 const MAX_PARTICLES = 360;
@@ -1100,6 +1101,8 @@ export class SimVisualFxManager {
         }
       }
       carRig.updateFromTelemetry(syntheticTelemetry, pitchRad, rollRad, wheelRot, dt, wheels);
+      // Dirt from the surfaces under its wheels (a ghost stays clean)
+      if (!entry.ghost) updateCarSurface(carRig.root, { surfaces: peer.wheelFx?.surface, speedMs }, dt, performance.now());
       // On Low, wheels.ground is already null so seatContactShadow uses physics contact height with zero raycasts
       seatContactShadow(carRig.root, wheels);
 

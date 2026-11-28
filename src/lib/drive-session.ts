@@ -132,6 +132,7 @@ import { gyroSource } from "@/lib/input/gyro-source";
 import { advanceAsphaltRain, setAsphaltStandingWater, setAsphaltWetness, setWetRoadProbe } from "@/lib/render/asphalt-sheen";
 import { TrackStateMap } from "@/lib/render/track-state-map";
 import { setTracksideWetness } from "@/lib/render/trackside-wet";
+import { setCarSurfaceRain, updateCarSurface } from "@/lib/render/car-surface";
 import {
   isRainCompound,
   recommendedCompound,
@@ -5089,6 +5090,13 @@ export class DriveSession {
           physics.tyreVisuals ? playerWheels : undefined
         );
         seatContactShadow(carRig.root, physics.tyreVisuals ? playerWheels : undefined);
+        // Dirt from the simulated tyre dirt (held, not gathered, while a replay plays)
+        updateCarSurface(
+          carRig.root,
+          { tyreDirt: drawPlayerTelemetry.tireDirtyLevel, speedMs: drawPlayerTelemetry.speedMs },
+          replaying ? 0 : drawDtS,
+          nowMs
+        );
         podium.drawPlayer(carRig, physics.telemetry, physics.groundQuery ?? null, drawDtS);
 
         const lc26Body = carRig.getLc26Body();
@@ -5530,6 +5538,7 @@ export class DriveSession {
         postFx.setNightShare(nightShare);
         setAsphaltWetness(wetnessFromWater(wx.waterMm), wetnessFromWater(wx.lineWaterMm), wx.rainIntensity);
         setTracksideWetness(wetnessFromWater(wx.waterMm));
+        setCarSurfaceRain(wx.rainIntensity);
         setAsphaltStandingWater(wx.waterMm, wx.lineWaterMm);
         // The water under the player's own wheels, not the lap's mean line water
         // (in a race the worker runs, its road under the car)
