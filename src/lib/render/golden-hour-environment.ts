@@ -91,6 +91,13 @@ const SHADOW_MAP_SIZE = 2048;
  * cascade keeps ~6 cm texels around the car, the far one covers grandstands, trees and barriers at ~20 cm.
  */
 const SHADOW_DISTANCE_M = 250;
+/**
+ * Ultra's long shadows (WebGPU, the plan's `cascades`): four cascades reaching 700 m, the splits weighted towards the
+ * logarithmic (0.75) so the nearest cascade is tighter than High's (about 0-44 m, 44-94 m, 94-190 m, 190-700 m)
+ */
+const ULTRA_CASCADES = { count: 4, reachM: 700, splitLambda: 0.75 } as const;
+/** Ultra's cascades: the sun's shadow (WebGPU, webgpu/sun-light-shadow.ts) has room for this many */
+export const SUN_CASCADE_CAPACITY = ULTRA_CASCADES.count;
 
 const SKY_SCALE = 4500;
 /** Linear radiance cap for the visible sun disc (bloom threshold is 1.1) */
@@ -297,6 +304,10 @@ export function applyGraphicsQuality(renderer: THREE.WebGLRenderer, postFx: Post
   // Half the texels per side: three resizes the shadow map in place, with no shader change
   const shadowSize = plan.shadows === "half" ? SHADOW_MAP_SIZE / 2 : SHADOW_MAP_SIZE;
   env.sunLight.shadow.mapSize.set(shadowSize, shadowSize);
+  // WebGPU's sun shadow has room for Ultra's cascades (webgpu/sun-cascades.ts); three's on WebGL has two
+  const cascaded = env.sunLight.shadow as unknown as { setCascades?(count: number, reachM: number, splitLambda: number): void };
+  if (plan.cascades) cascaded.setCascades?.(ULTRA_CASCADES.count, ULTRA_CASCADES.reachM, ULTRA_CASCADES.splitLambda);
+  else cascaded.setCascades?.(2, SHADOW_DISTANCE_M, 0.5);
   postFx.setQuality(quality, plan.msaa, plan.bloom);
   postFx.setUltra?.({ traa: Boolean(plan.traa) });
   // Cut-out edges resolve through the MSAA samples where there are some (TRAA has none)

@@ -107,15 +107,16 @@ export async function prepareWebGPURenderer(
   }
   let made: { dispose(): void } | null = null;
   try {
-    const [webgpu, { SunLight }, { SunLightNode }, { loadWebGPUKit }] = await Promise.all([
+    const [webgpu, { SunLight }, { loadWebGPUKit }] = await Promise.all([
       import("three/webgpu"),
       import("three/examples/jsm/lights/SunLight.js"),
-      import("three/examples/jsm/lights/SunLightNode.js"),
       // The WebGPU-only modules (node patches, post chain, sky, ...): registered before the session builds anything
       import("./webgpu"),
     ]);
-    // The sun's cascaded shadows: SunLight carries its own node for the WebGPU renderer
-    SunLight.registerNode(SunLightNode);
+    // The sun's cascaded shadows: SunLight carries its own node for the WebGPU renderer (three's, vendored to draw
+    // as many cascades as the shadow has active: webgpu/sun-shadow-node.ts)
+    const kit = loadWebGPUKit();
+    SunLight.registerNode(kit.sunLightNode as unknown as Parameters<typeof SunLight.registerNode>[0]);
     const renderer = new webgpu.WebGPURenderer({
       // As on WebGL: the canvas is opaque and the scene draws its own background
       alpha: false,
@@ -167,7 +168,6 @@ export async function prepareWebGPURenderer(
       lostListener?.(lostMessage);
     };
 
-    const kit = loadWebGPUKit();
     console.info(`[gpu] ${request === "webgpu" ? "WebGPU" : "WebGPURenderer on WebGL2"}: ${gpuName ?? "unnamed GPU"}${features.length ? ` (${features.join(", ")})` : ""}`);
     return {
       renderer: renderer as unknown as THREE.WebGLRenderer,

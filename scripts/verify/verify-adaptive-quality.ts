@@ -33,6 +33,7 @@ import {
   type GovernorEvent,
   type GraphicsQuality,
   type PlanOptions,
+  ULTRA_EXTRAS,
 } from "../../src/lib/render/adaptive-quality";
 
 let failed = 0;
@@ -484,22 +485,33 @@ check("Budget: the system's 30 Hz (iOS Low Power Mode) when it holds every page 
   check("Nothing carried: no order either", carriedOrder("high", 1, 31_000) === undefined);
 }
 
-// Ultra (beta): High's plan on WebGPU plus extras, none yet: its ladder is High's, its extras (when any) come first
+// Ultra (beta): High's plan on WebGPU plus its extras; its ladder takes the extras first, then goes down as High's
 {
-  const strip = (p: ReturnType<typeof presetPlan>) => JSON.stringify({ ...p, ultra: undefined, traa: undefined });
+  const extraFields = (p: ReturnType<typeof presetPlan>) => ULTRA_EXTRAS.map((id) => Boolean((p as unknown as Record<string, unknown>)[id]));
+  const strip = (p: ReturnType<typeof presetPlan>) => {
+    const out: Record<string, unknown> = { ...p, ultra: undefined, traa: undefined };
+    for (const id of ULTRA_EXTRAS) out[id] = undefined;
+    return JSON.stringify(out);
+  };
+  const n = ULTRA_EXTRAS.length;
   check("Ultra draws High's preset", presetPlan("ultra", 1).quality === "high" && presetPlan("ultra", 1).ultra === true);
   check("Ultra anti-aliases with TRAA", presetPlan("ultra", 1).traa === true && !presetPlan("high", 1).traa);
+  check("Ultra's extras are all on in its preset", extraFields(presetPlan("ultra", 1)).every(Boolean) && !extraFields(presetPlan("high", 1)).some(Boolean));
   check(
     "The anti-aliasing rung takes Ultra's TRAA with MSAA",
     planAt("ultra", 1, ladderFor("ultra", 1).findIndex((r) => r.id === "msaa") + 1).traa === false
   );
-  check("Ultra's plan is High's apart from the Ultra flag and TRAA", strip(presetPlan("ultra", 0.9)) === strip(presetPlan("high", 0.9)));
-  check("Ultra's ladder is High's while it has no extras", ids("ultra", 1) === ids("high", 1), ids("ultra", 1));
+  check("Ultra's plan is High's apart from the Ultra flag, TRAA and the extras", strip(presetPlan("ultra", 0.9)) === strip(presetPlan("high", 0.9)));
+  check("Ultra's ladder is its extras, then High's", ids("ultra", 1) === [...ULTRA_EXTRAS, ...ladderFor("high", 1).map((r) => r.id)].join(","), ids("ultra", 1));
+  check("Each extra's rung turns that extra off, in order", ULTRA_EXTRAS.every((_, i) => extraFields(planAt("ultra", 1, i + 1)).filter(Boolean).length === n - i - 1));
   check(
-    "Ultra's plans down the ladder match High's",
-    [0, 1, 2, 3, 4, 5].every((l) => strip(planAt("ultra", 1, l)) === strip(planAt("high", 1, l)))
+    "Ultra's plans past its extras match High's",
+    [0, 1, 2, 3, 4, 5].every((l) => strip(planAt("ultra", 1, l + n)) === strip(planAt("high", 1, l)) && !extraFields(planAt("ultra", 1, l + n)).some(Boolean))
   );
-  check("Ultra's GPU-bound order is High's", orderForBound("ultra", 1, 0, "gpu").join(",") === orderForBound("high", 1, 0, "gpu").join(","));
+  check(
+    "Ultra's GPU-bound order takes the extras first, then High's",
+    orderForBound("ultra", 1, 0, "gpu").join(",") === [...ULTRA_EXTRAS, ...orderForBound("high", 1, 0, "gpu")].join(",")
+  );
   check("A level carried on High is not carried onto Ultra", (rememberLevel("high", 1, 3, 50_000), carriedLevel("ultra", 1, 51_000) === 0));
   rememberLevel("high", 1, 0, 52_000);
 }

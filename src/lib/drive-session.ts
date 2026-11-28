@@ -47,6 +47,7 @@ import { carPhysics } from "@/lib/cars/f1-mod-physics";
 import { buildCircuitScene } from "@/lib/scene-builder";
 import {
   applyGraphicsQuality,
+  SUN_CASCADE_CAPACITY,
   configureRenderer,
   createGoldenHourEnvironment,
   createPostFx,
@@ -1694,6 +1695,8 @@ export class DriveSession {
       nodeSky: webgpuKit?.nodeSky,
       nodePhysicalSky: webgpuKit ? (r, onReady, look) => webgpuKit.createPhysicalSky(r, onReady, look, mobileClassGpu()) : undefined,
     });
+    // WebGPU: the sun's shadow has room for Ultra's four cascades (it draws two until the plan asks for them)
+    if (webgpuKit) webgpuKit.useSunCascades(env.sunLight, SUN_CASCADE_CAPACITY);
     // WebGL: the sun's far shadow cascade drawn every other frame while no car is in it (far-cascade-cadence.ts)
     // (`?farcascade=off` draws it every frame, for comparing)
     const farCascade =

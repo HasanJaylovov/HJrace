@@ -51,8 +51,8 @@
  *
  * Ultra (beta, desktops with WebGPU): High's plan drawn on the WebGPU renderer, plus Ultra's own extras. Its ladder
  * takes the extras away first (ULTRA_EXTRAS, ahead of every other rung whatever the GPU timer says), then goes on
- * down exactly as High's does. There are no extras on it yet, so today Ultra's ladder is High's. Ultra's TRAA (in place
- * of MSAA) is no extra: it costs about what MSAA does, and the anti-aliasing rung takes it away with MSAA.
+ * down exactly as High's does. Ultra's TRAA (in place of MSAA) is no extra: it costs about what MSAA does, and the
+ * anti-aliasing rung takes it away with MSAA.
  */
 
 export type GraphicsQuality = "low" | "medium" | "high" | "ultra";
@@ -79,6 +79,11 @@ export interface RenderPlan {
    * so it is no extra on the ladder: the anti-aliasing rung takes it away with MSAA
    */
   traa?: boolean;
+  /**
+   * Ultra extras (each its own rung in ULTRA_EXTRAS, and `?ultra-<name>=off` leaves it out; ULTRA_EXTRA_NAMES):
+   * `cascades`: four sun shadow cascades reaching 700 m instead of two reaching 250 m
+   */
+  cascades?: boolean;
   /** Multiplies the device pixel ratio after the preset's own cap */
   renderScale: number;
   /** The live car reflections (the probe); off on Low */
@@ -116,7 +121,11 @@ export interface PlanOptions {
 
 /** The base plan of a preset at the player's render scale */
 export function presetPlan(quality: GraphicsQuality, renderScale: number, opts?: PlanOptions): RenderPlan {
-  if (quality === "ultra") return { ...presetPlan("high", renderScale, opts), ultra: true, traa: ultraExtraOn("traa") };
+  if (quality === "ultra") {
+    const plan: RenderPlan = { ...presetPlan("high", renderScale, opts), ultra: true, traa: ultraExtraOn("traa") };
+    for (const id of ULTRA_EXTRAS) plan[ULTRA_EXTRA_FIELD[id]] = ultraExtraOn(ULTRA_EXTRA_NAMES[id]);
+    return plan;
+  }
   const touch = opts?.touch ?? false;
   return {
     quality,
@@ -167,7 +176,27 @@ interface LadderContext {
   minScale: number;
 }
 
-export type RungId = "res85" | "res70" | "reflections" | "msaa" | "shadows" | "sharp";
+/** Ultra's extras as rungs: each turns its plan field off (ULTRA_EXTRA_FIELD) */
+export type UltraExtraId = "cascades";
+export type RungId = "res85" | "res70" | "reflections" | "msaa" | "shadows" | "sharp" | UltraExtraId;
+
+/** Each Ultra extra's plan field */
+const ULTRA_EXTRA_FIELD: Record<UltraExtraId, "cascades"> = {
+  cascades: "cascades",
+};
+/** Each Ultra extra's name in the address (`?ultra-<name>=off`) */
+export const ULTRA_EXTRA_NAMES: Record<UltraExtraId, string> = {
+  cascades: "cascades",
+};
+/** What each Ultra extra's rung did, for the report */
+const ULTRA_EXTRA_LABEL: Record<UltraExtraId, string> = {
+  cascades: "long shadows off",
+};
+const extraRung = (id: UltraExtraId): Rung => ({
+  id,
+  label: ULTRA_EXTRA_LABEL[id],
+  apply: (p) => (p[ULTRA_EXTRA_FIELD[id]] ? { ...p, [ULTRA_EXTRA_FIELD[id]]: false } : p),
+});
 
 export interface Rung {
   id: RungId;
@@ -209,6 +238,7 @@ const RUNG_BY_ID: Record<RungId, Rung> = {
     apply: (p) => (p.msaa || p.bloom || p.traa ? { ...p, msaa: false, bloom: false, traa: false } : p),
   },
   shadows: { id: "shadows", label: "lighter shadows", apply: (p) => (p.shadows === "full" ? { ...p, shadows: "half" } : p) },
+  cascades: extraRung("cascades"),
   sharp: {
     id: "sharp",
     label: "Sharp Low off",
@@ -229,10 +259,10 @@ const DESKTOP_ORDER: readonly RungId[] = ["res85", "res70", "reflections", "msaa
 const TOUCH_ORDER: readonly RungId[] = ["reflections", "msaa", "shadows", "res85", "res70", "sharp"];
 
 /**
- * Ultra's extras, the first rungs Ultra's ladder takes (in this order), before any of High's. Empty until the first
- * extra lands: each adds its id to RungId, a rung to RUNG_BY_ID that turns its plan field off, and its id here.
+ * Ultra's extras, the first rungs Ultra's ladder takes (in this order: the costliest for what it shows first), before
+ * any of High's. Each has its id in UltraExtraId, a plan field (ULTRA_EXTRA_FIELD) and a name in the address.
  */
-export const ULTRA_EXTRAS: readonly RungId[] = [];
+export const ULTRA_EXTRAS: readonly UltraExtraId[] = ["cascades"];
 
 const defaultOrder = (opts?: PlanOptions, quality?: GraphicsQuality): readonly RungId[] => {
   const base = opts?.touch ? TOUCH_ORDER : DESKTOP_ORDER;
@@ -290,7 +320,7 @@ export function orderForBound(
     .slice(0, Math.max(0, taken))
     .map((r) => r.id);
   // Ultra's extras not yet taken stay ahead of everything: Ultra steps down to High's look before High's own rungs
-  const extras = quality === "ultra" ? current.filter((id) => ULTRA_EXTRAS.includes(id) && !done.includes(id)) : [];
+  const extras = quality === "ultra" ? current.filter((id) => (ULTRA_EXTRAS as readonly RungId[]).includes(id) && !done.includes(id)) : [];
   const rest = current.filter((id) => !done.includes(id) && !extras.includes(id));
   const helps = rest.filter((id) => HELPS[bound].includes(id));
   return [...done, ...extras, ...helps, ...rest.filter((id) => !helps.includes(id))];
@@ -300,6 +330,7 @@ const samePlan = (a: RenderPlan, b: RenderPlan) =>
   a.quality === b.quality &&
   Boolean(a.ultra) === Boolean(b.ultra) &&
   Boolean(a.traa) === Boolean(b.traa) &&
+  ULTRA_EXTRAS.every((id) => Boolean(a[ULTRA_EXTRA_FIELD[id]]) === Boolean(b[ULTRA_EXTRA_FIELD[id]])) &&
   Math.abs(a.renderScale - b.renderScale) < 1e-6 &&
   a.reflections === b.reflections &&
   a.msaa === b.msaa &&
