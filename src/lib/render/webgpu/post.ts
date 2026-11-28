@@ -832,6 +832,8 @@ export function createWebGPUPostFx(
       console.info(`[gpu] wet reflections traced at ${Math.round(WET_SSR.scale * 100)}% resolution`);
       const hits = texture(trace.getRenderTarget().texture);
       const reflection = trace.getTextureNode() as unknown as N;
+      const near = reference("near", "float", chain.camera) as unknown as THREE.Node<"float">;
+      const far = reference("far", "float", chain.camera) as unknown as THREE.Node<"float">;
       const composite = Fn(() => {
         const wet = vec4(wetTex).toVar();
         const out = vec4(sceneColor).toVar();
@@ -840,8 +842,35 @@ export function createWebGPUPostFx(
           const eye = normalize(getViewPosition(uv(), float(0.5), projInv));
           const ni = dot(viewNormal(wet), eye);
           const dim = max(float(1).sub(ni.mul(ni)), 0.05);
-          const hit = step(1e-4, hits.a);
-          out.assign(vec4(mix(out.rgb, reflection.rgb.div(dim), hit.mul(wet.b)), out.a));
+          // Up from the trace's half resolution (WET_SSR.scale): the four texels round the pixel, each weighted by
+          // how near it lies and how close its depth is to the pixel's, and by whether its ray hit (alpha is the
+          // hit's distance, 0 on a miss; a miss's colour is 0). A soft share of hits and the hits' own colour, where
+          // a nearest hit-or-miss step drew the reflection's edges in half-resolution stairs
+          const z = getViewPosition(uv(), projectionDepth(sceneDepth.sample(uv()).r, near, far), projInv).z.negate().toVar();
+          const size = vec2(textureSize(hits) as unknown as THREE.Node<"ivec2">).toVar();
+          const f = uv().mul(size).sub(0.5).toVar();
+          const base = floor(f).toVar();
+          const fr = fract(f).toVar();
+          const tol = z.mul(0.03).add(0.05).toVar();
+          const wsum = float(0).toVar();
+          const hsum = float(0).toVar();
+          const csum = vec3(0).toVar();
+          for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 1]] as const) {
+            const at = base.add(vec2(i, j)).add(0.5).div(size).toVar();
+            const bw = (i === 0 ? float(1).sub(fr.x) : fr.x).mul(j === 0 ? float(1).sub(fr.y) : fr.y);
+            const sz = getViewPosition(at, projectionDepth(sceneDepth.sample(at).r, near, far), projInv).z.negate();
+            const w = bw.mul(max(float(1).sub(abs(sz.sub(z)).div(tol)), 0.02)).toVar();
+            const t = hits.sample(at) as unknown as N;
+            const h = step(1e-4, t.a);
+            wsum.addAssign(w);
+            hsum.addAssign(w.mul(h));
+            csum.addAssign(t.rgb.mul(w.mul(h)));
+          }
+          const share = hsum.div(max(wsum, 1e-5));
+          // Rough water takes the trace's roughness-blurred copy, as before
+          const sharp = csum.div(max(hsum, 1e-5));
+          const col = mix(sharp, reflection.rgb, smoothstep(0.12, 0.3, wet.a));
+          out.assign(vec4(mix(out.rgb, col.div(dim), share.mul(wet.b)), out.a));
         });
         return out;
       })();
