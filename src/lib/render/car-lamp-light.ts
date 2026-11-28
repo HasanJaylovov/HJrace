@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { patchShader, type ShaderPatch } from "./shader-patch";
 import { chainShaderPatch } from "./venue-night-lighting";
+import { applyNodePatch } from "./node-patches";
 
 /*
  * Street lamps on the cars. On a moonlit circuit with lamps (venue-night-lighting.ts, "lamps" mode) the lamps' pools
@@ -45,6 +46,8 @@ function uniformFor(mat: THREE.Material): { value: THREE.Color } | null {
     shader.uniforms.uLcLampLight = u;
     shader.fragmentShader = patchShader(shader.fragmentShader, PATCHES, "car lamp light");
   });
+  // WebGPU: the light is read per draw from the drawn mesh's car (meshLight), no uniform juggling around draws
+  applyNodePatch("car-lamp-light", mat, meshLight);
   return u;
 }
 
@@ -62,6 +65,14 @@ const RESCAN_MS = 1000;
 const MIN_LIGHT = 0.004;
 
 const cars = new WeakMap<THREE.Object3D, CarState>();
+/** Each hooked mesh's car (for WebGPU's per-draw light) */
+const meshCars = new WeakMap<THREE.Object3D, CarState>();
+
+/** The light on a mesh's car now, or null outside lamp light (or for a mesh of no lit car: a menu's preview) */
+function meshLight(mesh: THREE.Object3D): THREE.Color | null {
+  const state = meshCars.get(mesh);
+  return state?.lit ? state.light : null;
+}
 
 /**
  * The next draw uploads every uniform of its program, as after a program change. (Switching to the material's own
@@ -73,6 +84,7 @@ function forceUniformUpload(renderer: THREE.WebGLRenderer): void {
 }
 
 function hook(mesh: THREE.Mesh, state: CarState): void {
+  meshCars.set(mesh, state);
   const before = mesh.onBeforeRender;
   const after = mesh.onAfterRender;
   mesh.onBeforeRender = function (renderer, scene, camera, geometry, material, group) {

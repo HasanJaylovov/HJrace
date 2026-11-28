@@ -2,6 +2,7 @@ import * as THREE from "three";
 import type { HeadlightBeam } from "./car-headlights";
 import { patchShader, type ShaderPatch } from "./shader-patch";
 import { chainShaderPatch } from "./venue-night-lighting";
+import { applyNodePatch } from "./node-patches";
 
 /*
  * The other cars' headlights on the road. The player's car lights the road with real SpotLights, but three.js walks
@@ -146,6 +147,7 @@ export function createOpponentBeams(root: THREE.Object3D, maxBeams: number, colo
         shader.vertexShader = patchShader(shader.vertexShader, vertexPatches, "opponent beams");
         shader.fragmentShader = patchShader(shader.fragmentShader, f, "opponent beams");
       });
+      applyNodePatch("opponent-beams", mat, h.uniforms);
     }
   });
 
