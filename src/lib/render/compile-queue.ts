@@ -91,6 +91,13 @@ export function precompile(
       for (const o of culled) o.frustumCulled = true;
       hooks?.restore?.();
     }
-    await compiled;
+    try {
+      await compiled;
+    } finally {
+      // three r187's compileAsync binds, as it finishes (asynchronously, after the restore above), the target that was
+      // bound when it started: left so, the next frame draws the post chain's output into its own scene target
+      // (WebGPU validation errors on the first frames after an in-place switch to Ultra)
+      if (renderer.getRenderTarget() === target) renderer.setRenderTarget(prevTarget);
+    }
   }, label);
 }

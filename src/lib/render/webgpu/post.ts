@@ -186,6 +186,10 @@ export function createWebGPUPostFx(
     disposeParts(chain);
     const scenePass = pass(scene, chain.camera, { samples: quality.samples });
     pinSize(scenePass, chain);
+    // PassNode gives its depth the reversed buffer's float format only once the chain first draws: set now, the
+    // precompiles that bind this target (the scene's, the mirrors') build the pipelines the frames use
+    const depthTexture = scenePass.renderTarget.depthTexture;
+    if (renderer.reversedDepthBuffer && depthTexture) depthTexture.type = THREE.FloatType;
     chain.scenePass = scenePass;
     const sceneColor = scenePass.getTextureNode("output");
     let hdr: Tex = sceneColor;
@@ -299,6 +303,9 @@ export function createWebGPUPostFx(
         }
       }
       if (edgeGlowSinceMs !== null) edgeGlow.value = edgeGlowSteady ? 1 : edgeGlowLevel(performance.now() - edgeGlowSinceMs);
+      // The chains draw to the canvas: a target left bound (a precompile's, the warm-up's) would have the output read
+      // and write the scene pass's own texture
+      if (renderer.getRenderTarget() !== null) renderer.setRenderTarget(null);
       if (!views) {
         main.pipeline.render();
         runScenePasses();
