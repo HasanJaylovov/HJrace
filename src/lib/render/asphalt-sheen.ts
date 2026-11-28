@@ -4,13 +4,15 @@ import type { TrackSamplePoint } from "@/types/f1";
 import { aiLineOffsetM } from "@/lib/sim/speed-profile";
 import { topographicalPuddleFactor } from "@/lib/sim/weather";
 import { applyNodePatch } from "./node-patches";
+import { SURFACE_DETAIL_GLSL, surfaceDetailUniforms, surfaceNodeArgs } from "./surface-detail";
 import { patchShader, type ShaderPatch } from "./shader-patch";
 import { WET_LAMP_SLOTS, wetLampUniforms } from "./wet-road-lamps";
 
 /**
- * Rubbered-in racing line on the asphalt: a top-down world-XZ mask (white = rubber) drives roughness, a slight
- * darkening and a world-space aggregate normal bump. The mask is painted once per track on a 2D canvas, so the
- * per-fragment cost is one texture fetch plus a few cheap value-noise taps.
+ * Rubbered-in racing line on the asphalt: a top-down world-XZ mask (white = rubber) drives roughness and a slight
+ * darkening; the aggregate is the shared scanned asphalt detail (surface-detail.ts: normal and roughness, world space,
+ * stochastically tiled). The mask is painted once per track on a 2D canvas, so the per-fragment cost is one texture
+ * fetch plus the detail's two taps.
  *
  * Rain (setAsphaltWetness, setAsphaltStandingWater, setWetRoadProbe): water in the asphalt's pores darkens it; a film
  * of water then smooths it towards a gloss; standing water collects where the circuit's own water model pools it
@@ -33,11 +35,9 @@ export interface RacingLineMask {
 
 /** Margin around the racing line covered by the mask (m) */
 const MASK_MARGIN_M = 40;
-/** Normal bump strength multiplier on the aggregate noise (dimensionless gradient scale) */
-const AGGREGATE_NORMAL_SCALE = 0.3;
 /**
- * Dry asphalt roughness off the racing line, a floor under the material's own value. The aggregate bump fades out
- * a few metres from the camera, so past that the road is one flat normal and this number alone sets its sheen.
+ * Dry asphalt roughness off the racing line, a floor under the material's own value. The aggregate detail fades out
+ * some tens of metres from the camera, so past that the road is one flat normal and this number alone sets its sheen.
  */
 const DRY_ROUGHNESS = 0.86;
 /**
@@ -102,7 +102,7 @@ const probeUniforms = {
   uWetProbeLod: { value: 5 },
   uWetProbeIntensity: { value: 1 },
 };
-/** Shared across every patched asphalt material: 0 on Low skips aggregate noise + derivative normal bump */
+/** Shared across every patched asphalt material: 0 on Low skips the wet fine noise and the raindrop rings */
 const qualityUniform = {
   uAsphaltDetail: { value: 1 },
 };
@@ -137,7 +137,7 @@ export const stateMapUniforms = {
 export const sharedWetUniforms: Readonly<typeof wetUniforms> = wetUniforms;
 
 /**
- * Turns the asphalt's aggregate value-noise bump off on Low (saving two procedural noise evaluations,
+ * Turns the asphalt's fine wet noise and raindrop rings off on Low (saving procedural noise evaluations,
  * screen-space derivatives and normal perturbation per road pixel) while keeping the rubbered racing line
  * and wetness intact. The raindrop rings go with it.
  */
@@ -368,7 +368,7 @@ export function createRacingLineMask(
 
 /**
  * Patches a MeshStandardMaterial in place: rubber-dependent roughness (at least 0.86 -> 0.6) and darkening (x0.85),
- * plus a world-space aggregate normal bump (3 cm + 12 cm value noise, faded by pixel footprint and distance).
+ * plus the scanned aggregate detail (surface-detail.ts) on its normal and roughness, faded with distance.
  * Rain darkens the asphalt, glosses it, stands water in its hollows and reflects the world round the car in it.
  * Idempotent per material: calling it again simply replaces the earlier patch.
  */
@@ -377,7 +377,7 @@ export function applyAsphaltSheen(material: THREE.MeshStandardMaterial, mask: Ra
     uRubberMask: { value: mask.texture },
     uMaskMin: { value: mask.worldMin },
     uMaskSize: { value: mask.worldSize },
-    uAggregateNormalScale: { value: AGGREGATE_NORMAL_SCALE },
+    ...surfaceDetailUniforms("asphalt"),
     ...qualityUniform,
     ...wetUniforms,
     ...waterUniforms,
@@ -391,7 +391,7 @@ export function applyAsphaltSheen(material: THREE.MeshStandardMaterial, mask: Ra
     shader.vertexShader = patchShader(shader.vertexShader, VERTEX_PATCHES, "asphalt");
     shader.fragmentShader = patchShader(shader.fragmentShader, FRAGMENT_PATCHES, "asphalt");
   };
-  material.customProgramCacheKey = () => "asphalt-sheen-v7";
+  material.customProgramCacheKey = () => "asphalt-sheen-v8";
   material.needsUpdate = true;
   applyNodePatch("asphalt-sheen", material, {
     mask,
@@ -400,6 +400,7 @@ export function applyAsphaltSheen(material: THREE.MeshStandardMaterial, mask: Ra
     water: waterUniforms,
     lamps: wetLampUniforms,
     state: stateMapUniforms,
+    surface: surfaceNodeArgs("asphalt"),
     look: {
       dryRoughness: DRY_ROUGHNESS,
       rubberRoughness: RUBBER_ROUGHNESS,
@@ -408,7 +409,6 @@ export function applyAsphaltSheen(material: THREE.MeshStandardMaterial, mask: Ra
       dampRoughness: DAMP_ROUGHNESS,
       filmRoughness: FILM_ROUGHNESS,
       puddleRoughness: PUDDLE_ROUGHNESS,
-      aggregateNormalScale: AGGREGATE_NORMAL_SCALE,
       streakStretch: STREAK_STRETCH,
       lampSlots: WET_LAMP_SLOTS,
       skidAlbedo: SKID_ALBEDO,
@@ -518,7 +518,10 @@ const FRAGMENT_HELPERS_GLSL = /* glsl */ `
 uniform sampler2D uRubberMask;
 uniform vec2 uMaskMin;
 uniform vec2 uMaskSize;
-uniform float uAggregateNormalScale;
+uniform float uSdQuality;
+uniform sampler2D uSdMap;
+uniform vec4 uSdLook;
+uniform vec2 uSdFade;
 uniform float uAsphaltDetail;
 uniform float uWetness;
 uniform float uLineWetness;
@@ -546,6 +549,7 @@ uniform float uStateDrying;
 varying vec3 vLc26WorldPos;
 ${WORLD_NOISE_GLSL}
 ${RIPPLE_GLSL}
+${SURFACE_DETAIL_GLSL}
 // The track's state map at a world XZ: the tile's slot from the index, then the atlas inside it (clamped half a texel
 // in from the tile's edge, so the filter never reads the next slot). Explicit level: no mips, and no derivatives
 vec4 lc26TrackState( vec2 xz ) {
@@ -614,6 +618,20 @@ float roughnessFactor = mix( max( roughness, ${DRY_ROUGHNESS.toFixed(2)} ), ${RU
 	// The map's variation only nudges the result
 	roughnessFactor *= mix( 1.0, texture2D( roughnessMap, vRoughnessMapUv ).g, 0.35 );
 #endif
+// The aggregate (surface-detail.ts): its roughness here, its normal below. Never smoother than the rubbered line, so a
+// low sun ahead finds no brighter streak than before
+vec2 lc26SdUv = vLc26WorldPos.xz / uSdLook.x;
+vec2 lc26SdDx = dFdx( lc26SdUv );
+vec2 lc26SdDy = dFdy( lc26SdUv );
+vec3 lc26Sd = vec3( 0.0 );
+float lc26SdFade = uSdQuality > 0.5 ? ( 1.0 - smoothstep( uSdLook.w, uSdFade.x, length( vViewPosition ) ) ) * LC_SD_AA( lc26SdDx, lc26SdDy ) : 0.0;
+if ( lc26SdFade > 0.0 ) {
+	lc26Sd = lcSdSample( uSdMap, lc26SdUv, lc26SdDx, lc26SdDy, lcSdCell( lc26SdUv ) ) * lc26SdFade;
+	float lc26SdSwing = 2.0 * uSdLook.z * ( 1.0 - 0.7 * lc26Rubber );
+	roughnessFactor = clamp( roughnessFactor * ( 1.0 + lc26SdSwing * lc26Sd.z ), ${RUBBER_ROUGHNESS.toFixed(2)}, 1.0 );
+	// The aggregate's grain in the colour (rough hollows darker), fainter where rubber fills it
+	diffuseColor.rgb *= 1.0 - 2.0 * uSdFade.y * ( 1.0 - 0.6 * lc26Rubber ) * clamp( lc26Sd.z, -0.5, 0.5 );
+}
 diffuseColor.rgb *= mix( 1.0, ${RUBBER_ALBEDO.toFixed(2)}, lc26Rubber );
 if ( uStateOn > 0.5 ) {
 	diffuseColor.rgb *= mix( 1.0, ${SKID_ALBEDO.toFixed(2)}, lc26Skid ) * mix( 1.0, ${MARBLE_ALBEDO.toFixed(2)}, lc26Marble );
@@ -666,16 +684,11 @@ if ( lc26WetRaw > 0.0 ) {
 	normal = normalize( mix( normal, nonPerturbedNormal, clamp( 0.9 * lc26PuddleMask + 0.45 * lc26Film * lc26Wet, 0.0, 1.0 ) ) );
 }
 if ( uAsphaltDetail > 0.5 ) {
-	float lc26Dist = length( vViewPosition );
-	if ( lc26Dist < 90.0 ) {
-		vec2 lc26AggP = vLc26WorldPos.xz;
-		// Amplitude 8 mm: about 3 to 4 degrees of tilt once the 0.3 gradient scale is applied; submerged in puddles
-		float lc26AggH = 0.008 * ( 0.6 * lc26ValueNoise( lc26AggP / 0.03 ) + 0.4 * lc26ValueNoise( lc26AggP / 0.12 ) );
-		lc26AggH *= mix( 1.0, 0.12, lc26PuddleMask ) * mix( 1.0, 0.4, lc26Film * lc26Wet );
-		float lc26AggAa = 1.0 - smoothstep( 0.25, 0.5, lc26Foot / 0.03 );
-		float lc26AggFade = lc26AggAa * ( 1.0 - smoothstep( 30.0, 90.0, lc26Dist ) );
-		vec2 lc26AggGrad = vec2( dFdx( lc26AggH ), dFdy( lc26AggH ) ) * uAggregateNormalScale * lc26AggFade;
-		normal = lc26PerturbNormal( -vViewPosition, normal, lc26AggGrad, faceDirection );
+	if ( lc26SdFade > 0.0 ) {
+		// The aggregate's slopes as a world vector on the road (U along +X, V along +Z). Water levels the grain: a film
+		// leaves a faint trace of it (more and the wet mirror breaks into glitter), standing water none
+		vec2 lc26SdS = lc26Sd.xy * uSdLook.y * mix( 1.0, 0.04, lc26PuddleMask ) * mix( 1.0, 0.15, lc26Film * lc26Wet );
+		normal = normalize( normal + mat3( viewMatrix ) * vec3( lc26SdS.x, 0.0, lc26SdS.y ) );
 	}
 	// Raindrop rings: on standing water above all, faintly on the film. Each ring's wave is about 5 cm, so they show
 	// where a pixel is under about 2 cm of road and give way to the rain roughness further off

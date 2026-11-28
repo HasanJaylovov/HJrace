@@ -19,6 +19,7 @@ import type { EffectsGpu } from "../effects-gpu";
 import "./world-patches";
 import "./asphalt";
 import "./scenery";
+import "./surface-detail";
 // The cars' node patches: tyres, paint and liveries, lamp light and the other cars' beams
 import "./car-tyres";
 import "./car-paint";

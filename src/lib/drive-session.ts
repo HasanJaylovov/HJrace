@@ -131,6 +131,7 @@ import { combineStickAndGyro, gyroSteerValue } from "@/lib/input/gyro-steer";
 import { gyroSource } from "@/lib/input/gyro-source";
 import { advanceAsphaltRain, setAsphaltStandingWater, setAsphaltWetness, setWetRoadProbe } from "@/lib/render/asphalt-sheen";
 import { TrackStateMap } from "@/lib/render/track-state-map";
+import { setSurfaceDetailQuality, surfaceQuality } from "@/lib/render/surface-detail";
 import { setTracksideWetness } from "@/lib/render/trackside-wet";
 import {
   isRainCompound,
@@ -1671,7 +1672,13 @@ export class DriveSession {
     if (prepared?.kit.inspectorRequested()) void prepared.kit.openInspector(renderer).catch((reason) => console.warn("[gpu] Inspector unavailable:", reason));
     // The perf harness reads the renderer's own counters (draws, triangles) through this
     const profiling = new URLSearchParams(window.location.search).has("profile");
-    if (profiling) (window as unknown as { __lcRenderer?: unknown }).__lcRenderer = renderer;
+    if (profiling) {
+      const w = window as unknown as { __lcRenderer?: unknown; __lcGpuLayer?: unknown; __lcSurfaceQuality?: unknown };
+      w.__lcRenderer = renderer;
+      // ...its GPU timer, and the surface detail's level, so a run can measure the detail on and off in one session
+      w.__lcGpuLayer = gpuLayer;
+      w.__lcSurfaceQuality = surfaceQuality;
+    }
     /**
      * `?profile`: the first drawn frames once the loading's warm-up is done ([time, gap since the last drawn frame, the
      * draw call's own ms]), so the harness can see whether the first visible frames stall on pipelines the warm-up missed
@@ -2228,6 +2235,8 @@ export class DriveSession {
       visualFx.setGraphicsQuality(drawn);
       trackState.setQuality(touchGraphics || bareRequested() || g.quality === "low" ? "off" : g.quality === "ultra" ? "ultra" : "high");
       visualFx.pavedMarksOnMap = trackState.enabled;
+      // Scanned surface detail: none on Low, parallax on Ultra while the governor keeps it at High
+      setSurfaceDetailQuality(plan.quality === "high" && g.quality === "ultra" ? "ultra" : plan.quality, onWebGPU);
       rainFx.setQuality(g.quality, plan.renderScale);
       headlightCones.setQuality(drawn);
       // Phones keep Low's drop count and water map whatever the preset

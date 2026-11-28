@@ -223,6 +223,16 @@ Each circuit below is created by **LilSki** ([https://www.overtake.gg/members/li
 
 * `"Dunsfold Aerodrome"`: AC Conversion v1.01 by **ACU** (2015, via [AssettoCorsa.club](https://assettocorsa.club/)) (`dunsfold`). No licence or permission on record. Converted the same way as the Mitja Bonca circuits (`scripts/tracks/port_ac_track.py`), plus the mod's own surface names mapped to road and run-off, the barriers opened where the lap passes beside and across itself, and run-off over the other leg's tarmac counted as road.
 
+### Surface detail textures (`public/surface/`)
+
+Scanned from real surfaces by [Poly Haven](https://polyhaven.com) and released under [CC0](https://polyhaven.com/license) (public domain); credited here though CC0 asks for no credit. Changes for the simulator (`scripts/webgpu/pack_surface_detail.py`): the 1K normal, roughness and displacement maps downscaled to 512 or 256 px, the normal and roughness packed into one JPEG per surface, and the height kept for asphalt, kerbs and gravel. The road and trackside shaders (`src/lib/render/surface-detail.ts`) lay them in world space at their real size.
+
+* `"Asphalt Track"` ([https://polyhaven.com/a/asphalt_track](https://polyhaven.com/a/asphalt_track)) by **Dimitrios Savva**: the road's aggregate
+* `"Painted Concrete"` ([https://polyhaven.com/a/painted_concrete](https://polyhaven.com/a/painted_concrete)) by **Dario Barresi** and **Dimitrios Savva**: kerb and run-off paint
+* `"Gravel"` ([https://polyhaven.com/a/gravel](https://polyhaven.com/a/gravel)) by **Dimitrios Savva**: gravel traps
+* `"Sparse Grass"` ([https://polyhaven.com/a/sparse_grass](https://polyhaven.com/a/sparse_grass)) by **Amal Kumar**: grass and the converted circuits' ground
+* `"Brushed Concrete"` ([https://polyhaven.com/a/brushed_concrete](https://polyhaven.com/a/brushed_concrete)) by **Dario Barresi** and **Dimitrios Savva**: aprons, pit walls and concrete
+
 ### RISE Motordrome trackside trees (`public/tracks/rwanda_official/scenery/`)
 
 Each model below is licensed under [Creative Commons Attribution 4.0 (CC BY 4.0)](https://creativecommons.org/licenses/by/4.0/). Changes for the simulator (`scripts/tracks/rwanda-official/foliage.mjs`, from `scripts/tracks/rwanda-official/assets/foliage_src.glb`): transforms baked in, normal maps dropped, leaves toned darker and their normals turned towards the crown's shape, colour textures re-encoded to 1024 px WebP, lighter levels of detail made for the distance, and the models instanced at the circuit's tree and bush spots.

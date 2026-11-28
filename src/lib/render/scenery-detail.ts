@@ -291,10 +291,7 @@ float scnDetail = uSceneryDetail * ( 1.0 - smoothstep( 60.0, 220.0, scnDist ) );
 		diffuseColor.rgb *= mix( 0.7, 1.0, smoothstep( 0.0, 8.0, scnP.y - uSceneryBaseY ) );
 	#endif
 #elif defined( SCENERY_PAINT )
-	if ( scnDetail > 0.0 ) {
-		float scnDirt = 0.6 * lc26ValueNoise( scnP.xz / 1.3 ) + 0.4 * lc26ValueNoise( scnP.xz / 0.35 );
-		diffuseColor.rgb *= 1.0 - scnDetail * 0.12 * smoothstep( -0.2, 0.8, scnDirt );
-	}
+	// The paint's wear and grain come from the scanned kerb detail (surface-detail.ts, applied after this patch).
 	// Wet paint darkens like the asphalt around it
 	diffuseColor.rgb *= 1.0 - 0.22 * uWetness;
 #elif defined( SCENERY_WATER )

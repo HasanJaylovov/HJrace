@@ -40,11 +40,12 @@ import {
 import { registerNodePatch } from "../node-patches";
 import { clearSteps, hookStep, perBuild, wrapModel, type LightingModelLike, type ReflectedLight } from "./material-hooks";
 import { ownTexture } from "./world-patches";
-import { hash, perturbNormal, ripples, valueNoise, type F, type V2, type V3 } from "./world-noise";
+import { CAVITY_ALBEDO, sdAa, sdCell, sdParallax, sdParallaxDepth, sdSample, type SurfaceNodeArgs } from "./surface-detail";
+import { hash, ripples, valueNoise, type F, type V2, type V3 } from "./world-noise";
 
 /*
- * The asphalt sheen (asphalt-sheen.ts, "asphalt-sheen-v7") on WebGPU: the rubbered line's darker, smoother band, the
- * aggregate bump, and rain in three stages (pores, film, standing water) with raindrop rings and the lamps' streaks in
+ * The asphalt sheen (asphalt-sheen.ts, "asphalt-sheen-v8") on WebGPU: the rubbered line's darker, smoother band, the
+ * scanned aggregate (surface-detail.ts; with parallax on Ultra), and rain in three stages (pores, film, standing water) with raindrop rings and the lamps' streaks in
  * the wet road. The constants and the shared `{ value }` objects come from the GLSL module through applyNodePatch, so
  * the two paths read the same numbers. Adapted from adamikoo's PR #212 (its noise helpers and node layout).
  *
@@ -57,6 +58,7 @@ type Value<T> = { value: T };
 export interface AsphaltNodeArgs {
   mask: { texture: THREE.Texture; worldMin: THREE.Vector2; worldSize: THREE.Vector2 };
   quality: { uAsphaltDetail: Value<number> };
+  surface: SurfaceNodeArgs;
   wet: { uWetness: Value<number>; uLineWetness: Value<number>; uRainIntensity: Value<number>; uWetTime: Value<number> };
   water: { uWaterLevel: Value<number>; uLineWaterLevel: Value<number> };
   lamps: { uWetLampPos: Value<THREE.Vector4[]>; uWetLampColor: Value<THREE.Vector3[]>; uWetLampDir: Value<THREE.Vector4[]>; uWetLampCount: Value<number> };
@@ -78,7 +80,6 @@ export interface AsphaltNodeArgs {
     dampRoughness: number;
     filmRoughness: number;
     puddleRoughness: number;
-    aggregateNormalScale: number;
     streakStretch: number;
     lampSlots: number;
     skidAlbedo: number;
@@ -132,7 +133,7 @@ interface AsphaltState {
   rough: F;
   /** The state map's skid mark here (0 with the map off) */
   skid: F;
-  /** The aggregate's height gradient per pixel, and the raindrop rings' world slope (0 where none) */
+  /** The aggregate's slopes along world X and Z, and the raindrop rings' world slope (0 where none) */
   aggGrad: V2;
   ripple: V2;
 }
@@ -190,6 +191,34 @@ registerNodePatch("asphalt-sheen", (material, ...args) => {
       }
       const rough = rough0.toVar();
       const col = diffuseColor.rgb.mul(mix(1.0, look.rubberAlbedo, rubber)).toVar();
+      // The aggregate (surface-detail.ts): its roughness here, its normal below; on Ultra shifted by parallax, with
+      // the hollows darker. Never smoother than the rubbered line. Derivatives outside any branch
+      const sdLook = a.surface.look;
+      const sdUv = P.xz.div(sdLook.tileM).toVar();
+      const sdDx = dFdx(sdUv).toVar();
+      const sdDy = dFdy(sdUv).toVar();
+      const sdDist = length(positionView).toVar();
+      const sdFade = f(a.surface.quality)
+        .greaterThan(0.5)
+        .select(float(1.0).sub(smoothstep(sdLook.fadeNearM, sdLook.fadeFarM, sdDist)).mul(sdAa(sdDx, sdDy, a.surface.aaTiles)), float(0.0))
+        .toVar();
+      const sd = vec3(0.0).toVar();
+      If(sdFade.greaterThan(0.0), () => {
+        const cell = sdCell(sdUv).toVar();
+        const at = sdUv.toVar();
+        const depth = sdParallaxDepth(a.surface, sdDist).toVar();
+        If(depth.greaterThan(0.0), () => {
+          const hit = sdParallax(a.surface.maps.h, sdUv, sdDx, sdDy, cell, depth).toVar();
+          at.assign(hit.xy);
+          const k = depth.div(sdLook.depthM / sdLook.tileM);
+          col.mulAssign(mix(1.0, mix(CAVITY_ALBEDO, 1.0 + (1.0 - CAVITY_ALBEDO) * 0.5, hit.z).div(1.0 - (1.0 - CAVITY_ALBEDO) * 0.25), k));
+        });
+        sd.assign(sdSample(a.surface.maps.nr, at, sdDx, sdDy, cell).mul(sdFade));
+        const swing = float(1.0).sub(rubber.mul(0.7)).mul(2.0 * sdLook.rough);
+        rough.assign(rough.mul(sd.z.mul(swing).add(1.0)).clamp(look.rubberRoughness, 1.0));
+        // The aggregate's grain in the colour (rough hollows darker), fainter where rubber fills it
+        col.mulAssign(float(1.0).sub(sd.z.clamp(-0.5, 0.5).mul(float(1.0).sub(rubber.mul(0.6))).mul(2.0 * sdLook.albedo)));
+      });
       If(stateOn, () => {
         col.mulAssign(mix(1.0, look.skidAlbedo, skid).mul(mix(1.0, look.marbleAlbedo, marble)));
         rough.assign(mix(rough, look.skidRoughness, skid));
@@ -229,16 +258,12 @@ registerNodePatch("asphalt-sheen", (material, ...args) => {
       // it can hold no vars or branches. World metres per pixel first (derivatives outside any branch)
       const foot2 = fwidth(P.xz);
       const foot = max(foot2.x, foot2.y).toVar();
-      // The aggregate (outside any branch: its screen derivatives need every pixel of the quad)
-      const dist = length(positionView);
-      const aggH = float(0.008)
-        .mul(valueNoise(P.xz.div(0.03)).mul(0.6).add(valueNoise(P.xz.div(0.12)).mul(0.4)))
-        .mul(mix(1.0, 0.12, puddle))
-        .mul(mix(1.0, 0.4, film.mul(wet)))
+      // The aggregate's slopes on the road. Water levels the grain: a faint trace under a film, none under standing water
+      const aggGrad = sd.xy
+        .mul(sdLook.normal)
+        .mul(mix(1.0, 0.04, puddle))
+        .mul(mix(1.0, 0.15, film.mul(wet)))
         .toVar();
-      const aggAa = float(1.0).sub(smoothstep(0.25, 0.5, foot.div(0.03)));
-      const aggFade = aggAa.mul(float(1.0).sub(smoothstep(30.0, 90.0, dist))).mul(detail.greaterThan(0.5).select(1.0, 0.0));
-      const aggGrad = vec2(dFdx(aggH), dFdy(aggH)).mul(aggFade.mul(look.aggregateNormalScale)).toVar();
       // Raindrop rings: on standing water above all, faintly on the film
       const rain = f(a.wet.uRainIntensity);
       const rippleW = rain.mul(puddle.add(film.mul(wet).mul(0.4).mul(float(1.0).sub(puddle))));
@@ -265,7 +290,7 @@ registerNodePatch("asphalt-sheen", (material, ...args) => {
       // Water fills the texture: the normal map's detail drowns under a film and goes under standing water
       const drowned = normalize(mix(normalIn as V3, normalViewGeometry, clamp(s.puddle.mul(0.9).add(s.film.mul(s.wet).mul(0.45)), 0.0, 1.0)));
       const n1 = s.wetRaw.greaterThan(0.0).select(drowned, normalIn as V3) as unknown as V3;
-      const n2 = perturbNormal(positionView as unknown as V3, n1, s.aggGrad, faceDirection as unknown as F);
+      const n2 = normalize(n1.add(cameraViewMatrix.mul(vec4(s.aggGrad.x, 0.0, s.aggGrad.y, 0.0)).xyz));
       const rippled = normalize(n2.sub(cameraViewMatrix.mul(vec4(s.ripple.x, 0.0, s.ripple.y, 0.0)).xyz));
       return dot(s.ripple, s.ripple).greaterThan(0.0).select(rippled, n2);
     },
