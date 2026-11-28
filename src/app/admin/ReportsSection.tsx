@@ -166,10 +166,13 @@ export function ReportsSection({ adminKey }: { adminKey: string }) {
                       Reopen
                     </Button>
                   ) : null}
-                  <Button size="sm" variant="ghost" icon={<Icon name="warning" />} disabled={busy} onClick={() => void bar()}>
-                    Bar {detail.accused.name}
-                  </Button>
+                  {detail.raceKind === "open" ? (
+                    <Button size="sm" variant="ghost" icon={<Icon name="warning" />} disabled={busy} onClick={() => void bar()}>
+                      Bar {detail.accused.name}
+                    </Button>
+                  ) : null}
                 </div>
+                {detail.raceKind !== "open" ? <p className="lc-hint m-0">A room's names aren't proven: barring this one could bar whoever owns it.</p> : null}
                 {message ? <p className="lc-hint m-0">{message}</p> : null}
               </div>
             )}
