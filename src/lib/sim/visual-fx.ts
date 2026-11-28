@@ -1656,6 +1656,9 @@ function ghostify(root: THREE.Object3D): void {
       g.opacity = GHOST_OPACITY;
       g.depthWrite = false;
       g.userData.ghost = true;
+      // The clone drops the patches that give carbon's anisotropic lobe its direction; on a part without UVs three's
+      // own direction is a zero vector (and WebGPU warns about the missing UVs). A see-through ghost needs no lobe.
+      if ((g as THREE.MeshPhysicalMaterial).isMeshPhysicalMaterial) (g as THREE.MeshPhysicalMaterial).anisotropy = 0;
       // Ultra's outline on WebGPU (webgpu/ghost-rim.ts); nothing on WebGL
       applyNodePatch('ghost-rim', g);
       return g;
