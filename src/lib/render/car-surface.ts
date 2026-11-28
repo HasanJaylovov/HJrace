@@ -36,9 +36,15 @@ const DIRT_COLOR = new THREE.Color(0.16, 0.13, 0.095);
 const RAIN_WASH_S = 70;
 /** Body dirt gained per second per (tyre dirt x speed / 30 m/s) */
 const DIRT_GAIN = 0.09;
-/** How fast an AI car's estimated tyre dirt follows the share of its wheels off the road (1/s), and sheds on it */
+/**
+ * Tyre dirt below this is the marbles a tyre picks up on the racing line (the sim holds it up to 0.6 x the marble
+ * level): it does not reach the bodywork. Above it the car has been on grass, gravel or run-off.
+ */
+const TYRE_DIRT_ON_LINE = 0.3;
+/** How fast an AI car's estimated tyre dirt follows the share of its wheels off the road (1/s) */
 const AI_TYRE_DIRT_RISE = 0.8;
-const AI_TYRE_DIRT_SHED = 0.12;
+/** And how it cleans on the road, per metre rolled (the sim's own tyres: ac-tyre.ts DIRT_CLEAN_PER_M) */
+const AI_TYRE_DIRT_CLEAN_PER_M = 1 / 350;
 
 /** Per-car state: what it has gathered, and where its ground is */
 interface CarSurfaceState {
@@ -457,26 +463,36 @@ export function updateCarSurface(root: THREE.Object3D, input: CarSurfaceInput, d
   let tyreDirt = 0;
   if (input.tyreDirt) {
     for (let i = 0; i < 4; i++) tyreDirt += Math.min(1, Math.max(0, input.tyreDirt[i] ?? 0));
-    tyreDirt /= 4;
+    tyreDirt = Math.max(0, tyreDirt / 4 - TYRE_DIRT_ON_LINE) / (1 - TYRE_DIRT_ON_LINE);
   } else if (input.surfaces) {
     let off = 0;
     for (let i = 0; i < 4; i++) if ((input.surfaces[i] ?? 0) >= 2) off++;
     const share = off / 4;
-    const rate = share > s.aiTyreDirt ? AI_TYRE_DIRT_RISE : AI_TYRE_DIRT_SHED;
-    s.aiTyreDirt += (share - s.aiTyreDirt) * (1 - Math.exp(-rate * step));
+    const speedNow = Number.isFinite(input.speedMs) ? Math.max(0, input.speedMs) : 0;
+    if (share > s.aiTyreDirt) s.aiTyreDirt += (share - s.aiTyreDirt) * (1 - Math.exp(-AI_TYRE_DIRT_RISE * step));
+    else s.aiTyreDirt = Math.max(share, s.aiTyreDirt - AI_TYRE_DIRT_CLEAN_PER_M * speedNow * step);
     tyreDirt = s.aiTyreDirt;
   }
   const speed = Number.isFinite(input.speedMs) ? Math.max(0, input.speedMs) : 0;
   let dirt = s.grime.x + DIRT_GAIN * tyreDirt * Math.min(2, speed / 30) * step;
   if (rain > 0) dirt *= Math.exp((-rain * step) / RAIN_WASH_S);
-  dirt = Math.min(1, Math.max(0, dirt));
-  s.grime.x = forcedDirt ?? (dirt < 1e-3 ? 0 : dirt);
-  s.dirty = s.grime.x > 0;
+  // Not snapped to 0 below a threshold: a frame's gain is far smaller than any threshold worth having
+  s.grime.x = forcedDirt ?? Math.min(1, Math.max(0, dirt));
+  s.dirty = s.grime.x > 1e-3;
   if (s.dirty) {
     _up.set(0, 1, 0).transformDirection(root.matrixWorld);
     _p.set(0, s.groundY ?? 0, 0).applyMatrix4(root.matrixWorld);
     s.plane.set(_up.x, _up.y, _up.z, -_up.dot(_p));
   }
+}
+
+/** Cleans a car (a restarted run starts from a clean car) */
+export function resetCarSurface(root: THREE.Object3D): void {
+  const s = cars.get(root);
+  if (!s) return;
+  s.grime.set(0, 0, 0, 0);
+  s.aiTyreDirt = 0;
+  s.dirty = false;
 }
 
 /** A car's dirt now, 0-1 (tests, debugging) */

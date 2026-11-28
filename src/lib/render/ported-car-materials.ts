@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { toPhysical } from "./to-physical";
-import { applyMaskedMetallicFinish, applyPaintFinish, blueWeight, SATIN_CARBON, SATIN_PAINT } from "./paint-finish";
+import { applyMaskedMetallicFinish, applyPaintFinish, blueWeight, SATIN_CARBON, SATIN_PAINT, tagPaintDetail } from "./paint-finish";
 import { prepareCarSurfaceMaterial, registerFinishLobe } from "./car-surface";
 
 /**
@@ -112,6 +112,8 @@ export function cleanPortedCarMaterial(mat: THREE.Material): THREE.Material {
   if (hasAcFinish(mat)) {
     // A finish the AC porter made from the material's own shader values (scripts/cars/port_ac_car.py `apply_ac_finish`):
     // its roughness, reflection head on and at grazing angles, and coat are the source's, kept as made
+    // Its paint still gets the flake and orange peel (the finish's own values stay as the porter made them)
+    if (PAINT.test(name) && !INTERIOR.test(name) && !GLASS.test(name)) tagPaintDetail(mat, SATIN_PAINT);
     mat.needsUpdate = true;
     upgraded.set(mat, mat);
     prepareCarSurfaceMaterial(mat);

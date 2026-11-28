@@ -132,7 +132,7 @@ import { gyroSource } from "@/lib/input/gyro-source";
 import { advanceAsphaltRain, setAsphaltStandingWater, setAsphaltWetness, setWetRoadProbe } from "@/lib/render/asphalt-sheen";
 import { TrackStateMap } from "@/lib/render/track-state-map";
 import { setTracksideWetness } from "@/lib/render/trackside-wet";
-import { setCarSurfaceRain, updateCarSurface } from "@/lib/render/car-surface";
+import { resetCarSurface, setCarSurfaceRain, updateCarSurface } from "@/lib/render/car-surface";
 import {
   isRainCompound,
   recommendedCompound,
@@ -3245,6 +3245,7 @@ export class DriveSession {
       if (reason === "restart") this.preRaceShow?.startNow();
       exitReplay();
       clearCameraOverride();
+      resetCarSurface(carRig.root);
       replay.buffer.clear();
       replayNames.clear();
       if (this.snapshot.replayAvailable) this.publish({ replayAvailable: false });
