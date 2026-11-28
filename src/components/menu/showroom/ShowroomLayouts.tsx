@@ -167,11 +167,9 @@ export const ShowroomPage: React.FC<LayoutProps> = ({ model, props, onViewer, tx
             <Button variant="secondary" size="md" icon={<Icon name="camera" />} onClick={onViewer}>
               {tx("viewer")}
             </Button>
-            <span data-nav-default="" className="contents">
-              <Button variant="primary" size="md" icon={<Icon name="play" />} onClick={props.onDrive} className="shrink-0 phone:order-first">
-                {tx("drive")}
-              </Button>
-            </span>
+            <Button data-nav-default="" variant="primary" size="md" icon={<Icon name="play" />} onClick={props.onDrive} className="shrink-0 phone:order-first">
+              {tx("drive")}
+            </Button>
           </nav>
         </div>
         <PromptBar prompts={prompts} />
