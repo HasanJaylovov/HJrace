@@ -82,6 +82,7 @@ import { roomTrackStatus } from "@/lib/mods/room-content";
 import { requestShellSync } from "@/lib/service-worker";
 import { F1TelemetryHud } from "@/components/F1TelemetryHud";
 import { roomFromUrl } from "@/lib/net/invite-room";
+import { takeDriveLink } from "@/lib/home/drive-link";
 import { CAMERA_MODES, DEFAULT_DRIVING_CAMERA, nextCameraMode } from "@/lib/render/camera-modes";
 import { clampTyreSetup, saveTyreSetup } from "@/lib/sim/tyre-setup";
 import { garageTunerFrom, resolveSetupForCar, summarizeSharedSetup } from "@/lib/sim/setup-share";
@@ -342,6 +343,8 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
    */
   const pendingDriveRef = useRef<(() => void) | null>(null);
   const [drivePending, setDrivePending] = useState(false);
+  /** Opened by the home page's Drive (lib/home/drive-link.ts): the loading screen goes straight out on track */
+  const [driveLink, setDriveLink] = useState(false);
   const whenCircuitReady = useCallback(
     (run: () => void) => {
       if (!session || session.getSnapshot().assetsReady) {
@@ -357,6 +360,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
   );
   // Nothing is waiting to go out on the circuit: the loading screen may hand over to the menus once the car is in
   const nothingWaiting =
+    !driveLink &&
     !drivePending &&
     pendingChallenge === null &&
     pendingRaceStart === null &&
@@ -1759,9 +1763,15 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     session?.unlockAudio();
     // A race taken up from the loading screen has already left it: never send that session to the title
     if (phaseRef.current !== "loading") return;
+    // Opened by the home page's Drive, the picks made there: out on track (a first run sets up the controls first)
+    if (driveLink && !inviteRoom) {
+      setDriveLink(false);
+      handleTitleStart(false);
+      return;
+    }
     setPhase("title");
     if (inviteRoom) getMultiplayerManager().joinRoom(inviteRoom);
-  }, [session, setPhase, inviteRoom]);
+  }, [session, setPhase, inviteRoom, driveLink, handleTitleStart]);
   const handleLoadingDone = useCallback(() => setLoadingVisible(false), []);
 
   // The title opens on the lobby by itself once (back to the lobby, or a ?room= invite): used up when the title is left
@@ -1904,6 +1914,8 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     setSettings(loaded);
     setOnboarded(loadOnboarded());
     setInviteRoom(roomFromUrl());
+    // Only ever set here: a second run of this effect finds the mark already taken off the address
+    if (takeDriveLink()) setDriveLink(true);
     setSettingsHydrated(true);
   }, []);
 
