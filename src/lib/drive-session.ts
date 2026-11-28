@@ -140,7 +140,7 @@ import { PuddleWakes } from "@/lib/render/wet-wakes";
 import { TrackStateMap } from "@/lib/render/track-state-map";
 import { OffroadMap } from "@/lib/render/offroad-map";
 import { offroadUniforms } from "@/lib/render/offroad-uniforms";
-import { GrassEdge } from "@/lib/render/grass-edge";
+import { GrassEdge, type GpuReadback } from "@/lib/render/grass-edge";
 import { applyRetroreflection, updateRetroBeams } from "@/lib/render/retroreflection";
 import { setSceneryReach, ULTRA_REACH } from "@/lib/render/scenery-instances";
 import { setSurfaceDetailQuality, surfaceQuality } from "@/lib/render/surface-detail";
@@ -2009,6 +2009,8 @@ export class DriveSession {
       if (webgpuKit && GrassEdge.available() && settings.graphics.quality === "ultra" && !touchGraphics && !bareRequested() && groundForGrass?.stateless === true) {
         grassEdge = new GrassEdge(track, groundForGrass);
         grassEdge.takeColourFrom(root);
+        // The verge's texture where the rays met it, read on the GPU (the blades keep a first guess until it lands)
+        void grassEdge.measureColour(renderer as unknown as GpuReadback).catch((e) => console.warn("[grass] colour not measured", e));
         grassEdge.setEnabled(grassWanted);
         scene.add(grassEdge.group);
         if (profiling) (window as unknown as { __lcGrass?: unknown }).__lcGrass = grassEdge;

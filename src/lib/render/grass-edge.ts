@@ -2,6 +2,7 @@ import * as THREE from "three";
 import type { GroundHit, GroundQuery } from "@/lib/sim/f12026-car/TrackColliderQuery";
 import type { BuiltTrackData } from "@/lib/track-data";
 import { DETAIL_LAYER } from "./layers";
+import { queueCompile } from "./compile-queue";
 import { applyNodePatch, nodePatchesActive } from "./node-patches";
 import { offroadUniforms } from "./offroad-uniforms";
 import { surfaceKindForName } from "./surface-detail";
@@ -79,6 +80,56 @@ export interface GrassBladeArgs {
 }
 
 const _hit = { height: 0 } as GroundHit;
+/** Points along the lap where `takeColourFrom` looks down at the verge (each side) */
+const VERGE_PROBES = 8;
+
+/** Verge hits `measureColour` samples at most, and the texture's span round each (uv units: a few metres of a
+ * circuit-wide ground image) */
+const MAX_VERGE_SAMPLES = 16;
+const VERGE_UV_SPAN = 0.004;
+
+/** One quad per sample, each filling its own pixel of an n x 1 target, its uvs a small window round the hit */
+function sampleQuads(uvs: readonly THREE.Vector2[]): THREE.BufferGeometry {
+  const n = uvs.length;
+  const pos = new Float32Array(n * 12);
+  const uv = new Float32Array(n * 8);
+  const index: number[] = [];
+  const h = VERGE_UV_SPAN / 2;
+  uvs.forEach((c, i) => {
+    const x0 = -1 + (2 * i) / n;
+    const x1 = -1 + (2 * (i + 1)) / n;
+    pos.set([x0, -1, 0, x1, -1, 0, x1, 1, 0, x0, 1, 0], i * 12);
+    uv.set([c.x - h, c.y - h, c.x + h, c.y - h, c.x + h, c.y + h, c.x - h, c.y + h], i * 8);
+    index.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3);
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+  g.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+  g.setIndex(index);
+  return g;
+}
+
+/** What `measureColour` draws and reads back with (three's WebGPU renderer; WebGL's lacks the async read) */
+export interface GpuReadback {
+  getRenderTarget(): THREE.RenderTarget | null;
+  setRenderTarget(target: THREE.RenderTarget | null): void;
+  render(scene: THREE.Object3D, camera: THREE.Camera): void;
+  getMRT?(): unknown;
+  setMRT?(mrt: unknown): void;
+  readRenderTargetPixelsAsync?(target: THREE.RenderTarget, x: number, y: number, w: number, h: number): Promise<ArrayLike<number>>;
+}
+
+/** A ray's hit as the verge's ground: a shown, opaque, standard circuit material that is not road, kerb or gravel */
+function vergeMaterial(hit: THREE.Intersection): THREE.MeshStandardMaterial | null {
+  const mesh = hit.object as THREE.Mesh;
+  if (!mesh.isMesh) return null;
+  for (let o: THREE.Object3D | null = mesh; o; o = o.parent) if (!o.visible) return null;
+  const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+  const mat = (hit.face && Array.isArray(mesh.material) ? mats[hit.face.materialIndex] : mats[0]) as THREE.MeshStandardMaterial | undefined;
+  if (!mat?.isMeshStandardMaterial || !mat.visible || mat.transparent || mat.metalness > 0.5) return null;
+  const kind = surfaceKindForName(mat.name);
+  return kind === null || kind === "grass" ? mat : null;
+}
 
 /** A seeded random number (mulberry32) */
 function rng(seed: number): () => number {
@@ -128,6 +179,8 @@ export class GrassEdge {
   private readonly slots: Slot[] = [];
   private readonly material: THREE.MeshStandardMaterial;
   private readonly colour = { value: DEFAULT_GRASS.clone() };
+  /** The verge's texture and colour while its mean waits for the GPU (`measureColour`) */
+  private pendingMap: { map: THREE.Texture; colour: THREE.Color; uvs: THREE.Vector2[] } | null = null;
   private enabled = false;
   private frame = 0;
   private readonly stats: GrassEdgeStats = { pieces: 0, planted: 0, drawnClumps: 0, lastPlantMs: 0 };
@@ -140,6 +193,9 @@ export class GrassEdge {
     this.group.matrixAutoUpdate = false;
     this.group.visible = false;
     this.material = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, metalness: 0, side: THREE.DoubleSide });
+    // The blades leave the depth to the verge under them (drawn after the opaque scene, still hidden behind it): the
+    // screen-space occlusion read their thin edges as deep creases and drew every blade near black
+    this.material.depthWrite = false;
     this.material.name = "trackside-grass";
     const args: GrassBladeArgs = { offroad: offroadUniforms, colour: this.colour, fade: GRASS_FADE_M };
     applyNodePatch("grass-blades", this.material, args);
@@ -162,6 +218,7 @@ export class GrassEdge {
       mesh.name = `Trackside_Grass_${i}`;
       mesh.castShadow = false;
       mesh.receiveShadow = true;
+      mesh.renderOrder = 1;
       mesh.visible = false;
       mesh.matrixAutoUpdate = false;
       mesh.layers.set(DETAIL_LAYER);
@@ -176,25 +233,119 @@ export class GrassEdge {
     return nodePatchesActive();
   }
 
-  /** The circuit's grass colour (its first grass material's colour times its texture's mean), for the blades */
+  /**
+   * The verge's colour for the blades: the circuit material a ray straight down meets at grass points along the verge
+   * (the one met most), its colour times its texture where the rays met it. That texture is read on the GPU
+   * (`measureColour`: a circuit's ground is often one compressed image over the whole map, whose mean is the trees' and
+   * the roads' as much as the verge's); meanwhile, and with no hits, its mean as read here, or the first grass-named
+   * material's.
+   */
   takeColourFrom(root: THREE.Object3D): void {
-    let found: THREE.Color | null = null;
-    root.traverse((obj) => {
-      if (found) return;
-      const mesh = obj as THREE.Mesh;
-      if (!mesh.isMesh) return;
-      for (const mat of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
-        const std = mat as THREE.MeshStandardMaterial;
-        if (found || !std.isMeshStandardMaterial || surfaceKindForName(std.name) !== "grass") continue;
-        const mean = std.map ? textureMean(std.map) : null;
-        if (std.map && !mean) continue;
-        found = std.color.clone();
-        if (mean) found.multiply(mean);
+    const votes = new Map<THREE.MeshStandardMaterial, THREE.Vector2[]>();
+    const s = this.track.samples;
+    const ray = new THREE.Raycaster();
+    const down = new THREE.Vector3(0, -1, 0);
+    const from = new THREE.Vector3();
+    const hits: THREE.Intersection[] = [];
+    root.updateMatrixWorld();
+    for (let k = 0; k < VERGE_PROBES && s.length > 1; k++) {
+      const p = s[Math.floor(((k + 0.5) / VERGE_PROBES) * s.length)];
+      const half = (p.width ?? 15) / 2;
+      for (const side of [1, -1]) {
+        const x = p.position.x + p.binormal.x * side * (half + 3);
+        const z = p.position.z + p.binormal.z * side * (half + 3);
+        if (!this.ground.query(x, z, p.position.y + 30, _hit) || _hit.surface !== "grass") continue;
+        ray.set(from.set(x, _hit.height + 5, z), down);
+        ray.far = 10;
+        hits.length = 0;
+        ray.intersectObject(root, true, hits);
+        // The ground itself (within a metre of the collider's), not a tree or a fence over it
+        const ground = _hit.height;
+        const hit = hits.find((h) => Math.abs(h.point.y - ground) < 1 && vergeMaterial(h) !== null);
+        const mat = hit ? vergeMaterial(hit) : null;
+        if (!hit || !mat) continue;
+        const uvs = votes.get(mat) ?? [];
+        if (hit.uv) uvs.push(hit.uv.clone());
+        votes.set(mat, uvs);
       }
-    });
-    const c = found as THREE.Color | null;
-    // Blades catch more light than the ground's flat texture: a little darker and greener than its mean
-    if (c && c.r + c.g + c.b > 0.02) this.colour.value.copy(c).multiplyScalar(0.85);
+    }
+    let picked: THREE.MeshStandardMaterial | null = null;
+    for (const [mat, uvs] of votes) if (!picked || uvs.length > (votes.get(picked)?.length ?? 0)) picked = mat;
+    if (!picked) {
+      root.traverse((obj) => {
+        const mesh = obj as THREE.Mesh;
+        if (picked || !mesh.isMesh) return;
+        for (const mat of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+          const std = mat as THREE.MeshStandardMaterial;
+          if (!picked && std.isMeshStandardMaterial && surfaceKindForName(std.name) === "grass") picked = std;
+        }
+      });
+    }
+    const mat = picked as THREE.MeshStandardMaterial | null;
+    if (!mat) return;
+    // The blades shine as the ground does (they take its up as their normal too)
+    this.material.roughness = mat.roughness;
+    const mean = mat.map ? textureMean(mat.map) : null;
+    if (!mat.map || mean) this.setColour(mean ? mat.color.clone().multiply(mean) : mat.color);
+    const uvs = (votes.get(mat) ?? []).slice(0, MAX_VERGE_SAMPLES);
+    if (mat.map && uvs.length > 0) this.pendingMap = { map: mat.map, colour: mat.color.clone(), uvs };
+  }
+
+  /**
+   * The verge texture where `takeColourFrom`'s rays met it: a few metres round each hit drawn into a pixel of its own
+   * on the GPU (a mip that averages them) and read back, the pixels' mean the blades' colour. Through the compile
+   * queue, as the draw builds a pipeline
+   */
+  measureColour(renderer: GpuReadback): Promise<void> {
+    const pending = this.pendingMap;
+    this.pendingMap = null;
+    if (!pending || !renderer.readRenderTargetPixelsAsync) return Promise.resolve();
+    return queueCompile(
+      renderer,
+      async () => {
+        const n = pending.uvs.length;
+        const target = new THREE.RenderTarget(n, 1, { type: THREE.HalfFloatType, depthBuffer: false });
+        const material = new THREE.MeshBasicMaterial({ map: pending.map, toneMapped: false });
+        const geometry = sampleQuads(pending.uvs);
+        const scene = new THREE.Scene();
+        scene.add(new THREE.Mesh(geometry, material));
+        const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 2);
+        camera.position.z = 1;
+        const prevTarget = renderer.getRenderTarget();
+        const prevMrt = renderer.getMRT?.() ?? null;
+        try {
+          renderer.setMRT?.(null);
+          renderer.setRenderTarget(target);
+          renderer.render(scene, camera);
+        } finally {
+          renderer.setRenderTarget(prevTarget);
+          renderer.setMRT?.(prevMrt);
+        }
+        try {
+          const px = await renderer.readRenderTargetPixelsAsync!(target, 0, 0, n, 1);
+          const read = px instanceof Uint16Array ? (i: number) => THREE.DataUtils.fromHalfFloat(px[i]) : (i: number) => Number(px[i]);
+          let r = 0;
+          let g = 0;
+          let b = 0;
+          for (let i = 0; i < n; i++) {
+            r += read(i * 4);
+            g += read(i * 4 + 1);
+            b += read(i * 4 + 2);
+          }
+          if (Number.isFinite(r + g + b)) this.setColour(pending.colour.multiply(new THREE.Color(r / n, g / n, b / n)));
+        } finally {
+          target.dispose();
+          material.dispose();
+          geometry.dispose();
+        }
+      },
+      "grass colour"
+    );
+  }
+
+  private setColour(c: THREE.Color): void {
+    // A blade is a little darker than the ground's flat texture round it (it shades itself)
+    if (c.r + c.g + c.b > 0.02) this.colour.value.copy(c).multiplyScalar(0.9);
   }
 
   setEnabled(on: boolean): void {
