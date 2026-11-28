@@ -320,6 +320,8 @@
     "failed": "Phản hồi lực trên trình duyệt thất bại",
     "notPaired": "Chưa ghép nối",
     "notPairedLine": "Chưa ghép nối vô lăng nào: nhấn Kết nối vô lăng để chọn.",
+    "noneSelected": "Chưa chọn vô lăng: nhấn Kết nối vô lăng, rồi chọn vô lăng trong danh sách của trình duyệt.",
+    "disconnected": "Vô lăng đã ngắt kết nối: cắm lại hoặc nhấn Kết nối vô lăng.",
     "connect": "Kết nối vô lăng",
     "pairTitle": "Ghép nối vô lăng để dùng phản hồi lực",
     "pairDescription": "Trình duyệt chỉ gửi phản hồi lực tới vô lăng đã ghép nối một lần: nhấn Kết nối vô lăng, rồi chọn vô lăng trong danh sách của trình duyệt."

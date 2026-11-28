@@ -320,6 +320,8 @@
     "failed": "Tarayıcı force feedback başarısız oldu",
     "notPaired": "Eşleştirilmedi",
     "notPairedLine": "Henüz eşleştirilmiş direksiyon yok: seçmek için Direksiyonu bağla’ya bas.",
+    "noneSelected": "Direksiyon seçilmedi: Direksiyonu bağla’ya bas, sonra tarayıcının listesinden direksiyonunu seç.",
+    "disconnected": "Direksiyonun bağlantısı kesildi: yeniden tak ya da Direksiyonu bağla’ya bas.",
     "connect": "Direksiyonu bağla",
     "pairTitle": "Force feedback için direksiyonunu eşleştir",
     "pairDescription": "Tarayıcı force feedback’i yalnızca bir kez eşleştirdiğin direksiyona gönderir: Direksiyonu bağla’ya bas, sonra tarayıcının listesinden direksiyonunu seç."

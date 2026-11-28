@@ -217,6 +217,8 @@
   "browserFfb.stoppedDevice": "{device}: the wheel's name. {reason}: what went wrong (may stay in English).",
   "browserFfb.notPaired": "Status badge: no wheel has been picked in the browser yet.",
   "browserFfb.notPairedLine": "Connect wheel is the button below; use the same words.",
+  "browserFfb.noneSelected": "Status line after the player closed the browser's device list without picking a wheel. Connect wheel is the button below; use the same words.",
+  "browserFfb.disconnected": "Status line after the paired wheel was unplugged or switched off. Connect wheel is the button below; use the same words.",
   "browserFfb.connect": "Button: pick the wheel in the browser's device list.",
   "browserFfb.pairTitle": "Card title at the top of the first-run wheel step: pair the steering wheel so the browser can drive its force feedback.",
   "browserFfb.pairDescription": "Text of that card. Connect wheel is the button under it; use the same words. The list is the browser's own device picker.",

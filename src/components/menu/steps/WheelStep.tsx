@@ -31,7 +31,7 @@ import {
   type WheelType,
 } from "@/lib/input/device-input";
 import { type FfbStatus, webHidFfb, wheelFfb } from "@/lib/input/wheel-ffb";
-import { isFatalHidStatus, type WebHidFfbStatus } from "@/lib/input/webhid-ffb";
+import { DISCONNECTED_MESSAGE, isFatalHidStatus, NONE_SELECTED_MESSAGE, PAIR_MESSAGE, type WebHidFfbStatus } from "@/lib/input/webhid-ffb";
 import { SUPPORT_LABEL, type SupportLevel, WHEEL_SUPPORT, WHEEL_SUPPORT_SUMMARY } from "@/lib/input/wheel-support";
 import { DEFAULT_PLAYER_SETTINGS } from "@/lib/settings/player-settings";
 import { Badge, type BadgeTone } from "@/components/ui/Badge";
@@ -417,7 +417,16 @@ function HidFfbStatusLine({ status, on }: { status: WebHidFfbStatus; on: boolean
           : tx("stoppedLine", { reason: status.message ?? tx("failed") })}
       </StatusLine>
     ) : (
-      <StatusLine tone="warn" state={tx("notPaired")}>{status.message ?? tx("notPairedLine")}</StatusLine>
+      <StatusLine tone="warn" state={tx("notPaired")}>
+        {/* The driver's own messages are English: the ones it gives while unpaired are said in the player's language */}
+        {status.message === null || status.message === PAIR_MESSAGE
+          ? tx("notPairedLine")
+          : status.message === NONE_SELECTED_MESSAGE
+            ? tx("noneSelected")
+            : status.message === DISCONNECTED_MESSAGE
+              ? tx("disconnected")
+              : status.message}
+      </StatusLine>
     );
   const canConnect = !browserUnsupported && status.state !== "ready" && status.state !== "connecting";
   return (

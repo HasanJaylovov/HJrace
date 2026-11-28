@@ -320,6 +320,8 @@
     "failed": "Falló el force feedback del navegador",
     "notPaired": "Sin vincular",
     "notPairedLine": "Aún no hay volante vinculado: pulsa Conectar volante para elegirlo.",
+    "noneSelected": "No elegiste ningún volante: pulsa Conectar volante y elige tu volante en la lista del navegador.",
+    "disconnected": "Volante desconectado: vuelve a conectarlo o pulsa Conectar volante.",
     "connect": "Conectar volante",
     "pairTitle": "Vincula tu volante para el force feedback",
     "pairDescription": "El navegador solo envía force feedback a un volante que vincules una vez: pulsa Conectar volante y elige tu volante en la lista del navegador."
