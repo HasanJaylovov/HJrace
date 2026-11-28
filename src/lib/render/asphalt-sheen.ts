@@ -624,7 +624,7 @@ vec2 lc26SdUv = vLc26WorldPos.xz / uSdLook.x;
 vec2 lc26SdDx = dFdx( lc26SdUv );
 vec2 lc26SdDy = dFdy( lc26SdUv );
 vec3 lc26Sd = vec3( 0.0 );
-float lc26SdFade = uSdQuality > 0.5 ? 1.0 - smoothstep( uSdLook.w, uSdFade.x, length( vViewPosition ) ) : 0.0;
+float lc26SdFade = uSdQuality > 0.5 ? ( 1.0 - smoothstep( uSdLook.w, uSdFade.x, length( vViewPosition ) ) ) * LC_SD_AA( lc26SdDx, lc26SdDy ) : 0.0;
 if ( lc26SdFade > 0.0 ) {
 	lc26Sd = lcSdSample( uSdMap, lc26SdUv, lc26SdDx, lc26SdDy, lcSdCell( lc26SdUv ) ) * lc26SdFade;
 	float lc26SdSwing = 2.0 * uSdLook.z * ( 1.0 - 0.7 * lc26Rubber );

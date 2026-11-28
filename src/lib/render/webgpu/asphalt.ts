@@ -40,7 +40,7 @@ import {
 import { registerNodePatch } from "../node-patches";
 import { clearSteps, hookStep, perBuild, wrapModel, type LightingModelLike, type ReflectedLight } from "./material-hooks";
 import { ownTexture } from "./world-patches";
-import { CAVITY_ALBEDO, sdCell, sdParallax, sdParallaxDepth, sdSample, type SurfaceNodeArgs } from "./surface-detail";
+import { CAVITY_ALBEDO, sdAa, sdCell, sdParallax, sdParallaxDepth, sdSample, type SurfaceNodeArgs } from "./surface-detail";
 import { hash, ripples, valueNoise, type F, type V2, type V3 } from "./world-noise";
 
 /*
@@ -200,7 +200,7 @@ registerNodePatch("asphalt-sheen", (material, ...args) => {
       const sdDist = length(positionView).toVar();
       const sdFade = f(a.surface.quality)
         .greaterThan(0.5)
-        .select(float(1.0).sub(smoothstep(sdLook.fadeNearM, sdLook.fadeFarM, sdDist)), float(0.0))
+        .select(float(1.0).sub(smoothstep(sdLook.fadeNearM, sdLook.fadeFarM, sdDist)).mul(sdAa(sdDx, sdDy, a.surface.aaTiles)), float(0.0))
         .toVar();
       const sd = vec3(0.0).toVar();
       If(sdFade.greaterThan(0.0), () => {

@@ -48,6 +48,7 @@ export interface SurfaceNodeArgs {
   look: { tileM: number; normal: number; rough: number; albedo: number; depthM: number; fadeNearM: number; fadeFarM: number };
   maps: { nr: Value<THREE.Texture>; h: Value<THREE.Texture> };
   quality: Value<number>;
+  aaTiles: readonly [number, number];
 }
 
 const f = (v: Value<number>) => reference("value", "float", v) as unknown as F;
@@ -67,6 +68,11 @@ function noise(p: V2): F {
   const c = hash2(i.add(vec2(0.0, 1.0))).x;
   const d = hash2(i.add(vec2(1.0, 1.0))).x;
   return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
+
+/** LC_SD_AA: fades the detail where a pixel spans more of the map than the filter can average (grazing views) */
+export function sdAa(dx: V2, dy: V2, tiles: readonly [number, number]): F {
+  return float(1.0).sub(smoothstep(tiles[0], tiles[1], max(length(dx), length(dy))));
 }
 
 /** lcSdCell: the pattern cell's index and blend weight at uv */
@@ -202,7 +208,7 @@ registerNodePatch("surface-detail", (material, ...args) => {
       const dist = length(P.sub(cameraPosition)).toVar();
       const fade = f(a.quality)
         .greaterThan(0.5)
-        .select(float(1.0).sub(smoothstep(look.fadeNearM, look.fadeFarM, dist)), float(0.0))
+        .select(float(1.0).sub(smoothstep(look.fadeNearM, look.fadeFarM, dist)).mul(sdAa(dx, dy, a.aaTiles)), float(0.0))
         .toVar();
       const sd = vec3(0.0).toVar();
       If(fade.greaterThan(0.0), () => {

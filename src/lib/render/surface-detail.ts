@@ -29,8 +29,9 @@ export interface SurfaceLook {
   /** Roughness swing at the map's extremes, as a share of the material's own roughness */
   rough: number;
   /**
-   * Albedo swing with the same channel (the scans' rough spots are their hollows, so darker): the grain shows in the
-   * colour too, which the plain maps under it lack. 0 where the material's own texture carries its grain
+   * Albedo swing with the same channel, rougher spots darker: the grain shows in the colour too, which the plain maps
+   * under it lack (on the asphalt scan the rough spots are its hollows, correlation about -0.5 with its height; on the
+   * kerb and concrete scans it is a wear and stain pattern). 0 where the material's own texture carries its grain
    */
   albedo: number;
   /** Parallax depth on Ultra (m); 0 = none */
@@ -52,6 +53,9 @@ export const SURFACE_LOOKS: Readonly<Record<SurfaceKind, Readonly<SurfaceLook>>>
   // brushed_concrete: Dario Barresi, Dimitrios Savva
   concrete: { tileM: 2.5, normal: 2.5, rough: 0.15, albedo: 0.18, depthM: 0, fadeNearM: 25, fadeFarM: 90 },
 };
+
+/** Pixel footprint (repeats of the map, longer axis) over which the detail fades out, against banding at grazing views */
+export const SURFACE_AA_TILES: readonly [number, number] = [0.02, 0.06];
 
 /** Kinds whose height map exists (parallax on Ultra) */
 const HAS_HEIGHT: ReadonlySet<SurfaceKind> = new Set(["asphalt", "kerb", "gravel"]);
@@ -130,7 +134,7 @@ export function setSurfaceDetailQuality(quality: "low" | "medium" | "high" | "ul
  * scans' unnamed materials get none here (their ground has ground-detail.ts).
  */
 export function surfaceKindForName(name: string): SurfaceKind | null {
-  if (/glass|glaze|window|water|lake|sea|river|lamp|light|led|screen|display|sky|cloud|collider|shadow|decal|logo|sign|banner|advert/i.test(name)) return null;
+  if (/glass|glaze|window|water|lake|sea|river|lamp|light|led|screen|display|sky|cloud|collider|shadow|decal|logo|sign|banner|advert|building|roof|facade|house|tent|garage|tower/i.test(name)) return null;
   if (/kerb|curb|cord|runoff|run_off|rumble|sausage/i.test(name)) return "kerb";
   if (/gravel|sand|laterite|hoggin|pebble|shingle/i.test(name)) return "gravel";
   if (/grass|gras|lawn|verge|turf|field|meadow/i.test(name)) return "grass";
@@ -177,6 +181,9 @@ vec3 lcSdTap( sampler2D map, vec2 uv, vec2 dx, vec2 dy, float k ) {
 	// The tap's slopes are in its turned frame: turn them back (the transpose undoes a rotation)
 	return vec3( ( t.xy * 2.0 ) * r, t.z );
 }
+// Fades the detail where a pixel spans more of the map than the filter can average (grazing views: past 8:1 the
+// anisotropic filter undersamples along the view and the grain turns into bands across the road)
+#define LC_SD_AA( dx, dy ) ( 1.0 - smoothstep( ${SURFACE_AA_TILES[0]}, ${SURFACE_AA_TILES[1]}, max( length( dx ), length( dy ) ) ) )
 // The pattern cell index and blend weight at uv, for callers that sample several maps with the same layout
 vec2 lcSdCell( vec2 uv ) {
 	float l = lcSdNoise( uv * 0.8 ) * 8.0;
@@ -242,7 +249,7 @@ vec2 lcSdUv = ( lcSdAxis == 1 ? vLcSdWorld.xz : lcSdAxis == 0 ? vLcSdWorld.zy : 
 vec2 lcSdDx = dFdx( lcSdUv );
 vec2 lcSdDy = dFdy( lcSdUv );
 vec3 lcSd = vec3( 0.0 );
-float lcSdFade = uSdQuality > 0.5 ? 1.0 - smoothstep( uSdLook.w, uSdFade.x, length( vViewPosition ) ) : 0.0;
+float lcSdFade = uSdQuality > 0.5 ? ( 1.0 - smoothstep( uSdLook.w, uSdFade.x, length( vViewPosition ) ) ) * LC_SD_AA( lcSdDx, lcSdDy ) : 0.0;
 if ( lcSdFade > 0.0 ) {
 	lcSd = lcSdSample( uSdMap, lcSdUv, lcSdDx, lcSdDy, lcSdCell( lcSdUv ) ) * lcSdFade;
 	roughnessFactor = clamp( roughnessFactor * ( 1.0 + 2.0 * uSdLook.z * lcSd.z ), 0.03, 1.0 );
@@ -289,7 +296,7 @@ export function applySurfaceDetail(mat: THREE.Material, kind: SurfaceKind): bool
 export function surfaceNodeArgs(kind: SurfaceKind) {
   // Registers the kind, so loadForQuality fetches its maps
   const m = surfaceMaps(kind);
-  return { kind, look: SURFACE_LOOKS[kind], maps: m, quality: surfaceQuality };
+  return { kind, look: SURFACE_LOOKS[kind], maps: m, quality: surfaceQuality, aaTiles: SURFACE_AA_TILES };
 }
 
 /** For the road and ground shaders: registers the kind's maps for loading and returns its uniforms */
