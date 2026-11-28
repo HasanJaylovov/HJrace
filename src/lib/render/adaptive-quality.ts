@@ -156,6 +156,12 @@ export interface RenderPlan {
   reach?: boolean;
   /** Ultra: signs, marker boards and marshals' vests shine back in the headlights (webgpu/retroreflection.ts) */
   retro?: boolean;
+  /** Ultra: the lamps' and headlights' beams scattering in the air at night and in rain (webgpu/atmosphere.ts VOLUMETRIC) */
+  volumetric?: boolean;
+  /** Ultra: the low sun's rays through trees, grandstands and clouds (webgpu/atmosphere.ts SUNRAYS) */
+  sunrays?: boolean;
+  /** Ultra: lightning flashes in a storm, visual only (lightning-schedule.ts, storm-lightning.ts) */
+  lightning?: boolean;
   /** Multiplies the device pixel ratio after the preset's own cap */
   renderScale: number;
   /** The live car reflections (the probe); off on Low */
@@ -288,7 +294,10 @@ export type UltraExtraId =
   | "ruts"
   | "grass"
   | "reach"
-  | "retro";
+  | "retro"
+  | "volumetric"
+  | "sunrays"
+  | "lightning";
 export type RungId = "res85" | "res70" | "reflections" | "msaa" | "shadows" | "sharp" | UltraExtraId;
 
 /** Each Ultra extra's plan field */
@@ -323,6 +332,9 @@ const ULTRA_EXTRA_FIELD: Record<UltraExtraId, UltraExtraId> = {
   grass: "grass",
   reach: "reach",
   retro: "retro",
+  volumetric: "volumetric",
+  sunrays: "sunrays",
+  lightning: "lightning",
 };
 /** Each Ultra extra's name in the address (`?ultra-<name>=off`) */
 export const ULTRA_EXTRA_NAMES: Record<UltraExtraId, string> = {
@@ -356,6 +368,9 @@ export const ULTRA_EXTRA_NAMES: Record<UltraExtraId, string> = {
   grass: "grass",
   reach: "reach",
   retro: "retro",
+  volumetric: "volumetric",
+  sunrays: "sunrays",
+  lightning: "lightning",
 };
 /** What each Ultra extra's rung did, for the report */
 const ULTRA_EXTRA_LABEL: Record<UltraExtraId, string> = {
@@ -389,6 +404,9 @@ const ULTRA_EXTRA_LABEL: Record<UltraExtraId, string> = {
   grass: "trackside grass off",
   reach: "far foliage detail off",
   retro: "sign reflectors off",
+  volumetric: "light beams in the air off",
+  sunrays: "sun rays off",
+  lightning: "lightning off",
 };
 const extraRung = (id: UltraExtraId): Rung => ({
   id,
@@ -454,6 +472,9 @@ const RUNG_BY_ID: Record<RungId, Rung> = {
   grass: extraRung("grass"),
   reach: extraRung("reach"),
   retro: extraRung("retro"),
+  volumetric: extraRung("volumetric"),
+  sunrays: extraRung("sunrays"),
+  lightning: extraRung("lightning"),
   lamps: extraRung("lamps"),
   exposure: extraRung("exposure"),
   lens: extraRung("lens"),
@@ -493,7 +514,9 @@ const TOUCH_ORDER: readonly RungId[] = ["reflections", "msaa", "shadows", "res85
 export const ULTRA_EXTRAS: readonly UltraExtraId[] = [
   "oit",
   "fog",
+  "volumetric",
   "shafts",
+  "sunrays",
   "lens",
   "dof",
   "blur",
@@ -517,6 +540,7 @@ export const ULTRA_EXTRAS: readonly UltraExtraId[] = [
   "evolving",
   "cirrus",
   "moonlight",
+  "lightning",
   "ruts",
   "retro",
   "exposure",
