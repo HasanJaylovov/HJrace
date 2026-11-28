@@ -1,6 +1,6 @@
 import { attribute, materialEmissive } from "three/tsl";
 import { registerNodePatch } from "../node-patches";
-import type { V3 } from "./world-noise";
+import type { F, V3 } from "./world-noise";
 
 /*
  * The AI field's instanced pool (opponent-instanced-pool.ts) on WebGPU: a shared copy of the cars' glowing discs and
@@ -14,3 +14,18 @@ registerNodePatch("car-pool-emissive", (material) => {
   return undefined;
 });
 
+
+/** A pooled paint's finish per instance (GLSL: opponent-instanced-pool.ts patchPoolFinish) */
+registerNodePatch("car-pool-finish", (material) => {
+  const fin = attribute("aLcFinish", "vec4") as unknown as { x: F; y: F; z: F; w: F };
+  const liv = attribute("aLcLiv", "vec4") as unknown as { z: F };
+  const m = material as unknown as Record<string, unknown>;
+  m.roughnessNode = fin.x;
+  m.metalnessNode = fin.y;
+  if ((material as unknown as { clearcoat?: number }).clearcoat) {
+    m.clearcoatNode = fin.z;
+    m.clearcoatRoughnessNode = fin.w;
+  }
+  m.specularIntensityNode = liv.z;
+  return undefined;
+});

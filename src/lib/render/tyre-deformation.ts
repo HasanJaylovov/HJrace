@@ -448,6 +448,11 @@ export function tyrePoolMaterial(material: THREE.Material): THREE.Material | nul
   const spec = poolSpecs.get(material);
   if (!spec) return null;
   const map = (material as THREE.MeshStandardMaterial).map;
+  // Asked every frame for every pooled tyre: the last answer while nothing it depends on changed
+  const last = lastAnswer.get(material);
+  if (last && last.compound === spec.compound && last.map === map && last.entry.owner.compound === last.entry.compound) {
+    return last.entry.material;
+  }
   const key = `${spec.key}|${spec.compound}|${map?.id ?? -1}`;
   let entry = poolMaterials.get(key);
   if (entry && entry.owner.compound !== entry.compound) entry = undefined;
@@ -461,8 +466,14 @@ export function tyrePoolMaterial(material: THREE.Material): THREE.Material | nul
     entry = { material: m, owner: spec, compound: spec.compound };
     poolMaterials.set(key, entry);
   }
+  lastAnswer.set(material, { compound: spec.compound, map, entry });
   return entry.material;
 }
+
+const lastAnswer = new WeakMap<
+  THREE.Material,
+  { compound: string; map: THREE.Texture | null; entry: { material: THREE.Material; owner: TyrePoolSpec; compound: string } }
+>();
 
 /** Frees the pool's tyre materials (a session's teardown) */
 export function disposeTyrePoolMaterials(): void {

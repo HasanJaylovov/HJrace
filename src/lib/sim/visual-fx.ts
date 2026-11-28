@@ -266,6 +266,9 @@ export class SimVisualFxManager {
   public setGraphicsQuality(quality: 'low' | 'medium' | 'high'): void {
     this.graphicsQuality = quality;
     this.spray.setQuality(quality);
+    // The AI field's liveries at half the resolution on Low and on phones
+    const phone = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches;
+    this.carPool.setLiveryTile(quality === 'low' || phone ? 512 : 1024);
     const budget = PARTICLE_BUDGET[quality];
     if (this.activeParticles > budget) {
       for (let i = budget; i < this.activeParticles; i++) this.particles[i].active = false;
@@ -1249,9 +1252,13 @@ export class SimVisualFxManager {
  * samples cost ~25 µs a car per frame at full detail, so the radii are generous (chase and TV shots frame cars well
  * away from the player's)
  */
-/** A car joins the instanced pool past this distance from the player's car (m) and leaves it inside the second */
-const POOL_ENTER_M = 18;
-const POOL_EXIT_M = 15;
+/**
+ * A car joins the instanced pool past this distance from the player's car (m) and leaves it inside the second.
+ * `?carPoolNear=<m>` sets the first (checks of the pool's look up close)
+ */
+const POOL_NEAR_PARAM = typeof window === 'undefined' ? NaN : Number(new URLSearchParams(window.location.search).get('carPoolNear') ?? NaN);
+const POOL_ENTER_M = Number.isFinite(POOL_NEAR_PARAM) ? Math.max(0, POOL_NEAR_PARAM) : 18;
+const POOL_EXIT_M = Math.max(0, POOL_ENTER_M - 3);
 /** Frames a car stays on its own rig after a replay camera last asked for it */
 const POOL_FOCUS_FRAMES = 30;
 
