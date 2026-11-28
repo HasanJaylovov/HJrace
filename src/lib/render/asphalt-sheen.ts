@@ -115,6 +115,8 @@ const qualityUniform = {
  */
 const placeholderState = new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1);
 placeholderState.needsUpdate = true;
+/** What the state map's textures fall back to while it is off */
+export const placeholderStateTexture: THREE.Texture = placeholderState;
 export const stateMapUniforms = {
   uStateOn: { value: 0 },
   uStateIndex: { value: placeholderState as THREE.Texture },
@@ -411,6 +413,7 @@ export function applyAsphaltSheen(material: THREE.MeshStandardMaterial, mask: Ra
       lampSlots: WET_LAMP_SLOTS,
       skidAlbedo: SKID_ALBEDO,
       skidRoughness: SKID_ROUGHNESS,
+      skidSpecular: SKID_SPECULAR,
       dirtColor: DIRT_COLOR,
       marbleAlbedo: MARBLE_ALBEDO,
     },
@@ -571,6 +574,8 @@ const STREAK_STRETCH = 5;
  */
 const SKID_ALBEDO = 0.2;
 const SKID_ROUGHNESS = 0.78;
+/** The darkest mark's share of the road's reflection of its surroundings */
+const SKID_SPECULAR = 0.4;
 const MARBLE_ALBEDO = 0.45;
 const DIRT_COLOR: readonly [number, number, number] = [0.15, 0.115, 0.07];
 
@@ -592,7 +597,8 @@ float lc26Dirt = 0.0;
 float lc26Marble = 0.0;
 if ( uStateOn > 0.5 ) {
 	lc26Rubber = max( lc26Rubber * uStateRubber, lc26State.r );
-	lc26LineW = uStateDrying > 0.5 ? lc26State.a : lc26Rubber;
+	// In the wet the line's water follows the tyres' recent paths, never fainter than the static line
+	lc26LineW = uStateDrying > 0.5 ? max( lc26State.a, lc26Mask.r * 0.8 ) : lc26Rubber;
 	// Thin marks past a few texels per pixel give way to their average shade
 	float lc26Far = smoothstep( 1.5, 6.0, lc26StateFoot / uStateGrid.w );
 	lc26Skid = lc26State.g * mix( 1.0, 0.6, lc26Far );
@@ -749,6 +755,8 @@ if ( uAsphaltDetail > 0.5 ) {
 	}
 #endif
 #include <lights_fragment_end>
+// Rubber on the road takes the sky's reflection away too: from the grazing views a mark is mostly a duller road
+reflectedLight.indirectSpecular *= mix( 1.0, ${SKID_SPECULAR.toFixed(2)}, lc26Skid );
 `,
 	],
 ];

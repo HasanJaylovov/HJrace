@@ -5103,7 +5103,7 @@ export class DriveSession {
           driving
         );
         // The same wheels' marks on the road itself, and every other car's (not while replaying: they were laid live)
-        trackState.update(drawDtS, driving ? physics : null, drawnPeers, !replaying && !frozen);
+        trackState.update(drawDtS, driving ? physics : null, drawnPeers, !replaying && !frozen && !podium.playing);
 
         floorSparks.update(drawDtS, driving && rigModel(carRigCar).floorSparks ? physics : null);
 

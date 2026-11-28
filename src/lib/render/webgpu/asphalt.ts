@@ -83,6 +83,7 @@ export interface AsphaltNodeArgs {
     lampSlots: number;
     skidAlbedo: number;
     skidRoughness: number;
+    skidSpecular: number;
     dirtColor: readonly [number, number, number];
     marbleAlbedo: number;
   };
@@ -129,6 +130,8 @@ interface AsphaltState {
   puddle: F;
   mirror: F;
   rough: F;
+  /** The state map's skid mark here (0 with the map off) */
+  skid: F;
   /** The aggregate's height gradient per pixel, and the raindrop rings' world slope (0 where none) */
   aggGrad: V2;
   ripple: V2;
@@ -167,7 +170,7 @@ registerNodePatch("asphalt-sheen", (material, ...args) => {
       const marble = float(0.0).toVar();
       If(stateOn, () => {
         rubber.assign(max(rubber.mul(f(a.state.uStateRubber)), st.r));
-        lineW.assign(drying.select(st.a, rubber));
+        lineW.assign(drying.select(max(st.a, mask.r.mul(0.8)), rubber));
         const grid = reference("value", "vec4", a.state.uStateGrid) as unknown as THREE.Node<"vec4">;
         const far = smoothstep(1.5, 6.0, sFoot.div(grid.w));
         skid.assign(st.g.mul(mix(1.0, 0.6, far)));
@@ -244,7 +247,7 @@ registerNodePatch("asphalt-sheen", (material, ...args) => {
       If(detail.greaterThan(0.5).and(rippleW.mul(rippleFade).greaterThan(0.01)), () => {
         ripple.assign(ripples(P.xz, f(a.wet.uWetTime), rain).mul(rippleW.mul(rippleFade)));
       });
-      state.set(self, { rubber, wetRaw, wet, film, puddle, mirror, rough, aggGrad, ripple } as unknown as AsphaltState);
+      state.set(self, { rubber, wetRaw, wet, film, puddle, mirror, rough, skid, aggGrad, ripple } as unknown as AsphaltState);
     },
   });
 
@@ -277,6 +280,9 @@ registerNodePatch("asphalt-sheen", (material, ...args) => {
         base(builder);
         const s = state.get(self);
         if (!s) return;
+        // Rubber on the road takes the sky's reflection away too: from grazing views a mark is mostly a duller road
+        const refl = (builder.context as unknown as { reflectedLight: ReflectedLight }).reflectedLight;
+        (refl.indirectSpecular as V3).mulAssign(mix(1.0, look.skidSpecular, s.skid));
         const count = f(a.lamps.uWetLampCount);
         const posArr = reference("value", "vec4", a.lamps.uWetLampPos) as unknown as { element(i: unknown): THREE.Node<"vec4"> };
         const colArr = reference("value", "vec3", a.lamps.uWetLampColor) as unknown as { element(i: unknown): V3 };

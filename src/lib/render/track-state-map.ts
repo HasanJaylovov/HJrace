@@ -3,7 +3,7 @@ import type { BuiltTrackData } from "@/lib/track-data";
 import type { InterpolatedPeerState } from "@/lib/sim/multiplayer-sync";
 import type { SimulatorWheel } from "@/lib/sim/simulator-car";
 import { tyreMarkLevel, wheelSurfaceCode } from "@/lib/sim/tyre-slide-fx";
-import { sharedWetUniforms, stateMapUniforms } from "./asphalt-sheen";
+import { placeholderStateTexture, sharedWetUniforms, stateMapUniforms } from "./asphalt-sheen";
 
 /**
  * The track's state map: what every car does to the road, kept in a texture the asphalt reads (asphalt-sheen.ts and
@@ -422,7 +422,8 @@ export class TrackStateMap {
       this.stampCar("player", d, Math.abs(player.vxMs), player.yawRateRadS, player.telemetry.brake, false);
     }
     if (peersActive) {
-      for (let k = 0; k < peers.length; k++) this.stampPeer(peers[k], d);
+      // Not the lap ghost: it is a recording, not a car on the road
+      for (let k = 0; k < peers.length; k++) if (!peers[k].ghost) this.stampPeer(peers[k], d);
     }
     // Cars no longer drawn lose their trails (a car back on track starts a new mark)
     for (const [id, t] of this.trails) if (t.seen !== this.frame) this.trails.delete(id);
@@ -500,7 +501,9 @@ export class TrackStateMap {
       const dx = x - t.x[i];
       const dz = z - t.z[i];
       const len = Math.hypot(dx, dz);
-      if (len > MAX_SEGMENT_M) {
+      // A long frame at speed moves a wheel further than the reset distance: allow what the car could cover
+      const maxLen = Math.max(MAX_SEGMENT_M, 1.5 * speed * dt);
+      if (len > maxLen) {
         t.x[i] = x;
         t.z[i] = z;
         continue;
@@ -554,7 +557,7 @@ export class TrackStateMap {
       return;
     }
     const len = Math.hypot(mx - t.mx, mz - t.mz);
-    if (len > MAX_SEGMENT_M) {
+    if (len > Math.max(MAX_SEGMENT_M, 1.5 * speed * dt)) {
       t.mx = mx;
       t.mz = mz;
       return;
@@ -676,14 +679,10 @@ export class TrackStateMap {
 
   /**
    * Draws this frame's stamps and the fades due into the atlas. Call once a frame before the scene is drawn; nothing is
-   * drawn on a frame with no stamps and no fade due. Skipped in a headset (marks stay as they are)
+   * drawn on a frame with no stamps and no fade due. In a headset too: XR is switched off around the atlas's draw
    */
   render(renderer: THREE.WebGLRenderer, dt: number): void {
     if (!this.enabled || !this.target) return;
-    if (renderer.xr.isPresenting) {
-      this.verts = 0;
-      return;
-    }
     const t0 = performance.now();
     // Each channel's fade clock: whole 1/255 steps once their period has passed
     const rain = sharedWetUniforms.uRainIntensity.value;
@@ -770,6 +769,8 @@ export class TrackStateMap {
     this.indexTex = null;
     this.layout = null;
     stateMapUniforms.uStateOn.value = 0;
+    stateMapUniforms.uStateIndex.value = placeholderStateTexture;
+    stateMapUniforms.uStateAtlas.value = placeholderStateTexture;
   }
 
   dispose(): void {
