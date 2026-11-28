@@ -82,6 +82,15 @@ export function applySceneryDetail(mat: THREE.Material, opts: { baseY?: number; 
   return true;
 }
 
+/**
+ * The circuits' own water drawn as the lake is (WebGPU only: on WebGL nothing is patched and the clone is never drawn):
+ * a copy of a textured water material (circuit-water.ts) with the lake's wind waves, rain rings and sun glitter, its
+ * texture darkened to a water's own colour under the reflections and its roughness that of water
+ */
+export function applyCircuitWaterNodes(mat: THREE.Material): void {
+  applyNodePatch("scenery-detail", mat, { kind: "WATER", treeShading: false, baseY: 0, scenery: sceneryUniforms, wet: sharedWetUniforms, circuitWater: true });
+}
+
 // ---------------------------------------------------------------------------
 // Tree geometry bake
 // ---------------------------------------------------------------------------

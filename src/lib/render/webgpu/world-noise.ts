@@ -81,7 +81,8 @@ function rippleLayer(p: V2, cellM: number, rate: number, t: F, intensity: F, see
   return select(on, d.mul(dhdr.div(max(r, 1e-4))), vec2(0.0)) as unknown as V2;
 }
 
-/** lc26Ripples: two layers of rings */
-export function ripples(p: V2, t: F, intensity: F): V2 {
-  return rippleLayer(p, 0.7, 1.25, t, intensity, 0.0).add(rippleLayer(p, 0.53, 1.6, t, intensity, 17.3));
+/** lc26Ripples: two layers of rings (one where `layers` is under 1.5: Medium) */
+export function ripples(p: V2, t: F, intensity: F, layers: F = float(2) as unknown as F): V2 {
+  const second = layers.greaterThan(1.5).select(rippleLayer(p, 0.53, 1.6, t, intensity, 17.3), vec2(0.0)) as unknown as V2;
+  return rippleLayer(p, 0.7, 1.25, t, intensity, 0.0).add(second);
 }

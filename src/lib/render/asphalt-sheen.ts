@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import type { BuiltTrackData } from "@/lib/track-data";
+import { evaluateSampleLateralHeightM, type BuiltTrackData } from "@/lib/track-data";
 import type { TrackSamplePoint } from "@/types/f1";
 import { aiLineOffsetM } from "@/lib/sim/speed-profile";
 import { topographicalPuddleFactor } from "@/lib/sim/weather";
@@ -7,6 +7,7 @@ import { applyNodePatch } from "./node-patches";
 import { SURFACE_DETAIL_GLSL, surfaceDetailUniforms, surfaceNodeArgs } from "./surface-detail";
 import { patchShader, type ShaderPatch } from "./shader-patch";
 import { WET_LAMP_SLOTS, wetLampUniforms } from "./wet-road-lamps";
+import { WAKE_LIFE_S, WAKE_SLOTS, wakeUniforms } from "./wet-wakes";
 
 /**
  * Rubbered-in racing line on the asphalt: a top-down world-XZ mask (white = rubber) drives roughness and a slight
@@ -31,6 +32,8 @@ export interface RacingLineMask {
   worldMin: THREE.Vector2;
   /** World XZ extent covered by the mask (square) */
   worldSize: THREE.Vector2;
+  /** The canvas it was painted on (none without a document): read back for the puddles' wakes (wet-wakes.ts) */
+  canvas?: HTMLCanvasElement;
 }
 
 /** Margin around the racing line covered by the mask (m) */
@@ -102,9 +105,14 @@ const probeUniforms = {
   uWetProbeLod: { value: 5 },
   uWetProbeIntensity: { value: 1 },
 };
-/** Shared across every patched asphalt material: 0 on Low skips the wet fine noise and the raindrop rings */
+/**
+ * Shared across every patched asphalt material: `uAsphaltDetail` 0 on Low skips the wet fine noise and the raindrop
+ * rings; `uPuddleQuality` is 0 on Low (no puddles: the road is wet, darker and glossy, but stands no water), 1 on Medium
+ * (puddles with one layer of rings, none on the film) and 2 above (two layers, and faint rings on the film too)
+ */
 const qualityUniform = {
   uAsphaltDetail: { value: 1 },
+  uPuddleQuality: { value: 2 },
 };
 /**
  * The track's state map (track-state-map.ts): what the cars have done to the road, in tiles of world XZ. `uStateIndex`
@@ -143,6 +151,7 @@ export const sharedWetUniforms: Readonly<typeof wetUniforms> = wetUniforms;
  */
 export function setAsphaltQuality(quality: "low" | "medium" | "high"): void {
   qualityUniform.uAsphaltDetail.value = quality === "low" ? 0 : 1;
+  qualityUniform.uPuddleQuality.value = quality === "low" ? 0 : quality === "medium" ? 1 : 2;
 }
 
 /**
@@ -206,11 +215,128 @@ const RELIEF_STRIPS = 24;
 const RELIEF_EDGE_M = 1.2;
 /** Along the road, a strip is painted every this many metres (the relief changes over tens of metres) */
 const RELIEF_STEP_M = 3;
+/**
+ * The road's own hollows, from the circuit's surface heights (the samples' cross-section profiles): a sag in the long
+ * profile holds water when the road within SAG_WINDOW_M either side of a point stands higher than it, and a dip across
+ * the road (the gutter by a raised kerb) when the surface within GUTTER_WINDOW_M either side does. The depths (m) under
+ * that rim at which a hollow starts to hold a puddle and at which it holds it fully.
+ */
+const SAG_WINDOW_M = 9;
+const GUTTER_WINDOW_M = 3;
+const SAG_DEPTH_M = [0.004, 0.035] as const;
+const GUTTER_DEPTH_M = [0.004, 0.03] as const;
+
+const smooth01 = (e0: number, e1: number, x: number) => {
+  const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)));
+  return t * t * (3 - 2 * t);
+};
 
 /**
- * Paints puddleReliefAt over the road into the mask's green channel: green quads blended with "lighten" (the larger
- * value per channel), so the red channel underneath is left as it is and a quad's overlap with the next never leaves
- * a dark seam where anti-aliased edges meet.
+ * Where water stands on the road, per circuit (worked out once, cheap): samples about RELIEF_STEP_M apart, and per
+ * sample RELIEF_STRIPS values across the road and its gutters, 0 sheds water .. 1 pools it. Each is the physics' own
+ * depth factor (puddleReliefAt), raised where the road's surface has a hollow: the visual puddles collect in the real
+ * low spots too, while the tyres keep reading the physics' factor alone.
+ */
+export interface PuddleReliefGrid {
+  /** The picked samples, in order */
+  samples: TrackSamplePoint[];
+  /** Half the width each sample's strips span (m): the asphalt's half width plus the gutter */
+  halfWidthM: Float32Array;
+  /** samples.length x RELIEF_STRIPS values, strip 0 at the left edge */
+  values: Float32Array;
+  /** Whether the last sample joins the first (a circuit; a hill climb's road ends) */
+  closed: boolean;
+}
+
+const reliefCache = new WeakMap<readonly TrackSamplePoint[], PuddleReliefGrid>();
+
+/** The road's puddle relief over the circuit (cached per sample array) */
+export function puddleReliefGrid(samples: readonly TrackSamplePoint[]): PuddleReliefGrid {
+  const cached = reliefCache.get(samples);
+  if (cached) return cached;
+  const picked: TrackSamplePoint[] = samples.length ? [samples[0]] : [];
+  for (let i = 1; i < samples.length; i++) if (samples[i].s - picked[picked.length - 1].s >= RELIEF_STEP_M) picked.push(samples[i]);
+  const n = picked.length;
+  const S = RELIEF_STRIPS;
+  const halfWidthM = new Float32Array(n);
+  const heights = new Float32Array(n * S);
+  const lats = new Float32Array(n * S);
+  for (let i = 0; i < n; i++) {
+    const p = picked[i];
+    const ha = (p.width ?? 15) * 0.5 + RELIEF_EDGE_M;
+    halfWidthM[i] = ha;
+    for (let j = 0; j < S; j++) {
+      const lat = (-1 + (2 * j + 1) / S) * ha;
+      lats[i * S + j] = lat;
+      heights[i * S + j] = evaluateSampleLateralHeightM(p, lat);
+    }
+  }
+  const first = picked[0];
+  const last = picked[n - 1];
+  const closed = n > 2 && Math.hypot(first.position.x - last.position.x, first.position.z - last.position.z) <= 8 * RELIEF_STEP_M;
+  const reach = Math.max(1, Math.round(SAG_WINDOW_M / RELIEF_STEP_M));
+  const values = new Float32Array(n * S);
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j < S; j++) {
+      const h = heights[i * S + j];
+      const lat = lats[i * S + j];
+      // Along the road: the highest point within reach behind and ahead (an open road's end lets the water away)
+      let behind = -Infinity;
+      let ahead = -Infinity;
+      for (let k = 1; k <= reach; k++) {
+        const b = i - k;
+        const a = i + k;
+        if (b >= 0 || closed) behind = Math.max(behind, heights[((b + n) % n) * S + j]);
+        if (a < n || closed) ahead = Math.max(ahead, heights[(a % n) * S + j]);
+      }
+      const sagDepth = Math.max(0, Math.min(behind, ahead) - h);
+      // Across it: the highest surface within reach to the left and to the right (past the strips, the profile itself)
+      let left = -Infinity;
+      let right = -Infinity;
+      for (let d = 0.75; d <= GUTTER_WINDOW_M + 1e-6; d += 0.75) {
+        left = Math.max(left, evaluateSampleLateralHeightM(picked[i], lat - d));
+        right = Math.max(right, evaluateSampleLateralHeightM(picked[i], lat + d));
+      }
+      const gutterDepth = Math.max(0, Math.min(left, right) - h);
+      const hollow = Math.max(smooth01(SAG_DEPTH_M[0], SAG_DEPTH_M[1], sagDepth), smooth01(GUTTER_DEPTH_M[0], GUTTER_DEPTH_M[1], gutterDepth));
+      const physics = puddleReliefAt(picked[i], lat);
+      const v = Math.max(physics, hollow * (0.7 + 0.3 * physics));
+      values[i * S + j] = Number.isFinite(v) ? v : physics;
+    }
+  }
+  const grid: PuddleReliefGrid = { samples: picked, halfWidthM, values, closed };
+  reliefCache.set(samples, grid);
+  return grid;
+}
+
+/**
+ * The relief (0..1) at distance `sM` along the road and `latM` across it (nearest sample, strips blended), 0 off the
+ * road and its gutters. For the puddles' wakes: where a wheel runs through standing water
+ */
+export function puddleReliefAtS(grid: PuddleReliefGrid, sM: number, latM: number): number {
+  const { samples, values, halfWidthM } = grid;
+  const n = samples.length;
+  if (!n || !Number.isFinite(sM) || !Number.isFinite(latM)) return 0;
+  let lo = 0;
+  let hi = n - 1;
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    if (samples[mid].s <= sM) lo = mid;
+    else hi = mid;
+  }
+  const i = Math.abs(samples[hi].s - sM) < Math.abs(sM - samples[lo].s) ? hi : lo;
+  const u = (latM / halfWidthM[i] + 1) * 0.5 * RELIEF_STRIPS - 0.5;
+  if (u < -0.5 || u > RELIEF_STRIPS - 0.5) return 0;
+  const j0 = Math.max(0, Math.min(RELIEF_STRIPS - 1, Math.floor(u)));
+  const j1 = Math.min(RELIEF_STRIPS - 1, j0 + 1);
+  const t = Math.min(1, Math.max(0, u - j0));
+  return values[i * RELIEF_STRIPS + j0] * (1 - t) + values[i * RELIEF_STRIPS + j1] * t;
+}
+
+/**
+ * Paints the puddle relief (puddleReliefGrid) over the road into the mask's green channel: green quads blended with
+ * "lighten" (the larger value per channel), so the red channel underneath is left as it is and a quad's overlap with
+ * the next never leaves a dark seam where anti-aliased edges meet.
  */
 function paintPuddleRelief(
   ctx: CanvasRenderingContext2D,
@@ -219,11 +345,9 @@ function paintPuddleRelief(
   originZ: number,
   scale: number
 ): void {
-  const n = samples.length;
-  if (n < 2) return;
-  // Samples about RELIEF_STEP_M apart, closing the loop
-  const picked: TrackSamplePoint[] = [samples[0]];
-  for (let i = 1; i < n; i++) if (samples[i].s - picked[picked.length - 1].s >= RELIEF_STEP_M) picked.push(samples[i]);
+  if (samples.length < 2) return;
+  const grid = puddleReliefGrid(samples);
+  const picked = grid.samples;
   const px = (x: number) => (x - originX) * scale;
   const pz = (z: number) => (z - originZ) * scale;
   // A quad's overlap with the next along the road (m): a pixel or so
@@ -233,8 +357,8 @@ function paintPuddleRelief(
   for (let i = 0; i < picked.length; i++) {
     const a = picked[i];
     const b = picked[(i + 1) % picked.length];
-    const ha = a.width * 0.5 + RELIEF_EDGE_M;
-    const hb = b.width * 0.5 + RELIEF_EDGE_M;
+    const ha = grid.halfWidthM[i];
+    const hb = grid.halfWidthM[(i + 1) % picked.length];
     const tx = b.position.x - a.position.x;
     const tz = b.position.z - a.position.z;
     const len = Math.hypot(tx, tz);
@@ -245,14 +369,14 @@ function paintPuddleRelief(
     for (let j = 0; j < RELIEF_STRIPS; j++) {
       const u0 = -1 + (2 * j) / RELIEF_STRIPS;
       const u1 = -1 + (2 * (j + 1)) / RELIEF_STRIPS;
-      const v = puddleReliefAt(a, ((u0 + u1) / 2) * ha);
+      const v = grid.values[i * RELIEF_STRIPS + j];
       if (v <= 0) continue;
       const e = 0.35 * (u1 - u0);
       const la0 = (u0 - e) * ha;
       const la1 = (u1 + e) * ha;
       const lb0 = (u0 - e) * hb;
       const lb1 = (u1 + e) * hb;
-      ctx.fillStyle = `rgb(0,${Math.round(v * 255)},0)`;
+      ctx.fillStyle = `rgb(0,${Math.round(Math.min(1, v) * 255)},0)`;
       ctx.beginPath();
       ctx.moveTo(px(a.position.x + a.binormal.x * la0), pz(a.position.z + a.binormal.z * la0));
       ctx.lineTo(px(b.position.x + b.binormal.x * lb0 + ox), pz(b.position.z + b.binormal.z * lb0 + oz));
@@ -309,12 +433,14 @@ export function createRacingLineMask(
   const worldSize = new THREE.Vector2(side, side);
 
   let texture: THREE.Texture;
+  let maskCanvas: HTMLCanvasElement | undefined;
   if (typeof document === "undefined") {
     // No canvas (server or headless): an empty mask, so the sheen simply does nothing
     texture = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
     texture.needsUpdate = true;
   } else {
     const canvas = document.createElement("canvas");
+    maskCanvas = canvas;
     canvas.width = size;
     canvas.height = size;
     const ctx = canvas.getContext("2d");
@@ -361,7 +487,7 @@ export function createRacingLineMask(
     texture = canvasTex;
   }
 
-  const mask: RacingLineMask = { texture, worldMin, worldSize };
+  const mask: RacingLineMask = { texture, worldMin, worldSize, canvas: maskCanvas };
   perTrack.set(key, mask);
   return mask;
 }
@@ -400,6 +526,7 @@ export function applyAsphaltSheen(material: THREE.MeshStandardMaterial, mask: Ra
     water: waterUniforms,
     lamps: wetLampUniforms,
     state: stateMapUniforms,
+    wakes: { ...wakeUniforms, slots: WAKE_SLOTS, lifeS: WAKE_LIFE_S },
     surface: surfaceNodeArgs("asphalt"),
     look: {
       dryRoughness: DRY_ROUGHNESS,
@@ -509,8 +636,10 @@ vec2 lc26RippleLayer( vec2 p, float cellM, float rate, float t, float intensity,
 	return dhdr * d / max( r, 1e-4 );
 }
 
-vec2 lc26Ripples( vec2 p, float t, float intensity ) {
-	return lc26RippleLayer( p, 0.7, 1.25, t, intensity, 0.0 ) + lc26RippleLayer( p, 0.53, 1.6, t, intensity, 17.3 );
+vec2 lc26Ripples( vec2 p, float t, float intensity, float layers ) {
+	vec2 r = lc26RippleLayer( p, 0.7, 1.25, t, intensity, 0.0 );
+	if ( layers > 1.5 ) r += lc26RippleLayer( p, 0.53, 1.6, t, intensity, 17.3 );
+	return r;
 }
 `;
 
@@ -523,6 +652,7 @@ uniform sampler2D uSdMap;
 uniform vec4 uSdLook;
 uniform vec2 uSdFade;
 uniform float uAsphaltDetail;
+uniform float uPuddleQuality;
 uniform float uWetness;
 uniform float uLineWetness;
 uniform float uRainIntensity;
@@ -656,7 +786,7 @@ if ( lc26WetRaw > 0.0 ) {
 	// Where the water model pools it (green), broken into shorelines by the road's own unevenness
 	float lc26Relief = lc26Mask.g + 0.16 * lc26Broad + 0.07 * lc26Fine;
 	float lc26Shore = 1.05 - 0.45 * lc26Level;
-	lc26PuddleMask = lc26Level > 0.0 ? smoothstep( lc26Shore, lc26Shore + 0.035, lc26Relief ) : 0.0;
+	lc26PuddleMask = lc26Level > 0.0 && uPuddleQuality > 0.5 ? smoothstep( lc26Shore, lc26Shore + 0.035, lc26Relief ) : 0.0;
 	float lc26Soak = smoothstep( 0.0, 0.6, lc26Wet );
 	// Water in the pores: much darker, and a little more saturated (less light scattered back out white)
 	float lc26Luma = dot( diffuseColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) );
@@ -692,10 +822,10 @@ if ( uAsphaltDetail > 0.5 ) {
 	}
 	// Raindrop rings: on standing water above all, faintly on the film. Each ring's wave is about 5 cm, so they show
 	// where a pixel is under about 2 cm of road and give way to the rain roughness further off
-	float lc26RippleW = uRainIntensity * ( lc26PuddleMask + 0.4 * lc26Film * lc26Wet * ( 1.0 - lc26PuddleMask ) );
+	float lc26RippleW = uRainIntensity * ( lc26PuddleMask + ( uPuddleQuality > 1.5 ? 0.4 * lc26Film * lc26Wet * ( 1.0 - lc26PuddleMask ) : 0.0 ) );
 	float lc26RippleFade = 1.0 - smoothstep( 0.012, 0.03, lc26Foot );
 	if ( lc26RippleW * lc26RippleFade > 0.01 ) {
-		vec2 lc26Slope = lc26Ripples( vLc26WorldPos.xz, uWetTime, uRainIntensity ) * ( lc26RippleW * lc26RippleFade );
+		vec2 lc26Slope = lc26Ripples( vLc26WorldPos.xz, uWetTime, uRainIntensity, uPuddleQuality ) * ( lc26RippleW * lc26RippleFade );
 		normal = normalize( normal - mat3( viewMatrix ) * vec3( lc26Slope.x, 0.0, lc26Slope.y ) );
 	}
 }
