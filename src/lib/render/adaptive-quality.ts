@@ -48,13 +48,31 @@
  * minutes is exactly the oscillation to avoid, and a mid-race change of look is a distraction. The next session (a new
  * circuit, a reload) starts on the player's own settings again, or one rung better than the last one ended when
  * that was less than 10 minutes ago (the phone is likely still warm). Changing the graphics by hand starts over too.
+ *
+ * Ultra (beta, desktops with WebGPU): High's plan drawn on the WebGPU renderer, plus Ultra's own extras. Its ladder
+ * takes the extras away first (ULTRA_EXTRAS, ahead of every other rung whatever the GPU timer says), then goes on
+ * down exactly as High's does. There are no extras yet, so today Ultra's ladder is High's.
  */
 
-export type GraphicsQuality = "low" | "medium" | "high";
+export type GraphicsQuality = "low" | "medium" | "high" | "ultra";
+
+/** The preset the render code draws: Ultra draws High's (its extras ride on the plan's own fields) */
+export type RenderQuality = Exclude<GraphicsQuality, "ultra">;
+
+/** The preset the render code draws for a player's choice: High for Ultra, the choice otherwise */
+export function renderQuality(quality: GraphicsQuality): RenderQuality {
+  return quality === "ultra" ? "high" : quality;
+}
 
 /** How the renderer is set up: the preset, and the knobs the step-down turns down on top of it */
 export interface RenderPlan {
-  quality: GraphicsQuality;
+  /** The preset drawn (Ultra draws High's) */
+  quality: RenderQuality;
+  /**
+   * Chosen as Ultra: High's plan plus Ultra's extras. Each extra (a Phase 3 effect on the WebGPU renderer) gets its own
+   * field here, on in Ultra's preset plan, and a rung in ULTRA_EXTRAS that turns it off
+   */
+  ultra?: boolean;
   /** Multiplies the device pixel ratio after the preset's own cap */
   renderScale: number;
   /** The live car reflections (the probe); off on Low */
@@ -92,6 +110,7 @@ export interface PlanOptions {
 
 /** The base plan of a preset at the player's render scale */
 export function presetPlan(quality: GraphicsQuality, renderScale: number, opts?: PlanOptions): RenderPlan {
+  if (quality === "ultra") return { ...presetPlan("high", renderScale, opts), ultra: true };
   const touch = opts?.touch ?? false;
   return {
     quality,
@@ -196,7 +215,16 @@ const DESKTOP_ORDER: readonly RungId[] = ["res85", "res70", "reflections", "msaa
 // On touch screens, cut costly effects before dropping render resolution so the image stays sharp until needed
 const TOUCH_ORDER: readonly RungId[] = ["reflections", "msaa", "shadows", "res85", "res70", "sharp"];
 
-const defaultOrder = (opts?: PlanOptions): readonly RungId[] => (opts?.touch ? TOUCH_ORDER : DESKTOP_ORDER);
+/**
+ * Ultra's extras, the first rungs Ultra's ladder takes (in this order), before any of High's. Empty until the first
+ * extra lands: each adds its id to RungId, a rung to RUNG_BY_ID that turns its plan field off, and its id here.
+ */
+export const ULTRA_EXTRAS: readonly RungId[] = [];
+
+const defaultOrder = (opts?: PlanOptions, quality?: GraphicsQuality): readonly RungId[] => {
+  const base = opts?.touch ? TOUCH_ORDER : DESKTOP_ORDER;
+  return quality === "ultra" && ULTRA_EXTRAS.length > 0 ? [...ULTRA_EXTRAS, ...base] : base;
+};
 
 /** What made the slow seconds slow, from the GPU timer: the GPU, the CPU, or not clear (null: no timer either) */
 export type FrameBound = "gpu" | "cpu" | null;
@@ -243,18 +271,21 @@ export function orderForBound(
   bound: FrameBound,
   opts?: PlanOptions
 ): readonly RungId[] {
-  const current = opts?.order ?? defaultOrder(opts);
+  const current = opts?.order ?? defaultOrder(opts, quality);
   if (!bound || opts?.touch) return current;
   const done = ladderFor(quality, renderScale, opts)
     .slice(0, Math.max(0, taken))
     .map((r) => r.id);
-  const rest = current.filter((id) => !done.includes(id));
+  // Ultra's extras not yet taken stay ahead of everything: Ultra steps down to High's look before High's own rungs
+  const extras = quality === "ultra" ? current.filter((id) => ULTRA_EXTRAS.includes(id) && !done.includes(id)) : [];
+  const rest = current.filter((id) => !done.includes(id) && !extras.includes(id));
   const helps = rest.filter((id) => HELPS[bound].includes(id));
-  return [...done, ...helps, ...rest.filter((id) => !helps.includes(id))];
+  return [...done, ...extras, ...helps, ...rest.filter((id) => !helps.includes(id))];
 }
 
 const samePlan = (a: RenderPlan, b: RenderPlan) =>
   a.quality === b.quality &&
+  Boolean(a.ultra) === Boolean(b.ultra) &&
   Math.abs(a.renderScale - b.renderScale) < 1e-6 &&
   a.reflections === b.reflections &&
   a.msaa === b.msaa &&
@@ -265,7 +296,7 @@ const samePlan = (a: RenderPlan, b: RenderPlan) =>
 
 /** The rungs that change something for this preset and render scale, in order: level n has the first n on */
 export function ladderFor(quality: GraphicsQuality, renderScale: number, opts?: PlanOptions): readonly Rung[] {
-  const order = opts?.order ?? defaultOrder(opts);
+  const order = opts?.order ?? defaultOrder(opts, quality);
   const ctx: LadderContext = { chosenScale: renderScale, minScale: minScaleOf(opts) };
   const out: Rung[] = [];
   let plan = presetPlan(quality, renderScale, opts);

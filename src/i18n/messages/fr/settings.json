@@ -349,15 +349,18 @@
       "options": {
         "low": "Basse",
         "medium": "Moyenne",
-        "high": "Élevée"
+        "high": "Élevée",
+        "ultra": "Ultra (bêta)"
       },
       "details": {
         "low": "Sans ombres ni bloom, résolution réduite",
         "medium": "Ombres, sans bloom",
         "mediumTouch": "Ombres, sans bloom ni MSAA",
         "high": "Effets complets",
-        "highTouch": "Effets complets sauf MSAA"
-      }
+        "highTouch": "Effets complets sauf MSAA",
+        "ultra": "Les effets d'Élevée avec WebGPU"
+      },
+      "swapPending": "Le passage vers ou depuis Ultra se fera quand vous quitterez la voiture"
     },
     "sharpLow": {
       "label": "Basse nette",
@@ -661,7 +664,8 @@
       "vrOff": "Nécessite un casque WebXR",
       "experimental": "Expérimental",
       "inVr": "En VR",
-      "enterVr": "Entrer en VR"
+      "enterVr": "Entrer en VR",
+      "vrUltra": "La VR fonctionne en Élevée ou moins, pas en Ultra"
     },
     "hud": {
       "title": "Ce que le HUD affiche"

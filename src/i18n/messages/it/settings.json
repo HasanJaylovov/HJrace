@@ -349,15 +349,18 @@
       "options": {
         "low": "Bassa",
         "medium": "Media",
-        "high": "Alta"
+        "high": "Alta",
+        "ultra": "Ultra (beta)"
       },
       "details": {
         "low": "Niente ombre né bloom, risoluzione inferiore",
         "medium": "Ombre, niente bloom",
         "mediumTouch": "Ombre, niente bloom né MSAA",
         "high": "Effetti completi",
-        "highTouch": "Effetti completi tranne MSAA"
-      }
+        "highTouch": "Effetti completi tranne MSAA",
+        "ultra": "Gli effetti di Alta con WebGPU"
+      },
+      "swapPending": "Il passaggio a o da Ultra avviene quando lasci l'auto"
     },
     "sharpLow": {
       "label": "Bassa nitida",
@@ -661,7 +664,8 @@
       "vrOff": "Richiede un visore WebXR",
       "experimental": "Sperimentale",
       "inVr": "In VR",
-      "enterVr": "Entra in VR"
+      "enterVr": "Entra in VR",
+      "vrUltra": "La VR funziona su Alta o inferiore, non su Ultra"
     },
     "hud": {
       "title": "Cosa mostra l’HUD"

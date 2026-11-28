@@ -13,8 +13,25 @@ import { rendererName } from "./gpu-health";
 export type RendererRequest = "webgl" | "webgpu" | "webgpu-gl";
 
 export function requestedRenderer(search: string = typeof window !== "undefined" ? window.location.search : ""): RendererRequest {
+  return rendererOverride(search) ?? "webgl";
+}
+
+/** The renderer the address names (`?renderer=webgl|webgpu|webgpu-gl`, a testing override over the preset), or null */
+export function rendererOverride(search: string = typeof window !== "undefined" ? window.location.search : ""): RendererRequest | null {
   const value = new URLSearchParams(search).get("renderer");
-  return value === "webgpu" || value === "webgpu-gl" ? value : "webgl";
+  return value === "webgpu" || value === "webgpu-gl" || value === "webgl" ? value : null;
+}
+
+/**
+ * The renderer a session starts on: the address's override when it names one; else WebGPU for the Ultra preset on a
+ * desktop (phones and tablets never run Ultra) whose WebGPU hasn't failed recently (gpu-health.ts); else WebGL.
+ */
+export function rendererFor(
+  quality: string,
+  ctx: { override: RendererRequest | null; touch: boolean; webgpuFailedRecently: boolean }
+): RendererRequest {
+  if (ctx.override) return ctx.override;
+  return quality === "ultra" && !ctx.touch && !ctx.webgpuFailedRecently ? "webgpu" : "webgl";
 }
 
 /**

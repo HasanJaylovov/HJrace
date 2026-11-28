@@ -47,6 +47,8 @@ func run() int {
 	port := flag.Int("port", defaultPort, "port on 127.0.0.1 (keep it fixed: the browser keeps saves per port)")
 	noBrowser := flag.Bool("no-browser", false, "only serve; don't open a browser")
 	noUpdate := flag.Bool("no-update", false, "don't check for updates, nor install one")
+	// Off by default: see webgpuArgs (the GPUs Chrome leaves out on Linux are blocked for a reason)
+	webgpu := flag.Bool("webgpu", false, "Linux: start Chrome with WebGPU switched on (Vulkan) for the Ultra graphics preset; some drivers misbehave")
 	showVersion := flag.Bool("version", false, "print the version and exit")
 	flag.Parse()
 
@@ -134,7 +136,7 @@ func run() int {
 		if isLauncher(origin) {
 			fmt.Printf("LibreCorsa is already running at %s\n", playURL)
 			if !*noBrowser {
-				openGame(playURL)
+				openGame(playURL, webgpuArgs(runtime.GOOS, *webgpu))
 			}
 			return 0
 		}
@@ -241,7 +243,7 @@ func run() int {
 		// The game's window stayed open through the update: this launcher lives with its browser
 		life.watch(watchPID(handedOver.BrowserPID))
 	case !*noBrowser:
-		life.watch(openGame(openURL))
+		life.watch(openGame(openURL, webgpuArgs(runtime.GOOS, *webgpu)))
 	}
 	go life.run(ctx)
 	if *noBrowser {

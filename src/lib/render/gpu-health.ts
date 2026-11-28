@@ -245,3 +245,59 @@ export function resetGpuPageState(): void {
   pageRenderer = null;
   lostThisPage = false;
 }
+
+// ---------------------------------------------------------------------------------------------
+// WebGPU failures (the Ultra preset)
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * Ultra (beta) runs on WebGPU. When its renderer can't start (no adapter, init failed or timed out) or its device is
+ * lost, the session falls back to WebGL High, the player is told once, and Ultra is not tried again for this long:
+ * a driver that fails at start-up fails at every start. The save keeps Ultra; picking it again by hand tries again.
+ * Kept apart from the WebGL context losses above: a WebGPU failure says nothing about WebGL, so it neither starts the
+ * gentle start nor moves the preset to Low.
+ */
+export const WEBGPU_FAIL_MEMORY_MS = 3 * 24 * 3600 * 1000;
+export const WEBGPU_FAIL_KEY = "bugesera.webgpuFail";
+
+export interface WebGPUFailure {
+  /** When it failed (wall clock, ms) */
+  atMs: number;
+  /** What failed, for the log: "init" (the renderer never started) or "lost" (the device went mid-session) */
+  kind: "init" | "lost";
+  /** The player has seen the notice for it */
+  told: boolean;
+}
+
+/** The WebGPU failure still remembered at `nowMs`, or null */
+export function readWebGPUFailure(store: KeyValueStore | null, nowMs: number): WebGPUFailure | null {
+  const raw = tryGet(store, WEBGPU_FAIL_KEY);
+  if (!raw) return null;
+  try {
+    const v = JSON.parse(raw) as Partial<WebGPUFailure>;
+    if (typeof v.atMs !== "number" || !Number.isFinite(v.atMs) || nowMs - v.atMs > WEBGPU_FAIL_MEMORY_MS || v.atMs > nowMs + 60_000) {
+      return null;
+    }
+    return { atMs: v.atMs, kind: v.kind === "lost" ? "lost" : "init", told: v.told === true };
+  } catch {
+    return null;
+  }
+}
+
+/** Remembers a WebGPU failure (a new one: its notice is still to show) */
+export function recordWebGPUFailure(store: KeyValueStore | null, nowMs: number, kind: WebGPUFailure["kind"]): void {
+  trySet(store, WEBGPU_FAIL_KEY, JSON.stringify({ atMs: nowMs, kind, told: false } satisfies WebGPUFailure));
+}
+
+/** True once per remembered failure: the caller shows the notice now, and it is marked as seen */
+export function takeWebGPUFailureNotice(store: KeyValueStore | null, nowMs: number): boolean {
+  const failure = readWebGPUFailure(store, nowMs);
+  if (!failure || failure.told) return false;
+  trySet(store, WEBGPU_FAIL_KEY, JSON.stringify({ ...failure, told: true }));
+  return true;
+}
+
+/** Forgets the failure: the player picked Ultra again by hand */
+export function clearWebGPUFailure(store: KeyValueStore | null): void {
+  trySet(store, WEBGPU_FAIL_KEY, null);
+}

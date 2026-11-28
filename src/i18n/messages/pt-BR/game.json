@@ -897,7 +897,8 @@
     "backToCareer": "Voltar à carreira",
     "restartMulligan": "{count, plural, one {Usa um mulligan: resta #} other {Usa um mulligan: restam #}}",
     "carAutoSwitched": "Trocado para {car}: lobby limitado a {rule}",
-    "carBlockedByLobby": "Carro limitado a {rule} enquanto você estiver neste lobby"
+    "carBlockedByLobby": "Carro limitado a {rule} enquanto você estiver neste lobby",
+    "webgpuFallback": "O Ultra não conseguiu iniciar o WebGPU aqui, então Alta está ativa por enquanto"
   },
   "telemetryHud": {
     "menu": "Menu",

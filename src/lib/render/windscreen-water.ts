@@ -36,19 +36,22 @@ export const WINDSCREEN_DROP_BUDGET: Readonly<Record<GraphicsQuality, number>> =
   low: 400,
   medium: 1600,
   high: 2800,
+  // Ultra: High's until its own extras
+  ultra: 2800,
 };
 /** Water map size (texels) per tier: about a texel per millimetre of glass on High */
 const WATER_MAP_SIZE: Readonly<Record<GraphicsQuality, readonly [number, number]>> = {
   low: [512, 256],
   medium: [1024, 512],
   high: [1536, 768],
+  ultra: [1536, 768],
 };
 /**
  * Low (and every phone): the drops step 30 times a second and the water map is redrawn only when they did, the frame
  * copy seen through them is a quarter of the screen's width, and the fine beads' wetness is kept in coarser cells
  */
 const LOW_STEP_EVERY = 2;
-const SCENE_COPY_SCALE: Readonly<Record<GraphicsQuality, number>> = { low: 0.25, medium: 0.5, high: 0.5 };
+const SCENE_COPY_SCALE: Readonly<Record<GraphicsQuality, number>> = { low: 0.25, medium: 0.5, high: 0.5, ultra: 0.5 };
 const WET_CELL_LOW_M = 0.02;
 const VISOR_DROP_BUDGET = 140;
 /** Looks at a car model for its windscreen this many times, a second apart, while it may still be loading */

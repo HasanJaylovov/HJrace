@@ -84,7 +84,9 @@ function HudLayoutCard() {
 export function GraphicsTab() {
   const env = useSettingsEnv();
   const tx = useTranslations("settings.display.graphics");
-  const vrOff = env.vrSupported ? null : tx("vrOff");
+  // VR runs on WebGL only: on Ultra (the WebGPU renderer) it is not offered, rather than rebuilding the session on
+  // WebGL first (the headset's request needs the click itself, which a rebuild of a few seconds would outlast)
+  const vrOff = !env.vrSupported ? tx("vrOff") : env.vrNeedsWebGL ? tx("vrUltra") : null;
   return (
     <SettingsCard title={tx("title")} rows={[quality, sharpLow, renderScale, sharpen, frameRate, autoQuality, autoQualityMinScale, driverBody]} first>
       <SettingRow

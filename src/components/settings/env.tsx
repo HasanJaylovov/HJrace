@@ -24,7 +24,13 @@ export interface SettingsEnv {
   /** The car's own driver's-eye field of view (degrees) */
   carFovDeg?: number;
   vrSupported?: boolean;
+  /** The session draws on WebGPU (Ultra): VR stays on WebGL, so it is not offered until the preset is High or lower */
+  vrNeedsWebGL?: boolean;
   vrActive?: boolean;
+  /** Ultra (beta) can be offered: a desktop with WebGPU whose WebGPU hasn't failed lately */
+  ultraAvailable?: boolean;
+  /** A switch to or from Ultra is waiting for the player to leave the car (or the online room) */
+  rendererSwapPending?: boolean;
   onEnterVr?: () => void;
   /** What the automatic quality has lowered right now ("resolution 70%, car reflections off"); null with nothing */
   autoQualityLowered?: string | null;

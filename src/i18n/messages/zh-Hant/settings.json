@@ -349,15 +349,18 @@
       "options": {
         "low": "低",
         "medium": "中",
-        "high": "高"
+        "high": "高",
+        "ultra": "極致（測試版）"
       },
       "details": {
         "low": "無陰影與泛光，較低解析度",
         "medium": "有陰影，無泛光",
         "mediumTouch": "有陰影，無泛光與 MSAA",
         "high": "完整特效",
-        "highTouch": "完整特效（不含 MSAA）"
-      }
+        "highTouch": "完整特效（不含 MSAA）",
+        "ultra": "以 WebGPU 呈現高畫質的特效"
+      },
+      "swapPending": "切換至極致或從極致切回，會在你離開賽車後套用"
     },
     "sharpLow": {
       "label": "高清晰低畫質",
@@ -661,7 +664,8 @@
       "vrOff": "需要 WebXR 頭戴裝置",
       "experimental": "實驗性",
       "inVr": "VR 模式中",
-      "enterVr": "進入 VR"
+      "enterVr": "進入 VR",
+      "vrUltra": "VR 只能在高或更低畫質下執行，不支援極致"
     },
     "hud": {
       "title": "HUD 顯示項目"

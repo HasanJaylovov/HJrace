@@ -13,7 +13,7 @@ import * as THREE from "three";
 /** Lamps the road's shader takes at most (its uniform arrays' size) */
 export const WET_LAMP_SLOTS = 8;
 /** Lamps picked by graphics quality: each costs a highlight on every wet road pixel */
-export const WET_LAMPS_BY_QUALITY = { low: 2, medium: 4, high: 8 } as const;
+export const WET_LAMPS_BY_QUALITY = { low: 2, medium: 4, high: 8, ultra: 8 } as const;
 /** Lamps further from the camera than this are not worth a slot (m) */
 const WET_LAMP_REACH_M = 140;
 

@@ -486,5 +486,6 @@
   "board.errors.standingStartRun": "On the lap card when a hill climb's timed run can't go on the online lap board: the run must start with the car stopped at the start line. Use the same words as the game's term for a point-to-point timed run and for a standing start.",
   "board.errors.speedsVsDistance": "On the lap card when a lap can't go on the online lap board: the speeds saved in the recording don't add up to the distance its positions cover.",
   "board.errors.distanceVsLength": "On the lap card when a lap can't go on the online lap board: the distance the recording covers doesn't match the length of the circuit's lap.",
-  "board.errors.impliedSpeed": "The server's answer when a lap's recording has two positions so far apart for the time between them that the car would have gone faster than 420 km/h. Keep the number and the unit as they are."
+  "board.errors.impliedSpeed": "The server's answer when a lap's recording has two positions so far apart for the time between them that the car would have gone faster than 420 km/h. Keep the number and the unit as they are.",
+  "simulator.webgpuFallback": "Short notice (toast) shown once when the Ultra quality level failed to start WebGPU (a browser graphics API; keep the name) and the game uses the High level instead. Use the levels' translated names."
 }
