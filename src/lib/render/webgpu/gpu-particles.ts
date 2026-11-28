@@ -362,9 +362,11 @@ export function createGpuParticles(opts: GpuParticlesOptions, reversedDepth: boo
     const q = uv().sub(0.5).toVar();
     const r = length(q).mul(2.0);
     const mask = pow(max(float(1).sub(r.mul(r)), 0.0), 2.0).mul(vAmount);
-    const flow = vec2(vSeed, time.mul(1.7));
-    const ripple = vec2(noise.sample(q.mul(1.3).add(flow)).r, noise.sample(q.mul(1.3).sub(flow.yx)).r).sub(0.5);
-    m.colorNode = viewportSharedTexture(screenUV.add(ripple.mul(0.012).mul(mask))).rgb;
+    // Fine, fast ripples (a few across the plume): the broad ones it had shifted the scene behind as one smooth
+    // block, a few pixels, and the shimmer never read even in motion
+    const flow = vec2(vSeed, time.mul(2.6));
+    const ripple = vec2(noise.sample(q.mul(3.2).add(flow)).r, noise.sample(q.mul(3.2).sub(flow.yx)).r).sub(0.5);
+    m.colorNode = viewportSharedTexture(screenUV.add(ripple.mul(0.01).mul(mask))).rgb;
     // Drawn only where it shifts the scene: unblended, the whole quad overwrote the pass's other outputs too (the TRAA's
     // velocity, the wet reflections' mirror share), and behind the car the plume's squares showed as a lighter
     // rectangle on a wet road
