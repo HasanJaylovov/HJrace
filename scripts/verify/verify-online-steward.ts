@@ -138,6 +138,11 @@ function puntRace(enforce: boolean) {
   check('punt: enforced, A gets 5 s for the punt and a 5 s ghost', pen?.peer === 'A' && pen.seconds === 5 && pen.ghostS === 5 && (pen.reason === 'punt' || pen.reason === 'collision'));
   check('punt: B is told it is the other car', pen?.other === 'B');
   check('punt: under investigation first', calls[0]?.kind === 'investigation' && calls[0].peer !== undefined);
+  check(
+    'punt: the ghost runs 5 s from the decision (seconds after the touch), its end sent with the call',
+    pen?.ghostUntilS !== undefined && pen.ghostUntilS >= pen.atS + 5 + 3 && Math.abs(LIGHTS_OUT + pen.ghostUntilS * 1000 - steward.ghostUntilMs('A')) <= 100,
+    `atS ${pen?.atS} until ${pen?.ghostUntilS}`,
+  );
   check('punt: the penalty is in the ledger, the ghost runs 5 s', steward.penaltyS('A') === 5 && steward.penaltyS('B') === 0 && steward.ghostUntilMs('A') > LIGHTS_OUT + 34_000);
   check('punt: both cars score the contact, A scores fault on top', (contact?.points.A ?? 0) > (contact?.points.B ?? 0) && (contact?.points.B ?? 0) >= 2);
   check('punt: the incident keeps both cars’ states around it', (contact?.samples?.A?.length ?? 0) > 60 && (contact?.samples?.B?.length ?? 0) > 60);
@@ -223,6 +228,20 @@ function puntRace(enforce: boolean) {
   const contact = steward.drainIncidents().find((i) => i.kind === 'contact');
   const safety = steward.safety('A');
   check('a report the cars’ states don’t back (60 m apart): unconfirmed, no points', contact?.verdict?.confirmed === false && contact.verdict.doubt === 'far' && Object.keys(contact.points).length === 0 && safety?.points === 0);
+}
+{
+  // A light touch from behind (closing at 1 m/s by both cars' states), one car's report saying 20 m/s
+  const steward = new RaceSteward(RACE, ['A', 'B'], config(true), LIGHTS_OUT);
+  const tc = LIGHTS_OUT + 30_000;
+  const B: Driver = { id: 'B', clockMs: 0, tripMs: steady(30), pose: (t) => ({ x: 0, z: 40 * ((t - LIGHTS_OUT) / 1000) + 100, vx: 0, vz: 40, brake: 0.8 }) };
+  const A: Driver = { id: 'A', clockMs: 0, tripMs: steady(30), pose: (t) => ({ x: 0.1, z: 40 * ((t - LIGHTS_OUT) / 1000) + 95 - Math.max(0, (tc - t) / 1000), vx: 0, vz: t < tc ? 41 : 40 }) };
+  const calls = drive(steward, [A, B], LIGHTS_OUT + 25_000, tc + 5000, (t) => {
+    if (t === tc) steward.report('A', 'B', tc, 20, t + 30);
+  });
+  const contact = steward.drainIncidents().find((i) => i.kind === 'contact');
+  const impact = contact?.verdict?.impactMs ?? 99;
+  check('a car’s report can’t make a light touch a punt: the closing speed stays near what the states show', contact?.verdict?.confirmed === true && impact <= 3.5 && contact.verdict.punt === false, `${impact.toFixed(2)} m/s`);
+  check('…and no penalty for it', !calls.some((c) => c.kind === 'time_penalty'), JSON.stringify(calls.map((c) => c.kind)));
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -385,7 +404,8 @@ function wrongWayRace(enforce: boolean) {
 // Driving standards (driving-standards.ts): brake tests and weaving
 // ---------------------------------------------------------------------------------------------------------------------
 {
-  const run = (othersBrake: boolean) => {
+  /** `othersBrake`: the cars before braked there, or this far (m) before the stretch (an earlier braking point) */
+  const run = (othersBrake: boolean | number) => {
     const steward = new RaceSteward(RACE, ['A', 'B', 'C', 'D'], config(true), LIGHTS_OUT);
     const tc = LIGHTS_OUT + 60_000;
     // B ahead at 40 m/s brakes hard for the 0.8 s before the touch; A 5 m behind, off the brake, at the touch
@@ -400,8 +420,9 @@ function wrongWayRace(enforce: boolean) {
       tripMs: steady(30),
       pose: (t) => {
         const z = bz(t) + ahead;
-        const near = Math.abs(z - zTouch) < 40;
-        return { x: 0, z, vx: 0, vz: 40, brake: othersBrake && near ? 0.9 : 0 };
+        const at = zTouch - (typeof othersBrake === 'number' ? othersBrake : 0);
+        const near = Math.abs(z - at) < (typeof othersBrake === 'number' ? 10 : 40);
+        return { x: 0, z, vx: 0, vz: 40, brake: othersBrake !== false && near ? 0.9 : 0 };
       },
     });
     const calls = drive(steward, [A, B, lead('C', 300), lead('D', 600)], LIGHTS_OUT + 30_000, tc + 5000, (t) => {
@@ -414,6 +435,8 @@ function wrongWayRace(enforce: boolean) {
   check('brake test: and never penalises the car ahead', !test.calls.some((c) => c.peer === 'B' && (c.kind === 'time_penalty' || c.kind === 'warning')));
   const zone = run(true);
   check('braking where the others brake is no brake test: the punt stands', zone.contact?.verdict?.brakeTest === undefined && zone.calls.some((c) => c.kind === 'time_penalty' && c.peer === 'A'), JSON.stringify(zone.contact?.verdict));
+  const later = run(120);
+  check('braking 120 m after where the others start braking is the same braking zone: no brake test', later.contact?.verdict?.brakeTest === undefined, JSON.stringify(later.contact?.verdict));
 }
 {
   const weave = (moves: 'weave' | 'one' | 'none') => {
@@ -452,6 +475,8 @@ function wrongWayRace(enforce: boolean) {
   check('client: a message leaves the feed after a while', me.feed(20, (p) => p).length === 0);
   me.apply({ n: 1, kind: 'time_penalty', reason: 'punt', peer: 'other', other: 'me', seconds: 5, ghostS: 5, atS: 10 }, 30);
   check('client: a repeated call changes nothing', !me.ghosted('other', 31));
+  me.apply({ n: 7, kind: 'time_penalty', reason: 'punt', peer: 'late', other: 'me', seconds: 5, ghostS: 5, ghostUntilS: 36, atS: 31 }, 35);
+  check('client: a call that arrives late ends its ghost when everyone else’s does', me.ghosted('late', 35.9) && !me.ghosted('late', 36.1));
   me.apply({ n: 2, kind: 'warning', reason: 'wrong_way', peer: 'me', next: 'pits', inS: 10, atS: 40 }, 40);
   const warn = me.feed(43, (p) => p);
   check('client: a wrong-way warning counts down to the pits', warn[0]?.kind === 'warning' && (warn[0].detail ?? '').includes('7'), JSON.stringify(warn[0]));

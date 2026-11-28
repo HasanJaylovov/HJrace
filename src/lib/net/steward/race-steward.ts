@@ -162,6 +162,8 @@ export class RaceSteward {
   private outbox: StewardCall[] = [];
   /** The last whole second of race time auto-moderation and the distances were counted for */
   private second = 0;
+  /** The race clock of race control's latest tick (ms) */
+  private nowMs = -Infinity;
   /** Where each car brakes hard along the lap, for brake tests */
   private readonly brakeMap = new BrakeMap();
   /** When each pair (ahead|behind) was last called for weaving (race clock ms) */
@@ -250,6 +252,7 @@ export class RaceSteward {
 
   /** Race control's work up to `nowMs` (race clock): the calls to send, oldest first */
   tick(nowMs: number): StewardCall[] {
+    this.nowMs = Math.max(this.nowMs, nowMs);
     const calls: StewardCall[] = this.outbox.splice(0);
     for (let i = 0; i < this.pending.length; ) {
       const p = this.pending[i];
@@ -378,7 +381,8 @@ export class RaceSteward {
     if (c.kind === 'warning' && c.reason === 'weaving') car.weavingWarnings++;
     if (!this.config.enforce) return;
     if (c.kind === 'time_penalty' && c.seconds) car.penaltyS += c.seconds;
-    if (c.ghostS) car.ghostUntilMs = Math.max(car.ghostUntilMs, t + c.ghostS * 1000);
+    // A ghost runs from when race control decides (a contact is decided seconds after it), never from the moment itself
+    if (c.ghostS) car.ghostUntilMs = Math.max(car.ghostUntilMs, Math.max(t, this.nowMs) + c.ghostS * 1000);
     if (c.kind === 'dq') car.dq = true;
     if (c.kind === 'removed') car.removed = true;
     this.call(calls, {
@@ -387,7 +391,7 @@ export class RaceSteward {
       peer: c.peer,
       ...(other && other !== c.peer ? { other } : {}),
       ...(c.seconds ? { seconds: c.seconds } : {}),
-      ...(c.ghostS ? { ghostS: c.ghostS } : {}),
+      ...(c.ghostS ? { ghostS: c.ghostS, ghostUntilS: this.raceS(car.ghostUntilMs) } : {}),
       atS: this.raceS(t),
     });
   }

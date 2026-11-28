@@ -369,6 +369,8 @@ export interface StewardCall {
   seconds?: number;
   /** The car races as a ghost for this long (s) */
   ghostS?: number;
+  /** ...until this race time (s): a call can reach a car late, the ghost still ends together everywhere */
+  ghostUntilS?: number;
   /** A warning's countdown: what follows if it goes on, and in how long (s) */
   next?: 'pits' | 'removed';
   inS?: number;
@@ -1007,6 +1009,8 @@ function sanitizeStewardCall(v: unknown): StewardCall | null {
   if (seconds !== null) out.seconds = seconds;
   const ghostS = finite(c.ghostS, 0, 1e6);
   if (ghostS !== null) out.ghostS = ghostS;
+  const ghostUntilS = finite(c.ghostUntilS, -60, 1e6);
+  if (ghostUntilS !== null) out.ghostUntilS = ghostUntilS;
   if (c.next === 'pits' || c.next === 'removed') out.next = c.next;
   const inS = finite(c.inS, 0, 600);
   if (inS !== null) out.inS = inS;

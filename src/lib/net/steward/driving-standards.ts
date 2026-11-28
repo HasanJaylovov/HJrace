@@ -3,9 +3,11 @@
  *
  *  - A brake test: the car ahead braking hard where nobody brakes. Each car's hard braking is mapped along the lap
  *    (25 m stretches) as the race goes; braking hard in a stretch where at least two other cars have gone through and
- *    none (nor the car itself on an earlier lap) braked within 50 m is unexpected. A car that runs into the back of a
- *    car that just did that is not at fault. Race control never penalises the car ahead for it: the call only clears
- *    the car behind, until the owner has reviewed enough of them.
+ *    none (nor the car itself on an earlier lap) braked from 150 m before it to 50 m after is unexpected. A car that
+ *    runs into the back of a car that just did that is not at fault. Race control never penalises the car ahead for
+ *    it: the call only clears the car behind, until the owner has reviewed enough of them.
+ *    (Lift-and-coast, a missed braking point and someone braking late are not told apart from a brake test: that
+ *    is why it never penalises anyone.)
  *  - Weaving: the car ahead, with a car close behind on a straight, changing direction more than once (three moves
  *    across the road, each at least MOVE_M, in WEAVE_WINDOW_MS). A warning.
  *
@@ -17,9 +19,10 @@ import type { CarHistory, CarSample } from './car-history';
 const BUCKET_M = 25;
 /** Braking hard: the pedal at least this far down */
 export const HARD_BRAKE = 0.6;
-/** Expected here when someone braked hard within this many stretches before it, or one after */
-const NEAR_BEFORE = 2;
-const NEAR_AFTER = 1;
+/** Expected here when someone braked hard within this many stretches before it (150 m: drivers start braking for a
+ *  corner at different points), or two after */
+const NEAR_BEFORE = 6;
+const NEAR_AFTER = 2;
 /** The stretch must have been driven through by this many other cars */
 const MIN_OTHERS = 2;
 /** A brake test is looked for in this long before a contact (ms) */

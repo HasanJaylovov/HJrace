@@ -23,6 +23,8 @@ export const CAR_WIDTH_M = 1.95;
 export const MAX_CONTACT_DIST_M = 7.5;
 /** A car's packets later than this on average: its timing is too loose to say who was where (ms) */
 export const MAX_JITTER_MS = 60;
+/** How much a car's own report of the closing speed may add to what both states show (m/s) */
+export const REPORT_CLOSING_SLACK = 2;
 /** The states just before the touch, which the contact's push has not changed yet (ms) */
 const PRE_IMPACT_MS = 150;
 /** The road's direction: the two cars' mean heading over this stretch before the touch (ms) */
@@ -118,7 +120,9 @@ export function judgeOnlineContact(idA: string, ha: CarHistory, idB: string, hb:
   const bLatSpeedMs = B.vx * right.x + B.vz * right.z;
   const gap = Math.hypot(B.x - A.x, B.z - A.z);
   const closing = gap > 1e-3 ? ((A.vx - B.vx) * (B.x - A.x) + (A.vz - B.vz) * (B.z - A.z)) / gap : 0;
-  const impactMs = Math.max(reportedClosingMs, closing);
+  // The reports are the cars' own word: they may add a little to what both states show (a touch between two 20 Hz
+  // samples), never more than REPORT_CLOSING_SLACK, so one client can't talk a light touch into a punt
+  const impactMs = Math.max(closing, Math.min(reportedClosingMs, Math.max(0, closing) + REPORT_CLOSING_SLACK));
   const facts: ContactVerdict = {
     ...base(ida, idb),
     confirmed: true,

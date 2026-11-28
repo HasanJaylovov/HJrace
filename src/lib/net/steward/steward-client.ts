@@ -42,7 +42,10 @@ export class StewardClient {
   apply(call: StewardCall, raceTimeS: number): void {
     if (this.seen.has(call.n)) return;
     this.seen.add(call.n);
-    if (call.ghostS) this.ghostUntilS.set(call.peer, Math.max(this.ghostUntilS.get(call.peer) ?? -Infinity, raceTimeS + call.ghostS));
+    if (call.ghostS) {
+      const until = call.ghostUntilS ?? raceTimeS + call.ghostS;
+      this.ghostUntilS.set(call.peer, Math.max(this.ghostUntilS.get(call.peer) ?? -Infinity, until));
+    }
     if (call.kind === 'dq' || call.kind === 'removed') this.out.add(call.peer);
     if (call.peer === this.localPeerId) {
       if (call.kind === 'dq') this.selfOut = 'dq';
