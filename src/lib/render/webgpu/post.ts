@@ -140,7 +140,7 @@ const AUTO_EXPOSURE = { gridX: 24, gridY: 14, upS: 0.45, downS: 1.3, baseS: 25, 
  * Ultra's lens: ghosts of the bright lights mirrored through the middle (three's LensflareNode on the bloom), lens dirt
  * lit by the bloom, and a faint horizontal streak through the brightest lights (the bloom blurred sideways only)
  */
-const LENS = { threshold: 0.45, ghosts: 4, spacing: 0.32, attenuation: 18, flare: 0.3, dirt: 0.9, streak: 0.4 } as const;
+const LENS = { threshold: 0.45, ghosts: 4, spacing: 0.32, attenuation: 18, flare: 0.15, dirt: 0.9, streak: 0.4 } as const;
 
 /** A procedural lens dirt (soft smudges and specks, denser at the edges), made once */
 let dirtTexture: THREE.CanvasTexture | null = null;
