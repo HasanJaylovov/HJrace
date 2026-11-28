@@ -41,6 +41,8 @@ import {
   type WheelSettings,
 } from "@/lib/input/device-input";
 import { KB_STEER_RETURN_S, KB_STEER_RISE_S } from "@/lib/input/keyboard-steer";
+import { FREE_LOOK_RANGE_MAX, FREE_LOOK_RANGE_MIN } from "@/lib/input/free-look";
+import { HELMET_CAM_STRENGTH_MAX, HELMET_CAM_STRENGTH_MIN } from "@/lib/render/head-motion";
 import { GYRO_LOCK_MAX_DEG, GYRO_LOCK_MIN_DEG, GYRO_SENSITIVITY_MAX, GYRO_SENSITIVITY_MIN } from "@/lib/input/gyro-steer";
 import {
   MOUSE_PEDAL_DEADZONE_MAX,
@@ -191,6 +193,12 @@ export interface PadTuning extends DeviceAssistTuning, PadPedalTuning {
   triggerRumble: boolean;
   /** Buzz LT / RT as the tyres near their peak slip with ABS / traction control on too (off: only with them off) */
   triggerSlipAlwaysOn: boolean;
+  /** The right stick looks around from the onboard views, when no pedal is on it (input/free-look.ts) */
+  freeLook: boolean;
+  /** How far a full push of the stick turns the head: a multiple of the stick's angles (0.5..1.5) */
+  freeLookRange: number;
+  /** Stick up looks down */
+  freeLookInvertY: boolean;
 }
 
 /** What the lightbar shows while driving: the revs (green to red, flashing at the shift), the driver colour, nothing */
@@ -303,6 +311,14 @@ export interface HudSettings {
    */
   headMovement: "natural" | "static";
   /**
+   * Helmet cam: the driver's head moves with the g-forces (forward under braking, back under power, out in corners,
+   * down over bumps) and, in an open cockpit, shakes in the wind with speed. Off by default: some players find it
+   * nauseating. Needs head movement "natural" (render/head-motion.ts)
+   */
+  helmetCam: boolean;
+  /** How much of the helmet cam's motion: a multiple of its designed amounts (0.1..1.5) */
+  helmetCamStrength: number;
+  /**
    * The lap board while driving (large screens, outside races): folded to one line and opened for a few seconds after
    * each lap ("lapEnd"), always open, or always folded
    */
@@ -414,6 +430,9 @@ export const DEFAULT_PAD_TUNING: PadTuning = {
   stickPedalDeadzone: 0.1,
   triggerRumble: true,
   triggerSlipAlwaysOn: false,
+  freeLook: true,
+  freeLookRange: 1,
+  freeLookInvertY: false,
   ...DEFAULT_DEVICE_ASSIST_TUNING,
 };
 
@@ -495,6 +514,8 @@ export const DEFAULT_HUD_SETTINGS: HudSettings = {
   drsBeep: true,
   shiftBeep: false,
   headMovement: "natural",
+  helmetCam: false,
+  helmetCamStrength: 1,
   boardWidget: "lapEnd",
   showPlayerNames: true,
   engineeringTelemetry: false,
@@ -852,6 +873,9 @@ function parsePadTuning(v: unknown): PadTuning {
     stickPedalDeadzone: num(v.stickPedalDeadzone, 0, 0.3, d.stickPedalDeadzone),
     triggerRumble: bool(v.triggerRumble, d.triggerRumble),
     triggerSlipAlwaysOn: bool(v.triggerSlipAlwaysOn, d.triggerSlipAlwaysOn),
+    freeLook: bool(v.freeLook, d.freeLook),
+    freeLookRange: num(v.freeLookRange, FREE_LOOK_RANGE_MIN, FREE_LOOK_RANGE_MAX, d.freeLookRange),
+    freeLookInvertY: bool(v.freeLookInvertY, d.freeLookInvertY),
     ...sanitizeAssistTuning(v),
   };
 }
@@ -924,6 +948,8 @@ function parseHud(v: unknown): HudSettings {
     parts: parseHudParts(v.parts),
     // Older saves: Neck FX switched off asked for a still camera
     headMovement: oneOf(v.headMovement, ["natural", "static"] as const, v.neckFx === false ? "static" : d.headMovement),
+    helmetCam: bool(v.helmetCam, d.helmetCam),
+    helmetCamStrength: num(v.helmetCamStrength, HELMET_CAM_STRENGTH_MIN, HELMET_CAM_STRENGTH_MAX, d.helmetCamStrength),
     boardWidget: oneOf(v.boardWidget, BOARD_WIDGET_MODES, d.boardWidget),
     showPlayerNames: bool(v.showPlayerNames, d.showPlayerNames),
     engineeringTelemetry: bool(v.engineeringTelemetry, d.engineeringTelemetry),
