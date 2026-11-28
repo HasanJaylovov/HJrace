@@ -48,6 +48,10 @@ const DIRECTIONS: readonly ModDirection[] = ["clockwise", "anticlockwise"];
 const CIRCUIT_TYPES: readonly ModCircuitType[] = ["permanent", "street", "oval", "hillclimb"];
 const CAR_CLASSES: readonly ModCarClass[] = ["f1", "gt3", "proto", "classic", "road"];
 const LIVERY_FINISHES: readonly ModLiveryFinish[] = ["gloss", "satin", "matte", "metallic", "chrome"];
+
+/** How an F1 car's painted atlas is laid out (docs/LIVERIES.md): six flat views, or the body unfolded into one area */
+export type ModAtlasLayout = "views" | "unfolded";
+const ATLAS_LAYOUTS: readonly ModAtlasLayout[] = ["views", "unfolded"];
 const TIMES_OF_DAY = ["dawn", "morning", "noon", "afternoon", "golden_hour", "dusk", "night"] as const;
 
 export interface ModCredit {
@@ -92,6 +96,8 @@ export interface ModSkin {
   atlas?: string;
   /** Paint finish profile for an atlas livery (absent: "gloss") */
   finish?: ModLiveryFinish;
+  /** Layout of an F1 car's atlas (absent: "views") */
+  layout?: ModAtlasLayout;
   /** The model's part variant it wears (absent: "base") */
   variant?: string;
 }
@@ -289,7 +295,9 @@ function skin(p: Problems, where: string, v: unknown, seen: Set<string>): ModSki
   const files = list(p, `${where}.files`, v.files, 64, (f, w) => path(p, w, f, /\.(png|jpe?g|webp|ktx2)$/i));
   const atlas = path(p, `${where}.atlas`, v.atlas, /\.(png|jpe?g|webp)$/i, true);
   const finish = oneOf(p, `${where}.finish`, v.finish, LIVERY_FINISHES, true);
+  const layout = oneOf(p, `${where}.layout`, v.layout, ATLAS_LAYOUTS, true);
   if (atlas && files !== undefined) p.add(`${where}.files`, 'cannot be used together with "atlas"');
+  if (layout !== undefined && !atlas) p.add(`${where}.layout`, 'needs an "atlas" image');
   const out: ModSkin = {
     id: id ?? "",
     name: str(p, `${where}.name`, v.name, { max: 80 }) ?? "",
@@ -298,6 +306,7 @@ function skin(p: Problems, where: string, v: unknown, seen: Set<string>): ModSki
     files,
     atlas,
     finish,
+    layout,
     variant: str(p, `${where}.variant`, v.variant, { max: 64, optional: true }),
   };
   return out;
@@ -321,6 +330,8 @@ export interface ModKnownIds {
   skinCars?: ReadonlySet<string>;
   /** Cars that accept painted atlas image liveries (`skins` entry with `atlas`); empty when left out */
   atlasCars?: ReadonlySet<string>;
+  /** Atlas cars that also take the unfolded layout (`"layout": "unfolded"`); empty when left out */
+  unfoldedCars?: ReadonlySet<string>;
   /** Vehicle models a mod car may drive as */
   vehicles: ReadonlySet<string>;
   /** Vehicle models a physics file may change; `vehicles` when left out */
@@ -381,6 +392,11 @@ export function validateModManifest(
     if (s.atlas || v.atlas !== undefined) {
       if (!atlasCars.has(v.car)) {
         p.add(`${where}.car`, `atlas liveries are supported for ${[...atlasCars].join(", ")}`);
+        return undefined;
+      }
+      const unfoldedCars = known.unfoldedCars ?? new Set<string>();
+      if (s.layout === "unfolded" && !unfoldedCars.has(v.car)) {
+        p.add(`${where}.layout`, `"unfolded" is supported for ${[...unfoldedCars].join(", ") || "no car"}`);
         return undefined;
       }
     } else if (!skinCars.has(v.car)) {

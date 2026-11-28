@@ -27,6 +27,7 @@ export const modDefinitions = (): Required<ModKnownIds> => ({
   cars: BUILT_IN_CAR_IDS,
   skinCars: new Set([...BUILT_IN_CAR_IDS].filter((id) => anyCarById(id as BuiltInCarId)?.skins?.length)),
   atlasCars: new Set([...F1_ATLAS_CARS, ...PORTED_ATLAS_CARS]),
+  unfoldedCars: F1_ATLAS_CARS,
   vehicles: new Set(VEHICLE_MODEL_IDS),
   physicsBases: new Set(VEHICLE_MODEL_IDS.filter((v) => VEHICLE_MODELS[v].simProfile)),
 });
@@ -120,6 +121,7 @@ export function modF1Livery(packageId: string, s: ModCarSkin, origin: ModOrigin)
     number: "",
     category: "mod",
     atlas: { [carId]: modFileUrl(packageId, `${dir}/${s.atlas}`) },
+    ...(s.layout === "unfolded" ? { atlasLayout: "unfolded" as const } : {}),
     finish: s.finish ?? "gloss",
     thumbUrl: modFileUrl(packageId, `${dir}/thumb.webp`),
     mod: origin,
