@@ -6,7 +6,7 @@
  *    toward the top. Exposure is the distance driven plus the distance driven close to another car again: clean
  *    wheel-to-wheel racing earns twice what a lap alone does, and hiding at the back earns least;
  *  - the fall is LOSS_PER_POINT per incident point, whoever was at fault while race control only logs (both cars of a
- *    contact score its points); with its calls applied, the car at fault scores more;
+ *    contact score its points); with its calls applied, the car at fault scores more and the car it hit half;
  *  - one race moves it MAX_RACE_CHANGE at most either way.
  *
  * A rating under SR_GHOST_LINE can race as a ghost in the open races (race.ts, behind a switch).

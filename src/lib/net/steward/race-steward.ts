@@ -15,7 +15,7 @@
  * With `enforce` off, race control only logs: every verdict is kept with what it would have called, for the owner to
  * review (/admin), and nobody is penalised, ghosted, sent to the pits or taken out. The auto-moderation warnings
  * still go out, without their countdown. The rating's points are no-fault while it logs (both cars of a contact
- * score them); with calls applied the car at fault scores more.
+ * score them); with calls applied the car at fault scores more and the car it hit half.
  *
  * No three.js and no DOM: the race server imports this file.
  */
@@ -336,12 +336,13 @@ export class RaceSteward {
       incident.calls.push({ peer: v.a, kind: 'nfa', reason: 'contact' });
     }
 
-    ca.points += pts;
-    cb.points += pts;
-    if (this.config.enforce && at && atCar && incident.calls.some((c) => c.kind === 'time_penalty' || c.kind === 'warning')) {
-      atCar.points += POINTS.atFault;
+    // Fault weighting once calls are applied: the car at fault scores more, the car it hit half
+    if (this.config.enforce && at && victim && atCar && incident.calls.some((c) => c.kind === 'time_penalty' || c.kind === 'warning')) {
       incident.points[at] += POINTS.atFault;
+      incident.points[victim] = pts / 2;
     }
+    ca.points += incident.points[v.a];
+    cb.points += incident.points[v.b];
     for (const c of incident.calls) this.apply(c, p.t, calls, victim ?? (c.peer === v.a ? v.b : v.a));
     this.incidents.push(incident);
   }
