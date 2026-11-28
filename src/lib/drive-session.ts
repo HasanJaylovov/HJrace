@@ -120,7 +120,7 @@ import {
   type ReplayLapMarker,
 } from "@/lib/sim/replay-buffer";
 import { GHOST_CAR_COLOR, steerAngleOf, steerNormOf, wheelRpmAtSpeed, wheelRpmOf } from "@/lib/sim/car-pose";
-import { drivingInputOf, lapConditionsNow, type LapInput, type LapRecording, type LapSummaryData, type ReplayCarState } from "@/lib/sim/lap-types";
+import { drivingInputOf, LAP_SAMPLE_STRIDE, lapConditionsNow, type LapInput, type LapRecording, type LapSummaryData, type ReplayCarState } from "@/lib/sim/lap-types";
 import { MIN_QUALIFYING_LAP_MS } from "@/lib/net/wire";
 import { buildTelemetryPacket } from "@/lib/input/telemetry-out";
 import { touchInput } from "@/lib/input/touch-input";
@@ -2743,6 +2743,31 @@ export class DriveSession {
       // ...the player's car put at a distance along the lap (a chosen sign in its headlights), the retroreflection's
       // uniforms (its gain tuned live), and the graphics settings changed in place (a switch to Ultra mid-drive)
       (window as unknown as { __lcTeleport?: unknown }).__lcTeleport = (sM: number, lateralM?: number) => physics.teleportToDistance(sM, 0, lateralM);
+      // ...and a ghost parked beside the player's car (`aheadM` along it, `sideM` across), to see the ghost's look
+      // without a saved best lap (autopilot laps never save one)
+      (window as unknown as { __lcGhostHere?: unknown }).__lcGhostHere = (aheadM = 6, sideM = 0) => {
+        const q = physics.worldQuaternion;
+        const at = new THREE.Vector3(sideM, 0, aheadM).applyQuaternion(q).add(physics.worldPosition);
+        const row = (t: number) => {
+          const r = new Array<number>(LAP_SAMPLE_STRIDE).fill(0);
+          r.splice(0, 9, t, physics.sMeters, at.x, at.y, at.z, q.x, q.y, q.z, q.w);
+          return r;
+        };
+        this.setGhost(
+          new GhostPlayer({
+            version: 1,
+            trackId: trackId ?? "",
+            vehicle: vehicleNow,
+            driverName: "Ghost",
+            driverCode: "GST",
+            lapTimeMs: 600_000,
+            sectorTimesMs: [0, 0, 0],
+            recordedAt: Date.now(),
+            sampleHz: 10,
+            data: [...row(0), ...row(600)],
+          })
+        );
+      };
       (window as unknown as { __lcRetro?: unknown }).__lcRetro = retroUniforms;
       (window as unknown as { __lcApplyGraphics?: unknown }).__lcApplyGraphics = (patch: Partial<typeof settings.graphics>) => {
         this.applySettings({ ...settings, graphics: { ...settings.graphics, ...patch } });
