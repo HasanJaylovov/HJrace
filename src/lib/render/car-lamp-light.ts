@@ -59,6 +59,9 @@ function uniformFor(mat: THREE.Material): { value: THREE.Color } | null {
   uniforms.set(mat, u);
   chainShaderPatch(mat, "car-lamp-v1", (shader) => {
     shader.uniforms.uLcLampLight = u;
+    // A copy made with its source's hooks (cloneWithHooks) runs the source's patch first: this one only binds its own
+    // light, as declaring it twice would not compile
+    if (shader.vertexShader.includes("vLcLampLight")) return;
     shader.vertexShader = patchShader(shader.vertexShader, VERTEX_PATCHES, "car lamp light");
     shader.fragmentShader = patchShader(shader.fragmentShader, PATCHES, "car lamp light");
   });
