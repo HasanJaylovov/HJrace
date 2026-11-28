@@ -106,8 +106,8 @@ export const SKY_FILL = {
  */
 export const FLOOD = {
   /** Real lights on WebGL (High / Medium); Low keeps the map's pools only */
-  webglLightsHigh: 6,
-  webglLightsMedium: 4,
+  webglLightsHigh: 4,
+  webglLightsMedium: 3,
   /** Re-pick the nearest lamps this often (s), crossfading over `fadeS` */
   repickS: 0.5,
   fadeS: 0.6,

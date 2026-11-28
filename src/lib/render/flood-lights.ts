@@ -17,7 +17,10 @@ import { POOL_HANDOFF_MAX, type VenueLampLight, type VenueNightLighting } from "
 export interface FloodLights {
   /** Night share 0..1, the camera's position and the frame's time step */
   update(night: number, camera: THREE.Vector3, dtS: number): void;
-  /** Low turns them off (the map's pools light everything again) */
+  /**
+   * Off: out of the scene (the map's pools light everything again). The lights leave the lit materials' programs,
+   * which recompile once: the cost of four spot lights on every lit pixel is what the quality step-down wants back
+   */
   setEnabled(on: boolean): void;
   dispose(): void;
 }
@@ -114,7 +117,10 @@ export function createFloodLights(scene: THREE.Scene, venue: VenueNightLighting,
       venue.setPoolHandoff(handoff);
     },
     setEnabled(on: boolean): void {
+      if (on === enabled) return;
       enabled = on;
+      group.visible = on;
+      if (!on) venue.setPoolHandoff([]);
     },
     dispose(): void {
       venue.setPoolHandoff([]);

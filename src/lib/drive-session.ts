@@ -1939,7 +1939,11 @@ export class DriveSession {
         poolsSwitchable: nightLights !== null,
         poolHandoff: flood,
       });
-      if (flood) floodLights = createFloodLights(scene, venueNight, floodCount);
+      if (flood) {
+        floodLights = createFloodLights(scene, venueNight, floodCount);
+        // Already dark: the lights join now, before the materials first compile (joining later recompiles them all)
+        floodLights?.update(nightShareOf(getTrackEnv().weather.sun.elevationDeg), camera.position, 0);
+      }
       nightLights?.setLamps(venueNight.lampLights);
       venueNight.setQuality(renderQuality(settings.graphics.quality));
       venueNight.setNight(nightShareOf(getTrackEnv().weather.sun.elevationDeg));
@@ -2306,7 +2310,8 @@ export class DriveSession {
       // Ultra draws High's look in the effects that have no Ultra of their own (the tables below have an Ultra entry)
       const drawn = renderQuality(g.quality);
       venueNight?.setQuality(drawn);
-      floodLights?.setEnabled(drawn !== "low");
+      // the "lighter shadows" rung takes the real lamp lights too (on WebGL they cost about a frame step at night)
+      floodLights?.setEnabled(drawn !== "low" && plan.shadows === "full");
       crowds?.setTier(crowdTier());
       visualFx.setGraphicsQuality(drawn);
       trackState.setQuality(touchGraphics || bareRequested() || g.quality === "low" ? "off" : g.quality === "ultra" ? "ultra" : "high");
