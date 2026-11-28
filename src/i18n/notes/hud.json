@@ -328,6 +328,7 @@
   "raceResults.dnfReasons.damage": "Specific cause of retirement: terminal car damage when a more specific source isn't known.",
   "raceResults.dnfReasons.disconnected": "Specific cause of retirement: a multiplayer driver disconnected before the finish.",
   "raceResults.dnfReasons.time_limit": "Specific cause of retirement: did not finish before the post-winner classification time window closed.",
+  "raceResults.dnfReasons.race_control": "Specific cause of disqualification or retirement in an online race: race control's call (too many collisions, driving the wrong way, or standing on the track).",
   "raceResults.ofField": "Under the position: out of how many cars, e.g. 'of 12'.",
   "raceResults.gridUnknown": "Under places gained: the starting position isn't known.",
   "raceResults.started": "Under places gained: the starting position, e.g. 'Started P5'.",

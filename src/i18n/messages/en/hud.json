@@ -465,7 +465,8 @@
       "suspension": "Suspension failure",
       "damage": "Terminal damage",
       "disconnected": "Disconnected",
-      "time_limit": "Time expired"
+      "time_limit": "Time expired",
+      "race_control": "Race control"
     },
     "ofField": "of {count}",
     "gridUnknown": "Grid unknown",

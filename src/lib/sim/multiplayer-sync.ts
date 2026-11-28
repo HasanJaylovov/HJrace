@@ -534,6 +534,12 @@ export class MultiplayerSyncManager {
   public onRaceFinish?: (peerId: string, finish: FinishMessage) => void;
   /** The official result, from the race server or the room's host */
   public onRaceResult?: (result: ResultMessage) => void;
+  /** A race control call (src/lib/net/steward), from the race server or the room's host */
+  public onSteward?: (msg: Extract<ControlMessage, { type: 'steward' }>) => void;
+  /** A room's host: a car's contact report, for its race control */
+  public onContactReport?: (peerId: string, msg: Extract<ControlMessage, { type: 'contact' }>) => void;
+  /** Every other player's state as it arrives, on the host's clock (a room's host feeds its race control with it) */
+  public onPeerState?: (pkt: NetworkVehiclePacket, hostMs: number) => void;
   private identity: DriverIdentity = { name: 'Driver', code: 'DRV', color: '#E10600' };
   private localVehicle: VehicleModelId | undefined;
   private localTrackId: string | undefined;
@@ -1844,6 +1850,17 @@ export class MultiplayerSyncManager {
     if (this.isHost) this.sendControl(result);
   }
 
+  /** A contact this car had, to the race server or the room's host (a host takes its own) */
+  public sendContact(msg: Extract<ControlMessage, { type: 'contact' }>): void {
+    if (this.isHost) this.onContactReport?.(this.localPeerId, msg);
+    else this.sendControl(msg, this.inScheduledRace ? undefined : (this.hostId ?? undefined));
+  }
+
+  /** A room's host: a race control call, to everyone */
+  public sendSteward(msg: Extract<ControlMessage, { type: 'steward' }>): void {
+    if (this.isHost) this.sendControl(msg);
+  }
+
   /**
    * Leaves the race in progress. The host ends it for everyone (abortRace). A guest drops out alone: the race is
    * forgotten here, and neither the host repeating its start nor its lobby puts this player back in it.
@@ -2178,6 +2195,14 @@ export class MultiplayerSyncManager {
         // As the start: only from the host (or the race server), over the connection to it
         if (this.isHost || from !== this.hostId || (!via && this.rtcPeers.size > 0)) break;
         this.onRaceResult?.(msg);
+        break;
+      case 'steward':
+        // As the result: race control is the host's (or the race server's) alone
+        if (this.isHost || from !== this.hostId || (!via && this.rtcPeers.size > 0)) break;
+        this.onSteward?.(msg);
+        break;
+      case 'contact':
+        if (this.isHost) this.onContactReport?.(from, msg);
         break;
       case 'quali_lap':
         if (this.isHost && this.activeQualifying && msg.id === this.activeQualifying.id) {
@@ -2617,6 +2642,7 @@ export class MultiplayerSyncManager {
     const now = receiveClockMs !== undefined && Number.isFinite(receiveClockMs) ? receiveClockMs : this.clock();
     if (!isAiPeer) {
       this.memberHeard(pkt.peerId, now);
+      this.onPeerState?.(pkt, this.hostNowMs(now));
       if (
         this.isHost &&
         this.activeQualifying &&

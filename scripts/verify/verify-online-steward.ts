@@ -7,6 +7,7 @@
 import { RaceSteward, type StewardConfig } from '../../src/lib/net/steward/race-steward';
 import { CarHistory, yawOf, type StatePacketLike } from '../../src/lib/net/steward/car-history';
 import { CarModeration } from '../../src/lib/net/steward/auto-moderation';
+import { StewardClient } from '../../src/lib/net/steward/steward-client';
 import { nextSafetyRating, safetyGrade, contactPoints, SR_START } from '../../src/lib/net/safety-rating';
 import { decodeState, encodeState, sanitizeControl, sanitizePacket, StateInfoMemory, stateInfoJson, PROTOCOL_VERSION } from '../../src/lib/net/wire';
 import type { StatePacketFields } from '../../src/lib/net/state-codec';
@@ -378,6 +379,32 @@ function wrongWayRace(enforce: boolean) {
   const res = sanitizeControl({ type: 'result', id: RACE, final: true, rows: [{ peer: 'peer_a', position: 2, timeS: null, penaltyS: 0, laps: 5, bestLapMs: null, dnf: false, dq: true, grid: 1 }] });
   check('wire: a disqualified row reads as not finished too', res?.type === 'result' && res.rows[0].dq === true && res.rows[0].dnf === true);
   check('wire: a kick', sanitizeControl({ type: 'refuse', reason: 'kicked' })?.type === 'refuse');
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// A car taking the calls (steward-client.ts)
+// ---------------------------------------------------------------------------------------------------------------------
+{
+  const me = new StewardClient('me', ['slow']);
+  check('client: a car ghosted for the race touches nobody from the start', me.ghosted('slow', 0) && !me.ghosted('other', 0));
+  me.apply({ n: 1, kind: 'time_penalty', reason: 'punt', peer: 'other', other: 'me', seconds: 5, ghostS: 5, atS: 10 }, 10);
+  check('client: the car at fault races as a ghost for its 5 s', me.ghosted('other', 14.9) && !me.ghosted('other', 15.1));
+  const feed = me.feed(11, (p) => p.toUpperCase().slice(0, 3));
+  check('client: the car hit is told who got the penalty, and why', feed[0]?.kind === 'penalty' && feed[0].text.includes('OTH') && feed[0].text.includes('5') && (feed[0].detail ?? '').includes('ME'), JSON.stringify(feed[0]));
+  check('client: a message leaves the feed after a while', me.feed(20, (p) => p).length === 0);
+  me.apply({ n: 1, kind: 'time_penalty', reason: 'punt', peer: 'other', other: 'me', seconds: 5, ghostS: 5, atS: 10 }, 30);
+  check('client: a repeated call changes nothing', !me.ghosted('other', 31));
+  me.apply({ n: 2, kind: 'warning', reason: 'wrong_way', peer: 'me', next: 'pits', inS: 10, atS: 40 }, 40);
+  const warn = me.feed(43, (p) => p);
+  check('client: a wrong-way warning counts down to the pits', warn[0]?.kind === 'warning' && (warn[0].detail ?? '').includes('7'), JSON.stringify(warn[0]));
+  me.apply({ n: 3, kind: 'pits', reason: 'wrong_way', peer: 'me', atS: 50 }, 50);
+  check('client: an order to the pits is taken once', me.takePitsOrder() && !me.takePitsOrder());
+  me.apply({ n: 4, kind: 'warning', reason: 'wrong_way', peer: 'third', atS: 51 }, 51);
+  check('client: another car\u2019s auto-moderation warning is not shown', me.feed(52, (p) => p).every((m) => m.id !== 100_004));
+  me.apply({ n: 5, kind: 'dq', reason: 'incident_limit', peer: 'third', atS: 60 }, 60);
+  check('client: a disqualified car is out, a ghost, and everyone hears of it', me.isOut('third') && me.ghosted('third', 1e6) && me.feed(61, (p) => p).some((m) => m.id === 100_005));
+  me.apply({ n: 6, kind: 'removed', reason: 'blocking', peer: 'me', atS: 70 }, 70);
+  check('client: the player taken out knows it', me.selfOut === 'removed');
 }
 
 if (failures.length) {

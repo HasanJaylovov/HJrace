@@ -1064,7 +1064,11 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       const race = new MultiplayerRace(start, track.totalLengthM, mp.localPeerId, profile, roster);
       // The official result: the finish goes to the race server or the host; a room's host keeps the book itself
       race.onFinish = (finish) => mp.sendRaceFinish(finish);
-      if (mp.isHost && !mp.inScheduledRace) race.collectResults((result) => mp.sendRaceResult(result));
+      if (mp.isHost && !mp.inScheduledRace) {
+        race.collectResults((result) => mp.sendRaceResult(result));
+        // The room's race control, when its host switched it on: run here, its calls to every guest
+        if (start.rules?.stewards) race.runStewards((call) => mp.sendSteward({ type: "steward", id: start.id, call }));
+      }
       startSession({ kind: "mp", race });
       // The class may rule out the current car, or the race names one car for everyone (a scheduled race): take it,
       // or the first allowed one (after the session reset, so the swap finds no replay or AI field to carry over)
@@ -1970,6 +1974,18 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     mp.onRaceResult = (result) => {
       if (session) mpRaceOf(session.race)?.applyResult(result);
     };
+    mp.onSteward = (msg) => {
+      const race = session ? mpRaceOf(session.race) : null;
+      if (race && msg.id === race.start.id) race.applyStewardCall(msg.call);
+    };
+    mp.onContactReport = (peerId, msg) => {
+      const race = session ? mpRaceOf(session.race) : null;
+      if (race?.stewardHost && msg.id === race.start.id) race.stewardContact(peerId, msg.other, msg.t, msg.closing, mp.hostNowMs());
+    };
+    mp.onPeerState = (pkt, hostMs) => {
+      const race = session ? mpRaceOf(session.race) : null;
+      if (race?.stewardHost && pkt.race?.id === race.start.id) race.stewardIngest(pkt.peerId, pkt, hostMs);
+    };
     const timer = window.setInterval(() => setPeerStats(mp.getPeerStats()), 1000);
     return () => {
       mp.onLobbyChange = undefined;
@@ -1982,6 +1998,9 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       mp.onRaceAbort = undefined;
       mp.onRaceFinish = undefined;
       mp.onRaceResult = undefined;
+      mp.onSteward = undefined;
+      mp.onContactReport = undefined;
+      mp.onPeerState = undefined;
       window.clearInterval(timer);
     };
   }, [session, trackId, onSelectTrack, takeRaceStart, takeQualifyingStart, endMpRace, changeCar, enforceLobbyCar, restoreOwnConditionsNow]);

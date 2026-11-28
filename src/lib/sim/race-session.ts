@@ -20,10 +20,15 @@ import {
   newResultBook,
   resultDue,
   resultMessage,
+  setStewardTally,
   type FinishMessage,
   type ResultBook,
   type ResultMessage,
 } from "@/lib/net/official-result";
+import { StewardClient } from "@/lib/net/steward/steward-client";
+import { RaceSteward } from "@/lib/net/steward/race-steward";
+import type { StatePacketLike } from "@/lib/net/steward/car-history";
+import type { StewardCall } from "@/lib/net/wire";
 
 // The running order lives in a module of its own (the race server classifies with it too)
 export { classifiedTimeS, raceOrder, type RacerProgress };
@@ -440,6 +445,16 @@ export class MultiplayerRace {
   /** The player's own time penalties (s) and tyres, reported to everyone */
   penaltyS = 0;
   compound: TireCompound = "soft";
+  /** The player's own track-limits judging disqualified it, and its strikes: both go with its finish */
+  selfDisqualified = false;
+  trackLimitStrikes = 0;
+  /** Race control's calls as this car takes them: ghosts, cars out, the player's messages (steward-client.ts) */
+  readonly stewards: StewardClient;
+  /** A private room's host with race control on runs it (race-steward.ts), and sends its calls with `sendCall` */
+  private steward: RaceSteward | null = null;
+  private sendCall: ((call: StewardCall) => void) | null = null;
+  /** The cars race control was last told are in the race (the host's steward) */
+  private stewardPresent = new Set<string>();
   /** Sends the player's finish to the race server or the room's host (not set on a room's host, which keeps the book) */
   onFinish?: (finish: FinishMessage) => void;
   /** The official result as last received (or, on a room's host, as last made); null before one */
@@ -476,6 +491,7 @@ export class MultiplayerRace {
         ? start.lightsStartHostMs
         : start.lightsStartHostMs + 5 * LIGHT_INTERVAL_MS + start.holdMs;
     this.guard = start.collisions === "protected" ? new ContactGuard() : null;
+    this.stewards = new StewardClient(localPeerId, start.ghostedPeers);
     const damageLevel = start.rules?.damage ?? "off";
     this.damage = damageLevel !== "off" ? new CarDamage(damageLevel, PLAYER_HALF_LENGTH_M, PLAYER_HALF_WIDTH_M) : null;
     this.present = new Set(roster.map((p) => p.peerId));
@@ -676,6 +692,8 @@ export class MultiplayerRace {
    */
   collisionsActiveWith(frame: MultiplayerRaceFrame, peerId: string): boolean {
     if (frame.phase !== "racing" || this.start.collisions === "off") return false;
+    // Race control's ghosts (and cars it put out of the race) touch nobody, and nobody touches them
+    if (this.stewards.ghosted(peerId, frame.raceTimeS) || this.stewards.ghosted(this.localPeerId, frame.raceTimeS)) return false;
     // polish:B a car that has taken the flag neither takes nor gives contact
     if (this.lapClock.finishTimeS !== null || (this.remote.get(peerId)?.finishTimeS ?? null) !== null) return false;
     if (this.start.collisions === "on") return true;
@@ -743,6 +761,8 @@ export class MultiplayerRace {
       penaltyS: this.penaltyS,
       laps: clock.finishLaps ?? this.start.laps,
       bestLapMs: clock.bestLapMs,
+      ...(this.selfDisqualified ? { dq: true } : {}),
+      ...(this.trackLimitStrikes > 0 ? { tl: Math.min(99, this.trackLimitStrikes) } : {}),
     };
     if (this.book) {
       // Not once the result is final: the host is then home after the close, and filing it would only resend the result
@@ -776,7 +796,64 @@ export class MultiplayerRace {
     // No lap is driven at more than 360 km/h on average
     if (finishProblem(book, peerId, finish, { minLapS: this.lapLengthM / 100, raceTimeS, sentState }) !== null) return;
     addFinish(book, peerId, finish, raceTimeS * 1000);
+    this.steward?.finished(peerId);
     this.publishResult(raceTimeS);
+  }
+
+  /** A race control call from the race server or the room's host (or this host's own steward) */
+  applyStewardCall(call: StewardCall): void {
+    this.stewards.apply(call, this.latestFrame?.raceTimeS ?? 0);
+  }
+
+  /**
+   * A private room's host with race control on (the room's `stewards` rule): runs it on the host's clock, applying
+   * its calls here and sending them to every guest with `send`. Its penalties go into this host's result book
+   */
+  runStewards(send: (call: StewardCall) => void): void {
+    if (!this.book) return;
+    this.steward = new RaceSteward(this.start.id, this.start.grid, { enforce: true, judgeContact: true, autoModeration: true }, this.lightsOutHostMs);
+    this.sendCall = send;
+    this.stewardPresent = new Set(this.start.grid);
+  }
+
+  /** The host runs race control */
+  get stewardHost(): boolean {
+    return this.steward !== null;
+  }
+
+  /** The host's race control: a car's state as it arrived (`hostMs` on the host's clock) */
+  stewardIngest(peerId: string, pkt: StatePacketLike, hostMs: number): void {
+    this.steward?.ingest(peerId, pkt, hostMs);
+  }
+
+  /** The host's race control: a contact report (a guest's, or the host's own car's) */
+  stewardContact(from: string, other: string, t: number, closingMs: number, hostMs: number): void {
+    this.steward?.report(from, other, t, closingMs, hostMs);
+  }
+
+  /** The host's race control, once a frame: its calls applied and sent, its penalties into the book */
+  stewardTick(hostMs: number): void {
+    const steward = this.steward;
+    if (!steward) return;
+    for (const peer of this.stewardPresent) {
+      if (!this.present.has(peer) && peer !== this.localPeerId) steward.left(peer, hostMs);
+    }
+    for (const peer of this.present) if (!this.stewardPresent.has(peer) && this.start.grid.includes(peer)) steward.back(peer);
+    this.stewardPresent = new Set([...this.present, this.localPeerId]);
+    const calls = steward.tick(hostMs);
+    steward.drainIncidents();
+    if (calls.length === 0) return;
+    for (const call of calls) {
+      this.applyStewardCall(call);
+      this.sendCall?.(call);
+    }
+    const book = this.book;
+    if (!book || book.final) return;
+    let changed = false;
+    for (const peer of book.grid) {
+      changed = setStewardTally(book, peer, { penaltyS: steward.penaltyS(peer), dq: steward.disqualified(peer), out: steward.removed(peer) }) || changed;
+    }
+    if (changed && book.firstFinishMs !== null) this.publishResult(this.latestFrame?.raceTimeS ?? 0);
   }
 
   /** A room's host: makes the result final when it is due, and sends it */
@@ -819,11 +896,23 @@ export class MultiplayerRace {
         finishLaps: row.timeS === null ? undefined : row.laps,
         bestLapMs: row.bestLapMs ?? known?.bestLapMs ?? null,
         dnf: row.dnf,
-        dnfReason: row.dnf ? (known?.dnfReason ?? (official.final ? "time_limit" : undefined)) : undefined,
+        dq: row.dq,
+        dnfReason: row.dnf
+          ? row.dq && !row.timeS && this.stewards.isOut(row.peer)
+            ? "race_control"
+            : (known?.dnfReason ?? (row.dq ? undefined : official.final ? "time_limit" : undefined))
+          : undefined,
         grid: row.grid - 1,
       };
     });
     return withGridPositions(classify(ordered, this.lapLengthM, this.start.laps, official.final), ordered);
+  }
+
+  /** Race control's messages for the player now, naming cars by their codes in this race */
+  private raceControlFeed(raceTimeS: number, field: readonly RacerProgress[]): RaceStatus["raceControl"] {
+    const codes = new Map(field.map((r) => [r.id, r.code]));
+    const feed = this.stewards.feed(raceTimeS, (peer) => codes.get(peer) ?? normalizeDriverCode(undefined, undefined, peer));
+    return feed.length > 0 ? feed.slice(0, 2) : undefined;
   }
 
   /** What this client reports with its state packets */
@@ -1010,6 +1099,7 @@ export class MultiplayerRace {
       resultsOfficial: officialResults !== null,
       multiplayer: true,
       damage: damageStatus,
+      raceControl: frame.phase === "racing" ? this.raceControlFeed(frame.raceTimeS, field) : undefined,
       splits: frame.phase === "racing" ? this.playerSplits.compute(this.splitTimer, frame.raceTimeS, ordered) : undefined,
     };
   }

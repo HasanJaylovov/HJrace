@@ -135,8 +135,10 @@ export type CarProgress = (peer: string) => { distM: number; laps?: number } | u
 export function resultRows(book: ResultBook, final: boolean, progress?: CarProgress): OfficialResultRow[] {
   const extraS = (peer: string) => book.stewards?.[peer]?.penaltyS ?? 0;
   const dq = (peer: string) => book.reports[peer]?.dq === true || book.stewards?.[peer]?.dq === true;
+  // Taken out of the race by race control: not a finisher, whatever it reported after
+  const removed = (peer: string) => book.stewards?.[peer]?.out === true;
   const field: RacerProgress[] = book.grid.map((peer, i) => {
-    const f = book.reports[peer];
+    const f = removed(peer) ? undefined : book.reports[peer];
     return {
       id: peer,
       code: "",
@@ -156,7 +158,7 @@ export function resultRows(book: ResultBook, final: boolean, progress?: CarProgr
   const ordered = raceOrder(field);
   const classified = [...ordered.filter((r) => !dq(r.id)), ...ordered.filter((r) => dq(r.id))];
   return classified.map((r, i) => {
-    const f = book.reports[r.id];
+    const f = removed(r.id) ? undefined : book.reports[r.id];
     const out = dq(r.id);
     const penaltyS = (f?.penaltyS ?? 0) + extraS(r.id);
     return {
@@ -166,7 +168,7 @@ export function resultRows(book: ResultBook, final: boolean, progress?: CarProgr
       penaltyS,
       laps: f ? f.laps : Math.max(0, Math.min(book.laps, Math.floor(progress?.(r.id)?.laps ?? 0))),
       bestLapMs: f?.bestLapMs ?? null,
-      dnf: out || (final && !f),
+      dnf: out || removed(r.id) || (final && !f),
       ...(out ? { dq: true } : {}),
       grid: (r.grid ?? 0) + 1,
     };
