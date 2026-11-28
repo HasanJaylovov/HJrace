@@ -142,6 +142,7 @@ import { OffroadMap } from "@/lib/render/offroad-map";
 import { offroadUniforms } from "@/lib/render/offroad-uniforms";
 import { GrassEdge } from "@/lib/render/grass-edge";
 import { applyRetroreflection, updateRetroBeams } from "@/lib/render/retroreflection";
+import { setSceneryReach, ULTRA_REACH } from "@/lib/render/scenery-instances";
 import { setSurfaceDetailQuality, surfaceQuality } from "@/lib/render/surface-detail";
 import { setTracksideWetness } from "@/lib/render/trackside-wet";
 import { createGradeLut } from "@/lib/render/grade-lut";
@@ -2358,6 +2359,8 @@ export class DriveSession {
       offroadUniforms.uGrass.value = offroadWanted && plan.grass === true ? 1 : 0;
       grassWanted = offroadWanted && plan.grass === true;
       grassEdge?.setEnabled(grassWanted);
+      // Ultra's trees keep their detail further out
+      setSceneryReach(webgpuKit !== null && g.quality === "ultra" && plan.reach === true ? ULTRA_REACH : 1);
       // Ultra's moving water in the harbour, ponds and pools (WebGPU)
       setCircuitWater(webgpuKit !== null && plan.water === true);
       puddleWakes.enabled = webgpuKit !== null && plan.wakes === true;
