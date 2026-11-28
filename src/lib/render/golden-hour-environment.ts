@@ -237,6 +237,10 @@ export interface PostFx {
   setViews(views: [PostFxView, PostFxView, PostFxView] | null): void;
   /** Graphics preset: MSAA samples and bloom on / off (`bloom` decouples touch High bloom from disabled touch MSAA) */
   setQuality(quality: "low" | "medium" | "high", msaa?: boolean, bloom?: boolean): void;
+  /** Ultra's extras on the WebGPU chain (TRAA in place of MSAA); absent on WebGL */
+  setUltra?(extras: { traa: boolean }): void;
+  /** Whether the main chain's scene is multisampled now, where the chain can say (WebGPU: not while TRAA runs) */
+  readonly multisampled?: boolean;
   /**
    * A pass that reads the scene's own buffer right after the scene render, ahead of the clouds and haze (the copy of
    * the frame the water on the glass refracts)
@@ -294,8 +298,9 @@ export function applyGraphicsQuality(renderer: THREE.WebGLRenderer, postFx: Post
   const shadowSize = plan.shadows === "half" ? SHADOW_MAP_SIZE / 2 : SHADOW_MAP_SIZE;
   env.sunLight.shadow.mapSize.set(shadowSize, shadowSize);
   postFx.setQuality(quality, plan.msaa, plan.bloom);
-  // Cut-out edges resolve through the MSAA samples where there are some
-  setAlphaToCoverage(POST_LOOK.postSamples(quality, plan.msaa, mobileClassGpu()) > 0);
+  postFx.setUltra?.({ traa: Boolean(plan.traa) });
+  // Cut-out edges resolve through the MSAA samples where there are some (TRAA has none)
+  setAlphaToCoverage(postFx.multisampled ?? POST_LOOK.postSamples(quality, plan.msaa, mobileClassGpu()) > 0);
   const autoSharp = rcasSharpnessForRatio(pixelRatio / nativeDpr);
   const sharpness = plan.sharpen === true ? Math.max(0.4, autoSharp) : plan.sharpen === false ? 0 : autoSharp;
   postFx.setSharpness(sharpness);

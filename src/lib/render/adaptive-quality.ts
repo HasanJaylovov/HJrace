@@ -51,7 +51,8 @@
  *
  * Ultra (beta, desktops with WebGPU): High's plan drawn on the WebGPU renderer, plus Ultra's own extras. Its ladder
  * takes the extras away first (ULTRA_EXTRAS, ahead of every other rung whatever the GPU timer says), then goes on
- * down exactly as High's does. There are no extras yet, so today Ultra's ladder is High's.
+ * down exactly as High's does. There are no extras on it yet, so today Ultra's ladder is High's. Ultra's TRAA (in place
+ * of MSAA) is no extra: it costs about what MSAA does, and the anti-aliasing rung takes it away with MSAA.
  */
 
 export type GraphicsQuality = "low" | "medium" | "high" | "ultra";
@@ -73,6 +74,11 @@ export interface RenderPlan {
    * field here, on in Ultra's preset plan, and a rung in ULTRA_EXTRAS that turns it off
    */
   ultra?: boolean;
+  /**
+   * Ultra: TRAA in place of MSAA (WebGPU post chain; `?ultra-traa=off` leaves it out). It costs about what MSAA does,
+   * so it is no extra on the ladder: the anti-aliasing rung takes it away with MSAA
+   */
+  traa?: boolean;
   /** Multiplies the device pixel ratio after the preset's own cap */
   renderScale: number;
   /** The live car reflections (the probe); off on Low */
@@ -110,7 +116,7 @@ export interface PlanOptions {
 
 /** The base plan of a preset at the player's render scale */
 export function presetPlan(quality: GraphicsQuality, renderScale: number, opts?: PlanOptions): RenderPlan {
-  if (quality === "ultra") return { ...presetPlan("high", renderScale, opts), ultra: true };
+  if (quality === "ultra") return { ...presetPlan("high", renderScale, opts), ultra: true, traa: ultraExtraOn("traa") };
   const touch = opts?.touch ?? false;
   return {
     quality,
@@ -122,6 +128,12 @@ export function presetPlan(quality: GraphicsQuality, renderScale: number, opts?:
     sharpLow: opts?.sharpLow ?? false,
     sharpen: opts?.sharpen ?? false,
   };
+}
+
+/** An Ultra extra is on unless the address says `?ultra-<name>=off` (for A/B measuring) */
+function ultraExtraOn(name: string): boolean {
+  if (typeof window === "undefined") return true;
+  return new URLSearchParams(window.location.search).get(`ultra-${name}`) !== "off";
 }
 
 /** The preset's cap on the device pixel ratio, before the render scale multiplies it: 1x on Low, 1.5x otherwise and on Sharp Low */
@@ -193,7 +205,8 @@ const RUNG_BY_ID: Record<RungId, Rung> = {
     id: "msaa",
     label: "anti-aliasing off",
     labelFor: (p) => (p.msaa ? "anti-aliasing off" : "bloom off"),
-    apply: (p) => (p.msaa || p.bloom ? { ...p, msaa: false, bloom: false } : p),
+    // Ultra's TRAA goes with MSAA (it stands in for it)
+    apply: (p) => (p.msaa || p.bloom || p.traa ? { ...p, msaa: false, bloom: false, traa: false } : p),
   },
   shadows: { id: "shadows", label: "lighter shadows", apply: (p) => (p.shadows === "full" ? { ...p, shadows: "half" } : p) },
   sharp: {
@@ -286,6 +299,7 @@ export function orderForBound(
 const samePlan = (a: RenderPlan, b: RenderPlan) =>
   a.quality === b.quality &&
   Boolean(a.ultra) === Boolean(b.ultra) &&
+  Boolean(a.traa) === Boolean(b.traa) &&
   Math.abs(a.renderScale - b.renderScale) < 1e-6 &&
   a.reflections === b.reflections &&
   a.msaa === b.msaa &&

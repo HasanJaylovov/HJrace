@@ -26,6 +26,23 @@ function stateOf(renderer: object): QueueState {
   return state;
 }
 
+/**
+ * The MRT outputs a target is drawn with (WebGPU: Ultra's scene pass adds velocity and normals beside its colour).
+ * Pipelines are keyed on them, so a precompile or a warm-up draw into the target binds them too
+ */
+const targetMrts = new WeakMap<object, unknown>();
+
+/** Registers (or with null, forgets) the MRT outputs `target` is drawn with */
+export function setTargetMrt(target: object, mrt: unknown | null): void {
+  if (mrt) targetMrts.set(target, mrt);
+  else targetMrts.delete(target);
+}
+
+/** The MRT outputs `target` is drawn with, or null (colour only) */
+export function targetMrt(target: object | null): unknown | null {
+  return (target && targetMrts.get(target)) ?? null;
+}
+
 /** Runs `job` after every job queued before it on `renderer`; its result (or its failure) comes back to the caller */
 export function queueCompile<T>(renderer: object, job: () => Promise<T>, label = "precompile"): Promise<T> {
   const state = stateOf(renderer);
@@ -85,7 +102,14 @@ export function precompile(
         culled.push(o);
       });
       renderer.setRenderTarget(target as THREE.WebGLRenderTarget | null);
-      compiled = renderer.compileAsync(scene, camera);
+      const mrt = targetMrt(target);
+      // three takes the MRT with the target, synchronously
+      if (mrt) (renderer as unknown as { setMRT(m: unknown): void }).setMRT(mrt);
+      try {
+        compiled = renderer.compileAsync(scene, camera);
+      } finally {
+        if (mrt) (renderer as unknown as { setMRT(m: unknown): void }).setMRT(null);
+      }
     } finally {
       renderer.setRenderTarget(prevTarget);
       for (const o of culled) o.frustumCulled = true;
@@ -94,10 +118,14 @@ export function precompile(
     try {
       await compiled;
     } finally {
-      // three r187's compileAsync binds, as it finishes (asynchronously, after the restore above), the target that was
-      // bound when it started: left so, the next frame draws the post chain's output into its own scene target
-      // (WebGPU validation errors on the first frames after an in-place switch to Ultra)
+      // three r187's compileAsync binds, as it finishes (asynchronously, after the restore above), the target and the
+      // MRT outputs that were bound when it started: left so, the next frame draws the post chain's output into its
+      // own scene target (WebGPU validation errors on the first frames after an in-place switch to Ultra), and every
+      // other target is drawn with outputs it doesn't have
       if (renderer.getRenderTarget() === target) renderer.setRenderTarget(prevTarget);
+      const r = renderer as unknown as { getMRT(): unknown; setMRT(m: unknown): void };
+      const mrt = targetMrt(target);
+      if (mrt && r.getMRT() === mrt) r.setMRT(null);
     }
   }, label);
 }

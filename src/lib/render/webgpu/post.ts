@@ -11,6 +11,8 @@ import {
   max,
   min,
   mix,
+  mrt,
+  output,
   pass,
   pow,
   smoothstep,
@@ -23,13 +25,16 @@ import {
   vec2,
   vec3,
   vec4,
+  velocity,
 } from "three/tsl";
 import { bloom, type default as BloomNode } from "three/examples/jsm/tsl/display/BloomNode.js";
 import { fxaa } from "three/examples/jsm/tsl/display/FXAANode.js";
+import { traa, type default as TRAANode } from "three/examples/jsm/tsl/display/TRAANode.js";
 import type { EffectComposer, Pass } from "postprocessing";
 // Types only: the values come in through `opts.look`, so this chunk shares no module with the WebGL bundle at run time
 import type { NodePhysicalSky, PostFx, PostFxView, PostLook } from "../golden-hour-environment";
 import { finiteRgb } from "./sky";
+import { setTargetMrt } from "../compile-queue";
 
 /*
  * The post-processing chain on WebGPU: the WebGL chain (golden-hour-environment.ts createPostFx) rebuilt as one three
@@ -42,6 +47,13 @@ import { finiteRgb } from "./sky";
  *   -> FXAA where the scene has no MSAA (Low, touch screens; the rules are WebGL's, `look.postAntiAlias`): three's
  *      FXAA wants the display image, so the graded image goes through a texture of its own first
  * three's own output transform is off: AgX has to come after bloom and before the grade, as on WebGL.
+ *
+ * Ultra (setUltra; one screen only, the three-screen chains keep High's): TRAA (three's TRAANode) in place of MSAA.
+ * The scene pass draws a velocity target beside its colour (MRT), the camera is jittered sub-pixel each frame, and the
+ * resolve runs on the HDR image after the clouds and haze, before bloom. A camera cut (a jump the car can't make in a
+ * frame) starts the history again. Measured at 4K on an M4 Max: about MSAA 4x's GPU cost, with fences and thin edges
+ * resolved where MSAA leaves broken dots. GTAO was tried on top (half resolution, 12 samples, filtered by the TRAA)
+ * and left out: it doubled the post chain's GPU time for a barely visible darkening of creases.
  */
 
 type N = THREE.Node<"vec4">;
@@ -65,6 +77,12 @@ export type HdrStage = (color: Tex, depth: Tex, camera: THREE.Camera) => N;
 export interface WebGPUPostFx extends PostFx {
   /** Puts a stage before bloom and tone mapping on every screen (null removes it); rebuilds the chains' graphs */
   setHdrStage(stage: HdrStage | null): void;
+  /** Ultra's extras (TRAA in place of MSAA); off is High's chain */
+  setUltra(extras: UltraPost): void;
+  /** Whether the main chain's scene pass is multisampled now (cut-outs use alpha to coverage then) */
+  readonly multisampled: boolean;
+  /** Starts the TRAA history again (a teleport, a reset): the next frame shows no trail from the last */
+  resetHistory(): void;
   /** The bloom's values, live (for matching the WebGL look by eye) */
   readonly bloomValues: { strength: { value: number }; radius: { value: number }; threshold: { value: number }; smoothWidth: { value: number } };
 }
@@ -82,7 +100,18 @@ interface Chain {
   aaInput: { dispose?: () => void } | null;
   /** Device-pixel size of a screen of several, or null: the passes follow the canvas */
   sizePx: { w: number; h: number } | null;
+  /** Ultra's TRAA resolve, while this chain runs it */
+  traa: TRAANode | null;
 }
+
+/** Ultra's extras the post chain draws (adaptive-quality.ts RenderPlan `traa`) */
+export interface UltraPost {
+  traa: boolean;
+}
+
+/** A camera that moves further than this in one drawn frame (metres) or turns more than this (radians) has cut */
+const CUT_JUMP_M = 6;
+const CUT_TURN_RAD = 0.45;
 
 /** Makes a node that sizes itself to the canvas every frame (PassNode, BloomNode) take a screen's own size instead */
 function pinSize(node: { setSize(w: number, h: number): void }, chain: Chain): void {
@@ -116,6 +145,11 @@ export function createWebGPUPostFx(
   let edgeGlowSinceMs: number | null = null;
   let edgeGlowSteady = false;
   let quality = { samples: opts.multisampling ?? 4, bloom: true, aa: look.postAntiAlias("high", (opts.multisampling ?? 4) > 0, touch) };
+  let ultra: UltraPost = { traa: false };
+  /** Three screens (setViews), or null while one picture fills the canvas */
+  let views: PostFxView[] | null = null;
+  /** Ultra's TRAA on a chain: the main one, while one picture fills the canvas (the side screens' cameras are their own) */
+  const traaOn = (chain: Chain) => ultra.traa && chain.main && views === null;
   let hdrStage: HdrStage | null = null;
   /** The physical sky (setClouds) and the stage it hands the main chain now */
   let sky: NodePhysicalSky | null = null;
@@ -175,6 +209,8 @@ export function createWebGPUPostFx(
     chain.bloom?.dispose();
     for (const staged of chain.staged) staged.dispose?.();
     chain.aaInput?.dispose?.();
+    chain.traa?.dispose();
+    chain.traa = null;
     chain.scenePass = null;
     chain.bloom = null;
     chain.staged = [];
@@ -184,24 +220,38 @@ export function createWebGPUPostFx(
   /** (Re)builds a chain's graph for the quality, camera and HDR stage now; a new sample count needs a new scene target */
   const build = (chain: Chain) => {
     disposeParts(chain);
-    const scenePass = pass(scene, chain.camera, { samples: quality.samples });
+    const useTraa = traaOn(chain);
+    // TRAA replaces MSAA: the jittered frames are the samples
+    const scenePass = pass(scene, chain.camera, { samples: useTraa ? 0 : quality.samples });
     pinSize(scenePass, chain);
+    if (useTraa) {
+      // The resolve reprojects by the velocity
+      scenePass.setMRT(mrt({ output, velocity }));
+      setTargetMrt(scenePass.renderTarget, scenePass.getMRT());
+    }
     // PassNode gives its depth the reversed buffer's float format only once the chain first draws: set now, the
     // precompiles that bind this target (the scene's, the mirrors') build the pipelines the frames use
     const depthTexture = scenePass.renderTarget.depthTexture;
     if (renderer.reversedDepthBuffer && depthTexture) depthTexture.type = THREE.FloatType;
     chain.scenePass = scenePass;
     const sceneColor = scenePass.getTextureNode("output");
+    const sceneDepth = scenePass.getTextureNode("depth");
     let hdr: Tex = sceneColor;
     for (const stage of [chain.main ? skyStage : null, hdrStage]) {
       if (!stage) continue;
-      const staged = convertToTexture(stage(hdr, scenePass.getTextureNode("depth"), chain.camera)) as unknown as Tex & {
+      const staged = convertToTexture(stage(hdr, sceneDepth, chain.camera)) as unknown as Tex & {
         dispose?: () => void;
         setSize?: (w: number, h: number) => void;
       };
       if (staged.setSize) pinSize(staged as { setSize(w: number, h: number): void }, chain);
       chain.staged.push(staged);
       hdr = staged;
+    }
+    if (useTraa) {
+      // On the HDR image before bloom, the clouds and haze included (their edges against the cars resolve with it)
+      const resolve = traa(hdr, sceneDepth, scenePass.getTextureNode("velocity"), chain.camera) as unknown as TRAANode;
+      chain.traa = resolve;
+      hdr = (resolve as unknown as { getTextureNode(): Tex }).getTextureNode();
     }
     let color: N = hdr as unknown as N;
     if (quality.bloom) {
@@ -215,7 +265,7 @@ export function createWebGPUPostFx(
     const toned = agxToneMapping(vec4(rcas(hdr, color)).rgb, toneMappingExposure) as unknown as N;
     chain.pipeline.outputColorTransform = false;
     const display = vec4((sRGBTransferOETF(grade(toned)) as unknown as N).rgb, 1.0);
-    if (quality.aa && quality.samples === 0) {
+    if (quality.aa && quality.samples === 0 && !useTraa) {
       const aaInput = convertToTexture(display) as unknown as Tex & { dispose?: () => void; setSize?: (w: number, h: number) => void };
       if (aaInput.setSize) pinSize(aaInput as { setSize(w: number, h: number): void }, chain);
       chain.aaInput = aaInput;
@@ -227,7 +277,17 @@ export function createWebGPUPostFx(
   };
 
   const makeChain = (cam: THREE.Camera, isMain = false): Chain => {
-    const chain: Chain = { camera: cam, pipeline: new THREE.RenderPipeline(renderer), scenePass: null, bloom: null, main: isMain, staged: [], aaInput: null, sizePx: null };
+    const chain: Chain = {
+      camera: cam,
+      pipeline: new THREE.RenderPipeline(renderer),
+      scenePass: null,
+      bloom: null,
+      main: isMain,
+      staged: [],
+      aaInput: null,
+      sizePx: null,
+      traa: null,
+    };
     build(chain);
     return chain;
   };
@@ -240,7 +300,6 @@ export function createWebGPUPostFx(
   const main = makeChain(camera, true);
   let baseCamera = camera;
   let sides: Chain[] = [];
-  let views: PostFxView[] | null = null;
   const chains = () => (sides.length > 0 ? [main, ...sides] : [main]);
 
   const setChainCamera = (chain: Chain, next: THREE.Camera) => {
@@ -253,6 +312,33 @@ export function createWebGPUPostFx(
   const sizeChainToView = (chain: Chain, view: PostFxView) => {
     const pr = renderer.getPixelRatio();
     chain.sizePx = { w: Math.max(1, Math.round(view.rect.w * pr * view.scale)), h: Math.max(1, Math.round(view.rect.h * pr * view.scale)) };
+  };
+
+  /** Where the main chain's camera was last drawn from, to see a cut (a jump or a turn no car makes in a frame) */
+  const lastCamPos = new THREE.Vector3();
+  const lastCamQuat = new THREE.Quaternion();
+  let lastCam: THREE.Camera | null = null;
+  let historyStale = false;
+  /** TRAANode keeps no reset: a history target of another size makes its next frame start from the current image */
+  const restartHistory = (chain: Chain) => {
+    const history = (chain.traa as unknown as { _historyRenderTarget?: THREE.RenderTarget } | null)?._historyRenderTarget;
+    if (history && history.width > 1) history.setSize(1, 1);
+  };
+  const watchCut = () => {
+    if (!main.traa) {
+      lastCam = null;
+      return;
+    }
+    const cam = main.camera;
+    cam.updateMatrixWorld();
+    const pos = new THREE.Vector3().setFromMatrixPosition(cam.matrixWorld);
+    const quat = new THREE.Quaternion().setFromRotationMatrix(cam.matrixWorld);
+    const cut = lastCam !== cam || pos.distanceTo(lastCamPos) > CUT_JUMP_M || quat.angleTo(lastCamQuat) > CUT_TURN_RAD;
+    if ((cut && lastCam !== null) || historyStale) restartHistory(main);
+    historyStale = false;
+    lastCam = cam;
+    lastCamPos.copy(pos);
+    lastCamQuat.copy(quat);
   };
 
   const fullViewport = new THREE.Vector4();
@@ -286,6 +372,18 @@ export function createWebGPUPostFx(
   };
 
   return {
+    get multisampled() {
+      return quality.samples > 0 && !traaOn(main);
+    },
+    resetHistory(): void {
+      historyStale = true;
+    },
+    setUltra(extras: UltraPost): void {
+      if (extras.traa === ultra.traa) return;
+      ultra = { traa: extras.traa };
+      // Only the main chain runs them (one screen)
+      build(main);
+    },
     get composer() {
       // The loading warm-up draws the scene into this target to build its pipelines (a gentle start only)
       return { inputBuffer: main.scenePass?.renderTarget ?? null } as unknown as EffectComposer;
@@ -307,6 +405,7 @@ export function createWebGPUPostFx(
       // and write the scene pass's own texture
       if (renderer.getRenderTarget() !== null) renderer.setRenderTarget(null);
       if (!views) {
+        watchCut();
         main.pipeline.render();
         runScenePasses();
         return;
@@ -366,10 +465,15 @@ export function createWebGPUPostFx(
         views = null;
         main.sizePx = null;
         setChainCamera(main, baseCamera);
+        // One picture again: the main chain takes Ultra's TRAA back
+        if (ultra.traa) build(main);
         sizeScenePasses();
         return;
       }
+      const wasOne = views === null;
       views = next;
+      // Three screens: the main chain gives up Ultra's TRAA (the side screens' cameras are their own)
+      if (wasOne && ultra.traa) build(main);
       if (main.camera !== next[1].camera) setChainCamera(main, next[1].camera);
       for (const [i, viewIndex] of [[0, 0], [1, 2]] as const) {
         let chain = sides[i];

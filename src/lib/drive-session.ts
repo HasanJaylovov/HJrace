@@ -143,7 +143,7 @@ import { assetProgress } from "@/lib/loading/asset-progress";
 import { prefetchSoundBank } from "@/lib/sim/lc26-audio";
 import { CarReflectionProbe } from "@/lib/render/car-reflection-probe";
 import { bareRequested, type PreparedRenderer } from "@/lib/render/webgpu-renderer";
-import { compileBusy, compileIdle, precompile } from "@/lib/render/compile-queue";
+import { compileBusy, compileIdle, precompile, targetMrt } from "@/lib/render/compile-queue";
 import { createBarePostFx } from "@/lib/render/bare-post";
 import { makeWetLamp, pickWetRoadLamps, WET_LAMPS_BY_QUALITY, type WetLamp } from "@/lib/render/wet-road-lamps";
 import { StartupMonitor } from "@/lib/render/startup-monitor";
@@ -3593,10 +3593,14 @@ export class DriveSession {
             const hidden = drawn.filter((o) => !part.has(o));
             for (const o of hidden) o.visible = false;
             const prevTarget = renderer.getRenderTarget();
+            // Ultra's scene pass draws velocity (and normals) beside its colour: its pipelines want those outputs
+            const partsMrt = prepared ? targetMrt(postFx.composer.inputBuffer) : null;
             try {
               renderer.setRenderTarget(postFx.composer.inputBuffer);
+              if (partsMrt) (renderer as unknown as { setMRT(m: unknown): void }).setMRT(partsMrt);
               renderer.render(scene, camera);
             } finally {
+              if (partsMrt) (renderer as unknown as { setMRT(m: unknown): void }).setMRT(null);
               renderer.setRenderTarget(prevTarget);
               for (const o of hidden) o.visible = true;
             }
@@ -5623,7 +5627,8 @@ export class DriveSession {
         env.update(physics.worldPosition, camera);
         startupMonitor?.begin();
         // Not in the aerial tour or while paused (once primed): reflections are static when the scene is frozen
-        if (!cameraRig.aerialUp && (!frozen || showHold || reflectionProbe.texture === null)) {
+        // WebGPU: not while a queued precompile yields either (three leaves its target and MRT outputs bound then)
+        if (!cameraRig.aerialUp && (!frozen || showHold || reflectionProbe.texture === null) && !(prepared && compileBusy(renderer))) {
           reflectionProbe.update(podium.focus ?? preRaceShow.focus ?? physics.worldPosition, carRig.root, scene.environmentIntensity);
         }
         startupMonitor?.end("probe");
