@@ -53,7 +53,9 @@ export const DEFAULT_SURFACE_TABLE: Readonly<SurfaceTable> = {
   sausage: { friction: 0.85, wetFriction: 0.7, rollingResistance: 0.01, bumpHeightM: 0, bumpLengthM: 0, bumpRise: 0, vibration: 1, validTrack: false, maxRiseM: Infinity },
   // Painted asphalt run-off
   runoff: { friction: 0.75, wetFriction: 0.85, rollingResistance: 0.002, bumpHeightM: 0, bumpLengthM: 0, bumpRise: 0, vibration: 0.15, validTrack: false, maxRiseM: Infinity },
-  pitlane: { friction: 0.97, wetFriction: 0.95, rollingResistance: 0, bumpHeightM: 0, bumpLengthM: 0, bumpRise: 0, vibration: 0, validTrack: true, maxRiseM: Infinity },
+  // Not the track: a car in the pit lane is never off it (it is in the pit lane), and one run onto the pit lane's road
+  // from the lap is off it
+  pitlane: { friction: 0.97, wetFriction: 0.95, rollingResistance: 0, bumpHeightM: 0, bumpLengthM: 0, bumpRise: 0, vibration: 0, validTrack: false, maxRiseM: Infinity },
   // Soft and uneven, and very slippery once wet
   grass: { friction: 0.6, wetFriction: 0.55, rollingResistance: 0.04, bumpHeightM: 0.01, bumpLengthM: 2.4, bumpRise: 0, vibration: 0.5, validTrack: false, maxRiseM: Infinity },
   // Loose stones: little grip, and the car ploughs in: about 0.5 g of drag at speed on top of what the tyres give

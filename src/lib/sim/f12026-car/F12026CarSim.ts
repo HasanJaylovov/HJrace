@@ -3965,13 +3965,9 @@ export class F12026CarSim implements SimulatorCar {
     let anyGrounded = false;
     let allOff = true;
     let anyUngrounded = false;
-    // In the pit lane the car is off the racing surface but not off the track
-    const inPitLane = Boolean(this.pitTracker?.spot);
     const surfaceValidAt = (hit: GroundHit, x: number, z: number): boolean => {
       if (!hit.props.validTrack) return false;
       const kind = hit.surface;
-      // The pit lane's road is the track only for a car in the pit lane: one run onto it from the lap is off the track
-      if (kind === 'pitlane' && !inPitLane) return false;
       if (fenced && (kind === 'road' || kind === 'kerb') && beyondLayoutEdge(sample, x, z)) return false;
       return true;
     };
@@ -4001,6 +3997,8 @@ export class F12026CarSim implements SimulatorCar {
         }
       }
     }
+    // In the pit lane the car is off the racing surface but not off the track
+    const inPitLane = Boolean(this.pitTracker?.spot);
     const offTrack = !inPitLane && (anyGrounded ? allOff : this.wasOffTrack);
     this.wasOffTrack = offTrack;
     if (offTrack && this.trackLimitsMode === 'strict') this.lapValid = false;
