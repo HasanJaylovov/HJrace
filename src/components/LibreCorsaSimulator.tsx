@@ -1868,7 +1868,8 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       setRendererSwapPending(false);
       return;
     }
-    if (phase === "driving" || phase === "loading" || lobby) {
+    // A lost WebGPU device outside the car can't wait (nothing draws): the same predicate as the notice's above
+    if (!webgpuLossInMenus && (phase === "driving" || phase === "loading" || lobby)) {
       setRendererSwapPending(true);
       return;
     }
@@ -1877,7 +1878,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     setRendererChoice(want);
     // rendererWanted reads the address and the failure memory: the effect follows the choices that move them
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [settingsHydrated, quality, phase, lobby, rendererChoice, gpuLost]);
+  }, [settingsHydrated, quality, phase, lobby, rendererChoice, gpuLost, webgpuLossInMenus]);
 
   // Ultra fell back to WebGL (WebGPU wouldn't start, or its device was lost): told once per failure, once the circuit
   // is on screen so the loading screen doesn't hide it
