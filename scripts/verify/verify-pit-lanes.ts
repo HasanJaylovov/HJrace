@@ -4,7 +4,10 @@
  *   - a car driven down the lane joins it at the entry, is in the speed-limit zone for most of it, reaches every pit box,
  *     and its lap position only goes forward, crossing the line at most once;
  *   - a car running wide on either side of the lap, 1 to 6 m past the road edge, is never in the lane except where the
- *     lane leaves that side of the road (the entry).
+ *     lane leaves that side of the road (the entry);
+ *   - the speed-limit zone is the circuit's own (its pit lines, `PIT_LIMIT_LINES`), and every real pit box is in it;
+ *   - with the circuit's model on disk: no wall crosses the lane, the boxes and the ground beside the lane end in a wall,
+ *     and down the speed-limit zone the ground is pit lane, at the drawn road's height (no car riding over it or sunk in).
  * Circuits are read from public/tracks/<id>/track_data.json; a clone has only the RISE layouts, the rest SKIP.
  *
  *   npx tsx scripts/verify/verify-pit-lanes.ts [id ...] [--verbose] [--dir <folder of <id>/track_data.json>]
@@ -12,7 +15,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import * as THREE from "three";
 import { getActiveTrackData, setActiveTrack, type RawTrackJson } from "../../src/lib/track-data";
-import { PitLaneTracker } from "../../src/lib/sim/pit/pit-lane";
+import { PIT_LIMIT_LINES, PitLaneTracker } from "../../src/lib/sim/pit/pit-lane";
 import { pitLaneWallExcluder, TrackWallQuery, WALL_SEGMENT_STRIDE, createGroundHit } from "../../src/lib/sim/f12026-car/TrackColliderQuery";
 import { trackColliders } from "../../src/lib/sim/track-colliders";
 import { createAmgGt3Sim } from "../../src/lib/sim/gt3/AmgGt3Sim";
@@ -54,6 +57,28 @@ for (const id of ids) {
     fail(id, "no pit lane");
     continue;
   }
+  // 0. The circuit's own speed-limit zone, with every real box in it
+  const lines = PIT_LIMIT_LINES[id];
+  const rawBoxes = ((JSON.parse(readFileSync(dataOf(id), "utf8")) as { pitLane?: { boxes?: unknown[] } }).pitLane?.boxes ?? []).length;
+  let zoneOff = false;
+  if (lines?.start && lines.end) {
+    const a = lane.nearestLaneM(lines.start[0], lines.start[1]).laneM;
+    const b = lane.nearestLaneM(lines.end[0], lines.end[1]).laneM;
+    const want = [Math.max(lane.leaveM, a), Math.min(lane.rejoinM, b)];
+    if (Math.abs(lane.limitStartM - want[0]) > 1 || Math.abs(lane.limitEndM - want[1]) > 1) {
+      zoneOff = true;
+      fail(id, `limit zone ${lane.limitStartM.toFixed(1)}-${lane.limitEndM.toFixed(1)} m, its pit lines are at ${want[0].toFixed(1)}-${want[1].toFixed(1)} m`);
+    }
+  }
+  if (lines && lane.limitKmh !== lines.kmh) {
+    zoneOff = true;
+    fail(id, `limit ${lane.limitKmh} km/h, the circuit's is ${lines.kmh}`);
+  }
+  if (lane.realBoxes && lane.boxes.length !== rawBoxes) {
+    zoneOff = true;
+    fail(id, `${rawBoxes - lane.boxes.length} of its ${rawBoxes} pit boxes lie outside the speed-limit zone`);
+  }
+
   const offRoadAt = (x: number, z: number, hintS?: number) => {
     const p = track.projectWorldToTrack(x, z, hintS);
     return { off: Math.abs(p.lateralOffset) - p.sample.width / 2, s: p.s };
@@ -136,6 +161,7 @@ for (const id of ids) {
   let blockedWalls = 0;
   let boxHoles = 0;
   let openEdges = 0;
+  let surfaceOff = false;
   const openAt: string[] = [];
   const meshUrl = (JSON.parse(readFileSync(dataOf(id), "utf8")) as { metadata?: { mesh?: { url?: string } } }).metadata?.mesh?.url;
   let modelFiles: { path: string; shared?: string } | null = null;
@@ -233,6 +259,42 @@ for (const id of ids) {
         }
       }
       if (openEdges > 0) fail(id, `${openEdges} place(s) where the pit ground ends in a drop with no wall (${openAt.join("; ")})`);
+
+      // 4. Down the speed-limit zone, the fast lane (its centre and 0.8 m either side: a car's wheels) is pit lane, at the drawn road's
+      // height: the highest up-facing face of the circuit's drawn model within 0.8 m under to 0.6 m over the ground
+      const drawnAt = drawnFaces(root, lane);
+      const offPitAt: string[] = [];
+      const offDrawnAt: string[] = [];
+      let samples = 0;
+      let offPit = 0;
+      let offDrawn = 0;
+      for (let m = lane.limitStartM; m <= lane.limitEndM; m += 1) {
+        const pt = lane.pointAt(m);
+        for (const across of [-0.8, 0, 0.8]) {
+          const x = pt.x - pt.tz * across, z = pt.z + pt.tx * across;
+          if (!ground.query(x, z, pt.y + 3, hit)) continue;
+          samples++;
+          // The lap's own road beside a lane with no wall between (Le Mans) is driven on as it is
+          if (hit.surface !== "pitlane" && hit.surface !== "road") {
+            offPit++;
+            if (offPitAt.length < 4) offPitAt.push(`${m.toFixed(0)} m ${hit.surface}`);
+          }
+          const d = drawnAt(x, z, hit.height - 0.8, hit.height + 0.6);
+          if (d === d && Math.abs(d - hit.height) > 0.05) {
+            offDrawn++;
+            if (offDrawnAt.length < 4) offDrawnAt.push(`${m.toFixed(0)} m ${(hit.height - d).toFixed(2)} m`);
+          }
+        }
+      }
+      // A kerb or a seam here and there; not a stretch of run-off or grass, or of a car riding over the road or sunk in it
+      if (offPit > samples * 0.02) {
+        surfaceOff = true;
+        fail(id, `${offPit} of ${samples} points down the speed-limit zone are not pit lane (${offPitAt.join("; ")})`);
+      }
+      if (offDrawn > samples * 0.02) {
+        surfaceOff = true;
+        fail(id, `${offDrawn} of ${samples} points down the speed-limit zone are off the drawn road's height (${offDrawnAt.join("; ")})`);
+      }
     }
 
     // Drive an actual car into Watkins Glen pit entry, all the way down the pit lane, and out the pit exit
@@ -299,7 +361,17 @@ for (const id of ids) {
     }
   }
 
-  const ok = joinedAt !== null && !back && crossings <= 1 && !unreachable && !strays && blockedWalls === 0 && boxHoles === 0 && openEdges === 0;
+  const ok =
+    joinedAt !== null &&
+    !back &&
+    crossings <= 1 &&
+    !unreachable &&
+    !strays &&
+    !zoneOff &&
+    blockedWalls === 0 &&
+    boxHoles === 0 &&
+    openEdges === 0 &&
+    !surfaceOff;
   if (ok || verbose) {
     console.log(
       `${ok ? "ok   " : "     "} ${id}: lane ${Math.round(lane.rejoinM - lane.leaveM)} m off the road (s ${Math.round(
@@ -312,6 +384,71 @@ for (const id of ids) {
     );
   }
 }
+/**
+ * The circuit's drawn model (`Track_Model`, less decals and see-through layers) near the lane, as the height of its
+ * highest up-facing face at a point within a window (NaN where none is)
+ */
+function drawnFaces(
+  root: THREE.Object3D,
+  lane: { lengthM: number; pointAt(m: number): { x: number; z: number } }
+): (x: number, z: number, lo: number, hi: number) => number {
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (let m = 0; m <= lane.lengthM; m += 5) {
+    const p = lane.pointAt(m);
+    x0 = Math.min(x0, p.x - 25); x1 = Math.max(x1, p.x + 25); z0 = Math.min(z0, p.z - 25); z1 = Math.max(z1, p.z + 25);
+  }
+  const C = 2;
+  const nx = Math.ceil((x1 - x0) / C);
+  const cells = new Map<number, number[]>();
+  const tris: number[] = [];
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  root.updateMatrixWorld(true);
+  root.getObjectByName("Track_Model")?.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh || !mesh.geometry) return;
+    for (let n: THREE.Object3D | null = mesh; n && n !== root; n = n.parent) if (n.userData?.decal || n.userData?.groove || n.userData?.hidden) return;
+    if (mesh.userData?.alphaMode === "BLEND") return;
+    const pos = mesh.geometry.getAttribute("position");
+    const idx = mesh.geometry.getIndex();
+    const count = idx ? idx.count : pos.count;
+    for (let i = 0; i + 2 < count; i += 3) {
+      a.fromBufferAttribute(pos, idx ? idx.getX(i) : i).applyMatrix4(mesh.matrixWorld);
+      b.fromBufferAttribute(pos, idx ? idx.getX(i + 1) : i + 1).applyMatrix4(mesh.matrixWorld);
+      c.fromBufferAttribute(pos, idx ? idx.getX(i + 2) : i + 2).applyMatrix4(mesh.matrixWorld);
+      const lx = Math.min(a.x, b.x, c.x), hx = Math.max(a.x, b.x, c.x), lz = Math.min(a.z, b.z, c.z), hz = Math.max(a.z, b.z, c.z);
+      if (hx < x0 || lx > x1 || hz < z0 || lz > z1) continue;
+      const ny = (b.z - a.z) * (c.x - a.x) - (b.x - a.x) * (c.z - a.z);
+      const len = new THREE.Vector3().subVectors(b, a).cross(new THREE.Vector3().subVectors(c, a)).length();
+      if (!(len > 1e-8) || Math.abs(ny) < 0.8 * len) continue;
+      const t = tris.length / 9;
+      tris.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
+      for (let zz = Math.floor((lz - z0) / C); zz <= Math.floor((hz - z0) / C); zz++) {
+        for (let xx = Math.floor((lx - x0) / C); xx <= Math.floor((hx - x0) / C); xx++) {
+          const k = zz * nx + xx;
+          const list = cells.get(k);
+          if (list) list.push(t);
+          else cells.set(k, [t]);
+        }
+      }
+    }
+  });
+  return (x, z, lo, hi) => {
+    let best = NaN;
+    for (const t of cells.get(Math.floor((z - z0) / C) * nx + Math.floor((x - x0) / C)) ?? []) {
+      const o = t * 9;
+      const d = (tris[o + 5] - tris[o + 8]) * (tris[o] - tris[o + 6]) + (tris[o + 6] - tris[o + 3]) * (tris[o + 2] - tris[o + 8]);
+      if (Math.abs(d) < 1e-12) continue;
+      const l1 = ((tris[o + 5] - tris[o + 8]) * (x - tris[o + 6]) + (tris[o + 6] - tris[o + 3]) * (z - tris[o + 8])) / d;
+      const l2 = ((tris[o + 8] - tris[o + 2]) * (x - tris[o + 6]) + (tris[o] - tris[o + 6]) * (z - tris[o + 8])) / d;
+      const l3 = 1 - l1 - l2;
+      if (l1 < -1e-6 || l2 < -1e-6 || l3 < -1e-6) continue;
+      const y = l1 * tris[o + 1] + l2 * tris[o + 4] + l3 * tris[o + 7];
+      if (y >= lo && y <= hi && !(y <= best)) best = y;
+    }
+    return best;
+  };
+}
+
 // Synthetic unit check for pitLaneWallExcluder (always runs even without hosted GLBs)
 {
   const px: number[] = [];
