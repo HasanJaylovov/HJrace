@@ -92,6 +92,8 @@ export interface RenderPlan {
   lens?: boolean;
   /** Ultra: the player's headlight as one shaped (IES) beam casting a shadow (webgpu/headlight-beam.ts) */
   beams?: boolean;
+  /** Ultra: the denser, further grandstand crowd (crowds.ts); High's crowd once the rung takes it */
+  crowds?: boolean;
   /** Multiplies the device pixel ratio after the preset's own cap */
   renderScale: number;
   /** The live car reflections (the probe); off on Low */
@@ -185,7 +187,7 @@ interface LadderContext {
 }
 
 /** Ultra's extras as rungs: each turns its plan field off (ULTRA_EXTRA_FIELD) */
-export type UltraExtraId = "cascades" | "lamps" | "exposure" | "lens" | "beams";
+export type UltraExtraId = "cascades" | "lamps" | "exposure" | "lens" | "beams" | "crowds";
 export type RungId = "res85" | "res70" | "reflections" | "msaa" | "shadows" | "sharp" | UltraExtraId;
 
 /** Each Ultra extra's plan field */
@@ -195,6 +197,7 @@ const ULTRA_EXTRA_FIELD: Record<UltraExtraId, UltraExtraId> = {
   exposure: "exposure",
   lens: "lens",
   beams: "beams",
+  crowds: "crowds",
 };
 /** Each Ultra extra's name in the address (`?ultra-<name>=off`) */
 export const ULTRA_EXTRA_NAMES: Record<UltraExtraId, string> = {
@@ -203,6 +206,7 @@ export const ULTRA_EXTRA_NAMES: Record<UltraExtraId, string> = {
   exposure: "exposure",
   lens: "lens",
   beams: "beams",
+  crowds: "crowds",
 };
 /** What each Ultra extra's rung did, for the report */
 const ULTRA_EXTRA_LABEL: Record<UltraExtraId, string> = {
@@ -211,6 +215,7 @@ const ULTRA_EXTRA_LABEL: Record<UltraExtraId, string> = {
   exposure: "auto exposure off",
   lens: "lens effects off",
   beams: "headlight shadow off",
+  crowds: "denser crowd off",
 };
 const extraRung = (id: UltraExtraId): Rung => ({
   id,
@@ -263,6 +268,7 @@ const RUNG_BY_ID: Record<RungId, Rung> = {
   exposure: extraRung("exposure"),
   lens: extraRung("lens"),
   beams: extraRung("beams"),
+  crowds: extraRung("crowds"),
   sharp: {
     id: "sharp",
     label: "Sharp Low off",
@@ -286,7 +292,7 @@ const TOUCH_ORDER: readonly RungId[] = ["reflections", "msaa", "shadows", "res85
  * Ultra's extras, the first rungs Ultra's ladder takes (in this order: the costliest for what it shows first), before
  * any of High's. Each has its id in UltraExtraId, a plan field (ULTRA_EXTRA_FIELD) and a name in the address.
  */
-export const ULTRA_EXTRAS: readonly UltraExtraId[] = ["lens", "beams", "cascades", "lamps", "exposure"];
+export const ULTRA_EXTRAS: readonly UltraExtraId[] = ["lens", "beams", "cascades", "lamps", "crowds", "exposure"];
 
 const defaultOrder = (opts?: PlanOptions, quality?: GraphicsQuality): readonly RungId[] => {
   const base = opts?.touch ? TOUCH_ORDER : DESKTOP_ORDER;
