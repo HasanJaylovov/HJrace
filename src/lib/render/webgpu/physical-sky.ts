@@ -29,6 +29,7 @@ import {
   sceneToECEFMatrix,
   sessionCloudDrift,
   SKY_MAX_RADIANCE,
+  SKY_RADIANCE_SCALE,
   skyLookFor,
   type PhysicalSkyConditions,
   type SkyQuality,
@@ -97,13 +98,13 @@ function viewDirectionWorld(): Loose {
  */
 function createSkyQuad(atmosphere: AtmosphereContext, look: NodeSkyLook, sun: boolean, name: string): SkyQuad {
   const u: SkyUniforms = {
-    skyRadianceScale: uniform(1),
+    skyRadianceScale: uniform(SKY_RADIANCE_SCALE),
     showSunDisc: uniform(sun ? 1 : 0),
     overcast: uniform(0),
     nightSky: uniform(0),
     nightStars: uniform(0),
     rainDeck: uniform(0),
-    rainDeckScale: uniform(1),
+    rainDeckScale: uniform(SKY_RADIANCE_SCALE),
   };
   const a = atmosphere as Loose;
   const material = new THREE.NodeMaterial() as THREE.NodeMaterial & { uniforms: SkyUniforms };
@@ -456,8 +457,8 @@ class WebGPUPhysicalSky implements NodePhysicalSky {
     this.u.cloudsNightGlow.value.set(...look.cloudsNightGlow);
     const sky = this.mesh.material.uniforms;
     const bake = this.bakeMesh.material.uniforms;
+    // The visible sky dims with the rain clouds; the bake keeps the full scale (as on WebGL)
     sky.skyRadianceScale.value = look.skyRadianceScale;
-    bake.skyRadianceScale.value = look.skyRadianceScale;
     bake.overcast.value = look.bakeOvercast;
     sky.overcast.value = look.skyOvercast;
     for (const s of [sky, bake]) {

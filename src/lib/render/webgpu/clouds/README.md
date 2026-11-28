@@ -24,6 +24,13 @@ port's credits to three.js, three-csm, GLM, TileableVolumeNoise, Structured Volu
   `tiny-invariant` is `invariant.ts`; three's internal `NodeUtils.js` is `node-utils.ts` (three/webgpu's export).
 - `march/intersections.ts`: the fork-build checks read the vendored `forkBuild` markers.
 - `experimental/cloudEnvironment.ts`: a type annotation (`SkyNode`).
-- `// @ts-nocheck` on the vendored takram files that don't type-check against @types/three 0.187 (they were written
-  against their own build typings): every file under `takram/` with that line at the top.
+- `takram/three-geospatial/webgpu/FnLayout.ts`: layout functions set up the structs they name (and the structs nested in
+  them, `registerStructDependencies`, registered in `takram/three-atmosphere/webgpu/AtmosphereContextBase.ts`) before
+  their body builds. three r187 builds a layout function's body before its call's arguments, so the atmosphere's struct
+  parameters were looked up unregistered and the clouds' pipeline failed to compile.
+- `CloudsPassNode.compositeFilter` and `pass/compositeNodes.ts`: a hook on the resolved cloud sample before it blends over
+  the scene (our scale, rain grey, night glow and depth test, `../physical-sky.ts`).
+- `// @ts-nocheck` on the 27 vendored takram files that don't type-check against @types/three 0.187 (they were written
+  against their own build typings): every file under `takram/` with that line at the top. The port's own files
+  type-check.
 - Further LibreCorsa edits are marked `LibreCorsa:` in the code.
