@@ -61,6 +61,8 @@ export const KEY_CLASSES: Readonly<Record<string, KeyClass>> = {
   // Hardware
   "bugesera.gpu": "device",
   "bugesera.gpuLoss": "device",
+  // A WebGPU failure (the Ultra preset) is this GPU and browser's, never the account's
+  "bugesera.webgpuFail": "device",
   "bugesera.ffb_polarity_v2": "device",
   "bugesera.spotter_default_off_v2": "device",
   "bugesera.rumble": "device",
