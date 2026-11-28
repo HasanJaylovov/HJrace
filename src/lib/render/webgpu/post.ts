@@ -109,6 +109,13 @@ export interface UltraPost {
   traa: boolean;
 }
 
+/**
+ * HDR canvas (webgpu-renderer.ts wantsHdrOutput): the SDR image stays as it is, and only what was brighter than white
+ * before tone mapping (the sun, its glints, lamps) is lifted past SDR white, up to 1 + gain times it, from `knee` to
+ * `full` times white
+ */
+const HDR = { knee: 1, full: 8, gain: 1.5 } as const;
+
 /** A camera that moves further than this in one drawn frame (metres) or turns more than this (radians) has cut */
 const CUT_JUMP_M = 6;
 const CUT_TURN_RAD = 0.45;
@@ -146,6 +153,8 @@ export function createWebGPUPostFx(
   let edgeGlowSteady = false;
   let quality = { samples: opts.multisampling ?? 4, bloom: true, aa: look.postAntiAlias("high", (opts.multisampling ?? 4) > 0, touch) };
   let ultra: UltraPost = { traa: false };
+  /** The canvas is half float in extended range (an HDR screen): see HDR */
+  const hdrOut = (renderer.backend as unknown as { parameters?: { outputType?: number } }).parameters?.outputType === THREE.HalfFloatType;
   /** Three screens (setViews), or null while one picture fills the canvas */
   let views: PostFxView[] | null = null;
   /** Ultra's TRAA on a chain: the main one, while one picture fills the canvas (the side screens' cameras are their own) */
@@ -264,7 +273,15 @@ export function createWebGPUPostFx(
     }
     const toned = agxToneMapping(vec4(rcas(hdr, color)).rgb, toneMappingExposure) as unknown as N;
     chain.pipeline.outputColorTransform = false;
-    const display = vec4((sRGBTransferOETF(grade(toned)) as unknown as N).rgb, 1.0);
+    const graded = grade(toned);
+    const display = hdrOut
+      ? vec4(
+          (sRGBTransferOETF(
+            vec4(graded.rgb.mul(float(1).add(smoothstep(HDR.knee, HDR.full, dot(color.rgb, LUMA).mul(toneMappingExposure as unknown as THREE.Node<"float">)).mul(HDR.gain))), 1.0)
+          ) as unknown as N).rgb,
+          1.0
+        )
+      : vec4((sRGBTransferOETF(graded) as unknown as N).rgb, 1.0);
     if (quality.aa && quality.samples === 0 && !useTraa) {
       const aaInput = convertToTexture(display) as unknown as Tex & { dispose?: () => void; setSize?: (w: number, h: number) => void };
       if (aaInput.setSize) pinSize(aaInput as { setSize(w: number, h: number): void }, chain);
