@@ -18,7 +18,22 @@ export interface HeadlightBeam {
   range: number;
 }
 
+/** A headlight spot light's values (three's SpotLight constructor's) */
+export interface HeadlightSpotParams {
+  color: THREE.ColorRepresentation;
+  intensity: number;
+  distance: number;
+  angle: number;
+  penumbra: number;
+  decay: number;
+}
+
 export interface CarHeadlightsOptions {
+  /**
+   * Builds the merged spot light (spotCount 1) instead of a plain SpotLight: Ultra's shaped, shadowed beam
+   * (webgpu/headlight-beam.ts). Its intensity is set every frame as a plain one's is
+   */
+  spotFactory?: (params: HeadlightSpotParams) => THREE.SpotLight;
   /**
    * Number of SpotLights to allocate for forward road beams:
    * - `0`: flares + emissive lenses only (Low quality, daytime-only sessions, or `lightsOnly` opponent rigs)
@@ -563,6 +578,8 @@ interface ReplacedMaterialSlot {
 export class CarHeadlights {
   readonly group = new THREE.Group();
   readonly spotCount: HeadlightSpotCount;
+  /** The merged spot came from `spotFactory` (Ultra's shaped beam) */
+  readonly shaped: boolean = false;
   private readonly spots: THREE.SpotLight[] = [];
   private readonly spotIntensity: number;
   private readonly frontFlares: THREE.Object3D[] = [];
@@ -626,15 +643,19 @@ export class CarHeadlights {
     } else if (this.spotCount === 1) {
       // Low / Medium quality: single merged centre SpotLight matching twin-lamp road illumination
       this.spotIntensity = p.intensity * MERGED_SPOT_INTENSITY_MULT;
-      const spot = new THREE.SpotLight(
-        p.color,
-        0,
-        p.distanceM,
-        Math.min(Math.PI * 0.46, p.angleRad * 1.18 * BEAM_ANGLE),
-        Math.max(p.penumbra, BEAM_PENUMBRA),
-        HEADLIGHT_BEAM_DECAY
-      );
-      spot.castShadow = false;
+      const params: HeadlightSpotParams = {
+        color: p.color,
+        intensity: 0,
+        distance: p.distanceM,
+        angle: Math.min(Math.PI * 0.46, p.angleRad * 1.18 * BEAM_ANGLE),
+        penumbra: Math.max(p.penumbra, BEAM_PENUMBRA),
+        decay: HEADLIGHT_BEAM_DECAY,
+      };
+      this.shaped = Boolean(options?.spotFactory);
+      const spot = options?.spotFactory
+        ? options.spotFactory(params)
+        : new THREE.SpotLight(params.color, params.intensity, params.distance, params.angle, params.penumbra, params.decay);
+      if (!this.shaped) spot.castShadow = false;
       spot.position.set(0, p.heightM + HEADLIGHT_SPOT_HEIGHT_LIFT_M, p.frontZM);
       this.lowAims.push(new THREE.Vector3(0, LOW_BEAM_AIM_Y_M, p.frontZM + LOW_BEAM_AIM_M));
       this.highAims.push(new THREE.Vector3(0, p.heightM + 0.75, p.frontZM + HIGH_BEAM_AIM_M));
@@ -699,6 +720,11 @@ export class CarHeadlights {
     this.pooled = pooledFlares
       ? { front: this.frontFlares, rear: this.rearFlares, frontMat: this.frontMat, rearMat: this.rearMat }
       : null;
+  }
+
+  /** The spot lights (none without beams) */
+  get spotLights(): readonly THREE.SpotLight[] {
+    return this.spots;
   }
 
   /** Attach to a car's chassisGroup */

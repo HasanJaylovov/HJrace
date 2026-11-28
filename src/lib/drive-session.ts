@@ -31,7 +31,9 @@ import {
   shouldHeadlightsBeOn,
   type HeadlightBeam,
   type HeadlightMode,
+  type HeadlightSpotCount,
 } from "@/lib/render/car-headlights";
+import { heldShadows } from "@/lib/render/shadow-hold";
 import { carTyreCompounds, createVehicleSim, switchedCarCompound, vehicleModelSpec } from "@/lib/cars/vehicle-models";
 import type { CarSoundSource } from "@/lib/sim/CarAudio";
 import { OpponentAudio } from "@/lib/sim/opponent-audio";
@@ -2003,19 +2005,39 @@ export class DriveSession {
       : settings.conditions;
     let headlightMode: HeadlightMode = "auto";
     // (a car without headlights, an F1 car, has no beam to build)
-    const desiredHeadlightSpots = () =>
-      carHasHeadlights(carRigCar)
+    /** Ultra's shaped, shadowed headlight (the plan's `beams`): one merged spot from the kit */
+    const shapedBeams = () => webgpuKit !== null && planNow?.beams === true;
+    const desiredHeadlightSpots = (): HeadlightSpotCount => {
+      const n = carHasHeadlights(carRigCar)
         ? headlightSpotCountFor(getTrackEnv().weather.conditions, settings.graphics.quality, headlightMode === "on")
         : 0;
+      return n > 0 && shapedBeams() ? 1 : n;
+    };
+    /** The headlights' spots as the plan wants them (the kit's shaped one on Ultra), its shadow held by off-screen views */
+    const makeHeadlights = (car: CarId, spotCount: HeadlightSpotCount): CarHeadlights => {
+      const made = new CarHeadlights(car, { spotCount, spotFactory: spotCount === 1 && shapedBeams() ? webgpuKit!.makeShapedHeadlight : undefined });
+      made.group.traverse((o) => {
+        const light = o as THREE.SpotLight;
+        if (light.isSpotLight && light.castShadow) heldShadows.add(light.shadow);
+      });
+      return made;
+    };
+    const dropHeadlights = (h: CarHeadlights) => {
+      h.group.traverse((o) => {
+        const light = o as THREE.SpotLight;
+        if (light.isSpotLight) heldShadows.delete(light.shadow);
+      });
+      h.dispose();
+    };
     let carHeadlights = new CarHeadlights(carIdNow, {
       spotCount: headlightSpotCountFor(initialHeadlightConditions, settings.graphics.quality),
     });
     carHeadlights.attach(carRig.chassisGroup);
     const syncHeadlightSpots = () => {
       const wanted = desiredHeadlightSpots();
-      if (wanted === carHeadlights.spotCount) return;
-      carHeadlights.dispose();
-      carHeadlights = new CarHeadlights(carRigCar, { spotCount: wanted });
+      if (wanted === carHeadlights.spotCount && (wanted !== 1 || carHeadlights.shaped === shapedBeams())) return;
+      dropHeadlights(carHeadlights);
+      carHeadlights = makeHeadlights(carRigCar, wanted);
       carHeadlights.attach(carRig.chassisGroup);
     };
     // A livery with an engine of its own (an F1 2007 team's) is heard at once
@@ -2046,7 +2068,7 @@ export class DriveSession {
       gt3Dash = null;
       portedDash?.dispose();
       portedDash = null;
-      carHeadlights.dispose();
+      dropHeadlights(carHeadlights);
       reflectionProbe.untrack(carRig.root);
       carRig.dispose();
       // Free the old car's GPU memory: switching cars otherwise stacks every model's textures on the GPU
@@ -2054,7 +2076,7 @@ export class DriveSession {
       livery = resolveLivery(settings.liveryId, settings.customLivery, car);
       carRig = createCarRig(car);
       carRigCar = car;
-      carHeadlights = new CarHeadlights(car, { spotCount: desiredHeadlightSpots() });
+      carHeadlights = makeHeadlights(car, desiredHeadlightSpots());
       carHeadlights.attach(carRig.chassisGroup);
       // A different model for the opponents and the ghost: build and compile them now, not at the next race start
       void visualFx.prewarm(carPhysics(car)).then(() => {
@@ -2174,6 +2196,8 @@ export class DriveSession {
       const plan = level > 0 ? planAt(g.quality, g.renderScale, level, opts) : presetPlan(g.quality, g.renderScale, opts);
       applyGraphicsQuality(renderer, postFx, env, plan);
       planNow = plan;
+      // Ultra's shaped headlight comes and goes with the plan
+      syncHeadlightSpots();
       // Ultra draws High's look in the effects that have no Ultra of their own (the tables below have an Ultra entry)
       const drawn = renderQuality(g.quality);
       venueNight?.setQuality(drawn);
@@ -5525,6 +5549,8 @@ export class DriveSession {
         }
         carHeadlights.setFlash(playerFlashing && !replaying);
         carHeadlights.setEnabled(headlights.player, playerBrakingNow, camera, view.anchor !== null && (!replaying || rp.focusedCarId === "player"));
+        // Ultra's shaped headlight draws its shadow only while it shines
+        if (carHeadlights.shaped) for (const spot of carHeadlights.spotLights) spot.shadow.autoUpdate = spot.intensity > 0;
         // Its rear lamps light its spray red: dim tail lamps by day, brighter with the lights on and braking
         visualFx.setPlayerLamps((headlights.player ? 1 : 0.3) + (playerBrakingNow ? 0.7 : 0));
         visualFx.setHeadlights(headlights.opponents, camera);
@@ -5879,7 +5905,7 @@ export class DriveSession {
       wingMirrors?.dispose();
       gt3Dash?.dispose();
       portedDash?.dispose();
-      carHeadlights.dispose();
+      dropHeadlights(carHeadlights);
       visualFx.disposeHeadlights();
       visualFx.disposeFxPool();
       visualFx.spray.dispose();
