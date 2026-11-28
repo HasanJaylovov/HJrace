@@ -45,8 +45,8 @@ const RIDGE_OUT_M = 0.22;
 /** A tyre flattens grass a little wider than its tread (m) */
 const GRASS_EXTRA_M = 0.1;
 
-/** Surface codes (tyre-slide-fx.ts wheelSurfaceCode) */
-const GRAVEL = 2;
+/** Surface codes (tyre-slide-fx.ts SURFACE_CODE): paved run-off (2) takes no ruts */
+const GRAVEL = 4;
 const GRASS = 3;
 
 export interface OffroadStats {
@@ -211,7 +211,7 @@ export class OffroadMap {
   }
 
   /**
-   * One wheel's segment off the paved road, from (x0, z0) to (x1, z1): `surface` its code (2 gravel or run-off, 3
+   * One wheel's segment off the paved road, from (x0, z0) to (x1, z1): `surface` its code (4 gravel, 3
    * grass), `halfW` the tyre's half width (m), `slide` its skid-mark level (0..1, sliding tears the grass)
    */
   stampWheel(x0: number, z0: number, x1: number, z1: number, surface: number, halfW: number, slide: number): void {

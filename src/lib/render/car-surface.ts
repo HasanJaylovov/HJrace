@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { applyNodePatch, nodePatchesActive } from "./node-patches";
 import type { ShaderPatch } from "./shader-patch";
+import { looseSurfaceCode } from "@/lib/sim/tyre-slide-fx";
 
 /*
  * What a car's surfaces pick up and how its finishes catch the light, on every car and both renderers:
@@ -533,7 +534,7 @@ function scan(root: THREE.Object3D, s: CarSurfaceState): void {
 export interface CarSurfaceInput {
   /** The physics' tyre dirt per wheel, 0-1 (player telemetry `tireDirtyLevel`) */
   tyreDirt?: readonly number[];
-  /** Surface code per wheel (field frame: -1 airborne, 0 road, 1 kerb, 2 run-off, 3 grass) */
+  /** Surface code per wheel (field frame, tyre-slide-fx.ts SURFACE_CODE: grass 3 and gravel 4 dirty the car) */
   surfaces?: readonly number[];
   speedMs: number;
 }
@@ -581,7 +582,7 @@ export function updateCarSurface(root: THREE.Object3D, input: CarSurfaceInput, d
     tyreDirt = Math.max(0, tyreDirt / 4 - TYRE_DIRT_ON_LINE) / (1 - TYRE_DIRT_ON_LINE);
   } else if (input.surfaces) {
     let off = 0;
-    for (let i = 0; i < 4; i++) if ((input.surfaces[i] ?? 0) >= 2) off++;
+    for (let i = 0; i < 4; i++) if (looseSurfaceCode(input.surfaces[i] ?? 0)) off++;
     const share = off / 4;
     const speedNow = Number.isFinite(input.speedMs) ? Math.max(0, input.speedMs) : 0;
     if (share > s.aiTyreDirt) s.aiTyreDirt += (share - s.aiTyreDirt) * (1 - Math.exp(-AI_TYRE_DIRT_RISE * step));
