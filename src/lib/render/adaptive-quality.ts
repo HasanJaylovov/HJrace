@@ -207,8 +207,8 @@ export const GPU_BOUND_SHARE = 0.85;
 export const CPU_BOUND_SHARE = 0.5;
 /**
  * GPU ms over this multiple of the frame interval is not the GPU's work: a GPU busier than the frames are long would
- * hold the frame rate down to it. Such a timer counts waiting too: passes a tile-based GPU (Apple, phones) overlaps,
- * summed, or a driver that times a query from submit to finish (WebGL over Metal on a Mac reads 30 ms at 120 fps)
+ * hold the frame rate down to it. Such a timer counts more than work (on a Mac, WebGL over Metal reads 30-40 ms at
+ * 120 fps, unchanged at 640x360; likely overlapping passes summed, or waiting between submit and finish)
  */
 export const GPU_TIME_TRUSTED_RATIO = 1.25;
 

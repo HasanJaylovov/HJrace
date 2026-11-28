@@ -8,16 +8,18 @@ import type { PreparedRenderer } from "./webgpu-renderer";
  *     post-processing where that is cheap. WebGL reads EXT_disjoint_timer_query_webgl2 (Chrome and Edge on desktop;
  *     not iOS, and Firefox only behind a pref); WebGPU reads three's timestamp queries (the `timestamp-query` feature,
  *     src/lib/render/webgpu/gpu-timing.ts). Results come a few frames late and never block a frame.
- *     What a timer counts depends on the GPU and driver: on a tile-based GPU (Apple, phones) passes overlap, so their
- *     summed times run over the frame's (WebGPU on an M4 Max: 9-10 ms at 120 fps), and WebGL over Metal on a Mac
- *     times a query from submit to finish, frames of latency (30+ ms at 120 fps). Readers treat GPU ms above the
- *     frame interval as untrusted (adaptive-quality.ts GPU_TIME_TRUSTED_RATIO); on D3D / Vulkan it is the work.
+ *     What a timer counts depends on the GPU and driver. Measured on an M4 Max (Rwanda High, 120 Hz): WebGPU reads
+ *     9-10 ms a frame at 120 fps, and WebGL over Metal 30-40 ms; neither drops at 640x360, so they count more than
+ *     the pixels' work (likely passes the tile-based GPU overlaps, summed, and for WebGL waiting between submit and
+ *     finish; not confirmed). Readers treat GPU ms above the frame interval as untrusted (adaptive-quality.ts
+ *     GPU_TIME_TRUSTED_RATIO). Whether D3D / Vulkan read the work itself is untested.
  *   - pacing: `finished()`, the loading's wait for the GPU between pieces of work (a WebGL fence, gpu-pace.ts, or the
  *     WebGPU queue's own signal).
  *   - loss: one listener for a lost WebGL context or a lost WebGPU device.
  *
- * The timer runs only when asked for (`?perf=1`, or automatic quality on a desktop, which reads it to tell a GPU-bound
- * frame from a CPU-bound one); with none asked for, or none on the device, `timer` is null and nothing is wrapped.
+ * The timer runs only when asked for (`?perf=1`, or automatic quality on a WebGPU desktop, which reads it to tell a
+ * GPU-bound frame from a CPU-bound one; drive-session.ts decides); with none asked for, or none on the device, `timer`
+ * is null and nothing is wrapped.
  */
 
 export type GpuPass = "scene" | "shadows" | "post";
@@ -60,9 +62,11 @@ const MAX_PENDING_FRAMES = 8;
 
 /**
  * Sequential TIME_ELAPSED queries (only one may be open at a time): a new one starts whenever the pass changes. The
- * renderer's `render` and its shadow map's `render` are wrapped to say which pass is drawing: a Scene is the scene
- * (the reflection probe and the mirrors included), anything else is a full-screen pass of the post chain, and the
- * shadow map's own render (inside the scene's) is the shadows.
+ * renderer's `render` and its shadow map's `render` are wrapped to say which pass is drawing: a render through an
+ * orthographic camera (or of something that isn't a Scene) is a full-screen pass (the post chain's: the
+ * postprocessing library draws each pass as a one-quad Scene with an orthographic camera; the sky's lookup tables
+ * too), the shadow map's own render (inside the scene's) is the shadows, and every other render is the scene (the main
+ * view, the reflection probe, the mirrors).
  */
 class WebGLGpuTimer implements GpuTimer {
   readonly source = "timer query";
@@ -83,7 +87,10 @@ class WebGLGpuTimer implements GpuTimer {
     };
     const shadowRender = shadowMap.render;
     renderer.render = (scene, camera) => {
-      if (this.frame) this.mark((scene as { isScene?: boolean }).isScene ? "scene" : "post");
+      if (this.frame) {
+        const fullScreen = !(scene as { isScene?: boolean }).isScene || (camera as { isOrthographicCamera?: boolean }).isOrthographicCamera;
+        this.mark(fullScreen ? "post" : "scene");
+      }
       render.call(renderer, scene, camera);
     };
     shadowMap.render = (lights, scene, camera) => {
@@ -252,7 +259,7 @@ export interface GpuLayer {
    * Event named "devicelost".
    */
   onLost(listener: (event: Event) => void): void;
-  /** WebGL gave a context back (never on WebGPU: a lost device does not return) */
+  /** WebGL (or WebGPURenderer's WebGL2 backend) gave a context back; a lost WebGPU device does not return */
   onRestored(listener: () => void): void;
   /** Around each animation frame (no-ops without a timer) */
   beginFrame(): void;
@@ -292,15 +299,13 @@ export function createGpuLayer(renderer: THREE.WebGLRenderer, prepared: Prepared
       return `${canvas.width}x${canvas.height}`;
     },
     finished: (timeoutMs) => (prepared ? prepared.queueDone() : gpuFinished(gl!, timeoutMs)),
+    // The canvas events on every backend (WebGPURenderer's WebGL2 backend loses its context like WebGL does)
     onLost(listener) {
-      if (gl) {
-        canvas.addEventListener("webglcontextlost", listener);
-        removers.push(() => canvas.removeEventListener("webglcontextlost", listener));
-      }
+      canvas.addEventListener("webglcontextlost", listener);
+      removers.push(() => canvas.removeEventListener("webglcontextlost", listener));
       prepared?.onDeviceLost(() => listener(new Event("devicelost")));
     },
     onRestored(listener) {
-      if (!gl) return;
       canvas.addEventListener("webglcontextrestored", listener);
       removers.push(() => canvas.removeEventListener("webglcontextrestored", listener));
     },

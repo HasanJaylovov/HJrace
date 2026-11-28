@@ -1607,12 +1607,15 @@ export class DriveSession {
     };
     /**
      * The GPU layer (gpu-layer.ts): the loss events, the loading's waits for the GPU, and the GPU timer for `?perf=1`
-     * and for automatic quality on a desktop (it reads whether slow frames are the GPU's or the CPU's). Phones run no
-     * timer unless `?perf=1` asks: their step-down is as it was.
+     * and, on WebGPU, for automatic quality on a desktop (it reads whether slow frames are the GPU's or the CPU's).
+     * WebGL times only under `?perf=1`: its timer queries cost frames on a Mac (ANGLE over Metal: 115 fps, p90 9.3 ms
+     * without, 93 fps, p90 16.8 ms with, on Rwanda High), so its players' step-down is as it was. Phones run no timer
+     * unless `?perf=1` asks. `?gputimer=off` turns the timer off under `?perf=1` too, to measure its own cost.
      */
+    const timerOff = new URLSearchParams(window.location.search).get("gputimer") === "off";
     const gpuLayer = createGpuLayer(renderer, prepared, {
       gpuName,
-      timing: SessionPerfMonitor.requested() || (!mobileClassGpu() && settings.graphics.autoQuality),
+      timing: !timerOff && (SessionPerfMonitor.requested() || (Boolean(prepared) && !mobileClassGpu() && settings.graphics.autoQuality)),
     });
     // A WebGPU device that goes is a lost context too (no device comes back: the player reloads the circuit)
     gpuLayer.onLost(onContextLost);

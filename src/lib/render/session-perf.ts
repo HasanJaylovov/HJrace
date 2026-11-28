@@ -14,8 +14,8 @@ import { GPU_PASSES, type GpuFrameTime, type GpuLayer, type GpuPass } from "./gp
  * (gpu-layer.ts: WebGL timer queries on desktop Chrome / Edge, WebGPU timestamp queries), the GPU's own ms per drawn
  * frame (50th / 95th percentile) and its median split into the scene, the shadow maps and the post chain: GPU ms near
  * the frame time is a GPU-bound frame, GPU ms far under it with long frames is the CPU (or the system). A GPU figure
- * well over the frame interval is marked `*`: that timer counts waiting as well as work (overlapping passes on a
- * tile-based GPU, or WebGL over Metal timing submit to finish). Works on both renderers. Kept on
+ * well over the frame interval is marked `*`: that timer counts more than the GPU's work (seen on a Mac, likely
+ * overlapping passes or waiting between submit and finish). Works on both renderers. Kept on
  * `window.__lcPerfReport`.
  */
 
@@ -124,7 +124,7 @@ export function formatPerfReport(d: PerfReportData): string {
       ].join(" ")
     );
   }
-  if (d.rows.some(gpuOverFrame)) lines.push("* GPU ms over the frame time: this GPU timer counts waiting too, not only work");
+  if (d.rows.some(gpuOverFrame)) lines.push("* GPU ms over the frame time: this GPU timer counts more than the GPU's work");
   if (d.notes.length) {
     lines.push("", "events:");
     for (const n of d.notes) lines.push(`${clock(n.t)}  ${n.text}`);
