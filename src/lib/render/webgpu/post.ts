@@ -26,16 +26,8 @@ import {
 } from "three/tsl";
 import { bloom, type default as BloomNode } from "three/examples/jsm/tsl/display/BloomNode.js";
 import type { EffectComposer } from "postprocessing";
-import { mobileClassGpu } from "@/lib/vr/headset";
-import {
-  GRADE_CONTRAST,
-  GRADE_CONTRAST_NIGHT,
-  GRADE_SATURATION,
-  edgeGlowLevel,
-  hexColor,
-  type PostFx,
-  type PostFxView,
-} from "../golden-hour-environment";
+// Types only: the values come in through `opts.look`, so this chunk shares no module with the WebGL bundle at run time
+import type { PostFx, PostFxView, PostLook } from "../golden-hour-environment";
 import { finiteRgb } from "./sky";
 
 /*
@@ -91,13 +83,15 @@ export function createWebGPUPostFx(
   rendererIn: unknown,
   scene: THREE.Scene,
   camera: THREE.Camera,
-  opts?: { multisampling?: number }
+  opts: { look: PostLook; touch: boolean; multisampling?: number }
 ): WebGPUPostFx {
   const renderer = rendererIn as THREE.WebGPURenderer;
+  const { look, touch } = opts;
+  const { edgeGlowLevel, hexColor } = look;
   // Shared by every chain's graph: the sharpening and edge glow follow the settings, the contrast the night
   const sharpness = uniform(0);
-  const contrast = uniform(GRADE_CONTRAST);
-  const saturation = uniform(GRADE_SATURATION);
+  const contrast = uniform(look.contrast);
+  const saturation = uniform(look.saturation);
   const edgeGlow = uniform(0);
   const edgeColor = uniform(new THREE.Vector3(1, 42 / 255, 60 / 255));
   const bloomValues = {
@@ -108,7 +102,7 @@ export function createWebGPUPostFx(
   };
   let edgeGlowSinceMs: number | null = null;
   let edgeGlowSteady = false;
-  let quality = { samples: opts?.multisampling ?? 4, bloom: true };
+  let quality = { samples: opts.multisampling ?? 4, bloom: true };
   let hdrStage: HdrStage | null = null;
 
   /** FidelityFX RCAS on the HDR image, as RcasEffect (golden-hour-environment.ts): `raw` is the image before bloom */
@@ -323,7 +317,6 @@ export function createWebGPUPostFx(
     },
 
     setQuality(q: "low" | "medium" | "high", msaa = true, bloomOn = q === "high" && msaa): void {
-      const touch = mobileClassGpu();
       const next = { samples: !msaa || touch ? 0 : q === "high" ? 4 : q === "medium" ? 2 : 0, bloom: bloomOn && q === "high" };
       if (next.samples === quality.samples && next.bloom === quality.bloom) return;
       quality = next;
@@ -360,7 +353,7 @@ export function createWebGPUPostFx(
 
     setNightShare(share: number): void {
       const k = Math.min(1, Math.max(0, share));
-      contrast.value = GRADE_CONTRAST + (GRADE_CONTRAST_NIGHT - GRADE_CONTRAST) * k;
+      contrast.value = look.contrast + (look.contrastNight - look.contrast) * k;
     },
 
     dispose(): void {

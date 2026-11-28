@@ -49,6 +49,7 @@ import {
   createGoldenHourEnvironment,
   createPostFx,
   nightShareOf,
+  POST_LOOK,
 } from "@/lib/render/golden-hour-environment";
 import { createVenueNightLighting, type VenueNightLighting } from "@/lib/render/venue-night-lighting";
 import { applyCircuitNightLights, circuitNightSpec } from "@/lib/render/circuit-night-lights";
@@ -1629,7 +1630,7 @@ export class DriveSession {
     // HUD rate always agree (and phones never allocate a 4x MSAA renderbuffer at startup).
     const touchGraphics = mobileClassGpu();
     const postFx = webgpuKit
-      ? webgpuKit.createPostFx(renderer, scene, camera, { multisampling: touchGraphics ? 0 : undefined })
+      ? webgpuKit.createPostFx(renderer, scene, camera, { look: POST_LOOK, touch: touchGraphics, multisampling: touchGraphics ? 0 : undefined })
       : bare
       ? createBarePostFx(renderer, scene, camera)
       : createPostFx(renderer, scene, camera, {

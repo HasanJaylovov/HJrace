@@ -36,8 +36,8 @@ import {
   vec3,
   vec4,
 } from "three/tsl";
-import type { NodeSkyKit } from "../golden-hour-environment";
-import { NIGHT_SKY_HORIZON, NIGHT_SKY_ZENITH } from "../night-sky";
+// Types only: the shared values come in through createSky's `look`, so this chunk shares no module with WebGL's
+import type { NodeSkyKit, NodeSkyLook } from "../golden-hour-environment";
 
 /*
  * The classic sky on WebGPU: three's SkyMesh (the TSL twin of the Sky the WebGL path draws) copied here with the same
@@ -54,9 +54,9 @@ type V3 = THREE.Node<"vec3">;
 const v3 = (c: readonly number[]) => vec3(c[0], c[1], c[2]);
 
 /** The night sky's glow and stars added to `out` (night-sky.ts nightSkyGlsl, the same maths) */
-function addNightSky(out: V3, dir: V3, night: F, stars: F, pixelAngle: F): void {
+function addNightSky(look: NodeSkyLook, out: V3, dir: V3, night: F, stars: F, pixelAngle: F): void {
   const h = dir.y;
-  out.addAssign(mix(v3(NIGHT_SKY_HORIZON), v3(NIGHT_SKY_ZENITH), smoothstep(-0.04, 0.55, h)).mul(night));
+  out.addAssign(mix(v3(look.nightHorizon), v3(look.nightZenith), smoothstep(-0.04, 0.55, h)).mul(night));
   If(stars.greaterThan(0.002).and(h.greaterThan(0.03)), () => {
     const cell = floor(dir.mul(360.0)).toVar();
     const rnd = fract(
@@ -87,7 +87,8 @@ export interface ClassicSkyMesh extends THREE.Mesh {
   material: THREE.NodeMaterial & { uniforms: Record<string, { value: unknown }> };
 }
 
-function createClassicSky(sunDiscMax: number): ClassicSkyMesh {
+function createClassicSky(look: NodeSkyLook): ClassicSkyMesh {
+  const { sunDiscMax } = look;
   const material = new THREE.NodeMaterial();
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), material);
   const u = {
@@ -236,7 +237,7 @@ function createClassicSky(sunDiscMax: number): ClassicSkyMesh {
     // Our additions, as the GLSL patch: radiance scale, rain greying, the night sky
     const out = texColor.mul(u.skyRadianceScale).toVar();
     out.assign(mix(out, vec3(dot(out, vec3(0.2126, 0.7152, 0.0722))).mul(vec3(0.93, 0.96, 1.0)), u.rainVeil));
-    addNightSky(out as unknown as V3, direction as unknown as V3, u.nightSky as unknown as F, u.nightStars as unknown as F, length(fwidth(direction)));
+    addNightSky(look, out as unknown as V3, direction as unknown as V3, u.nightSky as unknown as F, u.nightStars as unknown as F, length(fwidth(direction)));
     // A non-finite texel would turn the baked environment NaN (the WebGL bake guards its cube copy the same way)
     return vec4(finiteRgb(out as unknown as V3), 1.0);
   })();
@@ -253,7 +254,7 @@ function createClassicSky(sunDiscMax: number): ClassicSkyMesh {
 
 /** The classic sky and the environment bake's GPU parts on WebGPU (golden-hour-environment.ts NodeSkyKit) */
 export const nodeSky: NodeSkyKit = {
-  createSky: (sunDiscMax) => createClassicSky(sunDiscMax) as unknown as ReturnType<NodeSkyKit["createSky"]>,
+  createSky: (look) => createClassicSky(look) as unknown as ReturnType<NodeSkyKit["createSky"]>,
   createPmrem: (renderer) => new THREE.PMREMGenerator(renderer as unknown as THREE.Renderer) as unknown as ReturnType<NodeSkyKit["createPmrem"]>,
   createCubeTarget: (size) =>
     new THREE.CubeRenderTarget(size, { type: THREE.HalfFloatType, generateMipmaps: false }) as unknown as ReturnType<NodeSkyKit["createCubeTarget"]>,

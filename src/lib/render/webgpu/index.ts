@@ -4,7 +4,7 @@
  * its node patches (node-patches.ts) or adds what the session builds on WebGPU to the kit below.
  */
 import type * as THREE from "three";
-import type { NodeSkyKit } from "../golden-hour-environment";
+import type { NodeSkyKit, PostLook } from "../golden-hour-environment";
 import { createWebGPUPostFx, type WebGPUPostFx } from "./post";
 import { nodeSky } from "./sky";
 
@@ -13,7 +13,12 @@ export type { HdrStage, WebGPUPostFx } from "./post";
 export interface WebGPUKit {
   readonly ready: true;
   /** The post-processing chain (createPostFx's twin): MSAA, bloom, RCAS, AgX, the display grade, three screens */
-  createPostFx(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, opts?: { multisampling?: number }): WebGPUPostFx;
+  createPostFx(
+    renderer: THREE.WebGLRenderer,
+    scene: THREE.Scene,
+    camera: THREE.Camera,
+    opts: { look: PostLook; touch: boolean; multisampling?: number }
+  ): WebGPUPostFx;
   /** The classic sky and its environment bake (createGoldenHourEnvironment's `nodeSky`) */
   readonly nodeSky: NodeSkyKit;
 }

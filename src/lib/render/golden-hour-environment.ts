@@ -18,7 +18,7 @@ import {
 import { patchShader } from "./shader-patch";
 import { guardBloomInput, guardPmremSource } from "./finite-guard";
 import { PhysicalSky } from "./physical-sky";
-import { nightShareOfElevation, nightSkyGlsl, starShare } from "./night-sky";
+import { NIGHT_SKY_HORIZON, NIGHT_SKY_ZENITH, nightShareOfElevation, nightSkyGlsl, starShare } from "./night-sky";
 import { mobileClassGpu } from "@/lib/vr/headset";
 import { pixelRatioCap, type RenderPlan } from "./adaptive-quality";
 import { isWebGPURenderer } from "./webgpu-renderer";
@@ -90,7 +90,7 @@ const SHADOW_DISTANCE_M = 250;
 
 const SKY_SCALE = 4500;
 /** Linear radiance cap for the visible sun disc (bloom threshold is 1.1) */
-export const SUN_DISC_MAX_RADIANCE = 30;
+const SUN_DISC_MAX_RADIANCE = 30;
 /** Brings the Sky shader's radiance to this scene's exposure (applies to the PMREM bake too) */
 const SKY_RADIANCE_SCALE = 0.15;
 const ENV_SIZE = 256;
@@ -110,10 +110,10 @@ const GROUND_ALBEDO = 0x3a3833;
 const GROUND_SKY_LIGHT = 0.6;
 const EXPOSURE = 1.15;
 /** Display-referred grade after AgX (DisplayGradeEffect): contrast and saturation gain */
-export const GRADE_CONTRAST = 0.12;
+const GRADE_CONTRAST = 0.12;
 /** Reduced display contrast at full night so dark road edges and distant kerbs do not crush to pure #000000 */
-export const GRADE_CONTRAST_NIGHT = 0.03;
-export const GRADE_SATURATION = 0.18;
+const GRADE_CONTRAST_NIGHT = 0.03;
+const GRADE_SATURATION = 0.18;
 const SKY_TURBIDITY = 2.8;
 const SKY_RAYLEIGH = 1.8;
 /** Minimum time between environment re-bakes (s) */
@@ -557,10 +557,18 @@ interface GroundLight {
  * sky as a node material with the same uniforms (`material.uniforms`), and three/webgpu's PMREM generator and cube target
  */
 export interface NodeSkyKit {
-  createSky(sunDiscMax: number): Sky;
+  createSky(look: NodeSkyLook): Sky;
   createPmrem(renderer: THREE.WebGLRenderer): THREE.PMREMGenerator;
   createCubeTarget(size: number): THREE.WebGLCubeRenderTarget;
 }
+
+/** What the WebGPU sky shares with the GLSL patch, handed over so the WebGPU chunk imports nothing from here */
+export interface NodeSkyLook {
+  sunDiscMax: number;
+  nightHorizon: readonly number[];
+  nightZenith: readonly number[];
+}
+const NODE_SKY_LOOK: NodeSkyLook = { sunDiscMax: SUN_DISC_MAX_RADIANCE, nightHorizon: NIGHT_SKY_HORIZON, nightZenith: NIGHT_SKY_ZENITH };
 
 class SkyBaker {
   private readonly scene = new THREE.Scene();
@@ -580,7 +588,7 @@ class SkyBaker {
   private physicalSky: THREE.Object3D | null = null;
 
   constructor(private readonly renderer: THREE.WebGLRenderer, nodeSky?: NodeSkyKit) {
-    this.sky = nodeSky?.createSky(SUN_DISC_MAX_RADIANCE) ?? new Sky();
+    this.sky = nodeSky?.createSky(NODE_SKY_LOOK) ?? new Sky();
     this.cubeTarget = nodeSky?.createCubeTarget(ENV_SIZE) ?? new THREE.WebGLCubeRenderTarget(ENV_SIZE, { type: THREE.HalfFloatType, generateMipmaps: false });
     this.cubeCamera = new THREE.CubeCamera(0.1, 1000, this.cubeTarget);
     this.sky.scale.setScalar(1000);
@@ -685,7 +693,7 @@ export function createGoldenHourEnvironment(
   const scratch = new THREE.Vector3();
 
   // --- Sky (visible dome) ---------------------------------------------------
-  const sky = nodeSky?.createSky(SUN_DISC_MAX_RADIANCE) ?? new Sky();
+  const sky = nodeSky?.createSky(NODE_SKY_LOOK) ?? new Sky();
   sky.scale.setScalar(SKY_SCALE);
   sky.frustumCulled = false;
   // Drawn after opaque geometry so early-Z rejects sky pixels hidden by the car/track.
@@ -1072,20 +1080,33 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
 
 /** The page's breathing: 55 % to full and back over 1.8 s, eased at each end like CSS's ease-in-out */
 const EDGE_GLOW_PERIOD_MS = 1800;
-export const edgeGlowLevel = (sinceMs: number): number => {
+const edgeGlowLevel = (sinceMs: number): number => {
   const p = (sinceMs % EDGE_GLOW_PERIOD_MS) / EDGE_GLOW_PERIOD_MS;
   const u = p < 0.5 ? p * 2 : 2 - p * 2;
   return 0.55 + 0.45 * u * u * (3 - 2 * u);
 };
 
 /** A CSS hex colour (#rgb or #rrggbb) as display components 0..1, else null */
-export const hexColor = (css: string): THREE.Vector3 | null => {
+const hexColor = (css: string): THREE.Vector3 | null => {
   const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(css.trim());
   if (!m) return null;
   const hex = m[1].length === 3 ? [...m[1]].map((d) => d + d).join("") : m[1];
   const n = parseInt(hex, 16);
   return new THREE.Vector3(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255);
 };
+
+/**
+ * The display grade's values and the edge glow's helpers, for the WebGPU chain (webgpu/post.ts): handed over by the
+ * session, so the WebGPU chunk imports nothing from this module at run time
+ */
+export const POST_LOOK = {
+  contrast: GRADE_CONTRAST,
+  contrastNight: GRADE_CONTRAST_NIGHT,
+  saturation: GRADE_SATURATION,
+  edgeGlowLevel,
+  hexColor,
+} as const;
+export type PostLook = typeof POST_LOOK;
 
 /** The physical sky's clouds and haze, as one chain draws them (setClouds) */
 export interface PostFxSky {
