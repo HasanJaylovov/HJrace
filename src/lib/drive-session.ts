@@ -135,6 +135,7 @@ import { PuddleWakes } from "@/lib/render/wet-wakes";
 import { TrackStateMap } from "@/lib/render/track-state-map";
 import { setSurfaceDetailQuality, surfaceQuality } from "@/lib/render/surface-detail";
 import { setTracksideWetness } from "@/lib/render/trackside-wet";
+import { createGradeLut } from "@/lib/render/grade-lut";
 import { resetCarSurface, setCarSurfaceRain, updateCarSurface } from "@/lib/render/car-surface";
 import { circuitWaterCount, resetCircuitWater, setCircuitWater } from "@/lib/render/circuit-water";
 import {
@@ -1752,6 +1753,8 @@ export class DriveSession {
       : createPostFx(renderer, scene, camera, {
           multisampling: touchGraphics ? 0 : undefined,
         });
+    // The colour grade's look for the weather, the time and the circuit (grade-lut.ts), baked as they change
+    const gradeLut = createGradeLut();
     // Rain on the windscreen (closed cars) or the visor (open cars) in the onboard views, drawn on the frame's own glass
     const windscreenWater = new WindscreenWaterPass(scene, effectsGpu?.windscreen);
     postFx.addScenePass(windscreenWater);
@@ -5582,6 +5585,10 @@ export class DriveSession {
         const nightShare = nightShareOf(skyConditions.elevationDeg);
         venueNight?.setNight(nightShare);
         postFx.setNightShare(nightShare);
+        // The weather's, the time's and the circuit's colour grade (a clear day at most circuits: today's look)
+        if (gradeLut.update({ night: nightShare, elevationDeg: skyConditions.elevationDeg, cloud: wx.cloudCover, rain: wx.rainIntensity, trackId })) {
+          postFx.setGradeLut(gradeLut.texture, gradeLut.mix);
+        }
         setAsphaltWetness(wetnessFromWater(wx.waterMm), wetnessFromWater(wx.lineWaterMm), wx.rainIntensity);
         setTracksideWetness(wetnessFromWater(wx.waterMm));
         setCarSurfaceRain(wx.rainIntensity);
@@ -6019,6 +6026,7 @@ export class DriveSession {
       headlightCones.dispose();
       unsubscribeCarSkins();
       postFx.dispose();
+      gradeLut.dispose();
       // The wet road's probe uniform is shared module state: it must not hand this renderer's map to the next session
       setWetRoadProbe(null, scene.position, 0);
       reflectionProbe.dispose();

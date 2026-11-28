@@ -22,6 +22,7 @@ import {
   step,
   log2,
   texture,
+  texture3D,
   clamp,
   convertToTexture,
   dot,
@@ -256,6 +257,10 @@ export function createWebGPUPostFx(
   const saturation = uniform(look.saturation);
   const edgeGlow = uniform(0);
   const edgeColor = uniform(new THREE.Vector3(1, 42 / 255, 60 / 255));
+  // The weather's and the circuit's look (grade-lut.ts), shared by every chain's grade: the texture is swapped in place
+  const lutSpec = look.gradeLut;
+  const gradeLutTex = texture3D(lutSpec.idle() as unknown as THREE.Data3DTexture);
+  const gradeLutMix = uniform(0);
   const bloomValues = {
     strength: uniform(BLOOM.strength),
     radius: uniform(BLOOM.radius),
@@ -418,6 +423,12 @@ export function createWebGPUPostFx(
       const c = pow(clamp(color.rgb, 0.0, 1.0), vec3(1.0 / 2.2)).toVar();
       c.assign(c.sub(0.5).mul(contrast.add(1.0)).add(0.5));
       c.assign(mix(vec3(dot(c, LUMA)), c, saturation.add(1.0)));
+      If(gradeLutMix.greaterThan(0.0), () => {
+        // The LUT holds the change, scaled up, about 128/255 (grade-lut.ts); one lookup, at a fixed level
+        const at = clamp(c, 0.0, 1.0).mul((lutSpec.size - 1) / lutSpec.size).add(0.5 / lutSpec.size);
+        const lutRgb = gradeLutTex.sample(at).level(float(0)).rgb;
+        c.addAssign(lutRgb.sub(lutSpec.zero).mul(gradeLutMix.div(lutSpec.deltaScale)));
+      });
       const r = length(uv().sub(0.5).mul(2.0)).mul(0.70710678);
       c.assign(mix(clamp(c, 0.0, 1.0), edgeColor, clamp(r.sub(0.62).div(0.38), 0.0, 1.0).mul(0.32).mul(edgeGlow)));
       return vec4(pow(clamp(c, 0.0, 1.0), vec3(2.2)), 1.0);
@@ -890,6 +901,11 @@ export function createWebGPUPostFx(
       edgeGlow.value = 1;
       edgeGlowSinceMs = performance.now();
       edgeGlowSteady = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    },
+
+    setGradeLut(lut: THREE.Data3DTexture, mixNow: number): void {
+      if (gradeLutTex.value !== lut) gradeLutTex.value = lut as unknown as THREE.Texture;
+      gradeLutMix.value = Number.isFinite(mixNow) ? Math.min(1, Math.max(0, mixNow)) : 0;
     },
 
     setNightShare(share: number): void {

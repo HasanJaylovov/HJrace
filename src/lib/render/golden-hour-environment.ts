@@ -27,6 +27,7 @@ import { NIGHT_SKY_HORIZON, NIGHT_SKY_ZENITH, nightShareOfElevation, nightSkyGls
 import { mobileClassGpu } from "@/lib/vr/headset";
 import { pixelRatioCap, type RenderPlan } from "./adaptive-quality";
 import { isWebGPURenderer } from "./webgpu-renderer";
+import { GRADE_LUT_DELTA_SCALE, GRADE_LUT_SIZE, GRADE_LUT_ZERO, idleGradeLut } from "./grade-lut";
 import type { AerialPerspectiveEffect } from "@takram/three-atmosphere";
 import type { CloudsEffect } from "@takram/three-clouds";
 
@@ -282,6 +283,11 @@ export interface PostFx {
    * shadow-preserving contrast so dark asphalt/kerbs are not crushed to pure black).
    */
   setNightShare(share: number): void;
+  /**
+   * The colour grade's LUT (grade-lut.ts: the weather's, the time's and the circuit's look), read in the display grade
+   * after the contrast and saturation; mix 0 skips the lookup (today's look)
+   */
+  setGradeLut(texture: THREE.Data3DTexture, mix: number): void;
   dispose(): void;
 }
 
@@ -1178,7 +1184,7 @@ vec3 lcAaExpand(const in vec3 m) { return m / max(1.0 - lcAaY(m), 1e-3); }
  * layer over the canvas, animated every frame, gave the browser the whole screen to composite again each frame.
  */
 class DisplayGradeEffect extends Effect {
-  constructor(contrast: number, saturation: number) {
+  constructor(contrast: number, saturation: number, lut: { texture: THREE.Data3DTexture; mix: number }) {
     super(
       "DisplayGradeEffect",
       /* glsl */ `
@@ -1186,12 +1192,19 @@ uniform float uContrast;
 uniform float uSaturation;
 uniform float uEdgeGlow;
 uniform vec3 uEdgeColor;
+uniform highp sampler3D uGradeLut;
+uniform float uGradeLutMix;
 void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
   // grade in a perceptual (gamma 2.2) space so the contrast pivots on mid-grey as seen, then back to linear
   vec3 c = pow(clamp(inputColor.rgb, 0.0, 1.0), vec3(1.0 / 2.2));
   c = (c - 0.5) * (1.0 + uContrast) + 0.5;
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
   c = mix(vec3(l), c, 1.0 + uSaturation);
+  if (uGradeLutMix > 0.0) {
+    // the weather's and the circuit's look (grade-lut.ts): the LUT holds the change, scaled up, about 128/255
+    vec3 at = clamp(c, 0.0, 1.0) * ${((GRADE_LUT_SIZE - 1) / GRADE_LUT_SIZE).toFixed(8)} + ${(0.5 / GRADE_LUT_SIZE).toFixed(8)};
+    c += (texture(uGradeLut, at).rgb - ${GRADE_LUT_ZERO.toFixed(8)}) * (uGradeLutMix / ${GRADE_LUT_DELTA_SCALE.toFixed(1)});
+  }
   if (uEdgeGlow > 0.0) {
     // blended in the same display space the page's layer was composited in
     float r = length((uv - 0.5) * 2.0) * 0.70710678;
@@ -1206,6 +1219,8 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
           ["uSaturation", new THREE.Uniform(saturation)],
           ["uEdgeGlow", new THREE.Uniform(0)],
           ["uEdgeColor", new THREE.Uniform(new THREE.Vector3(1, 42 / 255, 60 / 255))],
+          ["uGradeLut", new THREE.Uniform<THREE.Data3DTexture | null>(lut.texture)],
+          ["uGradeLutMix", new THREE.Uniform(lut.mix)],
         ]),
       }
     );
@@ -1219,6 +1234,12 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
 
   setContrast(contrast: number): void {
     (this.uniforms.get("uContrast") as THREE.Uniform<number>).value = contrast;
+  }
+
+  /** The weather's and the circuit's look (grade-lut.ts); mix 0 skips it */
+  setGradeLut(texture: THREE.Data3DTexture, mix: number): void {
+    (this.uniforms.get("uGradeLut") as THREE.Uniform<THREE.Data3DTexture>).value = texture;
+    (this.uniforms.get("uGradeLutMix") as THREE.Uniform<number>).value = mix;
   }
 }
 
@@ -1279,6 +1300,8 @@ export const POST_LOOK = {
   hexColor,
   postSamples,
   postAntiAlias,
+  /** The colour grade's LUT encoding (grade-lut.ts) and the LUT of no change bound until the session's arrives */
+  gradeLut: { size: GRADE_LUT_SIZE, zero: GRADE_LUT_ZERO, deltaScale: GRADE_LUT_DELTA_SCALE, idle: idleGradeLut },
 } as const;
 export type PostLook = typeof POST_LOOK;
 
@@ -1354,6 +1377,8 @@ export function createPostFx(
   // Shared by every chain: the sharpening and edge glow follow the settings, the contrast the night
   let sharpnessNow = 0;
   let contrastNow = GRADE_CONTRAST;
+  // The grade's LUT until the session hands its own over: no change, skipped
+  let gradeLutNow: { texture: THREE.Data3DTexture; mix: number } = { texture: idleGradeLut(), mix: 0 };
   let edgeGlowColor: THREE.Vector3 | null = null;
   // When the edge glow came on (null: off), and whether it holds still for reduced motion
   let edgeGlowSinceMs: number | null = null;
@@ -1378,7 +1403,7 @@ export function createPostFx(
   const toneMapAndGrade = (chain: Pick<Chain, "rcas" | "grades">) => {
     const rcas = new RcasEffect(sharpnessNow);
     chain.rcas.push(rcas);
-    const grade = new DisplayGradeEffect(contrastNow, GRADE_SATURATION);
+    const grade = new DisplayGradeEffect(contrastNow, GRADE_SATURATION, gradeLutNow);
     if (edgeGlowSinceMs !== null) {
       grade.setEdgeGlow(edgeGlowSteady ? 1 : edgeGlowLevel(performance.now() - edgeGlowSinceMs), edgeGlowColor ?? undefined);
     }
@@ -1710,6 +1735,12 @@ export function createPostFx(
       for (const chain of chains()) for (const grade of chain.grades) grade.setEdgeGlow(1, rgb ?? undefined);
       edgeGlowSinceMs = performance.now();
       edgeGlowSteady = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    },
+
+    setGradeLut(texture: THREE.Data3DTexture, mix: number): void {
+      if (texture === gradeLutNow.texture && mix === gradeLutNow.mix) return;
+      gradeLutNow = { texture, mix };
+      for (const chain of chains()) for (const grade of chain.grades) grade.setGradeLut(texture, mix);
     },
 
     setNightShare(share: number): void {
