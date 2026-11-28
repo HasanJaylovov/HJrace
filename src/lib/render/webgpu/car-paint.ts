@@ -381,7 +381,11 @@ registerNodePatch("ported-livery", (material, ...args) => {
   surfaces.set(material, { shared, frame });
   const u = (name: string, init: unknown, type: string) => own(`${v.prefix}${name}`, init, type);
   hookStep(material, "setupDiffuseColor", {
-    after: (self) => {
+    after: (self, _result, builder) => {
+      // The AI field's instanced pool (ported-procedural-livery.ts portedPoolMaterial): tile and switches per instance
+      const g = (builder as unknown as { geometry?: THREE.BufferGeometry }).geometry;
+      const pv = isPooled(builder) && g?.getAttribute("aLcLivTile") ? poolVaryings(builder) : null;
+      const tile = pv?.tile ?? undefined;
       const s = p.atlasSize;
       const pad = p.padPx / s;
       const w = p.weights;
@@ -396,7 +400,7 @@ registerNodePatch("ported-livery", (material, ...args) => {
       // 1) Top
       const uvTop = vec2(lp.z.sub(min.z).div(span.z), maxB.x.sub(lp.x).div(span.x)) as unknown as V2;
       const [tO, tS] = rect(p.panels.top, s);
-      const colTop = atlas(`${v.prefix}Atlas`, atlasClamp(uvTop, tO, tS, pad));
+      const colTop = atlas(`${v.prefix}Atlas`, atlasClamp(uvTop, tO, tS, pad), tile);
       // 2) Left (+X) or right (-X)
       const sideV = maxB.y.sub(lp.y).div(span.y).toVar();
       const isLeft = ln.x.greaterThanEqual(0.0);
@@ -405,7 +409,8 @@ registerNodePatch("ported-livery", (material, ...args) => {
       const sideU = select(isLeft, maxB.z.sub(lp.z).div(span.z), lp.z.sub(min.z).div(span.z));
       const colSide = atlas(
         `${v.prefix}Atlas`,
-        atlasClamp(vec2(sideU, sideV) as unknown as V2, select(isLeft, lO, rO) as unknown as V2, select(isLeft, lS, rS) as unknown as V2, pad)
+        atlasClamp(vec2(sideU, sideV) as unknown as V2, select(isLeft, lO, rO) as unknown as V2, select(isLeft, lS, rS) as unknown as V2, pad),
+        tile
       );
       // 3) Rear (-Z) or front (+Z)
       const rear = ln.z.lessThan(0.0);
@@ -414,7 +419,8 @@ registerNodePatch("ported-livery", (material, ...args) => {
       const endU = select(rear, maxB.x.sub(lp.x).div(span.x), lp.x.sub(min.x).div(span.x));
       const colEnd = atlas(
         `${v.prefix}Atlas`,
-        atlasClamp(vec2(endU, sideV) as unknown as V2, select(rear, reO, frO) as unknown as V2, select(rear, reS, frS) as unknown as V2, pad)
+        atlasClamp(vec2(endU, sideV) as unknown as V2, select(rear, reO, frO) as unknown as V2, select(rear, reS, frS) as unknown as V2, pad),
+        tile
       );
       const wx0 = pow(abs(ln.x), w.xPower);
       const wy0 = pow(max(ln.y, 0.0).add(max(ln.y.negate(), 0.0).mul(w.yNegScale)), w.yPower);
@@ -439,8 +445,9 @@ registerNodePatch("ported-livery", (material, ...args) => {
       const splitterMaxY = u("SplitterMaxY", 0, "float") as unknown as F;
       const splitter = splitterMaxY.greaterThan(0.0).and(lp.y.lessThan(splitterMaxY)).and(lp.z.greaterThan(u("SplitterMinZ", 0, "float") as unknown as F));
       const livCol = select(splitter, vec3(0.011, 0.012, 0.015), livCol0) as unknown as V3;
-      const enabled = u("Enabled", 0, "float") as unknown as F;
-      const strength = u("CarbonStrength", 0, "float") as unknown as F;
+      // A zero tile: no livery on (its base colours); the carbon is the low half of the packed specular and carbon
+      const enabled = (pv && tile ? select(tile.z.notEqual(0.0), float(1.0), float(0.0)) : u("Enabled", 0, "float")) as unknown as F;
+      const strength = (pv && tile ? unpackPair(pv.lamp.w).y : u("CarbonStrength", 0, "float")) as unknown as F;
       finishLivery(self, enabled, livCol, lp, nrmRaw, { from: p.carbon.smoothFrom, to: p.carbon.smoothTo }, strength);
     },
   });

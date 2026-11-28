@@ -10,6 +10,7 @@ import { installTyreDeformation, type TyreDeformationHandle } from "@/lib/render
 import type { GtTyreBrand } from "@/lib/render/gt-tyre-sidewall";
 import { cleanPortedCarMaterial, sharpenCarMaps } from "@/lib/render/ported-car-materials";
 import { installBrakeGlow, type BrakeGlow } from "@/lib/render/brake-glow";
+import { markPerCarCopy } from "@/lib/render/car-pool-source";
 import {
   relativeMatrix,
   updateCorners,
@@ -763,6 +764,7 @@ export function createPortedCarRig(options: PortedCarOptions): SimCarRig {
       const replacedSlots = new Set<SkinSlot>();
       const cloneForProcedural = (src: THREE.MeshStandardMaterial, frameMatrix: THREE.Matrix4): THREE.MeshStandardMaterial => {
         const copy = src.clone();
+        markPerCarCopy(copy, src, "paint");
         procSurfaces.push({ material: copy, frameMatrix });
         const slot = slotByMat.get(src);
         if (slot) {

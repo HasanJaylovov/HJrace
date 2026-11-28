@@ -6,7 +6,7 @@ import { prepareLampMaterial } from "./car-lamp-light";
 import { applyNodePatch } from "./node-patches";
 import { patchShader, type ShaderPatch } from "./shader-patch";
 import { tyrePoolMaterial } from "./tyre-deformation";
-import { f1LiveryFrameKey, f1LiveryOf, f1LiveryPoolMaterial } from "./f1-livery-painter";
+import { poolLiveryFrameKey, poolLiveryOf } from "./pool-livery";
 import { LiverySheet } from "./livery-sheet";
 
 /*
@@ -352,7 +352,7 @@ function patchPoolFinish(m: THREE.Material): void {
   };
   const prevKey = m.customProgramCacheKey.bind(m);
   m.customProgramCacheKey = () => `${prevKey()}|lcpool-finish`;
-  // WebGPU: the finish's node patch is applied with the livery (f1LiveryPoolMaterial), before the dirt's and carbon's
+  // WebGPU: the finish's node patch is applied with the livery (pool-livery.ts make), before the dirt's and carbon's
 }
 
 /** The pool's shared copy of a car's own copy: emissive (white x 1, scaled per instance) or base colour (white) */
@@ -400,13 +400,13 @@ export class OpponentCarPool {
 
   /** A painted part's tile in the sheet and its livery's switch and carbon, into `out` at `at` */
   private writeLivery(own: THREE.Material, out: Float32Array, at: number): void {
-    const lv = f1LiveryOf(own);
-    const on = lv !== null && lv.enabled > 0.5;
-    const tile = on && this.sheet ? this.sheet.tileOf(lv!.atlas) : null;
+    const lv = poolLiveryOf(own);
+    const on = lv !== undefined && lv.enabled.value > 0.5;
+    const tile = on && this.sheet ? this.sheet.tileOf(lv!.atlas.value) : null;
     if (tile) tile.toArray(out, at);
     else out.fill(0, at, at + 4);
     const p = own as THREE.MeshPhysicalMaterial;
-    out[at + 4] = packPair(p.specularIntensity ?? 1, tile ? lv!.carbon : 0);
+    out[at + 4] = packPair(p.specularIntensity ?? 1, tile ? lv!.carbon.value : 0);
     out[at + 5] = packPair(p.roughness, p.metalness);
     out[at + 6] = packPair(p.clearcoat ?? 0, p.clearcoatRoughness ?? 0);
     out[at + 7] = 0;
@@ -643,10 +643,10 @@ export class OpponentCarPool {
    * none on), else the car's own material (its own draw)
    */
   private paintFor(own: THREE.Material, source: THREE.Material): { material: THREE.Material; vary: Vary } {
-    const lv = f1LiveryOf(own);
+    const lv = poolLiveryOf(own);
     if (!lv) return OWN(own);
-    const on = lv.enabled > 0.5;
-    const atlas = lv.atlas;
+    const on = lv.enabled.value > 0.5;
+    const atlas = lv.atlas.value;
     if (on) {
       this.sheet ??= new LiverySheet(this.sheetTile);
       this.sheetU.value = this.sheet.texture;
@@ -657,14 +657,12 @@ export class OpponentCarPool {
     const coat = (p.clearcoat ?? 0) > 0;
     const last = this.lastPaint.get(own);
     if (last && last.coat === coat) return last.answer;
-    const frame = f1LiveryFrameKey(own);
+    const frame = poolLiveryFrameKey(own);
     if (frame === null) return OWN(own);
     const key = `${source.id}|paint|${frame}|${coat ? 1 : 0}`;
     let m = this.shared.get(key);
     if (!m) {
-      const made = f1LiveryPoolMaterial(own, this.sheetU);
-      if (!made) return { material: own, vary: null };
-      m = made;
+      m = lv.make(this.sheetU);
       prepareCarSurfaceMaterial(m);
       patchPoolFinish(m);
       this.prepared.add(m);
