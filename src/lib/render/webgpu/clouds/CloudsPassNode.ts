@@ -288,6 +288,12 @@ export function assertWebGPUSupported(renderer: unknown): void {
  * The renderer, scene, camera and atmosphere remain caller-owned
  */
 export class CloudsPassNode extends Node {
+  /**
+   * LibreCorsa: a function of the resolved cloud sample (premultiplied rgba) the composite blends instead of the
+   * sample itself; read when a composite builds
+   */
+  compositeFilter: ((clouds: Node<'vec4'>) => Node<'vec4'>) | null = null
+
   static get type(): string {
     return 'CloudsPassNode'
   }

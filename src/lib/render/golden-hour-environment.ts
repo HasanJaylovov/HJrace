@@ -18,6 +18,8 @@ import {
 import { patchShader } from "./shader-patch";
 import { guardBloomInput, guardPmremSource } from "./finite-guard";
 import { PhysicalSky } from "./physical-sky";
+import type { PhysicalSkyConditions, SkyQuality } from "./physical-sky-look";
+import type { HdrStage } from "./webgpu/post";
 import { NIGHT_SKY_HORIZON, NIGHT_SKY_ZENITH, nightShareOfElevation, nightSkyGlsl, starShare } from "./night-sky";
 import { mobileClassGpu } from "@/lib/vr/headset";
 import { pixelRatioCap, type RenderPlan } from "./adaptive-quality";
@@ -182,7 +184,7 @@ export interface GoldenHourEnvironment {
    * The physically based sky and its volumetric clouds, shown on Medium and High. Created the first time either is
    * picked, so a Low session never builds it; null until then, and always with `?sky=classic`.
    */
-  readonly physicalSky: PhysicalSky | null;
+  readonly physicalSky: PhysicalSky | NodePhysicalSky | null;
   /** The visible sky's sun-disc switch (`showSunDisc`), which the car reflection probe zeroes while it films */
   probeSky: { material: { uniforms: Record<string, { value: unknown }> } };
   /** Graphics preset: the physical sky on Medium and High, the classic sky on Low */
@@ -242,7 +244,7 @@ export interface PostFx {
    * Puts the physical sky's clouds (and High desktop aerial perspective) into the chain, once; later calls are no-ops.
    * `createView` gives each side screen its own clouds.
    */
-  setClouds(sky: PostFxSky & { createView?: (camera: THREE.Camera) => PostFxSkyView }): void;
+  setClouds(sky: (PostFxSky & { createView?: (camera: THREE.Camera) => PostFxSkyView }) | NodePhysicalSky): void;
   /**
    * Zero-pass FidelityFX RCAS sharpening strength (0 = off / skipped, up to 1). Automatically enabled when rendering
    * below native devicePixelRatio (Low on HiDPI, Medium on 2x/3x phones, or adaptive step-down).
@@ -568,6 +570,34 @@ export interface NodeSkyLook {
   nightHorizon: readonly number[];
   nightZenith: readonly number[];
 }
+/** What the environment drives on either renderer's physical sky: PhysicalSky on WebGL, NodePhysicalSky on WebGPU */
+export interface PhysicalSkyBase {
+  /** The visible sky (its `showSunDisc` uniform is the probe's switch) and the bake's, sun-less */
+  readonly mesh: THREE.Object3D & { material: { uniforms: Record<string, { value: unknown }> } };
+  readonly bakeMesh: THREE.Object3D;
+  /** Its lookup tables are ready */
+  readonly ready: boolean;
+  /** Its lookup tables are ready and the preset is not Low */
+  readonly showing: boolean;
+  readonly cloudsActive: boolean;
+  readonly aerialActive: boolean;
+  /** The cloud types on show now, lowest first */
+  readonly cloudTypes: string[];
+  setSeed(seed: number): void;
+  setConditions(c: PhysicalSkyConditions): void;
+  setQuality(quality: SkyQuality, aerialAllowed?: boolean): void;
+  dispose(): void;
+}
+
+/** The physical sky on WebGPU (webgpu/physical-sky.ts, from the session's WebGPU kit) */
+export interface NodePhysicalSky extends PhysicalSkyBase {
+  readonly isNodePhysicalSky: true;
+  /** The post chain's stage for its clouds and haze now (null: neither shows); a new one whenever that changes */
+  readonly hdrStage: HdrStage | null;
+  /** Advances the clouds' clock, once per frame before it renders */
+  tick(dtSeconds: number): void;
+}
+
 const NODE_SKY_LOOK: NodeSkyLook = { sunDiscMax: SUN_DISC_MAX_RADIANCE, nightHorizon: NIGHT_SKY_HORIZON, nightZenith: NIGHT_SKY_ZENITH };
 
 class SkyBaker {
@@ -682,10 +712,17 @@ export function createGoldenHourEnvironment(
    * the lights, fog and cascaded sun shadows as usual. Runs on WebGPURenderer, whose node materials can't take the
    * dome's shader or the WebGL PMREM bake
    */
-  options: { physicalSky?: boolean; deferPhysicalSky?: boolean; bare?: boolean; nodeSky?: NodeSkyKit } = {}
+  options: {
+    physicalSky?: boolean;
+    deferPhysicalSky?: boolean;
+    bare?: boolean;
+    nodeSky?: NodeSkyKit;
+    /** Builds the physical sky on WebGPU (null: it can't run on this renderer, the classic sky stays) */
+    nodePhysicalSky?: (renderer: THREE.WebGLRenderer, onReady: () => void, look: NodeSkyLook) => NodePhysicalSky | null;
+  } = {}
 ): GoldenHourEnvironment {
   const bare = options.bare === true;
-  /** `nodeSky`: the classic sky and its environment bake on WebGPU (the physical sky stays WebGL-only for now) */
+  /** `nodeSky`: the classic sky and its environment bake on WebGPU; `nodePhysicalSky` its physical sky */
   const nodeSky = bare ? undefined : options.nodeSky;
   const sunDirection = sunDirectionUnit();
 
@@ -703,7 +740,9 @@ export function createGoldenHourEnvironment(
 
   // The physical sky (Medium / High) is built the first time it is needed and takes over from the classic sky once its
   // lookup tables are computed (a fraction of a second); until then, on Low and if that fails, the classic sky shows
-  let physicalSky: PhysicalSky | null = null;
+  let physicalSky: PhysicalSky | NodePhysicalSky | null = null;
+  /** The renderer can't run the physical sky (WebGPU's on three's WebGL2 backend): the classic sky stays */
+  let physicalSkyUnavailable = false;
 
   // --- Environment map (PMREM, re-baked only when the sky changes visibly) ---
   const baker = bare ? null : new SkyBaker(renderer, nodeSky);
@@ -794,8 +833,12 @@ export function createGoldenHourEnvironment(
     if (disposed) return;
     qualityNow = quality;
     aerialAllowedNow = aerialAllowed;
-    if (!physicalSky && options.physicalSky && !physicalSkyHeld && quality !== "low") {
-      physicalSky = new PhysicalSky(renderer, applySkyChoice);
+    if (!physicalSky && options.physicalSky && !physicalSkyHeld && !physicalSkyUnavailable && quality !== "low") {
+      physicalSky = options.nodePhysicalSky ? options.nodePhysicalSky(renderer, applySkyChoice, NODE_SKY_LOOK) : new PhysicalSky(renderer, applySkyChoice);
+      if (!physicalSky) {
+        physicalSkyUnavailable = true;
+        return;
+      }
       scene.add(physicalSky.mesh);
       baker?.setPhysicalSky(physicalSky.bakeMesh);
       physicalSky.setSeed(cloudSeed);
@@ -1488,7 +1531,8 @@ export function createPostFx(
     },
 
     setClouds(next): void {
-      if (main.cloudsPass) return;
+      // WebGPU's sky goes into its own chain (webgpu/post.ts)
+      if ("isNodePhysicalSky" in next || main.cloudsPass) return;
       skySource = next;
       addClouds(main, next);
       // Side screens already up get their own view of the sky

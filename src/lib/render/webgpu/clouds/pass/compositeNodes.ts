@@ -130,8 +130,11 @@ export class CloudsCompositeNode extends Node {
     // Cite: CloudsPass.ts:239–241 (output from historyRT after swap)
     const layer = this.passNode.outputTextureNode
     const dst = this.dst
+    // LibreCorsa: the host's look on the cloud sample (premultiplied) before it blends over the scene
+    const filter = this.passNode.compositeFilter
     return Fn(() => {
-      const clouds = layer.sample(uv())
+      const sampled = layer.sample(uv())
+      const clouds = (filter != null ? filter(sampled) : sampled).toVar()
       const oneMinusA = clouds.w.oneMinus()
       return vec4(
         dst.x.mul(oneMinusA).add(clouds.x),

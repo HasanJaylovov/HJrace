@@ -27,14 +27,14 @@ import {
 import { bloom, type default as BloomNode } from "three/examples/jsm/tsl/display/BloomNode.js";
 import type { EffectComposer } from "postprocessing";
 // Types only: the values come in through `opts.look`, so this chunk shares no module with the WebGL bundle at run time
-import type { PostFx, PostFxView, PostLook } from "../golden-hour-environment";
+import type { NodePhysicalSky, PostFx, PostFxView, PostLook } from "../golden-hour-environment";
 import { finiteRgb } from "./sky";
 
 /*
  * The post-processing chain on WebGPU: the WebGL chain (golden-hour-environment.ts createPostFx) rebuilt as one three
  * RenderPipeline per screen, feature for feature:
  *   scene pass (half float, 4x MSAA on High, 2x on Medium, none on Low and touch screens)
- *   -> [an HDR stage: the clouds' place, setHdrStage]
+ *   -> [the physical sky's clouds and haze on the main screen, setClouds] -> [an HDR stage, setHdrStage]
  *   -> bloom on High (three's BloomNode, its input guarded against non-finite pixels)
  *   -> RCAS sharpening (reading the pre-bloom image, as on WebGL) -> AgX at the renderer's exposure
  *   -> the display grade (contrast and saturation in display space, the off-track edge glow) -> sRGB
@@ -71,8 +71,10 @@ interface Chain {
   pipeline: THREE.RenderPipeline;
   scenePass: THREE.PassNode | null;
   bloom: BloomNode | null;
-  /** The HDR stage's own texture, if it made one */
-  staged: { dispose?: () => void } | null;
+  /** The main screen (the sky's clouds draw on it only: one clouds context per renderer) */
+  main: boolean;
+  /** The HDR stages' own textures */
+  staged: Array<{ dispose?: () => void }>;
   /** Device-pixel size of a screen of several, or null: the passes follow the canvas */
   sizePx: { w: number; h: number } | null;
 }
@@ -110,6 +112,9 @@ export function createWebGPUPostFx(
   let edgeGlowSteady = false;
   let quality = { samples: opts.multisampling ?? 4, bloom: true };
   let hdrStage: HdrStage | null = null;
+  /** The physical sky (setClouds) and the stage it hands the main chain now */
+  let sky: NodePhysicalSky | null = null;
+  let skyStage: HdrStage | null = null;
 
   /** FidelityFX RCAS on the HDR image, as RcasEffect (golden-hour-environment.ts): `raw` is the image before bloom */
   const rcas = (raw: Tex, current: N): N =>
@@ -163,10 +168,10 @@ export function createWebGPUPostFx(
   const disposeParts = (chain: Chain) => {
     chain.scenePass?.dispose();
     chain.bloom?.dispose();
-    chain.staged?.dispose?.();
+    for (const staged of chain.staged) staged.dispose?.();
     chain.scenePass = null;
     chain.bloom = null;
-    chain.staged = null;
+    chain.staged = [];
   };
 
   /** (Re)builds a chain's graph for the quality, camera and HDR stage now; a new sample count needs a new scene target */
@@ -177,13 +182,14 @@ export function createWebGPUPostFx(
     chain.scenePass = scenePass;
     const sceneColor = scenePass.getTextureNode("output");
     let hdr: Tex = sceneColor;
-    if (hdrStage) {
-      const staged = convertToTexture(hdrStage(sceneColor, scenePass.getTextureNode("depth"), chain.camera)) as unknown as Tex & {
+    for (const stage of [chain.main ? skyStage : null, hdrStage]) {
+      if (!stage) continue;
+      const staged = convertToTexture(stage(hdr, scenePass.getTextureNode("depth"), chain.camera)) as unknown as Tex & {
         dispose?: () => void;
         setSize?: (w: number, h: number) => void;
       };
       if (staged.setSize) pinSize(staged as { setSize(w: number, h: number): void }, chain);
-      chain.staged = staged;
+      chain.staged.push(staged);
       hdr = staged;
     }
     let color: N = hdr as unknown as N;
@@ -201,8 +207,8 @@ export function createWebGPUPostFx(
     chain.pipeline.needsUpdate = true;
   };
 
-  const makeChain = (cam: THREE.Camera): Chain => {
-    const chain: Chain = { camera: cam, pipeline: new THREE.RenderPipeline(renderer), scenePass: null, bloom: null, staged: null, sizePx: null };
+  const makeChain = (cam: THREE.Camera, isMain = false): Chain => {
+    const chain: Chain = { camera: cam, pipeline: new THREE.RenderPipeline(renderer), scenePass: null, bloom: null, main: isMain, staged: [], sizePx: null };
     build(chain);
     return chain;
   };
@@ -212,7 +218,7 @@ export function createWebGPUPostFx(
     chain.pipeline.dispose();
   };
 
-  const main = makeChain(camera);
+  const main = makeChain(camera, true);
   let baseCamera = camera;
   let sides: Chain[] = [];
   let views: PostFxView[] | null = null;
@@ -240,7 +246,16 @@ export function createWebGPUPostFx(
     },
     bloomValues,
 
-    render(): void {
+    render(dtSeconds: number): void {
+      if (sky) {
+        sky.tick(dtSeconds);
+        // The clouds and the haze come and go with the preset and the weather: the main chain is rebuilt then
+        const next = sky.hdrStage;
+        if (next !== skyStage) {
+          skyStage = next;
+          build(main);
+        }
+      }
       if (edgeGlowSinceMs !== null) edgeGlow.value = edgeGlowSteady ? 1 : edgeGlowLevel(performance.now() - edgeGlowSinceMs);
       if (!views) {
         main.pipeline.render();
@@ -335,8 +350,10 @@ export function createWebGPUPostFx(
 
     // The windscreen water reads the WebGL composer's buffer: not ported yet (it gets its own pass node later)
     addScenePass(): void {},
-    // The physical sky's clouds are WebGL-only until their port; it will come in through setHdrStage
-    setClouds(): void {},
+    // WebGPU's physical sky (webgpu/physical-sky.ts): its stage goes in front of the main chain's bloom
+    setClouds(next): void {
+      if ("isNodePhysicalSky" in next) sky = next;
+    },
 
     setSharpness(amount: number): void {
       sharpness.value = Math.min(1, Math.max(0, amount));
