@@ -231,7 +231,10 @@ export function createGpuParticles(opts: GpuParticlesOptions, reversedDepth: boo
     const vSmoke = varyingProperty("float", "vGpSmoke") as N;
     m.positionNode = Fn(() => {
       const a = read("soft");
-      const off = quadCorner(a.spin, a.size).toVar();
+      // Faded out at the lens, and gone before it fills the screen: a puff the camera is inside costs a full screen of
+      // blending for nothing
+      const near = smoothstep(0.5, 2.2, viewDepth(a.p.xyz).sub(a.size.mul(0.35))).toVar();
+      const off = quadCorner(a.spin, a.size.mul(select(near.greaterThan(0.01), float(1), float(0)))).toVar();
       const world = a.p.xyz.add(camRight().mul(off.x)).add(camUp().mul(off.y)).toVar();
       const col = C.element(a.idx).toVar();
       vHeight.assign(world.y.sub(a.s.w));
@@ -239,7 +242,7 @@ export function createGpuParticles(opts: GpuParticlesOptions, reversedDepth: boo
       vSeed.assign(a.rr.x);
       vSmoke.assign(col.w);
       // In over the first hundredths of its life, holding, thinning to nothing; never across the lens
-      vAlpha.assign(a.s.z.mul(smoothstep(0.0, 0.08, a.t)).mul(float(1).sub(smoothstep(0.4, 1.0, a.t))).mul(smoothstep(0.4, 1.8, viewDepth(a.p.xyz))));
+      vAlpha.assign(a.s.z.mul(smoothstep(0.0, 0.08, a.t)).mul(float(1).sub(smoothstep(0.4, 1.0, a.t))).mul(near));
       const view = normalize(a.p.xyz.sub(cameraPosition));
       const beams = beamsSum(a.p.xyz, view, u, 0.8, 0.95, (vd: N) => float(0.3).add(pow(max(vd.negate(), 0.0), 4.0).mul(1.7)));
       // The spray's light (tyre-spray.ts) and the smoke's (the daylight; the sun on its lit side, per pixel)
@@ -259,7 +262,8 @@ export function createGpuParticles(opts: GpuParticlesOptions, reversedDepth: boo
     // The puff as a soft ball: its normal round the sphere, the sun on the side that faces it
     const nz = sqrt(max(float(1).sub(r.mul(r)), 0.0));
     const n = normalize(camRight().mul(q.x.mul(2.0)).add(camUp().mul(q.y.mul(2.0))).add(camBack().mul(nz)));
-    const lit = pow(dot(n, uSunDir).mul(0.5).add(0.5), 1.5);
+    // (a fractional power of a negative rounding error is NaN, and one NaN pixel blacks out the bloom)
+    const lit = pow(max(dot(n, uSunDir).mul(0.5).add(0.5), 1e-4), 1.5);
     const sun = uSunColor.mul(lit.mul(SMOKE_SUN)).mul(vSmoke);
     m.colorNode = vAlbedo.mul(vLight.add(sun)).add(vGlow);
     const fadeIn = opts.softEdges ? clamp(sceneGap().div(max(vSize.mul(0.35), 0.15)), 0.0, 1.0) : float(1);
@@ -292,13 +296,13 @@ export function createGpuParticles(opts: GpuParticlesOptions, reversedDepth: boo
       const axis = along.sub(view.mul(dot(along, view))).toVar();
       const axisN = select(length(axis).greaterThan(0.02), normalize(axis), camUp()).toVar();
       // (view × axis: the quad faces the camera, as the billboards' right × up does)
-      const side = normalize(cross(view, axisN));
+      const side = normalize(cross(view, axisN).add(vec3(1e-5, 0, 0)));
       const q = positionGeometry.xy as N;
       const len = a.size.add(speed.mul(STREAK_S)).mul(select(a.size.greaterThan(0.0), float(1), float(0)));
       const world = a.p.xyz.add(axisN.mul(q.y.mul(len))).add(side.mul(q.x.mul(a.size)));
       // Cooling as it flies: white-yellow to orange to a dull red
       const col = C.element(a.idx).rgb;
-      const fade = a.s.z.mul(pow(float(1).sub(a.t), 1.5)).mul(smoothstep(0.3, 1.2, viewDepth(a.p.xyz)));
+      const fade = a.s.z.mul(pow(max(float(1).sub(a.t), 1e-4), 1.5)).mul(smoothstep(0.3, 1.2, viewDepth(a.p.xyz)));
       vColor.assign(col.mul(vec3(1.0, float(1).sub(a.t.mul(0.55)), float(1).sub(a.t.mul(0.9)))).mul(fade));
       return world;
     })();

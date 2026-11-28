@@ -84,7 +84,7 @@ export class UltraParticles {
     private readonly gpu: GpuParticlesGpu,
     private readonly targets: UltraParticleTargets
   ) {
-    this.sink = { spawn: (g, s) => gpu.spawn(g, s), thicken: { smoke: 3, spray: 2, dust: 2, sparks: 4 } };
+    this.sink = { spawn: (g, s) => gpu.spawn(g, s), thicken: { smoke: 2, spray: 2, dust: 2, sparks: 4 } };
   }
 
   /** Particles thrown on the GPU a second, lately (`?profile`: window.__lcUltraParticles) */
@@ -398,7 +398,7 @@ export class UltraParticles {
             s.vz = fwd.z * throwMs * 0.35;
             s.ground = gy + 0.02;
             s.life = 1.4 + Math.random() * 0.8;
-            s.size0 = s.size1 = grass ? 0.07 : 0.045;
+            s.size0 = s.size1 = grass ? 0.09 : 0.06;
             s.alpha = 1;
             s.spin = Math.random() * Math.PI * 2;
             s.spinRate = (Math.random() - 0.5) * 12;

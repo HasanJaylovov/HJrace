@@ -564,7 +564,8 @@ export class TyreSpray {
       g.life = life;
       g.size0 = size0 * (0.85 + 0.3 * Math.random());
       g.size1 = size1 * (0.85 + 0.3 * Math.random());
-      g.alpha = alpha;
+      // Two thinner puffs for each of the CPU's: smoother, not thicker
+      g.alpha = alpha * 0.6;
       g.spin = Math.random() * Math.PI * 2;
       g.spinRate = (Math.random() - 0.5) * 1.4;
       g.glow = glow;

@@ -892,7 +892,7 @@ export class SimVisualFxManager {
     g.vz = carForward.z * throwMs * 0.35;
     g.ground = ground + 0.02;
     g.life = 1.4 + Math.random() * 0.8;
-    g.size0 = grass ? 0.07 : 0.045;
+    g.size0 = grass ? 0.09 : 0.06;
     g.size1 = g.size0;
     g.alpha = 1;
     g.spin = Math.random() * Math.PI * 2;
@@ -984,10 +984,11 @@ export class SimVisualFxManager {
     g.vy = vel.y;
     g.vz = vel.z;
     g.ground = wy - 0.15;
-    g.life = maxAge * (smoke ? 1.35 : 1.1);
+    g.life = maxAge * (smoke ? 1.2 : 1.1);
     g.size0 = scale0 * (0.8 + 0.4 * Math.random());
-    g.size1 = scale1 * (0.8 + 0.4 * Math.random()) * (smoke ? 1.2 : 1);
-    g.alpha = alpha * (smoke ? 1.1 : 1);
+    g.size1 = scale1 * (0.8 + 0.4 * Math.random()) * (smoke ? 1.1 : 1);
+    // Each spawn is `count` puffs on the GPU: each a little thinner, so the cloud has more shape than a wall
+    g.alpha = alpha * (smoke ? 0.75 : 0.8);
     g.spin = Math.random() * Math.PI * 2;
     g.spinRate = (Math.random() - 0.5) * 1.2;
     g.glow = 0;
