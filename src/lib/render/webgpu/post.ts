@@ -56,6 +56,8 @@ import { gaussianBlur, type default as GaussianBlurNode } from "three/examples/j
 import { lensDirt } from "three/examples/jsm/tsl/display/lensDirt.js";
 import { ssr, type default as SSRNode } from "three/examples/jsm/tsl/display/SSRNode.js";
 import { dof, type default as DepthOfFieldNode } from "three/examples/jsm/tsl/display/DepthOfFieldNode.js";
+import { ao as gtao, type default as GTAONode } from "three/examples/jsm/tsl/display/GTAONode.js";
+import { AO, aoDebug } from "../lighting-look";
 import type { EffectComposer, Pass } from "postprocessing";
 // Types only: the values come in through `opts.look`, so this chunk shares no module with the WebGL bundle at run time
 import type { NodePhysicalSky, PostAtmosphere, PostCameraFx, PostFx, PostFxView, PostLook } from "../golden-hour-environment";
@@ -166,6 +168,8 @@ interface Chain {
   ssr: SSRNode | null;
   /** Ultra's replay depth of field, while this chain runs it */
   dof: DepthOfFieldNode | null;
+  /** The ambient occlusion (three's GTAO at half resolution), while this chain draws it */
+  ao: GTAONode | null;
 }
 
 /** Ultra's extras the post chain draws (adaptive-quality.ts RenderPlan `traa`, `exposure`, `lens`) */
@@ -418,6 +422,9 @@ export function createWebGPUPostFx(
   const contactOn = (chain: Chain) => Boolean(ultra.contact) && oneMain(chain);
   const dofOn = (chain: Chain) => Boolean(ultra.dof) && replayNow && oneMain(chain);
   const blurOn = (chain: Chain) => Boolean(ultra.blur) && traaOn(chain);
+  /** Ambient occlusion (setAo; lighting-look.ts AO) on every screen */
+  let aoState = { on: false, high: true };
+  const aoShow = aoDebug();
   const fringeOn = (chain: Chain) => Boolean(ultra.aberration) && oneMain(chain);
 
   /**
@@ -520,6 +527,45 @@ export function createWebGPUPostFx(
           });
         });
       }
+      return out;
+    })();
+
+  /**
+   * The occlusion multiplied into the scene's light (lighting-look.ts AO, as WebGL's screen-ao.ts composite): skipped
+   * on the sky, faded with distance, bright pixels keep their light. `filter`: a depth-aware 3x3 over the half
+   * resolution occlusion (no TRAA to smooth its noise)
+   */
+  const aoComposite = (color: Tex, depth: Tex, occ: Tex, cam: THREE.Camera, filter: boolean): N =>
+    Fn(() => {
+      const out = vec4(color).toVar();
+      const near = reference("near", "float", cam) as unknown as THREE.Node<"float">;
+      const far = reference("far", "float", cam) as unknown as THREE.Node<"float">;
+      const projInv = uniform(cam.projectionMatrixInverse);
+      const pd = projectionDepth(depth.r, near, far).toVar();
+      If(isBackgroundDepth(pd).not(), () => {
+        const z = getViewPosition(uv(), pd, projInv).z.negate().toVar();
+        const a = float(0).toVar();
+        if (filter) {
+          const texel = vec2(1).div(vec2(textureSize(occ) as unknown as THREE.Node<"ivec2">)).toVar();
+          const tol = z.mul(AO.blurDepthShare).add(0.05).toVar();
+          const sum = float(0).toVar();
+          const wsum = float(0).toVar();
+          for (const j of [-1, 0, 1]) {
+            for (const i of [-1, 0, 1]) {
+              const at = uv().add(vec2(i, j).mul(texel)).toVar();
+              const sz = getViewPosition(at, projectionDepth(depth.sample(at).r, near, far), projInv).z.negate();
+              const w = max(float(1).sub(abs(sz.sub(z)).div(tol)), 0.0).mul(i === 0 && j === 0 ? 1 : i === 0 || j === 0 ? 0.6 : 0.36);
+              sum.addAssign((occ.sample(at) as unknown as N).r.mul(w));
+              wsum.addAssign(w);
+            }
+          }
+          a.assign(wsum.greaterThan(1e-4).select(sum.div(wsum), float(1)));
+        } else a.assign((occ as unknown as N).r);
+        const fade = float(1).sub(smoothstep(AO.fadeStartM, AO.fadeEndM, z));
+        const keep = smoothstep(AO.keepLumStart, AO.keepLumEnd, dot(out.rgb, LUMA));
+        if (aoShow) out.assign(vec4(vec3(mix(float(1), a, fade)).mul(0.6), 1.0));
+        else out.assign(vec4(out.rgb.mul(mix(float(1), a, fade.mul(float(1).sub(keep)))), out.a));
+      });
       return out;
     })();
 
@@ -639,6 +685,8 @@ export function createWebGPUPostFx(
     chain.ssr = null;
     chain.dof?.dispose();
     chain.dof = null;
+    chain.ao?.dispose();
+    chain.ao = null;
     chain.scenePass = null;
     chain.bloom = null;
     chain.staged = [];
@@ -709,6 +757,27 @@ export function createWebGPUPostFx(
         return out;
       })();
       const staged = convertToTexture(composite) as unknown as Tex & { dispose?: () => void; setSize?: (w: number, h: number) => void };
+      if (staged.setSize) pinSize(staged as { setSize(w: number, h: number): void }, chain);
+      chain.staged.push(staged);
+      hdr = staged;
+    }
+    if (aoState.on) {
+      // Ambient occlusion on the scene's light, before the splashes, the haze and the clouds: three's GTAO at half
+      // resolution (it reads the reversed depth through projectionDepth), noise filtered by the TRAA when it runs,
+      // else by a depth-aware 3x3 in the composite
+      const node = gtao(sceneDepth, null as never, chain.camera) as unknown as GTAONode;
+      node.resolutionScale = 0.5;
+      node.radius.value = AO.gtaoRadiusM;
+      node.scale.value = AO.gtaoPower;
+      node.thickness.value = AO.gtaoThicknessM;
+      node.distanceExponent.value = AO.gtaoDistanceExponent;
+      node.samples.value = aoState.high ? AO.gtaoSamples : AO.samplesMedium;
+      pinSize(node as unknown as { setSize(w: number, h: number): void }, chain);
+      chain.ao = node;
+      const staged = convertToTexture(aoComposite(hdr, sceneDepth, (node as unknown as { getTextureNode(): Tex }).getTextureNode(), chain.camera, !useTraa)) as unknown as Tex & {
+        dispose?: () => void;
+        setSize?: (w: number, h: number) => void;
+      };
       if (staged.setSize) pinSize(staged as { setSize(w: number, h: number): void }, chain);
       chain.staged.push(staged);
       hdr = staged;
@@ -822,6 +891,7 @@ export function createWebGPUPostFx(
       traa: null,
       ssr: null,
       dof: null,
+      ao: null,
       lens: [],
       meter: null,
     };
@@ -843,7 +913,7 @@ export function createWebGPUPostFx(
     chain.camera = next;
     if (chain.scenePass) chain.scenePass.camera = next;
     // An HDR stage (and the sky's, on the main screen) was made for its camera
-    if (hdrStage || (chain.main && skyStage) || chain.ssr || chain.dof || (chain.main && (hitsOn(chain) || fogOn(chain) || contactOn(chain)))) build(chain);
+    if (hdrStage || (chain.main && skyStage) || chain.ssr || chain.dof || chain.ao || (chain.main && (hitsOn(chain) || fogOn(chain) || contactOn(chain)))) build(chain);
   };
 
   const sizeChainToView = (chain: Chain, view: PostFxView) => {
@@ -1101,6 +1171,12 @@ export function createWebGPUPostFx(
     setCamera(next: THREE.Camera): void {
       baseCamera = next;
       if (!views && main.camera !== next) setChainCamera(main, next);
+    },
+
+    setAo(on: boolean, high: boolean): void {
+      if (on === aoState.on && high === aoState.high) return;
+      aoState = { on, high };
+      for (const chain of chains()) build(chain);
     },
 
     setQuality(q: "low" | "medium" | "high", msaa = true, bloomOn = q === "high" && msaa): void {
