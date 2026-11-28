@@ -349,15 +349,18 @@
       "options": {
         "low": "Niedrig",
         "medium": "Mittel",
-        "high": "Hoch"
+        "high": "Hoch",
+        "ultra": "Ultra (Beta)"
       },
       "details": {
         "low": "Keine Schatten oder Bloom, niedrigere Auflösung",
         "medium": "Schatten, kein Bloom",
         "mediumTouch": "Schatten, kein Bloom oder MSAA",
         "high": "Alle Effekte",
-        "highTouch": "Alle Effekte außer MSAA"
-      }
+        "highTouch": "Alle Effekte außer MSAA",
+        "ultra": "Die Effekte von Hoch über WebGPU"
+      },
+      "swapPending": "Der Wechsel zu oder von Ultra erfolgt, sobald du das Auto verlässt"
     },
     "sharpLow": {
       "label": "Scharf Niedrig",
@@ -661,7 +664,8 @@
       "vrOff": "Benötigt WebXR-Headset",
       "experimental": "Experimentell",
       "inVr": "In VR",
-      "enterVr": "VR starten"
+      "enterVr": "VR starten",
+      "vrUltra": "VR läuft auf Hoch oder niedriger, nicht auf Ultra"
     },
     "hud": {
       "title": "Was das HUD zeigt"

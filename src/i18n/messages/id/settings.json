@@ -349,15 +349,18 @@
       "options": {
         "low": "Rendah",
         "medium": "Sedang",
-        "high": "Tinggi"
+        "high": "Tinggi",
+        "ultra": "Ultra (beta)"
       },
       "details": {
         "low": "Tanpa bayangan atau bloom, resolusi lebih rendah",
         "medium": "Bayangan, tanpa bloom",
         "mediumTouch": "Bayangan, tanpa bloom atau MSAA",
         "high": "Efek penuh",
-        "highTouch": "Efek penuh kecuali MSAA"
-      }
+        "highTouch": "Efek penuh kecuali MSAA",
+        "ultra": "Efek Tinggi dengan WebGPU"
+      },
+      "swapPending": "Peralihan ke atau dari Ultra menunggu sampai kamu keluar dari mobil"
     },
     "sharpLow": {
       "label": "Rendah Tajam",
@@ -661,7 +664,8 @@
       "vrOff": "Memerlukan headset WebXR",
       "experimental": "Eksperimental",
       "inVr": "Dalam VR",
-      "enterVr": "Masuk VR"
+      "enterVr": "Masuk VR",
+      "vrUltra": "VR berjalan di Tinggi atau lebih rendah, bukan di Ultra"
     },
     "hud": {
       "title": "Yang ditampilkan HUD"

@@ -349,15 +349,18 @@
       "options": {
         "low": "Düşük",
         "medium": "Orta",
-        "high": "Yüksek"
+        "high": "Yüksek",
+        "ultra": "Ultra (beta)"
       },
       "details": {
         "low": "Gölge ve parlama yok, düşük çözünürlük",
         "medium": "Gölgeler açık, parlama yok",
         "mediumTouch": "Gölgeler açık, parlama ve MSAA yok",
         "high": "Tam efektler",
-        "highTouch": "MSAA hariç tam efektler"
-      }
+        "highTouch": "MSAA hariç tam efektler",
+        "ultra": "Yüksek ayarın efektleri, WebGPU ile"
+      },
+      "swapPending": "Ultra'ya geçiş ya da Ultra'dan dönüş, arabadan inince uygulanır"
     },
     "sharpLow": {
       "label": "Keskin Düşük",
@@ -661,7 +664,8 @@
       "vrOff": "WebXR destekli VR başlığı gerekir",
       "experimental": "Deneysel",
       "inVr": "VR’da",
-      "enterVr": "VR’a gir"
+      "enterVr": "VR’a gir",
+      "vrUltra": "VR, Ultra'da değil, Yüksek veya daha düşük ayarda çalışır"
     },
     "hud": {
       "title": "HUD’da neler görünsün"

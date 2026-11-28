@@ -375,5 +375,9 @@
   "display.screens.fovNow": "{degrees}: the Field of view setting's current value.",
   "display.screens.notWide": "Shown when Three is chosen but the window is the shape of one screen.",
   "display.screens.looksTriple": "Shown when One is chosen but the window is the shape of three screens.",
-  "rows.cockpitFovDeg.offTrueFov": "Why Field of view is greyed out with three screens: the True field of view setting on the Screens tab sets it. Use the same names as those settings and that tab."
+  "rows.cockpitFovDeg.offTrueFov": "Why Field of view is greyed out with three screens: the True field of view setting on the Screens tab sets it. Use the same names as those settings and that tab.",
+  "rows.quality.options.ultra": "Graphics quality level above High, marked as a beta. 'Ultra' is the level's name; keep 'beta' short.",
+  "rows.quality.details.ultra": "Ultra = High's effects drawn with WebGPU (a browser graphics API; keep the name WebGPU). 'High' is the quality level's name.",
+  "rows.quality.swapPending": "Hint under the quality setting when the player picked Ultra (or left it) while driving: the change applies once they go back to the menus.",
+  "display.graphics.vrUltra": "Why the Enter VR button is disabled: VR only works on the High, Medium or Low quality levels, not on Ultra. Use the levels' translated names."
 }

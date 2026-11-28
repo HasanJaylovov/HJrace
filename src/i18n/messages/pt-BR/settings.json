@@ -349,15 +349,18 @@
       "options": {
         "low": "Baixa",
         "medium": "Média",
-        "high": "Alta"
+        "high": "Alta",
+        "ultra": "Ultra (beta)"
       },
       "details": {
         "low": "Sem sombras nem bloom, resolução menor",
         "medium": "Sombras, sem bloom",
         "mediumTouch": "Sombras, sem bloom nem MSAA",
         "high": "Efeitos completos",
-        "highTouch": "Efeitos completos, exceto MSAA"
-      }
+        "highTouch": "Efeitos completos, exceto MSAA",
+        "ultra": "Os efeitos de Alta com WebGPU"
+      },
+      "swapPending": "A troca para ou de Ultra acontece quando você sair do carro"
     },
     "sharpLow": {
       "label": "Baixa nítida",
@@ -661,7 +664,8 @@
       "vrOff": "Exige headset WebXR",
       "experimental": "Experimental",
       "inVr": "Em VR",
-      "enterVr": "Entrar em VR"
+      "enterVr": "Entrar em VR",
+      "vrUltra": "A RV funciona em Alta ou menos, não em Ultra"
     },
     "hud": {
       "title": "O que o HUD mostra"

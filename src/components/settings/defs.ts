@@ -707,16 +707,23 @@ export const revLights = toggle({
 export const quality = choice("tiles", {
   id: "quality",
   get label() { return rt("quality.label"); },
-  // Phones and tablets draw without MSAA at every level (drive-session.ts): only they are told so
-  options: () => {
+  // Phones and tablets draw without MSAA at every level (drive-session.ts): only they are told so. Ultra (beta, High
+  // on the WebGPU renderer) shows only on a desktop whose browser has WebGPU (render/webgpu-support.ts)
+  options: (env) => {
     const touch = mobileClassGpu();
     return [
       { id: "low", label: rt("quality.options.low"), detail: rt("quality.details.low") },
       { id: "medium", label: rt("quality.options.medium"), detail: rt(touch ? "quality.details.mediumTouch" : "quality.details.medium") },
       { id: "high", label: rt("quality.options.high"), detail: rt(touch ? "quality.details.highTouch" : "quality.details.high") },
+      ...(env.ultraAvailable ? [{ id: "ultra", label: rt("quality.options.ultra"), detail: rt("quality.details.ultra") }] : []),
     ];
   },
+  columns: (env) => (env.ultraAvailable ? 4 : 3),
+  // The switch to or from Ultra changes the renderer, which waits for the menus while a car is on track
+  hint: (env) => (env.rendererSwapPending ? rt("quality.swapPending") : undefined),
   ...graphics("quality"),
+  // A saved Ultra where it isn't offered (WebGPU gone, or failed lately) draws High: the row says so
+  read: (env) => (env.settings.graphics.quality === "ultra" && !env.ultraAvailable ? "high" : env.settings.graphics.quality),
 });
 
 export const sharpLow = toggle({

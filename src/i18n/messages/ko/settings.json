@@ -349,15 +349,18 @@
       "options": {
         "low": "낮음",
         "medium": "보통",
-        "high": "높음"
+        "high": "높음",
+        "ultra": "울트라 (베타)"
       },
       "details": {
         "low": "그림자·블룸 없음, 낮은 해상도",
         "medium": "그림자 켜짐, 블룸 없음",
         "mediumTouch": "그림자 켜짐, 블룸·MSAA 없음",
         "high": "모든 효과 적용",
-        "highTouch": "MSAA 제외 모든 효과 적용"
-      }
+        "highTouch": "MSAA 제외 모든 효과 적용",
+        "ultra": "WebGPU로 구현한 높음의 효과"
+      },
+      "swapPending": "울트라 전환은 차에서 내린 뒤 적용됩니다"
     },
     "sharpLow": {
       "label": "선명한 낮음",
@@ -661,7 +664,8 @@
       "vrOff": "WebXR 헤드셋 필요",
       "experimental": "실험적",
       "inVr": "VR 사용 중",
-      "enterVr": "VR 입장"
+      "enterVr": "VR 입장",
+      "vrUltra": "VR은 울트라가 아닌 높음 이하에서 실행됩니다"
     },
     "hud": {
       "title": "HUD 표시 항목"

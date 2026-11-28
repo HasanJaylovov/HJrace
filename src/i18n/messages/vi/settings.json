@@ -349,15 +349,18 @@
       "options": {
         "low": "Thấp",
         "medium": "Trung bình",
-        "high": "Cao"
+        "high": "Cao",
+        "ultra": "Siêu cao (beta)"
       },
       "details": {
         "low": "Không đổ bóng hoặc tỏa sáng, độ phân giải thấp hơn",
         "medium": "Có đổ bóng, không hiệu ứng tỏa sáng",
         "mediumTouch": "Có đổ bóng, không tỏa sáng hay MSAA",
         "high": "Đầy đủ hiệu ứng",
-        "highTouch": "Đầy đủ hiệu ứng trừ MSAA"
-      }
+        "highTouch": "Đầy đủ hiệu ứng trừ MSAA",
+        "ultra": "Hiệu ứng của mức Cao trên WebGPU"
+      },
+      "swapPending": "Việc chuyển sang hoặc rời mức Siêu cao sẽ diễn ra khi bạn rời xe"
     },
     "sharpLow": {
       "label": "Thấp sắc nét",
@@ -661,7 +664,8 @@
       "vrOff": "Cần kính thực tế ảo hỗ trợ WebXR",
       "experimental": "Thử nghiệm",
       "inVr": "Đang ở chế độ VR",
-      "enterVr": "Vào chế độ VR"
+      "enterVr": "Vào chế độ VR",
+      "vrUltra": "VR chạy ở mức Cao trở xuống, không chạy ở Siêu cao"
     },
     "hud": {
       "title": "Nội dung hiển thị trên HUD"
