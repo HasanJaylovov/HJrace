@@ -1,4 +1,5 @@
 import { cloneHudTelemetry, createHudTelemetryCommit } from "@/lib/hud-telemetry";
+import { FarCascadeCadence } from "@/lib/render/far-cascade-cadence";
 import { setDriverBodyShown } from "@/lib/render/driver-figure";
 import * as THREE from "three";
 import { SpotterEngine } from "@/lib/sim/spotter";
@@ -1654,6 +1655,13 @@ export class DriveSession {
       bare: bare && !webgpuKit,
       nodeSky: webgpuKit?.nodeSky,
     });
+    // WebGL: the sun's far shadow cascade drawn every other frame while no car is in it (far-cascade-cadence.ts)
+    // (`?farcascade=off` draws it every frame, for comparing)
+    const farCascade =
+      webgpuKit || new URLSearchParams(window.location.search).get("farcascade") === "off" ? null : new FarCascadeCadence(renderer, env.sunLight);
+    if (farCascade && new URLSearchParams(window.location.search).has("profile")) {
+      (window as unknown as { __lcFarCascade?: FarCascadeCadence }).__lcFarCascade = farCascade;
+    }
     // Rain streaks around the camera (one GPU-animated draw, hidden in the dry)
     // On WebGPU the raw-GLSL effects take the kit's node twins (`?bare` too: a ShaderMaterial cannot draw there)
     const effectsGpu = prepared?.kit.effects;
@@ -5638,6 +5646,13 @@ export class DriveSession {
         } else {
           const t0 = loggedFirstFrame && !firstFrameLog ? 0 : performance.now();
           startupMonitor?.begin();
+          if (farCascade) {
+            // The cars drawn this frame, the player's included (a trackside camera can see it far off)
+            farCascade.beginFrame(camera);
+            farCascade.noteMover(carRig.root.position);
+            for (let i = 0; i < drawnPeers.length; i++) farCascade.noteMover(drawnPeers[i].position);
+            farCascade.arm(camera, !screensNow);
+          }
           postFx.render(drawDtS);
           virtualMirror.draw(screensNow ? screensNow.rects[1] : undefined);
           startupMonitor?.end("render");
@@ -5798,6 +5813,7 @@ export class DriveSession {
       reflectionProbe.dispose();
       venueNight?.dispose();
       opponentBeams?.dispose();
+      farCascade?.dispose();
       env.dispose();
       rainFx.dispose();
       windscreenWater.dispose();
