@@ -79,6 +79,8 @@ export class UltraParticles {
   private testPopS = 0;
   private sparkGlow = 0;
   private readonly peersById = new Map<string, InterpolatedPeerState>();
+  private readonly onPlayerPop = (gain: number, delayS: number) => void this.pops.push({ at: delayS, gain });
+  private readonly onOpponentPop = (id: string, gain: number) => void this.opponentPops.push({ id, gain });
 
   constructor(
     private readonly gpu: GpuParticlesGpu,
@@ -104,8 +106,14 @@ export class UltraParticles {
     this.targets.spray.gpuSink = sink;
     this.targets.fx.gpuSink = sink;
     this.targets.sparks.gpuSink = sink;
-    exhaustPopEvents.player = on ? (gain, delayS) => void this.pops.push({ at: delayS, gain }) : null;
-    exhaustPopEvents.opponent = on ? (id, gain) => void this.opponentPops.push({ id, gain }) : null;
+    // Another session may have taken the listeners since (an Ultra switch builds the new one first): only ours go
+    if (on) {
+      exhaustPopEvents.player = this.onPlayerPop;
+      exhaustPopEvents.opponent = this.onOpponentPop;
+    } else {
+      if (exhaustPopEvents.player === this.onPlayerPop) exhaustPopEvents.player = null;
+      if (exhaustPopEvents.opponent === this.onOpponentPop) exhaustPopEvents.opponent = null;
+    }
     this.pops.length = 0;
     this.opponentPops.length = 0;
     this.gpu.object.visible = on;

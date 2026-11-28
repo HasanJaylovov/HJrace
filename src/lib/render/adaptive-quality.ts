@@ -451,6 +451,7 @@ const TOUCH_ORDER: readonly RungId[] = ["reflections", "msaa", "shadows", "res85
  * any of High's. Each has its id in UltraExtraId, a plan field (ULTRA_EXTRA_FIELD) and a name in the address.
  */
 export const ULTRA_EXTRAS: readonly UltraExtraId[] = [
+  "oit",
   "fog",
   "shafts",
   "lens",
@@ -459,11 +460,10 @@ export const ULTRA_EXTRAS: readonly UltraExtraId[] = [
   "beams",
   "ssr",
   "contact",
-  "oit",
   "cascades",
   "splashes",
-  "particles",
   "haze",
+  "particles",
   "glass",
   "lamps",
   "crowds",
