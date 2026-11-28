@@ -23,6 +23,7 @@ import "./surface-detail";
 // The cars' node patches: tyres, paint and liveries, lamp light and the other cars' beams
 import "./car-tyres";
 import "./car-paint";
+import "./car-surface";
 import "./car-light";
 import { createGpuTimer, inspectorRequested, openInspector } from "./gpu-timing";
 import type { GpuTimer } from "../gpu-layer";

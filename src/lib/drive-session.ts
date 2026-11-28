@@ -133,6 +133,7 @@ import { advanceAsphaltRain, setAsphaltStandingWater, setAsphaltWetness, setWetR
 import { TrackStateMap } from "@/lib/render/track-state-map";
 import { setSurfaceDetailQuality, surfaceQuality } from "@/lib/render/surface-detail";
 import { setTracksideWetness } from "@/lib/render/trackside-wet";
+import { resetCarSurface, setCarSurfaceRain, updateCarSurface } from "@/lib/render/car-surface";
 import {
   isRainCompound,
   recommendedCompound,
@@ -1673,8 +1674,9 @@ export class DriveSession {
     // The perf harness reads the renderer's own counters (draws, triangles) through this
     const profiling = new URLSearchParams(window.location.search).has("profile");
     if (profiling) {
-      const w = window as unknown as { __lcRenderer?: unknown; __lcGpuLayer?: unknown; __lcSurfaceQuality?: unknown };
+      const w = window as unknown as { __lcRenderer?: unknown; __lcScene?: unknown; __lcGpuLayer?: unknown; __lcSurfaceQuality?: unknown };
       w.__lcRenderer = renderer;
+      w.__lcScene = scene;
       // ...its GPU timer, and the surface detail's level, so a run can measure the detail on and off in one session
       w.__lcGpuLayer = gpuLayer;
       w.__lcSurfaceQuality = surfaceQuality;
@@ -3253,6 +3255,7 @@ export class DriveSession {
       if (reason === "restart") this.preRaceShow?.startNow();
       exitReplay();
       clearCameraOverride();
+      resetCarSurface(carRig.root);
       replay.buffer.clear();
       replayNames.clear();
       if (this.snapshot.replayAvailable) this.publish({ replayAvailable: false });
@@ -5098,6 +5101,13 @@ export class DriveSession {
           physics.tyreVisuals ? playerWheels : undefined
         );
         seatContactShadow(carRig.root, physics.tyreVisuals ? playerWheels : undefined);
+        // Dirt from the simulated tyre dirt (held, not gathered, while a replay plays)
+        updateCarSurface(
+          carRig.root,
+          { tyreDirt: drawPlayerTelemetry.tireDirtyLevel, speedMs: drawPlayerTelemetry.speedMs },
+          replaying ? 0 : drawDtS,
+          nowMs
+        );
         podium.drawPlayer(carRig, physics.telemetry, physics.groundQuery ?? null, drawDtS);
 
         const lc26Body = carRig.getLc26Body();
@@ -5539,6 +5549,7 @@ export class DriveSession {
         postFx.setNightShare(nightShare);
         setAsphaltWetness(wetnessFromWater(wx.waterMm), wetnessFromWater(wx.lineWaterMm), wx.rainIntensity);
         setTracksideWetness(wetnessFromWater(wx.waterMm));
+        setCarSurfaceRain(wx.rainIntensity);
         setAsphaltStandingWater(wx.waterMm, wx.lineWaterMm);
         // The water under the player's own wheels, not the lap's mean line water
         // (in a race the worker runs, its road under the car)

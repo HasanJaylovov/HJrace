@@ -1,6 +1,12 @@
 import * as THREE from "three/webgpu";
 import {
   abs,
+  alphaT,
+  anisotropy,
+  anisotropyB,
+  anisotropyT,
+  modelViewMatrix,
+  roughness,
   clamp,
   cross,
   dFdx,
@@ -20,6 +26,7 @@ import {
   mix,
   mod,
   normalGeometry,
+  normalView,
   normalize,
   positionGeometry,
   positionView,
@@ -117,7 +124,7 @@ interface CarbonArgs {
   reliefM: number;
 }
 
-const carbonState = perBuild<{ sign: F; fade: F; relief: F }>();
+const carbonState = perBuild<{ sign: F; fade: F; relief: F; w: V3; tow: F }>();
 
 registerNodePatch("lc26-carbon", (material, ...args) => {
   const a = args[0] as CarbonArgs;
@@ -142,7 +149,7 @@ registerNodePatch("lc26-carbon", (material, ...args) => {
         .mul(float(1.0).sub(smoothstep(8.0, 25.0, length(positionView))))
         .toVar() as unknown as F;
       const sgn = tow.mul(2.0).sub(1.0).toVar() as unknown as F;
-      s = { sign: sgn, fade, relief: height.mul(a.reliefM).mul(fade) as unknown as F };
+      s = { sign: sgn, fade, relief: height.mul(a.reliefM).mul(fade) as unknown as F, w: w as unknown as V3, tow: tow as unknown as F };
       carbonState.set(self, s);
     }
     return s;
@@ -160,6 +167,26 @@ registerNodePatch("lc26-carbon", (material, ...args) => {
     },
   });
   hookStep(material, "setupNormal", { after: (self, normal) => perturbNormal(normal as V3, weave(self).relief) });
+  // The tows' anisotropic sheen (car-materials.ts' lights_physical_fragment patch): the weave's directions, not the UVs'
+  hookStep(material, "setupVariants", {
+    after: (self) => {
+      if (!((self as unknown as { anisotropy?: number }).anisotropy! > 0)) return;
+      const s = weave(self);
+      const axis = (x: number, y: number, z: number) => modelViewMatrix.mul(vec4(x, y, z, 0.0)).xyz as unknown as V3;
+      const onX = s.w.x.greaterThanEqual(max(s.w.y, s.w.z));
+      const onY = onX.not().and(s.w.y.greaterThanEqual(s.w.z));
+      const axA = select(onX, axis(0, 0, 1), axis(1, 0, 0));
+      const axB = select(onX, axis(0, 1, 0), select(onY, axis(0, 0, 1), axis(0, 1, 0)));
+      const n = normalView as unknown as V3;
+      const dir = mix(axA, axB, s.tow) as unknown as V3;
+      const t0 = dir.sub(n.mul(dot(dir, n))).toVar() as unknown as V3;
+      const t = select(dot(t0, t0).greaterThan(1e-8), normalize(t0), normalize(cross(n, vec3(1e-3, 1.0, 0.0)))).toVar() as unknown as V3;
+      anisotropyT.assign(t);
+      anisotropyB.assign(cross(n, t));
+      anisotropy.mulAssign(s.fade);
+      alphaT.assign(mix((roughness as unknown as F).mul(roughness as unknown as F), 1.0, (anisotropy as unknown as F).mul(anisotropy as unknown as F)));
+    },
+  });
 });
 
 // --- The livery projections: f1-livery-painter.ts, ported-procedural-livery.ts, gt3-livery-painter.ts ---------------
