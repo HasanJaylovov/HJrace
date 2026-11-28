@@ -10,8 +10,8 @@ import {
 } from "@/lib/render/asphalt-sheen";
 import type { RacingLineId, RunoffStyle } from "@/types/f1";
 import { createGltfLoader } from "@/lib/render/gltf-loader";
-import { acquireKtx2Loader, ktx2Ready, releaseKtx2Loader } from "@/lib/render/ktx2";
-import { ktx2ModelUrl } from "@/lib/ktx2-models";
+import { acquireKtx2Loader, ktx2HiresWanted, ktx2Ready, releaseKtx2Loader } from "@/lib/render/ktx2";
+import { ktx2HiresModelUrl, ktx2ModelUrl } from "@/lib/ktx2-models";
 import { assetProgress } from "@/lib/loading/asset-progress";
 import { applySceneryDetail, prepareTreeGeometry, sceneryKind, setSceneryTime } from "@/lib/render/scenery-detail";
 import { applySurfaceDetail, surfaceKindForName } from "@/lib/render/surface-detail";
@@ -302,9 +302,11 @@ function loadTrackGlb(
       .loadAsync(withBasePath(file), onProgress)
       .then((gltf) => gltf.scene);
   const loadOwnGlb = () => loadGlb(ownUrl);
-  // GPU-compressed textures for phones (ktx2-models.ts, a venue's ktx2Build; render/ktx2.ts decides who gets them)
+  // GPU-compressed textures (ktx2-models.ts, a venue's ktx2Build; render/ktx2.ts decides who gets them)
   const ktx2Url = ktx2ModelUrl(url);
   const ktx2 = ktx2Url || split?.ktx2 ? acquireKtx2Loader() : null;
+  // A desktop on High or Ultra tries the circuit's 4K set first, if it has one
+  const hiresUrl = ktx2 && ktx2HiresWanted() ? ktx2HiresModelUrl(url) : undefined;
   // A load with KTX2 textures also fails when the transcoder can't start (else it would wait for them forever)
   const transcoded = <T>(load: Promise<T>) => (ktx2 ? Promise.all([load, ktx2Ready()]).then(([result]) => result) : load);
   // A layout of a venue with a shared model loads that pair (the same scene); its own GLB if the pair can't load
@@ -319,7 +321,7 @@ function loadTrackGlb(
   const loadWebpPairOrOwn = () => (split ? loadPair(split, `Venue model ${split.venue} ${split.build}`, loadOwnGlb) : loadOwnGlb());
   const loadSplitOrOwn = () =>
     split?.ktx2 && ktx2 ? loadPair(split.ktx2, `Venue model ${split.venue} ${split.ktx2.build} (KTX2)`, loadWebpPairOrOwn) : loadWebpPairOrOwn();
-  const chosen =
+  const loadKtx2OrRest = () =>
     ktx2Url && ktx2
       ? transcoded(loadGlb(ktx2Url)).catch((err) => {
           if (!current()) throw new SupersededLoad();
@@ -327,6 +329,13 @@ function loadTrackGlb(
           return loadSplitOrOwn();
         })
       : loadSplitOrOwn();
+  const chosen = hiresUrl
+    ? transcoded(loadGlb(hiresUrl)).catch((err) => {
+        if (!current()) throw new SupersededLoad();
+        console.warn("4K KTX2 model %s not available, loading the standard set:", hiresUrl, err);
+        return loadKtx2OrRest();
+      })
+    : loadKtx2OrRest();
   // The transcoder's workers are freed once the circuit's textures are in
   const loaded = ktx2 ? chosen.finally(releaseKtx2Loader) : chosen;
   loaded

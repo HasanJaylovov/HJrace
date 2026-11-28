@@ -1709,8 +1709,9 @@ export class DriveSession {
     let lastDrawnAtMs = 0;
     // AgX exposure, pixel ratio clamp and shadow type; set before the composer is created
     configureRenderer(renderer);
-    // The GPU formats the circuit's KTX2 textures transcode to (render/ktx2.ts)
-    setKtx2Renderer(renderer);
+    // The GPU formats the circuit's KTX2 textures transcode to (render/ktx2.ts); High and Ultra take a 4K set where a
+    // desktop circuit has one, Medium the standard one
+    setKtx2Renderer(renderer, settings.graphics.quality === "high" || settings.graphics.quality === "ultra");
     renderer.setSize(container.clientWidth, container.clientHeight);
 
     container.innerHTML = "";
