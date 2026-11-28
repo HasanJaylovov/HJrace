@@ -215,6 +215,8 @@ export interface GoldenHourEnvironment {
   setConditions(conditions: SkyConditions): void;
   /** Ultra's long shadows (the plan's `cascades`; WebGPU): four cascades while the sun is low */
   setLongShadows(on: boolean): void;
+  /** Ultra's sky extras (the plan's `shafts`, `cirrus`, `evolving`, `moonlight`; WebGPU's physical sky) */
+  setUltraSky(extras: UltraSky): void;
   /**
    * A circuit raced under floodlights: at night the key light is its floodlight (steep, near white, with the shadows)
    * instead of the moon, and fill, environment, fog and exposure follow. null: moonlit nights again. Day is unchanged.
@@ -373,6 +375,7 @@ export function applyGraphicsQuality(renderer: THREE.WebGLRenderer, postFx: Post
   const shadowSize = plan.shadows === "half" ? SHADOW_MAP_SIZE / 2 : SHADOW_MAP_SIZE;
   env.sunLight.shadow.mapSize.set(shadowSize, shadowSize);
   env.setLongShadows(Boolean(plan.cascades));
+  env.setUltraSky({ shafts: Boolean(plan.shafts), cirrus: Boolean(plan.cirrus), evolving: Boolean(plan.evolving), moonlight: Boolean(plan.moonlight) });
   postFx.setQuality(quality, plan.msaa, plan.bloom);
   postFx.setUltra?.({
     traa: Boolean(plan.traa),
@@ -669,6 +672,14 @@ export interface NodeSkyLook {
   nightHorizon: readonly number[];
   nightZenith: readonly number[];
 }
+/** Ultra's sky extras (adaptive-quality.ts RenderPlan): all off below Ultra and on WebGL */
+export interface UltraSky {
+  shafts: boolean;
+  cirrus: boolean;
+  evolving: boolean;
+  moonlight: boolean;
+}
+
 /** What the environment drives on either renderer's physical sky: PhysicalSky on WebGL, NodePhysicalSky on WebGPU */
 export interface PhysicalSkyBase {
   /** The visible sky (its `showSunDisc` uniform is the probe's switch) and the bake's, sun-less */
@@ -685,6 +696,8 @@ export interface PhysicalSkyBase {
   setSeed(seed: number): void;
   setConditions(c: PhysicalSkyConditions): void;
   setQuality(quality: SkyQuality, aerialAllowed?: boolean): void;
+  /** Ultra's sky extras (WebGPU only) */
+  setUltraSky?(extras: UltraSky): void;
   dispose(): void;
 }
 
@@ -925,6 +938,8 @@ export function createGoldenHourEnvironment(
   };
 
   let physicalSkyHeld = options.deferPhysicalSky === true;
+  /** Ultra's sky extras, handed to the physical sky once it is made */
+  let ultraSky: UltraSky = { shafts: false, cirrus: false, evolving: false, moonlight: false };
   let headsetSky = false;
   let qualityNow: "low" | "medium" | "high" = "high";
   let aerialAllowedNow = true;
@@ -941,6 +956,7 @@ export function createGoldenHourEnvironment(
       scene.add(physicalSky.mesh);
       baker?.setPhysicalSky(physicalSky.bakeMesh);
       physicalSky.setSeed(cloudSeed);
+      (physicalSky as PhysicalSkyBase).setUltraSky?.(ultraSky);
       physicalSky.setConditions({
         sunDirection: skySunDir,
         cloud: current.cloud,
@@ -1077,6 +1093,10 @@ export function createGoldenHourEnvironment(
     },
 
     setConditions,
+    setUltraSky(extras: UltraSky): void {
+      ultraSky = { ...extras };
+      (physicalSky as PhysicalSkyBase | null)?.setUltraSky?.(ultraSky);
+    },
     setLongShadows(on: boolean): void {
       longShadows = on;
       // the shadow may have been swapped for WebGPU's since the last call (webgpu/sun-cascades.ts)

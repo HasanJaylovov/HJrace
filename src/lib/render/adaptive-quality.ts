@@ -119,6 +119,14 @@ export interface RenderPlan {
   outline?: boolean;
   /** Ultra: a faint lens fringe (chromatic aberration) and vignette (webgpu/post.ts LENS_FRINGE) */
   aberration?: boolean;
+  /** Ultra: rain shafts hanging from the clouds' cells in rain (webgpu/physical-sky.ts ULTRA_SKY) */
+  shafts?: boolean;
+  /** Ultra: a streaked cirrus sheet above the volumetric clouds when the session has high cloud (webgpu/physical-sky.ts) */
+  cirrus?: boolean;
+  /** Ultra: clouds that grow, fade and swirl over the session (webgpu/physical-sky.ts) */
+  evolving?: boolean;
+  /** Ultra: a moon in the night sky, lighting the clouds (webgpu/physical-sky.ts) */
+  moonlight?: boolean;
   /** Multiplies the device pixel ratio after the preset's own cap */
   renderScale: number;
   /** The live car reflections (the probe); off on Low */
@@ -212,7 +220,28 @@ interface LadderContext {
 }
 
 /** Ultra's extras as rungs: each turns its plan field off (ULTRA_EXTRA_FIELD) */
-export type UltraExtraId = "cascades" | "lamps" | "exposure" | "lens" | "beams" | "ssr" | "splashes" | "wakes" | "water" | "crowds" | "fog" | "dof" | "blur" | "contact" | "dither" | "outline" | "aberration";
+export type UltraExtraId =
+  | "cascades"
+  | "lamps"
+  | "exposure"
+  | "lens"
+  | "beams"
+  | "ssr"
+  | "splashes"
+  | "wakes"
+  | "water"
+  | "crowds"
+  | "fog"
+  | "dof"
+  | "blur"
+  | "contact"
+  | "dither"
+  | "outline"
+  | "aberration"
+  | "shafts"
+  | "cirrus"
+  | "evolving"
+  | "moonlight";
 export type RungId = "res85" | "res70" | "reflections" | "msaa" | "shadows" | "sharp" | UltraExtraId;
 
 /** Each Ultra extra's plan field */
@@ -234,6 +263,10 @@ const ULTRA_EXTRA_FIELD: Record<UltraExtraId, UltraExtraId> = {
   dither: "dither",
   outline: "outline",
   aberration: "aberration",
+  shafts: "shafts",
+  cirrus: "cirrus",
+  evolving: "evolving",
+  moonlight: "moonlight",
 };
 /** Each Ultra extra's name in the address (`?ultra-<name>=off`) */
 export const ULTRA_EXTRA_NAMES: Record<UltraExtraId, string> = {
@@ -254,6 +287,10 @@ export const ULTRA_EXTRA_NAMES: Record<UltraExtraId, string> = {
   dither: "dither",
   outline: "outline",
   aberration: "aberration",
+  shafts: "shafts",
+  cirrus: "cirrus",
+  evolving: "evolving",
+  moonlight: "moonlight",
 };
 /** What each Ultra extra's rung did, for the report */
 const ULTRA_EXTRA_LABEL: Record<UltraExtraId, string> = {
@@ -274,6 +311,10 @@ const ULTRA_EXTRA_LABEL: Record<UltraExtraId, string> = {
   dither: "camera see-through off",
   outline: "ghost outline off",
   aberration: "lens fringe off",
+  shafts: "rain shafts off",
+  cirrus: "cirrus sheet off",
+  evolving: "changing clouds off",
+  moonlight: "moonlight off",
 };
 const extraRung = (id: UltraExtraId): Rung => ({
   id,
@@ -329,6 +370,10 @@ const RUNG_BY_ID: Record<RungId, Rung> = {
   dither: extraRung("dither"),
   outline: extraRung("outline"),
   aberration: extraRung("aberration"),
+  shafts: extraRung("shafts"),
+  cirrus: extraRung("cirrus"),
+  evolving: extraRung("evolving"),
+  moonlight: extraRung("moonlight"),
   lamps: extraRung("lamps"),
   exposure: extraRung("exposure"),
   lens: extraRung("lens"),
@@ -363,6 +408,7 @@ const TOUCH_ORDER: readonly RungId[] = ["reflections", "msaa", "shadows", "res85
  */
 export const ULTRA_EXTRAS: readonly UltraExtraId[] = [
   "fog",
+  "shafts",
   "lens",
   "dof",
   "blur",
@@ -378,6 +424,9 @@ export const ULTRA_EXTRAS: readonly UltraExtraId[] = [
   "dither",
   "outline",
   "aberration",
+  "evolving",
+  "cirrus",
+  "moonlight",
   "exposure",
 ];
 

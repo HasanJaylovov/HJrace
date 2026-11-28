@@ -20,7 +20,7 @@ import {
   vec3,
   vec4,
 } from "three/tsl";
-import type { NodeSkyLook, NodePhysicalSky } from "../golden-hour-environment";
+import type { NodeSkyLook, NodePhysicalSky, UltraSky } from "../golden-hour-environment";
 import { cloudSkyFor, describeClouds, pickCloudRecipe, type CloudRecipe, type CloudSkySetup } from "../cloud-recipes";
 import {
   cloudBaseAltitude,
@@ -35,9 +35,11 @@ import {
   type SkyQuality,
 } from "../physical-sky-look";
 import { clouds as createCloudsPass, type CloudsPassNode } from "./clouds/CloudsPassNode";
+import type { CloudsContext } from "./clouds/CloudsContext";
 import { CloudShape, CloudShapeDetail, LocalWeather, Turbulence } from "./clouds/textures/generators";
 import { AtmosphereContext } from "./clouds/takram/three-atmosphere/webgpu/AtmosphereContext";
 import { AtmosphereParameters } from "./clouds/takram/three-atmosphere/webgpu/AtmosphereParameters";
+import { MoonNode } from "./clouds/takram/three-atmosphere/webgpu/MoonNode";
 import { SunNode } from "./clouds/takram/three-atmosphere/webgpu/SunNode";
 import {
   getIndirectLuminance,
@@ -72,6 +74,31 @@ const HAZE_EXPONENT = 1e-3;
 /** Ignore a pixel's aerial perspective within this distance (m), fading in to 4x it: float32 ECEF positions (#161) */
 const AERIAL_NEAR_M = 10;
 
+/**
+ * Ultra's sky extras (adaptive-quality.ts `shafts`, `cirrus`, `evolving`, `moonlight`), on the port's experiments:
+ *   - shafts: grey curtains of rain hanging from the low cloud's cells once it rains (from `shaftsFromRain`), at up to
+ *     `shafts` opacity. The cells shape the lowest layer only (a LibreCorsa edit in density/sampleWeather.ts), so the
+ *     rain deck above keeps no holes; without the shadow-length march the sun is left out of them (the deck blocks it)
+ *   - cirrus: a streaked sheet at 10 km behind the volumetric layers while the session's recipe has high cloud, at up
+ *     to `cirrus` opacity, drifting on its own
+ *   - evolving: the weather map's cells grow and fade over about `lifeS` (each between half and one and a half of it),
+ *     swelling and thinning by `lifeStrength`, swirled by a `windMs` flow on top of the wind's drift; the overcast deck
+ *     breaks up with them
+ *   - moonlight: a full moon opposite the sun lights the clouds once the sun is 6 degrees down (`moonGain` over the
+ *     physical 2.5e-6 of the sun, `moonColor`), and its disc shows in the sky (`moonDisc` over its physical radiance)
+ */
+const ULTRA_SKY = {
+  shaftsFromRain: 0.25,
+  shafts: 0.75,
+  cirrus: 0.8,
+  lifeS: 600,
+  lifeStrength: 0.35,
+  windMs: 4,
+  moonGain: 4000,
+  moonColor: [0.8, 0.86, 1] as const,
+  moonDisc: 4000,
+} as const;
+
 type N = THREE.Node<"vec4">;
 // The vendored takram nodes come untyped (their files are ts-nocheck): their results are used as plain nodes here
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -85,6 +112,8 @@ type SkyUniforms = {
   nightStars: THREE.UniformNode<"float", number>;
   rainDeck: THREE.UniformNode<"float", number>;
   rainDeckScale: THREE.UniformNode<"float", number>;
+  /** Ultra's moon disc (visible sky only): 0 hides it */
+  moon: THREE.UniformNode<"float", number>;
 };
 
 /** A side screen's clouds: its pass and its composites, and the depth and camera its composite tests against */
@@ -111,6 +140,7 @@ function createSkyQuad(atmosphere: AtmosphereContext, look: NodeSkyLook, sun: bo
     nightStars: uniform(0),
     rainDeck: uniform(0),
     rainDeckScale: uniform(SKY_RADIANCE_SCALE),
+    moon: uniform(0),
   };
   const a = atmosphere as Loose;
   const material = new THREE.NodeMaterial() as THREE.NodeMaterial & { uniforms: SkyUniforms };
@@ -127,6 +157,13 @@ function createSkyQuad(atmosphere: AtmosphereContext, look: NodeSkyLook, sun: bo
       const disc = new SunNode() as Loose;
       disc.rayDirectionECEF = rayECEF;
       out.addAssign(disc.rgb.mul(disc.a).mul(u.showSunDisc).mul(transfer.get("transmittance")));
+      // Ultra's moon: lit by the sun from behind the viewer, so full opposite it (ULTRA_SKY)
+      const moon = new MoonNode() as Loose;
+      moon.rayDirectionECEF = rayECEF;
+      moon.intensity.value = ULTRA_SKY.moonDisc;
+      If(u.moon.greaterThan(0), () => {
+        out.addAssign(moon.rgb.mul(moon.a).mul(u.moon).mul(transfer.get("transmittance")));
+      });
     }
     out.mulAssign(u.skyRadianceScale);
     const luma = dot(out, LUMA);
@@ -209,6 +246,10 @@ class WebGPUPhysicalSky implements NodePhysicalSky {
   private stageKey = "";
   private stage: HdrStage | null = null;
   private readonly composites = new Set<{ dispose(): void }>();
+  /** Ultra's sky extras (setUltraSky) */
+  private ultraSky: UltraSky = { shafts: false, cirrus: false, evolving: false, moonlight: false };
+  /** The sun's direction in the atmosphere's frame (the moon sits opposite it) */
+  private readonly sunECEF = new THREE.Vector3(0, 1, 0);
   /** The side screens' clouds, by camera (the main screen's are `pass`) */
   private readonly sides = new Map<THREE.Camera, SideClouds>();
 
@@ -217,6 +258,8 @@ class WebGPUPhysicalSky implements NodePhysicalSky {
     this.touch = touch;
     const atmosphere = this.atmosphere as Loose;
     atmosphere.matrixWorldToECEF.value.copy(this.worldToECEF);
+    // The moon's surface frame (its disc's shading): no libration, the identity
+    if (!atmosphere.matrixMoonFixedToECEF.value) atmosphere.matrixMoonFixedToECEF.value = new THREE.Matrix4();
     this.mesh = createSkyQuad(this.atmosphere, look, true, "PhysicalSky");
     this.bakeMesh = createSkyQuad(this.atmosphere, look, false, "PhysicalSkyBake");
 
@@ -276,7 +319,7 @@ class WebGPUPhysicalSky implements NodePhysicalSky {
 
   setConditions(c: PhysicalSkyConditions): void {
     this.sunElevationSin = Number.isFinite(c.sunDirection.y) ? c.sunDirection.y : 0.25;
-    const sunECEF = new THREE.Vector3().copy(c.sunDirection).transformDirection(this.worldToECEF);
+    const sunECEF = this.sunECEF.copy(c.sunDirection).transformDirection(this.worldToECEF);
     (this.atmosphere as Loose).sunDirectionECEF.value.copy(sunECEF);
     this.pass.cloudsContext.sunDirection.copy(sunECEF);
     this.cloud = THREE.MathUtils.clamp(c.cloud, 0, 1);
@@ -284,6 +327,25 @@ class WebGPUPhysicalSky implements NodePhysicalSky {
     this.windX = Number.isFinite(c.windVxMs) ? c.windVxMs! : 0;
     this.windZ = Number.isFinite(c.windVzMs) ? c.windVzMs! : 0;
     this.applyLook();
+  }
+
+  setUltraSky(extras: UltraSky): void {
+    this.ultraSky = { ...extras };
+    this.applyLook();
+  }
+
+  /** Ultra's sky extras on a clouds context (ULTRA_SKY): the experiments on or off, and their settings for now */
+  private applyUltraSky(ctx: CloudsContext): void {
+    const x = this.ultraSky;
+    const shafts = x.shafts && this.rain >= ULTRA_SKY.shaftsFromRain;
+    ctx.experimental = { convectiveProfile: shafts, rainShafts: shafts, cirrusDeck: x.cirrus, evolvingWeather: x.evolving, moonlight: x.moonlight };
+    ctx.rainShafts.strength = shafts ? ULTRA_SKY.shafts * THREE.MathUtils.smoothstep(this.rain, ULTRA_SKY.shaftsFromRain, 0.7) : 0;
+    const high = this.setup.layers[2];
+    ctx.cirrusDeck.strength = high.height > 0 ? ULTRA_SKY.cirrus * Math.min(1, high.densityScale / 0.003) * (1 - this.rain) : 0;
+    Object.assign(ctx.evolvingWeather, { windSpeed: ULTRA_SKY.windMs, cellLifetime: ULTRA_SKY.lifeS, lifeStrength: ULTRA_SKY.lifeStrength });
+    ctx.moonDirection.copy(this.sunECEF).negate();
+    ctx.moonGain = ULTRA_SKY.moonGain;
+    ctx.moonColor.set(...ULTRA_SKY.moonColor);
   }
 
   setSeed(seed: number): void {
@@ -372,6 +434,13 @@ class WebGPUPhysicalSky implements NodePhysicalSky {
     to.shapeDetailOffset.copy(from.shapeDetailOffset);
     to.sunDirection.copy(from.sunDirection);
     to.time = from.time;
+    to.experimental = from.experimental;
+    Object.assign(to.rainShafts, from.rainShafts);
+    Object.assign(to.cirrusDeck, from.cirrusDeck);
+    Object.assign(to.evolvingWeather, from.evolvingWeather);
+    to.moonDirection.copy(from.moonDirection);
+    to.moonGain = from.moonGain;
+    to.moonColor.copy(from.moonColor);
   }
 
   /** The clouds over the scene's HDR image, with the aerial perspective under them on High (one camera: the main one) */
@@ -505,6 +574,9 @@ class WebGPUPhysicalSky implements NodePhysicalSky {
     ctx.coverage = this.setup.coverage;
     this.u.coverage.value = this.setup.coverage;
     for (let i = 0; i < 4; i++) ctx.cloudLayers[i].set(this.setup.layers[i]);
+    this.applyUltraSky(ctx);
+    const a = this.atmosphere as Loose;
+    a.moonDirectionECEF.value.copy(ctx.moonDirection);
     this.u.cloudsBase.value = cloudBaseAltitude(this.setup);
     // A new drift keeps the pattern where it is: the port places it at offset + velocity x time
     sessionCloudDrift(this.windX, this.windZ, recipe.calmDriftRad, this.worldToECEF, recipe.repeat, this.drift);
@@ -537,6 +609,7 @@ class WebGPUPhysicalSky implements NodePhysicalSky {
     sky.nightStars.value = look.nightStars;
     bake.nightStars.value = 0;
     sky.showSunDisc.value = look.showSunDisc;
+    sky.moon.value = this.ultraSky.moonlight ? look.nightSky : 0;
     this.u.aerialScale.value = look.aerialRadianceScale;
     this.u.aerialGrey.value = look.aerialGrey;
     this.u.aerialStrength.value = look.aerialStrength;

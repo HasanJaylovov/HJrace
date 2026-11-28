@@ -28,6 +28,8 @@ export interface RainShaftMarchDeps {
   // The lowest layer's altitude, so the band's top IS the cell base and a
   // taller deck lifts the shafts with it
   baseHeight: Node<'float'>
+  // LibreCorsa: false when no shadow-length march runs (lightShafts off)
+  sunLit?: boolean
   maxRayDistance: Node<'float'>
 }
 
@@ -83,9 +85,12 @@ export function createRainShaftMarch(deps: RainShaftMarchDeps) {
       // The cloud between this pixel and the sun, as the marched shadow length
       // the aerial perspective already computed. Without lightShafts there is
       // no such length, and the shafts stay lit under the deck
-      const sunTransmittance = sunShadowLength
-        .mul(-RAIN_SHAFT_SUN_EXTINCTION)
-        .exp()
+      // LibreCorsa: without that length (sunLit false) the sun is left out
+      // instead: the shafts show only under a closed rain deck, which blocks it
+      const sunTransmittance =
+        deps.sunLit === false
+          ? float(0)
+          : sunShadowLength.mul(-RAIN_SHAFT_SUN_EXTINCTION).exp()
       // struct .get() is not generic over the member table
       const sunIrradiance = irradiance.get('direct') as Node<'vec3'>
       const skyIrradiance = irradiance.get('indirect') as Node<'vec3'>

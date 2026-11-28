@@ -139,9 +139,13 @@ export function createSampleWeather(
       // drop carries the lane's height weight, so it floors nothing
       if (convective != null) {
         const cells = convective.cellMask(uv)
-        factor = vec4(1).sub(
+        const cellFactor = vec4(1).sub(
           cells.mul(heightScale).mul(coverage.add(convective.cellDensity))
         )
+        // LibreCorsa: the cells shape the lowest lane only (the cumulus, the
+        // scud under a rain deck); the deck and the layers above keep the
+        // plain threshold, so a rain deck gets no holes where cells are not
+        factor = vec4(cellFactor.x, factor.y, factor.z, factor.w)
       }
       const density = remapClamp(
         // Component-wise mix(): one filter width per layer lane. TSL's
