@@ -141,7 +141,7 @@ import { TrackStateMap } from "@/lib/render/track-state-map";
 import { OffroadMap } from "@/lib/render/offroad-map";
 import { offroadUniforms } from "@/lib/render/offroad-uniforms";
 import { GrassEdge, type GpuReadback } from "@/lib/render/grass-edge";
-import { applyRetroreflection, updateRetroBeams } from "@/lib/render/retroreflection";
+import { applyRetroreflection, retroUniforms, updateRetroBeams } from "@/lib/render/retroreflection";
 import { setSceneryReach, ULTRA_REACH } from "@/lib/render/scenery-instances";
 import { setSurfaceDetailQuality, surfaceQuality } from "@/lib/render/surface-detail";
 import { setTracksideWetness } from "@/lib/render/trackside-wet";
@@ -2735,6 +2735,12 @@ export class DriveSession {
         physics.groundQuery?.query(x, z, 500, probeHit) ? { height: probeHit.height, surface: probeHit.surface, source: probeHit.source } : null;
       (window as unknown as { __lcTrackSamples?: unknown }).__lcTrackSamples = () =>
         track.samples.map((p) => [p.position.x, p.position.y, p.position.z, p.binormal.x, p.binormal.z, p.width ?? 15]);
+      // ...the player's car put at a distance along the lap (a chosen sign in its headlights), the retroreflection's
+      // uniforms (its gain tuned live), and the graphics settings changed in place (a switch to Ultra mid-drive)
+      (window as unknown as { __lcTeleport?: unknown }).__lcTeleport = (sM: number) => physics.teleportToDistance(sM, 0);
+      (window as unknown as { __lcRetro?: unknown }).__lcRetro = retroUniforms;
+      (window as unknown as { __lcApplyGraphics?: unknown }).__lcApplyGraphics = (patch: Partial<typeof settings.graphics>) =>
+        this.applySettings({ ...settings, graphics: { ...settings.graphics, ...patch } });
     }
 
     const isFreeCamInteractive = () =>
