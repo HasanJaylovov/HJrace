@@ -77,8 +77,11 @@ const roomLifeMs = (laps: number) => (laps * 4 + 10) * 60_000;
  * believable (the laps are rounded, hence the half lap)
  */
 const minLapS = (laps: number) => (0.6 * 600) / (laps + 0.5);
-/** Lights out: five red lights a second apart, then the hold */
-const lightsOutMs = (race: RaceStartInfo) => race.lightsStartHostMs + 5 * 1000 + race.holdMs;
+/**
+ * Lights out on the race clock, as every car counts it (race-session.ts): five red lights a second apart, then the
+ * hold (a rolling start goes at the first light). Race control's race times, ghost ends among them, start here.
+ */
+const lightsOutMs = (race: RaceStartInfo) => (race.startType === "rolling" ? race.lightsStartHostMs : race.lightsStartHostMs + 5 * 1000 + race.holdMs);
 
 interface Entrant {
   peer: string;
