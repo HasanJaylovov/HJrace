@@ -408,6 +408,7 @@ export function attachLc26Model(
       let c = ownZone.get(key);
       if (!c) {
         c = (m as THREE.MeshStandardMaterial).clone();
+        markPerCarCopy(c, m, "paint");
         ownZone.set(key, c);
         zoneMats.set(m.name, [...(zoneMats.get(m.name) ?? []), c]);
         if ((c as THREE.MeshPhysicalMaterial).isMeshPhysicalMaterial) {

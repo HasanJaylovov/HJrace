@@ -3368,6 +3368,95 @@ export interface F1LiveryPaintController {
   dispose?: () => void;
 }
 
+/** Each painted surface's car's livery uniforms and its own frame (for the AI field's instanced pool) */
+const liverySurfaces = new WeakMap<
+  THREE.Material,
+  {
+    shared: { uLiveryAtlas: { value: THREE.Texture }; uLiveryEnabled: { value: number }; uLiveryCarbonStrength: { value: number } };
+    frame: { value: THREE.Matrix4 };
+  }
+>();
+
+const liveryNow = { atlas: null as unknown as THREE.Texture, enabled: 0, carbon: 0 };
+
+/**
+ * A painted surface's livery now: its car's atlas, whether it is on, how much carbon it shows; null for none. The
+ * object is reused by the next call
+ */
+export function f1LiveryOf(material: THREE.Material): { atlas: THREE.Texture; enabled: number; carbon: number } | null {
+  const s = liverySurfaces.get(material);
+  if (!s) return null;
+  liveryNow.atlas = s.shared.uLiveryAtlas.value;
+  liveryNow.enabled = s.shared.uLiveryEnabled.value;
+  liveryNow.carbon = s.shared.uLiveryCarbonStrength.value;
+  return liveryNow;
+}
+
+const frameKeys = new WeakMap<THREE.Material, string>();
+
+/** Its frame's values, a key for the surfaces that can share one pooled material (the frame never changes) */
+export function f1LiveryFrameKey(material: THREE.Material): string | null {
+  let key = frameKeys.get(material);
+  if (key !== undefined) return key;
+  const s = liverySurfaces.get(material);
+  if (!s) return null;
+  key = s.frame.value.elements.map((v) => v.toFixed(4)).join(",");
+  frameKeys.set(material, key);
+  return key;
+}
+
+/*
+ * The AI field's instanced pool paints every car's surface of one zone (and frame) with one material: the livery
+ * sheet (livery-sheet.ts) holds the cars' atlases, each instance brings its tile (aLcLivTile: uv offset, scale) and its
+ * livery's switch and carbon (aLcLiv), and the base colour comes per instance (instanceColor).
+ */
+const POOL_VERTEX: readonly [string, string][] = [
+  ["#include <common>", "#include <common>\nattribute vec4 aLcLivTile;\nattribute vec4 aLcLiv;\nvarying vec4 vLcLivTile;\nvarying vec2 vLcLiv;"],
+  ["#include <begin_vertex>", "#include <begin_vertex>\nvLcLivTile = aLcLivTile;\nvLcLiv = aLcLiv.xy;"],
+];
+
+function poolFragment(source: string): string {
+  let out = source
+    .replace("uniform float uLiveryEnabled;\n", "")
+    .replace("uniform float uLiveryCarbonStrength;\n", "")
+    .replace(
+      "uniform sampler2D uLiveryAtlas;",
+      "uniform sampler2D uLiveryAtlas;\nvarying vec4 vLcLivTile;\nvarying vec2 vLcLiv;\nvec4 lcLivSheet( vec2 uv ) {\n\treturn texture2D( uLiveryAtlas, vLcLivTile.xy + uv * vLcLivTile.zw );\n}"
+    );
+  out = out.split("texture2D( uLiveryAtlas, f1AtlasClamp").join("lcLivSheet( f1AtlasClamp");
+  out = out.split("uLiveryEnabled").join("vLcLiv.x").split("uLiveryCarbonStrength").join("vLcLiv.y");
+  return out;
+}
+
+/**
+ * The pool's material for a painted surface like `own` (same zone, frame and finish), sampling `sheet` (a `{ value }`
+ * the pool keeps on its current sheet texture); null for a surface with no livery shader
+ */
+export function f1LiveryPoolMaterial(own: THREE.Material, sheet: { value: THREE.Texture }): THREE.Material | null {
+  const s = liverySurfaces.get(own);
+  if (!s) return null;
+  const m = (own as THREE.MeshPhysicalMaterial).clone();
+  m.color.setRGB(1, 1, 1);
+  const shared = { uLiveryAtlas: sheet, uLiveryEnabled: { value: 1 }, uLiveryCarbonStrength: { value: 1 } };
+  const frameUniform = { value: s.frame.value.clone() };
+  m.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, { uLiveryAtlas: sheet, uLiveryFrame: frameUniform });
+    let vert = shader.vertexShader.replace("#include <common>", LIV_VERTEX_PATCH).replace("#include <begin_vertex>", LIV_VERTEX_BODY);
+    for (const [anchor, rep] of POOL_VERTEX) vert = vert.replace(anchor, rep);
+    shader.vertexShader = vert;
+    shader.fragmentShader = poolFragment(
+      shader.fragmentShader
+        .replace("#include <common>", LIV_FRAGMENT_PATCH)
+        .replace("#include <map_fragment>", LIV_FRAGMENT_MAP)
+        .replace("#include <roughnessmap_fragment>", LIV_FRAGMENT_ROUGHNESS)
+    );
+  };
+  m.customProgramCacheKey = () => "f1-procedural-livery-v1|lcpool-paint";
+  // WebGPU: the same projection; the node patch reads the tile and the switches per instance on the pool's draws
+  applyNodePatch("f1-livery", m, shared, frameUniform, F1_PROJECTION);
+  return m;
+}
+
 export interface InstallF1LiveryPaintOptions {
   /** Which F1 car body this controller paints (`"lc26"` or `"lc25"`), used to pick the matching image atlas */
   carId?: F1AtlasCarId;
@@ -3425,6 +3514,7 @@ export function installF1LiveryPaint(
     const prevKey = m.customProgramCacheKey.bind(m);
     m.customProgramCacheKey = () => `${prevKey()}|f1-procedural-livery-v1`;
     applyNodePatch("f1-livery", m, sharedUniforms, frameUniform, F1_PROJECTION);
+    liverySurfaces.set(m, { shared: sharedUniforms, frame: frameUniform });
     m.needsUpdate = true;
   }
 

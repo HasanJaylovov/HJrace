@@ -7,9 +7,10 @@ import type * as THREE from "three";
  * - `emissive`: the copy's emissive colour x intensity (a disc glowing by its temperature, a lamp lens lit)
  * - `color`: the copy's base colour (a livery's rim tint)
  * - `tyre`: a tyre deforming under its own corner's loads (`tyre-deformation.ts`); the pool draws it undeformed
+ * - `paint`: a painted zone with its car's livery (`f1-livery-painter.ts`); the pool paints from the livery sheet
  * A copy nobody marked is drawn by the pool as its own material, one draw per car, as before.
  */
-export type CarPoolVary = "emissive" | "color" | "tyre";
+export type CarPoolVary = "emissive" | "color" | "tyre" | "paint";
 
 export interface CarPoolSource {
   source: THREE.Material;

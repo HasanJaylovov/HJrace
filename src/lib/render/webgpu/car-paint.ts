@@ -1,5 +1,6 @@
 import * as THREE from "three/webgpu";
 import {
+  attribute,
   abs,
   alphaT,
   anisotropy,
@@ -47,6 +48,7 @@ import {
 import { registerNodePatch } from "../node-patches";
 import { hookStep, perBuild } from "./material-hooks";
 import { placeholderTexture } from "./placeholder";
+import { isPooled } from "./car-surface";
 import type { F, V2, V3, V4 } from "./world-noise";
 // Types only: the shared values and constants come in as arguments, so this chunk shares no module with WebGL's
 import type { F1_PROJECTION as F1Projection, PORTED_PROJECTION as PortedProjection } from "../livery-projection";
@@ -209,10 +211,11 @@ function own<T>(name: string, init: T, type: string): THREE.Node {
   }) as unknown as THREE.Node;
 }
 
-/** The drawn material's car's atlas, sampled at `at` */
-function atlas(name: string, at: V2): V3 {
+/** The drawn material's car's atlas, sampled at `at` (`tile`: the instanced pool's livery sheet tile, offset and scale) */
+function atlas(name: string, at: V2, tile?: V4): V3 {
   const blankAtlas = placeholderTexture([255, 255, 255, 255], THREE.SRGBColorSpace);
-  const node = texture(blankAtlas, at).onObjectUpdate(({ material }) => {
+  const uv = tile ? (tile.xy.add(at.mul(tile.zw)) as unknown as V2) : at;
+  const node = texture(blankAtlas, uv).onObjectUpdate(({ material }) => {
     const s = surfaces.get(material as THREE.Material);
     return (s?.shared[name].value as THREE.Texture | undefined) ?? blankAtlas;
   });
@@ -283,7 +286,13 @@ registerNodePatch("f1-livery", (material, ...args) => {
   const [shared, frame, p] = args as [Record<string, Value<unknown>>, Value<THREE.Matrix4>, typeof F1Projection];
   surfaces.set(material, { shared, frame });
   hookStep(material, "setupDiffuseColor", {
-    after: (self) => {
+    after: (self, _result, builder) => {
+      // The AI field's instanced pool (f1-livery-painter.ts f1LiveryPoolMaterial): the livery sheet's tile and the
+      // livery's switch and carbon per instance
+      const g = (builder as unknown as { geometry?: THREE.BufferGeometry }).geometry;
+      const pooled = isPooled(builder) && Boolean(g?.getAttribute("aLcLivTile"));
+      const tile = pooled ? (attribute("aLcLivTile", "vec4") as unknown as V4) : undefined;
+      const liv = pooled ? (attribute("aLcLiv", "vec4") as unknown as V4) : undefined;
       const b = p.bounds;
       const s = p.atlasSize;
       const pad = p.padPx / s;
@@ -295,7 +304,7 @@ registerNodePatch("f1-livery", (material, ...args) => {
       const { lp: lpV, nrmRaw } = framed();
       const lp = lpV.toVar() as unknown as V3;
       const ln = normalize(nrmRaw).toVar() as unknown as V3;
-      const at = (uvNode: V2, r: [V2, V2]) => atlas("uLiveryAtlas", atlasClamp(uvNode, r[0], r[1], pad));
+      const at = (uvNode: V2, r: [V2, V2]) => atlas("uLiveryAtlas", atlasClamp(uvNode, r[0], r[1], pad), tile);
 
       // 1) Top
       const uvTop = vec2(lp.z.sub(b.zMin).div(b.zSpan), float(b.xMax).sub(lp.x).div(b.xSpan)) as unknown as V2;
@@ -314,7 +323,7 @@ registerNodePatch("f1-livery", (material, ...args) => {
       const sideUv = select(onEndplate, vec2(fwU, fwV), select(isLeft, uvL, uvR)) as unknown as V2;
       const sideO = select(onEndplate, fwOrigin, select(isLeft, lO, rO)) as unknown as V2;
       const sideS = select(onEndplate, fwS, select(isLeft, lS, rS)) as unknown as V2;
-      const colSide0 = atlas("uLiveryAtlas", atlasClamp(sideUv, sideO, sideS, pad));
+      const colSide0 = atlas("uLiveryAtlas", atlasClamp(sideUv, sideO, sideS, pad), tile);
       // The halo's inner faces take the top view's colour
       const haloInner = lp.y
         .greaterThan(halo.yMin)
@@ -331,7 +340,8 @@ registerNodePatch("f1-livery", (material, ...args) => {
       const [frO, frS] = rect(p.panels.front, s);
       const colEnd0 = atlas(
         "uLiveryAtlas",
-        atlasClamp(select(rear, uvRear, uvFront) as unknown as V2, select(rear, reO, frO) as unknown as V2, select(rear, reS, frS) as unknown as V2, pad)
+        atlasClamp(select(rear, uvRear, uvFront) as unknown as V2, select(rear, reO, frO) as unknown as V2, select(rear, reS, frS) as unknown as V2, pad),
+        tile
       );
       const midCar = smoothstep(rf.midCarZFrom, rf.midCarZTo, lp.z).mul(smoothstep(rf.midCarYFrom, rf.midCarYTo, lp.y));
       const colEnd = select(rear, mix(colEnd0, colTop, midCar), colEnd0) as unknown as V3;
@@ -346,8 +356,8 @@ registerNodePatch("f1-livery", (material, ...args) => {
         .and(ln.z.lessThan(w.rearWingNzMax));
       const wz = select(rearWing, max(wz0, w.rearWingWzMin), wz0);
       const livCol = colTop.mul(wy).add(colSide.mul(wx)).add(colEnd.mul(wz)).div(max(wx.add(wy).add(wz), 1e-4)) as unknown as V3;
-      const enabled = own("uLiveryEnabled", 0, "float") as unknown as F;
-      const strength = own("uLiveryCarbonStrength", 0, "float") as unknown as F;
+      const enabled = (liv ? liv.x : own("uLiveryEnabled", 0, "float")) as unknown as F;
+      const strength = (liv ? liv.y : own("uLiveryCarbonStrength", 0, "float")) as unknown as F;
       finishLivery(self, enabled, livCol, lp, nrmRaw, { from: p.carbon.smoothFrom, to: p.carbon.smoothTo }, strength);
     },
   });
