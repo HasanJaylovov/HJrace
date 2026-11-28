@@ -52,6 +52,8 @@ const MODE_FLASH_ONLY = 3;
 const MAX_SEATS = 16000;
 const MAX_FLASH_POINTS = 3000;
 const MAX_MARSHALS = 160;
+/** A flash point stands for several people (they are sparser than seats): its flashes come that much more often */
+const FLASH_POINT_RATE = 5;
 
 /** Materials of the circuit's own people (photo cards or 3D figures): a circuit with them keeps its crowd */
 const CROWD_RE = /crowd|people|spectat|3d_?people|peoplesit|public/i;
@@ -68,6 +70,8 @@ const POST_RE = /marshal.?(post|hut|box|orange)|marshbox|^marshh$|^marsh stand$|
 const PROXY_CROWD = new Set(["Stand_Crowd"]);
 /** Below these many triangles a circuit's own crowd or marshal meshes are a stray prop, not a crowd */
 const OWN_CROWD_MIN_TRIS = 1500;
+/** ...or this much crowd surface (m2): photo cards are a few big quads */
+const OWN_CROWD_MIN_AREA = 150;
 const OWN_MARSHALS_MIN_TRIS = 300;
 
 /** Linear shirt colours: whites, darks, team colours, fan-zone brights */
@@ -122,7 +126,7 @@ void crowdRig(out vec3 pos, out vec3 nrm) {
     float dd = length(dv) + (1.0 - c.w) * 1e4;
     if (dd < d) { d = dd; toCar = dv; }
   }
-  float excite = clamp(smoothstep(80.0, 12.0, d) + uCrowdCheer, 0.0, 1.0);
+  float excite = clamp(1.0 - smoothstep(12.0, 80.0, d) + uCrowdCheer, 0.0, 1.0);
   float thr = crowdHash(seed * 91.7);
   float marshal = crowdIs(mode, 2.0);
   float flashOnly = crowdIs(mode, 3.0);
@@ -151,7 +155,7 @@ void crowdRig(out vec3 pos, out vec3 nrm) {
   float jump = max(0.0, sin(t * 8.5)) * 0.1 * cheer * (1.0 - sitAmt);
   // The head follows the nearest car
   vec3 ld = crowdRotY(toCar, -yaw);
-  float hy = clamp(atan(ld.x, ld.z), -1.3, 1.3) * smoothstep(250.0, 60.0, d);
+  float hy = clamp(atan(ld.x, ld.z), -1.3, 1.3) * (1.0 - smoothstep(60.0, 250.0, d));
   float torsoYaw = hy * 0.35 * (1.0 - 0.5 * sitAmt);
   float lean = 0.08 * react;
   // Which part this vertex is
@@ -198,12 +202,12 @@ void crowdRig(out vec3 pos, out vec3 nrm) {
   vec3 body = base + crowdRotY(p * scale, yaw);
   // The camera flash: a small diamond facing the camera, at the head, for a moment
   float slot = floor(uCrowdTime * 12.0 + seed * 7.0);
-  float on = step(crowdHash(slot * 1.37 + seed * 113.0), uCrowdNight * (0.0006 + 0.02 * excite));
+  float on = step(crowdHash(slot * 1.37 + seed * 113.0), uCrowdNight * aLook.w * (0.0015 + 0.025 * excite));
   vec3 fc = base + crowdRotY(vec3(0.0, 1.62 - 0.8 * sitAmt, 0.28) * scale * (1.0 - flashOnly), yaw);
   vec3 toCam = normalize(cameraPosition - fc);
   vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), toCam) + vec3(1e-4, 0.0, 0.0));
   vec3 up = cross(toCam, right);
-  float size = on * 0.16 * (1.0 + length(cameraPosition - fc) / 60.0);
+  float size = on * 0.07 * (1.0 + length(cameraPosition - fc) / 45.0);
   vec3 flash = fc + (right * position.x + up * position.y) * size;
   pos = mix(body, flash, isFlash);
   nrm = normalize(mix(crowdRotY(n, yaw), toCam, isFlash));
@@ -392,7 +396,14 @@ function placeCrowd(
       break;
     }
   });
-  const ownCrowd = crowdTris >= OWN_CROWD_MIN_TRIS;
+  let crowdArea = 0;
+  if (crowdTris < OWN_CROWD_MIN_TRIS) {
+    const e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), n = new THREE.Vector3();
+    for (const mesh of crowdMeshes) forEachWorldTriangle(mesh, (a, b, c) => {
+      crowdArea += n.crossVectors(e1.subVectors(b, a), e2.subVectors(c, a)).length() / 2;
+    });
+  }
+  const ownCrowd = crowdTris >= OWN_CROWD_MIN_TRIS || crowdArea >= OWN_CROWD_MIN_AREA;
   const ownMarshals = marshalTris >= OWN_MARSHALS_MIN_TRIS;
   const random = rng(seed);
   const place: number[] = [];
@@ -409,17 +420,22 @@ function placeCrowd(
       trackY: sp.y,
     };
   };
-  const push = (x: number, y: number, z: number, yaw: number, mode: number, shirt: readonly number[], trousers: number, k: number) => {
+  /** `rate` scales the instance's camera flashes (none for marshals, more for the sparser flash points) */
+  const push = (
+    x: number, y: number, z: number, yaw: number, mode: number, shirt: readonly number[], trousers: number, k: number, rate: number
+  ) => {
     place.push(x, y, z, yaw);
-    look.push(random() * 100, mode, 0.92 + random() * 0.16, 0);
+    look.push(random() * 100, mode, 0.92 + random() * 0.16, rate);
     col.push(shirt[0], shirt[1], shirt[2], trousers);
     keep.push(k);
   };
 
-  // Seated spectators on the empty stands
+  // Seated spectators on the empty stands; on a circuit with its own crowd (often painted on the stands), flash
+  // points in their place
   let seats = 0;
+  let flashPoints = 0;
   let upTris = 0, thinTris = 0, candidateCount = 0;
-  if (!ownCrowd && seatMeshes.length > 0) {
+  if (seatMeshes.length > 0) {
     const cells = new Set<string>();
     const e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), n = new THREE.Vector3(), q = new THREE.Vector3();
     const candidates: number[] = [];
@@ -474,19 +490,23 @@ function placeCrowd(
       [order[i], order[j]] = [order[j], order[i]];
     }
     for (const i of order) {
-      if (seats >= MAX_SEATS) break;
+      if (seats >= MAX_SEATS || flashPoints >= MAX_FLASH_POINTS / 2) break;
       const x = candidates[i * 3], y = candidates[i * 3 + 1], z = candidates[i * 3 + 2];
       const pr = projectYaw(x, z);
       // Off the road, near enough to watch it, not on a roof high over it
       if (pr.lateral < pr.halfWidth + 2.5 || pr.lateral > 320 || y - pr.trackY > 45) continue;
+      if (ownCrowd) {
+        push(x, y + 1.2, z, 0, MODE_FLASH_ONLY, SHIRTS[0], 0, 0, FLASH_POINT_RATE);
+        flashPoints++;
+        continue;
+      }
       const shirt = SHIRTS[Math.floor(random() * SHIRTS.length)];
-      push(x, y, z, pr.yaw + (random() - 0.5) * 0.3, MODE_SEATED, shirt, random(), random());
+      push(x, y, z, pr.yaw + (random() - 0.5) * 0.3, MODE_SEATED, shirt, random(), random(), 1);
       seats++;
     }
   }
 
   // Camera flashes on the circuit's own crowd meshes
-  let flashPoints = 0;
   if (ownCrowd) {
     let area = 0;
     const e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), n = new THREE.Vector3();
@@ -505,7 +525,7 @@ function placeCrowd(
         let u = random(), v = random();
         if (u + v > 1) { u = 1 - u; v = 1 - v; }
         q.copy(a).addScaledVector(e1, u).addScaledVector(e2, v);
-        push(q.x, q.y, q.z, 0, MODE_FLASH_ONLY, SHIRTS[0], 0, 0);
+        push(q.x, q.y, q.z, 0, MODE_FLASH_ONLY, SHIRTS[0], 0, 0, FLASH_POINT_RATE);
         flashPoints++;
       }
     });
@@ -517,7 +537,7 @@ function placeCrowd(
   if (!ownMarshals) {
     const pushMarshal = (x: number, y: number, z: number, yaw: number) => {
       if (marshals >= MAX_MARSHALS) return;
-      push(x, y, z, yaw, MODE_MARSHAL, MARSHAL_ORANGE, 2, 0);
+      push(x, y, z, yaw, MODE_MARSHAL, MARSHAL_ORANGE, 2, 0, 0);
       marshals++;
     };
     if (postMeshes.length > 0) {
@@ -648,7 +668,7 @@ export function createCrowds(
       .replace("#include <color_fragment>", "#include <color_fragment>\ndiffuseColor.rgb *= vCrowdColor;")
       .replace(
         "#include <emissivemap_fragment>",
-        "#include <emissivemap_fragment>\ntotalEmissiveRadiance += vCrowdFlash * vec3(60.0, 57.0, 52.0);"
+        "#include <emissivemap_fragment>\ntotalEmissiveRadiance += vCrowdFlash * vec3(40.0, 38.0, 35.0);"
       );
   };
   material.customProgramCacheKey = () => "lc-crowd-figure-v1";
@@ -662,6 +682,8 @@ export function createCrowds(
   mesh.matrixAutoUpdate = false;
   mesh.layers.set(DETAIL_LAYER);
   mesh.visible = false;
+  // For the perf harness and tuning (`?profile` reads it through the scene)
+  mesh.userData.crowdUniforms = uniforms;
 
   let tier: CrowdTier = "off";
   let lastPickMs = -Infinity;

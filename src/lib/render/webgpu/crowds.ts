@@ -88,7 +88,7 @@ registerNodePatch("crowd-figure", (material, ...args) => {
   }
   d = d.toVar();
   toCar = toCar.toVar();
-  const excite = clamp(smoothstep(80.0, 12.0, d).add(uCheer), 0.0, 1.0).toVar();
+  const excite = clamp(float(1.0).sub(smoothstep(12.0, 80.0, d)).add(uCheer), 0.0, 1.0).toVar();
   const thr = hash(seed.mul(91.7));
   const marshal = is(mode, 2.0);
   const flashOnly = is(mode, 3.0);
@@ -116,7 +116,7 @@ registerNodePatch("crowd-figure", (material, ...args) => {
   const jump = max(0.0, sin(t.mul(8.5))).mul(0.1).mul(cheer).mul(float(1.0).sub(sitAmt));
   // The head follows the nearest car
   const ld = rotY(toCar, yaw.negate());
-  const hy = clamp(atan(ld.x, ld.z), -1.3, 1.3).mul(smoothstep(250.0, 60.0, d)).toVar();
+  const hy = clamp(atan(ld.x, ld.z), -1.3, 1.3).mul(float(1.0).sub(smoothstep(60.0, 250.0, d))).toVar();
   const torsoYaw = hy.mul(0.35).mul(float(1.0).sub(sitAmt.mul(0.5)));
   const lean = react.mul(0.08);
   // Which part this vertex is
@@ -163,12 +163,12 @@ registerNodePatch("crowd-figure", (material, ...args) => {
   const body = base.add(rotY(p.mul(scale), yaw));
   // The camera flash: a small diamond facing the camera, at the head, for a moment
   const slot = floor(uTime.mul(12.0).add(seed.mul(7.0)));
-  const on = step(hash(slot.mul(1.37).add(seed.mul(113.0))), uNight.mul(excite.mul(0.02).add(0.0006))).toVar();
+  const on = step(hash(slot.mul(1.37).add(seed.mul(113.0))), uNight.mul(aLook.w).mul(excite.mul(0.025).add(0.0015))).toVar();
   const fc = base.add(rotY(vec3(0.0, float(1.62).sub(sitAmt.mul(0.8)), 0.28).mul(scale).mul(float(1.0).sub(flashOnly)), yaw)).toVar();
   const toCam = normalize(cameraPosition.sub(fc)).toVar();
   const right = normalize(cross(vec3(0.0, 1.0, 0.0), toCam).add(vec3(1e-4, 0.0, 0.0)));
   const up = cross(toCam, right);
-  const size = on.mul(0.16).mul(length(cameraPosition.sub(fc)).div(60.0).add(1.0));
+  const size = on.mul(0.07).mul(length(cameraPosition.sub(fc)).div(45.0).add(1.0));
   const flash = fc.add(right.mul(position.x).add(up.mul(position.y)).mul(size));
   const outPos = mix(body, flash, isFlash);
   const outNrm = normalize(mix(rotY(n, yaw), toCam, isFlash));
@@ -188,6 +188,6 @@ registerNodePatch("crowd-figure", (material, ...args) => {
   const m = material as unknown as { positionNode: N; colorNode: N; emissiveNode: N };
   m.positionNode = outPos;
   m.colorNode = vec4(vColor, 1.0);
-  m.emissiveNode = vec3(60.0, 57.0, 52.0).mul(vFlash);
+  m.emissiveNode = vec3(40.0, 38.0, 35.0).mul(vFlash);
   hookStep(material as unknown as THREE.Material, "setupPosition", { after: () => void normalLocal.assign(outNrm) });
 });
