@@ -1240,7 +1240,14 @@ const managementLuts = (m: PerformanceModeData): ManagementLuts | null => {
  * (`scripts/ai/race-ab.ts --a-levers / --b-levers`) turns them off to race the old tier against the new in one tree,
  * and `scripts/ai/ai-physics-cost.ts` times each.
  */
-export const AI_LITE_LEVERS = {};
+export const AI_LITE_LEVERS = {
+  /** The suspension kinematics (wishbone LUT) solved on an outer step's first substep only, the others reusing it */
+  kinematicsOncePerStep: true,
+  /** The rear axle's solve (no steer: compression and loaded radius alone) reused while those stay within 0.5 mm */
+  rearKinematicsCache: true,
+};
+/** How far (m) a rear wheel's compression or loaded radius may move before an AI car's cached rear solve is redone */
+const REAR_KIN_CACHE_M = 0.0005;
 
 export class VehiclePhysics {
   public static readonly FIXED_DT = 0.002;
@@ -1502,6 +1509,8 @@ export class VehiclePhysics {
   /** Wishbone kinematics solved in place each sub-step */
   private readonly frontKin = createAxleKinematicsState();
   private readonly rearKin = createAxleKinematicsState();
+  /** The rear compressions and loaded radii (L, R) `rearKin` was solved at, for the AI-lite rear cache */
+  private readonly rearKinKey = new Float64Array([NaN, NaN, NaN, NaN]);
   private readonly wings: WingRuntime[];
   private tyres: [TyreRuntime, TyreRuntime];
   private readonly tyreByCompound = new Map<PhysicsTyreCompound, [TyreRuntime, TyreRuntime]>();
@@ -3102,7 +3111,7 @@ export class VehiclePhysics {
     for (let k = 0; k < substeps; k++) {
       this.probeElapsedS += h;
       const doProbe = !this.aiLitePhysics || (probeGroundThisStep && k === 0);
-      this.substep(h, inp, doProbe, doProbe ? this.probeElapsedS : h);
+      this.substep(h, inp, doProbe, doProbe ? this.probeElapsedS : h, k === 0);
       if (doProbe) this.probeElapsedS = 0;
     }
     this.iceMechanicalPowerW = this.stepPowerSamples > 0 ? this.stepIcePowerSumW / this.stepPowerSamples : 0;
@@ -3265,7 +3274,7 @@ export class VehiclePhysics {
     }
   }
 
-  private substep(h: number, inp: VehicleInputs, queryGround = true, probeDt = h): void {
+  private substep(h: number, inp: VehicleInputs, queryGround = true, probeDt = h, firstOfStep = true): void {
     this.updateBasis();
     this.force.set(0, 0, 0);
     this.torque.set(0, 0, 0);
@@ -3312,26 +3321,42 @@ export class VehiclePhysics {
     }
 
     // ---- 3D double-wishbone + steering tie-rod kinematics
-    const frontKin = solveAxleKinematics3D(
-      this.frontSuspHardpoints,
-      this.wheels[0].compression,
-      this.wheels[1].compression,
-      -inp.steer * this.maxSteerRad,
-      this.config.chassis.trackWidthFront,
-      this.wheels[0].loadedRadius || this.tyres[0].data.front.radius,
-      this.wheels[1].loadedRadius || this.tyres[0].data.front.radius,
-      this.frontKin
-    );
-    const rearKin = solveAxleKinematics3D(
-      this.rearSuspHardpoints,
-      this.wheels[2].compression,
-      this.wheels[3].compression,
-      0,
-      this.config.chassis.trackWidthRear,
-      this.wheels[2].loadedRadius || this.tyres[1].data.rear.radius,
-      this.wheels[3].loadedRadius || this.tyres[1].data.rear.radius,
-      this.rearKin
-    );
+    // (an AI-lite car solves them on its outer step's first substep only, the rear only when its travel has moved)
+    const kinReused = this.aiLitePhysics && !firstOfStep && AI_LITE_LEVERS.kinematicsOncePerStep;
+    const frontKin = kinReused
+      ? this.frontKin
+      : solveAxleKinematics3D(
+          this.frontSuspHardpoints,
+          this.wheels[0].compression,
+          this.wheels[1].compression,
+          -inp.steer * this.maxSteerRad,
+          this.config.chassis.trackWidthFront,
+          this.wheels[0].loadedRadius || this.tyres[0].data.front.radius,
+          this.wheels[1].loadedRadius || this.tyres[0].data.front.radius,
+          this.frontKin
+        );
+    const rearKin = this.rearKin;
+    if (!kinReused) {
+      const zL = this.wheels[2].compression;
+      const zR = this.wheels[3].compression;
+      const rL = this.wheels[2].loadedRadius || this.tyres[1].data.rear.radius;
+      const rR = this.wheels[3].loadedRadius || this.tyres[1].data.rear.radius;
+      const key = this.rearKinKey;
+      const cached =
+        this.aiLitePhysics &&
+        AI_LITE_LEVERS.rearKinematicsCache &&
+        Math.abs(zL - key[0]) <= REAR_KIN_CACHE_M &&
+        Math.abs(zR - key[1]) <= REAR_KIN_CACHE_M &&
+        Math.abs(rL - key[2]) <= REAR_KIN_CACHE_M &&
+        Math.abs(rR - key[3]) <= REAR_KIN_CACHE_M;
+      if (!cached) {
+        solveAxleKinematics3D(this.rearSuspHardpoints, zL, zR, 0, this.config.chassis.trackWidthRear, rL, rR, rearKin);
+        key[0] = zL;
+        key[1] = zR;
+        key[2] = rL;
+        key[3] = rR;
+      }
+    }
 
     // ---- suspension forces (+ = pushes the body up and the hub down)
     const vPitch = 0.5 * (0.5 * (this.wheels[0].compressionVel + this.wheels[1].compressionVel) -
