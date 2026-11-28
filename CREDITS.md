@@ -322,6 +322,8 @@ Made for this project and licensed under [Creative Commons Attribution-NonCommer
   >
   > THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
+* **Online race control's auto-moderation** (`src/lib/net/steward/auto-moderation.ts`: a car driving the wrong way or parked on the road is warned at half the allowed time, sent to the pit lane at the full time, twice, then taken out of the race; 20 s above 20 km/h the wrong way, 30 s under 5 km/h on the road): translated to TypeScript and changed from the AutoModerationPlugin of [**AssettoServer**](https://github.com/compujuckel/AssettoServer) (`EntryCarAutoModeration.cs`, `AutoModerationConfiguration.cs`, commit `2766aae`) by **compujuckel** and the AssettoServer contributors, licensed under the GNU Affero General Public License v3.0, as LibreCorsa is. The file keeps its notice and lists what was changed.
+
 ---
 
 ## 4. Rights holders

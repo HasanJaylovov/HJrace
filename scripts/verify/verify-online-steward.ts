@@ -1,0 +1,387 @@
+/**
+ * Race control for races between people (#251, src/lib/net/steward): scripted cars on a straight road, their states
+ * sent as packets on their own clocks, judged the way the race server and a room's host judge them.
+ *
+ *   npx tsx scripts/verify/verify-online-steward.ts
+ */
+import { RaceSteward, type StewardConfig } from '../../src/lib/net/steward/race-steward';
+import { CarHistory, yawOf, type StatePacketLike } from '../../src/lib/net/steward/car-history';
+import { CarModeration } from '../../src/lib/net/steward/auto-moderation';
+import { nextSafetyRating, safetyGrade, contactPoints, SR_START } from '../../src/lib/net/safety-rating';
+import { decodeState, encodeState, sanitizeControl, sanitizePacket, StateInfoMemory, stateInfoJson, PROTOCOL_VERSION } from '../../src/lib/net/wire';
+import type { StatePacketFields } from '../../src/lib/net/state-codec';
+
+const failures: string[] = [];
+const check = (name: string, ok: boolean, detail = '') => {
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name.padEnd(78)} ${detail}`);
+  if (!ok) failures.push(name);
+};
+
+const RACE = 'race7';
+const LIGHTS_OUT = 100_000;
+
+/** A car on the road at race clock t: position (x across, z along), velocity, heading, pedals */
+interface Pose {
+  x: number;
+  z: number;
+  vx: number;
+  vz: number;
+  /** Heading (rad, 0 = along +z); defaults to the velocity's */
+  yaw?: number;
+  yawRate?: number;
+  brake?: number;
+  throttle?: number;
+  pit?: boolean;
+  off?: boolean;
+}
+
+/** A quaternion turning +z to heading `yaw` about +y */
+const quatOf = (yaw: number): [number, number, number, number] => [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)];
+
+function packetOf(pose: Pose, stampMs: number, dist: number): StatePacketLike {
+  const yaw = pose.yaw ?? Math.atan2(pose.vx, pose.vz);
+  return {
+    timestampMs: stampMs,
+    pos: [pose.x, 0, pose.z],
+    quat: quatOf(yaw),
+    linVel: [pose.vx, 0, pose.vz],
+    angVel: [0, pose.yawRate ?? 0, 0],
+    speedKmh: Math.hypot(pose.vx, pose.vz) * 3.6,
+    brake: pose.brake ?? 0,
+    throttle: pose.throttle ?? 1,
+    trackS: dist % 4000,
+    race: { id: RACE, dist },
+    pit: pose.pit,
+    off: pose.off,
+  };
+}
+
+interface Driver {
+  id: string;
+  pose: (t: number) => Pose;
+  /** This car's clock minus the race clock (ms), and its packets' trip time (ms, a function for jitter) */
+  clockMs: number;
+  tripMs: (i: number) => number;
+}
+
+/** Runs cars from `fromMs` to `toMs` at 20 Hz into the steward, calling `each` every step; returns every call */
+function drive(steward: RaceSteward, drivers: Driver[], fromMs: number, toMs: number, each?: (t: number) => void) {
+  const calls: ReturnType<RaceSteward['tick']> = [];
+  let i = 0;
+  for (let t = fromMs; t <= toMs; t += 50, i++) {
+    for (const d of drivers) {
+      const pose = d.pose(t);
+      const dist = pose.z;
+      steward.ingest(d.id, packetOf(pose, t + d.clockMs, dist), t + d.tripMs(i));
+    }
+    each?.(t);
+    calls.push(...steward.tick(t + 60));
+  }
+  return calls;
+}
+
+const steady = (trip = 40) => () => trip;
+const config = (enforce: boolean): StewardConfig => ({ enforce, judgeContact: true, autoModeration: true });
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Clock alignment and history
+// ---------------------------------------------------------------------------------------------------------------------
+{
+  const h = new CarHistory();
+  // Own clock 5 s ahead of the race clock; trips of 40 ms, one in five 120 ms late
+  for (let i = 0; i < 100; i++) {
+    const t = 1000 + i * 50;
+    h.push(packetOf({ x: 0, z: i, vx: 0, vz: 20 }, t + 5000, i), t + 40 + (i % 5 === 0 ? 120 : 0));
+  }
+  const s = h.at(1000 + 50 * 50);
+  check('history: a car on its own clock lands on the race clock (within its quickest trip)', s !== null && Math.abs(s.z - 50) < 1.2, `z ${s?.z.toFixed(2)}`);
+  check('history: late packets show as jitter', h.jitterMs > 15 && h.jitterMs < 40, `${h.jitterMs.toFixed(1)} ms`);
+  check('history: heading from the quaternion', Math.abs(yawOf(quatOf(0.7)) - 0.7) < 1e-9);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// A punt: A runs into B from behind while B brakes for a corner
+// ---------------------------------------------------------------------------------------------------------------------
+function puntRace(enforce: boolean) {
+  const steward = new RaceSteward(RACE, ['A', 'B'], config(enforce), LIGHTS_OUT);
+  const tc = LIGHTS_OUT + 30_000;
+  // B ahead braking from 50 to 30 m/s over the second before the touch; A at 50 m/s, not braking
+  const bz = (t: number) => 1000 + (t < tc - 1000 ? 50 * ((t - LIGHTS_OUT) / 1000) : 50 * ((tc - 1000 - LIGHTS_OUT) / 1000) + 40 * ((t - (tc - 1000)) / 1000));
+  const B: Driver = {
+    id: 'B',
+    clockMs: -3000,
+    tripMs: steady(35),
+    pose: (t) => ({ x: 0, z: bz(t), vx: 0, vz: t < tc - 1000 ? 50 : 30, brake: t >= tc - 1000 && t < tc + 500 ? 0.8 : 0 }),
+  };
+  // A catches up: 5 m behind B at the touch, closing at ~12 m/s
+  const A: Driver = {
+    id: 'A',
+    clockMs: 7000,
+    tripMs: steady(45),
+    pose: (t) => ({ x: 0.2, z: bz(t) - 5 - Math.max(0, (tc - t) / 1000) * 12, vx: 0, vz: t < tc ? 42 : 32, brake: 0 }),
+  };
+  const calls = drive(steward, [A, B], LIGHTS_OUT + 25_000, tc + 5000, (t) => {
+    if (t === tc) {
+      steward.report('B', 'A', tc + 10, 12, t + 40);
+      steward.report('A', 'B', tc - 5, 11, t + 45);
+    }
+  });
+  return { steward, calls, incidents: steward.drainIncidents() };
+}
+{
+  const { steward, calls, incidents } = puntRace(true);
+  const contact = incidents.find((i) => i.kind === 'contact');
+  check('punt: one incident from two reports', incidents.filter((i) => i.kind === 'contact').length === 1 && contact?.reports?.length === 2);
+  check('punt: the car behind is A, at fault, and it is a punt', contact?.a === 'A' && contact.verdict?.atFault === 'a' && contact.verdict.punt === true, JSON.stringify(contact?.verdict));
+  const pen = calls.find((c) => c.kind === 'time_penalty');
+  check('punt: enforced, A gets 5 s for the punt and a 5 s ghost', pen?.peer === 'A' && pen.seconds === 5 && pen.ghostS === 5 && (pen.reason === 'punt' || pen.reason === 'collision'));
+  check('punt: B is told it is the other car', pen?.other === 'B');
+  check('punt: under investigation first', calls[0]?.kind === 'investigation' && calls[0].peer !== undefined);
+  check('punt: the penalty is in the ledger, the ghost runs 5 s', steward.penaltyS('A') === 5 && steward.penaltyS('B') === 0 && steward.ghostUntilMs('A') > LIGHTS_OUT + 34_000);
+  check('punt: both cars score the contact, A scores fault on top', (contact?.points.A ?? 0) > (contact?.points.B ?? 0) && (contact?.points.B ?? 0) >= 2);
+  check('punt: the incident keeps both cars’ states around it', (contact?.samples?.A?.length ?? 0) > 60 && (contact?.samples?.B?.length ?? 0) > 60);
+}
+{
+  const { steward, calls, incidents } = puntRace(false);
+  const contact = incidents.find((i) => i.kind === 'contact');
+  check('log mode: nobody is penalised, ghosted or told', steward.penaltyS('A') === 0 && !Number.isFinite(steward.ghostUntilMs('A')) && calls.length === 0, `${calls.length} calls`);
+  check('log mode: the incident says what enforcing would have called', contact?.applied === false && contact.calls.some((c) => c.peer === 'A' && c.kind === 'time_penalty'));
+  check('log mode: both cars score the same (no-fault) points', contact !== undefined && contact.points.A === contact.points.B && contact.points.A >= 2);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Side by side: B moves across into A, and A spins
+// ---------------------------------------------------------------------------------------------------------------------
+{
+  const steward = new RaceSteward(RACE, ['A', 'B'], config(true), LIGHTS_OUT);
+  const tc = LIGHTS_OUT + 40_000;
+  const z = (t: number) => 500 + 45 * ((t - LIGHTS_OUT) / 1000);
+  // A on the left lane, steady; B alongside a little ahead, swerving left (toward A) in the 0.6 s before the touch
+  const A: Driver = {
+    id: 'A',
+    clockMs: 0,
+    tripMs: steady(30),
+    pose: (t) => (t < tc ? { x: -1.1, z: z(t), vx: 0, vz: 45 } : { x: -1.1 - 3 * ((t - tc) / 1000), z: z(t), vx: -3, vz: 40, yaw: 0.9, yawRate: 2.2 }),
+  };
+  const B: Driver = {
+    id: 'B',
+    clockMs: 2000,
+    tripMs: steady(30),
+    pose: (t) => {
+      const swerving = t > tc - 600 && t < tc + 200;
+      return { x: t < tc - 600 ? 2.2 : swerving ? 2.2 - 3.5 * ((t - (tc - 600)) / 1000) : -0.6, z: z(t) + 1.5, vx: swerving ? -3.5 : 0, vz: 45 };
+    },
+  };
+  const calls = drive(steward, [A, B], LIGHTS_OUT + 35_000, tc + 5000, (t) => {
+    if (t === tc) steward.report('A', 'B', tc, 4, t + 30);
+  });
+  const contact = steward.drainIncidents().find((i) => i.kind === 'contact');
+  check('side by side: B moved across into A: B at fault', contact?.verdict?.atFault !== null && (contact?.verdict?.atFault === 'a' ? contact.a : contact?.b) === 'B', JSON.stringify(contact?.verdict));
+  check('side by side: A spun, so B gets a time penalty for the collision', calls.some((c) => c.kind === 'time_penalty' && c.peer === 'B' && c.reason === 'collision'));
+  check('side by side: the consequence is A’s spin', contact?.consequence?.A?.spun === true && contact.consequence.B?.spun === false);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Doubt: both moved together; loose timing; a report the histories don't back
+// ---------------------------------------------------------------------------------------------------------------------
+{
+  const steward = new RaceSteward(RACE, ['A', 'B'], config(true), LIGHTS_OUT);
+  const tc = LIGHTS_OUT + 40_000;
+  const z = (t: number) => 500 + 45 * ((t - LIGHTS_OUT) / 1000);
+  const conv = (t: number) => t > tc - 600 && t < tc + 200;
+  const A: Driver = { id: 'A', clockMs: 0, tripMs: steady(30), pose: (t) => ({ x: conv(t) ? -1.6 + 2 * ((t - (tc - 600)) / 1000) : -1.6, z: z(t), vx: conv(t) ? 2 : 0, vz: 45 }) };
+  const B: Driver = { id: 'B', clockMs: 0, tripMs: steady(30), pose: (t) => ({ x: conv(t) ? 1.6 - 2 * ((t - (tc - 600)) / 1000) : 1.6, z: z(t) + 1, vx: conv(t) ? -2 : 0, vz: 45 }) };
+  const calls = drive(steward, [A, B], LIGHTS_OUT + 35_000, tc + 5000, (t) => {
+    if (t === tc) steward.report('A', 'B', tc, 4, t + 30);
+  });
+  const contact = steward.drainIncidents().find((i) => i.kind === 'contact');
+  check('both moved across together: a racing incident', contact?.verdict?.confirmed === true && contact.verdict.atFault === null, JSON.stringify(contact?.verdict));
+  check('both moved across together: no penalty, a "no further action"', !calls.some((c) => c.kind === 'time_penalty') && calls.some((c) => c.kind === 'nfa'));
+}
+{
+  const steward = new RaceSteward(RACE, ['A', 'B'], config(true), LIGHTS_OUT);
+  const tc = LIGHTS_OUT + 30_000;
+  const bz = (t: number) => 1000 + 40 * ((t - LIGHTS_OUT) / 1000);
+  // The punt again, with A's packets 0 to 300 ms late
+  const B: Driver = { id: 'B', clockMs: 0, tripMs: steady(30), pose: (t) => ({ x: 0, z: bz(t), vx: 0, vz: 40, brake: t > tc - 800 ? 0.8 : 0 }) };
+  const A: Driver = { id: 'A', clockMs: 0, tripMs: (i) => 30 + ((i * 7919) % 300), pose: (t) => ({ x: 0, z: bz(t) - 5 - Math.max(0, (tc - t) / 1000) * 10, vx: 0, vz: t < tc ? 50 : 40 }) };
+  const calls = drive(steward, [A, B], LIGHTS_OUT + 20_000, tc + 5000, (t) => {
+    if (t === tc) steward.report('B', 'A', tc, 10, t + 30);
+  });
+  const contact = steward.drainIncidents().find((i) => i.kind === 'contact');
+  check('loose timing: no fault (doubt: jitter), no penalty', contact?.verdict?.doubt === 'jitter' && contact.verdict.atFault === null && !calls.some((c) => c.kind === 'time_penalty'), JSON.stringify(contact?.verdict));
+}
+{
+  const steward = new RaceSteward(RACE, ['A', 'B'], config(true), LIGHTS_OUT);
+  const tc = LIGHTS_OUT + 30_000;
+  const A: Driver = { id: 'A', clockMs: 0, tripMs: steady(30), pose: (t) => ({ x: 0, z: 40 * ((t - LIGHTS_OUT) / 1000), vx: 0, vz: 40 }) };
+  const B: Driver = { id: 'B', clockMs: 0, tripMs: steady(30), pose: (t) => ({ x: 0, z: 40 * ((t - LIGHTS_OUT) / 1000) + 60, vx: 0, vz: 40, brake: 1 }) };
+  drive(steward, [A, B], LIGHTS_OUT + 25_000, tc + 5000, (t) => {
+    if (t === tc) steward.report('B', 'A', tc, 15, t + 30);
+  });
+  const contact = steward.drainIncidents().find((i) => i.kind === 'contact');
+  const safety = steward.safety('A');
+  check('a report the cars’ states don’t back (60 m apart): unconfirmed, no points', contact?.verdict?.confirmed === false && contact.verdict.doubt === 'far' && Object.keys(contact.points).length === 0 && safety?.points === 0);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Three penalised collisions: disqualified
+// ---------------------------------------------------------------------------------------------------------------------
+{
+  const steward = new RaceSteward(RACE, ['A', 'B'], config(true), LIGHTS_OUT);
+  const allCalls: ReturnType<RaceSteward['tick']> = [];
+  for (let k = 0; k < 3; k++) {
+    const tc = LIGHTS_OUT + 30_000 + k * 20_000;
+    const bz = (t: number) => 1000 + 40 * ((t - LIGHTS_OUT) / 1000);
+    const B: Driver = { id: 'B', clockMs: 0, tripMs: steady(30), pose: (t) => ({ x: 0, z: bz(t), vx: 0, vz: 40, brake: Math.abs(t - tc) < 800 ? 0.8 : 0 }) };
+    const A: Driver = {
+      id: 'A',
+      clockMs: 0,
+      tripMs: steady(30),
+      pose: (t) => ({ x: 0, z: bz(t) - 5 - Math.max(0, Math.min(3, (tc - t) / 1000)) * 10 - (t > tc ? 3 : 0), vx: 0, vz: t < tc && t > tc - 3000 ? 50 : 40 }),
+    };
+    allCalls.push(
+      ...drive(steward, [A, B], tc - 5000, tc + 5000, (t) => {
+        if (t === tc) steward.report('B', 'A', tc, 10, t + 30);
+      }),
+    );
+  }
+  const pens = allCalls.filter((c) => c.kind === 'time_penalty' && c.peer === 'A');
+  check('three penalised collisions: 3 penalties, then disqualified', pens.length === 3 && allCalls.some((c) => c.kind === 'dq' && c.peer === 'A' && c.reason === 'incident_limit') && steward.disqualified('A') && steward.isOut('A'), `${pens.length} penalties`);
+  const before = steward.drainIncidents().length;
+  steward.report('B', 'A', LIGHTS_OUT + 95_000, 10, LIGHTS_OUT + 95_030);
+  steward.flush();
+  check('a disqualified car’s contacts are no longer judged', steward.drainIncidents().length === 0 && before >= 3);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Auto-moderation (after AssettoServer): the wrong way, parked on the road
+// ---------------------------------------------------------------------------------------------------------------------
+{
+  const m = new CarModeration();
+  const kinds: string[] = [];
+  for (let s = 1; s <= 70; s++) for (const a of m.update({ wrongWay: true, blockingRoad: false })) kinds.push(`${s}:${a.kind}${a.kind === 'warning' ? `>${a.next}` : ''}`);
+  check('moderation ladder: warn at half time, pits at full time, twice, then removed', kinds.join(' ') === '11:warning>pits 21:pits 32:warning>pits 42:pits 53:warning>removed 63:removed', kinds.join(' '));
+  const m2 = new CarModeration();
+  const k2: string[] = [];
+  for (let s = 1; s <= 40; s++) for (const a of m2.update({ wrongWay: s % 15 !== 0, blockingRoad: false })) k2.push(a.kind);
+  check('moderation: the count starts over when the car turns round', k2.join(' ') === 'warning warning', k2.join(' '));
+}
+function wrongWayRace(enforce: boolean) {
+  const steward = new RaceSteward(RACE, ['A', 'B'], config(enforce), LIGHTS_OUT);
+  // A goes the wrong way from 25 s in, at 15 m/s
+  const A: Driver = { id: 'A', clockMs: 0, tripMs: steady(30), pose: (t) => (t < LIGHTS_OUT + 25_000 ? { x: 0, z: 40 * ((t - LIGHTS_OUT) / 1000), vx: 0, vz: 40 } : { x: 0, z: 1000 - 15 * ((t - LIGHTS_OUT - 25_000) / 1000), vx: 0, vz: -15, yaw: Math.PI }) };
+  const B: Driver = { id: 'B', clockMs: 0, tripMs: steady(30), pose: (t) => ({ x: 3, z: 40 * ((t - LIGHTS_OUT) / 1000), vx: 0, vz: 40 }) };
+  return { steward, calls: drive(steward, [A, B], LIGHTS_OUT, LIGHTS_OUT + 50_000) };
+}
+{
+  const { steward, calls } = wrongWayRace(true);
+  const warn = calls.find((c) => c.kind === 'warning' && c.reason === 'wrong_way');
+  check('wrong way: warned with the countdown to the pits', warn?.peer === 'A' && warn.next === 'pits' && (warn.inS ?? 0) >= 9);
+  check('wrong way: sent to the pits after 20 s', calls.some((c) => c.kind === 'pits' && c.peer === 'A' && c.reason === 'wrong_way'));
+  check('wrong way: B, driving the right way, is never called', !calls.some((c) => c.peer === 'B'));
+  check('wrong way: logged with the car’s states', steward.drainIncidents().some((i) => i.kind === 'wrong_way' && (i.samples?.A?.length ?? 0) > 10));
+}
+{
+  const { calls } = wrongWayRace(false);
+  const warn = calls.find((c) => c.kind === 'warning' && c.reason === 'wrong_way');
+  check('wrong way, log mode: still warned, but no countdown and no pits', warn !== undefined && warn.next === undefined && !calls.some((c) => c.kind === 'pits'));
+}
+{
+  const steward = new RaceSteward(RACE, ['A', 'B', 'C'], config(true), LIGHTS_OUT);
+  // A parks on the road from 30 s; B stands in the pit lane all race; C stands on the grid for the first 25 s
+  const A: Driver = { id: 'A', clockMs: 0, tripMs: steady(30), pose: (t) => (t < LIGHTS_OUT + 30_000 ? { x: 0, z: 30 * ((t - LIGHTS_OUT) / 1000), vx: 0, vz: 30 } : { x: 0, z: 900, vx: 0, vz: 0 }) };
+  const B: Driver = { id: 'B', clockMs: 0, tripMs: steady(30), pose: () => ({ x: 20, z: 10, vx: 0, vz: 0, pit: true }) };
+  const C: Driver = { id: 'C', clockMs: 0, tripMs: steady(30), pose: (t) => (t < LIGHTS_OUT + 25_000 ? { x: 2, z: -8, vx: 0, vz: 0 } : { x: 2, z: 30 * ((t - LIGHTS_OUT - 25_000) / 1000), vx: 0, vz: 30 }) };
+  const calls = drive(steward, [A, B, C], LIGHTS_OUT, LIGHTS_OUT + 70_000);
+  check('parked on the road: warned, then sent to the pits after 30 s', calls.some((c) => c.kind === 'warning' && c.reason === 'blocking' && c.peer === 'A') && calls.some((c) => c.kind === 'pits' && c.peer === 'A' && c.reason === 'blocking'));
+  check('parked in the pit lane, or on the grid in the first 20 s: never called', !calls.some((c) => c.peer === 'B') && !calls.some((c) => c.peer === 'C'));
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The safety rating's inputs and the rating
+// ---------------------------------------------------------------------------------------------------------------------
+{
+  const steward = new RaceSteward(RACE, ['A', 'B', 'C'], config(false), LIGHTS_OUT);
+  // A and B nose to tail all race (10 m apart); C alone a lap ahead
+  const A: Driver = { id: 'A', clockMs: 0, tripMs: steady(30), pose: (t) => ({ x: 0, z: 40 * ((t - LIGHTS_OUT) / 1000), vx: 0, vz: 40 }) };
+  const B: Driver = { id: 'B', clockMs: 0, tripMs: steady(30), pose: (t) => ({ x: 0, z: 40 * ((t - LIGHTS_OUT) / 1000) + 10, vx: 0, vz: 40 }) };
+  const C: Driver = { id: 'C', clockMs: 0, tripMs: steady(30), pose: (t) => ({ x: 0, z: 40 * ((t - LIGHTS_OUT) / 1000) + 3000, vx: 0, vz: 40 }) };
+  drive(steward, [A, B, C], LIGHTS_OUT, LIGHTS_OUT + 100_000);
+  const a = steward.safety('A')!;
+  const c = steward.safety('C', 2)!;
+  check('rating inputs: 100 s at 40 m/s is about 4 km', Math.abs(a.km - 4) < 0.15, `${a.km} km`);
+  check('rating inputs: nose to tail is close racing, alone is not', a.closeKm > 3.5 && c.closeKm === 0, `${a.closeKm} / ${c.closeKm}`);
+  check('rating inputs: track-limit strikes from the finish count half a point each', c.points === 1);
+}
+{
+  const clean = nextSafetyRating(SR_START, { km: 20, closeKm: 5, points: 0 });
+  const dirty = nextSafetyRating(SR_START, { km: 20, closeKm: 5, points: 8 });
+  const alone = nextSafetyRating(SR_START, { km: 20, closeKm: 0, points: 0 });
+  check('rating: a clean race climbs, close racing climbs faster', clean > alone && alone > SR_START, `${clean} / ${alone}`);
+  check('rating: incident points take it down', dirty < SR_START, `${dirty}`);
+  check('rating: one race moves it 15 at most', nextSafetyRating(50, { km: 0, closeKm: 0, points: 100 }) === 35 && nextSafetyRating(50, { km: 1000, closeKm: 1000, points: 0 }) === 65);
+  check('rating: the climb slows toward the top', nextSafetyRating(90, { km: 20, closeKm: 5, points: 0 }) - 90 < clean - SR_START);
+  check('rating: grades', safetyGrade(85) === 'A' && safetyGrade(70) === 'B' && safetyGrade(50) === 'C' && safetyGrade(31) === 'D' && safetyGrade(10) === 'E');
+  check('rating: contact points by closing speed', contactPoints(1) === 0 && contactPoints(2) === 1 && contactPoints(5) === 2 && contactPoints(12) === 4);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Kept across a restart of its keeper
+// ---------------------------------------------------------------------------------------------------------------------
+{
+  const { steward } = puntRace(true);
+  const snap = JSON.parse(JSON.stringify(steward.snapshot()));
+  const again = new RaceSteward(RACE, ['A', 'B'], config(true), LIGHTS_OUT);
+  again.restore(snap);
+  check('snapshot: penalties, ghost and counts survive a restart', again.penaltyS('A') === 5 && again.ghostUntilMs('A') === steward.ghostUntilMs('A') && JSON.stringify(again.snapshot()) === JSON.stringify(steward.snapshot()));
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// On the wire
+// ---------------------------------------------------------------------------------------------------------------------
+{
+  const pkt = {
+    peerId: 'peer_a',
+    driverCode: 'ABC',
+    teamColorHex: '#112233',
+    timestampMs: 1234,
+    pos: [1, 2, 3],
+    quat: [0, 0, 0, 1],
+    linVel: [1, 0, 2],
+    angVel: [0, 0.1, 0],
+    steerAngle: 0,
+    wheelRPMs: [1, 1, 1, 1],
+    throttle: 0.5,
+    brake: 0.25,
+    trackS: 10,
+    speedKmh: 50,
+    fl: true,
+    pit: true,
+    off: true,
+  } as unknown as StatePacketFields;
+  const dec = decodeState(encodeState(pkt, stateInfoJson(pkt)), new StateInfoMemory());
+  const clean = dec.ok ? sanitizePacket(dec.packet) : null;
+  check('codec: pit lane and off-track bits survive, with the light flash', clean?.pit === true && clean.off === true && clean.fl === true);
+  const plain = decodeState(encodeState({ ...pkt, pit: false, off: false, fl: false } as StatePacketFields, stateInfoJson(pkt)), new StateInfoMemory());
+  const p2 = plain.ok ? sanitizePacket(plain.packet) : null;
+  check('codec: and read as off when not set', p2 !== null && p2.pit === undefined && p2.off === undefined && p2.fl === undefined);
+  check('codec: protocol 4 (the new bits change what a packet means)', PROTOCOL_VERSION === 4);
+  const contact = sanitizeControl({ type: 'contact', id: RACE, other: 'peer_b', t: 1e6, closing: 7.5 });
+  check('wire: a contact report', contact?.type === 'contact' && contact.other === 'peer_b' && contact.closing === 7.5);
+  check('wire: a contact report naming no car is refused', sanitizeControl({ type: 'contact', id: RACE, other: 'not a peer!', t: 1, closing: 1 }) === null);
+  const st = sanitizeControl({ type: 'steward', id: RACE, call: { n: 3, kind: 'time_penalty', reason: 'punt', peer: 'peer_a', other: 'peer_b', seconds: 5, ghostS: 5, atS: 33.2, junk: 1 } });
+  check('wire: a steward call', st?.type === 'steward' && st.call.kind === 'time_penalty' && st.call.seconds === 5 && st.call.ghostS === 5 && !('junk' in st.call));
+  check('wire: a steward call of an unknown kind is refused', sanitizeControl({ type: 'steward', id: RACE, call: { n: 1, kind: 'ban_hammer', reason: 'punt', peer: 'a', atS: 1 } }) === null);
+  const fin = sanitizeControl({ type: 'finish', id: RACE, timeS: 300, penaltyS: 5, laps: 5, bestLapMs: 60000, dq: true, tl: 3 });
+  check('wire: a finish carries its disqualification and track-limit strikes', fin?.type === 'finish' && fin.dq === true && fin.tl === 3);
+  const res = sanitizeControl({ type: 'result', id: RACE, final: true, rows: [{ peer: 'peer_a', position: 2, timeS: null, penaltyS: 0, laps: 5, bestLapMs: null, dnf: false, dq: true, grid: 1 }] });
+  check('wire: a disqualified row reads as not finished too', res?.type === 'result' && res.rows[0].dq === true && res.rows[0].dnf === true);
+  check('wire: a kick', sanitizeControl({ type: 'refuse', reason: 'kicked' })?.type === 'refuse');
+}
+
+if (failures.length) {
+  console.log(`\n${failures.length} check(s) failed`);
+  process.exit(1);
+}
+console.log('\nAll online race control checks passed');
