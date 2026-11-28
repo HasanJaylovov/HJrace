@@ -1052,6 +1052,8 @@ interface StampSurfaceData {
   readonly rearWingTopOnlyMask: Uint8Array;
   /** Per-pixel painted rear-wing top-facing mask in the TOP panel (including any overlap) */
   readonly rearWingTopMask: Uint8Array;
+  /** Optional per-pixel mask where the picture lands on the car torn or twice; a stamp may not touch it */
+  readonly tearMask?: Uint8Array;
 }
 
 interface PlacedStampRecord {
@@ -1073,6 +1075,7 @@ class BodyStampPlacer {
       rearWingRearSum: Int32Array | null;
       rearWingTopOnlySum: Int32Array | null;
       rearWingTopSum: Int32Array | null;
+      tearSum: Int32Array | null;
       placed: RectBox[];
     }
   >();
@@ -1090,6 +1093,7 @@ class BodyStampPlacer {
         rearWingRearSum: pid === "rear" ? buildPrefixSum(surface.rearWingRearMask, rect) : null,
         rearWingTopOnlySum: pid === "top" ? buildPrefixSum(surface.rearWingTopOnlyMask, rect) : null,
         rearWingTopSum: pid === "top" ? buildPrefixSum(surface.rearWingTopMask, rect) : null,
+        tearSum: surface.tearMask ? buildPrefixSum(surface.tearMask, rect) : null,
         placed: [],
       });
     }
@@ -1172,6 +1176,7 @@ class BodyStampPlacer {
             const seamPx = queryPrefixSum(idx.seamSum, r, x0, y0, tw, th);
             const seamRatio = seamPx / area;
             if (seamRatio > maxSeamRatio) continue;
+            if (idx.tearSum && queryPrefixSum(idx.tearSum, r, x0, y0, tw, th) > 0) continue;
 
             const candBox: RectBox = { x: x0 - 6, y: y0 - 6, w: tw + 12, h: th + 12 };
             let overlaps = false;

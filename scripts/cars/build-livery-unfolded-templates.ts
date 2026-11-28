@@ -53,6 +53,12 @@ const WEIGHT_STRONG = 0.45;
 const CREASE_COS = Math.cos((24 * Math.PI) / 180);
 /** Longest triangle edge (m) before the body area's curved mapping is drawn as smaller pieces */
 const SUBDIVIDE_M = 0.012;
+/** Two surfaces this far apart in height on one pixel of the body area take the same paint: no lettering there */
+const TEAR_STACK_M = 0.04;
+/** Neighbouring pixels of the body area this far apart on the car mark a tear (the sidepod inlet's step) */
+const TEAR_STEP_M = 0.03;
+/** Margin (px) kept between the in-body lettering and a tear */
+const TEAR_PAD_PX = 3;
 
 type Vec3 = [number, number, number];
 type CarId = "lc26" | "lc25";
@@ -87,6 +93,73 @@ interface Masks {
   clampedEdgePixels: number;
 }
 
+/** Per pixel of the body area: how many pieces paint it, their height range, and the top piece's x */
+interface BodyLayers {
+  count: Uint16Array;
+  yMax: Float32Array;
+  yMin: Float32Array;
+  xTop: Float32Array;
+}
+
+function stackBodyPiece(L: BodyLayers, rect: AtlasPanelRect, tri: readonly { px: number; py: number }[], sx: number, sy: number): void {
+  const [p0, p1, p2] = tri;
+  const minX = Math.max(rect.x, Math.floor(Math.min(p0.px, p1.px, p2.px)));
+  const maxX = Math.min(rect.x + rect.w - 1, Math.ceil(Math.max(p0.px, p1.px, p2.px)));
+  const minY = Math.max(rect.y, Math.floor(Math.min(p0.py, p1.py, p2.py)));
+  const maxY = Math.min(rect.y + rect.h - 1, Math.ceil(Math.max(p0.py, p1.py, p2.py)));
+  if (minX > maxX || minY > maxY) return;
+  const area = (p1.px - p0.px) * (p2.py - p0.py) - (p1.py - p0.py) * (p2.px - p0.px);
+  if (Math.abs(area) < 1e-4) return;
+  const sign = area > 0 ? 1 : -1;
+  for (let y = minY; y <= maxY; y++) {
+    const py = y + 0.5;
+    for (let x = minX; x <= maxX; x++) {
+      const px = x + 0.5;
+      if (((p1.px - p0.px) * (py - p0.py) - (p1.py - p0.py) * (px - p0.px)) * sign < -1e-4) continue;
+      if (((p2.px - p1.px) * (py - p1.py) - (p2.py - p1.py) * (px - p1.px)) * sign < -1e-4) continue;
+      if (((p0.px - p2.px) * (py - p2.py) - (p0.py - p2.py) * (px - p2.px)) * sign < -1e-4) continue;
+      const i = y * SIZE + x;
+      if (!L.count[i] || sy > L.yMax[i]) {
+        L.yMax[i] = sy;
+        L.xTop[i] = sx;
+      }
+      if (!L.count[i] || sy < L.yMin[i]) L.yMin[i] = sy;
+      if (L.count[i] < 65535) L.count[i]++;
+    }
+  }
+}
+
+/**
+ * Where the body area lands on the car torn (neighbouring pixels far apart on the car, as at the
+ * sidepod inlet) or twice (two surfaces far apart in height on one pixel). Lettering across either
+ * reads broken on the car, so the stamps keep clear of it.
+ */
+function bodyTearMask(L: BodyLayers, rect: AtlasPanelRect): Uint8Array {
+  const raw = new Uint8Array(SIZE * SIZE);
+  for (let y = rect.y; y < rect.y + rect.h; y++) {
+    for (let x = rect.x; x < rect.x + rect.w; x++) {
+      const i = y * SIZE + x;
+      if (!L.count[i]) continue;
+      if (L.yMax[i] - L.yMin[i] > TEAR_STACK_M) raw[i] = 1;
+      const nbrs = [x + 1 < rect.x + rect.w ? i + 1 : -1, y + 1 < rect.y + rect.h ? i + SIZE : -1];
+      for (const j of nbrs) {
+        if (j < 0 || !L.count[j]) continue;
+        if (Math.abs(L.yMax[i] - L.yMax[j]) > TEAR_STEP_M || Math.abs(L.xTop[i] - L.xTop[j]) > TEAR_STEP_M) raw[i] = raw[j] = 1;
+      }
+    }
+  }
+  const out = new Uint8Array(SIZE * SIZE);
+  for (let y = rect.y; y < rect.y + rect.h; y++) {
+    for (let x = rect.x; x < rect.x + rect.w; x++) {
+      if (!raw[y * SIZE + x]) continue;
+      for (let yy = Math.max(rect.y, y - TEAR_PAD_PX); yy <= Math.min(rect.y + rect.h - 1, y + TEAR_PAD_PX); yy++) {
+        out.fill(1, yy * SIZE + Math.max(rect.x, x - TEAR_PAD_PX), yy * SIZE + Math.min(rect.x + rect.w - 1, x + TEAR_PAD_PX) + 1);
+      }
+    }
+  }
+  return out;
+}
+
 /** Where each panel puts a point of a triangle: the body area follows the triangle's role (top or wall) */
 function pointMapper(env: F1UnfoldEnvelope, pid: F1UnfoldPanelId, tri: PaintTri) {
   const f = tri.faceNrm;
@@ -108,6 +181,12 @@ function rasterizeUnfolded(env: F1UnfoldEnvelope, triangles: readonly PaintTri[]
   const flatMask = new Uint8Array(SIZE * SIZE);
   const rearWingRearMask = new Uint8Array(SIZE * SIZE);
   const empty = new Uint8Array(SIZE * SIZE);
+  const layers: BodyLayers = {
+    count: new Uint16Array(SIZE * SIZE),
+    yMax: new Float32Array(SIZE * SIZE),
+    yMin: new Float32Array(SIZE * SIZE),
+    xTop: new Float32Array(SIZE * SIZE),
+  };
 
   interface EdgeRef {
     tri: PaintTri;
@@ -152,6 +231,9 @@ function rasterizeUnfolded(env: F1UnfoldEnvelope, triangles: readonly PaintTri[]
         rasterizeTriangle(fillMask, rect, a.px, a.py, b.px, b.py, c.px, c.py, fillVal);
         markClampedTriangleEdges(clampedEdgeHatch, rect, a.raw, b.raw, c.raw);
         if (isFlat) rasterizeTriangle(flatMask, rect, a.px, a.py, b.px, b.py, c.px, c.py, 1);
+        if (pid === "body") {
+          stackBodyPiece(layers, rect, [a, b, c], (piece[0][0] + piece[1][0] + piece[2][0]) / 3, (piece[0][1] + piece[1][1] + piece[2][1]) / 3);
+        }
         if (pid === "rear" && isRearWingTri && ws[3] >= 0.75 && faceCos >= 0.45) {
           rasterizeTriangle(rearWingRearMask, rect, a.px, a.py, b.px, b.py, c.px, c.py, 1);
         }
@@ -241,7 +323,7 @@ function rasterizeUnfolded(env: F1UnfoldEnvelope, triangles: readonly PaintTri[]
     silhouette,
     hatchBand,
     labelBlockedMask,
-    stampSurface: { flatMask, seamMask, rearWingRearMask, rearWingTopOnlyMask: empty, rearWingTopMask: empty },
+    stampSurface: { flatMask, seamMask, rearWingRearMask, rearWingTopOnlyMask: empty, rearWingTopMask: empty, tearMask: bodyTearMask(layers, P.body) },
     clampedEdgePixels,
   };
 }
@@ -349,27 +431,23 @@ function buildVectorLayers(
   } else {
     // In-body lettering, written the way it reads on the car: the left side's turned half a turn
     if (stampPlacer) {
-      stampPlacer.emitStamp(stamps!, placer, "body", "TOP · FRONT →", at(env, "body", 0, 2, 1.35), {
-        startFontSize: 32,
-        minFontSize: 20,
-        searchRadiusX: 160,
-        searchRadiusY: 24,
-      });
-      stampPlacer.emitStamp(stamps!, placer, "body", "← FRONT · LEFT SIDE", at(env, "body", 0.6, 0.35, -0.7), {
-        startFontSize: 40,
-        minFontSize: 24,
-        searchRadiusX: 200,
-        searchRadiusY: 90,
-        minCoverage: 0.9,
-        rotate180: true,
-      });
-      stampPlacer.emitStamp(stamps!, placer, "body", "RIGHT SIDE · FRONT →", at(env, "body", -0.6, 0.35, -0.7), {
-        startFontSize: 40,
-        minFontSize: 24,
-        searchRadiusX: 200,
-        searchRadiusY: 90,
-        minCoverage: 0.9,
-      });
+      // The body stamps are required, and keep off the sidepod inlet's tear so each reads whole on the car
+      const bodyStamps: [string, readonly [number, number], Parameters<BodyStampPlacer["findStamp"]>[3]][] = [
+        ["TOP · FRONT →", at(env, "body", 0, 2, 1.35), { startFontSize: 32, minFontSize: 20, searchRadiusX: 220, searchRadiusY: 24 }],
+        [
+          "← FRONT · LEFT SIDE",
+          at(env, "body", 0.6, 0.35, -0.9),
+          { startFontSize: 40, minFontSize: 24, searchRadiusX: 320, searchRadiusY: 0, yRange: [b.y + 8, centreY - 40], minCoverage: 0.9, rotate180: true },
+        ],
+        [
+          "RIGHT SIDE · FRONT →",
+          at(env, "body", -0.6, 0.35, -0.9),
+          { startFontSize: 40, minFontSize: 24, searchRadiusX: 320, searchRadiusY: 0, yRange: [centreY + 40, b.y + b.h - 8], minCoverage: 0.9 },
+        ],
+      ];
+      for (const [text, target, opts] of bodyStamps) {
+        if (!stampPlacer.emitStamp(stamps!, placer, "body", text, target, opts)) throw new Error(`${carId}: no clear place for the "${text}" stamp`);
+      }
       stampPlacer.emitStamp(stamps!, placer, "rear", "REAR WING", at(env, "rear", 0, 0.88, -2.35), {
         startFontSize: 36,
         minFontSize: 22,
