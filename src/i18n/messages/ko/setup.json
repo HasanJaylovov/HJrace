@@ -320,7 +320,9 @@
     "failed": "브라우저 포스 피드백 실패",
     "notPaired": "페어링 안 됨",
     "notPairedLine": "아직 페어링된 휠이 없습니다. 휠 연결을 눌러 선택하십시오.",
-    "connect": "휠 연결"
+    "connect": "휠 연결",
+    "pairTitle": "포스 피드백용 휠 페어링",
+    "pairDescription": "브라우저는 한 번 페어링한 휠에만 포스 피드백을 보냅니다. 휠 연결을 누른 뒤 브라우저 목록에서 휠을 선택하십시오."
   },
   "diagnostics": {
     "copy": "진단 정보 복사",

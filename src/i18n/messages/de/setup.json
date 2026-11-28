@@ -320,7 +320,9 @@
     "failed": "Browser-Force-Feedback fehlgeschlagen",
     "notPaired": "Nicht gekoppelt",
     "notPairedLine": "Noch kein Lenkrad gekoppelt: Drücke „Lenkrad verbinden“, um eines zu wählen.",
-    "connect": "Lenkrad verbinden"
+    "connect": "Lenkrad verbinden",
+    "pairTitle": "Koppel dein Lenkrad für Force Feedback",
+    "pairDescription": "Der Browser sendet Force Feedback nur an ein Lenkrad, das du einmal koppelst: Drücke „Lenkrad verbinden“ und wähle dein Lenkrad dann in der Liste des Browsers."
   },
   "diagnostics": {
     "copy": "Diagnose kopieren",

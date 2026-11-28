@@ -1212,7 +1212,8 @@
     "region": "Force feedback",
     "text": "Parear volante para force feedback",
     "connect": "Conectar",
-    "dismiss": "Dispensar"
+    "dismiss": "Dispensar",
+    "driving": "Sem force feedback: seu volante não está pareado. Pause e pressione Conectar."
   },
   "dualSensePairPrompt": {
     "text": "<b>DualSense detectado</b> · pareie para gatilhos e resposta tátil",

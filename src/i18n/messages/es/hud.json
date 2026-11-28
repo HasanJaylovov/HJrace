@@ -1212,7 +1212,8 @@
     "region": "Force feedback",
     "text": "Vincular volante para force feedback",
     "connect": "Conectar",
-    "dismiss": "Descartar"
+    "dismiss": "Descartar",
+    "driving": "Sin force feedback: tu volante no está vinculado. Pausa y pulsa Conectar."
   },
   "dualSensePairPrompt": {
     "text": "<b>DualSense detectado</b> · vincúlalo para gatillos y háptica",

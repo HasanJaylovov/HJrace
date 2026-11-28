@@ -1212,7 +1212,8 @@
     "region": "Force feedback",
     "text": "Pasangkan setir untuk force feedback",
     "connect": "Hubungkan",
-    "dismiss": "Tutup"
+    "dismiss": "Tutup",
+    "driving": "Tidak ada force feedback: setir belum dipasangkan. Jeda lalu tekan Hubungkan."
   },
   "dualSensePairPrompt": {
     "text": "<b>DualSense terdeteksi</b> · pasangkan untuk pemicu adaptif dan haptik",

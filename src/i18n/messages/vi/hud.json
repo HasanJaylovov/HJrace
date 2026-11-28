@@ -1212,7 +1212,8 @@
     "region": "Phản hồi lực",
     "text": "Ghép nối vô lăng để dùng phản hồi lực",
     "connect": "Kết nối",
-    "dismiss": "Đóng"
+    "dismiss": "Đóng",
+    "driving": "Không có phản hồi lực: vô lăng chưa được ghép nối. Tạm dừng rồi nhấn Kết nối."
   },
   "dualSensePairPrompt": {
     "text": "<b>Phát hiện DualSense</b> · ghép nối để bật cò bấm và phản hồi rung",

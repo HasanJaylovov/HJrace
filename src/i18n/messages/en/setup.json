@@ -320,7 +320,9 @@
     "failed": "Browser force feedback failed",
     "notPaired": "Not paired",
     "notPairedLine": "No wheel paired yet: press Connect wheel to pick it.",
-    "connect": "Connect wheel"
+    "connect": "Connect wheel",
+    "pairTitle": "Pair your wheel for force feedback",
+    "pairDescription": "The browser sends force feedback only to a wheel you pair once: press Connect wheel, then pick your wheel in the browser's list."
   },
   "diagnostics": {
     "copy": "Copy diagnostics",

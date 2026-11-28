@@ -1212,7 +1212,8 @@
     "region": "Force Feedback",
     "text": "Lenkrad für Force Feedback koppeln",
     "connect": "Verbinden",
-    "dismiss": "Schließen"
+    "dismiss": "Schließen",
+    "driving": "Kein Force Feedback: Dein Lenkrad ist nicht gekoppelt. Pausiere und drücke „Verbinden“."
   },
   "dualSensePairPrompt": {
     "text": "<b>DualSense erkannt</b> · für Trigger und Haptik koppeln",

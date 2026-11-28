@@ -320,7 +320,9 @@
     "failed": "Force feedback browser gagal",
     "notPaired": "Belum dipasangkan",
     "notPairedLine": "Belum ada setir dipasangkan: tekan Hubungkan setir untuk memilihnya.",
-    "connect": "Hubungkan setir"
+    "connect": "Hubungkan setir",
+    "pairTitle": "Pasangkan setir untuk force feedback",
+    "pairDescription": "Browser hanya mengirim force feedback ke setir yang sudah dipasangkan sekali: tekan Hubungkan setir, lalu pilih setirnya di daftar browser."
   },
   "diagnostics": {
     "copy": "Salin diagnostik",
