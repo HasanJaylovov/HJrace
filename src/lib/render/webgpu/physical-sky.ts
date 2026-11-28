@@ -37,6 +37,7 @@ import {
 import { clouds as createCloudsPass, type CloudsPassNode } from "./clouds/CloudsPassNode";
 import { CloudShape, CloudShapeDetail, LocalWeather, Turbulence } from "./clouds/textures/generators";
 import { AtmosphereContext } from "./clouds/takram/three-atmosphere/webgpu/AtmosphereContext";
+import { AtmosphereParameters } from "./clouds/takram/three-atmosphere/webgpu/AtmosphereParameters";
 import { SunNode } from "./clouds/takram/three-atmosphere/webgpu/SunNode";
 import {
   getIndirectLuminance,
@@ -148,6 +149,17 @@ function createSkyQuad(atmosphere: AtmosphereContext, look: NodeSkyLook, sun: bo
   return mesh;
 }
 
+/**
+ * The atmosphere at WebGL's parameters: the WebGL library precomputes with a ground albedo of 0.1, the port's default
+ * is 0.3, and the light the ground sends back up made the WebGPU sky's horizon and the environment bake ~10 % brighter
+ * (the shadowed sides of everything lit by it)
+ */
+function makeAtmosphere(): AtmosphereContext {
+  const parameters = new AtmosphereParameters();
+  parameters.groundAlbedo.setScalar(0.1);
+  return new AtmosphereContext(parameters);
+}
+
 /** physical-sky.ts PhysicalSky's twin (golden-hour-environment.ts drives either through NodePhysicalSky) */
 class WebGPUPhysicalSky implements NodePhysicalSky {
   readonly isNodePhysicalSky = true as const;
@@ -156,7 +168,7 @@ class WebGPUPhysicalSky implements NodePhysicalSky {
   ready = false;
 
   private readonly renderer: THREE.WebGPURenderer;
-  private readonly atmosphere = new AtmosphereContext();
+  private readonly atmosphere = makeAtmosphere();
   private readonly pass: CloudsPassNode;
   private readonly textures = [new LocalWeather(), new CloudShape(), new CloudShapeDetail(), new Turbulence()] as const;
   private readonly worldToECEF = sceneToECEFMatrix(new THREE.Matrix4() as never) as unknown as THREE.Matrix4;
