@@ -552,15 +552,26 @@ export const tiltSteer = toggle({
   },
 });
 
+const needsTilt = (env: SettingsEnv) => noTouch() ?? (env.settings.touch.tiltSteer ? null : rt("tiltRangeDeg.off"));
+
 export const tiltRange = slider({
   id: "tiltRangeDeg",
   get label() { return rt("tiltRangeDeg.label"); },
-  off: (env) => noTouch() ?? (env.settings.touch.tiltSteer ? null : rt("tiltRangeDeg.off")),
+  hint: () => rt("tiltRangeDeg.hint"),
+  off: needsTilt,
   min: 10,
   max: 60,
   step: 1,
   format: (v) => `${Math.round(v)}°`,
   ...touch("tiltRangeDeg"),
+});
+
+export const tiltInvert = toggle({
+  id: "tiltInvert",
+  get label() { return rt("tiltInvert.label"); },
+  hint: () => rt("tiltInvert.hint"),
+  off: needsTilt,
+  ...touch("tiltInvert"),
 });
 
 // The touch controls' size and place (touch-layout.ts): each drawn on the screen as it changes (TouchPlacement)

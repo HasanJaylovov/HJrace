@@ -275,7 +275,12 @@
     },
     "tiltRangeDeg": {
       "label": "Góc nghiêng tối đa",
+      "hint": "Góc nghiêng màn hình mỗi bên để đánh hết lái",
       "off": "Cần bật Nghiêng máy để lái"
+    },
+    "tiltInvert": {
+      "label": "Đảo chiều nghiêng",
+      "hint": "Đổi chiều trái và phải"
     },
     "touchSize": {
       "label": "Kích thước",
@@ -636,6 +641,18 @@
     "runSetupWizard": "Chạy trình hướng dẫn thiết lập",
     "runSetup": "Chạy thiết lập",
     "touch": "Cảm ứng",
+    "tilt": {
+      "title": "Lái bằng nghiêng máy",
+      "resetWhat": "lái bằng nghiêng máy",
+      "meter": "Đánh lái",
+      "straight": "Vị trí lái thẳng",
+      "hintAuto": "Cầm màn hình như khi lái rồi chạm. Trước đó, vị trí lái thẳng là cách bạn cầm máy lúc bắt đầu lái",
+      "hintSaved": "Đã lưu trên thiết bị này. Cầm màn hình như khi lái rồi chạm để đổi",
+      "recentre": "Căn lại tâm",
+      "allowMotion": "Chạm Căn lại tâm để cho phép cảm biến",
+      "blocked": "Quyền truy cập cảm biến đang tắt. Hãy cho phép trang này trong cài đặt trình duyệt",
+      "noSensor": "Không có cảm biến nghiêng"
+    },
     "touchPlacement": {
       "title": "Kích thước và vị trí",
       "resetWhat": "kích thước và vị trí của điều khiển cảm ứng",

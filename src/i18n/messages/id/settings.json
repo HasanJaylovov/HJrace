@@ -275,7 +275,12 @@
     },
     "tiltRangeDeg": {
       "label": "Rentang kemiringan",
+      "hint": "Seberapa jauh layar dimiringkan ke tiap sisi untuk belok penuh",
       "off": "Memerlukan Miringkan untuk berbelok"
+    },
+    "tiltInvert": {
+      "label": "Balik kemiringan",
+      "hint": "Menukar kiri dan kanan"
     },
     "touchSize": {
       "label": "Ukuran",
@@ -636,6 +641,18 @@
     "runSetupWizard": "Jalankan panduan penyiapan",
     "runSetup": "Jalankan penyiapan",
     "touch": "Sentuh",
+    "tilt": {
+      "title": "Kemudi kemiringan",
+      "resetWhat": "kemudi kemiringan",
+      "meter": "Kemudi",
+      "straight": "Posisi lurus",
+      "hintAuto": "Pegang layar seperti saat menyetir, lalu ketuk. Sebelum itu, posisi lurus diambil dari cara Anda memegangnya saat mulai menyetir",
+      "hintSaved": "Tersimpan di perangkat ini. Pegang layar seperti saat menyetir, lalu ketuk untuk mengubahnya",
+      "recentre": "Pusatkan ulang",
+      "allowMotion": "Ketuk Pusatkan ulang untuk mengizinkan gerak",
+      "blocked": "Akses gerak nonaktif. Izinkan untuk situs ini di pengaturan browser",
+      "noSensor": "Tanpa sensor miring"
+    },
     "touchPlacement": {
       "title": "Ukuran dan posisi",
       "resetWhat": "ukuran dan posisi kontrol sentuh",

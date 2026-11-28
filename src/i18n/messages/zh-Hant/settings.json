@@ -275,7 +275,12 @@
     },
     "tiltRangeDeg": {
       "label": "傾斜角度範圍",
+      "hint": "螢幕向左右各傾斜多少角度即轉向打滿",
       "off": "需要開啟「傾斜轉向」"
+    },
+    "tiltInvert": {
+      "label": "反轉傾斜方向",
+      "hint": "左右對調"
     },
     "touchSize": {
       "label": "大小",
@@ -636,6 +641,18 @@
     "runSetupWizard": "執行設定精靈",
     "runSetup": "開始設定",
     "touch": "觸控",
+    "tilt": {
+      "title": "傾斜轉向",
+      "resetWhat": "傾斜轉向",
+      "meter": "轉向",
+      "straight": "直行位置",
+      "hintAuto": "以駕駛時的姿勢拿著螢幕，再點一下。在此之前，每次開始駕駛時的拿法即為直行位置",
+      "hintSaved": "已儲存在此裝置。以駕駛時的姿勢拿著螢幕，再點一下即可更改",
+      "recentre": "重新置中",
+      "allowMotion": "點一下「重新置中」以允許動態感測",
+      "blocked": "動態感測存取已關閉。請在瀏覽器設定中允許此網站使用",
+      "noSensor": "無傾斜感測器"
+    },
     "touchPlacement": {
       "title": "大小與位置",
       "resetWhat": "觸控操作的大小與位置",

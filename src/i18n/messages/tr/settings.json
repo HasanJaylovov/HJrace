@@ -275,7 +275,12 @@
     },
     "tiltRangeDeg": {
       "label": "Eğim aralığı",
+      "hint": "Tam kilit için ekranın her iki yöne ne kadar eğileceği",
       "off": "Eğimle direksiyon gerekir"
+    },
+    "tiltInvert": {
+      "label": "Eğimi ters çevir",
+      "hint": "Sol ile sağı değiştirir"
     },
     "touchSize": {
       "label": "Boyut",
@@ -636,6 +641,18 @@
     "runSetupWizard": "Kurulum sihirbazını çalıştır",
     "runSetup": "Kurulumu başlat",
     "touch": "Dokunmatik",
+    "tilt": {
+      "title": "Eğimle direksiyon",
+      "resetWhat": "eğimle direksiyon",
+      "meter": "Direksiyon",
+      "straight": "Düz konum",
+      "hintAuto": "Ekranı sürerken tuttuğun gibi tut, sonra dokun. O zamana kadar düz konum, sürüşe başlarken tutuş şeklindir",
+      "hintSaved": "Bu cihaza kaydedildi. Değiştirmek için ekranı sürerken tuttuğun gibi tut ve dokun",
+      "recentre": "Ortala",
+      "allowMotion": "Harekete izin vermek için Ortala’ya dokun",
+      "blocked": "Hareket erişimi kapalı. Tarayıcı ayarlarından bu siteye izin ver",
+      "noSensor": "Eğim sensörü yok"
+    },
     "touchPlacement": {
       "title": "Boyut ve konum",
       "resetWhat": "dokunmatik kontrollerin boyutu ve konumu",
