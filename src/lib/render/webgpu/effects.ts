@@ -122,7 +122,7 @@ function beamLight(p: N, view: N, pos: N, dir: N, cone0: number, cone1: number, 
   return select(on, light, vec3(0.0));
 }
 
-function beamsSum(p: N, view: N, u: FxUniforms, cone0: number, cone1: number, facing: (viewDotDir: N) => N): N {
+export function beamsSum(p: N, view: N, u: FxUniforms, cone0: number, cone1: number, facing: (viewDotDir: N) => N): N {
   const posArr = u.uBeamPos.value as THREE.Vector4[];
   const pos = uniformArray(posArr, "vec4") as N;
   const dir = uniformArray(u.uBeamDir.value as THREE.Vector4[], "vec4") as N;

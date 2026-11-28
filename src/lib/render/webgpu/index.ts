@@ -46,6 +46,9 @@ import { makeShapedHeadlight } from "./headlight-beam";
 import { createRainGlass } from "./rain-glass";
 import type { RainGlassGpu, RainGlassOptions } from "../rain-glass-gpu";
 import type { HeadlightSpotParams } from "../car-headlights";
+// Ultra's particles: smoke, spray, dust, gravel, sparks, flames, steam and heat haze moved in compute shaders
+import { createGpuParticles } from "./gpu-particles";
+import type { GpuParticlesGpu, GpuParticlesOptions } from "../gpu-particles-gpu";
 
 export type { HdrStage, WebGPUPostFx } from "./post";
 
@@ -91,6 +94,8 @@ export interface WebGPUKit {
   makeShapedHeadlight(params: HeadlightSpotParams): THREE.SpotLight;
   /** Ultra's rain on the glass: the windscreen's drops on the GPU (null on three's WebGL2 backend) */
   createRainGlass(renderer: THREE.WebGLRenderer, opts: RainGlassOptions): RainGlassGpu | null;
+  /** Ultra's particles on the GPU (null on three's WebGL2 backend) */
+  createGpuParticles(renderer: THREE.WebGLRenderer, opts: GpuParticlesOptions): GpuParticlesGpu | null;
 }
 
 export function loadWebGPUKit(): WebGPUKit {
@@ -110,6 +115,8 @@ export function loadWebGPUKit(): WebGPUKit {
     installClusteredLighting,
     makeShapedHeadlight: (params) => makeShapedHeadlight(params) as unknown as THREE.SpotLight,
     createRainGlass: (renderer, opts) => createRainGlass(renderer as unknown as Parameters<typeof createRainGlass>[0], opts),
+    createGpuParticles: (renderer, opts) =>
+      (renderer as unknown as { backend?: { isWebGPUBackend?: boolean } }).backend?.isWebGPUBackend ? createGpuParticles(opts) : null,
     createNightLights: (scene) => createNightLights(scene as unknown as Parameters<typeof createNightLights>[0]),
   };
 }
