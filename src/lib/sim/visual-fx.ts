@@ -168,6 +168,11 @@ export class SimVisualFxManager {
   private carPoolFrame = -1;
   /** The warm-up's rigs are in the pool: every render draws all of it (the shader compile skips what is not drawn) */
   private carPoolWarming = false;
+  /**
+   * Rigs whose livery brings its own body (the 2007 F1 teams): their parts share with no other team's, so they stay on
+   * their own meshes
+   */
+  private readonly ownBodyRigs = new WeakSet<SimCarRig>();
   private readonly poolValues: PoolCarValues = { grime: null, plane: new THREE.Vector4(0, 1, 0, 0), lamp: null };
 
   /** The track's state map draws the skid marks on the asphalt: the ribbon lays them only off it */
@@ -253,6 +258,8 @@ export class SimVisualFxManager {
       pooled?: boolean;
       /** The update() a replay camera last asked for this car's rig (it is then drawn as its own) */
       focusFrame?: number;
+      /** Its livery brings its own body (ownBodyRigs): drawn by its own meshes */
+      ownBody?: boolean;
     }
   >();
   /** Lights-only CarHeadlights (front/rear flares + cloned emissive lenses, zero SpotLights) attached to solid opponent rigs */
@@ -495,7 +502,7 @@ export class SimVisualFxManager {
       for (const [key, rigs] of this.pool) {
         if (key.endsWith(':ghost')) continue;
         for (const rig of rigs) {
-          if (!rig.root.visible) continue;
+          if (!rig.root.visible || this.ownBodyRigs.has(rig)) continue;
           pool.add(rig.root, v, now, false);
           this.carPoolWarming = true;
         }
@@ -1036,6 +1043,7 @@ export class SimVisualFxManager {
             this.rigHeadlights.set(rig, hl);
           }
           rig.root.position.set(0, -500, 0);
+          if (skin?.modelUrl) this.ownBodyRigs.add(rig);
           this.group.add(rig.root);
           const key = poolKey(vehicle, ghost);
           this.pool.set(key, [...(this.pool.get(key) ?? []), rig]);
@@ -1096,6 +1104,7 @@ export class SimVisualFxManager {
       } else if (!ghost && entry.liveryKey !== liveryKey) {
         // Picked another livery mid-session, or went back to the default: a ghost keeps its look until it is solid again
         entry.liveryKey = liveryKey;
+        entry.ownBody = undefined;
         entry.rig.setLivery(this.liveryOf(peer));
       }
       const carRig = entry.rig;
@@ -1186,7 +1195,8 @@ export class SimVisualFxManager {
       // tyres deform: the pool draws them at rest). Enters past POOL_ENTER_M, leaves inside POOL_EXIT_M
       const focused = entry.focusFrame !== undefined && this.frameNo - entry.focusFrame < POOL_FOCUS_FRAMES;
       const distToPlayer = this.playerPosValid ? peer.position.distanceTo(this.playerPos) : Infinity;
-      const pooled = this.carPoolOn && !entry.ghost && !focused && distToPlayer > (entry.pooled ? POOL_EXIT_M : POOL_ENTER_M);
+      const ownBody = (entry.ownBody ??= Boolean(opponentSkin(peer.vehicle, liveryCodeOf(peer))?.modelUrl));
+      const pooled = this.carPoolOn && !entry.ghost && !ownBody && !focused && distToPlayer > (entry.pooled ? POOL_EXIT_M : POOL_ENTER_M);
       if (entry.pooled && !pooled) this.carPool.release(carRig.root);
       entry.pooled = pooled;
       carRig.updateFromTelemetry(syntheticTelemetry, pitchRad, rollRad, wheelRot, dt, wheels);
