@@ -183,7 +183,7 @@ import {
 } from "@/lib/render/gpu-health";
 import { partsByNewKeys, slicesByBytes, textureBytes } from "@/lib/render/gpu-pace";
 import { createGpuLayer } from "@/lib/render/gpu-layer";
-import { countContext } from "@/lib/render/gpu-counters";
+import { checkShaderErrorsWanted, countContext } from "@/lib/render/gpu-counters";
 import { retainWebGLPrograms } from "@/lib/render/program-retention";
 import { SessionPerfMonitor, type PerfPhase } from "@/lib/render/session-perf";
 import { FramePacer } from "@/lib/render/frame-pacer";
@@ -1657,6 +1657,9 @@ export class DriveSession {
     noteRenderer(gpuName);
     // `?profile`: the programs it links from here on (a prepared renderer is counted where it was made)
     if (!prepared) countContext(renderer.getContext());
+    // Each program's first use reads its info logs and link status back from the GPU process, a wait per program
+    // (gpu-counters.ts): development and `?debug-shaders` only
+    renderer.debug.checkShaderErrors = checkShaderErrorsWanted();
     /**
      * A gentle start on a CPU rasteriser, an older Intel HD / UHD chip, or within two weeks of a context loss: no
      * physical sky (its GPU precompute), and a loading warm-up of what the camera sees rather than the whole circuit
