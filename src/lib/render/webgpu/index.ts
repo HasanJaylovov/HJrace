@@ -68,6 +68,7 @@ import type { GpuParticlesGpu, GpuParticlesOptions } from "../gpu-particles-gpu"
 import { pointsAsSprites } from "./points-sprites";
 // Pipelines kept after their last user, for the next switch back (pipeline-retention.ts)
 import { retainPipelines, type PipelineRetention } from "./pipeline-retention";
+import { mergeUniformUploads } from "./upload-merge";
 
 export type { HdrStage, WebGPUPostFx } from "./post";
 
@@ -133,6 +134,8 @@ export interface WebGPUKit {
   pointsAsSprites(root: THREE.Object3D): void;
   /** Keeps the renderer's pipelines after their last user (call once, after init); null when three can't */
   retainPipelines(renderer: unknown): PipelineRetention | null;
+  /** One upload per uniform buffer update instead of one per changed range (call once, after init) */
+  mergeUniformUploads(renderer: unknown): boolean;
 }
 
 export function loadWebGPUKit(): WebGPUKit {
@@ -163,5 +166,6 @@ export function loadWebGPUKit(): WebGPUKit {
     createNightLights: (scene) => createNightLights(scene as unknown as Parameters<typeof createNightLights>[0]),
     pointsAsSprites: (root) => pointsAsSprites(root as unknown as Parameters<typeof pointsAsSprites>[0]),
     retainPipelines: (renderer) => retainPipelines(renderer),
+    mergeUniformUploads: (renderer) => mergeUniformUploads(renderer),
   };
 }

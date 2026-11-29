@@ -15,6 +15,11 @@ import type { NodeSkyKit } from "./golden-hour-environment";
  * clipped to 350 m while both sky shaders stay pinned to the far plane), and the PMREM prefilter runs on its own 7th
  * turn slot so the 42-draw prefilter never stacks on top of a cube face render in the same frame. The cube stays at
  * the sky bake's size (256), so the materials' shader variant does not change when the probe takes over from the sky.
+ *
+ * The turn runs on time, not frames: a step (a face or the prefilter) every 1/60 s at most, the rate a 60 fps frame
+ * gave it. A 144 Hz screen used to film 2.4 times as often for the same picture, and the faster the machine the more of
+ * its frame went to the probe. With the car standing still (the grid, the pits) a step every 1/15 s, back to the full
+ * rate as soon as it moves.
  */
 export type ReflectionQuality = "off" | "medium" | "high";
 
@@ -43,6 +48,29 @@ const PROBE_FAR_MOBILE_M = 300;
 const PROBE_INTENSITY = 1;
 /** Above the car's roof: what a glossy body sees of its surroundings */
 const PROBE_HEIGHT_M = 1.1;
+/** One step of the turn (a face or the prefilter) at most this often: a 60 fps frame's (ms) */
+const STEP_MS = 1000 / 60;
+/** A step this often while the car stands still (ms) */
+const STILL_STEP_MS = 1000 / 15;
+/** The probe moved less than this over its last turn: standing still (m) */
+const STILL_M = 0.3;
+
+/**
+ * At most one step per `stepMs` of frame time, on average exactly that (a 144 Hz screen alternates gaps of 2 and 3
+ * frames), without a burst after a stall
+ */
+export class StepPacer {
+  private lastMs = -1;
+
+  due(nowMs: number, stepMs: number): boolean {
+    const since = nowMs - this.lastMs;
+    // (a frame a little early still counts: a 60 Hz frame's time jitters around 1/60 s)
+    if (this.lastMs >= 0 && since < stepMs * 0.9) return false;
+    // The rhythm holds unless the game fell behind it
+    this.lastMs = this.lastMs >= 0 && since < 2 * stepMs ? this.lastMs + stepMs : nowMs;
+    return true;
+  }
+}
 
 export class CarReflectionProbe {
   readonly isMobile: boolean;
@@ -54,6 +82,11 @@ export class CarReflectionProbe {
   private envTarget: THREE.WebGLRenderTarget | null = null;
   private face = 0;
   private frame = 0;
+  /** Paces the turn's steps; where the probe was when its turn began */
+  private readonly pacer = new StepPacer();
+  private framesSinceStep = 0;
+  private readonly turnFrom = new THREE.Vector3(Number.NaN, 0, 0);
+  private still = false;
   private quality: ReflectionQuality = "high";
   /** Car roots whose materials take the probe (the player's car, the opponents) */
   private readonly roots = new Set<THREE.Object3D>();
@@ -123,13 +156,25 @@ export class CarReflectionProbe {
 
   /**
    * Per frame, before the main render: moves the probe over `carPos`, draws the next face (with `hide` hidden) and,
-   * after a full turn, re-filters the map. `envIntensity` matches the sky's environment intensity.
+   * after a full turn, re-filters the map. `envIntensity` matches the sky's environment intensity. `nowMs` (the frame's
+   * time) paces the turn; without it each call is a step (the tests).
    */
-  update(carPos: THREE.Vector3, hide: THREE.Object3D | null, envIntensity: number): void {
+  update(carPos: THREE.Vector3, hide: THREE.Object3D | null, envIntensity: number, nowMs?: number): void {
     if (this.quality === "off") return;
     this.frame++;
     const stride = this.isMobile ? (this.quality === "medium" ? 4 : 2) : this.quality === "medium" ? 3 : 1;
-    if (this.primed && this.frame % stride !== 0) return;
+    if (this.primed) {
+      if (nowMs === undefined) {
+        if (this.frame % stride !== 0) return;
+      } else {
+        // Never more often than every `stride` frames (the rate before the time pacing, on a slow machine)
+        if (++this.framesSinceStep < stride) return;
+        // Moving off: back to the full rate at once, not after the slow turn
+        if (this.still && (carPos.x - this.turnFrom.x) ** 2 + (carPos.z - this.turnFrom.z) ** 2 > STILL_M * STILL_M) this.still = false;
+        if (!this.pacer.due(nowMs, (this.still ? STILL_STEP_MS : STEP_MS) * stride)) return;
+        this.framesSinceStep = 0;
+      }
+    }
     this.cubeCamera.position.set(carPos.x, carPos.y + PROBE_HEIGHT_M, carPos.z);
     this.cubeCamera.updateMatrixWorld();
 
@@ -172,6 +217,12 @@ export class CarReflectionProbe {
         this.filter();
         filtered = true;
       } else if (this.face < 6) {
+        if (this.face === 0) {
+          // A new turn: standing still if the last one hardly moved
+          const p = this.cubeCamera.position;
+          this.still = Number.isFinite(this.turnFrom.x) && this.turnFrom.distanceToSquared(p) < STILL_M * STILL_M;
+          this.turnFrom.copy(p);
+        }
         const cams = this.cubeCamera.children as THREE.PerspectiveCamera[];
         r.setRenderTarget(this.cubeTarget, this.face);
         // The main render updates the scene's matrices this frame anyway: the face films last frame's poses rather

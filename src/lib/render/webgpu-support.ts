@@ -4,7 +4,8 @@ import { mobileClassGpu } from "@/lib/vr/headset";
  * Whether this browser can offer the Ultra preset: a desktop (no phone, tablet or standalone headset) whose browser
  * has WebGPU and hands out an adapter. Asking for an adapter is cheap and imports nothing of three's WebGPU build; the
  * answer is asked once per page and kept. Phones are never asked: Ultra is not for them, and some mobile drivers
- * stall on the request.
+ * stall on the request. The adapter asked for is a core one (the default feature level), so a GPU that only has
+ * compatibility-mode WebGPU is not offered Ultra; the renderer refuses such a device too (webgpu-renderer.ts).
  */
 let known: boolean | null = null;
 let pending: Promise<boolean> | null = null;

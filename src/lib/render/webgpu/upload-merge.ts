@@ -1,0 +1,62 @@
+/**
+ * One `writeBuffer` per uniform buffer update instead of one per changed range.
+ *
+ * three (r187) uploads a uniform buffer's changed uniforms as ranges, merging only ranges that touch: a camera's
+ * render-group buffer whose view matrix, projection and position changed is three or more writes, an object's
+ * matrices two or three. Measured at RISE on Ultra: ~1,980 `queue.writeBuffer` calls a frame for ~890 buffer updates,
+ * and `writeBuffer` was the largest single item in the main thread's profile (each call crosses into the GPU process).
+ * Uniform buffers are small, so writing from the first changed byte to the last in one call costs a few hundred bytes
+ * more and saves the calls; the bytes between are the buffer's current values, which the GPU copy holds already.
+ *
+ * This replaces three's WebGPUBindingUtils.updateBinding (r187); a three upgrade must check it is still called per
+ * buffer binding with `binding.updateRanges` (sorted, in elements of `binding.buffer`) and `backend.get(binding).buffer`.
+ * `?uploads=ranges` keeps three's own, to compare.
+ */
+
+/** A span this large or larger is left to three's per-range writes (bytes) */
+const MAX_SPAN_BYTES = 16384;
+
+interface BufferBinding {
+  buffer: ArrayBufferView | ArrayBuffer;
+  updateRanges: readonly { start: number; count: number }[];
+}
+
+interface BackendLike {
+  device?: { queue: { writeBuffer(buffer: unknown, offset: number, data: ArrayBufferView, dataOffset?: number, size?: number): void } };
+  get(binding: unknown): { buffer?: unknown };
+  bindingUtils?: { updateBinding(binding: BufferBinding): void };
+}
+
+/** Installs the merged writes on the renderer's WebGPU backend (once, after init); false where it can't */
+export function mergeUniformUploads(renderer: unknown): boolean {
+  const backend = (renderer as { backend?: BackendLike }).backend;
+  const utils = backend?.bindingUtils;
+  const device = backend?.device;
+  if (!backend || !utils || !device || typeof utils.updateBinding !== "function") return false;
+  const original = utils.updateBinding;
+  if ((original as { merged?: boolean }).merged) return true;
+  const merged = function (this: unknown, binding: BufferBinding): void {
+    const ranges = binding.updateRanges;
+    const array = binding.buffer;
+    if (ranges.length < 2 || !ArrayBuffer.isView(array) || (array as Float32Array).BYTES_PER_ELEMENT !== 4) {
+      original.call(this, binding);
+      return;
+    }
+    let start = ranges[0].start;
+    let end = start + ranges[0].count;
+    for (let i = 1; i < ranges.length; i++) {
+      const r = ranges[i];
+      if (r.start < start) start = r.start;
+      if (r.start + r.count > end) end = r.start + r.count;
+    }
+    const gpuBuffer = backend.get(binding).buffer;
+    if ((end - start) * 4 >= MAX_SPAN_BYTES || !gpuBuffer) {
+      original.call(this, binding);
+      return;
+    }
+    device.queue.writeBuffer(gpuBuffer, start * 4, array, start, end - start);
+  };
+  (merged as { merged?: boolean }).merged = true;
+  utils.updateBinding = merged;
+  return true;
+}

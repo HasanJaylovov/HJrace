@@ -233,6 +233,8 @@ export function wantsHdrOutput(): boolean {
 
 interface BackendLike {
   isWebGPUBackend?: boolean;
+  /** three asks for a compatibility-level adapter; true when the device it got lacks core WebGPU */
+  compatibilityMode?: boolean | null;
   isWebGLBackend?: boolean;
   device?: GPUDevice & { adapterInfo?: GPUAdapterInfo };
   gl?: WebGL2RenderingContext;
@@ -298,6 +300,9 @@ export async function prepareWebGPURenderer(
     }
     const backend = renderer.backend as unknown as BackendLike;
     if (request === "webgpu" && !backend.isWebGPUBackend) throw new Error("three fell back to its WebGL2 backend");
+    // A compatibility-mode device (no core WebGPU: older GPUs and drivers, OpenGL ES-backed adapters) runs without
+    // MSAA and with storage and texture limits the Ultra chain was not built for: such a machine is better on WebGL
+    if (request === "webgpu" && backend.compatibilityMode === true) throw new Error("a compatibility-mode WebGPU device (no core WebGPU)");
     if (request === "webgpu-gl" && !backend.isWebGLBackend) throw new Error("no WebGL2 backend");
 
     const device = backend.device;
@@ -326,6 +331,8 @@ export async function prepareWebGPURenderer(
     // Pipelines outlive their last user: a switch back to a sky, a car or a post chain seen before builds nothing
     // (`?pipelines=release` lets them go at once, as three does, to measure the difference)
     if (new URLSearchParams(window.location.search).get("pipelines") !== "release") kit.retainPipelines(renderer);
+    // Uniform buffers go up in one write each, not one per changed range (`?uploads=ranges` keeps three's)
+    if (new URLSearchParams(window.location.search).get("uploads") !== "ranges") kit.mergeUniformUploads(renderer);
     // A draw into a target without the bound MRT's outputs would build an empty output struct (mrt-guard.ts)
     installMrtGuard(renderer);
     watchEmptyOutputs(renderer);

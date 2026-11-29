@@ -1,6 +1,7 @@
 import type * as THREE from "three";
 import { gpuFinished } from "./gpu-pace";
 import type { PreparedRenderer } from "./webgpu-renderer";
+import { currentPassScope } from "./pass-meter";
 
 /**
  * The GPU as one small interface for both renderers (WebGLRenderer, and three's WebGPURenderer on either backend):
@@ -22,8 +23,9 @@ import type { PreparedRenderer } from "./webgpu-renderer";
  * is null and nothing is wrapped.
  */
 
-export type GpuPass = "scene" | "shadows" | "post";
-export const GPU_PASSES: readonly GpuPass[] = ["scene", "shadows", "post"];
+/** "probe" and "mirrors": what the reflection probe and the mirrors drew while they said so (pass-meter.ts setPassScope) */
+export type GpuPass = "scene" | "shadows" | "post" | "probe" | "mirrors";
+export const GPU_PASSES: readonly GpuPass[] = ["scene", "shadows", "post", "probe", "mirrors"];
 
 /** One drawn frame's GPU time (ms): the whole, and the passes the timer could tell apart */
 export interface GpuFrameTime {
@@ -65,8 +67,8 @@ const MAX_PENDING_FRAMES = 8;
  * renderer's `render` and its shadow map's `render` are wrapped to say which pass is drawing: a render through an
  * orthographic camera (or of something that isn't a Scene) is a full-screen pass (the post chain's: the
  * postprocessing library draws each pass as a one-quad Scene with an orthographic camera; the sky's lookup tables
- * too), the shadow map's own render (inside the scene's) is the shadows, and every other render is the scene (the main
- * view, the reflection probe, the mirrors).
+ * too), the shadow map's own render (inside the scene's) is the shadows, a render while the reflection probe or a
+ * mirror updates is theirs, and every other render is the scene.
  */
 class WebGLGpuTimer implements GpuTimer {
   readonly source = "timer query";
@@ -89,7 +91,7 @@ class WebGLGpuTimer implements GpuTimer {
     renderer.render = (scene, camera) => {
       if (this.frame) {
         const fullScreen = !(scene as { isScene?: boolean }).isScene || (camera as { isOrthographicCamera?: boolean }).isOrthographicCamera;
-        this.mark(fullScreen ? "post" : "scene");
+        this.mark(currentPassScope() ?? (fullScreen ? "post" : "scene"));
       }
       render.call(renderer, scene, camera);
     };

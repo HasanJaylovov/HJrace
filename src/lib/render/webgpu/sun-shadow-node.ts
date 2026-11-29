@@ -4,8 +4,9 @@
  *
  * Changes: draws only the cascades a SunLightShadowN has active (`activeCount`, sun-light-shadow.ts), so Ultra's four
  * cascades can step back to two without a shader rebuild; the shaders loop over every cascade the shadow has
- * (`getViewportCount`), and the ones left out have a depth range no fragment is in. With three's own two-cascade
- * SunLightShadow it does exactly what three's node does. VSM is left out (PCF only, as three falls back to).
+ * (`getViewportCount`), and the ones left out have a depth range no fragment is in; and the cascades' renders skip the
+ * scene graph's matrix update the scene's own render has just done. With three's own two-cascade SunLightShadow it
+ * otherwise does exactly what three's node does. VSM is left out (PCF only, as three falls back to).
  */
 import {
   AnalyticLightNode,
@@ -205,12 +206,20 @@ class SunShadowNodeN extends ShadowNode {
     renderer.autoClear = false;
     renderer.clear();
     const cascadeCount = shadow.activeCount ?? shadow.getViewportCount();
-    for (let i = 0; i < cascadeCount; i++) {
-      const viewport = shadow.getViewport(i);
-      // viewports are measured from the top: flip the rows so the shadow matrices, which bake their offsets
-      // bottom-up, sample the correct tile
-      shadowMap.viewport.set(tileWidth * viewport.x, shadowMap.height - tileHeight * (viewport.y + viewport.w), tileWidth * viewport.z, tileHeight * viewport.w);
-      renderer.render(scene, shadow.getCamera(i));
+    // (LibreCorsa) The shadow is drawn inside the scene's own render, which has brought the world matrices up to date
+    // this frame: each cascade's render would walk the whole scene graph again for nothing
+    const autoMatrices = scene.matrixWorldAutoUpdate;
+    scene.matrixWorldAutoUpdate = false;
+    try {
+      for (let i = 0; i < cascadeCount; i++) {
+        const viewport = shadow.getViewport(i);
+        // viewports are measured from the top: flip the rows so the shadow matrices, which bake their offsets
+        // bottom-up, sample the correct tile
+        shadowMap.viewport.set(tileWidth * viewport.x, shadowMap.height - tileHeight * (viewport.y + viewport.w), tileWidth * viewport.z, tileHeight * viewport.w);
+        renderer.render(scene, shadow.getCamera(i));
+      }
+    } finally {
+      scene.matrixWorldAutoUpdate = autoMatrices;
     }
     scene.name = currentSceneName;
   }
