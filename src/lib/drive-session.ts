@@ -1856,6 +1856,9 @@ export class DriveSession {
     // Rain on the windscreen (closed cars) or the visor (open cars) in the onboard views, drawn on the frame's own glass
     const windscreenWater = new WindscreenWaterPass(scene, effectsGpu?.windscreen);
     postFx.addScenePass(windscreenWater);
+    // The camera effects at speed: Ultra builds their stage now, before the loading warm-up makes its pipelines, rather
+    // than on the first drawn frame (camera-feel.ts; nothing while both are off)
+    postFx.setSpeedFx?.(0, 0, settings.cameraFeel.vignette > 0 || settings.cameraFeel.radialBlur > 0);
     // Live reflections of the world on the cars (High / Medium); Low keeps the sky's
     const reflectionProbe = new CarReflectionProbe(renderer, scene, { mobile: touchGraphics, gpu: webgpuKit?.nodeSky });
     // `?perf=1`: a report of the first 30 s on track (startup-monitor.ts), and a line every 10 s for the whole session
