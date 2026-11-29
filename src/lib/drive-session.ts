@@ -65,6 +65,7 @@ import { installVertexOcclusion } from "@/lib/render/vertex-occlusion";
 import { ProbeGrid, installProbeGrid, type CorridorLine, type ProbeBakeJob } from "@/lib/render/probe-grid";
 import { applyCircuitNightLights, circuitNightSpec } from "@/lib/render/circuit-night-lights";
 import { createCrowds, crowdsRequested, type CrowdTier, type Crowds } from "@/lib/render/crowds";
+import { createFlagPanels, flagPanelsRequested, type FlagCarPose, type FlagPanels } from "@/lib/render/flag-panels";
 import { FlashTimer, HeadlightButton } from "@/lib/input/headlight-button";
 import { lightCarByLamps, prepareCarForLamps } from "@/lib/render/car-lamp-light";
 import { createOpponentBeams, MAX_BEAMS, type OpponentBeams } from "@/lib/render/opponent-beams";
@@ -2010,6 +2011,9 @@ export class DriveSession {
     };
     // The grandstand crowd, the marshals and the camera flashes at night (crowds.ts): one draw in the main view
     let crowds: Crowds | null = null;
+    // The marshal posts' flag panels (flag-panels.ts): what race control shows, at the posts it shows it at
+    let flagPanels: FlagPanels | null = null;
+    const flagCarPoses: FlagCarPose[] = [];
     const crowdCars: THREE.Vector3[] = [];
     const crowdTier = (): CrowdTier => {
       const g = settings.graphics;
@@ -2190,6 +2194,13 @@ export class DriveSession {
           crowds.setTier(crowdTier());
           scene.add(crowds.mesh);
           if (profiling) (window as unknown as { __lcCrowds?: unknown }).__lcCrowds = crowds.survey;
+        }
+      }
+      if (!bareRequested() && flagPanelsRequested()) {
+        flagPanels = createFlagPanels(root, track, physics.groundQuery ?? null);
+        if (flagPanels) {
+          scene.add(flagPanels.group);
+          if (profiling) (window as unknown as { __lcFlagPanels?: unknown }).__lcFlagPanels = flagPanels.survey;
         }
       }
       // Ultra on WebGPU: signs, marker boards and vests shine back in the headlights (`?ultra-retro=off` leaves it out)
@@ -5282,6 +5293,43 @@ export class DriveSession {
       }
       physics.telemetry.practiceDamage = damageStatusOf(soloDamage);
       let renderPeers = aiField ? [...samePeers, ...aiField.peers()] : samePeers;
+      if (flagPanels) {
+        // The cars as drawn, the player's own with them (a spin of theirs is an incident too)
+        const raceStatus = physics.telemetry.race;
+        flagCarPoses.length = 0;
+        flagCarPoses.push({
+          id: "player",
+          x: physics.worldPosition.x,
+          z: physics.worldPosition.z,
+          s: physics.sMeters,
+          speedMs: Math.hypot(carVelocityWorld.x, carVelocityWorld.z),
+          vx: carVelocityWorld.x,
+          vz: carVelocityWorld.z,
+          racing: raceStatus?.phase === "racing",
+          hazard: false,
+        });
+        for (const p of renderPeers) {
+          if (p.ghost) continue;
+          flagCarPoses.push({
+            id: p.peerId,
+            x: p.position.x,
+            z: p.position.z,
+            s: p.trackS,
+            speedMs: p.speedKmh / 3.6,
+            vx: p.linearVelocity.x,
+            vz: p.linearVelocity.z,
+            racing: !p.race || p.race.fin === null,
+            hazard: p.hazard === true,
+          });
+        }
+        flagPanels.update(frozen ? 0 : dtSeconds, performance.now() / 1000, {
+          racing: raceStatus?.phase === "racing" && !replaying,
+          vsc: raceStatus?.vsc?.phase === "deployed",
+          blue: Boolean(raceStatus?.blueFlag),
+          playerS: physics.sMeters,
+          cars: flagCarPoses,
+        });
+      }
       // polish:B the podium shot once the top three are known (this frame's race status, before the HUD sees it)
       podium.update({
         race: physics.telemetry.race,
@@ -6571,6 +6619,7 @@ export class DriveSession {
       venueNight?.dispose();
       probeGrid?.dispose();
       crowds?.dispose();
+      flagPanels?.dispose();
       nightLights?.dispose();
       stormLightning?.dispose();
       opponentBeams?.dispose();
