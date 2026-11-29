@@ -60,16 +60,31 @@ check("Native doesn't upscale, the others do", !upscaling(presetPlan("ultra", 1,
 
 // The ladder
 {
-  const native = ids("ultra", 1, { upscale: "native" });
+  // On frames the GPU holds the ladder steps to Quality first (orderForBound); with no reading, or on the CPU's,
+  // Ultra's extras come first and the upscaling after them (drawing fewer pixels would only soften the image)
+  const gpuOpts = (upscale: UpscaleMode): PlanOptions => ({ upscale, order: orderForBound("ultra", 1, 0, "gpu", { upscale }) });
+  const native = ids("ultra", 1, gpuOpts("native"));
   check(
-    "From Native: Quality, the lens, then Balanced, then the other extras",
+    "From Native, GPU-bound: Quality, the lens, then Balanced, then the other extras",
     native.slice(0, 2 + ULTRA_EXTRAS.length).join(",") === ["upQuality", "lens", "upBalanced", ...ULTRA_EXTRAS.filter((id) => id !== "lens")].join(","),
     native.slice(0, 4).join(",")
   );
-  check("Both upscaling steps are on Ultra's ladder", UPSCALE_RUNGS.every((id) => native.includes(id)));
-  check("From Quality: the lens, then Balanced, then the extras", ids("ultra", 1, { upscale: "quality" }).slice(0, 3).join(",") === `lens,upBalanced,${ULTRA_EXTRAS[1]}`);
+  const plain = ids("ultra", 1, { upscale: "native" });
+  check(
+    "From Native with no GPU reading: the extras, then Quality and Balanced, then High's rungs",
+    plain.slice(0, ULTRA_EXTRAS.length + 2).join(",") === [...ULTRA_EXTRAS, ...UPSCALE_RUNGS].join(","),
+    plain.slice(ULTRA_EXTRAS.length - 1, ULTRA_EXTRAS.length + 3).join(",")
+  );
+  check("Both upscaling steps are on Ultra's ladder", UPSCALE_RUNGS.every((id) => native.includes(id) && plain.includes(id)));
+  check("From Quality, GPU-bound: the lens, then Balanced, then the extras", ids("ultra", 1, gpuOpts("quality")).slice(0, 3).join(",") === `lens,upBalanced,${ULTRA_EXTRAS[1]}`);
   check("From Balanced or Performance: the extras first", (["balanced", "performance"] as UpscaleMode[]).every((m) => ids("ultra", 1, { upscale: m })[0] === ULTRA_EXTRAS[0]));
-  check("The steps change the mode", planAt("ultra", 1, 1, { upscale: "native" }).upscale === "quality" && planAt("ultra", 1, 3, { upscale: "native" }).upscale === "balanced");
+  check(
+    "The steps change the mode",
+    planAt("ultra", 1, 1, gpuOpts("native")).upscale === "quality" &&
+      planAt("ultra", 1, 3, gpuOpts("native")).upscale === "balanced" &&
+      planAt("ultra", 1, ULTRA_EXTRAS.length, { upscale: "native" }).upscale === "native" &&
+      planAt("ultra", 1, ULTRA_EXTRAS.length + 1, { upscale: "native" }).upscale === "quality"
+  );
   check("Performance stays Performance", ladderFor("ultra", 1, { upscale: "performance" }).every((_, i) => planAt("ultra", 1, i + 1, { upscale: "performance" }).upscale === "performance"));
   const opts: PlanOptions = { upscale: "quality" };
   const msaaAt = ladderFor("ultra", 1, opts).findIndex((r) => r.id === "msaa");
@@ -78,13 +93,23 @@ check("Native doesn't upscale, the others do", !upscaling(presetPlan("ultra", 1,
   check("The anti-aliasing rung keeps an upscaling resolve, takes bloom", after.traa === true && after.bloom === false && after.upscale === "balanced", JSON.stringify(after));
   check("... and says bloom off", ladderFor("ultra", 1, opts)[msaaAt].labelFor?.(before, after) === "bloom off");
   check("Without upscaling it still takes the TRAA", planAt("ultra", 1, ladderFor("ultra", 1).findIndex((r) => r.id === "msaa") + 1).traa === false);
-  check("The summary names the upscaling once", loweredSummary("ultra", 1, 3, { upscale: "native" }) === "lens effects off, upscaling Balanced", loweredSummary("ultra", 1, 3, { upscale: "native" }));
-  check("One step names Quality", loweredSummary("ultra", 1, 1, { upscale: "native" }) === "upscaling Quality");
-  for (const bound of ["gpu", "cpu"] as const) {
+  check("The summary names the upscaling once", loweredSummary("ultra", 1, 3, gpuOpts("native")) === "lens effects off, upscaling Balanced", loweredSummary("ultra", 1, 3, gpuOpts("native")));
+  check("One step names Quality", loweredSummary("ultra", 1, 1, gpuOpts("native")) === "upscaling Quality");
+  {
+    const order = orderForBound("ultra", 1, 0, "gpu", { upscale: "native" });
+    check("A gpu-bound order keeps Ultra's own order first (upscaling steps among the extras)", order.slice(0, 3).join(",") === ULTRA_LADDER.slice(0, 3).join(","), order.slice(0, 3).join(","));
+    const later = orderForBound("ultra", 1, 1, "gpu", { upscale: "native", order });
+    check("... and after one taken, the rest in that order", later.slice(0, 3).join(",") === "upQuality,lens,upBalanced", later.slice(0, 3).join(","));
+  }
+  for (const bound of ["cpu", null] as const) {
     const order = orderForBound("ultra", 1, 0, bound, { upscale: "native" });
-    check(`A ${bound}-bound order keeps Ultra's own order first (upscaling steps among the extras)`, order.slice(0, 3).join(",") === ULTRA_LADDER.slice(0, 3).join(","), order.slice(0, 3).join(","));
-    const later = orderForBound("ultra", 1, 1, bound, { upscale: "native" });
-    check(`... and after one taken, the rest in that order`, later.slice(0, 3).join(",") === "upQuality,lens,upBalanced");
+    const first = order.indexOf("upQuality");
+    check(
+      `A ${bound ?? "unclear"} order takes every Ultra extra before the upscaling`,
+      ULTRA_EXTRAS.every((id) => order.indexOf(id) < first) && order.indexOf("upBalanced") === first + 1,
+      order.slice(Math.max(0, first - 2), first + 2).join(",")
+    );
+    check(`... and the upscaling before the anti-aliasing rung (which takes the TRAA)`, first < order.indexOf("msaa"));
   }
   check(
     "A level carried on Quality is not carried onto Native",

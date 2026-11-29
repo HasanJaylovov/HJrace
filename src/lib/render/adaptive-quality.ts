@@ -712,9 +712,15 @@ export const ULTRA_LADDER: readonly RungId[] = [
   ...ULTRA_EXTRAS.slice(ULTRA_BEFORE_BALANCED),
 ];
 
+/**
+ * The order with no GPU timer reading yet (and the one a level carried from an earlier session is read against):
+ * Ultra's upscaling steps after its extras, as on any frame the GPU doesn't hold (orderForBound), and before High's own
+ * rungs (the anti-aliasing rung takes the TRAA from Native, and with it any upscaling); a GPU-bound step brings them to
+ * the front in ULTRA_LADDER's order
+ */
 const defaultOrder = (opts?: PlanOptions, quality?: GraphicsQuality): readonly RungId[] => {
   const base = opts?.touch ? TOUCH_ORDER : DESKTOP_ORDER;
-  return quality === "ultra" ? [...ULTRA_LADDER, ...base] : base;
+  return quality === "ultra" ? [...ULTRA_EXTRAS, ...UPSCALE_RUNGS, ...base] : base;
 };
 
 /** What made the slow seconds slow, from the GPU timer: the GPU, the CPU, or not clear (null: no timer either) */
@@ -755,7 +761,7 @@ const HELPS: Record<"gpu" | "cpu", readonly RungId[]> = {
  * The rung order for the next step: the `taken` rungs already on stay first and in place, then the rungs that help
  * `bound`'s side, then the rest in their order. Unchanged (opts.order, or the default) on touch, and with no bound
  * outside Ultra. Ultra's upscaling steps lead only on frames the GPU holds: on any other slow frame (the CPU's, or
- * unclear) they go last, as drawing fewer pixels would only soften the image.
+ * unclear) they come after Ultra's extras and the CPU's rungs, as drawing fewer pixels would only soften the image.
  */
 export function orderForBound(
   quality: GraphicsQuality,
@@ -769,15 +775,17 @@ export function orderForBound(
   const done = ladderFor(quality, renderScale, opts)
     .slice(0, Math.max(0, taken))
     .map((r) => r.id);
-  // Ultra's upscaling steps, off a GPU-bound frame: last
+  // Ultra's upscaling steps, off a GPU-bound frame: after Ultra's extras and the rungs that help the CPU, before the
+  // rest of High's (the anti-aliasing rung would take the TRAA from Native, and the upscaling with it)
   const upscales = quality === "ultra" && bound !== "gpu" ? current.filter((id) => (UPSCALE_RUNGS as readonly RungId[]).includes(id) && !done.includes(id)) : [];
   // Ultra's upscaling steps and extras not yet taken stay ahead of everything: Ultra steps down to High's look before
   // High's own rungs
   const lead: readonly RungId[] = ULTRA_LADDER;
-  const extras = quality === "ultra" ? current.filter((id) => lead.includes(id) && !done.includes(id) && !upscales.includes(id)) : [];
+  // (in ULTRA_LADDER's order: a GPU-bound step brings the upscaling steps forward from the end of the default order)
+  const extras = quality === "ultra" ? lead.filter((id) => current.includes(id) && !done.includes(id) && !upscales.includes(id)) : [];
   const rest = current.filter((id) => !done.includes(id) && !extras.includes(id) && !upscales.includes(id));
   const helps = bound ? rest.filter((id) => HELPS[bound].includes(id)) : [];
-  return [...done, ...extras, ...helps, ...rest.filter((id) => !helps.includes(id)), ...upscales];
+  return [...done, ...extras, ...helps, ...upscales, ...rest.filter((id) => !helps.includes(id))];
 }
 
 const samePlan = (a: RenderPlan, b: RenderPlan) =>
