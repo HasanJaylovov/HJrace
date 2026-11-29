@@ -833,6 +833,16 @@ export const displayTimePose = toggle({
   ...graphics("displayTimePose"),
 });
 
+export const lowLatencyCanvas = toggle({
+  id: "lowLatencyCanvas",
+  get label() { return rt("lowLatencyCanvas.label"); },
+  hint: () => rt("lowLatencyCanvas.hint"),
+  advanced: true,
+  // WebGPU's canvas has no such option
+  off: (env) => (env.settings.graphics.quality === "ultra" && env.ultraAvailable ? rt("lowLatencyCanvas.offUltra") : null),
+  ...graphics("lowLatencyCanvas"),
+});
+
 // ---- Display > HUD
 
 /* The layout itself is chosen in its own picker (HudLayoutPicker, the list in hud-layouts.ts) */

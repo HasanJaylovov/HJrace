@@ -662,6 +662,11 @@
     "displayTimePose": {
       "label": "預測顯示時間",
       "hint": "把賽車畫在畫面送達螢幕時的位置。只影響畫面：駕駛與單圈時間不變。"
+    },
+    "lowLatencyCanvas": {
+      "label": "低延遲畫布",
+      "hint": "在 Chrome 中更早把畫面送到螢幕。可能出現畫面撕裂。下次載入賽道時生效。",
+      "offUltra": "Ultra 無法使用"
     }
   },
   "driving": {

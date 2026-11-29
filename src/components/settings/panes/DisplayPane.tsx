@@ -13,6 +13,7 @@ import {
   autoQualityMinScale,
   cameraFeelRows,
   displayTimePose,
+  lowLatencyCanvas,
   roadDetailBlur,
   boardWidget,
   deltaBar,
@@ -108,6 +109,7 @@ export function GraphicsTab() {
         driverBody,
         roadDetailBlur,
         displayTimePose,
+        lowLatencyCanvas,
       ]}
       first
     >

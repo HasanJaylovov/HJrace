@@ -662,6 +662,11 @@
     "displayTimePose": {
       "label": "Görüntülenme zamanını tahmin et",
       "hint": "Araçları, kare ekrana ulaştığında olacakları yerde çizer. Yalnızca çizim: sürüş ve tur süreleri değişmez."
+    },
+    "lowLatencyCanvas": {
+      "label": "Düşük gecikmeli tuval",
+      "hint": "Chrome'da kareleri ekrana daha erken gönderir. Yırtılma olabilir. Bir sonraki pist yüklendiğinde etkinleşir.",
+      "offUltra": "Ultra'da kullanılamaz"
     }
   },
   "driving": {

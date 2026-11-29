@@ -662,6 +662,11 @@
     "displayTimePose": {
       "label": "Predict display time",
       "hint": "Draws the cars where they will be when the frame reaches the screen. Drawing only: driving and lap times don't change."
+    },
+    "lowLatencyCanvas": {
+      "label": "Low-latency canvas",
+      "hint": "Sends frames to the screen sooner in Chrome. May tear. Takes effect when the next circuit loads.",
+      "offUltra": "Not available on Ultra"
     }
   },
   "driving": {

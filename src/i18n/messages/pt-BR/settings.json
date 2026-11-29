@@ -662,6 +662,11 @@
     "displayTimePose": {
       "label": "Prever o momento de exibição",
       "hint": "Desenha os carros onde estarão quando o quadro chegar à tela. Só o desenho: a pilotagem e os tempos de volta não mudam."
+    },
+    "lowLatencyCanvas": {
+      "label": "Canvas de baixa latência",
+      "hint": "Envia os quadros à tela mais cedo no Chrome. Pode causar tearing. Vale a partir do carregamento do próximo circuito.",
+      "offUltra": "Indisponível no Ultra"
     }
   },
   "driving": {

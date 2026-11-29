@@ -379,7 +379,7 @@ export interface GraphicsSettings {
   displayTimePose: boolean;
   /**
    * A low-latency WebGL canvas (Chrome's `desynchronized`): the frame goes to the screen without waiting for the page's
-   * compositor, a little sooner, and may tear. Taken when the renderer is made (the next drive). No effect on Ultra
+   * compositor, a little sooner, and may tear. Taken when the renderer is made (the next circuit loaded). No effect on Ultra
    * (WebGPU's canvas has no such option). Off by default
    */
   lowLatencyCanvas: boolean;

@@ -86,7 +86,7 @@ import { clampChassisToCarSheet } from "@/lib/sim/setup-sheet";
 import { buildSharedSetup, garageTunerFrom } from "@/lib/sim/setup-share";
 import { CameraRig, type CameraRigCar } from "@/lib/render/camera-rig";
 import { cameraFeelFrame, type CameraFeelFrame } from "@/lib/render/camera-feel";
-import { DISPLAY_FRAMES_AHEAD, displayLeadS, LedPlayer, leadPeers } from "@/lib/render/display-lead";
+import { DISPLAY_FRAMES_AHEAD, DISPLAY_FRAMES_AHEAD_LOW_LATENCY, displayLeadS, LedPlayer, leadPeers } from "@/lib/render/display-lead";
 import { LapDeltaTracker } from "@/lib/sim/lap-delta";
 import { finalCornerZoneStartS, LEGACY_TRACK_LIMITS, TrackLimitsMonitor, type TrackLimitsRules } from "@/lib/sim/track-limits";
 import { stretchTimeS } from "@/lib/sim/course-limits";
@@ -277,6 +277,21 @@ const AIR_SCATTER = { clear: 0.0012, cloud: 0.0002, damp: 0.0003, dusk: 0.0004, 
 
 /** The onboard views: Ultra's motion blur stays off there (the eye follows the road) */
 const ONBOARD_MODES: ReadonlySet<CameraMode> = new Set<CameraMode>(["cockpit", "cockpit_shoulder", "dash", "nose"]);
+/**
+ * Whether this browser gives a WebGL2 context the low-latency `desynchronized` path: asked of a throwaway context,
+ * which is let go at once (Chrome on desktop does; headless Chromium and the other browsers don't)
+ */
+function lowLatencyCanvasSupported(): boolean {
+  try {
+    const gl = document.createElement("canvas").getContext("webgl2", { desynchronized: true, alpha: false, preserveDrawingBuffer: true } as WebGLContextAttributes);
+    const ok = Boolean((gl?.getContextAttributes() as { desynchronized?: boolean } | null)?.desynchronized);
+    gl?.getExtension("WEBGL_lose_context")?.loseContext();
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
 /** Road detail blur: a camera that moved further than this in one drawn frame cut to another shot (m) */
 const ROAD_BLUR_CUT_M = 12;
 /** The trackside and aerial TV views: on Ultra what stands between them and the car fades out */
@@ -1624,24 +1639,49 @@ export class DriveSession {
      * on both renderers and only `?bare` strips them
      */
     const offscreenBare = bareRequested();
+    /** The WebGL canvas is a low-latency (desynchronized) one: the frame skips the compositor */
+    let lowLatencyActive = false;
     if (prepared) renderer = prepared.renderer;
     else try {
       const headset = isStandaloneHeadset();
       // A standalone headset's context is made XR compatible from the start: three makes it so only when the session
       // starts, which may lose the context, and a lost context is a black screen. three does not pass the flag on, so
       // the context is made here with three's own attributes. (On a desktop the flag can wake the PC's VR runtime.)
-      const canvas = headset ? document.createElement("canvas") : undefined;
+      // Low-latency canvas (Settings > Display > Graphics, off by default): Chrome's `desynchronized` context hands each
+      // frame to the screen without waiting for the page's compositor. Chrome takes that path only for an opaque canvas
+      // that keeps its drawing buffer (it then draws into the buffer on screen), so the context asks for both; the post
+      // chain draws every pixel opaque. Made here, as three's own attributes plus those, and only where a throwaway
+      // context shows the browser takes it (elsewhere three's own context, as always). Not on a standalone headset (its
+      // frames go to the headset, not the page)
+      const lowLatency = !headset && settings.graphics.lowLatencyCanvas && lowLatencyCanvasSupported();
+      if (!headset && settings.graphics.lowLatencyCanvas && !lowLatency) console.info("[gpu] low-latency canvas: not supported, drawn as always");
+      const canvas = headset || lowLatency ? document.createElement("canvas") : undefined;
       const context =
-        canvas?.getContext("webgl2", {
-          alpha: true,
-          depth: true,
-          stencil: false,
-          antialias: true,
-          premultipliedAlpha: true,
-          preserveDrawingBuffer: false,
-          powerPreference: "high-performance",
-          xrCompatible: true,
-        } as WebGLContextAttributes) ?? undefined;
+        (headset
+          ? canvas?.getContext("webgl2", {
+              alpha: true,
+              depth: true,
+              stencil: false,
+              antialias: true,
+              premultipliedAlpha: true,
+              preserveDrawingBuffer: false,
+              powerPreference: "high-performance",
+              xrCompatible: true,
+            } as WebGLContextAttributes)
+          : canvas?.getContext("webgl2", {
+              alpha: false,
+              depth: true,
+              stencil: false,
+              antialias: false,
+              premultipliedAlpha: true,
+              preserveDrawingBuffer: true,
+              powerPreference: "high-performance",
+              desynchronized: true,
+            } as WebGLContextAttributes)) ?? undefined;
+      if (lowLatency) {
+        lowLatencyActive = Boolean((context?.getContextAttributes() as { desynchronized?: boolean } | null)?.desynchronized);
+        console.info(`[gpu] low-latency canvas: ${lowLatencyActive ? "desynchronized" : "asked for, not granted"}`);
+      }
       renderer = new THREE.WebGLRenderer({
         ...(canvas && context ? { canvas, context } : {}),
         // MSAA happens in the post-processing composer's half-float target instead. A standalone headset asks for it
@@ -3820,7 +3860,7 @@ export class DriveSession {
     const ledPlayer = new LedPlayer();
     const leadOffset = new THREE.Vector3();
     /** Refreshes from the animation frame to the screen (one fewer with a low-latency canvas) */
-    let displayFramesAhead = DISPLAY_FRAMES_AHEAD;
+    const displayFramesAhead = lowLatencyActive ? DISPLAY_FRAMES_AHEAD_LOW_LATENCY : DISPLAY_FRAMES_AHEAD;
     /** Road detail blur: where the camera was on the last drawn frame (null: start over) */
     let roadBlurLastCam: THREE.Vector3 | null = null;
     let aerialOverlayOff = false;

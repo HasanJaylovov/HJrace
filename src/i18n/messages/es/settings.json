@@ -662,6 +662,11 @@
     "displayTimePose": {
       "label": "Predecir el momento de visualización",
       "hint": "Dibuja los coches donde estarán cuando la imagen llegue a la pantalla. Solo el dibujo: la conducción y los tiempos de vuelta no cambian."
+    },
+    "lowLatencyCanvas": {
+      "label": "Lienzo de baja latencia",
+      "hint": "Envía las imágenes antes a la pantalla en Chrome. Puede producir tearing. Se aplica al cargar el siguiente circuito.",
+      "offUltra": "No disponible en Ultra"
     }
   },
   "driving": {

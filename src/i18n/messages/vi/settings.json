@@ -662,6 +662,11 @@
     "displayTimePose": {
       "label": "Dự đoán thời điểm hiển thị",
       "hint": "Vẽ các xe ở vị trí của chúng khi khung hình tới màn hình. Chỉ phần hình: việc lái và thời gian vòng không đổi."
+    },
+    "lowLatencyCanvas": {
+      "label": "Canvas độ trễ thấp",
+      "hint": "Gửi khung hình tới màn hình sớm hơn trong Chrome. Có thể bị xé hình. Áp dụng khi tải đường đua tiếp theo.",
+      "offUltra": "Không có ở Ultra"
     }
   },
   "driving": {

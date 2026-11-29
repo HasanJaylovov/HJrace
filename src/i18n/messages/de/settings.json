@@ -662,6 +662,11 @@
     "displayTimePose": {
       "label": "Anzeigezeit vorhersagen",
       "hint": "Zeichnet die Autos dort, wo sie sind, wenn das Bild den Bildschirm erreicht. Nur die Darstellung: Fahren und Rundenzeiten ändern sich nicht."
+    },
+    "lowLatencyCanvas": {
+      "label": "Canvas mit niedriger Latenz",
+      "hint": "Schickt Bilder in Chrome früher an den Bildschirm. Kann zu Tearing führen. Wirkt ab dem Laden der nächsten Strecke.",
+      "offUltra": "Auf Ultra nicht verfügbar"
     }
   },
   "driving": {

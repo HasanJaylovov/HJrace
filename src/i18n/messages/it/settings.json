@@ -662,6 +662,11 @@
     "displayTimePose": {
       "label": "Prevedi il momento di visualizzazione",
       "hint": "Disegna le vetture dove saranno quando il fotogramma arriva sullo schermo. Solo la grafica: guida e tempi sul giro non cambiano."
+    },
+    "lowLatencyCanvas": {
+      "label": "Canvas a bassa latenza",
+      "hint": "Invia i fotogrammi allo schermo prima in Chrome. Può causare tearing. Si applica al caricamento del prossimo circuito.",
+      "offUltra": "Non disponibile su Ultra"
     }
   },
   "driving": {

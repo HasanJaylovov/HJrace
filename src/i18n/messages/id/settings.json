@@ -662,6 +662,11 @@
     "displayTimePose": {
       "label": "Prediksi waktu tampil",
       "hint": "Menggambar mobil di posisinya saat frame sampai di layar. Hanya tampilan: berkendara dan waktu lap tidak berubah."
+    },
+    "lowLatencyCanvas": {
+      "label": "Kanvas latensi rendah",
+      "hint": "Mengirim frame ke layar lebih cepat di Chrome. Bisa terjadi tearing. Berlaku saat sirkuit berikutnya dimuat.",
+      "offUltra": "Tidak tersedia di Ultra"
     }
   },
   "driving": {
