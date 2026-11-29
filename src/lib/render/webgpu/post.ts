@@ -70,7 +70,7 @@ import type { EffectComposer, Pass } from "postprocessing";
 import type { NodePhysicalSky, PostAtmosphere, PostCameraFx, PostFx, PostFxView, PostLook, PostVolumeLights } from "../golden-hour-environment";
 import { finiteRgb } from "./sky";
 import { setTargetMrt } from "../compile-queue";
-import { WET_MRT } from "./wet-mrt";
+import { SHEEN_ON, WET_MRT, octDecode } from "./wet-mrt";
 import { hash, valueNoise } from "./world-noise";
 import { setGhostRim } from "./ghost-rim";
 import { setOcclusionDither } from "./occlusion-dither";
@@ -268,6 +268,8 @@ export interface UltraPost {
   ssgi?: boolean;
   /** Deeper occlusion (ULTRA_AO) */
   occlusion?: boolean;
+  /** Screen-space reflections on dry paint, metal and road (wet-mrt.ts SHEEN), with `ssr` */
+  sheen?: boolean;
   /** The lamps' and headlights' beams in the air (atmosphere.ts VOLUMETRIC), once a light is lit */
   volumetric?: boolean;
   /** The low sun's rays (atmosphere.ts SUNRAYS), once the sun is low in view */
@@ -620,8 +622,10 @@ export function createWebGPUPostFx(
   const upscaleOn = (chain: Chain) => traaOn(chain) && upscaleNow < 1;
   /** `?resolve=traa`: three's TRAANode at Native (A/B against the TAAU resolve) */
   const stockTraa = new URLSearchParams(window.location.search).get("resolve") === "traa";
-  /** Ultra's wet reflections on a chain: the main one, one picture, and something on screen mirrors */
-  const ssrOn = (chain: Chain) => Boolean(ultra.ssr) && reflective && chain.main && views === null;
+  /** Ultra's dry reflections (SHEEN, wet-mrt.ts): on with the wet ones' trace */
+  const sheenOn = () => Boolean(ultra.sheen) && Boolean(ultra.ssr) && views === null;
+  /** Ultra's wet reflections on a chain: the main one, one picture, and something on screen mirrors (or the dry ones) */
+  const ssrOn = (chain: Chain) => Boolean(ultra.ssr) && (reflective || sheenOn()) && chain.main && views === null;
   /** Ultra's rain splashes on a chain: the main one, one picture, once it has rained */
   const hitsOn = (chain: Chain) => Boolean(ultra.splashes) && rained && chain.main && views === null;
   /** Ultra's extras that only the main chain draws, one picture filling the canvas */
@@ -1165,13 +1169,11 @@ export function createWebGPUPostFx(
       const wetTex = scenePass.getTextureNode(WET_MRT);
       const view = uniform(chain.camera.matrixWorldInverse);
       const projInv = uniform(chain.camera.projectionMatrixInverse);
-      // The surface's normal in view space, from its world X and Z (the mirroring surfaces face up). A pixel nothing
-      // mirroring wrote (roughness 0: the pass's default) faces the camera: the trace takes a hit only on a surface
-      // turned to the ray, and the cars, walls and buildings it finds there wrote no normal
+      // The surface's normal in view space, from its world normal (octahedral: wet-mrt.ts). A pixel nothing mirroring
+      // wrote (roughness 0: the pass's default) faces the camera: the trace takes a hit only on a surface turned to the
+      // ray, and the walls and buildings it finds there wrote no normal
       const viewNormal = (t: THREE.Node<"vec4">) =>
-        t.a
-          .greaterThan(0.0)
-          .select(normalize(view.mul(vec4(t.r, sqrt(max(float(1).sub(t.r.mul(t.r)).sub(t.g.mul(t.g)), 0)), t.g, 0)).xyz), vec3(0, 0, 1)) as unknown as THREE.Node<"vec3">;
+        t.a.greaterThan(0.0).select(normalize(view.mul(vec4(octDecode(t.rg as unknown as THREE.Node<"vec2">), 0)).xyz), vec3(0, 0, 1)) as unknown as THREE.Node<"vec3">;
       const normalNode = sample((at: THREE.Node<"vec2">) => viewNormal(wetTex.sample(at) as unknown as THREE.Node<"vec4">));
       const trace = ssr(sceneColor, sceneDepth, normalNode, {
         metalnessNode: wetTex.b,
@@ -1631,6 +1633,7 @@ export function createWebGPUPostFx(
       if (extras.exposure && !ultra.exposure) meterSnap.value = 1;
       ultra = { ...extras };
       fringe.value = ultra.aberration ? 1 : 0;
+      SHEEN_ON.value = sheenOn() ? 1 : 0;
       aoRadius.value = ultra.occlusion ? ultraAo.radiusM : AO.gtaoRadiusM;
       for (const chain of chains()) if (chain.ao) chain.ao.scale.value = aoPower();
       if (ultra.grade) ultraGain.value.copy(ultraLook.gain);
@@ -1747,6 +1750,7 @@ export function createWebGPUPostFx(
       if (renderer.getMRT() !== null) renderer.setMRT(null);
       // The scene's textures a little sharper while the TAA resolve gathers them (mip-bias.ts), none without it
       mipBias.value = !views && main.traa ? Math.log2(Math.max(0.25, main.innerScale)) + mipBiasTaa : 0;
+      SHEEN_ON.value = sheenOn() ? 1 : 0;
       if (!views) {
         watchCut();
         // The sun's rays: where the sun is on screen now. The first low sun builds their stage, wherever the camera
