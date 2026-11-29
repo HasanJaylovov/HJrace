@@ -10,7 +10,11 @@ import * as THREE from 'three';
 import { PROBES } from '../../src/lib/render/lighting-look';
 import {
   ProbeGrid,
+  bounceFor,
   evalL1,
+  runProbeBake,
+  type BounceBaker,
+  type ProbeBakeJob,
   hemisphereDirections,
   planProbeGrid,
   projectL1,
@@ -163,6 +167,61 @@ function bake(grid: ProbeGrid, root: THREE.Object3D, sun: THREE.Vector3) {
   grid.setEnabled(false);
   grid.update(5, null);
   check(grid.uniforms.uLcProbeStrength.value === 0, 'the rung fades it out');
+
+  // The sun moved (the clock runs): the bounce re-baked from the bake's ray hits equals a whole bake for the new sun
+  const lines: CorridorLine[] = [{ xyz: [0, 0, 0, 0, 0, 600], halfWidth: 6, marginM: 12 }];
+  const jobFor = (g: ProbeGrid, s: THREE.Vector3): ProbeBakeJob => {
+    const it = g.prepareSteps([root]);
+    let r = it.next();
+    while (!r.done) r = it.next();
+    r.value.sun = [s.x, s.y, s.z];
+    return r.value;
+  };
+  const drain = <T>(it: Generator<void, T, void>): T => {
+    let r = it.next();
+    while (!r.done) r = it.next();
+    return r.value;
+  };
+  const keep: { baker?: BounceBaker } = {};
+  const tFull = performance.now();
+  drain(runProbeBake(jobFor(new ProbeGrid(lines), sun), keep));
+  const fullMs = performance.now() - tFull;
+  const sun2 = new THREE.Vector3(-0.6, 0.5, -0.3).normalize();
+  const tRe = performance.now();
+  const re = bounceFor(keep.baker!, [sun2.x, sun2.y, sun2.z]);
+  const reMs = performance.now() - tRe;
+  const whole = drain(runProbeBake(jobFor(new ProbeGrid(lines), sun2)));
+  let worstRe = 0;
+  let moved = 0;
+  for (let k = 0; k < re.length; k++) {
+    worstRe = Math.max(worstRe, Math.abs(re[k] - whole.b[k * 4]));
+    if (Math.abs(re[k] - grid.data.b[k * 4]) > 1e-3) moved++;
+  }
+  check(worstRe < 1e-6 && moved > 0, `bounce re-bake for a moved sun = a whole bake (worst ${worstRe.toExponential(1)}, ${moved} cells changed; ${reMs.toFixed(0)} ms against ${fullMs.toFixed(0)} ms)`);
+  const sunDown = new THREE.Vector3(0.3, -0.2, 0.9).normalize();
+  check(bounceFor(keep.baker!, [sunDown.x, sunDown.y, sunDown.z]).every((v) => v === 0), 'the sun under the horizon bounces nothing');
+  // The crossfade to a re-baked bounce: smooth, never past either end, and the texture follows
+  {
+    type Following = { resun: string | null; startResun(b: Float32Array, s: [number, number, number]): void };
+    const g = grid as unknown as Following;
+    g.resun = 'idle';
+    const before = grid.data.b.slice();
+    g.startResun(re, [sun2.x, sun2.y, sun2.z]);
+    let k0 = -1;
+    for (let k = 0; k < re.length; k++) if (Math.abs(re[k] - before[k * 4]) > 1e-3) k0 = k;
+    const trail: number[] = [];
+    for (let i = 0; i < 30; i++) {
+      grid.update(0.1, null);
+      trail.push(grid.data.b[k0 * 4]);
+    }
+    const lo = Math.min(before[k0 * 4], re[k0]), hi = Math.max(before[k0 * 4], re[k0]);
+    const monotone = trail.every((v, i) => i === 0 || (re[k0] > before[k0 * 4] ? v >= trail[i - 1] : v <= trail[i - 1]));
+    const halfNow = THREE.DataUtils.fromHalfFloat((grid.uniforms.uLcProbeB.value.image.data as Uint16Array)[k0 * 4]);
+    check(
+      monotone && trail.every((v) => v >= lo - 1e-6 && v <= hi + 1e-6) && trail[3] !== re[k0] && Math.abs(trail[trail.length - 1] - re[k0]) < 1e-6 && Math.abs(halfNow - re[k0]) < 2e-3 && g.resun === 'idle',
+      `bounce crossfades (${before[k0 * 4].toFixed(3)} -> ${trail.slice(0, 22).filter((_, i) => i % 3 === 0).map((v) => v.toFixed(3)).join(' ')} -> ${re[k0].toFixed(3)})`
+    );
+  }
 }
 
 // --- Monaco -----------------------------------------------------------------------------------------------------

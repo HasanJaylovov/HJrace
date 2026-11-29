@@ -154,6 +154,8 @@ export interface Atmosphere {
   setFlash(level: number, toward: THREE.Vector3 | null): void;
   /** Whether the sun is low and in view enough for the rays to draw anything now */
   readonly raysWanted: boolean;
+  /** Whether the sun is low enough for rays wherever the camera looks (their stage is built ahead of the first view) */
+  readonly raysPossible: boolean;
 }
 
 export function createAtmosphere(air: AirUniforms, opts: { reversedDepth: boolean }): Atmosphere {
@@ -185,6 +187,7 @@ export function createAtmosphere(air: AirUniforms, opts: { reversedDepth: boolea
   const flashColor = new THREE.Color(...FLASH.color);
   let count = 0;
   let raysWanted = false;
+  let raysPossible = false;
   // `?volgain=<k>` scales the air's scattering for tuning by eye
   const gain = (() => {
     const v = Number(new URLSearchParams(window.location.search).get("volgain"));
@@ -587,6 +590,7 @@ export function createAtmosphere(air: AirUniforms, opts: { reversedDepth: boolea
       const dir = air.sunDir.value;
       const el = (Math.asin(Math.max(-1, Math.min(1, dir.y))) * 180) / Math.PI;
       let level = (1 - THREE.MathUtils.smoothstep(el, SUNRAYS.fullDeg, SUNRAYS.fadeDeg)) * THREE.MathUtils.smoothstep(el, -1.5, 1.5);
+      raysPossible = level > 1e-3;
       if (level > 0) {
         cam.getWorldPosition(camPos);
         tmp.copy(dir).multiplyScalar(1e4).add(camPos).project(cam);
@@ -606,6 +610,10 @@ export function createAtmosphere(air: AirUniforms, opts: { reversedDepth: boolea
     setFlash(level, toward) {
       flashLevel.value = Number.isFinite(level) ? Math.max(0, level) : 0;
       if (toward) flashDir.value.copy(toward);
+    },
+
+    get raysPossible() {
+      return raysPossible;
     },
 
     get raysWanted() {

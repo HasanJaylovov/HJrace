@@ -177,6 +177,11 @@ export const PROBES = {
   sliceMs: 5,
   /** Seconds the grid takes to fade in once baked */
   fadeS: 1.5,
+  /** With the clock running: the sun's bounce is baked again once the sun moved this far from the bake's (degrees) */
+  resunDeg: 10,
+  /** Seconds the bounce crossfades to the new sun's, in this many texture updates a second */
+  resunFadeS: 2,
+  resunStepsPerS: 12,
 } as const;
 
 export type LightingFeature = "ao" | "pcss" | "skyfill" | "flood" | "bakedao" | "probes";

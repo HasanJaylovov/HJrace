@@ -312,6 +312,11 @@ export interface PostFx {
    * the caller resizes after)
    */
   setRenderScale?(scale: number): void;
+  /**
+   * The loading warm-up: `draw` (a frame through the chain) once more with the scene below the canvas, then the scale as
+   * it was, so the upscale's targets and programs exist before the automatic quality's first resolution step
+   */
+  warmUpscale?(draw: () => void): void;
   /** swap the camera used by the render pass (the sim uses a single camera, but keep it safe) */
   setCamera(camera: THREE.Camera): void;
   /**
@@ -1436,6 +1441,9 @@ if (typeof window !== "undefined") {
   if (q.has("profile")) (window as unknown as { __lcEasuBilinear?: unknown }).__lcEasuBilinear = EASU_BILINEAR;
 }
 
+/** The scale the loading warm-up draws one frame at (warmUpscale): any share under 1 builds the same programs */
+const UPSCALE_WARM_SCALE = 0.85;
+
 class UpscalePass extends Pass {
   /** The terminal pass's graded image, at the scene's resolution (sRGB 8-bit: the hardware decodes it to linear) */
   readonly source = new THREE.WebGLRenderTarget(1, 1, {
@@ -2001,26 +2009,41 @@ export function createPostFx(
   const fullViewport = new THREE.Vector4();
   const fullScissor = new THREE.Vector4();
 
+  const setRenderScale = (scale: number): void => {
+    const next = Number.isFinite(scale) ? Math.min(1, Math.max(0.25, scale)) : 1;
+    if (Math.abs(next - scaleNow) < 1e-4) return;
+    scaleNow = next;
+    if (views) {
+      sizeChainToView(main, views[1]);
+      sides.forEach((chain, i) => sizeChainToView(chain, views![i === 0 ? 0 : 2]));
+      return;
+    }
+    // The whole canvas again first (from a smaller scene), then the scene's share of it
+    const size = renderer.getSize(drawSize);
+    main.composer.setSize(size.x, size.y);
+    resize(main);
+  };
+
   return {
     get composer() {
       return main.composer;
     },
     upscaler: "spatial" as const,
 
-    setRenderScale(scale: number): void {
-      const next = Number.isFinite(scale) ? Math.min(1, Math.max(0.25, scale)) : 1;
-      if (Math.abs(next - scaleNow) < 1e-4) return;
-      scaleNow = next;
-      if (views) {
-        sizeChainToView(main, views[1]);
-        sides.forEach((chain, i) => sizeChainToView(chain, views![i === 0 ? 0 : 2]));
-        return;
+    warmUpscale(draw: () => void): void {
+      // Three screens size their own chains; a scene already below the canvas compiled all this with its first frame
+      if (views || upscaled()) return;
+      // The first step from 100 % held one frame ~165 ms: the composer's buffers at another size, the terminal pass's
+      // program drawing into the upscale's source and the EASU pass's own
+      setRenderScale(UPSCALE_WARM_SCALE);
+      try {
+        draw();
+      } finally {
+        setRenderScale(1);
       }
-      // The whole canvas again first (from a smaller scene), then the scene's share of it
-      const size = renderer.getSize(drawSize);
-      main.composer.setSize(size.x, size.y);
-      resize(main);
     },
+
+    setRenderScale,
 
     render(dtSeconds: number): void {
       const glowLevel = edgeGlowSinceMs === null ? 0 : edgeGlowSteady ? 1 : edgeGlowLevel(performance.now() - edgeGlowSinceMs);

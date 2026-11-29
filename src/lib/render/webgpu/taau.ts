@@ -9,6 +9,7 @@ import {
   ivec2,
   luminance,
   max,
+  min,
   mix,
   OnAfterRenderPipeline,
   OnBeforeRenderPipeline,
@@ -22,6 +23,7 @@ import {
   vec4,
 } from "three/tsl";
 import TAAUNode from "three/examples/jsm/tsl/display/TAAUNode.js";
+import { finiteRgb } from "./sky";
 // @ts-expect-error three ships no types for its TAA helpers
 import { clipAABB, flickerReduction, sampleCurrentDepth, samplePreviousDepth } from "three/examples/jsm/tsl/utils/TAAUtils.js";
 
@@ -36,9 +38,16 @@ import { clipAABB, flickerReduction, sampleCurrentDepth, samplePreviousDepth } f
  *      sits at another depth and still starts afresh.
  *   2. Reconstruction where the history is gone: the 3x3 Gaussian is widened by the upscale ratio (a smooth upscale of
  *      that one frame instead of a near-nearest one), back to three's width where history accumulates.
+ *   3. Non-finite and over-range input kept out of the history: a NaN or infinite scene pixel (or one past what the
+ *      half-float history holds) turned the whole 3x3 neighbourhood's variance into NaN, and the history then spread it
+ *      frame after frame into a black disc (seen on the car's engine cover at night). Which surface draws the
+ *      non-finite pixel is not known yet.
  * Everything else (jitter, the 9-tap Blackman-Harris reconstruction, variance clipping, the thin-feature lock, the
  * flicker reduction, the seed after a resize) is three's, from its setup().
  */
+
+/** The brightest value the resolve takes (the history is half float: 65504 at most) */
+const MAX_HDR = 60000;
 
 /** A surface whose view depth moved less than this share (plus `addM`) between frames is the same surface */
 const CAMERA_RELATIVE = { share: 0.03, addM: 0.08 } as const;
@@ -137,7 +146,8 @@ class RacingTAAUNode extends (TAAUNode as unknown as new (...args: Loose[]) => L
         const delta = pIn.sub(tapCenter);
         const d2 = delta.dot(delta);
         const w = exp(d2.mul(-2.29).div(stretch2));
-        const c = self.beautyNode.load(tap).max(0);
+        const raw = self.beautyNode.load(tap);
+        const c = vec4(min(finiteRgb(raw.rgb).max(0), MAX_HDR), raw.a.max(0)); // (3)
         sumColor.addAssign(c.mul(w));
         sumWeight.addAssign(w);
         moment1.addAssign(c);
@@ -152,7 +162,8 @@ class RacingTAAUNode extends (TAAUNode as unknown as new (...args: Loose[]) => L
       const variance = moment2.div(N).sub(mean.pow2()).max(0).sqrt().mul(varianceGamma);
       const minColor = mean.sub(variance);
       const maxColor = mean.add(variance);
-      const historyColor = historyNode.sample(historyUV);
+      const historySample = historyNode.sample(historyUV);
+      const historyColor = vec4(finiteRgb(historySample.rgb), historySample.a); // (3)
       const clippedHistoryColor = clipAABB(mean.clamp(minColor, maxColor), historyColor, minColor, maxColor);
 
       const currentLuma = luminance(currentColor.rgb);
