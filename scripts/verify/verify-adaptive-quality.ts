@@ -34,6 +34,7 @@ import {
   type GraphicsQuality,
   type PlanOptions,
   ULTRA_EXTRAS,
+  ULTRA_LADDER,
   UPSCALE_RUNGS,
 } from "../../src/lib/render/adaptive-quality";
 
@@ -72,11 +73,12 @@ const mixed = (slowOf60: number) => (i: number) => ((i % 60) < slowOf60 ? 2 * HZ
 
 // --- The ladder ---
 const ids = (q: GraphicsQuality, s: number) => ladderFor(q, s).map((r) => r.id).join(",");
-check("Medium at 100%: resolution twice, reflections, MSAA, then lighter shadows", ids("medium", 1) === "res85,res70,reflections,msaa,shadows", ids("medium", 1));
-check("High has the same five rungs", ids("high", 1) === "res85,res70,reflections,msaa,shadows", ids("high", 1));
+check("Medium at 100%: resolution twice, reflections, then lighter shadows (its FXAA has no rung)", ids("medium", 1) === "res85,res70,reflections,shadows", ids("medium", 1));
+check("High: the same, with MSAA before the shadows", ids("high", 1) === "res85,res70,reflections,msaa,shadows", ids("high", 1));
+check("Medium anti-aliases with FXAA, not MSAA", !presetPlan("medium", 1).msaa && presetPlan("high", 1).msaa);
 check("Low has only the resolution rungs (no reflections, MSAA or shadows to take)", ids("low", 1) === "res85,res70", ids("low", 1));
-check("At 60% render scale already, the resolution rungs are not on the ladder", ids("medium", 0.6) === "reflections,msaa,shadows", ids("medium", 0.6));
-check("At 70%, one resolution rung is left (down to the 60% floor)", ids("medium", 0.7) === "res85,reflections,msaa,shadows", ids("medium", 0.7));
+check("At 60% render scale already, the resolution rungs are not on the ladder", ids("medium", 0.6) === "reflections,shadows", ids("medium", 0.6));
+check("At 70%, one resolution rung is left (down to the 60% floor)", ids("medium", 0.7) === "res85,reflections,shadows", ids("medium", 0.7));
 check("At 50% (the player's own, under the floor) nothing scales further", ids("low", 0.5) === "", ids("low", 0.5));
 
 const floorPlan = planAt("medium", 1, 99);
@@ -96,7 +98,7 @@ check(
 );
 check("High at 150% (supersampling) steps to 127.5% and 105%", Math.abs(planAt("high", 1.5, 1).renderScale - 1.275) < 1e-9 && Math.abs(planAt("high", 1.5, 2).renderScale - 1.05) < 1e-9);
 check("Level 0 is the preset as chosen", JSON.stringify(planAt("medium", 0.9, 0)) === JSON.stringify(presetPlan("medium", 0.9)));
-check("Each level turns down one more thing than the last", [1, 2, 3, 4, 5].every((l) => JSON.stringify(planAt("medium", 1, l)) !== JSON.stringify(planAt("medium", 1, l - 1))));
+check("Each level turns down one more thing than the last", [1, 2, 3, 4].every((l) => JSON.stringify(planAt("medium", 1, l)) !== JSON.stringify(planAt("medium", 1, l - 1))));
 check("The summary names what is down, the second resolution rung replacing the first", loweredSummary("medium", 1, 3) === "resolution 70%, car reflections off", loweredSummary("medium", 1, 3));
 check(
   "Touch Medium ladder drops effects before resolution (reflections, shadows, res85, res70)",
@@ -169,8 +171,8 @@ check(
     `${atFull.length} cases`
   );
   check(
-    "...and only drops effects: Medium/High keep reflections, MSAA (or bloom on touch) and shadows",
-    ladderFor("medium", 1, { minScale: 1 }).map((r) => r.id).join(",") === "reflections,msaa,shadows" &&
+    "...and only drops effects: Medium/High keep reflections, MSAA (High; bloom on touch) and shadows",
+    ladderFor("medium", 1, { minScale: 1 }).map((r) => r.id).join(",") === "reflections,shadows" &&
       ladderFor("high", 1, { minScale: 1 }).map((r) => r.id).join(",") === "reflections,msaa,shadows" &&
       ladderFor("medium", 1, { touch: true, minScale: 1 }).map((r) => r.id).join(",") === "reflections,shadows" &&
       ladderFor("high", 1, { touch: true, minScale: 1 }).map((r) => r.id).join(",") === "reflections,msaa,shadows" &&
@@ -194,7 +196,7 @@ check(
   );
   check(
     "90%: one resolution rung (to 90%), then the effects",
-    ladderFor("medium", 1, { minScale: 0.9 }).map((r) => r.id).join(",") === "res85,reflections,msaa,shadows" &&
+    ladderFor("medium", 1, { minScale: 0.9 }).map((r) => r.id).join(",") === "res85,reflections,shadows" &&
       loweredSummary("medium", 1, 1, { minScale: 0.9 }) === "resolution 90%",
     ladderFor("medium", 1, { minScale: 0.9 }).map((r) => r.id).join(",")
   );
@@ -236,8 +238,8 @@ check(
     const m = new QualityGovernor(ladderFor("medium", 1, { minScale: 1 }).length);
     const mEvents = drive(m, 200, () => 2 * HZ60 + 5);
     check(
-      "Medium at 100%: three effect steps, then \"floor\" once",
-      mEvents.filter((e) => e.event.kind === "step").length === 3 && mEvents.filter((e) => e.event.kind === "floor").length === 1 && m.level === 3
+      "Medium at 100%: two effect steps, then \"floor\" once",
+      mEvents.filter((e) => e.event.kind === "step").length === 2 && mEvents.filter((e) => e.event.kind === "floor").length === 1 && m.level === 2
     );
   }
 }
@@ -477,7 +479,7 @@ check("Budget: the system's 30 Hz (iOS Low Power Mode) when it holds every page 
     loweredSummary("high", 1, 2, { order: orderForBound("high", 1, 0, "cpu") }) === "car reflections off, lighter shadows",
     loweredSummary("high", 1, 2, { order: orderForBound("high", 1, 0, "cpu") })
   );
-  check("Medium GPU-bound from the top: the order is today's for the first rungs", ids("medium", 1, { order: orderForBound("medium", 1, 0, "gpu") }).startsWith("res85,res70,msaa"));
+  check("Medium GPU-bound from the top: the order is today's for the first rungs", ids("medium", 1, { order: orderForBound("medium", 1, 0, "gpu") }).startsWith("res85,res70,reflections"));
 
   const order = orderForBound("high", 1, 0, "cpu");
   rememberLevel("high", 1, 3, 10_000, { order });
@@ -512,7 +514,7 @@ check("Budget: the system's 30 Hz (iOS Low Power Mode) when it holds every page 
   check(
     "Ultra's GPU-bound order takes the extras first, then High's",
     // (Ultra's upscaling steps lead it; with no upscaling, as here, they change nothing and the ladder skips them)
-    orderForBound("ultra", 1, 0, "gpu").join(",") === [...UPSCALE_RUNGS, ...ULTRA_EXTRAS, ...orderForBound("high", 1, 0, "gpu")].join(",")
+    orderForBound("ultra", 1, 0, "gpu").join(",") === [...ULTRA_LADDER, ...orderForBound("high", 1, 0, "gpu")].join(",")
   );
   check("A level carried on High is not carried onto Ultra", (rememberLevel("high", 1, 3, 50_000), carriedLevel("ultra", 1, 51_000) === 0));
   rememberLevel("high", 1, 0, 52_000);

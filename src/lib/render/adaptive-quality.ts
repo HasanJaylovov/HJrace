@@ -55,9 +55,10 @@
  * anti-aliasing rung takes it away with MSAA.
  *
  * Ultra's upscaling (WebGPU, PlanOptions.upscale): the scene draws at a share of the canvas (UPSCALE_SCALE) and the
- * TRAA resolve upscales it (three's TAAU). Ahead of the extras, the ladder steps the upscaling down first: Native to
- * Quality, then to Balanced (UPSCALE_RUNGS). While the resolve upscales, the anti-aliasing rung keeps it (dropping it
- * would draw every canvas pixel again) and takes bloom alone.
+ * TRAA resolve upscales it (three's TAAU). The ladder steps the upscaling down among the extras (ULTRA_LADDER): Native
+ * to Quality first, then the lens (it costs more than the next step saves), then Quality to Balanced (UPSCALE_RUNGS),
+ * then the other extras. While the resolve upscales, the anti-aliasing rung keeps it (dropping it would draw every
+ * canvas pixel again) and takes bloom alone.
  *
  * Two steps do compile, once (measured 29 Nov 2026, M4 Max): Native to Quality builds the TAAU chain (about 1.7 s the
  * first time; Quality to Balanced resizes in place, no hitch), and on desktop WebGL the first resolution step from
@@ -188,15 +189,19 @@ export interface RenderPlan {
   lightning?: boolean;
   /**
    * Ultra: covered places look covered (probe-grid.ts): the sky's light dimmed under roofs, in tunnels and garages,
-   * their own lamps and the light bounced in off sunlit surfaces. High draws it too (it costs two texture reads per lit
-   * pixel; the bake runs on a worker after load), with no rung; on Ultra the rung fades it out
+   * their own lamps and the light bounced in off sunlit surfaces. Medium and High draw it too off touch screens (it
+   * costs two texture reads per lit pixel; the bake runs on a worker after load), with no rung; on Ultra the rung fades it out
    */
   probes?: boolean;
   /** Multiplies the device pixel ratio after the preset's own cap */
   renderScale: number;
   /** The live car reflections (the probe); off on Low */
   reflections: boolean;
-  /** Hardware MSAA samples (off on Low and on touch devices) */
+  /**
+   * Hardware MSAA (High off touch screens). Low, Medium and touch screens anti-alias with FXAA instead whatever this
+   * says (golden-hour-environment.ts postAntiAlias), so their ladders have no "anti-aliasing off" rung: it would take
+   * the FXAA's fraction of a millisecond and leave every edge bare
+   */
   msaa: boolean;
   /** Bloom post-processing (High only; stays on even when MSAA is disabled on touch screens) */
   bloom: boolean;
@@ -252,7 +257,7 @@ export function presetPlan(quality: GraphicsQuality, renderScale: number, opts?:
     quality,
     renderScale,
     reflections: quality !== "low",
-    msaa: !touch && quality !== "low",
+    msaa: !touch && quality === "high",
     bloom: quality === "high",
     shadows: quality === "low" ? "off" : "full",
     ao: !touch && quality !== "low" && lightingOn("ao"),
@@ -591,45 +596,82 @@ const DESKTOP_ORDER: readonly RungId[] = ["res85", "res70", "reflections", "msaa
 const TOUCH_ORDER: readonly RungId[] = ["reflections", "msaa", "shadows", "res85", "res70", "sharp"];
 
 /**
- * Ultra's extras, the first rungs Ultra's ladder takes (in this order: the costliest for what it shows first), before
- * any of High's. Each has its id in UltraExtraId, a plan field (ULTRA_EXTRA_FIELD) and a name in the address.
+ * Ultra's extras, the first rungs Ultra's ladder takes, before any of High's: the worst cost for what it shows first.
+ * Each has its id in UltraExtraId, a plan field (ULTRA_EXTRA_FIELD) and a name in the address. The order follows the
+ * cost table of 29 Nov 2026 (_perf-measure/perf-preset-retune/COSTS.md: frame-time deltas on an M4 Max, Monaco and
+ * RISE, day, dusk, night and rain); "~0" below is under the measurement's noise (about 0.5 ms at 18.7 MP). The
+ * order inside the 0.6-2 ms group is judgement: those costs sit within about twice the noise of each other.
  */
 export const ULTRA_EXTRAS: readonly UltraExtraId[] = [
-  "oit",
-  "fog",
-  "volumetric",
-  "sunrays",
+  // 6-8 ms (more than Quality to Balanced saves) for ghosts, dirt and a streak most frames never show
   "lens",
-  "dof",
-  "blur",
-  "beams",
+  // ~1 ms dry (the trace runs to find no wet pixel), 5-7 ms wet; the probe's reflection stands in
   "ssr",
+  // ~2.5 ms moving at Monaco, outside views only; a taste more than a picture
+  "blur",
+  // 1-1.3 ms everywhere for a darker line under the cars and kerbs
   "contact",
-  "cascades",
+  // 0.8-2.2 ms; smoke and spray layer slightly wrong without it
+  "oit",
+  // 1-4 ms in rain
   "splashes",
+  // 0.6-1.8 ms with mist (dusk, rain)
+  "fog",
+  // 0.6-1.2 ms at night and in rain
+  "volumetric",
+  // 0.8-1.3 ms with a low sun
+  "sunrays",
+  // 1-1.4 ms in standing water
+  "wakes",
+  // 2.4 ms in the Trackside TV view at RISE, ~0 at Monaco (one view, one circuit); it keeps the car in sight there
+  "dither",
+  // ~0.8 ms at night
+  "beams",
+  // under the noise on the GPU; their CPU cost unresolved at 1080p moving (frames 13-15 ms, noise 1-2 ms)
   "particles",
+  // the onboard views in rain only
   "glass",
-  "lamps",
+  // the trees' reach, the denser crowd, the edge grass, the far cascades: the same (more draws and triangles)
+  "reach",
   "crowds",
   "grass",
-  "reach",
-  "wakes",
+  "cascades",
+  // 0.8-1.7 ms at dusk and in rain, but the tunnels and the shade read wrong without it
+  "exposure",
+  // ~0.8 ms at night: the real lamps and headlights are most of what a night race looks like
+  "lamps",
+  // ~0 each: kept until here, as they cost nothing worth a step
   "water",
-  "dither",
-  "outline",
-  "aberration",
-  "moonlight",
-  "lightning",
   "ruts",
   "retro",
   "probes",
-  "exposure",
+  "moonlight",
+  "lightning",
+  "aberration",
+  "outline",
+  // replays only (about 12 ms there at 18.7 MP); the step-down never judges a replay, so its place costs nothing
+  "dof",
+  // the last step to High's look
   "grade",
+];
+
+/** Extras taken before the step from Quality to Balanced upscaling: each costs more than that step saves (4-5 ms) */
+const ULTRA_BEFORE_BALANCED = 1;
+
+/**
+ * Ultra's own rungs in the order the ladder takes them: Native to Quality first (12-13 ms, the biggest saving for the
+ * least change), then the extras that cost more than the next upscaling step, then that step, then the other extras
+ */
+export const ULTRA_LADDER: readonly RungId[] = [
+  "upQuality",
+  ...ULTRA_EXTRAS.slice(0, ULTRA_BEFORE_BALANCED),
+  "upBalanced",
+  ...ULTRA_EXTRAS.slice(ULTRA_BEFORE_BALANCED),
 ];
 
 const defaultOrder = (opts?: PlanOptions, quality?: GraphicsQuality): readonly RungId[] => {
   const base = opts?.touch ? TOUCH_ORDER : DESKTOP_ORDER;
-  return quality === "ultra" ? [...UPSCALE_RUNGS, ...ULTRA_EXTRAS, ...base] : base;
+  return quality === "ultra" ? [...ULTRA_LADDER, ...base] : base;
 };
 
 /** What made the slow seconds slow, from the GPU timer: the GPU, the CPU, or not clear (null: no timer either) */
@@ -684,7 +726,7 @@ export function orderForBound(
     .map((r) => r.id);
   // Ultra's upscaling steps and extras not yet taken stay ahead of everything: Ultra steps down to High's look before
   // High's own rungs
-  const lead: readonly RungId[] = [...UPSCALE_RUNGS, ...ULTRA_EXTRAS];
+  const lead: readonly RungId[] = ULTRA_LADDER;
   const extras = quality === "ultra" ? current.filter((id) => lead.includes(id) && !done.includes(id)) : [];
   const rest = current.filter((id) => !done.includes(id) && !extras.includes(id));
   const helps = rest.filter((id) => HELPS[bound].includes(id));
@@ -743,8 +785,10 @@ export function loweredSummary(quality: GraphicsQuality, renderScale: number, le
   const labels: string[] = [];
   ladder.forEach((r, i) => {
     const next = r.apply(plan, ctx);
-    // The second scale (or upscaling) rung replaces the first in the summary
-    const replaced = (r.id === "res85" && ladder[i + 1]?.id === "res70") || (r.id === "upQuality" && ladder[i + 1]?.id === "upBalanced");
+    // The second scale (or upscaling) rung replaces the first in the summary (Ultra takes the lens between the two
+    // upscaling steps)
+    const later = ladder.slice(i + 1).map((l) => l.id);
+    const replaced = (r.id === "res85" && ladder[i + 1]?.id === "res70") || (r.id === "upQuality" && later.includes("upBalanced"));
     if (!replaced) labels.push(r.labelFor?.(plan, next) ?? r.label);
     plan = next;
   });

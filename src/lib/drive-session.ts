@@ -2013,14 +2013,15 @@ export class DriveSession {
       if (g.quality === "ultra") return planNow?.crowds === false ? "high" : "ultra";
       return g.quality;
     };
-    // Covered places (probe-grid.ts): High and Ultra off touch screens; `?light-probes=off` leaves it out
+    // Covered places (probe-grid.ts): Medium, High and Ultra off touch screens; `?light-probes=off` leaves it out. Its two
+    // texture reads per lit pixel measured below the noise at 4K on WebGL High (29 Nov 2026), so Medium has it too
     let probeGrid: ProbeGrid | null = null;
     /** Bakes the grid again keeping what follows the sun (once: the grid asks, takeFollowRequest), or null */
     let followProbeSun: (() => void) | null = null;
     let probeCarSweep = 0;
     const probesOn = () => {
       const q = settings.graphics.quality;
-      return q === "high" || (q === "ultra" && planNow?.probes !== false);
+      return q === "medium" || q === "high" || (q === "ultra" && planNow?.probes !== false);
     };
     /**
      * The cars take the grid's fill, lamps and bounce (their reflections are the live probe's). The patch changes a
@@ -2055,7 +2056,7 @@ export class DriveSession {
     };
     const buildProbeGrid = (root: THREE.Object3D) => {
       const q = settings.graphics.quality;
-      if (probeGrid || disposed || touchGraphics || bareRequested() || !lightingOn("probes") || (q !== "high" && q !== "ultra")) return;
+      if (probeGrid || disposed || touchGraphics || bareRequested() || !lightingOn("probes") || q === "low") return;
       const lines: CorridorLine[] = [];
       const xyz: number[] = [];
       const hw: number[] = [];
@@ -2459,12 +2460,19 @@ export class DriveSession {
     const governor = new QualityGovernor(ladderLength(settings.graphics), startLevel);
     /** `?profile`: a ladder level set from the page (window.__lcQualityLevel), for testing the rungs; null: the governor's */
     let forcedQualityLevel: number | null = null;
+    /** `?profile`: plan fields forced from the page (window.__lcPlanPatch), to switch one feature at a time for A/B timing */
+    let planPatch: Partial<RenderPlan> = {};
     if (new URLSearchParams(window.location.search).has("profile")) {
       (window as unknown as { __lcQualityLevel?: (level: number | null) => string | null }).__lcQualityLevel = (level) => {
         forcedQualityLevel = level;
         this.applyGraphics();
         const g = settings.graphics;
         return level ? loweredSummary(g.quality, g.renderScale, level, planOpts(g)) : null;
+      };
+      (window as unknown as { __lcPlanPatch?: (patch: Partial<RenderPlan>) => RenderPlan | null }).__lcPlanPatch = (patch) => {
+        planPatch = { ...patch };
+        this.applyGraphics();
+        return planNow;
       };
     }
     // Carried in from the last session: this one ending without a step leaves the next one rung better again
@@ -2499,7 +2507,7 @@ export class DriveSession {
       const g = settings.graphics;
       const opts = planOpts(g);
       const level = forcedQualityLevel ?? (g.autoQuality ? governor.level : 0);
-      const plan = level > 0 ? planAt(g.quality, g.renderScale, level, opts) : presetPlan(g.quality, g.renderScale, opts);
+      const plan = { ...(level > 0 ? planAt(g.quality, g.renderScale, level, opts) : presetPlan(g.quality, g.renderScale, opts)), ...planPatch };
       applyGraphicsQuality(renderer, postFx, env, plan);
       planNow = plan;
       // Ultra's shaped headlight: decided by the session's first plan

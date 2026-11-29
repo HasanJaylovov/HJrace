@@ -429,7 +429,7 @@ export function applyGraphicsQuality(renderer: THREE.WebGLRenderer, postFx: Post
   // (each post chain sets POINT_SCALE to the share it really draws at: point-scale.ts)
   postFx.setRenderScale?.(sizes.internalScale);
   // Toggling the light's shadow recompiles the lit materials on their own (shadow count is part of the program key)
-  env.sunLight.castShadow = quality !== "low";
+  env.sunLight.castShadow = quality !== "low" && plan.shadows !== "off";
   // Half the texels per side: three resizes the shadow map in place, with no shader change
   const shadowSize = plan.shadows === "half" ? SHADOW_MAP_SIZE / 2 : SHADOW_MAP_SIZE;
   env.sunLight.shadow.mapSize.set(shadowSize, shadowSize);
@@ -1633,11 +1633,13 @@ const hexColor = (css: string): THREE.Vector3 | null => {
 type PostQuality = "low" | "medium" | "high";
 
 /**
- * The scene buffer's MSAA samples for a preset (both renderers): 4x on High, 2x on Medium, none on Low, on touch
- * screens (tile-based GPUs pay heavily to resolve a half-float MSAA buffer) or once the step-down turned it off
+ * The scene buffer's MSAA samples for a preset (both renderers): 4x on High; none on Medium and Low (FXAA instead,
+ * postAntiAlias), on touch screens (tile-based GPUs pay heavily to resolve a half-float MSAA buffer) or once the
+ * step-down turned it off. Medium had 2x: the half-float MSAA buffer was the biggest single cost of a frame (High's 4x
+ * 20.7 ms of 35.6 at 4K on an M4 Max, more than the sun's shadows), so Medium anti-aliases with FXAA as phones do
+ * (measured 29 Nov 2026, _perf-measure/perf-preset-retune)
  */
-const postSamples = (q: PostQuality, msaa: boolean, touch: boolean): number =>
-  !msaa || touch ? 0 : q === "high" ? 4 : q === "medium" ? 2 : 0;
+const postSamples = (q: PostQuality, msaa: boolean, touch: boolean): number => (!msaa || touch || q !== "high" ? 0 : 4);
 
 /** `?aa=off|fxaa`: the post anti-aliasing forced either way, for measuring and comparing */
 const postAaOverride = (): "off" | "fxaa" | null => {
@@ -1647,14 +1649,14 @@ const postAaOverride = (): "off" | "fxaa" | null => {
 };
 
 /**
- * Whether the post chain anti-aliases (FXAA in the terminal pass): where the preset has no MSAA (Low, touch screens),
- * so those edges are no longer bare. Not where the step-down turned MSAA off on Medium or High: that rung saves GPU
- * time and says "anti-aliasing off"
+ * Whether the post chain anti-aliases (FXAA in the terminal pass): where the preset has no MSAA (Low, Medium, touch
+ * screens), so those edges are no longer bare, always. Not where the step-down turned High's MSAA off: that rung saves
+ * GPU time and says "anti-aliasing off"
  */
 const postAntiAlias = (q: PostQuality, msaa: boolean, touch: boolean): boolean => {
   const forced = postAaOverride();
   if (forced) return forced !== "off";
-  return touch || q === "low" || (msaa && postSamples(q, msaa, touch) === 0);
+  return touch || q !== "high" || (msaa && postSamples(q, msaa, touch) === 0);
 };
 
 /**

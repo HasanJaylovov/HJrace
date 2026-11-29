@@ -72,13 +72,13 @@ import { hash, valueNoise } from "./world-noise";
 import { setGhostRim } from "./ghost-rim";
 import { setOcclusionDither } from "./occlusion-dither";
 import { createAtmosphere } from "./atmosphere";
-import { StageSwitch, gateUpdates } from "./stage-switch";
+import { StageSwitch, gateUpdates, sampleAt } from "./stage-switch";
 import { LIGHTNING } from "../lightning-schedule";
 
 /*
  * The post-processing chain on WebGPU: the WebGL chain (golden-hour-environment.ts createPostFx) rebuilt as one three
  * RenderPipeline per screen, feature for feature:
- *   scene pass (half float, 4x MSAA on High, 2x on Medium, none on Low and touch screens)
+ *   scene pass (half float, 4x MSAA on High, none on Medium, Low and touch screens: FXAA there)
  *   -> [the physical sky's clouds and haze on every screen, setClouds] -> [an HDR stage, setHdrStage]
  *   -> bloom on High (three's BloomNode, its input guarded against non-finite pixels)
  *   -> RCAS sharpening (reading the pre-bloom image, as on WebGL) -> AgX at the renderer's exposure
@@ -318,7 +318,7 @@ const LENS = { threshold: 0.45, ghosts: 4, spacing: 0.32, attenuation: 18, flare
  * whatever the frame rate, at most `maxUv` of the screen, in `samples` taps; under `minPx` pixels it is skipped.
  * Outside views and replays only (onboard the eye follows the road), never under reduced motion
  */
-const MOTION_BLUR = { shutter: 0.35, refDtS: 1 / 60, maxUv: 0.025, samples: 8, minPx: 0.75 } as const;
+const MOTION_BLUR = { shutter: 0.25, refDtS: 1 / 60, maxUv: 0.025, samples: 8, minPx: 0.75 } as const;
 
 /**
  * Ultra's depth of field in replays: sharp on the followed car, out of focus from `rangeShare` of its distance (at
@@ -327,7 +327,7 @@ const MOTION_BLUR = { shutter: 0.35, refDtS: 1 / 60, maxUv: 0.025, samples: 8, m
 const DOF = { rangeShare: 1.2, minRangeM: 10, bokeh: 1 } as const;
 
 /** Ultra's lens fringe: red and blue apart by about `aberration` of the screen at the corners; the vignette's darkening there */
-const LENS_FRINGE = { aberration: 0.0045, vignette: 0.14 } as const;
+const LENS_FRINGE = { aberration: 0.0016, vignette: 0.14 } as const;
 
 /**
  * Ultra's mist (PostFx.setAtmosphere): height fog thinning with height, integrated along each ray (out to `skyM` for
@@ -683,17 +683,17 @@ export function createWebGPUPostFx(
   const cameraLook = (src: Tex, vel: Tex | null, useFringe: boolean): N =>
     Fn(() => {
       const at = uv().toVar();
-      const out = vec4(src.sample(at).level(float(0))).toVar();
+      const out = vec4(sampleAt(src, at)).toVar();
       if (useFringe) {
         If(fringe.greaterThan(0.0), () => {
           const d = at.sub(0.5);
           const off = d.mul(dot(d, d)).mul(fringe.mul(LENS_FRINGE.aberration * 2.8));
-          out.assign(vec4(src.sample(at.add(off)).level(float(0)).r, out.g, src.sample(at.sub(off)).level(float(0)).b, out.a));
+          out.assign(vec4(sampleAt(src, at.add(off)).r, out.g, sampleAt(src, at.sub(off)).b, out.a));
         });
       }
       if (vel) {
         If(blurScale.greaterThan(0.0), () => {
-          const v = vel.sample(at).level(float(0)).xy.mul(vec2(0.5, -0.5)).mul(blurScale).toVar();
+          const v = sampleAt(vel, at).xy.mul(vec2(0.5, -0.5)).mul(blurScale).toVar();
           const len = length(v).toVar();
           v.assign(v.mul(min(float(1), float(MOTION_BLUR.maxUv).div(max(len, 1e-6)))));
           const px = length(v.mul(vec2(textureSize(src) as unknown as THREE.Node<"ivec2">)));
@@ -701,7 +701,7 @@ export function createWebGPUPostFx(
             const acc = vec3(0).toVar();
             Loop(MOTION_BLUR.samples, ({ i }) => {
               const t = float(i).div(MOTION_BLUR.samples - 1).sub(0.5);
-              acc.addAssign(src.sample(at.add(v.mul(t))).level(float(0)).rgb);
+              acc.addAssign(sampleAt(src, at.add(v.mul(t))).rgb);
             });
             // the middle keeps the fringe's colour split (the blur's own taps are plain)
             out.assign(vec4(acc.div(MOTION_BLUR.samples), out.a));
@@ -843,7 +843,7 @@ export function createWebGPUPostFx(
             const texel = vec2(1.0).div(vec2(textureSize(raw) as unknown as THREE.Node<"ivec2">));
             // Explicit level: the taps sit in non-uniform control flow, which WGSL allows only for sampling at a level
             const luma = (offset: THREE.Node<"vec2">) => {
-              const y = max(dot(max(raw.sample(uv().add(offset)).level(float(0)).rgb, vec3(0.0)), LUMA), 0.0);
+              const y = max(dot(max(sampleAt(raw, uv().add(offset)).rgb, vec3(0.0)), LUMA), 0.0);
               return sqrt(y.div(y.add(1.0)));
             };
             const lE = sqrt(rawY.div(rawY.add(1.0)));
@@ -921,8 +921,8 @@ export function createWebGPUPostFx(
     /** A stage's switch: whether it draws now (always in the loading warm-up's frame) */
     const drawsNow = (now: (c: Chain) => boolean) => () => priming || now(chain);
     /** A stage's image, read through its switch: off, whoever reads it reads `input` and the stage runs no pass */
-    const switched = (stage: Tex, input: Tex, now: (c: Chain) => boolean, passLike = false): Tex =>
-      new StageSwitch(stage, input, drawsNow(now), passLike) as unknown as Tex;
+    const switched = (stage: Tex, input: Tex, now: (c: Chain) => boolean): Tex =>
+      new StageSwitch(stage, input, drawsNow(now)) as unknown as Tex;
     const useTraa = traaOn(chain);
     const useSsr = has.has("ssr");
     const useHits = has.has("hits");
@@ -1151,10 +1151,9 @@ export function createWebGPUPostFx(
       const focus = dof(hdr, scenePass.getViewZNode(), focusM, focusRangeM, float(DOF.bokeh)) as unknown as DepthOfFieldNode;
       chain.dof = focus;
       // A texture of the node itself, so the graph runs its passes (its own texture node is a plain texture); in
-      // replays filmed from outside. Read as the resolve's pass texture is when the resolve runs (StageSwitch
-      // `passLike`), as the last stage's image is without it
+      // replays filmed from outside
       const focused = passTexture(focus as never, (focus as unknown as { _compositeRT: THREE.RenderTarget })._compositeRT.texture) as unknown as Tex;
-      hdr = switched(focused, hdr, dofOn, useTraa);
+      hdr = switched(focused, hdr, dofOn);
     }
     const useBlur = has.has("blur");
     const useFringe = has.has("fringe");
