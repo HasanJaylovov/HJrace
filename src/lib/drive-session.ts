@@ -1870,7 +1870,12 @@ export class DriveSession {
     // `?perf=1`: a report of the first 30 s on track (startup-monitor.ts), and a line every 10 s for the whole session
     // (session-perf.ts) with the simulation worker's own timing in it
     // (both renderers; the GPU's own ms come from the GPU layer's timer where there is one)
-    const startupMonitor = StartupMonitor.requested() ? new StartupMonitor(renderer, gpuLayer) : null;
+    /** The preset picked and the renderer drawing it ("Ultra on WebGPU"; "Ultra on WebGL, drawn as High" after a failure) */
+    const presetLine = (q: PlayerSettings["graphics"]["quality"] = settings.graphics.quality) => {
+      const on = gpuLayer.backend === "webgl" ? "WebGL" : gpuLayer.backend === "webgpu" ? "WebGPU" : "WebGPU on WebGL2";
+      return `${q[0].toUpperCase()}${q.slice(1)} on ${on}${q === "ultra" && !prepared ? ", drawn as High" : ""}`;
+    };
+    const startupMonitor = StartupMonitor.requested() ? new StartupMonitor(renderer, gpuLayer, presetLine) : null;
     const sessionPerf = SessionPerfMonitor.requested() ? new SessionPerfMonitor(gpuLayer) : null;
     if (startupMonitor || sessionPerf) {
       gpuLayer.onGpuFrame((frame, nowMs) => {
@@ -2629,7 +2634,7 @@ export class DriveSession {
     let lastQualityNoticeMs = -Infinity;
     const graphicsLine = (g: PlayerSettings["graphics"], lowered: string | null) =>
       [
-        `${g.quality[0].toUpperCase()}${g.quality.slice(1)}`,
+        presetLine(g.quality),
         `render ${Math.round(g.renderScale * 100)}%`,
         touchGraphics ? "phone profile" : "desktop profile",
         ...(g.quality === "low" && g.sharpLow ? ["Sharp Low"] : []),
