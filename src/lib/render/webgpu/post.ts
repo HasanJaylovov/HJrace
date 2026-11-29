@@ -1389,9 +1389,10 @@ export function createWebGPUPostFx(
       if (renderer.getMRT() !== null) renderer.setMRT(null);
       if (!views) {
         watchCut();
-        // The sun's rays: where the sun is on screen now; the first low sun in view builds their stage
+        // The sun's rays: where the sun is on screen now. The first low sun builds their stage, wherever the camera
+        // looks (a sun low from the start: the loading warm-up's frame; turning toward it held a frame ~0.7-0.9 s)
         atmo.update(main.camera, Boolean(main.traa));
-        if (!lowSun && atmo.raysWanted) {
+        if (!lowSun && (atmo.raysWanted || atmo.raysPossible)) {
           lowSun = true;
           if (ultra.sunrays) build(main, "first low sun");
         }
