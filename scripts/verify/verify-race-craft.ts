@@ -304,7 +304,10 @@ const DT = 1 / 120;
   check('Rolling start: the whole field at one speed', spread < 0.5 && Math.min(...speeds) > 10, speeds.map((v) => `${f(v * 3.6, 0)}`).join(' ') + ' km/h');
   // Out of the last corner each car's lane holds it 3-6 m right of a line swinging right for Turn 1, on the road's edge,
   // where a kerb starts at s 266: two or three cars once spun there at 10-13 s, every seed (see below). Held to 20 s, and
-  // with room: no slide near what race control calls a spin (0.42 rad, 1.6 rad/s)
+  // with room: no slide near what race control calls a spin (0.42 rad, 1.6 rad/s). The line is held up to Turn 1's
+  // braking (s 350): through the corner itself a car's line cuts across the centreline's 40 m radius and turns against
+  // it past the apex, which a yaw rate measured against the centreline's curvature reads as an error (at the circuit's
+  // 80 km/h formation pace the field reaches it inside the 20 s)
   const cars = (field as unknown as { cars: { ai: F12026CarSim | null; control: { mode: string } | null }[] }).cars.filter((c) => c.ai);
   const spins: string[] = [];
   let worstSlip = 0;
@@ -316,6 +319,7 @@ const DT = 1 / 120;
       const sim = c.ai as F12026CarSim;
       if (c.control?.mode !== 'racing' || sim.vxMs < 12) continue;
       worstSlip = Math.max(worstSlip, Math.abs(Math.atan2(sim.vyMs, sim.vxMs)));
+      if (sim.sMeters > 350 && sim.sMeters < track.totalLengthM / 2) continue;
       worstYawErr = Math.max(worstYawErr, Math.abs(sim.yawRateRadS - sim.vxMs * track.getSampleAtDistance(sim.sMeters).curvature));
     }
   }
