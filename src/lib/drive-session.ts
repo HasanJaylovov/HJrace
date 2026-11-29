@@ -1868,6 +1868,7 @@ export class DriveSession {
     postFx.setSpeedFx?.(0, 0, settings.cameraFeel.vignette > 0 || settings.cameraFeel.radialBlur > 0);
     // Live reflections of the world on the cars (High / Medium); Low keeps the sky's
     const reflectionProbe = new CarReflectionProbe(renderer, scene, { mobile: touchGraphics, gpu: webgpuKit?.nodeSky });
+    if (profiling) Object.assign(window, { __lcProbe: reflectionProbe });
     // `?perf=1`: a report of the first 30 s on track (startup-monitor.ts), and a line every 10 s for the whole session
     // (session-perf.ts) with the simulation worker's own timing in it
     // (both renderers; the GPU's own ms come from the GPU layer's timer where there is one)
@@ -6556,7 +6557,7 @@ export class DriveSession {
         if (!cameraRig.aerialUp && (!frozen || showHold || reflectionProbe.texture === null) && !(prepared && compileBusy(renderer))) {
           setPassScope("probe");
           try {
-            reflectionProbe.update(podium.focus ?? preRaceShow.focus ?? physics.worldPosition, carRig.root, scene.environmentIntensity);
+            reflectionProbe.update(podium.focus ?? preRaceShow.focus ?? physics.worldPosition, carRig.root, scene.environmentIntensity, nowMs);
           } finally {
             setPassScope(null);
           }
