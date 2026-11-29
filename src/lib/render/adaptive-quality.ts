@@ -197,6 +197,17 @@ export interface RenderPlan {
    * costs two texture reads per lit pixel; the bake runs on a worker after load), with no rung; on Ultra the rung fades it out
    */
   probes?: boolean;
+  /**
+   * Ultra: sharper sun shadows near the camera (golden-hour-environment.ts ULTRA_NEAR_SHADOWS): with the sun high (two
+   * cascades), a tighter near cascade in a larger map
+   */
+  nearShadows?: boolean;
+  /** Ultra: screen-space bounce light (webgpu/post.ts SSGI, three's SSGINode): sunlit tarmac, kerbs and walls onto the cars */
+  ssgi?: boolean;
+  /** Ultra: screen-space reflections on dry surfaces (webgpu/wet-mrt.ts SHEEN): car paint and metal, a faint sheen on the road */
+  sheen?: boolean;
+  /** Ultra: deeper ambient occlusion (webgpu/post.ts ULTRA_AO): a wider GTAO search, a stronger power */
+  occlusion?: boolean;
   /** Multiplies the device pixel ratio after the preset's own cap */
   renderScale: number;
   /** The live car reflections (the probe); off on Low */
@@ -387,7 +398,11 @@ export type UltraExtraId =
   | "volumetric"
   | "sunrays"
   | "lightning"
-  | "probes";
+  | "probes"
+  | "nearShadows"
+  | "ssgi"
+  | "sheen"
+  | "occlusion";
 export type RungId = "res85" | "res70" | "reflections" | "msaa" | "shadows" | "sharp" | UpscaleRungId | UltraExtraId;
 /** Ultra's upscaling steps: to Quality, then to Balanced (a choice already at or past one skips it) */
 export type UpscaleRungId = "upQuality" | "upBalanced";
@@ -425,6 +440,10 @@ const ULTRA_EXTRA_FIELD: Record<UltraExtraId, UltraExtraId> = {
   sunrays: "sunrays",
   lightning: "lightning",
   probes: "probes",
+  nearShadows: "nearShadows",
+  ssgi: "ssgi",
+  sheen: "sheen",
+  occlusion: "occlusion",
 };
 /** Each Ultra extra's name in the address (`?ultra-<name>=off`) */
 export const ULTRA_EXTRA_NAMES: Record<UltraExtraId, string> = {
@@ -458,6 +477,10 @@ export const ULTRA_EXTRA_NAMES: Record<UltraExtraId, string> = {
   sunrays: "sunrays",
   lightning: "lightning",
   probes: "probes",
+  nearShadows: "near-shadows",
+  ssgi: "ssgi",
+  sheen: "sheen",
+  occlusion: "occlusion",
 };
 /** What each Ultra extra's rung did, for the report */
 const ULTRA_EXTRA_LABEL: Record<UltraExtraId, string> = {
@@ -491,6 +514,10 @@ const ULTRA_EXTRA_LABEL: Record<UltraExtraId, string> = {
   sunrays: "sun rays off",
   lightning: "lightning off",
   probes: "covered-place lighting off",
+  nearShadows: "sharp near shadows off",
+  ssgi: "bounce light off",
+  sheen: "dry reflections off",
+  occlusion: "deeper occlusion off",
 };
 const extraRung = (id: UltraExtraId): Rung => ({
   id,
@@ -568,6 +595,10 @@ const RUNG_BY_ID: Record<RungId, Rung> = {
   sunrays: extraRung("sunrays"),
   lightning: extraRung("lightning"),
   probes: extraRung("probes"),
+  nearShadows: extraRung("nearShadows"),
+  ssgi: extraRung("ssgi"),
+  sheen: extraRung("sheen"),
+  occlusion: extraRung("occlusion"),
   lamps: extraRung("lamps"),
   exposure: extraRung("exposure"),
   lens: extraRung("lens"),
@@ -609,12 +640,16 @@ const TOUCH_ORDER: readonly RungId[] = ["reflections", "msaa", "shadows", "res85
 export const ULTRA_EXTRAS: readonly UltraExtraId[] = [
   // 6-8 ms (more than Quality to Balanced saves) for ghosts, dirt and a streak most frames never show
   "lens",
+  // reflections on dry paint, metal and road: the wet reflections' trace over more pixels (it rides on it: before it)
+  "sheen",
   // ~1 ms dry (the trace runs to find no wet pixel), 5-7 ms wet; the probe's reflection stands in
   "ssr",
   // ~2.5 ms moving at Monaco, outside views only; a taste more than a picture
   "blur",
   // 1-1.3 ms everywhere for a darker line under the cars and kerbs
   "contact",
+  // bounce light (SSGINode): its cost is in the ultra-look report
+  "ssgi",
   // 0.8-2.2 ms; smoke and spray layer slightly wrong without it
   "oit",
   // 1-4 ms in rain
@@ -640,6 +675,10 @@ export const ULTRA_EXTRAS: readonly UltraExtraId[] = [
   "crowds",
   "grass",
   "cascades",
+  // a larger shadow map with the sun high: fill on the GPU, no extra draws
+  "nearShadows",
+  // a wider GTAO search (the occlusion pass runs anyway)
+  "occlusion",
   // 0.8-1.7 ms at dusk and in rain, but the tunnels and the shade read wrong without it
   "exposure",
   // ~0.8 ms at night: the real lamps and headlights are most of what a night race looks like
