@@ -167,6 +167,7 @@ import { assetProgress } from "@/lib/loading/asset-progress";
 import { prefetchSoundBank } from "@/lib/sim/lc26-audio";
 import { CarReflectionProbe } from "@/lib/render/car-reflection-probe";
 import { bareRequested, type PreparedRenderer } from "@/lib/render/webgpu-renderer";
+import type { WebGPUPostFx } from "@/lib/render/webgpu/post";
 import { compileBusy, compileIdle, precompile, targetMrt } from "@/lib/render/compile-queue";
 import { createBarePostFx } from "@/lib/render/bare-post";
 import { makeWetLamp, pickWetRoadLamps, WET_LAMPS_BY_QUALITY, type WetLamp } from "@/lib/render/wet-road-lamps";
@@ -2401,15 +2402,20 @@ export class DriveSession {
       if (prepared) carModelWatch = { rig: carRig, meshes: meshCount(carRig.root), untilMs: performance.now() + CAR_MODEL_WATCH_MS };
     };
     /**
-     * WebGPU, after a car switch: the new car's meshes counted each frame until the model has been in for a while.
-     * When it gains meshes, that frame is not drawn and the car alone is precompiled for the scene pass (its lights
-     * from the scene), so its pipelines are made by the queue, asynchronously, while the picture holds
+     * WebGPU, after a car switch: the new car's meshes and materials checked each frame until the model has been in
+     * for a while. When they change (a part comes in, a livery or a tyre swaps a material), that frame is not drawn and
+     * the car alone is precompiled for the scene pass (its lights from the scene), Ultra's OIT pass and the sun's
+     * shadow, so its pipelines are made by the queue, asynchronously, while the picture holds
      */
     let carModelWatch: { rig: SimCarRig; meshes: number; untilMs: number } | null = null;
+    /** The car's meshes and the materials they wear, as one number: it moves when a part or a material comes in */
     const meshCount = (root: THREE.Object3D) => {
       let n = 0;
       root.traverse((o) => {
-        if ((o as THREE.Mesh).isMesh) n++;
+        const mesh = o as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        n += 1_000_003;
+        for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) n += m.id;
       });
       return n;
     };
@@ -2422,7 +2428,7 @@ export class DriveSession {
         return false;
       }
       const n = meshCount(carRig.root);
-      if (n <= w.meshes) return false;
+      if (n === w.meshes) return false;
       w.meshes = n;
       // Its parts may come over a few frames (the body, the wheels, a livery): watched a while longer
       w.untilMs = nowMs + CAR_MODEL_WATCH_MS;
@@ -2431,6 +2437,13 @@ export class DriveSession {
       if (nightPatchesAtLoad || venueNight?.mode === "lamps" || floodLights) prepareCarForLamps(carRig.root);
       const target = postFx.composer.inputBuffer as THREE.RenderTarget | null;
       void precompile(renderer, carRig.root, camera, target, undefined, "precompile car model", scene).catch(() => {});
+      // Ultra's OIT pass and the sun's shadow draw it with pipelines of their own (three's compileAsync never builds
+      // the shadow's: webgpu/pass-precompile.ts)
+      if (webgpuKit) {
+        for (const p of webgpuKit.carPassPrecompiles(renderer, postFx as WebGPUPostFx, scene, carRig.root, env.sunLight, camera)) {
+          void precompile(renderer, carRig.root, p.camera ?? camera, p.target, { prepare: p.prepare, restore: p.restore }, p.label, scene).catch(() => {});
+        }
+      }
       return true;
     };
 
