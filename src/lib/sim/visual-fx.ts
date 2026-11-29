@@ -14,6 +14,7 @@ import { steerNormOf } from './car-pose';
 import * as THREE from 'three';
 import { createF1Car2026, type PortedSkin, type SimCarRig } from '@/lib/car-builder-2026';
 import { anyCarForVehicle, carForVehicle, portedSkinFor, type CarSkin } from '@/lib/cars/car-registry';
+import { lightCarMemory } from '@/lib/render/car-memory';
 import type { WheelSeating } from '@/lib/render/corner-rig';
 import { createPortedCarRig, loadTemplate as loadPortedTemplate } from '@/lib/ported-car-model';
 import { defaultGtTyreBrand, type GtTyreBrand } from '@/lib/render/gt-tyre-sidewall';
@@ -1318,10 +1319,17 @@ function opponentSkin(vehicle: VehicleModelId | undefined, driverCode: string): 
   return portedSkinFor(carForVehicle(vehicle).id, opponentCarSkin(vehicle, driverCode));
 }
 
-function opponentCarSkin(vehicle: VehicleModelId | undefined, driverCode: string): CarSkin | null {
+export function opponentCarSkin(
+  vehicle: VehicleModelId | undefined,
+  driverCode: string,
+  light: boolean = lightCarMemory()
+): CarSkin | null {
   if (!vehicle) return null;
   const car = carForVehicle(vehicle);
-  const skins = car.physics === vehicle ? car.skins : undefined;
+  const all = car.physics === vehicle ? car.skins : undefined;
+  // A phone races them all on the car's own body: each livery that brings another (an F1 2007 team's car) is
+  // another 145-270 MB of textures, and the warm-up alone loaded four of them (#283)
+  const skins = light ? all?.filter((s) => !s.modelUrl || s.modelUrl === car.modelUrl) : all;
   if (!skins || skins.length < 2) return null;
   let h = 0;
   for (const ch of driverCode) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
