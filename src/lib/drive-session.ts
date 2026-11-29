@@ -2023,6 +2023,37 @@ export class DriveSession {
       const q = settings.graphics.quality;
       return q === "high" || (q === "ultra" && planNow?.probes !== false);
     };
+    /**
+     * The cars take the grid's fill, lamps and bounce (their reflections are the live probe's). The patch changes a
+     * material's shader, so it has to land before the material's first compile, or the material compiles twice (on
+     * WebGPU, a car material's build is tens of ms, eleven opponents' worth at a race start): the cars are patched when
+     * the grid is made, before the loading warm-up compiles them, and in the frame a car's tree gains a child (an
+     * opponent, a model that swapped in), before it draws. A slow sweep catches a material swapped in place.
+     */
+    const carTreesWatched = new WeakSet<THREE.Object3D>();
+    let carTreesChanged = true;
+    const onCarChild = () => {
+      carTreesChanged = true;
+    };
+    const patchCarsForProbes = (why: string) => {
+      const grid = probeGrid;
+      if (!grid) return;
+      carTreesChanged = false;
+      grid.timing.carSweeps++;
+      let patched = 0;
+      for (const carRoot of [carRig.root, visualFx.group]) {
+        carRoot.traverse((obj) => {
+          if (!carTreesWatched.has(obj)) {
+            carTreesWatched.add(obj);
+            obj.addEventListener("childadded", onCarChild);
+          }
+          const mesh = obj as THREE.Mesh;
+          if (!mesh.isMesh) return;
+          for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) if (installProbeGrid(m, grid.uniforms, true)) patched++;
+        });
+      }
+      if (patched > 0 && profiling) console.info(`[probes] ${patched} car materials patched (${why})`);
+    };
     const buildProbeGrid = (root: THREE.Object3D) => {
       const q = settings.graphics.quality;
       if (probeGrid || disposed || touchGraphics || bareRequested() || !lightingOn("probes") || (q !== "high" && q !== "ultra")) return;
@@ -2052,6 +2083,7 @@ export class DriveSession {
           installProbeGrid(m, grid.uniforms);
         }
       });
+      patchCarsForProbes("grid made");
       const groundHit = createGroundHit();
       const query = physics.groundQuery;
       const groundAt = (x: number, z: number, nearY: number) => (query?.query(x, z, nearY + 6, groundHit) ? groundHit.height : null);
@@ -3969,6 +4001,8 @@ export class DriveSession {
       // three's compile skips hidden meshes: the pools are shown once they hold the parked opponents' extras
       scene.updateMatrixWorld();
       visualFx.syncFxPool(camera);
+      // The cars compile here with the grid's patch already on (patchCarsForProbes)
+      patchCarsForProbes("warm-up");
       if (prepared) {
         // Ultra's wet reflections and rain splashes join the chain now, so the scene's pipelines are built for the
         // scene pass they will draw into (its outputs are part of each pipeline's key)
@@ -6048,18 +6082,9 @@ export class DriveSession {
         if (probeGrid) {
           probeGrid.setEnabled(probesOn());
           probeGrid.update(drawDtS, env.sunLight);
-          // The cars take the grid's fill, lamps and bounce (their reflections are the live probe's): new materials
-          // (a model that swapped in, an opponent) are caught within half a second
-          if (++probeCarSweep % 30 === 0) {
-            const grid = probeGrid;
-            for (const carRoot of [carRig.root, visualFx.group]) {
-              carRoot.traverse((obj) => {
-                const mesh = obj as THREE.Mesh;
-                if (!mesh.isMesh) return;
-                for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) installProbeGrid(m, grid.uniforms, true);
-              });
-            }
-          }
+          // The cars' new materials, before they draw (patchCarsForProbes)
+          if (carTreesChanged) patchCarsForProbes("car added");
+          else if (++probeCarSweep % 30 === 0) patchCarsForProbes("sweep");
         }
         const headlights = resolveHeadlightStates(headlightMode, skyConditions.elevationDeg, wx.rainIntensity);
         // Onboard views (cockpit, dash, nose, shoulder, T-cam) sit on/behind the nose; hide the player's own front flares

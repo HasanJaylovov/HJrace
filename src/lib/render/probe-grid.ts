@@ -542,8 +542,8 @@ export class ProbeGrid {
   readonly uniforms: ProbeGridUniforms;
   baked = false;
   stats: ProbeBakeStats | null = null;
-  /** ms from start to ready, the worker's own ms, and the main thread's idle slices (filled in by the session) */
-  timing = { bakeMs: 0, workerMs: 0, slices: 0, maxSliceMs: 0 };
+  /** ms from start to ready, the worker's own ms, the main thread's idle slices and car sweeps (filled in by the session) */
+  timing = { bakeMs: 0, workerMs: 0, slices: 0, maxSliceMs: 0, carSweeps: 0 };
   private fade = 0;
   private enabled = true;
 
