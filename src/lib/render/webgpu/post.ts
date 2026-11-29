@@ -220,11 +220,10 @@ interface Chain {
  * Ultra's extras that are stages of the post chain. Built with their rungs (the loading warm-up's frame makes their
  * pipelines: warmStages) and, once in the main chain, kept there: switched off while they have nothing to draw or
  * their rung is taken (stage-switch.ts: no pass runs then, and the image goes round them). Taking a rung, the first
- * lamps at dusk, a low sun, the first rain or storm then build nothing; a rung's step used to rebuild the chain
- * (0.7-0.9 s held), and taking the wet reflections changed the scene pass's outputs, every scene material's pipeline
- * with them (seconds). The chain is still rebuilt when it gains a stage, for a replay's depth of field (after the
- * resolve: see `dof` in wantedStages), and for what changes the scene pass (the quality, the TRAA, the occlusion, three
- * screens, the first wet road).
+ * lamps at dusk, a low sun, the first rain or storm, a replay's depth of field then build nothing; a rung's step used to
+ * rebuild the chain (0.7-0.9 s held), and taking the wet reflections changed the scene pass's outputs, every scene
+ * material's pipeline with them (seconds). The chain is still rebuilt when it gains a stage, and for what changes the
+ * scene pass (the quality, the TRAA, the occlusion, three screens, the first wet road).
  */
 type StageKey = "oit" | "ssr" | "hits" | "air" | "vol" | "rays" | "flash" | "dof" | "blur" | "fringe" | "lens" | "exposure";
 
@@ -583,8 +582,7 @@ export function createWebGPUPostFx(
     if (ultra.volumetric) out.add("vol");
     if (ultra.sunrays) out.add("rays");
     if (ultra.lightning) out.add("flash");
-    // Replays only, and not kept (the image after the resolve is read as a pass's texture, not through a switch)
-    if (dofOn(chain)) out.add("dof");
+    if (ultra.dof) out.add("dof");
     if (blurOn(chain)) out.add("blur");
     if (ultra.aberration) out.add("fringe");
     if (ultra.lens && quality.bloom) out.add("lens");
@@ -596,8 +594,8 @@ export function createWebGPUPostFx(
     const out = wantedStages(chain);
     if (!chain.main || !oneMain(chain)) return out;
     for (const k of kept) {
-      // the motion blur reads the TRAA's velocity, the lens the bloom; the replay's focus is built for replays only
-      if ((k === "blur" && !traaOn(chain)) || (k === "lens" && !quality.bloom) || k === "dof") continue;
+      // the motion blur reads the TRAA's velocity, the lens the bloom
+      if ((k === "blur" && !traaOn(chain)) || (k === "lens" && !quality.bloom)) continue;
       out.add(k);
     }
     return out;
@@ -922,7 +920,8 @@ export function createWebGPUPostFx(
     /** A stage's switch: whether it draws now (always in the loading warm-up's frame) */
     const drawsNow = (now: (c: Chain) => boolean) => () => priming || now(chain);
     /** A stage's image, read through its switch: off, whoever reads it reads `input` and the stage runs no pass */
-    const switched = (stage: Tex, input: Tex, now: (c: Chain) => boolean): Tex => new StageSwitch(stage, input, drawsNow(now)) as unknown as Tex;
+    const switched = (stage: Tex, input: Tex, now: (c: Chain) => boolean, passLike = false): Tex =>
+      new StageSwitch(stage, input, drawsNow(now), passLike) as unknown as Tex;
     const useTraa = traaOn(chain);
     const useSsr = has.has("ssr");
     const useHits = has.has("hits");
@@ -1149,8 +1148,10 @@ export function createWebGPUPostFx(
     if (has.has("dof")) {
       const focus = dof(hdr, scenePass.getViewZNode(), focusM, focusRangeM, float(DOF.bokeh)) as unknown as DepthOfFieldNode;
       chain.dof = focus;
-      // A texture of the node itself, so the graph runs its passes (its own texture node is a plain texture)
-      hdr = passTexture(focus as never, (focus as unknown as { _compositeRT: THREE.RenderTarget })._compositeRT.texture) as unknown as Tex;
+      // A texture of the node itself, so the graph runs its passes (its own texture node is a plain texture); in
+      // replays filmed from outside. Read as the resolve's pass texture is, either way (StageSwitch `passLike`)
+      const focused = passTexture(focus as never, (focus as unknown as { _compositeRT: THREE.RenderTarget })._compositeRT.texture) as unknown as Tex;
+      hdr = switched(focused, hdr, dofOn, true);
     }
     const useBlur = has.has("blur");
     const useFringe = has.has("fringe");

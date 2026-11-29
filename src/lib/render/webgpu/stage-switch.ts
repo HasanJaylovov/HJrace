@@ -20,12 +20,19 @@ export class StageSwitch extends THREE.TextureNode {
   private readonly stage: THREE.TextureNode;
   private readonly input: THREE.TextureNode;
   private readonly draws: () => boolean;
+  private readonly passLike: boolean;
 
-  constructor(stage: THREE.TextureNode, input: THREE.TextureNode, draws: () => boolean) {
+  /**
+   * `passLike`: read as a pass's texture is (the resolve's, the depth of field's), for readers built against one:
+   * three's PassTextureNode clones drop the uv and level they were sampled with, so a tap at an offset reads the
+   * pixel itself, and the effects after the resolve (motion blur, fringe, sharpening) look as they were tuned with it
+   */
+  constructor(stage: THREE.TextureNode, input: THREE.TextureNode, draws: () => boolean, passLike = false) {
     super(stage.value);
     this.stage = stage;
     this.input = input;
     this.draws = draws;
+    this.passLike = passLike;
     this.updateMatrix = false;
     // Its own binding: a mergeable texture node shares the binding of any node holding the same texture when the
     // graph is built, and would stay bound to that one texture (the stage's or the input's) whichever it is later
@@ -55,10 +62,22 @@ export class StageSwitch extends THREE.TextureNode {
 
   /** As RTTNode's: a plain texture node reading through this one (`sample`, `level` and the like clone it) */
   clone(): this {
-    const node = new THREE.TextureNode(this.value, this.uvNode, this.levelNode);
-    node.sampler = this.sampler;
+    const node = this.passLike ? new PassRead(this.value) : new THREE.TextureNode(this.value, this.uvNode, this.levelNode);
+    if (!this.passLike) node.sampler = this.sampler;
     node.referenceNode = this as unknown as THREE.TextureNode;
     return node as unknown as this;
+  }
+}
+
+/** A texture node cloned as PassTextureNode is (StageSwitch `passLike`): without the uv and level it was sampled with */
+class PassRead extends THREE.TextureNode {
+  constructor(texture: THREE.Texture) {
+    super(texture);
+    this.updateMatrix = false;
+  }
+
+  clone(): this {
+    return new PassRead(this.value) as unknown as this;
   }
 }
 
