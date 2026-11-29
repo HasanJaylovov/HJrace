@@ -99,7 +99,7 @@ const keepers = new WeakMap<object, THREE.MRTNode>();
 /**
  * For a see-through effect drawn into a pass with more outputs than its colour (Ultra's MRT: the TRAA's velocity, the
  * wet reflections' mirror share), an MRT that leaves those outputs as the surfaces behind wrote them. Those outputs
- * take no blending, so a puff, a glow or a heat haze quad overwrote them over its whole footprint, and the TRAA's
+ * take no blending, so a puff or a glow quad overwrote them over its whole footprint, and the TRAA's
  * reprojection and the wet reflections showed each one as a rectangle (a hole in the reflections, a smear of history)
  */
 function keepSideOutputs(current: THREE.MRTNode): THREE.MRTNode {
