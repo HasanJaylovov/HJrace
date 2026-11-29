@@ -364,6 +364,22 @@ function lensDirtTexture(): THREE.CanvasTexture {
 const HDR = { knee: 1, full: 8, gain: 1.5 } as const;
 
 /** A camera that moves further than this in one drawn frame (metres) or turns more than this (radians) has cut */
+/**
+ * The scene pass's motion vectors. A blended surface (an additive glow, a light's halo, a see-through surface OIT
+ * doesn't take) writes none of its own: an MRT output other than the colour draws unblended by default, so a glow
+ * quad stamped its own movement over everything under its halo (the glow behind the car wrote the car's "still"
+ * over the road rushing past, and the resolve and the motion blur smeared the road there). Here such a surface writes
+ * zero, alpha too, and the output follows each material's blending (`VELOCITY_BLEND`): every blend mode then keeps
+ * the vector of what is under it, while opaque surfaces (no blending) write theirs as before. The condition is the
+ * one three's pipeline uses to blend a material at all.
+ */
+const sceneVelocity = Fn((builder: THREE.NodeBuilder) => {
+  const m = builder.material as THREE.Material | null;
+  const blended = m !== null && m.blending !== THREE.NoBlending && (m.blending !== THREE.NormalBlending || m.transparent);
+  return blended ? vec4(0) : vec4(velocity as unknown as THREE.Node<"vec2">, 0, 1);
+})();
+const VELOCITY_BLEND = new THREE.BlendMode(THREE.MaterialBlending);
+
 const CUT_JUMP_M = 6;
 const CUT_TURN_RAD = 0.45;
 
@@ -861,9 +877,11 @@ export function createWebGPUPostFx(
     if (useTraa || useSsr) {
       // The resolve reprojects by the velocity; the wet reflections trace from what the mirroring surfaces wrote
       const outputs: Record<string, THREE.Node> = { output };
-      if (useTraa) outputs.velocity = velocity;
+      if (useTraa) outputs.velocity = sceneVelocity;
       if (useSsr) outputs[WET_MRT] = vec4(0);
-      scenePass.setMRT(mrt(outputs));
+      const outs = mrt(outputs);
+      if (useTraa) outs.setBlendMode("velocity", VELOCITY_BLEND);
+      scenePass.setMRT(outs);
       setTargetMrt(scenePass.renderTarget, scenePass.getMRT());
     }
     // PassNode gives its depth the reversed buffer's float format only once the chain first draws: set now, the
