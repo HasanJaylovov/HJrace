@@ -634,6 +634,26 @@
     },
     "screens": {
       "tripleOnly": "僅適用於三螢幕"
+    },
+    "speedFov": {
+      "label": "速度視野",
+      "hint": "速度越快視野越寬，極速時最多加寬 {degrees}°。"
+    },
+    "speedVignette": {
+      "label": "速度暗角",
+      "hint": "高速時讓畫面四角變暗。"
+    },
+    "radialBlur": {
+      "label": "放射模糊",
+      "hint": "高速時讓畫面邊緣由中心向外模糊。"
+    },
+    "cameraShake": {
+      "label": "鏡頭晃動",
+      "hint": "在賽車本身的動態之外，加入速度、路緣石與顛簸造成的晃動。"
+    },
+    "cameraFeelOutside": {
+      "label": "追車視角也套用",
+      "hint": "也在追車視角中使用。關閉時只有車上視角使用。"
     }
   },
   "driving": {
@@ -696,7 +716,10 @@
       "resetSeatsButton": "重設",
       "resetSeatsTitle": "要重設座椅位置嗎？",
       "resetSeatsConfirm": "全部重設",
-      "resetSeatsBody": "這會將所有車款的駕駛艙與儀錶板座椅偏移恢復為預設值。"
+      "resetSeatsBody": "這會將所有車款的駕駛艙與儀錶板座椅偏移恢復為預設值。",
+      "speedTitle": "高速效果",
+      "speedDescription": "車上視角的效果。設為 0 即關閉，VR 與三螢幕一律不套用。",
+      "speedOffTriple": "三螢幕時關閉"
     },
     "interface": {
       "language": "語言",

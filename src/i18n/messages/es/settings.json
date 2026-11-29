@@ -634,6 +634,26 @@
     },
     "screens": {
       "tripleOnly": "Solo con tres pantallas"
+    },
+    "speedFov": {
+      "label": "Campo de visión con la velocidad",
+      "hint": "Amplía la vista cuanto más rápido vas, hasta {degrees}° más a velocidad máxima."
+    },
+    "speedVignette": {
+      "label": "Viñeta con la velocidad",
+      "hint": "Oscurece las esquinas de la imagen a alta velocidad."
+    },
+    "radialBlur": {
+      "label": "Desenfoque radial",
+      "hint": "Desenfoca los bordes de la imagen desde el centro hacia fuera a alta velocidad."
+    },
+    "cameraShake": {
+      "label": "Vibración de cámara",
+      "hint": "Añade vibración por la velocidad, los pianos y los baches al movimiento propio del coche."
+    },
+    "cameraFeelOutside": {
+      "label": "También en las cámaras de persecución",
+      "hint": "Úsalos también en las cámaras de persecución. Si no, solo las vistas del coche los usan."
     }
   },
   "driving": {
@@ -696,7 +716,10 @@
       "resetSeatsButton": "Restablecer",
       "resetSeatsTitle": "¿Restablecer las posiciones del asiento?",
       "resetSeatsConfirm": "Restablecer todo",
-      "resetSeatsBody": "Restablece los desplazamientos del asiento en cabina y tablero de todos los autos."
+      "resetSeatsBody": "Restablece los desplazamientos del asiento en cabina y tablero de todos los autos.",
+      "speedTitle": "Con velocidad",
+      "speedDescription": "Efectos para las vistas del coche. Desactivados en 0 y nunca en RV ni en tres pantallas.",
+      "speedOffTriple": "Desactivado con tres pantallas"
     },
     "interface": {
       "language": "Idioma",

@@ -634,6 +634,26 @@
     },
     "screens": {
       "tripleOnly": "Nur mit drei Bildschirmen"
+    },
+    "speedFov": {
+      "label": "Sichtfeld bei Tempo",
+      "hint": "Weitet die Sicht mit steigendem Tempo, bei Höchstgeschwindigkeit um bis zu {degrees}°."
+    },
+    "speedVignette": {
+      "label": "Vignette bei Tempo",
+      "hint": "Dunkelt die Bildecken bei hohem Tempo ab."
+    },
+    "radialBlur": {
+      "label": "Radiale Unschärfe",
+      "hint": "Verwischt die Bildränder bei hohem Tempo von der Mitte nach außen."
+    },
+    "cameraShake": {
+      "label": "Kamerawackeln",
+      "hint": "Fügt Wackeln durch Tempo, Randsteine und Bodenwellen zur Eigenbewegung des Autos hinzu."
+    },
+    "cameraFeelOutside": {
+      "label": "Auch Verfolgerkameras",
+      "hint": "Auch in den Verfolgerkameras verwenden. Sonst nur in den Ansichten am Auto."
     }
   },
   "driving": {
@@ -696,7 +716,10 @@
       "resetSeatsButton": "Zurücksetzen",
       "resetSeatsTitle": "Sitzpositionen zurücksetzen?",
       "resetSeatsConfirm": "Alle zurücksetzen",
-      "resetSeatsBody": "Setzt Cockpit- und Armaturenbrett-Sitzversatz aller Autos zurück."
+      "resetSeatsBody": "Setzt Cockpit- und Armaturenbrett-Sitzversatz aller Autos zurück.",
+      "speedTitle": "Bei Tempo",
+      "speedDescription": "Effekte für die Ansichten am Auto. Bei 0 aus, nie in VR oder auf drei Bildschirmen.",
+      "speedOffTriple": "Auf drei Bildschirmen aus"
     },
     "interface": {
       "language": "Sprache",

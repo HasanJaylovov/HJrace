@@ -634,6 +634,26 @@
     },
     "screens": {
       "tripleOnly": "Hanya dengan tiga layar"
+    },
+    "speedFov": {
+      "label": "Bidang pandang saat cepat",
+      "hint": "Memperlebar pandangan saat makin cepat, hingga {degrees}° lebih lebar di kecepatan puncak."
+    },
+    "speedVignette": {
+      "label": "Vinyet saat cepat",
+      "hint": "Menggelapkan sudut gambar pada kecepatan tinggi."
+    },
+    "radialBlur": {
+      "label": "Blur radial",
+      "hint": "Mengaburkan tepi gambar dari tengah ke luar pada kecepatan tinggi."
+    },
+    "cameraShake": {
+      "label": "Guncangan kamera",
+      "hint": "Menambah guncangan dari kecepatan, kerb, dan gundukan di atas gerakan mobil sendiri."
+    },
+    "cameraFeelOutside": {
+      "label": "Juga di kamera kejar",
+      "hint": "Gunakan juga di kamera kejar. Jika mati, hanya tampilan di mobil yang memakainya."
     }
   },
   "driving": {
@@ -696,7 +716,10 @@
       "resetSeatsButton": "Reset",
       "resetSeatsTitle": "Reset posisi kursi?",
       "resetSeatsConfirm": "Reset semua",
-      "resetSeatsBody": "Mengembalikan offset kursi kokpit dan dasbor untuk semua mobil."
+      "resetSeatsBody": "Mengembalikan offset kursi kokpit dan dasbor untuk semua mobil.",
+      "speedTitle": "Saat cepat",
+      "speedDescription": "Efek untuk tampilan di mobil. Mati di 0, dan tidak pernah di VR atau tiga layar.",
+      "speedOffTriple": "Mati di tiga layar"
     },
     "interface": {
       "language": "Bahasa",

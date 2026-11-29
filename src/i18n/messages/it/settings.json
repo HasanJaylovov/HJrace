@@ -634,6 +634,26 @@
     },
     "screens": {
       "tripleOnly": "Solo con tre schermi"
+    },
+    "speedFov": {
+      "label": "Campo visivo con la velocità",
+      "hint": "Allarga la visuale con la velocità, fino a {degrees}° in più alla velocità massima."
+    },
+    "speedVignette": {
+      "label": "Vignettatura con la velocità",
+      "hint": "Scurisce gli angoli dell’immagine ad alta velocità."
+    },
+    "radialBlur": {
+      "label": "Sfocatura radiale",
+      "hint": "Sfoca i bordi dell’immagine dal centro verso l’esterno ad alta velocità."
+    },
+    "cameraShake": {
+      "label": "Vibrazione della camera",
+      "hint": "Aggiunge vibrazioni da velocità, cordoli e dossi al movimento della vettura."
+    },
+    "cameraFeelOutside": {
+      "label": "Anche nelle camere esterne",
+      "hint": "Usali anche nelle camere di inseguimento. Altrimenti solo le visuali sulla vettura li usano."
     }
   },
   "driving": {
@@ -696,7 +716,10 @@
       "resetSeatsButton": "Reimposta",
       "resetSeatsTitle": "Reimpostare le posizioni dei sedili?",
       "resetSeatsConfirm": "Reimposta tutto",
-      "resetSeatsBody": "Reimposta le regolazioni del sedile per vista abitacolo e cruscotto di tutte le auto."
+      "resetSeatsBody": "Reimposta le regolazioni del sedile per vista abitacolo e cruscotto di tutte le auto.",
+      "speedTitle": "In velocità",
+      "speedDescription": "Effetti per le visuali sulla vettura. Spenti a 0, mai in VR o su tre schermi.",
+      "speedOffTriple": "Spento su tre schermi"
     },
     "interface": {
       "language": "Lingua",

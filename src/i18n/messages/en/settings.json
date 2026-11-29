@@ -634,6 +634,26 @@
     },
     "screens": {
       "tripleOnly": "Only with three screens"
+    },
+    "speedFov": {
+      "label": "Speed field of view",
+      "hint": "Widens the view as you go faster, up to {degrees}° more at top speed."
+    },
+    "speedVignette": {
+      "label": "Speed vignette",
+      "hint": "Darkens the corners of the picture at speed."
+    },
+    "radialBlur": {
+      "label": "Radial blur",
+      "hint": "Blurs the edges of the picture out from the middle at high speed."
+    },
+    "cameraShake": {
+      "label": "Camera shake",
+      "hint": "Adds shake from speed, kerbs and bumps on top of the car's own movement."
+    },
+    "cameraFeelOutside": {
+      "label": "Chase cameras too",
+      "hint": "Also use these in the chase cameras. Otherwise only the views on the car use them."
     }
   },
   "driving": {
@@ -696,7 +716,10 @@
       "resetSeatsButton": "Reset",
       "resetSeatsTitle": "Reset seat positions?",
       "resetSeatsConfirm": "Reset all",
-      "resetSeatsBody": "Resets cockpit and dash seat offsets for all cars."
+      "resetSeatsBody": "Resets cockpit and dash seat offsets for all cars.",
+      "speedTitle": "At speed",
+      "speedDescription": "Effects for the views on the car. Off at 0, and never in VR or on three screens.",
+      "speedOffTriple": "Off on three screens"
     },
     "interface": {
       "language": "Language",

@@ -634,6 +634,26 @@
     },
     "screens": {
       "tripleOnly": "Yalnızca üç ekranla"
+    },
+    "speedFov": {
+      "label": "Hızla görüş açısı",
+      "hint": "Hızlandıkça görüşü genişletir; en yüksek hızda {degrees}°'ye kadar."
+    },
+    "speedVignette": {
+      "label": "Hızla vinyet",
+      "hint": "Yüksek hızda görüntünün köşelerini karartır."
+    },
+    "radialBlur": {
+      "label": "Radyal bulanıklık",
+      "hint": "Yüksek hızda görüntünün kenarlarını ortadan dışa doğru bulanıklaştırır."
+    },
+    "cameraShake": {
+      "label": "Kamera sarsıntısı",
+      "hint": "Aracın kendi hareketine hız, kerb ve tümseklerden gelen sarsıntı ekler."
+    },
+    "cameraFeelOutside": {
+      "label": "Takip kameralarında da",
+      "hint": "Bunları takip kameralarında da kullan. Kapalıyken yalnızca araç üstündeki görünümler kullanır."
     }
   },
   "driving": {
@@ -696,7 +716,10 @@
       "resetSeatsButton": "Sıfırla",
       "resetSeatsTitle": "Koltuk konumları sıfırlansın mı?",
       "resetSeatsConfirm": "Tümünü sıfırla",
-      "resetSeatsBody": "Tüm araçlar için kokpit ve gösterge koltuk konumlarını sıfırlar."
+      "resetSeatsBody": "Tüm araçlar için kokpit ve gösterge koltuk konumlarını sıfırlar.",
+      "speedTitle": "Hızda",
+      "speedDescription": "Araç üstündeki görünümler için efektler. 0'da kapalı; VR'da ve üç ekranda asla.",
+      "speedOffTriple": "Üç ekranda kapalı"
     },
     "interface": {
       "language": "Dil",

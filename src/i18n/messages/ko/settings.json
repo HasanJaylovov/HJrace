@@ -634,6 +634,26 @@
     },
     "screens": {
       "tripleOnly": "화면 3개 전용"
+    },
+    "speedFov": {
+      "label": "속도에 따른 시야각",
+      "hint": "빨라질수록 시야를 넓힙니다. 최고 속도에서 최대 {degrees}°까지 넓어집니다."
+    },
+    "speedVignette": {
+      "label": "속도 비네트",
+      "hint": "고속에서 화면 모서리를 어둡게 합니다."
+    },
+    "radialBlur": {
+      "label": "방사형 블러",
+      "hint": "고속에서 화면 가장자리를 중앙에서 바깥쪽으로 흐리게 합니다."
+    },
+    "cameraShake": {
+      "label": "카메라 흔들림",
+      "hint": "차량 자체 움직임에 속도, 연석, 요철로 인한 흔들림을 더합니다."
+    },
+    "cameraFeelOutside": {
+      "label": "추적 카메라에도 적용",
+      "hint": "추적 카메라에도 적용합니다. 끄면 차량 위 시점에서만 적용됩니다."
     }
   },
   "driving": {
@@ -696,7 +716,10 @@
       "resetSeatsButton": "초기화",
       "resetSeatsTitle": "시트 위치를 초기화하시겠습니까?",
       "resetSeatsConfirm": "모두 초기화",
-      "resetSeatsBody": "모든 차량의 콕핏 및 대시보드 시트 오프셋을 초기화합니다."
+      "resetSeatsBody": "모든 차량의 콕핏 및 대시보드 시트 오프셋을 초기화합니다.",
+      "speedTitle": "고속 효과",
+      "speedDescription": "차량 위 시점용 효과입니다. 0이면 꺼지며 VR과 3화면에서는 적용되지 않습니다.",
+      "speedOffTriple": "3화면에서는 꺼짐"
     },
     "interface": {
       "language": "언어",

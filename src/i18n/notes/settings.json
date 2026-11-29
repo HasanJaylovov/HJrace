@@ -385,5 +385,18 @@
   "rows.quality.options.ultra": "Graphics quality level above High, marked as a beta. 'Ultra' is the level's name; keep 'beta' short.",
   "rows.quality.details.ultra": "Ultra = High's effects drawn with WebGPU (a browser graphics API; keep the name WebGPU). 'High' is the quality level's name.",
   "rows.quality.swapPending": "Hint under the quality setting when the player picked Ultra (or left it) while driving: the change applies once they go back to the menus.",
-  "display.graphics.vrUltra": "Why the Enter VR button is disabled: VR only works on the High, Medium or Low quality levels, not on Ultra. Use the levels' translated names."
+  "display.graphics.vrUltra": "Why the Enter VR button is disabled: VR only works on the High, Medium or Low quality levels, not on Ultra. Use the levels' translated names.",
+  "rows.speedFov.label": "Slider (Display > Camera > At speed): how much the onboard view widens with speed. Shows a percentage or Off.",
+  "rows.speedFov.hint": "Under the Speed field of view slider. {degrees} is a number of degrees.",
+  "rows.speedVignette.label": "Slider: how much the picture's corners darken at speed.",
+  "rows.speedVignette.hint": "Under the Speed vignette slider.",
+  "rows.radialBlur.label": "Slider: a blur streaking out from the middle of the picture at high speed (zoom blur).",
+  "rows.radialBlur.hint": "Under the Radial blur slider.",
+  "rows.cameraShake.label": "Slider: extra shaking of the camera from speed and the road.",
+  "rows.cameraShake.hint": "Under the Camera shake slider. Kerbs are the striped edges of a race track.",
+  "rows.cameraFeelOutside.label": "Switch: apply the At speed effects to the chase cameras (behind the car) as well.",
+  "rows.cameraFeelOutside.hint": "Under the Chase cameras too switch.",
+  "display.camera.speedTitle": "Title of the card with the camera effects at speed (Display > Camera).",
+  "display.camera.speedDescription": "One line under the At speed card's title.",
+  "display.camera.speedOffTriple": "Why the At speed settings are greyed out: the player uses three screens."
 }
