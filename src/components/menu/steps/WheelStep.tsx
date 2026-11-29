@@ -52,6 +52,7 @@ import {
   wheelSteerFilters,
 } from "@/components/settings/defs";
 import { padPressTracker, suspendMenuNav, useGamepads, type PadState } from "../useMenuNav";
+import { RetiredAppNotice } from "../RetiredAppNotice";
 import { CAPTURE_TIMEOUT_S, useButtonCapture } from "./button-capture";
 import { Hint, StatusPill, TrackMeter } from "./setup-ui";
 
@@ -915,6 +916,8 @@ export function ForceFeedbackSetup({ first }: { first?: boolean }) {
   const testOff = !w.ffbEnabled ? "" : ffbReady ? null : tx("needsWheel");
   return (
     <>
+      {/* The retired Electron app only, in Simple and Advanced and with force feedback off: its WebHID doesn't work */}
+      <RetiredAppNotice spot="ffb" />
       <SettingsCard
         title={tx("title")}
         rows={[ffbOn, inForces(ffbStrength)]}
