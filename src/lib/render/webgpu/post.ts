@@ -175,6 +175,11 @@ export interface WebGPUPostFx extends PostFx {
   setLightningFlash(level: number, toward: THREE.Vector3 | null): void;
   /** The loading warm-up's frame, drawn by `draw`: every stage built draws once (its pipelines made behind the loading screen) */
   warmStages(draw: () => void): void;
+  /**
+   * Ultra's OIT pass, while it draws: the target its see-through surfaces are drawn into and that pass's outputs, for a
+   * precompile of something new (a car switched to); null without one
+   */
+  oitPass(): { target: THREE.RenderTarget; mrt: unknown } | null;
   /** Whether Ultra's volumetric scattering draws now (the rain's headlight cones step aside for it) */
   readonly volumetricActive: boolean;
   /** How many lights the scattering traces now */
@@ -1481,6 +1486,11 @@ export function createWebGPUPostFx(
         priming = false;
         syncGates();
       }
+    },
+    oitPass() {
+      const pass = main.scenePass as unknown as { _oitRenderTarget?: THREE.RenderTarget; _getMRTNode?: () => unknown } | null;
+      if (!pass?._oitRenderTarget || !pass._getMRTNode || !oitOn(main)) return null;
+      return { target: pass._oitRenderTarget, mrt: pass._getMRTNode() };
     },
     get volumetricActive() {
       return volOn(main);

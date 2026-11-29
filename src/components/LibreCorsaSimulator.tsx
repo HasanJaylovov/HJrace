@@ -667,6 +667,8 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
         conditions: trackEnvRef.current?.weather.conditions ?? null,
         webgpu: session?.onWebGPU ?? null,
         quality: settingsRef.current.graphics.quality,
+        // The session's loading warm-up is done (a renderer swap rebuilds the session in place, with no loading screen)
+        assetsReady: session?.getSnapshot().assetsReady ?? false,
       }),
     };
   }, [session, onSelectTrack, changeCar]);

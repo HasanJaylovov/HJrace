@@ -169,6 +169,7 @@ import { assetProgress } from "@/lib/loading/asset-progress";
 import { prefetchSoundBank } from "@/lib/sim/lc26-audio";
 import { CarReflectionProbe } from "@/lib/render/car-reflection-probe";
 import { bareRequested, type PreparedRenderer } from "@/lib/render/webgpu-renderer";
+import type { WebGPUPostFx } from "@/lib/render/webgpu/post";
 import { compileBusy, compileIdle, precompile, targetMrt } from "@/lib/render/compile-queue";
 import { createBarePostFx } from "@/lib/render/bare-post";
 import { makeWetLamp, pickWetRoadLamps, WET_LAMPS_BY_QUALITY, type WetLamp } from "@/lib/render/wet-road-lamps";
@@ -185,7 +186,7 @@ import {
 } from "@/lib/render/gpu-health";
 import { partsByNewKeys, slicesByBytes, textureBytes } from "@/lib/render/gpu-pace";
 import { createGpuLayer } from "@/lib/render/gpu-layer";
-import { countContext } from "@/lib/render/gpu-counters";
+import { checkShaderErrorsWanted, countContext } from "@/lib/render/gpu-counters";
 import { retainWebGLPrograms } from "@/lib/render/program-retention";
 import { SessionPerfMonitor, type PerfPhase } from "@/lib/render/session-perf";
 import { FramePacer } from "@/lib/render/frame-pacer";
@@ -385,6 +386,8 @@ const WARMUP_UPLOAD_BYTES = 96 * 1024 * 1024;
 const WARMUP_UPLOAD_BYTES_GENTLE = 24 * 1024 * 1024;
 /** A context loss heard of this soon after the page came back into view counts as one in the background (ms) */
 const BACKGROUND_LOSS_GRACE_MS = 5000;
+/** WebGPU: how long after a car switch (or its model's last new part) the car is watched for parts to precompile (ms) */
+const CAR_MODEL_WATCH_MS = 6000;
 /** On a gentle start the warm-up frame is drawn in parts first, each with this many materials' first draws at most */
 const WARMUP_GENTLE_NEW_MATERIALS = 3;
 
@@ -1659,6 +1662,9 @@ export class DriveSession {
     noteRenderer(gpuName);
     // `?profile`: the programs it links from here on (a prepared renderer is counted where it was made)
     if (!prepared) countContext(renderer.getContext());
+    // Each program's first use reads its info logs and link status back from the GPU process, a wait per program
+    // (gpu-counters.ts): development and `?debug-shaders` only
+    renderer.debug.checkShaderErrors = checkShaderErrorsWanted();
     /**
      * A gentle start on a CPU rasteriser, an older Intel HD / UHD chip, or within two weeks of a context loss: no
      * physical sky (its GPU precompute), and a loading warm-up of what the camera sees rather than the whole circuit
@@ -1966,13 +1972,23 @@ export class DriveSession {
     let floodLights: FloodLights | null = null;
     const lampSpec = track.nightLighting ? null : circuitNightSpec(trackId);
     /**
+     * WebGPU (Ultra): the night's material patches (the circuit lamps' map, the lamps' light on the cars, the other
+     * cars' beams) go on at load on every session, day ones included. Put on later, the first rain or dusk patched
+     * ~800 materials mid-session and rebuilt their pipelines (~45 on Monaco; on Windows each a WGSL -> HLSL -> DXC
+     * compile); now it builds nothing. Their shaders skip the lamps' work while it is day (uniform-gated in
+     * webgpu/world-patches.ts and webgpu/car-light.ts). WebGL keeps waiting for a session that can get dark: there the
+     * floodlights are real lights, a cost on every lit pixel all day
+     */
+    const nightPatchesAtLoad = webgpuKit !== null;
+    const nightPossible = () => nightPatchesAtLoad || canSessionGetDark(getTrackEnv().weather.conditions);
+    /**
      * Sets the night lighting up once the circuit's model is in. A circuit with lamps of its own waits until its
-     * session can get dark: the lighting costs a map, a texture read on every circuit material and a shader compile
-     * of each, all wasted on a day that stays day
+     * session can get dark (but on WebGPU, nightPatchesAtLoad): the lighting costs a map, a texture read on every
+     * circuit material and a shader compile of each, all wasted on a day that stays day
      */
     const ensureVenueNight = (root: THREE.Object3D) => {
       if (venueNight || disposed) return;
-      if (!track.nightLighting && !(lampSpec && canSessionGetDark(getTrackEnv().weather.conditions))) return;
+      if (!track.nightLighting && !(lampSpec && nightPossible())) return;
       const modelLamps = lampSpec ? applyCircuitNightLights(root, track, lampSpec) : [];
       const mode = lampSpec?.mode ?? "floodlit";
       // WebGL Medium / High: the nearest lamps as real lights on the cars (the count is fixed for the session)
@@ -2007,7 +2023,7 @@ export class DriveSession {
     /** The lamps a wet road could mirror this frame (wet-road-lamps.ts), reused frame to frame */
     const wetLampScratch: WetLamp[] = [];
     const ensureOpponentBeams = (root: THREE.Object3D) => {
-      if (opponentBeams || disposed || !canSessionGetDark(getTrackEnv().weather.conditions)) return;
+      if (opponentBeams || disposed || !nightPossible()) return;
       opponentBeams = createOpponentBeams(root, MAX_BEAMS[settings.graphics.quality]);
     };
     // The grandstand crowd, the marshals and the camera flashes at night (crowds.ts): one draw in the main view
@@ -2393,6 +2409,63 @@ export class DriveSession {
         if (disposed) return;
         void compileForComposer().finally(() => visualFx.hidePrewarmed());
       });
+      // WebGPU: the model lands later (its file, then its parts), often after that compile: its pipelines were made on
+      // the draw path then, the frame waiting for each (87 of 92 on a first switch to the GT3)
+      if (prepared) {
+        const now = performance.now();
+        carModelWatch = { rig: carRig, meshes: meshCount(carRig.root), untilMs: now + CAR_MODEL_WATCH_MS, endMs: now + 3 * CAR_MODEL_WATCH_MS, compiles: 0 };
+      }
+    };
+    /**
+     * WebGPU, after a car switch: the new car's meshes and materials checked each frame until the model has been in
+     * for a while. When they change (a part comes in, a livery or a tyre swaps a material), that frame is not drawn and
+     * the car alone is precompiled for the scene pass (its lights from the scene), Ultra's OIT pass and the sun's
+     * shadow, so its pipelines are made by the queue, asynchronously, while the picture holds
+     */
+    let carModelWatch: { rig: SimCarRig; meshes: number; untilMs: number; endMs: number; compiles: number } | null = null;
+    /** Precompiles one car switch may queue: a car whose materials kept changing must not hold the picture for long */
+    const CAR_MODEL_MAX_COMPILES = 6;
+    /** The car's meshes and the materials they wear, as one number: it moves when a part or a material comes in */
+    const meshCount = (root: THREE.Object3D) => {
+      let n = 0;
+      root.traverse((o) => {
+        const mesh = o as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        n += 1_000_003;
+        for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) n += m.id;
+      });
+      return n;
+    };
+    /** True when this frame must not draw: the watched car gained meshes and its precompile is queued */
+    const precompileCarModel = (nowMs: number): boolean => {
+      const w = carModelWatch;
+      if (!w || !prepared) return false;
+      if (w.rig !== carRig || disposed || gpuLost || nowMs > w.untilMs || w.compiles >= CAR_MODEL_MAX_COMPILES) {
+        carModelWatch = null;
+        return false;
+      }
+      const n = meshCount(carRig.root);
+      if (n === w.meshes) return false;
+      w.meshes = n;
+      w.compiles++;
+      // Its parts may come over a few frames (the body, the wheels, a livery): watched a while longer
+      w.untilMs = Math.min(w.endMs, nowMs + CAR_MODEL_WATCH_MS);
+      scene.updateMatrixWorld();
+      patchCarsForProbes("car model");
+      if (nightPatchesAtLoad || venueNight?.mode === "lamps" || floodLights) prepareCarForLamps(carRig.root);
+      const target = postFx.composer.inputBuffer as THREE.RenderTarget | null;
+      // Each waits its turn in the queue: one whose car has been switched away from by then is skipped
+      const root = carRig.root;
+      const stale = () => disposed || gpuLost || carRig.root !== root;
+      void precompile(renderer, root, camera, target, { skip: stale }, "precompile car model", scene).catch(() => {});
+      // Ultra's OIT pass and the sun's shadow draw it with pipelines of their own (three's compileAsync never builds
+      // the shadow's: webgpu/pass-precompile.ts)
+      if (webgpuKit) {
+        for (const p of webgpuKit.carPassPrecompiles(renderer, postFx as WebGPUPostFx, scene, root, env.sunLight, camera)) {
+          void precompile(renderer, root, p.camera ?? camera, p.target, { prepare: p.prepare, restore: p.restore, skip: stale }, p.label, scene).catch(() => {});
+        }
+      }
+      return true;
     };
 
     // Persistent 4-Wheel Skidmarks, Instanced Tire Smoke/Gravel & Multiplayer/AI Opponent Renderer
@@ -4034,8 +4107,15 @@ export class DriveSession {
       // three's compile skips hidden meshes: the pools are shown once they hold the parked opponents' extras
       scene.updateMatrixWorld();
       visualFx.syncFxPool(camera);
-      // The cars compile here with the grid's patch already on (patchCarsForProbes)
+      // The cars compile here with the grid's patch already on (patchCarsForProbes), and the lamps' light where the
+      // circuit lights them (a car switched to was otherwise patched by the next frame's walk, after this compile). On
+      // WebGPU every car takes the lamps' patch, lamps or not (a per-draw colour added: nothing by day), so a car's
+      // shaders are the same text on every circuit and Dawn's disk cache has them from the last one
       patchCarsForProbes("warm-up");
+      if (nightPatchesAtLoad || venueNight?.mode === "lamps" || floodLights) {
+        prepareCarForLamps(carRig.root);
+        visualFx.forEachRigRoot(prepareCarForLamps);
+      }
       if (prepared) {
         // Ultra's wet reflections and rain splashes join the chain now, so the scene's pipelines are built for the
         // scene pass they will draw into (its outputs are part of each pipeline's key)
@@ -4202,7 +4282,8 @@ export class DriveSession {
       // the GPU context lost nothing is drawn at all.
       // On WebGPU nothing is drawn while a pipeline precompile runs either (compile-queue.ts): three r187 can't draw
       // during one. The picture holds for it, the rest of the frame goes on
-      const draw = !gpuLost && !(prepared && compileBusy(renderer)) && (renderer.xr.isPresenting || pacer.shouldDraw(nowMs));
+      const draw =
+        !gpuLost && !(prepared && (compileBusy(renderer) || precompileCarModel(nowMs))) && (renderer.xr.isPresenting || pacer.shouldDraw(nowMs));
       pendingDrawS += dtSeconds;
       const drawDtS = draw ? pendingDrawS : 0;
       const drawIntervalMs = draw ? nowMs - lastDrawMs : 0;
@@ -6641,6 +6722,7 @@ export class DriveSession {
       // disposed when its device was lost; WebGL's context goes with the session, as always
       if (prepared) prepared.release();
       else renderer.dispose();
+      sessionPerf?.dispose();
       window.clearInterval(nameplateBadgeTimer);
       nameplateBadges.dispose();
       host.nameplatesRef?.current?.hideAll();

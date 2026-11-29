@@ -262,7 +262,13 @@ registerNodePatch("venue-night", (material, ...args) => {
         const box = reference("value", "vec4", a.box) as unknown as THREE.Node<"vec4">;
         const venueUv = positionWorld.xz.sub(box.xy).mul(box.zw).toVar();
         const inside = step(0.0, venueUv.x).mul(step(venueUv.x, 1.0)).mul(step(0.0, venueUv.y)).mul(step(venueUv.y, 1.0));
-        s = { venue: texture(texture0, venueUv).toVar(), inside: inside as unknown as F };
+        // Read only once night falls: Ultra sets the lighting up on every session, day ones included (the first dusk
+        // or rain then builds nothing), and by day the map would change nothing (night 0: key light 1, no accent)
+        const venue = vec4(0.0, 0.0, 0.0, 1.0).toVar();
+        If((reference("value", "float", a.night) as unknown as F).greaterThan(0.0), () => {
+          venue.assign(texture(texture0, venueUv));
+        });
+        s = { venue, inside: inside as unknown as F };
         lookup.set(self, s);
       }
       return s;

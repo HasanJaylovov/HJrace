@@ -63,6 +63,17 @@ function compareEntries(a: Entry, b: Entry): number {
  */
 export class CloudLayers extends Array<CloudLayer> {
   /**
+   * LibreCorsa: whether {@link structure} compiles the layer set's shape into
+   * the march (the original's behaviour). Off, every sky shares the generic
+   * graph: a weather change that empties or fills a lane, or moves an exponent
+   * off 1, used to rebuild the march and the clouds' shadow (two pipelines and
+   * two shader modules a time, each a WGSL -> HLSL -> DXC compile on Windows,
+   * and none of them in the disk cache for the next weather). The price is a
+   * pow() and an exp() per sample on lanes that are vec4 maths anyway
+   */
+  static specialise = true
+
+  /**
    * The three authored layers the original ships (two weather-driven bands and
    * one high cirrus) plus a fourth empty slot. Every `CloudsContext` starts
    * from a clone of this, so mutating it is safe.
@@ -188,6 +199,8 @@ export class CloudLayers extends Array<CloudLayer> {
    *   `expTerm * exp(exponent * h)` from the density profile.
    */
   get structure(): LayerStructure {
+    // LibreCorsa: one graph for every sky (see specialise)
+    if (!CloudLayers.specialise) return GENERIC_LAYER_STRUCTURE
     // Polled every frame (CloudsContext.checkLayerStructure): loops, no
     // intermediate arrays
     const active: LayerStructure['active'] = [false, false, false, false]

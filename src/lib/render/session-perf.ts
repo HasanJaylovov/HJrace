@@ -17,6 +17,10 @@ import { GPU_PASSES, type GpuFrameTime, type GpuLayer, type GpuPass } from "./gp
  * well over the frame interval is marked `*`: that timer counts more than the GPU's work (seen on a Mac, likely
  * overlapping passes or waiting between submit and finish). Works on both renderers. Kept on
  * `window.__lcPerfReport`.
+ *
+ * Where the browser reports Long Animation Frames (Chromium 123+), each line also counts the frames it flagged (over
+ * 50 ms), their blocking time and the scripts that took the most of them (source, function, what called it), and a
+ * frame over LOAF_NOTE_MS gets an event line of its own with its scripts: a hitch says whose work it was.
  */
 
 /** Seconds per line */
@@ -26,6 +30,10 @@ const MAX_ROWS = 1080;
 const KEEP_FIRST_ROWS = 6;
 /** A drawn frame this long is a long frame (ms) */
 const LONG_FRAME_MS = 50;
+/** A Long Animation Frame this long gets an event line with its scripts (ms) */
+const LOAF_NOTE_MS = 150;
+/** Scripts named per line / per event */
+const LOAF_TOP = 3;
 
 export type PerfPhase = "drive" | "pause" | "menu" | "replay" | "load";
 
@@ -55,6 +63,8 @@ export interface PerfRow {
   /** The drawing buffer (px) and the step-down level then */
   size: string;
   level: number;
+  /** Long Animation Frames (null where the browser has none): their count, blocking ms and top scripts */
+  loaf: { n: number; blockMs: number; top: string } | null;
 }
 
 export interface PerfNote {
@@ -98,7 +108,7 @@ export function formatPerfReport(d: PerfReportData): string {
     `device: ${d.device}`,
     `now: ${d.settings}`,
     "",
-    "time   state   fps  p50   p95   max   long  work50 work95  sim/s  worker      heap   size        step  gpu50 gpu95  gpu split",
+    "time   state   fps  p50   p95   max   long  work50 work95  sim/s  worker      heap   size        step  gpu50 gpu95  gpu split  | long animation frames",
   ];
   for (const r of d.rows) {
     const worker = r.workerPct === null ? "-" : `${r1(r.workerPct)}% ${r1(r.workerMaxMs ?? 0)}ms`;
@@ -121,6 +131,7 @@ export function formatPerfReport(d: PerfReportData): string {
         (r.gpu50 === null ? "-" : `${gpuOverFrame(r) ? "*" : ""}${r1(r.gpu50)}`).padStart(6),
         (r.gpu95 === null ? "-" : String(r1(r.gpu95))).padStart(5),
         r.gpuPasses ? ` ${gpuSplit(r.gpuPasses)}` : "",
+        r.loaf && r.loaf.n ? ` | ${r.loaf.n} blocking ${Math.round(r.loaf.blockMs)}ms${r.loaf.top ? `: ${r.loaf.top}` : ""}` : "",
       ].join(" ")
     );
   }
@@ -145,6 +156,10 @@ interface Window10 {
   workerMaxMs: number;
   gpu: number[];
   gpuPass: Record<GpuPass, number[]>;
+  loafN: number;
+  loafBlockMs: number;
+  /** Script ms by "source function (invoker)" */
+  loafScripts: Map<string, number>;
 }
 
 const freshWindow = (startMs: number): Window10 => ({
@@ -159,7 +174,42 @@ const freshWindow = (startMs: number): Window10 => ({
   workerMaxMs: 0,
   gpu: [],
   gpuPass: { scene: [], shadows: [], post: [] },
+  loafN: 0,
+  loafBlockMs: 0,
+  loafScripts: new Map(),
 });
+
+/** The parts of a Long Animation Frame entry read here (PerformanceLongAnimationFrameTiming) */
+interface LoafEntry {
+  startTime: number;
+  duration: number;
+  blockingDuration?: number;
+  scripts?: readonly {
+    duration: number;
+    invoker?: string;
+    invokerType?: string;
+    sourceURL?: string;
+    sourceFunctionName?: string;
+    sourceCharPosition?: number;
+  }[];
+}
+
+/** "drive-session.js:1234 animate (FrameRequestCallback)": where a script's time went, short */
+function loafScriptName(s: NonNullable<LoafEntry["scripts"]>[number]): string {
+  const file = (s.sourceURL ?? "").split("/").pop()?.split("?")[0] || "?";
+  const at = s.sourceCharPosition !== undefined && s.sourceCharPosition >= 0 ? `:${s.sourceCharPosition}` : "";
+  const fn = s.sourceFunctionName ? ` ${s.sourceFunctionName}` : "";
+  const by = s.invoker || s.invokerType;
+  return `${file}${at}${fn}${by ? ` (${by})` : ""}`;
+}
+
+function topScripts(scripts: Map<string, number>, n: number): string {
+  return [...scripts.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, n)
+    .map(([name, ms]) => `${name} ${Math.round(ms)}ms`)
+    .join(", ");
+}
 
 export class SessionPerfMonitor {
   private readonly startedAt = new Date();
@@ -173,7 +223,45 @@ export class SessionPerfMonitor {
   private hasWorker = false;
   private device = "";
 
-  constructor(private readonly gpuLayer: GpuLayer) {}
+  private loafObserver: PerformanceObserver | null = null;
+  private loafSeen = false;
+
+  constructor(private readonly gpuLayer: GpuLayer) {
+    // Long Animation Frames: Chromium 123+ (feature-detected; elsewhere the column stays empty)
+    try {
+      if (typeof PerformanceObserver !== "undefined" && PerformanceObserver.supportedEntryTypes?.includes("long-animation-frame")) {
+        this.loafObserver = new PerformanceObserver((list) => {
+          for (const e of list.getEntries()) this.loaf(e as unknown as LoafEntry);
+        });
+        this.loafObserver.observe({ type: "long-animation-frame", buffered: false });
+        this.loafSeen = true;
+      }
+    } catch {
+      this.loafObserver = null;
+    }
+  }
+
+  private loaf(e: LoafEntry): void {
+    const w = this.win;
+    w.loafN++;
+    w.loafBlockMs += e.blockingDuration ?? 0;
+    const own = new Map<string, number>();
+    for (const s of e.scripts ?? []) {
+      const name = loafScriptName(s);
+      w.loafScripts.set(name, (w.loafScripts.get(name) ?? 0) + s.duration);
+      own.set(name, (own.get(name) ?? 0) + s.duration);
+    }
+    if (e.duration >= LOAF_NOTE_MS) {
+      const scripts = topScripts(own, LOAF_TOP);
+      this.note(e.startTime, `long frame ${Math.round(e.duration)} ms, blocking ${Math.round(e.blockingDuration ?? 0)} ms${scripts ? `: ${scripts}` : " (no script: rendering, style or layout)"}`);
+    }
+  }
+
+  /** Stops watching for long frames (the session's end) */
+  dispose(): void {
+    this.loafObserver?.disconnect();
+    this.loafObserver = null;
+  }
 
   /** Whether the page asked for it (`?perf=1`, also next to `?perf=inspector`) */
   static requested(): boolean {
@@ -276,6 +364,7 @@ export class SessionPerfMonitor {
       gpuPasses,
       size: this.gpuLayer.drawingBufferSize(),
       level: this.state.level,
+      loaf: this.loafSeen ? { n: w.loafN, blockMs: w.loafBlockMs, top: topScripts(w.loafScripts, LOAF_TOP) } : null,
     });
     if (this.rows.length > MAX_ROWS) this.rows.splice(KEEP_FIRST_ROWS, 1);
     this.win = freshWindow(nowMs);

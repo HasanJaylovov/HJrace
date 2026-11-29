@@ -37,6 +37,7 @@ import {
 } from "../physical-sky-look";
 import { clouds as createCloudsPass, type CloudsPassNode } from "./clouds/CloudsPassNode";
 import type { CloudsContext } from "./clouds/CloudsContext";
+import { CloudLayers } from "./clouds/CloudLayers";
 import { CloudShape, CloudShapeDetail, LocalWeather, Turbulence } from "./clouds/textures/generators";
 import { AtmosphereContext } from "./clouds/takram/three-atmosphere/webgpu/AtmosphereContext";
 import { AtmosphereParameters } from "./clouds/takram/three-atmosphere/webgpu/AtmosphereParameters";
@@ -51,6 +52,11 @@ import { inverseProjectionMatrix, inverseViewMatrix, projectionMatrix } from "./
 import { depthToViewZ, screenToPositionView } from "./clouds/takram/three-geospatial/webgpu/transformations";
 import type { HdrStage } from "./post";
 import { addNightSky, finiteRgb } from "./sky";
+
+// One cloud graph for every sky: the weather's layer set (which lanes hold clouds, their exponents) stays uniforms
+// instead of being compiled into the march, so a weather change builds no pipeline and every visit's WGSL is the same
+// text (Dawn's disk cache keys on it). See CloudLayers.specialise
+CloudLayers.specialise = false;
 
 /*
  * The physical sky on WebGPU: the twin of physical-sky.ts on the vendored TSL port of the same libraries
