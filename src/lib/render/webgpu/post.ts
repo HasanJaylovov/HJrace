@@ -78,7 +78,7 @@ import { LIGHTNING } from "../lightning-schedule";
 /*
  * The post-processing chain on WebGPU: the WebGL chain (golden-hour-environment.ts createPostFx) rebuilt as one three
  * RenderPipeline per screen, feature for feature:
- *   scene pass (half float, 4x MSAA on High, 2x on Medium, none on Low and touch screens)
+ *   scene pass (half float, 4x MSAA on High, none on Medium, Low and touch screens: FXAA there)
  *   -> [the physical sky's clouds and haze on every screen, setClouds] -> [an HDR stage, setHdrStage]
  *   -> bloom on High (three's BloomNode, its input guarded against non-finite pixels)
  *   -> RCAS sharpening (reading the pre-bloom image, as on WebGL) -> AgX at the renderer's exposure

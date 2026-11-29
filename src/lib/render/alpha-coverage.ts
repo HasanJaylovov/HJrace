@@ -4,7 +4,7 @@ import type * as THREE from "three";
  * Alpha-to-coverage for the alpha-tested cut-outs (leaf cards, fences, wire meshes): with MSAA, the GPU turns each
  * pixel's alpha into a share of its samples, so a cut-out's edge resolves to a soft line instead of a stair of whole
  * pixels that crawls as the camera moves. It works only where the target is multisampled, so it follows the scene
- * buffer's samples (High 4x, Medium 2x; off on Low, touch screens and once the step-down turns MSAA off). On a target
+ * buffer's samples (High 4x; off on Medium, Low, touch screens and once the step-down turns MSAA off). On a target
  * without samples (the mirrors, the reflection probe) three's shader still does the same as the alpha test.
  * WebGPU: three's node materials honour the flag and enable it only on multisampled pipelines.
  * Shadows: three draws an alpha-to-coverage material's shadow at a 0.5 cut (the scanned circuits' cut-outs use 0.5,
