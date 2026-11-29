@@ -61,6 +61,22 @@ const FOOTPRINT: Record<ShadowKind, [number, number]> = {
 /** The shadow sits this far above the road under the car (m), clear of its z-fighting */
 const LIFT_M = 0.012;
 
+/** The footprint's darkness on every preset but Ultra */
+const OPACITY = 0.75;
+/**
+ * Ultra's: its sky lights the road in the car's own shadow more than the other presets do (the sun shadow's core under
+ * the car about a quarter lighter, measured with the car drawn invisibly), so the footprint is darker there to ground
+ * the car as WebGL's High does
+ */
+const ULTRA_OPACITY = 0.83;
+let ultraFootprint = false;
+
+/** Ultra's darker footprint on or off (the session's plan; every car's contact shadow shares the material) */
+export function setContactShadowUltra(on: boolean): void {
+  ultraFootprint = on;
+  if (material) material.opacity = on ? ULTRA_OPACITY : OPACITY;
+}
+
 /** The material every contact shadow shares (and the AI field's pool); null without a document */
 export function contactShadowMaterial(): THREE.MeshBasicMaterial | null {
   const map = shadowTexture();
@@ -69,7 +85,7 @@ export function contactShadowMaterial(): THREE.MeshBasicMaterial | null {
     map,
     color: 0x000000,
     transparent: true,
-    opacity: 0.75,
+    opacity: ultraFootprint ? ULTRA_OPACITY : OPACITY,
     depthWrite: false,
     polygonOffset: true,
     polygonOffsetFactor: -4,
