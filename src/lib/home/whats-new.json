@@ -1,12 +1,14 @@
 [
   {
     "date": "2026-11-30",
-    "title": "A support page for the modders and the game",
+    "title": "A support page, monthly support and a Supporter badge",
     "items": [
-      "Buy me a coffee now opens librecorsa.org/support: a short note from me, then every modder whose circuits, cars, tyres, physics or sounds are in the game and who takes donations, grouped by what they made, each with a button that goes straight to their own page."
+      "Buy me a coffee now opens librecorsa.org/support: a short note from me, then every modder whose circuits, cars, tyres, physics or sounds are in the game and who takes donations, grouped by what they made, each with a button that goes straight to their own page.",
+      "Added monthly support and a Supporter badge. The support page now has a Support monthly button next to Buy me a coffee, with my monthly goal, and if you put the code from the page in your message, a small Supporter badge shows next to your driver names on the lap boards and driver profiles (Monthly Supporter while your monthly support runs). Nothing else changes: the cars, circuits and online races are the same for everyone.",
+      "Regular players may now see a short line from me under the note after a drive, at most once a month, with a button to the support page. It stops for good once you press it, and the Android app never shows it."
     ],
-    "commits": 2,
-    "lastSha": "e5e7b51ed1c9b96078f715a414c3f67b90ee7f49"
+    "commits": 10,
+    "lastSha": "cfeac9f4d69fab33f82168ff7acb3dbf3bdf72cb"
   },
   {
     "date": "2026-11-28",

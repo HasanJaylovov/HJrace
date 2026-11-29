@@ -85,7 +85,9 @@
     "carPhysics": "Vous avez conduit la {car}, physique de <maker>{carMaker}</maker>.",
     "bothPhysics": "Vous avez conduit sur {circuit}, créé par <maker>{circuitMaker}</maker>, avec la {car}, physique de <maker>{carMaker}</maker>.",
     "close": "Fermer",
-    "thanks": "Ils créent tout cela gratuitement. Si vous avez aimé conduire, vous pouvez les remercier directement."
+    "thanks": "Ils créent tout cela gratuitement. Si vous avez aimé conduire, vous pouvez les remercier directement.",
+    "own": "LibreCorsa est gratuit et fait par une seule personne. Si vous jouez souvent, un café par mois fait tourner les serveurs.",
+    "ownButton": "Soutenir LibreCorsa"
   },
   "credits": {
     "intro": "LibreCorsa est un simulateur de course open source qui tourne dans le navigateur. Conduisez des monoplaces, des GT3, des LMDh et d’autres prototypes, des voitures de route et des classiques comme la Chaparral 2D, la Porsche 934 et la BMW M1 Procar, sur des circuits et des courses de côte.",

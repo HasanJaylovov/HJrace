@@ -85,7 +85,9 @@
     "carPhysics": "Fiziği <maker>{carMaker}</maker> tarafından yapılan {car} aracını sürdün.",
     "bothPhysics": "<maker>{circuitMaker}</maker> yapımı {circuit} pistinde fiziği <maker>{carMaker}</maker> tarafından yapılan {car} aracını sürdün.",
     "close": "Kapat",
-    "thanks": "Bunları ücretsiz yapıyorlar. Sürüşten keyif aldıysan doğrudan teşekkür edebilirsin."
+    "thanks": "Bunları ücretsiz yapıyorlar. Sürüşten keyif aldıysan doğrudan teşekkür edebilirsin.",
+    "own": "LibreCorsa ücretsiz ve tek bir kişi tarafından yapılıyor. Sık oynuyorsan aylık bir kahve sunucuların çalışmasını sağlar.",
+    "ownButton": "LibreCorsa’yı destekle"
   },
   "credits": {
     "intro": "LibreCorsa, tarayıcıda çalışan açık kaynaklı bir yarış simülatörüdür. Pistlerde ve tırmanma etaplarında açık tekerlekliler, GT3 araçları, LMDh ve diğer prototipler, yol araçları ve Chaparral 2D, Porsche 934, BMW M1 Procar gibi klasikleri sür.",

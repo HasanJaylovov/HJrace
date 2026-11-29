@@ -9,6 +9,11 @@ import type { SupportLink } from "@/lib/modder-support";
  *  - never again for a maker the player pressed the donate button for.
  * A drive with nothing left to say spends nothing: the week's chance waits for one that has. The rules take their
  * storage and clock as arguments (scripts/verify/verify-support-prompt.ts runs them on a Map).
+ *
+ * My own line, for the game itself, goes under the modders' and only to regular players: signed in to an account, or
+ * with real drives on REGULAR_DRIVE_DAYS different days. It shares the weekly cap, comes at most once a month
+ * (OWN_PROMPT_GAP_MS), may come alone once every circuit and car driven has been named, and never again once its
+ * button was pressed.
  */
 
 export const SUPPORT_PROMPT_KEY = "librecorsa.supportPrompt";
@@ -16,11 +21,21 @@ export const SUPPORT_PROMPT_KEY = "librecorsa.supportPrompt";
 export const MIN_DRIVE_MS = 2 * 60 * 1000;
 /** The least time between two notes */
 export const PROMPT_GAP_MS = 7 * 24 * 3600 * 1000;
+/** My own line: the game, which links to the support page */
+export const OWN_KEY = "game:librecorsa";
+export const OWN_MAKER = "LibreCorsa";
+/** The least time between two of my own lines */
+export const OWN_PROMPT_GAP_MS = 30 * 24 * 3600 * 1000;
+/** Different days with a real drive before a player without an account counts as a regular */
+export const REGULAR_DRIVE_DAYS = 3;
+/** The drive days kept: enough to tell a regular */
+const MAX_DRIVE_DAYS = 10;
 
 export interface PromptItem {
   /** "circuit:<venue>" or "car:<id>": what has been seen */
   key: string;
-  kind: "circuit" | "car";
+  /** "game": my own line (OWN_KEY) */
+  kind: "circuit" | "car" | "game";
   /** "Circuit de Monaco", "Suzuki Liana 1.6" */
   title: string;
   maker: string;
@@ -32,8 +47,12 @@ export interface PromptItem {
 export interface PromptState {
   lastShownAt: number | null;
   seen: string[];
-  /** Makers whose donate button was pressed */
+  /** Makers whose donate button was pressed (OWN_MAKER for my own line's) */
   thanked: string[];
+  /** When my own line was last in a note */
+  ownShownAt: number | null;
+  /** The days (UTC, "2026-11-30") with a real drive, oldest first, the last MAX_DRIVE_DAYS */
+  driveDays: string[];
 }
 
 export interface PromptStore {
@@ -41,7 +60,8 @@ export interface PromptStore {
   setItem(key: string, value: string): void;
 }
 
-const EMPTY: PromptState = { lastShownAt: null, seen: [], thanked: [] };
+const EMPTY: PromptState = { lastShownAt: null, seen: [], thanked: [], ownShownAt: null, driveDays: [] };
+const time = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
 
@@ -51,9 +71,11 @@ export function readPromptState(store: PromptStore | null): PromptState {
     if (!raw) return EMPTY;
     const v = JSON.parse(raw) as Record<string, unknown>;
     return {
-      lastShownAt: typeof v.lastShownAt === "number" && Number.isFinite(v.lastShownAt) ? v.lastShownAt : null,
+      lastShownAt: time(v.lastShownAt),
       seen: strings(v.seen),
       thanked: strings(v.thanked),
+      ownShownAt: time(v.ownShownAt),
+      driveDays: strings(v.driveDays).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)).slice(-MAX_DRIVE_DAYS),
     };
   } catch {
     return EMPTY;
@@ -72,18 +94,38 @@ export function writePromptState(store: PromptStore | null, state: PromptState):
  * What a note after this drive would name: the drive's circuit and car whose makers take donations, not seen, not
  * thanked. Null: no note (a short drive, inside the week, or nothing left to name).
  */
-export function promptFor(candidates: readonly PromptItem[], driveMs: number, state: PromptState, now: number): PromptItem[] | null {
+export function promptFor(
+  candidates: readonly PromptItem[],
+  driveMs: number,
+  state: PromptState,
+  now: number,
+  /** My own line, when this player is a regular (isRegular) */
+  own: PromptItem | null = null,
+): PromptItem[] | null {
   if (driveMs < MIN_DRIVE_MS) return null;
   if (state.lastShownAt !== null && now - state.lastShownAt < PROMPT_GAP_MS) return null;
   const items = candidates.filter((c) => !state.seen.includes(c.key) && !state.thanked.includes(c.maker));
+  if (own && !state.thanked.includes(own.maker) && (state.ownShownAt === null || now - state.ownShownAt >= OWN_PROMPT_GAP_MS)) items.push(own);
   return items.length ? items : null;
 }
 
-/** The note was shown: its circuit and car are seen, and the week starts */
+/** A real drive (MIN_DRIVE_MS) counts its day towards being a regular; anything shorter changes nothing */
+export function recordDriveDay(state: PromptState, driveMs: number, now: number): PromptState {
+  if (driveMs < MIN_DRIVE_MS) return state;
+  const day = new Date(now).toISOString().slice(0, 10);
+  if (state.driveDays.includes(day)) return state;
+  return { ...state, driveDays: [...state.driveDays, day].slice(-MAX_DRIVE_DAYS) };
+}
+
+/** Signed in to an account, or driving on enough different days */
+export const isRegular = (state: PromptState, signedIn: boolean): boolean => signedIn || state.driveDays.length >= REGULAR_DRIVE_DAYS;
+
+/** The note was shown: its circuit and car are seen, the week starts, and my own line's month if it was there */
 export const markShown = (state: PromptState, items: readonly PromptItem[], now: number): PromptState => ({
   ...state,
   lastShownAt: now,
-  seen: [...new Set([...state.seen, ...items.map((i) => i.key)])],
+  seen: [...new Set([...state.seen, ...items.filter((i) => i.kind !== "game").map((i) => i.key)])],
+  ownShownAt: items.some((i) => i.kind === "game") ? now : state.ownShownAt,
 });
 
 /** The donate button was pressed: that maker is never named again */

@@ -85,7 +85,9 @@
     "carPhysics": "{car}(물리 제작: <maker>{carMaker}</maker>)을(를) 주행했습니다.",
     "bothPhysics": "<maker>{circuitMaker}</maker> 제작 {circuit}에서 {car}(물리 제작: <maker>{carMaker}</maker>)을(를) 주행했습니다.",
     "close": "닫기",
-    "thanks": "이 콘텐츠는 무료로 제작되었습니다. 주행이 즐거우셨다면 제작자에게 직접 감사를 전할 수 있습니다."
+    "thanks": "이 콘텐츠는 무료로 제작되었습니다. 주행이 즐거우셨다면 제작자에게 직접 감사를 전할 수 있습니다.",
+    "own": "LibreCorsa는 무료이며 한 사람이 만들고 있습니다. 자주 플레이하신다면 매달 커피 한 잔으로 서버 운영을 도와주세요.",
+    "ownButton": "LibreCorsa 후원하기"
   },
   "credits": {
     "intro": "LibreCorsa는 브라우저에서 실행되는 오픈 소스 레이싱 시뮬레이터입니다. 서킷과 힐 클라임에서 오픈 휠, GT3, LMDh 및 기타 프로토타입, 로드 카, 그리고 Chaparral 2D, Porsche 934, BMW M1 Procar 같은 클래식 차량을 주행해 보십시오.",

@@ -1,17 +1,24 @@
 /**
  * The note after a drive (`src/lib/support-prompt.ts`): only after a real drive, only for makers who take donations,
  * once per circuit and once per car, at most once a week, never again for a maker the player donated to, and a drive
- * with nothing to say spends nothing. Storage is a Map, the clock a number.
+ * with nothing to say spends nothing. My own line: regulars only, under the modders', at most once a month, alone
+ * when nothing else is left, never after its button. Storage is a Map, the clock a number.
  *
  *   npx tsx scripts/verify/verify-support-prompt.ts
  */
 import {
+  isRegular,
   markShown,
   markThanked,
   MIN_DRIVE_MS,
+  OWN_KEY,
+  OWN_MAKER,
+  OWN_PROMPT_GAP_MS,
   promptFor,
   PROMPT_GAP_MS,
   readPromptState,
+  recordDriveDay,
+  REGULAR_DRIVE_DAYS,
   SUPPORT_PROMPT_KEY,
   writePromptState,
   type PromptItem,
@@ -56,6 +63,41 @@ check("Broken storage reads as empty", readPromptState(store).seen.length === 0)
 map.set(SUPPORT_PROMPT_KEY, JSON.stringify({ lastShownAt: "x", seen: [1, "car:a"], thanked: null }));
 const odd = readPromptState(store);
 check("Odd values are dropped, good ones kept", odd.lastShownAt === null && odd.seen.join() === "car:a" && odd.thanked.length === 0);
+
+// My own line
+const own: PromptItem = { key: OWN_KEY, kind: "game", title: OWN_MAKER, maker: OWN_MAKER, role: "Game", support: { url: "/support", via: OWN_MAKER } };
+const T0 = Date.UTC(2026, 11, 1, 18);
+let mine: PromptState = readPromptState({ getItem: () => null, setItem: () => undefined });
+check("A new player is no regular", !isRegular(mine, false) && isRegular(mine, true));
+mine = recordDriveDay(mine, MIN_DRIVE_MS - 1, T0);
+check("A short drive counts no day", mine.driveDays.length === 0);
+mine = recordDriveDay(recordDriveDay(mine, long, T0), long, T0 + 3600_000);
+check("Two drives on one day count one day", mine.driveDays.length === 1);
+for (let d = 1; d < REGULAR_DRIVE_DAYS; d++) mine = recordDriveDay(mine, long, T0 + d * DAY);
+check(`Real drives on ${REGULAR_DRIVE_DAYS} days make a regular`, isRegular(mine, false), mine.driveDays.join(","));
+for (let d = 0; d < 20; d++) mine = recordDriveDay(mine, long, T0 + (10 + d) * DAY);
+check("Only the last ten drive days are kept", mine.driveDays.length === 10);
+const withOwn = promptFor([monaco], long, mine, T0, own);
+check("My line goes under the modders'", withOwn?.map((i) => i.key).join(",") === `circuit:Circuit de Monaco,${OWN_KEY}`);
+mine = markShown(mine, withOwn!, T0);
+check("Shown: my line's month starts, and it is not kept as seen", mine.ownShownAt === T0 && !mine.seen.includes(OWN_KEY) && mine.seen.includes("circuit:Circuit de Monaco"));
+check("A week later, a new circuit comes without my line", promptFor([spielberg], long, mine, T0 + PROMPT_GAP_MS, own)?.map((i) => i.key).join(",") === "circuit:Red Bull Ring");
+check("Nothing new inside the month: no note", promptFor([monaco], long, mine, T0 + PROMPT_GAP_MS, own) === null);
+const alone = promptFor([monaco], long, mine, T0 + OWN_PROMPT_GAP_MS, own);
+check("After a month, my line may come alone", alone?.length === 1 && alone[0].kind === "game");
+check("My line keeps the weekly cap too", promptFor([], long, { ...mine, lastShownAt: T0 + OWN_PROMPT_GAP_MS - 1 }, T0 + OWN_PROMPT_GAP_MS, own) === null);
+check("A short drive gets no line", promptFor([], MIN_DRIVE_MS - 1, mine, T0 + OWN_PROMPT_GAP_MS, own) === null);
+check("Not a regular (no line passed): nothing", promptFor([monaco], long, mine, T0 + OWN_PROMPT_GAP_MS, null) === null);
+mine = markThanked(mine, OWN_MAKER);
+check("Its button pressed: my line never comes again", promptFor([], long, mine, T0 + 400 * DAY, own) === null);
+const ownMap = new Map<string, string>();
+const ownStore = { getItem: (k: string) => ownMap.get(k) ?? null, setItem: (k: string, v: string) => void ownMap.set(k, v) };
+writePromptState(ownStore, mine);
+const back = readPromptState(ownStore);
+check("My line's month and the drive days are stored", back.ownShownAt === T0 && back.driveDays.join() === mine.driveDays.join());
+ownMap.set(SUPPORT_PROMPT_KEY, JSON.stringify({ ownShownAt: "x", driveDays: ["2026-12-01", "bad", 3] }));
+const oddOwn = readPromptState(ownStore);
+check("Odd own-line values are dropped", oddOwn.ownShownAt === null && oddOwn.driveDays.join() === "2026-12-01");
 
 console.log(failed ? `\n${failed} support note check(s) failed.` : "\nAll support note checks passed.");
 process.exit(failed ? 1 : 0);

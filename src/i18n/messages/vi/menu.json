@@ -85,7 +85,9 @@
     "carPhysics": "Bạn đã lái chiếc {car}, vật lý của <maker>{carMaker}</maker>.",
     "bothPhysics": "Bạn đã lái tại {circuit} của <maker>{circuitMaker}</maker> trên chiếc {car}, vật lý của <maker>{carMaker}</maker>.",
     "close": "Đóng",
-    "thanks": "Họ tạo ra những nội dung này miễn phí. Nếu bạn thích trải nghiệm vừa rồi, bạn có thể cảm ơn họ trực tiếp."
+    "thanks": "Họ tạo ra những nội dung này miễn phí. Nếu bạn thích trải nghiệm vừa rồi, bạn có thể cảm ơn họ trực tiếp.",
+    "own": "LibreCorsa miễn phí và do một người làm. Nếu bạn chơi thường xuyên, một ly cà phê mỗi tháng giúp máy chủ tiếp tục chạy.",
+    "ownButton": "Ủng hộ LibreCorsa"
   },
   "credits": {
     "intro": "LibreCorsa là game mô phỏng đua xe mã nguồn mở chạy ngay trên trình duyệt. Hãy cầm lái xe công thức, xe GT3, LMDh cùng các xe nguyên mẫu, xe đường phố và xe cổ điển như Chaparral 2D, Porsche 934 hay BMW M1 Procar trên nhiều đường đua và cung đường leo đồi.",

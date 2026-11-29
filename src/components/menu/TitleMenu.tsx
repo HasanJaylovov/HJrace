@@ -230,7 +230,8 @@ const ModderSupport: React.FC = () => {
 
 /**
  * The note after a drive, beside Up next on the main menu: who made the circuit and car just driven, with their
- * donation links. It never takes the cursor (Drive keeps it) and goes with Close, a donation, or the next drive.
+ * donation links, and for regular players now and then my own line under them, which opens the support page
+ * (support-prompt.ts). It never takes the cursor (Drive keeps it) and goes with Close, a donation, or the next drive.
  */
 const SupportNote: React.FC<{ items: PromptItem[]; onClose?: () => void; onThanked?: (maker: string) => void }> = ({
   items,
@@ -240,6 +241,8 @@ const SupportNote: React.FC<{ items: PromptItem[]; onClose?: () => void; onThank
   const tx = useTranslations("menu.supportNote");
   const circuit = items.find((i) => i.kind === "circuit");
   const car = items.find((i) => i.kind === "car");
+  const own = items.find((i) => i.kind === "game");
+  const modders = items.filter((i) => i.kind !== "game");
   // "Circuit de Monaco by Mitja Bonca", "the Suzuki Liana 1.6, physics by alekabul": in the credit's own words
   const values = {
     circuit: circuit?.title ?? "",
@@ -257,18 +260,38 @@ const SupportNote: React.FC<{ items: PromptItem[]; onClose?: () => void; onThank
     : car
       ? tx.rich(role ? (`car${role}` as const) : "car", values)
       : null;
+  const ownLine = own ? <p className="lc-body m-0 text-[15px] leading-snug text-lc-fog">{tx("own")}</p> : null;
+  const ownButton = own ? (
+    <Button
+      href={own.support.url}
+      target="_blank"
+      rel="noopener"
+      size="sm"
+      variant="secondary"
+      icon={<Icon name="support" />}
+      onClick={() => onThanked?.(own.maker)}
+      className="self-start"
+    >
+      {tx("ownButton")}
+    </Button>
+  ) : null;
   return (
     <Sheet role="region" aria-label={tx("region")} className="flex w-full flex-col gap-3">
       <div className="flex items-start justify-between gap-3">
-        <p className="lc-body m-0 text-[15px] leading-snug text-lc-fog">{drove}</p>
+        {drove ? <p className="lc-body m-0 text-[15px] leading-snug text-lc-fog">{drove}</p> : ownLine}
         {onClose ? <IconButton size="sm" variant="ghost" icon={<Icon name="close" />} aria-label={tx("close")} onClick={onClose} className="-mt-1 -me-1 shrink-0" /> : null}
       </div>
-      <p className="lc-hint m-0">{tx("thanks")}</p>
-      <div className="flex flex-wrap gap-2">
-        {items.map((i) => (
-          <SupportButton key={i.key} support={i.support} maker={i.maker} named variant="secondary" onOpen={() => onThanked?.(i.maker)} />
-        ))}
-      </div>
+      {modders.length ? (
+        <>
+          <p className="lc-hint m-0">{tx("thanks")}</p>
+          <div className="flex flex-wrap gap-2">
+            {modders.map((i) => (
+              <SupportButton key={i.key} support={i.support} maker={i.maker} named variant="secondary" onOpen={() => onThanked?.(i.maker)} />
+            ))}
+          </div>
+        </>
+      ) : null}
+      {own && drove ? <div className="flex flex-col gap-2 border-t border-lc-line pt-3">{ownLine}{ownButton}</div> : ownButton}
     </Sheet>
   );
 };

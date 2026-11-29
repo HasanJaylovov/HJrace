@@ -50,6 +50,8 @@ const STYLE: Record<BadgeType, BadgeStyle> = {
   goat: { icon: "goat", tone: { color: "amber" }, variant: "solid" },
   // Iconic white racing helmet pill for the current Middle Gear Lap Board P1 holder
   stig: { icon: "helmet", tone: { color: "chalk" }, variant: "solid" },
+  // The coffee cup of the support page's button
+  supporter: { icon: "support", tone: { color: "amber" }, variant: "outline" },
 };
 
 /** Short tag for compact board rows so every badge is told apart without relying on colour alone (none for the bulb) */
@@ -71,6 +73,7 @@ function shortOf(type: BadgeType): string {
       return t("board.driverBadges.short.og");
     case "bulb":
     case "creator":
+    case "supporter":
       return "";
   }
 }
@@ -625,6 +628,7 @@ const MEANING: Record<Exclude<BadgeType, WeeklyMedalType>, MessageKey> = {
   creator: "board.driverBadges.legend.creator",
   goat: "board.driverBadges.legend.goat",
   stig: "board.driverBadges.legend.stig",
+  supporter: "board.driverBadges.legend.supporter",
 };
 
 function flLegendMeta(context?: BadgeContext): { tone: BadgeToneProp; short: string } {

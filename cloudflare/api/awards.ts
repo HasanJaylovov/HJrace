@@ -27,6 +27,9 @@
  *                              Worker's CREATOR_KEY_HASH, or a name on a player account that such a key is on. Bound to
  *                              the key, not the name, so it follows a rename and never passes to whoever claims the
  *                              name after it lapses. No stored row, never by hand
+ *   supporter                  supports LibreCorsa on Buy Me a Coffee (support.ts): a name held by a driver key a
+ *                              supporter's code linked, or on that key's account; `monthly` while a subscription runs.
+ *                              Bound to the key, like the Creator; no row here, never by hand from the awards routes
  *   goat                       (issue #181) at the top of the Hall of Fame's Most decorated list: the most golds, then
  *                              silvers, then bronzes of the finished weeks, at least one gold. Drivers tied on all
  *                              three share it. Worked out from the podiums on each read (src/lib/net/goat.ts, the rule
@@ -58,13 +61,14 @@ import type {
 } from "../../src/lib/net/awards";
 import { driverNameKey, EVENT_ID_RE } from "./board";
 import { missingAccountsSchema } from "./name-proof";
+import { supporterNames } from "./support";
 import type { D1Database } from "./types";
 
 type Answer = { status: number; body: unknown };
 const fail = (error: string, status = 400): Answer => ({ status, body: { ok: false, error } });
 
 /** The same lists as src/lib/net/awards.ts (imported there as types only, so the Worker carries no client code) */
-export const BADGE_TYPES: readonly BadgeType[] = ["creator", "goat", "stig", "weekly_gold", "weekly_silver", "weekly_bronze", "track_record", "og", "bulb"];
+export const BADGE_TYPES: readonly BadgeType[] = ["creator", "goat", "stig", "weekly_gold", "weekly_silver", "weekly_bronze", "track_record", "og", "bulb", "supporter"];
 export const MANUAL_BADGE_TYPES: readonly ManualBadgeType[] = ["bulb", "og", "track_record"];
 export const MAX_BADGE_NAMES = 64;
 /** Minimum distinct drivers on an open board before its P1 earns a Fastest Lap badge / Hall of Fame record */
@@ -490,7 +494,7 @@ export async function badgesOf(
   if (keys.length === 0) return out;
   const marks = keys.map(() => "?").join(", ");
   const mgPhysics = shippingLapPhysicsVersion(MIDDLE_GEAR_CHALLENGE.vehicle, MIDDLE_GEAR_CHALLENGE.trackId);
-  const [weeks, records, og, manual, creators, stigLeader] = await Promise.all([
+  const [weeks, records, og, manual, creators, stigLeader, supporters] = await Promise.all([
     events ? Promise.resolve(events) : hallOfFameEvents(db, nowMs),
     db
       .prepare(
@@ -510,6 +514,7 @@ export async function badgesOf(
       .prepare("SELECT name_key FROM laps WHERE event = ? AND track_id = ? AND vehicle = ? AND physics = ? ORDER BY lap_time_ms, created_at, id LIMIT 1")
       .bind(MIDDLE_GEAR_CHALLENGE.id, MIDDLE_GEAR_CHALLENGE.trackId, MIDDLE_GEAR_CHALLENGE.vehicle, mgPhysics)
       .first<{ name_key: string }>(),
+    supporterNames(db, keys),
   ]);
 
   const wanted = new Set(keys);
@@ -550,6 +555,12 @@ export async function badgesOf(
   if (stigLeader && wanted.has(stigLeader.name_key)) add(stigLeader.name_key, "stig").count = 1;
   for (const r of og.results) add(r.name_key, "og").count = 1;
   for (const r of creators.results) add(r.name_key, "creator").count = 1;
+  for (const r of supporters) {
+    if (!wanted.has(r.name_key)) continue;
+    const b = add(r.name_key, "supporter");
+    b.count = 1;
+    if (r.monthly === 1) b.monthly = true;
+  }
   for (const r of manual ?? []) {
     if (!wanted.has(r.name_key) || !(MANUAL_BADGE_TYPES as readonly string[]).includes(r.badge_type)) continue;
     const b = add(r.name_key, r.badge_type);

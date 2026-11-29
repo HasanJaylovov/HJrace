@@ -14,6 +14,8 @@
  *   creator                                       the game's maker: a name held by the maker's driver key
  *   goat                                          (issue #181) at the top of the Hall of Fame's Most decorated list,
  *                                                 a tie at the top shared (goat.ts holds the rule)
+ *   supporter                                     supports LibreCorsa on Buy Me a Coffee (a code in the message linked
+ *                                                 the name's driver key); `monthly` while a subscription runs
  *   stig                                          holds P1 on the permanent Middle Gear Lap Board (Suzuki Liana 1.6 at
  *                                                 Dunsfold Aerodrome, current shipping physics); moves when beaten
  *
@@ -31,7 +33,7 @@ import {
   type VehicleClassId,
 } from "@/lib/cars/vehicle-class";
 
-export const BADGE_TYPES = ["creator", "goat", "stig", "weekly_gold", "weekly_silver", "weekly_bronze", "track_record", "og", "bulb"] as const;
+export const BADGE_TYPES = ["creator", "goat", "stig", "weekly_gold", "weekly_silver", "weekly_bronze", "track_record", "og", "bulb", "supporter"] as const;
 export type BadgeType = (typeof BADGE_TYPES)[number];
 export const isBadgeType = (v: unknown): v is BadgeType => (BADGE_TYPES as readonly unknown[]).includes(v);
 
@@ -72,6 +74,8 @@ export interface DriverBadge {
   boards?: RecordBoard[];
   /** What a badge given by hand was given for (the Bulb's idea) */
   note?: string;
+  /** The Supporter's: a monthly or yearly subscription is running */
+  monthly?: boolean;
 }
 
 /** Where a badge pill is being shown, so Fastest Lap badges stay relevant to the car or class in view */
@@ -161,7 +165,7 @@ export interface HallOfFameAnswer {
 }
 
 /** The badge order everywhere, as BADGE_TYPES: the Creator (who the driver is) first, the GOAT, The Stig, then medals, best first */
-const ORDER: Record<BadgeType, number> = { creator: 0, goat: 1, stig: 2, weekly_gold: 3, weekly_silver: 4, weekly_bronze: 5, track_record: 6, og: 7, bulb: 8 };
+const ORDER: Record<BadgeType, number> = { creator: 0, goat: 1, stig: 2, weekly_gold: 3, weekly_silver: 4, weekly_bronze: 5, track_record: 6, og: 7, bulb: 8, supporter: 9 };
 export const sortBadges = (badges: readonly DriverBadge[]): DriverBadge[] => [...badges].sort((a, b) => ORDER[a.type] - ORDER[b.type]);
 
 const BADGE_NAME: Record<BadgeType, string> = {
@@ -174,6 +178,7 @@ const BADGE_NAME: Record<BadgeType, string> = {
   get creator() { return t("game.badges.creator"); },
   get goat() { return t("game.badges.goat"); },
   get stig() { return t("game.badges.stig"); },
+  get supporter() { return t("game.badges.supporter"); },
 };
 
 /** "Weekly Gold", "Idea Contributor" */
@@ -187,6 +192,7 @@ export const physicsName = (physics: string): string => physics.toUpperCase();
  * "Idea Contributor — Wet weather tyres"
  */
 export function badgeLabel(b: DriverBadge): string {
+  if (b.type === "supporter") return b.monthly ? t("game.badges.supporterMonthly") : BADGE_NAME.supporter;
   const name = b.count > 1 ? t("game.badges.times", { badge: BADGE_NAME[b.type], count: String(b.count) }) : BADGE_NAME[b.type];
   return b.type === "bulb" && b.note ? t("game.badges.withNote", { badge: name, note: b.note }) : name;
 }
@@ -256,9 +262,10 @@ export function filterBadgesForContext(badges: readonly DriverBadge[], context?:
 
 /**
  * The badges a name typed into a room may wear. A room never checks a player's name against its claim, so the Creator
- * (which stands for who the driver is) stays off there; the rest only say what a name has done on the boards.
+ * and the Supporter (which stand for who the driver is) stay off there; the rest only say what a name has done on the
+ * boards.
  */
-export const roomNameBadges = (badges: readonly DriverBadge[]): DriverBadge[] => badges.filter((b) => b.type !== "creator");
+export const roomNameBadges = (badges: readonly DriverBadge[]): DriverBadge[] => badges.filter((b) => b.type !== "creator" && b.type !== "supporter");
 
 /** A longer line for a tooltip: what the badge means and where it was won */
 export function badgeDetail(b: DriverBadge): string {
@@ -293,6 +300,8 @@ export function badgeDetail(b: DriverBadge): string {
       return t("game.badges.goatDetail");
     case "stig":
       return t("game.badges.stigDetail");
+    case "supporter":
+      return b.monthly ? t("game.badges.supporterMonthlyDetail") : t("game.badges.supporterDetail");
   }
 }
 
@@ -332,6 +341,7 @@ export function parseBadge(raw: unknown): DriverBadge | null {
   }
   const note = str(raw.note, 200);
   if (note) badge.note = note;
+  if (raw.type === "supporter" && raw.monthly === true) badge.monthly = true;
   return badge;
 }
 

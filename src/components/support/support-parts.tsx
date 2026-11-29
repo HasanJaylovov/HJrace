@@ -1,19 +1,32 @@
 "use client";
 
-import React, { useState } from "react";
-import { Button, type ButtonSize } from "@/components/ui/Button";
+import React, { useEffect, useState } from "react";
+import { Button, type ButtonSize, type ButtonVariant } from "@/components/ui/Button";
+import { Meter } from "@/components/ui/Meter";
 import { Icon, type IconName } from "@/components/ui/icons";
 import { cx } from "@/components/ui/styles";
 import { withBasePath } from "@/lib/base-path";
 import type { SupportLink } from "@/lib/modder-support";
-import { SUPPORT_URL } from "@/lib/site";
+import { getOrCreateDriverKey } from "@/lib/net/driver-key";
+import { SUPPORT_MONTHLY_URL, SUPPORT_URL } from "@/lib/site";
+import { fetchSupporterCode, fetchSupportProgress, shownProgress, SUPPORT_GOAL_USD, type SupporterCode, type SupportProgress } from "@/lib/support-goal";
 import { useStoreBuild } from "@/lib/use-store-build";
 
 /**
  * My own tip link, the page's one main action. Never in the Android app, which leaves payment links out for Google
  * Play's rules (store-mode.ts), as the modders' buttons do.
  */
-export function CoffeeButton({ size = "lg", block, className }: { size?: ButtonSize; block?: boolean; className?: string }) {
+export function CoffeeButton({
+  size = "lg",
+  block,
+  variant = "primary",
+  className,
+}: {
+  size?: ButtonSize;
+  block?: boolean;
+  variant?: ButtonVariant;
+  className?: string;
+}) {
   const store = useStoreBuild();
   if (store) return null;
   return (
@@ -21,7 +34,7 @@ export function CoffeeButton({ size = "lg", block, className }: { size?: ButtonS
       href={SUPPORT_URL}
       target="_blank"
       rel="noopener"
-      variant="primary"
+      variant={variant}
       size={size}
       block={block}
       icon={<Icon name="support" />}
@@ -29,6 +42,111 @@ export function CoffeeButton({ size = "lg", block, className }: { size?: ButtonS
     >
       Buy me a coffee
     </Button>
+  );
+}
+
+/** Monthly support through the membership levels: the page's main action, beside the one-off coffee. Not in the Android app */
+export function MonthlyButton({ size = "lg", className }: { size?: ButtonSize; className?: string }) {
+  const store = useStoreBuild();
+  if (store) return null;
+  return (
+    <Button href={SUPPORT_MONTHLY_URL} target="_blank" rel="noopener" variant="primary" size={size} icon={<Icon name="support" />} className={className}>
+      Support monthly
+    </Button>
+  );
+}
+
+const usd = (dollars: number) => `$${Math.round(dollars).toLocaleString("en-US")}`;
+
+/**
+ * The monthly goal, and once the month passes a tenth of it (support-goal.ts), how far along it is. Plain text when the
+ * total can't be read: the goal stands on its own.
+ */
+export function SupportGoal({ className }: { className?: string }) {
+  const [progress, setProgress] = useState<SupportProgress | null>(null);
+  useEffect(() => {
+    let live = true;
+    void fetchSupportProgress().then((p) => live && setProgress(p));
+    return () => {
+      live = false;
+    };
+  }, []);
+  const share = shownProgress(progress);
+  const monthly = progress?.monthlySupporters ?? 0;
+  return (
+    <div className={cx("flex flex-col gap-3", className)}>
+      <p className="lc-body m-0 text-[17px] leading-relaxed text-lc-fog">
+        My goal is <span className="font-semibold text-lc-chalk">{usd(SUPPORT_GOAL_USD)} a month</span>. That keeps the
+        servers running for everyone and lets me spend more of my time on the game.
+      </p>
+      {share !== null && progress ? (
+        <Meter
+          stacked
+          label="This month"
+          value={share}
+          detail={`${usd(progress.monthCents / 100)} of ${usd(SUPPORT_GOAL_USD)}${monthly > 0 ? ` · ${monthly} monthly ${monthly === 1 ? "supporter" : "supporters"}` : ""}`}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * The code to put in the Buy Me a Coffee message, so the Supporter badge finds this player's names. Asked for on a
+ * press (each code is a row on the server), with the driver key this browser posts laps with, made here if it has none
+ * yet: the badge then shows on the names this browser claims, and on every name of an account it joins.
+ */
+export function SupporterCodeBox({ className }: { className?: string }) {
+  const [state, setState] = useState<"idle" | "loading" | "failed" | SupporterCode>("idle");
+  const [copied, setCopied] = useState(false);
+  const ask = () => {
+    setState("loading");
+    let key: string;
+    try {
+      key = getOrCreateDriverKey();
+    } catch {
+      setState("failed");
+      return;
+    }
+    void fetchSupporterCode(key).then((c) => setState(c ?? "failed"));
+  };
+  const copy = (code: string) => {
+    void navigator.clipboard?.writeText(code).then(
+      () => {
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2000);
+      },
+      () => undefined,
+    );
+  };
+  const done = typeof state === "object" ? state : null;
+  return (
+    <div className={cx("flex flex-col gap-3", className)}>
+      <p className="lc-body m-0 text-[17px] leading-relaxed text-lc-fog">
+        Supporters get a small badge next to their name on the lap boards and driver profiles. Nothing else changes: the
+        cars, circuits and online races are the same for everyone. To get it, put your code in the message when you
+        support, from the browser you drive in.
+      </p>
+      {done ? (
+        <div className="flex flex-wrap items-center gap-3">
+          <code className="rounded-lc-nub bg-lc-well px-3 py-2 font-mono text-[18px] tracking-wider text-lc-chalk">{done.code}</code>
+          <Button size="md" variant="secondary" icon={<Icon name={copied ? "check" : "copy"} />} onClick={() => copy(done.code)}>
+            {copied ? "Copied" : "Copy"}
+          </Button>
+          {done.supporter ? (
+            <span className="lc-hint">{done.monthly ? "Your names have the Monthly Supporter badge. Thank you." : "Your names have the Supporter badge. Thank you."}</span>
+          ) : null}
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center gap-3">
+          <Button size="md" variant="secondary" onClick={ask} disabled={state === "loading"}>
+            {state === "loading" ? "Getting your code" : "Show my code"}
+          </Button>
+          {state === "failed" ? <span className="lc-hint">Couldn’t get a code right now. Try again in a moment.</span> : null}
+        </div>
+      )}
+      <p className="lc-hint m-0">Forgot the code? Write to me with your driver name and I’ll add the badge by hand.</p>
+    </div>
   );
 }
 

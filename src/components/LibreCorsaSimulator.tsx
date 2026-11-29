@@ -21,7 +21,8 @@ import { collectReportFacts } from "@/lib/diagnostics/report-facts";
 import type { ReportFacts } from "@/lib/diagnostics/report-details";
 import { carMaker, circuitMaker } from "@/lib/modders";
 import { isStoreBuild } from "@/lib/store-mode";
-import { markShown, markThanked, promptFor, readPromptState, writePromptState, type PromptItem } from "@/lib/support-prompt";
+import { isRegular, markShown, markThanked, OWN_KEY, OWN_MAKER, promptFor, readPromptState, recordDriveDay, writePromptState, type PromptItem } from "@/lib/support-prompt";
+import { withBasePath } from "@/lib/base-path";
 import {
   getMultiplayerManager,
   isVehicleAllowed,
@@ -118,7 +119,7 @@ import { SeatPanel } from "@/components/hud/SeatPanel";
 import { TripleScreenPrompt } from "@/components/hud/TripleScreenPrompt";
 import { centreFrame, setUiFrame, UI_FRAME_ID, type UiFrame } from "@/lib/display/ui-frame";
 import { physicalVerticalFovDeg, screenRig, tripleFits } from "@/lib/display/screen-layout";
-import { accountActions, useAccountState } from "@/lib/account/account-store";
+import { accountActions, getAccountState, useAccountState } from "@/lib/account/account-store";
 
 const DEFAULT_ASSIST_PRESET: AssistPreset = DEFAULT_PLAYER_SETTINGS.assistPreset;
 /** A lap record's car: records are per vehicle model, named after its first car */
@@ -2390,10 +2391,18 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     } catch {
       store = null;
     }
-    const state = readPromptState(store);
     const now = Date.now();
-    const note = promptFor(items, driveTime.current.ms, state, now);
-    if (!note) return;
+    const read = readPromptState(store);
+    const state = recordDriveDay(read, driveTime.current.ms, now);
+    // My own line, under the modders', for regular players (support-prompt.ts): it opens the support page
+    const own: PromptItem | null = isRegular(state, getAccountState().account !== null)
+      ? { key: OWN_KEY, kind: "game", title: OWN_MAKER, maker: OWN_MAKER, role: "Game", support: { url: withBasePath("/support"), via: OWN_MAKER } }
+      : null;
+    const note = promptFor(items, driveTime.current.ms, state, now, own);
+    if (!note) {
+      if (state !== read) writePromptState(store, state);
+      return;
+    }
     writePromptState(store, markShown(state, note, now));
     setSupportNote(note);
     // Read when the phase changes, with the circuit and car of that moment

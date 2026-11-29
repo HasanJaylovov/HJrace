@@ -10,6 +10,8 @@ export const REPO_URL = "https://github.com/librecorsa/librecorsa";
 export const TAKEDOWN_URL = `${REPO_URL}/issues/new?template=takedown-request.yml`;
 /** Voluntary tips (same as .github/FUNDING.yml); never unlocks anything, the assets are non-commercial */
 export const SUPPORT_URL = "https://buymeacoffee.com/alpyalayg";
+/** Monthly support: the membership levels on the same page */
+export const SUPPORT_MONTHLY_URL = "https://buymeacoffee.com/alpyalayg/membership";
 /** Where to write to me: the press page, privacy requests and mods sent in from the home page's About section */
 export const CONTACT_EMAIL = "contact@alpyalay.org";
 /** Porting guides, app IDs and how the physics work (docs-site/, built from docs/) */

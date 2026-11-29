@@ -24,6 +24,8 @@ const NAMEPLATE_BADGE_SHORT: Record<BadgeType, string> = {
   stig: "S.T.I.G.",
   // Never shown: a room's names are unchecked, so the cache below drops the Creator (awards.ts roomNameBadges)
   creator: "DEV",
+  // Never shown either, for the same reason
+  supporter: "SUP",
 };
 
 function sameBadgeContext(a: BadgeContext, b: BadgeContext): boolean {
