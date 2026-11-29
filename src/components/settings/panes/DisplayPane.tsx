@@ -36,6 +36,7 @@ import {
   sharpLow,
   sharpen,
   speedUnit,
+  upscale,
   temperatureUnit,
   uiScale,
   screensMode,
@@ -87,8 +88,14 @@ export function GraphicsTab() {
   // VR runs on WebGL only: on Ultra (the WebGPU renderer) it is not offered, rather than rebuilding the session on
   // WebGL first (the headset's request needs the click itself, which a rebuild of a few seconds would outlast)
   const vrOff = !env.vrSupported ? tx("vrOff") : env.vrNeedsWebGL ? tx("vrUltra") : null;
+  // Ultra's upscaling is Ultra's own (WebGPU's temporal resolve): the row shows only while Ultra is chosen
+  const ultraChosen = env.settings.graphics.quality === "ultra" && env.ultraAvailable;
   return (
-    <SettingsCard title={tx("title")} rows={[quality, sharpLow, renderScale, sharpen, frameRate, autoQuality, autoQualityMinScale, driverBody]} first>
+    <SettingsCard
+      title={tx("title")}
+      rows={[quality, ...(ultraChosen ? [upscale] : []), sharpLow, renderScale, sharpen, frameRate, autoQuality, autoQualityMinScale, driverBody]}
+      first
+    >
       <SettingRow
         label={tx("vr")}
         disabled={vrOff !== null}

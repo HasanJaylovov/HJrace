@@ -368,6 +368,16 @@
       "hintAuto": "Affiche Basse en résolution Moyenne ; la qualité auto peut la désactiver",
       "off": "Nécessite la qualité Basse"
     },
+    "upscale": {
+      "label": "Mise à l'échelle",
+      "hint": "Calcule moins de pixels et reconstruit les détails sur plusieurs images",
+      "options": {
+        "native": "Native",
+        "quality": "Qualité",
+        "balanced": "Équilibré",
+        "performance": "Performance"
+      }
+    },
     "renderScale": {
       "label": "Résolution de rendu"
     },

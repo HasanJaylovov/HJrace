@@ -2399,6 +2399,8 @@ export class DriveSession {
       // The player's Lowest resolution: the resolution rungs stop there (the effects rungs still run)
       minScale: g.autoQualityMinScale,
       order: rungOrder,
+      // Ultra's upscaling: WebGPU's temporal resolve upscales (WebGL has no Ultra)
+      ...(webgpuKit !== null ? { upscale: g.upscale } : {}),
     });
     const autoQualityText = (g: PlayerSettings["graphics"]) =>
       g.autoQuality ? `auto quality on (lowest ${Math.round(g.autoQualityMinScale * 100)}%)` : "auto quality off";
@@ -2433,6 +2435,7 @@ export class DriveSession {
         `render ${Math.round(g.renderScale * 100)}%`,
         touchGraphics ? "phone profile" : "desktop profile",
         ...(g.quality === "low" && g.sharpLow ? ["Sharp Low"] : []),
+        ...(g.quality === "ultra" && webgpuKit !== null ? [`upscaling ${planNow?.upscale ?? g.upscale}`] : []),
         `sharpen ${g.sharpen ? "on" : "off"}`,
         autoQualityText(g),
         g.fpsCap ? `${g.fpsCap} fps cap` : "no fps cap",
@@ -2575,6 +2578,7 @@ export class DriveSession {
       if (
         g.quality !== pg.quality ||
         g.renderScale !== pg.renderScale ||
+        g.upscale !== pg.upscale ||
         g.autoQuality !== pg.autoQuality ||
         g.sharpLow !== pg.sharpLow ||
         g.autoQualityMinScale !== pg.autoQualityMinScale

@@ -368,6 +368,16 @@
       "hintAuto": "Rendert Niedrig in Auflösung „Mittel“; die automatische Qualität kann dies abschalten",
       "off": "Qualität muss auf Niedrig stehen"
     },
+    "upscale": {
+      "label": "Upscaling",
+      "hint": "Zeichnet weniger Pixel und baut die Details über mehrere Frames auf",
+      "options": {
+        "native": "Nativ",
+        "quality": "Qualität",
+        "balanced": "Ausgewogen",
+        "performance": "Leistung"
+      }
+    },
     "renderScale": {
       "label": "Renderauflösung"
     },

@@ -368,6 +368,16 @@
       "hintAuto": "Düşük ayarı Orta çözünürlükte çizer; otomatik kalite kapatabilir",
       "off": "Kalite ayarı Düşük olmalı"
     },
+    "upscale": {
+      "label": "Ölçekleme",
+      "hint": "Daha az piksel çizer ve ayrıntıyı birkaç karede yeniden kurar",
+      "options": {
+        "native": "Doğal",
+        "quality": "Kalite",
+        "balanced": "Dengeli",
+        "performance": "Performans"
+      }
+    },
     "renderScale": {
       "label": "Render çözünürlüğü"
     },

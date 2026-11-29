@@ -4,7 +4,7 @@ import { MOUSE_PEDAL_DEADZONE_MAX, MOUSE_PEDAL_TRAVEL_MAX, MOUSE_PEDAL_TRAVEL_MI
 import { isTouchDevice, requestTiltPermission } from "@/lib/input/touch-input";
 import { mobileClassGpu } from "@/lib/vr/headset";
 import { CAMERA_MODES, DEFAULT_DRIVING_CAMERA, DRIVING_CAMERA_MODES } from "@/lib/render/camera-modes";
-import { RENDER_SCALE_FLOOR, sharpLowStepAllowed } from "@/lib/render/adaptive-quality";
+import { RENDER_SCALE_FLOOR, UPSCALE_MODES, sharpLowStepAllowed } from "@/lib/render/adaptive-quality";
 import {
   AUTO_QUALITY_MIN_SCALES,
   COCKPIT_FOV_MAX_DEG,
@@ -744,6 +744,18 @@ export const renderScale = choice("select", {
   read: (env) => (Math.round(env.settings.graphics.renderScale * 20) / 20).toFixed(2),
   write: (env, id) => env.update((s) => ({ ...s, graphics: { ...s.graphics, renderScale: Number(id) } })),
   initial: () => DEFAULT_PLAYER_SETTINGS.graphics.renderScale.toFixed(2),
+});
+
+/**
+ * Ultra's upscaling (adaptive-quality.ts UpscaleMode): the scene drawn below the screen's resolution and rebuilt to it
+ * over several frames by Ultra's temporal resolve. Shown only while Ultra is chosen (GraphicsTab)
+ */
+export const upscale = choice("segmented", {
+  id: "upscale",
+  get label() { return rt("upscale.label"); },
+  hint: () => rt("upscale.hint"),
+  options: () => UPSCALE_MODES.map((id) => ({ id, label: rt(`upscale.options.${id}`) })),
+  ...graphics("upscale"),
 });
 
 export const sharpen = toggle({

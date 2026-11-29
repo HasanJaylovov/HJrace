@@ -368,6 +368,16 @@
       "hintAuto": "Merender Rendah pada resolusi Sedang; kualitas otomatis dapat mematikannya",
       "off": "Memerlukan Kualitas diatur ke Rendah"
     },
+    "upscale": {
+      "label": "Upscaling",
+      "hint": "Menggambar lebih sedikit piksel dan membangun ulang detail dari beberapa frame",
+      "options": {
+        "native": "Asli",
+        "quality": "Kualitas",
+        "balanced": "Seimbang",
+        "performance": "Performa"
+      }
+    },
     "renderScale": {
       "label": "Resolusi render"
     },

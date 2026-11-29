@@ -368,6 +368,16 @@
       "hintAuto": "Vẽ mức Thấp ở độ phân giải Trung bình; Chất lượng tự động có thể tắt mục này",
       "off": "Cần đặt Chất lượng ở mức Thấp"
     },
+    "upscale": {
+      "label": "Nâng độ phân giải",
+      "hint": "Vẽ ít điểm ảnh hơn và dựng lại chi tiết qua nhiều khung hình",
+      "options": {
+        "native": "Gốc",
+        "quality": "Chất lượng",
+        "balanced": "Cân bằng",
+        "performance": "Hiệu năng"
+      }
+    },
     "renderScale": {
       "label": "Độ phân giải kết xuất"
     },

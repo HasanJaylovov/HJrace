@@ -368,6 +368,16 @@
       "hintAuto": "以「中」解析度繪製「低」畫質；自動畫質可能會關閉此項",
       "off": "需要將「畫質」設為「低」"
     },
+    "upscale": {
+      "label": "超解析度",
+      "hint": "以較少像素繪製，再透過多個影格重建細節",
+      "options": {
+        "native": "原生",
+        "quality": "品質",
+        "balanced": "平衡",
+        "performance": "效能"
+      }
+    },
     "renderScale": {
       "label": "渲染解析度"
     },
