@@ -5,7 +5,7 @@
  *
  *   npx tsx scripts/verify/verify-attachment-guard.ts
  */
-import { findRiskyLinks, guardVerdict, noticeFor, redactLinks, runGuard } from "../../.github/scripts/attachment_guard.mjs";
+import { NOTICE_MARKER, findRiskyLinks, guardVerdict, noticeFor, redactLinks, runGuard } from "../../.github/scripts/attachment_guard.mjs";
 
 let failed = 0;
 function check(name: string, ok: boolean, detail = ""): void {
@@ -70,13 +70,26 @@ check("Redaction keeps the text and link labels", redacted.includes("Crash log a
 
 const notice = noticeFor({ links: spam.links, login: "2branchsam9", where: "comment" });
 check("Notice names the file and does not ping the account", notice.includes("`inteluhdlag.zip`") && notice.includes("`2branchsam9`") && !notice.includes("@2branchsam9"));
+const crafted = findRiskyLinks("https://evil.example/dl/%0A%0A%5Bofficial%20fix%5D%28https%3A%2F%2Fevil.example%29%20%40KhazP%0A%0Ax.exe");
+const craftedNotice = noticeFor({ links: crafted, login: "spam", where: "comment" });
+const craftedLine = craftedNotice.split("\n").find((l) => l.startsWith("A comment")) ?? "";
+check(
+  "Crafted file name can't break out of the notice (no newline, link or mention)",
+  crafted.length === 1 && !craftedLine.includes("](") && !craftedLine.includes("@") && craftedNotice.split("\n").length === noticeFor({ links: spam.links, where: "comment" }).split("\n").length,
+  JSON.stringify(craftedLine),
+);
+check("Notice carries the dedupe marker", notice.startsWith(NOTICE_MARKER));
 check("Notice has no em dashes", !notice.includes("—") && !noticeFor({ links: spam.links, where: "issue" }).includes("—"));
 
 // --- Event handling against a fake GitHub client ---
 type Call = [string, Record<string, unknown>];
-function fakeClient(opts: { deleteStatus?: number } = {}) {
+function fakeClient(opts: { deleteStatus?: number; existing?: { body: string; user: { type: string } }[] } = {}) {
   const calls: Call[] = [];
   const github = {
+    paginate: async (fn: (a: Record<string, unknown>) => Promise<unknown>, a: Record<string, unknown>) => {
+      await fn(a);
+      return opts.existing ?? [];
+    },
     rest: {
       issues: {
         deleteComment: async (a: Record<string, unknown>) => {
@@ -85,6 +98,7 @@ function fakeClient(opts: { deleteStatus?: number } = {}) {
         },
         createComment: async (a: Record<string, unknown>) => void calls.push(["createComment", a]),
         update: async (a: Record<string, unknown>) => void calls.push(["update", a]),
+        listComments: async (a: Record<string, unknown>) => void calls.push(["listComments", a]),
       },
     },
     graphql: async (query: string, vars: Record<string, unknown>) => {
@@ -106,14 +120,24 @@ async function eventChecks(): Promise<void> {
     await runGuard({ github, core, context: { eventName: "issue_comment", repo, payload: { action: "created", comment: spamComment, issue: { number: 278 } } } });
     check(
       "issue_comment: deletes the comment, then posts a notice on the issue",
-      calls.length === 2 && calls[0][0] === "deleteComment" && calls[0][1].comment_id === 42 && calls[1][0] === "createComment" && calls[1][1].issue_number === 278,
+      calls.map((c) => c[0]).join() === "deleteComment,listComments,createComment" && calls[0][1].comment_id === 42 && calls[2][1].issue_number === 278,
       JSON.stringify(calls.map((c) => c[0])),
     );
   }
   {
     const { github, core, calls } = fakeClient({ deleteStatus: 404 });
     await runGuard({ github, core, context: { eventName: "issue_comment", repo, payload: { action: "created", comment: spamComment, issue: { number: 278 } } } });
-    check("issue_comment already deleted by hand: notice still posted", calls.map((c) => c[0]).join() === "deleteComment,createComment");
+    check("issue_comment already deleted by hand: notice still posted", calls.map((c) => c[0]).join() === "deleteComment,listComments,createComment");
+  }
+  {
+    const { github, core, calls } = fakeClient({ existing: [{ body: `${NOTICE_MARKER}\nA comment was removed`, user: { type: "Bot" } }] });
+    await runGuard({ github, core, context: { eventName: "issue_comment", repo, payload: { action: "created", comment: spamComment, issue: { number: 278 } } } });
+    check("Second spam comment the same day: deleted, no second notice", calls.map((c) => c[0]).join() === "deleteComment,listComments", JSON.stringify(calls.map((c) => c[0])));
+  }
+  {
+    const { github, core, calls } = fakeClient({ existing: [{ body: `${NOTICE_MARKER} quoted by a person`, user: { type: "User" } }] });
+    await runGuard({ github, core, context: { eventName: "issue_comment", repo, payload: { action: "created", comment: spamComment, issue: { number: 278 } } } });
+    check("A person quoting the marker doesn't suppress the notice", calls.map((c) => c[0]).join() === "deleteComment,listComments,createComment");
   }
   {
     const { github, core, calls } = fakeClient({ deleteStatus: 403 });
@@ -143,7 +167,7 @@ async function eventChecks(): Promise<void> {
     });
     check(
       "issues: body redacted in place, then a notice",
-      calls.map((c) => c[0]).join() === "update,createComment" && !String(calls[0][1].body).includes("x.exe") && calls[0][1].issue_number === 300,
+      calls.map((c) => c[0]).join() === "update,listComments,createComment" && !String(calls[0][1].body).includes("x.exe") && calls[0][1].issue_number === 300,
     );
   }
   {

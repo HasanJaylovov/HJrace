@@ -120,7 +120,14 @@ export function redactLinks(body, links) {
   return out;
 }
 
-const codeName = (name) => `\`${String(name).replace(/`/g, "'").slice(0, 80)}\``;
+// The file name comes from a URL the poster wrote, so only plain characters reach the notice: a decoded newline or
+// bracket could otherwise end the code span and post a live link or mention under the bot's name
+const plainName = (name) => String(name).replace(/[^\w .+-]/g, "_").replace(/\s+/g, " ").trim().slice(0, 80) || "file";
+const codeName = (name) => `\`${plainName(name)}\``;
+
+/** Marks the bot's notice so a burst of spam on one thread gets one notice, not one per comment. */
+export const NOTICE_MARKER = "<!-- attachment-guard -->";
+const NOTICE_REPEAT_MS = 24 * 60 * 60 * 1000;
 
 /**
  * @param {{ links: ReturnType<typeof findRiskyLinks>, login?: string, where: "comment" | "issue" | "discussion" }} input
@@ -133,6 +140,7 @@ export function noticeFor({ links, login, where }) {
       ? `A comment${who} was removed automatically because it linked a downloadable file: ${names}.`
       : `A link to a downloadable file (${names}) was taken out of this ${where} automatically.`;
   return [
+    NOTICE_MARKER,
     what,
     "",
     "If you got that file in an email notification, don't open it. LibreCorsa runs in the browser and never needs you to download a tool or patch from a comment.",
@@ -142,6 +150,13 @@ export function noticeFor({ links, login, where }) {
 }
 
 // REST errors carry a status; a GraphQL error for a deleted node says it could not resolve it
+/** True when the bot already posted a notice on this issue in the last day. */
+async function noticedRecently(github, { owner, repo, issue_number, now }) {
+  const since = new Date(now - NOTICE_REPEAT_MS).toISOString();
+  const recent = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number, since, per_page: 100 });
+  return recent.some((c) => c.user?.type === "Bot" && String(c.body ?? "").includes(NOTICE_MARKER));
+}
+
 const isNotFound = (err) =>
   err?.status !== undefined ? err.status === 404 : /could not resolve to a node/i.test(String(err?.message ?? ""));
 
@@ -149,7 +164,7 @@ const isNotFound = (err) =>
  * Entry point for actions/github-script.
  * @param {{ github: any, context: any, core: any }} args
  */
-export async function runGuard({ github, context, core }) {
+export async function runGuard({ github, context, core, now = Date.now() }) {
   const { eventName, payload } = context;
   const { owner, repo } = context.repo;
 
@@ -189,10 +204,12 @@ export async function runGuard({ github, context, core }) {
       if (!isNotFound(err)) throw err;
       core.info(`Comment ${item.id} was already gone`);
     }
-    await github.rest.issues.createComment({ owner, repo, issue_number, body: notice });
+    if (await noticedRecently(github, { owner, repo, issue_number, now })) core.info("Notice already posted today");
+    else await github.rest.issues.createComment({ owner, repo, issue_number, body: notice });
   } else if (target.kind === "issue") {
     await github.rest.issues.update({ owner, repo, issue_number: item.number, body: redactLinks(item.body, verdict.links) });
-    await github.rest.issues.createComment({ owner, repo, issue_number: item.number, body: notice });
+    if (await noticedRecently(github, { owner, repo, issue_number: item.number, now })) core.info("Notice already posted today");
+    else await github.rest.issues.createComment({ owner, repo, issue_number: item.number, body: notice });
   } else if (target.kind === "discussion_comment") {
     try {
       await github.graphql(`mutation($id: ID!) { deleteDiscussionComment(input: { id: $id }) { clientMutationId } }`, { id: item.node_id });
