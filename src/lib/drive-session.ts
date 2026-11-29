@@ -1967,13 +1967,23 @@ export class DriveSession {
     let floodLights: FloodLights | null = null;
     const lampSpec = track.nightLighting ? null : circuitNightSpec(trackId);
     /**
+     * WebGPU (Ultra): the night's material patches (the circuit lamps' map, the lamps' light on the cars, the other
+     * cars' beams) go on at load on every session, day ones included. Put on later, the first rain or dusk patched
+     * ~800 materials mid-session and rebuilt their pipelines (~45 on Monaco; on Windows each a WGSL -> HLSL -> DXC
+     * compile); now it builds nothing. Their shaders skip the lamps' work while it is day (uniform-gated in
+     * webgpu/world-patches.ts and webgpu/car-light.ts). WebGL keeps waiting for a session that can get dark: there the
+     * floodlights are real lights, a cost on every lit pixel all day
+     */
+    const nightPatchesAtLoad = webgpuKit !== null;
+    const nightPossible = () => nightPatchesAtLoad || canSessionGetDark(getTrackEnv().weather.conditions);
+    /**
      * Sets the night lighting up once the circuit's model is in. A circuit with lamps of its own waits until its
-     * session can get dark: the lighting costs a map, a texture read on every circuit material and a shader compile
-     * of each, all wasted on a day that stays day
+     * session can get dark (but on WebGPU, nightPatchesAtLoad): the lighting costs a map, a texture read on every
+     * circuit material and a shader compile of each, all wasted on a day that stays day
      */
     const ensureVenueNight = (root: THREE.Object3D) => {
       if (venueNight || disposed) return;
-      if (!track.nightLighting && !(lampSpec && canSessionGetDark(getTrackEnv().weather.conditions))) return;
+      if (!track.nightLighting && !(lampSpec && nightPossible())) return;
       const modelLamps = lampSpec ? applyCircuitNightLights(root, track, lampSpec) : [];
       const mode = lampSpec?.mode ?? "floodlit";
       // WebGL Medium / High: the nearest lamps as real lights on the cars (the count is fixed for the session)
@@ -2008,7 +2018,7 @@ export class DriveSession {
     /** The lamps a wet road could mirror this frame (wet-road-lamps.ts), reused frame to frame */
     const wetLampScratch: WetLamp[] = [];
     const ensureOpponentBeams = (root: THREE.Object3D) => {
-      if (opponentBeams || disposed || !canSessionGetDark(getTrackEnv().weather.conditions)) return;
+      if (opponentBeams || disposed || !nightPossible()) return;
       opponentBeams = createOpponentBeams(root, MAX_BEAMS[settings.graphics.quality]);
     };
     // The grandstand crowd, the marshals and the camera flashes at night (crowds.ts): one draw in the main view
@@ -4022,8 +4032,13 @@ export class DriveSession {
       // three's compile skips hidden meshes: the pools are shown once they hold the parked opponents' extras
       scene.updateMatrixWorld();
       visualFx.syncFxPool(camera);
-      // The cars compile here with the grid's patch already on (patchCarsForProbes)
+      // The cars compile here with the grid's patch already on (patchCarsForProbes), and the lamps' light where the
+      // circuit lights them (a car switched to was otherwise patched by the next frame's walk, after this compile)
       patchCarsForProbes("warm-up");
+      if (venueNight?.mode === "lamps" || floodLights) {
+        prepareCarForLamps(carRig.root);
+        visualFx.forEachRigRoot(prepareCarForLamps);
+      }
       if (prepared) {
         // Ultra's wet reflections and rain splashes join the chain now, so the scene's pipelines are built for the
         // scene pass they will draw into (its outputs are part of each pipeline's key)
@@ -6589,6 +6604,7 @@ export class DriveSession {
       // disposed when its device was lost; WebGL's context goes with the session, as always
       if (prepared) prepared.release();
       else renderer.dispose();
+      sessionPerf?.dispose();
       window.clearInterval(nameplateBadgeTimer);
       nameplateBadges.dispose();
       host.nameplatesRef?.current?.hideAll();

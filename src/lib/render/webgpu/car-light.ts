@@ -1,5 +1,5 @@
 import * as THREE from "three/webgpu";
-import { attribute, clamp, dot, float, length, max, normalWorld, positionWorld, pow, reference, smoothstep, uniform, uniformArray } from "three/tsl";
+import { If, attribute, clamp, dot, float, length, max, normalWorld, positionWorld, pow, reference, smoothstep, uniform, uniformArray, vec3 } from "three/tsl";
 import { isPooled, poolVaryings } from "./car-surface";
 import { registerNodePatch } from "../node-patches";
 import { hookStep, wrapModel, type LightingModelLike } from "./material-hooks";
@@ -54,6 +54,8 @@ interface BeamUniforms {
   uLcBeamDir: { value: THREE.Vector4[] };
   uLcBeamColor: { value: THREE.Color };
   uLcBeamCone: { value: THREE.Vector2 };
+  /** Slots with a beam this frame (0: the loop is skipped) */
+  uLcBeamCount: { value: number };
 }
 
 const holderIds = new WeakMap<object, number>();
@@ -70,21 +72,27 @@ registerNodePatch("opponent-beams", (material, ...args) => {
     const n = normalWorld as unknown as V3;
     const world = positionWorld as unknown as V3;
     // (unrolled: a slot with no beam, intensity 0, adds nothing)
-    let sum: F | null = null;
-    for (let i = 0; i < count; i++) {
-      const p = pos.element(i);
-      const d = dir.element(i);
-      const l = p.xyz.sub(world);
-      const dist = length(l);
-      const ldir = l.div(max(dist, 1e-3));
-      const spot = smoothstep(cone.x, cone.y, dot(ldir.negate(), d.xyz));
-      const ndl = max(dot(n, ldir), 0.0);
-      const r = dist.div(d.w);
-      const win = clamp(float(1.0).sub(r.mul(r).mul(r).mul(r)), 0.0, 1.0);
-      const term = max(p.w, 0.0).mul(spot).mul(ndl).mul(win).mul(win).div(pow(max(dist, 0.1), 0.8)) as unknown as F;
-      sum = sum ? (sum.add(term) as unknown as F) : term;
-    }
-    return color.mul(sum ?? 0.0) as unknown as V3;
+    // Skipped while no car shines (all day: Ultra sets the beams up on every session, so the first dusk or rain
+    // builds nothing)
+    const lit = vec3(0.0).toVar();
+    If((reference("value", "float", u.uLcBeamCount) as unknown as F).greaterThan(0.0), () => {
+      let sum: F | null = null;
+      for (let i = 0; i < count; i++) {
+        const p = pos.element(i);
+        const d = dir.element(i);
+        const l = p.xyz.sub(world);
+        const dist = length(l);
+        const ldir = l.div(max(dist, 1e-3));
+        const spot = smoothstep(cone.x, cone.y, dot(ldir.negate(), d.xyz));
+        const ndl = max(dot(n, ldir), 0.0);
+        const r = dist.div(d.w);
+        const win = clamp(float(1.0).sub(r.mul(r).mul(r).mul(r)), 0.0, 1.0);
+        const term = max(p.w, 0.0).mul(spot).mul(ndl).mul(win).mul(win).div(pow(max(dist, 0.1), 0.8)) as unknown as F;
+        sum = sum ? (sum.add(term) as unknown as F) : term;
+      }
+      lit.assign(color.mul(sum ?? 0.0));
+    });
+    return lit as unknown as V3;
   });
   let id = holderIds.get(u);
   if (id === undefined) holderIds.set(u, (id = nextHolder++));

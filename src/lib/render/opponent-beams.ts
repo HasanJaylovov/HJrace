@@ -93,6 +93,8 @@ interface BeamUniformHolder {
     uLcBeamDir: { value: THREE.Vector4[] };
     uLcBeamColor: { value: THREE.Color };
     uLcBeamCone: { value: THREE.Vector2 };
+    /** Slots with a beam this frame (WebGPU skips the loop at 0) */
+    uLcBeamCount: { value: number };
   };
 }
 
@@ -134,6 +136,7 @@ export function createOpponentBeams(root: THREE.Object3D, maxBeams: number, colo
             uLcBeamDir: { value: dir },
             uLcBeamColor: { value: new THREE.Color(color) },
             uLcBeamCone: { value: new THREE.Vector2(Math.cos(CONE_OUTER_RAD), Math.cos(CONE_OUTER_RAD * (1 - CONE_PENUMBRA))) },
+            uLcBeamCount: { value: 0 },
           },
         };
         frag = fragmentPatches(n);
@@ -166,6 +169,7 @@ export function createOpponentBeams(root: THREE.Object3D, maxBeams: number, colo
       order.sort((a, b) => dist[a] - dist[b]);
       for (const h of holders) {
         const activeLimit = Math.min(n, h.n);
+        let lit = 0;
         for (let k = 0; k < h.n; k++) {
           const b = k < activeLimit && k < order.length ? beams[order[k]] : null;
           if (!b) {
@@ -174,11 +178,16 @@ export function createOpponentBeams(root: THREE.Object3D, maxBeams: number, colo
           }
           h.pos[k].set(b.pos.x, b.pos.y, b.pos.z, b.intensity);
           h.dir[k].set(b.dir.x, b.dir.y, b.dir.z, Math.max(1, b.range));
+          if (b.intensity > 0) lit++;
         }
+        h.uniforms.uLcBeamCount.value = lit;
       }
     },
     dispose() {
-      for (const h of holders) for (const p of h.pos) p.w = 0;
+      for (const h of holders) {
+        for (const p of h.pos) p.w = 0;
+        h.uniforms.uLcBeamCount.value = 0;
+      }
     },
   };
 }
