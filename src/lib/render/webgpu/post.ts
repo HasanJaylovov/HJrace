@@ -8,10 +8,12 @@ import {
   exp2,
   abs,
   cross,
+  diffuseColor,
   dFdx,
   dFdy,
   fract,
   floor,
+  getNormalFromDepth,
   getViewPosition,
   isBackgroundDepth,
   projectionDepth,
@@ -61,6 +63,7 @@ import { lensDirt } from "three/examples/jsm/tsl/display/lensDirt.js";
 import { ssr, type default as SSRNode } from "three/examples/jsm/tsl/display/SSRNode.js";
 import { dof, type default as DepthOfFieldNode } from "three/examples/jsm/tsl/display/DepthOfFieldNode.js";
 import { ao as gtao, type default as GTAONode } from "three/examples/jsm/tsl/display/GTAONode.js";
+import SSGINode from "three/examples/jsm/tsl/display/SSGINode.js";
 import { AO, aoDebug } from "../lighting-look";
 import type { EffectComposer, Pass } from "postprocessing";
 // Types only: the values come in through `opts.look`, so this chunk shares no module with the WebGL bundle at run time
@@ -217,6 +220,8 @@ interface Chain {
   dof: DepthOfFieldNode | null;
   /** The ambient occlusion (three's GTAO at half resolution), while this chain draws it */
   ao: GTAONode | null;
+  /** Ultra's bounce light, while this chain traces it */
+  gi: SSGINode | null;
   /** Ultra's switchable stages in this chain's graph (StageKey), and the key of its structure when it was built */
   has: Set<StageKey>;
   key: string;
@@ -232,7 +237,7 @@ interface Chain {
  * road builds nothing. The chain is still rebuilt when it gains a stage, and for what changes the scene pass (the
  * quality, the TRAA, the occlusion, three screens).
  */
-type StageKey = "oit" | "ssr" | "hits" | "air" | "vol" | "rays" | "flash" | "dof" | "blur" | "fringe" | "lens" | "exposure";
+type StageKey = "oit" | "ssr" | "gi" | "hits" | "air" | "vol" | "rays" | "flash" | "dof" | "blur" | "fringe" | "lens" | "exposure";
 
 /** Ultra's extras the post chain draws (adaptive-quality.ts RenderPlan `traa`, `exposure`, `lens`) */
 export interface UltraPost {
@@ -259,6 +264,10 @@ export interface UltraPost {
   dither?: boolean;
   /** Ultra's own look (ULTRA_GRADE) */
   grade?: boolean;
+  /** Screen-space bounce light (SSGI) */
+  ssgi?: boolean;
+  /** Deeper occlusion (ULTRA_AO) */
+  occlusion?: boolean;
   /** The lamps' and headlights' beams in the air (atmosphere.ts VOLUMETRIC), once a light is lit */
   volumetric?: boolean;
   /** The low sun's rays (atmosphere.ts SUNRAYS), once the sun is low in view */
@@ -359,6 +368,28 @@ const FOG = { skyM: 1500, g: 0.6, sunScale: 2.2, patchM: 90, patchAmount: 0.45 }
  */
 const CONTACT = { steps: 6, reachM: 0.6, thicknessM: 0.3, strength: 0.45, farM: 40 } as const;
 
+/**
+ * Ultra's bounce light (three's SSGINode, a screen-space visibility-bitmask GI): light from what is on screen (sunlit
+ * tarmac, kerbs, walls, grass) reaches the surfaces it faces, tinted by them, onto the cars' flanks and floors and the
+ * undersides of bridges and roofs. Traced at `scale` of the scene's resolution in `slices` x `steps` x 2 taps within
+ * `radiusM` (in metres, so it looks the same at every resolution and upscaling), each surface `thicknessM` deep;
+ * three's temporal rotations give the TAA resolve a different pattern each frame, and a depth-aware box `blurTexels`
+ * each side settles it before the resolve (whose history carries little at racing speed). The light it finds is
+ * capped at `maxLum` (a lamp or a brake light would throw a flood), scaled by `intensity` and by the receiving
+ * surface's own colour (the scene pass's albedo output), faded out between `fadeM`, and in from `nearM` (the cockpit
+ * and the car's own nose, under a metre or two, span so much of the screen that its taps fall far apart: the light
+ * came out in blotches there). `?ssgi=<intensity>,<radiusM>` overrides those two for tuning
+ */
+const SSGI = { scale: 0.5, slices: 2, steps: 8, radiusM: 4, thicknessM: 0.8, intensity: 2.5, maxLum: 6, fadeM: [60, 140], nearM: [1.2, 3], blurTexels: 2 } as const;
+/**
+ * Ultra's deeper occlusion (the `occlusion` rung) over WebGPU's GTAO (lighting-look.ts AO): a wider search and a
+ * stronger power, so the creases under the cars, the barriers' feet and the grandstands' steps read darker than on
+ * High. Uniforms: the rung builds nothing. `?ultraao=<radiusM>,<power>` overrides it for tuning
+ */
+const ULTRA_AO = { radiusM: 2.4, power: 3.2 } as const;
+/** The scene pass's albedo output, for the bounce light */
+const ALBEDO_MRT = "lcAlbedo";
+
 /** A procedural lens dirt (soft smudges and specks, denser at the edges), made once */
 let dirtTexture: THREE.CanvasTexture | null = null;
 function lensDirtTexture(): THREE.CanvasTexture {
@@ -413,6 +444,15 @@ const sceneVelocity = Fn((builder: THREE.NodeBuilder) => {
   return blended ? vec4(0) : vec4(velocity as unknown as THREE.Node<"vec2">, 0, 1);
 })();
 const VELOCITY_BLEND = new THREE.BlendMode(THREE.MaterialBlending);
+/**
+ * The scene pass's albedo for the bounce light (SSGI): the surface's own colour, as the lighting took it. A blended
+ * surface writes none (zero, alpha too, through `VELOCITY_BLEND`): the colour of what is under it stays
+ */
+const sceneAlbedo = Fn((builder: THREE.NodeBuilder) => {
+  const m = builder.material as THREE.Material | null;
+  const blended = m !== null && m.blending !== THREE.NoBlending && (m.blending !== THREE.NormalBlending || m.transparent);
+  return blended ? vec4(0) : vec4(clamp((diffuseColor as unknown as N).rgb, 0.0, 1.0), 1);
+})();
 
 const CUT_JUMP_M = 6;
 const CUT_TURN_RAD = 0.45;
@@ -512,6 +552,8 @@ export function createWebGPUPostFx(
   const rainLight = uniform(0);
   const rainTime = uniform(0);
   // Auto exposure's state (adapted log2 luminance, the baseline, set yet) and its per-frame values
+  const giTuned = new URLSearchParams(window.location.search).get("ssgi")?.split(",").map(Number);
+  const giTune = giTuned?.length === 2 && giTuned.every(Number.isFinite) ? { intensity: giTuned[0], radiusM: giTuned[1] } : { intensity: SSGI.intensity, radiusM: SSGI.radiusM };
   const meterState = instancedArray(3, "float");
   const meterDt = uniform(0);
   const meterSnap = uniform(1);
@@ -593,6 +635,10 @@ export function createWebGPUPostFx(
   let aoState = { on: false, high: true };
   const aoShow = aoDebug();
   const fringeOn = (chain: Chain) => Boolean(ultra.aberration) && oneMain(chain);
+  /** The bounce light needs an RG11B10 target it can draw into (three's SSGINode) */
+  const giSupported = (renderer as unknown as { hasFeature(name: string): boolean }).hasFeature("rg11b10ufloat-renderable");
+  if (!giSupported) console.info("[gpu] no rg11b10ufloat-renderable: Ultra's bounce light is left out");
+  const giOn = (chain: Chain) => Boolean(ultra.ssgi) && giSupported && oneMain(chain);
   const volOn = (chain: Chain) => Boolean(ultra.volumetric) && lamplit && oneMain(chain);
   const raysOn = (chain: Chain) => Boolean(ultra.sunrays) && lowSun && oneMain(chain);
   const flashOn = (chain: Chain) => Boolean(ultra.lightning) && stormy && oneMain(chain);
@@ -614,6 +660,9 @@ export function createWebGPUPostFx(
     // mirroring surfaces' output from the start, so the first wet road changes no scene material's pipeline (it used
     // to rebuild the chain and every scene pipeline with it: ~50 pipelines, a held second on a Mac)
     if (ultra.ssr) out.add("ssr");
+    // The bounce light: built with its rung (the scene pass's albedo output with it, so every scene pipeline is made
+    // once, at loading), switched off when its rung is taken
+    if (ultra.ssgi && giSupported) out.add("gi");
     if (ultra.splashes) out.add("hits");
     if (ultra.contact || ultra.fog) out.add("air");
     // The lamps' beams and the sun's rays: built with their rungs (the loading warm-up makes their pipelines), drawn
@@ -820,6 +869,77 @@ export function createWebGPUPostFx(
       return vec4(a, a, a, 1);
     })();
 
+  /** SSGI's denoise at its own half resolution: a depth-aware box `blurTexels` each side over the light it found */
+  const giBlur = (gi: Tex, depth: Tex, cam: THREE.Camera): N =>
+    Fn(() => {
+      const near = reference("near", "float", cam) as unknown as THREE.Node<"float">;
+      const far = reference("far", "float", cam) as unknown as THREE.Node<"float">;
+      const projInv = uniform(cam.projectionMatrixInverse);
+      const out = vec3(0).toVar();
+      const pd = projectionDepth(depth.sample(uv()).r, near, far).toVar();
+      If(isBackgroundDepth(pd).not(), () => {
+        const z = getViewPosition(uv(), pd, projInv).z.negate().toVar();
+        const texel = vec2(1).div(vec2(textureSize(gi) as unknown as THREE.Node<"ivec2">)).toVar();
+        const tol = z.mul(AO.blurDepthShare).add(0.05).toVar();
+        const sum = vec3(0).toVar();
+        const wsum = float(0).toVar();
+        const r = SSGI.blurTexels;
+        for (let j = -r; j <= r; j++) {
+          for (let i = -r; i <= r; i++) {
+            const at = uv().add(vec2(i, j).mul(texel)).toVar();
+            const sz = getViewPosition(at, projectionDepth(depth.sample(at).r, near, far), projInv).z.negate();
+            const w = max(float(1).sub(abs(sz.sub(z)).div(tol)), 0.0);
+            sum.addAssign((gi.sample(at) as unknown as N).rgb.mul(w));
+            wsum.addAssign(w);
+          }
+        }
+        out.assign(wsum.greaterThan(1e-4).select(sum.div(wsum), vec3(0)));
+      });
+      return vec4(out, 1);
+    })();
+
+  /**
+   * The bounce light on the HDR image: the receiving surface's colour (the albedo output) times the light SSGI found
+   * (up from half resolution by a depth-aware 3x3), times its intensity, faded with distance; the sky untouched
+   */
+  const giStrength = uniform(giTune.intensity);
+  const aoTuned = new URLSearchParams(window.location.search).get("ultraao")?.split(",").map(Number);
+  const ultraAo = aoTuned?.length === 2 && aoTuned.every(Number.isFinite) ? { radiusM: aoTuned[0], power: aoTuned[1] } : ULTRA_AO;
+  /** GTAO's world radius and power now (Ultra's deeper occlusion or the shared look) */
+  const aoRadius = uniform(AO.gtaoRadiusM);
+  const aoPower = () => (ultra.occlusion ? ultraAo.power : AO.gtaoPower);
+  /** `?ssgi-debug`: the bounce light alone in place of the image */
+  const giDebug = new URLSearchParams(window.location.search).has("ssgi-debug");
+  const giComposite = (color: Tex, depth: Tex, gi: Tex, albedo: Tex, cam: THREE.Camera): N =>
+    Fn(() => {
+      const out = vec4(color).toVar();
+      const near = reference("near", "float", cam) as unknown as THREE.Node<"float">;
+      const far = reference("far", "float", cam) as unknown as THREE.Node<"float">;
+      const projInv = uniform(cam.projectionMatrixInverse);
+      const pd = projectionDepth(depth.r, near, far).toVar();
+      If(isBackgroundDepth(pd).not(), () => {
+        const z = getViewPosition(uv(), pd, projInv).z.negate().toVar();
+        const texel = vec2(1).div(vec2(textureSize(gi) as unknown as THREE.Node<"ivec2">)).toVar();
+        const tol = z.mul(AO.blurDepthShare).add(0.05).toVar();
+        const sum = vec3(0).toVar();
+        const wsum = float(0).toVar();
+        for (const j of [-1, 0, 1]) {
+          for (const i of [-1, 0, 1]) {
+            const at = uv().add(vec2(i, j).mul(texel)).toVar();
+            const sz = getViewPosition(at, projectionDepth(depth.sample(at).r, near, far), projInv).z.negate();
+            const w = max(float(1).sub(abs(sz.sub(z)).div(tol)), 0.0).mul(i === 0 && j === 0 ? 1 : i === 0 || j === 0 ? 0.6 : 0.36);
+            sum.addAssign((gi.sample(at) as unknown as N).rgb.mul(w));
+            wsum.addAssign(w);
+          }
+        }
+        const light = wsum.greaterThan(1e-4).select(sum.div(wsum), vec3(0));
+        const fade = float(1).sub(smoothstep(SSGI.fadeM[0], SSGI.fadeM[1], z)).mul(smoothstep(SSGI.nearM[0], SSGI.nearM[1], z));
+        if (giDebug) out.assign(vec4(light.mul(giStrength), 1));
+        else out.assign(vec4(out.rgb.add((albedo as unknown as N).rgb.mul(light).mul(giStrength.mul(fade))), out.a));
+      });
+      return out;
+    })();
+
   /** RAIN_HITS on the HDR image, from the scene's depth (world position, and whether the surface faces up) */
   const rainHits = (color: Tex, depth: Tex, cam: THREE.Camera): N =>
     Fn(() => {
@@ -947,6 +1067,8 @@ export function createWebGPUPostFx(
     chain.dof = null;
     chain.ao?.dispose();
     chain.ao = null;
+    chain.gi?.dispose();
+    chain.gi = null;
     chain.scenePass = null;
     chain.bloom = null;
     chain.staged = [];
@@ -1000,14 +1122,20 @@ export function createWebGPUPostFx(
       inner((k) => rtt.setResolutionScale!(base * k));
     };
     inner((k) => scenePass.setResolutionScale(k));
-    if (useTraa || useSsr) {
-      // The resolve reprojects by the velocity; the wet reflections trace from what the mirroring surfaces wrote
+    const useGi = has.has("gi");
+    if (useTraa || useSsr || useGi) {
+      // The resolve reprojects by the velocity; the wet reflections trace from what the mirroring surfaces wrote; the
+      // bounce light tints by the surfaces' own colour
       const outputs: Record<string, THREE.Node> = { output };
       if (useTraa) outputs.velocity = sceneVelocity;
       if (useSsr) outputs[WET_MRT] = vec4(0);
+      if (useGi) outputs[ALBEDO_MRT] = sceneAlbedo;
       const outs = mrt(outputs);
       if (useTraa) outs.setBlendMode("velocity", VELOCITY_BLEND);
+      if (useGi) outs.setBlendMode(ALBEDO_MRT, VELOCITY_BLEND);
       scenePass.setMRT(outs);
+      // 8 bits a channel: four half-float outputs would pass WebGPU's 32 bytes per sample
+      if (useGi) scenePass.getTexture(ALBEDO_MRT).type = THREE.UnsignedByteType;
       setTargetMrt(scenePass.renderTarget, scenePass.getMRT());
     }
     // PassNode gives its depth the reversed buffer's float format only once the chain first draws: set now, the
@@ -1121,8 +1249,8 @@ export function createWebGPUPostFx(
       const camNear = reference("near", "float", cam) as unknown as THREE.Node<"float">;
       const camFar = reference("far", "float", cam) as unknown as THREE.Node<"float">;
       const viewZ = getViewPosition(uv(), projectionDepth(sceneDepth.sample(uv()).r, camNear, camFar), uniform(cam.projectionMatrixInverse)).z.negate();
-      (node as unknown as { radius: unknown }).radius = min(float(AO.gtaoRadiusM), viewZ.mul(2 * AO.maxRadiusShare).div(focal));
-      node.scale.value = AO.gtaoPower;
+      (node as unknown as { radius: unknown }).radius = min(aoRadius, viewZ.mul(2 * AO.maxRadiusShare).div(focal));
+      node.scale.value = aoPower();
       node.thickness.value = AO.gtaoThicknessM;
       node.distanceExponent.value = AO.gtaoDistanceExponent;
       node.samples.value = aoState.high ? AO.gtaoSamples : AO.samplesMedium;
@@ -1142,6 +1270,43 @@ export function createWebGPUPostFx(
       innerRtt(staged);
       chain.staged.push(staged);
       hdr = staged;
+    }
+    if (useGi) {
+      // Ultra's bounce light (SSGI) on the occluded image, before the splashes, the haze and the clouds: traced at half
+      // resolution from a half-resolution copy of the image (its brightest lights capped) and normals rebuilt from the
+      // depth once (in place of SSGINode's own, rebuilt at every tap), settled by a depth-aware box, then added as
+      // the receiving surface's colour times the light it finds
+      const cam = chain.camera;
+      const projInv = uniform(cam.projectionMatrixInverse);
+      const half = { resolutionScale: SSGI.scale } as never;
+      const own = <T>(node: T): T => {
+        const t = node as unknown as Tex & { dispose?: () => void; setSize?: (w: number, h: number) => void };
+        if (t.setSize) pinSize(t as { setSize(w: number, h: number): void }, chain);
+        innerRtt(t);
+        chain.staged.push(t);
+        return node;
+      };
+      const giNow = drawsNow(giOn);
+      const light = own(convertToTexture(vec4(min(finiteRgb((hdr as unknown as N).rgb as unknown as THREE.Node<"vec3">), vec3(SSGI.maxLum)), 1), null, null, half)) as unknown as Tex;
+      const normals = own(
+        convertToTexture(vec4(getNormalFromDepth(uv(), (sceneDepth as unknown as { value: THREE.Texture }).value as never, projInv) as unknown as THREE.Node<"vec3">, 1), null, null, half)
+      ) as unknown as Tex;
+      const node = new SSGINode(light, sceneDepth, normals, cam as THREE.PerspectiveCamera);
+      inner((k) => (node.resolutionScale = SSGI.scale * k));
+      node.sliceCount.value = SSGI.slices;
+      node.stepCount.value = SSGI.steps;
+      node.radius.value = giTune.radiusM;
+      node.thickness.value = SSGI.thicknessM;
+      // (three's own scale: its light is a share of the taps that see it)
+      node.giIntensity.value = 10;
+      (node.useScreenSpaceSampling as unknown as { value: boolean }).value = false;
+      pinSize(node as unknown as { setSize(w: number, h: number): void }, chain);
+      chain.gi = node;
+      const blurred = own(convertToTexture(giBlur(node.getGINode() as unknown as Tex, sceneDepth, cam), null, null, half)) as unknown as Tex;
+      // Switched off, none of its passes run (each takes its input into a texture of its own)
+      for (const n of [node, light, normals, blurred]) gateUpdates(n as unknown as THREE.Node, giNow);
+      const staged = own(convertToTexture(giComposite(hdr, sceneDepth, blurred, scenePass.getTextureNode(ALBEDO_MRT), cam)));
+      hdr = switched(staged as unknown as Tex, hdr, giOn);
     }
     if (useHits) {
       // On the ground, before the haze that greys them out with distance; drawn while it rains
@@ -1316,6 +1481,7 @@ export function createWebGPUPostFx(
       ssr: null,
       dof: null,
       ao: null,
+      gi: null,
       lens: [],
       meter: null,
       has: new Set(),
@@ -1339,7 +1505,7 @@ export function createWebGPUPostFx(
     chain.camera = next;
     if (chain.scenePass) chain.scenePass.camera = next;
     // An HDR stage (the sky's too, on every screen) was made for its camera
-    if (hdrStage || skyStage || chain.ssr || chain.dof || chain.ao || chain.has.size > 0)
+    if (hdrStage || skyStage || chain.ssr || chain.dof || chain.ao || chain.gi || chain.has.size > 0)
       build(chain, "camera");
   };
 
@@ -1465,6 +1631,8 @@ export function createWebGPUPostFx(
       if (extras.exposure && !ultra.exposure) meterSnap.value = 1;
       ultra = { ...extras };
       fringe.value = ultra.aberration ? 1 : 0;
+      aoRadius.value = ultra.occlusion ? ultraAo.radiusM : AO.gtaoRadiusM;
+      for (const chain of chains()) if (chain.ao) chain.ao.scale.value = aoPower();
       if (ultra.grade) ultraGain.value.copy(ultraLook.gain);
       else ultraGain.value.set(1, 1, 1);
       ultraSaturation.value = ultra.grade ? ultraLook.saturation : 0;
