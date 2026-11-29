@@ -1,5 +1,6 @@
 import { GPU_TIME_TRUSTED_RATIO, percentile } from "./adaptive-quality";
 import { GPU_PASSES, type GpuFrameTime, type GpuLayer, type GpuPass } from "./gpu-layer";
+import { METER_PASSES, diffTotals, emptyTotals, type MeterPass, type PassMeter, type PassTotals } from "./pass-meter";
 
 /**
  * `?perf=1`, the whole session: a line every 10 s for as long as the game is open, next to the first-30-s report of
@@ -21,6 +22,10 @@ import { GPU_PASSES, type GpuFrameTime, type GpuLayer, type GpuPass } from "./gp
  * Where the browser reports Long Animation Frames (Chromium 123+), each line also counts the frames it flagged (over
  * 50 ms), their blocking time and the scripts that took the most of them (source, function, what called it), and a
  * frame over LOAF_NOTE_MS gets an event line of its own with its scripts: a hitch says whose work it was.
+ *
+ * With the pass meter (pass-meter.ts), each line also splits the page's render work per drawn frame: the CPU ms of
+ * the view, the shadow maps, the reflection probe, the mirrors and the post chain, the draw calls and renders, and on
+ * WebGPU the queue's submits and uploads.
  */
 
 /** Seconds per line */
@@ -63,8 +68,19 @@ export interface PerfRow {
   /** The drawing buffer (px) and the step-down level then */
   size: string;
   level: number;
+  /** The render work per drawn frame from the pass meter (null without one) */
+  cpu: CpuSplit | null;
   /** Long Animation Frames (null where the browser has none): their count, blocking ms and top scripts */
   loaf: { n: number; blockMs: number; top: string } | null;
+}
+
+/** Per drawn frame: CPU ms per pass, draws, renders, and WebGPU's submits and uploads (null on WebGL) */
+export interface CpuSplit {
+  ms: Record<MeterPass, number>;
+  draws: number;
+  renders: number;
+  submits: number | null;
+  uploads: number | null;
 }
 
 export interface PerfNote {
@@ -98,6 +114,14 @@ const gpuSplit = (passes: Partial<Record<GpuPass, number>>) =>
     .map((p) => `${p} ${r1(passes[p]!)}`)
     .join(" ");
 
+/** "view 9.1 shadows 3.2 probe 3.5 mirrors 0.4 post 1.2 · 915 draws 61 renders (66 submits 1980 uploads)" */
+const cpuSplit = (c: CpuSplit) =>
+  METER_PASSES.filter((p) => c.ms[p] >= 0.05)
+    .map((p) => `${p} ${r1(c.ms[p])}`)
+    .join(" ") +
+  ` · ${Math.round(c.draws)} draws ${r1(c.renders)} renders` +
+  (c.submits !== null ? ` (${r1(c.submits)} submits ${Math.round(c.uploads ?? 0)} uploads)` : "");
+
 /** The GPU's median over the frames' own: its timer measures more than the GPU's work */
 const gpuOverFrame = (r: PerfRow) => r.gpu50 !== null && r.p50 > 0 && r.gpu50 > r.p50 * GPU_TIME_TRUSTED_RATIO;
 
@@ -108,7 +132,7 @@ export function formatPerfReport(d: PerfReportData): string {
     `device: ${d.device}`,
     `now: ${d.settings}`,
     "",
-    "time   state   fps  p50   p95   max   long  work50 work95  sim/s  worker      heap   size        step  gpu50 gpu95  gpu split  | long animation frames",
+    "time   state   fps  p50   p95   max   long  work50 work95  sim/s  worker      heap   size        step  gpu50 gpu95  gpu split  | cpu split per frame | long animation frames",
   ];
   for (const r of d.rows) {
     const worker = r.workerPct === null ? "-" : `${r1(r.workerPct)}% ${r1(r.workerMaxMs ?? 0)}ms`;
@@ -131,6 +155,7 @@ export function formatPerfReport(d: PerfReportData): string {
         (r.gpu50 === null ? "-" : `${gpuOverFrame(r) ? "*" : ""}${r1(r.gpu50)}`).padStart(6),
         (r.gpu95 === null ? "-" : String(r1(r.gpu95))).padStart(5),
         r.gpuPasses ? ` ${gpuSplit(r.gpuPasses)}` : "",
+        r.cpu ? ` | cpu ${cpuSplit(r.cpu)}` : "",
         r.loaf && r.loaf.n ? ` | ${r.loaf.n} blocking ${Math.round(r.loaf.blockMs)}ms${r.loaf.top ? `: ${r.loaf.top}` : ""}` : "",
       ].join(" ")
     );
@@ -173,7 +198,7 @@ const freshWindow = (startMs: number): Window10 => ({
   workerBusyMs: 0,
   workerMaxMs: 0,
   gpu: [],
-  gpuPass: { scene: [], shadows: [], post: [] },
+  gpuPass: Object.fromEntries(GPU_PASSES.map((p) => [p, []])) as unknown as Record<GpuPass, number[]>,
   loafN: 0,
   loafBlockMs: 0,
   loafScripts: new Map(),
@@ -226,7 +251,13 @@ export class SessionPerfMonitor {
   private loafObserver: PerformanceObserver | null = null;
   private loafSeen = false;
 
-  constructor(private readonly gpuLayer: GpuLayer) {
+  private readonly passPrev: PassTotals = emptyTotals();
+  private readonly passNow: PassTotals = emptyTotals();
+
+  constructor(
+    private readonly gpuLayer: GpuLayer,
+    private readonly meter: PassMeter | null = null
+  ) {
     // Long Animation Frames: Chromium 123+ (feature-detected; elsewhere the column stays empty)
     try {
       if (typeof PerformanceObserver !== "undefined" && PerformanceObserver.supportedEntryTypes?.includes("long-animation-frame")) {
@@ -290,6 +321,7 @@ export class SessionPerfMonitor {
     if (this.t0 < 0) {
       this.t0 = nowMs;
       this.win = freshWindow(nowMs);
+      this.meter?.snapshot(this.passPrev);
       this.lastFrameMs = nowMs;
       this.lastDrawnMs = nowMs;
       return;
@@ -364,10 +396,30 @@ export class SessionPerfMonitor {
       gpuPasses,
       size: this.gpuLayer.drawingBufferSize(),
       level: this.state.level,
+      cpu: this.cpuSplit(work.length),
       loaf: this.loafSeen ? { n: w.loafN, blockMs: w.loafBlockMs, top: topScripts(w.loafScripts, LOAF_TOP) } : null,
     });
     if (this.rows.length > MAX_ROWS) this.rows.splice(KEEP_FIRST_ROWS, 1);
     this.win = freshWindow(nowMs);
+  }
+
+  /** The meter's totals since the last line, per drawn frame */
+  private cpuSplit(drawn: number): CpuSplit | null {
+    const meter = this.meter;
+    if (!meter) return null;
+    meter.snapshot(this.passNow);
+    const d = diffTotals(this.passNow, this.passPrev);
+    meter.snapshot(this.passPrev);
+    const f = Math.max(drawn, 1);
+    const ms = {} as Record<MeterPass, number>;
+    for (const p of METER_PASSES) ms[p] = d.ms[p] / f;
+    return {
+      ms,
+      draws: d.draws / f,
+      renders: d.renders / f,
+      submits: meter.webgpu ? d.submits / f : null,
+      uploads: meter.webgpu ? d.uploads / f : null,
+    };
   }
 
   private deviceLine(): string {

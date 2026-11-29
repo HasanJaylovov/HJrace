@@ -177,6 +177,7 @@ import { compileBusy, compileIdle, precompile, targetMrt } from "@/lib/render/co
 import { createBarePostFx } from "@/lib/render/bare-post";
 import { makeWetLamp, pickWetRoadLamps, WET_LAMPS_BY_QUALITY, type WetLamp } from "@/lib/render/wet-road-lamps";
 import { StartupMonitor } from "@/lib/render/startup-monitor";
+import { PassMeter, setPassScope } from "@/lib/render/pass-meter";
 import {
   browserStore,
   classifyRenderer,
@@ -1870,8 +1871,10 @@ export class DriveSession {
     // `?perf=1`: a report of the first 30 s on track (startup-monitor.ts), and a line every 10 s for the whole session
     // (session-perf.ts) with the simulation worker's own timing in it
     // (both renderers; the GPU's own ms come from the GPU layer's timer where there is one)
-    const startupMonitor = StartupMonitor.requested() ? new StartupMonitor(renderer, gpuLayer) : null;
-    const sessionPerf = SessionPerfMonitor.requested() ? new SessionPerfMonitor(gpuLayer) : null;
+    // (with the pass meter: each pass's CPU ms and draws, pass-meter.ts)
+    const passMeter = StartupMonitor.requested() ? new PassMeter(renderer) : null;
+    const startupMonitor = StartupMonitor.requested() ? new StartupMonitor(renderer, gpuLayer, passMeter) : null;
+    const sessionPerf = SessionPerfMonitor.requested() ? new SessionPerfMonitor(gpuLayer, passMeter) : null;
     if (startupMonitor || sessionPerf) {
       gpuLayer.onGpuFrame((frame, nowMs) => {
         startupMonitor?.gpu(frame, nowMs);
@@ -6551,7 +6554,12 @@ export class DriveSession {
         // Not in the aerial tour or while paused (once primed): reflections are static when the scene is frozen
         // WebGPU: not while a queued precompile yields either (three leaves its target and MRT outputs bound then)
         if (!cameraRig.aerialUp && (!frozen || showHold || reflectionProbe.texture === null) && !(prepared && compileBusy(renderer))) {
-          reflectionProbe.update(podium.focus ?? preRaceShow.focus ?? physics.worldPosition, carRig.root, scene.environmentIntensity);
+          setPassScope("probe");
+          try {
+            reflectionProbe.update(podium.focus ?? preRaceShow.focus ?? physics.worldPosition, carRig.root, scene.environmentIntensity);
+          } finally {
+            setPassScope(null);
+          }
         }
         startupMonitor?.end("probe");
         // The wet road reflects what the probe filmed round the car (none on Low: the sky's environment map)
@@ -6593,14 +6601,24 @@ export class DriveSession {
         // draws under about 45 fps (the 30 fps cap included), so they never drop below about 25 Hz. Low's every fourth
         // frame showed a 7-10 Hz mirror on a 30-40 fps machine (#186)
         const mirrorRefresh = mirrorClock.tick(drawIntervalMs);
-        virtualMirror.update(mirrorRefresh, vmOn && !offscreenBare, carRig.chassisGroup, carRig.root);
+        setPassScope("mirrors");
+        try {
+          virtualMirror.update(mirrorRefresh, vmOn && !offscreenBare, carRig.chassisGroup, carRig.root);
+        } finally {
+          setPassScope(null);
+        }
         if (vmOn !== virtualMirrorShown) {
           virtualMirrorShown = vmOn;
           setVirtualMirrorOn(vmOn);
         }
         // Single 256x128 rear-view pass for the car's own mirrors and dash monitor across cabin views (#204), in a headset
         // too, where they are the only rear view
-        wingMirrors?.update(mirrorRefresh, !offscreenBare && carMirrorsInShot && !podium.playing, carRig.chassisGroup);
+        setPassScope("mirrors");
+        try {
+          wingMirrors?.update(mirrorRefresh, !offscreenBare && carMirrorsInShot && !podium.playing, carRig.chassisGroup);
+        } finally {
+          setPassScope(null);
+        }
         if (inVr) {
           // The head's pose on top of the driver's eye point; the HUD panel shows what the page's HUD would
           const panel = headsetPanel({ inMenu, paused: this.snapshot.paused, seatPanel: this.snapshot.seatPanel });
@@ -6629,7 +6647,12 @@ export class DriveSession {
           trackState.render(renderer, drawDtS);
           offroadMap?.render(renderer, drawDtS);
           postFx.render(drawDtS);
-          virtualMirror.draw(screensNow ? screensNow.rects[1] : undefined);
+          setPassScope("mirrors");
+          try {
+            virtualMirror.draw(screensNow ? screensNow.rects[1] : undefined);
+          } finally {
+            setPassScope(null);
+          }
           startupMonitor?.end("render");
           if (captureWaiting) {
             const take = captureWaiting;
@@ -6768,6 +6791,7 @@ export class DriveSession {
       document.removeEventListener("visibilitychange", onVisibilityChange);
       // Before the GPU layer: each puts back the shadow pass it wrapped, in the reverse order
       farCascade?.dispose();
+      passMeter?.dispose();
       gpuLayer.dispose();
       renderer.domElement.removeEventListener("pointerdown", onFreeCamPointerDown);
       renderer.domElement.removeEventListener("pointermove", onFreeCamPointerMove);

@@ -1,5 +1,6 @@
 import type * as THREE from "three";
 import type { GpuFrameTime, GpuLayer } from "./gpu-layer";
+import { addTotals, diffTotals, emptyTotals, perFrameRow, type PassMeter, type PassTotals } from "./pass-meter";
 
 /**
  * `?perf=1`: a second-by-second report of the first 30 s on track, for stalls that only show on some browsers (the
@@ -10,6 +11,10 @@ import type { GpuFrameTime, GpuLayer } from "./gpu-layer";
  * With a GPU timer (gpu-layer.ts), the GPU's own ms per drawn frame too (mean and worst). Both renderers (on WebGPU
  * "programs" are three's render pipelines). Printed with console.table at the end and kept on
  * `window.__lcStartupReport`.
+ *
+ * With the pass meter (pass-meter.ts) each row also says what the frames drew: renders, draw calls and triangles per
+ * frame, the CPU ms per second of each pass (view, shadows, the probe's renders, mirrors, post) and each pass's draws per
+ * frame, and on WebGPU the queue's submits and uploads per frame.
  */
 
 /** "idle": the TV cameras' sight-line raycasts on the scan, which run in idle time after the track loads */
@@ -31,6 +36,7 @@ interface Bucket {
   gpuMs: number;
   gpuFrames: number;
   maxGpuMs: number;
+  pass: PassTotals;
 }
 
 const DURATION_S = 30;
@@ -43,10 +49,14 @@ export class StartupMonitor {
   private sectionStart: number | null = null;
   private prev = { programs: 0, textures: 0, geometries: 0 };
   private done = false;
+  private readonly passPrev: PassTotals = emptyTotals();
+  private readonly passNow: PassTotals = emptyTotals();
+  private readonly passDiff: PassTotals = emptyTotals();
 
   constructor(
     private readonly renderer: THREE.WebGLRenderer,
-    private readonly gpuLayer: GpuLayer
+    private readonly gpuLayer: GpuLayer,
+    private readonly meter: PassMeter | null = null
   ) {}
 
   /** Whether the page asked for the report (`?perf=1`, also next to `?perf=inspector`) */
@@ -71,7 +81,7 @@ export class StartupMonitor {
       return null;
     }
     while (this.buckets.length <= s) {
-      this.buckets.push({ frames: 0, maxFrameMs: 0, over50: 0, simMs: 0, probeMs: 0, renderMs: 0, maxRenderMs: 0, idleMs: 0, maxIdleMs: 0, programs: 0, textures: 0, geometries: 0, gpuMs: 0, gpuFrames: 0, maxGpuMs: 0 });
+      this.buckets.push({ frames: 0, maxFrameMs: 0, over50: 0, simMs: 0, probeMs: 0, renderMs: 0, maxRenderMs: 0, idleMs: 0, maxIdleMs: 0, programs: 0, textures: 0, geometries: 0, gpuMs: 0, gpuFrames: 0, maxGpuMs: 0, pass: emptyTotals() });
     }
     return this.buckets[s];
   }
@@ -83,6 +93,7 @@ export class StartupMonitor {
       this.t0 = nowMs;
       this.last = nowMs;
       this.prev = this.counts();
+      this.meter?.snapshot(this.passPrev);
       return;
     }
     const b = this.bucket(nowMs);
@@ -97,6 +108,12 @@ export class StartupMonitor {
     b.textures += c.textures - this.prev.textures;
     b.geometries += c.geometries - this.prev.geometries;
     this.prev = c;
+    // What the frames since the last drew (the previous frame's renders), into this second
+    if (this.meter) {
+      this.meter.snapshot(this.passNow);
+      addTotals(b.pass, diffTotals(this.passNow, this.passPrev, this.passDiff));
+      this.meter.snapshot(this.passPrev);
+    }
   }
 
   begin(): void {
@@ -146,6 +163,7 @@ export class StartupMonitor {
       newGeometries: b.geometries,
       gpuMs: b.gpuFrames ? Math.round((10 * b.gpuMs) / b.gpuFrames) / 10 : null,
       worstGpuMs: b.gpuFrames ? Math.round(10 * b.maxGpuMs) / 10 : null,
+      ...(this.meter ? perFrameRow(b.pass, b.frames, 1, this.meter.webgpu) : {}),
     }));
     const layer = this.gpuLayer;
     const gl = layer.backend === "webgl" ? this.renderer.getContext() : null;
@@ -166,3 +184,4 @@ export class StartupMonitor {
     console.info("[perf] copy this:", JSON.stringify(report));
   }
 }
+

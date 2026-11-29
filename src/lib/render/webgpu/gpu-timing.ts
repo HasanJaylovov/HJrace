@@ -6,8 +6,9 @@
  * has `timestamp-query` (on the WebGL2 backend, when the context has EXT_disjoint_timer_query_webgl2). Each render
  * pass then writes a begin and an end timestamp under a uid ("r:<call>:<context>:f<frame>"). A small InspectorBase in
  * the renderer's inspector slot names each uid's pass as it starts: a shadow map's scene ("Shadow Map [ ... ]") is the
- * shadows, a QuadMesh is a full-screen pass of the post chain, anything else is the scene (the scene pass, the probe,
- * the mirrors). Once per frame, after the frame's last pass, `resolveTimestampsAsync` reads the batch back (never two
+ * shadows, a QuadMesh is a full-screen pass of the post chain, a pass while the reflection probe or a mirror updates is
+ * theirs (pass-meter.ts setPassScope), anything else is the scene. Once per frame, after the frame's last pass,
+ * `resolveTimestampsAsync` reads the batch back (never two
  * at once: the next starts when the last has landed), and the batch's uids are summed per frame and per pass.
  *
  * The inspector slot holds one thing: with `?perf=inspector` three's Inspector takes it and resolves the timestamps
@@ -16,6 +17,7 @@
 import { InspectorBase, TimestampQuery, type WebGPURenderer } from "three/webgpu";
 import type * as THREE from "three";
 import type { GpuFrameTime, GpuPass, GpuTimer } from "../gpu-layer";
+import { currentPassScope } from "../pass-meter";
 
 interface TimestampBackend {
   trackTimestamp: boolean;
@@ -39,6 +41,8 @@ function canTime(backend: TimestampBackend): boolean {
 const frameOf = (uid: string) => Number(uid.slice(uid.lastIndexOf(":f") + 2));
 
 function passOf(scene: THREE.Object3D | null | undefined): GpuPass {
+  const scope = currentPassScope();
+  if (scope) return scope;
   if (!scene) return "scene";
   if ((scene as { isQuadMesh?: boolean }).isQuadMesh) return "post";
   if (typeof scene.name === "string" && scene.name.startsWith("Shadow Map")) return "shadows";
