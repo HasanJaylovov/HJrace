@@ -5649,7 +5649,8 @@ export class DriveSession {
       lapDelta.update(physics.telemetry);
       // The cars as drawn this frame (the podium shot parks them); the opponents' engines play from where they are drawn
       // (carried forward to the predicted display time when that is on: copies, display-lead.ts)
-      const drawnPeers = leadPeers(podium.drawPeers(renderPeers), displayLead, leadPeerScratch);
+      const shownPeers = podium.drawPeers(renderPeers);
+      const drawnPeers = leadPeers(shownPeers, displayLead, leadPeerScratch);
 
       // Everything from here to the cameras only moves what is drawn: a frame the cap skips leaves it for the next
       // drawn one, which moves it on by the time since the last (drawDtS)
@@ -6087,7 +6088,8 @@ export class DriveSession {
             physics.worldPosition,
             physics.worldQuaternion,
             physics.vxMs,
-            drawnPeers,
+            // Beside the car's own (not led) position: the cars as simulated, not led to the display time
+            shownPeers,
             {
               enabled: true,
               volume: settingsNow.audio.spotterVolume,
