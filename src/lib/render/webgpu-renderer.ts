@@ -1,6 +1,8 @@
 import type * as THREE from "three";
 import { rendererName } from "./gpu-health";
 import { installMrtGuard, watchEmptyOutputs } from "./mrt-guard";
+import { countContext, countDevice } from "./gpu-counters";
+import { compileIdle } from "./compile-queue";
 
 /**
  * The renderer a session asked for in the address:
@@ -69,9 +71,152 @@ export interface PreparedRenderer {
   queueDone(): Promise<void>;
   /** The WebGPU-only builders (src/lib/render/webgpu/), loaded with the renderer */
   kit: import("./webgpu").WebGPUKit;
+  /**
+   * The session is done with the renderer (in place of `renderer.dispose()`): it is kept for the next session (a new
+   * circuit, Ultra chosen again) with its device and every pipeline built, its state put back as it was made; or
+   * disposed, when its device was lost or another renderer is kept already
+   */
+  release(): void;
 }
 
 const INIT_TIMEOUT_MS = 5000;
+
+/**
+ * One WebGPU renderer is kept for the page between sessions. A new circuit (the simulator mounts again), a restart or
+ * Ultra chosen again after High used to make a new renderer and device: every node build and every pipeline was made
+ * again from nothing (~400 pipelines on Monaco; on Windows each one goes WGSL -> HLSL -> DXC, so many seconds). The
+ * kept one keeps its device and its pipelines (webgpu/pipeline-retention.ts); its node builds are dropped (they may
+ * hold the last session's uniforms and textures) and its state is put back as made. A device that was lost is never
+ * kept: the next session makes a new one (the loss handling and the WebGL fallback are as before).
+ */
+interface KeptRenderer {
+  /** Backend, depth and HDR: what the renderer was made with */
+  key: string;
+  prepared: PreparedRenderer;
+  /** A session runs on it now */
+  busy: boolean;
+  lost: () => boolean;
+  /** Puts its state back as it was made (release); throws when it can't */
+  reset: () => void;
+  dispose: () => void;
+  idleTimer: ReturnType<typeof setTimeout> | undefined;
+}
+let kept: KeptRenderer | null = null;
+/** A kept renderer no session took again in this long goes (Ultra left for a lower preset and not chosen again) */
+const KEPT_IDLE_MS = 120_000;
+/** How long a new session waits for a precompile the last one left queued */
+const KEPT_QUEUE_WAIT_MS = 8000;
+
+/** `?renderer-reuse=off`: a new renderer per session, as before (to measure the difference) */
+function reuseWanted(): boolean {
+  return typeof window === "undefined" || new URLSearchParams(window.location.search).get("renderer-reuse") !== "off";
+}
+
+function dropKept(entry: KeptRenderer): void {
+  if (entry.idleTimer !== undefined) clearTimeout(entry.idleTimer);
+  if (kept === entry) kept = null;
+  try {
+    entry.dispose();
+  } catch {
+    // a lost device's renderer may refuse to go; nothing else holds it
+  }
+}
+
+/** The kept renderer for `key`, made ready for a new session, or null */
+async function takeKept(key: string): Promise<PreparedRenderer | null> {
+  const entry = kept;
+  if (!entry || entry.busy) return null;
+  if (entry.lost() || entry.key !== key || !reuseWanted()) {
+    dropKept(entry);
+    return null;
+  }
+  entry.busy = true;
+  if (entry.idleTimer !== undefined) clearTimeout(entry.idleTimer);
+  entry.idleTimer = undefined;
+  // A precompile the last session queued must finish before this one draws (compile-queue.ts holds its frames)
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([compileIdle(entry.prepared.renderer), new Promise<void>((resolve) => (timer = setTimeout(resolve, KEPT_QUEUE_WAIT_MS)))]);
+  clearTimeout(timer);
+  if (entry.lost()) {
+    dropKept(entry);
+    return null;
+  }
+  console.info("[gpu] WebGPU renderer kept from the last session: its pipelines are built");
+  return entry.prepared;
+}
+
+/** The renderer state a session may change, read when it is made and put back on release */
+function rendererState(renderer: Record<string, unknown> & { shadowMap: Record<string, unknown>; xr: { enabled: boolean }; info: { autoReset: boolean } }) {
+  const keys = ["toneMapping", "toneMappingExposure", "outputColorSpace", "autoClear", "autoClearColor", "autoClearDepth", "autoClearStencil", "sortObjects", "localClippingEnabled", "lighting", "contextNode", "inspector"] as const;
+  const own = Object.fromEntries(keys.map((k) => [k, renderer[k]]));
+  const shadow = { enabled: renderer.shadowMap.enabled, type: renderer.shadowMap.type, autoUpdate: renderer.shadowMap.autoUpdate };
+  const backend = renderer.backend as { trackTimestamp?: boolean };
+  const trackTimestamp = backend.trackTimestamp;
+  const xrEnabled = renderer.xr.enabled;
+  const autoReset = renderer.info.autoReset;
+  const clear = (renderer as unknown as { getClearColor(c: { r: number; g: number; b: number }): unknown; getClearAlpha(): number });
+  // (three copies its clear colour into the one passed: anything with `copy` will do)
+  const clearColor = {
+    r: 0,
+    g: 0,
+    b: 0,
+    isColor: true,
+    copy(c: { r: number; g: number; b: number }) {
+      this.r = c.r;
+      this.g = c.g;
+      this.b = c.b;
+      return this;
+    },
+  };
+  clear.getClearColor(clearColor);
+  const clearAlpha = clear.getClearAlpha();
+  return () => {
+    const r = renderer as unknown as {
+      setAnimationLoop(f: null): void;
+      setRenderTarget(t: null): void;
+      setMRT(m: null): void;
+      setClearColor(c: unknown, a: number): void;
+      domElement: HTMLCanvasElement;
+      _objects?: { dispose(): void };
+      _geometries?: { dispose(): void };
+      _attributes?: { dispose(): void };
+      _bindings?: { dispose(): void };
+      _textures?: { dispose(): void };
+      _renderContexts?: { dispose(): void };
+      _renderLists?: { dispose(): void };
+      _nodes?: { dispose(): void };
+      lighting?: { dispose(): void };
+    };
+    r.setAnimationLoop(null);
+    r.setRenderTarget(null);
+    r.setMRT(null);
+    for (const k of keys) if (renderer[k] !== own[k]) renderer[k] = own[k];
+    Object.assign(renderer.shadowMap, shadow);
+    backend.trackTimestamp = trackTimestamp;
+    renderer.xr.enabled = xrEnabled;
+    renderer.info.autoReset = autoReset;
+    r.setClearColor(clearColor, clearAlpha);
+    // The last session goes from the GPU as it did with its own renderer: what three's dispose() frees, but the device,
+    // the pipelines and shader modules (pipeline-retention.ts keeps those the render objects let go of). three holds
+    // every render object (its mesh, material, geometry, scene and camera) in a set until its material or geometry is
+    // disposed, and a session leaves most of its circuit to the garbage collector: kept as it was, the renderer held
+    // every circuit driven (+0.4-0.8 GB of heap per switch) and its buffers and textures on the GPU. Anything a later
+    // session draws again (a cached car model) is uploaded again, as on a new renderer. The node builds go too: one may
+    // hold the last session's uniforms and textures, and three shares a build between every material with its key.
+    r.lighting?.dispose();
+    r._objects?.dispose();
+    r._geometries?.dispose();
+    r._attributes?.dispose();
+    r._nodes?.dispose();
+    r._bindings?.dispose();
+    r._renderLists?.dispose();
+    r._renderContexts?.dispose();
+    r._textures?.dispose();
+    r.domElement.remove();
+    r.domElement.style.cursor = "";
+    r.domElement.style.touchAction = "";
+  };
+}
 
 /**
  * Whether the canvas should carry HDR (Ultra on WebGPU). Opt-in for now with `?ultra-hdr=on`, on a screen that reports
@@ -106,6 +251,10 @@ export async function prepareWebGPURenderer(
     console.warn("[gpu] WebGPU asked for, but this browser has none: WebGL instead");
     return null;
   }
+  const hdr = Boolean(options.hdr && request === "webgpu");
+  const key = `${request}|${options.reversedDepthBuffer ? "reversed" : "standard"}|${hdr ? "hdr" : "sdr"}`;
+  const reused = await takeKept(key);
+  if (reused) return reused;
   let made: { dispose(): void } | null = null;
   try {
     const [webgpu, { SunLight }, { loadWebGPUKit }] = await Promise.all([
@@ -131,9 +280,9 @@ export async function prepareWebGPURenderer(
       trackTimestamp: true,
       // HDR screens: a half-float canvas in extended range, so the post chain's highlights can go past SDR white
       // (webgpu/post.ts); the SDR canvas is untouched otherwise
-      ...(options.hdr && request === "webgpu" ? { outputType: webgpu.HalfFloatType } : {}),
+      ...(hdr ? { outputType: webgpu.HalfFloatType } : {}),
     });
-    if (options.hdr && request === "webgpu") console.info("[gpu] HDR canvas (extended range)");
+    if (hdr) console.info("[gpu] HDR canvas (extended range)");
     made = renderer;
     const timeoutMs = options.timeoutMs ?? INIT_TIMEOUT_MS;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -152,6 +301,9 @@ export async function prepareWebGPURenderer(
     if (request === "webgpu-gl" && !backend.isWebGLBackend) throw new Error("no WebGL2 backend");
 
     const device = backend.device;
+    // `?profile`: the pipelines and shader modules it makes from here on
+    countDevice(device);
+    countContext(backend.gl);
     const info = device?.adapterInfo;
     const gpuName = device
       ? [info?.description, info?.vendor && `${info.vendor} ${info.architecture ?? ""}`.trim()].find((s) => s) || null
@@ -167,13 +319,26 @@ export async function prepareWebGPURenderer(
       lostMessage = lost?.message || lost?.reason || "device lost";
       console.warn(`[gpu] WebGPU device lost: ${lostMessage}`);
       lostListener?.(lostMessage);
+      // Kept with no session on it: it goes now (the next session makes a new device)
+      if (kept && kept.prepared.renderer === (renderer as unknown) && !kept.busy) dropKept(kept);
     };
 
+    // Pipelines outlive their last user: a switch back to a sky, a car or a post chain seen before builds nothing
+    // (`?pipelines=release` lets them go at once, as three does, to measure the difference)
+    if (new URLSearchParams(window.location.search).get("pipelines") !== "release") kit.retainPipelines(renderer);
     // A draw into a target without the bound MRT's outputs would build an empty output struct (mrt-guard.ts)
     installMrtGuard(renderer);
     watchEmptyOutputs(renderer);
     console.info(`[gpu] ${request === "webgpu" ? "WebGPU" : "WebGPURenderer on WebGL2"}: ${gpuName ?? "unnamed GPU"}${features.length ? ` (${features.join(", ")})` : ""}`);
-    return {
+    // Keeping it for the next session is a bonus: if its state can't be read, it goes with its session as before
+    let reset: (() => void) | null = null;
+    try {
+      reset = rendererState(renderer as unknown as Parameters<typeof rendererState>[0]);
+    } catch (reason) {
+      console.warn("[gpu] the WebGPU renderer will not be kept between sessions:", reason);
+    }
+    let entry: KeptRenderer | null = null;
+    const prepared: PreparedRenderer = {
       renderer: renderer as unknown as THREE.WebGLRenderer,
       backend: request,
       gpuName,
@@ -184,7 +349,41 @@ export async function prepareWebGPURenderer(
       },
       kit,
       queueDone: () => (device ? device.queue.onSubmittedWorkDone() : new Promise((resolve) => setTimeout(resolve, 16))),
+      release() {
+        lostListener = null;
+        const own = entry;
+        if (!own || kept !== own || !own.busy || lostMessage !== null || !reuseWanted()) {
+          if (own) dropKept(own);
+          else renderer.dispose();
+          return;
+        }
+        own.busy = false;
+        try {
+          own.reset();
+        } catch (reason) {
+          console.warn("[gpu] the WebGPU renderer could not be kept:", reason);
+          dropKept(own);
+          return;
+        }
+        own.idleTimer = setTimeout(() => {
+          if (kept === own && !own.busy) dropKept(own);
+        }, KEPT_IDLE_MS);
+      },
     };
+    // Kept for the next session, unless one is kept and in use already (then this one goes with its session)
+    if (reset && (!kept || !kept.busy)) {
+      if (kept) dropKept(kept);
+      entry = kept = {
+        key,
+        prepared,
+        busy: true,
+        lost: () => lostMessage !== null,
+        reset,
+        dispose: () => renderer.dispose(),
+        idleTimer: undefined,
+      };
+    }
+    return prepared;
   } catch (reason) {
     console.warn(`[gpu] ${request} renderer unavailable, WebGL instead:`, reason);
     try {

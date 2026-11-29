@@ -222,8 +222,9 @@ interface Chain {
  * their rung is taken (stage-switch.ts: no pass runs then, and the image goes round them). Taking a rung, the first
  * lamps at dusk, a low sun, the first rain or storm, a replay's depth of field then build nothing; a rung's step used to
  * rebuild the chain (0.7-0.9 s held), and taking the wet reflections changed the scene pass's outputs, every scene
- * material's pipeline with them (seconds). The chain is still rebuilt when it gains a stage, and for what changes the
- * scene pass (the quality, the TRAA, the occlusion, three screens, the first wet road).
+ * material's pipeline with them (seconds): the wet reflections' stage is built with its rung too now, and the first wet
+ * road builds nothing. The chain is still rebuilt when it gains a stage, and for what changes the scene pass (the
+ * quality, the TRAA, the occlusion, three screens).
  */
 type StageKey = "oit" | "ssr" | "hits" | "air" | "vol" | "rays" | "flash" | "dof" | "blur" | "fringe" | "lens" | "exposure";
 
@@ -575,7 +576,10 @@ export function createWebGPUPostFx(
     const out = new Set<StageKey>();
     if (!oneMain(chain)) return out;
     if (ultra.oit) out.add("oit");
-    if (ssrOn(chain)) out.add("ssr");
+    // The wet reflections: built with their rung, drawn once the road is wet (ssrOn). The scene pass writes the
+    // mirroring surfaces' output from the start, so the first wet road changes no scene material's pipeline (it used
+    // to rebuild the chain and every scene pipeline with it: ~50 pipelines, a held second on a Mac)
+    if (ultra.ssr) out.add("ssr");
     if (ultra.splashes) out.add("hits");
     if (ultra.contact || ultra.fog) out.add("air");
     // The lamps' beams and the sun's rays: built with their rungs (the loading warm-up makes their pipelines), drawn
@@ -1486,10 +1490,10 @@ export function createWebGPUPostFx(
       return atmo.lightCount;
     },
     setReflective(on: boolean): void {
-      // Once on, kept for the session: a road drying out would rebuild every material's pipelines for nothing
+      // Once on, kept for the session. Its stage is in the chain already (wantedStages): it starts drawing, nothing
+      // is built
       if (!on || reflective) return;
       reflective = true;
-      if (ultra.ssr) build(main, "first wet road");
     },
     setRain(intensity: number, light: number): void {
       rainAmount.value = Number.isFinite(intensity) ? Math.min(1, Math.max(0, intensity)) : 0;

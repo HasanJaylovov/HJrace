@@ -183,6 +183,8 @@ import {
 } from "@/lib/render/gpu-health";
 import { partsByNewKeys, slicesByBytes, textureBytes } from "@/lib/render/gpu-pace";
 import { createGpuLayer } from "@/lib/render/gpu-layer";
+import { countContext } from "@/lib/render/gpu-counters";
+import { retainWebGLPrograms } from "@/lib/render/program-retention";
 import { SessionPerfMonitor, type PerfPhase } from "@/lib/render/session-perf";
 import { FramePacer } from "@/lib/render/frame-pacer";
 import {
@@ -1653,6 +1655,8 @@ export class DriveSession {
     // The GPU for the bug form, read now: after a context loss the browser may refuse to tell
     const gpuName = prepared ? prepared.gpuName : rendererName(renderer.getContext());
     noteRenderer(gpuName);
+    // `?profile`: the programs it links from here on (a prepared renderer is counted where it was made)
+    if (!prepared) countContext(renderer.getContext());
     /**
      * A gentle start on a CPU rasteriser, an older Intel HD / UHD chip, or within two weeks of a context loss: no
      * physical sky (its GPU precompute), and a loading warm-up of what the camera sees rather than the whole circuit
@@ -6487,8 +6491,18 @@ export class DriveSession {
       frameLoop(nowMs);
       gpuLayer.endFrame(lastDrawMs === nowMs);
     };
+    // WebGL: programs outlive the materials that linked them (program-retention.ts; `?pipelines=release` as three)
+    const programsKept = !prepared && new URLSearchParams(window.location.search).get("pipelines") !== "release" ? retainWebGLPrograms(renderer) : null;
+    const drawLoop = gpuLayer.timer ? gpuTimedAnimate : frameLoop;
     // setAnimationLoop runs on window rAF normally and on the headset's frame loop in VR
-    renderer.setAnimationLoop(gpuLayer.timer ? gpuTimedAnimate : frameLoop);
+    renderer.setAnimationLoop(
+      programsKept
+        ? (nowMs: number) => {
+            drawLoop(nowMs);
+            programsKept.tick();
+          }
+        : drawLoop
+    );
 
     this.teardown = () => {
       disposed = true;
@@ -6568,7 +6582,10 @@ export class DriveSession {
       floorSparks.dispose();
       ultraParticles?.dispose();
       setKtx2Renderer(null);
-      renderer.dispose();
+      // WebGPU: the renderer is kept for the next session with its device and pipelines (webgpu-renderer.ts), or
+      // disposed when its device was lost; WebGL's context goes with the session, as always
+      if (prepared) prepared.release();
+      else renderer.dispose();
       window.clearInterval(nameplateBadgeTimer);
       nameplateBadges.dispose();
       host.nameplatesRef?.current?.hideAll();

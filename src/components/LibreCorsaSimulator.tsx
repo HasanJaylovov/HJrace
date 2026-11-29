@@ -652,6 +652,24 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     },
     [session]
   );
+  // `?profile`: the switches the player makes from the menus, for the perf harness to time (a circuit, a car, the
+  // settings: conditions, graphics)
+  useEffect(() => {
+    if (!new URLSearchParams(window.location.search).has("profile")) return;
+    (window as unknown as { __lcSim?: unknown }).__lcSim = {
+      session,
+      selectTrack: (id: string) => onSelectTrack?.(id, { remember: false }),
+      changeCar: (id: CarId) => changeCar(id, { remember: false }),
+      patchSettings: (fn: (prev: PlayerSettings) => PlayerSettings) => setSettings(fn),
+      // What the switches changed, so the harness can check each took effect
+      state: () => ({
+        car: carIdRef.current,
+        conditions: trackEnvRef.current?.weather.conditions ?? null,
+        webgpu: session?.onWebGPU ?? null,
+        quality: settingsRef.current.graphics.quality,
+      }),
+    };
+  }, [session, onSelectTrack, changeCar]);
   /** Auto-switches the player into an allowed car for a class/spec-locked lobby and shows a clear banner */
   const enforceLobbyCar = useCallback(
     (rule: VehicleRule, scheduled: boolean): boolean => {
@@ -1930,7 +1948,8 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
         reversedDepthBuffer: new URLSearchParams(window.location.search).get("depth") !== "standard",
         hdr: wantsHdrOutput(),
       }).then((prepared) => {
-        if (cancelled) prepared?.renderer.dispose();
+        // Not needed after all: back to be kept for the next session (or disposed)
+        if (cancelled) prepared?.release();
         else if (prepared || rendererOverride()) start(prepared);
         else {
           recordWebGPUFailure(browserStore(), Date.now(), "init");
