@@ -54,6 +54,7 @@ import { oitPass } from "three/examples/jsm/tsl/display/OITPassNode.js";
 import { traa, type default as TRAANode } from "three/examples/jsm/tsl/display/TRAANode.js";
 import type TAAUNode from "three/examples/jsm/tsl/display/TAAUNode.js";
 import { racingTaau } from "./taau";
+import { POINT_SCALE } from "../point-scale";
 import { lensflare, type default as LensflareNode } from "three/examples/jsm/tsl/display/LensflareNode.js";
 import { gaussianBlur, type default as GaussianBlurNode } from "three/examples/jsm/tsl/display/GaussianBlurNode.js";
 import { lensDirt } from "three/examples/jsm/tsl/display/lensDirt.js";
@@ -829,6 +830,8 @@ export function createWebGPUPostFx(
     // Ultra's upscaling: the scene and every pass before the resolve at the scene's share of the canvas, each at its
     // own share of that (`base`)
     chain.innerScale = upscaleOn(chain) ? upscaleNow : 1;
+    // Points are sized in canvas pixels: drawn into a smaller scene they keep their size on screen
+    if (chain.main) POINT_SCALE.value = chain.innerScale;
     const inner = (apply: (scale: number) => void) => {
       chain.inner.push(apply);
       apply(chain.innerScale);
@@ -1233,6 +1236,7 @@ export function createWebGPUPostFx(
       if (!was) return;
       // Another share: the passes resized in place, the history kept (it is the canvas's size)
       main.innerScale = next;
+      POINT_SCALE.value = next;
       for (const apply of main.inner) apply(next);
       console.info(`[gpu] upscaling from ${Math.round(next * 100)}% of the canvas`);
     },

@@ -419,9 +419,8 @@ export function applyGraphicsQuality(renderer: THREE.WebGLRenderer, postFx: Post
   // A headset fixes the size while it presents (three puts the page's back when it ends, and the drive applies the
   // graphics again then)
   if (!renderer.xr.isPresenting) renderer.setPixelRatio(sizes.canvasRatio);
+  // (each post chain sets POINT_SCALE to the share it really draws at: point-scale.ts)
   postFx.setRenderScale?.(sizes.internalScale);
-  // Points are sized in canvas pixels: drawn into a smaller scene they keep their size on screen (point-scale.ts)
-  POINT_SCALE.value = sizes.internalScale;
   // Toggling the light's shadow recompiles the lit materials on their own (shadow count is part of the program key)
   env.sunLight.castShadow = quality !== "low";
   // Half the texels per side: three resizes the shadow map in place, with no shader change
@@ -1832,6 +1831,8 @@ export function createPostFx(
       sizeComposer(chain.composer, Math.max(1, Math.round(drawSize.x * scaleNow)), Math.max(1, Math.round(drawSize.y * scaleNow)));
     }
     routeUpscale(chain);
+    // Points are sized in canvas pixels: drawn into a smaller scene they keep their size on screen
+    if (chain === main) POINT_SCALE.value = scaleNow;
   };
 
   const buildChain = (cam: THREE.Camera, samples: number): Chain => {
