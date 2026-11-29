@@ -572,13 +572,16 @@ class WebGPUPhysicalSky implements NodePhysicalSky {
     return Fn(() => {
       const out = vec4(color as Loose).toVar();
       const { world, distance, hasSurface } = this.surface(depth, camera);
+      if (clouds) {
+        // Lit surfaces under the clouds take their shadow, near ones too (as on WebGL): inside the haze's near gate
+        // below, the road within 10 m of the camera kept full sun under an overcast sky, a lighter disc round the car
+        If(hasSurface, () => {
+          const sunT = clamp(pass.cloudShadowAt(world), 0, 1);
+          out.rgb.mulAssign(mix(float(1), sunT, u.cloudShadowStrength));
+        });
+      }
       If(hasSurface.and(u.aerialStrength.greaterThan(0)).and(distance.greaterThan(AERIAL_NEAR_M)), () => {
         const radiance = out.rgb.toVar();
-        if (clouds) {
-          // Lit surfaces under the clouds take their shadow
-          const sunT = clamp(pass.cloudShadowAt(world), 0, 1);
-          radiance.mulAssign(mix(float(1), sunT, u.cloudShadowStrength));
-        }
         const worldToUnit = a.parametersNode.worldToUnit;
         const pointUnit = a.matrixWorldToECEF.mul(vec4(world, 1)).xyz.mul(worldToUnit).add(a.altitudeCorrectionUnit);
         const eye = a.cameraPositionUnit.add(a.altitudeCorrectionUnit);
