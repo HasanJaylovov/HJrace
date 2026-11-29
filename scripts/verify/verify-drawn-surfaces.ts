@@ -255,9 +255,17 @@ if (rbr) {
   for (let s = 375; s <= 415; s += 5) for (let l = 0; l <= 12; l += 1) merge.push([s, l]);
   check('Red Bull Ring: the pit exit merge after Castrol Edge is as it was', merge.every(([s, l]) => pointOn(rbr.before, s, l) === pointOn(rbr.after, s, l)),
     merge.filter(([s, l]) => pointOn(rbr.before, s, l) !== pointOn(rbr.after, s, l)).map(([s, l]) => `${s}/${l}`).join(' '));
+  // #266: the white line's outer edge round Castrol Edge's outside, on the way in and out, read as run-off
+  const line: [number, number][] = [[285, -7.55], [380, -9.3]];
+  check("Red Bull Ring: the white line between the road and the kerb round Castrol Edge's outside is the track now (off before)",
+    line.every(([s, l]) => !pointOn(rbr.before, s, l) && pointOn(rbr.after, s, l)), line.filter(([s, l]) => !pointOn(rbr.after, s, l)).map(([s, l]) => `${s}/${l}`).join(' '));
+  // (the car's centre 10.15 m out on the exit: its inside wheels on the line, its outside wheels on the astroturf)
+  check("Red Bull Ring: a car with its inside wheels on that line, past Castrol Edge's narrow kerb, is on the track (off before)",
+    carOff(rbr.before, 382, -10.15) && !carOff(rbr.after, 382, -10.15));
 }
 const south = load('spielberg_south');
 if (south) {
+  check("Red Bull Ring South: the white line round Castrol Edge's outside is the track", pointOn(south.after, 285, -7.55) && pointOn(south.after, 380, -9.3));
   check('Red Bull Ring South: past the red and white kerb inside Castrol Edge is off the track (on before)', !carOff(south.before, 330, 9) && carOff(south.after, 330, 9));
   check('and on the kerb it is on the track', !carOff(south.after, 330, 7.5));
   check('Red Bull Ring South: on the pit exit past the white line and the anti-cut rumble off the track (on before)',
