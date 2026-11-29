@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { attachWheelBlur } from "@/lib/render/wheel-blur";
 import { createGltfLoader } from "@/lib/render/gltf-loader";
 import { cleanGt3Material, sharpenCarMaps } from "@/lib/render/ported-car-materials";
 import { installBrakeGlow, type BrakeGlow } from "@/lib/render/brake-glow";
@@ -372,7 +373,8 @@ export function createGt3CarRig(): SimCarRig {
             gtSidewall: { brand: "pirelli", compound },
           })
         : null;
-      corners.push({ steer, spin, isFront: i < 2, isLeft, restY: steer.position.y, tyre });
+      const blur = attachWheelBlur(spin, wheelName, { isLeft, tyreRadiusM: extras.tyreRadius?.[SIDE[i]] ?? 0.34, ownMaterials: true });
+      corners.push({ steer, spin, isFront: i < 2, isLeft, restY: steer.position.y, tyre, blur });
     });
 
     const body = find("BODY");
@@ -463,7 +465,7 @@ export function createGt3CarRig(): SimCarRig {
     if (indicators.tc) indicators.tc.visible = aids?.tcActive ?? false;
     if (indicators.tcLed) indicators.tcLed.visible = aids?.tcActive ?? false;
     if (indicators.limiter) indicators.limiter.visible = t.rpm >= ledBlinkRpm;
-    updateCorners(corners, roadWheel, wheelRotationRad, wheels);
+    updateCorners(corners, roadWheel, wheelRotationRad, wheels, t.speedMs);
     brakeGlow?.update(t.brakeTempsC);
   };
 

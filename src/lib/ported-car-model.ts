@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { attachWheelBlur } from "@/lib/render/wheel-blur";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { createGltfLoader } from "@/lib/render/gltf-loader";
 import { assetProgress } from "@/lib/loading/asset-progress";
@@ -711,7 +712,13 @@ export function createPortedCarRig(options: PortedCarOptions): SimCarRig {
       if (tyre && tyreMesh?.isMesh && !Array.isArray(tyreMesh.material)) {
         tyreMaterials.add(tyreMesh.material);
       }
-      corners.push({ steer, spin, isFront: i < 2, isLeft: i % 2 === 1, restY: steer.position.y, tyre });
+      // The rim at speed: the model's own blurred rim, else a disc of its mean colour (wheel-blur.ts)
+      const blur = attachWheelBlur(spin, wheelName, {
+        isLeft: i % 2 === 1,
+        tyreRadiusM: extras.tyreRadius?.[SIDE[i]] ?? 0.34,
+        ownMaterials: !options.opponent,
+      });
+      corners.push({ steer, spin, isFront: i < 2, isLeft: i % 2 === 1, restY: steer.position.y, tyre, blur });
     });
 
     const body = find("BODY");
@@ -900,7 +907,7 @@ export function createPortedCarRig(options: PortedCarOptions): SimCarRig {
       steerPivot.quaternion.copy(steerRest);
       steerPivot.rotateZ(t.steering * steerLockRad);
     }
-    updateCorners(corners, roadWheel, wheelRotationRad, wheels);
+    updateCorners(corners, roadWheel, wheelRotationRad, wheels, t.speedMs);
     brakeGlow?.update(t.brakeTempsC);
     if (options.opponent) {
       const lod: 0 | 1 = wheels?.lod ?? 0;
