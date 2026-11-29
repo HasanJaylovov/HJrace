@@ -137,7 +137,7 @@ import { HELD_KEYS, heldActionsOf, isHeldKeyAction, PhysicalKeys, type HeldKeyAc
 import { shapeStick } from "@/lib/input/stick-shape";
 import { combineStickAndGyro, gyroSteerValue } from "@/lib/input/gyro-steer";
 import { gyroSource } from "@/lib/input/gyro-source";
-import { advanceAsphaltRain, createRacingLineMask, setAsphaltStandingWater, setAsphaltWetness, setWetRoadProbe, standingWaterLevel } from "@/lib/render/asphalt-sheen";
+import { advanceAsphaltRain, createRacingLineMask, setAsphaltStandingWater, setAsphaltWetness, setWetRoadProbe, standingWaterLevel, stateMapUniforms } from "@/lib/render/asphalt-sheen";
 import { PuddleWakes, WAKE_LIFE_S, wakeUniforms } from "@/lib/render/wet-wakes";
 import { TrackStateMap } from "@/lib/render/track-state-map";
 import { OffroadMap } from "@/lib/render/offroad-map";
@@ -5990,6 +5990,17 @@ export class DriveSession {
         setAsphaltStandingWater(wx.waterMm, wx.lineWaterMm);
         puddleLevelNow = standingWaterLevel(wx.waterMm);
         puddleLineLevelNow = standingWaterLevel(wx.lineWaterMm);
+        // `?profile`: the water the road draws now, next to the sim's (time-lapse checks of puddles and the drying line)
+        if (profiling) {
+          (window as unknown as { __lcWater?: object }).__lcWater = {
+            waterMm: wx.waterMm,
+            lineWaterMm: wx.lineWaterMm,
+            rain: wx.rainIntensity,
+            level: puddleLevelNow,
+            lineLevel: puddleLineLevelNow,
+            drying: trackState.enabled ? stateMapUniforms.uStateDrying.value : null,
+          };
+        }
         // The water under the player's own wheels, not the lap's mean line water
         // (in a race the worker runs, its road under the car)
         const workerRace = aiFieldOf(raceNow())?.worker;
