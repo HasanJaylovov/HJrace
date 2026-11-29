@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { staticShadowsChangedIn } from "./static-shadow-epoch";
 import { withBasePath } from "@/lib/base-path";
 import { createGltfLoader } from "@/lib/render/gltf-loader";
 import { DETAIL_LAYER, SHADOW_PROXY_LAYER } from "@/lib/render/layers";
@@ -245,6 +246,23 @@ class TileLod extends THREE.LOD {
     for (let i = 0; i < this.levels.length; i++) this.levels[i].distance = (this.baseDistances[i] ?? this.levels[i].distance) * reach;
   }
 
+  /** Per level: whether it holds a shadow caster (found on first use) */
+  private castsByLevel: boolean[] = [];
+
+  private casts(level: number): boolean {
+    const object = this.levels[level]?.object;
+    if (!object) return false;
+    let casts = this.castsByLevel[level];
+    if (casts === undefined) {
+      casts = false;
+      object.traverse((o) => {
+        if ((o as THREE.Mesh).isMesh && o.castShadow) casts = true;
+      });
+      this.castsByLevel[level] = casts;
+    }
+    return casts;
+  }
+
   override update(camera: THREE.Camera): void {
     const levels = this.levels;
     if (levels.length <= 1) return;
@@ -260,6 +278,9 @@ class TileLod extends THREE.LOD {
       levels[i].object.visible = true;
     }
     const picked = i - 1;
+    // A switch to or from a level with shadow casters changes the sun's static shadows there (static-shadow-cache.ts)
+    const was = (this as unknown as { _currentLevel: number })._currentLevel;
+    if (picked !== was && (this.casts(picked) || this.casts(was))) staticShadowsChangedIn(this.box);
     (this as unknown as { _currentLevel: number })._currentLevel = picked;
     for (; i < levels.length; i++) levels[i].object.visible = false;
 
