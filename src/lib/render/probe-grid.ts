@@ -193,10 +193,29 @@ export interface ProbeBakeInput {
 }
 
 /**
+ * What a bake keeps to bake the sun's bounce again for another sun (rebakeBounce): each covered probe's ray hits (the
+ * point just off the surface, the surface's normal toward the probe, the ray's weight) and which probes stood inside a
+ * solid. Only the bounce depends on the sun.
+ */
+export interface BounceRecord {
+  /** The covered probes' cells */
+  probes: Int32Array;
+  /** Each one's coverage (the bounce's multiplier) */
+  covered: Float64Array;
+  /** Each one's first hit in `hits` (one more entry: the end) */
+  start: Int32Array;
+  /** 7 numbers a hit: point, normal, weight (doubles: a re-bake gives the bake's numbers exactly) */
+  hits: Float64Array;
+  /** The cells inside a solid before their neighbours filled them in */
+  inside: Uint8Array;
+}
+
+/**
  * Bakes the probes into `data` (from openGridData), one probe per step: the caller runs steps while its idle slice
  * lasts. Probes standing inside a solid (most of their rays meet faces from behind) take their neighbours' values.
+ * `keep`: receives the record a bounce re-bake needs.
  */
-export function* bakeProbeGrid(input: ProbeBakeInput, data: ProbeGridData): Generator<void, ProbeBakeStats, void> {
+export function* bakeProbeGrid(input: ProbeBakeInput, data: ProbeGridData, keep?: { record?: BounceRecord }): Generator<void, ProbeBakeStats, void> {
   const { layout, occluder, sunDir, groundY } = input;
   const { nx, nz, cellM, minX, minZ, inCorridor, baseY } = layout;
   const cone = Math.cos(THREE.MathUtils.degToRad(PROBES.coneDeg));
@@ -221,6 +240,12 @@ export function* bakeProbeGrid(input: ProbeBakeInput, data: ProbeGridData): Gene
   const inside = new Uint8Array(nx * nz);
   const stats: ProbeBakeStats = { probed: 0, covered: 0, inside: 0, rays: 0 };
   const far = PROBES.rayM;
+  // The bounce record (keep): this probe's hits, committed once it proves covered and not inside a solid
+  const recProbes: number[] = [];
+  const recCovered: number[] = [];
+  const recStart: number[] = [];
+  const recHits: number[] = [];
+  const probeHits: number[] = [];
 
   for (let cz = 0; cz < nz; cz++) {
     for (let cx = 0; cx < nx; cx++) {
@@ -250,6 +275,7 @@ export function* bakeProbeGrid(input: ProbeBakeInput, data: ProbeGridData): Gene
       let acrossBack = 0;
       let skyUp = 0;
       let bounce = 0;
+      probeHits.length = 0;
       for (let i = 0; i < dirs.length; i++) {
         const d = dirs[i];
         const t = occluder.nearestHit(origin, d, far, hit);
@@ -273,12 +299,13 @@ export function* bakeProbeGrid(input: ProbeBakeInput, data: ProbeGridData): Gene
           roof = Math.min(roof, origin.y + t * d.y);
         }
         // Light off a sunlit surface the ray met (its face toward the probe)
-        if (sunUp) {
+        if (sunUp || keep) {
           const n = hit.normal;
           if (n.dot(d) > 0) n.negate();
+          p.copy(d).multiplyScalar(t).add(origin).addScaledVector(n, 0.05);
+          if (keep) probeHits.push(p.x, p.y, p.z, n.x, n.y, n.z, weights[i]);
           const cosSun = n.dot(sunDir);
-          if (cosSun > 0) {
-            p.copy(d).multiplyScalar(t).add(origin).addScaledVector(n, 0.05);
+          if (sunUp && cosSun > 0) {
             stats.rays++;
             if (occluder.nearestHit(p, sunDir, far * 1.5) === Infinity) bounce += cosSun * weights[i];
           }
@@ -304,10 +331,35 @@ export function* bakeProbeGrid(input: ProbeBakeInput, data: ProbeGridData): Gene
       data.b[o] = bounce * covered;
       data.b[o + 1] = covered > 0.01 && roof < Infinity ? roof : OPEN_ROOF_Y;
       data.b[o + 2] = covered * (1 - smooth(PROBES.lampSky[1], PROBES.lampSky[0], skyShare));
+      if (keep) {
+        recProbes.push(k);
+        recCovered.push(covered);
+        recStart.push(recHits.length / 7);
+        for (let h = 0; h < probeHits.length; h++) recHits.push(probeHits[h]);
+      }
       yield;
     }
   }
-  // Probes inside solids: their probed neighbours' average (two passes), or open sky
+  if (keep) {
+    recStart.push(recHits.length / 7);
+    keep.record = {
+      probes: Int32Array.from(recProbes),
+      covered: Float64Array.from(recCovered),
+      start: Int32Array.from(recStart),
+      hits: Float64Array.from(recHits),
+      inside: inside.slice(),
+    };
+  }
+  yield* fillInsideProbes(layout, inside, data, false);
+  return stats;
+}
+
+/**
+ * Probes inside solids: their probed neighbours' average (two passes), or open sky. `inside` is used up (each cell
+ * filled in is cleared). `bounceOnly`: only the bounce channel (a bounce re-bake: the rest stands from the bake).
+ */
+function* fillInsideProbes(layout: ProbeGridLayout, inside: Uint8Array, data: ProbeGridData, bounceOnly: boolean): Generator<void, void, void> {
+  const { nx, nz, inCorridor } = layout;
   for (let pass = 0; pass < 2; pass++) {
     for (let k = 0; k < nx * nz; k++) {
       if ((k & 4095) === 4095) yield;
@@ -333,6 +385,10 @@ export function* bakeProbeGrid(input: ProbeBakeInput, data: ProbeGridData): Gene
       if (w === 0 && pass === 0) continue;
       inside[k] = 0;
       if (w === 0) continue;
+      if (bounceOnly) {
+        data.b[k * 4] = sum[4] / w;
+        continue;
+      }
       for (let c = 0; c < 4; c++) {
         data.a[k * 4 + c] = sum[c] / w;
         data.b[k * 4 + c] = sum[4 + c] / w;
@@ -340,7 +396,32 @@ export function* bakeProbeGrid(input: ProbeBakeInput, data: ProbeGridData): Gene
       data.b[k * 4 + 1] = roof;
     }
   }
-  return stats;
+}
+
+/**
+ * The sun's bounce baked again for `sunDir` into `data.b`'s bounce channel, from a bake's record (BounceRecord): one
+ * shadow ray per sunlit hit, no other ray. The same numbers a whole bake for that sun gives.
+ */
+export function rebakeBounce(record: BounceRecord, occluder: SegmentOccluder, sunDir: THREE.Vector3, layout: ProbeGridLayout, data: ProbeGridData): void {
+  const { probes, covered, start, hits } = record;
+  const sunUp = sunDir.y > 0.02;
+  const far = PROBES.rayM;
+  const p = new THREE.Vector3();
+  for (let r = 0; r < probes.length; r++) {
+    let bounce = 0;
+    if (sunUp) {
+      for (let h = start[r]; h < start[r + 1]; h++) {
+        const o = h * 7;
+        const cosSun = hits[o + 3] * sunDir.x + hits[o + 4] * sunDir.y + hits[o + 5] * sunDir.z;
+        if (cosSun <= 0) continue;
+        p.set(hits[o], hits[o + 1], hits[o + 2]);
+        if (occluder.nearestHit(p, sunDir, far * 1.5) === Infinity) bounce += cosSun * hits[o + 6];
+      }
+    }
+    data.b[probes[r] * 4] = bounce * covered[r];
+  }
+  const fill = fillInsideProbes(layout, record.inside.slice(), data, true);
+  while (!fill.next().done);
 }
 
 /**
@@ -461,6 +542,8 @@ function halfTexture(data: Float32Array, nx: number, nz: number): THREE.DataText
   return tex;
 }
 
+const _sunNow = new THREE.Vector3();
+
 /** Floats to half floats */
 export function toHalfArray(data: Float32Array): Uint16Array {
   const half = new Uint16Array(data.length);
@@ -493,8 +576,19 @@ export interface ProbeBakeResult {
   ms: number;
 }
 
-/** Runs a prepared bake: indexes the triangles, bakes every probe (yielding often), and packs the textures' data */
-export function* runProbeBake(job: ProbeBakeJob): Generator<void, ProbeBakeResult, void> {
+/** What a bake leaves for bounce re-bakes (runProbeBake's `keep`) */
+export interface BounceBaker {
+  occluder: SegmentOccluder;
+  record: BounceRecord;
+  layout: ProbeGridLayout;
+  data: ProbeGridData;
+}
+
+/**
+ * Runs a prepared bake: indexes the triangles, bakes every probe (yielding often), and packs the textures' data.
+ * `keep`: receives what a bounce re-bake for another sun needs (bounceFor).
+ */
+export function* runProbeBake(job: ProbeBakeJob, keep?: { baker?: BounceBaker }): Generator<void, ProbeBakeResult, void> {
   const t0 = performance.now();
   const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
   const meshes: THREE.Object3D[] = [];
@@ -519,17 +613,36 @@ export function* runProbeBake(job: ProbeBakeJob): Generator<void, ProbeBakeResul
   while (!build.next().done) yield;
   const data = openGridData(job.layout);
   const sunDir = new THREE.Vector3(...job.sun).normalize();
-  const bake = bakeProbeGrid({ layout: job.layout, occluder, sunDir, groundY: job.groundY }, data);
+  const kept: { record?: BounceRecord } = {};
+  const bake = bakeProbeGrid({ layout: job.layout, occluder, sunDir, groundY: job.groundY }, data, keep ? kept : undefined);
   let step = bake.next();
   while (!step.done) {
     yield;
     step = bake.next();
   }
+  // (its own copy of the data: the result's arrays are handed over)
+  if (keep && kept.record) keep.baker = { occluder, record: kept.record, layout: job.layout, data: { a: data.a.slice(), b: data.b.slice() } };
   const aHalf = toHalfArray(data.a);
   yield;
   const bHalf = toHalfArray(data.b);
   return { a: data.a, b: data.b, aHalf, bHalf, stats: step.value, ms: performance.now() - t0 };
 }
+
+/** A re-bake of the bounce for `sun` (unit vector toward it): the bounce channel of every cell, nx * nz */
+export function bounceFor(baker: BounceBaker, sun: [number, number, number]): Float32Array {
+  rebakeBounce(baker.record, baker.occluder, new THREE.Vector3(...sun).normalize(), baker.layout, baker.data);
+  const n = baker.layout.nx * baker.layout.nz;
+  const out = new Float32Array(n);
+  for (let k = 0; k < n; k++) out[k] = baker.data.b[k * 4];
+  return out;
+}
+
+/** Messages to the bake worker: the bake, then (`keep`) bounce re-bakes for another sun */
+export type ProbeWorkerRequest = { kind: "bake"; job: ProbeBakeJob; keep: boolean } | { kind: "bounce"; sun: [number, number, number] };
+export type ProbeWorkerReply =
+  | ({ kind: "bake" } & ProbeBakeResult)
+  | { kind: "bounce"; bounce: Float32Array; sun: [number, number, number]; ms: number }
+  | { kind: "error"; error: string };
 
 /**
  * One circuit's grid: laid out at once (the textures exist from the start, open everywhere, so the materials compile
@@ -543,7 +656,7 @@ export class ProbeGrid {
   baked = false;
   stats: ProbeBakeStats | null = null;
   /** ms from start to ready, the worker's own ms, the main thread's idle slices and car sweeps (filled in by the session) */
-  timing = { bakeMs: 0, workerMs: 0, slices: 0, maxSliceMs: 0, carSweeps: 0 };
+  timing = { bakeMs: 0, workerMs: 0, slices: 0, maxSliceMs: 0, carSweeps: 0, resuns: 0, resunWorkerMs: 0 };
   private fade = 0;
   private enabled = true;
 
@@ -673,8 +786,11 @@ export class ProbeGrid {
     return r.value.stats;
   }
 
-  /** Bakes a prepared job on a worker; resolves once the grid holds it (rejects if no worker could start) */
-  bakeInWorker(job: ProbeBakeJob, sunDir: THREE.Vector3): Promise<ProbeBakeStats> {
+  /**
+   * Bakes a prepared job on a worker; resolves once the grid holds it (rejects if no worker could start). `followSun`
+   * (the session's clock runs): the worker stays, and `update` has the bounce baked again as the sun moves.
+   */
+  bakeInWorker(job: ProbeBakeJob, sunDir: THREE.Vector3, followSun = false): Promise<ProbeBakeStats> {
     job.sun = [sunDir.x, sunDir.y, sunDir.z];
     return new Promise((resolve, reject) => {
       let worker: Worker;
@@ -686,27 +802,104 @@ export class ProbeGrid {
         return;
       }
       this.worker = worker;
-      worker.onmessage = (ev: MessageEvent<ProbeBakeResult | { error: string }>) => {
+      let settled = false;
+      const stop = () => {
         worker.terminate();
-        this.worker = null;
-        if ("error" in ev.data) {
-          reject(new Error(ev.data.error));
+        if (this.worker === worker) this.worker = null;
+        this.resun = null;
+      };
+      worker.onmessage = (ev: MessageEvent<ProbeWorkerReply>) => {
+        const reply = ev.data;
+        if (reply.kind === "bounce") {
+          this.timing.resuns++;
+          this.timing.resunWorkerMs = reply.ms;
+          this.startResun(reply.bounce, reply.sun);
           return;
         }
-        this.take(ev.data);
-        resolve(ev.data.stats);
+        if (!followSun || reply.kind === "error") stop();
+        if (reply.kind === "error") {
+          if (!settled) reject(new Error(reply.error));
+          else console.warn("[probes] the sun's bounce re-bake failed: the bake's bounce stays", reply.error);
+          settled = true;
+          return;
+        }
+        settled = true;
+        this.take(reply);
+        this.bakedSun.copy(sunDir).normalize();
+        this.resun = followSun ? "idle" : null;
+        resolve(reply.stats);
       };
       worker.onerror = (e) => {
-        worker.terminate();
-        this.worker = null;
-        reject(new Error(e.message || "probe bake worker failed"));
+        stop();
+        if (!settled) reject(new Error(e.message || "probe bake worker failed"));
+        settled = true;
       };
       const transfer: Transferable[] = [job.tris.buffer, job.groundY.buffer, ...job.shapes.flatMap((sh) => [sh.tris.buffer, sh.matrices.buffer])];
-      worker.postMessage(job, transfer);
+      const request: ProbeWorkerRequest = { kind: "bake", job, keep: followSun };
+      worker.postMessage(request, transfer);
     });
   }
 
   private worker: Worker | null = null;
+  /** The sun the bounce in the textures was baked for */
+  private readonly bakedSun = new THREE.Vector3(0, 1, 0);
+  /** Following the sun (a kept worker): idle, a re-bake asked for, or crossfading to its result; null: not following */
+  private resun: "idle" | "baking" | "fading" | null = null;
+  /** The crossfade: the cells whose bounce changes, from and to, how far along (0..1), the texture's last update */
+  private resunFade: { cells: Int32Array; from: Float32Array; to: Float32Array; t: number; shownT: number } | null = null;
+
+  /** Asks the kept worker for the bounce at the sun now, when it has moved far enough from the bake's */
+  private followSun(sun: THREE.Vector3): void {
+    if (this.resun !== "idle" || !this.worker || !this.baked) return;
+    const dir = sun.lengthSq() > 0 ? _sunNow.copy(sun).normalize() : null;
+    if (!dir || dir.angleTo(this.bakedSun) < THREE.MathUtils.degToRad(PROBES.resunDeg)) return;
+    this.resun = "baking";
+    const request: ProbeWorkerRequest = { kind: "bounce", sun: [dir.x, dir.y, dir.z] };
+    this.worker.postMessage(request);
+  }
+
+  /** A re-baked bounce arrived: crossfade the cells that change to it */
+  private startResun(bounce: Float32Array, sun: [number, number, number]): void {
+    if (this.resun === null) return;
+    this.bakedSun.set(...sun).normalize();
+    const n = this.layout.nx * this.layout.nz;
+    const cells: number[] = [];
+    for (let k = 0; k < n; k++) if (bounce[k] !== this.data.b[k * 4]) cells.push(k);
+    if (cells.length === 0) {
+      this.resun = "idle";
+      return;
+    }
+    const from = new Float32Array(cells.length);
+    const to = new Float32Array(cells.length);
+    cells.forEach((k, i) => {
+      from[i] = this.data.b[k * 4];
+      to[i] = bounce[k];
+    });
+    this.resunFade = { cells: Int32Array.from(cells), from, to, t: 0, shownT: 0 };
+    this.resun = "fading";
+  }
+
+  /** The crossfade's next step: the changing cells' bounce in the data and, a few times a second, in the texture */
+  private stepResun(dtS: number): void {
+    const f = this.resunFade;
+    if (!f) return;
+    f.t = Math.min(1, f.t + dtS / PROBES.resunFadeS);
+    if (f.t < 1 && f.t - f.shownT < 1 / (PROBES.resunFadeS * PROBES.resunStepsPerS)) return;
+    f.shownT = f.t;
+    const e = f.t * f.t * (3 - 2 * f.t);
+    const half = this.uniforms.uLcProbeB.value.image.data as Uint16Array;
+    for (let i = 0; i < f.cells.length; i++) {
+      const o = f.cells[i] * 4;
+      const v = f.from[i] + (f.to[i] - f.from[i]) * e;
+      this.data.b[o] = v;
+      half[o] = THREE.DataUtils.toHalfFloat(v);
+    }
+    this.uniforms.uLcProbeB.value.needsUpdate = true;
+    if (f.t >= 1) {
+      this.resunFade = null;
+      this.resun = "idle";
+    }
+  }
 
   /** Takes a finished bake: the floats for `at`, the half floats into the textures (uploaded on the next draw) */
   private take(result: ProbeBakeResult): void {
@@ -726,8 +919,13 @@ export class ProbeGrid {
     this.enabled = on;
   }
 
-  /** Per frame: the fade, and the sun's bounce from the scene's key light */
-  update(dtS: number, sun: { color: THREE.Color; intensity: number } | null): void {
+  /**
+   * Per frame: the fade, and the sun's bounce from the scene's key light; with the worker kept (bakeInWorker
+   * `followSun`) and the light's position given, the bounce follows the sun (re-baked, then crossfaded)
+   */
+  update(dtS: number, sun: { color: THREE.Color; intensity: number; position?: THREE.Vector3 } | null): void {
+    if (sun?.position) this.followSun(sun.position);
+    this.stepResun(dtS);
     const target = this.baked && this.enabled ? 1 : 0;
     const step = dtS / PROBES.fadeS;
     this.fade = target > this.fade ? Math.min(target, this.fade + step) : Math.max(target, this.fade - step);
@@ -743,6 +941,8 @@ export class ProbeGrid {
   dispose(): void {
     this.worker?.terminate();
     this.worker = null;
+    this.resun = null;
+    this.resunFade = null;
     this.uniforms.uLcProbeA.value.dispose();
     this.uniforms.uLcProbeB.value.dispose();
   }

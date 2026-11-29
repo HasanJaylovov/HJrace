@@ -2122,7 +2122,9 @@ export class DriveSession {
               while (!r.done && performance.now() < until);
               if (r.done) {
                 const job = r.value;
-                grid.bakeInWorker(job, env.sunLight.position.clone().normalize()).then(report, (e) => {
+                // With the clock running the worker stays, to bake the sun's bounce again as the sun moves
+                const clockRuns = getTrackEnv().weather.conditions.timeScale > 0;
+                grid.bakeInWorker(job, env.sunLight.position.clone().normalize(), clockRuns).then(report, (e) => {
                   // No module worker here: the whole bake on this thread, in idle slices
                   console.warn("[probes] worker bake failed, baking on the main thread", e);
                   if (disposed) return;
