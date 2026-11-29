@@ -436,7 +436,25 @@ const PIT_ROAD_BELOW_M = 0.8;
 const PIT_ROAD_ABOVE_M = 0.6;
 /** Across the lane, a step this tall between neighbouring points is the pit road's edge (a curb, a wall's foot) (m) */
 const PIT_ROAD_STEP_M = 0.15;
-/** A cell of the grid whose corners span more than this in height is not laid (m) */
+/**
+ * Past a step of `PIT_ROAD_STEP_M` the road still goes on where the drawn surface does as an even slope (a bank, a
+ * camber): drawn at every quarter of the way, no quarter rising or falling more than `PIT_ROAD_SLOPE_STEP_M`, and the
+ * whole column no more than `PIT_ROAD_SLOPE_MAX_M` (m). A curb or a wall's foot is a step inside one quarter
+ */
+const PIT_ROAD_SLOPE_STEP_M = 0.1;
+const PIT_ROAD_SLOPE_MAX_M = 0.5;
+/**
+ * A gap in the drawing (a seam between two drawn meshes) up to this wide is carried across, not driven into (m), to
+ * drawn road no more than `PIT_ROAD_SEAM_RISE_M` higher or lower per column of the way
+ */
+const PIT_ROAD_SEAM_M = 2;
+const PIT_ROAD_SEAM_RISE_M = 0.05;
+/** Along the lane, the centre's drawn height is carried over a seam this many rows long */
+const PIT_ROAD_SEAM_ROWS = 3;
+/**
+ * A cell of the grid is not laid when its corners differ by more than this along the lane, or across it by more than
+ * the steepest slope a column may have (m)
+ */
 const PIT_ROAD_CELL_SPAN_M = 0.3;
 /** The pit road surface sits this far over the ground it is laid on, so the contact takes its surface (m) */
 const PIT_ROAD_LIFT_M = 0.003;
@@ -567,13 +585,14 @@ function drawnPitFaces(
  *
  * A grid along the lane, `PIT_ROAD_ROW_M` by `PIT_ROAD_COL_M`, at the drawn road's height (the highest face of the
  * drawn model within `PIT_ROAD_BELOW_M` under to `PIT_ROAD_ABOVE_M` over the ground or the lane's own height; the
- * ground's where nothing is drawn). Out from the centre each side it follows the drawn road to `PIT_ROAD_EDGE_M`, and
- * on the box side past the boxes (`pitReach`), ending at the first step of `PIT_ROAD_STEP_M` (a curb, a wall's foot);
- * it never reaches the lap (`PIT_ROAD_LAP_CLEAR_M` short of its road's edge, and `PIT_ROAD_LAP_REACH_M` short of it
- * unless a wall stands between) or lies over a kerb, gravel or a drawn-surface rule's ground. It is pit
- * lane (`Track_Surface_Pitlane_Road`) out to `PIT_ROAD_SIDE_M` and past the boxes, and past that wherever the bands
- * called it run-off or road; where they called it grass it stays grass (`Track_Surface_Pitlane_Verge`). Both override
- * the bands (`overrideGround`): the contact is theirs whether the bands lie over or under them.
+ * ground's where nothing is drawn, carried across a seam in the drawing). Out from the centre each side it follows the
+ * drawn road to `PIT_ROAD_EDGE_M`, and on the box side past the boxes (`pitReach`), down or up a bank the drawing slopes
+ * evenly, ending at the first step of `PIT_ROAD_STEP_M` (a curb, a wall's foot), so the Red Bull Ring's verges have no
+ * hole or trench at its edge; it never reaches the lap (`PIT_ROAD_LAP_CLEAR_M` short of its road's edge, and
+ * `PIT_ROAD_LAP_REACH_M` short of it unless a wall stands between) or lies over a kerb, gravel or a drawn-surface rule's
+ * ground. It is pit lane (`Track_Surface_Pitlane_Road`) out to `PIT_ROAD_SIDE_M` and past the boxes, and past that
+ * wherever the bands called it run-off or road; where they called it grass it stays grass (`Track_Surface_Pitlane_Verge`).
+ * Both override the bands (`overrideGround`): the contact is theirs whether the bands lie over or under them.
  */
 function buildPitRoad(
   root: THREE.Object3D,
@@ -716,6 +735,34 @@ function buildPitRoad(
   const grassAt = new Uint8Array(rows * cols);
   const hit = createGroundHit();
   let laid = 0;
+  /** The drawn height at (x, z) within `lo`..`hi`, NaN where nothing is drawn */
+  const drawnAt = (x: number, z: number, lo: number, hi: number) => (drawn ? drawn(x, z, lo, hi) : NaN);
+  // The centre's drawn height down the lane, carried over a seam in the drawing a few rows long
+  const centreD = new Float64Array(rows).fill(NaN);
+  for (let k = 0; k < rows; k++) {
+    const g = ground.query(cx[k], cz[k], cy[k] + 2.5, hit) && hit.height >= cy[k] - PIT_VOID_DROP_M ? hit.height : cy[k];
+    centreD[k] = drawnAt(cx[k], cz[k], Math.min(g, cy[k]) - PIT_ROAD_BELOW_M, Math.max(g, cy[k]) + PIT_ROAD_ABOVE_M);
+  }
+  for (let k = 1; k < rows; k++) {
+    if (centreD[k] === centreD[k] || !(centreD[k - 1] === centreD[k - 1])) continue;
+    let e = k;
+    while (e < rows && !(centreD[e] === centreD[e]) && e - k < PIT_ROAD_SEAM_ROWS) e++;
+    if (e >= rows || !(centreD[e] === centreD[e])) continue;
+    for (let j = k; j < e; j++) centreD[j] = centreD[k - 1] + ((centreD[e] - centreD[k - 1]) * (j - k + 1)) / (e - k + 1);
+  }
+  /** Whether the drawn surface runs as an even slope from (ax, az, ah) to (bx, bz, bh): no step in any quarter */
+  const drawnSlope = (ax: number, az: number, ah: number, bx: number, bz: number, bh: number): boolean => {
+    if (!drawn || Math.abs(bh - ah) > PIT_ROAD_SLOPE_MAX_M) return false;
+    let last = ah;
+    for (let q = 1; q <= 4; q++) {
+      const t = q / 4;
+      const want = ah + (bh - ah) * t;
+      const h = q === 4 ? bh : drawnAt(ax + (bx - ax) * t, az + (bz - az) * t, want - 0.25, want + 0.25);
+      if (!(h === h) || Math.abs(h - last) > PIT_ROAD_SLOPE_STEP_M) return false;
+      last = h;
+    }
+    return true;
+  };
   for (let k = 0; k < rows; k++) {
     for (let side = -1; side <= 1; side += 2) {
       const reach = side < 0 ? reachL[k] : reachR[k];
@@ -743,13 +790,46 @@ function buildPitRoad(
         }
         // The drawn road's height where it is drawn (over the ground, under it, or over a hole in it), else the ground's
         const g = grounded ? hit.height : cy[k];
-        const d = drawn ? drawn(x, z, Math.min(g, cy[k]) - PIT_ROAD_BELOW_M, Math.max(g, cy[k]) + PIT_ROAD_ABOVE_M) : NaN;
+        let d = drawnAt(x, z, Math.min(g, cy[k]) - PIT_ROAD_BELOW_M, Math.max(g, cy[k]) + PIT_ROAD_ABOVE_M);
+        if (!(d === d) && i === 0) d = centreD[k];
+        // A seam in the drawing (nothing drawn here, the drawn surface again within `PIT_ROAD_SEAM_M` further out): the
+        // height runs on across it to there, rather than dropping to the ground under the drawing
+        if (!(d === d) && Number.isFinite(prevH)) {
+          for (let j = 1; j * PIT_ROAD_COL_M <= PIT_ROAD_SEAM_M && (i + j) * PIT_ROAD_COL_M <= reach + 1e-6; j++) {
+            const o2 = side * (i + j) * PIT_ROAD_COL_M;
+            const x2 = cx[k] + rx[k] * o2;
+            const z2 = cz[k] + rz[k] * o2;
+            // Only the drawn road again, near this height (not a box or a sign's base standing on it)
+            const reachH = PIT_ROAD_SEAM_RISE_M * (j + 1);
+            const d2 = drawnAt(x2, z2, prevH - reachH, prevH + reachH);
+            if (d2 === d2) {
+              d = prevH + (d2 - prevH) / (j + 1);
+              break;
+            }
+          }
+        }
         if (!grounded && !(d === d)) {
           prevH = NaN;
           continue;
         }
         const h = d === d ? d : g;
-        if (Number.isFinite(prevH) && Math.abs(h - prevH) > PIT_ROAD_STEP_M) break;
+        if (Number.isFinite(prevH) && Math.abs(h - prevH) > PIT_ROAD_STEP_M) {
+          // A bank or camber the drawn surface runs down (or up) evenly is followed; a curb, a wall's foot or the end of
+          // the drawn road is the edge
+          const back = side * (i - 1) * PIT_ROAD_COL_M;
+          if (!drawnSlope(cx[k] + rx[k] * back, cz[k] + rz[k] * back, prevH, x, z, h)) {
+            // The road drawn on past half the column (the step lies in the column's outer half): it runs out to this
+            // point at that height, so the cells reach the edge rather than stopping a column short of it
+            const mid = side * (i - 0.5) * PIT_ROAD_COL_M;
+            const dm = drawnAt(cx[k] + rx[k] * mid, cz[k] + rz[k] * mid, prevH - 0.05, prevH + 0.05);
+            if (dm === dm) {
+              H[k * cols + col] = dm;
+              grassAt[k * cols + col] = grassAt[k * cols + col - side];
+              laid++;
+            }
+            break;
+          }
+        }
         H[k * cols + col] = h;
         grassAt[k * cols + col] = grounded && hit.surface === 'grass' && i * PIT_ROAD_COL_M > core + 1e-6 ? 1 : 0;
         prevH = h;
@@ -768,7 +848,8 @@ function buildPitRoad(
       const y10 = H[(k + 1) * cols + j];
       const y11 = H[(k + 1) * cols + j + 1];
       if (!(Number.isFinite(y00) && Number.isFinite(y01) && Number.isFinite(y10) && Number.isFinite(y11))) continue;
-      if (Math.max(y00, y01, y10, y11) - Math.min(y00, y01, y10, y11) > PIT_ROAD_CELL_SPAN_M) continue;
+      if (Math.abs(y10 - y00) > PIT_ROAD_CELL_SPAN_M || Math.abs(y11 - y01) > PIT_ROAD_CELL_SPAN_M) continue;
+      if (Math.abs(y01 - y00) > PIT_ROAD_SLOPE_MAX_M || Math.abs(y11 - y10) > PIT_ROAD_SLOPE_MAX_M) continue;
       const a0 = offAt(j);
       const a1 = offAt(j + 1);
       const aLx = cx[k] + rx[k] * a0;
