@@ -40,8 +40,8 @@ import { clipAABB, flickerReduction, sampleCurrentDepth, samplePreviousDepth } f
  *      that one frame instead of a near-nearest one), back to three's width where history accumulates.
  *   3. Non-finite and over-range input kept out of the history: a NaN or infinite scene pixel (or one past what the
  *      half-float history holds) turned the whole 3x3 neighbourhood's variance into NaN, and the history then spread it
- *      frame after frame into a black disc (seen on the car's engine cover at night, and as a dark smudge under the
- *      rear wing when upscaled).
+ *      frame after frame into a black disc (seen on the car's engine cover at night). Which surface draws the
+ *      non-finite pixel is not known yet.
  * Everything else (jitter, the 9-tap Blackman-Harris reconstruction, variance clipping, the thin-feature lock, the
  * flicker reduction, the seed after a resize) is three's, from its setup().
  */
