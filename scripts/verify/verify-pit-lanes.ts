@@ -6,8 +6,16 @@
  *   - a car running wide on either side of the lap, 1 to 6 m past the road edge, is never in the lane except where the
  *     lane leaves that side of the road (the entry);
  *   - the speed-limit zone is the circuit's own (its pit lines, `PIT_LIMIT_LINES`), and every real pit box is in it;
+ *   - a car down the lane 1.5 m either side of its centreline stays in it from where it joins to the pit exit line;
  *   - with the circuit's model on disk: no wall crosses the lane, the boxes and the ground beside the lane end in a wall,
- *     and down the speed-limit zone the ground is pit lane, at the drawn road's height (no car riding over it or sunk in).
+ *     down the speed-limit zone the ground is pit lane, at the drawn road's height (no car riding over it or sunk in),
+ *     the entry and exit roads have no hole where the pit road is missing under the drawn road, and the player's pit
+ *     box lies clear of the drawn road;
+ *   - on the circuits driven for it (Barbagallo, Chang, Qiddiya, the Red Bull Ring): a car turning in from the pit side of the road is never
+ *     off the track before it is in the lane, one coming out of the lane is not off the track on the exit road, and a
+ *     car on the exit road that never went in is;
+ *   - the pit limiter comes on at the pit entry line and off at the pit exit line (a manual one too), and arriving
+ *     over the limit is a speeding call once it lasts.
  * Circuits are read from public/tracks/<id>/track_data.json; a clone has only the RISE layouts, the rest SKIP.
  *
  *   npx tsx scripts/verify/verify-pit-lanes.ts [id ...] [--verbose] [--dir <folder of <id>/track_data.json>]
@@ -15,7 +23,10 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import * as THREE from "three";
 import { getActiveTrackData, setActiveTrack, type RawTrackJson } from "../../src/lib/track-data";
-import { PIT_LIMIT_LINES, PitLaneTracker } from "../../src/lib/sim/pit/pit-lane";
+import { PIT_LIMIT_LINES, PitLaneTracker, type PitLaneModel } from "../../src/lib/sim/pit/pit-lane";
+import { PitStopManager } from "../../src/lib/sim/pit/pit-stop";
+import { pitBoxIndex } from "../../src/lib/sim/pit/ai-pit";
+import { createPitBoxVisual } from "../../src/lib/render/pit-box-visual";
 import { pitLaneWallExcluder, TrackWallQuery, WALL_SEGMENT_STRIDE, createGroundHit } from "../../src/lib/sim/f12026-car/TrackColliderQuery";
 import { trackColliders } from "../../src/lib/sim/track-colliders";
 import { createAmgGt3Sim } from "../../src/lib/sim/gt3/AmgGt3Sim";
@@ -31,6 +42,11 @@ const dataOf = (id: string) => `${dir}/${id}/track_data.json`;
 const ids = (only.length ? only : existsSync(dir) ? readdirSync(dir) : [])
   .filter((id) => existsSync(dataOf(id)))
   .sort();
+
+/** Holes where the pit road is missing on the entry and exit roads: 1 m cells, at most this many per layout */
+const MAX_ROAD_HOLES = 3;
+/** Circuits whose pit entry and exit the track-limits drives check, with the lane metre a lap car runs onto the exit road */
+const LIMITS_DRIVES: Record<string, { exitRoadM?: number }> = { barbagallo: {}, chang: {}, qiddiya: {}, spielberg: { exitRoadM: 880 } };
 
 let failures = 0;
 const fail = (id: string, msg: string) => {
@@ -118,6 +134,28 @@ for (const id of ids) {
   if (inZoneM < zoneLen * 0.9) fail(id, `in the limit zone for ${inZoneM} of its ${Math.round(zoneLen)} m`);
   if (back > 0) fail(id, `lap position went back ${back} times down the lane`);
   if (crossings > 1) fail(id, `crossed the line ${crossings} times down the lane`);
+  // 1 m either side of the centreline (a car not glued to it) the car stays in the lane from where it joins to the exit
+  // line, even where the lane runs along the road's edge
+  let dropped = "";
+  for (const across of [-1.5, 1.5]) {
+    const t = new PitLaneTracker(lane);
+    let hintA: number | undefined;
+    let joined = false;
+    for (let m = 0; m <= lane.limitEndM; m += 1) {
+      const pt = lane.pointAt(m);
+      const x = pt.x - pt.tz * across, z = pt.z + pt.tx * across;
+      const o = offRoadAt(x, z, hintA);
+      hintA = o.s;
+      const spot = t.update(x, z, o.off, o.s);
+      if (spot) joined = true;
+      else if (joined && !dropped) dropped = `${across > 0 ? "+" : ""}${across} m at ${m} m`;
+    }
+    if (!joined && !dropped) dropped = `${across} m never joins`;
+  }
+  if (dropped) {
+    zoneOff = true;
+    fail(id, `a car down the lane off its centreline falls out of it before the pit exit line (${dropped})`);
+  }
   // Every box reachable: a car parked in it is in the lane
   let unreachable = 0;
   for (const b of lane.boxes) {
@@ -300,6 +338,117 @@ for (const id of ids) {
       }
     }
 
+    if (ground) {
+      const hit = createGroundHit();
+      // 5. On the entry and exit roads, within 2.5 m of the centreline: no hole where the pit road is missing and the
+      // ground under the drawn road lies more than 12 cm under it (a 1 m cell mostly so)
+      const drawnAt = drawnFaces(root, lane);
+      const cells = new Map<string, [number, number]>();
+      let hintH: number | undefined;
+      for (let m = Math.max(0, lane.leaveM - 25); m <= Math.min(lane.lengthM, lane.rejoinM + 25); m += 0.5) {
+        if (m >= lane.limitStartM && m <= lane.limitEndM) continue;
+        const pt = lane.pointAt(m);
+        for (let across = -2.5; across <= 2.5 + 1e-6; across += 0.25) {
+          const x = pt.x - pt.tz * across, z = pt.z + pt.tx * across;
+          const lap = track.projectWorldToTrack(x, z, hintH);
+          hintH = lap.s;
+          if (Math.abs(lap.lateralOffset) - lap.sample.width / 2 < 3) continue;
+          if (!ground.query(x, z, pt.y + 3, hit)) continue;
+          const d = drawnAt(x, z, hit.height - 0.6, hit.height + 0.6);
+          if (!(d === d)) continue;
+          const key = `${Math.floor(m)}:${Math.floor(across)}`;
+          const c = cells.get(key) ?? [0, 0];
+          c[0]++;
+          if (hit.height < d - 0.12 && !hit.source.startsWith("Track_Surface_Pitlane")) c[1]++;
+          cells.set(key, c);
+        }
+      }
+      const holes = [...cells].filter(([, c]) => c[0] >= 4 && c[1] >= c[0] * 0.75).map(([k]) => k.replace(":", " m, ") + " m across");
+      if (holes.length > MAX_ROAD_HOLES) {
+        surfaceOff = true;
+        fail(id, `${holes.length} holes in the entry and exit roads where the pit road is missing (${holes.slice(0, 4).join("; ")})`);
+      }
+      // 6. The player's pit box, laid on the ground, is not under the drawn road (it showed nowhere where it was)
+      const box = lane.boxes[pitBoxIndex(lane as PitLaneModel, 0, 1)];
+      if (box) {
+        const vis = createPitBoxVisual(box);
+        vis.seatOnGround((x, z) => (ground.query(x, z, box.y + 4, hit) ? hit.height : null));
+        vis.group.updateMatrixWorld(true);
+        const v = new THREE.Vector3();
+        let covered = 0;
+        let total = 0;
+        for (let along = -3; along <= 3; along += 0.5) {
+          for (let acrossB = -1.5; acrossB <= 1.5; acrossB += 0.5) {
+            v.set(acrossB, 0.01, along).applyMatrix4(vis.group.matrixWorld);
+            total++;
+            const d = drawnAt(v.x, v.z, v.y - 1, v.y + 0.3);
+            if (d === d && d > v.y) covered++;
+          }
+        }
+        vis.dispose();
+        if (covered > total * 0.25) {
+          surfaceOff = true;
+          fail(id, `the player's pit box (${box.index}) lies under the drawn road over ${covered} of ${total} points`);
+        }
+      }
+    }
+
+    // 7. Track limits at the pit entry and exit, with a car (the circuits driven for it)
+    const drives = LIMITS_DRIVES[id];
+    if (drives && ground) {
+      const failsBefore = failures;
+      const drive = (fromM: number, toM: number, across: (m: number) => number, inLane: boolean) => {
+        const car = createAmgGt3Sim(track, root);
+        car.autoGearbox = true;
+        const at = (m: number) => {
+          const p = lane.pointAt(m);
+          const o = across(m) * lane.side;
+          return { x: p.x - p.tz * o, z: p.z + p.tx * o, tx: p.tx, tz: p.tz };
+        };
+        const p0 = at(fromM);
+        const want = Math.min(lane.limitKmh, 60) / 3.6 - 1;
+        car.restorePose!({ x: p0.x, z: p0.z, yawRad: Math.atan2(p0.tx, p0.tz), speedMs: want, s: track.projectWorldToTrack(p0.x, p0.z).s, pitLane: inLane });
+        const log: { m: number; off: boolean; lane: boolean }[] = [];
+        let m = fromM;
+        for (let step = 0; step < 120 * 120 && m < toM; step++) {
+          const pos = car.worldPosition;
+          m = lane.nearestLaneM(pos.x, pos.z).laneM;
+          const tgt = at(Math.min(lane.lengthM, m + 8));
+          const q = car.worldQuaternion;
+          const yaw = Math.atan2(2 * (q.x * q.z + q.w * q.y), 1 - 2 * (q.x * q.x + q.y * q.y));
+          let err = Math.atan2(tgt.x - pos.x, tgt.z - pos.z) - yaw;
+          while (err > Math.PI) err -= 2 * Math.PI;
+          while (err < -Math.PI) err += 2 * Math.PI;
+          const v = car.vxMs;
+          car.step(1 / 120, { throttle: v < want - 0.5 ? 0.4 : 0, brake: v > want + 1 ? 0.5 : 0, analogSteer: Math.max(-1, Math.min(1, -err * 2.2)) });
+          log.push({ m, off: car.telemetry.offTrack, lane: Boolean(car.telemetry.pitLane) });
+        }
+        return log;
+      };
+      // Turning in from the pit side of the road (3 m to that side by where the lane leaves it): never off the track
+      // before it is in the lane, and in it by the entry line
+      const rampTo = Math.max(10, lane.leaveM - 20);
+      const inLog = drive(0, lane.limitStartM + 10, (m) => 3 * Math.min(1, m / rampTo), false);
+      const firstLane = inLog.findIndex((f) => f.lane);
+      const offBefore = inLog.slice(0, firstLane < 0 ? inLog.length : firstLane).find((f) => f.off);
+      if (firstLane < 0 || inLog[firstLane].m > lane.limitStartM) fail(id, "a car turning in from the pit side of the road is not in the lane by the entry line");
+      else if (offBefore) fail(id, `a car turning in from the pit side of the road is off the track on the pit entry road at ${offBefore.m.toFixed(0)} m`);
+      // Out of the lane along the exit road to the track: never off the track
+      const outLog = drive(lane.limitEndM - 20, Math.min(lane.lengthM - 1, lane.rejoinM + 30), () => 0, true);
+      const offOut = outLog.find((f) => f.off);
+      if (offOut) fail(id, `a car coming out of the pit lane is off the track on the exit road at ${offOut.m.toFixed(0)} m`);
+      // On to the exit road from the lap (never in the lane): off the track there
+      if (drives.exitRoadM !== undefined) {
+        const cutLog = drive(drives.exitRoadM, Math.min(lane.lengthM - 1, lane.rejoinM), () => 0, false);
+        if (!cutLog.some((f) => f.off)) fail(id, `a lap car on the pit exit road (from ${drives.exitRoadM} m) is not off the track`);
+      }
+      if (failures > failsBefore) surfaceOff = true;
+      else
+        console.log(
+          `ok    ${id}: into the lane from the pit side and out down the exit road, never off the track${drives.exitRoadM !== undefined ? "; a lap car on the exit road is" : ""}`
+        );
+    }
+
     // Drive an actual car into Watkins Glen pit entry, all the way down the pit lane, and out the pit exit
     if (id === "watkins_glen" || id === "watkins_glen_short") {
       const car = createAmgGt3Sim(track, root);
@@ -450,6 +599,47 @@ function drawnFaces(
     }
     return best;
   };
+}
+
+// The pit limiter against the speed-limit zone (pit-stop.ts, always runs): on at the entry line by itself, off at the
+// exit line (one switched on by hand before the entry line too), and arriving over the limit is a call once it lasts
+{
+  const lane = { limitKmh: 60, boxes: [{ index: 0, laneM: 300, offsetM: 4 }], besideLap: () => false } as unknown as PitLaneModel;
+  const frame = (laneM: number, kmh: number, dtS = 0.05) => ({
+    dtS,
+    lane: { laneM, offsetM: 0, inLimitZone: laneM >= 100 && laneM <= 500 },
+    trackS: 0,
+    speedMs: kmh / 3.6,
+    damage: 0,
+    punctures: 0,
+    canService: true,
+  });
+  const errors: string[] = [];
+  const auto = new PitStopManager(lane, "soft");
+  auto.update(frame(90, 60));
+  if (auto.limiterOn) errors.push("on before the entry line");
+  auto.update(frame(101, 60));
+  if (!auto.limiterOn) errors.push("not on past the entry line");
+  auto.update(frame(499, 60));
+  auto.update(frame(501, 60));
+  if (auto.limiterOn) errors.push("still on past the exit line");
+  const manual = new PitStopManager(lane, "soft");
+  manual.update(frame(50, 60));
+  manual.toggleLimiter();
+  if (!manual.limiterOn) errors.push("the key does not switch it on before the line");
+  manual.update(frame(101, 60));
+  manual.update(frame(501, 60));
+  if (manual.limiterOn) errors.push("one switched on before the entry line is still on past the exit line");
+  manual.toggleLimiter();
+  if (!manual.limiterOn) errors.push("the key does not switch it on again past the exit line");
+  const fast = new PitStopManager(lane, "soft");
+  let calledAt = -1;
+  for (let i = 0; i < 20; i++) if (fast.update(frame(101 + i, 64)).speeding && calledAt < 0) calledAt = i;
+  if (calledAt < 0 || calledAt < 7) errors.push(`4 km/h over the limit is called after ${calledAt < 0 ? "never" : `${(calledAt + 1) * 0.05} s`}, not 0.4 s`);
+  const slight = new PitStopManager(lane, "soft");
+  for (let i = 0; i < 40; i++) if (slight.update(frame(101 + i, 62)).speeding) errors.push("2 km/h over the limit is called");
+  if (errors.length) fail("pit limiter", errors.join("; "));
+  else console.log("ok    pit limiter: on at the entry line, off at the exit line (a manual one too), a speeding call after 0.4 s over");
 }
 
 // Synthetic unit check for pitLaneWallExcluder (always runs even without hosted GLBs)
