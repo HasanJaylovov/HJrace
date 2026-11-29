@@ -3,23 +3,28 @@ import type { HeadlightBeam } from "./car-headlights";
 import { patchShader, type ShaderPatch } from "./shader-patch";
 import { chainShaderPatch } from "./venue-night-lighting";
 import { applyNodePatch } from "./node-patches";
+import { LOW_BEAM_LITE_GLSL } from "./headlight-profile";
+import { LOW_BEAM_GAIN } from "./car-headlights";
 
 /*
  * The other cars' headlights on the road. The player's car lights the road with real SpotLights, but three.js walks
  * every SpotLight in the scene for every lit pixel, so twenty cars with their own would cost twenty lights a pixel.
  * Instead the circuit's own materials take a short list of beams (the cars nearest the camera, merged into one beam
- * each, as Medium's single headlight) and light themselves by them: the same cone, the same fall-off with distance and
- * the same angle to the ground as a SpotLight, added as diffuse light (no shine). Other cars are not lit by them.
+ * each, as Medium's single headlight) and light themselves by them: the player's low beam's shape (a cut-off above
+ * the axis, the hot band under it, the foreground falling away: headlight-profile.ts lowBeamLite, the transcendentals
+ * swapped out), the same fall-off with distance and the same angle to the ground as a SpotLight, added as diffuse
+ * light (no shine). Other cars are not lit by them.
  *
  * Beams are in world space, so the mirrors and the reflection probe see them right too. Costs per frame: picking the
- * nearest cars; in the circuit's shaders, a short loop over the beams (MAX_BEAMS by quality, skipped for unused slots).
+ * nearest cars; in the circuit's shaders, a short loop over the beams (MAX_BEAMS by quality, skipped for unused slots
+ * and, after one distance, for a pixel beyond a beam's reach: most of the circuit).
  */
 
 /** Beams the circuit's shaders loop over, by graphics quality */
 export const MAX_BEAMS = { low: 2, medium: 4, high: 8, ultra: 8 } as const;
 /** Cars further from the camera than this light nothing worth the slot (m) */
 export const BEAM_CULL_M = 260;
-/** The merged beam's cone (matching car-headlights' single SpotLight) */
+/** The merged beam's cone (matching car-headlights' single SpotLight): bounds what a beam can light, its shape is the low beam's */
 export const CONE_OUTER_RAD = 0.58;
 export const CONE_PENUMBRA = 0.72;
 
@@ -50,7 +55,8 @@ uniform vec4 uLcBeamPos[ LC_BEAMS ];
 uniform vec4 uLcBeamDir[ LC_BEAMS ];
 uniform vec3 uLcBeamColor;
 uniform vec2 uLcBeamCone;
-varying vec3 vLcBeamWorld;`,
+varying vec3 vLcBeamWorld;
+${LOW_BEAM_LITE_GLSL}`,
   ],
   [
     "#include <lights_fragment_end>",
@@ -64,13 +70,21 @@ varying vec3 vLcBeamWorld;`,
 			if ( lcI <= 0.0 ) continue;
 			vec3 lcL = uLcBeamPos[ i ].xyz - vLcBeamWorld;
 			float lcD = length( lcL );
-			vec3 lcDir = lcL / max( lcD, 1e-3 );
-			float lcSpot = smoothstep( uLcBeamCone.x, uLcBeamCone.y, dot( -lcDir, uLcBeamDir[ i ].xyz ) );
-			float lcNdl = max( dot( lcBeamN, lcDir ), 0.0 );
-			// as a SpotLight with decay 0.8: softer falloff offsets grazing N·L collapse on flat road
+			// beyond its reach (most of the circuit for any one car): nothing
 			float lcR = lcD / uLcBeamDir[ i ].w;
-			float lcWin = clamp( 1.0 - lcR * lcR * lcR * lcR, 0.0, 1.0 );
-			irradiance += uLcBeamColor * ( lcI * lcSpot * lcNdl * lcWin * lcWin / pow( max( lcD, 0.1 ), 0.8 ) );
+			if ( lcR >= 1.0 ) continue;
+			vec3 lcRay = - lcL / max( lcD, 1e-3 );
+			vec3 lcFwd = uLcBeamDir[ i ].xyz;
+			float lcZ = dot( lcRay, lcFwd );
+			if ( lcZ <= uLcBeamCone.x ) continue;
+			// the point's angles off the beam's axis, right and up (the world's up: tangents in degrees)
+			vec3 lcRight = vec3( - lcFwd.z, 0.0, lcFwd.x ) * inversesqrt( max( lcFwd.x * lcFwd.x + lcFwd.z * lcFwd.z, 1e-6 ) );
+			vec3 lcUp = cross( lcRight, lcFwd );
+			float lcSpot = lcLowBeamLite( dot( lcRay, lcRight ) / lcZ * 57.29578, dot( lcRay, lcUp ) / lcZ * 57.29578 );
+			float lcNdl = max( - dot( lcBeamN, lcRay ), 0.0 );
+			// as a SpotLight with decay 0.8: softer falloff offsets grazing N·L collapse on flat road
+			float lcWin = 1.0 - lcR * lcR * lcR * lcR;
+			irradiance += uLcBeamColor * ( ${LOW_BEAM_GAIN.toFixed(2)} * lcI * lcSpot * lcNdl * lcWin * lcWin / pow( max( lcD, 0.1 ), 0.8 ) );
 		}
 	}
 	#endif

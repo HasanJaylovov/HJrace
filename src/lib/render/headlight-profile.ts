@@ -56,6 +56,25 @@ export function lowBeam(h: number, v: number): number {
   return edge * vert * (HOT_SHARE * hot + (1 - HOT_SHARE) * wide) + stray * (1 - edge);
 }
 
+/** 1/(1 + x² + x⁴/2): the Gaussian's stand-in in `lowBeamLite` (no exp), within a few % of exp(-x²) out to x = 1.5 */
+const bell = (x: number) => 1 / (1 + x * x * (1 + 0.5 * x * x));
+
+/**
+ * The low beam for the other cars' merged beams (opponent-beams.ts), which every circuit pixel loops over: the same
+ * cut-off, hot band and spread as `lowBeam` with the transcendentals swapped out (`bell` for the Gaussians, a square for
+ * the fall-off's 1.6 power) and no stray light above the cut-off. Within ~0.1 of `lowBeam` where the road is lit
+ */
+export function lowBeamLite(h: number, v: number): number {
+  const cut = CUTOFF_DEG + Math.min(Math.max((h - CUTOFF_STEP_FROM_DEG) * CUTOFF_STEP_SLOPE, 0), CUTOFF_STEP_DEG);
+  const d = cut - v;
+  const edge = smoothstep(-CUTOFF_SOFT_OVER, CUTOFF_SOFT_UNDER, d);
+  const q = Math.max(d - HOT_BAND_DEG, 0) / FALLOFF_DEG;
+  const vert = 1 / (1 + q * q);
+  const hot = bell((h - HOT_LEAN_DEG) / HOT_WIDTH_DEG);
+  const wide = bell(h / (SPREAD_DEG + SPREAD_WIDEN * Math.max(d, 0)));
+  return edge * vert * (HOT_SHARE * hot + (1 - HOT_SHARE) * wide);
+}
+
 const f = (x: number) => (Number.isInteger(x) ? `${x}.0` : `${x}`);
 
 /** `float lcLowBeam( float h, float v )`: `lowBeam` in GLSL (the same constants, so the same shape) */
@@ -69,5 +88,22 @@ float lcLowBeam( float h, float v ) {
 	float wideX = h / ( ${f(SPREAD_DEG)} + ${f(SPREAD_WIDEN)} * max( d, 0.0 ) );
 	float stray = ${f(STRAY)} * exp( - ( v * v ) / ${f(STRAY_V_DEG * STRAY_V_DEG)} ) * exp( - ( h * h ) / ${f(STRAY_H_DEG * STRAY_H_DEG)} );
 	return edge * vert * ( ${f(HOT_SHARE)} * exp( - hotX * hotX ) + ${f(1 - HOT_SHARE)} * exp( - wideX * wideX ) ) + stray * ( 1.0 - edge );
+}
+`;
+
+/** `float lcLowBeamLite( float h, float v )`: `lowBeamLite` in GLSL */
+export const LOW_BEAM_LITE_GLSL = /* glsl */ `
+float lcBell( float x ) {
+	float x2 = x * x;
+	return 1.0 / ( 1.0 + x2 * ( 1.0 + 0.5 * x2 ) );
+}
+float lcLowBeamLite( float h, float v ) {
+	float cut = ${f(CUTOFF_DEG)} + clamp( ( h - ${f(CUTOFF_STEP_FROM_DEG)} ) * ${f(CUTOFF_STEP_SLOPE)}, 0.0, ${f(CUTOFF_STEP_DEG)} );
+	float d = cut - v;
+	float edge = smoothstep( -${f(CUTOFF_SOFT_OVER)}, ${f(CUTOFF_SOFT_UNDER)}, d );
+	float q = max( d - ${f(HOT_BAND_DEG)}, 0.0 ) / ${f(FALLOFF_DEG)};
+	float hot = lcBell( ( h - ${f(HOT_LEAN_DEG)} ) / ${f(HOT_WIDTH_DEG)} );
+	float wide = lcBell( h / ( ${f(SPREAD_DEG)} + ${f(SPREAD_WIDEN)} * max( d, 0.0 ) ) );
+	return edge / ( 1.0 + q * q ) * ( ${f(HOT_SHARE)} * hot + ${f(1 - HOT_SHARE)} * wide );
 }
 `;
