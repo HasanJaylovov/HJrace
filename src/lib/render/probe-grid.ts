@@ -531,6 +531,9 @@ export function installProbeGrid(material: THREE.Material, uniforms: ProbeGridUn
   material.onBeforeCompile = (shader, renderer) => {
     prev.call(material, shader, renderer);
     Object.assign(shader.uniforms, uniforms);
+    // A clone of a patched material (a car's rim per car) carries the patch in `prev` already: twice would declare the
+    // grid's uniforms twice and the program would not compile
+    if (shader.fragmentShader.includes("uniform sampler2D uLcProbeA;")) return;
     shader.fragmentShader = patchShader(shader.fragmentShader, patches, `${material.name} probe grid`);
   };
   material.customProgramCacheKey = () => `${prevKey()}|probe-grid${car ? "-car" : ""}`;
