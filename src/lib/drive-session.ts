@@ -6878,9 +6878,11 @@ export class DriveSession {
       // Before the GPU layer: each puts back the shadow pass it wrapped, in the reverse order
       passMeter?.dispose();
       shadowCache?.dispose();
-      staticShadowRoots.clear();
-      staticShadowFrame.armedFor = null;
-      staticShadowFrame.mover = null;
+      // (only this session's: a session started meanwhile keeps its own)
+      staticShadowRoots.delete(builtCircuit.sceneGroup);
+      if (flagPanels) staticShadowRoots.delete(flagPanels.group);
+      if (staticShadowFrame.armedFor === camera) staticShadowFrame.armedFor = null;
+      if (staticShadowFrame.mover === carRig.root) staticShadowFrame.mover = null;
       gpuLayer.dispose();
       renderer.domElement.removeEventListener("pointerdown", onFreeCamPointerDown);
       renderer.domElement.removeEventListener("pointermove", onFreeCamPointerMove);

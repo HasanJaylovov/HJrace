@@ -24,8 +24,9 @@ const CEILING_PAD_M = 40;
 const CEILING_SLACK_M = 120;
 /** The view slice's radius may change by this share before the cascade is resized (the guard band absorbs it) */
 const RADIUS_TOLERANCE = 0.03;
-/** Redraw the static casters at least this often (ms) */
+/** Redraw the static casters at least this often (ms); each further cascade a little later, so they don't all at once */
 const MAX_AGE_MS = 500;
+const AGE_STAGGER = 0.17;
 /** The sun moved far enough to shift this tall a caster's shadow by `SUN_SHIFT_TEXELS` of a cascade */
 const SUN_REF_HEIGHT_M = 15;
 const SUN_SHIFT_TEXELS = 1;
@@ -138,7 +139,7 @@ export class StaticShadowFits {
         ? "new"
         : h.epoch !== epoch || h.changed
           ? "changed"
-          : now - h.at > MAX_AGE_MS
+          : now - h.at > MAX_AGE_MS * (1 + AGE_STAGGER * c)
             ? "age"
             : !sameSize
               ? "size"
