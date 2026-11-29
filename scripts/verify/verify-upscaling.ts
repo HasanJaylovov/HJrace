@@ -122,6 +122,8 @@ check("Native doesn't upscale, the others do", !upscaling(presetPlan("ultra", 1,
   check("Ultra Balanced at 80 %: the scales multiply", near(u80.canvasRatio, 1.5) && near(u80.internalScale, 0.8 * 0.67));
   const u125 = renderSizes(presetPlan("ultra", 1.25, { upscale: "quality" }), 2, 8, "temporal");
   check("Ultra over 100 %: a bigger canvas, the mode's share of it", near(u125.canvasRatio, 1.875) && near(u125.internalScale, 0.77));
+  const triple = renderSizes(presetPlan("ultra", 0.7, { upscale: "quality" }), 2, 8, null);
+  check("Ultra on three screens (no TAAU there): the canvas shrinks by the render scale alone", near(triple.canvasRatio, 1.05) && triple.internalScale === 1);
   const noTraa = renderSizes(presetPlan("high", 0.7), 2, 8, "temporal");
   check("WebGPU without the TRAA (High): the canvas shrinks", near(noTraa.canvasRatio, 1.05) && noTraa.internalScale === 1);
   const capped = renderSizes(presetPlan("ultra", 1, { upscale: "quality" }), 2, 1.2, "temporal");

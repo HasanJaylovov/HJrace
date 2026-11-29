@@ -150,8 +150,11 @@ export interface WebGPUPostFx extends PostFx {
   setRain(intensity: number, light: number): void;
   /** Whether the main chain's scene pass is multisampled now (cut-outs use alpha to coverage then) */
   readonly multisampled: boolean;
-  /** Who upscales a scene drawn below the canvas: the TRAA resolve, as TAAU (setRenderScale) */
-  readonly upscaler: "temporal";
+  /**
+   * Who upscales a scene drawn below the canvas: the TRAA resolve, as TAAU (setRenderScale), while one picture fills
+   * the canvas; on three screens (no TRAA) nobody, and the canvas itself is drawn smaller again
+   */
+  readonly upscaler: "temporal" | null;
   /** The share of the canvas (per axis) the scene draws at while the TRAA resolve runs; 1: Native (TRAA) */
   setRenderScale(scale: number): void;
   /** Starts the TRAA history again (a teleport, a reset): the next frame shows no trail from the last */
@@ -1222,7 +1225,9 @@ export function createWebGPUPostFx(
     get multisampled() {
       return quality.samples > 0 && !traaOn(main);
     },
-    upscaler: "temporal" as const,
+    get upscaler() {
+      return views === null ? ("temporal" as const) : null;
+    },
     setRenderScale(scale: number): void {
       const next = Number.isFinite(scale) && scale < 0.99 ? Math.max(0.25, scale) : 1;
       if (Math.abs(next - upscaleNow) < 1e-4) return;

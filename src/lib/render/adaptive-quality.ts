@@ -58,6 +58,10 @@
  * TRAA resolve upscales it (three's TAAU). Ahead of the extras, the ladder steps the upscaling down first: Native to
  * Quality, then to Balanced (UPSCALE_RUNGS). While the resolve upscales, the anti-aliasing rung keeps it (dropping it
  * would draw every canvas pixel again) and takes bloom alone.
+ *
+ * Two steps do compile, once (measured 29 Nov 2026, M4 Max): Native to Quality builds the TAAU chain (about 1.7 s the
+ * first time; Quality to Balanced resizes in place, no hitch), and on desktop WebGL the first resolution step from
+ * 100 % builds the EASU pass and the terminal pass's off-screen variant (one frame of about 165 ms; later steps none).
  */
 
 import { lightingOn } from "./lighting-look";
