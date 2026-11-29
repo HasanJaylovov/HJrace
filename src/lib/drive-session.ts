@@ -138,7 +138,7 @@ import { shapeStick } from "@/lib/input/stick-shape";
 import { combineStickAndGyro, gyroSteerValue } from "@/lib/input/gyro-steer";
 import { gyroSource } from "@/lib/input/gyro-source";
 import { advanceAsphaltRain, createRacingLineMask, setAsphaltStandingWater, setAsphaltWetness, setWetRoadProbe, standingWaterLevel } from "@/lib/render/asphalt-sheen";
-import { PuddleWakes } from "@/lib/render/wet-wakes";
+import { PuddleWakes, WAKE_LIFE_S, wakeUniforms } from "@/lib/render/wet-wakes";
 import { TrackStateMap } from "@/lib/render/track-state-map";
 import { OffroadMap } from "@/lib/render/offroad-map";
 import { offroadUniforms } from "@/lib/render/offroad-uniforms";
@@ -205,7 +205,7 @@ import {
   type RungId,
 } from "@/lib/render/adaptive-quality";
 import { pageBuild } from "@/lib/build-id";
-import { addContactShadow, seatContactShadow } from "@/lib/render/contact-shadow";
+import { addContactShadow, seatContactShadow, setContactShadowUltra } from "@/lib/render/contact-shadow";
 import {
   buildKeyLookup,
   HUD_TOGGLE_EVENT,
@@ -1918,7 +1918,8 @@ export class DriveSession {
     let grassWanted = false;
     // Ultra's puddle wakes and splashes: where the road's look stands water (the asphalt's mask and water level)
     let puddleLevelNow = 0;
-    const puddleWakes = new PuddleWakes(createRacingLineMask(track), () => puddleLevelNow);
+    let puddleLineLevelNow = 0;
+    const puddleWakes = new PuddleWakes(createRacingLineMask(track), () => puddleLevelNow, () => puddleLineLevelNow);
     // Ultra's particles on the GPU (ultra-particles.ts): built once a plan first asks for them (after the sparks)
     let ultraParticles: UltraParticles | null = null;
     let particlesWanted = false;
@@ -2483,6 +2484,8 @@ export class DriveSession {
       setSceneryReach(webgpuKit !== null && g.quality === "ultra" && plan.reach === true ? ULTRA_REACH : 1);
       // Ultra's moving water in the harbour, ponds and pools (WebGPU)
       setCircuitWater(webgpuKit !== null && plan.water === true);
+      // Ultra's darker contact shadows under the cars (its sky fills the cars' shadows more)
+      setContactShadowUltra(webgpuKit !== null && g.quality === "ultra");
       puddleWakes.enabled = webgpuKit !== null && plan.wakes === true;
       if (puddleWakes.enabled) puddleWakes.prime();
       visualFx.spray.puddles = puddleWakes.enabled ? puddleWakes : null;
@@ -2856,6 +2859,10 @@ export class DriveSession {
       // ...the player's car put at a distance along the lap (a chosen sign in its headlights), the retroreflection's
       // uniforms (its gain tuned live), and the graphics settings changed in place (a switch to Ultra mid-drive)
       (window as unknown as { __lcTeleport?: unknown }).__lcTeleport = (sM: number, lateralM?: number) => physics.teleportToDistance(sM, 0, lateralM);
+      // ...and how deep the puddle drawn at a spot is (Ultra's wakes: 0 with the rung off or no standing water), and the
+      // wakes' slots (a trail laid by hand, to see it without a car crossing a puddle on cue)
+      (window as unknown as { __lcPuddleAt?: unknown }).__lcPuddleAt = (x: number, z: number) => puddleWakes.puddleAt(x, z);
+      (window as unknown as { __lcWakes?: unknown }).__lcWakes = { uniforms: wakeUniforms, lifeS: WAKE_LIFE_S };
       // ...and a ghost parked beside the player's car (`aheadM` along it, `sideM` across), to see the ghost's look
       // without a saved best lap (autopilot laps never save one)
       (window as unknown as { __lcGhostHere?: unknown }).__lcGhostHere = (aheadM = 6, sideM = 0) => {
@@ -5978,6 +5985,7 @@ export class DriveSession {
         setCarSurfaceRain(wx.rainIntensity);
         setAsphaltStandingWater(wx.waterMm, wx.lineWaterMm);
         puddleLevelNow = standingWaterLevel(wx.waterMm);
+        puddleLineLevelNow = standingWaterLevel(wx.lineWaterMm);
         // The water under the player's own wheels, not the lap's mean line water
         // (in a race the worker runs, its road under the car)
         const workerRace = aiFieldOf(raceNow())?.worker;
