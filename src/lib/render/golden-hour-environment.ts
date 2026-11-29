@@ -107,6 +107,14 @@ const SHADOW_DISTANCE_M = 250;
  * floodlight, High's two cascades show the same, for about a third fewer draws
  */
 const ULTRA_CASCADES = { count: 4, reachM: 700, splitLambda: 0.75, maxElevationDeg: 28 } as const;
+/**
+ * Ultra's sharp near shadows (WebGPU, the plan's `nearShadows`): with the sun high, where Ultra draws High's two
+ * cascades, the split weighted to the logarithmic (`splitLambda`: the near cascade covers about 0-29 m in place of
+ * 0-65 m) in a `mapSize` map per cascade, so the car's, the fences' and the barriers' shadows near the camera have
+ * texels about a third the size; the soft shadow's filter keeps its width in metres (contact hard, far soft). Only
+ * the map size and the split change (no shader). With the sun low (four cascades) Ultra's long shadows stay as they are
+ */
+const ULTRA_NEAR_SHADOWS = { splitLambda: 0.8, mapSize: 3072 } as const;
 /** Ultra's cascades: the sun's shadow (WebGPU, webgpu/sun-light-shadow.ts) has room for this many */
 export const SUN_CASCADE_CAPACITY = ULTRA_CASCADES.count;
 
@@ -222,6 +230,8 @@ export interface GoldenHourEnvironment {
   setConditions(conditions: SkyConditions): void;
   /** Ultra's long shadows (the plan's `cascades`; WebGPU): four cascades while the sun is low */
   setLongShadows(on: boolean): void;
+  /** Ultra's sharp near shadows (the plan's `nearShadows`; WebGPU); `baseSize`: the shadow's map size without them */
+  setNearShadows(on: boolean, baseSize: number): void;
   /** Ultra's sky extras (the plan's `moonlight`, `lightning`; WebGPU's physical sky) */
   setUltraSky(extras: UltraSky): void;
   /** Ultra's lightning in the clouds (WebGPU's physical sky; nothing elsewhere) */
@@ -351,6 +361,9 @@ export interface PostFx {
     volumetric?: boolean;
     sunrays?: boolean;
     lightning?: boolean;
+    ssgi?: boolean;
+    sheen?: boolean;
+    occlusion?: boolean;
   }): void;
   /**
    * WebGPU, each frame: what the camera is doing, for Ultra's camera effects (motion blur outside onboard views, depth
@@ -412,6 +425,18 @@ export interface PostFx {
   dispose(): void;
 }
 
+/**
+ * Ultra's temporal resolve (WebGPU TAAU) blends jittered frames, which softens the image a native MSAA frame keeps
+ * sharp (the boards' lettering, the grid boxes, the fences): RCAS takes at least `floor` there, Native included, and
+ * `extra` more on top of the upscaling's own amount. `?taasharp=<floor>,<extra>` overrides it for tuning
+ */
+const TAA_SHARPEN = { floor: 0.35, extra: 0.2, max: 0.75 } as const;
+
+function taaSharpen(): { floor: number; extra: number } {
+  const tuned = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("taasharp")?.split(",").map(Number) : undefined;
+  return tuned?.length === 2 && tuned.every(Number.isFinite) ? { floor: tuned[0], extra: tuned[1] } : TAA_SHARPEN;
+}
+
 /** Auto-scaled RCAS sharpening strength from `effectivePixelRatio / nativeDpr` (0 at native >= 98%, up to 0.55) */
 export function rcasSharpnessForRatio(effectiveRatio: number): number {
   return effectiveRatio >= 0.98 ? 0 : THREE.MathUtils.clamp((1 - effectiveRatio) * 1.15, 0.15, 0.55);
@@ -443,6 +468,8 @@ export function applyGraphicsQuality(renderer: THREE.WebGLRenderer, postFx: Post
   // High's distance-softened edge (soft-sun-shadow.ts): the radius carries the mode, no shader change
   env.sunLight.shadow.radius = plan.softShadows ? SOFT_SHADOW_RADIUS : PCF_SHADOW_RADIUS;
   env.setLongShadows(Boolean(plan.cascades));
+  // (the shadows' half rung leaves them off)
+  env.setNearShadows(Boolean(plan.nearShadows) && plan.shadows !== "half", shadowSize);
   env.setUltraSky({
     moonlight: Boolean(plan.moonlight),
     lightning: Boolean(plan.lightning),
@@ -467,6 +494,9 @@ export function applyGraphicsQuality(renderer: THREE.WebGLRenderer, postFx: Post
     volumetric: Boolean(plan.volumetric),
     sunrays: Boolean(plan.sunrays),
     lightning: Boolean(plan.lightning),
+    ssgi: Boolean(plan.ssgi),
+    sheen: Boolean(plan.sheen),
+    occlusion: Boolean(plan.occlusion),
   });
   // Cut-out edges resolve through the MSAA samples where there are some (TRAA has none)
   // (and the sparse ones, fences and nets, are hashed where Ultra's temporal resolve averages them: alpha-coverage.ts)
@@ -474,7 +504,11 @@ export function applyGraphicsQuality(renderer: THREE.WebGLRenderer, postFx: Post
     postFx.multisampled ?? POST_LOOK.postSamples(quality, plan.msaa, mobileClassGpu()) > 0,
     Boolean(plan.traa) && postFx.upscaler === "temporal"
   );
-  const autoSharp = rcasSharpnessForRatio(sizes.effectiveRatio / nativeDpr);
+  let autoSharp = rcasSharpnessForRatio(sizes.effectiveRatio / nativeDpr);
+  if (plan.traa && postFx.upscaler === "temporal") {
+    const taa = taaSharpen();
+    autoSharp = THREE.MathUtils.clamp(Math.max(taa.floor, autoSharp + taa.extra), 0, TAA_SHARPEN.max);
+  }
   const sharpness = plan.sharpen === true ? Math.max(0.4, autoSharp) : plan.sharpen === false ? 0 : autoSharp;
   postFx.setSharpness(sharpness);
   env.setQuality(quality, plan.bloom);
@@ -1086,16 +1120,24 @@ export function createGoldenHourEnvironment(
 
   // Ultra's long shadows: WebGPU's sun shadow has room for four cascades (webgpu/sun-cascades.ts), three's on WebGL two
   let longShadows = false;
-  let cascadesDrawn = 0;
+  let nearShadows = false;
+  let baseShadowSize = SHADOW_MAP_SIZE;
+  let cascadesDrawn = "";
   const applyCascades = () => {
     const e = current.elevationDeg;
     const long = longShadows && e > -1 && e < ULTRA_CASCADES.maxElevationDeg;
     const count = long ? ULTRA_CASCADES.count : 2;
-    if (count === cascadesDrawn) return;
-    cascadesDrawn = count;
     const cascaded = sunLight.shadow as unknown as { setCascades?(count: number, reachM: number, splitLambda: number): void };
+    // (WebGPU's cascaded shadow only: three's on WebGL keeps its own)
+    const near = nearShadows && !long && Boolean(cascaded.setCascades);
+    const key = `${count}${near ? "n" : ""}`;
+    if (key === cascadesDrawn) return;
+    cascadesDrawn = key;
     if (long) cascaded.setCascades?.(ULTRA_CASCADES.count, ULTRA_CASCADES.reachM, ULTRA_CASCADES.splitLambda);
-    else cascaded.setCascades?.(2, SHADOW_DISTANCE_M, 0.5);
+    else cascaded.setCascades?.(2, SHADOW_DISTANCE_M, near ? ULTRA_NEAR_SHADOWS.splitLambda : 0.5);
+    // (resized in place: no shader change)
+    const size = near ? ULTRA_NEAR_SHADOWS.mapSize : baseShadowSize;
+    sunLight.shadow.mapSize.set(size, size);
   };
 
   const setConditions = (c: SkyConditions) => {
@@ -1218,7 +1260,13 @@ export function createGoldenHourEnvironment(
     setLongShadows(on: boolean): void {
       longShadows = on;
       // the shadow may have been swapped for WebGPU's since the last call (webgpu/sun-cascades.ts)
-      cascadesDrawn = 0;
+      cascadesDrawn = "";
+      applyCascades();
+    },
+    setNearShadows(on: boolean, baseSize: number): void {
+      nearShadows = on;
+      baseShadowSize = baseSize;
+      cascadesDrawn = "";
       applyCascades();
     },
     setFloodlitNight(look): void {

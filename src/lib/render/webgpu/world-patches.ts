@@ -39,7 +39,7 @@ import {
   vertexColor,
 } from "three/tsl";
 import { registerNodePatch } from "../node-patches";
-import { clearSteps, hookStep, isSunLight, perBuild, wrapModel, type LightingModelLike } from "./material-hooks";
+import { clearSteps, hookStep, isSunLight, perBuild, previousFromPlaced, wrapModel, type LightingModelLike } from "./material-hooks";
 import { sdColour, sdStreak } from "./surface-detail";
 import type { F, V2, V3 } from "./world-noise";
 
@@ -216,6 +216,7 @@ registerNodePatch("drifting-objects", (material, ...args) => {
   const offset = (materialReference("lcDriftOffsets", "vec3") as unknown as { element(i: unknown): V3 }).element(slot);
   const prev = (m.positionNode as V3 | null | undefined) ?? (positionLocal as unknown as V3);
   m.positionNode = prev.add(offset);
+  previousFromPlaced(material as unknown as THREE.Material);
 });
 
 // --- vertex-occlusion.ts ---------------------------------------------------------------------------------------

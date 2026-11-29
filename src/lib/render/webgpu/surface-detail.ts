@@ -1,4 +1,5 @@
 import type * as THREE from "three/webgpu";
+import { Vector2 } from "three/webgpu";
 import {
   Break,
   If,
@@ -26,6 +27,7 @@ import {
   select,
   smoothstep,
   texture,
+  uniform,
   vec2,
   vec3,
   vec4,
@@ -141,9 +143,37 @@ const turn = (cs: V2, v: V2): V2 => vec2(cs.x.mul(v.x).sub(cs.y.mul(v.y)), cs.y.
 /** v * r (the inverse rotation) */
 const unturn = (cs: V2, v: V2): V2 => vec2(cs.x.mul(v.x).add(cs.y.mul(v.y)), cs.x.mul(v.y).sub(cs.y.mul(v.x)));
 
-/** The map, read with explicit gradients; the stand-in swaps for the real map when it arrives */
+/** Each map's size in texels (the stand-in's until the real map arrives), for the smoothing below */
+const sizes = new WeakMap<Value<THREE.Texture>, V2>();
+function sizeOf(map: Value<THREE.Texture>): V2 {
+  let node = sizes.get(map);
+  if (!node) {
+    const value = new Vector2(1, 1);
+    node = uniform(value).onRenderUpdate(() => {
+      const img = map.value.image as { width?: number; height?: number } | undefined;
+      return value.set(Math.max(1, img?.width ?? 1), Math.max(1, img?.height ?? 1));
+    }) as unknown as V2;
+    sizes.set(map, node);
+  }
+  return node;
+}
+
+/**
+ * The map, read with explicit gradients; the stand-in swaps for the real map when it arrives. Where the map is
+ * magnified (a texel over more than a pixel: the road within a few metres of the cockpit), bilinear filtering joins
+ * the texels in a grid of creases, which the specular anti-aliasing (specular-aa.ts, from the shading normal's change
+ * across the pixel) turned into a lattice of rougher and smoother texels in the sun's highlight. There the uv is
+ * eased within each texel (a smoothstep: C1 across texel edges), blended in by how magnified the map is
+ */
 function tap(map: Value<THREE.Texture>, uv: V2, dx: V2, dy: V2) {
-  return texture(map.value, uv).grad(dx, dy).onRenderUpdate(() => map.value);
+  const size = sizeOf(map);
+  const texels = max(length(dx.mul(size)), length(dy.mul(size)));
+  const p = uv.mul(size).add(0.5);
+  const i = floor(p);
+  const f = fract(p);
+  const eased = i.add(f.mul(f).mul(f.mul(-2.0).add(3.0))).sub(0.5).div(size);
+  const at = mix(eased, uv, smoothstep(0.5, 1.0, texels));
+  return texture(map.value, at as unknown as V2).grad(dx, dy).onRenderUpdate(() => map.value);
 }
 
 /**

@@ -85,8 +85,12 @@ export function renderQuality(quality: GraphicsQuality): RenderQuality {
 export type UpscaleMode = "native" | "quality" | "balanced" | "performance";
 export const UPSCALE_MODES: readonly UpscaleMode[] = ["native", "quality", "balanced", "performance"];
 export const UPSCALE_SCALE: Record<UpscaleMode, number> = { native: 1, quality: 0.77, balanced: 0.67, performance: 0.5 };
-/** The upscaling Ultra starts on (measured 29 Nov 2026: see the report in the upscaling commit) */
-export const UPSCALE_DEFAULT: UpscaleMode = "quality";
+/**
+ * The upscaling Ultra starts on: Native. Ultra's frames are mostly held by the CPU (draw calls), where drawing fewer
+ * pixels buys nothing and the upscale only softens the image; the ladder steps to Quality and Balanced on frames the
+ * GPU holds (orderForBound)
+ */
+export const UPSCALE_DEFAULT: UpscaleMode = "native";
 
 /** `?upscale=<mode>` overrides the player's (for A/B measuring) */
 function upscaleOverride(): UpscaleMode | null {
@@ -193,6 +197,17 @@ export interface RenderPlan {
    * costs two texture reads per lit pixel; the bake runs on a worker after load), with no rung; on Ultra the rung fades it out
    */
   probes?: boolean;
+  /**
+   * Ultra: sharper sun shadows near the camera (golden-hour-environment.ts ULTRA_NEAR_SHADOWS): with the sun high (two
+   * cascades), a tighter near cascade in a larger map
+   */
+  nearShadows?: boolean;
+  /** Ultra: screen-space bounce light (webgpu/post.ts SSGI, three's SSGINode): sunlit tarmac, kerbs and walls onto the cars */
+  ssgi?: boolean;
+  /** Ultra: screen-space reflections on dry surfaces (webgpu/wet-mrt.ts SHEEN): car paint and metal, a faint sheen on the road */
+  sheen?: boolean;
+  /** Ultra: deeper ambient occlusion (webgpu/post.ts ULTRA_AO): a wider GTAO search, a stronger power */
+  occlusion?: boolean;
   /** Multiplies the device pixel ratio after the preset's own cap */
   renderScale: number;
   /** The live car reflections (the probe); off on Low */
@@ -383,7 +398,11 @@ export type UltraExtraId =
   | "volumetric"
   | "sunrays"
   | "lightning"
-  | "probes";
+  | "probes"
+  | "nearShadows"
+  | "ssgi"
+  | "sheen"
+  | "occlusion";
 export type RungId = "res85" | "res70" | "reflections" | "msaa" | "shadows" | "sharp" | UpscaleRungId | UltraExtraId;
 /** Ultra's upscaling steps: to Quality, then to Balanced (a choice already at or past one skips it) */
 export type UpscaleRungId = "upQuality" | "upBalanced";
@@ -421,6 +440,10 @@ const ULTRA_EXTRA_FIELD: Record<UltraExtraId, UltraExtraId> = {
   sunrays: "sunrays",
   lightning: "lightning",
   probes: "probes",
+  nearShadows: "nearShadows",
+  ssgi: "ssgi",
+  sheen: "sheen",
+  occlusion: "occlusion",
 };
 /** Each Ultra extra's name in the address (`?ultra-<name>=off`) */
 export const ULTRA_EXTRA_NAMES: Record<UltraExtraId, string> = {
@@ -454,6 +477,10 @@ export const ULTRA_EXTRA_NAMES: Record<UltraExtraId, string> = {
   sunrays: "sunrays",
   lightning: "lightning",
   probes: "probes",
+  nearShadows: "near-shadows",
+  ssgi: "ssgi",
+  sheen: "sheen",
+  occlusion: "occlusion",
 };
 /** What each Ultra extra's rung did, for the report */
 const ULTRA_EXTRA_LABEL: Record<UltraExtraId, string> = {
@@ -487,6 +514,10 @@ const ULTRA_EXTRA_LABEL: Record<UltraExtraId, string> = {
   sunrays: "sun rays off",
   lightning: "lightning off",
   probes: "covered-place lighting off",
+  nearShadows: "sharp near shadows off",
+  ssgi: "bounce light off",
+  sheen: "dry reflections off",
+  occlusion: "deeper occlusion off",
 };
 const extraRung = (id: UltraExtraId): Rung => ({
   id,
@@ -564,6 +595,10 @@ const RUNG_BY_ID: Record<RungId, Rung> = {
   sunrays: extraRung("sunrays"),
   lightning: extraRung("lightning"),
   probes: extraRung("probes"),
+  nearShadows: extraRung("nearShadows"),
+  ssgi: extraRung("ssgi"),
+  sheen: extraRung("sheen"),
+  occlusion: extraRung("occlusion"),
   lamps: extraRung("lamps"),
   exposure: extraRung("exposure"),
   lens: extraRung("lens"),
@@ -605,12 +640,16 @@ const TOUCH_ORDER: readonly RungId[] = ["reflections", "msaa", "shadows", "res85
 export const ULTRA_EXTRAS: readonly UltraExtraId[] = [
   // 6-8 ms (more than Quality to Balanced saves) for ghosts, dirt and a streak most frames never show
   "lens",
+  // reflections on dry paint, metal and road: the wet reflections' trace over more pixels (it rides on it: before it)
+  "sheen",
   // ~1 ms dry (the trace runs to find no wet pixel), 5-7 ms wet; the probe's reflection stands in
   "ssr",
   // ~2.5 ms moving at Monaco, outside views only; a taste more than a picture
   "blur",
   // 1-1.3 ms everywhere for a darker line under the cars and kerbs
   "contact",
+  // bounce light (SSGINode): its cost is in the ultra-look report
+  "ssgi",
   // 0.8-2.2 ms; smoke and spray layer slightly wrong without it
   "oit",
   // 1-4 ms in rain
@@ -636,6 +675,10 @@ export const ULTRA_EXTRAS: readonly UltraExtraId[] = [
   "crowds",
   "grass",
   "cascades",
+  // a larger shadow map with the sun high: fill on the GPU, no extra draws
+  "nearShadows",
+  // a wider GTAO search (the occlusion pass runs anyway)
+  "occlusion",
   // 0.8-1.7 ms at dusk and in rain, but the tunnels and the shade read wrong without it
   "exposure",
   // ~0.8 ms at night: the real lamps and headlights are most of what a night race looks like
@@ -669,9 +712,15 @@ export const ULTRA_LADDER: readonly RungId[] = [
   ...ULTRA_EXTRAS.slice(ULTRA_BEFORE_BALANCED),
 ];
 
+/**
+ * The order with no GPU timer reading yet (and the one a level carried from an earlier session is read against):
+ * Ultra's upscaling steps after its extras, as on any frame the GPU doesn't hold (orderForBound), and before High's own
+ * rungs (the anti-aliasing rung takes the TRAA from Native, and with it any upscaling); a GPU-bound step brings them to
+ * the front in ULTRA_LADDER's order
+ */
 const defaultOrder = (opts?: PlanOptions, quality?: GraphicsQuality): readonly RungId[] => {
   const base = opts?.touch ? TOUCH_ORDER : DESKTOP_ORDER;
-  return quality === "ultra" ? [...ULTRA_LADDER, ...base] : base;
+  return quality === "ultra" ? [...ULTRA_EXTRAS, ...UPSCALE_RUNGS, ...base] : base;
 };
 
 /** What made the slow seconds slow, from the GPU timer: the GPU, the CPU, or not clear (null: no timer either) */
@@ -710,7 +759,9 @@ const HELPS: Record<"gpu" | "cpu", readonly RungId[]> = {
 
 /**
  * The rung order for the next step: the `taken` rungs already on stay first and in place, then the rungs that help
- * `bound`'s side, then the rest in their order. Unchanged (opts.order, or the default) with no bound or on touch.
+ * `bound`'s side, then the rest in their order. Unchanged (opts.order, or the default) on touch, and with no bound
+ * outside Ultra. Ultra's upscaling steps lead only on frames the GPU holds: on any other slow frame (the CPU's, or
+ * unclear) they come after Ultra's extras and the CPU's rungs, as drawing fewer pixels would only soften the image.
  */
 export function orderForBound(
   quality: GraphicsQuality,
@@ -720,17 +771,21 @@ export function orderForBound(
   opts?: PlanOptions
 ): readonly RungId[] {
   const current = opts?.order ?? defaultOrder(opts, quality);
-  if (!bound || opts?.touch) return current;
+  if (opts?.touch || (!bound && quality !== "ultra")) return current;
   const done = ladderFor(quality, renderScale, opts)
     .slice(0, Math.max(0, taken))
     .map((r) => r.id);
+  // Ultra's upscaling steps, off a GPU-bound frame: after Ultra's extras and the rungs that help the CPU, before the
+  // rest of High's (the anti-aliasing rung would take the TRAA from Native, and the upscaling with it)
+  const upscales = quality === "ultra" && bound !== "gpu" ? current.filter((id) => (UPSCALE_RUNGS as readonly RungId[]).includes(id) && !done.includes(id)) : [];
   // Ultra's upscaling steps and extras not yet taken stay ahead of everything: Ultra steps down to High's look before
   // High's own rungs
   const lead: readonly RungId[] = ULTRA_LADDER;
-  const extras = quality === "ultra" ? current.filter((id) => lead.includes(id) && !done.includes(id)) : [];
-  const rest = current.filter((id) => !done.includes(id) && !extras.includes(id));
-  const helps = rest.filter((id) => HELPS[bound].includes(id));
-  return [...done, ...extras, ...helps, ...rest.filter((id) => !helps.includes(id))];
+  // (in ULTRA_LADDER's order: a GPU-bound step brings the upscaling steps forward from the end of the default order)
+  const extras = quality === "ultra" ? lead.filter((id) => current.includes(id) && !done.includes(id) && !upscales.includes(id)) : [];
+  const rest = current.filter((id) => !done.includes(id) && !extras.includes(id) && !upscales.includes(id));
+  const helps = bound ? rest.filter((id) => HELPS[bound].includes(id)) : [];
+  return [...done, ...extras, ...helps, ...upscales, ...rest.filter((id) => !helps.includes(id))];
 }
 
 const samePlan = (a: RenderPlan, b: RenderPlan) =>
