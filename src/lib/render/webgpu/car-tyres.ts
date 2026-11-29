@@ -11,7 +11,9 @@ import {
   dot,
   exp,
   float,
+  fwidth,
   length,
+  materialRoughness,
   max,
   mix,
   normalGeometry,
@@ -28,6 +30,7 @@ import {
   vec4,
 } from "three/tsl";
 import { registerNodePatch } from "../node-patches";
+import { TYRE_LOOK } from "../tyre-look";
 import { hookStep } from "./material-hooks";
 import { placeholderTexture } from "./placeholder";
 import type { F, V2, V3, V4 } from "./world-noise";
@@ -265,6 +268,74 @@ registerNodePatch("gt-tyre-sidewall", (material, ...args) => {
       const color = perObjectTexture(gtSidewallUniforms, "uGtSwMap", uv).rgb;
       const ready = perObject(gtSidewallUniforms, "uGtSwReady", 0, "float") as unknown as F;
       setDiffuseRgb(mix(diffuseColor.rgb, color, face.mul(ready)) as unknown as V3);
+    },
+  });
+});
+
+// --- tyre-look.ts ---------------------------------------------------------------------------------------------
+
+const lookUniforms: Lookup = new WeakMap();
+
+/** tyreLookHash / tyreLookNoise (tyre-look.ts) */
+function lookHash(q: V2): F {
+  const p = q.mul(vec2(123.34, 456.21)).fract().toVar();
+  p.addAssign(dot(p, p.add(45.32)));
+  return p.x.mul(p.y).fract() as unknown as F;
+}
+function lookNoise(q: V2): F {
+  const i = q.floor().toVar();
+  const f0 = q.fract();
+  const u = f0.mul(f0).mul(f0.mul(-2.0).add(3.0)).toVar();
+  const a = mix(lookHash(i), lookHash(i.add(vec2(1.0, 0.0))), u.x);
+  const b = mix(lookHash(i.add(vec2(0.0, 1.0))), lookHash(i.add(vec2(1.0, 1.0))), u.x);
+  return mix(a, b, u.y) as unknown as F;
+}
+
+registerNodePatch("tyre-look", (material, ...args) => {
+  const u = args[0] as Uniforms;
+  lookUniforms.set(material, u);
+  const L = TYRE_LOOK;
+  const frame = () => {
+    const look = perObject(lookUniforms, "uTyreLook", new THREE.Vector4(), "vec4") as unknown as V4;
+    const pickup = perObject(lookUniforms, "uTyrePickup", 0, "float") as unknown as F;
+    const fit = perObject(lookUniforms, "uTyreLookFit", new THREE.Vector2(), "vec2") as unknown as V2;
+    const p = positionGeometry as unknown as V3;
+    const R = fit.x;
+    const r = length(p.yz);
+    const tread = smoothstep(R.mul(0.86), R.mul(0.92), r)
+      .mul(float(1.0).sub(smoothstep(fit.y.mul(0.86), fit.y.mul(0.98), abs(p.x))))
+      .toVar();
+    const tc = vec2(atan(p.z, p.y).mul(R), p.x).toVar();
+    const fw = fwidth(p);
+    const near = float(1.0).sub(smoothstep(L.fade[0], L.fade[1], max(fw.x, max(fw.y, fw.z))));
+    return { look, pickup, tread, tc, near };
+  };
+  // The matte: on the roughness the class reads (after any other patch's roughness node)
+  hookStep(material, "setupVariants", {
+    before: (self) => {
+      const { look, tread } = frame();
+      const prev = (self.roughnessNode as F | null) ?? (materialRoughness as unknown as F);
+      const matte = clamp(look.x.mul(0.8).add(look.y.mul(0.5)), 0.0, 1.0).mul(tread);
+      self.roughnessNode = mix(prev, max(prev, L.matteRoughness), matte);
+    },
+  });
+  hookStep(material, "setupDiffuseColor", {
+    after: () => {
+      const { look, pickup, tread, tc, near } = frame();
+      const k = tread.mul(near).toVar();
+      const g = lookNoise(tc.mul(vec2(L.grainFreq[0], L.grainFreq[1])));
+      const grain = smoothstep(float(1.0).sub(look.z.mul(L.grainCover)), float(1.05).sub(look.z.mul(L.grainCover)), g).mul(step(0.02, look.z));
+      const cell = tc.mul(L.blisterCells).toVar();
+      const id = cell.floor().toVar();
+      const has = step(lookHash(id.add(7.1)), look.w.mul(L.blisterShare));
+      const at = vec2(lookHash(id.add(1.3)), lookHash(id.add(4.7))).mul(0.4).add(0.3);
+      const dist = length(cell.fract().sub(at)).div(L.blisterRadius).toVar();
+      const pit = has.mul(float(1.0).sub(smoothstep(0.55, 1.0, dist)));
+      const lip = has.mul(smoothstep(0.7, 1.0, dist)).mul(float(1.0).sub(smoothstep(1.0, 1.25, dist)));
+      const speck = step(lookHash(tc.mul(L.pickupCells).floor()), pickup.mul(L.pickupShare));
+      const matte = clamp(look.x.mul(0.8).add(look.y.mul(0.5)), 0.0, 1.0).mul(tread);
+      const dark = float(1.0).sub(k.mul(grain.mul(L.grainDark).add(pit.mul(L.blisterDark)).sub(lip.mul(0.25)))).mul(matte.mul(L.dusty).add(1.0));
+      setDiffuseRgb(mix(diffuseColor.rgb.mul(dark), vec3(...L.pickupColor), k.mul(speck)) as unknown as V3);
     },
   });
 });

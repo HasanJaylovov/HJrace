@@ -3,6 +3,7 @@ import type { TyreVisualState } from "@/lib/sim/simulator-car";
 import { createGroundHit, type GroundQuery } from "@/lib/sim/f12026-car/TrackColliderQuery";
 import { setLevelProfile, type TyreDeformationHandle, type TyreRoad, type TyreRoadProfile } from "./tyre-deformation";
 import { createTyreContactShadow, placeTyreContactShadow } from "./tyre-contact-shadow";
+import type { TyreLook } from "./tyre-look";
 
 /** Wheel nodes of the car GLBs in physics wheel order 0..3 (FR, FL, RR, RL), and their side suffixes */
 export const WHEEL_NODES = ["WHEEL_RF", "WHEEL_LF", "WHEEL_RR", "WHEEL_LR"] as const;
@@ -50,6 +51,8 @@ export interface WheelSeating {
   detail?: 0 | 1 | 2;
   /** Opponent mesh level of detail: 0 = full detail, 1 = simplified LOD1 geometry + micro-mesh culling (>45 m) */
   lod?: 0 | 1;
+  /** Each corner's wear and heat as it looks (tyre-look.ts), in rig order; absent: the field's estimate */
+  look?: readonly TyreLook[];
 }
 
 /** The ground probe starts this far above the wheel's first estimate, so a road a little above it is still found */
@@ -378,6 +381,8 @@ export function updateCorners(
       if (c.shadow) c.shadow.visible = false;
       continue;
     }
+    const look = wheels.look?.[i];
+    if (look) c.tyre.setLook(look);
     if (_normal.lengthSq() === 0) contactsNormal(c, wheels.tyres, _normal);
     seatTyre(c, c.tyre, state, wheels, roadY, _normal, detail, wheelRotationRad);
   }

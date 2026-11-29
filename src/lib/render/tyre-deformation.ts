@@ -37,6 +37,15 @@ import { createTyreWrap, TYRE_WRAP_LAYOUT } from './tyre-wrap';
 import { applyNodePatch } from './node-patches';
 import { markPerCarCopy } from './car-pool-source';
 import { subdivideTyreTread } from './tyre-subdivide';
+import {
+  createTyreLookUniforms,
+  followFieldTyreLook,
+  patchTyreLook,
+  tyreLookRequested,
+  unfollowFieldTyreLook,
+  writeTyreLook,
+  type TyreLook,
+} from './tyre-look';
 
 /** Default visual exaggeration of the radial deflection and the carcass shear */
 const DEFAULT_GAIN = 1.4;
@@ -92,6 +101,11 @@ export interface TyreDeformationHandle {
    * bulge takes its side from the vertex's own x, so the corner's side is not needed.
    */
   update(state: TyreVisualState, spinAngleRad: number): void;
+  /**
+   * The tyre's wear and heat as it looks (tyre-look.ts), from its car's own state. Until a car sets one, the tyre
+   * shows the field's estimate
+   */
+  setLook(look: TyreLook): void;
   /** Recolours the Pirelli branding, and with a tyre wrap swaps the rubber too (no-op on a tyre with neither) */
   setCompound(compound: TireCompound): void;
   /** How much closer to the road (m) the hub sits than the unloaded radius: the visual deflection */
@@ -317,6 +331,11 @@ export function installTyreDeformation(
   const wrap = wrapped
     ? createTyreWrap(mesh.geometry, opts.tyreWrapOuterSide!, opts.pirelliSidewall, sidewall ? loadSidewallTexture : undefined)
     : null;
+  // The wear and heat (tyre-look.ts): this wheel's own, and the pool's copy shows the field's estimate
+  const look = tyreLookRequested() ? createTyreLookUniforms(unloaded, halfWidth) : null;
+  const poolLook = look ? createTyreLookUniforms(unloaded, halfWidth) : null;
+  if (look) followFieldTyreLook(look);
+  if (poolLook) followFieldTyreLook(poolLook);
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = injectDeform(shader.vertexShader, true);
@@ -324,9 +343,10 @@ export function installTyreDeformation(
     wrap?.patch(shader);
     sidewall?.patch(shader);
     gtSidewall?.patch(shader);
+    if (look) patchTyreLook(shader, look);
   };
   // Tyres with and without the sidewall and the wrap compile to different programs
-  const programKey = `lc26-tyre-deform${sidewall ? '-sidewall' : ''}${gtSidewall ? '-gt-sidewall' : ''}${wrap ? '-wrap' : ''}`;
+  const programKey = `lc26-tyre-deform${sidewall ? '-sidewall' : ''}${gtSidewall ? '-gt-sidewall' : ''}${wrap ? '-wrap' : ''}${look ? '-look' : ''}`;
   material.customProgramCacheKey = () => programKey;
   // The AI field's instanced pool draws this tyre undeformed, with its printed surfaces (tyrePoolMaterial)
   markPerCarCopy(material, original, 'tyre');
@@ -338,11 +358,13 @@ export function installTyreDeformation(
       wrap?.patch(shader);
       sidewall?.patch(shader);
       gtSidewall?.patch(shader);
+      if (poolLook) patchTyreLook(shader, poolLook);
     },
     nodePatches: (m) => {
       if (gtSidewall) applyNodePatch('gt-tyre-sidewall', m, gtSidewall.uniforms);
       if (sidewall) applyNodePatch('pirelli-sidewall', m, sidewall.uniforms);
       if (wrap) applyNodePatch('tyre-wrap', m, wrap.uniforms, TYRE_WRAP_LAYOUT);
+      if (poolLook) applyNodePatch('tyre-look', m, poolLook);
     },
   };
   poolSpecs.set(material, spec);
@@ -352,6 +374,7 @@ export function installTyreDeformation(
   if (gtSidewall) applyNodePatch('gt-tyre-sidewall', material, gtSidewall.uniforms);
   if (sidewall) applyNodePatch('pirelli-sidewall', material, sidewall.uniforms);
   if (wrap) applyNodePatch('tyre-wrap', material, wrap.uniforms, TYRE_WRAP_LAYOUT);
+  if (look) applyNodePatch('tyre-look', material, look);
   mesh.material = material;
 
   const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
@@ -403,6 +426,11 @@ export function installTyreDeformation(
       shear.copy(road.left).multiplyScalar(leftM).addScaledVector(road.forward, forwardM);
       handle.axleDropM = visual;
     },
+    setLook(l) {
+      if (!look) return;
+      unfollowFieldTyreLook(look);
+      writeTyreLook(look, l);
+    },
     setCompound(compound) {
       spec.compound = compound;
       sidewall?.setCompound(compound);
@@ -412,6 +440,8 @@ export function installTyreDeformation(
     dispose() {
       // The mesh keeps the (shared, cached) subdivided tread: it draws the same undeformed
       gtSidewall?.dispose();
+      if (look) unfollowFieldTyreLook(look);
+      if (poolLook) unfollowFieldTyreLook(poolLook);
       mesh.material = original;
       mesh.customDepthMaterial = undefined;
       mesh.customDistanceMaterial = undefined;

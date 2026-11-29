@@ -11,6 +11,7 @@ import { F1Physics2026, type ControlInputs } from "@/lib/f1-physics-2026";
 import { trackColliders } from "@/lib/sim/track-colliders";
 import { boardFlyingStartPoint, type SimulatorCar } from "@/lib/sim/simulator-car";
 import type { WheelSeating } from "@/lib/render/corner-rig";
+import { meanTyreLook, setFieldTyreLook, tyreLooksFromTelemetry, type TyreLook } from "@/lib/render/tyre-look";
 import { F1AudioEngine2026 } from "@/lib/f1-audio-2026";
 import { createF1Car2026, type F1CarRig2026, type PortedSkin, type SimCarRig } from "@/lib/car-builder-2026";
 import { LC25_MODEL_URL, LC26_MODEL_URL } from "@/lib/lc26-car-model";
@@ -3751,6 +3752,9 @@ export class DriveSession {
     const renderCarPos = new THREE.Vector3();
     /** The player car's tyres on its ground, at the pose it is drawn at (refreshed in place every frame) */
     const playerWheels: WheelSeating = { ground: null, position: renderCarPos, quaternion: new THREE.Quaternion() };
+    // The player's tyres' wear and heat as they look, and the field's estimate from them (tyre-look.ts)
+    const playerTyreLooks: TyreLook[] = [];
+    const fieldLookScratch: TyreLook = { wear: 0, heat: 0, grain: 0, blister: 0, pickup: 0 };
     // Cockpit extras, created once the LC26 model has loaded: the wheel's LCD and the live wing mirrors
     let wheelDisplay: SteeringWheelDisplay | null = null;
     let wingMirrors: WingMirrors | null = null;
@@ -5594,6 +5598,8 @@ export class DriveSession {
           playerWheels.quaternion = physics.worldQuaternion;
         }
         const drawPlayerTelemetry = replaying ? replayPlayerTelemetry : physics.telemetry;
+        playerWheels.look = tyreLooksFromTelemetry(drawPlayerTelemetry, playerTyreLooks);
+        setFieldTyreLook(meanTyreLook(playerTyreLooks, fieldLookScratch));
         carRig.updateFromTelemetry(
           drawPlayerTelemetry,
           replaying ? 0 : physics.pitchRad,
