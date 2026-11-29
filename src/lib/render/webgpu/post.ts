@@ -493,6 +493,7 @@ export function createWebGPUPostFx(
   /** The canvas is half float in extended range (an HDR screen): see HDR */
   const hdrOut = (renderer.backend as unknown as { parameters?: { outputType?: number } }).parameters?.outputType === THREE.HalfFloatType;
   const velocityDebug = new URLSearchParams(window.location.search).has("velocity-debug");
+  const logBuilds = new URLSearchParams(window.location.search).has("profile");
   /** Three screens (setViews), or null while one picture fills the canvas */
   let views: PostFxView[] | null = null;
   /** Ultra's TRAA on a chain: the main one, while one picture fills the canvas (the side screens' cameras are their own) */
@@ -820,8 +821,12 @@ export function createWebGPUPostFx(
     chain.aaInput = null;
   };
 
-  /** (Re)builds a chain's graph for the quality, camera and HDR stage now; a new sample count needs a new scene target */
-  const build = (chain: Chain) => {
+  /**
+   * (Re)builds a chain's graph for the quality, camera and HDR stage now; a new sample count needs a new scene target.
+   * `why` goes to the console under `?profile` (a rebuild costs the next frame its node builds and pipelines)
+   */
+  const build = (chain: Chain, why: string) => {
+    if (logBuilds) console.info(`[gpu] post chain built: ${why}${chain.main ? "" : " (side screen)"}`);
     disposeParts(chain);
     const useTraa = traaOn(chain);
     const useSsr = ssrOn(chain);
@@ -1125,7 +1130,7 @@ export function createWebGPUPostFx(
       lens: [],
       meter: null,
     };
-    build(chain);
+    build(chain, "new chain");
     return chain;
   };
 
@@ -1144,7 +1149,7 @@ export function createWebGPUPostFx(
     if (chain.scenePass) chain.scenePass.camera = next;
     // An HDR stage (the sky's too, on every screen) was made for its camera
     if (hdrStage || skyStage || chain.ssr || chain.dof || chain.ao || (chain.main && (hitsOn(chain) || fogOn(chain) || contactOn(chain) || atmoOn(chain))))
-      build(chain);
+      build(chain, "camera");
   };
 
   const sizeChainToView = (chain: Chain, view: PostFxView) => {
@@ -1235,7 +1240,7 @@ export function createWebGPUPostFx(
       upscaleNow = next;
       if (upscaleOn(main) !== was) {
         // Native and upscaled are different resolves
-        build(main);
+        build(main, "upscale on/off");
         return;
       }
       if (!was) return;
@@ -1263,7 +1268,7 @@ export function createWebGPUPostFx(
       setGhostRim(Boolean(ultra.outline));
       if (!ultra.dither) setOcclusionDither(null);
       // Only the main chain runs them (one screen)
-      build(main);
+      build(main, "ultra extras");
     },
     setCameraFx(view: PostCameraFx): void {
       setOcclusionDither(ultra.dither && view.tv && view.target && views === null ? { eye: view.eye ?? view.target, target: view.target } : null);
@@ -1277,7 +1282,7 @@ export function createWebGPUPostFx(
       const dofWanted = view.replay && !view.onboard;
       if (dofWanted !== replayNow) {
         replayNow = dofWanted;
-        if (ultra.dof) build(main);
+        if (ultra.dof) build(main, "replay focus");
       }
     },
     setAtmosphere(next: PostAtmosphere): void {
@@ -1294,14 +1299,14 @@ export function createWebGPUPostFx(
       // The first mist builds the stage once; clear air keeps it, drawing nothing
       if (misty || fogDensity.value <= 1e-6) return;
       misty = true;
-      if (ultra.fog) build(main);
+      if (ultra.fog) build(main, "first mist");
     },
     setVolumeLights(lights: PostVolumeLights): void {
       if (!ultra.volumetric || views !== null) return;
       atmo.setLights(lights, main.camera);
       if (lamplit || atmo.lightCount === 0) return;
       lamplit = true;
-      build(main);
+      build(main, "first lamps in the air");
     },
     setLightningFlash(level: number, toward: THREE.Vector3 | null): void {
       atmo.setFlash(level, toward);
@@ -1317,7 +1322,7 @@ export function createWebGPUPostFx(
       // Once on, kept for the session: a road drying out would rebuild every material's pipelines for nothing
       if (!on || reflective) return;
       reflective = true;
-      if (ultra.ssr) build(main);
+      if (ultra.ssr) build(main, "first wet road");
     },
     setRain(intensity: number, light: number): void {
       rainAmount.value = Number.isFinite(intensity) ? Math.min(1, Math.max(0, intensity)) : 0;
@@ -1325,11 +1330,11 @@ export function createWebGPUPostFx(
       // A storm's rain builds the lightning's flash on the sky once (before the first flash: no hitch on it)
       if (!stormy && rainAmount.value >= LIGHTNING.fromRain) {
         stormy = true;
-        if (ultra.lightning) build(main);
+        if (ultra.lightning) build(main, "first storm");
       }
       if (rained || rainAmount.value <= 0.02) return;
       rained = true;
-      if (ultra.splashes) build(main);
+      if (ultra.splashes) build(main, "first rain");
     },
     get composer() {
       // The loading warm-up draws the scene into this target to build its pipelines (a gentle start only)
@@ -1349,7 +1354,7 @@ export function createWebGPUPostFx(
         const next = sky.hdrStage;
         if (next !== skyStage) {
           skyStage = next;
-          for (const chain of chains()) build(chain);
+          for (const chain of chains()) build(chain, "sky stage");
         }
       }
       if (edgeGlowSinceMs !== null) edgeGlow.value = edgeGlowSteady ? 1 : edgeGlowLevel(performance.now() - edgeGlowSinceMs);
@@ -1363,7 +1368,7 @@ export function createWebGPUPostFx(
         atmo.update(main.camera, Boolean(main.traa));
         if (!lowSun && atmo.raysWanted) {
           lowSun = true;
-          if (ultra.sunrays) build(main);
+          if (ultra.sunrays) build(main, "first low sun");
         }
         // No blur onboard, under reduced motion, or across a cut; the same smear at any frame rate
         blurScale.value = main.traa && !onboardNow && !stillNow && !cutNow ? (MOTION_BLUR.shutter * MOTION_BLUR.refDtS) / lastDt : 0;
@@ -1434,14 +1439,14 @@ export function createWebGPUPostFx(
         main.sizePx = null;
         setChainCamera(main, baseCamera);
         // One picture again: the main chain takes Ultra's TRAA back
-        if (Object.values(ultra).some(Boolean)) build(main);
+        if (Object.values(ultra).some(Boolean)) build(main, "one screen");
         sizeScenePasses();
         return;
       }
       const wasOne = views === null;
       views = next;
       // Three screens: the main chain gives up Ultra's TRAA (the side screens' cameras are their own)
-      if (wasOne && Object.values(ultra).some(Boolean)) build(main);
+      if (wasOne && Object.values(ultra).some(Boolean)) build(main, "three screens");
       if (main.camera !== next[1].camera) setChainCamera(main, next[1].camera);
       for (const [i, viewIndex] of [[0, 0], [1, 2]] as const) {
         let chain = sides[i];
@@ -1465,20 +1470,20 @@ export function createWebGPUPostFx(
     setAo(on: boolean, high: boolean): void {
       if (on === aoState.on && high === aoState.high) return;
       aoState = { on, high };
-      for (const chain of chains()) build(chain);
+      for (const chain of chains()) build(chain, "occlusion");
     },
 
     setQuality(q: "low" | "medium" | "high", msaa = true, bloomOn = q === "high" && msaa): void {
       const next = { samples: look.postSamples(q, msaa, touch), bloom: bloomOn && q === "high", aa: look.postAntiAlias(q, msaa, touch) };
       if (next.samples === quality.samples && next.bloom === quality.bloom && next.aa === quality.aa) return;
       quality = next;
-      for (const chain of chains()) build(chain);
+      for (const chain of chains()) build(chain, "quality");
     },
 
     setHdrStage(stage: HdrStage | null): void {
       if (stage === hdrStage) return;
       hdrStage = stage;
-      for (const chain of chains()) build(chain);
+      for (const chain of chains()) build(chain, "hdr stage");
     },
 
     addScenePass(pass: Pass): void {
