@@ -599,7 +599,8 @@ const TOUCH_ORDER: readonly RungId[] = ["reflections", "msaa", "shadows", "res85
  * Ultra's extras, the first rungs Ultra's ladder takes, before any of High's: the worst cost for what it shows first.
  * Each has its id in UltraExtraId, a plan field (ULTRA_EXTRA_FIELD) and a name in the address. The order follows the
  * cost table of 29 Nov 2026 (_perf-measure/perf-preset-retune/COSTS.md: frame-time deltas on an M4 Max, Monaco and
- * RISE, day, dusk, night and rain); "~0" below is under the measurement's noise (about 0.5 ms at 18.7 MP).
+ * RISE, day, dusk, night and rain); "~0" below is under the measurement's noise (about 0.5 ms at 18.7 MP). The
+ * order inside the 0.6-2 ms group is judgement: those costs sit within about twice the noise of each other.
  */
 export const ULTRA_EXTRAS: readonly UltraExtraId[] = [
   // 6-8 ms (more than Quality to Balanced saves) for ghosts, dirt and a streak most frames never show
@@ -608,8 +609,6 @@ export const ULTRA_EXTRAS: readonly UltraExtraId[] = [
   "ssr",
   // ~2.5 ms moving at Monaco, outside views only; a taste more than a picture
   "blur",
-  // up to 2.4 ms in the Trackside TV views only
-  "dither",
   // 1-1.3 ms everywhere for a darker line under the cars and kerbs
   "contact",
   // 0.8-2.2 ms; smoke and spray layer slightly wrong without it
@@ -624,13 +623,15 @@ export const ULTRA_EXTRAS: readonly UltraExtraId[] = [
   "sunrays",
   // 1-1.4 ms in standing water
   "wakes",
+  // 2.4 ms in the Trackside TV view at RISE, ~0 at Monaco (one view, one circuit); it keeps the car in sight there
+  "dither",
   // ~0.8 ms at night
   "beams",
-  // CPU: particles stepped and drawn (see COSTS.md, 1080p moving)
+  // under the noise on the GPU; their CPU cost unresolved at 1080p moving (frames 13-15 ms, noise 1-2 ms)
   "particles",
   // the onboard views in rain only
   "glass",
-  // CPU and draws: the trees' reach, the denser crowd, the edge grass, the far cascades
+  // the trees' reach, the denser crowd, the edge grass, the far cascades: the same (more draws and triangles)
   "reach",
   "crowds",
   "grass",
