@@ -183,8 +183,13 @@ const frag = shader.fragmentShader;
 check("Every asphalt shader edit finds its anchor in three's standard material once", warnings.length === 0, warnings.join("; ") || "none missed");
 check(
   "The wet code sits behind the dry guard; the probe's reflection behind its own switch",
-  frag.includes("if ( lc26WetRaw > 0.0 ) {") && frag.includes("float lc26Mirror = 0.0;") && frag.includes("lc26Mirror = smoothstep( 0.05, 0.6, lc26Wet );") && frag.includes("uWetProbeOn > 0.5") && frag.includes("radiance = mix( radiance, lc26Probe"),
+  frag.includes("if ( lc26WetRaw > 0.0 ) {") && frag.includes("float lc26Mirror = 0.0;") && frag.includes("lc26Mirror = smoothstep( 0.05, 0.6, lc26Wet ) * ( 1.0 - ") && frag.includes("uWetProbeOn > 0.5") && frag.includes("radiance = mix( radiance, lc26Probe"),
   `${frag.length} chars`
+);
+check(
+  "The drying line: the line's pixels take less soak and mirror as far as the sim's line water falls short of the road's",
+  frag.includes("float lc26Swept = lc26LineW * smoothstep( 0.03, 0.25, uWetness - uLineWetness );") &&
+    frag.includes("float lc26Soak = smoothstep( 0.0, 0.6, lc26Wet ) * ( 1.0 - 0.40 * lc26Swept );")
 );
 check(
   "Raindrop rings only near the camera, on water, in rain, above Low",
