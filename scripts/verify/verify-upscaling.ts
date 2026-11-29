@@ -19,6 +19,7 @@ import {
   renderSizes,
   ULTRA_EXTRAS,
   UPSCALE_MODES,
+  ULTRA_LADDER,
   UPSCALE_RUNGS,
   UPSCALE_SCALE,
   upscaling,
@@ -60,10 +61,15 @@ check("Native doesn't upscale, the others do", !upscaling(presetPlan("ultra", 1,
 // The ladder
 {
   const native = ids("ultra", 1, { upscale: "native" });
-  check("From Native: Quality, then Balanced, then the extras", native.slice(0, 2 + ULTRA_EXTRAS.length).join(",") === [...UPSCALE_RUNGS, ...ULTRA_EXTRAS].join(","), native.slice(0, 4).join(","));
-  check("From Quality: Balanced, then the extras", ids("ultra", 1, { upscale: "quality" })[0] === "upBalanced" && ids("ultra", 1, { upscale: "quality" })[1] === ULTRA_EXTRAS[0]);
+  check(
+    "From Native: Quality, the lens, then Balanced, then the other extras",
+    native.slice(0, 2 + ULTRA_EXTRAS.length).join(",") === ["upQuality", "lens", "upBalanced", ...ULTRA_EXTRAS.filter((id) => id !== "lens")].join(","),
+    native.slice(0, 4).join(",")
+  );
+  check("Both upscaling steps are on Ultra's ladder", UPSCALE_RUNGS.every((id) => native.includes(id)));
+  check("From Quality: the lens, then Balanced, then the extras", ids("ultra", 1, { upscale: "quality" }).slice(0, 3).join(",") === `lens,upBalanced,${ULTRA_EXTRAS[1]}`);
   check("From Balanced or Performance: the extras first", (["balanced", "performance"] as UpscaleMode[]).every((m) => ids("ultra", 1, { upscale: m })[0] === ULTRA_EXTRAS[0]));
-  check("The steps change the mode", planAt("ultra", 1, 1, { upscale: "native" }).upscale === "quality" && planAt("ultra", 1, 2, { upscale: "native" }).upscale === "balanced");
+  check("The steps change the mode", planAt("ultra", 1, 1, { upscale: "native" }).upscale === "quality" && planAt("ultra", 1, 3, { upscale: "native" }).upscale === "balanced");
   check("Performance stays Performance", ladderFor("ultra", 1, { upscale: "performance" }).every((_, i) => planAt("ultra", 1, i + 1, { upscale: "performance" }).upscale === "performance"));
   const opts: PlanOptions = { upscale: "quality" };
   const msaaAt = ladderFor("ultra", 1, opts).findIndex((r) => r.id === "msaa");
@@ -72,13 +78,13 @@ check("Native doesn't upscale, the others do", !upscaling(presetPlan("ultra", 1,
   check("The anti-aliasing rung keeps an upscaling resolve, takes bloom", after.traa === true && after.bloom === false && after.upscale === "balanced", JSON.stringify(after));
   check("... and says bloom off", ladderFor("ultra", 1, opts)[msaaAt].labelFor?.(before, after) === "bloom off");
   check("Without upscaling it still takes the TRAA", planAt("ultra", 1, ladderFor("ultra", 1).findIndex((r) => r.id === "msaa") + 1).traa === false);
-  check("The summary names the upscaling once", loweredSummary("ultra", 1, 2, { upscale: "native" }) === "upscaling Balanced", loweredSummary("ultra", 1, 2, { upscale: "native" }));
+  check("The summary names the upscaling once", loweredSummary("ultra", 1, 3, { upscale: "native" }) === "lens effects off, upscaling Balanced", loweredSummary("ultra", 1, 3, { upscale: "native" }));
   check("One step names Quality", loweredSummary("ultra", 1, 1, { upscale: "native" }) === "upscaling Quality");
   for (const bound of ["gpu", "cpu"] as const) {
     const order = orderForBound("ultra", 1, 0, bound, { upscale: "native" });
-    check(`A ${bound}-bound order keeps the upscaling steps first`, order.slice(0, 2).join(",") === UPSCALE_RUNGS.join(","), order.slice(0, 3).join(","));
+    check(`A ${bound}-bound order keeps Ultra's own order first (upscaling steps among the extras)`, order.slice(0, 3).join(",") === ULTRA_LADDER.slice(0, 3).join(","), order.slice(0, 3).join(","));
     const later = orderForBound("ultra", 1, 1, bound, { upscale: "native" });
-    check(`... and after one taken, the other next`, later[0] === "upQuality" && later[1] === "upBalanced");
+    check(`... and after one taken, the rest in that order`, later.slice(0, 3).join(",") === "upQuality,lens,upBalanced");
   }
   check(
     "A level carried on Quality is not carried onto Native",
