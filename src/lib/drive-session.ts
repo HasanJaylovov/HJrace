@@ -85,6 +85,9 @@ import { type ChassisSetup, DEFAULT_CHASSIS_SETUP, loadChassisSetup } from "@/li
 import { clampChassisToCarSheet } from "@/lib/sim/setup-sheet";
 import { buildSharedSetup, garageTunerFrom } from "@/lib/sim/setup-share";
 import { CameraRig, type CameraRigCar } from "@/lib/render/camera-rig";
+import { cameraFeelFrame, type CameraFeelFrame } from "@/lib/render/camera-feel";
+import { setGamepadEvents } from "@/lib/input/gamepad-events";
+import { DISPLAY_FRAMES_AHEAD, DISPLAY_FRAMES_AHEAD_LOW_LATENCY, displayLeadS, LedPlayer, leadPeers } from "@/lib/render/display-lead";
 import { LapDeltaTracker } from "@/lib/sim/lap-delta";
 import { finalCornerZoneStartS, LEGACY_TRACK_LIMITS, TrackLimitsMonitor, type TrackLimitsRules } from "@/lib/sim/track-limits";
 import { stretchTimeS } from "@/lib/sim/course-limits";
@@ -147,7 +150,7 @@ import { offroadUniforms } from "@/lib/render/offroad-uniforms";
 import { GrassEdge, type GpuReadback } from "@/lib/render/grass-edge";
 import { applyRetroreflection, retroUniforms, updateRetroBeams } from "@/lib/render/retroreflection";
 import { setSceneryReach, ULTRA_REACH } from "@/lib/render/scenery-instances";
-import { setSurfaceDetailQuality, surfaceQuality } from "@/lib/render/surface-detail";
+import { setSurfaceDetailQuality, surfaceMotion, surfaceQuality } from "@/lib/render/surface-detail";
 import { setTracksideWetness } from "@/lib/render/trackside-wet";
 import { createGradeLut } from "@/lib/render/grade-lut";
 import { applyNodePatch } from "@/lib/render/node-patches";
@@ -276,6 +279,28 @@ const AIR_SCATTER = { clear: 0.0012, cloud: 0.0002, damp: 0.0003, dusk: 0.0004, 
 
 /** The onboard views: Ultra's motion blur stays off there (the eye follows the road) */
 const ONBOARD_MODES: ReadonlySet<CameraMode> = new Set<CameraMode>(["cockpit", "cockpit_shoulder", "dash", "nose"]);
+/**
+ * Whether this browser gives a WebGL2 context the low-latency `desynchronized` path: asked of a throwaway context,
+ * which is let go at once (Chrome on desktop does; headless Chromium and the other browsers don't)
+ */
+function lowLatencyCanvasSupported(): boolean {
+  try {
+    const gl = document.createElement("canvas").getContext("webgl2", { desynchronized: true, alpha: false, preserveDrawingBuffer: true } as WebGLContextAttributes);
+    const ok = Boolean((gl?.getContextAttributes() as { desynchronized?: boolean } | null)?.desynchronized);
+    gl?.getExtension("WEBGL_lose_context")?.loseContext();
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
+/** Road detail blur: a camera that moved further than this in one drawn frame cut to another shot (m) */
+const ROAD_BLUR_CUT_M = 12;
+/**
+ * Road detail blur: the share of a frame's travel the grain is blurred over, as a film camera's 180-degree shutter
+ * (a whole frame's travel, about half a 2 m tile at 100 km/h, put the filter several mips down and the grain gone)
+ */
+const ROAD_BLUR_SHUTTER = 0.5;
 /** The trackside and aerial TV views: on Ultra what stands between them and the car fades out */
 const TV_MODES: ReadonlySet<CameraMode> = new Set<CameraMode>(["tv_side", "helicopter"]);
 
@@ -1071,6 +1096,8 @@ export class DriveSession {
     };
     /** The player's preferences (applySettings), and what the frame loop derives from them: the saved ones at first */
     let settings: PlayerSettings = forSession(initialSettings);
+    // Controller input events where the browser has them (gamepad-events.ts), else polling as always
+    setGamepadEvents(settings.gamepadEvents);
     let raceOverride: RaceOverride | null = null;
     const raceSetupNow = (): RaceSetup => raceOverride?.setup ?? settings.race;
     const aiSkillNow = (): number => raceOverride?.skill ?? settings.aiSkill;
@@ -1623,24 +1650,49 @@ export class DriveSession {
      * on both renderers and only `?bare` strips them
      */
     const offscreenBare = bareRequested();
+    /** The WebGL canvas is a low-latency (desynchronized) one: the frame skips the compositor */
+    let lowLatencyActive = false;
     if (prepared) renderer = prepared.renderer;
     else try {
       const headset = isStandaloneHeadset();
       // A standalone headset's context is made XR compatible from the start: three makes it so only when the session
       // starts, which may lose the context, and a lost context is a black screen. three does not pass the flag on, so
       // the context is made here with three's own attributes. (On a desktop the flag can wake the PC's VR runtime.)
-      const canvas = headset ? document.createElement("canvas") : undefined;
+      // Low-latency canvas (Settings > Display > Graphics, off by default): Chrome's `desynchronized` context hands each
+      // frame to the screen without waiting for the page's compositor. Chrome takes that path only for an opaque canvas
+      // that keeps its drawing buffer (it then draws into the buffer on screen), so the context asks for both; the post
+      // chain draws every pixel opaque. Made here, as three's own attributes plus those, and only where a throwaway
+      // context shows the browser takes it (elsewhere three's own context, as always). Not on a standalone headset (its
+      // frames go to the headset, not the page)
+      const lowLatency = !headset && settings.graphics.lowLatencyCanvas && lowLatencyCanvasSupported();
+      if (!headset && settings.graphics.lowLatencyCanvas && !lowLatency) console.info("[gpu] low-latency canvas: not supported, drawn as always");
+      const canvas = headset || lowLatency ? document.createElement("canvas") : undefined;
       const context =
-        canvas?.getContext("webgl2", {
-          alpha: true,
-          depth: true,
-          stencil: false,
-          antialias: true,
-          premultipliedAlpha: true,
-          preserveDrawingBuffer: false,
-          powerPreference: "high-performance",
-          xrCompatible: true,
-        } as WebGLContextAttributes) ?? undefined;
+        (headset
+          ? canvas?.getContext("webgl2", {
+              alpha: true,
+              depth: true,
+              stencil: false,
+              antialias: true,
+              premultipliedAlpha: true,
+              preserveDrawingBuffer: false,
+              powerPreference: "high-performance",
+              xrCompatible: true,
+            } as WebGLContextAttributes)
+          : canvas?.getContext("webgl2", {
+              alpha: false,
+              depth: true,
+              stencil: false,
+              antialias: false,
+              premultipliedAlpha: true,
+              preserveDrawingBuffer: true,
+              powerPreference: "high-performance",
+              desynchronized: true,
+            } as WebGLContextAttributes)) ?? undefined;
+      if (lowLatency) {
+        lowLatencyActive = Boolean((context?.getContextAttributes() as { desynchronized?: boolean } | null)?.desynchronized);
+        console.info(`[gpu] low-latency canvas: ${lowLatencyActive ? "desynchronized" : "asked for, not granted"}`);
+      }
       renderer = new THREE.WebGLRenderer({
         ...(canvas && context ? { canvas, context } : {}),
         // MSAA happens in the post-processing composer's half-float target instead. A standalone headset asks for it
@@ -1810,6 +1862,9 @@ export class DriveSession {
     // Rain on the windscreen (closed cars) or the visor (open cars) in the onboard views, drawn on the frame's own glass
     const windscreenWater = new WindscreenWaterPass(scene, effectsGpu?.windscreen);
     postFx.addScenePass(windscreenWater);
+    // The camera effects at speed: Ultra builds their stage now, before the loading warm-up makes its pipelines, rather
+    // than on the first drawn frame (camera-feel.ts; nothing while both are off)
+    postFx.setSpeedFx?.(0, 0, settings.cameraFeel.vignette > 0 || settings.cameraFeel.radialBlur > 0);
     // Live reflections of the world on the cars (High / Medium); Low keeps the sky's
     const reflectionProbe = new CarReflectionProbe(renderer, scene, { mobile: touchGraphics, gpu: webgpuKit?.nodeSky });
     // `?perf=1`: a report of the first 30 s on track (startup-monitor.ts), and a line every 10 s for the whole session
@@ -2686,6 +2741,7 @@ export class DriveSession {
       const next = forSession(raw);
       if (disposed || next === prev) return;
       settings = next;
+      if (next.gamepadEvents !== prev.gamepadEvents) setGamepadEvents(next.gamepadEvents);
       // From the next hit (switched off, the frame loop repairs the car)
       practiceDamage.level = next.practiceDamage;
       if (next.audio !== prev.audio) {
@@ -3882,6 +3938,16 @@ export class DriveSession {
     const camFxDir = new THREE.Vector3();
     const camFxTo = new THREE.Vector3();
     const camFxTarget = new THREE.Vector3();
+    /** The player's camera effects at speed this frame (camera-feel.ts) */
+    const camFeel: CameraFeelFrame = { fovAddDeg: 0, shake: 0, vignette: 0, radialBlur: 0 };
+    /** Predict display time (display-lead.ts): the other cars' led positions, the player's effects' led view of the car */
+    const leadPeerScratch: THREE.Vector3[] = [];
+    const ledPlayer = new LedPlayer();
+    const leadOffset = new THREE.Vector3();
+    /** Refreshes from the animation frame to the screen (one fewer with a low-latency canvas) */
+    const displayFramesAhead = lowLatencyActive ? DISPLAY_FRAMES_AHEAD_LOW_LATENCY : DISPLAY_FRAMES_AHEAD;
+    /** Road detail blur: where the camera was on the last drawn frame (null: start over) */
+    let roadBlurLastCam: THREE.Vector3 | null = null;
     let aerialOverlayOff = false;
     // polish:B the podium shot takes the camera for a few seconds after a race; the drive's cameras start over after it
     const podium = new PodiumDirector(track, () => {
@@ -5465,11 +5531,20 @@ export class DriveSession {
         physics.telemetry.radar = blips;
       }
 
+      // Predict display time (display-lead.ts): how far ahead of the frame's time the cars are drawn (s); 0 while it is
+      // off, and paused, in a replay, the podium shot or a headset
+      const displayLead = displayLeadS(
+        settingsNow.graphics.displayTimePose && driving && !podium.playing && !renderer.xr.isPresenting,
+        displayRate.intervalMs,
+        displayFramesAhead
+      );
+
       // Personal-best (or chosen) ghost, in practice only, timed against the lap in progress
       const ghost = ghostPlayer;
       if (ghost && settingsNow.ghost && !aiField && !mpRace && !replaying && !inMenu) {
-        // At the lap time of the instant the car is drawn, so the two move together
-        const g = ghost.sampleAt(physics.drawLapTimeS ?? physics.telemetry.currentLapTimeMs / 1000);
+        // At the lap time of the instant the car is drawn, so the two move together (with Predict display time, the
+        // recording's own pose that much later: exact, where the other cars are carried by their velocity)
+        const g = ghost.sampleAt((physics.drawLapTimeS ?? physics.telemetry.currentLapTimeMs / 1000) + displayLead);
         if (g) {
           const wheelRpm = wheelRpmAtSpeed(g.speedKmh);
           renderPeers = [
@@ -5654,7 +5729,9 @@ export class DriveSession {
       }
       lapDelta.update(physics.telemetry);
       // The cars as drawn this frame (the podium shot parks them); the opponents' engines play from where they are drawn
-      const drawnPeers = podium.drawPeers(renderPeers);
+      // (carried forward to the predicted display time when that is on: copies, display-lead.ts)
+      const shownPeers = podium.drawPeers(renderPeers);
+      const drawnPeers = leadPeers(shownPeers, displayLead, leadPeerScratch);
 
       // Everything from here to the cameras only moves what is drawn: a frame the cap skips leaves it for the next
       // drawn one, which moves it on by the time since the last (drawDtS)
@@ -5665,9 +5742,10 @@ export class DriveSession {
         if (replaying) {
           renderCarPos.copy(physics.worldPosition);
         } else {
+          // (and on to the predicted display time when that is on: display-lead.ts)
           renderCarPos
             .copy(carVelocityWorld)
-            .multiplyScalar(physics.renderLeadS ?? 0)
+            .multiplyScalar((physics.renderLeadS ?? 0) + displayLead)
             .add(physics.worldPosition);
         }
         carRig.root.position.copy(renderCarPos);
@@ -5766,20 +5844,23 @@ export class DriveSession {
         // Update persistent 4-wheel skidmark ribbons, tire smoke/gravel/rooster-tail particles & opponent 3D cars
         // The player's car only lays skidmarks and throws smoke / spray while it is simulated: paused, in menus or in a
         // replay its wheel state is the last driven frame, which would keep emitting on the spot
+        // With Predict display time the effects read the car carried forward with the drawn one, so they start under
+        // its tyres (display-lead.ts); otherwise the car itself
+        const fxCar = displayLead > 0 ? ledPlayer.from(physics, leadOffset.copy(carVelocityWorld).multiplyScalar(displayLead)) : physics;
         visualFx.update(
           drawDtS,
           physics.worldQuaternion,
           physics.vxMs,
-          physics.wheels,
+          fxCar.wheels,
           drawnPeers,
           driving
         );
         // The same wheels' marks on the road itself, and every other car's (not while replaying: they were laid live)
-        trackState.update(drawDtS, driving ? physics : null, drawnPeers, !replaying && !frozen && !podium.playing);
+        trackState.update(drawDtS, driving ? fxCar : null, drawnPeers, !replaying && !frozen && !podium.playing);
 
-        floorSparks.update(drawDtS, driving && rigModel(carRigCar).floorSparks ? physics : null);
+        floorSparks.update(drawDtS, driving && rigModel(carRigCar).floorSparks ? fxCar : null);
         // Ultra's particles: its extras, then the GPU's step for everything thrown this frame
-        ultraParticles?.frame(renderer, drawDtS, driving ? physics : null, drawnPeers);
+        ultraParticles?.frame(renderer, drawDtS, driving ? fxCar : null, drawnPeers);
 
         let freeMinY: number | undefined;
         if (mode === "free") {
@@ -5914,7 +5995,17 @@ export class DriveSession {
         };
         podiumView.fogDensity = scene.fog instanceof THREE.FogExp2 ? scene.fog.density : 0.00035;
         podiumView.still = reducedMotion?.matches ?? false;
-        if (!placeShowCamera() && !podium.placeCamera(camera, podiumView)) cameraRig.update({
+        const showCamera = placeShowCamera() || podium.placeCamera(camera, podiumView);
+        // The camera effects at speed: the views on the car (and the chase cameras if asked), never in a headset, on three
+        // screens or in the shows; all zero leaves every view and the post chain as they were
+        const feelSettings = settingsNow.cameraFeel;
+        cameraFeelFrame(
+          feelSettings,
+          { mode, speedKmh: camCar.telemetry.speedKmh, inVr, triple: screensNow !== null, menu: inMenu || showCamera },
+          camFeel
+        );
+        postFx.setSpeedFx?.(camFeel.vignette, camFeel.radialBlur, feelSettings.vignette > 0 || feelSettings.radialBlur > 0);
+        if (!showCamera) cameraRig.update({
           dt: drawDtS,
           nowMs,
           mode,
@@ -5929,6 +6020,7 @@ export class DriveSession {
           inVr,
           freeInput: mode === "free" ? freeCamInput : undefined,
           freeMinY,
+          feel: camFeel,
           menu: inMenu
             ? {
                 close: appPhase === "wizard" && wizardStep === "car",
@@ -5941,6 +6033,19 @@ export class DriveSession {
               }
             : null,
         });
+        // Road detail blur (surface-detail.ts surfaceMotion): the camera's travel along the ground since the last drawn
+        // frame; a cut (a camera change, a replay scrub) or the setting off draws the detail as always
+        if (settingsNow.graphics.roadDetailBlur && !inMenu) {
+          const last = (roadBlurLastCam ??= camera.position.clone());
+          const mx = camera.position.x - last.x;
+          const mz = camera.position.z - last.z;
+          if (mx * mx + mz * mz < ROAD_BLUR_CUT_M * ROAD_BLUR_CUT_M) surfaceMotion.value.set(mx * ROAD_BLUR_SHUTTER, mz * ROAD_BLUR_SHUTTER);
+          else surfaceMotion.value.set(0, 0);
+          last.copy(camera.position);
+        } else if (roadBlurLastCam) {
+          roadBlurLastCam = null;
+          surfaceMotion.value.set(0, 0);
+        }
         // Ultra's camera effects (WebGPU): no motion blur onboard; the replay's focus on the car it follows
         if (postFx.setCameraFx) {
           camera.getWorldPosition(camFxPos);
@@ -6064,7 +6169,8 @@ export class DriveSession {
             physics.worldPosition,
             physics.worldQuaternion,
             physics.vxMs,
-            drawnPeers,
+            // Beside the car's own (not led) position: the cars as simulated, not led to the display time
+            shownPeers,
             {
               enabled: true,
               volume: settingsNow.audio.spotterVolume,
@@ -6641,6 +6747,9 @@ export class DriveSession {
 
     this.teardown = () => {
       disposed = true;
+      setGamepadEvents(false);
+      // Shared by every road material: the next session starts with the detail as always
+      surfaceMotion.value.set(0, 0);
       // A context the browser gave back after a loss holds none of this session's GPU objects: let go of it first, and
       // the disposals below are no-ops instead of a WebGL warning each
       const gl = prepared ? null : renderer.getContext();

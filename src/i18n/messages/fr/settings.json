@@ -634,6 +634,43 @@
     },
     "screens": {
       "tripleOnly": "Uniquement avec trois écrans"
+    },
+    "speedFov": {
+      "label": "Champ de vision avec la vitesse",
+      "hint": "Élargit la vue avec la vitesse, jusqu’à {degrees}° de plus à vitesse maximale."
+    },
+    "speedVignette": {
+      "label": "Vignettage avec la vitesse",
+      "hint": "Assombrit les coins de l’image à haute vitesse."
+    },
+    "radialBlur": {
+      "label": "Flou radial",
+      "hint": "Floute les bords de l’image du centre vers l’extérieur à haute vitesse."
+    },
+    "cameraShake": {
+      "label": "Tremblement de la caméra",
+      "hint": "Ajoute des tremblements dus à la vitesse, aux vibreurs et aux bosses en plus du mouvement propre de la voiture."
+    },
+    "cameraFeelOutside": {
+      "label": "Aussi en caméras de poursuite",
+      "hint": "Les utiliser aussi dans les caméras de poursuite. Sinon, seules les vues sur la voiture les utilisent."
+    },
+    "roadDetailBlur": {
+      "label": "Flou des détails de la piste",
+      "hint": "Adoucit le grain fin de la piste dans le sens de la marche à haute vitesse, pour qu’il ne semble pas glisser vers l’arrière."
+    },
+    "displayTimePose": {
+      "label": "Prédire l’heure d’affichage",
+      "hint": "Dessine les voitures là où elles seront quand l’image atteindra l’écran. Affichage seulement : la conduite et les temps au tour ne changent pas."
+    },
+    "lowLatencyCanvas": {
+      "label": "Canevas à faible latence",
+      "hint": "Envoie les images plus tôt à l’écran dans Chrome. Peut provoquer du tearing. Prend effet au chargement du prochain circuit.",
+      "offUltra": "Indisponible en Ultra"
+    },
+    "gamepadEvents": {
+      "label": "Événements d’entrée de la manette",
+      "hint": "Lit les manettes via les événements d’entrée de Chrome quand il les propose (derrière un flag ou un essai). Mêmes valeurs, parfois plus récentes."
     }
   },
   "driving": {
@@ -696,7 +733,10 @@
       "resetSeatsButton": "Réinitialiser",
       "resetSeatsTitle": "Réinitialiser les positions du siège ?",
       "resetSeatsConfirm": "Tout réinitialiser",
-      "resetSeatsBody": "Réinitialise les décalages de siège cockpit et tableau de bord pour toutes les voitures."
+      "resetSeatsBody": "Réinitialise les décalages de siège cockpit et tableau de bord pour toutes les voitures.",
+      "speedTitle": "En vitesse",
+      "speedDescription": "Effets pour les vues sur la voiture. Désactivés à 0, jamais en VR ni sur trois écrans.",
+      "speedOffTriple": "Désactivé sur trois écrans"
     },
     "interface": {
       "language": "Langue",

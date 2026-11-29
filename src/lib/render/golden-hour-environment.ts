@@ -403,6 +403,12 @@ export interface PostFx {
    * after the contrast and saturation; mix 0 skips the lookup (today's look)
    */
   setGradeLut(texture: THREE.Data3DTexture, mix: number): void;
+  /**
+   * The player's camera effects at speed (camera-feel.ts), each 0..1: the corners' darkening and the radial blur's
+   * length. Drawn in passes that run anyway; at 0 they skip their work. `armed`: the player has either turned up (the
+   * WebGPU chain builds its stage for them only then, so the graph is as before while both are off)
+   */
+  setSpeedFx?(vignette: number, radialBlur: number, armed: boolean): void;
   dispose(): void;
 }
 
@@ -1505,6 +1511,14 @@ class UpscalePass extends Pass {
 }
 
 /**
+ * The radial blur at speed (camera-feel.ts) at 100 %: the streak's length as a share of the way to the middle of the
+ * picture, how far out it starts (0 middle, 1 corners) and its taps. Shared with the WebGPU chain (POST_LOOK)
+ */
+const RADIAL_BLUR = { maxUv: 0.14, inner: 0.3, taps: 10 } as const;
+/** The speed vignette at 100 %: where the darkening starts (0 middle, 1 corners) and how dark the corners get */
+const SPEED_VIGNETTE = { inner: 0.35, depth: 0.6 } as const;
+
+/**
  * FXAA on the scene's linear HDR image, merged as the first effect into the terminal EffectPass where the scene buffer
  * has no MSAA (Low, touch screens): no pass, buffer or full-screen write of its own. postprocessing's FXAA expects a
  * display-referred image, so two things change: edges are found on a compressed luma (the RCAS one, sqrt(y/(1+y)),
@@ -1517,11 +1531,30 @@ class HdrFxaaEffect extends FXAAEffect {
   constructor(on: boolean) {
     super();
     this.uniforms.set("uAaOn", new THREE.Uniform(on ? 1 : 0));
+    this.uniforms.set("uRadialBlur", new THREE.Uniform(0));
     const src = this.getFragmentShader();
     const lumaCalls = src.split("luminance(").length - 1;
     if (lumaCalls === 0) console.warn("[fxaa] postprocessing's FXAA shader changed: luma not replaced");
     const helpers = /* glsl */ `
 uniform float uAaOn;
+uniform float uRadialBlur;
+// The radial blur at speed (camera-feel.ts): taps from the pixel toward the middle of the picture, none in the middle
+// and longest in the corners. Returns false where the streak is under a pixel (that pixel is anti-aliased as before)
+bool lcRadialBlur(const in vec2 uv, out vec4 outColor) {
+  vec2 d = uv - 0.5;
+  float aspect = texelSize.y / texelSize.x;
+  float r = length(d * vec2(aspect, 1.0)) / (0.5 * length(vec2(aspect, 1.0)));
+  float len = uRadialBlur * ${RADIAL_BLUR.maxUv.toFixed(4)} * smoothstep(${RADIAL_BLUR.inner.toFixed(2)}, 1.0, r);
+  if (len * length(d) / max(texelSize.x, texelSize.y) < 0.75) return false;
+  // The taps start at a per-pixel offset (interleaved gradient noise), so a long streak reads as grain, not copies
+  float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+  vec3 acc = vec3(0.0);
+  for (int i = 0; i < ${RADIAL_BLUR.taps}; i++) {
+    acc += texture2D(inputBuffer, uv - d * (len * (float(i) + jitter) / ${RADIAL_BLUR.taps.toFixed(1)})).rgb;
+  }
+  outColor = vec4(acc / ${RADIAL_BLUR.taps.toFixed(1)}, 1.0);
+  return true;
+}
 float lcAaY(const in vec3 c) { return max(dot(max(c, vec3(0.0)), vec3(0.2126, 0.7152, 0.0722)), 0.0); }
 float lcAaLuma(const in vec3 c) { float y = lcAaY(c); return sqrt(y / (1.0 + y)); }
 vec3 lcAaCompress(const in vec3 c) { vec3 x = max(c, vec3(0.0)); return x / (1.0 + lcAaY(x)); }
@@ -1541,7 +1574,8 @@ vec3 lcAaExpand(const in vec3 m) { return m / max(1.0 - lcAaY(m), 1e-3); }
             ],
             [
               "outputColor=fxaa(inputColor,uv);",
-              "if(uAaOn<0.5){outputColor=inputColor;return;}outputColor=fxaa(inputColor,uv);",
+              "if(uRadialBlur>0.0&&lcRadialBlur(uv,outputColor)){outputColor.a=inputColor.a;return;}" +
+                "if(uAaOn<0.5){outputColor=inputColor;return;}outputColor=fxaa(inputColor,uv);",
             ],
           ],
           "hdr fxaa"
@@ -1551,6 +1585,11 @@ vec3 lcAaExpand(const in vec3 m) { return m / max(1.0 - lcAaY(m), 1e-3); }
 
   setOn(on: boolean): void {
     (this.uniforms.get("uAaOn") as THREE.Uniform<number>).value = on ? 1 : 0;
+  }
+
+  /** The radial blur at speed, 0..1 (0: none, the pass as before) */
+  setRadialBlur(amount: number): void {
+    (this.uniforms.get("uRadialBlur") as THREE.Uniform<number>).value = amount;
   }
 }
 
@@ -1571,6 +1610,7 @@ uniform float uEdgeGlow;
 uniform vec3 uEdgeColor;
 uniform highp sampler3D uGradeLut;
 uniform float uGradeLutMix;
+uniform float uSpeedVignette;
 void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
   // grade in a perceptual (gamma 2.2) space so the contrast pivots on mid-grey as seen, then back to linear
   vec3 c = pow(clamp(inputColor.rgb, 0.0, 1.0), vec3(1.0 / 2.2));
@@ -1581,6 +1621,11 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
     // the weather's and the circuit's look (grade-lut.ts): the LUT holds the change, scaled up, about 128/255
     vec3 at = clamp(c, 0.0, 1.0) * ${((GRADE_LUT_SIZE - 1) / GRADE_LUT_SIZE).toFixed(8)} + ${(0.5 / GRADE_LUT_SIZE).toFixed(8)};
     c += (texture(uGradeLut, at).rgb - ${GRADE_LUT_ZERO.toFixed(8)}) * (uGradeLutMix / ${GRADE_LUT_DELTA_SCALE.toFixed(1)});
+  }
+  if (uSpeedVignette > 0.0) {
+    // the corners darken at speed (camera-feel.ts), on an ellipse the screen's shape
+    float vr = length((uv - 0.5) * 2.0) * 0.70710678;
+    c *= 1.0 - smoothstep(${SPEED_VIGNETTE.inner.toFixed(2)}, 1.0, vr) * ${SPEED_VIGNETTE.depth.toFixed(2)} * uSpeedVignette;
   }
   if (uEdgeGlow > 0.0) {
     // blended in the same display space the page's layer was composited in
@@ -1598,6 +1643,7 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
           ["uEdgeColor", new THREE.Uniform(new THREE.Vector3(1, 42 / 255, 60 / 255))],
           ["uGradeLut", new THREE.Uniform<THREE.Data3DTexture | null>(lut.texture)],
           ["uGradeLutMix", new THREE.Uniform(lut.mix)],
+          ["uSpeedVignette", new THREE.Uniform(0)],
         ]),
       }
     );
@@ -1617,6 +1663,11 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
   setGradeLut(texture: THREE.Data3DTexture, mix: number): void {
     (this.uniforms.get("uGradeLut") as THREE.Uniform<THREE.Data3DTexture>).value = texture;
     (this.uniforms.get("uGradeLutMix") as THREE.Uniform<number>).value = mix;
+  }
+
+  /** The corners' darkening at speed, 0..1 (0: none) */
+  setSpeedVignette(amount: number): void {
+    (this.uniforms.get("uSpeedVignette") as THREE.Uniform<number>).value = amount;
   }
 }
 
@@ -1679,6 +1730,9 @@ export const POST_LOOK = {
   hexColor,
   postSamples,
   postAntiAlias,
+  /** The camera effects at speed (setSpeedFx) */
+  radialBlur: RADIAL_BLUR,
+  speedVignette: SPEED_VIGNETTE,
   /** The colour grade's LUT encoding (grade-lut.ts) and the LUT of no change bound until the session's arrives */
   gradeLut: { size: GRADE_LUT_SIZE, zero: GRADE_LUT_ZERO, deltaScale: GRADE_LUT_DELTA_SCALE, idle: idleGradeLut },
 } as const;
@@ -1763,6 +1817,9 @@ export function createPostFx(
   // The grade's LUT until the session hands its own over: no change, skipped
   let gradeLutNow: { texture: THREE.Data3DTexture; mix: number } = { texture: idleGradeLut(), mix: 0 };
   let edgeGlowColor: THREE.Vector3 | null = null;
+  // The camera effects at speed (setSpeedFx): every chain's, and new chains start with them
+  let speedVignetteNow = 0;
+  let radialBlurNow = 0;
   // When the edge glow came on (null: off), and whether it holds still for reduced motion
   let edgeGlowSinceMs: number | null = null;
   let edgeGlowSteady = false;
@@ -1790,6 +1847,7 @@ export function createPostFx(
     const rcas = new RcasEffect(sharpnessNow);
     chain.rcas.push(rcas);
     const grade = new DisplayGradeEffect(contrastNow, GRADE_SATURATION, gradeLutNow);
+    if (speedVignetteNow > 0) grade.setSpeedVignette(speedVignetteNow);
     if (edgeGlowSinceMs !== null) {
       grade.setEdgeGlow(edgeGlowSteady ? 1 : edgeGlowLevel(performance.now() - edgeGlowSinceMs), edgeGlowColor ?? undefined);
     }
@@ -1799,6 +1857,7 @@ export function createPostFx(
   // The anti-aliasing that leads each terminal pass: it reads the scene buffer itself, so it has to come first
   const antiAlias = (chain: Pick<Chain, "aa">): Effect => {
     const fxaa = new HdrFxaaEffect(quality.aa && quality.samples === 0);
+    if (radialBlurNow > 0) fxaa.setRadialBlur(radialBlurNow);
     chain.aa.push(fxaa);
     return fxaa;
   };
@@ -2212,6 +2271,19 @@ export function createPostFx(
       if (texture === gradeLutNow.texture && mix === gradeLutNow.mix) return;
       gradeLutNow = { texture, mix };
       for (const chain of chains()) for (const grade of chain.grades) grade.setGradeLut(texture, mix);
+    },
+
+    setSpeedFx(vignette: number, radialBlur: number): void {
+      const v = Number.isFinite(vignette) ? THREE.MathUtils.clamp(vignette, 0, 1) : 0;
+      const b = Number.isFinite(radialBlur) ? THREE.MathUtils.clamp(radialBlur, 0, 1) : 0;
+      if (v !== speedVignetteNow) {
+        speedVignetteNow = v;
+        for (const chain of chains()) for (const grade of chain.grades) grade.setSpeedVignette(v);
+      }
+      if (b !== radialBlurNow) {
+        radialBlurNow = b;
+        for (const chain of chains()) for (const fxaa of chain.aa) fxaa.setRadialBlur(b);
+      }
     },
 
     setNightShare(share: number): void {

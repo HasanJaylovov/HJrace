@@ -634,6 +634,43 @@
     },
     "screens": {
       "tripleOnly": "Solo con tres pantallas"
+    },
+    "speedFov": {
+      "label": "Campo de visión con la velocidad",
+      "hint": "Amplía la vista cuanto más rápido vas, hasta {degrees}° más a velocidad máxima."
+    },
+    "speedVignette": {
+      "label": "Viñeta con la velocidad",
+      "hint": "Oscurece las esquinas de la imagen a alta velocidad."
+    },
+    "radialBlur": {
+      "label": "Desenfoque radial",
+      "hint": "Desenfoca los bordes de la imagen desde el centro hacia fuera a alta velocidad."
+    },
+    "cameraShake": {
+      "label": "Vibración de cámara",
+      "hint": "Añade vibración por la velocidad, los pianos y los baches al movimiento propio del coche."
+    },
+    "cameraFeelOutside": {
+      "label": "También en las cámaras de persecución",
+      "hint": "Úsalos también en las cámaras de persecución. Si no, solo las vistas del coche los usan."
+    },
+    "roadDetailBlur": {
+      "label": "Desenfoque del detalle de la pista",
+      "hint": "Suaviza el grano fino de la pista en la dirección de la marcha a alta velocidad, para que no parezca deslizarse hacia atrás."
+    },
+    "displayTimePose": {
+      "label": "Predecir el momento de visualización",
+      "hint": "Dibuja los coches donde estarán cuando la imagen llegue a la pantalla. Solo el dibujo: la conducción y los tiempos de vuelta no cambian."
+    },
+    "lowLatencyCanvas": {
+      "label": "Lienzo de baja latencia",
+      "hint": "Envía las imágenes antes a la pantalla en Chrome. Puede producir tearing. Se aplica al cargar el siguiente circuito.",
+      "offUltra": "No disponible en Ultra"
+    },
+    "gamepadEvents": {
+      "label": "Eventos de entrada del mando",
+      "hint": "Lee los mandos con los eventos de entrada de Chrome cuando los tiene (tras un flag o prueba). Mismos valores, a veces más recientes."
     }
   },
   "driving": {
@@ -696,7 +733,10 @@
       "resetSeatsButton": "Restablecer",
       "resetSeatsTitle": "¿Restablecer las posiciones del asiento?",
       "resetSeatsConfirm": "Restablecer todo",
-      "resetSeatsBody": "Restablece los desplazamientos del asiento en cabina y tablero de todos los autos."
+      "resetSeatsBody": "Restablece los desplazamientos del asiento en cabina y tablero de todos los autos.",
+      "speedTitle": "Con velocidad",
+      "speedDescription": "Efectos para las vistas del coche. Desactivados en 0 y nunca en RV ni en tres pantallas.",
+      "speedOffTriple": "Desactivado con tres pantallas"
     },
     "interface": {
       "language": "Idioma",

@@ -5,6 +5,7 @@ import { isTouchDevice, requestTiltPermission } from "@/lib/input/touch-input";
 import { mobileClassGpu } from "@/lib/vr/headset";
 import { CAMERA_MODES, DEFAULT_DRIVING_CAMERA, DRIVING_CAMERA_MODES } from "@/lib/render/camera-modes";
 import { RENDER_SCALE_FLOOR, UPSCALE_MODES, sharpLowStepAllowed } from "@/lib/render/adaptive-quality";
+import { CAMERA_FEEL_FOV_MAX_DEG } from "@/lib/render/camera-feel";
 import {
   AUTO_QUALITY_MIN_SCALES,
   COCKPIT_FOV_MAX_DEG,
@@ -472,6 +473,14 @@ export const triggerSlip = toggle({
   ...pad("triggerSlipAlwaysOn"),
 });
 
+export const gamepadEvents = toggle({
+  id: "gamepadEvents",
+  get label() { return rt("gamepadEvents.label"); },
+  hint: () => rt("gamepadEvents.hint"),
+  advanced: true,
+  ...top("gamepadEvents"),
+});
+
 // ---- Controls > Wheel
 
 export const wheelSteerFilters: RowDef[] = [
@@ -816,6 +825,32 @@ export const driverBody = toggle({
   ...graphics("driverBody"),
 });
 
+export const roadDetailBlur = toggle({
+  id: "roadDetailBlur",
+  get label() { return rt("roadDetailBlur.label"); },
+  hint: () => rt("roadDetailBlur.hint"),
+  advanced: true,
+  ...graphics("roadDetailBlur"),
+});
+
+export const displayTimePose = toggle({
+  id: "displayTimePose",
+  get label() { return rt("displayTimePose.label"); },
+  hint: () => rt("displayTimePose.hint"),
+  advanced: true,
+  ...graphics("displayTimePose"),
+});
+
+export const lowLatencyCanvas = toggle({
+  id: "lowLatencyCanvas",
+  get label() { return rt("lowLatencyCanvas.label"); },
+  hint: () => rt("lowLatencyCanvas.hint"),
+  advanced: true,
+  // WebGPU's canvas has no such option
+  off: (env) => (env.settings.graphics.quality === "ultra" && env.ultraAvailable ? rt("lowLatencyCanvas.offUltra") : null),
+  ...graphics("lowLatencyCanvas"),
+});
+
 // ---- Display > HUD
 
 /* The layout itself is chosen in its own picker (HudLayoutPicker, the list in hud-layouts.ts) */
@@ -952,6 +987,71 @@ export const headMovement = choice("segmented", {
   ],
   ...hud("headMovement"),
 });
+
+// ---- Display > Camera > At speed (render/camera-feel.ts)
+
+const camFeel = <K extends keyof PlayerSettings["cameraFeel"]>(k: K) =>
+  lens<PlayerSettings["cameraFeel"][K]>((s) => s.cameraFeel[k], (s, v) => ({ ...s, cameraFeel: { ...s.cameraFeel, [k]: v } }));
+/** Three screens set the true field of view and centre nothing on the driver: the effects stay off there */
+const feelOff = (env: SettingsEnv) => (env.settings.screens.mode === "triple" ? t("settings.display.camera.speedOffTriple") : null);
+
+export const speedFov = slider({
+  id: "speedFov",
+  get label() { return rt("speedFov.label"); },
+  hint: () => rt("speedFov.hint", { degrees: String(CAMERA_FEEL_FOV_MAX_DEG) }),
+  min: 0,
+  max: 1,
+  step: 0.05,
+  format: pctOrOff,
+  off: feelOff,
+  ...camFeel("speedFov"),
+});
+
+export const speedVignette = slider({
+  id: "speedVignette",
+  get label() { return rt("speedVignette.label"); },
+  hint: () => rt("speedVignette.hint"),
+  min: 0,
+  max: 1,
+  step: 0.05,
+  format: pctOrOff,
+  off: feelOff,
+  ...camFeel("vignette"),
+});
+
+export const radialBlur = slider({
+  id: "radialBlur",
+  get label() { return rt("radialBlur.label"); },
+  hint: () => rt("radialBlur.hint"),
+  min: 0,
+  max: 1,
+  step: 0.05,
+  format: pctOrOff,
+  off: feelOff,
+  ...camFeel("radialBlur"),
+});
+
+export const cameraShake = slider({
+  id: "cameraShake",
+  get label() { return rt("cameraShake.label"); },
+  hint: () => rt("cameraShake.hint"),
+  min: 0,
+  max: 1,
+  step: 0.05,
+  format: pctOrOff,
+  off: feelOff,
+  ...camFeel("shake"),
+});
+
+export const cameraFeelOutside = toggle({
+  id: "cameraFeelOutside",
+  get label() { return rt("cameraFeelOutside.label"); },
+  hint: () => rt("cameraFeelOutside.hint"),
+  off: feelOff,
+  ...camFeel("outside"),
+});
+
+export const cameraFeelRows: RowDef[] = [speedFov, speedVignette, radialBlur, cameraShake, cameraFeelOutside];
 
 // ---- Display > Screens
 

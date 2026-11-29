@@ -634,6 +634,43 @@
     },
     "screens": {
       "tripleOnly": "僅適用於三螢幕"
+    },
+    "speedFov": {
+      "label": "速度視野",
+      "hint": "速度越快視野越寬，極速時最多加寬 {degrees}°。"
+    },
+    "speedVignette": {
+      "label": "速度暗角",
+      "hint": "高速時讓畫面四角變暗。"
+    },
+    "radialBlur": {
+      "label": "放射模糊",
+      "hint": "高速時讓畫面邊緣由中心向外模糊。"
+    },
+    "cameraShake": {
+      "label": "鏡頭晃動",
+      "hint": "在賽車本身的動態之外，加入速度、路緣石與顛簸造成的晃動。"
+    },
+    "cameraFeelOutside": {
+      "label": "追車視角也套用",
+      "hint": "也在追車視角中使用。關閉時只有車上視角使用。"
+    },
+    "roadDetailBlur": {
+      "label": "路面細節模糊",
+      "hint": "高速時沿行進方向柔化路面細紋，讓它看起來不會往後滑。"
+    },
+    "displayTimePose": {
+      "label": "預測顯示時間",
+      "hint": "把賽車畫在畫面送達螢幕時的位置。只影響畫面：駕駛與單圈時間不變。"
+    },
+    "lowLatencyCanvas": {
+      "label": "低延遲畫布",
+      "hint": "在 Chrome 中更早把畫面送到螢幕。可能出現畫面撕裂。下次載入賽道時生效。",
+      "offUltra": "Ultra 無法使用"
+    },
+    "gamepadEvents": {
+      "label": "控制器輸入事件",
+      "hint": "在 Chrome 提供時（需旗標或試用），從其輸入事件讀取控制器。數值相同，有時更新。"
     }
   },
   "driving": {
@@ -696,7 +733,10 @@
       "resetSeatsButton": "重設",
       "resetSeatsTitle": "要重設座椅位置嗎？",
       "resetSeatsConfirm": "全部重設",
-      "resetSeatsBody": "這會將所有車款的駕駛艙與儀錶板座椅偏移恢復為預設值。"
+      "resetSeatsBody": "這會將所有車款的駕駛艙與儀錶板座椅偏移恢復為預設值。",
+      "speedTitle": "高速效果",
+      "speedDescription": "車上視角的效果。設為 0 即關閉，VR 與三螢幕一律不套用。",
+      "speedOffTriple": "三螢幕時關閉"
     },
     "interface": {
       "language": "語言",

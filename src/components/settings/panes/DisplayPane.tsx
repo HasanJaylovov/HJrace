@@ -11,6 +11,10 @@ import { DEFAULT_HUD_PRESET, type HudPreset } from "@/lib/settings/hud-layouts";
 import {
   autoQuality,
   autoQualityMinScale,
+  cameraFeelRows,
+  displayTimePose,
+  lowLatencyCanvas,
+  roadDetailBlur,
   boardWidget,
   deltaBar,
   defaultView,
@@ -93,7 +97,20 @@ export function GraphicsTab() {
   return (
     <SettingsCard
       title={tx("title")}
-      rows={[quality, ...(ultraChosen ? [upscale] : []), sharpLow, renderScale, sharpen, frameRate, autoQuality, autoQualityMinScale, driverBody]}
+      rows={[
+        quality,
+        ...(ultraChosen ? [upscale] : []),
+        sharpLow,
+        renderScale,
+        sharpen,
+        frameRate,
+        autoQuality,
+        autoQualityMinScale,
+        driverBody,
+        roadDetailBlur,
+        displayTimePose,
+        lowLatencyCanvas,
+      ]}
       first
     >
       <SettingRow
@@ -164,45 +181,48 @@ export function CameraTab() {
   const tvCameraKey = env.settings.keys.tvCamera[0] ? keyLabel(env.settings.keys.tvCamera[0]) : null;
   const cameraButton = padButtonLabel(env.settings.padButtons.camera);
   return (
-    <SettingsCard title={tx("title")} rows={[defaultView, fieldOfView, headMovement]} first>
-      <SettingRow label={tx("freeCamera")} hint={tx("freeCameraHint")}>
-        {freeCameraKey ? <KeyCap>{freeCameraKey}</KeyCap> : <span className="lc-hint">{tx("freeCameraUnbound")}</span>}
-      </SettingRow>
-      <SettingRow label={tx("tvCamera")}>
-        {tvCameraKey ? <KeyCap>{tvCameraKey}</KeyCap> : <span className="lc-hint">{tx("tvCameraUnbound")}</span>}
-      </SettingRow>
-      <SettingRow
-        label={tx("adjustSeat")}
-        hint={tx("adjustSeatHint", { key: cameraKey, button: cameraButton })}
-        disabled={!env.onOpenSeatPanel}
-        disabledReason={tx("adjustSeatOff", { key: cameraKey, button: cameraButton })}
-      >
-        <Button size="sm" variant="secondary" disabled={!env.onOpenSeatPanel} onClick={() => env.onOpenSeatPanel?.()}>
-          {tx("adjust")}
-        </Button>
-      </SettingRow>
-      <SettingRow
-        label={tx("resetSeats")}
-        disabled={!nudged}
-        disabledReason={tx("resetSeatsOff")}
-      >
-        <Button size="sm" variant="danger" disabled={!nudged} onClick={() => setAsking(true)}>
-          {tx("resetSeatsButton")}
-        </Button>
-      </SettingRow>
-      <ConfirmDialog
-        open={asking}
-        title={tx("resetSeatsTitle")}
-        confirmLabel={tx("resetSeatsConfirm")}
-        onCancel={() => setAsking(false)}
-        onConfirm={() => {
-          env.update((s) => ({ ...s, cameraNudges: {} }));
-          setAsking(false);
-        }}
-      >
-        {tx("resetSeatsBody")}
-      </ConfirmDialog>
-    </SettingsCard>
+    <>
+      <SettingsCard title={tx("title")} rows={[defaultView, fieldOfView, headMovement]} first>
+        <SettingRow label={tx("freeCamera")} hint={tx("freeCameraHint")}>
+          {freeCameraKey ? <KeyCap>{freeCameraKey}</KeyCap> : <span className="lc-hint">{tx("freeCameraUnbound")}</span>}
+        </SettingRow>
+        <SettingRow label={tx("tvCamera")}>
+          {tvCameraKey ? <KeyCap>{tvCameraKey}</KeyCap> : <span className="lc-hint">{tx("tvCameraUnbound")}</span>}
+        </SettingRow>
+        <SettingRow
+          label={tx("adjustSeat")}
+          hint={tx("adjustSeatHint", { key: cameraKey, button: cameraButton })}
+          disabled={!env.onOpenSeatPanel}
+          disabledReason={tx("adjustSeatOff", { key: cameraKey, button: cameraButton })}
+        >
+          <Button size="sm" variant="secondary" disabled={!env.onOpenSeatPanel} onClick={() => env.onOpenSeatPanel?.()}>
+            {tx("adjust")}
+          </Button>
+        </SettingRow>
+        <SettingRow
+          label={tx("resetSeats")}
+          disabled={!nudged}
+          disabledReason={tx("resetSeatsOff")}
+        >
+          <Button size="sm" variant="danger" disabled={!nudged} onClick={() => setAsking(true)}>
+            {tx("resetSeatsButton")}
+          </Button>
+        </SettingRow>
+        <ConfirmDialog
+          open={asking}
+          title={tx("resetSeatsTitle")}
+          confirmLabel={tx("resetSeatsConfirm")}
+          onCancel={() => setAsking(false)}
+          onConfirm={() => {
+            env.update((s) => ({ ...s, cameraNudges: {} }));
+            setAsking(false);
+          }}
+        >
+          {tx("resetSeatsBody")}
+        </ConfirmDialog>
+      </SettingsCard>
+      <SettingsCard title={tx("speedTitle")} description={tx("speedDescription")} rows={cameraFeelRows} />
+    </>
   );
 }
 

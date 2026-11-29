@@ -43,7 +43,7 @@ import {
 import { registerNodePatch } from "../node-patches";
 import { clearSteps, hookStep, perBuild, wrapModel, type LightingModelLike, type ReflectedLight } from "./material-hooks";
 import { ownTexture } from "./world-patches";
-import { CAVITY_ALBEDO, sdAa, sdCell, sdParallax, sdParallaxDepth, sdSample, type SurfaceNodeArgs } from "./surface-detail";
+import { CAVITY_ALBEDO, sdAa, sdCell, sdParallax, sdParallaxDepth, sdSample, sdStreak, type SurfaceNodeArgs } from "./surface-detail";
 import { hash, ripples, valueNoise, type F, type V2, type V3 } from "./world-noise";
 import { trackState } from "./tile-atlas";
 import { wetMrtFor } from "./wet-mrt";
@@ -213,6 +213,8 @@ registerNodePatch("asphalt-sheen", (material, ...args) => {
         .greaterThan(0.5)
         .select(float(1.0).sub(smoothstep(sdLook.fadeNearM, sdLook.fadeFarM, sdDist)).mul(sdAa(sdDx, sdDy, a.surface.aaTiles)), float(0.0))
         .toVar();
+      // Road detail blur (surface-detail.ts surfaceMotion): the grain blurred along the camera's travel
+      sdStreak(sdDx, sdDy, sdFade, a.surface.motion, sdLook.tileM, a.surface.motionFadeTiles);
       const sd = vec3(0.0).toVar();
       If(sdFade.greaterThan(0.0), () => {
         const cell = sdCell(sdUv).toVar();

@@ -634,6 +634,43 @@
     },
     "screens": {
       "tripleOnly": "Chỉ dùng với ba màn hình"
+    },
+    "speedFov": {
+      "label": "Góc nhìn theo tốc độ",
+      "hint": "Mở rộng góc nhìn khi bạn đi nhanh hơn, thêm tối đa {degrees}° ở tốc độ cao nhất."
+    },
+    "speedVignette": {
+      "label": "Làm tối viền theo tốc độ",
+      "hint": "Làm tối các góc hình ở tốc độ cao."
+    },
+    "radialBlur": {
+      "label": "Làm mờ hướng tâm",
+      "hint": "Làm mờ các cạnh hình từ giữa ra ngoài ở tốc độ cao."
+    },
+    "cameraShake": {
+      "label": "Rung camera",
+      "hint": "Thêm rung từ tốc độ, vỉa và gờ đường bên trên chuyển động của chính chiếc xe."
+    },
+    "cameraFeelOutside": {
+      "label": "Cả camera đuổi theo",
+      "hint": "Dùng cả ở các camera đuổi theo. Nếu tắt, chỉ các góc nhìn trên xe dùng chúng."
+    },
+    "roadDetailBlur": {
+      "label": "Làm mờ chi tiết mặt đường",
+      "hint": "Làm mềm các hạt nhỏ của mặt đường theo hướng chạy ở tốc độ cao, để chúng không trông như trượt lùi."
+    },
+    "displayTimePose": {
+      "label": "Dự đoán thời điểm hiển thị",
+      "hint": "Vẽ các xe ở vị trí của chúng khi khung hình tới màn hình. Chỉ phần hình: việc lái và thời gian vòng không đổi."
+    },
+    "lowLatencyCanvas": {
+      "label": "Canvas độ trễ thấp",
+      "hint": "Gửi khung hình tới màn hình sớm hơn trong Chrome. Có thể bị xé hình. Áp dụng khi tải đường đua tiếp theo.",
+      "offUltra": "Không có ở Ultra"
+    },
+    "gamepadEvents": {
+      "label": "Sự kiện nhập của tay cầm",
+      "hint": "Đọc tay cầm từ sự kiện nhập của Chrome khi có (sau một cờ hoặc bản thử). Cùng giá trị, đôi khi mới hơn."
     }
   },
   "driving": {
@@ -696,7 +733,10 @@
       "resetSeatsButton": "Đặt lại",
       "resetSeatsTitle": "Đặt lại vị trí ghế?",
       "resetSeatsConfirm": "Đặt lại tất cả",
-      "resetSeatsBody": "Đặt lại vị trí ghế buồng lái và bảng đồng hồ của mọi xe về mặc định."
+      "resetSeatsBody": "Đặt lại vị trí ghế buồng lái và bảng đồng hồ của mọi xe về mặc định.",
+      "speedTitle": "Ở tốc độ cao",
+      "speedDescription": "Hiệu ứng cho các góc nhìn trên xe. Tắt ở 0, và không bao giờ trong VR hay trên ba màn hình.",
+      "speedOffTriple": "Tắt trên ba màn hình"
     },
     "interface": {
       "language": "Ngôn ngữ",

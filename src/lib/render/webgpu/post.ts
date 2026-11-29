@@ -231,7 +231,7 @@ interface Chain {
  * road builds nothing. The chain is still rebuilt when it gains a stage, and for what changes the scene pass (the
  * quality, the TRAA, the occlusion, three screens).
  */
-type StageKey = "oit" | "ssr" | "hits" | "air" | "vol" | "rays" | "flash" | "dof" | "blur" | "fringe" | "lens" | "exposure";
+type StageKey = "oit" | "ssr" | "hits" | "air" | "vol" | "rays" | "flash" | "dof" | "blur" | "fringe" | "lens" | "exposure" | "speed";
 
 /** Ultra's extras the post chain draws (adaptive-quality.ts RenderPlan `traa`, `exposure`, `lens`) */
 export interface UltraPost {
@@ -458,6 +458,11 @@ export function createWebGPUPostFx(
   const focusM = uniform(10);
   const focusRangeM = uniform(DOF.minRangeM);
   const fringe = uniform(0);
+  // The player's camera effects at speed (setSpeedFx, camera-feel.ts): the corners' darkening and the radial blur, 0..1;
+  // their stage is built only while the player has either turned up
+  const speedVignette = uniform(0);
+  const radialBlur = uniform(0);
+  let speedArmed = false;
   let replayNow = false;
   let onboardNow = true;
   let stillNow = false;
@@ -597,6 +602,7 @@ export function createWebGPUPostFx(
     if (ultra.aberration) out.add("fringe");
     if (ultra.lens && quality.bloom) out.add("lens");
     if (ultra.exposure) out.add("exposure");
+    if (speedArmed) out.add("speed");
     return out;
   };
   /** The stages a build puts in a chain: the wanted ones, and on the main chain the ones it keeps */
@@ -689,7 +695,7 @@ export function createWebGPUPostFx(
    * After the TRAA resolve: MOTION_BLUR along the velocity (when `vel`), the lens fringe (when `useFringe`), from one
    * texture; the image as it was when neither applies
    */
-  const cameraLook = (src: Tex, vel: Tex | null, useFringe: boolean): N =>
+  const cameraLook = (src: Tex, vel: Tex | null, useFringe: boolean, useSpeed = false): N =>
     Fn(() => {
       const at = uv().toVar();
       const out = vec4(sampleAt(src, at)).toVar();
@@ -714,6 +720,27 @@ export function createWebGPUPostFx(
             });
             // the middle keeps the fringe's colour split (the blur's own taps are plain)
             out.assign(vec4(acc.div(MOTION_BLUR.samples), out.a));
+          });
+        });
+      }
+      if (useSpeed) {
+        // The radial blur at speed (as WebGL's HdrFxaaEffect): taps toward the middle, none there, longest in the corners
+        const rb = look.radialBlur;
+        If(radialBlur.greaterThan(0.0), () => {
+          const size = vec2(textureSize(src) as unknown as THREE.Node<"ivec2">);
+          const d = at.sub(0.5).toVar();
+          const aspect = size.x.div(size.y);
+          const r = length(d.mul(vec2(aspect, 1.0))).div(length(vec2(aspect, 1.0)).mul(0.5));
+          const len = radialBlur.mul(rb.maxUv).mul(smoothstep(rb.inner, 1.0, r)).toVar();
+          If(len.mul(length(d)).mul(max(size.x, size.y)).greaterThan(0.75), () => {
+            // The taps start at a per-pixel offset (interleaved gradient noise): a long streak reads as grain, not copies
+            const px = at.mul(size);
+            const jitter = fract(fract(dot(px, vec2(0.06711056, 0.00583715))).mul(52.9829189));
+            const acc = vec3(0).toVar();
+            Loop(rb.taps, ({ i }) => {
+              acc.addAssign(sampleAt(src, at.sub(d.mul(len.mul(float(i).add(jitter).div(rb.taps))))).rgb);
+            });
+            out.assign(vec4(acc.div(rb.taps), out.a));
           });
         });
       }
@@ -875,7 +902,7 @@ export function createWebGPUPostFx(
     })();
 
   /** DisplayGradeEffect: contrast about mid-grey and saturation in display space, then the edge glow; linear out */
-  const grade = (color: N, vignette = false): N =>
+  const grade = (color: N, vignette = false, speed = false): N =>
     Fn(() => {
       const c = pow(clamp(color.rgb, 0.0, 1.0), vec3(1.0 / 2.2)).toVar();
       c.assign(c.sub(0.5).mul(contrast.add(1.0)).add(0.5));
@@ -888,6 +915,12 @@ export function createWebGPUPostFx(
       });
       const r = length(uv().sub(0.5).mul(2.0)).mul(0.70710678);
       if (vignette) c.assign(c.mul(float(1).sub(smoothstep(0.45, 1.0, r).mul(fringe.mul(LENS_FRINGE.vignette)))));
+      if (speed) {
+        // The corners darken at speed (camera-feel.ts), as WebGL's display grade
+        If(speedVignette.greaterThan(0.0), () => {
+          c.assign(c.mul(float(1).sub(smoothstep(look.speedVignette.inner, 1.0, r).mul(look.speedVignette.depth).mul(speedVignette))));
+        });
+      }
       c.assign(mix(clamp(c, 0.0, 1.0), edgeColor, clamp(r.sub(0.62).div(0.38), 0.0, 1.0).mul(0.32).mul(edgeGlow)));
       return vec4(pow(clamp(c, 0.0, 1.0), vec3(2.2)), 1.0);
     })();
@@ -1166,8 +1199,12 @@ export function createWebGPUPostFx(
     }
     const useBlur = has.has("blur");
     const useFringe = has.has("fringe");
+    const useSpeed = has.has("speed");
     // The camera's look on the resolved image; bloom and the sharpening read the image before it
-    const seen: N = useBlur || useFringe ? cameraLook(hdr, useBlur ? scenePass.getTextureNode("velocity") : null, useFringe) : (hdr as unknown as N);
+    const seen: N =
+      useBlur || useFringe || useSpeed
+        ? cameraLook(hdr, useBlur ? scenePass.getTextureNode("velocity") : null, useFringe, useSpeed)
+        : (hdr as unknown as N);
     let color: N = seen;
     if (quality.bloom) {
       // A NaN or infinite pixel gives no bloom: the blur spread one into black blocks round the car (#161, #244)
@@ -1218,7 +1255,7 @@ export function createWebGPUPostFx(
     }
     const toned = agxToneMapping(vec4(rcas(hdr, color)).rgb.mul(ultraGain), exposure as never) as unknown as N;
     chain.pipeline.outputColorTransform = false;
-    const graded = grade(toned, useFringe);
+    const graded = grade(toned, useFringe, useSpeed);
     const display = hdrOut
       ? vec4(
           (sRGBTransferOETF(
@@ -1437,6 +1474,14 @@ export function createWebGPUPostFx(
       if (!Object.values(ultra).some(Boolean)) kept.clear();
       // Only the main chain runs them (one screen). A rung taken switches its stage off: no rebuild
       refresh(main, "ultra extras");
+    },
+    setSpeedFx(vignette: number, blur: number, armed: boolean): void {
+      speedVignette.value = Number.isFinite(vignette) ? Math.min(1, Math.max(0, vignette)) : 0;
+      radialBlur.value = Number.isFinite(blur) ? Math.min(1, Math.max(0, blur)) : 0;
+      if (armed !== speedArmed) {
+        speedArmed = armed;
+        refresh(main, "speed effects");
+      }
     },
     setCameraFx(view: PostCameraFx): void {
       setOcclusionDither(ultra.dither && view.tv && view.target && views === null ? { eye: view.eye ?? view.target, target: view.target } : null);

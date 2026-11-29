@@ -58,6 +58,17 @@ export const SURFACE_LOOKS: Readonly<Record<SurfaceKind, Readonly<SurfaceLook>>>
 /** Pixel footprint (repeats of the map, longer axis) over which the detail fades out, against banding at grazing views */
 export const SURFACE_AA_TILES: readonly [number, number] = [0.02, 0.06];
 
+/**
+ * Road detail blur (Settings > Display > Graphics): the camera's travel over the last drawn frame along the ground
+ * (world X and Z, m), set by the session while the setting is on and zero otherwise. The ground's detail is sampled
+ * with its footprint stretched along it, so the filter blurs the grain in the direction of travel by how far it moved
+ * on screen in the frame, and at speed the grain no longer seems to slide backwards (the detail blur of Shawn
+ * Hargreaves' MotoGP 2). Zero skips it: the detail is drawn exactly as before. Shared with the TSL twins.
+ */
+export const surfaceMotion = { value: new THREE.Vector2() };
+/** A frame's travel (repeats of the map) over which the blurred grain fades out, where the stretch outruns the filter */
+export const SURFACE_MOTION_FADE_TILES: readonly [number, number] = [0.25, 1.0];
+
 /** Kinds whose height map exists (parallax on Ultra) */
 const HAS_HEIGHT: ReadonlySet<SurfaceKind> = new Set(["asphalt", "kerb", "gravel"]);
 
@@ -185,6 +196,16 @@ vec3 lcSdTap( sampler2D map, vec2 uv, vec2 dx, vec2 dy, float k ) {
 // Fades the detail where a pixel spans more of the map than the filter can average (grazing views: past 8:1 the
 // anisotropic filter undersamples along the view and the grain turns into bands across the road)
 #define LC_SD_AA( dx, dy ) ( 1.0 - smoothstep( ${SURFACE_AA_TILES[0]}, ${SURFACE_AA_TILES[1]}, max( length( dx ), length( dy ) ) ) )
+// Road detail blur (surfaceMotion): the footprint stretched along the camera's travel m (repeats of the map) on the
+// derivative closer to it, and the fade for a long stretch. Callers take LC_SD_AA from the derivatives before this
+uniform vec2 uSdMotion;
+void lcSdStreak( inout vec2 dx, inout vec2 dy, vec2 m ) {
+	float ax = dot( dx, m );
+	float ay = dot( dy, m );
+	if ( abs( ax ) >= abs( ay ) ) dx += ax < 0.0 ? -m : m;
+	else dy += ay < 0.0 ? -m : m;
+}
+#define LC_SD_MOTION_FADE( m ) ( 1.0 - smoothstep( ${SURFACE_MOTION_FADE_TILES[0].toFixed(3)}, ${SURFACE_MOTION_FADE_TILES[1].toFixed(3)}, length( m ) ) )
 // The pattern cell index and blend weight at uv, for callers that sample several maps with the same layout
 vec2 lcSdCell( vec2 uv ) {
 	float l = lcSdNoise( uv * 0.8 ) * 8.0;
@@ -209,6 +230,7 @@ function detailUniforms(kind: SurfaceKind) {
     uSdLook: { value: new THREE.Vector4(look.tileM, look.normal, look.rough, look.fadeNearM) },
     // fade far (m), albedo swing
     uSdFade: { value: new THREE.Vector2(look.fadeFarM, look.albedo) },
+    uSdMotion: surfaceMotion,
   };
 }
 
@@ -251,6 +273,12 @@ vec2 lcSdDx = dFdx( lcSdUv );
 vec2 lcSdDy = dFdy( lcSdUv );
 vec3 lcSd = vec3( 0.0 );
 float lcSdFade = uSdQuality > 0.5 ? ( 1.0 - smoothstep( uSdLook.w, uSdFade.x, length( vViewPosition ) ) ) * LC_SD_AA( lcSdDx, lcSdDy ) : 0.0;
+if ( lcSdAxis == 1 && lcSdFade > 0.0 && ( uSdMotion.x != 0.0 || uSdMotion.y != 0.0 ) ) {
+	// Road detail blur, on the ground
+	vec2 lcSdM = uSdMotion / uSdLook.x;
+	lcSdStreak( lcSdDx, lcSdDy, lcSdM );
+	lcSdFade *= LC_SD_MOTION_FADE( lcSdM );
+}
 if ( lcSdFade > 0.0 ) {
 	lcSd = lcSdSample( uSdMap, lcSdUv, lcSdDx, lcSdDy, lcSdCell( lcSdUv ) ) * lcSdFade;
 	roughnessFactor = clamp( roughnessFactor * ( 1.0 + 2.0 * uSdLook.z * lcSd.z ), 0.03, 1.0 );
@@ -299,7 +327,16 @@ export function surfaceNodeArgs(kind: SurfaceKind) {
   const m = surfaceMaps(kind);
   // Gravel and grass read Ultra's off-road map (ruts, flattened and worn grass) on WebGPU
   const offroad = kind === "gravel" || kind === "grass" ? offroadUniforms : null;
-  return { kind, look: SURFACE_LOOKS[kind], maps: m, quality: surfaceQuality, aaTiles: SURFACE_AA_TILES, offroad };
+  return {
+    kind,
+    look: SURFACE_LOOKS[kind],
+    maps: m,
+    quality: surfaceQuality,
+    aaTiles: SURFACE_AA_TILES,
+    offroad,
+    motion: surfaceMotion,
+    motionFadeTiles: SURFACE_MOTION_FADE_TILES,
+  };
 }
 
 /** For the road and ground shaders: registers the kind's maps for loading and returns its uniforms */

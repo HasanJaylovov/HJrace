@@ -90,10 +90,17 @@ export interface PlayerSettings {
   cockpitFovDeg: number | null;
   /** Where the player moved the cockpit and dash views, per car (Alt + arrows, or the MFD's CAM page) */
   cameraNudges: CameraNudges;
+  /** Camera effects at speed: speed FOV, vignette, radial blur, shake (all off by default) */
+  cameraFeel: CameraFeelSettings;
   /** Controller stick / trigger shaping (the sensitivity presets fill in its rate and dead zone) */
   padTuning: PadTuning;
   /** DualSense over WebHID: adaptive triggers, rumble, HD haptics (USB) and lights */
   dualSense: DualSenseSettings;
+  /**
+   * Read controllers from the browser's input events where it has them (Chrome's gamepad raw input events, behind a
+   * flag or trial), else poll as always (input/gamepad-events.ts). The same values, sometimes newer. Off by default
+   */
+  gamepadEvents: boolean;
   /** Keyboard pedal / steering ramps and the half-throttle key */
   keyboardTuning: KeyboardTuning;
   hud: HudSettings;
@@ -359,7 +366,44 @@ export interface GraphicsSettings {
    * Ultra's temporal resolve fills it in. Ultra only (WebGPU); Native is the full resolution
    */
   upscale: UpscaleMode;
+  /**
+   * The road's fine tiled detail blurred along the direction of travel by how far the camera moved in the frame, so at
+   * speed the grain doesn't seem to slide backwards (render/surface-detail.ts). Off by default
+   */
+  roadDetailBlur: boolean;
+  /**
+   * Draw the cars (and the cameras on them) where they will be when the frame reaches the screen, carried forward from
+   * the frame's time by their own velocity (render/display-lead.ts). Drawing only: the simulation, its inputs, the laps
+   * and what is sent online keep the frame's time. Off by default
+   */
+  displayTimePose: boolean;
+  /**
+   * A low-latency WebGL canvas (Chrome's `desynchronized`): the frame goes to the screen without waiting for the page's
+   * compositor, a little sooner, and may tear. Taken when the renderer is made (the next circuit loaded). No effect on Ultra
+   * (WebGPU's canvas has no such option). Off by default
+   */
+  lowLatencyCanvas: boolean;
 }
+
+/**
+ * Camera effects at speed (Settings > Display > Camera), each 0..1 and 0 by default: extra on top of what each view
+ * already does, so at 0 every view is as it was. They apply to the onboard views, and to the outside views too when
+ * `outside` is on; never in a headset or on three screens (render/camera-feel.ts)
+ */
+export interface CameraFeelSettings {
+  /** Wider field of view as the speed rises (up to CAMERA_FEEL_FOV_MAX_DEG at full speed) */
+  speedFov: number;
+  /** Darker corners as the speed rises */
+  vignette: number;
+  /** Blur streaking out from the middle of the picture as the speed rises */
+  radialBlur: number;
+  /** More shake from the road, the kerbs and the speed */
+  shake: number;
+  /** The outside views (chase and the others) take them too */
+  outside: boolean;
+}
+
+export const DEFAULT_CAMERA_FEEL: CameraFeelSettings = { speedFov: 0, vignette: 0, radialBlur: 0, shake: 0, outside: false };
 
 export type FpsCap = 0 | 30;
 export const FPS_CAPS: readonly FpsCap[] = [0, 30];
@@ -533,6 +577,9 @@ export const DEFAULT_GRAPHICS_SETTINGS: GraphicsSettings = {
   sharpLow: false,
   sharpen: false,
   upscale: UPSCALE_DEFAULT,
+  roadDetailBlur: false,
+  displayTimePose: false,
+  lowLatencyCanvas: false,
 };
 
 /**
@@ -656,8 +703,10 @@ export const DEFAULT_PLAYER_SETTINGS: PlayerSettings = {
   camera: null,
   cockpitFovDeg: null,
   cameraNudges: {},
+  cameraFeel: DEFAULT_CAMERA_FEEL,
   padTuning: DEFAULT_PAD_TUNING,
   dualSense: DEFAULT_DUALSENSE_SETTINGS,
+  gamepadEvents: false,
   keyboardTuning: DEFAULT_KEYBOARD_TUNING,
   hud: DEFAULT_HUD_SETTINGS,
   graphics: DEFAULT_GRAPHICS_SETTINGS,
@@ -959,6 +1008,21 @@ function parseGraphics(v: unknown): GraphicsSettings {
     sharpLow: bool(v.sharpLow, d.sharpLow),
     sharpen: bool(v.sharpen, d.sharpen),
     upscale: oneOf(v.upscale, UPSCALE_MODES, d.upscale),
+    roadDetailBlur: bool(v.roadDetailBlur, d.roadDetailBlur),
+    displayTimePose: bool(v.displayTimePose, d.displayTimePose),
+    lowLatencyCanvas: bool(v.lowLatencyCanvas, d.lowLatencyCanvas),
+  };
+}
+
+function parseCameraFeel(v: unknown): CameraFeelSettings {
+  const d = DEFAULT_CAMERA_FEEL;
+  if (!isObj(v)) return { ...d };
+  return {
+    speedFov: num(v.speedFov, 0, 1, d.speedFov),
+    vignette: num(v.vignette, 0, 1, d.vignette),
+    radialBlur: num(v.radialBlur, 0, 1, d.radialBlur),
+    shake: num(v.shake, 0, 1, d.shake),
+    outside: bool(v.outside, d.outside),
   };
 }
 
@@ -1089,6 +1153,7 @@ export function parsePlayerSettings(raw: unknown): PlayerSettings {
         ? Math.round(clampFov(raw.cockpitFovDeg))
         : null,
     cameraNudges: parseCameraNudges(raw.cameraNudges),
+    cameraFeel: parseCameraFeel(raw.cameraFeel),
     padTuning: isObj(raw.padTuning)
       ? parsePadTuning(raw.padTuning)
       : // Older saves only have the preset: start the tuning from it
@@ -1098,6 +1163,7 @@ export function parsePlayerSettings(raw: unknown): PlayerSettings {
           deadzone: PAD_SENSITIVITY[oneOf(raw.padSensitivity, Object.keys(PAD_SENSITIVITY) as PadSensitivity[], d.padSensitivity)].deadzone,
         },
     dualSense: parseDualSense(raw.dualSense),
+    gamepadEvents: bool(raw.gamepadEvents, d.gamepadEvents),
     keyboardTuning: parseKeyboardTuning(raw.keyboardTuning),
     hud: parseHud(raw.hud),
     graphics: parseGraphics(raw.graphics),
