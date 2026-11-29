@@ -2394,6 +2394,11 @@ export class WebHidFfb {
     return this.wanted ? this.reconnect() : Promise.resolve(null);
   }
 
+  /** The USB vendor id of the wheel in use, or of the last one tried (null before any): the Linux access hint names it */
+  lastVendorId(): number | null {
+    return (this.device ?? this.lastDevice)?.vendorId ?? null;
+  }
+
   /**
    * A plain-text report for a bug report about a wheel: browser, driver status and session, every granted HID device
    * described in full ({@link describeHidDevice}), and the last setup / teardown reports sent ({@link HidTrace}).

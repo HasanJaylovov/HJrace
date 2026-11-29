@@ -90,7 +90,7 @@ const facts: ReportFacts = {
   device: "8 cores, 8 GB memory or more",
   input: "Controller (last lap), Keyboard set up",
   devices: "Wireless Controller",
-  wheel: { input: "Wheel", steer: "R3 Racing Wheel and Pedals", rotationDeg: 1080, directDrive: true, ffb: "WebHID", gain: 1, inverted: false, ownStrengthCars: 0 },
+  wheel: { input: "Wheel", steer: "R3 Racing Wheel and Pedals", pedals: { throttle: true, brake: true }, rotationDeg: 1080, directDrive: true, ffb: "WebHID", gain: 1, inverted: false, ownStrengthCars: 0 },
   frames: fs,
   settings: "assists tc_abs, realism full",
   board: "reachable",
@@ -110,12 +110,26 @@ const wheel = wheelReportRows(base, facts);
 check(
   "A wheel report's system line carries the devices, wheel setup, build and app",
   fieldText(wheel, "system").endsWith(
-    "Devices: Wireless Controller · Wheel setup: input Wheel, steering on R3 Racing Wheel and Pedals, 1080° direct drive, force feedback WebHID at 100% · Build: a1b2c3d · physics 7 · App: Browser tab"
+    "Devices: Wireless Controller · Wheel setup: input Wheel, steering on R3 Racing Wheel and Pedals, pedals set up, 1080° direct drive, force feedback WebHID at 100% · Build: a1b2c3d · physics 7 · App: Browser tab"
   ),
   fieldText(wheel, "system")
 );
-const offSetup = wheelSetupLine({ ...facts.wheel, input: "Controller", steer: null, rotationDeg: 900, directDrive: false, ffb: "off" });
-check("Wheel setup: a controller set up, nothing bound, force feedback off", offSetup === "input Controller, steering not bound, 900° belt / gear, force feedback off", offSetup);
+const offSetup = wheelSetupLine({
+  ...facts.wheel,
+  input: "Controller",
+  steer: null,
+  pedals: { throttle: false, brake: false },
+  rotationDeg: 900,
+  directDrive: false,
+  ffb: "off",
+});
+check(
+  "Wheel setup: a controller set up, nothing bound, force feedback off",
+  offSetup === "input Controller, steering not bound, pedals not set up, 900° belt / gear, force feedback off",
+  offSetup
+);
+const halfPedals = wheelSetupLine({ ...facts.wheel, pedals: { throttle: true, brake: false } });
+check("Wheel setup: the pedal still to set up is named", halfPedals.includes(", brake not set up, "), halfPedals);
 const tunedSetup = wheelSetupLine({ ...facts.wheel, ffb: "bridge", gain: 0.45, inverted: true, ownStrengthCars: 2 });
 check(
   "Wheel setup: the bridge, the strength, inverted and per-car strengths",

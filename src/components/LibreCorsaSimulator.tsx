@@ -95,7 +95,7 @@ import type { SettingsEnv } from "@/components/settings/env";
 import { applyInterfaceSettings } from "@/lib/settings/ui-prefs";
 import { keyLabel, padButtonLabel, pressPedalText } from "@/lib/input/bindings";
 import { useKeyLayout } from "@/lib/input/use-key-layout";
-import { autoConfigureWheel, connectedPads } from "@/lib/input/device-input";
+import { autoConfigureWheel, connectedPads, inputWithWheel } from "@/lib/input/device-input";
 import { dualSenseHid } from "@/lib/input/webhid-dualsense";
 import { dualShock4Hid } from "@/lib/input/webhid-dualshock4";
 import { webHidFfb, wheelFfb } from "@/lib/input/wheel-ffb";
@@ -2239,7 +2239,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       setSettings((prev) => {
         if (prev.wheel.steer) return prev;
         const patch = autoConfigureWheel(connectedPads(), prev.wheel);
-        return patch ? { ...prev, wheel: { ...prev.wheel, ...patch } } : prev;
+        return patch ? { ...prev, device: inputWithWheel(prev.device), wheel: { ...prev.wheel, ...patch } } : prev;
       });
     bindWheel();
     window.addEventListener("gamepadconnected", bindWheel);
@@ -2685,7 +2685,9 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
           launchHintText={launchHintText}
           hudToggleButton={settings.padButtons.hud === null ? undefined : padButtonLabel(settings.padButtons.hud)}
           wheelUncalibrated={
-            settings.device === "wheel" && (!settings.wheel.throttle || !settings.wheel.brake)
+            // Whatever the input set up says (#276: steering bound by itself, the input left on Keyboard): the HUD shows
+            // it only while the wheel is what drives
+            settings.wheel.steer !== null && (!settings.wheel.throttle || !settings.wheel.brake)
           }
           onCycleCamera={cycleCamera}
           onOffTrackGlow={handleOffTrackGlow}
@@ -2701,7 +2703,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
           pauseMenuCovered={settingsOpen?.from === "pause"}
           onOpenControls={() =>
             // A wheel whose pedals are not set up yet opens on its calibration (the HUD's "pedals not set up" too)
-            settings.device === "wheel" && (!settings.wheel.throttle || !settings.wheel.brake)
+            settings.wheel.steer !== null && (!settings.wheel.throttle || !settings.wheel.brake)
               ? openSettings("pause", "controls", "wheel")
               : openSettings("pause")
           }

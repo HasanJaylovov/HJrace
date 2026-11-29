@@ -50,6 +50,8 @@ export interface WheelSetupFacts {
   input: string;
   /** The device steering is bound to, by its short name; null when unbound */
   steer: string | null;
+  /** Which pedals are bound (#276: a G920's pedals did nothing, and the report could not say whether they were set up) */
+  pedals: { throttle: boolean; brake: boolean };
   rotationDeg: number;
   directDrive: boolean;
   /** Where the force feedback goes, or "off" */
@@ -210,14 +212,22 @@ export function bugReportRows(
   return rows;
 }
 
+/** "pedals set up", "pedals not set up", or the one of the two still to set up */
+function pedalsText({ throttle, brake }: WheelSetupFacts["pedals"]): string {
+  if (throttle && brake) return "pedals set up";
+  if (!throttle && !brake) return "pedals not set up";
+  return throttle ? "brake not set up" : "throttle not set up";
+}
+
 /**
- * The wheel setup line: "input Wheel, steering on R3 Racing Wheel and Pedals, 1080° direct drive, force feedback
- * WebHID at 100%"
+ * The wheel setup line: "input Wheel, steering on R3 Racing Wheel and Pedals, pedals set up, 1080° direct drive, force
+ * feedback WebHID at 100%"
  */
 export function wheelSetupLine(w: WheelSetupFacts): string {
   const parts = [
     `input ${w.input}`,
     w.steer ? `steering on ${w.steer}` : "steering not bound",
+    pedalsText(w.pedals),
     `${Math.round(w.rotationDeg)}° ${w.directDrive ? "direct drive" : "belt / gear"}`,
   ];
   if (w.ffb === "off") parts.push("force feedback off");

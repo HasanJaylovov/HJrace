@@ -917,6 +917,7 @@
   "trackGate": {
     "safeStart": "Avvio sicuro attivo dopo il reset della GPU.",
     "graphicsLow": "Grafica impostata su Bassa dopo il reset della GPU.",
+    "weakGpu": "Grafica impostata su Media con Qualità automatica per questa scheda grafica. Puoi cambiarla nelle Impostazioni.",
     "loadFailedStaying": "Caricamento della pista non riuscito. Resti su {circuit}.",
     "loadFailedDefault": "Caricamento della pista non riuscito. Caricato {circuit}."
   },

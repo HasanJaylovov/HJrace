@@ -51,6 +51,7 @@ import {
 import {
   anyButtonOrHatDown,
   autoConfigureWheel,
+  inputWithWheel,
   buttonBindingDown,
   CAR_WHEEL_LOCK_DEG,
   carWheelLockDeg,
@@ -887,6 +888,11 @@ check("the MFD's Pit page takes the D-pad as Electronics does: left / right pick
 });
 
 console.log('Wheel detection and force feedback');
+check('a wheel bound turns the keyboard input into Wheel, a chosen controller stays (#276)', () => {
+  assert.equal(inputWithWheel('keyboard'), 'wheel');
+  assert.equal(inputWithWheel('wheel'), 'wheel');
+  assert.equal(inputWithWheel('controller'), 'controller');
+});
 const MOZA_BASE = 'MOZA R9 Base (Vendor: 346e Product: 0002)';
 const MOZA_PEDALS = 'MOZA SRP pedals (Vendor: 346e Product: 0003)';
 check('auto-setup binds the wheel base, never the pedals', () => {

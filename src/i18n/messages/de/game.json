@@ -917,6 +917,7 @@
   "trackGate": {
     "safeStart": "Sicherer Start aktiv nach GPU-Reset.",
     "graphicsLow": "Grafik nach GPU-Reset auf Niedrig gesetzt.",
+    "weakGpu": "Grafik für diese Grafikkarte auf Mittel mit Automatischer Qualität gesetzt. Du kannst das in den Einstellungen ändern.",
     "loadFailedStaying": "Laden der Strecke fehlgeschlagen. {circuit} bleibt geladen.",
     "loadFailedDefault": "Laden der Strecke fehlgeschlagen. {circuit} geladen."
   },

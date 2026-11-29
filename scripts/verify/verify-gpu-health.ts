@@ -21,6 +21,9 @@ import {
   safeStartPlan,
   settleLoss,
   takeSafeStart,
+  takeWeakGpuStart,
+  WEAK_GPU_START_KEY,
+  weakGpuStartOpen,
   type KeyValueStore,
 } from "../../src/lib/render/gpu-health";
 import { gpuFinished, partsByNewKeys, slicesByBytes, textureBytes } from "../../src/lib/render/gpu-pace";
@@ -129,12 +132,32 @@ const T0 = 1_800_000_000_000;
   store.setItem(GPU_LOSS_KEY, JSON.stringify({ atMs: T0 + 3600_000, count: 1, settled: false }));
   check("an entry from the future (clock set back) is dropped", readLossMemory(store, T0) === null && !store.map.has(GPU_LOSS_KEY));
 }
+// --- A weak GPU's first start (#278): Medium with automatic quality, once, only over the desktop defaults ---
+{
+  const desktopDefault = { quality: "high" as const, renderScale: 1, autoQuality: false };
+  const store = new MapStore();
+  check("weak start: open on a fresh device", weakGpuStartOpen(store));
+  check("weak start: a capable GPU is left alone", !takeWeakGpuStart(store, "ok", desktopDefault, false) && weakGpuStartOpen(store));
+  check("weak start: an unknown GPU is left alone", !takeWeakGpuStart(store, "unknown", desktopDefault, false) && weakGpuStartOpen(store));
+  check("weak start: a phone is left alone (it starts on Medium already)", !takeWeakGpuStart(store, "weak", desktopDefault, true));
+  check("weak start: an older Intel chip on the desktop defaults switches", takeWeakGpuStart(store, "weak", desktopDefault, false));
+  check("weak start: …once per device", store.map.has(WEAK_GPU_START_KEY) && !takeWeakGpuStart(store, "weak", desktopDefault, false));
+  const sw = new MapStore();
+  check("weak start: a CPU rasteriser switches too", takeWeakGpuStart(sw, "software", desktopDefault, false));
+  const picked = new MapStore();
+  check("weak start: a preset the player changed is kept", !takeWeakGpuStart(picked, "weak", { ...desktopDefault, quality: "low" }, false));
+  check("weak start: …and the look is spent", !weakGpuStartOpen(picked));
+  check("weak start: a changed resolution is kept", !takeWeakGpuStart(new MapStore(), "weak", { ...desktopDefault, renderScale: 0.75 }, false));
+  check("weak start: automatic quality already on is kept", !takeWeakGpuStart(new MapStore(), "weak", { ...desktopDefault, autoQuality: true }, false));
+  check("weak start: no storage, no switch (it could not be kept)", !takeWeakGpuStart(null, "weak", desktopDefault, false) && !weakGpuStartOpen(null));
+}
 {
   // Blocked storage never throws out of the module
   let threw = false;
   try {
     recordContextLoss(brokenStore, T0, false);
     takeSafeStart(brokenStore, T0);
+    takeWeakGpuStart(brokenStore, "weak", { quality: "high", renderScale: 1, autoQuality: false }, false);
     settleLoss(brokenStore, T0);
     noteRenderer("Intel(R) UHD Graphics 620", brokenStore);
     gpuReportLine(() => null, brokenStore);

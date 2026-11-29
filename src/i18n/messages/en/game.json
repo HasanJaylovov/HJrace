@@ -917,6 +917,7 @@
   "trackGate": {
     "safeStart": "Safe start active after GPU reset.",
     "graphicsLow": "Graphics set to Low after GPU reset.",
+    "weakGpu": "Graphics set to Medium with Automatic quality for this graphics card. You can change it in Settings.",
     "loadFailedStaying": "Track load failed. Staying on {circuit}.",
     "loadFailedDefault": "Track load failed. Loaded {circuit}."
   },
