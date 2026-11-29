@@ -2015,6 +2015,8 @@ export class DriveSession {
     };
     // Covered places (probe-grid.ts): High and Ultra off touch screens; `?light-probes=off` leaves it out
     let probeGrid: ProbeGrid | null = null;
+    /** Bakes the grid again keeping what follows the sun (once: the grid asks, takeFollowRequest), or null */
+    let followProbeSun: (() => void) | null = null;
     let probeCarSweep = 0;
     const probesOn = () => {
       const q = settings.graphics.quality;
@@ -2084,63 +2086,68 @@ export class DriveSession {
       const groundHit = createGroundHit();
       const query = physics.groundQuery;
       const groundAt = (x: number, z: number, nearY: number) => (query?.query(x, z, nearY + 6, groundHit) ? groundHit.height : null);
-      // Gathered on this thread in idle slices (the model's triangles, the ground under each probe), baked on a worker
-      const prepare = grid.prepareSteps([root], groundAt);
-      const started = performance.now();
-      const report = () => {
-        grid.timing.bakeMs = performance.now() - started;
-        const st = grid.stats;
-        console.info(
-          `[probes] ${grid.layout.nx}x${grid.layout.nz} @ ${grid.layout.cellM.toFixed(1)} m: ${st?.probed} probes, ${st?.covered} covered, ${st?.rays} rays; ` +
-            `${grid.timing.slices} main-thread slices (longest ${grid.timing.maxSliceMs.toFixed(1)} ms), worker ${(grid.timing.workerMs / 1000).toFixed(1)} s, ready after ${(grid.timing.bakeMs / 1000).toFixed(1)} s`
-        );
-      };
-      let fallback: Generator<"build" | "bake", unknown, void> | null = null;
-      const slice = (deadline?: IdleDeadline) => {
-        if (disposed) return;
-        const driving = appPhaseNow === "driving";
-        const idleMs = deadline?.timeRemaining() ?? 8;
-        if (!driving || idleMs >= 3) {
-          const t0 = performance.now();
-          const until = t0 + (driving ? Math.min(idleMs, PROBES.sliceMs) : Math.max(4, Math.min(12, idleMs)));
-          startupMonitor?.begin();
-          try {
-            if (fallback) {
-              let r: IteratorResult<unknown, unknown>;
-              do r = fallback.next();
-              while (!r.done && performance.now() < until);
-              if (r.done) {
-                report();
-                return;
+      // Gathered on this thread in idle slices (the model's triangles, the ground under each probe), baked on a worker.
+      // `follow`: the bake's record is kept (the worker stays) to bake the sun's bounce again as the sun moves: with
+      // the clock running, or once the sun has moved after a bake without it (takeFollowRequest; the bake runs again,
+      // its bounce crossfaded in). Kept, it holds the circuit's triangles and their index (tens of MB on a big circuit)
+      const bake = (follow: boolean) => {
+        const prepare = grid.prepareSteps([root], groundAt);
+        const started = performance.now();
+        const report = () => {
+          grid.timing.bakeMs = performance.now() - started;
+          const st = grid.stats;
+          console.info(
+            `[probes] ${grid.layout.nx}x${grid.layout.nz} @ ${grid.layout.cellM.toFixed(1)} m: ${st?.probed} probes, ${st?.covered} covered, ${st?.rays} rays; ` +
+              `${grid.timing.slices} main-thread slices (longest ${grid.timing.maxSliceMs.toFixed(1)} ms), worker ${(grid.timing.workerMs / 1000).toFixed(1)} s, ready after ${(grid.timing.bakeMs / 1000).toFixed(1)} s`
+          );
+        };
+        let fallback: Generator<"build" | "bake", unknown, void> | null = null;
+        const slice = (deadline?: IdleDeadline) => {
+          if (disposed) return;
+          const driving = appPhaseNow === "driving";
+          const idleMs = deadline?.timeRemaining() ?? 8;
+          if (!driving || idleMs >= 3) {
+            const t0 = performance.now();
+            const until = t0 + (driving ? Math.min(idleMs, PROBES.sliceMs) : Math.max(4, Math.min(12, idleMs)));
+            startupMonitor?.begin();
+            try {
+              if (fallback) {
+                let r: IteratorResult<unknown, unknown>;
+                do r = fallback.next();
+                while (!r.done && performance.now() < until);
+                if (r.done) {
+                  report();
+                  return;
+                }
+              } else {
+                let r: IteratorResult<void, ProbeBakeJob>;
+                do r = prepare.next();
+                while (!r.done && performance.now() < until);
+                if (r.done) {
+                  const job = r.value;
+                  grid.bakeInWorker(job, env.sunLight.position.clone().normalize(), follow).then(report, (e) => {
+                    // No module worker here: the whole bake on this thread, in idle slices
+                    console.warn("[probes] worker bake failed, baking on the main thread", e);
+                    if (disposed) return;
+                    fallback = grid.bakeSteps([root], env.sunLight.position.clone().normalize(), groundAt, follow);
+                    scheduleIdle(slice);
+                  });
+                  return;
+                }
               }
-            } else {
-              let r: IteratorResult<void, ProbeBakeJob>;
-              do r = prepare.next();
-              while (!r.done && performance.now() < until);
-              if (r.done) {
-                const job = r.value;
-                // With the clock running the worker stays, to bake the sun's bounce again as the sun moves
-                const clockRuns = getTrackEnv().weather.conditions.timeScale > 0;
-                grid.bakeInWorker(job, env.sunLight.position.clone().normalize(), clockRuns).then(report, (e) => {
-                  // No module worker here: the whole bake on this thread, in idle slices
-                  console.warn("[probes] worker bake failed, baking on the main thread", e);
-                  if (disposed) return;
-                  fallback = grid.bakeSteps([root], env.sunLight.position.clone().normalize(), groundAt);
-                  scheduleIdle(slice);
-                });
-                return;
-              }
+            } finally {
+              grid.timing.slices++;
+              grid.timing.maxSliceMs = Math.max(grid.timing.maxSliceMs, performance.now() - t0);
+              startupMonitor?.end("idle");
             }
-          } finally {
-            grid.timing.slices++;
-            grid.timing.maxSliceMs = Math.max(grid.timing.maxSliceMs, performance.now() - t0);
-            startupMonitor?.end("idle");
           }
-        }
-        if (driving && typeof window.requestIdleCallback === "function") window.requestIdleCallback(slice);
-        else scheduleIdle(slice);
+          if (driving && typeof window.requestIdleCallback === "function") window.requestIdleCallback(slice);
+          else scheduleIdle(slice);
+        };
+        scheduleIdle(slice);
       };
-      scheduleIdle(slice);
+      bake(getTrackEnv().weather.conditions.timeScale > 0);
+      followProbeSun = () => bake(true);
       if (profiling) (window as unknown as { __lcProbes?: unknown }).__lcProbes = grid;
     };
     const lampLight = new THREE.Color();
@@ -4116,7 +4123,10 @@ export class DriveSession {
         step = "frame";
         await compilesDone();
         if (stop()) return;
-        unculled(() => postFx.render(0));
+        // WebGPU Ultra: the stages switched off for now (the lamps' beams, the sun's rays, a replay's focus, the rain's
+        // splashes) draw once too, so switching one on later builds nothing
+        if (postFx.warmStages) postFx.warmStages(() => unculled(() => postFx.render(0)));
+        else unculled(() => postFx.render(0));
         await gpuDone();
         // WebGL desktop Medium/High at 100 %: the same frame once more below the canvas (EASU), so the automatic
         // quality's first resolution step finds its targets and programs built (renderSizes: no upscale on Low or touch)
@@ -6092,6 +6102,12 @@ export class DriveSession {
         if (probeGrid) {
           probeGrid.setEnabled(probesOn());
           probeGrid.update(drawDtS, env.sunLight);
+          // The sun moved after a bake that kept nothing to follow it with: bake again, keeping it this time
+          if (followProbeSun && probeGrid.takeFollowRequest()) {
+            const follow = followProbeSun;
+            followProbeSun = null;
+            follow();
+          }
           // The cars' new materials, before they draw (patchCarsForProbes)
           if (carTreesChanged) patchCarsForProbes("car added");
           else if (++probeCarSweep % 30 === 0) patchCarsForProbes("sweep");

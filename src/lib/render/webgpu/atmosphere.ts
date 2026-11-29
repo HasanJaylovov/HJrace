@@ -28,6 +28,7 @@ import {
   sqrt,
   step,
   tan,
+  texture,
   textureSize,
   uniform,
   uniformArray,
@@ -37,6 +38,7 @@ import {
   vec4,
 } from "three/tsl";
 import { HEADLIGHT_BEAM_DECAY } from "../car-headlights";
+import { gateUpdates } from "./stage-switch";
 // Types only: the values come in through the post chain's setters
 import type { PostVolumeLights } from "../golden-hour-environment";
 
@@ -131,6 +133,10 @@ export interface AirUniforms {
   fogGroundY: THREE.UniformNode<"float", number>;
 }
 
+/**
+ * The passes built into the stage. The stage's last pass holds every part's code whatever is built (each part switched
+ * by what it draws now, setGates), so its pipeline is the same one whichever passes come before it
+ */
 export interface AtmosphereParts {
   volumetric: boolean;
   sunrays: boolean;
@@ -152,6 +158,13 @@ export interface Atmosphere {
   update(cam: THREE.Camera, jitter: boolean): void;
   /** A lightning flash on the sky: its level (0: none) and the strike's direction (world, unit) */
   setFlash(level: number, toward: THREE.Vector3 | null): void;
+  /**
+   * Each drawn frame, after setLights and update: which parts may draw (their rungs and the session's light).
+   * `priming`: the loading warm-up's frame, every pass built draws once
+   */
+  setGates(on: { volumetric: boolean; sunrays: boolean; flash: boolean }, priming: boolean): void;
+  /** Whether any part has something to draw this frame (the stage is switched off otherwise: post.ts StageSwitch) */
+  readonly draws: boolean;
   /** Whether the sun is low and in view enough for the rays to draw anything now */
   readonly raysWanted: boolean;
   /** Whether the sun is low enough for rays wherever the camera looks (their stage is built ahead of the first view) */
@@ -185,9 +198,21 @@ export function createAtmosphere(air: AirUniforms, opts: { reversedDepth: boolea
   const flashLevel = uniform(0);
   const flashDir = uniform(new THREE.Vector3(0, 1, 0));
   const flashColor = new THREE.Color(...FLASH.color);
+  // Which parts draw this frame (setGates): 1 on, 0 off, read by the last pass; the passes before it skip their draw
+  const volGate = uniform(0);
+  const raysGate = uniform(0);
+  const flashGate = uniform(0);
+  let volRuns = false;
+  let raysRuns = false;
+  let anyDraws = false;
+  /** Stands in for a pass not built (its part's code is in the last pass, never run then) */
+  let idle: THREE.RenderTarget | null = null;
   let count = 0;
   let raysWanted = false;
   let raysPossible = false;
+  /** Which passes the stage was last built with */
+  let volBuilt = false;
+  let raysBuilt = false;
   // `?volgain=<k>` scales the air's scattering for tuning by eye
   const gain = (() => {
     const v = Number(new URLSearchParams(window.location.search).get("volgain"));
@@ -418,7 +443,7 @@ export function createAtmosphere(air: AirUniforms, opts: { reversedDepth: boolea
     })();
 
   /** The full-resolution composite: the scattering upsampled by depth, the rays, the flash on the sky */
-  const composite = (color: Tex, depth: Tex, cam: THREE.Camera, vol: Tex | null, rays: Tex | null, flash: boolean): N =>
+  const composite = (color: Tex, depth: Tex, cam: THREE.Camera, vol: Tex, rays: Tex): N =>
     Fn(() => {
       const out = vec4(color).toVar();
       const near = reference("near", "float", cam) as unknown as THREE.Node<"float">;
@@ -427,7 +452,7 @@ export function createAtmosphere(air: AirUniforms, opts: { reversedDepth: boolea
       const at = uv().toVar();
       const pd = projectionDepth(depth.sample(at).level(float(0)).r, near, far).toVar();
       const sky = isBackgroundDepth(pd).toVar();
-      if (vol) {
+      If(volGate.greaterThan(0.5), () => {
         const z = min(getViewPosition(at, pd, projInv).z.negate(), 60000).toVar();
         const size = vec2(textureSize(vol) as unknown as THREE.Node<"ivec2">).toVar();
         const p = at.mul(size).sub(0.5).toVar();
@@ -456,12 +481,12 @@ export function createAtmosphere(air: AirUniforms, opts: { reversedDepth: boolea
         }
         const scattered = wsum.greaterThan(1e-4).select(sum.div(max(wsum, 1e-4)), near4);
         out.assign(vec4(out.rgb.add(max(scattered, vec3(0))), out.a));
-      }
-      if (rays) {
+      });
+      If(raysGate.greaterThan(0.5), () => {
         out.assign(vec4(max(out.rgb.add(rays.sample(at).level(float(0)).rgb), out.rgb.mul(SUNRAYS.keep)), out.a));
-      }
-      if (flash) {
-        If(flashLevel.greaterThan(1e-3).and(sky), () => {
+      });
+      {
+        If(flashGate.greaterThan(0.5).and(flashLevel.greaterThan(1e-3)).and(sky), () => {
           const camWorld = uniform(cam.matrixWorld);
           const rd = normalize(camWorld.mul(vec4(getViewPosition(at, pd, projInv), 0)).xyz);
           const toward = pow(max(dot(rd, flashDir), 0.0), FLASH.toward);
@@ -475,21 +500,42 @@ export function createAtmosphere(air: AirUniforms, opts: { reversedDepth: boolea
 
   return {
     stage(color, depth, cam, parts, staged, pin) {
-      let vol: Tex | null = null;
-      let rays: Tex | null = null;
+      idle ??= new THREE.RenderTarget(1, 1, { type: THREE.HalfFloatType });
+      let vol = texture(idle.texture) as unknown as Tex;
+      let rays = texture(idle.texture) as unknown as Tex;
       if (parts.volumetric) {
         const t = convertToTexture(volumeNode(depth, cam), null as never, null as never, { resolutionScale: volScale } as never) as unknown as Staged;
         if (t.setSize) pin(t);
         staged.push(t);
+        // drawn only while a lit lamp or beam is in view
+        gateUpdates(t as unknown as THREE.Node, () => volRuns);
         vol = t;
       }
       if (parts.sunrays) {
         const t = convertToTexture(raysNode(depth, cam, parts.mist), null as never, null as never, { resolutionScale: SUNRAYS.scale } as never) as unknown as Staged;
         if (t.setSize) pin(t);
         staged.push(t);
+        // drawn only while the sun is low and in view
+        gateUpdates(t as unknown as THREE.Node, () => raysRuns);
         rays = t;
       }
-      return composite(color, depth, cam, vol, rays, parts.flash);
+      volBuilt = parts.volumetric;
+      raysBuilt = parts.sunrays;
+      return composite(color, depth, cam, vol, rays);
+    },
+
+    setGates(on, priming) {
+      volRuns = volBuilt && (priming || (on.volumetric && count > 0));
+      raysRuns = raysBuilt && (priming || (on.sunrays && raysWanted));
+      const flashes = priming || (on.flash && flashLevel.value > 1e-3);
+      volGate.value = volRuns ? 1 : 0;
+      raysGate.value = raysRuns ? 1 : 0;
+      flashGate.value = flashes ? 1 : 0;
+      anyDraws = volRuns || raysRuns || flashes;
+    },
+
+    get draws() {
+      return anyDraws;
     },
 
     setLights(lights, cam) {

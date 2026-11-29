@@ -73,8 +73,9 @@ class RacingTAAUNode extends (TAAUNode as unknown as new (...args: Loose[]) => L
     if (builder.renderPipeline && !builder.context.renderPipelineState.viewOffsetOwner) {
       builder.context.renderPipelineState.viewOffsetOwner = self;
       OnBeforeRenderPipeline(() => {
-        const rt = self.beautyNode.isRTTNode ? self.beautyNode.renderTarget : self.beautyNode.passNode.renderTarget;
-        self.setViewOffset(rt.texture.width, rt.texture.height);
+        // The image it reads now (a render target's or a pass's, or through a stage switch: stage-switch.ts)
+        const image = self.beautyNode.value;
+        self.setViewOffset(image.width, image.height);
       });
       OnAfterRenderPipeline(() => {
         self.clearViewOffset();
