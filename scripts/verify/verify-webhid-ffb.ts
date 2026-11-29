@@ -46,6 +46,7 @@ import {
   type WebHidFfbStatus,
 } from "../../src/lib/input/webhid-ffb";
 import { HIDPP_REPLY_TIMEOUT_MS, HIDPP_STREAM_REPLY_MS } from "../../src/lib/input/webhid-logitech-hidpp";
+import { hidPlatform, isHidOpenRefusal, UDEV_RULE_FILE, udevCommands } from "../../src/lib/input/hid-platform";
 
 let passed = 0;
 async function check(name: string, fn: () => void | Promise<void>) {
@@ -316,6 +317,29 @@ const field = (l: PidReportLayout, key: number): PidFieldLayout => {
 };
 
 async function main() {
+  console.log("Linux access hint (#280)");
+  await check("the system from the user agent: Windows, desktop Linux, anything else", () => {
+    assert.equal(hidPlatform("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/158.0.0.0"), "windows");
+    assert.equal(hidPlatform("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36"), "linux");
+    assert.equal(hidPlatform("Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 Chrome/158.0.0.0 Mobile"), "other");
+    assert.equal(hidPlatform("Mozilla/5.0 (X11; CrOS x86_64 16093.0.0) AppleWebKit/537.36 Chrome/158.0.0.0"), "other");
+    assert.equal(hidPlatform("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/158.0.0.0"), "other");
+  });
+  await check("Chrome's open refusal is told apart from other setup failures", () => {
+    assert.equal(isHidOpenRefusal("Failed to open the device."), true);
+    assert.equal(isHidOpenRefusal("Force feedback stopped: write failed"), false);
+    assert.equal(isHidOpenRefusal(null), false);
+  });
+  await check("the udev lines name the wheel's vendor in four hex digits and reload the rules", () => {
+    const lines = udevCommands(0x046d).split("\n");
+    assert.equal(lines.length, 2);
+    assert.equal(lines[0], `echo 'KERNEL=="hidraw*", ATTRS{idVendor}=="046d", MODE="0660", TAG+="uaccess"' | sudo tee ${UDEV_RULE_FILE}`);
+    assert.equal(lines[1], "sudo udevadm control --reload-rules && sudo udevadm trigger");
+    assert.match(udevCommands(0x44f), /idVendor\}=="044f"/);
+    // uaccess is applied by 73-seat-late.rules: the rule has to sort before it
+    assert.ok(/\/(\d\d)-[^/]+\.rules$/.exec(UDEV_RULE_FILE)![1] < "73");
+  });
+
   console.log("Layout parser");
   await check("finds the PID reports by content, with ids from the descriptor", () => {
     const l = asLayout(pidCollections());

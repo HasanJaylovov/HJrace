@@ -32,6 +32,7 @@ import {
 } from "@/lib/input/device-input";
 import { type FfbStatus, webHidFfb, wheelFfb } from "@/lib/input/wheel-ffb";
 import { isFatalHidStatus, type WebHidFfbStatus } from "@/lib/input/webhid-ffb";
+import { hidPlatform, isHidOpenRefusal, udevCommands, type HidPlatform } from "@/lib/input/hid-platform";
 import { SUPPORT_LABEL, type SupportLevel, WHEEL_SUPPORT, WHEEL_SUPPORT_SUMMARY } from "@/lib/input/wheel-support";
 import { DEFAULT_PLAYER_SETTINGS } from "@/lib/settings/player-settings";
 import { Badge, type BadgeTone } from "@/components/ui/Badge";
@@ -268,12 +269,24 @@ const StatusLine: React.FC<{ tone: BadgeTone; state: string; children: React.Rea
   </p>
 );
 
+/** The system this page runs on, as the wheel setup's hints need it (null until mounted: the server cannot tell) */
+function useHidPlatform(): HidPlatform | null {
+  const [platform, setPlatform] = useState<HidPlatform | null>(null);
+  useEffect(() => setPlatform(hidPlatform(navigator.userAgent)), []);
+  return platform;
+}
+
 /** Where the force feedback bridge stands, and how to start it when it is not running */
 function FfbBridgeStatus({ status }: { status: FfbStatus }) {
   const tx = useTranslations("setup.bridge");
   const remoteOrigin = useRemoteOrigin();
+  const platform = useHidPlatform();
   if (status.connection === "replaced") {
     return <StatusLine tone="warn" state={tx("takenOver")}>{tx("takenOverLine")}</StatusLine>;
+  }
+  // The bridge needs Windows (#280): elsewhere, how to start it is no help
+  if (status.connection === "unreachable" && platform !== null && platform !== "windows") {
+    return <StatusLine tone="warn" state={tx("off")}>{tx("offLineNotWindows")}</StatusLine>;
   }
   if (status.connection === "unreachable") {
     return (
@@ -335,6 +348,39 @@ const connectHidWheel = () => {
   // requestDevice must run inside the click itself (it needs the click's user activation)
   void webHidFfb.connect();
 };
+
+/** Terminal lines to copy: shown in full (selectable by hand where the clipboard is refused), with a Copy button */
+function CopyCommands({ commands }: { commands: string }) {
+  const tx = useTranslations("setup.browserFfb");
+  const tc = useTranslations("setup.diagnostics");
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const id = setTimeout(() => setCopied(false), 2500);
+    return () => clearTimeout(id);
+  }, [copied]);
+  const copy = () => {
+    navigator.clipboard.writeText(commands).then(
+      () => setCopied(true),
+      () => {
+        // Refused: the lines stay on screen to select by hand
+      }
+    );
+  };
+  return (
+    <div className="flex w-full flex-col items-start gap-1.5">
+      <pre
+        dir="ltr"
+        className="lc-mono m-0 w-full overflow-x-auto whitespace-pre rounded-lc-nub border border-lc-line bg-lc-well p-2 text-[11px] leading-snug text-lc-chalk select-all"
+      >
+        {commands}
+      </pre>
+      <Button size="sm" variant="ghost" onClick={copy}>
+        <span aria-live="polite">{copied ? tc("copied") : tx("copyCommands")}</span>
+      </Button>
+    </div>
+  );
+}
 
 /**
  * Copies the WebHID driver's diagnostics for a bug report. Where the clipboard is refused, the text is shown to copy
@@ -398,11 +444,21 @@ function CopyHidDiagnostics() {
 /** Where the browser's own force feedback driver stands: pairing, the wheel it drives, or why it stopped */
 function HidFfbStatusLine({ status, on }: { status: WebHidFfbStatus; on: boolean }) {
   const tx = useTranslations("setup.browserFfb");
+  const platform = useHidPlatform();
   const fatal = isFatalHidStatus(status);
   if (!on && !fatal) return null;
   const browserUnsupported = status.state === "unsupported" && status.device === null;
+  // Linux keeps the browser from the wheel until a udev rule allows it (#280)
+  const linuxVendor = fatal && platform === "linux" && isHidOpenRefusal(status.message) ? webHidFfb.lastVendorId() : null;
   const line =
-    status.state === "ready" ? (
+    linuxVendor !== null ? (
+      <div className="flex w-full flex-col items-start gap-2">
+        <StatusLine tone="bad" state={tx("stopped")}>
+          {status.device ? tx("linuxAccessDevice", { device: status.device }) : tx("linuxAccess")}
+        </StatusLine>
+        <CopyCommands commands={udevCommands(linuxVendor)} />
+      </div>
+    ) : status.state === "ready" ? (
       <StatusLine tone="good" state={tx("connected")}>
         {status.device !== null ? tx("driving", { device: status.device }) : tx("drivingWheel")}
       </StatusLine>
