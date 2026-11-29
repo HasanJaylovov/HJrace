@@ -74,6 +74,11 @@ const HAZE_DENSITY_SCALE = 3e-5;
 const HAZE_EXPONENT = 1e-3;
 /** Ignore a pixel's aerial perspective within this distance (m), fading in to 4x it: float32 ECEF positions (#161) */
 const AERIAL_NEAR_M = 10;
+/**
+ * The cloud cover over which the clouds' shadow on the ground fades out (from, gone): drifting shadows under broken
+ * cloud, none once the deck has closed (overcast and rain), as WebGL High shows it
+ */
+const CLOSED_SKY_SHADOW = [0.65, 0.85] as const;
 
 /**
  * The environment bake's sky radiance on WebGPU against WebGL High's, by the sine of the sun's elevation (linear in
@@ -675,7 +680,9 @@ class WebGPUPhysicalSky implements NodePhysicalSky {
     this.u.aerialScale.value = look.aerialRadianceScale;
     this.u.aerialGrey.value = look.aerialGrey;
     this.u.aerialStrength.value = look.aerialStrength;
-    this.u.cloudShadowStrength.value = look.cloudShadowStrength;
+    // The closed deck's shadow is the same everywhere: on this image it would only darken the whole frame, the shade
+    // under a car most (the tone curve's toe), where WebGL's keeps its light (CLOSED_SKY_SHADOW)
+    this.u.cloudShadowStrength.value = look.cloudShadowStrength * (1 - THREE.MathUtils.smoothstep(this.cloud, CLOSED_SKY_SHADOW[0], CLOSED_SKY_SHADOW[1]));
     for (const side of this.sides.values()) this.syncSide(side);
   }
 
