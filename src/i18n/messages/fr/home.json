@@ -58,6 +58,11 @@
       "onPlatform": "{outlet} sur {platform}",
       "more": "Couverture et kit presse"
     },
+    "donateTile": {
+      "title": "Faire un don",
+      "hint": "Pour garder LibreCorsa gratuit et ses serveurs en marche",
+      "label": "Faire un don : soutenir LibreCorsa et les moddeurs qui ont créé ses circuits et ses voitures"
+    },
     "whatsNew": {
       "intro": "Notes de version et mises à jour récentes.",
       "commitLog": "Journal des commits sur GitHub",
@@ -120,7 +125,7 @@
         "press": "Toute la couverture et le kit presse",
         "docs": "Docs",
         "privacy": "Confidentialité",
-        "support": "Offrez-moi un café"
+        "support": "Faire un don"
       }
     },
     "facts": {

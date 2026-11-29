@@ -498,10 +498,13 @@ export const HomeHub: React.FC<{ data: HomeData }> = ({ data: built }) => {
                   </span>
                 </button>
 
+                {/* Press & media over Donate: the press card gives up about a quarter of its height to the support page's tile
+                    (not in the Android app, which leaves payment links out) */}
+                <div className="flex min-h-0 flex-col gap-3 lg:col-span-2">
                 {/* The whole card opens /press: a link stretched under the words is the cursor's one stop, and the card
                     wears its cursor. A piece posted on several platforms is one row with a link to each, which Tab
                     reaches and the arrows and the pad pass over (as a tile's source chip) */}
-                <div className={cx(TILE, LINK_CARD_CURSOR, "flex min-h-[230px] flex-col gap-3 p-5 lg:col-span-2")}>
+                <div className={cx(TILE, LINK_CARD_CURSOR, "flex min-h-[230px] flex-col gap-3 p-5 lg:min-h-0 lg:flex-1")}>
                   <a
                     href={withBasePath("/press")}
                     onPointerEnter={focusOnHover}
@@ -544,6 +547,21 @@ export const HomeHub: React.FC<{ data: HomeData }> = ({ data: built }) => {
                     {tx("press.more")}
                     <Icon name="next" />
                   </span>
+                </div>
+                {storeBuild ? null : (
+                  <a
+                    href={data.supportUrl}
+                    onPointerEnter={focusOnHover}
+                    aria-label={tx("donateTile.label")}
+                    className={cx(TILE, "flex shrink-0 flex-col justify-center gap-1.5 p-5 lg:basis-[26%]")}
+                  >
+                    <span className="flex items-center gap-2">
+                      <Icon name="support" className="shrink-0 text-lc-volt" />
+                      <span className={TILE_TITLE}>{tx("donateTile.title")}</span>
+                    </span>
+                    <span className="lc-hint text-[13px] leading-snug">{tx("donateTile.hint")}</span>
+                  </a>
+                )}
                 </div>
               </div>
             ) : null}

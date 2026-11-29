@@ -14,10 +14,10 @@ import { fetchSupporterCode, fetchSupportProgress, shownProgress, SUPPORT_GOAL_U
 import { useStoreBuild } from "@/lib/use-store-build";
 
 /**
- * My own tip link, the page's one main action. Never in the Android app, which leaves payment links out for Google
- * Play's rules (store-mode.ts), as the modders' buttons do.
+ * My own one-off tip link (Buy Me a Coffee), beside monthly support. Never in the Android app, which leaves payment
+ * links out for Google Play's rules (store-mode.ts), as the modders' buttons do.
  */
-export function CoffeeButton({
+export function DonateButton({
   size = "lg",
   block,
   variant = "primary",
@@ -41,12 +41,12 @@ export function CoffeeButton({
       icon={<Icon name="support" />}
       className={className}
     >
-      Buy me a coffee
+      Donate
     </Button>
   );
 }
 
-/** Monthly support through the membership levels: the page's main action, beside the one-off coffee. Not in the Android app */
+/** Monthly support through the membership levels: the page's main action, beside the one-off donation. Not in the Android app */
 export function MonthlyButton({ size = "lg", className }: { size?: ButtonSize; className?: string }) {
   const store = useStoreBuild();
   if (store) return null;
@@ -180,8 +180,8 @@ export function OutsideStore({ children }: { children: React.ReactNode }) {
 }
 
 /**
- * The header's way back into the game: secondary, so the coffee stays the page's one main action (DESIGN.md), and
- * primary in the Android app, where the page has no coffee
+ * The header's way back into the game: secondary, so monthly support stays the page's one main action (DESIGN.md), and
+ * primary in the Android app, where the page has no payment links
  */
 export function PlayLink() {
   const store = useStoreBuild();

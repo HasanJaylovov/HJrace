@@ -132,6 +132,48 @@ async function main() {
   const yearly = paymentOf("recurring_donation.started", { id: 9, amount: "60.00", duration_type: "year", status: "active", supporter_id: 3, started_at: NOW_S }, NOW_S);
   check("Monthly support reads as a yearly subscription when it is one", yearly?.kind === "recurring" && yearly.period === "year" && yearly.amountCents === 6000 && yearly.supporter === "bmc:3");
 
+  // Buy Me a Coffee's own test delivery, as its dashboard sent it (30 Nov 2026): taken but not stored as a test, and
+  // read right as a live one
+  const BMC_TEST = {
+    type: "recurring_donation.started",
+    live_mode: false,
+    attempt: 1,
+    created: 1795992842,
+    event_id: 1,
+    data: {
+      id: 16,
+      object: "recurring_donation",
+      psp_id: "sub_1Mc70vJEtINljGAa1xaGI5q9",
+      duration_type: "month",
+      status: "active",
+      canceled: "false",
+      cancel_at_period_end: "false",
+      paused: "false",
+      paused_at: null,
+      paused_until: null,
+      unpaused_at: null,
+      paused_by: null,
+      support_note: "Thanks for the good work",
+      note_hidden: true,
+      supporter_name: "John",
+      supporter_name_type: "default",
+      supporter_id: 2345,
+      supporter_email: "john@example.com",
+      supporter_feedback: null,
+      amount: 1,
+      currency: "USD",
+      canceled_at: null,
+      started_at: 1676552204,
+      current_period_start: 1676552201,
+      current_period_end: 1678971401,
+    },
+  };
+  const real = paymentOf(BMC_TEST.type, BMC_TEST.data, BMC_TEST.created);
+  check(
+    "Buy Me a Coffee's test payload reads as $1 monthly support from supporter 2345",
+    real?.id === "recurring:16" && real.kind === "recurring" && real.amountCents === 100 && real.period === "month" && real.status === "active" && real.supporter === "bmc:2345" && real.paidAt === 1676552204000,
+  );
+
   // The routes
   const db = fakeD1(FULL);
   const env = { ONLINE_BOARD: "on", BOARD_DB: db, GHOSTS: fakeR2(), ADMIN_KEY: ADMIN, BMC_WEBHOOK_SECRET: SECRET } as unknown as Env;
@@ -144,6 +186,9 @@ async function main() {
   const test = await deliver(env, "donation.created", donation({ id: 1 }), { live: false });
   const stored = await db.prepare("SELECT COUNT(*) AS n FROM support_payments").first<{ n: number }>();
   check("A dashboard test delivery answers 200 and stores nothing", test.status === 200 && test.body.test === true && stored?.n === 0);
+  const realBody = JSON.stringify(BMC_TEST);
+  const realTest = await call(env, "/api/support/webhook", { method: "POST", body: realBody, headers: { "Content-Type": "application/json", "x-signature-sha256": await webhookSignature(realBody, SECRET) } });
+  check("Buy Me a Coffee's test delivery gets a 200", realTest.status === 200 && ((await realTest.json()) as { test?: boolean }).test === true);
   const foreign = await call(env, "/api/support/webhook", { method: "POST", body: "{}", headers: { Origin: "https://evil.example", "x-signature-sha256": "0".repeat(64) } });
   check("A browser on another site gets nothing", foreign.status === 403);
 

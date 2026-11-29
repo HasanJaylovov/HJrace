@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import { READ, SitePage, SiteSection, TEXT_LINK } from "@/components/home/SitePage";
 import { SupportButton } from "@/components/SupportButton";
-import { CoffeeButton, ModderName, ModderPicture, MonthlyButton, OutsideStore, PlayLink, SupporterBadgeSection, SupportGoal } from "@/components/support/support-parts";
+import { DonateButton, ModderName, ModderPicture, MonthlyButton, OutsideStore, PlayLink, SupporterBadgeSection, SupportGoal } from "@/components/support/support-parts";
 import { SITE_NAME } from "@/lib/site";
 import { supportModders, worksLine, type ModderRole, type SupportModder } from "@/lib/support-page";
 
-// Where the title menu's and the home page's "Buy me a coffee" lead: a note from me with my tip link, then the modders
+// Where the title menu's and the home page's Donate lead: a note from me with my tip link, then the modders
 // whose circuits and cars the game is built on, each with their own donation link
 const DESCRIPTION = "Support LibreCorsa and the modders who made its circuits and cars.";
 
@@ -55,7 +55,7 @@ export default function SupportPage() {
           <SupportGoal />
           <div className="flex flex-wrap items-center gap-x-3 gap-y-3 pt-1">
             <MonthlyButton />
-            <CoffeeButton variant="secondary" />
+            <DonateButton variant="secondary" />
           </div>
         </OutsideStore>
         <p className={READ}>

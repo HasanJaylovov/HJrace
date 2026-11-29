@@ -10,7 +10,7 @@ import { useStoreBuild } from "@/lib/use-store-build";
 
 /**
  * A modder's support link as a button: "Donate via PayPal", "Support on Patreon". Never in the Android app, which
- * leaves payment links out for Google Play's rules (store-mode.ts), as it does the game's own coffee link.
+ * leaves payment links out for Google Play's rules (store-mode.ts), as it does the game's own Donate link.
  */
 export function SupportButton({
   support,

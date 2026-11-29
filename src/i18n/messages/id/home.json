@@ -58,6 +58,11 @@
       "onPlatform": "{outlet} di {platform}",
       "more": "Liputan dan press kit"
     },
+    "donateTile": {
+      "title": "Donasi",
+      "hint": "Agar LibreCorsa tetap gratis dan servernya tetap jalan",
+      "label": "Donasi: dukung LibreCorsa dan para modder pembuat sirkuit dan mobilnya"
+    },
     "whatsNew": {
       "intro": "Catatan patch dan pembaruan terbaru.",
       "commitLog": "Log commit di GitHub",
@@ -120,7 +125,7 @@
         "press": "Semua liputan dan press kit",
         "docs": "Dokumentasi",
         "privacy": "Privasi",
-        "support": "Traktir aku kopi"
+        "support": "Donasi"
       }
     },
     "facts": {
