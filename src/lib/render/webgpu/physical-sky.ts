@@ -127,7 +127,7 @@ const ULTRA_SKY = {
   lifeS: 600,
   lifeStrength: 0.35,
   windMs: 4,
-  moonGain: 4000,
+  moonGain: 12000,
   moonColor: [0.8, 0.86, 1] as const,
   moonDisc: 4000,
   /** Lightning (`lightning`): a flash's strength in the clouds at level 1 (`?lightninggain=` tunes it), its colour */
@@ -292,6 +292,17 @@ class WebGPUPhysicalSky implements NodePhysicalSky {
     const v = Number(new URLSearchParams(window.location.search).get("lightninggain"));
     return Number.isFinite(v) && v > 0 ? v : ULTRA_SKY.lightningGain;
   })();
+  /** Moonlight in the clouds (ULTRA_SKY `moonGain`; `?moongain=` tunes it) */
+  private readonly moonGain = (() => {
+    const v = Number(new URLSearchParams(window.location.search).get("moongain"));
+    return Number.isFinite(v) && v > 0 ? v : ULTRA_SKY.moonGain;
+  })();
+  /** `?profile&evolvespeed=N`: the evolving weather's cells live N times faster (a time-lapse to check them by) */
+  private readonly evolveSpeed = (() => {
+    const q = new URLSearchParams(window.location.search);
+    const v = Number(q.get("evolvespeed"));
+    return q.has("profile") && Number.isFinite(v) && v > 0 ? v : 1;
+  })();
   /** The sun's direction in the atmosphere's frame (the moon sits opposite it) */
   private readonly sunECEF = new THREE.Vector3(0, 1, 0);
   /** The side screens' clouds, by camera (the main screen's are `pass`) */
@@ -387,9 +398,9 @@ class WebGPUPhysicalSky implements NodePhysicalSky {
     const lightning = Boolean(x.lightning) && this.stormed;
     ctx.experimental = { evolvingWeather: x.evolving, moonlight: x.moonlight, lightning };
     if (!lightning) ctx.lightning = null;
-    Object.assign(ctx.evolvingWeather, { windSpeed: ULTRA_SKY.windMs, cellLifetime: ULTRA_SKY.lifeS, lifeStrength: ULTRA_SKY.lifeStrength });
+    Object.assign(ctx.evolvingWeather, { windSpeed: ULTRA_SKY.windMs, cellLifetime: ULTRA_SKY.lifeS / this.evolveSpeed, lifeStrength: ULTRA_SKY.lifeStrength });
     ctx.moonDirection.copy(this.sunECEF).negate();
-    ctx.moonGain = ULTRA_SKY.moonGain;
+    ctx.moonGain = this.moonGain;
     ctx.moonColor.set(...ULTRA_SKY.moonColor);
   }
 
