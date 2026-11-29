@@ -84,6 +84,7 @@ export class CarReflectionProbe {
   private frame = 0;
   /** Paces the turn's steps; where the probe was when its turn began */
   private readonly pacer = new StepPacer();
+  private framesSinceStep = 0;
   private readonly turnFrom = new THREE.Vector3(Number.NaN, 0, 0);
   private still = false;
   private quality: ReflectionQuality = "high";
@@ -166,9 +167,12 @@ export class CarReflectionProbe {
       if (nowMs === undefined) {
         if (this.frame % stride !== 0) return;
       } else {
+        // Never more often than every `stride` frames (the rate before the time pacing, on a slow machine)
+        if (++this.framesSinceStep < stride) return;
         // Moving off: back to the full rate at once, not after the slow turn
         if (this.still && (carPos.x - this.turnFrom.x) ** 2 + (carPos.z - this.turnFrom.z) ** 2 > STILL_M * STILL_M) this.still = false;
         if (!this.pacer.due(nowMs, (this.still ? STILL_STEP_MS : STEP_MS) * stride)) return;
+        this.framesSinceStep = 0;
       }
     }
     this.cubeCamera.position.set(carPos.x, carPos.y + PROBE_HEIGHT_M, carPos.z);

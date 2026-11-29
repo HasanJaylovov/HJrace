@@ -6791,8 +6791,8 @@ export class DriveSession {
       simHost?.dispose();
       document.removeEventListener("visibilitychange", onVisibilityChange);
       // Before the GPU layer: each puts back the shadow pass it wrapped, in the reverse order
-      farCascade?.dispose();
       passMeter?.dispose();
+      farCascade?.dispose();
       gpuLayer.dispose();
       renderer.domElement.removeEventListener("pointerdown", onFreeCamPointerDown);
       renderer.domElement.removeEventListener("pointermove", onFreeCamPointerMove);
