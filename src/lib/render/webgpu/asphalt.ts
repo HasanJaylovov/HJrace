@@ -252,7 +252,7 @@ registerNodePatch("asphalt-sheen", (material, ...args) => {
         film.assign(smoothstep(0.0, 0.55, level));
         const relief = mask.g.add(broad.mul(0.16)).add(fine.mul(0.07));
         // asphalt-sheen.ts puddleShore: the first water in the deepest hollows, spreading out from them
-        const shore = max(float(1.05).sub(level.mul(0.45)), float(1.25).sub(level.mul(1.25)));
+        const shore = max(float(1.05).sub(level.mul(0.45)), float(1.25).sub(level.mul(5.45)));
         puddle.assign(level.greaterThan(0.0).and(puddleQ.greaterThan(0.5)).select(smoothstep(shore, shore.add(0.035), relief), float(0.0)));
         // the cars' drier line, as far as the sim's water on the line falls short of the road's beside it (asphalt-sheen.ts)
         const dl = look.dryingLine;

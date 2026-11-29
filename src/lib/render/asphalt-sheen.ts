@@ -60,7 +60,7 @@ export const PUDDLE_START_MM = 0.35;
 export const PUDDLE_FULL_MM = 2.4;
 
 /** wet-wakes.ts puddleShore in GLSL */
-const PUDDLE_SHORE_GLSL = (level: string) => `max( 1.05 - 0.45 * ${level}, 1.25 - 1.25 * ${level} )`;
+const PUDDLE_SHORE_GLSL = (level: string) => `max( 1.05 - 0.45 * ${level}, 1.25 - 5.45 * ${level} )`;
 
 /** 0..1: how high standing water stands, from the weather's water depth (mm) */
 export function standingWaterLevel(waterMm: number): number {

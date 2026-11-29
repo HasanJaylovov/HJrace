@@ -154,12 +154,16 @@ for (let i = 1; i <= 1000; i++) {
 check("No puddle anywhere as the level leaves 0 (shore above the deepest relief)", puddleShore(0) > RELIEF_MAX, `shore ${puddleShore(0).toFixed(3)}`);
 check(
   "The shoreline falls steadily with the level: puddles grow from the deepest hollows and drain back into them",
-  falling && biggestStep < 0.002,
+  falling && biggestStep < 0.006,
   `largest step per 0.1 % of level ${biggestStep.toFixed(4)}`
 );
 let tuned = true;
-for (let l = 0.25; l <= 1.0001; l += 0.05) if (Math.abs(puddleShore(l) - (1.05 - 0.45 * l)) > 1e-9) tuned = false;
-check("From a quarter level on, the shoreline the puddles were tuned on", tuned);
+for (let l = 0.04; l <= 1.0001; l += 0.01) if (Math.abs(puddleShore(l) - (1.05 - 0.45 * l)) > 1e-9) tuned = false;
+check(
+  "From level 0.04 on (light rain's 0.5 mm included), the shoreline the puddles were tuned on",
+  tuned && standingWaterLevel(0.5) > 0.04,
+  `light rain level ${standingWaterLevel(0.5).toFixed(3)}`
+);
 
 // --- The shader ---------------------------------------------------------------------------------------------------
 const mask: RacingLineMask = {
