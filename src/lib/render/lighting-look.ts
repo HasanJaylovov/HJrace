@@ -116,6 +116,12 @@ export const FLOOD = {
   /** Lamps on the cars on WebGL (High / Medium); Low keeps the map's pools only */
   webglLightsHigh: 4,
   webglLightsMedium: 3,
+  /**
+   * In the onboard views (cockpit, nose, T-cam ...) the player's own car fills about half the screen, and every lamp
+   * on the cars costs the lighting model once more on each of its pixels (four masts over RISE's grid: about a quarter
+   * of the frame): there the nearest lamp alone
+   */
+  onboardLamps: 1,
   /** Re-pick the nearest lamps this often (s), crossfading over `fadeS` */
   repickS: 0.5,
   fadeS: 0.6,

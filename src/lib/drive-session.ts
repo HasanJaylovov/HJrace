@@ -1982,6 +1982,8 @@ export class DriveSession {
       // The lamps' glow and glare points as sized sprites (WebGPU draws a point one pixel wide)
       webgpuKit?.pointsAsSprites(venueNight.group);
       if (flood) floodLights = createFloodLights(venueNight, floodCount);
+      // `?profile`: the lamps on the cars, to switch on and off in one session (A/B frame times under the same load)
+      if (profiling && floodLights) (window as unknown as { __lcFlood?: FloodLights }).__lcFlood = floodLights;
       nightLights?.setLamps(venueNight.lampLights);
       venueNight.setQuality(renderQuality(settings.graphics.quality));
       venueNight.setNight(nightShareOf(getTrackEnv().weather.sun.elevationDeg));
@@ -6117,7 +6119,7 @@ export class DriveSession {
           cloudBaseM: env.cloudBaseM,
           setSkyFlash: postFx.setLightningFlash ? (level, toward) => postFx.setLightningFlash!(level, toward) : undefined,
         });
-        floodLights?.update(nightShareOf(skyConditions.elevationDeg), rainCamPos, drawDtS);
+        floodLights?.update(nightShareOf(skyConditions.elevationDeg), rainCamPos, drawDtS, view.anchor !== null ? FLOOD.onboardLamps : undefined);
         if (opponentBeams) opponentBeams.update(beamScratch, realLamps ? 0 : beamCount, rainCamPos);
         let wetLampCount = 0;
         if (wetRoadNow) {

@@ -66,8 +66,11 @@ export const CAR_FLOOD_GLSL = /* glsl */ `
 `;
 
 export interface FloodLights {
-  /** Night share 0..1, the camera's position and the frame's time step */
-  update(night: number, camera: THREE.Vector3, dtS: number): void;
+  /**
+   * Night share 0..1, the camera's position, the frame's time step, and how many of the lamps to use now (the onboard
+   * views take FLOOD.onboardLamps: the player's own car fills half the screen there)
+   */
+  update(night: number, camera: THREE.Vector3, dtS: number, maxLamps?: number): void;
   /** Off: no lamp on the cars (the pools light them again on a moonlit circuit). Nothing recompiles either way */
   setEnabled(on: boolean): void;
   dispose(): void;
@@ -101,13 +104,14 @@ export function createFloodLights(venue: VenueNightLighting, count: number): Flo
   const axis = new THREE.Vector3();
   const u = carFloodUniforms;
 
+  let limit = n;
   const repick = (camera: THREE.Vector3) => {
     for (let i = 0; i < lamps.length; i++) {
       const lamp = lamps[i];
       distSq[i] = (lamp.targetX - camera.x) ** 2 + (lamp.targetZ - camera.z) ** 2;
     }
     order.sort((a, b) => distSq[a] - distSq[b]);
-    const wanted = new Set(order.slice(0, n).map((i) => lamps[i]));
+    const wanted = new Set(order.slice(0, limit).map((i) => lamps[i]));
     // Slots already on a wanted lamp keep it; the others take the wanted lamps nobody has
     const free: Slot[] = [];
     for (const slot of slots) {
@@ -126,8 +130,14 @@ export function createFloodLights(venue: VenueNightLighting, count: number): Flo
   };
 
   return {
-    update(night: number, camera: THREE.Vector3, dtS: number): void {
+    update(night: number, camera: THREE.Vector3, dtS: number, maxLamps = n): void {
       const k = enabled ? THREE.MathUtils.clamp(night, 0, 1) : 0;
+      const nextLimit = THREE.MathUtils.clamp(Math.floor(maxLamps), 0, n);
+      if (nextLimit !== limit) {
+        // the lamps past the new count fade out (or the new ones in) at the next pick, which is now
+        limit = nextLimit;
+        sinceRepickS = Infinity;
+      }
       if (k <= 0.02) {
         if (u.uLcFloodCount.value !== 0) clear();
         return;
