@@ -368,6 +368,16 @@
       "hintAuto": "Renderizza Bassa a risoluzione Media; la qualità automatica può disattivarla",
       "off": "Richiede Qualità impostata su Bassa"
     },
+    "upscale": {
+      "label": "Upscaling",
+      "hint": "Disegna meno pixel e ricostruisce i dettagli su più fotogrammi",
+      "options": {
+        "native": "Nativa",
+        "quality": "Qualità",
+        "balanced": "Bilanciata",
+        "performance": "Prestazioni"
+      }
+    },
     "renderScale": {
       "label": "Risoluzione di rendering"
     },

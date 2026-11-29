@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { scalePointsWithRender } from "./point-scale";
 import type { BuiltTrackData, NightLightingDef } from "@/lib/track-data";
 import type { FloodlitNightLook } from "./golden-hour-environment";
 import type { CircuitNightMode, ModelLamp } from "./circuit-night-lights";
@@ -902,17 +903,19 @@ export function createVenueNightLighting(
       if (glareTex) disposables.push(glareTex);
     }
     if (!glareTex) return;
-    const material = new THREE.PointsMaterial({
-      map: glareTex,
-      color,
-      size: sizeM * FLOOD.glareScale,
-      sizeAttenuation: true,
-      transparent: true,
-      opacity: 0,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      fog: true,
-    });
+    const material = scalePointsWithRender(
+      new THREE.PointsMaterial({
+        map: glareTex,
+        color,
+        size: sizeM * FLOOD.glareScale,
+        sizeAttenuation: true,
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        fog: true,
+      })
+    );
     material.name = "VenueLampGlare";
     const glare = new THREE.Points(geometry, material);
     glare.frustumCulled = false;
@@ -976,17 +979,19 @@ export function createVenueNightLighting(
     const glowGeometry = new THREE.BufferGeometry();
     glowGeometry.setAttribute("position", new THREE.BufferAttribute(glowPositions, 3));
     const sprite = glowSprite();
-    glowMaterial = new THREE.PointsMaterial({
-      map: sprite,
-      color: LAMP_COLOR,
-      size: 5.5,
-      sizeAttenuation: true,
-      transparent: true,
-      opacity: 0,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      fog: false,
-    });
+    glowMaterial = scalePointsWithRender(
+      new THREE.PointsMaterial({
+        map: sprite,
+        color: LAMP_COLOR,
+        size: 5.5,
+        sizeAttenuation: true,
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        fog: false,
+      })
+    );
     const glow = new THREE.Points(glowGeometry, glowMaterial);
     glow.frustumCulled = false;
     glow.matrixAutoUpdate = false;
@@ -1027,17 +1032,19 @@ export function createVenueNightLighting(
     list.forEach((l, i) => positions.set([l.x + l.towardX * 0.3, l.y - 0.35, l.z + l.towardZ * 0.3], i * 3));
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-    const material = new THREE.PointsMaterial({
-      map: lampSprite,
-      color: list[0].color,
-      size: list[0].glowSizeM,
-      sizeAttenuation: true,
-      transparent: true,
-      opacity: 0,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      fog: false,
-    });
+    const material = scalePointsWithRender(
+      new THREE.PointsMaterial({
+        map: lampSprite,
+        color: list[0].color,
+        size: list[0].glowSizeM,
+        sizeAttenuation: true,
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        fog: false,
+      })
+    );
     const points = new THREE.Points(geometry, material);
     points.frustumCulled = false;
     points.matrixAutoUpdate = false;

@@ -368,6 +368,16 @@
       "hintAuto": "Draws Low at Medium resolution; auto quality can turn it off",
       "off": "Needs Quality set to Low"
     },
+    "upscale": {
+      "label": "Upscaling",
+      "hint": "Draws fewer pixels and rebuilds the detail over frames",
+      "options": {
+        "native": "Native",
+        "quality": "Quality",
+        "balanced": "Balanced",
+        "performance": "Performance"
+      }
+    },
     "renderScale": {
       "label": "Render resolution"
     },

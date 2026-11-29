@@ -1882,6 +1882,8 @@ export class DriveSession {
         camera.aspect = w / h;
         camera.updateProjectionMatrix();
         postFx.setSize(w, h);
+        // One picture again: WebGPU Ultra's TAAU upscales again (adaptive-quality.ts renderSizes)
+        if (onWebGPU) this.applyGraphics?.();
         return;
       }
       const pr = renderer.getPixelRatio();
@@ -1889,6 +1891,7 @@ export class DriveSession {
       const key = `${w}x${h}@${pr}/${scale}`;
       if (!force && screensNow?.key === key) return;
       const rects = tripleRects(w, h, pr);
+      const wasOne = screensNow === null;
       screensNow = { key, rects, aspect: rects[1].w / h };
       const [left, centre, right] = tripleRig.cameras;
       postFx.setViews([
@@ -1900,6 +1903,8 @@ export class DriveSession {
       // The game camera frames the centre screen; the side screens add what lies beyond it
       camera.aspect = screensNow.aspect;
       camera.updateProjectionMatrix();
+      // Three screens have no TAAU on WebGPU: the render scale shrinks the canvas again (adaptive-quality.ts renderSizes)
+      if (wasOne && onWebGPU) this.applyGraphics?.();
     };
     /** The physical rig for this frame's screens (the settings' sizes, distance and angles), while there are three */
     const screenRigNow = () => (screensNow ? screenRig(settings.screens, screensNow.aspect) : null);
@@ -2400,6 +2405,8 @@ export class DriveSession {
       // The player's Lowest resolution: the resolution rungs stop there (the effects rungs still run)
       minScale: g.autoQualityMinScale,
       order: rungOrder,
+      // Ultra's upscaling: WebGPU's temporal resolve upscales (WebGL has no Ultra)
+      ...(webgpuKit !== null ? { upscale: g.upscale } : {}),
     });
     const autoQualityText = (g: PlayerSettings["graphics"]) =>
       g.autoQuality ? `auto quality on (lowest ${Math.round(g.autoQualityMinScale * 100)}%)` : "auto quality off";
@@ -2434,6 +2441,7 @@ export class DriveSession {
         `render ${Math.round(g.renderScale * 100)}%`,
         touchGraphics ? "phone profile" : "desktop profile",
         ...(g.quality === "low" && g.sharpLow ? ["Sharp Low"] : []),
+        ...(g.quality === "ultra" && webgpuKit !== null ? [`upscaling ${planNow?.upscale ?? g.upscale}`] : []),
         `sharpen ${g.sharpen ? "on" : "off"}`,
         autoQualityText(g),
         g.fpsCap ? `${g.fpsCap} fps cap` : "no fps cap",
@@ -2578,6 +2586,7 @@ export class DriveSession {
       if (
         g.quality !== pg.quality ||
         g.renderScale !== pg.renderScale ||
+        g.upscale !== pg.upscale ||
         g.autoQuality !== pg.autoQuality ||
         g.sharpLow !== pg.sharpLow ||
         g.autoQualityMinScale !== pg.autoQualityMinScale

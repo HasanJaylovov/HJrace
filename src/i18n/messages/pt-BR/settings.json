@@ -368,6 +368,16 @@
       "hintAuto": "Desenha Baixa na resolução Média; a qualidade automática pode desativar",
       "off": "Exige Qualidade em Baixa"
     },
+    "upscale": {
+      "label": "Upscaling",
+      "hint": "Desenha menos pixels e reconstrói os detalhes ao longo de vários quadros",
+      "options": {
+        "native": "Nativa",
+        "quality": "Qualidade",
+        "balanced": "Equilibrado",
+        "performance": "Desempenho"
+      }
+    },
     "renderScale": {
       "label": "Resolução de renderização"
     },

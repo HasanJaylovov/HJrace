@@ -5,7 +5,7 @@
 import { DEFAULT_SCREEN_SETTINGS, parseScreenSettings, type ScreenSettings } from "@/lib/display/screen-layout";
 import { DEFAULT_RACE_SETUP, parseRaceSetup, type RaceSetup } from "@/lib/sim/race-setup";
 import { MUSIC_TRACK_IDS } from "@/lib/audio/music-catalog";
-import { RENDER_SCALE_FLOOR } from "@/lib/render/adaptive-quality";
+import { RENDER_SCALE_FLOOR, UPSCALE_DEFAULT, UPSCALE_MODES, type UpscaleMode } from "@/lib/render/adaptive-quality";
 import type { AssistPreset, CameraMode, CustomLiveryColors } from "@/types/f1";
 import {
   DEFAULT_KEY_BINDINGS,
@@ -354,6 +354,11 @@ export interface GraphicsSettings {
   sharpLow: boolean;
   /** Contrast-adaptive sharpening in the final post-processing pass (on by default on touch screens) */
   sharpen: boolean;
+  /**
+   * Ultra's upscaling (render/adaptive-quality.ts UpscaleMode): the share of the screen the scene draws at before
+   * Ultra's temporal resolve fills it in. Ultra only (WebGPU); Native is the full resolution
+   */
+  upscale: UpscaleMode;
 }
 
 export type FpsCap = 0 | 30;
@@ -527,6 +532,7 @@ export const DEFAULT_GRAPHICS_SETTINGS: GraphicsSettings = {
   fpsCap: 0,
   sharpLow: false,
   sharpen: false,
+  upscale: UPSCALE_DEFAULT,
 };
 
 /**
@@ -952,6 +958,7 @@ function parseGraphics(v: unknown): GraphicsSettings {
     fpsCap: FPS_CAPS.includes(v.fpsCap as FpsCap) ? (v.fpsCap as FpsCap) : d.fpsCap,
     sharpLow: bool(v.sharpLow, d.sharpLow),
     sharpen: bool(v.sharpen, d.sharpen),
+    upscale: oneOf(v.upscale, UPSCALE_MODES, d.upscale),
   };
 }
 

@@ -368,6 +368,16 @@
       "hintAuto": "Dibuja Baja a resolución Media; la calidad automática puede desactivarlo",
       "off": "Requiere calidad Baja"
     },
+    "upscale": {
+      "label": "Escalado",
+      "hint": "Dibuja menos píxeles y reconstruye el detalle en varios fotogramas",
+      "options": {
+        "native": "Nativa",
+        "quality": "Calidad",
+        "balanced": "Equilibrado",
+        "performance": "Rendimiento"
+      }
+    },
     "renderScale": {
       "label": "Resolución de renderizado"
     },

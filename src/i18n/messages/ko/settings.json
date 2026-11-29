@@ -368,6 +368,16 @@
       "hintAuto": "낮음 품질을 보통 해상도로 렌더링하며 자동 품질이 이를 끌 수 있습니다",
       "off": "품질을 낮음으로 설정해야 합니다"
     },
+    "upscale": {
+      "label": "업스케일링",
+      "hint": "더 적은 픽셀로 그린 뒤 여러 프레임에 걸쳐 디테일을 복원합니다",
+      "options": {
+        "native": "네이티브",
+        "quality": "품질",
+        "balanced": "균형",
+        "performance": "성능"
+      }
+    },
     "renderScale": {
       "label": "렌더 해상도"
     },

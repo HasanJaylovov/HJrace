@@ -250,6 +250,8 @@ Made for this project and licensed under [Creative Commons Attribution-NonCommer
 
 * **Next.js** by Vercel (MIT)
 * **Three.js** by Ricardo Cabello / Mr.doob and contributors (MIT)
+* **AMD FidelityFX Super Resolution 1** by Advanced Micro Devices, Inc. (MIT): the edge-adaptive upscale (EASU) and the sharpening (RCAS) that fill the screen when WebGL draws below its resolution (Render resolution under 100 %, or automatic quality's resolution steps), ported to GLSL in `src/lib/render/golden-hour-environment.ts` (`EASU_GLSL`) from `ffx_fsr1.h` ([GPUOpen-Effects/FidelityFX-FSR](https://github.com/GPUOpen-Effects/FidelityFX-FSR)). Copyright (c) 2021 Advanced Micro Devices, Inc. All rights reserved.
+* **Three.js TAAUNode** (MIT, three.js authors): Ultra's temporal upscaling (`src/lib/render/webgpu/taau.ts`), three r187's TAAU resolve with its history test and reconstruction changed for a camera following a car.
 * **Basis Universal** by Binomial LLC (Apache-2.0): the transcoder in `public/basis/` (the build that ships with Three.js) turns the circuits' KTX2 textures into the GPU's compressed formats in the browser.
 * **React** by Meta Platforms, Inc. (MIT)
 * **Tailwind CSS** by Tailwind Labs (MIT)
