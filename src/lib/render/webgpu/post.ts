@@ -52,6 +52,8 @@ import { bloom, type default as BloomNode } from "three/examples/jsm/tsl/display
 import { fxaa } from "three/examples/jsm/tsl/display/FXAANode.js";
 import { oitPass } from "three/examples/jsm/tsl/display/OITPassNode.js";
 import { traa, type default as TRAANode } from "three/examples/jsm/tsl/display/TRAANode.js";
+import type TAAUNode from "three/examples/jsm/tsl/display/TAAUNode.js";
+import { racingTaau } from "./taau";
 import { lensflare, type default as LensflareNode } from "three/examples/jsm/tsl/display/LensflareNode.js";
 import { gaussianBlur, type default as GaussianBlurNode } from "three/examples/jsm/tsl/display/GaussianBlurNode.js";
 import { lensDirt } from "three/examples/jsm/tsl/display/lensDirt.js";
@@ -90,6 +92,14 @@ import { LIGHTNING } from "../lightning-schedule";
  * resolved where MSAA leaves broken dots. GTAO was tried on top (half resolution, 12 samples, filtered by the TRAA)
  * and left out for now: a barely visible darkening of creases, and its cost unclear (the machine was loaded; the GPU
  * timer read far over the frame time with it).
+ *
+ * Ultra's upscaling (setRenderScale under 1, while the TRAA would run): three's TAAUNode in its place. The scene pass
+ * and everything before the resolve (the occlusion, the wet reflections, the splashes, the sky's clouds and haze, the
+ * mist and the light in the air) draw at that share of the canvas, each at its own share of it (the half-resolution
+ * ones at half of that); the resolve reconstructs the canvas's resolution from the jittered frames (a 9-tap
+ * Blackman-Harris filter over the low-resolution samples, reprojected history), and the bloom, lens, depth of field,
+ * motion blur, sharpening and grade run at the canvas's. Between two upscaled shares the passes are resized in place
+ * (no rebuild: a step down by the automatic quality costs no compile); Native and upscaled swap the resolve (a rebuild).
  *
  * Ultra's wet reflections (setUltra `ssr`, while setReflective says something on screen mirrors): the wet road and the
  * circuit's water write their normal, mirror share and roughness into an output of the scene pass (wet-mrt.ts); three's
@@ -139,6 +149,10 @@ export interface WebGPUPostFx extends PostFx {
   setRain(intensity: number, light: number): void;
   /** Whether the main chain's scene pass is multisampled now (cut-outs use alpha to coverage then) */
   readonly multisampled: boolean;
+  /** Who upscales a scene drawn below the canvas: the TRAA resolve, as TAAU (setRenderScale) */
+  readonly upscaler: "temporal";
+  /** The share of the canvas (per axis) the scene draws at while the TRAA resolve runs; 1: Native (TRAA) */
+  setRenderScale(scale: number): void;
   /** Starts the TRAA history again (a teleport, a reset): the next frame shows no trail from the last */
   resetHistory(): void;
   /** What the camera is doing (each frame): motion blur, replay depth of field */
@@ -170,8 +184,11 @@ interface Chain {
   aaInput: { dispose?: () => void } | null;
   /** Device-pixel size of a screen of several, or null: the passes follow the canvas */
   sizePx: { w: number; h: number } | null;
-  /** Ultra's TRAA resolve, while this chain runs it */
-  traa: TRAANode | null;
+  /** Ultra's TRAA resolve (TAAU while it upscales), while this chain runs it */
+  traa: TRAANode | TAAUNode | null;
+  /** The share of the canvas the passes before the resolve were built at, and how each takes another */
+  innerScale: number;
+  inner: Array<(scale: number) => void>;
   /** Ultra's lens effects (flare ghosts, their blur, the streaks), while this chain runs them */
   lens: Array<LensflareNode | GaussianBlurNode>;
   /** Ultra's exposure metering (a compute dispatch per frame), while this chain runs it */
@@ -471,10 +488,15 @@ export function createWebGPUPostFx(
     })().compute(1) as unknown as THREE.ComputeNode;
   /** The canvas is half float in extended range (an HDR screen): see HDR */
   const hdrOut = (renderer.backend as unknown as { parameters?: { outputType?: number } }).parameters?.outputType === THREE.HalfFloatType;
+  const velocityDebug = new URLSearchParams(window.location.search).has("velocity-debug");
   /** Three screens (setViews), or null while one picture fills the canvas */
   let views: PostFxView[] | null = null;
   /** Ultra's TRAA on a chain: the main one, while one picture fills the canvas (the side screens' cameras are their own) */
   const traaOn = (chain: Chain) => ultra.traa && chain.main && views === null;
+  /** The share of the canvas the scene draws at while the resolve runs (setRenderScale) */
+  let upscaleNow = 1;
+  /** Ultra's TAAU on a chain: its TRAA, drawn below the canvas */
+  const upscaleOn = (chain: Chain) => traaOn(chain) && upscaleNow < 1;
   /** Ultra's wet reflections on a chain: the main one, one picture, and something on screen mirrors */
   const ssrOn = (chain: Chain) => Boolean(ultra.ssr) && reflective && chain.main && views === null;
   /** Ultra's rain splashes on a chain: the main one, one picture, once it has rained */
@@ -777,6 +799,7 @@ export function createWebGPUPostFx(
     chain.aaInput?.dispose?.();
     chain.traa?.dispose();
     chain.traa = null;
+    chain.inner = [];
     for (const n of chain.lens) n.dispose();
     chain.lens = [];
     chain.meter?.dispose();
@@ -803,6 +826,20 @@ export function createWebGPUPostFx(
     // Ultra's OIT draws the scene's see-through surfaces in a second pass sharing this one's depth
     const scenePass = (oitOn(chain) ? oitPass : pass)(scene, chain.camera, { samples: useTraa ? 0 : quality.samples }) as THREE.PassNode;
     pinSize(scenePass, chain);
+    // Ultra's upscaling: the scene and every pass before the resolve at the scene's share of the canvas, each at its
+    // own share of that (`base`)
+    chain.innerScale = upscaleOn(chain) ? upscaleNow : 1;
+    const inner = (apply: (scale: number) => void) => {
+      chain.inner.push(apply);
+      apply(chain.innerScale);
+    };
+    const innerRtt = (node: unknown) => {
+      const rtt = node as { setResolutionScale?: (s: number) => void; getResolutionScale?: () => number };
+      if (!rtt.setResolutionScale) return;
+      const base = rtt.getResolutionScale?.() ?? 1;
+      inner((k) => rtt.setResolutionScale!(base * k));
+    };
+    inner((k) => scenePass.setResolutionScale(k));
     if (useTraa || useSsr) {
       // The resolve reprojects by the velocity; the wet reflections trace from what the mirroring surfaces wrote
       const outputs: Record<string, THREE.Node> = { output };
@@ -828,6 +865,7 @@ export function createWebGPUPostFx(
       const composite = vec4(mix(accum.rgb.div(max(accum.a, 1e-5)), beauty.rgb, reveal), beauty.a);
       const staged = convertToTexture(composite) as unknown as Tex & { dispose?: () => void; setSize?: (w: number, h: number) => void };
       if (staged.setSize) pinSize(staged as { setSize(w: number, h: number): void }, chain);
+      innerRtt(staged);
       chain.staged.push(staged);
       sceneColor = staged;
     }
@@ -850,7 +888,7 @@ export function createWebGPUPostFx(
         roughnessNode: wetTex.a,
         camera: chain.camera,
       } as never) as unknown as SSRNode;
-      trace.resolutionScale = WET_SSR.scale;
+      inner((k) => (trace.resolutionScale = WET_SSR.scale * k));
       trace.quality.value = WET_SSR.quality;
       trace.maxDistance.value = WET_SSR.maxDistanceM;
       trace.thickness.value = WET_SSR.thicknessM;
@@ -902,6 +940,7 @@ export function createWebGPUPostFx(
       })();
       const staged = convertToTexture(composite) as unknown as Tex & { dispose?: () => void; setSize?: (w: number, h: number) => void };
       if (staged.setSize) pinSize(staged as { setSize(w: number, h: number): void }, chain);
+      innerRtt(staged);
       chain.staged.push(staged);
       hdr = staged;
     }
@@ -911,7 +950,7 @@ export function createWebGPUPostFx(
       // wide as its noise tile at half resolution, then a depth-aware 3x3 in the composite (the TRAA alone can't
       // settle it at racing speed)
       const node = gtao(sceneDepth, null as never, chain.camera) as unknown as GTAONode;
-      node.resolutionScale = 0.5;
+      inner((k) => (node.resolutionScale = 0.5 * k));
       // The search radius capped on screen as WebGL's is (AO.maxRadiusShare of the frame's height): close to the
       // camera (the car from the chase and cockpit views) a full radius spans most of the screen, too few samples
       // for so wide a search, and the occlusion came out dark and blotchy. Read when the node builds its shader
@@ -931,12 +970,14 @@ export function createWebGPUPostFx(
         resolutionScale: 0.5,
       } as never) as unknown as Tex & { dispose?: () => void; setSize?: (w: number, h: number) => void };
       if (blurred.setSize) pinSize(blurred as { setSize(w: number, h: number): void }, chain);
+      innerRtt(blurred);
       chain.staged.push(blurred);
       const staged = convertToTexture(aoComposite(hdr, sceneDepth, blurred, chain.camera, true)) as unknown as Tex & {
         dispose?: () => void;
         setSize?: (w: number, h: number) => void;
       };
       if (staged.setSize) pinSize(staged as { setSize(w: number, h: number): void }, chain);
+      innerRtt(staged);
       chain.staged.push(staged);
       hdr = staged;
     }
@@ -944,6 +985,7 @@ export function createWebGPUPostFx(
       // On the ground, before the haze that greys them out with distance
       const staged = convertToTexture(rainHits(hdr, sceneDepth, chain.camera)) as unknown as Tex & { dispose?: () => void; setSize?: (w: number, h: number) => void };
       if (staged.setSize) pinSize(staged as { setSize(w: number, h: number): void }, chain);
+      innerRtt(staged);
       chain.staged.push(staged);
       hdr = staged;
     }
@@ -954,7 +996,11 @@ export function createWebGPUPostFx(
     // Ultra's light in the air after the mist (the sun's rays shadow its glow), before the TRAA resolve
     const parts = { volumetric: volOn(chain), sunrays: raysOn(chain), flash: flashOn(chain), mist: useFog };
     const lit: HdrStage | null = atmoOn(chain)
-      ? (c, d, cam) => atmo.stage(c, d, cam, parts, chain.staged, (n) => pinSize(n as { setSize(w: number, h: number): void }, chain))
+      ? (c, d, cam) =>
+          atmo.stage(c, d, cam, parts, chain.staged, (n) => {
+            pinSize(n as { setSize(w: number, h: number): void }, chain);
+            innerRtt(n);
+          })
       : null;
     // The physical sky's clouds and haze on every screen (each side screen marches its own)
     for (const stage of [skyStage, air, lit, hdrStage]) {
@@ -964,13 +1010,17 @@ export function createWebGPUPostFx(
         setSize?: (w: number, h: number) => void;
       };
       if (staged.setSize) pinSize(staged as { setSize(w: number, h: number): void }, chain);
+      innerRtt(staged);
       chain.staged.push(staged);
       hdr = staged;
     }
     if (useTraa) {
-      // On the HDR image before bloom, the clouds and haze included (their edges against the cars resolve with it)
-      const resolve = traa(hdr, sceneDepth, scenePass.getTextureNode("velocity"), chain.camera) as unknown as TRAANode;
+      // On the HDR image before bloom, the clouds and haze included (their edges against the cars resolve with it);
+      // TAAU reconstructs the canvas's resolution from a scene drawn below it
+      const make = upscaleOn(chain) ? racingTaau : traa;
+      const resolve = make(hdr, sceneDepth, scenePass.getTextureNode("velocity"), chain.camera) as unknown as TRAANode | TAAUNode;
       chain.traa = resolve;
+      if (make === racingTaau) console.info(`[gpu] TAAU upscaling from ${Math.round(chain.innerScale * 100)}% of the canvas`);
       hdr = (resolve as unknown as { getTextureNode(): Tex }).getTextureNode();
     }
     if (dofOn(chain)) {
@@ -1031,6 +1081,14 @@ export function createWebGPUPostFx(
           1.0
         )
       : vec4((sRGBTransferOETF(graded) as unknown as N).rgb, 1.0);
+    // `?velocity-debug` (with the TRAA): the scene's motion vectors in place of the image (red/green: screen x/y,
+    // 0.5 still; brighter: faster), to check that everything moving writes its movement
+    if (useTraa && velocityDebug) {
+      const v = (scenePass.getTextureNode("velocity") as unknown as N).xy.mul(vec2(40, 40));
+      chain.pipeline.outputNode = vec4(clamp(v.add(0.5), 0, 1), 0.0, 1.0);
+      chain.pipeline.needsUpdate = true;
+      return;
+    }
     if (quality.aa && quality.samples === 0 && !useTraa) {
       const aaInput = convertToTexture(display) as unknown as Tex & { dispose?: () => void; setSize?: (w: number, h: number) => void };
       if (aaInput.setSize) pinSize(aaInput as { setSize(w: number, h: number): void }, chain);
@@ -1053,6 +1111,8 @@ export function createWebGPUPostFx(
       aaInput: null,
       sizePx: null,
       traa: null,
+      innerScale: 1,
+      inner: [],
       ssr: null,
       dof: null,
       ao: null,
@@ -1158,6 +1218,23 @@ export function createWebGPUPostFx(
   return {
     get multisampled() {
       return quality.samples > 0 && !traaOn(main);
+    },
+    upscaler: "temporal" as const,
+    setRenderScale(scale: number): void {
+      const next = Number.isFinite(scale) && scale < 0.99 ? Math.max(0.25, scale) : 1;
+      if (Math.abs(next - upscaleNow) < 1e-4) return;
+      const was = upscaleOn(main);
+      upscaleNow = next;
+      if (upscaleOn(main) !== was) {
+        // Native and upscaled are different resolves
+        build(main);
+        return;
+      }
+      if (!was) return;
+      // Another share: the passes resized in place, the history kept (it is the canvas's size)
+      main.innerScale = next;
+      for (const apply of main.inner) apply(next);
+      console.info(`[gpu] upscaling from ${Math.round(next * 100)}% of the canvas`);
     },
     resetHistory(): void {
       historyStale = true;

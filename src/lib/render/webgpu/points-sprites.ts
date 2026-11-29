@@ -1,5 +1,6 @@
 import * as THREE from "three/webgpu";
-import { instancedBufferAttribute } from "three/tsl";
+import { instancedBufferAttribute, reference } from "three/tsl";
+import { POINT_SCALE } from "../point-scale";
 
 /*
  * WebGPU draws a THREE.Points as one pixel per point (it has no point size), and its map then asks for a "uv" the
@@ -26,6 +27,8 @@ export function pointsAsSprites(root: THREE.Object3D): void {
     if (before && before !== position) material = material.clone();
     const instanced = new THREE.InstancedBufferAttribute(position.array as Float32Array, 3);
     material.positionNode = instancedBufferAttribute(instanced);
+    // Sized in canvas pixels: drawn below the canvas (Ultra's upscaling) they keep their size on screen
+    (material as unknown as { scaleNode?: unknown }).scaleNode = reference("value", "float", POINT_SCALE);
     placed.set(material, position);
     const sprite = new THREE.Sprite(material as unknown as THREE.SpriteMaterial);
     sprite.count = position.count;
