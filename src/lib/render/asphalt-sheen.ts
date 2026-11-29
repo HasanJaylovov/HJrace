@@ -59,6 +59,9 @@ const RUBBER_ALBEDO = 0.85;
 export const PUDDLE_START_MM = 0.35;
 export const PUDDLE_FULL_MM = 2.4;
 
+/** wet-wakes.ts puddleShore in GLSL */
+const PUDDLE_SHORE_GLSL = (level: string) => `max( 1.05 - 0.45 * ${level}, 1.25 - 1.25 * ${level} )`;
+
 /** 0..1: how high standing water stands, from the weather's water depth (mm) */
 export function standingWaterLevel(waterMm: number): number {
   if (!(waterMm > PUDDLE_START_MM)) return 0;
@@ -786,7 +789,7 @@ if ( lc26WetRaw > 0.0 ) {
 	lc26Film = smoothstep( 0.0, 0.55, lc26Level );
 	// Where the water model pools it (green), broken into shorelines by the road's own unevenness
 	float lc26Relief = lc26Mask.g + 0.16 * lc26Broad + 0.07 * lc26Fine;
-	float lc26Shore = 1.05 - 0.45 * lc26Level;
+	float lc26Shore = ${PUDDLE_SHORE_GLSL("lc26Level")};
 	lc26PuddleMask = lc26Level > 0.0 && uPuddleQuality > 0.5 ? smoothstep( lc26Shore, lc26Shore + 0.035, lc26Relief ) : 0.0;
 	float lc26Soak = smoothstep( 0.0, 0.6, lc26Wet );
 	// Water in the pores: much darker, and a little more saturated (less light scattered back out white)

@@ -250,7 +250,8 @@ registerNodePatch("asphalt-sheen", (material, ...args) => {
         const level = mix(f(a.water.uWaterLevel), f(a.water.uLineWaterLevel), lineW).toVar();
         film.assign(smoothstep(0.0, 0.55, level));
         const relief = mask.g.add(broad.mul(0.16)).add(fine.mul(0.07));
-        const shore = float(1.05).sub(level.mul(0.45));
+        // asphalt-sheen.ts puddleShore: the first water in the deepest hollows, spreading out from them
+        const shore = max(float(1.05).sub(level.mul(0.45)), float(1.25).sub(level.mul(1.25)));
         puddle.assign(level.greaterThan(0.0).and(puddleQ.greaterThan(0.5)).select(smoothstep(shore, shore.add(0.035), relief), float(0.0)));
         const soak = smoothstep(0.0, 0.6, wet).toVar();
         // Water in the pores: much darker, and a little more saturated
