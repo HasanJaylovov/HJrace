@@ -2399,7 +2399,10 @@ export class DriveSession {
       });
       // WebGPU: the model lands later (its file, then its parts), often after that compile: its pipelines were made on
       // the draw path then, the frame waiting for each (87 of 92 on a first switch to the GT3)
-      if (prepared) carModelWatch = { rig: carRig, meshes: meshCount(carRig.root), untilMs: performance.now() + CAR_MODEL_WATCH_MS };
+      if (prepared) {
+        const now = performance.now();
+        carModelWatch = { rig: carRig, meshes: meshCount(carRig.root), untilMs: now + CAR_MODEL_WATCH_MS, endMs: now + 3 * CAR_MODEL_WATCH_MS, compiles: 0 };
+      }
     };
     /**
      * WebGPU, after a car switch: the new car's meshes and materials checked each frame until the model has been in
@@ -2407,7 +2410,9 @@ export class DriveSession {
      * the car alone is precompiled for the scene pass (its lights from the scene), Ultra's OIT pass and the sun's
      * shadow, so its pipelines are made by the queue, asynchronously, while the picture holds
      */
-    let carModelWatch: { rig: SimCarRig; meshes: number; untilMs: number } | null = null;
+    let carModelWatch: { rig: SimCarRig; meshes: number; untilMs: number; endMs: number; compiles: number } | null = null;
+    /** Precompiles one car switch may queue: a car whose materials kept changing must not hold the picture for long */
+    const CAR_MODEL_MAX_COMPILES = 6;
     /** The car's meshes and the materials they wear, as one number: it moves when a part or a material comes in */
     const meshCount = (root: THREE.Object3D) => {
       let n = 0;
@@ -2423,15 +2428,16 @@ export class DriveSession {
     const precompileCarModel = (nowMs: number): boolean => {
       const w = carModelWatch;
       if (!w || !prepared) return false;
-      if (w.rig !== carRig || disposed || gpuLost || nowMs > w.untilMs) {
+      if (w.rig !== carRig || disposed || gpuLost || nowMs > w.untilMs || w.compiles >= CAR_MODEL_MAX_COMPILES) {
         carModelWatch = null;
         return false;
       }
       const n = meshCount(carRig.root);
       if (n === w.meshes) return false;
       w.meshes = n;
+      w.compiles++;
       // Its parts may come over a few frames (the body, the wheels, a livery): watched a while longer
-      w.untilMs = nowMs + CAR_MODEL_WATCH_MS;
+      w.untilMs = Math.min(w.endMs, nowMs + CAR_MODEL_WATCH_MS);
       scene.updateMatrixWorld();
       patchCarsForProbes("car model");
       if (nightPatchesAtLoad || venueNight?.mode === "lamps" || floodLights) prepareCarForLamps(carRig.root);
