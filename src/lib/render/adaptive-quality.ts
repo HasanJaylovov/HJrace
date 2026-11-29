@@ -189,15 +189,19 @@ export interface RenderPlan {
   lightning?: boolean;
   /**
    * Ultra: covered places look covered (probe-grid.ts): the sky's light dimmed under roofs, in tunnels and garages,
-   * their own lamps and the light bounced in off sunlit surfaces. High draws it too (it costs two texture reads per lit
-   * pixel; the bake runs on a worker after load), with no rung; on Ultra the rung fades it out
+   * their own lamps and the light bounced in off sunlit surfaces. Medium and High draw it too off touch screens (it
+   * costs two texture reads per lit pixel; the bake runs on a worker after load), with no rung; on Ultra the rung fades it out
    */
   probes?: boolean;
   /** Multiplies the device pixel ratio after the preset's own cap */
   renderScale: number;
   /** The live car reflections (the probe); off on Low */
   reflections: boolean;
-  /** Hardware MSAA samples (off on Low and on touch devices) */
+  /**
+   * Hardware MSAA (High off touch screens). Low, Medium and touch screens anti-alias with FXAA instead whatever this
+   * says (golden-hour-environment.ts postAntiAlias), so their ladders have no "anti-aliasing off" rung: it would take
+   * the FXAA's fraction of a millisecond and leave every edge bare
+   */
   msaa: boolean;
   /** Bloom post-processing (High only; stays on even when MSAA is disabled on touch screens) */
   bloom: boolean;
@@ -253,7 +257,7 @@ export function presetPlan(quality: GraphicsQuality, renderScale: number, opts?:
     quality,
     renderScale,
     reflections: quality !== "low",
-    msaa: !touch && quality !== "low",
+    msaa: !touch && quality === "high",
     bloom: quality === "high",
     shadows: quality === "low" ? "off" : "full",
     ao: !touch && quality !== "low" && lightingOn("ao"),

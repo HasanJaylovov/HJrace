@@ -2013,14 +2013,15 @@ export class DriveSession {
       if (g.quality === "ultra") return planNow?.crowds === false ? "high" : "ultra";
       return g.quality;
     };
-    // Covered places (probe-grid.ts): High and Ultra off touch screens; `?light-probes=off` leaves it out
+    // Covered places (probe-grid.ts): Medium, High and Ultra off touch screens; `?light-probes=off` leaves it out. Its two
+    // texture reads per lit pixel measured below the noise at 4K on WebGL High (29 Nov 2026), so Medium has it too
     let probeGrid: ProbeGrid | null = null;
     /** Bakes the grid again keeping what follows the sun (once: the grid asks, takeFollowRequest), or null */
     let followProbeSun: (() => void) | null = null;
     let probeCarSweep = 0;
     const probesOn = () => {
       const q = settings.graphics.quality;
-      return q === "high" || (q === "ultra" && planNow?.probes !== false);
+      return q === "medium" || q === "high" || (q === "ultra" && planNow?.probes !== false);
     };
     /**
      * The cars take the grid's fill, lamps and bounce (their reflections are the live probe's). The patch changes a
@@ -2055,7 +2056,7 @@ export class DriveSession {
     };
     const buildProbeGrid = (root: THREE.Object3D) => {
       const q = settings.graphics.quality;
-      if (probeGrid || disposed || touchGraphics || bareRequested() || !lightingOn("probes") || (q !== "high" && q !== "ultra")) return;
+      if (probeGrid || disposed || touchGraphics || bareRequested() || !lightingOn("probes") || q === "low") return;
       const lines: CorridorLine[] = [];
       const xyz: number[] = [];
       const hw: number[] = [];
