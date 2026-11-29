@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { setStaticShadowLevelSource } from "./static-shadow-epoch";
 import { withBasePath } from "@/lib/base-path";
 import { createGltfLoader } from "@/lib/render/gltf-loader";
 import { DETAIL_LAYER, SHADOW_PROXY_LAYER } from "@/lib/render/layers";
@@ -245,9 +246,31 @@ class TileLod extends THREE.LOD {
     for (let i = 0; i < this.levels.length; i++) this.levels[i].distance = (this.baseDistances[i] ?? this.levels[i].distance) * reach;
   }
 
+  /** Per level: whether it holds a shadow caster (found on first use) */
+  private castsByLevel: boolean[] = [];
+  /** The level the sun's cached static shadows last saw */
+  shadowLevel = -1;
+
+  casts(level: number): boolean {
+    const object = this.levels[level]?.object;
+    if (!object) return false;
+    let casts = this.castsByLevel[level];
+    if (casts === undefined) {
+      casts = false;
+      object.traverse((o) => {
+        if ((o as THREE.Mesh).isMesh && o.castShadow) casts = true;
+      });
+      this.castsByLevel[level] = casts;
+    }
+    return casts;
+  }
+
   override update(camera: THREE.Camera): void {
     const levels = this.levels;
     if (levels.length <= 1) return;
+    // The sun's shadow cascades keep the view's pick (three's WebGPU renderer runs this for each cascade's camera, high
+    // above the circuit; WebGL's shadow pass never does)
+    if ((camera as THREE.OrthographicCamera).isOrthographicCamera) return;
     _camPos.setFromMatrixPosition(camera.matrixWorld);
     const distance = this.box.distanceToPoint(_camPos) / ((camera as THREE.PerspectiveCamera).zoom ?? 1);
     levels[0].object.visible = true;
@@ -534,6 +557,20 @@ function addShadowProxies(level: THREE.Object3D, source: THREE.Object3D): void {
   });
   for (const p of proxies) level.add(p);
 }
+
+/**
+ * The sun's cached static shadows (static-shadow-fit.ts), at their shadow pass: each tile whose level has changed since
+ * the last one, to or from a level with shadow casters. Compared there, not reported as levels switch: the reflection
+ * probe and the mirrors pick levels for their own cameras between the view's passes.
+ */
+setStaticShadowLevelSource((visit) => {
+  for (const lod of tileLods) {
+    const level = (lod as unknown as { _currentLevel: number })._currentLevel;
+    if (level === lod.shadowLevel) continue;
+    if (lod.casts(level) || (lod.shadowLevel >= 0 && lod.casts(lod.shadowLevel))) visit(lod.box);
+    lod.shadowLevel = level;
+  }
+});
 
 /** Forget scenery from a previous circuit (its meshes are disposed with the scene) */
 export function resetSceneryInstances(): void {

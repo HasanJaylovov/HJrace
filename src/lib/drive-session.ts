@@ -1,5 +1,6 @@
 import { cloneHudTelemetry, createHudTelemetryCommit } from "@/lib/hud-telemetry";
-import { FarCascadeCadence } from "@/lib/render/far-cascade-cadence";
+import { StaticShadowCache } from "@/lib/render/static-shadow-cache";
+import { staticShadowFrame, staticShadowRoots } from "@/lib/render/static-shadow-epoch";
 import { setDriverBodyShown } from "@/lib/render/driver-figure";
 import * as THREE from "three";
 import { SpotterEngine } from "@/lib/sim/spotter";
@@ -1843,12 +1844,22 @@ export class DriveSession {
     }
     /** The plan drawn now (applyGraphics) */
     let planNow: RenderPlan | null = null;
-    // WebGL: the sun's far shadow cascade drawn every other frame while no car is in it (far-cascade-cadence.ts)
-    // (`?farcascade=off` draws it every frame, for comparing)
-    const farCascade =
-      webgpuKit || new URLSearchParams(window.location.search).get("farcascade") === "off" ? null : new FarCascadeCadence(renderer, env.sunLight);
-    if (farCascade && new URLSearchParams(window.location.search).has("profile")) {
-      (window as unknown as { __lcFarCascade?: FarCascadeCadence }).__lcFarCascade = farCascade;
+    // The sun's static shadow casters (the circuit) drawn into the cascades only when their fit moves, the cars over
+    // them every frame: static-shadow-cache.ts on WebGL, the kit's sun shadow node on WebGPU (`?shadowcache=off` draws
+    // everything every frame, for comparing)
+    staticShadowRoots.clear();
+    staticShadowFrame.enabled = new URLSearchParams(window.location.search).get("shadowcache") !== "off";
+    const shadowCache = webgpuKit ? null : new StaticShadowCache(renderer, env.sunLight);
+    if (new URLSearchParams(window.location.search).has("profile")) {
+      (window as unknown as { __lcShadowCache?: unknown }).__lcShadowCache = {
+        stats: () => (shadowCache ? shadowCache.stats() : webgpuKit?.sunShadowStats()),
+        get enabled() {
+          return staticShadowFrame.enabled;
+        },
+        set enabled(on: boolean) {
+          staticShadowFrame.enabled = on;
+        },
+      };
     }
     // Rain streaks around the camera (one GPU-animated draw, hidden in the dry)
     // On WebGPU the raw-GLSL effects take the kit's node twins (`?bare` too: a ShaderMaterial cannot draw there)
@@ -2000,6 +2011,7 @@ export class DriveSession {
 
     const builtCircuit = buildCircuitScene(track);
     scene.add(builtCircuit.sceneGroup);
+    staticShadowRoots.add(builtCircuit.sceneGroup);
     /**
      * What the cars do to the road (skid marks, laid rubber, dirt, marbles, the drying line), drawn into a map the asphalt
      * reads, on both renderers; its size follows the preset (applyGraphics), off on Low and phones and with `?bare`
@@ -2294,6 +2306,7 @@ export class DriveSession {
         flagPanels = createFlagPanels(root, track, physics.groundQuery ?? null);
         if (flagPanels) {
           scene.add(flagPanels.group);
+          staticShadowRoots.add(flagPanels.group);
           if (profiling) (window as unknown as { __lcFlagPanels?: unknown }).__lcFlagPanels = flagPanels.survey;
         }
       }
@@ -6713,13 +6726,10 @@ export class DriveSession {
         } else {
           const t0 = loggedFirstFrame && !firstFrameLog ? 0 : performance.now();
           startupMonitor?.begin();
-          if (farCascade) {
-            // The cars drawn this frame, the player's included (a trackside camera can see it far off)
-            farCascade.beginFrame(camera);
-            farCascade.noteMover(carRig.root.position);
-            for (let i = 0; i < drawnPeers.length; i++) farCascade.noteMover(drawnPeers[i].position);
-            farCascade.arm(camera, !screensNow);
-          }
+          // The sun's cached static shadows: this view (not triple screens) and the player's car, which casts only into
+          // the cascades its shadow reaches (a trackside camera can see it far off)
+          staticShadowFrame.armedFor = screensNow ? null : camera;
+          staticShadowFrame.mover = carRig.root;
           trackState.render(renderer, drawDtS);
           offroadMap?.render(renderer, drawDtS);
           postFx.render(drawDtS);
@@ -6867,7 +6877,12 @@ export class DriveSession {
       document.removeEventListener("visibilitychange", onVisibilityChange);
       // Before the GPU layer: each puts back the shadow pass it wrapped, in the reverse order
       passMeter?.dispose();
-      farCascade?.dispose();
+      shadowCache?.dispose();
+      // (only this session's: a session started meanwhile keeps its own)
+      staticShadowRoots.delete(builtCircuit.sceneGroup);
+      if (flagPanels) staticShadowRoots.delete(flagPanels.group);
+      if (staticShadowFrame.armedFor === camera) staticShadowFrame.armedFor = null;
+      if (staticShadowFrame.mover === carRig.root) staticShadowFrame.mover = null;
       gpuLayer.dispose();
       renderer.domElement.removeEventListener("pointerdown", onFreeCamPointerDown);
       renderer.domElement.removeEventListener("pointermove", onFreeCamPointerMove);

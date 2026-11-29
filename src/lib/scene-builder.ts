@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { bumpStaticShadows } from "@/lib/render/static-shadow-epoch";
 import { inDeadZone, type BuiltTrackData } from "@/lib/track-data";
 import { withBasePath } from "@/lib/base-path";
 import { aiLineOffsetM, type BrakingGuide } from "@/lib/sim/speed-profile";
@@ -501,6 +502,8 @@ function loadTrackGlb(
 
       // Hide the procedural stand-in geometry once the authored circuit is live
       fallbackGroup.visible = false;
+      // The sun's cached static shadows: the circuit's own model replaces its stand-in
+      bumpStaticShadows();
       assetProgress.done("track");
     })
     .catch((err) => {

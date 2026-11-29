@@ -2,6 +2,7 @@ import * as THREE from "three";
 import type { CarTelemetry } from "@/types/f1";
 import { planarUvGeometry } from "./planar-uv";
 import { revLedBand, revLeds, revRangeFor, type RevLedBand } from "@/lib/sim/rev-range";
+import { mobileClassGpu } from "@/lib/vr/headset";
 
 /**
  * Steering-wheel screen for the LC26 GLB.
@@ -20,6 +21,11 @@ const CANVAS_H = 256;
 const BOX_X = 36;
 const BOX_W = 440;
 const REDRAW_INTERVAL_MS = 1000 / 30;
+/**
+ * On phones and tablets (the phone profile) 15 Hz: each redraw is a canvas upload inside the frame, which costs a
+ * phone more than the screen's own rate shows
+ */
+const TOUCH_REDRAW_INTERVAL_MS = 1000 / 15;
 
 const LED_COUNT = 15;
 const LED_GAP = 4;
@@ -133,6 +139,9 @@ export class SteeringWheelDisplay {
   private readonly ctx: CanvasRenderingContext2D | null = null;
   private readonly texture: THREE.CanvasTexture | null = null;
   private lastDrawMs = -Infinity;
+  private readonly redrawIntervalMs = typeof window !== "undefined" && mobileClassGpu() ? TOUCH_REDRAW_INTERVAL_MS : REDRAW_INTERVAL_MS;
+  /** What the screen shows now: a redraw that would show the same is skipped, upload and all */
+  private shown = "";
   /** The LED bar's first LED and shift point (rpm); unset, the bar follows `revRangeFor` the telemetry's car, as the HUD */
   private readonly revRange: readonly [number, number] | null;
 
@@ -198,16 +207,34 @@ export class SteeringWheelDisplay {
     mesh.geometry = ownGeo;
     mesh.material = mat;
     this.draw(BLANK_SCREEN, 0, null);
+    this.shown = this.screenKey(BLANK_SCREEN, 0, null);
     tex.needsUpdate = true;
   }
 
-  /** Redraws at most 30 Hz; the texture is only flagged for upload when the canvas was redrawn */
+  /**
+   * Redraws at most 30 Hz (15 on touch screens), and only when something it shows changed; the texture is only flagged
+   * for upload when the canvas was redrawn
+   */
   update(t: CarTelemetry, nowMs: number, extra?: { deltaMs?: number | null }): void {
     if (!this.found || !this.ctx || !this.texture) return;
-    if (nowMs - this.lastDrawMs < REDRAW_INTERVAL_MS && nowMs >= this.lastDrawMs) return;
+    if (nowMs - this.lastDrawMs < this.redrawIntervalMs && nowMs >= this.lastDrawMs) return;
     this.lastDrawMs = nowMs;
-    this.draw(t, nowMs, extra?.deltaMs ?? null);
+    const deltaMs = extra?.deltaMs ?? null;
+    const key = this.screenKey(t, nowMs, deltaMs);
+    if (key === this.shown) return;
+    this.shown = key;
+    this.draw(t, nowMs, deltaMs);
     this.texture.needsUpdate = true;
+  }
+
+  /** Everything `draw` puts on the screen, as text */
+  private screenKey(t: ScreenInput, nowMs: number, deltaMs: number | null): string {
+    const { lit, atShift } = revLeds(t.rpm, this.revRange ?? revRangeFor(t.f12026?.carId), LED_COUNT);
+    const leds = atShift ? (Math.floor(nowMs / 100) % 2 === 0 ? "S" : "s") : String(lit);
+    const temps = t.tireTempsC.map((c) => (Number.isFinite(c) ? Math.round(c) : 0)).join(",");
+    const speed = Number.isFinite(t.speedKmh) ? Math.round(t.speedKmh) : 0;
+    const delta = deltaMs === null || !Number.isFinite(deltaMs) ? "-" : (deltaMs / 1000).toFixed(3);
+    return `${leds}|${temps}|${t.gear}|${speed}|${formatLap(t.currentLapTimeMs)}|${delta}`;
   }
 
   dispose(): void {

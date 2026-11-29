@@ -49,7 +49,7 @@ import "./car-pool";
 import { createGpuTimer, inspectorRequested, openInspector } from "./gpu-timing";
 import type { GpuTimer } from "../gpu-layer";
 // The sun's cascaded shadow with as many cascades as Ultra asks for (three's, vendored)
-import { SunLightNodeN } from "./sun-shadow-node";
+import { SunLightNodeN, sunShadowStats } from "./sun-shadow-node";
 import { useSunCascades } from "./sun-cascades";
 import { carPassPrecompiles, type PassPrecompile } from "./pass-precompile";
 // Ultra's night: clustered lighting, the circuit's lamps and the other cars' beams as real lights
@@ -106,6 +106,8 @@ export interface WebGPUKit {
    * before anything lit is built
    */
   useSunCascades(sunLight: THREE.Light, capacity: number): void;
+  /** The sun's static shadow cache's counters (sun-shadow-node.ts), null before its first cached pass */
+  sunShadowStats(): Record<string, unknown> | null;
   /**
    * The passes besides the scene pass that draw `root` with pipelines of their own (Ultra's OIT pass, the sun's shadow,
    * which compileAsync never builds), each as a target and the state to set around a precompile of `root`
@@ -152,6 +154,7 @@ export function loadWebGPUKit(): WebGPUKit {
     createPhysicalSky: createWebGPUPhysicalSky,
     sunLightNode: SunLightNodeN,
     useSunCascades,
+    sunShadowStats,
     carPassPrecompiles: (renderer, postFx, scene, root, sunLight, viewCamera) =>
       // (three's classic types for the session, three/webgpu's here: the same objects)
       carPassPrecompiles(renderer as never, postFx, scene as never, root as never, sunLight as never, viewCamera as never) as unknown as PassPrecompile[],
