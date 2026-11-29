@@ -728,8 +728,7 @@ export const quality = choice("tiles", {
     ];
   },
   columns: (env) => (env.ultraAvailable ? 4 : 3),
-  // The switch to or from Ultra changes the renderer, which waits for the menus while a car is on track
-  hint: (env) => (env.rendererSwapPending ? rt("quality.swapPending") : undefined),
+  // (the renderer a switch to or from Ultra waits on, and Ultra drawn on WebGL, have a row of their own: GraphicsTab)
   ...graphics("quality"),
   // A saved Ultra where it isn't offered (WebGPU gone, or failed lately) draws High: the row says so
   read: (env) => (env.settings.graphics.quality === "ultra" && !env.ultraAvailable ? "high" : env.settings.graphics.quality),

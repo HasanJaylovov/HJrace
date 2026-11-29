@@ -29,8 +29,12 @@ export interface SettingsEnv {
   vrActive?: boolean;
   /** Ultra (beta) can be offered: a desktop with WebGPU whose WebGPU hasn't failed lately */
   ultraAvailable?: boolean;
-  /** A switch to or from Ultra is waiting for the player to leave the car (or the online room) */
-  rendererSwapPending?: boolean;
+  /**
+   * What the Graphics tab says about the renderer, when it isn't the one the preset asks for: a switch to or from Ultra
+   * waiting (with Switch now where the drive can restart on the other one), or Ultra drawn as High on WebGL because
+   * WebGPU failed lately (with Try again). Null when the renderer is the one wanted
+   */
+  rendererStatus?: RendererStatus | null;
   onEnterVr?: () => void;
   /** What the automatic quality has lowered right now ("resolution 70%, car reflections off"); null with nothing */
   autoQualityLowered?: string | null;
@@ -45,6 +49,10 @@ export interface SettingsEnv {
   /** The driver key: save it to a file, load it from one, and what the last try said */
   driverKey?: { onExport: () => void; onImport: (file: File) => void; notice: string | null };
 }
+
+export type RendererStatus =
+  | { kind: "toUltra" | "fromUltra"; onSwitchNow?: () => void }
+  | { kind: "ultraOnWebGL"; onTryAgain: () => void };
 
 const EnvContext = createContext<SettingsEnv | null>(null);
 

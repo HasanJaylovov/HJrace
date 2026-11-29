@@ -359,8 +359,7 @@
         "high": "Full effects",
         "highTouch": "Full effects except MSAA",
         "ultra": "High's effects on WebGPU"
-      },
-      "swapPending": "The switch to or from Ultra waits until you leave the car"
+      }
     },
     "sharpLow": {
       "label": "Sharp Low",
@@ -712,7 +711,17 @@
       "experimental": "Experimental",
       "inVr": "In VR",
       "enterVr": "Enter VR",
-      "vrUltra": "VR runs on High or lower, not on Ultra"
+      "vrUltra": "VR runs on High or lower, not on Ultra",
+      "ultraWaiting": "Ultra is waiting to switch on",
+      "ultraWaitingHint": "The game still draws with WebGL. Switch now restarts this drive on Ultra.",
+      "ultraWaitingLater": "The game still draws with WebGL. Ultra starts once you leave the car.",
+      "ultraLeaving": "Still drawing on Ultra",
+      "ultraLeavingHint": "Switch now restarts this drive on WebGL.",
+      "ultraLeavingLater": "The new preset starts on WebGL once you leave the car.",
+      "switchNow": "Switch now",
+      "ultraOnWebGL": "Ultra is running as High",
+      "ultraOnWebGLHint": "WebGPU failed in this browser recently, so the game draws with WebGL.",
+      "tryAgain": "Try again"
     },
     "hud": {
       "title": "What the HUD shows"

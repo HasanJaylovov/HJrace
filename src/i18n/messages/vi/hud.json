@@ -317,7 +317,10 @@
       "nowPlaying": "{title}, {composer}",
       "enterVr": "Vào chế độ VR",
       "settings": "Cài đặt",
-      "mainMenu": "Menu chính"
+      "mainMenu": "Menu chính",
+      "switchToUltra": "Chuyển sang Siêu cao ngay",
+      "leaveUltra": "Rời mức Siêu cao ngay",
+      "switchRestarts": "Lượt chạy sẽ bắt đầu lại"
     },
     "prompts": {
       "move": "Di chuyển",

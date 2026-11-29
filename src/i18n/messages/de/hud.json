@@ -317,7 +317,10 @@
       "nowPlaying": "{title}, {composer}",
       "enterVr": "VR starten",
       "settings": "Einstellungen",
-      "mainMenu": "Hauptmenü"
+      "mainMenu": "Hauptmenü",
+      "switchToUltra": "Jetzt zu Ultra wechseln",
+      "leaveUltra": "Ultra jetzt verlassen",
+      "switchRestarts": "Die Fahrt startet neu"
     },
     "prompts": {
       "move": "Bewegen",

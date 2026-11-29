@@ -359,8 +359,7 @@
         "high": "Effets complets",
         "highTouch": "Effets complets sauf MSAA",
         "ultra": "Les effets d'Élevée avec WebGPU"
-      },
-      "swapPending": "Le passage vers ou depuis Ultra se fera quand vous quitterez la voiture"
+      }
     },
     "sharpLow": {
       "label": "Basse nette",
@@ -712,7 +711,17 @@
       "experimental": "Expérimental",
       "inVr": "En VR",
       "enterVr": "Entrer en VR",
-      "vrUltra": "La VR fonctionne en Élevée ou moins, pas en Ultra"
+      "vrUltra": "La VR fonctionne en Élevée ou moins, pas en Ultra",
+      "ultraWaiting": "Ultra attend de s'activer",
+      "ultraWaitingHint": "Le jeu dessine encore avec WebGL. Changer maintenant relance cette session en Ultra.",
+      "ultraWaitingLater": "Le jeu dessine encore avec WebGL. Ultra démarrera quand vous quitterez la voiture.",
+      "ultraLeaving": "Toujours en Ultra",
+      "ultraLeavingHint": "Changer maintenant relance cette session avec WebGL.",
+      "ultraLeavingLater": "Le nouveau niveau démarrera avec WebGL quand vous quitterez la voiture.",
+      "switchNow": "Changer maintenant",
+      "ultraOnWebGL": "Ultra tourne en Élevée",
+      "ultraOnWebGLHint": "WebGPU a échoué récemment dans ce navigateur : le jeu dessine avec WebGL.",
+      "tryAgain": "Réessayer"
     },
     "hud": {
       "title": "Ce que le HUD affiche"

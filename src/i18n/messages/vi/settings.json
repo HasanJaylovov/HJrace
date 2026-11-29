@@ -359,8 +359,7 @@
         "high": "Đầy đủ hiệu ứng",
         "highTouch": "Đầy đủ hiệu ứng trừ MSAA",
         "ultra": "Hiệu ứng của mức Cao trên WebGPU"
-      },
-      "swapPending": "Việc chuyển sang hoặc rời mức Siêu cao sẽ diễn ra khi bạn rời xe"
+      }
     },
     "sharpLow": {
       "label": "Thấp sắc nét",
@@ -712,7 +711,17 @@
       "experimental": "Thử nghiệm",
       "inVr": "Đang ở chế độ VR",
       "enterVr": "Vào chế độ VR",
-      "vrUltra": "VR chạy ở mức Cao trở xuống, không chạy ở Siêu cao"
+      "vrUltra": "VR chạy ở mức Cao trở xuống, không chạy ở Siêu cao",
+      "ultraWaiting": "Siêu cao đang chờ chuyển",
+      "ultraWaitingHint": "Trò chơi vẫn vẽ bằng WebGL. Chuyển ngay sẽ bắt đầu lại lượt chạy này ở mức Siêu cao.",
+      "ultraWaitingLater": "Trò chơi vẫn vẽ bằng WebGL. Mức Siêu cao bắt đầu khi bạn rời xe.",
+      "ultraLeaving": "Vẫn đang ở mức Siêu cao",
+      "ultraLeavingHint": "Chuyển ngay sẽ bắt đầu lại lượt chạy này bằng WebGL.",
+      "ultraLeavingLater": "Mức mới sẽ bắt đầu bằng WebGL khi bạn rời xe.",
+      "switchNow": "Chuyển ngay",
+      "ultraOnWebGL": "Siêu cao đang chạy như mức Cao",
+      "ultraOnWebGLHint": "WebGPU vừa gặp lỗi trên trình duyệt này, nên trò chơi vẽ bằng WebGL.",
+      "tryAgain": "Thử lại"
     },
     "hud": {
       "title": "Nội dung hiển thị trên HUD"

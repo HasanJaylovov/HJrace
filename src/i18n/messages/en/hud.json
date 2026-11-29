@@ -317,7 +317,10 @@
       "nowPlaying": "{title}, {composer}",
       "enterVr": "Enter VR",
       "settings": "Settings",
-      "mainMenu": "Main menu"
+      "mainMenu": "Main menu",
+      "switchToUltra": "Switch to Ultra now",
+      "leaveUltra": "Leave Ultra now",
+      "switchRestarts": "The drive restarts"
     },
     "prompts": {
       "move": "Move",

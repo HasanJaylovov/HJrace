@@ -97,6 +97,7 @@ export function GraphicsTab() {
   return (
     <SettingsCard
       title={tx("title")}
+      before={<RendererStatusRow />}
       rows={[
         quality,
         ...(ultraChosen ? [upscale] : []),
@@ -126,6 +127,38 @@ export function GraphicsTab() {
         </Button>
       </SettingRow>
     </SettingsCard>
+  );
+}
+
+/**
+ * The renderer, said plainly when it isn't the one the preset asks for: a switch to or from Ultra still waiting (picked
+ * in the car: Switch now restarts the drive on the other one, where it can), or Ultra drawn as High on WebGL because
+ * WebGPU failed in this browser lately (Try again)
+ */
+function RendererStatusRow() {
+  const env = useSettingsEnv();
+  const tx = useTranslations("settings.display.graphics");
+  const status = env.rendererStatus;
+  if (!status) return null;
+  if (status.kind === "ultraOnWebGL") {
+    return (
+      <SettingRow label={tx("ultraOnWebGL")} hint={tx("ultraOnWebGLHint")}>
+        <Button size="sm" variant="secondary" onClick={status.onTryAgain}>
+          {tx("tryAgain")}
+        </Button>
+      </SettingRow>
+    );
+  }
+  const toUltra = status.kind === "toUltra";
+  const hint = status.onSwitchNow
+    ? tx(toUltra ? "ultraWaitingHint" : "ultraLeavingHint")
+    : tx(toUltra ? "ultraWaitingLater" : "ultraLeavingLater");
+  return (
+    <SettingRow label={tx(toUltra ? "ultraWaiting" : "ultraLeaving")} hint={hint} disabled={!status.onSwitchNow} disabledReason={hint}>
+      <Button size="sm" variant="secondary" disabled={!status.onSwitchNow} onClick={() => status.onSwitchNow?.()}>
+        {tx("switchNow")}
+      </Button>
+    </SettingRow>
   );
 }
 

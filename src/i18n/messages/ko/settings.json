@@ -359,8 +359,7 @@
         "high": "모든 효과 적용",
         "highTouch": "MSAA 제외 모든 효과 적용",
         "ultra": "WebGPU로 구현한 높음의 효과"
-      },
-      "swapPending": "울트라 전환은 차에서 내린 뒤 적용됩니다"
+      }
     },
     "sharpLow": {
       "label": "선명한 낮음",
@@ -712,7 +711,17 @@
       "experimental": "실험적",
       "inVr": "VR 사용 중",
       "enterVr": "VR 입장",
-      "vrUltra": "VR은 울트라가 아닌 높음 이하에서 실행됩니다"
+      "vrUltra": "VR은 울트라가 아닌 높음 이하에서 실행됩니다",
+      "ultraWaiting": "울트라 전환 대기 중",
+      "ultraWaitingHint": "아직 WebGL로 그리고 있습니다. 지금 전환하면 이 주행을 울트라로 다시 시작합니다.",
+      "ultraWaitingLater": "아직 WebGL로 그리고 있습니다. 차에서 내리면 울트라가 시작됩니다.",
+      "ultraLeaving": "아직 울트라로 실행 중",
+      "ultraLeavingHint": "지금 전환하면 이 주행을 WebGL로 다시 시작합니다.",
+      "ultraLeavingLater": "차에서 내리면 새 품질이 WebGL로 시작됩니다.",
+      "switchNow": "지금 전환",
+      "ultraOnWebGL": "울트라가 높음으로 실행 중",
+      "ultraOnWebGLHint": "최근 이 브라우저에서 WebGPU가 실패해 WebGL로 그리고 있습니다.",
+      "tryAgain": "다시 시도"
     },
     "hud": {
       "title": "HUD 표시 항목"

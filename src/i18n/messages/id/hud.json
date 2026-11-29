@@ -317,7 +317,10 @@
       "nowPlaying": "{title}, {composer}",
       "enterVr": "Masuk VR",
       "settings": "Pengaturan",
-      "mainMenu": "Menu utama"
+      "mainMenu": "Menu utama",
+      "switchToUltra": "Ganti ke Ultra sekarang",
+      "leaveUltra": "Keluar dari Ultra sekarang",
+      "switchRestarts": "Sesi dimulai ulang"
     },
     "prompts": {
       "move": "Pindah",

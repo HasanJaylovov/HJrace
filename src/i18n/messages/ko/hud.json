@@ -317,7 +317,10 @@
       "nowPlaying": "{title}, {composer}",
       "enterVr": "VR 입장",
       "settings": "설정",
-      "mainMenu": "메인 메뉴"
+      "mainMenu": "메인 메뉴",
+      "switchToUltra": "지금 울트라로 전환",
+      "leaveUltra": "지금 울트라 끄기",
+      "switchRestarts": "주행이 다시 시작됩니다"
     },
     "prompts": {
       "move": "이동",
