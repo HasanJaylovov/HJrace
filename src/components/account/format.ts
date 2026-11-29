@@ -92,7 +92,15 @@ export function typedLinkCode(raw: string): string {
  *   every other site to the system browser; Electron names itself in the user agent
  */
 export function inDesktopApp(): boolean {
-  return inLauncher() || (typeof navigator !== "undefined" && /\bElectron\//.test(navigator.userAgent));
+  return inLauncher() || inElectronApp();
+}
+
+/**
+ * The retired Electron app only, by the name it gives itself in the user agent: never the launcher (it runs the game in
+ * the player's own Chrome or Edge) or a browser
+ */
+export function inElectronApp(): boolean {
+  return typeof navigator !== "undefined" && /\bElectron\//.test(navigator.userAgent);
 }
 
 /** The launcher's window, where passkeys can't work either: a passkey belongs to librecorsa.org, not 127.0.0.1 */

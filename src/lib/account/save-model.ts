@@ -70,6 +70,8 @@ export const KEY_CLASSES: Readonly<Record<string, KeyClass>> = {
   "librecorsa.update-reload": "device",
   "librecorsa.dualsense-prompt": "device",
   "librecorsa.triple-prompt": "device",
+  // The retired Electron app's notice (menu/RetiredAppNotice.tsx): when each place's was dismissed
+  "librecorsa.retired-app-notice": "device",
   "librecorsa.supportPrompt": "device",
   "librecorsa.whatsNewSeen": "device",
   "librecorsa.signInHintShown": "device",

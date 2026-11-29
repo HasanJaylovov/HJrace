@@ -478,6 +478,12 @@
     "confirmRestart": "Restart",
     "notNow": "Not now"
   },
+  "retiredApp": {
+    "title": "This desktop app is retired",
+    "body": "I no longer fix it, and force feedback doesn't work in it. Get the new LibreCorsa app, or play in Chrome or Edge.",
+    "getApp": "Get the new app",
+    "dismiss": "Dismiss"
+  },
   "loading": {
     "tipMenu": "Esc opens Garage, corner jump, AI races and multiplayer.",
     "tipBraking": "Brake straight, then trail off into the apex.",
