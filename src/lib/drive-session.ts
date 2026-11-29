@@ -383,6 +383,8 @@ const WARMUP_UPLOAD_BYTES = 96 * 1024 * 1024;
 const WARMUP_UPLOAD_BYTES_GENTLE = 24 * 1024 * 1024;
 /** A context loss heard of this soon after the page came back into view counts as one in the background (ms) */
 const BACKGROUND_LOSS_GRACE_MS = 5000;
+/** WebGPU: how long after a car switch (or its model's last new part) the car is watched for parts to precompile (ms) */
+const CAR_MODEL_WATCH_MS = 6000;
 /** On a gentle start the warm-up frame is drawn in parts first, each with this many materials' first draws at most */
 const WARMUP_GENTLE_NEW_MATERIALS = 3;
 
@@ -2394,6 +2396,42 @@ export class DriveSession {
         if (disposed) return;
         void compileForComposer().finally(() => visualFx.hidePrewarmed());
       });
+      // WebGPU: the model lands later (its file, then its parts), often after that compile: its pipelines were made on
+      // the draw path then, the frame waiting for each (87 of 92 on a first switch to the GT3)
+      if (prepared) carModelWatch = { rig: carRig, meshes: meshCount(carRig.root), untilMs: performance.now() + CAR_MODEL_WATCH_MS };
+    };
+    /**
+     * WebGPU, after a car switch: the new car's meshes counted each frame until the model has been in for a while.
+     * When it gains meshes, that frame is not drawn and the car alone is precompiled for the scene pass (its lights
+     * from the scene), so its pipelines are made by the queue, asynchronously, while the picture holds
+     */
+    let carModelWatch: { rig: SimCarRig; meshes: number; untilMs: number } | null = null;
+    const meshCount = (root: THREE.Object3D) => {
+      let n = 0;
+      root.traverse((o) => {
+        if ((o as THREE.Mesh).isMesh) n++;
+      });
+      return n;
+    };
+    /** True when this frame must not draw: the watched car gained meshes and its precompile is queued */
+    const precompileCarModel = (nowMs: number): boolean => {
+      const w = carModelWatch;
+      if (!w || !prepared) return false;
+      if (w.rig !== carRig || disposed || gpuLost || nowMs > w.untilMs) {
+        carModelWatch = null;
+        return false;
+      }
+      const n = meshCount(carRig.root);
+      if (n <= w.meshes) return false;
+      w.meshes = n;
+      // Its parts may come over a few frames (the body, the wheels, a livery): watched a while longer
+      w.untilMs = nowMs + CAR_MODEL_WATCH_MS;
+      scene.updateMatrixWorld();
+      patchCarsForProbes("car model");
+      if (nightPatchesAtLoad || venueNight?.mode === "lamps" || floodLights) prepareCarForLamps(carRig.root);
+      const target = postFx.composer.inputBuffer as THREE.RenderTarget | null;
+      void precompile(renderer, carRig.root, camera, target, undefined, "precompile car model", scene).catch(() => {});
+      return true;
     };
 
     // Persistent 4-Wheel Skidmarks, Instanced Tire Smoke/Gravel & Multiplayer/AI Opponent Renderer
@@ -4207,7 +4245,8 @@ export class DriveSession {
       // the GPU context lost nothing is drawn at all.
       // On WebGPU nothing is drawn while a pipeline precompile runs either (compile-queue.ts): three r187 can't draw
       // during one. The picture holds for it, the rest of the frame goes on
-      const draw = !gpuLost && !(prepared && compileBusy(renderer)) && (renderer.xr.isPresenting || pacer.shouldDraw(nowMs));
+      const draw =
+        !gpuLost && !(prepared && (compileBusy(renderer) || precompileCarModel(nowMs))) && (renderer.xr.isPresenting || pacer.shouldDraw(nowMs));
       pendingDrawS += dtSeconds;
       const drawDtS = draw ? pendingDrawS : 0;
       const drawIntervalMs = draw ? nowMs - lastDrawMs : 0;

@@ -88,7 +88,9 @@ export function precompile(
   camera: THREE.Camera,
   target: THREE.RenderTarget | null,
   hooks?: { prepare?: () => void; restore?: () => void },
-  label?: string
+  label?: string,
+  /** The scene `scene` is drawn in, when `scene` is part of it (one car): its lights and environment key the pipelines */
+  lightsFrom?: THREE.Scene
 ): Promise<void> {
   return queueCompile(renderer, async () => {
     const culled: THREE.Object3D[] = [];
@@ -106,7 +108,9 @@ export function precompile(
       // three takes the MRT with the target, synchronously
       if (mrt) (renderer as unknown as { setMRT(m: unknown): void }).setMRT(mrt);
       try {
-        compiled = renderer.compileAsync(scene, camera);
+        compiled = lightsFrom
+          ? (renderer as unknown as { compileAsync(s: THREE.Object3D, c: THREE.Camera, t: THREE.Scene): Promise<unknown> }).compileAsync(scene, camera, lightsFrom)
+          : renderer.compileAsync(scene, camera);
       } finally {
         if (mrt) (renderer as unknown as { setMRT(m: unknown): void }).setMRT(null);
       }
