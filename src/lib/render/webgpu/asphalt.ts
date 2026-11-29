@@ -35,6 +35,7 @@ import {
   step,
   texture,
   uniform,
+  uniformArray,
   vec2,
   vec3,
   vec4,
@@ -65,7 +66,7 @@ export interface AsphaltNodeArgs {
   quality: { uAsphaltDetail: Value<number>; uPuddleQuality: Value<number> };
   surface: SurfaceNodeArgs;
   /** Ultra's puddle wakes (wet-wakes.ts): ring points laid where wheels ran through standing water */
-  wakes: { uWakes: Value<THREE.Vector4[]>; uWakeTime: Value<number>; uWakeOn: Value<number>; slots: number; lifeS: number };
+  wakes: { uWakes: Value<THREE.Vector4[]>; uWakeDirs: Value<THREE.Vector4[]>; uWakeTime: Value<number>; uWakeOn: Value<number>; slots: number; lifeS: number };
   wet: { uWetness: Value<number>; uLineWetness: Value<number>; uRainIntensity: Value<number>; uWetTime: Value<number> };
   water: { uWaterLevel: Value<number>; uLineWaterLevel: Value<number> };
   /** The cars' reflection probe (asphalt-sheen.ts setWetRoadProbe): its map, null until it has filmed a turn */
@@ -281,31 +282,54 @@ registerNodePatch("asphalt-sheen", (material, ...args) => {
       If(detail.greaterThan(0.5).and(rippleW.mul(rippleFade).greaterThan(0.01)), () => {
         ripple.assign(ripples(P.xz, f(a.wet.uWetTime), rain, puddleQ).mul(rippleW.mul(rippleFade)));
       });
-      // Wakes: rings spreading on the puddles (and faintly on the film) behind the wheels that ran through them
-      const wakeW = puddle.add(film.mul(wet).mul(0.25)).mul(float(1.0).sub(smoothstep(0.02, 0.05, foot))).toVar();
+      // Wakes: the trails the wheels leave through the puddles (and the film of a soaked road): along each tyre's track
+      // the water churned (its mirror broken, rougher), and a crest running out to each side, the two opening into a V
+      // behind the car as the trail ages
+      const wakeW = puddle.add(film.mul(wet).mul(0.6)).clamp(0.0, 1.0).mul(float(1.0).sub(smoothstep(0.03, 0.08, foot))).toVar();
       If(f(a.wakes.uWakeOn).greaterThan(0.5).and(wakeW.greaterThan(0.01)), () => {
-        const wakeArr = reference("value", "vec4", a.wakes.uWakes) as unknown as { element(i: unknown): THREE.Node<"vec4"> };
+        // The arrays themselves (their vectors are set in place), as the other per-frame arrays on WebGPU are read
+        const wakeArr = uniformArray(a.wakes.uWakes.value, "vec4") as unknown as { element(i: unknown): THREE.Node<"vec4"> };
+        const dirArr = uniformArray(a.wakes.uWakeDirs.value, "vec4") as unknown as { element(i: unknown): THREE.Node<"vec4"> };
         const now = f(a.wakes.uWakeTime);
         const slope = vec2(0.0).toVar();
+        const churn = float(0.0).toVar();
         Loop(a.wakes.slots, ({ i }: { i: THREE.Node<"int"> }) => {
           const w = wakeArr.element(i);
-          const age = now.sub(w.z).toVar();
-          If(age.greaterThan(0.0).and(age.lessThan(a.wakes.lifeS)), () => {
-            const d = P.xz.sub(w.xy).toVar();
+          const age0 = now.sub(w.z).toVar();
+          If(age0.greaterThan(0.0).and(age0.lessThan(a.wakes.lifeS)), () => {
+            const dir = dirArr.element(i);
+            // The nearest point on the segment back from its newest end, and how much older the trail is there
+            const back = clamp(dot(w.xy.sub(P.xz), dir.xy), 0.0, dir.z).toVar();
+            const age = age0.add(back.div(max(dir.w, 5.0))).toVar();
+            const d = P.xz.sub(w.xy.sub(dir.xy.mul(back))).toVar();
             const r = length(d).toVar();
-            // The ring runs out at about 1.4 m/s and widens as it goes
-            const width = age.mul(0.12).add(0.07);
-            const x = r.sub(age.mul(1.4).add(0.15)).div(width).toVar();
-            If(x.abs().lessThan(2.6), () => {
-              const e = x.mul(x).negate().exp();
-              const fade = float(1.0).sub(age.div(a.wakes.lifeS));
-              const pix = x.mul(Math.PI);
-              const dhdr = pix.cos().mul(Math.PI).sub(x.mul(2.0).mul(pix.sin())).mul(e).mul(fade.mul(fade)).mul(w.w).mul(0.05).div(width.mul(4.0));
-              slope.addAssign(d.div(max(r, 1e-3)).mul(dhdr));
+            If(age.lessThan(a.wakes.lifeS).and(r.lessThan(age.mul(1.3).add(0.9))), () => {
+              const fade = float(1.0).sub(age.div(a.wakes.lifeS)).toVar();
+              const k = fade.mul(w.w).toVar();
+              // The tyre's track, a little wider than the tread and spreading as the water settles back
+              const half = age.mul(0.3).add(0.2);
+              churn.assign(max(churn, float(1.0).sub(smoothstep(half.mul(0.45), half, r)).mul(k)));
+              // The crest running out from the track at about 1.1 m/s, widening as it goes
+              const width = age.mul(0.1).add(0.07);
+              const x = r.sub(age.mul(1.1).add(0.22)).div(width).toVar();
+              If(x.abs().lessThan(2.6), () => {
+                const e = x.mul(x).negate().exp();
+                const pix = x.mul(Math.PI);
+                const dhdr = pix.cos().mul(Math.PI).sub(x.mul(2.0).mul(pix.sin())).mul(e).mul(k.mul(k)).mul(0.07).div(width.mul(4.0));
+                slope.addAssign(d.div(max(r, 1e-3)).mul(dhdr));
+              });
             });
           });
         });
-        ripple.addAssign(slope.mul(wakeW));
+        // The churned water: choppy (a fine wobble on the normal), rough, and no longer a mirror
+        const c = churn.mul(wakeW).toVar();
+        const chop = vec2(valueNoise(P.xz.mul(5.0).add(now.mul(3.0))), valueNoise(P.xz.mul(5.0).add(vec2(17.0, now.mul(-3.0))))).sub(0.5);
+        ripple.addAssign(slope.mul(wakeW).add(chop.mul(c).mul(0.5)));
+        rough.assign(mix(rough, 0.42, c.mul(0.85)));
+        mirror.mulAssign(float(1.0).sub(c.mul(0.8)));
+        // Fresh, it is white with air: foam along the track, settling over the trail's life. On a dark, rain-dulled road
+        // this is what shows (a broken mirror there changes little)
+        diffuseColor.assign(vec4(mix(diffuseColor.rgb, vec3(0.5, 0.52, 0.54), c.mul(0.45)), diffuseColor.a));
       });
       state.set(self, { rubber, wetRaw, wet, film, puddle, mirror, rough, skid, aggGrad, ripple } as unknown as AsphaltState);
       // Ultra's wet reflections: where the road mirrors, and how much (none dry, none on skid marks)
