@@ -150,11 +150,13 @@ export const SETTINGS_SPLIT = {
   mousePedals: "device",
   padTuning: "device",
   dualSense: "device",
+  gamepadEvents: "device",
   keyboardTuning: "device",
   gamepadAssist: "device",
   // View and screen
   cockpitFovDeg: "device",
   cameraNudges: "device",
+  cameraFeel: "device",
   hud: "device",
   graphics: "device",
   touch: "device",
