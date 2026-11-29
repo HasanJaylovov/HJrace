@@ -346,7 +346,7 @@ export function createGpuParticles(opts: GpuParticlesOptions, reversedDepth: boo
     const m = nodeMaterial(new THREE.MeshBasicNodeMaterial(), "GPU_HEAT_HAZE", {
       transparent: true,
       depthWrite: false,
-      blending: THREE.NoBlending,
+      blending: THREE.NormalBlending,
     });
     const vAmount = varyingProperty("float", "vGpHaze") as N;
     const vSeed = varyingProperty("float", "vGpHazeSeed") as N;
@@ -367,11 +367,10 @@ export function createGpuParticles(opts: GpuParticlesOptions, reversedDepth: boo
     const flow = vec2(vSeed, time.mul(2.6));
     const ripple = vec2(noise.sample(q.mul(3.2).add(flow)).r, noise.sample(q.mul(3.2).sub(flow.yx)).r).sub(0.5);
     m.colorNode = viewportSharedTexture(screenUV.add(ripple.mul(0.01).mul(mask))).rgb;
-    // Drawn only where it shifts the scene: unblended, the whole quad overwrote the pass's other outputs too (the TRAA's
-    // velocity, the wet reflections' mirror share), and behind the car the plume's squares showed as a lighter
-    // rectangle on a wet road
-    m.opacityNode = select(mask.greaterThan(0.01), float(1), float(0));
-    m.alphaTest = 0.5;
+    // Faded in with the shift: the whole quad at full strength overwrote the pass's other outputs too (the TRAA's
+    // velocity, the wet reflections' mirror share), a lighter rectangle behind the car on a wet road; a hard cut where
+    // the shift began left a round rim round the plume at speed instead
+    m.opacityNode = smoothstep(0.0, 0.25, mask);
     m.fog = false;
     return m;
   };
