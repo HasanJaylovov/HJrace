@@ -295,6 +295,11 @@ function lowLatencyCanvasSupported(): boolean {
 
 /** Road detail blur: a camera that moved further than this in one drawn frame cut to another shot (m) */
 const ROAD_BLUR_CUT_M = 12;
+/**
+ * Road detail blur: the share of a frame's travel the grain is blurred over, as a film camera's 180-degree shutter
+ * (a whole frame's travel, about half a 2 m tile at 100 km/h, put the filter several mips down and the grain gone)
+ */
+const ROAD_BLUR_SHUTTER = 0.5;
 /** The trackside and aerial TV views: on Ultra what stands between them and the car fades out */
 const TV_MODES: ReadonlySet<CameraMode> = new Set<CameraMode>(["tv_side", "helicopter"]);
 
@@ -5949,7 +5954,7 @@ export class DriveSession {
           const last = (roadBlurLastCam ??= camera.position.clone());
           const mx = camera.position.x - last.x;
           const mz = camera.position.z - last.z;
-          if (mx * mx + mz * mz < ROAD_BLUR_CUT_M * ROAD_BLUR_CUT_M) surfaceMotion.value.set(mx, mz);
+          if (mx * mx + mz * mz < ROAD_BLUR_CUT_M * ROAD_BLUR_CUT_M) surfaceMotion.value.set(mx * ROAD_BLUR_SHUTTER, mz * ROAD_BLUR_SHUTTER);
           else surfaceMotion.value.set(0, 0);
           last.copy(camera.position);
         } else if (roadBlurLastCam) {
