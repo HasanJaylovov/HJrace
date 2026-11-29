@@ -12,6 +12,7 @@ import {
   autoQuality,
   autoQualityMinScale,
   cameraFeelRows,
+  displayTimePose,
   roadDetailBlur,
   boardWidget,
   deltaBar,
@@ -106,6 +107,7 @@ export function GraphicsTab() {
         autoQualityMinScale,
         driverBody,
         roadDetailBlur,
+        displayTimePose,
       ]}
       first
     >

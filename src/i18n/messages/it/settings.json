@@ -658,6 +658,10 @@
     "roadDetailBlur": {
       "label": "Sfocatura dei dettagli della pista",
       "hint": "Ammorbidisce la grana fine della pista nella direzione di marcia ad alta velocità, così non sembra scivolare all’indietro."
+    },
+    "displayTimePose": {
+      "label": "Prevedi il momento di visualizzazione",
+      "hint": "Disegna le vetture dove saranno quando il fotogramma arriva sullo schermo. Solo la grafica: guida e tempi sul giro non cambiano."
     }
   },
   "driving": {

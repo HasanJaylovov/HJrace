@@ -658,6 +658,10 @@
     "roadDetailBlur": {
       "label": "Road detail blur",
       "hint": "Softens the road's fine grain in the direction you drive at speed, so it doesn't seem to slide backwards."
+    },
+    "displayTimePose": {
+      "label": "Predict display time",
+      "hint": "Draws the cars where they will be when the frame reaches the screen. Drawing only: driving and lap times don't change."
     }
   },
   "driving": {

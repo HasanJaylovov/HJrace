@@ -400,5 +400,7 @@
   "display.camera.speedDescription": "One line under the At speed card's title.",
   "display.camera.speedOffTriple": "Why the At speed settings are greyed out: the player uses three screens.",
   "rows.roadDetailBlur.label": "Switch (Display > Graphics, advanced): blur the road surface's fine texture along the direction of travel at speed.",
-  "rows.roadDetailBlur.hint": "Under the Road detail blur switch."
+  "rows.roadDetailBlur.hint": "Under the Road detail blur switch.",
+  "rows.displayTimePose.label": "Switch (Display > Graphics, advanced): draw the cars where they will be when the frame is shown, to cut perceived lag.",
+  "rows.displayTimePose.hint": "Under the Predict display time switch."
 }

@@ -658,6 +658,10 @@
     "roadDetailBlur": {
       "label": "Desenfoque del detalle de la pista",
       "hint": "Suaviza el grano fino de la pista en la dirección de la marcha a alta velocidad, para que no parezca deslizarse hacia atrás."
+    },
+    "displayTimePose": {
+      "label": "Predecir el momento de visualización",
+      "hint": "Dibuja los coches donde estarán cuando la imagen llegue a la pantalla. Solo el dibujo: la conducción y los tiempos de vuelta no cambian."
     }
   },
   "driving": {

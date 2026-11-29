@@ -658,6 +658,10 @@
     "roadDetailBlur": {
       "label": "Yol detayı bulanıklığı",
       "hint": "Yüksek hızda yolun ince dokusunu gidiş yönünde yumuşatır, böylece geriye kayıyormuş gibi görünmez."
+    },
+    "displayTimePose": {
+      "label": "Görüntülenme zamanını tahmin et",
+      "hint": "Araçları, kare ekrana ulaştığında olacakları yerde çizer. Yalnızca çizim: sürüş ve tur süreleri değişmez."
     }
   },
   "driving": {

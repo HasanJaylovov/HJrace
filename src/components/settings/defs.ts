@@ -825,6 +825,14 @@ export const roadDetailBlur = toggle({
   ...graphics("roadDetailBlur"),
 });
 
+export const displayTimePose = toggle({
+  id: "displayTimePose",
+  get label() { return rt("displayTimePose.label"); },
+  hint: () => rt("displayTimePose.hint"),
+  advanced: true,
+  ...graphics("displayTimePose"),
+});
+
 // ---- Display > HUD
 
 /* The layout itself is chosen in its own picker (HudLayoutPicker, the list in hud-layouts.ts) */

@@ -86,6 +86,7 @@ import { clampChassisToCarSheet } from "@/lib/sim/setup-sheet";
 import { buildSharedSetup, garageTunerFrom } from "@/lib/sim/setup-share";
 import { CameraRig, type CameraRigCar } from "@/lib/render/camera-rig";
 import { cameraFeelFrame, type CameraFeelFrame } from "@/lib/render/camera-feel";
+import { DISPLAY_FRAMES_AHEAD, displayLeadS, LedPlayer, leadPeers } from "@/lib/render/display-lead";
 import { LapDeltaTracker } from "@/lib/sim/lap-delta";
 import { finalCornerZoneStartS, LEGACY_TRACK_LIMITS, TrackLimitsMonitor, type TrackLimitsRules } from "@/lib/sim/track-limits";
 import { stretchTimeS } from "@/lib/sim/course-limits";
@@ -3814,6 +3815,12 @@ export class DriveSession {
     const camFxTarget = new THREE.Vector3();
     /** The player's camera effects at speed this frame (camera-feel.ts) */
     const camFeel: CameraFeelFrame = { fovAddDeg: 0, shake: 0, vignette: 0, radialBlur: 0 };
+    /** Predict display time (display-lead.ts): the other cars' led positions, the player's effects' led view of the car */
+    const leadPeerScratch: THREE.Vector3[] = [];
+    const ledPlayer = new LedPlayer();
+    const leadOffset = new THREE.Vector3();
+    /** Refreshes from the animation frame to the screen (one fewer with a low-latency canvas) */
+    let displayFramesAhead = DISPLAY_FRAMES_AHEAD;
     /** Road detail blur: where the camera was on the last drawn frame (null: start over) */
     let roadBlurLastCam: THREE.Vector3 | null = null;
     let aerialOverlayOff = false;
@@ -5391,11 +5398,20 @@ export class DriveSession {
         physics.telemetry.radar = blips;
       }
 
+      // Predict display time (display-lead.ts): how far ahead of the frame's time the cars are drawn (s); 0 while it is
+      // off, and paused, in a replay, the podium shot or a headset
+      const displayLead = displayLeadS(
+        settingsNow.graphics.displayTimePose && driving && !podium.playing && !renderer.xr.isPresenting,
+        displayRate.intervalMs,
+        displayFramesAhead
+      );
+
       // Personal-best (or chosen) ghost, in practice only, timed against the lap in progress
       const ghost = ghostPlayer;
       if (ghost && settingsNow.ghost && !aiField && !mpRace && !replaying && !inMenu) {
-        // At the lap time of the instant the car is drawn, so the two move together
-        const g = ghost.sampleAt(physics.drawLapTimeS ?? physics.telemetry.currentLapTimeMs / 1000);
+        // At the lap time of the instant the car is drawn, so the two move together (with Predict display time, the
+        // recording's own pose that much later: exact, where the other cars are carried by their velocity)
+        const g = ghost.sampleAt((physics.drawLapTimeS ?? physics.telemetry.currentLapTimeMs / 1000) + displayLead);
         if (g) {
           const wheelRpm = wheelRpmAtSpeed(g.speedKmh);
           renderPeers = [
@@ -5580,7 +5596,8 @@ export class DriveSession {
       }
       lapDelta.update(physics.telemetry);
       // The cars as drawn this frame (the podium shot parks them); the opponents' engines play from where they are drawn
-      const drawnPeers = podium.drawPeers(renderPeers);
+      // (carried forward to the predicted display time when that is on: copies, display-lead.ts)
+      const drawnPeers = leadPeers(podium.drawPeers(renderPeers), displayLead, leadPeerScratch);
 
       // Everything from here to the cameras only moves what is drawn: a frame the cap skips leaves it for the next
       // drawn one, which moves it on by the time since the last (drawDtS)
@@ -5591,9 +5608,10 @@ export class DriveSession {
         if (replaying) {
           renderCarPos.copy(physics.worldPosition);
         } else {
+          // (and on to the predicted display time when that is on: display-lead.ts)
           renderCarPos
             .copy(carVelocityWorld)
-            .multiplyScalar(physics.renderLeadS ?? 0)
+            .multiplyScalar((physics.renderLeadS ?? 0) + displayLead)
             .add(physics.worldPosition);
         }
         carRig.root.position.copy(renderCarPos);
@@ -5692,20 +5710,23 @@ export class DriveSession {
         // Update persistent 4-wheel skidmark ribbons, tire smoke/gravel/rooster-tail particles & opponent 3D cars
         // The player's car only lays skidmarks and throws smoke / spray while it is simulated: paused, in menus or in a
         // replay its wheel state is the last driven frame, which would keep emitting on the spot
+        // With Predict display time the effects read the car carried forward with the drawn one, so they start under
+        // its tyres (display-lead.ts); otherwise the car itself
+        const fxCar = displayLead > 0 ? ledPlayer.from(physics, leadOffset.copy(carVelocityWorld).multiplyScalar(displayLead)) : physics;
         visualFx.update(
           drawDtS,
           physics.worldQuaternion,
           physics.vxMs,
-          physics.wheels,
+          fxCar.wheels,
           drawnPeers,
           driving
         );
         // The same wheels' marks on the road itself, and every other car's (not while replaying: they were laid live)
-        trackState.update(drawDtS, driving ? physics : null, drawnPeers, !replaying && !frozen && !podium.playing);
+        trackState.update(drawDtS, driving ? fxCar : null, drawnPeers, !replaying && !frozen && !podium.playing);
 
-        floorSparks.update(drawDtS, driving && rigModel(carRigCar).floorSparks ? physics : null);
+        floorSparks.update(drawDtS, driving && rigModel(carRigCar).floorSparks ? fxCar : null);
         // Ultra's particles: its extras, then the GPU's step for everything thrown this frame
-        ultraParticles?.frame(renderer, drawDtS, driving ? physics : null, drawnPeers);
+        ultraParticles?.frame(renderer, drawDtS, driving ? fxCar : null, drawnPeers);
 
         let freeMinY: number | undefined;
         if (mode === "free") {

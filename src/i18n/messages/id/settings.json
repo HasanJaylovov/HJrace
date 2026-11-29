@@ -658,6 +658,10 @@
     "roadDetailBlur": {
       "label": "Blur detail jalan",
       "hint": "Melembutkan butiran halus jalan searah laju pada kecepatan tinggi, agar tidak tampak meluncur mundur."
+    },
+    "displayTimePose": {
+      "label": "Prediksi waktu tampil",
+      "hint": "Menggambar mobil di posisinya saat frame sampai di layar. Hanya tampilan: berkendara dan waktu lap tidak berubah."
     }
   },
   "driving": {

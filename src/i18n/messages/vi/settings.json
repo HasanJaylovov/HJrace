@@ -658,6 +658,10 @@
     "roadDetailBlur": {
       "label": "Làm mờ chi tiết mặt đường",
       "hint": "Làm mềm các hạt nhỏ của mặt đường theo hướng chạy ở tốc độ cao, để chúng không trông như trượt lùi."
+    },
+    "displayTimePose": {
+      "label": "Dự đoán thời điểm hiển thị",
+      "hint": "Vẽ các xe ở vị trí của chúng khi khung hình tới màn hình. Chỉ phần hình: việc lái và thời gian vòng không đổi."
     }
   },
   "driving": {

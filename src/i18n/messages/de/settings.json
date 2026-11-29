@@ -658,6 +658,10 @@
     "roadDetailBlur": {
       "label": "Unschärfe der Straßendetails",
       "hint": "Macht die feine Körnung der Straße bei Tempo in Fahrtrichtung weicher, damit sie nicht rückwärts zu gleiten scheint."
+    },
+    "displayTimePose": {
+      "label": "Anzeigezeit vorhersagen",
+      "hint": "Zeichnet die Autos dort, wo sie sind, wenn das Bild den Bildschirm erreicht. Nur die Darstellung: Fahren und Rundenzeiten ändern sich nicht."
     }
   },
   "driving": {

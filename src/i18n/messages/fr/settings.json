@@ -658,6 +658,10 @@
     "roadDetailBlur": {
       "label": "Flou des détails de la piste",
       "hint": "Adoucit le grain fin de la piste dans le sens de la marche à haute vitesse, pour qu’il ne semble pas glisser vers l’arrière."
+    },
+    "displayTimePose": {
+      "label": "Prédire l’heure d’affichage",
+      "hint": "Dessine les voitures là où elles seront quand l’image atteindra l’écran. Affichage seulement : la conduite et les temps au tour ne changent pas."
     }
   },
   "driving": {
