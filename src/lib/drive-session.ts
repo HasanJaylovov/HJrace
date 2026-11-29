@@ -4200,6 +4200,14 @@ export class DriveSession {
       // three's compile skips hidden meshes: the pools are shown once they hold the parked opponents' extras
       scene.updateMatrixWorld();
       visualFx.syncFxPool(camera);
+      // The lights the session's conditions want, on before anything compiles: the frame loop matches them to the
+      // weather only once the loading screen has gone, and every lit program is keyed on the light counts. Conditions
+      // that reached the session after it was made (the saved ones, rain or night picked on the menus meanwhile) left
+      // the headlights without their spots, and the whole circuit compiled again after the loading (~140 programs at a
+      // RISE night start: on Firefox, with no parallel compile, a freeze of seconds; 20 s on a Windows PC)
+      const lightsBefore = lightingKey();
+      putNightLightsOn();
+      if (lightingKey() !== lightsBefore) console.info(`[gpu] the night's lights put on before the warm-up compile (${lightsBefore} -> ${lightingKey()})`);
       // The cars compile here with the grid's patch already on (patchCarsForProbes), and the lamps' light where the
       // circuit lights them (a car switched to was otherwise patched by the next frame's walk, after this compile). On
       // WebGPU every car takes the lamps' patch, lamps or not (a per-draw colour added: nothing by day), so a car's
@@ -4237,6 +4245,15 @@ export class DriveSession {
      */
     let relighting: Promise<void> | null = null;
     const lightingKey = () => `${carHeadlights.spotCount}|${venueNight ? 1 : 0}|${opponentBeams ? 1 : 0}|${floodLights ? 1 : 0}`;
+    /** The headlights' spots, the circuit's lamps and the other cars' beams as the conditions want them */
+    const putNightLightsOn = () => {
+      syncHeadlightSpots();
+      // a session that turns to night (or rain) on a circuit with lamps: they light up from now on
+      if (trackRoot) {
+        ensureVenueNight(trackRoot);
+        ensureOpponentBeams(trackRoot);
+      }
+    };
     const compileForRelight = () => {
       if (prepared || relighting || disposed || gpuLost || !warmupSettled) return;
       // A drive under way waits for it (a time trial or a career round putting its night on as it starts): paused
@@ -6324,12 +6341,7 @@ export class DriveSession {
           }
           cloudConditions = { ...wx.conditions };
           const lightsBefore = lightingKey();
-          syncHeadlightSpots();
-          // a session that turns to night (or rain) on a circuit with lamps: they light up from now on
-          if (trackRoot) {
-            ensureVenueNight(trackRoot);
-            ensureOpponentBeams(trackRoot);
-          }
+          putNightLightsOn();
           if (lightingKey() !== lightsBefore) compileForRelight();
           env.setCloudSeed(fixedCloudSeed ?? Math.floor(Math.random() * 2 ** 31));
         }
