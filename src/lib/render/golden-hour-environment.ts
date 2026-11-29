@@ -13,7 +13,7 @@ import {
   EffectComposer,
   EffectPass,
   FXAAEffect,
-  type Pass,
+  Pass,
   RenderPass,
   ToneMappingEffect,
   ToneMappingMode,
@@ -27,7 +27,8 @@ import type { HeadlightBeam } from "./car-headlights";
 import type { VenueLampLight } from "./venue-night-lighting";
 import { NIGHT_SKY_HORIZON, NIGHT_SKY_ZENITH, nightShareOfElevation, nightSkyGlsl, starShare } from "./night-sky";
 import { mobileClassGpu } from "@/lib/vr/headset";
-import { pixelRatioCap, type RenderPlan } from "./adaptive-quality";
+import { renderSizes, type RenderPlan, type Upscaler } from "./adaptive-quality";
+import { POINT_SCALE } from "./point-scale";
 import { isWebGPURenderer } from "./webgpu-renderer";
 import { GRADE_LUT_DELTA_SCALE, GRADE_LUT_SIZE, GRADE_LUT_ZERO, idleGradeLut } from "./grade-lut";
 import { ScreenAoPass } from "./screen-ao";
@@ -301,6 +302,16 @@ export interface PostFx {
   readonly composer: EffectComposer;
   render(dtSeconds: number): void;
   setSize(width: number, height: number): void;
+  /**
+   * Who upscales the scene when it draws below the canvas (adaptive-quality.ts renderSizes): WebGPU's TRAA resolve
+   * (Ultra's TAAU), WebGL's EASU pass; absent: nobody (the canvas itself is drawn smaller)
+   */
+  readonly upscaler?: Upscaler;
+  /**
+   * The share of the canvas (per axis, up to 1) the scene draws at before the upscaler fills the canvas (applyGraphicsQuality;
+   * the caller resizes after)
+   */
+  setRenderScale?(scale: number): void;
   /** swap the camera used by the render pass (the sim uses a single camera, but keep it safe) */
   setCamera(camera: THREE.Camera): void;
   /**
@@ -398,18 +409,19 @@ export function rcasSharpnessForRatio(effectiveRatio: number): number {
  * (adaptive-quality.ts). Cheap to call again; the caller re-sizes the composer afterwards.
  */
 export function applyGraphicsQuality(renderer: THREE.WebGLRenderer, postFx: PostFx, env: GoldenHourEnvironment, plan: RenderPlan): void {
-  const { quality, renderScale } = plan;
-  // The automatic quality's Lowest resolution bounds `renderScale`, the multiplier on this cap (adaptive-quality.ts)
-  const dprCap = pixelRatioCap(plan);
+  const { quality } = plan;
   const nativeDpr = typeof window !== "undefined" ? Math.max(1, window.devicePixelRatio || 1) : 1;
-  // Three 4K screens at 150 % would ask for a canvas wider than the GPU draws (16384 px on most): held to what it can
-  const pixelRatio = Math.min(
-    Math.max(0.35, Math.min(nativeDpr, dprCap) * renderScale),
-    maxCanvasPixelRatio(renderer)
-  );
+  // The pixels drawn per CSS pixel: the preset's cap (the automatic quality's Lowest resolution bounds `renderScale`,
+  // the multiplier on it; adaptive-quality.ts). Below the cap, an upscaler (WebGPU Ultra's TAAU, WebGL's EASU) draws
+  // them into a canvas at the cap and fills it in; without one the canvas itself is smaller and the browser stretches
+  // it. Three 4K screens at 150 % would ask for a canvas wider than the GPU draws (16384 px on most): held to what it can
+  const sizes = renderSizes(plan, nativeDpr, maxCanvasPixelRatio(renderer), postFx.upscaler ?? null, { touch: mobileClassGpu() });
   // A headset fixes the size while it presents (three puts the page's back when it ends, and the drive applies the
   // graphics again then)
-  if (!renderer.xr.isPresenting) renderer.setPixelRatio(pixelRatio);
+  if (!renderer.xr.isPresenting) renderer.setPixelRatio(sizes.canvasRatio);
+  postFx.setRenderScale?.(sizes.internalScale);
+  // Points are sized in canvas pixels: drawn into a smaller scene they keep their size on screen (point-scale.ts)
+  POINT_SCALE.value = sizes.internalScale;
   // Toggling the light's shadow recompiles the lit materials on their own (shadow count is part of the program key)
   env.sunLight.castShadow = quality !== "low";
   // Half the texels per side: three resizes the shadow map in place, with no shader change
@@ -448,7 +460,7 @@ export function applyGraphicsQuality(renderer: THREE.WebGLRenderer, postFx: Post
   });
   // Cut-out edges resolve through the MSAA samples where there are some (TRAA has none)
   setAlphaToCoverage(postFx.multisampled ?? POST_LOOK.postSamples(quality, plan.msaa, mobileClassGpu()) > 0);
-  const autoSharp = rcasSharpnessForRatio(pixelRatio / nativeDpr);
+  const autoSharp = rcasSharpnessForRatio(sizes.effectiveRatio / nativeDpr);
   const sharpness = plan.sharpen === true ? Math.max(0.4, autoSharp) : plan.sharpen === false ? 0 : autoSharp;
   postFx.setSharpness(sharpness);
   env.setQuality(quality, plan.bloom);
@@ -1307,6 +1319,182 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
 }
 
 /**
+ * The upscale from the scene's resolution to the canvas's (Render resolution under 100 %, or the automatic quality's
+ * resolution steps): AMD FidelityFX Super Resolution 1's EASU (edge-adaptive spatial upsampling, MIT licence; ported
+ * from ffx_fsr1.h to GLSL, see CREDITS.md), then RCAS sharpening on its output. Where it runs, the terminal pass draws
+ * its graded image into `source` at the scene's resolution (its FXAA anti-aliases first, as EASU wants), and this pass
+ * fills the canvas from it: 12 taps round each canvas pixel, a Lanczos-like lobe stretched along the local edge
+ * (sharper across, longer along it), clamped to the 2x2 texels nearest so it never rings. In place of the browser's
+ * bilinear stretch of a smaller canvas. The RCAS reads the same neighbours as the terminal pass's (four bilinear taps
+ * one scene texel out) round the upscaled pixel, in the same gamma-2 space as the EASU.
+ */
+const EASU_GLSL = /* glsl */ `
+uniform sampler2D tSource;
+uniform vec2 uTexel;
+uniform float uSharpness;
+uniform float uBilinear;
+varying vec2 vUv;
+vec3 lcFetch(vec2 base, vec2 o) { return sqrt(max(texture2D(tSource, (base + o + 0.5) * uTexel).rgb, vec3(0.0))); }
+float lcLuma2(vec3 c) { return c.g + 0.5 * (c.r + c.b); }
+void lcEasuSet(inout vec2 dir, inout float len, float w, float lA, float lB, float lC, float lD, float lE) {
+  float lenX = max(abs(lD - lC), abs(lC - lB));
+  float dirX = lD - lB;
+  dir.x += dirX * w;
+  lenX = clamp(abs(dirX) / max(lenX, 1.0 / 32768.0), 0.0, 1.0);
+  len += lenX * lenX * w;
+  float lenY = max(abs(lE - lC), abs(lC - lA));
+  float dirY = lE - lA;
+  dir.y += dirY * w;
+  lenY = clamp(abs(dirY) / max(lenY, 1.0 / 32768.0), 0.0, 1.0);
+  len += lenY * lenY * w;
+}
+void lcEasuTap(inout vec3 aC, inout float aW, vec2 off, vec2 dir, vec2 len2, float lob, float clp, vec3 c) {
+  vec2 v = vec2(dot(off, dir), dot(off, vec2(-dir.y, dir.x))) * len2;
+  float d2 = min(dot(v, v), clp);
+  float wB = 0.4 * d2 - 1.0;
+  float wA = lob * d2 - 1.0;
+  wB *= wB;
+  wA *= wA;
+  wB = 1.5625 * wB - 0.5625;
+  float w = wB * wA;
+  aC += c * w;
+  aW += w;
+}
+void main() {
+  // The scene texel at or before this canvas pixel's centre, and where between texel centres it lies
+  vec2 pp = vUv / uTexel - 0.5;
+  vec2 fp = floor(pp);
+  pp -= fp;
+  //    b c
+  //  e f g h
+  //  i j k l
+  //    n o
+  vec3 bC = lcFetch(fp, vec2(0.0, -1.0)); vec3 cC = lcFetch(fp, vec2(1.0, -1.0));
+  vec3 eC = lcFetch(fp, vec2(-1.0, 0.0)); vec3 fC = lcFetch(fp, vec2(0.0, 0.0));
+  vec3 gC = lcFetch(fp, vec2(1.0, 0.0)); vec3 hC = lcFetch(fp, vec2(2.0, 0.0));
+  vec3 iC = lcFetch(fp, vec2(-1.0, 1.0)); vec3 jC = lcFetch(fp, vec2(0.0, 1.0));
+  vec3 kC = lcFetch(fp, vec2(1.0, 1.0)); vec3 lC = lcFetch(fp, vec2(2.0, 1.0));
+  vec3 nC = lcFetch(fp, vec2(0.0, 2.0)); vec3 oC = lcFetch(fp, vec2(1.0, 2.0));
+  float bL = lcLuma2(bC), cL = lcLuma2(cC), eL = lcLuma2(eC), fL = lcLuma2(fC), gL = lcLuma2(gC), hL = lcLuma2(hC);
+  float iL = lcLuma2(iC), jL = lcLuma2(jC), kL = lcLuma2(kC), lL = lcLuma2(lC), nL = lcLuma2(nC), oL = lcLuma2(oC);
+  // The edge's direction and how much of an edge it is, bilinearly from the four nearest texels' gradients
+  vec2 dir = vec2(0.0);
+  float len = 0.0;
+  lcEasuSet(dir, len, (1.0 - pp.x) * (1.0 - pp.y), bL, eL, fL, gL, jL);
+  lcEasuSet(dir, len, pp.x * (1.0 - pp.y), cL, fL, gL, hL, kL);
+  lcEasuSet(dir, len, (1.0 - pp.x) * pp.y, fL, iL, jL, kL, nL);
+  lcEasuSet(dir, len, pp.x * pp.y, gL, jL, kL, lL, oL);
+  float dirR = dot(dir, dir);
+  bool zro = dirR < 1.0 / 32768.0;
+  dir = zro ? vec2(1.0, 0.0) : dir * inversesqrt(dirR);
+  len = len * 0.5;
+  len *= len;
+  float stretch = dot(dir, dir) / max(abs(dir.x), abs(dir.y));
+  vec2 len2 = vec2(1.0 + (stretch - 1.0) * len, 1.0 - 0.5 * len);
+  float lob = 0.5 + ((1.0 / 4.0 - 0.04) - 0.5) * len;
+  float clp = 1.0 / lob;
+  vec3 mn4 = min(min(fC, gC), min(jC, kC));
+  vec3 mx4 = max(max(fC, gC), max(jC, kC));
+  vec3 aC = vec3(0.0);
+  float aW = 0.0;
+  lcEasuTap(aC, aW, vec2(0.0, -1.0) - pp, dir, len2, lob, clp, bC);
+  lcEasuTap(aC, aW, vec2(1.0, -1.0) - pp, dir, len2, lob, clp, cC);
+  lcEasuTap(aC, aW, vec2(-1.0, 1.0) - pp, dir, len2, lob, clp, iC);
+  lcEasuTap(aC, aW, vec2(0.0, 1.0) - pp, dir, len2, lob, clp, jC);
+  lcEasuTap(aC, aW, vec2(0.0, 0.0) - pp, dir, len2, lob, clp, fC);
+  lcEasuTap(aC, aW, vec2(-1.0, 0.0) - pp, dir, len2, lob, clp, eC);
+  lcEasuTap(aC, aW, vec2(1.0, 1.0) - pp, dir, len2, lob, clp, kC);
+  lcEasuTap(aC, aW, vec2(2.0, 1.0) - pp, dir, len2, lob, clp, lC);
+  lcEasuTap(aC, aW, vec2(2.0, 0.0) - pp, dir, len2, lob, clp, hC);
+  lcEasuTap(aC, aW, vec2(1.0, 0.0) - pp, dir, len2, lob, clp, gC);
+  lcEasuTap(aC, aW, vec2(1.0, 2.0) - pp, dir, len2, lob, clp, oC);
+  lcEasuTap(aC, aW, vec2(0.0, 2.0) - pp, dir, len2, lob, clp, nC);
+  vec3 c = min(mx4, max(mn4, aC / max(aW, 1e-5)));
+  // \`?easu=bilinear\`: the browser's stretch in its place (same-spot A/B)
+  if (uBilinear > 0.5) c = sqrt(max(texture2D(tSource, vUv).rgb, vec3(0.0)));
+  if (uSharpness > 0.001) {
+    // RCAS on the upscaled pixel: its luma against the scene's four neighbours a texel out, a negative lobe limited
+    // so it never clips (the terminal pass's RCAS, in gamma-2 space)
+    float lE = lcLuma2(c) * 0.5;
+    float lN = lcLuma2(sqrt(max(texture2D(tSource, vUv + vec2(0.0, -uTexel.y)).rgb, vec3(0.0)))) * 0.5;
+    float lS = lcLuma2(sqrt(max(texture2D(tSource, vUv + vec2(0.0, uTexel.y)).rgb, vec3(0.0)))) * 0.5;
+    float lW = lcLuma2(sqrt(max(texture2D(tSource, vUv + vec2(-uTexel.x, 0.0)).rgb, vec3(0.0)))) * 0.5;
+    float lR = lcLuma2(sqrt(max(texture2D(tSource, vUv + vec2(uTexel.x, 0.0)).rgb, vec3(0.0)))) * 0.5;
+    float mnL = min(lE, min(min(lN, lS), min(lW, lR)));
+    float mxL = max(lE, max(max(lN, lS), max(lW, lR)));
+    float amp = sqrt(clamp(min(mnL, 1.0 - mxL) / max(mxL, 1e-4), 0.0, 1.0));
+    float w = amp * mix(0.0, -0.20, uSharpness);
+    float sharpL = clamp((lE + w * (lN + lS + lW + lR)) / (1.0 + 4.0 * w), 0.0, 1.0);
+    c *= clamp(sharpL / max(lE, 1e-4), 0.65, 1.5);
+  }
+  gl_FragColor = vec4(c * c, 1.0);
+  #include <colorspace_fragment>
+}
+`;
+
+/**
+ * 1: the upscale pass samples bilinearly in place of EASU (`?easu=bilinear`, or `window.__lcEasuBilinear.value` under
+ * `?profile`): the browser's stretch, for same-spot A/B pictures
+ */
+const EASU_BILINEAR = new THREE.Uniform(0);
+if (typeof window !== "undefined") {
+  const q = new URLSearchParams(window.location.search);
+  EASU_BILINEAR.value = q.get("easu") === "bilinear" ? 1 : 0;
+  if (q.has("profile")) (window as unknown as { __lcEasuBilinear?: unknown }).__lcEasuBilinear = EASU_BILINEAR;
+}
+
+class UpscalePass extends Pass {
+  /** The terminal pass's graded image, at the scene's resolution (sRGB 8-bit: the hardware decodes it to linear) */
+  readonly source = new THREE.WebGLRenderTarget(1, 1, {
+    depthBuffer: false,
+    type: THREE.UnsignedByteType,
+    colorSpace: THREE.SRGBColorSpace,
+    minFilter: THREE.LinearFilter,
+    magFilter: THREE.LinearFilter,
+  });
+  private readonly material: THREE.ShaderMaterial;
+
+  constructor() {
+    super("UpscalePass");
+    this.needsSwap = false;
+    this.material = new THREE.ShaderMaterial({
+      name: "LcEasuRcas",
+      uniforms: {
+        tSource: new THREE.Uniform(this.source.texture),
+        uTexel: new THREE.Uniform(new THREE.Vector2(1, 1)),
+        uSharpness: new THREE.Uniform(0),
+        uBilinear: EASU_BILINEAR,
+      },
+      vertexShader: /* glsl */ `varying vec2 vUv; void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 1.0, 1.0); }`,
+      fragmentShader: EASU_GLSL,
+      depthTest: false,
+      depthWrite: false,
+      blending: THREE.NoBlending,
+    });
+    this.fullscreenMaterial = this.material;
+  }
+
+  setSharpness(amount: number): void {
+    this.material.uniforms.uSharpness.value = amount;
+  }
+
+  override setSize(width: number, height: number): void {
+    this.source.setSize(width, height);
+    (this.material.uniforms.uTexel.value as THREE.Vector2).set(1 / width, 1 / height);
+  }
+
+  override render(renderer: THREE.WebGLRenderer, _inputBuffer: THREE.WebGLRenderTarget | null, outputBuffer: THREE.WebGLRenderTarget | null): void {
+    renderer.setRenderTarget(this.renderToScreen ? null : outputBuffer);
+    renderer.render(this.scene, this.camera);
+  }
+
+  override dispose(): void {
+    this.source.dispose();
+    super.dispose();
+  }
+}
+
+/**
  * FXAA on the scene's linear HDR image, merged as the first effect into the terminal EffectPass where the scene buffer
  * has no MSAA (Low, touch screens): no pass, buffer or full-screen write of its own. postprocessing's FXAA expects a
  * display-referred image, so two things change: edges are found on a compressed luma (the RCAS one, sqrt(y/(1+y)),
@@ -1535,6 +1723,8 @@ interface Chain {
   aa: HdrFxaaEffect[];
   /** Device-pixel size set by hand (a screen of several), or null: the composer follows the canvas */
   sizePx: { w: number; h: number } | null;
+  /** The EASU upscale to the canvas (the last pass), while the scene draws below it (setRenderScale) */
+  upscale: UpscalePass;
 }
 
 /**
@@ -1610,9 +1800,38 @@ export function createPostFx(
     }
   };
 
-  /** A chain's size again after a pass joined it: EffectComposer.addPass sizes a new pass to the whole canvas */
+  /** The share of the canvas the scene draws at (setRenderScale): under 1, the chains end in their EASU pass */
+  let scaleNow = 1;
+  const drawSize = new THREE.Vector2();
+  /** Whether a chain draws below the canvas and upscales (EASU) */
+  const upscaled = () => scaleNow < 1;
+  /**
+   * The terminal passes draw to the screen, or into the upscale's source at the scene's resolution; the sharpening moves
+   * to the upscale with them
+   */
+  const routeUpscale = (chain: Chain) => {
+    const on = upscaled();
+    for (const pass of [chain.bloomPass, chain.plainPass, chain.cloudsPlainPass]) if (pass) pass.renderToScreen = !on;
+    chain.upscale.enabled = on;
+    for (const rcas of chain.rcas) rcas.setSharpness(on ? 0 : sharpnessNow);
+    chain.upscale.setSharpness(on ? sharpnessNow : 0);
+  };
+  /** A terminal pass draws into the upscale's source while the chain upscales */
+  const intoUpscale = (pass: EffectPass, chain: Pick<Chain, "upscale">) => {
+    const own = pass.render.bind(pass);
+    pass.render = (r, input, output, dt, stencil) => own(r, input, upscaled() ? chain.upscale.source : output, dt, stencil);
+  };
+  /**
+   * A chain's size again (after a pass joined it: EffectComposer.addPass sizes a new pass to the whole canvas; after the
+   * scale changed): its own screen's, or the canvas's, times the scale
+   */
   const resize = (chain: Chain) => {
     if (chain.sizePx) sizeComposer(chain.composer, chain.sizePx.w, chain.sizePx.h);
+    else if (upscaled()) {
+      renderer.getDrawingBufferSize(drawSize);
+      sizeComposer(chain.composer, Math.max(1, Math.round(drawSize.x * scaleNow)), Math.max(1, Math.round(drawSize.y * scaleNow)));
+    }
+    routeUpscale(chain);
   };
 
   const buildChain = (cam: THREE.Camera, samples: number): Chain => {
@@ -1645,10 +1864,16 @@ export function createPostFx(
     // added, this also stops the composer moving the screen output to whichever pass is last
     bloomPass.renderToScreen = true;
     plainPass.renderToScreen = true;
+    const upscale = new UpscalePass();
+    upscale.renderToScreen = true;
+    upscale.enabled = false;
+    intoUpscale(bloomPass, { upscale });
+    intoUpscale(plainPass, { upscale });
     composer.addPass(renderPass);
     composer.addPass(ao);
     composer.addPass(bloomPass);
     composer.addPass(plainPass);
+    composer.addPass(upscale);
     return {
       camera: cam,
       composer,
@@ -1664,6 +1889,7 @@ export function createPostFx(
       scenePasses: [],
       ...parts,
       sizePx: null,
+      upscale,
     };
   };
 
@@ -1694,12 +1920,14 @@ export function createPostFx(
     cloudsPlainPass.mainCamera = cam;
     cloudsPlainPass.renderToScreen = true;
     cloudsPlainPass.enabled = false;
+    intoUpscale(cloudsPlainPass, chain);
     chain.cloudsPlainPass = cloudsPlainPass;
     // After the scene render, its ambient occlusion and the passes reading the scene buffer
     const afterScene = 2 + chain.scenePasses.length;
     chain.composer.addPass(cloudsPass, afterScene);
     if (chain.aerialPass) chain.composer.addPass(chain.aerialPass, afterScene + 1);
-    chain.composer.addPass(cloudsPlainPass);
+    // Ahead of the upscale, which stays last
+    chain.composer.addPass(cloudsPlainPass, chain.composer.passes.indexOf(chain.upscale));
     resize(chain);
     syncPassRouting(chain);
   };
@@ -1753,6 +1981,7 @@ export function createPostFx(
     chain.cloudsPlainPass?.dispose();
     chain.bloomPass.dispose();
     chain.plainPass.dispose();
+    chain.upscale.dispose();
     chain.ownSky?.dispose();
     chain.composer.dispose();
   };
@@ -1768,10 +1997,10 @@ export function createPostFx(
 
   const sizeChainToView = (chain: Chain, view: PostFxView) => {
     const pr = renderer.getPixelRatio();
-    const w = Math.max(1, Math.round(view.rect.w * pr * view.scale));
-    const h = Math.max(1, Math.round(view.rect.h * pr * view.scale));
+    const w = Math.max(1, Math.round(view.rect.w * pr * view.scale * scaleNow));
+    const h = Math.max(1, Math.round(view.rect.h * pr * view.scale * scaleNow));
     chain.sizePx = { w, h };
-    sizeComposer(chain.composer, w, h);
+    resize(chain);
   };
 
   const fullViewport = new THREE.Vector4();
@@ -1780,6 +2009,22 @@ export function createPostFx(
   return {
     get composer() {
       return main.composer;
+    },
+    upscaler: "spatial" as const,
+
+    setRenderScale(scale: number): void {
+      const next = Number.isFinite(scale) ? Math.min(1, Math.max(0.25, scale)) : 1;
+      if (Math.abs(next - scaleNow) < 1e-4) return;
+      scaleNow = next;
+      if (views) {
+        sizeChainToView(main, views[1]);
+        sides.forEach((chain, i) => sizeChainToView(chain, views![i === 0 ? 0 : 2]));
+        return;
+      }
+      // The whole canvas again first (from a smaller scene), then the scene's share of it
+      const size = renderer.getSize(drawSize);
+      main.composer.setSize(size.x, size.y);
+      resize(main);
     },
 
     render(dtSeconds: number): void {
@@ -1830,6 +2075,7 @@ export function createPostFx(
       if (!views) {
         main.sizePx = null;
         main.composer.setSize(width, height);
+        resize(main);
         return;
       }
       // The canvas stays whole; each screen's chain is sized to its own part (the caller passes the new views)
@@ -1849,6 +2095,7 @@ export function createPostFx(
         setChainCamera(main, baseCamera);
         const size = renderer.getSize(new THREE.Vector2());
         main.composer.setSize(size.x, size.y);
+        resize(main);
         return;
       }
       views = next;
@@ -1914,7 +2161,7 @@ export function createPostFx(
 
     setSharpness(amount: number): void {
       sharpnessNow = THREE.MathUtils.clamp(amount, 0, 1);
-      for (const chain of chains()) for (const rcas of chain.rcas) rcas.setSharpness(sharpnessNow);
+      for (const chain of chains()) routeUpscale(chain);
     },
 
     setEdgeGlow(color: string | null): void {

@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { scalePointsWithRender } from "./point-scale";
 import type { CarTelemetry } from "@/types/f1";
 import { newSpawn, type GpuParticleSink } from "./gpu-particles-gpu";
 import { fxTest } from "./fx-test";
@@ -47,7 +48,7 @@ export class FloorSparks {
     this.geometry.setAttribute("position", new THREE.BufferAttribute(this.positions, 3));
     this.points = new THREE.Points(
       this.geometry,
-      new THREE.PointsMaterial({ color: 0xfbbf24, size: 0.22, transparent: true, opacity: 0.9 })
+      scalePointsWithRender(new THREE.PointsMaterial({ color: 0xfbbf24, size: 0.22, transparent: true, opacity: 0.9 }))
     );
   }
 
