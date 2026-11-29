@@ -255,7 +255,8 @@ function installLiveryCarbon(material: THREE.Material, roughnessMix: number): vo
       if (!s) return;
       const r = (self.roughnessNode as F | null) ?? (materialRoughness as unknown as F);
       const t = liveryTwill(s);
-      self.roughnessNode = select(s.mask.greaterThan(0.01), mix(r, 0.36, s.mask.mul(roughnessMix)).add(t.mul(0.055)), r);
+      // Branch-free, as the diffuse in finishLivery: the twill already carries the mask, so a zero mask leaves it as it was
+      self.roughnessNode = mix(r, 0.36, s.mask.mul(roughnessMix)).add(t.mul(0.055));
     },
   });
 }
@@ -279,7 +280,10 @@ function finishLivery(self: object, enabled: F, livCol: V3, lp: V3, ln: V3, carb
   liveryState.set(self, s);
   const base = select(enabled.greaterThan(0.5), livCol, diffuseColor.rgb) as unknown as V3;
   const t = liveryTwill(s);
-  setDiffuseRgb(select(mask.greaterThan(0.01), base.mul(t.mul(0.14).add(1.0)), base) as unknown as V3);
+  // Branch-free (the twill carries the mask, so a zero mask leaves the colour as it was): with
+  // select(mask > 0.01, ..., base) the texels just off the carbon (the weave's lighter tows) came out in the body's
+  // colour on WebGPU, as speckles over every carbon panel
+  setDiffuseRgb(base.mul(t.mul(0.14).add(1.0)) as unknown as V3);
 }
 
 registerNodePatch("f1-livery", (material, ...args) => {
