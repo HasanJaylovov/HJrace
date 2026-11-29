@@ -1514,7 +1514,7 @@ class UpscalePass extends Pass {
  * The radial blur at speed (camera-feel.ts) at 100 %: the streak's length as a share of the way to the middle of the
  * picture, how far out it starts (0 middle, 1 corners) and its taps. Shared with the WebGPU chain (POST_LOOK)
  */
-const RADIAL_BLUR = { maxUv: 0.14, inner: 0.3, taps: 8 } as const;
+const RADIAL_BLUR = { maxUv: 0.14, inner: 0.3, taps: 10 } as const;
 /** The speed vignette at 100 %: where the darkening starts (0 middle, 1 corners) and how dark the corners get */
 const SPEED_VIGNETTE = { inner: 0.35, depth: 0.6 } as const;
 
@@ -1546,9 +1546,11 @@ bool lcRadialBlur(const in vec2 uv, out vec4 outColor) {
   float r = length(d * vec2(aspect, 1.0)) / (0.5 * length(vec2(aspect, 1.0)));
   float len = uRadialBlur * ${RADIAL_BLUR.maxUv.toFixed(4)} * smoothstep(${RADIAL_BLUR.inner.toFixed(2)}, 1.0, r);
   if (len * length(d) / max(texelSize.x, texelSize.y) < 0.75) return false;
+  // The taps start at a per-pixel offset (interleaved gradient noise), so a long streak reads as grain, not copies
+  float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
   vec3 acc = vec3(0.0);
   for (int i = 0; i < ${RADIAL_BLUR.taps}; i++) {
-    acc += texture2D(inputBuffer, uv - d * (len * float(i) / ${(RADIAL_BLUR.taps - 1).toFixed(1)})).rgb;
+    acc += texture2D(inputBuffer, uv - d * (len * (float(i) + jitter) / ${RADIAL_BLUR.taps.toFixed(1)})).rgb;
   }
   outColor = vec4(acc / ${RADIAL_BLUR.taps.toFixed(1)}, 1.0);
   return true;

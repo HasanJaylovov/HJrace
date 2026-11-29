@@ -728,9 +728,12 @@ export function createWebGPUPostFx(
           const r = length(d.mul(vec2(aspect, 1.0))).div(length(vec2(aspect, 1.0)).mul(0.5));
           const len = radialBlur.mul(rb.maxUv).mul(smoothstep(rb.inner, 1.0, r)).toVar();
           If(len.mul(length(d)).mul(max(size.x, size.y)).greaterThan(0.75), () => {
+            // The taps start at a per-pixel offset (interleaved gradient noise): a long streak reads as grain, not copies
+            const px = at.mul(size);
+            const jitter = fract(fract(dot(px, vec2(0.06711056, 0.00583715))).mul(52.9829189));
             const acc = vec3(0).toVar();
             Loop(rb.taps, ({ i }) => {
-              acc.addAssign(sampleAt(src, at.sub(d.mul(len.mul(float(i).div(rb.taps - 1))))).rgb);
+              acc.addAssign(sampleAt(src, at.sub(d.mul(len.mul(float(i).add(jitter).div(rb.taps))))).rgb);
             });
             out.assign(vec4(acc.div(rb.taps), out.a));
           });
