@@ -58,6 +58,7 @@ function wheelSetup(s: PlayerSettings): WheelSetupFacts {
   return {
     input: INPUT_NAMES[s.device],
     steer: w.steer ? padDisplayName(w.steer.padId) : null,
+    pedals: { throttle: w.throttle !== null, brake: w.brake !== null },
     rotationDeg: w.rotationDeg,
     directDrive: w.type === "direct_drive",
     ffb: !w.ffbEnabled ? "off" : w.hidFfb ? "WebHID" : "bridge",
