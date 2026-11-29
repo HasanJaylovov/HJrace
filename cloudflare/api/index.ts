@@ -118,7 +118,12 @@ function allowedOrigin(request: Request, url: URL, env: Env): string | null {
 export const SHARED_ANSWER_S = { board: 30, circuit: 60, stats: 30, hallOfFame: 60, badges: 60, profile: 60, popular: 21_600, totals: 3600, publicStats: 3600, supportProgress: 300 } as const;
 
 function headersFor(origin: string | null, sharedForS = 0): Record<string, string> {
-  const headers: Record<string, string> = { "Cache-Control": sharedForS > 0 ? `public, max-age=${sharedForS}` : "no-store", Vary: "Origin" };
+  const headers: Record<string, string> = {
+    "Cache-Control": sharedForS > 0 ? `public, max-age=${sharedForS}` : "no-store",
+    Vary: "Origin",
+    // Raw answers stay out of search results, though other sites link to them (a guide site's lap tables do)
+    "X-Robots-Tag": "noindex",
+  };
   if (sharedForS > 0) headers["Cloudflare-CDN-Cache-Control"] = `public, max-age=${sharedForS}`;
   if (origin) {
     headers["Access-Control-Allow-Origin"] = origin;

@@ -69,7 +69,6 @@ import type { PromptItem } from "@/lib/support-prompt";
 import { SupportButton } from "@/components/SupportButton";
 import { cx } from "@/components/ui/styles";
 import { withBasePath } from "@/lib/base-path";
-import { EmbeddedBadge } from "./EmbeddedBadge";
 import { InstallAppButton } from "./InstallAppButton";
 import { LiveLine } from "./LiveLine";
 import { UpdateReady } from "./UpdateReady";
@@ -1084,8 +1083,7 @@ export const TitleMenu: React.FC<TitleMenuProps> = (props) => {
             <LibreCorsaLogo variant="compact" size={panel ? "sm" : "md"} />
             {/* Beside the logo: who is driving now and how many have (gone with the online side) */}
             <LiveLine className="short:hidden" />
-            <EmbeddedBadge />
-            {/* Never beside the badge: a framed game offers no install */}
+            {/* Not in a frame, which can't install (another site's frame shows no game at all: OfficialSiteGate) */}
             <InstallAppButton />
             {/* A newer build is out: from the title screen a reload loses nothing, unless it leaves a room or a race */}
             <UpdateReady endsSession={updateEnds} />

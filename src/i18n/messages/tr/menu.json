@@ -443,8 +443,9 @@
     "hide": "Bir daha gösterme"
   },
   "embedded": {
-    "title": "Tam ekran, direksiyon desteği ve kayıtların en iyi {site} üzerinde çalışır",
-    "play": "{site} üzerinde tam ekran oyna"
+    "title": "LibreCorsa’yı {site} üzerinde oyna",
+    "body": "Başka bir web sitesi oyunu bir çerçeve içinde gösteriyor. Tek resmi site {site}: turlarının ve ayarlarının kaydedilmesi ve direksiyonunun çalışması için orada oyna.",
+    "open": "{site} sitesini aç"
   },
   "liveLine": {
     "online": "<n>{count}</n> çevrimiçi",

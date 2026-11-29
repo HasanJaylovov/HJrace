@@ -17,7 +17,7 @@ import { CURSOR_TILE, cx, MOTION } from "@/components/ui/styles";
 import { withBasePath } from "@/lib/base-path";
 import { useSavedInterfaceSettings, useUnits } from "@/lib/settings/ui-prefs";
 import { DISTANCE_LABEL, distanceIn, SPEED_LABEL, speedIn } from "@/lib/settings/units";
-import { AUTHOR_LINKS, DOCS_URL, REPO_URL, SITE_DESCRIPTION } from "@/lib/site";
+import { AUTHOR_LINKS, DOCS_CONTROLS_URL, DOCS_FAQ_URL, DOCS_URL, REPO_URL, SITE_DESCRIPTION } from "@/lib/site";
 import { CODE_CONTRIBUTORS } from "@/lib/contributors";
 import { useStoreBuild } from "@/lib/use-store-build";
 import { FeaturedBadges } from "./FeaturedBadges";
@@ -1019,6 +1019,8 @@ export const HomeHub: React.FC<{ data: HomeData }> = ({ data: built }) => {
                       [tx("about.links.press"), withBasePath("/press")],
                       [tx("about.links.stats"), withBasePath("/stats")],
                       [tx("about.links.docs"), DOCS_URL],
+                      [tx("about.links.controls"), DOCS_CONTROLS_URL],
+                      [tx("about.links.faq"), DOCS_FAQ_URL],
                       [tx("about.links.privacy"), withBasePath("/privacy")],
                       ["GitHub", data.repoUrl],
                       // Not in the Android app (store-mode.ts)
@@ -1043,19 +1045,23 @@ export const HomeHub: React.FC<{ data: HomeData }> = ({ data: built }) => {
         >
           <PromptBar prompts={prompts} rule={false} />
           {/* SignPath Foundation's terms want the words "Code signing policy" on the home page. The arrows and the pad
-              pass over these; Tab reaches them. GitHub, the docs and the policy open in a new tab */}
+              pass over these; Tab reaches them. GitHub, the docs and the policy open in a new tab. This bar is in the
+              page's HTML whatever section is open, so the docs pages players search for (FAQ, controls) are linked here */}
           <div data-nav-skip="" className="flex shrink-0 items-center gap-x-5 text-[13px] font-semibold max-md:hidden">
             {(
               [
-                ["GitHub", data.repoUrl, true],
-                [tx("about.links.docs"), DOCS_URL, true],
-                [td("signingPolicy"), RELEASE_LINKS.codeSigningPolicyUrl, true],
-                [tm("stats"), withBasePath("/stats"), false],
-                [tm("privacy"), withBasePath("/privacy"), false],
-                [tm("press"), withBasePath("/press"), false],
+                ["GitHub", data.repoUrl, true, false],
+                [tx("about.links.docs"), DOCS_URL, true, false],
+                // From 1366 px: narrower, they fold the key prompts beside them onto two rows (in French, Spanish, Portuguese)
+                [tx("about.links.faq"), DOCS_FAQ_URL, true, true],
+                [tx("about.links.controls"), DOCS_CONTROLS_URL, true, true],
+                [td("signingPolicy"), RELEASE_LINKS.codeSigningPolicyUrl, true, false],
+                [tm("stats"), withBasePath("/stats"), false, false],
+                [tm("privacy"), withBasePath("/privacy"), false, false],
+                [tm("press"), withBasePath("/press"), false, false],
               ] as const
-            ).map(([label, href, external]) => (
-              <a key={href} href={href} {...(external ? { target: "_blank", rel: "noopener" } : {})} className={BAR_LINK}>
+            ).map(([label, href, external, wide]) => (
+              <a key={href} href={href} {...(external ? { target: "_blank", rel: "noopener" } : {})} className={cx(BAR_LINK, wide && "max-[1366px]:hidden")}>
                 {label}
                 {external ? <span className="sr-only"> {tc("newTab")}</span> : null}
               </a>

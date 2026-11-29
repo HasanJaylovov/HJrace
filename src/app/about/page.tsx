@@ -76,6 +76,10 @@ export default function AboutPage() {
           .
         </p>
         <p className={READ}>
+          This site, librecorsa.org, is the only official one. librecorsa.com and other guide sites using the name are run
+          by other people.
+        </p>
+        <p className={READ}>
           <Link href="/stats" className={TEXT_LINK}>
             Public stats
           </Link>

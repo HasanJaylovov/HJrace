@@ -443,8 +443,9 @@
     "hide": "Không hiện lại"
   },
   "embedded": {
-    "title": "Toàn màn hình, vô lăng và dữ liệu lưu hoạt động tốt nhất trên {site}",
-    "play": "Chơi toàn màn hình trên {site}"
+    "title": "Chơi LibreCorsa trên {site}",
+    "body": "Một trang web khác đang hiển thị trò chơi trong khung. {site} là trang chính thức duy nhất: hãy chơi ở đó để lưu vòng chạy và cài đặt, và để vô lăng hoạt động.",
+    "open": "Mở {site}"
   },
   "liveLine": {
     "online": "<n>{count}</n> trực tuyến",

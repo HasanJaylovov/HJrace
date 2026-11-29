@@ -444,8 +444,9 @@
     "hide": "Don't show again"
   },
   "embedded": {
-    "title": "Full screen, wheels and your saves work best on {site}",
-    "play": "Play full screen on {site}"
+    "title": "Play LibreCorsa on {site}",
+    "body": "Another website is showing the game in a frame. {site} is the only official site: play there so your laps and settings save and your wheel works.",
+    "open": "Open {site}"
   },
   "liveLine": {
     "online": "<n>{count}</n> online",

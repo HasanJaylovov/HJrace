@@ -443,8 +443,9 @@
     "hide": "Jangan tampilkan lagi"
   },
   "embedded": {
-    "title": "Layar penuh, setir, dan data simpanan bekerja paling baik di {site}",
-    "play": "Main layar penuh di {site}"
+    "title": "Mainkan LibreCorsa di {site}",
+    "body": "Situs lain sedang menampilkan game ini di dalam bingkai. {site} adalah satu-satunya situs resmi: mainkan di sana agar lap dan pengaturanmu tersimpan dan setirmu berfungsi.",
+    "open": "Buka {site}"
   },
   "liveLine": {
     "online": "<n>{count}</n> online",

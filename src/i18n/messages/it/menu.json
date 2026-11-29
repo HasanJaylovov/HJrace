@@ -443,8 +443,9 @@
     "hide": "Non mostrare più"
   },
   "embedded": {
-    "title": "Schermo intero, volanti e salvataggi funzionano meglio su {site}",
-    "play": "Gioca a schermo intero su {site}"
+    "title": "Gioca a LibreCorsa su {site}",
+    "body": "Un altro sito sta mostrando il gioco in un riquadro. {site} è l’unico sito ufficiale: gioca lì per salvare giri e impostazioni e far funzionare il volante.",
+    "open": "Apri {site}"
   },
   "liveLine": {
     "online": "<n>{count}</n> online",

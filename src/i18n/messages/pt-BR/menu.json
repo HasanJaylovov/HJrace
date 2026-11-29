@@ -443,8 +443,9 @@
     "hide": "Não mostrar de novo"
   },
   "embedded": {
-    "title": "Tela cheia, volantes e seus dados salvos funcionam melhor em {site}",
-    "play": "Jogar em tela cheia em {site}"
+    "title": "Jogue LibreCorsa em {site}",
+    "body": "Outro site está mostrando o jogo dentro de um quadro. {site} é o único site oficial: jogue lá para que suas voltas e configurações sejam salvas e seu volante funcione.",
+    "open": "Abrir {site}"
   },
   "liveLine": {
     "online": "<n>{count}</n> online",

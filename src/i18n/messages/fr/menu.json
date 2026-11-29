@@ -443,8 +443,9 @@
     "hide": "Ne plus afficher"
   },
   "embedded": {
-    "title": "Le plein écran, les volants et vos sauvegardes fonctionnent mieux sur {site}",
-    "play": "Jouer en plein écran sur {site}"
+    "title": "Jouez à LibreCorsa sur {site}",
+    "body": "Un autre site affiche le jeu dans un cadre. {site} est le seul site officiel : jouez-y pour que vos tours et vos réglages soient enregistrés et que votre volant fonctionne.",
+    "open": "Ouvrir {site}"
   },
   "liveLine": {
     "online": "<n>{count}</n> en ligne",

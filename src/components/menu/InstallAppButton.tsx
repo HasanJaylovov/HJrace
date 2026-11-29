@@ -7,7 +7,7 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Icon } from "@/components/ui/icons";
 import { isTouchDevice } from "@/lib/input/touch-input";
 import { installStore, isAppleTouch, isInstalledApp, promptInstall } from "@/lib/install-app";
-import { isFramed } from "./EmbeddedBadge";
+import { isFramed } from "@/lib/embed";
 
 const HIDDEN_KEY = "librecorsa.install-hint";
 

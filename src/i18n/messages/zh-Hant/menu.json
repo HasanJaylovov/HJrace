@@ -443,8 +443,9 @@
     "hide": "不再顯示"
   },
   "embedded": {
-    "title": "在 {site} 上可獲得最佳全螢幕、方向盤與存檔體驗",
-    "play": "在 {site} 全螢幕遊玩"
+    "title": "在 {site} 上玩 LibreCorsa",
+    "body": "其他網站正把本遊戲嵌在框架中顯示。{site} 是唯一的官方網站：請到那裡遊玩，你的圈速與設定才會保存，方向盤也才能正常運作。",
+    "open": "開啟 {site}"
   },
   "liveLine": {
     "online": "<n>{count}</n> 人在線上",
