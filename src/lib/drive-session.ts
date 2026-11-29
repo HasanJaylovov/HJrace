@@ -60,8 +60,9 @@ import {
 } from "@/lib/render/golden-hour-environment";
 import { createVenueNightLighting, type VenueNightLighting } from "@/lib/render/venue-night-lighting";
 import { createFloodLights, type FloodLights } from "@/lib/render/flood-lights";
-import { BAKED_AO, FLOOD, lightingOn } from "@/lib/render/lighting-look";
+import { BAKED_AO, FLOOD, PROBES, lightingOn } from "@/lib/render/lighting-look";
 import { installVertexOcclusion } from "@/lib/render/vertex-occlusion";
+import { ProbeGrid, installProbeGrid, type CorridorLine, type ProbeBakeJob } from "@/lib/render/probe-grid";
 import { applyCircuitNightLights, circuitNightSpec } from "@/lib/render/circuit-night-lights";
 import { createCrowds, crowdsRequested, type CrowdTier, type Crowds } from "@/lib/render/crowds";
 import { FlashTimer, HeadlightButton } from "@/lib/input/headlight-button";
@@ -2009,6 +2010,102 @@ export class DriveSession {
       if (g.quality === "ultra") return planNow?.crowds === false ? "high" : "ultra";
       return g.quality;
     };
+    // Covered places (probe-grid.ts): High and Ultra off touch screens; `?light-probes=off` leaves it out
+    let probeGrid: ProbeGrid | null = null;
+    let probeCarSweep = 0;
+    const probesOn = () => {
+      const q = settings.graphics.quality;
+      return q === "high" || (q === "ultra" && planNow?.probes !== false);
+    };
+    const buildProbeGrid = (root: THREE.Object3D) => {
+      const q = settings.graphics.quality;
+      if (probeGrid || disposed || touchGraphics || bareRequested() || !lightingOn("probes") || (q !== "high" && q !== "ultra")) return;
+      const lines: CorridorLine[] = [];
+      const xyz: number[] = [];
+      const hw: number[] = [];
+      for (const p of track.samples) {
+        xyz.push(p.position.x, p.position.y, p.position.z);
+        hw.push((p.width ?? 12) / 2);
+      }
+      lines.push({ xyz, halfWidth: hw, marginM: PROBES.marginM });
+      const pit = track.pitLane;
+      if (pit) {
+        const pxyz: number[] = [];
+        for (let i = 0; i < pit.px.length; i++) pxyz.push(pit.px[i], pit.py[i], pit.pz[i]);
+        lines.push({ xyz: pxyz, halfWidth: 6, marginM: PROBES.pitMarginM });
+      }
+      const grid = new ProbeGrid(lines);
+      probeGrid = grid;
+      const seen = new Set<THREE.Material>();
+      root.traverse((obj) => {
+        const mesh = obj as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+          if (seen.has(m)) continue;
+          seen.add(m);
+          installProbeGrid(m, grid.uniforms);
+        }
+      });
+      const groundHit = createGroundHit();
+      const query = physics.groundQuery;
+      const groundAt = (x: number, z: number, nearY: number) => (query?.query(x, z, nearY + 6, groundHit) ? groundHit.height : null);
+      // Gathered on this thread in idle slices (the model's triangles, the ground under each probe), baked on a worker
+      const prepare = grid.prepareSteps([root], groundAt);
+      const started = performance.now();
+      const report = () => {
+        grid.timing.bakeMs = performance.now() - started;
+        const st = grid.stats;
+        console.info(
+          `[probes] ${grid.layout.nx}x${grid.layout.nz} @ ${grid.layout.cellM.toFixed(1)} m: ${st?.probed} probes, ${st?.covered} covered, ${st?.rays} rays; ` +
+            `${grid.timing.slices} main-thread slices (longest ${grid.timing.maxSliceMs.toFixed(1)} ms), worker ${(grid.timing.workerMs / 1000).toFixed(1)} s, ready after ${(grid.timing.bakeMs / 1000).toFixed(1)} s`
+        );
+      };
+      let fallback: Generator<"build" | "bake", unknown, void> | null = null;
+      const slice = (deadline?: IdleDeadline) => {
+        if (disposed) return;
+        const driving = appPhaseNow === "driving";
+        const idleMs = deadline?.timeRemaining() ?? 8;
+        if (!driving || idleMs >= 3) {
+          const t0 = performance.now();
+          const until = t0 + (driving ? Math.min(idleMs, PROBES.sliceMs) : Math.max(4, Math.min(12, idleMs)));
+          startupMonitor?.begin();
+          try {
+            if (fallback) {
+              let r: IteratorResult<unknown, unknown>;
+              do r = fallback.next();
+              while (!r.done && performance.now() < until);
+              if (r.done) {
+                report();
+                return;
+              }
+            } else {
+              let r: IteratorResult<void, ProbeBakeJob>;
+              do r = prepare.next();
+              while (!r.done && performance.now() < until);
+              if (r.done) {
+                const job = r.value;
+                grid.bakeInWorker(job, env.sunLight.position.clone().normalize()).then(report, (e) => {
+                  // No module worker here: the whole bake on this thread, in idle slices
+                  console.warn("[probes] worker bake failed, baking on the main thread", e);
+                  if (disposed) return;
+                  fallback = grid.bakeSteps([root], env.sunLight.position.clone().normalize(), groundAt);
+                  scheduleIdle(slice);
+                });
+                return;
+              }
+            }
+          } finally {
+            grid.timing.slices++;
+            grid.timing.maxSliceMs = Math.max(grid.timing.maxSliceMs, performance.now() - t0);
+            startupMonitor?.end("idle");
+          }
+        }
+        if (driving && typeof window.requestIdleCallback === "function") window.requestIdleCallback(slice);
+        else scheduleIdle(slice);
+      };
+      scheduleIdle(slice);
+      if (profiling) (window as unknown as { __lcProbes?: unknown }).__lcProbes = grid;
+    };
     const lampLight = new THREE.Color();
     const lightOpponentByLamps = (root: THREE.Object3D) => {
       if (venueNight) lightCarByLamps(root, venueNight.lightAt(root.position.x, root.position.z, lampLight), performance.now());
@@ -2022,6 +2119,8 @@ export class DriveSession {
       ensureVenueNight(root);
       ensureOpponentBeams(root);
       physics.attachTrackRoot?.(root);
+      // After the attach: the probes stand on the colliders' ground
+      buildProbeGrid(root);
       // Ultra on WebGPU: the trackside grass, planted on the colliders' grass near the camera as it goes
       const groundForGrass = physics.groundQuery;
       if (webgpuKit && GrassEdge.available() && settings.graphics.quality === "ultra" && !touchGraphics && !bareRequested() && groundForGrass?.stateless === true) {
@@ -5919,6 +6018,24 @@ export class DriveSession {
         const skyLight = THREE.MathUtils.clamp((skyConditions.elevationDeg + 3) / 17, 0, 1) * (1 - 0.4 * wx.cloudCover);
         // Ultra's rain splashing on the ground, lit by the sky
         postFx.setRain?.(wx.rainIntensity, skyLight * scene.environmentIntensity);
+        // (a switch up to High or Ultra mid-session builds it then)
+        if (!probeGrid && trackRoot && probeCarSweep++ % 60 === 0) buildProbeGrid(trackRoot);
+        if (probeGrid) {
+          probeGrid.setEnabled(probesOn());
+          probeGrid.update(drawDtS, env.sunLight);
+          // The cars take the grid's fill, lamps and bounce (their reflections are the live probe's): new materials
+          // (a model that swapped in, an opponent) are caught within half a second
+          if (++probeCarSweep % 30 === 0) {
+            const grid = probeGrid;
+            for (const carRoot of [carRig.root, visualFx.group]) {
+              carRoot.traverse((obj) => {
+                const mesh = obj as THREE.Mesh;
+                if (!mesh.isMesh) return;
+                for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) installProbeGrid(m, grid.uniforms, true);
+              });
+            }
+          }
+        }
         const headlights = resolveHeadlightStates(headlightMode, skyConditions.elevationDeg, wx.rainIntensity);
         // Onboard views (cockpit, dash, nose, shoulder, T-cam) sit on/behind the nose; hide the player's own front flares
         const playerBrakingNow = (replaying ? replayPlayerTelemetry.brake : physics.telemetry.brake) > 0.05;
@@ -6349,6 +6466,7 @@ export class DriveSession {
       reflectionProbe.dispose();
       floodLights?.dispose();
       venueNight?.dispose();
+      probeGrid?.dispose();
       crowds?.dispose();
       nightLights?.dispose();
       stormLightning?.dispose();

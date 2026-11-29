@@ -49,7 +49,7 @@ function sideOf(m: THREE.Material): number {
 }
 
 /** The triangle ranges (with their material's side) and world matrices three's raycast would test for these meshes */
-function sourcesOf(meshes: readonly THREE.Object3D[]): Source[] {
+function sourcesOf(meshes: readonly THREE.Object3D[], accept?: (m: THREE.Material) => boolean): Source[] {
   const out: Source[] = [];
   for (const obj of meshes) {
     const mesh = obj as THREE.Mesh;
@@ -76,12 +76,12 @@ function sourcesOf(meshes: readonly THREE.Object3D[]): Source[] {
     if (Array.isArray(mats)) {
       for (const g of geom.groups) {
         const mat = mats[g.materialIndex ?? 0];
-        if (!mat) continue;
+        if (!mat || (accept && !accept(mat))) continue;
         const start = Math.max(g.start, drawStart);
         const end = Math.min(g.start + g.count, drawEnd);
         if (end > start) out.push({ pos, index, start, end, side: sideOf(mat), matrix, instances });
       }
-    } else if (drawEnd > drawStart) {
+    } else if (drawEnd > drawStart && (!accept || accept(mats))) {
       out.push({ pos, index, start: drawStart, end: drawEnd, side: sideOf(mats), matrix, instances });
     }
   }
@@ -89,6 +89,12 @@ function sourcesOf(meshes: readonly THREE.Object3D[]): Source[] {
 }
 
 const triCount = (s: Source) => Math.floor((s.end - s.start) / 3);
+
+/** What nearestHit met: the triangle's world normal (by its winding) and whether the ray met its back face */
+export interface NearestHit {
+  normal: THREE.Vector3;
+  back: boolean;
+}
 
 export class SegmentOccluder {
   /** World-space triangles of the plain meshes (9 floats each) and their faces' side */
@@ -131,9 +137,12 @@ export class SegmentOccluder {
     ].reduce((sum, a) => sum + a.byteLength, 0);
   }
 
-  /** Builds the index of these meshes (as collected for a Raycaster: visible meshes only) */
-  *build(meshes: readonly THREE.Object3D[]): Generator<void, void, void> {
-    const sources = sourcesOf(meshes);
+  /**
+   * Builds the index of these meshes (as collected for a Raycaster: visible meshes only). `accept` leaves out the
+   * triangles of materials it turns down (the probe grid's bake skips see-through ones: fences, foliage, glass)
+   */
+  *build(meshes: readonly THREE.Object3D[], accept?: (m: THREE.Material) => boolean): Generator<void, void, void> {
+    const sources = sourcesOf(meshes, accept);
     const plain = sources.filter((s) => !s.instances);
     const instanced = sources.filter((s) => s.instances && s.instances.length > 0);
 
@@ -365,6 +374,110 @@ export class SegmentOccluder {
       }
     }
     return false;
+  }
+
+  /**
+   * The nearest triangle on the ray from `origin` along unit `dir` within `far` metres, either face (no culling: the
+   * probe grid's bake asks what a point sees, and a roof modelled one-sided still covers it). Returns the distance, or
+   * Infinity; `out` gets the hit triangle's world normal (its winding's: facing away from the ray when `out.back`).
+   */
+  nearestHit(origin: THREE.Vector3, dir: THREE.Vector3, far: number, out?: NearestHit): number {
+    if (this.nx === 0 || far <= 0) return Infinity;
+    const q = ++this.query;
+    if (q === 0xffffffff) {
+      this.stamp.fill(0);
+      this.query = 1;
+    }
+    this.ray.set(origin, dir);
+    this.best = Infinity;
+    this.bestOut = out ?? null;
+    const { nx, nz, minX, minZ } = this;
+    const x0 = (origin.x - minX) / CELL_M, z0 = (origin.z - minZ) / CELL_M;
+    const x1 = x0 + (dir.x * far) / CELL_M, z1 = z0 + (dir.z * far) / CELL_M;
+    let cx = Math.floor(x0), cz = Math.floor(z0);
+    const ex = Math.floor(x1), ez = Math.floor(z1);
+    const sx = Math.sign(x1 - x0), sz = Math.sign(z1 - z0);
+    const dx = Math.abs(x1 - x0), dz = Math.abs(z1 - z0);
+    const tdx = dx > 0 ? 1 / dx : Infinity, tdz = dz > 0 ? 1 / dz : Infinity;
+    let tmx = dx > 0 ? (sx > 0 ? cx + 1 - x0 : x0 - cx) * tdx : Infinity;
+    let tmz = dz > 0 ? (sz > 0 ? cz + 1 - z0 : z0 - cz) * tdz : Infinity;
+    for (let guard = 0; guard < 100000; guard++) {
+      if (cx >= 0 && cz >= 0 && cx < nx && cz < nz) this.cellNearest(cz * nx + cx, q, far);
+      // A hit before the ray leaves this cell can't be beaten by a later cell's triangles
+      const leave = Math.min(tmx, tmz, 1) * far;
+      if (this.best <= leave || (cx === ex && cz === ez)) break;
+      if (tmx < tmz) {
+        if (tmx > 1) break;
+        cx += sx;
+        tmx += tdx;
+      } else {
+        if (tmz > 1) break;
+        cz += sz;
+        tmz += tdz;
+      }
+    }
+    return this.best <= far ? this.best : Infinity;
+  }
+
+  private best = Infinity;
+  private bestOut: NearestHit | null = null;
+  private readonly edge1 = new THREE.Vector3();
+  private readonly edge2 = new THREE.Vector3();
+  private readonly faceNormal = new THREE.Vector3();
+
+  private cellNearest(cell: number, q: number, far: number): void {
+    const { tris, stamp, cellItems, triCount } = this;
+    for (let k = this.cellStart[cell], e = this.cellStart[cell + 1]; k < e; k++) {
+      const i = cellItems[k];
+      if (stamp[i] === q) continue;
+      stamp[i] = q;
+      if (i >= triCount) {
+        this.instanceNearest(i - triCount, far);
+        continue;
+      }
+      const o = i * 9;
+      this.a.set(tris[o], tris[o + 1], tris[o + 2]);
+      this.b.set(tris[o + 3], tris[o + 4], tris[o + 5]);
+      this.c.set(tris[o + 6], tris[o + 7], tris[o + 8]);
+      if (this.ray.intersectTriangle(this.a, this.b, this.c, false, this.hit) === null) continue;
+      const d = this.hit.distanceTo(this.ray.origin);
+      if (d < this.best && d <= far) this.takeHit(d, this.ray.direction, null);
+    }
+  }
+
+  private instanceNearest(j: number, far: number): void {
+    const { instBox, shapeTris } = this;
+    const o = j * 6;
+    this.box.min.set(instBox[o], instBox[o + 1], instBox[o + 2]);
+    this.box.max.set(instBox[o + 3], instBox[o + 4], instBox[o + 5]);
+    if (!this.box.containsPoint(this.ray.origin)) {
+      const entry = this.ray.intersectBox(this.box, this.hit);
+      if (!entry || entry.distanceTo(this.ray.origin) > Math.min(far, this.best)) return;
+    }
+    this.matrix.fromArray(this.instMatrix, j * 16);
+    this.localRay.copy(this.ray).applyMatrix4(this.inverse.copy(this.matrix).invert());
+    const s = this.instShape[j];
+    for (let t = this.shapeStart[s], e = t + this.shapeCount[s]; t < e; t++) {
+      const p = t * 9;
+      this.a.set(shapeTris[p], shapeTris[p + 1], shapeTris[p + 2]);
+      this.b.set(shapeTris[p + 3], shapeTris[p + 4], shapeTris[p + 5]);
+      this.c.set(shapeTris[p + 6], shapeTris[p + 7], shapeTris[p + 8]);
+      if (this.localRay.intersectTriangle(this.a, this.b, this.c, false, this.hit) === null) continue;
+      const d = this.hit.applyMatrix4(this.matrix).distanceTo(this.ray.origin);
+      if (d < this.best && d <= far) this.takeHit(d, this.localRay.direction, this.matrix);
+    }
+  }
+
+  /** Keeps a hit on triangle a-b-c (in the space `dir` is in; `toWorld` takes an instance's normal to world) */
+  private takeHit(d: number, dir: THREE.Vector3, toWorld: THREE.Matrix4 | null): void {
+    this.best = d;
+    const out = this.bestOut;
+    if (!out) return;
+    const n = this.faceNormal.crossVectors(this.edge1.subVectors(this.b, this.a), this.edge2.subVectors(this.c, this.a));
+    out.back = n.dot(dir) > 0;
+    if (toWorld) n.transformDirection(toWorld);
+    else n.normalize();
+    out.normal.copy(n);
   }
 
   /** The ray against triangle a-b-c with three's culling for this side; the point lands in `hit` */
