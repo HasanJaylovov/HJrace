@@ -4225,7 +4225,7 @@ export class DriveSession {
         postFx.setReflective?.(wetnessFromWater(wxStart.waterMm) > 0.05 || circuitWaterCount() > 0);
         postFx.setRain?.(wxStart.rainIntensity, 0);
         const target = postFx.composer.inputBuffer as THREE.RenderTarget | null;
-        return Promise.all([precompile(renderer, scene, camera, target, undefined, "precompile scene"), offscreenBare ? null : virtualMirror.prewarm()]);
+        return Promise.all([precompile(renderer, scene, camera, target, undefined, "precompile scene"), offscreenBare ? null : virtualMirror.prewarm(), compileTrackMaps()]);
       }
       // No parallel compile (Firefox): in frame-sized pieces, so the loading screen keeps moving (compile-slices.ts),
       // and the reflection probe's view too (the warm-up's probe turn compiled it in one go otherwise)
@@ -4233,15 +4233,35 @@ export class DriveSession {
         const stop = () => disposed || gpuLost || warmupSettled;
         return compileView(renderer, scene, camera, { target: postFx.composer.inputBuffer, stop })
           .then(() => compileProbeView(stop))
-          .then(() => compileShadowViews(camera, stop));
+          .then(() => compileShadowViews(camera, stop))
+          .then(compileTrackMaps);
       }
       const prevTarget = renderer.getRenderTarget();
       renderer.setRenderTarget(postFx.composer.inputBuffer);
       try {
-        return Promise.all([renderer.compileAsync(scene, camera), compileShadowViews(camera, () => disposed || gpuLost)]);
+        return Promise.all([renderer.compileAsync(scene, camera), compileTrackMaps(), compileShadowViews(camera, () => disposed || gpuLost)]);
       } finally {
         renderer.setRenderTarget(prevTarget);
       }
+    }
+    /**
+     * The track-state maps' programs (the rubber and marks atlas, Ultra's off-road one): drawn into only once marks are
+     * laid, their stamp compiled a couple of seconds into the drive
+     */
+    function compileTrackMaps(): Promise<unknown> {
+      const jobs: Promise<unknown>[] = [];
+      for (const map of [trackState, offroadMap]) {
+        const v = map?.forCompile();
+        if (!v) continue;
+        if (prepared) {
+          let restore = () => {};
+          const hooks = { prepare: () => void (restore = v.showAll()), restore: () => restore() };
+          jobs.push(precompile(renderer, v.scene, v.camera, v.target, hooks, "precompile track maps"));
+        } else {
+          jobs.push(compileView(renderer, v.scene, v.camera, { target: v.target, stop: () => disposed || gpuLost }));
+        }
+      }
+      return Promise.all(jobs);
     }
     /**
      * WebGL: night or rain picked mid-session (the pause menu, a day session's conditions) puts on what every circuit

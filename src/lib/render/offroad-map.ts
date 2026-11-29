@@ -410,6 +410,26 @@ export class OffroadMap {
     }
   }
 
+  /**
+   * What draws into the map, to build its programs ahead: its scene, camera and target, and a switch that shows every
+   * mesh of it (the stamp shows only once marks are laid, and its first draw compiled mid-drive). null while off
+   */
+  forCompile(): { scene: THREE.Scene; camera: THREE.Camera; target: THREE.WebGLRenderTarget; showAll(): () => void } | null {
+    if (!this.target) return null;
+    return {
+      scene: this.scene,
+      camera: this.camera,
+      target: this.target,
+      showAll: () => {
+        const was = [this.clearMesh.visible, this.fadeMesh.visible, this.stampMesh.visible];
+        this.clearMesh.visible = this.fadeMesh.visible = this.stampMesh.visible = true;
+        return () => {
+          [this.clearMesh.visible, this.fadeMesh.visible, this.stampMesh.visible] = was;
+        };
+      },
+    };
+  }
+
   /** Draws this frame's slot clears, fades and stamps into the atlas (once a frame, before the scene) */
   render(renderer: THREE.WebGLRenderer, dt: number): void {
     this.frame++;
