@@ -220,7 +220,7 @@ export interface GoldenHourEnvironment {
   setConditions(conditions: SkyConditions): void;
   /** Ultra's long shadows (the plan's `cascades`; WebGPU): four cascades while the sun is low */
   setLongShadows(on: boolean): void;
-  /** Ultra's sky extras (the plan's `evolving`, `moonlight`, `lightning`; WebGPU's physical sky) */
+  /** Ultra's sky extras (the plan's `moonlight`, `lightning`; WebGPU's physical sky) */
   setUltraSky(extras: UltraSky): void;
   /** Ultra's lightning in the clouds (WebGPU's physical sky; nothing elsewhere) */
   setLightning(flash: SkyLightning | null): void;
@@ -419,7 +419,6 @@ export function applyGraphicsQuality(renderer: THREE.WebGLRenderer, postFx: Post
   env.sunLight.shadow.radius = plan.softShadows ? SOFT_SHADOW_RADIUS : PCF_SHADOW_RADIUS;
   env.setLongShadows(Boolean(plan.cascades));
   env.setUltraSky({
-    evolving: Boolean(plan.evolving),
     moonlight: Boolean(plan.moonlight),
     lightning: Boolean(plan.lightning),
   });
@@ -735,7 +734,6 @@ export interface NodeSkyLook {
 }
 /** Ultra's sky extras (adaptive-quality.ts RenderPlan): all off below Ultra and on WebGL */
 export interface UltraSky {
-  evolving: boolean;
   moonlight: boolean;
   /** Lightning flashes lighting the clouds from inside in a storm (webgpu/physical-sky.ts) */
   lightning?: boolean;
@@ -1012,7 +1010,7 @@ export function createGoldenHourEnvironment(
 
   let physicalSkyHeld = options.deferPhysicalSky === true;
   /** Ultra's sky extras, handed to the physical sky once it is made */
-  let ultraSky: UltraSky = { evolving: false, moonlight: false };
+  let ultraSky: UltraSky = { moonlight: false };
   let headsetSky = false;
   let qualityNow: "low" | "medium" | "high" = "high";
   let aerialAllowedNow = true;

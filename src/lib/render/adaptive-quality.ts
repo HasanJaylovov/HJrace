@@ -136,8 +136,6 @@ export interface RenderPlan {
   outline?: boolean;
   /** Ultra: a faint lens fringe (chromatic aberration) and vignette (webgpu/post.ts LENS_FRINGE) */
   aberration?: boolean;
-  /** Ultra: clouds that grow, fade and swirl over the session (webgpu/physical-sky.ts) */
-  evolving?: boolean;
   /** Ultra: a moon in the night sky, lighting the clouds (webgpu/physical-sky.ts) */
   moonlight?: boolean;
   /** Ultra: Ultra's own warmer, brighter look (webgpu/post.ts ULTRA_GRADE); its rung is the last step to High */
@@ -285,7 +283,6 @@ export type UltraExtraId =
   | "dither"
   | "outline"
   | "aberration"
-  | "evolving"
   | "moonlight"
   | "grade"
   | "ruts"
@@ -320,7 +317,6 @@ const ULTRA_EXTRA_FIELD: Record<UltraExtraId, UltraExtraId> = {
   dither: "dither",
   outline: "outline",
   aberration: "aberration",
-  evolving: "evolving",
   moonlight: "moonlight",
   grade: "grade",
   ruts: "ruts",
@@ -354,7 +350,6 @@ export const ULTRA_EXTRA_NAMES: Record<UltraExtraId, string> = {
   dither: "dither",
   outline: "outline",
   aberration: "aberration",
-  evolving: "evolving",
   moonlight: "moonlight",
   grade: "grade",
   ruts: "ruts",
@@ -388,7 +383,6 @@ const ULTRA_EXTRA_LABEL: Record<UltraExtraId, string> = {
   dither: "camera see-through off",
   outline: "ghost outline off",
   aberration: "lens fringe off",
-  evolving: "changing clouds off",
   moonlight: "moonlight off",
   grade: "Ultra look off",
   ruts: "gravel ruts off",
@@ -455,7 +449,6 @@ const RUNG_BY_ID: Record<RungId, Rung> = {
   dither: extraRung("dither"),
   outline: extraRung("outline"),
   aberration: extraRung("aberration"),
-  evolving: extraRung("evolving"),
   moonlight: extraRung("moonlight"),
   grade: extraRung("grade"),
   ruts: extraRung("ruts"),
@@ -525,7 +518,6 @@ export const ULTRA_EXTRAS: readonly UltraExtraId[] = [
   "dither",
   "outline",
   "aberration",
-  "evolving",
   "moonlight",
   "lightning",
   "ruts",

@@ -116,17 +116,11 @@ function bakeMatch(sunElevationSin: number): number {
 }
 
 /**
- * Ultra's sky extras (adaptive-quality.ts `evolving`, `moonlight`, `lightning`), on the port's experiments:
- *   - evolving: the weather map's cells grow and fade over about `lifeS` (each between half and one and a half of it),
- *     swelling and thinning by `lifeStrength`, swirled by a `windMs` flow on top of the wind's drift; the overcast deck
- *     breaks up with them
+ * Ultra's sky extras (adaptive-quality.ts `moonlight`, `lightning`), on the port's experiments:
  *   - moonlight: a full moon opposite the sun lights the clouds once the sun is 6 degrees down (`moonGain` over the
  *     physical 2.5e-6 of the sun, `moonColor`), and its disc shows in the sky (`moonDisc` over its physical radiance)
  */
 const ULTRA_SKY = {
-  lifeS: 600,
-  lifeStrength: 0.35,
-  windMs: 4,
   moonGain: 12000,
   moonColor: [0.8, 0.86, 1] as const,
   moonDisc: 4000,
@@ -283,7 +277,7 @@ class WebGPUPhysicalSky implements NodePhysicalSky {
   private stage: HdrStage | null = null;
   private readonly composites = new Set<{ dispose(): void }>();
   /** Ultra's sky extras (setUltraSky) */
-  private ultraSky: UltraSky = { evolving: false, moonlight: false };
+  private ultraSky: UltraSky = { moonlight: false };
   /** A storm's rain has come this session (Ultra's lightning term stays in the clouds' march from then on) */
   private stormed = false;
   /** Ultra's lightning flash in the clouds now (setLightning; ECEF), or null */
@@ -296,12 +290,6 @@ class WebGPUPhysicalSky implements NodePhysicalSky {
   private readonly moonGain = (() => {
     const v = Number(new URLSearchParams(window.location.search).get("moongain"));
     return Number.isFinite(v) && v > 0 ? v : ULTRA_SKY.moonGain;
-  })();
-  /** `?profile&evolvespeed=N`: the evolving weather's cells live N times faster (a time-lapse to check them by) */
-  private readonly evolveSpeed = (() => {
-    const q = new URLSearchParams(window.location.search);
-    const v = Number(q.get("evolvespeed"));
-    return q.has("profile") && Number.isFinite(v) && v > 0 ? v : 1;
   })();
   /** The sun's direction in the atmosphere's frame (the moon sits opposite it) */
   private readonly sunECEF = new THREE.Vector3(0, 1, 0);
@@ -396,9 +384,8 @@ class WebGPUPhysicalSky implements NodePhysicalSky {
     // once: rain wavering round the threshold never rebuilds it, nor resets the clouds' history)
     if (this.rain >= LIGHTNING.fromRain) this.stormed = true;
     const lightning = Boolean(x.lightning) && this.stormed;
-    ctx.experimental = { evolvingWeather: x.evolving, moonlight: x.moonlight, lightning };
+    ctx.experimental = { moonlight: x.moonlight, lightning };
     if (!lightning) ctx.lightning = null;
-    Object.assign(ctx.evolvingWeather, { windSpeed: ULTRA_SKY.windMs, cellLifetime: ULTRA_SKY.lifeS / this.evolveSpeed, lifeStrength: ULTRA_SKY.lifeStrength });
     ctx.moonDirection.copy(this.sunECEF).negate();
     ctx.moonGain = this.moonGain;
     ctx.moonColor.set(...ULTRA_SKY.moonColor);
@@ -511,7 +498,6 @@ class WebGPUPhysicalSky implements NodePhysicalSky {
     to.time = from.time;
     to.experimental = from.experimental;
     to.lightning = from.lightning;
-    Object.assign(to.evolvingWeather, from.evolvingWeather);
     to.moonDirection.copy(from.moonDirection);
     to.moonGain = from.moonGain;
     to.moonColor.copy(from.moonColor);
