@@ -667,6 +667,10 @@
       "label": "Canvas mit niedriger Latenz",
       "hint": "Schickt Bilder in Chrome früher an den Bildschirm. Kann zu Tearing führen. Wirkt ab dem Laden der nächsten Strecke.",
       "offUltra": "Auf Ultra nicht verfügbar"
+    },
+    "gamepadEvents": {
+      "label": "Controller-Eingabeereignisse",
+      "hint": "Liest Controller über Chromes Eingabeereignisse, wo vorhanden (hinter einem Flag oder Test). Gleiche Werte, manchmal aktueller."
     }
   },
   "driving": {

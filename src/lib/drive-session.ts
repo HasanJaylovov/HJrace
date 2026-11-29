@@ -86,6 +86,7 @@ import { clampChassisToCarSheet } from "@/lib/sim/setup-sheet";
 import { buildSharedSetup, garageTunerFrom } from "@/lib/sim/setup-share";
 import { CameraRig, type CameraRigCar } from "@/lib/render/camera-rig";
 import { cameraFeelFrame, type CameraFeelFrame } from "@/lib/render/camera-feel";
+import { setGamepadEvents } from "@/lib/input/gamepad-events";
 import { DISPLAY_FRAMES_AHEAD, DISPLAY_FRAMES_AHEAD_LOW_LATENCY, displayLeadS, LedPlayer, leadPeers } from "@/lib/render/display-lead";
 import { LapDeltaTracker } from "@/lib/sim/lap-delta";
 import { finalCornerZoneStartS, LEGACY_TRACK_LIMITS, TrackLimitsMonitor, type TrackLimitsRules } from "@/lib/sim/track-limits";
@@ -1087,6 +1088,8 @@ export class DriveSession {
     };
     /** The player's preferences (applySettings), and what the frame loop derives from them: the saved ones at first */
     let settings: PlayerSettings = forSession(initialSettings);
+    // Controller input events where the browser has them (gamepad-events.ts), else polling as always
+    setGamepadEvents(settings.gamepadEvents);
     let raceOverride: RaceOverride | null = null;
     const raceSetupNow = (): RaceSetup => raceOverride?.setup ?? settings.race;
     const aiSkillNow = (): number => raceOverride?.skill ?? settings.aiSkill;
@@ -2657,6 +2660,7 @@ export class DriveSession {
       const next = forSession(raw);
       if (disposed || next === prev) return;
       settings = next;
+      if (next.gamepadEvents !== prev.gamepadEvents) setGamepadEvents(next.gamepadEvents);
       // From the next hit (switched off, the frame loop repairs the car)
       practiceDamage.level = next.practiceDamage;
       if (next.audio !== prev.audio) {
@@ -6652,6 +6656,7 @@ export class DriveSession {
 
     this.teardown = () => {
       disposed = true;
+      setGamepadEvents(false);
       // Shared by every road material: the next session starts with the detail as always
       surfaceMotion.value.set(0, 0);
       // A context the browser gave back after a loss holds none of this session's GPU objects: let go of it first, and

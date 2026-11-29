@@ -667,6 +667,10 @@
       "label": "Düşük gecikmeli tuval",
       "hint": "Chrome'da kareleri ekrana daha erken gönderir. Yırtılma olabilir. Bir sonraki pist yüklendiğinde etkinleşir.",
       "offUltra": "Ultra'da kullanılamaz"
+    },
+    "gamepadEvents": {
+      "label": "Kumanda giriş olayları",
+      "hint": "Kumandaları, varsa Chrome'un giriş olaylarından okur (bir bayrak veya deneme arkasında). Aynı değerler, bazen daha güncel."
     }
   },
   "driving": {

@@ -473,6 +473,14 @@ export const triggerSlip = toggle({
   ...pad("triggerSlipAlwaysOn"),
 });
 
+export const gamepadEvents = toggle({
+  id: "gamepadEvents",
+  get label() { return rt("gamepadEvents.label"); },
+  hint: () => rt("gamepadEvents.hint"),
+  advanced: true,
+  ...top("gamepadEvents"),
+});
+
 // ---- Controls > Wheel
 
 export const wheelSteerFilters: RowDef[] = [

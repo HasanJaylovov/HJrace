@@ -667,6 +667,10 @@
       "label": "Canevas à faible latence",
       "hint": "Envoie les images plus tôt à l’écran dans Chrome. Peut provoquer du tearing. Prend effet au chargement du prochain circuit.",
       "offUltra": "Indisponible en Ultra"
+    },
+    "gamepadEvents": {
+      "label": "Événements d’entrée de la manette",
+      "hint": "Lit les manettes via les événements d’entrée de Chrome quand il les propose (derrière un flag ou un essai). Mêmes valeurs, parfois plus récentes."
     }
   },
   "driving": {

@@ -667,6 +667,10 @@
       "label": "Canvas de baixa latência",
       "hint": "Envia os quadros à tela mais cedo no Chrome. Pode causar tearing. Vale a partir do carregamento do próximo circuito.",
       "offUltra": "Indisponível no Ultra"
+    },
+    "gamepadEvents": {
+      "label": "Eventos de entrada do controle",
+      "hint": "Lê os controles pelos eventos de entrada do Chrome quando ele os tem (atrás de uma flag ou teste). Mesmos valores, às vezes mais recentes."
     }
   },
   "driving": {

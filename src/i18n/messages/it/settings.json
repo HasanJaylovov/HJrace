@@ -667,6 +667,10 @@
       "label": "Canvas a bassa latenza",
       "hint": "Invia i fotogrammi allo schermo prima in Chrome. Può causare tearing. Si applica al caricamento del prossimo circuito.",
       "offUltra": "Non disponibile su Ultra"
+    },
+    "gamepadEvents": {
+      "label": "Eventi di input del controller",
+      "hint": "Legge i controller dagli eventi di input di Chrome dove li offre (dietro un flag o una prova). Stessi valori, a volte più recenti."
     }
   },
   "driving": {

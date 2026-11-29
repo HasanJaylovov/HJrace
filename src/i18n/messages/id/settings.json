@@ -667,6 +667,10 @@
       "label": "Kanvas latensi rendah",
       "hint": "Mengirim frame ke layar lebih cepat di Chrome. Bisa terjadi tearing. Berlaku saat sirkuit berikutnya dimuat.",
       "offUltra": "Tidak tersedia di Ultra"
+    },
+    "gamepadEvents": {
+      "label": "Event input kontroler",
+      "hint": "Membaca kontroler dari event input Chrome jika tersedia (di balik flag atau uji coba). Nilai sama, terkadang lebih baru."
     }
   },
   "driving": {

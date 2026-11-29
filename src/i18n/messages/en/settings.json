@@ -667,6 +667,10 @@
       "label": "Low-latency canvas",
       "hint": "Sends frames to the screen sooner in Chrome. May tear. Takes effect when the next circuit loads.",
       "offUltra": "Not available on Ultra"
+    },
+    "gamepadEvents": {
+      "label": "Controller input events",
+      "hint": "Reads controllers from Chrome's input events where it has them (behind a flag or trial). Same values, sometimes fresher."
     }
   },
   "driving": {

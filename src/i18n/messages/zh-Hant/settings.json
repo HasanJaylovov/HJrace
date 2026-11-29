@@ -667,6 +667,10 @@
       "label": "低延遲畫布",
       "hint": "在 Chrome 中更早把畫面送到螢幕。可能出現畫面撕裂。下次載入賽道時生效。",
       "offUltra": "Ultra 無法使用"
+    },
+    "gamepadEvents": {
+      "label": "控制器輸入事件",
+      "hint": "在 Chrome 提供時（需旗標或試用），從其輸入事件讀取控制器。數值相同，有時更新。"
     }
   },
   "driving": {

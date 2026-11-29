@@ -667,6 +667,10 @@
       "label": "Lienzo de baja latencia",
       "hint": "Envía las imágenes antes a la pantalla en Chrome. Puede producir tearing. Se aplica al cargar el siguiente circuito.",
       "offUltra": "No disponible en Ultra"
+    },
+    "gamepadEvents": {
+      "label": "Eventos de entrada del mando",
+      "hint": "Lee los mandos con los eventos de entrada de Chrome cuando los tiene (tras un flag o prueba). Mismos valores, a veces más recientes."
     }
   },
   "driving": {

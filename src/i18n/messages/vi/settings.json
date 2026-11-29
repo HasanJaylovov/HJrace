@@ -667,6 +667,10 @@
       "label": "Canvas độ trễ thấp",
       "hint": "Gửi khung hình tới màn hình sớm hơn trong Chrome. Có thể bị xé hình. Áp dụng khi tải đường đua tiếp theo.",
       "offUltra": "Không có ở Ultra"
+    },
+    "gamepadEvents": {
+      "label": "Sự kiện nhập của tay cầm",
+      "hint": "Đọc tay cầm từ sự kiện nhập của Chrome khi có (sau một cờ hoặc bản thử). Cùng giá trị, đôi khi mới hơn."
     }
   },
   "driving": {
