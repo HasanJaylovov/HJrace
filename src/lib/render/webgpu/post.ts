@@ -94,13 +94,18 @@ import { LIGHTNING } from "../lightning-schedule";
  * and left out for now: a barely visible darkening of creases, and its cost unclear (the machine was loaded; the GPU
  * timer read far over the frame time with it).
  *
- * Ultra's upscaling (setRenderScale under 1, while the TRAA would run): three's TAAUNode in its place. The scene pass
- * and everything before the resolve (the occlusion, the wet reflections, the splashes, the sky's clouds and haze, the
+ * The resolve is three's TAAUNode (taau.ts: its history kept on surfaces moving with the camera), at Native too (the
+ * canvas's share, its reconstruction then a plain 1:1 TAA): Native and the upscaling modes are one graph, so a switch
+ * between them resizes passes and never rebuilds (a rebuild held one frame ~1.1 s). `?resolve=traa` draws Native with
+ * three's TRAANode as before (A/B; a switch to or from Native rebuilds then).
+ *
+ * Ultra's upscaling (setRenderScale under 1, while the TRAA would run): the scene pass and everything before the
+ * resolve (the occlusion, the wet reflections, the splashes, the sky's clouds and haze, the
  * mist and the light in the air) draw at that share of the canvas, each at its own share of it (the half-resolution
  * ones at half of that); the resolve reconstructs the canvas's resolution from the jittered frames (a 9-tap
  * Blackman-Harris filter over the low-resolution samples, reprojected history), and the bloom, lens, depth of field,
  * motion blur, sharpening and grade run at the canvas's. Between two upscaled shares the passes are resized in place
- * (no rebuild: a step down by the automatic quality costs no compile); Native and upscaled swap the resolve (a rebuild).
+ * (no rebuild: a step down by the automatic quality costs no compile).
  *
  * Ultra's wet reflections (setUltra `ssr`, while setReflective says something on screen mirrors): the wet road and the
  * circuit's water write their normal, mirror share and roughness into an output of the scene pass (wet-mrt.ts); three's
@@ -502,6 +507,8 @@ export function createWebGPUPostFx(
   let upscaleNow = 1;
   /** Ultra's TAAU on a chain: its TRAA, drawn below the canvas */
   const upscaleOn = (chain: Chain) => traaOn(chain) && upscaleNow < 1;
+  /** `?resolve=traa`: three's TRAANode at Native (A/B against the TAAU resolve) */
+  const stockTraa = new URLSearchParams(window.location.search).get("resolve") === "traa";
   /** Ultra's wet reflections on a chain: the main one, one picture, and something on screen mirrors */
   const ssrOn = (chain: Chain) => Boolean(ultra.ssr) && reflective && chain.main && views === null;
   /** Ultra's rain splashes on a chain: the main one, one picture, once it has rained */
@@ -1028,10 +1035,10 @@ export function createWebGPUPostFx(
     if (useTraa) {
       // On the HDR image before bloom, the clouds and haze included (their edges against the cars resolve with it);
       // TAAU reconstructs the canvas's resolution from a scene drawn below it
-      const make = upscaleOn(chain) ? racingTaau : traa;
+      const make = stockTraa && !upscaleOn(chain) ? traa : racingTaau;
       const resolve = make(hdr, sceneDepth, scenePass.getTextureNode("velocity"), chain.camera) as unknown as TRAANode | TAAUNode;
       chain.traa = resolve;
-      if (make === racingTaau) console.info(`[gpu] TAAU upscaling from ${Math.round(chain.innerScale * 100)}% of the canvas`);
+      if (make === racingTaau) console.info(`[gpu] TAAU resolve from ${Math.round(chain.innerScale * 100)}% of the canvas`);
       hdr = (resolve as unknown as { getTextureNode(): Tex }).getTextureNode();
     }
     if (dofOn(chain)) {
@@ -1238,17 +1245,17 @@ export function createWebGPUPostFx(
       if (Math.abs(next - upscaleNow) < 1e-4) return;
       const was = upscaleOn(main);
       upscaleNow = next;
-      if (upscaleOn(main) !== was) {
-        // Native and upscaled are different resolves
+      if (!traaOn(main)) return;
+      if (stockTraa && upscaleOn(main) !== was) {
+        // `?resolve=traa`: Native and upscaled are different resolves
         build(main, "upscale on/off");
         return;
       }
-      if (!was) return;
-      // Another share: the passes resized in place, the history kept (it is the canvas's size)
-      main.innerScale = next;
-      POINT_SCALE.value = next;
-      for (const apply of main.inner) apply(next);
-      console.info(`[gpu] upscaling from ${Math.round(next * 100)}% of the canvas`);
+      // Another share, Native included: the passes resized in place, the history kept (it is the canvas's size)
+      main.innerScale = upscaleOn(main) ? next : 1;
+      POINT_SCALE.value = main.innerScale;
+      for (const apply of main.inner) apply(main.innerScale);
+      console.info(`[gpu] upscaling from ${Math.round(main.innerScale * 100)}% of the canvas`);
     },
     resetHistory(): void {
       historyStale = true;
