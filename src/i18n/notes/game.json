@@ -189,7 +189,7 @@
   "padLayouts.f1": "Controller layout after the official Formula 1 games' buttons.",
   "padLayouts.forza": "Controller layout after Forza Motorsport's buttons. Keep Forza.",
   "padLayouts.bumper": "Controller layout: gear changes on the shoulder buttons (bumpers).",
-  "wheelSupport.tested": "Wheel support level: the developer has driven this wheel.",
+  "wheelSupport.tested": "Wheel support level: confirmed working, by the developer or a player's report.",
   "wheelSupport.expected": "Wheel support level: should work, not tried yet.",
   "wheelSupport.unknown": "Wheel support level: may not work.",
   "wheelSupport.no": "Wheel support level: does not work this way.",

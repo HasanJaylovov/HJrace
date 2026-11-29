@@ -359,7 +359,7 @@
     "moza": "Verbindet sich, lenkt und gibt Force Feedback über WebHID aus",
     "hidPid": "Ungetestet; nutzt dieselben Standard-Force-Feedback-Reports",
     "directDrive": "Ungetestet; ohne HID-PID-Force-Feedback wechselt die Seite zur Bridge",
-    "pxn": "Ungetestet; HID PID mit eigenen Set-Effect-Werten, die bisher auf keinem PXN-Lenkrad bestätigt wurden",
+    "pxn": "Force Feedback funktioniert in Chrome unter Windows, laut dem Bericht eines Spielers; HID PID mit eigenen Set-Effect-Werten",
     "logitechClassic": "Ungetestet; startet über WebHID mit den klassischen Logitech-Befehlen, wie sie Linux hid-lg4ff sendet, inklusive Drehzahl-LEDs beim G27 und G29",
     "logitechHidpp": "Ungetestet; startet über WebHID mit HID++ Force Feedback, wie es Linux hid-logitech-hidpp sendet, sobald Logitech G HUB das Lenkrad in den PC-Modus geschaltet hat",
     "logitechBridgeOnly": "Ungetestet; nur Bridge: Kein Mainline-Linux-Treiber steuert das G923 für PlayStation oder das G PRO an, und der Browser kann die Lenkachse des DFP nicht skalieren",
