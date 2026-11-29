@@ -286,6 +286,16 @@ export interface UltraPost {
 const ULTRA_GRADE = { exposure: 1.1, white: [1.04, 1.0, 0.95], saturation: 0.03 } as const;
 
 /**
+ * Ultra's tone separation, on top of ULTRA_GRADE and after the weather's and circuit's LUT (so each keeps its own
+ * look): an S-curve in display space that holds black and white where they are and turns at `pivot` (below it a little
+ * deeper, above it lifted: the sunlit faces, the sky and the liveries part from the tarmac and the shade), eased off
+ * at night by `nightShare` (the night grade keeps its dark asphalt readable), and a vibrance that saturates the muted
+ * colours more than the vivid ones (the liveries and the kerbs stay as they were, the grass, the sky and the stands
+ * gain). `?ultracurve=<curve>,<vibrance>,<pivot>` overrides it for tuning
+ */
+const ULTRA_TONE = { curve: 0.3, vibrance: 0.22, pivot: 0.4, nightShare: 0.65 } as const;
+
+/**
  * Ultra's rain hitting the ground: on every surface facing up within `reachM` of the camera, drops land in world cells
  * (two layers, `cellM` across, `rate` drops a second at most per cell); each splash is a crown and a ring thrown out to
  * `ringM` over `lifeS`, lit by the sky. Sub-pixel splashes keep their share of the pixel, so the far ones fade out
@@ -436,6 +446,21 @@ export function createWebGPUPostFx(
   })();
   const ultraGain = uniform(new THREE.Vector3(1, 1, 1));
   const ultraSaturation = uniform(0);
+  const ultraTone = (() => {
+    const tuned = new URLSearchParams(window.location.search).get("ultracurve")?.split(",").map(Number);
+    return tuned?.length === 3 && tuned.every(Number.isFinite)
+      ? { curve: tuned[0], vibrance: tuned[1], pivot: tuned[2] }
+      : { curve: ULTRA_TONE.curve, vibrance: ULTRA_TONE.vibrance, pivot: ULTRA_TONE.pivot };
+  })();
+  const ultraPivot = uniform(ultraTone.pivot);
+  // Ultra's S-curve and vibrance (0 while its look is off); the curve eases off with the night (setNightShare)
+  const ultraCurve = uniform(0);
+  const ultraVibrance = uniform(0);
+  let nightShareNow = 0;
+  const syncUltraTone = () => {
+    ultraCurve.value = ultra.grade ? ultraTone.curve * (1 - ULTRA_TONE.nightShare * nightShareNow) : 0;
+    ultraVibrance.value = ultra.grade ? ultraTone.vibrance : 0;
+  };
   const edgeGlow = uniform(0);
   const edgeColor = uniform(new THREE.Vector3(1, 42 / 255, 60 / 255));
   // The weather's and the circuit's look (grade-lut.ts), shared by every chain's grade: the texture is swapped in place
@@ -889,6 +914,14 @@ export function createWebGPUPostFx(
         const at = clamp(c, 0.0, 1.0).mul((lutSpec.size - 1) / lutSpec.size).add(0.5 / lutSpec.size);
         const lutRgb = gradeLutTex.sample(at).level(float(0)).rgb;
         c.addAssign(lutRgb.sub(lutSpec.zero).mul(gradeLutMix.div(lutSpec.deltaScale)));
+      });
+      If(ultraCurve.greaterThan(0.0).or(ultraVibrance.greaterThan(0.0)), () => {
+        // ULTRA_TONE: an S-curve holding 0 and 1 (4c(1-c)(c-pivot) bends the middle, nothing at either end), then vibrance
+        const k = clamp(c, 0.0, 1.0).toVar();
+        k.assign(clamp(k.add(k.mul(float(1).sub(k)).mul(k.sub(ultraPivot)).mul(ultraCurve.mul(4.0))), 0.0, 1.0));
+        const grey = dot(k, LUMA);
+        const chroma = max(max(k.r, k.g), k.b).sub(min(min(k.r, k.g), k.b));
+        c.assign(mix(vec3(grey), k, float(1).add(ultraVibrance.mul(float(1).sub(clamp(chroma.mul(1.6), 0.0, 1.0))))));
       });
       const r = length(uv().sub(0.5).mul(2.0)).mul(0.70710678);
       if (vignette) c.assign(c.mul(float(1).sub(smoothstep(0.45, 1.0, r).mul(fringe.mul(LENS_FRINGE.vignette)))));
@@ -1435,6 +1468,7 @@ export function createWebGPUPostFx(
       if (ultra.grade) ultraGain.value.copy(ultraLook.gain);
       else ultraGain.value.set(1, 1, 1);
       ultraSaturation.value = ultra.grade ? ultraLook.saturation : 0;
+      syncUltraTone();
       setGhostRim(Boolean(ultra.outline));
       if (!ultra.dither) setOcclusionDither(null);
       // Out of Ultra: the stages it kept go with the next build
@@ -1708,6 +1742,8 @@ export function createWebGPUPostFx(
     setNightShare(share: number): void {
       const k = Math.min(1, Math.max(0, share));
       contrast.value = look.contrast + (look.contrastNight - look.contrast) * k;
+      nightShareNow = k;
+      syncUltraTone();
     },
 
     dispose(): void {
