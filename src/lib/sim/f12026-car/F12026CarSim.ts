@@ -1049,6 +1049,8 @@ const ENDURANCE_ABS_MAPS: readonly (readonly [number, number, number])[] = [
  * and a 144 Hz display drove different cars.
  */
 const CONTROL_DT_S = VehiclePhysics.FIXED_DT;
+/** A held pit-entry excursion judged on the way back to the track: the off-track flag stays up this long (s) */
+const PIT_ENTRY_VERDICT_S = 0.25;
 /** Barrier contact counts toward race control's wall rules only while the car moves faster than this (m/s) */
 const WALL_CONTACT_MIN_SPEED_MS = 2;
 /** A stall longer than this is not caught up (s): the car does not fast-forward after a hidden tab */
@@ -1357,8 +1359,24 @@ export class F12026CarSim implements SimulatorCar {
   public readonly pitchRad = 0;
   public readonly rollRad = 0;
   public readonly rideHeightOffsetM = 0;
-  /** Off-track verdict of the last frame with a wheel on the ground */
-  private wasOffTrack = false;
+  /** All four wheels off what counts as the track, on the last frame with a wheel on the ground (before the pit lane's say) */
+  private wasOffSurface = false;
+  /**
+   * The car has been in the pit lane and not yet back on the track: on the pit lane's road out of it (past its rejoin
+   * point, down a long exit road) it is coming out of the pits, not off the track
+   */
+  private pitVisit = false;
+  /**
+   * Strict limits: off the track on the pit entry road before the pit lane proper (`PitLaneModel.onEntryRoad`), the
+   * verdict waits. Into the lane, it was a pit visit and nothing is deleted for it; back onto the track first, the lap is
+   * deleted as for any excursion, and the off-track flag stays up for `PIT_ENTRY_VERDICT_S` so race control sees it
+   */
+  private pitEntryHeld = false;
+  private pitEntryVerdictS = 0;
+  /** A held pit-entry excursion was judged this lap: the next one on this lap is judged at once, as any other */
+  private pitEntryJudged = false;
+  /** Simulated time of the last telemetry update (ms) */
+  private telemetryAtMs = 0;
   public wheelRotationRad = 0;
   public vyMs = 0;
   public yawRateRadS = 0;
@@ -2506,10 +2524,10 @@ export class F12026CarSim implements SimulatorCar {
     const p = this.track.projectWorldToTrack(pose.x, pose.z, pose.s ?? this.s);
     this.progressHintS = this.poseHintS = p.s;
     this.resetVehicle(pose.x, pose.z, pose.yawRad, Math.max(0, pose.speedMs), true);
-    this.afterPlacement();
-    // Put back in the pit lane (a flashback to a moment in it, the sim worker's car in it): found anywhere along it.
+    // Put back in the pit lane (a flashback to a moment in it, the sim worker's car in it): found anywhere along it,
+    // from the placement's own pose on (its telemetry, read at once, must not have it off the track on the lane's road).
     // A car put down off the road beside the lane (at Monaco's Swimming Pool, say) was never in it and is not now
-    this.pitRejoin = pose.pitLane === true && !this.pitDriven;
+    this.afterPlacement(pose.pitLane === true && !this.pitDriven);
   }
 
   public teleportToTurn(turnNumber: number): void {
@@ -3654,7 +3672,7 @@ export class F12026CarSim implements SimulatorCar {
     if (!keepTyres) this.applyColdPressures();
   }
 
-  private afterPlacement(): void {
+  private afterPlacement(pitRejoin = false): void {
     this.steeringAssist.reset();
     this.steerCmd = 0;
     this.lastRimSteer = null;
@@ -3676,9 +3694,12 @@ export class F12026CarSim implements SimulatorCar {
     this.stuckS = 0;
     // The off-track verdict belongs to where the car was: the new spot is judged afresh (so does the pit lane, unless
     // the field is driving the car down it)
-    this.wasOffTrack = false;
+    this.wasOffSurface = false;
+    this.pitEntryHeld = this.pitEntryJudged = false;
+    this.pitEntryVerdictS = 0;
+    this.pitVisit = pitRejoin;
     if (!this.pitDriven) this.pitTracker?.reset();
-    this.pitRejoin = false;
+    this.pitRejoin = pitRejoin;
     // So does the barrier contact: zeroed, on the page's car and the sim worker's alike (race control reads a drop as none)
     this.wallContactS = 0;
     const c = this.channels;
@@ -3855,12 +3876,15 @@ export class F12026CarSim implements SimulatorCar {
     this.onSectorCompleted(3);
     this.lapStartMs = this.simTimeMs;
     // Judged track limits: a lap that ends while an excursion is still being judged cannot count
-    const valid = !shortStart && this.lapValid && !(this.trackLimitsMode === 'judged' && (this.trackLimitsHold || t.offTrack));
+    // A lap that ends with a pit-entry excursion still held (the line crossed on the entry road) cannot count either
+    const valid =
+      !shortStart && this.lapValid && !this.pitEntryHeld && !(this.trackLimitsMode === 'judged' && (this.trackLimitsHold || t.offTrack));
     if (lapTime > this.minLapMs) {
       t.lastLapTimeMs = lapTime;
       if (valid && (t.bestLapTimeMs === null || lapTime < t.bestLapTimeMs)) t.bestLapTimeMs = lapTime;
     }
     t.lastLapValid = valid;
+    this.pitEntryJudged = false;
     t.lapCount++;
     t.topSpeedThisLapKmh = this.vxMs * 3.6;
     this.lapValid = true;
@@ -3998,9 +4022,40 @@ export class F12026CarSim implements SimulatorCar {
       }
     }
     // In the pit lane the car is off the racing surface but not off the track
+    const offSurface = anyGrounded ? allOff : this.wasOffSurface;
+    this.wasOffSurface = offSurface;
     const inPitLane = Boolean(this.pitTracker?.spot);
-    const offTrack = !inPitLane && (anyGrounded ? allOff : this.wasOffTrack);
-    this.wasOffTrack = offTrack;
+    if (inPitLane) this.pitVisit = true;
+    else if (!offSurface) this.pitVisit = false;
+    // Out of the lane and still on its road (every wheel on the ground on the pit lane's surface), after a visit: coming
+    // out of the pits. A car that never went in (on to the pit exit road from the lap) is off the track there
+    let pitRoadOnly = anyGrounded;
+    for (let i = 0; i < 4 && pitRoadOnly; i++) if (W[i].grounded && W[i].ground.surface !== 'pitlane') pitRoadOnly = false;
+    let offTrack = offSurface && !inPitLane && !(this.pitVisit && pitRoadOnly);
+    if (this.pitEntryVerdictS > 0) {
+      this.pitEntryVerdictS = Math.max(0, this.pitEntryVerdictS - Math.max(0, this.simTimeMs - this.telemetryAtMs) / 1000);
+      offTrack = true;
+    }
+    if (this.trackLimitsMode === 'strict') {
+      const lane = this.track.pitLane;
+      const entry =
+        offTrack && !this.pitEntryJudged && lane && this.pitTracker && lane.onEntryRoad(this.worldPosition.x, this.worldPosition.z, this.s, this.lateral);
+      if (entry) {
+        this.pitEntryHeld = true;
+        offTrack = false;
+      } else if (this.pitEntryHeld) {
+        this.pitEntryHeld = false;
+        // Back on the track without going in: the excursion counts, and is told for long enough to be seen
+        if (!inPitLane && !offSurface) {
+          offTrack = true;
+          this.pitEntryVerdictS = PIT_ENTRY_VERDICT_S;
+          this.pitEntryJudged = true;
+        }
+      }
+    } else {
+      this.pitEntryHeld = false;
+    }
+    this.telemetryAtMs = this.simTimeMs;
     if (offTrack && this.trackLimitsMode === 'strict') this.lapValid = false;
     t.lapInvalid = !this.lapValid;
     t.outLap = this.lineCrossingStartsLap;

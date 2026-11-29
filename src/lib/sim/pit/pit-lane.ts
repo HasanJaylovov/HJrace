@@ -8,9 +8,11 @@
  * `scripts/tracks/export_pit_lanes.py` (v2) carries the full-resolution lane, those two points and the real pit boxes
  * (AC_PIT_n); older track data has the porter's ~80-point copy, and the boxes are laid out along the lane.
  *
- * A car is in the pit lane only off the racing surface (a car on the road is on the track, however close the lane runs),
- * within the corridor of the lane between its leave and rejoin points. There its lap position is the lane's own
- * (`trackSAt`): monotonic along the lane, so a lane that skips a corner neither jumps the lap clock nor reads as a cut.
+ * A car joins the pit lane only off the racing surface (a car on the road is on the track, however close the lane runs),
+ * within the corridor of the lane between its leave and rejoin points, and stays in it until it is plainly on the road
+ * (`STAY_OFF_ROAD_M`): a lane that runs along the road's edge (Sachsenring's, past its boxes) keeps the car in it. There
+ * its lap position is the lane's own (`trackSAt`): monotonic along the lane, so a lane that skips a corner neither jumps
+ * the lap clock nor reads as a cut.
  *
  * No pit lane: hill climbs, a layout whose lane is a stub or runs back on itself (Dunsfold's teardrop, Spielberg's inner
  * loop), and `pitLane.none` in the data.
@@ -82,6 +84,9 @@ const MIN_LANE_M = 100;
 const STEP_M = 2;
 /** A car off the road counts as in the lane this far either side of the leave and rejoin points (m) */
 const END_SLACK_M = 25;
+/** A car joins the lane this far past the road's edge (m, its centre), and leaves it this far inside the edge */
+const JOIN_OFF_ROAD_M = 0.5;
+const STAY_OFF_ROAD_M = -1;
 /** The speed-limit zone starts this far into the lane and ends this far before its end (m), without data of its own */
 const LIMIT_INSET_M = 15;
 /** Default pit lane speed limit (km/h) */
@@ -480,10 +485,11 @@ export class PitLaneModel {
 
   /**
    * Where a car is in the lane, or null when it is not: on the road (`offRoadM` = how far past the road edge it is,
-   * negative on the road), outside the lane's corridor, or before the leave / past the rejoin point
+   * negative on the road; a car already in the lane, `staying`, is on the road only well inside its edge), outside the
+   * lane's corridor, or before the leave / past the rejoin point
    */
-  locate(x: number, z: number, offRoadM: number): PitLaneSpot | null {
-    if (offRoadM < 0.5) return null;
+  locate(x: number, z: number, offRoadM: number, staying = false): PitLaneSpot | null {
+    if (offRoadM < (staying ? STAY_OFF_ROAD_M : JOIN_OFF_ROAD_M)) return null;
     const lo = indexAt(this.cum, Math.max(0, this.leaveM - END_SLACK_M - 60));
     const hi = indexAt(this.cum, Math.min(this.lengthM, this.rejoinM + END_SLACK_M + 60)) + 1;
     const pr = projectPolyline(this, x, z, lo, Math.min(this.n - 1, hi));
@@ -515,6 +521,20 @@ export class PitLaneModel {
     return d <= 210;
   }
 
+  /**
+   * Whether a car at `x`/`z` (lap position `lapS`, `lateralM` off the lap's centreline, + right) is on the way into the
+   * lane but not yet in it: beside the lane's first stretch, from where the stored lane starts on the road to where a car
+   * joins it, within its corridor, on its side of the road. The pit entry road there is the start of a pit visit
+   */
+  onEntryRoad(x: number, z: number, lapS: number, lateralM: number): boolean {
+    if (Math.sign(lateralM) !== this.side) return false;
+    const endM = Math.min(this.leaveM + ENTRY_REGION_M, (this.leaveM + this.rejoinM) / 2);
+    const pr = projectPolyline(this, x, z, 0, Math.min(this.n - 1, indexAt(this.cum, endM) + 1));
+    if (pr.distM > this.corridorM || pr.laneM > endM) return false;
+    const from = this.trackSAt(0);
+    return wrapPos(lapS - from + 20, this.trackLen) <= wrapPos(this.trackSAt(endM) - from, this.trackLen) + 40;
+  }
+
   /** Lap position (m, wrapped) where a car still on the road turns into the lane: the leave point less `beforeM` */
   entryTrackS(beforeM = 0): number {
     return wrapPos(this.leaveTrackS - beforeM, this.trackLen);
@@ -538,7 +558,7 @@ export class PitLaneTracker {
    * barriers at the Swimming Pool), and a car off the road there is not in it
    */
   update(x: number, z: number, offRoadM: number, lapS: number, anywhere = false): PitLaneSpot | null {
-    const at = this.lane.locate(x, z, offRoadM);
+    const at = this.lane.locate(x, z, offRoadM, this.spot !== null);
     if (!this.spot) {
       // `anywhere`: a car just put down in the lane (a flashback) is in it wherever it is along it
       if (at && (anywhere || (at.laneM <= this.lane.leaveM + ENTRY_REGION_M && this.lane.nearEntry(lapS)))) this.spot = at;
