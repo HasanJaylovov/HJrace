@@ -48,6 +48,19 @@ const names = (o: THREE.Object3D) => {
   return [o.name, ...(Array.isArray(m) ? m : m ? [m] : []).map((x) => x.name ?? "")].join(" ");
 };
 
+/** The fallback discs' geometry, one per size (to the millimetre) and side: the AI field's pool instances them */
+const discGeometries = new Map<string, THREE.BufferGeometry>();
+
+function discGeometry(radiusM: number, isLeft: boolean): THREE.BufferGeometry {
+  const key = `${Math.round(radiusM * 1000)}:${isLeft ? "L" : "R"}`;
+  let g = discGeometries.get(key);
+  if (!g) {
+    g = new THREE.CircleGeometry(Math.round(radiusM * 1000) / 1000, 32).rotateY(isLeft ? Math.PI / 2 : -Math.PI / 2);
+    discGeometries.set(key, g);
+  }
+  return g;
+}
+
 /** Shared fallback disc materials for cars that share their materials, by colour */
 const sharedDiscs = new Map<number, THREE.MeshStandardMaterial>();
 
@@ -79,9 +92,11 @@ export function attachWheelBlur(
   wheelName: string,
   opts: { isLeft: boolean; tyreRadiusM: number; ownMaterials: boolean }
 ): WheelBlur | null {
+  const blurNode = spin.getObjectByName(`${wheelName}_RIMBLUR`) ?? null;
+  // The model's blurred rim never draws at rest, nor at all with the blur off
+  if (blurNode) blurNode.visible = false;
   if (!wheelBlurRequested()) return null;
   spin.updateWorldMatrix(true, true);
-  const blurNode = spin.getObjectByName(`${wheelName}_RIMBLUR`) ?? null;
   // The rim materials the model's blurred rim stands in for (the port's `hides`: the parts under the mod's RIM_xx);
   // without the list, every rim part but the discs, callipers and hubs
   const hides = blurNode?.userData?.hides as string[] | undefined;
@@ -160,7 +175,7 @@ export function attachWheelBlur(
     }
     r = Math.min(r, 0.85 * opts.tyreRadiusM);
     if (weight > 0) colour.multiplyScalar(1 / weight);
-    const geometry = new THREE.CircleGeometry(r * 0.97, 32).rotateY(opts.isLeft ? Math.PI / 2 : -Math.PI / 2);
+    const geometry = discGeometry(r * 0.97, opts.isLeft);
     const material = discMaterial(colour, opts.ownMaterials);
     const disc = new THREE.Mesh(geometry, material);
     disc.name = `${wheelName}_BLURDISC`;

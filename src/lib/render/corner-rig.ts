@@ -357,8 +357,6 @@ interface SpinState {
   physRad: number;
   drawnRad: number;
   atMs: number;
-  /** The way the wheels last turned, +1 or -1 */
-  dir: number;
 }
 const spinStates = new WeakMap<readonly RigCorner[], SpinState>();
 const capSpin = wheelBlurRequested();
@@ -378,7 +376,7 @@ function drawnSpin(corners: readonly RigCorner[], wheelRotationRad: number, spee
   const now = performance.now();
   let st = spinStates.get(corners);
   if (!st) {
-    st = { physRad: wheelRotationRad, drawnRad: wheelRotationRad, atMs: now, dir: 1 };
+    st = { physRad: wheelRotationRad, drawnRad: wheelRotationRad, atMs: now };
     spinStates.set(corners, st);
     return st.drawnRad;
   }
@@ -388,10 +386,10 @@ function drawnSpin(corners: readonly RigCorner[], wheelRotationRad: number, spee
   const d = wrapPi(wheelRotationRad - st.physRad);
   const rolled = (Math.abs(speedMs) / Math.max(radiusM, 0.1)) * dtS;
   // A wheel the physics did not turn (paused, a replay held, a locked wheel) stays where it is
-  // Which way the wheels turn, from frames where the change is under half a turn (past it, it can alias backwards)
-  if (Math.abs(d) > 1e-6 && rolled < 0.8 * Math.PI) st.dir = Math.sign(d);
+  // Past the cap the wheels roll forward (+, as the physics turns them going forward): the angle's own change can alias
+  // backwards there, and a sim stepping apart from the frames (the AI race's worker) can hand over any part of a turn
   const step =
-    Math.abs(d) < 1e-6 ? 0 : rolled > SPIN_CAP_RAD ? st.dir * SPIN_CAP_RAD : THREE.MathUtils.clamp(d, -SPIN_CAP_RAD, SPIN_CAP_RAD);
+    Math.abs(d) < 1e-6 ? 0 : rolled > SPIN_CAP_RAD ? SPIN_CAP_RAD : THREE.MathUtils.clamp(d, -SPIN_CAP_RAD, SPIN_CAP_RAD);
   st.drawnRad = wrapPi(st.drawnRad + step);
   st.physRad = wheelRotationRad;
   st.atMs = now;
