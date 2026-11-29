@@ -2,6 +2,7 @@ import * as THREE from "three/webgpu";
 import {
   abs,
   cameraPosition,
+  cameraWorldMatrix,
   clamp,
   clearcoat,
   clearcoatRoughness,
@@ -11,8 +12,10 @@ import {
   metalness,
   mix,
   mrt,
+  normalView,
   normalWorld,
   normalize,
+  positionViewDirection,
   positionWorld,
   pow,
   reference,
@@ -81,11 +84,16 @@ const tracing = (builder: THREE.NodeBuilder) =>
  * A dry car surface's MRT for the dry reflections (SHEEN): the clearcoat's mirror over `coat` of the surface at
  * `coatRoughness`, or a smooth metal's at its own roughness; null where the pass draws no such output
  */
-export function sheenMrtFor(builder: THREE.NodeBuilder, normal: V3, coat: F, coatRoughness: F, metal: F, metalRoughness: F): THREE.MRTNode | null {
+export function sheenMrtFor(builder: THREE.NodeBuilder, coat: F, coatRoughness: F, metal: F, metalRoughness: F): THREE.MRTNode | null {
   if (!tracing(builder)) return null;
+  // From the view-space normal and view direction the lighting already has: a world position or normal of its own
+  // would be two more vertex outputs, and the tyres' shader (deformation, motion, wear) is at WebGPU's limit of 16
+  const nv = clamp(dot(normalView, positionViewDirection), 0.0, 1.0);
+  const fresnel = (f0: number) => pow(float(1.0).sub(nv), 5.0).mul(1 - f0).add(f0);
+  const normal = normalize(cameraWorldMatrix.mul(vec4(normalView, 0.0)).xyz) as unknown as V3;
   const sharp = (r: F) => float(1.0).sub(smoothstep(SHEEN.sharpBelow, SHEEN.roughFrom, r));
-  const coatW = coat.mul(fresnelOf(normal, 0.04)).mul(sharp(coatRoughness));
-  const metalW = metal.mul(fresnelOf(normal, 0.6)).mul(sharp(metalRoughness));
+  const coatW = coat.mul(fresnel(0.04)).mul(sharp(coatRoughness));
+  const metalW = metal.mul(fresnel(0.6)).mul(sharp(metalRoughness));
   const weight = max(coatW, metalW).mul(sheenOn());
   const r = select(coatW.greaterThan(metalW), coatRoughness, metalRoughness);
   return mrt({ [WET_MRT]: vec4(octEncode(normal), max(weight, 0.0), r) }) as unknown as THREE.MRTNode;
@@ -128,13 +136,22 @@ export const octDecode = (p: THREE.Node<"vec2">): V3 => {
 type SetupVariants = (this: THREE.NodeMaterial & { mrtNode: THREE.MRTNode | null; useClearcoat?: boolean }, builder: THREE.NodeBuilder) => unknown;
 const physical = THREE.MeshPhysicalNodeMaterial.prototype as unknown as { setupVariants: SetupVariants };
 const ownPhysical = physical.setupVariants;
+/** The materials whose `mrtNode` this patch set: set again (or cleared) on every build, as the pass it is for changes */
+const ours = new WeakSet<object>();
 physical.setupVariants = function (builder) {
   const result = ownPhysical.call(this, builder);
+  // A material's own reflections' output (or another patch's) is left alone; ours is rebuilt for each pass, so a node
+  // material that outlives its build (one made as a node material) never carries the main pass's MRT into a mirror's
+  if (this.mrtNode !== null && !ours.has(this)) return result;
   const m = this as unknown as { metalness: number; transparent: boolean };
-  if (this.mrtNode === null && !m.transparent && (this.useClearcoat || m.metalness > 0.5)) {
+  let next: THREE.MRTNode | null = null;
+  if (!m.transparent && (this.useClearcoat || m.metalness > 0.5)) {
     const coat = (this.useClearcoat ? clearcoat : float(0)) as unknown as F;
     const coatR = (this.useClearcoat ? max(clearcoatRoughness, 0.02) : float(1)) as unknown as F;
-    this.mrtNode = sheenMrtFor(builder, normalWorld as unknown as V3, coat, coatR, metalness as unknown as F, max(roughness, 0.02) as unknown as F);
+    next = sheenMrtFor(builder, coat, coatR, metalness as unknown as F, max(roughness, 0.02) as unknown as F);
   }
+  this.mrtNode = next;
+  if (next) ours.add(this);
+  else ours.delete(this);
   return result;
 };
