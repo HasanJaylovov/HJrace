@@ -19,6 +19,8 @@ import type { EffectsGpu } from "../effects-gpu";
 import "./world-patches";
 // Specular anti-aliasing over every standard and physical node material (specular-aa.ts)
 import "./specular-aa";
+// Wires kept about a pixel wide (wire-aa.ts)
+import "./wire-aa";
 import "./probe-grid";
 import "./asphalt";
 import "./scenery";

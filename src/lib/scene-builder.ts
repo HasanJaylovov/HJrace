@@ -17,7 +17,8 @@ import { applySceneryDetail, prepareTreeGeometry, sceneryKind, setSceneryTime } 
 import { applySurfaceDetail, surfaceKindForName } from "@/lib/render/surface-detail";
 import { registerCutout } from "@/lib/render/alpha-coverage";
 import { attachSceneryInstances, loadSceneryInstances, resetSceneryInstances } from "@/lib/render/scenery-instances";
-import { cleanScanMaterial } from "@/lib/render/scan-materials";
+import { SPARSE_CUTOUT, cleanScanMaterial } from "@/lib/render/scan-materials";
+import { applyWireAa } from "@/lib/render/wire-aa";
 import { applyTracksideWetness } from "@/lib/render/trackside-wet";
 import { isCircuitWater, registerCircuitWater, resetCircuitWater } from "@/lib/render/circuit-water";
 import { trackColliders } from "@/lib/sim/track-colliders";
@@ -30,6 +31,9 @@ import { freezeStaticTransforms, singlePassTransparency } from "@/lib/render/sta
 import { attachDriftingObjects, type DriftingObjects } from "@/lib/render/drifting-objects";
 import { loadVenueLayout } from "@/lib/render/venue-model";
 import { venueModelFiles, type VenueModelFiles, type VenuePair } from "@/lib/venue-models";
+
+/** Nodes of fences, nets and wire whose materials have generic names (a model's "Track_Fences_Safety_Mesh") */
+const THIN_NODE = /fence|wire|chain|cage|catch|(^|[^a-z])net([^a-z]|$)/i;
 
 /** Height of a racing-line dash over the driving surface: clear of its ripple, low enough to read as paint */
 const DASH_SEAT_LIFT_M = 0.035;
@@ -443,8 +447,9 @@ function loadTrackGlb(
         }
         for (const mat of mats) {
           singlePassTransparency(mat);
-          // Alpha-tested cut-outs (leaf cards, fences): alpha-to-coverage on the MSAA tiers
-          registerCutout(mat);
+          // Alpha-tested cut-outs (leaf cards, fences): alpha-to-coverage on the MSAA tiers; fences, nets and wire keep
+          // their coverage at a distance on the others too
+          registerCutout(mat, SPARSE_CUTOUT.test(mat.name ?? "") || THIN_NODE.test(obj.name ?? ""));
           applySceneryDetail(mat, { baseY, treeShading });
           if (!(mat instanceof THREE.MeshStandardMaterial)) continue;
           if (!isDecal && !mat.transparent && (topName === "Track_Asphalt_Road" || (topName === "Track_Model" && roadMaterialNames.has(mat.name)))) {
@@ -475,6 +480,8 @@ function loadTrackGlb(
           }
         }
         if (offset !== undefined) obj.renderOrder = 1;
+        // Cables built as geometry: kept about a pixel wide, faded to their coverage (wire-aa.ts)
+        if (!isDecal) applyWireAa(obj);
         // The harbour, ponds and pools: Ultra draws them as moving water (circuit-water.ts; WebGPU only)
         if (!isDecal && !Array.isArray(obj.material) && isCircuitWater(obj.material.name)) registerCircuitWater(obj);
       });

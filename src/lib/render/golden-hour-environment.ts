@@ -463,7 +463,11 @@ export function applyGraphicsQuality(renderer: THREE.WebGLRenderer, postFx: Post
     lightning: Boolean(plan.lightning),
   });
   // Cut-out edges resolve through the MSAA samples where there are some (TRAA has none)
-  setAlphaToCoverage(postFx.multisampled ?? POST_LOOK.postSamples(quality, plan.msaa, mobileClassGpu()) > 0);
+  // (and the sparse ones, fences and nets, are hashed where Ultra's temporal resolve averages them: alpha-coverage.ts)
+  setAlphaToCoverage(
+    postFx.multisampled ?? POST_LOOK.postSamples(quality, plan.msaa, mobileClassGpu()) > 0,
+    Boolean(plan.traa) && postFx.upscaler === "temporal"
+  );
   const autoSharp = rcasSharpnessForRatio(sizes.effectiveRatio / nativeDpr);
   const sharpness = plan.sharpen === true ? Math.max(0.4, autoSharp) : plan.sharpen === false ? 0 : autoSharp;
   postFx.setSharpness(sharpness);
