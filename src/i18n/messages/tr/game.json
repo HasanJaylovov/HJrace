@@ -917,6 +917,7 @@
   "trackGate": {
     "safeStart": "GPU sıfırlaması sonrası güvenli başlangıç etkin.",
     "graphicsLow": "GPU sıfırlaması sonrası grafikler Düşük olarak ayarlandı.",
+    "weakGpu": "Bu ekran kartı için grafikler Orta olarak ayarlandı ve Otomatik kalite açıldı. Ayarlar'dan değiştirebilirsin.",
     "loadFailedStaying": "Pist yüklenemedi. {circuit} pistinde kalınıyor.",
     "loadFailedDefault": "Pist yüklenemedi. {circuit} yüklendi."
   },

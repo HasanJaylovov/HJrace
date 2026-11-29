@@ -10,7 +10,8 @@ import { loadMods } from "@/lib/mods/mod-loader";
 import { watchForUpdates } from "@/lib/build-update";
 import { useLiveHeartbeat } from "@/lib/net/live-heartbeat";
 import { Toast } from "@/components/ui";
-import { browserStore, takeSafeStart } from "@/lib/render/gpu-health";
+import { browserStore, classifyRenderer, knownRenderer, takeSafeStart, takeWeakGpuStart, weakGpuStartOpen } from "@/lib/render/gpu-health";
+import { mobileClassGpu } from "@/lib/vr/headset";
 import { loadPlayerSettings, savePlayerSettings } from "@/lib/settings/player-settings";
 
 /** How long the "couldn't load" notice stays up (ms) */
@@ -23,11 +24,26 @@ const SAFE_START_NOTICE_MS = 9000;
  * saved preset goes to Low once, and the line says why. Null when there is nothing to say.
  */
 function applySafeStart(): string | null {
-  if (!takeSafeStart(browserStore(), Date.now()).switchToLow) return null;
+  const store = browserStore();
+  if (!takeSafeStart(store, Date.now()).switchToLow) return applyWeakGpuStart(store);
   const saved = loadPlayerSettings();
   if (saved.graphics.quality === "low") return tr("game.trackGate.safeStart");
   savePlayerSettings({ ...saved, graphics: { ...saved.graphics, quality: "low" } });
   return tr("game.trackGate.graphicsLow");
+}
+
+/**
+ * The first start on an older Intel chip or a CPU rasteriser with the desktop default graphics (#278): Medium with
+ * automatic quality on, once per device, and the line says so. Null when nothing changes.
+ */
+function applyWeakGpuStart(store: ReturnType<typeof browserStore>): string | null {
+  const touch = mobileClassGpu();
+  // A phone or a device that already had its look skips the probe (a fresh WebGL context)
+  if (touch || !weakGpuStartOpen(store)) return null;
+  const saved = loadPlayerSettings();
+  if (!takeWeakGpuStart(store, classifyRenderer(knownRenderer(store)), saved.graphics, touch)) return null;
+  savePlayerSettings({ ...saved, graphics: { ...saved.graphics, quality: "medium", autoQuality: true } });
+  return tr("game.trackGate.weakGpu");
 }
 
 /**
