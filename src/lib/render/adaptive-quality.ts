@@ -162,6 +162,12 @@ export interface RenderPlan {
   sunrays?: boolean;
   /** Ultra: lightning flashes in a storm, visual only (lightning-schedule.ts, storm-lightning.ts) */
   lightning?: boolean;
+  /**
+   * Ultra: covered places look covered (probe-grid.ts): the sky's light dimmed under roofs, in tunnels and garages,
+   * their own lamps and the light bounced in off sunlit surfaces. High draws it too (it costs two texture reads per lit
+   * pixel and a few seconds of idle-time baking after load), with no rung; on Ultra the rung fades it out
+   */
+  probes?: boolean;
   /** Multiplies the device pixel ratio after the preset's own cap */
   renderScale: number;
   /** The live car reflections (the probe); off on Low */
@@ -297,7 +303,8 @@ export type UltraExtraId =
   | "retro"
   | "volumetric"
   | "sunrays"
-  | "lightning";
+  | "lightning"
+  | "probes";
 export type RungId = "res85" | "res70" | "reflections" | "msaa" | "shadows" | "sharp" | UltraExtraId;
 
 /** Each Ultra extra's plan field */
@@ -335,6 +342,7 @@ const ULTRA_EXTRA_FIELD: Record<UltraExtraId, UltraExtraId> = {
   volumetric: "volumetric",
   sunrays: "sunrays",
   lightning: "lightning",
+  probes: "probes",
 };
 /** Each Ultra extra's name in the address (`?ultra-<name>=off`) */
 export const ULTRA_EXTRA_NAMES: Record<UltraExtraId, string> = {
@@ -371,6 +379,7 @@ export const ULTRA_EXTRA_NAMES: Record<UltraExtraId, string> = {
   volumetric: "volumetric",
   sunrays: "sunrays",
   lightning: "lightning",
+  probes: "probes",
 };
 /** What each Ultra extra's rung did, for the report */
 const ULTRA_EXTRA_LABEL: Record<UltraExtraId, string> = {
@@ -407,6 +416,7 @@ const ULTRA_EXTRA_LABEL: Record<UltraExtraId, string> = {
   volumetric: "light beams in the air off",
   sunrays: "sun rays off",
   lightning: "lightning off",
+  probes: "covered-place lighting off",
 };
 const extraRung = (id: UltraExtraId): Rung => ({
   id,
@@ -475,6 +485,7 @@ const RUNG_BY_ID: Record<RungId, Rung> = {
   volumetric: extraRung("volumetric"),
   sunrays: extraRung("sunrays"),
   lightning: extraRung("lightning"),
+  probes: extraRung("probes"),
   lamps: extraRung("lamps"),
   exposure: extraRung("exposure"),
   lens: extraRung("lens"),
@@ -543,6 +554,7 @@ export const ULTRA_EXTRAS: readonly UltraExtraId[] = [
   "lightning",
   "ruts",
   "retro",
+  "probes",
   "exposure",
   "grade",
 ];
