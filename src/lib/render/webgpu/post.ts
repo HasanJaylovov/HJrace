@@ -531,6 +531,7 @@ export function createWebGPUPostFx(
   /** The canvas is half float in extended range (an HDR screen): see HDR */
   const hdrOut = (renderer.backend as unknown as { parameters?: { outputType?: number } }).parameters?.outputType === THREE.HalfFloatType;
   const velocityDebug = new URLSearchParams(window.location.search).has("velocity-debug");
+  const nanDebug = new URLSearchParams(window.location.search).has("nan-debug");
   const logBuilds = new URLSearchParams(window.location.search).has("profile");
   /** Three screens (setViews), or null while one picture fills the canvas */
   let views: PostFxView[] | null = null;
@@ -1136,6 +1137,7 @@ export function createWebGPUPostFx(
       chain.staged.push(staged);
       hdr = now ? switched(staged, hdr, now) : staged;
     }
+    const beforeResolve = hdr;
     if (useTraa) {
       // On the HDR image before bloom, the clouds and haze included (their edges against the cars resolve with it);
       // TAAU reconstructs the canvas's resolution from a scene drawn below it
@@ -1221,6 +1223,23 @@ export function createWebGPUPostFx(
     if (useTraa && velocityDebug) {
       const v = (scenePass.getTextureNode("velocity") as unknown as N).xy.mul(vec2(40, 40));
       chain.pipeline.outputNode = vec4(clamp(v.add(0.5), 0, 1), 0.0, 1.0);
+      chain.pipeline.needsUpdate = true;
+      return;
+    }
+    // `?nan-debug`: over the image, the scene pass's non-finite pixels in magenta and those past what half floats hold
+    // (60000) in cyan; the same in the image the resolve reads (after the stages before it) in yellow and orange
+    if (nanDebug) {
+      const flags = (t: Tex) => {
+        const rgb = (t as unknown as N).rgb as unknown as THREE.Node<"vec3">;
+        return { bad: finiteRgb(rgb).equal(rgb).all().not(), over: max(max(rgb.x, rgb.y), rgb.z).greaterThan(60000) };
+      };
+      const scene = flags(scenePass.getTextureNode("output"));
+      const staged = flags(beforeResolve);
+      const mark = scene.bad.select(
+        vec3(1, 0, 1),
+        scene.over.select(vec3(0, 1, 1), staged.bad.select(vec3(1, 1, 0), staged.over.select(vec3(1, 0.5, 0), display.rgb)))
+      );
+      chain.pipeline.outputNode = vec4(mark, 1.0);
       chain.pipeline.needsUpdate = true;
       return;
     }
