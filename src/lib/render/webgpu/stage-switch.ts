@@ -20,19 +20,12 @@ export class StageSwitch extends THREE.TextureNode {
   private readonly stage: THREE.TextureNode;
   private readonly input: THREE.TextureNode;
   private readonly draws: () => boolean;
-  private readonly passLike: boolean;
 
-  /**
-   * `passLike`: read as a pass's texture is (the resolve's, the depth of field's), for readers built against one:
-   * three's PassTextureNode clones drop the uv and level they were sampled with, so a tap at an offset reads the
-   * pixel itself, and the effects after the resolve (motion blur, fringe, sharpening) look as they were tuned with it
-   */
-  constructor(stage: THREE.TextureNode, input: THREE.TextureNode, draws: () => boolean, passLike = false) {
+  constructor(stage: THREE.TextureNode, input: THREE.TextureNode, draws: () => boolean) {
     super(stage.value);
     this.stage = stage;
     this.input = input;
     this.draws = draws;
-    this.passLike = passLike;
     this.updateMatrix = false;
     // Its own binding: a mergeable texture node shares the binding of any node holding the same texture when the
     // graph is built, and would stay bound to that one texture (the stage's or the input's) whichever it is later
@@ -62,23 +55,23 @@ export class StageSwitch extends THREE.TextureNode {
 
   /** As RTTNode's: a plain texture node reading through this one (`sample`, `level` and the like clone it) */
   clone(): this {
-    const node = this.passLike ? new PassRead(this.value) : new THREE.TextureNode(this.value, this.uvNode, this.levelNode);
-    if (!this.passLike) node.sampler = this.sampler;
+    const node = new THREE.TextureNode(this.value, this.uvNode, this.levelNode);
+    node.sampler = this.sampler;
     node.referenceNode = this as unknown as THREE.TextureNode;
     return node as unknown as this;
   }
 }
 
-/** A texture node cloned as PassTextureNode is (StageSwitch `passLike`): without the uv and level it was sampled with */
-class PassRead extends THREE.TextureNode {
-  constructor(texture: THREE.Texture) {
-    super(texture);
-    this.updateMatrix = false;
-  }
-
-  clone(): this {
-    return new PassRead(this.value) as unknown as this;
-  }
+/**
+ * `tex` read at `at`, at mip `level` (an explicit level: taps in non-uniform control flow need one in WGSL). Use this,
+ * never `tex.sample(at).level(l)`, for any texture a pass hands out (the resolve's, a blur's): three's PassTextureNode
+ * clones itself for each of those calls and its clone drops the uv and level, so the chained call reads the pixel
+ * itself whatever `at` says
+ */
+export function sampleAt(tex: THREE.TextureNode, at: THREE.Node, level: number | THREE.Node = 0): THREE.TextureNode {
+  const node = tex.sample(at as THREE.Node<"vec2">);
+  node.levelNode = typeof level === "number" ? THREE.TSL.float(level) : level;
+  return node;
 }
 
 /** The node whose update draws a texture node's image: a pass's (the scene, the resolve, a blur), a render-to-texture's */
