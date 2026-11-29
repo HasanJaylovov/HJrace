@@ -1319,17 +1319,29 @@ function opponentSkin(vehicle: VehicleModelId | undefined, driverCode: string): 
   return portedSkinFor(carForVehicle(vehicle).id, opponentCarSkin(vehicle, driverCode));
 }
 
+/** lightCarMemory, read once a page: the opponents' sound asks every frame, and their bodies must not change mid-session */
+let lightOpponents: boolean | undefined;
+/** A car's liveries that keep its own body, per livery list */
+const ownBodySkins = new WeakMap<readonly CarSkin[], readonly CarSkin[]>();
+
 export function opponentCarSkin(
   vehicle: VehicleModelId | undefined,
   driverCode: string,
-  light: boolean = lightCarMemory()
+  light: boolean = (lightOpponents ??= lightCarMemory())
 ): CarSkin | null {
   if (!vehicle) return null;
   const car = carForVehicle(vehicle);
   const all = car.physics === vehicle ? car.skins : undefined;
   // A phone races them all on the car's own body: each livery that brings another (an F1 2007 team's car) is
   // another 145-270 MB of textures, and the warm-up alone loaded four of them (#283)
-  const skins = light ? all?.filter((s) => !s.modelUrl || s.modelUrl === car.modelUrl) : all;
+  let skins = all;
+  if (light && all) {
+    skins = ownBodySkins.get(all);
+    if (!skins) {
+      skins = all.filter((s) => !s.modelUrl || s.modelUrl === car.modelUrl);
+      ownBodySkins.set(all, skins);
+    }
+  }
   if (!skins || skins.length < 2) return null;
   let h = 0;
   for (const ch of driverCode) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
