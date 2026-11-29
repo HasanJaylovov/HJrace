@@ -1,5 +1,5 @@
 import type * as THREE from "three/webgpu";
-import { abs, alphaT, anisotropy, anisotropyB, anisotropyT, cross, materialAnisotropy, normalView, normalize, roughness, select, vec3 } from "three/tsl";
+import { abs, alphaT, anisotropy, anisotropyB, anisotropyT, cross, materialAnisotropy, normalView, normalize, positionLocal, positionPrevious, roughness, select, vec3 } from "three/tsl";
 
 /*
  * Hooks over a node material's setup steps, set on the classic material as own properties. three converts a classic
@@ -83,6 +83,23 @@ export function clearSteps(material: THREE.Material): void {
   if (!steps) return;
   for (const step of steps.keys()) delete (material as unknown as Record<string, unknown>)[step];
   installed.delete(material);
+}
+
+/**
+ * The motion vectors (Ultra's TRAA/TAAU, its motion blur) of a material whose `positionNode` places the vertex itself
+ * (the crowd's figures, the edge grass, the drifting objects). three's VelocityNode takes last frame's position from
+ * the raw geometry (`positionPrevious` is `positionGeometry`), so such a vertex moved, by its reckoning, from the
+ * mesh's origin to where it is drawn, every frame: the resolve then reprojected each figure from somewhere else on
+ * screen, threw that history away and drew it from one upscaled frame (the grandstands' crowd smeared into streaks).
+ * Here last frame's position is this frame's placed one (as three's own Line2NodeMaterial does), so the vector holds
+ * the camera's and the object's movement; the pose's own small movement between two frames is left out.
+ */
+export function previousFromPlaced(material: THREE.Material): void {
+  hookStep(material, "setupPosition", {
+    after: (_self, _result, builder) => {
+      if ((builder as unknown as { needsPreviousData(): boolean }).needsPreviousData()) positionPrevious.assign(positionLocal);
+    },
+  });
 }
 
 /** Values one patch works out in one step and reads in a later one, per build (the node material is new each build) */

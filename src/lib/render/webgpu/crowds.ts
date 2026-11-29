@@ -1,7 +1,7 @@
 import type * as THREE from "three/webgpu";
 import * as TSL from "three/tsl";
 import { registerNodePatch } from "../node-patches";
-import { hookStep } from "./material-hooks";
+import { hookStep, previousFromPlaced } from "./material-hooks";
 // Types only: the uniforms come in as the patch's argument
 import type { CrowdUniforms } from "../crowds";
 
@@ -190,4 +190,5 @@ registerNodePatch("crowd-figure", (material, ...args) => {
   m.colorNode = vec4(vColor, 1.0);
   m.emissiveNode = vec3(40.0, 38.0, 35.0).mul(vFlash);
   hookStep(material as unknown as THREE.Material, "setupPosition", { after: () => void normalLocal.assign(outNrm) });
+  previousFromPlaced(material as unknown as THREE.Material);
 });

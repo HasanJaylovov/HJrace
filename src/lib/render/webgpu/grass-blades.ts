@@ -1,6 +1,7 @@
 import * as TSL from "three/tsl";
 import { registerNodePatch } from "../node-patches";
 import { tileAtlasAt } from "./tile-atlas";
+import { previousFromPlaced } from "./material-hooks";
 // Types only: the arguments come in from the GLSL-side module
 import type { GrassBladeArgs } from "../grass-edge";
 
@@ -68,6 +69,7 @@ registerNodePatch("grass-blades", (classic, ...args) => {
   const w = float(1.0).sub(t).mul(HALF_WIDTH_M).mul(side).mul(shown);
   const xz = root.xz.add(spread.mul(shown)).add(across.mul(w)).add(lean.mul(out));
   material.positionNode = vec3(xz.x, root.y.add(up), xz.y);
+  previousFromPlaced(classic as unknown as Parameters<typeof previousFromPlaced>[0]);
 
   // Lit as the ground they stand in: the ground's up for every blade, so the sun, the moon, the sky and the headlights
   // fall on them as on the verge round them (a blade's own face, lit at a low moon or in a beam, glowed white on one
