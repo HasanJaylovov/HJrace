@@ -183,6 +183,7 @@ import {
 } from "@/lib/render/gpu-health";
 import { partsByNewKeys, slicesByBytes, textureBytes } from "@/lib/render/gpu-pace";
 import { createGpuLayer } from "@/lib/render/gpu-layer";
+import { countContext } from "@/lib/render/gpu-counters";
 import { SessionPerfMonitor, type PerfPhase } from "@/lib/render/session-perf";
 import { FramePacer } from "@/lib/render/frame-pacer";
 import {
@@ -1653,6 +1654,8 @@ export class DriveSession {
     // The GPU for the bug form, read now: after a context loss the browser may refuse to tell
     const gpuName = prepared ? prepared.gpuName : rendererName(renderer.getContext());
     noteRenderer(gpuName);
+    // `?profile`: the programs it links from here on (a prepared renderer is counted where it was made)
+    if (!prepared) countContext(renderer.getContext());
     /**
      * A gentle start on a CPU rasteriser, an older Intel HD / UHD chip, or within two weeks of a context loss: no
      * physical sky (its GPU precompute), and a loading warm-up of what the camera sees rather than the whole circuit

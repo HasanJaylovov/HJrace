@@ -1,6 +1,7 @@
 import type * as THREE from "three";
 import { rendererName } from "./gpu-health";
 import { installMrtGuard, watchEmptyOutputs } from "./mrt-guard";
+import { countContext, countDevice } from "./gpu-counters";
 
 /**
  * The renderer a session asked for in the address:
@@ -152,6 +153,9 @@ export async function prepareWebGPURenderer(
     if (request === "webgpu-gl" && !backend.isWebGLBackend) throw new Error("no WebGL2 backend");
 
     const device = backend.device;
+    // `?profile`: the pipelines and shader modules it makes from here on
+    countDevice(device);
+    countContext(backend.gl);
     const info = device?.adapterInfo;
     const gpuName = device
       ? [info?.description, info?.vendor && `${info.vendor} ${info.architecture ?? ""}`.trim()].find((s) => s) || null
