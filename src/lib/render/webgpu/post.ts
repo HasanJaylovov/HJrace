@@ -1151,9 +1151,10 @@ export function createWebGPUPostFx(
       const focus = dof(hdr, scenePass.getViewZNode(), focusM, focusRangeM, float(DOF.bokeh)) as unknown as DepthOfFieldNode;
       chain.dof = focus;
       // A texture of the node itself, so the graph runs its passes (its own texture node is a plain texture); in
-      // replays filmed from outside. Read as the resolve's pass texture is, either way (StageSwitch `passLike`)
+      // replays filmed from outside. Read as the resolve's pass texture is when the resolve runs (StageSwitch
+      // `passLike`), as the last stage's image is without it
       const focused = passTexture(focus as never, (focus as unknown as { _compositeRT: THREE.RenderTarget })._compositeRT.texture) as unknown as Tex;
-      hdr = switched(focused, hdr, dofOn, true);
+      hdr = switched(focused, hdr, dofOn, useTraa);
     }
     const useBlur = has.has("blur");
     const useFringe = has.has("fringe");
