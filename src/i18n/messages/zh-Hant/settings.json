@@ -654,6 +654,10 @@
     "cameraFeelOutside": {
       "label": "追車視角也套用",
       "hint": "也在追車視角中使用。關閉時只有車上視角使用。"
+    },
+    "roadDetailBlur": {
+      "label": "路面細節模糊",
+      "hint": "高速時沿行進方向柔化路面細紋，讓它看起來不會往後滑。"
     }
   },
   "driving": {

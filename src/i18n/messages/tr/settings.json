@@ -654,6 +654,10 @@
     "cameraFeelOutside": {
       "label": "Takip kameralarında da",
       "hint": "Bunları takip kameralarında da kullan. Kapalıyken yalnızca araç üstündeki görünümler kullanır."
+    },
+    "roadDetailBlur": {
+      "label": "Yol detayı bulanıklığı",
+      "hint": "Yüksek hızda yolun ince dokusunu gidiş yönünde yumuşatır, böylece geriye kayıyormuş gibi görünmez."
     }
   },
   "driving": {

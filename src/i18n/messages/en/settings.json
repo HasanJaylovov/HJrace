@@ -654,6 +654,10 @@
     "cameraFeelOutside": {
       "label": "Chase cameras too",
       "hint": "Also use these in the chase cameras. Otherwise only the views on the car use them."
+    },
+    "roadDetailBlur": {
+      "label": "Road detail blur",
+      "hint": "Softens the road's fine grain in the direction you drive at speed, so it doesn't seem to slide backwards."
     }
   },
   "driving": {

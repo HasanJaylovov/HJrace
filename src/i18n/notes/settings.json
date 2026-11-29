@@ -398,5 +398,7 @@
   "rows.cameraFeelOutside.hint": "Under the Chase cameras too switch.",
   "display.camera.speedTitle": "Title of the card with the camera effects at speed (Display > Camera).",
   "display.camera.speedDescription": "One line under the At speed card's title.",
-  "display.camera.speedOffTriple": "Why the At speed settings are greyed out: the player uses three screens."
+  "display.camera.speedOffTriple": "Why the At speed settings are greyed out: the player uses three screens.",
+  "rows.roadDetailBlur.label": "Switch (Display > Graphics, advanced): blur the road surface's fine texture along the direction of travel at speed.",
+  "rows.roadDetailBlur.hint": "Under the Road detail blur switch."
 }

@@ -654,6 +654,10 @@
     "cameraFeelOutside": {
       "label": "También en las cámaras de persecución",
       "hint": "Úsalos también en las cámaras de persecución. Si no, solo las vistas del coche los usan."
+    },
+    "roadDetailBlur": {
+      "label": "Desenfoque del detalle de la pista",
+      "hint": "Suaviza el grano fino de la pista en la dirección de la marcha a alta velocidad, para que no parezca deslizarse hacia atrás."
     }
   },
   "driving": {

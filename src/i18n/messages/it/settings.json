@@ -654,6 +654,10 @@
     "cameraFeelOutside": {
       "label": "Anche nelle camere esterne",
       "hint": "Usali anche nelle camere di inseguimento. Altrimenti solo le visuali sulla vettura li usano."
+    },
+    "roadDetailBlur": {
+      "label": "Sfocatura dei dettagli della pista",
+      "hint": "Ammorbidisce la grana fine della pista nella direzione di marcia ad alta velocità, così non sembra scivolare all’indietro."
     }
   },
   "driving": {

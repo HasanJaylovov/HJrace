@@ -654,6 +654,10 @@
     "cameraFeelOutside": {
       "label": "Cả camera đuổi theo",
       "hint": "Dùng cả ở các camera đuổi theo. Nếu tắt, chỉ các góc nhìn trên xe dùng chúng."
+    },
+    "roadDetailBlur": {
+      "label": "Làm mờ chi tiết mặt đường",
+      "hint": "Làm mềm các hạt nhỏ của mặt đường theo hướng chạy ở tốc độ cao, để chúng không trông như trượt lùi."
     }
   },
   "driving": {

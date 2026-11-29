@@ -817,6 +817,14 @@ export const driverBody = toggle({
   ...graphics("driverBody"),
 });
 
+export const roadDetailBlur = toggle({
+  id: "roadDetailBlur",
+  get label() { return rt("roadDetailBlur.label"); },
+  hint: () => rt("roadDetailBlur.hint"),
+  advanced: true,
+  ...graphics("roadDetailBlur"),
+});
+
 // ---- Display > HUD
 
 /* The layout itself is chosen in its own picker (HudLayoutPicker, the list in hud-layouts.ts) */

@@ -654,6 +654,10 @@
     "cameraFeelOutside": {
       "label": "Juga di kamera kejar",
       "hint": "Gunakan juga di kamera kejar. Jika mati, hanya tampilan di mobil yang memakainya."
+    },
+    "roadDetailBlur": {
+      "label": "Blur detail jalan",
+      "hint": "Melembutkan butiran halus jalan searah laju pada kecepatan tinggi, agar tidak tampak meluncur mundur."
     }
   },
   "driving": {

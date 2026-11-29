@@ -52,6 +52,9 @@ export interface SurfaceNodeArgs {
   aaTiles: readonly [number, number];
   /** Ultra's off-road map (offroad-uniforms.ts), on gravel and grass */
   offroad?: (TileAtlasUniforms & { uRuts: Value<number>; uGrass: Value<number> }) | null;
+  /** Road detail blur: the camera's travel over the frame (surface-detail.ts surfaceMotion) and its fade */
+  motion?: Value<THREE.Vector2>;
+  motionFadeTiles?: readonly [number, number];
 }
 
 /** A full rut's depth and a full ridge's height (m), and how far out (m) the ruts' light fades */
@@ -87,6 +90,37 @@ function noise(p: V2): F {
 /** LC_SD_AA: fades the detail where a pixel spans more of the map than the filter can average (grazing views) */
 export function sdAa(dx: V2, dy: V2, tiles: readonly [number, number]): F {
   return float(1.0).sub(smoothstep(tiles[0], tiles[1], max(length(dx), length(dy))));
+}
+
+/**
+ * lcSdStreak and LC_SD_MOTION_FADE (surface-detail.ts surfaceMotion): `dx` / `dy` (vars) stretched along the camera's
+ * travel over the frame in repeats of the map, on the derivative closer to it, and `fade` (a var) faded for a long
+ * stretch. Zero travel (Road detail blur off) changes nothing. Call after taking sdAa from the plain derivatives
+ */
+export function sdStreak(
+  dx: V2,
+  dy: V2,
+  fade: F,
+  motion: Value<THREE.Vector2> | undefined,
+  tile: number | F,
+  fadeTiles: readonly [number, number] | undefined,
+  gate?: THREE.Node<"bool">
+): void {
+  if (!motion || !fadeTiles) return;
+  const mv = reference("value", "vec2", motion) as unknown as V2;
+  let on = mv.x.notEqual(0.0).or(mv.y.notEqual(0.0)).and(fade.greaterThan(0.0));
+  if (gate) on = on.and(gate);
+  If(on, () => {
+    const m = mv.div(tile).toVar();
+    const ax = dot(dx, m).toVar();
+    const ay = dot(dy, m).toVar();
+    If(abs(ax).greaterThanEqual(abs(ay)), () => {
+      dx.addAssign(select(ax.lessThan(0.0), m.negate(), m));
+    }).Else(() => {
+      dy.addAssign(select(ay.lessThan(0.0), m.negate(), m));
+    });
+    fade.mulAssign(float(1.0).sub(smoothstep(fadeTiles[0], fadeTiles[1], length(m))));
+  });
 }
 
 /** lcSdCell: the pattern cell's index and blend weight at uv */
@@ -224,6 +258,8 @@ registerNodePatch("surface-detail", (material, ...args) => {
         .greaterThan(0.5)
         .select(float(1.0).sub(smoothstep(look.fadeNearM, look.fadeFarM, dist)).mul(sdAa(dx, dy, a.aaTiles)), float(0.0))
         .toVar();
+      // Road detail blur, on the ground
+      sdStreak(dx, dy, fade, a.motion, look.tileM, a.motionFadeTiles, onY);
       // Ultra's off-road map: ruts dug in the gravel (depth, and the light tilted across them), worn and flattened grass
       const o = a.offroad;
       const rutTilt = vec3(0.0).toVar();

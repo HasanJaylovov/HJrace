@@ -654,6 +654,10 @@
     "cameraFeelOutside": {
       "label": "Auch Verfolgerkameras",
       "hint": "Auch in den Verfolgerkameras verwenden. Sonst nur in den Ansichten am Auto."
+    },
+    "roadDetailBlur": {
+      "label": "Unschärfe der Straßendetails",
+      "hint": "Macht die feine Körnung der Straße bei Tempo in Fahrtrichtung weicher, damit sie nicht rückwärts zu gleiten scheint."
     }
   },
   "driving": {

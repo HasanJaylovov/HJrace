@@ -148,7 +148,7 @@ import { offroadUniforms } from "@/lib/render/offroad-uniforms";
 import { GrassEdge, type GpuReadback } from "@/lib/render/grass-edge";
 import { applyRetroreflection, retroUniforms, updateRetroBeams } from "@/lib/render/retroreflection";
 import { setSceneryReach, ULTRA_REACH } from "@/lib/render/scenery-instances";
-import { setSurfaceDetailQuality, surfaceQuality } from "@/lib/render/surface-detail";
+import { setSurfaceDetailQuality, surfaceMotion, surfaceQuality } from "@/lib/render/surface-detail";
 import { setTracksideWetness } from "@/lib/render/trackside-wet";
 import { createGradeLut } from "@/lib/render/grade-lut";
 import { applyNodePatch } from "@/lib/render/node-patches";
@@ -276,6 +276,8 @@ const AIR_SCATTER = { clear: 0.0012, cloud: 0.0002, damp: 0.0003, dusk: 0.0004, 
 
 /** The onboard views: Ultra's motion blur stays off there (the eye follows the road) */
 const ONBOARD_MODES: ReadonlySet<CameraMode> = new Set<CameraMode>(["cockpit", "cockpit_shoulder", "dash", "nose"]);
+/** Road detail blur: a camera that moved further than this in one drawn frame cut to another shot (m) */
+const ROAD_BLUR_CUT_M = 12;
 /** The trackside and aerial TV views: on Ultra what stands between them and the car fades out */
 const TV_MODES: ReadonlySet<CameraMode> = new Set<CameraMode>(["tv_side", "helicopter"]);
 
@@ -3812,6 +3814,8 @@ export class DriveSession {
     const camFxTarget = new THREE.Vector3();
     /** The player's camera effects at speed this frame (camera-feel.ts) */
     const camFeel: CameraFeelFrame = { fovAddDeg: 0, shake: 0, vignette: 0, radialBlur: 0 };
+    /** Road detail blur: where the camera was on the last drawn frame (null: start over) */
+    let roadBlurLastCam: THREE.Vector3 | null = null;
     let aerialOverlayOff = false;
     // polish:B the podium shot takes the camera for a few seconds after a race; the drive's cameras start over after it
     const podium = new PodiumDirector(track, () => {
@@ -5874,6 +5878,19 @@ export class DriveSession {
               }
             : null,
         });
+        // Road detail blur (surface-detail.ts surfaceMotion): the camera's travel along the ground since the last drawn
+        // frame; a cut (a camera change, a replay scrub) or the setting off draws the detail as always
+        if (settingsNow.graphics.roadDetailBlur && !inMenu) {
+          const last = (roadBlurLastCam ??= camera.position.clone());
+          const mx = camera.position.x - last.x;
+          const mz = camera.position.z - last.z;
+          if (mx * mx + mz * mz < ROAD_BLUR_CUT_M * ROAD_BLUR_CUT_M) surfaceMotion.value.set(mx, mz);
+          else surfaceMotion.value.set(0, 0);
+          last.copy(camera.position);
+        } else if (roadBlurLastCam) {
+          roadBlurLastCam = null;
+          surfaceMotion.value.set(0, 0);
+        }
         // Ultra's camera effects (WebGPU): no motion blur onboard; the replay's focus on the car it follows
         if (postFx.setCameraFx) {
           camera.getWorldPosition(camFxPos);
@@ -6574,6 +6591,8 @@ export class DriveSession {
 
     this.teardown = () => {
       disposed = true;
+      // Shared by every road material: the next session starts with the detail as always
+      surfaceMotion.value.set(0, 0);
       // A context the browser gave back after a loss holds none of this session's GPU objects: let go of it first, and
       // the disposals below are no-ops instead of a WebGL warning each
       const gl = prepared ? null : renderer.getContext();

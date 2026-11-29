@@ -654,6 +654,10 @@
     "cameraFeelOutside": {
       "label": "Aussi en caméras de poursuite",
       "hint": "Les utiliser aussi dans les caméras de poursuite. Sinon, seules les vues sur la voiture les utilisent."
+    },
+    "roadDetailBlur": {
+      "label": "Flou des détails de la piste",
+      "hint": "Adoucit le grain fin de la piste dans le sens de la marche à haute vitesse, pour qu’il ne semble pas glisser vers l’arrière."
     }
   },
   "driving": {

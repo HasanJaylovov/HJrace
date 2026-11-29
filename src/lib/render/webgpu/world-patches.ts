@@ -40,7 +40,7 @@ import {
 } from "three/tsl";
 import { registerNodePatch } from "../node-patches";
 import { clearSteps, hookStep, isSunLight, perBuild, wrapModel, type LightingModelLike } from "./material-hooks";
-import { sdColour } from "./surface-detail";
+import { sdColour, sdStreak } from "./surface-detail";
 import type { F, V2, V3 } from "./world-noise";
 
 /*
@@ -86,6 +86,9 @@ interface GroundDetailArgs {
   specular: number;
   /** surface-detail.ts surfaceQuality: 0 (Low) keeps the plain single tap */
   quality: Value<number>;
+  /** Road detail blur: the camera's travel over the frame (surface-detail.ts surfaceMotion) and its fade */
+  motion?: Value<THREE.Vector2>;
+  motionFadeTiles?: readonly [number, number];
 }
 
 registerNodePatch("ground-detail", (material, ...args) => {
@@ -100,7 +103,7 @@ registerNodePatch("ground-detail", (material, ...args) => {
       const p = positionWorld;
       const tile = materialReference("lcGroundDetailTile", "float") as unknown as F;
       const mean = materialReference("lcGroundDetailMean", "vec3") as unknown as V3;
-      const fade = float(1.0).sub(smoothstep(a.fadeNearM, a.fadeFarM, length(p.sub(cameraPosition))));
+      const fade = float(1.0).sub(smoothstep(a.fadeNearM, a.fadeFarM, length(p.sub(cameraPosition)))).toVar();
       // The close repeat stochastically tiled (derivatives outside any branch)
       const gdUv = p.xz.div(tile).toVar();
       const read = (uv: V2, dx: V2, dy: V2) =>
@@ -109,6 +112,8 @@ registerNodePatch("ground-detail", (material, ...args) => {
           .onObjectUpdate(({ material: mm }) => (mm as Mat).lcGroundDetailMap as THREE.Texture).rgb as unknown as V3;
       const gdDx = dFdx(gdUv).toVar();
       const gdDy = dFdy(gdUv).toVar();
+      // Road detail blur (surface-detail.ts surfaceMotion): the close repeat blurred along the camera's travel
+      sdStreak(gdDx, gdDy, fade, a.motion, tile, a.motionFadeTiles);
       const near = vec3(0.0).toVar();
       If((reference("value", "float", a.quality) as unknown as F).greaterThan(0.5), () => {
         near.assign(sdColour(read, gdUv, gdDx, gdDy, mean));
