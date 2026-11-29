@@ -9,11 +9,14 @@ import * as THREE from "three/webgpu";
 
 if (typeof window !== "undefined" && new URLSearchParams(window.location.search).has("profile")) {
   type Builder = { hasGeometryAttribute(n: string): boolean; object?: THREE.Object3D | null; material?: THREE.Material | null; geometry?: THREE.BufferGeometry | null };
-  const proto = (THREE as unknown as { AttributeNode: { prototype: { generate(b: unknown, o?: unknown): unknown; getAttributeName(b: unknown): string } } }).AttributeNode
+  const proto = (THREE as unknown as { AttributeNode: { prototype: { generate(b: unknown): unknown; getAttributeName(b: unknown): string } } }).AttributeNode
     .prototype;
+  // One parameter, as AttributeNode's own: three generates a node once per build only when its `generate` takes no
+  // `output` (Node.build reads the function's length); with two, every read of an attribute made a varying of its own
+  // and the tyres' shader went past WebGPU's 16 vertex outputs
   const own = proto.generate;
   const seen = new Set<string>();
-  proto.generate = function (builder: unknown, output?: unknown) {
+  proto.generate = function (builder: unknown) {
     const b = builder as Builder;
     const name = this.getAttributeName(builder);
     if (!b.hasGeometryAttribute(name)) {
@@ -27,6 +30,6 @@ if (typeof window !== "undefined" && new URLSearchParams(window.location.search)
         );
       }
     }
-    return own.call(this, builder, output);
+    return own.call(this, builder);
   };
 }
