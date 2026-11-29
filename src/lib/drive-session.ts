@@ -4088,18 +4088,16 @@ export class DriveSession {
       // full frame.
       // three's compile skips hidden meshes: the pools are shown once they hold the parked opponents' extras
       scene.updateMatrixWorld();
-      // The cars compile here with the lamps' light where the circuit lights them (a car switched to was otherwise
-      // patched by the next frame's walk, after this compile). On WebGPU every car takes the lamps' patch, lamps or not
-      // (a per-draw colour added: nothing by day), so a car's shaders are the same text on every circuit and Dawn's disk
-      // cache has them from the last one. Before the pool's fill below: it patches its own materials once a car has
-      // taken the lamps (built without, they were built again at the first AI race)
+      visualFx.syncFxPool(camera);
+      // The cars compile here with the grid's patch already on (patchCarsForProbes), and the lamps' light where the
+      // circuit lights them (a car switched to was otherwise patched by the next frame's walk, after this compile). On
+      // WebGPU every car takes the lamps' patch, lamps or not (a per-draw colour added: nothing by day), so a car's
+      // shaders are the same text on every circuit and Dawn's disk cache has them from the last one
+      patchCarsForProbes("warm-up");
       if (nightPatchesAtLoad || venueNight?.mode === "lamps" || floodLights) {
         prepareCarForLamps(carRig.root);
         visualFx.forEachRigRoot(prepareCarForLamps);
       }
-      visualFx.syncFxPool(camera);
-      // ... and with the grid's patch already on (patchCarsForProbes)
-      patchCarsForProbes("warm-up");
       if (prepared) {
         // Ultra's wet reflections and rain splashes join the chain now, so the scene's pipelines are built for the
         // scene pass they will draw into (its outputs are part of each pipeline's key)
