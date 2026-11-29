@@ -125,7 +125,7 @@ export interface RenderPlan {
   exposure?: boolean;
   /** Ultra: lens flare ghosts, lens dirt and streaks off the bloom (webgpu/post.ts LENS) */
   lens?: boolean;
-  /** Ultra: the player's headlight as one shaped (IES) beam casting a shadow (webgpu/headlight-beam.ts) */
+  /** Ultra: the player's headlight as one shaped low beam casting a shadow (webgpu/headlight-beam.ts) */
   beams?: boolean;
   /**
    * Ultra: screen-space reflections in the wet road and the circuit's water (webgpu/post.ts WET_SSR), in place of the

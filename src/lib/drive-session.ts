@@ -2412,7 +2412,11 @@ export class DriveSession {
     };
     /** The headlights' spots as the plan wants them (the kit's shaped one on Ultra), its shadow held by off-screen views */
     const makeHeadlights = (car: CarId, spotCount: HeadlightSpotCount): CarHeadlights => {
-      const made = new CarHeadlights(car, { spotCount, spotFactory: spotCount === 1 && shapedBeams() ? webgpuKit!.makeShapedHeadlight : undefined });
+      const made = new CarHeadlights(car, {
+        spotCount,
+        spotFactory: spotCount === 1 && shapedBeams() ? webgpuKit!.makeShapedHeadlight : undefined,
+        shapeSpot: webgpuKit?.shapeHeadlightSpot,
+      });
       made.group.traverse((o) => {
         const light = o as THREE.SpotLight;
         if (light.isSpotLight && light.castShadow) heldShadows.add(light.shadow);
@@ -2428,6 +2432,7 @@ export class DriveSession {
     };
     let carHeadlights = new CarHeadlights(carIdNow, {
       spotCount: headlightSpotCountFor(initialHeadlightConditions, settings.graphics.quality),
+      shapeSpot: webgpuKit?.shapeHeadlightSpot,
     });
     carHeadlights.attach(carRig.chassisGroup);
     const syncHeadlightSpots = () => {
