@@ -153,14 +153,14 @@ Open **Settings > Force feedback** and follow these steps:
 
 ## Supported wheels
 
-Only the **MOZA R9 V2 with the KS rim** has been physically tested by the maintainer so far, where browser WebHID force feedback works end-to-end. Every other row reflects what the protocol implementation is built to support, not a verified guarantee.
+Two wheels are confirmed so far: the maintainer has driven the **MOZA R9 V2 with the KS rim**, where browser WebHID force feedback works end-to-end, and a player has reported browser force feedback working on the **PXN V99** in Chrome on Windows. Every other row reflects what the protocol implementation is built to support, not a verified guarantee.
 
 | Wheel | Browser (WebHID) | Local bridge (Windows) |
 | :-- | :-- | :-- |
 | MOZA R9 V2 + KS | Tested | Expected |
 | Other MOZA, Simucube 2, VRS, OpenFFBoard, and other HID PID bases | Expected | Expected |
 | Simagic, Cammus, Asetek, Fanatec DD (PC mode), Thrustmaster DD | Unknown | Expected |
-| PXN V99 | Unknown | Expected |
+| PXN V99 | Tested (one player's report, Chrome on Windows) | Expected |
 | Logitech G25, G27, Driving Force GT, G29 | Expected | Expected |
 | Logitech G920, G923 for Xbox (in PC mode) | Expected | Expected |
 | Logitech G923 for PlayStation, G PRO, Driving Force Pro | No | Expected |
@@ -169,6 +169,7 @@ Only the **MOZA R9 V2 with the KS rim** has been physically tested by the mainta
 | Thrustmaster T500RS | No | Expected |
 | Fanatec CSL Elite | Unknown | Expected |
 
+- **Tested:** Force feedback is confirmed on the wheel, by the maintainer or a player's report.
 - **Expected:** The driver implements the wheel's protocol, but hasn't yet been confirmed on physical hardware.
 - **Unknown:** Behaviour depends on firmware/descriptor details and may fall back to the bridge.
 - **No:** Browser WebHID cannot drive this wheel; use the Windows bridge instead.

@@ -173,14 +173,14 @@ Steering, pedals and buttons come through the browser's Gamepad API, so any whee
   - PowerShell: `$env:FFB_ALLOW_ORIGIN="https://librecorsa.org"; npm run ffb`
   - cmd: `set "FFB_ALLOW_ORIGIN=https://librecorsa.org" && npm run ffb`
 
-Only what the maintainer has driven is marked tested. Everything else is what the code should do, not a promise:
+Tested means force feedback is confirmed on the wheel, by the maintainer or a player's report. Everything else is what the code should do, not a promise:
 
 | Wheel | Browser (WebHID) | Bridge (Windows) | Status |
 | :-- | :-- | :-- | :-- |
 | MOZA R9 V2 + KS | Works | Expected | **Tested: force feedback works** |
 | Other MOZA bases, Simucube 2, VRS, OpenFFBoard, other HID PID bases | Expected | Expected | Untested |
 | Simagic, Cammus, Asetek, Fanatec DD (PC mode), Thrustmaster DD | Unknown: without HID PID force feedback the page switches to the bridge | Expected | Untested |
-| PXN V99 | Unknown: HID PID with Set Effect values of its own, which no PXN wheel has confirmed | Expected | Untested |
+| PXN V99 | Works in Chrome on Windows: HID PID with Set Effect values of its own | Expected | **Tested: force feedback works (one player's report)** |
 | Logitech G25, G27, G29, Driving Force GT | Expected: the classic Logitech commands, rev LEDs on the G27 and G29 | Expected | Untested |
 | Logitech G920, G923 for Xbox | Expected: HID++ force feedback as Linux hid-logitech-hidpp sends it, in PC mode (G HUB switches it) | Expected | Untested |
 | Logitech G923 for PlayStation, G PRO, Driving Force Pro | No: no mainline Linux driver to follow for the G923 for PlayStation or the G PRO, and the browser can't rescale the Driving Force Pro's steering axis | Expected | Untested |

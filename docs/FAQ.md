@@ -43,7 +43,7 @@ In a browser, not yet. If you clone the repository, you can run RISE Motordrome 
 
 - **Controllers**: Xbox and PlayStation pads, with rumble. A DualSense paired in Chrome or Edge also gets adaptive triggers, haptics and its lights. Phones and tablets have touch controls or tilt to steer.
 - **Wheels**: any wheel your computer sees as a game controller can steer, brake and accelerate. Force feedback works straight from Chrome or Edge on many bases, or through a small bridge on Windows for the rest.
-- I've only driven a MOZA R9, so the rest of the list is what the code should do. [Which wheels work](CONTROLS.md) has the table, and a wheel report on GitHub moves your wheel into it.
+- I've only driven a MOZA R9, and a player has confirmed force feedback on a PXN V99 in Chrome on Windows, so the rest of the list is what the code should do. [Which wheels work](CONTROLS.md) has the table, and a wheel report on GitHub moves your wheel into it.
 
 ### How do I race my friends?
 
