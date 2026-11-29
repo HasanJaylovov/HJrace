@@ -140,8 +140,9 @@ const PIT_BOX_STRIP_OVERRIDES: Readonly<Record<string, PitBoxStripOverride>> = {
  * - `start` / `end`: the pit-entry and pit-exit lines painted across the lane in its model, else the signs at them,
  *   else where the model's pit-lane surface starts and ends, as world x/z (track frame), so any copy of the lane finds
  *   the same lines. VIR's lane has no line: its limit starts where the painted entry gore beside the lane ends and
- *   runs to the end of the box apron, short of the start-finish line. Istanbul's ends at its pit-exit light, and
- *   Qiddiya's runs from its PIT gantry to its PIT OUT gantry.
+ *   runs to the end of the box apron, short of the start-finish line. Istanbul's ends at its pit-exit light.
+ *   Qiddiya's runs between its two white lines across the lane, 35 m before its PIT gantry and 23 m before its PIT OUT
+ *   gantry.
  * - `kmh`: the number on the circuit's own pit signs or road markings (Barbagallo, Grobnik, Okayama, Qiddiya,
  *   Sachsenring, the Red Bull Ring), else the limit its main series races to there today (F1 80 at Istanbul, Las Vegas
  *   and Jeddah, 60 at Monaco; DTM 40 at the Norisring and 50 at Oschersleben; SRO 50 at Chang; IMSA 60 at VIR and
@@ -169,7 +170,7 @@ export const PIT_LIMIT_LINES: Readonly<Record<string, PitLimitLines>> = {
   okayama_drift: { kmh: 80, start: [203.3, 82], end: [-101.8, 106.3] },
   okayama_piper: { kmh: 80, start: [203.2, 81.9], end: [-101.9, 106.2] },
   oschersleben: { kmh: 50, start: [-299.1, -63.5], end: [25.9, -64.5] },
-  qiddiya: { kmh: 80, start: [-128.4, -45.8], end: [491.4, 132.3] },
+  qiddiya: { kmh: 80, start: [-161.7, -57.5], end: [469.2, 127.6] },
   riverside: { kmh: 60, start: [-325, 471.4], end: [-262.5, 176.3] },
   riverside_nascar: { kmh: 60, start: [-325, 471.3], end: [-262.4, 176.3] },
   riverside_short: { kmh: 60, start: [-182.5, 471.4], end: [-119.9, 176.4] },
