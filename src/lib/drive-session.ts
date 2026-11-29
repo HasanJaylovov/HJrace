@@ -28,6 +28,7 @@ import { queueCompile } from "@/lib/render/compile-queue";
 import {
   CarHeadlights,
   canSessionGetDark,
+  canSessionRain,
   carHasHeadlights,
   headlightSpotCountFor,
   resolveHeadlightStates,
@@ -2017,6 +2018,8 @@ export class DriveSession {
     const puddleWakes = new PuddleWakes(createRacingLineMask(track), () => puddleLevelNow, () => puddleLineLevelNow);
     // Ultra's particles on the GPU (ultra-particles.ts): built once a plan first asks for them (after the sparks)
     let ultraParticles: UltraParticles | null = null;
+    /** Ultra's GPU particles' meshes (shown for the loading's precompile: showHiddenParts) */
+    let gpuParticlesRoot: THREE.Object3D | null = null;
     let particlesWanted = false;
     let syncUltraParticles = () => {};
     if (profiling) (window as unknown as { __lcTrackState?: unknown }).__lcTrackState = trackState;
@@ -2963,6 +2966,7 @@ export class DriveSession {
         if (gpu) {
           gpu.object.traverse((o) => o.layers.set(DETAIL_LAYER));
           scene.add(gpu.object);
+          gpuParticlesRoot = gpu.object;
           ultraParticles = new UltraParticles(gpu, { spray: visualFx.spray, fx: visualFx, sparks: floorSparks });
           if (profiling) (window as unknown as { __lcUltraParticles?: unknown }).__lcUltraParticles = ultraParticles;
           void queueCompile(renderer, () => gpu.warm(renderer), "gpu particles");
@@ -4225,7 +4229,9 @@ export class DriveSession {
         postFx.setReflective?.(wetnessFromWater(wxStart.waterMm) > 0.05 || circuitWaterCount() > 0);
         postFx.setRain?.(wxStart.rainIntensity, 0);
         const target = postFx.composer.inputBuffer as THREE.RenderTarget | null;
-        return Promise.all([precompile(renderer, scene, camera, target, undefined, "precompile scene"), offscreenBare ? null : virtualMirror.prewarm(), compileTrackMaps()]);
+        let restoreParts = () => {};
+        const parts = { prepare: () => void (restoreParts = showHiddenParts()), restore: () => restoreParts() };
+        return Promise.all([precompile(renderer, scene, camera, target, parts, "precompile scene"), offscreenBare ? null : virtualMirror.prewarm(), compileTrackMaps()]);
       }
       // No parallel compile (Firefox): in frame-sized pieces, so the loading screen keeps moving (compile-slices.ts),
       // and the reflection probe's view too (the warm-up's probe turn compiled it in one go otherwise)
@@ -4243,6 +4249,32 @@ export class DriveSession {
       } finally {
         renderer.setRenderTarget(prevTarget);
       }
+    }
+    /**
+     * What is hidden now and shows later, shown for the loading's precompile and warm-up frame: three's WebGPU builds
+     * pipelines for what is shown only, and each of these was built by its first draw mid-drive. The car's parts (the
+     * wheels' blur discs at speed, a few seconds in, the lamps' flares, the mirrors' glass in the cockpit) and Ultra's
+     * GPU particles (WebGPU; WebGL's compile takes hidden meshes too), and the windscreen's water as a cockpit frame in
+     * the rain draws it (both renderers: its glass is found and its water made only then; on Ultra its dirt and bugs
+     * show in the dry too). Returns the switch back
+     */
+    function showHiddenParts(): () => void {
+      const shown: THREE.Object3D[] = [];
+      if (prepared) {
+        for (const root of [carRig.root, gpuParticlesRoot]) {
+          root?.traverse((o) => {
+            if (o.visible || !((o as THREE.Mesh).isMesh || (o as THREE.Sprite).isSprite)) return;
+            o.visible = true;
+            shown.push(o);
+          });
+        }
+      }
+      const water = prepared || canSessionRain(getTrackEnv().weather.conditions);
+      const hideWater = water ? windscreenWater.showForWarmUp(carRig.chassisGroup, carIdNow, carRig.getCameraAnchors()?.cockpit.pos ?? null, camera) : null;
+      return () => {
+        for (const o of shown) o.visible = false;
+        hideWater?.();
+      };
     }
     /**
      * The track-state maps' programs (the rubber and marks atlas, Ultra's off-road one): drawn into only once marks are
@@ -4452,8 +4484,14 @@ export class DriveSession {
         if (stop()) return;
         // WebGPU Ultra: the stages switched off for now (the lamps' beams, the sun's rays, a replay's focus, the rain's
         // splashes) draw once too, so switching one on later builds nothing
-        if (postFx.warmStages) postFx.warmStages(() => unculled(() => postFx.render(0)));
-        else unculled(() => postFx.render(0));
+        // (and what shows later shown, for its passes: the scene's, the see-through one, the shadow, its own)
+        const restoreParts = showHiddenParts();
+        try {
+          if (postFx.warmStages) postFx.warmStages(() => unculled(() => postFx.render(0)));
+          else unculled(() => postFx.render(0));
+        } finally {
+          restoreParts();
+        }
         await gpuDone();
         // WebGL desktop Medium/High at 100 %: the same frame once more below the canvas (EASU), so the automatic
         // quality's first resolution step finds its targets and programs built (renderSizes: no upscale on Low or touch)
