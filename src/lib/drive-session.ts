@@ -4116,7 +4116,10 @@ export class DriveSession {
         step = "frame";
         await compilesDone();
         if (stop()) return;
-        unculled(() => postFx.render(0));
+        // WebGPU Ultra: the stages switched off for now (the lamps' beams, the sun's rays, a replay's focus, the rain's
+        // splashes) draw once too, so switching one on later builds nothing
+        if (postFx.warmStages) postFx.warmStages(() => unculled(() => postFx.render(0)));
+        else unculled(() => postFx.render(0));
         await gpuDone();
         // WebGL desktop Medium/High at 100 %: the same frame once more below the canvas (EASU), so the automatic
         // quality's first resolution step finds its targets and programs built (renderSizes: no upscale on Low or touch)

@@ -72,6 +72,7 @@ import { hash, valueNoise } from "./world-noise";
 import { setGhostRim } from "./ghost-rim";
 import { setOcclusionDither } from "./occlusion-dither";
 import { createAtmosphere } from "./atmosphere";
+import { StageSwitch, gateUpdates } from "./stage-switch";
 import { LIGHTNING } from "../lightning-schedule";
 
 /*
@@ -172,6 +173,8 @@ export interface WebGPUPostFx extends PostFx {
   setVolumeLights(lights: PostVolumeLights): void;
   /** A lightning flash on the open sky (Ultra's `lightning`) */
   setLightningFlash(level: number, toward: THREE.Vector3 | null): void;
+  /** The loading warm-up's frame, drawn by `draw`: every stage built draws once (its pipelines made behind the loading screen) */
+  warmStages(draw: () => void): void;
   /** Whether Ultra's volumetric scattering draws now (the rain's headlight cones step aside for it) */
   readonly volumetricActive: boolean;
   /** How many lights the scattering traces now */
@@ -208,7 +211,22 @@ interface Chain {
   dof: DepthOfFieldNode | null;
   /** The ambient occlusion (three's GTAO at half resolution), while this chain draws it */
   ao: GTAONode | null;
+  /** Ultra's switchable stages in this chain's graph (StageKey), and the key of its structure when it was built */
+  has: Set<StageKey>;
+  key: string;
 }
+
+/**
+ * Ultra's extras that are stages of the post chain. Built with their rungs (the loading warm-up's frame makes their
+ * pipelines: warmStages) and, once in the main chain, kept there: switched off while they have nothing to draw or
+ * their rung is taken (stage-switch.ts: no pass runs then, and the image goes round them). Taking a rung, the first
+ * lamps at dusk, a low sun, the first rain or storm then build nothing; a rung's step used to rebuild the chain
+ * (0.7-0.9 s held), and taking the wet reflections changed the scene pass's outputs, every scene material's pipeline
+ * with them (seconds). The chain is still rebuilt when it gains a stage, for a replay's depth of field (after the
+ * resolve: see `dof` in wantedStages), and for what changes the scene pass (the quality, the TRAA, the occlusion, three
+ * screens, the first wet road).
+ */
+type StageKey = "oit" | "ssr" | "hits" | "air" | "vol" | "rays" | "flash" | "dof" | "blur" | "fringe" | "lens" | "exposure";
 
 /** Ultra's extras the post chain draws (adaptive-quality.ts RenderPlan `traa`, `exposure`, `lens`) */
 export interface UltraPost {
@@ -450,8 +468,8 @@ export function createWebGPUPostFx(
   const fogTime = uniform(0);
   /** The sun's share of the light on a surface it reaches (the contact shadows take it away) */
   const sunShare = uniform(0);
-  // Ultra's light in the air (atmosphere.ts): each part's stage is built the first time it has something to draw
-  // (a lit lamp or beam, a low sun in view, a storm's rain) and kept, so the chain is rebuilt once at most for each
+  // Ultra's light in the air (atmosphere.ts): built with its rungs, each part switched on while it has something to
+  // draw (a lit lamp or beam, a low sun in view, a storm's flash)
   const atmo = createAtmosphere({ sunDir, sunColor, fogDensity, fogHeightM, fogGroundY }, { reversedDepth: renderer.reversedDepthBuffer === true });
   let lamplit = false;
   let lowSun = false;
@@ -543,7 +561,53 @@ export function createWebGPUPostFx(
   const volOn = (chain: Chain) => Boolean(ultra.volumetric) && lamplit && oneMain(chain);
   const raysOn = (chain: Chain) => Boolean(ultra.sunrays) && lowSun && oneMain(chain);
   const flashOn = (chain: Chain) => Boolean(ultra.lightning) && stormy && oneMain(chain);
-  const atmoOn = (chain: Chain) => volOn(chain) || raysOn(chain) || flashOn(chain);
+  /** The stages the main chain keeps once built: an extra switched off stays in its graph, drawing nothing */
+  const kept = new Set<StageKey>();
+  /** The loading warm-up's frame (warmStages): every stage built draws once, so its pipelines are made then */
+  let priming = false;
+  // The switched parts of the mist stage, the lens and the exposure (1 drawing, 0 off; set each frame, syncGates)
+  const contactGate = uniform(0);
+  const fogGate = uniform(0);
+  const lensGate = uniform(0);
+  const meterGate = uniform(0);
+  /** Ultra's stages a chain builds for what it draws now or may draw without another rung (StageKey) */
+  const wantedStages = (chain: Chain): Set<StageKey> => {
+    const out = new Set<StageKey>();
+    if (!oneMain(chain)) return out;
+    if (ultra.oit) out.add("oit");
+    if (ssrOn(chain)) out.add("ssr");
+    if (ultra.splashes) out.add("hits");
+    if (ultra.contact || ultra.fog) out.add("air");
+    // The lamps' beams and the sun's rays: built with their rungs (the loading warm-up makes their pipelines), drawn
+    // once a lit lamp or beam is in view (the player's headlights can come on at any time) or the sun is low in view
+    if (ultra.volumetric) out.add("vol");
+    if (ultra.sunrays) out.add("rays");
+    if (ultra.lightning) out.add("flash");
+    // Replays only, and not kept (the image after the resolve is read as a pass's texture, not through a switch)
+    if (dofOn(chain)) out.add("dof");
+    if (blurOn(chain)) out.add("blur");
+    if (ultra.aberration) out.add("fringe");
+    if (ultra.lens && quality.bloom) out.add("lens");
+    if (ultra.exposure) out.add("exposure");
+    return out;
+  };
+  /** The stages a build puts in a chain: the wanted ones, and on the main chain the ones it keeps */
+  const stagesFor = (chain: Chain): Set<StageKey> => {
+    const out = wantedStages(chain);
+    if (!chain.main || !oneMain(chain)) return out;
+    for (const k of kept) {
+      // the motion blur reads the TRAA's velocity, the lens the bloom; the replay's focus is built for replays only
+      if ((k === "blur" && !traaOn(chain)) || (k === "lens" && !quality.bloom) || k === "dof") continue;
+      out.add(k);
+    }
+    return out;
+  };
+  /** What a chain's graph is made of, beyond what every build reads (the quality, the stages before and after) */
+  const structureOf = (chain: Chain) => `${traaOn(chain) ? "traa" : ""}${stockTraa && upscaleOn(chain) ? "+up" : ""}:${[...stagesFor(chain)].sort().join(",")}`;
+  /** Rebuilds a chain only when its structure changed (a stage switched off or on again changes none) */
+  const refresh = (chain: Chain, why: string) => {
+    if (structureOf(chain) !== chain.key) build(chain, why);
+  };
 
   /**
    * CONTACT and FOG on the HDR image (after the sky's clouds and haze), from the scene's depth: the contact shadows
@@ -562,7 +626,7 @@ export function createWebGPUPostFx(
       const sky = isBackgroundDepth(pd).toVar();
       const vp = getViewPosition(uv(), pd, projInv).toVar();
       if (parts.contact) {
-        If(sky.not().and(sunShare.greaterThan(0.01)).and(vp.z.negate().lessThan(CONTACT.farM)), () => {
+        If(contactGate.greaterThan(0.5).and(sky.not()).and(sunShare.greaterThan(0.01)).and(vp.z.negate().lessThan(CONTACT.farM)), () => {
           const sv = normalize(view.mul(vec4(sunDir, 0)).xyz).toVar();
           // a different start along the ray each pixel and frame (the TRAA averages it)
           const jitter = hash(uv().mul(1733.1).add(fogTime.mul(61.7).fract())).toVar();
@@ -587,7 +651,7 @@ export function createWebGPUPostFx(
         });
       }
       if (parts.fog) {
-        If(fogDensity.greaterThan(1e-6), () => {
+        If(fogGate.greaterThan(0.5).and(fogDensity.greaterThan(1e-6)), () => {
           const cp = camWorld.mul(vec4(0, 0, 0, 1)).xyz.toVar();
           const toPx = camWorld.mul(vec4(vp, 0)).xyz.toVar();
           const rd = normalize(toPx).toVar();
@@ -851,13 +915,29 @@ export function createWebGPUPostFx(
   const build = (chain: Chain, why: string) => {
     if (logBuilds) console.info(`[gpu] post chain built: ${why}${chain.main ? "" : " (side screen)"}`);
     disposeParts(chain);
+    const has = stagesFor(chain);
+    chain.has = has;
+    chain.key = structureOf(chain);
+    if (chain.main && oneMain(chain)) for (const k of has) kept.add(k);
+    /** A stage's switch: whether it draws now (always in the loading warm-up's frame) */
+    const drawsNow = (now: (c: Chain) => boolean) => () => priming || now(chain);
+    /** A stage's image, read through its switch: off, whoever reads it reads `input` and the stage runs no pass */
+    const switched = (stage: Tex, input: Tex, now: (c: Chain) => boolean): Tex => new StageSwitch(stage, input, drawsNow(now)) as unknown as Tex;
     const useTraa = traaOn(chain);
-    const useSsr = ssrOn(chain);
-    const useHits = hitsOn(chain);
+    const useSsr = has.has("ssr");
+    const useHits = has.has("hits");
     // TRAA replaces MSAA: the jittered frames are the samples
     // Ultra's OIT draws the scene's see-through surfaces in a second pass sharing this one's depth
-    const scenePass = (oitOn(chain) ? oitPass : pass)(scene, chain.camera, { samples: useTraa ? 0 : quality.samples }) as THREE.PassNode;
+    const useOit = has.has("oit");
+    const scenePass = (useOit ? oitPass : pass)(scene, chain.camera, { samples: useTraa ? 0 : quality.samples }) as THREE.PassNode;
     pinSize(scenePass, chain);
+    if (useOit) {
+      // OIT switched off: one plain scene pass, every see-through surface blended in it as on High, no second pass
+      const own = scenePass.updateBefore.bind(scenePass);
+      const plain = THREE.PassNode.prototype.updateBefore;
+      const oitNow = drawsNow(oitOn);
+      scenePass.updateBefore = (frame: THREE.NodeFrame) => (oitNow() ? own(frame) : plain.call(scenePass, frame));
+    }
     // Ultra's upscaling: the scene and every pass before the resolve at the scene's share of the canvas, each at its
     // own share of that (`base`)
     chain.innerScale = upscaleOn(chain) ? upscaleNow : 1;
@@ -890,7 +970,7 @@ export function createWebGPUPostFx(
     if (renderer.reversedDepthBuffer && depthTexture) depthTexture.type = THREE.FloatType;
     chain.scenePass = scenePass;
     let sceneColor: Tex = scenePass.getTextureNode("output");
-    if (oitOn(chain)) {
+    if (useOit) {
       // The OIT pass's value is its composite (the see-through surfaces summed over the rest); its "output" texture holds
       // the rest alone. The chain samples a texture (round a pixel too), so the composite is drawn into one
       // (from its accumulation targets: drawing the pass node itself would run the scene's draw inside the copy's own)
@@ -903,7 +983,7 @@ export function createWebGPUPostFx(
       if (staged.setSize) pinSize(staged as { setSize(w: number, h: number): void }, chain);
       innerRtt(staged);
       chain.staged.push(staged);
-      sceneColor = staged;
+      sceneColor = switched(staged, sceneColor, oitOn);
     }
     const sceneDepth = scenePass.getTextureNode("depth");
     let hdr: Tex = sceneColor;
@@ -978,7 +1058,7 @@ export function createWebGPUPostFx(
       if (staged.setSize) pinSize(staged as { setSize(w: number, h: number): void }, chain);
       innerRtt(staged);
       chain.staged.push(staged);
-      hdr = staged;
+      hdr = switched(staged, hdr, ssrOn);
     }
     if (aoState.on) {
       // Ambient occlusion on the scene's light, before the splashes, the haze and the clouds: three's GTAO at half
@@ -1018,28 +1098,35 @@ export function createWebGPUPostFx(
       hdr = staged;
     }
     if (useHits) {
-      // On the ground, before the haze that greys them out with distance
+      // On the ground, before the haze that greys them out with distance; drawn while it rains
       const staged = convertToTexture(rainHits(hdr, sceneDepth, chain.camera)) as unknown as Tex & { dispose?: () => void; setSize?: (w: number, h: number) => void };
       if (staged.setSize) pinSize(staged as { setSize(w: number, h: number): void }, chain);
       innerRtt(staged);
       chain.staged.push(staged);
-      hdr = staged;
+      hdr = switched(staged, hdr, (c) => hitsOn(c) && rainAmount.value > 0.02);
     }
-    const useFog = fogOn(chain);
-    const useContact = contactOn(chain);
-    const air: HdrStage | null =
-      useFog || useContact ? (c, d, cam) => airStage(c, d, cam, { contact: useContact, fog: useFog }) : null;
-    // Ultra's light in the air after the mist (the sun's rays shadow its glow), before the TRAA resolve
-    const parts = { volumetric: volOn(chain), sunrays: raysOn(chain), flash: flashOn(chain), mist: useFog };
-    const lit: HdrStage | null = atmoOn(chain)
-      ? (c, d, cam) =>
-          atmo.stage(c, d, cam, parts, chain.staged, (n) => {
-            pinSize(n as { setSize(w: number, h: number): void }, chain);
-            innerRtt(n);
-          })
-      : null;
+    // The contact shadows and the mist: one stage, each part switched in its shader, the stage drawn while either draws
+    const air: HdrStage | null = has.has("air") ? (c, d, cam) => airStage(c, d, cam, { contact: true, fog: true }) : null;
+    const airNow = (c: Chain) => contactOn(c) || (fogOn(c) && fogDensity.value > 1e-6);
+    // Ultra's light in the air after the mist (the sun's rays shadow its glow), before the TRAA resolve: the lamps'
+    // scattering and the sun's rays are each their own pass, built when the session may need them; the flash is in
+    // the stage's last pass. Each switched by what it has to draw now (atmosphere.ts)
+    const parts = { volumetric: has.has("vol"), sunrays: has.has("rays"), flash: has.has("flash"), mist: has.has("air") };
+    const lit: HdrStage | null =
+      parts.volumetric || parts.sunrays || parts.flash
+        ? (c, d, cam) =>
+            atmo.stage(c, d, cam, parts, chain.staged, (n) => {
+              pinSize(n as { setSize(w: number, h: number): void }, chain);
+              innerRtt(n);
+            })
+        : null;
     // The physical sky's clouds and haze on every screen (each side screen marches its own)
-    for (const stage of [skyStage, air, lit, hdrStage]) {
+    for (const [stage, now] of [
+      [skyStage, null],
+      [air, airNow],
+      [lit, () => atmo.draws],
+      [hdrStage, null],
+    ] as Array<[HdrStage | null, ((c: Chain) => boolean) | null]>) {
       if (!stage) continue;
       const staged = convertToTexture(stage(hdr, sceneDepth, chain.camera, chain.main)) as unknown as Tex & {
         dispose?: () => void;
@@ -1048,7 +1135,7 @@ export function createWebGPUPostFx(
       if (staged.setSize) pinSize(staged as { setSize(w: number, h: number): void }, chain);
       innerRtt(staged);
       chain.staged.push(staged);
-      hdr = staged;
+      hdr = now ? switched(staged, hdr, now) : staged;
     }
     if (useTraa) {
       // On the HDR image before bloom, the clouds and haze included (their edges against the cars resolve with it);
@@ -1059,14 +1146,14 @@ export function createWebGPUPostFx(
       if (make === racingTaau) console.info(`[gpu] TAAU resolve from ${Math.round(chain.innerScale * 100)}% of the canvas`);
       hdr = (resolve as unknown as { getTextureNode(): Tex }).getTextureNode();
     }
-    if (dofOn(chain)) {
+    if (has.has("dof")) {
       const focus = dof(hdr, scenePass.getViewZNode(), focusM, focusRangeM, float(DOF.bokeh)) as unknown as DepthOfFieldNode;
       chain.dof = focus;
       // A texture of the node itself, so the graph runs its passes (its own texture node is a plain texture)
       hdr = passTexture(focus as never, (focus as unknown as { _compositeRT: THREE.RenderTarget })._compositeRT.texture) as unknown as Tex;
     }
-    const useBlur = blurOn(chain);
-    const useFringe = fringeOn(chain);
+    const useBlur = has.has("blur");
+    const useFringe = has.has("fringe");
     // The camera's look on the resolved image; bloom and the sharpening read the image before it
     const seen: N = useBlur || useFringe ? cameraLook(hdr, useBlur ? scenePass.getTextureNode("velocity") : null, useFringe) : (hdr as unknown as N);
     let color: N = seen;
@@ -1077,7 +1164,7 @@ export function createWebGPUPostFx(
       pinSize(b, chain);
       chain.bloom = b;
       color = vec4(seen.rgb.add(b.rgb), 1.0);
-      if (ultra.lens && chain.main && views === null) {
+      if (has.has("lens")) {
         // Ghosts of the lights through the middle, softened; dirt on the lens lit by the bloom; a sideways streak
         const ghosts = lensflare(b, {
           threshold: float(LENS.threshold),
@@ -1090,21 +1177,23 @@ export function createWebGPUPostFx(
         const streak = gaussianBlur(b, vec2(2.5, 0), 24, { resolutionScale: 0.25 }) as unknown as GaussianBlurNode;
         for (const n of [ghosts, soft, streak]) pinSize(n as unknown as { setSize(w: number, h: number): void }, chain);
         chain.lens.push(ghosts, soft, streak);
+        // Switched off, their passes don't run and what they last drew is left out
+        const lensNow = drawsNow(() => Boolean(ultra.lens) && oneMain(chain));
+        for (const n of [ghosts, soft, streak]) gateUpdates(n as unknown as THREE.Node, lensNow);
         const softRgb = (soft as unknown as N).rgb;
         const dirt = lensDirt(vec4(b.rgb.add(softRgb), 1.0), texture(lensDirtTexture()), float(LENS.dirt)) as unknown as N;
-        color = vec4(
-          color.rgb
-            .add(softRgb.mul(LENS.flare))
-            .add(dirt.rgb)
-            .add((streak as unknown as N).rgb.mul(vec3(0.75, 0.85, 1.0)).mul(LENS.streak)),
-          1.0
-        );
+        const flare = softRgb
+          .mul(LENS.flare)
+          .add(dirt.rgb)
+          .add((streak as unknown as N).rgb.mul(vec3(0.75, 0.85, 1.0)).mul(LENS.streak));
+        color = vec4(color.rgb.add(lensGate.greaterThan(0.5).select(flare, vec3(0))), 1.0);
       }
     }
     let exposure = toneMappingExposure as unknown as N;
-    if (ultra.exposure && chain.main && views === null) {
+    if (has.has("exposure")) {
       chain.meter = makeMeter(scenePass.getTexture("output"));
-      exposure = (toneMappingExposure as unknown as N).mul(meterScale()) as unknown as N;
+      // Switched off, the metering isn't dispatched and the exposure is the hand-tuned one
+      exposure = (toneMappingExposure as unknown as N).mul(mix(float(1), meterScale() as unknown as THREE.Node<"float">, meterGate)) as unknown as N;
     }
     const toned = agxToneMapping(vec4(rcas(hdr, color)).rgb.mul(ultraGain), exposure as never) as unknown as N;
     chain.pipeline.outputColorTransform = false;
@@ -1154,6 +1243,8 @@ export function createWebGPUPostFx(
       ao: null,
       lens: [],
       meter: null,
+      has: new Set(),
+      key: "",
     };
     build(chain, "new chain");
     return chain;
@@ -1173,7 +1264,7 @@ export function createWebGPUPostFx(
     chain.camera = next;
     if (chain.scenePass) chain.scenePass.camera = next;
     // An HDR stage (the sky's too, on every screen) was made for its camera
-    if (hdrStage || skyStage || chain.ssr || chain.dof || chain.ao || (chain.main && (hitsOn(chain) || fogOn(chain) || contactOn(chain) || atmoOn(chain))))
+    if (hdrStage || skyStage || chain.ssr || chain.dof || chain.ao || chain.has.size > 0)
       build(chain, "camera");
   };
 
@@ -1219,6 +1310,18 @@ export function createWebGPUPostFx(
     lastCam = cam;
     lastCamPos.copy(pos);
     lastCamQuat.copy(quat);
+  };
+
+  /**
+   * Each drawn frame: the parts switched inside a stage's shader follow what draws now (the stages' own switches read
+   * it as they draw). The loading warm-up's frame switches every part on
+   */
+  const syncGates = () => {
+    contactGate.value = priming || contactOn(main) ? 1 : 0;
+    fogGate.value = priming || fogOn(main) ? 1 : 0;
+    lensGate.value = !priming && Boolean(ultra.lens) && oneMain(main) ? 1 : 0;
+    meterGate.value = priming || (Boolean(ultra.exposure) && oneMain(main)) ? 1 : 0;
+    atmo.setGates({ volumetric: priming || volOn(main), sunrays: priming || raysOn(main), flash: priming || flashOn(main) }, priming);
   };
 
   const fullViewport = new THREE.Vector4();
@@ -1292,8 +1395,10 @@ export function createWebGPUPostFx(
       ultraSaturation.value = ultra.grade ? ultraLook.saturation : 0;
       setGhostRim(Boolean(ultra.outline));
       if (!ultra.dither) setOcclusionDither(null);
-      // Only the main chain runs them (one screen)
-      build(main, "ultra extras");
+      // Out of Ultra: the stages it kept go with the next build
+      if (!Object.values(ultra).some(Boolean)) kept.clear();
+      // Only the main chain runs them (one screen). A rung taken switches its stage off: no rebuild
+      refresh(main, "ultra extras");
     },
     setCameraFx(view: PostCameraFx): void {
       setOcclusionDither(ultra.dither && view.tv && view.target && views === null ? { eye: view.eye ?? view.target, target: view.target } : null);
@@ -1307,7 +1412,7 @@ export function createWebGPUPostFx(
       const dofWanted = view.replay && !view.onboard;
       if (dofWanted !== replayNow) {
         replayNow = dofWanted;
-        if (ultra.dof) build(main, "replay focus");
+        refresh(main, "replay focus");
       }
     },
     setAtmosphere(next: PostAtmosphere): void {
@@ -1321,20 +1426,28 @@ export function createWebGPUPostFx(
       const sunL = next.sunColor.r * 0.2126 + next.sunColor.g * 0.7152 + next.sunColor.b * 0.0722;
       const skyL = next.skyColor.r * 0.2126 + next.skyColor.g * 0.7152 + next.skyColor.b * 0.0722;
       sunShare.value = sunL > 1e-4 ? sunL / (sunL + skyL * 3) : 0;
-      // The first mist builds the stage once; clear air keeps it, drawing nothing
-      if (misty || fogDensity.value <= 1e-6) return;
-      misty = true;
-      if (ultra.fog) build(main, "first mist");
+      // The mist's stage is built with Ultra's fog, its part switched on while the air has any
+      if (fogDensity.value > 1e-6) misty = true;
     },
     setVolumeLights(lights: PostVolumeLights): void {
       if (!ultra.volumetric || views !== null) return;
       atmo.setLights(lights, main.camera);
       if (lamplit || atmo.lightCount === 0) return;
       lamplit = true;
-      build(main, "first lamps in the air");
+      // (its stage is built with the rung: nothing to rebuild)
+      refresh(main, "first lamps in the air");
     },
     setLightningFlash(level: number, toward: THREE.Vector3 | null): void {
       atmo.setFlash(level, toward);
+    },
+    warmStages(draw: () => void): void {
+      priming = true;
+      try {
+        draw();
+      } finally {
+        priming = false;
+        syncGates();
+      }
     },
     get volumetricActive() {
       return volOn(main);
@@ -1353,13 +1466,9 @@ export function createWebGPUPostFx(
       rainAmount.value = Number.isFinite(intensity) ? Math.min(1, Math.max(0, intensity)) : 0;
       rainLight.value = Number.isFinite(light) ? Math.max(0, light) : 0;
       // A storm's rain builds the lightning's flash on the sky once (before the first flash: no hitch on it)
-      if (!stormy && rainAmount.value >= LIGHTNING.fromRain) {
-        stormy = true;
-        if (ultra.lightning) build(main, "first storm");
-      }
-      if (rained || rainAmount.value <= 0.02) return;
-      rained = true;
-      if (ultra.splashes) build(main, "first rain");
+      // (their stages are built with Ultra's lightning and splashes, switched on by the rain)
+      if (!stormy && rainAmount.value >= LIGHTNING.fromRain) stormy = true;
+      if (!rained && rainAmount.value > 0.02) rained = true;
     },
     get composer() {
       // The loading warm-up draws the scene into this target to build its pipelines (a gentle start only)
@@ -1394,11 +1503,13 @@ export function createWebGPUPostFx(
         atmo.update(main.camera, Boolean(main.traa));
         if (!lowSun && (atmo.raysWanted || atmo.raysPossible)) {
           lowSun = true;
-          if (ultra.sunrays) build(main, "first low sun");
+          // (its stage is built with the rung: nothing to rebuild)
+          refresh(main, "first low sun");
         }
+        syncGates();
         // No blur onboard, under reduced motion, or across a cut; the same smear at any frame rate
-        blurScale.value = main.traa && !onboardNow && !stillNow && !cutNow ? (MOTION_BLUR.shutter * MOTION_BLUR.refDtS) / lastDt : 0;
-        if (main.meter) {
+        blurScale.value = main.traa && blurOn(main) && !onboardNow && !stillNow && !cutNow ? (MOTION_BLUR.shutter * MOTION_BLUR.refDtS) / lastDt : 0;
+        if (main.meter && meterGate.value > 0.5) {
           meterDt.value = Math.min(0.25, Math.max(0, dtSeconds));
           meterFrame.value = (meterFrame.value + 1) % 4096;
           renderer.compute(main.meter);

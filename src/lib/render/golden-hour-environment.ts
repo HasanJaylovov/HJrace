@@ -364,6 +364,8 @@ export interface PostFx {
   setVolumeLights?(lights: PostVolumeLights): void;
   /** WebGPU: a lightning flash on the open sky (Ultra's `lightning`): its level (0: none) and the strike's direction */
   setLightningFlash?(level: number, toward: THREE.Vector3 | null): void;
+  /** WebGPU, the loading warm-up: `draw` (a frame through the chain) with every switched-off stage drawing once */
+  warmStages?(draw: () => void): void;
   /** WebGPU: whether Ultra's volumetric scattering draws now (the rain's headlight cones step aside for it) */
   readonly volumetricActive?: boolean;
   /** WebGPU: something on screen mirrors the world (a wet road, the circuit's water), for Ultra's wet reflections */
