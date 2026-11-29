@@ -9,6 +9,7 @@ import { type BuiltTrackData, createTrackSampleBuffer, type TrackProjectionResul
 import type { SimulatorCar } from "@/lib/sim/simulator-car";
 import type { Lc26CameraAnchor } from "@/lib/lc26-car-model";
 import { type AerialPose, MenuAerial } from "./menu-aerial";
+import { CAMERA_FEEL_MICRO_GAIN, cameraBuffet, type CameraBuffetOutput, type CameraFeelFrame } from "./camera-feel";
 
 const TWO_PI = Math.PI * 2;
 const RAD2DEG = 180 / Math.PI;
@@ -608,6 +609,8 @@ export interface CameraRigFrame {
   freeInput?: FreeCameraInput;
   /** Minimum world Y height for the free camera (optional ground clearance) */
   freeMinY?: number;
+  /** The player's camera effects at speed for this view (camera-feel.ts); absent or zero: the view as it always was */
+  feel?: CameraFeelFrame;
 }
 
 export interface CameraRigMenu {
@@ -665,6 +668,8 @@ const smootherstep = (x: number) => {
  */
 export class CameraRig {
   private readonly cockpitShake = new CockpitMicroShake();
+  /** The extra shake the Camera shake slider adds (camera-feel.ts) */
+  private readonly buffet: CameraBuffetOutput = { pitchRad: 0, rollRad: 0, heaveM: 0 };
   private readonly shakeQuat = new THREE.Quaternion();
   private readonly shakeEuler = new THREE.Euler();
   private readonly anchorPitch = new THREE.Quaternion();
@@ -772,6 +777,15 @@ export class CameraRig {
     const highSpeedBuffet = speedNorm > 0.72 ? Math.sin(nowMs * 0.07) * 0.007 * (speedNorm - 0.72) : 0;
     const target = this.target;
 
+    // The player's camera effects at speed (camera-feel.ts): never in a headset; zero leaves every view as it was
+    const feel = f.inVr ? null : (f.feel ?? null);
+    const fovAdd = feel ? feel.fovAddDeg : 0;
+    const extraShake = feel ? feel.shake : 0;
+    const buffet =
+      extraShake > 0
+        ? cameraBuffet(nowMs, physics.telemetry.speedKmh, physics.telemetry.onKerbLeft || physics.telemetry.onKerbRight, extraShake, this.buffet)
+        : null;
+
     const anchor = f.anchor;
     if (anchor) {
       // Onboard camera anchors from the car model: bolted to the sprung chassis at the
@@ -784,15 +798,23 @@ export class CameraRig {
       // that tilts or shakes without the head moving makes them sick (sims lock the VR view to the car)
       if (!f.inVr) camera.quaternion.multiply(this.anchorPitch.setFromAxisAngle(CAM_X_AXIS, anchor.pitchRad));
       const headLocked = (view.driverHead && f.headMovement === "static") || f.inVr;
-      if (!headLocked) {
+      if (buffet) {
+        // Camera shake turned up: more of the suspension's own shake (none of it with the head locked), and the buffet
+        const micro = (headLocked ? 0 : 1) + extraShake * CAMERA_FEEL_MICRO_GAIN;
+        this.shakeEuler.set(shake.pitchRad * micro + buffet.pitchRad, 0, shake.rollRad * micro + buffet.rollRad);
+        camera.quaternion.multiply(this.shakeQuat.setFromEuler(this.shakeEuler));
+        camera.position.addScaledVector(carUp, shake.heaveM * micro + buffet.heaveM);
+      } else if (!headLocked) {
         // Micro-shake: pitch about the lens' X axis, roll about its view axis, heave along the car's up
         this.shakeEuler.set(shake.pitchRad, 0, shake.rollRad);
         camera.quaternion.multiply(this.shakeQuat.setFromEuler(this.shakeEuler));
         camera.position.addScaledVector(carUp, shake.heaveM);
       }
       camera.up.copy(carUp);
-      // The player's FOV shifts the driver's-eye cameras together, keeping the model's framing between them
-      const targetOnboardFov = view.playerFov ? clampFov(anchor.fovDeg + f.onboardFovShift) : anchor.fovDeg;
+      // The player's FOV shifts the driver's-eye cameras together, keeping the model's framing between them; Speed FOV
+      // widens it on top (camera-feel.ts)
+      const ownOnboardFov = view.playerFov ? clampFov(anchor.fovDeg + f.onboardFovShift) : anchor.fovDeg;
+      const targetOnboardFov = fovAdd > 0 ? ownOnboardFov + fovAdd : ownOnboardFov;
       if (camera.fov !== targetOnboardFov) {
         camera.fov = targetOnboardFov;
         camera.updateProjectionMatrix();
@@ -951,6 +973,20 @@ export class CameraRig {
       camera.lookAt(tv.lookAt);
       camera.fov = tv.fovDeg;
       camera.updateProjectionMatrix();
+    }
+
+    // The views placed from the car's pose: Speed FOV and Camera shake on top of what each did above (the anchored
+    // views took theirs in their own branch)
+    if (!anchor && (fovAdd > 0 || buffet) && mode !== "free") {
+      if (buffet) {
+        this.shakeEuler.set(buffet.pitchRad, 0, buffet.rollRad);
+        camera.quaternion.multiply(this.shakeQuat.setFromEuler(this.shakeEuler));
+        camera.position.addScaledVector(carUp, buffet.heaveM);
+      }
+      if (fovAdd > 0) {
+        camera.fov += fovAdd;
+        camera.updateProjectionMatrix();
+      }
     }
 
     if (f.menu) {
