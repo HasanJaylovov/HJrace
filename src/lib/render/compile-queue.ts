@@ -87,12 +87,14 @@ export function precompile(
   scene: THREE.Object3D,
   camera: THREE.Camera,
   target: THREE.RenderTarget | null,
-  hooks?: { prepare?: () => void; restore?: () => void },
+  hooks?: { prepare?: () => void; restore?: () => void; skip?: () => boolean },
   label?: string,
   /** The scene `scene` is drawn in, when `scene` is part of it (one car): its lights and environment key the pipelines */
   lightsFrom?: THREE.Scene
 ): Promise<void> {
   return queueCompile(renderer, async () => {
+    // Gone stale while it waited its turn (the car it was for has left): nothing to build, nothing to hold
+    if (hooks?.skip?.()) return;
     const culled: THREE.Object3D[] = [];
     const prevTarget = renderer.getRenderTarget();
     let compiled: Promise<unknown>;
