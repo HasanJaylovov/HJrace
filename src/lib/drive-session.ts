@@ -2459,12 +2459,19 @@ export class DriveSession {
     const governor = new QualityGovernor(ladderLength(settings.graphics), startLevel);
     /** `?profile`: a ladder level set from the page (window.__lcQualityLevel), for testing the rungs; null: the governor's */
     let forcedQualityLevel: number | null = null;
+    /** `?profile`: plan fields forced from the page (window.__lcPlanPatch), to switch one feature at a time for A/B timing */
+    let planPatch: Partial<RenderPlan> = {};
     if (new URLSearchParams(window.location.search).has("profile")) {
       (window as unknown as { __lcQualityLevel?: (level: number | null) => string | null }).__lcQualityLevel = (level) => {
         forcedQualityLevel = level;
         this.applyGraphics();
         const g = settings.graphics;
         return level ? loweredSummary(g.quality, g.renderScale, level, planOpts(g)) : null;
+      };
+      (window as unknown as { __lcPlanPatch?: (patch: Partial<RenderPlan>) => RenderPlan | null }).__lcPlanPatch = (patch) => {
+        planPatch = { ...patch };
+        this.applyGraphics();
+        return planNow;
       };
     }
     // Carried in from the last session: this one ending without a step leaves the next one rung better again
@@ -2499,7 +2506,7 @@ export class DriveSession {
       const g = settings.graphics;
       const opts = planOpts(g);
       const level = forcedQualityLevel ?? (g.autoQuality ? governor.level : 0);
-      const plan = level > 0 ? planAt(g.quality, g.renderScale, level, opts) : presetPlan(g.quality, g.renderScale, opts);
+      const plan = { ...(level > 0 ? planAt(g.quality, g.renderScale, level, opts) : presetPlan(g.quality, g.renderScale, opts)), ...planPatch };
       applyGraphicsQuality(renderer, postFx, env, plan);
       planNow = plan;
       // Ultra's shaped headlight: decided by the session's first plan

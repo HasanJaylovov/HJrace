@@ -429,7 +429,7 @@ export function applyGraphicsQuality(renderer: THREE.WebGLRenderer, postFx: Post
   // (each post chain sets POINT_SCALE to the share it really draws at: point-scale.ts)
   postFx.setRenderScale?.(sizes.internalScale);
   // Toggling the light's shadow recompiles the lit materials on their own (shadow count is part of the program key)
-  env.sunLight.castShadow = quality !== "low";
+  env.sunLight.castShadow = quality !== "low" && plan.shadows !== "off";
   // Half the texels per side: three resizes the shadow map in place, with no shader change
   const shadowSize = plan.shadows === "half" ? SHADOW_MAP_SIZE / 2 : SHADOW_MAP_SIZE;
   env.sunLight.shadow.mapSize.set(shadowSize, shadowSize);
