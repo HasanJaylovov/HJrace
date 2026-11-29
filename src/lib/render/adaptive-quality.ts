@@ -53,6 +53,11 @@
  * takes the extras away first (ULTRA_EXTRAS, ahead of every other rung whatever the GPU timer says), then goes on
  * down exactly as High's does. Ultra's TRAA (in place of MSAA) is no extra: it costs about what MSAA does, and the
  * anti-aliasing rung takes it away with MSAA.
+ *
+ * Ultra's upscaling (WebGPU, PlanOptions.upscale): the scene draws at a share of the canvas (UPSCALE_SCALE) and the
+ * TRAA resolve upscales it (three's TAAU). Ahead of the extras, the ladder steps the upscaling down first: Native to
+ * Quality, then to Balanced (UPSCALE_RUNGS). While the resolve upscales, the anti-aliasing rung keeps it (dropping it
+ * would draw every canvas pixel again) and takes bloom alone.
  */
 
 import { lightingOn } from "./lighting-look";
@@ -65,6 +70,24 @@ export type RenderQuality = Exclude<GraphicsQuality, "ultra">;
 /** The preset the render code draws for a player's choice: High for Ultra, the choice otherwise */
 export function renderQuality(quality: GraphicsQuality): RenderQuality {
   return quality === "ultra" ? "high" : quality;
+}
+
+/**
+ * Ultra's upscaling (WebGPU): the share of the canvas the scene, its occlusion, reflections, clouds and air draw at
+ * (per axis) before the temporal resolve upscales it to the canvas; the bloom, lens, grade and HUD stay at the canvas's.
+ * Native is TRAA at full size. Quality, Balanced and Performance are the usual 1.3x, 1.5x and 2x upscales
+ */
+export type UpscaleMode = "native" | "quality" | "balanced" | "performance";
+export const UPSCALE_MODES: readonly UpscaleMode[] = ["native", "quality", "balanced", "performance"];
+export const UPSCALE_SCALE: Record<UpscaleMode, number> = { native: 1, quality: 0.77, balanced: 0.67, performance: 0.5 };
+/** The upscaling Ultra starts on (measured 29 Nov 2026: see the report in the upscaling commit) */
+export const UPSCALE_DEFAULT: UpscaleMode = "quality";
+
+/** `?upscale=<mode>` overrides the player's (for A/B measuring) */
+function upscaleOverride(): UpscaleMode | null {
+  if (typeof window === "undefined") return null;
+  const v = new URLSearchParams(window.location.search).get("upscale");
+  return (UPSCALE_MODES as readonly string[]).includes(v ?? "") ? (v as UpscaleMode) : null;
 }
 
 /** How the renderer is set up: the preset, and the knobs the step-down turns down on top of it */
@@ -81,6 +104,11 @@ export interface RenderPlan {
    * so it is no extra on the ladder: the anti-aliasing rung takes it away with MSAA
    */
   traa?: boolean;
+  /**
+   * Ultra on WebGPU: the upscaling while the TRAA resolve runs (UpscaleMode). Absent where the renderer can't upscale
+   * (no upscale rungs then)
+   */
+  upscale?: UpscaleMode;
   /**
    * Ultra extras (each its own rung in ULTRA_EXTRAS, and `?ultra-<name>=off` leaves it out; ULTRA_EXTRA_NAMES):
    * `cascades`: four sun shadow cascades reaching 700 m instead of two reaching 250 m
@@ -208,6 +236,11 @@ export interface PlanOptions {
    * touch) when not given
    */
   order?: readonly RungId[];
+  /**
+   * The player's Ultra upscaling, where the renderer can upscale (WebGPU's TAAU). Not given: no upscaling, and no
+   * upscale rungs on the ladder
+   */
+  upscale?: UpscaleMode;
 }
 
 /** The base plan of a preset at the player's render scale */
@@ -215,6 +248,7 @@ export function presetPlan(quality: GraphicsQuality, renderScale: number, opts?:
   if (quality === "ultra") {
     const plan: RenderPlan = { ...presetPlan("high", renderScale, opts), ultra: true, traa: ultraExtraOn("traa") };
     for (const id of ULTRA_EXTRAS) plan[ULTRA_EXTRA_FIELD[id]] = ultraExtraOn(ULTRA_EXTRA_NAMES[id]);
+    if (opts?.upscale) plan.upscale = upscaleOverride() ?? opts.upscale;
     return plan;
   }
   const touch = opts?.touch ?? false;
@@ -241,6 +275,54 @@ function ultraExtraOn(name: string): boolean {
 /** The preset's cap on the device pixel ratio, before the render scale multiplies it: 1x on Low, 1.5x otherwise and on Sharp Low */
 export function pixelRatioCap(plan: Pick<RenderPlan, "quality" | "sharpLow">): number {
   return plan.quality === "low" && !plan.sharpLow ? 1 : 1.5;
+}
+
+/**
+ * Who upscales a scene drawn below the canvas: the TRAA resolve (WebGPU Ultra's TAAU), an edge-adaptive spatial filter
+ * (WebGL's FSR 1 EASU, golden-hour-environment.ts UpscalePass), or nobody (null: the canvas itself is drawn smaller and
+ * the browser stretches it)
+ */
+export type Upscaler = "temporal" | "spatial" | null;
+
+/** Where a plan draws: the canvas's pixel ratio, the share of it (per axis) the scene draws at, and their product */
+export interface RenderSizes {
+  canvasRatio: number;
+  internalScale: number;
+  effectiveRatio: number;
+}
+
+/**
+ * Where a plan draws on a screen of `nativeDpr`, the canvas held to `maxRatio`. The pixels drawn per CSS pixel are the
+ * preset's cap times the render scale, as they always were (at least 0.35); an upscaler draws them into a canvas at the
+ * cap (times a render scale over 100 %), and the upscale fills the rest. Ultra's upscaling multiplies on top
+ */
+export function renderSizes(plan: RenderPlan, nativeDpr: number, maxRatio: number, upscaler: Upscaler, opts?: { touch?: boolean }): RenderSizes {
+  const cap = Math.min(Math.max(1, nativeDpr), pixelRatioCap(plan));
+  const effective = Math.min(Math.max(0.35, cap * plan.renderScale), maxRatio);
+  const canvas = Math.min(Math.max(0.35, cap * Math.max(1, plan.renderScale)), maxRatio);
+  const share = (s: number) => (s >= 0.99 ? 1 : Math.max(0.25, s));
+  if (upscaler === "temporal" && plan.traa && plan.upscale) {
+    const internalScale = share(Math.min(1, (effective * UPSCALE_SCALE[plan.upscale]) / canvas));
+    return { canvasRatio: canvas, internalScale, effectiveRatio: canvas * internalScale };
+  }
+  if (upscaler === "spatial" && spatialUpscaleFor(plan, opts?.touch ?? false)) {
+    const internalScale = share(Math.min(1, effective / canvas));
+    return { canvasRatio: canvas, internalScale, effectiveRatio: canvas * internalScale };
+  }
+  return { canvasRatio: effective, internalScale: 1, effectiveRatio: effective };
+}
+
+/**
+ * Whether WebGL upscales a plan below 100 % with EASU (else the browser's stretch): Medium and High off touch screens.
+ * Its pass costs about 0.33 ms at 1080p, 0.5 ms at 1440p and 1.7 ms at 4K on an M4 Max (the stretch: next to nothing),
+ * 0.4-2 ms on a phone's GPU by the same pixels: on Low and on phones, where the resolution steps are there to give the
+ * GPU its time back, it would eat most of what they save (measured 29 Nov 2026). `?easu=off` / `?easu=on` override it
+ * (for A/B measuring)
+ */
+export function spatialUpscaleFor(plan: Pick<RenderPlan, "quality">, touch: boolean): boolean {
+  const forced = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("easu") : null;
+  if (forced === "off" || forced === "on") return forced === "on";
+  return !touch && plan.quality !== "low";
 }
 
 /**
@@ -305,7 +387,10 @@ export type UltraExtraId =
   | "sunrays"
   | "lightning"
   | "probes";
-export type RungId = "res85" | "res70" | "reflections" | "msaa" | "shadows" | "sharp" | UltraExtraId;
+export type RungId = "res85" | "res70" | "reflections" | "msaa" | "shadows" | "sharp" | UpscaleRungId | UltraExtraId;
+/** Ultra's upscaling steps: to Quality, then to Balanced (a choice already at or past one skips it) */
+export type UpscaleRungId = "upQuality" | "upBalanced";
+export const UPSCALE_RUNGS: readonly UpscaleRungId[] = ["upQuality", "upBalanced"];
 
 /** Each Ultra extra's plan field */
 const ULTRA_EXTRA_FIELD: Record<UltraExtraId, UltraExtraId> = {
@@ -442,6 +527,15 @@ const scaled = (ctx: LadderContext, f: number) => Math.max(ctx.chosenScale * f, 
 
 const resolutionLabel = (_before: RenderPlan, after: RenderPlan) => `resolution ${Math.round(after.renderScale * 100)}%`;
 
+/** Whether the TRAA resolve upscales in this plan: the scene drawn below the canvas (UpscaleMode under Native) */
+export const upscaling = (p: RenderPlan) => Boolean(p.traa && p.upscale && UPSCALE_SCALE[p.upscale] < 1);
+
+const upscaleRung = (id: UpscaleRungId, to: UpscaleMode): Rung => ({
+  id,
+  label: `upscaling ${to[0].toUpperCase()}${to.slice(1)}`,
+  apply: (p) => (p.traa && p.upscale && UPSCALE_SCALE[p.upscale] > UPSCALE_SCALE[to] ? { ...p, upscale: to } : p),
+});
+
 const RUNG_BY_ID: Record<RungId, Rung> = {
   res85: {
     id: "res85",
@@ -459,12 +553,14 @@ const RUNG_BY_ID: Record<RungId, Rung> = {
   msaa: {
     id: "msaa",
     label: "anti-aliasing off",
-    labelFor: (p) => (p.msaa ? "anti-aliasing off" : "bloom off"),
-    // Ultra's TRAA goes with MSAA (it stands in for it)
-    apply: (p) => (p.msaa || p.bloom || p.traa ? { ...p, msaa: false, bloom: false, traa: false } : p),
+    labelFor: (p, after) => (p.msaa && !after.traa ? "anti-aliasing off" : "bloom off"),
+    // Ultra's TRAA goes with MSAA (it stands in for it), unless it upscales: without it every canvas pixel is drawn
+    apply: (p) => (p.msaa || p.bloom || p.traa ? { ...p, msaa: false, bloom: false, traa: upscaling(p) } : p),
   },
   // The ambient occlusion and the soft shadow edge go with the shadow map's resolution
   shadows: { id: "shadows", label: "lighter shadows", apply: (p) => (p.shadows === "full" ? { ...p, shadows: "half", ao: false, softShadows: false } : p) },
+  upQuality: upscaleRung("upQuality", "quality"),
+  upBalanced: upscaleRung("upBalanced", "balanced"),
   cascades: extraRung("cascades"),
   fog: extraRung("fog"),
   dof: extraRung("dof"),
@@ -561,7 +657,7 @@ export const ULTRA_EXTRAS: readonly UltraExtraId[] = [
 
 const defaultOrder = (opts?: PlanOptions, quality?: GraphicsQuality): readonly RungId[] => {
   const base = opts?.touch ? TOUCH_ORDER : DESKTOP_ORDER;
-  return quality === "ultra" && ULTRA_EXTRAS.length > 0 ? [...ULTRA_EXTRAS, ...base] : base;
+  return quality === "ultra" ? [...UPSCALE_RUNGS, ...ULTRA_EXTRAS, ...base] : base;
 };
 
 /** What made the slow seconds slow, from the GPU timer: the GPU, the CPU, or not clear (null: no timer either) */
@@ -594,7 +690,7 @@ export function frameBound(gpuMs: number | null, budgetMs: number, frameMs?: num
 
 /** The rungs that help each side first (in the default order among themselves: 85 % before 70 %) */
 const HELPS: Record<"gpu" | "cpu", readonly RungId[]> = {
-  gpu: ["res85", "res70", "msaa"],
+  gpu: ["upQuality", "upBalanced", "res85", "res70", "msaa"],
   cpu: ["reflections", "shadows"],
 };
 
@@ -614,8 +710,10 @@ export function orderForBound(
   const done = ladderFor(quality, renderScale, opts)
     .slice(0, Math.max(0, taken))
     .map((r) => r.id);
-  // Ultra's extras not yet taken stay ahead of everything: Ultra steps down to High's look before High's own rungs
-  const extras = quality === "ultra" ? current.filter((id) => (ULTRA_EXTRAS as readonly RungId[]).includes(id) && !done.includes(id)) : [];
+  // Ultra's upscaling steps and extras not yet taken stay ahead of everything: Ultra steps down to High's look before
+  // High's own rungs
+  const lead: readonly RungId[] = [...UPSCALE_RUNGS, ...ULTRA_EXTRAS];
+  const extras = quality === "ultra" ? current.filter((id) => lead.includes(id) && !done.includes(id)) : [];
   const rest = current.filter((id) => !done.includes(id) && !extras.includes(id));
   const helps = rest.filter((id) => HELPS[bound].includes(id));
   return [...done, ...extras, ...helps, ...rest.filter((id) => !helps.includes(id))];
@@ -625,6 +723,7 @@ const samePlan = (a: RenderPlan, b: RenderPlan) =>
   a.quality === b.quality &&
   Boolean(a.ultra) === Boolean(b.ultra) &&
   Boolean(a.traa) === Boolean(b.traa) &&
+  a.upscale === b.upscale &&
   ULTRA_EXTRAS.every((id) => Boolean(a[ULTRA_EXTRA_FIELD[id]]) === Boolean(b[ULTRA_EXTRA_FIELD[id]])) &&
   Math.abs(a.renderScale - b.renderScale) < 1e-6 &&
   a.reflections === b.reflections &&
@@ -672,8 +771,9 @@ export function loweredSummary(quality: GraphicsQuality, renderScale: number, le
   const labels: string[] = [];
   ladder.forEach((r, i) => {
     const next = r.apply(plan, ctx);
-    // The second scale rung replaces the first in the summary
-    if (!(r.id === "res85" && ladder[i + 1]?.id === "res70")) labels.push(r.labelFor?.(plan, next) ?? r.label);
+    // The second scale (or upscaling) rung replaces the first in the summary
+    const replaced = (r.id === "res85" && ladder[i + 1]?.id === "res70") || (r.id === "upQuality" && ladder[i + 1]?.id === "upBalanced");
+    if (!replaced) labels.push(r.labelFor?.(plan, next) ?? r.label);
     plan = next;
   });
   return labels.join(", ");
@@ -861,7 +961,7 @@ let lastSession: { key: string; level: number; atMs: number; order?: readonly Ru
 
 // The Lowest resolution is part of it: a level from another floor's ladder would name another rung
 const choiceKey = (quality: GraphicsQuality, renderScale: number, opts?: PlanOptions) =>
-  `${quality}@${renderScale.toFixed(2)}${opts?.touch ? ":t" : ""}${opts?.sharpLow ? ":s" : ""}>${minScaleOf(opts).toFixed(2)}`;
+  `${quality}@${renderScale.toFixed(2)}${opts?.touch ? ":t" : ""}${opts?.sharpLow ? ":s" : ""}${opts?.upscale ? `:u${opts.upscale}` : ""}>${minScaleOf(opts).toFixed(2)}`;
 
 /** Where a new session starts: one rung better than the last ended, when that was recent and on the same graphics */
 export function carriedLevel(quality: GraphicsQuality, renderScale: number, nowMs: number, opts?: PlanOptions): number {

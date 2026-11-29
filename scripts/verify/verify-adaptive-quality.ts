@@ -34,6 +34,7 @@ import {
   type GraphicsQuality,
   type PlanOptions,
   ULTRA_EXTRAS,
+  UPSCALE_RUNGS,
 } from "../../src/lib/render/adaptive-quality";
 
 let failed = 0;
@@ -510,7 +511,8 @@ check("Budget: the system's 30 Hz (iOS Low Power Mode) when it holds every page 
   );
   check(
     "Ultra's GPU-bound order takes the extras first, then High's",
-    orderForBound("ultra", 1, 0, "gpu").join(",") === [...ULTRA_EXTRAS, ...orderForBound("high", 1, 0, "gpu")].join(",")
+    // (Ultra's upscaling steps lead it; with no upscaling, as here, they change nothing and the ladder skips them)
+    orderForBound("ultra", 1, 0, "gpu").join(",") === [...UPSCALE_RUNGS, ...ULTRA_EXTRAS, ...orderForBound("high", 1, 0, "gpu")].join(",")
   );
   check("A level carried on High is not carried onto Ultra", (rememberLevel("high", 1, 3, 50_000), carriedLevel("ultra", 1, 51_000) === 0));
   rememberLevel("high", 1, 0, 52_000);
