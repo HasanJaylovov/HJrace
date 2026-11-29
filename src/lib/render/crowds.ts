@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { BuiltTrackData } from "@/lib/track-data";
-import { createGroundHit, type GroundQuery } from "@/lib/sim/f12026-car/TrackColliderQuery";
+import type { GroundQuery } from "@/lib/sim/f12026-car/TrackColliderQuery";
+import { POST_RE, forEachWorldTriangle, materialNames, placedMarshalStations, postsFromMeshes } from "./marshal-stations";
 import { DETAIL_LAYER } from "./layers";
 import { applyNodePatch } from "./node-patches";
 
@@ -65,8 +66,6 @@ const SEAT_EXCLUDE_RE =
   /canopy|roof|dach|frame|scaffold|banner|metal|conc|rail|marsh|food|trailer|windmill|alpha|fence|barr|light|sign|number|post|flare/i;
 /** The circuit's own marshals (people, not the posts) */
 const MARSHAL_PEOPLE_RE = /marshal(l)?s?$|marshal\d|dmarshal|^marsh_(or|p)\d|^workers?$/i;
-/** Marshal posts, huts and boxes */
-const POST_RE = /marshal.?(post|hut|box|orange)|marshbox|^marshh$|^marsh stand$|marshalhutt|v\d+b_marshal/i;
 /** Flat placeholder crowds that the figures replace (hidden while they are drawn) */
 const PROXY_CROWD = new Set(["Stand_Crowd"]);
 /** Below these many triangles a circuit's own crowd or marshal meshes are a stray prop, not a crowd */
@@ -320,50 +319,10 @@ function rng(seed: number): () => number {
   };
 }
 
-function materialNames(mesh: THREE.Mesh): string[] {
-  const m = mesh.material;
-  return (Array.isArray(m) ? m : [m]).map((x) => x?.name ?? "");
-}
-
 function triangleCount(mesh: THREE.Mesh): number {
   const g = mesh.geometry;
   const n = g.index ? g.index.count : (g.getAttribute("position")?.count ?? 0);
   return Math.floor(n / 3) * ((mesh as THREE.InstancedMesh).isInstancedMesh ? (mesh as THREE.InstancedMesh).count : 1);
-}
-
-/** Calls `cb` for every world-space triangle of `mesh` (instanced meshes once per instance) */
-function forEachWorldTriangle(
-  mesh: THREE.Mesh,
-  cb: (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, flip: boolean) => void
-): void {
-  const g = mesh.geometry;
-  const p = g.getAttribute("position") as THREE.BufferAttribute | THREE.InterleavedBufferAttribute | undefined;
-  if (!p) return;
-  const index = g.index;
-  const tris = Math.floor((index ? index.count : p.count) / 3);
-  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
-  const mats: THREE.Matrix4[] = [];
-  const inst = mesh as THREE.InstancedMesh;
-  if (inst.isInstancedMesh) {
-    const m = new THREE.Matrix4();
-    for (let i = 0; i < inst.count; i++) {
-      inst.getMatrixAt(i, m);
-      mats.push(new THREE.Matrix4().multiplyMatrices(mesh.matrixWorld, m));
-    }
-  } else mats.push(mesh.matrixWorld);
-  for (const mw of mats) {
-    const flip = mw.determinant() < 0;
-    for (let t = 0; t < tris; t++) {
-      const i0 = index ? index.getX(t * 3) : t * 3;
-      const i1 = index ? index.getX(t * 3 + 1) : t * 3 + 1;
-      const i2 = index ? index.getX(t * 3 + 2) : t * 3 + 2;
-      // fromBufferAttribute reads quantised (normalised int16) positions as their floats
-      a.fromBufferAttribute(p, i0).applyMatrix4(mw);
-      b.fromBufferAttribute(p, i1).applyMatrix4(mw);
-      c.fromBufferAttribute(p, i2).applyMatrix4(mw);
-      cb(a, b, c, flip);
-    }
-  }
 }
 
 export interface CrowdSurvey {
@@ -592,55 +551,14 @@ function placeCrowd(
       marshals++;
     };
     if (postMeshes.length > 0) {
-      // Cluster the posts' triangles on a 6 m grid
-      const cell = 6;
-      const grid = new Map<string, { x: number; z: number; minY: number; n: number }>();
-      for (const mesh of postMeshes) forEachWorldTriangle(mesh, (a, b, c) => {
-        const x = (a.x + b.x + c.x) / 3, z = (a.z + b.z + c.z) / 3;
-        const key = `${Math.floor(x / cell)},${Math.floor(z / cell)}`;
-        const g = grid.get(key);
-        const minY = Math.min(a.y, b.y, c.y);
-        if (g) { g.x += x; g.z += z; g.n++; g.minY = Math.min(g.minY, minY); } else grid.set(key, { x, z, minY, n: 1 });
-      });
-      const seen = new Set<string>();
-      for (const key of grid.keys()) {
-        if (seen.has(key)) continue;
-        // Flood the neighbouring cells into one post
-        const stack = [key];
-        seen.add(key);
-        let sx = 0, sz = 0, sn = 0, minY = Infinity;
-        while (stack.length) {
-          const k = stack.pop()!;
-          const g = grid.get(k)!;
-          sx += g.x; sz += g.z; sn += g.n; minY = Math.min(minY, g.minY);
-          const [ix, iz] = k.split(",").map(Number);
-          for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
-            const nk = `${ix + dx},${iz + dz}`;
-            if (!seen.has(nk) && grid.has(nk)) { seen.add(nk); stack.push(nk); }
-          }
-        }
-        const cx = sx / sn, cz = sz / sn;
-        const pr = projectYaw(cx, cz);
-        if (pr.lateral > 120) continue;
+      // The posts' triangles clustered into posts (marshal-stations.ts), two marshals beside each on the track's side
+      for (const post of postsFromMeshes(postMeshes, track)) {
         posts++;
-        // Beside the post, on the track's side of it
-        const fx = Math.sin(pr.yaw), fz = Math.cos(pr.yaw);
-        for (const side of [-1, 1]) pushMarshal(cx + fx * 2 + fz * side * 1.1, minY, cz + fz * 2 - fx * side * 1.1, pr.yaw + side * 0.25);
+        const fx = Math.sin(post.yaw), fz = Math.cos(post.yaw);
+        for (const side of [-1, 1]) pushMarshal(post.x + fx * 2 + fz * side * 1.1, post.y, post.z + fz * 2 - fx * side * 1.1, post.yaw + side * 0.25);
       }
     } else if (ground) {
-      const hit = createGroundHit();
-      const step = Math.max(250, track.totalLengthM / 24);
-      let side = 1;
-      for (let s = step * 0.5; s < track.totalLengthM; s += step, side = -side) {
-        const sp = track.getSampleAtDistance(s);
-        const wall = side > 0 ? sp.wallRightM : sp.wallLeftM;
-        const runoff = side > 0 ? sp.runoffRightM : sp.runoffLeftM;
-        const out = sp.width / 2 + (wall ?? runoff ?? 6) + 2.5;
-        const x = sp.position.x + sp.binormal.x * out * side;
-        const z = sp.position.z + sp.binormal.z * out * side;
-        if (!ground.query(x, z, sp.position.y + 6, hit) || hit.source === "flat" || hit.surface === "road") continue;
-        pushMarshal(x, hit.height, z, Math.atan2(sp.position.x - x, sp.position.z - z));
-      }
+      for (const st of placedMarshalStations(track, ground)) pushMarshal(st.x, st.y, st.z, st.yaw);
     }
   }
 

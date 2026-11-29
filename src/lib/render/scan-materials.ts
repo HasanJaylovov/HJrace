@@ -30,7 +30,7 @@ const GROUND = /asph|apsh|road|tarmac|grass|gras|terrain|ground|curb|kerb|cord|g
  * Fences, nets and wire: sparse cut-outs. The leaf shading lifts alpha with distance to keep dense foliage from
  * thinning out, which would turn a catch fence of thin strands into a solid sheet far away, so they keep the plain test
  */
-const SPARSE_CUTOUT = /fence|chain|chian|wire|grate|cage|catch|mesh|(^|[^a-z])net([^a-z]|$)/i;
+export const SPARSE_CUTOUT = /fence|chain|chian|wire|grate|cage|catch|mesh|(^|[^a-z])net([^a-z]|$)/i;
 
 /** Blended texels (alpha between these) that make a texture "soft" rather than a cut-out */
 const SOFT_LO = 0.15;

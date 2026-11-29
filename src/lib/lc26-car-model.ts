@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { attachWheelBlur } from "@/lib/render/wheel-blur";
 import { createGltfLoader } from "@/lib/render/gltf-loader";
 import { sharpenCarMaps } from "@/lib/render/ported-car-materials";
 import { assetProgress, type AssetTaskId } from "@/lib/loading/asset-progress";
@@ -372,6 +373,10 @@ export function attachLc26Model(
     });
   });
   corners.forEach((c, i) => (c.tyre = tyreHandles[i]));
+  // The rims at speed: a disc of their mean colour over the spokes (wheel-blur.ts)
+  corners.forEach((c, i) => {
+    c.blur = attachWheelBlur(c.spin, WHEELS[i], { isLeft: c.isLeft, tyreRadiusM: tyreHandles[i]?.unloadedRadiusM ?? 0.36, ownMaterials: !options.opponent });
+  });
   const liveTyreHandles = tyreHandles.filter((h): h is TyreDeformationHandle => h !== null);
   const setTireCompound = (compound: TireCompound) => {
     const map = tyreMaps[compound];
@@ -551,7 +556,7 @@ export function attachLc26Model(
   ) => {
     // Front wheels: telemetry.steering = road-wheel angle / max angle, + = right. rotation.y + = left.
     const roadWheel = -t.steering * maxRoadWheelRad;
-    updateCorners(corners, roadWheel, wheelRotationRad, wheels);
+    updateCorners(corners, roadWheel, wheelRotationRad, wheels, t.speedMs);
     arms?.update();
     if (opponentLod) {
       const lod: 0 | 1 = wheels?.lod ?? (wheels?.detail !== undefined && wheels.detail < 2 ? 1 : 0);

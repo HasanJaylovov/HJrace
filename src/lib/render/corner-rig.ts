@@ -3,6 +3,8 @@ import type { TyreVisualState } from "@/lib/sim/simulator-car";
 import { createGroundHit, type GroundQuery } from "@/lib/sim/f12026-car/TrackColliderQuery";
 import { setLevelProfile, type TyreDeformationHandle, type TyreRoad, type TyreRoadProfile } from "./tyre-deformation";
 import { createTyreContactShadow, placeTyreContactShadow } from "./tyre-contact-shadow";
+import type { TyreLook } from "./tyre-look";
+import { BLUR_FULL_MS, BLUR_ON_MS, SPIN_CAP_RAD, updateWheelBlur, wheelBlurRequested, type WheelBlur } from "./wheel-blur";
 
 /** Wheel nodes of the car GLBs in physics wheel order 0..3 (FR, FL, RR, RL), and their side suffixes */
 export const WHEEL_NODES = ["WHEEL_RF", "WHEEL_LF", "WHEEL_RR", "WHEEL_LR"] as const;
@@ -28,6 +30,8 @@ export interface RigCorner {
   tyre: TyreDeformationHandle | null;
   /** The tyre's contact shadow on the road (`tyre-contact-shadow.ts`), made on its first seating; null: none */
   shadow?: THREE.Object3D | null;
+  /** The rim's blur at speed (wheel-blur.ts); absent: the rim as it is */
+  blur?: WheelBlur | null;
 }
 
 /** What seats a car's drawn wheels on the road: the physics' tyres, the car's ground and the pose it is drawn at */
@@ -50,6 +54,8 @@ export interface WheelSeating {
   detail?: 0 | 1 | 2;
   /** Opponent mesh level of detail: 0 = full detail, 1 = simplified LOD1 geometry + micro-mesh culling (>45 m) */
   lod?: 0 | 1;
+  /** Each corner's wear and heat as it looks (tyre-look.ts), in rig order; absent: the field's estimate */
+  look?: readonly TyreLook[];
 }
 
 /** The ground probe starts this far above the wheel's first estimate, so a road a little above it is still found */
@@ -346,6 +352,50 @@ function seatTyre(
   }
 }
 
+/** A car's drawn spin: the physics' angle last frame, the angle drawn, and when */
+interface SpinState {
+  physRad: number;
+  drawnRad: number;
+  atMs: number;
+}
+const spinStates = new WeakMap<readonly RigCorner[], SpinState>();
+const capSpin = wheelBlurRequested();
+
+/** `a` wrapped into (-π, π] */
+function wrapPi(a: number): number {
+  return a - 2 * Math.PI * Math.round(a / (2 * Math.PI));
+}
+
+/**
+ * The spin to draw this frame (wheel-blur.ts). The physics' angle changes by more than half a turn a frame at speed,
+ * which its change alone can't tell from turning backwards, so the car's speed says how far the wheels went: past
+ * SPIN_CAP_RAD a frame the drawn spin moves forward by the cap, below it by the physics' own change (a wheel
+ * locking or spinning up shows as it is at low speed)
+ */
+function drawnSpin(corners: readonly RigCorner[], wheelRotationRad: number, speedMs: number, radiusM: number): number {
+  const now = performance.now();
+  let st = spinStates.get(corners);
+  if (!st) {
+    st = { physRad: wheelRotationRad, drawnRad: wheelRotationRad, atMs: now };
+    spinStates.set(corners, st);
+    return st.drawnRad;
+  }
+  const dtS = Math.min((now - st.atMs) / 1000, 0.1);
+  // Called again in the same frame (a second view): the same pose
+  if (dtS <= 0) return st.drawnRad;
+  const d = wrapPi(wheelRotationRad - st.physRad);
+  const rolled = (Math.abs(speedMs) / Math.max(radiusM, 0.1)) * dtS;
+  // A wheel the physics did not turn (paused, a replay held, a locked wheel) stays where it is
+  // Past the cap the wheels roll forward (+, as the physics turns them going forward): the angle's own change can alias
+  // backwards there, and a sim stepping apart from the frames (the AI race's worker) can hand over any part of a turn
+  const step =
+    Math.abs(d) < 1e-6 ? 0 : rolled > SPIN_CAP_RAD ? SPIN_CAP_RAD : THREE.MathUtils.clamp(d, -SPIN_CAP_RAD, SPIN_CAP_RAD);
+  st.drawnRad = wrapPi(st.drawnRad + step);
+  st.physRad = wheelRotationRad;
+  st.atMs = now;
+  return st.drawnRad;
+}
+
 /**
  * Per frame, for every car model: steers the fronts (`roadWheelRad`, + = left, with Ackermann), spins every wheel,
  * applies the tyres' visual deformation and puts each wheel on the road under it (corners and `wheels.tyres` in
@@ -354,13 +404,22 @@ function seatTyre(
  * the road under the tyre (plane, kerb profile) goes to its shader (`seatTyre`); one without rests at `restY` (tyre
  * bottom on the car frame's origin plane) over the road. Both follow the road under the corner in the car frame: the
  * wheels are unsprung, so they do not move with the body's heave, pitch and roll on the rigid-body model.
+ * `speedMs`: the car's speed, for the drawn spin's cap and the rims' blur (wheel-blur.ts); absent, the wheels turn as
+ * the physics turns them.
  */
 export function updateCorners(
   corners: readonly RigCorner[],
   roadWheelRad: number,
   wheelRotationRad: number,
-  wheels?: WheelSeating
+  wheels?: WheelSeating,
+  speedMs?: number
 ): void {
+  if (capSpin && speedMs !== undefined && Number.isFinite(speedMs) && Number.isFinite(wheelRotationRad)) {
+    const radius = corners[0]?.tyre?.unloadedRadiusM ?? 0.33;
+    wheelRotationRad = drawnSpin(corners, wheelRotationRad, speedMs, radius);
+    const amount = THREE.MathUtils.smoothstep(Math.abs(speedMs), BLUR_ON_MS, BLUR_FULL_MS);
+    for (const c of corners) if (c.blur) updateWheelBlur(c.blur, amount);
+  }
   if (wheels) _carQInv.copy(wheels.quaternion).invert();
   const detail = wheels?.detail ?? 2;
   for (let i = 0; i < corners.length; i++) {
@@ -378,6 +437,8 @@ export function updateCorners(
       if (c.shadow) c.shadow.visible = false;
       continue;
     }
+    const look = wheels.look?.[i];
+    if (look) c.tyre.setLook(look);
     if (_normal.lengthSq() === 0) contactsNormal(c, wheels.tyres, _normal);
     seatTyre(c, c.tyre, state, wheels, roadY, _normal, detail, wheelRotationRad);
   }
