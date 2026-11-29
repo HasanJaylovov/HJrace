@@ -343,10 +343,14 @@ export function createGpuParticles(opts: GpuParticlesOptions, reversedDepth: boo
 
   // Heat haze: the scene behind, shifted by a moving ripple
   const haze = (): THREE.Material => {
+    // Custom blending with normal blending's factors: a NormalBlending surface goes to Ultra's OIT pass, where the
+    // screen copy below reads the accumulation target, not the scene (a dark plume over the car's rear under TAAU)
     const m = nodeMaterial(new THREE.MeshBasicNodeMaterial(), "GPU_HEAT_HAZE", {
       transparent: true,
       depthWrite: false,
-      blending: THREE.NormalBlending,
+      blending: THREE.CustomBlending,
+      blendSrc: THREE.SrcAlphaFactor,
+      blendDst: THREE.OneMinusSrcAlphaFactor,
     });
     const vAmount = varyingProperty("float", "vGpHaze") as N;
     const vSeed = varyingProperty("float", "vGpHazeSeed") as N;
