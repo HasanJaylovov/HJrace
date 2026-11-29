@@ -33,6 +33,7 @@ import { isWebGPURenderer } from "./webgpu-renderer";
 import { GRADE_LUT_DELTA_SCALE, GRADE_LUT_SIZE, GRADE_LUT_ZERO, idleGradeLut } from "./grade-lut";
 import { ScreenAoPass } from "./screen-ao";
 import { PCF_SHADOW_RADIUS, SOFT_SHADOW_RADIUS, installSoftSunShadows } from "./soft-sun-shadow";
+import { installSpecularAa } from "./specular-aa";
 import { SKY_FILL, aoDebug, lightingOn } from "./lighting-look";
 import type { AerialPerspectiveEffect } from "@takram/three-atmosphere";
 import type { CloudsEffect } from "@takram/three-clouds";
@@ -506,6 +507,8 @@ export function configureRenderer(renderer: THREE.WebGLRenderer): void {
   // PCFSoftShadowMap was removed in three r186; PCF + shadow.radius replaces it.
   renderer.shadowMap.type = THREE.PCFShadowMap;
   installSoftSunShadows();
+  // Roughness widened by how fast the shading normal turns across a pixel: no sparkle on bumped, rippled surfaces
+  installSpecularAa();
   renderer.outputColorSpace = THREE.SRGBColorSpace;
 }
 

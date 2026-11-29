@@ -337,8 +337,9 @@ registerNodePatch("asphalt-sheen", (material, ...args) => {
         diffuseColor.assign(vec4(mix(diffuseColor.rgb, vec3(0.5, 0.52, 0.54), c.mul(0.45)), diffuseColor.a));
       });
       state.set(self, { rubber, wetRaw, wet, film, puddle, mirror, rough, skid, aggGrad, ripple } as unknown as AsphaltState);
-      // Ultra's wet reflections: where the road mirrors, and how much (none dry, none on skid marks)
-      self.mrtNode = wetMrtFor(builder, mirror.mul(float(1.0).sub(skid.mul(1.0 - look.skidSpecular))), rough);
+      // Ultra's wet reflections: where the road mirrors, and how much (none dry, none on skid marks), at the roughness
+      // the lights use (after the specular anti-aliasing, specular-aa.ts: rippled water traces no sharp reflection)
+      self.mrtNode = wetMrtFor(builder, mirror.mul(float(1.0).sub(skid.mul(1.0 - look.skidSpecular))), roughness as unknown as F);
     },
   });
 
