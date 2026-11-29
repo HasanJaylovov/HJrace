@@ -14,9 +14,8 @@ import type { FxUniforms } from "./effects-gpu";
  * - `soft`: lit, soft-edged puffs fading against the scene (smoke, spray, dust, steam), see-through (OIT on Ultra)
  * - `glow`: additive, hot, stretched along their motion (sparks, exhaust flames)
  * - `solid`: small lit chunks writing depth (gravel, dirt clods)
- * - `haze`: the scene behind them shimmers (heat haze behind an exhaust)
  */
-export type GpuParticleGroup = "soft" | "glow" | "solid" | "haze";
+export type GpuParticleGroup = "soft" | "glow" | "solid";
 
 /** One spawn; the sink copies it (reuse one object) */
 export interface GpuParticleSpawn {

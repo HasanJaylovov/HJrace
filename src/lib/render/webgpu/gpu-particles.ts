@@ -18,8 +18,7 @@ import { beamsSum, localLamps, nodeMaterial, ref } from "./effects";
  *            pulls, and one that bounces comes off the road at its spawn's height, losing speed until it lies still
  *
  * and the draws read the same buffers: soft puffs (lit by the sun round a sphere's normal, the lamps and the beams,
- * fading against the scene's depth), glowing streaks stretched along their motion, solid chunks, and heat haze
- * (the scene behind, shifted). A group draws only the slots its ring has reached, and nothing once all are long dead.
+ * fading against the scene's depth), glowing streaks stretched along their motion, and solid chunks. A group draws only the slots its ring has reached, and nothing once all are long dead.
  */
 
 type N = any;
@@ -56,7 +55,6 @@ const {
   sqrt,
   storage,
   texture,
-  time,
   uint,
   uniform,
   uniformArray,
@@ -66,12 +64,11 @@ const {
   vec3,
   vec4,
   viewportDepthTexture,
-  viewportSharedTexture,
 } = TSL as N;
 
 /** Slots per group: about 120k particles in all */
-const GROUP_CAP: Record<GpuParticleGroup, number> = { soft: 98304, glow: 16384, solid: 8192, haze: 1024 };
-const GROUPS: readonly GpuParticleGroup[] = ["soft", "glow", "solid", "haze"];
+const GROUP_CAP: Record<GpuParticleGroup, number> = { soft: 98304, glow: 16384, solid: 8192 };
+const GROUPS: readonly GpuParticleGroup[] = ["soft", "glow", "solid"];
 /** Spawns a frame (each up to MAX_K particles) */
 const MAX_RECORDS = 4096;
 const MAX_K = 8;
@@ -341,46 +338,12 @@ export function createGpuParticles(opts: GpuParticlesOptions, reversedDepth: boo
     return m;
   };
 
-  // Heat haze: the scene behind, shifted by a moving ripple
-  const haze = (): THREE.Material => {
-    const m = nodeMaterial(new THREE.MeshBasicNodeMaterial(), "GPU_HEAT_HAZE", {
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.NormalBlending,
-    });
-    const vAmount = varyingProperty("float", "vGpHaze") as N;
-    const vSeed = varyingProperty("float", "vGpHazeSeed") as N;
-    m.positionNode = Fn(() => {
-      const a = read("haze");
-      const off = quadCorner(float(0), a.size);
-      const dist = viewDepth(a.p.xyz);
-      // Fainter far away (a pixel's shift should not outgrow the plume) and never across the lens
-      vAmount.assign(a.s.z.mul(smoothstep(0.0, 0.15, a.t)).mul(float(1).sub(smoothstep(0.5, 1.0, a.t))).mul(smoothstep(0.6, 2.0, dist)).div(max(dist.mul(0.08), 1.0)));
-      vSeed.assign(a.rr.x);
-      return a.p.xyz.add(camRight().mul(off.x)).add(camUp().mul(off.y));
-    })();
-    const q = uv().sub(0.5).toVar();
-    const r = length(q).mul(2.0);
-    const mask = pow(max(float(1).sub(r.mul(r)), 0.0), 2.0).mul(vAmount);
-    // Fine, fast ripples (a few across the plume): the broad ones it had shifted the scene behind as one smooth
-    // block, a few pixels, and the shimmer never read even in motion
-    const flow = vec2(vSeed, time.mul(2.6));
-    const ripple = vec2(noise.sample(q.mul(3.2).add(flow)).r, noise.sample(q.mul(3.2).sub(flow.yx)).r).sub(0.5);
-    m.colorNode = viewportSharedTexture(screenUV.add(ripple.mul(0.01).mul(mask))).rgb;
-    // Faded in with the shift: the whole quad at full strength overwrote the pass's other outputs too (the TRAA's
-    // velocity, the wet reflections' mirror share), a lighter rectangle behind the car on a wet road; a hard cut where
-    // the shift began left a round rim round the plume at speed instead
-    m.opacityNode = smoothstep(0.0, 0.25, mask);
-    m.fog = false;
-    return m;
-  };
-
   const quad = new THREE.PlaneGeometry(1, 1);
   const group = new THREE.Group();
   group.name = "gpu-particles";
   const meshes = {} as Record<GpuParticleGroup, THREE.Mesh<THREE.InstancedBufferGeometry, THREE.Material>>;
-  const builders: Record<GpuParticleGroup, () => THREE.Material> = { soft, glow, solid, haze };
-  const ORDER: Record<GpuParticleGroup, number> = { solid: 0, haze: 3, soft: 2, glow: 4 };
+  const builders: Record<GpuParticleGroup, () => THREE.Material> = { soft, glow, solid };
+  const ORDER: Record<GpuParticleGroup, number> = { solid: 0, soft: 2, glow: 4 };
   for (const g of GROUPS) {
     const geometry = new THREE.InstancedBufferGeometry();
     geometry.index = quad.index;
@@ -441,10 +404,10 @@ export function createGpuParticles(opts: GpuParticlesOptions, reversedDepth: boo
 
   let records = 0;
   let seed = 0;
-  const cursor = { soft: 0, glow: 0, solid: 0, haze: 0 } as Record<GpuParticleGroup, number>;
-  const reached = { soft: 0, glow: 0, solid: 0, haze: 0 } as Record<GpuParticleGroup, number>;
+  const cursor = { soft: 0, glow: 0, solid: 0 } as Record<GpuParticleGroup, number>;
+  const reached = { soft: 0, glow: 0, solid: 0 } as Record<GpuParticleGroup, number>;
   /** When the group's last particle is surely dead (s, on the update clock) */
-  const quietAt = { soft: 0, glow: 0, solid: 0, haze: 0 } as Record<GpuParticleGroup, number>;
+  const quietAt = { soft: 0, glow: 0, solid: 0 } as Record<GpuParticleGroup, number>;
   let clock = 0;
   let anyLive = false;
   let clearNext = false;
@@ -539,7 +502,7 @@ export function createGpuParticles(opts: GpuParticlesOptions, reversedDepth: boo
           cursor[g] = 0;
         }
         meshes[g].geometry.instanceCount = Math.max(1, reached[g]);
-        // Nothing alive: no draw (the soft edges' depth copy and the haze's colour copy each break the scene's pass).
+        // Nothing alive: no draw (the soft edges' depth copy breaks the scene's pass).
         // The first seconds keep the dead instance drawn so the session's precompile builds the pipelines
         meshes[g].visible = reached[g] > 0 || clock < WARM_S;
         live ||= on;

@@ -74,6 +74,11 @@ const HAZE_DENSITY_SCALE = 3e-5;
 const HAZE_EXPONENT = 1e-3;
 /** Ignore a pixel's aerial perspective within this distance (m), fading in to 4x it: float32 ECEF positions (#161) */
 const AERIAL_NEAR_M = 10;
+/**
+ * The cloud cover over which the clouds' shadow on the ground fades out (from, gone): drifting shadows under broken
+ * cloud, none once the deck has closed (overcast and rain), as WebGL High shows it
+ */
+const CLOSED_SKY_SHADOW = [0.65, 0.85] as const;
 
 /**
  * The environment bake's sky radiance on WebGPU against WebGL High's, by the sine of the sun's elevation (linear in
@@ -111,26 +116,12 @@ function bakeMatch(sunElevationSin: number): number {
 }
 
 /**
- * Ultra's sky extras (adaptive-quality.ts `shafts`, `cirrus`, `evolving`, `moonlight`), on the port's experiments:
- *   - shafts: grey curtains of rain hanging from the low cloud's cells once it rains (from `shaftsFromRain`), at up to
- *     `shafts` opacity. The cells shape the lowest layer only (a LibreCorsa edit in density/sampleWeather.ts), so the
- *     rain deck above keeps no holes; without the shadow-length march the sun is left out of them (the deck blocks it)
- *   - cirrus: a streaked sheet at 10 km behind the volumetric layers while the session's recipe has high cloud, at up
- *     to `cirrus` opacity, drifting on its own
- *   - evolving: the weather map's cells grow and fade over about `lifeS` (each between half and one and a half of it),
- *     swelling and thinning by `lifeStrength`, swirled by a `windMs` flow on top of the wind's drift; the overcast deck
- *     breaks up with them
+ * Ultra's sky extras (adaptive-quality.ts `moonlight`, `lightning`), on the port's experiments:
  *   - moonlight: a full moon opposite the sun lights the clouds once the sun is 6 degrees down (`moonGain` over the
  *     physical 2.5e-6 of the sun, `moonColor`), and its disc shows in the sky (`moonDisc` over its physical radiance)
  */
 const ULTRA_SKY = {
-  shaftsFromRain: 0.25,
-  shafts: 0.75,
-  cirrus: 0.8,
-  lifeS: 600,
-  lifeStrength: 0.35,
-  windMs: 4,
-  moonGain: 4000,
+  moonGain: 12000,
   moonColor: [0.8, 0.86, 1] as const,
   moonDisc: 4000,
   /** Lightning (`lightning`): a flash's strength in the clouds at level 1 (`?lightninggain=` tunes it), its colour */
@@ -286,7 +277,7 @@ class WebGPUPhysicalSky implements NodePhysicalSky {
   private stage: HdrStage | null = null;
   private readonly composites = new Set<{ dispose(): void }>();
   /** Ultra's sky extras (setUltraSky) */
-  private ultraSky: UltraSky = { shafts: false, cirrus: false, evolving: false, moonlight: false };
+  private ultraSky: UltraSky = { moonlight: false };
   /** A storm's rain has come this session (Ultra's lightning term stays in the clouds' march from then on) */
   private stormed = false;
   /** Ultra's lightning flash in the clouds now (setLightning; ECEF), or null */
@@ -294,6 +285,11 @@ class WebGPUPhysicalSky implements NodePhysicalSky {
   private readonly lightningGain = (() => {
     const v = Number(new URLSearchParams(window.location.search).get("lightninggain"));
     return Number.isFinite(v) && v > 0 ? v : ULTRA_SKY.lightningGain;
+  })();
+  /** Moonlight in the clouds (ULTRA_SKY `moonGain`; `?moongain=` tunes it) */
+  private readonly moonGain = (() => {
+    const v = Number(new URLSearchParams(window.location.search).get("moongain"));
+    return Number.isFinite(v) && v > 0 ? v : ULTRA_SKY.moonGain;
   })();
   /** The sun's direction in the atmosphere's frame (the moon sits opposite it) */
   private readonly sunECEF = new THREE.Vector3(0, 1, 0);
@@ -316,9 +312,6 @@ class WebGPUPhysicalSky implements NodePhysicalSky {
     Object.assign(ctx, { localWeatherTexture: localWeather, shapeTexture: shape, shapeDetailTexture: shapeDetail, turbulenceTexture: turbulence });
     ctx.worldToECEFMatrix.copy(this.worldToECEF);
     ctx.lightShafts = false;
-    // The rain shafts go without the marched light shafts (their cost): a shaft is lit as the sky round it is, also
-    // under the cell that drops it, which an overcast rain sky hides
-    ctx.acceptedWarnings = new Set(["rainShafts/noLightShafts"]);
     this.pass.compositeFilter = (c) => this.shapeClouds(c);
     this.u.cameraHeight.onRenderUpdate(() => ctx.cameraHeight);
 
@@ -387,19 +380,14 @@ class WebGPUPhysicalSky implements NodePhysicalSky {
   /** Ultra's sky extras on a clouds context (ULTRA_SKY): the experiments on or off, and their settings for now */
   private applyUltraSky(ctx: CloudsContext): void {
     const x = this.ultraSky;
-    const shafts = x.shafts && this.rain >= ULTRA_SKY.shaftsFromRain;
     // Lightning's term in the march from the first rain a storm can flash in, kept from then on (its graph is built
     // once: rain wavering round the threshold never rebuilds it, nor resets the clouds' history)
     if (this.rain >= LIGHTNING.fromRain) this.stormed = true;
     const lightning = Boolean(x.lightning) && this.stormed;
-    ctx.experimental = { convectiveProfile: shafts, rainShafts: shafts, cirrusDeck: x.cirrus, evolvingWeather: x.evolving, moonlight: x.moonlight, lightning };
+    ctx.experimental = { moonlight: x.moonlight, lightning };
     if (!lightning) ctx.lightning = null;
-    ctx.rainShafts.strength = shafts ? ULTRA_SKY.shafts * THREE.MathUtils.smoothstep(this.rain, ULTRA_SKY.shaftsFromRain, 0.7) : 0;
-    const high = this.setup.layers[2];
-    ctx.cirrusDeck.strength = high.height > 0 ? ULTRA_SKY.cirrus * Math.min(1, high.densityScale / 0.003) * (1 - this.rain) : 0;
-    Object.assign(ctx.evolvingWeather, { windSpeed: ULTRA_SKY.windMs, cellLifetime: ULTRA_SKY.lifeS, lifeStrength: ULTRA_SKY.lifeStrength });
     ctx.moonDirection.copy(this.sunECEF).negate();
-    ctx.moonGain = ULTRA_SKY.moonGain;
+    ctx.moonGain = this.moonGain;
     ctx.moonColor.set(...ULTRA_SKY.moonColor);
   }
 
@@ -510,9 +498,6 @@ class WebGPUPhysicalSky implements NodePhysicalSky {
     to.time = from.time;
     to.experimental = from.experimental;
     to.lightning = from.lightning;
-    Object.assign(to.rainShafts, from.rainShafts);
-    Object.assign(to.cirrusDeck, from.cirrusDeck);
-    Object.assign(to.evolvingWeather, from.evolvingWeather);
     to.moonDirection.copy(from.moonDirection);
     to.moonGain = from.moonGain;
     to.moonColor.copy(from.moonColor);
@@ -692,7 +677,9 @@ class WebGPUPhysicalSky implements NodePhysicalSky {
     this.u.aerialScale.value = look.aerialRadianceScale;
     this.u.aerialGrey.value = look.aerialGrey;
     this.u.aerialStrength.value = look.aerialStrength;
-    this.u.cloudShadowStrength.value = look.cloudShadowStrength;
+    // The closed deck's shadow is the same everywhere: on this image it would only darken the whole frame, the shade
+    // under a car most (the tone curve's toe), where WebGL's keeps its light (CLOSED_SKY_SHADOW)
+    this.u.cloudShadowStrength.value = look.cloudShadowStrength * (1 - THREE.MathUtils.smoothstep(this.cloud, CLOSED_SKY_SHADOW[0], CLOSED_SKY_SHADOW[1]));
     for (const side of this.sides.values()) this.syncSide(side);
   }
 

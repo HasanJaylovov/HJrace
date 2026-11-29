@@ -143,8 +143,6 @@ export interface RenderPlan {
    * dust and bouncing gravel, sparks lighting the road, exhaust flames, brake steam, the other cars' smoke and dirt
    */
   particles?: boolean;
-  /** Ultra: heat haze behind the exhaust (with `particles`) */
-  haze?: boolean;
   /**
    * Ultra: order-independent transparency (webgpu/post.ts, three's OITPassNode): smoke, spray and glass layer
    * correctly whatever order they are drawn in
@@ -170,12 +168,6 @@ export interface RenderPlan {
   outline?: boolean;
   /** Ultra: a faint lens fringe (chromatic aberration) and vignette (webgpu/post.ts LENS_FRINGE) */
   aberration?: boolean;
-  /** Ultra: rain shafts hanging from the clouds' cells in rain (webgpu/physical-sky.ts ULTRA_SKY) */
-  shafts?: boolean;
-  /** Ultra: a streaked cirrus sheet above the volumetric clouds when the session has high cloud (webgpu/physical-sky.ts) */
-  cirrus?: boolean;
-  /** Ultra: clouds that grow, fade and swirl over the session (webgpu/physical-sky.ts) */
-  evolving?: boolean;
   /** Ultra: a moon in the night sky, lighting the clouds (webgpu/physical-sky.ts) */
   moonlight?: boolean;
   /** Ultra: Ultra's own warmer, brighter look (webgpu/post.ts ULTRA_GRADE); its rung is the last step to High */
@@ -366,7 +358,6 @@ export type UltraExtraId =
   | "splashes"
   | "glass"
   | "particles"
-  | "haze"
   | "oit"
   | "wakes"
   | "water"
@@ -378,9 +369,6 @@ export type UltraExtraId =
   | "dither"
   | "outline"
   | "aberration"
-  | "shafts"
-  | "cirrus"
-  | "evolving"
   | "moonlight"
   | "grade"
   | "ruts"
@@ -407,7 +395,6 @@ const ULTRA_EXTRA_FIELD: Record<UltraExtraId, UltraExtraId> = {
   splashes: "splashes",
   glass: "glass",
   particles: "particles",
-  haze: "haze",
   oit: "oit",
   wakes: "wakes",
   water: "water",
@@ -419,9 +406,6 @@ const ULTRA_EXTRA_FIELD: Record<UltraExtraId, UltraExtraId> = {
   dither: "dither",
   outline: "outline",
   aberration: "aberration",
-  shafts: "shafts",
-  cirrus: "cirrus",
-  evolving: "evolving",
   moonlight: "moonlight",
   grade: "grade",
   ruts: "ruts",
@@ -444,7 +428,6 @@ export const ULTRA_EXTRA_NAMES: Record<UltraExtraId, string> = {
   splashes: "splashes",
   glass: "glass",
   particles: "particles",
-  haze: "haze",
   oit: "oit",
   wakes: "wakes",
   water: "water",
@@ -456,9 +439,6 @@ export const ULTRA_EXTRA_NAMES: Record<UltraExtraId, string> = {
   dither: "dither",
   outline: "outline",
   aberration: "aberration",
-  shafts: "shafts",
-  cirrus: "cirrus",
-  evolving: "evolving",
   moonlight: "moonlight",
   grade: "grade",
   ruts: "ruts",
@@ -481,7 +461,6 @@ const ULTRA_EXTRA_LABEL: Record<UltraExtraId, string> = {
   splashes: "rain splashes off",
   glass: "rain on the glass simplified",
   particles: "GPU particles off",
-  haze: "heat haze off",
   oit: "transparency layering off",
   wakes: "puddle wakes off",
   water: "moving water off",
@@ -493,9 +472,6 @@ const ULTRA_EXTRA_LABEL: Record<UltraExtraId, string> = {
   dither: "camera see-through off",
   outline: "ghost outline off",
   aberration: "lens fringe off",
-  shafts: "rain shafts off",
-  cirrus: "cirrus sheet off",
-  evolving: "changing clouds off",
   moonlight: "moonlight off",
   grade: "Ultra look off",
   ruts: "gravel ruts off",
@@ -573,9 +549,6 @@ const RUNG_BY_ID: Record<RungId, Rung> = {
   dither: extraRung("dither"),
   outline: extraRung("outline"),
   aberration: extraRung("aberration"),
-  shafts: extraRung("shafts"),
-  cirrus: extraRung("cirrus"),
-  evolving: extraRung("evolving"),
   moonlight: extraRung("moonlight"),
   grade: extraRung("grade"),
   ruts: extraRung("ruts"),
@@ -594,7 +567,6 @@ const RUNG_BY_ID: Record<RungId, Rung> = {
   splashes: extraRung("splashes"),
   glass: extraRung("glass"),
   particles: extraRung("particles"),
-  haze: extraRung("haze"),
   oit: extraRung("oit"),
   wakes: extraRung("wakes"),
   water: extraRung("water"),
@@ -626,7 +598,6 @@ export const ULTRA_EXTRAS: readonly UltraExtraId[] = [
   "oit",
   "fog",
   "volumetric",
-  "shafts",
   "sunrays",
   "lens",
   "dof",
@@ -636,7 +607,6 @@ export const ULTRA_EXTRAS: readonly UltraExtraId[] = [
   "contact",
   "cascades",
   "splashes",
-  "haze",
   "particles",
   "glass",
   "lamps",
@@ -648,8 +618,6 @@ export const ULTRA_EXTRAS: readonly UltraExtraId[] = [
   "dither",
   "outline",
   "aberration",
-  "evolving",
-  "cirrus",
   "moonlight",
   "lightning",
   "ruts",

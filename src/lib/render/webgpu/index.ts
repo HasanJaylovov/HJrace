@@ -52,7 +52,7 @@ import { makeShapedHeadlight } from "./headlight-beam";
 import { createRainGlass } from "./rain-glass";
 import type { RainGlassGpu, RainGlassOptions } from "../rain-glass-gpu";
 import type { HeadlightSpotParams } from "../car-headlights";
-// Ultra's particles: smoke, spray, dust, gravel, sparks, flames, steam and heat haze moved in compute shaders
+// Ultra's particles: smoke, spray, dust, gravel, sparks, flames and steam moved in compute shaders
 import { createGpuParticles } from "./gpu-particles";
 import type { GpuParticlesGpu, GpuParticlesOptions } from "../gpu-particles-gpu";
 // Points drawn as sized sprites (WebGPU has no point size)
