@@ -900,7 +900,8 @@
     "restartMulligan": "{count, plural, other {Memakai satu mulligan: sisa #}}",
     "carAutoSwitched": "Beralih ke {car}: lobi dikunci ke {rule}",
     "carBlockedByLobby": "Mobil dikunci ke {rule} selama berada di lobi ini",
-    "webgpuFallback": "Ultra tidak bisa menjalankan WebGPU di sini, jadi Tinggi dipakai untuk sementara"
+    "webgpuFallback": "Ultra tidak bisa menjalankan WebGPU di sini, jadi Tinggi dipakai untuk sementara",
+    "preparingLights": "Menyiapkan pencahayaan untuk kondisi baru…"
   },
   "telemetryHud": {
     "menu": "Menu",

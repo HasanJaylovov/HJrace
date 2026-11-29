@@ -471,6 +471,11 @@ export interface DriveSnapshot {
   weather: WeatherHudState | null;
   /** Track, car and shaders are loaded (or given up on): the loading screen offers to continue */
   assetsReady: boolean;
+  /**
+   * WebGL: night or rain picked mid-session put lights on that every material is compiled again for, behind a cover
+   * (the scene isn't drawn and the pause holds until they are in)
+   */
+  preparingLights: boolean;
   p2pStatus: P2PConnectionStatus;
   /** The headset session; the render loop itself follows renderer.xr.isPresenting, which this tracks */
   vr: VrState;
@@ -537,6 +542,7 @@ export function idleDriveSnapshot(track: BuiltTrackData): DriveSnapshot {
     virtualMirror: false,
     weather: null,
     assetsReady: false,
+    preparingLights: false,
     p2pStatus: {
       mode: "local",
       roomCode: "",
@@ -993,6 +999,8 @@ export class DriveSession {
     const physicalKeys = new PhysicalKeys();
     this.togglePause = () => {
       if (disposed) return;
+      // Not back on track before the new lights are compiled (nothing is drawn meanwhile)
+      if (this.snapshot.paused && this.snapshot.preparingLights) return;
       const paused = !this.snapshot.paused;
       // The snapshot's telemetry is only republished when its shape changes: the pause menu shows this moment's (its lap
       // header read a lap behind the timing tower after a lap was completed)
@@ -1002,7 +1010,9 @@ export class DriveSession {
         releaseHeldKeys();
       }
     };
-    this.endPause = () => this.publish({ paused: false, pauseNotice: null, seatPanel: false });
+    this.endPause = () => {
+      if (!this.snapshot.preparingLights) this.publish({ paused: false, pauseNotice: null, seatPanel: false });
+    };
     this.openSeatPanel = () => {
       if (disposed || this.snapshot.seatPanel || appPhaseNow !== "driving") return;
       if (cameraOverride !== null) {
@@ -1451,6 +1461,7 @@ export class DriveSession {
       virtualMirror: false,
       weather: null,
       assetsReady: false,
+      preparingLights: false,
       p2pStatus: getMultiplayerManager().status,
       vr: "off",
       muted: false,
@@ -4205,6 +4216,45 @@ export class DriveSession {
       }
     }
     /**
+     * WebGL: night or rain picked mid-session (the pause menu, a day session's conditions) puts on what every circuit
+     * and car material is compiled again for: the headlights' spots and the lamps' lights (the light counts are in
+     * every lit program), the lamps' map and the other cars' beams. Linked by the next drawn frames, that froze the
+     * game for seconds (~50 programs, each linked on the spot: on Windows ANGLE compiles each through D3D; Firefox,
+     * with no parallel compile, froze for 23 s). They are compiled here instead, for every layer the views draw, with
+     * nothing drawn and the pause held meanwhile; the session shows a cover (preparingLights). WebGPU builds its
+     * pipelines asynchronously and has the night's patches on from the start
+     */
+    let relighting: Promise<void> | null = null;
+    const lightingKey = () => `${carHeadlights.spotCount}|${venueNight ? 1 : 0}|${opponentBeams ? 1 : 0}|${floodLights ? 1 : 0}`;
+    const compileForRelight = () => {
+      if (prepared || relighting || disposed || gpuLost || !warmupSettled) return;
+      if (appPhaseNow === "driving" && !this.snapshot.paused) this.togglePause();
+      this.publish({ preparingLights: true });
+      const t0 = performance.now();
+      const all = camera.clone();
+      all.layers.enableAll();
+      scene.updateMatrixWorld();
+      const prevTarget = renderer.getRenderTarget();
+      let compiled: Promise<unknown>;
+      renderer.setRenderTarget(postFx.composer.inputBuffer);
+      try {
+        compiled = renderer.compileAsync(scene, all);
+      } catch (err) {
+        compiled = Promise.reject(err);
+      } finally {
+        renderer.setRenderTarget(prevTarget);
+      }
+      relighting = compiled
+        .then(
+          () => console.info(`[gpu] lights compiled for the new conditions: ${(performance.now() - t0).toFixed(0)} ms`),
+          (err) => console.warn("[gpu] compiling for the new lights failed (the next frames will)", err)
+        )
+        .finally(() => {
+          relighting = null;
+          if (!disposed) this.publish({ preparingLights: false });
+        });
+    };
+    /**
      * Behind the opaque loading screen: upload the textures of everything shown, give the reflection probe its first
      * turn, then draw one full frame through the composer, so the shadow-map and post-processing programs and every
      * vertex buffer are ready before the first visible frame instead of stalling it. Handed to the GPU in pieces, each
@@ -4354,7 +4404,7 @@ export class DriveSession {
       // On WebGPU nothing is drawn while a pipeline precompile runs either (compile-queue.ts): three r187 can't draw
       // during one. The picture holds for it, the rest of the frame goes on
       const draw =
-        !gpuLost && !(prepared && (compileBusy(renderer) || precompileCarModel(nowMs))) && (renderer.xr.isPresenting || pacer.shouldDraw(nowMs));
+        !gpuLost && relighting === null && !(prepared && (compileBusy(renderer) || precompileCarModel(nowMs))) && (renderer.xr.isPresenting || pacer.shouldDraw(nowMs));
       pendingDrawS += dtSeconds;
       const drawDtS = draw ? pendingDrawS : 0;
       const drawIntervalMs = draw ? nowMs - lastDrawMs : 0;
@@ -6251,12 +6301,14 @@ export class DriveSession {
             lastWeatherHudMs = -Infinity;
           }
           cloudConditions = { ...wx.conditions };
+          const lightsBefore = lightingKey();
           syncHeadlightSpots();
           // a session that turns to night (or rain) on a circuit with lamps: they light up from now on
           if (trackRoot) {
             ensureVenueNight(trackRoot);
             ensureOpponentBeams(trackRoot);
           }
+          if (lightingKey() !== lightsBefore) compileForRelight();
           env.setCloudSeed(fixedCloudSeed ?? Math.floor(Math.random() * 2 ** 31));
         }
         env.setConditions(skyConditions);

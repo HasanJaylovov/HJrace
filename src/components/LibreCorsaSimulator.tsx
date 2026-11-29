@@ -306,6 +306,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     muted,
     paused,
     pauseNotice,
+    preparingLights,
     seatPanel,
     boostLatch,
     mousePedalsWaiting,
@@ -3201,6 +3202,13 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
 
       <NowPlayingToast nowPlaying={nowPlaying} />
       <ToastRegion toasts={gpuToasts} />
+
+      {/* Night or rain picked mid-session: the new lights are compiled before the drive goes on (drive-session.ts) */}
+      {preparingLights ? (
+        <div role="status" aria-live="polite" className="fixed inset-0 z-50 flex items-center justify-center bg-lc-void/70 px-4 backdrop-blur-sm">
+          <p className="m-0 text-center text-[15px] font-semibold text-lc-chalk">{tx("preparingLights")}</p>
+        </div>
+      ) : null}
 
       {mpCarNotice ? (
         <div
