@@ -157,7 +157,9 @@ export const LoadingScreen: React.FC<{
   onStart: () => void;
   /** Called once the fade-out has finished */
   onDone: () => void;
-}> = ({ track, carId, ready, cameraKey, freeCameraKey, tvCameraKey, lineKey, onStart, onDone }) => {
+  /** Goes by itself once ready, with no press (a cover over a switch made in the menus) */
+  autoStart?: boolean;
+}> = ({ track, carId, ready, cameraKey, freeCameraKey, tvCameraKey, lineKey, onStart, onDone, autoStart = false }) => {
   const progress = useAssetProgress();
   const units = useUnits();
   const layout = useKeyLayout();
@@ -248,6 +250,10 @@ export const LoadingScreen: React.FC<{
     setLeaving(true);
     doneTimer.current = window.setTimeout(onDone, 520);
   }, [ready, onStart, onDone]);
+
+  useEffect(() => {
+    if (autoStart && ready) start();
+  }, [autoStart, ready, start]);
 
   useEffect(() => {
     if (!ready) return;

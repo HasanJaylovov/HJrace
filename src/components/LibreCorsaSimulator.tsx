@@ -667,6 +667,8 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
         conditions: trackEnvRef.current?.weather.conditions ?? null,
         webgpu: session?.onWebGPU ?? null,
         quality: settingsRef.current.graphics.quality,
+        // The session's loading warm-up is done (a renderer swap rebuilds the session in place)
+        assetsReady: session?.getSnapshot().assetsReady ?? false,
       }),
     };
   }, [session, onSelectTrack, changeCar]);
@@ -1743,6 +1745,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     if (inviteRoom) getMultiplayerManager().joinRoom(inviteRoom);
   }, [session, setPhase, inviteRoom]);
   const handleLoadingDone = useCallback(() => setLoadingVisible(false), []);
+  const handleSwapCoverDone = useCallback(() => setSwapCover(false), []);
 
   // The title opens on the lobby by itself once (back to the lobby, or a ?room= invite): used up when the title is left
   const prevPhaseRef = useRef(phase);
@@ -1854,6 +1857,13 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
   );
   /** A switch to or from Ultra waiting for the player to leave the car or the online room */
   const [rendererSwapPending, setRendererSwapPending] = useState(false);
+  /**
+   * A switch to or from Ultra in the menus: the loading screen covers it until the new session's loading warm-up is
+   * done (its textures uploaded, its pipelines or programs built), then goes by itself. Without it the menus stayed
+   * open over a session still loading, and whatever the player did next (another setting, Drive) waited for the
+   * warm-up's held frames
+   */
+  const [swapCover, setSwapCover] = useState(false);
   /** Ultra can be offered: a desktop browser with a WebGPU adapter (asked once) whose WebGPU hasn't failed lately */
   const [webgpuAdapter, setWebgpuAdapter] = useState(false);
   useEffect(() => {
@@ -1893,6 +1903,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     }
     setRendererSwapPending(false);
     console.info(`[gpu] renderer swap: ${rendererChoice} -> ${want} (graphics ${quality})`);
+    setSwapCover(true);
     setRendererChoice(want);
     // rendererWanted reads the address and the failure memory: the effect follows the choices that move them
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -3123,6 +3134,20 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
           lineKey={settings.keys.racingLine[0]}
           onStart={handleLoadingStart}
           onDone={handleLoadingDone}
+        />
+      ) : swapCover && !gpuNoticeKind ? (
+        // A renderer swap in the menus: the same screen, gone by itself once the new session is ready
+        <LoadingScreen
+          track={track}
+          carId={carId}
+          ready={assetsReady}
+          autoStart
+          cameraKey={settings.keys.camera[0]}
+          freeCameraKey={settings.keys.freeCamera[0]}
+          tvCameraKey={settings.keys.tvCamera[0]}
+          lineKey={settings.keys.racingLine[0]}
+          onStart={handleLoadingStart}
+          onDone={handleSwapCoverDone}
         />
       ) : null}
 
