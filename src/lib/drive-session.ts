@@ -4033,9 +4033,11 @@ export class DriveSession {
       scene.updateMatrixWorld();
       visualFx.syncFxPool(camera);
       // The cars compile here with the grid's patch already on (patchCarsForProbes), and the lamps' light where the
-      // circuit lights them (a car switched to was otherwise patched by the next frame's walk, after this compile)
+      // circuit lights them (a car switched to was otherwise patched by the next frame's walk, after this compile). On
+      // WebGPU every car takes the lamps' patch, lamps or not (a per-draw colour added: nothing by day), so a car's
+      // shaders are the same text on every circuit and Dawn's disk cache has them from the last one
       patchCarsForProbes("warm-up");
-      if (venueNight?.mode === "lamps" || floodLights) {
+      if (nightPatchesAtLoad || venueNight?.mode === "lamps" || floodLights) {
         prepareCarForLamps(carRig.root);
         visualFx.forEachRigRoot(prepareCarForLamps);
       }
