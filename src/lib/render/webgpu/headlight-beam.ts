@@ -1,74 +1,79 @@
 import * as THREE from "three/webgpu";
+import { clamp, exp, float, Fn, max, pow, smoothstep, uniform } from "three/tsl";
 import type { HeadlightSpotParams } from "../car-headlights";
+import {
+  CUTOFF_DEG,
+  CUTOFF_SOFT_OVER,
+  CUTOFF_SOFT_UNDER,
+  CUTOFF_STEP_DEG,
+  CUTOFF_STEP_FROM_DEG,
+  CUTOFF_STEP_SLOPE,
+  FALLOFF_DEG,
+  FALLOFF_POWER,
+  HOT_BAND_DEG,
+  HOT_LEAN_DEG,
+  HOT_SHARE,
+  HOT_WIDTH_DEG,
+  SPREAD_DEG,
+  SPREAD_WIDEN,
+  STRAY,
+  STRAY_H_DEG,
+  STRAY_V_DEG,
+} from "../headlight-profile";
 
 /*
- * Ultra's shaped headlight (the plan's `beams`): the player's low beam as three's IESSpotLight, its light shaped by a
- * photometric profile (made here, a typical low beam's: a sharp cut-off a little above the axis that steps up on the
- * right by 15 degrees, a wide spread with a hot spot just under the cut, the foreground fading), and casting a shadow,
- * so the cars ahead and the cones and barriers throw their own shadows down the road at night. One merged lamp at the
- * nose's middle (the two lamps' light, as Low and Medium have it), so one shadow map draws per frame.
+ * Ultra's shaped headlight (the plan's `beams`): the player's low beam, its light shaped by the low beam's profile
+ * (headlight-profile.ts, the same shape WebGL's spots take: a sharp cut-off a little above the axis that steps up on the
+ * kerb side, the hot spot just under it, the foreground falling away), and casting a shadow, so the cars ahead and the
+ * cones and barriers throw their own shadows down the road at night. One merged lamp at the nose's middle (the two
+ * lamps' light, as Low and Medium have it), so one shadow map draws per frame.
  *
- * The profile is an IES map as three reads one: the angle off the beam's axis (0..180 degrees) across, the turn
- * round the axis (0..360 degrees, from the light's right towards its up) down. The rung switches the shadow off
- * (its intensity to 0, its map no longer drawn) and keeps the light.
+ * The profile is worked out per pixel from the light's projected coordinate (the spot's own frustum, as a projected
+ * map reads it) through the light's colour node: no texture, so the night costs every lit material one sampled
+ * texture less than an IES map did (the circuit's asphalt went past the 16 a stage may have on Ultra at night, and its
+ * pipeline failed: the road drew flat). The rung switches the shadow off (its intensity to 0, its map no longer
+ * drawn) and keeps the light.
  */
 
-const TILT = 512;
-const TWIST = 128;
+type Node = THREE.Node<"float">;
 
-/** A typical low beam's relative intensity at `h` degrees right and `v` degrees up of its axis */
-export function lowBeam(h: number, v: number): number {
-  // the cut-off: 0.6 degrees above the axis, stepping up to 2.1 degrees from 2 degrees right (the kerb side)
-  const cut = 0.6 + Math.min(Math.max(h - 2, 0) * 0.27, 1.5);
-  const t = Math.min(1, Math.max(0, (cut + 1.2 - v) / 1.2));
-  const under = t * t * (3 - 2 * t);
-  // a wide spread with a hot spot just under the cut
-  const spread = 0.62 * Math.exp(-((h / 24) ** 2)) + 0.38 * Math.exp(-((h / 8) ** 2) - (((v + 1.2) / 2.5) ** 2));
-  // the foreground fades (no hot patch on the road at the nose)
-  const near = v < -1.5 ? Math.exp(-(((v + 1.5) / 10) ** 2)) : 1;
-  // a little stray light round the beam, gone well before the side (no edge where the profile ends)
-  const off = Math.hypot(h, v);
-  const s = Math.min(1, Math.max(0, (55 - off) / 35));
-  return Math.max(0.015 * s * s * (3 - 2 * s), spread * near * under);
+/** The low beam's relative brightness at `h` degrees right and `v` degrees above the axis (headlight-profile.ts lowBeam) */
+function lowBeamNode(h: Node, v: Node): Node {
+  const cut = float(CUTOFF_DEG).add(clamp(h.sub(CUTOFF_STEP_FROM_DEG).mul(CUTOFF_STEP_SLOPE), 0, CUTOFF_STEP_DEG));
+  const d = cut.sub(v);
+  const edge = smoothstep(-CUTOFF_SOFT_OVER, CUTOFF_SOFT_UNDER, d);
+  const vert = float(1).div(float(1).add(pow(max(d.sub(HOT_BAND_DEG), 0).div(FALLOFF_DEG), FALLOFF_POWER)));
+  const hotX = h.sub(HOT_LEAN_DEG).div(HOT_WIDTH_DEG);
+  const wideX = h.div(float(SPREAD_DEG).add(max(d, 0).mul(SPREAD_WIDEN)));
+  const stray = float(STRAY)
+    .mul(exp(v.mul(v).div(-(STRAY_V_DEG * STRAY_V_DEG))))
+    .mul(exp(h.mul(h).div(-(STRAY_H_DEG * STRAY_H_DEG))));
+  const shape = exp(hotX.mul(hotX).negate()).mul(HOT_SHARE).add(exp(wideX.mul(wideX).negate()).mul(1 - HOT_SHARE));
+  return edge.mul(vert).mul(shape).add(stray.mul(float(1).sub(edge)));
 }
 
-let shapedMap: THREE.DataTexture | null = null;
-
-function profileTexture(fn: (h: number, v: number) => number): THREE.DataTexture {
-  const data = new Uint8Array(TILT * TWIST * 4);
-  let peak = 0;
-  const values = new Float32Array(TILT * TWIST);
-  for (let j = 0; j < TWIST; j++) {
-    const twist = ((j + 0.5) / TWIST) * Math.PI * 2 - Math.PI;
-    for (let i = 0; i < TILT; i++) {
-      const tilt = ((i + 0.5) / TILT) * 180;
-      const value = tilt > 89 ? 0 : fn(tilt * Math.cos(twist), tilt * Math.sin(twist));
-      values[j * TILT + i] = value;
-      peak = Math.max(peak, value);
-    }
-  }
-  for (let k = 0; k < values.length; k++) {
-    const b = Math.round((values[k] / Math.max(peak, 1e-6)) * 255);
-    data[k * 4] = data[k * 4 + 1] = data[k * 4 + 2] = b;
-    data[k * 4 + 3] = 255;
-  }
-  const tex = new THREE.DataTexture(data, TILT, TWIST, THREE.RGBAFormat, THREE.UnsignedByteType);
-  tex.magFilter = THREE.LinearFilter;
-  tex.minFilter = THREE.LinearFilter;
-  tex.wrapS = THREE.ClampToEdgeWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.needsUpdate = true;
-  return tex;
+/**
+ * Shapes a headlight spot light as a low beam: its light times the profile at each lit point's angles off the beam's
+ * axis, read from the spot's projected coordinate (its frustum spans the cone: tan of the half-angle across). The up
+ * is the world's, as the projection's camera has it
+ */
+export function shapeHeadlightSpot(light: THREE.SpotLight): void {
+  const tanHalf = uniform(Math.tan(light.angle * light.shadow.focus));
+  // A TSL function (callable, and a node for the lights' cache key, as three's spot light node wants it)
+  (light as THREE.SpotLight & { colorNode: unknown }).colorNode = Fn(([coord]: [THREE.Node<"vec3">]) => {
+    const toDeg = tanHalf.mul(57.29578);
+    const h = coord.x.mul(2).sub(1).mul(toDeg) as Node;
+    const v = coord.y.mul(2).sub(1).mul(toDeg) as Node;
+    return lowBeamNode(h, v);
+  });
 }
 
 const SHADOW_SIZE = 1024;
 
-/** The player's merged headlight: an IES spot light with the low beam's profile, casting a shadow */
+/** The player's merged headlight: a spot light shaped as a low beam, casting a shadow */
 export function makeShapedHeadlight(p: HeadlightSpotParams): THREE.SpotLight {
-  const light = new THREE.IESSpotLight(p.color, p.intensity, p.distance, p.angle, p.penumbra, p.decay) as THREE.SpotLight & {
-    iesMap: THREE.Texture | null;
-  };
-  light.iesMap = shapedMap ??= profileTexture(lowBeam);
+  const light = new THREE.SpotLight(p.color, p.intensity, p.distance, p.angle, p.penumbra, p.decay);
+  shapeHeadlightSpot(light);
   light.castShadow = true;
   light.shadow.mapSize.set(SHADOW_SIZE, SHADOW_SIZE);
   light.shadow.camera.near = 0.4;

@@ -359,8 +359,7 @@
         "high": "Efeitos completos",
         "highTouch": "Efeitos completos, exceto MSAA",
         "ultra": "Os efeitos de Alta com WebGPU"
-      },
-      "swapPending": "A troca para ou de Ultra acontece quando você sair do carro"
+      }
     },
     "sharpLow": {
       "label": "Baixa nítida",
@@ -712,7 +711,17 @@
       "experimental": "Experimental",
       "inVr": "Em VR",
       "enterVr": "Entrar em VR",
-      "vrUltra": "A RV funciona em Alta ou menos, não em Ultra"
+      "vrUltra": "A RV funciona em Alta ou menos, não em Ultra",
+      "ultraWaiting": "Ultra aguardando para ativar",
+      "ultraWaitingHint": "O jogo ainda desenha com WebGL. Trocar agora reinicia esta sessão no Ultra.",
+      "ultraWaitingLater": "O jogo ainda desenha com WebGL. O Ultra começa quando você sair do carro.",
+      "ultraLeaving": "Ainda no Ultra",
+      "ultraLeavingHint": "Trocar agora reinicia esta sessão com WebGL.",
+      "ultraLeavingLater": "O novo nível começa com WebGL quando você sair do carro.",
+      "switchNow": "Trocar agora",
+      "ultraOnWebGL": "Ultra rodando como Alta",
+      "ultraOnWebGLHint": "O WebGPU falhou recentemente neste navegador, então o jogo desenha com WebGL.",
+      "tryAgain": "Tentar de novo"
     },
     "hud": {
       "title": "O que o HUD mostra"

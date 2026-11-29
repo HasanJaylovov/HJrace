@@ -5,6 +5,7 @@ import type { GraphicsQuality } from "@/lib/settings/player-settings";
 import { SKY_COVER_SPECS, type SessionConditions } from "@/lib/sim/weather";
 import { carFxSlotsOf, type CarFxFlares } from "./car-fx-slots";
 import { markPerCarCopy } from "./car-pool-source";
+import { LOW_BEAM_GLSL } from "./headlight-profile";
 
 export type HeadlightMode = "auto" | "on" | "off";
 export type HeadlightSpotCount = 0 | 1 | 2;
@@ -35,6 +36,11 @@ export interface CarHeadlightsOptions {
    * (webgpu/headlight-beam.ts). Its intensity is set every frame as a plain one's is
    */
   spotFactory?: (params: HeadlightSpotParams) => THREE.SpotLight;
+  /**
+   * Shapes each spot light made here as a low beam on a renderer whose shaders three's chunks don't reach (WebGPU:
+   * the kit's TSL profile). WebGL's spots are shaped by the patched spot-light chunk (shapeSpotLightsAsLowBeams)
+   */
+  shapeSpot?: (spot: THREE.SpotLight) => void;
   /**
    * Number of SpotLights to allocate for forward road beams:
    * - `0`: flares + emissive lenses only (Low quality, daytime-only sessions, or `lightsOnly` opponent rigs)
@@ -81,6 +87,47 @@ export const HEADLIGHT_BEAM_DECAY = 0.8;
 export const HEADLIGHT_SPOT_HEIGHT_LIFT_M = 0.52;
 /** Merged single-SpotLight intensity multiplier (Low / Medium) vs one lamp of a twin High rig */
 export const MERGED_SPOT_INTENSITY_MULT = 1.85;
+/**
+ * The spots' brightness against the profiles' intensity, now that the low beam's shape (headlight-profile.ts) takes
+ * the light above the cut-off and most of the foreground away: the hot spot and the road 20-80 m on read brighter than
+ * the old round cone's, the bonnet's patch dimmer
+ */
+export const LOW_BEAM_GAIN = 2.6;
+
+/** three's spot term, as WebGL's lights_pars_begin chunk has it */
+const SPOT_TERM = "float spotAttenuation = getSpotAttenuation( spotLight.coneCos, spotLight.penumbraCos, angleCos );";
+const SPOT_INFO = "\tvoid getSpotLightInfo(";
+
+/**
+ * WebGL: three's spot-light term shaped as a low beam (headlight-profile.ts) instead of a round cone: a cut-off just
+ * above the axis, the hot spot under it, the foreground falling away. The headlights are the scene's only spot lights
+ * on WebGL. Patched into the shared chunk once, when this module loads, before any program is compiled: the text
+ * never changes after, so no program is made again for it. The beam's up is the world's (its roll ignored)
+ */
+export function shapeSpotLightsAsLowBeams(): boolean {
+  const chunk = THREE.ShaderChunk.lights_pars_begin;
+  if (chunk.includes("lcLowBeam")) return true;
+  if (!chunk.includes(SPOT_TERM) || !chunk.includes(SPOT_INFO)) {
+    console.warn("[light] three's spot-light chunk has moved: headlights keep the round cone");
+    return false;
+  }
+  const beam = /* glsl */ `${LOW_BEAM_GLSL}
+	// the point's angles off the beam's axis, right and up (view space; tangents in degrees)
+	float lcSpotBeam( const in vec3 toLight, const in vec3 axisBack ) {
+		vec3 fwd = - axisBack;
+		vec3 ray = - toLight;
+		vec3 right = normalize( cross( fwd, viewMatrix[ 1 ].xyz ) );
+		vec3 up = cross( right, fwd );
+		float z = max( dot( ray, fwd ), 1e-3 );
+		return lcLowBeam( dot( ray, right ) / z * 57.29578, dot( ray, up ) / z * 57.29578 );
+	}
+`;
+  THREE.ShaderChunk.lights_pars_begin = chunk
+    .replace(SPOT_INFO, `${beam}${SPOT_INFO}`)
+    .replace(SPOT_TERM, `${SPOT_TERM}\n\t\tspotAttenuation *= lcSpotBeam( light.direction, spotLight.direction );`);
+  return true;
+}
+shapeSpotLightsAsLowBeams();
 
 export interface LampPlacement {
   /** Lateral offset from the car centreline (+X = left, m) */
@@ -618,7 +665,7 @@ export class CarHeadlights {
     this.spotCount = options?.lightsOnly || !this.hasFront ? 0 : (options?.spotCount ?? 2);
 
     if (this.spotCount === 2) {
-      this.spotIntensity = p.intensity;
+      this.spotIntensity = p.intensity * LOW_BEAM_GAIN;
       const makeSpot = (side: 1 | -1): THREE.SpotLight => {
         // Decay 0.80 + raised virtual beam origin avoids grazing-angle Lambertian collapse on flat asphalt past 30 m
         // so corners, kerbs and braking markers stay readable to 100..140 m while near-nose stays balanced under AgX.
@@ -637,13 +684,14 @@ export class CarHeadlights {
         this.lowAims.push(new THREE.Vector3(side * (p.halfWidthM + p.aimSpreadM), LOW_BEAM_AIM_Y_M, p.frontZM + LOW_BEAM_AIM_M));
         this.highAims.push(new THREE.Vector3(side * (p.halfWidthM + 0.6 * p.aimSpreadM), p.heightM + 0.75, p.frontZM + HIGH_BEAM_AIM_M));
         spot.target.position.copy(this.lowAims[this.lowAims.length - 1]);
+        options?.shapeSpot?.(spot);
         this.group.add(spot, spot.target);
         return spot;
       };
       this.spots.push(makeSpot(1), makeSpot(-1));
     } else if (this.spotCount === 1) {
       // Low / Medium quality: single merged centre SpotLight matching twin-lamp road illumination
-      this.spotIntensity = p.intensity * MERGED_SPOT_INTENSITY_MULT;
+      this.spotIntensity = p.intensity * MERGED_SPOT_INTENSITY_MULT * LOW_BEAM_GAIN;
       const params: HeadlightSpotParams = {
         color: p.color,
         intensity: 0,
@@ -656,7 +704,10 @@ export class CarHeadlights {
       const spot = options?.spotFactory
         ? options.spotFactory(params)
         : new THREE.SpotLight(params.color, params.intensity, params.distance, params.angle, params.penumbra, params.decay);
-      if (!this.shaped) spot.castShadow = false;
+      if (!this.shaped) {
+        spot.castShadow = false;
+        options?.shapeSpot?.(spot);
+      }
       spot.position.set(0, p.heightM + HEADLIGHT_SPOT_HEIGHT_LIFT_M, p.frontZM);
       this.lowAims.push(new THREE.Vector3(0, LOW_BEAM_AIM_Y_M, p.frontZM + LOW_BEAM_AIM_M));
       this.highAims.push(new THREE.Vector3(0, p.heightM + 0.75, p.frontZM + HIGH_BEAM_AIM_M));

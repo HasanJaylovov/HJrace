@@ -384,7 +384,6 @@
   "rows.cockpitFovDeg.offTrueFov": "Why Field of view is greyed out with three screens: the True field of view setting on the Screens tab sets it. Use the same names as those settings and that tab.",
   "rows.quality.options.ultra": "Graphics quality level above High, marked as a beta. 'Ultra' is the level's name; keep 'beta' short.",
   "rows.quality.details.ultra": "Ultra = High's effects drawn with WebGPU (a browser graphics API; keep the name WebGPU). 'High' is the quality level's name.",
-  "rows.quality.swapPending": "Hint under the quality setting when the player picked Ultra (or left it) while driving: the change applies once they go back to the menus.",
   "display.graphics.vrUltra": "Why the Enter VR button is disabled: VR only works on the High, Medium or Low quality levels, not on Ultra. Use the levels' translated names.",
   "rows.speedFov.label": "Slider (Display > Camera > At speed): how much the onboard view widens with speed. Shows a percentage or Off.",
   "rows.speedFov.hint": "Under the Speed field of view slider. {degrees} is a number of degrees.",
@@ -407,5 +406,15 @@
   "rows.gamepadEvents.hint": "Under the Controller input events switch.",
   "display.camera.speedTitle": "Title of the card with the camera effects at speed (Display > Camera).",
   "display.camera.speedDescription": "One line under the At speed card's title.",
-  "display.camera.speedOffTriple": "Why the At speed settings are greyed out: the player uses three screens."
+  "display.camera.speedOffTriple": "Why the At speed settings are greyed out: the player uses three screens.",
+  "display.graphics.ultraWaiting": "Row in Graphics settings while the player picked Ultra in the car and the game still draws with WebGL until the switch. Use the translated name of the Ultra level.",
+  "display.graphics.ultraWaitingHint": "Under ultraWaiting when the switch can happen now: 'Switch now' is the button beside it (display.graphics.switchNow); the drive starts again from the grid.",
+  "display.graphics.ultraWaitingLater": "Under ultraWaiting in a race or online, where the switch can't happen until the player leaves the car for the menus.",
+  "display.graphics.ultraLeaving": "Row in Graphics settings while the player left Ultra in the car and the game still draws with Ultra until the switch.",
+  "display.graphics.ultraLeavingHint": "Under ultraLeaving when the switch can happen now: 'Switch now' is the button beside it.",
+  "display.graphics.ultraLeavingLater": "Under ultraLeaving in a race or online: the newly picked quality level starts once the player leaves the car.",
+  "display.graphics.switchNow": "Button: switches the renderer now, restarting the drive with the same car, circuit and conditions.",
+  "display.graphics.ultraOnWebGL": "Row in Graphics settings: Ultra is selected, but WebGPU failed lately so the game draws the High level on WebGL. Use the translated level names.",
+  "display.graphics.ultraOnWebGLHint": "Under ultraOnWebGL. WebGPU and WebGL are the browser's graphics technologies; keep the names.",
+  "display.graphics.tryAgain": "Button beside ultraOnWebGL: tries WebGPU (Ultra) again."
 }

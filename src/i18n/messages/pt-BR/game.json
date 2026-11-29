@@ -900,7 +900,8 @@
     "restartMulligan": "{count, plural, one {Usa um mulligan: resta #} other {Usa um mulligan: restam #}}",
     "carAutoSwitched": "Trocado para {car}: lobby limitado a {rule}",
     "carBlockedByLobby": "Carro limitado a {rule} enquanto você estiver neste lobby",
-    "webgpuFallback": "O Ultra não conseguiu iniciar o WebGPU aqui, então Alta está ativa por enquanto"
+    "webgpuFallback": "O Ultra não conseguiu iniciar o WebGPU aqui, então Alta está ativa por enquanto",
+    "preparingLights": "Preparando a iluminação para as novas condições…"
   },
   "telemetryHud": {
     "menu": "Menu",

@@ -317,7 +317,10 @@
       "nowPlaying": "{title}, {composer}",
       "enterVr": "Entrar en VR",
       "settings": "Ajustes",
-      "mainMenu": "Menú principal"
+      "mainMenu": "Menú principal",
+      "switchToUltra": "Cambiar a Ultra ahora",
+      "leaveUltra": "Salir de Ultra ahora",
+      "switchRestarts": "La sesión se reinicia"
     },
     "prompts": {
       "move": "Mover",

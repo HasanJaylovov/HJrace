@@ -411,6 +411,8 @@ const WARMUP_UPLOAD_BYTES = 96 * 1024 * 1024;
 const WARMUP_UPLOAD_BYTES_GENTLE = 24 * 1024 * 1024;
 /** A context loss heard of this soon after the page came back into view counts as one in the background (ms) */
 const BACKGROUND_LOSS_GRACE_MS = 5000;
+/** WebGL: how long the lights' compile for new conditions may hold the drive before the frames are left to do it (ms) */
+const RELIGHT_GIVE_UP_MS = 45_000;
 /** WebGPU: how long after a car switch (or its model's last new part) the car is watched for parts to precompile (ms) */
 const CAR_MODEL_WATCH_MS = 6000;
 /** On a gentle start the warm-up frame is drawn in parts first, each with this many materials' first draws at most */
@@ -471,6 +473,11 @@ export interface DriveSnapshot {
   weather: WeatherHudState | null;
   /** Track, car and shaders are loaded (or given up on): the loading screen offers to continue */
   assetsReady: boolean;
+  /**
+   * WebGL: night or rain picked mid-session put lights on that every material is compiled again for, behind a cover
+   * (the scene isn't drawn and the pause holds until they are in)
+   */
+  preparingLights: boolean;
   p2pStatus: P2PConnectionStatus;
   /** The headset session; the render loop itself follows renderer.xr.isPresenting, which this tracks */
   vr: VrState;
@@ -537,6 +544,7 @@ export function idleDriveSnapshot(track: BuiltTrackData): DriveSnapshot {
     virtualMirror: false,
     weather: null,
     assetsReady: false,
+    preparingLights: false,
     p2pStatus: {
       mode: "local",
       roomCode: "",
@@ -993,6 +1001,8 @@ export class DriveSession {
     const physicalKeys = new PhysicalKeys();
     this.togglePause = () => {
       if (disposed) return;
+      // Not back on track before the new lights are compiled (nothing is drawn meanwhile)
+      if (this.snapshot.paused && this.snapshot.preparingLights) return;
       const paused = !this.snapshot.paused;
       // The snapshot's telemetry is only republished when its shape changes: the pause menu shows this moment's (its lap
       // header read a lap behind the timing tower after a lap was completed)
@@ -1002,7 +1012,9 @@ export class DriveSession {
         releaseHeldKeys();
       }
     };
-    this.endPause = () => this.publish({ paused: false, pauseNotice: null, seatPanel: false });
+    this.endPause = () => {
+      if (!this.snapshot.preparingLights) this.publish({ paused: false, pauseNotice: null, seatPanel: false });
+    };
     this.openSeatPanel = () => {
       if (disposed || this.snapshot.seatPanel || appPhaseNow !== "driving") return;
       if (cameraOverride !== null) {
@@ -1451,6 +1463,7 @@ export class DriveSession {
       virtualMirror: false,
       weather: null,
       assetsReady: false,
+      preparingLights: false,
       p2pStatus: getMultiplayerManager().status,
       vr: "off",
       muted: false,
@@ -1870,7 +1883,12 @@ export class DriveSession {
     // `?perf=1`: a report of the first 30 s on track (startup-monitor.ts), and a line every 10 s for the whole session
     // (session-perf.ts) with the simulation worker's own timing in it
     // (both renderers; the GPU's own ms come from the GPU layer's timer where there is one)
-    const startupMonitor = StartupMonitor.requested() ? new StartupMonitor(renderer, gpuLayer) : null;
+    /** The preset picked and the renderer drawing it ("Ultra on WebGPU"; "Ultra on WebGL, drawn as High" after a failure) */
+    const presetLine = (q: PlayerSettings["graphics"]["quality"] = settings.graphics.quality) => {
+      const on = gpuLayer.backend === "webgl" ? "WebGL" : gpuLayer.backend === "webgpu" ? "WebGPU" : "WebGPU on WebGL2";
+      return `${q[0].toUpperCase()}${q.slice(1)} on ${on}${q === "ultra" && !prepared ? ", drawn as High" : ""}`;
+    };
+    const startupMonitor = StartupMonitor.requested() ? new StartupMonitor(renderer, gpuLayer, presetLine) : null;
     const sessionPerf = SessionPerfMonitor.requested() ? new SessionPerfMonitor(gpuLayer) : null;
     if (startupMonitor || sessionPerf) {
       gpuLayer.onGpuFrame((frame, nowMs) => {
@@ -2396,7 +2414,11 @@ export class DriveSession {
     };
     /** The headlights' spots as the plan wants them (the kit's shaped one on Ultra), its shadow held by off-screen views */
     const makeHeadlights = (car: CarId, spotCount: HeadlightSpotCount): CarHeadlights => {
-      const made = new CarHeadlights(car, { spotCount, spotFactory: spotCount === 1 && shapedBeams() ? webgpuKit!.makeShapedHeadlight : undefined });
+      const made = new CarHeadlights(car, {
+        spotCount,
+        spotFactory: spotCount === 1 && shapedBeams() ? webgpuKit!.makeShapedHeadlight : undefined,
+        shapeSpot: webgpuKit?.shapeHeadlightSpot,
+      });
       made.group.traverse((o) => {
         const light = o as THREE.SpotLight;
         if (light.isSpotLight && light.castShadow) heldShadows.add(light.shadow);
@@ -2412,6 +2434,7 @@ export class DriveSession {
     };
     let carHeadlights = new CarHeadlights(carIdNow, {
       spotCount: headlightSpotCountFor(initialHeadlightConditions, settings.graphics.quality),
+      shapeSpot: webgpuKit?.shapeHeadlightSpot,
     });
     carHeadlights.attach(carRig.chassisGroup);
     const syncHeadlightSpots = () => {
@@ -2629,7 +2652,7 @@ export class DriveSession {
     let lastQualityNoticeMs = -Infinity;
     const graphicsLine = (g: PlayerSettings["graphics"], lowered: string | null) =>
       [
-        `${g.quality[0].toUpperCase()}${g.quality.slice(1)}`,
+        presetLine(g.quality),
         `render ${Math.round(g.renderScale * 100)}%`,
         touchGraphics ? "phone profile" : "desktop profile",
         ...(g.quality === "low" && g.sharpLow ? ["Sharp Low"] : []),
@@ -4200,6 +4223,56 @@ export class DriveSession {
       }
     }
     /**
+     * WebGL: night or rain picked mid-session (the pause menu, a day session's conditions) puts on what every circuit
+     * and car material is compiled again for: the headlights' spots and the lamps' lights (the light counts are in
+     * every lit program), the lamps' map and the other cars' beams. Linked by the next drawn frames, that froze the
+     * game for seconds (~50 programs, each linked on the spot: on Windows ANGLE compiles each through D3D; Firefox,
+     * with no parallel compile, froze for 23 s). They are compiled here instead, for every layer the views draw, with
+     * nothing drawn and the pause held meanwhile; the session shows a cover (preparingLights). WebGPU builds its
+     * pipelines asynchronously and has the night's patches on from the start
+     */
+    let relighting: Promise<void> | null = null;
+    const lightingKey = () => `${carHeadlights.spotCount}|${venueNight ? 1 : 0}|${opponentBeams ? 1 : 0}|${floodLights ? 1 : 0}`;
+    const compileForRelight = () => {
+      if (prepared || relighting || disposed || gpuLost || !warmupSettled) return;
+      // A drive under way waits for it (a time trial or a career round putting its night on as it starts): paused
+      // here, and let go again once done. Not an online race, which goes on for the others: there only the cover shows
+      const pausedHere = appPhaseNow === "driving" && !this.snapshot.paused && raceNow().kind !== "mp";
+      if (pausedHere) this.togglePause();
+      this.publish({ preparingLights: true });
+      const t0 = performance.now();
+      const all = (camera as THREE.Object3D).clone(false) as typeof camera;
+      all.layers.enableAll();
+      scene.updateMatrixWorld();
+      const prevTarget = renderer.getRenderTarget();
+      let compiled: Promise<unknown>;
+      renderer.setRenderTarget(postFx.composer.inputBuffer);
+      try {
+        compiled = renderer.compileAsync(scene, all);
+      } catch (err) {
+        compiled = Promise.reject(err);
+      } finally {
+        renderer.setRenderTarget(prevTarget);
+      }
+      // A compile that never settles (a context lost meanwhile polls for ever) is given up on: the frames do the rest
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const giveUp = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`not done after ${RELIGHT_GIVE_UP_MS} ms`)), RELIGHT_GIVE_UP_MS);
+      });
+      relighting = Promise.race([compiled, giveUp])
+        .then(
+          () => console.info(`[gpu] lights compiled for the new conditions: ${(performance.now() - t0).toFixed(0)} ms`),
+          (err) => console.warn("[gpu] compiling for the new lights failed (the next frames will)", err)
+        )
+        .finally(() => {
+          clearTimeout(timer);
+          relighting = null;
+          if (disposed) return;
+          this.publish({ preparingLights: false });
+          if (pausedHere && this.snapshot.paused && appPhaseNow === "driving") this.togglePause();
+        });
+    };
+    /**
      * Behind the opaque loading screen: upload the textures of everything shown, give the reflection probe its first
      * turn, then draw one full frame through the composer, so the shadow-map and post-processing programs and every
      * vertex buffer are ready before the first visible frame instead of stalling it. Handed to the GPU in pieces, each
@@ -4349,7 +4422,7 @@ export class DriveSession {
       // On WebGPU nothing is drawn while a pipeline precompile runs either (compile-queue.ts): three r187 can't draw
       // during one. The picture holds for it, the rest of the frame goes on
       const draw =
-        !gpuLost && !(prepared && (compileBusy(renderer) || precompileCarModel(nowMs))) && (renderer.xr.isPresenting || pacer.shouldDraw(nowMs));
+        !gpuLost && relighting === null && !(prepared && (compileBusy(renderer) || precompileCarModel(nowMs))) && (renderer.xr.isPresenting || pacer.shouldDraw(nowMs));
       pendingDrawS += dtSeconds;
       const drawDtS = draw ? pendingDrawS : 0;
       const drawIntervalMs = draw ? nowMs - lastDrawMs : 0;
@@ -6246,12 +6319,14 @@ export class DriveSession {
             lastWeatherHudMs = -Infinity;
           }
           cloudConditions = { ...wx.conditions };
+          const lightsBefore = lightingKey();
           syncHeadlightSpots();
           // a session that turns to night (or rain) on a circuit with lamps: they light up from now on
           if (trackRoot) {
             ensureVenueNight(trackRoot);
             ensureOpponentBeams(trackRoot);
           }
+          if (lightingKey() !== lightsBefore) compileForRelight();
           env.setCloudSeed(fixedCloudSeed ?? Math.floor(Math.random() * 2 ** 31));
         }
         env.setConditions(skyConditions);

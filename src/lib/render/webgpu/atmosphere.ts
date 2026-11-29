@@ -78,13 +78,14 @@ import type { PostVolumeLights } from "../golden-hour-environment";
  *   samples: equiangular samples per light per pixel
  *   g: the phase's forward scattering
  *   lampGain, beamGain: the lamps' and the headlights' light in the air over their light on the surfaces (the beams'
- *   twice, so a storm's rain shows them as bright as before denseM thinned the air for them)
+ *   under it: a low beam in the rain is a faint haze over the road it lights, never a glowing shape brighter than
+ *   that road; at 2 it read as a white blob ahead in the cockpit view)
  *   denseM: the air's scattering (per metre) at which the beams take it in full; thinner air lights them less again
  *   (the beams' density goes with the square of the air's: clear night air keeps a faint halo round each lamp, about a
  *   quarter of the full share, a storm's rain about half; every lamp of a street summed lit the whole sky at the full
  *   share in clear air)
  */
-const VOLUMETRIC = { maxLights: 24, minShare: 1 / 200, scale: 0.5, maxRayM: 400, minDistM: 0.3, samples: 1, g: 0.45, lampGain: 1, beamGain: 2, denseM: 0.0046 } as const;
+const VOLUMETRIC = { maxLights: 24, minShare: 1 / 200, scale: 0.5, maxRayM: 400, minDistM: 0.3, samples: 1, g: 0.45, lampGain: 1, beamGain: 0.35, denseM: 0.0046 } as const;
 
 /**
  * The sun's rays:

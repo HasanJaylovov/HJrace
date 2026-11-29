@@ -141,6 +141,11 @@ export interface PauseMenuProps extends MultiplayerPanelProps {
   onToggleAiAutopilot: () => void;
   onToggleMouseSteer?: () => void;
   onResetCar: (flyingStart: boolean) => void;
+  /**
+   * The Graphics preset picked in the car asks for the other renderer (to or from Ultra): restarts this drive on it, as a
+   * grid start does. Absent where the drive can't restart (online, a race under way, a career round)
+   */
+  rendererSwitch?: { toUltra: boolean; run: () => void };
   onOpenReplay?: () => void;
   /**
    * Qualifying for an AI race is under way: ends it now, as its clock running out would (the best lap so far stands,
@@ -321,6 +326,17 @@ export const PauseMenu: React.FC<PauseMenuProps> = (props) => {
             },
           ]
         : []),
+      ...(props.rendererSwitch
+        ? [
+            {
+              id: "renderer",
+              label: props.rendererSwitch.toUltra ? tx("actions.switchToUltra") : tx("actions.leaveUltra"),
+              detail: tx("actions.switchRestarts"),
+              icon: "restart" as const,
+              run: props.rendererSwitch.run,
+            },
+          ]
+        : []),
       ...(onEndQualifying
         ? [
             {
@@ -368,6 +384,7 @@ export const PauseMenu: React.FC<PauseMenuProps> = (props) => {
     [
       aiOpponents,
       mpRace,
+      props.rendererSwitch,
       canRestart,
       canFly,
       career,

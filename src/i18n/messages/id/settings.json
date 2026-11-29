@@ -359,8 +359,7 @@
         "high": "Efek penuh",
         "highTouch": "Efek penuh kecuali MSAA",
         "ultra": "Efek Tinggi dengan WebGPU"
-      },
-      "swapPending": "Peralihan ke atau dari Ultra menunggu sampai kamu keluar dari mobil"
+      }
     },
     "sharpLow": {
       "label": "Rendah Tajam",
@@ -712,7 +711,17 @@
       "experimental": "Eksperimental",
       "inVr": "Dalam VR",
       "enterVr": "Masuk VR",
-      "vrUltra": "VR berjalan di Tinggi atau lebih rendah, bukan di Ultra"
+      "vrUltra": "VR berjalan di Tinggi atau lebih rendah, bukan di Ultra",
+      "ultraWaiting": "Ultra menunggu untuk aktif",
+      "ultraWaitingHint": "Game masih digambar dengan WebGL. Ganti sekarang memulai ulang sesi ini dengan Ultra.",
+      "ultraWaitingLater": "Game masih digambar dengan WebGL. Ultra aktif setelah kamu keluar dari mobil.",
+      "ultraLeaving": "Masih memakai Ultra",
+      "ultraLeavingHint": "Ganti sekarang memulai ulang sesi ini dengan WebGL.",
+      "ultraLeavingLater": "Tingkat baru aktif dengan WebGL setelah kamu keluar dari mobil.",
+      "switchNow": "Ganti sekarang",
+      "ultraOnWebGL": "Ultra berjalan sebagai Tinggi",
+      "ultraOnWebGLHint": "WebGPU baru saja gagal di browser ini, jadi game digambar dengan WebGL.",
+      "tryAgain": "Coba lagi"
     },
     "hud": {
       "title": "Yang ditampilkan HUD"

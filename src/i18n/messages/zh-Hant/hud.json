@@ -317,7 +317,10 @@
       "nowPlaying": "{title}，{composer}",
       "enterVr": "進入 VR",
       "settings": "設定",
-      "mainMenu": "主選單"
+      "mainMenu": "主選單",
+      "switchToUltra": "立即切換至極致",
+      "leaveUltra": "立即離開極致",
+      "switchRestarts": "這次駕駛會重新開始"
     },
     "prompts": {
       "move": "移動",

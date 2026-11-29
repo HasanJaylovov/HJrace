@@ -56,7 +56,7 @@ import { carPassPrecompiles, type PassPrecompile } from "./pass-precompile";
 import { createNightLights, installClusteredLighting } from "./night-lights";
 import type { NightLightsGpu } from "../night-lights-gpu";
 // Ultra's shaped, shadowed headlight for the player's car
-import { makeShapedHeadlight } from "./headlight-beam";
+import { makeShapedHeadlight, shapeHeadlightSpot } from "./headlight-beam";
 // Ultra's rain on the glass: the windscreen's drops in compute shaders
 import { createRainGlass } from "./rain-glass";
 import type { RainGlassGpu, RainGlassOptions } from "../rain-glass-gpu";
@@ -121,8 +121,10 @@ export interface WebGPUKit {
   installClusteredLighting(renderer: THREE.WebGLRenderer): void;
   /** Ultra's night: the lamps and the other cars' beams as real lights in `scene` (clustered once installed) */
   createNightLights(scene: THREE.Scene): NightLightsGpu;
-  /** Ultra's shaped headlight: an IES spot light with a low beam's profile, casting a shadow (CarHeadlights spotFactory) */
+  /** Ultra's shaped headlight: a spot light with a low beam's profile, casting a shadow (CarHeadlights spotFactory) */
   makeShapedHeadlight(params: HeadlightSpotParams): THREE.SpotLight;
+  /** Any other headlight spot on WebGPU shaped as a low beam (CarHeadlights shapeSpot; WebGL's are by its chunk) */
+  shapeHeadlightSpot(spot: THREE.SpotLight): void;
   /** Ultra's rain on the glass: the windscreen's drops on the GPU (null on three's WebGL2 backend) */
   createRainGlass(renderer: THREE.WebGLRenderer, opts: RainGlassOptions): RainGlassGpu | null;
   /** Ultra's particles on the GPU (null on three's WebGL2 backend) */
@@ -152,6 +154,7 @@ export function loadWebGPUKit(): WebGPUKit {
       carPassPrecompiles(renderer as never, postFx, scene as never, root as never, sunLight as never, viewCamera as never) as unknown as PassPrecompile[],
     installClusteredLighting,
     makeShapedHeadlight: (params) => makeShapedHeadlight(params) as unknown as THREE.SpotLight,
+    shapeHeadlightSpot: (spot) => shapeHeadlightSpot(spot as unknown as Parameters<typeof shapeHeadlightSpot>[0]),
     createRainGlass: (renderer, opts) => createRainGlass(renderer as unknown as Parameters<typeof createRainGlass>[0], opts),
     createGpuParticles: (renderer, opts) =>
       (renderer as unknown as { backend?: { isWebGPUBackend?: boolean } }).backend?.isWebGPUBackend

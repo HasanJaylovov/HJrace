@@ -951,5 +951,8 @@
   "tripleScreenPrompt.label": "Name of a small prompt shown when the game window is the shape of three monitors side by side.",
   "tripleScreenPrompt.text": "Keep <b> and </b>. The prompt offers to set up triple monitors so each monitor shows its own view.",
   "tripleScreenPrompt.setUp": "Button: opens the triple-monitor settings.",
-  "tripleScreenPrompt.dismiss": "Button: hides the prompt for good."
+  "tripleScreenPrompt.dismiss": "Button: hides the prompt for good.",
+  "pauseMenu.actions.switchToUltra": "Pause menu action: restarts the drive on the Ultra quality level (WebGPU) that the player picked while driving. Use the translated name of Ultra.",
+  "pauseMenu.actions.leaveUltra": "Pause menu action: restarts the drive on WebGL after the player left the Ultra quality level while driving.",
+  "pauseMenu.actions.switchRestarts": "Small line under switchToUltra / leaveUltra: the drive starts again from the grid."
 }

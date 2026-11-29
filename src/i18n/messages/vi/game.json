@@ -900,7 +900,8 @@
     "restartMulligan": "{count, plural, other {Dùng một lượt đua lại: còn #}}",
     "carAutoSwitched": "Đã chuyển sang {car}: sảnh chờ khóa theo {rule}",
     "carBlockedByLobby": "Xe bị khóa theo {rule} khi ở trong sảnh chờ này",
-    "webgpuFallback": "Mức Siêu cao không khởi động được WebGPU ở đây, nên tạm thời dùng mức Cao"
+    "webgpuFallback": "Mức Siêu cao không khởi động được WebGPU ở đây, nên tạm thời dùng mức Cao",
+    "preparingLights": "Đang chuẩn bị ánh sáng cho điều kiện mới…"
   },
   "telemetryHud": {
     "menu": "Menu",

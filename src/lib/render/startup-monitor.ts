@@ -35,6 +35,63 @@ interface Bucket {
 
 const DURATION_S = 30;
 
+/** three's WebGLProgram as the report reads it */
+interface WebGLProgramInfo {
+  type?: string;
+  name?: string;
+  cacheKey?: string;
+}
+
+/** three's WebGPU pipeline cache, as far as the report watches it */
+interface WatchedPipelines {
+  caches: Map<string, unknown>;
+  _getRenderPipeline: (ro: RenderObjectInfo, vs: unknown, fs: unknown, key: string, promises: unknown[] | null) => unknown;
+}
+interface RenderObjectInfo {
+  object?: { name?: string; type?: string; parent?: { name?: string } | null };
+  material?: { name?: string; type?: string };
+  context?: { textures?: unknown[] | null; depthTexture?: unknown };
+}
+
+function describeRenderObject(ro: RenderObjectInfo): string {
+  const mat = ro.material;
+  const obj = ro.object;
+  const objName = obj?.name || (obj?.parent?.name ? `${obj.type ?? "?"} in ${obj.parent.name}` : obj?.type ?? "?");
+  const outputs = ro.context?.textures?.length ?? 0;
+  return `${mat?.type ?? "?"}${mat?.name ? ` "${mat.name}"` : ""} on ${objName} (${outputs} output${outputs === 1 ? "" : "s"})`;
+}
+
+/**
+ * A WebGL program by its material's type and name, and how its key differs from the nearest program already made for a
+ * material of that type and name (fields counted from the key's end: lights, shadows, fog and the patches' own key are
+ * there, so "-14: 1→2" next to a light's count is a light added mid-drive)
+ */
+function describeProgram(p: WebGLProgramInfo, known: readonly WebGLProgramInfo[]): string {
+  const label = `${p.type ?? "?"}${p.name ? ` "${p.name}"` : ""}`;
+  const key = (p.cacheKey ?? "").split(",");
+  let best: string[] | null = null;
+  let bestDiff = Infinity;
+  for (const k of known) {
+    if (k.type !== p.type || k.name !== p.name || !k.cacheKey) continue;
+    const other = k.cacheKey.split(",");
+    if (other.length !== key.length) continue;
+    let diff = 0;
+    for (let i = 0; i < key.length; i++) if (key[i] !== other[i]) diff++;
+    if (diff < bestDiff) {
+      bestDiff = diff;
+      best = other;
+    }
+  }
+  const custom = key[key.length - 1];
+  const tail = custom && custom.length < 120 ? ` [${custom}]` : "";
+  if (!best) return `${label}${tail}, first of its kind`;
+  const diffs: string[] = [];
+  for (let i = 0; i < key.length && diffs.length < 6; i++) {
+    if (key[i] !== best[i]) diffs.push(`${i - key.length}: ${best[i].slice(0, 24)}→${key[i].slice(0, 24)}`);
+  }
+  return `${label}${tail}, differs from one made already at ${diffs.join(", ")}`;
+}
+
 export class StartupMonitor {
   private t0 = -1;
   private last = 0;
@@ -44,10 +101,53 @@ export class StartupMonitor {
   private prev = { programs: 0, textures: 0, geometries: 0 };
   private done = false;
 
+  /** What each second compiled, by name (the late programs / pipelines the warm-up missed) */
+  private readonly fresh = new Map<number, string[]>();
+  /** WebGL: the programs seen so far */
+  private readonly seenPrograms = new Set<object>();
+
   constructor(
     private readonly renderer: THREE.WebGLRenderer,
-    private readonly gpuLayer: GpuLayer
-  ) {}
+    private readonly gpuLayer: GpuLayer,
+    /** The preset picked and the renderer drawing it ("Ultra on WebGPU"), for the report's first line */
+    private readonly preset: () => string = () => ""
+  ) {
+    // WebGPU: three's pipeline cache is watched for pipelines made by a draw (a precompile is the warm-up's own)
+    const pipes = (renderer as unknown as { _pipelines?: WatchedPipelines | null })._pipelines;
+    if (pipes && typeof pipes._getRenderPipeline === "function" && pipes.caches instanceof Map) {
+      const make = pipes._getRenderPipeline.bind(pipes);
+      pipes._getRenderPipeline = (ro, vs, fs, key, promises) => {
+        const before = pipes.caches.size;
+        const out = make(ro, vs, fs, key, promises);
+        if (pipes.caches.size > before && promises == null) this.named(performance.now(), describeRenderObject(ro));
+        return out;
+      };
+    }
+  }
+
+  /** A late compile, under its second */
+  private named(nowMs: number, name: string): void {
+    if (this.done || this.t0 < 0) return;
+    const s = Math.floor((nowMs - this.t0) / 1000);
+    if (s >= DURATION_S) return;
+    const list = this.fresh.get(s) ?? [];
+    list.push(name);
+    this.fresh.set(s, list);
+    console.info(`[perf] s${s} new ${this.gpuLayer.backend === "webgl" ? "program" : "pipeline"}: ${name}`);
+  }
+
+  /** WebGL: the programs made since the last look, named, each against the nearest one already made for its material */
+  private namePrograms(nowMs: number): void {
+    const programs = (this.renderer.info as { programs?: WebGLProgramInfo[] | null }).programs;
+    if (!programs) return;
+    for (const p of programs) {
+      if (this.seenPrograms.has(p)) continue;
+      const known = [...this.seenPrograms] as WebGLProgramInfo[];
+      this.seenPrograms.add(p);
+      if (this.t0 < 0) continue;
+      this.named(nowMs, describeProgram(p, known));
+    }
+  }
 
   /** Whether the page asked for the report (`?perf=1`, also next to `?perf=inspector`) */
   static requested(): boolean {
@@ -80,6 +180,7 @@ export class StartupMonitor {
   frame(nowMs: number): void {
     if (this.done) return;
     if (this.t0 < 0) {
+      this.namePrograms(nowMs);
       this.t0 = nowMs;
       this.last = nowMs;
       this.prev = this.counts();
@@ -93,6 +194,7 @@ export class StartupMonitor {
     b.maxFrameMs = Math.max(b.maxFrameMs, dt);
     if (dt > 50) b.over50++;
     const c = this.counts();
+    if (c.programs > this.prev.programs && this.gpuLayer.backend === "webgl") this.namePrograms(nowMs);
     b.programs += c.programs - this.prev.programs;
     b.textures += c.textures - this.prev.textures;
     b.geometries += c.geometries - this.prev.geometries;
@@ -150,6 +252,7 @@ export class StartupMonitor {
     const layer = this.gpuLayer;
     const gl = layer.backend === "webgl" ? this.renderer.getContext() : null;
     const report = {
+      preset: this.preset(),
       userAgent: navigator.userAgent,
       gpu: layer.gpuName ?? "unnamed",
       renderer: layer.backend,
@@ -157,10 +260,12 @@ export class StartupMonitor {
       // WebGPU compiles its pipelines asynchronously by design
       parallelShaderCompile: gl ? !!gl.getExtension("KHR_parallel_shader_compile") : true,
       rows,
+      /** Per second, what was compiled while driving (WebGL programs, WebGPU pipelines made by a draw) */
+      compiled: Object.fromEntries(this.fresh),
     };
     (window as unknown as { __lcStartupReport: unknown }).__lcStartupReport = report;
     console.info(
-      `[perf] first ${DURATION_S} s on track · ${report.gpu} · ${report.renderer} · GPU timer: ${report.gpuTimer ?? "none"} · parallel shader compile: ${report.parallelShaderCompile}`
+      `[perf] first ${DURATION_S} s on track · ${report.preset} · ${report.gpu} · ${report.renderer} · GPU timer: ${report.gpuTimer ?? "none"} · parallel shader compile: ${report.parallelShaderCompile}`
     );
     console.table(rows);
     console.info("[perf] copy this:", JSON.stringify(report));

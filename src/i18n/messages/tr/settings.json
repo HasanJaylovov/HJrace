@@ -359,8 +359,7 @@
         "high": "Tam efektler",
         "highTouch": "MSAA hariç tam efektler",
         "ultra": "Yüksek ayarın efektleri, WebGPU ile"
-      },
-      "swapPending": "Ultra'ya geçiş ya da Ultra'dan dönüş, arabadan inince uygulanır"
+      }
     },
     "sharpLow": {
       "label": "Keskin Düşük",
@@ -712,7 +711,17 @@
       "experimental": "Deneysel",
       "inVr": "VR’da",
       "enterVr": "VR’a gir",
-      "vrUltra": "VR, Ultra'da değil, Yüksek veya daha düşük ayarda çalışır"
+      "vrUltra": "VR, Ultra'da değil, Yüksek veya daha düşük ayarda çalışır",
+      "ultraWaiting": "Ultra geçiş için bekliyor",
+      "ultraWaitingHint": "Oyun hâlâ WebGL ile çiziyor. Şimdi geç, bu sürüşü Ultra ile yeniden başlatır.",
+      "ultraWaitingLater": "Oyun hâlâ WebGL ile çiziyor. Ultra, arabadan inince başlar.",
+      "ultraLeaving": "Hâlâ Ultra'da",
+      "ultraLeavingHint": "Şimdi geç, bu sürüşü WebGL ile yeniden başlatır.",
+      "ultraLeavingLater": "Yeni seviye, arabadan inince WebGL ile başlar.",
+      "switchNow": "Şimdi geç",
+      "ultraOnWebGL": "Ultra, Yüksek olarak çalışıyor",
+      "ultraOnWebGLHint": "WebGPU bu tarayıcıda yakın zamanda başarısız oldu, bu yüzden oyun WebGL ile çiziyor.",
+      "tryAgain": "Tekrar dene"
     },
     "hud": {
       "title": "HUD’da neler görünsün"

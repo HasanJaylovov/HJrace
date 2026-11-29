@@ -317,7 +317,10 @@
       "nowPlaying": "{title}, {composer}",
       "enterVr": "VR’a gir",
       "settings": "Ayarlar",
-      "mainMenu": "Ana menü"
+      "mainMenu": "Ana menü",
+      "switchToUltra": "Şimdi Ultra'ya geç",
+      "leaveUltra": "Ultra'dan şimdi çık",
+      "switchRestarts": "Sürüş yeniden başlar"
     },
     "prompts": {
       "move": "Gezin",
