@@ -57,6 +57,8 @@ import { createGpuParticles } from "./gpu-particles";
 import type { GpuParticlesGpu, GpuParticlesOptions } from "../gpu-particles-gpu";
 // Points drawn as sized sprites (WebGPU has no point size)
 import { pointsAsSprites } from "./points-sprites";
+// Pipelines kept after their last user, for the next switch back (pipeline-retention.ts)
+import { retainPipelines, type PipelineRetention } from "./pipeline-retention";
 
 export type { HdrStage, WebGPUPostFx } from "./post";
 
@@ -106,6 +108,8 @@ export interface WebGPUKit {
   createGpuParticles(renderer: THREE.WebGLRenderer, opts: GpuParticlesOptions): GpuParticlesGpu | null;
   /** Every THREE.Points under `root` swapped for an instanced sprite at WebGL's size (WebGPU draws points one pixel wide) */
   pointsAsSprites(root: THREE.Object3D): void;
+  /** Keeps the renderer's pipelines after their last user (call once, after init); null when three can't */
+  retainPipelines(renderer: unknown): PipelineRetention | null;
 }
 
 export function loadWebGPUKit(): WebGPUKit {
@@ -131,5 +135,6 @@ export function loadWebGPUKit(): WebGPUKit {
         : null,
     createNightLights: (scene) => createNightLights(scene as unknown as Parameters<typeof createNightLights>[0]),
     pointsAsSprites: (root) => pointsAsSprites(root as unknown as Parameters<typeof pointsAsSprites>[0]),
+    retainPipelines: (renderer) => retainPipelines(renderer),
   };
 }

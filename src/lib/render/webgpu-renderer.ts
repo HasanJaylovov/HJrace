@@ -173,6 +173,9 @@ export async function prepareWebGPURenderer(
       lostListener?.(lostMessage);
     };
 
+    // Pipelines outlive their last user: a switch back to a sky, a car or a post chain seen before builds nothing
+    // (`?pipelines=release` lets them go at once, as three does, to measure the difference)
+    if (new URLSearchParams(window.location.search).get("pipelines") !== "release") kit.retainPipelines(renderer);
     // A draw into a target without the bound MRT's outputs would build an empty output struct (mrt-guard.ts)
     installMrtGuard(renderer);
     watchEmptyOutputs(renderer);
