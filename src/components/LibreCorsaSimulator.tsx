@@ -1948,7 +1948,8 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
         reversedDepthBuffer: new URLSearchParams(window.location.search).get("depth") !== "standard",
         hdr: wantsHdrOutput(),
       }).then((prepared) => {
-        if (cancelled) prepared?.renderer.dispose();
+        // Not needed after all: back to be kept for the next session (or disposed)
+        if (cancelled) prepared?.release();
         else if (prepared || rendererOverride()) start(prepared);
         else {
           recordWebGPUFailure(browserStore(), Date.now(), "init");

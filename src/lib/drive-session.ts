@@ -6582,7 +6582,10 @@ export class DriveSession {
       floorSparks.dispose();
       ultraParticles?.dispose();
       setKtx2Renderer(null);
-      renderer.dispose();
+      // WebGPU: the renderer is kept for the next session with its device and pipelines (webgpu-renderer.ts), or
+      // disposed when its device was lost; WebGL's context goes with the session, as always
+      if (prepared) prepared.release();
+      else renderer.dispose();
       window.clearInterval(nameplateBadgeTimer);
       nameplateBadges.dispose();
       host.nameplatesRef?.current?.hideAll();
