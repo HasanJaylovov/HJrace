@@ -411,6 +411,8 @@ const WARMUP_UPLOAD_BYTES = 96 * 1024 * 1024;
 const WARMUP_UPLOAD_BYTES_GENTLE = 24 * 1024 * 1024;
 /** A context loss heard of this soon after the page came back into view counts as one in the background (ms) */
 const BACKGROUND_LOSS_GRACE_MS = 5000;
+/** WebGL: how long the lights' compile for new conditions may hold the drive before the frames are left to do it (ms) */
+const RELIGHT_GIVE_UP_MS = 45_000;
 /** WebGPU: how long after a car switch (or its model's last new part) the car is watched for parts to precompile (ms) */
 const CAR_MODEL_WATCH_MS = 6000;
 /** On a gentle start the warm-up frame is drawn in parts first, each with this many materials' first draws at most */
@@ -4233,10 +4235,13 @@ export class DriveSession {
     const lightingKey = () => `${carHeadlights.spotCount}|${venueNight ? 1 : 0}|${opponentBeams ? 1 : 0}|${floodLights ? 1 : 0}`;
     const compileForRelight = () => {
       if (prepared || relighting || disposed || gpuLost || !warmupSettled) return;
-      if (appPhaseNow === "driving" && !this.snapshot.paused) this.togglePause();
+      // A drive under way waits for it (a time trial or a career round putting its night on as it starts): paused
+      // here, and let go again once done. Not an online race, which goes on for the others: there only the cover shows
+      const pausedHere = appPhaseNow === "driving" && !this.snapshot.paused && raceNow().kind !== "mp";
+      if (pausedHere) this.togglePause();
       this.publish({ preparingLights: true });
       const t0 = performance.now();
-      const all = camera.clone();
+      const all = (camera as THREE.Object3D).clone(false) as typeof camera;
       all.layers.enableAll();
       scene.updateMatrixWorld();
       const prevTarget = renderer.getRenderTarget();
@@ -4249,14 +4254,22 @@ export class DriveSession {
       } finally {
         renderer.setRenderTarget(prevTarget);
       }
-      relighting = compiled
+      // A compile that never settles (a context lost meanwhile polls for ever) is given up on: the frames do the rest
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const giveUp = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`not done after ${RELIGHT_GIVE_UP_MS} ms`)), RELIGHT_GIVE_UP_MS);
+      });
+      relighting = Promise.race([compiled, giveUp])
         .then(
           () => console.info(`[gpu] lights compiled for the new conditions: ${(performance.now() - t0).toFixed(0)} ms`),
           (err) => console.warn("[gpu] compiling for the new lights failed (the next frames will)", err)
         )
         .finally(() => {
+          clearTimeout(timer);
           relighting = null;
-          if (!disposed) this.publish({ preparingLights: false });
+          if (disposed) return;
+          this.publish({ preparingLights: false });
+          if (pausedHere && this.snapshot.paused && appPhaseNow === "driving") this.togglePause();
         });
     };
     /**
