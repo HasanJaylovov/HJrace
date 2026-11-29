@@ -12,6 +12,7 @@ import {
   emptyWheelButtons,
   findPad,
   HAT_ARROW,
+  inputWithWheel,
   isLikelyWheel,
   padDisplayName,
   pedalValue,
@@ -573,22 +574,27 @@ export function WheelSetup({ first }: { first?: boolean }) {
     (patch: Partial<WheelSettings>) => update((s) => ({ ...s, wheel: { ...s.wheel, ...patch } })),
     [update],
   );
+  /** Binds steering or a pedal: the input set up turns from the keyboard to the wheel with it (#276) */
+  const bindWheel = useCallback(
+    (patch: Partial<WheelSettings>) => update((s) => ({ ...s, device: inputWithWheel(s.device), wheel: { ...s.wheel, ...patch } })),
+    [update],
+  );
 
   // A recognised wheel base with no steering bound yet: bind its first axis and the type's defaults (calibrate to refine)
   useEffect(() => {
     if (w.steer || pads.length === 0) return;
     const patch = autoConfigureWheel(connectedPads(), w);
-    if (patch) setWheel(patch);
-  }, [pads.length, w, setWheel]);
+    if (patch) bindWheel(patch);
+  }, [pads.length, w, bindWheel]);
 
   const onSteer = useCallback(
     (steer: AxisBinding) => {
       const m = modeRef.current;
       if (m.kind !== "calibrating" || m.target !== "steer") return;
-      setWheel({ steer });
+      bindWheel({ steer });
       setMode(m.all ? { kind: "calibrating", target: "throttle", all: true } : IDLE);
     },
-    [setWheel, setMode],
+    [bindWheel, setMode],
   );
   const onPedal = useCallback(
     (target: PedalTarget, b: PedalBinding) => {
@@ -597,15 +603,15 @@ export function WheelSetup({ first }: { first?: boolean }) {
       const m = modeRef.current;
       if (m.kind !== "calibrating" || m.target !== target) return;
       if (target === "throttle") {
-        setWheel({ throttle: b });
+        bindWheel({ throttle: b });
         setMode(m.all ? { kind: "calibrating", target: "brake", all: true } : IDLE);
         return;
       }
       // The clutch is not part of Calibrate all: a pedal set may have none
-      setWheel(target === "clutch" ? { clutch: b } : { brake: b });
+      bindWheel(target === "clutch" ? { clutch: b } : { brake: b });
       setMode(IDLE);
     },
-    [setWheel, setMode],
+    [bindWheel, setMode],
   );
   const onCancelCal = useCallback(() => {
     if (modeRef.current.kind === "calibrating") setMode(IDLE);
