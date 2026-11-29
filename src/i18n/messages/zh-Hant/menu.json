@@ -477,6 +477,12 @@
     "confirmRestart": "重新啟動",
     "notNow": "稍後再說"
   },
+  "retiredApp": {
+    "title": "此桌面應用程式已停止維護",
+    "body": "我不再修正這個應用程式，力回饋在其中也無法運作。請改用新版 LibreCorsa 應用程式，或在 Chrome 或 Edge 中遊玩。",
+    "getApp": "取得新版應用程式",
+    "dismiss": "關閉"
+  },
   "loading": {
     "tipMenu": "按 Esc 可開啟車庫、彎道跳轉、AI 賽事與多人連線。",
     "tipBraking": "直線上重踩煞車，入彎時逐漸放開，順勢切向彎心。",

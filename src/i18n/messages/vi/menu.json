@@ -477,6 +477,12 @@
     "confirmRestart": "Khởi động lại",
     "notNow": "Để sau"
   },
+  "retiredApp": {
+    "title": "Ứng dụng máy tính này đã ngừng hỗ trợ",
+    "body": "Tôi không còn sửa lỗi cho ứng dụng này nữa, và phản hồi lực không hoạt động trong đó. Hãy tải ứng dụng LibreCorsa mới, hoặc chơi trên Chrome hay Edge.",
+    "getApp": "Tải ứng dụng mới",
+    "dismiss": "Đóng"
+  },
   "loading": {
     "tipMenu": "Phím Esc mở Garage, chọn nhanh khúc cua, đua với AI và chơi mạng.",
     "tipBraking": "Phanh thẳng tay lái, rồi nhả dần lực phanh khi xoay vào đỉnh cua.",

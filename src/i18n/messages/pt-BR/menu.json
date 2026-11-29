@@ -477,6 +477,12 @@
     "confirmRestart": "Reiniciar",
     "notNow": "Agora não"
   },
+  "retiredApp": {
+    "title": "Este app de desktop foi descontinuado",
+    "body": "Não faço mais correções neste app, e o force feedback não funciona nele. Baixe o novo app do LibreCorsa ou jogue no Chrome ou no Edge.",
+    "getApp": "Baixar o novo app",
+    "dismiss": "Dispensar"
+  },
   "loading": {
     "tipMenu": "Esc abre Garagem, salto para curva, corridas com IA e multiplayer.",
     "tipBraking": "Freie em linha reta, depois alivie até o ápice.",
