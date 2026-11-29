@@ -85,6 +85,7 @@ import { type ChassisSetup, DEFAULT_CHASSIS_SETUP, loadChassisSetup } from "@/li
 import { clampChassisToCarSheet } from "@/lib/sim/setup-sheet";
 import { buildSharedSetup, garageTunerFrom } from "@/lib/sim/setup-share";
 import { CameraRig, type CameraRigCar } from "@/lib/render/camera-rig";
+import { cameraFeelFrame, type CameraFeelFrame } from "@/lib/render/camera-feel";
 import { LapDeltaTracker } from "@/lib/sim/lap-delta";
 import { finalCornerZoneStartS, LEGACY_TRACK_LIMITS, TrackLimitsMonitor, type TrackLimitsRules } from "@/lib/sim/track-limits";
 import { stretchTimeS } from "@/lib/sim/course-limits";
@@ -3809,6 +3810,8 @@ export class DriveSession {
     const camFxDir = new THREE.Vector3();
     const camFxTo = new THREE.Vector3();
     const camFxTarget = new THREE.Vector3();
+    /** The player's camera effects at speed this frame (camera-feel.ts) */
+    const camFeel: CameraFeelFrame = { fovAddDeg: 0, shake: 0, vignette: 0, radialBlur: 0 };
     let aerialOverlayOff = false;
     // polish:B the podium shot takes the camera for a few seconds after a race; the drive's cameras start over after it
     const podium = new PodiumDirector(track, () => {
@@ -5833,7 +5836,17 @@ export class DriveSession {
         };
         podiumView.fogDensity = scene.fog instanceof THREE.FogExp2 ? scene.fog.density : 0.00035;
         podiumView.still = reducedMotion?.matches ?? false;
-        if (!placeShowCamera() && !podium.placeCamera(camera, podiumView)) cameraRig.update({
+        const showCamera = placeShowCamera() || podium.placeCamera(camera, podiumView);
+        // The camera effects at speed: the views on the car (and the chase cameras if asked), never in a headset, on three
+        // screens or in the shows; all zero leaves every view and the post chain as they were
+        const feelSettings = settingsNow.cameraFeel;
+        cameraFeelFrame(
+          feelSettings,
+          { mode, speedKmh: camCar.telemetry.speedKmh, inVr, triple: screensNow !== null, menu: inMenu || showCamera },
+          camFeel
+        );
+        postFx.setSpeedFx?.(camFeel.vignette, camFeel.radialBlur, feelSettings.vignette > 0 || feelSettings.radialBlur > 0);
+        if (!showCamera) cameraRig.update({
           dt: drawDtS,
           nowMs,
           mode,
@@ -5848,6 +5861,7 @@ export class DriveSession {
           inVr,
           freeInput: mode === "free" ? freeCamInput : undefined,
           freeMinY,
+          feel: camFeel,
           menu: inMenu
             ? {
                 close: appPhase === "wizard" && wizardStep === "car",
