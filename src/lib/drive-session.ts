@@ -184,6 +184,7 @@ import {
 import { partsByNewKeys, slicesByBytes, textureBytes } from "@/lib/render/gpu-pace";
 import { createGpuLayer } from "@/lib/render/gpu-layer";
 import { countContext } from "@/lib/render/gpu-counters";
+import { retainWebGLPrograms } from "@/lib/render/program-retention";
 import { SessionPerfMonitor, type PerfPhase } from "@/lib/render/session-perf";
 import { FramePacer } from "@/lib/render/frame-pacer";
 import {
@@ -6490,8 +6491,18 @@ export class DriveSession {
       frameLoop(nowMs);
       gpuLayer.endFrame(lastDrawMs === nowMs);
     };
+    // WebGL: programs outlive the materials that linked them (program-retention.ts; `?pipelines=release` as three)
+    const programsKept = !prepared && new URLSearchParams(window.location.search).get("pipelines") !== "release" ? retainWebGLPrograms(renderer) : null;
+    const drawLoop = gpuLayer.timer ? gpuTimedAnimate : frameLoop;
     // setAnimationLoop runs on window rAF normally and on the headset's frame loop in VR
-    renderer.setAnimationLoop(gpuLayer.timer ? gpuTimedAnimate : frameLoop);
+    renderer.setAnimationLoop(
+      programsKept
+        ? (nowMs: number) => {
+            drawLoop(nowMs);
+            programsKept.tick();
+          }
+        : drawLoop
+    );
 
     this.teardown = () => {
       disposed = true;
