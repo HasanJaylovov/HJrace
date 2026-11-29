@@ -1852,7 +1852,7 @@ export class DriveSession {
     const shadowCache = webgpuKit ? null : new StaticShadowCache(renderer, env.sunLight);
     if (new URLSearchParams(window.location.search).has("profile")) {
       (window as unknown as { __lcShadowCache?: unknown }).__lcShadowCache = {
-        stats: () => shadowCache?.stats(),
+        stats: () => (shadowCache ? shadowCache.stats() : webgpuKit?.sunShadowStats()),
         get enabled() {
           return staticShadowFrame.enabled;
         },
