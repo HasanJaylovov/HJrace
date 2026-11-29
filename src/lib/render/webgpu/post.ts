@@ -74,6 +74,7 @@ import { setOcclusionDither } from "./occlusion-dither";
 import { createAtmosphere } from "./atmosphere";
 import { StageSwitch, gateUpdates, sampleAt } from "./stage-switch";
 import { LIGHTNING } from "../lightning-schedule";
+import { MIP_BIAS_TAA, mipBias } from "./mip-bias";
 
 /*
  * The post-processing chain on WebGPU: the WebGL chain (golden-hour-environment.ts createPostFx) rebuilt as one three
@@ -539,6 +540,9 @@ export function createWebGPUPostFx(
   const velocityDebug = new URLSearchParams(window.location.search).has("velocity-debug");
   const nanDebug = new URLSearchParams(window.location.search).has("nan-debug");
   const logBuilds = new URLSearchParams(window.location.search).has("profile");
+  /** `?mipbias=<stops>` overrides MIP_BIAS_TAA (the bias on top of the TAA's resolution share) for tuning */
+  const mipParam = Number(new URLSearchParams(window.location.search).get("mipbias") ?? NaN);
+  const mipBiasTaa = Number.isFinite(mipParam) ? mipParam : MIP_BIAS_TAA;
   /** Three screens (setViews), or null while one picture fills the canvas */
   let views: PostFxView[] | null = null;
   /** Ultra's TRAA on a chain: the main one, while one picture fills the canvas (the side screens' cameras are their own) */
@@ -1539,6 +1543,8 @@ export function createWebGPUPostFx(
       // and write the scene pass's own texture, and MRT outputs left bound don't match the canvas
       if (renderer.getRenderTarget() !== null) renderer.setRenderTarget(null);
       if (renderer.getMRT() !== null) renderer.setMRT(null);
+      // The scene's textures a little sharper while the TAA resolve gathers them (mip-bias.ts), none without it
+      mipBias.value = !views && main.traa ? Math.log2(Math.max(0.25, main.innerScale)) + mipBiasTaa : 0;
       if (!views) {
         watchCut();
         // The sun's rays: where the sun is on screen now. The first low sun builds their stage, wherever the camera

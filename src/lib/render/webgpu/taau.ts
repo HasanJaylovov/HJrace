@@ -5,6 +5,7 @@ import {
   context,
   exp,
   float,
+  floor,
   Fn,
   ivec2,
   luminance,
@@ -17,6 +18,7 @@ import {
   perspectiveDepthToViewZ,
   property,
   texture,
+  textureSize,
   uniform,
   uv,
   vec2,
@@ -28,7 +30,7 @@ import { finiteRgb } from "./sky";
 import { clipAABB, flickerReduction, sampleCurrentDepth, samplePreviousDepth } from "three/examples/jsm/tsl/utils/TAAUtils.js";
 
 /*
- * three r187's TAAUNode (MIT, three.js authors) with two changes for a racing game, where the camera follows a car
+ * three r187's TAAUNode (MIT, three.js authors) with these changes for a racing game, where the camera follows a car
  * at up to 90 m/s:
  *   1. History validity. three's disocclusion test reprojects last frame's depth by the camera's movement only, so a
  *      surface moving with the camera (the followed car, a car alongside) always reads as disoccluded at speed: its
@@ -42,6 +44,10 @@ import { clipAABB, flickerReduction, sampleCurrentDepth, samplePreviousDepth } f
  *      half-float history holds) turned the whole 3x3 neighbourhood's variance into NaN, and the history then spread it
  *      frame after frame into a black disc (seen on the car's engine cover at night). Which surface draws the
  *      non-finite pixel is not known yet.
+ *   4. The history read through a Catmull-Rom filter (5 bilinear taps) in place of one bilinear tap: a bilinear read
+ *      averages neighbouring texels every frame, so the history blurred a little more each frame it was carried (the
+ *      soft boards and fences of a still frame, at Native too). Catmull-Rom keeps the detail; its small overshoot is
+ *      clipped to the neighbourhood like the rest of the history.
  * Everything else (jitter, the 9-tap Blackman-Harris reconstruction, variance clipping, the thin-feature lock, the
  * flicker reduction, the seed after a resize) is three's, from its setup().
  */
@@ -163,7 +169,28 @@ class RacingTAAUNode extends (TAAUNode as unknown as new (...args: Loose[]) => L
       const variance = moment2.div(N).sub(mean.pow2()).max(0).sqrt().mul(varianceGamma);
       const minColor = mean.sub(variance);
       const maxColor = mean.add(variance);
-      const historySample = historyNode.sample(historyUV);
+      // (4) Catmull-Rom from 5 bilinear taps (the corner taps' weights are small enough to leave out)
+      const historySize: Loose = vec2(textureSize(historyNode) as Loose);
+      const samplePos: Loose = historyUV.mul(historySize);
+      const tc1: Loose = floor(samplePos.sub(0.5)).add(0.5).toVar();
+      const f: Loose = samplePos.sub(tc1).toVar();
+      const w0: Loose = f.mul(f.mul(f.mul(-0.5).add(1.0)).sub(0.5));
+      const w1: Loose = f.mul(f).mul(f.mul(1.5).sub(2.5)).add(1.0);
+      const w2: Loose = f.mul(f.mul(f.mul(-1.5).add(2.0)).add(0.5));
+      const w3: Loose = f.mul(f).mul(f.mul(0.5).sub(0.5));
+      const w12: Loose = w1.add(w2).toVar();
+      const tc0: Loose = tc1.sub(1.0).div(historySize);
+      const tc3: Loose = tc1.add(2.0).div(historySize);
+      const tc12: Loose = tc1.add(w2.div(w12)).div(historySize);
+      const tap = (x: Loose, y: Loose): Loose => (historyNode as Loose).sample(vec2(x, y)).level(0);
+      const cr: Loose = tap(tc12.x, tc0.y)
+        .mul(w12.x.mul(w0.y))
+        .add(tap(tc0.x, tc12.y).mul(w0.x.mul(w12.y)))
+        .add(tap(tc12.x, tc12.y).mul(w12.x.mul(w12.y)))
+        .add(tap(tc3.x, tc12.y).mul(w3.x.mul(w12.y)))
+        .add(tap(tc12.x, tc3.y).mul(w12.x.mul(w3.y)));
+      const crWeight: Loose = w12.x.mul(w0.y).add(w0.x.mul(w12.y)).add(w12.x.mul(w12.y)).add(w3.x.mul(w12.y)).add(w12.x.mul(w3.y));
+      const historySample = cr.div(crWeight).max(0);
       const historyColor = vec4(finiteRgb(historySample.rgb), historySample.a); // (3)
       const clippedHistoryColor = clipAABB(mean.clamp(minColor, maxColor), historyColor, minColor, maxColor);
 

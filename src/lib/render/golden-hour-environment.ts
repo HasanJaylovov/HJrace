@@ -406,6 +406,18 @@ export interface PostFx {
   dispose(): void;
 }
 
+/**
+ * Ultra's temporal resolve (WebGPU TAAU) blends jittered frames, which softens the image a native MSAA frame keeps
+ * sharp (the boards' lettering, the grid boxes, the fences): RCAS takes at least `floor` there, Native included, and
+ * `extra` more on top of the upscaling's own amount. `?taasharp=<floor>,<extra>` overrides it for tuning
+ */
+const TAA_SHARPEN = { floor: 0.35, extra: 0.2, max: 0.75 } as const;
+
+function taaSharpen(): { floor: number; extra: number } {
+  const tuned = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("taasharp")?.split(",").map(Number) : undefined;
+  return tuned?.length === 2 && tuned.every(Number.isFinite) ? { floor: tuned[0], extra: tuned[1] } : TAA_SHARPEN;
+}
+
 /** Auto-scaled RCAS sharpening strength from `effectivePixelRatio / nativeDpr` (0 at native >= 98%, up to 0.55) */
 export function rcasSharpnessForRatio(effectiveRatio: number): number {
   return effectiveRatio >= 0.98 ? 0 : THREE.MathUtils.clamp((1 - effectiveRatio) * 1.15, 0.15, 0.55);
@@ -468,7 +480,11 @@ export function applyGraphicsQuality(renderer: THREE.WebGLRenderer, postFx: Post
     postFx.multisampled ?? POST_LOOK.postSamples(quality, plan.msaa, mobileClassGpu()) > 0,
     Boolean(plan.traa) && postFx.upscaler === "temporal"
   );
-  const autoSharp = rcasSharpnessForRatio(sizes.effectiveRatio / nativeDpr);
+  let autoSharp = rcasSharpnessForRatio(sizes.effectiveRatio / nativeDpr);
+  if (plan.traa && postFx.upscaler === "temporal") {
+    const taa = taaSharpen();
+    autoSharp = THREE.MathUtils.clamp(Math.max(taa.floor, autoSharp + taa.extra), 0, TAA_SHARPEN.max);
+  }
   const sharpness = plan.sharpen === true ? Math.max(0.4, autoSharp) : plan.sharpen === false ? 0 : autoSharp;
   postFx.setSharpness(sharpness);
   env.setQuality(quality, plan.bloom);

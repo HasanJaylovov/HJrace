@@ -21,6 +21,8 @@ import "./world-patches";
 import "./specular-aa";
 // Wires kept about a pixel wide (wire-aa.ts)
 import "./wire-aa";
+// Ultra's TAA mip bias over every scene texture (mip-bias.ts; post.ts sets it)
+import "./mip-bias";
 import "./probe-grid";
 import "./asphalt";
 import "./scenery";
