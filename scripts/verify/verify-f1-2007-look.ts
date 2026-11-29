@@ -146,7 +146,8 @@ async function main(): Promise<void> {
       board ? `specular ${spec?.specularFactor}, fresnelMaxLevel ${fmax}, coat ${coated}, weave x${scale}` : 'no floor material',
     );
   }
-  const factor = (team: string) => byKn5(glbs.get(team)!, 'WCCARBODY')?.pbrMetallicRoughness?.baseColorFactor?.[0] ?? 0;
+  // (absent: glTF's default, 1, as a file written by gltf-transform leaves it out)
+  const factor = (team: string) => byKn5(glbs.get(team)!, 'WCCARBODY')?.pbrMetallicRoughness?.baseColorFactor?.[0] ?? 1;
   check("McLaren's silver under its own ksDiffuse 0.25 (of AC's usual 0.4)", Math.abs(factor('mclaren') - 0.625) < 1e-3, String(factor('mclaren')));
   check("Ferrari's red under its skin's ksDiffuse 0.3", Math.abs(factor('ferrari') - 0.75) < 1e-3, String(factor('ferrari')));
   check('a team at AC\'s usual 0.4 keeps its paint as baked', Math.abs(factor('williams') - 1) < 1e-3, String(factor('williams')));
