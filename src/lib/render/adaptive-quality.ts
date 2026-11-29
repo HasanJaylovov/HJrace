@@ -85,8 +85,12 @@ export function renderQuality(quality: GraphicsQuality): RenderQuality {
 export type UpscaleMode = "native" | "quality" | "balanced" | "performance";
 export const UPSCALE_MODES: readonly UpscaleMode[] = ["native", "quality", "balanced", "performance"];
 export const UPSCALE_SCALE: Record<UpscaleMode, number> = { native: 1, quality: 0.77, balanced: 0.67, performance: 0.5 };
-/** The upscaling Ultra starts on (measured 29 Nov 2026: see the report in the upscaling commit) */
-export const UPSCALE_DEFAULT: UpscaleMode = "quality";
+/**
+ * The upscaling Ultra starts on: Native. Ultra's frames are mostly held by the CPU (draw calls), where drawing fewer
+ * pixels buys nothing and the upscale only softens the image; the ladder steps to Quality and Balanced on frames the
+ * GPU holds (orderForBound)
+ */
+export const UPSCALE_DEFAULT: UpscaleMode = "native";
 
 /** `?upscale=<mode>` overrides the player's (for A/B measuring) */
 function upscaleOverride(): UpscaleMode | null {
@@ -710,7 +714,9 @@ const HELPS: Record<"gpu" | "cpu", readonly RungId[]> = {
 
 /**
  * The rung order for the next step: the `taken` rungs already on stay first and in place, then the rungs that help
- * `bound`'s side, then the rest in their order. Unchanged (opts.order, or the default) with no bound or on touch.
+ * `bound`'s side, then the rest in their order. Unchanged (opts.order, or the default) on touch, and with no bound
+ * outside Ultra. Ultra's upscaling steps lead only on frames the GPU holds: on any other slow frame (the CPU's, or
+ * unclear) they go last, as drawing fewer pixels would only soften the image.
  */
 export function orderForBound(
   quality: GraphicsQuality,
@@ -720,17 +726,19 @@ export function orderForBound(
   opts?: PlanOptions
 ): readonly RungId[] {
   const current = opts?.order ?? defaultOrder(opts, quality);
-  if (!bound || opts?.touch) return current;
+  if (opts?.touch || (!bound && quality !== "ultra")) return current;
   const done = ladderFor(quality, renderScale, opts)
     .slice(0, Math.max(0, taken))
     .map((r) => r.id);
+  // Ultra's upscaling steps, off a GPU-bound frame: last
+  const upscales = quality === "ultra" && bound !== "gpu" ? current.filter((id) => (UPSCALE_RUNGS as readonly RungId[]).includes(id) && !done.includes(id)) : [];
   // Ultra's upscaling steps and extras not yet taken stay ahead of everything: Ultra steps down to High's look before
   // High's own rungs
   const lead: readonly RungId[] = ULTRA_LADDER;
-  const extras = quality === "ultra" ? current.filter((id) => lead.includes(id) && !done.includes(id)) : [];
-  const rest = current.filter((id) => !done.includes(id) && !extras.includes(id));
-  const helps = rest.filter((id) => HELPS[bound].includes(id));
-  return [...done, ...extras, ...helps, ...rest.filter((id) => !helps.includes(id))];
+  const extras = quality === "ultra" ? current.filter((id) => lead.includes(id) && !done.includes(id) && !upscales.includes(id)) : [];
+  const rest = current.filter((id) => !done.includes(id) && !extras.includes(id) && !upscales.includes(id));
+  const helps = bound ? rest.filter((id) => HELPS[bound].includes(id)) : [];
+  return [...done, ...extras, ...helps, ...rest.filter((id) => !helps.includes(id)), ...upscales];
 }
 
 const samePlan = (a: RenderPlan, b: RenderPlan) =>
