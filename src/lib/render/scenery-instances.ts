@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { staticShadowsChangedIn } from "./static-shadow-epoch";
+import { setStaticShadowLevelSource } from "./static-shadow-epoch";
 import { withBasePath } from "@/lib/base-path";
 import { createGltfLoader } from "@/lib/render/gltf-loader";
 import { DETAIL_LAYER, SHADOW_PROXY_LAYER } from "@/lib/render/layers";
@@ -248,8 +248,10 @@ class TileLod extends THREE.LOD {
 
   /** Per level: whether it holds a shadow caster (found on first use) */
   private castsByLevel: boolean[] = [];
+  /** The level the sun's cached static shadows last saw */
+  shadowLevel = -1;
 
-  private casts(level: number): boolean {
+  casts(level: number): boolean {
     const object = this.levels[level]?.object;
     if (!object) return false;
     let casts = this.castsByLevel[level];
@@ -266,6 +268,9 @@ class TileLod extends THREE.LOD {
   override update(camera: THREE.Camera): void {
     const levels = this.levels;
     if (levels.length <= 1) return;
+    // The sun's shadow cascades keep the view's pick (three's WebGPU renderer runs this for each cascade's camera, high
+    // above the circuit; WebGL's shadow pass never does)
+    if ((camera as THREE.OrthographicCamera).isOrthographicCamera) return;
     _camPos.setFromMatrixPosition(camera.matrixWorld);
     const distance = this.box.distanceToPoint(_camPos) / ((camera as THREE.PerspectiveCamera).zoom ?? 1);
     levels[0].object.visible = true;
@@ -278,9 +283,6 @@ class TileLod extends THREE.LOD {
       levels[i].object.visible = true;
     }
     const picked = i - 1;
-    // A switch to or from a level with shadow casters changes the sun's static shadows there (static-shadow-cache.ts)
-    const was = (this as unknown as { _currentLevel: number })._currentLevel;
-    if (picked !== was && (this.casts(picked) || this.casts(was))) staticShadowsChangedIn(this.box);
     (this as unknown as { _currentLevel: number })._currentLevel = picked;
     for (; i < levels.length; i++) levels[i].object.visible = false;
 
@@ -555,6 +557,20 @@ function addShadowProxies(level: THREE.Object3D, source: THREE.Object3D): void {
   });
   for (const p of proxies) level.add(p);
 }
+
+/**
+ * The sun's cached static shadows (static-shadow-fit.ts), at their shadow pass: each tile whose level has changed since
+ * the last one, to or from a level with shadow casters. Compared there, not reported as levels switch: the reflection
+ * probe and the mirrors pick levels for their own cameras between the view's passes.
+ */
+setStaticShadowLevelSource((visit) => {
+  for (const lod of tileLods) {
+    const level = (lod as unknown as { _currentLevel: number })._currentLevel;
+    if (level === lod.shadowLevel) continue;
+    if (lod.casts(level) || (lod.shadowLevel >= 0 && lod.casts(lod.shadowLevel))) visit(lod.box);
+    lod.shadowLevel = level;
+  }
+});
 
 /** Forget scenery from a previous circuit (its meshes are disposed with the scene) */
 export function resetSceneryInstances(): void {
