@@ -1,5 +1,5 @@
 /**
- * `?profile&fxtest=smoke,gravel,sparks,flames,steam,haze`: forces the player's car to throw an effect whatever it is
+ * `?profile&fxtest=smoke,gravel,sparks,flames,steam`: forces the player's car to throw an effect whatever it is
  * doing, so a headless run (chase camera on autopilot) can screenshot and measure it on either renderer. Visual only:
  * the effects' emitters read it, nothing the car does changes. Without `?profile` it is always off.
  *

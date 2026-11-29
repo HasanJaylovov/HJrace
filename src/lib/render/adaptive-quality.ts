@@ -111,8 +111,6 @@ export interface RenderPlan {
    * dust and bouncing gravel, sparks lighting the road, exhaust flames, brake steam, the other cars' smoke and dirt
    */
   particles?: boolean;
-  /** Ultra: heat haze behind the exhaust (with `particles`) */
-  haze?: boolean;
   /**
    * Ultra: order-independent transparency (webgpu/post.ts, three's OITPassNode): smoke, spray and glass layer
    * correctly whatever order they are drawn in
@@ -280,7 +278,6 @@ export type UltraExtraId =
   | "splashes"
   | "glass"
   | "particles"
-  | "haze"
   | "oit"
   | "wakes"
   | "water"
@@ -318,7 +315,6 @@ const ULTRA_EXTRA_FIELD: Record<UltraExtraId, UltraExtraId> = {
   splashes: "splashes",
   glass: "glass",
   particles: "particles",
-  haze: "haze",
   oit: "oit",
   wakes: "wakes",
   water: "water",
@@ -355,7 +351,6 @@ export const ULTRA_EXTRA_NAMES: Record<UltraExtraId, string> = {
   splashes: "splashes",
   glass: "glass",
   particles: "particles",
-  haze: "haze",
   oit: "oit",
   wakes: "wakes",
   water: "water",
@@ -392,7 +387,6 @@ const ULTRA_EXTRA_LABEL: Record<UltraExtraId, string> = {
   splashes: "rain splashes off",
   glass: "rain on the glass simplified",
   particles: "GPU particles off",
-  haze: "heat haze off",
   oit: "transparency layering off",
   wakes: "puddle wakes off",
   water: "moving water off",
@@ -494,7 +488,6 @@ const RUNG_BY_ID: Record<RungId, Rung> = {
   splashes: extraRung("splashes"),
   glass: extraRung("glass"),
   particles: extraRung("particles"),
-  haze: extraRung("haze"),
   oit: extraRung("oit"),
   wakes: extraRung("wakes"),
   water: extraRung("water"),
@@ -536,7 +529,6 @@ export const ULTRA_EXTRAS: readonly UltraExtraId[] = [
   "contact",
   "cascades",
   "splashes",
-  "haze",
   "particles",
   "glass",
   "lamps",

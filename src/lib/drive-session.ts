@@ -1923,7 +1923,6 @@ export class DriveSession {
     // Ultra's particles on the GPU (ultra-particles.ts): built once a plan first asks for them (after the sparks)
     let ultraParticles: UltraParticles | null = null;
     let particlesWanted = false;
-    let hazeWanted = false;
     let syncUltraParticles = () => {};
     if (profiling) (window as unknown as { __lcTrackState?: unknown }).__lcTrackState = trackState;
     /**
@@ -2490,7 +2489,6 @@ export class DriveSession {
       if (puddleWakes.enabled) puddleWakes.prime();
       visualFx.spray.puddles = puddleWakes.enabled ? puddleWakes : null;
       particlesWanted = webgpuKit !== null && plan.particles === true && !touchGraphics;
-      hazeWanted = plan.haze === true;
       syncUltraParticles();
       // Scanned surface detail: none on Low, parallax on Ultra while the governor keeps it at High
       setSurfaceDetailQuality(plan.quality === "high" && g.quality === "ultra" ? "ultra" : plan.quality, onWebGPU);
@@ -2741,7 +2739,6 @@ export class DriveSession {
       }
       if (ultraParticles) {
         ultraParticles.enabled = particlesWanted;
-        ultraParticles.haze = hazeWanted;
       }
     };
     syncUltraParticles();

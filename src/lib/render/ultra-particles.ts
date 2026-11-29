@@ -12,7 +12,6 @@ import { SURFACE_CODE } from "@/lib/sim/tyre-slide-fx";
  * Ultra's particles (rung `particles`): hands the CPU systems' spawns to the GPU (gpu-particles-gpu.ts) and adds what
  * only Ultra throws:
  * - exhaust flames on the overrun, as the car's sound plays its pops and backfires (lc26-audio.ts `exhaustPopEvents`)
- * - heat haze behind the exhaust (rung `haze`)
  * - brake steam off hot brakes on a wet road
  * - the other cars' smoke, dust and gravel, from the surface and the slide under each of their wheels (the field
  *   frame's `wheelFx`)
@@ -69,8 +68,6 @@ interface FieldOwed {
 
 export class UltraParticles {
   private on = false;
-  /** Heat haze behind the player's exhaust (its own rung) */
-  haze = true;
   private readonly sink: GpuParticleSink;
   private readonly s = newSpawn();
   /** Pops waiting on their delay (s, counting down), with their gain */
@@ -79,7 +76,6 @@ export class UltraParticles {
   private readonly owed = new Map<string, FieldOwed>();
   private readonly gpuDebris: GpuDebrisSink;
   private readonly debrisWheel: DebrisWheel = { x: 0, z: 0, ground: 0, code: 0, vx: 0, vz: 0, fx: 0, fz: 1, slide: 0, spin: 0 };
-  private hazeOwed = 0;
   private readonly steamOwed = [0, 0, 0, 0];
   private frameNo = 0;
   private testPopS = 0;
@@ -149,7 +145,6 @@ export class UltraParticles {
     for (const p of peers) this.peersById.set(p.peerId, p);
     if (player && d > 0) {
       this.playerFlames(d, player);
-      if (this.haze) this.playerHaze(d, player);
       this.playerSteam(d, player);
       this.sparkGlowFrame(d, player);
     } else {
@@ -250,45 +245,6 @@ export class UltraParticles {
       this.flame(at, _fwd, peer.speedKmh / 3.6, pop.gain);
     }
     this.opponentPops.length = 0;
-  }
-
-  /** Hot air off the exhaust, rising and lagging behind: the scene behind it shimmers */
-  private playerHaze(d: number, car: UltraPlayerCar): void {
-    const t = car.telemetry;
-    if (!(t.rpm > 1500) && !fxTest("haze")) return;
-    const thr = THREE.MathUtils.clamp(t.throttle, 0, 1);
-    this.hazeOwed = Math.min(4, this.hazeOwed + d * 28);
-    if (this.hazeOwed < 1) return;
-    const at = this.playerExhaust(car, _pos);
-    const s = this.s;
-    for (; this.hazeOwed >= 1; this.hazeOwed--) {
-      s.x = at.x;
-      s.y = at.y + 0.05;
-      s.z = at.z;
-      s.vx = _fwd.x * (car.vxMs * 0.75 - 2);
-      s.vy = 0.5;
-      s.vz = _fwd.z * (car.vxMs * 0.75 - 2);
-      s.ground = at.y - 1;
-      s.life = 0.45 + 0.2 * Math.random();
-      s.size0 = 0.35;
-      s.size1 = 1.1;
-      s.alpha = 0.55 + 0.45 * thr;
-      s.spin = Math.random() * 100;
-      s.spinRate = 0;
-      s.glow = 0;
-      s.glowFade = 0;
-      s.r = s.g = s.b = 0;
-      s.solidLight = 0;
-      s.drag = 4;
-      s.gravity = 0;
-      s.rise = 0.8;
-      s.bounce = 0;
-      s.count = 1;
-      s.posJitter = 0.1;
-      s.velJitter = 0.3;
-      s.sizeJitter = 0.2;
-      this.gpu.spawn("haze", s);
-    }
   }
 
   /** Steam off brakes hot enough to boil the water thrown on them */
@@ -415,15 +371,15 @@ export class UltraParticles {
     if (this.frameNo % 240 === 0) for (const [id, o] of this.owed) if (this.frameNo - o.seen > 240) this.owed.delete(id);
   }
 
-  /** `?fxtest=debug`: one still particle of each group in a row above the car (soft, glow, solid, haze) */
+  /** `?fxtest=debug`: one still particle of each group in a row above the car (soft, glow, solid) */
   private debugMarkers(car: UltraPlayerCar): void {
     const at = this.playerExhaust(car, _pos);
     const s = this.s;
-    const groups = ["soft", "glow", "solid", "haze"] as const;
+    const groups = ["soft", "glow", "solid"] as const;
     _right.crossVectors(_fwd, THREE.Object3D.DEFAULT_UP).normalize();
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < groups.length; i++) {
       Object.assign(s, {
-        x: at.x + _right.x * (i - 1.5) * 1.2, y: at.y + 1.6, z: at.z + _right.z * (i - 1.5) * 1.2, vx: 0, vy: 0, vz: 0,
+        x: at.x + _right.x * (i - 1) * 1.2, y: at.y + 1.6, z: at.z + _right.z * (i - 1) * 1.2, vx: 0, vy: 0, vz: 0,
         ground: at.y - 5, life: 0.2, size0: 0.8, size1: 0.8, alpha: 1, spin: 0, spinRate: 0, glow: 0, glowFade: 0,
         r: i === 1 ? 6 : 0.9, g: i === 1 ? 1 : 0.3, b: i === 1 ? 6 : 0.3, solidLight: 1, drag: 0, gravity: 0, rise: 0,
         bounce: 0, count: 1, posJitter: 0, velJitter: 0, sizeJitter: 0,
