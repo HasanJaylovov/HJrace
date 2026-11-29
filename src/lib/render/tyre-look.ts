@@ -140,9 +140,10 @@ export const TYRE_LOOK = {
   blisterRadius: 0.32,
   blisterDark: 0.45,
   /** Pickup: specks per metre, the share at a full level, their colour (linear) */
-  pickupCells: 160,
-  pickupShare: 0.35,
-  pickupColor: [0.09, 0.075, 0.055] as const,
+  pickupCells: 220,
+  pickupShare: 0.3,
+  pickupRadius: 0.32,
+  pickupColor: [0.05, 0.043, 0.035] as const,
   /** The marks fade out between these tread footprints per pixel (m) */
   fade: [0.006, 0.016] as const,
 };
@@ -208,8 +209,11 @@ if ( dot( uTyreLook, uTyreLook ) + uTyrePickup > 0.0 ) {
 	float tlPit = tlHas * ( 1.0 - smoothstep( 0.55, 1.0, tlD ) );
 	float tlLip = tlHas * smoothstep( 0.7, 1.0, tlD ) * ( 1.0 - smoothstep( 1.0, 1.25, tlD ) );
 	// Pickup: specks of dirt and rubber
-	vec2 tlSp = floor( tlTc * ${f(TYRE_LOOK.pickupCells)} );
-	float tlSpeck = step( tyreLookHash( tlSp ), ${f(TYRE_LOOK.pickupShare)} * uTyrePickup );
+	vec2 tlSc = tlTc * ${f(TYRE_LOOK.pickupCells)};
+	vec2 tlSp = floor( tlSc );
+	vec2 tlSAt = vec2( tyreLookHash( tlSp + 2.9 ), tyreLookHash( tlSp + 8.3 ) ) * 0.4 + 0.3;
+	float tlSpeck = step( tyreLookHash( tlSp ), ${f(TYRE_LOOK.pickupShare)} * uTyrePickup )
+		* ( 1.0 - smoothstep( ${f(TYRE_LOOK.pickupRadius * 0.6)}, ${f(TYRE_LOOK.pickupRadius)}, length( fract( tlSc ) - tlSAt ) ) );
 	// A worn, hot tread is dusty (a lighter grey), the marks darker
 	float tlMatte = clamp( 0.8 * uTyreLook.x + 0.5 * uTyreLook.y, 0.0, 1.0 ) * tlTread;
 	diffuseColor.rgb *= ( 1.0 + ${f(TYRE_LOOK.dusty)} * tlMatte ) * ( 1.0 - tlK * ( ${f(TYRE_LOOK.grainDark)} * tlGrain + ${f(TYRE_LOOK.blisterDark)} * tlPit - 0.25 * tlLip ) );

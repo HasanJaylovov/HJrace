@@ -332,7 +332,12 @@ registerNodePatch("tyre-look", (material, ...args) => {
       const dist = length(cell.fract().sub(at)).div(L.blisterRadius).toVar();
       const pit = has.mul(float(1.0).sub(smoothstep(0.55, 1.0, dist)));
       const lip = has.mul(smoothstep(0.7, 1.0, dist)).mul(float(1.0).sub(smoothstep(1.0, 1.25, dist)));
-      const speck = step(lookHash(tc.mul(L.pickupCells).floor()), pickup.mul(L.pickupShare));
+      const sc = tc.mul(L.pickupCells).toVar();
+      const sp = sc.floor().toVar();
+      const sAt = vec2(lookHash(sp.add(2.9)), lookHash(sp.add(8.3))).mul(0.4).add(0.3);
+      const speck = step(lookHash(sp), pickup.mul(L.pickupShare)).mul(
+        float(1.0).sub(smoothstep(L.pickupRadius * 0.6, L.pickupRadius, length(sc.fract().sub(sAt))))
+      );
       const matte = clamp(look.x.mul(0.8).add(look.y.mul(0.5)), 0.0, 1.0).mul(tread);
       const dark = float(1.0).sub(k.mul(grain.mul(L.grainDark).add(pit.mul(L.blisterDark)).sub(lip.mul(0.25)))).mul(matte.mul(L.dusty).add(1.0));
       setDiffuseRgb(mix(diffuseColor.rgb.mul(dark), vec3(...L.pickupColor), k.mul(speck)) as unknown as V3);
