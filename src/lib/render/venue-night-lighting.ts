@@ -57,7 +57,7 @@ export interface VenueNightLighting {
    * circuit's pools at the night share now. Black on a floodlit circuit (its key light lights the cars) and by day.
    * For the cars (car-lamp-light.ts), which the map does not reach.
    * `media`: for what real lights don't reach (the rain's streaks, the spray, the GPU particles): every pool counts,
-   * whether the map or a real light lights the ground under it (setLampPools, setPoolHandoff)
+   * whether or not a real light stands in for it (setLampPools, setPoolHandoff)
    */
   lightAt(x: number, z: number, out: THREE.Color, media?: boolean): THREE.Color;
   /**
@@ -77,9 +77,9 @@ export interface VenueNightLighting {
    */
   setLampPools(on: boolean): void;
   /**
-   * With `poolHandoff` (WebGL's flood lights, flood-lights.ts): the lamps lit by real lights now, each with its
-   * crossfade weight (0..1); their pools step out of the map (and out of lightAt) by that weight. At most
-   * POOL_HANDOFF_MAX
+   * With `poolHandoff` (WebGL's floodlights, flood-lights.ts): the lamps lighting the cars as real lights now, each
+   * with its crossfade weight (0..1); their pools step out of lightAt (the cars' share of the pools) by that weight.
+   * The map keeps them: the ground is lit by the map either way. At most POOL_HANDOFF_MAX
    */
   setPoolHandoff(slots: ReadonlyArray<{ light: VenueLampLight; weight: number }>): void;
   /** 0 by day .. 1 at night (the environment's night share) */
@@ -217,8 +217,6 @@ export function chainShaderPatch(mat: THREE.Material, key: string, patch: (shade
   mat.needsUpdate = true;
 }
 
-const POOL_HANDOFF_MAX_GLSL = 6;
-
 const VENUE_VERTEX_PATCHES = [
   ["#include <common>", "#include <common>\nuniform vec4 uLcVenueBox;\nvarying vec2 vLcVenueUv;"],
   [
@@ -246,38 +244,16 @@ const venueLightsBegin = () =>
     "venue night key"
   );
 
-/**
- * The pools of the lamps real lights stand in for, out of the map (flood-lights.ts): the same radial shapes
- * buildVenueMap paints, in the key (floodlit) or in the lamp's colour (moonlit, decoded from sRGB)
- */
-const POOL_HANDOFF_GLSL = /* glsl */ `
-	{
-		vec2 lcW = vLcVenueUv / uLcVenueBox.zw + uLcVenueBox.xy;
-		for ( int i = 0; i < ${POOL_HANDOFF_MAX_GLSL}; i ++ ) {
-			vec4 p = uLcPoolOff[ i ];
-			if ( p.w <= 0.0 ) continue;
-			float t = clamp( length( lcW - p.xy ) / p.z, 0.0, 1.0 );
-			if ( uLcVenueFlood > 0.5 ) {
-				lcVenue.a -= p.w * ( t < 0.45 ? mix( 0.34, 0.2, t / 0.45 ) : mix( 0.2, 0.0, ( t - 0.45 ) / 0.55 ) );
-			} else {
-				float k = t < 0.35 ? mix( 0.9, 0.495, t / 0.35 ) : t < 0.7 ? mix( 0.495, 0.144, ( t - 0.35 ) / 0.35 ) : mix( 0.144, 0.0, ( t - 0.7 ) / 0.3 );
-				lcVenue.rgb -= pow( uLcPoolCol[ i ] * ( p.w * k ), vec3( 2.2 ) );
-			}
-		}
-		lcVenue = max( lcVenue, vec4( 0.0 ) );
-	}`;
-
-const venueFragmentPatches = (handoff: boolean) =>
+const venueFragmentPatches = () =>
   [
     [
       "#include <common>",
-      "#include <common>\nuniform sampler2D uLcVenueMap;\nuniform float uLcVenueNight;\nuniform float uLcVenueFlood;\nuniform float uLcVenueAccent;\nvarying vec2 vLcVenueUv;" +
-        (handoff ? `\nuniform vec4 uLcVenueBox;\nuniform vec4 uLcPoolOff[ ${POOL_HANDOFF_MAX_GLSL} ];\nuniform vec3 uLcPoolCol[ ${POOL_HANDOFF_MAX_GLSL} ];` : ""),
+      "#include <common>\nuniform sampler2D uLcVenueMap;\nuniform float uLcVenueNight;\nuniform float uLcVenueFlood;\nuniform float uLcVenueAccent;\nvarying vec2 vLcVenueUv;",
     ],
     [
       "#include <lights_fragment_begin>",
       /* glsl */ `
-	vec4 lcVenue = texture2D( uLcVenueMap, vLcVenueUv );${handoff ? POOL_HANDOFF_GLSL : ""}
+	vec4 lcVenue = texture2D( uLcVenueMap, vLcVenueUv );
 	// off the map: the open country, in moonlight
 	float lcVenueIn = step( 0.0, vLcVenueUv.x ) * step( vLcVenueUv.x, 1.0 ) * step( 0.0, vLcVenueUv.y ) * step( vLcVenueUv.y, 1.0 );
 	// (a moonlit circuit with lamps keeps its key light as it is: uLcVenueFlood 0)
@@ -824,7 +800,7 @@ export function createVenueNightLighting(
     modelLamps?: readonly ModelLamp[];
     /** Keep the map without the pools too, so real lights can take over from them (setLampPools; Ultra) */
     poolsSwitchable?: boolean;
-    /** Pools that step aside for WebGL's few real lights (setPoolHandoff; flood-lights.ts) */
+    /** Pools that step out of the cars' light for WebGL's lamps on the cars (setPoolHandoff; flood-lights.ts) */
     poolHandoff?: boolean;
   } = {}
 ): VenueNightLighting {
@@ -848,7 +824,7 @@ export function createVenueNightLighting(
   };
   const handoff = opts.poolHandoff === true && map !== null;
   if (map) disposables.push(map.texture);
-  const fragmentPatches = venueFragmentPatches(handoff);
+  const fragmentPatches = venueFragmentPatches();
   const patched = new Set<THREE.Material>();
   const lit: { mat: THREE.MeshStandardMaterial; spec: NightEmissive }[] = [];
   const venuePatch = (mat: THREE.Material) => {
@@ -862,7 +838,7 @@ export function createVenueNightLighting(
       if (emissive.vertexColor) std.emissive.setRGB(1, 1, 1);
     }
     if (!map && !emissive?.vertexColor) return;
-    chainShaderPatch(mat, `venue-night-v2${emissive?.vertexColor ? "-vc" : ""}${map ? "" : "-nomap"}${handoff ? "-h" : ""}`, (shader) => {
+    chainShaderPatch(mat, `venue-night-v2${emissive?.vertexColor ? "-vc" : ""}${map ? "" : "-nomap"}`, (shader) => {
       if (map) {
         Object.assign(shader.uniforms, uniforms);
         shader.vertexShader = patchShader(shader.vertexShader, VENUE_VERTEX_PATCHES, "venue night");
@@ -1163,7 +1139,7 @@ export function createVenueNightLighting(
         return ((a + (b - a) * tx) * (1 - tz) + (d + (e - d) * tx) * tz) * scale;
       };
       out.setRGB(ch(0), ch(1), ch(2));
-      // the pools real lights stand in for now (setPoolHandoff), as the shader takes them out
+      // the pools real lights stand in for on the cars now (setPoolHandoff), the same radial shapes buildVenueMap paints
       for (const off of handoff && !media ? uniforms.uLcPoolOff.value : []) {
         if (off.w <= 0) continue;
         const t = Math.min(1, Math.hypot(x - off.x, z - off.y) / off.z);

@@ -108,13 +108,12 @@ export const SKY_FILL = {
 } as const;
 
 /**
- * Floodlights on WebGL: the nearest lamps of a lit circuit become real (unshadowed) spot lights round the camera,
- * re-picked as the car moves with a crossfade, while the venue map's pools of those lamps step aside so no light
- * doubles. A fixed count is present from the start (a changing count recompiles every lit material). Glare sprites
- * sit on every lamp head. Ultra (WebGPU) lights every lamp through its clustered lights instead.
+ * Floodlights on WebGL: the nearest lamps of a lit circuit light the cars as real (unshadowed) spot lights, in the car
+ * materials alone (flood-lights.ts), re-picked as the car moves with a crossfade; the ground keeps the venue map's
+ * pools. Glare sprites sit on every lamp head. Ultra (WebGPU) lights every lamp through its clustered lights instead.
  */
 export const FLOOD = {
-  /** Real lights on WebGL (High / Medium); Low keeps the map's pools only */
+  /** Lamps on the cars on WebGL (High / Medium); Low keeps the map's pools only */
   webglLightsHigh: 4,
   webglLightsMedium: 3,
   /** Re-pick the nearest lamps this often (s), crossfading over `fadeS` */
@@ -122,6 +121,11 @@ export const FLOOD = {
   fadeS: 0.6,
   /** Spot light softness: the cone's penumbra and how much wider than the pool the cone is */
   penumbra: 0.9,
+  /**
+   * On a floodlit circuit the night's key light lights the cars all round the lap already: the lamps add this share of
+   * their light on top (their local shape and highlights), so a car under a mast isn't twice as bright as the road
+   */
+  carShareFloodlit: 0.5,
   /** Glare sprite on each lamp head: size against the glow point, strength, and how far it shows (m) */
   glareScale: 2.2,
   glareStrength: 0.32,
