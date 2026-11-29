@@ -4085,6 +4085,14 @@ export class DriveSession {
         if (stop()) return;
         unculled(() => postFx.render(0));
         await gpuDone();
+        // WebGL desktop Medium/High at 100 %: the same frame once more below the canvas (EASU), so the automatic
+        // quality's first resolution step finds its targets and programs built (renderSizes: no upscale on Low or touch)
+        const q = settings.graphics.quality;
+        if (!prepared && !touchGraphics && (q === "medium" || q === "high") && postFx.warmUpscale) {
+          step = "upscale";
+          postFx.warmUpscale(() => unculled(() => postFx.render(0)));
+          await gpuDone();
+        }
       } catch (err) {
         console.warn(`GPU warm-up failed at the ${step} (the first frames will do it instead)`, err);
       }
