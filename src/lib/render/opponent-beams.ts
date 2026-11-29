@@ -17,7 +17,8 @@ import { LOW_BEAM_GAIN } from "./car-headlights";
  *
  * Beams are in world space, so the mirrors and the reflection probe see them right too. Costs per frame: picking the
  * nearest cars; in the circuit's shaders, a short loop over the beams (MAX_BEAMS by quality, skipped for unused slots
- * and, after one distance, for a pixel beyond a beam's reach: most of the circuit).
+ * and, after one distance, for a pixel beyond a beam's reach: most of the circuit). Low and Medium keep the round cone
+ * (lowBeamShaped).
  */
 
 /** Beams the circuit's shaders loop over, by graphics quality */
@@ -46,6 +47,12 @@ const vertexPatches: readonly ShaderPatch[] = [
   ],
 ];
 
+/**
+ * The low beam's shape costs a few more operations per lit pixel than the round cone: High and up (the 8-beam
+ * shaders) take it, Low and Medium (phones among them) keep the cone, with the same early outs
+ */
+const lowBeamShaped = (count: number) => count >= MAX_BEAMS.high;
+
 const fragmentPatches = (count: number): readonly ShaderPatch[] => [
   [
     "#include <common>",
@@ -56,7 +63,7 @@ uniform vec4 uLcBeamDir[ LC_BEAMS ];
 uniform vec3 uLcBeamColor;
 uniform vec2 uLcBeamCone;
 varying vec3 vLcBeamWorld;
-${LOW_BEAM_LITE_GLSL}`,
+${lowBeamShaped(count) ? LOW_BEAM_LITE_GLSL : ""}`,
   ],
   [
     "#include <lights_fragment_end>",
@@ -77,14 +84,18 @@ ${LOW_BEAM_LITE_GLSL}`,
 			vec3 lcFwd = uLcBeamDir[ i ].xyz;
 			float lcZ = dot( lcRay, lcFwd );
 			if ( lcZ <= uLcBeamCone.x ) continue;
-			// the point's angles off the beam's axis, right and up (the world's up: tangents in degrees)
+${
+      lowBeamShaped(count)
+        ? `			// the point's angles off the beam's axis, right and up (the world's up: tangents in degrees)
 			vec3 lcRight = vec3( - lcFwd.z, 0.0, lcFwd.x ) * inversesqrt( max( lcFwd.x * lcFwd.x + lcFwd.z * lcFwd.z, 1e-6 ) );
 			vec3 lcUp = cross( lcRight, lcFwd );
-			float lcSpot = lcLowBeamLite( dot( lcRay, lcRight ) / lcZ * 57.29578, dot( lcRay, lcUp ) / lcZ * 57.29578 );
+			float lcSpot = ${LOW_BEAM_GAIN.toFixed(2)} * lcLowBeamLite( dot( lcRay, lcRight ) / lcZ * 57.29578, dot( lcRay, lcUp ) / lcZ * 57.29578 );`
+        : `			float lcSpot = smoothstep( uLcBeamCone.x, uLcBeamCone.y, lcZ );`
+    }
 			float lcNdl = max( - dot( lcBeamN, lcRay ), 0.0 );
 			// as a SpotLight with decay 0.8: softer falloff offsets grazing N·L collapse on flat road
 			float lcWin = 1.0 - lcR * lcR * lcR * lcR;
-			irradiance += uLcBeamColor * ( ${LOW_BEAM_GAIN.toFixed(2)} * lcI * lcSpot * lcNdl * lcWin * lcWin / pow( max( lcD, 0.1 ), 0.8 ) );
+			irradiance += uLcBeamColor * ( lcI * lcSpot * lcNdl * lcWin * lcWin / pow( max( lcD, 0.1 ), 0.8 ) );
 		}
 	}
 	#endif
