@@ -33,6 +33,12 @@ export class GamepadEventSource {
   private target: EventTarget | null = null;
   /** The newest snapshot per pad slot (Gamepad.index) */
   private readonly latest = new Map<number, PadSnapshot>();
+  /**
+   * Per slot: the polled timestamp at the last read, and whether an event came since. A poll that moved on with no event
+   * in between means the events stopped (focus, a trial ending) while the pad still reports: the snapshot is dropped
+   * and the poll used, whatever the two timestamps say (nothing guarantees they share a clock)
+   */
+  private readonly lastPoll = new Map<number, { polledAt: number | undefined; eventSince: boolean }>();
   /** Events received since attached (diagnostics: whether the browser has them at all) */
   events = 0;
   private readonly onEvent = (e: Event) => {
@@ -41,15 +47,30 @@ export class GamepadEventSource {
     this.events++;
     const had = this.latest.get(pad.index);
     if (!had || !(had.timestamp > pad.timestamp)) this.latest.set(pad.index, pad);
+    const seen = this.lastPoll.get(pad.index);
+    if (seen) seen.eventSince = true;
+  };
+  private readonly onDisconnect = (e: Event) => {
+    const index = (e as Event & { gamepad?: { index?: number } | null }).gamepad?.index;
+    if (typeof index !== "number") return;
+    this.latest.delete(index);
+    this.lastPoll.delete(index);
   };
 
   /** Listens on `target` (the window), or stops with null; the snapshots go with the old target */
   attach(target: EventTarget | null): void {
     if (target === this.target) return;
-    if (this.target) for (const name of GAMEPAD_EVENT_NAMES) this.target.removeEventListener(name, this.onEvent);
+    if (this.target) {
+      for (const name of GAMEPAD_EVENT_NAMES) this.target.removeEventListener(name, this.onEvent);
+      this.target.removeEventListener("gamepaddisconnected", this.onDisconnect);
+    }
     this.latest.clear();
+    this.lastPoll.clear();
     this.target = target;
-    if (target) for (const name of GAMEPAD_EVENT_NAMES) target.addEventListener(name, this.onEvent);
+    if (target) {
+      for (const name of GAMEPAD_EVENT_NAMES) target.addEventListener(name, this.onEvent);
+      target.addEventListener("gamepaddisconnected", this.onDisconnect);
+    }
   }
 
   get attached(): boolean {
@@ -62,9 +83,17 @@ export class GamepadEventSource {
    */
   freshest<P extends PolledPad>(pad: P): P {
     if (!this.target) return pad;
+    const polledTs = typeof pad.timestamp === "number" ? pad.timestamp : undefined;
+    const seen = this.lastPoll.get(pad.index);
+    const stalled = seen !== undefined && seen.polledAt !== polledTs && !seen.eventSince;
+    if (seen) {
+      seen.polledAt = polledTs;
+      seen.eventSince = false;
+    } else this.lastPoll.set(pad.index, { polledAt: polledTs, eventSince: false });
+    if (stalled) this.latest.delete(pad.index);
     const snap = this.latest.get(pad.index);
     if (!snap || snap.id !== pad.id) return pad;
-    const polledAt = typeof pad.timestamp === "number" ? pad.timestamp : -Infinity;
+    const polledAt = polledTs ?? -Infinity;
     if (!(snap.timestamp > polledAt)) return pad;
     return {
       id: pad.id,

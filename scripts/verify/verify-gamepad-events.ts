@@ -1,7 +1,7 @@
 /**
  * Controller input events (input/gamepad-events.ts): with the setting off the controllers are polled exactly as before;
  * on, each frame gets the newer of the poll and the last event's snapshot, never older values than polling gives, and
- * the same mapping makes the same frame of them. Checked on a recorded 250 Hz pad trace against a browser poll that
+ * the same mapping makes the same frame of them. Checked on a synthetic 250 Hz pad trace against a browser poll that
  * lags the reports, with the events injected (no browser here has them yet):
  *   npx tsx scripts/verify/verify-gamepad-events.ts
  */
@@ -86,7 +86,7 @@ check("on: a newer snapshot gives its axes and buttons, the polled pad its id, m
   assert.equal(got.vibrationActuator, rumble);
 });
 
-check("a recorded trace: every frame as fresh as the poll or fresher, the true state of its time, the same mapping", () => {
+check("a synthetic trace: every frame as fresh as the poll or fresher, the true state of its time, the same mapping", () => {
   // The browser copies the newest report into the poll every 8 ms, 1-3 ms late; the game reads at 60 Hz. Events come
   // with every report
   const target = new EventTarget();
@@ -133,6 +133,39 @@ check("a recorded trace: every frame as fresh as the poll or fresher, the true s
   }
   assert.ok(fresher > frames * 0.5, `${fresher} of ${frames} frames fresher`);
   console.log(`      ${fresher} of ${frames} frames fresher than the poll, by ${(gainMs / Math.max(1, fresher)).toFixed(1)} ms on average`);
+});
+
+check("events that stop while the poll goes on: the poll at the next read, whatever the timestamps say", () => {
+  const src = new GamepadEventSource();
+  const target = new EventTarget();
+  src.attach(target);
+  // Events from a clock far ahead of the poll's (nothing promises one clock), then silence while the pad still reports
+  const ahead = (k: number) => ({ ...report(k), timestamp: report(k).timestamp + 1e6 });
+  target.dispatchEvent(padEvent(GAMEPAD_EVENT_NAMES[0], ahead(20)));
+  assert.deepEqual((src.freshest(report(18)) as PadLike).axes, report(20).axes, "while events flow: the snapshot");
+  target.dispatchEvent(padEvent(GAMEPAD_EVENT_NAMES[0], ahead(22)));
+  assert.deepEqual((src.freshest(report(21)) as PadLike).axes, report(22).axes);
+  // No event since, the poll moved on: the poll, from now on
+  const polled = report(40);
+  assert.equal(src.freshest(polled), polled, "stalled events: the poll");
+  const p41 = report(41);
+  assert.equal(src.freshest(p41), p41, "and it stays the poll");
+  const later = report(42);
+  assert.equal(src.freshest(later), later);
+  // An idle pad (no new report, no event) keeps the last snapshot meanwhile
+  const idle = new GamepadEventSource();
+  idle.attach(target);
+  target.dispatchEvent(padEvent(GAMEPAD_EVENT_NAMES[0], report(51)));
+  const still = report(50);
+  assert.deepEqual((idle.freshest(still) as PadLike).axes, report(51).axes);
+  assert.deepEqual((idle.freshest(still) as PadLike).axes, report(51).axes, "nothing moved: still the snapshot");
+  // Unplugged: the slot forgets its snapshot
+  const unplug = new Event("gamepaddisconnected");
+  Object.defineProperty(unplug, "gamepad", { value: { index: 0 } });
+  target.dispatchEvent(unplug);
+  assert.equal(idle.freshest(still), still);
+  src.attach(null);
+  idle.attach(null);
 });
 
 check("connectedPads: off, the browser's own pads; on, the merged ones", () => {
