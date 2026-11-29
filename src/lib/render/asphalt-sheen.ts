@@ -59,6 +59,9 @@ const RUBBER_ALBEDO = 0.85;
 export const PUDDLE_START_MM = 0.35;
 export const PUDDLE_FULL_MM = 2.4;
 
+/** wet-wakes.ts puddleShore in GLSL */
+const PUDDLE_SHORE_GLSL = (level: string) => `max( 1.05 - 0.45 * ${level}, 1.25 - 5.45 * ${level} )`;
+
 /** 0..1: how high standing water stands, from the weather's water depth (mm) */
 export function standingWaterLevel(waterMm: number): number {
   if (!(waterMm > PUDDLE_START_MM)) return 0;
@@ -534,6 +537,7 @@ export function applyAsphaltSheen(material: THREE.MeshStandardMaterial, mask: Ra
       rubberRoughness: RUBBER_ROUGHNESS,
       rubberAlbedo: RUBBER_ALBEDO,
       wetAlbedo: WET_ALBEDO,
+      dryingLine: { lighten: DRYING_LINE_LIGHTEN, dull: DRYING_LINE_DULL, gap: DRYING_LINE_GAP },
       dampRoughness: DAMP_ROUGHNESS,
       filmRoughness: FILM_ROUGHNESS,
       puddleRoughness: PUDDLE_ROUGHNESS,
@@ -695,6 +699,16 @@ vec4 lc26TrackState( vec2 xz ) {
 
 /** Albedo of soaked asphalt against dry: water in the pores takes the light the dry surface scattered back */
 const WET_ALBEDO = 0.42;
+/**
+ * The drying line: where the sim says the racing line holds less water than the road beside it (its water swept off
+ * by the cars), the line's pixels take less of the soak's darkening and less of the water's mirror, by as much as the
+ * wetness off the line and on it differ (none while the rain keeps them equal). The soak saturates at a wetness of 0.6
+ * (pores full), so without it a line at 0.5 mm beside 0.9 mm off it drew exactly like the soaked road round it
+ */
+const DRYING_LINE_LIGHTEN = 0.4;
+const DRYING_LINE_DULL = 0.6;
+/** Wetness gap (off the line minus on it) over which the line goes from unmarked to fully marked */
+const DRYING_LINE_GAP: readonly [number, number] = [0.03, 0.25];
 /** Roughness of damp asphalt (pores full, a thin film), of a water film over it, and of standing water */
 const DAMP_ROUGHNESS = 0.36;
 const FILM_ROUGHNESS = 0.08;
@@ -786,9 +800,11 @@ if ( lc26WetRaw > 0.0 ) {
 	lc26Film = smoothstep( 0.0, 0.55, lc26Level );
 	// Where the water model pools it (green), broken into shorelines by the road's own unevenness
 	float lc26Relief = lc26Mask.g + 0.16 * lc26Broad + 0.07 * lc26Fine;
-	float lc26Shore = 1.05 - 0.45 * lc26Level;
+	float lc26Shore = ${PUDDLE_SHORE_GLSL("lc26Level")};
 	lc26PuddleMask = lc26Level > 0.0 && uPuddleQuality > 0.5 ? smoothstep( lc26Shore, lc26Shore + 0.035, lc26Relief ) : 0.0;
-	float lc26Soak = smoothstep( 0.0, 0.6, lc26Wet );
+	// the cars' drier line, as far as the sim's water on the line falls short of the road's beside it
+	float lc26Swept = lc26LineW * smoothstep( ${DRYING_LINE_GAP[0].toFixed(2)}, ${DRYING_LINE_GAP[1].toFixed(2)}, uWetness - uLineWetness );
+	float lc26Soak = smoothstep( 0.0, 0.6, lc26Wet ) * ( 1.0 - ${DRYING_LINE_LIGHTEN.toFixed(2)} * lc26Swept );
 	// Water in the pores: much darker, and a little more saturated (less light scattered back out white)
 	float lc26Luma = dot( diffuseColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) );
 	diffuseColor.rgb = max( mix( vec3( lc26Luma ), diffuseColor.rgb, 1.0 + 0.3 * lc26Soak ), 0.0 );
@@ -799,7 +815,7 @@ if ( lc26WetRaw > 0.0 ) {
 	lc26WetRough = mix( lc26WetRough, ${FILM_ROUGHNESS.toFixed(2)} + 0.05 * lc26Rain, lc26Film * lc26Soak );
 	roughnessFactor = mix( lc26WetRough, ${PUDDLE_ROUGHNESS.toFixed(3)} + 0.035 * lc26Rain, lc26PuddleMask );
 	// How much of the road's shine is the water's mirror (the probe's view, the lamps' streaks)
-	lc26Mirror = smoothstep( 0.05, 0.6, lc26Wet );
+	lc26Mirror = smoothstep( 0.05, 0.6, lc26Wet ) * ( 1.0 - ${DRYING_LINE_DULL.toFixed(2)} * lc26Swept );
 }
 `,
 	],

@@ -10,6 +10,18 @@ import type { RacingLineMask } from "./asphalt-sheen";
  */
 
 /**
+ * Where standing water at `level` (asphalt-sheen.ts standingWaterLevel) has its shoreline on the puddle relief (the
+ * mask's green, with the road's own unevenness on it, which reaches about 1.23): relief above it stands under water.
+ * From a dry road it starts above the deepest relief, so the first water collects in the deepest hollows and spreads
+ * out from them as the level rises (and drains back into them), instead of every deep hollow filling at once as the
+ * level leaves 0. From level 0.04 on (0.43 mm of water, under light rain's 0.5 mm) it is the shoreline the puddles
+ * were tuned on (1.05 - 0.45 x level), so every preset looks as it did.
+ */
+export function puddleShore(level: number): number {
+  return Math.max(1.05 - 0.45 * level, 1.25 - 5.45 * level);
+}
+
+/**
  * Wake segments the road shader reads (a ring buffer, the oldest overwritten). Only the rear wheels of the cars near the
  * player lay them (tyre-spray.ts), each from the wheel's last point to where it is now, one every `spacing` metres
  * (longer at speed: a car at 50 m/s lays about 8 a second per wheel, so a lone car's trails live their whole
@@ -64,7 +76,7 @@ export class PuddleWakes {
     const relief = this.reliefAt(x, z);
     const level = THREE.MathUtils.lerp(this.level(), this.lineLevel(), this.lineAt(x, z));
     if (!(level > 0)) return 0;
-    const shore = 1.05 - 0.45 * level;
+    const shore = puddleShore(level);
     return THREE.MathUtils.smoothstep(relief, shore - 0.12, shore + 0.05);
   }
 

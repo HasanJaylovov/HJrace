@@ -87,6 +87,7 @@ export interface AsphaltNodeArgs {
     rubberRoughness: number;
     rubberAlbedo: number;
     wetAlbedo: number;
+    dryingLine: { lighten: number; dull: number; gap: readonly [number, number] };
     dampRoughness: number;
     filmRoughness: number;
     puddleRoughness: number;
@@ -250,9 +251,13 @@ registerNodePatch("asphalt-sheen", (material, ...args) => {
         const level = mix(f(a.water.uWaterLevel), f(a.water.uLineWaterLevel), lineW).toVar();
         film.assign(smoothstep(0.0, 0.55, level));
         const relief = mask.g.add(broad.mul(0.16)).add(fine.mul(0.07));
-        const shore = float(1.05).sub(level.mul(0.45));
+        // asphalt-sheen.ts puddleShore: the first water in the deepest hollows, spreading out from them
+        const shore = max(float(1.05).sub(level.mul(0.45)), float(1.25).sub(level.mul(5.45)));
         puddle.assign(level.greaterThan(0.0).and(puddleQ.greaterThan(0.5)).select(smoothstep(shore, shore.add(0.035), relief), float(0.0)));
-        const soak = smoothstep(0.0, 0.6, wet).toVar();
+        // the cars' drier line, as far as the sim's water on the line falls short of the road's beside it (asphalt-sheen.ts)
+        const dl = look.dryingLine;
+        const swept = lineW.mul(smoothstep(dl.gap[0], dl.gap[1], f(a.wet.uWetness).sub(f(a.wet.uLineWetness)))).toVar();
+        const soak = smoothstep(0.0, 0.6, wet).mul(float(1.0).sub(swept.mul(dl.lighten))).toVar();
         // Water in the pores: much darker, and a little more saturated
         col.assign(max(mix(vec3(luminance(col)), col, soak.mul(0.3).add(1.0)), 0.0));
         col.mulAssign(mix(1.0, look.wetAlbedo, soak).mul(mix(1.0, 0.8, puddle)));
@@ -261,7 +266,7 @@ registerNodePatch("asphalt-sheen", (material, ...args) => {
         const wetRough = mix(rough, look.dampRoughness, soak).toVar();
         wetRough.assign(mix(wetRough, rain.mul(0.05).add(look.filmRoughness), film.mul(soak)));
         rough.assign(mix(wetRough, rain.mul(0.035).add(look.puddleRoughness), puddle));
-        mirror.assign(smoothstep(0.05, 0.6, wet));
+        mirror.assign(smoothstep(0.05, 0.6, wet).mul(float(1.0).sub(swept.mul(dl.dull))));
       });
       diffuseColor.assign(vec4(col, diffuseColor.a));
       // The normal's inputs, worked out here: the normal itself is built when first read, inside its own build, where

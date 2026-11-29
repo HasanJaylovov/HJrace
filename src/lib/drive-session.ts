@@ -137,7 +137,7 @@ import { HELD_KEYS, heldActionsOf, isHeldKeyAction, PhysicalKeys, type HeldKeyAc
 import { shapeStick } from "@/lib/input/stick-shape";
 import { combineStickAndGyro, gyroSteerValue } from "@/lib/input/gyro-steer";
 import { gyroSource } from "@/lib/input/gyro-source";
-import { advanceAsphaltRain, createRacingLineMask, setAsphaltStandingWater, setAsphaltWetness, setWetRoadProbe, standingWaterLevel } from "@/lib/render/asphalt-sheen";
+import { advanceAsphaltRain, createRacingLineMask, setAsphaltStandingWater, setAsphaltWetness, setWetRoadProbe, standingWaterLevel, stateMapUniforms } from "@/lib/render/asphalt-sheen";
 import { PuddleWakes, WAKE_LIFE_S, wakeUniforms } from "@/lib/render/wet-wakes";
 import { TrackStateMap } from "@/lib/render/track-state-map";
 import { OffroadMap } from "@/lib/render/offroad-map";
@@ -1956,7 +1956,7 @@ export class DriveSession {
     // A circuit raced under lights: its floodlit night (masts, lit tunnels, the model's glowing light sources),
     // or one whose own model has lamps (street lamps, light poles): they glow and light the ground round them
     let venueNight: VenueNightLighting | null = null;
-    /** WebGL's few real lights at the nearest lamps (flood-lights.ts); Ultra lights them all instead */
+    /** WebGL's nearest lamps as real lights on the cars (flood-lights.ts); Ultra lights them all instead */
     let floodLights: FloodLights | null = null;
     const lampSpec = track.nightLighting ? null : circuitNightSpec(trackId);
     /**
@@ -1969,7 +1969,7 @@ export class DriveSession {
       if (!track.nightLighting && !(lampSpec && canSessionGetDark(getTrackEnv().weather.conditions))) return;
       const modelLamps = lampSpec ? applyCircuitNightLights(root, track, lampSpec) : [];
       const mode = lampSpec?.mode ?? "floodlit";
-      // WebGL Medium / High: the nearest lamps as real lights, their pools stepping aside (the count is fixed for the session)
+      // WebGL Medium / High: the nearest lamps as real lights on the cars (the count is fixed for the session)
       const startQuality = renderQuality(settings.graphics.quality);
       const floodCount = startQuality === "high" ? FLOOD.webglLightsHigh : startQuality === "medium" ? FLOOD.webglLightsMedium : 0;
       const flood = !webgpuKit && nightLights === null && floodCount > 0 && !touchGraphics && lightingOn("flood");
@@ -1981,18 +1981,16 @@ export class DriveSession {
       });
       // The lamps' glow and glare points as sized sprites (WebGPU draws a point one pixel wide)
       webgpuKit?.pointsAsSprites(venueNight.group);
-      if (flood) {
-        floodLights = createFloodLights(scene, venueNight, floodCount);
-        // Already dark: the lights join now, before the materials first compile (joining later recompiles them all)
-        floodLights?.update(nightShareOf(getTrackEnv().weather.sun.elevationDeg), camera.position, 0);
-      }
+      if (flood) floodLights = createFloodLights(venueNight, floodCount);
+      // `?profile`: the lamps on the cars, to switch on and off in one session (A/B frame times under the same load)
+      if (profiling && floodLights) (window as unknown as { __lcFlood?: FloodLights }).__lcFlood = floodLights;
       nightLights?.setLamps(venueNight.lampLights);
       venueNight.setQuality(renderQuality(settings.graphics.quality));
       venueNight.setNight(nightShareOf(getTrackEnv().weather.sun.elevationDeg));
       scene.add(venueNight.group);
       if (mode === "floodlit") env.setFloodlitNight(venueNight.look);
       // the cars take the lamps' light too (car-lamp-light.ts): their materials compile for it now, not under a lamp
-      else {
+      if (mode === "lamps" || floodLights) {
         prepareCarForLamps(carRig.root);
         visualFx.forEachRigRoot(prepareCarForLamps);
       }
@@ -2149,6 +2147,8 @@ export class DriveSession {
     const lightOpponentByLamps = (root: THREE.Object3D) => {
       if (venueNight) lightCarByLamps(root, venueNight.lightAt(root.position.x, root.position.z, lampLight), performance.now());
     };
+    const noLampLight = new THREE.Color(0, 0, 0);
+    const darkOpponentForLamps = (root: THREE.Object3D) => lightCarByLamps(root, noLampLight, performance.now());
     // Track_Collider_Road / surface colliders and Track_Collider_Wall_* barriers for the f12026-car
     void builtCircuit.trackRoot.then((root) => {
       if (disposed) return;
@@ -2503,8 +2503,8 @@ export class DriveSession {
       // Ultra draws High's look in the effects that have no Ultra of their own (the tables below have an Ultra entry)
       const drawn = renderQuality(g.quality);
       venueNight?.setQuality(drawn);
-      // the "lighter shadows" rung takes the real lamp lights too (on WebGL they cost about a frame step at night)
-      floodLights?.setEnabled(drawn !== "low" && plan.shadows === "full");
+      // the lamps on the cars cost the cars' pixels only (no recompile either way): every rung but Low keeps them
+      floodLights?.setEnabled(drawn !== "low");
       crowds?.setTier(crowdTier());
       visualFx.setGraphicsQuality(drawn);
       trackState.setQuality(touchGraphics || bareRequested() || g.quality === "low" ? "off" : g.quality === "ultra" ? "ultra" : "high");
@@ -6036,6 +6036,17 @@ export class DriveSession {
         setAsphaltStandingWater(wx.waterMm, wx.lineWaterMm);
         puddleLevelNow = standingWaterLevel(wx.waterMm);
         puddleLineLevelNow = standingWaterLevel(wx.lineWaterMm);
+        // `?profile`: the water the road draws now, next to the sim's (time-lapse checks of puddles and the drying line)
+        if (profiling) {
+          (window as unknown as { __lcWater?: object }).__lcWater = {
+            waterMm: wx.waterMm,
+            lineWaterMm: wx.lineWaterMm,
+            rain: wx.rainIntensity,
+            level: puddleLevelNow,
+            lineLevel: puddleLineLevelNow,
+            drying: trackState.enabled ? stateMapUniforms.uStateDrying.value : null,
+          };
+        }
         // The water under the player's own wheels, not the lap's mean line water
         // (in a race the worker runs, its road under the car)
         const workerRace = aiFieldOf(raceNow())?.worker;
@@ -6093,6 +6104,11 @@ export class DriveSession {
           const p = carRig.root.position;
           lightCarByLamps(carRig.root, venueNight.lightAt(p.x, p.z, lampLight), nowMs);
           visualFx.forEachOpponentRoot(lightOpponentByLamps);
+        } else if (floodLights) {
+          // a floodlit circuit's cars take no pool light (the key lights them), only the lamps: this keeps the meshes
+          // a car loads later (a level of detail, a livery) patched for them
+          lightCarByLamps(carRig.root, noLampLight, nowMs);
+          visualFx.forEachOpponentRoot(darkOpponentForLamps);
         }
         carHeadlights.setFlash(playerFlashing && !replaying);
         carHeadlights.setEnabled(headlights.player, playerBrakingNow, camera, view.anchor !== null && (!replaying || rp.focusedCarId === "player"));
@@ -6138,7 +6154,7 @@ export class DriveSession {
           cloudBaseM: env.cloudBaseM,
           setSkyFlash: postFx.setLightningFlash ? (level, toward) => postFx.setLightningFlash!(level, toward) : undefined,
         });
-        floodLights?.update(nightShareOf(skyConditions.elevationDeg), rainCamPos, drawDtS);
+        floodLights?.update(nightShareOf(skyConditions.elevationDeg), rainCamPos, drawDtS, view.anchor !== null ? FLOOD.onboardLamps : undefined);
         if (opponentBeams) opponentBeams.update(beamScratch, realLamps ? 0 : beamCount, rainCamPos);
         let wetLampCount = 0;
         if (wetRoadNow) {

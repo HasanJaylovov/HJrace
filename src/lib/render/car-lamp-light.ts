@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { patchShader, type ShaderPatch } from "./shader-patch";
 import { chainShaderPatch } from "./venue-night-lighting";
 import { applyNodePatch } from "./node-patches";
+import { CAR_FLOOD_GLSL, CAR_FLOOD_PARS_GLSL, carFloodUniforms } from "./flood-lights";
 
 /*
  * Street lamps on the cars. On a moonlit circuit with lamps (venue-night-lighting.ts, "lamps" mode) the lamps' pools
@@ -19,6 +20,9 @@ import { applyNodePatch } from "./node-patches";
  * Costs: one shader compile per car material when the car is prepared; per car mesh draw, a function call, and only
  * while the car stands in lamp light, a full uniform upload for the draw and the one after it (three.js sends only the
  * values that changed).
+ *
+ * WebGL's floodlights (flood-lights.ts) light the cars here too: the nearest few lamps as real lights, in world space,
+ * one shared uniform set for every car material (no per-draw juggling: every car stands under the same lamps).
  */
 
 /*
@@ -37,13 +41,14 @@ const VERTEX_PATCHES: readonly ShaderPatch[] = [
 ];
 
 const PATCHES: readonly ShaderPatch[] = [
-  ["#include <common>", "#include <common>\nvarying vec3 vLcLampLight;"],
+  ["#include <common>", "#include <common>\nvarying vec3 vLcLampLight;" + CAR_FLOOD_PARS_GLSL],
   [
     "#include <lights_fragment_end>",
     /* glsl */ `
 	#if defined( RE_IndirectDiffuse )
 		irradiance += vLcLampLight;
 	#endif
+${CAR_FLOOD_GLSL}
 #include <lights_fragment_end>`,
   ],
 ];
@@ -57,8 +62,9 @@ function uniformFor(mat: THREE.Material): { value: THREE.Color } | null {
   if (!(mat as THREE.MeshStandardMaterial).isMeshStandardMaterial) return null;
   const u = { value: new THREE.Color(0, 0, 0) };
   uniforms.set(mat, u);
-  chainShaderPatch(mat, "car-lamp-v1", (shader) => {
+  chainShaderPatch(mat, "car-lamp-v2", (shader) => {
     shader.uniforms.uLcLampLight = u;
+    Object.assign(shader.uniforms, carFloodUniforms);
     // A copy made with its source's hooks (cloneWithHooks) runs the source's patch first: this one only binds its own
     // light, as declaring it twice would not compile
     if (shader.vertexShader.includes("vLcLampLight")) return;

@@ -28,6 +28,7 @@ import {
   tracksideWetUniform,
   TRACKSIDE_WET_PARAMS,
 } from "../../src/lib/render/trackside-wet";
+import { puddleShore } from "../../src/lib/render/wet-wakes";
 import { makeWetLamp, pickWetRoadLamps, WET_LAMP_SLOTS, WET_LAMPS_BY_QUALITY, wetLampUniforms } from "../../src/lib/render/wet-road-lamps";
 import { equilibriumWaterMm, topographicalPuddleFactor } from "../../src/lib/sim/weather";
 import { wetnessFromWater } from "../../src/lib/sim/wet-tyres";
@@ -139,6 +140,31 @@ check(
 );
 check("Off the road and its gutters, no relief", puddleReliefAtS(grid, 150, 30) === 0 && puddleReliefAtS(grid, NaN, 0) === 0);
 
+// --- The puddles' shoreline over a rising and falling level ------------------------------------------------------
+// The relief the shader compares (mask green up to 1, plus 0.16 + 0.07 of the road's noise) reaches 1.23
+const RELIEF_MAX = 1.23;
+let falling = true;
+let biggestStep = 0;
+for (let i = 1; i <= 1000; i++) {
+  const a = puddleShore((i - 1) / 1000);
+  const b = puddleShore(i / 1000);
+  if (!(b < a)) falling = false;
+  biggestStep = Math.max(biggestStep, a - b);
+}
+check("No puddle anywhere as the level leaves 0 (shore above the deepest relief)", puddleShore(0) > RELIEF_MAX, `shore ${puddleShore(0).toFixed(3)}`);
+check(
+  "The shoreline falls steadily with the level: puddles grow from the deepest hollows and drain back into them",
+  falling && biggestStep < 0.006,
+  `largest step per 0.1 % of level ${biggestStep.toFixed(4)}`
+);
+let tuned = true;
+for (let l = 0.04; l <= 1.0001; l += 0.01) if (Math.abs(puddleShore(l) - (1.05 - 0.45 * l)) > 1e-9) tuned = false;
+check(
+  "From level 0.04 on (light rain's 0.5 mm included), the shoreline the puddles were tuned on",
+  tuned && standingWaterLevel(0.5) > 0.04,
+  `light rain level ${standingWaterLevel(0.5).toFixed(3)}`
+);
+
 // --- The shader ---------------------------------------------------------------------------------------------------
 const mask: RacingLineMask = {
   texture: new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1),
@@ -161,8 +187,13 @@ const frag = shader.fragmentShader;
 check("Every asphalt shader edit finds its anchor in three's standard material once", warnings.length === 0, warnings.join("; ") || "none missed");
 check(
   "The wet code sits behind the dry guard; the probe's reflection behind its own switch",
-  frag.includes("if ( lc26WetRaw > 0.0 ) {") && frag.includes("float lc26Mirror = 0.0;") && frag.includes("lc26Mirror = smoothstep( 0.05, 0.6, lc26Wet );") && frag.includes("uWetProbeOn > 0.5") && frag.includes("radiance = mix( radiance, lc26Probe"),
+  frag.includes("if ( lc26WetRaw > 0.0 ) {") && frag.includes("float lc26Mirror = 0.0;") && frag.includes("lc26Mirror = smoothstep( 0.05, 0.6, lc26Wet ) * ( 1.0 - ") && frag.includes("uWetProbeOn > 0.5") && frag.includes("radiance = mix( radiance, lc26Probe"),
   `${frag.length} chars`
+);
+check(
+  "The drying line: the line's pixels take less soak and mirror as far as the sim's line water falls short of the road's",
+  frag.includes("float lc26Swept = lc26LineW * smoothstep( 0.03, 0.25, uWetness - uLineWetness );") &&
+    frag.includes("float lc26Soak = smoothstep( 0.0, 0.6, lc26Wet ) * ( 1.0 - 0.40 * lc26Swept );")
 );
 check(
   "Raindrop rings only near the camera, on water, in rain, above Low",
