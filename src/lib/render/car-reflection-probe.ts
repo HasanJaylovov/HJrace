@@ -125,6 +125,12 @@ export class CarReflectionProbe {
     this.sunDisc = (sky.material.uniforms.showSunDisc as { value: number } | undefined) ?? null;
   }
 
+  /** What the probe films with (a face's camera, the cube target), to compile its programs ahead; null while off */
+  filmingView(): { camera: THREE.Camera; target: THREE.WebGLCubeRenderTarget } | null {
+    if (this.quality === "off") return null;
+    return { camera: this.cubeCamera.children[0] as THREE.Camera, target: this.cubeTarget };
+  }
+
   /** The prefiltered reflection map (null until the first full turn after it was switched on, or when off) */
   get texture(): THREE.Texture | null {
     return this.quality === "off" || !this.primed ? null : (this.envTarget?.texture ?? null);

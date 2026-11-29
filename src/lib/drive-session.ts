@@ -174,6 +174,7 @@ import { CarReflectionProbe } from "@/lib/render/car-reflection-probe";
 import { bareRequested, type PreparedRenderer } from "@/lib/render/webgpu-renderer";
 import type { WebGPUPostFx } from "@/lib/render/webgpu/post";
 import { compileBusy, compileIdle, precompile, targetMrt } from "@/lib/render/compile-queue";
+import { afterPaint, compileShadowCasters, compileView, hasParallelCompile } from "@/lib/render/compile-slices";
 import { createBarePostFx } from "@/lib/render/bare-post";
 import { makeWetLamp, pickWetRoadLamps, WET_LAMPS_BY_QUALITY, type WetLamp } from "@/lib/render/wet-road-lamps";
 import { StartupMonitor } from "@/lib/render/startup-monitor";
@@ -4226,10 +4227,18 @@ export class DriveSession {
         const target = postFx.composer.inputBuffer as THREE.RenderTarget | null;
         return Promise.all([precompile(renderer, scene, camera, target, undefined, "precompile scene"), offscreenBare ? null : virtualMirror.prewarm()]);
       }
+      // No parallel compile (Firefox): in frame-sized pieces, so the loading screen keeps moving (compile-slices.ts),
+      // and the reflection probe's view too (the warm-up's probe turn compiled it in one go otherwise)
+      if (!hasParallelCompile(renderer)) {
+        const stop = () => disposed || gpuLost || warmupSettled;
+        return compileView(renderer, scene, camera, { target: postFx.composer.inputBuffer, stop })
+          .then(() => compileProbeView(stop))
+          .then(() => compileShadowViews(camera, stop));
+      }
       const prevTarget = renderer.getRenderTarget();
       renderer.setRenderTarget(postFx.composer.inputBuffer);
       try {
-        return renderer.compileAsync(scene, camera);
+        return Promise.all([renderer.compileAsync(scene, camera), compileShadowViews(camera, () => disposed || gpuLost)]);
       } finally {
         renderer.setRenderTarget(prevTarget);
       }
@@ -4240,10 +4249,33 @@ export class DriveSession {
      * every lit program), the lamps' map and the other cars' beams. Linked by the next drawn frames, that froze the
      * game for seconds (~50 programs, each linked on the spot: on Windows ANGLE compiles each through D3D; Firefox,
      * with no parallel compile, froze for 23 s). They are compiled here instead, for every layer the views draw, with
-     * nothing drawn and the pause held meanwhile; the session shows a cover (preparingLights). WebGPU builds its
-     * pipelines asynchronously and has the night's patches on from the start
+     * nothing drawn and the pause held meanwhile; the session shows a cover (preparingLights), painted before the
+     * compile starts. Without parallel compile, in frame-sized pieces (compile-slices.ts). WebGPU builds its pipelines
+     * asynchronously and has the night's patches on from the start
      */
     let relighting: Promise<void> | null = null;
+    /**
+     * WebGL: the programs of the reflection probe's view. It films without the player's car, so without its headlights'
+     * spots: every circuit material has a program for it with a light fewer (a second set, compiled by its first turn)
+     */
+    /**
+     * WebGL: the shadow maps' programs for every caster, hidden ones too (compile-slices.ts compileShadowCasters): a
+     * caster compiled its shadow's program the first time it came into the sun's cascade (a forest half a lap in). Once
+     * with the main view's lights, once as the views without the player's car see them
+     */
+    const shadowDepthKeep = new Map<string, THREE.MeshDepthMaterial>();
+    const compileShadowViews = (view: THREE.Camera, stop: () => boolean, progress?: () => void): Promise<void> => {
+      if (prepared) return Promise.resolve();
+      const target = postFx.composer.inputBuffer;
+      return compileShadowCasters(renderer, scene, view, { target, stop, progress }, shadowDepthKeep).then(() =>
+        compileShadowCasters(renderer, scene, view, { target, stop, progress, leaveOut: carRig.root }, shadowDepthKeep)
+      );
+    };
+    const compileProbeView = (stop: () => boolean, progress?: () => void): Promise<void> => {
+      const view = reflectionProbe.filmingView();
+      if (!view || prepared) return Promise.resolve();
+      return compileView(renderer, scene, view.camera, { target: view.target, leaveOut: carRig.root, stop, progress });
+    };
     const lightingKey = () => `${carHeadlights.spotCount}|${venueNight ? 1 : 0}|${opponentBeams ? 1 : 0}|${floodLights ? 1 : 0}`;
     /** The headlights' spots, the circuit's lamps and the other cars' beams as the conditions want them */
     const putNightLightsOn = () => {
@@ -4264,21 +4296,29 @@ export class DriveSession {
       const t0 = performance.now();
       const all = (camera as THREE.Object3D).clone(false) as typeof camera;
       all.layers.enableAll();
-      scene.updateMatrixWorld();
-      const prevTarget = renderer.getRenderTarget();
-      let compiled: Promise<unknown>;
-      renderer.setRenderTarget(postFx.composer.inputBuffer);
-      try {
-        compiled = renderer.compileAsync(scene, all);
-      } catch (err) {
-        compiled = Promise.reject(err);
-      } finally {
-        renderer.setRenderTarget(prevTarget);
-      }
-      // A compile that never settles (a context lost meanwhile polls for ever) is given up on: the frames do the rest
-      let timer: ReturnType<typeof setTimeout> | undefined;
+      let lastProgressMs = t0;
+      const compiled = (async () => {
+        // The cover painted first: the compile may hold the page for a while
+        await afterPaint();
+        await afterPaint();
+        if (disposed || gpuLost) return;
+        scene.updateMatrixWorld();
+        const target = postFx.composer.inputBuffer;
+        const stop = () => disposed || gpuLost;
+        const progress = () => {
+          lastProgressMs = performance.now();
+        };
+        await compileView(renderer, scene, all, { target, stop, progress });
+        await compileProbeView(stop, progress);
+        await compileShadowViews(all, stop, progress);
+      })();
+      // A compile that stops getting anywhere (a context lost meanwhile polls for ever) is given up on: the frames do
+      // the rest. The pieces' compile counts from its last piece, the whole one from its start
+      let timer: ReturnType<typeof setInterval> | undefined;
       const giveUp = new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error(`not done after ${RELIGHT_GIVE_UP_MS} ms`)), RELIGHT_GIVE_UP_MS);
+        timer = setInterval(() => {
+          if (performance.now() - lastProgressMs > RELIGHT_GIVE_UP_MS) reject(new Error(`stuck for ${RELIGHT_GIVE_UP_MS} ms`));
+        }, 1000);
       });
       relighting = Promise.race([compiled, giveUp])
         .then(
@@ -4286,7 +4326,7 @@ export class DriveSession {
           (err) => console.warn("[gpu] compiling for the new lights failed (the next frames will)", err)
         )
         .finally(() => {
-          clearTimeout(timer);
+          clearInterval(timer);
           relighting = null;
           if (disposed) return;
           this.publish({ preparingLights: false });
@@ -6880,6 +6920,8 @@ export class DriveSession {
       // Before the GPU layer: each puts back the shadow pass it wrapped, in the reverse order
       passMeter?.dispose();
       farCascade?.dispose();
+      for (const m of shadowDepthKeep.values()) m.dispose();
+      shadowDepthKeep.clear();
       gpuLayer.dispose();
       renderer.domElement.removeEventListener("pointerdown", onFreeCamPointerDown);
       renderer.domElement.removeEventListener("pointermove", onFreeCamPointerMove);
