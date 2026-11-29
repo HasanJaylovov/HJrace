@@ -8,7 +8,7 @@ export const SITE_DESCRIPTION =
 export const REPO_URL = "https://github.com/librecorsa/librecorsa";
 /** Where a rights holder asks for an asset to be credited, corrected or removed */
 export const TAKEDOWN_URL = `${REPO_URL}/issues/new?template=takedown-request.yml`;
-/** Voluntary tips (same as .github/FUNDING.yml); never unlocks anything, the assets are non-commercial */
+/** Voluntary tips (same as .github/FUNDING.yml); unlocks nothing in the game but the Supporter badge, the assets are non-commercial */
 export const SUPPORT_URL = "https://buymeacoffee.com/alpyalayg";
 /** Monthly support: the membership levels on the same page */
 export const SUPPORT_MONTHLY_URL = "https://buymeacoffee.com/alpyalayg/membership";

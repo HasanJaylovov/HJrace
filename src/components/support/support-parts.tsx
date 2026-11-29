@@ -5,6 +5,7 @@ import { Button, type ButtonSize, type ButtonVariant } from "@/components/ui/But
 import { Meter } from "@/components/ui/Meter";
 import { Icon, type IconName } from "@/components/ui/icons";
 import { cx } from "@/components/ui/styles";
+import { SiteSection } from "@/components/home/SitePage";
 import { withBasePath } from "@/lib/base-path";
 import type { SupportLink } from "@/lib/modder-support";
 import { getOrCreateDriverKey } from "@/lib/net/driver-key";
@@ -58,19 +59,28 @@ export function MonthlyButton({ size = "lg", className }: { size?: ButtonSize; c
 
 const usd = (dollars: number) => `$${Math.round(dollars).toLocaleString("en-US")}`;
 
+/** The month's total, read once per page for the goal and the badge section alike */
+let progressRead: Promise<SupportProgress | null> | null = null;
+/** undefined while it is being read; null when the supporter side doesn't answer (switched off, or out of reach) */
+function useSupportProgress(): SupportProgress | null | undefined {
+  const [progress, setProgress] = useState<SupportProgress | null | undefined>(undefined);
+  useEffect(() => {
+    let live = true;
+    progressRead ??= fetchSupportProgress();
+    void progressRead.then((p) => live && setProgress(p));
+    return () => {
+      live = false;
+    };
+  }, []);
+  return progress;
+}
+
 /**
  * The monthly goal, and once the month passes a tenth of it (support-goal.ts), how far along it is. Plain text when the
  * total can't be read: the goal stands on its own.
  */
 export function SupportGoal({ className }: { className?: string }) {
-  const [progress, setProgress] = useState<SupportProgress | null>(null);
-  useEffect(() => {
-    let live = true;
-    void fetchSupportProgress().then((p) => live && setProgress(p));
-    return () => {
-      live = false;
-    };
-  }, []);
+  const progress = useSupportProgress() ?? null;
   const share = shownProgress(progress);
   const monthly = progress?.monthlySupporters ?? 0;
   return (
@@ -88,6 +98,20 @@ export function SupportGoal({ className }: { className?: string }) {
         />
       ) : null}
     </div>
+  );
+}
+
+/**
+ * The Supporter badge's section, shown once the supporter side answers: before the webhook's secret is set, a code
+ * could be shown but never found
+ */
+export function SupporterBadgeSection() {
+  const progress = useSupportProgress();
+  if (!progress) return null;
+  return (
+    <SiteSection id="badge" title="Supporter badge">
+      <SupporterCodeBox className="max-w-[68ch]" />
+    </SiteSection>
   );
 }
 

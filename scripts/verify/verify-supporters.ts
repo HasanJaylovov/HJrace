@@ -197,6 +197,15 @@ async function main() {
   const level = await db.prepare("SELECT amount_cents FROM support_payments WHERE id = 'membership:4242'").first<{ amount_cents: number }>();
   check("A level change updates the amount, and a note without code keeps the link", level?.amount_cents === 1200 && supporterBadge(await badgesOfNames(env, ["Sam Fast"]), "Sam Fast") !== undefined);
 
+  // A cancellation or refund that leaves the amount out still changes the status, and keeps the amount
+  await deliver(env, "donation.created", donation({ id: 50, supporter_id: 650, amount: 5, created_at: Math.floor(monthStartMs(Date.now()) / 1000) - 7200 }));
+  const { amount: _drop, ...noAmount } = donation({ id: 50, supporter_id: 650, status: "refunded", refunded: "true" });
+  await deliver(env, "donation.refunded", noAmount, { created: NOW_S + 5 });
+  const bare = await db.prepare("SELECT status, amount_cents FROM support_payments WHERE id = 'donation:50'").first<{ status: string; amount_cents: number }>();
+  check("A refund without an amount refunds, and keeps the amount", bare?.status === "refunded" && bare.amount_cents === 500);
+  const newWithout = await deliver(env, "donation.created", { id: 51, supporter_id: 651, currency: "USD" });
+  check("A new coffee without an amount is taken but not kept", newWithout.status === 200 && newWithout.body.ignored === "donation.created" && !(await db.prepare("SELECT 1 FROM support_payments WHERE id = 'donation:51'").first()));
+
   // The month's total
   await deliver(env, "donation.created", donation({ id: 2, supporter_id: 600, amount: 25 }));
   await deliver(env, "donation.created", donation({ id: 3, supporter_id: 601, amount: 40, created_at: Math.floor(monthStartMs(Date.now()) / 1000) - 3600 }));
@@ -205,11 +214,13 @@ async function main() {
   const p = await progress(env);
   // 12 (membership) + 25 (this month's coffee) + 120 / 12 (yearly) = 47; last month's coffee, the euro one and the refund don't count
   check("The month's total: running subscriptions and this month's coffees, in dollars", p?.monthCents === 4700, String(p?.monthCents));
+  // 600, 601 (last month), 777 (member), 603 (yearly); 501 and 650 were refunded, 602 paid in euros
   check("Monthly supporters and supporters are counted", p?.monthlySupporters === 2 && p.supporters === 4, JSON.stringify(p));
   check("The total is off without the secret", (await call(off, "/api/support/progress")).status === 404);
 
   // A cancellation keeps the badge, not the Monthly
-  await deliver(env, "membership.cancelled", membership({ status: "canceled", canceled: "true" }), { created: NOW_S + 20 });
+  const { amount: _amt, ...cancelNoAmount } = membership({ status: "canceled", canceled: "true" });
+  await deliver(env, "membership.cancelled", cancelNoAmount, { created: NOW_S + 20 });
   badges = await badgesOfNames(env, ["Sam Fast"]);
   check("Cancelled: still a Supporter, no longer Monthly", supporterBadge(badges, "Sam Fast") !== undefined && !supporterBadge(badges, "Sam Fast")?.monthly);
   check("Cancelled: the month's total drops it", (await progress(env))?.monthCents === 4700 - 1200);

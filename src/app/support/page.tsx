@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { READ, SitePage, SiteSection, TEXT_LINK } from "@/components/home/SitePage";
 import { SupportButton } from "@/components/SupportButton";
-import { CoffeeButton, ModderName, ModderPicture, MonthlyButton, OutsideStore, PlayLink, SupporterCodeBox, SupportGoal } from "@/components/support/support-parts";
+import { CoffeeButton, ModderName, ModderPicture, MonthlyButton, OutsideStore, PlayLink, SupporterBadgeSection, SupportGoal } from "@/components/support/support-parts";
 import { SITE_NAME } from "@/lib/site";
 import { supportModders, worksLine, type ModderRole, type SupportModder } from "@/lib/support-page";
 
@@ -49,8 +49,8 @@ export default function SupportPage() {
         <OutsideStore>
           <p className={READ}>
             The servers behind everything online cost money every month: the lap time boards, multiplayer races, accounts,
-            and the downloads for every circuit and car. The game has grown a lot, and so has that bill. If you play
-            often, monthly support is what keeps it going.
+            and the downloads for every circuit and car, and the game has grown a lot. If you play often, monthly
+            support is what keeps it going.
           </p>
           <SupportGoal />
           <div className="flex flex-wrap items-center gap-x-3 gap-y-3 pt-1">
@@ -69,9 +69,7 @@ export default function SupportPage() {
       </article>
 
       <OutsideStore>
-        <SiteSection id="badge" title="Supporter badge">
-          <SupporterCodeBox className="max-w-[68ch]" />
-        </SiteSection>
+        <SupporterBadgeSection />
       </OutsideStore>
 
       <SiteSection id="modders" title="The modders">

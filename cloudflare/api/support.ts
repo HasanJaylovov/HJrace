@@ -82,7 +82,8 @@ export interface PaymentRow {
   id: string;
   kind: PaymentKind;
   supporter: string;
-  amountCents: number;
+  /** null: the event left it out (a status change), and the row keeps the amount it has */
+  amountCents: number | null;
   currency: string;
   period: "" | "month" | "year";
   status: "succeeded" | "refunded" | "active" | "canceled" | "paused";
@@ -109,14 +110,15 @@ const msOf = (seconds: number | null): number | null => (seconds === null || sec
 
 /**
  * The payment an event is about, or null for a type nothing here uses (shop items, commissions, wishlists) and for an
- * event too broken to read. `created` is the event's own time (seconds).
+ * event too broken to read: no id, or a new payment without an amount. A refund, cancellation, pause or level change
+ * without one still changes the status. `created` is the event's own time (seconds).
  */
 export function paymentOf(type: string, data: Record<string, unknown>, created: number): PaymentRow | null {
   const id = int(data.id);
   if (id === null) return null;
   const supporterId = int(data.supporter_id);
   const amountCents = money(data.amount) ?? money(data.total_amount_charged);
-  if (amountCents === null) return null;
+  if (amountCents === null && (type === "donation.created" || type.endsWith(".started"))) return null;
   const currency = currencyOf(data.currency);
   if (type === "donation.created" || type === "donation.refunded") {
     const refunded = type === "donation.refunded" || flag(data.refunded) || data.status === "refunded";
@@ -157,16 +159,19 @@ export function paymentOf(type: string, data: Record<string, unknown>, created: 
 
 /** Writes a payment unless the row already holds a newer event's word on it */
 function upsertPayment(db: D1Database, p: PaymentRow): D1PreparedStatement {
+  const keepAmount = p.amountCents === null ? 1 : 0;
   return db
     .prepare(
       `INSERT INTO support_payments (id, kind, supporter, amount_cents, currency, period, status, paid_at, period_end, event_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT (id) DO UPDATE SET supporter = excluded.supporter, amount_cents = excluded.amount_cents,
-         currency = excluded.currency, period = excluded.period, status = excluded.status, period_end = excluded.period_end,
-         event_at = excluded.event_at
+       ON CONFLICT (id) DO UPDATE SET supporter = excluded.supporter,
+         amount_cents = CASE WHEN ? = 1 THEN support_payments.amount_cents ELSE excluded.amount_cents END,
+         currency = CASE WHEN ? = 1 THEN support_payments.currency ELSE excluded.currency END,
+         period = excluded.period, status = excluded.status,
+         period_end = COALESCE(excluded.period_end, support_payments.period_end), event_at = excluded.event_at
        WHERE excluded.event_at >= support_payments.event_at`,
     )
-    .bind(p.id, p.kind, p.supporter, p.amountCents, p.currency, p.period, p.status, p.paidAt, p.periodEnd, p.eventAt);
+    .bind(p.id, p.kind, p.supporter, p.amountCents ?? 0, p.currency, p.period, p.status, p.paidAt, p.periodEnd, p.eventAt, keepAmount, keepAmount);
 }
 
 export interface WebhookDeps {
@@ -223,6 +228,8 @@ export async function handleWebhook(deps: WebhookDeps, request: Request): Promis
   // Taken in the same batch, so a delivery that failed halfway is taken again on its retry
   writes.push(deps.db.prepare("INSERT OR IGNORE INTO support_events (event_id, type, received_at) VALUES (?, ?, ?)").bind(eventId, event.type.slice(0, 64), deps.now()));
   await deps.db.batch(writes);
+  // Taken but not kept as a payment: a type nothing here uses, or a payment event too broken to read
+  if (!payment) console.warn(JSON.stringify({ event: "support_webhook_ignored", type: event.type.slice(0, 64), eventId }));
   return { status: 200, body: payment ? { ok: true } : { ok: true, ignored: event.type.slice(0, 64) } };
 }
 
