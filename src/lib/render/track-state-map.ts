@@ -688,6 +688,29 @@ export class TrackStateMap {
   }
 
   /**
+   * What draws into the map, to build its programs ahead: its scene, camera and target, and a switch that shows every
+   * mesh of it (the stamp shows only once marks are laid, and its first draw compiled mid-drive). null while off
+   */
+  forCompile(): { scene: THREE.Scene; camera: THREE.Camera; target: THREE.WebGLRenderTarget; showAll(): () => void } | null {
+    if (!this.target) return null;
+    return {
+      scene: this.scene,
+      camera: this.camera,
+      target: this.target,
+      showAll: () => {
+        const stamp = this.stampMesh.visible;
+        const fade = this.fadeMesh.visible;
+        this.stampMesh.visible = true;
+        this.fadeMesh.visible = true;
+        return () => {
+          this.stampMesh.visible = stamp;
+          this.fadeMesh.visible = fade;
+        };
+      },
+    };
+  }
+
+  /**
    * Draws this frame's stamps and the fades due into the atlas. Call once a frame before the scene is drawn; nothing is
    * drawn on a frame with no stamps and no fade due. In a headset too: XR is switched off around the atlas's draw
    */

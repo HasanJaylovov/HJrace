@@ -20,6 +20,7 @@ type N = any;
 const {
   Discard,
   Fn,
+  depth,
   If,
   abs,
   attribute,
@@ -85,6 +86,22 @@ export const blankTexture = (): THREE.DataTexture => {
     blank.needsUpdate = true;
   }
   return blank;
+};
+
+let blankLinear: THREE.DataTexture | null = null;
+/**
+ * `blankTexture` sampled with filtering, standing in for a render target (filtered: three reads it with a sampler,
+ * where a nearest-filtered texture is read texel by texel). A material is built with the stand-in on its first draw
+ * and again with the target later, so they must make the same shader, or the second build is another pipeline
+ */
+export const blankLinearTexture = (): THREE.DataTexture => {
+  if (!blankLinear) {
+    blankLinear = new THREE.DataTexture(new Uint8Array([0, 128, 128, 255]), 1, 1);
+    blankLinear.minFilter = THREE.LinearFilter;
+    blankLinear.magFilter = THREE.LinearFilter;
+    blankLinear.needsUpdate = true;
+  }
+  return blankLinear;
 };
 
 /** A blend that leaves the target as it was (source x 0 + destination x 1) */
@@ -537,10 +554,15 @@ function puff(u: FxUniforms, params: THREE.MaterialParameters): THREE.Material {
  */
 export const flipToTexture = (ndc: N): N => vec4(ndc.x, ndc.y.negate(), 0.0, 1.0);
 
-/** Writes one drop: height, slope, and the depth that keeps the highest water (WATER_OUT) */
-export function writeWater(m: THREE.NodeMaterial, u: FxUniforms, h: N, slope: N): N {
+/**
+ * Writes one drop: height, slope, and the depth that keeps the highest water (WATER_OUT). The depth is written from
+ * the fragment's own code: set as the material's depth node here, inside its fragment's build, it was missing from the
+ * first build (three sets the depth up before the fragment) and came in with the next one, another pipeline that
+ * worked the drop's height out twice
+ */
+export function writeWater(_m: THREE.NodeMaterial, u: FxUniforms, h: N, slope: N): N {
   const reversed = ref(u, "uReversed", "float");
-  m.depthNode = select(reversed.greaterThan(0.5), h, float(1.0).sub(h));
+  depth.assign(select(reversed.greaterThan(0.5), h, float(1.0).sub(h)));
   const range = (u.uSlopeRange?.value as number | undefined) ?? 2.4;
   return vec4(h, clamp(slope.div(range).add(0.5), 0.0, 1.0), 1.0);
 }
@@ -626,7 +648,7 @@ function micro(u: FxUniforms, params: THREE.MaterialParameters): THREE.Material 
 
 function copy(u: FxUniforms, params: THREE.MaterialParameters): THREE.Material {
   const m = nodeMaterial(new THREE.NodeMaterial(), "WATER_SCENE_COPY", params);
-  const input = liveTexture(u, "tInput", blankTexture());
+  const input = liveTexture(u, "tInput", blankLinearTexture());
   m.vertexNode = vec4((positionGeometry as N).xy, 0.0, 1.0);
   // Read and written from the same corner, so the copy is the frame the right way up
   m.fragmentNode = vec4(input.sample(screenUV).rgb, 1.0);

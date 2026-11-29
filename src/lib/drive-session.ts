@@ -29,6 +29,7 @@ import { queueCompile } from "@/lib/render/compile-queue";
 import {
   CarHeadlights,
   canSessionGetDark,
+  canSessionRain,
   carHasHeadlights,
   headlightSpotCountFor,
   resolveHeadlightStates,
@@ -175,6 +176,7 @@ import { CarReflectionProbe } from "@/lib/render/car-reflection-probe";
 import { bareRequested, type PreparedRenderer } from "@/lib/render/webgpu-renderer";
 import type { WebGPUPostFx } from "@/lib/render/webgpu/post";
 import { compileBusy, compileIdle, precompile, targetMrt } from "@/lib/render/compile-queue";
+import { afterPaint, compileShadowCasters, compileView, hasParallelCompile } from "@/lib/render/compile-slices";
 import { createBarePostFx } from "@/lib/render/bare-post";
 import { makeWetLamp, pickWetRoadLamps, WET_LAMPS_BY_QUALITY, type WetLamp } from "@/lib/render/wet-road-lamps";
 import { StartupMonitor } from "@/lib/render/startup-monitor";
@@ -2028,6 +2030,8 @@ export class DriveSession {
     const puddleWakes = new PuddleWakes(createRacingLineMask(track), () => puddleLevelNow, () => puddleLineLevelNow);
     // Ultra's particles on the GPU (ultra-particles.ts): built once a plan first asks for them (after the sparks)
     let ultraParticles: UltraParticles | null = null;
+    /** Ultra's GPU particles' meshes (shown for the loading's precompile: showHiddenParts) */
+    let gpuParticlesRoot: THREE.Object3D | null = null;
     let particlesWanted = false;
     let syncUltraParticles = () => {};
     if (profiling) (window as unknown as { __lcTrackState?: unknown }).__lcTrackState = trackState;
@@ -2975,6 +2979,7 @@ export class DriveSession {
         if (gpu) {
           gpu.object.traverse((o) => o.layers.set(DETAIL_LAYER));
           scene.add(gpu.object);
+          gpuParticlesRoot = gpu.object;
           ultraParticles = new UltraParticles(gpu, { spray: visualFx.spray, fx: visualFx, sparks: floorSparks });
           if (profiling) (window as unknown as { __lcUltraParticles?: unknown }).__lcUltraParticles = ultraParticles;
           void queueCompile(renderer, () => gpu.warm(renderer), "gpu particles");
@@ -4213,6 +4218,14 @@ export class DriveSession {
       // three's compile skips hidden meshes: the pools are shown once they hold the parked opponents' extras
       scene.updateMatrixWorld();
       visualFx.syncFxPool(camera);
+      // The lights the session's conditions want, on before anything compiles: the frame loop matches them to the
+      // weather only once the loading screen has gone, and every lit program is keyed on the light counts. Conditions
+      // that reached the session after it was made (the saved ones, rain or night picked on the menus meanwhile) left
+      // the headlights without their spots, and the whole circuit compiled again after the loading (~140 programs at a
+      // RISE night start: on Firefox, with no parallel compile, a freeze of seconds; 20 s on a Windows PC)
+      const lightsBefore = lightingKey();
+      putNightLightsOn();
+      if (lightingKey() !== lightsBefore) console.info(`[gpu] the night's lights put on before the warm-up compile (${lightsBefore} -> ${lightingKey()})`);
       // The cars compile here with the grid's patch already on (patchCarsForProbes), and the lamps' light where the
       // circuit lights them (a car switched to was otherwise patched by the next frame's walk, after this compile). On
       // WebGPU every car takes the lamps' patch, lamps or not (a per-draw colour added: nothing by day), so a car's
@@ -4229,15 +4242,71 @@ export class DriveSession {
         postFx.setReflective?.(wetnessFromWater(wxStart.waterMm) > 0.05 || circuitWaterCount() > 0);
         postFx.setRain?.(wxStart.rainIntensity, 0);
         const target = postFx.composer.inputBuffer as THREE.RenderTarget | null;
-        return Promise.all([precompile(renderer, scene, camera, target, undefined, "precompile scene"), offscreenBare ? null : virtualMirror.prewarm()]);
+        let restoreParts = () => {};
+        const parts = { prepare: () => void (restoreParts = showHiddenParts()), restore: () => restoreParts() };
+        return Promise.all([precompile(renderer, scene, camera, target, parts, "precompile scene"), offscreenBare ? null : virtualMirror.prewarm(), compileTrackMaps()]);
+      }
+      // No parallel compile (Firefox): in frame-sized pieces, so the loading screen keeps moving (compile-slices.ts),
+      // and the reflection probe's view too (the warm-up's probe turn compiled it in one go otherwise)
+      if (!hasParallelCompile(renderer)) {
+        const stop = () => disposed || gpuLost || warmupSettled;
+        return compileView(renderer, scene, camera, { target: postFx.composer.inputBuffer, stop })
+          .then(() => compileProbeView(stop))
+          .then(() => compileShadowViews(camera, stop))
+          .then(compileTrackMaps);
       }
       const prevTarget = renderer.getRenderTarget();
       renderer.setRenderTarget(postFx.composer.inputBuffer);
       try {
-        return renderer.compileAsync(scene, camera);
+        return Promise.all([renderer.compileAsync(scene, camera), compileTrackMaps(), compileShadowViews(camera, () => disposed || gpuLost)]);
       } finally {
         renderer.setRenderTarget(prevTarget);
       }
+    }
+    /**
+     * What is hidden now and shows later, shown for the loading's precompile and warm-up frame: three's WebGPU builds
+     * pipelines for what is shown only, and each of these was built by its first draw mid-drive. The car's parts (the
+     * wheels' blur discs at speed, a few seconds in, the lamps' flares, the mirrors' glass in the cockpit) and Ultra's
+     * GPU particles (WebGPU; WebGL's compile takes hidden meshes too), and the windscreen's water as a cockpit frame in
+     * the rain draws it (both renderers: its glass is found and its water made only then; on Ultra its dirt and bugs
+     * show in the dry too). Returns the switch back
+     */
+    function showHiddenParts(): () => void {
+      const shown: THREE.Object3D[] = [];
+      if (prepared) {
+        for (const root of [carRig.root, gpuParticlesRoot]) {
+          root?.traverse((o) => {
+            if (o.visible || !((o as THREE.Mesh).isMesh || (o as THREE.Sprite).isSprite)) return;
+            o.visible = true;
+            shown.push(o);
+          });
+        }
+      }
+      const water = prepared || canSessionRain(getTrackEnv().weather.conditions);
+      const hideWater = water ? windscreenWater.showForWarmUp(carRig.chassisGroup, carIdNow, carRig.getCameraAnchors()?.cockpit.pos ?? null, camera) : null;
+      return () => {
+        for (const o of shown) o.visible = false;
+        hideWater?.();
+      };
+    }
+    /**
+     * The track-state maps' programs (the rubber and marks atlas, Ultra's off-road one): drawn into only once marks are
+     * laid, their stamp compiled a couple of seconds into the drive
+     */
+    function compileTrackMaps(): Promise<unknown> {
+      const jobs: Promise<unknown>[] = [];
+      for (const map of [trackState, offroadMap]) {
+        const v = map?.forCompile();
+        if (!v) continue;
+        if (prepared) {
+          let restore = () => {};
+          const hooks = { prepare: () => void (restore = v.showAll()), restore: () => restore() };
+          jobs.push(precompile(renderer, v.scene, v.camera, v.target, hooks, "precompile track maps"));
+        } else {
+          jobs.push(compileView(renderer, v.scene, v.camera, { target: v.target, stop: () => disposed || gpuLost }));
+        }
+      }
+      return Promise.all(jobs);
     }
     /**
      * WebGL: night or rain picked mid-session (the pause menu, a day session's conditions) puts on what every circuit
@@ -4245,11 +4314,43 @@ export class DriveSession {
      * every lit program), the lamps' map and the other cars' beams. Linked by the next drawn frames, that froze the
      * game for seconds (~50 programs, each linked on the spot: on Windows ANGLE compiles each through D3D; Firefox,
      * with no parallel compile, froze for 23 s). They are compiled here instead, for every layer the views draw, with
-     * nothing drawn and the pause held meanwhile; the session shows a cover (preparingLights). WebGPU builds its
-     * pipelines asynchronously and has the night's patches on from the start
+     * nothing drawn and the pause held meanwhile; the session shows a cover (preparingLights), painted before the
+     * compile starts. Without parallel compile, in frame-sized pieces (compile-slices.ts). WebGPU builds its pipelines
+     * asynchronously and has the night's patches on from the start
      */
     let relighting: Promise<void> | null = null;
+    /**
+     * WebGL: the programs of the reflection probe's view. It films without the player's car, so without its headlights'
+     * spots: every circuit material has a program for it with a light fewer (a second set, compiled by its first turn)
+     */
+    /**
+     * WebGL: the shadow maps' programs for every caster, hidden ones too (compile-slices.ts compileShadowCasters): a
+     * caster compiled its shadow's program the first time it came into the sun's cascade (a forest half a lap in). Once
+     * with the main view's lights, once as the views without the player's car see them
+     */
+    const shadowDepthKeep = new Map<string, THREE.MeshDepthMaterial>();
+    const compileShadowViews = (view: THREE.Camera, stop: () => boolean, progress?: () => void): Promise<void> => {
+      if (prepared) return Promise.resolve();
+      const target = postFx.composer.inputBuffer;
+      return compileShadowCasters(renderer, scene, view, { target, stop, progress }, shadowDepthKeep).then(() =>
+        compileShadowCasters(renderer, scene, view, { target, stop, progress, leaveOut: carRig.root }, shadowDepthKeep)
+      );
+    };
+    const compileProbeView = (stop: () => boolean, progress?: () => void): Promise<void> => {
+      const view = reflectionProbe.filmingView();
+      if (!view || prepared) return Promise.resolve();
+      return compileView(renderer, scene, view.camera, { target: view.target, leaveOut: carRig.root, stop, progress });
+    };
     const lightingKey = () => `${carHeadlights.spotCount}|${venueNight ? 1 : 0}|${opponentBeams ? 1 : 0}|${floodLights ? 1 : 0}`;
+    /** The headlights' spots, the circuit's lamps and the other cars' beams as the conditions want them */
+    const putNightLightsOn = () => {
+      syncHeadlightSpots();
+      // a session that turns to night (or rain) on a circuit with lamps: they light up from now on
+      if (trackRoot) {
+        ensureVenueNight(trackRoot);
+        ensureOpponentBeams(trackRoot);
+      }
+    };
     const compileForRelight = () => {
       if (prepared || relighting || disposed || gpuLost || !warmupSettled) return;
       // A drive under way waits for it (a time trial or a career round putting its night on as it starts): paused
@@ -4260,21 +4361,29 @@ export class DriveSession {
       const t0 = performance.now();
       const all = (camera as THREE.Object3D).clone(false) as typeof camera;
       all.layers.enableAll();
-      scene.updateMatrixWorld();
-      const prevTarget = renderer.getRenderTarget();
-      let compiled: Promise<unknown>;
-      renderer.setRenderTarget(postFx.composer.inputBuffer);
-      try {
-        compiled = renderer.compileAsync(scene, all);
-      } catch (err) {
-        compiled = Promise.reject(err);
-      } finally {
-        renderer.setRenderTarget(prevTarget);
-      }
-      // A compile that never settles (a context lost meanwhile polls for ever) is given up on: the frames do the rest
-      let timer: ReturnType<typeof setTimeout> | undefined;
+      let lastProgressMs = t0;
+      const compiled = (async () => {
+        // The cover painted first: the compile may hold the page for a while
+        await afterPaint();
+        await afterPaint();
+        if (disposed || gpuLost) return;
+        scene.updateMatrixWorld();
+        const target = postFx.composer.inputBuffer;
+        const stop = () => disposed || gpuLost;
+        const progress = () => {
+          lastProgressMs = performance.now();
+        };
+        await compileView(renderer, scene, all, { target, stop, progress });
+        await compileProbeView(stop, progress);
+        await compileShadowViews(all, stop, progress);
+      })();
+      // A compile that stops getting anywhere (a context lost meanwhile polls for ever) is given up on: the frames do
+      // the rest. The pieces' compile counts from its last piece, the whole one from its start
+      let timer: ReturnType<typeof setInterval> | undefined;
       const giveUp = new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error(`not done after ${RELIGHT_GIVE_UP_MS} ms`)), RELIGHT_GIVE_UP_MS);
+        timer = setInterval(() => {
+          if (performance.now() - lastProgressMs > RELIGHT_GIVE_UP_MS) reject(new Error(`stuck for ${RELIGHT_GIVE_UP_MS} ms`));
+        }, 1000);
       });
       relighting = Promise.race([compiled, giveUp])
         .then(
@@ -4282,7 +4391,7 @@ export class DriveSession {
           (err) => console.warn("[gpu] compiling for the new lights failed (the next frames will)", err)
         )
         .finally(() => {
-          clearTimeout(timer);
+          clearInterval(timer);
           relighting = null;
           if (disposed) return;
           this.publish({ preparingLights: false });
@@ -4388,8 +4497,14 @@ export class DriveSession {
         if (stop()) return;
         // WebGPU Ultra: the stages switched off for now (the lamps' beams, the sun's rays, a replay's focus, the rain's
         // splashes) draw once too, so switching one on later builds nothing
-        if (postFx.warmStages) postFx.warmStages(() => unculled(() => postFx.render(0)));
-        else unculled(() => postFx.render(0));
+        // (and what shows later shown, for its passes: the scene's, the see-through one, the shadow, its own)
+        const restoreParts = showHiddenParts();
+        try {
+          if (postFx.warmStages) postFx.warmStages(() => unculled(() => postFx.render(0)));
+          else unculled(() => postFx.render(0));
+        } finally {
+          restoreParts();
+        }
         await gpuDone();
         // WebGL desktop Medium/High at 100 %: the same frame once more below the canvas (EASU), so the automatic
         // quality's first resolution step finds its targets and programs built (renderSizes: no upscale on Low or touch)
@@ -6337,12 +6452,7 @@ export class DriveSession {
           }
           cloudConditions = { ...wx.conditions };
           const lightsBefore = lightingKey();
-          syncHeadlightSpots();
-          // a session that turns to night (or rain) on a circuit with lamps: they light up from now on
-          if (trackRoot) {
-            ensureVenueNight(trackRoot);
-            ensureOpponentBeams(trackRoot);
-          }
+          putNightLightsOn();
           if (lightingKey() !== lightsBefore) compileForRelight();
           env.setCloudSeed(fixedCloudSeed ?? Math.floor(Math.random() * 2 ** 31));
         }
@@ -6883,6 +6993,8 @@ export class DriveSession {
       if (flagPanels) staticShadowRoots.delete(flagPanels.group);
       if (staticShadowFrame.armedFor === camera) staticShadowFrame.armedFor = null;
       if (staticShadowFrame.mover === carRig.root) staticShadowFrame.mover = null;
+      for (const m of shadowDepthKeep.values()) m.dispose();
+      shadowDepthKeep.clear();
       gpuLayer.dispose();
       renderer.domElement.removeEventListener("pointerdown", onFreeCamPointerDown);
       renderer.domElement.removeEventListener("pointermove", onFreeCamPointerMove);

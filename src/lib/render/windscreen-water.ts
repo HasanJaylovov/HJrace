@@ -2013,6 +2013,46 @@ export class WindscreenWaterPass extends Pass {
     this.enabled = true;
   }
 
+  /**
+   * WebGPU: the windscreen in the rain for one frame, for the loading's warm-up (the returned function dries it and
+   * hides it again): the glass found, its water proxies made and shown (the scene's see-through pass), Ultra's GPU
+   * drops stepped, the drops drawn into the water map, and the frame's copy for them drawn by the warm-up's frame. Run
+   * the way a cockpit frame in the rain runs it, so the pipelines are the ones that frame wants: three builds them for
+   * what draws only, and each was built by the first cockpit frame in the rain (seven at once). `eye`: the cockpit's
+   * eye point on `chassis` (null: no cockpit, nothing to do)
+   */
+  showForWarmUp(chassis: THREE.Object3D, carId: CarId, eye: THREE.Vector3 | null, camera: THREE.Camera): () => void {
+    if (!eye || !this.renderer) return () => {};
+    const frame: WindscreenWaterFrame = { dt: 1 / 60, rain: 1, spray: 0, mode: "windscreen", carId, chassis, eye, camera, wiperPhase: 0, light: 0.5 };
+    // What the frame in the rain leaves behind, put back after (a dry session's first cockpit view stays dry)
+    const kept = { side: this.sideWet, ultraS: this.ultraWaterS, dirt: this.glassDirt, bugs: this.glassBugs, vDirt: this.visorDirt, vBugs: this.visorBugs };
+    this.update(frame);
+    const dry = () => {
+      this.field.clear();
+      this.visorField.clear();
+      this.wetGrid.clear();
+      this.rainGlass?.clear();
+      this.sideWet = kept.side;
+      this.ultraWaterS = kept.ultraS;
+      this.glassDirt = kept.dirt;
+      this.glassBugs = kept.bugs;
+      this.visorDirt = kept.vDirt;
+      this.visorBugs = kept.vBugs;
+      this.modeNow = "off";
+      this.activeSince = -1;
+    };
+    if (this.modeNow !== "windscreen") {
+      dry();
+      return () => {};
+    }
+    // The side windows' beads show once they have gathered (seconds): shown now
+    for (const p of this.sideProxies) p.mesh.visible = p.source.visible !== false;
+    return () => {
+      this.update({ ...frame, dt: 0, rain: 0, mode: "off" });
+      dry();
+    };
+  }
+
   /** Draws the drops (and fine beads) into the water map, before the frame's scene render reads it */
   private renderMap(): void {
     const renderer = this.renderer;

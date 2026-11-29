@@ -109,11 +109,22 @@ export function precompile(
       const mrt = targetMrt(target);
       // three takes the MRT with the target, synchronously
       if (mrt) (renderer as unknown as { setMRT(m: unknown): void }).setMRT(mrt);
+      // three r187's compileAsync keys the pipelines on the canvas's depth and stencil whatever the target: a target
+      // without a depth buffer (the marks atlas, the windscreen's copy of the frame) got pipelines its draws never use
+      const rd = renderer as unknown as { depth: boolean; stencil: boolean };
+      const prevDepth = rd.depth;
+      const prevStencil = rd.stencil;
+      if (target) {
+        rd.depth = target.depthBuffer;
+        rd.stencil = target.stencilBuffer;
+      }
       try {
         compiled = lightsFrom
           ? (renderer as unknown as { compileAsync(s: THREE.Object3D, c: THREE.Camera, t: THREE.Scene): Promise<unknown> }).compileAsync(scene, camera, lightsFrom)
           : renderer.compileAsync(scene, camera);
       } finally {
+        rd.depth = prevDepth;
+        rd.stencil = prevStencil;
         if (mrt) (renderer as unknown as { setMRT(m: unknown): void }).setMRT(null);
       }
     } finally {

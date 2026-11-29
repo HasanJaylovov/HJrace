@@ -529,6 +529,11 @@ export function resolveHeadlightStates(
 export function canSessionGetDark(conditions: SessionConditions): boolean {
   if (conditions.timeScale > 0) return true;
   if (conditions.timeOfDay === "night" || conditions.timeOfDay === "dusk" || conditions.timeOfDay === "dawn") return true;
+  return canSessionRain(conditions);
+}
+
+/** Whether a session's conditions can bring rain (or a wet road drying) */
+export function canSessionRain(conditions: SessionConditions): boolean {
   if (
     conditions.weather === "light_rain" ||
     conditions.weather === "heavy_rain" ||
