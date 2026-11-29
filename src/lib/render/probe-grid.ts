@@ -22,7 +22,8 @@ import { patchShader, type ShaderPatch } from "./shader-patch";
  * A cell is "covered" by how many of its zenith-cone rays meet something (PROBES.coverage): a street canyon or trees
  * at the roadside keep the sky overhead and read 1 (screen-space AO and the baked AO already darken those creases), a
  * tunnel's or a canopy's roof doesn't. Each probe is a ray test against the model (segment-occluder.ts), spread over
- * idle slices; a probe with nothing in its zenith cone (most of a circuit) costs 7 rays, a covered one ~64 plus a sun
+ * a worker (the triangles and the ground under each probe are gathered on the main thread in idle slices first); a
+ * probe with nothing in its zenith cone (most of a circuit) costs 7 rays, a covered one ~52 plus a sun
  * ray per sunlit hit. See-through materials (fences, foliage, glass) don't count as cover.
  */
 
@@ -60,6 +61,8 @@ export interface ProbeBakeStats {
 }
 
 const OPEN_ROOF_Y = 1e4;
+/** Rays this close to level count as "across" for the inside-a-solid test */
+const ACROSS_Y = 0.4;
 const smooth = (e0: number, e1: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)));
   return t * t * (3 - 2 * t);
@@ -214,6 +217,7 @@ export function* bakeProbeGrid(input: ProbeBakeInput, data: ProbeGridData): Gene
   const p = new THREE.Vector3();
   const sh = new Float32Array(4);
   const sunUp = sunDir.y > 0.02;
+  const acrossTotal = dirs.filter((d) => Math.abs(d.y) < ACROSS_Y).length;
   const inside = new Uint8Array(nx * nz);
   const stats: ProbeBakeStats = { probed: 0, covered: 0, inside: 0, rays: 0 };
   const far = PROBES.rayM;
@@ -227,14 +231,12 @@ export function* bakeProbeGrid(input: ProbeBakeInput, data: ProbeGridData): Gene
       const ground = groundY ? groundY[k] : NaN;
       origin.set(x, (Number.isFinite(ground) && Math.abs(ground - baseY[k]) < 12 ? ground : baseY[k]) + PROBES.heightM, z);
       let coneHits = 0;
-      let quickBack = 0;
       let roof = Infinity;
       for (const d of quick) {
-        const t = occluder.nearestHit(origin, d, far, hit);
+        const t = occluder.nearestHit(origin, d, far);
         stats.rays++;
         if (t < Infinity) {
           coneHits++;
-          if (hit.back) quickBack++;
           roof = Math.min(roof, origin.y + t * d.y);
         }
       }
@@ -242,16 +244,10 @@ export function* bakeProbeGrid(input: ProbeBakeInput, data: ProbeGridData): Gene
         yield;
         continue;
       }
-      // Under the back of a roof's faces every way up: inside a building's shell (its neighbours' values later)
-      if (quickBack >= quick.length - 1) {
-        inside[k] = 1;
-        stats.inside++;
-        yield;
-        continue;
-      }
       // Covered somewhat: the whole sphere
       let coneN = quick.length;
-      let back = 0;
+      // Inside a solid, the rays across meet its walls from behind (a roof alone, however it is wound, doesn't)
+      let acrossBack = 0;
       let skyUp = 0;
       let bounce = 0;
       for (let i = 0; i < dirs.length; i++) {
@@ -270,7 +266,7 @@ export function* bakeProbeGrid(input: ProbeBakeInput, data: ProbeGridData): Gene
           continue;
         }
         values[i] = 0;
-        if (hit.back) back++;
+        if (Math.abs(d.y) < ACROSS_Y && hit.back) acrossBack++;
         if (isUpper && d.y >= cone) {
           coneN++;
           coneHits++;
@@ -288,7 +284,7 @@ export function* bakeProbeGrid(input: ProbeBakeInput, data: ProbeGridData): Gene
           }
         }
       }
-      if (back > dirs.length * PROBES.insideShare) {
+      if (acrossBack > acrossTotal * PROBES.insideShare) {
         inside[k] = 1;
         stats.inside++;
         yield;
@@ -537,7 +533,8 @@ export function* runProbeBake(job: ProbeBakeJob): Generator<void, ProbeBakeResul
 
 /**
  * One circuit's grid: laid out at once (the textures exist from the start, open everywhere, so the materials compile
- * with them and nothing recompiles when the bake lands), baked in idle slices by `bakeSteps`, faded in when done.
+ * with them and nothing recompiles when the bake lands), gathered in idle slices (`prepareSteps`), baked on a worker
+ * (`bakeInWorker`, or on this thread with `bakeSteps`), faded in when done.
  */
 export class ProbeGrid {
   readonly layout: ProbeGridLayout;
@@ -545,7 +542,7 @@ export class ProbeGrid {
   readonly uniforms: ProbeGridUniforms;
   baked = false;
   stats: ProbeBakeStats | null = null;
-  /** ms spent indexing the model and baking, and how many idle slices it took (filled in by the session) */
+  /** ms from start to ready, the worker's own ms, and the main thread's idle slices (filled in by the session) */
   timing = { bakeMs: 0, workerMs: 0, slices: 0, maxSliceMs: 0 };
   private fade = 0;
   private enabled = true;

@@ -165,7 +165,7 @@ export const PROBES = {
   coverage: [0.2, 0.7] as const,
   /** Over the roof a probe found, the open sky again: from this far above it (m) to this */
   roofGateM: [0.3, 1.5] as const,
-  /** Share of the probe's rays hitting a face from behind over which it stands inside a solid (it takes its neighbours') */
+  /** Share of a probe's level rays meeting faces from behind over which it stands inside a solid (it takes its neighbours') */
   insideShare: 0.55,
   /** The covered places' lamps: irradiance where a probe is enclosed (sky seen under `lampSky`), and their colour */
   lampIrradiance: 0.5,

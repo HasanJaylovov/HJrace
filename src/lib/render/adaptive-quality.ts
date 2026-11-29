@@ -165,7 +165,7 @@ export interface RenderPlan {
   /**
    * Ultra: covered places look covered (probe-grid.ts): the sky's light dimmed under roofs, in tunnels and garages,
    * their own lamps and the light bounced in off sunlit surfaces. High draws it too (it costs two texture reads per lit
-   * pixel and a few seconds of idle-time baking after load), with no rung; on Ultra the rung fades it out
+   * pixel; the bake runs on a worker after load), with no rung; on Ultra the rung fades it out
    */
   probes?: boolean;
   /** Multiplies the device pixel ratio after the preset's own cap */

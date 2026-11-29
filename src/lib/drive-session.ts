@@ -2013,7 +2013,10 @@ export class DriveSession {
     // Covered places (probe-grid.ts): High and Ultra off touch screens; `?light-probes=off` leaves it out
     let probeGrid: ProbeGrid | null = null;
     let probeCarSweep = 0;
-    const probesOn = () => (settings.graphics.quality === "ultra" ? planNow?.probes !== false : true);
+    const probesOn = () => {
+      const q = settings.graphics.quality;
+      return q === "high" || (q === "ultra" && planNow?.probes !== false);
+    };
     const buildProbeGrid = (root: THREE.Object3D) => {
       const q = settings.graphics.quality;
       if (probeGrid || disposed || touchGraphics || bareRequested() || !lightingOn("probes") || (q !== "high" && q !== "ultra")) return;
@@ -5953,6 +5956,8 @@ export class DriveSession {
         const skyLight = THREE.MathUtils.clamp((skyConditions.elevationDeg + 3) / 17, 0, 1) * (1 - 0.4 * wx.cloudCover);
         // Ultra's rain splashing on the ground, lit by the sky
         postFx.setRain?.(wx.rainIntensity, skyLight * scene.environmentIntensity);
+        // (a switch up to High or Ultra mid-session builds it then)
+        if (!probeGrid && trackRoot && probeCarSweep++ % 60 === 0) buildProbeGrid(trackRoot);
         if (probeGrid) {
           probeGrid.setEnabled(probesOn());
           probeGrid.update(drawDtS, env.sunLight);
