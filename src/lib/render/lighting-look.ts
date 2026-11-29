@@ -5,7 +5,7 @@
  * same values.
  *
  * Every feature has an address switch for A/B shots and cost measurements: `?light-<name>=off` leaves it out
- * (`ao`, `pcss`, `skyfill`, `flood`, `bakedao`), and `?light-ao=debug` shows the raw occlusion.
+ * (`ao`, `pcss`, `skyfill`, `flood`, `bakedao`, `probes`), and `?light-ao=debug` shows the raw occlusion.
  */
 
 /**
@@ -138,7 +138,48 @@ export const BAKED_AO = {
   directShare: 0.1,
 } as const;
 
-export type LightingFeature = "ao" | "pcss" | "skyfill" | "flood" | "bakedao";
+/**
+ * Covered places (probe-grid.ts): a grid of sky-visibility probes over the circuit's corridor, baked from the model's
+ * geometry after load, dims the sky's light (the fill, the environment's diffuse and its reflections) under roofs,
+ * in tunnels and in garages, adds the light bounced off sunlit surfaces nearby, and the covered places' own lamps.
+ * Out in the open (no roof over the probe) it changes nothing.
+ */
+export const PROBES = {
+  /** Grid cell (m); bigger on a circuit whose corridor box would need more than `maxCells` cells a side */
+  cellM: 4,
+  maxCells: 640,
+  /** How far past the road's edge the corridor reaches (m): walls, the tunnel's sides, run-off */
+  marginM: 14,
+  /** ...past the pit lane's edge: the garages behind it */
+  pitMarginM: 26,
+  /** Probe height above the ground (m), about a car's roof */
+  heightM: 1.2,
+  /** Rays reach this far (m): a roof further up than this is open sky */
+  rayM: 40,
+  /** The zenith cone (half angle, degrees) whose hit share says how covered a probe is */
+  coneDeg: 22,
+  /** Rays per covered probe over the upper and the lower hemisphere */
+  upperRays: 40,
+  lowerRays: 12,
+  /** Zenith-cone hit share at which a probe starts and ends counting as covered (a street canyon keeps the sky above) */
+  coverage: [0.2, 0.7] as const,
+  /** Over the roof a probe found, the open sky again: from this far above it (m) to this */
+  roofGateM: [0.3, 1.5] as const,
+  /** Share of the probe's rays hitting a face from behind over which it stands inside a solid (it takes its neighbours') */
+  insideShare: 0.55,
+  /** The covered places' lamps: irradiance where a probe is enclosed (sky seen under `lampSky`), and their colour */
+  lampIrradiance: 0.5,
+  lampSky: [0.6, 0.25] as const,
+  lampColor: 0xffeedc,
+  /** Sunlit surfaces' share of the sun bouncing back (albedo) */
+  bounceAlbedo: 0.3,
+  /** Idle time per bake slice (ms) */
+  sliceMs: 5,
+  /** Seconds the grid takes to fade in once baked */
+  fadeS: 1.5,
+} as const;
+
+export type LightingFeature = "ao" | "pcss" | "skyfill" | "flood" | "bakedao" | "probes";
 
 /**
  * Features that start off until they're cheap enough: WebGL floodlights cost about 40 % of the frame rate at night on

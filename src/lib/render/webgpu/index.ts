@@ -17,6 +17,7 @@ import { effects } from "./effects";
 import type { EffectsGpu } from "../effects-gpu";
 // The world materials' node patches register themselves (node-patches.ts)
 import "./world-patches";
+import "./probe-grid";
 import "./asphalt";
 import "./scenery";
 import "./surface-detail";
