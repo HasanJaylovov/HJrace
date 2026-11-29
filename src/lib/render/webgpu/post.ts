@@ -1177,11 +1177,20 @@ export function createWebGPUPostFx(
         const streak = gaussianBlur(b, vec2(2.5, 0), 24, { resolutionScale: 0.25 }) as unknown as GaussianBlurNode;
         for (const n of [ghosts, soft, streak]) pinSize(n as unknown as { setSize(w: number, h: number): void }, chain);
         chain.lens.push(ghosts, soft, streak);
-        // Switched off, their passes don't run and what they last drew is left out
+        // Switched off, their passes don't run and what they last drew is left out: the copies of their inputs too
+        // (each takes the bloom or the ghosts into a texture of its own, run wherever the node is read)
         const lensNow = drawsNow(() => Boolean(ultra.lens) && oneMain(chain));
-        for (const n of [ghosts, soft, streak]) gateUpdates(n as unknown as THREE.Node, lensNow);
+        for (const n of [ghosts, soft, streak]) {
+          gateUpdates(n as unknown as THREE.Node, lensNow);
+          const input = (n as unknown as { textureNode?: { isRTTNode?: boolean } }).textureNode;
+          if (input?.isRTTNode) gateUpdates(input as unknown as THREE.Node, lensNow);
+        }
         const softRgb = (soft as unknown as N).rgb;
-        const dirt = lensDirt(vec4(b.rgb.add(softRgb), 1.0), texture(lensDirtTexture()), float(LENS.dirt)) as unknown as N;
+        // (lensDirt takes its input into a texture: made here, so it is switched with the rest)
+        const dirtLight = convertToTexture(vec4(b.rgb.add(softRgb), 1.0)) as unknown as Tex & { dispose?: () => void };
+        gateUpdates(dirtLight as unknown as THREE.Node, lensNow);
+        chain.staged.push(dirtLight);
+        const dirt = lensDirt(dirtLight, texture(lensDirtTexture()), float(LENS.dirt)) as unknown as N;
         const flare = softRgb
           .mul(LENS.flare)
           .add(dirt.rgb)
