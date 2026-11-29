@@ -5,7 +5,8 @@ import { DETAIL_LAYER } from "./layers";
 import { applyNodePatch } from "./node-patches";
 
 /**
- * Animated spectators in the grandstands, marshals at the marshal posts, and camera flashes in the stands at night:
+ * Animated spectators in the grandstands, marshals at the marshal posts, and camera flashes in the stands at night
+ * (off unless `?crowd-flashes=on`):
  * one instanced draw for all of them.
  *
  * The figure is self-made: twelve boxes (torso, hips, head, hair, upper arms, forearms, thighs, shins) and a flash
@@ -92,6 +93,13 @@ export interface CrowdUniforms {
   uCrowdCheer: { value: number };
 }
 export const CROWD_CARS = 6;
+
+/**
+ * The camera flashes in the stands at night are off unless `?crowd-flashes=on`: players found them distracting.
+ * Off, the night share stays 0, so no flash quad lights and the flash-only points are never picked.
+ */
+const crowdFlashesOn = (): boolean =>
+  typeof window !== "undefined" && new URLSearchParams(window.location.search).get("crowd-flashes") === "on";
 
 /**
  * One set for every crowd material: WebGPU shares one node build between materials with the same cache key, so the
@@ -728,6 +736,7 @@ export function createCrowds(
   const lastPickPos = new THREE.Vector3(1e9, 0, 0);
   const lastPickDir = new THREE.Vector3();
   let lastNightOn = false;
+  const flashes = crowdFlashesOn();
   const camPos = new THREE.Vector3();
   const camDir = new THREE.Vector3();
 
@@ -789,7 +798,7 @@ export function createCrowds(
     update(nowMs, camera, cars, nightShare) {
       if (tier === "off") return;
       uniforms.uCrowdTime.value = (nowMs / 1000) % 3600;
-      uniforms.uCrowdNight.value = THREE.MathUtils.smoothstep(nightShare, 0.4, 0.9);
+      uniforms.uCrowdNight.value = flashes ? THREE.MathUtils.smoothstep(nightShare, 0.4, 0.9) : 0;
       camera.getWorldPosition(camPos);
       camera.getWorldDirection(camDir);
       // The nearest cars to the camera
