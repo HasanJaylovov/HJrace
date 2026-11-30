@@ -14,26 +14,29 @@ import { f12007Sound } from "@/lib/sim/f1-2007/f12007-sounds";
 /** A team's car (`public/cars/f1-2007/model/f1-2007-<team>.glb`) */
 export const f12007BodyUrl = (team: string): string => `/cars/f1-2007/model/f1-2007-${team}.glb`;
 
-/** The 2007 grid's 26 liveries: the eleven teams' drivers in race-number order, the champions first */
+/**
+ * The 2007 grid's 26 liveries: the eleven teams' drivers in race-number order, the champions first. The teams and
+ * drivers carry made-up names (the ids keep the real ones, so saved picks still find their livery)
+ */
 export const F1_2007_SKINS: readonly CarSkin[] = [
   // Ferrari F2007
   {
     id: "ferrari-raikkonen",
-    name: "#6 Kimi Räikkönen · Ferrari",
+    name: "#6 Eino Lahtinen · Rossa Corse",
     swatch: ["#c8102e", "#f2f2f2"],
     sound: f12007Sound("ferrari"),
     files: [],
   },
   {
     id: "ferrari-massa",
-    name: "#5 Felipe Massa · Ferrari",
+    name: "#5 Tiago Moraes · Rossa Corse",
     swatch: ["#c8102e", "#f2f2f2"],
     sound: f12007Sound("ferrari"),
     files: ["t_cam1.jpg", "wccarbody.jpg", "wcextra0.jpg", "wcextra1.jpg", "driver_helmet.jpg", "driver_helmet2.jpg"],
   },
   {
     id: "ferrari-massa-early",
-    name: "#5 Felipe Massa · Ferrari, early season",
+    name: "#5 Tiago Moraes · Rossa Corse, early season",
     swatch: ["#c8102e", "#f2f2f2"],
     sound: f12007Sound("ferrari"),
     variant: "early",
@@ -41,7 +44,7 @@ export const F1_2007_SKINS: readonly CarSkin[] = [
   },
   {
     id: "ferrari-raikkonen-early",
-    name: "#6 Kimi Räikkönen · Ferrari, early season",
+    name: "#6 Eino Lahtinen · Rossa Corse, early season",
     swatch: ["#c8102e", "#f2f2f2"],
     sound: f12007Sound("ferrari"),
     variant: "early",
@@ -50,7 +53,7 @@ export const F1_2007_SKINS: readonly CarSkin[] = [
   // McLaren MP4-22
   {
     id: "mclaren-alonso",
-    name: "#1 Fernando Alonso · McLaren",
+    name: "#1 Iker Salvatierra · Argento",
     swatch: ["#b8bcc2", "#141414", "#d8232a"],
     modelUrl: f12007BodyUrl("mclaren"),
     sound: f12007Sound("mclaren"),
@@ -59,7 +62,7 @@ export const F1_2007_SKINS: readonly CarSkin[] = [
   },
   {
     id: "mclaren-hamilton",
-    name: "#2 Lewis Hamilton · McLaren",
+    name: "#2 Jordan Ashworth · Argento",
     swatch: ["#b8bcc2", "#141414", "#d8232a"],
     modelUrl: f12007BodyUrl("mclaren"),
     sound: f12007Sound("mclaren"),
@@ -68,7 +71,7 @@ export const F1_2007_SKINS: readonly CarSkin[] = [
   // Renault R27
   {
     id: "renault-fisichella",
-    name: "#3 Giancarlo Fisichella · Renault",
+    name: "#3 Marco Benedetti · Équipe Solaire",
     swatch: ["#f27f1b", "#1c3f94"],
     modelUrl: f12007BodyUrl("renault"),
     sound: f12007Sound("renault"),
@@ -77,7 +80,7 @@ export const F1_2007_SKINS: readonly CarSkin[] = [
   },
   {
     id: "renault-kovalainen",
-    name: "#4 Heikki Kovalainen · Renault",
+    name: "#4 Aleksi Rautio · Équipe Solaire",
     swatch: ["#f27f1b", "#1c3f94"],
     modelUrl: f12007BodyUrl("renault"),
     sound: f12007Sound("renault"),
@@ -86,7 +89,7 @@ export const F1_2007_SKINS: readonly CarSkin[] = [
   // Honda RA107
   {
     id: "honda-button",
-    name: "#7 Jenson Button · Honda",
+    name: "#7 Oliver Penrose · Terra GP",
     swatch: ["#1f4e8c", "#4e8f3a"],
     modelUrl: f12007BodyUrl("honda"),
     sound: f12007Sound("honda"),
@@ -95,7 +98,7 @@ export const F1_2007_SKINS: readonly CarSkin[] = [
   },
   {
     id: "honda-barrichello",
-    name: "#8 Rubens Barrichello · Honda",
+    name: "#8 Caio Ventura · Terra GP",
     swatch: ["#1f4e8c", "#4e8f3a"],
     modelUrl: f12007BodyUrl("honda"),
     sound: f12007Sound("honda"),
@@ -104,7 +107,7 @@ export const F1_2007_SKINS: readonly CarSkin[] = [
   // BMW Sauber F1.07
   {
     id: "bmw-sauber-heidfeld",
-    name: "#9 Nick Heidfeld · BMW Sauber",
+    name: "#9 Lukas Brenner · Alpen Motorsport",
     swatch: ["#f2f2f2", "#1e4fa0"],
     modelUrl: f12007BodyUrl("bmw-sauber"),
     sound: f12007Sound("bmw-sauber"),
@@ -113,7 +116,7 @@ export const F1_2007_SKINS: readonly CarSkin[] = [
   },
   {
     id: "bmw-sauber-kubica",
-    name: "#10 Robert Kubica · BMW Sauber",
+    name: "#10 Tomasz Wierzba · Alpen Motorsport",
     swatch: ["#f2f2f2", "#1e4fa0"],
     modelUrl: f12007BodyUrl("bmw-sauber"),
     sound: f12007Sound("bmw-sauber"),
@@ -121,7 +124,7 @@ export const F1_2007_SKINS: readonly CarSkin[] = [
   },
   {
     id: "bmw-sauber-vettel",
-    name: "#10 Sebastian Vettel · BMW Sauber, United States GP",
+    name: "#10 Felix Hartwig · Alpen Motorsport, United States GP",
     swatch: ["#f2f2f2", "#1e4fa0"],
     modelUrl: f12007BodyUrl("bmw-sauber"),
     sound: f12007Sound("bmw-sauber"),
@@ -130,7 +133,7 @@ export const F1_2007_SKINS: readonly CarSkin[] = [
   // Toyota TF107
   {
     id: "toyota-rschumacher",
-    name: "#11 Ralf Schumacher · Toyota",
+    name: "#11 Dominik Albrecht · Kaze Racing",
     swatch: ["#f2f2f2", "#d0021b"],
     modelUrl: f12007BodyUrl("toyota"),
     sound: f12007Sound("toyota"),
@@ -138,7 +141,7 @@ export const F1_2007_SKINS: readonly CarSkin[] = [
   },
   {
     id: "toyota-trulli",
-    name: "#12 Jarno Trulli · Toyota",
+    name: "#12 Fabio Castellani · Kaze Racing",
     swatch: ["#f2f2f2", "#d0021b"],
     modelUrl: f12007BodyUrl("toyota"),
     sound: f12007Sound("toyota"),
@@ -148,7 +151,7 @@ export const F1_2007_SKINS: readonly CarSkin[] = [
   // Red Bull RB3
   {
     id: "red-bull-coulthard",
-    name: "#14 David Coulthard · Red Bull",
+    name: "#14 Ewan MacLeod · Torrent Racing",
     swatch: ["#1c2a55", "#d8232a", "#f5c400"],
     modelUrl: f12007BodyUrl("red-bull"),
     sound: f12007Sound("red-bull"),
@@ -157,7 +160,7 @@ export const F1_2007_SKINS: readonly CarSkin[] = [
   },
   {
     id: "red-bull-webber",
-    name: "#15 Mark Webber · Red Bull",
+    name: "#15 Liam Kincaid · Torrent Racing",
     swatch: ["#1c2a55", "#d8232a", "#f5c400"],
     modelUrl: f12007BodyUrl("red-bull"),
     sound: f12007Sound("red-bull"),
@@ -166,7 +169,7 @@ export const F1_2007_SKINS: readonly CarSkin[] = [
   // Williams FW29
   {
     id: "williams-rosberg",
-    name: "#16 Nico Rosberg · Williams",
+    name: "#16 Niklas Varga · Albion Racing",
     swatch: ["#1d2a5a", "#f2f2f2"],
     modelUrl: f12007BodyUrl("williams"),
     sound: f12007Sound("williams"),
@@ -175,7 +178,7 @@ export const F1_2007_SKINS: readonly CarSkin[] = [
   },
   {
     id: "williams-wurz",
-    name: "#17 Alexander Wurz · Williams",
+    name: "#17 Matthias Egger · Albion Racing",
     swatch: ["#1d2a5a", "#f2f2f2"],
     modelUrl: f12007BodyUrl("williams"),
     sound: f12007Sound("williams"),
@@ -184,7 +187,7 @@ export const F1_2007_SKINS: readonly CarSkin[] = [
   // Toro Rosso STR2
   {
     id: "toro-rosso-liuzzi",
-    name: "#18 Vitantonio Liuzzi · Toro Rosso",
+    name: "#18 Simone Rinaldi · Vento Racing",
     swatch: ["#1c2552", "#c8102e"],
     modelUrl: f12007BodyUrl("toro-rosso"),
     sound: f12007Sound("toro-rosso"),
@@ -193,7 +196,7 @@ export const F1_2007_SKINS: readonly CarSkin[] = [
   },
   {
     id: "toro-rosso-speed",
-    name: "#19 Scott Speed · Toro Rosso",
+    name: "#19 Tyler Bramwell · Vento Racing",
     swatch: ["#1c2552", "#c8102e"],
     modelUrl: f12007BodyUrl("toro-rosso"),
     sound: f12007Sound("toro-rosso"),
@@ -201,7 +204,7 @@ export const F1_2007_SKINS: readonly CarSkin[] = [
   },
   {
     id: "toro-rosso-vettel",
-    name: "#19 Sebastian Vettel · Toro Rosso",
+    name: "#19 Felix Hartwig · Vento Racing",
     swatch: ["#1c2552", "#c8102e"],
     modelUrl: f12007BodyUrl("toro-rosso"),
     sound: f12007Sound("toro-rosso"),
@@ -210,7 +213,7 @@ export const F1_2007_SKINS: readonly CarSkin[] = [
   // Spyker F8-VII
   {
     id: "spyker-sutil",
-    name: "#20 Adrian Sutil · Spyker",
+    name: "#20 Daniel Kessler · Lowland Racing",
     swatch: ["#f07a1a", "#b8bcc2"],
     modelUrl: f12007BodyUrl("spyker"),
     sound: f12007Sound("spyker"),
@@ -219,7 +222,7 @@ export const F1_2007_SKINS: readonly CarSkin[] = [
   },
   {
     id: "spyker-albers",
-    name: "#21 Christijan Albers · Spyker",
+    name: "#21 Pieter van Damme · Lowland Racing",
     swatch: ["#f07a1a", "#b8bcc2"],
     modelUrl: f12007BodyUrl("spyker"),
     sound: f12007Sound("spyker"),
@@ -228,7 +231,7 @@ export const F1_2007_SKINS: readonly CarSkin[] = [
   // Super Aguri SA07
   {
     id: "super-aguri-sato",
-    name: "#22 Takuma Sato · Super Aguri",
+    name: "#22 Kenji Mori · Hinode Racing",
     swatch: ["#f2f2f2", "#d0021b"],
     modelUrl: f12007BodyUrl("super-aguri"),
     sound: f12007Sound("super-aguri"),
@@ -237,7 +240,7 @@ export const F1_2007_SKINS: readonly CarSkin[] = [
   },
   {
     id: "super-aguri-davidson",
-    name: "#23 Anthony Davidson · Super Aguri",
+    name: "#23 Harry Wexford · Hinode Racing",
     swatch: ["#f2f2f2", "#d0021b"],
     modelUrl: f12007BodyUrl("super-aguri"),
     sound: f12007Sound("super-aguri"),
