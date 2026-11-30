@@ -432,6 +432,12 @@ const BACKGROUND_LOSS_GRACE_MS = 5000;
 const RELIGHT_GIVE_UP_MS = 45_000;
 /** How long the warm-up waits for the physical sky's precompute after its own work is done (ms) */
 const SKY_WARMUP_WAIT_MS = 1000;
+/**
+ * The same without parallel shader compile (Firefox): the sliced compile holds the precompute back until it is done
+ * (its own programs link after the last slice), and a sky ready after the loading compiled its ten programs (the sky,
+ * the clouds and their shadow, the post chain's sky stage) on the first frame driven: a 3 s freeze on Windows
+ */
+const SKY_WARMUP_WAIT_SLOW_MS = 30_000;
 /** The beams' sheen on the wet road by day against at night (wet-road-lamps.ts pickWetRoadBeams) */
 const WET_BEAM_DAY_SHARE = 0.15;
 /** WebGPU: how long after a car switch (or its model's last new part) the car is watched for parts to precompile (ms) */
@@ -5003,7 +5009,7 @@ export class DriveSession {
         const sky = env.physicalSky;
         if (sky) {
           enter("sky");
-          const until = performance.now() + SKY_WARMUP_WAIT_MS;
+          const until = performance.now() + (!prepared && !hasParallelCompile(renderer) ? SKY_WARMUP_WAIT_SLOW_MS : SKY_WARMUP_WAIT_MS);
           while (!sky.ready && performance.now() < until && !stop()) await new Promise((r) => setTimeout(r, 50));
           if (stop()) return;
           if (sky.ready) {
@@ -5019,7 +5025,7 @@ export class DriveSession {
               restoreParts();
             }
             await gpuDone();
-          } else console.info(`[gpu] the physical sky's precompute outlasted the warm-up by ${SKY_WARMUP_WAIT_MS} ms (it compiles where it ends)`);
+          } else console.info(`[gpu] the physical sky's precompute outlasted the warm-up (it compiles where it ends)`);
         }
       } catch (err) {
         console.warn(`GPU warm-up failed at the ${step} (the first frames will do it instead)`, err);
