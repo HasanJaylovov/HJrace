@@ -348,7 +348,8 @@ export default function PressPage() {
       <SiteSection id="launcher-art" title="Launcher art" gap="gap-6">
         <p className={READ}>
           Adding LibreCorsa to Playnite, Steam, Heroic or Lutris? Here are a cover, a wide cover, a background, a logo and an
-          icon in the sizes those launchers ask for. They’re in the press kit too. The pictures are rendered in
+          icon in the sizes those launchers ask for. They’re in the press kit too, and in the desktop app’s art folder,
+          and its Add to Steam button (Settings, Profile and data) puts them in Steam for you. The pictures are rendered in
           the game: the LC26 prototype in its LibreCorsa livery at RISE Motordrome. The car’s body is the F1 2026
           concept by{" "}
           <a href="https://qvistdesigns.framer.website/" target="_blank" rel="noopener" className={TEXT_LINK}>

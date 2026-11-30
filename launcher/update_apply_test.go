@@ -108,6 +108,56 @@ func TestSwapAndUndo(t *testing.T) {
 	}
 }
 
+// A release that brings a folder the installed one doesn't have (art/, new in 0.4.0) puts it in place, and an undo
+// takes it away again: on Windows each thing is moved on its own, so a new one has nothing to move aside first
+func TestSwapBringsANewFolder(t *testing.T) {
+	for _, goos := range []string{"linux", "darwin", "windows"} {
+		base := t.TempDir()
+		root := filepath.Join(base, "LibreCorsa")
+		installed(t, root, "old")
+		in := &installation{goos: goos, root: root, program: filepath.Join(root, "librecorsa")}
+
+		staged := filepath.Join(base, "staged", "LibreCorsa")
+		installed(t, staged, "new")
+		writeFiles(t, staged, map[string]string{"art/librecorsa-cover-600x900.jpg": "cover", "art/librecorsa-icon.ico": "icon"})
+		applied, err := in.swap(staged)
+		if err != nil {
+			t.Fatalf("%s: %v", goos, err)
+		}
+		if got := readString(t, filepath.Join(root, "art", "librecorsa-cover-600x900.jpg")); got != "cover" {
+			t.Errorf("%s: the new art after the swap is %q", goos, got)
+		}
+		if err := applied.undo(); err != nil {
+			t.Fatalf("%s: undo: %v", goos, err)
+		}
+		if _, err := os.Stat(filepath.Join(root, "art")); !os.IsNotExist(err) {
+			t.Errorf("%s: the new folder outlived the undo (%v)", goos, err)
+		}
+		if got := readString(t, in.program); got != "old" {
+			t.Errorf("%s: the launcher after the undo is %q", goos, got)
+		}
+
+		// Kept, and the next release replaces it like the rest
+		installed(t, staged, "new")
+		writeFiles(t, staged, map[string]string{"art/librecorsa-cover-600x900.jpg": "cover"})
+		applied, err = in.swap(staged)
+		if err != nil {
+			t.Fatalf("%s: %v", goos, err)
+		}
+		applied.finish()
+		installed(t, staged, "newer")
+		writeFiles(t, staged, map[string]string{"art/librecorsa-cover-600x900.jpg": "cover 2"})
+		applied, err = in.swap(staged)
+		if err != nil {
+			t.Fatalf("%s: %v", goos, err)
+		}
+		applied.finish()
+		if got := readString(t, filepath.Join(root, "art", "librecorsa-cover-600x900.jpg")); got != "cover 2" {
+			t.Errorf("%s: the art after a second update is %q", goos, got)
+		}
+	}
+}
+
 func TestSwapFailureKeepsTheOldRelease(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("folder permissions")

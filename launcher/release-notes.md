@@ -5,6 +5,10 @@ LibreCorsa as a desktop app: the game runs from this computer, with no network n
 - From my testing on one big library, 637 of 645 cars and 239 of 259 circuits convert now. Before, 305 of those cars did.
 - Hybrid and electric cars keep their own battery and motors. Cars with locked data still convert, on the closest base. Every car keeps its own engine sound.
 - A car that spins on its test lap is tried on another base, and a brake balance that spins it is moved forward. The import says when it does either.
+- LibreCorsa fits your game launcher now. The app carries an `art` folder with the cover, wide cover, background, logo and icon that Playnite, Steam, Heroic and Lutris ask for.
+- **Add to Steam** (Settings > Profile and data > Data) puts LibreCorsa in your Steam library as a non-Steam game, art and all. Quit Steam first: it rewrites its library when it closes.
+- On Windows, LibreCorsa puts itself in the Start menu, so Windows search finds it and Playnite's scan for installed programs lists it with its icon.
+- `--fullscreen` opens the game full screen, for Playnite's full-screen mode or Steam Big Picture. In Steam, add it under the game's Properties > Launch options.
 
 ## Downloads
 - **macOS (Apple Silicon):** `LibreCorsa-*-mac-arm64.dmg` (or the `.zip`)
@@ -16,7 +20,7 @@ LibreCorsa as a desktop app: the game runs from this computer, with no network n
 
 ## Installing
 - **macOS:** open the `.dmg` and drag LibreCorsa to Applications. The app isn't notarised yet (no Apple Developer ID), so the first time macOS says it can't check it: open **System Settings > Privacy & Security**, scroll down, and click **Open Anyway** next to LibreCorsa (on macOS 14 and older, right-click the app and choose **Open**). Or run `xattr -dr com.apple.quarantine /Applications/LibreCorsa.app`. macOS then asks once to let LibreCorsa use Documents, where your mods go.
-- **Windows:** unzip the folder anywhere you can write to (not Program Files), and run `LibreCorsa.exe`. If SmartScreen stops it, click **More info**, then **Run anyway**.
+- **Windows:** unzip the folder anywhere you can write to (not Program Files), and run `LibreCorsa.exe`; it adds LibreCorsa to your Start menu. If SmartScreen stops it, click **More info**, then **Run anyway**.
 - **Linux:** unpack the folder anywhere and run `librecorsa`; it adds LibreCorsa to your app menu.
 
 The game opens in Chrome, Edge, Brave or Chromium when one is installed (wheels, pedals and pads need one), else in your default browser. Closing the game's window quits the app.

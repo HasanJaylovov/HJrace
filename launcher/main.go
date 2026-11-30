@@ -40,12 +40,14 @@ func run() int {
 	modsFlag := flag.String("mods", "", "folder of mod packages (default: Documents/LibreCorsa/mods; in a clone ../public/mods)")
 	importFlag := flag.String("import", "", "folder of circuits and cars to convert (default: Documents/LibreCorsa/import; in a clone import/)")
 	converterFlag := flag.String("converter", "", "the converter bundle (default: converter/ beside the launcher, else dist/converter)")
+	artFlag := flag.String("art", "", "the launcher art: cover, background, logo, icons (default: art/ beside the launcher, else ../public/press/launcher)")
 	toolchainFlag := flag.String("toolchain", "", "where the converter's downloaded tools go (default: beside the browser profile)")
 	siteFlag := flag.String("site", "", "the live site to mirror (default: "+defaultSite+"; none in a clone); \"\" for none")
 	cacheFlag := flag.String("cache", "", "where the site's files are kept (default: beside the browser profile)")
 	offline := flag.Bool("offline", false, "never contact the site: what is kept, else the export")
 	port := flag.Int("port", defaultPort, "port on 127.0.0.1 (keep it fixed: the browser keeps saves per port)")
 	noBrowser := flag.Bool("no-browser", false, "only serve; don't open a browser")
+	fullscreen := flag.Bool("fullscreen", false, "open the game's window full screen (Playnite's full-screen mode, Steam Big Picture)")
 	noUpdate := flag.Bool("no-update", false, "don't check for updates, nor install one")
 	showVersion := flag.Bool("version", false, "print the version and exit")
 	flag.Parse()
@@ -103,6 +105,16 @@ func run() int {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
+	// The cover, background, logo and icons game launchers show (build.mjs copies public/press/launcher)
+	artDir, err := beside(*artFlag, "art", filepath.Join("..", "public", "press", "launcher"))
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	artNote := artDir
+	if !isDir(artDir) {
+		artNote = "none (" + artDir + " isn't there)"
+	}
 	toolchainDir := *toolchainFlag
 	if toolchainDir == "" {
 		toolchainDir = defaultToolchainDir()
@@ -134,7 +146,7 @@ func run() int {
 		if isLauncher(origin) {
 			fmt.Printf("LibreCorsa is already running at %s\n", playURL)
 			if !*noBrowser {
-				openGame(playURL)
+				openGame(playURL, *fullscreen)
 			}
 			return 0
 		}
@@ -222,11 +234,18 @@ func run() int {
 	s.enableApp(&appAPI{
 		folders: map[string]string{"mods": modsDir, "import": importDir},
 		life:    life, updates: updates, busy: converting, open: openFolder,
+		steam: newSteam(runtime.GOOS, executablePath(), artDir, clone),
 	})
 	updates.cleanupAfterStart(ctx, handedOver.From != "")
 	go updates.runChecks(ctx)
+	// A release puts itself where the system lists programs: the app menu on Linux, the Start menu on Windows
 	if runtime.GOOS == "linux" && !clone {
 		installDesktopEntry(exeDir)
+	}
+	if runtime.GOOS == "windows" && !clone {
+		if program := executablePath(); program != "" {
+			installStartMenuEntry(program)
+		}
 	}
 
 	// The address that opens the game with this run's session (session.go), good once: the window it opens may convert
@@ -235,13 +254,13 @@ func run() int {
 	if *noBrowser {
 		shown = openURL + "\n        (once; then " + playURL + ")"
 	}
-	fmt.Printf("LibreCorsa %s\n  site: %s\n  game: %s\n  mods: %s\n  import: %s\n  converter: %s\n  open: %s\n", version, siteNote, gameDir, modsDir, importDir, convNote, shown)
+	fmt.Printf("LibreCorsa %s\n  site: %s\n  game: %s\n  mods: %s\n  import: %s\n  converter: %s\n  art: %s\n  open: %s\n", version, siteNote, gameDir, modsDir, importDir, convNote, artNote, shown)
 	switch {
 	case handedOver.KeepWindow:
 		// The game's window stayed open through the update: this launcher lives with its browser
 		life.watch(watchPID(handedOver.BrowserPID))
 	case !*noBrowser:
-		life.watch(openGame(openURL))
+		life.watch(openGame(openURL, *fullscreen))
 	}
 	go life.run(ctx)
 	if *noBrowser {
@@ -277,6 +296,15 @@ func run() int {
 
 // executableDir is the folder holding the launcher binary ("" if unknown)
 func executableDir() string {
+	exe := executablePath()
+	if exe == "" {
+		return ""
+	}
+	return filepath.Dir(exe)
+}
+
+// executablePath is the launcher binary, links followed ("" if unknown)
+func executablePath() string {
 	exe, err := os.Executable()
 	if err != nil {
 		return ""
@@ -284,7 +312,7 @@ func executableDir() string {
 	if resolved, err := filepath.EvalSymlinks(exe); err == nil {
 		exe = resolved
 	}
-	return filepath.Dir(exe)
+	return exe
 }
 
 // resolveGameDir picks the export to serve: --game, else game/ beside the launcher (a release), else ../out from the
@@ -310,6 +338,12 @@ func resolveGameDir(flagValue, exeDir string) (dir string, inClone bool, err err
 // isGoRunDir reports whether dir is where `go run` builds its binary (a temporary folder that goes when it stops)
 func isGoRunDir(dir string) bool {
 	return strings.Contains(filepath.ToSlash(dir), "/go-build")
+}
+
+// isDir reports whether p is a folder (a link to one counts)
+func isDir(p string) bool {
+	info, err := os.Stat(p)
+	return err == nil && info.IsDir()
 }
 
 func isExport(dir string) bool {

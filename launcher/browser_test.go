@@ -38,10 +38,15 @@ func TestBrowserCandidates(t *testing.T) {
 }
 
 func TestChromiumArgs(t *testing.T) {
-	got := chromiumArgs("http://127.0.0.1:47826/play", "/cfg/LibreCorsa/browser")
+	got := chromiumArgs("http://127.0.0.1:47826/play", "/cfg/LibreCorsa/browser", false)
 	want := []string{"--app=http://127.0.0.1:47826/play", "--user-data-dir=/cfg/LibreCorsa/browser", "--no-first-run", "--no-default-browser-check"}
 	if !slices.Equal(got, want) {
 		t.Errorf("chromiumArgs = %v", got)
+	}
+	// --fullscreen: the same window, full screen
+	got = chromiumArgs("http://127.0.0.1:47826/play", "/cfg/LibreCorsa/browser", true)
+	if !slices.Equal(got, append(want, "--start-fullscreen")) {
+		t.Errorf("chromiumArgs full screen = %v", got)
 	}
 }
 

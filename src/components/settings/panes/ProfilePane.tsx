@@ -11,6 +11,7 @@ import { codeFromName, sanitizeColor, sanitizeDriverCode, sanitizeDriverName } f
 import { CARS } from "@/lib/cars/car-registry";
 import { averageFinish, loadDriverStats, mostDriven, type DriverStats } from "@/lib/sim/driver-stats";
 import { TRACKS } from "@/lib/track-registry";
+import { SteamShortcut } from "@/components/launcher/SteamShortcut";
 import { autoUpload, telemetryOut } from "../defs";
 import { useSettingsEnv } from "../env";
 import { SettingsCard } from "../fields";
@@ -343,7 +344,10 @@ function PortRow() {
   );
 }
 
-/** Settings > Profile and data > Data: the driver key, telemetry out, and putting everything back */
+/**
+ * Settings > Profile and data > Data: the driver key, telemetry out, LibreCorsa in Steam (under the desktop app only),
+ * and putting everything back
+ */
 export function DataTab() {
   const env = useSettingsEnv();
   const tx = useTranslations("settings.profile.data");
@@ -382,6 +386,7 @@ export function DataTab() {
       <SettingsCard title={tx("telemetry")} rows={[telemetryOut]} first={!env.driverKey}>
         <PortRow />
       </SettingsCard>
+      <SteamShortcut />
       <SettingsCard title={tx("reset")}>
         <SettingRow label={tx("resetAll")} hint={tx("resetAllHint")}>
           <Button size="sm" variant="danger" onClick={() => setAsking("reset")}>

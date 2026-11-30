@@ -288,6 +288,33 @@ export const restartLauncherForUpdate = async (): Promise<void> => {
   await call("POST", "/__launcher/update/restart");
 };
 
+/** LibreCorsa in the player's Steam library (launcher/steam.go), as GET /__launcher/steam answers */
+export interface LauncherSteam {
+  /** This launcher can add itself; `reason` says why not: "dev" (a clone), "translocated" (a macOS app run from Downloads) */
+  available: boolean;
+  reason?: string;
+  /** Steam is installed, with this many accounts (each gets the game) */
+  found: boolean;
+  accounts: number;
+  /** Accounts whose entry runs this launcher, and accounts whose LibreCorsa entry runs another copy */
+  added: number;
+  other: number;
+  /** Steam runs: nothing can be written until it quits */
+  running: boolean;
+  /** An account's shortcuts file can't be read (it is left as it is) */
+  problem?: string;
+}
+
+/** Whether LibreCorsa is in Steam; a launcher released before this answers 404 (a LauncherError) */
+export const readLauncherSteam = (): Promise<LauncherSteam> => call("GET", "/__launcher/steam");
+
+/**
+ * Adds LibreCorsa to Steam as a non-Steam game, with its art, or brings its entry and art up to date. Refused with
+ * "steam-running" while Steam runs (it writes its shortcuts from memory when it quits), "no-steam", "unavailable"
+ * or "steam-failed" (with the launcher's words).
+ */
+export const addLauncherToSteam = (): Promise<{ result: "added" | "updated"; accounts: number }> => call("POST", "/__launcher/steam");
+
 /** How often an open page of the game tells the launcher so (it quits 2 minutes after the last; launcher/lifetime.go) */
 const HEARTBEAT_MS = 30_000;
 

@@ -7,11 +7,15 @@ LibreCorsa runs directly in your browser with nothing to install, and also offer
 
 ## Installing and running
 
-- **Windows:** Download `LibreCorsa-<version>-win-x64.zip`, extract the `LibreCorsa/` folder somewhere writable (for example inside your user folder), and open `LibreCorsa.exe`.
+- **Windows:** Download `LibreCorsa-<version>-win-x64.zip`, extract the `LibreCorsa/` folder somewhere writable (for example inside your user folder), and open `LibreCorsa.exe`. On every start it adds (or moves along) a Start menu shortcut, `LibreCorsa.lnk`, so Windows search finds it.
 - **macOS:** Download `LibreCorsa-<version>-mac-arm64.dmg` (Apple Silicon) or `mac-x64.dmg` (Intel) and drag `LibreCorsa.app` into **Applications** (or another writable folder) before launching.
 - **Linux:** Download `LibreCorsa-<version>-linux-x64.tar.gz`, unpack it, and run `./LibreCorsa/librecorsa`. On first start it adds an application menu entry (`org.librecorsa.LibreCorsa.desktop`) for itself.
 - **Android:** Download and install `LibreCorsa-<version>-android.apk` (see [Verifying the Android signing certificate](#verifying-the-android-signing-certificate)).
-- **Game launchers:** To add LibreCorsa to Playnite, Steam, Heroic or Lutris, take the cover, background, logo and icon from the [press page](https://librecorsa.org/press#launcher-art).
+- **Game launchers:** The desktop app carries the cover, wide cover, background, logo and icon game launchers ask for in its `art/` folder (`LibreCorsa/art/` on Windows and Linux, `LibreCorsa.app/Contents/Resources/art/` on macOS); they are also on the [press page](https://librecorsa.org/press#launcher-art).
+  - **Steam:** in the game, open **Settings > Profile and data > Data** and press **Add to Steam**. It adds LibreCorsa to your Steam library as a non-Steam game, with that art, for every Steam account on the computer. Quit Steam first (Steam rewrites its library when it closes); on a Steam Deck, do it in Desktop Mode. Pressing it again puts the art back, or points the shortcut at the folder you moved LibreCorsa to.
+  - **Playnite:** on Windows, **Add Game > Scan Automatically** (installed programs) lists LibreCorsa from its Start menu shortcut. Take the cover and background from `art/`.
+  - **Heroic and Lutris:** add `LibreCorsa.exe` (or `librecorsa` on Linux) as a game, and the cover from `art/`.
+  - **Full screen:** start it with `--fullscreen` (in Steam: the game's **Properties > Launch options**) for Playnite's full-screen mode or Steam Big Picture.
 
 When opened, the desktop app looks for **Chrome**, **Edge**, **Brave**, or **Chromium** and launches the game in its own `--app` window (no tabs or address bar) using an isolated browser profile. Closing the game window shuts the launcher down automatically (it waits for any active mod conversion, download, or update to finish first). Launching the app again while it is already running simply opens the game in the running instance.
 

@@ -1,12 +1,14 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"sync"
 )
 
 // The launcher's API for the app around the game, beside the import folder's (api.go), with the same checks:
@@ -15,6 +17,8 @@ import (
 //	POST /__launcher/alive            { "page": "<id>", "closing": false }: a page of the game is open (lifetime.go)
 //	GET  /__launcher/update           the update's state (update.go)
 //	POST /__launcher/update/restart   put the downloaded update in place and start it, keeping the game's window
+//	GET  /__launcher/steam            whether Steam is there, and LibreCorsa in its library (steam.go)
+//	POST /__launcher/steam            add LibreCorsa to Steam, or bring its entry and art up to date
 //
 // The alive call alone doesn't need the session: any window of the game keeps the launcher running, even one opened
 // by typing the address (it still needs the header, the Origin and a same-origin fetch, so no other site can).
@@ -24,6 +28,7 @@ const (
 	alivePath      = identityPath + "/alive"
 	updatePath     = identityPath + "/update"
 	restartPath    = identityPath + "/update/restart"
+	steamPath      = identityPath + "/steam"
 )
 
 // appMethods are the methods each of these paths takes
@@ -32,6 +37,7 @@ var appMethods = map[string]string{
 	alivePath:      "POST",
 	updatePath:     "GET",
 	restartPath:    "POST",
+	steamPath:      "GET, POST",
 }
 
 // isAppPath reports whether p is one of these paths
@@ -50,6 +56,10 @@ type appAPI struct {
 	busy func() bool
 	// open opens a folder in the system's file manager (a variable so the tests can see what is opened)
 	open func(dir string) error
+	// steam adds the launcher to Steam (nil: never, as a server in a test)
+	steam *steam
+	// addingToSteam: one add at a time
+	addingToSteam sync.Mutex
 }
 
 // enableApp turns these paths on (they live beside the import folder's API, so a server without it has none)
@@ -114,6 +124,44 @@ func (a *appAPI) serve(w http.ResponseWriter, r *http.Request, p string) {
 		}
 		a.updates.requestRestart()
 		writeAPI(w, http.StatusAccepted, map[string]any{"restarting": true})
+	case steamPath:
+		a.serveSteam(w, r)
+	}
+}
+
+// serveSteam answers whether LibreCorsa is in Steam (GET) and adds it (POST), each refusal with a code the game
+// says in its own words: "steam-running" (quit Steam first), "no-steam", "unavailable" (a clone, or a macOS app run
+// from where it was downloaded), "busy", "steam-failed" (with what went wrong)
+func (a *appAPI) serveSteam(w http.ResponseWriter, r *http.Request) {
+	if a.steam == nil {
+		writeAPIError(w, http.StatusNotFound, "not-found", "not here")
+		return
+	}
+	if r.Method == http.MethodGet {
+		writeAPI(w, http.StatusOK, a.steam.status())
+		return
+	}
+	if !readJSONBody(w, r, nil) {
+		return
+	}
+	if !a.addingToSteam.TryLock() {
+		writeAPIError(w, http.StatusConflict, "busy", "LibreCorsa is already being added to Steam")
+		return
+	}
+	defer a.addingToSteam.Unlock()
+	res, err := a.steam.add()
+	switch {
+	case err == nil:
+		writeAPI(w, http.StatusOK, res)
+	case errors.Is(err, errSteamRunning):
+		writeAPIError(w, http.StatusConflict, "steam-running", err.Error())
+	case errors.Is(err, errSteamNotFound):
+		writeAPIError(w, http.StatusNotFound, "no-steam", err.Error())
+	case errors.Is(err, errSteamUnavailable):
+		writeAPIError(w, http.StatusConflict, "unavailable", err.Error())
+	default:
+		fmt.Fprintf(os.Stderr, "Couldn't add LibreCorsa to Steam: %v\n", err)
+		writeAPIError(w, http.StatusInternalServerError, "steam-failed", err.Error())
 	}
 }
 

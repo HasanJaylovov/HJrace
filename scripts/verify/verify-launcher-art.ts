@@ -2,13 +2,14 @@
  * The launcher art in public/press/launcher/ (`npm run launcher-art`) against its list in src/lib/press.ts: every file
  * is there at the size its entry and its name give; the pictures are JPEGs with no transparency and the logo and icons
  * PNGs on transparency, the logo with a clear edge so no letter is cut; the ICO holds the 16 to 256 px frames, the
- * same as the desktop app's icon; the press page's thumbnails exist; the files stay small; and the press kit ZIP
- * (`npm run press-kit`) carries every file in its launcher/ folder.
+ * same as the desktop app's icon; the press page's thumbnails exist; the files stay small; the press kit ZIP
+ * (`npm run press-kit`) carries every file in its launcher/ folder; and the desktop app's art/ folder (what
+ * launcher/build.mjs copies) and its Add to Steam (launcher/steam.go) find the files they name.
  *
  *   npx tsx scripts/verify/verify-launcher-art.ts
  */
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import sharp from "sharp";
 import { LAUNCHER_ART, LAUNCHER_ART_DIR, PRESS_KIT_ZIP } from "../../src/lib/press";
@@ -103,6 +104,20 @@ async function main(): Promise<void> {
     return Buffer.compare(inKit, readFileSync(join(DIR, a.file))) !== 0;
   }).map((a) => a.file);
   check("the press kit's launcher files match public/press/launcher (rerun npm run press-kit)", stale.length === 0, stale.join(", "));
+
+  // The desktop app carries the folder's files as art/ (launcher/build.mjs: every file directly in it, not thumbs/), and
+  // Add to Steam copies them into Steam by name (launcher/steam.go)
+  const topLevel = readdirSync(DIR, { withFileTypes: true }).filter((e) => e.isFile() && !e.name.startsWith(".")).map((e) => e.name);
+  const unlisted = topLevel.filter((f) => !LAUNCHER_ART.some((a) => a.file === f));
+  check("public/press/launcher holds only the listed files (the desktop app carries each as art/)", unlisted.length === 0, unlisted.join(", "));
+  const build = readFileSync(join(process.cwd(), "launcher/build.mjs"), "utf8");
+  const artExts = build.match(/\.filter\(\(e\) => e\.isFile\(\) && \/\\\.\(([a-z|]+)\)\$\//)?.[1]?.split("|") ?? [];
+  const notCarried = LAUNCHER_ART.filter((a) => !artExts.includes(a.file.split(".").pop()!)).map((a) => a.file);
+  check("launcher/build.mjs copies every listed file into the app's art/", artExts.length > 0 && notCarried.length === 0, artExts.length ? notCarried.join(", ") : "its file filter wasn't found");
+  const steamGo = readFileSync(join(process.cwd(), "launcher/steam.go"), "utf8");
+  const named = [...new Set(steamGo.match(/librecorsa-[a-z0-9x-]+\.(?:jpg|png|ico|svg)/g) ?? [])];
+  const unknown = named.filter((f) => !LAUNCHER_ART.some((a) => a.file === f));
+  check("every art file launcher/steam.go names is in the art", named.length >= 6 && unknown.length === 0, `${named.length} named${unknown.length ? `; missing ${unknown.join(", ")}` : ""}`);
 
   console.log(failed ? `\n${failed} check(s) failed` : "\nall launcher art checks passed");
   if (failed) process.exit(1);

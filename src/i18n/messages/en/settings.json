@@ -781,7 +781,20 @@
       "clearButton": "Clear",
       "clearTitle": "Clear saved data?",
       "clearConfirm": "Clear everything",
-      "clearBody": "Permanently removes all settings, driver key, laps, ghosts and setups from this browser, then reloads. A signed-in device is signed out of its account first; the account and its cloud save stay."
+      "clearBody": "Permanently removes all settings, driver key, laps, ghosts and setups from this browser, then reloads. A signed-in device is signed out of its account first; the account and its cloud save stay.",
+      "steam": "Steam",
+      "steamLibrary": "Steam library",
+      "steamHint": "Adds LibreCorsa to your Steam library as a non-Steam game, with its cover, background, logo and icon.",
+      "steamAdd": "Add to Steam",
+      "steamInLibrary": "LibreCorsa is in your Steam library. Update art puts its cover, background, logo and icon back.",
+      "steamUpdateArt": "Update art",
+      "steamOtherCopy": "Your Steam library has LibreCorsa from another folder. Update in Steam points it here, with its art.",
+      "steamUpdateEntry": "Update in Steam",
+      "steamAdded": "Added. Start Steam to find LibreCorsa in your library.",
+      "steamUpdated": "Updated in Steam, with its art.",
+      "steamRunning": "Quit Steam first, then press again: Steam rewrites its library when it quits.",
+      "steamFailed": "LibreCorsa couldn't be added to Steam: {error}",
+      "steamMoveApp": "Move LibreCorsa to Applications first: until then macOS runs it from a copy that goes away."
     }
   },
   "hudPicker": {

@@ -204,3 +204,73 @@ func TestOpenFolderCommand(t *testing.T) {
 		t.Error("linux without xdg-open")
 	}
 }
+
+func TestSteamAPI(t *testing.T) {
+	s, a, _ := appFixture(t)
+	if w := call(s, http.MethodGet, steamPath, ""); w.Code != http.StatusNotFound {
+		t.Errorf("a launcher without Steam's: %d", w.Code)
+	}
+	st, root := testSteam(t, "linux", linuxExe)
+	a.steam = st
+	w := call(s, http.MethodGet, steamPath, "")
+	if w.Code != http.StatusOK {
+		t.Fatalf("GET: %d %s", w.Code, w.Body)
+	}
+	if got := decode[steamStatus](t, w); !got.Available || !got.Found || got.Accounts != 2 || got.Added != 0 {
+		t.Errorf("status %+v", got)
+	}
+	// The checks every call passes: the session, the header, the origin; a body with fields is refused
+	for _, c := range []struct {
+		name, method, body string
+		header             []string
+		want               int
+	}{
+		{"GET without the session", http.MethodGet, "", []string{"-Cookie"}, http.StatusForbidden},
+		{"POST without the session", http.MethodPost, "", []string{"-Cookie"}, http.StatusForbidden},
+		{"POST from another origin", http.MethodPost, "", []string{"Origin", "http://evil.example"}, http.StatusForbidden},
+		{"POST without the header", http.MethodPost, "", []string{"-" + apiHeader}, http.StatusForbidden},
+		{"POST with a field", http.MethodPost, `{"exe":"/bin/sh"}`, nil, http.StatusBadRequest},
+		{"PUT", http.MethodPut, "", nil, http.StatusMethodNotAllowed},
+	} {
+		if w := call(s, c.method, steamPath, c.body, c.header...); w.Code != c.want {
+			t.Errorf("%s: %d %s, want %d", c.name, w.Code, strings.TrimSpace(w.Body.String()), c.want)
+		}
+	}
+	if _, err := os.Stat(shortcutsFile(root, "12345")); err == nil {
+		t.Fatal("a refused call wrote to Steam")
+	}
+	// Steam running: said so, nothing written
+	st.running = func() (bool, error) { return true, nil }
+	w = call(s, http.MethodPost, steamPath, "")
+	if w.Code != http.StatusConflict || decode[map[string]string](t, w)["code"] != "steam-running" {
+		t.Errorf("while Steam runs: %d %s", w.Code, w.Body)
+	}
+	st.running = func() (bool, error) { return false, nil }
+	w = call(s, http.MethodPost, steamPath, "")
+	if w.Code != http.StatusOK || decode[steamResult](t, w).Result != "added" {
+		t.Fatalf("add: %d %s", w.Code, w.Body)
+	}
+	w = call(s, http.MethodPost, steamPath, "{}")
+	if w.Code != http.StatusOK || decode[steamResult](t, w).Result != "updated" {
+		t.Errorf("again: %d %s", w.Code, w.Body)
+	}
+	if got := decode[steamStatus](t, call(s, http.MethodGet, steamPath, "")); got.Added != 2 {
+		t.Errorf("status after: %+v", got)
+	}
+	// A file it can't read: the reason comes back
+	writeFiles(t, filepath.Dir(shortcutsFile(root, "12345")), map[string]string{"shortcuts.vdf": "\x00shortcuts\x00\x01cut"})
+	w = call(s, http.MethodPost, steamPath, "")
+	if body := decode[map[string]string](t, w); w.Code != http.StatusInternalServerError || body["code"] != "steam-failed" || !strings.Contains(body["error"], "12345") {
+		t.Errorf("a file it can't read: %d %v", w.Code, body)
+	}
+	// A clone, and no Steam at all
+	st.reason = steamReasonDev
+	if w := call(s, http.MethodPost, steamPath, ""); decode[map[string]string](t, w)["code"] != "unavailable" {
+		t.Errorf("a clone: %d %s", w.Code, w.Body)
+	}
+	st.reason = ""
+	st.getenv = func(k string) string { return map[string]string{steamDirEnv: t.TempDir()}[k] }
+	if w := call(s, http.MethodPost, steamPath, ""); w.Code != http.StatusNotFound || decode[map[string]string](t, w)["code"] != "no-steam" {
+		t.Errorf("no Steam: %d %s", w.Code, w.Body)
+	}
+}
