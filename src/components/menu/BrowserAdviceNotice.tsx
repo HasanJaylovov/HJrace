@@ -45,7 +45,8 @@ export function BrowserAdviceNotice({ advice, onDismiss }: BrowserAdviceNoticePr
 
   if (typeof document === "undefined") return null;
   return createPortal(
-    <div className="lc-ui-zoom pointer-events-none fixed top-[calc(env(safe-area-inset-top,0px)+1rem)] right-[max(1rem,env(safe-area-inset-right))] left-[max(1rem,env(safe-area-inset-left))] z-(--z-lc-notice) mx-auto flex w-fit max-w-[min(34rem,calc(100%-2rem))] justify-center">
+    // Along the bottom, above the menus' key hints: the top holds the menus' titles and tabs
+    <div className="lc-ui-zoom pointer-events-none fixed right-[max(1rem,env(safe-area-inset-right))] bottom-[calc(env(safe-area-inset-bottom,0px)+4.5rem)] left-[max(1rem,env(safe-area-inset-left))] z-(--z-lc-notice) mx-auto flex w-fit max-w-[min(34rem,calc(100%-2rem))] justify-center">
       <Sheet
         role="dialog"
         aria-modal="false"
