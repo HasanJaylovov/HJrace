@@ -2,8 +2,8 @@ import { StandardDrawingPipeline } from "three/webgpu";
 
 /**
  * The renderer's drawing pipeline (three r187's `Renderer.drawingPipeline`: builds each render's list of draws) with
- * one addition: a render can reuse the list the same scene and camera built earlier in the frame instead of walking
- * the whole scene again.
+ * one addition: a render can reuse the list the render just before it built for the same scene and camera instead of
+ * walking the whole scene again.
  *
  * Ultra's OIT pass (three's OITPassNode) renders the scene twice with the same camera: the opaque surfaces, then the
  * see-through ones into its accumulation targets. Each render walked and frustum-tested every object of the scene
@@ -11,9 +11,17 @@ import { StandardDrawingPipeline } from "three/webgpu";
  * from the first's list (`reuseListFor(renderObjectFunction)` names the render, by the object function it sets), and
  * leaves the scene's world matrices as the first render updated them (~600 moving objects walked again otherwise).
  *
+ * Only from the render immediately before it under the same parent render (renders nest: a pass node's renders inside
+ * the post chain's, shadow maps inside the scene's). Being of the same frame is not enough: the loading's warm-up
+ * renders the scene many times in one frame, showing and hiding parts between renders (the parked opponents, the
+ * hidden blur discs), and a see-through render that drew an earlier render's list compiled none of what was shown
+ * since: those pipelines were built in the race instead.
+ *
  * three upgrade: check `Renderer._renderScene` still calls `drawingPipeline.beginRenderList` / `project` /
- * `finishRenderList` once each on `_renderLists.get(scene, camera, lighting)`, and that a render list keeps its items
- * until the next `begin()`.
+ * `finishRenderList` once each on `_renderLists.get(scene, camera, lighting)`, that a render list keeps its items,
+ * `lightsArray` and `scene` until the next `begin()`, that `RenderList.finish()` still only sets `lightsNode`'s lights
+ * besides clearing unused items, and that every render of a scene goes through `_renderScene` (without it nothing is
+ * reused).
  */
 
 interface RendererLike {
@@ -23,13 +31,14 @@ interface RendererLike {
 interface RenderListLike {
   begin(): unknown;
   finish(): unknown;
+  scene?: unknown;
 }
 
 export class LcDrawingPipeline extends StandardDrawingPipeline {
-  /** Object functions whose renders reuse the list built earlier in the frame for the same scene and camera */
+  /** Object functions whose renders reuse the list the render before them built for the same scene and camera */
   private readonly reusers = new WeakSet<object>();
-  /** The frame each list was last built in */
-  private readonly builtIn = new WeakMap<RenderListLike, number>();
+  /** The render each list was last built in: its frame, its parent render (0: none) and its own number */
+  private readonly builtBy = new WeakMap<RenderListLike, { frame: number; parent: number; ord: number }>();
   /** The list being reused by the render in progress (its walk and finish are skipped) */
   private reusing: RenderListLike | null = null;
   /** Renders that reused a list (`?profile`) */
@@ -37,41 +46,90 @@ export class LcDrawingPipeline extends StandardDrawingPipeline {
   /** Off: every render walks the scene, as three does (`?profile` A/B) */
   enabled = true;
 
-  /** The frame a list was last built in */
-  private lastBuilt = -1;
+  /** The renders in progress (`_renderScene` calls), outermost first */
+  private readonly stack: number[] = [];
+  private seq = 0;
+  /** Each parent render's (0: none) latest child render */
+  private readonly lastChild = new Map<number, number>();
+  /** Each render in progress: its parent and the render before it under that parent (-1: none) */
+  private readonly prevOf = new Map<number, { parent: number; prev: number }>();
+  /** Each parent render's (0: none) latest child render that built a list, and the list */
+  private readonly builtUnder = new Map<number, { ord: number; list: RenderListLike }>();
+
+  /** A render of a scene begins (installDrawingPipeline wraps `_renderScene`) */
+  enterRender(): void {
+    const ord = ++this.seq;
+    const parent = this.stack.length ? this.stack[this.stack.length - 1] : 0;
+    this.prevOf.set(ord, { parent, prev: this.lastChild.get(parent) ?? -1 });
+    this.lastChild.set(parent, ord);
+    this.stack.push(ord);
+  }
+
+  /** The render begun last ends; what its children left goes with it */
+  exitRender(): void {
+    const ord = this.stack.pop();
+    if (ord === undefined) return;
+    this.prevOf.delete(ord);
+    this.lastChild.delete(ord);
+    this.builtUnder.delete(ord);
+  }
 
   reuseListFor(renderObjectFunction: object, scene?: { updateMatrixWorld(force?: boolean): void }): void {
     this.reusers.add(renderObjectFunction);
     if (!scene || (scene as { __lcMatrixSkip?: boolean }).__lcMatrixSkip) return;
     (scene as { __lcMatrixSkip?: boolean }).__lcMatrixSkip = true;
     const own = scene.updateMatrixWorld;
-    const reusing = () => this.reusingCall();
+    const reusing = (s: unknown) => this.reusingCall(s);
     scene.updateMatrixWorld = function (this: unknown, force?: boolean): void {
-      if (force !== true && reusing()) return;
+      if (force !== true && reusing(this)) return;
       own.call(this, force);
     };
   }
 
-  /** The render in progress reuses this frame's list (its scene's matrices are this frame's already) */
-  private reusingCall(): boolean {
+  private frameId(): number {
     const r = (this as unknown as { renderer: RendererLike | null }).renderer;
-    if (!this.enabled || !r) return false;
-    const fn = r._renderObjectFunction;
-    return Boolean(fn && typeof fn === "function" && this.reusers.has(fn) && this.lastBuilt === (r._nodes?.nodeFrame?.frameId ?? -1));
+    return r?._nodes?.nodeFrame?.frameId ?? -1;
+  }
+
+  /** The render in progress names a reusing object function, or none */
+  private reuserNow(): boolean {
+    const r = (this as unknown as { renderer: RendererLike | null }).renderer;
+    const fn = r?._renderObjectFunction;
+    return Boolean(this.enabled && fn && typeof fn === "function" && this.reusers.has(fn));
+  }
+
+  /** The render in progress: its parent and the render before it, if it went through `_renderScene` */
+  private placeNow(): { parent: number; prev: number } | undefined {
+    const ord = this.stack[this.stack.length - 1];
+    return ord === undefined ? undefined : this.prevOf.get(ord);
+  }
+
+  /** The render in progress will reuse the list the render before it built for `scene` (its matrices are current) */
+  private reusingCall(scene: unknown): boolean {
+    if (!this.reuserNow()) return false;
+    const place = this.placeNow();
+    const last = place && this.builtUnder.get(place.parent);
+    return Boolean(last && last.ord === place.prev && last.list.scene === scene && this.builtBy.get(last.list)?.frame === this.frameId());
   }
 
   beginRenderList(renderList: RenderListLike): void {
-    const r = (this as unknown as { renderer: RendererLike }).renderer;
-    const frameId = r._nodes?.nodeFrame?.frameId ?? -1;
-    const fn = r._renderObjectFunction;
-    if (this.enabled && fn && typeof fn === "function" && this.reusers.has(fn) && this.builtIn.get(renderList) === frameId) {
+    const frameId = this.frameId();
+    const place = this.placeNow();
+    const built = this.builtBy.get(renderList);
+    if (this.reuserNow() && place && built && built.frame === frameId && built.parent === place.parent && built.ord === place.prev) {
       this.reusing = renderList;
       this.reused++;
       return;
     }
     this.reusing = null;
-    this.builtIn.set(renderList, frameId);
-    this.lastBuilt = frameId;
+    const ord = this.stack[this.stack.length - 1];
+    if (place && ord !== undefined) {
+      this.builtBy.set(renderList, { frame: frameId, parent: place.parent, ord });
+      this.builtUnder.set(place.parent, { ord, list: renderList });
+    } else {
+      // Built outside a render (compileAsync): never reused
+      this.builtBy.delete(renderList);
+    }
     super.beginRenderList(renderList as never);
   }
 
@@ -83,6 +141,12 @@ export class LcDrawingPipeline extends StandardDrawingPipeline {
   finishRenderList(renderList: RenderListLike): void {
     if (this.reusing === renderList) {
       this.reusing = null;
+      // Its lights still go on, as its finish() does: the lights' node is one per scene (three's Lighting.getNode),
+      // shared by every list of it and put back as it was after each render. Left alone, the see-through render drew
+      // with whatever lights the render before had set (a mirror's or the probe's, without the player's headlight
+      // spots): its surfaces lit wrong, and each a pipeline of its own built in the race
+      const list = renderList as RenderListLike & { lightsNode?: { setLights(lights: unknown[]): unknown }; lightsArray?: unknown[]; lighting?: { enabled?: boolean } };
+      list.lightsNode?.setLights(list.lighting?.enabled === false ? [] : (list.lightsArray ?? []));
       return;
     }
     super.finishRenderList(renderList as never);
@@ -91,10 +155,22 @@ export class LcDrawingPipeline extends StandardDrawingPipeline {
 
 /** Puts the pipeline on the renderer (once, after init); the installed one if there is one already */
 export function installDrawingPipeline(renderer: unknown): LcDrawingPipeline | null {
-  const r = renderer as { drawingPipeline?: unknown };
+  const r = renderer as { drawingPipeline?: unknown; _renderScene?: (...args: unknown[]) => unknown };
   if (r.drawingPipeline instanceof LcDrawingPipeline) return r.drawingPipeline;
   if (!(r.drawingPipeline instanceof StandardDrawingPipeline)) return null;
   const pipeline = new LcDrawingPipeline();
   r.drawingPipeline = pipeline;
+  // Each render of a scene counted, nested ones under their parent (a list is reused only from the render just before)
+  const renderScene = r._renderScene;
+  if (typeof renderScene === "function") {
+    r._renderScene = function (this: unknown, ...args: unknown[]): unknown {
+      pipeline.enterRender();
+      try {
+        return renderScene.apply(this, args);
+      } finally {
+        pipeline.exitRender();
+      }
+    };
+  }
   return pipeline;
 }
