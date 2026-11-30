@@ -1206,8 +1206,11 @@
     "titlePunctured": "Front {front} · rear {rear} · left {left} · right {right} · puncture",
     "part": {
       "frontWing": "Front wing",
+      "frontAero": "Front aero",
       "rearWing": "Rear wing",
+      "rearAero": "Rear aero",
       "floor": "Floor",
+      "bodywork": "Bodywork",
       "suspension": "Suspension"
     }
   },

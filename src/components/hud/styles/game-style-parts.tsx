@@ -275,7 +275,7 @@ function damageEdgeColor(level: number): { stroke: string; strokeOpacity: number
 /**
  * Top-down vector silhouette of an open-wheel car or a closed-cockpit coupe in a 100 × 144 coordinate space,
  * centred at (50, 72). Each aero/body zone and suspension corner reflects live damage, and the optional four wheels
- * carry live tyre temperature and puncture state.
+ * carry live tyre temperature (or, without `t`, their corner's suspension damage) and puncture state.
  */
 export const TopDownCar: React.FC<{
   openWheel: boolean;
@@ -293,7 +293,8 @@ export const TopDownCar: React.FC<{
   // `i` is the telemetry's wheel order (FL, FR, RL, RR); the damage lists its corners FR, FL, RR, RL (`i ^ 1`)
   const wheel = (x: number, y: number, w: number, h: number, i: number) => {
     const punctured = Boolean(damage?.punctured[i ^ 1]);
-    const fill = punctured ? HUD_LOSS : t ? tyreHeatColor(t.tireTempsC[i], t.tireOptimalTempC) : "var(--color-lc-titanium)";
+    // Without the tyre temperatures (the damage widget) a wheel shows its corner's suspension damage instead
+    const fill = punctured ? HUD_LOSS : t ? tyreHeatColor(t.tireTempsC[i], t.tireOptimalTempC) : damage ? damageZoneColor(susp[i ^ 1]) : "var(--color-lc-titanium)";
     return (
       <g key={i}>
         <rect

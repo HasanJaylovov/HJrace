@@ -67,6 +67,7 @@ import { PitStopOverlay } from "./hud/PitStopOverlay";
 import { QualityNotice } from "./hud/QualityNotice";
 import { RaceIncidentFeed } from "./hud/RaceIncidentFeed";
 import { DamageWidget } from "./hud/DamageWidget";
+import { carClassCode } from "./hud/styles/game-style-parts";
 import { ReplayBar } from "./hud/ReplayBar";
 import { TouchControls, type TouchCarState, type TouchControlsProps } from "./hud/TouchControls";
 import { getTrackInfo } from "@/lib/track-registry";
@@ -558,12 +559,14 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
     ) : null;
   // The split gaps, and the car's damage once something is broken (a race's, or practice's with Practice damage on)
   const damage = race?.damage ?? telemetry.practiceDamage;
+  // Drawn and named for the car's body: an open-wheeler's wings, a closed car's aero and bodywork
+  const carClass = carClassCode(telemetry);
   const damageNode =
     damage && (!style?.ownDamage || touch) ? (
-      <DamageWidget damage={damage} />
+      <DamageWidget damage={damage} carClass={carClass} />
     ) : damage && style?.ownDamage ? (
       <div className="hidden compact:block">
-        <DamageWidget damage={damage} />
+        <DamageWidget damage={damage} carClass={carClass} />
       </div>
     ) : null;
   const weatherNode = props.weather && !phone && !minimal && !lightsPhase ? <WeatherBadge weather={props.weather} variant="panel" /> : null;
