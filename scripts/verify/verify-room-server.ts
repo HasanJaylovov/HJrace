@@ -12,7 +12,7 @@ import { MAX_GUESTS, RoomServer } from '../../cloudflare/api/room';
 import { cleanIceServers, generateIceServers } from '../../cloudflare/api/turn';
 import type { Env } from '../../cloudflare/api/types';
 import { FakeSocket, fakeState } from '../lib/fake-cloudflare';
-import { parseApiBase, parseOnlineConfig } from '../../src/lib/net/online-config';
+import { parseApiBase, parseOnlineConfig, parseSocketBase } from '../../src/lib/net/online-config';
 import { MultiplayerSyncManager, ROOM_GRID_MS, ROOM_ROLLING_COUNTDOWN_MS, sanitizeIceServers, type RaceStartInfo } from '../../src/lib/sim/multiplayer-sync';
 import { MultiplayerRace } from '../../src/lib/sim/race-session';
 import { buildRaceGrid, sanitizeControl, sanitizeLobby, sanitizeLobbySettings, sanitizeStart, withLobbyDefaults } from '../../src/lib/net/wire';
@@ -154,6 +154,9 @@ async function main() {
   check('the site itself is allowed', (await api('/api/config', live, { Origin: 'https://librecorsa.org' })).status === 200);
   const dev = await api('/api/config', { ...live, DEV_ORIGINS: 'http://127.0.0.1:3000' }, { Origin: 'http://127.0.0.1:3000' });
   check('a development origin is allowed when listed', dev.status === 200 && dev.headers.get('Access-Control-Allow-Origin') === 'http://127.0.0.1:3000');
+  const app = await api('/api/config', live, { Origin: 'librecorsa://app' });
+  check('the App Store app is allowed', app.status === 200 && app.headers.get('Access-Control-Allow-Origin') === 'librecorsa://app');
+  check('another app scheme is refused', (await api('/api/config', live, { Origin: 'librecorsa://evil' })).status === 403);
   check('rooms switched off: no room socket', (await api('/api/rooms/ABC123', { ...live, ONLINE_ROOMS: 'off' })).status === 404);
   check('a bad room code is refused', (await api('/api/rooms/a-b', live)).status === 400);
   check('a room code reaches its room', (await (await api('/api/rooms/abc123', live)).text()) === 'room');
@@ -164,6 +167,8 @@ async function main() {
   // The game's side of the config
   check('no online side configured: no base', parseApiBase(undefined) === null && parseApiBase('') === null && parseApiBase('ftp://x') === null);
   check('online side: "/api" and full URLs, trailing slash dropped', parseApiBase('/api/') === '/api' && parseApiBase('https://x.example/api') === 'https://x.example/api');
+  check('socket base: wss as given, https taken as wss, trailing slash dropped', parseSocketBase('wss://x.example/api/') === 'wss://x.example/api' && parseSocketBase('https://x.example/api') === 'wss://x.example/api');
+  check('socket base: none, a path or another scheme is no base', parseSocketBase(undefined) === null && parseSocketBase('/api') === null && parseSocketBase('librecorsa://app/api') === null);
   const parsed = parseOnlineConfig({ rooms: true, relay: 'yes', board: 1 });
   check('config from the network: only real booleans count', parsed.rooms && !parsed.relay && !parsed.board && !parseOnlineConfig(null).rooms);
 

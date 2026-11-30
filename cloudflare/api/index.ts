@@ -108,11 +108,21 @@ async function liveCount(ns: DurableObjectNamespace, url: URL): Promise<number |
   }
 }
 
-/** The request's Origin when it may call the API: the site itself, or a development origin from DEV_ORIGINS */
+/**
+ * The App Store app's origin: the iPhone, iPad and Mac app runs the game at librecorsa://app
+ * (apple/LibreCorsa/GameServer.swift). It passes its HTTP calls on with the site's own Origin, but a WebSocket can't go
+ * that way, so it opens its sockets here (NEXT_PUBLIC_ONLINE_SOCKET_BASE) with its own. No browser page can claim it.
+ */
+const APP_ORIGINS: readonly string[] = ["librecorsa://app"];
+
+/**
+ * The request's Origin when it may call the API: the site itself, the App Store app, or a development origin from
+ * DEV_ORIGINS
+ */
 function allowedOrigin(request: Request, url: URL, env: Env): string | null {
   const origin = request.headers.get("Origin");
   if (!origin) return null;
-  if (origin === url.origin) return origin;
+  if (origin === url.origin || APP_ORIGINS.includes(origin)) return origin;
   const extra = (env.DEV_ORIGINS ?? "").split(",").map((o) => o.trim());
   return extra.includes(origin) ? origin : null;
 }
