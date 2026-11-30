@@ -227,6 +227,7 @@ import {
   renderQuality,
   rememberLevel,
   STEP_DOWN,
+  weakGpuStartLevel,
   type GovernorEvent,
   type PlanOptions,
   type RungId,
@@ -2975,8 +2976,15 @@ export class DriveSession {
     const displayRate = new DisplayRate();
     /** The rung order when the GPU timer moved it at a step (orderForBound); the default order until then */
     let rungOrder: readonly RungId[] | undefined;
+    /**
+     * A weak GPU on a desktop's WebGL (gpu-health.ts: an older Intel HD / UHD chip, a CPU rasteriser): the browser
+     * stretches a scene drawn below the canvas, and with automatic quality on the session starts at its ladder's floor
+     * (adaptive-quality.ts weakGpuStartLevel)
+     */
+    const weakGpu = !touchGraphics && !prepared && (gpuClass === "weak" || gpuClass === "software");
     const planOpts = (g: PlayerSettings["graphics"]): PlanOptions => ({
       touch: touchGraphics,
+      weakGpu,
       sharpLow: g.sharpLow,
       sharpen: g.sharpen,
       // The player's Lowest resolution: the resolution rungs stop there (the effects rungs still run)
@@ -2988,6 +2996,8 @@ export class DriveSession {
     const autoQualityText = (g: PlayerSettings["graphics"]) =>
       g.autoQuality ? `auto quality on (lowest ${Math.round(g.autoQualityMinScale * 100)}%)` : "auto quality off";
     const ladderLength = (g: PlayerSettings["graphics"]) => ladderFor(g.quality, g.renderScale, planOpts(g)).length;
+    /** Where the automatic steps start from the player's own graphics: the floor on a weak GPU, else none taken */
+    const ownStartLevel = (g: PlayerSettings["graphics"]) => (g.autoQuality ? weakGpuStartLevel(g.quality, g.renderScale, planOpts(g)) : 0);
     // The CPU's pressure where the browser reports it (cpu-pressure.ts): hot lately, the session starts no higher than
     // the last one ended
     startCpuPressure();
@@ -3003,6 +3013,12 @@ export class DriveSession {
       if (carried.level !== startLevel) console.info(`[quality] carried level ${startLevel} -> ${carried.level}: the resolution steps left out`);
       startLevel = carried.level;
       rungOrder = carried.order;
+    }
+    // A weak GPU starts at its floor (#278): the steps it would take one slow stretch at a time, taken at once
+    const weakStart = ownStartLevel(settings.graphics);
+    if (weakStart > startLevel) {
+      console.info(`[quality] weak GPU: automatic quality starts at level ${weakStart} (${loweredSummary(settings.graphics.quality, settings.graphics.renderScale, weakStart, planOpts(settings.graphics))})`);
+      startLevel = weakStart;
     }
     // Desktop steps back up when the frames are fine again (STEP_UP); a phone stays down within the session (its heat)
     const governor = new QualityGovernor(ladderLength(settings.graphics), startLevel, { recover: !touchGraphics });
@@ -3240,10 +3256,12 @@ export class DriveSession {
       ) {
         // The player's own choice: the automatic steps start over from it, in the default order
         rungOrder = undefined;
-        governor.reset(ladderLength(g), 0);
+        // (a weak GPU's start at its floor included)
+        const ownLevel = ownStartLevel(g);
+        governor.reset(ladderLength(g), ownLevel);
         // (and the resolution steps wait again: the change may hitch)
         resolutionGraceFromMs = -1;
-        rememberLevel(g.quality, g.renderScale, 0, performance.now(), planOpts(g));
+        rememberLevel(g.quality, g.renderScale, ownLevel, performance.now(), planOpts(g));
         this.applyGraphics();
         if (g.quality !== pg.quality) {
           syncHeadlightSpots();
@@ -5310,9 +5328,10 @@ export class DriveSession {
         }
         await gpuDone();
         // WebGL desktop Medium/High at 100 %: the same frame once more below the canvas (EASU), so the automatic
-        // quality's first resolution step finds its targets and programs built (renderSizes: no upscale on Low or touch)
+        // quality's first resolution step finds its targets and programs built (renderSizes: no upscale on Low, touch or a
+        // weak GPU, whose browser stretches the image: RenderPlan.stretch)
         const q = settings.graphics.quality;
-        if (!prepared && !touchGraphics && (q === "medium" || q === "high") && postFx.warmUpscale) {
+        if (!prepared && !touchGraphics && !weakGpu && (q === "medium" || q === "high") && postFx.warmUpscale) {
           enter("upscale");
           postFx.warmUpscale(() => unculled(() => postFx.render(0)));
           await gpuDone();
