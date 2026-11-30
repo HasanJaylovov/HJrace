@@ -394,7 +394,7 @@
     },
     "autoQuality": {
       "label": "Automatische Qualität",
-      "hint": "Stuft bei anhaltenden Einbrüchen herunter",
+      "hint": "Senkt die Grafik bei Einbrüchen, nie über deine Wahl",
       "hintLowered": "Heruntergeregelt: {what}"
     },
     "autoQualityMinScale": {

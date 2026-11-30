@@ -394,7 +394,7 @@
     },
     "autoQuality": {
       "label": "Automatic quality",
-      "hint": "Steps down on sustained frame drops",
+      "hint": "Lowers the graphics on frame drops, never above yours",
       "hintLowered": "Scaled down: {what}"
     },
     "autoQualityMinScale": {

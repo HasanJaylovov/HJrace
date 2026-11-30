@@ -636,5 +636,14 @@
   "mods.putFailed": "{name} is the file's name. The reason follows, in English.",
   "wizard.driver": "First-run setup step heading: set driver name, three-letter timing code, colour and starting view.",
   "supportNote.own": "Line in the note after a drive, shown now and then to regular players: the game is free, made by one person, and monthly support pays for the servers. Written by the developer in a plain, friendly voice; no pressure.",
-  "supportNote.ownButton": "Button under that line: opens the support page. Keep LibreCorsa as is."
+  "supportNote.ownButton": "Button under that line: opens the support page. Keep LibreCorsa as is.",
+  "browserAdvice.softwareTitle": "Small notice over the menus, once per device: the browser draws the game with the processor (software rendering) because graphics acceleration is off. CPU = the computer's main processor.",
+  "browserAdvice.softwareBody": "Same notice: what is wrong and what to do. 'Graphics acceleration' is the browser's switch (Chrome calls it 'graphics acceleration', Firefox 'hardware acceleration'); use the words the browsers use in your language.",
+  "browserAdvice.softwareChromium": "{chrome} and {edge} are settings addresses typed into the address bar (chrome://settings/system, edge://settings/system); keep them as they are. Then name the switch the way Chrome does in your language.",
+  "browserAdvice.softwareFirefox": "{firefox} is about:preferences, {support} is about:support (Firefox's troubleshooting page): keep both. Performance is the section name in Firefox's General settings; use Firefox's own wording in your language.",
+  "browserAdvice.integratedTitle": "Small notice over the menus, once per device: a Windows laptop runs the game on its built-in (integrated) graphics chip and the frame rate is low.",
+  "browserAdvice.integratedBodyLaptop": "Shown when the battery shows it is a laptop. {fps} is a number (40). 'Settings > System > Display > Graphics' and 'High performance' are Windows' own labels: use the names Windows uses in your language.",
+  "browserAdvice.integratedBody": "Shown when it may be a desktop: hedged with 'if your laptop has a second graphics card'. {fps} is a number (40). Windows labels as in the laptop version.",
+  "browserAdvice.gotIt": "Button that closes the notice.",
+  "loading.slowShaders": "Quiet line on the loading screen, once per device, when preparing the graphics takes long in a browser that does it one program at a time (Firefox). Plain, not pushy."
 }

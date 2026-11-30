@@ -394,7 +394,7 @@
     },
     "autoQuality": {
       "label": "Qualité automatique",
-      "hint": "Baisse en cas de chutes de fréquence prolongées",
+      "hint": "Baisse les graphismes quand les FPS chutent, jamais au-delà de votre choix",
       "hintLowered": "Réduit : {what}"
     },
     "autoQualityMinScale": {

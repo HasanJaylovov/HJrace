@@ -197,6 +197,7 @@ import {
   rendererName,
   safeStartPlan,
 } from "@/lib/render/gpu-health";
+import { adviceOpen, integratedGpu, laptopFromBattery, LOW_FPS, LowFpsWatch, markAdviceSaid, onWindows, readBattery, SLOW_SHADERS_MS } from "@/lib/render/browser-advice";
 import { partsByNewKeys, slicesByBytes, textureBytes } from "@/lib/render/gpu-pace";
 import { createGpuLayer } from "@/lib/render/gpu-layer";
 import { checkShaderErrorsWanted, countContext } from "@/lib/render/gpu-counters";
@@ -210,8 +211,11 @@ import {
   carriedWithoutResolution,
   resolutionStepRefused,
   DisplayRate,
-  frameBound,
+  FrameWorkWindow,
   frameBudgetMs,
+  hasHeadroom,
+  isResolutionRung,
+  stepBound,
   ladderFor,
   loweredSummary,
   orderForBound,
@@ -540,6 +544,12 @@ export interface DriveSnapshot {
    */
   qualityNotice: { id: number; kind: "lowered" | "floor" } | null;
   /**
+   * The browser is why the game runs slowly (browser-advice.ts), said once per device by the menus: "software" (a CPU
+   * rasteriser: graphics acceleration off), "integrated" (Windows on its integrated GPU under 40 fps; `laptop` when the
+   * battery shows it is one)
+   */
+  browserAdvice: { kind: "software" | "integrated"; laptop?: boolean } | null;
+  /**
    * The browser took the WebGL context away (a GPU reset, a driver crash, or a phone reclaiming a background tab): the
    * drive is frozen and draws nothing until the component remounts it. `hidden`: it went while the page was hidden
    */
@@ -599,6 +609,7 @@ export function idleDriveSnapshot(track: BuiltTrackData): DriveSnapshot {
     timeTrial: null,
     autoQualityLowered: null,
     qualityNotice: null,
+    browserAdvice: null,
     gpuLost: null,
     nowPlaying: null,
     cameraOverride: null,
@@ -1517,6 +1528,7 @@ export class DriveSession {
       timeTrial: null,
       autoQualityLowered: null,
       qualityNotice: null,
+      browserAdvice: null,
       gpuLost: null,
       nowPlaying: sharedMusic().current,
       cameraOverride: null,
@@ -1781,6 +1793,10 @@ export class DriveSession {
     const gpuClass = classifyRenderer(gpuName);
     const { gentle } = safeStartPlan(readLossMemory(browserStore(), Date.now()), gpuClass);
     console.info(`[gpu] ${gpuName ?? "renderer not named"} (${gpuClass})${gentle ? ": gentle start" : ""}`);
+    // Drawn on the CPU (graphics acceleration off or blocked): the menus say so once, with where the switch is
+    if (gpuClass === "software" && !mobileClassGpu() && adviceOpen(browserStore(), "software")) this.publish({ browserAdvice: { kind: "software" } });
+    /** Windows on an integrated GPU: its frame rate after the warm-up, for the "High performance" advice (once) */
+    const lowFps = !mobileClassGpu() && integratedGpu(gpuName) && onWindows() && adviceOpen(browserStore(), "integrated") ? new LowFpsWatch() : null;
     /**
      * The context is gone: the frame loop keeps the network and the menus going but draws nothing and moves nothing,
      * and the component offers to load the circuit again on a new context. The old one is never reused: the sky's
@@ -2986,7 +3002,26 @@ export class DriveSession {
       startLevel = carried.level;
       rungOrder = carried.order;
     }
-    const governor = new QualityGovernor(ladderLength(settings.graphics), startLevel);
+    // Desktop steps back up when the frames are fine again (STEP_UP); a phone stays down within the session (its heat)
+    const governor = new QualityGovernor(ladderLength(settings.graphics), startLevel, { recover: !touchGraphics });
+    /** The page's own work per drawn frame (ms): the CPU's side where no GPU timer reads it (desktop WebGL) */
+    const frameWork = new FrameWorkWindow();
+    /** The headroom reading, refreshed once a second (hasHeadroom) */
+    let headroomNow = true;
+    let headroomAtMs = -Infinity;
+    /**
+     * When the resolution steps' grace started (ms; -1: at the next driving frame): driving's start in this session, or
+     * the player's last change of graphics (STEP_DOWN.resolutionGraceMs)
+     */
+    let resolutionGraceFromMs = -1;
+    const inResolutionGrace = (nowMs: number) =>
+      !touchGraphics && (resolutionGraceFromMs < 0 || nowMs - resolutionGraceFromMs < STEP_DOWN.resolutionGraceMs);
+    /** The reading a step is judged on: the GPU timer's, else the page's own work (CPU-bound only) */
+    const readBound = (nowMs: number, budgetMs: number, frameMs: number) => {
+      const gpuMs = gpuLayer.recentGpuMs(nowMs);
+      const workMs = gpuMs === null ? frameWork.median(nowMs) : null;
+      return { gpuMs, workMs, ...stepBound(gpuMs, workMs, budgetMs, frameMs) };
+    };
     /** `?profile`: a ladder level set from the page (window.__lcQualityLevel), for testing the rungs; null: the governor's */
     let forcedQualityLevel: number | null = null;
     /** `?profile`: plan fields forced from the page (window.__lcPlanPatch), to switch one feature at a time for A/B timing */
@@ -3101,11 +3136,22 @@ export class DriveSession {
     const onQualityEvent = (event: GovernorEvent, nowMs: number) => {
       const g = settings.graphics;
       const why = `90% of frames within ${event.p90Ms.toFixed(1)} ms against a ${event.budgetMs.toFixed(1)} ms budget`;
+      if (event.kind === "up") {
+        // A rung back: the frames were fine with room to spare for STEP_UP.holdMs (quietly, no note on screen)
+        const opts = planOpts(g);
+        rememberLevel(g.quality, g.renderScale, event.level, nowMs, opts);
+        this.applyGraphics();
+        const lowered = event.level > 0 ? loweredSummary(g.quality, g.renderScale, event.level, opts) : "nothing";
+        console.info(`[quality] stepped back up (${event.level}/${governor.floor}): lowered now ${lowered}; ${why}`);
+        sessionPerf?.note(nowMs, `stepped back up ${event.level}/${governor.floor}: lowered now ${lowered} (${why})`);
+        return;
+      }
       if (event.kind === "floor") {
-        // Capped short of the resolution rungs (below): taken again once a reading isn't CPU-bound; still CPU-bound,
-        // asked again on the next slow windows (no floor notice: the rungs that help the CPU are all taken, not all)
+        // Capped short of the resolution rungs (below): taken again once a reading isn't CPU-bound and the start's grace
+        // is over; still CPU-bound (or in it), asked again on the next slow windows (no floor notice: the rungs that help
+        // the CPU are all taken, not all)
         if (governor.capped) {
-          if (frameBound(gpuLayer.recentGpuMs(nowMs), event.budgetMs, event.p90Ms) !== "cpu") governor.uncap();
+          if (readBound(nowMs, event.budgetMs, event.p90Ms).bound !== "cpu" && !inResolutionGrace(nowMs)) governor.uncap();
           else governor.rearm();
           return;
         }
@@ -3114,24 +3160,27 @@ export class DriveSession {
         if (g.fpsCap === 0) this.publish({ qualityNotice: { id: ++qualityNoticeId, kind: "floor" } });
         return;
       }
-      // GPU-bound or CPU-bound (desktops with a GPU timer): the next rung is one that helps that side
-      const gpuMs = gpuLayer.recentGpuMs(nowMs);
-      const bound = frameBound(gpuMs, event.budgetMs, event.p90Ms);
-      rungOrder = orderForBound(g.quality, g.renderScale, event.level - 1, bound, planOpts(g), gpuMs !== null);
-      // A resolution rung is not taken on a CPU-bound reading (with a timer, on desktop): the ladder stops short of those
-      // rungs until a reading isn't CPU-bound
+      // GPU-bound or CPU-bound (desktop: the GPU timer, else the page's own work per frame): the next rung is one that
+      // helps that side
+      const { gpuMs, workMs, bound, measured } = readBound(nowMs, event.budgetMs, event.p90Ms);
+      rungOrder = orderForBound(g.quality, g.renderScale, event.level - 1, bound, planOpts(g), measured);
+      // A resolution rung is not taken on a CPU-bound reading (desktop), nor in the first seconds of driving or after a
+      // change of graphics: the ladder stops short of those rungs until a reading isn't CPU-bound and the grace is over
       const nextRung = ladderFor(g.quality, g.renderScale, planOpts(g))[event.level - 1]?.id;
-      if (resolutionStepRefused(nextRung, bound, gpuMs !== null, touchGraphics)) {
+      const reading = gpuMs !== null ? `GPU ${gpuMs.toFixed(1)} ms` : workMs !== null ? `page ${workMs.toFixed(1)} ms` : "no reading";
+      const graceHeld = nextRung !== undefined && isResolutionRung(nextRung) && inResolutionGrace(nowMs);
+      if (resolutionStepRefused(nextRung, bound, measured, touchGraphics) || graceHeld) {
         governor.capAt(event.level - 1);
-        console.info(`[quality] not stepping to ${nextRung}: GPU ${gpuMs!.toFixed(1)} ms a frame (${bound ?? "unclear"}), resolution steps wait until the frames aren't CPU-bound`);
-        sessionPerf?.note(nowMs, `resolution step ${nextRung} refused (GPU ${gpuMs!.toFixed(1)} ms, ${bound ?? "unclear"})`);
+        const until = graceHeld ? "the start's grace is over" : "the frames aren't CPU-bound";
+        console.info(`[quality] not stepping to ${nextRung}: ${reading} a frame (${bound ?? "unclear"}), resolution steps wait until ${until}`);
+        sessionPerf?.note(nowMs, `resolution step ${nextRung} refused (${reading}, ${bound ?? "unclear"}${graceHeld ? ", start grace" : ""})`);
         return;
       }
       const opts = planOpts(g);
       rememberLevel(g.quality, g.renderScale, event.level, nowMs, opts);
       this.applyGraphics();
       const lowered = loweredSummary(g.quality, g.renderScale, event.level, opts);
-      const side = gpuMs === null ? "" : `; GPU ${gpuMs.toFixed(1)} ms a frame${bound ? `, ${bound.toUpperCase()}-bound` : ""}`;
+      const side = measured ? `; ${reading} a frame${bound ? `, ${bound.toUpperCase()}-bound` : ""}` : "";
       console.info(`[quality] stepped down (${event.level}/${governor.floor}): ${lowered}; ${why}${side}`);
       sessionPerf?.note(nowMs, `stepped down ${event.level}/${governor.floor}: ${lowered} (${why}${side})`);
       if (nowMs - lastQualityNoticeMs >= QUALITY_NOTICE_GAP_MS) {
@@ -3190,6 +3239,8 @@ export class DriveSession {
         // The player's own choice: the automatic steps start over from it, in the default order
         rungOrder = undefined;
         governor.reset(ladderLength(g), 0);
+        // (and the resolution steps wait again: the change may hitch)
+        resolutionGraceFromMs = -1;
         rememberLevel(g.quality, g.renderScale, 0, performance.now(), planOpts(g));
         this.applyGraphics();
         if (g.quality !== pg.quality) {
@@ -4666,6 +4717,16 @@ export class DriveSession {
       shadersStartMs = performance.now();
       console.info(`[gpu] assets in after ${(shadersStartMs - loadStartMs).toFixed(0)} ms; compiling`);
       assetProgress.begin("shaders");
+      // Programs linked on the main thread (no parallel compile: Firefox): a long shaders step says once, quietly, that
+      // Chrome or Edge load faster (browser-advice.ts). Not on a CPU rasteriser: Chrome on SwiftShader has no parallel
+      // compile either, and its own notice says what is wrong
+      if (!prepared && !touchGraphics && gpuClass !== "software" && !hasParallelCompile(renderer) && adviceOpen(browserStore(), "shaders")) {
+        window.setTimeout(() => {
+          if (disposed || assetProgress.get().tasks.find((t) => t.id === "shaders")?.status !== "loading") return;
+          assetProgress.setHint("slowShaders");
+          markAdviceSaid(browserStore(), "shaders", Date.now());
+        }, SLOW_SHADERS_MS);
+      }
       // WebGPU: the precompiles' render objects built, out of those still to build (the waiting jobs' estimated),
       // move the shaders' bar (to 85 %: the warm-up's uploads and frame are the rest)
       if (prepared) {
@@ -5253,6 +5314,52 @@ export class DriveSession {
           enter("upscale");
           postFx.warmUpscale(() => unculled(() => postFx.render(0)));
           await gpuDone();
+        }
+        // Automatic quality (on by default everywhere now): the levels of its ladder drawn once, so a step mid-drive
+        // builds nothing (measured: WebGL's anti-aliasing rung linked the cut-out foliage's alpha-to-coverage variants
+        // and FXAA's program; Ultra's transparency, moonlight and TRAA rungs made pipelines). The default order only:
+        // a reading that moves the order mostly reorders the same independent switches. WebGL only (5-6 levels, 0.7 s):
+        // on WebGPU all 41 of Ultra's took 12 s and the four whose rung builds still 9.6 s (the TRAA's chain rebuilt
+        // there and back), and the lamp lenses without the transparency layering were still made mid-drive. Drawn
+        // without warmStages' priming, which shows every stage on and so never the variants without one
+        // Desktop Medium and High only (Low's and a phone's rungs build nothing), and not on a gentle start (a weak or
+        // CPU-drawn GPU, a recent context loss): its whole-circuit frames are what that start avoids
+        if (
+          !prepared &&
+          !touchGraphics &&
+          !gentle &&
+          (q === "medium" || q === "high") &&
+          settings.graphics.autoQuality &&
+          forcedQualityLevel === null &&
+          governor.floor > 0
+        ) {
+          enter("ladder");
+          const startedMs = performance.now();
+          const g = settings.graphics;
+          const rungs = ladderFor(g.quality, g.renderScale, planOpts(g)).map((r) => r.id);
+          const levels = rungs.map((_id, i) => i + 1);
+          try {
+            for (const level of levels) {
+              if (stop()) break;
+              forcedQualityLevel = level;
+              this.applyGraphics();
+              const restoreLevel = showHiddenParts();
+              try {
+                unculled(() => postFx.render(0));
+              } finally {
+                restoreLevel();
+              }
+              await compilesDone();
+              await gpuDone();
+            }
+          } finally {
+            forcedQualityLevel = null;
+            this.applyGraphics();
+          }
+          if (stop()) return;
+          unculled(() => postFx.render(0));
+          await gpuDone();
+          console.info(`[gpu] automatic quality's levels ${levels.join(",")} of ${governor.floor} drawn in ${(performance.now() - startedMs).toFixed(0)} ms`);
         }
         // The physical sky's precompute ran beside the warm-up (startSkyForWarmUp): given a moment more if it is still
         // going, then one more frame with it up (its clouds, the bake's sky, the post chain's sky stage)
@@ -7700,7 +7807,15 @@ export class DriveSession {
       if (driving && settingsNow.graphics.autoQuality && !inVr) {
         governorFed = true;
         if (draw) {
-          const event = governor.frame(nowMs, drawIntervalMs, frameBudgetMs(pacer.cap, displayRate.intervalMs), cpuPressure());
+          if (resolutionGraceFromMs < 0) resolutionGraceFromMs = nowMs;
+          const budgetMs = frameBudgetMs(pacer.cap, displayRate.intervalMs);
+          // Room for a rung to come back, read once a second (a sort of the recent frames)
+          if (nowMs - headroomAtMs >= STEP_DOWN.windowMs) {
+            headroomAtMs = nowMs;
+            const gpuMs = gpuLayer.recentGpuMs(nowMs);
+            headroomNow = hasHeadroom(gpuMs, gpuMs === null ? frameWork.median(nowMs) : null, budgetMs);
+          }
+          const event = governor.frame(nowMs, drawIntervalMs, budgetMs, cpuPressure(), headroomNow);
           if (event) onQualityEvent(event, nowMs);
         }
       } else if (governorFed) {
@@ -7710,9 +7825,15 @@ export class DriveSession {
       // The bug report's frame rate: the same frames, whether or not the automatic quality is on
       if (driving && draw && !inVr) {
         if (firstDrivingFrameMs < 0) firstDrivingFrameMs = nowMs;
+        if (lowFps?.frame(nowMs, nowMs - firstDrivingFrameMs, STEP_DOWN.startGraceMs, pacer.cap, displayRate.intervalMs)) {
+          console.info(`[gpu] under ${LOW_FPS} fps on integrated graphics (${gpuName}): the menus suggest High performance`);
+          void readBattery().then((battery) => {
+            if (!disposed) this.publish({ browserAdvice: { kind: "integrated", laptop: laptopFromBattery(battery) === true } });
+          });
+        }
         // The usage counter's frame bands leave the session's warm-up out, as the automatic quality does
         noteDrivingFrame(drawIntervalMs, nowMs, nowMs - firstDrivingFrameMs >= STEP_DOWN.startGraceMs);
-      }
+      } else if (!driving) lowFps?.interrupt();
 
       // Paused or in menus: 4 Hz keeps remote players current without burning 30 Hz HUD commits.
       // Driving: 30 Hz on desktop, 20 Hz on touch devices to reduce mobile main-thread React overhead.
@@ -7784,7 +7905,10 @@ export class DriveSession {
       if (++run.index >= run.total) endClip(true);
     };
     const clipLoop = (nowMs: number) => {
+      const workStartMs = performance.now();
       drawLoop(nowMs);
+      // The page's own work on a drawn driving frame, for the automatic quality's CPU reading (desktop)
+      if (lastDrawMs === nowMs && appPhaseNow === "driving" && !touchGraphics) frameWork.add(nowMs, performance.now() - workStartMs);
       clipFrame(nowMs);
     };
     // setAnimationLoop runs on window rAF normally and on the headset's frame loop in VR

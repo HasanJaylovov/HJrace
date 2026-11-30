@@ -367,6 +367,8 @@ export const LoadingScreen: React.FC<{
                   {tx("assetsFailed")}
                 </p>
               ) : null}
+              {/* The shaders step running long without parallel compile (Firefox): said once, quietly */}
+              {progress.hint === "slowShaders" && !ready ? <p className="m-0 text-[13px] leading-snug text-lc-fog">{tx("slowShaders")}</p> : null}
             </div>
 
             <div className={`min-h-[60px] ${ready ? "compact:hidden" : ""}`}>

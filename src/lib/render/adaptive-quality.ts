@@ -43,11 +43,23 @@
  * seconds in a row step down once. Nothing is judged in the first 20 s on track (shader and texture warm-up), for 5 s
  * after a step (it may hitch itself) or 3 s after a pause, a menu, a hidden tab or a replay.
  *
- * Hysteresis: within a session the steps only go down, never back up on their own, races or not. A phone that
- * cooled while running lighter would heat up again at full quality and stutter again: a step back up every few
- * minutes is exactly the oscillation to avoid, and a mid-race change of look is a distraction. The next session (a new
- * circuit, a reload) starts on the player's own settings again, or one rung better than the last one ended when
- * that was less than 10 minutes ago (the phone is likely still warm). Changing the graphics by hand starts over too.
+ * Hysteresis, going back up (desktop): after STEP_UP.holdMs of judged seconds that are all fine (the 90th percentile
+ * within 1.1 x the budget) and, where a reading says so, with room to spare (STEP_UP.headroomShare of the budget on
+ * the GPU timer and on the page's own work), the last rung taken comes back, one at a time. Never past the player's
+ * own settings: the ladder's top is what they chose. A frame rate at its vsync shows no headroom, so the guard against
+ * flipping is memory: a step down within STEP_UP.flapMs (2 min) of a step up doubles the wait before the next one, and after
+ * STEP_UP.maxFlaps such returns the session stays where it is. Touch screens never step back up within a session: a
+ * phone that cooled while running lighter would heat up again at full quality and stutter again (the iPhone 11 report),
+ * and a step back up every few minutes is exactly the oscillation to avoid there.
+ * The next session (a new circuit, a reload) starts on the player's own settings again, or one rung better than the
+ * last one ended when that was less than 10 minutes ago (a phone is likely still warm). Changing the graphics by hand
+ * starts over too.
+ *
+ * Resolution steps (and Ultra's upscaling steps) wait STEP_DOWN.resolutionGraceMs after driving starts in a session (a
+ * renderer swap builds a new session) or after the player changes the graphics: a stall's frames there read as
+ * GPU-bound (the owner's "upscaling from 77 %" then "from 100 %" at an Ultra start). Without a GPU timer (desktop
+ * WebGL) the page's own work per frame stands in for the CPU's side (workBound): over CPU_WORK_BOUND_SHARE of the
+ * budget is a CPU-bound reading, and a resolution step is refused on it as on the timer's.
  *
  * Ultra (beta, desktops with WebGPU): High's plan drawn on the WebGPU renderer, plus Ultra's own extras. Its ladder
  * takes the extras away first (ULTRA_EXTRAS, ahead of every other rung whatever the GPU timer says), then goes on
@@ -760,6 +772,28 @@ export function frameBound(gpuMs: number | null, budgetMs: number, frameMs?: num
   return null;
 }
 
+/**
+ * The page's own work per drawn frame (the frame loop's main-thread ms: the scene's draw calls, the HUD, the cameras)
+ * at or over this share of the budget: the CPU holds the frames. It only ever says "cpu": a page that works little
+ * while the frames run late may be waiting on the GPU, the compositor or another process alike
+ */
+export const CPU_WORK_BOUND_SHARE = 0.75;
+
+/** A CPU-bound reading from the page's own work per frame (median ms), or null (unclear, or no reading) */
+export function workBound(workMs: number | null, budgetMs: number): FrameBound {
+  if (workMs === null || !Number.isFinite(workMs) || workMs <= 0 || !(budgetMs > 0)) return null;
+  return workMs >= budgetMs * CPU_WORK_BOUND_SHARE ? "cpu" : null;
+}
+
+/**
+ * The reading a step is taken on: the GPU timer's (frameBound), or where it is unclear or missing, the page's own
+ * work's (CPU-bound only). `measured`: either had a reading (the resolution rungs then go last on a CPU-bound one)
+ */
+export function stepBound(gpuMs: number | null, workMs: number | null, budgetMs: number, frameMs?: number): { bound: FrameBound; measured: boolean } {
+  const gpu = frameBound(gpuMs, budgetMs, frameMs);
+  return { bound: gpu ?? workBound(workMs, budgetMs), measured: gpuMs !== null || workMs !== null };
+}
+
 /** The rungs that help each side first (in the default order among themselves: 85 % before 70 %) */
 const HELPS: Record<"gpu" | "cpu", readonly RungId[]> = {
   gpu: ["upQuality", "upBalanced", "res85", "res70", "msaa"],
@@ -930,7 +964,40 @@ export const STEP_DOWN = {
   pressureSlowWindows: { serious: 2, critical: 1 },
   /** The CPU's pressure must have been below serious this long (ms) before a new session starts one rung better */
   pressureCoolMs: 60_000,
+  /**
+   * No resolution or upscaling step this long (ms) after driving first starts in a session, or after the player changes
+   * the graphics (desktop): the warm-up's stalls read as GPU-bound
+   */
+  resolutionGraceMs: 45_000,
 } as const;
+
+/** Going back up a rung (desktop; QualityGovernor `recover`) */
+export const STEP_UP = {
+  /** A judged second is fine when its 90th percentile is within the budget times this */
+  fineOverBudget: 1.1,
+  /** Fine seconds in a row, in ms of driving, before the first step back up (doubled after each flip back down) */
+  holdMs: 30_000,
+  /** The longest wait between steps up (ms) */
+  maxHoldMs: 8 * 60_000,
+  /**
+   * A step down this soon after a step up (ms) means the rung was needed: the wait doubles. Longer than the hold, so a
+   * slow stretch that comes back once a lap (fine 45 s, slow 10 s) counts too, and the flipping stops after maxFlaps
+   */
+  flapMs: 120_000,
+  /** After this many such returns the session stays where it is */
+  maxFlaps: 3,
+  /**
+   * With a reading (the GPU timer, the page's own work), each must be at or under this share of the budget: the frames
+   * have room for the rung coming back
+   */
+  headroomShare: 0.6,
+} as const;
+
+/** Whether a reading leaves room for a rung to come back (null: no reading, the frames alone decide) */
+export function hasHeadroom(gpuMs: number | null, workMs: number | null, budgetMs: number): boolean {
+  const room = (ms: number | null) => ms === null || !Number.isFinite(ms) || ms <= budgetMs * STEP_UP.headroomShare;
+  return room(gpuMs) && room(workMs);
+}
 
 /** Slow windows in a row that step down once under the CPU's pressure (null: no observer, as ever) */
 export function slowWindowsFor(pressure: CpuPressureState | null): number {
@@ -993,11 +1060,58 @@ export class DisplayRate {
 }
 
 /**
+ * The page's own work per drawn frame (main-thread ms, the frame loop's), for workBound and hasHeadroom where no GPU
+ * timer runs: a fixed ring of the last frames with when they came, and their median over a recent window
+ */
+export class FrameWorkWindow {
+  private readonly ms: Float64Array;
+  private readonly at: Float64Array;
+  private next = 0;
+  private count = 0;
+
+  constructor(private readonly size = 240) {
+    this.ms = new Float64Array(size);
+    this.at = new Float64Array(size);
+  }
+
+  add(nowMs: number, workMs: number): void {
+    if (!(workMs >= 0) || !Number.isFinite(workMs)) return;
+    this.ms[this.next] = workMs;
+    this.at[this.next] = nowMs;
+    this.next = (this.next + 1) % this.size;
+    this.count = Math.min(this.count + 1, this.size);
+  }
+
+  /** The median over the last `windowMs`, or null with fewer than `minFrames` in it */
+  median(nowMs: number, windowMs = 3000, minFrames = 10): number | null {
+    const recent: number[] = [];
+    for (let i = 0; i < this.count; i++) if (nowMs - this.at[i] <= windowMs) recent.push(this.ms[i]);
+    if (recent.length < minFrames) return null;
+    recent.sort((a, b) => a - b);
+    return recent[Math.floor((recent.length - 1) / 2)];
+  }
+
+  clear(): void {
+    this.count = 0;
+    this.next = 0;
+  }
+}
+
+/**
  * A decision: "step" takes the next rung (`level` is the level now, 1 = the first rung on); "floor" says the frames
  * stayed slow with every rung already on (once per ladder). `p90Ms` and `budgetMs`: the last slow second's 90th
  * percentile and the budget it was judged against.
  */
-export type GovernorEvent = { kind: "step"; level: number; p90Ms: number; budgetMs: number } | { kind: "floor"; p90Ms: number; budgetMs: number };
+export type GovernorEvent =
+  | { kind: "step"; level: number; p90Ms: number; budgetMs: number }
+  | { kind: "floor"; p90Ms: number; budgetMs: number }
+  /** A rung came back (`level` is the level now); `recover` governors only */
+  | { kind: "up"; level: number; p90Ms: number; budgetMs: number };
+
+export interface GovernorOptions {
+  /** Step back up when the frames are fine for long enough (desktop; STEP_UP). Off: down only within a session */
+  recover?: boolean;
+}
 
 /** The step-down's decisions: fed the frames drawn while driving, it says when to take the next rung */
 export class QualityGovernor {
@@ -1012,10 +1126,25 @@ export class QualityGovernor {
   private floorSaid = false;
   /** The ladder's length before capAt, or null */
   private cappedFrom: number | null = null;
+  private readonly recover: boolean;
+  /** Fine judged seconds in a row, as ms of driving (STEP_UP) */
+  private fineMs = 0;
+  /** The wait before the next step up (ms): STEP_UP.holdMs, doubled after each flip back down */
+  private holdMs: number = STEP_UP.holdMs;
+  /** When the last step up came (ms), or -Infinity */
+  private upAtMs = -Infinity;
+  /** Steps down that came within STEP_UP.flapMs of a step up */
+  private flaps = 0;
 
-  constructor(maxLevel: number, startLevel = 0) {
+  constructor(maxLevel: number, startLevel = 0, opts?: GovernorOptions) {
     this.maxLevel = maxLevel;
     this.levelNow = Math.min(startLevel, maxLevel);
+    this.recover = opts?.recover ?? false;
+  }
+
+  /** Whether a step back up may still come in this session (recovering, and not given up after flips) */
+  get recovering(): boolean {
+    return this.recover && this.flaps < STEP_UP.maxFlaps;
   }
 
   get level(): number {
@@ -1034,6 +1163,10 @@ export class QualityGovernor {
     this.levelNow = Math.min(level, maxLevel);
     this.floorSaid = false;
     this.clearWindow();
+    // The player's own choice: the flips of the last ladder say nothing about this one
+    this.holdMs = STEP_UP.holdMs;
+    this.flaps = 0;
+    this.upAtMs = -Infinity;
     // A change of graphics may hitch: judged again a grace period after the next frame
     if (this.started) this.graceUntilMs = -1;
   }
@@ -1076,13 +1209,15 @@ export class QualityGovernor {
     this.windowStartMs = -1;
     this.intervals = [];
     this.slowRun = 0;
+    this.fineMs = 0;
   }
 
   /**
    * A frame drawn while driving, `intervalMs` after the previous drawn one, against `budgetMs`: what to do now. The
-   * CPU's `pressure` (null where the browser has none) only shortens the run of slow seconds that steps down
+   * CPU's `pressure` (null where the browser has none) only shortens the run of slow seconds that steps down.
+   * `headroom` (hasHeadroom): the readings leave room for a rung to come back; false holds the steps up
    */
-  frame(nowMs: number, intervalMs: number, budgetMs: number, pressure: CpuPressureState | null = null): GovernorEvent | null {
+  frame(nowMs: number, intervalMs: number, budgetMs: number, pressure: CpuPressureState | null = null, headroom = true): GovernorEvent | null {
     if (this.graceUntilMs < 0) {
       this.graceUntilMs = nowMs + (this.started ? STEP_DOWN.resumeGraceMs : STEP_DOWN.startGraceMs);
       this.started = true;
@@ -1106,8 +1241,20 @@ export class QualityGovernor {
     const p90Ms = percentile(frames.sort((a, b) => a - b), STEP_DOWN.percentile);
     if (p90Ms <= budgetMs * STEP_DOWN.overBudget) {
       this.slowRun = 0;
+      // Fine, with room to spare where a reading says so: a run of these brings the last rung back
+      if (p90Ms <= budgetMs * STEP_UP.fineOverBudget && headroom) this.fineMs += STEP_DOWN.windowMs;
+      else this.fineMs = 0;
+      if (this.recovering && this.levelNow > 0 && this.fineMs >= this.holdMs) {
+        this.levelNow--;
+        this.upAtMs = nowMs;
+        this.floorSaid = false;
+        this.graceUntilMs = nowMs + STEP_DOWN.stepGraceMs;
+        this.clearWindow();
+        return { kind: "up", level: this.levelNow, p90Ms, budgetMs };
+      }
       return null;
     }
+    this.fineMs = 0;
     if (++this.slowRun < slowWindowsFor(pressure)) return null;
     this.slowRun = 0;
     if (this.levelNow >= this.maxLevel) {
@@ -1115,6 +1262,12 @@ export class QualityGovernor {
       this.floorSaid = true;
       return { kind: "floor", p90Ms, budgetMs };
     }
+    // The rung that came back was needed: wait longer before the next try, and after a few, stay down
+    if (nowMs - this.upAtMs <= STEP_UP.flapMs) {
+      this.flaps++;
+      this.holdMs = Math.min(STEP_UP.maxHoldMs, this.holdMs * 2);
+    }
+    this.upAtMs = -Infinity;
     this.levelNow++;
     this.graceUntilMs = nowMs + STEP_DOWN.stepGraceMs;
     this.windowStartMs = -1;

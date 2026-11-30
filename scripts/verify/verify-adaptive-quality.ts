@@ -3,7 +3,9 @@
  * player's Lowest resolution: respected, 100% never lowering the resolution, the default as before), when a
  * second counts as slow (the 90th percentile over 1.3 x the budget, i.e. more than one frame in ten missing a 60 Hz
  * vsync), three slow seconds per step, the grace periods, the frame budget under the 30 fps cap and iOS Low Power Mode,
- * and the hysteresis: never back up within a session, one rung better at the next. And the GPU timer's part: a
+ * and the hysteresis: on touch never back up within a session; on desktop (recover) back up one rung after a long
+ * fine run with headroom, the wait doubling after each flip back down, giving up after a few; one rung better at the
+ * next session. The page's own work per frame as the CPU reading where no GPU timer runs. And the GPU timer's part: a
  * GPU-bound or CPU-bound reading moves the next rung to one that helps that side, keeping the rungs taken, the ladder's
  * length and (with no reading, or on touch) today's order.
  *
@@ -35,7 +37,12 @@ import {
   RENDER_SCALE_FLOOR,
   sharpLowStepAllowed,
   STEP_DOWN,
+  STEP_UP,
   slowWindowsFor,
+  hasHeadroom,
+  workBound,
+  stepBound,
+  FrameWorkWindow,
   type GovernorEvent,
   type GraphicsQuality,
   type PlanOptions,
@@ -62,14 +69,15 @@ function drive(
   interval: (i: number, tMs: number) => number,
   budgetMs = HZ60,
   startMs = 0,
-  pressure: CpuPressureState | null = null
+  pressure: CpuPressureState | null = null,
+  headroom = true
 ): { atS: number; event: GovernorEvent }[] {
   const out: { atS: number; event: GovernorEvent }[] = [];
   let t = startMs;
   for (let i = 0; t < startMs + seconds * 1000; i++) {
     const dt = interval(i, t - startMs);
     t += dt;
-    const event = gov.frame(t, dt, budgetMs, pressure);
+    const event = gov.frame(t, dt, budgetMs, pressure, headroom);
     if (event) out.push({ atS: (t - startMs) / 1000, event });
   }
   return out;
@@ -621,6 +629,80 @@ console.log("\nResolution rungs are not taken on a CPU-bound reading (desktop wi
     if (e) handle(e);
   }
   check("...then GPU-bound: the resolution rung is taken", g2.level >= 3, `level ${g2.level}`);
+}
+
+// --- Going back up (desktop: recover) ---
+{
+  // Slow for a minute (two steps), then smooth with room to spare: one rung back per hold, to the player's own
+  const g = new QualityGovernor(5, 0, { recover: true });
+  drive(g, 40, () => 2 * HZ60);
+  const down = g.level;
+  const ups = drive(g, 200, () => HZ60, HZ60, 40_000).filter((e) => e.event.kind === "up");
+  check("Desktop: slow, then fine with headroom: back up one rung at a time to the player's own", down >= 2 && g.level === 0 && ups.length === down, `down to ${down}, ${ups.length} ups`);
+  const gaps = ups.slice(1).map((e, i) => e.atS - ups[i].atS);
+  check("...each after the hold (30 s of fine seconds) plus the step grace", gaps.every((s) => s >= STEP_UP.holdMs / 1000), gaps.map((s) => s.toFixed(1)).join(", "));
+  check("...never past the player's own settings (no level under 0)", drive(g, 120, () => HZ60, HZ60, 240_000).length === 0 && g.level === 0);
+}
+{
+  // Fine frames but no headroom on the readings (the GPU or the page near the budget): stays down
+  const g = new QualityGovernor(5, 0, { recover: true });
+  drive(g, 40, () => 2 * HZ60);
+  const level = g.level;
+  drive(g, 300, () => HZ60, HZ60, 40_000, null, false);
+  check("Fine frames without headroom on the readings: no step up", level > 0 && g.level === level);
+  check("hasHeadroom: under 60% of the budget on each reading, none counts as room", hasHeadroom(8, null, HZ60) && !hasHeadroom(12, null, HZ60) && !hasHeadroom(null, 11, HZ60) && hasHeadroom(null, null, HZ60));
+}
+{
+  // The rung was needed: up, slow again at once, down, and the wait doubles; after STEP_UP.maxFlaps, it stays down
+  const g = new QualityGovernor(5, 0, { recover: true });
+  let t = 0;
+  /** Frames of `dt` until an event of `kind` (or `maxS` seconds): its time (ms), or -1 */
+  const until = (dt: number, kind: GovernorEvent["kind"], maxS: number) => {
+    for (const end = t + maxS * 1000; t < end; ) {
+      t += dt;
+      if (g.frame(t, dt, HZ60)?.kind === kind) return t;
+    }
+    return -1;
+  };
+  until(2 * HZ60, "step", 60);
+  const holds: number[] = [];
+  for (let round = 0; round < STEP_UP.maxFlaps + 1; round++) {
+    const downAt = t;
+    if (until(HZ60, "up", 900) < 0) break;
+    holds.push((t - downAt) / 1000);
+    until(2 * HZ60, "step", 60);
+  }
+  check(`A rung that has to go again: the wait doubles each time, and after ${STEP_UP.maxFlaps} flips no more tries`, holds.length === STEP_UP.maxFlaps && holds.every((h, i) => i === 0 || h > holds[i - 1] * 1.7) && !g.recovering, holds.map((h) => h.toFixed(0)).join(" / ") + " s");
+}
+{
+  // A slow stretch once a lap (fine 45 s, slow 10 s) for 20 minutes: the ups are bounded (each down after an up within
+  // STEP_UP.flapMs counts as a flip), not one up and one down per lap
+  const g = new QualityGovernor(5, 0, { recover: true });
+  const events = drive(g, 1200, (_i, t) => ((t / 1000) % 55 >= 45 ? 2.2 * HZ60 : HZ60));
+  const ups = events.filter((e) => e.event.kind === "up").length;
+  const laps = Math.floor(1200 / 55);
+  check(`A slow stretch once a lap for 20 minutes: at most ${STEP_UP.maxFlaps + 1} steps up, not one a lap`, ups >= 1 && ups <= STEP_UP.maxFlaps + 1, `${ups} ups over ${laps} laps`);
+}
+{
+  // Touch (no recover): fine for ten minutes after a step, never back up
+  const g = new QualityGovernor(5, 0, { recover: false });
+  drive(g, 40, () => 2 * HZ60);
+  const level = g.level;
+  check("Touch screens: never back up within a session", level > 0 && drive(g, 600, () => HZ60, HZ60, 40_000).length === 0 && g.level === level);
+  const r = new QualityGovernor(5, 0, { recover: true });
+  drive(r, 40, () => 2 * HZ60);
+  r.reset(5);
+  check("A change of graphics by hand starts over (level 0, the flips forgotten)", r.level === 0 && r.recovering);
+}
+// --- The page's own work as the CPU reading (desktop WebGL, no GPU timer) ---
+{
+  check("workBound: page work at 75% of the budget or more is CPU-bound", workBound(13, HZ60) === "cpu" && workBound(12, HZ60) === null && workBound(null, HZ60) === null);
+  check("stepBound: the GPU timer's reading wins; unclear, the page's work can say CPU", stepBound(16, 14, HZ60).bound === "gpu" && stepBound(10, 14, HZ60).bound === "cpu" && stepBound(null, 14, HZ60).bound === "cpu" && stepBound(null, 4, HZ60).bound === null);
+  check("stepBound: a reading of either counts as measured", stepBound(null, 4, HZ60).measured && !stepBound(null, null, HZ60).measured);
+  check("A resolution step on a CPU-bound page reading (no timer) is refused", resolutionStepRefused("res85", stepBound(null, 14, HZ60).bound, stepBound(null, 14, HZ60).measured, false));
+  const w = new FrameWorkWindow(8);
+  for (let i = 0; i < 20; i++) w.add(i * 16, i < 12 ? 2 : 14);
+  check("FrameWorkWindow: the median over the recent frames (ring of 8: the last 8 at 14 ms)", w.median(20 * 16, 3000, 5) === 14);
 }
 
 if (failed) {

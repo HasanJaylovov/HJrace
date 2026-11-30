@@ -34,6 +34,7 @@ import {
 } from "../../src/lib/render/gpu-health";
 import { gpuFinished, partsByNewKeys, slicesByBytes, textureBytes } from "../../src/lib/render/gpu-pace";
 import { MultiplayerSyncManager, type NetworkVehiclePacket } from "../../src/lib/sim/multiplayer-sync";
+import { adviceOpen, integratedGpu, laptopFromBattery, LOW_FPS, LOW_FPS_WINDOW_MS, LowFpsWatch, markAdviceSaid } from "../../src/lib/render/browser-advice";
 
 let failed = 0;
 function check(name: string, ok: boolean, detail = ""): void {
@@ -154,7 +155,8 @@ const T0 = 1_800_000_000_000;
   check("weak start: a preset the player changed is kept", !takeWeakGpuStart(picked, "weak", { ...desktopDefault, quality: "low" }, false));
   check("weak start: …and the look is spent", !weakGpuStartOpen(picked));
   check("weak start: a changed resolution is kept", !takeWeakGpuStart(new MapStore(), "weak", { ...desktopDefault, renderScale: 0.75 }, false));
-  check("weak start: automatic quality already on is kept", !takeWeakGpuStart(new MapStore(), "weak", { ...desktopDefault, autoQuality: true }, false));
+  // Automatic quality is on by default since 30 Nov 2026: it no longer tells a default save from a chosen one
+  check("weak start: automatic quality on (the new default) still switches", takeWeakGpuStart(new MapStore(), "weak", { ...desktopDefault, autoQuality: true }, false));
   check("weak start: no storage, no switch (it could not be kept)", !takeWeakGpuStart(null, "weak", desktopDefault, false) && !weakGpuStartOpen(null));
 }
 {
@@ -358,6 +360,51 @@ async function fenceChecks(): Promise<void> {
   check("a damaged record reads as none", readWebGPUFailure(store, T0) === null);
   recordWebGPUFailure(brokenStore, T0, "init");
   check("blocked storage: no memory, no throw", readWebGPUFailure(brokenStore, T0) === null && !takeWebGPUFailureNotice(brokenStore, T0));
+}
+
+// --- The browser is why it runs slowly (browser-advice.ts) ---
+{
+  const integrated: [string, boolean][] = [
+    ["Intel, Intel(R) UHD Graphics 620 (0x00005917) Direct3D11 vs_5_0 ps_5_0, D3D11", true],
+    ["Intel, Intel(R) Iris(R) Xe Graphics (0x00009A49) Direct3D11 vs_5_0 ps_5_0, D3D11", true],
+    ["Intel, Intel(R) Arc(TM) Graphics (0x00007D55) Direct3D11 vs_5_0 ps_5_0, D3D11", true],
+    ["Intel, Intel(R) Graphics (0x00007D67) Direct3D11 vs_5_0 ps_5_0, D3D11", true],
+    ["Intel, Intel(R) Arc(TM) A770 Graphics (0x000056A0) Direct3D11 vs_5_0 ps_5_0, D3D11", false],
+    ["AMD, AMD Radeon(TM) Graphics (0x00001638) Direct3D11 vs_5_0 ps_5_0, D3D11", true],
+    ["AMD, AMD Radeon(TM) 780M (0x000015BF) Direct3D11 vs_5_0 ps_5_0, D3D11", true],
+    ["AMD, AMD Radeon(TM) Vega 8 Graphics (0x000015D8) Direct3D11 vs_5_0 ps_5_0, D3D11", true],
+    ["AMD, AMD Radeon RX 6800 XT (0x000073BF) Direct3D11 vs_5_0 ps_5_0, D3D11", false],
+    ["AMD, AMD Radeon RX 7600M XT (0x00007480) Direct3D11 vs_5_0 ps_5_0, D3D11", false],
+    ["NVIDIA, NVIDIA GeForce RTX 4060 Laptop GPU (0x000028E0) Direct3D11 vs_5_0 ps_5_0, D3D11", false],
+    ["Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver", false],
+    ["Microsoft, Microsoft Basic Render Driver (0x0000008C) Direct3D11 vs_5_0 ps_5_0, D3D11", false],
+    ["Apple M4 Max", false],
+  ];
+  for (const [name, want] of integrated) check(`integrated GPU: ${name.slice(0, 60)}`, integratedGpu(name) === want);
+  check("software renderers are software, not integrated", classifyRenderer("Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver") === "software" && classifyRenderer("Microsoft, Microsoft Basic Render Driver (0x0000008C) Direct3D11 vs_5_0 ps_5_0, D3D11") === "software");
+
+  check("battery: running down is a laptop", laptopFromBattery({ charging: false, level: 1 }) === true);
+  check("battery: charging below full is a laptop", laptopFromBattery({ charging: true, level: 0.6 }) === true);
+  check("battery: charging at 100% (a desktop reads so) is no signal", laptopFromBattery({ charging: true, level: 1 }) === null && laptopFromBattery(null) === null);
+
+  const store = new MapStore();
+  check("advice: open on a fresh device", adviceOpen(store, "software") && adviceOpen(store, "integrated") && adviceOpen(store, "shaders"));
+  markAdviceSaid(store, "software", T0);
+  check("advice: said once, then never again, each kind on its own", !adviceOpen(store, "software") && adviceOpen(store, "integrated"));
+  check("advice: blocked or missing storage says nothing (it couldn't be kept to once)", !adviceOpen(brokenStore, "software") && !adviceOpen(null, "shaders"));
+  markAdviceSaid(brokenStore, "software", T0);
+
+  const fps = (rate: number, opts: { cap?: number; displayMs?: number } = {}) => {
+    const w = new LowFpsWatch();
+    const dt = 1000 / rate;
+    for (let t = 0; t < 20_000 + LOW_FPS_WINDOW_MS + 2000; t += dt) if (w.frame(t, t, 20_000, opts.cap ?? 0, opts.displayMs ?? 1000 / 60)) return true;
+    return false;
+  };
+  check(`low fps: ${LOW_FPS - 8} fps after the warm-up is said`, fps(LOW_FPS - 8));
+  check(`low fps: ${LOW_FPS + 15} fps is not`, !fps(LOW_FPS + 15));
+  check("low fps: not under the 30 fps cap, nor on a screen held at 30 Hz", !fps(29, { cap: 30 }) && !fps(29, { displayMs: 1000 / 30 }));
+  const w = new LowFpsWatch();
+  check("low fps: nothing judged in the warm-up", !Array.from({ length: 600 }, (_, i) => w.frame(i * 33, i * 33, 20_000, 0, 16.7)).some(Boolean));
 }
 
 // The fence wait runs on timers

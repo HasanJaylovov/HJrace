@@ -394,7 +394,7 @@
     },
     "autoQuality": {
       "label": "自動畫質",
-      "hint": "持續掉幀時自動降低畫質",
+      "hint": "畫面掉格時降低畫質，絕不高於你的設定",
       "hintLowered": "已自動調降：{what}"
     },
     "autoQualityMinScale": {

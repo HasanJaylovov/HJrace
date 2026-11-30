@@ -345,8 +345,9 @@ export interface GraphicsSettings {
   /** The drivers' bodies and arms in the cars that have them (their helmets always show) */
   driverBody: boolean;
   /**
-   * Lower the graphics a step at a time when the frames stay slow while driving (render/adaptive-quality.ts); on by
-   * default on touch screens, whose phones slow down as they heat up
+   * Lower the graphics a step at a time when the frames stay slow while driving, and (off touch screens) bring them back
+   * when the frames are fine again, never above the player's own (render/adaptive-quality.ts). On by default everywhere
+   * since 30 Nov 2026 (desktop saves from before were moved to on once: AUTO_QUALITY_ON_V2_KEY)
    */
   autoQuality: boolean;
   /**
@@ -571,7 +572,7 @@ export const DEFAULT_GRAPHICS_SETTINGS: GraphicsSettings = {
   quality: "high",
   renderScale: 1,
   driverBody: false,
-  autoQuality: false,
+  autoQuality: true,
   autoQualityMinScale: RENDER_SCALE_FLOOR,
   fpsCap: 0,
   sharpLow: false,
@@ -584,12 +585,13 @@ export const DEFAULT_GRAPHICS_SETTINGS: GraphicsSettings = {
 
 /**
  * The graphics a player starts on until they pick their own: on a touch screen (phones and tablets) Medium (no bloom,
- * no MSAA, fewer trees, sharpening on) with automatic quality on, elsewhere High with it off. It asks the device, so
- * call it in the browser (on the server it is DEFAULT_GRAPHICS_SETTINGS); a saved choice always wins over it.
+ * no MSAA, fewer trees, sharpening on), elsewhere High; automatic quality on for both. It asks the device, so call it in
+ * the browser (on the server it is DEFAULT_GRAPHICS_SETTINGS); a saved choice always wins over it.
  *
- * Automatic quality is off on desktops: their GPUs don't slow down with heat the way a phone's do, their players pick
- * a preset on purpose, and a desktop's stutters mostly come from stalls (shader compiles, uploads, Firefox's startup)
- * that a lower resolution doesn't cure. A laptop that struggles can switch it on.
+ * Automatic quality is on on desktops too (the owner's call, 30 Nov 2026): a player who never opens the settings, on a
+ * laptop or a 4K or ultrawide screen, still gets a playable frame rate. It only lowers things from the preset chosen and
+ * brings them back when the frames are fine again; it never takes a resolution step on frames the CPU holds (a lower
+ * resolution doesn't cure those) nor in the first seconds of a drive (shader compiles, uploads).
  *
  * The frame rate is the screen's everywhere: 60 fps feels better while a phone is cool, and the step-down handles the
  * heat; 30 fps is the player's choice for long sessions.
@@ -599,7 +601,6 @@ export function defaultGraphicsSettings(): GraphicsSettings {
   return {
     ...DEFAULT_GRAPHICS_SETTINGS,
     quality: touch ? "medium" : DEFAULT_GRAPHICS_SETTINGS.quality,
-    autoQuality: touch,
     sharpen: touch,
   };
 }
@@ -677,6 +678,12 @@ export const sanitizeColor = (v: string) => (/^#[0-9a-fA-F]{6}$/.test(v) ? v.toU
 export const FFB_POLARITY_V2_KEY = "bugesera.ffb_polarity_v2";
 /** Set once the spotter's default moved to off: an older save's inherited `spotter: true` is reset once */
 export const SPOTTER_DEFAULT_OFF_V2_KEY = "bugesera.spotter_default_off_v2";
+/**
+ * Set once automatic quality's desktop default moved to on (30 Nov 2026): an older desktop save's `autoQuality: false`
+ * is moved to on once. A save keeps the whole graphics object, so the old default and a player's own "off" look the
+ * same there: both move. Touch saves are left alone (on was their default, so off was the player's own)
+ */
+export const AUTO_QUALITY_ON_V2_KEY = "bugesera.auto_quality_on_v2";
 
 /** Driver's-eye vertical FOV range (a calculated single-screen FOV is often near 30°) */
 export const COCKPIT_FOV_MIN_DEG = 25;
@@ -1192,6 +1199,7 @@ export function loadPlayerSettings(): PlayerSettings {
     const raw = localStorage.getItem(SETTINGS_STORAGE_KEY);
     const polarityV2 = localStorage.getItem(FFB_POLARITY_V2_KEY) === "1";
     const spotterOffV2 = localStorage.getItem(SPOTTER_DEFAULT_OFF_V2_KEY) === "1";
+    const autoQualityV2 = localStorage.getItem(AUTO_QUALITY_ON_V2_KEY) === "1";
     if (raw) {
       const json: unknown = JSON.parse(raw);
       rawProfile = isObj(json) ? json.profile : undefined;
@@ -1211,6 +1219,13 @@ export function loadPlayerSettings(): PlayerSettings {
           migrated = true;
         }
       }
+      if (!autoQualityV2 && !settings.graphics.autoQuality && !mobileClassGpu()) {
+        settings = { ...settings, graphics: { ...settings.graphics, autoQuality: true } };
+        if (isObj(json) && isObj(json.graphics)) {
+          json.graphics.autoQuality = true;
+          migrated = true;
+        }
+      }
       // The reset is stored before the flag that says it was done (just the migrated field(s), the rest of the save as
       // it was): a load that no save follows must not stamp the flag over a save that still says true
       if (migrated) {
@@ -1220,6 +1235,7 @@ export function loadPlayerSettings(): PlayerSettings {
     // Only after the migrated settings are stored (a failed write above skips it); nothing to migrate otherwise
     if (!polarityV2) localStorage.setItem(FFB_POLARITY_V2_KEY, "1");
     if (!spotterOffV2) localStorage.setItem(SPOTTER_DEFAULT_OFF_V2_KEY, "1");
+    if (!autoQualityV2) localStorage.setItem(AUTO_QUALITY_ON_V2_KEY, "1");
   } catch {
     // Storage unavailable or corrupt JSON: defaults
   }
@@ -1242,6 +1258,7 @@ export function savePlayerSettings(settings: PlayerSettings) {
     localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(settings));
     localStorage.setItem(FFB_POLARITY_V2_KEY, "1");
     localStorage.setItem(SPOTTER_DEFAULT_OFF_V2_KEY, "1");
+    localStorage.setItem(AUTO_QUALITY_ON_V2_KEY, "1");
   } catch {
     // Storage unavailable: the settings last for this session only
   }
