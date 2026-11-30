@@ -329,6 +329,8 @@ export class LapRecorder {
       surface: c.surface === "wet" || prev?.surface === "wet" ? "wet" : "dry",
       realism: prev && real(prev.realism) < real(c.realism) ? prev.realism : c.realism,
       physicsVersion: this.physicsVersion,
+      // Only a lap that ran the fixed setup from its first moment to its last
+      ...(c.fixedSetup === true && (!prev || prev.fixedSetup === true) ? { fixedSetup: true as const } : {}),
     };
   }
 
