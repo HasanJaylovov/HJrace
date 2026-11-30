@@ -157,7 +157,7 @@ class Bucket {
     source: THREE.BufferGeometry,
     private readonly material: THREE.Material | THREE.Material[],
     readonly vary: Vary,
-    private readonly layers: number,
+    readonly layers: number,
     private readonly castShadow: boolean,
     private readonly receiveShadow: boolean,
     private readonly renderOrder: number
@@ -643,11 +643,14 @@ export class OpponentCarPool {
         this.farModels.set(key, model);
         const m = model;
         m.onReady = () => {
-          // The baked mesh replaces the placeholder: its draw is made again with it
+          // The baked mesh replaces the placeholder: its draw is made again with it, at once (hidden, no instances):
+          // a compile of another view still to come (the reflection probe's, after the main view's on Firefox, where
+          // the bake lands in between) finds the far level's material in the scene and builds its program there
           const old = this.farBuckets.get(m);
           if (old) {
             old.dispose();
             this.farBuckets.delete(m);
+            this.farBucket(m, old.layers);
           }
           if (FAR_LOG) console.info(`[pool] far level ${m.id}: ${m.stats.srcTris} -> ${m.stats.tris} triangles, ${m.stats.verts} vertices, bake ${m.stats.bakeMs.toFixed(1)} ms`);
         };
