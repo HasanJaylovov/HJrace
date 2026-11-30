@@ -1296,9 +1296,11 @@ vec4 shadeDrop(vec3 w, vec2 dirU, vec2 dirV, float edge0, float edge1, float loo
   float slope = clamp(length(nT.xy), 0.0, 1.0);
   // Through the steep rim the light reflects inside the drop instead of passing: a darker ring
   vec3 col = seen * (0.96 - 0.58 * smoothstep(0.42, 0.74, slope));
-  // That gathered light low in the drop, and a glint off its upper side
+  // That gathered light low in the drop (in place of what it refracts there, not on top: a drop is no brighter than
+  // what it sees, and dense drops on bright sky had turned the glass milky), and a glint off its upper side
   vec3 L = normalize(vec3(0.25, 0.6, 0.76));
-  col += max(above, uSky) * (0.3 * pow(clamp(-nT.y * 1.2, 0.0, 1.0), 2.0) + 1.1 * pow(clamp(dot(nT, L), 0.0, 1.0), 22.0));
+  vec3 lit = max(above, uSky);
+  col = mix(col, lit, 0.35 * pow(clamp(-nT.y * 1.2, 0.0, 1.0), 2.0)) + lit * 0.7 * pow(clamp(dot(nT, L), 0.0, 1.0), 22.0);
   float cover = smoothstep(edge0, edge1, w.x);
   return vec4(col, cover);
 }
@@ -1333,6 +1335,7 @@ uniform vec2 uExtent;
 uniform vec4 uBladeA; // pivot x, y (m), angle (rad), on
 uniform vec4 uBladeB;
 uniform vec4 uBladeShape; // inner, outer reach (m), blade half width, arm half width (m)
+uniform vec4 uWipe; // this stroke's start and the blade now (rad), the blade's mean angular speed (rad/s)
 uniform vec3 uBladeColor;
 varying vec2 vMap;
 varying float vPlane;
@@ -1353,18 +1356,41 @@ float bladeCover(vec4 blade, vec2 p, float aa) {
   return max(rubber, arm);
 }
 
+// The thin film the rubber leaves behind it on this stroke, beading up again within a fraction of a second, in faint
+// streaks along the blade (fixed places on the rubber)
+float bladeTrail(vec4 blade, vec2 p) {
+  if (blade.w < 0.5) return 0.0;
+  vec2 rel = p - blade.xy;
+  float rho = length(rel);
+  if (rho < uBladeShape.x || rho > uBladeShape.y) return 0.0;
+  float ang = atan(rel.y, rel.x);
+  if (ang < -1.5707963) ang += 6.2831853;
+  float stroke = uWipe.y - uWipe.x;
+  float behind = (uWipe.y - ang) * sign(stroke);
+  if (behind <= 0.0 || behind > abs(stroke)) return 0.0;
+  float ageS = behind / max(uWipe.z, 0.05);
+  float streak = 0.55 + 0.45 * fract(sin(floor(rho * 160.0) * 91.7) * 43758.5);
+  return exp(-ageS / 0.2) * streak;
+}
+
 void main() {
   if (vFacing < 0.5 || abs(vPlane) > 0.16) discard;
   if (vMap.x < 0.0 || vMap.y < 0.0 || vMap.x > 1.0 || vMap.y > 1.0) discard;
   vec2 p = vMap * uExtent;
   float aa = max(fwidth(p.x), fwidth(p.y)) * 0.75;
   float blade = max(bladeCover(uBladeA, p, aa), bladeCover(uBladeB, p, aa));
+  float trail = max(bladeTrail(uBladeA, p), bladeTrail(uBladeB, p));
   vec3 w = waterAt(vMap);
-  if (w.x < 0.004 && blade < 0.01) discard;
+  if (w.x < 0.004 && blade < 0.01 && trail < 0.02) discard;
   vec4 drop = shadeDrop(w, uDirU, uDirV, 0.004, 0.03, mix(0.25, 1.0, smoothstep(0.3, 0.6, vMap.y)), vMap);
-  vec3 col = mix(drop.rgb, uBladeColor, blade);
-  float a = max(drop.a, blade);
-  if (a < 0.12) discard;
+  // The film: the view through it a touch smeared across the streaks and dimmed, a faint sheen of the sky on it
+  vec2 screenUv = gl_FragCoord.xy / uViewport;
+  vec3 film = texture2D(uScene, clamp(screenUv + uDirV * 0.004 * trail, vec2(0.001), vec2(0.999))).rgb * 0.96 + uSky * 0.04;
+  vec3 col = mix(film, drop.rgb, drop.a);
+  float a = max(drop.a, trail * 0.28);
+  col = mix(col, uBladeColor, blade);
+  a = max(a, blade);
+  if (max(drop.a, blade) < 0.12 && trail < 0.05) discard;
   gl_FragColor = vec4(col, a);
 }
 `;
@@ -1536,6 +1562,10 @@ export class WindscreenWaterPass extends Pass {
   /** The blade angle and phase the water was last swept to (null: not yet: the next frame starts from there) */
   private wiperDeg = 0;
   private sweptPhase: number | null = null;
+  /** For the blade's trail: this stroke's start and the blade now (rad), its mean angular speed (rad/s) */
+  private readonly wipe = new THREE.Vector4();
+  private wiperPhaseRate = 0;
+  private wiperPhaseShown = 0;
   private readonly motion = new ChassisMotion();
   private readonly chassisVel = this.motion.velocity;
   private readonly chassisAcc = this.motion.acceleration;
@@ -1859,6 +1889,7 @@ export class WindscreenWaterPass extends Pass {
           uBladeA: { value: new THREE.Vector4() },
           uBladeB: { value: new THREE.Vector4() },
           uBladeShape: { value: new THREE.Vector4() },
+          uWipe: { value: new THREE.Vector4() },
           uBladeColor: { value: this.bladeColor },
           // Ultra's extras (the WebGPU glass builds them only when handed these; WebGL's GLSL has none)
           ...(this.gpu && this.rainGlassFactory ? this.ultra : {}),
@@ -2036,7 +2067,24 @@ export class WindscreenWaterPass extends Pass {
     // The blades' sweep since the last frame, every frame (not only on a step): the water is wiped up to where the
     // blade is drawn, at any frame rate
     const sweeps = mode === "windscreen" ? this.frameSweeps(f.wiperPhase) : [];
-    if (mode === "windscreen" && this.wiper) this.wiperDegNow = wiperBladeDeg(this.wiper, f.wiperPhase);
+    if (mode === "windscreen" && this.wiper) {
+      const spec = this.wiper;
+      // The phase's rate, smoothed (a stroke wrapping to park is not a jump back)
+      if (dt > 0 && this.sweptPhase !== null) {
+        const dPhase = (((f.wiperPhase - this.wiperPhaseShown) % 1) + 1) % 1;
+        this.wiperPhaseRate += (dPhase / dt - this.wiperPhaseRate) * Math.min(1, dt * 8);
+      }
+      this.wiperPhaseShown = f.wiperPhase;
+      this.wiperDegNow = wiperBladeDeg(spec, f.wiperPhase);
+      const outStroke = f.wiperPhase < 0.5;
+      const from = outStroke ? spec.parkDeg : spec.parkDeg + spec.sweepDeg;
+      this.wipe.set(
+        THREE.MathUtils.degToRad(from),
+        THREE.MathUtils.degToRad(this.wiperDegNow),
+        THREE.MathUtils.degToRad(Math.abs(spec.sweepDeg) * 2 * this.wiperPhaseRate),
+        0
+      );
+    }
     const due = steps > 0 || sweeps.length > 0;
     this.mapDirty = due;
     if (due) {
@@ -2352,6 +2400,7 @@ export class WindscreenWaterPass extends Pass {
       setBlade(u.uBladeA.value as THREE.Vector4, 0);
       setBlade(u.uBladeB.value as THREE.Vector4, 1);
       if (spec) (u.uBladeShape.value as THREE.Vector4).set(spec.inner * field.height, spec.outer * field.height, 0.009, 0.006);
+      (u.uWipe.value as THREE.Vector4).copy(this.wipe);
     }
     if (this.sideProxies.length === 0) return;
     // The side glass's own axes on screen: back along the car (the way its beads slide) and up

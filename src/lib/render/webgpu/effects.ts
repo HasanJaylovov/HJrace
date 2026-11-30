@@ -711,12 +711,10 @@ function waterShade(u: FxUniforms) {
     const col = seen.mul(float(0.96).sub(smoothstep(0.42, 0.74, slope).mul(0.58)));
     // That gathered light low in the drop, and a glint off its upper side
     const L = normalize(vec3(0.25, 0.6, 0.76));
-    const gathered = max(above, uSky).mul(
-      pow(clamp(nT.y.mul(-1.2), 0.0, 1.0), 2.0)
-        .mul(0.3)
-        .add(pow(clamp(dot(nT, L), 0.0, 1.0), 22.0).mul(1.1))
-    );
-    return vec4(col.add(gathered), smoothstep(edge0, edge1, w.x));
+    // (in place of what it refracts there, not on top of it, as the GLSL)
+    const lit = max(above, uSky);
+    const gathered = mix(col, lit, pow(clamp(nT.y.mul(-1.2), 0.0, 1.0), 2.0).mul(0.35)).add(lit.mul(pow(clamp(dot(nT, L), 0.0, 1.0), 22.0).mul(0.7)));
+    return vec4(gathered, smoothstep(edge0, edge1, w.x));
   };
   /** The frame copy at a screen place (y up, as the offsets are worked out) */
   const sceneAt = (at: N): N => scene.sample(clamp(vec2(at.x, float(1.0).sub(at.y)), vec2(0.001), vec2(0.999))).rgb;
@@ -838,8 +836,10 @@ function glass(u: FxUniforms, params: THREE.MaterialParameters): THREE.Material 
   const uBladeB = ref(u, "uBladeB", "vec4");
   const shape = ref(u, "uBladeShape", "vec4");
   const uBladeColor = ref(u, "uBladeColor", "color");
+  const uWipe = ref(u, "uWipe", "vec4");
+  const uViewSky = ref(u, "uSky", "color");
   const shade = waterShade(u);
-  const { waterAt, shadeDrop } = shade;
+  const { waterAt, shadeDrop, sceneAt } = shade;
 
   const pc = M.mul(vec4(positionGeometry, 1.0)).xyz;
   const nc = normalize(M.mul(vec4(normalGeometry, 0.0)).xyz);
@@ -865,6 +865,24 @@ function glass(u: FxUniforms, params: THREE.MaterialParameters): THREE.Material 
       .mul(step(t, shape.y.mul(0.6)));
     return select(blade.w.lessThan(0.5), float(0.0), max(rubber, arm));
   };
+  // GLASS_FRAG bladeTrail: the rubber's thin film behind it this stroke, beading up again in a fraction of a second
+  const bladeTrail = (blade: N, p: N): N => {
+    const rel = p.sub(blade.xy);
+    const rho = length(rel);
+    const a0 = TSL.atan(rel.y, rel.x);
+    const ang = select(a0.lessThan(-Math.PI / 2), a0.add(Math.PI * 2), a0);
+    const stroke = uWipe.y.sub(uWipe.x);
+    const behind = uWipe.y.sub(ang).mul(TSL.sign(stroke));
+    const ageS = behind.div(max(uWipe.z, 0.05));
+    const streak = fract(sin(floor(rho.mul(160.0)).mul(91.7)).mul(43758.5)).mul(0.45).add(0.55);
+    const on = blade.w
+      .greaterThan(0.5)
+      .and(rho.greaterThanEqual(shape.x))
+      .and(rho.lessThanEqual(shape.y))
+      .and(behind.greaterThan(0.0))
+      .and(behind.lessThanEqual(abs(stroke)));
+    return select(on, exp(ageS.div(-0.2)).mul(streak), float(0.0));
+  };
 
   m.fragmentNode = Fn(() => {
     // Derivatives and samples first, the one discard last (WGSL wants them in uniform control flow)
@@ -880,17 +898,21 @@ function glass(u: FxUniforms, params: THREE.MaterialParameters): THREE.Material 
       : null;
     const dropRgb = (ex ? ex.col : drop0.rgb).toVar();
     const dropA = (ex ? ex.a : drop0.a).toVar();
-    const col = mix(dropRgb, uBladeColor, blade);
-    const a = max(dropA, blade).toVar();
+    const trail = max(bladeTrail(uBladeA, p), bladeTrail(uBladeB, p)).toVar();
+    // The film: the view through it a touch smeared across the streaks and dimmed, a faint sheen of the sky on it
+    const hereUp = vec2(screenUV.x, float(1.0).sub(screenUV.y));
+    const film = sceneAt(hereUp.add(uDirV.mul(trail.mul(0.004)))).mul(0.96).add(uViewSky.mul(0.04));
+    const col = mix(mix(film, dropRgb, dropA), uBladeColor, blade);
+    const a = max(max(dropA, trail.mul(0.28)), blade).toVar();
     const outside = vMap.x.lessThan(0.0).or(vMap.y.lessThan(0.0)).or(vMap.x.greaterThan(1.0)).or(vMap.y.greaterThan(1.0));
-    const empty = w.x.lessThan(0.004).and(blade.lessThan(0.01));
+    const empty = w.x.lessThan(0.004).and(blade.lessThan(0.01)).and(trail.lessThan(0.02));
     Discard(
       vFacing
         .lessThan(0.5)
         .or(abs(vPlane).greaterThan(0.16))
         .or(outside)
         .or(ex ? empty.and(ex.any.not()) : empty)
-        .or(a.lessThan(ex ? 0.02 : 0.12))
+        .or(max(dropA, blade).lessThan(ex ? 0.02 : 0.12).and(trail.lessThan(0.05)))
     );
     return vec4(col, a);
   })();
