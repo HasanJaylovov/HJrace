@@ -394,7 +394,7 @@
     },
     "autoQuality": {
       "label": "Kualitas otomatis",
-      "hint": "Turun otomatis saat frame rate terus merosot",
+      "hint": "Turun otomatis saat frame rate merosot, tak pernah melebihi pilihan",
       "hintLowered": "Diturunkan: {what}"
     },
     "autoQualityMinScale": {

@@ -394,7 +394,7 @@
     },
     "autoQuality": {
       "label": "자동 품질",
-      "hint": "프레임 저하가 지속되면 품질을 자동으로 낮춥니다",
+      "hint": "프레임이 떨어지면 그래픽을 낮추며, 선택한 설정보다 높이지 않습니다",
       "hintLowered": "하향 조정됨: {what}"
     },
     "autoQualityMinScale": {

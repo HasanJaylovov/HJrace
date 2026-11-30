@@ -154,7 +154,8 @@ const T0 = 1_800_000_000_000;
   check("weak start: a preset the player changed is kept", !takeWeakGpuStart(picked, "weak", { ...desktopDefault, quality: "low" }, false));
   check("weak start: …and the look is spent", !weakGpuStartOpen(picked));
   check("weak start: a changed resolution is kept", !takeWeakGpuStart(new MapStore(), "weak", { ...desktopDefault, renderScale: 0.75 }, false));
-  check("weak start: automatic quality already on is kept", !takeWeakGpuStart(new MapStore(), "weak", { ...desktopDefault, autoQuality: true }, false));
+  // Automatic quality is on by default since 30 Nov 2026: it no longer tells a default save from a chosen one
+  check("weak start: automatic quality on (the new default) still switches", takeWeakGpuStart(new MapStore(), "weak", { ...desktopDefault, autoQuality: true }, false));
   check("weak start: no storage, no switch (it could not be kept)", !takeWeakGpuStart(null, "weak", desktopDefault, false) && !weakGpuStartOpen(null));
 }
 {

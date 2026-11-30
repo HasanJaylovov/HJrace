@@ -394,7 +394,7 @@
     },
     "autoQuality": {
       "label": "Chất lượng tự động",
-      "hint": "Tự hạ cấu hình khi tụt khung hình kéo dài",
+      "hint": "Giảm đồ họa khi tụt khung hình, không vượt quá lựa chọn của bạn",
       "hintLowered": "Đã tự động hạ: {what}"
     },
     "autoQualityMinScale": {

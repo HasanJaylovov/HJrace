@@ -394,7 +394,7 @@
     },
     "autoQuality": {
       "label": "Qualità automatica",
-      "hint": "Scende di livello in caso di cali prolungati di frame rate",
+      "hint": "Abbassa la grafica quando gli FPS calano, mai oltre la tua scelta",
       "hintLowered": "Ridotta: {what}"
     },
     "autoQualityMinScale": {

@@ -394,7 +394,7 @@
     },
     "autoQuality": {
       "label": "Calidad automática",
-      "hint": "Baja un nivel si los fotogramas caen de forma sostenida",
+      "hint": "Baja los gráficos si caen los FPS, nunca por encima de los tuyos",
       "hintLowered": "Reducida: {what}"
     },
     "autoQualityMinScale": {

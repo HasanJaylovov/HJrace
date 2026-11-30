@@ -394,7 +394,7 @@
     },
     "autoQuality": {
       "label": "Otomatik kalite",
-      "hint": "Sürekli kare düşüşlerinde kademeli azaltır",
+      "hint": "Kare hızı düşünce grafikleri azaltır, seçiminin üstüne çıkmaz",
       "hintLowered": "Düşürüldü: {what}"
     },
     "autoQualityMinScale": {

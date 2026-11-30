@@ -248,14 +248,16 @@ export interface StartGraphics {
 /**
  * Whether this start moves the graphics to Medium with automatic quality on (#278: an Intel UHD 620 laptop drove at
  * 16 fps on the desktop default, High at 100 %). Only on a desktop whose GPU is an older Intel chip or a CPU rasteriser
- * and whose graphics are still the desktop defaults (High, 100 %, automatic quality off): phones already start on
- * Medium, and a preset the player changed is theirs. It happens once per device: a player who goes back to High keeps
- * it. The caller saves the graphics and says so.
+ * and whose preset is still the desktop default (High at 100 %): phones already start on Medium, and a preset the
+ * player changed is theirs. Automatic quality is on by default now (30 Nov 2026), so it no longer tells a default save
+ * from a chosen one; the preset does. Medium is where its ladder starts: one move, then automatic quality's own steps,
+ * never both for the same frames. It happens once per device: a player who goes back to High keeps it. The caller saves
+ * the graphics and says so.
  */
 export function takeWeakGpuStart(store: KeyValueStore | null, gpu: GpuClass, graphics: StartGraphics, touch: boolean): boolean {
   if (touch || (gpu !== "weak" && gpu !== "software") || !weakGpuStartOpen(store)) return false;
   trySet(store, WEAK_GPU_START_KEY, "1");
-  return graphics.quality === "high" && Math.abs(graphics.renderScale - 1) < 1e-6 && !graphics.autoQuality;
+  return graphics.quality === "high" && Math.abs(graphics.renderScale - 1) < 1e-6;
 }
 
 /**
