@@ -10,6 +10,7 @@ import { vehicleModelSpec } from '../../src/lib/cars/vehicle-models';
 import { MultiplayerSyncManager, type InterpolatedPeerState, type NetworkVehiclePacket } from '../../src/lib/sim/multiplayer-sync';
 import { MultiplayerRace, placePeersWhereDrawn, type MultiplayerRaceFrame } from '../../src/lib/sim/race-session';
 import { RoomAiHost } from '../../src/lib/sim/room-ai';
+import { RoomAiQualifying } from '../../src/lib/sim/room-ai-qualifying';
 import { raceRosterOf, racePresenceOf } from '../../src/lib/sim/room-ai-roster';
 import { resolvePlayerVsRemoteCar } from '../../src/lib/sim/ai-opponents';
 import { evaluatePeerContact } from '../../src/lib/sim/mp-contact';
@@ -22,6 +23,8 @@ import { getActiveTrackData, setActiveTrack, type BuiltTrackData, type RawTrackJ
 import { isRoomAiId, type CollisionMode, type LobbySettings, type MpStartType, type RaceStartInfo, type StewardCall } from '../../src/lib/net/wire';
 import type { ResultMessage } from '../../src/lib/net/official-result';
 import type { VehicleModelId } from '../../src/types/f1';
+// (the built-in cars' ids are their models' for the cars these tests drive: lc26, amg-gt3)
+import type { CarId } from '../../src/lib/cars/car-registry';
 import { loadGlbGeometry } from './glb-geometry';
 import type * as THREE from 'three';
 
@@ -199,6 +202,7 @@ export class RoomRaceHarness {
   readonly host: Side;
   readonly guest: Side | null;
   readonly roomAi = new RoomAiHost();
+  readonly roomAiQualifying = new RoomAiQualifying();
   start: RaceStartInfo | null = null;
   private readonly remoteWake: WakeEmitterCar[] = [];
   /** Page time the room AI took per frame (ms), racing frames only */
@@ -342,6 +346,7 @@ export class RoomRaceHarness {
     s.frame = frame;
     const racing = frame?.phase === 'racing';
     const roomAi = s === this.host ? this.roomAi.sync(race, frame, { mp, track: this.track, car: s.car, environment: s.env, trackRoot: this.root, trackId: this.opts.trackId, inPitlane: this.inPit }) : null;
+    if (s === this.host) this.roomAiQualifying.frame({ mp, carId: this.opts.vehicle as CarId, car: s.car, trackId: this.opts.trackId, weatherPaceScale: () => s.env.weatherPaceScale(s.car) });
     const t0 = performance.now();
     s.env.update(FRAME_S, roomAi ? [s.car, ...roomAi.sims()] : [s.car], this.remoteWake);
     if (!race || racing) s.car.step(FRAME_S, {});

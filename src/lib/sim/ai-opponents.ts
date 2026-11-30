@@ -589,6 +589,16 @@ function driveHooksFor(sim: SimulatorCar, track: BuiltTrackData): AiDriveHooks |
 // Every closed-wheel car (on the GT3's line or the road cars') races on the GT3's tuning
 const classOf = (sim: SimulatorCar): AiClassId => (sim.vehicleId === 'amg-gt3' || (sim.racingLineId ?? 'f1') !== 'f1' ? 'gt3' : 'f1-2026');
 
+/**
+ * A driver's pace (share of the car's limit) at skill `skill` in a field of cars like `car` on circuit `trackId`: the
+ * pace the field races it at (`applySkill`, the same sum), which a room's AI qualifying laps are taken from
+ */
+export function aiDriverPace(car: SimulatorCar, trackId: string, defPace: number, skill: number, library: AiTuningLibrary = AI_TUNING_LIBRARY): number {
+  const tuning = resolveAiTuning({ classId: classOf(car), vehicleId: car.vehicleId, trackId }, library);
+  const mods = aiSkillModifiers(clamp(skill, 0, 100));
+  return Math.min(1.035, (1 - (1 - defPace) * mods.spread) * mods.paceMult * tuning.params.pace);
+}
+
 export interface AiFieldOptions {
   /** AI skill 0-100 (`AI_SKILL_DEFAULT`) */
   skill?: number;

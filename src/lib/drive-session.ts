@@ -84,6 +84,7 @@ import { DualSenseDriver } from "@/lib/input/dualsense-driver";
 import { dualSenseHid } from "@/lib/input/webhid-dualsense";
 import { getMultiplayerManager, type InterpolatedPeerState, type P2PConnectionStatus } from "@/lib/sim/multiplayer-sync";
 import { RoomAiHost } from "@/lib/sim/room-ai";
+import { RoomAiQualifying } from "@/lib/sim/room-ai-qualifying";
 import { GridCallWatch, startLaunch, type StartNotice } from "@/lib/sim/start-reminder";
 import { flagMultiplayerRace } from "@/lib/sim/mp-flags"; // polish:D
 import { vehicleOwnSpeedMs } from "@/lib/sim/own-pace";
@@ -3290,6 +3291,8 @@ export class DriveSession {
     const soloCars: SimulatorCar[] = [];
     /** A private room's AI drivers, on its host, from the grid to the flag (room-ai.ts) */
     const roomAiHost = new RoomAiHost();
+    /** Their qualifying times, made on the host from a reference lap (they never drive in qualifying) */
+    const roomAiQualifying = new RoomAiQualifying();
     const roomCars: SimulatorCar[] = [];
     const remoteWake: WakeEmitterCar[] = [];
     /** Other players on this circuit last frame (a room's lobby included): the mirror's auto mode shows for them */
@@ -3954,6 +3957,7 @@ export class DriveSession {
         trackId,
         inPitlane: isInPitlaneAt,
       });
+      roomAiQualifying.frame({ mp: multiplayerSync, carId: carIdNow, car: physics, trackId, weatherPaceScale: () => trackEnv.weatherPaceScale(physics) });
       // polish:B on the player's flag (last frame's status, of this run) the cool-down takes the car
       const coolStatus = physics.telemetry.runId === runId ? physics.telemetry.race : undefined;
       coolDown.update(

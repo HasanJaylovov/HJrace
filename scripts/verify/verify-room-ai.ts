@@ -25,6 +25,7 @@ import { carPhysicsVersion } from '../../src/lib/sim/lap-types';
 import { ROOM_AI_SKILL_DEFAULT, roomAiRoster } from '../../src/lib/sim/room-ai-roster';
 import { AI_SKILL_LEVELS } from '../../src/lib/sim/ai-tuning';
 import { aiRivalsOnly } from '../../src/lib/sim/room-ai-roster';
+import { roomAiQualifyingTimes } from '../../src/lib/sim/room-ai-qualifying';
 import { loadCircuit, RoomRaceHarness } from '../lib/room-race-harness';
 
 const VERSIONS = { proto: PROTOCOL_VERSION, sim: carPhysicsVersion('lc26') };
@@ -236,6 +237,12 @@ section('roster');
   check('codes unlike the players\'', r.every((a) => a.code !== 'KIG'), r.map((a) => a.code).join());
   check('liveries of their own, not the host\'s', r[0].liveryId !== r[1].liveryId && r.every((a) => a.liveryId !== 'grid26_rosso'), r.map((a) => a.liveryId).join());
   check('the cap holds', roomAiRoster(2, players, 'lc26', { cap: 1 }).length === 1 && roomAiRoster(0, players, 'lc26').length === 0);
+  const roster = roomAiRoster(2, players, 'lc26');
+  const fast = roomAiQualifyingTimes(roster, 90_000, 1, (p) => p, 'session1');
+  const again = roomAiQualifyingTimes(roster, 90_000, 1, (p) => p, 'session1');
+  const slow = roomAiQualifyingTimes(roster, 90_000, 1, (p) => p * 0.97, 'session1');
+  check('AI qualifying: the same session draws the same laps', JSON.stringify([...fast]) === JSON.stringify([...again]), JSON.stringify([...fast]));
+  check('AI qualifying: a lower pace is a slower lap', [...fast.keys()].every((id) => (slow.get(id) ?? 0) > (fast.get(id) ?? Infinity)));
   check(
     'the history: AI rivals only is no room race; one human rival is',
     aiRivalsOnly(['peer_h', 'bot_1', 'bot_2'], 'peer_h') && !aiRivalsOnly(['peer_h', 'peer_g', 'bot_1'], 'peer_h') && !aiRivalsOnly(['peer_h', 'peer_g'], 'peer_h'),
@@ -517,6 +524,12 @@ if (!circuit) {
     }
     check('qualifying is on, with the AI drivers in its table', h.guest!.mp.activeQualifying?.id === (q as { id?: string } | null)?.id && (h.guest!.mp.lobby?.session?.times ?? []).filter((t) => t.peer.startsWith('bot_')).length === 2);
     check('no AI car on track in qualifying (host, guest, no AI field)', bots === 0, String(bots));
+    const times = (h.guest!.mp.lobby?.session?.times ?? []).filter((t) => t.peer.startsWith('bot_'));
+    check('the AI drivers have times, made from the circuit\'s line check', times.length === 2 && times.every((t) => t.ms !== null && t.ms > 60_000 && t.ms < 200_000), JSON.stringify(times));
+    const start = h.host.mp.startRace(500);
+    const order = (start?.grid ?? []).map((id) => id.startsWith('bot_') ? id : 'player');
+    console.log(`      grid from qualifying: ${order.join(', ')} (${times.map((t) => `${t.peer} ${((t.ms ?? 0) / 1000).toFixed(3)}`).join(', ')})`);
+    check('the grid is drawn from those times', start !== null && start.grid.indexOf('bot_1') >= 0 && start.qualifying?.some((t) => t.peer === 'bot_1' && t.ms === times.find((x) => x.peer === 'bot_1')?.ms) === true);
   }
 
   section('the host leaves mid-race');
