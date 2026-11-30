@@ -4702,8 +4702,9 @@ export class DriveSession {
       console.info(`[gpu] assets in after ${(shadersStartMs - loadStartMs).toFixed(0)} ms; compiling`);
       assetProgress.begin("shaders");
       // Programs linked on the main thread (no parallel compile: Firefox): a long shaders step says once, quietly, that
-      // Chrome or Edge load faster (browser-advice.ts)
-      if (!prepared && !touchGraphics && !hasParallelCompile(renderer) && adviceOpen(browserStore(), "shaders")) {
+      // Chrome or Edge load faster (browser-advice.ts). Not on a CPU rasteriser: Chrome on SwiftShader has no parallel
+      // compile either, and its own notice says what is wrong
+      if (!prepared && !touchGraphics && gpuClass !== "software" && !hasParallelCompile(renderer) && adviceOpen(browserStore(), "shaders")) {
         window.setTimeout(() => {
           if (disposed || assetProgress.get().tasks.find((t) => t.id === "shaders")?.status !== "loading") return;
           assetProgress.setHint("slowShaders");

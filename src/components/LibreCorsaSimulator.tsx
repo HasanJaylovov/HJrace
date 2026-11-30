@@ -1922,16 +1922,16 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
   const { toasts: gpuToasts, show: showGpuToast } = useToasts(8000);
   /**
    * The browser is why it runs slowly (browser-advice.ts): said once per device, in the title menu or the pause menu,
-   * never while driving or over the loading screen. Marked as said when it shows
+   * never while driving. Drawing on the CPU is said over the loading screen already: that load alone can take many
+   * minutes. Marked as said when it shows
    */
   const [adviceClosed, setAdviceClosed] = useState<object | null>(null);
   const adviceShown =
     browserAdvice !== null &&
     adviceClosed !== browserAdvice &&
-    assetsReady &&
-    !loadingVisible &&
     !gpuLost &&
-    (phase === "title" || (phase === "driving" && paused))
+    ((browserAdvice.kind === "software" && loadingVisible) ||
+      (assetsReady && !loadingVisible && (phase === "title" || (phase === "driving" && paused))))
       ? browserAdvice
       : null;
   useEffect(() => {
