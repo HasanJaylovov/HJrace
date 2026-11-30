@@ -347,8 +347,8 @@ export default function PressPage() {
 
       <SiteSection id="launcher-art" title="Launcher art" gap="gap-6">
         <p className={READ}>
-          Adding LibreCorsa to Playnite, Steam, Heroic, Lutris or GOG Galaxy? Here are a cover, a wide cover, a background, a
-          logo and an icon in the sizes those launchers ask for. They’re in the press kit too. The pictures are rendered in
+          Adding LibreCorsa to Playnite, Steam, Heroic or Lutris? Here are a cover, a wide cover, a background, a logo and an
+          icon in the sizes those launchers ask for. They’re in the press kit too. The pictures are rendered in
           the game: the LC26 prototype in its LibreCorsa livery at RISE Motordrome.
         </p>
         <div className="grid items-start gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1.7fr)]">

@@ -1,18 +1,19 @@
 /**
- * Makes the art game launchers ask for (Playnite, Steam's non-Steam shortcuts, Heroic, Lutris, GOG Galaxy and
- * anything that reads SteamGridDB's sizes): `npm run launcher-art`.
+ * Makes the art game launchers ask for (Playnite, Steam's non-Steam shortcuts, Heroic, Lutris and anything that reads
+ * SteamGridDB's sizes): `npm run launcher-art`.
  *
  * Renders the LC26 prototype in the LibreCorsa #26 livery on RISE Motordrome in headless Chrome with the game's own
  * renderer (scripts/site/launcher-art/render.ts, one render per format at that format's aspect), then lays the logo
  * over the frames that carry it and writes public/press/launcher/:
  *
- *   librecorsa-cover-600x900.jpg    portrait cover: Playnite, Steam library capsule, SteamGridDB grid, Heroic, GOG Galaxy.
- *                                   The logo and car sit in the middle 600 x 800, which Playnite's default 3:4 grid and
- *                                   Lutris's 264 x 352 cover keep
- *   librecorsa-header-920x430.jpg   wide capsule: Steam's library header, SteamGridDB's horizontal grid, Lutris's banner
- *                                   (the logo stays inside the middle 920 x 345, Lutris's 184 x 69 shape)
- *   librecorsa-hero-3840x1240.jpg   background with no text: Steam's library hero, SteamGridDB hero, Playnite and Heroic
- *                                   backgrounds. The car sits in Steam's centred safe area
+ *   librecorsa-cover-600x900.jpg    portrait cover: Playnite, Steam library capsule, SteamGridDB grid, Heroic, Lutris.
+ *                                   The logo and car sit in the middle 600 x 800, which Playnite's default 3:4 grid
+ *                                   (fill, cropped) keeps
+ *   librecorsa-header-920x430.jpg   wide capsule: Steam's library header, SteamGridDB's horizontal grid. The logo stays
+ *                                   inside the middle 920 x 345 too, the 184 x 69 banner shape
+ *   librecorsa-hero-3840x1240.jpg   background with no text: Steam's library hero, SteamGridDB hero, Playnite's
+ *                                   background. The car sits in the middle 1720 x 760 (Steam's 860 x 380 safe area read
+ *                                   at the half-size hero) and inside the 16:9 middle a full-screen background keeps
  *   librecorsa-logo-1280.png        the emblem and wordmark in a row on transparency, 1280 px wide (Steam's library
  *                                   logo, SteamGridDB logo)
  *   librecorsa-logo.svg             the same logo as a vector
@@ -99,7 +100,7 @@ const SHOTS: LauncherShot[] = [
     width: 7680,
     height: 2480,
     s: 860,
-    // the car inside Steam's centred safe area, calm road at the bottom left where Steam's logo goes by default
+    // the car in the middle 1720 x 760, calm road at the bottom left where Steam's logo goes by default
     cam: [-5.94, 0.9, 7.56],
     look: [0.39, 0.55, 0.61],
     fovDeg: 22,
@@ -357,7 +358,7 @@ async function compose(plates: string): Promise<void> {
     put(file, await jpeg(img, 90));
   }
 
-  // Wide cover, 920 x 430: the logo in the left half, inside the middle 920 x 345 that a 184 x 69 banner keeps
+  // Wide cover, 920 x 430: the logo in the left half, inside the middle 920 x 345 (the 184 x 69 banner shape)
   {
     const { width: w, height: h, file } = fileOf("librecorsa-header");
     const base = await sharp(plate("header")).resize(w, h, { kernel: "lanczos3" }).toBuffer();
