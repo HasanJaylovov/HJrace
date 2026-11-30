@@ -1,13 +1,19 @@
 [
   {
     "date": "2026-12-01",
-    "title": "Road America",
+    "title": "Road America, the Showroom, free look and online race replays",
     "items": [
       "Added Road America in Wisconsin, by LilSki and Johnr777 with TV cameras by Leonardo Ratafiá, used with permission: 6.44 km of long straights and fast sweepers through the woods, up the hill to the Corvette Bridge and on through the Carousel, the Kink and Canada Corner.",
-      "Road America also has its motorcycle course, which leaves the Kink for a slower loop of its own to the left before rejoining the lap (6.49 km)."
+      "Road America also has its motorcycle course, which leaves the Kink for a slower loop of its own to the left before rejoining the lap (6.49 km).",
+      "Added the Showroom: a garage on the title menu where your car stands under the lights with its power, torque, weight and your best lap on the circuit, a free camera to walk around it, and Drive to go straight out. The menus now show over the garage while the circuit loads, and Drive on the home page takes you straight onto the track.",
+      "On a controller, the right stick now looks around from the in-car views (#255). There's also a helmet cam under Settings > Display > Camera: with Head movement on Natural, your head moves with the braking, the corners and the bumps. It starts off, as some people find head movement makes them feel sick.",
+      "After an online race you can now watch its replay from the results card, with every player's car, livery and name (#248).",
+      "Tilt steering has its own card under Controls > Touch, with a live meter, Invert tilt and Recentre: hold the screen the way you drive and tap Recentre, and that becomes straight ahead, saved on the device and kept when you flip the screen (#258). You can also recentre from the pause menu.",
+      "Setup now starts with pairing your wheel for force feedback, and if you drive off with it unpaired, a short note says how to pair it from the pause menu.",
+      "Race control now looks at how fast two cars were closing on each other just before they touched, so a car that drifts into you while you hold your line gets the blame, not you. When an AI driver hits you, you now see its warning in the race control feed."
     ],
-    "commits": 20,
-    "lastSha": "ebb8de96907d4e7a8f4075cea67535f299f177fd"
+    "commits": 25,
+    "lastSha": "3479decd5d5009003af79ade7f7aa926fad14d57"
   },
   {
     "date": "2026-11-30",
