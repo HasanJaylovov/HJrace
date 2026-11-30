@@ -4227,7 +4227,6 @@ export class DriveSession {
       if (!settled) return;
       warmupStarted = true;
       assetProgress.begin("shaders");
-      startSkyForWarmUp();
       // One frame later the car model has been swapped in by its own (earlier) listener
       requestAnimationFrame(() => {
         // No context to compile on: the circuit loads again on a new one (a compile started on a lost context polls
@@ -4237,12 +4236,13 @@ export class DriveSession {
         // its programs on the bound target: compiled with none bound, every shader would be the wrong variant and
         // recompile on the first frame after the player presses start. The program build runs synchronously inside
         // compileAsync, so the target only has to be bound for the call itself.
-        let compiled: Promise<unknown>;
-        try {
-          compiled = compileForComposer();
-        } catch (err) {
-          compiled = Promise.reject(err);
-        }
+        // The physical sky first (startSkyForWarmUp), once the precompiles queued so far are done: its graphics pass
+        // rebuilds targets they may be compiling for (the wing mirrors' at the session's start)
+        const compiled: Promise<unknown> = (prepared ? compileIdle(renderer) : Promise.resolve()).then(() => {
+          if (disposed || gpuLost) return;
+          startSkyForWarmUp();
+          return compileForComposer();
+        });
         compiled
           .then(
             async () => {
