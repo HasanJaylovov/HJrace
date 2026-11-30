@@ -224,7 +224,7 @@ export class VirtualMirror {
    * (drawn onto the canvas, with the renderer's output transform), which linked on the race's first frame otherwise; the
    * scene's programs for a half-float target are the main view's
    */
-  prewarm(hooks?: { prepare?: () => void; restore?: () => void; hold?: boolean }, root?: THREE.Object3D): Promise<void> {
+  prewarm(hooks?: { prepare?: () => void; restore?: () => void; hold?: boolean; skip?: () => boolean }, root?: THREE.Object3D): Promise<void> {
     if (!this.gpu) {
       const r = this.renderer;
       const prevTarget = r.getRenderTarget();
@@ -255,6 +255,7 @@ export class VirtualMirror {
         },
         // (a job that lets the frames draw keeps them drawing: a holding one waiting behind it holds the picture)
         hold: hooks?.hold,
+        skip: hooks?.skip,
       }, "precompile HUD mirror"),
     ]).then(() => undefined);
   }

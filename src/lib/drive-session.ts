@@ -507,6 +507,8 @@ export interface DriveSnapshot {
    * (the scene isn't drawn and the pause holds until they are in)
    */
   preparingLights: boolean;
+  /** WebGL: a car switched to is being compiled with the drive under way (a cover, the pause held) */
+  preparingCar: boolean;
   p2pStatus: P2PConnectionStatus;
   /** The headset session; the render loop itself follows renderer.xr.isPresenting, which this tracks */
   vr: VrState;
@@ -574,6 +576,7 @@ export function idleDriveSnapshot(track: BuiltTrackData): DriveSnapshot {
     weather: null,
     assetsReady: false,
     preparingLights: false,
+    preparingCar: false,
     p2pStatus: {
       mode: "local",
       roomCode: "",
@@ -1040,7 +1043,7 @@ export class DriveSession {
     this.togglePause = () => {
       if (disposed) return;
       // Not back on track before the new lights are compiled (nothing is drawn meanwhile)
-      if (this.snapshot.paused && this.snapshot.preparingLights) return;
+      if (this.snapshot.paused && (this.snapshot.preparingLights || this.snapshot.preparingCar)) return;
       const paused = !this.snapshot.paused;
       // The snapshot's telemetry is only republished when its shape changes: the pause menu shows this moment's (its lap
       // header read a lap behind the timing tower after a lap was completed)
@@ -1051,7 +1054,7 @@ export class DriveSession {
       }
     };
     this.endPause = () => {
-      if (!this.snapshot.preparingLights) this.publish({ paused: false, pauseNotice: null, seatPanel: false });
+      if (!this.snapshot.preparingLights && !this.snapshot.preparingCar) this.publish({ paused: false, pauseNotice: null, seatPanel: false });
     };
     this.openSeatPanel = () => {
       if (disposed || this.snapshot.seatPanel || appPhaseNow !== "driving") return;
@@ -1502,6 +1505,7 @@ export class DriveSession {
       weather: null,
       assetsReady: false,
       preparingLights: false,
+      preparingCar: false,
       p2pStatus: getMultiplayerManager().status,
       vr: "off",
       muted: false,
@@ -2616,7 +2620,8 @@ export class DriveSession {
      */
     const darkSpots: THREE.SpotLight[] = [];
     const fillDarkSpots = (conditions: SessionConditions) => {
-      if (!hostSpots) return;
+      // (not on phones and tablets: a dark spot still costs every lit pixel its light, and they rarely switch cars)
+      if (!hostSpots || touchGraphics) return;
       const want = headlightSpotCountFor(conditions, settings.graphics.quality, headlightMode === "on");
       const missing = Math.max(0, want - carHeadlights.spotCount);
       while (darkSpots.length > missing) {
@@ -2738,14 +2743,28 @@ export class DriveSession {
      * compileAsync; without (Firefox), in frame-sized pieces (compile-slices.ts). The sun's shadow takes its casters
      */
     let glCarCompile: Promise<void> | null = null;
+    /**
+     * Shown once the drive is under way with the car's compile still going (Drive pressed meanwhile): the cover and the
+     * pause, as the lights' compile has them, rather than a held picture with the car moving under it
+     */
+    let glCarCover: () => void = () => {};
     const compileCarModelGl = (root: THREE.Object3D) => {
       const t0 = performance.now();
+      let covered: { pausedHere: boolean } | null = null;
+      glCarCover = () => {
+        if (covered || appPhaseNow !== "driving") return;
+        const pausedHere = !this.snapshot.paused && raceNow().kind !== "mp";
+        if (pausedHere) this.togglePause();
+        this.publish({ preparingCar: true });
+        covered = { pausedHere };
+      };
+      let lastProgressMs = t0;
       const target = postFx.composer.inputBuffer;
       const stop = () => disposed || gpuLost || carRig.root !== root;
       const all = (camera as THREE.Object3D).clone(false) as typeof camera;
       all.layers.enableAll();
       const viewCompile = (): Promise<unknown> => {
-        if (!hasParallelCompile(renderer)) return compileView(renderer, scene, all, { target, stop, only: root });
+        if (!hasParallelCompile(renderer)) return compileView(renderer, scene, all, { target, stop, only: root, progress: () => void (lastProgressMs = performance.now()) });
         const prev = renderer.getRenderTarget();
         renderer.setRenderTarget(target);
         try {
@@ -2760,8 +2779,15 @@ export class DriveSession {
         for (const m of Array.isArray(mat) ? mat : mat ? [mat] : []) for (const v of Object.values(m)) if (v instanceof THREE.Texture) textures.add(v);
       });
       let programs = renderer.info.programs?.length ?? 0;
-      glCarCompile = viewCompile()
-        .then(() => (stop() ? undefined : compileShadowCasters(renderer, scene, all, { target, stop, only: root }, shadowDepthKeep)))
+      // One that stops getting anywhere is given up on (the frames compile what is left)
+      let timer: ReturnType<typeof setInterval> | undefined;
+      const giveUp = new Promise<never>((_, reject) => {
+        timer = setInterval(() => {
+          if (performance.now() - lastProgressMs > RELIGHT_GIVE_UP_MS) reject(new Error(`stuck for ${RELIGHT_GIVE_UP_MS} ms`));
+        }, 1000);
+      });
+      const work = viewCompile()
+        .then(() => (stop() ? undefined : compileShadowCasters(renderer, scene, all, { target, stop, only: root, progress: () => void (lastProgressMs = performance.now()) }, shadowDepthKeep)))
         .then(async () => {
           programs = (renderer.info.programs?.length ?? 0) - programs;
           // Its textures a few at a time, a frame between (each upload is the page's own time)
@@ -2769,19 +2795,30 @@ export class DriveSession {
           for (const tex of textures) {
             if (stop()) return;
             renderer.initTexture(tex);
+            lastProgressMs = performance.now();
             if (++n % 4 === 0) await afterPaint();
           }
-        })
+        });
+      glCarCompile = Promise.race([work, giveUp])
         .catch((err) => console.warn("[gpu] the car's precompile failed (its first frames compile it)", err))
         .finally(() => {
+          clearInterval(timer);
           glCarCompile = null;
+          glCarCover = () => {};
+          if (covered && !disposed) {
+            this.publish({ preparingCar: false });
+            if (covered.pausedHere && this.snapshot.paused && appPhaseNow === "driving") this.togglePause();
+          }
           console.info(`[gpu] car model compiled: ${(performance.now() - t0).toFixed(0)} ms, ${programs} programs, ${textures.size} textures`);
         });
     };
     /** True when this frame must not draw: the watched car gained meshes and its precompile is queued */
     const precompileCarModel = (nowMs: number): boolean => {
-      // WebGL: the picture holds while the car's programs compile (glCarCompile)
-      if (glCarCompile) return true;
+      // WebGL: the picture holds while the car's programs compile (glCarCompile), behind a cover once driving
+      if (glCarCompile) {
+        glCarCover();
+        return true;
+      }
       const w = carModelWatch;
       if (!w) return false;
       if (w.rig !== carRig || disposed || gpuLost || w.compiles >= CAR_MODEL_MAX_COMPILES) {
@@ -2805,6 +2842,8 @@ export class DriveSession {
       w.untilMs = Math.max(Math.min(w.endMs, nowMs + CAR_MODEL_WATCH_MS), nowMs + 1000);
       scene.updateMatrixWorld();
       reflectionProbe.applyNow(scene.environmentIntensity);
+      // Its lamps' lens copies made now (made by the first switch of its headlights otherwise, and compiled there)
+      prepareHeadlightMaterialsUnder(carRig.root);
       patchCarsForProbes("car model");
       if (nightPatchesAtLoad || venueNight?.mode === "lamps" || floodLights) prepareCarForLamps(carRig.root);
       if (!prepared) {
@@ -4666,13 +4705,14 @@ export class DriveSession {
      * on has changed since (the probe's map on the cars, the physical sky's environment): only what changed builds,
      * the rest comes from the cache, asynchronously either way. The warm-up's frames drew those on the draw path
      */
-    function precompileSceneViews(why: string, root?: THREE.Object3D, around?: { prepare(): void; restore(): void; hold: boolean }): Promise<unknown> {
+    function precompileSceneViews(why: string, root?: THREE.Object3D, around?: { prepare(): void; restore(): void; hold: boolean; skip(): boolean }): Promise<unknown> {
       if (!prepared) return Promise.resolve();
       scene.updateMatrixWorld();
       // The cars with the probe's map they will be drawn with (a car or the opponents' model new since its last turn)
       reflectionProbe.applyNow(scene.environmentIntensity);
       const target = postFx.composer.inputBuffer as THREE.RenderTarget | null;
       const hold = around?.hold ?? true;
+      const skip = around?.skip;
       let restoreParts = () => {};
       const parts = {
         prepare: () => {
@@ -4684,6 +4724,7 @@ export class DriveSession {
           around?.restore();
         },
         hold,
+        skip,
       };
       // The mirrors' view with the hidden parts shown as well (its own restore: each precompile runs on its own turn)
       let restoreMirrorParts = () => {};
@@ -4697,6 +4738,7 @@ export class DriveSession {
           around?.restore();
         },
         hold,
+        skip,
       };
       // `root`: that part of the scene only (a car switch's new opponents), lit by the scene
       const what = root ?? scene;
@@ -4718,7 +4760,7 @@ export class DriveSession {
             restorePassParts();
             around?.restore();
           };
-          jobs.push(precompile(renderer, what, p.camera ?? camera, p.target, { prepare, restore, hold }, `${p.label.replace("car model", "scene")} (${why})`, lightsFrom));
+          jobs.push(precompile(renderer, what, p.camera ?? camera, p.target, { prepare, restore, hold, skip }, `${p.label.replace("car model", "scene")} (${why})`, lightsFrom));
         }
       }
       return Promise.all(jobs.map((j) => j.catch((err) => console.warn(`[gpu] a precompile failed (${why})`, err))));
@@ -4728,6 +4770,8 @@ export class DriveSession {
      * too once opponents are out on track (a race started meanwhile draws them: each part not built yet would be made
      * on the draw path)
      */
+    /** The drive under way (not paused, not in the menus) */
+    const drivingNow = () => appPhaseNow === "driving" && !this.snapshot.paused;
     const compileHoldsPicture = (): boolean => {
       if (compileBusy(renderer)) return true;
       const running = compileRunning(renderer);
@@ -4767,6 +4811,8 @@ export class DriveSession {
       };
       const around = {
         hold: false,
+        // (waiting while the player drove, a session left meanwhile: nothing of it to build)
+        skip: () => disposed,
         prepare: () => {
           for (const root of rigs) if (parked(root)) root.visible = true;
           warmPools();
@@ -4841,7 +4887,9 @@ export class DriveSession {
       // and the reflection probe's view too (the warm-up's probe turn compiled it in one go otherwise)
       if (!hasParallelCompile(renderer)) {
         // (a car switch's compile comes after the loading: it goes on to its end)
-        const stop = scope ? () => disposed || gpuLost : () => disposed || gpuLost || warmupSettled;
+        // (a car switch's compile comes after the loading: it goes on in the menus, and stops once the drive is under
+        // way: linked there, each piece is a hitch; what is left is linked where it first draws)
+        const stop = scope ? () => disposed || gpuLost || drivingNow() : () => disposed || gpuLost || warmupSettled;
         // Each material is a step of the shaders' row (the loading screen moves with the compile, a program at a time)
         return compileView(renderer, scene, camera, { target: postFx.composer.inputBuffer, stop, progress: shaderSpan(0, 0.55) })
           .then(() => compileProbeView(stop, shaderSpan(0.55, 0.7)))
@@ -7719,6 +7767,9 @@ export class DriveSession {
     this.teardown = () => {
       endClipNow?.(false);
       disposed = true;
+      // Its opponents' jobs waiting while the player drove go now (each skips: the session is gone); the renderer is
+      // kept for the next session, whose loading waits for the queue
+      if (prepared) setCompilePaused(renderer, false);
       setGamepadEvents(false);
       // Shared by every road material: the next session starts with the detail as always
       surfaceMotion.value.set(0, 0);

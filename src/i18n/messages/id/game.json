@@ -908,7 +908,8 @@
     "carBlockedByLobby": "Mobil dikunci ke {rule} selama berada di lobi ini",
     "webgpuFallback": "Ultra tidak bisa menjalankan WebGPU di sini, jadi Tinggi dipakai untuk sementara",
     "webgpuFirefox": "WebGPU untuk Ultra belum berjalan di Firefox, jadi Tinggi dipakai",
-    "preparingLights": "Menyiapkan pencahayaan untuk kondisi baru…"
+    "preparingLights": "Menyiapkan pencahayaan untuk kondisi baru…",
+    "preparingCar": "Menyiapkan mobil…"
   },
   "telemetryHud": {
     "menu": "Menu",

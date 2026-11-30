@@ -908,7 +908,8 @@
     "carBlockedByLobby": "Voiture verrouillée sur {rule} dans ce salon",
     "webgpuFallback": "Ultra n'a pas pu démarrer WebGPU ici : Élevée est utilisé pour l'instant",
     "webgpuFirefox": "Le WebGPU d'Ultra ne fonctionne pas encore sur Firefox : Élevée est utilisé",
-    "preparingLights": "Préparation de l'éclairage pour les nouvelles conditions…"
+    "preparingLights": "Préparation de l'éclairage pour les nouvelles conditions…",
+    "preparingCar": "Préparation de la voiture…"
   },
   "telemetryHud": {
     "menu": "Menu",
