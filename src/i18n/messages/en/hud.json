@@ -908,7 +908,20 @@
       "regionTrial": "Time trial target",
       "yourBest": "Your best",
       "weekFastest": "This week's fastest",
-      "boardFastest": "Board fastest"
+      "boardFastest": "Board fastest",
+      "uploadSending": "Submitting…",
+      "uploadPlace": "Uploaded · P{place}",
+      "uploaded": "Uploaded",
+      "notEligible": "Not eligible: {reason}",
+      "notFaster": "Not faster than your best on the board",
+      "autoOff": "Automatic posting is off",
+      "uploadFailed": "Upload failed: {reason}",
+      "uploadFailedPlain": "Upload failed",
+      "retry": "Retry",
+      "post": "Post",
+      "flyingLap": "Flying lap",
+      "flyingLapTitle": "Restart from a flying start",
+      "flyingLapTitleKey": "Restart from a flying start ({key})"
     }
   },
   "raceIncidentFeed": {

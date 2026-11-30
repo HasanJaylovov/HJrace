@@ -303,6 +303,17 @@ interface F1TelemetryHudProps extends MultiplayerPanelProps {
   inviteRoom?: string | null;
   /** polish:A — the time trial's target while the weekly challenge is driven (best, fastest, place) */
   challengeTarget?: import("@/lib/net/challenge-target").ChallengeTarget | null;
+  /**
+   * A time trial on track: what became of its last lap's upload, Retry / Post for it, and the flying restart with its
+   * bound key, in the time trial panel; null outside one
+   */
+  trialPanel?: {
+    upload: import("@/lib/net/challenge-upload").TrialUploadState | null;
+    onPostAgain?: () => void;
+    onFlyingLap: () => void;
+    flyingLapKey: string | null;
+    permanent: boolean;
+  } | null;
   /** The automatic quality's quiet note (drive-session.ts), a new id each time */
   qualityNotice?: { id: number; kind: "lowered" | "floor" } | null;
   /** `?perf=1`: the session's performance report, for the pause menu to copy or save */
@@ -588,7 +599,18 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
       </div>
     ) : null;
   // polish:A — the time trial's target sits where a race's split gaps would, the lap board under it
-  const targetNode = props.challengeTarget && !race && !phone ? <ChallengeTargetPanel target={props.challengeTarget} /> : null;
+  const trial = props.trialPanel ?? null;
+  const targetNode =
+    (props.challengeTarget || trial) && !race && !phone ? (
+      <ChallengeTargetPanel
+        target={props.challengeTarget ?? null}
+        upload={trial?.upload}
+        onPostAgain={trial?.onPostAgain}
+        onFlyingLap={trial?.onFlyingLap}
+        flyingLapKey={trial?.flyingLapKey}
+        permanent={trial?.permanent}
+      />
+    ) : null;
   // Outside a race the damage sits above the target and the board, which keep their place
   const leftNode =
     splitsNode || damageNode || targetNode || boardNode ? (

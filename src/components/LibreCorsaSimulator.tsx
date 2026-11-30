@@ -80,6 +80,8 @@ import { countUsageLap, useUsageCounter } from "@/lib/net/use-usage-counter"; //
 import { timeTrialRulesFor } from "@/lib/sim/time-trial";
 import { holdTimeTrialSettings, timeTrialLockOf } from "@/lib/sim/time-trial-lock";
 import { challengeTarget, type ChallengeTarget } from "@/lib/net/challenge-target";
+import { targetAfterUpload, trialLapMiss, trialUploadOf, type TrialUploadState } from "@/lib/net/challenge-upload";
+import { flyingLapKeyLabel } from "@/lib/input/flying-lap-key";
 import { isTouchDevice, resetTouchInput } from "@/lib/input/touch-input";
 import { parseTiltZero } from "@/lib/input/tilt-steer";
 import { isFatalHidStatus } from "@/lib/input/webhid-ffb";
@@ -506,6 +508,44 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
   };
   /** Bumped by every new or closed lap card and every upload: only the upload of the card still shown may land on it */
   const submitReqRef = useRef(0);
+  /** The time trial being driven (set where it is worked out, below), for the lap-end upload */
+  const activeTrialRef = useRef<TimeTrialEvent | null>(null);
+  /**
+   * What became of the last time trial lap's upload (challenge-upload.ts), for the HUD's time trial panel: the lap,
+   * the trial it was for and the state. From the upload's own answer: no read of the board after it
+   */
+  const [trialUpload, setTrialUpload] = useState<{ eventId: string; rec: LapRecording; upload: TrialUploadState } | null>(null);
+  const trialUploadRef = useRef(trialUpload);
+  trialUploadRef.current = trialUpload;
+  /** polish:A — the time trial's target on the HUD: the active trial's board, read when the trial starts, then kept from the uploads' answers */
+  const [challengeTargetNow, setChallengeTargetNow] = useState<ChallengeTarget | null>(null);
+  /** Shows a trial lap's upload state, unless a later lap's has taken its place */
+  const showTrialUpload = useCallback((eventId: string, rec: LapRecording, upload: TrialUploadState) => {
+    setTrialUpload((prev) => (prev && prev.rec.recordedAt > rec.recordedAt ? prev : { eventId, rec, upload }));
+  }, []);
+  /** The board's answer to a trial lap: the panel's line, and the target's best and place from it */
+  const noteTrialAnswer = useCallback(
+    (trial: TimeTrialEvent, rec: LapRecording, res: SubmitResult) => {
+      const upload = trialUploadOf(res, trial.id);
+      showTrialUpload(trial.id, rec, upload);
+      if (upload.state === "uploaded" && upload.place !== null) {
+        const place = upload.place;
+        setChallengeTargetNow((prev) => targetAfterUpload(prev, rec.lapTimeMs, place, isPermanentChallenge(trial)));
+      }
+    },
+    [showTrialUpload]
+  );
+  /**
+   * An answer from a hand upload (the lap card) or the queue: news for the time trial panel when it is about the lap
+   * the panel shows. `trial`: null to take the panel's
+   */
+  const noteTrialAnswerRef = useRef<(trial: TimeTrialEvent | null, rec: LapRecording, res: SubmitResult) => void>(() => {});
+  noteTrialAnswerRef.current = (trial, rec, res) => {
+    const shown = trialUploadRef.current;
+    if (!shown || shown.rec.recordedAt !== rec.recordedAt) return;
+    const event = trial ?? timeTrialEventById(shown.eventId);
+    if (event && res.event === event.id) noteTrialAnswer(event, rec, res);
+  };
   /** The card's lap while it waits for the board (and the card's request then): sent later, its answer lands there */
   const waitingCardRef = useRef<{ req: number; recordedAt: number } | null>(null);
   const [driverKeyNotice, setDriverKeyNotice] = useState<string | null>(null);
@@ -1386,6 +1426,8 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
         setSubmitRank(null);
         setSubmitError(null);
       }
+      // A new lap of the time trial: the last one's upload line has said its piece (a faster lap brings its own)
+      if (activeTrialRef.current) setTrialUpload(null);
       // Every lap the player drove counts towards the circuit's laps driven, a cut one too
       if (!summary.autopilot) countUsageLap();
       if (!summary.valid || summary.autopilot) return;
@@ -1418,6 +1460,13 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
           // A lap with mod content is the player's own: nothing goes up, and the card doesn't offer it
           if (!lapGoesOnBoards(recording)) return;
           const preferredEvent = session?.getSnapshot().timeTrial?.eventId;
+          // A lap of the time trial being driven: the time trial panel says what became of it. One that missed the
+          // trial's rules says which (the board's own check), and still goes up on the open board as any lap does
+          const trial = activeTrialRef.current;
+          const forTrial = trial !== null && recording.trackId === trial.trackId && recording.vehicle === trial.vehicle ? trial : null;
+          const trialMiss = forTrial ? trialLapMiss(recording, forTrial, Date.now()) : null;
+          const tell = forTrial && !trialMiss ? (upload: TrialUploadState) => showTrialUpload(forTrial.id, recording, upload) : null;
+          if (forTrial && trialMiss) showTrialUpload(forTrial.id, recording, { state: "notEligible", reason: trialMiss });
           const week = challengeOf(recording, Date.now(), preferredEvent);
           const weekBest = week ? loadChallengeBest(week) : null;
           const board = boardKeyOf(recording);
@@ -1426,7 +1475,9 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
           if (!beatsBoard && !(week && (weekBest === null || recording.lapTimeMs < weekBest))) return;
           const profile = settingsRef.current.profile;
           // Only a board that said it is off keeps a lap here; one that hasn't answered yet is tried
-          if (boardStateRef.current === "off" || !profile.autoUpload) return;
+          if (boardStateRef.current === "off") return;
+          // Automatic posting off is the player's choice, not a rule the lap missed: the panel offers Post
+          if (!profile.autoUpload) return tell?.({ state: "autoOff" });
           const shown = () => submitReq === submitReqRef.current;
           // A name the board won't take is not sent again lap after lap: the card says why and offers another
           const refused = nameProblem(profile.name) ?? (refusedNameRef.current?.name === profile.name ? refusedNameRef.current.error : null);
@@ -1435,12 +1486,15 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
               setSubmitState("error");
               setSubmitError(refused);
             }
+            tell?.({ state: "failed", reason: refused, waiting: false });
             return;
           }
           if (shown()) setSubmitState("sending");
+          tell?.({ state: "sending" });
           const upload = postLapAs(recording, profile, "auto", { event: preferredEvent });
           trackUpload(upload);
           return upload.then((res) => {
+            if (forTrial && !trialMiss) noteTrialAnswer(forTrial, recording, res);
             if (res.ok) setBoardVersion((v) => v + 1);
             if (res.ok && res.rank !== undefined) signalBoardLap({ kind: "result", rank: res.rank, total: res.total ?? null });
             if (res.taken) refusedNameRef.current = { name: profile.name, error: res.error ?? "This name is taken" };
@@ -1454,7 +1508,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
         })
         .catch(() => {});
     },
-    [session, refreshLeaderboard, postLapAs]
+    [session, refreshLeaderboard, postLapAs, showTrialUpload, noteTrialAnswer]
   );
   useEffect(() => session?.onLapCompleted(onLapCompleted), [session, onLapCompleted]);
 
@@ -1477,6 +1531,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     const upload = postLapAs(rec, as, "hand", { event: session?.getSnapshot().timeTrial?.eventId });
     trackUpload(upload);
     const res = await upload;
+    noteTrialAnswerRef.current(null, rec, res);
     if (res.ok) setBoardVersion((v) => v + 1);
     if (res.ok && res.rank !== undefined) signalBoardLap({ kind: "result", rank: res.rank, total: res.total ?? null });
     if (res.taken) refusedNameRef.current = { name: as.name, error: res.error ?? "This name is taken" };
@@ -1520,6 +1575,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       autoUpload: () => settingsRef.current.profile.autoUpload,
       loadBest: (trackId, vehicle, board) => loadBestLap(trackId, vehicle, board),
       onPosted: (rec, res) => {
+        noteTrialAnswerRef.current(null, rec, res);
         if (res.ok) setBoardVersion((v) => v + 1);
         if (res.taken) {
           const taken = settingsRef.current.profile;
@@ -2210,8 +2266,9 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     return null;
   }, [timeTrial, trackId, challenge]);
 
-  // polish:A — the time trial's target on the HUD: the active trial's board, read again after each upload. Not without a board
-  const [challengeTargetNow, setChallengeTargetNow] = useState<ChallengeTarget | null>(null);
+  activeTrialRef.current = activeTrial;
+  // polish:A — the time trial's target on the HUD: the active trial's board, read when the trial (or the name) starts;
+  // after that each upload's own answer moves it (noteTrialAnswer), so a lap costs the board no read. Not without a board
   const targetShown = activeTrial !== null && boardOn;
   useEffect(() => {
     if (!activeTrial || !boardOn) return setChallengeTargetNow(null);
@@ -2222,7 +2279,29 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     return () => {
       live = false;
     };
-  }, [activeTrial, boardOn, loadTrialBoard, boardVersion, settings.profile.name]);
+  }, [activeTrial, boardOn, loadTrialBoard, settings.profile.name]);
+  // Another trial, or none: the last one's upload line goes with it
+  const activeTrialId = activeTrial?.id ?? null;
+  useEffect(() => {
+    setTrialUpload((prev) => (prev && prev.eventId === activeTrialId ? prev : null));
+  }, [activeTrialId]);
+  /** Retry on the time trial panel (or Post with automatic posting off): the lap it shows, sent by hand */
+  const postTrialLapAgain = useCallback(async () => {
+    const shown = trialUploadRef.current;
+    const trial = shown ? timeTrialEventById(shown.eventId) : null;
+    if (!shown || !trial) return;
+    const as = settingsRef.current.profile;
+    const refused = nameProblem(as.name) ?? (refusedNameRef.current?.name === as.name ? refusedNameRef.current.error : null);
+    if (refused) return showTrialUpload(trial.id, shown.rec, { state: "failed", reason: refused, waiting: false });
+    showTrialUpload(trial.id, shown.rec, { state: "sending" });
+    const upload = postLapAs(shown.rec, as, "hand", { event: trial.id });
+    trackUpload(upload);
+    const res = await upload;
+    noteTrialAnswer(trial, shown.rec, res);
+    if (res.ok) setBoardVersion((v) => v + 1);
+    if (res.ok && res.rank !== undefined) signalBoardLap({ kind: "result", rank: res.rank, total: res.total ?? null });
+    if (res.taken) refusedNameRef.current = { name: as.name, error: res.error ?? "This name is taken" };
+  }, [postLapAs, showTrialUpload, noteTrialAnswer]);
   /**
    * Out on track to a time trial's rules: its car, assists and realism, a dry track. `race`: against the AI in the car
    * and over the distance of the week's races (weekly challenge only; else time trial practice).
@@ -2734,6 +2813,16 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     // An AI race's qualifying (a career round's or the player's own race's): the pause menu ends it as the clock would
     onEndQualifying: qualifying && session ? session.finishQualifyingNow : undefined,
     challengeTarget: targetShown ? challengeTargetNow : null,
+    // The time trial panel's upload line and flying restart, while one is driven
+    trialPanel: activeTrial
+      ? {
+          upload: trialUpload?.eventId === activeTrial.id ? trialUpload.upload : null,
+          onPostAgain: () => void postTrialLapAgain(),
+          onFlyingLap: () => handleResetCar(true),
+          flyingLapKey: flyingLapKeyLabel(settings),
+          permanent: isPermanentChallenge(activeTrial),
+        }
+      : null,
     // A round is raced from the lights; a test day is practice, round the circuit as the player likes
     onSelectTurn: career.racing ? noTurnJump : handleSelectTurn,
     careerRound: career.racing ? { restartNote: career.canRestart ? tx("restartMulligan", { count: career.mulligansLeft }) : null } : undefined,
