@@ -426,6 +426,8 @@ const BACKGROUND_LOSS_GRACE_MS = 5000;
 const RELIGHT_GIVE_UP_MS = 45_000;
 /** How long the warm-up waits for the physical sky's precompute after its own work is done (ms) */
 const SKY_WARMUP_WAIT_MS = 1000;
+/** The beams' sheen on the wet road by day against at night (wet-road-lamps.ts pickWetRoadBeams) */
+const WET_BEAM_DAY_SHARE = 0.15;
 /** WebGPU: how long after a car switch (or its model's last new part) the car is watched for parts to precompile (ms) */
 const CAR_MODEL_WATCH_MS = 6000;
 /** On a gentle start the warm-up frame is drawn in parts first, each with this many materials' first draws at most */
@@ -6919,7 +6921,9 @@ export class DriveSession {
           if (carHeadlights.beam(wetPlayerBeam)) wetBeams.push(wetPlayerBeam);
           for (let i = 0; i < beamCount; i++) wetBeams.push(beamScratch[i]);
         }
-        pickWetRoadBeams(wetBeams, wetBeams.length, rainCamPos, wetBeamMax, wetRoadNow, wetBeamDebug.gain);
+        // By day the sky's own sheen on the water drowns a beam's: a trace of it, full at night
+        const wetBeamDay = WET_BEAM_DAY_SHARE + (1 - WET_BEAM_DAY_SHARE) * nightShareOf(skyConditions.elevationDeg);
+        pickWetRoadBeams(wetBeams, wetBeams.length, rainCamPos, wetBeamMax, wetRoadNow, wetBeamDebug.gain * wetBeamDay);
         visualFx.setLightLevel(skyLight);
         const hasEye = rainCockpitEye !== null;
         if (
