@@ -20,6 +20,7 @@ import { DISTANCE_LABEL, distanceIn, SPEED_LABEL, speedIn } from "@/lib/settings
 import { AUTHOR_LINKS, DOCS_CONTROLS_URL, DOCS_FAQ_URL, DOCS_URL, REPO_URL, SITE_DESCRIPTION } from "@/lib/site";
 import { CODE_CONTRIBUTORS } from "@/lib/contributors";
 import { useStoreBuild } from "@/lib/use-store-build";
+import { APPLE_APP } from "@/lib/store-mode";
 import { FeaturedBadges } from "./FeaturedBadges";
 import { SupportButton } from "@/components/SupportButton";
 import { day, GAME_FACTS, type HomeCar, type HomeData, type HomeLayout, type HomeQualityTexts, type HomeVenue } from "./home-data";
@@ -53,7 +54,7 @@ import { TEXT_LINK } from "./SitePage";
 
 type Tab = "home" | "circuits" | "cars" | "laps" | "whats-new" | "download" | "about";
 /** The sections, each with its label's key (home.hub.tabs in the messages) */
-const TABS = [
+const ALL_TABS = [
   { id: "home", key: "home" },
   { id: "circuits", key: "circuits" },
   { id: "cars", key: "cars" },
@@ -62,6 +63,9 @@ const TABS = [
   { id: "download", key: "download" },
   { id: "about", key: "about" },
 ] as const satisfies readonly { id: Tab; key: string }[];
+
+/** The App Store app is the download: it offers no other platform's (guideline 2.3.10) */
+const TABS = APPLE_APP ? ALL_TABS.filter((t) => t.id !== "download") : ALL_TABS;
 
 /** The cyan dot after "What's new" while it holds notes the visitor has not opened (colour is not alone: it is named) */
 const UNREAD_DOT = (name: string) => (
@@ -1017,8 +1021,12 @@ export const HomeHub: React.FC<{ data: HomeData }> = ({ data: built }) => {
                     {[
                       [tx("tabs.circuits"), withBasePath("/circuits")],
                       [tx("tabs.cars"), withBasePath("/cars")],
-                      [tx("about.links.download"), withBasePath("/download")],
-                      [tx("about.links.press"), withBasePath("/press")],
+                      ...(APPLE_APP
+                        ? []
+                        : [
+                            [tx("about.links.download"), withBasePath("/download")],
+                            [tx("about.links.press"), withBasePath("/press")],
+                          ]),
                       [tx("about.links.stats"), withBasePath("/stats")],
                       [tx("about.links.docs"), DOCS_URL],
                       [tx("about.links.controls"), DOCS_CONTROLS_URL],

@@ -14,6 +14,7 @@
  */
 
 import { ACCOUNT_PROVIDERS, type AccountProvider } from "@/lib/account/api-types";
+import { APPLE_APP } from "@/lib/store-mode";
 import { DEFAULT_RACE_SLOT_S } from "./race-schedule";
 
 export interface OnlineConfig {
@@ -82,6 +83,19 @@ export function parseApiBase(raw: string | undefined): string | null {
 
 export const onlineApiBase = parseApiBase(process.env.NEXT_PUBLIC_ONLINE_API);
 
+/**
+ * Where the sockets open when it isn't the API's base: the App Store app serves "/api" itself from librecorsa://app
+ * (apple/LibreCorsa/GameServer.swift), which can't carry a WebSocket, so its build names the site's
+ * ("wss://librecorsa.org/api")
+ */
+const onlineSocketBase = parseSocketBase(process.env.NEXT_PUBLIC_ONLINE_SOCKET_BASE);
+
+/** "wss://host/api" (or http(s), taken as ws(s)) without a trailing slash; null otherwise */
+export function parseSocketBase(raw: string | undefined): string | null {
+  const url = raw?.trim().replace(/\/+$/, "") ?? "";
+  return /^(wss?|https?):\/\/[^/]/.test(url) ? url.replace(/^http/, "ws") : null;
+}
+
 /** The API's address for a path ("/config"); null without an online side */
 export function onlineUrl(path: string): string | null {
   return onlineApiBase ? `${onlineApiBase}${path}` : null;
@@ -90,6 +104,7 @@ export function onlineUrl(path: string): string | null {
 /** The WebSocket address for a path ("/rooms/ABC123?role=guest"); null without an online side */
 export function onlineSocketUrl(path: string, pageOrigin?: string): string | null {
   if (!onlineApiBase) return null;
+  if (onlineSocketBase) return `${onlineSocketBase}${path}`;
   // A path ("/api") is on the page's own site; a full URL stands as it is
   const base = onlineApiBase.startsWith("/")
     ? `${pageOrigin ?? (typeof window !== "undefined" ? window.location.origin : "")}${onlineApiBase}`
@@ -110,8 +125,9 @@ export function parseOnlineConfig(raw: unknown): OnlineConfig {
     raceSlotS: typeof slot === "number" && Number.isInteger(slot) && slot >= 30 && slot <= 86_400 ? slot : DEFAULT_RACE_SLOT_S,
     usage: r.usage === true,
     live: r.live === true,
-    accounts: r.accounts === true,
-    accountProviders: r.accounts === true ? parseAccountProviders(r.accountProviders) : [],
+    // The App Store app has no accounts: Apple asks for Sign in with Apple beside Discord and Google (guideline 4.8)
+    accounts: r.accounts === true && !APPLE_APP,
+    accountProviders: r.accounts === true && !APPLE_APP ? parseAccountProviders(r.accountProviders) : [],
   };
 }
 

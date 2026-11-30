@@ -1,4 +1,5 @@
 import { isTouchDevice } from "@/lib/input/touch-input";
+import { APPLE_APP } from "@/lib/store-mode";
 
 /**
  * Installing the game on a phone or tablet. In a browser tab the address bar and tab strip take a good part of a
@@ -99,6 +100,8 @@ export function installedFrom(facts: DisplayFacts): boolean {
 }
 
 export function isInstalledApp(): boolean {
+  // The App Store app is the installed game
+  if (APPLE_APP) return true;
   if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false;
   return installedFrom({
     standalone: (navigator as Navigator & { standalone?: boolean }).standalone,
