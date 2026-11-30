@@ -1,7 +1,14 @@
 import * as THREE from "three";
-import type { F1AtlasCarId, LiveryConfig, LiveryFinish, LiveryPatternId, LiveryVisualSpec } from "@/types/f1";
+import type { F1AtlasCarId, F1AtlasLayout, LiveryConfig, LiveryFinish, LiveryPatternId, LiveryVisualSpec } from "@/types/f1";
 import { withBasePath } from "@/lib/base-path";
-import { F1_LIVERY_SHADERS, F1_PROJECTION } from "@/lib/render/livery-projection";
+import { F1_UNFOLD_ENVELOPE_FILES } from "@/lib/render/livery-envelope-files";
+import {
+  decodeF1UnfoldEnvelope,
+  F1_LIVERY_SHADERS,
+  F1_PROJECTION,
+  F1_UNFOLD_LIVERY_SHADERS,
+  type F1LiveryShaderChunks,
+} from "@/lib/render/livery-projection";
 
 /**
  * Broadcast-grade procedural 2048px F1 livery generator + object-space tri-orthographic projection shader.
@@ -3346,13 +3353,64 @@ const BLANK_ATLAS = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 
 BLANK_ATLAS.colorSpace = THREE.SRGBColorSpace;
 BLANK_ATLAS.needsUpdate = true;
 
-const {
-  vertexPatch: LIV_VERTEX_PATCH,
-  vertexBody: LIV_VERTEX_BODY,
-  fragmentPatch: LIV_FRAGMENT_PATCH,
-  fragmentMap: LIV_FRAGMENT_MAP,
-  fragmentRoughness: LIV_FRAGMENT_ROUGHNESS,
-} = F1_LIVERY_SHADERS;
+/** Each layout's shader chunks and program cache key (the six-view key is the one it always had) */
+const LIVERY_PROGRAMS: Readonly<Record<F1AtlasLayout, { chunks: F1LiveryShaderChunks; key: string }>> = {
+  views: { chunks: F1_LIVERY_SHADERS, key: "f1-procedural-livery-v1" },
+  unfolded: { chunks: F1_UNFOLD_LIVERY_SHADERS, key: "f1-livery-unfold-v1" },
+};
+
+/** A car's envelope for the unfolded layout, as the shader samples it */
+export interface F1UnfoldEnvelopeTexture {
+  texture: THREE.DataTexture;
+  /** zMin, zMax, xMax of the grid */
+  grid: THREE.Vector3;
+  /** Columns (x) and rows (z) */
+  size: THREE.Vector2;
+}
+
+const BLANK_ENVELOPE = new THREE.DataTexture(new Uint16Array(4), 1, 1, THREE.RGBAFormat, THREE.HalfFloatType);
+BLANK_ENVELOPE.needsUpdate = true;
+
+const envelopeCache = new Map<F1AtlasCarId, Promise<F1UnfoldEnvelopeTexture | null>>();
+const loadedEnvelopes = new Map<F1AtlasCarId, F1UnfoldEnvelopeTexture>();
+
+/** Loads (once) a car's envelope (`F1_UNFOLD_ENVELOPE_FILES`); null when it can't be fetched or read */
+export function loadF1UnfoldEnvelope(carId: F1AtlasCarId): Promise<F1UnfoldEnvelopeTexture | null> {
+  const cached = envelopeCache.get(carId);
+  if (cached) return cached;
+  if (typeof fetch === "undefined") return Promise.resolve(null);
+  const promise = fetch(withBasePath(`/${F1_UNFOLD_ENVELOPE_FILES[carId]}`))
+    .then((res) => {
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.arrayBuffer();
+    })
+    .then((buf) => {
+      const env = decodeF1UnfoldEnvelope(buf);
+      const texture = new THREE.DataTexture(env.texels, env.nx, env.nz, THREE.RGBAFormat, THREE.HalfFloatType);
+      texture.name = `f1_livery_envelope_${carId}`;
+      texture.minFilter = THREE.LinearFilter;
+      texture.magFilter = THREE.LinearFilter;
+      texture.wrapS = THREE.ClampToEdgeWrapping;
+      texture.wrapT = THREE.ClampToEdgeWrapping;
+      texture.generateMipmaps = false;
+      texture.flipY = false;
+      texture.needsUpdate = true;
+      const loaded: F1UnfoldEnvelopeTexture = {
+        texture,
+        grid: new THREE.Vector3(env.zMin, env.zMax, env.xMax),
+        size: new THREE.Vector2(env.nx, env.nz),
+      };
+      loadedEnvelopes.set(carId, loaded);
+      return loaded;
+    })
+    .catch((err: unknown) => {
+      console.warn(`F1 livery envelope for ${carId} failed to load (${err instanceof Error ? err.message : String(err)}); unfolded liveries keep base colours`);
+      envelopeCache.delete(carId);
+      return null;
+    });
+  envelopeCache.set(carId, promise);
+  return promise;
+}
 
 export interface F1LiverySurface {
   material: THREE.MeshPhysicalMaterial;
@@ -3396,7 +3454,13 @@ export function installF1LiveryPaint(
     uLiveryAtlas: { value: BLANK_ATLAS as THREE.Texture },
     uLiveryEnabled: { value: 0.0 },
     uLiveryCarbonStrength: { value: 0.0 },
+    // Unfolded layout only (the six-view program has no such uniforms)
+    uLiveryEnvelope: { value: BLANK_ENVELOPE as THREE.Texture },
+    uLiveryEnvelopeGrid: { value: new THREE.Vector3(-2.75, 2.85, 1) },
+    uLiveryEnvelopeSize: { value: new THREE.Vector2(1, 1) },
   };
+  // Which program the paint materials compile: switching recompiles them (three keeps both programs once built)
+  let layout: F1AtlasLayout = "views";
   const identity = new THREE.Matrix4();
   const baseFinishes = surfaces.map(({ material: m }) => ({
     roughness: m.roughness,
@@ -3413,16 +3477,17 @@ export function installF1LiveryPaint(
     m.onBeforeCompile = (shader, renderer) => {
       prev?.call(m, shader, renderer);
       Object.assign(shader.uniforms, sharedUniforms, { uLiveryFrame: frameUniform });
+      const chunks = LIVERY_PROGRAMS[layout].chunks;
       shader.vertexShader = shader.vertexShader
-        .replace("#include <common>", LIV_VERTEX_PATCH)
-        .replace("#include <begin_vertex>", LIV_VERTEX_BODY);
+        .replace("#include <common>", chunks.vertexPatch)
+        .replace("#include <begin_vertex>", chunks.vertexBody);
       shader.fragmentShader = shader.fragmentShader
-        .replace("#include <common>", LIV_FRAGMENT_PATCH)
-        .replace("#include <map_fragment>", LIV_FRAGMENT_MAP)
-        .replace("#include <roughnessmap_fragment>", LIV_FRAGMENT_ROUGHNESS);
+        .replace("#include <common>", chunks.fragmentPatch)
+        .replace("#include <map_fragment>", chunks.fragmentMap)
+        .replace("#include <roughnessmap_fragment>", chunks.fragmentRoughness);
     };
     const prevKey = m.customProgramCacheKey.bind(m);
-    m.customProgramCacheKey = () => `${prevKey()}|f1-procedural-livery-v1`;
+    m.customProgramCacheKey = () => `${prevKey()}|${LIVERY_PROGRAMS[layout].key}`;
     m.needsUpdate = true;
   }
 
@@ -3444,8 +3509,25 @@ export function installF1LiveryPaint(
     restoreBaseFinish();
   };
 
-  const applyAtlasTexture = (atlas: THREE.Texture, livery: LiveryConfig, isImageAtlas: boolean) => {
+  const setLayout = (next: F1AtlasLayout, envelope: F1UnfoldEnvelopeTexture | null) => {
+    if (envelope) {
+      sharedUniforms.uLiveryEnvelope.value = envelope.texture;
+      sharedUniforms.uLiveryEnvelopeGrid.value.copy(envelope.grid);
+      sharedUniforms.uLiveryEnvelopeSize.value.copy(envelope.size);
+    }
+    if (next === layout) return;
+    layout = next;
+    for (const { material: m } of surfaces) m.needsUpdate = true;
+  };
+
+  const applyAtlasTexture = (
+    atlas: THREE.Texture,
+    livery: LiveryConfig,
+    isImageAtlas: boolean,
+    envelope: F1UnfoldEnvelopeTexture | null = null
+  ) => {
     const { finish, carbonExposure } = resolveAtlasFinishAndCarbon(livery, isImageAtlas);
+    setLayout(envelope ? "unfolded" : "views", envelope);
     sharedUniforms.uLiveryAtlas.value = atlas;
     sharedUniforms.uLiveryEnabled.value = 1.0;
     sharedUniforms.uLiveryCarbonStrength.value = carbonExposure;
@@ -3474,16 +3556,22 @@ export function installF1LiveryPaint(
       const atlasUrl = livery.atlas?.[carId];
       if (atlasUrl) {
         const res = chooseAtlasResolution();
+        const unfolded = livery.atlasLayout === "unfolded";
         const cached = getCachedF1ImageAtlas(atlasUrl, res);
-        if (cached) {
-          applyAtlasTexture(cached, livery, true);
+        const envelope = unfolded ? loadedEnvelopes.get(carId) ?? null : null;
+        if (cached && (!unfolded || envelope)) {
+          applyAtlasTexture(cached, livery, true, envelope);
           return true;
         }
-        // Show the livery's base colours until the painted image arrives (or stays on them if loading fails)
+        // Show the livery's base colours until the painted image (and an unfolded livery's envelope) arrive, or stay on
+        // them if either fails to load
         disableAtlas();
-        void loadF1ImageAtlasTexture(atlasUrl, res).then((tex) => {
-          if (disposed || seq !== applySeq || !tex) return;
-          applyAtlasTexture(tex, livery, true);
+        void Promise.all([
+          loadF1ImageAtlasTexture(atlasUrl, res),
+          unfolded ? loadF1UnfoldEnvelope(carId) : Promise.resolve(null),
+        ]).then(([tex, env]) => {
+          if (disposed || seq !== applySeq || !tex || (unfolded && !env)) return;
+          applyAtlasTexture(tex, livery, true, env);
         });
         return false;
       }

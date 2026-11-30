@@ -1,3 +1,5 @@
+import type { F1AtlasLayout } from "@/types/f1";
+
 /**
  * Single source of truth for object-space tri-orthographic livery projection bounds, atlas panel rects,
  * special-region overrides, blend weights, and the GLSL shader strings generated from them.
@@ -913,3 +915,594 @@ if ( gt3CarbonMask > 0.01 ) {
 
 export const PORTED_LIVERY_SHADERS: F1LiveryShaderChunks = buildPortedLiveryShaders();
 export const GT3_LIVERY_SHADERS: F1LiveryShaderChunks = buildGt3LiveryShaders();
+
+// ---------------------------------------------------------------------------
+// Unfolded body layout (lc26, lc25)
+// ---------------------------------------------------------------------------
+//
+// The second F1 atlas layout. The body is one flattened area instead of separate top and side views: a point's place
+// across it is its distance over the body from the centre line (`s`), measured along the body's outline seen from the
+// front. That outline (the "envelope") is the highest body surface over each point of the floor plan, made to never
+// rise going outward, so walking out from the centre line runs over the top, down the side and out along the floor.
+// A stripe painted across the top carries on down the side with no seam, and shapes keep their proportions (the body
+// area is drawn at the same pixels per metre both ways).
+//
+// Surfaces below the envelope take `s = arc + (envelope height - y)` (their distance down the wall under the outline);
+// surfaces on it take `s = arc`. Wings, the halo, mirrors and other parts above the body sit at their floor-plan place
+// (a top view) and their sides take two cropped side views under the body area. Undersides take the top's colour,
+// mirrored, as in the six-view layout. The front, rear and front wing endplate panels are the six-view layout's.
+
+export type F1UnfoldPanelId =
+  | "body"
+  | "sideLeft"
+  | "sideRight"
+  | "rear"
+  | "front"
+  | "fwEndplateLeft"
+  | "fwEndplateRight";
+
+export const F1_UNFOLD_PANEL_IDS: readonly F1UnfoldPanelId[] = [
+  "body",
+  "sideLeft",
+  "sideRight",
+  "rear",
+  "front",
+  "fwEndplateLeft",
+  "fwEndplateRight",
+];
+
+export type { F1AtlasLayout };
+
+export const F1_ATLAS_LAYOUTS: readonly F1AtlasLayout[] = ["views", "unfolded"];
+
+export const F1_UNFOLD = {
+  atlasSize: 2048,
+  padPx: 2,
+  /** Half the body area's height, in metres over the body: centre line across the middle, the car's left (+X) above */
+  sMax: 1.6,
+  panels: {
+    // 2048 px for 5.6 m along the car and 1170 px for 3.2 m across: the same 365.7 px/m both ways
+    body: { x: 0, y: 0, w: 2048, h: 1170 },
+    // Side views at 242.6 px/m both ways (5.6 m x 1.15 m), for parts that stand above the body
+    sideLeft: { x: 0, y: 1170, w: 1359, h: 279 },
+    sideRight: { x: 0, y: 1449, w: 1359, h: 279 },
+    rear: F1_PROJECTION.panels.rear,
+    front: F1_PROJECTION.panels.front,
+    fwEndplateLeft: F1_PROJECTION.panels.fwEndplateLeft,
+    fwEndplateRight: F1_PROJECTION.panels.fwEndplateRight,
+  } satisfies Record<F1UnfoldPanelId, AtlasPanelRect>,
+  /** Height above the (dilated) envelope over which side-facing parts hand over from the body area to the side views */
+  appendageFrom: 0.02,
+  appendageTo: 0.06,
+  envelope: {
+    /** Rows along the car (zMin..zMax of F1_PROJECTION: 12.6 mm apart) */
+    nz: 448,
+    /** Columns out from the centre line (0..profile xMax) */
+    nx: 128,
+    /** Morphological opening radius in cells: drops fins, pylons and thin plates from the envelope */
+    openCells: 3,
+    /** Dilation radius in cells of the height that decides whether a part stands above the body */
+    dilateCells: 2,
+    /** The envelope is widened by this many cells after the opening, so the body's own walls sit just inside it */
+    padCells: 2,
+    /** Height stored in the file in units of 0.1 mm */
+    heightUnitM: 1e-4,
+    /** Subdivision step (m) when sampling triangles into the height grid */
+    sampleStepM: 0.006,
+    fileMagic: "LCUE",
+    fileVersion: 1,
+  },
+} as const;
+
+/** A car's envelope settings: how far out the grid reaches and which parts stay out of the envelope */
+export interface F1UnfoldProfile {
+  readonly xMax: number;
+  /** Boxes (car space) whose geometry stays out of the envelope; those parts keep a top view and get the side views */
+  readonly exclude: readonly {
+    readonly z: readonly [number, number];
+    readonly y: readonly [number, number];
+    readonly absX: readonly [number, number];
+  }[];
+}
+
+const INF = 9;
+
+export const F1_UNFOLD_PROFILES: Readonly<Record<"lc26" | "lc25", F1UnfoldProfile>> = {
+  lc26: {
+    xMax: 0.95,
+    exclude: [
+      { z: [-INF, -2.0], y: [0.5, INF], absX: [0, INF] }, // rear wing and its pylons
+      { z: [-INF, -2.1], y: [-INF, INF], absX: [0.3, INF] }, // rear wing endplates
+      { z: [-0.25, 0.75], y: [0.74, INF], absX: [0, 0.45] }, // halo
+      { z: [0.3, 0.62], y: [0.66, INF], absX: [0.3, INF] }, // mirrors
+      { z: [1.8, INF], y: [-INF, INF], absX: [0.19, INF] }, // front wing beside the nose
+      { z: [1.8, INF], y: [-INF, 0.24], absX: [0, INF] }, // front wing under the nose
+      { z: [-0.65, -0.2], y: [1.0, INF], absX: [0, INF] }, // camera pod on the airbox
+    ],
+  },
+  lc25: {
+    xMax: 1.1,
+    exclude: [
+      { z: [-INF, -2.0], y: [0.5, INF], absX: [0, INF] }, // rear wing and its pylons
+      { z: [-INF, -2.15], y: [-INF, INF], absX: [0.3, INF] }, // rear wing endplates
+      { z: [-0.3, 0.75], y: [0.78, INF], absX: [0, 0.45] }, // halo
+      { z: [0.1, 0.5], y: [0.75, INF], absX: [0.5, INF] }, // mirrors
+      { z: [1.85, INF], y: [-INF, INF], absX: [0.2, INF] }, // front wing beside the nose
+      { z: [1.85, INF], y: [-INF, 0.3], absX: [0, INF] }, // front wing under the nose
+    ],
+  },
+};
+
+/** A car's decoded envelope: texel data as the shader samples it (RGBA half floats) and the same values as numbers */
+export interface F1UnfoldEnvelope {
+  readonly nz: number;
+  readonly nx: number;
+  readonly zMin: number;
+  readonly zMax: number;
+  readonly xMax: number;
+  /** RGBA half-float bits per texel, row = z, column = distance from the centre line: arc - |x|, height, dilated height, 0 */
+  readonly texels: Uint16Array;
+  /** `texels` decoded back to numbers (what the GPU filters) */
+  readonly values: Float32Array;
+}
+
+/** Float to IEEE half-float bits, round to nearest even (matches THREE.DataUtils.toHalfFloat for finite values) */
+export function toHalfBits(v: number): number {
+  const f32 = new Float32Array(1);
+  const u32 = new Uint32Array(f32.buffer);
+  f32[0] = v;
+  const x = u32[0];
+  const sign = (x >>> 16) & 0x8000;
+  const exp = (x >>> 23) & 0xff;
+  let mant = x & 0x7fffff;
+  if (exp === 0xff) return sign | 0x7c00 | (mant ? 0x200 : 0);
+  let e = exp - 127 + 15;
+  if (e >= 0x1f) return sign | 0x7c00;
+  if (e <= 0) {
+    if (e < -10) return sign;
+    mant |= 0x800000;
+    const shift = 14 - e;
+    let half = mant >>> shift;
+    const rem = mant & ((1 << shift) - 1);
+    const mid = 1 << (shift - 1);
+    if (rem > mid || (rem === mid && half & 1)) half++;
+    return sign | half;
+  }
+  let half = (e << 10) | (mant >>> 13);
+  const rem = mant & 0x1fff;
+  if (rem > 0x1000 || (rem === 0x1000 && half & 1)) half++;
+  e = half >>> 10;
+  return sign | (e >= 0x1f ? 0x7c00 : half);
+}
+
+/** IEEE half-float bits to a number */
+export function fromHalfBits(h: number): number {
+  const sign = h & 0x8000 ? -1 : 1;
+  const exp = (h >>> 10) & 0x1f;
+  const mant = h & 0x3ff;
+  if (exp === 0) return sign * mant * 2 ** -24;
+  if (exp === 0x1f) return mant ? NaN : sign * Infinity;
+  return sign * (1 + mant / 1024) * 2 ** (exp - 15);
+}
+
+type Tri3 = readonly [readonly [number, number, number], readonly [number, number, number], readonly [number, number, number]];
+
+/**
+ * Builds a car's envelope heights from its paint triangles (car space): the highest surface over each grid cell,
+ * opened to drop thin parts, then never rising outward. Heights are in `heightUnitM` units, row = z, column = |x|.
+ */
+export function buildF1UnfoldHeights(triangles: Iterable<Tri3>, profile: F1UnfoldProfile): Uint16Array {
+  const e = F1_UNFOLD.envelope;
+  const b = F1_PROJECTION.bounds;
+  const nz = e.nz;
+  const nx = e.nx;
+  const dz = (b.zMax - b.zMin) / (nz - 1);
+  const dx = profile.xMax / (nx - 1);
+  const raw = new Float32Array(nz * nx).fill(-1);
+  const excluded = (x: number, y: number, z: number) =>
+    profile.exclude.some(
+      (k) => z >= k.z[0] && z <= k.z[1] && y >= k.y[0] && y <= k.y[1] && Math.abs(x) >= k.absX[0] && Math.abs(x) <= k.absX[1]
+    );
+  const splat = (p: readonly [number, number, number]) => {
+    if (excluded(p[0], p[1], p[2])) return;
+    const zi = Math.round((p[2] - b.zMin) / dz);
+    const xi = Math.round(Math.abs(p[0]) / dx);
+    if (zi < 0 || zi >= nz || xi >= nx) return;
+    const o = zi * nx + xi;
+    if (p[1] > raw[o]) raw[o] = p[1];
+  };
+  type P = readonly [number, number, number];
+  const stack: [P, P, P][] = [];
+  for (const tri of triangles) {
+    stack.push([tri[0], tri[1], tri[2]]);
+    while (stack.length) {
+      const [p, q, r] = stack.pop()!;
+      const lpq = Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]);
+      const lqr = Math.hypot(r[0] - q[0], r[1] - q[1], r[2] - q[2]);
+      const lrp = Math.hypot(p[0] - r[0], p[1] - r[1], p[2] - r[2]);
+      const m = Math.max(lpq, lqr, lrp);
+      if (m <= e.sampleStepM) {
+        splat(p);
+        splat(q);
+        splat(r);
+        continue;
+      }
+      const mid = (a: P, c: P): P => [(a[0] + c[0]) / 2, (a[1] + c[1]) / 2, (a[2] + c[2]) / 2];
+      if (m === lpq) {
+        const k = mid(p, q);
+        stack.push([p, k, r], [k, q, r]);
+      } else if (m === lqr) {
+        const k = mid(q, r);
+        stack.push([p, q, k], [p, k, r]);
+      } else {
+        const k = mid(r, p);
+        stack.push([p, q, k], [k, q, r]);
+      }
+    }
+  }
+
+  // Opening (erode then dilate) over a square of cells, mirrored across the centre line; outside the grid is empty
+  const R = e.openCells;
+  const filter = (src: Float32Array, takeMin: boolean): Float32Array => {
+    const out = new Float32Array(src.length);
+    for (let zi = 0; zi < nz; zi++) {
+      for (let xi = 0; xi < nx; xi++) {
+        let m = takeMin ? Infinity : -Infinity;
+        for (let a = -R; a <= R; a++) {
+          const z2 = zi + a;
+          for (let c = -R; c <= R; c++) {
+            const x2 = Math.abs(xi + c);
+            const v = z2 < 0 || z2 >= nz || x2 >= nx ? -1 : src[z2 * nx + x2];
+            m = takeMin ? Math.min(m, v) : Math.max(m, v);
+          }
+        }
+        out[zi * nx + xi] = m;
+      }
+    }
+    return out;
+  };
+  const opened = R > 0 ? filter(filter(raw, true), false) : raw;
+  // Widen it a little: the grid puts each wall's drop up to a cell inside the real surface, and the top edge of a wall
+  // must stay under the envelope or it would jump across the drop
+  const pad = e.padCells;
+  const padded = new Float32Array(nz * nx);
+  for (let zi = 0; zi < nz; zi++) {
+    for (let xi = 0; xi < nx; xi++) {
+      let m = -1;
+      for (let a = -pad; a <= pad; a++) {
+        const z2 = zi + a;
+        if (z2 < 0 || z2 >= nz) continue;
+        for (let c = -pad; c <= pad; c++) {
+          const x2 = Math.abs(xi + c);
+          if (x2 < nx) m = Math.max(m, opened[z2 * nx + x2]);
+        }
+      }
+      padded[zi * nx + xi] = m;
+    }
+  }
+
+  const heights = new Uint16Array(nz * nx);
+  for (let zi = 0; zi < nz; zi++) {
+    let run = 0;
+    for (let xi = nx - 1; xi >= 0; xi--) {
+      run = Math.max(run, padded[zi * nx + xi]);
+      heights[zi * nx + xi] = Math.min(65535, Math.round(run / e.heightUnitM));
+    }
+  }
+  return heights;
+}
+
+/** The envelope file: "LCUE", version, nz, nx (u16 LE), then zMin, zMax, xMax (f32 LE), then nz * nx u16 heights */
+export function encodeF1UnfoldEnvelope(heights: Uint16Array, profile: F1UnfoldProfile): Uint8Array {
+  const e = F1_UNFOLD.envelope;
+  const b = F1_PROJECTION.bounds;
+  const header = 4 + 2 * 3 + 4 * 3 + 2;
+  const out = new Uint8Array(header + heights.length * 2);
+  const dv = new DataView(out.buffer);
+  for (let i = 0; i < 4; i++) out[i] = e.fileMagic.charCodeAt(i);
+  dv.setUint16(4, e.fileVersion, true);
+  dv.setUint16(6, e.nz, true);
+  dv.setUint16(8, e.nx, true);
+  dv.setFloat32(10, b.zMin, true);
+  dv.setFloat32(14, b.zMax, true);
+  dv.setFloat32(18, profile.xMax, true);
+  dv.setUint16(22, 0, true);
+  for (let i = 0; i < heights.length; i++) dv.setUint16(header + i * 2, heights[i], true);
+  return out;
+}
+
+/** Reads an envelope file and derives what the shader samples: arc length, height and dilated height per texel */
+export function decodeF1UnfoldEnvelope(buf: ArrayBuffer | Uint8Array): F1UnfoldEnvelope {
+  const e = F1_UNFOLD.envelope;
+  const bytes = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const magic = String.fromCharCode(bytes[0], bytes[1], bytes[2], bytes[3]);
+  if (magic !== e.fileMagic) throw new Error(`livery envelope: bad magic "${magic}"`);
+  const version = dv.getUint16(4, true);
+  if (version !== e.fileVersion) throw new Error(`livery envelope: unsupported version ${version}`);
+  const nz = dv.getUint16(6, true);
+  const nx = dv.getUint16(8, true);
+  const zMin = dv.getFloat32(10, true);
+  const zMax = dv.getFloat32(14, true);
+  const xMax = dv.getFloat32(18, true);
+  const header = 24;
+  if (bytes.byteLength !== header + nz * nx * 2) throw new Error(`livery envelope: expected ${header + nz * nx * 2} bytes, got ${bytes.byteLength}`);
+  const h = new Float64Array(nz * nx);
+  for (let i = 0; i < nz * nx; i++) h[i] = dv.getUint16(header + i * 2, true) * e.heightUnitM;
+
+  const dx = xMax / (nx - 1);
+  const D = e.dilateCells;
+  const texels = new Uint16Array(nz * nx * 4);
+  const values = new Float32Array(nz * nx * 4);
+  for (let zi = 0; zi < nz; zi++) {
+    let arc = 0;
+    for (let xi = 0; xi < nx; xi++) {
+      const o = zi * nx + xi;
+      if (xi > 0) arc += Math.hypot(dx, h[o] - h[o - 1]);
+      let hd = 0;
+      for (let a = -D; a <= D; a++) {
+        const z2 = Math.min(nz - 1, Math.max(0, zi + a));
+        for (let c = -D; c <= D; c++) {
+          const x2 = Math.min(nx - 1, Math.abs(xi + c));
+          hd = Math.max(hd, h[z2 * nx + x2]);
+        }
+      }
+      const ch = [arc - xi * dx, h[o], hd, 0];
+      for (let k = 0; k < 4; k++) {
+        const bits = toHalfBits(ch[k]);
+        texels[o * 4 + k] = bits;
+        values[o * 4 + k] = fromHalfBits(bits);
+      }
+    }
+  }
+  return { nz, nx, zMin, zMax, xMax, texels, values };
+}
+
+/** Bilinear envelope lookup at texel centres (as `texture2D` with linear filtering and clamp-to-edge samples it) */
+export function sampleF1UnfoldEnvelope(env: F1UnfoldEnvelope, z: number, absX: number): { arcExtra: number; height: number; dilated: number } {
+  const fx = clamp01(absX / env.xMax) * (env.nx - 1);
+  const fz = clamp01((z - env.zMin) / (env.zMax - env.zMin)) * (env.nz - 1);
+  const x0 = Math.floor(fx);
+  const z0 = Math.floor(fz);
+  const x1 = Math.min(x0 + 1, env.nx - 1);
+  const z1 = Math.min(z0 + 1, env.nz - 1);
+  const tx = fx - x0;
+  const tz = fz - z0;
+  const v = env.values;
+  const at = (zi: number, xi: number, k: number) => v[(zi * env.nx + xi) * 4 + k];
+  const bil = (k: number) =>
+    (at(z0, x0, k) * (1 - tx) + at(z0, x1, k) * tx) * (1 - tz) + (at(z1, x0, k) * (1 - tx) + at(z1, x1, k) * tx) * tz;
+  return { arcExtra: bil(0), height: bil(1), dilated: bil(2) };
+}
+
+/** Signed distance over the body from the centre line (+ on the car's left): `body` for the walls, `top` for upward and downward faces */
+export function f1UnfoldS(env: F1UnfoldEnvelope, x: number, y: number, z: number, ny: number): { body: number; top: number; aboveBody: number } {
+  const ax = Math.abs(x);
+  const sgn = x >= 0 ? 1 : -1;
+  const s = sampleF1UnfoldEnvelope(env, z, ax);
+  const arc = s.arcExtra + ax;
+  const below = Math.max(s.height - y, 0);
+  return { body: sgn * (arc + below), top: sgn * (arc + (ny >= 0 ? below : 0)), aboveBody: y - s.dilated };
+}
+
+/** Raw (unclamped) panel-local UV in the unfolded layout; the body panel needs the signed distance `s` */
+export function f1UnfoldPanelRawUv(panel: F1UnfoldPanelId, x: number, y: number, z: number, s = 0): [number, number] {
+  const b = F1_PROJECTION.bounds;
+  switch (panel) {
+    case "body":
+      return [(z - b.zMin) / b.zSpan, (F1_UNFOLD.sMax - s) / (2 * F1_UNFOLD.sMax)];
+    case "sideLeft":
+      return [(b.zMax - z) / b.zSpan, (b.yMax - y) / b.ySpan];
+    case "sideRight":
+      return [(z - b.zMin) / b.zSpan, (b.yMax - y) / b.ySpan];
+    default:
+      return f1PanelRawUv(panel, x, y, z);
+  }
+}
+
+export function f1UnfoldProjectToPanel(panel: F1UnfoldPanelId, x: number, y: number, z: number, s = 0): ClampedAtlasSample {
+  const [rawU, rawV] = f1UnfoldPanelRawUv(panel, x, y, z, s);
+  return clampToAtlasPanel(rawU, rawV, F1_UNFOLD.panels[panel], F1_UNFOLD.atlasSize, F1_UNFOLD.padPx);
+}
+
+export interface F1UnfoldPointProjection {
+  /** Signed distances over the body (see `f1UnfoldS`) */
+  readonly s: { readonly body: number; readonly top: number; readonly aboveBody: number };
+  /** How much of the side-facing weight goes to the side views (0..1) */
+  readonly appendage: number;
+  readonly panelWeights: Partial<Record<F1UnfoldPanelId, number>>;
+  readonly dominantPanel: F1UnfoldPanelId;
+  /** The sample each weighted panel takes at this point */
+  readonly samples: Partial<Record<F1UnfoldPanelId, ClampedAtlasSample>>;
+}
+
+/** The unfolded layout's projection for one car-space point and normal, matching `F1_UNFOLD_LIVERY_SHADERS` */
+export function projectF1UnfoldPoint(
+  env: F1UnfoldEnvelope,
+  pos: readonly [number, number, number],
+  nrm: readonly [number, number, number]
+): F1UnfoldPointProjection {
+  const [lx, ly, lz] = pos;
+  const nLen = Math.hypot(nrm[0], nrm[1], nrm[2]);
+  const nx = nLen > 1e-12 ? nrm[0] / nLen : 0;
+  const ny = nLen > 1e-12 ? nrm[1] / nLen : 1;
+  const nz = nLen > 1e-12 ? nrm[2] / nLen : 0;
+  const s = f1UnfoldS(env, lx, ly, lz, ny);
+  const samples: Partial<Record<F1UnfoldPanelId, ClampedAtlasSample>> = {};
+  const panelWeights: Partial<Record<F1UnfoldPanelId, number>> = {};
+  const add = (panel: F1UnfoldPanelId, w: number, sample: ClampedAtlasSample) => {
+    if (w <= 0) return;
+    panelWeights[panel] = (panelWeights[panel] ?? 0) + w;
+    samples[panel] ??= sample;
+  };
+
+  const topSample = f1UnfoldProjectToPanel("body", lx, ly, lz, s.top);
+  const bodySample = f1UnfoldProjectToPanel("body", lx, ly, lz, s.body);
+
+  const fw = F1_PROJECTION.fwEndplate;
+  const isLeftSide = nx >= 0;
+  const isFwEndplate = lz > fw.zMinTrigger && Math.abs(lx) > fw.absXMinTrigger;
+  const appendage = isFwEndplate ? 0 : smoothstep(F1_UNFOLD.appendageFrom, F1_UNFOLD.appendageTo, s.aboveBody);
+  const halo = F1_PROJECTION.haloInner;
+  const haloInnerOverride =
+    ly > halo.yMin && lz > halo.zMin && lz < halo.zMax && Math.abs(lx) < halo.absXMax && nx * lx < 0;
+
+  const isRear = nz < 0;
+  const rf = F1_PROJECTION.rearFace;
+  const midCarRearFade = isRear ? smoothstep(rf.midCarZFrom, rf.midCarZTo, lz) * smoothstep(rf.midCarYFrom, rf.midCarYTo, ly) : 0;
+
+  const wp = F1_PROJECTION.weights;
+  const wx = Math.pow(Math.abs(nx), wp.xPower);
+  const wy = Math.pow(Math.max(ny, 0) + wp.yNegScale * Math.max(-ny, 0), wp.yPower);
+  let wz = Math.pow(Math.abs(nz), wp.zPower);
+  if (lz < wp.rearWingZMax && ly > wp.rearWingYMin && Math.abs(lx) < wp.rearWingAbsXMax && nz < wp.rearWingNzMax) {
+    wz = Math.max(wz, wp.rearWingWzMin);
+  }
+  const wSum = Math.max(wx + wy + wz, 1e-4);
+  const wTop = wy / wSum;
+  const wSide = wx / wSum;
+  const wEnd = wz / wSum;
+
+  add("body", wTop, topSample);
+  if (haloInnerOverride) {
+    add("body", wSide, topSample);
+  } else if (isFwEndplate) {
+    const fwPanel: F1UnfoldPanelId = isLeftSide ? "fwEndplateLeft" : "fwEndplateRight";
+    add(fwPanel, wSide, f1UnfoldProjectToPanel(fwPanel, lx, ly, lz));
+  } else {
+    const sidePanel: F1UnfoldPanelId = isLeftSide ? "sideLeft" : "sideRight";
+    add("body", wSide * (1 - appendage), bodySample);
+    add(sidePanel, wSide * appendage, f1UnfoldProjectToPanel(sidePanel, lx, ly, lz));
+  }
+  if (isRear) {
+    add("rear", wEnd * (1 - midCarRearFade), f1UnfoldProjectToPanel("rear", lx, ly, lz));
+    add("body", wEnd * midCarRearFade, topSample);
+  } else {
+    add("front", wEnd, f1UnfoldProjectToPanel("front", lx, ly, lz));
+  }
+
+  let dominantPanel: F1UnfoldPanelId = "body";
+  let best = -1;
+  for (const [panel, w] of Object.entries(panelWeights) as [F1UnfoldPanelId, number][]) {
+    if (w > best) {
+      best = w;
+      dominantPanel = panel;
+    }
+  }
+  return { s, appendage, panelWeights, dominantPanel, samples };
+}
+
+/** Builds the unfolded layout's GLSL chunks (a separate program from `F1_LIVERY_SHADERS`, which stays as it was) */
+export function buildF1UnfoldLiveryShaders(): F1LiveryShaderChunks {
+  const p = F1_PROJECTION;
+  const u = F1_UNFOLD;
+  const b = p.bounds;
+  const s = u.atlasSize;
+  const fw = p.fwEndplate;
+  const halo = p.haloInner;
+  const rf = p.rearFace;
+  const ff = p.frontFace;
+  const w = p.weights;
+  const c = p.carbon;
+  const body = u.panels.body;
+  const sl = u.panels.sideLeft;
+  const sr = u.panels.sideRight;
+  const rearRect = u.panels.rear;
+  const frontRect = u.panels.front;
+  const fwLRect = u.panels.fwEndplateLeft;
+  const fwRRect = u.panels.fwEndplateRight;
+  const views = buildF1LiveryShaders();
+  const rect = (r: AtlasPanelRect) =>
+    `vec2( ${glslNum(r.x / s)}, ${glslNum(r.y / s)} ), vec2( ${glslNum(r.w / s)}, ${glslNum(r.h / s)} )`;
+
+  const fragmentPatch = /* glsl */ `${views.fragmentPatch}
+uniform sampler2D uLiveryEnvelope;
+// zMin, zMax, xMax of the envelope grid, then its columns (x) and rows (z)
+uniform vec3 uLiveryEnvelopeGrid;
+uniform vec2 uLiveryEnvelopeSize;
+
+// Arc length beyond |x|, envelope height and dilated height at this point of the floor plan
+vec3 f1UnfoldEnvelope( float z, float ax ) {
+\tvec2 cell = vec2( clamp( ax / uLiveryEnvelopeGrid.z, 0.0, 1.0 ) * ( uLiveryEnvelopeSize.x - 1.0 ), clamp( ( z - uLiveryEnvelopeGrid.x ) / ( uLiveryEnvelopeGrid.y - uLiveryEnvelopeGrid.x ), 0.0, 1.0 ) * ( uLiveryEnvelopeSize.y - 1.0 ) );
+\treturn texture2D( uLiveryEnvelope, ( cell + 0.5 ) / uLiveryEnvelopeSize ).rgb;
+}`;
+
+  const fragmentMap = /* glsl */ `#include <map_fragment>
+float f1CarbonMask = 0.0;
+if ( uLiveryEnabled > 0.5 ) {
+\tvec3 lp = vLivPos;
+\tvec3 ln = normalize( vLivNrm );
+
+\t// Distance over the body from the centre line: walls below the envelope add their depth under it, undersides don't
+\tfloat ax = abs( lp.x );
+\tfloat sgn = lp.x >= 0.0 ? 1.0 : -1.0;
+\tvec3 env = f1UnfoldEnvelope( lp.z, ax );
+\tfloat arc = env.r + ax;
+\tfloat below = max( env.g - lp.y, 0.0 );
+\tfloat sBody = sgn * ( arc + below );
+\tfloat sTop = sgn * ( arc + ( ln.y >= 0.0 ? below : 0.0 ) );
+\tfloat bodyU = ( lp.z - (${glslFixed2(b.zMin)}) ) / ${glslFixed2(b.zSpan)};
+
+\t// 1) BODY area, as the top-facing part sees it
+\tvec3 colTop = texture2D( uLiveryAtlas, f1AtlasClamp( vec2( bodyU, ( ${glslNum(u.sMax)} - sTop ) / ${glslNum(2 * u.sMax)} ), ${rect(body)} ) ).rgb;
+
+\t// 2) Side-facing part: front wing endplates keep their panels; walls take the body area; parts standing above the
+\t// body (wings, halo, mirrors) hand over to the side views
+\tvec3 colSide;
+\tbool isLeftSide = ln.x >= 0.0;
+\tif ( lp.z > ${glslFixed2(fw.zMinTrigger)} && abs( lp.x ) > ${glslFixed2(fw.absXMinTrigger)} ) {
+\t\tfloat fwU = isLeftSide ? ( ${glslFixed2(fw.zMax)} - lp.z ) / ${glslFixed2(fw.zSpan)} : ( lp.z - ${glslFixed2(fw.zMin)} ) / ${glslFixed2(fw.zSpan)};
+\t\tfloat fwV = ( ${glslFixed2(fw.yMax)} - lp.y ) / ${glslFixed2(fw.ySpan)};
+\t\tfloat fwY0 = isLeftSide ? ${glslNum(fwLRect.y / s)} : ${glslNum(fwRRect.y / s)};
+\t\tcolSide = texture2D( uLiveryAtlas, f1AtlasClamp( vec2( fwU, fwV ), vec2( ${glslNum(fwLRect.x / s)}, fwY0 ), vec2( ${glslNum(fwLRect.w / s)}, ${glslNum(fwLRect.h / s)} ) ) ).rgb;
+\t} else {
+\t\tvec3 colBody = texture2D( uLiveryAtlas, f1AtlasClamp( vec2( bodyU, ( ${glslNum(u.sMax)} - sBody ) / ${glslNum(2 * u.sMax)} ), ${rect(body)} ) ).rgb;
+\t\tvec3 colApp;
+\t\tif ( isLeftSide ) {
+\t\t\tcolApp = texture2D( uLiveryAtlas, f1AtlasClamp( vec2( ( ${glslFixed2(b.zMax)} - lp.z ) / ${glslFixed2(b.zSpan)}, ( ${glslFixed2(b.yMax)} - lp.y ) / ${glslFixed2(b.ySpan)} ), ${rect(sl)} ) ).rgb;
+\t\t} else {
+\t\t\tcolApp = texture2D( uLiveryAtlas, f1AtlasClamp( vec2( ( lp.z - (${glslFixed2(b.zMin)}) ) / ${glslFixed2(b.zSpan)}, ( ${glslFixed2(b.yMax)} - lp.y ) / ${glslFixed2(b.ySpan)} ), ${rect(sr)} ) ).rgb;
+\t\t}
+\t\tcolSide = mix( colBody, colApp, smoothstep( ${glslFixed2(u.appendageFrom)}, ${glslFixed2(u.appendageTo)}, lp.y - env.b ) );
+\t}
+
+\t// The halo's inner faces take the body area's colour, like the rest of the hoop
+\tif ( lp.y > ${glslFixed2(halo.yMin)} && lp.z > ${glslFixed2(halo.zMin)} && lp.z < ${glslFixed2(halo.zMax)} && abs( lp.x ) < ${glslFixed2(halo.absXMax)} && ln.x * lp.x < 0.0 ) {
+\t\tcolSide = colTop;
+\t}
+
+\t// 3) REAR / FRONT face panel (as in the six-view layout)
+\tvec3 colEnd;
+\tif ( ln.z < 0.0 ) {
+\t\tvec2 uvRear = vec2( ( ${glslFixed2(rf.xMax)} - lp.x ) / ${glslFixed2(rf.xSpan)}, ( ${glslFixed2(rf.yMax)} - lp.y ) / ${glslFixed2(rf.ySpan)} );
+\t\tcolEnd = texture2D( uLiveryAtlas, f1AtlasClamp( uvRear, ${rect(rearRect)} ) ).rgb;
+\t\tfloat midCar = smoothstep( ${glslFixed2(rf.midCarZFrom)}, ${glslFixed2(rf.midCarZTo)}, lp.z ) * smoothstep( ${glslFixed2(rf.midCarYFrom)}, ${glslFixed2(rf.midCarYTo)}, lp.y );
+\t\tcolEnd = mix( colEnd, colTop, midCar );
+\t} else {
+\t\tvec2 uvFront = vec2( ( lp.x - (${glslFixed2(b.xMin)}) ) / ${glslFixed2(b.xSpan)}, ( ${glslFixed2(ff.yMax)} - lp.y ) / ${glslFixed2(ff.ySpan)} );
+\t\tcolEnd = texture2D( uLiveryAtlas, f1AtlasClamp( uvFront, ${rect(frontRect)} ) ).rgb;
+\t}
+
+\tfloat wx = pow( abs( ln.x ), ${glslNum(w.xPower)} );
+\tfloat wy = pow( max( ln.y, 0.0 ) + ${glslFixed2(w.yNegScale)} * max( -ln.y, 0.0 ), ${glslNum(w.yPower)} );
+\tfloat wz = pow( abs( ln.z ), ${glslNum(w.zPower)} );
+\tif ( lp.z < ${glslFixed2(w.rearWingZMax)} && lp.y > ${glslFixed2(w.rearWingYMin)} && abs( lp.x ) < ${glslFixed2(w.rearWingAbsXMax)} && ln.z < ${glslFixed2(w.rearWingNzMax)} ) {
+\t\twz = max( wz, ${glslNum(w.rearWingWzMin)} );
+\t}
+\tvec3 livCol = ( colTop * wy + colSide * wx + colEnd * wz ) / max( wx + wy + wz, 1e-4 );
+\tdiffuseColor.rgb = livCol;
+
+\tfloat maxC = max( livCol.r, max( livCol.g, livCol.b ) );
+\tf1CarbonMask = ( 1.0 - smoothstep( ${glslFixed3(c.smoothFrom)}, ${glslFixed3(c.smoothTo)}, maxC ) ) * uLiveryCarbonStrength;
+}`;
+
+  return {
+    vertexPatch: views.vertexPatch,
+    vertexBody: views.vertexBody,
+    fragmentPatch,
+    fragmentMap,
+    fragmentRoughness: views.fragmentRoughness,
+  };
+}
+
+export const F1_UNFOLD_LIVERY_SHADERS: F1LiveryShaderChunks = buildF1UnfoldLiveryShaders();

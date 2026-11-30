@@ -4,6 +4,8 @@ You can paint your own livery for five cars: the LC26 Prototype, the LC25 Protot
 
 Each car has its own template, drawn from its model, so a livery painted for one car won't line up on another, not even between the two F1 cars.
 
+The two F1 cars also have a second template, [the unfolded body](#the-unfolded-body-lc26-and-lc25): the top and both sides of the body laid out as one connected area, the way most livery templates are, so stripes and decals carry across from the top to the sides without a join. You pick one of the two templates per livery.
+
 ## The templates
 
 Every car has two files, both 2048 × 2048 pixels, the size the game uses:
@@ -14,7 +16,9 @@ Every car has two files, both 2048 × 2048 pixels, the size the game uses:
 | Car | Guide | Overlay |
 | :--- | :--- | :--- |
 | LC26 Prototype | [LC26 Prototype guide (PNG, 301 KB)](livery-templates/lc26/lc26-template.png) | [LC26 Prototype overlay (PNG, 270 KB)](livery-templates/lc26/lc26-overlay.png) |
+| LC26 Prototype, unfolded body | [LC26 unfolded guide (PNG, 313 KB)](livery-templates/lc26/lc26-unfolded-template.png) | [LC26 unfolded overlay (PNG, 296 KB)](livery-templates/lc26/lc26-unfolded-overlay.png) |
 | LC25 Prototype | [LC25 Prototype guide (PNG, 294 KB)](livery-templates/lc25/lc25-template.png) | [LC25 Prototype overlay (PNG, 264 KB)](livery-templates/lc25/lc25-overlay.png) |
+| LC25 Prototype, unfolded body | [LC25 unfolded guide (PNG, 303 KB)](livery-templates/lc25/lc25-unfolded-template.png) | [LC25 unfolded overlay (PNG, 286 KB)](livery-templates/lc25/lc25-unfolded-overlay.png) |
 | Mercedes-AMG GT3 Evo | [AMG GT3 Evo guide (PNG, 356 KB)](livery-templates/amg-gt3/amg-gt3-template.png) | [AMG GT3 Evo overlay (PNG, 320 KB)](livery-templates/amg-gt3/amg-gt3-overlay.png) |
 | BMW M4 GT3 Evo | [M4 GT3 Evo guide (PNG, 310 KB)](livery-templates/bmw-m4-gt3/bmw-m4-gt3-template.png) | [M4 GT3 Evo overlay (PNG, 277 KB)](livery-templates/bmw-m4-gt3/bmw-m4-gt3-overlay.png) |
 | LC-LMDH | [LC-LMDH guide (PNG, 294 KB)](livery-templates/lc-lmdh/lc-lmdh-template.png) | [LC-LMDH overlay (PNG, 266 KB)](livery-templates/lc-lmdh/lc-lmdh-overlay.png) |
@@ -51,6 +55,28 @@ A view paints every surface that faces it along its line of sight, so parts that
 - **Inner faces**: surfaces that face the middle of the car, such as the inside of the front wing endplates and of the rear wing endplates, and the inside of the LC25's sidepod channels, take the other side's view. Keep plain colours near the edges of those parts.
 - **LC-LMDH fin**: in the side views the shark fin sits over the rear wheel arch, so both take the same part of the picture.
 
+## The unfolded body (LC26 and LC25)
+
+![The LC26 Prototype's unfolded guide. The top two thirds is the body seen from above with its sides folded out flat: the nose points right, the dashed centre line runs along the middle, the car's left side is unfolded upward and its right side downward. Under it on the left are two narrow side views, left and right, holding only the parts that stand above the body: halo, mirrors, the fin, the rear wing endplates and the small fences on the floor. A box on the right explains how to read the body area. The bottom row is the same as in the other template: rear view, front view and both front wing endplates.](livery-templates/lc26/lc26-unfolded-preview.webp)
+
+The unfolded template lays the body out as one piece. Picture the car from above, then fold its sides out flat like the pages of an open book: the dashed centre line runs along the top of the car (nose, cockpit rim, engine cover), and going away from it you move over the top, down the side and out along the floor, all in one area. A stripe that crosses from the top to a side is one straight stroke, and the area is drawn at the same scale both ways, so a decal on a flat or gently curved panel keeps its shape. Surfaces that slope steeply toward the front or back (the sidepod inlets, the front of the engine cover) still come out squeezed along the car, as in the other template.
+
+How to read it:
+
+- **The two halves**: the upper half is the car's left side, the lower half its right side. The nose points right.
+- **Text on the upper half goes upside down.** Folding the left side up turns it over, so write text and numbers there turned half a turn; the in-body lettering on the guide shows how. Text on the lower half (the right side) is written upright.
+- **Parts above the body** (halo, mirrors, the fin on the engine cover, the rear wing endplates, the small fences on the floor ahead of the sidepods): their tops sit in the body area where they are seen from above, and their sides take the two narrow side views under it. The left side view has the nose to the left, the right side view the nose to the right, as in the other template.
+- **Undersides** take the colour of the top above them, mirrored, as in the other template.
+- **Rear, front and front wing endplates**: the bottom row is the same as in the other template.
+- **Where a wing, the halo or a mirror meets the body**, the colour hands over from the body area to the side view across a few centimetres, so keep plain colours there.
+- **Steps and repeats**: a stripe or a line of text running along the car steps where the sidepod starts, because the body is much wider behind the inlet than ahead of it, and dips toward the floor along the sidepod's tail as the body narrows. A sidepod channel or undercut can also repeat, mirrored, what's painted just above it. The guide's lettering sits where neither happens, so keep decals and text in areas like those too.
+
+Painting works the same as with the other template: paint past the outlines, keep near-black for carbon, and test on the car. To use the unfolded template, add `"layout": "unfolded"` to the livery in your `mod.json`; without it the game reads the picture as the other template:
+
+```json
+{ "car": "lc26", "id": "teal-works", "name": "Teal Works", "swatch": ["#00a896", "#111827", "#f0f3bd"], "atlas": "atlas.png", "layout": "unfolded" }
+```
+
 ### Car notes
 
 - **LC26 Prototype and LC25 Prototype**: separate templates. The LC25 is wider and longer than the painting area in a few places, see the hatching above.
@@ -83,6 +109,7 @@ yourname.lc26-liveries/
 - `car` is `lc26` (LC26 Prototype), `lc25` (LC25 Prototype), `amg-gt3`, `bmw-m4-gt3` or `lc-lmdh`.
 - `swatch` is two or three of the livery's main colours, shown in the picker.
 - `finish` is optional: `gloss` (the default), `satin`, `matte`, `metallic` or `chrome`.
+- `layout` is for the F1 cars only: `unfolded` if you painted on the unfolded template, left out (or `views`) for the other one.
 
 In the desktop app, open **Mods**, choose the folder, then pick your livery in the garage (the F1 cars list it under Installed mods). To have the package checked first, including the picture's size, run `npm run mod -- check <folder>` from a copy of the repository. Only you see a mod livery: online, other players see your car in one of the game's own liveries. [Making mods](modding.md) has every field.
 
@@ -92,7 +119,7 @@ If you'd like your livery in the game for everyone, open a [content request](htt
 
 ## Where the templates come from
 
-`scripts/cars/build-livery-templates.ts` draws the templates from the cars' own models with the same projection the game uses, so they always match. The models, and so the shapes in the templates, are their authors' work:
+`scripts/cars/build-livery-templates.ts` draws the templates from the cars' own models with the same projection the game uses, so they always match. The unfolded templates come from `scripts/cars/build-livery-unfolded-templates.ts`, which reads each F1 car's body outline (`scripts/cars/build-livery-envelopes.ts` bakes it from the model; the game reads the same file). The models, and so the shapes in the templates, are their authors' work:
 
 - LC26 Prototype: [F1 2026 concept (polygon model)](https://qvistdesigns.framer.website/) by **Qvist Designs**, CC BY 4.0.
 - LC25 Prototype: [F1 2025 McLaren MCL39](https://sketchfab.com/3d-models/f1-2025-mclaren-mcl39-c6194270002b401bb25be7e35ab56e34) by **shunqi**, CC BY 4.0.

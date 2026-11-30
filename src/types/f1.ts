@@ -73,6 +73,9 @@ export type LiveryCategory = "house" | "grid2026" | "retro" | "custom" | "mod";
 
 export type F1AtlasCarId = "lc26" | "lc25";
 
+/** How a painted F1 atlas is laid out: six flat views of the car, or the body unfolded into one area */
+export type F1AtlasLayout = "views" | "unfolded";
+
 export type LiveryFinish = "gloss" | "satin" | "matte" | "metallic" | "chrome";
 
 export type LiveryPatternId =
@@ -182,6 +185,8 @@ export interface LiveryConfig {
   visual?: LiveryVisualSpec;
   /** Painted 2048x2048 atlas image URLs per F1 car body (PNG/WebP/JPEG in F1 atlas layout) */
   atlas?: Partial<Record<F1AtlasCarId, string>>;
+  /** Layout of those atlas images (absent: `"views"`) */
+  atlasLayout?: F1AtlasLayout;
   /** Paint finish profile for image-atlas liveries without a `visual` block (defaults to `"gloss"`) */
   finish?: LiveryFinish;
   /** Optional preview thumbnail URL (e.g. a mod livery's `thumb.webp` beside its atlas) */

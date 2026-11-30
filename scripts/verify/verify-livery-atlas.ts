@@ -27,7 +27,20 @@ import {
   type F1PanelId,
   type PortedPanelId,
   type PortedProjectionProfile,
+  buildF1UnfoldHeights,
+  decodeF1UnfoldEnvelope,
+  encodeF1UnfoldEnvelope,
+  F1_UNFOLD,
+  F1_UNFOLD_LIVERY_SHADERS,
+  F1_UNFOLD_PANEL_IDS,
+  F1_UNFOLD_PROFILES,
+  f1UnfoldS,
+  fromHalfBits,
+  projectF1UnfoldPoint,
+  toHalfBits,
+  type F1UnfoldEnvelope,
 } from "../../src/lib/render/livery-projection";
+import { F1_UNFOLD_ENVELOPE_FILES } from "../../src/lib/render/livery-envelope-files";
 import { atlasCacheKey, LIVERY_FINISH_PROFILES } from "../../src/lib/render/f1-livery-painter";
 import { isProceduralPaintMesh, PROCEDURAL_BODY_PROFILES } from "../../src/lib/render/ported-procedural-livery";
 import { carById, carSkinThumbUrl, portedSkinFor } from "../../src/lib/cars/car-registry";
@@ -524,6 +537,111 @@ function evalGlslF1(
     (colTop[1] * wy + colSide[1] * wx + colEnd[1] * wz) / denom,
     (colTop[2] * wy + colSide[2] * wx + colEnd[2] * wz) / denom,
   ];
+}
+
+/** The body area's two samples at a point (top role and wall role) with their share of the body weight, as the shader blends them */
+function bodyParts(
+  ts: ReturnType<typeof projectF1UnfoldPoint>,
+  pos: readonly [number, number, number],
+  nrm: readonly [number, number, number]
+): { w: number; sample: { u: number; v: number } }[] {
+  const len = Math.hypot(nrm[0], nrm[1], nrm[2]);
+  const n = [nrm[0] / len, nrm[1] / len, nrm[2] / len];
+  const wx = Math.abs(n[0]) ** 4;
+  const wy = (Math.max(n[1], 0) + 0.35 * Math.max(-n[1], 0)) ** 4;
+  let wz = Math.abs(n[2]) ** 6;
+  if (pos[2] < -2.02 && pos[1] > 0.58 && Math.abs(pos[0]) < 0.52 && n[2] < -0.22) wz = Math.max(wz, 4);
+  const sum = Math.max(wx + wy + wz, 1e-4);
+  const halo = pos[1] > 0.8 && pos[2] > -0.06 && pos[2] < 0.7 && Math.abs(pos[0]) < 0.36 && n[0] * pos[0] < 0;
+  const fwPlate = pos[2] > 1.75 && Math.abs(pos[0]) > 0.55;
+  const midCar = n[2] < 0 ? smooth(-1.4, -1.3, pos[2]) * smooth(0.6, 0.64, pos[1]) : 0;
+  const toUv = (s: number) => {
+    const pad = 2 / 2048;
+    const c = (x: number) => Math.min(1, Math.max(0, x));
+    return { u: pad + c((pos[2] + 2.75) / 5.6) * (1 - 2 * pad), v: pad + c((1.6 - s) / 3.2) * (1170 / 2048 - 2 * pad) };
+  };
+  const top = toUv(ts.s.top);
+  const body = toUv(ts.s.body);
+  const parts = [{ w: wy / sum + (wz / sum) * midCar, sample: top }];
+  if (halo) parts.push({ w: wx / sum, sample: top });
+  else if (!fwPlate) parts.push({ w: (wx / sum) * (1 - ts.appendage), sample: body });
+  return parts;
+}
+
+function smooth(e0: number, e1: number, x: number): number {
+  const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)));
+  return t * t * (3 - 2 * t);
+}
+
+/** Independent literal port of the unfolded layout's GLSL (`F1_UNFOLD_LIVERY_SHADERS`) to cross-check `projectF1UnfoldPoint` */
+function evalGlslUnfold(
+  env: F1UnfoldEnvelope,
+  lp: readonly [number, number, number],
+  rawNrm: readonly [number, number, number],
+  sampleAtlas: (u: number, v: number) => [number, number, number]
+): [number, number, number] {
+  const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
+  const smoothstep = (e0: number, e1: number, x: number) => {
+    const t = clamp((x - e0) / (e1 - e0), 0, 1);
+    return t * t * (3 - 2 * t);
+  };
+  const atlasClamp = (u: number, v: number, ox: number, oy: number, sx: number, sy: number): [number, number] => {
+    const pad = 2.0 / 2048.0;
+    return [ox + pad + clamp(u, 0, 1) * Math.max(sx - pad * 2, 0.0001), oy + pad + clamp(v, 0, 1) * Math.max(sy - pad * 2, 0.0001)];
+  };
+  const mix3 = (a: number[], b: number[], t: number): [number, number, number] => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+  // texture2D with linear filtering at texel centres on the RGBA16F envelope
+  const envAt = (z: number, ax: number): [number, number, number] => {
+    const cx = clamp(ax / env.xMax, 0, 1) * (env.nx - 1);
+    const cz = clamp((z - env.zMin) / (env.zMax - env.zMin), 0, 1) * (env.nz - 1);
+    const x0 = Math.floor(cx), z0 = Math.floor(cz);
+    const x1 = Math.min(x0 + 1, env.nx - 1), z1 = Math.min(z0 + 1, env.nz - 1);
+    const fx = cx - x0, fz = cz - z0;
+    const t = (zi: number, xi: number, k: number) => fromHalfBits(env.texels[(zi * env.nx + xi) * 4 + k]);
+    const ch = (k: number) => (t(z0, x0, k) * (1 - fx) + t(z0, x1, k) * fx) * (1 - fz) + (t(z1, x0, k) * (1 - fx) + t(z1, x1, k) * fx) * fz;
+    return [ch(0), ch(1), ch(2)];
+  };
+  const len = Math.hypot(rawNrm[0], rawNrm[1], rawNrm[2]);
+  const ln = [rawNrm[0] / len, rawNrm[1] / len, rawNrm[2] / len];
+
+  const ax = Math.abs(lp[0]);
+  const sgn = lp[0] >= 0 ? 1 : -1;
+  const e = envAt(lp[2], ax);
+  const arc = e[0] + ax;
+  const below = Math.max(e[1] - lp[1], 0);
+  const sBody = sgn * (arc + below);
+  const sTop = sgn * (arc + (ln[1] >= 0 ? below : 0));
+  const bodyU = (lp[2] - -2.75) / 5.6;
+  const colTop = sampleAtlas(...atlasClamp(bodyU, (1.6 - sTop) / 3.2, 0, 0, 1, 0.5712890625));
+
+  let colSide: [number, number, number];
+  const isLeftSide = ln[0] >= 0;
+  if (lp[2] > 1.75 && ax > 0.55) {
+    const fwU = isLeftSide ? (2.75 - lp[2]) / 0.95 : (lp[2] - 1.8) / 0.95;
+    const fwV = (0.46 - lp[1]) / 0.38;
+    colSide = sampleAtlas(...atlasClamp(fwU, fwV, 0.75, isLeftSide ? 0.84375 : 0.921875, 0.25, 0.078125));
+  } else {
+    const colBody = sampleAtlas(...atlasClamp(bodyU, (1.6 - sBody) / 3.2, 0, 0, 1, 0.5712890625));
+    const colApp = isLeftSide
+      ? sampleAtlas(...atlasClamp((2.85 - lp[2]) / 5.6, (1.15 - lp[1]) / 1.15, 0, 0.5712890625, 0.66357421875, 0.13623046875))
+      : sampleAtlas(...atlasClamp((lp[2] - -2.75) / 5.6, (1.15 - lp[1]) / 1.15, 0, 0.70751953125, 0.66357421875, 0.13623046875));
+    colSide = mix3(colBody, colApp, smoothstep(0.02, 0.06, lp[1] - e[2]));
+  }
+  if (lp[1] > 0.8 && lp[2] > -0.06 && lp[2] < 0.7 && ax < 0.36 && ln[0] * lp[0] < 0) colSide = colTop;
+
+  let colEnd: [number, number, number];
+  if (ln[2] < 0) {
+    colEnd = sampleAtlas(...atlasClamp((0.65 - lp[0]) / 1.3, (1.0 - lp[1]) / 0.65, 0, 0.84375, 0.5, 0.15625));
+    colEnd = mix3(colEnd, colTop, smoothstep(-1.4, -1.3, lp[2]) * smoothstep(0.6, 0.64, lp[1]));
+  } else {
+    colEnd = sampleAtlas(...atlasClamp((lp[0] - -0.95) / 1.9, (0.65 - lp[1]) / 0.57, 0.5, 0.84375, 0.25, 0.15625));
+  }
+  const wx = Math.pow(Math.abs(ln[0]), 4);
+  const wy = Math.pow(Math.max(ln[1], 0) + 0.35 * Math.max(-ln[1], 0), 4);
+  let wz = Math.pow(Math.abs(ln[2]), 6);
+  if (lp[2] < -2.02 && lp[1] > 0.58 && ax < 0.52 && ln[2] < -0.22) wz = Math.max(wz, 4);
+  const d = Math.max(wx + wy + wz, 1e-4);
+  return [0, 1, 2].map((c) => (colTop[c] * wy + colSide[c] * wx + colEnd[c] * wz) / d) as [number, number, number];
 }
 
 async function main(): Promise<void> {
@@ -1122,6 +1240,151 @@ async function main(): Promise<void> {
             );
           }
         }
+      }
+    }
+  });
+
+  await check("unfolded layout: own program, envelope files rebuild byte-identical from the models, half floats round-trip", async () => {
+    const views = buildF1LiveryShaders();
+    assert.equal(F1_UNFOLD_LIVERY_SHADERS.vertexPatch, views.vertexPatch, "unfolded program keeps the vertex patch");
+    assert.equal(F1_UNFOLD_LIVERY_SHADERS.fragmentRoughness, views.fragmentRoughness, "unfolded program keeps the carbon roughness chunk");
+    assert.notEqual(F1_UNFOLD_LIVERY_SHADERS.fragmentMap, views.fragmentMap);
+    for (const u of ["uLiveryEnvelope", "uLiveryEnvelopeGrid", "uLiveryEnvelopeSize"]) {
+      assert.ok(F1_UNFOLD_LIVERY_SHADERS.fragmentPatch.includes(`uniform`) && F1_UNFOLD_LIVERY_SHADERS.fragmentPatch.includes(u), `unfolded patch declares ${u}`);
+      assert.ok(!F1_LIVERY_SHADERS.fragmentPatch.includes(u), `six-view patch must not declare ${u}`);
+    }
+    for (const v of [0, 0.0001, 0.5, 1.15, 1.6, 2.718, -0.25, 65504]) {
+      const back = fromHalfBits(toHalfBits(v));
+      assert.ok(Math.abs(back - v) <= Math.abs(v) * 2 ** -10 + 1e-7, `half float round trip ${v} -> ${back}`);
+    }
+    for (const carId of ["lc26", "lc25"] as const) {
+      const file = join(process.cwd(), "public", F1_UNFOLD_ENVELOPE_FILES[carId]);
+      assert.ok(existsSync(file), `${carId}: envelope file ${file} is missing (npx tsx scripts/cars/build-livery-envelopes.ts)`);
+      const bytes = readFileSync(file);
+      const env = decodeF1UnfoldEnvelope(bytes);
+      assert.equal(env.nz, F1_UNFOLD.envelope.nz);
+      assert.equal(env.nx, F1_UNFOLD.envelope.nx);
+      assert.ok(Math.abs(env.xMax - F1_UNFOLD_PROFILES[carId].xMax) < 1e-6, `${carId}: xMax`);
+      const target = LIVERY_TEMPLATE_TARGETS.find((t) => t.id === carId)!;
+      const glb = join(process.cwd(), "public/cars", target.glbRelPath);
+      if (!existsSync(glb)) continue;
+      const { triangles } = await loadPaintGeometry(target, glb);
+      const rebuilt = encodeF1UnfoldEnvelope(buildF1UnfoldHeights(triangles.map((t) => [t.v0, t.v1, t.v2] as const), F1_UNFOLD_PROFILES[carId]), F1_UNFOLD_PROFILES[carId]);
+      assert.ok(Buffer.from(rebuilt).equals(bytes), `${carId}: envelope file is stale; rebuild it with scripts/cars/build-livery-envelopes.ts`);
+    }
+  });
+
+  await check("unfolded layout: TS projection matches a literal port of its GLSL, and the body area stretches little along the car's own edges", async () => {
+    const env = decodeF1UnfoldEnvelope(readFileSync(join(process.cwd(), "public", F1_UNFOLD_ENVELOPE_FILES.lc26)));
+    const syntheticAtlas = (u: number, v: number): [number, number, number] => [u, v, u * 0.7 + v * 0.3];
+    const samples: { name: string; pos: [number, number, number]; nrm: [number, number, number]; expectDominant: string }[] = [
+      { name: "nose deck", pos: [0.0, 0.47, 1.32], nrm: [0.0, 0.96, 0.28], expectDominant: "body" },
+      { name: "left sidepod wall", pos: [0.64, 0.35, -0.34], nrm: [0.97, 0.2, 0.05], expectDominant: "body" },
+      { name: "right sidepod wall", pos: [-0.64, 0.35, -0.34], nrm: [-0.97, 0.2, 0.05], expectDominant: "body" },
+      { name: "rear wing endplate left", pos: [0.56, 0.6, -2.4], nrm: [1.0, 0.0, 0.0], expectDominant: "sideLeft" },
+      { name: "rear wing endplate right", pos: [-0.56, 0.6, -2.4], nrm: [-1.0, 0.0, 0.0], expectDominant: "sideRight" },
+      { name: "front wing endplate left", pos: [0.85, 0.3, 2.3], nrm: [1.0, 0.0, 0.0], expectDominant: "fwEndplateLeft" },
+      { name: "halo inner face override", pos: [0.22, 0.88, 0.2], nrm: [-0.98, 0.15, 0.1], expectDominant: "body" },
+      { name: "rear wing chase face", pos: [0.0, 0.81, -2.32], nrm: [0.0, 0.55, -0.83], expectDominant: "rear" },
+      { name: "nose tip", pos: [0.0, 0.32, 2.7], nrm: [0.0, 0.1, 0.99], expectDominant: "front" },
+      { name: "nose underside", pos: [0.05, 0.27, 1.6], nrm: [0.0, -1.0, 0.0], expectDominant: "body" },
+      { name: "lc25-wide point past the grid", pos: [1.0, 0.2, 2.5], nrm: [0.0, 1.0, 0.0], expectDominant: "body" },
+    ];
+    for (const s of samples) {
+      const ts = projectF1UnfoldPoint(env, s.pos, s.nrm);
+      assert.equal(ts.dominantPanel, s.expectDominant, `${s.name}: expected ${s.expectDominant}, got ${ts.dominantPanel}`);
+      const rgb: [number, number, number] = [0, 0, 0];
+      let wTotal = 0;
+      for (const pid of F1_UNFOLD_PANEL_IDS) {
+        const w = ts.panelWeights[pid] ?? 0;
+        if (w <= 0) continue;
+        wTotal += w;
+        // The body area can carry two samples (top role and wall role): blend them as the shader does
+        const parts = pid === "body" ? bodyParts(ts, s.pos, s.nrm) : [{ w, sample: ts.samples[pid]! }];
+        for (const part of parts) {
+          const c = syntheticAtlas(part.sample.u, part.sample.v);
+          for (let k = 0; k < 3; k++) rgb[k] += c[k] * part.w;
+        }
+      }
+      assert.ok(Math.abs(wTotal - 1) < 1e-6, `${s.name}: panelWeights sum ${wTotal} != 1`);
+      const glsl = evalGlslUnfold(env, s.pos, s.nrm, syntheticAtlas);
+      for (let k = 0; k < 3; k++) assert.ok(Math.abs(rgb[k] - glsl[k]) < 2e-4, `${s.name} channel ${k}: TS=${rgb[k]} vs GLSL=${glsl[k]}`);
+    }
+
+    // Stretch: on the car's own mesh edges, both ends must land close together in the body area (bar the centre-line
+    // seam under the car, where the halves meet). What's left stretched sits where parts kept out of the envelope
+    // (wings, halo, mirrors) meet the body: about 1.4-1.7 % of edges when this was written; this guards against more
+    for (const carId of ["lc26", "lc25"] as const) {
+    const env = decodeF1UnfoldEnvelope(readFileSync(join(process.cwd(), "public", F1_UNFOLD_ENVELOPE_FILES[carId])));
+    const target = LIVERY_TEMPLATE_TARGETS.find((t) => t.id === carId)!;
+    const glb = join(process.cwd(), "public/cars", target.glbRelPath);
+    if (existsSync(glb)) {
+      const { triangles } = await loadPaintGeometry(target, glb);
+      let edges = 0;
+      let torn = 0;
+      for (const t of triangles) {
+        const f = t.faceNrm;
+        const wx = Math.abs(f[0]) ** 4;
+        const wy = (Math.max(f[1], 0) + 0.35 * Math.max(-f[1], 0)) ** 4;
+        const wz = Math.abs(f[2]) ** 6;
+        if (wx + wy < 2 * wz || f[1] < 0) continue;
+        const vs = [t.v0, t.v1, t.v2];
+        for (let i = 0; i < 3; i++) {
+          const a = vs[i];
+          const b = vs[(i + 1) % 3];
+          if (a[0] * b[0] < 0 || projectF1UnfoldPoint(env, a, f).appendage > 0 || projectF1UnfoldPoint(env, b, f).appendage > 0) continue;
+          const len = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+          const ds = Math.abs(f1UnfoldS(env, a[0], a[1], a[2], f[1]).body - f1UnfoldS(env, b[0], b[1], b[2], f[1]).body);
+          edges++;
+          if (ds > 2.5 * len + 0.02) torn++;
+        }
+      }
+      const share = torn / Math.max(edges, 1);
+      console.log(`    ${carId} body-area edges: ${edges}, stretched past 2.5x (+2 cm): ${torn} (${(share * 100).toFixed(2)} %)`);
+      assert.ok(share < 0.025, `${carId}: ${(share * 100).toFixed(2)} % of body edges stretch in the unfolded body area`);
+    }
+    }
+  });
+
+  await check("mod manifest takes \"layout\": \"unfolded\" for the F1 cars only, and the livery carries it", () => {
+    const known = modDefinitions();
+    const manifest = (skins: unknown[]) => ({ format: 1, id: "jdoe.unfold", name: "Unfolded", version: "1.0.0", credit: { author: "J. Doe", license: "CC BY 4.0" }, skins });
+    const ok = validateModManifest(
+      manifest([
+        { car: "lc26", id: "a", name: "A", swatch: ["#111111", "#ffffff"], atlas: "atlas.png", layout: "unfolded" },
+        { car: "lc25", id: "b", name: "B", swatch: ["#111111", "#ffffff"], atlas: "atlas.png", layout: "views" },
+      ]),
+      known
+    );
+    assert.equal(ok.ok, true, ok.ok ? "" : ok.errors.join("; "));
+    if (ok.ok) {
+      registerModContent([{ manifest: ok.manifest, origin: { packageId: ok.manifest.id, packageName: ok.manifest.name, version: ok.manifest.version } }]);
+      try {
+        const mods = modF1Liveries();
+        assert.equal(mods[0].atlasLayout, "unfolded");
+        assert.equal(mods[1].atlasLayout, undefined, "the six-view layout stays the default (no field)");
+      } finally {
+        registerModContent([]);
+      }
+    }
+    const mustFail = (skins: unknown[], pattern: RegExp, label: string) => {
+      const r = validateModManifest(manifest(skins), known);
+      assert.equal(r.ok, false, `${label}: expected failure`);
+      assert.ok(r.errors.some((e) => pattern.test(e)), `${label}: expected ${pattern}, got ${r.errors.join("; ")}`);
+    };
+    mustFail([{ car: "amg-gt3", id: "x", name: "X", swatch: ["#111111", "#ffffff"], atlas: "atlas.png", layout: "unfolded" }], /skins\[0\]\.layout.*lc26/, "unfolded on a GT3");
+    mustFail([{ car: "lc26", id: "x", name: "X", swatch: ["#111111", "#ffffff"], atlas: "atlas.png", layout: "flat" }], /skins\[0\]\.layout/, "unknown layout");
+    mustFail([{ car: "mtr-496r", id: "x", name: "X", swatch: ["#111111", "#ffffff"], layout: "unfolded" }], /skins\[0\]\.layout.*atlas/, "layout without an atlas");
+  });
+
+  await check("unfolded templates, overlays and previews exist for lc26 and lc25 at the right sizes", async () => {
+    for (const carId of ["lc26", "lc25"]) {
+      for (const [file, size] of [["template.png", 2048], ["overlay.png", 2048], ["preview.webp", 640]] as const) {
+        const p = join(process.cwd(), "docs/livery-templates", carId, `${carId}-unfolded-${file}`);
+        assert.ok(existsSync(p), `${p} is missing (npx tsx scripts/cars/build-livery-unfolded-templates.ts)`);
+        const meta = await sharp(p).metadata();
+        assert.equal(meta.width, size, `${p} width`);
+        assert.equal(meta.height, size, `${p} height`);
       }
     }
   });

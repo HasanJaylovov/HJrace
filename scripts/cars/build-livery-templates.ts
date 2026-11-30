@@ -26,6 +26,7 @@ import {
   projectPortedPoint,
   type AtlasPanelRect,
   type F1PanelId,
+  type F1UnfoldPanelId,
   type PortedPanelId,
   type PortedProjectionProfile,
 } from "../../src/lib/render/livery-projection";
@@ -44,7 +45,7 @@ const CLAMP_EDGE_EPS = 1e-3;
 const CLAMP_EDGE_STRIP_PX = 12;
 
 type TemplateCarId = "lc26" | "lc25" | "amg-gt3" | "bmw-m4-gt3" | "lc-lmdh";
-type AnyPanelId = F1PanelId | PortedPanelId;
+type AnyPanelId = F1PanelId | PortedPanelId | F1UnfoldPanelId;
 
 interface BaseTarget {
   readonly id: TemplateCarId;
@@ -165,11 +166,14 @@ function dot3(a: Vec3, b: Vec3): number {
 function panelNormalDir(pid: AnyPanelId): Vec3 {
   switch (pid) {
     case "top":
+    case "body":
       return [0, 1, 0];
     case "left":
+    case "sideLeft":
     case "fwEndplateLeft":
       return [1, 0, 0];
     case "right":
+    case "sideRight":
     case "fwEndplateRight":
       return [-1, 0, 0];
     case "rear":
@@ -1048,6 +1052,10 @@ interface StampSurfaceData {
   readonly rearWingTopOnlyMask: Uint8Array;
   /** Per-pixel painted rear-wing top-facing mask in the TOP panel (including any overlap) */
   readonly rearWingTopMask: Uint8Array;
+  /** Optional per-pixel mask where the picture lands on the car torn or twice; a stamp may not touch it */
+  readonly tearMask?: Uint8Array;
+  /** Optional per-pixel mask of flat bodywork a side view sees face-on (for lettering read from the side) */
+  readonly sideFacingMask?: Uint8Array;
 }
 
 interface PlacedStampRecord {
@@ -1069,6 +1077,8 @@ class BodyStampPlacer {
       rearWingRearSum: Int32Array | null;
       rearWingTopOnlySum: Int32Array | null;
       rearWingTopSum: Int32Array | null;
+      tearSum: Int32Array | null;
+      sideFacingSum: Int32Array | null;
       placed: RectBox[];
     }
   >();
@@ -1086,6 +1096,8 @@ class BodyStampPlacer {
         rearWingRearSum: pid === "rear" ? buildPrefixSum(surface.rearWingRearMask, rect) : null,
         rearWingTopOnlySum: pid === "top" ? buildPrefixSum(surface.rearWingTopOnlyMask, rect) : null,
         rearWingTopSum: pid === "top" ? buildPrefixSum(surface.rearWingTopMask, rect) : null,
+        tearSum: surface.tearMask ? buildPrefixSum(surface.tearMask, rect) : null,
+        sideFacingSum: surface.sideFacingMask ? buildPrefixSum(surface.sideFacingMask, rect) : null,
         placed: [],
       });
     }
@@ -1104,11 +1116,13 @@ class BodyStampPlacer {
       minFontSize: number;
       searchRadiusX: number;
       searchRadiusY: number;
-      mask?: "flat" | "rearWingRear" | "rearWingTop";
+      mask?: "flat" | "rearWingRear" | "rearWingTop" | "sideFacing";
       minCoverage?: number;
       maxSeamRatio?: number;
       xRange?: readonly [number, number];
       yRange?: readonly [number, number];
+      /** Draw the stamp turned half a turn (for surfaces the atlas shows upside down) */
+      rotate180?: boolean;
     }
   ): { x: number; y: number; fontSize: number; coverage: number } | null {
     const idx = this.panels.get(pid);
@@ -1120,6 +1134,8 @@ class BodyStampPlacer {
     const candidateSums: Int32Array[] = [];
     if (opts.mask === "rearWingRear") {
       if (idx.rearWingRearSum) candidateSums.push(idx.rearWingRearSum);
+    } else if (opts.mask === "sideFacing") {
+      if (idx.sideFacingSum) candidateSums.push(idx.sideFacingSum);
     } else if (opts.mask === "rearWingTop") {
       if (idx.rearWingTopOnlySum) candidateSums.push(idx.rearWingTopOnlySum);
       if (idx.rearWingTopSum) candidateSums.push(idx.rearWingTopSum);
@@ -1166,6 +1182,7 @@ class BodyStampPlacer {
             const seamPx = queryPrefixSum(idx.seamSum, r, x0, y0, tw, th);
             const seamRatio = seamPx / area;
             if (seamRatio > maxSeamRatio) continue;
+            if (idx.tearSum && queryPrefixSum(idx.tearSum, r, x0, y0, tw, th) > 0) continue;
 
             const candBox: RectBox = { x: x0 - 6, y: y0 - 6, w: tw + 12, h: th + 12 };
             let overlaps = false;
@@ -1204,8 +1221,9 @@ class BodyStampPlacer {
     const found = this.findStamp(pid, text, target, opts);
     if (!found) return false;
     const strokeW = found.fontSize <= 20 ? 4 : 6;
+    const turn = opts.rotate180 ? ` transform="rotate(180 ${found.x.toFixed(1)} ${found.y.toFixed(1)})"` : "";
     parts.push(
-      `<text x="${found.x.toFixed(1)}" y="${found.y.toFixed(1)}" text-anchor="middle" dominant-baseline="central" font-size="${found.fontSize}" fill="#0f172a" stroke="#ffffff" stroke-width="${strokeW}" paint-order="stroke" class="stamp">${escXml(text)}</text>`
+      `<text x="${found.x.toFixed(1)}" y="${found.y.toFixed(1)}" text-anchor="middle" dominant-baseline="central" font-size="${found.fontSize}" fill="#0f172a" stroke="#ffffff" stroke-width="${strokeW}" paint-order="stroke" class="stamp"${turn}>${escXml(text)}</text>`
     );
     const w = estimateTextWidth(text, found.fontSize) + 16;
     const h = Math.round(found.fontSize * 1.25) + 12;
@@ -2327,15 +2345,26 @@ async function main(): Promise<void> {
 
 export {
   assertLabelsOffPaintedGeometry,
+  BodyStampPlacer,
+  panelNormalDir,
   buildF1VectorLayers,
   buildPortedVectorLayers,
   CLAMP_EDGE_STRIP_PX,
+  createLabelEmitter,
+  dot3,
+  drawLine,
+  edgeKey,
+  escXml,
   loadPaintGeometry,
   markClampedTriangleEdges,
+  PanelLabelPlacer,
+  quantKey,
   rasterizeTemplateMasks,
   rasterizeTriangle,
+  svgHeader,
   TARGETS as LIVERY_TEMPLATE_TARGETS,
 };
+export type { PaintTri, StampSurfaceData };
 
 function isDirectRun(): boolean {
   const entry = process.argv[1];

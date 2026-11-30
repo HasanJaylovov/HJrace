@@ -124,6 +124,7 @@ For a painted picture:
 
 - `atlas` names the picture inside the livery's folder (`.png`, `.webp`, `.jpg`, or `.jpeg`), painted on the car's template. It must be square, from 1024 to 4096 pixels; `check` warns if it isn't 2048 × 2048, the size the game is made for. `atlas` can't be combined with `files`, and the F1 cars take only this kind.
 - `finish` (optional) is the paint's finish: `gloss` (the default), `satin`, `matte`, `metallic`, or `chrome`.
+- `layout` (optional, `lc26` and `lc25` only) says which template the picture was painted on: `views` (the default, flat views of the car) or `unfolded` (the body as one unfolded area). [Painting liveries](LIVERIES.md#the-unfolded-body-lc26-and-lc25) explains the difference.
 - An F1 livery shows up in that car's livery picker under Installed mods; a livery made for `lc26` doesn't appear on `lc25`, or the other way round.
 
 For texture files:
