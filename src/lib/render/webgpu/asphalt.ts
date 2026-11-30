@@ -105,6 +105,9 @@ export interface AsphaltNodeArgs {
       stretch: number;
       share: number;
       coneCos: number;
+      coneInnerCos: number;
+      cover: readonly [number, number, number, number, number];
+      nearM: readonly [number, number];
       gain: number;
       color: readonly [number, number, number];
     };
@@ -475,6 +478,13 @@ registerNodePatch("asphalt-sheen", (material, ...args) => {
           const Ay = min(1.0, Ax.mul(sheenK.stretch)).toVar();
           const Ga2 = Ax.mul(Ay).toVar();
           const G1V = BNV.mul(2.0).div(BNV.add(sqrt(Ga2.add(float(1.0).sub(Ga2).mul(BNV).mul(BNV))))).toVar();
+          const Fr = pow(float(1.0).sub(BNV), 5.0).mul(0.98).add(0.02).toVar();
+          const cv = sheenK.cover;
+          const cover = clamp(
+            float(cv[0]).add(valueNoise(P.xz.div(cv[2]) as unknown as V2).mul(cv[1])).add(valueNoise(P.xz.div(cv[4]).add(7.3) as unknown as V2).mul(cv[3])),
+            0.1,
+            1.4
+          ).toVar();
           const sheen = float(0.0).toVar();
           Loop(look.beamSlots, ({ i }: { i: THREE.Node<"int"> }) => {
             If(float(i).lessThan(beamCount), () => {
@@ -493,20 +503,28 @@ registerNodePatch("asphalt-sheen", (material, ...args) => {
                 const up = cross(right, fwd);
                 const shape = lowBeamLite(dot(L, right).negate().div(z).mul(57.29578) as unknown as F, dot(L, up).negate().div(z).mul(57.29578) as unknown as F);
                 const win = float(1.0).sub(r.mul(r).mul(r).mul(r));
-                const E = bp.w.mul(sheenK.gain).mul(shape).mul(win).mul(win).div(pow(max(dist, 0.1), 0.8));
+                // the cone's edge, soft (near the car it runs across the road)
+                const coneSoft = smoothstep(sheenK.coneCos, sheenK.coneInnerCos, z);
+                const E = bp.w
+                  .mul(sheenK.gain)
+                  .mul(shape)
+                  .mul(coneSoft)
+                  .mul(win)
+                  .mul(win)
+                  .div(pow(max(dist, 0.1), 0.8))
+                  .mul(smoothstep(sheenK.nearM[0], sheenK.nearM[1], dist));
                 const H = normalize(L.add(BV)).toVar();
                 const Ht = dot(H, T).div(Ay);
                 const Hb = dot(H, Bt).div(Ax);
                 const Hn = dot(H, BN);
                 const den = Ht.mul(Ht).add(Hb.mul(Hb)).add(Hn.mul(Hn));
                 const Dg = float(1.0).div(Ax.mul(Ay).mul(den).mul(den).mul(Math.PI));
-                const Fr = pow(float(1.0).sub(clamp(dot(BV, H), 0.0, 1.0)), 5.0).mul(0.98).add(0.02);
                 const G1L = NL.mul(2.0).div(NL.add(sqrt(Ga2.add(float(1.0).sub(Ga2).mul(NL).mul(NL)))));
                 sheen.addAssign(E.mul(Dg).mul(Fr).mul(G1L).mul(G1V).div(BNV.mul(4.0)));
               });
             });
           });
-          (reflected.directSpecular as V3).addAssign(vec3(...sheenK.color).mul(sheen.mul(s.mirror).mul(sheenK.share)));
+          (reflected.directSpecular as V3).addAssign(vec3(...sheenK.color).mul(sheen.mul(cover).mul(s.mirror).mul(sheenK.share)));
         });
       });
       return lm;

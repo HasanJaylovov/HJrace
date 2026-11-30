@@ -4186,6 +4186,9 @@ export class DriveSession {
     /** The beams whose pools shine on the wet road (wet-road-lamps.ts pickWetRoadBeams): the player's and the others' */
     const wetPlayerBeam: HeadlightBeam = { pos: new THREE.Vector3(), dir: new THREE.Vector3(), intensity: 0, range: 1 };
     const wetBeams: HeadlightBeam[] = [];
+    /** `?profile`: the beams' sheen on and off, and its strength, within one session (A/B stills of the same moment) */
+    const wetBeamDebug = { on: true, gain: 1 };
+    if (profiling) (window as unknown as { __lcWetBeams?: typeof wetBeamDebug }).__lcWetBeams = wetBeamDebug;
     const rainLamp = new THREE.Color();
     /**
      * WebGPU: the street lamps nearest the camera, lighting the streaks under them (rain-fx.ts RainLight.lamps) as
@@ -6902,13 +6905,13 @@ export class DriveSession {
         }
         pickWetRoadLamps(wetLampScratch, wetLampCount, rainCamPos, WET_LAMPS_BY_QUALITY[settings.graphics.quality], wetRoadNow);
         // The beams' pools on the wet road: the player's beam and every other car's, the nearest few
-        const wetBeamMax = WET_BEAMS_BY_QUALITY[settings.graphics.quality];
+        const wetBeamMax = wetBeamDebug.on ? WET_BEAMS_BY_QUALITY[settings.graphics.quality] : 0;
         wetBeams.length = 0;
         if (wetRoadNow && wetBeamMax > 0) {
           if (carHeadlights.beam(wetPlayerBeam)) wetBeams.push(wetPlayerBeam);
           for (let i = 0; i < beamCount; i++) wetBeams.push(beamScratch[i]);
         }
-        pickWetRoadBeams(wetBeams, wetBeams.length, rainCamPos, wetBeamMax, wetRoadNow);
+        pickWetRoadBeams(wetBeams, wetBeams.length, rainCamPos, wetBeamMax, wetRoadNow, wetBeamDebug.gain);
         visualFx.setLightLevel(skyLight);
         const hasEye = rainCockpitEye !== null;
         if (

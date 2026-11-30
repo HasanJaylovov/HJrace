@@ -556,6 +556,9 @@ export function applyAsphaltSheen(material: THREE.MeshStandardMaterial, mask: Ra
         stretch: BEAM_SHEEN_STRETCH,
         share: BEAM_SHEEN_SHARE,
         coneCos: Math.cos(CONE_OUTER_RAD),
+        coneInnerCos: Math.cos(CONE_OUTER_RAD * BEAM_SHEEN_CONE_SOFT),
+        cover: BEAM_SHEEN_COVER,
+        nearM: BEAM_SHEEN_NEAR_M,
         gain: LOW_BEAM_GAIN,
         color: BEAM_SHEEN_COLOR,
       },
@@ -746,8 +749,14 @@ const BEAM_SHEEN_FILM_ROUGHNESS = 0.42;
 const BEAM_SHEEN_PUDDLE_ROUGHNESS = 0.3;
 const BEAM_SHEEN_RAIN_ROUGHNESS = 0.08;
 const BEAM_SHEEN_STRETCH = 3;
-const BEAM_SHEEN_SHARE = 0.5;
+const BEAM_SHEEN_SHARE = 0.12;
 const BEAM_SHEEN_COLOR: readonly [number, number, number] = [0.92, 0.95, 1.0];
+/** The film's cover for the sheen: base, broad noise's share and size (m), fine noise's share and size (m) */
+const BEAM_SHEEN_COVER: readonly [number, number, number, number, number] = [0.85, 0.25, 2.4, 0.15, 0.55];
+/** The sheen fades in this far ahead of the lamp (m): under the bumper the view is too steep for it */
+const BEAM_SHEEN_NEAR_M: readonly [number, number] = [3, 12];
+/** The cone's soft edge: from the cone's outer angle in to this share of it */
+const BEAM_SHEEN_CONE_SOFT = 0.7;
 /**
  * The state map's looks: the darkest skid mark's albedo and roughness, the marbles' albedo, dirt's colour (linear). A
  * mark much smoother than the road beside it mirrors the sky and reads light, not dark: it stays nearly as rough
@@ -952,8 +961,10 @@ if ( uAsphaltDetail > 0.5 ) {
 	}
 	// The beams' pools on the wet road: the broad, rough share of the water's microfacets (ripples, the aggregate's tops
 	// through the film) sends some of a headlight's light back toward a camera behind the lamp, which the film's own
-	// narrow highlight never does. GGX stretched along the view, with water's Fresnel and Smith's shadowing (which keeps
-	// the grazing pool from blowing out), lit as the beams light the road (the low beam's shape and fall-off)
+	// narrow highlight never does. GGX stretched along the view with Smith's shadowing, lit as the beams light the road
+	// (the low beam's shape and fall-off). Its Fresnel is the view's (as a rough lobe's integral is: the sheen grows toward
+	// the grazing pool far ahead, not under the bumper), and the film's cover varies across the road, so the pool reads
+	// as water in patches rather than as a lit floor
 	if ( lc26Mirror > 0.0 && uWetBeamCount > 0.5 ) {
 		vec3 lc26BV = normalize( cameraPosition - vLc26WorldPos );
 		vec3 lc26BN = normalize( ( vec4( normal, 0.0 ) * viewMatrix ).xyz );
@@ -966,6 +977,8 @@ if ( uAsphaltDetail > 0.5 ) {
 		float lc26BAy = min( 1.0, lc26BAx * ${BEAM_SHEEN_STRETCH.toFixed(1)} );
 		float lc26BGa2 = lc26BAx * lc26BAy;
 		float lc26BG1V = 2.0 * lc26BNV / ( lc26BNV + sqrt( lc26BGa2 + ( 1.0 - lc26BGa2 ) * lc26BNV * lc26BNV ) );
+		float lc26BFr = 0.02 + 0.98 * pow( 1.0 - lc26BNV, 5.0 );
+		float lc26BCover = clamp( ${BEAM_SHEEN_COVER[0].toFixed(2)} + ${BEAM_SHEEN_COVER[1].toFixed(2)} * lc26ValueNoise( vLc26WorldPos.xz / ${BEAM_SHEEN_COVER[2].toFixed(2)} ) + ${BEAM_SHEEN_COVER[3].toFixed(2)} * lc26ValueNoise( vLc26WorldPos.xz / ${BEAM_SHEEN_COVER[4].toFixed(2)} + 7.3 ), 0.1, 1.4 );
 		float lc26Sheen = 0.0;
 		for ( int i = 0; i < ${WET_BEAM_SLOTS}; i ++ ) {
 			if ( float( i ) >= uWetBeamCount ) break;
@@ -979,23 +992,25 @@ if ( uAsphaltDetail > 0.5 ) {
 			float lc26BZ = - dot( lc26BL, lc26BD.xyz );
 			float lc26BNL = dot( lc26BN, lc26BL );
 			if ( lc26BZ <= ${Math.cos(CONE_OUTER_RAD).toFixed(4)} || lc26BNL <= 0.0 ) continue;
+			// the cone's edge, soft (near the car it runs across the road)
+			float lc26BCone = smoothstep( ${Math.cos(CONE_OUTER_RAD).toFixed(4)}, ${Math.cos(CONE_OUTER_RAD * BEAM_SHEEN_CONE_SOFT).toFixed(4)}, lc26BZ );
 			// the point's angles off the beam's axis, right and up (the world's up: tangents in degrees)
 			vec3 lc26BRight = vec3( - lc26BD.z, 0.0, lc26BD.x ) * inversesqrt( max( lc26BD.x * lc26BD.x + lc26BD.z * lc26BD.z, 1e-6 ) );
 			vec3 lc26BUp = cross( lc26BRight, lc26BD.xyz );
 			float lc26BShape = lc26WbLowBeam( - dot( lc26BL, lc26BRight ) / lc26BZ * 57.29578, - dot( lc26BL, lc26BUp ) / lc26BZ * 57.29578 );
 			float lc26BWin = 1.0 - lc26Br * lc26Br * lc26Br * lc26Br;
-			float lc26BE = lc26BP.w * ${LOW_BEAM_GAIN.toFixed(2)} * lc26BShape * lc26BWin * lc26BWin / pow( max( lc26BDist, 0.1 ), 0.8 );
+			float lc26BE = lc26BP.w * ${LOW_BEAM_GAIN.toFixed(2)} * lc26BShape * lc26BCone * lc26BWin * lc26BWin / pow( max( lc26BDist, 0.1 ), 0.8 );
+			lc26BE *= smoothstep( ${BEAM_SHEEN_NEAR_M[0].toFixed(1)}, ${BEAM_SHEEN_NEAR_M[1].toFixed(1)}, lc26BDist );
 			vec3 lc26BH = normalize( lc26BL + lc26BV );
 			float lc26BHt = dot( lc26BH, lc26BT ) / lc26BAy;
 			float lc26BHb = dot( lc26BH, lc26BB ) / lc26BAx;
 			float lc26BHn = dot( lc26BH, lc26BN );
 			float lc26BDen = lc26BHt * lc26BHt + lc26BHb * lc26BHb + lc26BHn * lc26BHn;
 			float lc26BDg = 1.0 / ( PI * lc26BAx * lc26BAy * lc26BDen * lc26BDen );
-			float lc26BFr = 0.02 + 0.98 * pow( 1.0 - clamp( dot( lc26BV, lc26BH ), 0.0, 1.0 ), 5.0 );
 			float lc26BG1L = 2.0 * lc26BNL / ( lc26BNL + sqrt( lc26BGa2 + ( 1.0 - lc26BGa2 ) * lc26BNL * lc26BNL ) );
 			lc26Sheen += lc26BE * lc26BDg * lc26BFr * lc26BG1L * lc26BG1V / ( 4.0 * lc26BNV );
 		}
-		reflectedLight.directSpecular += vec3( ${BEAM_SHEEN_COLOR.map((c) => c.toFixed(2)).join(", ")} ) * ( lc26Sheen * lc26Mirror * ${BEAM_SHEEN_SHARE.toFixed(2)} );
+		reflectedLight.directSpecular += vec3( ${BEAM_SHEEN_COLOR.map((c) => c.toFixed(2)).join(", ")} ) * ( lc26Sheen * lc26BCover * lc26Mirror * ${BEAM_SHEEN_SHARE.toFixed(2)} );
 	}
 #endif
 #include <lights_fragment_end>

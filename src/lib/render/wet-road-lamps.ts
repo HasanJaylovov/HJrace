@@ -129,7 +129,7 @@ const beamDist: number[] = [];
  * shader's uniforms. A beam coming toward the camera gives way as it turns to face it: what its pool sends that way is
  * the lamp's own streak (pickWetRoadLamps), drawn already. `max` 0 or a dry road clears them.
  */
-export function pickWetRoadBeams(beams: readonly WetBeam[], count: number, camera: THREE.Vector3, max: number, wet: boolean): number {
+export function pickWetRoadBeams(beams: readonly WetBeam[], count: number, camera: THREE.Vector3, max: number, wet: boolean, gain = 1): number {
   const u = wetBeamUniforms;
   beamOrder.length = 0;
   const n = Math.min(WET_BEAM_SLOTS, Math.max(0, Math.floor(max)));
@@ -148,7 +148,7 @@ export function pickWetRoadBeams(beams: readonly WetBeam[], count: number, camer
   for (let s = 0; s < beamOrder.length && k < n; s++) {
     const b = beams[beamOrder[s]];
     const facing = toCam.subVectors(camera, b.pos).normalize().dot(b.dir);
-    const strength = b.intensity * (1 - THREE.MathUtils.smoothstep(facing, 0.2, 0.8));
+    const strength = gain * b.intensity * (1 - THREE.MathUtils.smoothstep(facing, 0.2, 0.8));
     if (!(strength > 0)) continue;
     u.uWetBeamPos.value[k].set(b.pos.x, b.pos.y, b.pos.z, strength);
     u.uWetBeamDir.value[k].set(b.dir.x, b.dir.y, b.dir.z, Math.max(1, b.range));
