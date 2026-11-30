@@ -163,7 +163,7 @@ async function main(): Promise<void> {
   // 3. A race entrant's name ---------------------------------------------------------------------------------------------
   {
     const slot = raceSlot(Math.ceil(NOW / 1_200_000) + 1, 1200);
-    const server = new RaceServer(fakeState(), {} as Env, () => slot.startsMs - 10 * 60_000);
+    const server = new RaceServer(fakeState(), {} as Env, () => slot.startsMs - 10 * 60_000, 'inline');
     const names: string[] = [];
     for (const [peer, name] of [['peer_a', 'Admin'], ['peer_b', 'Bea']] as const) {
       const ws = new FakeSocket();

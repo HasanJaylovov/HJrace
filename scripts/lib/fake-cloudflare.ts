@@ -4,7 +4,7 @@
  */
 import { DatabaseSync } from 'node:sqlite';
 import type { D1Database, D1PreparedStatement, D1Result, DurableObjectState, R2Bucket, ServerSocket } from '../../cloudflare/api/types';
-import { decodeState, StateInfoMemory } from '../../src/lib/net/wire';
+import { decodeState, isBundle, StateInfoMemory, statePacketsOf } from '../../src/lib/net/wire';
 
 type Bind = null | number | bigint | string;
 
@@ -71,15 +71,26 @@ export class FakeSocket implements ServerSocket {
       this.sent.push(JSON.parse(message));
       return;
     }
-    // A car state, in binary: kept decoded (`binary` marks it), or as undecodable
-    const decoded = decodeState(message, this.stateInfo);
-    if (!decoded.ok) {
-      this.sent.push({ undecodable: decoded.reason });
-      return;
+    // Car states, in binary (a bundle of them, or one): each kept decoded (`binary` marks it), or as undecodable
+    this.binaryMessages++;
+    this.binaryBytes += message.byteLength;
+    if (isBundle(message)) this.bundles++;
+    const packets = statePacketsOf(message);
+    if (packets.length === 0) this.sent.push({ undecodable: 'bundle' });
+    for (const p of packets) {
+      const decoded = decodeState(p, this.stateInfo);
+      if (!decoded.ok) {
+        this.sent.push({ undecodable: decoded.reason });
+        continue;
+      }
+      if (decoded.info && typeof decoded.packet.peerId === 'string') this.stateInfo.set(decoded.packet.peerId, decoded.info);
+      this.sent.push({ ...decoded.packet, binary: true });
     }
-    if (decoded.info && typeof decoded.packet.peerId === 'string') this.stateInfo.set(decoded.packet.peerId, decoded.info);
-    this.sent.push({ ...decoded.packet, binary: true });
   }
+  /** Binary messages sent to this socket, how many of them were bundles, and their bytes */
+  binaryMessages = 0;
+  bundles = 0;
+  binaryBytes = 0;
   close(code?: number): void {
     this.closed ??= code ?? 1000;
     this.readyState = 3;

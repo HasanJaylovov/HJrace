@@ -7,7 +7,8 @@
  * follows it with the code that follows a host:
  *   client -> server  { ctl: hello | identify | ping | pong | finish, from }   and car state packets (binary, state-codec.ts)
  *   server -> client  { t: "welcome", now, startsMs, index }, then { ctl: lobby | start | pong | result, from: "race_server" },
- *                     the other cars' state packets, and their pings and pongs (each car measures its delay to each other)
+ *                     the other cars' state packets, every SERVER_RELAY_INTERVAL_MS in one bundle per car (state-relay.ts),
+ *                     and their pings and pongs (each car measures its delay to each other)
  *                     { t: "closed" | "full" | "started" | "taken" | "bad" | "update" } when it won't take the socket,
  *                     { t: "banned" } when the car's name, driver key or player account is barred (driver_bans)
  *                     ("update": the game is another version than this server's, PROTOCOL_VERSION, which it says in `v`)
@@ -31,6 +32,8 @@
  */
 import { RACE_COUNTDOWN_MS, RACE_JOIN_CUTOFF_MS, raceRules, raceSlot } from "../../src/lib/net/race-schedule";
 import { addFinish, finishProblem, newResultBook, resultCloseMs, resultDue, resultMessage, setStewardTally, type FinishMessage, type ResultBook } from "../../src/lib/net/official-result";
+import { maxCarsOn, MAX_CARS } from "../../src/lib/net/grid-slots";
+import { SERVER_RELAY_INTERVAL_MS, StateRelay } from "../../src/lib/net/state-relay";
 import { RaceSteward, type StewardConfig, type StewardIncident, type StewardSnapshot } from "../../src/lib/net/steward/race-steward";
 import { nextSafetyRating, SR_GHOST_LINE, SR_START } from "../../src/lib/net/safety-rating";
 import { accountsOfKeys } from "./name-proof";
@@ -42,13 +45,11 @@ import {
   StateInfoMemory,
   decodeState,
   dedupeDriverCodes,
-  encodeState,
   isVehicleAllowed,
   normalizeDriverCode,
   sanitizeControl,
   sanitizePacket,
   startTypeForClass,
-  stateInfoJson,
   vehicleClassOf,
   type LobbyPlayer, type LobbyState, type OfficialResultRow, type RaceStartInfo, type VehicleRule } from "../../src/lib/net/wire";
 import { foldVehicleModelId, isVehicleModelId, type VehicleModelId } from "../../src/types/f1";
@@ -58,7 +59,8 @@ import { storeRaceResult, type RaceEntrant } from "./results";
 import { workers, type D1Database, type D1PreparedStatement, type DurableObjectState, type Env, type ServerSocket } from "./types";
 
 export const RACE_SERVER_ID = "race_server";
-export const MAX_RACERS = 16;
+/** Most cars in a race; fewer on a circuit whose grid has fewer slots (`seats`) */
+export const MAX_RACERS = MAX_CARS;
 /** Names a look at the next race gives (the count covers everyone) */
 const MAX_PEEK_NAMES = 6;
 const TOKEN_RE = /^[A-Za-z0-9_-]{8,64}$/;
@@ -164,11 +166,20 @@ export class RaceServer {
   private steward: RaceSteward | null | undefined;
   /** When race control's counts were last kept in storage (race clock ms) */
   private stewardSavedMs = -Infinity;
+  /** The cars' states of this tick, sent to everyone in one bundle each every SERVER_RELAY_INTERVAL_MS */
+  private relayed = new StateRelay<ServerSocket>();
+  private flushDue = false;
+  private lastFlushMs = -Infinity;
 
   constructor(
     private readonly state: DurableObjectState,
     private readonly env: Env,
     private readonly now: () => number = Date.now,
+    /**
+     * Runs the next relay tick after `ms`. "inline": every packet is passed on as it comes, in a bundle of its own (the
+     * headless checks, which run on the test's clock)
+     */
+    private readonly schedule: ((run: () => void, ms: number) => void) | "inline" = (run, ms) => void setTimeout(run, ms),
   ) {
     // Plain-text "ping"/"pong" keepalives are answered at the edge without waking the Durable Object;
     // JSON clock-sync messages (`{ ctl: { type: "ping", t0 } }`) pass through untouched.
@@ -278,7 +289,7 @@ export class RaceServer {
       if (!race.grid.includes(peer) || tokens[peer] !== token) return refuse("started");
     } else if (same.length === 0) {
       if (nowMs > meta.startsMs - RACE_JOIN_CUTOFF_MS) return refuse("closed");
-      if (this.sockets().length >= MAX_RACERS) return refuse("full");
+      if (this.sockets().length >= this.seats(meta)) return refuse("full");
     }
     let previous: Partial<Entrant> | null = same.length > 0 ? entrantOf(same[0]) : null;
     // Back in the race after its old socket closed: the car is in the lobby again under the name it raced with (the
@@ -301,6 +312,11 @@ export class RaceServer {
     // Back in a race that has finishers: the result as it stands
     const book = race ? await this.getBook() : null;
     if (book && book.firstFinishMs !== null) send(ws, this.resultText(book));
+  }
+
+  /** The cars this race seats: its circuit's grid, MAX_RACERS at most */
+  private seats(meta: Meta): number {
+    return Math.min(MAX_RACERS, maxCarsOn(raceRules(meta).race.trackId));
   }
 
   /** Who is waiting for this race: how many, and the names of the first to join. Read only, so a look never sets a race up */
@@ -469,7 +485,10 @@ export class RaceServer {
     // Text is control only: car states come in binary (takeState)
   }
 
-  /** A car's state: cleaned, then passed on to the others in binary, with its slow fields when it carried them */
+  /**
+   * A car's state: cleaned, then kept for the tick's bundles (flushRelay) with its slow fields when it carried them.
+   * Race control takes every packet as it comes; it judges once a tick
+   */
   private async takeState(ws: ServerSocket, who: Entrant, message: ArrayBuffer, nowMs: number): Promise<void> {
     if (message.byteLength > MAX_STATE_BYTES) return;
     let memory = this.stateInfo.get(ws);
@@ -496,20 +515,39 @@ export class RaceServer {
     if (steward?.isOut(who.peer)) return;
     const coercedInfo = pkt.vehicle === undefined && race.vehicle !== undefined;
     const outboundPkt = coercedInfo ? { ...pkt, vehicle: race.vehicle } : pkt;
-    this.relay(ws, encodeState(outboundPkt, decoded.info || coercedInfo ? stateInfoJson(outboundPkt) : undefined));
+    this.relayed.put(ws, outboundPkt, decoded.info !== undefined || coercedInfo);
     if (outboundPkt.race?.id === race.id) {
       this.dist.set(who.peer, outboundPkt.race.dist);
-      if (steward) {
-        steward.ingest(who.peer, outboundPkt, nowMs);
-        await this.runSteward(steward, nowMs);
-      }
+      steward?.ingest(who.peer, outboundPkt, nowMs);
     }
+    if (this.schedule === "inline") await this.flushRelay();
+    else this.scheduleFlush(nowMs);
     // Only a car that has raced may report a finish
     const seen = await this.getSeen();
     if (!seen.has(who.peer)) {
       seen.add(who.peer);
       await this.state.storage.put("seen", [...seen]);
     }
+  }
+
+  /** The next relay tick, unless one is due already: SERVER_RELAY_INTERVAL_MS after the last */
+  private scheduleFlush(nowMs: number): void {
+    if (this.flushDue || this.schedule === "inline") return;
+    this.flushDue = true;
+    this.schedule(() => void this.flushRelay(), Math.max(0, this.lastFlushMs + SERVER_RELAY_INTERVAL_MS - nowMs));
+  }
+
+  /**
+   * A relay tick: every car gets the others' newest states in one bundle (split only past MAX_BUNDLE_BYTES), then
+   * race control judges what came in. Public for the tests, which run the ticks themselves
+   */
+  async flushRelay(): Promise<void> {
+    this.flushDue = false;
+    const nowMs = this.now();
+    this.lastFlushMs = nowMs;
+    if (this.relayed.size > 0) this.relayed.flush(this.sockets(), send);
+    const steward = this.race ? await this.getSteward() : null;
+    if (steward) await this.runSteward(steward, nowMs);
   }
 
   /** Keeps the SHA-256 of a car's driver key, never the key: at the end it proves the name the car raced under */
@@ -875,7 +913,8 @@ export class RaceServer {
         (last === undefined || nowMs - last <= GONE_AFTER_MS)
       );
     });
-    const entrants = present.map(entrantOf).filter((e): e is Entrant => e !== null);
+    // Never more than the grid seats (the door shut at that many; a car back on a new socket is the same car)
+    const entrants = present.map(entrantOf).filter((e): e is Entrant => e !== null).slice(0, this.seats(meta));
     if (entrants.length === 0) return this.shut();
 
     const times = await this.challengeTimes(rules.id, rules.trackId, rules.vehicle, entrants);

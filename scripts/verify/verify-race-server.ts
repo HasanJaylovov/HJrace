@@ -35,6 +35,8 @@ import type { R2Bucket } from '../../cloudflare/api/types';
 import type { OfficialResultRow } from '../../src/lib/net/wire';
 import { parseDriverRecord, parseWeekRaceResults } from '../../src/lib/net/race-results';
 import { FakeSocket, fakeD1, fakeState } from '../lib/fake-cloudflare';
+import { gridSlotsOf, maxCarsOn } from '../../src/lib/net/grid-slots';
+import { MAX_BUNDLE_BYTES } from '../../src/lib/net/state-codec';
 
 const failures: string[] = [];
 const check = (name: string, ok: boolean, detail = '') => {
@@ -109,7 +111,7 @@ async function main() {
     .prepare("INSERT INTO laps (id, track_id, vehicle, physics, event, assists, realism, surface, compound, name_key, driver_name, driver_code, lap_time_ms, s1_ms, s2_ms, s3_ms, recorded_at, created_at) VALUES ('x', ?, ?, 2, ?, 'pro', 'full', 'dry', 'soft', 'bea', 'Bea', 'BEA', 90000, 1, 1, 1, 1, 1)")
     .bind(rules.trackId, rules.vehicle, rules.id)
     .run();
-  let server = new RaceServer(state, { BOARD_DB: db } as unknown as Env, () => nowMs);
+  let server = new RaceServer(state, { BOARD_DB: db } as unknown as Env, () => nowMs, 'inline');
   const join_ = async (peer: string, tok: string, name?: string) => {
     const ws = new FakeSocket();
     await server.connect(ws, peer, tok, slot, V);
@@ -259,7 +261,7 @@ async function main() {
   await finish(al, 'peer_al', { timeS: laps * 79 });
   check('the first report stands: a repeat only hears the result again', results(al).length === 2 && results(al)[1].rows[0].timeS === laps * 80 + 5);
   // Evicted meanwhile: a new instance on the same storage
-  const revived = new RaceServer(state, { BOARD_DB: db } as unknown as Env, () => nowMs);
+  const revived = new RaceServer(state, { BOARD_DB: db } as unknown as Env, () => nowMs, 'inline');
   nowMs += 90_000;
   await revived.alarm();
   const final = results(bea).find((r) => r.final);
@@ -298,7 +300,7 @@ async function main() {
 
   // Nobody came
   const empty = fakeState();
-  const quiet = new RaceServer(empty, {} as Env, () => nowMs);
+  const quiet = new RaceServer(empty, {} as Env, () => nowMs, 'inline');
   nowMs = slot.startsMs - 60_000;
   const lone = new FakeSocket();
   await quiet.connect(lone, 'peer_lone', token('l'), slot, V);
@@ -310,17 +312,76 @@ async function main() {
 
   // Full
   const packed = fakeState();
-  const busy = new RaceServer(packed, {} as Env, () => slot.startsMs - 60_000);
-  for (let i = 0; i < MAX_RACERS; i++) await busy.connect(new FakeSocket(), `peer_${i}`, token('p'), slot, V);
+  const busy = new RaceServer(packed, {} as Env, () => slot.startsMs - 60_000, 'inline');
+  const seats = Math.min(MAX_RACERS, maxCarsOn(rules.race.trackId));
+  check('a race seats 24 cars, or fewer on a circuit whose grid has fewer slots', MAX_RACERS === 24 && seats === Math.min(24, gridSlotsOf(rules.race.trackId)), `${seats} on ${rules.race.trackId}`);
+  const seated: FakeSocket[] = [];
+  for (let i = 0; i < seats; i++) {
+    const ws = new FakeSocket();
+    seated.push(ws);
+    await busy.connect(ws, `peer_${i}`, token('p'), slot, V);
+  }
   const extra = new FakeSocket();
   await busy.connect(extra, 'peer_extra', token('p'), slot, V);
-  check(`entrant ${MAX_RACERS + 1} is told the race is full`, extra.last()?.t === 'full');
+  check(`entrant ${seats + 1} is told the race is full`, extra.last()?.t === 'full' && seated.every((ws) => ws.last()?.t !== 'full'));
   // Another version of the game: told to reload, before anything else is looked at
   const older = new FakeSocket();
   await busy.connect(older, 'peer_older', token('o'), slot, null);
   const newer = new FakeSocket();
   await busy.connect(newer, 'peer_newer', token('n'), slot, String(PROTOCOL_VERSION + 1));
   check('a game of another version (an older one says none) is told to reload', older.last()?.t === 'update' && newer.last()?.t === 'update' && older.closed !== null && newer.closed !== null);
+
+  // The relay: one bundle per car per tick, with every other car's newest state
+  {
+    const st = fakeState();
+    let t = slot.startsMs - 40_000;
+    const ticks: (() => void)[] = [];
+    const srv = new RaceServer(st, {} as Env, () => t, (run) => ticks.push(run));
+    const n = Math.min(MAX_RACERS, maxCarsOn(rules.race.trackId));
+    const cars: FakeSocket[] = [];
+    for (let i = 0; i < n; i++) {
+      const ws = new FakeSocket();
+      cars.push(ws);
+      await srv.connect(ws, `peer_b${i}`, token(String.fromCharCode(97 + (i % 26))), slot, V);
+      await srv.webSocketMessage(ws, JSON.stringify({ ctl: { type: 'hello', name: `Driver ${i}`, code: 'DRV', color: '#123456', vehicle: rules.race.vehicle }, from: `peer_b${i}` }));
+    }
+    t = slot.startsMs - RACE_COUNTDOWN_MS;
+    await srv.alarm();
+    const raceId = startOf(cars[0])?.id ?? '';
+    check(`relay: ${n} cars on the grid`, startOf(cars[0])?.grid.length === n, String(startOf(cars[0])?.grid.length));
+    const send = async (seq: number, info: boolean) => {
+      for (let i = 0; i < n; i++) {
+        const p = packet(`peer_b${i}`, { seq, vehicle: rules.race.vehicle, trackId: rules.race.trackId, race: { id: raceId, dist: 100 + i, fin: null, best: null } });
+        await srv.webSocketMessage(cars[i], info ? carState(p) : encodeState(p as unknown as StatePacketFields));
+      }
+    };
+    for (const ws of cars) ws.sent.length = 0;
+    t += 10;
+    await send(1, true);
+    check('relay: nothing goes out before the tick, and one tick is due', cars.every((ws) => ws.binaryMessages === 0) && ticks.length === 1, String(ticks.length));
+    t += 40;
+    ticks.shift()!();
+    await new Promise((r) => setTimeout(r, 0));
+    const bundleOk = cars.every((ws, i) => ws.binaryMessages === 1 && ws.bundles === 1 && states(ws).length === n - 1 && !states(ws).some((m) => m.peerId === `peer_b${i}`));
+    check(`relay: at the tick each car gets ONE bundle with the ${n - 1} others' states, not its own`, bundleOk, `${cars[0].binaryMessages} messages, ${states(cars[0]).length} states`);
+    check('relay: a bundle with every car\'s slow fields fits one WebRTC-safe message', cars.every((ws) => ws.binaryBytes <= MAX_BUNDLE_BYTES), `${cars[0].binaryBytes} bytes`);
+    for (const ws of cars) {
+      ws.sent.length = 0;
+      ws.binaryMessages = 0;
+      ws.binaryBytes = 0;
+    }
+    // Two packets of a car in one tick: only the newer goes on (the slow fields known from before)
+    t += 10;
+    await send(2, false);
+    await send(3, false);
+    check('relay: one tick due however many packets came', ticks.length === 1, String(ticks.length));
+    t += 40;
+    ticks.shift()!();
+    await new Promise((r) => setTimeout(r, 0));
+    const newest = cars.every((ws) => ws.binaryMessages === 1 && states(ws).length === n - 1 && states(ws).every((m) => m.seq === 3));
+    check('relay: two packets of a car in a tick: its newer one only, still one message per car', newest, `${cars[0].binaryMessages} messages, seqs ${states(cars[0]).map((m) => m.seq).join(',')}`);
+    check(`relay: without slow fields a tick of ${n - 1} cars is under 2 kB`, cars[0].binaryBytes < 2048, `${cars[0].binaryBytes} bytes`);
+  }
 
   // Through the API
   let routed = '';
@@ -342,7 +403,7 @@ async function main() {
   {
     const st = fakeState();
     let t = slot.startsMs - 60_000;
-    const srv = new RaceServer(st, { BOARD_DB: db } as unknown as Env, () => t);
+    const srv = new RaceServer(st, { BOARD_DB: db } as unknown as Env, () => t, 'inline');
     const a = new FakeSocket();
     const b = new FakeSocket();
     const slot2 = raceSlot(slot.index + 1, SLOT_S);
@@ -497,7 +558,7 @@ async function main() {
       }
       const vehicle = raceRules(at).race.vehicle;
       let t = at.startsMs - RACE_JOIN_CUTOFF_MS - 5_000;
-      const srv = new RaceServer(fakeState(), {} as Env, () => t);
+      const srv = new RaceServer(fakeState(), {} as Env, () => t, 'inline');
       const a = new FakeSocket();
       const b = new FakeSocket();
       await srv.connect(a, 'peer_r1', token('r'), at, V);
@@ -535,7 +596,7 @@ async function main() {
     const st = fakeState();
     const slot3 = raceSlot(slot.index + 2, SLOT_S);
     let t = slot3.startsMs - 60_000;
-    const srv = new RaceServer(st, {} as Env, () => t);
+    const srv = new RaceServer(st, {} as Env, () => t, 'inline');
     const s1 = new FakeSocket();
     const s2 = new FakeSocket();
     const s3 = new FakeSocket();
@@ -563,7 +624,7 @@ async function main() {
     st.setWebSocketAutoResponse = (pair: unknown) => {
       autoPair = pair;
     };
-    const srv = new RaceServer(st, {} as Env, () => nowMs);
+    const srv = new RaceServer(st, {} as Env, () => nowMs, 'inline');
     const pair = autoPair as { request?: string; response?: string } | null;
     check(
       'RaceServer registers edge setWebSocketAutoResponse("ping", "pong") for keepalives',

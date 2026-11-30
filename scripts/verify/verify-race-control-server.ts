@@ -81,7 +81,7 @@ async function setup(env: Record<string, string>, ratings: Record<string, number
   for (const [key, sr] of Object.entries(ratings)) {
     await db.prepare('INSERT INTO safety_ratings (identity, sr, races, updated_ms) VALUES (?, ?, 3, 1)').bind(`key:${await sha256Hex(key)}`, sr).run();
   }
-  const server = new RaceServer(state, { BOARD_DB: db, ...env } as unknown as Env, () => nowMs);
+  const server = new RaceServer(state, { BOARD_DB: db, ...env } as unknown as Env, () => nowMs, 'inline');
   const join_ = async (peer: string, tok: string, name: string, key: string) => {
     const ws = new FakeSocket();
     await server.connect(ws, peer, tok, at, V);
@@ -299,7 +299,7 @@ async function main() {
     const db = fakeD1(SCHEMA);
     await db.prepare("INSERT INTO driver_bans (name_key, key_hash, reason, banned_at) VALUES ('al', ?, 'wrecking', 1)").bind(await sha256Hex(KEY_AL)).run();
     const nowMs = slot.startsMs - 10 * 60_000;
-    const server = new RaceServer(state, { BOARD_DB: db } as unknown as Env, () => nowMs);
+    const server = new RaceServer(state, { BOARD_DB: db } as unknown as Env, () => nowMs, 'inline');
     const hello = (ws: FakeSocket, peer: string, name: string) =>
       server.webSocketMessage(ws, JSON.stringify({ ctl: { type: 'hello', name, code: name.slice(0, 3).toUpperCase(), color: '#00FF00', vehicle: rules.race.vehicle }, from: peer }));
     const ws = new FakeSocket();
