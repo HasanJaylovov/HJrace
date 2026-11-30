@@ -321,6 +321,8 @@ const RAIN_HITS = { reachM: 28, nearM: 1.5, layers: [{ cellM: 0.34, rate: 2.1, s
  * out to `maxDistanceM` from the reflecting plane, a hit counted within `thicknessM` behind a surface
  */
 const WET_SSR = { scale: 0.5, quality: 0.4, maxDistanceM: 60, thicknessM: 0.6 } as const;
+/** The least the reflections' composite takes the trace's own dimming (1 - (N.I)^2) as: at most 4x back */
+const DIM_FLOOR = 0.25;
 
 /**
  * Ultra's auto exposure: the eye adapting to tunnels and shade, never to the time of day. Each frame one GPU thread
@@ -344,11 +346,12 @@ const AUTO_EXPOSURE = { gridX: 24, gridY: 14, upS: 0.45, downS: 1.3, baseS: 25, 
 const LENS = { threshold: 0.45, ghosts: 4, spacing: 0.32, attenuation: 18, flare: 0.15, dirt: 0.9, streak: 0.4 } as const;
 
 /**
- * Ultra's motion blur: the frame's own movement (the TRAA's velocity) spread over `shutter` of a 60 fps frame,
+ * Ultra's motion blur: the frame's own movement (the TRAA's velocity) spread over `shutter` of a 60 fps frame (0.25
+ * smeared the kerbs, run-off and barriers in the chase view at speed: the owner's "too blurry" on Ultra),
  * whatever the frame rate, at most `maxUv` of the screen, in `samples` taps; under `minPx` pixels it is skipped.
  * Outside views and replays only (onboard the eye follows the road), never under reduced motion
  */
-const MOTION_BLUR = { shutter: 0.25, refDtS: 1 / 60, maxUv: 0.025, samples: 8, minPx: 0.75 } as const;
+const MOTION_BLUR = { shutter: 0.12, refDtS: 1 / 60, maxUv: 0.025, samples: 8, minPx: 0.75 } as const;
 
 /**
  * Ultra's depth of field in replays: sharp on the followed car, out of focus from `rangeShare` of its distance (at
@@ -356,8 +359,11 @@ const MOTION_BLUR = { shutter: 0.25, refDtS: 1 / 60, maxUv: 0.025, samples: 8, m
  */
 const DOF = { rangeShare: 1.2, minRangeM: 10, bokeh: 1 } as const;
 
-/** Ultra's lens fringe: red and blue apart by about `aberration` of the screen at the corners; the vignette's darkening there */
-const LENS_FRINGE = { aberration: 0.0016, vignette: 0.14 } as const;
+/**
+ * Ultra's lens fringe: red and blue apart by about `aberration` of the screen at the corners (of a `refWidthPx`-wide
+ * frame: the same pixels on a wider one); the vignette's darkening there
+ */
+const LENS_FRINGE = { aberration: 0.0016, vignette: 0.14, refWidthPx: 1920 } as const;
 
 /**
  * Ultra's mist (PostFx.setAtmosphere): height fog thinning with height, integrated along each ray (out to `skyM` for
@@ -822,7 +828,10 @@ export function createWebGPUPostFx(
       if (useFringe) {
         If(fringe.greaterThan(0.0), () => {
           const d = at.sub(0.5);
-          const off = d.mul(dot(d, d)).mul(fringe.mul(LENS_FRINGE.aberration * 2.8));
+          // Its share of the screen as on a 1920-wide frame, and no more pixels on a wider one: on a 5120-wide canvas
+          // the same share split red from blue by 11 pixels in the corners, a blur over the scenery at the sides
+          const wide = min(float(1), float(LENS_FRINGE.refWidthPx).div(float((textureSize(src) as unknown as THREE.Node<"ivec2">).x)));
+          const off = d.mul(dot(d, d)).mul(fringe.mul(LENS_FRINGE.aberration * 2.8)).mul(wide);
           out.assign(vec4(sampleAt(src, at.add(off)).r, out.g, sampleAt(src, at.sub(off)).b, out.a));
         });
       }
@@ -1291,14 +1300,19 @@ export function createWebGPUPostFx(
         const wet = vec4(wetTex).toVar();
         const out = vec4(sceneColor).toVar();
         If(wet.b.greaterThan(0.0), () => {
-          // The trace dims what it finds by (1 + I.R) / 2 = 1 - (N.I)^2: taken back out, the mirror's own share applied
+          // The trace dims what it finds by (1 + I.R) / 2 = 1 - (N.I)^2: taken back out, the mirror's own share applied.
+          // Never by more than 4x: a surface facing the camera (dim under 0.25) mirrors what is behind the camera,
+          // which the trace can't find on screen, so a hit there is a neighbour's and must not be blown up
+          const nPix = viewNormal(wet).toVar();
           const eye = normalize(getViewPosition(uv(), float(0.5), projInv));
-          const ni = dot(viewNormal(wet), eye);
-          const dim = max(float(1).sub(ni.mul(ni)), 0.05);
+          const ni = dot(nPix, eye);
+          const dim = max(float(1).sub(ni.mul(ni)), DIM_FLOOR);
           // Up from the trace's half resolution (WET_SSR.scale): the four texels round the pixel, each weighted by
-          // how near it lies and how close its depth is to the pixel's, and by whether its ray hit (alpha is the
-          // hit's distance, 0 on a miss; a miss's colour is 0). A soft share of hits and the hits' own colour, where
-          // a nearest hit-or-miss step drew the reflection's edges in half-resolution stairs
+          // how near it lies, how close its depth is to the pixel's and how alike its surface's facing is, and by
+          // whether its ray hit (alpha is the hit's distance, 0 on a miss; a miss's colour is 0). A soft share of hits
+          // and the hits' own colour, where a nearest hit-or-miss step drew the reflection's edges in half-resolution
+          // stairs. A texel of another surface counts for nothing (no floor): on a part thinner than a texel (a
+          // suspension arm) all four are the road's, whose bright hits (lamps) took the arm's whole share
           const z = getViewPosition(uv(), projectionDepth(sceneDepth.sample(uv()).r, near, far), projInv).z.negate().toVar();
           const size = vec2(textureSize(hits) as unknown as THREE.Node<"ivec2">).toVar();
           const f = uv().mul(size).sub(0.5).toVar();
@@ -1311,19 +1325,25 @@ export function createWebGPUPostFx(
           for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 1]] as const) {
             const at = base.add(vec2(i, j)).add(0.5).div(size).toVar();
             const bw = (i === 0 ? float(1).sub(fr.x) : fr.x).mul(j === 0 ? float(1).sub(fr.y) : fr.y);
-            const sz = getViewPosition(at, projectionDepth(sceneDepth.sample(at).r, near, far), projInv).z.negate();
-            const w = bw.mul(max(float(1).sub(abs(sz.sub(z)).div(tol)), 0.02)).toVar();
+            const vp = getViewPosition(at, projectionDepth(sceneDepth.sample(at).r, near, far), projInv).toVar();
+            // The facing the trace used at this texel (the same bilinear read of the normals), and its own dimming:
+            // the hit is divided by what dimmed it, not by the pixel's
+            const nTex = viewNormal(wetTex.sample(at) as unknown as THREE.Node<"vec4">).toVar();
+            const nt = dot(nTex, normalize(vp));
+            const dimTex = max(float(1).sub(nt.mul(nt)), DIM_FLOOR);
+            const alike = smoothstep(0.6, 0.9, dot(nTex, nPix));
+            const w = bw.mul(max(float(1).sub(abs(vp.z.negate().sub(z)).div(tol)), 0.0)).mul(alike).toVar();
             const t = hits.sample(at) as unknown as N;
             const h = step(1e-4, t.a);
             wsum.addAssign(w);
             hsum.addAssign(w.mul(h));
-            csum.addAssign(t.rgb.mul(w.mul(h)));
+            csum.addAssign(t.rgb.div(dimTex).mul(w.mul(h)));
           }
           const share = hsum.div(max(wsum, 1e-5));
           // Rough water takes the trace's roughness-blurred copy, as before
           const sharp = csum.div(max(hsum, 1e-5));
-          const col = mix(sharp, reflection.rgb, smoothstep(0.12, 0.3, wet.a));
-          out.assign(vec4(mix(out.rgb, col.div(dim), share.mul(wet.b)), out.a));
+          const col = mix(sharp, reflection.rgb.div(dim), smoothstep(0.12, 0.3, wet.a));
+          out.assign(vec4(mix(out.rgb, col, share.mul(wet.b)), out.a));
         });
         return out;
       })();

@@ -37,8 +37,10 @@ import {
  * reflection takes (the mirror's Fresnel), and the surface's roughness.
  *
  * Ultra's dry reflections (post.ts SHEEN, `sheen` on): the same trace on dry surfaces that reflect sharply enough to
- * show it, the car paint's clearcoat and smooth metal (any facing: hence the full normal), and a faint sheen on dry
- * tarmac at grazing angles (asphalt's own Fresnel, read through a blurred reflection). Off, they write nothing.
+ * show it, the car paint's clearcoat and smooth metal (any facing: hence the full normal). Dry tarmac writes none by
+ * default (`?sheen=<share>` tries it): even through the trace's blurred copy the walls and gantries read as a mirror
+ * image in plain dry asphalt, which real asphalt never shows; its faint grazing sheen is the lighting's own (the probe's
+ * and the sky's light at its roughness), as on High. Off, they write nothing.
  */
 
 /** The scene pass's output the reflecting surfaces write */
@@ -51,10 +53,10 @@ type V3 = THREE.Node<"vec3">;
 export const SHEEN_ON = { value: 0 };
 
 /**
- * The dry reflections: dry tarmac's sheen (`road`: its share of the asphalt's Fresnel, read at `roadRoughness`), the
- * clearcoat's and smooth metal's mirror (sharp under `sharpBelow`, none from `roughFrom`)
+ * The dry reflections: dry tarmac's sheen (`road`: its share of the asphalt's Fresnel, read at `roadRoughness`; 0, none),
+ * the clearcoat's and smooth metal's mirror (sharp under `sharpBelow`, none from `roughFrom`)
  */
-export const SHEEN = { road: 0.18, roadRoughness: 0.45, sharpBelow: 0.22, roughFrom: 0.5 } as const;
+export const SHEEN = { road: 0, roadRoughness: 0.45, sharpBelow: 0.22, roughFrom: 0.5 } as const;
 
 /** `?sheen=<road>` overrides SHEEN.road for tuning (read once: the shaders keep it as a constant) */
 const sheenRoad = (() => {
@@ -113,7 +115,7 @@ export function wetMrtFor(builder: THREE.NodeBuilder, mirror: F, roughness: F, d
   // Water's Fresnel (F0 0.02): little straight down, most of the light at a grazing view
   // A rough wet surface reflects too blurred to trace: the probe's or the sky's light stays there
   const wet = mirror.mul(fresnelOf(n, 0.02)).mul(float(1.0).sub(smoothstep(0.18, 0.45, float(roughness).toVar())));
-  if (!dryRoad) return mrt({ [WET_MRT]: vec4(octEncode(n), max(wet, 0.0), roughness) }) as unknown as THREE.MRTNode;
+  if (!dryRoad || !(sheenRoad > 0)) return mrt({ [WET_MRT]: vec4(octEncode(n), max(wet, 0.0), roughness) }) as unknown as THREE.MRTNode;
   // Dry tarmac's sheen (SHEEN), where the water's mirror is weaker: asphalt's Fresnel, through the blurred reflection
   const dry = dryRoad.mul(fresnelOf(n, 0.04)).mul(sheenRoad).mul(sheenOn());
   const weight = max(wet, dry);
