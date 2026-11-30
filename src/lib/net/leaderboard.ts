@@ -45,6 +45,10 @@ export interface SubmitResult {
   /** Place on the weekly challenge's board, when the lap was driven in one */
   eventRank?: number;
   eventTotal?: number;
+  /** Why the challenge's board did not take the lap the open board took (weekly-challenge.ts `CHALLENGE_MISS_TEXT`) */
+  eventError?: string;
+  /** The challenge board the lap was sent for (board-queue.ts `postLap`) */
+  event?: string;
   error?: string;
   /** Refused only because the board has this driver's faster lap already */
   notFaster?: boolean;
@@ -405,6 +409,8 @@ export async function submitLap(rec: LapRecording, opts: { event?: string } = {}
       const value = finiteNumber(answer[field]);
       if (value !== null && value >= 1) result[field] = Math.floor(value);
     }
+    const eventError = cappedString(answer.eventError, MAX_ERROR_LENGTH);
+    if (eventError) result.eventError = eventError;
     return result;
   }
   const message = cappedString(answer.error, MAX_ERROR_LENGTH);
