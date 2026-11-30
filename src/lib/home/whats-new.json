@@ -1,8 +1,9 @@
 [
   {
     "date": "2026-11-30",
-    "title": "Online race control, a support page and a Supporter badge",
+    "title": "Las Vegas and Jeddah, online race control, a support page and a Supporter badge",
     "items": [
+      "Two new floodlit night street circuits by Nukedrop, used with permission: the Las Vegas Strip Circuit (6.17 km, with UI by Fanapryde and helicopters by Mascot) and the Jeddah Corniche Circuit (6.20 km, with logo, UI and sections by Fanapryde).",
       "Online races now have stewards. They watch for contact, brake tests and weaving, but for now they only note what they see while I check their calls, so nobody gets a penalty from them yet. Every driver also gets a safety rating on their profile from their online races.",
       "After an online race you can report a driver from the results, and the host of a private room can remove a driver from the room.",
       "Your online wins and podiums now count from your very first online race, even before you've set a lap on a board. Races from before this update that weren't counted still aren't, sorry about that.",
@@ -11,8 +12,7 @@
       "Added monthly support and a Supporter badge. Buy me a coffee is now Donate, on the title menu and in a new tile under Press & media on the home page, and the support page has a Support monthly button next to it. If you put the code from the page in your message, a small Supporter badge shows next to your driver names on the lap boards and driver profiles (Monthly Supporter while your monthly support runs). Nothing else changes: the cars, circuits and online races are the same for everyone.",
       "Regular players may now see a short line from me under the note after a drive, at most once a month, with a button to the support page. It stops for good once you press it, and the Android app never shows it.",
       "Every car and every circuit now has its own page, at librecorsa.org/cars and librecorsa.org/circuits, with lengths, turns, who made each model and a link straight into the game.",
-      "If another website shows the game inside its own page, you now get a button to play it on librecorsa.org instead, where your laps and settings save and your wheel works. librecorsa.org is the only official site.",
-      "Old links to the game's first address, khazp.github.io/librecorsa, work again and carry over any saves still kept there.",
+      "If another website shows the game inside its own page, you now get a button to play it on librecorsa.org instead, where your laps and settings save and your wheel works. librecorsa.org is the only official site. Old links to the game's first address, khazp.github.io/librecorsa, work again and carry over any saves still kept there.",
       "The 2007 grid's teams and drivers now go by made-up names in the livery picker. Your saved livery stays picked.",
       "Fixed force feedback on the Thrustmaster T150 and TMX in the browser, where the wheel connected but never pulled (#144)."
     ],
