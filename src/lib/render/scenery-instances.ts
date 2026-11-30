@@ -277,6 +277,9 @@ class TileLod extends THREE.LOD {
     // The sun's shadow cascades keep the view's pick (three's WebGPU renderer runs this for each cascade's camera, high
     // above the circuit; WebGL's shadow pass never does)
     if ((camera as THREE.OrthographicCamera).isOrthographicCamera) return;
+    // A tile with pooled levels keeps the view's pick for the mirrors and reflection faces too: its batches hold the
+    // view's picks, so another pick there would draw the tile twice or not at all
+    if (this.pooled.size > 0 && !camera.layers.test(MAIN_CAMERA_LAYERS)) return;
     _camPos.setFromMatrixPosition(camera.matrixWorld);
     const distance = this.box.distanceToPoint(_camPos) / ((camera as THREE.PerspectiveCamera).zoom ?? 1);
     levels[0].object.visible = true;
