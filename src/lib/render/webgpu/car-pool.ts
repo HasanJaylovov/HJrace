@@ -1,5 +1,5 @@
 import type * as THREE from "three";
-import { attribute, float, floor, int, interleavedGradientNoise, ivec2, materialEmissive, mod, screenCoordinate, textureLoad, varying, vec3, vec4 } from "three/tsl";
+import { attribute, float, floor, int, interleavedGradientNoise, ivec2, materialEmissive, max, mod, screenCoordinate, select, textureLoad, uniformArray, varying, vec3, vec4 } from "three/tsl";
 import { registerNodePatch } from "../node-patches";
 import { isPooled, poolVaryings, unpackPair } from "./car-surface";
 import { hookStep } from "./material-hooks";
@@ -49,18 +49,28 @@ registerNodePatch("car-pool-finish", (material) => {
  * instance's fade. The texture is the model's own, so each model builds apart (the variant)
  */
 registerNodePatch("car-pool-far", (material, ...args) => {
-  const [colors, layout, modelId] = args as [THREE.Texture, { width: number; rowsPerCar: number }, number];
+  const [colors, layout, modelId] = args as [THREE.Texture, { width: number; rowsPerCar: number; glow: THREE.Vector4[] }, number];
   const far = attribute("aLcFar", "vec3") as unknown as { x: F; y: F; z: F };
-  const inst = attribute("aLcFarInst", "vec4") as unknown as { x: F; y: F };
+  const inst = attribute("aLcFarInst", "vec4") as unknown as { x: F; y: F; z: F; w: F };
   const col = mod(far.x, float(layout.width));
   const row = inst.x.mul(layout.rowsPerCar).add(floor(far.x.div(layout.width)));
-  const texel = textureLoad(colors, ivec2(int(col), int(row))) as unknown as { rgb: V3 };
+  const texel = textureLoad(colors, ivec2(int(col), int(row))) as unknown as { rgb: V3; a: F };
   const rgb = varying(texel.rgb, "vLcFarCol") as unknown as V3;
+  // A lamp lens (the GLSL's): its slot's colour lit (uLcFarGlow) x the emissive map's brightness x the car's level for
+  // that lamp (z rear, w front); the row's alpha is 1 + slot + 8 x brightness (30 steps)
+  type G = { element(i: unknown): { rgb: V3; w: F } };
+  const lamp = floor(texel.a.mul(255.0).add(0.5)) as unknown as F;
+  const packed = max(lamp.sub(1.0), float(0.0)) as unknown as F;
+  const slot = (uniformArray(layout.glow, "vec4") as unknown as G).element(int(mod(packed, float(8.0)) as unknown as F));
+  const bright = floor(packed.div(8.0)).div(30.0) as unknown as F;
+  const level = select(slot.w.greaterThan(1.5), inst.z, inst.w) as unknown as F;
+  const glow = varying(select(lamp.greaterThan(0.5), slot.rgb.mul(bright).mul(level), vec3(0.0)) as unknown as V3, "vLcFarGlow") as unknown as V3;
   const pbr = varying(vec3(far.y, far.z, inst.y), "vLcFarPbr") as unknown as { x: F; y: F; z: F };
   const m = material as unknown as Record<string, unknown>;
   m.colorNode = vec4(rgb, 1.0);
   m.roughnessNode = pbr.x;
   m.metalnessNode = pbr.y;
   m.maskNode = (interleavedGradientNoise(screenCoordinate.xy) as unknown as F).lessThan(pbr.z);
-  return `m${modelId}`;
+  m.emissiveNode = glow;
+  return `m${modelId}g`;
 });

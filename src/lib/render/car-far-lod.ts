@@ -20,7 +20,43 @@ import { patchShader, type ShaderPatch } from "./shader-patch";
  * Handover: a car fades onto it by its size on screen. In between both are drawn, the far level drawn a hair nearer
  * (polygon offset) through a screen-door dither that grows with the fade, so when the parts go it already covers
  * them. Only this material dithers: the parts' materials are untouched.
+ *
+ * Lamp lenses (each car's own copies, car-headlights.ts) glow on it as the car's lamps do: a lens is baked in like the
+ * rest (opaque: it is the car's outer surface there), its vertices carry the model's lamp slot and the emissive map's
+ * brightness at the vertex (its row's alpha: 1 + slot + 8 x brightness in 31 steps), the slot its lamp's colour lit
+ * (uLcFarGlow, and front or rear), and each car brings its rear and front lamps' level per instance (tail, brake,
+ * headlights). Without it the lenses were left out (see-through)
+ * and the far level's body behind them came a hair nearer through the dither: at night the handover punched a moving
+ * dark pattern into the lit lamps for a frame or two, and a car on its far level had dark lamps (only the flares).
  */
+
+/** Lamp slots per model (lens surfaces past these are baked as plain surfaces) */
+const MAX_GLOW = 8;
+
+/** A car's lamp lens: its own copy of a lamp material, lit by the car's lamps (car-headlights.ts) */
+export function isLampLens(material: THREE.Material | null | undefined): boolean {
+  return material?.userData?.__headlightClone === true;
+}
+
+/** A lens's lamp ("front" or "rear") and its emissive colour lit (sRGB hex), as car-headlights.ts gives them */
+export function lampOf(material: THREE.Material): { side: "front" | "rear"; lit: number } | null {
+  const u = material.userData;
+  if (u?.__headlightClone !== true || (u.__lampSide !== "front" && u.__lampSide !== "rear")) return null;
+  return { side: u.__lampSide, lit: typeof u.__lampLit === "number" ? u.__lampLit : 0xffffff };
+}
+
+const _lit = new THREE.Color();
+/**
+ * A lens's level now against its colour lit (emissive x intensity over the lit colour's brightest channel): the
+ * far level's per-instance glow for its lamp
+ */
+export function lensLevel(material: THREE.MeshStandardMaterial, lit: number): number {
+  const e = material.emissive;
+  if (!e) return 0;
+  _lit.setHex(lit);
+  const top = Math.max(_lit.r, _lit.g, _lit.b, 1e-4);
+  return (material.emissiveIntensity ?? 1) * (Math.max(e.r, e.g, e.b) / top);
+}
 
 /** Colour texture: 4096 wide, two rows per car, 32 cars per model */
 const TEX_W = 4096;
@@ -43,6 +79,8 @@ interface Source {
   part: number;
   slot: number;
   painted: boolean;
+  /** Its lamp slot (1..MAX_GLOW, uLcFarGlow's index + 1), 0 for none */
+  lamp: number;
 }
 
 let nextModelId = 1;
@@ -159,8 +197,10 @@ const FAR_VERTEX: readonly ShaderPatch[] = [
 attribute vec3 aLcFar;
 attribute vec4 aLcFarInst;
 uniform sampler2D uLcFarColors;
+uniform vec4 uLcFarGlow[ ${MAX_GLOW} ];
 varying vec3 vLcFarCol;
-varying vec3 vLcFarPbr;`,
+varying vec3 vLcFarPbr;
+varying vec3 vLcFarGlow;`,
   ],
   [
     "#include <begin_vertex>",
@@ -169,8 +209,16 @@ varying vec3 vLcFarPbr;`,
 		float lcVid = aLcFar.x;
 		float lcCol = mod( lcVid, ${TEX_W}.0 );
 		float lcRow = aLcFarInst.x * ${ROWS_PER_CAR}.0 + floor( lcVid / ${TEX_W}.0 );
-		vLcFarCol = texelFetch( uLcFarColors, ivec2( int( lcCol ), int( lcRow ) ), 0 ).rgb;
+		vec4 lcTexel = texelFetch( uLcFarColors, ivec2( int( lcCol ), int( lcRow ) ), 0 );
+		vLcFarCol = lcTexel.rgb;
 		vLcFarPbr = vec3( aLcFar.y, aLcFar.z, aLcFarInst.y );
+		// A lamp lens: its slot's colour lit x the emissive map's brightness x the car's level for that lamp (z rear,
+		// w front)
+		int lcLamp = int( lcTexel.a * 255.0 + 0.5 );
+		int lcSlot = max( lcLamp - 1, 0 );
+		vec4 lcGlow = uLcFarGlow[ lcSlot - ( lcSlot / 8 ) * 8 ];
+		float lcBright = float( lcSlot / 8 ) / 30.0;
+		vLcFarGlow = lcLamp > 0 ? lcGlow.rgb * lcBright * ( lcGlow.w > 1.5 ? aLcFarInst.z : aLcFarInst.w ) : vec3( 0.0 );
 	}`,
   ],
 ];
@@ -180,30 +228,34 @@ const FAR_FRAGMENT: readonly ShaderPatch[] = [
     `#include <common>
 varying vec3 vLcFarCol;
 varying vec3 vLcFarPbr;
+varying vec3 vLcFarGlow;
 float lcFarDither( vec2 p ) {
 	return fract( 52.9829189 * fract( dot( p, vec2( 0.06711056, 0.00583715 ) ) ) );
 }`,
   ],
   ["#include <clipping_planes_fragment>", "if ( lcFarDither( gl_FragCoord.xy ) >= vLcFarPbr.z ) discard;\n#include <clipping_planes_fragment>"],
   ["#include <color_fragment>", "diffuseColor.rgb *= vLcFarCol;\n#include <color_fragment>"],
+  ["#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += vLcFarGlow;"],
   ["#include <roughnessmap_fragment>", "#define roughness ( vLcFarPbr.x )\n#include <roughnessmap_fragment>\n#undef roughness"],
   ["#include <metalnessmap_fragment>", "#define metalness ( vLcFarPbr.y )\n#include <metalnessmap_fragment>\n#undef metalness"],
 ];
 
-function makeMaterial(colors: THREE.DataTexture, modelId: number): THREE.MeshStandardMaterial {
+function makeMaterial(colors: THREE.DataTexture, glow: THREE.Vector4[], modelId: number): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ name: "CarFarLevel", color: 0xffffff, roughness: 0.5, metalness: 0 });
   // A hair nearer than the parts it takes over from: covered by it as its dither fills in
   m.polygonOffset = true;
   m.polygonOffsetFactor = -1;
   m.polygonOffsetUnits = -2;
   const uniform = { value: colors };
+  const glowU = { value: glow };
   m.onBeforeCompile = (shader) => {
     shader.uniforms.uLcFarColors = uniform;
+    shader.uniforms.uLcFarGlow = glowU;
     shader.vertexShader = patchShader(shader.vertexShader, FAR_VERTEX, "car far level");
     shader.fragmentShader = patchShader(shader.fragmentShader, FAR_FRAGMENT, "car far level");
   };
-  m.customProgramCacheKey = () => "lcpool-far-v1";
-  applyNodePatch("car-pool-far", m, colors, { width: TEX_W, rowsPerCar: ROWS_PER_CAR }, modelId);
+  m.customProgramCacheKey = () => "lcpool-far-v2";
+  applyNodePatch("car-pool-far", m, colors, { width: TEX_W, rowsPerCar: ROWS_PER_CAR, glow }, modelId);
   return m;
 }
 
@@ -243,6 +295,8 @@ export class FarModel {
   ready = false;
   /** The bake gave nothing usable: the model stays on its parts */
   failed = false;
+  /** The lamp slots' colour lit (linear) and lamp (w: 1 front, 2 rear, 0 unused), uLcFarGlow */
+  readonly glow: THREE.Vector4[] = Array.from({ length: MAX_GLOW }, () => new THREE.Vector4());
   /** Called once the baked mesh replaces the placeholder */
   onReady: (() => void) | null = null;
   /** The baked car's size (m: its bounding sphere's diameter, about its length), which its handover is judged by */
@@ -255,10 +309,13 @@ export class FarModel {
   private src = new Uint16Array(0);
   private shade = new Float32Array(0);
   private occl = new Float32Array(0);
+  /** Per far vertex: the emissive map's brightness there (a lamp lens's; 0..1) */
+  private glowB = new Float32Array(0);
   private taps = new Float32Array(0);
   private readonly rows = new Map<object, CarRow>();
   private readonly freeRows: number[] = [];
   private fillsThisFrame = 0;
+  private glowUsed = 0;
   private frame = -1;
 
   constructor() {
@@ -271,7 +328,7 @@ export class FarModel {
     this.colors.name = "CarFarLevelColours";
     this.colors.needsUpdate = true;
     for (let r = MAX_CARS - 1; r >= 0; r--) this.freeRows.push(r);
-    this.material = makeMaterial(this.colors, this.id);
+    this.material = makeMaterial(this.colors, this.glow, this.id);
   }
 
   /**
@@ -286,6 +343,7 @@ export class FarModel {
     const srcOf: number[] = [];
     const shade: number[] = [];
     const occl: number[] = [];
+    const glowB: number[] = [];
     const taps: number[] = [];
     const idx: number[] = [];
     const pbr: number[] = [];
@@ -307,11 +365,28 @@ export class FarModel {
       for (const grp of groups) {
         const slot = grp.materialIndex ?? 0;
         const mat = mats[slot] as THREE.MeshStandardMaterial | undefined;
-        if (!mat || !mat.visible || mat.transparent) continue;
+        if (!mat || !mat.visible) continue;
+        // A lamp lens (see-through, but the car's outer surface there) is baked with a lamp slot of its own
+        const lamp = lampOf(mat);
+        let lampSlot = 0;
+        // Its emissive map read back small, and the vertex's place on it, for the brightness at each vertex
+        let emThumb: Uint8ClampedArray | null = null;
+        let emUv: THREE.BufferAttribute | THREE.InterleavedBufferAttribute | undefined;
+        if (lamp && this.glowUsed < MAX_GLOW) {
+          lampSlot = ++this.glowUsed;
+          _c.setHex(lamp.lit);
+          this.glow[lampSlot - 1].set(_c.r, _c.g, _c.b, lamp.side === "rear" ? 2 : 1);
+          if (mat.emissiveMap) {
+            emThumb = thumbOf(mat.emissiveMap);
+            const ch = mat.emissiveMap.channel ?? 0;
+            emUv = g.getAttribute(ch === 0 ? "uv" : `uv${ch}`);
+          }
+        } else if (mat.transparent) continue;
+        const emFlip = mat.emissiveMap?.flipY ?? false;
         const lv = poolLiveryOf(mat);
         const painted = Boolean(lv?.project);
         const s = this.sources.length;
-        this.sources.push({ part, slot, painted });
+        this.sources.push({ part, slot, painted, lamp: lampSlot });
         const mean = mat.map ? meanOf(mat.map) : null;
         const frame = painted ? lv!.frame.value : null;
         if (frame) _fn.getNormalMatrix(frame);
@@ -359,6 +434,16 @@ export class FarModel {
             shade.push(r, gg, b);
             // Baked occlusion darkens the sky's light: about half of it shows in the colour
             occl.push(O ? 0.45 + 0.55 * THREE.MathUtils.clamp(O.getX(vi), 0, 1) : 1);
+            let bright = lampSlot ? 1 : 0;
+            if (lampSlot && emThumb && emUv) {
+              const u = emUv.getX(vi) - Math.floor(emUv.getX(vi));
+              const vv = emUv.getY(vi) - Math.floor(emUv.getY(vi));
+              const x = Math.min(THUMB - 1, Math.floor(u * THUMB));
+              const y = Math.min(THUMB - 1, Math.floor((emFlip ? 1 - vv : vv) * THUMB));
+              const t = (y * THUMB + x) * 4;
+              bright = Math.max(SRGB_TO_LINEAR[emThumb[t]], SRGB_TO_LINEAR[emThumb[t + 1]], SRGB_TO_LINEAR[emThumb[t + 2]]);
+            }
+            glowB.push(bright);
             pbr.push(rough, metal);
           }
           idx.push(out);
@@ -379,6 +464,7 @@ export class FarModel {
     const indices = new Uint32Array(idx);
     const shadeA = new Float32Array(shade);
     const occlA = new Float32Array(occl);
+    const glowA = new Float32Array(glowB);
     const tapsA = new Float32Array(taps);
     const srcA = new Uint16Array(srcOf);
     const nrmA = new Float32Array(nrm);
@@ -405,6 +491,7 @@ export class FarModel {
       this.src = new Uint16Array(n);
       this.shade = new Float32Array(n * 3);
       this.occl = new Float32Array(n);
+      this.glowB = new Float32Array(n);
       this.taps = new Float32Array(n * 9);
       for (let v = 0; v < verts; v++) {
         const o = map[v];
@@ -419,6 +506,7 @@ export class FarModel {
         F[o * 3 + 2] = pbrA[v * 2 + 1];
         this.src[o] = srcA[v];
         this.occl[o] = occlA[v];
+        this.glowB[o] = glowA[v];
         for (let k = 0; k < 9; k++) this.taps[o * 9 + k] = tapsA[v * 9 + k];
       }
       const I = new Uint32Array(simplified.length);
@@ -580,7 +668,9 @@ export class FarModel {
       data[t] = linearToSrgbByte(r * o);
       data[t + 1] = linearToSrgbByte(g * o);
       data[t + 2] = linearToSrgbByte(b * o);
-      data[t + 3] = 255;
+      // Its lamp slot and the emissive map's brightness there (0: none)
+      const lamp = this.sources[s].lamp;
+      data[t + 3] = lamp ? lamp + 8 * Math.round(THREE.MathUtils.clamp(this.glowB[v], 0, 1) * 30) : 0;
     }
     this.colors.needsUpdate = true;
   }

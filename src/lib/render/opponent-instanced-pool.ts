@@ -8,7 +8,7 @@ import { patchShader, type ShaderPatch } from "./shader-patch";
 import { tyrePoolMaterial } from "./tyre-deformation";
 import { poolLiveryFrameKey, poolLiveryOf } from "./pool-livery";
 import { LiverySheet } from "./livery-sheet";
-import { FarModel, farModelKey } from "./car-far-lod";
+import { FarModel, farModelKey, isLampLens, lampOf, lensLevel } from "./car-far-lod";
 
 /*
  * The AI field drawn by part, not by car. Every opponent's rig is still built, posed and updated as before (LOD, wheel
@@ -66,6 +66,10 @@ interface CarParts {
   /** This frame's instances: their buckets, the car's own materials and the matrices (16 floats each) */
   buckets: Bucket[];
   owns: (THREE.Material | null)[];
+  /** Which of this frame's instances are lamp lenses, and its rear and front lamps' level (its far level's glow) */
+  lenses: number[];
+  glowRear: number;
+  glowFront: number;
   matrices: Float32Array;
   /** A painted part's livery tile (4), switch, carbon, specular (3 of 4) and finish (roughness, metalness, coat, coat roughness) */
   extras: Float32Array;
@@ -185,7 +189,7 @@ class Bucket {
     g.setAttribute("aLcGrimePlane", new THREE.InterleavedBufferAttribute(data, 4, 4));
     g.setAttribute("aLcLamp", new THREE.InterleavedBufferAttribute(data, 3, 8));
     if (this.vary === "emissive") g.setAttribute("aLcEmissive", new THREE.InterleavedBufferAttribute(data, 3, 12));
-    // 12-15 aLcFarInst: the far level's row of colours and its handover fade (car-far-lod.ts)
+    // 12-15 aLcFarInst: the far level's row of colours, its handover fade, its rear and front lamps' level (car-far-lod.ts)
     if (this.vary === "far") g.setAttribute("aLcFarInst", new THREE.InterleavedBufferAttribute(data, 4, 12));
     if (this.vary === "paint") {
       g.setAttribute("aLcPoolSc", new THREE.InterleavedBufferAttribute(data, 1, 11));
@@ -259,8 +263,9 @@ class Bucket {
     if (this.vary === "far") {
       d[o + 12] = car.farRow < 0 ? 0 : car.farRow;
       d[o + 13] = extra;
-      d[o + 14] = 0;
-      d[o + 15] = 0;
+      // Its rear and front lamps' level (the far level's lenses)
+      d[o + 14] = car.glowRear;
+      d[o + 15] = car.glowFront;
     } else if (this.vary === "emissive") {
       const mat = own as THREE.MeshStandardMaterial | null;
       const k = mat?.emissive ? (mat.emissiveIntensity ?? 1) : 0;
@@ -499,7 +504,7 @@ export class OpponentCarPool {
     this.warm = roots.map((root) => {
       const parts = this.partsOf(root, nowMs);
       // A copy of the car's values, its own count: the rig's own entry is the frame's (add)
-      return { root, parts: { ...parts, plane: parts.plane.clone(), lamp: parts.lamp.clone(), center: new THREE.Vector3(), buckets: [], owns: [], matrices: new Float32Array(64 * 16), extras: new Float32Array(64 * EXTRA), count: 0 } };
+      return { root, parts: { ...parts, plane: parts.plane.clone(), lamp: parts.lamp.clone(), center: new THREE.Vector3(), buckets: [], owns: [], lenses: [], matrices: new Float32Array(64 * 16), extras: new Float32Array(64 * EXTRA), count: 0 } };
     });
     if (!this.warm.length) this.warm = null;
   }
@@ -571,6 +576,7 @@ export class OpponentCarPool {
   add(root: THREE.Object3D, car: PoolCarValues, nowMs: number, hide = true): void {
     const parts = this.partsOf(root, nowMs);
     parts.count = 0;
+    parts.lenses.length = 0;
     parts.grime = car.grime ? car.grime.x : 0;
     parts.wet = car.grime ? car.grime.z : 0;
     parts.speed = car.grime ? car.grime.w : 0;
@@ -607,6 +613,7 @@ export class OpponentCarPool {
       } else _m.multiplyMatrices(_inv, mesh.matrixWorld).toArray(parts.matrices, n * 16);
       parts.buckets[n] = bucket;
       parts.owns[n] = Array.isArray(mesh.material) ? null : mesh.material;
+      if (isLampLens(parts.owns[n])) parts.lenses.push(n);
       if (parts.extras.length < (n + 1) * EXTRA) {
         const grown = new Float32Array(parts.extras.length * 2);
         grown.set(parts.extras);
@@ -623,6 +630,16 @@ export class OpponentCarPool {
       } else if (!hide) this.restore(p);
     }
     if (parts.count === 0) return;
+    // Its lamps' level now, for its far level's lenses (car-far-lod.ts)
+    parts.glowRear = parts.glowFront = 0;
+    for (const n of parts.lenses) {
+      const own = parts.owns[n] as THREE.MeshStandardMaterial;
+      const lamp = lampOf(own);
+      if (!lamp) continue;
+      const k = lensLevel(own, lamp.lit);
+      if (lamp.side === "rear") parts.glowRear = Math.max(parts.glowRear, k);
+      else parts.glowFront = Math.max(parts.glowFront, k);
+    }
     parts.center.addVectors(min, max).multiplyScalar(0.5);
     parts.radius = min.distanceTo(max) * 0.5;
     if (this.atOrigin) parts.rootMatrix.set(root.matrixWorld.elements);
@@ -793,6 +810,9 @@ export class OpponentCarPool {
         nextScanMs: 0,
         buckets: [],
         owns: [],
+        lenses: [],
+        glowRear: 0,
+        glowFront: 0,
         matrices: new Float32Array(64 * 16),
         extras: new Float32Array(64 * EXTRA),
         count: 0,

@@ -845,8 +845,11 @@ export class CarHeadlights {
       if (!clone) {
         clone = m.clone();
         markPerCarCopy(clone, m, "emissive");
-        clone.userData = { ...m.userData, __headlightClone: true };
         const hasOwnEmissiveMap = Boolean(m.emissiveMap);
+        // Which lamp it is and its colour lit (applyFrontBoost / applyRearBoost): the AI cars' far level lights its
+        // lenses from these (car-far-lod.ts)
+        const lit = hasOwnEmissiveMap ? 0xffffff : side === "front" ? this.profile.color : 0xff1e12;
+        clone.userData = { ...m.userData, __headlightClone: true, __lampSide: side, __lampLit: lit };
         // Reuse the diffuse map as an emissive mask once at clone time when the material has no emissiveMap and starts
         // dark: textured light housings keep black bezels unlit without triggering per-frame shader recompiles.
         if (!hasOwnEmissiveMap && clone.map && m.emissiveIntensity === 0) {
