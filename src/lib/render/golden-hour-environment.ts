@@ -505,11 +505,14 @@ export function applyGraphicsQuality(renderer: THREE.WebGLRenderer, postFx: Post
     Boolean(plan.traa) && postFx.upscaler === "temporal"
   );
   let autoSharp = rcasSharpnessForRatio(sizes.effectiveRatio / nativeDpr);
-  if (plan.traa && postFx.upscaler === "temporal") {
+  const temporal = Boolean(plan.traa) && postFx.upscaler === "temporal";
+  if (temporal) {
     const taa = taaSharpen();
     autoSharp = THREE.MathUtils.clamp(Math.max(taa.floor, autoSharp + taa.extra), 0, TAA_SHARPEN.max);
   }
-  const sharpness = plan.sharpen === true ? Math.max(0.4, autoSharp) : plan.sharpen === false ? 0 : autoSharp;
+  // Sharpen off (the desktop default) drops the extra sharpening, not the amount the temporal resolve needs to undo
+  // its own softening: at 0 Ultra's image was softer than High's MSAA frame
+  const sharpness = plan.sharpen === true ? Math.max(0.4, autoSharp) : plan.sharpen === false ? (temporal ? autoSharp : 0) : autoSharp;
   postFx.setSharpness(sharpness);
   env.setQuality(quality, plan.bloom);
   if (env.physicalSky) postFx.setClouds(env.physicalSky);
