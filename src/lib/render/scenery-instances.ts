@@ -185,11 +185,10 @@ class FarTileBatch {
     pool.receiveShadow = true;
     pool.frustumCulled = true;
     pool.count = 0;
-    pool.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    if (hasColors) {
-      pool.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3);
-      pool.instanceColor.setUsage(THREE.DynamicDrawUsage);
-    }
+    // Static usage: the buffers change only when sync() repacks them, which bumps their versions. WebGPU re-uploads a
+    // dynamic-usage buffer on every frame (every render, in three) that draws it: ~4 MB a frame for RISE's batches.
+    // WebGL takes the usage as a hint only
+    if (hasColors) pool.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3);
     if (viewOnly) pool.layers.set(DETAIL_LAYER);
     pool.onBeforeRender = () => this.sync();
     this.mesh = pool;

@@ -20,7 +20,8 @@ import { modelNormalMatrix, modelWorldMatrixInverse, velocity } from "three/tsl"
  *    to shared state, uniforms the code writes, per-object callbacks: run through the node frame as three would),
  *    except the ones that depend on the world matrix alone (model matrices, normal matrix, velocity's previous matrix);
  *  - every texture and sampler binding of the object: the node's texture and its version.
- * A draw whose object moved is refreshed for two frames (velocity's previous matrix catches up). A draw that passes
+ * A draw whose object moved, or whose instance buffers changed, is refreshed for two frames (velocity's previous
+ * matrix, or three's previous-instance buffer, catches up). A draw that passes
  * takes three's static split: the first draw of its shader per render updates the shared (camera, frame) uniforms,
  * the others draw as they are. Under an override material (a shadow pass: one material for every draw, given each
  * draw's alpha test and maps without a version) the material's uniforms are watched too. Skinned meshes, buffers
@@ -39,6 +40,10 @@ const FULL = 2;
 /** Object3DNode scopes that depend on the object's world matrix alone (not the camera) */
 const MATRIX_SCOPES = new Set(["worldMatrix", "position", "scale", "direction", "radius"]);
 
+interface InstancedLike {
+  instanceMatrix?: { version: number } | null;
+  instanceColor?: { version: number } | null;
+}
 interface Loose {
   [key: string]: unknown;
 }
@@ -130,6 +135,9 @@ interface Record {
   movedFrame: number;
   /** The world matrix the last check saw (tells a move from other changes when three's check fails) */
   matrix: Float64Array;
+  /** (instanced) the instance buffers' versions the last check saw */
+  instanceVersion: number;
+  colorVersion: number;
   /** Frame of the last full refresh this gate asked for (−1: none yet) */
   fullFrame: number;
 }
@@ -245,7 +253,17 @@ function recordFor(records: WeakMap<RenderObjectLike, Record | null>, ro: Render
       for (const b of group.bindings) if (b.groupNode?.shared !== true && (b.isSampledTexture || b.isSampler)) textures.push(b);
     }
     const matrix = Float64Array.from((ro.object.matrixWorld as { elements: number[] }).elements);
-    rec = { plan, snaps: new Array(plan.watches.length).fill(undefined), textures, movedFrame: -10, matrix, fullFrame: -1 };
+    const inst = ro.object as unknown as InstancedLike;
+    rec = {
+      plan,
+      snaps: new Array(plan.watches.length).fill(undefined),
+      textures,
+      movedFrame: -10,
+      matrix,
+      fullFrame: -1,
+      instanceVersion: inst.instanceMatrix?.version ?? 0,
+      colorVersion: inst.instanceColor?.version ?? 0,
+    };
   }
   records.set(ro, rec);
   return rec;
@@ -352,6 +370,16 @@ export function installStaticDraws(renderer: unknown): StaticDrawStats | null {
           moved = true;
           rec.matrix[i] = el[i];
         }
+      }
+      // New instance data (a pooled batch repacked) is a move too: three copies it into the previous-instance buffer after
+      // the draw, and only the next full refresh uploads that copy (the velocity pass would keep the old slots)
+      const inst = object as unknown as InstancedLike;
+      const iv = inst.instanceMatrix?.version ?? 0;
+      const cv = inst.instanceColor?.version ?? 0;
+      if (iv !== rec.instanceVersion || cv !== rec.colorVersion) {
+        rec.instanceVersion = iv;
+        rec.colorVersion = cv;
+        moved = true;
       }
       if (moved) rec.movedFrame = frame.frameId;
       return refresh(rec, ro, frame, moved ? "moved" : "equals");
