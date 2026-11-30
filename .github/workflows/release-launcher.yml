@@ -1,7 +1,8 @@
 name: Release Launcher
 
 # The offline launcher (launcher/, the desktop app that serves the game on this computer), packaged per platform with
-# the game's export inside (launcher/build.mjs --bundle), the Windows launcher signed through SignPath, and the update
+# the game's export inside (launcher/build.mjs --bundle), the Windows launcher signed through SignPath, the macOS app
+# signed with a Developer ID and notarised when the APPLE_* secrets are set (ad hoc without them), and the update
 # manifest (launcher-latest.json) signed with the launcher's update key, which the launchers already installed check
 # before they update themselves (launcher/update.go).
 
@@ -103,7 +104,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # macOS for the .app, its ad hoc signature (codesign) and the .dmg (hdiutil)
+          # macOS for the .app, its signature (codesign) and notarisation, and the .dmg (hdiutil)
           - os: macos-latest
             platform: mac
             targets: darwin-arm64,darwin-amd64
@@ -143,20 +144,84 @@ jobs:
         shell: bash
         run: tar -xf launcher-export.tar && rm launcher-export.tar
 
-      # vet on every runner; the tests on Linux, where deploy-pages.yml runs them for every change too
+      # vet on every runner; the tests on Linux, where deploy-pages.yml runs them for every change too, and on macOS the
+      # one that an update keeps the app's code signature
       - name: Launcher checks
         working-directory: launcher
         shell: bash
         run: |
           go vet ./...
           if [ "${{ matrix.platform }}" = "linux" ]; then go test ./...; fi
+          if [ "${{ matrix.platform }}" = "mac" ]; then go test -run TestUpdateKeepsMacSignature .; fi
 
-      # Windows signs the launcher before it is packed, so the folders are built first and packed after
+      # The macOS app is signed with the Developer ID Application certificate in APPLE_DEVELOPER_ID_P12 and notarised
+      # with the App Store Connect API key in APPLE_API_KEY_P8 when all six APPLE_* secrets are set (launcher/README.md:
+      # Signing and notarising the macOS app); with none of them it is signed ad hoc, as before. The certificate goes
+      # into a keychain of this job's own, deleted at its end (Remove the signing keychain).
+      - name: Set up macOS signing
+        id: macsign
+        if: matrix.platform == 'mac'
+        shell: bash
+        env:
+          APPLE_DEVELOPER_ID_P12: ${{ secrets.APPLE_DEVELOPER_ID_P12 }}
+          APPLE_DEVELOPER_ID_P12_PASSWORD: ${{ secrets.APPLE_DEVELOPER_ID_P12_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+        run: |
+          missing="" count=0
+          for name in APPLE_DEVELOPER_ID_P12 APPLE_DEVELOPER_ID_P12_PASSWORD APPLE_TEAM_ID APPLE_API_KEY_P8 APPLE_API_KEY_ID APPLE_API_ISSUER_ID; do
+            if [ -z "${!name}" ]; then missing="$missing $name" count=$((count + 1)); fi
+          done
+          if [ "$count" -eq 6 ]; then
+            echo "No Apple Developer ID secrets: the macOS app is signed ad hoc, not notarised"
+            exit 0
+          fi
+          if [ -n "$missing" ]; then
+            echo "::error::Apple signing secrets missing:$missing (set all six, or none to sign ad hoc)"
+            exit 1
+          fi
+          keychain="$RUNNER_TEMP/librecorsa-signing.keychain-db"
+          keychain_password="$(openssl rand -hex 32)"
+          echo "::add-mask::$keychain_password"
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          # The certificate's issuer (an exported .p12 holds the certificate and its key, not the chain), checked by
+          # codesign against Apple's root
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/DeveloperIDG2CA.cer" https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer
+          security import "$RUNNER_TEMP/DeveloperIDG2CA.cer" -k "$keychain"
+          p12="$RUNNER_TEMP/developer-id.p12"
+          printf '%s' "$APPLE_DEVELOPER_ID_P12" | base64 --decode > "$p12"
+          security import "$p12" -k "$keychain" -f pkcs12 -P "$APPLE_DEVELOPER_ID_P12_PASSWORD" -T /usr/bin/codesign
+          rm -f "$p12"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$keychain_password" "$keychain" > /dev/null
+          # Searched before the runner's own keychains, so codesign finds the identity
+          user_keychains="$(security list-keychains -d user | tr -d '"')"
+          # shellcheck disable=SC2086 # one keychain path per word
+          security list-keychains -d user -s "$keychain" $user_keychains
+          # Its SHA-1: one certificate, whatever the name
+          identity="$(security find-identity -v -p codesigning "$keychain" | awk -v team="($APPLE_TEAM_ID)\"" '/"Developer ID Application: / && index($0, team) { print $2; exit }')"
+          if [ -z "$identity" ]; then
+            echo "::error::APPLE_DEVELOPER_ID_P12 holds no valid Developer ID Application certificate of team APPLE_TEAM_ID"
+            security find-identity -v -p codesigning "$keychain"
+            exit 1
+          fi
+          (umask 077 && printf '%s' "$APPLE_API_KEY_P8" | base64 --decode > "$RUNNER_TEMP/notary-api-key.p8")
+          echo "identity=$identity" >> "$GITHUB_OUTPUT"
+          echo "Signing with the Developer ID Application certificate $identity"
+
+      # Windows signs the launcher before it is packed, and a Developer ID app is notarised before it is packed, so
+      # their folders are built first and packed after
       - name: Build the app (${{ matrix.platform }})
         shell: bash
+        env:
+          # Empty (ad hoc) unless Set up macOS signing found the Developer ID (launcher/build.mjs --sign)
+          LAUNCHER_SIGN_IDENTITY: ${{ steps.macsign.outputs.identity }}
         run: |
           extra=""
-          if [ "${{ matrix.platform }}" = "win" ]; then extra="--no-archive"; fi
+          if [ "${{ matrix.platform }}" = "win" ] || [ -n "$LAUNCHER_SIGN_IDENTITY" ]; then extra="--no-archive"; fi
           node launcher/build.mjs --bundle --only "${{ matrix.targets }}" --version "$VERSION" $extra
 
       # Tag builds are signed with release-signing once the repository variable SIGNPATH_SIGN_RELEASES is "true",
@@ -238,6 +303,90 @@ jobs:
         shell: bash
         run: node launcher/build.mjs --archive-only --only windows-amd64 --version "$VERSION"
 
+      # The app is notarised before it is packed, and its ticket stapled to it (Contents/CodeResources), so the .zip and
+      # the .dmg both hold an app macOS opens without asking, offline too, and an update (which unpacks the .zip) puts
+      # the notarised app in place. ditto makes the zip Apple's service takes; tools/release pack makes the published
+      # one, after stapling.
+      - name: Notarise the app (mac)
+        if: steps.macsign.outputs.identity != ''
+        shell: bash
+        env:
+          TARGETS: ${{ matrix.targets }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+        run: |
+          export NOTARY_API_KEY="$RUNNER_TEMP/notary-api-key.p8"
+          for target in ${TARGETS//,/ }; do
+            app="launcher/dist/$target/LibreCorsa.app"
+            zip="$RUNNER_TEMP/LibreCorsa-$target.zip"
+            ditto -c -k --keepParent "$app" "$zip"
+            launcher/tools/notarise.sh "$zip"
+            rm -f "$zip"
+            xcrun stapler staple "$app"
+            xcrun stapler validate "$app"
+          done
+
+      # The .zip and the .dmg, from the stapled app; build.mjs signs the .dmg with the same identity
+      - name: Pack the app (mac)
+        if: steps.macsign.outputs.identity != ''
+        shell: bash
+        env:
+          LAUNCHER_SIGN_IDENTITY: ${{ steps.macsign.outputs.identity }}
+        run: node launcher/build.mjs --archive-only --only "${{ matrix.targets }}" --version "$VERSION"
+
+      # The disk image is notarised and stapled too, so macOS opens it without going online
+      - name: Notarise the disk images (mac)
+        if: steps.macsign.outputs.identity != ''
+        shell: bash
+        env:
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+        run: |
+          export NOTARY_API_KEY="$RUNNER_TEMP/notary-api-key.p8"
+          for dmg in launcher/dist/LibreCorsa-*.dmg; do
+            launcher/tools/notarise.sh "$dmg"
+            xcrun stapler staple "$dmg"
+            xcrun stapler validate "$dmg"
+          done
+
+      # What a player's Mac checks, on what is published: the app as the .zip holds it (the .dmg's is the same app),
+      # unpacked as macOS's Archive Utility does (ditto) and as an update does (the launcher's own test), and the disk
+      # image. Gatekeeper's verdict must be a notarised Developer ID's; a runner with Gatekeeper's assessments off only
+      # warns, since the stapled tickets were validated above.
+      - name: Check the signatures (mac)
+        if: steps.macsign.outputs.identity != ''
+        shell: bash
+        run: |
+          # assess <file> <spctl options>
+          assess() {
+            local file="$1" verdict
+            shift
+            verdict="$(spctl --assess "$@" --verbose=2 "$file" 2>&1)" || { echo "$verdict"; exit 1; }
+            echo "$verdict"
+            if ! grep -q "source=Notarized Developer ID" <<< "$verdict"; then
+              if grep -q "override=security disabled" <<< "$verdict"; then
+                echo "::warning::Gatekeeper's assessments are off on this runner: $file not assessed"
+              else
+                echo "::error::$file is not a notarised Developer ID's"
+                exit 1
+              fi
+            fi
+          }
+          for zip in launcher/dist/LibreCorsa-*-mac-*.zip; do
+            dir="$(mktemp -d)"
+            ditto -x -k "$zip" "$dir"
+            codesign --verify --deep --strict --verbose=2 "$dir/LibreCorsa.app"
+            codesign --display --verbose=2 "$dir/LibreCorsa.app" 2>&1 | grep -E "^(Identifier|Authority|TeamIdentifier|Timestamp|Runtime Version|CodeDirectory)"
+            xcrun stapler validate "$dir/LibreCorsa.app"
+            assess "$dir/LibreCorsa.app" --type execute
+            rm -rf "$dir"
+            # As an update puts it in place (unpackUpdate, and copyTree to another disk): signature and ticket whole
+            (cd launcher && LAUNCHER_UPDATE_ARCHIVE="$GITHUB_WORKSPACE/$zip" go test -count=1 -run TestUpdateKeepsMacSignature .)
+          done
+          for dmg in launcher/dist/LibreCorsa-*.dmg; do
+            assess "$dmg" --type open --context context:primary-signature
+          done
+
       - name: Upload release files (${{ matrix.platform }})
         uses: actions/upload-artifact@v7
         with:
@@ -247,6 +396,14 @@ jobs:
             launcher/dist/LibreCorsa-*.zip
             launcher/dist/LibreCorsa-*.tar.gz
             launcher/dist/LibreCorsa-*.dmg
+
+      - name: Remove the signing keychain (mac)
+        if: always() && matrix.platform == 'mac'
+        shell: bash
+        run: |
+          keychain="$RUNNER_TEMP/librecorsa-signing.keychain-db"
+          if [ -f "$keychain" ]; then security delete-keychain "$keychain"; fi
+          rm -f "$RUNNER_TEMP/notary-api-key.p8" "$RUNNER_TEMP/developer-id.p12" "$RUNNER_TEMP/DeveloperIDG2CA.cer"
 
   release:
     name: Update manifest and release
