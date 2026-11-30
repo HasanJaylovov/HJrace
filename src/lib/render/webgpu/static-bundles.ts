@@ -23,15 +23,16 @@ import { reachHidden } from "../probe-reach";
  *    RenderObjects.get does and, on any doubt, by asking it;
  *  - a pipeline: the material's pipeline state (blending, depth, side, ... compared per draw) or a refresh that hands
  *    the draw another pipeline; a pipeline not ready yet (the draw is left out, as three skips it, and recorded again);
- *  - a bind group created again, a vertex or index buffer created or destroyed, a render object disposed (hooks on the
- *    backend, for the handles a bundle holds);
+ *  - a bind group created again, a vertex, index or storage buffer created or destroyed, a texture a bind group holds
+ *    destroyed (a render target resized), a render object disposed (hooks on the backend, for the handles a bundle
+ *    holds); every draw is refreshed before a re-record, the culled ones too (their bindings may be out of date);
  *  - the pass's formats or sample count, the draw range or instance count.
  * A key that keeps changing (a camera reused for views of different places) stops bundling for that camera for a while.
  *
  * Eligible: a mesh with one material and fixed transforms (`matrixAutoUpdate === false`), not skinned or batched
- * (instanced is fine: its instance count is checked each render, its buffers refreshed as three does), in the opaque list (not transparent or transmissive), depth test and write on with the default depth
- * function, no custom blending or stencil, group and render order 0, no onBeforeRender/onAfterRender hook, no occlusion
- * test or clipping group; in a render of a scene (not a shadow map: no override material) whose draws go through three's
+ * (instanced is fine: its instance count is checked each render, its buffers refreshed as three does), in the opaque
+ * list (not transparent or transmissive), depth test and write on with the default depth function, no custom blending
+ * or stencil, group and render order 0, no onBeforeRender/onAfterRender hook, no occlusion test or clipping group; in a render of a scene (not a shadow map: no override material) whose draws go through three's
  * renderObject or OIT's opaque pass, with opaque draws on, not an array camera or XR.
  *
  * three upgrade: check Renderer `_renderScene` still calls `_renderBundles(renderList.bundles)` before
@@ -114,6 +115,13 @@ interface BackendLike extends Loose {
   };
   bindingUtils: { createBindings(bindGroup: unknown, ...rest: unknown[]): unknown; deleteBindGroupData?(bindGroup: unknown): unknown };
   attributeUtils: { createAttribute(attribute: unknown, usage: number): unknown; destroyAttribute(attribute: unknown): unknown };
+  destroyTexture?(texture: unknown, ...rest: unknown[]): unknown;
+}
+interface BindingLike {
+  isSampledTexture?: boolean;
+  isStorageBuffer?: boolean;
+  texture?: object | null;
+  attribute?: object | null;
 }
 interface RendererLike extends Loose {
   backend: BackendLike;
@@ -340,6 +348,7 @@ export function installStaticBundles(renderer: unknown): StaticBundler | null {
   /** Handles some bundle holds: a change to one re-records every bundle (rare: a resize, a new texture, a dispose) */
   const heldGroups = new WeakSet<object>();
   const heldBuffers = new WeakSet<object>();
+  const heldTextures = new WeakSet<object>();
   let epoch = 0;
   const bindingUtils = backend.bindingUtils;
   const createBindings = bindingUtils.createBindings.bind(bindingUtils);
@@ -368,6 +377,15 @@ export function installStaticBundles(renderer: unknown): StaticBundler | null {
     if (heldBuffer(attribute)) epoch++;
     return destroyAttribute(attribute);
   };
+  // A texture some bundle binds, destroyed (a render target resized, a texture disposed): its view in the bind groups
+  // is dead until the bindings are refreshed
+  if (typeof backend.destroyTexture === "function") {
+    const destroyTexture = backend.destroyTexture.bind(backend);
+    backend.destroyTexture = (texture: unknown, ...rest: unknown[]) => {
+      if (texture && heldTextures.has(texture as object)) epoch++;
+      return destroyTexture(texture, ...rest);
+    };
+  }
   /** Objects that changed their draw range or visibility while bundled: left in the list from then on */
   const volatile = new WeakSet<object>();
   /** Render objects some bundle holds, with their dispose hooked */
@@ -649,54 +667,24 @@ export function installStaticBundles(renderer: unknown): StaticBundler | null {
     // Every draw's render object and refresh (as _renderObjectDirect does, before the bundle is encoded)
     for (let i = 0; i < entries.length; i++) {
       const e = entries[i];
-      // Culled: off-screen, nothing of it shows (refreshed when it is taken again)
+      // Culled: off-screen, nothing of it shows (refreshed when it is taken again, or the bundle recorded)
       if (e.seen !== tick) {
         e.refresh = NONE;
         continue;
       }
-      const ro = objectFor(e, scene, camera, lightsNode, context, sure);
-      // Asked of three (a first draw, or something it keys render objects on may have changed): encoded again
-      if (asked) {
-        if (reason === "" && e.ro !== null) reason = "object";
-        e.ro = ro;
-      }
-      ro.drawRange = e.geometry.drawRange;
-      ro.group = null;
-      const refresh = nodes.needsRefresh(ro);
-      e.refresh = refresh;
-      if (refresh === FULL) {
-        nodes.updateBefore(ro);
-        r._geometries.updateForRender(ro);
-        nodes.updateForRender(ro);
-        r._bindings.updateForRender(ro);
-        const pipeline = ro.pipeline;
-        r._pipelines.updateForRender(ro);
-        if (ro.pipeline !== pipeline && reason === "") reason = "pipeline";
-      } else if (refresh !== NONE) {
-        nodes.updateBefore(ro);
-        nodes.updateForRender(ro);
-        r._bindings.updateSharedForRender(ro);
-      }
-      if (reason === "") {
-        if (!fieldsHold(e.material, e.fields)) reason = "material";
-        else if (
-          e.geometry.index !== e.index ||
-          e.geometry.drawRange.start !== e.drawStart ||
-          e.geometry.drawRange.count !== e.drawCount ||
-          e.object.count !== e.objectCount ||
-          e.geometry.instanceCount !== e.geometryCount
-        ) {
-          reason = "range";
-          // (instances repacked as it goes: drawn from the list from now on)
-          volatile.add(e.object);
-        }
-        else if (e.waiting && r._pipelines.isReady(ro)) reason = "pending";
-      }
+      const why = refreshEntry(e, scene, camera, lightsNode, context, sure);
+      if (reason === "") reason = why;
     }
     // A refresh can create handles (a new bind group, a buffer): seen here
     if (reason === "" && b.epoch !== epoch) reason = "handles";
     const data = backend.get(context);
     if (reason !== "") {
+      // The culled draws are encoded too: their bindings brought up to date first (a texture or buffer they bind may
+      // have been made again since they were last refreshed)
+      for (let i = 0; i < entries.length; i++) {
+        const e = entries[i];
+        if (e.seen !== tick) refreshEntry(e, scene, camera, lightsNode, context, sure);
+      }
       record(b, context);
       because(reason);
       b.records++;
@@ -732,6 +720,53 @@ export function installStaticBundles(renderer: unknown): StaticBundler | null {
       b.runs = 0;
       b.records = 0;
     }
+  }
+
+  /**
+   * A draw's render object (three's, when anything it is keyed on may have changed) and the refresh the gate asks for,
+   * as _renderObjectDirect makes them; why the bundle must be recorded again for it ("": nothing)
+   */
+  function refreshEntry(e: Entry, scene: unknown, camera: unknown, lightsNode: unknown, context: ContextLike, sure: boolean): string {
+    const nodes = r._nodes;
+    let reason = "";
+    const ro = objectFor(e, scene, camera, lightsNode, context, sure);
+    // Asked of three (a first draw, or something it keys render objects on may have changed): encoded again
+    if (asked) {
+      if (e.ro !== null) reason = "object";
+      e.ro = ro;
+    }
+    ro.drawRange = e.geometry.drawRange;
+    ro.group = null;
+    const refresh = nodes.needsRefresh(ro);
+    e.refresh = refresh;
+    if (refresh === FULL) {
+      nodes.updateBefore(ro);
+      r._geometries.updateForRender(ro);
+      nodes.updateForRender(ro);
+      r._bindings.updateForRender(ro);
+      const pipeline = ro.pipeline;
+      r._pipelines.updateForRender(ro);
+      if (ro.pipeline !== pipeline && reason === "") reason = "pipeline";
+    } else if (refresh !== NONE) {
+      nodes.updateBefore(ro);
+      nodes.updateForRender(ro);
+      r._bindings.updateSharedForRender(ro);
+    }
+    if (reason !== "") return reason;
+    if (!fieldsHold(e.material, e.fields)) return "material";
+    if (
+      e.geometry.index !== e.index ||
+      e.geometry.drawRange.start !== e.drawStart ||
+      e.geometry.drawRange.count !== e.drawCount ||
+      e.object.count !== e.objectCount ||
+      e.geometry.instanceCount !== e.geometryCount
+    ) {
+      // (instances repacked as it goes: drawn from the list from now on)
+      volatile.add(e.object);
+      return "range";
+    }
+    if (e.waiting && r._pipelines.isReady(ro)) return "pending";
+    return "";
   }
 
   /** The bundle's entries made again from the draws taken in this render (front to back), and the culled ones kept */
@@ -813,7 +848,13 @@ export function installStaticBundles(renderer: unknown): StaticBundler | null {
       e.instanceCount = params!.instanceCount;
       backend.draw(ro, info);
       drawnCount++;
-      for (const group of ro.getBindings()) heldGroups.add(group);
+      for (const group of ro.getBindings()) {
+        heldGroups.add(group);
+        for (const binding of group.bindings as BindingLike[]) {
+          if (binding.isSampledTexture && binding.texture) heldTextures.add(binding.texture);
+          else if (binding.isStorageBuffer && binding.attribute) heldBuffers.add(binding.attribute);
+        }
+      }
       for (const vb of ro.getVertexBuffers()) if (vb && typeof vb === "object") heldBuffers.add(vb as object);
       const index = ro.getIndex();
       if (index && typeof index === "object") heldBuffers.add(index as object);
