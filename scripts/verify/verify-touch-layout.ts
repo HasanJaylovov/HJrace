@@ -375,6 +375,7 @@ const sameItems = (a: TouchFit, b: TouchFit) => a.items.length === b.items.lengt
                       const M = TOUCH_PART_MARGIN - 1e-6;
                       if (b.x < M || b.y < M || b.x + b.w > f.frame.W - M || b.y + b.h > f.frame.H - M) issues.push(`${screen.name} ${layout}/${mode} ${id} at ${x},${y} ×${scale}: ${it.id} ${round(b)} off the frame ${f.frame.W}x${f.frame.H}`);
                       if (it.id === 'buttons' && touchMetrics(screen.width, screen.height).button * it.scale < 44 - 1e-6) issues.push(`${screen.name} ${id} ×${scale}: buttons under 44 px`);
+                      if (overlaps(b, TOUCH_CHROME)) issues.push(`${screen.name} ${layout}/${mode} ${id} at ${x},${y} ×${scale}: ${it.id} ${round(b)} over Pause / Camera`);
                       if (it.id === 'note' && it.scale < 1) issues.push(`${screen.name} ${id} ×${scale}: tilt note shrunk`);
                     }
                   }
@@ -389,7 +390,7 @@ const sameItems = (a: TouchFit, b: TouchFit) => a.items.length === b.items.lengt
       }
     }
   }
-  check(`placed anywhere at any size (${n} placements): inside the safe frame, buttons 44 px or more`, issues.length === 0, issues.slice(0, 3).join(' | '));
+  check(`placed anywhere at any size (${n} placements): inside the safe frame, off Pause and Camera, buttons 44 px or more`, issues.length === 0, issues.slice(0, 3).join(' | '));
 }
 {
   const c: Case = { width: 844, height: 390, safe: NOTCH_SAFE, layout: 'sliders' };

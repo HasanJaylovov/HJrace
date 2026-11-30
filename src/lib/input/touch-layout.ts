@@ -511,12 +511,26 @@ function fitPart(g: Group, wide: Group, f: Frame, part: TouchPart): { corner: { 
   const b = union(placeGroup(wide, k, corner).map((it) => it.box));
   const shift = (v: number, size: number, room: number) =>
     size > room ? TOUCH_PART_MARGIN - v : Math.max(0, TOUCH_PART_MARGIN - v) - Math.max(0, v + size - (TOUCH_PART_MARGIN + room));
-  return { corner: { x: corner.x + shift(b.x, b.w, roomW), y: corner.y + shift(b.y, b.h, roomH) }, k };
+  let dx = shift(b.x, b.w, roomW);
+  let dy = shift(b.y, b.h, roomH);
+  // Never over Pause, Camera and Recentre (a phone's only way to pause): out under them or beside them, whichever is
+  // the shorter move that stays on screen. Half a pixel of slack, so a saved part (to a hundredth of a %) holds still.
+  const inside = { x: b.x + dx, y: b.y + dy, w: b.w, h: b.h };
+  if (overlaps(inside, TOUCH_CHROME, KEEP_GAP - 0.5)) {
+    const down = TOUCH_CHROME.y + TOUCH_CHROME.h + KEEP_GAP - inside.y;
+    const right = TOUCH_CHROME.x + TOUCH_CHROME.w + KEEP_GAP - inside.x;
+    const downFits = inside.y + down + inside.h <= TOUCH_PART_MARGIN + roomH;
+    const rightFits = inside.x + right + inside.w <= TOUCH_PART_MARGIN + roomW;
+    if (rightFits && (!downFits || right < down)) dx += right;
+    else dy += down;
+  }
+  return { corner: { x: corner.x + dx, y: corner.y + dy }, k };
 }
 
 /**
  * A part as far as the screen lets it go: no bigger than fits inside the safe frame (less TOUCH_PART_MARGIN), then
- * moved back inside it, at the widest the cluster can get. What the editor saves. A part the controls do not use
+ * moved back inside it and off the overlay's own Pause, Camera and Recentre buttons, at the widest the cluster can get.
+ * What the editor saves. A part the controls do not use
  * here comes back clamped only to its limits.
  */
 export function clampTouchPart(ctx: TouchPartsContext, id: TouchPartId, part: TouchPart): TouchPart {
