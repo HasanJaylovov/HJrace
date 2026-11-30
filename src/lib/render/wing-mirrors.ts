@@ -308,6 +308,22 @@ export class WingMirrors {
   }
 
   /**
+   * The live glass in place, as the cockpit view shows it, for the loading's precompile and warm-up frame (its sun
+   * shadow and its other passes draw it with pipelines of their own, built by the first cockpit frame otherwise).
+   * Returns the switch back
+   */
+  showLiveForWarmUp(): () => void {
+    if (this.disposed || !this.found || this.surfaceActive) return () => {};
+    for (const s of this.slots) s.mesh.material = s.surface;
+    for (const o of this.overlays) o.visible = true;
+    return () => {
+      if (this.surfaceActive) return;
+      for (const s of this.slots) s.mesh.material = s.glass;
+      for (const o of this.overlays) o.visible = false;
+    };
+  }
+
+  /**
    * Call once per drawn frame before the main render, with whether the mirrors render this frame (`MirrorClock`),
    * whether the cockpit view is active, and the chassis group that carries the car's pitch/roll/heave. Renders only
    * when enabled; when disabled the mirrors go back to their dark glass material.

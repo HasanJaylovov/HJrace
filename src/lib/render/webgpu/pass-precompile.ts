@@ -47,6 +47,24 @@ function meshesOf(root: THREE.Object3D): THREE.Mesh[] {
   return out;
 }
 
+/**
+ * Shows the hidden meshes under `root` that `keep` takes (as the loading's showHiddenParts does), returning the switch
+ * back: a part shown later (the wheels' blur discs at speed, the mirrors' glass in the cockpit) is drawn in these passes
+ * too, and was built by its first draw there
+ */
+function showHidden(root: THREE.Object3D, keep: (m: THREE.Mesh) => boolean): () => void {
+  const shown: THREE.Mesh[] = [];
+  root.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh || m.visible || !keep(m)) return;
+    m.visible = true;
+    shown.push(m);
+  });
+  return () => {
+    for (const m of shown) m.visible = false;
+  };
+}
+
 const materialsOf = (m: THREE.Mesh) => (Array.isArray(m.material) ? m.material : [m.material]);
 
 /** OITPassNode's test: a see-through surface with normal blending and no transmission */
@@ -68,11 +86,14 @@ export function carPassPrecompiles(
 
   const oit = postFx.oitPass();
   if (oit) {
-    const capable = meshesOf(root).filter((m) => materialsOf(m).some(oitCapable));
-    if (capable.length) {
+    const oitMesh = (m: THREE.Mesh) => materialsOf(m).some(oitCapable);
+    let any = false;
+    root.traverse((o) => void (any ||= (o as THREE.Mesh).isMesh === true && oitMesh(o as THREE.Mesh)));
+    if (any) {
       setTargetMrt(oit.target, oit.mrt);
       let hidden: THREE.Mesh[] = [];
       let depthWrites: [THREE.Material, boolean][] = [];
+      let unshow = () => {};
       out.push({
         label: "precompile car model (see-through)",
         target: oit.target,
@@ -80,7 +101,9 @@ export function carPassPrecompiles(
         prepare() {
           r.opaque = false;
           r.transparent = true;
-          hidden = meshesOf(root).filter((m) => !materialsOf(m).some(oitCapable));
+          unshow = showHidden(root, oitMesh);
+          hidden = meshesOf(root).filter((m) => !oitMesh(m));
+          const capable = meshesOf(root).filter(oitMesh);
           for (const m of hidden) m.visible = false;
           depthWrites = [];
           for (const m of capable) {
@@ -96,6 +119,8 @@ export function carPassPrecompiles(
           r.transparent = true;
           for (const m of hidden) m.visible = true;
           for (const [mat, dw] of depthWrites) mat.depthWrite = dw;
+          unshow();
+          unshow = () => {};
           hidden = [];
           depthWrites = [];
         },
@@ -108,6 +133,7 @@ export function carPassPrecompiles(
     let hidden: THREE.Mesh[] = [];
     let prevOverride: THREE.Material | null = null;
     let prevLayers = 0;
+    let unshow = () => {};
     out.push({
       label: "precompile car model (shadow)",
       target: shadow.map,
@@ -118,7 +144,8 @@ export function carPassPrecompiles(
         // As updateShadow does: a shadow camera on the default layer alone sees what the view sees
         prevLayers = shadow.camera.layers.mask;
         if ((prevLayers & 0xfffffffe) === 0) shadow.camera.layers.mask = viewCamera.layers.mask;
-        // The shadow pass draws its casters only
+        // The shadow pass draws its casters only (hidden ones too)
+        unshow = showHidden(root, (m) => m.castShadow);
         hidden = meshesOf(root).filter((m) => !m.castShadow);
         for (const m of hidden) m.visible = false;
       },
@@ -127,6 +154,8 @@ export function carPassPrecompiles(
         prevOverride = null;
         shadow.camera.layers.mask = prevLayers;
         for (const m of hidden) m.visible = true;
+        unshow();
+        unshow = () => {};
         hidden = [];
       },
     });
