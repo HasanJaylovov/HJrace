@@ -6,6 +6,7 @@ import { precompile } from "./compile-queue";
 import { applyNodePatch } from "./node-patches";
 import { aimMirrorCamera, fitMirrorView, reflectingGeometry, reflectingMirrorMaterial, type MirrorIsland } from "./mirror-reflection";
 import { darkenForOffscreen } from "./offscreen-lights";
+import { hasParallelCompile } from "./compile-slices";
 
 /**
  * Wing mirrors for the LC26 GLB (`mirror_1` = left, +X; `mirror_2` = right, -X).
@@ -469,10 +470,15 @@ export class WingMirrors {
     const prevTarget = r.getRenderTarget();
     const carVisible = this.hideRoot.visible;
     try {
-      this.hideRoot.visible = false;
-      r.setRenderTarget(rt as THREE.WebGLRenderTarget);
-      r.compile(this.scene, this.cam);
-      r.setRenderTarget(prevTarget);
+      // Without parallel compile (Firefox) the scene's programs are linked here one after another in one task (45 at
+      // a night start: a 13 s freeze on Windows), before the session's material patches, so most were never drawn. The
+      // session's sliced compile and warm-up build the rear view's: it draws with the main view's lights and programs
+      if (hasParallelCompile(r as THREE.WebGLRenderer)) {
+        this.hideRoot.visible = false;
+        r.setRenderTarget(rt as THREE.WebGLRenderTarget);
+        r.compile(this.scene, this.cam);
+        r.setRenderTarget(prevTarget);
+      }
 
       r.compile(proxy, this.cam);
     } catch {
