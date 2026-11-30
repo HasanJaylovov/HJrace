@@ -122,7 +122,9 @@ export interface WebGPUKit {
     scene: THREE.Scene,
     root: THREE.Object3D,
     sunLight: THREE.Light | null,
-    viewCamera: THREE.Camera
+    viewCamera: THREE.Camera,
+    /** Other shadowed lights `root` casts into (the shaped headlight's spot) */
+    moreShadowLights?: readonly THREE.Light[]
   ): PassPrecompile[];
   /** Ultra's night: clustered lighting on the renderer (before anything lit is built) */
   installClusteredLighting(renderer: THREE.WebGLRenderer, scene?: THREE.Scene, size?: { width: number; height: number }): void;
@@ -167,9 +169,9 @@ export function loadWebGPUKit(): WebGPUKit {
     sunLightNode: SunLightNodeN,
     useSunCascades,
     sunShadowStats,
-    carPassPrecompiles: (renderer, postFx, scene, root, sunLight, viewCamera) =>
+    carPassPrecompiles: (renderer, postFx, scene, root, sunLight, viewCamera, moreShadowLights) =>
       // (three's classic types for the session, three/webgpu's here: the same objects)
-      carPassPrecompiles(renderer as never, postFx, scene as never, root as never, sunLight as never, viewCamera as never) as unknown as PassPrecompile[],
+      carPassPrecompiles(renderer as never, postFx, scene as never, root as never, sunLight as never, viewCamera as never, moreShadowLights as never) as unknown as PassPrecompile[],
     installClusteredLighting,
     makeShapedHeadlight: (params) => makeShapedHeadlight(params) as unknown as THREE.SpotLight,
     shapeHeadlightSpot: (spot) => shapeHeadlightSpot(spot as unknown as Parameters<typeof shapeHeadlightSpot>[0]),

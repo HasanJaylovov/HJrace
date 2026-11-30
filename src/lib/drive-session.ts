@@ -2551,6 +2551,8 @@ export class DriveSession {
       spot.shadow.camera.updateProjectionMatrix();
       return spot;
     };
+    /** The session's shaped spot while it draws a shadow, for the car precompiles' shadow passes (pass-precompile.ts) */
+    const headlightShadowLights = (): THREE.Light[] => (headlightSlot?.castShadow ? [headlightSlot] : []);
     /** Makes the session's spot now, dark, when the session can have it: before anything lit compiles */
     const ensureHeadlightSlot = () => {
       if (headlightSlot || !webgpuKit || !shapedBeams() || !canSessionGetDark(getTrackEnv().weather.conditions)) return;
@@ -2732,7 +2734,7 @@ export class DriveSession {
       // Ultra's OIT pass and the sun's shadow draw it with pipelines of their own (three's compileAsync never builds
       // the shadow's: webgpu/pass-precompile.ts)
       if (webgpuKit) {
-        for (const p of webgpuKit.carPassPrecompiles(renderer, postFx as WebGPUPostFx, scene, root, env.sunLight, camera)) {
+        for (const p of webgpuKit.carPassPrecompiles(renderer, postFx as WebGPUPostFx, scene, root, env.sunLight, camera, headlightShadowLights())) {
           let restorePassParts = () => {};
           const prepare = () => {
             restorePassParts = showHiddenParts();
@@ -4615,7 +4617,7 @@ export class DriveSession {
         offscreenBare ? Promise.resolve() : virtualMirror.prewarm(mirrorParts, root),
       ];
       if (webgpuKit) {
-        for (const p of webgpuKit.carPassPrecompiles(renderer, postFx as WebGPUPostFx, scene, what, env.sunLight, camera)) {
+        for (const p of webgpuKit.carPassPrecompiles(renderer, postFx as WebGPUPostFx, scene, what, env.sunLight, camera, headlightShadowLights())) {
           let restorePassParts = () => {};
           const prepare = () => {
             around?.prepare();
