@@ -21,6 +21,8 @@ import {
 import { DEFAULT_PLAYER_SETTINGS, parsePlayerSettings } from '../../src/lib/settings/player-settings';
 import { HUD_PART_IDS, hudPartHidden, hudPartOfOrigin, hudPartsKey, layoutMoved, parseHudParts, withLayoutParts } from '../../src/lib/settings/hud-parts';
 import { cornerBeside } from '../../src/components/hud/styles/corner-beside';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 
 const failures: string[] = [];
 const check = (name: string, ok: boolean, detail = '') => {
@@ -114,6 +116,12 @@ console.log(`\n${HUD_LAYOUTS.length} layouts (${THIRD_PARTY_HUD_LAYOUTS.length} 
   check('resetting one layout leaves the others', !('minimal' in reset) && reset.blade !== undefined);
   check('every anchor origin names a part', ['top left', 'top center', 'top right', 'center right', 'center left', 'center', 'bottom left', 'bottom center', 'bottom right'].every((o) => hudPartOfOrigin(o) !== null) && HUD_PART_IDS.length === 9);
   // The Phone HUD's tyres (#288): hidden until shown, and kept shown once shown
+  {
+    // A part hidden by default hides whatever anchors to it: only the Phone HUD's tyres may
+    const dir = resolve(__dirname, '..', '..', 'src', 'components', 'hud', 'styles');
+    const users = readdirSync(dir).filter((f) => /\.tsx?$/.test(f) && /anchor\([^)]*["']center left["']\)/.test(readFileSync(join(dir, f), 'utf8')));
+    check('only the Phone HUD anchors a panel to the tyres slot (hidden by default)', users.join() === 'PhoneHud.tsx', users.join());
+  }
   check('the tyres start hidden, every other part shown', hudPartHidden(undefined, 'center-left') && HUD_PART_IDS.filter((id) => hudPartHidden(undefined, id)).join() === 'center-left');
   const shown = parseHudParts({ phone: { 'center-left': { x: 0, y: 0, scale: 1, hidden: false } } });
   check('shown, not moved: kept (it is not where the layout has it)', shown.phone?.['center-left']?.hidden === false && !hudPartHidden(shown.phone?.['center-left'], 'center-left'));
