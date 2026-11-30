@@ -327,7 +327,7 @@ export const PauseMenu: React.FC<PauseMenuProps> = (props) => {
   );
 
   const startWord = raceSetup && raceStartKindOf(raceSetup) === "rolling" ? tx("actions.rollingStart") : tx("actions.standingStart");
-  const actions: { id: string; label: string; detail?: string; badge?: React.ReactNode; highlight?: boolean; icon: IconName; run: () => void }[] = useMemo(
+  const actions: { id: string; label: string; detail?: string; highlight?: boolean; icon: IconName; run: () => void }[] = useMemo(
     () => [
       ...(canRestart
         ? [
@@ -337,11 +337,6 @@ export const PauseMenu: React.FC<PauseMenuProps> = (props) => {
               detail:
                 career?.restartNote ??
                 (ownAiRace ? (pendingRestart ? tx("actions.applyAndRestartDetail", { start: startWord }) : startWord) : undefined),
-              badge: pendingRestart ? (
-                <Badge tone="warn" variant="solid" size="sm">
-                  {tx("actions.pending")}
-                </Badge>
-              ) : undefined,
               highlight: pendingRestart,
               icon: "restart" as const,
               run: () => restartAndResume(false),
@@ -569,7 +564,6 @@ export const PauseMenu: React.FC<PauseMenuProps> = (props) => {
                 id={a.id}
                 label={a.label}
                 detail={a.detail}
-                badge={a.badge}
                 icon={a.icon}
                 onClick={a.run}
                 // An amber edge (and a faint fill away from the cursor, whose volt still wins) for the restart waiting
@@ -611,9 +605,15 @@ export const PauseMenu: React.FC<PauseMenuProps> = (props) => {
                         title={tx("pending.title")}
                         description={tx("pending.body")}
                         action={
-                          <Button size="sm" variant="primary" icon={<Icon name="restart" size="sm" />} onClick={() => restartAndResume(false)}>
-                            {tx("actions.applyAndRestart")}
-                          </Button>
+                          <>
+                            {/* In the box, not the rail: the rail's row has no room for a tag beside its label */}
+                            <Badge tone="warn" variant="solid" size="sm">
+                              {tx("actions.pending")}
+                            </Badge>
+                            <Button size="sm" variant="primary" icon={<Icon name="restart" size="sm" />} onClick={() => restartAndResume(false)}>
+                              {tx("actions.applyAndRestart")}
+                            </Button>
+                          </>
                         }
                       />
                     ) : null}

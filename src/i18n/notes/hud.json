@@ -212,7 +212,7 @@
   "pauseMenu.actions.restartRace": "Pause menu: start the race again (in a race against AI, with the start chosen in the Session tab).",
   "pauseMenu.actions.applyAndRestart": "Pause menu (race against AI), in place of Restart race when race settings were changed during the race: restart the race so the changes apply.",
   "pauseMenu.actions.applyAndRestartDetail": "Line under Apply & restart race. {start}: Standing start or Rolling start, already translated.",
-  "pauseMenu.actions.pending": "Small tag beside Apply & restart race: race settings were changed and wait for the restart.",
+  "pauseMenu.actions.pending": "Small tag beside the Apply & restart race button in the pause menu's Session tab: race settings were changed and wait for the restart.",
   "pauseMenu.actions.gridStart": "Pause menu (practice, no AI cars): restart from a standing start on the grid.",
   "pauseMenu.actions.rollingStart": "Line under Restart race (race against AI): the restart is a rolling start (the field already moving), as chosen in the Session tab.",
   "pauseMenu.actions.standingStart": "Line under Restart race (race against AI): the restart is from a standing start on the grid, as chosen in the Session tab.",
