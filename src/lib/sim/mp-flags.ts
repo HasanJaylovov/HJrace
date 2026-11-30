@@ -212,7 +212,8 @@ export interface FlagTrack {
 export function flagCarsOf(track: FlagTrack, peers: readonly InterpolatedPeerState[], raceId: string, ownSpeedOf?: OwnSpeedOf): FlagCar[] {
   const out: FlagCar[] = [];
   for (const p of peers) {
-    if (p.ghost || p.isAiPeer || !p.race || p.race.id !== raceId) continue;
+    // (a room's AI car is a car like any here, also on its host, where it is local: `bot`)
+    if (p.ghost || (p.isAiPeer && !p.bot) || !p.race || p.race.id !== raceId) continue;
     // Lagging, heavily jittering, or recently teleported/unsettled remote cars must not spam yellow/green flags
     if (p.stale === true || p.desync === true || p.contactReady === false) continue;
     const proj = track.projectWorldToTrack(p.position.x, p.position.z, p.trackS);

@@ -1641,7 +1641,8 @@ export class MultiplayerSyncManager {
    */
   private acceptsRoomAiPacket(pkt: NetworkVehiclePacket): boolean {
     if (!isRoomAiId(pkt.peerId)) return true;
-    return !this.isHost && this.roomAiIds().has(pkt.peerId);
+    // Only in the race this guest follows: never in the room's practice or qualifying, whatever arrives
+    return !this.isHost && this.activeRace !== null && this.roomAiIds().has(pkt.peerId);
   }
 
   /** The AI drivers' ids in this room: the host's own roster, or the host's lobby's list on a guest */
@@ -3061,6 +3062,11 @@ export class MultiplayerSyncManager {
 
     for (const [peerId, buf] of this.peers.entries()) {
       if (!buf.isAiPeer && nowMs - buf.lastReceivedMs > 5000) {
+        this.peers.delete(peerId);
+        continue;
+      }
+      // A room's AI car is gone with the race this guest followed
+      if (buf.renderedState.bot && this.activeRace === null) {
         this.peers.delete(peerId);
         continue;
       }

@@ -98,12 +98,12 @@ export class NameplateBadgeCache {
    * Batch-fetches badges for any unseen non-AI, non-ghost peer names.
    * Returns a promise resolving once the triggered batch completes, or null when nothing needed fetching.
    */
-  syncPeers(peers: readonly Pick<NameplatePeerInput, "name" | "isAiPeer" | "ghost">[]): Promise<void> | null {
+  syncPeers(peers: readonly Pick<NameplatePeerInput, "name" | "isAiPeer" | "ghost" | "bot">[]): Promise<void> | null {
     if (this.disposed || peers.length === 0) return null;
     const missing: string[] = [];
     for (let i = 0; i < peers.length; i++) {
       const p = peers[i];
-      if (p.isAiPeer || p.ghost || !p.name) continue;
+      if (p.isAiPeer || p.bot || p.ghost || !p.name) continue;
       const key = driverNameKey(p.name);
       if (!key || this.requestedKeys.has(key)) continue;
       this.requestedKeys.add(key);
@@ -171,6 +171,8 @@ export interface NameplatePeerInput {
   readonly name?: string;
   readonly teamColorHex?: string;
   readonly isAiPeer: boolean;
+  /** A private room's AI driver (multiplayer-sync.ts `bot`): its nameplate carries the AI tag */
+  readonly bot?: boolean;
   readonly ghost?: boolean;
   readonly position: { readonly x: number; readonly y: number; readonly z: number };
   readonly race?: { readonly best: number | null } | null;
