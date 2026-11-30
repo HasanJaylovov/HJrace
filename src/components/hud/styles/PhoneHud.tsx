@@ -140,7 +140,7 @@ const PhoneTyres: React.FC<{ t: CarTelemetry; compound: TireCompound; label: str
  * The delta and best lap wait until there is a lap to compare with.
  * In portrait the speed pod drops under the top row and the map steps aside. It sits in the HUD's
  * safe frame, so its offsets start where a notch or the Dynamic Island ends. The tyres are there for a player who
- * shows them in the layout editor: under the map on the left, where the touch controls' gear buttons can be.
+ * shows them in the layout editor: under the map on the left (under the speed pod on a phone stood up).
  */
 export const PhoneHud: React.FC<HudDesignProps> = ({ t, deltaS, map, revRange, scale, touch, lapInvalid, compound = "medium" }) => {
   const race = t.race;
@@ -164,10 +164,11 @@ export const PhoneHud: React.FC<HudDesignProps> = ({ t, deltaS, map, revRange, s
         <MiniMap map={map} t={t} sectors className="block h-[92px] w-[92px] phone:h-[76px] phone:w-[76px]" stroke={34} />
       </div>
 
-      {/* Tyres (hidden until the player shows them): under the map in landscape, beside the speed pod in portrait */}
+      {/* Tyres (hidden until the player shows them): under the map in landscape, beside the speed pod on a portrait
+          tablet, under it on a portrait phone */}
       {hudPartDrawn("center left") ? (
         <div
-          className={`absolute portrait:top-[124px] ${touch ? "landscape:top-[182px] phone:landscape:top-[162px]" : "landscape:top-[130px] phone:landscape:top-[110px]"}`}
+          className={`absolute portrait:top-[124px] phone:portrait:top-[200px] ${touch ? "landscape:top-[182px] phone:landscape:top-[162px]" : "landscape:top-[130px] phone:landscape:top-[110px]"}`}
           style={{ left: touch ? 16 : 12, ...anchor(scale, "center left") }}
         >
           <PhoneTyres t={t} compound={compound} label={w.tyres} />
