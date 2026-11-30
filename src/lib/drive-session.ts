@@ -5306,7 +5306,17 @@ export class DriveSession {
         // on WebGPU all 41 of Ultra's took 12 s and the four whose rung builds still 9.6 s (the TRAA's chain rebuilt
         // there and back), and the lamp lenses without the transparency layering were still made mid-drive. Drawn
         // without warmStages' priming, which shows every stage on and so never the variants without one
-        if (!prepared && settings.graphics.autoQuality && forcedQualityLevel === null && governor.floor > 0) {
+        // Desktop Medium and High only (Low's and a phone's rungs build nothing), and not on a gentle start (a weak or
+        // CPU-drawn GPU, a recent context loss): its whole-circuit frames are what that start avoids
+        if (
+          !prepared &&
+          !touchGraphics &&
+          !gentle &&
+          (q === "medium" || q === "high") &&
+          settings.graphics.autoQuality &&
+          forcedQualityLevel === null &&
+          governor.floor > 0
+        ) {
           enter("ladder");
           const startedMs = performance.now();
           const g = settings.graphics;
