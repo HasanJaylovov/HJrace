@@ -403,7 +403,8 @@ export function installStaticBundles(renderer: unknown): StaticBundler | null {
     };
   };
 
-  const bundles = new Map<ContextLike, WeakMap<object, Bundle>>();
+  // (by render context, then camera: a session's bundles go with its cameras; the renderer outlives sessions)
+  const bundles = new WeakMap<ContextLike, WeakMap<object, Bundle>>();
   /** Lists begun (a stopped bundle's clock) */
   let ticks = 0;
   /** The bundle of the list being built, or null */
@@ -441,8 +442,9 @@ export function installStaticBundles(renderer: unknown): StaticBundler | null {
       }
     },
   };
-  /** Bundles made (`?profile` listing; weakly held through their cameras otherwise) */
+  /** Bundles made, for the `?profile` listing only (held weakly through their cameras otherwise) */
   const live = new Set<Bundle>();
+  const listing = typeof window !== "undefined" && new URLSearchParams(window.location.search).has("profile");
   const because = (reason: string) => {
     stats.reasons[reason] = (stats.reasons[reason] ?? 0) + 1;
   };
@@ -475,8 +477,10 @@ export function installStaticBundles(renderer: unknown): StaticBundler | null {
         list: null,
       };
       byCamera.set(camera, b);
-      if (live.size > 64) live.clear();
-      live.add(b);
+      if (listing) {
+        if (live.size > 64) live.clear();
+        live.add(b);
+      }
     }
     return b;
   };
