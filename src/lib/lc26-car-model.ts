@@ -35,7 +35,7 @@ import {
 import { singlePassTransparency } from "@/lib/render/static-scene";
 import { createSuspensionArms, type ArmHub } from "@/lib/render/suspension-arms";
 import { disableCarCastShadow } from "@/lib/render/car-shadow-proxy";
-import { mergeStaticMeshesByMaterial } from "@/lib/render/merge-static-meshes";
+import { mergeStaticMeshesByMaterial, skinMovingParts } from "@/lib/render/merge-static-meshes";
 import { createOpponentLodController } from "@/lib/render/car-lod";
 
 /**
@@ -491,6 +491,19 @@ export function attachLc26Model(
         return false;
       },
     });
+  }
+  // The player's arms, each turned every frame, and the body's merged carbon they share a material with: one skinned
+  // draw instead of 19
+  if (!options.opponent && bodyNode) {
+    const armMeshes: THREE.Mesh[] = [];
+    bodyNode.traverse((obj) => {
+      if ((obj as THREE.Mesh).isMesh && obj.userData?.arm) armMeshes.push(obj as THREE.Mesh);
+    });
+    const carbon = armMeshes[0]?.material;
+    const bodyCarbon = carbon
+      ? (bodyNode.children.find((c) => (c as THREE.Mesh).isMesh && (c as THREE.Mesh).material === carbon && c.name.startsWith("LC26_BODY_Merged")) as THREE.Mesh | undefined)
+      : undefined;
+    skinMovingParts(bodyNode, bodyCarbon ? [bodyCarbon, ...armMeshes] : armMeshes, "LC26_BODY_Skinned_carbon", ownMergedGeometries);
   }
   if (!options.opponent && steerBase) {
     const ledRoot = steerBase.getObjectByName("LED_RPM_0");

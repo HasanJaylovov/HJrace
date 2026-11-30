@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { mobileClassGpu } from "@/lib/vr/headset";
 import { guardPmremSource } from "./finite-guard";
 import { ShadowHold } from "./shadow-hold";
+import { ProbeReach } from "./probe-reach";
 import type { NodeSkyKit } from "./golden-hour-environment";
 
 /**
@@ -96,6 +97,8 @@ export class CarReflectionProbe {
   private sunDisc: { value: number } | null = null;
   private readonly skyPosScratch = new THREE.Vector3();
   private readonly shadows = new ShadowHold();
+  /** Leaves out of each face the circuit meshes with nothing inside it (probe-reach.ts) */
+  private readonly reach = new ProbeReach();
 
   constructor(
     private readonly renderer: THREE.WebGLRenderer,
@@ -115,6 +118,9 @@ export class CarReflectionProbe {
     // lighting, black until the next turn (issue #244): the prefilter takes such a texel as black (finite-guard.ts).
     // The GLSL guard has no WebGPU twin yet: there the sky guards its own output, the rest of the world does not
     if (!gpu) guardPmremSource(this.pmrem);
+    if (typeof window !== "undefined" && new URLSearchParams(window.location.search).has("profile")) {
+      (window as unknown as { __lcProbeReach?: unknown }).__lcProbeReach = this.reach;
+    }
   }
 
   /**
@@ -168,6 +174,7 @@ export class CarReflectionProbe {
   update(carPos: THREE.Vector3, hide: THREE.Object3D | null, envIntensity: number, nowMs?: number): void {
     if (this.quality === "off") return;
     this.frame++;
+    this.reach.step();
     const stride = this.isMobile ? (this.quality === "medium" ? 4 : 2) : this.quality === "medium" ? 3 : 1;
     if (this.primed) {
       if (nowMs === undefined) {
@@ -235,9 +242,11 @@ export class CarReflectionProbe {
         // than walking the whole scene graph a second time
         const autoMatrices = this.scene.matrixWorldAutoUpdate;
         this.scene.matrixWorldAutoUpdate = false;
+        this.reach.hideOutside(cams[this.face]);
         try {
           r.render(this.scene, cams[this.face]);
         } finally {
+          this.reach.restore();
           this.scene.matrixWorldAutoUpdate = autoMatrices;
         }
         this.face++;

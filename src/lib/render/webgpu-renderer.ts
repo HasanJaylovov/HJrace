@@ -332,7 +332,12 @@ export async function prepareWebGPURenderer(
     // (`?pipelines=release` lets them go at once, as three does, to measure the difference)
     if (new URLSearchParams(window.location.search).get("pipelines") !== "release") kit.retainPipelines(renderer);
     // Uniform buffers go up in one write each, not one per changed range (`?uploads=ranges` keeps three's)
-    if (new URLSearchParams(window.location.search).get("uploads") !== "ranges") kit.mergeUniformUploads(renderer);
+    if (new URLSearchParams(window.location.search).get("uploads") !== "ranges") {
+      kit.mergeUniformUploads(renderer);
+      // Dynamic-usage vertex buffers go up once a frame or when written, not on every render (`?profile`: window.__lcDynUploads)
+      const dynamic = kit.dedupeDynamicUploads(renderer);
+      if (dynamic && new URLSearchParams(window.location.search).has("profile")) (window as unknown as { __lcDynUploads?: unknown }).__lcDynUploads = dynamic;
+    }
     // A render can reuse the scene's list of draws from earlier in the frame (Ultra's OIT pass; drawing-pipeline.ts)
     const drawing = kit.installDrawingPipeline(renderer);
     if (drawing && new URLSearchParams(window.location.search).has("profile")) (window as unknown as { __lcDrawing?: unknown }).__lcDrawing = drawing;
