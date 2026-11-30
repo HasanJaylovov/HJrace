@@ -4339,10 +4339,17 @@ export class DriveSession {
         renderer.setRenderTarget(prevTarget);
       }
     }
-    /** The opponents' rigs built while loading (one per AI driver of the warm-up), racing ones only */
+    /**
+     * The opponents' rigs built while loading (one per AI driver of the warm-up) and parked, shown for the compile:
+     * racing ones only, and not the cars on track (a car change mid-session compiles again with a field out there),
+     * nor rigs put away (a car's spare look, the warm-up's rigs once it is done)
+     */
     function parkedRigRoots(): THREE.Object3D[] {
       const roots: THREE.Object3D[] = [];
+      const onTrack = new Set<THREE.Object3D>();
+      visualFx.forEachOpponentRoot((root) => onTrack.add(root));
       visualFx.forEachRigRoot((root) => {
+        if (onTrack.has(root) || !root.visible) return;
         let ghost = false;
         root.traverse((o) => {
           const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
