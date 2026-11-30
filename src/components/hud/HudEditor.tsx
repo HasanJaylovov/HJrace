@@ -147,11 +147,15 @@ const overlapArea = (a: Box, b: Box) =>
 const tabSize = (coarse: boolean) => ({ w: coarse ? 210 : 150, h: coarse ? 32 : 20 });
 type TabAt = "above" | "below" | "inside";
 
+/** A tab runs from the frame's left edge, or ends at its right edge where it would run off the window */
+const tabFromEnd = (b: Box, coarse: boolean, vw: number) => b.left - 4 + tabSize(coarse).w > vw;
+
 /** A name tab's box for a frame (px) */
-function tabBox(b: Box, at: TabAt, coarse: boolean): Box {
+function tabBox(b: Box, at: TabAt, coarse: boolean, vw: number): Box {
   const t = tabSize(coarse);
   const top = at === "above" ? b.top - 8 - t.h : at === "below" ? b.top + b.height + 8 : b.top;
-  return { left: b.left - 4 + (at === "inside" ? 4 : 0), top, width: t.w, height: t.h };
+  const left = tabFromEnd(b, coarse, vw) ? b.left + b.width + 4 - t.w : b.left - 4 + (at === "inside" ? 4 : 0);
+  return { left, top, width: t.w, height: t.h };
 }
 
 /**
@@ -159,13 +163,13 @@ function tabBox(b: Box, at: TabAt, coarse: boolean): Box {
  * frames and the tabs placed before it; failing both, inside its top corner (touch clusters sit edge to edge, and a
  * phone has little room)
  */
-function tabPlaces(frames: [string, Box][], vh: number, coarse: boolean): Record<string, TabAt> {
+function tabPlaces(frames: [string, Box][], vw: number, vh: number, coarse: boolean): Record<string, TabAt> {
   const out: Record<string, TabAt> = {};
   const taken: Box[] = [];
   const grown = (o: Box): Box => ({ left: o.left - 4, top: o.top - 4, width: o.width + 8, height: o.height + 8 });
   for (const [key, b] of frames) {
     const clear = (at: TabAt) => {
-      const t = tabBox(b, at, coarse);
+      const t = tabBox(b, at, coarse, vw);
       return (
         t.top >= 0 &&
         t.top + t.height <= vh &&
@@ -175,17 +179,17 @@ function tabPlaces(frames: [string, Box][], vh: number, coarse: boolean): Record
     };
     const at: TabAt = clear("above") ? "above" : clear("below") ? "below" : "inside";
     out[key] = at;
-    taken.push(tabBox(b, at, coarse));
+    taken.push(tabBox(b, at, coarse, vw));
   }
   return out;
 }
 
 /** What the bar should keep off, and how much: a frame, and (four times as much) its name tab and its handle */
-function frameReach(b: Box, tab: TabAt, handle: Dir, coarse: boolean): { box: Box; weight: number }[] {
+function frameReach(b: Box, tab: TabAt, handle: Dir, coarse: boolean, vw: number): { box: Box; weight: number }[] {
   const size = coarse ? 44 : 28;
   return [
     { box: { left: b.left - 4, top: b.top - 4, width: b.width + 8, height: b.height + 8 }, weight: 1 },
-    { box: tabBox(b, tab, coarse), weight: 4 },
+    { box: tabBox(b, tab, coarse, vw), weight: 4 },
     {
       box: { left: handle.x > 0 ? b.left + b.width + 4 : b.left - 4 - size, top: handle.y > 0 ? b.top + b.height - size : b.top - 4, width: size, height: size },
       weight: 4,
@@ -450,8 +454,9 @@ export function HudEditor({ parts, hudRootRef, onChange, touch, onDone, onCancel
     ...HUD_PART_IDS.flatMap((id): [string, Box, Dir][] => (boxes[id] ? [[keyOf({ kind: "hud", id }), boxes[id]!, HANDLE[id]]] : [])),
     ...touchIds.map((id): [string, Box, Dir] => [keyOf({ kind: "touch", id }), tBoxes[id]!, touchHandle(touchTarget?.sides[id])]),
   ];
+  const vw = typeof window === "undefined" ? 0 : window.innerWidth;
   const vh = typeof window === "undefined" ? 0 : window.innerHeight;
-  const tabs = tabPlaces(frameList.map(([k, b]) => [k, b]), vh, coarse);
+  const tabs = tabPlaces(frameList.map(([k, b]) => [k, b]), vw, vh, coarse);
   const barRef = useRef<HTMLDivElement | null>(null);
   const [barAt, setBarAt] = useState<{ x: number; y: number } | null>(null);
   // Dragged by the player (a crowded phone may leave it no free place): it stays where they put it
@@ -495,7 +500,7 @@ export function HudEditor({ parts, hudRootRef, onChange, touch, onDone, onCancel
     if (!el) return;
     const r = el.getBoundingClientRect();
     if (r.width <= 0 || r.height <= 0) return;
-    const reach = frameList.flatMap(([k, b, h]) => frameReach(b, tabs[k], h, coarse));
+    const reach = frameList.flatMap(([k, b, h]) => frameReach(b, tabs[k], h, coarse, window.innerWidth));
     const next = barPlaceFor(reach, { width: r.width, height: r.height }, window.innerWidth, window.innerHeight);
     setBarAt((prev) => (prev && prev.x === next.x && prev.y === next.y ? prev : next));
     // frameSig stands for the frames' boxes, and the tabs follow from them
@@ -512,6 +517,7 @@ export function HudEditor({ parts, hudRootRef, onChange, touch, onDone, onCancel
     const live = active === key;
     const h = o.handle;
     const tabAt = tabs[key] ?? "above";
+    const fromEnd = tabFromEnd(box, coarse, vw);
     // 32 px drawn, 44 px to a finger
     const coarseHit = "pointer-coarse:before:absolute pointer-coarse:before:-inset-1.5 pointer-coarse:before:content-['']";
     return (
@@ -535,9 +541,9 @@ export function HudEditor({ parts, hudRootRef, onChange, touch, onDone, onCancel
       >
         {/* The name tab and its buttons sit outside the frame, so nothing covers the panel's own readouts */}
         <div
-          className={`pointer-events-none absolute start-0 flex items-center gap-1 whitespace-nowrap pointer-coarse:gap-2 ${
-            tabAt === "below" ? "top-full mt-1" : tabAt === "inside" ? "start-1 top-1" : "bottom-full mb-1"
-          }`}
+          className={`pointer-events-none absolute flex items-center gap-1 whitespace-nowrap pointer-coarse:gap-2 ${
+            fromEnd ? (tabAt === "inside" ? "end-1 flex-row-reverse" : "end-0 flex-row-reverse") : tabAt === "inside" ? "start-1" : "start-0"
+          } ${tabAt === "below" ? "top-full mt-1" : tabAt === "inside" ? "top-1" : "bottom-full mb-1"}`}
         >
           <div className="flex h-5 items-center gap-1.5 rounded-lc-nub bg-lc-void/90 px-2 text-[11px] font-semibold text-lc-chalk pointer-coarse:h-8 pointer-coarse:text-[12px]">
             <Icon name="move" size="xs" className="text-lc-volt" />
