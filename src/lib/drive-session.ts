@@ -178,7 +178,7 @@ import { prefetchSoundBank } from "@/lib/sim/lc26-audio";
 import { CarReflectionProbe } from "@/lib/render/car-reflection-probe";
 import { bareRequested, type PreparedRenderer } from "@/lib/render/webgpu-renderer";
 import type { WebGPUPostFx } from "@/lib/render/webgpu/post";
-import { compileBusy, compileIdle, compileProgress, precompile, targetMrt } from "@/lib/render/compile-queue";
+import { compileBusy, compileIdle, compileProgress, compileRunning, compileWaiting, frameDrawsBeside, precompile, setCompilePaused, targetMrt } from "@/lib/render/compile-queue";
 import { opponentPoolsUnder } from "@/lib/render/opponent-instanced-pool";
 import { perCarCopiesMade } from "@/lib/render/car-pool-source";
 import { carFxPoolsUnder } from "@/lib/render/car-fx-pool";
@@ -4575,17 +4575,38 @@ export class DriveSession {
      * on has changed since (the probe's map on the cars, the physical sky's environment): only what changed builds,
      * the rest comes from the cache, asynchronously either way. The warm-up's frames drew those on the draw path
      */
-    function precompileSceneViews(why: string, root?: THREE.Object3D): Promise<unknown> {
+    function precompileSceneViews(why: string, root?: THREE.Object3D, around?: { prepare(): void; restore(): void; hold: boolean }): Promise<unknown> {
       if (!prepared) return Promise.resolve();
       scene.updateMatrixWorld();
       // The cars with the probe's map they will be drawn with (a car or the opponents' model new since its last turn)
       reflectionProbe.applyNow(scene.environmentIntensity);
       const target = postFx.composer.inputBuffer as THREE.RenderTarget | null;
+      const hold = around?.hold ?? true;
       let restoreParts = () => {};
-      const parts = { prepare: () => void (restoreParts = showHiddenParts()), restore: () => restoreParts() };
+      const parts = {
+        prepare: () => {
+          around?.prepare();
+          restoreParts = showHiddenParts();
+        },
+        restore: () => {
+          restoreParts();
+          around?.restore();
+        },
+        hold,
+      };
       // The mirrors' view with the hidden parts shown as well (its own restore: each precompile runs on its own turn)
       let restoreMirrorParts = () => {};
-      const mirrorParts = { prepare: () => void (restoreMirrorParts = showHiddenParts()), restore: () => restoreMirrorParts() };
+      const mirrorParts = {
+        prepare: () => {
+          around?.prepare();
+          restoreMirrorParts = showHiddenParts();
+        },
+        restore: () => {
+          restoreMirrorParts();
+          around?.restore();
+        },
+        hold,
+      };
       // `root`: that part of the scene only (a car switch's new opponents), lit by the scene
       const what = root ?? scene;
       const lightsFrom = root ? scene : undefined;
@@ -4597,17 +4618,76 @@ export class DriveSession {
         for (const p of webgpuKit.carPassPrecompiles(renderer, postFx as WebGPUPostFx, scene, what, env.sunLight, camera)) {
           let restorePassParts = () => {};
           const prepare = () => {
+            around?.prepare();
             restorePassParts = showHiddenParts();
             p.prepare();
           };
           const restore = () => {
             p.restore();
             restorePassParts();
+            around?.restore();
           };
-          jobs.push(precompile(renderer, what, p.camera ?? camera, p.target, { prepare, restore }, `${p.label.replace("car model", "scene")} (${why})`, lightsFrom));
+          jobs.push(precompile(renderer, what, p.camera ?? camera, p.target, { prepare, restore, hold }, `${p.label.replace("car model", "scene")} (${why})`, lightsFrom));
         }
       }
       return Promise.all(jobs.map((j) => j.catch((err) => console.warn(`[gpu] a precompile failed (${why})`, err))));
+    }
+    /**
+     * WebGPU: the picture holds for the queue (compile-queue.ts compileBusy), and for a car switch's opponents' compile
+     * too once opponents are out on track (a race started meanwhile draws them: each part not built yet would be made
+     * on the draw path)
+     */
+    const compileHoldsPicture = (): boolean => {
+      if (compileBusy(renderer)) return true;
+      const running = compileRunning(renderer);
+      if (!running && !compileWaiting(renderer)) return false;
+      let out = false;
+      visualFx.forEachOpponentRoot(() => void (out = true));
+      // and the jobs held back while driving go now (opponents out need them), or wait while the player drives alone
+      setCompilePaused(renderer, !out && appPhaseNow === "driving" && !this.snapshot.paused);
+      return out;
+    };
+    /**
+     * WebGPU, a car switch: the opponents' new model (the parked rigs, their pools' parts, the ghost) compiled while the
+     * frames go on drawing: it took 20-35 s here, several times that on a Windows PC, and the picture held for it in
+     * stretches of up to 2 s, the menus' backdrop stuck and a Drive meanwhile frozen. One job per part of the
+     * opponents' group (a rig, a pool) and pass, so the player's car (its own precompile, which holds the picture and
+     * goes ahead of these) waits for one part at most. The parked rigs and the pools' warm-up instances are shown for
+     * each job's call only (three takes its render list then) and put away between, so no frame draws them before
+     * they are built
+     */
+    function compileOpponentsBesideFrames(scope: THREE.Object3D): Promise<unknown> {
+      // Parked (built out of sight, below the circuit: visual-fx.ts buildParked), not handed to a car on track
+      const parked = (root: THREE.Object3D) => {
+        if (root.position.y > -400) return false;
+        let racing = false;
+        visualFx.forEachOpponentRoot((r) => void (racing ||= r === root));
+        return !racing;
+      };
+      const rigs: THREE.Object3D[] = [];
+      visualFx.forEachRigRoot((root) => {
+        if (root.visible && parked(root)) rigs.push(root);
+      });
+      const warmPools = () => {
+        const warm = parkedRigRoots();
+        const nowMs = performance.now();
+        for (const pool of opponentPoolsUnder(visualFx.group)) pool.warmUp(warm, nowMs);
+        for (const pool of carFxPoolsUnder(visualFx.group)) pool.warmUp(warm);
+      };
+      const around = {
+        hold: false,
+        prepare: () => {
+          for (const root of rigs) if (parked(root)) root.visible = true;
+          warmPools();
+        },
+        restore: () => {
+          endPoolWarmUp();
+          for (const root of rigs) if (parked(root)) root.visible = false;
+        },
+      };
+      // Put away now: the frames draw from here on
+      around.restore();
+      return Promise.all([...scope.children].map((part) => precompileSceneViews("new car", part, around)));
     }
     /** `scope`: a car switch compiles the opponents' new rigs and pools only (the circuit's are built already) */
     function compileForComposer(scope?: THREE.Object3D): Promise<unknown> {
@@ -4662,7 +4742,7 @@ export class DriveSession {
         const wxStart = getTrackEnv().weather;
         postFx.setReflective?.(wetnessFromWater(wxStart.waterMm) > 0.05 || circuitWaterCount() > 0);
         postFx.setRain?.(wxStart.rainIntensity, 0);
-        return scope ? precompileSceneViews("new car", scope) : Promise.all([precompileSceneViews("scene"), compileTrackMaps()]);
+        return scope ? compileOpponentsBesideFrames(scope) : Promise.all([precompileSceneViews("scene"), compileTrackMaps()]);
       }
       // WebGL: the HUD mirror's composite (one small program, drawn onto the canvas)
       if (!offscreenBare) void virtualMirror.prewarm();
@@ -5070,8 +5150,10 @@ export class DriveSession {
       let draw =
         !gpuLost &&
         relighting === null &&
-        !(prepared && (compileBusy(renderer) || precompileCarModel(nowMs))) &&
+        !(prepared && (compileHoldsPicture() || precompileCarModel(nowMs))) &&
         (clip ? !clip.sink.busy() : renderer.xr.isPresenting || pacer.shouldDraw(nowMs));
+      // A precompile that lets the frames draw (a car switch's opponents) leaves its MRT outputs bound between turns
+      if (draw && prepared) frameDrawsBeside(renderer);
       // ...and steps the replay and the drawing (cameras, effects) by exactly one of its frames per drawn frame, none
       // on a frame not drawn; everything else (input, the simulation, the network, the clocks) keeps the real time
       const clipStepS = clip ? (draw ? 1 / clip.sink.fps : 0) : null;
@@ -7290,7 +7372,7 @@ export class DriveSession {
         startupMonitor?.begin();
         // Not in the aerial tour or while paused (once primed): reflections are static when the scene is frozen
         // WebGPU: not while a queued precompile yields either (three leaves its target and MRT outputs bound then)
-        if ((warmupSettled || !prepared) && !cameraRig.aerialUp && (!frozen || showHold || reflectionProbe.texture === null) && !(prepared && compileBusy(renderer))) {
+        if ((warmupSettled || !prepared) && !cameraRig.aerialUp && (!frozen || showHold || reflectionProbe.texture === null) && !(prepared && compileHoldsPicture())) {
           setPassScope("probe");
           try {
             reflectionProbe.update(podium.focus ?? preRaceShow.focus ?? physics.worldPosition, carRig.root, scene.environmentIntensity, nowMs);
