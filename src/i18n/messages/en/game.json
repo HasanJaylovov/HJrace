@@ -909,7 +909,8 @@
     "webgpuFallback": "Ultra couldn't start WebGPU here, so High is on for now",
     "webgpuFirefox": "Ultra's WebGPU doesn't run on Firefox yet, so High is on",
     "preparingLights": "Preparing the lights for the new conditions…",
-    "preparingCar": "Preparing the car…"
+    "preparingCar": "Preparing the car…",
+    "preparingGraphics": "Preparing the new graphics…"
   },
   "telemetryHud": {
     "menu": "Menu",

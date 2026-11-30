@@ -909,7 +909,8 @@
     "webgpuFallback": "Ultra tidak bisa menjalankan WebGPU di sini, jadi Tinggi dipakai untuk sementara",
     "webgpuFirefox": "WebGPU untuk Ultra belum berjalan di Firefox, jadi Tinggi dipakai",
     "preparingLights": "Menyiapkan pencahayaan untuk kondisi baru…",
-    "preparingCar": "Menyiapkan mobil…"
+    "preparingCar": "Menyiapkan mobil…",
+    "preparingGraphics": "Menyiapkan grafis baru…"
   },
   "telemetryHud": {
     "menu": "Menu",

@@ -514,6 +514,11 @@ export interface DriveSnapshot {
   preparingLights: boolean;
   /** WebGL: a car switched to is being compiled with the drive under way (a cover, the pause held) */
   preparingCar: boolean;
+  /**
+   * WebGL: a graphics preset picked mid-session (High, Medium, Low) is being compiled, as the new lights are (a cover,
+   * the pause held, nothing drawn until its programs are in)
+   */
+  preparingGraphics: boolean;
   p2pStatus: P2PConnectionStatus;
   /** The headset session; the render loop itself follows renderer.xr.isPresenting, which this tracks */
   vr: VrState;
@@ -588,6 +593,7 @@ export function idleDriveSnapshot(track: BuiltTrackData): DriveSnapshot {
     assetsReady: false,
     preparingLights: false,
     preparingCar: false,
+    preparingGraphics: false,
     p2pStatus: {
       mode: "local",
       roomCode: "",
@@ -1055,7 +1061,7 @@ export class DriveSession {
     this.togglePause = () => {
       if (disposed) return;
       // Not back on track before the new lights are compiled (nothing is drawn meanwhile)
-      if (this.snapshot.paused && (this.snapshot.preparingLights || this.snapshot.preparingCar)) return;
+      if (this.snapshot.paused && (this.snapshot.preparingLights || this.snapshot.preparingCar || this.snapshot.preparingGraphics)) return;
       const paused = !this.snapshot.paused;
       // The snapshot's telemetry is only republished when its shape changes: the pause menu shows this moment's (its lap
       // header read a lap behind the timing tower after a lap was completed)
@@ -1066,7 +1072,9 @@ export class DriveSession {
       }
     };
     this.endPause = () => {
-      if (!this.snapshot.preparingLights && !this.snapshot.preparingCar) this.publish({ paused: false, pauseNotice: null, seatPanel: false });
+      if (!this.snapshot.preparingLights && !this.snapshot.preparingCar && !this.snapshot.preparingGraphics) {
+        this.publish({ paused: false, pauseNotice: null, seatPanel: false });
+      }
     };
     this.openSeatPanel = () => {
       if (disposed || this.snapshot.seatPanel || appPhaseNow !== "driving") return;
@@ -1518,6 +1526,7 @@ export class DriveSession {
       assetsReady: false,
       preparingLights: false,
       preparingCar: false,
+      preparingGraphics: false,
       p2pStatus: getMultiplayerManager().status,
       vr: "off",
       muted: false,
@@ -3266,6 +3275,12 @@ export class DriveSession {
         if (g.quality !== pg.quality) {
           syncHeadlightSpots();
           noteUsageQuality(g.quality);
+          // WebGL, High / Medium / Low: the sun's shadows, the car surfaces' detail and the post chain the preset changes
+          // put every lit material in for a new program. Linked by the next frame, that was one frame of seconds (the
+          // owner's 4080: 2.2 s High to Medium, 5.7 s Medium to Low; 5 s at 4x CPU throttle here, most of it waiting on
+          // the links). Compiled first instead, with the picture held behind a cover and the page answering (Ultra's
+          // switches build another session)
+          if (!prepared && g.quality !== "ultra" && pg.quality !== "ultra") compileForRelight("graphics");
         }
         sessionPerf?.note(performance.now(), `graphics set to ${g.quality}, render ${Math.round(g.renderScale * 100)}%, ${autoQualityText(g)}`);
       } else if (g.sharpen !== pg.sharpen) {
@@ -5148,13 +5163,15 @@ export class DriveSession {
         ensureOpponentBeams(trackRoot);
       }
     };
-    const compileForRelight = () => {
+    /** `what`: the new conditions' lights, or a graphics preset picked mid-session (its own line on the cover) */
+    const compileForRelight = (what: "lights" | "graphics" = "lights") => {
       if (prepared || relighting || disposed || gpuLost || !warmupSettled) return;
+      const cover = what === "lights" ? "preparingLights" : "preparingGraphics";
       // A drive under way waits for it (a time trial or a career round putting its night on as it starts): paused
       // here, and let go again once done. Not an online race, which goes on for the others: there only the cover shows
       const pausedHere = appPhaseNow === "driving" && !this.snapshot.paused && raceNow().kind !== "mp";
       if (pausedHere) this.togglePause();
-      this.publish({ preparingLights: true });
+      this.publish({ [cover]: true });
       const t0 = performance.now();
       const all = (camera as THREE.Object3D).clone(false) as typeof camera;
       all.layers.enableAll();
@@ -5184,14 +5201,14 @@ export class DriveSession {
       });
       relighting = Promise.race([compiled, giveUp])
         .then(
-          () => console.info(`[gpu] lights compiled for the new conditions: ${(performance.now() - t0).toFixed(0)} ms`),
-          (err) => console.warn("[gpu] compiling for the new lights failed (the next frames will)", err)
+          () => console.info(`[gpu] ${what === "lights" ? "lights compiled for the new conditions" : "programs compiled for the new graphics"}: ${(performance.now() - t0).toFixed(0)} ms`),
+          (err) => console.warn(`[gpu] compiling for the new ${what} failed (the next frames will)`, err)
         )
         .finally(() => {
           clearInterval(timer);
           relighting = null;
           if (disposed) return;
-          this.publish({ preparingLights: false });
+          this.publish({ [cover]: false });
           if (pausedHere && this.snapshot.paused && appPhaseNow === "driving") this.togglePause();
         });
     };

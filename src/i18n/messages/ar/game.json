@@ -909,7 +909,8 @@
     "webgpuFallback": "تعذّر تشغيل WebGPU للإعداد الفائق هنا، لذا تم تفعيل العالية مؤقتًا",
     "webgpuFirefox": "لا يعمل WebGPU للإعداد الفائق في Firefox بعد، لذا تم تفعيل العالية",
     "preparingLights": "جارٍ تجهيز الإضاءة للظروف الجديدة…",
-    "preparingCar": "جارٍ تجهيز السيارة…"
+    "preparingCar": "جارٍ تجهيز السيارة…",
+    "preparingGraphics": "جارٍ تجهيز الرسومات الجديدة…"
   },
   "telemetryHud": {
     "menu": "القائمة",

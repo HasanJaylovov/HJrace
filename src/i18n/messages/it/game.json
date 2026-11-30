@@ -909,7 +909,8 @@
     "webgpuFallback": "Ultra non è riuscito ad avviare WebGPU qui, quindi per ora è attiva Alta",
     "webgpuFirefox": "Il WebGPU di Ultra non funziona ancora su Firefox, quindi è attiva Alta",
     "preparingLights": "Preparazione delle luci per le nuove condizioni…",
-    "preparingCar": "Preparazione dell'auto…"
+    "preparingCar": "Preparazione dell'auto…",
+    "preparingGraphics": "Preparazione della nuova grafica…"
   },
   "telemetryHud": {
     "menu": "Menu",

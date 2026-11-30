@@ -909,7 +909,8 @@
     "webgpuFallback": "Ultra n'a pas pu démarrer WebGPU ici : Élevée est utilisé pour l'instant",
     "webgpuFirefox": "Le WebGPU d'Ultra ne fonctionne pas encore sur Firefox : Élevée est utilisé",
     "preparingLights": "Préparation de l'éclairage pour les nouvelles conditions…",
-    "preparingCar": "Préparation de la voiture…"
+    "preparingCar": "Préparation de la voiture…",
+    "preparingGraphics": "Préparation des nouveaux graphismes…"
   },
   "telemetryHud": {
     "menu": "Menu",

@@ -909,7 +909,8 @@
     "webgpuFallback": "Ultra burada WebGPU'yu başlatamadı, şimdilik Yüksek kullanılıyor",
     "webgpuFirefox": "Ultra'nın WebGPU'su henüz Firefox'ta çalışmıyor, bu yüzden Yüksek kullanılıyor",
     "preparingLights": "Işıklar yeni koşullar için hazırlanıyor…",
-    "preparingCar": "Araç hazırlanıyor…"
+    "preparingCar": "Araç hazırlanıyor…",
+    "preparingGraphics": "Yeni grafikler hazırlanıyor…"
   },
   "telemetryHud": {
     "menu": "Menü",

@@ -909,7 +909,8 @@
     "webgpuFallback": "Mức Siêu cao không khởi động được WebGPU ở đây, nên tạm thời dùng mức Cao",
     "webgpuFirefox": "WebGPU của mức Siêu cao chưa chạy được trên Firefox, nên đang dùng mức Cao",
     "preparingLights": "Đang chuẩn bị ánh sáng cho điều kiện mới…",
-    "preparingCar": "Đang chuẩn bị xe…"
+    "preparingCar": "Đang chuẩn bị xe…",
+    "preparingGraphics": "Đang chuẩn bị đồ họa mới…"
   },
   "telemetryHud": {
     "menu": "Menu",
