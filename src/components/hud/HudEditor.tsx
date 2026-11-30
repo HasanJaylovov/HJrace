@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslations } from "use-intl/react";
 import { Button } from "@/components/ui";
 import { Icon } from "@/components/ui/icons/Icon";
@@ -18,12 +18,24 @@ import {
   type HudPart,
   type HudPartId,
 } from "@/lib/settings/hud-parts";
+import {
+  TOUCH_PART_IDS,
+  TOUCH_PART_SCALE_MAX,
+  TOUCH_PART_SCALE_MIN,
+  touchPartsMoved,
+  withTouchLayoutParts,
+  type TouchPart,
+  type TouchPartId,
+  type TouchParts,
+} from "@/lib/settings/touch-parts";
 import { uiFrame, uiViewportWidth } from "@/lib/display/ui-frame";
+import { useTouchEditTarget, type TouchEditTarget } from "./touch-frame";
 
 type Box = { left: number; top: number; width: number; height: number };
+type Dir = { x: -1 | 1; y: -1 | 1 };
 
 /** The corner a part's resize handle sits on (the one away from its anchor) and which way is bigger from there */
-const HANDLE: Record<HudPartId, { x: -1 | 1; y: -1 | 1 }> = {
+const HANDLE: Record<HudPartId, Dir> = {
   "top-left": { x: 1, y: 1 },
   "top-center": { x: 1, y: 1 },
   "top-right": { x: -1, y: 1 },
@@ -33,15 +45,28 @@ const HANDLE: Record<HudPartId, { x: -1 | 1; y: -1 | 1 }> = {
   "bottom-center": { x: 1, y: -1 },
   "bottom-right": { x: -1, y: -1 },
 };
+/** A touch cluster grows from its bottom corner on its side: the handle is on the top corner away from it */
+const touchHandle = (side: "left" | "right" | undefined): Dir => ({ x: side === "right" ? -1 : 1, y: -1 });
+
+/** A frame the editor draws: one of the HUD's corner groups, or one of the touch controls' clusters */
+type Target = { kind: "hud"; id: HudPartId } | { kind: "touch"; id: TouchPartId };
+const keyOf = (t: Target) => `${t.kind}:${t.id}`;
+
+/** Two fingers on one frame: it scales by how far they spread, about its own corner */
+type Pinch = { pointerId: number; x: number; y: number; dist: number; scale: number };
 
 type Drag = {
   pointerId: number;
-  id: HudPartId;
+  target: Target;
   mode: "move" | "scale";
   startX: number;
   startY: number;
-  part: HudPart;
+  /** The first finger where it is now (for a pinch) */
+  x: number;
+  y: number;
+  part: HudPart | TouchPart;
   box: Box;
+  pinch: Pinch | null;
 };
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
@@ -101,12 +126,94 @@ const sameBoxes = (a: Partial<Record<HudPartId, Box>>, b: Partial<Record<HudPart
     return p === q || (p !== undefined && q !== undefined && p.left === q.left && p.top === q.top && p.width === q.width && p.height === q.height);
   });
 
+/** The touch clusters' boxes as the editor frames them (window px) */
+function touchBoxes(target: TouchEditTarget | null): Partial<Record<TouchPartId, Box>> {
+  const out: Partial<Record<TouchPartId, Box>> = {};
+  if (!target) return out;
+  for (const id of TOUCH_PART_IDS) {
+    const b = target.boxes[id];
+    if (b) out[id] = { left: Math.round(b.x), top: Math.round(b.y), width: Math.round(b.w), height: Math.round(b.h) };
+  }
+  return out;
+}
+
+const overlapArea = (a: Box, b: Box) =>
+  Math.max(0, Math.min(a.left + a.width, b.left + b.width) - Math.max(a.left, b.left)) *
+  Math.max(0, Math.min(a.top + a.height, b.top + b.height) - Math.max(a.top, b.top));
+
+/** A frame's name tab: its height, and about as wide as a name with its two buttons (px) */
+const tabSize = (coarse: boolean) => ({ w: coarse ? 210 : 150, h: coarse ? 32 : 20 });
+type TabAt = "above" | "below" | "inside";
+
+/**
+ * Where each frame's name tab goes: above the frame, or under it, wherever that is on screen and clear of the other
+ * frames; failing both, inside its top corner (touch clusters sit edge to edge, and a phone has little room)
+ */
+function tabPlaces(frames: [string, Box][], vh: number, coarse: boolean): Record<string, TabAt> {
+  const tab = tabSize(coarse);
+  const out: Record<string, TabAt> = {};
+  for (const [key, b] of frames) {
+    const clear = (top: number) =>
+      top >= 0 &&
+      top + tab.h <= vh &&
+      frames.every(([k, o]) => k === key || overlapArea({ left: b.left - 4, top, width: tab.w, height: tab.h }, { left: o.left - 4, top: o.top - 4, width: o.width + 8, height: o.height + 8 }) === 0);
+    out[key] = clear(b.top - 8 - tab.h) ? "above" : clear(b.top + b.height + 8) ? "below" : "inside";
+  }
+  return out;
+}
+
+/** The space a frame takes with its tab and its handle (px): the bar keeps off it */
+function frameReach(b: Box, tab: TabAt, coarse: boolean): Box {
+  const t = tabSize(coarse);
+  const handle = coarse ? 44 : 28;
+  const top = tab === "above" ? b.top - 8 - t.h : b.top - 4;
+  const bottom = tab === "below" ? b.top + b.height + 8 + t.h : b.top + b.height + 4;
+  return { left: b.left - handle, top, width: b.width + 2 * handle, height: bottom - top };
+}
+
+/**
+ * Where the bar goes: where it covers no frame, its tab or its handle, as near as it can to its usual place (centred, a
+ * third of the way down; the middle on a short screen); where every place covers one, the place that covers least
+ */
+function barPlaceFor(reach: Box[], bar: { width: number; height: number }, vw: number, vh: number): { x: number; y: number } {
+  const want = { x: (vw - bar.width) / 2, y: (vh <= 512 ? vh / 2 : vh * 0.34) - bar.height / 2 };
+  const xs: number[] = [];
+  const ys: number[] = [];
+  for (let x = 8; x <= Math.max(8, vw - bar.width - 8); x += 8) xs.push(x);
+  for (let y = 8; y <= Math.max(8, vh - bar.height - 8); y += 8) ys.push(y);
+  xs.push(clamp(want.x, 8, Math.max(8, vw - bar.width - 8)));
+  ys.push(clamp(want.y, 8, Math.max(8, vh - bar.height - 8)));
+  let best = { x: xs[xs.length - 1], y: ys[ys.length - 1] };
+  let bestCost = Infinity;
+  let bestAway = Infinity;
+  for (const x of xs) {
+    for (const y of ys) {
+      const box = { left: x, top: y, width: bar.width, height: bar.height };
+      const cost = reach.reduce((sum, r) => sum + overlapArea(box, r), 0);
+      const away = Math.hypot(x - want.x, (y - want.y) * 2);
+      if (cost < bestCost || (cost === bestCost && away < bestAway)) {
+        best = { x, y };
+        bestCost = cost;
+        bestAway = away;
+      }
+    }
+  }
+  return { x: Math.round(best.x), y: Math.round(best.y) };
+}
+
+const isCoarse = () => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
+
 export interface HudEditorProps {
   /** The layout's parts as they stand in the editor (the HUD draws with these) */
   parts: HudLayoutParts;
   /** The HUD's frame, whose corner groups carry `--lc-hud-part` (hud-style-parts.tsx `anchor`) */
   hudRootRef: React.RefObject<HTMLDivElement | null>;
   onChange: (parts: HudLayoutParts) => void;
+  /**
+   * The touch controls' placements as they stand in the editor (touch-parts.ts), where they are up: each cluster gets
+   * a frame of its own, from what the overlay tells the editor (touch-frame.ts `useTouchEditTarget`)
+   */
+  touch?: { parts: TouchParts; onChange: (parts: TouchParts) => void } | null;
   /** Keep the layout as it stands (Done, Esc, a controller's B) */
   onDone: () => void;
   /** Put back the layout as it was when the editor opened */
@@ -114,24 +221,47 @@ export interface HudEditorProps {
 }
 
 /**
- * Settings > Display > HUD > Edit layout: the live HUD with a frame around each corner group. Drag a frame to move
- * it, its handle or the scroll wheel to resize it. The editor works on a copy: Done keeps it, Cancel drops it.
+ * Settings > Display > HUD > Edit layout: the live HUD with a frame around each corner group, and on a touch screen
+ * around each cluster of the touch controls. Drag a frame to move it; pinch it, drag its handle or scroll over it to
+ * resize it. The editor works on a copy: Done keeps it, Cancel drops it.
  */
-export function HudEditor({ parts, hudRootRef, onChange, onDone, onCancel }: HudEditorProps) {
+export function HudEditor({ parts, hudRootRef, onChange, touch, onDone, onCancel }: HudEditorProps) {
   const tx = useTranslations("hud.hudEditor");
   const [boxes, setBoxes] = useState<Partial<Record<HudPartId, Box>>>({});
-  const [active, setActive] = useState<HudPartId | null>(null);
+  const [active, setActive] = useState<string | null>(null);
   const drag = useRef<Drag | null>(null);
-  const latest = useRef({ parts, onChange, onDone });
-  latest.current = { parts, onChange, onDone };
+  const editTarget = useTouchEditTarget();
+  const touchTarget = touch ? editTarget : null;
+  const latest = useRef({ parts, onChange, onDone, touch, touchTarget });
+  latest.current = { parts, onChange, onDone, touch, touchTarget };
 
-  const partOf = (id: HudPartId): HudPart => latest.current.parts[id] ?? NO_HUD_PART;
-  const setPart = (id: HudPartId, next: HudPart) => {
+  const hudPartOf = (id: HudPartId): HudPart => latest.current.parts[id] ?? NO_HUD_PART;
+  const setHudPart = (id: HudPartId, next: HudPart) => {
     const kept = cleanHudPart(next);
     const out: HudLayoutParts = { ...latest.current.parts };
     if (kept) out[id] = kept;
     else delete out[id];
     latest.current.onChange(out);
+  };
+  /** A touch cluster's part: the one placed in this orientation, or where the overlay has it now */
+  const touchPartOf = (id: TouchPartId): TouchPart | null => {
+    const { touch: t, touchTarget: target } = latest.current;
+    if (!t || !target) return null;
+    return t.parts[target.orientation]?.[id] ?? target.partOf(id);
+  };
+  /** Kept inside the screen by the overlay's own rule, so what is saved is what is drawn */
+  const setTouchPart = (id: TouchPartId, next: TouchPart | null) => {
+    const { touch: t, touchTarget: target } = latest.current;
+    if (!t || !target) return;
+    const here = { ...t.parts[target.orientation] };
+    if (next) here[id] = target.clamp(id, next);
+    else delete here[id];
+    t.onChange(withTouchLayoutParts(t.parts, target.orientation, here));
+  };
+  const partNow = (target: Target): HudPart | TouchPart | null => (target.kind === "hud" ? hudPartOf(target.id) : touchPartOf(target.id));
+  const setScale = (target: Target, part: HudPart | TouchPart, scale: number) => {
+    if (target.kind === "hud") setHudPart(target.id, { ...(part as HudPart), scale: clamp(scale, HUD_PART_SCALE_MIN, HUD_PART_SCALE_MAX) });
+    else setTouchPart(target.id, { ...part, scale: clamp(scale, TOUCH_PART_SCALE_MIN, TOUCH_PART_SCALE_MAX) });
   };
 
   // Follow the panels every frame: they move under a drag, and fold, grow and come and go with the race
@@ -178,31 +308,63 @@ export function HudEditor({ parts, hudRootRef, onChange, onDone, onCancel }: Hud
   useEffect(() => {
     const onMove = (e: PointerEvent) => {
       const d = drag.current;
-      if (!d || e.pointerId !== d.pointerId) return;
-      // The window, or the centre screen of three (the panels' boxes are in window pixels)
-      const vw = uiViewportWidth();
-      const left = d.box.left - (uiFrame()?.x ?? 0);
-      const vh = window.innerHeight;
+      if (!d) return;
+      if (d.pinch) {
+        if (e.pointerId === d.pointerId) {
+          d.x = e.clientX;
+          d.y = e.clientY;
+        } else if (e.pointerId === d.pinch.pointerId) {
+          d.pinch.x = e.clientX;
+          d.pinch.y = e.clientY;
+        } else return;
+        const dist = Math.hypot(d.pinch.x - d.x, d.pinch.y - d.y);
+        setScale(d.target, d.part, d.pinch.scale * (dist / Math.max(1, d.pinch.dist)));
+        return;
+      }
+      if (e.pointerId !== d.pointerId) return;
+      d.x = e.clientX;
+      d.y = e.clientY;
       const dx = e.clientX - d.startX;
       const dy = e.clientY - d.startY;
-      if (d.mode === "move") {
-        // The whole panel stays on screen
-        const mx = clamp(dx, -left, vw - left - d.box.width);
-        const my = clamp(dy, -d.box.top, vh - d.box.top - d.box.height);
-        setPart(d.id, {
-          ...d.part,
-          x: clamp(d.part.x + (mx / vw) * 100, -HUD_PART_OFFSET_MAX, HUD_PART_OFFSET_MAX),
-          y: clamp(d.part.y + (my / vh) * 100, -HUD_PART_OFFSET_MAX, HUD_PART_OFFSET_MAX),
-        });
-      } else {
+      if (d.target.kind === "hud") {
+        const part = d.part as HudPart;
+        // The window, or the centre screen of three (the panels' boxes are in window pixels)
+        const vw = uiViewportWidth();
+        const left = d.box.left - (uiFrame()?.x ?? 0);
+        const vh = window.innerHeight;
+        if (d.mode === "move") {
+          // The whole panel stays on screen
+          const mx = clamp(dx, -left, vw - left - d.box.width);
+          const my = clamp(dy, -d.box.top, vh - d.box.top - d.box.height);
+          setHudPart(d.target.id, {
+            ...part,
+            x: clamp(part.x + (mx / vw) * 100, -HUD_PART_OFFSET_MAX, HUD_PART_OFFSET_MAX),
+            y: clamp(part.y + (my / vh) * 100, -HUD_PART_OFFSET_MAX, HUD_PART_OFFSET_MAX),
+          });
+          return;
+        }
         // Out along the handle's diagonal is bigger: the handle stays about under the pointer
-        const h = HANDLE[d.id];
-        const grow = (h.x * dx + h.y * dy) / Math.max(1, d.box.width + d.box.height);
-        setPart(d.id, { ...d.part, scale: clamp(d.part.scale * (1 + grow), HUD_PART_SCALE_MIN, HUD_PART_SCALE_MAX) });
+        const h = HANDLE[d.target.id];
+        setScale(d.target, part, part.scale * (1 + (h.x * dx + h.y * dy) / Math.max(1, d.box.width + d.box.height)));
+        return;
       }
+      const target = latest.current.touchTarget;
+      if (!target) return;
+      if (d.mode === "move") {
+        // Shares of the safe frame; the overlay keeps the cluster inside it
+        const f = target.frame;
+        const W = Math.max(1, f.width - f.safe.left - f.safe.right);
+        const H = Math.max(1, f.height - f.safe.top - f.safe.bottom);
+        setTouchPart(d.target.id, { ...d.part, x: d.part.x + (dx / W) * 100, y: d.part.y + (dy / H) * 100 });
+        return;
+      }
+      const h = touchHandle(target.sides[d.target.id]);
+      setScale(d.target, d.part, d.part.scale * (1 + (h.x * dx + h.y * dy) / Math.max(1, d.box.width + d.box.height)));
     };
     const onUp = (e: PointerEvent) => {
-      if (drag.current?.pointerId !== e.pointerId) return;
+      const d = drag.current;
+      if (!d || (e.pointerId !== d.pointerId && e.pointerId !== d.pinch?.pointerId)) return;
+      // Either finger off ends the gesture: the other one starts a new drag when it moves again
       drag.current = null;
       setActive(null);
     };
@@ -214,27 +376,166 @@ export function HudEditor({ parts, hudRootRef, onChange, onDone, onCancel }: Hud
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onUp);
     };
-    // setPart reads everything through `latest`
+    // setHudPart / setTouchPart read everything through `latest`
   }, []);
 
-  const startDrag = (e: React.PointerEvent, id: HudPartId, mode: Drag["mode"]) => {
-    const box = boxes[id];
-    if (!box || drag.current) return;
+  const tBoxes = touchBoxes(touchTarget);
+  const boxOf = (t: Target): Box | undefined => (t.kind === "hud" ? boxes[t.id] : tBoxes[t.id]);
+
+  const startDrag = (e: React.PointerEvent, target: Target, mode: Drag["mode"]) => {
+    const d = drag.current;
     e.preventDefault();
     e.stopPropagation();
-    drag.current = { pointerId: e.pointerId, id, mode, startX: e.clientX, startY: e.clientY, part: partOf(id), box };
-    setActive(id);
+    // A second finger on the frame being moved: pinch to resize from here
+    if (d) {
+      if (!d.pinch && keyOf(d.target) === keyOf(target) && e.pointerId !== d.pointerId) {
+        const part = partNow(target);
+        if (!part) return;
+        d.part = part;
+        d.pinch = { pointerId: e.pointerId, x: e.clientX, y: e.clientY, dist: Math.hypot(e.clientX - d.x, e.clientY - d.y), scale: part.scale };
+      }
+      return;
+    }
+    const box = boxOf(target);
+    const part = partNow(target);
+    if (!box || !part) return;
+    drag.current = { pointerId: e.pointerId, target, mode, startX: e.clientX, startY: e.clientY, x: e.clientX, y: e.clientY, part, box, pinch: null };
+    setActive(keyOf(target));
   };
 
-  const onWheel = (e: React.WheelEvent, id: HudPartId) => {
+  const onWheel = (e: React.WheelEvent, target: Target) => {
     // A mouse notch is about 100; a trackpad sends many small ones
     const step = clamp(-e.deltaY / 1000, -0.1, 0.1);
     if (step === 0) return;
-    const p = partOf(id);
-    setPart(id, { ...p, scale: clamp(p.scale * (1 + step), HUD_PART_SCALE_MIN, HUD_PART_SCALE_MAX) });
+    const p = partNow(target);
+    if (p) setScale(target, p, p.scale * (1 + step));
   };
 
-  const moved = Object.keys(parts).length > 0;
+  const touchParts = touchTarget ? touch?.parts[touchTarget.orientation] : undefined;
+  const moved = Object.keys(parts).length > 0 || Boolean(touchTarget && touchPartsMoved(touch?.parts, touchTarget.orientation));
+  const resetAll = () => {
+    onChange({});
+    if (touch && touchTarget) touch.onChange(withTouchLayoutParts(touch.parts, touchTarget.orientation, {}));
+  };
+
+  // Touch clusters on top of each other: a thumb would press both, so their frames say so
+  const touchIds = TOUCH_PART_IDS.filter((id) => tBoxes[id]);
+  const crowded = new Set(touchIds.filter((a) => touchIds.some((b) => b !== a && overlapArea(tBoxes[a]!, tBoxes[b]!) > 0)));
+
+  // Each name tab where it covers no other frame; the bar where it covers no frame, tab or handle
+  const coarse = isCoarse();
+  const frameList: [string, Box][] = [
+    ...HUD_PART_IDS.flatMap((id): [string, Box][] => (boxes[id] ? [[keyOf({ kind: "hud", id }), boxes[id]!]] : [])),
+    ...touchIds.map((id): [string, Box] => [keyOf({ kind: "touch", id }), tBoxes[id]!]),
+  ];
+  const vh = typeof window === "undefined" ? 0 : window.innerHeight;
+  const tabs = tabPlaces(frameList, vh, coarse);
+  const barRef = useRef<HTMLDivElement | null>(null);
+  const [barAt, setBarAt] = useState<{ x: number; y: number } | null>(null);
+  const frameSig = frameList.map(([k, b]) => `${k}:${b.left},${b.top},${b.width},${b.height}`).join(";");
+  useLayoutEffect(() => {
+    if (active) return;
+    const el = barRef.current;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    if (r.width <= 0 || r.height <= 0) return;
+    const reach = frameList.map(([k, b]) => frameReach(b, tabs[k], coarse));
+    const next = barPlaceFor(reach, { width: r.width, height: r.height }, window.innerWidth, window.innerHeight);
+    setBarAt((prev) => (prev && prev.x === next.x && prev.y === next.y ? prev : next));
+    // frameSig stands for the frames' boxes, and the tabs follow from them
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [frameSig, active, coarse]);
+
+  /** One frame: the panel's or cluster's outline, its name tab with buttons, and its resize handle */
+  const frame = (
+    target: Target,
+    box: Box,
+    o: { name: string; scale: number; changed: boolean; hidden?: boolean; caution?: boolean; handle: Dir; onToggleHidden?: () => void; onReset: () => void },
+  ) => {
+    const key = keyOf(target);
+    const live = active === key;
+    const h = o.handle;
+    const tabAt = tabs[key] ?? "above";
+    // 32 px drawn, 44 px to a finger
+    const coarseHit = "pointer-coarse:before:absolute pointer-coarse:before:-inset-1.5 pointer-coarse:before:content-['']";
+    return (
+      <div
+        key={key}
+        data-edit-frame={key}
+        onPointerDown={(e) => startDrag(e, target, "move")}
+        onWheel={(e) => onWheel(e, target)}
+        style={{ left: box.left - 4, top: box.top - 4, width: box.width + 8, height: box.height + 8 }}
+        className={`fixed cursor-move rounded-lc-row border-2 transition-colors duration-150 ${
+          live
+            ? "border-lc-volt bg-lc-volt/15"
+            : o.hidden
+              ? "border-dashed border-lc-caution/75 bg-lc-void/40 hover:border-lc-volt"
+              : o.caution
+                ? "border-lc-caution bg-lc-caution/10 hover:border-lc-volt"
+                : o.changed
+                  ? "border-lc-cyan/80 bg-lc-cyan/10 hover:border-lc-volt hover:bg-lc-volt/10"
+                  : "border-lc-chalk/40 bg-lc-void/10 hover:border-lc-volt hover:bg-lc-volt/10"
+        }`}
+      >
+        {/* The name tab and its buttons sit outside the frame, so nothing covers the panel's own readouts */}
+        <div
+          className={`pointer-events-none absolute start-0 flex items-center gap-1 whitespace-nowrap pointer-coarse:gap-2 ${
+            tabAt === "below" ? "top-full mt-1" : tabAt === "inside" ? "start-1 top-1" : "bottom-full mb-1"
+          }`}
+        >
+          <div className="flex h-5 items-center gap-1.5 rounded-lc-nub bg-lc-void/90 px-2 text-[11px] font-semibold text-lc-chalk pointer-coarse:h-8 pointer-coarse:text-[12px]">
+            <Icon name="move" size="xs" className="text-lc-volt" />
+            <span>{o.name}</span>
+            {o.scale !== 1 ? <span className="lc-data text-lc-fog">{Math.round(o.scale * 100)}%</span> : null}
+            {o.hidden ? <span className="text-lc-caution">{tx("hidden")}</span> : null}
+          </div>
+          {o.onToggleHidden ? (
+            <button
+              type="button"
+              title={tx(o.hidden ? "showPart" : "hidePart", { part: o.name })}
+              aria-label={tx(o.hidden ? "showPart" : "hidePart", { part: o.name })}
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                o.onToggleHidden?.();
+              }}
+              className={`pointer-events-auto relative flex size-5 items-center justify-center rounded-lc-nub bg-lc-void/90 transition-colors pointer-coarse:size-8 ${coarseHit} ${
+                o.hidden ? "text-lc-caution hover:text-lc-chalk" : "text-lc-fog hover:text-lc-volt"
+              }`}
+            >
+              <Icon name={o.hidden ? "show" : "hide"} size="xs" />
+            </button>
+          ) : null}
+          {o.changed ? (
+            <button
+              type="button"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                o.onReset();
+              }}
+              className={`pointer-events-auto relative flex h-5 items-center rounded-lc-nub bg-lc-void/90 px-2 text-[11px] font-semibold text-lc-fog hover:bg-lc-crimson hover:text-lc-chalk pointer-coarse:h-8 pointer-coarse:px-3 pointer-coarse:text-[12px] ${coarseHit}`}
+            >
+              {tx("resetPart")}
+            </button>
+          ) : null}
+        </div>
+        <div
+          title={tx("resize")}
+          onPointerDown={(e) => startDrag(e, target, "scale")}
+          className={`absolute flex size-5 items-center justify-center rounded-lc-nub border border-lc-void bg-lc-volt text-lc-void pointer-coarse:size-8 ${coarseHit} ${
+            h.x > 0 ? "-end-6 pointer-coarse:-end-9" : "-start-6 pointer-coarse:-start-9"
+          } ${h.y > 0 ? "-bottom-0.5" : "-top-0.5"} ${h.x === h.y ? "cursor-nwse-resize" : "cursor-nesw-resize"}`}
+        >
+          {/* Grip lines in the corner it pulls */}
+          <svg viewBox="0 0 10 10" className={`size-3 pointer-coarse:size-4 ${h.x < 0 ? "-scale-x-100" : ""} ${h.y < 0 ? "-scale-y-100" : ""}`} aria-hidden>
+            <path d="M2 8 L8 2 M5 8 L8 5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+          </svg>
+        </div>
+      </div>
+    );
+  };
+
   return (
     <div className="pointer-events-auto fixed inset-0 z-[120] touch-none select-none">
       {/* Each frame sits on its panel in window pixels: the layer keeps left as left whatever the language */}
@@ -244,98 +545,51 @@ export function HudEditor({ parts, hudRootRef, onChange, onDone, onCancel }: Hud
           if (!box) return null;
           const part = parts[id] ?? NO_HUD_PART;
           const isHidden = Boolean(part.hidden);
-          const changed = parts[id] !== undefined;
-          const h = HANDLE[id];
-          const live = active === id;
-          // The name tab goes under the frame when the panel is against the top of the window
-          const tabBelow = box.top < 28;
-          return (
-            <div
-              key={id}
-              onPointerDown={(e) => startDrag(e, id, "move")}
-              onWheel={(e) => onWheel(e, id)}
-              style={{ left: box.left - 4, top: box.top - 4, width: box.width + 8, height: box.height + 8 }}
-              className={`fixed cursor-move rounded-lc-row border-2 transition-colors duration-150 ${
-                live
-                  ? "border-lc-volt bg-lc-volt/15"
-                  : isHidden
-                    ? "border-dashed border-lc-caution/75 bg-lc-void/40 hover:border-lc-volt"
-                    : changed
-                      ? "border-lc-cyan/80 bg-lc-cyan/10 hover:border-lc-volt hover:bg-lc-volt/10"
-                      : "border-lc-chalk/40 bg-lc-void/10 hover:border-lc-volt hover:bg-lc-volt/10"
-              }`}
-            >
-              {/* The name tab and its buttons sit outside the frame, so nothing covers the panel's own readouts */}
-              <div
-                className={`pointer-events-none absolute start-0 flex items-center gap-1 whitespace-nowrap ${tabBelow ? "top-full mt-1" : "bottom-full mb-1"}`}
-              >
-                <div className="flex h-5 items-center gap-1.5 rounded-lc-nub bg-lc-void/90 px-2 text-[11px] font-semibold text-lc-chalk">
-                  <Icon name="move" size="xs" className="text-lc-volt" />
-                  <span>{tx(`parts.${id}`)}</span>
-                  {part.scale !== 1 ? <span className="lc-data text-lc-fog">{Math.round(part.scale * 100)}%</span> : null}
-                  {isHidden ? <span className="text-lc-caution">{tx("hidden")}</span> : null}
-                </div>
-                <button
-                  type="button"
-                  title={tx(isHidden ? "showPart" : "hidePart", { part: tx(`parts.${id}`) })}
-                  aria-label={tx(isHidden ? "showPart" : "hidePart", { part: tx(`parts.${id}`) })}
-                  onPointerDown={(e) => e.stopPropagation()}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setPart(id, { ...part, hidden: !isHidden });
-                  }}
-                  className={`pointer-events-auto flex size-5 items-center justify-center rounded-lc-nub bg-lc-void/90 transition-colors ${
-                    isHidden ? "text-lc-caution hover:text-lc-chalk" : "text-lc-fog hover:text-lc-volt"
-                  }`}
-                >
-                  <Icon name={isHidden ? "show" : "hide"} size="xs" />
-                </button>
-                {changed ? (
-                  <button
-                    type="button"
-                    onPointerDown={(e) => e.stopPropagation()}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setPart(id, NO_HUD_PART);
-                    }}
-                    className="pointer-events-auto flex h-5 items-center rounded-lc-nub bg-lc-void/90 px-2 text-[11px] font-semibold text-lc-fog hover:bg-lc-crimson hover:text-lc-chalk"
-                  >
-                    {tx("resetPart")}
-                  </button>
-                ) : null}
-              </div>
-              <div
-                title={tx("resize")}
-                onPointerDown={(e) => startDrag(e, id, "scale")}
-                className={`absolute flex size-5 items-center justify-center rounded-lc-nub border border-lc-void bg-lc-volt text-lc-void ${
-                  h.x > 0 ? "-end-6" : "-start-6"
-                } ${h.y > 0 ? "-bottom-0.5" : "-top-0.5"} ${h.x === h.y ? "cursor-nwse-resize" : "cursor-nesw-resize"}`}
-              >
-                {/* Grip lines in the corner it pulls */}
-                <svg viewBox="0 0 10 10" className={`size-3 ${h.x < 0 ? "-scale-x-100" : ""} ${h.y < 0 ? "-scale-y-100" : ""}`} aria-hidden>
-                  <path d="M2 8 L8 2 M5 8 L8 5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-                </svg>
-              </div>
-            </div>
-          );
+          return frame({ kind: "hud", id }, box, {
+            name: tx(`parts.${id}`),
+            scale: part.scale,
+            changed: parts[id] !== undefined,
+            hidden: isHidden,
+            handle: HANDLE[id],
+            onToggleHidden: () => setHudPart(id, { ...part, hidden: !isHidden }),
+            onReset: () => setHudPart(id, NO_HUD_PART),
+          });
+        })}
+        {touchIds.map((id) => {
+          const part = touchParts?.[id];
+          return frame({ kind: "touch", id }, tBoxes[id]!, {
+            name: tx(`touchParts.${id}`),
+            scale: part?.scale ?? 1,
+            changed: part !== undefined,
+            caution: crowded.has(id),
+            handle: touchHandle(touchTarget?.sides[id]),
+            onReset: () => setTouchPart(id, null),
+          });
         })}
       </div>
 
-      {/* The bar sits mid-screen, where no layout puts a panel (a phone's: between its top row and the touch pads),
-          and steps aside while a panel is dragged */}
+      {/* The bar sits where no frame is (centred a third of the way down if it can, the middle of a short screen), and
+          steps aside while a frame is dragged */}
       <div
-        className={`pointer-events-none absolute inset-x-0 top-[34%] flex -translate-y-1/2 justify-center px-4 transition-opacity duration-150 short:top-1/2 ${active ? "opacity-0" : ""}`}
+        className={`pointer-events-none absolute transition-opacity duration-150 ${
+          barAt === null ? "top-[34%] left-1/2 -translate-x-1/2 -translate-y-1/2 short:top-1/2" : ""
+        } ${active ? "opacity-0" : ""}`}
+        style={barAt === null ? undefined : { left: barAt.x, top: barAt.y }}
       >
       {/* The menus' big-screen zoom (the frames stay in window pixels) */}
-      {/* The words keep a readable width: where a language's buttons leave them less, the buttons go under them */}
-      <div className={`lc-ui-zoom flex w-full max-w-[560px] flex-col gap-3 rounded-lc-tile border border-lc-line bg-lc-void/90 p-4 shadow-lc-pop sm:flex-row sm:flex-wrap sm:items-center short:p-3 ${active ? "" : "pointer-events-auto"}`}>
+      {/* The words keep a readable width: where a language's buttons leave them less, the buttons go under them; a short
+          screen gets a narrower bar that fits between the panels and the touch controls */}
+      <div
+        ref={barRef}
+        className={`lc-ui-zoom flex w-[min(560px,calc(100vw-32px))] flex-col gap-3 rounded-lc-tile border border-lc-line bg-lc-void/90 p-4 shadow-lc-pop sm:flex-row sm:flex-wrap sm:items-center short:w-[min(400px,calc(100vw-32px))] short:gap-2 short:p-3 ${active ? "" : "pointer-events-auto"}`}
+      >
         <div className="min-w-0 flex-1 sm:min-w-[200px]">
-          <h2 className="lc-title text-[15px] text-lc-chalk">{tx("title")}</h2>
-          <p className="mt-1 text-[12px] leading-snug text-lc-fog short:hidden">{tx("hint")}</p>
+          <h2 className="lc-title text-[15px] text-lc-chalk">{tx(touchTarget ? "titleTouch" : "title")}</h2>
+          <p className="mt-1 text-[12px] leading-snug text-lc-fog short:hidden">{tx(touchTarget ? "hintTouch" : "hint")}</p>
         </div>
         <div className="flex shrink-0 grow flex-wrap items-center justify-end gap-2">
           <span className="me-auto">
-            <Button size="sm" variant="ghost" disabled={!moved} onClick={() => onChange({})}>
+            <Button size="sm" variant="ghost" disabled={!moved} onClick={resetAll}>
               {tx("resetAll")}
             </Button>
           </span>

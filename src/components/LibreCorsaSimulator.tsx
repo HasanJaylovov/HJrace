@@ -2880,6 +2880,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
                   size: settings.touch.size,
                   inset: settings.touch.inset,
                   lift: settings.touch.lift,
+                  parts: settings.touch.parts,
                   autoGearbox,
                   onPause: togglePause,
                   onCycleCamera: cycleCamera,
