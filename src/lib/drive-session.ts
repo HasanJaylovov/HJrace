@@ -7251,7 +7251,7 @@ export class DriveSession {
         startupMonitor?.begin();
         // Not in the aerial tour or while paused (once primed): reflections are static when the scene is frozen
         // WebGPU: not while a queued precompile yields either (three leaves its target and MRT outputs bound then)
-        if (warmupSettled && !cameraRig.aerialUp && (!frozen || showHold || reflectionProbe.texture === null) && !(prepared && compileBusy(renderer))) {
+        if ((warmupSettled || !prepared) && !cameraRig.aerialUp && (!frozen || showHold || reflectionProbe.texture === null) && !(prepared && compileBusy(renderer))) {
           setPassScope("probe");
           try {
             reflectionProbe.update(podium.focus ?? preRaceShow.focus ?? physics.worldPosition, carRig.root, scene.environmentIntensity, nowMs);
@@ -7301,7 +7301,7 @@ export class DriveSession {
         const mirrorRefresh = mirrorClock.tick(drawIntervalMs);
         setPassScope("mirrors");
         try {
-          virtualMirror.update(mirrorRefresh, vmOn && !offscreenBare && warmupSettled, carRig.chassisGroup, carRig.root);
+          virtualMirror.update(mirrorRefresh, vmOn && !offscreenBare && (warmupSettled || !prepared), carRig.chassisGroup, carRig.root);
         } finally {
           setPassScope(null);
         }
@@ -7313,7 +7313,7 @@ export class DriveSession {
         // too, where they are the only rear view
         setPassScope("mirrors");
         try {
-          wingMirrors?.update(mirrorRefresh, !offscreenBare && carMirrorsInShot && !podium.playing && warmupSettled, carRig.chassisGroup);
+          wingMirrors?.update(mirrorRefresh, !offscreenBare && carMirrorsInShot && !podium.playing && (warmupSettled || !prepared), carRig.chassisGroup);
         } finally {
           setPassScope(null);
         }
@@ -7332,11 +7332,13 @@ export class DriveSession {
                     Boolean(track.pointToPoint)
                   );
           vr.render(scene, camera.position, camera.quaternion, hudModel, nowMs);
-        } else if (!warmupSettled) {
-          // Nothing is drawn behind the loading screen until the warm-up is done with it (settleWarmup): these frames
-          // drew the whole scene before its patches and the warm-up's precompile, building every material on the draw
-          // path (WebGPU: ~100 node builds, seconds of frozen page on a switch to Ultra; WebGL without parallel
-          // compile: every program linked there), all built again once patched. The warm-up draws its own frames
+        } else if (!warmupSettled && prepared) {
+          // WebGPU: nothing is drawn behind the loading screen until the warm-up is done with it (settleWarmup): these
+          // frames drew the whole scene before its patches and the warm-up's precompile, building every material on
+          // the draw path (~100 node builds, seconds of frozen page on a switch to Ultra), all built again once
+          // patched. The warm-up draws its own frames, each after a precompile. (WebGL keeps them: they give the
+          // reflection probe its first turns, so the cars' programs compile with its map; without them the warm-up
+          // compiled each car material twice, ~76 more programs on a Firefox start)
         } else {
           const t0 = loggedFirstFrame && !firstFrameLog ? 0 : performance.now();
           startupMonitor?.begin();
