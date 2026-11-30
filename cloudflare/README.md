@@ -185,7 +185,9 @@ Discord, Google and Steam played by a stand-in and a software passkey (`verify-a
   race server stores it on the boards' database, one row per race and one per car (name, place, time, laps, best lap,
   grid place). A car's row counts for a driver (the week's standings, `GET /api/races/results`, and the record,
   `GET /api/drivers/record`) only when its driver key owns the name it raced under; the key reaches the server once
-  per race socket and only its SHA-256 is kept. Room results are not stored. The deploy workflow applies the
+  per race socket and only its SHA-256 is kept. A finisher whose name nobody holds (or whose claim has lapsed) claims
+  it for its key, as a first lap upload would, after the same name filter and ban checks; a name another key holds
+  stays uncredited. Room results are not stored. The deploy workflow applies the
   migration (`wrangler d1 migrations apply`), as for the boards.
 - The live count: while a `/play` tab is in view, the game sends an empty `POST /api/live` once a minute, and none
   while it is hidden. The Worker limits one address to 6 a minute (`LIVE_LIMIT`) and passes the beat to one Durable
