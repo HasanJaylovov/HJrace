@@ -18,6 +18,7 @@ import type { WheelSeating } from '@/lib/render/corner-rig';
 import { createPortedCarRig, loadTemplate as loadPortedTemplate } from '@/lib/ported-car-model';
 import { defaultGtTyreBrand, type GtTyreBrand } from '@/lib/render/gt-tyre-sidewall';
 import { staticFloorOf } from '@/lib/render/body-floor';
+import { skipMatrixWalk } from '@/lib/render/static-scene';
 import { CAR_WHEEL_LOCKS_DEG } from '@/lib/input/device-input';
 import { SUZUKI_LIANA_CONFIG } from './road/SuzukiLianaConfig';
 import { MTR_496R_CONFIG } from './proto/Mtr496rConfig';
@@ -164,7 +165,7 @@ interface ParticleInstance {
 }
 
 export class SimVisualFxManager {
-  public readonly group = new THREE.Group();
+  public readonly group = makeFxGroup();
   /** The solid opponents' shadow proxies, contact and tyre shadows and lamp flares, a draw or two for the whole field */
   private readonly fxPool = new CarFxPool();
   /**
@@ -1217,6 +1218,7 @@ export class SimVisualFxManager {
     }
     if (pooled) {
       pooled.root.visible = true;
+      pooled.root.userData.lcParked = false;
       if (!ghost) pooled.setLivery(livery);
     }
     rig.setSkin?.(skin);
@@ -1299,7 +1301,14 @@ export class SimVisualFxManager {
 
   /** Parks the pooled rigs out of the render once the warm-up has compiled them */
   public hidePrewarmed(): void {
-    for (const rigs of this.pool.values()) for (const rig of rigs) rig.root.visible = false;
+    for (const rigs of this.pool.values()) {
+      for (const rig of rigs) {
+        rig.root.visible = false;
+        // A parked rig's ~80 nodes leave the scene's per-render matrix walk until a car takes it (createOpponentRig)
+        rig.root.userData.lcParked = true;
+        skipMatrixWalk(rig.root, (root) => root.userData.lcParked === true);
+      }
+    }
   }
 
   private updateOpponentCars(dt: number, peers: InterpolatedPeerState[]): void {
@@ -1785,4 +1794,14 @@ function ghostify(root: THREE.Object3D): void {
     });
     mesh.material = Array.isArray(mesh.material) ? next : next[0];
   });
+}
+
+/**
+ * The effects' root never moves: fixed, it no longer forces a world-matrix update on every node under it each render
+ * (the nodes that move keep their own automatic updates)
+ */
+function makeFxGroup(): THREE.Group {
+  const group = new THREE.Group();
+  group.matrixAutoUpdate = false;
+  return group;
 }
