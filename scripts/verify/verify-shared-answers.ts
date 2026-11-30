@@ -188,6 +188,14 @@ async function main(): Promise<void> {
     await moveDriverAwards(raw, "alice", "alicia", "Alicia");
     const afterRename = await badgesOf(db, ["alice", "alicia"], NOW + RECORDS_KEPT_MS + 3);
     check("A renamed driver's record follows the name at once", recordBoards(afterRename, "alicia") === "spielberg/amg-gt3" && recordBoards(afterRename, "alice") === "");
+
+    // A driver who holds no record nor podium changes their name: the kept answers stay as they are
+    const runsBefore = c.runs();
+    await moveDriverAwards(raw, "rival4", "rival4b", "Rival4b");
+    await badgesOf(db, ["alicia"], NOW + RECORDS_KEPT_MS + 4);
+    check("Renaming a driver with no record leaves the records kept", c.runs() === runsBefore, `${c.runs() - runsBefore} runs`);
+    const kept = await raw.prepare("SELECT key FROM shared_answers WHERE at = 0").all<{ key: string }>();
+    check("...and no answer is made stale by it", kept.results.length === 0, kept.results.map((k) => k.key).join());
   }
   {
     // The weekly podiums: kept for PODIUMS_KEPT_MS, then read again

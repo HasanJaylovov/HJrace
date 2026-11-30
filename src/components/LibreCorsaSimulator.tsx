@@ -65,7 +65,8 @@ import {
   type SubmitResult,
 } from "@/lib/net/leaderboard";
 import { boardWords } from "@/lib/net/board-words";
-import { challengeOf, flushQueuedLaps, postLap } from "@/lib/net/board-queue";
+import { challengeOf, flushQueuedLaps, postLap, type PostedBy } from "@/lib/net/board-queue";
+import { takeNewMadeUpName } from "@/lib/net/made-up-name";
 import { applyImportedDriverIdentity, exportDriverKeyFile, importDriverKeyFile, resolveImportedDriverName } from "@/lib/net/driver-key";
 import {
   MIDDLE_GEAR_CHALLENGE,
@@ -476,7 +477,42 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
   /** This player's entry in the next scheduled race */
   const [raceEntry, setRaceEntry] = useState<ScheduledRaceStatus>({ state: "idle", startsMs: null, text: "" });
   /** Sends the laps that couldn't reach the board (set below, once what it needs is there) */
-  const flushQueuedRef = useRef<() => void>(() => {});
+  const flushQueuedRef = useRef<(as?: { name: string; code: string }) => void>(() => {});
+  /** The new made-up name taken for one another driver holds (`takeNewName`): one for every refusal of that name */
+  const newNameRef = useRef<{ taken: string; next: Promise<{ name: string; code: string } | null> } | null>(null);
+  /**
+   * A made-up name another driver already holds on the board (made-up-name.ts): this driver takes a new made-up one
+   * there, so their laps go up under it, and a note says so. Uploads refused together share the one new name. The new
+   * name and code, or null (a name the player typed stays as it is, and its laps stay refused)
+   */
+  const takeNewNameRef = useRef<(taken: { name: string; code: string }) => Promise<{ name: string; code: string } | null>>(async () => null);
+  takeNewNameRef.current = (taken) => {
+    const running = newNameRef.current;
+    if (running && running.taken === taken.name) return running.next;
+    const next = (async () => {
+      if (boardStateRef.current !== "on" || settingsRef.current.profile.name !== taken.name) return null;
+      const won = await takeNewMadeUpName(taken, { rename: renameOnBoard });
+      if (!won) return null;
+      setSettings((s) => (s.profile.name === taken.name ? { ...s, profile: { ...s.profile, name: won.name, code: won.code } } : s));
+      refusedNameRef.current = null;
+      setBoardVersion((v) => v + 1);
+      showMpCarNotice(tx("madeUpNameTaken", { taken: taken.name, name: won.name }));
+      return won;
+    })();
+    newNameRef.current = { taken: taken.name, next };
+    // One that didn't work out (the board out of reach meanwhile) is tried again at the next refusal
+    void next.then((won) => {
+      if (!won && newNameRef.current?.next === next) newNameRef.current = null;
+    });
+    return next;
+  };
+  /** postLap, and once more under a new made-up name when the board says another driver holds this one */
+  const postLapAs = useCallback(async (rec: LapRecording, as: { name: string; code: string }, by: PostedBy, opts: { event?: string } = {}) => {
+    const res = await postLap(rec, as, by, opts);
+    if (!res.taken) return res;
+    const next = await takeNewNameRef.current({ name: as.name, code: as.code });
+    return next ? postLap(rec, next, by, opts) : res;
+  }, []);
   useEffect(
     () =>
       watchOnlineConfig((online) => {
@@ -1314,7 +1350,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
             return;
           }
           if (shown()) setSubmitState("sending");
-          const upload = postLap(recording, profile, "auto", { event: preferredEvent });
+          const upload = postLapAs(recording, profile, "auto", { event: preferredEvent });
           trackUpload(upload);
           return upload.then((res) => {
             if (res.ok) setBoardVersion((v) => v + 1);
@@ -1330,7 +1366,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
         })
         .catch(() => {});
     },
-    [session, refreshLeaderboard]
+    [session, refreshLeaderboard, postLapAs]
   );
   useEffect(() => session?.onLapCompleted(onLapCompleted), [session, onLapCompleted]);
 
@@ -1350,7 +1386,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       return;
     }
     setSubmitState("sending");
-    const upload = postLap(rec, as, "hand", { event: session?.getSnapshot().timeTrial?.eventId });
+    const upload = postLapAs(rec, as, "hand", { event: session?.getSnapshot().timeTrial?.eventId });
     trackUpload(upload);
     const res = await upload;
     if (res.ok) setBoardVersion((v) => v + 1);
@@ -1362,7 +1398,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     setSubmitRank(placeOf(res));
     setSubmitError(res.ok ? null : (res.error ?? null));
     waitingCardRef.current = res.unreachable ? { req, recordedAt: rec.recordedAt } : null;
-  }, [lapSummary]);
+  }, [lapSummary, postLapAs]);
   /**
    * Posts a saved best that isn't on its online board (Your best laps): one whose upload failed, set while posting was
    * off, or set before the board began. Resolves with the board's answer; a refusal is remembered with its reason
@@ -1377,11 +1413,11 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       saveBoardMiss(rec, refused);
       return { ok: false, error: refused };
     }
-    const res = await postLap(rec, as, "hand");
+    const res = await postLapAs(rec, as, "hand");
     if (res.ok) setBoardVersion((v) => v + 1);
     if (res.taken) refusedNameRef.current = { name: as.name, error: res.error ?? "This name is taken" };
     return res;
-  }, [tx]);
+  }, [tx, postLapAs]);
   /**
    * Sends the laps that couldn't reach the board (board-queue.ts), when it answers again or the name changes. A lap the
    * card still shows gets the board's answer there. `as`: a name just taken (the settings don't show it until the next
@@ -1397,7 +1433,14 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       loadBest: (trackId, vehicle, board) => loadBestLap(trackId, vehicle, board),
       onPosted: (rec, res) => {
         if (res.ok) setBoardVersion((v) => v + 1);
-        if (res.taken) refusedNameRef.current = { name: settingsRef.current.profile.name, error: res.error ?? "This name is taken" };
+        if (res.taken) {
+          const taken = settingsRef.current.profile;
+          refusedNameRef.current = { name: taken.name, error: res.error ?? "This name is taken" };
+          // A made-up name another driver holds: the laps still waiting go up under a new one
+          void takeNewNameRef.current({ name: taken.name, code: taken.code }).then((next) => {
+            if (next) flushQueuedRef.current(next);
+          });
+        }
         const card = waitingCardRef.current;
         if (!card || card.recordedAt !== rec.recordedAt || card.req !== submitReqRef.current) return;
         if (!res.unreachable) waitingCardRef.current = null;

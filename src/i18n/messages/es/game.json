@@ -916,6 +916,7 @@
     "formulaTeamCars": "Autos de equipos de Fórmula",
     "lapNoLongerSaved": "Esta vuelta ya no está guardada aquí",
     "nameNotChanged": "No se pudo cambiar el nombre",
+    "madeUpNameTaken": "{taken} ya es de otro piloto, así que tus vueltas ahora se suben como {name}. Puedes cambiarlo cuando quieras en Ajustes.",
     "setupLoadFailed": "No se pudo cargar el setup de {driver}, inténtalo de nuevo",
     "setupMissing": "La vuelta de {driver} no tiene un setup guardado",
     "setupApplied": "Se aplicó el setup de {driver} ({summary})",

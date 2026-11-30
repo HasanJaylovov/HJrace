@@ -916,6 +916,7 @@
     "formulaTeamCars": "Formel-Teamautos",
     "lapNoLongerSaved": "Diese Runde ist hier nicht mehr gespeichert",
     "nameNotChanged": "Der Name konnte nicht geändert werden",
+    "madeUpNameTaken": "{taken} gehört schon einem anderen Fahrer, deshalb gehen deine Runden jetzt als {name} hoch. Du kannst den Namen jederzeit in den Einstellungen ändern.",
     "setupLoadFailed": "Setup von {driver} konnte nicht geladen werden, versuche es erneut",
     "setupMissing": "Kein Setup mit der Runde von {driver} gespeichert",
     "setupApplied": "Setup von {driver} angewendet ({summary})",

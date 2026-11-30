@@ -916,6 +916,7 @@
     "formulaTeamCars": "Formula team cars",
     "lapNoLongerSaved": "This lap is no longer saved here",
     "nameNotChanged": "The name could not be changed",
+    "madeUpNameTaken": "{taken} belongs to another driver, so your laps now go up as {name}. You can change it any time in Settings.",
     "setupLoadFailed": "Couldn't load {driver}'s setup, try again",
     "setupMissing": "No setup saved with {driver}'s lap",
     "setupApplied": "Applied {driver}'s setup ({summary})",

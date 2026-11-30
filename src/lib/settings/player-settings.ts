@@ -593,21 +593,36 @@ export const DEFAULT_AUDIO_SETTINGS: AudioSettings = {
 
 export const DEFAULT_DRIVER_PROFILE: DriverProfile = { name: "Driver", code: "DRV", color: "#E10600", generated: false, autoUpload: true };
 
-/** Words for generated names; any pair plus " 99" fits the 16-character name limit */
+/** Words for generated names; any pair plus " 999" fits the 16-character name limit */
 const NAME_WORDS = [
   ["Apex", "Late", "Slick", "Turbo", "Rapid", "Swift", "Bold", "Wild", "Lucky", "Iron", "Neon", "Volt", "Prime", "Sharp", "Clean", "Flat"],
   ["Falcon", "Comet", "Viper", "Arrow", "Lynx", "Hornet", "Raven", "Mako", "Puma", "Bolt", "Racer", "Pilot", "Fox", "Hawk", "Orca", "Wasp"],
 ] as const;
 
 /**
- * A readable random driver ("Apex Falcon 27", code FAL) so new players never share the default
- * "Driver" on the leaderboard, where a taken name is refused.
+ * A readable random driver ("Apex Falcon 427", code FAL) so new players never share the default
+ * "Driver" on the leaderboard, where a taken name is refused. Three digits: with two, the 23,040 names ran out (half
+ * were taken by 30 Nov 2026) and a new player's laps were refused as often as not; three give 230,400.
  */
 export function randomDriverProfile(rand: () => number = Math.random): DriverProfile {
   const pick = <T,>(list: readonly T[]) => list[Math.floor(rand() * list.length)];
   const noun = pick(NAME_WORDS[1]);
-  const name = `${pick(NAME_WORDS[0])} ${noun} ${10 + Math.floor(rand() * 90)}`;
+  const name = `${pick(NAME_WORDS[0])} ${noun} ${100 + Math.floor(rand() * 900)}`;
   return { ...DEFAULT_DRIVER_PROFILE, name, code: sanitizeDriverCode(noun), generated: true };
+}
+
+/**
+ * Whether `name` is one `randomDriverProfile` makes (or made, with two digits), exactly as it wrote it: a name the
+ * game gave the player rather than one they typed, which another player may have been given too
+ */
+export function isMadeUpDriverName(name: string): boolean {
+  const m = /^(\S+) (\S+) ([1-9]\d{1,2})$/.exec(name);
+  return m !== null && (NAME_WORDS[0] as readonly string[]).includes(m[1]) && (NAME_WORDS[1] as readonly string[]).includes(m[2]);
+}
+
+/** The code the game gave a made-up name (its animal's first letters), or null for any other name */
+export function madeUpNameCode(name: string): string | null {
+  return isMadeUpDriverName(name) ? sanitizeDriverCode(name.split(" ")[1]) : null;
 }
 
 /** True while the player still only has an auto-generated name and hasn't chosen or explicitly kept one yet */

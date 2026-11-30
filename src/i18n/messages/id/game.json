@@ -916,6 +916,7 @@
     "formulaTeamCars": "Mobil tim Formula",
     "lapNoLongerSaved": "Lap ini tidak lagi tersimpan di sini",
     "nameNotChanged": "Nama tidak dapat diubah",
+    "madeUpNameTaken": "{taken} sudah dipakai pembalap lain, jadi lap kamu sekarang diunggah sebagai {name}. Kamu bisa menggantinya kapan saja di Pengaturan.",
     "setupLoadFailed": "Gagal memuat setup milik {driver}, coba lagi",
     "setupMissing": "Tidak ada setup tersimpan pada lap milik {driver}",
     "setupApplied": "Setup milik {driver} diterapkan ({summary})",

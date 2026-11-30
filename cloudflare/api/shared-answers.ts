@@ -55,12 +55,23 @@ export async function sharedRows<T>(db: D1Database, key: string, nowMs: number, 
 }
 
 /**
- * Makes every kept answer stale, so the next request works it out again: after laps are taken off the boards by hand
- * or a driver changes their name, the records and podiums show it at once rather than a few minutes on
+ * Makes kept answers stale, so the next request works them out again: after laps are taken off the boards by hand
+ * (every answer), or a driver changes their name (`names`: only the answers that hold one of those name keys), the
+ * records and podiums show it at once rather than a few minutes on. Renames come every minute or so, and most of the
+ * drivers renamed hold no record or podium, so they leave the answers be
  */
-export async function forgetSharedRows(db: D1Database): Promise<void> {
+export async function forgetSharedRows(db: D1Database, names?: readonly string[]): Promise<void> {
   try {
-    await db.prepare("UPDATE shared_answers SET at = 0").run();
+    if (!names) {
+      await db.prepare("UPDATE shared_answers SET at = 0").run();
+      return;
+    }
+    const kept = await db.prepare("SELECT key, body FROM shared_answers").all<{ key: string; body: string }>();
+    // A name key as it stands in the rows' JSON (a driver name spelled the same only makes the refresh early)
+    const quoted = names.filter(Boolean).map((n) => JSON.stringify(n));
+    for (const k of kept.results) {
+      if (quoted.some((q) => k.body.includes(q))) await db.prepare("UPDATE shared_answers SET at = 0 WHERE key = ?").bind(k.key).run();
+    }
   } catch (err) {
     if (!missingTable(err)) throw err;
   }

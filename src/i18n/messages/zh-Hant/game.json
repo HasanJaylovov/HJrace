@@ -916,6 +916,7 @@
     "formulaTeamCars": "方程式車隊賽車",
     "lapNoLongerSaved": "此單圈已不再儲存於本機",
     "nameNotChanged": "無法變更名稱",
+    "madeUpNameTaken": "{taken} 已屬於另一位車手，因此你的圈速現在會以 {name} 上傳。你可以隨時在設定中變更。",
     "setupLoadFailed": "無法載入 {driver} 的車輛調校，請重試",
     "setupMissing": "{driver} 的單圈未附帶車輛調校",
     "setupApplied": "已套用 {driver} 的車輛調校（{summary}）",

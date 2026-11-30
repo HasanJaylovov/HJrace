@@ -916,6 +916,7 @@
     "formulaTeamCars": "Formula takım araçları",
     "lapNoLongerSaved": "Bu tur artık burada kayıtlı değil",
     "nameNotChanged": "İsim değiştirilemedi",
+    "madeUpNameTaken": "{taken} başka bir pilota ait, bu yüzden turların artık {name} adıyla gönderiliyor. İstediğin zaman Ayarlar'dan değiştirebilirsin.",
     "setupLoadFailed": "{driver} pilotunun araç ayarı yüklenemedi, tekrar dene",
     "setupMissing": "{driver} pilotunun turunda kayıtlı araç ayarı yok",
     "setupApplied": "{driver} pilotunun araç ayarı uygulandı ({summary})",

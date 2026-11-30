@@ -916,6 +916,7 @@
     "formulaTeamCars": "سيارات فرق الفورمولا",
     "lapNoLongerSaved": "لم تعد هذه اللفة محفوظة هنا",
     "nameNotChanged": "تعذر تغيير الاسم",
+    "madeUpNameTaken": "الاسم {taken} يخص سائقًا آخر، لذا تُرفع لفاتك الآن باسم {name}. يمكنك تغييره في أي وقت من الإعدادات.",
     "setupLoadFailed": "تعذر تحميل إعداد {driver}، أعد المحاولة",
     "setupMissing": "لا يوجد إعداد سيارة محفوظ مع لفة {driver}",
     "setupApplied": "تم تطبيق إعداد {driver} ({summary})",

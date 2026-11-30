@@ -882,6 +882,6 @@ export async function moveDriverAwards(db: D1Database, fromKey: string, toKey: s
       db.prepare("DELETE FROM driver_awards WHERE name_key = ?").bind(fromKey),
     ]);
   });
-  // The shared records and podiums name the driver as they were
-  await forgetSharedRows(db);
+  // The shared records and podiums that name the driver name them as they were
+  await forgetSharedRows(db, [fromKey, toKey]);
 }

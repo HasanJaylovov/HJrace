@@ -916,6 +916,7 @@
     "formulaTeamCars": "Voitures d’écuries de Formule",
     "lapNoLongerSaved": "Ce tour n’est plus enregistré ici",
     "nameNotChanged": "Le nom n’a pas pu être modifié",
+    "madeUpNameTaken": "{taken} appartient déjà à un autre pilote : vos tours sont désormais envoyés sous le nom {name}. Vous pouvez le changer à tout moment dans les Paramètres.",
     "setupLoadFailed": "Impossible de charger les réglages de {driver}, réessayez",
     "setupMissing": "Aucun réglage enregistré avec le tour de {driver}",
     "setupApplied": "Réglages de {driver} appliqués ({summary})",
