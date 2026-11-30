@@ -41,6 +41,7 @@ import {
 } from "@/lib/sim/multiplayer-sync";
 import { boardStateOf, watchOnlineConfig, type BoardState } from "@/lib/net/online-config";
 import { DEFAULT_RACE_SLOT_S } from "@/lib/net/race-schedule";
+import { startTypeForClass } from "@/lib/net/wire";
 import { MultiplayerRace } from "@/lib/sim/race-session";
 import { GhostPlayer } from "@/lib/sim/lap-recorder";
 import { currentBoardBase, lapBoardClass, lapConditionsNow, lapGoesOnBoards, type LapConditions, type LapRecording, type LapSummaryData, type LeaderboardEntry } from "@/lib/sim/lap-types";
@@ -2071,8 +2072,10 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
         const field = session.takeAiField();
         // The same rules for everyone: the car class's, with track limits on
         session.setRace({ kind: "ai", field, rules: { rulePreset: "auto", trackLimits: "auto" } });
-        // No damage, as in an open race with other drivers (their cars take none)
-        startAiRace(field, { ...settingsRef.current.race, laps: weeklyRace.laps, startMode: "standing", damage: "off" }, settingsRef.current.profile, undefined, settingsRef.current.autoGearbox);
+        // No damage, as in an open race with other drivers (their cars take none), and its start: rolling for a GT3 or
+        // a prototype, standing for the rest
+        const startMode = startTypeForClass(vehicleClassOf(weeklyRace.vehicle));
+        startAiRace(field, { ...settingsRef.current.race, laps: weeklyRace.laps, startMode, damage: "off" }, settingsRef.current.profile, undefined, settingsRef.current.autoGearbox);
       } else {
         // polish:A — the time trial: its fixed tyre, fuel (and baseline setup when fixedSetup is set) and road, from a flying start
         session?.setTimeTrial(
@@ -2956,6 +2959,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
                   carTitle: weekCar(challenge.race).title,
                   slotS: races.slotS,
                   laps: challenge.race.laps,
+                  startType: startTypeForClass(vehicleClassOf(challenge.race.vehicle)),
                   entry: raceEntry,
                   entrants: inScheduledRace ? (lobby?.players ?? []).map((p) => ({ id: p.peerId, name: p.name, code: p.code, me: p.peerId === localPeerId })) : [],
                   driverName: settings.profile.name,

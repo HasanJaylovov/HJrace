@@ -5,6 +5,8 @@ import { useTranslations } from "use-intl/react";
 import { countdownLabel, nextRaceSlot } from "@/lib/net/race-schedule";
 import { fetchDriverRecord, fetchRaceWaiting, fetchWeekRaceResults, type DriverRecord, type RaceWaiting, type WeekStanding } from "@/lib/net/race-results";
 import { challengeAt } from "@/lib/net/weekly-challenge";
+import type { MpStartType } from "@/lib/net/wire";
+import { raceStartSuffix } from "@/lib/sim/race-setup";
 import type { ScheduledRaceStatus } from "@/lib/sim/multiplayer-sync";
 import { Button, Card } from "@/components/ui";
 import { Badge, StatusDot } from "@/components/ui/Badge";
@@ -18,6 +20,8 @@ export interface RacesCardProps {
   /** Seconds between races */
   slotS: number;
   laps: number;
+  /** How the races start: the car class's start (wire.ts `startTypeForClass`) */
+  startType: MpStartType;
   /** This player's entry in the next one */
   entry: ScheduledRaceStatus;
   /** Who is in the race this player entered */
@@ -32,7 +36,7 @@ export interface RacesCardProps {
 const WAITING_POLL_MS = 15_000;
 
 /** The scheduled races: where they are, when the next one starts, who is waiting for it, and the button to join */
-export const RacesCard: React.FC<RacesCardProps> = ({ trackName, carTitle, slotS, laps, entry, entrants, driverName, onJoin, onLeave }) => {
+export const RacesCard: React.FC<RacesCardProps> = ({ trackName, carTitle, slotS, laps, startType, entry, entrants, driverName, onJoin, onLeave }) => {
   const tx = useTranslations("hud.racesCard");
   // The countdown ticks every second
   const [now, setNow] = useState(() => Date.now());
@@ -55,7 +59,12 @@ export const RacesCard: React.FC<RacesCardProps> = ({ trackName, carTitle, slotS
   };
 
   return (
-    <Card title={trackName} description={tx("description", { car: carTitle, laps, interval: every })} bodyClassName="gap-4" aria-label={tx("region")}>
+    <Card
+      title={trackName}
+      description={`${tx("description", { car: carTitle, laps, interval: every })}${raceStartSuffix(startType, " · ")}`}
+      bodyClassName="gap-4"
+      aria-label={tx("region")}
+    >
       <div className="flex items-baseline gap-3" aria-live="off">
         {racing
           ? tx.rich("racing", countdown)
