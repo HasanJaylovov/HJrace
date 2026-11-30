@@ -681,7 +681,7 @@ function waterShade(u: FxUniforms) {
   const toMap = ref(u, "uScreenToMap", "vec4");
   const keepOn = ref(u, "uKeepOnGlass", "float");
   const keepOnGlass = (off: N, mapAt: N): N => {
-    const m = clamp(mapAt.add(toMap.xy.mul(off.x)).add(toMap.zw.mul(off.y)), vec2(0.04, 0.0), vec2(0.96, 0.97));
+    const m = clamp(mapAt.add(toMap.xy.mul(off.x)).add(toMap.zw.mul(off.y)), vec2(0.04, 0.0), vec2(0.96, 0.85));
     const dm = m.sub(mapAt);
     return select(keepOn.greaterThan(0.5), toScreen.xy.mul(dm.x).add(toScreen.zw.mul(dm.y)), off);
   };
@@ -885,6 +885,32 @@ function glass(u: FxUniforms, params: THREE.MaterialParameters): THREE.Material 
     return select(on, exp(ageS.div(-0.2)).mul(streak), float(0.0));
   };
 
+  // The film's own draw (GLASS_FRAG uFilmPass, set for good when the material is made): the film alone, a light graph
+  // (no drop shading, no extras), where there is neither water nor blade
+  if ((u.uFilmPass?.value as number | undefined) === 1) {
+    m.fragmentNode = Fn(() => {
+      const p = vMap.mul(uExtent).toVar();
+      const aa = max(fwidth(p.x), fwidth(p.y)).mul(0.75).toVar();
+      const blade = max(bladeCover(uBladeA, p, aa), bladeCover(uBladeB, p, aa));
+      const w = waterAt(vMap);
+      const trail = max(bladeTrail(uBladeA, p), bladeTrail(uBladeB, p)).toVar();
+      const hereUp = vec2(screenUV.x, float(1.0).sub(screenUV.y));
+      const film = sceneAt(hereUp.add(uDirV.mul(trail.mul(0.004)))).mul(0.96).add(uViewSky.mul(0.04));
+      const outside = vMap.x.lessThan(0.0).or(vMap.y.lessThan(0.0)).or(vMap.x.greaterThan(1.0)).or(vMap.y.greaterThan(1.0));
+      Discard(
+        vFacing
+          .lessThan(0.5)
+          .or(abs(vPlane).greaterThan(0.16))
+          .or(outside)
+          .or(trail.lessThan(0.05))
+          .or(w.x.greaterThanEqual(0.004))
+          .or(blade.greaterThanEqual(0.01))
+      );
+      return vec4(film, trail.mul(0.28));
+    })();
+    return m;
+  }
+
   m.fragmentNode = Fn(() => {
     // Derivatives and samples first, the one discard last (WGSL wants them in uniform control flow)
     const p = vMap.mul(uExtent).toVar();
@@ -899,23 +925,19 @@ function glass(u: FxUniforms, params: THREE.MaterialParameters): THREE.Material 
       : null;
     const dropRgb = (ex ? ex.col : drop0.rgb).toVar();
     const dropA = (ex ? ex.a : drop0.a).toVar();
-    const trail = max(bladeTrail(uBladeA, p), bladeTrail(uBladeB, p)).toVar();
-    // The film: the view through it a touch smeared across the streaks and dimmed, a faint sheen of the sky on it
-    const hereUp = vec2(screenUV.x, float(1.0).sub(screenUV.y));
-    const film = sceneAt(hereUp.add(uDirV.mul(trail.mul(0.004)))).mul(0.96).add(uViewSky.mul(0.04));
-    const col = mix(mix(film, dropRgb, dropA), uBladeColor, blade);
-    const a = max(max(dropA, trail.mul(0.28)), blade).toVar();
+    // The water and the blade, with their depth (the film is the other draw's)
     const outside = vMap.x.lessThan(0.0).or(vMap.y.lessThan(0.0)).or(vMap.x.greaterThan(1.0)).or(vMap.y.greaterThan(1.0));
-    const empty = w.x.lessThan(0.004).and(blade.lessThan(0.01)).and(trail.lessThan(0.02));
+    const empty = w.x.lessThan(0.004).and(blade.lessThan(0.01));
+    const a = max(dropA, blade).toVar();
     Discard(
       vFacing
         .lessThan(0.5)
         .or(abs(vPlane).greaterThan(0.16))
         .or(outside)
         .or(ex ? empty.and(ex.any.not()) : empty)
-        .or(max(dropA, blade).lessThan(ex ? 0.02 : 0.12).and(trail.lessThan(0.05)))
+        .or(a.lessThan(ex ? 0.02 : 0.12))
     );
-    return vec4(col, a);
+    return vec4(mix(dropRgb, uBladeColor, blade), a);
   })();
   return m;
 }
