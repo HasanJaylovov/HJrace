@@ -346,11 +346,12 @@ const AUTO_EXPOSURE = { gridX: 24, gridY: 14, upS: 0.45, downS: 1.3, baseS: 25, 
 const LENS = { threshold: 0.45, ghosts: 4, spacing: 0.32, attenuation: 18, flare: 0.15, dirt: 0.9, streak: 0.4 } as const;
 
 /**
- * Ultra's motion blur: the frame's own movement (the TRAA's velocity) spread over `shutter` of a 60 fps frame,
+ * Ultra's motion blur: the frame's own movement (the TRAA's velocity) spread over `shutter` of a 60 fps frame (0.25
+ * smeared the kerbs, run-off and barriers in the chase view at speed: the owner's "too blurry" on Ultra),
  * whatever the frame rate, at most `maxUv` of the screen, in `samples` taps; under `minPx` pixels it is skipped.
  * Outside views and replays only (onboard the eye follows the road), never under reduced motion
  */
-const MOTION_BLUR = { shutter: 0.25, refDtS: 1 / 60, maxUv: 0.025, samples: 8, minPx: 0.75 } as const;
+const MOTION_BLUR = { shutter: 0.12, refDtS: 1 / 60, maxUv: 0.025, samples: 8, minPx: 0.75 } as const;
 
 /**
  * Ultra's depth of field in replays: sharp on the followed car, out of focus from `rangeShare` of its distance (at
