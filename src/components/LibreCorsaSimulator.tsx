@@ -83,7 +83,7 @@ import { applyConditionsChoice, effectiveConditions, resolveTimeOfDay, type Room
 import { getTrackInfo, LISTED_TRACKS, trackDefaultTimeOfDay, TRACKS } from "@/lib/track-registry";
 import { roomTrackStatus } from "@/lib/mods/room-content";
 import { isRoomAiId, MAX_ROOM_AI } from "@/lib/net/wire";
-import { aiRivalsOnly, racePresenceOf, raceRosterOf } from "@/lib/sim/room-ai-roster";
+import { racePresenceOf, raceRosterOf } from "@/lib/sim/room-ai-roster";
 import type { RaceKind } from "@/lib/sim/race-history";
 import { mobileClassGpu } from "@/lib/vr/headset";
 import { requestShellSync } from "@/lib/service-worker";
@@ -110,7 +110,7 @@ import { nameProblem } from "@/lib/net/name-filter";
 import { loadCarChoice, saveCarChoice } from "@/lib/settings/car-choice";
 import { clampFov, codeFromName, confirmDriverProfileName, DEFAULT_PLAYER_SETTINGS, loadOnboarded, loadPlayerSettings, loadRumble, needsDriverNamePrompt, parsePlayerSettings, pushLibraryRecent, saveOnboarded, toggleLibraryFavorite, type LibraryKind, sanitizeDriverName, savePlayerSettings, saveRumble, type BoardWidgetMode, type PlayerSettings } from "@/lib/settings/player-settings";
 import { signalBoardLap } from "@/components/hud/BoardWidget";
-import type { AeroSetupPreset, AssistPreset, CameraMode, LiveTunerPatch, LiveryConfig, PitStrategyState, TireCompound, TyreSetup, VehicleModelId } from "@/types/f1";
+import type { AeroSetupPreset, AssistPreset, CameraMode, LiveTunerPatch, LiveryConfig, PitStrategyState, RaceStatus, TireCompound, TyreSetup, VehicleModelId } from "@/types/f1";
 import { aiFieldOf, autoCompoundFor, DEFAULT_AERO_PRESET, DriveSession, idleDriveSnapshot, mpRaceOf, WebGLUnavailableError, type AppPhase, type SessionRace } from "@/lib/drive-session";
 import { GpuLostNotice } from "@/components/menu/GpuLostNotice";
 import { NowPlayingToast } from "@/components/hud/NowPlayingToast";
@@ -132,11 +132,10 @@ const DEFAULT_ASSIST_PRESET: AssistPreset = DEFAULT_PLAYER_SETTINGS.assistPreset
 // The rigid-body model's board holds the laps of every ported F1 car on it, and the model has no car of its own
 /**
  * A room race as the race history keeps it: a room race, or an AI race when every rival on the grid was a room's AI
- * driver (a host alone with them wins no room race)
+ * driver (a host alone with them wins no room race). From the race's own status, the snapshot its results come in
  */
-function roomRaceKind(session: DriveSession | null): RaceKind {
-  const race = session ? mpRaceOf(session.race) : null;
-  return race && aiRivalsOnly(race.start.grid, race.localPeerId) ? "ai_race" : "room_race";
+function roomRaceKind(race: RaceStatus | undefined): RaceKind {
+  return race?.aiRivalsOnly ? "ai_race" : "room_race";
 }
 
 const vehicleLabel = (id: string) =>
@@ -2382,7 +2381,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
   const raceHistory = useRaceHistory(telemetry.race, telemetry.runId, {
     trackId,
     carId,
-    kind: raceKind === "ai" ? "ai_race" : raceKind === "mp" ? (inScheduledRace ? "open_race" : roomRaceKind(session)) : null,
+    kind: raceKind === "ai" ? "ai_race" : raceKind === "mp" ? (inScheduledRace ? "open_race" : roomRaceKind(telemetry.race)) : null,
   });
   /**
    * Out of this open race (the others finish without this player) and into the next one, waited for on the title's

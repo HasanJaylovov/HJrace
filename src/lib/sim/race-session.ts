@@ -542,6 +542,12 @@ export class MultiplayerRace {
     }
   }
 
+  /** Every rival on the grid is a room's AI driver (a host alone with them) */
+  private get aiRivalsOnly(): boolean {
+    const grid = this.start.grid;
+    return grid.some(isRoomAiId) && grid.every((id) => id === this.localPeerId || isRoomAiId(id));
+  }
+
   /**
    * Who is in the race now: the peer ids of the latest lobby (a room's AI drivers among them). `retired`: a room's AI
    * cars out of it (wrecked), shown retired rather than disconnected
@@ -1137,6 +1143,7 @@ export class MultiplayerRace {
       resultsFinal: officialResults ? official?.final === true : this.finalResults !== null,
       resultsOfficial: officialResults !== null,
       multiplayer: true,
+      ...(this.aiRivalsOnly ? { aiRivalsOnly: true } : {}),
       damage: damageStatus,
       raceControl: frame.phase === "racing" ? this.raceControlFeed(frame.raceTimeS, field) : undefined,
       splits: frame.phase === "racing" ? this.playerSplits.compute(this.splitTimer, frame.raceTimeS, ordered) : undefined,

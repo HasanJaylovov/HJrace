@@ -408,6 +408,11 @@ export interface RaceStatus {
   resultsOfficial?: boolean;
   /** Multiplayer race (results come from every player's own timing) */
   multiplayer?: boolean;
+  /**
+   * A private room's race in which every rival on the grid is one of the room's AI drivers (room-ai.ts): the race
+   * history keeps it as an AI race, not a room race won or lost
+   */
+  aiRivalsOnly?: boolean;
   /** Player's position (1 = leading) */
   position: number;
   fieldSize: number;

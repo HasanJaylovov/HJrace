@@ -66,7 +66,3 @@ export function racePresenceOf(lobby: { players: readonly { peerId: string }[]; 
     retired: ai.filter((a) => a.out).map((a) => a.id),
   };
 }
-
-/** Every rival on the grid was an AI driver (a host alone with its AI cars): the race is no room race won or lost */
-export const aiRivalsOnly = (grid: readonly string[], localPeerId: string): boolean =>
-  grid.some((id) => id.startsWith(ROOM_AI_ID_PREFIX)) && grid.every((id) => id === localPeerId || id.startsWith(ROOM_AI_ID_PREFIX));

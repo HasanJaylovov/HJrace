@@ -24,7 +24,7 @@ import type { StatePacketFields } from '../../src/lib/net/state-codec';
 import { carPhysicsVersion } from '../../src/lib/sim/lap-types';
 import { ROOM_AI_SKILL_DEFAULT, roomAiRoster } from '../../src/lib/sim/room-ai-roster';
 import { AI_SKILL_LEVELS } from '../../src/lib/sim/ai-tuning';
-import { aiRivalsOnly } from '../../src/lib/sim/room-ai-roster';
+import { MultiplayerRace } from '../../src/lib/sim/race-session';
 import { roomAiQualifyingTimes } from '../../src/lib/sim/room-ai-qualifying';
 import { autopilotCar, loadCircuit, RoomRaceHarness } from '../lib/room-race-harness';
 
@@ -243,9 +243,17 @@ section('roster');
   const slow = roomAiQualifyingTimes(roster, 90_000, 1, (p) => p * 0.97, 'session1');
   check('AI qualifying: the same session draws the same laps', JSON.stringify([...fast]) === JSON.stringify([...again]), JSON.stringify([...fast]));
   check('AI qualifying: a lower pace is a slower lap', [...fast.keys()].every((id) => (slow.get(id) ?? 0) > (fast.get(id) ?? Infinity)));
+  const rivalsOnly = (grid: string[]) =>
+    new MultiplayerRace(
+      { id: 'r1', lightsStartHostMs: 0, holdMs: 0, laps: 1, collisions: 'on', carClass: 'any', trackId: 'x', grid },
+      1000,
+      'peer_h',
+      { name: 'H', code: 'HHH', color: '#ffffff' },
+      [],
+    ).status({ phase: 'countdown', lightsOn: 0, countdownS: 5, raceTimeS: 0 }, 0).aiRivalsOnly === true;
   check(
-    'the history: AI rivals only is no room race; one human rival is',
-    aiRivalsOnly(['peer_h', 'bot_1', 'bot_2'], 'peer_h') && !aiRivalsOnly(['peer_h', 'peer_g', 'bot_1'], 'peer_h') && !aiRivalsOnly(['peer_h', 'peer_g'], 'peer_h'),
+    'the history: AI rivals only is no room race; one human rival is (the race status says)',
+    rivalsOnly(['peer_h', 'bot_1', 'bot_2']) && !rivalsOnly(['peer_h', 'peer_g', 'bot_1']) && !rivalsOnly(['peer_h', 'peer_g']),
   );
 }
 
@@ -403,6 +411,7 @@ if (!circuit) {
     }
     check('no AI car in the room\'s practice (host, guest, no AI field)', botsInPractice === 0, String(botsInPractice));
     const start = h.startRace(1000);
+    check('with a player rival it is a room race (race history kind)', h.host.race?.status(h.host.frame!, 0).aiRivalsOnly !== true);
     check('the race starts on the guest too', g.race?.start.id === start?.id && start?.grid.filter((id) => id.startsWith('bot_')).length === 2, JSON.stringify(start?.grid));
     let onGridMaxKmh = 0;
     const launchAt = new Map<string, number>();
@@ -493,7 +502,7 @@ if (!circuit) {
   {
     const h = new RoomRaceHarness(track, root, { trackId: TRACK, vehicle: 'lc26', aiDrivers: 1, laps: 1, startType: 'rolling', guest: false });
     const start = h.startRace(500);
-    check('every rival is AI: no room race won or lost (race history kind)', start !== null && aiRivalsOnly(start.grid, h.host.mp.localPeerId));
+    check('every rival is AI: no room race won or lost (race history kind)', start !== null && h.host.race?.status(h.host.frame!, 0).aiRivalsOnly === true);
     let pace: number | undefined;
     let formationMax = 0;
     let greenAt: number | null = null;
@@ -553,6 +562,54 @@ if (!circuit) {
       const onRoad = g.every((p) => Math.abs(p.lat) < track.getSampleAtDistance(p.s).width / 2);
       check(`${rolling ? 'rolling' : 'standing'}: all 18 slots on the road, each behind the last`, inOrder && onRoad, `slot 18 is ${back(17).toFixed(0)} m behind pole`);
     }
+  }
+
+  section('a guest leaves the race; the host races on with its AI cars');
+  {
+    const h = new RoomRaceHarness(track, root, { trackId: TRACK, vehicle: 'lc26', aiDrivers: 2, laps: 2, guest: true });
+    h.startRace(500);
+    for (let i = 0; i < 60 * 8; i++) h.step();
+    const g = h.guest!;
+    const before = g.peers.filter((p) => p.bot).length;
+    // As the game does when a guest leaves a race: out of it, back to practice (laps there go to the boards)
+    g.mp.leaveRace();
+    g.race = null;
+    let botsAfter = 0;
+    for (let i = 0; i < 60 * 4; i++) {
+      h.step();
+      if (i > 0) botsAfter += g.peers.filter((p) => p.bot).length;
+    }
+    const hostStill = h.roomAi.current !== null && h.host.peers.filter((p) => p.bot).length === 2;
+    check('the guest in practice never sees the AI cars the host still races', before === 2 && botsAfter === 0 && hostStill, `${before} before, ${botsAfter} after; host racing them: ${hostStill}`);
+  }
+
+  section('the host in its pause menu, and back from a hidden tab');
+  {
+    const h = new RoomRaceHarness(track, root, { trackId: TRACK, vehicle: 'lc26', aiDrivers: 2, laps: 3, guest: true });
+    h.startRace(500);
+    for (let i = 0; i < 60 * 10; i++) h.step();
+    const dist = () => h.host.peers.filter((p) => p.bot).map((p) => p.race?.dist ?? 0);
+    const d0 = dist();
+    const hostPos = h.host.car.worldPosition.clone();
+    h.hostPaused = true;
+    let guestSaw = 0;
+    for (let i = 0; i < 60 * 6; i++) {
+      h.step();
+      if (h.guest!.peers.filter((p) => p.bot).length === 2) guestSaw++;
+    }
+    const d1 = dist();
+    const moved = h.host.car.worldPosition.distanceTo(hostPos);
+    check('the AI cars race on while the host is paused', d1.length === 2 && d1.every((d, i) => d - d0[i] > 150), `${d0.map((d) => d.toFixed(0)).join(',')} -> ${d1.map((d) => d.toFixed(0)).join(',')} m`);
+    check('the guest keeps seeing them', guestSaw > 60 * 6 - 5, `${guestSaw}/${60 * 6} frames`);
+    check('nothing moves the paused host\'s car', moved < 0.01, `${moved.toFixed(3)} m`);
+    h.hostPaused = false;
+    for (let i = 0; i < 30; i++) h.step();
+    // A hidden tab: no frame for 5 s, then one. The AI cars step at most 0.1 s: they lose the distance, they don't leap
+    const before = dist();
+    h.stepAfterGap(5000);
+    const after = dist();
+    const jump = Math.max(...after.map((d, i) => d - before[i]));
+    check('back from a 5 s gap the AI cars step 0.1 s at most (no leap)', jump < 12, `${jump.toFixed(1)} m in the frame`);
   }
 
   section('the host leaves mid-race');

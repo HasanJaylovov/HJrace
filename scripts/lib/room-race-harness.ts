@@ -213,6 +213,10 @@ export class RoomRaceHarness {
   readonly hostFrameMs: number[] = [];
   /** The host's link is cut (it left): nothing more goes either way */
   hostGone = false;
+  /** The host's car isn't driven (its pause menu): not stepped, a ghost to everyone, off the AI's road */
+  hostPaused = false;
+  /** The host's next frame step (s), when not one 60 Hz frame (a tab back from the background) */
+  private hostDtS: number | null = null;
 
   constructor(
     readonly track: BuiltTrackData,
@@ -328,6 +332,14 @@ export class RoomRaceHarness {
     return start;
   }
 
+  /** One frame after a gap of `gapMs` (the host's tab back from the background): the host's frame is given all of it */
+  stepAfterGap(gapMs: number): void {
+    this.nowMs += gapMs - FRAME_S * 1000;
+    this.hostDtS = gapMs / 1000;
+    this.step();
+    this.hostDtS = null;
+  }
+
   /** One 60 Hz frame: the link delivers what is due, then each side's frame */
   step(): void {
     this.nowMs += FRAME_S * 1000;
@@ -348,24 +360,28 @@ export class RoomRaceHarness {
     const roomAi = s === this.host ? this.roomAi.sync(race, frame, { mp, track: this.track, car: s.car, environment: s.env, trackRoot: this.root, trackId: this.opts.trackId, inPitlane: this.inPit }) : null;
     if (s === this.host) this.roomAiQualifying.frame({ mp, carId: this.opts.vehicle as CarId, car: s.car, trackId: this.opts.trackId, weatherPaceScale: () => s.env.weatherPaceScale(s.car) });
     const t0 = performance.now();
-    s.env.update(FRAME_S, roomAi ? [s.car, ...roomAi.sims()] : [s.car], this.remoteWake);
-    if (!race || racing) s.car.step(FRAME_S, {});
+    // (drive-session: the car waits in the pause menu, the road and the AI cars go on)
+    const driving = !(s === this.host && this.hostPaused);
+    const dtS = s === this.host && this.hostDtS !== null ? this.hostDtS : FRAME_S;
+    if (driving) s.env.update(FRAME_S, roomAi ? [s.car, ...roomAi.sims()] : [s.car], this.remoteWake);
+    else if (roomAi) s.env.update(FRAME_S, roomAi.sims(), this.remoteWake);
+    if (driving && (!race || racing)) s.car.step(FRAME_S, {});
     if (s === this.host && racing) this.hostCarMs.push(performance.now() - t0);
     if (race && frame && racing) race.lapClock.update(s.car.sMeters, frame.raceTimeS, race.start.laps, race.flagOut);
     if (race && frame) race.status(frame, s.car.vxMs);
-    const interpolated = mp.update(this.nowMs, packetOf(s.car, s, this.opts.vehicle, this.opts.trackId, race, false));
+    const interpolated = mp.update(this.nowMs, packetOf(s.car, s, this.opts.vehicle, this.opts.trackId, race, !driving));
     const same = interpolated.filter((p) => !p.bot || (race !== null && p.race?.id === race.start.id));
     placePeersWhereDrawn(same, this.track.projectWorldToTrack, this.track.totalLengthM);
     peerWakeEmitters(this.track, same, this.remoteWake);
     if (roomAi && race && frame) {
       const t1 = performance.now();
-      same.push(...this.roomAi.frame({ dtS: FRAME_S, hostMs: mp.hostNowMs(this.nowMs), frame, race, players: [...same], hostPaused: false, hostSafetyGhost: false }, this.nowMs, mp));
+      same.push(...this.roomAi.frame({ dtS, hostMs: mp.hostNowMs(this.nowMs), frame, race, players: [...same], hostPaused: !driving, hostSafetyGhost: !driving }, this.nowMs, mp));
       if (racing) this.aiMs.push(performance.now() - t1);
     }
     s.peers = same;
     if (race && frame) race.ingestPeers(same, racing ? frame.raceTimeS : 0);
     // Contact with the other players' cars (and, on a guest, the AI cars): this car's own half
-    if (race && frame) {
+    if (race && frame && driving) {
       for (const p of same) {
         if (p.isAiPeer) continue;
         const sameRace = p.race?.id === race.start.id;
