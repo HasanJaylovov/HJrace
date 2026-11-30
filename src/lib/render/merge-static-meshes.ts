@@ -236,8 +236,8 @@ export function mergeStaticMeshesByMaterial(root: THREE.Object3D, options: Merge
 
 /**
  * Draws meshes that share one material but move apart (the player's suspension arms, each turned every frame) as one
- * skinned mesh under `parent`: the parts become its bones as they are (whatever moves them keeps moving them), and
- * stay in the scene drawn by no camera (their layers cleared). One draw instead of one per part, in the view and the
+ * skinned mesh under `parent`: one bone per part follows the part (whatever moves the parts keeps moving them), and the
+ * parts stay in the scene drawn by no camera (their layers cleared). One draw instead of one per part, in the view and the
  * mirrors; three's skinning carries each part's motion into the velocity pass. Null (nothing changed) when the parts
  * don't share a material and attribute layout, or there are fewer than two.
  */
@@ -277,14 +277,30 @@ export function skinMovingParts(parent: THREE.Object3D, parts: THREE.Mesh[], nam
   mesh.receiveShadow = parts[0].receiveShadow;
   mesh.layers.mask = parts[0].layers.mask;
   parent.add(mesh);
+  // The bones hold each part's pose in the mesh's own space (detached bind, identity bind matrix), not the world's:
+  // three's velocity pass skins the previous position with the previous bones and the current bind matrices, then
+  // applies the previous model matrix, so world-space bones would put the previous position a frame of the car's
+  // travel off. Posed after the scene's matrix update reaches the mesh (added last under `parent`: after its parts)
+  const bones = parts.map(() => {
+    const bone = new THREE.Bone();
+    bone.matrixAutoUpdate = false;
+    bone.matrixWorldAutoUpdate = false;
+    return bone;
+  });
+  const inverses = parts.map((p) => parentInverse.clone().multiply(p.matrixWorld).invert());
+  mesh.bindMode = THREE.DetachedBindMode;
+  mesh.bind(new THREE.Skeleton(bones, inverses), new THREE.Matrix4());
+  const meshInverse = new THREE.Matrix4();
+  const pose = (): void => {
+    meshInverse.copy(mesh.matrixWorld).invert();
+    for (let i = 0; i < parts.length; i++) bones[i].matrixWorld.multiplyMatrices(meshInverse, parts[i].matrixWorld);
+  };
+  const ownUpdate = mesh.updateMatrixWorld.bind(mesh);
+  mesh.updateMatrixWorld = (force?: boolean): void => {
+    ownUpdate(force);
+    pose();
+  };
   mesh.updateMatrixWorld(true);
-  mesh.bind(
-    new THREE.Skeleton(
-      parts as unknown as THREE.Bone[],
-      parts.map((p) => p.matrixWorld.clone().invert())
-    ),
-    mesh.matrixWorld
-  );
   // In the mesh's own space, with room for the parts' travel
   merged.computeBoundingSphere();
   mesh.boundingSphere = merged.boundingSphere!.clone();
