@@ -615,6 +615,13 @@ export function updateCarSurface(root: THREE.Object3D, input: CarSurfaceInput, d
   }
 }
 
+/** Patches a car's materials for the dirt now (the frames' scan does it within a second otherwise) */
+export function prepareCarSurfaceNow(root: THREE.Object3D): void {
+  if (!detailOn) return;
+  const s = stateOf(root);
+  scan(root, s);
+}
+
 /** Cleans a car (a restarted run starts from a clean car) */
 export function resetCarSurface(root: THREE.Object3D): void {
   const s = cars.get(root);

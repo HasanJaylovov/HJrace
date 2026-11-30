@@ -27,6 +27,19 @@ const _camQuat = new THREE.Quaternion();
 const _colour = new THREE.Color();
 const _corner = new THREE.Vector3();
 
+/** Each pool by its group (the session finds the visual-fx manager's under its group: poolsUnder) */
+const pools = new WeakMap<THREE.Object3D, CarFxPool>();
+
+/** The extras pools among `root`'s children (the visual-fx manager's group) */
+export function carFxPoolsUnder(root: THREE.Object3D): CarFxPool[] {
+  const out: CarFxPool[] = [];
+  for (const child of root.children) {
+    const pool = pools.get(child);
+    if (pool) out.push(pool);
+  }
+  return out;
+}
+
 /** Whether `obj` is drawn: it and every parent up to the rig's root shown */
 function shown(obj: THREE.Object3D, root: THREE.Object3D): boolean {
   for (let o: THREE.Object3D | null = obj; o; o = o.parent) {
@@ -231,8 +244,25 @@ export class CarFxPool {
   private readonly flareGeometry = new THREE.PlaneGeometry(1, 1);
   private readonly contactGeometry = new THREE.PlaneGeometry(1, 1);
 
+  /** The loading warm-up's parked rigs: every stand-in of theirs drawn, shown or not (warmUp) */
+  private warmRoots: readonly THREE.Object3D[] | null = null;
+
   constructor() {
     this.group.name = "CarFxPool";
+    pools.set(this.group, this);
+  }
+
+  /**
+   * Until `endWarmUp`, every sync also draws each of `roots`' stand-ins, hidden or unlit ones included: the flares (lit
+   * at the first dusk or brake), the shadows. The loading's compile then builds their pipelines and programs, not the
+   * first frames that show them
+   */
+  warmUp(roots: readonly THREE.Object3D[]): void {
+    this.warmRoots = roots.length ? roots : null;
+  }
+
+  endWarmUp(): void {
+    this.warmRoots = null;
   }
 
   private proxyPool(kind: BodyKind): InstancePool {
@@ -316,6 +346,10 @@ export class CarFxPool {
       const slots = carFxSlotsAt(root);
       if (slots) this.add(root, slots);
     }
+    if (this.warmRoots) for (const root of this.warmRoots) {
+      const slots = carFxSlotsAt(root);
+      if (slots) this.addAll(slots);
+    }
 
     for (const pool of this.proxies.values()) pool.end();
     this.contact?.end();
@@ -338,6 +372,23 @@ export class CarFxPool {
     if (flares) {
       this.addFlares(root, flares.front, flares.frontMat);
       this.addFlares(root, flares.rear, flares.rearMat);
+    }
+  }
+
+  /** Every stand-in of a parked rig, shown or not, lit or not (the warm-up) */
+  private addAll(slots: CarFxSlots): void {
+    const proxy = slots.proxy;
+    if (proxy) this.proxyPool(proxy.userData.proxyKind as BodyKind).push(_m.multiplyMatrices(_inv, proxy.matrixWorld));
+    if (slots.contact) this.contactPool()?.push(_m.multiplyMatrices(_inv, slots.contact.matrixWorld));
+    for (const tyre of slots.tyres) this.tyrePool()?.push(_m.multiplyMatrices(_inv, tyre.matrixWorld), 0.5);
+    // A parked rig whose tyres' shadows are not placed yet: one quad at its contact shadow, for the batch's programs
+    if (!slots.tyres.length && slots.contact) this.tyrePool()?.push(_m.multiplyMatrices(_inv, slots.contact.matrixWorld), 0.5);
+    const flares = slots.flares;
+    if (!flares) return;
+    for (const f of [...flares.front, ...flares.rear]) {
+      const pool = this.flarePool();
+      if (!pool) return;
+      pool.push(_m.multiplyMatrices(_inv, f.matrixWorld), _colour.setRGB(1, 1, 1));
     }
   }
 

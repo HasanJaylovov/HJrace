@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { cloneWithHooks } from "./brake-glow";
 import { perCarCopyOf } from "./car-pool-source";
 import { prepareCarSurfaceMaterial } from "./car-surface";
-import { prepareLampMaterial } from "./car-lamp-light";
+import { carLampsInUse, prepareLampMaterial } from "./car-lamp-light";
 import { applyNodePatch } from "./node-patches";
 import { patchShader, type ShaderPatch } from "./shader-patch";
 import { tyrePoolMaterial } from "./tyre-deformation";
@@ -299,6 +299,24 @@ class Bucket {
     this.mesh.dispose();
     this.geometry.dispose();
   }
+
+  /** The material(s) it draws with */
+  materials(): THREE.Material[] {
+    return Array.isArray(this.material) ? this.material : [this.material];
+  }
+}
+
+/** Each pool by its group (the session finds the visual-fx manager's under its group: opponentPoolsUnder) */
+const opponentPools = new WeakMap<THREE.Object3D, OpponentCarPool>();
+
+/** The opponents' instanced pools among `root`'s children (the visual-fx manager's group) */
+export function opponentPoolsUnder(root: THREE.Object3D): OpponentCarPool[] {
+  const out: OpponentCarPool[] = [];
+  for (const child of root.children) {
+    const pool = opponentPools.get(child);
+    if (pool) out.push(pool);
+  }
+  return out;
 }
 
 // --- Materials ---------------------------------------------------------------------------------------------------
@@ -414,14 +432,77 @@ export class OpponentCarPool {
     out[at + 7] = 0;
   }
 
+  /** The loading warm-up's parked rigs: every part of theirs drawn through the pool, hidden ones too (warmUp) */
+  private warm: { root: THREE.Object3D; parts: CarParts }[] | null = null;
+
   constructor() {
     this.group.name = "OpponentCarPool";
     this.group.matrixAutoUpdate = false;
+    opponentPools.set(this.group, this);
+  }
+
+  /**
+   * Until `endWarmUp`, every draw also holds one instance of each part of `roots` (the parked rigs the loading compiles),
+   * hidden parts included: the wheels' blur discs show only at speed, and their buckets were made (and their pipelines
+   * built) by the first race frames that reached it. Their own meshes are left as they are.
+   */
+  warmUp(roots: readonly THREE.Object3D[], nowMs: number): void {
+    // The lamps' patch on the pool's materials from the start where the cars take the lamps' light (otherwise it came
+    // with the first race frame, after the warm-up, and every pooled part built again)
+    if (carLampsInUse()) this.enableLamps();
+    this.warm = roots.map((root) => {
+      const parts = this.partsOf(root, nowMs);
+      // A copy of the car's values, its own count: the rig's own entry is the frame's (add)
+      return { root, parts: { ...parts, plane: parts.plane.clone(), lamp: parts.lamp.clone(), center: new THREE.Vector3(), buckets: [], owns: [], matrices: new Float32Array(64 * 16), extras: new Float32Array(64 * EXTRA), count: 0 } };
+    });
+    if (!this.warm.length) this.warm = null;
+  }
+
+  endWarmUp(): void {
+    this.warm = null;
+  }
+
+  /** The warm-up's instances: every part of each parked rig, at its own place, in its bucket */
+  private drawWarm(): void {
+    for (const { root, parts } of this.warm ?? []) {
+      parts.count = 0;
+      for (const p of this.partsOf(root, 0).parts) {
+        if (p.mask === 0 && !p.hidden) continue;
+        const bucket = this.bucketFor(p);
+        if (!bucket) continue;
+        const n = parts.count++;
+        if (parts.matrices.length < (n + 1) * 16) {
+          const grown = new Float32Array(parts.matrices.length * 2);
+          grown.set(parts.matrices);
+          parts.matrices = grown;
+          const ex = new Float32Array(parts.extras.length * 2);
+          ex.set(parts.extras);
+          parts.extras = ex;
+        }
+        _m.multiplyMatrices(_inv, p.mesh.matrixWorld).toArray(parts.matrices, n * 16);
+        const own = Array.isArray(p.mesh.material) ? null : p.mesh.material;
+        if (bucket.vary === "paint" && own) this.writeLivery(own, parts.extras, n * EXTRA);
+        bucket.push(parts.matrices, n * 16, parts, own, n * EXTRA);
+      }
+    }
   }
 
   /** Cars are lit by the circuit lamps from now on: the pool's materials get the lamp light patch too */
   enableLamps(): void {
+    if (this.lampsOn) return;
     this.lampsOn = true;
+    this.lampEveryMaterial();
+  }
+
+  /** The lamps' patch on every material the pool draws with now (a part keeps its bucket without asking for it again) */
+  private lampEveryMaterial(): void {
+    for (const b of this.buckets.values()) {
+      for (const m of b.materials()) {
+        if (lampPrepared.has(m)) continue;
+        prepareLampMaterial(m);
+        lampPrepared.add(m);
+      }
+    }
   }
 
   /** Starts a frame's cars (their world matrices current) */
@@ -514,6 +595,7 @@ export class OpponentCarPool {
       if (!all && !seen(car.center, car.radius, far)) continue;
       for (let i = 0; i < car.count; i++) car.buckets[i].push(car.matrices, i * 16, car, car.owns[i], i * EXTRA);
     }
+    if (this.warm) this.drawWarm();
     for (const b of this.buckets.values()) b.end();
   }
 
@@ -710,13 +792,15 @@ export class OpponentCarPool {
       }
       material = m;
     }
-    if (!this.prepared.has(material) || (this.lampsOn && !lampPrepared.has(material))) {
+    // Each patch once: the dirt's again once lamps came on wrapped it a second time (a second dirt pass, and a new
+    // program for every shared material mid-race)
+    if (!this.prepared.has(material)) {
       this.prepared.add(material);
       prepareCarSurfaceMaterial(material);
-      if (this.lampsOn) {
-        prepareLampMaterial(material);
-        lampPrepared.add(material);
-      }
+    }
+    if (this.lampsOn && !lampPrepared.has(material)) {
+      prepareLampMaterial(material);
+      lampPrepared.add(material);
     }
     return { material, vary };
   }
