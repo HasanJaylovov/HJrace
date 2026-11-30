@@ -797,6 +797,35 @@
     "carOffTrack": "Önde pist dışında araç",
     "incident": "Önde olay var"
   },
+  "raceControl": {
+    "contactWith": "{car} ile temas",
+    "underInvestigation": "İnceleme altında",
+    "racingIncident": "Yarış olayı",
+    "noFurtherAction": "Ek işlem yok",
+    "warning": "Uyarı",
+    "yourPenalty": "{seconds} sn zaman cezası",
+    "carPenalty": "{car} · {seconds} sn ceza",
+    "reasonCollision": "{car} ile çarpışmaya sebep olma",
+    "reasonPunt": "Frenajda {car} aracına arkadan çarpma",
+    "reasonContact": "Tekrarlanan temas",
+    "ghosted": "{seconds} sn hayalet modunda",
+    "ghostedDetail": "O zamana kadar diğer araçların içinden geçersin",
+    "disqualified": "Diskalifiye",
+    "carDisqualified": "{car} diskalifiye",
+    "reasonIncidentLimit": "Çok fazla çarpışma",
+    "wrongWay": "Ters yön",
+    "wrongWayDetail": "Geri dön",
+    "blocking": "Pistte duruldu",
+    "blockingDetail": "Harekete geç veya pist dışına çık",
+    "pitsIn": "{detail} · yoksa {seconds} sn içinde pite gönderilirsin",
+    "removedIn": "{detail} · yoksa {seconds} sn içinde yarıştan çıkarılırsın",
+    "sentToPits": "Pite gönderildi",
+    "removed": "Yarıştan çıkarıldı",
+    "carRemoved": "{car} yarıştan çıkarıldı",
+    "reasonWrongWay": "Ters yönde sürüş",
+    "reasonBlocking": "Pistte fazla uzun süre durma",
+    "reasonWeaving": "Birden fazla yön değiştirme"
+  },
   "connection": {
     "raceClosed": "Bu yarış başlamak üzere. Bir sonrakine yetişebilirsin.",
     "raceFull": "Bu yarış dolu. Bir sonrakine katıl.",
@@ -804,6 +833,7 @@
     "raceTaken": "Bu yarışta zaten başka bir pencerede yer alıyorsun.",
     "raceBad": "Yarışa katılınamadı. Oyunu yenileyip tekrar dene.",
     "raceUpdate": "LibreCorsa güncellendi. Yarışa katılmak için sayfayı yenile.",
+    "raceBanned": "Çevrimiçi yarışlara katılamazsın.",
     "versionMismatch": "Bu oda LibreCorsa’nın farklı bir sürümünü çalıştırıyor. Odadaki herkesin sayfayı yenilemesi gerekiyor.",
     "roomServerUnreachable": "Oda sunucusuna ulaşılamadı. Bağlantını kontrol edip tekrar dene veya Gelişmiş altından manuel bağlantı kullan.",
     "idle": "Bir oda kurup bağlantıyı gönder ya da arkadaşının koduyla katıl.",
@@ -832,7 +862,8 @@
     "raceServerUnreachable": "Yarış sunucusuna ulaşılamadı. Bağlantını kontrol edip tekrar dene.",
     "racesOff": "Planlı yarışlar şu anda çalışmıyor.",
     "raceLost": "Yarışla bağlantı kesildi.",
-    "ready": "Hazır. Bu tarayıcıdaki sekmeler birbirini otomatik bulur; diğer cihazlar oda koduyla katılır."
+    "ready": "Hazır. Bu tarayıcıdaki sekmeler birbirini otomatik bulur; diğer cihazlar oda koduyla katılır.",
+    "kickedByHost": "Oda kurucusu seni odadan çıkardı."
   },
   "downloads": {
     "windowsZipNote": "Yazma iznin olan herhangi bir yere (Program Files olmasın) çıkar ve LibreCorsa klasöründeki LibreCorsa.exe dosyasını çalıştır. SignPath Foundation üzerinden kod imzalaması onaylanana kadar SmartScreen onu durdurabilir: Ek bilgi’ye, ardından Yine de çalıştır’a tıkla.",
@@ -1018,5 +1049,10 @@
   "pit": {
     "speeding": "Pit yolunda hız ihlali ({limit} km/h üstü)",
     "stopMissed": "{count, plural, one {Zorunlu pit stop yapılmadı} other {# zorunlu pit stop yapılmadı}}"
+  },
+  "report": {
+    "offline": "Bildirimler oyunun çevrimiçi tarafını gerektirir.",
+    "noClip": "Bildirimle gönderilecek bu yarışa ait tekrar kaydı yok.",
+    "failed": "Bildirim gönderilemedi. Birazdan tekrar dene."
   }
 }

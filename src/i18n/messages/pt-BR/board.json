@@ -172,6 +172,8 @@
     "refresh": "Atualizar",
     "report": "Denunciar volta",
     "reportLabel": "Denunciar a volta de {name} em {circuit} ({car})",
-    "colReport": "Denunciar"
+    "colReport": "Denunciar",
+    "safety": "Avaliação de segurança {grade} · {rating} de 100, em {count, plural, one {# corrida} other {# corridas}}",
+    "safetyTitle": "Sobe ao correr limpo, sobretudo perto de outros carros; cai com contatos e decisões da direção de prova"
   }
 }

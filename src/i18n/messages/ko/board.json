@@ -172,6 +172,8 @@
     "refresh": "새로고침",
     "report": "랩 신고",
     "reportLabel": "{circuit}({car})에서 {name}의 랩 신고",
-    "colReport": "신고"
+    "colReport": "신고",
+    "safety": "안전 레이팅 {grade} · 100점 중 {rating}점, {count, plural, other {#회 레이스}} 기준",
+    "safetyTitle": "특히 다른 차량과 가까이에서 깔끔하게 주행할수록 올라가며, 접촉이나 레이스 컨트롤 판정으로 내려갑니다"
   }
 }

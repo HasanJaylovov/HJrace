@@ -172,6 +172,8 @@
     "refresh": "Aktualisieren",
     "report": "Runde melden",
     "reportLabel": "Runde von {name} auf {circuit} ({car}) melden",
-    "colReport": "Melden"
+    "colReport": "Melden",
+    "safety": "Sicherheitswertung {grade} · {rating} von 100, aus {count, plural, one {# Rennen} other {# Rennen}}",
+    "safetyTitle": "Steigt durch sauberes Fahren, vor allem dicht an anderen Autos; sinkt bei Kontakt und Entscheidungen der Rennleitung"
   }
 }

@@ -188,6 +188,10 @@
       "ghostModeOff": "Tắt (có va chạm)",
       "ghostModeOnHint": "Các xe đi xuyên qua nhau",
       "ghostModeOffHint": "Va chạm đầy đủ (hóa bóng ma khi mới xuất hiện, trong làn pit, treo máy hoặc giật lag nặng)",
+      "stewards": "Ban điều hành",
+      "stewardsOn": "Bật",
+      "stewardsOff": "Tắt",
+      "stewardsHint": "Phạt hành vi gây va chạm và đâm đuôi khi phanh; cảnh cáo rồi đưa về làn pit nếu chạy ngược chiều hoặc dừng trên đường đua. Xét xử trên máy chủ phòng",
       "collisions": "Va chạm",
       "lockedQualifying": "Bị khóa trong lúc phân hạng",
       "lockedRace": "Bị khóa trong lúc đua chính"
@@ -233,7 +237,15 @@
       "confirmEndRaceButton": "Kết thúc cuộc đua",
       "keepQualifying": "Tiếp tục phân hạng",
       "keepRacing": "Tiếp tục đua",
-      "confirmBody": "Đưa tất cả tay đua trở lại sảnh chờ."
+      "confirmBody": "Đưa tất cả tay đua trở lại sảnh chờ.",
+      "safetyRating": "SR {grade}",
+      "safetyRatingTitle": "Đánh giá an toàn {rating} trên 100",
+      "kick": "Đuổi",
+      "kickTitle": "Đưa {name} ra khỏi phòng",
+      "confirmKick": "Đưa {name} ra khỏi phòng?",
+      "confirmKickBody": "Người này sẽ rời phòng ngay lập tức và không thể vào lại khi phòng vẫn đang mở.",
+      "confirmKickButton": "Đuổi",
+      "keepPlayer": "Giữ lại"
     },
     "room": {
       "connected": "{count} đã kết nối",
@@ -465,7 +477,8 @@
       "suspension": "Hỏng hệ thống treo",
       "damage": "Hư hại nghiêm trọng",
       "disconnected": "Mất kết nối",
-      "time_limit": "Hết thời gian"
+      "time_limit": "Hết thời gian",
+      "race_control": "Ban điều hành"
     },
     "ofField": "trên {count}",
     "gridUnknown": "Chưa rõ vị trí xuất phát",
@@ -482,7 +495,32 @@
       "dnf": "DNF",
       "position": "P{position}"
     },
-    "joinNext": "Tham gia cuộc đua tiếp theo <time>{countdown}</time>"
+    "joinNext": "Tham gia cuộc đua tiếp theo <time>{countdown}</time>",
+    "report": {
+      "open": "Báo cáo tay đua",
+      "title": "Báo cáo tay đua",
+      "driver": "Tay đua",
+      "what": "Chuyện gì đã xảy ra",
+      "when": "Thời điểm",
+      "contactAt": "Va chạm lúc {time}",
+      "lastMinute": "Phút cuối trong cuộc đua của tôi",
+      "details": "Chi tiết (không bắt buộc)",
+      "detailsPlaceholder": "Ở góc cua nào, họ đã làm gì",
+      "note": "Báo cáo sẽ gửi một đoạn clip dài một phút quay các xe xung quanh bạn kèm tên của bạn cho chủ trò chơi xem xét. Báo cáo được lưu trong 30 ngày.",
+      "send": "Gửi báo cáo",
+      "sending": "Đang gửi…",
+      "sent": "Đã gửi báo cáo. Cảm ơn bạn đã góp phần giữ môi trường đua sạch.",
+      "done": "Xong",
+      "cancel": "Hủy",
+      "reasons": {
+        "punt": "Đâm tôi từ phía sau",
+        "collision": "Gây va chạm",
+        "blocking": "Chặn đường hoặc lạng lách",
+        "brake_test": "Cố tình phanh gấp trước mặt tôi",
+        "wrong_way": "Chạy ngược chiều",
+        "other": "Lý do khác"
+      }
+    }
   },
   "podiumOverlay": {
     "label": "Bục vinh quang",

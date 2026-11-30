@@ -188,6 +188,10 @@
       "ghostModeOff": "متوقف (التصادمات مفعّلة)",
       "ghostModeOnHint": "تمرّ السيارات عبر بعضها",
       "ghostModeOffHint": "احتكاك كامل (شبح عند الظهور، في حارة الصيانة، عند الغياب أو التأخر الشديد)",
+      "stewards": "إدارة السباق",
+      "stewardsOn": "مفعّلة",
+      "stewardsOff": "معطّلة",
+      "stewardsHint": "عقوبات على التسبب في التصادمات والاصطدام من الخلف أثناء الكبح؛ وتحذير ثم الإعادة إلى حارة الصيانة عند السير بالاتجاه المعاكس أو التوقف على الحلبة. يُحكم فيها على جهاز المضيف",
       "collisions": "التصادمات",
       "lockedQualifying": "مقفلة أثناء التصفيات",
       "lockedRace": "مقفلة أثناء السباق"
@@ -233,7 +237,15 @@
       "confirmEndRaceButton": "إنهاء السباق",
       "keepQualifying": "متابعة التصفيات",
       "keepRacing": "متابعة السباق",
-      "confirmBody": "يعيد جميع السائقين إلى الغرفة."
+      "confirmBody": "يعيد جميع السائقين إلى الغرفة.",
+      "safetyRating": "SR {grade}",
+      "safetyRatingTitle": "تقييم السلامة {rating} من 100",
+      "kick": "طرد",
+      "kickTitle": "إزالة {name} من الغرفة",
+      "confirmKick": "إزالة {name}؟",
+      "confirmKickBody": "سيغادر الغرفة الآن ولن يتمكن من العودة ما دامت مفتوحة.",
+      "confirmKickButton": "إزالة",
+      "keepPlayer": "إبقاء"
     },
     "room": {
       "connected": "{count} متصل",
@@ -465,7 +477,8 @@
       "suspension": "عطل في التعليق",
       "damage": "ضرر نهائي",
       "disconnected": "انقطع الاتصال",
-      "time_limit": "انتهى الوقت"
+      "time_limit": "انتهى الوقت",
+      "race_control": "إدارة السباق"
     },
     "ofField": "من {count}",
     "gridUnknown": "الشبكة غير معروفة",
@@ -482,7 +495,32 @@
       "dnf": "DNF",
       "position": "P{position}"
     },
-    "joinNext": "انضم إلى السباق التالي <time>{countdown}</time>"
+    "joinNext": "انضم إلى السباق التالي <time>{countdown}</time>",
+    "report": {
+      "open": "الإبلاغ عن سائق",
+      "title": "الإبلاغ عن سائق",
+      "driver": "السائق",
+      "what": "ما الذي حدث",
+      "when": "متى",
+      "contactAt": "احتكاك عند {time}",
+      "lastMinute": "الدقيقة الأخيرة من سباقي",
+      "details": "التفاصيل (اختياري)",
+      "detailsPlaceholder": "في أي منعطف، وماذا فعل",
+      "note": "يرسل البلاغ مقطعًا مدته دقيقة للسيارات من حولك، مع اسمك، إلى مالك اللعبة لمراجعته. تُحفظ البلاغات لمدة 30 يومًا.",
+      "send": "إرسال البلاغ",
+      "sending": "جارٍ الإرسال…",
+      "sent": "تم إرسال البلاغ. شكرًا لمساهمتك في إبقاء السباقات نظيفة.",
+      "done": "تم",
+      "cancel": "إلغاء",
+      "reasons": {
+        "punt": "اصطدم بي من الخلف",
+        "collision": "تسبّب في تصادم",
+        "blocking": "إعاقة أو تعرّج متكرر",
+        "brake_test": "كبح فجأة أمامي عمدًا",
+        "wrong_way": "قاد بالاتجاه المعاكس",
+        "other": "شيء آخر"
+      }
+    }
   },
   "podiumOverlay": {
     "label": "منصة التتويج",

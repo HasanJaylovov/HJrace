@@ -188,6 +188,10 @@
       "ghostModeOff": "Mati (tabrakan aktif)",
       "ghostModeOnHint": "Mobil saling menembus tanpa kontak",
       "ghostModeOffHint": "Kontak penuh (mode ghost saat muncul, di pit lane, AFK, atau lag berat)",
+      "stewards": "Pengawas balap",
+      "stewardsOn": "Aktif",
+      "stewardsOff": "Mati",
+      "stewardsHint": "Penalti untuk penyebab tabrakan dan tabrak belakang saat pengereman; peringatan lalu masuk pit untuk melawan arah atau berhenti di trek. Dinilai di game milik host",
       "collisions": "Tabrakan",
       "lockedQualifying": "Terkunci selama kualifikasi berlangsung",
       "lockedRace": "Terkunci selama balapan berlangsung"
@@ -233,7 +237,15 @@
       "confirmEndRaceButton": "Akhiri balapan",
       "keepQualifying": "Lanjutkan kualifikasi",
       "keepRacing": "Lanjutkan balapan",
-      "confirmBody": "Mengembalikan semua pembalap ke lobi."
+      "confirmBody": "Mengembalikan semua pembalap ke lobi.",
+      "safetyRating": "SR {grade}",
+      "safetyRatingTitle": "Skor keselamatan {rating} dari 100",
+      "kick": "Keluarkan",
+      "kickTitle": "Keluarkan {name} dari ruang",
+      "confirmKick": "Keluarkan {name}?",
+      "confirmKickBody": "Ia langsung keluar dari ruang dan tidak bisa masuk lagi selama ruang masih terbuka.",
+      "confirmKickButton": "Keluarkan",
+      "keepPlayer": "Pertahankan"
     },
     "room": {
       "connected": "{count} terhubung",
@@ -465,7 +477,8 @@
       "suspension": "Kerusakan suspensi",
       "damage": "Kerusakan fatal",
       "disconnected": "Terputus",
-      "time_limit": "Waktu habis"
+      "time_limit": "Waktu habis",
+      "race_control": "Pengawas balap"
     },
     "ofField": "dari {count}",
     "gridUnknown": "Grid tidak diketahui",
@@ -482,7 +495,32 @@
       "dnf": "DNF",
       "position": "P{position}"
     },
-    "joinNext": "Gabung balapan berikutnya <time>{countdown}</time>"
+    "joinNext": "Gabung balapan berikutnya <time>{countdown}</time>",
+    "report": {
+      "open": "Laporkan pembalap",
+      "title": "Laporkan pembalap",
+      "driver": "Pembalap",
+      "what": "Apa yang terjadi",
+      "when": "Kapan",
+      "contactAt": "Kontak pada {time}",
+      "lastMinute": "Menit terakhir balapanku",
+      "details": "Detail (opsional)",
+      "detailsPlaceholder": "Tikungan mana, apa yang ia lakukan",
+      "note": "Laporan mengirim klip berdurasi satu menit dari mobil-mobil di sekitarmu, beserta namamu, ke pemilik game untuk ditinjau. Laporan disimpan selama 30 hari.",
+      "send": "Kirim laporan",
+      "sending": "Mengirim…",
+      "sent": "Laporan terkirim. Terima kasih telah membantu menjaga balapan tetap bersih.",
+      "done": "Selesai",
+      "cancel": "Batal",
+      "reasons": {
+        "punt": "Menabrakku dari belakang",
+        "collision": "Menyebabkan tabrakan",
+        "blocking": "Menghalangi atau zigzag",
+        "brake_test": "Mengerem mendadak di depanku dengan sengaja",
+        "wrong_way": "Mengemudi melawan arah",
+        "other": "Hal lain"
+      }
+    }
   },
   "podiumOverlay": {
     "label": "Podium",

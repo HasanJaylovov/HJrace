@@ -172,6 +172,8 @@
     "refresh": "Aggiorna",
     "report": "Segnala giro",
     "reportLabel": "Segnala il giro di {name} a {circuit} ({car})",
-    "colReport": "Segnala"
+    "colReport": "Segnala",
+    "safety": "Valutazione di sicurezza {grade} · {rating} su 100, da {count, plural, one {# gara} other {# gare}}",
+    "safetyTitle": "Sale con una guida pulita, soprattutto vicino ad altre auto; scende con i contatti e le decisioni della direzione gara"
   }
 }

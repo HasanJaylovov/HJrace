@@ -172,6 +172,8 @@
     "refresh": "Actualiser",
     "report": "Signaler le tour",
     "reportLabel": "Signaler le tour de {name} sur {circuit} ({car})",
-    "colReport": "Signaler"
+    "colReport": "Signaler",
+    "safety": "Note de sécurité {grade} · {rating} sur 100, sur {count, plural, one {# course} other {# courses}}",
+    "safetyTitle": "Augmente avec une conduite propre, surtout près d’autres voitures ; baisse en cas de contact ou de décision de la direction de course"
   }
 }

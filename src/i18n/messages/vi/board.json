@@ -172,6 +172,8 @@
     "refresh": "Làm mới",
     "report": "Báo cáo vòng",
     "reportLabel": "Báo cáo vòng của {name} tại {circuit} ({car})",
-    "colReport": "Báo cáo"
+    "colReport": "Báo cáo",
+    "safety": "Đánh giá an toàn {grade} · {rating} trên 100, qua {count, plural, other {# cuộc đua}}",
+    "safetyTitle": "Tăng khi lái sạch, đặc biệt lúc chạy sát các xe khác; giảm khi va chạm hoặc bị ban điều hành xử phạt"
   }
 }

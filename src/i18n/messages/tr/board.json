@@ -172,6 +172,8 @@
     "refresh": "Yenile",
     "report": "Turu bildir",
     "reportLabel": "{name} sürücüsünün {circuit} ({car}) turunu bildir",
-    "colReport": "Bildir"
+    "colReport": "Bildir",
+    "safety": "Güvenlik puanı {grade} · 100 üzerinden {rating}, {count, plural, one {# yarış} other {# yarış}}",
+    "safetyTitle": "Temiz sürüşle, özellikle diğer araçlara yakın yarışırken artar; temas ve yarış yönetimi kararlarıyla düşer"
   }
 }

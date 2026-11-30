@@ -797,6 +797,35 @@
     "carOffTrack": "Mobil keluar trek di depan",
     "incident": "Insiden di depan"
   },
+  "raceControl": {
+    "contactWith": "Kontak dengan {car}",
+    "underInvestigation": "Dalam investigasi",
+    "racingIncident": "Insiden balap",
+    "noFurtherAction": "Tidak ada tindakan lanjutan",
+    "warning": "Peringatan",
+    "yourPenalty": "Penalti waktu {seconds} dtk",
+    "carPenalty": "{car} · penalti {seconds} dtk",
+    "reasonCollision": "Menyebabkan tabrakan dengan {car}",
+    "reasonPunt": "Menabrak bagian belakang {car} saat pengereman",
+    "reasonContact": "Kontak berulang",
+    "ghosted": "Mode ghost selama {seconds} dtk",
+    "ghostedDetail": "Kamu menembus mobil lain hingga saat itu",
+    "disqualified": "Didiskualifikasi",
+    "carDisqualified": "{car} didiskualifikasi",
+    "reasonIncidentLimit": "Terlalu banyak tabrakan",
+    "wrongWay": "Melawan arah",
+    "wrongWayDetail": "Putar balik",
+    "blocking": "Berhenti di trek",
+    "blockingDetail": "Jalan terus atau menepi ke luar trek",
+    "pitsIn": "{detail} · atau kembali ke pit dalam {seconds} dtk",
+    "removedIn": "{detail} · atau dikeluarkan dari balapan dalam {seconds} dtk",
+    "sentToPits": "Dikirim ke pit",
+    "removed": "Dikeluarkan dari balapan",
+    "carRemoved": "{car} dikeluarkan dari balapan",
+    "reasonWrongWay": "Mengemudi melawan arah",
+    "reasonBlocking": "Berhenti terlalu lama di trek",
+    "reasonWeaving": "Lebih dari satu kali berpindah arah"
+  },
   "connection": {
     "raceClosed": "Balapan itu segera dimulai. Kamu tepat waktu untuk balapan berikutnya.",
     "raceFull": "Balapan itu sudah penuh. Gabung ke balapan berikutnya.",
@@ -804,6 +833,7 @@
     "raceTaken": "Kamu sudah berada di balapan ini pada jendela lain.",
     "raceBad": "Gagal bergabung ke balapan. Muat ulang game dan coba lagi.",
     "raceUpdate": "LibreCorsa telah diperbarui. Muat ulang halaman untuk bergabung ke balapan.",
+    "raceBanned": "Kamu tidak bisa bergabung ke balapan daring.",
     "versionMismatch": "Ruang ini menjalankan versi LibreCorsa yang berbeda. Semua pemain di dalamnya perlu memuat ulang halaman.",
     "roomServerUnreachable": "Tidak dapat menghubungi server ruang. Periksa koneksimu dan coba lagi, atau gunakan koneksi manual di bawah Lanjutan.",
     "idle": "Buat ruang dan kirim tautannya, atau gabung dengan kode temanmu.",
@@ -832,7 +862,8 @@
     "raceServerUnreachable": "Tidak dapat menghubungi server balapan. Periksa koneksimu dan coba lagi.",
     "racesOff": "Balapan terjadwal sedang tidak berlangsung saat ini.",
     "raceLost": "Koneksi ke balapan terputus.",
-    "ready": "Siap. Tab di browser ini saling menemukan otomatis; perangkat lain bergabung dengan kode ruang."
+    "ready": "Siap. Tab di browser ini saling menemukan otomatis; perangkat lain bergabung dengan kode ruang.",
+    "kickedByHost": "Host mengeluarkanmu dari ruang."
   },
   "downloads": {
     "windowsZipNote": "Ekstrak di mana saja yang bisa ditulis (bukan Program Files), lalu jalankan LibreCorsa.exe di dalam folder LibreCorsa. Sebelum penandatanganan kode lewat SignPath Foundation disetujui, SmartScreen mungkin menghentikannya: klik Info selengkapnya, lalu Tetap jalankan.",
@@ -1018,5 +1049,10 @@
   "pit": {
     "speeding": "Melebihi batas kecepatan pit lane (di atas {limit} km/h)",
     "stopMissed": "{count, plural, other {# pit stop wajib tidak dilakukan}}"
+  },
+  "report": {
+    "offline": "Laporan memerlukan bagian daring dari game.",
+    "noClip": "Tidak ada tayangan ulang balapan ini untuk dikirim bersama laporan.",
+    "failed": "Laporan tidak dapat dikirim. Coba lagi sebentar lagi."
   }
 }

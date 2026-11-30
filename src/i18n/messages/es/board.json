@@ -172,6 +172,8 @@
     "refresh": "Actualizar",
     "report": "Reportar vuelta",
     "reportLabel": "Reportar la vuelta de {name} en {circuit} ({car})",
-    "colReport": "Reportar"
+    "colReport": "Reportar",
+    "safety": "Valoración de seguridad {grade} · {rating} de 100, en {count, plural, one {# carrera} other {# carreras}}",
+    "safetyTitle": "Sube al correr limpio, sobre todo cerca de otros autos; baja con contactos y decisiones de dirección de carrera"
   }
 }

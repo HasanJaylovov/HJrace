@@ -188,6 +188,10 @@
       "ghostModeOff": "Désactivé (collisions actives)",
       "ghostModeOnHint": "Les voitures se traversent",
       "ghostModeOffHint": "Contact intégral (fantôme au départ, dans les stands, si inactif ou fort lag)",
+      "stewards": "Direction de course",
+      "stewardsOn": "Activée",
+      "stewardsOff": "Désactivée",
+      "stewardsHint": "Pénalités pour collisions provoquées et chocs par l’arrière au freinage ; un avertissement, puis retour aux stands, pour conduite à contresens ou arrêt sur la piste. Jugé sur le jeu de l’hôte",
       "collisions": "Collisions",
       "lockedQualifying": "Verrouillé pendant les qualifications",
       "lockedRace": "Verrouillé pendant la course"
@@ -233,7 +237,15 @@
       "confirmEndRaceButton": "Terminer la course",
       "keepQualifying": "Continuer les qualifications",
       "keepRacing": "Continuer la course",
-      "confirmBody": "Renvoie tous les pilotes au salon."
+      "confirmBody": "Renvoie tous les pilotes au salon.",
+      "safetyRating": "SR {grade}",
+      "safetyRatingTitle": "Note de sécurité {rating} sur 100",
+      "kick": "Exclure",
+      "kickTitle": "Retirer {name} du salon",
+      "confirmKick": "Retirer {name} ?",
+      "confirmKickBody": "Ce joueur quitte le salon immédiatement et ne peut pas revenir tant qu’il reste ouvert.",
+      "confirmKickButton": "Retirer",
+      "keepPlayer": "Garder"
     },
     "room": {
       "connected": "{count} connecté(s)",
@@ -465,7 +477,8 @@
       "suspension": "Rupture de suspension",
       "damage": "Dégâts irréparables",
       "disconnected": "Déconnecté",
-      "time_limit": "Temps écoulé"
+      "time_limit": "Temps écoulé",
+      "race_control": "Direction de course"
     },
     "ofField": "sur {count}",
     "gridUnknown": "Grille inconnue",
@@ -482,7 +495,32 @@
       "dnf": "DNF",
       "position": "P{position}"
     },
-    "joinNext": "Rejoindre la prochaine course <time>{countdown}</time>"
+    "joinNext": "Rejoindre la prochaine course <time>{countdown}</time>",
+    "report": {
+      "open": "Signaler un pilote",
+      "title": "Signaler un pilote",
+      "driver": "Pilote",
+      "what": "Ce qui s’est passé",
+      "when": "Quand",
+      "contactAt": "Contact à {time}",
+      "lastMinute": "La dernière minute de ma course",
+      "details": "Détails (facultatif)",
+      "detailsPlaceholder": "Quel virage, ce qu’il a fait",
+      "note": "Le signalement envoie un extrait d’une minute des voitures autour de vous, avec votre nom, au responsable du jeu qui l’examine. Les signalements sont conservés 30 jours.",
+      "send": "Envoyer le signalement",
+      "sending": "Envoi…",
+      "sent": "Signalement envoyé. Merci d’aider à garder des courses propres.",
+      "done": "Terminé",
+      "cancel": "Annuler",
+      "reasons": {
+        "punt": "M’a percuté par l’arrière",
+        "collision": "A provoqué une collision",
+        "blocking": "Blocage ou zigzags",
+        "brake_test": "A freiné volontairement devant moi",
+        "wrong_way": "A roulé à contresens",
+        "other": "Autre chose"
+      }
+    }
   },
   "podiumOverlay": {
     "label": "Podium",

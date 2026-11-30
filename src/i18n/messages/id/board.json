@@ -172,6 +172,8 @@
     "refresh": "Muat ulang",
     "report": "Laporkan lap",
     "reportLabel": "Laporkan lap {name} di {circuit} ({car})",
-    "colReport": "Laporkan"
+    "colReport": "Laporkan",
+    "safety": "Skor keselamatan {grade} · {rating} dari 100, dari {count, plural, other {# balapan}}",
+    "safetyTitle": "Naik dengan balapan yang bersih, terutama saat berdekatan dengan mobil lain; turun karena kontak dan keputusan pengawas balap"
   }
 }

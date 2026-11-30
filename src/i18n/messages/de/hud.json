@@ -188,6 +188,10 @@
       "ghostModeOff": "Aus (Kollisionen an)",
       "ghostModeOnHint": "Autos fahren durcheinander hindurch",
       "ghostModeOffHint": "Voller Kontakt (Ghost beim Spawn, in der Boxengasse, bei AFK oder starkem Lag)",
+      "stewards": "Rennleitung",
+      "stewardsOn": "An",
+      "stewardsOff": "Aus",
+      "stewardsHint": "Strafen für verursachte Kollisionen und Auffahrunfälle beim Bremsen; erst Verwarnung, dann zurück in die Box bei Geisterfahrt oder Stehenbleiben auf der Strecke. Vom Spiel des Hosts beurteilt",
       "collisions": "Kollisionen",
       "lockedQualifying": "Gesperrt, solange das Qualifying läuft",
       "lockedRace": "Gesperrt, solange das Rennen läuft"
@@ -233,7 +237,15 @@
       "confirmEndRaceButton": "Rennen beenden",
       "keepQualifying": "Qualifying fortsetzen",
       "keepRacing": "Weiterfahren",
-      "confirmBody": "Bringt alle Fahrer zurück in die Lobby."
+      "confirmBody": "Bringt alle Fahrer zurück in die Lobby.",
+      "safetyRating": "SR {grade}",
+      "safetyRatingTitle": "Sicherheitswertung {rating} von 100",
+      "kick": "Kicken",
+      "kickTitle": "{name} aus dem Raum entfernen",
+      "confirmKick": "{name} entfernen?",
+      "confirmKickBody": "Die Person verlässt den Raum sofort und kann nicht zurückkehren, solange er offen ist.",
+      "confirmKickButton": "Entfernen",
+      "keepPlayer": "Behalten"
     },
     "room": {
       "connected": "{count} verbunden",
@@ -465,7 +477,8 @@
       "suspension": "Fahrwerksschaden",
       "damage": "Totalschaden",
       "disconnected": "Verbindung getrennt",
-      "time_limit": "Zeit abgelaufen"
+      "time_limit": "Zeit abgelaufen",
+      "race_control": "Rennleitung"
     },
     "ofField": "von {count}",
     "gridUnknown": "Start unbekannt",
@@ -482,7 +495,32 @@
       "dnf": "DNF",
       "position": "P{position}"
     },
-    "joinNext": "Nächstem Rennen beitreten <time>{countdown}</time>"
+    "joinNext": "Nächstem Rennen beitreten <time>{countdown}</time>",
+    "report": {
+      "open": "Fahrer melden",
+      "title": "Fahrer melden",
+      "driver": "Fahrer",
+      "what": "Was passiert ist",
+      "when": "Wann",
+      "contactAt": "Kontakt bei {time}",
+      "lastMinute": "Die letzte Minute meines Rennens",
+      "details": "Details (optional)",
+      "detailsPlaceholder": "Welche Kurve, was passiert ist",
+      "note": "Die Meldung sendet einen einminütigen Clip der Autos um dich herum zusammen mit deinem Namen an den Betreiber des Spiels, der ihn prüft. Meldungen werden 30 Tage lang aufbewahrt.",
+      "send": "Meldung senden",
+      "sending": "Wird gesendet…",
+      "sent": "Meldung gesendet. Danke, dass du für faires Racing sorgst.",
+      "done": "Fertig",
+      "cancel": "Abbrechen",
+      "reasons": {
+        "punt": "Ist mir hinten draufgefahren",
+        "collision": "Hat eine Kollision verursacht",
+        "blocking": "Blockieren oder mehrfacher Spurwechsel",
+        "brake_test": "Hat mich absichtlich ausgebremst",
+        "wrong_way": "Ist in falscher Richtung gefahren",
+        "other": "Etwas anderes"
+      }
+    }
   },
   "podiumOverlay": {
     "label": "Podium",

@@ -797,6 +797,35 @@
     "carOffTrack": "Carro fora da pista à frente",
     "incident": "Incidente à frente"
   },
+  "raceControl": {
+    "contactWith": "Contato com {car}",
+    "underInvestigation": "Sob investigação",
+    "racingIncident": "Incidente de corrida",
+    "noFurtherAction": "Nenhuma ação adicional",
+    "warning": "Aviso",
+    "yourPenalty": "Punição de {seconds} s",
+    "carPenalty": "{car} · punição de {seconds} s",
+    "reasonCollision": "Causar uma colisão com {car}",
+    "reasonPunt": "Bater na traseira de {car} na freada",
+    "reasonContact": "Contatos repetidos",
+    "ghosted": "Modo ghost por {seconds} s",
+    "ghostedDetail": "Até lá você atravessa os outros carros",
+    "disqualified": "Desqualificado",
+    "carDisqualified": "{car} desqualificado",
+    "reasonIncidentLimit": "Colisões demais",
+    "wrongWay": "Contramão",
+    "wrongWayDetail": "Faça a volta",
+    "blocking": "Parado na pista",
+    "blockingDetail": "Volte a acelerar ou saia da pista",
+    "pitsIn": "{detail} · ou volta aos boxes em {seconds} s",
+    "removedIn": "{detail} · ou fora da corrida em {seconds} s",
+    "sentToPits": "Enviado aos boxes",
+    "removed": "Removido da corrida",
+    "carRemoved": "{car} removido da corrida",
+    "reasonWrongWay": "Dirigir na contramão",
+    "reasonBlocking": "Parado na pista tempo demais",
+    "reasonWeaving": "Mais de uma mudança de direção"
+  },
   "connection": {
     "raceClosed": "Essa corrida está prestes a começar. Dá tempo de entrar na próxima.",
     "raceFull": "Essa corrida está lotada. Entre na próxima.",
@@ -804,6 +833,7 @@
     "raceTaken": "Você já está nesta corrida em outra janela.",
     "raceBad": "Não foi possível entrar na corrida. Recarregue o jogo e tente de novo.",
     "raceUpdate": "O LibreCorsa foi atualizado. Recarregue a página para entrar na corrida.",
+    "raceBanned": "Você não pode entrar nas corridas online.",
     "versionMismatch": "Esta sala usa outra versão do LibreCorsa. Todos nela precisam recarregar a página.",
     "roomServerUnreachable": "Não foi possível acessar o servidor de salas. Verifique sua conexão e tente de novo, ou use uma conexão manual em Avançado.",
     "idle": "Crie uma sala e envie o link, ou entre com o código de um amigo.",
@@ -832,7 +862,8 @@
     "raceServerUnreachable": "Não foi possível acessar o servidor de corridas. Verifique sua conexão e tente de novo.",
     "racesOff": "As corridas agendadas não estão acontecendo agora.",
     "raceLost": "A conexão com a corrida foi perdida.",
-    "ready": "Pronto. As abas deste navegador se encontram sozinhas; outros dispositivos entram com um código de sala."
+    "ready": "Pronto. As abas deste navegador se encontram sozinhas; outros dispositivos entram com um código de sala.",
+    "kickedByHost": "O anfitrião removeu você da sala."
   },
   "downloads": {
     "windowsZipNote": "Descompacte em qualquer pasta em que você possa gravar (não em Program Files) e execute LibreCorsa.exe na pasta LibreCorsa. Até a assinatura de código pela SignPath Foundation ser aprovada, o SmartScreen pode bloqueá-lo: clique em Mais informações e depois em Executar assim mesmo.",
@@ -1018,5 +1049,10 @@
   "pit": {
     "speeding": "Excesso de velocidade no pit lane (acima de {limit} km/h)",
     "stopMissed": "{count, plural, one {Pit stop obrigatório não realizado} other {# pit stops obrigatórios não realizados}}"
+  },
+  "report": {
+    "offline": "Denúncias precisam do modo online do jogo.",
+    "noClip": "Não há replay desta corrida para enviar com a denúncia.",
+    "failed": "Não foi possível enviar a denúncia. Tente novamente em instantes."
   }
 }

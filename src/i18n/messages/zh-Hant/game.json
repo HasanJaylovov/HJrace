@@ -797,6 +797,35 @@
     "carOffTrack": "前方有車輛衝出賽道",
     "incident": "前方發生事故"
   },
+  "raceControl": {
+    "contactWith": "與 {car} 發生碰撞",
+    "underInvestigation": "調查中",
+    "racingIncident": "比賽事故",
+    "noFurtherAction": "不予處分",
+    "warning": "警告",
+    "yourPenalty": "加時處罰 {seconds} 秒",
+    "carPenalty": "{car} · 加時 {seconds} 秒",
+    "reasonCollision": "與 {car} 造成碰撞",
+    "reasonPunt": "在煞車區追撞 {car}",
+    "reasonContact": "屢次發生碰撞",
+    "ghosted": "進入幽靈模式 {seconds} 秒",
+    "ghostedDetail": "在此期間你會穿透其他車輛",
+    "disqualified": "已取消資格",
+    "carDisqualified": "{car} 已取消資格",
+    "reasonIncidentLimit": "碰撞次數過多",
+    "wrongWay": "逆向行駛",
+    "wrongWayDetail": "請迴轉",
+    "blocking": "停在賽道上",
+    "blockingDetail": "請繼續行駛或駛離賽道",
+    "pitsIn": "{detail} · 否則 {seconds} 秒後將送回維修區",
+    "removedIn": "{detail} · 否則 {seconds} 秒後將移出賽事",
+    "sentToPits": "已送回維修區",
+    "removed": "已移出賽事",
+    "carRemoved": "{car} 已移出賽事",
+    "reasonWrongWay": "逆向行駛",
+    "reasonBlocking": "在賽道上停留過久",
+    "reasonWeaving": "變換路線超過一次"
+  },
   "connection": {
     "raceClosed": "該場賽事即將開始，你可以參加下一場。",
     "raceFull": "該場賽事已滿員，請加入下一場。",
@@ -804,6 +833,7 @@
     "raceTaken": "你已在另一個視窗中參與這場賽事。",
     "raceBad": "無法加入賽事，請重新載入遊戲後再試。",
     "raceUpdate": "LibreCorsa 已更新，請重新整理頁面以加入賽事。",
+    "raceBanned": "你無法加入線上賽事。",
     "versionMismatch": "此房間執行不同版本的 LibreCorsa，房內所有人都需要重新整理頁面。",
     "roomServerUnreachable": "無法連線至房間伺服器。請檢查網路連線後重試，或改用「進階」中的手動連線。",
     "idle": "建立房間並分享連結，或輸入好友代碼加入。",
@@ -832,7 +862,8 @@
     "raceServerUnreachable": "無法連線至賽事伺服器，請檢查網路連線後再試。",
     "racesOff": "排程賽事目前暫停舉辦。",
     "raceLost": "與賽事的連線已中斷。",
-    "ready": "已就緒。此瀏覽器中的其他分頁會自動配對；其他裝置請以房間代碼加入。"
+    "ready": "已就緒。此瀏覽器中的其他分頁會自動配對；其他裝置請以房間代碼加入。",
+    "kickedByHost": "房主已將你移出房間。"
   },
   "downloads": {
     "windowsZipNote": "解壓縮至任何可寫入的位置（請勿放在 Program Files），並執行 LibreCorsa 資料夾內的 LibreCorsa.exe。在透過 SignPath Foundation 申請的程式碼簽章核准前，SmartScreen 可能會跳出警告：請點選「其他資訊」，再按「仍要執行」。",
@@ -1018,5 +1049,10 @@
   "pit": {
     "speeding": "維修區超速（超過 {limit} km/h）",
     "stopMissed": "{count, plural, other {未完成 # 次強制進站}}"
+  },
+  "report": {
+    "offline": "檢舉功能需要連線至遊戲的線上服務。",
+    "noClip": "這場賽事沒有可隨檢舉附上的重播。",
+    "failed": "無法送出檢舉，請稍後再試。"
   }
 }

@@ -188,6 +188,10 @@
       "ghostModeOff": "Desativado (com colisões)",
       "ghostModeOnHint": "Os carros atravessam uns aos outros",
       "ghostModeOffHint": "Contato total (ghost ao entrar na pista, no pit lane, AFK ou com muito lag)",
+      "stewards": "Direção de prova",
+      "stewardsOn": "Ligada",
+      "stewardsOff": "Desligada",
+      "stewardsHint": "Punições por causar colisões e batidas traseiras na freada; um aviso e depois boxes por andar na contramão ou ficar parado na pista. Julgado no jogo do anfitrião",
       "collisions": "Colisões",
       "lockedQualifying": "Bloqueado durante a classificação",
       "lockedRace": "Bloqueado durante a corrida"
@@ -233,7 +237,15 @@
       "confirmEndRaceButton": "Encerrar corrida",
       "keepQualifying": "Continuar classificação",
       "keepRacing": "Continuar correndo",
-      "confirmBody": "Leva todos os pilotos de volta ao lobby."
+      "confirmBody": "Leva todos os pilotos de volta ao lobby.",
+      "safetyRating": "SR {grade}",
+      "safetyRatingTitle": "Avaliação de segurança {rating} de 100",
+      "kick": "Expulsar",
+      "kickTitle": "Remover {name} da sala",
+      "confirmKick": "Remover {name}?",
+      "confirmKickBody": "Sai da sala agora e não pode voltar enquanto ela estiver aberta.",
+      "confirmKickButton": "Remover",
+      "keepPlayer": "Manter"
     },
     "room": {
       "connected": "Conectados: {count}",
@@ -465,7 +477,8 @@
       "suspension": "Quebra de suspensão",
       "damage": "Danos terminais",
       "disconnected": "Desconectado",
-      "time_limit": "Tempo esgotado"
+      "time_limit": "Tempo esgotado",
+      "race_control": "Direção de prova"
     },
     "ofField": "de {count}",
     "gridUnknown": "Grid desconhecido",
@@ -482,7 +495,32 @@
       "dnf": "DNF",
       "position": "P{position}"
     },
-    "joinNext": "Entrar na próxima corrida <time>{countdown}</time>"
+    "joinNext": "Entrar na próxima corrida <time>{countdown}</time>",
+    "report": {
+      "open": "Denunciar um piloto",
+      "title": "Denunciar um piloto",
+      "driver": "Piloto",
+      "what": "O que aconteceu",
+      "when": "Quando",
+      "contactAt": "Contato em {time}",
+      "lastMinute": "O último minuto da minha corrida",
+      "details": "Detalhes (opcional)",
+      "detailsPlaceholder": "Qual curva, o que ele fez",
+      "note": "A denúncia envia um clipe de um minuto dos carros ao seu redor, com o seu nome, ao responsável pelo jogo para análise. As denúncias ficam guardadas por 30 dias.",
+      "send": "Enviar denúncia",
+      "sending": "Enviando…",
+      "sent": "Denúncia enviada. Obrigado por ajudar a manter as corridas limpas.",
+      "done": "Concluído",
+      "cancel": "Cancelar",
+      "reasons": {
+        "punt": "Bateu na minha traseira",
+        "collision": "Causou uma colisão",
+        "blocking": "Bloqueio ou zigue-zague",
+        "brake_test": "Freou de propósito na minha frente",
+        "wrong_way": "Andou na contramão",
+        "other": "Outra coisa"
+      }
+    }
   },
   "podiumOverlay": {
     "label": "Pódio",

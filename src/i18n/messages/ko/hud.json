@@ -188,6 +188,10 @@
       "ghostModeOff": "꺼짐 (충돌 적용)",
       "ghostModeOnHint": "차량끼리 통과합니다",
       "ghostModeOffHint": "완전 접촉 (스폰, 피트 레인, 자리 비움 또는 심한 지연 시 고스트 처리)",
+      "stewards": "레이스 컨트롤",
+      "stewardsOn": "켜짐",
+      "stewardsOff": "꺼짐",
+      "stewardsHint": "충돌 유발 및 제동 중 후면 추돌에 페널티를 부여하며, 역주행이나 트랙 정차 시 경고 후 피트로 보냅니다. 호스트 게임에서 판정합니다",
       "collisions": "충돌",
       "lockedQualifying": "예선 진행 중에는 잠겨 있습니다",
       "lockedRace": "레이스 진행 중에는 잠겨 있습니다"
@@ -233,7 +237,15 @@
       "confirmEndRaceButton": "레이스 종료",
       "keepQualifying": "예선 계속",
       "keepRacing": "레이스 계속",
-      "confirmBody": "모든 드라이버가 로비로 돌아갑니다."
+      "confirmBody": "모든 드라이버가 로비로 돌아갑니다.",
+      "safetyRating": "SR {grade}",
+      "safetyRatingTitle": "안전 레이팅 100점 중 {rating}점",
+      "kick": "강퇴",
+      "kickTitle": "{name}을(를) 방에서 내보내기",
+      "confirmKick": "{name}을(를) 내보내시겠습니까?",
+      "confirmKickBody": "즉시 방에서 나가게 되며, 방이 열려 있는 동안 다시 들어올 수 없습니다.",
+      "confirmKickButton": "내보내기",
+      "keepPlayer": "유지"
     },
     "room": {
       "connected": "{count}명 연결됨",
@@ -465,7 +477,8 @@
       "suspension": "서스펜션 파손",
       "damage": "치명적 손상",
       "disconnected": "연결 끊김",
-      "time_limit": "시간 초과"
+      "time_limit": "시간 초과",
+      "race_control": "레이스 컨트롤"
     },
     "ofField": "/ {count}",
     "gridUnknown": "그리드 정보 없음",
@@ -482,7 +495,32 @@
       "dnf": "DNF",
       "position": "P{position}"
     },
-    "joinNext": "다음 레이스 참가 <time>{countdown}</time>"
+    "joinNext": "다음 레이스 참가 <time>{countdown}</time>",
+    "report": {
+      "open": "드라이버 신고",
+      "title": "드라이버 신고",
+      "driver": "드라이버",
+      "what": "발생 내용",
+      "when": "발생 시점",
+      "contactAt": "{time} 시점 접촉",
+      "lastMinute": "내 레이스의 마지막 1분",
+      "details": "상세 내용 (선택)",
+      "detailsPlaceholder": "어느 코너에서 어떤 행동을 했는지 입력",
+      "note": "신고 시 주변 차량의 1분 분량 클립과 본인 이름이 게임 운영자에게 전송되어 검토됩니다. 신고 내역은 30일간 보관됩니다.",
+      "send": "신고 보내기",
+      "sending": "보내는 중…",
+      "sent": "신고가 전송되었습니다. 깨끗한 레이싱 문화를 지키는 데 협조해 주셔서 감사합니다.",
+      "done": "완료",
+      "cancel": "취소",
+      "reasons": {
+        "punt": "뒤에서 추돌함",
+        "collision": "충돌을 유발함",
+        "blocking": "진로 방해 또는 위빙",
+        "brake_test": "앞에서 고의로 급제동함",
+        "wrong_way": "역주행함",
+        "other": "기타"
+      }
+    }
   },
   "podiumOverlay": {
     "label": "포디움",

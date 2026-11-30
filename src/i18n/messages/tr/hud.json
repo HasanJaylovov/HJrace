@@ -188,6 +188,10 @@
       "ghostModeOff": "Kapalı (çarpışma açık)",
       "ghostModeOnHint": "Araçlar birbirinin içinden geçer",
       "ghostModeOffHint": "Tam temas (doğuşta, pit yolunda, AFK’da veya ağır gecikmede hayalet)",
+      "stewards": "Yarış yönetimi",
+      "stewardsOn": "Açık",
+      "stewardsOff": "Kapalı",
+      "stewardsHint": "Çarpışmaya sebep olma ve frenajda arkadan çarpma için cezalar; ters yön veya pistte durma için önce uyarı, sonra pit. Oda kurucusunun oyununda değerlendirilir",
       "collisions": "Çarpışmalar",
       "lockedQualifying": "Sıralama turları sürerken kilitli",
       "lockedRace": "Yarış sürerken kilitli"
@@ -233,7 +237,15 @@
       "confirmEndRaceButton": "Yarışı bitir",
       "keepQualifying": "Sıralamaya devam et",
       "keepRacing": "Yarışa devam et",
-      "confirmBody": "Tüm pilotları lobiye döndürür."
+      "confirmBody": "Tüm pilotları lobiye döndürür.",
+      "safetyRating": "SR {grade}",
+      "safetyRatingTitle": "Güvenlik puanı 100 üzerinden {rating}",
+      "kick": "At",
+      "kickTitle": "{name} adlı pilotu odadan çıkar",
+      "confirmKick": "{name} çıkarılsın mı?",
+      "confirmKickBody": "Odadan hemen ayrılır ve oda açık olduğu sürece geri dönemez.",
+      "confirmKickButton": "Çıkar",
+      "keepPlayer": "Kalsın"
     },
     "room": {
       "connected": "{count} bağlı",
@@ -465,7 +477,8 @@
       "suspension": "Süspansiyon arızası",
       "damage": "Ağır hasar",
       "disconnected": "Bağlantı koptu",
-      "time_limit": "Süre doldu"
+      "time_limit": "Süre doldu",
+      "race_control": "Yarış yönetimi"
     },
     "ofField": "/ {count}",
     "gridUnknown": "Grid bilinmiyor",
@@ -482,7 +495,32 @@
       "dnf": "DNF",
       "position": "P{position}"
     },
-    "joinNext": "Sonraki yarışa katıl <time>{countdown}</time>"
+    "joinNext": "Sonraki yarışa katıl <time>{countdown}</time>",
+    "report": {
+      "open": "Pilot bildir",
+      "title": "Pilot bildir",
+      "driver": "Pilot",
+      "what": "Ne oldu",
+      "when": "Ne zaman",
+      "contactAt": "{time} anında temas",
+      "lastMinute": "Yarışımın son dakikası",
+      "details": "Ayrıntılar (isteğe bağlı)",
+      "detailsPlaceholder": "Hangi virajda, ne yaptı",
+      "note": "Bildirim, etrafındaki araçların bir dakikalık klibini adınla birlikte incelemesi için oyunun sahibine gönderir. Bildirimler 30 gün saklanır.",
+      "send": "Bildirimi gönder",
+      "sending": "Gönderiliyor…",
+      "sent": "Bildirim gönderildi. Yarışları temiz tutmaya yardım ettiğin için teşekkürler.",
+      "done": "Tamam",
+      "cancel": "İptal",
+      "reasons": {
+        "punt": "Arkadan bana çarptı",
+        "collision": "Çarpışmaya sebep oldu",
+        "blocking": "Engelleme veya şerit gezme",
+        "brake_test": "Önümde bilerek fren yaptı",
+        "wrong_way": "Ters yönde sürdü",
+        "other": "Başka bir şey"
+      }
+    }
   },
   "podiumOverlay": {
     "label": "Podyum",
