@@ -447,6 +447,11 @@ const HDR = { knee: 1, full: 8, gain: 1.5 } as const;
  * change) built every material of the scene again on the draw path
  */
 const sceneMrts = new Map<string, ReturnType<typeof mrt>>();
+/**
+ * The OIT pass's own MRT outputs (accumulation and revealage), one node for the page for the same reason: three's
+ * OITPassNode makes one per pass, so each chain build re-keyed the see-through surfaces (22 node builds on a swap)
+ */
+let oitMrt: unknown = null;
 let wetZero: THREE.Node | null = null;
 function sceneMrt(useTraa: boolean, useSsr: boolean, useGi: boolean): ReturnType<typeof mrt> {
   const key = `${useTraa ? 1 : 0}${useSsr ? 1 : 0}${useGi ? 1 : 0}`;
@@ -1181,6 +1186,11 @@ export function createWebGPUPostFx(
     const scenePass = (useOit ? oitPass : pass)(scene, chain.camera, { samples: useTraa ? 0 : quality.samples }) as THREE.PassNode;
     pinSize(scenePass, chain);
     if (useOit) {
+      const oitOwn = scenePass as unknown as { _oitMRTNode: unknown; _getMRTNode(): unknown; weightNode: unknown };
+      if (oitOwn.weightNode === null) {
+        if (oitMrt) oitOwn._oitMRTNode = oitMrt;
+        else oitMrt = oitOwn._getMRTNode();
+      }
       // The see-through render draws from the opaque render's list of the scene (drawing-pipeline.ts)
       const oitFn = (scenePass as unknown as { _oitRenderObjectFunction?: object })._oitRenderObjectFunction;
       const drawing = (renderer as unknown as { drawingPipeline?: unknown }).drawingPipeline;
