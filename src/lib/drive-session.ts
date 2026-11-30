@@ -189,6 +189,8 @@ import {
 import type { CameraRigHelmetCam } from "@/lib/render/camera-rig";
 import { isMfdDialAction, MfdRepeatController } from "@/lib/input/mfd-input";
 import { AERIAL_IDLE_MS } from "@/lib/render/menu-aerial";
+import { ShowroomDirector, type ShowroomState } from "@/lib/render/showroom-camera";
+import { ShowroomGarage } from "@/lib/render/showroom-garage";
 import { webHidFfb, wheelFfb } from "@/lib/input/wheel-ffb";
 import { simMode } from "@/lib/sim/runtime/sim-mode";
 import { createSimHost } from "@/lib/sim/runtime/sim-host";
@@ -399,6 +401,13 @@ export interface DriveSnapshot {
   weather: WeatherHudState | null;
   /** Track, car and shaders are loaded (or given up on): the loading screen offers to continue */
   assetsReady: boolean;
+  /**
+   * The car is in and its garage compiled: the menus may show (in the garage) while the circuit still loads. Driving
+   * waits for `assetsReady`, whose circuit warm-up runs only behind the loading screen
+   */
+  menuReady: boolean;
+  /** The circuit's shader warm-up is under way behind the loading screen, which must stay up until it is done */
+  circuitWarming: boolean;
   p2pStatus: P2PConnectionStatus;
   /** The headset session; the render loop itself follows renderer.xr.isPresenting, which this tracks */
   vr: VrState;
@@ -463,6 +472,8 @@ export function idleDriveSnapshot(track: BuiltTrackData): DriveSnapshot {
     virtualMirror: false,
     weather: null,
     assetsReady: false,
+    menuReady: false,
+    circuitWarming: false,
     p2pStatus: {
       mode: "local",
       roomCode: "",
@@ -663,6 +674,10 @@ export class DriveSession {
   readonly setPhase: (phase: AppPhase) => void;
   /** The setup screen's step (the car-select step orbits closer) */
   readonly setWizardStep: (step: string) => void;
+  /** The showroom's camera on the title screen (null: the menus' orbit) */
+  readonly setShowroom: (state: ShowroomState | null) => void;
+  /** The player turned (rad), tilted (rad) or zoomed (log scale) the showroom's camera */
+  readonly nudgeShowroom: (yaw: number, pitch: number, zoom: number) => void;
   /** Pad rumble on or off */
   readonly setRumble: (on: boolean) => void;
   /** Stops the pad rumble and the wheel's force at once (the pause menu, the menus) */
@@ -807,6 +822,10 @@ export class DriveSession {
     const setVirtualMirrorOn = (virtualMirror: boolean) => this.publish({ virtualMirror });
     const setWeatherHud = (weather: WeatherHudState) => this.publish({ weather });
     const setAssetsReady = (assetsReady: boolean) => this.publish({ assetsReady });
+    const setMenuReady = (menuReady: boolean) => this.publish({ menuReady });
+    const setCircuitWarming = (circuitWarming: boolean) => this.publish({ circuitWarming });
+    /** Looks at the assets again (set once the loading code below exists): the circuit's warm-up waits for the loading screen */
+    let recheckAssets = () => {};
     const setP2pStatus = (p2pStatus: P2PConnectionStatus) => this.publish({ p2pStatus });
     const setVrState = (vr: VrState) => this.publish({ vr });
     const setPauseNotice = (pauseNotice: string) => this.publish({ pauseNotice });
@@ -816,10 +835,16 @@ export class DriveSession {
     let rumbleEnabled = false;
     this.setPhase = (phase) => {
       appPhaseNow = phase;
+      // Back behind the loading screen (a drive asked for before the circuit was ready): its warm-up may run now
+      if (phase === "loading") recheckAssets();
     };
     this.setWizardStep = (step) => {
       wizardStep = step;
     };
+    // The showroom films the car on the title screen while it is open (showroom-camera.ts)
+    const showroom = new ShowroomDirector();
+    this.setShowroom = (state) => showroom.setState(state);
+    this.nudgeShowroom = (yaw, pitch, zoom) => showroom.nudge(yaw, pitch, zoom);
     this.setRumble = (on) => {
       rumbleEnabled = on;
     };
@@ -1376,6 +1401,8 @@ export class DriveSession {
       virtualMirror: false,
       weather: null,
       assetsReady: false,
+      menuReady: false,
+      circuitWarming: false,
       p2pStatus: getMultiplayerManager().status,
       vr: "off",
       muted: false,
@@ -1762,6 +1789,8 @@ export class DriveSession {
 
     const builtCircuit = buildCircuitScene(track);
     scene.add(builtCircuit.sceneGroup);
+    // The showroom's garage, built the first time it is shown; the circuit is hidden for each draw while it is up
+    const showroomGarage = new ShowroomGarage(scene, renderer);
     /**
      * The racing line is a driving aid: never drawn behind the title menu, the setup screens or Settings over them
      * (paused and in a replay the car is still being driven). Behind the opaque loading screen nothing is drawn, and it
@@ -3408,6 +3437,8 @@ export class DriveSession {
     const settleWarmup = () => {
       if (warmupSettled || disposed) return;
       warmupSettled = true;
+      setMenuReady(true);
+      setCircuitWarming(false);
       setAssetsReady(true);
       // The loading's GPU work is done: the physical sky may start its precompute (Medium and High)
       if (!gpuLost) {
@@ -3416,14 +3447,46 @@ export class DriveSession {
       }
     };
     let loggedFirstFrame = false;
+    /**
+     * The menus' own warm-up: once the car has settled, the garage and the car (the circuit hidden, as the garage hides
+     * it on screen) are compiled, and the menus may show while the circuit still downloads
+     */
+    let menuWarmupStarted = false;
+    const startMenuWarmup = () => {
+      menuWarmupStarted = true;
+      // One frame later the car model has been swapped in by its own (earlier) listener
+      requestAnimationFrame(() => {
+        if (disposed || gpuLost) return;
+        let compiled: Promise<unknown>;
+        try {
+          showroomGarage.place(carRig.root.position, carRig.root.quaternion);
+          showroomGarage.begin(carRig.root);
+          compiled = compileForComposer();
+        } catch (err) {
+          compiled = Promise.reject(err);
+        } finally {
+          showroomGarage.end();
+        }
+        compiled
+          .catch((err) => console.warn("Garage warm-up failed (its first frames will compile instead)", err))
+          .finally(() => {
+            if (!disposed) setMenuReady(true);
+          });
+      });
+    };
+    const settledTask = (t: { status: string }) => t.status === "done" || t.status === "failed";
     const checkAssets = () => {
-      if (warmupStarted || disposed) return;
+      if (disposed) return;
       const tasks = assetProgress.get().tasks;
-      const settled = tasks
-        .filter((t) => t.id !== "shaders")
-        .every((t) => t.status === "done" || t.status === "failed");
+      if (!menuWarmupStarted && tasks.filter((t) => t.id === "car").every(settledTask)) startMenuWarmup();
+      if (warmupStarted) return;
+      const settled = tasks.filter((t) => t.id !== "shaders").every(settledTask);
       if (!settled) return;
+      // The circuit's warm-up draws the whole circuit and stalls the GPU: only behind the opaque loading screen, never
+      // under the menus. Left early for them, it waits for the drive that brings the loading screen back
+      if (appPhaseNow !== "loading") return;
       warmupStarted = true;
+      setCircuitWarming(true);
       assetProgress.begin("shaders");
       // One frame later the car model has been swapped in by its own (earlier) listener
       requestAnimationFrame(() => {
@@ -3479,7 +3542,9 @@ export class DriveSession {
     const warmUpGpu = async (): Promise<void> => {
       const t0 = performance.now();
       const gl = renderer.getContext();
-      const stop = () => disposed || gpuLost || warmupSettled;
+      // The menus took over the screen (a start pressed as the warm-up began): it stops drawing the circuit there, and
+      // the first frames on track compile what is left
+      const stop = () => disposed || gpuLost || warmupSettled || appPhaseNow !== "loading";
       const textures = new Set<THREE.Texture>();
       // What this frame draws: a hidden object (or one under a hidden parent) is left for the frame that shows it,
       // rather than putting its textures on the GPU for nothing
@@ -3563,6 +3628,7 @@ export class DriveSession {
       }
     };
     const unsubscribeAssets = assetProgress.subscribe(checkAssets);
+    recheckAssets = checkAssets;
     const assetWatchdog = window.setInterval(() => {
       assetProgress.failStalled(ASSET_STALL_MS);
       // A load that never even started (no network request made) is given up on too
@@ -3624,8 +3690,13 @@ export class DriveSession {
       // Only the title screen counts its idle time: back on it from anywhere else, the clock starts over
       const menuIdleMs = menuIdle.idleMs(nowMs, pads);
       if (appPhase !== "title") menuIdle.reset(nowMs);
-      // Never in a headset: a climb of a hundred metres is no backdrop there
-      const menuAerial = appPhase === "title" && menuIdleMs >= AERIAL_IDLE_MS && !renderer.xr.isPresenting;
+      // Left alone, the title screen films the car in the garage in cuts; the aerial tour of the circuit is only for a
+      // title screen with no garage behind it (none sets the garage's camera). Never in a headset: a climb of a hundred
+      // metres is no backdrop there
+      const menuIdleLong = appPhase === "title" && menuIdleMs >= AERIAL_IDLE_MS && !renderer.xr.isPresenting;
+      showroom.setAttract(menuIdleLong);
+      const menuAerial = menuIdleLong && !showroom.active;
+      if (appPhase === "title") showroom.padInput(pads, dtSeconds);
       const rp = replay;
       if (rp.active && inMenu) exitReplay();
       const replaying = rp.active;
@@ -5336,7 +5407,26 @@ export class DriveSession {
         };
         podiumView.fogDensity = scene.fog instanceof THREE.FogExp2 ? scene.fog.density : 0.00035;
         podiumView.still = reducedMotion?.matches ?? false;
-        if (!placeShowCamera() && !podium.placeCamera(camera, podiumView)) cameraRig.update({
+        // The showroom, on the title screen only (anywhere else it lets the camera go)
+        const placeShowroom = (): boolean =>
+          showroom.placeCamera(
+            camera,
+            appPhase === "title" && !renderer.xr.isPresenting
+              ? {
+                  position: carRig.root.position,
+                  quaternion: carRig.root.quaternion,
+                  wheelbaseM: physics.wheelbaseM,
+                  frontWheel: showFrontWheel(carRig),
+                }
+              : null,
+            {
+              width: screensNow ? screensNow.rects[1].w : container.clientWidth,
+              height: container.clientHeight,
+              dt: drawDtS,
+              still: reducedMotion?.matches ?? false,
+            }
+          );
+        if (!placeShowCamera() && !podium.placeCamera(camera, podiumView) && !placeShowroom()) cameraRig.update({
           dt: drawDtS,
           nowMs,
           mode,
@@ -5732,9 +5822,17 @@ export class DriveSession {
         env.update(physics.worldPosition, camera);
         startupMonitor?.begin();
         // Not in the aerial tour or while paused (once primed): reflections are static when the scene is frozen
+        // The garage stands in for the circuit behind the menus (the title screen, its showroom and the first-run setup),
+        // in the probe's film and in the frame, and nowhere else. Not in a headset, which keeps the circuit
+        const garageUp = (appPhase === "title" || appPhase === "wizard") && !renderer.xr.isPresenting;
+        if (garageUp) {
+          showroomGarage.place(carRig.root.position, carRig.root.quaternion);
+          showroomGarage.begin(carRig.root);
+        }
         if (!cameraRig.aerialUp && (!frozen || showHold || reflectionProbe.texture === null)) {
           reflectionProbe.update(podium.focus ?? preRaceShow.focus ?? physics.worldPosition, carRig.root, scene.environmentIntensity);
         }
+        showroomGarage.end();
         startupMonitor?.end("probe");
         // The wet road reflects what the probe filmed round the car (none on Low: the sky's environment map)
         setWetRoadProbe(reflectionProbe.texture, reflectionProbe.position, scene.environmentIntensity);
@@ -5801,7 +5899,9 @@ export class DriveSession {
         } else {
           const t0 = loggedFirstFrame ? 0 : performance.now();
           startupMonitor?.begin();
+          if (garageUp) showroomGarage.begin(carRig.root);
           postFx.render(drawDtS);
+          showroomGarage.end();
           virtualMirror.draw(screensNow ? screensNow.rects[1] : undefined);
           startupMonitor?.end("render");
           if (captureWaiting) {
@@ -5990,6 +6090,7 @@ export class DriveSession {
       visualFx.spray.dispose();
       headlightCones.dispose();
       unsubscribeCarSkins();
+      showroomGarage.dispose();
       postFx.dispose();
       reflectionProbe.dispose();
       venueNight?.dispose();

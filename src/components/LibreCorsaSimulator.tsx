@@ -1,7 +1,7 @@
 "use client";
 
 import { CareerScreen } from "@/components/career/CareerScreen";
-import { useCareerDrive } from "@/components/career/useCareerDrive";
+import { careerStartPending, useCareerDrive } from "@/components/career/useCareerDrive";
 import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslations } from "use-intl/react";
 import { t as tr } from "@/i18n/runtime";
@@ -92,11 +92,13 @@ import { mobileClassGpu } from "@/lib/vr/headset";
 import { requestShellSync } from "@/lib/service-worker";
 import { F1TelemetryHud } from "@/components/F1TelemetryHud";
 import { roomFromUrl } from "@/lib/net/invite-room";
+import { takeDriveLink } from "@/lib/home/drive-link";
 import { CAMERA_MODES, DEFAULT_DRIVING_CAMERA, nextCameraMode } from "@/lib/render/camera-modes";
 import { clampTyreSetup, saveTyreSetup } from "@/lib/sim/tyre-setup";
 import { garageTunerFrom, resolveSetupForCar, summarizeSharedSetup } from "@/lib/sim/setup-share";
 import { LoadingScreen } from "@/components/menu/LoadingScreen";
 import { TitleMenu } from "@/components/menu/TitleMenu";
+import type { ShowroomState } from "@/lib/render/showroom-camera";
 import { useUpdateAutoReload } from "@/components/menu/UpdateReady";
 import { carBoardTag } from "@/components/menu/menu-content-ui";
 import { FirstRunWizard, type WizardMode, type WizardStepId } from "@/components/menu/FirstRunWizard";
@@ -306,6 +308,8 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     virtualMirror: virtualMirrorOn,
     weather: weatherHud,
     assetsReady,
+    menuReady,
+    circuitWarming,
     p2pStatus,
     vr: vrState,
     muted,
@@ -351,6 +355,44 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
   }, [session]);
   /** The loading screen stays mounted while it fades out over the title menu */
   const [loadingVisible, setLoadingVisible] = useState(true);
+  /**
+   * The menus show in the garage as soon as the car is in, while the circuit still loads behind them. A drive asked for
+   * before the circuit is ready brings the loading screen back (where its warm-up runs) and goes out once it is done
+   */
+  const pendingDriveRef = useRef<(() => void) | null>(null);
+  const [drivePending, setDrivePending] = useState(false);
+  /** An online start parked in a module variable (pendingRaceStart, pendingQualifying): renders again to read it */
+  const [, setStartWaiting] = useState(0);
+  /** Opened by the home page's Drive (lib/home/drive-link.ts): the loading screen goes straight out on track */
+  const [driveLink, setDriveLink] = useState(false);
+  const whenCircuitReady = useCallback(
+    (run: () => void) => {
+      if (!session || session.getSnapshot().assetsReady) {
+        run();
+        return;
+      }
+      pendingDriveRef.current = run;
+      setDrivePending(true);
+      setLoadingVisible(true);
+      setPhase("loading");
+    },
+    [session, setPhase]
+  );
+  // Nothing is waiting to go out on the circuit: the loading screen may hand over to the menus once the car is in
+  const nothingWaiting =
+    !driveLink &&
+    !drivePending &&
+    pendingChallenge === null &&
+    pendingRaceStart === null &&
+    pendingQualifying === null &&
+    !careerStartPending();
+  /**
+   * The menus, once offered, stay offered: a circuit that finishes downloading meanwhile warms up behind the ready
+   * screen (a press cuts that short) rather than taking the offer back. A drive asked for, or a new circuit, starts over
+   */
+  const [menuOffered, setMenuOffered] = useState(false);
+  const offerMenu = menuReady && nothingWaiting && (menuOffered || !circuitWarming);
+  if (offerMenu !== menuOffered) setMenuOffered(offerMenu);
   const [settings, setSettings] = useState<PlayerSettings>(DEFAULT_PLAYER_SETTINGS);
   // Key names in hints follow the keyboard layout (AZERTY's KeyW is "Z"): re-render once it is read
   useKeyLayout();
@@ -722,6 +764,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     startSession,
     leaveSession,
     onSelectTrack,
+    whenCircuitReady,
     leaveLoading: () => {
       if (phaseRef.current !== "loading") return;
       session?.unlockAudio();
@@ -1173,17 +1216,24 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
    */
   const takeRaceStart = useCallback(
     (start: RaceStartInfo) => {
-      if (phaseRef.current === "loading") {
-        if (!session?.getSnapshot().assetsReady) {
-          pendingRaceStart = start;
-          return;
+      // Not loaded yet (the menus can show before the circuit has): the loading screen comes back until it is
+      if (!session?.getSnapshot().assetsReady) {
+        pendingRaceStart = start;
+        // The loading screen may be offering the menus: it waits for the circuit instead
+        setStartWaiting((n) => n + 1);
+        if (session && phaseRef.current !== "loading") {
+          setLoadingVisible(true);
+          setPhase("loading");
         }
-        session?.unlockAudio();
+        return;
+      }
+      if (phaseRef.current === "loading") {
+        session.unlockAudio();
         setLoadingVisible(false);
       }
       startMpRaceRef.current(start);
     },
-    [session]
+    [session, setPhase]
   );
 
   /**
@@ -1192,11 +1242,17 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
    */
   const takeQualifyingStart = useCallback(
     (quali: RoomSessionInfo, expectedTrackId: string) => {
-      if (!session || phaseRef.current === "loading") {
-        if (!session?.getSnapshot().assetsReady) {
-          pendingQualifying = { id: quali.id, trackId: expectedTrackId };
-          return;
+      // Not loaded yet (the menus can show before the circuit has): the loading screen comes back until it is
+      if (!session?.getSnapshot().assetsReady) {
+        pendingQualifying = { id: quali.id, trackId: expectedTrackId };
+        setStartWaiting((n) => n + 1);
+        if (session && phaseRef.current !== "loading") {
+          setLoadingVisible(true);
+          setPhase("loading");
         }
+        return;
+      }
+      if (phaseRef.current === "loading") {
         session.unlockAudio();
         setLoadingVisible(false);
       }
@@ -1212,7 +1268,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       startSession({ kind: "practice" });
       session.car.resetToStartGrid(true);
     },
-    [session, changeCar, startSession]
+    [session, changeCar, startSession, setPhase]
   );
 
   // ---- Laps, ghosts, leaderboards
@@ -1748,7 +1804,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
   const handleTitleStart = useCallback(
     (race: boolean) => {
       if (onboarded) {
-        startDriving(race);
+        whenCircuitReady(() => startDriving(race));
         return;
       }
       pendingRaceRef.current = race;
@@ -1756,7 +1812,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       setWizardMode("first-run");
       setPhase("wizard");
     },
-    [onboarded, startDriving, setPhase]
+    [onboarded, startDriving, setPhase, whenCircuitReady]
   );
 
   const leaveWizard = useCallback(() => {
@@ -1768,22 +1824,32 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     if (wizardMode === "first-run") {
       saveOnboarded();
       setOnboarded(true);
-      startDriving(pendingRaceRef.current);
+      const race = pendingRaceRef.current;
+      whenCircuitReady(() => startDriving(race));
     } else {
       leaveWizard();
     }
-  }, [wizardMode, startDriving, leaveWizard]);
+  }, [wizardMode, startDriving, leaveWizard, whenCircuitReady]);
 
   const handleWizardStep = useCallback((step: WizardStepId) => session?.setWizardStep(step), [session]);
+  // The showroom films the car on the title screen (render/showroom-camera.ts)
+  const handleShowroomCamera = useCallback((state: ShowroomState | null) => sessionRef.current?.setShowroom(state), []);
+  const handleShowroomNudge = useCallback((yaw: number, pitch: number, zoom: number) => sessionRef.current?.nudgeShowroom(yaw, pitch, zoom), []);
 
   /** "Press any key" on the loading screen: the user gesture that unlocks audio */
   const handleLoadingStart = useCallback(() => {
     session?.unlockAudio();
     // A race taken up from the loading screen has already left it: never send that session to the title
     if (phaseRef.current !== "loading") return;
+    // Opened by the home page's Drive, the picks made there: out on track (a first run sets up the controls first)
+    if (driveLink && !inviteRoom) {
+      setDriveLink(false);
+      handleTitleStart(false);
+      return;
+    }
     setPhase("title");
     if (inviteRoom) getMultiplayerManager().joinRoom(inviteRoom);
-  }, [session, setPhase, inviteRoom]);
+  }, [session, setPhase, inviteRoom, driveLink, handleTitleStart]);
   const handleLoadingDone = useCallback(() => setLoadingVisible(false), []);
 
   // The title opens on the lobby by itself once (back to the lobby, or a ?room= invite): used up when the title is left
@@ -1926,6 +1992,8 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     setSettings(loaded);
     setOnboarded(loadOnboarded());
     setInviteRoom(roomFromUrl());
+    // Only ever set here: a second run of this effect finds the mark already taken off the address
+    if (takeDriveLink()) setDriveLink(true);
     setSettingsHydrated(true);
   }, []);
 
@@ -2174,9 +2242,9 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
         void onSelectTrack(circuit);
         return;
       }
-      driveChallenge(trial, race);
+      whenCircuitReady(() => driveChallenge(trial, race));
     },
-    [trackId, onSelectTrack, driveChallenge]
+    [trackId, onSelectTrack, driveChallenge, whenCircuitReady]
   );
   const handleDriveWeekly = useCallback(() => goChallenge(challengeAt(Date.now()), false), [goChallenge]);
   const handleDriveMiddleGear = useCallback(() => goChallenge(MIDDLE_GEAR_CHALLENGE, false), [goChallenge]);
@@ -2211,6 +2279,17 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
   useEffect(() => {
     if (assetsReady) requestShellSync();
   }, [assetsReady]);
+
+  // The drive asked for before the circuit was ready (whenCircuitReady): out on track now that it is
+  useEffect(() => {
+    if (!assetsReady || !pendingDriveRef.current) return;
+    const run = pendingDriveRef.current;
+    pendingDriveRef.current = null;
+    setDrivePending(false);
+    session?.unlockAudio();
+    setLoadingVisible(false);
+    run();
+  }, [assetsReady, session]);
 
   // The race the host started before this circuit loaded
   useEffect(() => {
@@ -2987,6 +3066,8 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
           onCloseSupportNote={closeSupportNote}
           onSupportThanked={supportThanked}
           onCycleCamera={cycleCamera}
+          onShowroomCamera={handleShowroomCamera}
+          onShowroomNudge={handleShowroomNudge}
           initialRoomCode={inviteRoom ?? ""}
           // The scheduled race's car rule: its lobby is not passed as a room's, but its car browser refuses the same cars
           carRule={inScheduledRace ? (lobby?.settings ?? null) : null}
@@ -3126,7 +3207,9 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
         <LoadingScreen
           track={track}
           carId={carId}
-          ready={assetsReady && !gpuNoticeKind}
+          // Ready once the circuit is, or (nothing waiting to go out on it) once the car is in: the menus then show in the
+          // garage while the circuit finishes loading behind them
+          ready={(assetsReady || offerMenu) && !gpuNoticeKind}
           cameraKey={settings.keys.camera[0]}
           freeCameraKey={settings.keys.freeCamera[0]}
           tvCameraKey={settings.keys.tvCamera[0]}

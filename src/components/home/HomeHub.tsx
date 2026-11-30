@@ -37,7 +37,7 @@ import { bestLapForCircuit } from "@/lib/sim/ghost-store";
 import { useBestLapSummaries } from "@/lib/sim/use-best-laps";
 import { formatLapTime } from "@/components/hud/hud-format";
 import type { CustomLiveryColors } from "@/types/f1";
-import { PLAY_HREF, rememberCarSkin, rememberF1Livery, rememberPicks, storedPicks } from "./play";
+import { DRIVE_HREF, rememberCarSkin, rememberF1Livery, rememberPicks, storedPicks } from "./play";
 import { TEXT_LINK } from "./SitePage";
 
 /*
@@ -388,7 +388,7 @@ export const HomeHub: React.FC<{ data: HomeData }> = ({ data: built }) => {
           {/* Beside the logo on a phone too: the tabs take the row under them */}
           <Button
             ref={driveRef}
-            href={PLAY_HREF}
+            href={DRIVE_HREF}
             native
             variant="primary"
             size="lg"
@@ -414,7 +414,7 @@ export const HomeHub: React.FC<{ data: HomeData }> = ({ data: built }) => {
             {tab === "home" ? (
               <div className="grid gap-3 lg:h-full lg:min-h-[620px] lg:grid-cols-12 lg:grid-rows-2">
                 <a
-                  href={PLAY_HREF}
+                  href={DRIVE_HREF}
                   onClick={() => rememberPicks(picks)}
                   onPointerEnter={focusOnHover}
                   data-nav-default
