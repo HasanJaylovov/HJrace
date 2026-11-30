@@ -1,5 +1,14 @@
 [
   {
+    "date": "2026-12-01",
+    "title": "Road America",
+    "items": [
+      "Added Road America in Wisconsin, by LilSki and Johnr777 with TV cameras by Leonardo Ratafiá, used with permission: 6.44 km of long straights and fast sweepers through the woods, up the hill to the Corvette Bridge and on through the Carousel, the Kink and Canada Corner."
+    ],
+    "commits": 11,
+    "lastSha": "e13f77f5df2d872a30cd971d56b161db2b9d5bbc"
+  },
+  {
     "date": "2026-11-30",
     "title": "Las Vegas and Jeddah, online race control, a support page and a Supporter badge",
     "items": [

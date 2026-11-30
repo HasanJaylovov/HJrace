@@ -1187,6 +1187,52 @@ AC_TRACKS = {
             'licenseUrl': 'https://www.overtake.gg/downloads/riverside-international-raceway.9492/',
         },
     },
+    'road_america': {
+        'folder': 'lilski_road_america',
+        # It drives on its drawn kerbs (land.kn5's 01CURB meshes): kept as modelled, not the generic hump. phy.kn5's six
+        # 01KERB pieces outside the main corners' apexes have no surfaces.ini key, so the game ignores them; they lie on
+        # the drawn kerbs (within 5 cm) and drive as kerb here
+        'modelledKerbs': True,
+        'layout_dir': '',
+        'models_ini': None,
+        # models.ini also lists the parked cars and RVs (veh.kn5), Assetto Corsa's pit crews (crew.kn5), camera-facing
+        # crowd stand-ins (people.kn5) and the animated marshals, blimp and scout plane (extension objects).
+        # spawns.kn5 holds the grid, pit and timing markers, groove.kn5 the rubber
+        'kn5_files': ['lilski_road_america.kn5', 'land.kn5', 'spawns.kn5', 'objects.kn5', 'trees.kn5', 'phy.kn5',
+                      'groove.kn5', 'generators.kn5'],
+        'hideNodes': r'^AC_CREW_',
+        # Roadamerica_signage1.dds: the Kunos Simulazioni board between the H&R and Manitou boards
+        'texturePatches': {'Roadamerica_signage1.dds': [(0.0, 0.638, 0.5, 0.763)]},
+        'name': 'Road America',
+        'layout': 'Full circuit',
+        'country': 'United States',
+        'city': 'Elkhart Lake, Wisconsin',
+        # Copernicus DEM at the circuit (Open-Meteo): 296-319 m
+        'baseAltitudeM': 310,
+        'pitboxes': 43,
+        # The mod's own surface keys (surfaces.ini): EXTEND is paved ground beside the lap that counts as track
+        # (FRICTION 0.97, IS_VALID_TRACK=1), PADDOCK the paddock (FRICTION 0.95, off the track)
+        'physicsNodeOverrides': [
+            (r'^\d+_?EXTEND', 'road'),
+            (r'^\d+_?PADDOCK', 'runoff'),
+        ],
+        # Johnr777's buildings and signs (RoadAM_objects1.., drawn with Roadamerica_*.dds) are not asphalt
+        'notRoadMaterials': r'^RoadAM_',
+        # LilSki's terrain is a mask blending detail textures over a blank carrier
+        'bakeMultilayerMasks': True,
+        'sectionNames': {'Corvette Bridge / Turn 6': 'Turn 6'},
+        'description': 'Road America in the Kettle Moraine of Wisconsin: 6.5 km of long straights and fast sweepers through the woods, from Moraine Sweep and the Carousel to the Kink, Canada Corner and Thunder Valley. IMSA, IndyCar and NASCAR race here.',
+        'credit': {
+            'title': 'Road America',
+            # A joint project: LilSki built the circuit and the land, Johnr777 the buildings and objects
+            'author': 'LilSki and Johnr777',
+            'url': 'https://www.overtake.gg/downloads/road-america.32732/',
+            'short': None,
+            'license': 'Used with permission',
+            'licenseUrl': 'https://www.overtake.gg/downloads/road-america.32732/',
+            'note': 'Circuit by LilSki, buildings and objects by Johnr777, TV cameras by Leonardo Ratafiá. Used with permission.',
+        },
+    },
     'speedvegas': {
         'folder': 'speedvegas',
         'layout_dir': '',
@@ -2045,6 +2091,9 @@ def parse_drs_zones(data_dir, s, k, L):
                 det = float(cp[sec].get('DETECTION', '0').split()[0]) % 1.0
                 st = float(cp[sec].get('START', '0').split()[0]) % 1.0
                 en = float(cp[sec].get('END', '0').split()[0]) % 1.0
+                # A stub zone a mod leaves in place of none (Road America's runs 0.0 to 0.0001, 0.6 m) is no zone
+                if (en - st) % 1.0 * L < 50.0:
+                    continue
                 zones.append({
                     'id': sec,
                     'detection': round(det, 4),

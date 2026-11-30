@@ -175,6 +175,8 @@ export class LineWorkers {
   private readonly queue: Pending[] = [];
   private readonly busy = new Map<Worker, Pending>();
   private nextId = 1;
+  /** Set by `close`: the workers' exits from then on are its own, not failed jobs */
+  private closing = false;
   private readonly inline: JobRunner | null;
   private readonly script: string;
 
@@ -221,7 +223,14 @@ export class LineWorkers {
   }
 
   private spawn(): Worker {
-    const w = new Worker(this.script, { workerData: { lineWorker: true, setup: this.setup } });
+    const workerData = { lineWorker: true, setup: this.setup };
+    // In a clone the script is TypeScript, run through tsx: a worker thread does not get the main thread's tsx hooks
+    // (it loads line-worker.ts with Node's own type stripping, which cannot resolve `import './line-workers'`), so it
+    // registers tsx itself before loading the script
+    const tsxApi = this.script.endsWith('.ts') ? join(require.resolve('tsx/package.json'), '..', 'dist', 'cjs', 'api', 'index.cjs') : null;
+    const w = tsxApi
+      ? new Worker(`require(${JSON.stringify(tsxApi)}).register(); require(${JSON.stringify(this.script)});`, { eval: true, workerData })
+      : new Worker(this.script, { workerData });
     w.on('message', (msg: { id: number; progress?: number; result?: OptResult | JudgeLap; error?: string }) => {
       const p = this.busy.get(w);
       if (!p || p.id !== msg.id) return;
@@ -246,13 +255,18 @@ export class LineWorkers {
     };
     w.on('error', (e) => drop(e instanceof Error ? e : new Error(String(e))));
     // A worker gone without an error (out of memory, say) fails its job rather than leaving it waiting for ever
-    w.on('exit', (code) => drop(new Error(`a line worker stopped (exit code ${code}) before its job was done`)));
+    // A job still running when the optimiser closes the pool (one cut short by its time limit) is no longer awaited:
+    // failing it then would end the process on an unhandled rejection, with exit code 1 after the line was written
+    w.on('exit', (code) => {
+      if (!this.closing) drop(new Error(`a line worker stopped (exit code ${code}) before its job was done`));
+    });
     this.all.push(w);
     return w;
   }
 
   /** Stops the workers (the process exits once they are gone) */
   async close() {
+    this.closing = true;
     await Promise.all(this.all.map((w) => w.terminate()));
     this.all.length = 0;
     this.idle.length = 0;
