@@ -749,6 +749,8 @@ export interface TouchControlsProps {
   tiltSteer: boolean;
   /** Tilt angle that gives full steering lock, in degrees */
   tiltRangeDeg: number;
+  /** Tilt either way of level that steers nothing, in degrees (default 2) */
+  tiltDeadZoneDeg?: number;
   /** Automatic gearbox: no shift buttons, only reverse (or drive) once the car has stopped */
   autoGearbox: boolean;
   onPause: () => void;
@@ -851,6 +853,7 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
   layout = "sliders",
   tiltSteer,
   tiltRangeDeg,
+  tiltDeadZoneDeg = DEFAULT_TOUCH_SETTINGS.tiltDeadZoneDeg,
   autoGearbox,
   onPause,
   onCycleCamera,
@@ -1047,6 +1050,7 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
           },
           currentOrientationAngle(),
           tiltRangeDeg,
+          tiltDeadZoneDeg,
         ),
       );
     };
@@ -1056,7 +1060,7 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
       window.removeEventListener("deviceorientation", onOrientation);
       setSteer(0);
     };
-  }, [tiltSteer, tiltStatus, suspended, tiltRangeDeg, setSteer, setTiltStatus]);
+  }, [tiltSteer, tiltStatus, suspended, tiltRangeDeg, tiltDeadZoneDeg, setSteer, setTiltStatus]);
 
   /** Taken for sensorless after a quiet start: a real reading arriving later still hands steering back to tilt */
   useEffect(() => {

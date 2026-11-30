@@ -2876,6 +2876,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
                   layout: settings.touch.layout,
                   tiltSteer: settings.touch.tiltSteer,
                   tiltRangeDeg: settings.touch.tiltRangeDeg,
+                  tiltDeadZoneDeg: settings.touch.tiltDeadZoneDeg,
                   size: settings.touch.size,
                   inset: settings.touch.inset,
                   lift: settings.touch.lift,
