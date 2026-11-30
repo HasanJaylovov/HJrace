@@ -437,6 +437,16 @@ async function main() {
     await lap('ola-own', 'ola');
     await raceOf([{ name: 'Ola', key: KEY_LAPSED }]);
     check("#295: a driver racing under their own lapsed claim keeps it and their laps", (await owner('ola'))?.last_seen === t0 && (await cdb.prepare("SELECT id FROM laps WHERE id = 'ola-own'").first()) !== null && (await credited('ola')) === 1);
+    // Even when another car in the same race finishes ahead under that name with a new key
+    await cdb.prepare("INSERT INTO drivers (name_key, key_hash, claimed_at, last_seen) VALUES ('uma', ?, 1, ?)").bind(await hash(KEY_LAPSED), t0 - 200 * DAY).run();
+    await lap('uma-own', 'uma');
+    await raceOf([{ name: 'Uma', key: 'u'.repeat(43) }, { name: 'Uma', key: KEY_LAPSED }]);
+    const umaRows = await cdb.prepare('SELECT position, name_key FROM race_cars WHERE race_id = ? ORDER BY position').bind(`claim-${raceN}`).all<{ position: number; name_key: string | null }>();
+    check(
+      '#295: a name its lapsed owner races under in the same race is not taken by another car',
+      (await owner('uma'))?.key_hash === (await hash(KEY_LAPSED)) && (await cdb.prepare("SELECT id FROM laps WHERE id = 'uma-own'").first()) !== null && umaRows.results[0].name_key === null && umaRows.results[1].name_key === 'uma',
+      JSON.stringify(umaRows.results),
+    );
 
     // A key on a player account brings the name it claims onto the account
     await cdb.prepare("INSERT INTO account_keys (key_hash, account_id, added_at) VALUES (?, 'acc1', 1)").bind(await hash(KEY_ANA)).run();

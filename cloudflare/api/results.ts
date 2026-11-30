@@ -74,8 +74,9 @@ const STAND_IN_NAME_KEY = "driver";
  * those cars to `proven`. It is the board's own claim (board.ts claimName: a lapsed owner's laps go with their claim,
  * and a key on a player account brings the name onto it) after the board's checks (the name filter, driver_bans).
  * Only a car classified as a finisher claims: a car that never finished (or was disqualified) took no name, which keeps
- * a grid of idle cars from taking names. Cars are taken in finishing order, so two cars under one free name resolve
- * the same way every time. A claim that fails leaves the car unproven; the result is stored all the same.
+ * a grid of idle cars from taking names. A name another car in the race proved (`held`) is in use, lapsed or not, so
+ * nobody takes it here. Cars are taken in finishing order, so two cars under one free name resolve the same way every
+ * time. A claim that fails leaves the car unproven; the result is stored all the same.
  */
 async function claimRaceNames(
   db: D1Database,
@@ -83,13 +84,14 @@ async function claimRaceNames(
   rows: readonly OfficialResultRow[],
   entrants: Record<string, RaceEntrant>,
   proven: Map<string, string>,
+  held: ReadonlySet<string>,
   nowMs: number,
 ): Promise<void> {
   for (const r of [...rows].sort((a, b) => a.position - b.position)) {
     const e = entrants[r.peer];
     if (r.dnf || r.dq || proven.has(r.peer) || !e?.keyHash) continue;
     const nameKey = driverNameKey(e.name);
-    if (!nameKey || nameKey === STAND_IN_NAME_KEY || nameProblem(e.name)) continue;
+    if (!nameKey || nameKey === STAND_IN_NAME_KEY || held.has(nameKey) || nameProblem(e.name)) continue;
     try {
       const account = await accountOfKey(db, e.keyHash);
       if (await isBanned(db, e.keyHash, [nameKey], account?.accountId)) continue;
@@ -114,7 +116,7 @@ export async function storeRaceResult(
 ): Promise<void> {
   const proven = await provenNameKeys(db, entrants);
   const held = new Set(proven.values());
-  await claimRaceNames(db, ghosts, rows, entrants, proven, race.finishedMs);
+  await claimRaceNames(db, ghosts, rows, entrants, proven, held, race.finishedMs);
   const writes: D1PreparedStatement[] = [
     db
       .prepare("INSERT OR IGNORE INTO races (id, week, kind, track_id, vehicle, laps, finished_ms) VALUES (?, ?, ?, ?, ?, ?, ?)")
