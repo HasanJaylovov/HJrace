@@ -2,15 +2,23 @@
  * Remakes the press kits from the pictures listed in src/lib/press.ts: `npm run press-kit`.
  *
  * Writes a 1024 × 576 WebP thumbnail of each screenshot for the press page (public/press/screenshots/thumbs/), and
- * public/press/librecorsa-press-kit.zip with the full-size screenshots and the logos; the same for RISE Motordrome's
- * renders in public/press/rise/ (thumbs/ and rise-motordrome-press-kit.zip).
+ * public/press/librecorsa-press-kit.zip with the full-size screenshots, the logos and the launcher art (from
+ * `npm run launcher-art`); the same for RISE Motordrome's renders in public/press/rise/ (thumbs/ and
+ * rise-motordrome-press-kit.zip).
  */
 import { execFileSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import sharp from "sharp";
-import { PRESS_KIT_ZIP, PRESS_SCREENSHOTS, RISE_PRESS_KIT_ZIP, RISE_RENDERS } from "../../src/lib/press";
+import {
+  LAUNCHER_ART,
+  LAUNCHER_ART_DIR,
+  PRESS_KIT_ZIP,
+  PRESS_SCREENSHOTS,
+  RISE_PRESS_KIT_ZIP,
+  RISE_RENDERS,
+} from "../../src/lib/press";
 
 const PUBLIC = join(process.cwd(), "public");
 const SHOTS = join(PUBLIC, "press/screenshots");
@@ -29,6 +37,9 @@ const LOGOS = [
 async function main(): Promise<void> {
   const missing = PRESS_SCREENSHOTS.filter((s) => !existsSync(join(SHOTS, s.file))).map((s) => s.file);
   if (missing.length) throw new Error(`Missing from public/press/screenshots: ${missing.join(", ")}`);
+  const launcher = join(PUBLIC, LAUNCHER_ART_DIR);
+  const missingArt = LAUNCHER_ART.filter((a) => !existsSync(join(launcher, a.file))).map((a) => a.file);
+  if (missingArt.length) throw new Error(`Missing from public${LAUNCHER_ART_DIR} (npm run launcher-art): ${missingArt.join(", ")}`);
 
   rmSync(THUMBS, { recursive: true, force: true });
   mkdirSync(THUMBS, { recursive: true });
@@ -43,8 +54,10 @@ async function main(): Promise<void> {
   const kit = join(stage, "librecorsa-press-kit");
   mkdirSync(join(kit, "screenshots"), { recursive: true });
   mkdirSync(join(kit, "logos"), { recursive: true });
+  mkdirSync(join(kit, "launcher"), { recursive: true });
   for (const s of PRESS_SCREENSHOTS) copyFileSync(join(SHOTS, s.file), join(kit, "screenshots", s.file));
   for (const f of LOGOS) copyFileSync(join(PUBLIC, f), join(kit, "logos", f.split("/").pop()!));
+  for (const a of LAUNCHER_ART) copyFileSync(join(launcher, a.file), join(kit, "launcher", a.file));
 
   const zip = join(PUBLIC, PRESS_KIT_ZIP);
   rmSync(zip, { force: true });

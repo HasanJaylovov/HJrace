@@ -22,6 +22,7 @@
     "upload-hosted": "node scripts/site/upload-hosted.mjs",
     "car-thumbs": "node --disable-warning=THREE_CJS_DEPRECATED --import tsx scripts/cars/render-car-thumbs.ts",
     "venue-heroes": "node --disable-warning=THREE_CJS_DEPRECATED --import tsx scripts/tracks/render-venue-heroes.ts",
+    "launcher-art": "node --disable-warning=THREE_CJS_DEPRECATED --import tsx scripts/site/build-launcher-art.ts",
     "press-kit": "node --import tsx scripts/site/build-press-kit.ts",
     "home-outlines": "node --import tsx scripts/site/build-home-outlines.ts",
     "brand": "node --import tsx scripts/site/build-brand.ts",
