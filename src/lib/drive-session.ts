@@ -20,7 +20,7 @@ import { createGt3CarRig, gt3RigCameraAnchors } from "@/lib/gt3-car-model";
 import { disposeTree } from "@/lib/render/dispose-tree";
 import { setKtx2Renderer } from "@/lib/render/ktx2";
 import { Gt3DashDisplay, gt3MirrorPatches } from "@/lib/render/gt3-dash-display";
-import { createPortedCarRig, lcLmdhCameraAnchors } from "@/lib/ported-car-model";
+import { createPortedCarRig, lcLmdhCameraAnchors, placeholderBody } from "@/lib/ported-car-model";
 import { defaultGtTyreBrand, resolveGtTyreBrand } from "@/lib/render/gt-tyre-sidewall";
 import { staticFloorOf } from "@/lib/render/body-floor";
 import { FloorSparks } from "@/lib/render/floor-sparks";
@@ -32,6 +32,7 @@ import {
   canSessionRain,
   carHasHeadlights,
   headlightSpotCountFor,
+  prepareHeadlightMaterialsUnder,
   resolveHeadlightStates,
   shouldHeadlightsBeOn,
   type HeadlightBeam,
@@ -156,7 +157,7 @@ import { setSurfaceDetailQuality, surfaceMotion, surfaceQuality } from "@/lib/re
 import { setTracksideWetness } from "@/lib/render/trackside-wet";
 import { createGradeLut } from "@/lib/render/grade-lut";
 import { applyNodePatch } from "@/lib/render/node-patches";
-import { resetCarSurface, setCarSurfaceRain, updateCarSurface } from "@/lib/render/car-surface";
+import { prepareCarSurfaceNow, resetCarSurface, setCarSurfaceRain, updateCarSurface } from "@/lib/render/car-surface";
 import { circuitWaterCount, resetCircuitWater, setCircuitWater } from "@/lib/render/circuit-water";
 import {
   isRainCompound,
@@ -176,6 +177,9 @@ import { CarReflectionProbe } from "@/lib/render/car-reflection-probe";
 import { bareRequested, type PreparedRenderer } from "@/lib/render/webgpu-renderer";
 import type { WebGPUPostFx } from "@/lib/render/webgpu/post";
 import { compileBusy, compileIdle, precompile, targetMrt } from "@/lib/render/compile-queue";
+import { opponentPoolsUnder } from "@/lib/render/opponent-instanced-pool";
+import { perCarCopiesMade } from "@/lib/render/car-pool-source";
+import { carFxPoolsUnder } from "@/lib/render/car-fx-pool";
 import { afterPaint, compileShadowCasters, compileView, hasParallelCompile } from "@/lib/render/compile-slices";
 import { createBarePostFx } from "@/lib/render/bare-post";
 import { makeWetLamp, pickWetRoadLamps, WET_LAMPS_BY_QUALITY, type WetLamp } from "@/lib/render/wet-road-lamps";
@@ -417,6 +421,8 @@ const WARMUP_UPLOAD_BYTES_GENTLE = 24 * 1024 * 1024;
 const BACKGROUND_LOSS_GRACE_MS = 5000;
 /** WebGL: how long the lights' compile for new conditions may hold the drive before the frames are left to do it (ms) */
 const RELIGHT_GIVE_UP_MS = 45_000;
+/** How long the warm-up waits for the physical sky's precompute after its own work is done (ms) */
+const SKY_WARMUP_WAIT_MS = 1000;
 /** WebGPU: how long after a car switch (or its model's last new part) the car is watched for parts to precompile (ms) */
 const CAR_MODEL_WATCH_MS = 6000;
 /** On a gentle start the warm-up frame is drawn in parts first, each with this many materials' first draws at most */
@@ -2150,6 +2156,10 @@ export class DriveSession {
      */
     const carTreesWatched = new WeakSet<THREE.Object3D>();
     let carTreesChanged = true;
+    /** The warm-up's stand-in model box (compileForComposer), under a parked rig while it compiles */
+    let warmPlaceholder: THREE.Mesh | null = null;
+    /** perCarCopiesMade() when the cars were last settled */
+    let settledCopies = -1;
     const onCarChild = () => {
       carTreesChanged = true;
     };
@@ -2171,6 +2181,32 @@ export class DriveSession {
         });
       }
       if (patched > 0 && profiling) console.info(`[probes] ${patched} car materials patched (${why})`);
+    };
+    /** The cars take the circuit lamps' light (their materials are patched for it): set up as the warm-up does */
+    const carsTakeLamps = () => nightPatchesAtLoad || venueNight?.mode === "lamps" || floodLights !== null;
+    /**
+     * A car raced from the grid (a rig built or handed out, a model attached, a per-car copy of a material made) takes
+     * its patches in the frame it changes, before it draws, in the warm-up's order: its lamps' copies, the dirt, the
+     * grid, the lamps' light. Left to the frames, each came with its own scan (the dirt's each second, the lamps' each
+     * second, the grid's every 30 frames) in whatever order they fell, and each order is a program of its own: the
+     * warm-up's were not the race's, and the cars built theirs in the first laps
+     */
+    const settleCars = (why: string) => {
+      carTreesChanged = false;
+      settledCopies = perCarCopiesMade();
+      const roots: THREE.Object3D[] = [];
+      visualFx.forEachOpponentRoot((r) => roots.push(r));
+      for (const carRoot of [carRig.root, visualFx.group]) {
+        carRoot.traverse((obj) => {
+          if (carTreesWatched.has(obj)) return;
+          carTreesWatched.add(obj);
+          obj.addEventListener("childadded", onCarChild);
+        });
+      }
+      for (const r of roots) prepareHeadlightMaterialsUnder(r);
+      for (const r of roots) prepareCarSurfaceNow(r);
+      patchCarsForProbes(why);
+      if (carsTakeLamps()) for (const r of roots) prepareCarForLamps(r);
     };
     const buildProbeGrid = (root: THREE.Object3D) => {
       const q = settings.graphics.quality;
@@ -2506,7 +2542,10 @@ export class DriveSession {
       // A different model for the opponents and the ghost: build and compile them now, not at the next race start
       void visualFx.prewarm(carPhysics(car)).then(() => {
         if (disposed) return;
-        void compileForComposer().finally(() => visualFx.hidePrewarmed());
+        void compileForComposer().finally(() => {
+          visualFx.hidePrewarmed();
+          endPoolWarmUp();
+        });
       });
       // WebGPU: the model lands later (its file, then its parts), often after that compile: its pipelines were made on
       // the draw path then, the frame waiting for each (87 of 92 on a first switch to the GT3)
@@ -4159,15 +4198,27 @@ export class DriveSession {
     let warmupStarted = false;
     /** The warm-up has let the loading screen go: done, failed, or given up on by the watchdog */
     let warmupSettled = false;
+    /** The physical sky was started with the warm-up (startSkyForWarmUp) */
+    let skyStarted = false;
+    /**
+     * The physical sky (Medium, High, Ultra) starts with the warm-up, not after it. Started after, its precompute ran
+     * on into the menus or the drive, and its materials and the post chain's sky stage compiled where it ended (5 to 17
+     * programs mid-drive when Drive came first). On WebGPU it also sets the renderer's context node, which is in every
+     * material's key: every material built its nodes again on the first frames after the warm-up
+     */
+    const startSkyForWarmUp = () => {
+      if (skyStarted || gpuLost || disposed) return;
+      skyStarted = true;
+      env.startPhysicalSky();
+      this.applyGraphics();
+    };
     const settleWarmup = () => {
       if (warmupSettled || disposed) return;
       warmupSettled = true;
+      endPoolWarmUp();
       setAssetsReady(true);
-      // The loading's GPU work is done: the physical sky may start its precompute (Medium and High)
-      if (!gpuLost) {
-        env.startPhysicalSky();
-        this.applyGraphics();
-      }
+      // A warm-up given up on before it began: the sky starts now
+      startSkyForWarmUp();
     };
     let loggedFirstFrame = false;
     const checkAssets = () => {
@@ -4188,12 +4239,13 @@ export class DriveSession {
         // its programs on the bound target: compiled with none bound, every shader would be the wrong variant and
         // recompile on the first frame after the player presses start. The program build runs synchronously inside
         // compileAsync, so the target only has to be bound for the call itself.
-        let compiled: Promise<unknown>;
-        try {
-          compiled = compileForComposer();
-        } catch (err) {
-          compiled = Promise.reject(err);
-        }
+        // The physical sky first (startSkyForWarmUp), once the precompiles queued so far are done: its graphics pass
+        // rebuilds targets they may be compiling for (the wing mirrors' at the session's start)
+        const compiled: Promise<unknown> = (prepared ? compileIdle(renderer) : Promise.resolve()).then(() => {
+          if (disposed || gpuLost) return;
+          startSkyForWarmUp();
+          return compileForComposer();
+        });
         compiled
           .then(
             async () => {
@@ -4202,6 +4254,7 @@ export class DriveSession {
               await warmUpGpu();
               if (disposed) return;
               visualFx.hidePrewarmed();
+              endPoolWarmUp();
               assetProgress.done("shaders");
             },
             (err) => {
@@ -4218,9 +4271,7 @@ export class DriveSession {
       // pipelines for the post chain's scene pass, then for the off-screen views' half-float targets (the mirrors', the
       // probe's: the same formats) and the HUD mirror's composite. The post chain's own passes come with the warm-up's
       // full frame.
-      // three's compile skips hidden meshes: the pools are shown once they hold the parked opponents' extras
       scene.updateMatrixWorld();
-      visualFx.syncFxPool(camera);
       // The lights the session's conditions want, on before anything compiles: the frame loop matches them to the
       // weather only once the loading screen has gone, and every lit program is keyed on the light counts. Conditions
       // that reached the session after it was made (the saved ones, rain or night picked on the menus meanwhile) left
@@ -4229,6 +4280,19 @@ export class DriveSession {
       const lightsBefore = lightingKey();
       putNightLightsOn();
       if (lightingKey() !== lightsBefore) console.info(`[gpu] the night's lights put on before the warm-up compile (${lightsBefore} -> ${lightingKey()})`);
+      // The parked opponents' lamp lenses swap to their own copies now, before the patches below reach them: raced,
+      // each copy was made by the car's first lamp switch and patched in whatever order the frames got to it
+      const warmRigs = parkedRigRoots();
+      // and a model's stand-in box, which every car raced from the grid shows for a frame or two as its model attaches
+      if (warmRigs.length && !warmPlaceholder) {
+        warmPlaceholder = placeholderBody();
+        warmRigs[0].add(warmPlaceholder);
+      }
+      // The cars' patches in the order a raced car takes them (settleCars): its lamps' copies, the dirt, the grid, the
+      // lamps' light. Each patch changes a material's program: taken in another order, or after the warm-up, the
+      // material built again in the race
+      for (const root of warmRigs) prepareHeadlightMaterialsUnder(root);
+      for (const root of [carRig.root, ...warmRigs]) prepareCarSurfaceNow(root);
       // The cars compile here with the grid's patch already on (patchCarsForProbes), and the lamps' light where the
       // circuit lights them (a car switched to was otherwise patched by the next frame's walk, after this compile). On
       // WebGPU every car takes the lamps' patch, lamps or not (a per-draw colour added: nothing by day), so a car's
@@ -4238,6 +4302,15 @@ export class DriveSession {
         prepareCarForLamps(carRig.root);
         visualFx.forEachRigRoot(prepareCarForLamps);
       }
+      // three's compile skips hidden meshes: the pools are shown once they hold the parked opponents' extras. Filled
+      // after the patches above, so the pool's shared materials compile with the lamps' patch the race will want
+      // (filled before them, the pool took the lamps on with the first race frame and rebuilt every part)
+      // and every part of theirs through the pools, hidden ones (the blur discs) and unlit ones (the flares) too
+      for (const pool of opponentPoolsUnder(visualFx.group)) pool.warmUp(warmRigs, performance.now());
+      for (const pool of carFxPoolsUnder(visualFx.group)) pool.warmUp(warmRigs);
+      visualFx.syncFxPool(camera);
+      // The pools' shared materials made by that fill take the grid's patch now too, not with the race's first sweep
+      patchCarsForProbes("warm-up pools");
       if (prepared) {
         // Ultra's wet reflections and rain splashes join the chain now, so the scene's pipelines are built for the
         // scene pass they will draw into (its outputs are part of each pipeline's key)
@@ -4247,7 +4320,10 @@ export class DriveSession {
         const target = postFx.composer.inputBuffer as THREE.RenderTarget | null;
         let restoreParts = () => {};
         const parts = { prepare: () => void (restoreParts = showHiddenParts()), restore: () => restoreParts() };
-        return Promise.all([precompile(renderer, scene, camera, target, parts, "precompile scene"), offscreenBare ? null : virtualMirror.prewarm(), compileTrackMaps()]);
+        // The mirrors' view with the hidden parts shown as well (its own restore: each precompile runs on its own turn)
+        let restoreMirrorParts = () => {};
+        const mirrorParts = { prepare: () => void (restoreMirrorParts = showHiddenParts()), restore: () => restoreMirrorParts() };
+        return Promise.all([precompile(renderer, scene, camera, target, parts, "precompile scene"), offscreenBare ? null : virtualMirror.prewarm(mirrorParts), compileTrackMaps()]);
       }
       // No parallel compile (Firefox): in frame-sized pieces, so the loading screen keeps moving (compile-slices.ts),
       // and the reflection probe's view too (the warm-up's probe turn compiled it in one go otherwise)
@@ -4267,6 +4343,32 @@ export class DriveSession {
       }
     }
     /**
+     * The opponents' rigs built while loading (one per AI driver of the warm-up) and parked, shown for the compile:
+     * racing ones only, and not the cars on track (a car change mid-session compiles again with a field out there),
+     * nor rigs put away (a car's spare look, the warm-up's rigs once it is done)
+     */
+    function parkedRigRoots(): THREE.Object3D[] {
+      const roots: THREE.Object3D[] = [];
+      const onTrack = new Set<THREE.Object3D>();
+      visualFx.forEachOpponentRoot((root) => onTrack.add(root));
+      visualFx.forEachRigRoot((root) => {
+        if (onTrack.has(root) || !root.visible) return;
+        let ghost = false;
+        root.traverse((o) => {
+          const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
+          if (m && (Array.isArray(m) ? m : [m]).some((x) => x.userData?.ghost)) ghost = true;
+        });
+        if (!ghost) roots.push(root);
+      });
+      return roots;
+    }
+    /** The pools draw only what races again once the warm-up is done with the parked rigs */
+    function endPoolWarmUp(): void {
+      warmPlaceholder?.removeFromParent();
+      for (const pool of opponentPoolsUnder(visualFx.group)) pool.endWarmUp();
+      for (const pool of carFxPoolsUnder(visualFx.group)) pool.endWarmUp();
+    }
+    /**
      * What is hidden now and shows later, shown for the loading's precompile and warm-up frame: three's WebGPU builds
      * pipelines for what is shown only, and each of these was built by its first draw mid-drive. The car's parts (the
      * wheels' blur discs at speed, a few seconds in, the lamps' flares, the mirrors' glass in the cockpit) and Ultra's
@@ -4277,7 +4379,14 @@ export class DriveSession {
     function showHiddenParts(): () => void {
       const shown: THREE.Object3D[] = [];
       if (prepared) {
-        for (const root of [carRig.root, gpuParticlesRoot]) {
+        // (the parked opponents' too: their blur discs, as the cars near the player draw their own meshes; and the
+        // physical sky's dome, hidden until its precompute is done)
+        const sky = env.physicalSky?.mesh;
+        if (sky && !sky.visible) {
+          sky.visible = true;
+          shown.push(sky);
+        }
+        for (const root of [carRig.root, gpuParticlesRoot, ...parkedRigRoots()]) {
           root?.traverse((o) => {
             if (o.visible || !((o as THREE.Mesh).isMesh || (o as THREE.Sprite).isSprite)) return;
             o.visible = true;
@@ -4517,6 +4626,27 @@ export class DriveSession {
           postFx.warmUpscale(() => unculled(() => postFx.render(0)));
           await gpuDone();
         }
+        // The physical sky's precompute ran beside the warm-up (startSkyForWarmUp): given a moment more if it is still
+        // going, then one more frame with it up (its clouds, the bake's sky, the post chain's sky stage)
+        const sky = env.physicalSky;
+        if (sky) {
+          step = "sky";
+          const until = performance.now() + SKY_WARMUP_WAIT_MS;
+          while (!sky.ready && performance.now() < until && !stop()) await new Promise((r) => setTimeout(r, 50));
+          if (stop()) return;
+          if (sky.ready) {
+            await compilesDone();
+            if (stop()) return;
+            const restoreParts = showHiddenParts();
+            try {
+              if (postFx.warmStages) postFx.warmStages(() => unculled(() => postFx.render(0)));
+              else unculled(() => postFx.render(0));
+            } finally {
+              restoreParts();
+            }
+            await gpuDone();
+          } else console.info(`[gpu] the physical sky's precompute outlasted the warm-up by ${SKY_WARMUP_WAIT_MS} ms (it compiles where it ends)`);
+        }
       } catch (err) {
         console.warn(`GPU warm-up failed at the ${step} (the first frames will do it instead)`, err);
       }
@@ -4556,7 +4686,7 @@ export class DriveSession {
       // the GPU context lost nothing is drawn at all.
       // On WebGPU nothing is drawn while a pipeline precompile runs either (compile-queue.ts): three r187 can't draw
       // during one. The picture holds for it, the rest of the frame goes on
-      const draw =
+      let draw =
         !gpuLost && relighting === null && !(prepared && (compileBusy(renderer) || precompileCarModel(nowMs))) && (renderer.xr.isPresenting || pacer.shouldDraw(nowMs));
       pendingDrawS += dtSeconds;
       const drawDtS = draw ? pendingDrawS : 0;
@@ -6457,6 +6587,9 @@ export class DriveSession {
           const lightsBefore = lightingKey();
           putNightLightsOn();
           if (lightingKey() !== lightsBefore) compileForRelight();
+          // Not this frame either: drawn with the new lights, it linked every lit program at once in one task (~60 on
+          // Firefox at RISE, a 2 s freeze) before the cover could paint
+          if (relighting !== null) draw = false;
           env.setCloudSeed(fixedCloudSeed ?? Math.floor(Math.random() * 2 ** 31));
         }
         env.setConditions(skyConditions);
@@ -6557,6 +6690,8 @@ export class DriveSession {
         postFx.setRain?.(wx.rainIntensity, skyLight * scene.environmentIntensity);
         // (a switch up to High or Ultra mid-session builds it then)
         if (!probeGrid && trackRoot && probeCarSweep++ % 60 === 0) buildProbeGrid(trackRoot);
+        // The cars' new materials, before they draw (settleCars)
+        if (carTreesChanged || perCarCopiesMade() !== settledCopies) settleCars("car added");
         if (probeGrid) {
           probeGrid.setEnabled(probesOn());
           probeGrid.update(drawDtS, env.sunLight);
@@ -6566,9 +6701,8 @@ export class DriveSession {
             followProbeSun = null;
             follow();
           }
-          // The cars' new materials, before they draw (patchCarsForProbes)
-          if (carTreesChanged) patchCarsForProbes("car added");
-          else if (++probeCarSweep % 30 === 0) patchCarsForProbes("sweep");
+          // A material swapped in place (settleCars takes new cars and copies)
+          if (++probeCarSweep % 30 === 0) patchCarsForProbes("sweep");
         }
         const headlights = resolveHeadlightStates(headlightMode, skyConditions.elevationDeg, wx.rainIntensity);
         // Onboard views (cockpit, dash, nose, shoulder, T-cam) sit on/behind the nose; hide the player's own front flares

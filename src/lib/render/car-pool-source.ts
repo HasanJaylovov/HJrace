@@ -18,10 +18,17 @@ export interface CarPoolSource {
 }
 
 const sources = new WeakMap<THREE.Material, CarPoolSource>();
+let copiesMade = 0;
 
 /** Marks `copy` as one car's copy of `source` that differs from it only in `vary` */
 export function markPerCarCopy(copy: THREE.Material, source: THREE.Material, vary: CarPoolVary): void {
   sources.set(copy, { source, vary });
+  copiesMade++;
+}
+
+/** How many per-car copies have been made so far: a change means a car has materials its patches have not reached */
+export function perCarCopiesMade(): number {
+  return copiesMade;
 }
 
 export function perCarCopyOf(mat: THREE.Material): CarPoolSource | undefined {

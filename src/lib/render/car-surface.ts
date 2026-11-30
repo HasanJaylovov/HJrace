@@ -415,7 +415,9 @@ function patchShaders(shader: THREE.WebGLProgramParametersWithUniforms, kind: Ki
 /** Patches one material (chained onto its own hooks); a copy that carried our hook only needs registering */
 function patchMaterial(mat: THREE.Material, kind: Kind): void {
   const own = mat.onBeforeCompile as typeof mat.onBeforeCompile & { [PATCHED_FN]?: boolean };
-  if (!own[PATCHED_FN]) {
+  // Patched already, with another hook wrapped round it since (the probe grid's, the lamps'), or a copy carrying the
+  // patch (cloneWithHooks): not again (wrapped twice, its key changed and the material built again mid-race)
+  if (!own[PATCHED_FN] && !patched.has(mat) && !mat.customProgramCacheKey().includes("|lcsurf:")) {
     const prev = mat.onBeforeCompile;
     const prevKey = mat.customProgramCacheKey;
     const fn = function (this: THREE.Material, shader: THREE.WebGLProgramParametersWithUniforms, renderer: THREE.WebGLRenderer) {
@@ -611,6 +613,13 @@ export function updateCarSurface(root: THREE.Object3D, input: CarSurfaceInput, d
     _p.set(0, s.groundY ?? 0, 0).applyMatrix4(root.matrixWorld);
     s.plane.set(_up.x, _up.y, _up.z, -_up.dot(_p));
   }
+}
+
+/** Patches a car's materials for the dirt now (the frames' scan does it within a second otherwise) */
+export function prepareCarSurfaceNow(root: THREE.Object3D): void {
+  if (!detailOn) return;
+  const s = stateOf(root);
+  scan(root, s);
 }
 
 /** Cleans a car (a restarted run starts from a clean car) */

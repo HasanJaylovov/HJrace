@@ -91,7 +91,9 @@ export function sheenMrtFor(builder: THREE.NodeBuilder, coat: F, coatRoughness: 
   const nv = clamp(dot(normalView, positionViewDirection), 0.0, 1.0);
   const fresnel = (f0: number) => pow(float(1.0).sub(nv), 5.0).mul(1 - f0).add(f0);
   const normal = normalize(cameraWorldMatrix.mul(vec4(normalView, 0.0)).xyz) as unknown as V3;
-  const sharp = (r: F) => float(1.0).sub(smoothstep(SHEEN.sharpBelow, SHEEN.roughFrom, r));
+  // The roughness through a variable (a concrete f32): a material without a coat folds the call to literals only,
+  // smoothstep(0.22, 0.5, 1.0), which Firefox's WGSL compiler rejects outside a constant expression (abstract types)
+  const sharp = (r: F) => float(1.0).sub(smoothstep(SHEEN.sharpBelow, SHEEN.roughFrom, float(r).toVar()));
   const coatW = coat.mul(fresnel(0.04)).mul(sharp(coatRoughness));
   const metalW = metal.mul(fresnel(0.6)).mul(sharp(metalRoughness));
   const weight = max(coatW, metalW).mul(sheenOn());
@@ -110,7 +112,7 @@ export function wetMrtFor(builder: THREE.NodeBuilder, mirror: F, roughness: F, d
   const n = normalWorld as unknown as V3;
   // Water's Fresnel (F0 0.02): little straight down, most of the light at a grazing view
   // A rough wet surface reflects too blurred to trace: the probe's or the sky's light stays there
-  const wet = mirror.mul(fresnelOf(n, 0.02)).mul(float(1.0).sub(smoothstep(0.18, 0.45, roughness)));
+  const wet = mirror.mul(fresnelOf(n, 0.02)).mul(float(1.0).sub(smoothstep(0.18, 0.45, float(roughness).toVar())));
   if (!dryRoad) return mrt({ [WET_MRT]: vec4(octEncode(n), max(wet, 0.0), roughness) }) as unknown as THREE.MRTNode;
   // Dry tarmac's sheen (SHEEN), where the water's mirror is weaker: asphalt's Fresnel, through the blurred reflection
   const dry = dryRoad.mul(fresnelOf(n, 0.04)).mul(sheenRoad).mul(sheenOn());

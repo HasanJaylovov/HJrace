@@ -628,6 +628,17 @@ interface ReplacedMaterialSlot {
  * cloned emissive headlight and taillight lenses) mounted directly to a car's chassisGroup so beams follow body
  * pitch, roll and bumps. No shadow maps are allocated, keeping frame cost low.
  */
+/** Each attached set by its group (prepareHeadlightMaterialsUnder) */
+const attachedHeadlights = new WeakMap<THREE.Object3D, CarHeadlights>();
+
+/**
+ * The lamps' own material copies of every headlight set under `root`, made now: a parked rig the loading compiles
+ * swapped its lenses to them only once raced (its first switch on or off), and each copy compiled then
+ */
+export function prepareHeadlightMaterialsUnder(root: THREE.Object3D): void {
+  root.traverse((o) => attachedHeadlights.get(o)?.prepareMaterials());
+}
+
 export class CarHeadlights {
   readonly group = new THREE.Group();
   readonly spotCount: HeadlightSpotCount;
@@ -786,6 +797,7 @@ export class CarHeadlights {
 
   /** Attach to a car's chassisGroup */
   attach(chassisGroup: THREE.Group): void {
+    attachedHeadlights.set(this.group, this);
     chassisGroup.add(this.group);
     if (this.pooled) {
       const slots = carFxSlotsOf(chassisGroup);
@@ -793,6 +805,11 @@ export class CarHeadlights {
     }
     this.scannedRoot = chassisGroup;
     this.scannedChildren = [];
+  }
+
+  /** Makes the lamps' own material copies now (they are made by the first switch on or off otherwise) */
+  prepareMaterials(): void {
+    this.scanMaterials();
   }
 
   /**

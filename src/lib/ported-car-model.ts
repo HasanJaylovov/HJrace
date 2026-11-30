@@ -461,7 +461,7 @@ function alignWheelAxles(scene: THREE.Object3D): void {
 
 
 /** A box the size of a car, shown while (or instead of, when the GLB is missing) the model loads */
-function placeholderBody(): THREE.Mesh {
+export function placeholderBody(): THREE.Mesh {
   const mesh = new THREE.Mesh(
     new THREE.BoxGeometry(1.9, 0.8, 4.8),
     new THREE.MeshStandardMaterial({ color: 0x9aa3ad, metalness: 0.6, roughness: 0.4 })

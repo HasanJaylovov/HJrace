@@ -219,13 +219,13 @@ export class VirtualMirror {
    * WebGPU: queues the pipelines the rear view draws the scene with (its half-float target; the wing mirrors' and the
    * probe's targets share its formats, so this covers theirs too), and the composite's. WebGL compiles on first use.
    */
-  prewarm(): Promise<void> {
+  prewarm(hooks?: { prepare?: () => void; restore?: () => void }): Promise<void> {
     if (!this.gpu) return Promise.resolve();
     const r = this.renderer;
     const toneMapping = r.toneMapping;
     const outputColorSpace = r.outputColorSpace;
     return Promise.all([
-      precompile(r, this.scene, this.cam, this.rt, undefined, "precompile off-screen views"),
+      precompile(r, this.scene, this.cam, this.rt, hooks, "precompile off-screen views"),
       precompile(r, this.quadScene, this.quadCam, null, {
         prepare: () => {
           r.toneMapping = THREE.NoToneMapping;
