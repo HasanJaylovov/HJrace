@@ -10,12 +10,15 @@
  * The race server stores a race when its result turns final (storeRaceResult). A car's result counts for a driver
  * only when the name it raced under was proven with that name's driver key, or a key on the name's player account (the
  * `identify` message, checked against the board's claims in `drivers`); other cars are stored under their name without
- * a claim key and count for nobody.
+ * a claim key and count for nobody. A car that finished under a name nobody holds (or whose claim has lapsed) claims
+ * it for its key here, as a first lap upload would (claimRaceNames), so a driver's races count before their first lap
+ * on a board. A result already stored without a claim key stays that way: no key was kept with it.
  */
 import type { OfficialResultRow } from "../../src/lib/net/wire";
-import { driverNameKey, EVENT_ID_RE } from "./board";
-import { accountsOfKeys, keyProvesName, type NameOwner } from "./name-proof";
-import type { D1Database, D1PreparedStatement } from "./types";
+import { nameProblem } from "../../src/lib/net/name-filter";
+import { claimName, driverNameKey, EVENT_ID_RE, isBanned } from "./board";
+import { accountOfKey, accountsOfKeys, keyProvesName, type NameOwner } from "./name-proof";
+import type { D1Database, D1PreparedStatement, R2Bucket } from "./types";
 
 type Answer = { status: number; body: unknown };
 const fail = (error: string, status = 400): Answer => ({ status, body: { ok: false, error } });
@@ -63,9 +66,57 @@ export async function provenNameKeys(db: D1Database, entrants: Record<string, Ra
   return out;
 }
 
-/** Stores a final result; storing the same race again changes nothing */
-export async function storeRaceResult(db: D1Database, race: StoredRace, rows: OfficialResultRow[], entrants: Record<string, RaceEntrant>): Promise<void> {
+/** The race server's stand-in name for a car without one of its own or with a refused one (race.ts): many people, so never claimed */
+const STAND_IN_NAME_KEY = "driver";
+
+/**
+ * Claims the name each finisher raced under for its driver key when nobody holds it or its claim has lapsed, and adds
+ * those cars to `proven`. It is the board's own claim (board.ts claimName: a lapsed owner's laps go with their claim,
+ * and a key on a player account brings the name onto it) after the board's checks (the name filter, driver_bans).
+ * Only a car classified as a finisher claims: a car that never finished (or was disqualified) took no name, which keeps
+ * a grid of idle cars from taking names. A name another car in the race proved (`held`) is in use, lapsed or not, so
+ * nobody takes it here. Cars are taken in finishing order, so two cars under one free name resolve the same way every
+ * time. A claim that fails leaves the car unproven; the result is stored all the same.
+ */
+async function claimRaceNames(
+  db: D1Database,
+  ghosts: R2Bucket | undefined,
+  rows: readonly OfficialResultRow[],
+  entrants: Record<string, RaceEntrant>,
+  proven: Map<string, string>,
+  held: ReadonlySet<string>,
+  nowMs: number,
+): Promise<void> {
+  for (const r of [...rows].sort((a, b) => a.position - b.position)) {
+    const e = entrants[r.peer];
+    if (r.dnf || r.dq || proven.has(r.peer) || !e?.keyHash) continue;
+    const nameKey = driverNameKey(e.name);
+    if (!nameKey || nameKey === STAND_IN_NAME_KEY || held.has(nameKey) || nameProblem(e.name)) continue;
+    try {
+      const account = await accountOfKey(db, e.keyHash);
+      if (await isBanned(db, e.keyHash, [nameKey], account?.accountId)) continue;
+      if (await claimName({ db, ghosts }, nameKey, e.keyHash, account, nowMs)) proven.set(r.peer, nameKey);
+    } catch (err) {
+      console.error("race name claim", err);
+    }
+  }
+}
+
+/**
+ * Stores a final result; storing the same race again changes nothing. Racing under a name its key proves counts as
+ * using it, so the claim doesn't lapse (board.ts) while its driver still races. `ghosts` is the board's lap ghosts, for
+ * the laps a lapsed claim leaves behind
+ */
+export async function storeRaceResult(
+  db: D1Database,
+  race: StoredRace,
+  rows: OfficialResultRow[],
+  entrants: Record<string, RaceEntrant>,
+  ghosts?: R2Bucket,
+): Promise<void> {
   const proven = await provenNameKeys(db, entrants);
+  const held = new Set(proven.values());
+  await claimRaceNames(db, ghosts, rows, entrants, proven, held, race.finishedMs);
   const writes: D1PreparedStatement[] = [
     db
       .prepare("INSERT OR IGNORE INTO races (id, week, kind, track_id, vehicle, laps, finished_ms) VALUES (?, ?, ?, ?, ?, ?, ?)")
@@ -80,6 +131,9 @@ export async function storeRaceResult(db: D1Database, race: StoredRace, rows: Of
         )
         .bind(race.id, r.position, proven.get(r.peer) ?? null, e?.name ?? "Driver", e?.code ?? "DRV", r.dnf ? null : r.timeS, r.penaltyS, r.laps, r.bestLapMs, r.dnf ? 1 : 0, r.grid),
     );
+  }
+  for (const nameKey of held) {
+    writes.push(db.prepare("UPDATE drivers SET last_seen = ? WHERE name_key = ? AND last_seen < ?").bind(race.finishedMs, nameKey, race.finishedMs));
   }
   await db.batch(writes);
 }

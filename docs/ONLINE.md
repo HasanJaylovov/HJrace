@@ -89,7 +89,7 @@ How the track-limits rule sets score off-track strikes:
 - If you disconnect mid-race, the client automatically attempts to reconnect; only drivers who started on the grid can rejoin an active race.
 - Each car submits its finish time. Official results finalize once every car finishes or 90 seconds after the winner crosses the line.
 - The open-races card tracks **This week's top drivers** (top five ranked by wins, then podiums) alongside your personal record (races, wins, podiums, and best finish).
-- Results only count toward your standings if your client proves ownership of your driver name with its driver key, meaning you must first claim your name by posting a lap to any leaderboard.
+- Results only count toward your standings if your client proves ownership of your driver name with its driver key. Finishing an open race under a name nobody holds claims it for your key, the same as posting your first lap. A race under a name someone else holds doesn't count for you.
 
 ## Lap boards
 
@@ -125,13 +125,13 @@ Invalid laps display **Invalid: track limits** or **Invalid: wall contact** on t
 
 ### Driver name and identity key
 
-- The first lap you post claims your name with your driver key, a random code kept in your browser. Later laps under that name, ignoring case and extra spaces, need the same key.
+- The first lap you post, or the first open race you finish, claims your name with your driver key, a random code kept in your browser. Later laps under that name, ignoring case and extra spaces, need the same key.
 - Without it the board answers "This name is taken. Sign in to the account that holds it, import your driver key under Lap Times, or race under another name".
 - With an account, every device that joined it posts under its names (see [Accounts](#accounts)).
 - To use your name in another browser, save the key to a file: **Settings > Profile and data > Data**, **Identity key**, **Save**. Then **Load** it in the other browser. **Lap times** has the same pair as **Export key** and **Import key**. Importing a key automatically looks up and restores the driver name and three-letter code claimed by that key. Keep the file private.
 - **Clear saved data**, or clearing the site's data in your browser, deletes the key. Save it first.
 - Renaming (in the settings, or **Rename** on the lap card) moves your laps and race results to the new name and frees the old one. If you already had laps under the new name, the fastest of each kind stays. Ghosts keep the name they were driven under.
-- After six months without an upload, someone else can claim the name. The laps left under it are removed when they do. A name on an account doesn't lapse.
+- After six months without an upload or an open race under the name, someone else can claim it. The laps left under it are removed when they do. A name on an account doesn't lapse.
 
 ### Input icons
 

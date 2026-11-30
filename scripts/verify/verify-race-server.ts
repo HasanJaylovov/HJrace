@@ -16,6 +16,9 @@ import { countdownLabel, nextRaceSlot, RACE_COUNTDOWN_MS, RACE_JOIN_CUTOFF_MS, r
 import { encodeState, MAX_STATE_PACKETS_PER_S, PROTOCOL_VERSION, sanitizeControl, stateInfoJson, type ControlMessage, type LobbyState, type RaceStartInfo } from '../../src/lib/net/wire';
 import type { StatePacketFields } from '../../src/lib/net/state-codec';
 import { sha256Hex } from '../../cloudflare/api/board';
+import { driverRecord, storeRaceResult } from '../../cloudflare/api/results';
+import type { R2Bucket } from '../../cloudflare/api/types';
+import type { OfficialResultRow } from '../../src/lib/net/wire';
 import { parseDriverRecord, parseWeekRaceResults } from '../../src/lib/net/race-results';
 import { FakeSocket, fakeD1, fakeState } from '../lib/fake-cloudflare';
 
@@ -152,7 +155,11 @@ async function main() {
   // Driver keys: Al's owns his name on the board, Bea's is not the key her name was claimed with
   const keyAl = 'k'.repeat(40);
   const keyBea = 'b'.repeat(40);
-  await db.prepare("INSERT INTO drivers (name_key, key_hash, claimed_at, last_seen) VALUES ('al', ?, 1, 1), ('bea', ?, 1, 1)").bind(await sha256Hex(keyAl), await sha256Hex('x'.repeat(40))).run();
+  // Bea's claim is recent: it holds her name, so a race can't take it for another key
+  await db
+    .prepare("INSERT INTO drivers (name_key, key_hash, claimed_at, last_seen) VALUES ('al', ?, 1, 1), ('bea', ?, 1, ?)")
+    .bind(await sha256Hex(keyAl), await sha256Hex('x'.repeat(40)), slot.startsMs)
+    .run();
   await server.webSocketMessage(al, JSON.stringify({ ctl: { type: 'identify', driverKey: keyAl }, from: 'peer_al' }));
   await server.webSocketMessage(al, JSON.stringify({ ctl: { type: 'identify', driverKey: 'z'.repeat(40) }, from: 'peer_al' }));
   await server.webSocketMessage(bea, JSON.stringify({ ctl: { type: 'identify', driverKey: keyBea }, from: 'peer_bea' }));
@@ -345,6 +352,107 @@ async function main() {
   const none = (await (await api('/api/drivers/record?name=Bea', withDb)).json()) as { starts: number; bestFinish: number | null };
   check('an unproven name has no record', none.starts === 0 && none.bestFinish === null, JSON.stringify(none));
   check('a bad week or no name is refused; without races or the database, no results', (await api('/api/races/results?week=x', withDb)).status === 400 && (await api('/api/drivers/record', withDb)).status === 400 && (await api(`/api/races/results?week=${rules.id}`, live)).status === 404 && (await api(`/api/races/results?week=${rules.id}`, { ...withDb, ONLINE_RACES: 'off' })).status === 404);
+
+  // #295: a finisher's name is claimed at the result when nobody holds it (or its claim has lapsed), so a driver's
+  // races count before their first board lap. The board's own claim (board.ts claimName), after its checks
+  {
+    const DAY = 86_400_000;
+    const t0 = Date.UTC(2026, 10, 30, 12);
+    const cdb = fakeD1(['0001_lap_boards.sql', '0002_race_results.sql', '0011_accounts.sql', '0012_driver_bans.sql'].map((f) => readFileSync(join(__dirname, '../../cloudflare/migrations', f), 'utf8')).join('\n'));
+    const deletedGhosts: string[] = [];
+    const ghosts = { get: async () => null, put: async () => null, delete: async (k: string | string[]) => void deletedGhosts.push(...[k].flat()) } as unknown as R2Bucket;
+    const hash = (k: string) => sha256Hex(k);
+    let raceN = 0;
+    /** One race, cars in finishing order: a name, its driver key if it showed one, and whether it failed to finish */
+    const raceOf = async (cars: { name: string; key?: string; dnf?: boolean }[], finishedMs = t0) => {
+      const rows: OfficialResultRow[] = [];
+      const entrants: Record<string, { name: string; code: string; keyHash?: string }> = {};
+      for (const [i, c] of cars.entries()) {
+        const peer = `peer_c${i}`;
+        rows.push({ peer, position: i + 1, timeS: c.dnf ? null : 300 + i, penaltyS: 0, laps: c.dnf ? 1 : 3, bestLapMs: null, dnf: c.dnf === true, grid: i + 1 });
+        entrants[peer] = { name: c.name, code: c.name.slice(0, 3).toUpperCase(), keyHash: c.key ? await hash(c.key) : undefined };
+      }
+      await storeRaceResult(cdb, { id: `claim-${++raceN}`, week: rules.id, kind: 'open', trackId: 'chang', vehicle: 'mtr-496r', laps: 3, finishedMs }, rows, entrants, ghosts);
+    };
+    const record = async (name: string) =>
+      (await driverRecord(cdb, new URL(`https://librecorsa.test/api/drivers/record?name=${encodeURIComponent(name)}`))).body as { starts: number; wins: number; podiums: number };
+    const owner = (nameKey: string) => cdb.prepare('SELECT key_hash, claimed_at, last_seen, account_id FROM drivers WHERE name_key = ?').bind(nameKey).first<{ key_hash: string; claimed_at: number; last_seen: number; account_id: string | null }>();
+    const credited = async (nameKey: string) => (await cdb.prepare('SELECT COUNT(*) AS n FROM race_cars WHERE name_key = ?').bind(nameKey).first<{ n: number }>())?.n ?? 0;
+    const lap = (id: string, nameKey: string) =>
+      cdb
+        .prepare("INSERT INTO laps (id, track_id, vehicle, physics, event, assists, realism, surface, compound, name_key, driver_name, driver_code, lap_time_ms, s1_ms, s2_ms, s3_ms, recorded_at, created_at) VALUES (?, 'chang', 'mtr-496r', 2, '', 'pro', 'full', 'dry', 'soft', ?, ?, 'XXX', 90000, 1, 1, 1, 1, 1)")
+        .bind(id, nameKey, nameKey)
+        .run();
+    const KEY_NIA = 'n'.repeat(43);
+    const KEY_TOM = 't'.repeat(43);
+    const KEY_THIEF = 'h'.repeat(43);
+    const KEY_BANNED = 'q'.repeat(43);
+    const KEY_LIA = 'l'.repeat(43);
+    const KEY_LAPSED = 'p'.repeat(43);
+    const KEY_ANA = 'a'.repeat(43);
+
+    // A browser that made its key for this race, under a name nobody holds: two wins, both counted
+    await raceOf([{ name: 'Nia', key: KEY_NIA }, { name: 'Driver' }]);
+    const nia = await owner('nia');
+    check('#295: a finisher with a new key and a free name claims it for that key at the result', nia?.key_hash === (await hash(KEY_NIA)) && nia.claimed_at === t0, JSON.stringify(nia));
+    await raceOf([{ name: 'NIA ', key: KEY_NIA }], t0 + DAY);
+    const niaRec = await record('Nia');
+    check('#295: and both of their wins count in the record', niaRec.wins === 2 && niaRec.starts === 2 && niaRec.podiums === 2, JSON.stringify(niaRec));
+
+    // A name another key holds stays uncredited, and its claim is untouched
+    await cdb.prepare("INSERT INTO drivers (name_key, key_hash, claimed_at, last_seen, account_id) VALUES ('tom', ?, 1, ?, NULL)").bind(await hash(KEY_TOM), t0 - 10 * DAY).run();
+    await lap('tom-lap', 'tom');
+    await raceOf([{ name: 'Tom', key: KEY_THIEF }]);
+    const tom = await owner('tom');
+    check("#295: a name another key holds stays uncredited, its claim and laps untouched", (await credited('tom')) === 0 && tom?.key_hash === (await hash(KEY_TOM)) && (await record('Tom')).wins === 0 && (await cdb.prepare("SELECT id FROM laps WHERE id = 'tom-lap'").first()) !== null, JSON.stringify(tom));
+    // Its owner racing under it keeps the claim alive
+    await raceOf([{ name: 'Tom', key: KEY_TOM }], t0 + 2 * DAY);
+    check('#295: the owner racing under a held name is credited and the claim counts as used', (await credited('tom')) === 1 && (await owner('tom'))?.last_seen === t0 + 2 * DAY);
+
+    // Barred drivers claim nothing: by key (under another name) or by name
+    await cdb.prepare("INSERT INTO driver_bans (name_key, key_hash, reason, banned_at) VALUES ('cheat', ?, 'x', 1), ('zed', NULL, 'x', 1)").bind(await hash(KEY_BANNED)).run();
+    await raceOf([{ name: 'Bo', key: KEY_BANNED }, { name: 'Zed', key: 'z'.repeat(43) }]);
+    check('#295: a barred key or a barred name claims nothing', (await owner('bo')) === null && (await owner('zed')) === null && (await credited('bo')) === 0 && (await credited('zed')) === 0);
+
+    // No claim without a finish, under the stand-in name, under a refused name, or for a car without a key
+    await raceOf([{ name: 'Driver', key: 'd'.repeat(43) }, { name: 'Admin', key: 'e'.repeat(43) }, { name: 'Kai' }, { name: 'Dan', key: 'f'.repeat(43), dnf: true }]);
+    check('#295: no claim for a DNF, the stand-in "Driver", a refused name or a car that showed no key', (await owner('driver')) === null && (await owner('admin')) === null && (await owner('kai')) === null && (await owner('dan')) === null);
+
+    // Two finishers under one free name: the first home claims it, the other stays uncredited
+    await raceOf([{ name: 'Max', key: 'm'.repeat(43) }, { name: 'max', key: 'w'.repeat(43) }]);
+    const maxRows = await cdb.prepare("SELECT position, name_key FROM race_cars WHERE race_id = ? ORDER BY position").bind(`claim-${raceN}`).all<{ position: number; name_key: string | null }>();
+    check('#295: two cars under one free name: the first home claims it', (await owner('max'))?.key_hash === (await hash('m'.repeat(43))) && maxRows.results[0].name_key === 'max' && maxRows.results[1].name_key === null, JSON.stringify(maxRows.results));
+
+    // A lapsed claim is taken as a first upload takes it: the lapsed owner's laps (and ghosts) go with their claim
+    await cdb.prepare("INSERT INTO drivers (name_key, key_hash, claimed_at, last_seen) VALUES ('lia', ?, 1, ?)").bind(await hash(KEY_LAPSED), t0 - 200 * DAY).run();
+    await lap('lia-old', 'lia');
+    await raceOf([{ name: 'Lia', key: KEY_LIA }]);
+    check(
+      '#295: a claim lapsed six months is taken by the finisher, and the laps left under it go',
+      (await owner('lia'))?.key_hash === (await hash(KEY_LIA)) && (await credited('lia')) === 1 && (await cdb.prepare("SELECT id FROM laps WHERE id = 'lia-old'").first()) === null && deletedGhosts.includes('laps/lia-old.json'),
+      JSON.stringify(deletedGhosts),
+    );
+    // A driver whose own claim lapsed keeps it, and their laps, by racing under it
+    await cdb.prepare("INSERT INTO drivers (name_key, key_hash, claimed_at, last_seen) VALUES ('ola', ?, 1, ?)").bind(await hash(KEY_LAPSED), t0 - 200 * DAY).run();
+    await lap('ola-own', 'ola');
+    await raceOf([{ name: 'Ola', key: KEY_LAPSED }]);
+    check("#295: a driver racing under their own lapsed claim keeps it and their laps", (await owner('ola'))?.last_seen === t0 && (await cdb.prepare("SELECT id FROM laps WHERE id = 'ola-own'").first()) !== null && (await credited('ola')) === 1);
+    // Even when another car in the same race finishes ahead under that name with a new key
+    await cdb.prepare("INSERT INTO drivers (name_key, key_hash, claimed_at, last_seen) VALUES ('uma', ?, 1, ?)").bind(await hash(KEY_LAPSED), t0 - 200 * DAY).run();
+    await lap('uma-own', 'uma');
+    await raceOf([{ name: 'Uma', key: 'u'.repeat(43) }, { name: 'Uma', key: KEY_LAPSED }]);
+    const umaRows = await cdb.prepare('SELECT position, name_key FROM race_cars WHERE race_id = ? ORDER BY position').bind(`claim-${raceN}`).all<{ position: number; name_key: string | null }>();
+    check(
+      '#295: a name its lapsed owner races under in the same race is not taken by another car',
+      (await owner('uma'))?.key_hash === (await hash(KEY_LAPSED)) && (await cdb.prepare("SELECT id FROM laps WHERE id = 'uma-own'").first()) !== null && umaRows.results[0].name_key === null && umaRows.results[1].name_key === 'uma',
+      JSON.stringify(umaRows.results),
+    );
+
+    // A key on a player account brings the name it claims onto the account
+    await cdb.prepare("INSERT INTO account_keys (key_hash, account_id, added_at) VALUES (?, 'acc1', 1)").bind(await hash(KEY_ANA)).run();
+    await raceOf([{ name: 'Ana', key: KEY_ANA }]);
+    check('#295: a key on an account claims the name onto the account', (await owner('ana'))?.account_id === 'acc1' && (await credited('ana')) === 1);
+  }
 
   // Duplicate / blank driver codes in a scheduled race lobby are normalized and deduplicated
   {

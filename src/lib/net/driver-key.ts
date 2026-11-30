@@ -1,8 +1,9 @@
 /**
  * The driver key: a random secret kept in this browser that claims the player's name on the online board
- * (cloudflare/api/board.ts stores only its SHA-256). It is sent with uploads, renames, key lookups and account joins
- * and nowhere else, never written into lap or ghost files, and can be exported to a file to move to another browser or
- * device.
+ * (cloudflare/api/board.ts stores only its SHA-256). It is sent with uploads, renames, key lookups, account joins,
+ * race reports and supporter codes, and to the race server in an open race (`identify`, multiplayer-sync.ts: a finish
+ * there claims a free name too, cloudflare/api/results.ts), and nowhere else. It is never written into lap or ghost
+ * files, and can be exported to a file to move to another browser or device.
  */
 import { text as t } from "@/lib/text";
 import { codeFromName, sanitizeDriverCode, sanitizeDriverName, type DriverProfile } from "@/lib/settings/player-settings";

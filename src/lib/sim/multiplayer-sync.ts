@@ -69,7 +69,7 @@ import {
   type RoomSessionInfo,
   type VehicleRule,
 } from '@/lib/net/wire';
-import { loadDriverKey } from '@/lib/net/driver-key';
+import { getOrCreateDriverKey } from '@/lib/net/driver-key';
 import { carPhysicsVersion } from '@/lib/sim/lap-types';
 import { roomModRefOf, roomTrackStatus } from '@/lib/mods/room-content';
 import { MP_HEAVY_JITTER_MS, MP_HEAVY_LOSS_PCT } from '@/lib/sim/mp-contact';
@@ -2206,9 +2206,9 @@ export class MultiplayerSyncManager {
           this.doneRaceId = null;
           this.sendControl(this.helloMessage());
           if (this.localReady) this.sendControl({ type: 'ready', ready: true });
-          // The race server credits a result to a name only when this browser's driver key owns it
-          const driverKey = this.inScheduledRace ? loadDriverKey() : null;
-          if (driverKey) this.sendControl({ type: 'identify', driverKey });
+          // The race server credits a result to a name only when this browser's driver key owns it, and a finish
+          // under a free name claims it for the key: a browser without one yet makes it now, as a first upload would
+          if (this.inScheduledRace) this.sendControl({ type: 'identify', driverKey: getOrCreateDriverKey() });
         }
         this.setLobby(msg.lobby);
         // The host moved to a mod circuit this copy hasn't got (or has in another version): not ready for that one
