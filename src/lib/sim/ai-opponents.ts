@@ -1727,7 +1727,7 @@ export class AiOpponentField implements AiRace {
             return c.removed;
           },
           get incident() {
-            return c.retired || c.control?.incident === true || c.control?.racing === false;
+            return c.retired || c.control?.incident === true;
           },
           get inPit() {
             return c.pitRun !== null;
