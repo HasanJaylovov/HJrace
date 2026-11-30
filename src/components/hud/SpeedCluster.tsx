@@ -77,6 +77,8 @@ export const SpeedCluster: React.FC<SpeedClusterProps> = ({
   const channels = telemetry.f12026;
   const [revStart, revFull] = revRangeFor(channels?.carId);
   const hasErs = channels?.hasErs ?? true;
+  // A hybrid's own battery reads here too, though it has none of an ERS car's boost
+  const hasBattery = channels?.hasBattery ?? hasErs;
   const lit = Math.round(((telemetry.rpm - revStart) / (revFull - revStart)) * REV_LEDS);
   const flash = atShiftPoint(telemetry.rpm, revFull);
   const gear = telemetry.gear === 0 ? "N" : telemetry.gear < 0 ? "R" : String(telemetry.gear);
@@ -229,7 +231,7 @@ export const SpeedCluster: React.FC<SpeedClusterProps> = ({
     </>
   );
 
-  const readout = hasErs ? (
+  const readout = hasBattery ? (
     <span className="flex items-baseline gap-1.5">
       <span className={HUD_LBL}>{ersLabel}</span>
       <span className="lc-data text-[17px] leading-none" style={{ color: ersColor }}>

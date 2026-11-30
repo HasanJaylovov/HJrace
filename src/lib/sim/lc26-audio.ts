@@ -28,6 +28,16 @@ interface EngineEntry extends LoopEntry {
    * `rpm` the speed it plays at its own pitch. Without it the layer's loops are anchors crossfaded with their neighbours
    */
   gain?: [number, number][];
+  /**
+   * With `gain`, the loop's own gain over the throttle, [throttle, gain], times its gain over rpm (a bank ported
+   * automatically from its FMOD events: each instrument's own throttle curves, its layer's `throttleGain` flat)
+   */
+  throttle?: [number, number][];
+  /**
+   * Its playback rate over rpm, [rpm, rate], in place of rpm / `rpm` (an instrument with a pitch curve, one that does
+   * not follow the revs, or one whose root is so far from where it plays that rpm / root leaves 0.25..4)
+   */
+  rate?: [number, number][];
 }
 interface TurboEntry extends LoopEntry {
   boost: number;
@@ -148,6 +158,12 @@ export interface Lc26AudioManifest {
   throttleGain?: Partial<Record<'ext' | 'int', { on: [number, number][]; off: [number, number][] }>>;
   /** The engine is heard as its loops and gains have it (a source's own mix): no rpm/load low-pass or presence shelf */
   flatEngine?: boolean;
+  /**
+   * The lowest rpm the engine's loops are played at, in place of 0.75 of the lowest key (a bank ported automatically
+   * from its FMOD events: its keys are the bank's roots, an idle loop's as high as 2000 rpm, and its loops' gains say
+   * where each plays)
+   */
+  rpmFloor?: number;
   limiterParamEffect?: { ext: number; int: number };
   /**
    * Overrun pops on a lift above `popMinRpm`, then crackle above `crackleMinRpm` (default: the LC26's 8500 / 9000);
@@ -455,6 +471,10 @@ export class LoopGrid {
   public readonly voices: LoopVoice[];
   /** Per voice (in key order), its gain along the axis: no neighbour crossfade */
   private readonly gains: [number, number][][] | null;
+  /** Per voice (in key order), with `gains`: its own gain over the throttle (`EngineEntry.throttle`), if it has one */
+  private readonly throttles: ([number, number][] | undefined)[] | null;
+  /** Per voice (in key order): its playback rate along the axis (`EngineEntry.rate`), in place of x / key */
+  private readonly rates: ([number, number][] | undefined)[] | null;
   /** Where the voices' pitch glide has got to on the grid axis: a voice waking mid-sweep joins the others there, instead
    * of starting at the target up to a few semitones away from them. `glideT` < 0: no glide under way (the grid has
    * not played yet or was silent last update), so waking voices start at the target */
@@ -463,11 +483,24 @@ export class LoopGrid {
   private glideTau = 0.02;
   private glideT = -1;
 
-  /** `gains`: one table per key (in the keys' order), or none for the neighbour crossfade */
-  constructor(ctx: AudioContext, destination: AudioNode, keys: number[], gains?: ([number, number][] | undefined)[]) {
-    const order = keys.map((k, i) => ({ k, g: gains?.[i] })).sort((a, b) => a.k - b.k);
+  /**
+   * `gains`: one table per key (in the keys' order), or none for the neighbour crossfade; `own`: per key, its own gain
+   * over the throttle and playback rate over the axis (`EngineEntry.throttle`, `rate`), where it has them
+   */
+  constructor(
+    ctx: AudioContext,
+    destination: AudioNode,
+    keys: number[],
+    gains?: ([number, number][] | undefined)[],
+    own?: ({ throttle?: [number, number][]; rate?: [number, number][] } | undefined)[]
+  ) {
+    const order = keys.map((k, i) => ({ k, g: gains?.[i], o: own?.[i] })).sort((a, b) => a.k - b.k);
     this.voices = order.map(({ k }) => new LoopVoice(ctx, destination, k));
     this.gains = order.length > 0 && order.every(({ g }) => g && g.length > 0) ? order.map(({ g }) => g!) : null;
+    const throttles = order.map(({ o }) => (o?.throttle?.length ? o.throttle : undefined));
+    this.throttles = this.gains && throttles.some(Boolean) ? throttles : null;
+    const rates = order.map(({ o }) => (o?.rate?.length ? o.rate : undefined));
+    this.rates = rates.some(Boolean) ? rates : null;
   }
 
   public voiceFor(key: number): LoopVoice | undefined {
@@ -479,6 +512,7 @@ export class LoopGrid {
    * @param level    overall gain
    * @param pitched  playbackRate = x / key (pitch tracks the axis) when true, 1 otherwise
    * @param rateScale multiplies every playbackRate (the Doppler shift of a car heard from outside)
+   * @param throttle  the throttle the loops' own throttle gains are read at (`EngineEntry.throttle`); none: not applied
    */
   public update(
     x: number,
@@ -488,7 +522,8 @@ export class LoopGrid {
     dt: number,
     tau: number,
     pitchTau = 0.02,
-    rateScale = 1
+    rateScale = 1,
+    throttle?: number
   ): void {
     const vs = this.voices;
     if (vs.length === 0) return;
@@ -518,8 +553,11 @@ export class LoopGrid {
       if (this.gains) w = lerpTable(this.gains[vi], x);
       else if (v === lo) w = Math.cos(f * Math.PI * 0.5);
       else if (v === hi) w = Math.sin(f * Math.PI * 0.5);
-      const rate = (pitched ? Math.min(4, Math.max(0.25, x / v.key)) : 1) * rateScale;
-      const wake = (pitched ? Math.min(4, Math.max(0.25, this.glideX / v.key)) : 1) * rateScale;
+      const own = this.throttles?.[vi];
+      if (own && throttle !== undefined) w *= lerpTable(own, throttle);
+      const rt = this.rates?.[vi];
+      const rate = (rt ? lerpTable(rt, x) : pitched ? Math.min(4, Math.max(0.25, x / v.key)) : 1) * rateScale;
+      const wake = (rt ? lerpTable(rt, this.glideX) : pitched ? Math.min(4, Math.max(0.25, this.glideX / v.key)) : 1) * rateScale;
       v.set(w * level, rate, now, dt, tau, pitchTau, wake);
     }
   }
@@ -658,13 +696,19 @@ export class Lc26SoundBank {
     // Engine loops pitch across 0.75x of the lowest anchor up to 1.35x of the highest anchor, and at least up to the
     // car's limiter (`update`): a bank whose top anchor sits far below it still rises with the revs
     const rpms = [...manifest.engine.ext, ...manifest.engine.int].map((e) => e.rpm);
-    this.rpmRange = [Math.min(...rpms) * 0.75, Math.max(...rpms) * 1.35];
+    this.rpmRange = [manifest.rpmFloor ?? Math.min(...rpms) * 0.75, Math.max(...rpms) * 1.35];
 
     for (const view of ['ext', 'int'] as Lc26View[]) {
       const entries = manifest.engine[view];
       const grid = (layer: 'on' | 'off') => {
         const es = entries.filter((e) => e.layer === layer);
-        return new LoopGrid(ctx, this.viewBus[view], es.map((e) => e.rpm), es.map((e) => e.gain));
+        return new LoopGrid(
+          ctx,
+          this.viewBus[view],
+          es.map((e) => e.rpm),
+          es.map((e) => e.gain),
+          es.map((e) => (e.throttle || e.rate ? { throttle: e.throttle, rate: e.rate } : undefined))
+        );
       };
       this.engine[view] = { on: grid('on'), off: grid('off') };
     }
@@ -1036,8 +1080,9 @@ export class Lc26SoundBank {
       const wOff = (tg ? lerpTable(tg.off, effThrottle) : Math.cos(onness * Math.PI * 0.5)) * shiftOffScale * engineAlive;
       const viewLevel = view === 'int' ? this.viewMix : 1 - this.viewMix;
       const active = viewLevel > 0.002 && engineAlive > 0;
-      this.engine[view].on.update(rpm, active ? wOn : 0, true, now, dt, engineTau, pitchTau);
-      this.engine[view].off.update(rpm, active ? wOff : 0, true, now, dt, engineTau, pitchTau);
+      // (Loops with their own throttle gains, `EngineEntry.throttle`, read them at the throttle the layers' are read at)
+      this.engine[view].on.update(rpm, active ? wOn : 0, true, now, dt, engineTau, pitchTau, 1, effThrottle);
+      this.engine[view].off.update(rpm, active ? wOff : 0, true, now, dt, engineTau, pitchTau, 1, effThrottle);
     }
 
     // Turbo (`boost` = gauge bar; pitched subtly with boost so spool rises naturally)

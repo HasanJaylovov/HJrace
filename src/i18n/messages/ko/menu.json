@@ -30,7 +30,7 @@
     "press": "언론",
     "privacy": "개인정보 처리방침",
     "docs": "문서",
-    "support": "개발자 후원하기",
+    "support": "후원하기",
     "mainMenu": "메인 메뉴",
     "carFixed": "이 레이스에서 고정됨",
     "updateLeavesRoom": "현재 방에서 나가게 됩니다. 저장된 랩과 설정은 유지됩니다.",
@@ -85,7 +85,9 @@
     "carPhysics": "{car}(물리 제작: <maker>{carMaker}</maker>)을(를) 주행했습니다.",
     "bothPhysics": "<maker>{circuitMaker}</maker> 제작 {circuit}에서 {car}(물리 제작: <maker>{carMaker}</maker>)을(를) 주행했습니다.",
     "close": "닫기",
-    "thanks": "이 콘텐츠는 무료로 제작되었습니다. 주행이 즐거우셨다면 제작자에게 직접 감사를 전할 수 있습니다."
+    "thanks": "이 콘텐츠는 무료로 제작되었습니다. 주행이 즐거우셨다면 제작자에게 직접 감사를 전할 수 있습니다.",
+    "own": "LibreCorsa는 무료이며 한 사람이 만들고 있습니다. 자주 플레이하신다면 매달 커피 한 잔으로 서버 운영을 도와주세요.",
+    "ownButton": "LibreCorsa 후원하기"
   },
   "credits": {
     "intro": "LibreCorsa는 브라우저에서 실행되는 오픈 소스 레이싱 시뮬레이터입니다. 서킷과 힐 클라임에서 오픈 휠, GT3, LMDh 및 기타 프로토타입, 로드 카, 그리고 Chaparral 2D, Porsche 934, BMW M1 Procar 같은 클래식 차량을 주행해 보십시오.",
@@ -441,8 +443,9 @@
     "hide": "다시 보지 않기"
   },
   "embedded": {
-    "title": "전체 화면, 레이싱 휠, 저장 데이터는 {site}에서 가장 잘 작동합니다",
-    "play": "{site}에서 전체 화면으로 플레이"
+    "title": "{site}에서 LibreCorsa를 플레이하십시오",
+    "body": "다른 웹사이트가 이 게임을 프레임 안에 표시하고 있습니다. 공식 사이트는 {site} 하나뿐입니다. 그곳에서 플레이해야 랩 기록과 설정이 저장되고 휠도 제대로 작동합니다.",
+    "open": "{site} 열기"
   },
   "liveLine": {
     "online": "<n>{count}</n>명 접속 중",
@@ -1069,6 +1072,7 @@
   "mods": {
     "intro": "모드 패키지는 게임에 서킷, 차량 및 리버리를 추가합니다. 패키지에는 코드가 아닌 데이터만 포함되며, 제거하기 전까지 이 브라우저에 보관됩니다. 모드 서킷이나 모드 차량으로 기록한 랩은 개인 기록으로만 저장되며 온라인 보드와 주간 챌린지에는 등록되지 않습니다.",
     "importZip": ".zip 가져오기",
+    "importArchive": ".zip, .7z, .rar 가져오기",
     "importFolder": "폴더 가져오기",
     "howTo": "모드 제작 방법",
     "importing": "{name} 가져오는 중…",
@@ -1150,8 +1154,6 @@
     "licenceTitle": "라이선스 주의",
     "licenceLine": "제작: {author}, {licence}",
     "licenceHint": "변환된 패키지는 원본의 라이선스를 따릅니다. 다른 게임의 콘텐츠는 대부분 개인 사용만 허용되므로, 라이선스가 허용하지 않는 한 패키지를 공유하지 마십시오.",
-    "showLog": "로그 표시",
-    "hideLog": "로그 숨기기",
     "logLabel": "변환기 로그",
     "logEarlier": "{count, plural, other {(이전 #줄 생략됨)}}",
     "errorBusy": "다른 변환이나 다운로드가 이미 진행 중입니다. 완료될 때까지 기다리거나 중지하십시오.",

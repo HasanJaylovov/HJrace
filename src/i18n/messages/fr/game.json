@@ -181,6 +181,10 @@
     "bulbDetail": "Idée ou contribution de la communauté",
     "creator": "Créateur",
     "creatorDetail": "A créé LibreCorsa",
+    "supporter": "Soutien",
+    "supporterMonthly": "Soutien mensuel",
+    "supporterDetail": "Soutient LibreCorsa",
+    "supporterMonthlyDetail": "Soutient LibreCorsa chaque mois",
     "goat": "GOAT",
     "goatDetail": "Pilote le plus décoré du Hall of Fame. En cas d’égalité en tête, tous partagent le badge.",
     "stig": "S.T.I.G.",
@@ -308,7 +312,8 @@
     "headlights": "Phares allumés / éteints",
     "headlightFlash": "Appels de phares (maintenir)",
     "pitLimiter": "Limiteur de vitesse",
-    "tearOff": "Film détachable de la visière"
+    "tearOff": "Film détachable de la visière",
+    "driveMode": "Mode de conduite suivant (hybride / électrique)"
   },
   "padActions": {
     "shiftUp": "Rapport supérieur",
@@ -335,7 +340,8 @@
     "headlights": "Phares (appui bref : appels de phares, maintenir : allumés / éteints)",
     "headlightFlash": "Appels de phares (maintenir)",
     "pitLimiter": "Limiteur de vitesse",
-    "tearOff": "Film détachable de la visière"
+    "tearOff": "Film détachable de la visière",
+    "driveMode": "Mode de conduite suivant (hybride / électrique)"
   },
   "pedals": {
     "throttle": "Accélérateur",
@@ -921,6 +927,7 @@
   "trackGate": {
     "safeStart": "Démarrage sécurisé actif après une réinitialisation du GPU.",
     "graphicsLow": "Qualité graphique réglée sur Basse après une réinitialisation du GPU.",
+    "weakGpu": "Qualité graphique réglée sur Moyenne avec la Qualité automatique pour cette carte graphique. Vous pouvez la changer dans les Paramètres.",
     "loadFailedStaying": "Échec du chargement du circuit. Reste sur {circuit}.",
     "loadFailedDefault": "Échec du chargement du circuit. {circuit} chargé."
   },

@@ -235,6 +235,42 @@ export function takeSafeStart(store: KeyValueStore | null, nowMs: number): SafeS
   return plan;
 }
 
+/** Set once a weak GPU's first start has been looked at (#278), so the switch below happens once per device */
+export const WEAK_GPU_START_KEY = "librecorsa.weakGpuStart";
+
+/** The graphics fields a weak GPU's first start looks at (Ultra is never the default, so it is left as it is) */
+export interface StartGraphics {
+  quality: "low" | "medium" | "high" | "ultra";
+  renderScale: number;
+  autoQuality: boolean;
+}
+
+/**
+ * Whether this start moves the graphics to Medium with automatic quality on (#278: an Intel UHD 620 laptop drove at
+ * 16 fps on the desktop default, High at 100 %). Only on a desktop whose GPU is an older Intel chip or a CPU rasteriser
+ * and whose graphics are still the desktop defaults (High, 100 %, automatic quality off): phones already start on
+ * Medium, and a preset the player changed is theirs. It happens once per device: a player who goes back to High keeps
+ * it. The caller saves the graphics and says so.
+ */
+export function takeWeakGpuStart(store: KeyValueStore | null, gpu: GpuClass, graphics: StartGraphics, touch: boolean): boolean {
+  if (touch || (gpu !== "weak" && gpu !== "software") || !weakGpuStartOpen(store)) return false;
+  trySet(store, WEAK_GPU_START_KEY, "1");
+  return graphics.quality === "high" && Math.abs(graphics.renderScale - 1) < 1e-6 && !graphics.autoQuality;
+}
+
+/**
+ * Whether a weak GPU's first start is still to be looked at: not yet on this device, and storage works (without it the
+ * switch could not be kept, and the line would come back at every start)
+ */
+export function weakGpuStartOpen(store: KeyValueStore | null): boolean {
+  return store !== null && tryGet(store, WEAK_GPU_START_KEY) === null;
+}
+
+/** The renderer this device drew with last time, or a fresh probe's on a first visit (null where WebGL is refused) */
+export function knownRenderer(store: KeyValueStore | null = browserStore()): string | null {
+  return tryGet(store, GPU_NAME_KEY) ?? probeRenderer();
+}
+
 /** A context was lost on this page, or a loss is remembered: a refused context then likely comes from that reset */
 export function lostRecently(store: KeyValueStore | null = browserStore()): boolean {
   return lostThisPage || hasRecentLoss(store);

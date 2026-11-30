@@ -58,6 +58,11 @@
       "onPlatform": "{platform}의 {outlet}",
       "more": "언론 보도 및 프레스 키트"
     },
+    "donateTile": {
+      "title": "후원하기",
+      "hint": "LibreCorsa를 무료로 유지하고 서버를 계속 운영할 수 있도록",
+      "label": "후원하기: LibreCorsa와 서킷·차량을 만든 모더들을 후원하세요"
+    },
     "whatsNew": {
       "intro": "패치 노트 및 최근 업데이트입니다.",
       "commitLog": "GitHub 커밋 기록",
@@ -119,8 +124,10 @@
         "download": "앱 다운로드",
         "press": "모든 언론 보도 및 프레스 키트",
         "docs": "문서",
+        "controls": "조작",
+        "faq": "FAQ",
         "privacy": "개인정보 처리방침",
-        "support": "개발자 후원하기"
+        "support": "후원하기"
       }
     },
     "facts": {

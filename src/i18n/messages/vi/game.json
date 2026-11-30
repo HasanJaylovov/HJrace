@@ -181,6 +181,10 @@
     "bulbDetail": "Ý tưởng hoặc đóng góp cho cộng đồng",
     "creator": "Người tạo",
     "creatorDetail": "Đã tạo ra LibreCorsa",
+    "supporter": "Người ủng hộ",
+    "supporterMonthly": "Người ủng hộ hằng tháng",
+    "supporterDetail": "Ủng hộ LibreCorsa",
+    "supporterMonthlyDetail": "Ủng hộ LibreCorsa mỗi tháng",
     "goat": "GOAT",
     "goatDetail": "Tay đua giàu thành tích nhất Đại sảnh Danh vọng. Nếu đồng hạng đầu, tất cả cùng nhận huy hiệu.",
     "stig": "S.T.I.G.",
@@ -308,7 +312,8 @@
     "headlights": "Bật / tắt đèn pha",
     "headlightFlash": "Nháy đèn pha (giữ)",
     "pitLimiter": "Giới hạn tốc độ pit",
-    "tearOff": "Bóc lớp phim kính mũ"
+    "tearOff": "Bóc lớp phim kính mũ",
+    "driveMode": "Chế độ lái tiếp theo (hybrid / điện)"
   },
   "padActions": {
     "shiftUp": "Lên số",
@@ -335,7 +340,8 @@
     "headlights": "Đèn pha (nhấn: nháy, giữ: bật / tắt)",
     "headlightFlash": "Nháy đèn pha (giữ)",
     "pitLimiter": "Giới hạn tốc độ pit",
-    "tearOff": "Bóc lớp phim kính mũ"
+    "tearOff": "Bóc lớp phim kính mũ",
+    "driveMode": "Chế độ lái tiếp theo (hybrid / điện)"
   },
   "pedals": {
     "throttle": "Chân ga",
@@ -921,6 +927,7 @@
   "trackGate": {
     "safeStart": "Đang khởi động chế độ an toàn sau sự cố GPU.",
     "graphicsLow": "Đồ họa đã chuyển về Thấp sau sự cố GPU.",
+    "weakGpu": "Đồ họa đã chuyển về Trung bình và bật Chất lượng tự động cho card đồ họa này. Bạn có thể đổi lại trong Cài đặt.",
     "loadFailedStaying": "Tải đường đua thất bại. Tiếp tục ở {circuit}.",
     "loadFailedDefault": "Tải đường đua thất bại. Đã tải {circuit}."
   },

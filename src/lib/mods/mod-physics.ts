@@ -8,7 +8,9 @@ import type { CarSimProfile } from "@/lib/sim/f12026-car/F12026CarSim";
  *
  * The patch can only change what the base model has, value for value of the same kind: a number for a number, a list
  * for a list, an object merged key by key. A key the base hasn't got, or a value of another kind, is a problem named by
- * its path, so a typo never passes as a car that drives like the base. Numbers must be finite, and what the simulation
+ * its path, so a typo never passes as a car that drives like the base. The exceptions are the simulation's optional
+ * values (`OPTIONAL_PROFILE_KEYS`, `OPTIONAL_PATHS`: a launch rpm, a turbo, a second bump stop, a fuel tank's place, a
+ * rear tyre's own values…), which a patch may add to a base without them, each checked for its shape. Numbers must be finite, and what the simulation
  * divides by (a mass, an inertia, the car's and the wheels' dimensions, a gear ratio, a limiter) stays above zero;
  * anything else may be zero (a part switched off) or negative (a position, a camber). Tables keep their shape: a
  * curve's points stay [x, y] pairs in rising x, a suspension point stays [x, y, z], a two-value range stays two values.
@@ -36,6 +38,202 @@ const OPTIONAL_PROFILE_KEYS: ReadonlySet<string> = new Set([
   "setupPressureRefC",
   "aiMaxKerbRiseM",
 ]);
+
+/**
+ * Optional values deeper in the config a patch may set though the base model leaves them out (the simulation's
+ * defaults apply there), by path with a tyre compound's or an axle's name as `*`: each checked for its shape here, as
+ * the base's own value would check it. A tyre compound's `rearOverride` is checked value for value against the
+ * compound's own (front) values, in `mergeCompound`
+ */
+const positive = (v: unknown): boolean => typeof v === "number" && Number.isFinite(v) && v > 0;
+const atLeast0 = (v: unknown): boolean => typeof v === "number" && Number.isFinite(v) && v >= 0;
+const finiteNumber = (v: unknown): boolean => typeof v === "number" && Number.isFinite(v);
+type Check = (v: unknown) => boolean;
+/** An object's check, carrying its optional fields' checks: a base with the object, short of one of them, takes it */
+type ShapedCheck = Check & { readonly optional: Readonly<Record<string, Check>> };
+const shaped = (keys: Record<string, Check>, optional: Record<string, Check> = {}): ShapedCheck =>
+  Object.assign(
+    (v: unknown): boolean =>
+      isRecord(v) && Object.entries(keys).every(([k, ok]) => ok(v[k])) && Object.entries(v).every(([k, x]) => (keys[k] ?? optional[k])?.(x) ?? false),
+    { optional },
+  );
+/** What a hybrid's delivery control may read (`DeliveryInput` in F12026CarConfig.ts) */
+const DELIVERY_INPUTS: ReadonlySet<string> = new Set([
+  "throttle",
+  "brake",
+  "gear",
+  "speedKmh",
+  "rpm",
+  "slipRatioMax",
+  "slipRatioAvg",
+  "latG",
+  "steer",
+  "oversteer",
+  "frontSlipAngleMax",
+  "frontSlipAngleAvg",
+  "rearSlipAngleMax",
+  "rearSlipAngleAvg",
+  "rearSpeedRatio",
+  "none",
+]);
+/** A curve of [x, y] points, x rising, both finite, at most `max` of them */
+const curve =
+  (max: number) =>
+  (v: unknown): boolean =>
+    Array.isArray(v) && v.length > 1 && v.length <= max && isRisingCurve(v) && v.every((r) => finiteNumber((r as number[])[0]) && finiteNumber((r as number[])[1]));
+/** A motor's delivery control (`DeliveryControl`): 1 to 16 stages, each limits' min at most its max */
+const deliveryControl = (v: unknown): boolean =>
+  Array.isArray(v) &&
+  v.length >= 1 &&
+  v.length <= 16 &&
+  v.every(
+    (st) =>
+      shaped(
+        {
+          input: (x) => typeof x === "string" && DELIVERY_INPUTS.has(x),
+          combine: (x) => x === "add" || x === "mult",
+          lut: curve(64),
+          min: finiteNumber,
+          max: finiteNumber,
+        },
+        { filterS: positive },
+      )(st) && (st as { min: number; max: number }).min <= (st as { min: number; max: number }).max,
+  );
+const driveMode = shaped(
+  { name: (x) => typeof x === "string" && x.trim().length > 0 && x.length <= 40 },
+  { crank: deliveryControl, axle: deliveryControl, engineChargeW: atLeast0, holdCharge: (x) => atLeast0(x) && (x as number) <= 1 },
+);
+/** A battery kept as Assetto Corsa keeps it (`ElectricDriveAccounting`) */
+const driveAccounting = shaped(
+  { crankDischargeS: positive, chargePerJ: atLeast0 },
+  {
+    axleDischargeS: positive,
+    recovery: (x) => atLeast0(x) && (x as number) <= 1,
+    brakeRearCorrectionNm: atLeast0,
+    heatChargePerS: atLeast0,
+    buttonOverride: (x) => typeof x === "boolean",
+    brakeChargeOnly: (x) => typeof x === "boolean",
+    aiButton: (x) => typeof x === "boolean",
+  },
+);
+const OPTIONAL_PATHS: ReadonlyMap<string, { ok: (v: unknown) => boolean; what: string }> = new Map([
+  ["profile.config.clutch.launchRpm", { ok: positive, what: "an engine speed above 0 (rpm)" }],
+  [
+    "profile.config.engine.turbo",
+    {
+      ok: shaped(
+        { maxBoost: atLeast0, referenceRpm: positive, gamma: finiteNumber, spoolUpS: positive, spoolRefRpm: positive, spoolDownS: positive, displayMaxBoostBar: atLeast0 },
+        { throttleInBoostLaw: (x) => typeof x === "boolean" },
+      ),
+      what: "a turbo: maxBoost, referenceRpm, gamma, spoolUpS, spoolRefRpm, spoolDownS, displayMaxBoostBar (times and speeds above 0), and throttleInBoostLaw (true or false) if it has one",
+    },
+  ],
+  [
+    "profile.config.engine.torqueByGear",
+    {
+      ok: (v) => Array.isArray(v) && v.length > 1 && v.length <= 32 && isRisingCurve(v) && v.every((r) => atLeast0((r as number[])[0]) && atLeast0((r as number[])[1])),
+      what: "[gear, torque share] points, gears rising, shares 0 or more",
+    },
+  ],
+  ["profile.config.engine.airDensitySensitivity", { ok: atLeast0, what: "a share of 0 or more" }],
+  ["profile.config.chassis.fuelTank", { ok: shaped({ y: finiteNumber, z: finiteNumber }), what: "{ y, z } (m from the CG)" }],
+  ["profile.config.suspensions.*.bumpStop.hardStop", { ok: shaped({ range: atLeast0, rate: atLeast0 }), what: "{ range, rate }, 0 or more" }],
+  ["profile.config.suspensions.*.rockerProgressivityPerM", { ok: (v) => finiteNumber(v) && Math.abs(v as number) <= 20, what: "a number from -20 to 20 (per m)" }],
+  ["profile.config.tyreCompounds.*.front.radiusGrowthPerRadS", { ok: atLeast0, what: "a growth of 0 or more (m per rad/s)" }],
+  ["profile.config.tyreCompounds.*.rear.radiusGrowthPerRadS", { ok: atLeast0, what: "a growth of 0 or more (m per rad/s)" }],
+  ["profile.config.tyreCompounds.*.modelData.rollingResistanceSlipGain", { ok: atLeast0, what: "a gain of 0 or more" }],
+  ["profile.config.tyreCompounds.*.pressureData.pressureRollingGain", { ok: atLeast0, what: "a gain of 0 or more" }],
+  [
+    "profile.config.tyreCompounds.*.wear",
+    {
+      ok: shaped(
+        { curve: (v) => Array.isArray(v) && v.length > 1 && v.length <= 64 && isRisingCurve(v) && v.every((r) => atLeast0((r as number[])[0]) && atLeast0((r as number[])[1])) },
+        { loadScaled: (x) => typeof x === "boolean", loadRefN: positive },
+      ),
+      what: "{ curve: [distance, grip] points, rising, 0 or more }, and loadScaled (true or false) and loadRefN (above 0, N) if it has them",
+    },
+  ],
+  ["profile.config.brakes.handbrakeTorqueNm", { ok: positive, what: "a torque above 0 (Nm)" }],
+  // The AI's and the HUD's plan of the car, on a base that plans without one (the 2026 F1 car drives the circuit's own
+  // guide, made for it): a mod car on it planned on that guide drove the 2026 car's corner speeds, and a 1970s F1 car
+  // slid round every slow corner of RISE on the autopilot
+  [
+    "profile.speedProfile",
+    {
+      ok: shaped(
+        {
+          massKg: positive,
+          downforceCoef: atLeast0,
+          dragCoef: positive,
+          rearDownforceShare: (v) => atLeast0(v) && (v as number) <= 1,
+          rearWeightFraction: (v) => positive(v) && (v as number) < 1,
+          muLat: positive,
+          muLong: positive,
+          maxBrakeForceN: positive,
+          maxDrivePowerW: positive,
+          vMaxMs: positive,
+        },
+        { muLoadExp: atLeast0 },
+      ),
+      what: "a car's plan: massKg, downforceCoef, dragCoef, rearDownforceShare, rearWeightFraction, muLat, muLong, maxBrakeForceN, maxDrivePowerW, vMaxMs (shares from 0 to 1, the rest above 0), and muLoadExp (0 or more) if it has one",
+    },
+  ],
+  // An electric motor on the axle the engine doesn't drive (a hybrid's electric front axle), on any base
+  [
+    "profile.config.eAxle",
+    {
+      ok: shaped(
+        {
+          torqueLut: (v) => Array.isArray(v) && v.length > 1 && v.length <= 64 && isRisingCurve(v) && v.every((r) => atLeast0((r as number[])[0]) && atLeast0((r as number[])[1])),
+        },
+        { battery: shaped({ dischargeS: positive }, { engineChargeW: positive }), vectoring: (x) => atLeast0(x) && (x as number) <= 1 },
+      ),
+      what: "{ torqueLut: [wheel rpm, Nm on the axle] points, rpm rising, both 0 or more; optionally battery: { dischargeS: seconds at the peak power, above 0; optionally engineChargeW: watts, above 0 }; optionally vectoring: 0 to 1 }",
+    },
+  ],
+  // A hybrid's or an electric car's own drive modes and battery (`ElectricDriveData`), on any base
+  [
+    "profile.config.electricDrive",
+    {
+      ok: (v) =>
+        shaped(
+          {
+            modes: (m) => Array.isArray(m) && m.length >= 1 && m.length <= 8 && m.every(driveMode),
+            defaultMode: (x) => typeof x === "number" && Number.isInteger(x) && x >= 0,
+          },
+          { deployPerLapJ: positive, electricOnly: (x) => typeof x === "boolean", regenMaxG: (x) => positive(x) && (x as number) <= 2, accounting: driveAccounting },
+        )(v) && (v as { defaultMode: number; modes: unknown[] }).defaultMode < (v as { defaultMode: number; modes: unknown[] }).modes.length,
+      what:
+        "{ modes: 1 to 8 of { name: up to 40 characters; optionally crank and axle: 1 to 16 stages of { input: throttle, brake, gear, speedKmh, rpm, slipRatioMax, slipRatioAvg, latG, steer, oversteer, frontSlipAngleMax, frontSlipAngleAvg, rearSlipAngleMax, rearSlipAngleAvg, rearSpeedRatio or none; combine: add or mult; lut: [input, value] points, input rising; min, max: min at most max; optionally filterS: seconds above 0 }; optionally engineChargeW: watts, 0 or more, and holdCharge: 0 to 1 }; defaultMode: the index of one of them; optionally deployPerLapJ: joules above 0, electricOnly: true or false, regenMaxG: above 0, at most 2, accounting: { crankDischargeS: seconds above 0; chargePerJ: 0 or more; optionally axleDischargeS: seconds above 0, recovery: 0 to 1, brakeRearCorrectionNm and heatChargePerS: 0 or more, buttonOverride, brakeChargeOnly and aiButton: true or false } }",
+    },
+  ],
+  [
+    "profile.config.awd.centre.maxTorqueByGear",
+    {
+      ok: (v) => Array.isArray(v) && v.length > 1 && v.length <= 32 && isRisingCurve(v) && v.every((r) => atLeast0((r as number[])[0]) && atLeast0((r as number[])[1])),
+      what: "[gear, Nm] points, gears rising, torques 0 or more",
+    },
+  ],
+]);
+/** The path with the names a car chooses (its tyre compounds', its axles') as `*` */
+const optionalPathKey = (path: string): string =>
+  path.replace(/^(profile\.config\.tyreCompounds)\.[^.]+/, "$1.*").replace(/^(profile\.config\.suspensions)\.[^.]+/, "$1.*");
+
+/**
+ * The optional value `key` of the object at `path`: one of its own (`OPTIONAL_PATHS`), or an optional field of an
+ * optional object the base has, short of that field (a base's turbo without `throttleInBoostLaw`, a base's tyre wear
+ * without `loadScaled`), checked as the whole object's check checks it
+ */
+function optionalValue(path: string, key: string): { ok: Check; what: string } | undefined {
+  const own = OPTIONAL_PATHS.get(optionalPathKey(`${path}.${key}`));
+  if (own) return own;
+  const holder = OPTIONAL_PATHS.get(optionalPathKey(path));
+  const fields = (holder?.ok as Partial<ShapedCheck> | undefined)?.optional;
+  return holder && fields && Object.hasOwn(fields, key) ? { ok: fields[key], what: `its ${key} as ${holder.what} gives it` } : undefined;
+}
+
+/** The parts of a tyre compound the rear tyre may hold its own values of (`TyreCompound.rearOverride`) */
+const REAR_OVERRIDE_PARTS: ReadonlySet<string> = new Set(["modelData", "camberData", "pressureData", "thermalData"]);
 
 /** What a patch may never set: the profile's identity and the body outline (mod.json's `bodyPlan`) */
 const LOCKED_PATHS: ReadonlySet<string> = new Set(["profile.id", "profile.model", "profile.bodyPlan", "profile.config.chassis.bodyPlan"]);
@@ -79,6 +277,8 @@ const POSITIVE_KEYS: ReadonlySet<string> = new Set([
   // The fuel burnt for the engine's work divides by these
   "brakeThermalEfficiency",
   "lowerHeatingValueMJPerKg",
+  // The battery's charge divides by what it holds
+  "ERS_MAX_CHARGE",
 ]);
 const mustStayPositive = (path: string): boolean => POSITIVE_KEYS.has(keyOf(path)) || /\.inertia\./.test(path) || /[Mm]ass(Kg)?$/.test(keyOf(path));
 
@@ -151,18 +351,62 @@ function mergeValue(base: unknown, patch: unknown, path: string, problems: strin
       return base;
     }
     const out: Record<string, unknown> = { ...base };
+    // A tyre compound's rear values: each against the compound's own as the patch leaves it (an optional value it
+    // gives the front included), the base's rear values kept where not given
+    const compound = /^profile\.config\.tyreCompounds\.[^.]+$/.test(path);
     for (const [key, value] of Object.entries(patch)) {
+      if (key === "rearOverride" && compound) continue;
       // Its own keys only: `__proto__`, `constructor` and the like are no value of a profile
       if (!Object.hasOwn(base, key)) {
-        problems.push(`${path}.${key}: the base model has no such value`);
+        const optional = optionalValue(path, key);
+        if (!optional) problems.push(`${path}.${key}: the base model has no such value`);
+        else if (!optional.ok(value)) problems.push(`${path}.${key}: must be ${optional.what}`);
+        else out[key] = value;
         continue;
       }
       out[key] = mergeValue(base[key], value, `${path}.${key}`, problems);
     }
+    if (compound && Object.hasOwn(patch, "rearOverride")) out.rearOverride = mergeRearOverride(out, patch.rearOverride, `${path}.rearOverride`, problems);
     return out;
   }
   problems.push(`${path}: ${kindOf(patch)} is not a value a profile holds`);
   return base;
+}
+
+/**
+ * A tyre compound's rear tyre values (`rearOverride`): each of its parts (model, camber, pressure, heat) holds only the
+ * values the rear has of its own, each checked against the compound's own value of that name (the front's), or the
+ * base's rear value where it has one. What the patch leaves out stays shared with the front, as the base has it
+ */
+function mergeRearOverride(compound: Record<string, unknown>, patch: unknown, path: string, problems: string[]): unknown {
+  const own = isRecord(compound.rearOverride) ? compound.rearOverride : {};
+  if (!isRecord(patch)) {
+    problems.push(`${path}: must be an object of the rear tyre's own values`);
+    return compound.rearOverride;
+  }
+  const out: Record<string, unknown> = { ...own };
+  for (const [part, values] of Object.entries(patch)) {
+    const front = compound[part];
+    if (!REAR_OVERRIDE_PARTS.has(part) || !isRecord(front)) {
+      problems.push(`${path}.${part}: the base model has no such value`);
+      continue;
+    }
+    if (!isRecord(values)) {
+      problems.push(`${path}.${part}: must be an object of the rear tyre's own values`);
+      continue;
+    }
+    const rear = isRecord(own[part]) ? own[part] : {};
+    const merged: Record<string, unknown> = { ...rear };
+    for (const [key, value] of Object.entries(values)) {
+      if (!Object.hasOwn(front, key)) {
+        problems.push(`${path}.${part}.${key}: the base model has no such value`);
+        continue;
+      }
+      merged[key] = mergeValue(Object.hasOwn(rear, key) ? rear[key] : front[key], value, `${path}.${part}.${key}`, problems);
+    }
+    out[part] = merged;
+  }
+  return out;
 }
 
 /** Values that must agree with one another, each fine on its own: what the simulation needs of the whole */
@@ -213,8 +457,12 @@ export function modSimProfile(base: CarSimProfile, file: unknown, id: string, bo
       problems.push(LOCKED(path));
       continue;
     }
-    if (!Object.hasOwn(out, key)) {
-      if (!OPTIONAL_PROFILE_KEYS.has(key)) problems.push(`${path}: the base model has no such value`);
+    if (!Object.hasOwn(out, key) || (key === "speedProfile" && out[key] === undefined)) {
+      const optional = OPTIONAL_PATHS.get(path);
+      if (optional) {
+        if (optional.ok(value)) out[key] = value;
+        else problems.push(`${path}: must be ${optional.what}`);
+      } else if (!OPTIONAL_PROFILE_KEYS.has(key)) problems.push(`${path}: the base model has no such value`);
       else if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) problems.push(`${path}: must be a number above 0`);
       else out[key] = value;
       continue;

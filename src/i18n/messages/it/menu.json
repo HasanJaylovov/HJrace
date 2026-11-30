@@ -30,7 +30,7 @@
     "press": "Stampa",
     "privacy": "Privacy",
     "docs": "Documentazione",
-    "support": "Offrimi un caffè",
+    "support": "Dona",
     "mainMenu": "Menu principale",
     "carFixed": "Fissa per questa gara",
     "updateLeavesRoom": "Esci dalla stanza attuale. Giri salvati e impostazioni restano.",
@@ -85,7 +85,9 @@
     "carPhysics": "Hai guidato la {car}, fisica di <maker>{carMaker}</maker>.",
     "bothPhysics": "Hai guidato su {circuit} di <maker>{circuitMaker}</maker> con la {car}, fisica di <maker>{carMaker}</maker>.",
     "close": "Chiudi",
-    "thanks": "Lo fanno gratis. Se ti sei divertito alla guida, puoi ringraziarli direttamente."
+    "thanks": "Lo fanno gratis. Se ti sei divertito alla guida, puoi ringraziarli direttamente.",
+    "own": "LibreCorsa è gratuito e lo sviluppa una sola persona. Se giochi spesso, un caffè al mese tiene accesi i server.",
+    "ownButton": "Sostieni LibreCorsa"
   },
   "credits": {
     "intro": "LibreCorsa è un simulatore di corse open source che gira nel browser. Guida monoposto, GT3, LMDh e altri prototipi, auto stradali e classiche come la Chaparral 2D, la Porsche 934 e la BMW M1 Procar, su circuiti e cronoscalate.",
@@ -441,8 +443,9 @@
     "hide": "Non mostrare più"
   },
   "embedded": {
-    "title": "Schermo intero, volanti e salvataggi funzionano meglio su {site}",
-    "play": "Gioca a schermo intero su {site}"
+    "title": "Gioca a LibreCorsa su {site}",
+    "body": "Un altro sito sta mostrando il gioco in un riquadro. {site} è l’unico sito ufficiale: gioca lì per salvare giri e impostazioni e far funzionare il volante.",
+    "open": "Apri {site}"
   },
   "liveLine": {
     "online": "<n>{count}</n> online",
@@ -1069,6 +1072,7 @@
   "mods": {
     "intro": "I pacchetti mod aggiungono al gioco circuiti, auto e livree. Un pacchetto contiene solo dati, mai codice, e resta in questo browser finché non lo rimuovi. I giri su un circuito mod o con un’auto mod sono soltanto tuoi: restano fuori dalle classifiche online e dalla sfida settimanale.",
     "importZip": "Importa .zip",
+    "importArchive": "Importa .zip, .7z o .rar",
     "importFolder": "Importa cartella",
     "howTo": "Come creare una mod",
     "importing": "Importazione di {name}…",
@@ -1150,8 +1154,6 @@
     "licenceTitle": "Attenzione alla licenza",
     "licenceLine": "di {author}, {licence}",
     "licenceHint": "Un pacchetto convertito mantiene la licenza della sua fonte. La maggior parte dei contenuti di altri giochi è solo per uso personale: non condividere il pacchetto se la sua licenza non lo consente.",
-    "showLog": "Mostra il log",
-    "hideLog": "Nascondi il log",
     "logLabel": "Log del convertitore",
     "logEarlier": "{count, plural, one {(# riga precedente non mostrata)} other {(# righe precedenti non mostrate)}}",
     "errorBusy": "È già in corso una conversione o un download: attendi che finisca, oppure fermalo.",

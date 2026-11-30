@@ -58,6 +58,11 @@
       "onPlatform": "{outlet}（{platform}）",
       "more": "相關報導與媒體素材包"
     },
+    "donateTile": {
+      "title": "贊助",
+      "hint": "讓 LibreCorsa 保持免費、伺服器持續運作",
+      "label": "贊助：支持 LibreCorsa 與打造賽道和車輛的模組作者"
+    },
     "whatsNew": {
       "intro": "更新日誌與近期變動。",
       "commitLog": "GitHub 提交紀錄",
@@ -119,8 +124,10 @@
         "download": "下載應用程式",
         "press": "所有媒體報導與素材包",
         "docs": "說明文件",
+        "controls": "控制方式",
+        "faq": "常見問題",
         "privacy": "隱私權",
-        "support": "請我喝杯咖啡"
+        "support": "贊助"
       }
     },
     "facts": {

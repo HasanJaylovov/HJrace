@@ -139,12 +139,14 @@ function kunosCarName(name: string): boolean {
 const filesIn = (dir: string): string[] => (existsSync(dir) && statSync(dir).isDirectory() ? readdirSync(dir) : []);
 
 /**
- * Why a car folder is Kunos's own content (the base game's cars and its packs'), or null. Such a car is never
- * converted, whether or not its files are encrypted, and neither is a mod built from one, however its folder is named:
+ * Why a car folder is Kunos's own content (the base game's cars and its packs'), or null. Such a car, and a mod built
+ * from one however its folder is named, converts from the player's own copy of the game for that player alone: the car
+ * importer packages it for personal use, never shareable. It is Kunos's when:
  * - its folder's name ("ks_…", or one of the base game's cars);
  * - its models: any .kn5 in the folder, or that lods.ini names (`lodFiles`), named for a Kunos car;
- * - ui_car.json: a `parent` that is a Kunos car, or an author or link naming Kunos;
- * - its sound: a bank in sfx/ named for a Kunos car, or sfx/GUIDs.txt playing a Kunos car's events (`event:/cars/ks_…`)
+ * - ui_car.json: a `parent` that is a Kunos car, or an author or link naming Kunos.
+ * Its sound is not among them (`kunosSound`): a mod's sfx/GUIDs.txt is often a template's, listing a Kunos car's events
+ * beside the mod's own, and a bank with a Kunos car's name is ported like any other.
  */
 export function kunosContent(carDir: string, ui: UiCar, lodFiles: string[] = []): string | null {
   const folder = basename(resolve(carDir)).toLowerCase();
@@ -157,6 +159,15 @@ export function kunosContent(carDir: string, ui: UiCar, lodFiles: string[] = [])
   if (/kunos/i.test(`${ui.author ?? ''} ${ui.url ?? ''}`) || /assettocorsa\.net|kunos-simulazioni\.com/i.test(ui.url ?? '')) {
     return 'its ui_car.json names Kunos Simulazioni as the author';
   }
+  return null;
+}
+
+/**
+ * Whether a car's sound names a Kunos car (a bank in sfx/ named for one, or sfx/GUIDs.txt listing a Kunos car's events),
+ * for the import's log: the car is converted and its bank ported all the same
+ */
+export function kunosSound(carDir: string): string | null {
+  const stem = (f: string) => basename(f.replace(/\\/g, '/')).replace(/\.[^.]*$/, '');
   const sfx = join(carDir, 'sfx');
   const bank = filesIn(sfx).find((f) => /\.bank$/i.test(f) && kunosCarName(stem(f)));
   if (bank) return `its sound bank "sfx/${bank}" is one of Kunos's own cars'`;
@@ -201,15 +212,117 @@ export function findKn5(carDir: string, lod0?: string): string | null {
   return found.length ? found.reduce((a, b) => (statSync(join(carDir, a)).size >= statSync(join(carDir, b)).size ? a : b)) : null;
 }
 
-/** Whether a kn5 model can be read: a plain one starts with "sc6969"; an encrypted one (the game's, some paid mods') doesn't */
+/**
+ * Whether a kn5 model can be read: a plain one starts with "sc6969"; an encrypted one (the game's, some paid mods')
+ * doesn't, and one an extension encrypted starts so but is a decoy (`kn5ExtEncrypted`)
+ */
 export function kn5IsPlain(path: string): boolean {
   const fd = openSync(path, 'r');
   try {
     const head = Buffer.alloc(6);
     readSync(fd, head, 0, 6, 0);
-    return head.toString('latin1') === 'sc6969';
+    return head.toString('latin1') === 'sc6969' && !kn5ExtEncrypted(fd, statSync(path).size);
   } finally {
     closeSync(fd);
+  }
+}
+
+/**
+ * Whether a kn5 (open as `fd`, `size` bytes) is one an extension's KN5 encryption made: after its node tree,
+ * where a plain kn5 ends, come the named blocks that hold the real model (`ver.<mesh>.x`, `tex.<texture>.d`,
+ * `met.user.a`, `acd.checksum.e`), and the kn5 before them is a decoy (a shattered model in 1 x 1 blue textures). As
+ * port_ac_car.py `ext_encrypted_tail` reads it; a file this walk can't follow is left to the porter, which also knows
+ * the decoy by its look
+ */
+function kn5ExtEncrypted(fd: number, size: number): boolean {
+  let o = 6;
+  const buf = Buffer.alloc(1024);
+  const read = (n: number): Buffer => {
+    if (n < 0 || n > buf.length || o + n > size) throw new Error('past the end');
+    readSync(fd, buf, 0, n, o);
+    o += n;
+    return buf.subarray(0, n);
+  };
+  const i32 = () => read(4).readInt32LE(0);
+  const skip = (n: number) => {
+    if (n < 0 || o + n > size) throw new Error('past the end');
+    o += n;
+  };
+  const str = () => skip(i32());
+  const intAt = (at: number): number => {
+    const b = Buffer.alloc(4);
+    readSync(fd, b, 0, 4, at);
+    return b.readInt32LE(0);
+  };
+  // As port_ac_car.py `_texture_record_at` and `_materials_at`
+  const recordAt = (at: number): boolean => {
+    if (at + 12 > size) return false;
+    const [flag, n] = [intAt(at), intAt(at + 4)];
+    if ((flag !== 0 && flag !== 1) || n <= 0 || n > 1024 || at + 12 + n > size) return false;
+    const bytes = intAt(at + 8 + n);
+    return bytes > 0 && bytes <= size - (at + 12 + n);
+  };
+  const materialsAt = (at: number): boolean => {
+    if (at + 8 > size) return false;
+    const [n, k] = [intAt(at), intAt(at + 4)];
+    if (n === 0) return true;
+    if (n <= 0 || n >= 100000 || k <= 0 || k > 1024 || at + 12 + k > size) return false;
+    const k2 = intAt(at + 8 + k);
+    return k2 > 0 && k2 <= 256 && at + 12 + k + k2 <= size;
+  };
+  try {
+    if (i32() > 5) i32();
+    for (let t = i32(); t > 0; t--) {
+      // An empty record some exporters write first: four zero bytes, counted as one of the textures
+      if (!recordAt(o) && o + 4 <= size && intAt(o) === 0 && (recordAt(o + 4) || materialsAt(o + 4))) {
+        skip(4);
+        continue;
+      }
+      i32();
+      str();
+      skip(i32());
+    }
+    for (let m = i32(); m > 0; m--) {
+      str();
+      str();
+      skip(2 + 4);
+      for (let p = i32(); p > 0; p--) {
+        str();
+        skip(4 + 36);
+      }
+      for (let p = i32(); p > 0; p--) {
+        str();
+        skip(4);
+        str();
+      }
+    }
+    const node = () => {
+      const kind = i32();
+      str();
+      const children = i32();
+      skip(1);
+      if (kind === 1) skip(64);
+      else if (kind === 2 || kind === 3) {
+        skip(3);
+        if (kind === 3)
+          for (let b = i32(); b > 0; b--) {
+            str();
+            skip(64);
+          }
+        skip(i32() * (kind === 2 ? 44 : 76));
+        skip(i32() * 2);
+        skip(4 + 4 + 8);
+        if (kind === 2) skip(17);
+      } else throw new Error(`node kind ${kind}`);
+      for (let c = 0; c < children; c++) node();
+    };
+    node();
+    if (size - o < 9) return false;
+    const n = i32();
+    if (n <= 2 || n > 1024 || o + 4 + n > size) return false;
+    return /^[a-z]{3}\.[\x20-\x7e]/.test(read(n).toString('latin1'));
+  } catch {
+    return false;
   }
 }
 

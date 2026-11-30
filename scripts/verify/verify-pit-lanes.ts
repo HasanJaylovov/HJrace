@@ -13,7 +13,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import * as THREE from "three";
 import { getActiveTrackData, setActiveTrack, type RawTrackJson } from "../../src/lib/track-data";
 import { PitLaneTracker } from "../../src/lib/sim/pit/pit-lane";
-import { pitLaneWallExcluder, TrackWallQuery, WALL_SEGMENT_STRIDE } from "../../src/lib/sim/f12026-car/TrackColliderQuery";
+import { pitLaneWallExcluder, TrackWallQuery, WALL_SEGMENT_STRIDE, createGroundHit } from "../../src/lib/sim/f12026-car/TrackColliderQuery";
 import { trackColliders } from "../../src/lib/sim/track-colliders";
 import { createAmgGt3Sim } from "../../src/lib/sim/gt3/AmgGt3Sim";
 import { loadGlbGeometry } from "../lib/glb-geometry";
@@ -130,17 +130,19 @@ for (const id of ids) {
   }
   if (strays) fail(id, `a car running wide is in the lane away from the pits (${strays} steps, first at ${strayWhere})`);
 
-  // 3. Wall colliders: if the circuit's layout/full GLB is present, verify zero wall collider segments block the pit lane
+  // 3. Ground & wall colliders: if the circuit's layout/full GLB is present, verify zero wall collider segments block
+  // the pit lane and zero ground holes exist along the pit lane centerline, ±2.2 m sides, or pit boxes
   const dirFiles = existsSync(`${dir}/${id}`) ? readdirSync(`${dir}/${id}`) : [];
   const glbFile = dirFiles.find((f) => f.endsWith(".glb") && f.includes(".layout.")) ?? (dirFiles.includes(`${id}.glb`) ? `${id}.glb` : undefined);
   let blockedWalls = 0;
+  let groundHoles = 0;
   if (glbFile) {
     const root = loadGlbGeometry(`${dir}/${id}/${glbFile}`);
-    const { walls } = trackColliders(root);
+    const { ground, walls } = trackColliders(root);
     const nearBuf = new Int32Array(256);
     const segs = walls.segments;
     const cross2 = (ux: number, uz: number, vx: number, vz: number) => ux * vz - uz * vx;
-    for (let m = Math.max(0, lane.leaveM - 5); m <= Math.min(lane.lengthM, lane.rejoinM + 5); m += 1) {
+    for (let m = Math.max(0, lane.leaveM - 25); m <= Math.min(lane.lengthM, lane.rejoinM + 25); m += 1) {
       const p0 = lane.pointAt(m);
       const p1 = lane.pointAt(Math.min(lane.lengthM, m + 1));
       const n = walls.near(p0.x, p0.z, 2.5, nearBuf);
@@ -159,6 +161,22 @@ for (const id of ids) {
       }
     }
     if (blockedWalls > 0) fail(id, `${blockedWalls} wall collider segment(s) cross the pit lane centerline`);
+    if (ground) {
+      const hit = createGroundHit();
+      for (let m = Math.max(0, lane.leaveM - 20); m <= Math.min(lane.lengthM, lane.rejoinM + 20); m += 2) {
+        const pt = lane.pointAt(m);
+        const rx = -pt.tz, rz = pt.tx;
+        if (!ground.query(pt.x, pt.z, pt.y + 4, hit)) groundHoles++;
+        const refY = hit.height;
+        for (const off of [-2.2, 2.2]) {
+          if (!ground.query(pt.x + rx * off, pt.z + rz * off, refY + 3, hit)) groundHoles++;
+        }
+      }
+      for (const b of lane.boxes) {
+        if (!ground.query(b.x, b.z, b.y + 4, hit)) groundHoles++;
+      }
+      if (groundHoles > 0) fail(id, `${groundHoles} ground-collider void(s) along pit lane or pit boxes`);
+    }
 
     // Drive an actual car into Watkins Glen pit entry, all the way down the pit lane, and out the pit exit
     if (id === "watkins_glen" || id === "watkins_glen_short") {
@@ -223,7 +241,7 @@ for (const id of ids) {
     }
   }
 
-  const ok = joinedAt !== null && !back && crossings <= 1 && !unreachable && !strays && blockedWalls === 0;
+  const ok = joinedAt !== null && !back && crossings <= 1 && !unreachable && !strays && blockedWalls === 0 && groundHoles === 0;
   if (ok || verbose) {
     console.log(
       `${ok ? "ok   " : "     "} ${id}: lane ${Math.round(lane.rejoinM - lane.leaveM)} m off the road (s ${Math.round(
@@ -246,7 +264,14 @@ for (const id of ids) {
     pz.push(m);
     cum.push(m);
   }
-  const excluder = pitLaneWallExcluder({ px, pz, cum, leaveM: 40, rejoinM: 160 });
+  const excluder = pitLaneWallExcluder({
+    px,
+    pz,
+    cum,
+    leaveM: 40,
+    rejoinM: 160,
+    boxes: [{ x: 3.2, z: 100, laneM: 100 }],
+  });
   const makeWall = (ax: number, az: number, bx: number, bz: number) => {
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.Float32BufferAttribute([ax, 0, az, bx, 0, bz, bx, 3, bz, ax, 0, az, bx, 3, bz, ax, 3, az], 3));
@@ -257,14 +282,18 @@ for (const id of ids) {
   const root = new THREE.Group();
   // Return panel crossing straight across pit entry at z = 50
   root.add(makeWall(-4, 50, 4, 50));
-  // Legitimate parallel pit wall 4 m to the side of the pit centerline
-  root.add(makeWall(4, 40, 4, 160));
+  // Exit blocking panel 16 m past rejoinM (as seen on Okayama Drift / Piper)
+  root.add(makeWall(-4, 176, 4, 176));
+  // Wall segment cutting through a pit box at (3.2, 100)
+  root.add(makeWall(3.2, 95, 3.2, 105));
+  // Legitimate parallel pit wall on the track side (-4 m)
+  root.add(makeWall(-4, 40, -4, 160));
   const unfiltered = TrackWallQuery.fromTrackRoot(root);
   const filtered = TrackWallQuery.fromTrackRoot(root, [], undefined, excluder);
-  if (unfiltered.segmentCount !== 2 || filtered.segmentCount !== 1) {
-    fail("pitLaneWallExcluder", `expected return panel stripped (2 -> 1), got ${unfiltered.segmentCount} -> ${filtered.segmentCount}`);
+  if (unfiltered.segmentCount !== 4 || filtered.segmentCount !== 1) {
+    fail("pitLaneWallExcluder", `expected entry/exit/box panels stripped (4 -> 1), got ${unfiltered.segmentCount} -> ${filtered.segmentCount}`);
   } else {
-    console.log("ok    pitLaneWallExcluder: strips return panel across pit entry while keeping parallel pit wall");
+    console.log("ok    pitLaneWallExcluder: strips entry, exit (+16 m) and pit-box walls while keeping parallel pit wall");
   }
 }
 

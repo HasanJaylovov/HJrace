@@ -30,7 +30,7 @@
     "press": "媒體報導",
     "privacy": "隱私權",
     "docs": "說明文件",
-    "support": "請我喝杯咖啡",
+    "support": "贊助",
     "mainMenu": "主選單",
     "carFixed": "本場賽事固定車款",
     "updateLeavesRoom": "這會離開目前的房間。已儲存的單圈與設定會保留。",
@@ -85,7 +85,9 @@
     "carPhysics": "你剛才駕駛的 {car}，其物理模型由 <maker>{carMaker}</maker> 製作。",
     "bothPhysics": "你剛才在 <maker>{circuitMaker}</maker> 製作的 {circuit} 上，駕駛了 {car}（物理模型由 <maker>{carMaker}</maker> 製作）。",
     "close": "關閉",
-    "thanks": "這些作品皆由創作者免費提供。若你享受這次駕駛體驗，歡迎直接向他們致謝。"
+    "thanks": "這些作品皆由創作者免費提供。若你享受這次駕駛體驗，歡迎直接向他們致謝。",
+    "own": "LibreCorsa 免費提供，由一人獨力開發。如果你常玩，每月一杯咖啡就能讓伺服器持續運作。",
+    "ownButton": "贊助 LibreCorsa"
   },
   "credits": {
     "intro": "LibreCorsa 是一款在瀏覽器中執行的開源模擬賽車遊戲。你可在各類賽道與爬山賽中駕駛方程式賽車、GT3、LMDh 與各式原型車、公路車，以及 Chaparral 2D、Porsche 934、BMW M1 Procar 等經典車款。",
@@ -441,8 +443,9 @@
     "hide": "不再顯示"
   },
   "embedded": {
-    "title": "在 {site} 上可獲得最佳全螢幕、方向盤與存檔體驗",
-    "play": "在 {site} 全螢幕遊玩"
+    "title": "在 {site} 上玩 LibreCorsa",
+    "body": "其他網站正把本遊戲嵌在框架中顯示。{site} 是唯一的官方網站：請到那裡遊玩，你的圈速與設定才會保存，方向盤也才能正常運作。",
+    "open": "開啟 {site}"
   },
   "liveLine": {
     "online": "<n>{count}</n> 人在線上",
@@ -1069,6 +1072,7 @@
   "mods": {
     "intro": "模組套件可為遊戲新增賽道、車輛與塗裝。套件僅包含資料、絕不含程式碼，並會保留在此瀏覽器中直到你移除。在模組賽道或駕駛模組車輛跑出的單圈僅供個人保存，不會計入線上圈速榜與每週挑戰。",
     "importZip": "匯入 .zip",
+    "importArchive": "匯入 .zip、.7z 或 .rar",
     "importFolder": "匯入資料夾",
     "howTo": "如何製作模組",
     "importing": "正在匯入 {name}……",
@@ -1150,8 +1154,6 @@
     "licenceTitle": "請注意授權條款",
     "licenceLine": "作者：{author}，{licence}",
     "licenceHint": "轉換後的套件會保留原作品的授權條款。多數來自其他遊戲的內容僅供個人使用：除非授權允許，否則請勿分享該套件。",
-    "showLog": "顯示紀錄",
-    "hideLog": "隱藏紀錄",
     "logLabel": "轉換工具紀錄",
     "logEarlier": "{count, plural, other {（省略前 # 行）}}",
     "errorBusy": "目前已有轉換或下載作業正在進行：請等待完成或先停止。",

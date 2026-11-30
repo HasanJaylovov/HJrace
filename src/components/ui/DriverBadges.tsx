@@ -50,6 +50,8 @@ const STYLE: Record<BadgeType, BadgeStyle> = {
   goat: { icon: "goat", tone: { color: "amber" }, variant: "solid" },
   // Iconic white racing helmet pill for the current Middle Gear Lap Board P1 holder
   stig: { icon: "helmet", tone: { color: "chalk" }, variant: "solid" },
+  // The coffee cup of the support page's button, in a colour no other badge wears
+  supporter: { icon: "support", tone: { color: "green" }, variant: "soft" },
 };
 
 /** Short tag for compact board rows so every badge is told apart without relying on colour alone (none for the bulb) */
@@ -71,6 +73,7 @@ function shortOf(type: BadgeType): string {
       return t("board.driverBadges.short.og");
     case "bulb":
     case "creator":
+    case "supporter":
       return "";
   }
 }
@@ -571,7 +574,9 @@ export const DriverBadges: React.FC<DriverBadgesProps> = ({
             : b.count > 1
               ? `×${b.count}`
               : null
-          : t("board.driverBadges.named", { name: badgeName(b.type), count: timesOf(b.count) });
+          : b.type === "supporter"
+            ? badgeLabel(b)
+            : t("board.driverBadges.named", { name: badgeName(b.type), count: timesOf(b.count) });
         return (
           <Badge
             key={b.type}
@@ -625,6 +630,7 @@ const MEANING: Record<Exclude<BadgeType, WeeklyMedalType>, MessageKey> = {
   creator: "board.driverBadges.legend.creator",
   goat: "board.driverBadges.legend.goat",
   stig: "board.driverBadges.legend.stig",
+  supporter: "board.driverBadges.legend.supporter",
 };
 
 function flLegendMeta(context?: BadgeContext): { tone: BadgeToneProp; short: string } {

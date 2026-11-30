@@ -158,6 +158,19 @@ type Stretch = readonly [number, number, -1 | 1];
 type Band = readonly [number, number, -1 | 1, number, number];
 const CASTROL_EDGE_SAUSAGES: Stretch[] = [[295, 360, 1], [340, 420, -1]];
 const CASTROL_EDGE_ROAD: Band[] = [[316, 342, -1, 5, 10.1]];
+// The white line between the road and the red and white kerb round Castrol Edge's outside, on the way in and out
+// (#266): the converted track left its outer 0.05-0.2 m as run-off, so with the inside wheels on the line and the
+// outside wheels on the astroturf past the narrow kerb, all four read off the track; a car 5-10 cm further out, its
+// inside wheels on the kerb, was on it
+const CASTROL_EDGE_LINE: Band[] = [[268, 300, -1, 6.5, 8.2], [366, 394, -1, 7.5, 9.7]];
+const castrolEdgeLine: DrawnSurfaceRule = {
+  materials: ["Material #3147", "line_01"],
+  surface: "road",
+  from: OFF_ROAD,
+  within: { bands: CASTROL_EDGE_LINE },
+  pieceM: 0.05,
+  note: "the white line between the road and the kerb round Castrol Edge's outside",
+};
 const CASTROL_EDGE_PIT_EXIT: Band[] = [[222, 298, 1, 7.6, 16], [348, 368, 1, 7.75, 16]];
 const pitExit = (bands: Band[]): DrawnSurfaceRule => ({
   materials: null,
@@ -208,6 +221,7 @@ export const DRAWN_SURFACE_RULES: Readonly<Record<string, readonly DrawnSurfaceR
       note: "the racing asphalt out to the white line at Castrol Edge and Remus",
     },
     { materials: RED_BULL_RING_KERBS, surface: "kerb", from: OFF_ROAD, within: { bands: [[1255, 1284, -1, 5, 10]] }, note: "Remus's outside kerb" },
+    castrolEdgeLine,
     pitExit(CASTROL_EDGE_PIT_EXIT),
   ],
   // The South course runs the same lap to past Castrol Edge (and leaves before Remus)
@@ -220,6 +234,7 @@ export const DRAWN_SURFACE_RULES: Readonly<Record<string, readonly DrawnSurfaceR
       note: "the yellow kerbs and cubes inside Castrol Edge (turn 1), the anti-cut rumble outside its exit",
     },
     { materials: RED_BULL_RING_ROAD, surface: "road", from: OFF_ROAD, within: { bands: CASTROL_EDGE_ROAD }, note: "the racing asphalt out to the white line at Castrol Edge" },
+    castrolEdgeLine,
     pitExit(CASTROL_EDGE_PIT_EXIT),
   ],
   spielberg_inner: coneLaneRules(
@@ -227,6 +242,42 @@ export const DRAWN_SURFACE_RULES: Readonly<Record<string, readonly DrawnSurfaceR
     "the lane between the cones",
     "past the cones: the old band round the lap, the open pads, the other lanes and the grass islands",
   ),
+  // Las Vegas Strip Circuit: fast_lane.ai ran narrower than the concrete walls on four walled straights (T12 Treasure
+  // Island, the Strip, and Harmon Ave before pit entry); keep the asphalt between the walls legal without touching
+  // corner kerbs, escape roads, or pit entry (s = 5788). Behind the T5 and T14 (HUD T10) apex kerbs, the wide
+  // intersection apron past the kerbs is off-track runoff so cars cannot cut inside the apex kerbs.
+  las_vegas: [
+    {
+      materials: "roadMaterials",
+      surface: "road",
+      from: OFF_ROAD,
+      within: {
+        bands: [
+          [2940, 3140, -1, 4.0, 7.3],
+          [2940, 3140, 1, 4.0, 7.6],
+          [3420, 3700, 1, 3.5, 7.6],
+          [4200, 5020, -1, 3.5, 8.7],
+          [4200, 5020, 1, 3.5, 8.7],
+          [5400, 5775, -1, 3.5, 8.5],
+          [5400, 5950, 1, 3.5, 8.5],
+        ],
+      },
+      note: "the walled Strip and Harmon Avenue straights out to the white lines and concrete barriers",
+    },
+    {
+      materials: null,
+      surface: "runoff",
+      from: ON_TRACK,
+      overRoadCollider: true,
+      within: {
+        bands: [
+          [5075, 5120, -1, 3.6, 14.0],
+          [1495, 1525, 1, 3.6, 8.0],
+        ],
+      },
+      note: "the intersection apron past the inside apex kerbs at Turn 5 and Turn 14 (City Center)",
+    },
+  ],
 };
 
 /** The physics nodes a rule may rename, by the surface each holds */

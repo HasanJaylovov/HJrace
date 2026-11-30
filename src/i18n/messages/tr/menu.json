@@ -30,7 +30,7 @@
     "press": "Basın",
     "privacy": "Gizlilik",
     "docs": "Belgeler",
-    "support": "Kahve ısmarla",
+    "support": "Bağış yap",
     "mainMenu": "Ana menü",
     "carFixed": "Bu yarış için sabit",
     "updateLeavesRoom": "Mevcut odadan çıkarır. Kayıtlı turlar ve ayarlar korunur.",
@@ -85,7 +85,9 @@
     "carPhysics": "Fiziği <maker>{carMaker}</maker> tarafından yapılan {car} aracını sürdün.",
     "bothPhysics": "<maker>{circuitMaker}</maker> yapımı {circuit} pistinde fiziği <maker>{carMaker}</maker> tarafından yapılan {car} aracını sürdün.",
     "close": "Kapat",
-    "thanks": "Bunları ücretsiz yapıyorlar. Sürüşten keyif aldıysan doğrudan teşekkür edebilirsin."
+    "thanks": "Bunları ücretsiz yapıyorlar. Sürüşten keyif aldıysan doğrudan teşekkür edebilirsin.",
+    "own": "LibreCorsa ücretsiz ve tek bir kişi tarafından yapılıyor. Sık oynuyorsan aylık bir kahve sunucuların çalışmasını sağlar.",
+    "ownButton": "LibreCorsa’yı destekle"
   },
   "credits": {
     "intro": "LibreCorsa, tarayıcıda çalışan açık kaynaklı bir yarış simülatörüdür. Pistlerde ve tırmanma etaplarında açık tekerlekliler, GT3 araçları, LMDh ve diğer prototipler, yol araçları ve Chaparral 2D, Porsche 934, BMW M1 Procar gibi klasikleri sür.",
@@ -441,8 +443,9 @@
     "hide": "Bir daha gösterme"
   },
   "embedded": {
-    "title": "Tam ekran, direksiyon desteği ve kayıtların en iyi {site} üzerinde çalışır",
-    "play": "{site} üzerinde tam ekran oyna"
+    "title": "LibreCorsa’yı {site} üzerinde oyna",
+    "body": "Başka bir web sitesi oyunu bir çerçeve içinde gösteriyor. Tek resmi site {site}: turlarının ve ayarlarının kaydedilmesi ve direksiyonunun çalışması için orada oyna.",
+    "open": "{site} sitesini aç"
   },
   "liveLine": {
     "online": "<n>{count}</n> çevrimiçi",
@@ -1069,6 +1072,7 @@
   "mods": {
     "intro": "Mod paketleri oyuna pist, araç ve kaplama ekler. Bir paket yalnızca veri içerir, asla kod içermez ve sen kaldırana kadar bu tarayıcıda kalır. Mod pistindeki veya mod aracındaki turlar yalnızca sana aittir: çevrimiçi tur tablolarına ve haftalık mücadeleye girmez.",
     "importZip": ".zip içe aktar",
+    "importArchive": ".zip, .7z veya .rar içe aktar",
     "importFolder": "Klasör içe aktar",
     "howTo": "Mod nasıl yapılır",
     "importing": "{name} içe aktarılıyor…",
@@ -1150,8 +1154,6 @@
     "licenceTitle": "Lisansa dikkat et",
     "licenceLine": "yapan: {author}, {licence}",
     "licenceHint": "Dönüştürülen paket, kaynağının lisansını korur. Başka oyunlardaki içeriklerin çoğu yalnızca kişisel kullanım içindir: lisansı izin vermiyorsa paketi paylaşma.",
-    "showLog": "Günlüğü göster",
-    "hideLog": "Günlüğü gizle",
     "logLabel": "Dönüştürücünün günlüğü",
     "logEarlier": "{count, plural, one {(önceki # satır gösterilmiyor)} other {(önceki # satır gösterilmiyor)}}",
     "errorBusy": "Bir şey zaten dönüştürülüyor veya indiriliyor: bitmesini bekle ya da durdur.",

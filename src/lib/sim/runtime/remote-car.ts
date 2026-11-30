@@ -102,6 +102,7 @@ const MEMBERS: Record<keyof SimulatorCar, MemberKind> = {
 
   setTyreSetup: "call",
   fitNewTyres: "call",
+  rechargeInPits: "call",
   applyChassisSetup: "call",
   setLiveTuner: "call",
   setOvertakingRules: "call",

@@ -61,6 +61,9 @@ interface SharedBank {
   /** Per loop, its gain over rpm (a bank in its source's own mix: `EngineEntry.gain`) */
   onGains: ([number, number][] | undefined)[];
   offGains: ([number, number][] | undefined)[];
+  /** Per loop, its own throttle gain and playback rate over rpm, where it has them (`EngineEntry.throttle`, `rate`) */
+  onOwn: LoopOwn[];
+  offOwn: LoopOwn[];
   skid: AudioBuffer | null;
   throttleCurve: [number, number][];
   /** The throttle's gain on each layer, where the bank sets them apart (`Lc26AudioManifest.throttleGain`) */
@@ -86,6 +89,8 @@ interface SharedBank {
     cone: NonNullable<Lc26AudioManifest['cone']>;
   } | null;
 }
+
+type LoopOwn = { throttle?: [number, number][]; rate?: [number, number][] } | undefined;
 
 /** An outside one-shot of a bank at its own level and playback rate */
 interface BankOneshot {
@@ -151,10 +156,13 @@ async function loadSharedBank(ctx: AudioContext, assetDir: string, bank: SharedB
     bank.offBuffers = offBuffers;
     bank.onGains = on.map((e) => e.gain);
     bank.offGains = off.map((e) => e.gain);
+    const own = (e: (typeof ext)[number]): LoopOwn => (e.throttle || e.rate ? { throttle: e.throttle, rate: e.rate } : undefined);
+    bank.onOwn = on.map(own);
+    bank.offOwn = off.map(own);
     bank.throttleGain = m.throttleGain?.ext ?? null;
     bank.skid = skid;
     bank.throttleCurve = m.throttleCurve?.ext ?? [];
-    bank.rpmMin = Math.min(...rpms) * 0.75;
+    bank.rpmMin = m.rpmFloor ?? Math.min(...rpms) * 0.75;
     bank.rpmMax = Math.max(...rpms) * 1.35;
     bank.state = 'ready';
   } catch {
@@ -297,8 +305,8 @@ class OpponentVoice {
       this.frontOnGrid = grid(bank.front.on);
       this.frontOffGrid = grid(bank.front.off);
     }
-    this.onGrid = new LoopGrid(this.ctx, this.engineGain, bank.onKeys, bank.onGains);
-    this.offGrid = new LoopGrid(this.ctx, this.engineGain, bank.offKeys, bank.offGains);
+    this.onGrid = new LoopGrid(this.ctx, this.engineGain, bank.onKeys, bank.onGains, bank.onOwn);
+    this.offGrid = new LoopGrid(this.ctx, this.engineGain, bank.offKeys, bank.offGains, bank.offOwn);
     bank.onKeys.forEach((k, i) => {
       const v = this.onGrid?.voiceFor(k);
       if (v) v.buffer = bank.onBuffers[i];
@@ -431,8 +439,9 @@ class OpponentVoice {
     // A bank with a front set: the rear set and the front one each at their cone gain, the front at its own throttle
     const front = bank.front;
     const rear = front ? lerpTable(front.cone.rear, coneDeg) : 1;
-    this.onGrid.update(this.rpm, wOn * rear, true, now, dt, engineTau, 0.02, this.doppler);
-    this.offGrid.update(this.rpm, wOff * rear, true, now, dt, engineTau, 0.02, this.doppler);
+    // (Loops with their own throttle gains read them at the throttle heard)
+    this.onGrid.update(this.rpm, wOn * rear, true, now, dt, engineTau, 0.02, this.doppler, thrHeard);
+    this.offGrid.update(this.rpm, wOff * rear, true, now, dt, engineTau, 0.02, this.doppler, thrHeard);
     if (front && this.frontOnGrid && this.frontOffGrid) {
       const ahead = lerpTable(front.cone.front, coneDeg);
       const fOn = lerpTable(front.throttleGain.on, thrHeard);
@@ -799,6 +808,8 @@ export class OpponentAudio {
         offBuffers: [],
         onGains: [],
         offGains: [],
+        onOwn: [],
+        offOwn: [],
         skid: null,
         throttleCurve: [],
         throttleGain: null,

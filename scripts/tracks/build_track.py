@@ -1071,12 +1071,25 @@ def carry_lines(old_path, data):
     log(f'keep-lines: carried the previous lines ({clamped} offsets clamped into the new width)')
 
 
+# A mod's import: each line's search is cut short after this long (scripts/ai/optimize-lines.ts `--time-limit`),
+# keeping the best line found by then. A 21 km Nordschleife takes about a minute a line on a 20-core machine, so only a
+# far slower machine or a far longer circuit reaches it
+LIGHT_LINE_TIME_S = 300
+
+
 def optimise_lines(track_id, edge_m=None, light=False):
     """Replace the geometric (minimum-curvature) line with each car class's lap-time line: the F1 line (`ro`) and
     the GT3's (`roGt3`), each judged on full physics laps (scripts/ai/optimize-lines.ts). `edge_m`: the car centre's
     margin to the road's edge, when not the optimiser's own (a narrow road lined with barriers). `light`: one sweep and
-    no optimal-control start, for a mod's import (about a third of the time; the AI a second or two a lap slower)"""
+    no optimal-control start, for a mod's import (about a third of the time; the AI a second or two a lap slower), its
+    searches cut short after `LIGHT_LINE_TIME_S`.
+
+    The optimiser's step, progress and warning lines are passed on as they come, so the launcher's Mods panel shows
+    each line's progress while it runs. The GT3 line runs after the F1 line, not beside it: until it is written, the
+    GT3 cars drive the F1 line (`roGt3` falls back to `ro`), and the optimiser spreads each line over the machine's
+    cores itself."""
     import subprocess
+    from collections import deque
     edge = ['--edge', str(edge_m)] if edge_m is not None else []
     # In the offline launcher's converter only the optimiser's bundle is there (launcher/converter/build.mjs), run by
     # the Node on PATH
@@ -1088,14 +1101,29 @@ def optimise_lines(track_id, edge_m=None, light=False):
         if light or in_converter:
             args.append('--no-mintime')
         if light:
-            args += ['--iters', '1']
+            args += ['--iters', '1', '--time-limit', str(LIGHT_LINE_TIME_S)]
         if in_converter:
             cmd, shell = ['node', bundled, *args], False
         else:
             cmd, shell = 'npx tsx scripts/ai/optimize-lines.ts ' + ' '.join(args), True
-        r = subprocess.run(cmd, cwd=ROOT, shell=shell, capture_output=True, text=True, encoding='utf-8', errors='replace')
-        tail = [l for l in r.stdout.splitlines() if l.startswith(('current line:', 'Using:', 'Keeping', 'Wrote'))]
-        log(f'{car} racing line:', *(tail[-4:] or [r.stderr[-400:]]))
+        p = subprocess.Popen(cmd, cwd=ROOT, shell=shell, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                             encoding='utf-8', errors='replace')
+        # The summary (the lap times and what was kept) once it is done, or the last lines said if it failed
+        tail, last = [], deque(maxlen=8)
+        for line in p.stdout:
+            line = line.rstrip()
+            if line.lstrip().startswith(('==>', 'progress:', 'warning:')):
+                log(line)
+            elif line.startswith(('current line:', 'Using:', 'Keeping', 'Wrote', 'Not written')):
+                tail.append(line)
+            elif line:
+                last.append(line)
+        p.wait()
+        log(f'{car} racing line:', *(tail[-4:] or ['\n'.join(last)[-400:]]))
+        # A line found but not saved has said so in its own warning; a crash leaves the line as it was, and says so
+        if p.returncode and not any(l.startswith('Not written') for l in tail):
+            log(f'warning: The {car.upper()} racing line could not be worked out (the optimiser stopped with exit code '
+                f'{p.returncode}), so the AI keeps the line the circuit had.')
 
 
 def apron_runoff(out, xz, rgt, off, ds_m, zones):

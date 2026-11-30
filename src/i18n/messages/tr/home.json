@@ -58,6 +58,11 @@
       "onPlatform": "{platform} üzerinde {outlet}",
       "more": "Basın haberleri ve basın kiti"
     },
+    "donateTile": {
+      "title": "Bağış yap",
+      "hint": "LibreCorsa ücretsiz kalsın, sunucular çalışsın",
+      "label": "Bağış yap: LibreCorsa’yı ve pistleri ile arabaları yapan modcuları destekle"
+    },
     "whatsNew": {
       "intro": "Yama notları ve son güncellemeler.",
       "commitLog": "GitHub’da commit günlüğü",
@@ -119,8 +124,10 @@
         "download": "Uygulamaları indir",
         "press": "Tüm haberler ve basın kiti",
         "docs": "Belgeler",
+        "controls": "Kontroller",
+        "faq": "SSS",
         "privacy": "Gizlilik",
-        "support": "Bana bir kahve ısmarla"
+        "support": "Bağış yap"
       }
     },
     "facts": {

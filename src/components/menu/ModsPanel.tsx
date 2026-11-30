@@ -6,7 +6,7 @@ import { Button, ConfirmDialog, EmptyState, Toggle, Well, cx } from "@/component
 import { Badge } from "@/components/ui/Badge";
 import { Icon } from "@/components/ui/icons/Icon";
 import { LauncherImports } from "@/components/menu/LauncherImports";
-import { launcherPresence, openLauncherFolder, type LauncherPresence } from "@/lib/mods/launcher-imports";
+import { launcherHas, launcherPresence, openLauncherFolder, putInImportFolder, readImports, type LauncherPresence } from "@/lib/mods/launcher-imports";
 import { DOCS_URL } from "@/lib/site";
 import { modDefinitions } from "@/lib/mods/mod-content";
 import { modsState, modsSwitchedOff, readPackages, type LoadedPackage } from "@/lib/mods/mod-loader";
@@ -20,6 +20,7 @@ import {
   removePackage,
   setPackageEnabled,
   zipSource,
+  type ForeignContent,
   type PackageSource,
 } from "@/lib/mods/mod-store";
 import { ZipError } from "@/lib/mods/zip-reader";
@@ -27,6 +28,11 @@ import { ModCatalogue } from "./ModCatalogue";
 
 /** What the last import said */
 type ImportNote = { tone: "good" | "bad"; text: string; errors?: string[] };
+/**
+ * A zip picked to import that is no package: another game's circuit or car (or an archive of them), or a 7z or RAR
+ * archive, which the launcher's converter takes instead. The file stays at hand to put in its import folder.
+ */
+type Foreign = { file: File; kind: ForeignContent | "7z" | "rar" };
 /** An import under way: which button started it, and the package's file or folder name */
 type Busy = { kind: "zip" | "folder"; name: string };
 
@@ -73,6 +79,12 @@ export const ModsPanel: React.FC = () => {
   const [changed, setChanged] = useState(false);
   const [removing, setRemoving] = useState<LoadedPackage | null>(null);
   const [removeBusy, setRemoveBusy] = useState(false);
+  const [foreign, setForeign] = useState<Foreign | null>(null);
+  /** Whether the launcher takes a file into its import folder from here (one released before couldn't) */
+  const [uploads, setUploads] = useState<boolean | null>(null);
+  const [putting, setPutting] = useState(false);
+  /** Bumped when a file went into the import folder from here: the launcher's list below is read again */
+  const [importSignal, setImportSignal] = useState(0);
   const zipInput = useRef<HTMLInputElement>(null);
   const folderInput = useRef<HTMLInputElement>(null);
   // One import, removal or download at a time, held from the click (state alone lets a quick second click through),
@@ -124,11 +136,23 @@ export const ModsPanel: React.FC = () => {
     refresh();
   }, [refresh]);
 
-  const install = async (next: Busy, source: () => PackageSource | Promise<PackageSource>) => {
+  /** A file that is no package but the launcher's converter takes: said so, with the way to the converter */
+  const showForeign = (found: Foreign) => {
+    setForeign(found);
+    setNote(null);
+    if (launcher !== "session") return;
+    setUploads(null);
+    void readImports()
+      .then((s) => mounted.current && setUploads(launcherHas(s, "upload")))
+      .catch(() => mounted.current && setUploads(false));
+  };
+
+  const install = async (next: Busy, source: () => PackageSource | Promise<PackageSource>, file?: File) => {
     const release = holdModsStore();
     if (!release) return;
     setBusy(next);
     setNote(null);
+    setForeign(null);
     const name = next.name;
     try {
       const result = await installPackage(await source(), modDefinitions());
@@ -136,11 +160,14 @@ export const ModsPanel: React.FC = () => {
         const values = { name: result.manifest.name, version: result.manifest.version };
         setNote({ tone: "good", text: tx(result.replaced ? "replaced" : "imported", values) });
         setChanged(true);
+      } else if (result.foreign && file) {
+        showForeign({ file, kind: result.foreign });
       } else {
         setNote({ tone: "bad", text: tx("importFailed", { name }), errors: result.errors });
       }
     } catch (err) {
-      setNote({ tone: "bad", text: tx("importFailed", { name }), errors: [err instanceof ZipError || err instanceof Error ? err.message : String(err)] });
+      if (err instanceof ZipError && err.format && file) showForeign({ file, kind: err.format });
+      else setNote({ tone: "bad", text: tx("importFailed", { name }), errors: [err instanceof ZipError || err instanceof Error ? err.message : String(err)] });
     } finally {
       release();
       if (mounted.current) setBusy(null);
@@ -154,7 +181,42 @@ export const ModsPanel: React.FC = () => {
     e.target.value = "";
     if (!file) return;
     // Read from the file a piece at a time (zip-reader.ts), never whole
-    void install({ kind: "zip", name: file.name }, () => zipSource(file));
+    void install({ kind: "zip", name: file.name }, () => zipSource(file), file);
+  };
+
+  /** Puts the picked file in the launcher's import folder, where its converter lists what is in it */
+  const putInImport = async (found: Foreign) => {
+    if (putting) return;
+    setPutting(true);
+    try {
+      const placed = await putInImportFolder(found.file);
+      if (!mounted.current) return;
+      setForeign(null);
+      setNote({ tone: "good", text: tx("putDone", { name: placed }) });
+      setImportSignal((n) => n + 1);
+    } catch (err) {
+      if (mounted.current) setNote({ tone: "bad", text: tx("putFailed", { name: found.file.name }), errors: [err instanceof Error ? err.message : String(err)] });
+    } finally {
+      if (mounted.current) setPutting(false);
+    }
+  };
+
+  const foreignTitle = (f: Foreign): string => {
+    const name = f.file.name;
+    switch (f.kind) {
+      case "ac-car":
+        return tx("foreignAcCar", { name });
+      case "ac-track":
+        return tx("foreignAcTrack", { name });
+      case "sd":
+        return tx("foreignSd", { name });
+      case "7z":
+        return tx("foreign7z", { name });
+      case "rar":
+        return tx("foreignRar", { name });
+      default:
+        return tx("foreignArchive", { name });
+    }
   };
 
   const onFolder = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -216,7 +278,7 @@ export const ModsPanel: React.FC = () => {
             disabled={held}
             onClick={() => zipInput.current?.click()}
           >
-            {tx("importZip")}
+            {tx(launcher === "session" ? "importArchive" : "importZip")}
           </Button>
           <Button
             variant="secondary"
@@ -230,7 +292,8 @@ export const ModsPanel: React.FC = () => {
           <a href={`${DOCS_URL}/modding/`} target="_blank" rel="noreferrer" className="lc-hint ms-auto underline underline-offset-2">
             {tx("howTo")}
           </a>
-          <input ref={zipInput} type="file" accept=".zip,application/zip" hidden onChange={onZip} />
+          {/* Under the launcher, a 7z or RAR download too: it goes on to the launcher's converter */}
+          <input ref={zipInput} type="file" accept={launcher === "session" ? ".zip,application/zip,.7z,.rar" : ".zip,application/zip"} hidden onChange={onZip} />
           <input
             ref={folderInput}
             type="file"
@@ -251,6 +314,39 @@ export const ModsPanel: React.FC = () => {
         <Well className="flex flex-col gap-1.5 px-3.5 py-2.5" role={note.tone === "bad" ? "alert" : "status"}>
           <p className={cx("lc-body m-0 font-medium", note.tone === "bad" ? "text-lc-caution" : "text-lc-chalk")}>{note.text}</p>
           {note.errors?.length ? <ErrorList errors={note.errors} more={(count) => tx("moreProblems", { count })} /> : null}
+        </Well>
+      ) : null}
+      {foreign ? (
+        <Well className="flex flex-col gap-2 px-3.5 py-2.5" role="alert">
+          <p className="lc-body m-0 font-medium text-lc-caution">{foreignTitle(foreign)}</p>
+          {launcher === "session" ? (
+            uploads === false ? (
+              <p className="lc-body m-0">{tx("foreignCopy")}</p>
+            ) : (
+              <>
+                <p className="lc-body m-0">{tx("foreignLauncher")}</p>
+                <span>
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    icon={<Icon name="browse" />}
+                    loading={putting || uploads === null}
+                    disabled={putting || uploads === null}
+                    onClick={() => void putInImport(foreign)}
+                  >
+                    {tx("putInImport")}
+                  </Button>
+                </span>
+              </>
+            )
+          ) : (
+            <p className="lc-body m-0">
+              {tx("foreignNoLauncher")}{" "}
+              <a href={`${DOCS_URL}/modding/importing/`} target="_blank" rel="noreferrer" className="underline underline-offset-2">
+                {tx("foreignHowTo")}
+              </a>
+            </p>
+          )}
         </Well>
       ) : null}
 
@@ -330,7 +426,7 @@ export const ModsPanel: React.FC = () => {
       ) : null}
 
       <ModCatalogue installed={packages} claim={claim} blocked={held} onInstalled={packageAdded} />
-      <LauncherImports onConverted={packageAdded} onRestart={restart} />
+      <LauncherImports onConverted={packageAdded} onRestart={restart} refreshSignal={importSignal} />
 
       <ConfirmDialog
         open={removing !== null}

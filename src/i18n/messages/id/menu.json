@@ -30,7 +30,7 @@
     "press": "Pers",
     "privacy": "Privasi",
     "docs": "Dokumentasi",
-    "support": "Traktir aku kopi",
+    "support": "Donasi",
     "mainMenu": "Menu utama",
     "carFixed": "Terkunci untuk balapan ini",
     "updateLeavesRoom": "Keluar dari ruang saat ini. Lap dan pengaturan tersimpan tetap aman.",
@@ -85,7 +85,9 @@
     "carPhysics": "Kamu mengemudikan {car}, fisika oleh <maker>{carMaker}</maker>.",
     "bothPhysics": "Kamu mengemudi di {circuit} karya <maker>{circuitMaker}</maker> dengan {car}, fisika oleh <maker>{carMaker}</maker>.",
     "close": "Tutup",
-    "thanks": "Mereka membuat semua ini secara gratis. Jika kamu menikmati sesinya, kamu bisa berterima kasih langsung kepada mereka."
+    "thanks": "Mereka membuat semua ini secara gratis. Jika kamu menikmati sesinya, kamu bisa berterima kasih langsung kepada mereka.",
+    "own": "LibreCorsa gratis dan dibuat oleh satu orang. Kalau kamu sering bermain, secangkir kopi setiap bulan menjaga server tetap berjalan.",
+    "ownButton": "Dukung LibreCorsa"
   },
   "credits": {
     "intro": "LibreCorsa adalah simulator balap sumber terbuka yang berjalan di browser. Kemudikan mobil open-wheel, GT3, LMDh dan prototipe lainnya, mobil jalan raya, serta mobil klasik seperti Chaparral 2D, Porsche 934, dan BMW M1 Procar di berbagai sirkuit dan hill climb.",
@@ -441,8 +443,9 @@
     "hide": "Jangan tampilkan lagi"
   },
   "embedded": {
-    "title": "Layar penuh, setir, dan data simpanan bekerja paling baik di {site}",
-    "play": "Main layar penuh di {site}"
+    "title": "Mainkan LibreCorsa di {site}",
+    "body": "Situs lain sedang menampilkan game ini di dalam bingkai. {site} adalah satu-satunya situs resmi: mainkan di sana agar lap dan pengaturanmu tersimpan dan setirmu berfungsi.",
+    "open": "Buka {site}"
   },
   "liveLine": {
     "online": "<n>{count}</n> online",
@@ -1069,6 +1072,7 @@
   "mods": {
     "intro": "Paket mod menambahkan sirkuit, mobil, dan livery ke game. Paket hanya berisi data, bukan kode, dan tersimpan di browser ini sampai kamu menghapusnya. Lap di sirkuit mod atau dengan mobil mod hanya untukmu: tidak masuk ke papan waktu lap daring maupun tantangan mingguan.",
     "importZip": "Impor .zip",
+    "importArchive": "Impor .zip, .7z, atau .rar",
     "importFolder": "Impor folder",
     "howTo": "Cara membuat mod",
     "importing": "Mengimpor {name}…",
@@ -1150,8 +1154,6 @@
     "licenceTitle": "Perhatikan lisensi",
     "licenceLine": "oleh {author}, {licence}",
     "licenceHint": "Paket hasil konversi tetap mengikuti lisensi aslinya. Sebagian besar konten dari game lain hanya untuk penggunaan pribadi: jangan bagikan paket kecuali lisensinya mengizinkan.",
-    "showLog": "Tampilkan log",
-    "hideLog": "Sembunyikan log",
     "logLabel": "Log konverter",
     "logEarlier": "{count, plural, other {(# baris sebelumnya tidak ditampilkan)}}",
     "errorBusy": "Ada proses konversi atau unduhan yang sedang berjalan: tunggu sampai selesai, atau hentikan.",

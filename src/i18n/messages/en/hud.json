@@ -1235,6 +1235,9 @@
     "freeHintTouch": "Drag to look around · Use Pause or Replay camera menu to exit",
     "freeHintKeys": "Drag look · WASD fly · Q/E height · Scroll speed · R reset · {key} exit"
   },
+  "driveModeToast": {
+    "label": "Drive mode"
+  },
   "ffbPairPrompt": {
     "region": "Force feedback",
     "text": "Pair wheel for force feedback",

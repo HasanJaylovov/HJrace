@@ -181,6 +181,10 @@
     "bulbDetail": "Idea o contributo della community",
     "creator": "Creatore",
     "creatorDetail": "Ha creato LibreCorsa",
+    "supporter": "Sostenitore",
+    "supporterMonthly": "Sostenitore mensile",
+    "supporterDetail": "Sostiene LibreCorsa",
+    "supporterMonthlyDetail": "Sostiene LibreCorsa ogni mese",
     "goat": "GOAT",
     "goatDetail": "Il pilota più decorato della Hall of Fame. In caso di parità in vetta, tutti condividono il badge.",
     "stig": "S.T.I.G.",
@@ -308,7 +312,8 @@
     "headlights": "Fari accesi / spenti",
     "headlightFlash": "Lampeggia fari (tieni premuto)",
     "pitLimiter": "Limitatore box",
-    "tearOff": "Pellicola a strappo della visiera"
+    "tearOff": "Pellicola a strappo della visiera",
+    "driveMode": "Modalità di guida successiva (ibrida / elettrica)"
   },
   "padActions": {
     "shiftUp": "Marcia su",
@@ -335,7 +340,8 @@
     "headlights": "Fari (tocco: lampeggio, pressione lunga: accesi / spenti)",
     "headlightFlash": "Lampeggia fari (tieni premuto)",
     "pitLimiter": "Limitatore box",
-    "tearOff": "Pellicola a strappo della visiera"
+    "tearOff": "Pellicola a strappo della visiera",
+    "driveMode": "Modalità di guida successiva (ibrida / elettrica)"
   },
   "pedals": {
     "throttle": "Acceleratore",
@@ -921,6 +927,7 @@
   "trackGate": {
     "safeStart": "Avvio sicuro attivo dopo il reset della GPU.",
     "graphicsLow": "Grafica impostata su Bassa dopo il reset della GPU.",
+    "weakGpu": "Grafica impostata su Media con Qualità automatica per questa scheda grafica. Puoi cambiarla nelle Impostazioni.",
     "loadFailedStaying": "Caricamento della pista non riuscito. Resti su {circuit}.",
     "loadFailedDefault": "Caricamento della pista non riuscito. Caricato {circuit}."
   },

@@ -17,7 +17,7 @@ import { CURSOR_TILE, cx, MOTION } from "@/components/ui/styles";
 import { withBasePath } from "@/lib/base-path";
 import { useSavedInterfaceSettings, useUnits } from "@/lib/settings/ui-prefs";
 import { DISTANCE_LABEL, distanceIn, SPEED_LABEL, speedIn } from "@/lib/settings/units";
-import { AUTHOR_LINKS, DOCS_URL, REPO_URL, SITE_DESCRIPTION } from "@/lib/site";
+import { AUTHOR_LINKS, DOCS_CONTROLS_URL, DOCS_FAQ_URL, DOCS_URL, REPO_URL, SITE_DESCRIPTION } from "@/lib/site";
 import { CODE_CONTRIBUTORS } from "@/lib/contributors";
 import { useStoreBuild } from "@/lib/use-store-build";
 import { FeaturedBadges } from "./FeaturedBadges";
@@ -498,10 +498,13 @@ export const HomeHub: React.FC<{ data: HomeData }> = ({ data: built }) => {
                   </span>
                 </button>
 
+                {/* Press & media over Donate: the press card gives up about a quarter of its height to the support page's tile
+                    (not in the Android app, which leaves payment links out) */}
+                <div className="flex min-h-0 flex-col gap-3 lg:col-span-2">
                 {/* The whole card opens /press: a link stretched under the words is the cursor's one stop, and the card
                     wears its cursor. A piece posted on several platforms is one row with a link to each, which Tab
                     reaches and the arrows and the pad pass over (as a tile's source chip) */}
-                <div className={cx(TILE, LINK_CARD_CURSOR, "flex min-h-[230px] flex-col gap-3 p-5 lg:col-span-2")}>
+                <div className={cx(TILE, LINK_CARD_CURSOR, "flex min-h-[230px] flex-col gap-3 p-5 lg:min-h-0 lg:flex-1")}>
                   <a
                     href={withBasePath("/press")}
                     onPointerEnter={focusOnHover}
@@ -544,6 +547,21 @@ export const HomeHub: React.FC<{ data: HomeData }> = ({ data: built }) => {
                     {tx("press.more")}
                     <Icon name="next" />
                   </span>
+                </div>
+                {storeBuild ? null : (
+                  <a
+                    href={data.supportUrl}
+                    onPointerEnter={focusOnHover}
+                    aria-label={tx("donateTile.label")}
+                    className={cx(TILE, "flex shrink-0 flex-col justify-center gap-1.5 p-5 lg:basis-[26%]")}
+                  >
+                    <span className="flex items-center gap-2">
+                      <Icon name="support" className="shrink-0 text-lc-volt" />
+                      <span className={TILE_TITLE}>{tx("donateTile.title")}</span>
+                    </span>
+                    <span className="lc-hint text-[13px] leading-snug">{tx("donateTile.hint")}</span>
+                  </a>
+                )}
                 </div>
               </div>
             ) : null}
@@ -997,10 +1015,14 @@ export const HomeHub: React.FC<{ data: HomeData }> = ({ data: built }) => {
                   </ul>
                   <div className="flex flex-wrap gap-x-6 gap-y-3 text-[14px]">
                     {[
+                      [tx("tabs.circuits"), withBasePath("/circuits")],
+                      [tx("tabs.cars"), withBasePath("/cars")],
                       [tx("about.links.download"), withBasePath("/download")],
                       [tx("about.links.press"), withBasePath("/press")],
                       [tx("about.links.stats"), withBasePath("/stats")],
                       [tx("about.links.docs"), DOCS_URL],
+                      [tx("about.links.controls"), DOCS_CONTROLS_URL],
+                      [tx("about.links.faq"), DOCS_FAQ_URL],
                       [tx("about.links.privacy"), withBasePath("/privacy")],
                       ["GitHub", data.repoUrl],
                       // Not in the Android app (store-mode.ts)
@@ -1025,19 +1047,26 @@ export const HomeHub: React.FC<{ data: HomeData }> = ({ data: built }) => {
         >
           <PromptBar prompts={prompts} rule={false} />
           {/* SignPath Foundation's terms want the words "Code signing policy" on the home page. The arrows and the pad
-              pass over these; Tab reaches them. GitHub, the docs and the policy open in a new tab */}
+              pass over these; Tab reaches them. GitHub, the docs and the policy open in a new tab. This bar is in the
+              page's HTML whatever section is open, so the docs pages players search for (FAQ, controls) are linked here */}
           <div data-nav-skip="" className="flex shrink-0 items-center gap-x-5 text-[13px] font-semibold max-md:hidden">
             {(
               [
-                ["GitHub", data.repoUrl, true],
-                [tx("about.links.docs"), DOCS_URL, true],
-                [td("signingPolicy"), RELEASE_LINKS.codeSigningPolicyUrl, true],
-                [tm("stats"), withBasePath("/stats"), false],
-                [tm("privacy"), withBasePath("/privacy"), false],
-                [tm("press"), withBasePath("/press"), false],
+                ["GitHub", data.repoUrl, true, ""],
+                [tx("about.links.docs"), DOCS_URL, true, ""],
+                // On screen only where they fit: narrower, they fold the key prompts beside them onto two rows (in French,
+                // Spanish, Portuguese). They stay in the page for search engines
+                [tx("about.links.faq"), DOCS_FAQ_URL, true, "max-[1366px]:hidden"],
+                [tx("about.links.controls"), DOCS_CONTROLS_URL, true, "max-[1366px]:hidden"],
+                [tx("tabs.circuits"), withBasePath("/circuits"), false, "max-[1600px]:hidden"],
+                [tx("tabs.cars"), withBasePath("/cars"), false, "max-[1600px]:hidden"],
+                [td("signingPolicy"), RELEASE_LINKS.codeSigningPolicyUrl, true, ""],
+                [tm("stats"), withBasePath("/stats"), false, ""],
+                [tm("privacy"), withBasePath("/privacy"), false, ""],
+                [tm("press"), withBasePath("/press"), false, ""],
               ] as const
-            ).map(([label, href, external]) => (
-              <a key={href} href={href} {...(external ? { target: "_blank", rel: "noopener" } : {})} className={BAR_LINK}>
+            ).map(([label, href, external, hideBelow]) => (
+              <a key={href} href={href} {...(external ? { target: "_blank", rel: "noopener" } : {})} className={cx(BAR_LINK, hideBelow)}>
                 {label}
                 {external ? <span className="sr-only"> {tc("newTab")}</span> : null}
               </a>

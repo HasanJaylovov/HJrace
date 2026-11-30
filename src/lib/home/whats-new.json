@@ -1,5 +1,19 @@
 [
   {
+    "date": "2026-11-30",
+    "title": "A support page, monthly support and a Supporter badge",
+    "items": [
+      "Buy me a coffee now opens librecorsa.org/support: a short note from me, then every modder whose circuits, cars, tyres, physics or sounds are in the game and who takes donations, grouped by what they made, each with a button that goes straight to their own page.",
+      "Added monthly support and a Supporter badge. Buy me a coffee is now Donate, on the title menu and in a new tile under Press & media on the home page, and the support page has a Support monthly button next to it. If you put the code from the page in your message, a small Supporter badge shows next to your driver names on the lap boards and driver profiles (Monthly Supporter while your monthly support runs). Nothing else changes: the cars, circuits and online races are the same for everyone.",
+      "Regular players may now see a short line from me under the note after a drive, at most once a month, with a button to the support page. It stops for good once you press it, and the Android app never shows it.",
+      "Every car and every circuit now has its own page, at librecorsa.org/cars and librecorsa.org/circuits, with lengths, turns, who made each model and a link straight into the game.",
+      "If another website shows the game inside its own page, you now get a button to play it on librecorsa.org instead, where your laps and settings save and your wheel works. librecorsa.org is the only official site.",
+      "Old links to the game's first address, khazp.github.io/librecorsa, work again and carry over any saves still kept there."
+    ],
+    "commits": 27,
+    "lastSha": "ca25f9cd694bf79c544a2e71929c1b180acc75cb"
+  },
+  {
     "date": "2026-11-28",
     "title": "Grid phase for online starts, mouse pedals, resizable touch controls and graphics fixes",
     "items": [

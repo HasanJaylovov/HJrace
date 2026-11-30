@@ -17,23 +17,65 @@ export const modDir = (id: string): string => join(REALISM_REF, 'mods', id);
 
 const stripComment = (line: string): string => line.replace(/(;|\/\/).*$/, '').trim();
 
+/**
+ * A value's number as Assetto Corsa reads one: the number it starts with, whatever trails it. Text that is a number as
+ * it stands reads as JavaScript reads it; a number with junk after it (a non-breaking space an editor left, which a
+ * data.acd's bytes give as "Â ") reads as that leading number, as the game takes it
+ */
+export function readNumber(text: string): number {
+  const n = Number(text);
+  if (!Number.isNaN(n)) return n;
+  const lead = /^[\s Â]*([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)/i.exec(text);
+  return lead ? Number(lead[1]) : NaN;
+}
+
 /** `x|y` lines of a table file */
 export function parseLut(text: string): Lut {
   const out: [number, number][] = [];
   for (const raw of text.split(/\r?\n/)) {
     const line = stripComment(raw);
     if (!line) continue;
-    const [x, y] = line.split('|').map((v) => Number(v.trim()));
+    const [x, y] = line.split('|').map((v) => readNumber(v.trim()));
     if (Number.isFinite(x) && Number.isFinite(y)) out.push([x, y]);
   }
   return out;
+}
+
+/** A two-way table (`.2dlut`): the column keys, the row keys, and the values by [row][column] */
+export interface Table2d {
+  cols: number[];
+  rows: number[];
+  values: number[][];
+}
+
+/**
+ * A `.2dlut` file: a first line of column keys, then a line per row of its key and its values, separated by tabs, spaces,
+ * commas or bars. Null when it holds no grid (a row whose length differs from the header's, keys that don't rise)
+ */
+export function parseTable2d(text: string): Table2d | null {
+  const lines = text
+    .split(/\r?\n/)
+    .map((l) => stripComment(l))
+    .filter(Boolean)
+    .map((l) => l.split(/[\s,|;]+/).filter(Boolean).map((v) => readNumber(v)));
+  if (lines.length < 2) return null;
+  const cols = lines[0];
+  const rows: number[] = [];
+  const values: number[][] = [];
+  for (const line of lines.slice(1)) {
+    if (line.length !== cols.length + 1 || !line.every(Number.isFinite)) return null;
+    rows.push(line[0]);
+    values.push(line.slice(1));
+  }
+  const rises = (v: number[]) => v.length >= 2 && v.every((x, i) => Number.isFinite(x) && (i === 0 || x > v[i - 1]));
+  return rises(cols) && rises(rows) ? { cols, rows, values } : null;
 }
 
 /** A table written inline, `(0=2.1|1000=2.0|…)`, possibly over several lines */
 export function parseInlineLut(text: string): Lut {
   const out: [number, number][] = [];
   for (const pair of text.replace(/[()]/g, '').split('|')) {
-    const [x, y] = pair.split('=').map((v) => Number(v.trim()));
+    const [x, y] = pair.split('=').map((v) => readNumber(v.trim()));
     if (Number.isFinite(x) && Number.isFinite(y)) out.push([x, y]);
   }
   return out;
@@ -85,20 +127,89 @@ function readPackedData(path: string, folderName: string): Map<string, string> {
 }
 
 /**
+ * Whether a decoded ini file reads as one: a section's head on a line of its own (`[BASIC]`). One decoded with the
+ * wrong key is bytes, which never make one; its comments may be in any script
+ */
+const readsAsIni = (text: string): boolean => /^[ \t]*\[[A-Z0-9_]+\][ \t]*\r?$/m.test(text);
+
+/** A folder's files, none when it isn't there */
+const filesOf = (dir: string): string[] => (existsSync(dir) && statSync(dir).isDirectory() ? readdirSync(dir) : []);
+
+/** A folder's data files ({lower-case name → text}) */
+function readUnpacked(dir: string): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const f of filesOf(dir)) if (/\.(ini|lut|2dlut)$/i.test(f)) out.set(f.toLowerCase(), readFileSync(join(dir, f), 'latin1'));
+  return out;
+}
+
+const holdsCarIni = (dir: string): boolean => filesOf(dir).some((f) => f.toLowerCase() === 'car.ini');
+
+/**
+ * The physics files a protected mod keeps encrypted inside its data.acd: one that holds nothing but a comment of one
+ * long encoded token (an extension's protection), or a car.ini cut to its pit-stop times beside a
+ * cm_decrypt_key table (Content Manager's). Only the game with that tool installed reads them
+ */
+function lockedFiles(files: Map<string, string>): string[] {
+  const sealed = (text: string) => {
+    const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    return lines.length > 0 && lines.every((l) => /^;\s*[\w$+/=-]{64,}$/.test(l));
+  };
+  const out = ['car.ini', 'engine.ini', 'drivetrain.ini', 'suspensions.ini', 'tyres.ini'].filter((f) => files.has(f) && sealed(files.get(f)!));
+  const cmKey = [...files.keys()].some((f) => f.startsWith('cm_decrypt_key'));
+  if (cmKey && !/^\s*\[BASIC\]/im.test(files.get('car.ini') ?? '')) out.unshift('car.ini');
+  return [...new Set(out)];
+}
+
+/**
+ * The data files of a car ({lower-case name → text}) and, when there are none, why, in a sentence a player follows.
+ * They are read as Assetto Corsa reads them: its packed `data.acd` when it reads, which the game loads even with a
+ * `data/` folder beside it (25 cars of one library ship both, and 11 of those differ: the game drives the data.acd's);
+ * else the car folder's `data/` holding car.ini (a data.acd locked, or keyed for another folder's name, beside an
+ * unpacked copy); else the folder itself holding car.ini (an unpacked data folder named directly). An ini file that
+ * holds no car.ini beside it (a Windows desktop.ini, one loose suspensions.ini, a data/ folder of extension files) is
+ * not the car's data
+ */
+export function readCarDataWithReason(dir: string): { files: Map<string, string>; missing: string | null; locked?: boolean } {
+  const none = (missing: string, locked = false) => ({ files: new Map<string, string>(), missing, locked });
+  if (!existsSync(dir) || !statSync(dir).isDirectory()) return none('the folder is not there');
+  const unpacked = holdsCarIni(join(dir, 'data'));
+  const packed = join(dir, 'data.acd');
+  if (existsSync(packed)) {
+    const files = readPackedData(packed, basename(resolve(dir)));
+    const carIni = files.get('car.ini');
+    const locked = lockedFiles(files);
+    if (!locked.length && carIni !== undefined && readsAsIni(carIni)) return { files, missing: null };
+    if (unpacked) return { files: readUnpacked(join(dir, 'data')), missing: null };
+    if (locked.length) {
+      return none(`its physics are locked by its author: ${locked.join(', ')} ${locked.length > 1 ? 'hold' : 'holds'} only an encrypted line (Content Manager's or an extension's data protection), so there are none to read`, true);
+    }
+    if (holdsCarIni(dir)) return { files: readUnpacked(dir), missing: null };
+    return none(
+      carIni === undefined
+        ? 'its data.acd holds no car.ini, so the car has no physics to read'
+        : `its data.acd can't be read: it is locked with a key other than Assetto Corsa's own for a folder named "${basename(resolve(dir))}" (a protected mod, or a car folder that was renamed)`,
+      carIni !== undefined,
+    );
+  }
+  if (unpacked) return { files: readUnpacked(join(dir, 'data')), missing: null };
+  if (holdsCarIni(dir)) return { files: readUnpacked(dir), missing: null };
+  // What the folder holds instead, so the player knows what they're looking at
+  const names = filesOf(dir).map((f) => f.toLowerCase());
+  const folders = names.filter((f) => statSync(join(dir, f)).isDirectory());
+  if (names.some((f) => f === 'skin.ini' || f === 'ui_skin.json' || f === 'livery.png')) {
+    return none('this folder is a single livery (it holds skin.ini or ui_skin.json), not a car: it belongs in a car\'s skins/ folder');
+  }
+  if (folders.length && folders.every((f) => f === 'sfx')) return none('this folder holds only a sound folder (sfx/), not a car: it is probably left over from a car that was removed');
+  if (folders.length && folders.every((f) => f === 'skins')) return none('this folder holds only liveries (skins/), not a car: it is a skin pack whose folder name doesn\'t match the car it belongs to');
+  return none('it has no car data: no data.acd, and no data/ folder holding car.ini');
+}
+
+/**
  * The data files of a car ({lower-case name → text}) from any of: an unpacked data folder, a car folder holding
- * `data/`, or a car folder holding a packed `data.acd`. Empty when there is none.
+ * `data/`, or a car folder holding a packed `data.acd` (`readCarDataWithReason`). Empty when there is none.
  */
 export function readCarData(dir: string): Map<string, string> {
-  const out = new Map<string, string>();
-  if (!existsSync(dir) || !statSync(dir).isDirectory()) return out;
-  const unpacked = existsSync(join(dir, 'data')) && statSync(join(dir, 'data')).isDirectory() ? join(dir, 'data') : dir;
-  const names = readdirSync(unpacked);
-  if (names.some((f) => /\.ini$/i.test(f))) {
-    for (const f of names) if (/\.(ini|lut|2dlut)$/i.test(f)) out.set(f.toLowerCase(), readFileSync(join(unpacked, f), 'latin1'));
-    return out;
-  }
-  const packed = join(dir, 'data.acd');
-  return existsSync(packed) ? readPackedData(packed, basename(resolve(dir))) : out;
+  return readCarDataWithReason(dir).files;
 }
 
 /** One car's data: its ini files by section and key (both upper case), its tables by file name */
@@ -107,9 +218,19 @@ export class ModData {
   private readonly inis = new Map<string, Record<string, IniSection>>();
   /** `file|SECTION|KEY` of every key asked for */
   private readonly asked = new Set<string>();
+  /** Why the folder has no car data, in a sentence a player follows; null when it has */
+  readonly missing: string | null;
+  /**
+   * The car has data, locked so that only its author's tools read it (`missing` says how): a car all the same, which
+   * can drive as a base model with none of its own physics
+   */
+  readonly locked: boolean;
 
   constructor(readonly dir: string) {
-    this.files = readCarData(dir);
+    const read = readCarDataWithReason(dir);
+    this.files = read.files;
+    this.missing = this.files.has('car.ini') || this.files.has('tyres.ini') ? null : (read.missing ?? 'its data holds no car.ini');
+    this.locked = this.missing !== null && !!read.locked;
   }
 
   get present(): boolean {
@@ -182,12 +303,12 @@ export class ModData {
   /** A key's number; NaN when absent, so a comparison against it fails */
   num(file: string, section: string, key: string): number {
     const v = this.text(file, section, key);
-    return v === undefined || v === '' ? NaN : Number(v);
+    return v === undefined || v === '' ? NaN : readNumber(v);
   }
 
   /** A comma-separated key (`INERTIA=1.9,0.9,4.5`, a hardpoint) */
   vec(file: string, section: string, key: string): number[] {
-    return (this.text(file, section, key) ?? '').split(',').map((v) => Number(v.trim()));
+    return (this.text(file, section, key) ?? '').split(',').map((v) => readNumber(v.trim()));
   }
 
   /** A table: the file a key names, or the table written inline in its place */
@@ -200,6 +321,18 @@ export class ModData {
   /** The table a key points at */
   lutOf(file: string, section: string, key: string): Lut {
     return this.lut(this.text(file, section, key));
+  }
+
+  /** A data file's text as it stands (a table of names, which `lut` would drop): undefined when absent */
+  fileText(name: string): string | undefined {
+    return this.files.get(name.toLowerCase());
+  }
+
+  /** The two-way table (`.2dlut`) a key names: null when the file is absent or holds no grid */
+  table2dOf(file: string, section: string, key: string): Table2d | null {
+    const name = this.text(file, section, key);
+    const text = name ? this.files.get(name.toLowerCase()) : undefined;
+    return text ? parseTable2d(text) : null;
   }
 }
 

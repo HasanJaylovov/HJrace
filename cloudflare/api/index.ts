@@ -19,6 +19,9 @@
  *   GET /api/stats/popular, GET /api/stats/totals      the most-driven circuits and cars; hours, laps and countries to date (stats.ts)
  *   GET /api/stats/public                              public aggregate stats for /stats (stats.ts)
  *   POST /api/live                a heartbeat from a tab with the game in view, for the live count (presence.ts)
+ *   POST /api/support/webhook, POST /api/support/code, GET /api/support/progress   supporters: Buy Me a Coffee's
+ *                                 webhook, a driver's code for their message, the month's total (support.ts)
+ *   POST/DELETE /api/admin/supporters[/<name>]          the Supporter badge given by hand (support.ts, admin key)
  *   /api/auth/*, /api/account/*   optional player accounts: sign-in, devices, the cloud save (accounts/)
  * Every feature is optional: with its binding missing or its switch off (wrangler.jsonc `vars`), the config says
  * so and the game falls back to what works without a server.
@@ -32,7 +35,7 @@
  */
 import { DEFAULT_RACE_SLOT_S, nextRaceSlot, raceSlot } from "../../src/lib/net/race-schedule";
 import { challengeProblem } from "../../src/lib/net/weekly-challenge";
-import { boardDeps, ghostOf, listLaps, lookupDriver, renameDriver, submitLap } from "./board";
+import { boardDeps, driverNameKey, ghostOf, listLaps, lookupDriver, renameDriver, submitLap } from "./board";
 import { driverRecord, listRaceResults } from "./results";
 import { driverProfile } from "./profile";
 import { ROOM_CODE_RE } from "./room";
@@ -41,6 +44,7 @@ import { hallOfFame, listBadges, parseCreatorKeyHashes } from "./awards";
 import { analyticsConfigured, cloudflareStats } from "./analytics";
 import { turnConfigured } from "./turn";
 import { recordUsage } from "./usage";
+import { adminLinkSupporter, handleWebhook, supporterCode, supportProgress } from "./support";
 import { circuitStats, driversToDate, popularRanks, publicStats, siteTotals } from "./stats";
 import { accountProviders, accountsOn, handleAccounts, isAccountsPath, type AccountsDeps } from "./accounts";
 import type { AccountProvider } from "../../src/lib/account/api-types";
@@ -111,10 +115,15 @@ function allowedOrigin(request: Request, url: URL, env: Env): string | null {
  * How long the answers anyone may share are kept, in the browser and in Workers caching at the edge (seconds): the
  * home page and the title screen read them on every view, and none of them is about the one asking
  */
-export const SHARED_ANSWER_S = { board: 30, circuit: 60, stats: 30, hallOfFame: 60, badges: 60, profile: 60, popular: 21_600, totals: 3600, publicStats: 3600 } as const;
+export const SHARED_ANSWER_S = { board: 30, circuit: 60, stats: 30, hallOfFame: 60, badges: 60, profile: 60, popular: 21_600, totals: 3600, publicStats: 3600, supportProgress: 300 } as const;
 
 function headersFor(origin: string | null, sharedForS = 0): Record<string, string> {
-  const headers: Record<string, string> = { "Cache-Control": sharedForS > 0 ? `public, max-age=${sharedForS}` : "no-store", Vary: "Origin" };
+  const headers: Record<string, string> = {
+    "Cache-Control": sharedForS > 0 ? `public, max-age=${sharedForS}` : "no-store",
+    Vary: "Origin",
+    // Raw answers stay out of search results, though other sites link to them (a guide site's lap tables do)
+    "X-Robots-Tag": "noindex",
+  };
   if (sharedForS > 0) headers["Cloudflare-CDN-Cache-Control"] = `public, max-age=${sharedForS}`;
   if (origin) {
     headers["Access-Control-Allow-Origin"] = origin;
@@ -439,6 +448,48 @@ export async function handleApi(request: Request, env: Env, url: URL, inject: Ap
     }
   }
 
+  // Supporters (support.ts): Buy Me a Coffee's webhook, server to server (no Origin), checked by its signature alone
+  if (path === "/api/support/webhook" && request.method === "POST") {
+    if (!env.BOARD_DB || !env.BMC_WEBHOOK_SECRET) return json({ ok: false, error: "Supporters are off" }, 404, origin);
+    try {
+      const answer = await handleWebhook({ db: env.BOARD_DB, secret: env.BMC_WEBHOOK_SECRET, now: Date.now }, request);
+      return json(answer.body, answer.status, origin);
+    } catch (err) {
+      // A 500 has Buy Me a Coffee send the event again later
+      console.error("support webhook failed:", err instanceof Error ? err.message : "error");
+      return json({ ok: false, error: "Not taken, send it again" }, 500, origin);
+    }
+  }
+  if (path === "/api/support/code" && request.method === "POST") {
+    if (!env.BOARD_DB || !env.BMC_WEBHOOK_SECRET) return json({ ok: false, error: "Supporters are off" }, 404, origin);
+    if (await overLimit(env.BOARD_LIMIT, request)) return json({ ok: false, error: "Too many requests, try again later" }, 429, origin);
+    try {
+      const answer = await supporterCode({ db: env.BOARD_DB, now: Date.now }, request);
+      return json(answer.body, answer.status, origin);
+    } catch (err) {
+      console.error("supporter code", err);
+      return json({ ok: false, error: "Couldn't read your code. Try again in a moment" }, 500, origin);
+    }
+  }
+  if (path === "/api/support/progress" && request.method === "GET") {
+    if (!env.BOARD_DB || !env.BMC_WEBHOOK_SECRET) return json({ ok: false, error: "Supporters are off" }, 404, origin);
+    if (url.search) return json({ ok: false, error: "No query string here" }, 400, origin);
+    if (await overLimit(env.STATS_LIMIT, request)) return tooMany(origin);
+    const db = env.BOARD_DB;
+    try {
+      return await cachedSharedJson(
+        "https://stats-cache.internal/api/support/progress",
+        SHARED_ANSWER_S.supportProgress,
+        origin,
+        () => supportProgress(db, Date.now()),
+        inject.statsCache,
+      );
+    } catch (err) {
+      console.error("support progress", err);
+      return json({ ok: false, error: "The total could not be read" }, 500, origin);
+    }
+  }
+
   if (path === "/api/drivers/rename" && request.method === "POST") {
     const deps = config.board ? boardDeps(env, challengeProblem) : null;
     if (!deps) return json({ ok: false, error: "The lap boards are off" }, 404, origin);
@@ -594,6 +645,28 @@ export async function handleApi(request: Request, env: Env, url: URL, inject: Ap
         return json(answer.body, answer.status, origin);
       } catch (err) {
         console.error("admin driver laps clear failed:", err instanceof Error ? err.message : "error");
+        return notFound(origin);
+      }
+    }
+    // The Supporter badge by hand, for a name whose supporter lost their code (support.ts)
+    const supporter = /^\/api\/admin\/supporters(?:\/([^/]+))?$/.exec(path);
+    if (supporter && env.BOARD_DB && ((request.method === "POST" && !supporter[1]) || (request.method === "DELETE" && supporter[1]))) {
+      try {
+        let name: string;
+        if (request.method === "POST") {
+          const body = (await request.json().catch(() => null)) as { name?: unknown } | null;
+          name = typeof body?.name === "string" ? body.name : "";
+        } else {
+          try {
+            name = decodeURIComponent(supporter[1]);
+          } catch {
+            return json({ ok: false, error: "Invalid driver name" }, 400, origin);
+          }
+        }
+        const answer = await adminLinkSupporter(env.BOARD_DB, driverNameKey(name.trim()), Date.now(), request.method === "DELETE");
+        return json(answer.body, answer.status, origin);
+      } catch (err) {
+        console.error("admin supporter failed:", err instanceof Error ? err.message : "error");
         return notFound(origin);
       }
     }

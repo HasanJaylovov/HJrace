@@ -20,6 +20,10 @@ I do, Alp Yalay, as a side project next to my job. I write it with the help of A
 
 When I have time. LibreCorsa is a hobby next to my job, so updates come in bursts. What's new on the home page at [librecorsa.org](https://librecorsa.org/) lists every one. The game tells you when a new version is ready, and a reload gets it.
 
+### Is librecorsa.com the official site?
+
+No. The only official site is [librecorsa.org](https://librecorsa.org/), and the code lives at [github.com/librecorsa/librecorsa](https://github.com/librecorsa/librecorsa). librecorsa.com and other guide sites using the name are run by other people, not me, and some of them show the game inside their own page with ads around it. Play on librecorsa.org so your laps, settings and garage save, and your wheel and full screen work. How others may use the name and logo is in the [trademark policy](../TRADEMARK.md).
+
 ### Is it affiliated with Formula 1, the FIA or any team?
 
 No. LibreCorsa is an independent fan project, not affiliated with Formula 1, the FIA, any team or any circuit.

@@ -58,6 +58,11 @@
       "onPlatform": "{outlet} su {platform}",
       "more": "Rassegna stampa e press kit"
     },
+    "donateTile": {
+      "title": "Dona",
+      "hint": "Per tenere LibreCorsa gratuito e i server accesi",
+      "label": "Dona: sostieni LibreCorsa e i modder che hanno creato circuiti e auto"
+    },
     "whatsNew": {
       "intro": "Note di rilascio e ultimi aggiornamenti.",
       "commitLog": "Registro dei commit su GitHub",
@@ -119,8 +124,10 @@
         "download": "Scarica le app",
         "press": "Tutta la rassegna stampa e il press kit",
         "docs": "Documentazione",
+        "controls": "Comandi",
+        "faq": "FAQ",
         "privacy": "Privacy",
-        "support": "Offrimi un caffè"
+        "support": "Dona"
       }
     },
     "facts": {

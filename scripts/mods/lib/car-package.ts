@@ -161,6 +161,6 @@ export function packageCar(opts: CarPackageOptions): PackagedCar {
     sound,
     ...(car.credit ? { credit: car.credit } : {}),
   };
-  writeManifest(opts.packageDir, withCar(manifest, entry));
+  writeManifest(opts.packageDir, withCar(manifest, entry), opts.info.importedFrom);
   return { contentId: `mod:${opts.info.id}/${localId}`, checked: checkPackage(opts.packageDir), skipped };
 }

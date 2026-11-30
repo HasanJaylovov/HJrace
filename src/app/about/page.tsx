@@ -30,6 +30,17 @@ export default function AboutPage() {
       </SiteIntro>
 
       <SiteSection id="game" title="What is in it">
+        <p className={READ}>
+          Every{" "}
+          <Link href="/cars" className={TEXT_LINK}>
+            car
+          </Link>{" "}
+          and{" "}
+          <Link href="/circuits" className={TEXT_LINK}>
+            circuit
+          </Link>{" "}
+          has its own list, with who made it.
+        </p>
         <dl className="m-0 flex max-w-[68ch] flex-col">
           {GAME_FACTS.map((fact) => {
             const { label, text } = enHome.hub.facts[fact];
@@ -74,6 +85,10 @@ export default function AboutPage() {
             {CONTACT_EMAIL}
           </a>
           .
+        </p>
+        <p className={READ}>
+          This site, librecorsa.org, is the only official one. librecorsa.com and other guide sites using the name are run
+          by other people.
         </p>
         <p className={READ}>
           <Link href="/stats" className={TEXT_LINK}>

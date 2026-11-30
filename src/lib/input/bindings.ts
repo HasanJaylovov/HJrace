@@ -41,7 +41,8 @@ export type KeyAction =
   | "headlights"
   | "headlightFlash"
   | "pitLimiter"
-  | "tearOff";
+  | "tearOff"
+  | "driveMode";
 
 /** Actions a controller or wheel button can trigger */
 export type PadAction =
@@ -69,7 +70,8 @@ export type PadAction =
   | "headlights"
   | "headlightFlash"
   | "pitLimiter"
-  | "tearOff";
+  | "tearOff"
+  | "driveMode";
 
 export type KeyBindings = Record<KeyAction, string[]>;
 
@@ -110,6 +112,7 @@ export const KEY_ACTIONS: readonly { id: KeyAction; label: string }[] = [
   { id: "headlightFlash", get label() { return t("game.keyActions.headlightFlash"); } },
   { id: "pitLimiter", get label() { return t("game.keyActions.pitLimiter"); } },
   { id: "tearOff", get label() { return t("game.keyActions.tearOff"); } },
+  { id: "driveMode", get label() { return t("game.keyActions.driveMode"); } },
 ];
 
 export const PAD_ACTIONS: readonly { id: PadAction; label: string }[] = [
@@ -140,6 +143,8 @@ export const PAD_ACTIONS: readonly { id: PadAction; label: string }[] = [
   { id: "headlightFlash", get label() { return t("game.padActions.headlightFlash"); } },
   { id: "pitLimiter", get label() { return t("game.padActions.pitLimiter"); } },
   { id: "tearOff", get label() { return t("game.padActions.tearOff"); } },
+  // A hybrid's or an electric car's modes (its own, as its maker named them), in turn
+  { id: "driveMode", get label() { return t("game.padActions.driveMode"); } },
 ];
 
 export const DEFAULT_KEY_BINDINGS: KeyBindings = {
@@ -185,6 +190,8 @@ export const DEFAULT_KEY_BINDINGS: KeyBindings = {
   pitLimiter: ["Backslash"],
   // A visor tear-off (open cars, from the driver's eye): the dot, free while driving
   tearOff: ["Period"],
+  // A hybrid's or an electric car's next mode: every letter has a job, so the key beside L
+  driveMode: ["Semicolon"],
 };
 
 /** Keys that cannot be bound: Esc opens the menu, "/" starts the /boost command */
@@ -223,6 +230,7 @@ export const BUMPER_SHIFT_BUTTONS: PadButtonBindings = {
   headlightFlash: null,
   pitLimiter: null,
   tearOff: null,
+  driveMode: null,
   freeCamera: null,
   tvCamera: null,
 };
@@ -258,6 +266,7 @@ export const GT_STYLE_BUTTONS: PadButtonBindings = {
   headlightFlash: null,
   pitLimiter: null,
   tearOff: null,
+  driveMode: null,
   freeCamera: null,
   tvCamera: null,
 };
@@ -459,6 +468,7 @@ export const PAD_LAYOUTS: Record<PadLayout, { label: string; pedals: PadPedalSet
       headlightFlash: null,
       pitLimiter: null,
       tearOff: null,
+      driveMode: null,
       freeCamera: null,
       tvCamera: null,
     },
@@ -493,6 +503,7 @@ export const PAD_LAYOUTS: Record<PadLayout, { label: string; pedals: PadPedalSet
       headlightFlash: null,
       pitLimiter: null,
       tearOff: null,
+      driveMode: null,
       freeCamera: null,
       tvCamera: null,
     },
@@ -526,6 +537,7 @@ export const PAD_LAYOUTS: Record<PadLayout, { label: string; pedals: PadPedalSet
       headlightFlash: null,
       pitLimiter: null,
       tearOff: null,
+      driveMode: null,
       freeCamera: null,
       tvCamera: null,
     },

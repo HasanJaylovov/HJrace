@@ -181,6 +181,10 @@
     "bulbDetail": "Fikir veya topluluk katkısı",
     "creator": "Yapımcı",
     "creatorDetail": "LibreCorsa’yı yaptı",
+    "supporter": "Destekçi",
+    "supporterMonthly": "Aylık Destekçi",
+    "supporterDetail": "LibreCorsa’yı destekliyor",
+    "supporterMonthlyDetail": "LibreCorsa’yı her ay destekliyor",
     "goat": "GOAT",
     "goatDetail": "Onur Listesi’nin en çok madalyalı pilotu. Zirvede eşitlik varsa rozeti hepsi paylaşır.",
     "stig": "S.T.I.G.",
@@ -308,7 +312,8 @@
     "headlights": "Farlar açık / kapalı",
     "headlightFlash": "Selektör (basılı tut)",
     "pitLimiter": "Pit hız sınırlayıcı",
-    "tearOff": "Vizör koruma filmini çıkar"
+    "tearOff": "Vizör koruma filmini çıkar",
+    "driveMode": "Sonraki sürüş modu (hibrit / elektrikli)"
   },
   "padActions": {
     "shiftUp": "Vites yükselt",
@@ -335,7 +340,8 @@
     "headlights": "Farlar (bas: selektör, basılı tut: aç / kapa)",
     "headlightFlash": "Selektör (basılı tut)",
     "pitLimiter": "Pit hız sınırlayıcı",
-    "tearOff": "Vizör koruma filmini çıkar"
+    "tearOff": "Vizör koruma filmini çıkar",
+    "driveMode": "Sonraki sürüş modu (hibrit / elektrikli)"
   },
   "pedals": {
     "throttle": "Gaz",
@@ -921,6 +927,7 @@
   "trackGate": {
     "safeStart": "GPU sıfırlaması sonrası güvenli başlangıç etkin.",
     "graphicsLow": "GPU sıfırlaması sonrası grafikler Düşük olarak ayarlandı.",
+    "weakGpu": "Bu ekran kartı için grafikler Orta olarak ayarlandı ve Otomatik kalite açıldı. Ayarlar'dan değiştirebilirsin.",
     "loadFailedStaying": "Pist yüklenemedi. {circuit} pistinde kalınıyor.",
     "loadFailedDefault": "Pist yüklenemedi. {circuit} yüklendi."
   },

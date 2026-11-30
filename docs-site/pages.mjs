@@ -14,6 +14,7 @@ export const PAGES = [
   { source: "docs/modding.md", slug: "modding", group: "Modding" },
   { source: "docs/LIVERIES.md", slug: "modding/liveries", group: "Modding" },
   { source: "docs/importing-mods.md", slug: "modding/importing", group: "Modding" },
+  { source: "docs/converter-coverage.md", slug: "modding/converter-coverage", group: "Modding" },
   { source: "docs/PORTING-CARS.md", slug: "porting/cars", group: "Porting" },
   { source: "docs/PORTING-TRACKS.md", slug: "porting/circuits", group: "Porting" },
   { source: "docs/PORTING-F1-MODS.md", slug: "porting/f1-mods", group: "Porting" },

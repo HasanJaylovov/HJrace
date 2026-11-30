@@ -30,7 +30,7 @@
     "press": "Imprensa",
     "privacy": "Privacidade",
     "docs": "Documentação",
-    "support": "Pagar um café",
+    "support": "Doar",
     "mainMenu": "Menu principal",
     "carFixed": "Fixo nesta corrida",
     "updateLeavesRoom": "Sai da sala atual. Voltas salvas e configurações são mantidas.",
@@ -85,7 +85,9 @@
     "carPhysics": "Você dirigiu o {car}, com física de <maker>{carMaker}</maker>.",
     "bothPhysics": "Você dirigiu {circuit} de <maker>{circuitMaker}</maker> no {car}, com física de <maker>{carMaker}</maker>.",
     "close": "Fechar",
-    "thanks": "Eles fazem isso de graça. Se gostou de dirigir, você pode agradecer diretamente."
+    "thanks": "Eles fazem isso de graça. Se gostou de dirigir, você pode agradecer diretamente.",
+    "own": "O LibreCorsa é gratuito e feito por uma pessoa só. Se você joga com frequência, um café por mês mantém os servidores no ar.",
+    "ownButton": "Apoiar o LibreCorsa"
   },
   "credits": {
     "intro": "LibreCorsa é um simulador de corrida de código aberto que roda no navegador. Dirija monopostos, carros GT3, LMDh e outros protótipos, carros de rua e clássicos como o Chaparral 2D, o Porsche 934 e o BMW M1 Procar, em circuitos e subidas de montanha.",
@@ -441,8 +443,9 @@
     "hide": "Não mostrar de novo"
   },
   "embedded": {
-    "title": "Tela cheia, volantes e seus dados salvos funcionam melhor em {site}",
-    "play": "Jogar em tela cheia em {site}"
+    "title": "Jogue LibreCorsa em {site}",
+    "body": "Outro site está mostrando o jogo dentro de um quadro. {site} é o único site oficial: jogue lá para que suas voltas e configurações sejam salvas e seu volante funcione.",
+    "open": "Abrir {site}"
   },
   "liveLine": {
     "online": "<n>{count}</n> online",
@@ -1069,6 +1072,7 @@
   "mods": {
     "intro": "Os pacotes de mods adicionam circuitos, carros e pinturas ao jogo. Um pacote contém apenas dados, nunca código, e fica neste navegador até você removê-lo. As voltas em um circuito de mod ou com um carro de mod são só suas: ficam fora dos rankings online e do desafio semanal.",
     "importZip": "Importar .zip",
+    "importArchive": "Importar .zip, .7z ou .rar",
     "importFolder": "Importar pasta",
     "howTo": "Como fazer um mod",
     "importing": "Importando {name}…",
@@ -1150,8 +1154,6 @@
     "licenceTitle": "Atenção à licença",
     "licenceLine": "de {author}, {licence}",
     "licenceHint": "Um pacote convertido mantém a licença da origem. A maior parte do conteúdo de outros jogos é só para uso próprio: não compartilhe o pacote a menos que a licença permita.",
-    "showLog": "Mostrar o log",
-    "hideLog": "Ocultar o log",
     "logLabel": "Log do conversor",
     "logEarlier": "{count, plural, one {(# linha anterior não exibida)} other {(# linhas anteriores não exibidas)}}",
     "errorBusy": "Já há uma conversão ou um download em andamento: espere terminar ou pare-o.",

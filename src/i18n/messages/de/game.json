@@ -181,6 +181,10 @@
     "bulbDetail": "Idee oder Beitrag der Community",
     "creator": "Entwickler",
     "creatorDetail": "Hat LibreCorsa entwickelt",
+    "supporter": "Unterstützer",
+    "supporterMonthly": "Monatlicher Unterstützer",
+    "supporterDetail": "Unterstützt LibreCorsa",
+    "supporterMonthlyDetail": "Unterstützt LibreCorsa jeden Monat",
     "goat": "GOAT",
     "goatDetail": "Fahrer mit den meisten Medaillen in der Hall of Fame. Bei Gleichstand an der Spitze teilen sich alle das Abzeichen.",
     "stig": "S.T.I.G.",
@@ -308,7 +312,8 @@
     "headlights": "Scheinwerfer an / aus",
     "headlightFlash": "Lichthupe (halten)",
     "pitLimiter": "Boxenlimiter",
-    "tearOff": "Visier-Abreißfolie"
+    "tearOff": "Visier-Abreißfolie",
+    "driveMode": "Nächster Fahrmodus (Hybrid / Elektro)"
   },
   "padActions": {
     "shiftUp": "Hochschalten",
@@ -335,7 +340,8 @@
     "headlights": "Scheinwerfer (tippen: Lichthupe, halten: an / aus)",
     "headlightFlash": "Lichthupe (halten)",
     "pitLimiter": "Boxenlimiter",
-    "tearOff": "Visier-Abreißfolie"
+    "tearOff": "Visier-Abreißfolie",
+    "driveMode": "Nächster Fahrmodus (Hybrid / Elektro)"
   },
   "pedals": {
     "throttle": "Gas",
@@ -921,6 +927,7 @@
   "trackGate": {
     "safeStart": "Sicherer Start aktiv nach GPU-Reset.",
     "graphicsLow": "Grafik nach GPU-Reset auf Niedrig gesetzt.",
+    "weakGpu": "Grafik für diese Grafikkarte auf Mittel mit Automatischer Qualität gesetzt. Du kannst das in den Einstellungen ändern.",
     "loadFailedStaying": "Laden der Strecke fehlgeschlagen. {circuit} bleibt geladen.",
     "loadFailedDefault": "Laden der Strecke fehlgeschlagen. {circuit} geladen."
   },

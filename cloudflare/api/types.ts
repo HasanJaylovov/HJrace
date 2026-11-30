@@ -115,6 +115,9 @@ export interface Env {
   /** SHA-256 (hex) of the game maker's driver key, comma separated for more than one: the names it holds wear the
    * Creator badge (awards.ts). Not a secret by need (a hash of a random key), set as one to keep it out of the repo */
   CREATOR_KEY_HASH?: string;
+  /** Buy Me a Coffee's webhook signing secret (support.ts), a secret: without it the webhook and the supporter routes
+   * don't answer */
+  BMC_WEBHOOK_SECRET?: string;
   /** Dedicated read rate limit for /api/drivers/profile */
   PROFILE_LIMIT?: RateLimit;
   /** Dedicated read rate limit for /api/stats and /api/stats/* */

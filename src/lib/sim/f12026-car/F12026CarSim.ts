@@ -1120,6 +1120,8 @@ function brakeAheadM(ahead: Float32Array, s: number, lapM: number): number {
 const AUTO_OVERTAKE_SHARE = 0.75;
 
 const BOOST_S = 8;
+/** A KERS's AI holds its push button where the next braking is farther than this (m), as the game's AI does */
+const AI_KERS_CLEAR_M = 100;
 const BOOST_COOLDOWN_S = 4;
 const AMBIENT_C = 27;
 /** Autopilot line holding: lateral acceleration (m/s²) per m off its line and per m/s drifting off it, and its cap */
@@ -1694,11 +1696,12 @@ export class F12026CarSim implements SimulatorCar {
     // The circuit as the 2026 energy management knows it: how far the next braking zone is, from the circuit's own
     // speed profile (one table for the car's life, the same in the simulation worker, so its choices never hang on
     // when a frame fell or which thread drives it)
-    if (profile.hasErs && track.samples.length > 0) {
+    // (and where a KERS's AI presses its button: `ElectricDriveAccounting.aiButton`)
+    if ((profile.hasErs || profile.config.electricDrive?.accounting?.aiButton) && track.samples.length > 0) {
       const ahead = brakeAheadTable(track.samples, L);
       v.ersBrakeAheadAt = (s) => brakeAheadM(ahead, s, L);
       // The circuit's 2026 energy rules: the FIA's for an event it holds, else derived (`f1-energy-circuits.ts`)
-      if (profile.config.ers.regulations === 'f1-2026') {
+      if (profile.hasErs && profile.config.ers.regulations === 'f1-2026') {
         v.ersCircuit = f1EnergyCircuit(track.id ?? '', track.samples, L, straightModeWindows(track), RWANDA_DRS_ZONES);
         const c = v.ersCircuit;
         this.overtakeLines = c.detectionM !== null ? { detection: c.detectionM / L, activation: c.activationM !== null ? c.activationM / L : null } : null;
@@ -1727,6 +1730,7 @@ export class F12026CarSim implements SimulatorCar {
     this.telemetry.f12026 = this.channels;
     this.channels.carId = profile.model ?? profile.id;
     this.channels.hasErs = profile.hasErs;
+    this.channels.hasBattery = profile.hasErs || !!profile.config.electricDrive;
     this.channels.hasDrs = profile.hasDrs;
     if (profile.defaultOvertakingRules) this.setOvertakingRules(profile.defaultOvertakingRules);
     this.coldPsi = axlePressures(v.wheels[0].coldPressurePsi, v.wheels[2].coldPressurePsi);
@@ -2057,6 +2061,14 @@ export class F12026CarSim implements SimulatorCar {
     this.tireCompound = this.compound;
   }
 
+  /**
+   * The crew's stop: a battery kept as Assetto Corsa keeps it (`ElectricDriveAccounting`) is full again, as the game
+   * fills it in the pit box; the lap's ration is left as it is. Any other car's is not (the F1 rules' is not)
+   */
+  public rechargeInPits(): void {
+    if (this.config.electricDrive?.accounting) this.vehicle.ersEnergyJ = this.config.ers.ERS_MAX_CHARGE;
+  }
+
   private defaultColdPsiForCompound(): number {
     return defaultColdPressurePsi(this.compoundData);
   }
@@ -2106,8 +2118,8 @@ export class F12026CarSim implements SimulatorCar {
       absAllowed: this.profile.absAllowed !== false,
       motorDeployKw: v.motorDeployKw,
       regenKw: v.regenKw,
-      motorDeployStepsKw: this.config.hybridDials?.deployStepsKw ?? [],
-      regenStepsKw: this.config.hybridDials?.regenStepsKw ?? [],
+      motorDeployStepsKw: (!this.config.electricDrive && this.config.hybridDials?.deployStepsKw) || [],
+      regenStepsKw: (!this.config.electricDrive && this.config.hybridDials?.regenStepsKw) || [],
       brakeBiasPct: Number((v.brakeBias * 100).toFixed(1)),
       brakeMigrationPct: Number((v.liveBrakeMigrationAmount * 100).toFixed(1)),
       diffEntry: v.diffEntryLevel,
@@ -2118,8 +2130,11 @@ export class F12026CarSim implements SimulatorCar {
       engineMap: v.engineMap,
       // The setting the player picked, not the push mode an override runs: the tuner steps from what it reads back
       ersMode: this.userErsMode,
-      // A prototype's hybrid runs from its kW dials: the F1 modes do nothing on it, so they are not offered
-      hasErs: this.profile.hasErs && !this.config.hybridDials,
+      // A prototype's hybrid runs from its kW dials, a car with its own drive from its modes: the F1 modes do nothing
+      // on either, so they are not offered
+      hasErs: this.profile.hasErs && !this.config.hybridDials && !this.config.electricDrive,
+      driveModes: v.electricDriveModes(),
+      driveMode: v.electricDriveMode,
       tcCutFraction: Number(Math.max(0, 1 - this.tcCut).toFixed(3)),
       absCutPerWheel: [
         Number(Math.max(0, 1 - cut[0]).toFixed(3)),
@@ -2155,7 +2170,8 @@ export class F12026CarSim implements SimulatorCar {
       v.regenKw = nearestStep(dials.regenStepsKw, patch.regenKw);
     }
     // The mode before the bias: the bias the driver dials is set as their offset on top of the mode's own
-    if (patch.ersMode !== undefined && this.profile.hasErs && !this.config.hybridDials) {
+    if (patch.driveMode !== undefined) v.setElectricDriveMode(patch.driveMode);
+    if (patch.ersMode !== undefined && this.profile.hasErs && !this.config.hybridDials && !this.config.electricDrive) {
       const m = patch.ersMode as PerformanceModeName;
       if (m === 'PSH' || m === 'RAC' || m === 'BAL' || m === 'LIC' || m === 'CHR') {
         this.userErsMode = m;
@@ -2622,6 +2638,13 @@ export class F12026CarSim implements SimulatorCar {
     const aiStrategicBoost = this.aiBoostLatched;
     v.extraRechargeJ = straight2026 && !lowGrip ? this.overtake.extraRechargeJ(this.raceControl) : 0;
     v.ersSession = racing ? 'race' : this.energyTimeTrial ? 'timeTrial' : 'practice';
+    // A hybrid's or an electric car's own drive: the push button, held, asks its motors for all where its data lets the
+    // button override their controllers (`ElectricDriveAccounting.buttonOverride`); the AI only a KERS's, as the game's
+    // AI does (`aiButton`): where the next braking is over 100 m away, below the top two gears
+    const edAcct = this.config.electricDrive?.accounting;
+    const aiButton =
+      !!edAcct?.aiButton && v.gear >= 1 && v.gear <= this.config.gearbox.ratios.length - 2 && v.ersBrakeAheadM() > AI_KERS_CLEAR_M;
+    v.electricDriveButton = !!edAcct?.buttonOverride && (this.aiAutopilot ? aiButton : !!inputs.manualOverride);
     if (this.config.ers.regulations === 'f1-2026') {
       // The 2026 rules: the Boost and Overtake are two things (FIA 2026 Section C5.12.5, B7.2.3). The Boost: the driver's,
       // any time, held or latched, capped in a race (`ers-2026.ts`). Overtake: all the time outside a race; in one, from
@@ -2644,6 +2667,11 @@ export class F12026CarSim implements SimulatorCar {
       this.ersBoostNow = boost;
       this.overtakeAutoNow = autoOt;
       this.pushActive = boost || (racing && (this.overtakeInUse || aiOvertake || autoOt));
+    } else if (this.config.electricDrive) {
+      // A hybrid's or an electric car's own drive runs its own modes (`ElectricDriveData`)
+      v.setPerformanceMode(this.userErsMode);
+      v.ersOvertake = false;
+      this.pushActive = v.electricDriveButton;
     } else {
       if (!overtakeOk) this.boostRemainingS = 0;
       const canPush = v.ersEnergyJ > 0 || (this.config.ers.regulations === 'f1-2025' && v.mguHPowerW > 0);
@@ -2695,6 +2723,7 @@ export class F12026CarSim implements SimulatorCar {
       } = this.aiAutopilot ? this.autopilot(CONTROL_DT_S) : this.driverCommand(inputs, CONTROL_DT_S);
       const lim = !this.aiAutopilot && !held ? applySpeedLimiter(v.speedMs, this.speedLimiterMs, cmd.throttle, cmd.brake) : null;
       const limited = lim?.active === true;
+      v.electricDrivePitLimited = limited;
       const baseCut = this.fuelKg > 0 || !this.realism.fuelUse || (this.aiAutopilot && !this.aiSelfRecovery) ? cmd.ignitionCut : 0;
       // While pinned on the grid, pre-rev AI cars to launch RPM with clutch open and brake held so they launch briskly
       const aiGridRev = pinned && this.aiAutopilot ? this.aiPreRevThrottle() : 0;

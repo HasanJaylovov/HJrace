@@ -343,7 +343,14 @@ const CarPage: React.FC<{ t: CarTelemetry; w: PitWallWords }> = ({ t, w }) => {
         </Row>,
       );
     });
-    if (tuner.hasErs && hasErs(t))
+    const drive = tuner.driveModes?.[tuner.driveMode ?? 0];
+    if (drive)
+      right.push(
+        <Row key="ers" label={w.car.ersMode}>
+          <span className="text-lc-info">{drive}</span>
+        </Row>,
+      );
+    else if (tuner.hasErs && hasErs(t))
       right.push(
         <Row key="ers" label={w.car.ersMode}>
           <span className="text-lc-info">{ersModeName(tuner.ersMode, w)}</span>
@@ -518,7 +525,11 @@ const StatusLines: React.FC<{ t: CarTelemetry; fuel: FuelFigures; w: PitWallWord
         </Stat>
         <Stat label={w.car.bias}>{tuner ? tuner.brakeBiasPct.toFixed(1) : NONE}</Stat>
         <Stat label={w.car.map}>{tuner ? tuner.engineMap : NONE}</Stat>
-        {tuner?.hasErs && ers ? (
+        {tuner?.driveModes?.length ? (
+          <Stat label={w.car.ersMode}>
+            <span className="text-lc-info">{tuner.driveModes[tuner.driveMode ?? 0]}</span>
+          </Stat>
+        ) : tuner?.hasErs && ers ? (
           <Stat label={w.car.ersMode}>
             <span className="text-lc-info">{ersModeName(tuner.ersMode, w)}</span>
           </Stat>

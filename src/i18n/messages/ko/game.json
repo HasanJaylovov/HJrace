@@ -181,6 +181,10 @@
     "bulbDetail": "아이디어 또는 커뮤니티 기여",
     "creator": "제작자",
     "creatorDetail": "LibreCorsa 제작",
+    "supporter": "후원자",
+    "supporterMonthly": "월간 후원자",
+    "supporterDetail": "LibreCorsa 후원",
+    "supporterMonthlyDetail": "매달 LibreCorsa 후원",
     "goat": "GOAT",
     "goatDetail": "명예의 전당 최다 수상 드라이버입니다. 공동 1위는 모두 이 배지를 받습니다.",
     "stig": "S.T.I.G.",
@@ -308,7 +312,8 @@
     "headlights": "헤드라이트 켜기 / 끄기",
     "headlightFlash": "상향등 점멸(누르고 있기)",
     "pitLimiter": "피트 리미터",
-    "tearOff": "바이저 티어오프"
+    "tearOff": "바이저 티어오프",
+    "driveMode": "다음 주행 모드 (하이브리드 / 전기)"
   },
   "padActions": {
     "shiftUp": "기어 업",
@@ -335,7 +340,8 @@
     "headlights": "헤드라이트(짧게: 점멸, 길게: 켜기 / 끄기)",
     "headlightFlash": "상향등 점멸(누르고 있기)",
     "pitLimiter": "피트 리미터",
-    "tearOff": "바이저 티어오프"
+    "tearOff": "바이저 티어오프",
+    "driveMode": "다음 주행 모드 (하이브리드 / 전기)"
   },
   "pedals": {
     "throttle": "스로틀",
@@ -921,6 +927,7 @@
   "trackGate": {
     "safeStart": "GPU 재설정 후 안전 시작 모드가 활성화되었습니다.",
     "graphicsLow": "GPU 재설정 후 그래픽 품질이 낮음으로 설정되었습니다.",
+    "weakGpu": "이 그래픽 카드에 맞춰 그래픽 품질을 보통으로, 자동 품질을 켜짐으로 설정했습니다. 설정에서 바꿀 수 있습니다.",
     "loadFailedStaying": "서킷을 불러오지 못했습니다. 현재 서킷({circuit})을 유지합니다.",
     "loadFailedDefault": "서킷을 불러오지 못했습니다. 대신 {circuit}을 불러왔습니다."
   },

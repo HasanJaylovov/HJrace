@@ -830,6 +830,7 @@
   "proximityRadar.clear": "Screen-reader text: no cars near the player.",
   "cameraToast.freeHintTouch": "Hint under the free camera's name on a touch screen. Pause and Replay are the game's own menus.",
   "cameraToast.freeHintKeys": "Hint under the free camera's name: mouse drag looks around, WASD keys fly, Q/E change height, the scroll wheel sets speed, R resets. WASD, Q/E and R are keyboard keys: keep them. {key}: the key that leaves the free camera, e.g. F7.",
+  "driveModeToast.label": "Small label over the name of the drive mode a hybrid or electric car just switched to (the name itself comes from the car, e.g. \"Race Hybrid\").",
   "ffbPairPrompt.region": "Screen-reader name of the prompt to pair a steering wheel for force feedback.",
   "ffbPairPrompt.text": "Prompt: connect the steering wheel through the browser so the game can drive its force feedback.",
   "ffbPairPrompt.connect": "Button: connect the steering wheel.",

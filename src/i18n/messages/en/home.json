@@ -58,6 +58,11 @@
       "onPlatform": "{outlet} on {platform}",
       "more": "Coverage and press kit"
     },
+    "donateTile": {
+      "title": "Donate",
+      "hint": "Keep LibreCorsa free and its servers running",
+      "label": "Donate: support LibreCorsa and the modders who made its circuits and cars"
+    },
     "whatsNew": {
       "intro": "Patch notes and recent updates.",
       "commitLog": "Commit log on GitHub",
@@ -120,8 +125,10 @@
         "press": "All coverage and the press kit",
         "stats": "Public stats",
         "docs": "Docs",
+        "controls": "Controls",
+        "faq": "FAQ",
         "privacy": "Privacy",
-        "support": "Buy me a coffee"
+        "support": "Donate"
       }
     },
     "facts": {

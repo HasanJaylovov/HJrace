@@ -211,6 +211,8 @@ export interface SimulatorCar {
   restorePose?(pose: { x: number; z: number; yawRad: number; speedMs: number; s?: number; lapCount?: number; outLap?: boolean; pitLane?: boolean }): void;
   /** A new set of the compound already on (a pit stop's): fresh tyres without a change of compound */
   fitNewTyres?(): void;
+  /** The crew's stop: the battery of a car whose data has it filled in the pits is full again */
+  rechargeInPits?(): void;
   /** The AI field drives the car down the pit lane on its own path, no forces (pit/pit-lane.ts) */
   driveInPitLane?(x: number, z: number, yawRad: number, speedMs: number, laneM: number, offsetM: number): void;
   /** Out of the pit lane, back on the road rolling at `speedMs`: the physics drive the car again */

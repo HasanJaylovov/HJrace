@@ -58,6 +58,11 @@
       "onPlatform": "{outlet} trên {platform}",
       "more": "Bài đưa tin và bộ tài liệu báo chí"
     },
+    "donateTile": {
+      "title": "Ủng hộ",
+      "hint": "Giữ LibreCorsa miễn phí và máy chủ luôn chạy",
+      "label": "Ủng hộ: ủng hộ LibreCorsa và các modder đã làm đường đua và xe"
+    },
     "whatsNew": {
       "intro": "Ghi chú bản vá và các cập nhật gần đây.",
       "commitLog": "Nhật ký commit trên GitHub",
@@ -119,8 +124,10 @@
         "download": "Tải ứng dụng",
         "press": "Toàn bộ bài đưa tin và bộ tài liệu báo chí",
         "docs": "Tài liệu",
+        "controls": "Điều khiển",
+        "faq": "Hỏi đáp",
         "privacy": "Quyền riêng tư",
-        "support": "Ủng hộ nhà phát triển"
+        "support": "Ủng hộ"
       }
     },
     "facts": {

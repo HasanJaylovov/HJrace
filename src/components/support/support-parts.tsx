@@ -1,19 +1,32 @@
 "use client";
 
-import React, { useState } from "react";
-import { Button, type ButtonSize } from "@/components/ui/Button";
+import React, { useEffect, useState } from "react";
+import { Button, type ButtonSize, type ButtonVariant } from "@/components/ui/Button";
 import { Icon, type IconName } from "@/components/ui/icons";
 import { cx } from "@/components/ui/styles";
+import { SiteSection } from "@/components/home/SitePage";
 import { withBasePath } from "@/lib/base-path";
 import type { SupportLink } from "@/lib/modder-support";
-import { SUPPORT_URL } from "@/lib/site";
+import { getOrCreateDriverKey } from "@/lib/net/driver-key";
+import { SUPPORT_MONTHLY_URL, SUPPORT_URL } from "@/lib/site";
+import { fetchSupporterCode, fetchSupportProgress, type SupporterCode, type SupportProgress } from "@/lib/support-goal";
 import { useStoreBuild } from "@/lib/use-store-build";
 
 /**
- * My own tip link, the page's one main action. Never in the Android app, which leaves payment links out for Google
- * Play's rules (store-mode.ts), as the modders' buttons do.
+ * My own one-off tip link (Buy Me a Coffee), beside monthly support. Never in the Android app, which leaves payment
+ * links out for Google Play's rules (store-mode.ts), as the modders' buttons do.
  */
-export function CoffeeButton({ size = "lg", block, className }: { size?: ButtonSize; block?: boolean; className?: string }) {
+export function DonateButton({
+  size = "lg",
+  block,
+  variant = "primary",
+  className,
+}: {
+  size?: ButtonSize;
+  block?: boolean;
+  variant?: ButtonVariant;
+  className?: string;
+}) {
   const store = useStoreBuild();
   if (store) return null;
   return (
@@ -21,14 +34,123 @@ export function CoffeeButton({ size = "lg", block, className }: { size?: ButtonS
       href={SUPPORT_URL}
       target="_blank"
       rel="noopener"
-      variant="primary"
+      variant={variant}
       size={size}
       block={block}
       icon={<Icon name="support" />}
       className={className}
     >
-      Buy me a coffee
+      Donate
     </Button>
+  );
+}
+
+/** Monthly support through the membership levels: the page's main action, beside the one-off donation. Not in the Android app */
+export function MonthlyButton({ size = "lg", className }: { size?: ButtonSize; className?: string }) {
+  const store = useStoreBuild();
+  if (store) return null;
+  return (
+    <Button href={SUPPORT_MONTHLY_URL} target="_blank" rel="noopener" variant="primary" size={size} icon={<Icon name="support" />} className={className}>
+      Support monthly
+    </Button>
+  );
+}
+
+/** The month's total, read once per page: the badge section shows only once the supporter side answers */
+let progressRead: Promise<SupportProgress | null> | null = null;
+/** undefined while it is being read; null when the supporter side doesn't answer (switched off, or out of reach) */
+function useSupportProgress(): SupportProgress | null | undefined {
+  const [progress, setProgress] = useState<SupportProgress | null | undefined>(undefined);
+  useEffect(() => {
+    let live = true;
+    progressRead ??= fetchSupportProgress();
+    void progressRead.then((p) => live && setProgress(p));
+    return () => {
+      live = false;
+    };
+  }, []);
+  return progress;
+}
+
+/** What donations are for, with no amount or target: they keep the online side running */
+export function SupportGoal({ className }: { className?: string }) {
+  return (
+    <p className={cx("lc-body m-0 text-[17px] leading-relaxed text-lc-fog", className)}>
+      Donations help me keep multiplayer, online races and the lap boards running for everyone.
+    </p>
+  );
+}
+
+/**
+ * The Supporter badge's section, shown once the supporter side answers: before the webhook's secret is set, a code
+ * could be shown but never found
+ */
+export function SupporterBadgeSection() {
+  const progress = useSupportProgress();
+  if (!progress) return null;
+  return (
+    <SiteSection id="badge" title="Supporter badge">
+      <SupporterCodeBox className="max-w-[68ch]" />
+    </SiteSection>
+  );
+}
+
+/**
+ * The code to put in the Buy Me a Coffee message, so the Supporter badge finds this player's names. Asked for on a
+ * press (each code is a row on the server), with the driver key this browser posts laps with, made here if it has none
+ * yet: the badge then shows on the names this browser claims, and on every name of an account it joins.
+ */
+export function SupporterCodeBox({ className }: { className?: string }) {
+  const [state, setState] = useState<"idle" | "loading" | "failed" | SupporterCode>("idle");
+  const [copied, setCopied] = useState(false);
+  const ask = () => {
+    setState("loading");
+    let key: string;
+    try {
+      key = getOrCreateDriverKey();
+    } catch {
+      setState("failed");
+      return;
+    }
+    void fetchSupporterCode(key).then((c) => setState(c ?? "failed"));
+  };
+  const copy = (code: string) => {
+    void navigator.clipboard?.writeText(code).then(
+      () => {
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2000);
+      },
+      () => undefined,
+    );
+  };
+  const done = typeof state === "object" ? state : null;
+  return (
+    <div className={cx("flex flex-col gap-3", className)}>
+      <p className="lc-body m-0 text-[17px] leading-relaxed text-lc-fog">
+        Supporters get a small badge next to their name on the lap boards and driver profiles. Nothing else changes: the
+        cars, circuits and online races are the same for everyone. To get it, put your code in the message when you
+        support, from the browser you drive in.
+      </p>
+      {done ? (
+        <div className="flex flex-wrap items-center gap-3">
+          <code className="rounded-lc-nub bg-lc-well px-3 py-2 font-mono text-[18px] tracking-wider text-lc-chalk">{done.code}</code>
+          <Button size="md" variant="secondary" icon={<Icon name={copied ? "check" : "copy"} />} onClick={() => copy(done.code)}>
+            {copied ? "Copied" : "Copy"}
+          </Button>
+          {done.supporter ? (
+            <span className="lc-hint">{done.monthly ? "Your names have the Monthly Supporter badge. Thank you." : "Your names have the Supporter badge. Thank you."}</span>
+          ) : null}
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center gap-3">
+          <Button size="md" variant="secondary" onClick={ask} disabled={state === "loading"}>
+            {state === "loading" ? "Getting your code" : "Show my code"}
+          </Button>
+          {state === "failed" ? <span className="lc-hint">Couldn’t get a code right now. Try again in a moment.</span> : null}
+        </div>
+      )}
+      <p className="lc-hint m-0">Forgot the code? Write to me with your driver name and I’ll add the badge by hand.</p>
+    </div>
   );
 }
 
@@ -38,8 +160,8 @@ export function OutsideStore({ children }: { children: React.ReactNode }) {
 }
 
 /**
- * The header's way back into the game: secondary, so the coffee stays the page's one main action (DESIGN.md), and
- * primary in the Android app, where the page has no coffee
+ * The header's way back into the game: secondary, so monthly support stays the page's one main action (DESIGN.md), and
+ * primary in the Android app, where the page has no payment links
  */
 export function PlayLink() {
   const store = useStoreBuild();

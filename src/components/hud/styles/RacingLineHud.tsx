@@ -647,6 +647,8 @@ const Cluster: React.FC<{ t: CarTelemetry; revRange: [number, number]; w: Words 
   const fuelLaps = fuelLapsLeft(t.fuelKg, perLap);
   const gear = gearLabel(t.gear);
   const mode = tuner?.ersMode;
+  // A hybrid's or an electric car's own mode, by its maker's name
+  const drive = tuner?.driveModes?.[tuner.driveMode ?? 0];
   const energy = energyWord(t, ers);
   const soc = Math.min(1, Math.max(0, t.ersBatteryPercent / 100));
   return (
@@ -704,7 +706,7 @@ const Cluster: React.FC<{ t: CarTelemetry; revRange: [number, number]; w: Words 
                 />
               </span>
               <div className="flex h-[10px] justify-between gap-2">
-                <span className={LBL}>{mode ? (w.ersModes[mode] ?? w.ersModes[mode.slice(0, 3).toUpperCase()] ?? mode) : ""}</span>
+                <span className={LBL}>{drive ?? (mode ? (w.ersModes[mode] ?? w.ersModes[mode.slice(0, 3).toUpperCase()] ?? mode) : "")}</span>
                 <span className={`${LBL_INK} ${ENERGY_TONE[energy]}`}>{w.energy[energy]}</span>
               </div>
             </>

@@ -150,6 +150,20 @@ export default function PrivacyPage() {
         </p>
       </SiteSection>
 
+      <SiteSection id="supporters" title="Supporting me">
+        <p className={READ}>
+          Coffees and monthly support go through Buy Me a Coffee, under its own privacy policy. When someone supports me,
+          Buy Me a Coffee tells the site about the payment. The site keeps the amount, the currency, the dates, whether it
+          was refunded or a subscription was cancelled, and Buy Me a Coffee’s number for the supporter. It reads the message
+          only to look for a supporter code, and keeps no name, email address or message.
+        </p>
+        <p className={READ}>
+          The supporter code on the support page is random. It is kept with a scrambled form of your driver key, the way
+          driver names are. A code in a message links that supporter to the driver key, which
+          puts the Supporter badge on its driver names. The month’s total on the support page counts amounts only.
+        </p>
+      </SiteSection>
+
       <SiteSection id="desktop-app" title="The desktop app">
         <p className={READ}>
           The desktop app plays the same game. While it is online it loads the game’s pages, cars and circuits from
@@ -193,6 +207,10 @@ export default function PrivacyPage() {
           <li>
             An account and its synced save stay until the account is deleted. A browser or app that hasn’t been used for
             a year is signed out.
+          </li>
+          <li>
+            Support payments, supporter codes and the links between them stay for as long as the Supporter badge exists,
+            or until you ask for them to be removed.
           </li>
           <li>The usage totals are kept as daily totals. They hold nothing about any one player.</li>
           <li>The live count keeps nothing: each message is forgotten a minute after it arrives.</li>

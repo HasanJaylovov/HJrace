@@ -30,7 +30,7 @@
     "press": "Presse",
     "privacy": "Datenschutz",
     "docs": "Docs",
-    "support": "Kaffee spenden",
+    "support": "Spenden",
     "mainMenu": "Hauptmenü",
     "carFixed": "Für dieses Rennen fest",
     "updateLeavesRoom": "Verlässt den aktuellen Raum. Gespeicherte Runden und Einstellungen bleiben erhalten.",
@@ -85,7 +85,9 @@
     "carPhysics": "Du bist den {car} gefahren, Physik von <maker>{carMaker}</maker>.",
     "bothPhysics": "Du bist {circuit} von <maker>{circuitMaker}</maker> gefahren, im {car}, Physik von <maker>{carMaker}</maker>.",
     "close": "Schließen",
-    "thanks": "Sie machen das kostenlos. Wenn dir die Fahrt gefallen hat, kannst du dich direkt bei ihnen bedanken."
+    "thanks": "Sie machen das kostenlos. Wenn dir die Fahrt gefallen hat, kannst du dich direkt bei ihnen bedanken.",
+    "own": "LibreCorsa ist kostenlos und wird von einer einzigen Person gemacht. Wenn du oft spielst, hält ein monatlicher Kaffee die Server am Laufen.",
+    "ownButton": "LibreCorsa unterstützen"
   },
   "credits": {
     "intro": "LibreCorsa ist ein Open-Source-Rennsimulator, der im Browser läuft. Fahre Formelwagen, GT3, LMDh und andere Prototypen, Straßenautos und Klassiker wie den Chaparral 2D, Porsche 934 und BMW M1 Procar, auf Rennstrecken und Bergrennen.",
@@ -441,8 +443,9 @@
     "hide": "Nicht mehr anzeigen"
   },
   "embedded": {
-    "title": "Vollbild, Lenkräder und deine Speicherstände funktionieren auf {site} am besten",
-    "play": "Im Vollbild auf {site} spielen"
+    "title": "Spiel LibreCorsa auf {site}",
+    "body": "Eine andere Website zeigt das Spiel in einem Rahmen. {site} ist die einzige offizielle Seite: Spiel dort, damit deine Runden und Einstellungen gespeichert werden und dein Lenkrad funktioniert.",
+    "open": "{site} öffnen"
   },
   "liveLine": {
     "online": "<n>{count}</n> online",
@@ -1069,6 +1072,7 @@
   "mods": {
     "intro": "Mod-Pakete fügen dem Spiel Strecken, Autos und Lackierungen hinzu. Ein Paket enthält nur Daten, nie Code, und bleibt in diesem Browser, bis du es entfernst. Runden auf einer Mod-Strecke oder in einem Mod-Auto gehören dir allein: Sie bleiben außerhalb der Online-Bestenlisten und der Wochenchallenge.",
     "importZip": ".zip importieren",
+    "importArchive": ".zip, .7z oder .rar importieren",
     "importFolder": "Ordner importieren",
     "howTo": "So erstellst du eine Mod",
     "importing": "{name} wird importiert…",
@@ -1150,8 +1154,6 @@
     "licenceTitle": "Achte auf die Lizenz",
     "licenceLine": "von {author}, {licence}",
     "licenceHint": "Ein konvertiertes Paket behält die Lizenz seiner Quelle. Die meisten Inhalte aus anderen Spielen sind nur für den eigenen Gebrauch: Teile das Paket nur, wenn seine Lizenz es erlaubt.",
-    "showLog": "Protokoll anzeigen",
-    "hideLog": "Protokoll ausblenden",
     "logLabel": "Protokoll des Konverters",
     "logEarlier": "{count, plural, one {(# frühere Zeile nicht angezeigt)} other {(# frühere Zeilen nicht angezeigt)}}",
     "errorBusy": "Es wird schon etwas konvertiert oder heruntergeladen: Warte darauf oder stoppe es.",

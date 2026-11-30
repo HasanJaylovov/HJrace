@@ -381,6 +381,15 @@ function physicsChecks(): void {
   refused({ config: { chassis: { frontWeightFraction: 1.5 } } }, /between 0 and 1/, "the weight split stays between the axles");
   refused({ config: { chassis: { unsprungMassFront: 500, unsprungMassRear: 500 } } }, /unsprung/, "the wheels can't outweigh the car");
   refused({ fuelLPerS1000Rpm: -1 }, /above 0/, "an optional rate the base leaves out must be above zero");
+  // The AI's plan of the car, on the base that plans without one (the 2026 F1 car drives the circuit's own guide)
+  const f26Base = VEHICLE_MODELS["f12026-car"].simProfile!;
+  const f26Plan = { massKg: 650, downforceCoef: 0.29, dragCoef: 0.43, rearDownforceShare: 0.64, rearWeightFraction: 0.62, muLat: 1.39, muLong: 1.41, maxBrakeForceN: 10900, maxDrivePowerW: 285000, vMaxMs: 87.5 };
+  const f26Planned = modSimProfile(f26Base, { format: 1, profile: { speedProfile: { ...f26Plan, muLoadExp: 0.1 } } }, "x");
+  check("a plan of the car on the 2026 F1 car, which has none of its own", f26Base.speedProfile === undefined && f26Planned.ok && f26Planned.profile.speedProfile?.muLat === 1.39, f26Planned.ok ? "" : f26Planned.errors.join("; "));
+  const f26Misplanned = modSimProfile(f26Base, { format: 1, profile: { speedProfile: { ...f26Plan, muLat: 0 } } }, "x");
+  check("... with every value of a plan, grip above 0", !f26Misplanned.ok && f26Misplanned.errors.some((e) => /profile\.speedProfile: must be a car's plan/.test(e)), f26Misplanned.ok ? "accepted" : f26Misplanned.errors.join("; "));
+  const f26Extra = modSimProfile(f26Base, { format: 1, profile: { speedProfile: { ...f26Plan, downforceCoefAt: 1 } } }, "x");
+  check("... and nothing a plan doesn't hold", !f26Extra.ok);
   const wings = base.config.aero.wings;
   const rear = wings.findIndex((w) => w.positionZ < 0 && w.name.includes("REAR"));
   if (rear >= 0) {

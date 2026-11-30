@@ -14,7 +14,8 @@
 //     scripts/mods/importers/*.mjs  one per importer
 //     scripts/tracks/*.py, scripts/cars/*.py, requirements.txt …
 //     public/tracks/index.json      an empty circuit list: a converter builds in public/tracks/<working id>/
-//     THIRD_PARTY_NOTICES.txt       the licences of the npm packages inlined in the tools
+//     THIRD_PARTY_NOTICES.txt       the licences of the npm packages inlined in the tools, and of the Go libraries
+//                                   linked into the launcher this folder ships beside (from THIRD_PARTY_NOTICES.md)
 //
 // Every path this takes from the repository is in the lists below.
 //
@@ -47,6 +48,8 @@ const IMPORTERS_DIR = "scripts/mods/importers";
  */
 const TOOLS = [
   "scripts/ai/optimize-lines.ts",
+  // The optimiser's worker threads each load this by its file (scripts/ai/lib/line-workers.ts)
+  "scripts/ai/lib/line-worker.ts",
   "scripts/lib/decode-meshopt-glb.mjs",
   "scripts/tracks/compress-track-glb.mjs",
   "scripts/cars/compress-car-glb.mjs",
@@ -56,7 +59,7 @@ const TOOLS = [
 
 /** The Python the converters run on (scripts/mods/lib/toolchain.ts runPython), and the requirements files to fetch first */
 const PYTHON_VERSION = "3.14";
-const PYTHON_REQUIREMENTS = ["scripts/tracks/requirements.txt"];
+const PYTHON_REQUIREMENTS = ["scripts/tracks/requirements.txt", "scripts/cars/requirements.txt"];
 
 /** Where a converter builds a circuit before it is packaged (scripts/mods/lib/toolchain.ts BUILT_TRACKS_DIR) */
 const WORK_DIR = "public/tracks";
@@ -244,9 +247,30 @@ const notices = [...inlined]
   .sort()
   .map(licenceOf)
   .map((l) => `${l.name} ${l.version} (${l.license})\n${"-".repeat(72)}\n${l.text}\n`);
+/**
+ * The notices of the Go libraries linked into the launcher, from THIRD_PARTY_NOTICES.md, whose section on them is kept by
+ * hand (rewritten from each module's licence files when launcher/go.mod changes): a release ships this folder beside
+ * the launcher, so they travel with it. Read from the Markdown, so this build needs no Go. As plain text: the <details>
+ * markup and the fences go, the licences stay as they are.
+ */
+function goNotices() {
+  const heading = "## The offline launcher's Go libraries";
+  const md = readFileSync(join(repoDir, "THIRD_PARTY_NOTICES.md"), "utf8").replace(/\r\n/g, "\n");
+  const start = md.indexOf(heading);
+  if (start < 0) throw new Error(`THIRD_PARTY_NOTICES.md has no "${heading}" section`);
+  const end = md.indexOf("\n## ", start + heading.length);
+  return md
+    .slice(start, end < 0 ? undefined : end)
+    .replace(/^<summary>(.*)<\/summary>$/gm, (_, title) => `${title}\n${"-".repeat(72)}`)
+    .replace(/^(<\/?details>|```(text)?)$/gm, "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
 writeFileSync(
   join(outDir, "THIRD_PARTY_NOTICES.txt"),
-  `The launcher's converter bundles these npm packages into its scripts (scripts/**/*.mjs).\n\n${notices.join("\n")}`,
+  `The launcher's converter bundles these npm packages into its scripts (scripts/**/*.mjs).\n\n${notices.join("\n")}\n` +
+    `${goNotices()}\n`,
 );
 
 const mb = (n) => `${(n / 1024 / 1024).toFixed(1)} MB`;

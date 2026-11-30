@@ -32,7 +32,26 @@ const EOCD_SIZE = 22;
 const CENTRAL_SIZE = 46;
 const LOCAL_SIZE = 30;
 
-export class ZipError extends Error {}
+/**
+ * Why an archive can't be read. `format` names what it is when it is another kind of archive under a .zip name (a 7z
+ * or a RAR, as some downloads are), which the offline launcher can unpack though this can't.
+ */
+export class ZipError extends Error {
+  constructor(
+    message: string,
+    readonly format?: "7z" | "rar",
+  ) {
+    super(message);
+  }
+}
+
+/** Another archive format, by its first bytes: 7z's signature, and RAR's (4 and 5 share their first six bytes) */
+export function otherArchiveFormat(head: Uint8Array): "7z" | "rar" | null {
+  const starts = (sig: number[]) => sig.every((b, i) => head[i] === b);
+  if (starts([0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c])) return "7z";
+  if (starts([0x52, 0x61, 0x72, 0x21, 0x1a, 0x07])) return "rar";
+  return null;
+}
 
 let crcTable: Uint32Array | null = null;
 /** CRC-32 (the zip polynomial) of `data`, continued from `crc` when given */
@@ -98,6 +117,8 @@ const bytesOf = async (blob: Blob, start: number, end: number): Promise<Uint8Arr
 export async function readZip(archive: Blob | Uint8Array): Promise<ZipEntry[]> {
   const blob = archive instanceof Blob ? archive : new Blob([archive as Uint8Array<ArrayBuffer>]);
   const length = blob.size;
+  const other = otherArchiveFormat(await bytesOf(blob, 0, 8));
+  if (other) throw new ZipError(`this is a ${other === "7z" ? "7z" : "RAR"} archive named .zip, not a zip archive`, other);
   if (length < EOCD_SIZE) throw new ZipError("not a zip archive");
   // The end record sits in the last 22 bytes plus a comment of up to 65 535. The one whose comment runs to the end
   // is the archive's (a comment may hold the signature too); an archive with bytes after it is read from the last one

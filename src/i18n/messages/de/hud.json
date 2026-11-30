@@ -1235,6 +1235,9 @@
     "freeHintTouch": "Ziehen zum Umschauen · Zum Beenden Pause- oder Replay-Kameramenü nutzen",
     "freeHintKeys": "Ziehen: umschauen · WASD: fliegen · Q/E: Höhe · Scrollen: Tempo · R: zurücksetzen · {key}: beenden"
   },
+  "driveModeToast": {
+    "label": "Fahrmodus"
+  },
   "ffbPairPrompt": {
     "region": "Force Feedback",
     "text": "Lenkrad für Force Feedback koppeln",

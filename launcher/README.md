@@ -6,7 +6,9 @@ when online and the last one seen when not, with the game's static export bundle
 `npm run build`) for what was never fetched. It serves the player's mod packages too, opens the game in a Chromium
 browser as an app window, and quits when that window closes. It converts a circuit or a car copied from another game
 into a mod package, from the game's Mods panel, with nothing for the player to install, and it updates itself from this
-repository's releases. It is written in Go with the standard library only. It replaced an Electron app that opened
+repository's releases. It is written in Go, with the standard library and three modules for archives:
+`github.com/bodgit/sevenzip` (.7z), `github.com/nwaples/rardecode/v2` (.rar) and `golang.org/x/text` (zip names in a DOS
+code page); THIRD_PARTY_NOTICES.md lists them and what they bring in. It replaced an Electron app that opened
 librecorsa.org (`org.librecorsa.desktop`, retired after its last release, desktop-v0.2.3).
 
 ## Running it
@@ -213,7 +215,9 @@ run from the converter bundle. The game lists the package when it restarts; the 
 | `sd-car`        | an `.xml` with a `<section name="Car">`, and an `.acc` or `.ac` model           |
 | `blender-track` | a `.glb` beside a `.json` of the same name (its settings)                     |
 
-Anything else is listed as unknown (a zip as "unzip it first"), and a kind is only offered when the release's
+An archive (.zip, .7z or .rar, recognised by its first bytes, also inside another archive) is read where it is and
+listed with the circuits and cars in it, each converted alone or all together (Convert all); an encrypted or damaged
+one says so. Anything else is listed as unknown, and a kind is only offered when the release's
 converter has its importer (`converter/converter.json`). Links are never followed when a folder is recognised, and a
 folder that holds a link anywhere is refused: the converter reads files by their paths, and a link could hand it any
 file on the computer.
@@ -248,7 +252,9 @@ whole first use takes under a minute. The folder, the downloads and the programs
 - One job at a time (a download or a conversion); a second gets `409` (`busy`), before anything else is checked.
 - The folder is checked when the conversion is asked for, then copied (its folders and regular files only, each
   read through `os.Root` and refused if it isn't the file the walk found) into `<toolchain>/staging/import-*/`, a
-  folder only this user can read, and the copy is converted and removed afterwards. Whatever changes in `import/`
+  folder only this user can read (an archive's circuit or car is unpacked there instead, through `os.Root`: entries
+  with links or with names that would leave the folder are refused, and it may unpack to at most 200 times its size,
+  48 GiB at most), and the copy is converted and removed afterwards. Whatever changes in `import/`
   while the converter runs, minutes later, doesn't reach it.
 - The program and its arguments are fixed (`<toolchain>/node <converter>/scripts/mods/mod-tool.mjs import <kind>
   <copy> --out <mods>`), never run through a shell, in the converter's folder. Nothing from the imported folder is
@@ -256,7 +262,7 @@ whole first use takes under a minute. The folder, the downloads and the programs
 - The environment is the launcher's own, not the player's: `PATH` starts with the toolchain's Node and uv, and only
   what a program needs to start (home, temporary folder, language, Windows' system folders) is kept from the player's;
   `NODE_OPTIONS`, `PYTHONPATH`, uv settings and the like are not passed on.
-- Its output goes to the job's log only (the last 2000 lines), which the panel shows under "Show the log".
+- Its output goes to the job's log only (the last 2000 lines), which the panel shows under "Details".
 - Stopping it stops its whole process tree. On macOS and Linux the group is asked to end, and killed 5 s later if
   it hasn't; the kill is called off once the program has ended, since a group with nothing left frees its id for
   another. On Windows the programs are held in a Job Object, ended together and closed with the job, so a Python
@@ -274,10 +280,11 @@ whole first use takes under a minute. The folder, the downloads and the programs
 | --------------------------------- | --------------------------------------------------------------- |
 | `GET /__launcher`                 | who answers (`{ "app": "librecorsa-launcher", "version": …, "imports": true, "session": <this request holds it> }`) |
 | `GET /__launcher/open?code=<code>` | sets the session cookie for a good code (once), then on to `/play`  |
-| `GET /__launcher/imports`         | the import folder, each entry's kind, the converter and the toolchain's state, the last job |
+| `GET /__launcher/imports`         | the import folder, each entry's kind, the converter and the toolchain's state, the last job, `features` (`items`, `upload`, `lines`), each entry's items |
+| `POST /__launcher/import-file`    | put an archive in the import folder: raw body (`application/octet-stream`), its name URI-encoded in `X-LibreCorsa-File`; only archives it can read, by their first bytes; 32 GiB at most; `201` |
 | `POST /__launcher/toolchain`      | start the first-use download (`202`, then poll)                 |
-| `POST /__launcher/convert`        | start a conversion: `{ "folder": "<name in import/>" }`         |
-| `GET /__launcher/convert`         | the running or last job: step, progress, log tail, packages, problems |
+| `POST /__launcher/convert`        | start a conversion: `{ "folder": "<name in import/>", "item": "<path in it>", "lines": "<mode>" }` (the item is optional; `lines`, `quick`, `good` or `best`, is how long its circuits' racing lines are searched for: none, the light search, or the full one; without it `good`) |
+| `GET /__launcher/convert`         | the running or last job: steps (one per `==>`), progress per step, warnings, summary, reason, licence notes, packages, problems, log tail |
 | `POST /__launcher/convert/cancel` | stop the running job                                             |
 | `POST /__launcher/open-folder`    | open a folder of the player's: `{ "folder": "mods" \| "import" }` (no path: only those two, by name) |
 | `POST /__launcher/alive`          | a page of the game is open: `{ "page": "<random id>", "closing": false }` ([Quitting](#quitting-with-the-window)) |
@@ -387,7 +394,8 @@ keeps the repository's layout, so the tools find each other where they do in a c
   `scripts/_chunks/`. `runTsx` (scripts/mods/lib/toolchain.ts) and `build_track.py` run that `.mjs` when the
   TypeScript source isn't there;
 - `converter.json`, which names the mod tool, the importers, and Python's version and requirements files;
-- `THIRD_PARTY_NOTICES.txt`, the licences of the inlined npm packages.
+- `THIRD_PARTY_NOTICES.txt`, the licences of the inlined npm packages, and of the Go libraries linked into the
+  launcher (from THIRD_PARTY_NOTICES.md).
 
 It holds no program of its own, so it is the same for every platform (about 4 MB). Of the dependencies that are
 native code or WebAssembly: meshoptimizer carries its WebAssembly inside its JavaScript, so it is inlined like the

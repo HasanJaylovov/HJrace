@@ -765,6 +765,15 @@ export const isVirtualPad = (padId: string): boolean => /vjoy|virtual joystick/i
  * bind (already bound, or no named wheel: an unknown non-standard device may be pedals or a button box, so it is never
  * bound blindly).
  */
+/**
+ * The input set up once a wheel is bound or its pedals calibrated (#276): the keyboard, the default, gives way to the
+ * wheel, as the wheel's forces and the "Calibrate pedals" prompt play with Wheel only. A controller chosen on purpose
+ * stays.
+ */
+export function inputWithWheel(device: InputDevice): InputDevice {
+  return device === "keyboard" ? "wheel" : device;
+}
+
 export function autoConfigureWheel(pads: readonly PadLike[], current: WheelSettings): Partial<WheelSettings> | null {
   if (current.steer) return null;
   const wheelPad = pads.find((p) => isWheelId(p.id) && isWheelBaseId(p.id) && !isVirtualPad(p.id) && p.axes.length > 0);

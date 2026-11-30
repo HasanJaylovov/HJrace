@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	_ "embed"
 	"encoding/hex"
@@ -17,35 +18,61 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
+	"time"
 	"unicode"
 	"unicode/utf8"
 )
 
-// The import folder: where a player copies another game's circuit or car, to be converted into a mod package by the
-// converter bundled with a release (launcher/converter/build.mjs). Each folder in it is recognised by what it holds.
+// The import folder: where a player puts another game's circuit or car, to be converted into a mod package by the
+// converter bundled with a release (launcher/converter/build.mjs). What is in it is recognised by what it holds,
+// wherever that is: a folder, a folder inside a folder with readmes and templates (`content/cars/<car>`), an archive,
+// an archive inside an archive. Each circuit or car found is an item of its own.
 
 // importReadme is written into a new import folder (and a release's, by build.mjs)
 //
 //go:embed import-readme.txt
 var importReadme string
 
-// makeImportDir creates the import folder, with a README on what goes in it, if it isn't there
+// makeImportDir creates the import folder, with a README on what goes in it if it has none (or an earlier launcher's)
 func makeImportDir(dir string) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
 	readme := filepath.Join(dir, "README.txt")
-	if _, err := os.Lstat(readme); errors.Is(err, os.ErrNotExist) {
-		text := importReadme
-		if runtime.GOOS == "windows" {
-			text = strings.ReplaceAll(text, "\n", "\r\n")
-		}
-		return os.WriteFile(readme, []byte(text), 0o644)
+	info, err := os.Lstat(readme)
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+	case err == nil && info.Mode().IsRegular() && info.Size() < 64<<10 && earlierReadme(readme):
+	default:
+		return nil
 	}
-	return nil
+	text := importReadme
+	if runtime.GOOS == "windows" {
+		text = strings.ReplaceAll(text, "\n", "\r\n")
+	}
+	return os.WriteFile(readme, []byte(text), 0o644)
 }
 
-// importKinds are the importers (scripts/mods/importers/<kind>.ts) a folder can be recognised for
+// earlierImportReadmes are the SHA-256s of the READMEs earlier launchers wrote (with LF line ends). One of them, as it
+// was written, is replaced by this launcher's (an old one says to unzip archives first); one the player changed stays.
+var earlierImportReadmes = []string{
+	"a51668fbdfc74e2b780707a5a01179cd59e2f8c7c8f03cc88245e0f374ca2478",
+	"78208147afeb93145731e22ab5f7569d7c1d85ee78a4a6c41dd40cbd0cb2494f",
+}
+
+// earlierReadme reports whether a README is one an earlier launcher wrote, unchanged
+func earlierReadme(file string) bool {
+	b, err := os.ReadFile(file)
+	if err != nil {
+		return false
+	}
+	sum := sha256.Sum256(bytes.ReplaceAll(b, []byte("\r\n"), []byte("\n")))
+	return slices.Contains(earlierImportReadmes, hex.EncodeToString(sum[:]))
+}
+
+// importKinds are the importers (scripts/mods/importers/<kind>.ts) a folder can be recognised for. Released launchers
+// and pages name them too: they never change.
 const (
 	kindACTrack      = "ac-track"
 	kindACCar        = "ac-car"
@@ -53,22 +80,45 @@ const (
 	kindSDCar        = "sd-car"
 	kindBlenderTrack = "blender-track"
 	kindUnknown      = "unknown"
-	// An archive (a .zip, .7z or .rar) or another file, not a folder: unpack it first
+	// An archive the launcher can't look into (yet: still being read, or of a format it doesn't read), or another file
 	kindArchive = "archive"
 	kindFile    = "file"
 	// A link: not followed, so never converted
 	kindLink = "link"
 )
 
-// importEntry is one thing in the import folder, as the Mods panel lists it
+// importEntry is one thing in the import folder, as the Mods panel lists it. Kind, Source and Available describe it as
+// a whole, as released pages read them: its one item's, the first of several, or what it is when it holds none.
 type importEntry struct {
 	Name string `json:"name"`
 	Kind string `json:"kind"`
-	// Source is what the importer is given, relative to the import folder: the folder, a folder inside it (a folder
-	// unzipped into a folder of the same name), or a file in it (a Blender export's .glb)
+	// Source is the first item's path in the entry (its file for a Blender export's .glb), when there is one
 	Source string `json:"source,omitempty"`
 	// Available is false when the release's converter has no importer for the kind
 	Available bool `json:"available"`
+	// Archive is the entry's format when it is an archive ("zip", "7z", "rar")
+	Archive string `json:"archive,omitempty"`
+	// Items are the circuits and cars found in it, each converted on its own
+	Items []importItem `json:"items"`
+	// Problem says why what it holds can't be read (a password, a damaged archive), in the player's words
+	Problem string `json:"problem,omitempty"`
+	// Scanning: an archive still being read; the list is asked for again shortly
+	Scanning bool `json:"scanning,omitempty"`
+}
+
+// importItem is one circuit or car found in an entry of the import folder
+type importItem struct {
+	// Path is where it is in the entry: "" for the entry itself, else forward-slash segments, an archive inside being
+	// one of them ("pack.rar/content/cars/my_car"). The launcher finds it again by it; the panel shows it.
+	Path string `json:"path"`
+	// Name is its folder's name (an archive's, less the extension, when the item is all of it)
+	Name      string `json:"name"`
+	Kind      string `json:"kind"`
+	Available bool   `json:"available"`
+	// InArchive: it is unpacked to be converted
+	InArchive bool `json:"inArchive,omitempty"`
+	// file is the importer's input inside the folder, for an importer that takes a file (a Blender export's .glb)
+	file string
 }
 
 // validImportName reports whether name can be a folder directly in the import folder: one path segment, no `.` or
@@ -80,9 +130,9 @@ func validImportName(name string) bool {
 	return !strings.ContainsAny(name, `/\:`) && !strings.ContainsFunc(name, unicode.IsControl)
 }
 
-// listImports lists the import folder's entries, each with the kind it is recognised as. Hidden files and the README
-// are left out.
-func listImports(root *os.Root, importers []string) ([]importEntry, error) {
+// listImports lists the import folder's entries, each with what it holds. Hidden files and the README are left out.
+// Archives are read by the scanner: one not read by the deadline is listed as still scanning.
+func listImports(root *os.Root, importers []string, sc *archiveScanner, deadline time.Time) ([]importEntry, error) {
 	dir, err := root.Open(".")
 	if err != nil {
 		return nil, err
@@ -98,18 +148,17 @@ func listImports(root *os.Root, importers []string) ([]importEntry, error) {
 		if !validImportName(name) || strings.EqualFold(name, "README.txt") || isArchiveJunk(name) {
 			continue
 		}
-		entry := detectImport(root, name)
-		entry.Available = slices.Contains(importers, entry.Kind)
-		list = append(list, entry)
+		list = append(list, detectImport(root, name, importers, sc, deadline))
 	}
+	sc.forgetUnused()
 	slices.SortFunc(list, func(a, b importEntry) int { return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)) })
 	return list, nil
 }
 
-// detectImport recognises one entry of the import folder. It never follows a link: a folder that is one, or that
-// holds one where it is looked at, isn't recognised.
-func detectImport(root *os.Root, name string) importEntry {
-	entry := importEntry{Name: name, Kind: kindUnknown}
+// detectImport recognises one entry of the import folder: what it is, and the circuits and cars in it. It never
+// follows a link: a folder that is one, or that holds one where it is looked at, isn't looked into.
+func detectImport(root *os.Root, name string, importers []string, sc *archiveScanner, deadline time.Time) importEntry {
+	entry := importEntry{Name: name, Kind: kindUnknown, Items: []importItem{}}
 	info, err := root.Lstat(name)
 	if err != nil {
 		return entry
@@ -119,90 +168,268 @@ func detectImport(root *os.Root, name string) importEntry {
 		entry.Kind = kindLink
 		return entry
 	case info.Mode().IsRegular():
-		entry.Kind = kindFile
-		if archiveFile.MatchString(name) {
+		format := sniffArchive(readHead(root, name, 8))
+		switch {
+		case format != "":
+			entry.Kind, entry.Archive = kindArchive, string(format)
+			scan := sc.scan(name, info, format, deadline)
+			if scan == nil {
+				entry.Scanning = true
+				return entry
+			}
+			entry.Problem = sentence(scan.problem)
+			entry.Items = slices.Clone(scan.items)
+			for i := range entry.Items {
+				entry.Items[i].InArchive = true
+			}
+		case otherArchiveName.MatchString(name):
 			entry.Kind = kindArchive
+			entry.Problem = "The launcher unpacks .zip, .7z and .rar archives: unpack this one yourself into a folder here."
+			return entry
+		case archiveName.MatchString(name):
+			entry.Kind = kindArchive
+			entry.Problem = "It isn't the archive its name says: it may be damaged, cut short or still downloading."
+			return entry
+		default:
+			entry.Kind = kindFile
+			return entry
 		}
-		return entry
-	case !info.IsDir():
-		return entry
-	}
-	folder := name
-	sub, err := root.OpenRoot(folder)
-	if err != nil {
-		return entry
-	}
-	defer sub.Close()
-	// A folder unzipped into a folder of its own: the one inside is the circuit or car
-	if only := onlyFolder(sub); only != "" {
-		inner, err := sub.OpenRoot(only)
-		if err == nil {
-			defer inner.Close()
-			sub, folder = inner, folder+"/"+only
+	case info.IsDir():
+		sub, err := root.OpenRoot(name)
+		if err != nil {
+			return entry
 		}
+		defer sub.Close()
+		found, archives := findItems(rootTree{sub}, name)
+		entry.Items = found
+		// Archives in the folder (a download unpacked once, holding the archive with the car): looked into in turn
+		for _, rel := range archives {
+			ainfo, err := sub.Lstat(rel)
+			if err != nil || !ainfo.Mode().IsRegular() {
+				continue
+			}
+			format := sniffArchive(readHead(sub, rel, 8))
+			if format == "" {
+				continue
+			}
+			scan := sc.scan(name+"/"+rel, ainfo, format, deadline)
+			if scan == nil {
+				entry.Scanning = true
+				continue
+			}
+			for _, it := range scan.items {
+				it.Path = joinItemPath(rel, it.Path)
+				it.InArchive = true
+				entry.Items = append(entry.Items, it)
+			}
+			if scan.problem != "" && entry.Problem == "" {
+				entry.Problem = sentence(fmt.Sprintf("%s (in %s)", scan.problem, path.Base(rel)))
+			}
+		}
+		// Nothing to convert: what it holds instead, when that tells
+		if len(entry.Items) == 0 && entry.Problem == "" && !entry.Scanning {
+			entry.Problem = describeUnknown(rootTree{sub})
+		}
+	default:
+		return entry
 	}
-	kind, file := detectFolder(sub)
-	entry.Kind = kind
-	if kind != kindUnknown {
-		entry.Source = folder
-		if file != "" {
-			entry.Source = folder + "/" + file
+	entry.Items = capItems(entry.Items)
+	for i := range entry.Items {
+		entry.Items[i].Available = slices.Contains(importers, entry.Items[i].Kind)
+	}
+	if len(entry.Items) > 0 {
+		first := entry.Items[0]
+		entry.Kind, entry.Available = first.Kind, first.Available
+		entry.Source = joinItemPath(name, first.Path)
+		if first.file != "" {
+			entry.Source += "/" + first.file
 		}
 	}
 	return entry
 }
 
-var archiveFile = regexp.MustCompile(`(?i)\.(zip|7z|rar|tar|gz|tgz|xz)$`)
+// maxItems bounds the circuits and cars listed for one entry (a pack of a hundred cars lists its first ones)
+const maxItems = 100
 
-// onlyFolder is the name of the one entry of a folder when that is a folder (not a link), else ""
-func onlyFolder(root *os.Root) string {
-	entries := readDir(root, ".")
-	var names []fs.DirEntry
-	for _, e := range entries {
-		if !isArchiveJunk(e.Name()) && !strings.HasPrefix(e.Name(), ".") {
-			names = append(names, e)
+func capItems(items []importItem) []importItem {
+	if len(items) > maxItems {
+		return items[:maxItems]
+	}
+	return items
+}
+
+// joinItemPath joins an item's path to the folder or archive it is in
+func joinItemPath(dir, p string) string {
+	switch {
+	case dir == "":
+		return p
+	case p == "":
+		return dir
+	}
+	return dir + "/" + p
+}
+
+// archiveBase is an archive's name less its extension: the folder name of an item that is the whole archive
+func archiveBase(name string) string {
+	base := path.Base(name)
+	if ext := path.Ext(base); ext != "" && len(base) > len(ext) {
+		return base[:len(base)-len(ext)]
+	}
+	return base
+}
+
+// importTree is a tree of folders a circuit or a car is recognised in: a folder of the import folder (read through
+// os.Root, links never followed) or an archive's directory
+type importTree interface {
+	// list is a folder's entries ("" for the top); a link, or anything else that isn't a plain file or folder, is
+	// neither dir nor regular
+	list(dir string) []treeEntry
+	// head reads up to n bytes of a file (nil when it can't)
+	head(file string, n int64) []byte
+}
+
+type treeEntry struct {
+	name         string
+	dir, regular bool
+}
+
+// rootTree is a folder, through os.Root
+type rootTree struct{ root *os.Root }
+
+func (t rootTree) list(dir string) []treeEntry {
+	if dir == "" {
+		dir = "."
+	}
+	var out []treeEntry
+	for _, e := range readDir(t.root, dir) {
+		link := e.Type()&fs.ModeSymlink != 0
+		out = append(out, treeEntry{name: e.Name(), dir: e.IsDir() && !link, regular: e.Type().IsRegular()})
+	}
+	return out
+}
+
+func (t rootTree) head(file string, n int64) []byte { return readHead(t.root, file, n) }
+
+// archiveTree is an archive's directory as folders, its folders made from its files' paths (an archive may list a
+// file without its folder). Links and names left out of unpacking are left out here too.
+type archiveTree struct {
+	a        *archive
+	children map[string][]treeEntry
+	files    map[string]archiveMember
+	dirs     map[string]bool
+}
+
+func newArchiveTree(a *archive) *archiveTree {
+	t := &archiveTree{a: a, children: map[string][]treeEntry{}, files: map[string]archiveMember{}, dirs: map[string]bool{"": true}}
+	addDir := func(p string) {
+		for p != "" && !t.dirs[p] {
+			t.dirs[p] = true
+			parent := path.Dir(p)
+			if parent == "." {
+				parent = ""
+			}
+			t.children[parent] = append(t.children[parent], treeEntry{name: path.Base(p), dir: true})
+			p = parent
 		}
 	}
-	if len(names) == 1 && names[0].IsDir() && names[0].Type()&fs.ModeSymlink == 0 && validImportName(names[0].Name()) {
-		return names[0].Name()
+	for _, e := range a.entries {
+		if e.dir {
+			addDir(e.path)
+			continue
+		}
+		if e.link || e.skipped {
+			continue
+		}
+		parent := path.Dir(e.path)
+		if parent == "." {
+			parent = ""
+		}
+		addDir(parent)
+		if _, dup := t.files[e.path]; dup || t.dirs[e.path] {
+			continue
+		}
+		t.files[e.path] = e
+		t.children[parent] = append(t.children[parent], treeEntry{name: path.Base(e.path), regular: true})
 	}
-	return ""
+	for _, c := range t.children {
+		slices.SortFunc(c, func(a, b treeEntry) int { return strings.Compare(a.name, b.name) })
+	}
+	return t
 }
 
-// readDir lists a folder of root; nil when it can't be read
-func readDir(root *os.Root, name string) []fs.DirEntry {
-	d, err := root.Open(name)
-	if err != nil {
+func (t *archiveTree) list(dir string) []treeEntry { return t.children[dir] }
+
+func (t *archiveTree) head(file string, n int64) []byte {
+	e, ok := t.files[file]
+	if !ok || e.size > 4<<20 {
 		return nil
 	}
-	defer d.Close()
-	info, err := d.Stat()
-	if err != nil || !info.IsDir() {
-		return nil
-	}
-	entries, _ := d.ReadDir(4096)
-	return entries
+	return t.a.readHead(e, n)
 }
 
-// detectFolder recognises a folder by its own files (and its ui/ and data/ folders): the importer's kind, and for an
-// importer that takes a file rather than the folder (a Blender export's .glb) that file
-func detectFolder(root *os.Root) (kind, file string) {
+// The walk through a folder looking for circuits and cars: how deep, and how many entries it reads in all
+const (
+	maxFindDepth   = 8
+	maxFindEntries = 50000
+)
+
+// findItems finds the circuits and cars in a tree: a folder recognised as one is an item (and not looked into
+// further: a circuit's layouts are its own), any other folder is looked into. top names the tree's own folder (an item
+// that is the whole tree takes its name). Archives met on the way are returned, to be looked into in turn.
+func findItems(t importTree, top string) (items []importItem, archives []string) {
+	budget := maxFindEntries
+	var walk func(dir string, depth int)
+	walk = func(dir string, depth int) {
+		if kind, file := detectFolder(t, dir); kind != kindUnknown {
+			name := top
+			if dir != "" {
+				name = path.Base(dir)
+			}
+			items = append(items, importItem{Path: dir, Name: name, Kind: kind, file: file})
+			return
+		}
+		if depth >= maxFindDepth || budget <= 0 || len(items) >= maxItems {
+			return
+		}
+		entries := t.list(dir)
+		budget -= len(entries)
+		for _, e := range entries {
+			if strings.HasPrefix(e.name, ".") || isArchiveJunk(e.name) || e.name == "__MACOSX" {
+				continue
+			}
+			p := joinItemPath(dir, e.name)
+			switch {
+			case e.dir:
+				walk(p, depth+1)
+			case e.regular && archiveName.MatchString(e.name):
+				archives = append(archives, p)
+			}
+		}
+	}
+	walk("", 0)
+	return items, archives
+}
+
+// detectFolder recognises a folder of a tree by its own files (and its ui/ and data/ folders): the importer's kind,
+// and for an importer that takes a file rather than the folder (a Blender export's .glb) that file
+func detectFolder(t importTree, dir string) (kind, file string) {
 	var files, dirs []string
-	for _, e := range readDir(root, ".") {
+	for _, e := range t.list(dir) {
 		switch {
-		case e.Type()&fs.ModeSymlink != 0:
-			// Never followed
-		case e.IsDir():
-			dirs = append(dirs, e.Name())
-		case e.Type().IsRegular():
-			files = append(files, e.Name())
+		case e.dir:
+			dirs = append(dirs, e.name)
+		case e.regular:
+			files = append(files, e.name)
 		}
 	}
 	has := func(name string) bool {
 		return slices.ContainsFunc(files, func(f string) bool { return strings.EqualFold(f, name) })
 	}
-	hasDir := func(name string) bool {
-		return slices.ContainsFunc(dirs, func(d string) bool { return strings.EqualFold(d, name) })
+	findDir := func(name string) string {
+		if i := slices.IndexFunc(dirs, func(d string) bool { return strings.EqualFold(d, name) }); i >= 0 {
+			return dirs[i]
+		}
+		return ""
 	}
 	withExt := func(ext string) []string {
 		var out []string
@@ -213,23 +440,32 @@ func detectFolder(root *os.Root) (kind, file string) {
 		}
 		return out
 	}
+	regularIn := func(sub, name string) bool {
+		return slices.ContainsFunc(t.list(sub), func(e treeEntry) bool { return e.regular && strings.EqualFold(e.name, name) })
+	}
 	kn5 := len(withExt(".kn5")) > 0
 
 	// Assetto Corsa car: its data (packed or not) and its model
-	if kn5 && (has("data.acd") || (hasDir("data") && regularIn(root, "data", "car.ini"))) {
+	if data := findDir("data"); kn5 && (has("data.acd") || (data != "" && regularIn(joinItemPath(dir, data), "car.ini"))) {
 		return kindACCar, ""
 	}
-	// Assetto Corsa circuit: its model (or the list of its models) and its page in the game's menu
+	// Assetto Corsa circuit: its model (or the list of its models) and its page in the game's menu, in ui/ or in a
+	// layout's folder of ui/
 	modelsIni := slices.ContainsFunc(files, func(f string) bool {
 		l := strings.ToLower(f)
 		return strings.HasPrefix(l, "models") && strings.HasSuffix(l, ".ini")
 	})
-	if (kn5 || modelsIni) && hasDir("ui") && uiTrackJSON(root) {
-		return kindACTrack, ""
+	if ui := findDir("ui"); (kn5 || modelsIni) && ui != "" {
+		uiDir := joinItemPath(dir, ui)
+		if regularIn(uiDir, "ui_track.json") || slices.ContainsFunc(t.list(uiDir), func(e treeEntry) bool {
+			return e.dir && regularIn(joinItemPath(uiDir, e.name), "ui_track.json")
+		}) {
+			return kindACTrack, ""
+		}
 	}
 	// Speed Dreams: a track definition, or a car's settings with a Car section beside its model
 	for _, x := range withExt(".xml") {
-		head := readHead(root, x, 64*1024)
+		head := t.head(joinItemPath(dir, x), 64*1024)
 		if sdTrackdef.Match(head) {
 			return kindSDTrack, ""
 		}
@@ -246,6 +482,61 @@ func detectFolder(root *os.Root) (kind, file string) {
 	return kindUnknown, ""
 }
 
+// describeUnknown says what a download with no circuit or car in it holds instead, from what Assetto Corsa downloads
+// pass around beside cars and circuits: an update for a car (its data without its model), liveries, an app, an
+// extension's add-on, Content Manager presets, or a model without the files that make it a car or a circuit. ""
+// when nothing tells.
+func describeUnknown(t importTree) string {
+	var kn5, carData, skins, apps, extension, cmPresets bool
+	budget := maxFindEntries
+	var walk func(dir string, depth int)
+	walk = func(dir string, depth int) {
+		entries := t.list(dir)
+		budget -= len(entries)
+		for _, e := range entries {
+			l := strings.ToLower(e.name)
+			p := joinItemPath(dir, e.name)
+			switch {
+			case e.regular && strings.HasSuffix(l, ".kn5"):
+				kn5 = true
+			case e.regular && (l == "data.acd" || (l == "car.ini" && strings.EqualFold(path.Base(dir), "data"))):
+				carData = true
+			case e.regular && strings.HasSuffix(l, ".cmpreset"):
+				cmPresets = true
+			case e.dir && l == "skins":
+				skins = true
+			case e.dir && l == "apps" && slices.ContainsFunc(t.list(p), func(x treeEntry) bool {
+				return x.dir && (strings.EqualFold(x.name, "lua") || strings.EqualFold(x.name, "python"))
+			}):
+				apps = true
+			case e.dir && l == "extension":
+				extension = true
+			case e.dir && l == "content manager":
+				cmPresets = true
+			}
+			if e.dir && depth < maxFindDepth && budget > 0 && !strings.HasPrefix(e.name, ".") && e.name != "__MACOSX" {
+				walk(p, depth+1)
+			}
+		}
+	}
+	walk("", 0)
+	switch {
+	case carData && !kn5:
+		return "It holds a car's data but not its model (.kn5): it is an update for a car. Copy it over that car's folder, then convert the car."
+	case kn5:
+		return "It holds an Assetto Corsa model (.kn5) without what makes it a car (data/ or data.acd) or a circuit (ui/ui_track.json): it may be cut short, or need another download."
+	case skins:
+		return "It holds liveries (skins/) but no car: copy its skins folder into the car's folder, then convert the car."
+	case apps:
+		return "It is an Assetto Corsa app (apps/), which runs in Assetto Corsa only: there is no circuit or car in it."
+	case extension:
+		return "It is an add-on for an Assetto Corsa extension (extension/), which runs in Assetto Corsa only: there is no circuit or car in it."
+	case cmPresets:
+		return "It holds Content Manager presets, which LibreCorsa doesn't use: there is no circuit or car in it."
+	}
+	return ""
+}
+
 var (
 	// A Speed Dreams (TORCS) track file: <params name="…" type="trackdef" …>
 	sdTrackdef = regexp.MustCompile(`(?is)<params\b[^>]*\btype\s*=\s*["']trackdef["']`)
@@ -253,36 +544,21 @@ var (
 	sdCarSection = regexp.MustCompile(`(?is)<section\b[^>]*\bname\s*=\s*["']Car["']`)
 )
 
-// regularIn reports whether dir/name in root is a regular file (not a link)
-func regularIn(root *os.Root, dir, name string) bool {
-	for _, e := range readDir(root, dir) {
-		if strings.EqualFold(e.Name(), name) && e.Type().IsRegular() {
-			return true
-		}
+// readDir lists a folder of root by name, as os.ReadDir does (a folder's own order differs by file system); nil when it
+// can't be read
+func readDir(root *os.Root, name string) []fs.DirEntry {
+	d, err := root.Open(name)
+	if err != nil {
+		return nil
 	}
-	return false
-}
-
-// uiTrackJSON reports whether ui/ holds a ui_track.json, or one of its layout folders does
-func uiTrackJSON(root *os.Root) bool {
-	ui := ""
-	for _, e := range readDir(root, ".") {
-		if strings.EqualFold(e.Name(), "ui") && e.IsDir() && e.Type()&fs.ModeSymlink == 0 {
-			ui = e.Name()
-		}
+	defer d.Close()
+	info, err := d.Stat()
+	if err != nil || !info.IsDir() {
+		return nil
 	}
-	if ui == "" {
-		return false
-	}
-	if regularIn(root, ui, "ui_track.json") {
-		return true
-	}
-	for _, e := range readDir(root, ui) {
-		if e.IsDir() && e.Type()&fs.ModeSymlink == 0 && regularIn(root, ui+"/"+e.Name(), "ui_track.json") {
-			return true
-		}
-	}
-	return false
+	entries, _ := d.ReadDir(4096)
+	slices.SortFunc(entries, func(a, b fs.DirEntry) int { return strings.Compare(a.Name(), b.Name()) })
+	return entries
 }
 
 // readHead reads up to n bytes of a file of root (nothing for a link or another kind of file)
@@ -298,6 +574,193 @@ func readHead(root *os.Root, name string, n int64) []byte {
 	defer f.Close()
 	b, _ := io.ReadAll(io.LimitReader(f, n))
 	return b
+}
+
+// archiveScanner reads the archives of the import folder in the background, and remembers what each holds while it
+// keeps its size and time. Reading a directory is quick; an archive inside an archive has to be unpacked (into a
+// private folder, then removed) to be read, which can take a while, so the list doesn't wait for it.
+type archiveScanner struct {
+	importDir string
+	// tmpDir makes a private folder to unpack an archive found inside an archive into
+	tmpDir func() (string, error)
+
+	ctx    context.Context
+	cancel context.CancelFunc
+	// slots: archives read at once
+	slots chan struct{}
+
+	mu    sync.Mutex
+	scans map[string]*archiveScan
+}
+
+// archiveScan is what one archive holds, once done is closed
+type archiveScan struct {
+	done    chan struct{}
+	items   []importItem
+	problem string
+	// used: asked for by the latest list (one that isn't is forgotten)
+	used bool
+}
+
+func newArchiveScanner(importDir string, tmpDir func() (string, error)) *archiveScanner {
+	ctx, cancel := context.WithCancel(context.Background())
+	return &archiveScanner{importDir: importDir, tmpDir: tmpDir, ctx: ctx, cancel: cancel, slots: make(chan struct{}, 2), scans: map[string]*archiveScan{}}
+}
+
+// Close stops the archives being read
+func (sc *archiveScanner) Close() { sc.cancel() }
+
+// scan is what the archive at rel (in the import folder) holds, read now or remembered, or nil when it isn't read by
+// the deadline (it goes on reading)
+func (sc *archiveScanner) scan(rel string, info fs.FileInfo, format archiveFormat, deadline time.Time) *archiveScan {
+	key := fmt.Sprintf("%s\x00%d\x00%d\x00%s", rel, info.Size(), info.ModTime().UnixNano(), format)
+	sc.mu.Lock()
+	s, ok := sc.scans[key]
+	if !ok {
+		s = &archiveScan{done: make(chan struct{})}
+		sc.scans[key] = s
+		go sc.run(s, rel, format)
+	}
+	s.used = true
+	sc.mu.Unlock()
+	wait := time.Until(deadline)
+	if wait < 0 {
+		wait = 0
+	}
+	timer := time.NewTimer(wait)
+	defer timer.Stop()
+	select {
+	case <-s.done:
+		return s
+	case <-timer.C:
+		return nil
+	}
+}
+
+// forgetUnused forgets the archives the latest list didn't ask for (taken out, or changed) once read
+func (sc *archiveScanner) forgetUnused() {
+	sc.mu.Lock()
+	defer sc.mu.Unlock()
+	for key, s := range sc.scans {
+		select {
+		case <-s.done:
+			if !s.used {
+				delete(sc.scans, key)
+			}
+		default:
+		}
+		s.used = false
+	}
+}
+
+func (sc *archiveScanner) run(s *archiveScan, rel string, format archiveFormat) {
+	defer close(s.done)
+	select {
+	case sc.slots <- struct{}{}:
+		defer func() { <-sc.slots }()
+	case <-sc.ctx.Done():
+		s.problem = "the launcher is closing"
+		return
+	}
+	root, err := os.OpenRoot(sc.importDir)
+	if err != nil {
+		s.problem = err.Error()
+		return
+	}
+	defer root.Close()
+	items, err := sc.look(root, rel, format, 0)
+	s.items = items
+	if err != nil {
+		s.problem = err.Error()
+	}
+}
+
+// maxArchiveDepth is how many archives deep a circuit or a car is looked for (an archive in an archive in an archive)
+const maxArchiveDepth = 3
+
+// look reads the archive name in root, and those inside it, for circuits and cars
+func (sc *archiveScanner) look(root *os.Root, name string, format archiveFormat, depth int) ([]importItem, error) {
+	a, err := openArchive(root, name, format)
+	if err != nil {
+		return nil, err
+	}
+	defer a.Close()
+	if a.encrypted {
+		return nil, errArchiveEncrypted
+	}
+	if a.unsafe != "" {
+		return nil, fmt.Errorf("%w (%s)", errArchiveUnsafe, a.unsafe)
+	}
+	tree := newArchiveTree(a)
+	items, inner := findItems(tree, archiveBase(name))
+	// The download itself (not one inside it) with nothing to convert in it: what it holds instead, when that tells
+	describe := func(items []importItem, problem error) ([]importItem, error) {
+		if depth == 0 && len(items) == 0 && problem == nil {
+			if what := describeUnknown(tree); what != "" {
+				problem = errors.New(what)
+			}
+		}
+		return items, problem
+	}
+	if depth+1 >= maxArchiveDepth || len(inner) == 0 || sc.tmpDir == nil {
+		return describe(items, nil)
+	}
+	var problem error
+	for _, rel := range inner {
+		if sc.ctx.Err() != nil {
+			return items, nil
+		}
+		found, err := sc.lookInside(a, tree.files[rel], depth)
+		for _, it := range found {
+			it.Path = joinItemPath(rel, it.Path)
+			items = append(items, it)
+		}
+		if err != nil && problem == nil {
+			problem = fmt.Errorf("%w (in %s)", err, path.Base(rel))
+		}
+	}
+	return describe(items, problem)
+}
+
+// lookInside unpacks one archive found inside a (into a private folder, removed afterwards) and reads it
+func (sc *archiveScanner) lookInside(a *archive, e archiveMember, depth int) ([]importItem, error) {
+	if e.size > maxNestedArchive {
+		return nil, errArchiveTooBig
+	}
+	dir, err := sc.tmpDir()
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(dir)
+	tmp, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, err
+	}
+	defer tmp.Close()
+	inner := path.Base(e.path)
+	w := newUnpackWriter(min(maxNestedArchive, a.unpackLimit()), nil, nil)
+	if err := a.unpack(sc.ctx, tmp, func(x archiveMember) (string, bool) { return inner, x.index == e.index }, w); err != nil {
+		return nil, err
+	}
+	format := sniffArchive(readHead(tmp, inner, 8))
+	if format == "" {
+		return nil, nil
+	}
+	return sc.look(tmp, inner, format, depth+1)
+}
+
+// sentence makes a reason a sentence for the panel: its first letter up, a full stop at its end
+func sentence(reason string) string {
+	s := strings.TrimSpace(reason)
+	if s == "" {
+		return s
+	}
+	r, size := utf8.DecodeRuneInString(s)
+	s = string(unicode.ToUpper(r)) + s[size:]
+	if !strings.HasSuffix(s, ".") {
+		s += "."
+	}
+	return s
 }
 
 // maxImportEntries bounds the walk through a folder before it is converted

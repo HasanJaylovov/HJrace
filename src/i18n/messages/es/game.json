@@ -181,6 +181,10 @@
     "bulbDetail": "Idea o aporte a la comunidad",
     "creator": "Creador",
     "creatorDetail": "Creó LibreCorsa",
+    "supporter": "Mecenas",
+    "supporterMonthly": "Mecenas mensual",
+    "supporterDetail": "Apoya a LibreCorsa",
+    "supporterMonthlyDetail": "Apoya a LibreCorsa cada mes",
     "goat": "GOAT",
     "goatDetail": "Piloto más condecorado del Salón de la Fama. Si hay empate en cabeza, todos comparten la insignia.",
     "stig": "S.T.I.G.",
@@ -308,7 +312,8 @@
     "headlights": "Faros encendidos / apagados",
     "headlightFlash": "Ráfagas de faros (mantener)",
     "pitLimiter": "Limitador de pit lane",
-    "tearOff": "Lámina desechable del visor"
+    "tearOff": "Lámina desechable del visor",
+    "driveMode": "Siguiente modo de conducción (híbrido / eléctrico)"
   },
   "padActions": {
     "shiftUp": "Subir marcha",
@@ -335,7 +340,8 @@
     "headlights": "Faros (toque: ráfaga, mantener: encender / apagar)",
     "headlightFlash": "Ráfagas de faros (mantener)",
     "pitLimiter": "Limitador de pit lane",
-    "tearOff": "Lámina desechable del visor"
+    "tearOff": "Lámina desechable del visor",
+    "driveMode": "Siguiente modo de conducción (híbrido / eléctrico)"
   },
   "pedals": {
     "throttle": "Acelerador",
@@ -921,6 +927,7 @@
   "trackGate": {
     "safeStart": "Inicio seguro activo tras reiniciar la GPU.",
     "graphicsLow": "Gráficos en Baja tras reiniciar la GPU.",
+    "weakGpu": "Gráficos en Media con Calidad automática para esta tarjeta gráfica. Puedes cambiarlo en Ajustes.",
     "loadFailedStaying": "Falló la carga de la pista. Se mantiene {circuit}.",
     "loadFailedDefault": "Falló la carga de la pista. Se cargó {circuit}."
   },

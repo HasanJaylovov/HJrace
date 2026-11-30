@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // importFixture lays out one folder of each kind (and some that aren't) in an import folder
@@ -63,7 +64,7 @@ func TestDetectImports(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer root.Close()
-	list, err := listImports(root, []string{kindACTrack, kindBlenderTrack})
+	list, err := listImports(root, []string{kindACTrack, kindBlenderTrack}, newArchiveScanner(dir, nil), time.Now().Add(5*time.Second))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -131,7 +132,7 @@ func TestDetectDoesNotFollowLinksInside(t *testing.T) {
 	root, _ := os.OpenRoot(dir)
 	defer root.Close()
 	for _, name := range []string{"track", "car"} {
-		if e := detectImport(root, name); e.Kind != kindUnknown {
+		if e := detectImport(root, name, nil, newArchiveScanner(dir, nil), time.Now()); e.Kind != kindUnknown {
 			t.Errorf("%s: recognised as %s through a link", name, e.Kind)
 		}
 	}
@@ -221,7 +222,31 @@ func TestMakeImportDir(t *testing.T) {
 	if b, _ := os.ReadFile(filepath.Join(dir, "README.txt")); string(b) != "mine" {
 		t.Error("the README was written over")
 	}
+	// One an earlier launcher wrote (which says to unzip archives first) is brought up to date
+	os.WriteFile(filepath.Join(dir, "README.txt"), []byte(strings.ReplaceAll(earlierReadmeText, "\n", "\r\n")), 0o644)
+	makeImportDir(dir)
+	if b, _ := os.ReadFile(filepath.Join(dir, "README.txt")); !strings.Contains(string(b), ".7z") {
+		t.Errorf("the earlier README stayed: %q", b)
+	}
 }
+
+// earlierReadmeText is the README the launchers of November 2026 wrote
+const earlierReadmeText = `Circuits and cars to convert for LibreCorsa
+==========================================
+
+Copy a circuit's or a car's folder from another game here, then open the game's Mods panel: it lists each folder
+with what it is, and converts one into a mod package (into the mods folder) when you press Convert.
+
+  Assetto Corsa circuit   content/tracks/<name>          (models*.ini or a .kn5, and ui/ui_track.json)
+  Assetto Corsa car       content/cars/<name>            (data.acd or data/car.ini, and a .kn5)
+  Speed Dreams circuit    data/tracks/<category>/<name>  (its <name>.xml track definition)
+  Speed Dreams car        data/cars/models/<name>        (its <name>.xml and its model)
+  Your own circuit        a folder holding Blender's .glb export and its settings .json
+
+Unzip archives first: a folder is converted, not a zip. Nothing in these folders is ever run; the converter reads
+their files. Respect each one's licence: most are for your own use only, and a converted package keeps their credit
+and licence.
+`
 
 func TestClearWork(t *testing.T) {
 	dir := t.TempDir()

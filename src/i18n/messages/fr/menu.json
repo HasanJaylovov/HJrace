@@ -30,7 +30,7 @@
     "press": "Presse",
     "privacy": "Confidentialité",
     "docs": "Docs",
-    "support": "Offrir un café",
+    "support": "Faire un don",
     "mainMenu": "Menu principal",
     "carFixed": "Imposée pour cette course",
     "updateLeavesRoom": "Quitte le salon actuel. Vos tours enregistrés et vos paramètres sont conservés.",
@@ -85,7 +85,9 @@
     "carPhysics": "Vous avez conduit la {car}, physique de <maker>{carMaker}</maker>.",
     "bothPhysics": "Vous avez conduit sur {circuit}, créé par <maker>{circuitMaker}</maker>, avec la {car}, physique de <maker>{carMaker}</maker>.",
     "close": "Fermer",
-    "thanks": "Ils créent tout cela gratuitement. Si vous avez aimé conduire, vous pouvez les remercier directement."
+    "thanks": "Ils créent tout cela gratuitement. Si vous avez aimé conduire, vous pouvez les remercier directement.",
+    "own": "LibreCorsa est gratuit et fait par une seule personne. Si vous jouez souvent, un café par mois fait tourner les serveurs.",
+    "ownButton": "Soutenir LibreCorsa"
   },
   "credits": {
     "intro": "LibreCorsa est un simulateur de course open source qui tourne dans le navigateur. Conduisez des monoplaces, des GT3, des LMDh et d’autres prototypes, des voitures de route et des classiques comme la Chaparral 2D, la Porsche 934 et la BMW M1 Procar, sur des circuits et des courses de côte.",
@@ -441,8 +443,9 @@
     "hide": "Ne plus afficher"
   },
   "embedded": {
-    "title": "Le plein écran, les volants et vos sauvegardes fonctionnent mieux sur {site}",
-    "play": "Jouer en plein écran sur {site}"
+    "title": "Jouez à LibreCorsa sur {site}",
+    "body": "Un autre site affiche le jeu dans un cadre. {site} est le seul site officiel : jouez-y pour que vos tours et vos réglages soient enregistrés et que votre volant fonctionne.",
+    "open": "Ouvrir {site}"
   },
   "liveLine": {
     "online": "<n>{count}</n> en ligne",
@@ -1069,6 +1072,7 @@
   "mods": {
     "intro": "Les packs de mods ajoutent des circuits, des voitures et des livrées au jeu. Un pack ne contient que des données, jamais de code, et reste dans ce navigateur jusqu’à ce que vous le supprimiez. Les tours effectués sur un circuit mod ou avec une voiture mod n’appartiennent qu’à vous : ils ne figurent ni dans les classements en ligne ni dans le défi hebdomadaire.",
     "importZip": "Importer un .zip",
+    "importArchive": "Importer un .zip, .7z ou .rar",
     "importFolder": "Importer un dossier",
     "howTo": "Comment créer un mod",
     "importing": "Importation de {name}…",
@@ -1150,8 +1154,6 @@
     "licenceTitle": "Respectez la licence",
     "licenceLine": "par {author}, {licence}",
     "licenceHint": "Un pack converti conserve la licence de sa source. La plupart des contenus issus d’autres jeux sont réservés à un usage personnel : ne partagez pas le pack sauf si sa licence l’autorise.",
-    "showLog": "Afficher le journal",
-    "hideLog": "Masquer le journal",
     "logLabel": "Journal du convertisseur",
     "logEarlier": "{count, plural, one {(# ligne précédente masquée)} other {(# lignes précédentes masquées)}}",
     "errorBusy": "Une conversion ou un téléchargement est déjà en cours : attendez la fin ou arrêtez-le.",

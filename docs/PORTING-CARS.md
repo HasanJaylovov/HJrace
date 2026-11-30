@@ -102,6 +102,34 @@ Add an entry for your car in `scripts/audio/car_configs.json` (copying `f12026` 
 
 Running `--car` automatically deletes any stale `.ogg` files in `outDir` not referenced by the generated manifest.
 
+### Making a car mod that converts cleanly
+
+`npm run mod -- import ac-car` does all of the above in one step with no preset ([Importing mods](importing-mods.md#cars)). It converted 637 of the 645 car folders in one player's Assetto Corsa library. Of the eight it didn't, six weren't cars, one had no model and one had its wheels modelled into its body ([Converter coverage](converter-coverage.md)). If you make car mods, this is what helps.
+
+To see what the importer will make of a folder, in seconds and without converting it, run:
+
+```bash
+npm run mod -- inspect <car folder>
+```
+
+It shows the base model the car would drive on, its physics values that aren't carried, and how its drive compares with its claims.
+
+- **Keep the data readable.** Ship a `data/` folder, or a `data.acd` packed under the car's own folder name (its key comes from that name). Not both: Assetto Corsa and the importer read the `data.acd`, so edits in a `data/` folder beside it are ignored. If the data is locked (Content Manager's or an extension's protection, or another folder's key), the car still converts, but on a stand-in base with none of its own physics.
+- **Fill in `ui_car.json`.** The base model the car drives on is chosen from its drivetrain, class, tags, year, mass and power:
+  - Give its `specs`: `bhp`, `weight`, `topspeed` and `acceleration` (0–100 km/h). The converted car's drive is checked against them.
+  - Tag its drivetrain (`rwd`, `fwd`, `awd`) and its class (`gt3`, `prototype`, `formula`…).
+  - Give its `year`, `brand` and `author`. Without an author, the converter can't credit you.
+- **Name the model plainly.** Name it `<folder name>.kn5`, or name it in `lods.ini` as `LOD_0`. A car that is a version of another (`parent` in `ui_car.json`) can use its parent's model.
+- **Use Assetto Corsa's node names.** Name the wheels `WHEEL_LF`/`RF`/`LR`/`RR` and the steering wheel `STEER_HR`, and draw the tyres with `ksTyres` or name them as tyres. Set the driver's eyes with `DRIVEREYES` in `car.ini`.
+- **One car a folder.** Put each livery in the car's `skins/<name>/` folder, with a `preview.jpg`. A folder holding only liveries, or only an `sfx/` sound bank, isn't a car. The importer says so and doesn't convert it.
+- **Expect some physics to be simplified.** The game's vehicle model doesn't carry some Assetto Corsa physics values, and the import lists every value it leaves out. The most common:
+  - Aero elements' ride-height and pitch tables are read once, at the static ride height.
+  - A second turbo's lag is the first's, and fins (side force in yaw) aren't modelled.
+  - Tyre compounds beyond the base model's slots are left out.
+  - The suspension's geometry is the base model's when its type differs (double wishbone, strut, solid axle).
+
+  [Converter coverage](converter-coverage.md#physics-the-games-model-doesnt-carry) lists them with how many cars each affects, and the values the conversion now carries (launch rpm, the rear tyres' own values, bump stops, progressive springs, turbo lag, the fuel tank, four-wheel drive's coupling and more).
+
 ## Route B: Porting a Sketchfab-style GLB
 
 ### Open-wheel cars

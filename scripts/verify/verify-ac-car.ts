@@ -13,12 +13,12 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { VEHICLE_MODELS } from '../../src/lib/cars/vehicle-models';
 import { modSimProfile } from '../../src/lib/mods/mod-physics';
-import { turboSteadyBoost } from '../../src/lib/sim/f12026-car/F12026CarConfig';
+import { lutPeakPowerW, turboSteadyBoost } from '../../src/lib/sim/f12026-car/F12026CarConfig';
 import type { VehicleModelId } from '../../src/types/f1';
-import { findKn5, kn5IsPlain, kunosContent, parseLooseJson, parseUiCar, readLicence } from '../cars/ac-car-info';
+import { findKn5, kn5IsPlain, kunosContent, kunosSound, parseLooseJson, parseUiCar, readLicence } from '../cars/ac-car-info';
 import { creditLicence, isShareable, licenceTextFiles, PERSONAL_USE_NOTE } from '../mods/lib/licences';
 import { acPhysicsPatch, chooseBaseModel, driveCheck, valueAt, type AcCarFacts } from '../cars/ac-physics-patch';
 import { lutAt, modDir } from '../lib/mod-data';
@@ -51,8 +51,9 @@ async function main(): Promise<void> {
   // ---------------------------------------------------------------------------------------------------------------------
   console.log('\n== The automatic preset, on models described in JSON');
   // A car of boxes: a painted body, an interior, a windscreen ahead of the driver and a gauge's glass under his eyes,
-  // four wheels of a tyre (a ring round the hub) and a rim (a disc), blurred rims and broken glass to leave out
-  function model(tyre: { name: string; shader: string }, opts: { paintName?: string; overrides?: Record<string, number>; skins?: number } = {}) {
+  // four wheels of a tyre (a ring round the hub, or `closedTyre` a disc closed behind the rim) and a rim (a disc),
+  // blurred rims and broken glass to leave out
+  function model(tyre: { name: string; shader: string }, opts: { paintName?: string; overrides?: Record<string, number>; skins?: number; closedTyre?: boolean } = {}) {
     const materials = [
       { name: opts.paintName ?? 'carPaint', shader: 'ksPerPixelMultiMap', maps: { txDiffuse: 'car_paint.dds', txDetail: 'paint_detail.dds' } },
       { name: 'interior_mat', shader: 'ksPerPixel', maps: { txDiffuse: 'interior.dds' } },
@@ -76,7 +77,7 @@ async function main(): Promise<void> {
     for (const [c, x, z] of [['LF', 0.75, 1.3], ['RF', -0.75, 1.3], ['LR', 0.75, -1.3], ['RR', -0.75, -1.3]] as const) {
       const hub = nodes.length;
       nodes.push({ name: `WHEEL_${c}`, parent: 0, t: [x, 0.32, z] });
-      nodes.push({ name: `tread_${c}`, parent: hub, mat: 5, shape: 'ring', r: 0.32, r0: 0.22, w: 0.25 });
+      nodes.push({ name: `tread_${c}`, parent: hub, mat: 5, shape: 'ring', r: 0.32, r0: opts.closedTyre ? 0 : 0.22, w: 0.25 });
       nodes.push({ name: `rim_${c}`, parent: hub, mat: 4, shape: 'disc', r: 0.23, w: 0.22 });
       nodes.push({ name: `blur_${c}`, parent: hub, mat: 6, shape: 'disc', r: 0.24, w: 0.2 });
     }
@@ -101,6 +102,12 @@ async function main(): Promise<void> {
     check('tyres: by the material\'s name, without the tyre shader', how(b).every((h) => h === 'material name') && how(b).length === 4, JSON.stringify(b?.tyres));
     const c = run('ring', model({ name: 'mat_017', shader: 'ksPerPixel' }));
     check('tyres: by shape, the outermost ring round the hub, when nothing names them', how(c).every((h) => h === 'outermost ring') && JSON.stringify(c?.tyreNodes) === JSON.stringify(['tread_LF', 'tread_LR', 'tread_RF', 'tread_RR']), JSON.stringify(c?.tyres));
+    const closed = run('closed', model({ name: 'mat_017', shader: 'ksPerPixel' }, { closedTyre: true }));
+    check(
+      'tyres: closed behind the rim (no ring), the one mesh at the outer edge with the rim well inside it',
+      how(closed).length === 4 && how(closed).every((h) => h === 'outermost mesh, closed behind the rim') && JSON.stringify(closed?.tyreNodes) === JSON.stringify(['tread_LF', 'tread_LR', 'tread_RF', 'tread_RR']),
+      JSON.stringify(closed?.tyres),
+    );
     const d = run('repaint', model({ name: 'tyre_mat', shader: 'ksTyres' }, { paintName: 'mat_a', overrides: { 'b.dds': 5 }, skins: 5 }));
     check('paint: by the skins that repaint it, when no name says', d?.paint === 'livery_b', `${String(d?.paint)} ${JSON.stringify(d?.paintScores)}`);
   }
@@ -226,6 +233,195 @@ async function main(): Promise<void> {
   }
 
   // ---------------------------------------------------------------------------------------------------------------------
+  console.log("\n== What a car brings beside its physics: FADPCM sound, a driver it names and doesn't ship, DDS of wide channels");
+  if (!uv) console.log('SKIP  uv is not on this machine');
+  else {
+    // FADPCM (FMOD's own ADPCM): a stereo tone encoded here by the codec's documented layout (frames of 0x8C bytes, each
+    // channel's in turn: the eight groups' predictor and shift nibbles, the last two samples before the frame, 256
+    // nibbles), decoded by the porter. A driver folder of AC's own models and a mod's, and DDS of 16 and 32 bits a channel
+    const drivers = join(tmp, 'driver');
+    for (const f of ['driver.kn5', 'driver_no_HANS.kn5', 'driver_B.kn5', 'rl_driver_1985.kn5', 'rl_driver_1985_lod_b.kn5']) write(join(drivers, f), '');
+    const code = String.raw`
+import json, math, os, struct, sys
+import numpy as np
+sys.path[:0] = ['scripts/audio', 'scripts/cars']
+import port_ac_bank as b, port_ac_car as p, ac_driver as d
+out = {}
+C = [(0, 0), (60, 0), (122, 60), (115, 52), (98, 55)]
+def encode(x):
+    frames, h1, h2 = [], 0, 0
+    for f in range(len(x) // 256):
+        blk, hist, coefs, shifts, nibs = x[256 * f:256 * f + 256], (h1, h2), 0, 0, []
+        for g in range(8):
+            best = None
+            for i, (c1, c2) in enumerate(C):
+                for sh in range(13):
+                    a1, a2, err, ns = h1, h2, 0, []
+                    for v in blk[32 * g:32 * g + 32]:
+                        pred = a1 * c1 - a2 * c2
+                        n = max(-8, min(7, round((v * 64 - pred) / (64 << sh))))
+                        s = max(-32768, min(32767, ((n << (6 + sh)) + pred) >> 6))
+                        err += (s - v) ** 2
+                        ns.append(n)
+                        a2, a1 = a1, s
+                    if best is None or err < best[0]:
+                        best = (err, i, sh, ns, a1, a2)
+            _, i, sh, ns, h1, h2 = best
+            coefs |= i << 4 * g
+            shifts |= sh << 4 * g
+            nibs += ns
+        words = [sum((nibs[8 * w + k] & 0xF) << 4 * k for k in range(8)) for w in range(32)]
+        frames.append(struct.pack('<IIhh', coefs, shifts, *hist) + struct.pack('<32I', *words))
+    return frames
+n = 256 * 12
+L = [round(8000 * math.sin(2 * math.pi * 440 * k / 22050)) for k in range(n)]
+R = [round(5000 * math.sin(2 * math.pi * 1250 * k / 22050 + 1)) for k in range(n)]
+data = b''.join(a + c for a, c in zip(encode(L), encode(R)))
+x = b.decode_fadpcm(data, 2, n) * 32768
+snr = lambda ref, got: 10 * math.log10(float(np.sum(np.square(ref))) / max(1e-9, float(np.sum(np.square(np.asarray(ref, float) - got)))))
+out['fadpcm'] = [round(snr(L, x[:, 0]), 1), round(snr(R, x[:, 1]), 1), int(x.shape[0]), b.fadpcm_continuity(data, 2)]
+dd = sys.argv[1]
+out['drivers'] = [d.stand_in_driver(dd, 'rl_driver', False), d.stand_in_driver(dd, 'driver_mechanic', True), d.stand_in_driver(dd, 'driver_mechanic', False), d.stand_in_driver(os.path.join(dd, 'none'), 'driver', False)]
+def dds(w, h, payload, fourcc=0, dxgi=None):
+    head = bytearray(128)
+    head[:4] = b'DDS '
+    struct.pack_into('<IIII', head, 4, 124, 0x1007, h, w)
+    struct.pack_into('<II', head, 76, 32, 0x4)
+    head[84:88] = b'DX10' if dxgi is not None else struct.pack('<I', fourcc)
+    return bytes(head) + (struct.pack('<IIIII', dxgi, 3, 0, 1, 0) if dxgi is not None else b'') + payload
+px = [1.0, 0.5, 0.0, 1.0, 2.0, -1.0, float('nan'), 0.25]
+got = lambda raw: np.asarray(p.decode(raw)).reshape(-1, 4).tolist()
+out['dds'] = [got(dds(2, 1, np.array(px, '<f4').tobytes(), fourcc=116)), got(dds(2, 1, np.array(px, '<f2').tobytes(), dxgi=10)), got(dds(1, 1, np.array([0.5], '<f2').tobytes(), fourcc=111)), len(p.UNREADABLE)]
+import io, zlib
+from PIL import Image
+buf = io.BytesIO()
+Image.frombytes('RGBA', (2, 1), bytes([255, 128, 0, 255, 10, 20, 30, 64])).save(buf, 'PNG')
+icc = b'ICC PROFILE\0\0' + zlib.compress(b'a profile')
+png = buf.getvalue()
+png = png[:33] + struct.pack('>I', len(icc)) + b'iCCP' + icc + struct.pack('>I', zlib.crc32(b'iCCP' + icc) ^ 1) + png[33:]
+out['png'] = [got(png), len(p.UNREADABLE)]
+car = os.path.join(os.path.dirname(dd), 'cars', 'some_car')
+os.makedirs(os.path.join(car, 'data'))
+open(os.path.join(car, 'data', 'script.lua'), 'w').write('-- extension')
+key = [ord(c) for c in p.acd_key('some_car')]
+def entry(name, text):
+    return struct.pack('<i', len(name)) + name.encode() + struct.pack('<i', len(text)) + b''.join(struct.pack('<i', (ord(ch) + key[i % len(key)]) & 0xFF) for i, ch in enumerate(text))
+open(os.path.join(car, 'data.acd'), 'wb').write(entry('car.ini', '[BASIC]\nTOTALMASS=1000\n') + entry('driver3d.ini', '[MODEL]\nNAME=driver\n'))
+packed = p.read_car_data(car)
+open(os.path.join(car, 'data', 'car.ini'), 'w').write('[BASIC]\n')
+other = os.path.join(os.path.dirname(car), 'renamed_car')
+os.makedirs(os.path.join(other, 'data'))
+open(os.path.join(other, 'data', 'car.ini'), 'w').write('[BASIC]\n')
+open(os.path.join(other, 'data.acd'), 'wb').write(open(os.path.join(car, 'data.acd'), 'rb').read())
+out['data'] = [sorted(packed), packed.get('driver3d.ini'), sorted(p.read_car_data(car)), sorted(p.read_car_data(other))]
+di = '[RPM_SERIE_0]\nPREFIX=LED_\nSTART_INDEX=0\nEND_INDEX=2\nRPM_START=5250; 5750\nRPM_END=6250 // top\nBLINK_SWITCH=6400\n[LED_9]\nOBJECT_NAME=SHIFT\nRPM_SWITCH=6000;\nEMISSIVE=0,90,0 //133,255,128\n'
+leds = p.read_rev_leds({'digital_instruments.ini': di}, {'LED_0', 'LED_1', 'LED_2', 'SHIFT'})
+out['leds'] = [[l['node'], round(l['rpm'])] for l in leds['leds']] + [leds.get('blinkRpm')]
+print(json.dumps(out))
+`;
+    const r = spawnSync('uv', ['run', '--python', '3.14', '--no-project', '--with', 'numpy', '--with', 'scipy', '--with', 'fsb5', '--with', 'pillow', 'python', '-P', '-c', code, drivers], { encoding: 'utf8' });
+    const got = r.status === 0 ? (JSON.parse(r.stdout.trim().split('\n').at(-1) ?? '{}') as { fadpcm: [number, number, number, number]; drivers: (string | null)[]; dds: [number[][], number[][], number[][], number]; png: [number[][], number]; data: unknown[]; leds: unknown[] }) : null;
+    check(
+      "the shift lights' rpm as AC reads them, a value running on into a comment (dallara_f317's RPM_START=5250; 5750)",
+      JSON.stringify(got?.leds) === '[["LED_0",5250],["LED_1",5750],["SHIFT",6000],["LED_2",6250],6400]',
+      JSON.stringify(got?.leds),
+    );
+    const [snrL, snrR, frames, cont] = got?.fadpcm ?? [0, 0, 0, 0];
+    check('FADPCM: each channel of a stereo tone decoded, the two not swapped', snrL > 25 && snrR > 25 && frames === 256 * 12, got ? `${snrL} dB, ${snrR} dB, ${frames} frames` : r.stderr.slice(-400));
+    check("FADPCM: each frame's header carries on from the samples the frame before decoded to", cont === 1, String(cont));
+    check(
+      "a driver the car names and doesn't ship: an installed one of its name's (rl_driver: rl_driver_1985), else AC's own, driver_no_HANS in a road car",
+      JSON.stringify(got?.drivers) === '["rl_driver_1985","driver_no_HANS","driver",null]',
+      JSON.stringify(got?.drivers),
+    );
+    const want = '[[255,128,0,255],[255,0,0,64]]';
+    check(
+      'DDS of 32- and 16-bit floats (D3D 116, DXGI 10, R16F as grey): clamped to 8 bits, none drawn flat grey',
+      JSON.stringify(got?.dds[0]) === want && JSON.stringify(got?.dds[1]) === want && JSON.stringify(got?.dds[2]) === '[[128,128,128,255]]' && got?.dds[3] === 0,
+      JSON.stringify(got?.dds),
+    );
+    check(
+      "a PNG with a colour profile whose checksum is wrong (jtcc_toyota_ae86's glass2.png): read without it, not drawn flat grey",
+      JSON.stringify(got?.png) === '[[[255,128,0,255],[10,20,30,64]],0]',
+      JSON.stringify(got?.png),
+    );
+    check(
+      "the body reads the data.acd, as Assetto Corsa and the physics do, beside a data folder of extension files (a Formula Hybrid mod's script.lua) or holding car.ini; the data folder only when the data.acd doesn't read (keyed for another folder's name)",
+      JSON.stringify(got?.data) === '[["car.ini","driver3d.ini"],"[MODEL]\\nNAME=driver\\n",["car.ini","driver3d.ini"],["car.ini"]]',
+      JSON.stringify(got?.data),
+    );
+
+    // A real FADPCM bank, where AC_CARS_DIR holds one: the decode against the encoder's own bookkeeping (each frame's
+    // header names the two samples before it). A faithful decode lands within the codec's rounding of them (well under
+    // 1 % of the signal); a wrong predictor table or nibble order misses them by 1 % to 100 %
+    const root = process.env.AC_CARS_DIR;
+    const bank = root ? ['traffic_mnba_alf_giulietta', 'ac_friends_corvette_c8r'].map((c) => join(root, c, 'sfx', `${c}.bank`)).find((f) => existsSync(f)) : undefined;
+    if (!bank) console.log('SKIP  a real FADPCM bank: AC_CARS_DIR has none of the cars that bring one');
+    else {
+      const real = String.raw`
+import json, sys
+import numpy as np
+sys.path.insert(0, 'scripts/audio')
+import port_ac_bank as b
+gaps = []
+for f, _ in b.load_fsbs_from_bank(sys.argv[1])[0]:
+    if f.header.mode != b.FSB5_FADPCM:
+        continue
+    for s in f.samples:
+        fr = b._fadpcm_frames(s.data, s.channels)
+        pcm, ch = b._fadpcm_decode_frames(fr).astype(np.int64), max(1, s.channels)
+        hist = fr[:, 8:12].copy().view('<i2').astype(np.int64)
+        for c in range(ch):
+            q, h = pcm[c::ch], hist[c::ch]
+            if len(q) > 3:
+                gaps.append(float(np.median(np.abs(h[1:, 0] - q[:-1, -1]))) / (float(np.sqrt(np.mean(np.square(q.astype(float))))) + 1))
+print(json.dumps([len(gaps), float(np.median(gaps)) if gaps else 1.0]))
+`;
+      const rr = spawnSync('uv', ['run', '--python', '3.14', '--no-project', '--with', 'numpy', '--with', 'scipy', '--with', 'fsb5', 'python', '-P', '-c', real, bank], { encoding: 'utf8' });
+      const [n, gap] = rr.status === 0 ? (JSON.parse(rr.stdout.trim().split('\n').at(-1) ?? '[0,1]') as [number, number]) : [0, 1];
+      check(`${basename(dirname(dirname(bank)))}'s FADPCM bank: each frame carries on from the one before`, n > 0 && gap < 0.005, rr.status === 0 ? `${n} channels of samples, median gap ${(gap * 100).toFixed(2)} % of the signal` : rr.stderr.slice(-400));
+    }
+
+    // Real banks whose sample names say nothing (FMOD Studio's "0000", "0001" …, or scrambled), where AC_CARS_DIR holds
+    // them: their engine loops from their engine events, inside and outside, on and off the throttle, rising in rpm.
+    // One plays its loops on the engine events' own rpm sheets; the other's engine events nest the events that do
+    const kinds: [string, string[]][] = [
+      ['its engine events give the loops', ['ferrari_499_p']],
+      ['the events its engine events nest give the loops', ['nissan_skyline_r34_omori_factory_s1']],
+    ];
+    for (const [what, cars] of kinds) {
+      const nameless = root ? cars.map((c) => join(root, c, 'sfx', `${c}.bank`)).find((f) => existsSync(f)) : undefined;
+      if (!nameless) {
+        console.log(`SKIP  a real bank whose names say nothing and ${what}: AC_CARS_DIR has none of ${cars.join(', ')}`);
+        continue;
+      }
+      const ev = String.raw`
+import json, sys
+from pathlib import Path
+sys.path.insert(0, 'scripts/audio')
+import port_ac_bank as b
+path = Path(sys.argv[1])
+samples = b.sample_list(b.LazyBank(path, None, True).items)
+try:
+    b.auto_config(samples, 8000, 1000, 0, 'x')
+    by_names = True
+except ValueError:
+    by_names = False
+cfg = b.auto_config(samples, 8000, 1000, 0, 'x', loops=b.event_engine_loops(path, samples, 8000, 1000))
+print(json.dumps({'byNames': by_names, 'engine': {f'{v} {l}': [[a['rpm'], a['sample']] for a in cfg['engine'][v][l]] for v in ('int', 'ext') for l in ('on', 'off')}}))
+`;
+      const re = spawnSync('uv', ['run', '--python', '3.14', '--no-project', '--with', 'numpy', '--with', 'scipy', '--with', 'fsb5', 'python', '-P', '-c', ev, nameless], { encoding: 'utf8' });
+      const e = re.status === 0 ? (JSON.parse(re.stdout.trim().split('\n').at(-1) ?? '{}') as { byNames: boolean; engine: Record<string, [number, string][]> }) : null;
+      const rising = (rows: [number, string][] | undefined) => !!rows && rows.length >= 3 && rows.every((r, i) => i === 0 || r[0] > rows[i - 1][0]) && new Set(rows.map((r) => r[1])).size === rows.length;
+      check(
+        `${basename(dirname(dirname(nameless)))}: its names say nothing, ${what}, rising in rpm`,
+        !!e && !e.byNames && rising(e.engine['int on']) && rising(e.engine['ext on']) && (e.engine['int off']?.length ?? 0) > 0 && (e.engine['ext off']?.length ?? 0) > 0,
+        e ? Object.entries(e.engine).map(([k, v]) => `${k}: ${v.map((r) => r[0]).join('/')}`).join('; ') : re.stderr.slice(-400),
+      );
+    }
+  }
+
+  // ---------------------------------------------------------------------------------------------------------------------
   console.log('\n== ui_car.json, as mods write it');
   {
     const ui = parseUiCar(
@@ -256,11 +452,11 @@ async function main(): Promise<void> {
   {
     const kunosDir = join(tmp, 'ks_ferrari_488_gt3');
     write(join(kunosDir, 'ui', 'ui_car.json'), '{ "name": "Ferrari 488 GT3" }');
-    check('a "ks_" car is refused', /Kunos/.test(kunosContent(kunosDir, parseUiCar('{}')) ?? ''));
-    check('one of the base game\'s cars is refused', !!kunosContent(join(tmp, 'ferrari_458'), parseUiCar('{}')));
-    check('a car whose ui_car.json names Kunos is refused', !!kunosContent(join(tmp, 'my_car'), parseUiCar('{ "author": "Kunos Simulazioni" }')));
+    check('a "ks_" car is Kunos\'s', /Kunos/.test(kunosContent(kunosDir, parseUiCar('{}')) ?? ''));
+    check('one of the base game\'s cars is Kunos\'s', !!kunosContent(join(tmp, 'ferrari_458'), parseUiCar('{}')));
+    check('a car whose ui_car.json names Kunos is Kunos\'s', !!kunosContent(join(tmp, 'my_car'), parseUiCar('{ "author": "Kunos Simulazioni" }')));
     check("a modder's car is not Kunos's", kunosContent(join(tmp, 'pfa_vw_scirocco_53b'), parseUiCar('{ "author": "Pfalzdriver" }')) === null);
-    // A mod made of a Kunos car, however its folder is named: its models, its parent, its sound
+    // A mod made of a Kunos car, however its folder is named: its models, its parent (its sound is only noted: kunosSound)
     const renamed = (name: string, files: Record<string, string>) => {
       const dir = join(tmp, 'renamed', name);
       write(join(dir, 'my_car.kn5'), 'sc6969');
@@ -273,8 +469,10 @@ async function main(): Promise<void> {
     check('... a "ks_" model', !!kunosContent(renamed('c', { 'ks_porsche_911_gt3_r_2016.kn5': 'sc6969' }), ui0));
     check("... a model lods.ini names", !!kunosContent(renamed('d', {}), ui0, ['ks_mazda_mx5_cup.kn5']));
     check('... a ui_car.json "parent" that is a Kunos car', /version of "ferrari_458"/.test(kunosContent(renamed('e', {}), parseUiCar('{ "parent": "ferrari_458" }')) ?? ''));
-    check('... a sound bank named for one', /sfx\/ks_ferrari_488_gt3\.bank/.test(kunosContent(renamed('f', { 'sfx/ks_ferrari_488_gt3.bank': 'x' }), ui0) ?? ''));
-    check("... sfx/GUIDs.txt playing a Kunos car's events", /"ks_ferrari_488_gt3"/.test(kunosContent(renamed('g', { 'sfx/my_car.bank': 'x', 'sfx/GUIDs.txt': '{0001} event:/cars/ks_ferrari_488_gt3/engine_ext\n' }), ui0) ?? ''));
+    const bankDir = renamed('f', { 'sfx/ks_ferrari_488_gt3.bank': 'x' });
+    check('a sound bank named for one is noted (kunosSound), not Kunos content', /sfx\/ks_ferrari_488_gt3\.bank/.test(kunosSound(bankDir) ?? '') && kunosContent(bankDir, ui0) === null);
+    const guidsDir = renamed('g', { 'sfx/my_car.bank': 'x', 'sfx/GUIDs.txt': '{0001} event:/cars/ks_ferrari_488_gt3/engine_ext\n' });
+    check("... and so is sfx/GUIDs.txt listing a Kunos car's events", /"ks_ferrari_488_gt3"/.test(kunosSound(guidsDir) ?? '') && kunosContent(guidsDir, ui0) === null);
     check("a modder's own models, bank and events are not", kunosContent(renamed('h', { 'my_car_lod_b.kn5': 'sc6969', 'sfx/my_car.bank': 'x', 'sfx/GUIDs.txt': '{0001} event:/cars/my_car/engine_ext\n' }), parseUiCar('{ "parent": "my_car_base" }')) === null);
     let refused = '';
     try {
@@ -282,7 +480,8 @@ async function main(): Promise<void> {
     } catch (err) {
       refused = (err as Error).message;
     }
-    check('the importer refuses a Kunos car outright, before converting anything', /^refused: .*Kunos/.test(refused) && !existsSync(join(tmp, 'mods')), refused);
+    // Kunos's own cars convert from the player's copy, for personal use: this one stops only at its missing data
+    check('the importer takes a Kunos car on rather than refusing it', !/^refused/.test(refused) && /no car data/.test(refused), refused);
     const enc = join(tmp, 'enc_car');
     write(join(enc, 'enc_car.kn5'), 'ENCRYPTEDxxxx');
     write(join(enc, 'enc_car_lod_b.kn5'), 'sc6969');
@@ -408,7 +607,7 @@ async function main(): Promise<void> {
     const boost = turboSteadyBoost({ maxBoost: 0.8, referenceRpm: 5000, gamma: 2, spoolUpS: 1, spoolRefRpm: 5000, spoolDownS: 1, displayMaxBoostBar: 1 }, 5000);
     const kw5000 = lutAt(v('config.engine.powerCurve') as [number, number][], 5000);
     check('power.lut as crank power: torque × the full boost ÷ the efficiency', near(kw5000, (((330 * (1 + boost)) / eff) * 5000 * Math.PI) / 30 / 1000, 1e-5), `${kw5000.toFixed(1)} kW at 5000 rpm`);
-    check('a turbo on a base without one: its boost in the curve, its lag listed as not carried', p.unmapped.some((u) => /TURBO_0/.test(u.from) && /no turbo/.test(u.why)) && v('turbo') !== true);
+    check('a turbo on a base without one: its boost in the curve, its lag carried (the optional turbo)', near(v('config.engine.turbo.maxBoost'), 0.8) && (v('config.engine.turbo.spoolUpS') as number) > 0 && v('turbo') === true && !p.unmapped.some((u) => /TURBO_0/.test(u.from)));
     check('the gears, the final drive, the limiter and the shift points', JSON.stringify(v('config.gearbox.ratios')) === '[2.8,2,1.55,1.25,1.05]' && v('config.gearbox.finalDrive') === 3.9 && v('config.gearbox.gears.redline_rpm') === 8500 && v('config.gearbox.gears.upshift_rpm') === 8200);
     check('the overrun line from nothing at idle', JSON.stringify((v('config.engine.coastCurve') as number[][]).slice(0, 3)) === '[[0,0],[1000,0],[8000,100]]');
     check('the differential, the brakes and their bias', v('config.differential.settings.power') === 0.4 && v('config.brakes.maxTorqueNm') === 2600 && v('config.brakes.front_bias') === 0.62);
@@ -422,7 +621,13 @@ async function main(): Promise<void> {
     for (const [f, text] of Object.entries(INI)) write(join(fwd, f), f === 'drivetrain.ini' ? text.replace('TYPE=RWD', 'TYPE=FWD') : text);
     const liana = acPhysicsPatch(fwd, { base: 'liana' });
     check('front-wheel drive on a base with the switch', valueAt(liana.file.profile, 'config.drivenAxle') === 'front');
-    check("a wishbone car on a base whose front is a strut: the base's front geometry, said why", liana.unmapped.some((u) => /\[FRONT\] TYPE=DWB hardpoints/.test(u.from)) && valueAt(liana.file.profile, 'config.suspensions.rear.hardpoints') !== undefined);
+    check(
+      'a wishbone car on a base whose front is a strut: its own front geometry, and its kind',
+      valueAt(liana.file.profile, 'config.suspensions.front.type') === 'SuspensionType_DoubleWishbone' &&
+        JSON.stringify((valueAt(liana.file.profile, 'config.suspensions.front.hardpoints') as number[][])[4]) === '[0.1,0.18,0]' &&
+        !liana.unmapped.some((u) => /\[FRONT\] TYPE=DWB hardpoints/.test(u.from)) &&
+        valueAt(liana.file.profile, 'config.suspensions.rear.hardpoints') !== undefined,
+    );
     check('wings on a base without any: folded into the body\'s lift and drag', near(valueAt(liana.file.profile, 'config.aero.drag'), 1.4 * 0.32 + 0.64 * 0.106, 1e-4), String(valueAt(liana.file.profile, 'config.aero.drag')));
     const r33 = acPhysicsPatch(dataDir, { base: 'nissan-r33-jgtc' });
     check("a base with a ride-height map: the body in the map's coefficients, flat grids", near(valueAt(r33.file.profile, 'config.aero.rhMap.cdA'), 1.4 * 0.32, 1e-5) && (valueAt(r33.file.profile, 'config.aero.rhMap.cl') as number[][]).every((row) => row.every((x) => x === 1)));
@@ -465,6 +670,562 @@ async function main(): Promise<void> {
     const r33Lift = acPhysicsPatch(lift, { base: 'nissan-r33-jgtc' }).profile.config.aero.rhMap!;
     const share = r33Lift.balance[0][0];
     check("net lift: the front's share of it, not half", r33Lift.clA < 0 && share > 0.6 && share < 1, `clA ${r33Lift.clA}, balance ${share}`);
+
+    // An aero map (an extension's [MAP_n]): the one setup.ini picks, in a base's ride-height map, the body's
+    // constant in it; on a base without a map, read at the static ride
+    const mapDir = variant('aeromap', {
+      'aero.ini': (t) =>
+        t +
+        '[MAP_0]\nNAME=Low\nMAP_CL_RH=MAP_CL.2Dlut\nCL_MULT=2\nCD_MULT=0.8\n' +
+        '[MAP_1]\nNAME=High\nMAP_CL_RH=MAP_CL.2Dlut\nMAP_CD_RH=MAP_CD.2Dlut\nMAP_BALANCE_RH=MAP_BAL.2Dlut\nMAP_YAW_CL=YAW.lut\nCL_MULT=5\nCD_MULT=0.9\nBALANCE_OFFSET=0.02\nFRONT_FORCE_DELAY=0.04\n',
+      'setup.ini': (t) => `${t}[AEROMAP]\nLUT=aero_map_setup.lut\nDEFAULT=1\n`,
+    });
+    write(join(mapDir, 'MAP_CL.2Dlut'), '\t0.02\t0.06\n0.03\t0.8\t1.0\n0.08\t0.9\t0.7\n');
+    write(join(mapDir, 'MAP_CD.2Dlut'), '\t0.02\t0.06\n0.03\t1\t1\n0.08\t0.95\t0.9\n');
+    write(join(mapDir, 'MAP_BAL.2Dlut'), '\t0.02\t0.06\n0.03\t0.40\t0.45\n0.08\t0.50\t0.55\n');
+    write(join(mapDir, 'YAW.lut'), '-10|0.9\n0|1\n10|0.9\n');
+    write(join(mapDir, 'aero_map_setup.lut'), 'Low|0\nHigh|1\n');
+    const f1Map = acPhysicsPatch(mapDir, { base: 'f12026-car' });
+    const rh = f1Map.profile.config.aero.rhMap!;
+    const body = 1.4 * 0.1;
+    check(
+      "an aero map: the one setup.ini picks, its heights and tables, the body's constant in them",
+      near(rh.clA, 5 + body, 1e-5) && JSON.stringify(rh.frontRh) === '[0.02,0.06]' && JSON.stringify(rh.rearRh) === '[0.03,0.08]' && near(rh.cl[1][1], (5 * 0.7 + body) / (5 + body), 1e-5) && near(rh.cdA, 0.9 + 1.4 * 0.32, 1e-5) && near(rh.cd[1][1], (0.9 * 0.9 + 1.4 * 0.32) / (0.9 + 1.4 * 0.32), 1e-5),
+      `clA ${rh.clA}, cl ${JSON.stringify(rh.cl)}`,
+    );
+    const bodyFront = body * 0.45;
+    check(
+      "... its balance with BALANCE_OFFSET, its yaw table and its force delay",
+      near(rh.balance[0][0], (5 * 0.8 * 0.42 + bodyFront) / (5 * 0.8 + body), 1e-5) && JSON.stringify(rh.yawCl) === '[[-10,0.9],[0,1],[10,0.9]]' && rh.frontDelayS === 0.04 && f1Map.mapped.some((x) => /MAP_1/.test(x.from)),
+      `balance ${rh.balance[0][0]}`,
+    );
+    const m1Map = acPhysicsPatch(mapDir, { base: 'bmw-m1-procar' });
+    const m1Aero = m1Map.profile.config.aero;
+    check("... on a base without a ride-height map: its downforce at the static ride, said so", m1Aero.front_lift + m1Aero.rear_lift > 5 * 0.7 && m1Map.unmapped.some((u) => /MAP_1\]: its ride-height/.test(u.from)), `${m1Aero.front_lift} + ${m1Aero.rear_lift}`);
+
+    // An extension's advanced brakes: the torque from the line pressure, pistons, discs and the pads' μ
+    const advDir = variant('advbrakes', {
+      'brakes.ini': () =>
+        '[DATA]\nMAX_TORQUE=9999\nFRONT_SHARE=0.5\n[_EXTENSION]\nENABLE=1\nUSE_ADVANCED_SYSTEM=1\n[DATA2]\nMAX_PRESSURE_SUM=2000\nPRESSURE_THRESHOLD_REAR=500\nREDUCTION_RATIO_REAR=0.5\n' +
+        '[FRONT]\nDISC_EFFECTIVE_RADIUS=0.15\nPISTON_DIAMETER_0=0.04\nPISTON_DIAMETER_1=0.04\n[REAR]\nDISC_EFFECTIVE_RADIUS=0.13\nPISTON_DIAMETER_0=0.035\nPISTON_DIAMETER_1=0.035\n' +
+        '[TEMPS_FRONT]\nPERF_CURVE=(0=0.3|300=0.4|800=0.35)\n[TEMPS_REAR]\nPERF_CURVE=(0=0.3|300=0.4|800=0.35)\n',
+    });
+    const adv = acPhysicsPatch(advDir, { base: 'bmw-m1-procar' }).profile.config.brakes;
+    const psi = 6894.757;
+    const tf = 0.4 * 1000 * psi * 2 * ((Math.PI * 0.04 ** 2) / 4) * 0.15;
+    const tr = 0.4 * (500 + 500 * 0.5) * psi * 2 * ((Math.PI * 0.035 ** 2) / 4) * 0.13;
+    check(
+      "advanced brakes: torque and bias from the pressure (the rear's held back), the pads' curve as a share of its best",
+      near(adv.maxTorqueNm, tf + tr, 1e-5) && near(adv.front_bias, tf / (tf + tr), 1e-5) && near(Math.max(...adv.padMuCurve!.map(([, y]) => y)), 1, 1e-5),
+      `${adv.maxTorqueNm.toFixed(0)} Nm, ${adv.front_bias.toFixed(3)} front`,
+    );
+
+    // A hybrid: its motor on a base with one (an F1 car's, the rules' ERS); on any other, the car's own drive
+    const ersDir = variant('ers', {});
+    write(join(ersDir, 'ers.ini'), '[KINETIC]\nTORQUE_CURVE=kers.lut\nCOAST_CURVE=kcoast.lut\nMAX_KJ_PER_LAP=4000\n[HEAT]\nCHARGE_K=0.01\n');
+    write(join(ersDir, 'kers.lut'), '0|200\n6000|200\n12000|100\n');
+    write(join(ersDir, 'kcoast.lut'), '0|100\n12000|50\n');
+    const f1Ers = acPhysicsPatch(ersDir, { base: 'f12026-car' });
+    const ersCfg = f1Ers.profile.config.ers;
+    check(
+      "ers.ini on a hybrid base: its motor's torque and power, its energy a lap, the MGU-H said not modelled",
+      f1Ers.profile.hasErs && near(ersCfg.ERS_MAX_DEPLOY, (200 * 6000 * Math.PI) / 30, 1e-5) && near(ersCfg.maxHarvestW, (50 * 12000 * Math.PI) / 30, 1e-5) && ersCfg.deployPerLapJ === 4e6 && f1Ers.unmapped.some((u) => /ers\.ini \[HEAT\]/.test(u.from)),
+      `${ersCfg.ERS_MAX_DEPLOY} W`,
+    );
+    const m1Eff = VEHICLE_MODELS['bmw-m1-procar'].simProfile!.config.gearbox.efficiency;
+    const m1Boost = turboSteadyBoost({ maxBoost: 0.8, referenceRpm: 5000, gamma: 2, spoolUpS: 1, spoolRefRpm: 5000, spoolDownS: 1, displayMaxBoostBar: 1 }, 5000);
+    // On a base without the F1 rules' ERS the car's own drive (`ElectricDriveData`): its motor beside the engine, not in
+    // its curve, from one battery, in the modes its controllers make
+    const iceOnly = (((330 * (1 + m1Boost)) / m1Eff) * 5000 * Math.PI) / 30 / 1000;
+    const kersPeakW = lutPeakPowerW([[0, 200], [6000, 200], [12000, 100]]);
+    const raceHybrid = acPhysicsPatch(ersDir, { base: 'bmw-m1-procar' });
+    const raceEd = raceHybrid.profile.config.electricDrive;
+    const raceOk = modSimProfile(VEHICLE_MODELS['bmw-m1-procar'].simProfile!, raceHybrid.file, 'mod:test/race-hybrid');
+    check(
+      "... a race hybrid on a base without one: its own drive, its motor at the gearbox, its lap's ration, the engine's curve its own; it loads",
+      near(lutAt(raceHybrid.profile.config.engine.powerCurve, 5000), iceOnly, 1e-5) &&
+        raceEd?.deployPerLapJ === 4e6 &&
+        raceEd.modes.length === 1 &&
+        !raceEd.modes[0].engineChargeW &&
+        near(raceHybrid.profile.config.ers.ERS_MAX_DEPLOY, kersPeakW, 1e-5) &&
+        raceOk.ok,
+      raceOk.ok ? JSON.stringify(raceEd?.modes) : raceOk.errors.join('; '),
+    );
+    write(join(ersDir, 'ers.ini'), '[KINETIC]\nTORQUE_CURVE=kers.lut\nMAX_KJ_PER_LAP=10000000000000\n');
+    const roadHybrid = acPhysicsPatch(ersDir, { base: 'bmw-m1-procar' });
+    const roadEd = roadHybrid.profile.config.electricDrive;
+    check(
+      "... a road hybrid's (no lap's ration): its motor beside the engine, a battery that never runs flat (no DISCHARGE_TIME), its one mode holding the charge from the engine at the motor's peak",
+      near(lutAt(roadHybrid.profile.config.engine.powerCurve, 5000), iceOnly, 1e-5) &&
+        roadEd?.deployPerLapJ === undefined &&
+        roadHybrid.profile.config.ers.ERS_MAX_CHARGE >= 1e11 &&
+        roadEd!.modes[0].engineChargeW === Math.round(kersPeakW) &&
+        JSON.stringify(roadEd!.modes[0].crank) === JSON.stringify([{ input: 'throttle', combine: 'add', lut: [[0, 0], [1, 1]], min: 0, max: 1 }]),
+      JSON.stringify(roadEd),
+    );
+    {
+      const noDrive = structuredClone(roadHybrid.profile);
+      delete noDrive.config.electricDrive;
+      const [withMotor, withoutMotor] = await Promise.all([driveCheck(roadHybrid.profile), driveCheck(noDrive)]);
+      // Off the line the M1's grip holds it back either way, and both top out at the limiter: from 100 km/h, where
+      // neither holds it, the motor's push shows
+      const { F12026CarSim } = await import('../../src/lib/sim/f12026-car/F12026CarSim');
+      const { createFlatTestTrack } = await import('../lib/flat-track');
+      const rollOn = (profile: typeof roadHybrid.profile) => {
+        const sim = new F12026CarSim(createFlatTestTrack(30_000, 3000), null, profile);
+        sim.assistPreset = 'pro';
+        sim.teleportToDistance(1000, 100 / 3.6);
+        for (let t = 0; t < 3; t += 1 / 120) sim.step(1 / 120, { throttle: 1 });
+        return sim.telemetry.speedKmh;
+      };
+      const [rollWith, rollWithout] = [rollOn(roadHybrid.profile), rollOn(noDrive)];
+      check(
+        '... and its motor drives: no slower from 0 to 100 km/h, quicker from 100 than without it',
+        withMotor.ok && withMotor.t100 <= withoutMotor.t100 && rollWith > rollWithout + 3,
+        `0-100 ${withMotor.t100.toFixed(2)} s against ${withoutMotor.t100.toFixed(2)} s; 3 s from 100 km/h: ${rollWith.toFixed(0)} against ${rollWithout.toFixed(0)} km/h`,
+      );
+    }
+    // Its modes: one for each controller number, named by the HEADER, starting in DEFAULT_CONTROLLER's; a mode named for
+    // spending the battery gets no charge from the engine; an input the game reads as 0 read as 0 (its table at 0), said
+    // so; FILTER the game's step gain, (1 − FILTER) × 4/3 a 3 ms step, as a time constant; no limits, not held
+    write(join(ersDir, 'ers.ini'), '[KINETIC]\nTORQUE_CURVE=kers.lut\nMAX_KJ_PER_LAP=10000000000000\nDEFAULT_CONTROLLER=1\n');
+    write(join(ersDir, 'ctrl_ers_0.ini'), '[HEADER]\nNAME=Sport Hybrid\n[CONTROLLER_0]\nCOMBINATOR=ADD\nINPUT=GAS\nLUT=(0=0|0.5=0|1=0.8)\nFILTER=0.96\nUP_LIMIT=1\nDOWN_LIMIT=0\n[CONTROLLER_1]\nCOMBINATOR=MULT\nINPUT=WATER_TEMP\nLUT=(0=1|100=1)\n');
+    write(join(ersDir, 'ctrl_ers_1.ini'), '[HEADER]\nNAME=Hot Lap\n[CONTROLLER_0]\nCOMBINATOR=ADD\nINPUT=GAS\nLUT=(0=0|1=1)\n[CONTROLLER_1]\nCOMBINATOR=MULT\nINPUT=GEAR\nLUT=(0=0|1=0.5|3=1)\nUP_LIMIT=1\nDOWN_LIMIT=0\n');
+    write(join(ersDir, 'ctrl_ers_2.ini'), '[HEADER]\nNAME=Hot Lap\n[CONTROLLER_0]\nCOMBINATOR=ADD\nINPUT=GAS\nLUT=(0=0|1=1)\n');
+    const moded = acPhysicsPatch(ersDir, { base: 'bmw-m1-procar' });
+    const modedEd = moded.profile.config.electricDrive;
+    check(
+      "... its modes from its controllers: named (a name twice told apart), the start DEFAULT_CONTROLLER's, Hot Lap spending the battery, an input the game reads as 0 its table at 0, FILTER the game's step gain, no limits not held",
+      modedEd?.modes.map((x) => x.name).join('|') === 'Sport Hybrid|Hot Lap|Hot Lap 2' &&
+        modedEd.defaultMode === 1 &&
+        (modedEd.modes[0].engineChargeW ?? 0) > 0 &&
+        !modedEd.modes[1].engineChargeW &&
+        modedEd.modes[0].crank?.length === 2 &&
+        near(modedEd.modes[0].crank[0].filterS, -0.003 / Math.log(1 - (1 - 0.96) * (4 / 3)), 1e-3) &&
+        modedEd.modes[0].crank[1].input === 'none' &&
+        modedEd.modes[0].crank[1].min < -1e5 &&
+        modedEd.modes[0].crank[1].max > 1e5 &&
+        modedEd.modes[1].crank?.[1]?.input === 'gear' &&
+        modedEd.modes[1].crank[1].combine === 'mult' &&
+        moded.unmapped.some((u) => /ctrl_ers_0\.ini/.test(u.from) && /WATER_TEMP/.test(u.why) && /as 0/.test(u.why)),
+      JSON.stringify(modedEd?.modes.map((x) => [x.name, x.engineChargeW, x.crank?.length])),
+    );
+    rmSync(join(ersDir, 'ctrl_ers_0.ini'));
+    rmSync(join(ersDir, 'ctrl_ers_1.ini'));
+    rmSync(join(ersDir, 'ctrl_ers_2.ini'));
+    // An electric car made the game's way (a Tesla's): an engine table of 0 and its motor in ers.ini [KINETIC]. Its motor
+    // drives it alone (no engine runs), its torque in the engine's table for its rev range (no boost on it)
+    const evDir = variant('ev', { 'power.lut': () => '0|0\n1000|0\n8500|0\n' });
+    write(join(evDir, 'ers.ini'), '[KINETIC]\nTORQUE_CURVE=kers.lut\nMAX_KJ_PER_LAP=10000000000000\n');
+    write(join(evDir, 'kers.lut'), '0|200\n6000|200\n12000|100\n');
+    const ev = acPhysicsPatch(evDir, { base: 'bmw-m1-procar' });
+    const evCheck = await driveCheck(ev.profile);
+    check(
+      "an electric car (an engine table of 0, its motor in ers.ini [KINETIC]): driven by its motor alone, said so; it drives",
+      near(lutAt(ev.profile.config.engine.powerCurve, 5000), ((200 / m1Eff) * 5000 * Math.PI) / 30 / 1000, 1e-5) &&
+        ev.profile.config.electricDrive?.electricOnly === true &&
+        !ev.profile.config.electricDrive.modes[0].engineChargeW &&
+        ev.mapped.some((x) => /an electric car/.test(x.from)) &&
+        !ev.warnings.some((w) => /base model's engine/.test(w)) &&
+        evCheck.ok,
+      `${lutAt(ev.profile.config.engine.powerCurve, 5000).toFixed(1)} kW at 5000 rpm; 0-100 ${evCheck.t100.toFixed(2)} s; ${ev.warnings.join(' ')} ${evCheck.problems.join(' ')}`,
+    );
+    // The AI's plan of the car: the motors' power with the engine's, a race hybrid's too (it deploys them flat out until
+    // its lap's ration is spent; a plan short of them has it lift on the straights), and an electric car's its motor's
+    const planW = (profile: typeof ev.profile) => profile.speedProfile!.maxDrivePowerW;
+    const iceOnlyPlan = planW(acPhysicsPatch(dataDir, { base: 'bmw-m1-procar' }).profile);
+    check(
+      "... the AI's plan: the motor's power with the engine's, a race hybrid's too; an electric car's its motor's",
+      planW(raceHybrid.profile) > iceOnlyPlan + 50_000 && planW(roadHybrid.profile) > iceOnlyPlan + 50_000 && planW(ev.profile) > 100_000 && planW(ev.profile) <= kersPeakW + 1,
+      `${(iceOnlyPlan / 1000).toFixed(0)} kW the engine alone, ${(planW(raceHybrid.profile) / 1000).toFixed(0)} kW the race hybrid, ${(planW(ev.profile) / 1000).toFixed(0)} kW the electric car (its motor's peak ${(kersPeakW / 1000).toFixed(0)} kW)`,
+    );
+    // A KERS that only pulls back at the limiter (mods' rev limiter trick) is no motor: no drive, said why
+    write(join(ersDir, 'kers.lut'), '6500|0\n7000|-7520\n7200|0\n');
+    write(join(ersDir, 'ers.ini'), '[KINETIC]\nTORQUE_CURVE=kers.lut\nMAX_KJ_PER_LAP=30000000\nHAS_BUTTON_OVERRIDE=1\n');
+    const limiterKers = acPhysicsPatch(ersDir, { base: 'bmw-m1-procar' });
+    check(
+      "... a KERS that only pulls back (a mod's limiter trick): no motor, no drive of its own, said why",
+      near(lutAt(limiterKers.profile.config.engine.powerCurve, 5000), iceOnly, 1e-5) &&
+        lutAt(limiterKers.profile.config.engine.powerCurve, 7000) > 0 &&
+        limiterKers.profile.config.electricDrive === undefined &&
+        limiterKers.unmapped.some((u) => /limiter/.test(u.why)),
+    );
+    const f1Limiter = acPhysicsPatch(ersDir, { base: 'f12026-car' });
+    check("... and on a hybrid base: its motor kept", f1Limiter.unmapped.some((u) => /ers\.ini \[KINETIC\]/.test(u.from) && /limiter/.test(u.why)));
+    write(join(ersDir, 'kers.lut'), '0|200\n6000|200\n12000|100\n');
+
+    // A hybrid's electric front axle (an extension's [FRONT_MOTORS]: the front wheels' rpm → Nm on the axle)
+    write(join(ersDir, 'front.lut'), '0|1500\n1838|993\n2029|0\n');
+    const frontIni = (kj: string) => `[KINETIC]\nTORQUE_CURVE=kers.lut\nMAX_KJ_PER_LAP=${kj}\n[FRONT_MOTORS]\nTORQUE_CURVE=front.lut\nFRONT_TORQUE_VECTORING_BIAS=0.6\n`;
+    write(join(ersDir, 'ers.ini'), frontIni('10000000000000'));
+    const eAxle = acPhysicsPatch(ersDir, { base: 'bmw-m1-procar' });
+    const eAxleOk = modSimProfile(VEHICLE_MODELS['bmw-m1-procar'].simProfile!, eAxle.file, 'mod:test/e-axle');
+    check(
+      "a road hybrid's front motors: the simulation's electric axle, its table as the data's, in the drive's mode; its torque vectoring",
+      JSON.stringify(eAxle.profile.config.eAxle?.torqueLut) === JSON.stringify([[0, 1500], [1838, 993], [2029, 0]]) &&
+        !!eAxle.profile.config.electricDrive?.modes[0].axle &&
+        eAxle.profile.config.eAxle?.vectoring === 0.6 &&
+        !eAxle.unmapped.some((u) => /VECTORING/.test(u.from)) &&
+        eAxleOk.ok,
+      eAxleOk.ok ? '' : eAxleOk.errors.join('; '),
+    );
+    const [withAxle, withoutAxle] = await Promise.all([driveCheck(eAxle.profile), driveCheck(roadHybrid.profile)]);
+    check('... and it drives the front wheels: quicker from 0 to 100 km/h', withAxle.t100 < withoutAxle.t100 - 0.05, `${withAxle.t100.toFixed(2)} s against ${withoutAxle.t100.toFixed(2)} s`);
+    {
+      // Its torque vectoring by load, in a steady corner under power: each wheel's share 0.5 + 0.6 × (its share of the
+      // axle's load − 0.5), the loaded outside wheel's the larger, turning the car in
+      const { F12026CarSim } = await import('../../src/lib/sim/f12026-car/F12026CarSim');
+      const { createFlatTestTrack } = await import('../lib/flat-track');
+      const corner = (vectoring: number) => {
+        const profile = structuredClone(eAxle.profile);
+        profile.config.eAxle!.vectoring = vectoring;
+        const sim = new F12026CarSim(createFlatTestTrack(30_000, 3000), null, profile);
+        sim.assistPreset = 'pro';
+        sim.teleportToDistance(1000, 60 / 3.6);
+        let yaw = 0;
+        let left = 0;
+        let byLoad = 0;
+        let n = 0;
+        for (let t = 0; t < 3; t += 1 / 120) {
+          const [lf, rf] = [sim.vehicle.wheels[0].fz, sim.vehicle.wheels[1].fz];
+          sim.step(1 / 120, { throttle: 0.3, steerRight: 0.12 });
+          if (t > 1.5) {
+            yaw += Math.abs(sim.vehicle.angularVelocity.y);
+            left += sim.vehicle.eAxleLeftShare;
+            byLoad += 0.5 + vectoring * (lf / (lf + rf) - 0.5);
+            n++;
+          }
+        }
+        return { yaw: yaw / n, left: left / n, byLoad: byLoad / n };
+      };
+      const [on, off] = [corner(0.6), corner(0)];
+      check(
+        "... its torque vectoring by load: turning right under power the left (outside, loaded) wheel's share the larger, as its load gives it, the car turning in more",
+        on.left > 0.55 && Math.abs(on.left - on.byLoad) < 0.02 && off.left === 0.5 && on.yaw > off.yaw,
+        `left share ${on.left.toFixed(3)} (${on.byLoad.toFixed(3)} by its load), ${on.yaw.toFixed(3)} rad/s of yaw against ${off.yaw.toFixed(3)} without`,
+      );
+    }
+    // Its battery kept as the game keeps it, where its motors have DISCHARGE_TIMEs: a share of full, each motor's time
+    // to empty it at full delivery, CHARGE_K × 0.001 a joule at the game's start recovery (0.5), its rear brake correction,
+    // the MGU-H's boost on a turbo engine, the push button; its size for the HUD each motor's seconds at its peak (the mean)
+    write(
+      join(ersDir, 'ers.ini'),
+      frontIni('10000000000000').replace('[KINETIC]\n', '[KINETIC]\nCHARGE_K=0.0003\nDISCHARGE_TIME=1000\nBRAKE_REAR_CORRECTION=20\nHAS_BUTTON_OVERRIDE=1\n') + 'DISCHARGE_TIME=1000\n[HEAT]\nCHARGE_K=0.002\nTORQUE_PERC=0\n',
+    );
+    const eBattery = acPhysicsPatch(ersDir, { base: 'bmw-m1-procar' });
+    const eBatteryOk = modSimProfile(VEHICLE_MODELS['bmw-m1-procar'].simProfile!, eBattery.file, 'mod:test/e-axle-battery');
+    const frontPeakW = lutPeakPowerW([[0, 1500], [1838, 993], [2029, 0]]);
+    const batteryJ = (kersPeakW + frontPeakW) / 2;
+    const acct = eBattery.profile.config.electricDrive?.accounting;
+    check(
+      "... its DISCHARGE_TIMEs: the battery kept as the game keeps it (1 s each, CHARGE_K × 0.001, recovery 0.5, the rear correction, the boost's charge, the button; no charge from the engine but the game's); its size for the HUD the mean of their seconds at peak; it loads",
+      near(eBattery.profile.config.ers.ERS_MAX_CHARGE, batteryJ, 1e-5) &&
+        acct?.crankDischargeS === 1 &&
+        acct.axleDischargeS === 1 &&
+        near(acct.chargePerJ, 3e-7, 1e-9) &&
+        acct.recovery === 0.5 &&
+        acct.brakeRearCorrectionNm === 20 &&
+        acct.heatChargePerS === 0.002 &&
+        acct.buttonOverride === true &&
+        eBattery.profile.config.electricDrive!.modes.every((md) => !md.engineChargeW) &&
+        !eBattery.unmapped.some((u) => /CHARGE_K/.test(u.from)) &&
+        eBatteryOk.ok,
+      eBatteryOk.ok ? JSON.stringify(acct) : eBatteryOk.errors.join('; '),
+    );
+    // In the simulation, against the game's closed forms: full delivery empties the battery in its DISCHARGE_TIME at any
+    // speed, two motors in their rates' sum, a share past 1 held to 1; empty, the motors stop; a lap's ration stops them;
+    // braking and the overrun fill it at about CHARGE_K × 0.001 × recovery a joule of half the brakes' work and the
+    // overrun's; full, its coast drag is gone; at part throttle in a mode that holds the charge the engine fills it
+    {
+      const { F12026CarSim } = await import('../../src/lib/sim/f12026-car/F12026CarSim');
+      const { createFlatTestTrack } = await import('../lib/flat-track');
+      const pad = createFlatTestTrack(30_000, 3000);
+      const DT = 1 / 120;
+      type Profile = typeof eBattery.profile;
+      const kept = (edit: (p: Profile) => void): Profile => {
+        const p = structuredClone(eBattery.profile);
+        for (const md of p.config.electricDrive!.modes) delete md.engineChargeW;
+        p.config.electricDrive!.accounting!.chargePerJ = 0;
+        delete p.config.electricDrive!.accounting!.heatChargePerS;
+        edit(p);
+        return p;
+      };
+      const soc = (sim: InstanceType<typeof F12026CarSim>, p: Profile) => sim.vehicle.ersEnergyJ / p.config.ers.ERS_MAX_CHARGE;
+      const motorNm = (sim: InstanceType<typeof F12026CarSim>) => (sim.vehicle as unknown as { mgukTorque: number }).mgukTorque;
+      // From a speed, flat out in the gear it is in (a manual box: no shift's gap), `s` seconds
+      const flatOut = (p: Profile, kmh: number, s: number, start = 1) => {
+        const sim = new F12026CarSim(pad, null, p);
+        sim.assistPreset = 'pro';
+        sim.autoGearbox = false;
+        sim.teleportToDistance(1000, kmh / 3.6);
+        sim.vehicle.ersEnergyJ = start * p.config.ers.ERS_MAX_CHARGE;
+        const s0 = soc(sim, p);
+        for (let t = 0; t < s; t += DT) sim.step(DT, { throttle: 1 });
+        return { sim, drop: s0 - soc(sim, p) };
+      };
+      // The motor at the gearbox alone, 4 s to empty, its controller asking 2 (held to 1): a quarter in a second, at two speeds
+      write(join(ersDir, 'ctrl_ers_0.ini'), '[HEADER]\nNAME=Two\n[CONTROLLER_0]\nCOMBINATOR=ADD\nINPUT=GAS\nLUT=(0=0|1=2)\nUP_LIMIT=0\nDOWN_LIMIT=0\n');
+      const twoAsked = acPhysicsPatch(ersDir, { base: 'bmw-m1-procar' }).profile.config.electricDrive!.modes[0].crank!;
+      rmSync(join(ersDir, 'ctrl_ers_0.ini'));
+      const crankOnly = kept((p) => {
+        delete p.config.eAxle;
+        delete p.config.electricDrive!.accounting!.axleDischargeS;
+        for (const md of p.config.electricDrive!.modes) {
+          delete md.axle;
+          md.crank = twoAsked;
+        }
+        p.config.electricDrive!.accounting!.crankDischargeS = 4;
+      });
+      const [slow, fast] = [flatOut(crankOnly, 60, 1), flatOut(crankOnly, 100, 1)];
+      check(
+        "... in the simulation: full delivery empties the battery in its DISCHARGE_TIME at any speed (a quarter of 4 s in a second), a share asked past 1 held to 1",
+        near(slow.drop, 0.25, 0.01) && near(fast.drop, 0.25, 0.01),
+        `${slow.drop.toFixed(4)} at 60 km/h, ${fast.drop.toFixed(4)} at 100 km/h`,
+      );
+      const both = kept((p) => {
+        p.config.electricDrive!.accounting!.crankDischargeS = 4;
+        p.config.electricDrive!.accounting!.axleDischargeS = 4;
+      });
+      const pair = flatOut(both, 60, 1);
+      check(
+        '... two motors at full delivery: the sum of their rates (half of the battery in a second, 4 s each)',
+        near(pair.drop, 0.5, 0.01),
+        `${pair.drop.toFixed(4)}`,
+      );
+      // The push button (HAS_BUTTON_OVERRIDE): held, full delivery from a controller that gives none, the driver's only
+      // (the autopilot leaves it alone)
+      const quiet = kept((p) => {
+        delete p.config.eAxle;
+        delete p.config.electricDrive!.accounting!.axleDischargeS;
+        p.config.electricDrive!.accounting!.crankDischargeS = 4;
+        for (const md of p.config.electricDrive!.modes) {
+          delete md.axle;
+          md.crank = [{ input: 'none', combine: 'add', lut: [[0, 0], [1, 0]], min: -1e6, max: 1e6 }];
+        }
+      });
+      const buttoned = (autopilot: boolean) => {
+        const sim = new F12026CarSim(pad, null, quiet);
+        sim.assistPreset = 'pro';
+        sim.autoGearbox = false;
+        sim.aiAutopilot = autopilot;
+        sim.teleportToDistance(1000, 60 / 3.6);
+        for (let t = 0; t < 1; t += DT) sim.step(DT, { throttle: 1, manualOverride: true });
+        return 1 - soc(sim, quiet);
+      };
+      const [held, byAi] = [buttoned(false), buttoned(true)];
+      check("... the push button held: full delivery from a controller that gives none; not the autopilot's", near(held, 0.25, 0.01) && byAi < 1e-9, `${held.toFixed(4)} held, ${byAi.toFixed(4)} on the autopilot`);
+      // The motor at the gearbox stops at the limiter and in neutral (draining nothing there)
+      const limited = (() => {
+        const sim = new F12026CarSim(pad, null, crankOnly);
+        sim.assistPreset = 'pro';
+        sim.autoGearbox = false;
+        sim.teleportToDistance(1000, 60 / 3.6);
+        for (let t = 0; t < 6; t += DT) sim.step(DT, { throttle: 1 });
+        const s0 = soc(sim, crankOnly);
+        const rpm0 = sim.vehicle.telemetry.rpm;
+        for (let t = 0; t < 1; t += DT) sim.step(DT, { throttle: 1 });
+        return { drop: s0 - soc(sim, crankOnly), rpm: rpm0, redline: crankOnly.config.gearbox.gears.redline_rpm };
+      })();
+      const neutral = (() => {
+        const sim = new F12026CarSim(pad, null, crankOnly);
+        sim.assistPreset = 'pro';
+        sim.autoGearbox = false;
+        sim.teleportToDistance(1000, 60 / 3.6);
+        sim.step(DT, { neutral: true });
+        const s0 = soc(sim, crankOnly);
+        for (let t = 0; t < 1; t += DT) sim.step(DT, { throttle: 1 });
+        return { drop: s0 - soc(sim, crankOnly), gear: sim.vehicle.gear, nm: motorNm(sim) };
+      })();
+      check(
+        '... the motor at the gearbox stops on the limiter and in neutral, drawing nothing there',
+        limited.rpm > 0.97 * limited.redline && limited.drop < 0.2 && neutral.gear === 0 && neutral.drop < 1e-9 && neutral.nm <= 0,
+        `on the limiter (${limited.rpm.toFixed(0)} of ${limited.redline} rpm) ${limited.drop.toFixed(4)} a second; in neutral (gear ${neutral.gear}) ${neutral.drop.toFixed(4)}, ${neutral.nm.toFixed(0)} Nm`,
+      );
+      const empty = flatOut(both, 70, 1, 0.1);
+      check(
+        '... run flat: the motors stop',
+        soc(empty.sim, both) < 1e-6 && empty.sim.vehicle.eAxleTorqueNm === 0 && motorNm(empty.sim) <= 0,
+        `${soc(empty.sim, both)} left, ${empty.sim.vehicle.eAxleTorqueNm.toFixed(0)} Nm on the front axle, ${motorNm(empty.sim).toFixed(0)} Nm at the gearbox`,
+      );
+      const rationed = kept((p) => {
+        p.config.electricDrive!.deployPerLapJ = 50_000;
+        p.config.electricDrive!.accounting!.crankDischargeS = 40;
+        p.config.electricDrive!.accounting!.axleDischargeS = 40;
+      });
+      const ration = flatOut(rationed, 70, 3);
+      const rationWh = ration.sim.vehicle.lapDeployJ;
+      check(
+        "... a lap's ration (MAX_KJ_PER_LAP) spent: the motors stop, the battery keeps the rest",
+        rationWh >= 50_000 && rationWh < 52_000 && ration.drop < 0.06 && ration.sim.vehicle.eAxleTorqueNm === 0,
+        `${(rationWh / 1000).toFixed(1)} kJ delivered, ${(ration.drop * 100).toFixed(1)} % of the battery`,
+      );
+      // Braking at half the pedal from 150 km/h in the gear it is in, the battery at half: its gain against the car's
+      // kinetic energy lost × CHARGE_K × 0.001 × recovery; half the brakes' work counts (and the overrun adds a little)
+      const charging = kept((p) => {
+        p.config.electricDrive!.accounting!.chargePerJ = 3e-7;
+      });
+      const brakeRun = (p: Profile, start: number) => {
+        const sim = new F12026CarSim(pad, null, p);
+        sim.assistPreset = 'pro';
+        sim.autoGearbox = false;
+        sim.teleportToDistance(1000, 150 / 3.6);
+        sim.vehicle.ersEnergyJ = start * p.config.ers.ERS_MAX_CHARGE;
+        const v0 = sim.vehicle.speedMs;
+        const s0 = soc(sim, p);
+        for (let t = 0; t < 1.5; t += DT) sim.step(DT, { brake: 0.5 });
+        const keLost = 0.5 * sim.vehicle.totalMassKg * (v0 * v0 - sim.vehicle.speedMs ** 2);
+        return { gain: soc(sim, p) - s0, keLost, kmh: sim.telemetry.speedKmh };
+      };
+      const braked = brakeRun(charging, 0.5);
+      const share = braked.gain / (braked.keLost * 3e-7 * 0.5);
+      check(
+        "... braking fills it at CHARGE_K × 0.001 × recovery a joule of half the brakes' work and the overrun's",
+        share > 0.35 && share < 0.8,
+        `${(braked.gain * 100).toFixed(2)} % for ${(braked.keLost / 1000).toFixed(0)} kJ of the car's energy: ${share.toFixed(2)} of it counted`,
+      );
+      // Coasting in gear: the coast drag slows it short of full, not at full
+      const coasted = (start: number) => {
+        const p = kept((q) => {
+          q.config.ers.coastLut = [[0, 300], [12000, 300]];
+        });
+        const sim = new F12026CarSim(pad, null, p);
+        sim.assistPreset = 'pro';
+        sim.autoGearbox = false;
+        sim.teleportToDistance(1000, 120 / 3.6);
+        sim.vehicle.ersEnergyJ = start * p.config.ers.ERS_MAX_CHARGE;
+        for (let t = 0; t < 1; t += DT) sim.step(DT, {});
+        return sim.telemetry.speedKmh;
+      };
+      const [coastHalf, coastFull] = [coasted(0.5), coasted(1)];
+      check('... short of full its coast drag brakes the engine, full it lets go', coastHalf < coastFull - 0.5, `${coastHalf.toFixed(1)} km/h against ${coastFull.toFixed(1)} km/h full after 1 s off the throttle`);
+      // Part throttle at speed, the battery at half (under the hold charge): the engine charges it, making up the load
+      const cruise = (profile: Profile) => {
+        const sim = new F12026CarSim(pad, null, profile);
+        sim.assistPreset = 'pro';
+        sim.teleportToDistance(1000, 90 / 3.6);
+        sim.vehicle.ersEnergyJ = 0.5 * profile.config.ers.ERS_MAX_CHARGE;
+        for (let t = 0; t < 2; t += DT) sim.step(DT, { throttle: 0.3 });
+        return { soc: sim.vehicle.ersEnergyJ / profile.config.ers.ERS_MAX_CHARGE, kmh: sim.telemetry.speedKmh };
+      };
+      // (a mod's own: the importer gives a battery kept as the game keeps it none)
+      const holding = structuredClone(eBattery.profile);
+      for (const md of holding.config.electricDrive!.modes) md.engineChargeW = Math.round(holding.config.ers.ERS_MAX_DEPLOY);
+      const charged = cruise(holding);
+      const noCharge = cruise(eBattery.profile);
+      check(
+        "... at part throttle in a mode that holds the charge (a mod's engineChargeW), the engine fills it, making up the load",
+        charged.soc > 0.55 && charged.soc > noCharge.soc + 0.05,
+        `${(charged.soc * 100).toFixed(1)} % after 2 s from 50 %, ${charged.kmh.toFixed(1)} km/h; ${(noCharge.soc * 100).toFixed(1)} % spending it (${noCharge.kmh.toFixed(1)} km/h)`,
+      );
+    }
+    // A race hybrid's front motors: carried, on the battery's lap ration
+    write(join(ersDir, 'ers.ini'), frontIni('4000'));
+    const raceFront = acPhysicsPatch(ersDir, { base: 'bmw-m1-procar' });
+    check("... a race hybrid's front motors: carried, on its lap's ration", !!raceFront.profile.config.eAxle && raceFront.profile.config.electricDrive?.deployPerLapJ === 4e6);
+    // A car converted before the shared battery (its electric axle's own, `eAxle.battery`) still loads
+    const legacy = structuredClone(eAxle.file);
+    const legacyCfg = (legacy.profile as { config: Record<string, unknown> }).config;
+    delete legacyCfg.electricDrive;
+    legacyCfg.eAxle = { torqueLut: [[0, 1500], [1838, 993], [2029, 0]], battery: { dischargeS: 80, engineChargeW: 100000 } };
+    const legacyOk = modSimProfile(VEHICLE_MODELS['bmw-m1-procar'].simProfile!, legacy, 'mod:test/legacy-axle');
+    check("... one converted before the shared battery (the electric axle's own) still loads", legacyOk.ok, legacyOk.ok ? '' : legacyOk.errors.join('; '));
+    // A KERS (kers.ini [KERS], the game's 2009–2013 F1 cars' and the LaFerrari's): on any base, its motor at the crank;
+    // with no CONTROLLER the push button's alone (the AI's too), from VERSION 3 a lap's ration; with one, its delivery
+    // cut on the brakes; charged by braking only, CHARGE_K ÷ (MAX_TORQUE × BRAKE_LEVEL) a joule of half the brakes' work
+    {
+      const kersDir = variant('kers', {});
+      write(join(kersDir, 'kers.lut'), '0|77\n6000|77\n18000|18\n18001|0\n');
+      const kersIni = (version: number, controller: string) =>
+        `[HEADER]\nVERSION=${version}\n[KERS]\nBRAKE_LEVEL=0.5\nCHARGE_K=0.0019\nTORQUE_CURVE=kers.lut\nDISCHARGE_TIME=6600\nCONTROLLER=${controller}\nATTACH=ENGINE\nNEGATIVE_INPUT_CHARGE_K=3\nHAS_BUTTON_OVERRIDE=1\nMAX_KJ_PER_LAP=400\n`;
+      write(join(kersDir, 'kers.ini'), kersIni(3, ''));
+      const buttonKers = acPhysicsPatch(kersDir, { base: 'f12026-car' });
+      const bk = buttonKers.profile.config.electricDrive;
+      const bkOk = modSimProfile(VEHICLE_MODELS['f12026-car'].simProfile!, buttonKers.file, 'mod:test/kers');
+      check(
+        "a KERS with no CONTROLLER on an F1 base: the push button's alone (the AI's too), its lap's ration, 6.6 s to empty, braking charging it at CHARGE_K ÷ (MAX_TORQUE × BRAKE_LEVEL); it loads",
+        !!bk &&
+          !buttonKers.profile.hasErs &&
+          bk.deployPerLapJ === 400_000 &&
+          bk.modes.length === 1 &&
+          bk.modes[0].crank?.length === 1 &&
+          bk.modes[0].crank[0].input === 'none' &&
+          bk.accounting?.buttonOverride === true &&
+          bk.accounting.aiButton === true &&
+          bk.accounting.brakeChargeOnly === true &&
+          bk.accounting.crankDischargeS === 6.6 &&
+          near(bk.accounting.chargePerJ, 0.0019 / (2600 * 0.5), 1e-9) &&
+          bkOk.ok,
+        bkOk.ok ? JSON.stringify(bk?.accounting) : bkOk.errors.join('; '),
+      );
+      write(join(kersDir, 'controller_kers.ini'), '[HEADER]\nVERSION=1\n[CONTROLLER_0]\nINPUT=GAS\nCOMBINATOR=ADD\nLUT=(0=0|1=1)\nFILTER=0.96\nUP_LIMIT=1\nDOWN_LIMIT=0\n');
+      write(join(kersDir, 'kers.ini'), kersIni(2, 'controller_kers.ini'));
+      const ctrlKers = acPhysicsPatch(kersDir, { base: 'bmw-m1-procar' }).profile.config.electricDrive;
+      const cut = ctrlKers?.modes[0].crank?.at(-1);
+      check(
+        "... with a CONTROLLER (VERSION 2): its delivery, none with the brake past 0.01; no button, no ration",
+        ctrlKers?.modes[0].crank?.[0].input === 'throttle' && cut?.input === 'brake' && cut.combine === 'mult' && lutAt(cut.lut, 0.02) === 0 && lutAt(cut.lut, 0.005) === 1 && !ctrlKers.accounting?.buttonOverride && ctrlKers.deployPerLapJ === undefined,
+        JSON.stringify(ctrlKers?.modes[0].crank?.map((x) => x.input)),
+      );
+      // On the F1 base with its battery empty and charging nothing, the car drives as it did with its KERS left out: the
+      // base's F1 energy systems stay off it
+      rmSync(join(kersDir, 'controller_kers.ini'));
+      write(join(kersDir, 'kers.ini'), kersIni(3, ''));
+      const { F12026CarSim } = await import('../../src/lib/sim/f12026-car/F12026CarSim');
+      const { createFlatTestTrack } = await import('../lib/flat-track');
+      const pad = createFlatTestTrack(30_000, 3000);
+      const pinned = structuredClone(buttonKers.profile);
+      pinned.config.electricDrive!.accounting!.chargePerJ = 0;
+      rmSync(join(kersDir, 'kers.ini'));
+      const without = acPhysicsPatch(kersDir, { base: 'f12026-car' }).profile;
+      const trace = (profile: typeof pinned, empty: boolean) => {
+        const sim = new F12026CarSim(pad, null, profile);
+        sim.assistPreset = 'pro';
+        sim.teleportToDistance(1000, 0);
+        if (empty) sim.vehicle.ersEnergyJ = 0;
+        const out: number[] = [];
+        for (let t = 0; t < 9; t += 1 / 120) {
+          sim.step(1 / 120, t < 5 ? { throttle: 1, manualOverride: true } : t < 7 ? { brake: 0.6 } : {});
+          if (Math.round(t * 120) % 60 === 0) out.push(sim.telemetry.speedKmh, sim.sMeters);
+        }
+        return out;
+      };
+      const [a, b] = [trace(pinned, true), trace(without, false)];
+      const worst = Math.max(...a.map((x, i) => Math.abs(x - b[i])));
+      check("... on the F1 base, its battery empty and charging nothing: it drives as with its KERS left out (the base's F1 energy systems stay off it)", worst === 0, `worst difference ${worst}`);
+      // Its button in the simulation: held, full delivery, 6.6 s to empty; braking fills it by the brakes' work
+      const run = (inputs: { throttle?: number; brake?: number; manualOverride?: boolean }, kmh: number, s: number, start: number) => {
+        const sim = new F12026CarSim(pad, null, buttonKers.profile);
+        sim.assistPreset = 'pro';
+        sim.autoGearbox = false;
+        sim.teleportToDistance(1000, kmh / 3.6);
+        const full = buttonKers.profile.config.ers.ERS_MAX_CHARGE;
+        sim.vehicle.ersEnergyJ = start * full;
+        for (let t = 0; t < s; t += 1 / 120) sim.step(1 / 120, inputs);
+        return sim.vehicle.ersEnergyJ / full - start;
+      };
+      const [held, notHeld] = [run({ throttle: 1, manualOverride: true }, 80, 1, 1), run({ throttle: 1 }, 80, 1, 1)];
+      check('... the push button held: full delivery, emptying it in its 6.6 s; not held, nothing', near(-held, 1 / 6.6, 0.01) && notHeld === 0, `${(-held).toFixed(4)} a second held (${(1 / 6.6).toFixed(4)}), ${notHeld} not`);
+      // The pits, as the game has them: nothing from the battery with the pit limiter on, and full again at the crew's stop
+      const pits = new F12026CarSim(pad, null, buttonKers.profile);
+      pits.assistPreset = 'pro';
+      pits.autoGearbox = false;
+      pits.teleportToDistance(1000, 60 / 3.6);
+      pits.speedLimiterMs = 80 / 3.6;
+      const fullJ = buttonKers.profile.config.ers.ERS_MAX_CHARGE;
+      pits.vehicle.ersEnergyJ = 0.5 * fullJ;
+      for (let t = 0; t < 1; t += 1 / 120) pits.step(1 / 120, { throttle: 1, manualOverride: true });
+      const limitedSoc = pits.vehicle.ersEnergyJ / fullJ;
+      pits.rechargeInPits();
+      const refilled = pits.vehicle.ersEnergyJ / fullJ;
+      const f1 = new F12026CarSim(pad, null);
+      f1.vehicle.ersEnergyJ = 0.5 * f1.vehicle.config.ers.ERS_MAX_CHARGE;
+      f1.rechargeInPits();
+      check(
+        "... the pits: nothing from it with the pit limiter on, full again at the crew's stop (the F1 rules' battery isn't)",
+        limitedSoc === 0.5 && refilled === 1 && f1.vehicle.ersEnergyJ === 0.5 * f1.vehicle.config.ers.ERS_MAX_CHARGE,
+        `${limitedSoc.toFixed(4)} after 1 s on the limiter with the button held, ${refilled} after the stop`,
+      );
+    }
     const oneValue = variant('one', { 'aero.ini': (t) => t.replace('LUT_AOA_CL=(-5=0|0=0.3|10=0.8|15=0.9)', 'LUT_AOA_CL=(0=0.5)') });
     const one = acPhysicsPatch(oneValue, { base: 'bmw-m1-procar' });
     check("a wing of one lift value: a constant in the body, not the base's wing left in its place", one.profile.config.aero.wings[1].area === 0 && near(one.profile.config.aero.rear_lift + one.profile.config.aero.front_lift, 1.4 * 0.1 + 0.64 * 0.5, 1e-4) && !one.unmapped.some((u) => /refused/.test(u.why)), one.unmapped.filter((u) => /refused/.test(u.why)).map((u) => u.why).join('; '));
@@ -486,6 +1247,44 @@ async function main(): Promise<void> {
     const r33Base = VEHICLE_MODELS['nissan-r33-jgtc'].simProfile!.config.engine;
     check("an engine inertia of 0: refused by the game's check, the base's kept", ec.engine.inertia === r33Base.inertia && r33Edge.unmapped.some((u) => /INERTIA/.test(u.from) && /must stay above 0/.test(u.why)));
     check("LIMITER_HZ 0: the base's limiter cut, said why", ec.engine.limiterCutS === r33Base.limiterCutS && r33Edge.unmapped.some((u) => /LIMITER_HZ/.test(u.from)));
+
+    // An optional field of an optional object the base has without it: the game's check takes it as the object's own
+    const refused = (x: { unmapped: { why: string }[] }) => x.unmapped.filter((u) => /refused by the game/.test(u.why)).map((u) => u.why);
+    check(
+      "a base's turbo short of throttleInBoostLaw takes the car's",
+      r33.profile.config.engine.turbo!.throttleInBoostLaw === true && !refused(r33).length && modSimProfile(VEHICLE_MODELS['nissan-r33-jgtc'].simProfile!, r33.file, 'mod:test/r33').ok,
+      refused(r33).join('; '),
+    );
+    // ...and nothing else: a field no turbo has, or one of the wrong kind, is refused as before
+    const r33Turbo = (extra: Record<string, unknown>) => {
+      const file = structuredClone(r33.file);
+      Object.assign(valueAt(file.profile, 'config.engine.turbo') as Record<string, unknown>, extra);
+      return modSimProfile(VEHICLE_MODELS['nissan-r33-jgtc'].simProfile!, file, 'mod:test/r33-bad');
+    };
+    const bogus = r33Turbo({ bogus: 1 });
+    const notBool = r33Turbo({ throttleInBoostLaw: 'yes' });
+    check(
+      "a base's turbo refuses a field no turbo has, and a throttleInBoostLaw that isn't true or false",
+      !bogus.ok && bogus.errors.some((e) => /turbo\.bogus: the base model has no such value/.test(e)) && !notBool.ok && notBool.errors.some((e) => /turbo\.throttleInBoostLaw: must be/.test(e)),
+      `${bogus.ok ? 'bogus taken' : bogus.errors.join('; ')} | ${notBool.ok ? 'string taken' : notBool.errors.join('; ')}`,
+    );
+    const loadWear = acPhysicsPatch(variant('load-wear', { 'tyres.ini': (t) => `${t}[VIRTUALKM]\nUSE_LOAD=1\n` }), { base: 'liana' });
+    const lianaSoft = loadWear.profile.config.tyreCompounds[loadWear.profile.config.compoundSlots.soft]!;
+    check(
+      "a base's tyre wear short of loadScaled takes the car's load wear",
+      lianaSoft.wear?.loadScaled === true && !refused(loadWear).length && modSimProfile(VEHICLE_MODELS.liana.simProfile!, loadWear.file, 'mod:test/load-wear').ok,
+      refused(loadWear).join('; '),
+    );
+    // A turbo's keys left out read as 0, as the game reads them; a reference of 0 is full boost at any speed; a gauge's
+    // top under 0 is the full boost
+    const bare = variant('bare-turbo', { 'engine.ini': (t) => t.replace('LAG_DN=0.99\n', '').replace('LAG_UP=0.997\n', '').replace('REFERENCE_RPM=5000', 'REFERENCE_RPM=0').replace('DISPLAY_MAX_BOOST=1', 'DISPLAY_MAX_BOOST=-1') });
+    const bareP = acPhysicsPatch(bare, { base: 'bmw-m1-procar' });
+    const bt = bareP.profile.config.engine.turbo;
+    check(
+      'a turbo without LAG_UP, LAG_DN, a REFERENCE_RPM of 0, a DISPLAY_MAX_BOOST under 0: spooled at once, full boost from 1 rpm, the gauge to full boost',
+      !!bt && near(bt.spoolUpS, 1 / 444) && near(bt.spoolDownS, 1 / 444) && bt.referenceRpm === 1 && bt.spoolRefRpm === 1 && bt.displayMaxBoostBar === bt.maxBoost && near(turboSteadyBoost(bt, 1000), 0.8) && !refused(bareP).length,
+      `${JSON.stringify(bt)} ${refused(bareP).join('; ')}`,
+    );
     check('the limiter cut is one of its cycles', near(p.profile.config.engine.limiterCutS, 1 / 30));
     const plan = (dir: string) => acPhysicsPatch(dir, { base: 'nissan-r33-jgtc' }).profile.speedProfile!.maxDrivePowerW;
     check("the plan's power stops at the limiter", near(plan(edge), plan(dataDir), 1e-9), `${plan(edge)} vs ${plan(dataDir)}`);

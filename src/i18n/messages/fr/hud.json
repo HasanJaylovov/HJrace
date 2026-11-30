@@ -1235,6 +1235,9 @@
     "freeHintTouch": "Glissez pour regarder autour · Menu Pause ou caméra du replay pour quitter",
     "freeHintKeys": "Glisser pour regarder · WASD voler · Q/E hauteur · Molette vitesse · R réinitialiser · {key} quitter"
   },
+  "driveModeToast": {
+    "label": "Mode de conduite"
+  },
   "ffbPairPrompt": {
     "region": "Force Feedback",
     "text": "Associer le volant pour le Force Feedback",

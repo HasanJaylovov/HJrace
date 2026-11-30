@@ -41,6 +41,8 @@ export interface PhysicsLap {
   /** Barrier impacts over the timed lap (above 2 m/s; on the LC26, decelerations no brake can give) */
   wallHits: number;
   plan: AiDrivePlan;
+  /** The lap was cut short (past its wall-clock `deadline`, or a hill climb's car that never left the grid): its time is Infinity */
+  timedOut?: boolean;
   /** Driven lateral offset and speed per AI grid point (NaN where not visited) */
   n: Float64Array;
   v: Float64Array;
@@ -114,9 +116,9 @@ export function physicsLap(
   offsets: ArrayLike<number>,
   gripScale = 0.95,
   maxS?: number,
-  opts: { plan?: boolean; line?: RacingLineId } = {}
+  opts: { plan?: boolean; line?: RacingLineId; progress?: (done: number) => void; deadline?: number } = {}
 ): PhysicsLap {
-  if (!opts.line) return driveLap(track, root, line, offsets, gripScale, maxS, opts.plan !== false);
+  if (!opts.line) return driveLap(track, root, line, offsets, gripScale, maxS, opts.plan !== false, opts.progress, opts.deadline);
   // The car on the line its offsets are, in everything it reads off its line (its own driver, its flying start, its
   // recovery): a road car takes the road line from the circuit's checks (`racingLineFor`), so for this lap its check
   // there reads as passed for the road line and failed for any other, then goes back to what it was
@@ -128,7 +130,7 @@ export function physicsLap(
   const was = road[vehicle];
   road[vehicle] = { ok: opts.line === 'road', physicsLapS: 0, planLapS: 0, wallHits: 0, offTrackFrames: 0, maxErrM: 0, checked: '' };
   try {
-    return driveLap(track, root, line, offsets, gripScale, maxS, opts.plan !== false);
+    return driveLap(track, root, line, offsets, gripScale, maxS, opts.plan !== false, opts.progress, opts.deadline);
   } finally {
     if (had) road[vehicle] = was;
     else delete road[vehicle];
@@ -144,7 +146,10 @@ function driveLap(
   offsets: ArrayLike<number>,
   gripScale: number,
   maxS: number | undefined,
-  onPlan: boolean
+  onPlan: boolean,
+  progress?: (done: number) => void,
+  /** Wall-clock time (Date.now()) the lap must end by, else it is cut short (the optimiser's `--time-limit`) */
+  deadline?: number
 ): PhysicsLap {
   const t = aiTrackFor(track);
   const vehicle = physicsLapVehicle(line);
@@ -180,10 +185,36 @@ function driveLap(
   let walls = 0, lastWallMs = 0, prevVx = car.vxMs, inHit = false;
   let runS = Infinity;
   const dt = 1 / 120;
+  // Progress for a caller reporting it (a long circuit's lap takes a while): the distance driven of the run in and
+  // the timed lap, checked every simulated second
+  const s0 = prev;
+  const runIn = p2p ? 0 : (L - s0 + L) % L;
+  let frame = 0;
+  // Cut short, the lap's time is Infinity (a lap that never finished): past the wall-clock `deadline`, or, on a hill
+  // climb, a car that has not moved 10 m in 60 s (one that never left the grid, put where the road is not, would
+  // otherwise run its `limitS` of simulated time out: hours of real time on a long run). Checked every simulated second
+  let timedOut = false, checks = 0, stallS = car.sMeters;
   while (laps < 2 && time < limitS) {
     car.step(dt, {});
     time += dt;
     const s = car.sMeters;
+    if ((deadline !== undefined || p2p) && ++checks % 120 === 0) {
+      if (deadline !== undefined && Date.now() > deadline) {
+        timedOut = true;
+        break;
+      }
+      if (p2p && checks % 7200 === 0) {
+        if (Math.abs((((s - stallS + L / 2) % L) + L) % L - L / 2) < 10) {
+          timedOut = true;
+          break;
+        }
+        stallS = s;
+      }
+    }
+    if (progress && ++frame % 120 === 0) {
+      const driven = p2p ? (laps === 1 ? s : 0) : laps === 0 ? Math.max(0, Math.min(runIn, (s - s0 + L) % L)) : runIn + s;
+      progress(Math.min(1, driven / ((p2p ? p2p.finishS : L) + runIn)));
+    }
     if (s < prev - L / 2) {
       laps++;
       if (laps === 1) lapStart = time;
@@ -214,5 +245,10 @@ function driveLap(
     }
     inHit = decelHit;
   }
-  return { lapS: p2p ? runS : laps >= 2 ? time - lapStart : Infinity, offTrackFrames: off, maxErrM: maxErr, meanErrM: cnt ? sumErr / cnt : NaN, wallHits: walls, plan, n, v, t: tAt, gear };
+  const lap: PhysicsLap = { lapS: p2p ? runS : laps >= 2 ? time - lapStart : Infinity, offTrackFrames: off, maxErrM: maxErr, meanErrM: cnt ? sumErr / cnt : NaN, wallHits: walls, plan, n, v, t: tAt, gear };
+  if (timedOut) {
+    lap.lapS = Infinity;
+    lap.timedOut = true;
+  }
+  return lap;
 }

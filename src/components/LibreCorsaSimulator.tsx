@@ -21,7 +21,8 @@ import { collectReportFacts } from "@/lib/diagnostics/report-facts";
 import type { ReportFacts } from "@/lib/diagnostics/report-details";
 import { carMaker, circuitMaker } from "@/lib/modders";
 import { isStoreBuild } from "@/lib/store-mode";
-import { markShown, markThanked, promptFor, readPromptState, writePromptState, type PromptItem } from "@/lib/support-prompt";
+import { isRegular, markShown, markThanked, OWN_KEY, OWN_MAKER, promptFor, readPromptState, recordDriveDay, writePromptState, type PromptItem } from "@/lib/support-prompt";
+import { withBasePath } from "@/lib/base-path";
 import {
   getMultiplayerManager,
   isVehicleAllowed,
@@ -95,7 +96,7 @@ import type { RendererStatus, SettingsEnv } from "@/components/settings/env";
 import { applyInterfaceSettings } from "@/lib/settings/ui-prefs";
 import { keyLabel, padButtonLabel, pressPedalText } from "@/lib/input/bindings";
 import { useKeyLayout } from "@/lib/input/use-key-layout";
-import { autoConfigureWheel, connectedPads } from "@/lib/input/device-input";
+import { autoConfigureWheel, connectedPads, inputWithWheel } from "@/lib/input/device-input";
 import { dualSenseHid } from "@/lib/input/webhid-dualsense";
 import { dualShock4Hid } from "@/lib/input/webhid-dualshock4";
 import { webHidFfb, wheelFfb } from "@/lib/input/wheel-ffb";
@@ -131,7 +132,7 @@ import { SeatPanel } from "@/components/hud/SeatPanel";
 import { TripleScreenPrompt } from "@/components/hud/TripleScreenPrompt";
 import { centreFrame, setUiFrame, UI_FRAME_ID, type UiFrame } from "@/lib/display/ui-frame";
 import { physicalVerticalFovDeg, screenRig, tripleFits } from "@/lib/display/screen-layout";
-import { accountActions, useAccountState } from "@/lib/account/account-store";
+import { accountActions, getAccountState, useAccountState } from "@/lib/account/account-store";
 
 const DEFAULT_ASSIST_PRESET: AssistPreset = DEFAULT_PLAYER_SETTINGS.assistPreset;
 /** A lap record's car: records are per vehicle model, named after its first car */
@@ -2388,7 +2389,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       setSettings((prev) => {
         if (prev.wheel.steer) return prev;
         const patch = autoConfigureWheel(connectedPads(), prev.wheel);
-        return patch ? { ...prev, wheel: { ...prev.wheel, ...patch } } : prev;
+        return patch ? { ...prev, device: inputWithWheel(prev.device), wheel: { ...prev.wheel, ...patch } } : prev;
       });
     bindWheel();
     window.addEventListener("gamepadconnected", bindWheel);
@@ -2539,10 +2540,18 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     } catch {
       store = null;
     }
-    const state = readPromptState(store);
     const now = Date.now();
-    const note = promptFor(items, driveTime.current.ms, state, now);
-    if (!note) return;
+    const read = readPromptState(store);
+    const state = recordDriveDay(read, driveTime.current.ms, now);
+    // My own line, under the modders', for regular players (support-prompt.ts): it opens the support page
+    const own: PromptItem | null = isRegular(state, getAccountState().account !== null)
+      ? { key: OWN_KEY, kind: "game", title: OWN_MAKER, maker: OWN_MAKER, role: "Game", support: { url: withBasePath("/support"), via: OWN_MAKER } }
+      : null;
+    const note = promptFor(items, driveTime.current.ms, state, now, own);
+    if (!note) {
+      if (state !== read) writePromptState(store, state);
+      return;
+    }
     writePromptState(store, markShown(state, note, now));
     setSupportNote(note);
     // Read when the phase changes, with the circuit and car of that moment
@@ -2891,7 +2900,9 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
           launchHintText={launchHintText}
           hudToggleButton={settings.padButtons.hud === null ? undefined : padButtonLabel(settings.padButtons.hud)}
           wheelUncalibrated={
-            settings.device === "wheel" && (!settings.wheel.throttle || !settings.wheel.brake)
+            // Whatever the input set up says (#276: steering bound by itself, the input left on Keyboard): the HUD shows
+            // it only while the wheel is what drives
+            settings.wheel.steer !== null && (!settings.wheel.throttle || !settings.wheel.brake)
           }
           onCycleCamera={cycleCamera}
           onOffTrackGlow={handleOffTrackGlow}
@@ -2907,7 +2918,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
           pauseMenuCovered={settingsOpen?.from === "pause"}
           onOpenControls={() =>
             // A wheel whose pedals are not set up yet opens on its calibration (the HUD's "pedals not set up" too)
-            settings.device === "wheel" && (!settings.wheel.throttle || !settings.wheel.brake)
+            settings.wheel.steer !== null && (!settings.wheel.throttle || !settings.wheel.brake)
               ? openSettings("pause", "controls", "wheel")
               : openSettings("pause")
           }

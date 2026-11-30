@@ -20,6 +20,12 @@ func TestBrowserCandidates(t *testing.T) {
 	}
 	for goos, want := range cases {
 		got := browserCandidates(goos, getenv, "/Users/p")
+		// Joined by this system's separator when the tests run on Windows; macOS and Linux only ever see slashes
+		if goos != "windows" {
+			for i := range got {
+				got[i] = filepath.ToSlash(got[i])
+			}
+		}
 		for _, w := range want {
 			if !slices.Contains(got, w) {
 				t.Errorf("%s: %q not among %v", goos, w, got)

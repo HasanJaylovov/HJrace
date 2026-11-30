@@ -42,7 +42,44 @@ export interface InstalledPackage {
   installedAt: number;
 }
 
-export type InstallResult = { ok: true; manifest: ModManifest; replaced: boolean } | { ok: false; errors: string[] };
+/**
+ * How an install ended. A failed one whose files are another game's circuit or car rather than a package says so
+ * (`foreign`): the panel then points to the launcher's converter instead of listing a missing mod.json.
+ */
+export type InstallResult = { ok: true; manifest: ModManifest; replaced: boolean } | { ok: false; errors: string[]; foreign?: ForeignContent };
+
+/**
+ * What a source with no mod.json holds instead, by its files' paths: an Assetto Corsa car (its data and a .kn5 model)
+ * or circuit (a .kn5 or a models .ini, and its ui_track.json in ui/ or a layout's folder of it), a Speed Dreams circuit
+ * or car (a .xml beside a model of the same name), or another archive (which only the launcher unpacks)
+ */
+export type ForeignContent = "ac-car" | "ac-track" | "sd" | "archive";
+
+export function foreignContent(paths: readonly string[]): ForeignContent | null {
+  const dirs = new Map<string, Set<string>>();
+  for (const p of paths) {
+    const lower = p.toLowerCase();
+    const cut = lower.lastIndexOf("/");
+    const dir = cut < 0 ? "" : lower.slice(0, cut);
+    if (!dirs.has(dir)) dirs.set(dir, new Set());
+    dirs.get(dir)!.add(lower.slice(cut + 1));
+  }
+  const files = (dir: string) => dirs.get(dir) ?? new Set<string>();
+  const sub = (dir: string, name: string) => (dir ? `${dir}/${name}` : name);
+  const found = new Set<ForeignContent>();
+  for (const [dir, names] of dirs) {
+    const list = [...names];
+    const kn5 = list.some((n) => n.endsWith(".kn5"));
+    if (kn5 && (names.has("data.acd") || files(sub(dir, "data")).has("car.ini"))) found.add("ac-car");
+    const ui = sub(dir, "ui");
+    const uiTrack = files(ui).has("ui_track.json") || [...dirs.keys()].some((d) => d.startsWith(`${ui}/`) && !d.slice(ui.length + 1).includes("/") && files(d).has("ui_track.json"));
+    if ((kn5 || list.some((n) => /^models.*\.ini$/.test(n))) && uiTrack) found.add("ac-track");
+    if (list.some((n) => n.endsWith(".xml") && (names.has(`${n.slice(0, -4)}.acc`) || names.has(`${n.slice(0, -4)}.ac`)))) found.add("sd");
+    if (list.some((n) => /\.(zip|7z|rar)$/.test(n))) found.add("archive");
+  }
+  for (const kind of ["ac-car", "ac-track", "sd", "archive"] as const) if (found.has(kind)) return kind;
+  return null;
+}
 
 /** What a package downloaded from a catalogue must turn out to be: the id and content hash the catalogue lists */
 export interface ExpectedPackage {
@@ -235,7 +272,11 @@ export function installPackage(source: PackageSource, known: ModKnownIds, expect
 async function installNow(source: PackageSource, known: ModKnownIds, expected?: ExpectedPackage): Promise<InstallResult> {
   if (!modsStorageAvailable()) return { ok: false, errors: ["This browser has no storage for mods here (a private window, or the page is not served over https)"] };
   const root = packageRoot(source.paths);
-  if (root === null) return { ok: false, errors: ["No mod.json at the top of the package (or in its one folder)"] };
+  if (root === null) {
+    const foreign = foreignContent(source.paths);
+    if (foreign) return { ok: false, errors: ["Not a mod package: it holds another game's circuit or car, or an archive of them, which the offline launcher's converter turns into one"], foreign };
+    return { ok: false, errors: ["No mod.json at the top of the package (or in its one folder)"] };
+  }
   const files = source.paths.filter((p) => p.startsWith(root)).map((p) => ({ from: p, path: p.slice(root.length) }));
 
   let raw: unknown;

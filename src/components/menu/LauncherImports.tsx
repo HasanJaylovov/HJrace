@@ -4,10 +4,12 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "use-intl/react";
 import { Button, Disclosure, EmptyState, Meter, TONE_HAIRLINE, Well, cx } from "@/components/ui";
 import { Badge } from "@/components/ui/Badge";
+import { Segmented } from "@/components/ui/Segmented";
 import { Icon } from "@/components/ui/icons/Icon";
 import {
   cancelJob,
   LauncherError,
+  launcherHas,
   launcherPresence,
   openLauncherFolder,
   readImports,
@@ -16,15 +18,42 @@ import {
   startToolchain,
   type ConvertedPackage,
   type ImportFolder,
+  type ImportItem,
   type ImportKind,
+  type JobStep,
   type LauncherCredit,
   type LauncherImports as ImportsState,
   type LauncherJob,
   type LauncherPresence,
+  LINE_MODES,
+  type LineMode,
 } from "@/lib/mods/launcher-imports";
+
+/** Where the racing-line mode the player chose is kept, for the next visit */
+const LINES_KEY = "librecorsa.convert-lines";
+
+const savedLineMode = (): LineMode => {
+  try {
+    const saved = localStorage.getItem(LINES_KEY);
+    if (LINE_MODES.includes(saved as LineMode)) return saved as LineMode;
+  } catch {
+    // Storage unavailable: the quick mode
+  }
+  return "quick";
+};
+
+const saveLineMode = (mode: LineMode) => {
+  try {
+    localStorage.setItem(LINES_KEY, mode);
+  } catch {
+    // Storage unavailable: chosen for this visit only
+  }
+};
 
 /** How often a running job's status is asked for */
 const POLL_MS = 1000;
+/** How soon the list is asked for again while the launcher is still reading an archive in it */
+const SCAN_POLL_MS = 2000;
 /** How many of the log's last lines show when it is open */
 const SHOWN_LOG = 80;
 
@@ -61,11 +90,14 @@ const kindLabel = (tx: Tx, kind: ImportKind): string => {
   }
 };
 
-/** Why a folder can't be converted, or null when it can */
-const folderHint = (tx: Tx, f: ImportFolder): string | null => {
+/** Why an entry can't be converted, or null when it can */
+const folderHint = (tx: Tx, f: ImportFolder, itemized: boolean): string | null => {
+  if (f.scanning) return tx("hintScanning");
+  if (f.problem && !f.items?.length) return f.problem;
   switch (f.kind) {
     case "archive":
-      return tx("hintArchive");
+      // A launcher that lists items reads archives: one that lists none in it found nothing to convert
+      return itemized ? tx("hintArchiveEmpty") : tx("hintArchive");
     case "file":
       return tx("hintFile");
     case "link":
@@ -73,7 +105,7 @@ const folderHint = (tx: Tx, f: ImportFolder): string | null => {
     case "unknown":
       return tx("hintUnknown");
     default:
-      return f.available ? null : tx("hintNoImporter");
+      return f.available || f.items?.some((it) => it.available) ? null : tx("hintNoImporter");
   }
 };
 
@@ -91,6 +123,10 @@ const refusal = (tx: Tx, err: unknown): string => {
         return tx("hintUnknown");
       case "bad-folder":
         return tx("errorGone");
+      case "no-item":
+        return tx("errorNoItem");
+      case "scanning":
+        return tx("errorScanning");
       case "session":
         return tx("noSession");
       default:
@@ -111,6 +147,12 @@ const text = (v: unknown): string | undefined => (typeof v === "string" && v.tri
 
 /** A credit as one line: who, and under what licence */
 const creditLine = (c: LauncherCredit | undefined): string => [text(c?.author), text(c?.license)].filter(Boolean).join(" · ");
+
+/** The last folder of an item's path: its name, for a job that names the item it converts */
+const itemName = (path: string | undefined): string | undefined => text(path?.split("/").filter(Boolean).pop());
+
+/** What a conversion works on, by name: the item it was given, or the entry */
+const jobName = (job: LauncherJob): string => itemName(job.item) ?? job.folder ?? "";
 
 /** The licences a conversion brought in: the package's, and each circuit's or car's own when it differs */
 const LicenceNotes: React.FC<{ tx: Tx; packages: ConvertedPackage[]; notes: string[] }> = ({ tx, packages, notes }) => {
@@ -148,11 +190,12 @@ const LicenceNotes: React.FC<{ tx: Tx; packages: ConvertedPackage[]; notes: stri
   );
 };
 
+/** The programs' output as it came: behind "Details", for whoever wants to know where it went wrong */
 const JobLog: React.FC<{ tx: Tx; job: LauncherJob }> = ({ tx, job }) => {
   const shown = (job.log ?? []).slice(-SHOWN_LOG);
   const earlier = job.logLines - shown.length;
   return (
-    <Disclosure moreLabel={tx("showLog")} lessLabel={tx("hideLog")}>
+    <Disclosure moreLabel={tx("details")} lessLabel={tx("hideDetails")}>
       <pre
         className="lc-mono m-0 max-h-72 overflow-auto rounded-lc-row bg-black/30 p-3 text-[12px] leading-snug whitespace-pre-wrap text-lc-fog"
         aria-label={tx("logLabel")}
@@ -164,7 +207,82 @@ const JobLog: React.FC<{ tx: Tx; job: LauncherJob }> = ({ tx, job }) => {
   );
 };
 
-/** What a running job is doing, with its progress */
+/** A step's name: the launcher's own steps in the player's language, the converter's in its own words */
+const stepLabel = (tx: Tx, s: JobStep): string => {
+  const name = text(s.name) ?? "";
+  switch (s.id) {
+    case "copy":
+      return tx("stepCopy", { name });
+    case "unpack":
+      return tx("stepUnpack", { name });
+    case "convert":
+      return tx("stepConvert", { name });
+    case "check":
+      return tx("stepCheck", { name });
+    default:
+      return text(s.title) ?? "";
+  }
+};
+
+const StepMark: React.FC<{ tx: Tx; state: JobStep["state"] }> = ({ tx, state }) => {
+  switch (state) {
+    case "done":
+      return <Icon name="check" label={tx("stepDone")} className="shrink-0 text-lc-gain" />;
+    case "failed":
+      return <Icon name="error" label={tx("stepFailed")} className="shrink-0 text-lc-loss" />;
+    case "cancelled":
+      return <Icon name="close" label={tx("stepCancelled")} className="shrink-0 text-lc-slate" />;
+    default:
+      return (
+        <span role="img" aria-label={tx("stepRunning")} className="inline-flex size-4 shrink-0 items-center justify-center">
+          <span className="size-2 animate-pulse rounded-full bg-lc-info motion-reduce:animate-none" />
+        </span>
+      );
+  }
+};
+
+/** What the conversion did and does, as a checklist */
+const StepList: React.FC<{ tx: Tx; steps: JobStep[] }> = ({ tx, steps }) => {
+  if (!steps.length) return null;
+  return (
+    <ol className="m-0 flex list-none flex-col gap-1 p-0" aria-label={tx("stepsLabel")}>
+      {steps.map((s, i) => (
+        <li
+          key={i}
+          className={cx(
+            "lc-body m-0 flex items-center gap-2",
+            s.state === "running" ? "font-medium text-lc-chalk" : s.state === "failed" ? "text-lc-caution" : "text-lc-slate",
+          )}
+        >
+          <StepMark tx={tx} state={s.state} />
+          <span className="min-w-0 break-words">{stepLabel(tx, s)}</span>
+        </li>
+      ))}
+    </ol>
+  );
+};
+
+/** What the converter warned of: done, but not all as it should be */
+const Warnings: React.FC<{ tx: Tx; warnings: string[] }> = ({ tx, warnings }) => {
+  if (!warnings.length) return null;
+  return (
+    <div className="flex flex-col gap-1">
+      <p className="lc-body m-0 flex items-center gap-2 text-lc-caution">
+        <Icon name="warning" />
+        {tx("warnings", { count: warnings.length })}
+      </p>
+      <ul className="lc-hint m-0 list-disc ps-5">
+        {warnings.map((w, i) => (
+          <li key={i} className="break-words">
+            {w}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+};
+
+/** What a running job is doing: its steps, the running one's progress, its warnings so far */
 const JobProgress: React.FC<{ tx: Tx; job: LauncherJob; python?: string; onCancel: () => void; cancelling: boolean }> = ({
   tx,
   job,
@@ -176,14 +294,17 @@ const JobProgress: React.FC<{ tx: Tx; job: LauncherJob; python?: string; onCance
   if (job.type === "toolchain") {
     label = job.step === "python" ? tx("fetchingPython", { version: python ?? "3" }) : tx("downloading", { name: programName(job.step) });
   } else {
-    const name = job.folder ?? "";
-    label = job.step === "check" ? tx("checking", { name }) : job.step === "copy" ? tx("copying", { name }) : tx("converting", { name });
+    const name = jobName(job);
+    label = job.step === "check" ? tx("checking", { name }) : job.step === "copy" ? tx("copying", { name }) : job.step === "unpack" ? tx("unpacking", { name }) : tx("converting", { name });
   }
   const sized = job.total && job.total > 0;
+  const steps = Array.isArray(job.steps) ? job.steps : [];
+  const progress = job.progress && Number.isFinite(job.progress.percent) ? job.progress : null;
+  const running = [...steps].reverse().find((s) => s.state === "running");
   return (
     <Well className="flex flex-col gap-2.5 px-3.5 py-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        {/* Only the step is announced, when it changes: not the progress and log lines redrawn each second */}
+        {/* Only the headline is announced, when it changes: not the progress and log lines redrawn each second */}
         <p className="lc-body m-0 font-medium text-lc-chalk" role="status" aria-live="polite">
           {label}
         </p>
@@ -191,28 +312,67 @@ const JobProgress: React.FC<{ tx: Tx; job: LauncherJob; python?: string; onCance
           {tx("stop")}
         </Button>
       </div>
-      {sized ? (
+      <StepList tx={tx} steps={steps} />
+      {progress ? (
         <Meter
           role="progressbar"
           stacked
-          label={programName(job.step)}
+          label={text(progress.what) ?? (running ? stepLabel(tx, running) : label)}
+          value={progress.percent / 100}
+          tone="info"
+          detail={`${Math.round(progress.percent)}%`}
+        />
+      ) : sized ? (
+        <Meter
+          role="progressbar"
+          stacked
+          label={job.step === "unpack" ? tx("unpackingBytes") : programName(job.step)}
           value={(job.done ?? 0) / (job.total ?? 1)}
           tone="info"
           detail={`${mb(job.done ?? 0)} / ${mb(job.total ?? 0)}`}
         />
-      ) : (
-        <p className="lc-hint m-0">{job.type === "convert" ? tx("convertingHint") : tx("fetchingHint")}</p>
-      )}
-      {job.log?.length ? <p className="lc-mono m-0 truncate text-[12px] text-lc-slate">{job.log[job.log.length - 1]}</p> : null}
+      ) : job.type !== "convert" ? (
+        <p className="lc-hint m-0">{tx("fetchingHint")}</p>
+      ) : job.kind?.endsWith("-track") ? (
+        // Said of a circuit only: a car takes about a minute
+        <p className="lc-hint m-0">{tx("convertingHint")}</p>
+      ) : null}
+      <Warnings tx={tx} warnings={Array.isArray(job.warnings) ? job.warnings : []} />
       <JobLog tx={tx} job={job} />
     </Well>
   );
 };
 
-/** How the last job ended */
+/** What the conversion wrote: each package's circuits (a circuit of several layouts, each layout) and cars */
+const PackageContent: React.FC<{ tx: Tx; packages: ConvertedPackage[] }> = ({ tx, packages }) => {
+  const content = packages.flatMap((p) => (Array.isArray(p.content) ? p.content : []));
+  if (!content.length) return null;
+  return (
+    <div className="flex flex-col gap-1">
+      <p className="lc-body m-0">{tx(packages.length > 1 ? "convertedContentSeveral" : "convertedContent")}</p>
+      <ul className="m-0 flex list-none flex-col gap-0.5 p-0">
+        {content.slice(0, 40).map((c, i) => {
+          const layout = text(c.layout);
+          return (
+            <li key={i} className="lc-body m-0 flex items-center gap-2 text-lc-chalk">
+              <Icon name={c.type === "car" ? "car" : "circuit"} className="shrink-0 text-lc-slate" />
+              <span className="min-w-0 break-words">
+                {text(c.name) ?? text(c.id) ?? "?"}
+                {layout && layout !== text(c.name) ? <span className="text-lc-slate">{` · ${layout}`}</span> : null}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+};
+
+/** How the last job ended: why it failed first, in plain words; or what it wrote */
 const JobResult: React.FC<{ tx: Tx; job: LauncherJob; onRestart: () => void; onDismiss: () => void }> = ({ tx, job, onRestart, onDismiss }) => {
   const packages = job.packages ?? [];
   const ok = job.state === "done";
+  const failed = job.state === "failed";
   const title =
     job.type === "toolchain"
       ? ok
@@ -221,18 +381,20 @@ const JobResult: React.FC<{ tx: Tx; job: LauncherJob; onRestart: () => void; onD
           ? tx("cancelled")
           : tx("toolsFailed")
       : ok
-        ? tx("converted", { name: packages.map((p) => text(p.name) ?? p.id).join(", ") || (job.folder ?? "") })
+        ? packages.length > 1
+          ? tx("convertedSeveral", { count: packages.length, names: packages.map((p) => text(p.name) ?? p.id).join(", ") })
+          : tx("converted", { name: (packages[0] && (text(packages[0].name) ?? packages[0].id)) || jobName(job) })
         : job.state === "cancelled"
           ? tx("cancelled")
-          : tx("failed", { name: job.folder ?? "" });
+          : tx("failed", { name: jobName(job) });
+  // A refusal's words without the converter's `refused:`, which the title above already says
+  const reason = (text(job.reason) ?? text(job.error))?.replace(/^refused:\s*/i, "");
+  const steps = Array.isArray(job.steps) ? job.steps : [];
   return (
     <div className="flex flex-col gap-2.5">
-      <Well
-        className={cx("flex flex-col gap-1.5 px-3.5 py-2.5", ok ? TONE_HAIRLINE.good : job.state === "failed" ? TONE_HAIRLINE.bad : undefined)}
-        role={job.state === "failed" ? "alert" : "status"}
-      >
+      <Well className={cx("flex flex-col gap-2 px-3.5 py-2.5", ok ? TONE_HAIRLINE.good : failed ? TONE_HAIRLINE.bad : undefined)} role={failed ? "alert" : "status"}>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className={cx("lc-body m-0 font-medium", ok ? "text-lc-chalk" : job.state === "failed" ? "text-lc-caution" : "text-lc-slate")}>{title}</p>
+          <p className={cx("lc-body m-0 font-medium", ok ? "text-lc-chalk" : failed ? "text-lc-caution" : "text-lc-slate")}>{title}</p>
           <span className="flex items-center gap-2">
             {ok && job.type === "convert" ? (
               <Button size="sm" variant="primary" icon={<Icon name="restart" />} onClick={onRestart}>
@@ -244,8 +406,7 @@ const JobResult: React.FC<{ tx: Tx; job: LauncherJob; onRestart: () => void; onD
             </Button>
           </span>
         </div>
-        {ok && job.type === "convert" ? <p className="lc-hint m-0">{tx("convertedHint")}</p> : null}
-        {job.state === "failed" && job.error ? <p className="lc-hint m-0 break-words">{job.error}</p> : null}
+        {failed && reason ? <p className="lc-body m-0 break-words text-lc-chalk">{reason}</p> : null}
         {job.problems?.length ? (
           <ul className="lc-hint m-0 list-disc ps-5">
             {job.problems.map((p, i) => (
@@ -255,6 +416,16 @@ const JobResult: React.FC<{ tx: Tx; job: LauncherJob; onRestart: () => void; onD
             ))}
           </ul>
         ) : null}
+        {ok && job.type === "convert" ? (
+          <>
+            <PackageContent tx={tx} packages={packages} />
+            {!packages.some((p) => p.content?.length) && text(job.summary) ? <p className="lc-hint m-0 break-words">{job.summary}</p> : null}
+            <p className="lc-hint m-0">{tx(packages.length > 1 ? "convertedHintSeveral" : "convertedHint")}</p>
+          </>
+        ) : null}
+        {/* Where it stopped, when it stopped part way */}
+        {!ok && steps.length > 1 ? <StepList tx={tx} steps={steps} /> : null}
+        <Warnings tx={tx} warnings={Array.isArray(job.warnings) ? job.warnings : []} />
       </Well>
       {job.type === "convert" ? <LicenceNotes tx={tx} packages={packages} notes={job.notes ?? []} /> : null}
       <JobLog tx={tx} job={job} />
@@ -262,35 +433,50 @@ const JobResult: React.FC<{ tx: Tx; job: LauncherJob; onRestart: () => void; onD
   );
 };
 
+/** What to convert: an entry of the import folder, and one of its items (none: all of them) */
+type Target = { folder: string; item?: string; lines?: LineMode };
+
+/** An entry's items, when the launcher lists them, beyond the entry being its one item itself */
+const shownItems = (f: ImportFolder): ImportItem[] => {
+  const items = Array.isArray(f.items) ? f.items : [];
+  return items.length > 1 || (items.length === 1 && items[0].path !== "") ? items : [];
+};
+
 export interface LauncherImportsProps {
   /** A conversion wrote a package: the game lists it once it restarts */
   onConverted?: () => void;
   onRestart: () => void;
+  /** Changes when something was put in the import folder from the panel: the list is read again */
+  refreshSignal?: number;
 }
 
 /**
- * The launcher's import folder in the Mods panel: what a player copied there from another game, each folder with
- * what it was recognised as and a Convert button, the first-use download of the converter's tools, and a
- * conversion's progress, log and result. Shown only when the game runs under the launcher (launcher/api.go).
+ * The launcher's import folder in the Mods panel: what a player copied there from another game (folders and archives,
+ * each with the circuits and cars found in it and a Convert button), the first-use download of the converter's
+ * tools, and a conversion's steps, progress and result. Shown only when the game runs under the launcher
+ * (launcher/api.go).
  */
-export const LauncherImports: React.FC<LauncherImportsProps> = ({ onConverted, onRestart }) => {
+export const LauncherImports: React.FC<LauncherImportsProps> = ({ onConverted, onRestart, refreshSignal }) => {
   const tx = useTranslations("menu.modConvert");
   const [presence, setPresence] = useState<LauncherPresence>("none");
   const present = presence === "session";
   const [state, setState] = useState<ImportsState | null>(null);
   const [job, setJob] = useState<LauncherJob | null>(null);
   const [error, setError] = useState<string | null>(null);
-  /** The tools' download asked for: the folder to convert once they are in */
-  const [askTools, setAskTools] = useState<{ folder: string | null } | null>(null);
+  /** The tools' download asked for: what to convert once they are in */
+  const [askTools, setAskTools] = useState<{ target: Target | null } | null>(null);
   const [cancelling, setCancelling] = useState(false);
+  /** How long a circuit's conversion searches for the AI's racing lines (the player's last choice) */
+  const [lineMode, setLineMode] = useState<LineMode>("quick");
+  useEffect(() => setLineMode(savedLineMode()), []);
   /** A start (a conversion, the tools' download) is on its way to the launcher: a second press would only be refused */
   const [starting, setStarting] = useState(false);
   const startingRef = useRef(false);
   /** The last job's result was put away */
   const [dismissed, setDismissed] = useState<number | null>(null);
   const mounted = useRef(true);
-  /** The folder to convert when the tools' download ends */
-  const after = useRef<string | null>(null);
+  /** What to convert when the tools' download ends */
+  const after = useRef<Target | null>(null);
   /** Jobs already reported to the panel */
   const reported = useRef<Set<number>>(new Set());
   if (job?.state === "running") watchedJobs.add(job.id);
@@ -327,6 +513,19 @@ export const LauncherImports: React.FC<LauncherImportsProps> = ({ onConverted, o
     return () => window.removeEventListener("focus", onFocus);
   }, [present, refresh]);
 
+  // Something put in the import folder from the panel
+  useEffect(() => {
+    if (present && refreshSignal) void refresh();
+  }, [present, refreshSignal, refresh]);
+
+  // An archive the launcher is still reading: its circuits and cars show once it has
+  const scanning = !!state?.folders.some((f) => f.scanning);
+  useEffect(() => {
+    if (!scanning) return;
+    const timer = window.setTimeout(() => void refresh(), SCAN_POLL_MS);
+    return () => window.clearTimeout(timer);
+  }, [scanning, state, refresh]);
+
   const running = job?.state === "running";
   useEffect(() => {
     if (!running) return;
@@ -361,15 +560,15 @@ export const LauncherImports: React.FC<LauncherImportsProps> = ({ onConverted, o
   }, []);
 
   const convert = useCallback(
-    async (folder: string) => {
+    async (target: Target) => {
       setError(null);
       setDismissed(null);
       try {
-        await begin(() => startConvert(folder));
+        await begin(() => startConvert(target.folder, target.item, target.lines));
       } catch (err) {
         if (!mounted.current) return;
         if (err instanceof LauncherError && err.code === "not-ready") {
-          setAskTools({ folder });
+          setAskTools({ target });
           return;
         }
         setError(refusal(tx, err));
@@ -386,9 +585,9 @@ export const LauncherImports: React.FC<LauncherImportsProps> = ({ onConverted, o
     void refresh();
     if (job.type === "convert" && job.packages?.length) onConverted?.();
     if (job.type === "toolchain" && job.state === "done" && after.current) {
-      const folder = after.current;
+      const target = after.current;
       after.current = null;
-      void convert(folder);
+      void convert(target);
     }
   }, [job, refresh, onConverted, convert]);
 
@@ -409,18 +608,23 @@ export const LauncherImports: React.FC<LauncherImportsProps> = ({ onConverted, o
   const tools = state?.toolchain;
   const downloadBytes = (tools?.downloads ?? []).reduce((n, d) => n + d.bytes, 0);
   const totalBytes = downloadBytes + (tools?.pythonApproxBytes ?? 0);
+  // A launcher released before items were listed converts a whole entry, and refuses a body that names one
+  const itemized = launcherHas(state, "items");
+  // A launcher released before the racing-line modes runs the light search, and refuses a body that names one
+  const lineModes = launcherHas(state, "lines");
 
-  const onConvert = (folder: string) => {
+  const onConvert = (target: Target) => {
     if (startingRef.current) return;
+    const sent: Target = { folder: target.folder, ...(itemized ? { item: target.item } : {}), ...(lineModes ? { lines: lineMode } : {}) };
     if (tools?.state === "missing") {
-      setAskTools({ folder });
+      setAskTools({ target: sent });
       return;
     }
-    void convert(folder);
+    void convert(sent);
   };
 
   const onDownload = async () => {
-    after.current = askTools?.folder ?? null;
+    after.current = askTools?.target ?? null;
     setAskTools(null);
     setError(null);
     setDismissed(null);
@@ -452,6 +656,12 @@ export const LauncherImports: React.FC<LauncherImportsProps> = ({ onConverted, o
 
   const folders = state?.folders ?? [];
   const showResult = job && job.state !== "running" && watchedJobs.has(job.id) && dismissed !== job.id;
+  const canConvert = !!state?.converter.available && tools?.state !== "unsupported";
+  /** Whether the running job converts this (an entry's item, or the whole entry, whose item is "" or none) */
+  const converting = (folder: string, item?: string) => running && job?.type === "convert" && job.folder === folder && (job.item ?? "") === (item ?? "");
+  /** Whether any entry holds a circuit, whose conversion the racing-line mode is for */
+  const hasCircuits = folders.some((f) => f.kind.endsWith("-track") || (f.items ?? []).some((it) => it.kind.endsWith("-track")));
+  const lineHint = { quick: tx("linesQuickHint"), good: tx("linesGoodHint"), best: tx("linesBestHint") }[lineMode];
 
   return (
     <section className="flex flex-col gap-3 border-t border-lc-line pt-4" aria-labelledby="lc-launcher-imports">
@@ -463,7 +673,7 @@ export const LauncherImports: React.FC<LauncherImportsProps> = ({ onConverted, o
           {tx("refresh")}
         </Button>
       </div>
-      <p className="lc-body m-0 max-w-[70ch]">{tx("intro")}</p>
+      <p className="lc-body m-0 max-w-[70ch]">{itemized ? tx("introArchives") : tx("intro")}</p>
       {state ? (
         <Well className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-3.5 py-2.5">
           <span className="flex min-w-0 flex-col gap-1">
@@ -526,36 +736,114 @@ export const LauncherImports: React.FC<LauncherImportsProps> = ({ onConverted, o
         </Well>
       ) : null}
 
+      {lineModes && hasCircuits && canConvert ? (
+        <Well className="flex flex-col gap-2 px-3.5 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+            <span className="lc-body font-semibold text-lc-chalk">{tx("linesLabel")}</span>
+            <Segmented
+              aria-label={tx("linesLabel")}
+              aria-describedby="lc-convert-lines-hint"
+              size="sm"
+              value={lineMode}
+              disabled={running || starting}
+              onChange={(next) => {
+                setLineMode(next);
+                saveLineMode(next);
+              }}
+              options={[
+                { id: "quick", label: tx("linesQuick") },
+                { id: "good", label: tx("linesGood") },
+                { id: "best", label: tx("linesBest") },
+              ]}
+            />
+          </div>
+          <p id="lc-convert-lines-hint" className="lc-hint m-0 max-w-[70ch]">
+            {lineHint}
+          </p>
+        </Well>
+      ) : null}
+
       {job && running ? <JobProgress tx={tx} job={job} python={tools?.python} onCancel={() => void onCancel()} cancelling={cancelling} /> : null}
       {job && showResult ? <JobResult tx={tx} job={job} onRestart={onRestart} onDismiss={() => setDismissed(job.id)} /> : null}
 
       {state && folders.length === 0 ? (
-        <EmptyState icon={<Icon name="browse" />}>{tx("empty")}</EmptyState>
+        <EmptyState icon={<Icon name="browse" />}>{itemized ? tx("emptyArchives") : tx("empty")}</EmptyState>
       ) : (
         <ul className="m-0 flex list-none flex-col p-0">
           {folders.map((f) => {
-            const hint = folderHint(tx, f);
-            const convertible = hint === null && state?.converter.available && tools?.state !== "unsupported";
+            const hint = folderHint(tx, f, itemized);
+            const items = itemized ? shownItems(f) : [];
+            const several = items.length > 1;
+            const convertible = hint === null && canConvert;
+            // One item: the entry's button converts it, by its path (a launcher with items), the row below says where
+            const single = itemized && f.items?.length === 1 ? f.items[0].path : undefined;
             return (
-              <li key={f.name} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-lc-line py-3">
-                <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="truncate font-semibold text-lc-chalk">{f.name}</span>
-                  {hint ? <span className="lc-hint">{hint}</span> : null}
-                </span>
-                <Badge size="sm" tone={f.available ? "info" : "neutral"} variant="outline">
-                  {kindLabel(tx, f.kind)}
-                </Badge>
-                {convertible ? (
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    aria-label={tx("convertNamed", { name: f.name })}
-                    loading={running && job?.type === "convert" && job.folder === f.name}
-                    disabled={running || starting}
-                    onClick={() => onConvert(f.name)}
-                  >
-                    {tx("convert")}
-                  </Button>
+              <li key={f.name} className="flex flex-col gap-1.5 border-t border-lc-line py-3">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="truncate font-semibold text-lc-chalk">{f.name}</span>
+                    {hint ? <span className="lc-hint break-words">{hint}</span> : null}
+                    {!hint && f.problem ? <span className="lc-hint break-words text-lc-caution">{f.problem}</span> : null}
+                  </span>
+                  <Badge size="sm" tone={f.available ? "info" : "neutral"} variant="outline">
+                    {several
+                      ? tx(
+                          items.every((it) => it.kind.endsWith("-car"))
+                            ? "itemCountCars"
+                            : items.every((it) => it.kind.endsWith("-track"))
+                              ? "itemCountCircuits"
+                              : "itemCount",
+                          { count: items.length },
+                        )
+                      : kindLabel(tx, f.kind)}
+                  </Badge>
+                  {convertible ? (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      aria-label={several ? tx("convertAllNamed", { name: f.name, count: items.length }) : tx("convertNamed", { name: f.name })}
+                      loading={converting(f.name, several ? undefined : single)}
+                      disabled={running || starting || (several && items.some((it) => !it.available))}
+                      onClick={() => onConvert({ folder: f.name, item: several ? undefined : single })}
+                    >
+                      {several ? tx("convertAll") : tx("convert")}
+                    </Button>
+                  ) : null}
+                </div>
+                {items.length ? (
+                  <ul className="m-0 flex list-none flex-col gap-1 border-s border-lc-line p-0 ps-3" aria-label={tx("itemsLabel", { name: f.name })}>
+                    {items.map((it) => (
+                      <li key={it.path} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                        <span className="flex min-w-0 flex-1 flex-col">
+                          <span className="truncate text-lc-chalk">{it.name}</span>
+                          {it.path !== it.name ? (
+                            <span className="lc-mono truncate text-[12px] text-lc-slate" title={it.path}>
+                              {it.path}
+                            </span>
+                          ) : null}
+                          {!it.available ? <span className="lc-hint">{tx("hintNoImporter")}</span> : null}
+                        </span>
+                        {/* One item's kind is the entry's, on its badge above */}
+                        {several ? (
+                          <Badge size="sm" tone={it.available ? "info" : "neutral"} variant="outline">
+                            {kindLabel(tx, it.kind)}
+                          </Badge>
+                        ) : null}
+                        {several && it.available && canConvert ? (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            aria-label={tx("convertNamed", { name: it.name })}
+                            loading={converting(f.name, it.path)}
+                            disabled={running || starting}
+                            onClick={() => onConvert({ folder: f.name, item: it.path })}
+                          >
+                            {tx("convert")}
+                          </Button>
+                        ) : null}
+                      </li>
+                    ))}
+                  </ul>
                 ) : null}
               </li>
             );

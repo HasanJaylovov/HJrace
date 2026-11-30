@@ -3,10 +3,11 @@
  * another game's content, or a modelling tool's, to a mod package. Each file default-exports one; the tool finds them
  * by their file names, so adding one is adding a file. See scripts/mods/README.md.
  */
-import { resolve } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { basename, join, resolve } from "node:path";
 import { parseArgs, type ParseArgsConfig } from "node:util";
 import type { ModCredit } from "../../../src/lib/mods/mod-manifest";
-import { packageIdFrom, type PackageInfo } from "./manifest-file";
+import { IMPORTED_FROM, packageIdFrom, type PackageInfo } from "./manifest-file";
 import { DEFAULT_MODS_DIR } from "./toolchain";
 
 export interface Importer {
@@ -71,17 +72,44 @@ export function parseImportArgs<O extends NonNullable<ParseArgsConfig["options"]
  */
 export function importTarget(
   values: { package?: string; name?: string; version?: string; out?: string },
-  source: { author: string; name: string; credit: ModCredit; description?: string },
+  source: { author: string; name: string; credit: ModCredit; description?: string; folder?: string },
 ): { info: PackageInfo; packageDir: string } {
-  const id = values.package ?? packageIdFrom(source.author, source.name);
+  const out = values.out ?? DEFAULT_MODS_DIR;
+  const from = source.folder ? basename(resolve(source.folder)) : undefined;
+  const id = values.package ?? (from ? packageIdFor(out, source.author, source.name, from) : packageIdFrom(source.author, source.name));
   const info: PackageInfo = {
     id,
     name: values.name ?? source.name,
     version: values.version ?? "1.0.0",
     credit: source.credit,
     ...(source.description ? { description: source.description } : {}),
+    ...(from ? { importedFrom: from } : {}),
   };
-  return { info, packageDir: resolve(values.out ?? DEFAULT_MODS_DIR, id) };
+  return { info, packageDir: resolve(out, id) };
+}
+
+/**
+ * The package id for a mod imported from the folder `from` into the mods folder `out`: made from its author and name,
+ * unless a package of that id was imported from another folder (two mods of one circuit, fn_barcelona and
+ * ks_barcelona; or names that cut to the same id), which it would replace. Then it is made from the author and the
+ * folder's name, numbered if that is taken too. A package of the id with no record of its folder (imported before
+ * packages kept one) is taken to be this mod's, as it always was.
+ */
+function packageIdFor(out: string, author: string, name: string, from: string): string {
+  const ours = (id: string) => {
+    const record = join(resolve(out, id), IMPORTED_FROM);
+    if (!existsSync(record)) return true;
+    return readFileSync(record, "utf8").trim().toLowerCase() === from.toLowerCase();
+  };
+  const byName = packageIdFrom(author, name);
+  if (ours(byName)) return byName;
+  const byFolder = packageIdFrom(author, from);
+  if (byFolder !== byName && ours(byFolder)) return byFolder;
+  const [who, what] = byFolder.split(".");
+  for (let k = 2; ; k++) {
+    const id = `${who}.${what.slice(0, 24 - `-${k}`.length).replace(/[-_]+$/, "")}-${k}`;
+    if (ours(id)) return id;
+  }
 }
 
 /** An id the converters can build under in public/tracks/ without meeting the game's own circuits */

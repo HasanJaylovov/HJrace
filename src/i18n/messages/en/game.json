@@ -181,6 +181,10 @@
     "bulbDetail": "Idea or community contribution",
     "creator": "Creator",
     "creatorDetail": "Made LibreCorsa",
+    "supporter": "Supporter",
+    "supporterMonthly": "Monthly Supporter",
+    "supporterDetail": "Supports LibreCorsa",
+    "supporterMonthlyDetail": "Supports LibreCorsa every month",
     "goat": "GOAT",
     "goatDetail": "Most decorated driver in the Hall of Fame. Drivers tied at the top share it.",
     "stig": "S.T.I.G.",
@@ -308,7 +312,8 @@
     "headlights": "Headlights on / off",
     "headlightFlash": "Flash headlights (hold)",
     "pitLimiter": "Pit speed limiter",
-    "tearOff": "Visor tear-off"
+    "tearOff": "Visor tear-off",
+    "driveMode": "Next drive mode (hybrid / electric)"
   },
   "padActions": {
     "shiftUp": "Gear up",
@@ -335,7 +340,8 @@
     "headlights": "Headlights (tap: flash, hold: on / off)",
     "headlightFlash": "Flash headlights (hold)",
     "pitLimiter": "Pit speed limiter",
-    "tearOff": "Visor tear-off"
+    "tearOff": "Visor tear-off",
+    "driveMode": "Next drive mode (hybrid / electric)"
   },
   "pedals": {
     "throttle": "Throttle",
@@ -921,6 +927,7 @@
   "trackGate": {
     "safeStart": "Safe start active after GPU reset.",
     "graphicsLow": "Graphics set to Low after GPU reset.",
+    "weakGpu": "Graphics set to Medium with Automatic quality for this graphics card. You can change it in Settings.",
     "loadFailedStaying": "Track load failed. Staying on {circuit}.",
     "loadFailedDefault": "Track load failed. Loaded {circuit}."
   },

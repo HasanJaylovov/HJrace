@@ -30,7 +30,7 @@
     "press": "Báo chí",
     "privacy": "Quyền riêng tư",
     "docs": "Tài liệu",
-    "support": "Mời cà phê",
+    "support": "Ủng hộ",
     "mainMenu": "Menu chính",
     "carFixed": "Cố định cho cuộc đua này",
     "updateLeavesRoom": "Sẽ rời phòng hiện tại. Thành tích vòng và cài đặt đã lưu vẫn giữ nguyên.",
@@ -85,7 +85,9 @@
     "carPhysics": "Bạn đã lái chiếc {car}, vật lý của <maker>{carMaker}</maker>.",
     "bothPhysics": "Bạn đã lái tại {circuit} của <maker>{circuitMaker}</maker> trên chiếc {car}, vật lý của <maker>{carMaker}</maker>.",
     "close": "Đóng",
-    "thanks": "Họ tạo ra những nội dung này miễn phí. Nếu bạn thích trải nghiệm vừa rồi, bạn có thể cảm ơn họ trực tiếp."
+    "thanks": "Họ tạo ra những nội dung này miễn phí. Nếu bạn thích trải nghiệm vừa rồi, bạn có thể cảm ơn họ trực tiếp.",
+    "own": "LibreCorsa miễn phí và do một người làm. Nếu bạn chơi thường xuyên, một ly cà phê mỗi tháng giúp máy chủ tiếp tục chạy.",
+    "ownButton": "Ủng hộ LibreCorsa"
   },
   "credits": {
     "intro": "LibreCorsa là game mô phỏng đua xe mã nguồn mở chạy ngay trên trình duyệt. Hãy cầm lái xe công thức, xe GT3, LMDh cùng các xe nguyên mẫu, xe đường phố và xe cổ điển như Chaparral 2D, Porsche 934 hay BMW M1 Procar trên nhiều đường đua và cung đường leo đồi.",
@@ -441,8 +443,9 @@
     "hide": "Không hiện lại"
   },
   "embedded": {
-    "title": "Toàn màn hình, vô lăng và dữ liệu lưu hoạt động tốt nhất trên {site}",
-    "play": "Chơi toàn màn hình trên {site}"
+    "title": "Chơi LibreCorsa trên {site}",
+    "body": "Một trang web khác đang hiển thị trò chơi trong khung. {site} là trang chính thức duy nhất: hãy chơi ở đó để lưu vòng chạy và cài đặt, và để vô lăng hoạt động.",
+    "open": "Mở {site}"
   },
   "liveLine": {
     "online": "<n>{count}</n> trực tuyến",
@@ -1069,6 +1072,7 @@
   "mods": {
     "intro": "Các gói mod bổ sung đường đua, xe và màu sơn cho trò chơi. Mỗi gói chỉ chứa dữ liệu, không chứa mã thực thi, và được lưu trong trình duyệt này cho đến khi bạn gỡ bỏ. Thành tích vòng trên đường đua mod hoặc với xe mod chỉ dành riêng cho bạn: chúng sẽ không lên bảng xếp hạng trực tuyến hay thử thách tuần.",
     "importZip": "Nhập .zip",
+    "importArchive": "Nhập .zip, .7z hoặc .rar",
     "importFolder": "Nhập thư mục",
     "howTo": "Cách tạo mod",
     "importing": "Đang nhập {name}…",
@@ -1150,8 +1154,6 @@
     "licenceTitle": "Lưu ý về giấy phép",
     "licenceLine": "tác giả {author}, {licence}",
     "licenceHint": "Gói đã chuyển đổi vẫn giữ giấy phép của nguồn gốc. Phần lớn nội dung từ trò chơi khác chỉ dành cho mục đích sử dụng cá nhân: đừng chia sẻ gói nếu giấy phép không cho phép.",
-    "showLog": "Hiện nhật ký",
-    "hideLog": "Ẩn nhật ký",
     "logLabel": "Nhật ký trình chuyển đổi",
     "logEarlier": "{count, plural, other {(ẩn # dòng trước đó)}}",
     "errorBusy": "Đang có tác vụ chuyển đổi hoặc tải xuống khác chạy: hãy chờ xong hoặc dừng tác vụ đó.",

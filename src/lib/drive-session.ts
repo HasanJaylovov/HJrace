@@ -2960,6 +2960,7 @@ export class DriveSession {
       const own = preStopCompound ?? physics.tireCompound;
       if (compound === physics.tireCompound) physics.fitNewTyres?.();
       else this.setTireCompound(compound);
+      physics.rechargeInPits?.();
       if (raceNow().kind === "ai") preStopCompound = own;
       if (!repair) return;
       physics.setDamageEffects?.(null);
@@ -3544,6 +3545,13 @@ export class DriveSession {
         case "tearOff":
           windscreenWater.tearOff();
           break;
+        case "driveMode": {
+          // A hybrid's or an electric car's next mode (`ElectricDriveData`), round to the first again
+          const tuner = physics.getLiveTunerState?.() ?? physics.telemetry.liveTuner;
+          const modes = tuner?.driveModes?.length ?? 0;
+          if (modes > 1) this.setLiveTuner({ driveMode: ((tuner?.driveMode ?? 0) + 1) % modes });
+          break;
+        }
         case "headlights": {
           const onNow = shouldHeadlightsBeOn(headlightMode, skyConditions.elevationDeg, getTrackEnv().weather.rainIntensity);
           headlightMode = onNow ? "off" : "on";

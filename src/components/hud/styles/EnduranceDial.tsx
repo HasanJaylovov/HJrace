@@ -168,7 +168,8 @@ const ERS_CODES: readonly ErsModeCode[] = ["CHR", "LIC", "BAL", "RAC", "PSH"];
 const ErsTank: React.FC<{ t: CarTelemetry; w: EnduranceWords }> = ({ t, w }) => {
   const b = ersButtons(t);
   const code = (t.liveTuner?.ersMode ?? "").slice(0, 3).toUpperCase() as ErsModeCode;
-  const mode = ERS_CODES.includes(code) ? w.ersMode[code] : "";
+  // A hybrid's or an electric car's own mode, by its maker's name
+  const mode = t.liveTuner?.driveModes?.[t.liveTuner.driveMode ?? 0] ?? (ERS_CODES.includes(code) ? w.ersMode[code] : "");
   const state =
     b.overtake === "lowGrip"
       ? w.lowGrip
@@ -239,7 +240,7 @@ export const EnduranceDial: React.FC<{ t: CarTelemetry; revRange: [number, numbe
             "Combustível"), so their bars start together and no label runs under a bar */}
         <div className="grid grid-cols-[minmax(38px,max-content)_1fr] gap-x-2.5">
           <FuelTank t={t} w={w} />
-          {hasErs ? <ErsTank t={t} w={w} /> : null}
+          {hasErs || t.f12026?.hasBattery ? <ErsTank t={t} w={w} /> : null}
         </div>
         <Electronics t={t} w={w} />
       </div>
