@@ -1,5 +1,11 @@
 LibreCorsa as a desktop app: the game runs from this computer, with no network needed, opens in its own window, and converts circuits and cars from other games into mods. Built by GitHub Actions from this tag's source (`.github/workflows/release-launcher.yml`).
 
+## What's new in 0.4.0
+- Converting got a lot more dependable. Put a car or circuit download in Documents/LibreCorsa/import as it is (.zip, .7z or .rar, packs of several, archives inside archives) and press Convert. The Mods panel shows each step and says plainly why something didn't convert.
+- From my testing on one big library, 637 of 645 cars and 239 of 259 circuits convert now. Before, 305 of those cars did.
+- Hybrid and electric cars keep their own battery and motors. Cars with locked data still convert, on the closest base. Every car keeps its own engine sound.
+- A car that spins on its test lap is tried on another base, and a brake balance that spins it is moved forward. The import says when it does either.
+
 ## Downloads
 - **macOS (Apple Silicon):** `LibreCorsa-*-mac-arm64.dmg` (or the `.zip`)
 - **macOS (Intel):** `LibreCorsa-*-mac-x64.dmg` (or the `.zip`)
