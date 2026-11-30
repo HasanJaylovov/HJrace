@@ -14,6 +14,7 @@ export const HUD_PART_IDS = [
   "top-center",
   "top-right",
   "center-right",
+  "center-left",
   "center",
   "bottom-left",
   "bottom-center",
@@ -30,13 +31,27 @@ export const hudPartOfOrigin = (origin: string): HudPartId | null => {
   return isHudPartId(id) ? id : null;
 };
 
-/** One part's offset from where its layout puts it (% of the window: x right, y down) and its size (× the HUD size) */
+/**
+ * Parts a layout draws only once the player shows them in the editor: the Phone HUD's tyres (#288), which a phone has
+ * no room for beside the touch controls until they move something
+ */
+export const HUD_PARTS_HIDDEN_BY_DEFAULT: readonly HudPartId[] = ["center-left"];
+export const hiddenByDefault = (id: HudPartId | null | undefined): boolean => Boolean(id && HUD_PARTS_HIDDEN_BY_DEFAULT.includes(id));
+
+/**
+ * One part's offset from where its layout puts it (% of the window: x right, y down) and its size (× the HUD size).
+ * `hidden` is kept only where it differs from the part's default: true hides a part that shows, false shows one that
+ * starts hidden.
+ */
 export interface HudPart {
   x: number;
   y: number;
   scale: number;
   hidden?: boolean;
 }
+
+/** Whether a part is hidden, its own choice or else its default */
+export const hudPartHidden = (part: HudPart | undefined, id: HudPartId | null | undefined): boolean => part?.hidden ?? hiddenByDefault(id);
 
 export type HudLayoutParts = Partial<Record<HudPartId, HudPart>>;
 
@@ -59,19 +74,21 @@ const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v
 /** Hundredths of a percent and of the scale: fine enough for a pixel on a 4K screen, no float noise in the save */
 const round2 = (v: number) => Math.round(v * 100) / 100;
 
-export const isDefaultHudPart = (p: HudPart): boolean => p.x === 0 && p.y === 0 && p.scale === 1 && !p.hidden;
+export const isDefaultHudPart = (p: HudPart, id?: HudPartId): boolean =>
+  p.x === 0 && p.y === 0 && p.scale === 1 && hudPartHidden(p, id) === hiddenByDefault(id);
 
-/** A part clamped to its limits, or null where it is where its layout puts it */
-export function cleanHudPart(p: Partial<HudPart> | null | undefined): HudPart | null {
+/** A part clamped to its limits, or null where it is where its layout puts it (and shown or hidden as it comes) */
+export function cleanHudPart(p: Partial<HudPart> | null | undefined, id?: HudPartId): HudPart | null {
   if (!p || typeof p !== "object") return null;
   const num = (v: unknown, lo: number, hi: number, d: number) => (typeof v === "number" && Number.isFinite(v) ? round2(clamp(v, lo, hi)) : d);
+  const hidden = typeof p.hidden === "boolean" && p.hidden !== hiddenByDefault(id) ? p.hidden : undefined;
   const out: HudPart = {
     x: num(p.x, -HUD_PART_OFFSET_MAX, HUD_PART_OFFSET_MAX, 0),
     y: num(p.y, -HUD_PART_OFFSET_MAX, HUD_PART_OFFSET_MAX, 0),
     scale: num(p.scale, HUD_PART_SCALE_MIN, HUD_PART_SCALE_MAX, 1),
-    ...(p.hidden === true ? { hidden: true } : null),
+    ...(hidden === undefined ? null : { hidden }),
   };
-  return isDefaultHudPart(out) ? null : out;
+  return isDefaultHudPart(out, id) ? null : out;
 }
 
 /** One layout's parts, clamped; anything malformed or unmoved is dropped */
@@ -79,7 +96,7 @@ export function cleanHudLayoutParts(raw: unknown): HudLayoutParts {
   const out: HudLayoutParts = {};
   if (!raw || typeof raw !== "object") return out;
   for (const id of HUD_PART_IDS) {
-    const p = cleanHudPart((raw as Record<string, unknown>)[id] as Partial<HudPart> | undefined);
+    const p = cleanHudPart((raw as Record<string, unknown>)[id] as Partial<HudPart> | undefined, id);
     if (p) out[id] = p;
   }
   return out;

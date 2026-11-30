@@ -6,7 +6,7 @@ import type { CameraMode, CarTelemetry, TireCompound } from "@/types/f1";
 import type { CarId } from "@/lib/cars/car-registry";
 import type { WeatherHudState } from "@/components/hud/WeatherBadge";
 import { inDeadZone, type BuiltTrackData, type PointToPointDef } from "@/lib/track-data";
-import { hudPartOfOrigin, type HudLayoutParts } from "@/lib/settings/hud-parts";
+import { hudPartHidden, hudPartOfOrigin, type HudLayoutParts } from "@/lib/settings/hud-parts";
 import { Badge, type BadgeSize } from "@/components/ui/Badge";
 import { CHOSEN_PILL, cx, DISABLED, HOVER_PILL, MOTION, PRESSED_PILL } from "@/components/ui/styles";
 import { Trend } from "@/components/ui/icons/Trend";
@@ -200,14 +200,24 @@ export function setActiveHudParts(parts: HudLayoutParts | undefined, editMode = 
 export const anchor = (scale: number | undefined, origin: string): React.CSSProperties => {
   const id = hudPartOfOrigin(origin);
   const part = id ? activeHudParts[id] : undefined;
+  const hidden = hudPartHidden(part, id);
   const s = (scale ?? 1) * (part?.scale ?? 1);
   const move = part && (part.x !== 0 || part.y !== 0) ? `translate(${part.x}cqw, ${part.y}vh) ` : "";
   return {
     transformOrigin: origin,
     ...(id ? ({ "--lc-hud-part": id } as React.CSSProperties) : null),
     ...(move || s !== 1 ? { transform: `${move}scale(${s})` } : null),
-    ...(part?.hidden ? (activeHudEditMode ? { opacity: 0.28 } : { display: "none" }) : null),
+    ...(hidden ? (activeHudEditMode ? { opacity: 0.28 } : { display: "none" }) : null),
   };
+};
+
+/**
+ * Whether a corner group is drawn at all: shown, or in the layout editor (where a hidden one is drawn faint so it can
+ * be shown again). A layout skips the work of one that is not.
+ */
+export const hudPartDrawn = (origin: string): boolean => {
+  const id = hudPartOfOrigin(origin);
+  return activeHudEditMode || !hudPartHidden(id ? activeHudParts[id] : undefined, id);
 };
 
 /** The one HUD glass and the one HUD label (hud-format), for the styles that import them from here */

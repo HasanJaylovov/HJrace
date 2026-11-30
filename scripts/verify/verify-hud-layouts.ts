@@ -19,7 +19,7 @@ import {
   showsPhoneHud,
 } from '../../src/lib/settings/hud-layouts';
 import { DEFAULT_PLAYER_SETTINGS, parsePlayerSettings } from '../../src/lib/settings/player-settings';
-import { HUD_PART_IDS, hudPartOfOrigin, hudPartsKey, layoutMoved, parseHudParts, withLayoutParts } from '../../src/lib/settings/hud-parts';
+import { HUD_PART_IDS, hudPartHidden, hudPartOfOrigin, hudPartsKey, layoutMoved, parseHudParts, withLayoutParts } from '../../src/lib/settings/hud-parts';
 import { cornerBeside } from '../../src/components/hud/styles/corner-beside';
 
 const failures: string[] = [];
@@ -112,7 +112,17 @@ console.log(`\n${HUD_LAYOUTS.length} layouts (${THIRD_PARTY_HUD_LAYOUTS.length} 
   check('a layout is moved only with a part off its spot', layoutMoved(parts, 'minimal') && !layoutMoved(parts, 'touring'));
   const reset = withLayoutParts(parts, 'minimal', {});
   check('resetting one layout leaves the others', !('minimal' in reset) && reset.blade !== undefined);
-  check('every anchor origin names a part', ['top left', 'top center', 'top right', 'center right', 'center', 'bottom left', 'bottom center', 'bottom right'].every((o) => hudPartOfOrigin(o) !== null) && HUD_PART_IDS.length === 8);
+  check('every anchor origin names a part', ['top left', 'top center', 'top right', 'center right', 'center left', 'center', 'bottom left', 'bottom center', 'bottom right'].every((o) => hudPartOfOrigin(o) !== null) && HUD_PART_IDS.length === 9);
+  // The Phone HUD's tyres (#288): hidden until shown, and kept shown once shown
+  check('the tyres start hidden, every other part shown', hudPartHidden(undefined, 'center-left') && HUD_PART_IDS.filter((id) => hudPartHidden(undefined, id)).join() === 'center-left');
+  const shown = parseHudParts({ phone: { 'center-left': { x: 0, y: 0, scale: 1, hidden: false } } });
+  check('shown, not moved: kept (it is not where the layout has it)', shown.phone?.['center-left']?.hidden === false && !hudPartHidden(shown.phone?.['center-left'], 'center-left'));
+  const reloaded = parsePlayerSettings(JSON.parse(JSON.stringify({ hud: { parts: shown } }))).hud.parts;
+  check('… and still shown after a save and reload', reloaded.phone?.['center-left']?.hidden === false);
+  check('hidden as it comes: nothing saved', parseHudParts({ phone: { 'center-left': { x: 0, y: 0, scale: 1, hidden: true } } }).phone === undefined);
+  check('Reset (back to no part) hides it again', hudPartHidden(withLayoutParts(shown, 'phone', {}).phone?.['center-left'], 'center-left'));
+  check('another part hidden by the player is still saved as hidden', parseHudParts({ phone: { 'top-left': { x: 0, y: 0, scale: 1, hidden: true } } }).phone?.['top-left']?.hidden === true);
+  check('a shown part with hidden: false saves nothing extra', parseHudParts({ phone: { 'top-left': { x: 0, y: 0, scale: 1, hidden: false } } }).phone === undefined);
   const saved = parsePlayerSettings(JSON.parse(JSON.stringify({ ...DEFAULT_PLAYER_SETTINGS, hud: { ...DEFAULT_PLAYER_SETTINGS.hud, parts: { minimal: { center: { x: -4, y: 2, scale: 0.8 } } } } })));
   check('moved panels survive a save and reload', saved.hud.parts.minimal?.center?.scale === 0.8);
   check('a save without them has none', Object.keys(parsePlayerSettings({}).hud.parts).length === 0);

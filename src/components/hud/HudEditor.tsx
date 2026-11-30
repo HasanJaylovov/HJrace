@@ -13,6 +13,7 @@ import {
   HUD_PART_SCALE_MIN,
   NO_HUD_PART,
   cleanHudPart,
+  hudPartHidden,
   isHudPartId,
   type HudLayoutParts,
   type HudPart,
@@ -40,6 +41,7 @@ const HANDLE: Record<HudPartId, Dir> = {
   "top-center": { x: 1, y: 1 },
   "top-right": { x: -1, y: 1 },
   "center-right": { x: -1, y: 1 },
+  "center-left": { x: 1, y: 1 },
   center: { x: 1, y: 1 },
   "bottom-left": { x: 1, y: -1 },
   "bottom-center": { x: 1, y: -1 },
@@ -257,7 +259,7 @@ export function HudEditor({ parts, hudRootRef, onChange, touch, onDone, onCancel
 
   const hudPartOf = (id: HudPartId): HudPart => latest.current.parts[id] ?? NO_HUD_PART;
   const setHudPart = (id: HudPartId, next: HudPart) => {
-    const kept = cleanHudPart(next);
+    const kept = cleanHudPart(next, id);
     const out: HudLayoutParts = { ...latest.current.parts };
     if (kept) out[id] = kept;
     else delete out[id];
@@ -598,7 +600,7 @@ export function HudEditor({ parts, hudRootRef, onChange, touch, onDone, onCancel
           const box = boxes[id];
           if (!box) return null;
           const part = parts[id] ?? NO_HUD_PART;
-          const isHidden = Boolean(part.hidden);
+          const isHidden = hudPartHidden(parts[id], id);
           return frame({ kind: "hud", id }, box, {
             name: tx(`parts.${id}`),
             scale: part.scale,
