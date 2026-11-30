@@ -71,6 +71,7 @@ import { retainPipelines, type PipelineRetention } from "./pipeline-retention";
 import { dedupeDynamicUploads, mergeUniformUploads, type DynamicUploadStats } from "./upload-merge";
 import { installStaticDraws, type StaticDrawStats } from "./static-draws";
 import { installDrawingPipeline } from "./drawing-pipeline";
+import { installStaticBundles, type StaticBundleStats } from "./static-bundles";
 
 export type { HdrStage, WebGPUPostFx } from "./post";
 
@@ -146,6 +147,8 @@ export interface WebGPUKit {
   installStaticDraws(renderer: unknown): StaticDrawStats | null;
   /** The renderer's drawing pipeline that lets a render reuse the scene's list from earlier in the frame (once, after init) */
   installDrawingPipeline(renderer: unknown): { reused: number; enabled: boolean } | null;
+  /** A render's fixed opaque draws recorded into a bundle and replayed (static-bundles.ts; after the drawing pipeline) */
+  installStaticBundles(renderer: unknown): StaticBundleStats | null;
 }
 
 export function loadWebGPUKit(): WebGPUKit {
@@ -181,5 +184,12 @@ export function loadWebGPUKit(): WebGPUKit {
     dedupeDynamicUploads: (renderer) => dedupeDynamicUploads(renderer),
     installStaticDraws: (renderer) => installStaticDraws(renderer),
     installDrawingPipeline: (renderer) => installDrawingPipeline(renderer),
+    installStaticBundles: (renderer) => {
+      const drawing = installDrawingPipeline(renderer);
+      const bundler = drawing ? installStaticBundles(renderer) : null;
+      if (!drawing || !bundler) return null;
+      drawing.bundler = bundler;
+      return bundler.stats;
+    },
   };
 }

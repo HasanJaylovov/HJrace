@@ -347,6 +347,12 @@ export async function prepareWebGPURenderer(
       const staticDraws = kit.installStaticDraws(renderer);
       if (staticDraws && new URLSearchParams(window.location.search).has("profile")) (window as unknown as { __lcStaticDraws?: unknown }).__lcStaticDraws = staticDraws;
     }
+    // A render's fixed opaque draws go in one recorded bundle while nothing they bind changes (static-bundles.ts;
+    // `?bundles=0` draws them one by one, to compare; `?profile` exposes the switch and counts as window.__lcBundles)
+    if (new URLSearchParams(window.location.search).get("bundles") !== "0") {
+      const bundles = kit.installStaticBundles(renderer);
+      if (bundles && new URLSearchParams(window.location.search).has("profile")) (window as unknown as { __lcBundles?: unknown }).__lcBundles = bundles;
+    }
     // A draw into a target without the bound MRT's outputs would build an empty output struct (mrt-guard.ts)
     installMrtGuard(renderer);
     watchEmptyOutputs(renderer);
