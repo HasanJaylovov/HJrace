@@ -13,7 +13,8 @@
       "Every car and every circuit now has its own page, at librecorsa.org/cars and librecorsa.org/circuits, with lengths, turns, who made each model and a link straight into the game.",
       "If another website shows the game inside its own page, you now get a button to play it on librecorsa.org instead, where your laps and settings save and your wheel works. librecorsa.org is the only official site.",
       "Old links to the game's first address, khazp.github.io/librecorsa, work again and carry over any saves still kept there.",
-      "The 2007 grid's teams and drivers now go by made-up names in the livery picker. Your saved livery stays picked."
+      "The 2007 grid's teams and drivers now go by made-up names in the livery picker. Your saved livery stays picked.",
+      "Fixed force feedback on the Thrustmaster T150 and TMX in the browser, where the wheel connected but never pulled (#144)."
     ],
     "commits": 45,
     "lastSha": "a8142ebb4a2717d9a8c2ce0ee4d73be7e8adf0a6"

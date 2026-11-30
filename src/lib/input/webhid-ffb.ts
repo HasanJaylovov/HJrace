@@ -913,13 +913,16 @@ export const GENERIC_PID_PROFILE: PidProfile = {
 };
 
 /**
- * Thrustmaster's Windows HID PID minidriver (B66E T300RS, B677 T150, B67F TMX, …) implements Windows DirectInput's
- * pid.dll contract: Axes Enable X must be set alongside Direction Enable, and Create New Effect benefits from a short
- * settle pause before reading PID Block Load.
+ * The HID PID reports Thrustmaster's Windows driver adds for the T150 (B677) and TMX (B67F); the wheel itself only
+ * declares reports 2, 7, 10 and 20. Set Effect goes out with X alone in the Axes Enable mask and Direction Enable
+ * cleared (byte 2 = 0x40), the only setting a T150 has turned with (#144): every build before 6 Nov sent 0x40 and the
+ * reporter's rim moved, while 0x20 (25 Nov) and 0x60 (30 Nov) left it still with every write accepted. The wheel's own
+ * effect commit, as the Windows driver sends it, carries 0x40 there for every effect type (scarburato/t150_driver).
+ * Create New Effect gets a short settle pause before PID Block Load is read.
  */
 export const THRUSTMASTER_PID_PROFILE: PidProfile = {
   noTriggerButton: 0,
-  directionEnable: "always",
+  directionEnable: "unless-axes",
   axisFlags: "x",
   loopCount: "max",
   resetSleepMs: 60,
