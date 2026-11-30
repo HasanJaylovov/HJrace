@@ -40,6 +40,7 @@ func run() int {
 	modsFlag := flag.String("mods", "", "folder of mod packages (default: Documents/LibreCorsa/mods; in a clone ../public/mods)")
 	importFlag := flag.String("import", "", "folder of circuits and cars to convert (default: Documents/LibreCorsa/import; in a clone import/)")
 	converterFlag := flag.String("converter", "", "the converter bundle (default: converter/ beside the launcher, else dist/converter)")
+	artFlag := flag.String("art", "", "the launcher art: cover, background, logo, icons (default: art/ beside the launcher, else ../public/press/launcher)")
 	toolchainFlag := flag.String("toolchain", "", "where the converter's downloaded tools go (default: beside the browser profile)")
 	siteFlag := flag.String("site", "", "the live site to mirror (default: "+defaultSite+"; none in a clone); \"\" for none")
 	cacheFlag := flag.String("cache", "", "where the site's files are kept (default: beside the browser profile)")
@@ -102,6 +103,16 @@ func run() int {
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
+	}
+	// The cover, background, logo and icons game launchers show (build.mjs copies public/press/launcher)
+	artDir, err := beside(*artFlag, "art", filepath.Join("..", "public", "press", "launcher"))
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	artNote := artDir
+	if !isDir(artDir) {
+		artNote = "none (" + artDir + " isn't there)"
 	}
 	toolchainDir := *toolchainFlag
 	if toolchainDir == "" {
@@ -235,7 +246,7 @@ func run() int {
 	if *noBrowser {
 		shown = openURL + "\n        (once; then " + playURL + ")"
 	}
-	fmt.Printf("LibreCorsa %s\n  site: %s\n  game: %s\n  mods: %s\n  import: %s\n  converter: %s\n  open: %s\n", version, siteNote, gameDir, modsDir, importDir, convNote, shown)
+	fmt.Printf("LibreCorsa %s\n  site: %s\n  game: %s\n  mods: %s\n  import: %s\n  converter: %s\n  art: %s\n  open: %s\n", version, siteNote, gameDir, modsDir, importDir, convNote, artNote, shown)
 	switch {
 	case handedOver.KeepWindow:
 		// The game's window stayed open through the update: this launcher lives with its browser
@@ -310,6 +321,12 @@ func resolveGameDir(flagValue, exeDir string) (dir string, inClone bool, err err
 // isGoRunDir reports whether dir is where `go run` builds its binary (a temporary folder that goes when it stops)
 func isGoRunDir(dir string) bool {
 	return strings.Contains(filepath.ToSlash(dir), "/go-build")
+}
+
+// isDir reports whether p is a folder (a link to one counts)
+func isDir(p string) bool {
+	info, err := os.Stat(p)
+	return err == nil && info.IsDir()
 }
 
 func isExport(dir string) bool {

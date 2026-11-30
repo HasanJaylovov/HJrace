@@ -35,6 +35,7 @@ command prompt it prints there, started from Explorer only to the log.
 | `--mods <dir>` | `Documents/LibreCorsa/mods` (created if missing, with a README); in a clone or with `go run`, `../public/mods` | Mod packages, one folder each |
 | `--import <dir>` | `Documents/LibreCorsa/import` (created if missing, with a README); in a clone, `launcher/import` | Circuits and cars to convert |
 | `--converter <dir>` | `converter/` beside the launcher (in the macOS app, `Contents/Resources/converter`); in a clone, `launcher/dist/converter` | The converter bundle |
+| `--art <dir>` | `art/` beside the launcher (in the macOS app, `Contents/Resources/art`); in a clone, `public/press/launcher` | The launcher art: cover, wide cover, background, logo, icons |
 | `--toolchain <dir>` | `<config dir>/LibreCorsa/toolchain` | Where the converter's tools are downloaded |
 | `--site <origin>` | `https://librecorsa.org`; none in a clone       | The live site to mirror ([below](#the-live-site-online-and-offline)); `--site ""` for none |
 | `--cache <dir>` | `<config dir>/LibreCorsa/site`                 | Where the site's files are kept                    |
@@ -63,9 +64,15 @@ The program's own files sit beside it, and are replaced by an update:
 macOS    LibreCorsa.app/Contents/MacOS/librecorsa          the launcher
                         Contents/Resources/game/           the game's static export (a copy of out/), served when the site can't be
                         Contents/Resources/converter/      the converter (launcher/converter/build.mjs)
-Windows  LibreCorsa/LibreCorsa.exe, game/, converter/
-Linux    LibreCorsa/librecorsa, game/, converter/, librecorsa.desktop, librecorsa.png
+                        Contents/Resources/art/            the launcher art (public/press/launcher)
+Windows  LibreCorsa/LibreCorsa.exe, game/, converter/, art/
+Linux    LibreCorsa/librecorsa, game/, converter/, art/, librecorsa.desktop, librecorsa.png
 ```
+
+`art/` holds the pictures game launchers show, as the press page offers them (`npm run launcher-art`, without its web
+thumbnails): `librecorsa-cover-600x900.jpg`, `librecorsa-header-920x430.jpg`, `librecorsa-hero-3840x1240.jpg`,
+`librecorsa-logo-1280.png` and `.svg`, `librecorsa-icon-256.png`, `-512.png` and `librecorsa-icon.ico`. A player
+adding LibreCorsa to Playnite, Steam, Heroic or Lutris by hand finds them there.
 
 The converter writes its working copies inside its own folder, so in the macOS app (signed, and read-only when macOS
 runs it from where it was downloaded) it runs from a copy in `<config dir>/LibreCorsa/converter`, made once per release.
@@ -369,6 +376,10 @@ writes for the build and removes after. Tests: `cd launcher && go vet ./... && g
 | macOS    | `darwin-<arch>/LibreCorsa.app`: `Info.plist` (`org.librecorsa.launcher`, the version from package.json, `LSUIElement`: no Dock icon or menu, the game's window is the app), `icon.icns` from `launcher/icons` | `LibreCorsa-<version>-mac-<arm64\|x64>.zip`, and `.dmg` on a Mac (hdiutil) |
 | Windows  | `windows-amd64/LibreCorsa/`, its icon from `launcher/icons/icon.ico` | `LibreCorsa-<version>-win-x64.zip`                 |
 | Linux    | `linux-amd64/LibreCorsa/`, with `librecorsa.desktop` and `librecorsa.png` (`launcher/icons/icon.png`) | `LibreCorsa-<version>-linux-x64.tar.gz`      |
+
+Each also gets `art/` (in the macOS app, `Contents/Resources/art`): the files directly in `public/press/launcher`,
+not its `thumbs/`. An update carries it like `game/` and `converter/`: macOS and Linux replace the app or folder
+whole, and Windows moves in each thing the release brings, a folder the old release didn't have included.
 
 The macOS app is signed ad hoc (`codesign --sign -`) when it is built on a Mac: no Developer ID yet, so macOS asks on
 the first start (`release-notes.md`). Each archive holds the app's one folder, written by `go run ./tools/release pack`

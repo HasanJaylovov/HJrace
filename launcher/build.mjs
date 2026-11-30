@@ -2,13 +2,16 @@
 // LibreCorsa app for each platform, with the game's export (`out/` from `npm run build`) and the converter
 // (launcher/converter/build.mjs) inside:
 //
-//   macOS     dist/darwin-<arch>/LibreCorsa.app   Contents/MacOS/librecorsa, Contents/Resources/{game,converter,icon.icns},
+//   macOS     dist/darwin-<arch>/LibreCorsa.app   Contents/MacOS/librecorsa, Contents/Resources/{game,converter,art,icon.icns},
 //             Info.plist (no Dock icon: the game's window is the app); signed ad hoc when built on a Mac (codesign)
 //             → dist/LibreCorsa-<version>-mac-<arch>.zip, and .dmg when hdiutil is there
-//   Windows   dist/windows-amd64/LibreCorsa/      LibreCorsa.exe (a window app with its icon and version), game, converter
+//   Windows   dist/windows-amd64/LibreCorsa/      LibreCorsa.exe (a window app with its icon and version), game, converter, art
 //             → dist/LibreCorsa-<version>-win-x64.zip
-//   Linux     dist/linux-amd64/LibreCorsa/        librecorsa, game, converter, librecorsa.desktop, librecorsa.png
+//   Linux     dist/linux-amd64/LibreCorsa/        librecorsa, game, converter, art, librecorsa.desktop, librecorsa.png
 //             → dist/LibreCorsa-<version>-linux-x64.tar.gz
+//
+// art/ is the launcher art (public/press/launcher, without the web thumbnails): the cover, wide cover, background,
+// logo and icons game launchers ask for, which the launcher's "Add to Steam" copies into Steam (steam.go).
 //
 // Each archive holds that one folder, as the launcher's self-update unpacks it (update.go; tools/release pack). The
 // player's own folders aren't in it: the launcher makes them in Documents/LibreCorsa.
@@ -23,7 +26,7 @@
 // Needs Go (launcher/go.mod names the version). The Windows icon and version are made by a pinned go-winres, fetched by
 // `go run` on first use (it never enters go.mod).
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -33,6 +36,8 @@ const distDir = join(launcherDir, "dist");
 const outDir = join(repoDir, "out");
 /** The app's icons: icon.icns (macOS), icon.ico (Windows), icon.png (Linux) */
 const iconsDir = join(launcherDir, "icons");
+/** The launcher art (npm run launcher-art), carried in each app as art/: its files, not its thumbs/ for the web */
+const artDir = join(repoDir, "public", "press", "launcher");
 
 /** The platforms a release is built for: the same as internal/release Targets, whose archive names tools/release checks */
 const TARGETS = [
@@ -77,6 +82,15 @@ if (bundle && !archiveOnly && !existsSync(join(outDir, "index.html"))) {
   console.error("out/index.html not found: run npm run build first (--bundle copies the game's export)");
   process.exit(1);
 }
+
+/** The art files a release carries: the regular files directly in public/press/launcher (not thumbs/) */
+const artFiles = () => {
+  const files = readdirSync(artDir, { withFileTypes: true })
+    .filter((e) => e.isFile() && /\.(jpg|png|svg|ico)$/.test(e.name))
+    .map((e) => e.name);
+  if (!files.length) throw new Error(`${relative(repoDir, artDir)} holds no launcher art (npm run launcher-art)`);
+  return files;
+};
 
 const run = (cmd, argv, opts = {}) => execFileSync(cmd, argv, { stdio: "inherit", ...opts });
 const has = (cmd) => spawnSync(process.platform === "win32" ? "where" : "which", [cmd], { stdio: "ignore" }).status === 0;
@@ -251,6 +265,8 @@ for (const t of targets) {
 
   cpSync(outDir, join(l.resources, "game"), { recursive: true, filter: (src) => !leftOut(relative(outDir, src)) });
   cpSync(converterDir, join(l.resources, "converter"), { recursive: true, filter: (src) => !src.split(/[\\/]/).includes("__pycache__") });
+  mkdirSync(join(l.resources, "art"));
+  for (const f of artFiles()) cpSync(join(artDir, f), join(l.resources, "art", f));
   if (t.os === "darwin") {
     cpSync(join(iconsDir, "icon.icns"), join(l.resources, "icon.icns"));
     writeFileSync(join(l.root, "Contents", "Info.plist"), infoPlist());
