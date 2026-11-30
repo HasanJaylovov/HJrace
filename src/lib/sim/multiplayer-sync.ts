@@ -46,6 +46,7 @@ import {
   dedupeDriverCodes,
   encodeState,
   normalizeDriverCode,
+  startTypeForClass,
   stateInfoJson,
   vehicleClassOf,
   withLobbyDefaults,
@@ -556,6 +557,8 @@ export class MultiplayerSyncManager {
   /** Host: members dropped for silence, kept so their next packet puts them back (a guest only says hello once) */
   private lapsedMembers = new Map<string, LobbyPlayer>();
   private lobbySettings: LobbySettings = withLobbyDefaults({ trackId: DEFAULT_TRACK_ID, laps: 5, collisions: 'on', carClass: 'any' });
+  /** Host: the start was picked by hand in this room, so picking a class no longer sets it (`setLobbySettings`) */
+  private startTypePicked = false;
   private activeRace: RaceStartInfo | null = null;
   /** Active private-room qualifying session (on host and guests) */
   public activeQualifying: RoomSessionInfo | null = null;
@@ -1608,6 +1611,8 @@ export class MultiplayerSyncManager {
       this.qualifyingLaps.clear();
       this.lastSentQualiLap = null;
       this.doneRaceId = null;
+      // A new room: its start follows the class picked until the host picks a start themselves
+      this.startTypePicked = false;
     }
     this.isHost = true;
     this.hostId = this.localPeerId;
@@ -1661,7 +1666,11 @@ export class MultiplayerSyncManager {
     this.becomeHost();
   }
 
-  /** Host: change the race settings */
+  /**
+   * Host: change the race settings. Picking a car class also sets the start its class has (`startTypeForClass`:
+   * rolling for the GT3s and the prototypes, standing for the rest), until the host picks the start themselves; from
+   * then on their pick stays. "Any car" leaves the start as it is, and nothing but a class pick changes it
+   */
   public setLobbySettings(patch: Partial<LobbySettings>): void {
     if (!this.isHost) return;
     if (this.activeQualifying && patch.trackId && patch.trackId !== this.lobbySettings.trackId) {
@@ -1670,7 +1679,14 @@ export class MultiplayerSyncManager {
     const kind: RoomKind = this.inScheduledRace ? 'public' : 'private';
     // A new circuit names its mod package (or none), so guests can tell whether they have it
     const mod = patch.trackId !== undefined ? { trackMod: roomModRefOf(patch.trackId) } : {};
+    const classBefore = this.lobbySettings.carClass;
     this.lobbySettings = sanitizeLobbySettings({ ...this.lobbySettings, ...patch, ...mod }, kind);
+    if (patch.startType !== undefined) {
+      this.startTypePicked = true;
+    } else if (!this.startTypePicked && this.lobbySettings.carClass !== classBefore && this.lobbySettings.carClass !== 'any') {
+      // The launch setting is kept: a rolling start ignores it (`startRace`), and it is back if the start stands again
+      this.lobbySettings = { ...this.lobbySettings, startType: startTypeForClass(this.lobbySettings.carClass) };
+    }
     // Unready and stop showing any guest whose current car violates the new carClass/vehicle rule
     if (isVehicleRestricted(this.lobbySettings)) {
       for (const [peerId, member] of this.members) {
