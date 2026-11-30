@@ -42,6 +42,7 @@ command prompt it prints there, started from Explorer only to the log.
 | `--offline`    | off                                             | Never contact the site: what is kept, else the export |
 | `--port <n>`   | `47826`                                         | Port on 127.0.0.1                                  |
 | `--no-browser` | off                                             | Don't open a browser, and serve until stopped     |
+| `--fullscreen` | off                                             | Open the game's window full screen (Chrome, Edge, Brave or Chromium; F11, or ⌃⌘F on a Mac, leaves it): for Playnite's full-screen mode and Steam Big Picture |
 | `--no-update`  | off                                             | Don't check for updates, nor install one           |
 | `--version`    |                                                 | Print the version and exit                         |
 

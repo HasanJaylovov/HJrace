@@ -47,6 +47,7 @@ func run() int {
 	offline := flag.Bool("offline", false, "never contact the site: what is kept, else the export")
 	port := flag.Int("port", defaultPort, "port on 127.0.0.1 (keep it fixed: the browser keeps saves per port)")
 	noBrowser := flag.Bool("no-browser", false, "only serve; don't open a browser")
+	fullscreen := flag.Bool("fullscreen", false, "open the game's window full screen (Playnite's full-screen mode, Steam Big Picture)")
 	noUpdate := flag.Bool("no-update", false, "don't check for updates, nor install one")
 	showVersion := flag.Bool("version", false, "print the version and exit")
 	flag.Parse()
@@ -145,7 +146,7 @@ func run() int {
 		if isLauncher(origin) {
 			fmt.Printf("LibreCorsa is already running at %s\n", playURL)
 			if !*noBrowser {
-				openGame(playURL)
+				openGame(playURL, *fullscreen)
 			}
 			return 0
 		}
@@ -252,7 +253,7 @@ func run() int {
 		// The game's window stayed open through the update: this launcher lives with its browser
 		life.watch(watchPID(handedOver.BrowserPID))
 	case !*noBrowser:
-		life.watch(openGame(openURL))
+		life.watch(openGame(openURL, *fullscreen))
 	}
 	go life.run(ctx)
 	if *noBrowser {

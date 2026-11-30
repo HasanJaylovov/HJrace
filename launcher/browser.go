@@ -146,14 +146,19 @@ func browserProfileDir(browser, home, root string) string {
 	return filepath.Join(root, "LibreCorsa", "browser")
 }
 
-// chromiumArgs opens url as an app window (no tabs or address bar) on the game's own profile
-func chromiumArgs(url, profile string) []string {
-	return []string{
+// chromiumArgs opens url as an app window (no tabs or address bar) on the game's own profile; fullscreen opens it
+// full screen (--fullscreen: Playnite's full-screen mode, Steam Big Picture), which F11 (⌃⌘F on a Mac) leaves
+func chromiumArgs(url, profile string, fullscreen bool) []string {
+	args := []string{
 		"--app=" + url,
 		"--user-data-dir=" + profile,
 		"--no-first-run",
 		"--no-default-browser-check",
 	}
+	if fullscreen {
+		args = append(args, "--start-fullscreen")
+	}
+	return args
 }
 
 // defaultBrowserCommand opens url in the system's default browser
@@ -168,11 +173,11 @@ func defaultBrowserCommand(goos, url string) (string, []string) {
 	}
 }
 
-// openGame opens url in a Chromium app window, trying each browser found in turn, else in the default browser with a
-// note on what that loses. It returns the browser it started, which ends with the game's window, or nil: the default
-// browser, or a Chromium that handed the window to a copy of itself already running, leave nothing of the launcher's
-// to watch.
-func openGame(url string) *browserProcess {
+// openGame opens url in a Chromium app window, full screen with fullscreen, trying each browser found in turn, else
+// in the default browser with a note on what that loses. It returns the browser it started, which ends with the game's
+// window, or nil: the default browser, or a Chromium that handed the window to a copy of itself already running,
+// leave nothing of the launcher's to watch.
+func openGame(url string, fullscreen bool) *browserProcess {
 	home, _ := os.UserHomeDir()
 	root := profileRoot(runtime.GOOS, home)
 	browsers := findChromiums()
@@ -183,7 +188,7 @@ func openGame(url string) *browserProcess {
 			fmt.Fprintf(os.Stderr, "Couldn't create the browser profile %s for %s: %v\n", profile, browser, err)
 			continue
 		}
-		proc, err := start(browser, chromiumArgs(url, profile)...)
+		proc, err := start(browser, chromiumArgs(url, profile, fullscreen)...)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "Couldn't start %s: %v\n", browser, err)
 			continue
