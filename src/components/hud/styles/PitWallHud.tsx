@@ -20,6 +20,7 @@ import {
   sessionWord,
   speedUnit,
   type LapMark,
+  playerOutWord,
 } from "../hud-format";
 import { aeroReadout } from "../aero-label";
 import { pedalLayers } from "../PedalBars";
@@ -72,7 +73,11 @@ const FLAG_PLATE = {
 function flagOf(t: CarTelemetry, w: PitWallWords): { word: string; plate: string; chequered?: boolean } | null {
   const race = t.race;
   if (!race) return t.outLap ? { word: w.outLap, plate: FLAG_PLATE.plain } : null;
-  if (race.phase === "finished") return { word: w.flag.finished, plate: FLAG_PLATE.chalk, chequered: true };
+  if (race.phase === "finished") {
+    // Out of the race (retired, disqualified): never Finish under the chequered flag
+    const out = playerOutWord(race);
+    return out ? { word: out, plate: "bg-lc-loss text-lc-void" } : { word: w.flag.finished, plate: FLAG_PLATE.chalk, chequered: true };
+  }
   if (race.phase === "lights") return { word: w.flag.grid, plate: FLAG_PLATE.plain };
   if (race.vsc) return { word: race.vsc.phase === "ending" ? w.flag.vscEnding : w.flag.vsc, plate: FLAG_PLATE.caution };
   if (race.doubleYellow) return { word: w.flag.doubleYellow, plate: FLAG_PLATE.caution };

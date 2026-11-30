@@ -31,6 +31,7 @@ import {
   sectorDone,
   sessionWord,
   speedUnit,
+  playerOutWord,
 } from "../hud-format";
 import { aeroReadout } from "../aero-label";
 import { ersButtons } from "../ers-buttons";
@@ -133,7 +134,11 @@ function flagOf(t: CarTelemetry, w: Words): Flag | null {
   const race = t.race;
   if (!race) return null;
   if (race.phase === "lights") return { word: w.flag.grid, tone: "bg-lc-chalk text-lc-void" };
-  if (race.phase === "finished") return { word: w.flag.finished, tone: "bg-lc-chalk text-lc-void", icon: "chequered" };
+  if (race.phase === "finished") {
+    // Out of the race (retired, disqualified): never Finished under the chequered flag
+    const out = playerOutWord(race);
+    return out ? { word: out, tone: "bg-lc-loss text-lc-void", icon: "warning" } : { word: w.flag.finished, tone: "bg-lc-chalk text-lc-void", icon: "chequered" };
+  }
   if (race.vsc) return { word: race.vsc.phase === "ending" ? w.flag.vscEnding : w.flag.vsc, tone: "bg-lc-amber text-lc-void", icon: "warning" };
   if (race.yellow) return { word: race.doubleYellow ? w.flag.doubleYellow : w.flag.yellow, tone: "bg-lc-amber text-lc-void", icon: "warning" };
   if (race.blueFlag) return { word: w.flag.blue, tone: "bg-lc-azure text-lc-void" };
