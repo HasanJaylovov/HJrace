@@ -48,3 +48,21 @@ export function roomAiRoster(
     return { id: roomAiId(i), name: code, code, color: d.teamColorHex, ...(vehicle ? { vehicle } : {}), liveryId: livery };
   });
 }
+
+/** A room race's roster as the race takes it: the lobby's players, then its AI drivers */
+export function raceRosterOf(lobby: {
+  players: readonly { peerId: string; name: string; code: string; color: string }[];
+  ai?: readonly RoomAiDriver[];
+} | null): { peerId: string; name: string; code: string; color: string }[] {
+  if (!lobby) return [];
+  return [...lobby.players, ...(lobby.ai ?? []).map((a) => ({ peerId: a.id, name: a.name, code: a.code, color: a.color }))];
+}
+
+/** Who is in the race by the lobby: its players and the AI drivers still running; and the AI drivers out of it */
+export function racePresenceOf(lobby: { players: readonly { peerId: string }[]; ai?: readonly RoomAiDriver[] }): { present: string[]; retired: string[] } {
+  const ai = lobby.ai ?? [];
+  return {
+    present: [...lobby.players.map((p) => p.peerId), ...ai.filter((a) => !a.out).map((a) => a.id)],
+    retired: ai.filter((a) => a.out).map((a) => a.id),
+  };
+}

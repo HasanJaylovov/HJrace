@@ -82,6 +82,9 @@ import { SIM_REALISM_FLAGS, type SimRealism } from "@/lib/sim/sim-realism";
 import { applyConditionsChoice, effectiveConditions, resolveTimeOfDay, type RoomConditionsOverride, type SessionConditions } from "@/lib/sim/weather";
 import { getTrackInfo, LISTED_TRACKS, trackDefaultTimeOfDay, TRACKS } from "@/lib/track-registry";
 import { roomTrackStatus } from "@/lib/mods/room-content";
+import { isRoomAiId, MAX_ROOM_AI } from "@/lib/net/wire";
+import { racePresenceOf, raceRosterOf } from "@/lib/sim/room-ai-roster";
+import { mobileClassGpu } from "@/lib/vr/headset";
 import { requestShellSync } from "@/lib/service-worker";
 import { F1TelemetryHud } from "@/components/F1TelemetryHud";
 import { roomFromUrl } from "@/lib/net/invite-room";
@@ -1063,7 +1066,8 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
   const startMpRace = useCallback(
     (start: RaceStartInfo) => {
       const mp = getMultiplayerManager();
-      const roster = mp.lobby?.players ?? [];
+      // The lobby's players, and a room's AI drivers
+      const roster = raceRosterOf(mp.lobby);
       const profile = settingsRef.current.profile;
       const race = new MultiplayerRace(start, track.totalLengthM, mp.localPeerId, profile, roster);
       // The official result: the finish goes to the race server or the host; a room's host keeps the book itself
@@ -1071,7 +1075,8 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       if (mp.isHost && !mp.inScheduledRace) {
         race.collectResults((result) => mp.sendRaceResult(result));
         // The room's race control, when its host switched it on: run here, its calls to every guest
-        if (start.rules?.stewards) race.runStewards((call) => mp.sendSteward({ type: "steward", id: start.id, call }));
+        // (its AI cars judged but never called: their ids from this host's own start)
+        if (start.rules?.stewards) race.runStewards((call) => mp.sendSteward({ type: "steward", id: start.id, call }), start.grid.filter(isRoomAiId));
       }
       startSession({ kind: "mp", race });
       // The class may rule out the current car, or the race names one car for everyone (a scheduled race): take it,
@@ -1888,6 +1893,9 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     const mp = getMultiplayerManager();
     setLocalPeerId(mp.localPeerId);
     setLobby(mp.lobby);
+    // A room's AI drivers run on its host's device: one at most on a phone-class one; none in the host's own livery
+    mp.roomAiCap = mobileClassGpu() ? 1 : MAX_ROOM_AI;
+    mp.roomAiHostLivery = () => settingsRef.current.liveryId ?? null;
     /**
      * Enforces the room's car class/spec lock immediately on join (in menus or while driving) with a clear toast,
      * and in the menus also follows the host's circuit automatically.
@@ -1911,7 +1919,10 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     mp.onLobbyChange = (l) => {
       setLobby(l ? { ...l, players: [...l.players] } : null);
       // Who is still in the race is the lobby's word, the same on every screen
-      if (l && session) mpRaceOf(session.race)?.setPresent(l.players.map((p) => p.peerId));
+      if (l && session) {
+        const { present, retired } = racePresenceOf(l);
+        mpRaceOf(session.race)?.setPresent(present, retired);
+      }
       if (!l) {
         setRoomConditions(null);
         if (guestWeatherSyncedRef.current) {

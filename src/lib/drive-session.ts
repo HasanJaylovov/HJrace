@@ -83,6 +83,7 @@ import { GamepadHaptics } from "@/lib/sim/gamepad-haptics";
 import { DualSenseDriver } from "@/lib/input/dualsense-driver";
 import { dualSenseHid } from "@/lib/input/webhid-dualsense";
 import { getMultiplayerManager, type InterpolatedPeerState, type P2PConnectionStatus } from "@/lib/sim/multiplayer-sync";
+import { RoomAiHost } from "@/lib/sim/room-ai";
 import { GridCallWatch, startLaunch, type StartNotice } from "@/lib/sim/start-reminder";
 import { flagMultiplayerRace } from "@/lib/sim/mp-flags"; // polish:D
 import { vehicleOwnSpeedMs } from "@/lib/sim/own-pace";
@@ -3287,6 +3288,9 @@ export class DriveSession {
     let cachedCockpitHasEye = false;
     let cachedCockpitVol: CockpitRainVolume | null = null;
     const soloCars: SimulatorCar[] = [];
+    /** A private room's AI drivers, on its host, from the grid to the flag (room-ai.ts) */
+    const roomAiHost = new RoomAiHost();
+    const roomCars: SimulatorCar[] = [];
     const remoteWake: WakeEmitterCar[] = [];
     /** Other players on this circuit last frame (a room's lobby included): the mirror's auto mode shows for them */
     let peersOnTrack = 0;
@@ -3941,6 +3945,15 @@ export class DriveSession {
           : MP_CLOCK_UNSYNCED_FRAME
         : null;
       const mpFrozen = mpFrame !== null && mpFrame.phase !== "racing";
+      const roomAi = roomAiHost.sync(mpRace, mpFrame, {
+        mp: multiplayerSync,
+        track,
+        car: physics,
+        environment: trackEnv,
+        trackRoot,
+        trackId,
+        inPitlane: isInPitlaneAt,
+      });
       // polish:B on the player's flag (last frame's status, of this run) the cool-down takes the car
       const coolStatus = physics.telemetry.runId === runId ? physics.telemetry.race : undefined;
       coolDown.update(
@@ -3956,7 +3969,11 @@ export class DriveSession {
         // The evolving road and the wake of the cars around: the player's car always, the AI field's too when racing,
         // with the remote players placed from last frame's interpolated poses
         soloCars[0] = physics;
-        trackEnv.update(dtSeconds, aiField ? aiField.sims() : soloCars, remoteWake);
+        if (roomAi) {
+          roomCars.length = 0;
+          roomCars.push(physics, ...roomAi.sims());
+        }
+        trackEnv.update(dtSeconds, aiField ? aiField.sims() : roomAi ? roomCars : soloCars, remoteWake);
         holdTimeTrialFuel();
         // A 2026 F1 car's energy allowances: qualifying's in a time trial or a qualifying session, practice's otherwise
         // (a race's come from race control)
@@ -4062,6 +4079,9 @@ export class DriveSession {
             queueMicrotask(() => this.restartFlyingLap());
           }
         }
+      } else if (roomAi) {
+        // The host's car waits (pause menu, seat panel), the room race and its AI cars don't: their road goes on
+        trackEnv.update(dtSeconds, roomAi.sims(), remoteWake);
       }
       // The worker drives the car in practice and in an AI race it runs; another race steps it here, with the field
       // around it
@@ -4544,13 +4564,32 @@ export class DriveSession {
         );
         mpRace.stewardTick(hostMs);
       }
-      // A peer on another circuit has coordinates that mean nothing here
-      const samePeers = interpolatedPeers.filter((p) => !p.trackId || p.trackId === trackId);
+      // A peer on another circuit has coordinates that mean nothing here; a room's AI car exists only in its race
+      const samePeers = interpolatedPeers.filter((p) => (!p.trackId || p.trackId === trackId) && (!p.bot || (mpRace !== null && p.race?.id === mpRace.start.id)));
       latestRemotePeers = samePeers;
       peersOnTrack = samePeers.length;
       // On the lap where they are drawn, not where their newest packet put them (the tower, the relative, the gaps)
       placePeersWhereDrawn(samePeers, track.projectWorldToTrack, track.totalLengthM);
       peerWakeEmitters(track, samePeers, remoteWake);
+      // The host's AI cars, once the players are drawn for this frame (their wake is the road's own: not in remoteWake)
+      if (roomAi && mpRace && mpFrame) {
+        samePeers.push(
+          ...roomAiHost.frame(
+            {
+              dtS: dtSeconds,
+              hostMs: multiplayerSync.hostNowMs(),
+              frame: mpFrame,
+              race: mpRace,
+              players: samePeers,
+              hostPaused: frozen,
+              hostSafetyGhost: localSafety.ghost,
+            },
+            nowMs,
+            multiplayerSync,
+          ),
+        );
+        if (sessionPerf) frameSimMs += roomAiHost.lastUpdateMs;
+      }
       const activeCollisionMode = mpRace
         ? mpRace.start.collisions
         : (multiplayerSync.lobby?.settings.collisions ?? "on");
