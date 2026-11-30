@@ -5,6 +5,7 @@ import { ShadowHold } from "./shadow-hold";
 import { precompile } from "./compile-queue";
 import { applyNodePatch } from "./node-patches";
 import { aimMirrorCamera, fitMirrorView, reflectingGeometry, reflectingMirrorMaterial, type MirrorIsland } from "./mirror-reflection";
+import { darkenForOffscreen } from "./offscreen-lights";
 
 /**
  * Wing mirrors for the LC26 GLB (`mirror_1` = left, +X; `mirror_2` = right, -X).
@@ -419,6 +420,7 @@ export class WingMirrors {
     const carVisible = this.hideRoot.visible;
 
     this.hideRoot.visible = false;
+    const undark = darkenForOffscreen();
     this.shadows.hold(r, this.scene);
     // In a headset every render() draws with the headset's eyes unless XR is off
     r.xr.enabled = false;
@@ -432,6 +434,7 @@ export class WingMirrors {
       r.setRenderTarget(prevTarget);
       r.xr.enabled = prevXr;
       this.hideRoot.visible = carVisible;
+      undark();
       this.shadows.release(r);
     }
   }

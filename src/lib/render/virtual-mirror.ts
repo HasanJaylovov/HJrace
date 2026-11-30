@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { ShadowHold } from "./shadow-hold";
 import { precompile } from "./compile-queue";
+import { darkenForOffscreen } from "./offscreen-lights";
 
 /**
  * Virtual rear-view mirror: a top-centre strip on screen showing the road behind, for the views where the car's own
@@ -157,6 +158,7 @@ export class VirtualMirror {
     const prevTarget = r.getRenderTarget();
     const visible = hide.visible;
     hide.visible = false;
+    const undark = darkenForOffscreen();
     this.shadows.hold(r, this.scene);
     // Restored even if the render throws, or the player's car would stay hidden
     try {
@@ -167,6 +169,7 @@ export class VirtualMirror {
       r.setRenderTarget(prevTarget);
       this.shadows.release(r);
       hide.visible = visible;
+      undark();
     }
   }
 

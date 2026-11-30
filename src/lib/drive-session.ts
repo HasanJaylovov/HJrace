@@ -41,6 +41,7 @@ import {
   HEADLIGHT_BEAM_DECAY,
 } from "@/lib/render/car-headlights";
 import { heldShadows } from "@/lib/render/shadow-hold";
+import { darkOffscreen, forgetOffscreen } from "@/lib/render/offscreen-lights";
 import { carTyreCompounds, createVehicleSim, switchedCarCompound, vehicleModelSpec } from "@/lib/cars/vehicle-models";
 import type { CarSoundSource } from "@/lib/sim/CarAudio";
 import { OpponentAudio } from "@/lib/sim/opponent-audio";
@@ -2556,18 +2557,28 @@ export class DriveSession {
         : 0;
       return n > 0 && shapedBeams() ? 1 : n;
     };
+    /**
+     * WebGL: the spots live in the holder too (hostAllSpots), counted but dark in the views that leave the car out (the
+     * probe, the mirrors: offscreen-lights.ts). three's WebGL programs are keyed on the light counts: a view without
+     * the car's spots compiled every lit material of the circuit and the cars once more (140 programs at a night start:
+     * over half a minute of a Windows Firefox load, which has no parallel compile)
+     */
+    const hostSpots = !prepared;
+    if (hostSpots) scene.add(headlightHost);
     /** The headlights' spots as the plan wants them (the kit's shaped one on Ultra), its shadow held by off-screen views */
     const makeHeadlights = (car: CarId, spotCount: HeadlightSpotCount): CarHeadlights => {
       const made = new CarHeadlights(car, {
         spotCount,
         spotFactory: spotCount === 1 && shapedBeams() ? takeHeadlightSlot : undefined,
         spotHost: headlightHost,
+        hostAllSpots: hostSpots,
         shapeSpot: webgpuKit?.shapeHeadlightSpot,
       });
       made.group.traverse((o) => {
         const light = o as THREE.SpotLight;
         if (light.isSpotLight && light.castShadow) heldShadows.add(light.shadow);
       });
+      if (hostSpots) for (const spot of made.spotLights) darkOffscreen(spot);
       return made;
     };
     const dropHeadlights = (h: CarHeadlights) => {
@@ -2576,12 +2587,16 @@ export class DriveSession {
         // (the session's own spot stays held: it outlives the car)
         if (light.isSpotLight && light !== headlightSlot) heldShadows.delete(light.shadow);
       });
+      for (const spot of h.spotLights) forgetOffscreen(spot);
       h.dispose();
     };
     let carHeadlights = new CarHeadlights(carIdNow, {
       spotCount: headlightSpotCountFor(initialHeadlightConditions, settings.graphics.quality),
+      spotHost: headlightHost,
+      hostAllSpots: hostSpots,
       shapeSpot: webgpuKit?.shapeHeadlightSpot,
     });
+    if (hostSpots) for (const spot of carHeadlights.spotLights) darkOffscreen(spot);
     carHeadlights.attach(carRig.chassisGroup);
     const syncHeadlightSpots = () => {
       const wanted = desiredHeadlightSpots();
