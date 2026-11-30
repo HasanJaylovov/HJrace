@@ -174,7 +174,16 @@
     },
     "mousePedals": {
       "label": "Mouse pedals",
-      "hint": "Up from the middle of the screen for throttle, down for brake"
+      "hint": "Up from the middle of the screen for throttle, down for brake",
+      "buttonsHint": "Left button for throttle, right button for brake",
+      "options": {
+        "height": "Mouse height",
+        "buttons": "Buttons"
+      }
+    },
+    "mouseButtonShift": {
+      "label": "Mouse buttons shift",
+      "hint": "Left button shifts down, right button shifts up"
     },
     "mousePedalTravel": {
       "label": "Pedal travel",

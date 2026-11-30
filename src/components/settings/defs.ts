@@ -295,23 +295,42 @@ export const mouseSteer = toggle({
   ...top("mouseSteer"),
 });
 
-/** The mouse pedals ride on mouse steering (its key switches both), and their tuning on the pedals */
-const needsMouseSteer = (env: SettingsEnv) => (env.settings.mouseSteer ? null : t("settings.off.mouseSteer"));
-const needsMousePedals = (env: SettingsEnv) =>
-  needsMouseSteer(env) ?? (env.settings.mousePedals.enabled ? null : t("settings.off.mousePedals"));
+/**
+ * The mouse pedals ride on mouse steering (its key switches both) and show only with it; the height's tuning only with
+ * the pedals on the pointer's height, and the buttons' shifts only with the pedals off the buttons
+ */
+const noMouseSteer = (env: SettingsEnv) => !env.settings.mouseSteer;
+const noHeightPedals = (env: SettingsEnv) => noMouseSteer(env) || env.settings.mousePedals.mode !== "height";
 
-export const mousePedals = toggle({
+export const mousePedals = choice("segmented", {
   id: "mousePedals",
   get label() { return rt("mousePedals.label"); },
-  hint: () => rt("mousePedals.hint"),
-  off: needsMouseSteer,
-  ...mouse("enabled"),
+  hint: (env) => {
+    const mode = env.settings.mousePedals.mode;
+    return mode === "height" ? rt("mousePedals.hint") : mode === "buttons" ? rt("mousePedals.buttonsHint") : undefined;
+  },
+  options: () => [
+    { id: "off", label: t("settings.values.off") },
+    { id: "height", label: rt("mousePedals.options.height") },
+    { id: "buttons", label: rt("mousePedals.options.buttons") },
+  ],
+  hidden: noMouseSteer,
+  ...mouse("mode"),
 });
 
-/** Controls > Keyboard's Mouse card: steering, then the pedals and their tuning */
+export const mouseButtonShift = toggle({
+  id: "mouseButtonShift",
+  get label() { return rt("mouseButtonShift.label"); },
+  hint: () => rt("mouseButtonShift.hint"),
+  hidden: (env) => noMouseSteer(env) || env.settings.mousePedals.mode === "buttons",
+  ...mouse("buttonShift"),
+});
+
+/** Controls > Keyboard's Mouse card: steering, then the pedals, the buttons' shifts and the height's tuning */
 export const mouseRows: RowDef[] = [
   mouseSteer,
   mousePedals,
+  mouseButtonShift,
   slider({
     id: "mousePedalTravel",
     get label() { return rt("mousePedalTravel.label"); },
@@ -321,7 +340,7 @@ export const mouseRows: RowDef[] = [
     max: MOUSE_PEDAL_TRAVEL_MAX,
     step: 0.05,
     format: pct,
-    off: needsMousePedals,
+    hidden: noHeightPedals,
     ...mouse("travel"),
   }),
   slider({
@@ -333,7 +352,7 @@ export const mouseRows: RowDef[] = [
     max: MOUSE_PEDAL_DEADZONE_MAX,
     step: 0.01,
     format: pct,
-    off: needsMousePedals,
+    hidden: noHeightPedals,
     ...mouse("deadzone"),
   }),
   toggle({
@@ -341,7 +360,7 @@ export const mouseRows: RowDef[] = [
     get label() { return rt("mousePedalInvert.label"); },
     hint: () => rt("mousePedalInvert.hint"),
     advanced: true,
-    off: needsMousePedals,
+    hidden: noHeightPedals,
     ...mouse("invert"),
   }),
 ];

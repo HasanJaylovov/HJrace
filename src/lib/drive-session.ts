@@ -2099,7 +2099,7 @@ export class DriveSession {
       builtCircuit.racingLineMesh.visible = racingLineShown(next.racingLine);
       if (prev.mouseSteer && !next.mouseSteer) mouseSteerValue = 0;
       // Switched on with the pointer anywhere, the mouse pedals wait for it to come back to the middle
-      if (next.mouseSteer !== prev.mouseSteer || next.mousePedals.enabled !== prev.mousePedals.enabled) mousePedals.release();
+      if (next.mouseSteer !== prev.mouseSteer || next.mousePedals.mode !== prev.mousePedals.mode) mousePedals.release();
       const customChanged =
         next.customLivery.primary !== prev.customLivery.primary ||
         next.customLivery.secondary !== prev.customLivery.secondary ||
@@ -3728,7 +3728,7 @@ export class DriveSession {
       kb.clutch = approach(kb.clutch, keys.clutch ? 1 : 0, dtSeconds / (keys.clutch ? KB_CLUTCH_IN_S : KB_CLUTCH_OUT_S));
       // The mouse pedals, with mouse steering: analogue like a pad's triggers, so no ramp and no pedal help. Up while
       // the car isn't being driven with them, and then they wait for the pointer to come back to the middle
-      const mousePedalsOn = settingsNow.mouseSteer && settingsNow.mousePedals.enabled;
+      const mousePedalsOn = settingsNow.mouseSteer && settingsNow.mousePedals.mode === "height";
       const mousePedalsLive = mousePedalsOn && driving && !freeCamControl;
       const mousePedal = mousePedals.update(mouseOffsetOf(mouseClientY, window.innerHeight), settingsNow.mousePedals, mousePedalsLive);
       const mousePedalsWaiting = mousePedalsLive && mousePedals.waiting;
