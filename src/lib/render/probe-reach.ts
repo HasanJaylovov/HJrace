@@ -18,6 +18,9 @@ import { staticShadowRoots, staticRootsSignature } from "./static-shadow-epoch";
  * skinned and batched meshes are always drawn.
  */
 
+/** The meshes a face's render has hidden (nothing of them inside it), while it renders (WebGPU's bundles keep them) */
+export const reachHidden = new WeakSet<THREE.Object3D>();
+
 const CELL_M = 48;
 /** Cells per side of a tile: a tile's box is tested first, its cells' boxes only when it meets the frustum */
 const TILE_CELLS = 8;
@@ -218,12 +221,16 @@ export class ProbeReach {
       if (inside) continue;
       mesh.visible = false;
       this.hidden.push(mesh);
+      reachHidden.add(mesh);
     }
     this.culled += this.hidden.length;
   }
 
   restore(): void {
-    for (const o of this.hidden) o.visible = true;
+    for (const o of this.hidden) {
+      o.visible = true;
+      reachHidden.delete(o);
+    }
     this.hidden.length = 0;
   }
 }

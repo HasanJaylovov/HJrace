@@ -20,6 +20,9 @@ import { markComputeUploaded } from "./static-draws";
 
 type Clustered = ClusteredLightsNode & {
   isClusteredLightsNode: true;
+  clusteredLights: THREE.Light[];
+  _bufferSize: THREE.Vector2 | null;
+  _lightIndexes: unknown;
   updateSize(): void;
   setSize(width: number, height: number): void;
   _renderer: unknown;
@@ -52,6 +55,7 @@ class NightLighting extends THREE.Lighting {
       if (node._compute !== null) console.info(`[gpu] clustered light grid grew to ${clusterCount} clusters: every lit material builds again`);
       create(clusterCount);
     };
+    reuseLastGrid(node);
     return (node as unknown as THREE.LightsNode).setLights(lights);
   }
 
@@ -110,6 +114,84 @@ class NightLighting extends THREE.Lighting {
   }
 }
 
+/** `?profile`: renders that found the light grid as the compute before them left it, and computes run (A/B switch) */
+export const lightGridReuse = { enabled: true, reused: 0, computed: 0 };
+
+/**
+ * A render whose light grid the node's last compute already made skips the sort and the compute (three runs both in
+ * `updateBefore` of every lit render): same frame, same camera with the same matrices and planes, the same grid and
+ * storage, the same lights. Ultra's OIT pass is the case: its see-through render follows the opaque one with the same
+ * camera (~0.5 ms of sorting 167 lamps and a compute pass, a frame). The grid's buffer and the lights' textures hold
+ * what that compute left (a render with this node and another camera in between would have computed again); the
+ * uniforms point at the same camera's matrices.
+ * three upgrade: check ClusteredLightsNode.updateBefore still reads only the camera, the grid and the lights.
+ */
+function reuseLastGrid(node: Clustered): void {
+  type Frame = { frameId: number; camera: THREE.Camera | null };
+  const own = node as unknown as { updateBefore(frame: Frame): void };
+  const updateBefore = own.updateBefore.bind(node);
+  const view = new Float64Array(16);
+  const proj = new Float64Array(16);
+  const lights: THREE.Light[] = [];
+  let frameId = -1;
+  let camera: THREE.Camera | null = null;
+  let near = 0;
+  let far = 0;
+  let width = -1;
+  let height = -1;
+  let storage: unknown = null;
+  let compute: unknown = null;
+  const same = (a: Float64Array, b: ArrayLike<number>) => {
+    for (let i = 0; i < 16; i++) if (a[i] !== b[i]) return false;
+    return true;
+  };
+  own.updateBefore = (frame: Frame) => {
+    const cam = frame.camera as THREE.PerspectiveCamera;
+    const list = node.clusteredLights;
+    const size = node._bufferSize;
+    let hit =
+      lightGridReuse.enabled &&
+      frame.frameId === frameId &&
+      cam === camera &&
+      cam.near === near &&
+      cam.far === far &&
+      size !== null &&
+      size.x === width &&
+      size.y === height &&
+      node._lightIndexes === storage &&
+      node._compute === compute &&
+      list.length === lights.length &&
+      same(view, cam.matrixWorldInverse.elements) &&
+      same(proj, cam.projectionMatrix.elements);
+    if (hit) {
+      for (let i = 0; i < list.length; i++) {
+        if (list[i] !== lights[i]) {
+          hit = false;
+          break;
+        }
+      }
+    }
+    if (hit) {
+      lightGridReuse.reused++;
+      return;
+    }
+    updateBefore(frame);
+    lightGridReuse.computed++;
+    frameId = frame.frameId;
+    camera = cam;
+    near = cam.near;
+    far = cam.far;
+    width = node._bufferSize?.x ?? -1;
+    height = node._bufferSize?.y ?? -1;
+    storage = node._lightIndexes;
+    compute = node._compute;
+    view.set(cam.matrixWorldInverse.elements);
+    proj.set(cam.projectionMatrix.elements);
+    lights.length = list.length;
+    for (let i = 0; i < list.length; i++) lights[i] = list[i];
+  };
+}
+
 /**
  * Puts clustered lighting on the renderer (before anything lit is built: the materials' lighting is built with it),
  * its grid for `scene` allocated up front for the largest view `size` says the scene will be drawn at
@@ -117,6 +199,7 @@ class NightLighting extends THREE.Lighting {
 export function installClusteredLighting(renderer: unknown, scene?: THREE.Scene, size?: { width: number; height: number }): void {
   const lighting = new NightLighting();
   (renderer as unknown as { lighting: THREE.Lighting }).lighting = lighting;
+  if (new URLSearchParams(window.location.search).has("profile")) (window as unknown as { __lcLightGrid?: unknown }).__lcLightGrid = lightGridReuse;
   if (!scene || !size || !(size.width > 0 && size.height > 0)) return;
   const buffer = new THREE.Vector2();
   (renderer as { getDrawingBufferSize?(v: THREE.Vector2): THREE.Vector2 }).getDrawingBufferSize?.(buffer);

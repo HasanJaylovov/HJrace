@@ -71,6 +71,12 @@ export interface WingMirrorOptions {
    * pipelines are compiled for its formats and sample count
    */
   screenTarget?: () => THREE.RenderTarget | null;
+  /**
+   * WebGPU: the reflection probe's cull of the circuit's merged meshes (probe-reach.ts): the rear view leaves out those
+   * with nothing inside its 35 degree, 250 m view (each merged mesh spans the lap, so the frustum test passed nearly
+   * all of them: ~190 draws a rear view at RISE). The GPU would have clipped them, so the picture is the same
+   */
+  reach?: { hideOutside(camera: THREE.Camera): void; restore(): void } | null;
 }
 
 export interface GlassPatch {
@@ -203,6 +209,7 @@ export class WingMirrors {
   private readonly camWorld = new THREE.Vector3();
   private readonly sphere = new THREE.Sphere();
   private readonly shadows = new ShadowHold();
+  private readonly reach: WingMirrorOptions["reach"];
 
   constructor(
     renderer: THREE.WebGLRenderer,
@@ -218,6 +225,7 @@ export class WingMirrors {
     this.hideRoot = options.hide ?? carModelRoot;
     this.outside = options.outside ?? false;
     this.screenTarget = options.screenTarget ?? null;
+    this.reach = options.reach ?? null;
     this.coversSides = options.coversSides ?? true;
     const materials = options.materials ?? MIRROR_MATERIALS;
     this.cam = new THREE.PerspectiveCamera(CAMERA_FOV_DEG, RT_ASPECT, CAMERA_NEAR, CAMERA_FAR);
@@ -427,8 +435,10 @@ export class WingMirrors {
       r.setRenderTarget(rt as THREE.WebGLRenderTarget);
       // The post-processing chain turns the renderer's autoClear off: without this the depth stays 0 and nothing draws
       r.clear();
+      this.reach?.hideOutside(this.cam);
       r.render(this.scene, this.cam);
     } finally {
+      this.reach?.restore();
       r.setRenderTarget(prevTarget);
       r.xr.enabled = prevXr;
       this.hideRoot.visible = carVisible;

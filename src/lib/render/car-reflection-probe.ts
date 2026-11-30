@@ -100,6 +100,11 @@ export class CarReflectionProbe {
   /** Leaves out of each face the circuit meshes with nothing inside it (probe-reach.ts) */
   private readonly reach = new ProbeReach();
 
+  /** Its cull of the circuit's merged meshes, built as it runs: other small views of the circuit can use it too */
+  get viewReach(): ProbeReach {
+    return this.reach;
+  }
+
   constructor(
     private readonly renderer: THREE.WebGLRenderer,
     private readonly scene: THREE.Scene,

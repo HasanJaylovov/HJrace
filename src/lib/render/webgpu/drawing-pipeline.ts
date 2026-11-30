@@ -1,5 +1,6 @@
 import { StandardDrawingPipeline } from "three/webgpu";
 import { casterSwapFor } from "./headlight-casters";
+import type { StaticBundler } from "./static-bundles";
 
 /**
  * The renderer's drawing pipeline (three r187's `Renderer.drawingPipeline`: builds each render's list of draws) with
@@ -17,6 +18,9 @@ import { casterSwapFor } from "./headlight-casters";
  * renders the scene many times in one frame, showing and hiding parts between renders (the parked opponents, the
  * hidden blur discs), and a see-through render that drew an earlier render's list compiled none of what was shown
  * since: those pipelines were built in the race instead.
+ *
+ * A render's fixed opaque draws can go to a bundle instead of its list (static-bundles.ts): `bundler` decides per list
+ * (when it begins) and per draw (when it is pushed); a reused list keeps what its first render took.
  *
  * The headlight's shadow (headlight-casters.ts) draws the circuit's merged stand-ins in place of its static casters: a
  * list built for that camera skips the meshes they stand for and takes the stand-ins (on no layer, so no other camera
@@ -64,6 +68,12 @@ export class LcDrawingPipeline extends StandardDrawingPipeline {
   reused = 0;
   /** Off: every render walks the scene, as three does (`?profile` A/B) */
   enabled = true;
+  /** Takes a render's fixed opaque draws into a bundle (static-bundles.ts), or null */
+  bundler: StaticBundler | null = null;
+  /** The list being built gives its eligible draws to the bundler */
+  private bundling = false;
+  /** The render context of the render in progress (set in `begin`) */
+  private context: unknown = null;
 
   /** The renders in progress (`_renderScene` calls), outermost first */
   private readonly stack: number[] = [];
@@ -131,7 +141,13 @@ export class LcDrawingPipeline extends StandardDrawingPipeline {
     return Boolean(last && last.ord === place.prev && last.list.scene === scene && this.builtBy.get(last.list)?.frame === this.frameId());
   }
 
+  begin(...args: Parameters<StandardDrawingPipeline["begin"]>): void {
+    this.context = args[1];
+    super.begin(...args);
+  }
+
   beginRenderList(renderList: RenderListLike): void {
+    this.bundling = false;
     const frameId = this.frameId();
     const place = this.placeNow();
     const built = this.builtBy.get(renderList);
@@ -151,6 +167,21 @@ export class LcDrawingPipeline extends StandardDrawingPipeline {
       this.builtBy.delete(renderList);
     }
     super.beginRenderList(renderList as never);
+    // Only in a render (a compile must see every draw), never for the headlight's shadow
+    if (this.bundler !== null && place !== undefined && this.swap === null) {
+      this.bundling = this.bundler.beginList(renderList, renderList.scene, renderList.camera, this.context);
+    }
+  }
+
+  isCulled(object: unknown, camera: unknown): boolean {
+    const culled = (StandardDrawingPipeline.prototype as unknown as PipelineHooks).isCulled.call(this, object, camera);
+    if (culled && this.bundling) this.bundler!.culled(object);
+    return culled;
+  }
+
+  pushRenderItem(renderList: unknown, object: unknown, geometry: unknown, material: unknown, groupOrder: number, z: number, group: unknown, clippingContext: unknown): void {
+    if (this.bundling && this.bundler!.take(object, geometry, material, groupOrder, z, group, clippingContext)) return;
+    (StandardDrawingPipeline.prototype as unknown as PipelineHooks).pushRenderItem.call(this, renderList, object, geometry, material, groupOrder, z, group, clippingContext);
   }
 
   project(...args: Parameters<StandardDrawingPipeline["project"]>): void {
@@ -175,6 +206,10 @@ export class LcDrawingPipeline extends StandardDrawingPipeline {
 
   finishRenderList(renderList: RenderListLike): void {
     this.swap = null;
+    if (this.bundling) {
+      this.bundling = false;
+      this.bundler!.finishList(renderList);
+    }
     if (this.reusing === renderList) {
       this.reusing = null;
       // Its lights still go on, as its finish() does: the lights' node is one per scene (three's Lighting.getNode),
