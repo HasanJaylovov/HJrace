@@ -729,10 +729,21 @@ export class DeviceInputReader {
           frame.wheelClutchConnected = Boolean(wheel.clutch && findPad(pads, wheel.clutch.padId));
         }
         // A wheel not set up yet shifts on bumpers and leaves MFD / TC dials unbound so wheel paddles never adjust TC
-        const map = isLikelyWheel(pad) ? WHEEL_FALLBACK_BUTTONS : settings.padButtons;
+        const likelyWheel = isLikelyWheel(pad);
+        const map = likelyWheel ? WHEEL_FALLBACK_BUTTONS : settings.padButtons;
         for (const { id } of PAD_ACTIONS) {
           const button = map[id];
           if (button !== null && (pad.mapping === "standard" ? padButtonDown(pad, button) : buttonDown(pad, button))) held.add(id);
+        }
+        // The flying-lap restart has no fallback button: such a wheel honours the button bound to it, on the wheel's
+        // own bindings or the controller's
+        if (likelyWheel) {
+          const own = wheel.buttons.flyingLap;
+          const asPad = settings.padButtons.flyingLap;
+          const down = own
+            ? buttonBindingDown(findPad(pads, own.padId), own)
+            : asPad !== null && (pad.mapping === "standard" ? padButtonDown(pad, asPad) : buttonDown(pad, asPad));
+          if (down) held.add("flyingLap");
         }
         source = `${frame.source}:${pad.id}`;
       }
