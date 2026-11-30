@@ -26,7 +26,7 @@ import { ROOM_AI_SKILL_DEFAULT, roomAiRoster } from '../../src/lib/sim/room-ai-r
 import { AI_SKILL_LEVELS } from '../../src/lib/sim/ai-tuning';
 import { aiRivalsOnly } from '../../src/lib/sim/room-ai-roster';
 import { roomAiQualifyingTimes } from '../../src/lib/sim/room-ai-qualifying';
-import { loadCircuit, RoomRaceHarness } from '../lib/room-race-harness';
+import { autopilotCar, loadCircuit, RoomRaceHarness } from '../lib/room-race-harness';
 
 const VERSIONS = { proto: PROTOCOL_VERSION, sim: carPhysicsVersion('lc26') };
 
@@ -535,6 +535,24 @@ if (!circuit) {
     const order = (start?.grid ?? []).map((id) => id.startsWith('bot_') ? id : 'player');
     console.log(`      grid from qualifying: ${order.join(', ')} (${times.map((t) => `${t.peer} ${((t.ms ?? 0) / 1000).toFixed(3)}`).join(', ')})`);
     check('the grid is drawn from those times', start !== null && start.grid.indexOf('bot_1') >= 0 && start.qualifying?.some((t) => t.peer === 'bot_1' && t.ms === times.find((x) => x.peer === 'bot_1')?.ms) === true);
+  }
+
+  section('a full room: 16 players and 2 AI cars on the grid');
+  {
+    const car = autopilotCar('lc26', track, root);
+    const spots = (rolling: boolean) =>
+      Array.from({ length: 18 }, (_, slot) => {
+        car.resetToStartGrid(rolling, slot, rolling ? 18 : undefined, true);
+        return { s: car.sMeters, lat: car.lateralOffsetM, ok: Number.isFinite(car.worldPosition.x) && Number.isFinite(car.worldPosition.z) };
+      });
+    for (const rolling of [false, true]) {
+      const g = spots(rolling);
+      const L = track.totalLengthM;
+      const back = (i: number) => ((g[0].s - g[i].s) % L + L) % L;
+      const inOrder = g.every((p, i) => p.ok && (i === 0 || back(i) > back(i - 1) - 0.5));
+      const onRoad = g.every((p) => Math.abs(p.lat) < track.getSampleAtDistance(p.s).width / 2);
+      check(`${rolling ? 'rolling' : 'standing'}: all 18 slots on the road, each behind the last`, inOrder && onRoad, `slot 18 is ${back(17).toFixed(0)} m behind pole`);
+    }
   }
 
   section('the host leaves mid-race');
