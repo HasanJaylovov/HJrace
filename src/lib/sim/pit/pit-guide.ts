@@ -6,11 +6,11 @@
  * - The fork: the stored lane runs on the road for a stretch before it leaves it (`PitLaneModel.leaveM`), so the path
  *   eases off the racing line onto that stretch over `PIT_GUIDE_BLEND_M` of the lap, joined `JOIN_BEFORE_M` before the leave
  *   point (on the road, clear of the entry gore and its wall). A lane with less road than that before its leave point
- *   (Willow Springs, the RISE Motordrome, Monaco) is met on the road beside where it starts, on its side of the road.
+ *   (the RISE Motordrome's 20 m, Monaco's 48 m) is met on the road beside where it starts, on its side of the road.
  * - Down the lane on its centreline, then sideways into the box the way the AI turns in (ai-pit.ts `intoBoxOffsetM`),
  *   ending exactly on the box.
- * - Smooth: most circuits' stored lane is the porter's ~80-point copy, straight between points with corners of 20-50°
- *   every 15-25 m, and a guide drawn along it zigzags. The guide follows a curve through those points instead
+ * - Smooth: a lane stored as the porter's ~80-point copy (Okayama's, Qiddiya's) is straight between points with
+ *   corners of 20-50° every 15-25 m, and a guide drawn along it zigzags. The guide follows a curve through those points instead
  *   (`smoothLane`): it bends where the lane bends (Monaco's entry turns hard between walls just past the leave point)
  *   with no corners. The fork is smoothed across the road too, along the lap, so it never cuts one of the lap's corners.
  * - No pit lane, no path.
@@ -29,7 +29,7 @@ export const PIT_GUIDE_BLEND_M = 120;
 const JOIN_BEFORE_M = 15;
 /** Spacing of the path's points (m) */
 export const PIT_GUIDE_STEP_M = 2;
-/** Where the lane starts off the road (Willow Springs), the path keeps this far inside the road edge until it nears it (m) */
+/** Where the lane starts off the road (older track data), the path keeps this far inside the road edge until it nears it (m) */
 const EDGE_INSET_M = 1;
 /** ... and turns out to where the lane starts over the last this many lap metres */
 const EDGE_EASE_M = 40;
