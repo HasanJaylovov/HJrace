@@ -1,8 +1,12 @@
 [
   {
     "date": "2026-11-30",
-    "title": "A support page, monthly support and a Supporter badge",
+    "title": "Online race control, a support page and a Supporter badge",
     "items": [
+      "Online races now have stewards. They watch for contact, brake tests and weaving, but for now they only note what they see while I check their calls, so nobody gets a penalty from them yet. Every driver also gets a safety rating on their profile from their online races.",
+      "After an online race you can report a driver from the results, and the host of a private room can remove a driver from the room.",
+      "Your online wins and podiums now count from your very first online race, even before you've set a lap on a board. Races from before this update that weren't counted still aren't, sorry about that.",
+      "Online races now start the way their cars' series do: GT3 and prototype races get a rolling start, and F1, classic and road car races start from the grid. In a private room the start follows the car class the host picks, and the host can still change it.",
       "Buy me a coffee now opens librecorsa.org/support: a short note from me, then every modder whose circuits, cars, tyres, physics or sounds are in the game and who takes donations, grouped by what they made, each with a button that goes straight to their own page.",
       "Added monthly support and a Supporter badge. Buy me a coffee is now Donate, on the title menu and in a new tile under Press & media on the home page, and the support page has a Support monthly button next to it. If you put the code from the page in your message, a small Supporter badge shows next to your driver names on the lap boards and driver profiles (Monthly Supporter while your monthly support runs). Nothing else changes: the cars, circuits and online races are the same for everyone.",
       "Regular players may now see a short line from me under the note after a drive, at most once a month, with a button to the support page. It stops for good once you press it, and the Android app never shows it.",
@@ -10,8 +14,8 @@
       "If another website shows the game inside its own page, you now get a button to play it on librecorsa.org instead, where your laps and settings save and your wheel works. librecorsa.org is the only official site.",
       "Old links to the game's first address, khazp.github.io/librecorsa, work again and carry over any saves still kept there."
     ],
-    "commits": 27,
-    "lastSha": "ca25f9cd694bf79c544a2e71929c1b180acc75cb"
+    "commits": 45,
+    "lastSha": "a8142ebb4a2717d9a8c2ce0ee4d73be7e8adf0a6"
   },
   {
     "date": "2026-11-28",
