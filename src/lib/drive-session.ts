@@ -200,6 +200,7 @@ import { createGpuLayer } from "@/lib/render/gpu-layer";
 import { checkShaderErrorsWanted, countContext } from "@/lib/render/gpu-counters";
 import { retainWebGLPrograms } from "@/lib/render/program-retention";
 import { SessionPerfMonitor, type PerfPhase } from "@/lib/render/session-perf";
+import { cpuPressure, msSinceHotPressure, startCpuPressure } from "@/lib/render/cpu-pressure";
 import { FramePacer } from "@/lib/render/frame-pacer";
 import {
   carriedLevel,
@@ -216,6 +217,7 @@ import {
   QualityGovernor,
   renderQuality,
   rememberLevel,
+  STEP_DOWN,
   type GovernorEvent,
   type PlanOptions,
   type RungId,
@@ -2685,11 +2687,15 @@ export class DriveSession {
     const autoQualityText = (g: PlayerSettings["graphics"]) =>
       g.autoQuality ? `auto quality on (lowest ${Math.round(g.autoQualityMinScale * 100)}%)` : "auto quality off";
     const ladderLength = (g: PlayerSettings["graphics"]) => ladderFor(g.quality, g.renderScale, planOpts(g)).length;
+    // The CPU's pressure where the browser reports it (cpu-pressure.ts): hot lately, the session starts no higher than
+    // the last one ended
+    startCpuPressure();
+    const pressureHot = msSinceHotPressure() < STEP_DOWN.pressureCoolMs;
     const startLevel = settings.graphics.autoQuality
-      ? carriedLevel(settings.graphics.quality, settings.graphics.renderScale, performance.now(), planOpts(settings.graphics))
+      ? carriedLevel(settings.graphics.quality, settings.graphics.renderScale, performance.now(), planOpts(settings.graphics), pressureHot)
       : 0;
     // A carried level names the rungs in the order they were taken
-    if (startLevel > 0) rungOrder = carriedOrder(settings.graphics.quality, settings.graphics.renderScale, performance.now(), planOpts(settings.graphics));
+    if (startLevel > 0) rungOrder = carriedOrder(settings.graphics.quality, settings.graphics.renderScale, performance.now(), planOpts(settings.graphics), pressureHot);
     const governor = new QualityGovernor(ladderLength(settings.graphics), startLevel);
     /** `?profile`: a ladder level set from the page (window.__lcQualityLevel), for testing the rungs; null: the governor's */
     let forcedQualityLevel: number | null = null;
@@ -7036,7 +7042,7 @@ export class DriveSession {
       if (driving && settingsNow.graphics.autoQuality && !inVr) {
         governorFed = true;
         if (draw) {
-          const event = governor.frame(nowMs, drawIntervalMs, frameBudgetMs(pacer.cap, displayRate.intervalMs));
+          const event = governor.frame(nowMs, drawIntervalMs, frameBudgetMs(pacer.cap, displayRate.intervalMs), cpuPressure());
           if (event) onQualityEvent(event, nowMs);
         }
       } else if (governorFed) {

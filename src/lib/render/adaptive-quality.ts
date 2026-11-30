@@ -60,11 +60,20 @@
  * then the other extras. While the resolve upscales, the anti-aliasing rung keeps it (dropping it would draw every
  * canvas pixel again) and takes bloom alone.
  *
+ * Compute Pressure (cpu-pressure.ts, Chromium on desktop and Android): the CPU's own word, serious or critical, is an
+ * early sign of heat or throttling. It never steps down on its own: a slow second is still a slow second by the same
+ * test. It only shortens the run of them that steps down (STEP_DOWN.pressureSlowWindows: two under serious, one under
+ * critical, three as ever otherwise). And it never steps up: a session starting soon after the last one stepped down
+ * starts one rung better only when the CPU has not been serious or critical for STEP_DOWN.pressureCoolMs (nominal or
+ * fair for a while); while it is hot, at the level the last one ended on. Without an observer (Safari, Firefox, iOS)
+ * nothing changes.
+ *
  * Two steps do compile, once (measured 29 Nov 2026, M4 Max): Native to Quality builds the TAAU chain (about 1.7 s the
  * first time; Quality to Balanced resizes in place, no hitch), and on desktop WebGL the first resolution step from
  * 100 % builds the EASU pass and the terminal pass's off-screen variant (one frame of about 165 ms; later steps none).
  */
 
+import type { CpuPressureState } from "./cpu-pressure";
 import { lightingOn } from "./lighting-look";
 
 export type GraphicsQuality = "low" | "medium" | "high" | "ultra";
@@ -873,7 +882,18 @@ export const STEP_DOWN = {
   resumeGraceMs: 3_000,
   /** A session starting this soon after the last one stepped down (ms) starts one rung better than it ended */
   carryMs: 10 * 60_000,
+  /** Slow windows in a row that step down once while the CPU's pressure (cpu-pressure.ts) is serious or critical */
+  pressureSlowWindows: { serious: 2, critical: 1 },
+  /** The CPU's pressure must have been below serious this long (ms) before a new session starts one rung better */
+  pressureCoolMs: 60_000,
 } as const;
+
+/** Slow windows in a row that step down once under the CPU's pressure (null: no observer, as ever) */
+export function slowWindowsFor(pressure: CpuPressureState | null): number {
+  if (pressure === "critical") return STEP_DOWN.pressureSlowWindows.critical;
+  if (pressure === "serious") return STEP_DOWN.pressureSlowWindows.serious;
+  return STEP_DOWN.slowWindows;
+}
 
 /** The frame budget (ms): 60 fps, or the cap, or the screen's own rate when the system holds the frames lower */
 export function frameBudgetMs(capFps: number, displayIntervalMs: number): number {
@@ -983,8 +1003,11 @@ export class QualityGovernor {
     this.slowRun = 0;
   }
 
-  /** A frame drawn while driving, `intervalMs` after the previous drawn one, against `budgetMs`: what to do now */
-  frame(nowMs: number, intervalMs: number, budgetMs: number): GovernorEvent | null {
+  /**
+   * A frame drawn while driving, `intervalMs` after the previous drawn one, against `budgetMs`: what to do now. The
+   * CPU's `pressure` (null where the browser has none) only shortens the run of slow seconds that steps down
+   */
+  frame(nowMs: number, intervalMs: number, budgetMs: number, pressure: CpuPressureState | null = null): GovernorEvent | null {
     if (this.graceUntilMs < 0) {
       this.graceUntilMs = nowMs + (this.started ? STEP_DOWN.resumeGraceMs : STEP_DOWN.startGraceMs);
       this.started = true;
@@ -1010,7 +1033,7 @@ export class QualityGovernor {
       this.slowRun = 0;
       return null;
     }
-    if (++this.slowRun < STEP_DOWN.slowWindows) return null;
+    if (++this.slowRun < slowWindowsFor(pressure)) return null;
     this.slowRun = 0;
     if (this.levelNow >= this.maxLevel) {
       if (this.floorSaid) return null;
@@ -1034,16 +1057,20 @@ let lastSession: { key: string; level: number; atMs: number; order?: readonly Ru
 const choiceKey = (quality: GraphicsQuality, renderScale: number, opts?: PlanOptions) =>
   `${quality}@${renderScale.toFixed(2)}${opts?.touch ? ":t" : ""}${opts?.sharpLow ? ":s" : ""}${opts?.upscale ? `:u${opts.upscale}` : ""}>${minScaleOf(opts).toFixed(2)}`;
 
-/** Where a new session starts: one rung better than the last ended, when that was recent and on the same graphics */
-export function carriedLevel(quality: GraphicsQuality, renderScale: number, nowMs: number, opts?: PlanOptions): number {
+/**
+ * Where a new session starts: one rung better than the last ended, when that was recent and on the same graphics.
+ * `hotPressure`: the CPU's pressure was serious or critical within STEP_DOWN.pressureCoolMs (cpu-pressure.ts), and the
+ * session starts where the last one ended instead (never better than without it)
+ */
+export function carriedLevel(quality: GraphicsQuality, renderScale: number, nowMs: number, opts?: PlanOptions, hotPressure = false): number {
   const last = lastSession;
   if (!last || last.key !== choiceKey(quality, renderScale, opts) || nowMs - last.atMs > STEP_DOWN.carryMs) return 0;
-  return Math.max(0, last.level - 1);
+  return hotPressure ? last.level : Math.max(0, last.level - 1);
 }
 
 /** The rung order the carried level was taken in (orderForBound), so the carried level names the same rungs */
-export function carriedOrder(quality: GraphicsQuality, renderScale: number, nowMs: number, opts?: PlanOptions): readonly RungId[] | undefined {
-  return carriedLevel(quality, renderScale, nowMs, opts) > 0 ? lastSession?.order : undefined;
+export function carriedOrder(quality: GraphicsQuality, renderScale: number, nowMs: number, opts?: PlanOptions, hotPressure = false): readonly RungId[] | undefined {
+  return carriedLevel(quality, renderScale, nowMs, opts, hotPressure) > 0 ? lastSession?.order : undefined;
 }
 
 /** Remembers a session's level for the next (on every step, so a session that ends any way is remembered) */

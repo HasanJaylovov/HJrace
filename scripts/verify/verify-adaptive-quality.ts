@@ -9,6 +9,8 @@
  *
  *   npx tsx scripts/verify/verify-adaptive-quality.ts
  */
+import type { CpuPressureState } from "../../src/lib/render/cpu-pressure";
+import { cpuPressure, hotPressure, msSinceHotPressure, notePressure, resetPressure } from "../../src/lib/render/cpu-pressure";
 import {
   carriedLevel,
   carriedOrder,
@@ -30,6 +32,7 @@ import {
   RENDER_SCALE_FLOOR,
   sharpLowStepAllowed,
   STEP_DOWN,
+  slowWindowsFor,
   type GovernorEvent,
   type GraphicsQuality,
   type PlanOptions,
@@ -55,14 +58,15 @@ function drive(
   seconds: number,
   interval: (i: number, tMs: number) => number,
   budgetMs = HZ60,
-  startMs = 0
+  startMs = 0,
+  pressure: CpuPressureState | null = null
 ): { atS: number; event: GovernorEvent }[] {
   const out: { atS: number; event: GovernorEvent }[] = [];
   let t = startMs;
   for (let i = 0; t < startMs + seconds * 1000; i++) {
     const dt = interval(i, t - startMs);
     t += dt;
-    const event = gov.frame(t, dt, budgetMs);
+    const event = gov.frame(t, dt, budgetMs, pressure);
     if (event) out.push({ atS: (t - startMs) / 1000, event });
   }
   return out;
@@ -424,6 +428,40 @@ check("Budget: the system's 30 Hz (iOS Low Power Mode) when it holds every page 
   check("No Lowest resolution given and an explicit 60% are the same choice", carriedLevel("medium", 1, 8000, { minScale: 0.6 }) === 2);
   const g = new QualityGovernor(5, 7);
   check("A carried level is clamped to the ladder", g.level === 5);
+}
+
+// --- The CPU's pressure (Compute Pressure, cpu-pressure.ts) ---
+{
+  const firstStep = (pressure: CpuPressureState | null, interval: (i: number) => number = (i) => (i % 8 === 0 ? 2 * HZ60 : HZ60)) =>
+    drive(new QualityGovernor(5), 60, interval, HZ60, 0, pressure)[0]?.atS ?? -1;
+  const base = firstStep(null);
+  check("No observer, or nominal or fair: the step comes when it always did", base > 0 && firstStep("nominal") === base && firstStep("fair") === base, `${base.toFixed(1)} s`);
+  const serious = firstStep("serious");
+  const critical = firstStep("critical");
+  check("Serious: a second sooner (two slow seconds); critical: two sooner (one)", serious > 0 && critical > 0 && Math.abs(base - serious - 1) < 0.1 && Math.abs(base - critical - 2) < 0.1, `${base.toFixed(1)} / ${serious.toFixed(1)} / ${critical.toFixed(1)} s`);
+  check("Critical pressure with smooth frames: never a step on its own", drive(new QualityGovernor(5), 300, () => HZ60, HZ60, 0, "critical").length === 0);
+  check("Critical with one hitch a second (a garbage collection): no step", drive(new QualityGovernor(5), 300, (i) => (i % 60 === 0 ? 100 : HZ60), HZ60, 0, "critical").length === 0);
+  check("The run under pressure: 3 / 2 / 1 slow seconds", slowWindowsFor(null) === 3 && slowWindowsFor("fair") === 3 && slowWindowsFor("serious") === 2 && slowWindowsFor("critical") === 1);
+  {
+    const g = new QualityGovernor(5);
+    drive(g, 120, () => HZ60, HZ60, 0, "nominal");
+    check("Nominal for minutes: never a step back up within the session", (drive(g, 60, () => 2 * HZ60, HZ60, 120_000, "nominal"), g.level > 0) && (drive(g, 600, () => HZ60, HZ60, 180_000, "nominal"), g.level > 0));
+  }
+
+  rememberLevel("medium", 1, 3, 100_000);
+  check("Hot lately: the next session starts where the last ended, no better", carriedLevel("medium", 1, 110_000, undefined, true) === 3);
+  check("...cooled (or no observer): one rung better, as ever", carriedLevel("medium", 1, 110_000, undefined, false) === 2 && carriedLevel("medium", 1, 110_000) === 2);
+  check("...and pressure never carries a level past the 10 minutes", carriedLevel("medium", 1, 100_000 + STEP_DOWN.carryMs + 1, undefined, true) === 0);
+  rememberLevel("medium", 1, 0, 120_000);
+
+  resetPressure();
+  check("No observer: no state, never hot", cpuPressure() === null && msSinceHotPressure(1e9) === Infinity);
+  notePressure("serious", 5000);
+  notePressure("bogus", 6000);
+  check("A serious reading is kept, an unknown one ignored", cpuPressure() === "serious" && hotPressure(cpuPressure()) && msSinceHotPressure(5000 + STEP_DOWN.pressureCoolMs - 1) < STEP_DOWN.pressureCoolMs);
+  notePressure("nominal", 7000);
+  check("Back to nominal: hot until the cool time has passed", !hotPressure(cpuPressure()) && msSinceHotPressure(5000 + STEP_DOWN.pressureCoolMs + 1) > STEP_DOWN.pressureCoolMs);
+  resetPressure();
 }
 
 // --- GPU-bound or CPU-bound (the GPU timer) ---
