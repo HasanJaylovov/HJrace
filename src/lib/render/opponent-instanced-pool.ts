@@ -8,6 +8,7 @@ import { patchShader, type ShaderPatch } from "./shader-patch";
 import { tyrePoolMaterial } from "./tyre-deformation";
 import { poolLiveryFrameKey, poolLiveryOf } from "./pool-livery";
 import { LiverySheet } from "./livery-sheet";
+import { FarModel, farModelKey } from "./car-far-lod";
 
 /*
  * The AI field drawn by part, not by car. Every opponent's rig is still built, posed and updated as before (LOD, wheel
@@ -31,6 +32,18 @@ import { LiverySheet } from "./livery-sheet";
 
 /** How often a car is walked for meshes it added (a late model load) */
 const RESCAN_MS = 1000;
+
+/*
+ * The far level's handover (car-far-lod.ts), by a car's length on its render target: from FAR_START_PX down to
+ * FAR_FULL_PX both are drawn, the far level dithering in over the parts. `?carFar=0` turns it off, `?carFarPx=<px>`
+ * sets the start (checks), `?carFarLog` logs each model's bake
+ */
+const FAR_PARAMS = typeof window === "undefined" ? null : new URLSearchParams(window.location.search);
+const FAR_ENABLED = FAR_PARAMS?.get("carFar") !== "0";
+const FAR_LOG = FAR_PARAMS?.has("carFarLog") ?? false;
+const FAR_PX_PARAM = Number(FAR_PARAMS?.get("carFarPx") ?? NaN);
+const FAR_START_PX = Number.isFinite(FAR_PX_PARAM) ? FAR_PX_PARAM : 72;
+const FAR_FULL_PX = FAR_START_PX * 0.72;
 
 interface Part {
   mesh: THREE.Mesh;
@@ -67,6 +80,16 @@ interface CarParts {
   /** Its reach this frame (in the pool's frame): a camera that cannot see it draws none of its parts */
   center: THREE.Vector3;
   radius: number;
+  /** Its model's far level (car-far-lod.ts), its key (its poolable meshes), and its row of colours there (-1: none) */
+  far: FarModel | null;
+  farKey: string;
+  farRow: number;
+  /** Its root's matrix in the pool's frame this frame (the far level's instance) */
+  rootMatrix: Float32Array;
+  /** The car's poolable meshes, in the bake's order (refreshed when the parts change) */
+  meshes: THREE.Mesh[];
+  /** The layers its parts are drawn on (its far level's) */
+  layers: number;
 }
 
 /** A car's values for this frame's instances */
@@ -78,7 +101,7 @@ export interface PoolCarValues {
   lamp: THREE.Color | null;
 }
 
-type Vary = "emissive" | "color" | "paint" | null;
+type Vary = "emissive" | "color" | "paint" | "far" | null;
 
 const _m = new THREE.Matrix4();
 const IDENTITY = new THREE.Matrix4();
@@ -108,7 +131,7 @@ function seen(center: THREE.Vector3, radius: number, far: number): boolean {
  */
 const BASE_STRIDE = 12;
 function strideOf(vary: Vary): number {
-  return vary === "paint" ? 20 : vary === "emissive" ? 16 : BASE_STRIDE;
+  return vary === "paint" ? 20 : vary === "emissive" || vary === "far" ? 16 : BASE_STRIDE;
 }
 
 /** Two values 0-1 in one float, ten bits each (unpacked in the shaders: hi = floor(p / 1024) / 1023, lo = mod(p, 1024) / 1023) */
@@ -162,6 +185,8 @@ class Bucket {
     g.setAttribute("aLcGrimePlane", new THREE.InterleavedBufferAttribute(data, 4, 4));
     g.setAttribute("aLcLamp", new THREE.InterleavedBufferAttribute(data, 3, 8));
     if (this.vary === "emissive") g.setAttribute("aLcEmissive", new THREE.InterleavedBufferAttribute(data, 3, 12));
+    // 12-15 aLcFarInst: the far level's row of colours and its handover fade (car-far-lod.ts)
+    if (this.vary === "far") g.setAttribute("aLcFarInst", new THREE.InterleavedBufferAttribute(data, 4, 12));
     if (this.vary === "paint") {
       g.setAttribute("aLcPoolSc", new THREE.InterleavedBufferAttribute(data, 1, 11));
       g.setAttribute("aLcLivTile", new THREE.InterleavedBufferAttribute(data, 4, 12));
@@ -231,7 +256,12 @@ class Bucket {
       d[o + 10] = car.lamp.b;
     } else d[o + 8] = d[o + 9] = d[o + 10] = 0;
     d[o + 11] = 0;
-    if (this.vary === "emissive") {
+    if (this.vary === "far") {
+      d[o + 12] = car.farRow < 0 ? 0 : car.farRow;
+      d[o + 13] = extra;
+      d[o + 14] = 0;
+      d[o + 15] = 0;
+    } else if (this.vary === "emissive") {
       const mat = own as THREE.MeshStandardMaterial | null;
       const k = mat?.emissive ? (mat.emissiveIntensity ?? 1) : 0;
       d[o + 12] = mat?.emissive ? mat.emissive.r * k : 0;
@@ -394,6 +424,22 @@ export class OpponentCarPool {
   private sheet: LiverySheet | null = null;
   private readonly sheetU: { value: THREE.Texture } = { value: new THREE.Texture() };
   private sheetTile = 1024;
+  /** The models' far levels (car-far-lod.ts), by their key, and the instanced draw of each */
+  private readonly farModels = new Map<string, FarModel>();
+  private readonly farBuckets = new Map<FarModel, Bucket>();
+  /** A car's size on its render target (px, its length) below which it starts onto its far level, and is wholly on it */
+  private farStartPx = FAR_START_PX;
+  private farFullPx = FAR_FULL_PX;
+  private farFrame = 0;
+
+  /**
+   * When a car hands over to its far level: it starts below `startPx` (its length on the render target) and is wholly
+   * on it below `fullPx`. Zero turns the far level off
+   */
+  setFarPixels(startPx: number, fullPx: number): void {
+    this.farStartPx = startPx;
+    this.farFullPx = Math.min(fullPx, startPx - 1);
+  }
 
   /** The livery sheet's tile size (px): 512 on Low and phones. Takes effect for a sheet made after it */
   setLiveryTile(px: number): void {
@@ -427,6 +473,7 @@ export class OpponentCarPool {
   /** Starts a frame's cars (their world matrices current) */
   begin(): void {
     this.frameCars.length = 0;
+    this.farFrame++;
     if (this.sheet) {
       this.sheet.tick();
       this.sheetU.value = this.sheet.texture;
@@ -464,6 +511,7 @@ export class OpponentCarPool {
         this.restore(p);
         continue;
       }
+      if (parts.count === 0) parts.layers = p.mask;
       const n = parts.count++;
       if (parts.matrices.length < (n + 1) * 16) {
         const grown = new Float32Array(parts.matrices.length * 2);
@@ -496,26 +544,114 @@ export class OpponentCarPool {
     if (parts.count === 0) return;
     parts.center.addVectors(min, max).multiplyScalar(0.5);
     parts.radius = min.distanceTo(max) * 0.5;
+    if (this.atOrigin) parts.rootMatrix.set(root.matrixWorld.elements);
+    else _m.multiplyMatrices(_inv, root.matrixWorld).toArray(parts.rootMatrix, 0);
+    this.farFor(root, parts, nowMs, hide);
     this.frameCars.push(parts);
+  }
+
+  /** The car's far level and its row there (baked from this car if its model has none yet) */
+  private farFor(root: THREE.Object3D, parts: CarParts, nowMs: number, hide: boolean): void {
+    parts.farRow = -1;
+    if (this.farStartPx <= 0 || !FAR_ENABLED) return;
+    if (!parts.far) {
+      const key = parts.farKey;
+      let model = this.farModels.get(key);
+      if (!model) {
+        model = new FarModel();
+        this.farModels.set(key, model);
+        const m = model;
+        m.onReady = () => {
+          // The baked mesh replaces the placeholder: its draw is made again with it
+          const old = this.farBuckets.get(m);
+          if (old) {
+            old.dispose();
+            this.farBuckets.delete(m);
+          }
+          if (FAR_LOG) console.info(`[pool] far level ${m.id}: ${m.stats.srcTris} -> ${m.stats.tris} triangles, ${m.stats.verts} vertices, bake ${m.stats.bakeMs.toFixed(1)} ms`);
+        };
+        m.onFail = (why) => {
+          if (FAR_LOG) console.info(`[pool] far level ${m.id} not made: ${why} (${m.stats.srcTris} triangles, ${m.stats.srcVerts} vertices)`);
+        };
+        if (FAR_LOG) console.info(`[pool] far level ${m.id}: baking from ${parts.meshes.length} meshes`);
+        model.bake(root, parts.meshes, (mesh) => {
+          const p = parts.parts.find((q) => q.mesh === mesh);
+          return Boolean(p && p.mask !== 0 && shownUnder(mesh, root));
+        });
+      }
+      parts.far = model;
+    }
+    const model = parts.far;
+    if (model.failed) return;
+    // The warm-up's rigs bake the far level and compile it, and take no row
+    if (!hide) return;
+    model.tick(this.farFrame);
+    parts.farRow = model.rowOf(root, parts.meshes, nowMs);
+  }
+
+  /** The far level's instanced draw for `model` (its material prepared as the pool's others) */
+  private farBucket(model: FarModel, layers: number): Bucket {
+    const material = model.material;
+    if (!this.prepared.has(material)) {
+      this.prepared.add(material);
+      prepareCarSurfaceMaterial(material);
+    }
+    if (this.lampsOn && !lampPrepared.has(material)) {
+      prepareLampMaterial(material);
+      lampPrepared.add(material);
+    }
+    let b = this.farBuckets.get(model);
+    if (!b) {
+      b = new Bucket(this.group, model.geometry, material, "far", layers, false, true, 0);
+      this.farBuckets.set(model, b);
+    }
+    return b;
   }
 
   /**
    * Fills the instances for one render with this frame's cars that `camera` can see (beside it and nearer than its
    * far plane): a car out of a mirror's or a reflection face's view adds no draw there. `all`: every car, seen or not
    */
-  draw(camera: THREE.Camera, all = false): void {
+  draw(camera: THREE.Camera, all = false, heightPx = 0): void {
     for (const b of this.buckets.values()) b.begin();
+    for (const b of this.farBuckets.values()) b.begin();
     const persp = (camera as THREE.PerspectiveCamera).isPerspectiveCamera ? (camera as THREE.PerspectiveCamera) : null;
     _proj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(this.group.matrixWorld);
     _frustum.setFromProjectionMatrix(_proj, camera.coordinateSystem);
     _camPos.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(_inv);
     const far = persp ? persp.far : Infinity;
+    // A car's length on the render target per metre of distance: (size / d) / (2 tan(fov / 2)) x height
+    // (a cube camera's fov is -90: three flips its faces)
+    const pxPerM = persp && heightPx > 0 ? (heightPx / (2 * Math.tan(THREE.MathUtils.degToRad(Math.abs(persp.fov)) / 2))) * Math.abs(persp.zoom || 1) : 0;
+    const span = Math.max(1, this.farStartPx - this.farFullPx);
     for (const car of this.frameCars) {
       if (!all && !seen(car.center, car.radius, far)) continue;
-      for (let i = 0; i < car.count; i++) car.buckets[i].push(car.matrices, i * 16, car, car.owns[i], i * EXTRA);
+      let fade = 0;
+      // The warm-up draws every car's far level too (its placeholder until baked): its programs are built then
+      if (all) fade = car.far && !car.far.failed ? 1 : 0;
+      else if (car.far && car.farRow >= 0 && car.far.ready) {
+        if (pxPerM > 0) {
+          const px = (car.far.size * pxPerM) / Math.max(0.1, car.center.distanceTo(_camPos));
+          fade = THREE.MathUtils.clamp((this.farStartPx - px) / span, 0, 1);
+        }
+      }
+      if (fade < 1 || all) for (let i = 0; i < car.count; i++) car.buckets[i].push(car.matrices, i * 16, car, car.owns[i], i * EXTRA);
+      if (fade > 0) this.farBucket(car.far!, car.layers).push(car.rootMatrix, 0, car, null, fade);
     }
     for (const b of this.buckets.values()) b.end();
+    for (const b of this.farBuckets.values()) b.end();
+    if (FAR_LOG) {
+      let parts = 0;
+      let farN = 0;
+      for (const b of this.buckets.values()) parts += b.count ? 1 : 0;
+      for (const b of this.farBuckets.values()) farN += b.count;
+      this.lastDraws.push({ h: heightPx, pxPerM: +pxPerM.toFixed(1), partDraws: parts, farCars: farN, cars: this.frameCars.length });
+      if (this.lastDraws.length > 24) this.lastDraws.shift();
+    }
   }
+
+  /** `?carFarLog`: the last renders' sizes and what they drew (checks) */
+  readonly lastDraws: { h: number; pxPerM: number; partDraws: number; farCars: number; cars: number }[] = [];
 
   /** The car at `root` draws its own meshes again (it came close, became a ghost, left the field) */
   release(root: THREE.Object3D): void {
@@ -527,12 +663,17 @@ export class OpponentCarPool {
   /** Forgets a car (its rig is being disposed): its meshes get their layers back first */
   forget(root: THREE.Object3D): void {
     this.release(root);
+    this.cars.get(root)?.far?.release(root);
     this.cars.delete(root);
   }
 
   dispose(): void {
     for (const b of this.buckets.values()) b.dispose();
     this.buckets.clear();
+    for (const b of this.farBuckets.values()) b.dispose();
+    this.farBuckets.clear();
+    for (const m of this.farModels.values()) m.dispose();
+    this.farModels.clear();
     for (const m of this.shared.values()) m.dispose();
     this.shared.clear();
     this.sheet?.dispose();
@@ -543,7 +684,7 @@ export class OpponentCarPool {
   stats(): { draws: number; instances: number } {
     let draws = 0;
     let instances = 0;
-    for (const b of this.buckets.values()) {
+    for (const b of [...this.buckets.values(), ...this.farBuckets.values()]) {
       if (b.mesh.visible && b.mesh.count > 0) {
         draws++;
         instances += b.mesh.count;
@@ -578,6 +719,12 @@ export class OpponentCarPool {
         lit: false,
         center: new THREE.Vector3(),
         radius: 0,
+        far: null,
+        farKey: "",
+        farRow: -1,
+        rootMatrix: new Float32Array(16),
+        meshes: [],
+        layers: 1,
       };
       this.cars.set(root, c);
     }
@@ -598,6 +745,16 @@ export class OpponentCarPool {
           cc.known.delete(p.mesh);
           return false;
         });
+      }
+      // Its far level follows its meshes: another set is another model
+      if (cc.meshes.length !== cc.parts.length || cc.parts.some((p, i) => p.mesh !== cc.meshes[i])) {
+        cc.meshes = cc.parts.map((p) => p.mesh);
+        const key = farModelKey(cc.meshes);
+        if (key !== cc.farKey) {
+          cc.far?.release(root);
+          cc.far = null;
+          cc.farKey = key;
+        }
       }
     }
     return c;
