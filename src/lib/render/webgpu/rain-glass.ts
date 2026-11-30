@@ -292,8 +292,10 @@ export function createRainGlass(renderer: THREE.WebGPURenderer, opts: RainGlassO
           const b = swept(p.x, p.y, pivot, p.z);
           If(b.inBand, () => {
             const lead = uSweepRad.y.add(dir.mul(float(0.01).add(p.z.div(max(b.rho, 0.05)))));
-            // Near the tip the wall leaks outward along the rubber
-            const spill = smoothstep(uReach.y.sub(0.06), uReach.y, b.rho).mul(0.004).mul(rand(10).add(0.5));
+            // Near the tip the wall leaks outward along the rubber, by as much as the blade swept (4 degrees: a 60 Hz
+            // step's at mid-stroke), so as far a stroke whatever the frame rate
+            const swept4 = clamp(abs(uSweepRad.y.sub(uSweepRad.x)).div(0.07), 0.0, 2.0);
+            const spill = smoothstep(uReach.y.sub(0.06), uReach.y, b.rho).mul(0.004).mul(rand(10).add(0.5)).mul(swept4);
             const rr = min(b.rho, uReach.y).add(spill);
             p.x.assign(pivot.x.add(cos(lead).mul(rr)));
             p.y.assign(pivot.y.add(sin(lead).mul(rr)));

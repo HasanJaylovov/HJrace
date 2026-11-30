@@ -30,8 +30,6 @@ export interface WindscreenGpu {
   drop: FxMaterialBuilder;
   /** The fine beads over the whole water map */
   micro: FxMaterialBuilder;
-  /** The half-size copy of the frame the drops refract */
-  copy: FxMaterialBuilder;
   /** Drops on the car's windscreen meshes, with the wiper blade */
   glass: FxMaterialBuilder;
   /** Drops on the side windows, from a pattern in the glass */

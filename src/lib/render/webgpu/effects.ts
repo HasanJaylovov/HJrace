@@ -64,6 +64,7 @@ const {
   vec2,
   vec3,
   vec4,
+  viewportTexture,
 } = TSL as N;
 
 /** A `{ value }` uniform of the effect's, read every draw (the effect may replace its value, not only change it) */
@@ -646,22 +647,44 @@ function micro(u: FxUniforms, params: THREE.MaterialParameters): THREE.Material 
   return m;
 }
 
-function copy(u: FxUniforms, params: THREE.MaterialParameters): THREE.Material {
-  const m = nodeMaterial(new THREE.NodeMaterial(), "WATER_SCENE_COPY", params);
-  const input = liveTexture(u, "tInput", blankLinearTexture());
-  m.vertexNode = vec4((positionGeometry as N).xy, 0.0, 1.0);
-  // Read and written from the same corner, so the copy is the frame the right way up
-  m.fragmentNode = vec4(input.sample(screenUV).rgb, 1.0);
+/**
+ * The frame the water refracts: one viewport texture every water material shares, so three copies the frame once per
+ * render, just before the first water mesh draws (they draw last): the scene without the water in it
+ */
+let frameUnderWater: N = null;
+const sceneUnderWater = (): N => (frameUnderWater ??= viewportTexture(screenUV, null, new THREE.FramebufferTexture(1, 1)));
+
+/**
+ * The water drawn in the scene pass itself, never in Ultra's OIT pass (which takes every see-through surface with normal
+ * blending): there the drops and the blade were blended order-independently (faint, the blade broken into dots) and
+ * the frame copy they refract was the OIT pass's sums. Custom blending, the same sums as normal blending
+ */
+function outsideOit<M extends THREE.Material>(m: M): M {
+  m.blending = THREE.CustomBlending;
+  m.blendEquation = THREE.AddEquation;
+  m.blendSrc = THREE.SrcAlphaFactor;
+  m.blendDst = THREE.OneMinusSrcAlphaFactor;
+  m.blendSrcAlpha = THREE.OneFactor;
+  m.blendDstAlpha = THREE.OneMinusSrcAlphaFactor;
   return m;
 }
 
 /** WATER_SHADE: refraction through a drop from the water map's height and slope */
 function waterShade(u: FxUniforms) {
   const water = liveTexture(u, "uWater", blankTexture());
-  const scene = liveTexture(u, "uScene", blankTexture());
+  const scene = sceneUnderWater();
   const uRefract = ref(u, "uRefract", "float");
   const uSky = ref(u, "uSky", "color");
   const range = (u.uSlopeRange?.value as number | undefined) ?? 2.4;
+  // keepOnGlass (windscreen-water.ts): the view through a drop kept on the windscreen, never the cabin round it
+  const toScreen = ref(u, "uMapToScreen", "vec4");
+  const toMap = ref(u, "uScreenToMap", "vec4");
+  const keepOn = ref(u, "uKeepOnGlass", "float");
+  const keepOnGlass = (off: N, mapAt: N): N => {
+    const m = clamp(mapAt.add(toMap.xy.mul(off.x)).add(toMap.zw.mul(off.y)), vec2(0.04, 0.0), vec2(0.96, 0.85));
+    const dm = m.sub(mapAt);
+    return select(keepOn.greaterThan(0.5), toScreen.xy.mul(dm.x).add(toScreen.zw.mul(dm.y)), off);
+  };
   // Height (x), slope across (y) and up (z) the glass at a map coordinate
   const waterAt = (at: N): N => {
     const t = water.sample(at);
@@ -672,28 +695,26 @@ function waterShade(u: FxUniforms) {
    * sky's light gathered at its lower edge. Offsets are worked out with y up the screen, as the GLSL's, and turned over
    * for the frame copy, which is read from its top-left like every render target here
    */
-  const shadeDrop = (w: N, dirU: N, dirV: N, edge0: number, edge1: number, lookDown: N): N => {
+  const shadeDrop = (w: N, dirU: N, dirV: N, edge0: number, edge1: number, lookDown: N, mapAt: N = vec2(0.5)): N => {
     const nT = normalize(vec3(w.y.negate(), w.z.negate(), 1.0)).toVar();
     // A small bead bends the view less far than a big drop (whose peak is higher): no speckle of far-off pixels
     const off = dirU.mul(nT.x.negate()).add(dirV.mul(nT.y.negate())).mul(uRefract).mul(clamp(w.x.mul(4.0), 0.35, 1.0)).toVar();
     // The frame copy holds the cabin too: low on the glass, looking far down the view would find the dash, not the road
-    const offY = select(off.y.lessThan(0.0), off.y.mul(lookDown), off.y);
-    const seenAt = clamp(vec2(screenUV.x.add(off.x), screenUV.y.sub(offY)), vec2(0.001), vec2(0.999));
+    const kept = keepOnGlass(vec2(off.x, select(off.y.lessThan(0.0), off.y.mul(lookDown), off.y)), mapAt).toVar();
+    const seenAt = clamp(vec2(screenUV.x.add(kept.x), screenUV.y.sub(kept.y)), vec2(0.001), vec2(0.999));
     const seen = scene.sample(seenAt).rgb;
     // The light from higher up the view (the sky by day, the lamps at night), which a drop gathers low inside it
-    const up = dirV.mul(uRefract.mul(1.4));
+    const up = keepOnGlass(dirV.mul(uRefract.mul(1.4)), mapAt);
     const above = scene.sample(clamp(vec2(screenUV.x.add(up.x), screenUV.y.sub(up.y)), vec2(0.001), vec2(0.999))).rgb;
     const slope = clamp(length(nT.xy), 0.0, 1.0);
     // Through the steep rim the light reflects inside the drop instead of passing: a darker ring
     const col = seen.mul(float(0.96).sub(smoothstep(0.42, 0.74, slope).mul(0.58)));
     // That gathered light low in the drop, and a glint off its upper side
     const L = normalize(vec3(0.25, 0.6, 0.76));
-    const gathered = max(above, uSky).mul(
-      pow(clamp(nT.y.mul(-1.2), 0.0, 1.0), 2.0)
-        .mul(0.3)
-        .add(pow(clamp(dot(nT, L), 0.0, 1.0), 22.0).mul(1.1))
-    );
-    return vec4(col.add(gathered), smoothstep(edge0, edge1, w.x));
+    // (in place of what it refracts there, not on top of it, as the GLSL)
+    const lit = max(above, uSky);
+    const gathered = mix(col, lit, pow(clamp(nT.y.mul(-1.2), 0.0, 1.0), 2.0).mul(0.35)).add(lit.mul(pow(clamp(dot(nT, L), 0.0, 1.0), 22.0).mul(0.7)));
+    return vec4(gathered, smoothstep(edge0, edge1, w.x));
   };
   /** The frame copy at a screen place (y up, as the offsets are worked out) */
   const sceneAt = (at: N): N => scene.sample(clamp(vec2(at.x, float(1.0).sub(at.y)), vec2(0.001), vec2(0.999))).rgb;
@@ -727,7 +748,7 @@ function glassExtras(u: FxUniforms, shade: ReturnType<typeof waterShade>, args: 
   let soft: N = drop;
   for (const [ox, oy] of [[1, 0.4], [-0.4, 1], [-1, -0.4], [0.4, -1]]) {
     const at = map.add(texel.mul(vec2(ox, oy)));
-    soft = soft.add(shadeDrop(waterAt(at), dirU, dirV, 0.004, 0.03, lookDown));
+    soft = soft.add(shadeDrop(waterAt(at), dirU, dirV, 0.004, 0.03, lookDown, at));
   }
   soft = soft.div(5.0);
   const wet = max(soft.a, smoothstep(0.0, 0.01, args.w.x)).toVar();
@@ -747,7 +768,8 @@ function glassExtras(u: FxUniforms, shade: ReturnType<typeof waterShade>, args: 
   streak = min(streak.mul(uNight).mul(wet).mul(0.13), vec3(4.0));
   // Mist from the edges
   const edge = min(min(map.x, float(1.0).sub(map.x)), min(map.y, float(1.0).sub(map.y)));
-  const mistNoise = hash(floor(p.mul(18.0))).mul(0.35).add(0.65);
+  // Smooth (5.5 cm hashed cells drew the mist in blocks along the roof line)
+  const mistNoise = valueNoise(p.mul(18.0)).mul(0.35).add(0.65);
   const mist = uMist.mul(float(1.0).sub(smoothstep(0.0, 0.09, edge))).mul(mistNoise).mul(0.4).toVar();
   const behind = sceneAt(hereUp);
   const mistCol = behind.mul(0.75).add(uSky.mul(0.6)).add(behind.mul(0.1));
@@ -801,7 +823,7 @@ function glassExtras(u: FxUniforms, shade: ReturnType<typeof waterShade>, args: 
 }
 
 function glass(u: FxUniforms, params: THREE.MaterialParameters): THREE.Material {
-  const m = nodeMaterial(new THREE.NodeMaterial(), "WATER_GLASS", params);
+  const m = outsideOit(nodeMaterial(new THREE.NodeMaterial(), "WATER_GLASS", params));
   const M = ref(u, "uMeshToChassis", "mat4");
   const uOrigin = ref(u, "uOrigin", "vec3");
   const uAxisU = ref(u, "uAxisU", "vec3");
@@ -815,8 +837,10 @@ function glass(u: FxUniforms, params: THREE.MaterialParameters): THREE.Material 
   const uBladeB = ref(u, "uBladeB", "vec4");
   const shape = ref(u, "uBladeShape", "vec4");
   const uBladeColor = ref(u, "uBladeColor", "color");
+  const uWipe = ref(u, "uWipe", "vec4");
+  const uViewSky = ref(u, "uSky", "color");
   const shade = waterShade(u);
-  const { waterAt, shadeDrop } = shade;
+  const { waterAt, shadeDrop, sceneAt } = shade;
 
   const pc = M.mul(vec4(positionGeometry, 1.0)).xyz;
   const nc = normalize(M.mul(vec4(normalGeometry, 0.0)).xyz);
@@ -842,6 +866,50 @@ function glass(u: FxUniforms, params: THREE.MaterialParameters): THREE.Material 
       .mul(step(t, shape.y.mul(0.6)));
     return select(blade.w.lessThan(0.5), float(0.0), max(rubber, arm));
   };
+  // GLASS_FRAG bladeTrail: the rubber's thin film behind it this stroke, beading up again in a fraction of a second
+  const bladeTrail = (blade: N, p: N): N => {
+    const rel = p.sub(blade.xy);
+    const rho = length(rel);
+    const a0 = TSL.atan(rel.y, rel.x);
+    const ang = select(a0.lessThan(-Math.PI / 2), a0.add(Math.PI * 2), a0);
+    const stroke = uWipe.y.sub(uWipe.x);
+    const behind = uWipe.y.sub(ang).mul(TSL.sign(stroke));
+    const ageS = behind.div(max(uWipe.z, 0.05));
+    const streak = fract(sin(floor(rho.mul(160.0)).mul(91.7)).mul(43758.5)).mul(0.45).add(0.55);
+    const on = blade.w
+      .greaterThan(0.5)
+      .and(rho.greaterThanEqual(shape.x))
+      .and(rho.lessThanEqual(shape.y))
+      .and(behind.greaterThan(0.0))
+      .and(behind.lessThanEqual(abs(stroke)));
+    return select(on, exp(ageS.div(-0.2)).mul(streak), float(0.0));
+  };
+
+  // The film's own draw (GLASS_FRAG uFilmPass, set for good when the material is made): the film alone, a light graph
+  // (no drop shading, no extras), where there is neither water nor blade
+  if ((u.uFilmPass?.value as number | undefined) === 1) {
+    m.fragmentNode = Fn(() => {
+      const p = vMap.mul(uExtent).toVar();
+      const aa = max(fwidth(p.x), fwidth(p.y)).mul(0.75).toVar();
+      const blade = max(bladeCover(uBladeA, p, aa), bladeCover(uBladeB, p, aa));
+      const w = waterAt(vMap);
+      const trail = max(bladeTrail(uBladeA, p), bladeTrail(uBladeB, p)).toVar();
+      const hereUp = vec2(screenUV.x, float(1.0).sub(screenUV.y));
+      const film = sceneAt(hereUp.add(uDirV.mul(trail.mul(0.004)))).mul(0.96).add(uViewSky.mul(0.04));
+      const outside = vMap.x.lessThan(0.0).or(vMap.y.lessThan(0.0)).or(vMap.x.greaterThan(1.0)).or(vMap.y.greaterThan(1.0));
+      Discard(
+        vFacing
+          .lessThan(0.5)
+          .or(abs(vPlane).greaterThan(0.16))
+          .or(outside)
+          .or(trail.lessThan(0.05))
+          .or(w.x.greaterThanEqual(0.004))
+          .or(blade.greaterThanEqual(0.01))
+      );
+      return vec4(film, trail.mul(0.28));
+    })();
+    return m;
+  }
 
   m.fragmentNode = Fn(() => {
     // Derivatives and samples first, the one discard last (WGSL wants them in uniform control flow)
@@ -850,17 +918,17 @@ function glass(u: FxUniforms, params: THREE.MaterialParameters): THREE.Material 
     const blade = max(bladeCover(uBladeA, p, aa), bladeCover(uBladeB, p, aa)).toVar();
     const w = waterAt(vMap).toVar();
     const lookDown = mix(float(0.25), float(1.0), smoothstep(0.3, 0.6, vMap.y));
-    const drop0 = shadeDrop(w, uDirU, uDirV, 0.004, 0.03, lookDown).toVar();
+    const drop0 = shadeDrop(w, uDirU, uDirV, 0.004, 0.03, lookDown, vMap).toVar();
     // Ultra's extras (off unless the pass hands this material their uniforms)
     const ex = u.uUltra
       ? glassExtras(u, shade, { drop: drop0, w, map: vMap, p, dirU: uDirU, dirV: uDirV, lookDown, bladeA: uBladeA, bladeB: uBladeB, shape })
       : null;
     const dropRgb = (ex ? ex.col : drop0.rgb).toVar();
     const dropA = (ex ? ex.a : drop0.a).toVar();
-    const col = mix(dropRgb, uBladeColor, blade);
-    const a = max(dropA, blade).toVar();
+    // The water and the blade, with their depth (the film is the other draw's)
     const outside = vMap.x.lessThan(0.0).or(vMap.y.lessThan(0.0)).or(vMap.x.greaterThan(1.0)).or(vMap.y.greaterThan(1.0));
     const empty = w.x.lessThan(0.004).and(blade.lessThan(0.01));
+    const a = max(dropA, blade).toVar();
     Discard(
       vFacing
         .lessThan(0.5)
@@ -869,13 +937,13 @@ function glass(u: FxUniforms, params: THREE.MaterialParameters): THREE.Material 
         .or(ex ? empty.and(ex.any.not()) : empty)
         .or(a.lessThan(ex ? 0.02 : 0.12))
     );
-    return vec4(col, a);
+    return vec4(mix(dropRgb, uBladeColor, blade), a);
   })();
   return m;
 }
 
 function side(u: FxUniforms, params: THREE.MaterialParameters): THREE.Material {
-  const m = nodeMaterial(new THREE.NodeMaterial(), "WATER_SIDE", params);
+  const m = outsideOit(nodeMaterial(new THREE.NodeMaterial(), "WATER_SIDE", params));
   const M = ref(u, "uMeshToChassis", "mat4");
   const uDirU = ref(u, "uDirU", "vec2");
   const uDirV = ref(u, "uDirV", "vec2");
@@ -920,7 +988,7 @@ function side(u: FxUniforms, params: THREE.MaterialParameters): THREE.Material {
 }
 
 function visor(u: FxUniforms, params: THREE.MaterialParameters): THREE.Material {
-  const m = nodeMaterial(new THREE.NodeMaterial(), "WATER_VISOR", params);
+  const m = outsideOit(nodeMaterial(new THREE.NodeMaterial(), "WATER_VISOR", params));
   const uNearZ = ref(u, "uNearZ", "float");
   const uSky = ref(u, "uSky", "color");
   const { waterAt, shadeDrop } = waterShade(u);
@@ -937,7 +1005,7 @@ function visor(u: FxUniforms, params: THREE.MaterialParameters): THREE.Material 
     const tearEase = tear.mul(tear);
     const at = vec2(vUv.x.add(tearEase.mul(1.3)), vUv.y.add(tearEase.mul(0.1)));
     const w = waterAt(at).toVar();
-    const dropC = shadeDrop(w, vec2(1.0, 0.0), vec2(0.0, 1.0), 0.02, 0.35, float(0.5)).toVar();
+    const dropC = shadeDrop(w, vec2(1.0, 0.0), vec2(0.0, 1.0), 0.02, 0.35, float(0.5), vUv).toVar();
     // Out of focus this close to the eye: a soft, slightly milky lens rather than a crisp bead
     let col: N = mix(dropC.rgb, dropC.rgb.mul(0.9).add(uSky.mul(0.06)), 0.5);
     let a: N = dropC.a.mul(0.85);
@@ -965,6 +1033,6 @@ function visor(u: FxUniforms, params: THREE.MaterialParameters): THREE.Material 
   return m;
 }
 
-const windscreen: WindscreenGpu = { drop, micro, copy, glass, side, visor };
+const windscreen: WindscreenGpu = { drop, micro, glass, side, visor };
 
 export const effects: EffectsGpu = { rain, spray, cones, puff, windscreen };
