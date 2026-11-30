@@ -53,6 +53,7 @@ import {
 import { bloom, type default as BloomNode } from "three/examples/jsm/tsl/display/BloomNode.js";
 import { fxaa } from "three/examples/jsm/tsl/display/FXAANode.js";
 import { oitPass } from "three/examples/jsm/tsl/display/OITPassNode.js";
+import { LcDrawingPipeline } from "./drawing-pipeline";
 import { traa, type default as TRAANode } from "three/examples/jsm/tsl/display/TRAANode.js";
 import type TAAUNode from "three/examples/jsm/tsl/display/TAAUNode.js";
 import { racingTaau } from "./taau";
@@ -1137,6 +1138,10 @@ export function createWebGPUPostFx(
     const scenePass = (useOit ? oitPass : pass)(scene, chain.camera, { samples: useTraa ? 0 : quality.samples }) as THREE.PassNode;
     pinSize(scenePass, chain);
     if (useOit) {
+      // The see-through render draws from the opaque render's list of the scene (drawing-pipeline.ts)
+      const oitFn = (scenePass as unknown as { _oitRenderObjectFunction?: object })._oitRenderObjectFunction;
+      const drawing = (renderer as unknown as { drawingPipeline?: unknown }).drawingPipeline;
+      if (oitFn && drawing instanceof LcDrawingPipeline) drawing.reuseListFor(oitFn, scene as unknown as THREE.Object3D);
       // OIT switched off: one plain scene pass, every see-through surface blended in it as on High, no second pass
       const own = scenePass.updateBefore.bind(scenePass);
       const plain = THREE.PassNode.prototype.updateBefore;

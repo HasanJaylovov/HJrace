@@ -333,6 +333,15 @@ export async function prepareWebGPURenderer(
     if (new URLSearchParams(window.location.search).get("pipelines") !== "release") kit.retainPipelines(renderer);
     // Uniform buffers go up in one write each, not one per changed range (`?uploads=ranges` keeps three's)
     if (new URLSearchParams(window.location.search).get("uploads") !== "ranges") kit.mergeUniformUploads(renderer);
+    // A render can reuse the scene's list of draws from earlier in the frame (Ultra's OIT pass; drawing-pipeline.ts)
+    const drawing = kit.installDrawingPipeline(renderer);
+    if (drawing && new URLSearchParams(window.location.search).has("profile")) (window as unknown as { __lcDrawing?: unknown }).__lcDrawing = drawing;
+    // Draws of fixed objects skip three's per-draw uniform refresh while nothing they read changes (static-draws.ts;
+    // `?staticDraws=0` keeps three's, to compare; `?profile` exposes the switch and counts as window.__lcStaticDraws)
+    if (new URLSearchParams(window.location.search).get("staticDraws") !== "0") {
+      const staticDraws = kit.installStaticDraws(renderer);
+      if (staticDraws && new URLSearchParams(window.location.search).has("profile")) (window as unknown as { __lcStaticDraws?: unknown }).__lcStaticDraws = staticDraws;
+    }
     // A draw into a target without the bound MRT's outputs would build an empty output struct (mrt-guard.ts)
     installMrtGuard(renderer);
     watchEmptyOutputs(renderer);
