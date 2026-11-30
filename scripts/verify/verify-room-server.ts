@@ -650,6 +650,61 @@ async function main() {
     check('their race is on the grid until the lights, whatever is left of the 30 s', early.phase === 'countdown' && early.countdownS === 30);
   }
 
+  // A room's start follows the class the host picks (#289): the GT3s and the prototypes roll, the rest stand. "Any car"
+  // keeps the start as it is; once the host picks the start themselves, their pick stays; nothing else changes it
+  {
+    const room = () => {
+      const h = new MultiplayerSyncManager({ clock: () => 100_000 });
+      h.hostLocal();
+      return h;
+    };
+    const st = (h: MultiplayerSyncManager) => h.lobby?.settings.startType;
+    const h = room();
+    check('a new room stands, its cars any car', st(h) === 'standing' && h.lobby?.settings.carClass === 'any');
+    h.setLobbySettings({ laps: 8, gridOrder: 'random' });
+    check('other settings leave the start alone', st(h) === 'standing');
+    h.setLobbySettings({ carClass: 'gt3' });
+    check('GT3 picked: the start rolls', st(h) === 'rolling');
+    h.setLobbySettings({ carClass: 'f1' });
+    check('F1 picked: the start stands', st(h) === 'standing');
+    h.setLobbySettings({ carClass: 'proto' });
+    check('prototypes picked: the start rolls', st(h) === 'rolling');
+    h.setLobbySettings({ carClass: 'any' });
+    check('"Any car": the start stays as it was', st(h) === 'rolling');
+    h.setLobbySettings({ carClass: 'classic' });
+    const classic = st(h);
+    h.setLobbySettings({ carClass: 'road' });
+    check('classics and road cars stand', classic === 'standing' && st(h) === 'standing');
+    const roadRace = h.startRace();
+    h.abortRace();
+    h.setLobbySettings({ carClass: 'gt3' });
+    const gt3Race = h.startRace();
+    h.abortRace();
+    check("the race a room starts carries the start its class gave it", roadRace?.startType === 'standing' && gt3Race?.startType === 'rolling' && gt3Race.holdMs === 0);
+    h.setLobbySettings({ startType: 'standing' });
+    h.setLobbySettings({ carClass: 'proto' });
+    check("the host's own pick stays: standing GT3, then prototypes, still standing", st(h) === 'standing');
+    h.setLobbySettings({ carClass: 'f1' });
+    h.setLobbySettings({ startType: 'rolling' });
+    h.setLobbySettings({ carClass: 'road' });
+    check('and a rolling pick stays rolling through a class that stands', st(h) === 'rolling');
+    const both = room();
+    both.setLobbySettings({ carClass: 'gt3', startType: 'standing' });
+    check('a class and a start picked together: the start picked wins', st(both) === 'standing' && both.lobby?.settings.carClass === 'gt3');
+    both.setLobbySettings({ carClass: 'proto' });
+    check('and it counts as the host’s pick from then on', st(both) === 'standing');
+    const same = room();
+    same.setLobbySettings({ carClass: 'gt3' });
+    same.setLobbySettings({ manualStart: true });
+    same.setLobbySettings({ carClass: 'gt3' });
+    check('picking the class it already has changes nothing', st(same) === 'rolling');
+    same.setLobbySettings({ carClass: 'f1' });
+    check("the launch setting is kept through a rolling class and back", st(same) === 'standing' && same.lobby?.settings.manualStart === true);
+    // A lobby read by a guest, older build or not: the start the host's lobby says, absent as standing (LOBBY_DEFAULTS)
+    const guestView = withLobbyDefaults(sanitizeLobbySettings(JSON.parse(JSON.stringify(same.lobby?.settings ?? {}))));
+    check("a guest reads the host's start as sent", guestView.startType === 'standing' && withLobbyDefaults(sanitizeLobbySettings({ ...(h.lobby?.settings ?? {}) })).startType === 'rolling');
+  }
+
   // The host takes a guest out (#251): told, closed, gone from the room, and kept out while the room lasts
   {
     const env = { BOARD_DB: undefined } as unknown as Env;

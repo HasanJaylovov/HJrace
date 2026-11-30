@@ -12,8 +12,22 @@ import { join } from 'node:path';
 import { handleApi, onlineConfig, raceSlotSeconds } from '../../cloudflare/api/index';
 import { MAX_RACERS, RACE_SERVER_ID, RaceServer } from '../../cloudflare/api/race';
 import type { Env } from '../../cloudflare/api/types';
-import { countdownLabel, nextRaceSlot, RACE_COUNTDOWN_MS, RACE_JOIN_CUTOFF_MS, raceRules, raceSlot } from '../../src/lib/net/race-schedule';
-import { encodeState, MAX_STATE_PACKETS_PER_S, PROTOCOL_VERSION, sanitizeControl, stateInfoJson, type ControlMessage, type LobbyState, type RaceStartInfo } from '../../src/lib/net/wire';
+import { countdownLabel, nextRaceSlot, RACE_COUNTDOWN_MS, RACE_JOIN_CUTOFF_MS, raceRules, raceSlot, type RaceSlot } from '../../src/lib/net/race-schedule';
+import {
+  encodeState,
+  MAX_STATE_PACKETS_PER_S,
+  PROTOCOL_VERSION,
+  sanitizeControl,
+  startTypeForClass,
+  stateInfoJson,
+  vehicleClassOf,
+  type ControlMessage,
+  type LobbyState,
+  type MpStartType,
+  type RaceStartInfo,
+} from '../../src/lib/net/wire';
+import type { CarClassId } from '../../src/lib/cars/car-registry';
+import { MultiplayerRace } from '../../src/lib/sim/race-session';
 import type { StatePacketFields } from '../../src/lib/net/state-codec';
 import { sha256Hex } from '../../cloudflare/api/board';
 import { parseDriverRecord, parseWeekRaceResults } from '../../src/lib/net/race-results';
@@ -66,6 +80,14 @@ const lobbyOf = (ws: FakeSocket): LobbyState | undefined =>
 const startOf = (ws: FakeSocket): RaceStartInfo | undefined =>
   [...ws.sent].reverse().map((m) => sanitizeControl(m.ctl)).find((c) => c?.type === 'start')?.start as RaceStartInfo | undefined;
 const states = (ws: FakeSocket) => ws.sent.filter((m) => typeof m.peerId === 'string');
+/** A race slot in the first week from `slot` on whose scheduled races are in a car of `classId` (two years at most) */
+const slotOfClass = (classId: CarClassId): RaceSlot | null => {
+  for (let w = 0; w < 104; w++) {
+    const at = raceSlot(slot.index + w * ((7 * 86_400) / SLOT_S), SLOT_S);
+    if (vehicleClassOf(raceRules(at).race.vehicle) === classId) return at;
+  }
+  return null;
+};
 
 async function main() {
   // The schedule
@@ -170,6 +192,11 @@ async function main() {
   check('the lights are on the server\'s clock at the slot time', start?.lightsStartHostMs === slot.startsMs && start.trackId === rules.race.trackId && start.vehicle === rules.race.vehicle && start.laps === rules.race.laps);
   check('the grid: this week\'s fastest first, then the order they joined; no one who never said hello', start?.grid.join() === 'peer_bea,peer_al', start?.grid.join());
   check('every lobby from now on carries the race', lobbyOf(al)?.race?.id === start?.id);
+  check(
+    "an F1 week's race stands (#289): the lobby says so before the grid, the start too, with a hold after the fifth light",
+    vehicleClassOf(rules.race.vehicle) === 'f1' && lobby?.settings.startType === 'standing' && start?.startType === 'standing' && start.holdMs >= 200 && lobbyOf(al)?.settings.startType === 'standing',
+    `${lobby?.settings.startType} / ${start?.startType} / ${start?.holdMs}`,
+  );
   nowMs += 10_000;
   check('someone new on the formed grid is not taken into this race (the server sends them to the next)', (await join_('peer_gus', token('g'), 'Gus')).last()?.t === 'started');
   nowMs -= 10_000;
@@ -345,6 +372,55 @@ async function main() {
   const none = (await (await api('/api/drivers/record?name=Bea', withDb)).json()) as { starts: number; bestFinish: number | null };
   check('an unproven name has no record', none.starts === 0 && none.bestFinish === null, JSON.stringify(none));
   check('a bad week or no name is refused; without races or the database, no results', (await api('/api/races/results?week=x', withDb)).status === 400 && (await api('/api/drivers/record', withDb)).status === 400 && (await api(`/api/races/results?week=${rules.id}`, live)).status === 404 && (await api(`/api/races/results?week=${rules.id}`, { ...withDb, ONLINE_RACES: 'off' })).status === 404);
+
+  // The start follows the class of the week's car (#289): the GT3s and the prototypes roll, the rest stand. The
+  // lobby says it before the grid forms and the start carries it, both as the game reads them (sanitizeControl)
+  {
+    const expected: Record<CarClassId, MpStartType> = { f1: 'standing', gt3: 'rolling', proto: 'rolling', classic: 'standing', road: 'standing' };
+    check(
+      'the class rule: GT3 and prototypes roll; single-seaters, classics and road cars stand',
+      (Object.keys(expected) as CarClassId[]).every((c) => startTypeForClass(c) === expected[c]),
+    );
+    for (const classId of Object.keys(expected) as CarClassId[]) {
+      const at = slotOfClass(classId);
+      if (!at) {
+        check(`a ${classId} week of scheduled races within two years`, false);
+        continue;
+      }
+      const vehicle = raceRules(at).race.vehicle;
+      let t = at.startsMs - RACE_JOIN_CUTOFF_MS - 5_000;
+      const srv = new RaceServer(fakeState(), {} as Env, () => t);
+      const a = new FakeSocket();
+      const b = new FakeSocket();
+      await srv.connect(a, 'peer_r1', token('r'), at, V);
+      await srv.connect(b, 'peer_r2', token('s'), at, V);
+      for (const [ws, peer, name] of [[a, 'peer_r1', 'Ros'], [b, 'peer_r2', 'Sam']] as const) {
+        await srv.webSocketMessage(ws, JSON.stringify({ ctl: { type: 'hello', name, code: name.toUpperCase(), color: '#00FF00', vehicle }, from: peer }));
+      }
+      const before = lobbyOf(a)?.settings.startType;
+      t = at.startsMs - RACE_COUNTDOWN_MS;
+      await srv.alarm();
+      const s0 = startOf(a);
+      const want = expected[classId];
+      check(
+        `${classId} week (${vehicle}): a ${want} start, in the lobby before the grid and in the race`,
+        before === want && s0?.startType === want && lobbyOf(b)?.settings.startType === want && (want === 'rolling' ? s0.holdMs === 0 : s0.holdMs >= 200),
+        `${before} / ${s0?.startType} / hold ${s0?.holdMs}`,
+      );
+      if (want === 'rolling' && s0) {
+        // The game takes it up as a room's rolling start: held in place through the grid phase, under way at the first
+        // light (no five lights, no hold), the same zero race control counts from
+        const mr = new MultiplayerRace(s0, 4000, 'peer_r1', { name: 'Ros', code: 'ROS', color: '#00FF00' }, []);
+        const onGrid = mr.frame(s0.lightsStartHostMs - RACE_COUNTDOWN_MS);
+        const atLight = mr.frame(s0.lightsStartHostMs);
+        check(
+          `${classId} week: the game holds the rolling grid for the 30 s grid phase, then races from the first light`,
+          onGrid.phase === 'countdown' && onGrid.countdownS === 30 && atLight.phase === 'racing' && atLight.raceTimeS === 0,
+          `${onGrid.phase} ${onGrid.countdownS} s / ${atLight.phase} ${atLight.raceTimeS} s`,
+        );
+      }
+    }
+  }
 
   // Duplicate / blank driver codes in a scheduled race lobby are normalized and deduplicated
   {
