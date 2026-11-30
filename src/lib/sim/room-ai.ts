@@ -65,7 +65,7 @@ export interface RoomAiFrame {
   race: MultiplayerRace;
   /** The other players' cars as drawn now on this circuit (no AI car among them) */
   players: readonly InterpolatedPeerState[];
-  /** The host's car is not driven this frame (pause menu, seat panel): a ghost to everyone, off the AI's road */
+  /** The host's car is not driven this frame (pause menu, seat panel, a replay): a ghost to everyone, off the AI's road */
   hostPaused: boolean;
   /** The host's car passes through other cars now (mp-contact.ts `LocalContactSafety`: paused, spawn, pit lane, idle) */
   hostSafetyGhost: boolean;

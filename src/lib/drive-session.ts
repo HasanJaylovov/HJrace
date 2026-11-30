@@ -4585,7 +4585,8 @@ export class DriveSession {
               frame: mpFrame,
               race: mpRace,
               players: samePeers,
-              hostPaused: frozen,
+              // (not driven this frame: the pause menu, the seat panel, a replay; a ghost to everyone then)
+              hostPaused: !driving,
               hostSafetyGhost: localSafety.ghost,
             },
             nowMs,
