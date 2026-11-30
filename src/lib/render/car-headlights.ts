@@ -37,6 +37,12 @@ export interface CarHeadlightsOptions {
    */
   spotFactory?: (params: HeadlightSpotParams) => THREE.SpotLight;
   /**
+   * Where the merged spot from `spotFactory` (and its target) lives instead of this set's group: an object that
+   * follows the chassis outside the car, so the spot outlives the car (a car switch keeps the scene's lights as they
+   * were) and every view of the scene has it. Left there, dark, by `dispose`
+   */
+  spotHost?: THREE.Object3D;
+  /**
    * Shapes each spot light made here as a low beam on a renderer whose shaders three's chunks don't reach (WebGPU:
    * the kit's TSL profile). WebGL's spots are shaped by the patched spot-light chunk (shapeSpotLightsAsLowBeams)
    */
@@ -645,6 +651,8 @@ export class CarHeadlights {
   /** The merged spot came from `spotFactory` (Ultra's shaped beam) */
   readonly shaped: boolean = false;
   private readonly spots: THREE.SpotLight[] = [];
+  /** The spot's own host outside the group (options.spotHost), or null */
+  private spotHost: THREE.Object3D | null = null;
   private readonly spotIntensity: number;
   private readonly frontFlares: THREE.Object3D[] = [];
   private readonly rearFlares: THREE.Object3D[] = [];
@@ -728,7 +736,8 @@ export class CarHeadlights {
       this.lowAims.push(new THREE.Vector3(0, LOW_BEAM_AIM_Y_M, p.frontZM + LOW_BEAM_AIM_M));
       this.highAims.push(new THREE.Vector3(0, p.heightM + 0.75, p.frontZM + HIGH_BEAM_AIM_M));
       spot.target.position.copy(this.lowAims[0]);
-      this.group.add(spot, spot.target);
+      this.spotHost = this.shaped ? (options?.spotHost ?? null) : null;
+      (this.spotHost ?? this.group).add(spot, spot.target);
       this.spots.push(spot);
     } else {
       this.spotIntensity = 0;
@@ -1191,6 +1200,13 @@ export class CarHeadlights {
       if (slots?.flares === this.pooled) slots.flares = null;
     }
     this.group.removeFromParent();
+    // A hosted spot stays where it is for the next car, dark and its shadow not drawn
+    if (this.spotHost) {
+      for (const spot of this.spots) {
+        spot.intensity = 0;
+        spot.shadow.autoUpdate = false;
+      }
+    }
     this.frontMat.dispose();
     this.rearMat.dispose();
   }

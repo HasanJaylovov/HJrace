@@ -37,6 +37,8 @@ import {
   type HeadlightBeam,
   type HeadlightMode,
   type HeadlightSpotCount,
+  type HeadlightSpotParams,
+  HEADLIGHT_BEAM_DECAY,
 } from "@/lib/render/car-headlights";
 import { heldShadows } from "@/lib/render/shadow-hold";
 import { carTyreCompounds, createVehicleSim, switchedCarCompound, vehicleModelSpec } from "@/lib/cars/vehicle-models";
@@ -1856,7 +1858,7 @@ export class DriveSession {
     // turns the lights off and the approximations back on, never the lighting itself
     const nightLights =
       webgpuKit && presetPlan(settings.graphics.quality, 1).lamps && canSessionGetDark(getTrackEnv().weather.conditions)
-        ? (webgpuKit.installClusteredLighting(renderer), webgpuKit.createNightLights(scene))
+        ? (webgpuKit.installClusteredLighting(renderer, scene), webgpuKit.createNightLights(scene))
         : null;
     // Ultra's lightning in a storm (WebGPU, visual only): its bolt is in the scene from the start (built with the rest)
     const stormLightning = webgpuKit && presetPlan(settings.graphics.quality, 1).lightning ? new StormLightning(scene) : null;
@@ -2482,6 +2484,56 @@ export class DriveSession {
      */
     let beamsSession: boolean | null = null;
     const shapedBeams = () => beamsSession === true;
+    /**
+     * WebGPU: the shaped headlight's spot, one per session, made once Ultra's first plan wants the beams on a session
+     * that can get dark, whatever the car. three keys every lit material's shaders on the scene's lights by identity
+     * (each light's id, its shadow): a spot made with a car and dropped with it rebuilt every lit material of the
+     * circuit on the draw path when a car with headlights came in or left (seconds of frozen page on a switch to a GT3
+     * from an F1 car at night). So it lives outside the car, in a holder that follows the player's chassis, kept dark
+     * (its shadow not drawn) under a car without headlights, and every view of the scene has it: the reflection probe
+     * and the mirrors, which leave the car out, see the same lights as the main view and share its shaders
+     */
+    let headlightSlot: THREE.SpotLight | null = null;
+    const headlightHost = new THREE.Group();
+    headlightHost.name = "PlayerHeadlightSpot";
+    headlightHost.matrixAutoUpdate = false;
+    const followChassis = () => {
+      const chassis = carRig.chassisGroup;
+      chassis.updateWorldMatrix(true, false);
+      headlightHost.matrixWorld.copy(chassis.matrixWorld);
+    };
+    headlightHost.updateMatrixWorld = function (this: THREE.Group) {
+      followChassis();
+      for (const child of this.children) child.updateMatrixWorld(true);
+    };
+    headlightHost.updateWorldMatrix = function (this: THREE.Group, _updateParents: boolean, updateChildren: boolean) {
+      followChassis();
+      if (updateChildren) for (const child of this.children) child.updateWorldMatrix(false, true);
+    };
+    /** The session's spot for the shaped beam (made by the first call), set to the car's profile */
+    const takeHeadlightSlot = (p: HeadlightSpotParams): THREE.SpotLight => {
+      if (!headlightSlot) {
+        headlightSlot = webgpuKit!.makeShapedHeadlight(p);
+        headlightSlot.shadow.autoUpdate = false;
+        if (!headlightHost.parent) scene.add(headlightHost);
+      }
+      const spot = headlightSlot;
+      spot.color.set(p.color);
+      spot.intensity = p.intensity;
+      spot.distance = p.distance;
+      spot.angle = p.angle;
+      spot.penumbra = p.penumbra;
+      spot.decay = p.decay;
+      spot.shadow.camera.far = p.distance;
+      spot.shadow.camera.updateProjectionMatrix();
+      return spot;
+    };
+    /** Makes the session's spot now, dark, when the session can have it: before anything lit compiles */
+    const ensureHeadlightSlot = () => {
+      if (headlightSlot || !webgpuKit || !shapedBeams() || !canSessionGetDark(getTrackEnv().weather.conditions)) return;
+      const spot = takeHeadlightSlot({ color: 0xffffff, intensity: 0, distance: 100, angle: 0.6, penumbra: 0.7, decay: HEADLIGHT_BEAM_DECAY });
+      headlightHost.add(spot, spot.target);
+    };
     const desiredHeadlightSpots = (): HeadlightSpotCount => {
       const n = carHasHeadlights(carRigCar)
         ? headlightSpotCountFor(getTrackEnv().weather.conditions, settings.graphics.quality, headlightMode === "on")
@@ -2492,7 +2544,8 @@ export class DriveSession {
     const makeHeadlights = (car: CarId, spotCount: HeadlightSpotCount): CarHeadlights => {
       const made = new CarHeadlights(car, {
         spotCount,
-        spotFactory: spotCount === 1 && shapedBeams() ? webgpuKit!.makeShapedHeadlight : undefined,
+        spotFactory: spotCount === 1 && shapedBeams() ? takeHeadlightSlot : undefined,
+        spotHost: headlightHost,
         shapeSpot: webgpuKit?.shapeHeadlightSpot,
       });
       made.group.traverse((o) => {
@@ -2775,6 +2828,7 @@ export class DriveSession {
       // Ultra's shaped headlight: decided by the session's first plan
       if (beamsSession === null) {
         beamsSession = webgpuKit !== null && plan.beams === true;
+        ensureHeadlightSlot();
         syncHeadlightSpots();
       }
       // Ultra draws High's look in the effects that have no Ultra of their own (the tables below have an Ultra entry)
@@ -7387,6 +7441,8 @@ export class DriveSession {
       crowds?.dispose();
       flagPanels?.dispose();
       nightLights?.dispose();
+      headlightHost.removeFromParent();
+      headlightSlot?.dispose();
       stormLightning?.dispose();
       opponentBeams?.dispose();
       env.dispose();
