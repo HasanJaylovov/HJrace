@@ -5,6 +5,7 @@ LibreCorsa as a desktop app: the game runs from this computer, with no network n
 - From my testing on one big library, 637 of 645 cars and 239 of 259 circuits convert now. Before, 305 of those cars did.
 - Hybrid and electric cars keep their own battery and motors. Cars with locked data still convert, on the closest base. Every car keeps its own engine sound.
 - A car that spins on its test lap is tried on another base, and a brake balance that spins it is moved forward. The import says when it does either.
+- The new Ultra graphics preset runs on WebGPU. Windows and macOS have it in Chrome already. On Linux, start the app with `--webgpu` to switch it on. It's off by default there, because Chrome leaves WebGPU off on Linux for some GPUs and drivers that misbehave with it.
 
 ## Downloads
 - **macOS (Apple Silicon):** `LibreCorsa-*-mac-arm64.dmg` (or the `.zip`)
