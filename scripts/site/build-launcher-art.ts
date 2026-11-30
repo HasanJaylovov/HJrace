@@ -18,6 +18,7 @@
  *   librecorsa-logo.svg             the same logo as a vector
  *   librecorsa-icon-256.png, -512.png and librecorsa-icon.ico (16 to 256 px): the emblem, with the small drawing
  *                                   below 32 px like the favicon and the desktop app's icon
+ *   thumbs/*.webp                   smaller copies of the three pictures for the press page
  *
  *   --plates <dir>   keep the raw renders there (default: a temporary folder)
  *   --compose-only   reuse the renders already in --plates instead of rendering again
@@ -377,6 +378,14 @@ async function compose(plates: string): Promise<void> {
     const { width: w, height: h, file } = fileOf("librecorsa-hero");
     const img = sharp(plate("hero")).resize(w, h, { kernel: "lanczos3" });
     put(file, await img.jpeg({ quality: 86, mozjpeg: true }).toBuffer());
+  }
+
+  // WebP thumbnails of the three pictures for the press page (the downloads stay full size)
+  mkdirSync(join(OUT, "thumbs"), { recursive: true });
+  for (const [prefix, width] of [["librecorsa-cover", 400], ["librecorsa-header", 690], ["librecorsa-hero", 1280]] as const) {
+    const { file } = fileOf(prefix);
+    const thumb = await sharp(join(OUT, file)).resize(width, null, { kernel: "lanczos3" }).webp({ quality: 80 }).toBuffer();
+    put(`thumbs/${file.replace(/\.jpg$/, ".webp")}`, thumb);
   }
 
   console.log(written.join("\n"));
