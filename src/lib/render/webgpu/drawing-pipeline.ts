@@ -173,6 +173,12 @@ export class LcDrawingPipeline extends StandardDrawingPipeline {
     }
   }
 
+  isCulled(object: unknown, camera: unknown): boolean {
+    const culled = (StandardDrawingPipeline.prototype as unknown as PipelineHooks).isCulled.call(this, object, camera);
+    if (culled && this.bundling) this.bundler!.culled(object);
+    return culled;
+  }
+
   pushRenderItem(renderList: unknown, object: unknown, geometry: unknown, material: unknown, groupOrder: number, z: number, group: unknown, clippingContext: unknown): void {
     if (this.bundling && this.bundler!.take(object, geometry, material, groupOrder, z, group, clippingContext)) return;
     (StandardDrawingPipeline.prototype as unknown as PipelineHooks).pushRenderItem.call(this, renderList, object, geometry, material, groupOrder, z, group, clippingContext);

@@ -1,4 +1,5 @@
-import { CustomBlending, LessEqualDepth, Object3D } from "three/webgpu";
+import { CustomBlending, DynamicDrawUsage, LessEqualDepth, Object3D } from "three/webgpu";
+import { reachHidden } from "../probe-reach";
 
 /**
  * The fixed opaque draws of a render recorded once into a GPURenderBundle and replayed while nothing they bind changes.
@@ -13,7 +14,10 @@ import { CustomBlending, LessEqualDepth, Object3D } from "three/webgpu";
  * each render (needsRefresh, and the refresh it asks for: per-object uniforms, the shared camera uniforms, updateBefore
  * work such as the clustered lights' compute, updateAfter). A handle that changes re-records the bundle in the same
  * render. What re-records:
- *  - the set of draws (an object hidden, shown, culled or uncilled, another material or geometry on it);
+ *  - the set of draws: a draw taken that the bundle lacks, one in it hidden or removed (it is left in the list from
+ *    then on, as is one whose instance count or draw range changes), another material or geometry
+ *    on one (a draw the camera culls stays in the bundle, drawn off-screen and not refreshed, until such draws are
+ *    more than half the visible ones: the culled set changes every few frames as the camera moves);
  *  - anything that would give a draw another render object in three (its material's version, its geometry, the
  *    environment / lights / fog key of the scene, the context node, receiveShadow, clipping), checked as three's
  *    RenderObjects.get does and, on any doubt, by asking it;
@@ -24,8 +28,8 @@ import { CustomBlending, LessEqualDepth, Object3D } from "three/webgpu";
  *  - the pass's formats or sample count, the draw range or instance count.
  * A key that keeps changing (a camera reused for views of different places) stops bundling for that camera for a while.
  *
- * Eligible: a mesh with one material and fixed transforms (`matrixAutoUpdate === false`), not skinned, batched or
- * instanced, in the opaque list (not transparent or transmissive), depth test and write on with the default depth
+ * Eligible: a mesh with one material and fixed transforms (`matrixAutoUpdate === false`), not skinned or batched
+ * (instanced is fine: its instance count is checked each render, its buffers refreshed as three does), in the opaque list (not transparent or transmissive), depth test and write on with the default depth
  * function, no custom blending or stencil, group and render order 0, no onBeforeRender/onAfterRender hook, no occlusion
  * test or clipping group; in a render of a scene (not a shadow map: no override material) whose draws go through three's
  * renderObject or OIT's opaque pass, with opaque draws on, not an array camera or XR.
@@ -59,6 +63,7 @@ interface GeometryLike {
   index: unknown;
   drawRange: { start: number; count: number };
   isInstancedBufferGeometry?: boolean;
+  instanceCount?: number;
 }
 interface ObjectLike extends Loose {
   id: number;
@@ -188,14 +193,21 @@ interface Entry {
   receiveShadow: boolean;
   drawStart: number;
   drawCount: number;
+  /** Instances drawn (the object's `count`, an instanced geometry's `instanceCount`) when recorded */
+  objectCount: unknown;
+  geometryCount: unknown;
   /** Counted into the renderer's info on a replay (what backend.draw counts when it encodes) */
   vertexCount: number;
   instanceCount: number;
-  /** In the recorded bundle (false: its pipeline was not ready) */
+  /** In the recorded bundle (false: its pipeline was not ready, or it has no instances) */
   drawn: boolean;
+  /** Left out because its pipeline was not ready */
+  waiting: boolean;
   refresh: number;
   /** Its z in the render it was taken from (the recorded order, front to back) */
   z: number;
+  /** The list (its `tick`) that last took it: not taken in this render's list, it was culled (kept) or hidden */
+  seen: number;
 }
 
 /** A render's bundle: one per render context and camera */
@@ -208,6 +220,10 @@ interface Bundle {
   taken: ListItemLike[];
   takenZ: number[];
   takenCount: number;
+  /** The list being built for it (`ticks` when it began) */
+  tick: number;
+  /** Per object id: the list that culled it (a culled draw stays in the bundle, off-screen; a hidden one doesn't) */
+  culledAt: Int32Array;
   key: { env: number; ctxId: number; ctxVersion: number; clip: unknown; formats: string; scene: unknown; lights: unknown };
   /** Its GPURenderBundle's DataMap key (the backend keeps `bundleGPU` on it) */
   handle: object;
@@ -217,6 +233,10 @@ interface Bundle {
   runs: number;
   records: number;
   offUntil: number;
+  /** Since the stats' last reset (`?profile`) */
+  totalRuns: number;
+  totalRecords: number;
+  why: { [reason: string]: number };
   /** The render list it was taken from in this render (and that list's opaque array) */
   list: unknown;
 }
@@ -232,8 +252,12 @@ export interface StaticBundleStats {
   reasons: { [reason: string]: number };
   /** Bundles stopped for a while (their key kept changing) */
   stopped: number;
+  /** (`?profile`, when set to an object) draws of bundling renders left in their list, by reason */
+  rejects: { [reason: string]: number } | null;
   /** Live bundles and their draws (`?profile`) */
-  list(): { context: number; draws: number; runs: number; records: number; off: boolean }[];
+  list(): { context: number; camera: string; draws: number; runs: number; records: number; why: { [reason: string]: number }; off: boolean }[];
+  /** (`?profile`) called with each draw a bundling render left in its list, and why */
+  onReject?: (reason: string, object: unknown, material: unknown) => void;
   reset(): void;
 }
 
@@ -259,51 +283,50 @@ function fieldsHold(material: MaterialLike, fields: unknown[]): boolean {
   return true;
 }
 
-/** A draw that can live in a bundle (the object and material side; the render's side is checked per list) */
-function eligible(object: ObjectLike, geometry: GeometryLike, material: MaterialLike, group: unknown, groupOrder: number): boolean {
-  return (
-    group === null &&
-    groupOrder === 0 &&
-    object.isMesh === true &&
-    object.matrixAutoUpdate === false &&
-    object.renderOrder === 0 &&
-    object.isSkinnedMesh !== true &&
-    object.isBatchedMesh !== true &&
-    object.isInstancedMesh !== true &&
-    object.isQuadMesh !== true &&
-    object.occlusionTest !== true &&
-    object.count === undefined &&
-    object.onBeforeRender === baseBeforeRender &&
-    object.onAfterRender === baseAfterRender &&
-    geometry.isInstancedBufferGeometry !== true &&
-    material.transparent !== true &&
-    !((material.transmission ?? 0) > 0) &&
-    !(material.transmissionNode as { isNode?: boolean } | null)?.isNode &&
-    !(material.backdropNode as { isNode?: boolean } | null)?.isNode &&
-    material.depthTest === true &&
-    material.depthWrite === true &&
-    material.depthFunc === LessEqualDepth &&
-    material.blending !== CustomBlending &&
-    material.stencilWrite !== true &&
-    material.wireframe !== true
-  );
+/** Why a draw can't live in a bundle ("": it can; the object and material side, the render's is checked per list) */
+function ineligible(object: ObjectLike, geometry: GeometryLike, material: MaterialLike, group: unknown, groupOrder: number): string {
+  if (group !== null) return "group";
+  if (groupOrder !== 0 || object.renderOrder !== 0) return "order";
+  if (object.isMesh !== true || object.isSkinnedMesh === true || object.isBatchedMesh === true || object.isQuadMesh === true) return "kind";
+  if (object.matrixAutoUpdate !== false) return "moving";
+  if (object.occlusionTest === true) return "occlusion";
+  // Instances written as it goes (the AI pool, repacked scenery tiles): their count moves, the bundle would keep re-recording
+  const instances = object.instanceMatrix as { usage?: number } | null | undefined;
+  if ((instances && instances.usage === DynamicDrawUsage) || (object.userData as Loose | undefined)?.lcInstanceWriter === true) return "writer";
+  if (object.onBeforeRender !== baseBeforeRender || object.onAfterRender !== baseAfterRender) return "hooks";
+  if (
+    material.transparent === true ||
+    (material.transmission ?? 0) > 0 ||
+    (material.transmissionNode as { isNode?: boolean } | null)?.isNode === true ||
+    (material.backdropNode as { isNode?: boolean } | null)?.isNode === true
+  ) {
+    return "see-through";
+  }
+  if (material.depthTest !== true || material.depthWrite !== true || material.depthFunc !== LessEqualDepth) return "depth";
+  if (material.blending === CustomBlending || material.stencilWrite === true || material.wireframe === true) return "state";
+  return "";
 }
 
 export interface StaticBundler {
   stats: StaticBundleStats;
   /** A render's list is being built (after `begin`): whether its eligible draws go to a bundle */
   beginList(renderList: unknown, scene: unknown, camera: unknown, context: unknown): boolean;
+  /** An object of the list being built was frustum-culled */
+  culled(object: unknown): void;
   /** A draw of the list being built: true when the bundle took it */
   take(object: unknown, geometry: unknown, material: unknown, groupOrder: number, z: number, group: unknown, clippingContext: unknown): boolean;
   /** The list is built: its bundle goes into the list's bundles (drawn before its opaque draws) */
   finishList(renderList: unknown): void;
 }
 
-/** How many renders a bundle's window spans, and the share of them that may re-record before it stops */
-const WINDOW = 120;
-const MAX_RECORD_SHARE = 0.25;
+/**
+ * How many runs a bundle's window spans, and how many of them may re-record before it stops (a re-record costs about
+ * what drawing one by one does: a bundle pays while most runs replay)
+ */
+const WINDOW = 16;
+const MAX_RECORDS = 12;
 /** Lists begun (all renders) while a stopped bundle stays off (~10 s on Ultra) */
-const STOP_RENDERS = 6000;
+const STOP_RENDERS = 30000;
 
 /** Installs bundling on the renderer (once, after init, WebGPU backend only); null when three's internals differ */
 export function installStaticBundles(renderer: unknown): StaticBundler | null {
@@ -345,6 +368,8 @@ export function installStaticBundles(renderer: unknown): StaticBundler | null {
     if (heldBuffer(attribute)) epoch++;
     return destroyAttribute(attribute);
   };
+  /** Objects that changed their draw range or visibility while bundled: left in the list from then on */
+  const volatile = new WeakSet<object>();
   /** Render objects some bundle holds, with their dispose hooked */
   const heldObjects = new WeakSet<object>();
   const hold = (ro: RenderObjectLike) => {
@@ -374,14 +399,22 @@ export function installStaticBundles(renderer: unknown): StaticBundler | null {
     recorded: 0,
     reasons: {},
     stopped: 0,
+    rejects: null,
     list() {
       const out: ReturnType<StaticBundleStats["list"]> = [];
-      for (const b of live) out.push({ context: b.context.id, draws: b.entries.length, runs: b.runs, records: b.records, off: b.offUntil > ticks });
+      for (const b of live) {
+        const c = b.camera as { type?: string; name?: string };
+        out.push({ context: b.context.id, camera: `${c.type ?? "?"}${c.name ? ":" + c.name : ""}`, draws: b.entries.length, runs: b.totalRuns, records: b.totalRecords, why: b.why, off: b.offUntil > ticks });
+      }
       return out;
     },
     reset() {
       this.runs = this.records = this.replayed = this.recorded = this.stopped = 0;
       this.reasons = {};
+      for (const b of live) {
+        b.totalRuns = b.totalRecords = 0;
+        b.why = {};
+      }
     },
   };
   /** Bundles made (`?profile` listing; weakly held through their cameras otherwise) */
@@ -403,6 +436,8 @@ export function installStaticBundles(renderer: unknown): StaticBundler | null {
         taken: [],
         takenZ: [],
         takenCount: 0,
+        tick: 0,
+        culledAt: new Int32Array(1024),
         key: { env: NaN, ctxId: -1, ctxVersion: -1, clip: undefined, formats: "", scene: null, lights: null },
         handle: {},
         gpu: null,
@@ -410,6 +445,9 @@ export function installStaticBundles(renderer: unknown): StaticBundler | null {
         runs: 0,
         records: 0,
         offUntil: 0,
+        totalRuns: 0,
+        totalRecords: 0,
+        why: {},
         list: null,
       };
       byCamera.set(camera, b);
@@ -433,16 +471,34 @@ export function installStaticBundles(renderer: unknown): StaticBundler | null {
       const b = bundleFor(context as ContextLike, camera as object);
       if (b.offUntil > ticks) return false;
       b.takenCount = 0;
+      b.tick = ticks;
       b.list = renderList;
       building = b;
       return true;
+    },
+    culled(object) {
+      const b = building;
+      const o = object as ObjectLike;
+      if (b === null || o.matrixAutoUpdate !== false) return;
+      let at = b.culledAt;
+      if (o.id >= at.length) {
+        const grown = new Int32Array(Math.max(o.id + 1, at.length * 2));
+        grown.set(at);
+        b.culledAt = at = grown;
+      }
+      at[o.id] = b.tick;
     },
     take(object, geometry, material, groupOrder, z, group, clippingContext) {
       const b = building;
       if (b === null) return false;
       const o = object as ObjectLike;
       const m = material as MaterialLike;
-      if (clippingContext !== b.context.clippingContext || !eligible(o, geometry as GeometryLike, m, group, groupOrder)) return false;
+      const why = clippingContext !== b.context.clippingContext ? "clipping" : volatile.has(o) ? "volatile" : ineligible(o, geometry as GeometryLike, m, group, groupOrder);
+      if (why !== "") {
+        if (stats.rejects !== null) stats.rejects[why] = (stats.rejects[why] ?? 0) + 1;
+        stats.onReject?.(why, object, material);
+        return false;
+      }
       let item = b.taken[b.takenCount];
       if (!item) b.taken.push((item = { object: o, geometry: geometry as GeometryLike, material: m, group: null, clippingContext, groupOrder: 0, renderOrder: 0 }));
       item.object = o;
@@ -494,12 +550,12 @@ export function installStaticBundles(renderer: unknown): StaticBundler | null {
     const draw = this._currentRenderObjectFunction;
     for (let i = 0; i < split; i++) {
       const it = items[i];
-      draw(it.object, scene, camera, it.geometry, it.material, it.group, lightsNode, it.clippingContext, passId);
+      draw.call(this, it.object, scene, camera, it.geometry, it.material, it.group, lightsNode, it.clippingContext, passId);
     }
     run(b, scene, lightsNode);
     for (let i = split; i < items.length; i++) {
       const it = items[i];
-      draw(it.object, scene, camera, it.geometry, it.material, it.group, lightsNode, it.clippingContext, passId);
+      draw.call(this, it.object, scene, camera, it.geometry, it.material, it.group, lightsNode, it.clippingContext, passId);
     }
   };
 
@@ -536,9 +592,10 @@ export function installStaticBundles(renderer: unknown): StaticBundler | null {
     let reason = "";
     if (b.gpu === null) reason = "new";
     else if (b.epoch !== epoch) reason = "handles";
-    // The set of draws
+    // The set of draws: every draw taken must be in the bundle; one in the bundle that wasn't taken must have been
+    // culled (it stays, drawn off-screen, until there are too many of those), not hidden or removed
     const n = b.takenCount;
-    if (reason === "" && n !== b.entries.length) reason = "set";
+    const tick = b.tick;
     if (reason === "") {
       for (let i = 0; i < n; i++) {
         const it = b.taken[i];
@@ -547,7 +604,21 @@ export function installStaticBundles(renderer: unknown): StaticBundler | null {
           reason = "set";
           break;
         }
+        e.seen = tick;
       }
+    }
+    if (reason === "") {
+      const at = b.culledAt;
+      for (const e of b.entries) {
+        // (a probe face's finer cull hides meshes with nothing inside the face: as culled)
+        if (e.seen !== tick && at[e.object.id] !== tick && !reachHidden.has(e.object as never)) {
+          reason = "hidden";
+          // One that comes and goes (a level of detail, a lamp's halo) is drawn from the list from now on
+          volatile.add(e.object);
+          break;
+        }
+      }
+      if (reason === "" && b.entries.length - n > Math.max(24, n >> 1)) reason = "shrink";
     }
     // What three keys render objects on, for the whole render
     const key = b.key;
@@ -569,8 +640,8 @@ export function installStaticBundles(renderer: unknown): StaticBundler | null {
       if (reason === "") reason = "formats";
     }
     if (reason !== "") {
-      // A new set: entries made again in this render's order (front to back)
-      rebuildEntries(b);
+      // A new set: entries made again in this render's order (front to back), the culled ones kept unless too many
+      rebuildEntries(b, reason !== "shrink");
       sure = false;
     }
     const nodes = r._nodes;
@@ -578,6 +649,11 @@ export function installStaticBundles(renderer: unknown): StaticBundler | null {
     // Every draw's render object and refresh (as _renderObjectDirect does, before the bundle is encoded)
     for (let i = 0; i < entries.length; i++) {
       const e = entries[i];
+      // Culled: off-screen, nothing of it shows (refreshed when it is taken again)
+      if (e.seen !== tick) {
+        e.refresh = NONE;
+        continue;
+      }
       const ro = objectFor(e, scene, camera, lightsNode, context, sure);
       // Asked of three (a first draw, or something it keys render objects on may have changed): encoded again
       if (asked) {
@@ -603,8 +679,18 @@ export function installStaticBundles(renderer: unknown): StaticBundler | null {
       }
       if (reason === "") {
         if (!fieldsHold(e.material, e.fields)) reason = "material";
-        else if (e.geometry.index !== e.index || e.geometry.drawRange.start !== e.drawStart || e.geometry.drawRange.count !== e.drawCount) reason = "range";
-        else if (!e.drawn && r._pipelines.isReady(ro)) reason = "pending";
+        else if (
+          e.geometry.index !== e.index ||
+          e.geometry.drawRange.start !== e.drawStart ||
+          e.geometry.drawRange.count !== e.drawCount ||
+          e.object.count !== e.objectCount ||
+          e.geometry.instanceCount !== e.geometryCount
+        ) {
+          reason = "range";
+          // (instances repacked as it goes: drawn from the list from now on)
+          volatile.add(e.object);
+        }
+        else if (e.waiting && r._pipelines.isReady(ro)) reason = "pending";
       }
     }
     // A refresh can create handles (a new bind group, a buffer): seen here
@@ -614,15 +700,18 @@ export function installStaticBundles(renderer: unknown): StaticBundler | null {
       record(b, context);
       because(reason);
       b.records++;
+      b.totalRecords++;
+      b.why[reason] = (b.why[reason] ?? 0) + 1;
     } else {
       const info = r.info;
       for (let i = 0; i < entries.length; i++) {
         const e = entries[i];
-        info.update(e.object, e.vertexCount, e.instanceCount);
+        if (e.drawn) info.update(e.object, e.vertexCount, e.instanceCount);
       }
       stats.replayed += entries.length;
     }
     b.runs++;
+    b.totalRuns++;
     if (b.gpu !== null) {
       const pass = data.currentPass as { executeBundles(list: unknown[]): void } | null;
       pass?.executeBundles([b.gpu]);
@@ -635,7 +724,7 @@ export function installStaticBundles(renderer: unknown): StaticBundler | null {
     }
     // A key that keeps changing: drawn as three draws for a while
     if (b.runs >= WINDOW) {
-      if (b.records > WINDOW * MAX_RECORD_SHARE) {
+      if (b.records > MAX_RECORDS) {
         b.offUntil = ticks + STOP_RENDERS;
         stats.stopped++;
         b.gpu = null;
@@ -645,11 +734,21 @@ export function installStaticBundles(renderer: unknown): StaticBundler | null {
     }
   }
 
-  /** The bundle's entries made again from the draws taken in this render (front to back) */
-  function rebuildEntries(b: Bundle): void {
+  /** The bundle's entries made again from the draws taken in this render (front to back), and the culled ones kept */
+  function rebuildEntries(b: Bundle, keepCulled: boolean): void {
     const old = b.byObject;
     const byObject = new Map<ObjectLike, Entry>();
     const entries: Entry[] = [];
+    const tick = b.tick;
+    if (keepCulled) {
+      const at = b.culledAt;
+      for (const e of b.entries) {
+        if (e.seen !== tick && (at[e.object.id] === tick || reachHidden.has(e.object as never)) && e.ro !== null && e.object.material === e.material && e.object.geometry === e.geometry) {
+          entries.push(e);
+          byObject.set(e.object, e);
+        }
+      }
+    }
     for (let i = 0; i < b.takenCount; i++) {
       const it = b.taken[i];
       let e = old.get(it.object);
@@ -665,15 +764,20 @@ export function installStaticBundles(renderer: unknown): StaticBundler | null {
           receiveShadow: it.object.receiveShadow,
           drawStart: 0,
           drawCount: 0,
+          objectCount: undefined,
+          geometryCount: undefined,
           vertexCount: 0,
           instanceCount: 0,
           drawn: false,
+          waiting: false,
           refresh: NONE,
           z: 0,
+          seen: tick,
         };
       }
       e.clippingContext = it.clippingContext;
       e.z = b.takenZ[i];
+      e.seen = tick;
       entries.push(e);
       byObject.set(it.object, e);
     }
@@ -693,15 +797,20 @@ export function installStaticBundles(renderer: unknown): StaticBundler | null {
       e.index = e.geometry.index;
       e.drawStart = e.geometry.drawRange.start;
       e.drawCount = e.geometry.drawRange.count;
+      e.objectCount = e.object.count;
+      e.geometryCount = e.geometry.instanceCount;
       fieldsOf(e.material, e.fields);
       hold(ro);
       // (refreshed above: this render's pipeline check, as three makes it after the refresh)
       if (e.refresh !== FULL) r._pipelines.updateForRender(ro);
-      e.drawn = r._pipelines.isReady(ro);
-      if (!e.drawn) continue;
+      // (no instances: three draws nothing either)
       const params = ro.getDrawParameters();
-      e.vertexCount = params?.vertexCount ?? 0;
-      e.instanceCount = params?.instanceCount ?? 0;
+      const ready = r._pipelines.isReady(ro);
+      e.waiting = !ready;
+      e.drawn = params !== null && ready;
+      if (!e.drawn) continue;
+      e.vertexCount = params!.vertexCount;
+      e.instanceCount = params!.instanceCount;
       backend.draw(ro, info);
       drawnCount++;
       for (const group of ro.getBindings()) heldGroups.add(group);
@@ -721,7 +830,7 @@ export function installStaticBundles(renderer: unknown): StaticBundler | null {
     const draw = r._currentRenderObjectFunction;
     for (let i = 0; i < b.takenCount; i++) {
       const it = b.taken[i];
-      draw(it.object, scene, camera, it.geometry, it.material, null, lightsNode, it.clippingContext, null);
+      draw.call(r, it.object, scene, camera, it.geometry, it.material, null, lightsNode, it.clippingContext, null);
     }
   }
 
