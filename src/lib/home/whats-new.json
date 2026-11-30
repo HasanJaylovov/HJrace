@@ -4,7 +4,7 @@
     "title": "A support page, monthly support and a Supporter badge",
     "items": [
       "Buy me a coffee now opens librecorsa.org/support: a short note from me, then every modder whose circuits, cars, tyres, physics or sounds are in the game and who takes donations, grouped by what they made, each with a button that goes straight to their own page.",
-      "Added monthly support and a Supporter badge. Buy me a coffee is now Donate, on the title menu and in a new tile under Press & media on the home page, and the support page has a Support monthly button next to it, with my monthly goal. If you put the code from the page in your message, a small Supporter badge shows next to your driver names on the lap boards and driver profiles (Monthly Supporter while your monthly support runs). Nothing else changes: the cars, circuits and online races are the same for everyone.",
+      "Added monthly support and a Supporter badge. Buy me a coffee is now Donate, on the title menu and in a new tile under Press & media on the home page, and the support page has a Support monthly button next to it. If you put the code from the page in your message, a small Supporter badge shows next to your driver names on the lap boards and driver profiles (Monthly Supporter while your monthly support runs). Nothing else changes: the cars, circuits and online races are the same for everyone.",
       "Regular players may now see a short line from me under the note after a drive, at most once a month, with a button to the support page. It stops for good once you press it, and the Android app never shows it."
     ],
     "commits": 15,

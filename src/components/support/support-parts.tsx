@@ -2,7 +2,6 @@
 
 import React, { useEffect, useState } from "react";
 import { Button, type ButtonSize, type ButtonVariant } from "@/components/ui/Button";
-import { Meter } from "@/components/ui/Meter";
 import { Icon, type IconName } from "@/components/ui/icons";
 import { cx } from "@/components/ui/styles";
 import { SiteSection } from "@/components/home/SitePage";
@@ -10,7 +9,7 @@ import { withBasePath } from "@/lib/base-path";
 import type { SupportLink } from "@/lib/modder-support";
 import { getOrCreateDriverKey } from "@/lib/net/driver-key";
 import { SUPPORT_MONTHLY_URL, SUPPORT_URL } from "@/lib/site";
-import { fetchSupporterCode, fetchSupportProgress, shownProgress, SUPPORT_GOAL_USD, type SupporterCode, type SupportProgress } from "@/lib/support-goal";
+import { fetchSupporterCode, fetchSupportProgress, type SupporterCode, type SupportProgress } from "@/lib/support-goal";
 import { useStoreBuild } from "@/lib/use-store-build";
 
 /**
@@ -57,9 +56,7 @@ export function MonthlyButton({ size = "lg", className }: { size?: ButtonSize; c
   );
 }
 
-const usd = (dollars: number) => `$${Math.round(dollars).toLocaleString("en-US")}`;
-
-/** The month's total, read once per page for the goal and the badge section alike */
+/** The month's total, read once per page: the badge section shows only once the supporter side answers */
 let progressRead: Promise<SupportProgress | null> | null = null;
 /** undefined while it is being read; null when the supporter side doesn't answer (switched off, or out of reach) */
 function useSupportProgress(): SupportProgress | null | undefined {
@@ -75,29 +72,12 @@ function useSupportProgress(): SupportProgress | null | undefined {
   return progress;
 }
 
-/**
- * The monthly goal, and once the month passes a tenth of it (support-goal.ts), how far along it is. Plain text when the
- * total can't be read: the goal stands on its own.
- */
+/** What donations are for, with no amount or target: they keep the online side running */
 export function SupportGoal({ className }: { className?: string }) {
-  const progress = useSupportProgress() ?? null;
-  const share = shownProgress(progress);
-  const monthly = progress?.monthlySupporters ?? 0;
   return (
-    <div className={cx("flex flex-col gap-3", className)}>
-      <p className="lc-body m-0 text-[17px] leading-relaxed text-lc-fog">
-        My goal is <span className="font-semibold text-lc-chalk">{usd(SUPPORT_GOAL_USD)} a month</span>. That keeps the
-        servers running for everyone and lets me spend more of my time on the game.
-      </p>
-      {share !== null && progress ? (
-        <Meter
-          stacked
-          label="This month"
-          value={share}
-          detail={`${usd(progress.monthCents / 100)} of ${usd(SUPPORT_GOAL_USD)}${monthly > 0 ? ` · ${monthly} monthly ${monthly === 1 ? "supporter" : "supporters"}` : ""}`}
-        />
-      ) : null}
-    </div>
+    <p className={cx("lc-body m-0 text-[17px] leading-relaxed text-lc-fog", className)}>
+      Donations help me keep multiplayer, online races and the lap boards running for everyone.
+    </p>
   );
 }
 
