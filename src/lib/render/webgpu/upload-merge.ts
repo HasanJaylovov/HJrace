@@ -95,3 +95,55 @@ export function mergeUniformUploads(renderer: unknown): boolean {
   utils.updateBinding = merged;
   return true;
 }
+
+/** three's DynamicDrawUsage (constants.js; three/webgpu is not imported here) */
+const DYNAMIC_DRAW_USAGE = 35048;
+
+interface AttributesLike {
+  get(attribute: object): { version?: number; __lcUploadFrame?: number };
+  update(attribute: { usage?: number; version: number }, type: number): void;
+}
+
+export interface DynamicUploadStats {
+  /** Off: three's (every render re-uploads a dynamic buffer) */
+  enabled: boolean;
+  /** Uploads skipped since the last reset (`?profile`) */
+  skipped: number;
+}
+
+/**
+ * A dynamic-usage vertex buffer goes up once a frame, plus whenever its version moves, instead of once per render.
+ *
+ * three (r187) re-uploads every DynamicDrawUsage buffer on each render that draws it, whether its version moved or not
+ * (Attributes.update): the opponent cars' instance pool, the crowds, the grass clumps, the debris and flags went up
+ * again for the view, every shadow cascade, the reflection face and the see-through pass, ~5 times a frame. Every
+ * writer bumps the version when it writes (`needsUpdate`), so a version change uploads at once in any render; the one
+ * upload a frame without a change keeps three's guarantee for a write made between frames.
+ *
+ * three upgrade: check `Attributes.update(attribute, type)` still uploads on `data.version < attribute.version ||
+ * usage === DynamicDrawUsage`, with `data.version` undefined before the buffer exists. `?uploads=ranges` keeps three's.
+ */
+export function dedupeDynamicUploads(renderer: unknown): DynamicUploadStats | null {
+  const r = renderer as { _attributes?: AttributesLike & { __lcDynamic?: DynamicUploadStats }; _nodes?: { nodeFrame?: { frameId: number } } };
+  const attributes = r._attributes;
+  if (!attributes || typeof attributes.update !== "function" || typeof attributes.get !== "function") return null;
+  if (attributes.__lcDynamic) return attributes.__lcDynamic;
+  const stats: DynamicUploadStats = { enabled: true, skipped: 0 };
+  const original = attributes.update.bind(attributes);
+  attributes.update = (attribute, type) => {
+    if (attribute.usage !== DYNAMIC_DRAW_USAGE || !stats.enabled) {
+      original(attribute, type);
+      return;
+    }
+    const data = attributes.get(attribute);
+    const frame = r._nodes?.nodeFrame?.frameId ?? -1;
+    if (data.version !== undefined && data.version >= attribute.version && data.__lcUploadFrame === frame) {
+      stats.skipped++;
+      return;
+    }
+    original(attribute, type);
+    data.__lcUploadFrame = frame;
+  };
+  attributes.__lcDynamic = stats;
+  return stats;
+}
