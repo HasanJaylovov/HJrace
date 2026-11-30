@@ -544,7 +544,8 @@ var (
 	sdCarSection = regexp.MustCompile(`(?is)<section\b[^>]*\bname\s*=\s*["']Car["']`)
 )
 
-// readDir lists a folder of root; nil when it can't be read
+// readDir lists a folder of root by name, as os.ReadDir does (a folder's own order differs by file system); nil when it
+// can't be read
 func readDir(root *os.Root, name string) []fs.DirEntry {
 	d, err := root.Open(name)
 	if err != nil {
@@ -556,6 +557,7 @@ func readDir(root *os.Root, name string) []fs.DirEntry {
 		return nil
 	}
 	entries, _ := d.ReadDir(4096)
+	slices.SortFunc(entries, func(a, b fs.DirEntry) int { return strings.Compare(a.Name(), b.Name()) })
 	return entries
 }
 
