@@ -243,6 +243,18 @@
       "label": "Trigger-Schlupf bei ABS/TC an",
       "off": "Benötigt Trigger-Vibration"
     },
+    "freeLook": {
+      "label": "Umsehen mit rechtem Stick",
+      "hint": "Dreht deinen Kopf in den Innenansichten; loslassen, um nach vorn zu sehen",
+      "offStickPedals": "Der rechte Stick bedient die Pedale"
+    },
+    "freeLookRange": {
+      "label": "Blickweite",
+      "off": "Benötigt Umsehen mit rechtem Stick"
+    },
+    "freeLookInvertY": {
+      "label": "Blick hoch/runter umkehren"
+    },
     "steerDeadzone": {
       "label": "Mitten-Totzone"
     },
@@ -482,6 +494,15 @@
         "natural": "Natürlich",
         "static": "Fixiert"
       }
+    },
+    "helmetCam": {
+      "label": "Helmkamera",
+      "hint": "Der Kopf bewegt sich beim Bremsen, in Kurven und über Bodenwellen; in offenen Cockpits wackelt er bei Tempo zusätzlich. Kann Übelkeit auslösen",
+      "offLocked": "Benötigt Kopfbewegung „Natürlich“"
+    },
+    "helmetCamStrength": {
+      "label": "Stärke der Helmkamera",
+      "off": "Benötigt Helmkamera"
     },
     "language": {
       "label": "Sprache",

@@ -84,6 +84,9 @@
     "buttonMap": "Tuş haritası",
     "hideMap": "Haritayı gizle"
   },
+  "freeLook": {
+    "title": "Etrafa bakış"
+  },
   "fineTuning": {
     "title": "İnce ayar"
   },

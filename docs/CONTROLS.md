@@ -63,6 +63,7 @@ Xbox and PlayStation controllers work out of the box through the browser's Gamep
 | Action | Xbox | PlayStation |
 | :-- | :-- | :-- |
 | Steer | Left stick | Left stick |
+| Look around (cockpit, shoulder and dash views) | Right stick | Right stick |
 | Throttle, brake | `RT`, `LT` | `R2`, `L2` |
 | Gear up, gear down | `A`, `X` | `✕`, `□` |
 | Boost | Right stick click | `R3` |
@@ -80,6 +81,7 @@ Pressing gear up and gear down simultaneously shifts into neutral. All controlle
 - **Input check:** Shows live steering, throttle, and brake telemetry as the game reads it.
 - **Button layouts:** Choose from **GT style**, **GT classic**, **Formula style**, **Forza style**, or **Bumper shift**. Note that **GT classic** puts throttle and brake on the right stick and shifts gears with `RT` / `LT`.
 - **Pedal mapping:** Choose **Triggers** or **Right stick** (push up for throttle, pull down for brake).
+- **Look around:** In the in-car views the right stick turns the driver's head in any direction, and letting go brings the view back ahead. It is on by default and stays off while the pedals (or the clutch) are on the right stick. **Look range** (Advanced) sets how far a full push turns the head; **Invert look up and down** flips the vertical.
 - **Custom button bindings:** Select any action slot and press a controller button to rebind it. Buttons currently assigned as pedals cannot be bound to other actions.
 - **Fine tuning (Advanced):** Adjust **Steering speed**, **Inner dead zone**, **Outer dead zone**, **Stick linearity**, **Throttle curve**, **Brake curve**, **Pedal stick dead zone**, **Trigger rumble**, and **Trigger slip with ABS/TC on**. Trigger rumble requires pedals to be mapped to the triggers.
 - **Controller steering assist:** Located under **Driving > Assists** (visible by default when your active device is **Controller**, otherwise shown in Advanced). Enabled by default, it caps steering lock to available front-tyre grip and helps catch slides. Fine-tune it under **Driving > Steering help (Advanced)**.

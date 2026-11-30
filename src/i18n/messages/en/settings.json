@@ -256,6 +256,18 @@
       "label": "Trigger slip with ABS/TC on",
       "off": "Requires Trigger rumble"
     },
+    "freeLook": {
+      "label": "Look with right stick",
+      "hint": "Turns your head in the in-car views; let go to look ahead",
+      "offStickPedals": "The right stick works the pedals"
+    },
+    "freeLookRange": {
+      "label": "Look range",
+      "off": "Requires Look with right stick"
+    },
+    "freeLookInvertY": {
+      "label": "Invert look up and down"
+    },
     "steerDeadzone": {
       "label": "Centre dead zone"
     },
@@ -499,6 +511,15 @@
         "natural": "Natural",
         "static": "Locked"
       }
+    },
+    "helmetCam": {
+      "label": "Helmet cam",
+      "hint": "Head moves with braking, cornering and bumps; open cockpits also shake at speed. Can cause motion sickness",
+      "offLocked": "Requires Natural head movement"
+    },
+    "helmetCamStrength": {
+      "label": "Helmet cam strength",
+      "off": "Requires Helmet cam"
     },
     "language": {
       "label": "Language",

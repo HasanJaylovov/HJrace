@@ -243,6 +243,18 @@
       "label": "Rung trượt cò bấm khi bật ABS/TC",
       "off": "Cần bật Rung cò bấm"
     },
+    "freeLook": {
+      "label": "Nhìn quanh bằng cần phải",
+      "hint": "Xoay đầu trong các góc nhìn trong xe; thả ra để nhìn thẳng",
+      "offStickPedals": "Cần phải đang dùng làm bàn đạp"
+    },
+    "freeLookRange": {
+      "label": "Phạm vi nhìn",
+      "off": "Cần bật Nhìn quanh bằng cần phải"
+    },
+    "freeLookInvertY": {
+      "label": "Đảo ngược lên và xuống"
+    },
     "steerDeadzone": {
       "label": "Vùng chết tâm lái"
     },
@@ -482,6 +494,15 @@
         "natural": "Tự nhiên",
         "static": "Khóa cố định"
       }
+    },
+    "helmetCam": {
+      "label": "Camera mũ bảo hiểm",
+      "hint": "Đầu chuyển động khi phanh, vào cua và qua chỗ xóc; xe buồng lái mở còn rung khi chạy nhanh. Có thể gây say xe",
+      "offLocked": "Cần đặt Chuyển động đầu là Tự nhiên"
+    },
+    "helmetCamStrength": {
+      "label": "Cường độ camera mũ bảo hiểm",
+      "off": "Cần bật Camera mũ bảo hiểm"
     },
     "language": {
       "label": "Ngôn ngữ",

@@ -243,6 +243,18 @@
       "label": "ABS/TC açıkken tetik kayma uyarısı",
       "off": "Tetik titreşimi gerekir"
     },
+    "freeLook": {
+      "label": "Sağ analogla bakış",
+      "hint": "Araç içi görünümlerde başını çevirir; bırakınca ileri bakar",
+      "offStickPedals": "Sağ analog pedallar için kullanılıyor"
+    },
+    "freeLookRange": {
+      "label": "Bakış genişliği",
+      "off": "Sağ analogla bakış gerekir"
+    },
+    "freeLookInvertY": {
+      "label": "Yukarı ve aşağıyı ters çevir"
+    },
     "steerDeadzone": {
       "label": "Merkez ölü bölgesi"
     },
@@ -482,6 +494,15 @@
         "natural": "Doğal",
         "static": "Sabit"
       }
+    },
+    "helmetCam": {
+      "label": "Kask kamerası",
+      "hint": "Baş frenleme, viraj ve tümseklerle hareket eder; açık kokpitlerde yüksek hızda titrer de. Hareket tutmasına yol açabilir",
+      "offLocked": "Doğal baş hareketi gerekir"
+    },
+    "helmetCamStrength": {
+      "label": "Kask kamerası şiddeti",
+      "off": "Kask kamerası gerekir"
     },
     "language": {
       "label": "Dil",

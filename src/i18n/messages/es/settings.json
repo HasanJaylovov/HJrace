@@ -243,6 +243,18 @@
       "label": "Patinaje en gatillos con ABS/TC activos",
       "off": "Requiere Vibración de gatillos"
     },
+    "freeLook": {
+      "label": "Mirar con el stick derecho",
+      "hint": "Gira la cabeza en las vistas desde el auto; suelta para mirar al frente",
+      "offStickPedals": "El stick derecho controla los pedales"
+    },
+    "freeLookRange": {
+      "label": "Amplitud de la mirada",
+      "off": "Requiere Mirar con el stick derecho"
+    },
+    "freeLookInvertY": {
+      "label": "Invertir arriba y abajo"
+    },
     "steerDeadzone": {
       "label": "Zona muerta central"
     },
@@ -482,6 +494,15 @@
         "natural": "Natural",
         "static": "Fijo"
       }
+    },
+    "helmetCam": {
+      "label": "Cámara de casco",
+      "hint": "La cabeza se mueve al frenar, en curvas y con baches; en cabinas abiertas también vibra a alta velocidad. Puede causar mareo",
+      "offLocked": "Requiere Movimiento de cabeza Natural"
+    },
+    "helmetCamStrength": {
+      "label": "Intensidad de la cámara de casco",
+      "off": "Requiere Cámara de casco"
     },
     "language": {
       "label": "Idioma",

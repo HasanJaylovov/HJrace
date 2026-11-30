@@ -20,6 +20,8 @@ import {
   frameRate,
   fullPodium,
   headMovement,
+  helmetCam,
+  helmetCamStrength,
   hudAdvanced,
   hudSize,
   lapSummary,
@@ -155,7 +157,7 @@ export function CameraTab() {
   const tvCameraKey = env.settings.keys.tvCamera[0] ? keyLabel(env.settings.keys.tvCamera[0]) : null;
   const cameraButton = padButtonLabel(env.settings.padButtons.camera);
   return (
-    <SettingsCard title={tx("title")} rows={[defaultView, fieldOfView, headMovement]} first>
+    <SettingsCard title={tx("title")} rows={[defaultView, fieldOfView, headMovement, helmetCam, helmetCamStrength]} first>
       <SettingRow label={tx("freeCamera")} hint={tx("freeCameraHint")}>
         {freeCameraKey ? <KeyCap>{freeCameraKey}</KeyCap> : <span className="lc-hint">{tx("freeCameraUnbound")}</span>}
       </SettingRow>

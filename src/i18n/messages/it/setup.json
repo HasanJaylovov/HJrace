@@ -84,6 +84,9 @@
     "buttonMap": "Mappa pulsanti",
     "hideMap": "Nascondi mappa"
   },
+  "freeLook": {
+    "title": "Guardarsi intorno"
+  },
   "fineTuning": {
     "title": "Regolazione fine"
   },

@@ -84,6 +84,9 @@
     "buttonMap": "按鍵配置圖",
     "hideMap": "隱藏配置圖"
   },
+  "freeLook": {
+    "title": "環顧四周"
+  },
   "fineTuning": {
     "title": "微調"
   },

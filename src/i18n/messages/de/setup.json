@@ -84,6 +84,9 @@
     "buttonMap": "Tastenbelegung",
     "hideMap": "Belegung ausblenden"
   },
+  "freeLook": {
+    "title": "Umsehen"
+  },
   "fineTuning": {
     "title": "Feinabstimmung"
   },
