@@ -43,7 +43,7 @@ A few ground rules for rooms:
 | Race | **Laps** | 1 to 50 |
 | Race | **Qualifying** | **Off**, 3, 5, or 10 min (best clean lap sets the grid) |
 | Race | **Grid order** | **Qualifying**, **Reverse**, or **Random** (overridden by qualifying when enabled) |
-| Race | **Start** | **Standing** or **Rolling** |
+| Race | **Start** | **Standing** or **Rolling**. Picking a car class sets the start that class races with (**Rolling** for GT3 and prototypes, **Standing** for the rest) until you pick a start yourself; **Any car** keeps the current one |
 | Race | **Launch** | **Assisted** or **Manual** (standing starts only) |
 | Rules | **Rules** | **Classic**, **Auto**, **Open-wheel**, or **Endurance** |
 | Rules | **Track limits** | **On** or **Off** |
@@ -73,7 +73,7 @@ How the track-limits rule sets score off-track strikes:
 
 ### Joining a scheduled race
 
-- Under **Multiplayer** on the main menu, the featured event card counts down to the next open race and shows the circuit, car, lap count, and interval.
+- Under **Multiplayer** on the main menu, the featured event card counts down to the next open race and shows the circuit, car, lap count, interval, and start.
 - Races start every **20 minutes** using the current weekly challenge's circuit and car. Lap counts are tuned for roughly 10 minutes of racing, with a minimum of 3 laps.
 - When the weekly challenge visits Dunsfold (a time-trial-only venue), open races run at **RISE Motordrome (Grand Prix layout)** in the **LC26 Prototype** instead.
 - Click **Join next race** to register; the card previews the number of waiting drivers and a sample of their names. Click **Leave race** to withdraw at any time before entry closes.
@@ -84,7 +84,8 @@ How the track-limits rule sets score off-track strikes:
 
 - Thirty seconds before the start lights, the grid locks and every driver is placed on their grid slot and held there while the countdown runs, even from the pause menu or the main menu. Drivers who have posted a time on the current weekly challenge board line up in order of pace, followed by unranked entrants in join order. If no other human drivers join, you race against the AI field.
 - On the grid, the screen shows the tip for your launch: hold the clutch and the revs and release at lights out on a manual start (a jump start costs +5 s, or +10 s for a big one), or hold the throttle on an assisted start.
-- Everyone spawns in the scheduled car on a dry track with the week's fixed assists and realism settings. Five red lights illuminate one second apart and extinguish after a random hold.
+- Everyone spawns in the scheduled car on a dry track with the week's fixed assists and realism settings.
+- The start follows the car's class. GT3 and prototype weeks start rolling, as their series do: the grid is placed in formation behind the line and held through the grid phase, then the field runs to the green flag under the rolling-start pace limiter. Every other week starts standing: five red lights illuminate one second apart and extinguish after a random hold.
 - Open races enforce **Protected** collisions: all cars are ghosted on lap 1, and from lap 2 onward any car that is stopped, crawling, driving the wrong way, off-track, or attempting to ram passes harmlessly through other cars. Across all online modes, cars that have crossed the finish line also become ghosts.
 - If you disconnect mid-race, the client automatically attempts to reconnect; only drivers who started on the grid can rejoin an active race.
 - Each car submits its finish time. Official results finalize once every car finishes or 90 seconds after the winner crosses the line.

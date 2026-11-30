@@ -576,6 +576,20 @@ export function vehicleClassOf(vehicle: VehicleModelId): CarClassId {
   return VEHICLE_CLASS_BY_MODEL[vehicle];
 }
 
+/**
+ * Which classes start rolling online, as their series do: the GT3s and the sports prototypes. The single-seaters, the
+ * classics and the road cars stand. Kept by the compiler: a class added to the registry fails here until it is listed
+ */
+const ROLLING_START_BY_CLASS: Readonly<Record<CarClassId, boolean>> = { f1: false, gt3: true, proto: true, classic: false, road: false };
+
+/**
+ * How a car class's online races start. A scheduled race starts this way for its car (cloudflare/api/race.ts), and a
+ * room's start follows it when the host picks a class (multiplayer-sync.ts `setLobbySettings`)
+ */
+export function startTypeForClass(classId: CarClassId): MpStartType {
+  return ROLLING_START_BY_CLASS[classId] ? 'rolling' : 'standing';
+}
+
 /** A room or race's car restriction: either a single spec vehicle, a car class, or unrestricted (`any`) */
 export interface VehicleRule {
   carClass: CarClassRule;

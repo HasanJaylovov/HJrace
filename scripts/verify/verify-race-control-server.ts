@@ -9,8 +9,9 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { RaceServer } from '../../cloudflare/api/race';
 import type { D1Database, Env } from '../../cloudflare/api/types';
-import { raceRules, raceSlot, RACE_COUNTDOWN_MS } from '../../src/lib/net/race-schedule';
-import { encodeState, PROTOCOL_VERSION, sanitizeControl, stateInfoJson, type ControlMessage, type LobbyState, type RaceStartInfo, type StewardCall } from '../../src/lib/net/wire';
+import { raceRules, raceSlot, RACE_COUNTDOWN_MS, type RaceSlot } from '../../src/lib/net/race-schedule';
+import { encodeState, PROTOCOL_VERSION, sanitizeControl, stateInfoJson, vehicleClassOf, type ControlMessage, type LobbyState, type RaceStartInfo, type StewardCall } from '../../src/lib/net/wire';
+import type { CarClassId } from '../../src/lib/cars/car-registry';
 import type { StatePacketFields } from '../../src/lib/net/state-codec';
 import { sha256Hex } from '../../cloudflare/api/board';
 import { adminIncident, adminListIncidents, adminReviewIncident } from '../../cloudflare/api/steward-log';
@@ -38,6 +39,14 @@ const slot = raceSlot(Math.ceil(Date.UTC(2026, 10, 11, 12) / (SLOT_S * 1000)) + 
 const rules = raceRules(slot);
 const V = String(PROTOCOL_VERSION);
 const token = (c: string) => c.repeat(16);
+/** A race slot in the first week from `slot` on whose scheduled races are in a car of `classId` (two years at most) */
+const slotOfClass = (classId: CarClassId): RaceSlot | null => {
+  for (let w = 0; w < 104; w++) {
+    const at = raceSlot(slot.index + w * ((7 * 86_400) / SLOT_S), SLOT_S);
+    if (vehicleClassOf(raceRules(at).race.vehicle) === classId) return at;
+  }
+  return null;
+};
 const migrations = (...files: string[]) => files.map((f) => readFileSync(join(__dirname, '../../cloudflare/migrations', f), 'utf8')).join('\n');
 const SCHEMA = migrations('0001_lap_boards.sql', '0002_race_results.sql', '0011_accounts.sql', '0012_driver_bans.sql', '0013_race_control.sql');
 
@@ -63,8 +72,10 @@ interface Setup {
 const KEY_AL = 'k'.repeat(40);
 const KEY_BEA = 'b'.repeat(40);
 
-async function setup(env: Record<string, string>, ratings: Record<string, number> = {}): Promise<Setup> {
-  let nowMs = slot.startsMs - 10 * 60_000;
+/** Al and Bea on the grid of the race at `at` (this file's F1 week unless given); `lightsOut` as the cars count it */
+async function setup(env: Record<string, string>, ratings: Record<string, number> = {}, at: RaceSlot = slot): Promise<Setup> {
+  const vehicle = raceRules(at).race.vehicle;
+  let nowMs = at.startsMs - 10 * 60_000;
   const state = fakeState();
   const db = fakeD1(SCHEMA);
   for (const [key, sr] of Object.entries(ratings)) {
@@ -73,21 +84,23 @@ async function setup(env: Record<string, string>, ratings: Record<string, number
   const server = new RaceServer(state, { BOARD_DB: db, ...env } as unknown as Env, () => nowMs);
   const join_ = async (peer: string, tok: string, name: string, key: string) => {
     const ws = new FakeSocket();
-    await server.connect(ws, peer, tok, slot, V);
-    await server.webSocketMessage(ws, JSON.stringify({ ctl: { type: 'hello', name, code: name.slice(0, 3), color: '#00FF00', vehicle: rules.race.vehicle }, from: peer }));
+    await server.connect(ws, peer, tok, at, V);
+    await server.webSocketMessage(ws, JSON.stringify({ ctl: { type: 'hello', name, code: name.slice(0, 3), color: '#00FF00', vehicle }, from: peer }));
     await server.webSocketMessage(ws, JSON.stringify({ ctl: { type: 'identify', driverKey: key }, from: peer }));
     return ws;
   };
   const al = await join_('peer_al', token('a'), 'Al', KEY_AL);
   nowMs += 1000;
   const bea = await join_('peer_bea', token('b'), 'Bea', KEY_BEA);
-  nowMs = slot.startsMs - RACE_COUNTDOWN_MS;
+  nowMs = at.startsMs - RACE_COUNTDOWN_MS;
   // Still here when the grid is made
   await server.webSocketMessage(al, JSON.stringify({ ctl: { type: 'ping', t0: 1 }, from: 'peer_al' }));
   await server.webSocketMessage(bea, JSON.stringify({ ctl: { type: 'ping', t0: 1 }, from: 'peer_bea' }));
   await server.alarm();
   const start = startOf(al)!;
-  return { server, state, db, al, bea, start, lightsOut: start.lightsStartHostMs + 5000 + start.holdMs, setNow: (ms) => (nowMs = ms), now: () => nowMs };
+  // A rolling start goes at the first light; a standing one five lights and the hold later (race-session.ts)
+  const lightsOut = start.startType === 'rolling' ? start.lightsStartHostMs : start.lightsStartHostMs + 5000 + start.holdMs;
+  return { server, state, db, al, bea, start, lightsOut, setNow: (ms) => (nowMs = ms), now: () => nowMs };
 }
 
 /** A car's binary state at race clock `t`, stamped on its own clock (`clockMs` ahead) */
@@ -260,6 +273,25 @@ async function main() {
     await race(s, s.lightsOut + 1000, s.lightsOut + 25_000, []);
     const snap = s.state.store.get('steward') as { cars: Record<string, { km: number }> } | undefined;
     check('race control’s counts are kept every few seconds with no call to send', (snap?.cars.peer_bea?.km ?? 0) > 0.4, JSON.stringify(snap?.cars.peer_bea));
+  }
+  // -------------------------------------------------------------------------------------------------------------------
+  // A rolling start (#289): a GT3 week's race goes at the first light, and race control's race time starts there too
+  // -------------------------------------------------------------------------------------------------------------------
+  {
+    const gt3 = slotOfClass('gt3');
+    const s = gt3 ? await setup({ STEWARD_MODE: 'enforce' }, {}, gt3) : null;
+    check('rolling: a GT3 week’s race starts rolling, with no hold', s?.start.startType === 'rolling' && s.start.holdMs === 0, `${s?.start.startType} / ${s?.start.holdMs}`);
+    if (s) {
+      const p1 = s.start.lightsStartHostMs + 40_000;
+      await race(s, s.start.lightsStartHostMs + 30_000, p1 + 6000, [p1]);
+      const calls = stewardCalls(s.al);
+      const inv = calls.find((c) => c.kind === 'investigation');
+      check(
+        'rolling: race control times a punt 40 s after the first light at 40 s, as the cars count it',
+        inv?.atS === 40 && calls.some((c) => c.kind === 'time_penalty' && c.peer === 'peer_al'),
+        JSON.stringify(inv),
+      );
+    }
   }
   {
     // A driver the owner barred (driver_bans) is turned away: by its key once known, by its name without one

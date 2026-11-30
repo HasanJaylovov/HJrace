@@ -47,6 +47,7 @@ import {
   normalizeDriverCode,
   sanitizeControl,
   sanitizePacket,
+  startTypeForClass,
   stateInfoJson,
   vehicleClassOf,
   type LobbyPlayer, type LobbyState, type OfficialResultRow, type RaceStartInfo, type VehicleRule } from "../../src/lib/net/wire";
@@ -329,14 +330,18 @@ export class RaceServer {
 
   private lobbyMessage(meta: Meta, race: RaceStartInfo | null, gone?: ServerSocket): string {
     const rules = raceRules(meta);
+    const carClass = vehicleClassOf(rules.race.vehicle);
     const lobby: LobbyState = {
       hostId: RACE_SERVER_ID,
       settings: {
         trackId: rules.race.trackId,
         laps: rules.race.laps,
         collisions: "protected",
-        carClass: vehicleClassOf(rules.race.vehicle),
+        carClass,
         vehicle: rules.race.vehicle,
+        // The start the car's class has; once the grid is made, the race's own (one made before starts had a class
+        // stood)
+        startType: race ? (race.startType ?? "standing") : startTypeForClass(carClass),
       },
       players: this.players(gone),
       race,
@@ -877,16 +882,20 @@ export class RaceServer {
     // Fastest of this week's challenge on pole (its laps, also when the race is on another circuit); without a time,
     // behind them in the order they joined
     entrants.sort((a, b) => (times.get(a.peer) ?? Infinity) - (times.get(b.peer) ?? Infinity) || a.joinedMs - b.joinedMs);
+    // The start the car's class has (rolling for the GT3s and the prototypes): a rolling one goes at the first light,
+    // so it has no hold, as a room's
+    const startType = startTypeForClass(vehicleClassOf(rules.race.vehicle));
     const race: RaceStartInfo = {
       id: `race${meta.index}`,
       lightsStartHostMs: meta.startsMs,
-      holdMs: 200 + Math.random() * 2800,
+      holdMs: startType === "rolling" ? 0 : 200 + Math.random() * 2800,
       laps: rules.race.laps,
       collisions: "protected",
       carClass: rule.carClass,
       trackId: rules.race.trackId,
       grid: entrants.map((e) => e.peer),
       vehicle: rules.race.vehicle,
+      startType,
     };
     // A driver under the safety rating's ghost line races as a ghost (behind its switch)
     if (this.env.SAFETY_GHOSTS === "on" && this.env.STEWARD_MODE === "enforce") {
