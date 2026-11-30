@@ -33,24 +33,28 @@ export function retryFailedPipelines(renderer: unknown): boolean {
   const pipelines = (renderer as { _pipelines?: PipelinesLike })._pipelines;
   if (!pipelines || typeof pipelines.isReady !== "function" || typeof pipelines.get !== "function" || !(pipelines.caches instanceof Map)) return false;
   const isReady = pipelines.isReady.bind(pipelines);
+  /** Failures per pipeline key (each failed pipeline counted once, however many render objects shared it) */
   const failures = new Map<string, number>();
+  /** Failed pipelines already counted: another render object still holding one is let go of it without a count */
+  const counted = new WeakSet<object>();
   pipelines.isReady = (renderObject: object) => {
     const data = pipelines.get(renderObject);
     const pipeline = data.pipeline;
     if (pipeline && pipelines.backend.get(pipeline as object).error === true) {
-      const n = (failures.get(pipeline.cacheKey) ?? 0) + 1;
-      if (n <= MAX_RETRIES) {
+      let n = failures.get(pipeline.cacheKey) ?? 0;
+      if (!counted.has(pipeline)) {
+        counted.add(pipeline);
+        n++;
         failures.set(pipeline.cacheKey, n);
-        console.warn(`[gpu] a render pipeline failed to build: made again at its next draw (${n}/${MAX_RETRIES})`);
+        if (n <= MAX_RETRIES) console.warn(`[gpu] a render pipeline failed to build: made again at its next draw (${n}/${MAX_RETRIES})`);
+        else if (n === MAX_RETRIES + 1) console.warn("[gpu] a render pipeline keeps failing to build: what it draws is left out");
+      }
+      if (n <= MAX_RETRIES) {
         if (pipelines.caches.get(pipeline.cacheKey) === pipeline) pipelines.caches.delete(pipeline.cacheKey);
         pipeline.usedTimes = Math.max(0, pipeline.usedTimes - 1);
         data.pipeline = undefined;
         (renderObject as { pipeline?: unknown }).pipeline = undefined;
         return false;
-      }
-      if (n === MAX_RETRIES + 1) {
-        failures.set(pipeline.cacheKey, n);
-        console.warn("[gpu] a render pipeline keeps failing to build: what it draws is left out");
       }
     }
     return isReady(renderObject);
