@@ -783,5 +783,26 @@
     "type": "street",
     "quality": "sim",
     "defaultTimeOfDay": "night"
+  },
+  {
+    "id": "road_america",
+    "name": "Road America",
+    "layout": "Full circuit",
+    "country": "United States",
+    "city": "Elkhart Lake, Wisconsin",
+    "lengthM": 6439.61,
+    "turns": 12,
+    "direction": "clockwise",
+    "dataUrl": "/tracks/road_america/track_data.json",
+    "credit": {
+      "title": "Road America",
+      "author": "LilSki and Johnr777",
+      "url": "https://www.overtake.gg/downloads/road-america.32732/",
+      "short": null,
+      "license": "Used with permission",
+      "licenseUrl": "https://www.overtake.gg/downloads/road-america.32732/",
+      "note": "Circuit by LilSki, buildings and objects by Johnr777, TV cameras by Leonardo Ratafiá. Used with permission."
+    },
+    "quality": "sim"
   }
 ]
