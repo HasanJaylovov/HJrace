@@ -105,26 +105,18 @@ class NightLighting extends THREE.Lighting {
   }
 }
 
-/** The largest grid allocated up front: a 4K view (about 50 MB of cluster storage with three's headroom) */
-const PRESIZE_MAX_PIXELS = 3840 * 2160;
-
 /**
  * Puts clustered lighting on the renderer (before anything lit is built: the materials' lighting is built with it),
- * its grid for `scene` sized for the screen at the page's pixel ratio (the canvas full screen) up front
+ * its grid for `scene` allocated up front for the largest view `size` says the scene will be drawn at
  */
-export function installClusteredLighting(renderer: unknown, scene?: THREE.Scene): void {
+export function installClusteredLighting(renderer: unknown, scene?: THREE.Scene, size?: { width: number; height: number }): void {
   const lighting = new NightLighting();
   (renderer as unknown as { lighting: THREE.Lighting }).lighting = lighting;
-  if (!scene || typeof window === "undefined") return;
-  const dpr = window.devicePixelRatio || 1;
+  if (!scene || !size || !(size.width > 0 && size.height > 0)) return;
   const buffer = new THREE.Vector2();
   (renderer as { getDrawingBufferSize?(v: THREE.Vector2): THREE.Vector2 }).getDrawingBufferSize?.(buffer);
-  let w = Math.max(buffer.x, Math.round((window.screen?.width || 0) * dpr));
-  let h = Math.max(buffer.y, Math.round((window.screen?.height || 0) * dpr));
-  if (!(w > 0 && h > 0)) return;
-  const k = Math.min(1, Math.sqrt(PRESIZE_MAX_PIXELS / (w * h)));
-  w = Math.ceil(w * k);
-  h = Math.ceil(h * k);
+  const w = Math.ceil(Math.max(buffer.x, size.width));
+  const h = Math.ceil(Math.max(buffer.y, size.height));
   lighting.presize(renderer, scene, w, h);
   console.info(`[gpu] clustered light grid sized for ${w}x${h}`);
 }

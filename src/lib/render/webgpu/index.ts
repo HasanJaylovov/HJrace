@@ -123,7 +123,7 @@ export interface WebGPUKit {
     viewCamera: THREE.Camera
   ): PassPrecompile[];
   /** Ultra's night: clustered lighting on the renderer (before anything lit is built) */
-  installClusteredLighting(renderer: THREE.WebGLRenderer, scene?: THREE.Scene): void;
+  installClusteredLighting(renderer: THREE.WebGLRenderer, scene?: THREE.Scene, size?: { width: number; height: number }): void;
   /** Ultra's night: the lamps and the other cars' beams as real lights in `scene` (clustered once installed) */
   createNightLights(scene: THREE.Scene): NightLightsGpu;
   /** Ultra's shaped headlight: a spot light with a low beam's profile, casting a shadow (CarHeadlights spotFactory) */
