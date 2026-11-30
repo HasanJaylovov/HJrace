@@ -7,7 +7,19 @@
  * The WebRTC channels are stood in for by plain objects; the manager's channel handlers are driven directly.
  */
 import { MultiplayerSyncManager, sanitizePacket, type LobbyState, type NetworkVehiclePacket } from '../../src/lib/sim/multiplayer-sync';
-import { decodeState, encodeState, MAX_STATE_PACKETS_PER_S, PROTOCOL_VERSION, StateInfoMemory, stateInfoJson } from '../../src/lib/net/wire';
+import {
+  decodeBundle,
+  decodeState,
+  encodeBundles,
+  encodeState,
+  isBundle,
+  MAX_BUNDLE_BYTES,
+  MAX_STATE_PACKETS_PER_S,
+  PROTOCOL_VERSION,
+  StateInfoMemory,
+  stateInfoJson,
+  statePacketsOf,
+} from '../../src/lib/net/wire';
 import type { StatePacketFields } from '../../src/lib/net/state-codec';
 import { carPhysicsVersion } from '../../src/lib/sim/lap-types';
 
@@ -124,6 +136,36 @@ const startOf = (trackId: string) => ({
   trackId,
   grid: ['peer_host'],
 });
+
+// 0. Bundles: several cars' packets in one message --------------------------------------------------------------------
+{
+  const cars = Array.from({ length: 23 }, (_, i) => packet(`peer_${i}`, { seq: i, race: { id: 'race1', dist: 1000 + i, fin: null, best: null } }));
+  const lean = cars.map((p) => encodeState(p as unknown as StatePacketFields));
+  const full = cars.map((p) => encodeState(p as unknown as StatePacketFields, stateInfoJson(p as unknown as StatePacketFields)));
+  const one = encodeBundles(lean);
+  const decoded = one.length === 1 ? decodeBundle(one[0]) : null;
+  const memory = new StateInfoMemory();
+  for (const p of cars) memory.set(p.peerId as string, JSON.parse(stateInfoJson(p as unknown as StatePacketFields)));
+  const back = decoded?.ok ? decoded.packets.map((b) => decodeState(b, memory)) : [];
+  check('bundle: 23 cars in one message, and each comes back as it went', back.length === 23 && back.every((d, i) => d.ok && d.packet.peerId === `peer_${i}` && d.packet.seq === i && Math.abs((d.packet.pos as number[])[0] - 10) < 1e-6));
+  const singleBytes = lean.reduce((n, b) => n + b.byteLength, 0);
+  check('bundle: costs 3 bytes plus 2 a car over the packets alone', one[0].byteLength === singleBytes + 3 + 2 * 23, `${one[0].byteLength} vs ${singleBytes}`);
+  const fat = encodeBundles(full);
+  check('bundle: with every car\'s slow fields still one message under the WebRTC-safe size', fat.length === 1 && fat[0].byteLength <= MAX_BUNDLE_BYTES, `${fat.length} × ${fat[0]?.byteLength} bytes`);
+  const huge = encodeBundles(Array.from({ length: 40 }, (_, i) => encodeState(packet(`peer_${i}`) as unknown as StatePacketFields, stateInfoJson({ ...packet(`peer_${i}`), name: 'N'.repeat(300) } as unknown as StatePacketFields))));
+  const split = huge.map((b) => decodeBundle(b));
+  check('bundle: more than fits is split over several, none over the size, no car lost', huge.length > 1 && huge.every((b) => b.byteLength <= MAX_BUNDLE_BYTES) && split.reduce((n, d) => n + (d.ok ? d.packets.length : 0), 0) === 40, `${huge.length} bundles`);
+  const bytes = new Uint8Array(one[0]);
+  const older = bytes.slice();
+  older[1] = PROTOCOL_VERSION - 1;
+  const short = bytes.slice(0, bytes.length - 5);
+  const lying = bytes.slice();
+  lying[2] = 40;
+  check('bundle: another version is refused whole', (() => { const d = decodeBundle(older); return !d.ok && d.reason === 'version'; })());
+  check('bundle: a cut-off or miscounted one is refused whole', !decodeBundle(short).ok && !decodeBundle(lying).ok && statePacketsOf(short).length === 0);
+  check('bundle: a lone packet still reads as one', statePacketsOf(lean[0]).length === 1 && !isBundle(lean[0]) && isBundle(one[0]));
+  check('protocol 5: an older game\'s lone packet is refused (its first byte)', (() => { const b = new Uint8Array(lean[0]).slice(); b[0] = 4; const d = decodeState(b, memory); return !d.ok && d.reason === 'version'; })());
+}
 
 // 1. Packet validation ------------------------------------------------------------------------------------------------
 {

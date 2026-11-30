@@ -22,6 +22,14 @@
  *           progress without its distance, when flag 4. They change rarely, so the sender adds them every so often
  *           and when they change; a receiver keeps the last it had from each car (`StateInfoMemory`).
  *
+ * A relay (the race server, a big room's server, a room's host) sends each player one bundle per tick in place of one
+ * message per car (`encodeBundle`):
+ *
+ *   0  u8   BUNDLE_MARKER (never a protocol version)
+ *   1  u8   protocol version
+ *   2  u8   packet count n
+ *      n × (u16 length m, then m bytes of a state packet as above)
+ *
  * No acceleration: at 60 packets a second a receiver's difference of two packets' velocities measured the same in the
  * netcode bench (scripts/online/bench-netcode.ts) as one the sender worked out.
  *
@@ -29,8 +37,11 @@
  * every packet from the network does. No three.js and no DOM: the race server imports this too.
  */
 
-/** Bumped on every change to what goes over the wire; a room's host and the race server refuse any other */
-export const PROTOCOL_VERSION = 4;
+/**
+ * Bumped on every change to what goes over the wire; a room's host and the race server refuse any other.
+ * 5: relays send bundles (several cars' packets in one message, below), and a big room's cars go through its server
+ */
+export const PROTOCOL_VERSION = 5;
 
 const FLAG_HAZARD = 1;
 const FLAG_RACE = 2;
@@ -312,4 +323,97 @@ export function decodeState(data: ArrayBuffer | ArrayBufferView, memory: StateIn
       off: (v.getUint8(47) & OFF_TRACK) !== 0 ? true : undefined,
     },
   };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Bundles: several cars' packets in one message
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** A bundle's first byte; a lone packet's is its protocol version, which never gets this high */
+export const BUNDLE_MARKER = 0xfb;
+const BUNDLE_HEADER_BYTES = 3;
+/**
+ * Longest bundle sent (bytes): well under the 16 kB a WebRTC data channel message may safely be in every browser.
+ * A relay with more to send splits it over several bundles
+ */
+export const MAX_BUNDLE_BYTES = 12 * 1024;
+/** Most packets in one bundle: a room or race has 24 cars at most, and a bundle never carries its receiver's */
+const MAX_BUNDLE_PACKETS = 64;
+
+const asBytes = (data: ArrayBuffer | ArrayBufferView): Uint8Array =>
+  data instanceof ArrayBuffer ? new Uint8Array(data) : new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+
+/** Packets (each an encoded state packet) into as few bundles as fit MAX_BUNDLE_BYTES; none for no packets */
+export function encodeBundles(packets: readonly (ArrayBuffer | Uint8Array)[]): ArrayBuffer[] {
+  const out: ArrayBuffer[] = [];
+  let batch: Uint8Array[] = [];
+  let size = BUNDLE_HEADER_BYTES;
+  const emit = () => {
+    if (batch.length === 0) return;
+    const buf = new ArrayBuffer(size);
+    const bytes = new Uint8Array(buf);
+    const v = new DataView(buf);
+    bytes[0] = BUNDLE_MARKER;
+    bytes[1] = PROTOCOL_VERSION;
+    bytes[2] = batch.length;
+    let o = BUNDLE_HEADER_BYTES;
+    for (const p of batch) {
+      v.setUint16(o, p.length, true);
+      bytes.set(p, o + 2);
+      o += 2 + p.length;
+    }
+    out.push(buf);
+    batch = [];
+    size = BUNDLE_HEADER_BYTES;
+  };
+  for (const raw of packets) {
+    const p = asBytes(raw);
+    // A packet no receiver would take is not sent
+    if (p.length < FIXED_BYTES || p.length > MAX_STATE_BYTES) continue;
+    if (size + 2 + p.length > MAX_BUNDLE_BYTES || batch.length >= MAX_BUNDLE_PACKETS) emit();
+    batch.push(p);
+    size += 2 + p.length;
+  }
+  emit();
+  return out;
+}
+
+export const isBundle = (data: ArrayBuffer | ArrayBufferView): boolean => data.byteLength > 0 && asBytes(data)[0] === BUNDLE_MARKER;
+
+export type DecodedBundle = { ok: true; packets: Uint8Array[] } | { ok: false; reason: 'version' | 'malformed' };
+
+/**
+ * A bundle's packets, as views into it (each still to go through decodeState and sanitizePacket). Refused whole:
+ * another protocol version, too long, or lengths that don't add up
+ */
+export function decodeBundle(data: ArrayBuffer | ArrayBufferView): DecodedBundle {
+  const bytes = asBytes(data);
+  if (bytes.length < BUNDLE_HEADER_BYTES || bytes[0] !== BUNDLE_MARKER) return { ok: false, reason: 'malformed' };
+  if (bytes[1] !== PROTOCOL_VERSION) return { ok: false, reason: 'version' };
+  if (bytes.length > MAX_BUNDLE_BYTES) return { ok: false, reason: 'malformed' };
+  const n = bytes[2];
+  if (n > MAX_BUNDLE_PACKETS) return { ok: false, reason: 'malformed' };
+  const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const packets: Uint8Array[] = [];
+  let o = BUNDLE_HEADER_BYTES;
+  for (let i = 0; i < n; i++) {
+    if (o + 2 > bytes.length) return { ok: false, reason: 'malformed' };
+    const len = v.getUint16(o, true);
+    o += 2;
+    if (len < FIXED_BYTES || len > MAX_STATE_BYTES || o + len > bytes.length) return { ok: false, reason: 'malformed' };
+    packets.push(bytes.subarray(o, o + len));
+    o += len;
+  }
+  if (o !== bytes.length) return { ok: false, reason: 'malformed' };
+  return { ok: true, packets };
+}
+
+/**
+ * The state packets in a binary message: a bundle's, or the message itself when it is a lone packet. Empty for a
+ * malformed bundle or one of another version
+ */
+export function statePacketsOf(data: ArrayBuffer | ArrayBufferView): Uint8Array[] {
+  if (!isBundle(data)) return [asBytes(data)];
+  const b = decodeBundle(data);
+  return b.ok ? b.packets : [];
 }

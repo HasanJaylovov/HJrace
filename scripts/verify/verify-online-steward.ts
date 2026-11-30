@@ -422,7 +422,7 @@ function wrongWayRace(enforce: boolean, exempt: string[] = []) {
   const plain = decodeState(encodeState({ ...pkt, pit: false, off: false, fl: false } as StatePacketFields, stateInfoJson(pkt)), new StateInfoMemory());
   const p2 = plain.ok ? sanitizePacket(plain.packet) : null;
   check('codec: and read as off when not set', p2 !== null && p2.pit === undefined && p2.off === undefined && p2.fl === undefined);
-  check('codec: protocol 4 (the new bits change what a packet means)', PROTOCOL_VERSION === 4);
+  check('codec: protocol 4 or later (the new bits change what a packet means)', PROTOCOL_VERSION >= 4);
   const contact = sanitizeControl({ type: 'contact', id: RACE, other: 'peer_b', t: 1e6, closing: 7.5 });
   check('wire: a contact report', contact?.type === 'contact' && contact.other === 'peer_b' && contact.closing === 7.5);
   check('wire: a contact report naming no car is refused', sanitizeControl({ type: 'contact', id: RACE, other: 'not a peer!', t: 1, closing: 1 }) === null);
