@@ -42,6 +42,7 @@ export interface PassTotals {
   uploadBytes: number;
   ms: Record<MeterPass, number>;
   passDraws: Record<MeterPass, number>;
+  passTriangles: Record<MeterPass, number>;
 }
 
 const zeroPasses = (): Record<MeterPass, number> => ({ view: 0, shadows: 0, probe: 0, mirrors: 0, post: 0 });
@@ -55,6 +56,7 @@ export const emptyTotals = (): PassTotals => ({
   uploadBytes: 0,
   ms: zeroPasses(),
   passDraws: zeroPasses(),
+  passTriangles: zeroPasses(),
 });
 
 /** `a - b`, into `out` */
@@ -68,6 +70,7 @@ export function diffTotals(a: PassTotals, b: PassTotals, out: PassTotals = empty
   for (const p of METER_PASSES) {
     out.ms[p] = a.ms[p] - b.ms[p];
     out.passDraws[p] = a.passDraws[p] - b.passDraws[p];
+    out.passTriangles[p] = a.passTriangles[p] - b.passTriangles[p];
   }
   return out;
 }
@@ -83,6 +86,7 @@ export function addTotals(into: PassTotals, d: PassTotals): PassTotals {
   for (const p of METER_PASSES) {
     into.ms[p] += d.ms[p];
     into.passDraws[p] += d.passDraws[p];
+    into.passTriangles[p] += d.passTriangles[p];
   }
   return into;
 }
@@ -96,6 +100,7 @@ interface Open {
   t0: number;
   childMs: number;
   childDraws: number;
+  childTris: number;
 }
 
 interface InfoLike {
@@ -141,8 +146,7 @@ export class PassMeter {
         return render.call(renderer, scene, camera);
       } finally {
         const autoReset = resets && info.autoReset;
-        meter.close(autoReset ? draws() : draws() - d0);
-        meter.totals.triangles += autoReset ? tris() : tris() - t0;
+        meter.close(autoReset ? draws() : draws() - d0, autoReset ? tris() : tris() - t0);
       }
     };
     renderer.render = wrapped as typeof renderer.render;
@@ -162,12 +166,13 @@ export class PassMeter {
           return;
         }
         const d0 = draws();
+        const t0 = tris();
         this.open("shadows");
         try {
           shadowRender.call(shadowMap, lights, scene, camera);
         } finally {
           // Inside a render(): its counters run on, so the difference is the shadow maps' own
-          this.close(draws() - d0, false);
+          this.close(draws() - d0, tris() - t0, false);
         }
       };
       shadowMap.render = wrappedShadow;
@@ -202,11 +207,14 @@ export class PassMeter {
   }
 
   private open(pass: MeterPass): void {
-    this.stack.push({ pass, t0: performance.now(), childMs: 0, childDraws: 0 });
+    this.stack.push({ pass, t0: performance.now(), childMs: 0, childDraws: 0, childTris: 0 });
   }
 
-  /** `drawsIncl`: the draws of this call and its nested ones; `countRender`: a renderer.render (not a shadow pass) */
-  private close(drawsIncl: number, countRender = true): void {
+  /**
+   * `drawsIncl` / `trisIncl`: the draws and triangles of this call and its nested ones; `countRender`: a
+   * renderer.render (not a shadow pass)
+   */
+  private close(drawsIncl: number, trisIncl: number, countRender = true): void {
     const o = this.stack.pop();
     if (!o) return;
     const ms = performance.now() - o.t0;
@@ -214,13 +222,16 @@ export class PassMeter {
     t.ms[o.pass] += ms - o.childMs;
     const own = Math.max(0, drawsIncl - o.childDraws);
     t.passDraws[o.pass] += own;
+    t.passTriangles[o.pass] += Math.max(0, trisIncl - o.childTris);
     if (countRender) t.renders++;
     const parent = this.stack[this.stack.length - 1];
     if (parent) {
       parent.childMs += ms;
       parent.childDraws += drawsIncl;
+      parent.childTris += trisIncl;
     } else {
       t.draws += drawsIncl;
+      t.triangles += trisIncl;
     }
   }
 

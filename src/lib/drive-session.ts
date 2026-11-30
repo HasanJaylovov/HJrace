@@ -1984,6 +1984,8 @@ export class DriveSession {
     }
     if (sessionPerf) {
       (window as unknown as { __lcPerfReport?: SessionPerfMonitor }).__lcPerfReport = sessionPerf;
+      // The meter's running totals, for a headless check to diff per pass (draws and triangles each pass drew)
+      (window as unknown as { __lcPassMeter?: PassMeter | null }).__lcPassMeter = passMeter;
       // The rain's own parts, for timing them on and off in one session
       (window as unknown as { __lcRain?: object }).__lcRain = { water: windscreenWater, rain: rainFx };
       simWorker?.listen((event) => {
