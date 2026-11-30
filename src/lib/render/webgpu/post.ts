@@ -38,6 +38,7 @@ import {
   pass,
   passTexture,
   pow,
+  screenSize,
   smoothstep,
   sqrt,
   sRGBTransferOETF,
@@ -61,7 +62,6 @@ import { racingTaau } from "./taau";
 import { POINT_SCALE } from "../point-scale";
 import { lensflare, type default as LensflareNode } from "three/examples/jsm/tsl/display/LensflareNode.js";
 import { gaussianBlur, type default as GaussianBlurNode } from "three/examples/jsm/tsl/display/GaussianBlurNode.js";
-import { lensDirt } from "three/examples/jsm/tsl/display/lensDirt.js";
 import { ssr, type default as SSRNode } from "three/examples/jsm/tsl/display/SSRNode.js";
 import { dof, type default as DepthOfFieldNode } from "three/examples/jsm/tsl/display/DepthOfFieldNode.js";
 import { ao as gtao, type default as GTAONode } from "three/examples/jsm/tsl/display/GTAONode.js";
@@ -396,6 +396,15 @@ const ALBEDO_MRT = "lcAlbedo";
 
 /** A procedural lens dirt (soft smudges and specks, denser at the edges), made once */
 let dirtTexture: THREE.CanvasTexture | null = null;
+/** three's lensDirt (examples/jsm/tsl/display/lensDirt.js) on a light computed in place instead of a texture of it */
+const lensDirtAt = (light: N, dirtTexture: Tex, intensity: number): N =>
+  Fn(() => {
+    const dirtSize = vec2((dirtTexture as unknown as { size(level: number): N }).size(0) as never).toConst();
+    const aspect = screenSize.x.div(screenSize.y).div(dirtSize.x.div(dirtSize.y)).toConst();
+    const dirtUV = uv().sub(0.5).mul(vec2(min(aspect, 1), min(aspect.reciprocal(), 1))).add(0.5).toConst();
+    return vec4((dirtTexture as unknown as { sample(uv: unknown): N }).sample(dirtUV).rgb.mul(light.rgb).mul(intensity), 1);
+  })() as unknown as N;
+
 function lensDirtTexture(): THREE.CanvasTexture {
   if (dirtTexture) return dirtTexture;
   const c = document.createElement("canvas");
@@ -1463,20 +1472,23 @@ export function createWebGPUPostFx(
       chain.bloom = b;
       color = vec4(seen.rgb.add(b.rgb), 1.0);
       if (has.has("lens")) {
-        // Ghosts of the lights through the middle, softened; dirt on the lens lit by the bloom; a sideways streak
-        const ghosts = lensflare(b, {
+        // Ghosts of the lights through the middle, softened; dirt on the lens lit by the bloom; a sideways streak. Each
+        // reads the texture its input already draws (the bloom's, the ghosts'): handed the node, three took a full-size
+        // copy of it first (a pass each, three a frame)
+        const bloomTex = (b as unknown as { getTextureNode(): Tex }).getTextureNode();
+        const ghosts = lensflare(bloomTex, {
           threshold: float(LENS.threshold),
           ghostSamples: float(LENS.ghosts),
           ghostSpacing: float(LENS.spacing),
           ghostAttenuationFactor: float(LENS.attenuation),
           ghostTint: vec3(0.8, 0.9, 1.0),
         } as never) as unknown as LensflareNode;
-        const soft = gaussianBlur(ghosts, float(1), 4, { resolutionScale: 0.5 }) as unknown as GaussianBlurNode;
-        const streak = gaussianBlur(b, vec2(2.5, 0), 24, { resolutionScale: 0.25 }) as unknown as GaussianBlurNode;
+        const ghostsTex = (ghosts as unknown as { getTextureNode(): Tex }).getTextureNode();
+        const soft = gaussianBlur(ghostsTex, float(1), 4, { resolutionScale: 0.5 }) as unknown as GaussianBlurNode;
+        const streak = gaussianBlur(bloomTex, vec2(2.5, 0), 24, { resolutionScale: 0.25 }) as unknown as GaussianBlurNode;
         for (const n of [ghosts, soft, streak]) pinSize(n as unknown as { setSize(w: number, h: number): void }, chain);
         chain.lens.push(ghosts, soft, streak);
-        // Switched off, their passes don't run and what they last drew is left out: the copies of their inputs too
-        // (each takes the bloom or the ghosts into a texture of its own, run wherever the node is read)
+        // Switched off, their passes don't run and what they last drew is left out
         const lensNow = drawsNow(() => Boolean(ultra.lens) && oneMain(chain));
         for (const n of [ghosts, soft, streak]) {
           gateUpdates(n as unknown as THREE.Node, lensNow);
@@ -1484,11 +1496,9 @@ export function createWebGPUPostFx(
           if (input?.isRTTNode) gateUpdates(input as unknown as THREE.Node, lensNow);
         }
         const softRgb = (soft as unknown as N).rgb;
-        // (lensDirt takes its input into a texture: made here, so it is switched with the rest)
-        const dirtLight = convertToTexture(vec4(b.rgb.add(softRgb), 1.0)) as unknown as Tex & { dispose?: () => void };
-        gateUpdates(dirtLight as unknown as THREE.Node, lensNow);
-        chain.staged.push(dirtLight);
-        const dirt = lensDirt(dirtLight, texture(lensDirtTexture()), float(LENS.dirt)) as unknown as N;
+        // The dirt lit by the bloom and the ghosts, read where it is drawn (three's lensDirt, which takes its light into
+        // a full-size texture first and reads it back at the same place: a pass a frame)
+        const dirt = lensDirtAt(b.rgb.add(softRgb) as unknown as N, texture(lensDirtTexture()) as unknown as Tex, LENS.dirt);
         const flare = softRgb
           .mul(LENS.flare)
           .add(dirt.rgb)
