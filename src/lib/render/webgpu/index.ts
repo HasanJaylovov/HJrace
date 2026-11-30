@@ -69,6 +69,8 @@ import { pointsAsSprites } from "./points-sprites";
 // Pipelines kept after their last user, for the next switch back (pipeline-retention.ts)
 import { retainPipelines, type PipelineRetention } from "./pipeline-retention";
 import { mergeUniformUploads } from "./upload-merge";
+import { installStaticDraws, type StaticDrawStats } from "./static-draws";
+import { installDrawingPipeline } from "./drawing-pipeline";
 
 export type { HdrStage, WebGPUPostFx } from "./post";
 
@@ -138,6 +140,10 @@ export interface WebGPUKit {
   retainPipelines(renderer: unknown): PipelineRetention | null;
   /** One upload per uniform buffer update instead of one per changed range (call once, after init) */
   mergeUniformUploads(renderer: unknown): boolean;
+  /** Static draws skip three's per-draw uniform refresh while nothing they read changes (call once, after init) */
+  installStaticDraws(renderer: unknown): StaticDrawStats | null;
+  /** The renderer's drawing pipeline that lets a render reuse the scene's list from earlier in the frame (once, after init) */
+  installDrawingPipeline(renderer: unknown): { reused: number; enabled: boolean } | null;
 }
 
 export function loadWebGPUKit(): WebGPUKit {
@@ -170,5 +176,7 @@ export function loadWebGPUKit(): WebGPUKit {
     pointsAsSprites: (root) => pointsAsSprites(root as unknown as Parameters<typeof pointsAsSprites>[0]),
     retainPipelines: (renderer) => retainPipelines(renderer),
     mergeUniformUploads: (renderer) => mergeUniformUploads(renderer),
+    installStaticDraws: (renderer) => installStaticDraws(renderer),
+    installDrawingPipeline: (renderer) => installDrawingPipeline(renderer),
   };
 }

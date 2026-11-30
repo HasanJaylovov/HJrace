@@ -1,0 +1,416 @@
+import { modelNormalMatrix, modelWorldMatrixInverse, velocity } from "three/tsl";
+
+/**
+ * Static draws skip three's per-draw uniform refresh when nothing they read has changed.
+ *
+ * three (r187) refreshes a draw in full (every node's update, every uniform of the object's buffer compared and
+ * uploaded) whenever its material holds a node (`NodeMaterialObserver.hasNode`) or the pass writes velocity (Ultra's
+ * TAA): every material the node patches touch, so nearly every draw on Ultra. At RISE that was ~65 % of the main
+ * thread's per-draw cost, for circuit and scenery draws whose uniforms never change. three's own static path
+ * (`object.static`) is gated behind the same `hasNode` and skips the material check besides.
+ *
+ * This replaces the renderer's refresh gate (`NodeManager.needsRefresh`, an instance override) for draws of objects
+ * whose transforms are fixed (`matrixAutoUpdate === false`, as `freezeStaticTransforms` leaves the circuit; and the post
+ * chain's full-screen quads, ~45 draws a frame on Ultra): such a
+ * draw is refreshed in full only when something its object buffer or textures hold has changed. What decides it:
+ *  - three's own checks (`NodeMaterialObserver.equals`): world matrix, the material's properties three tracks, output
+ *    target, geometry and attribute versions, instancing, lights' shadow maps, environment;
+ *  - every other uniform in the object's buffer, read again and compared with the value it last uploaded (references
+ *    to shared state, uniforms the code writes, per-object callbacks: run through the node frame as three would),
+ *    except the ones that depend on the world matrix alone (model matrices, normal matrix, velocity's previous matrix);
+ *  - every texture and sampler binding of the object: the node's texture and its version.
+ * A draw whose object moved is refreshed for two frames (velocity's previous matrix catches up). A draw that passes
+ * takes three's static split: the first draw of its shader per render updates the shared (camera, frame) uniforms,
+ * the others draw as they are. Draws with an override material (shadow passes), skinned or dynamically instanced
+ * meshes, storage buffers or per-object updates of an unknown kind keep three's path.
+ *
+ * three upgrade: check `NodeManager.needsRefresh` / `NodeMaterialObserver.needsRefresh` / `equals` still have these
+ * names and meanings, that `ReferenceNode.node`, `Object3DNode.uniformNode` / `.scope` hold, and `RenderObjectRefreshType`
+ * is still NONE 0 / SHARED 1 / FULL 2. `?staticDraws=0` keeps three's gate, to compare.
+ */
+
+const NONE = 0;
+const SHARED = 1;
+const FULL = 2;
+
+/** Object3DNode scopes that depend on the object's world matrix alone (not the camera) */
+const MATRIX_SCOPES = new Set(["worldMatrix", "position", "scale", "direction", "radius"]);
+
+interface Loose {
+  [key: string]: unknown;
+}
+type NodeLike = Loose & { id: number; updateType: string; value?: unknown; update?(frame: unknown): unknown };
+interface UniformEntry {
+  nodeUniform?: { node?: NodeLike };
+}
+interface BindingLike extends Loose {
+  groupNode?: { shared?: boolean };
+  uniforms?: UniformEntry[];
+  isSampledTexture?: boolean;
+  isSampler?: boolean;
+  isStorageBuffer?: boolean;
+  isNodeUniformsGroup?: boolean;
+  isNodeUniformBuffer?: boolean;
+  textureNode?: { value?: { version?: number } };
+  texture?: { version?: number } | null;
+  version?: number;
+}
+interface BindGroupLike {
+  bindings: BindingLike[];
+}
+interface BuilderStateLike {
+  updateNodes: NodeLike[];
+  updateBeforeNodes: NodeLike[];
+  updateAfterNodes: NodeLike[];
+}
+interface MonitorLike {
+  renderId: number;
+  hasAnimation: boolean;
+  refreshUniforms: string[];
+  firstInitialization(ro: RenderObjectLike): boolean;
+  hasDynamicInstancing(object: unknown): boolean;
+  getRenderObjectData(ro: RenderObjectLike): Loose & { outputTarget: unknown; attributesDisposeVersion: number; worldMatrix: { equals(m: unknown): boolean } };
+  getOutputTarget(renderer: unknown): unknown;
+  hasDisposedAttributes(ro: RenderObjectLike, data: unknown): boolean;
+  getLights(lightsNode: unknown, renderId: number): unknown;
+  equals(ro: RenderObjectLike, lights: unknown, renderId: number): boolean;
+}
+interface RenderObjectLike {
+  object: Loose & { matrixAutoUpdate: boolean; matrixWorld: unknown; isSkinnedMesh?: boolean; isBatchedMesh?: boolean; isQuadMesh?: boolean };
+  lightsNode: unknown;
+  _geometries: { attributes: { disposeVersion: number } };
+  getMonitor(): MonitorLike;
+  getNodeBuilderState(): BuilderStateLike;
+  getBindings(): BindGroupLike[];
+}
+interface NodeFrameLike {
+  renderId: number;
+  frameId: number;
+  renderer: unknown;
+  updateNode(node: NodeLike): void;
+}
+interface NodeManagerLike {
+  needsRefresh(ro: RenderObjectLike): number;
+  updateForRender(ro: RenderObjectLike): void;
+  getNodeFrameForRender(ro: RenderObjectLike): NodeFrameLike;
+}
+
+/**
+ * One watched uniform: `src` is updated through the node frame (unless it has no update), `node.value` compared. A
+ * reference to a fixed object reads the same for every draw: it is read once per render and versioned (`global`).
+ */
+interface Watch {
+  src: NodeLike | null;
+  node: NodeLike;
+  global: boolean;
+  /** (global) the render it was last read in, its value then, and how many times it changed */
+  rid: number;
+  snap: unknown;
+  ver: number;
+}
+/** What a shader's object buffer holds, worked out once per node builder state; null: not eligible */
+interface Plan {
+  watches: Watch[];
+  /** Per-object updates to run before the texture checks (texture nodes picking their texture per object) */
+  preRun: NodeLike[];
+  /**
+   * The updates a shared refresh needs: three's static split refreshes the shared (camera, frame) uniforms of the
+   * first draw of a shader per render, so the updates that only feed the object's own buffer are left out
+   */
+  sharedNodes: NodeLike[];
+}
+interface Record {
+  plan: Plan;
+  snaps: unknown[];
+  textures: BindingLike[];
+  movedFrame: number;
+  /** The world matrix the last check saw (tells a move from other changes when three's check fails) */
+  matrix: Float64Array;
+  /** Frame of the last full refresh this gate asked for (−1: none yet) */
+  fullFrame: number;
+}
+
+export interface StaticDrawStats {
+  enabled: boolean;
+  /** Draws decided here, by outcome, since the last reset */
+  full: number;
+  shared: number;
+  none: number;
+  /** Draws left to three's gate (not static, or not eligible) */
+  passed: number;
+  reasons: Record2;
+  /** `?profile` diagnostics: called with the texture binding behind a refresh */
+  onTexture?: (binding: unknown, renderObject: unknown) => void;
+  /** `?profile` diagnostics: what a draw's check reads (null: left to three) */
+  planOf(renderObject: unknown): { watches: { global: boolean; kind: string }[]; preRun: string[]; sharedNodes: number } | null;
+  reset(): void;
+}
+type Record2 = { [reason: string]: number };
+
+const plans = new WeakMap<BuilderStateLike, Plan | null>();
+
+function ownersOf(state: BuilderStateLike): Map<NodeLike, NodeLike> {
+  const owners = new Map<NodeLike, NodeLike>();
+  for (const n of state.updateNodes) {
+    const inner = (n.node ?? n.uniformNode) as NodeLike | undefined;
+    if (inner && typeof inner === "object" && "id" in inner) owners.set(inner, n);
+  }
+  return owners;
+}
+
+function planFor(ro: RenderObjectLike, monitor: MonitorLike): Plan | null {
+  const state = ro.getNodeBuilderState();
+  if (plans.has(state)) return plans.get(state) ?? null;
+  const plan = buildPlan(ro, state, monitor);
+  plans.set(state, plan);
+  return plan;
+}
+
+function buildPlan(ro: RenderObjectLike, state: BuilderStateLike, monitor: MonitorLike): Plan | null {
+  const plan: Plan = { watches: [], preRun: [], sharedNodes: [] };
+  const owners = ownersOf(state);
+  const intrinsic = new Set<unknown>([modelNormalMatrix, modelWorldMatrixInverse, (velocity as unknown as Loose).previousModelWorldMatrix]);
+  const refreshed = new Set(monitor.refreshUniforms);
+  const seen = new Set<NodeLike>();
+  // Per-object work before or after the draw that a skipped refresh would miss: not eligible
+  for (const n of [...state.updateBeforeNodes, ...state.updateAfterNodes]) {
+    if (n.updateType === "object" && n !== (velocity as unknown)) return null;
+  }
+  for (const group of ro.getBindings()) {
+    for (const b of group.bindings) {
+      if (b.groupNode?.shared === true) continue;
+      if (b.isStorageBuffer) return null;
+      // A texture a reference picks (the material's map, a texture property): the reference runs before the check
+      if ((b.isSampledTexture || b.isSampler) && b.textureNode) {
+        const owner = owners.get(b.textureNode as unknown as NodeLike);
+        if (owner && !plan.preRun.includes(owner)) plan.preRun.push(owner);
+        continue;
+      }
+      if (!b.uniforms) continue;
+      for (const u of b.uniforms) {
+        const node = u.nodeUniform?.node;
+        if (!node) return null;
+        if (seen.has(node)) continue;
+        seen.add(node);
+        if (intrinsic.has(node)) continue;
+        const owner = owners.get(node) ?? null;
+        if (owner && owner.uniformNode === node && MATRIX_SCOPES.has(owner.scope as string)) continue;
+        // The material's own properties three tracks in `equals` (the draw's material, not a fixed one)
+        if (owner && owner.isMaterialReferenceNode === true && owner.material == null && refreshed.has(owner.property as string)) continue;
+        if (Array.isArray(node.value) || (node as Loose).isUniformArrayNode === true) return null;
+        const global = owner !== null && owner.type === "ReferenceNode" && owner.object != null;
+        plan.watches.push({ src: owner ?? (node.updateType !== "none" ? node : null), node, global, rid: -1, snap: undefined, ver: 0 });
+      }
+    }
+  }
+  // Every per-object update must be one of the above (a watched uniform, its owner, a model matrix) or a texture node
+  // picking its texture per object (run before the texture checks); anything else keeps three's path
+  const ownerNodes = new Set(owners.values());
+  for (const n of state.updateNodes) {
+    // (the object uniform group's own update only marks it changed: three uploads object groups whenever it refreshes)
+    if (n.updateType !== "object" || n === (velocity as unknown) || ownerNodes.has(n) || seen.has(n) || n.isUniformGroup === true) continue;
+    if (n.isTextureNode !== true) return null;
+    if (!plan.preRun.includes(n)) plan.preRun.push(n);
+  }
+  // Per-object updates that only write the object's buffer (its uniforms and their owners) are left out of a shared
+  // refresh; everything else (render and frame updates, velocity, texture nodes, owners of shared uniforms) runs
+  for (const n of state.updateNodes) {
+    if (n.updateType === "object" && n.isUniformGroup !== true) {
+      if (seen.has(n)) continue;
+      const inner = (n.node ?? n.uniformNode) as NodeLike | undefined;
+      if (inner && seen.has(inner)) continue;
+    }
+    plan.sharedNodes.push(n);
+  }
+  return plan;
+}
+
+function recordFor(records: WeakMap<RenderObjectLike, Record | null>, ro: RenderObjectLike, monitor: MonitorLike): Record | null {
+  let rec = records.get(ro);
+  if (rec !== undefined) return rec;
+  const plan = planFor(ro, monitor);
+  rec = null;
+  if (plan) {
+    const textures: BindingLike[] = [];
+    for (const group of ro.getBindings()) {
+      for (const b of group.bindings) if (b.groupNode?.shared !== true && (b.isSampledTexture || b.isSampler)) textures.push(b);
+    }
+    const matrix = Float64Array.from((ro.object.matrixWorld as { elements: number[] }).elements);
+    rec = { plan, snaps: new Array(plan.watches.length).fill(undefined), textures, movedFrame: -10, matrix, fullFrame: -1 };
+  }
+  records.set(ro, rec);
+  return rec;
+}
+
+type Snap = { equals(v: unknown): boolean; copy(v: unknown): unknown } | number | boolean | null | undefined | object;
+
+function same(snap: unknown, value: unknown): boolean {
+  if (snap === value) return typeof value !== "object" || value === null;
+  if (snap !== null && typeof snap === "object" && value !== null && typeof value === "object") {
+    const s = snap as { equals?(v: unknown): boolean; __ref?: unknown };
+    return typeof s.equals === "function" && s.equals(value);
+  }
+  return false;
+}
+
+function snapOf(prev: unknown, value: unknown): Snap {
+  if (value === null || typeof value !== "object") return value as Snap;
+  const v = value as { clone?(): unknown; isTexture?: boolean };
+  // Textures and other objects without a value copy: compared by identity (a snapshot that never equals: refresh)
+  if (v.isTexture === true || typeof v.clone !== "function") return { equals: (x: unknown) => x === value } as Snap;
+  const p = prev as { copy?(x: unknown): unknown; constructor?: unknown } | null;
+  if (p && typeof p === "object" && typeof p.copy === "function" && p.constructor === (value as { constructor?: unknown }).constructor) {
+    p.copy(value);
+    return p as Snap;
+  }
+  return v.clone() as Snap;
+}
+
+/** Installs the gate on the renderer (once, after init); null when three's internals don't look as expected */
+export function installStaticDraws(renderer: unknown): StaticDrawStats | null {
+  const r = renderer as { _nodes?: NodeManagerLike & { __lcStaticDraws?: StaticDrawStats }; _currentSourceMaterial?: unknown };
+  const nodes = r._nodes;
+  if (!nodes || typeof nodes.needsRefresh !== "function" || typeof nodes.getNodeFrameForRender !== "function") return null;
+  if (nodes.__lcStaticDraws) return nodes.__lcStaticDraws;
+  const original = nodes.needsRefresh.bind(nodes);
+  const records = new WeakMap<RenderObjectLike, Record | null>();
+  // Draws given a shared refresh, with the updates it runs (consumed by the update that follows in the same draw)
+  const pendingShared = new Map<RenderObjectLike, NodeLike[]>();
+  const originalUpdate = nodes.updateForRender.bind(nodes);
+  nodes.updateForRender = function (ro: RenderObjectLike): void {
+    const list = pendingShared.get(ro);
+    if (list === undefined) {
+      originalUpdate(ro);
+      return;
+    }
+    pendingShared.delete(ro);
+    const frame = nodes.getNodeFrameForRender(ro);
+    for (let i = 0; i < list.length; i++) frame.updateNode(list[i]);
+  };
+  const stats: StaticDrawStats = {
+    enabled: true,
+    full: 0,
+    shared: 0,
+    none: 0,
+    passed: 0,
+    reasons: {},
+    reset() {
+      this.full = this.shared = this.none = this.passed = 0;
+      this.reasons = {};
+    },
+    planOf(ro) {
+      const rec = records.get(ro as RenderObjectLike);
+      if (!rec) return null;
+      const { watches, preRun, sharedNodes } = rec.plan;
+      const kind = (n: NodeLike | null) => (n ? `${String(n.type)}/${n.updateType}` : "plain");
+      return { watches: watches.map((w) => ({ global: w.global, kind: kind(w.src) })), preRun: preRun.map((n) => kind(n)), sharedNodes: sharedNodes.length };
+    },
+  };
+  const why = (reason: string): number => {
+    stats.full++;
+    stats.reasons[reason] = (stats.reasons[reason] ?? 0) + 1;
+    return FULL;
+  };
+
+  const pass = (reason: string, ro: RenderObjectLike): number => {
+    stats.passed++;
+    stats.reasons["three: " + reason] = (stats.reasons["three: " + reason] ?? 0) + 1;
+    return original(ro);
+  };
+
+  nodes.needsRefresh = function (ro: RenderObjectLike): number {
+    const object = ro.object;
+    const fixed = object.matrixAutoUpdate === false || object.isQuadMesh === true;
+    if (!stats.enabled || !fixed || object.isSkinnedMesh === true || object.isBatchedMesh === true || r._currentSourceMaterial != null) {
+      return pass(!fixed ? "moving" : r._currentSourceMaterial != null ? "override" : "other", ro);
+    }
+    const monitor = ro.getMonitor();
+    const rec = recordFor(records, ro, monitor);
+    if (!rec || monitor.hasAnimation || monitor.hasDynamicInstancing(object)) return pass(!rec ? "ineligible" : "instancing", ro);
+    const frame = nodes.getNodeFrameForRender(ro);
+    if (monitor.firstInitialization(ro)) return refresh(rec, ro, frame, "first");
+    const data = monitor.getRenderObjectData(ro);
+    const output = monitor.getOutputTarget(frame.renderer);
+    if (data.outputTarget !== output) {
+      data.outputTarget = output;
+      return refresh(rec, ro, frame, "output");
+    }
+    if (data.attributesDisposeVersion !== ro._geometries.attributes.disposeVersion && monitor.hasDisposedAttributes(ro, data)) {
+      return refresh(rec, ro, frame, "attributes");
+    }
+    if (!monitor.equals(ro, monitor.getLights(ro.lightsNode, frame.renderId), frame.renderId)) {
+      const el = (object.matrixWorld as { elements: number[] }).elements;
+      let moved = false;
+      for (let i = 0; i < 16; i++) {
+        if (rec.matrix[i] !== el[i]) {
+          moved = true;
+          rec.matrix[i] = el[i];
+        }
+      }
+      if (moved) rec.movedFrame = frame.frameId;
+      return refresh(rec, ro, frame, moved ? "moved" : "equals");
+    }
+    // Velocity's previous matrix catches up the frame after a move
+    if (frame.frameId - rec.movedFrame <= 1 && rec.fullFrame !== frame.frameId) return refresh(rec, ro, frame, "moved");
+    if (rec.fullFrame === -1) return refresh(rec, ro, frame, "first");
+    if (!watchesHold(rec, frame)) return refresh(rec, ro, frame, "uniform");
+    for (const b of rec.textures) {
+      const tex = b.textureNode?.value;
+      if (b.texture !== tex || (tex && b.version !== tex.version)) {
+        stats.onTexture?.(b, ro);
+        return refresh(rec, ro, frame, "texture");
+      }
+    }
+    if (monitor.renderId !== frame.renderId) {
+      monitor.renderId = frame.renderId;
+      stats.shared++;
+      pendingShared.set(ro, rec.plan.sharedNodes);
+      return SHARED;
+    }
+    stats.none++;
+    return NONE;
+  };
+
+  /** Reads every watched value again (through the node frame) and compares it with the one last uploaded */
+  function watchesHold(rec: Record, frame: NodeFrameLike): boolean {
+    const { watches, preRun } = rec.plan;
+    for (const n of preRun) frame.updateNode(n);
+    const snaps = rec.snaps;
+    let hold = true;
+    for (let i = 0; i < watches.length; i++) {
+      const w = watches[i];
+      if (w.global) {
+        if (w.rid !== frame.renderId) {
+          w.rid = frame.renderId;
+          if (w.src) frame.updateNode(w.src);
+          if (!same(w.snap, w.node.value)) {
+            w.snap = snapOf(w.snap, w.node.value);
+            w.ver++;
+          }
+        }
+        if (snaps[i] !== w.ver) {
+          snaps[i] = w.ver;
+          hold = false;
+        }
+        continue;
+      }
+      if (w.src) frame.updateNode(w.src);
+      const value = w.node.value;
+      if (!same(snaps[i], value)) {
+        snaps[i] = snapOf(snaps[i], value);
+        hold = false;
+      }
+    }
+    return hold;
+  }
+
+  /** A full refresh: the values it uploads become the snapshots */
+  function refresh(rec: Record, _ro: RenderObjectLike, frame: NodeFrameLike, reason: string): number {
+    watchesHold(rec, frame);
+    rec.fullFrame = frame.frameId;
+    return why(reason);
+  }
+
+  nodes.__lcStaticDraws = stats;
+  return stats;
+}
