@@ -181,7 +181,7 @@ import { perCarCopiesMade } from "@/lib/render/car-pool-source";
 import { carFxPoolsUnder } from "@/lib/render/car-fx-pool";
 import { afterPaint, compileShadowCasters, compileView, hasParallelCompile } from "@/lib/render/compile-slices";
 import { createBarePostFx } from "@/lib/render/bare-post";
-import { makeWetLamp, pickWetRoadLamps, WET_LAMPS_BY_QUALITY, type WetLamp } from "@/lib/render/wet-road-lamps";
+import { makeWetLamp, pickWetRoadBeams, pickWetRoadLamps, WET_BEAMS_BY_QUALITY, WET_LAMPS_BY_QUALITY, type WetLamp } from "@/lib/render/wet-road-lamps";
 import { StartupMonitor } from "@/lib/render/startup-monitor";
 import { PassMeter, setPassScope } from "@/lib/render/pass-meter";
 import {
@@ -4182,6 +4182,9 @@ export class DriveSession {
     /** Ultra's beams in the air: the player's own beam, and the list handed to the post chain */
     const volumePlayerBeam: HeadlightBeam = { pos: new THREE.Vector3(), dir: new THREE.Vector3(), intensity: 0, range: 1 };
     const volumeBeams: HeadlightBeam[] = [];
+    /** The beams whose pools shine on the wet road (wet-road-lamps.ts pickWetRoadBeams): the player's and the others' */
+    const wetPlayerBeam: HeadlightBeam = { pos: new THREE.Vector3(), dir: new THREE.Vector3(), intensity: 0, range: 1 };
+    const wetBeams: HeadlightBeam[] = [];
     const rainLamp = new THREE.Color();
     /**
      * WebGPU: the street lamps nearest the camera, lighting the streaks under them (rain-fx.ts RainLight.lamps) as
@@ -6872,6 +6875,14 @@ export class DriveSession {
           }
         }
         pickWetRoadLamps(wetLampScratch, wetLampCount, rainCamPos, WET_LAMPS_BY_QUALITY[settings.graphics.quality], wetRoadNow);
+        // The beams' pools on the wet road: the player's beam and every other car's, the nearest few
+        const wetBeamMax = WET_BEAMS_BY_QUALITY[settings.graphics.quality];
+        wetBeams.length = 0;
+        if (wetRoadNow && wetBeamMax > 0) {
+          if (carHeadlights.beam(wetPlayerBeam)) wetBeams.push(wetPlayerBeam);
+          for (let i = 0; i < beamCount; i++) wetBeams.push(beamScratch[i]);
+        }
+        pickWetRoadBeams(wetBeams, wetBeams.length, rainCamPos, wetBeamMax, wetRoadNow);
         visualFx.setLightLevel(skyLight);
         const hasEye = rainCockpitEye !== null;
         if (

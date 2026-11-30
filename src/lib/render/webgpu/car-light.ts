@@ -79,7 +79,7 @@ const bell = (x: F): F => {
   const x2 = x.mul(x);
   return float(1).div(float(1).add(x2.mul(float(1).add(x2.mul(0.5))))) as unknown as F;
 };
-function lowBeamLite(h: F, v: F): F {
+export function lowBeamLite(h: F, v: F): F {
   const cut = float(CUTOFF_DEG).add(clamp(h.sub(CUTOFF_STEP_FROM_DEG).mul(CUTOFF_STEP_SLOPE), 0, CUTOFF_STEP_DEG));
   const d = cut.sub(v);
   const edge = smoothstep(-CUTOFF_SOFT_OVER, CUTOFF_SOFT_UNDER, d);
