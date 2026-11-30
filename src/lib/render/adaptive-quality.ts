@@ -47,7 +47,7 @@
  * within 1.1 x the budget) and, where a reading says so, with room to spare (STEP_UP.headroomShare of the budget on
  * the GPU timer and on the page's own work), the last rung taken comes back, one at a time. Never past the player's
  * own settings: the ladder's top is what they chose. A frame rate at its vsync shows no headroom, so the guard against
- * flipping is memory: a step down within STEP_UP.flapMs of a step up doubles the wait before the next one, and after
+ * flipping is memory: a step down within STEP_UP.flapMs (2 min) of a step up doubles the wait before the next one, and after
  * STEP_UP.maxFlaps such returns the session stays where it is. Touch screens never step back up within a session: a
  * phone that cooled while running lighter would heat up again at full quality and stutter again (the iPhone 11 report),
  * and a step back up every few minutes is exactly the oscillation to avoid there.
@@ -979,8 +979,11 @@ export const STEP_UP = {
   holdMs: 30_000,
   /** The longest wait between steps up (ms) */
   maxHoldMs: 8 * 60_000,
-  /** A step down this soon after a step up (ms) means the rung was needed: the wait doubles */
-  flapMs: 30_000,
+  /**
+   * A step down this soon after a step up (ms) means the rung was needed: the wait doubles. Longer than the hold, so a
+   * slow stretch that comes back once a lap (fine 45 s, slow 10 s) counts too, and the flipping stops after maxFlaps
+   */
+  flapMs: 120_000,
   /** After this many such returns the session stays where it is */
   maxFlaps: 3,
   /**

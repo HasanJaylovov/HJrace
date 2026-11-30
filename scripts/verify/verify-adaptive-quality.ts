@@ -675,6 +675,15 @@ console.log("\nResolution rungs are not taken on a CPU-bound reading (desktop wi
   check(`A rung that has to go again: the wait doubles each time, and after ${STEP_UP.maxFlaps} flips no more tries`, holds.length === STEP_UP.maxFlaps && holds.every((h, i) => i === 0 || h > holds[i - 1] * 1.7) && !g.recovering, holds.map((h) => h.toFixed(0)).join(" / ") + " s");
 }
 {
+  // A slow stretch once a lap (fine 45 s, slow 10 s) for 20 minutes: the ups are bounded (each down after an up within
+  // STEP_UP.flapMs counts as a flip), not one up and one down per lap
+  const g = new QualityGovernor(5, 0, { recover: true });
+  const events = drive(g, 1200, (_i, t) => ((t / 1000) % 55 >= 45 ? 2.2 * HZ60 : HZ60));
+  const ups = events.filter((e) => e.event.kind === "up").length;
+  const laps = Math.floor(1200 / 55);
+  check(`A slow stretch once a lap for 20 minutes: at most ${STEP_UP.maxFlaps + 1} steps up, not one a lap`, ups >= 1 && ups <= STEP_UP.maxFlaps + 1, `${ups} ups over ${laps} laps`);
+}
+{
   // Touch (no recover): fine for ten minutes after a step, never back up
   const g = new QualityGovernor(5, 0, { recover: false });
   drive(g, 40, () => 2 * HZ60);
