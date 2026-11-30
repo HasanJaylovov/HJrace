@@ -35,7 +35,11 @@ export interface SurfaceLook {
    * kerb and concrete scans it is a wear and stain pattern). 0 where the material's own texture carries its grain
    */
   albedo: number;
-  /** Parallax depth on Ultra (m); 0 = none */
+  /**
+   * Parallax depth on Ultra (m); 0 = none. Only the gravel's (stones a few centimetres high): on the asphalt and the
+   * kerbs (6 and 4 mm) the shift and the hollows' darkening made the road within a few metres of the camera a coarse,
+   * blotchy grain High doesn't have, smooth again where it faded (the owner's "baklava" roughness near the car)
+   */
   depthM: number;
   /** Distance (m) over which the detail fades out: past it the mip chain has averaged it flat anyway */
   fadeNearM: number;
@@ -44,9 +48,9 @@ export interface SurfaceLook {
 
 export const SURFACE_LOOKS: Readonly<Record<SurfaceKind, Readonly<SurfaceLook>>> = {
   // asphalt_track: Dimitrios Savva
-  asphalt: { tileM: 2.0, normal: 3.0, rough: 0.12, albedo: 0.22, depthM: 0.006, fadeNearM: 25, fadeFarM: 80 },
+  asphalt: { tileM: 2.0, normal: 3.0, rough: 0.12, albedo: 0.22, depthM: 0, fadeNearM: 25, fadeFarM: 80 },
   // painted_concrete: Dario Barresi, Dimitrios Savva
-  kerb: { tileM: 2.0, normal: 3.0, rough: 0.22, albedo: 0.14, depthM: 0.004, fadeNearM: 25, fadeFarM: 80 },
+  kerb: { tileM: 2.0, normal: 3.0, rough: 0.22, albedo: 0.14, depthM: 0, fadeNearM: 25, fadeFarM: 80 },
   // gravel: Dimitrios Savva
   gravel: { tileM: 2.0, normal: 0.8, rough: 0.08, albedo: 0, depthM: 0.03, fadeNearM: 30, fadeFarM: 110 },
   // sparse_grass: Amal Kumar
@@ -70,7 +74,7 @@ export const surfaceMotion = { value: new THREE.Vector2() };
 export const SURFACE_MOTION_FADE_TILES: readonly [number, number] = [0.25, 1.0];
 
 /** Kinds whose height map exists (parallax on Ultra) */
-const HAS_HEIGHT: ReadonlySet<SurfaceKind> = new Set(["asphalt", "kerb", "gravel"]);
+const HAS_HEIGHT: ReadonlySet<SurfaceKind> = new Set(["gravel"]);
 
 /**
  * The detail's quality, shared by every patched material: 0 off (Low: no samples, no download), 1 normal + roughness
