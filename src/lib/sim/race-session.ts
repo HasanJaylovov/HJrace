@@ -5,7 +5,7 @@
  */
 import type { DnfReason, RaceResultEntry, RaceSplits, RaceStandingEntry, RaceStatus, TireCompound } from "@/types/f1";
 import type { InterpolatedPeerState, PeerRaceProgress, RaceStartInfo } from "@/lib/sim/multiplayer-sync";
-import { dedupeDriverCodes, normalizeDriverCode } from "@/lib/net/wire";
+import { dedupeDriverCodes, isRoomAiId, normalizeDriverCode } from "@/lib/net/wire";
 import { ROLLING_SLOT_SPACING_M, type SimulatorCar } from "@/lib/sim/simulator-car";
 import { rollingFormationStep, rollingStartLimitMs } from "@/lib/sim/race-start";
 import { carAheadOnRoad, earnedAtDetection } from "@/lib/sim/overtaking-rules";
@@ -1073,6 +1073,7 @@ export class MultiplayerRace {
         raceDistM: r.distM,
         compound: r.compound,
         penaltyS: r.penaltyS || undefined,
+        ...(isRoomAiId(r.id) ? { ai: true } : {}),
       };
     });
     const playerFinished = me.finishTimeS !== null;
@@ -1116,6 +1117,9 @@ export class MultiplayerRace {
         };
       }
     }
+    // A room's AI drivers carry their tag in the results, by the codes they race under here
+    const aiCodes = new Set(field.filter((r) => isRoomAiId(r.id)).map((r) => r.code));
+    const tagAi = (rows: RaceResultEntry[] | undefined) => (rows && aiCodes.size > 0 ? rows.map((r) => (aiCodes.has(r.driverCode) ? { ...r, ai: true } : r)) : rows);
     return {
       phase: frame.phase === "racing" ? (playerFinished ? "finished" : "racing") : "lights",
       lightsOn: frame.lightsOn,
@@ -1127,8 +1131,9 @@ export class MultiplayerRace {
       lap: Math.max(1, Math.min(this.start.laps, Math.floor(me.distM / L) + 1)),
       totalLaps: this.start.laps,
       standings,
-      results:
+      results: tagAi(
         officialResults ?? this.finalResults ?? (playerFinished ? withGridPositions(classify(ordered, L, this.start.laps, false), ordered) : undefined),
+      ),
       resultsFinal: officialResults ? official?.final === true : this.finalResults !== null,
       resultsOfficial: officialResults !== null,
       multiplayer: true,

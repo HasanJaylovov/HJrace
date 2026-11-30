@@ -7,7 +7,7 @@ import { useFocusNav } from "@/components/menu/useFocusNav";
 import { useHudModeRef } from "./hud-mode";
 import { Button, Well } from "@/components/ui";
 import { Badge } from "@/components/ui/Badge";
-import { PenaltyBadge, PlayerTag, PositionBadge } from "@/components/ui/badges";
+import { AiTag, PenaltyBadge, PlayerTag, PositionBadge } from "@/components/ui/badges";
 import { Icon, Trend } from "@/components/ui/icons";
 import { PromptBar } from "@/components/ui/prompts";
 import type { RaceResultEntry, RaceStatus } from "@/types/f1";
@@ -295,6 +295,7 @@ const RaceResultsView: React.FC<RaceResultsProps> = ({ race, trackName, onClose,
                         ) : null}
                         <span dir="auto" className="truncate text-[14px] font-semibold" title={r.name}>{r.name}</span>
                         {r.isPlayer ? <PlayerTag size="sm" /> : null}
+                        {r.ai ? <AiTag size="sm" /> : null}
                       </span>
                     </td>
                     <td className="lc-mono px-2 text-end text-[13px] font-bold text-lc-fog max-sm:hidden">{r.lapsCompleted}</td>

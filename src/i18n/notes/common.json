@@ -29,6 +29,7 @@
   "pad.stickPress": "Pressing a thumbstick down as a button. {name}: what the button is called (LS, R3), not translated.",
   "pad.stickDirection": "A thumbstick pushed in a direction.",
   "badges.you": "Tag marking the player's own row in a list or result. Very short.",
+  "badges.ai": "Tag marking an AI driver (a computer-driven car) in a private room: in the lobby's driver list, the timing tower and the results. Very short, like the 'You' tag.",
   "badges.position": "Screen-reader text for a race or board position shown as P1, P2. {position}: the number.",
   "badges.qualityDescription": "Read out right after a circuit's or car's grade badge (such as Original): the colon and what the grade means. {description}: already translated.",
   "delta.spoken": "Screen-reader text for a time gap. {seconds}: the gap such as 0.214. faster = time gained, slower = time lost; ', best' is added when it is the overall best.",

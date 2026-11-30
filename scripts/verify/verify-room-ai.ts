@@ -469,6 +469,11 @@ if (!circuit) {
     const gst = g.race!.status(g.frame!, 0);
     const mus = gst.standings.find((s) => s.driverCode === 'MUS');
     check('the guest shows it retired, not disconnected', mus?.retired === true && mus.dnfReason === 'damage' && hadDisconnected.length === 0, `${mus?.dnfReason}; disconnected: ${hadDisconnected.join(',') || 'none'}`);
+    check(
+      'the tower and the results tag the AI cars, and only them',
+      gst.standings.filter((x) => x.ai).map((x) => x.driverCode).sort().join() === 'KIG,MUS' && (gst.results ?? []).filter((r) => r.ai).length === 2 && !(gst.results ?? []).some((r) => r.ai && r.isPlayer),
+      gst.standings.map((x) => `${x.driverCode}${x.ai ? '(AI)' : ''}`).join(' '),
+    );
     check('the lobby says it is out', h.host.mp.lobby?.ai?.find((a) => a.id === 'bot_2')?.out === true && g.mp.lobby?.ai?.find((a) => a.id === 'bot_2')?.out === true);
     const onBots = [...h.host.calls, ...g.calls].filter((c) => c.peer.startsWith('bot_'));
     check('race control never calls an AI car', onBots.length === 0, JSON.stringify(onBots));

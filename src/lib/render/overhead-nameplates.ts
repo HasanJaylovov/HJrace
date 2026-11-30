@@ -215,6 +215,8 @@ export interface OverheadNameplateEntry {
   podium: PodiumTier;
   /** Overall fastest lap pill (race mode) */
   fastestLap: boolean;
+  /** A private room's AI driver: its nameplate carries the AI tag */
+  ai?: boolean;
   /** 1-based rank when ranked, null when unranked */
   rank: number | null;
   /** Optional badge slots (e.g. Weekly Challenge awards) */
@@ -507,6 +509,7 @@ export class OverheadNameplateProjector {
         podium: ranking?.podium ?? null,
         fastestLap: ranking?.fastestLap ?? false,
         rank: ranking?.rank ?? null,
+        ...(peer.bot ? { ai: true } : {}),
       };
       const peerBadges =
         peer.badges && peer.badges.length > 0

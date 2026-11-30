@@ -836,7 +836,7 @@ export class SimVisualFxManager {
     const livery = this.liveryOf(peer);
     const ghost = Boolean(peer.ghost || peer.passThrough || peer.stale);
     // A ported car with liveries of its own races each driver in one of them (the ghost in the car's first)
-    const skin = ghost ? null : opponentSkin(peer.vehicle, liveryCodeOf(peer));
+    const skin = ghost ? null : opponentSkin(peer.vehicle, liveryCodeOf(peer), roomAiSlotOf(peer));
     const pooled = this.pool.get(poolKey(peer.vehicle, ghost))?.pop();
     const rig = pooled ?? buildOpponentRig(peer.vehicle, livery, skin);
     if (!ghost && !this.rigHeadlights.has(rig)) {
@@ -1313,16 +1313,25 @@ function liveryKeyOf(peer: InterpolatedPeerState): string {
  * The livery an opponent in a car with its own wears: one of the car's skins picked by the driver's code, so a driver
  * keeps theirs from race to race (null: the car's first, the paint its model was made in)
  */
-function opponentSkin(vehicle: VehicleModelId | undefined, driverCode: string): PortedSkin | null {
+function opponentSkin(vehicle: VehicleModelId | undefined, driverCode: string, aiSlot: number | null = null): PortedSkin | null {
   if (!vehicle) return null;
-  return portedSkinFor(carForVehicle(vehicle).id, opponentCarSkin(vehicle, driverCode));
+  return portedSkinFor(carForVehicle(vehicle).id, opponentCarSkin(vehicle, driverCode, aiSlot));
 }
 
-function opponentCarSkin(vehicle: VehicleModelId | undefined, driverCode: string): CarSkin | null {
+/** A room's AI driver's place in its roster (bot_1: 1), which picks its skin; null for any other car */
+function roomAiSlotOf(peer: InterpolatedPeerState): number | null {
+  if (!peer.bot) return null;
+  const n = Number(peer.peerId.slice(peer.peerId.indexOf('_') + 1));
+  return Number.isInteger(n) && n > 0 ? n : null;
+}
+
+function opponentCarSkin(vehicle: VehicleModelId | undefined, driverCode: string, aiSlot: number | null = null): CarSkin | null {
   if (!vehicle) return null;
   const car = carForVehicle(vehicle);
   const skins = car.physics === vehicle ? car.skins : undefined;
   if (!skins || skins.length < 2) return null;
+  // A room's AI drivers each in a skin of their own, none of them the car's first
+  if (aiSlot !== null) return skins[aiSlot % skins.length];
   let h = 0;
   for (const ch of driverCode) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   return skins[h % skins.length];
@@ -1331,7 +1340,7 @@ function opponentCarSkin(vehicle: VehicleModelId | undefined, driverCode: string
 /** The livery an opponent races in (`opponentSkin`), for what else it brings (its sound); null for a ghost or the first */
 export function opponentLiveryOf(peer: InterpolatedPeerState): CarSkin | null {
   if (peer.ghost || peer.passThrough || peer.stale) return null;
-  return opponentCarSkin(peer.vehicle, liveryCodeOf(peer));
+  return opponentCarSkin(peer.vehicle, liveryCodeOf(peer), roomAiSlotOf(peer));
 }
 
 /** The translucent materials `ghostify` gave a car */
