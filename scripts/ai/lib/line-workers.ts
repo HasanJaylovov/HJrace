@@ -221,7 +221,14 @@ export class LineWorkers {
   }
 
   private spawn(): Worker {
-    const w = new Worker(this.script, { workerData: { lineWorker: true, setup: this.setup } });
+    const workerData = { lineWorker: true, setup: this.setup };
+    // In a clone the script is TypeScript, run through tsx: a worker thread does not get the main thread's tsx hooks
+    // (it loads line-worker.ts with Node's own type stripping, which cannot resolve `import './line-workers'`), so it
+    // registers tsx itself before loading the script
+    const tsxApi = this.script.endsWith('.ts') ? join(require.resolve('tsx/package.json'), '..', 'dist', 'cjs', 'api', 'index.cjs') : null;
+    const w = tsxApi
+      ? new Worker(`require(${JSON.stringify(tsxApi)}).register(); require(${JSON.stringify(this.script)});`, { eval: true, workerData })
+      : new Worker(this.script, { workerData });
     w.on('message', (msg: { id: number; progress?: number; result?: OptResult | JudgeLap; error?: string }) => {
       const p = this.busy.get(w);
       if (!p || p.id !== msg.id) return;
