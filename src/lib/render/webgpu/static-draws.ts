@@ -1,3 +1,4 @@
+import { DynamicDrawUsage } from "three/webgpu";
 import { modelNormalMatrix, modelWorldMatrixInverse, velocity } from "three/tsl";
 
 /**
@@ -22,8 +23,9 @@ import { modelNormalMatrix, modelWorldMatrixInverse, velocity } from "three/tsl"
  * A draw whose object moved is refreshed for two frames (velocity's previous matrix catches up). A draw that passes
  * takes three's static split: the first draw of its shader per render updates the shared (camera, frame) uniforms,
  * the others draw as they are. Under an override material (a shadow pass: one material for every draw, given each
- * draw's alpha test and maps without a version) the material's uniforms are watched too. Skinned meshes, storage
- * buffers or per-object updates of an unknown kind keep three's path.
+ * draw's alpha test and maps without a version) the material's uniforms are watched too. Skinned meshes, buffers
+ * with dynamic usage (three uploads those on every full refresh, version or not, and writers rely on it: the pools,
+ * crowds, grass, tree batches), storage buffers or per-object updates of an unknown kind keep three's path.
  *
  * three upgrade: check `NodeManager.needsRefresh` / `NodeMaterialObserver.needsRefresh` / `equals` still have these
  * names and meanings, that `ReferenceNode.node`, `Object3DNode.uniformNode` / `.scope` hold, and `RenderObjectRefreshType`
@@ -83,6 +85,7 @@ interface RenderObjectLike {
   getMonitor(): MonitorLike;
   getNodeBuilderState(): BuilderStateLike;
   getBindings(): BindGroupLike[];
+  getAttributes(): { usage?: number }[];
 }
 interface NodeFrameLike {
   renderId: number;
@@ -234,7 +237,9 @@ function recordFor(records: WeakMap<RenderObjectLike, Record | null>, ro: Render
   if (rec !== undefined) return rec;
   const plan = planFor(ro, monitor, override);
   rec = null;
-  if (plan) {
+  // Dynamic-usage buffers are re-uploaded on every full refresh whether their version moved or not (Attributes.update)
+  const dynamic = ro.getAttributes().some((a) => a.usage === DynamicDrawUsage);
+  if (plan && !dynamic) {
     const textures: BindingLike[] = [];
     for (const group of ro.getBindings()) {
       for (const b of group.bindings) if (b.groupNode?.shared !== true && (b.isSampledTexture || b.isSampler)) textures.push(b);
@@ -328,8 +333,7 @@ export function installStaticDraws(renderer: unknown): StaticDrawStats | null {
     if (!stats.enabled || !fixed || object.isSkinnedMesh === true || object.isBatchedMesh === true) return pass(!fixed ? "moving" : "other", ro);
     const monitor = ro.getMonitor();
     const rec = recordFor(records, ro, monitor, r._currentSourceMaterial != null);
-    // (dynamically instanced meshes too: `equals` compares their instance buffers' versions, as the geometry's)
-    if (!rec || monitor.hasAnimation) return pass(!rec ? "ineligible" : "animated", ro);
+    if (!rec || monitor.hasAnimation || monitor.hasDynamicInstancing(object)) return pass(!rec ? "ineligible" : "dynamic", ro);
     const frame = nodes.getNodeFrameForRender(ro);
     if (monitor.firstInitialization(ro)) return refresh(rec, ro, frame, "first");
     const data = monitor.getRenderObjectData(ro);
