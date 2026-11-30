@@ -10,10 +10,13 @@
       "After an online race you can now watch its replay from the results card, with every player's car, livery and name (#248).",
       "Tilt steering has its own card under Controls > Touch, with a live meter, Invert tilt and Recentre: hold the screen the way you drive and tap Recentre, and that becomes straight ahead, saved on the device and kept when you flip the screen (#258). You can also recentre from the pause menu.",
       "Setup now starts with pairing your wheel for force feedback, and if you drive off with it unpaired, a short note says how to pair it from the pause menu.",
-      "Race control now looks at how fast two cars were closing on each other just before they touched, so a car that drifts into you while you hold your line gets the blame, not you. When an AI driver hits you, you now see its warning in the race control feed."
+      "Race control now looks at how fast two cars were closing on each other just before they touched, so a car that drifts into you while you hold your line gets the blame, not you. When an AI driver hits you, you now see its warning in the race control feed.",
+      "When damage changes how the car drives, a warning now shows at the top of the screen: a puncture and which tyre, steering damage and which way it pulls, or wing, aero and suspension damage. The damage panel now draws your kind of car, and GT and prototype cars say Front aero or Bodywork instead of Front wing.",
+      "The pause menu of an AI race now has one Restart race, which says whether it's a standing or a rolling start. If you change race settings mid-race, Apply & restart race lights up, since they only apply from the next start.",
+      "If you crash out or get disqualified, the results and the HUD now say Out of the race or Disqualified instead of showing the chequered flag, and a lap card from practice no longer hangs over the start of a race. Conditions also has its own Night tile."
     ],
-    "commits": 25,
-    "lastSha": "3479decd5d5009003af79ade7f7aa926fad14d57"
+    "commits": 37,
+    "lastSha": "a600e9d7cc34b0f0dad1626adaab1b08aae336c8"
   },
   {
     "date": "2026-11-30",
