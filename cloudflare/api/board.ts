@@ -28,12 +28,12 @@
  * are read, never written.
  *
  * Driver names are claimed with a driver key: a random secret the game keeps in the browser. The first upload under
- * a name stores the key's SHA-256; later uploads under that name (ignoring case and extra spaces) must bring the same
- * key, or a key on the same player account as the name (name-proof.ts; a name claimed by a key on an account joins
- * it). A claim lapses after six months without an upload, and the laps under it go with it; a name on an account never
- * lapses. A driver who changes their name takes their laps and race results with them (`renameDriver`), so a board
- * never shows them twice. Names that fail the name filter (src/lib/net/name-filter.ts) are refused on upload and on
- * rename.
+ * a name stores the key's SHA-256 (so does a first finish in an open race, results.ts); later uploads under that name
+ * (ignoring case and extra spaces) must bring the same key, or a key on the same player account as the name
+ * (name-proof.ts; a name claimed by a key on an account joins it). A claim lapses after six months without an upload
+ * or an open race under it, and the laps under it go with it; a name on an account never lapses. A driver who
+ * changes their name takes their laps and race results with them (`renameDriver`), so a board never shows them twice.
+ * Names that fail the name filter (src/lib/net/name-filter.ts) are refused on upload and on rename.
  */
 import { ASSIST_PRESETS, boardChoices, currentBoardBase, isCurrentLapPhysics, MAX_LAP_REVISION, revisionOnBoard, type LapConditions } from "../../src/lib/sim/lap-types";
 import { SIM_REALISM_LEVELS } from "../../src/lib/sim/sim-realism";
@@ -286,9 +286,16 @@ async function overPostLimit(deps: BoardDeps, request: Request, nowMs: number): 
  * Puts `nameKey` under this driver key: false when another key holds it and this key isn't on the name's account. A
  * fresh claim starts clean (laps a lapsed owner left under the name go) and joins the key's account, if it has one.
  * A name on an account never lapses. `account` is the key's (name-proof.ts accountOfKey): undefined on a database
- * without accounts, where everything runs as it did before them.
+ * without accounts, where everything runs as it did before them. Uploads and open race results (results.ts) claim
+ * through here; the caller checks the name filter and driver_bans first.
  */
-async function claimName(deps: BoardDeps, nameKey: string, keyHash: string, account: KeyAccount | null | undefined, nowMs: number): Promise<boolean> {
+export async function claimName(
+  deps: { db: D1Database; ghosts?: R2Bucket },
+  nameKey: string,
+  keyHash: string,
+  account: KeyAccount | null | undefined,
+  nowMs: number,
+): Promise<boolean> {
   const accounts = account !== undefined;
   const accountId = account?.accountId ?? null;
   await deps.db
