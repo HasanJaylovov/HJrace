@@ -2011,6 +2011,12 @@ console.log('Mouse buttons (#291)');
     assert.equal(fire(win, 'contextmenu'), false, 'and only that one');
     m.frame('none', true);
     assert.equal(fire(win, 'contextmenu'), false, 'the buttons doing nothing: the browser has it');
+    // A taken right press whose menu never came (released outside the window), then a right-click on the pause menu
+    live(m);
+    mouse('pointerdown', R, 2);
+    m.frame('pedals', false);
+    mouse('pointerdown', R, 2);
+    assert.equal(fire(win, 'contextmenu'), false, 'the stale owed menu is dropped by the next right press');
   });
   check('a taken press starts no text selection; a touch or pen pointer is no mouse; stopping removes every listener', () => {
     const { win, m, stop, mouse } = fakePage();

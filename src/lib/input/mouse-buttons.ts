@@ -68,6 +68,8 @@ export class MouseButtons {
   pointer(button: number, buttons: number, onView: boolean): void {
     if ((buttons & LEFT_BIT) === 0) this.left = false;
     if ((buttons & RIGHT_BIT) === 0) this.right = false;
+    // A new right press: a menu still owed to an earlier one (released outside the window) is no longer coming
+    if (button === RIGHT && (buttons & RIGHT_BIT) !== 0) this.menuOwed = false;
     if (this.use === "none" || !onView) return;
     if (button === LEFT && (buttons & LEFT_BIT) !== 0 && !this.left) {
       this.left = true;
