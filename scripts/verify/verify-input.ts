@@ -68,7 +68,11 @@ import {
   padTriggerDown,
   PAD_SENSITIVITY,
   padPedals,
+  PEDAL_HOLD_MS,
+  pedalLockStep,
+  pedalReleased,
   pedalValue,
+  type PedalHold,
   rebindWheelButton,
   resetObservedHatAxesForTests,
   sameButtonBinding,
@@ -1155,6 +1159,68 @@ check('multi-device calibration prefers physical wheel over vJoy mirror, but bin
   const picked = strongestAxisChange(base, [vjoyPedal, noisyWheel]);
   assert.equal(picked?.padId, 'vJoy - Virtual Joystick');
   near(picked!.delta, 0.8);
+});
+check('pedal calibration: a short-travel load cell (#290) locks and saves, a full pedal saves by itself, a brush waits for Save, a nudge or drift never locks', () => {
+  /** The calibrator's pedal frames at 60 fps: what Save would bind (`locked`), and what saved by itself (`saved`) */
+  const calibrate = (rest: PadLike[], frames: (ms: number) => PadLike[], untilMs: number) => {
+    const base = snapshotAxes(rest);
+    let hold: PedalHold | null = null;
+    let locked: { padId: string; axis: number; base: number; peak: number } | null = null;
+    for (let ms = 0; ms <= untilMs; ms += 16) {
+      const pads = frames(ms);
+      if (!locked) {
+        const found = strongestAxisChange(base, pads);
+        const step = pedalLockStep(found, hold, ms);
+        hold = step.hold;
+        if (found && step.lock) locked = { padId: found.padId, axis: found.axis, base: found.base, peak: found.value };
+        continue;
+      }
+      const value = pads.find((p) => p.id === locked!.padId)!.axes[locked.axis];
+      if (Math.abs(value - locked.base) > Math.abs(locked.peak - locked.base)) locked.peak = value;
+      if (pedalReleased(locked.base, locked.peak, value)) {
+        const saved = { padId: locked.padId, axis: locked.axis, idle: locked.base, full: locked.peak };
+        return { locked: saved, saved };
+      }
+    }
+    return { locked: locked && { padId: locked.padId, axis: locked.axis, idle: locked.base, full: locked.peak }, saved: null };
+  };
+  const pedals = (axes: number[]): PadLike => ({ id: 'Venym Atrax', index: 1, mapping: '', axes, buttons: [] });
+  const base = (steer: number): PadLike => ({ id: 'VRS DirectForce Pro Wheel Base', index: 0, mapping: '', axes: [steer], buttons: [] });
+  const rest = [base(0), pedals([-1, -1, -1])];
+  // The reporter's throttle: rest −1, a full press only −0.85, held about a second, let go
+  const press = (ms: number) => (ms < 200 ? -1 + 0.15 * (ms / 200) : ms < 1200 ? -0.85 : -1);
+  const atraxRun = calibrate(rest, (ms) => [base(0.004), pedals([press(ms), -1, -1])], 2000);
+  const atrax = atraxRun.locked;
+  assert.ok(atrax, 'a 0.15 press locks');
+  assert.equal(atraxRun.saved, null, 'and waits for Save');
+  assert.equal(atrax.padId, 'Venym Atrax');
+  assert.equal(atrax.axis, 0);
+  near(atrax.full, -0.85, 1e-9);
+  near(pedalValue(-0.85, atrax), 1, 1e-9);
+  // A full-range pedal locks within a frame of passing 0.2, before any hold
+  const full = (ms: number) => (ms < 160 ? -1 + 2 * (ms / 160) : ms < 400 ? 1 : -1);
+  const fullHit = pedalLockStep(strongestAxisChange(snapshotAxes(rest), [base(0), pedals([-1, full(32), -1])]), null, 32);
+  assert.ok(fullHit.lock, '0.4 of travel locks at once');
+  const fullCal = calibrate(rest, (ms) => [base(0), pedals([-1, full(ms), -1])], 1000).saved;
+  assert.equal(fullCal?.axis, 1, 'saves by itself');
+  near(fullCal!.full, 1, 1e-9);
+  // A full-range pedal only brushed (0.08 for 400 ms) locks but does not save a range that ends 4 % into its travel;
+  // pressed all the way after that, it saves its whole range
+  const brush = (ms: number) => (ms < 400 ? -0.92 : -1);
+  const brushed = calibrate(rest, (ms) => [base(0), pedals([-1, brush(ms), -1])], 1000);
+  assert.equal(brushed.locked?.axis, 1);
+  assert.equal(brushed.saved, null, 'a brush is not saved');
+  const thenFull = calibrate(rest, (ms) => [base(0), pedals([-1, ms < 1000 ? brush(ms) : full(ms - 1000), -1])], 2500).saved;
+  near(thenFull!.full, 1, 1e-9);
+  // An unbound wheel nudged 0.1 for 200 ms, then back: shorter than the hold, never locks
+  const nudge = calibrate(rest, (ms) => [base(ms > 100 && ms < 300 ? 0.1 : 0), pedals([-1, -1, -1])], 1500);
+  assert.equal(nudge.locked, null);
+  assert.ok(200 < PEDAL_HOLD_MS);
+  // Two noisy axes that take turns being strongest at 0.07: never held on one axis, never locks
+  const drift = calibrate(rest, (ms) => [base(0), pedals(Math.floor(ms / 16) % 2 ? [-0.93, -0.95, -1] : [-0.95, -0.93, -1])], 1500);
+  assert.equal(drift.locked, null);
+  // Under the least travel nothing starts a hold
+  assert.equal(pedalLockStep({ padId: 'p', axis: 0, base: -1, value: -0.97, delta: 0.03 }, null, 0).hold, null);
 });
 
 console.log('Saved settings');
