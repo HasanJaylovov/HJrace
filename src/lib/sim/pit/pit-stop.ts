@@ -3,9 +3,10 @@
  * circuit's real lane, pit-lane.ts).
  *
  * - The car is in the lane when its physics says so (`CarTelemetry.pitLane`): only after turning in at the entry, off the
- *   racing surface. In the speed-limit zone the limiter comes on by itself and cannot be switched off; elsewhere the
- *   driver switches it with the Pit limiter key (as in iRacing, it holds the car at the limit, cutting the throttle and
- *   braking it down).
+ *   racing surface. In the speed-limit zone (from the pit entry line to the pit exit line, pit-lane.ts
+ *   `PIT_LIMIT_LINES`) the limiter comes on by itself and cannot be switched off, and it comes off at the exit line,
+ *   one the driver switched on before the entry line too; elsewhere the driver switches it with the Pit limiter key (as
+ *   in iRacing, it holds the car at the limit, cutting the throttle and braking it down).
  * - Over the limit by more than `SPEEDING_MARGIN_KMH` for `SPEEDING_S` in the zone is one speeding call per visit
  *   (+5 s, race control's ledger).
  * - Stopped in the player's own box (`boxIndex`), the crew fits the chosen compound (fresh tyres) and repairs the damage
@@ -172,6 +173,8 @@ export class PitStopManager {
     }
     this.wasInLane = true;
     this.autoLimiter = spot.inLimitZone;
+    // In the zone the limiter is its own: one switched on by hand before the entry line goes off with it at the exit line
+    if (spot.inLimitZone) this.manualLimiter = false;
     // Speeding in the zone
     if (spot.inLimitZone && speedKmh > this.limitKmh + SPEEDING_MARGIN_KMH) this.overS += f.dtS;
     else this.overS = 0;

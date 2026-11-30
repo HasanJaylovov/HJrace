@@ -4364,7 +4364,8 @@ export class DriveSession {
           scene.add(pitBoxVisual.group);
           seatPitBox();
         }
-        pitBoxVisual?.update(t.pit, Boolean(aiField) && pitStop.enabled, nowMs / 1000);
+        // Wherever the player can stop: practice and an AI race (not online, where `enabled` is off)
+        pitBoxVisual?.update(t.pit, pitStop.enabled, nowMs / 1000);
       }
       builtCircuit.setStartLights(
         mpFrame

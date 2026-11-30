@@ -8,9 +8,11 @@
  * `scripts/tracks/export_pit_lanes.py` (v2) carries the full-resolution lane, those two points and the real pit boxes
  * (AC_PIT_n); older track data has the porter's ~80-point copy, and the boxes are laid out along the lane.
  *
- * A car is in the pit lane only off the racing surface (a car on the road is on the track, however close the lane runs),
- * within the corridor of the lane between its leave and rejoin points. There its lap position is the lane's own
- * (`trackSAt`): monotonic along the lane, so a lane that skips a corner neither jumps the lap clock nor reads as a cut.
+ * A car joins the pit lane only off the racing surface (a car on the road is on the track, however close the lane runs),
+ * within the corridor of the lane between its leave and rejoin points, and stays in it until it is plainly on the road
+ * (`STAY_OFF_ROAD_M`): a lane that runs along the road's edge (Sachsenring's, past its boxes) keeps the car in it. There
+ * its lap position is the lane's own (`trackSAt`): monotonic along the lane, so a lane that skips a corner neither jumps
+ * the lap clock nor reads as a cut.
  *
  * No pit lane: hill climbs, a layout whose lane is a stub or runs back on itself (Dunsfold's teardrop, Spielberg's inner
  * loop), and `pitLane.none` in the data.
@@ -82,6 +84,9 @@ const MIN_LANE_M = 100;
 const STEP_M = 2;
 /** A car off the road counts as in the lane this far either side of the leave and rejoin points (m) */
 const END_SLACK_M = 25;
+/** A car joins the lane this far past the road's edge (m, its centre), and leaves it this far inside the edge */
+const JOIN_OFF_ROAD_M = 0.5;
+const STAY_OFF_ROAD_M = -1;
 /** The speed-limit zone starts this far into the lane and ends this far before its end (m), without data of its own */
 const LIMIT_INSET_M = 15;
 /** Default pit lane speed limit (km/h) */
@@ -92,6 +97,8 @@ const BOX_OFFSET_M = 3.2;
 /** Lap metres per lane metre the projection may run at and still be the lane's lap position (else it is evened out) */
 const MIN_RATE = 0.2;
 const MAX_RATE = 3;
+/** A circuit's pit line counts only this close to its copy of the lane (m): another layout's lane is elsewhere */
+const LIMIT_LINE_MAX_DIST_M = 25;
 /** Clear lane kept between the zone ends and the first and last boxes (m) */
 const BOX_MARGIN_M = 30;
 
@@ -125,6 +132,65 @@ const WATKINS_GLEN_BOX_STRIP: PitBoxStripOverride = {
 const PIT_BOX_STRIP_OVERRIDES: Readonly<Record<string, PitBoxStripOverride>> = {
   watkins_glen: WATKINS_GLEN_BOX_STRIP,
   watkins_glen_short: WATKINS_GLEN_BOX_STRIP,
+};
+
+/**
+ * Where each circuit's pit speed limit starts and ends, and the limit. The stored data's zone is a generic one (15 m
+ * inside where the lane leaves and rejoins the road, 60 km/h); this is the circuit's own:
+ * - `start` / `end`: the pit-entry and pit-exit lines painted across the lane in its model, else the signs at them,
+ *   else where the model's pit-lane surface starts and ends, as world x/z (track frame), so any copy of the lane finds
+ *   the same lines. VIR's lane has no line: its limit starts where the painted entry gore beside the lane ends and
+ *   runs to the end of the box apron, short of the start-finish line. Istanbul's ends at its pit-exit light.
+ *   Qiddiya's runs between its two white lines across the lane, 35 m before its PIT gantry and 23 m before its PIT OUT
+ *   gantry.
+ * - `kmh`: the number on the circuit's own pit signs or road markings (Barbagallo, Grobnik, Okayama, Qiddiya,
+ *   Sachsenring, the Red Bull Ring), else the limit its main series races to there today (F1 80 at Istanbul, Las Vegas
+ *   and Jeddah, 60 at Monaco; DTM 40 at the Norisring and 50 at Oschersleben; SRO 50 at Chang; IMSA 60 at VIR and
+ *   Watkins Glen; WEC 60 at Le Mans; the clubs' 40 at Willow Springs), and 60 where there is none (a closed or private
+ *   venue).
+ */
+export interface PitLimitLines {
+  readonly kmh: number;
+  readonly start?: readonly [number, number];
+  readonly end?: readonly [number, number];
+}
+
+export const PIT_LIMIT_LINES: Readonly<Record<string, PitLimitLines>> = {
+  barbagallo: { kmh: 40, start: [-358.9, 101.7], end: [-351.9, -128.1] },
+  bridgehampton: { kmh: 60, start: [318, 181.1], end: [134.3, 335.1] },
+  chang: { kmh: 50, start: [-615.1, 150], end: [-421.1, -211.9] },
+  grobnik: { kmh: 80, start: [201.7, -22.6], end: [-134.2, 15.5] },
+  istanbul_park: { kmh: 80, start: [-437.4, 598.5], end: [-40.9, 507] },
+  jeddah: { kmh: 80, start: [160.7, 833.6], end: [21.1, 423.2] },
+  las_vegas: { kmh: 80, start: [300, 924.6], end: [541.3, 682.5] },
+  le_mans_82: { kmh: 60, start: [-1364.2, -1299.6], end: [-1356.3, -1722.5] },
+  monaco: { kmh: 60, start: [-204.9, 470.5], end: [-332.9, 201.4] },
+  norisring: { kmh: 40, start: [-334.4, 64.8], end: [82, 72.4] },
+  okayama: { kmh: 80, start: [441.8, 206.5], end: [136.7, 230.8] },
+  okayama_drift: { kmh: 80, start: [203.3, 82], end: [-101.8, 106.3] },
+  okayama_piper: { kmh: 80, start: [203.2, 81.9], end: [-101.9, 106.2] },
+  oschersleben: { kmh: 50, start: [-299.1, -63.5], end: [25.9, -64.5] },
+  qiddiya: { kmh: 80, start: [-161.7, -57.5], end: [469.2, 127.6] },
+  riverside: { kmh: 60, start: [-325, 471.4], end: [-262.5, 176.3] },
+  riverside_nascar: { kmh: 60, start: [-325, 471.3], end: [-262.4, 176.3] },
+  riverside_short: { kmh: 60, start: [-182.5, 471.4], end: [-119.9, 176.4] },
+  rwanda_official: { kmh: 60, start: [616.8, 43.1], end: [226.7, -45.3] },
+  rwanda_official_short: { kmh: 60, start: [616.8, 43.1], end: [226.7, -45.3] },
+  sachsenring: { kmh: 80, start: [-279.7, 116], end: [-2, -64.6] },
+  sachsenring_short: { kmh: 80, start: [-78.6, 110.9], end: [199.1, -69.7] },
+  speedvegas: { kmh: 60, start: [151, -351.7], end: [48, -186.7] },
+  spielberg: { kmh: 80, start: [377.6, 244.1], end: [95.7, 326] },
+  spielberg_south: { kmh: 80, start: [214.8, 76.8], end: [-67.1, 158.7] },
+  vir: { kmh: 60, start: [-270.6, -770], end: [64.3, -916.9] },
+  vir_grand_east: { kmh: 60, start: [-270.4, -770.1], end: [64.3, -916.8] },
+  vir_grand_west: { kmh: 60, start: [-270.5, -770], end: [64.3, -916.8] },
+  vir_north: { kmh: 60, start: [-270.6, -312.8], end: [64.3, -459.7] },
+  vir_patriot: { kmh: 60, start: [128.7, -228.2], end: [22.4, -247.4] },
+  vir_patriot_reverse: { kmh: 60, start: [21.4, -246.7], end: [131.2, -228.4] },
+  vir_south: { kmh: 60, start: [78, 269.4], end: [-50.3, 62.3] },
+  watkins_glen: { kmh: 60, start: [-335.5, -268], end: [-289.8, -759.6] },
+  watkins_glen_short: { kmh: 60, start: [-335.5, -174.9], end: [-289.8, -666.4] },
+  willow_springs: { kmh: 40, start: [-303.9, -302.2], end: [67.9, -45.3] },
 };
 
 function sampleKnotOffset(knots: readonly (readonly [number, number])[], m: number): number {
@@ -337,13 +403,26 @@ export class PitLaneModel {
     let sideSum = 0;
     for (let i = iLeave; i <= iRejoin; i++) sideSum += Math.sign(lat[i]);
     const side: 1 | -1 = sideSum >= 0 ? 1 : -1;
-    const limitStartM =
+    let limitStartM =
       data.v === 2 && Number.isFinite(data.limitStartM) ? Math.max(leaveM, data.limitStartM!) : leaveM + LIMIT_INSET_M;
-    const limitEndM =
+    let limitEndM =
       data.v === 2 && Number.isFinite(data.limitEndM) ? Math.min(rejoinM, data.limitEndM!) : rejoinM - LIMIT_INSET_M;
-    const limitKmh =
+    let limitKmh =
       Number.isFinite(data.limitKmh) && data.limitKmh! >= 30 && data.limitKmh! <= 120 ? data.limitKmh! : PIT_LIMIT_KMH_DEFAULT;
     const shape = { px, py, pz, cum, n };
+    // The circuit's own pit lines and signs, where known: the lines placed on this copy of the lane
+    const lines = trackId ? PIT_LIMIT_LINES[trackId] : undefined;
+    if (lines?.start && lines.end) {
+      const a = projectPolyline(shape, lines.start[0], lines.start[1], 0, n - 1);
+      const b = projectPolyline(shape, lines.end[0], lines.end[1], 0, n - 1);
+      const startM = Math.max(leaveM, a.laneM);
+      const endM = Math.min(rejoinM, b.laneM);
+      if (a.distM < LIMIT_LINE_MAX_DIST_M && b.distM < LIMIT_LINE_MAX_DIST_M && endM - startM >= MIN_LANE_M / 2) {
+        limitStartM = startM;
+        limitEndM = endM;
+      }
+    }
+    if (lines && lines.kmh >= 30 && lines.kmh <= 120) limitKmh = lines.kmh;
     let boxes: PitBox[] = [];
     const realBoxes = Array.isArray(data.boxes) && data.boxes.length > 0;
     if (realBoxes) {
@@ -407,10 +486,11 @@ export class PitLaneModel {
 
   /**
    * Where a car is in the lane, or null when it is not: on the road (`offRoadM` = how far past the road edge it is,
-   * negative on the road), outside the lane's corridor, or before the leave / past the rejoin point
+   * negative on the road; a car already in the lane, `staying`, is on the road only well inside its edge), outside the
+   * lane's corridor, or before the leave / past the rejoin point
    */
-  locate(x: number, z: number, offRoadM: number): PitLaneSpot | null {
-    if (offRoadM < 0.5) return null;
+  locate(x: number, z: number, offRoadM: number, staying = false): PitLaneSpot | null {
+    if (offRoadM < (staying ? STAY_OFF_ROAD_M : JOIN_OFF_ROAD_M)) return null;
     const lo = indexAt(this.cum, Math.max(0, this.leaveM - END_SLACK_M - 60));
     const hi = indexAt(this.cum, Math.min(this.lengthM, this.rejoinM + END_SLACK_M + 60)) + 1;
     const pr = projectPolyline(this, x, z, lo, Math.min(this.n - 1, hi));
@@ -442,6 +522,20 @@ export class PitLaneModel {
     return d <= 210;
   }
 
+  /**
+   * Whether a car at `x`/`z` (lap position `lapS`, `lateralM` off the lap's centreline, + right) is on the way into the
+   * lane but not yet in it: beside the lane's first stretch, from where the stored lane starts on the road to where a car
+   * joins it, within its corridor, on its side of the road. The pit entry road there is the start of a pit visit
+   */
+  onEntryRoad(x: number, z: number, lapS: number, lateralM: number): boolean {
+    if (Math.sign(lateralM) !== this.side) return false;
+    const endM = Math.min(this.leaveM + ENTRY_REGION_M, (this.leaveM + this.rejoinM) / 2);
+    const pr = projectPolyline(this, x, z, 0, Math.min(this.n - 1, indexAt(this.cum, endM) + 1));
+    if (pr.distM > this.corridorM || pr.laneM > endM) return false;
+    const from = this.trackSAt(0);
+    return wrapPos(lapS - from + 20, this.trackLen) <= wrapPos(this.trackSAt(endM) - from, this.trackLen) + 40;
+  }
+
   /** Lap position (m, wrapped) where a car still on the road turns into the lane: the leave point less `beforeM` */
   entryTrackS(beforeM = 0): number {
     return wrapPos(this.leaveTrackS - beforeM, this.trackLen);
@@ -465,7 +559,7 @@ export class PitLaneTracker {
    * barriers at the Swimming Pool), and a car off the road there is not in it
    */
   update(x: number, z: number, offRoadM: number, lapS: number, anywhere = false): PitLaneSpot | null {
-    const at = this.lane.locate(x, z, offRoadM);
+    const at = this.lane.locate(x, z, offRoadM, this.spot !== null);
     if (!this.spot) {
       // `anywhere`: a car just put down in the lane (a flashback) is in it wherever it is along it
       if (at && (anywhere || (at.laneM <= this.lane.leaveM + ENTRY_REGION_M && this.lane.nearEntry(lapS)))) this.spot = at;
