@@ -15,6 +15,8 @@ import {
   inputWithWheel,
   isLikelyWheel,
   padDisplayName,
+  pedalLockStep,
+  pedalReleased,
   pedalValue,
   rebindWheelButton,
   sameButtonBinding,
@@ -28,6 +30,7 @@ import {
   type AxisSnapshot,
   type ButtonBinding,
   type PedalBinding,
+  type PedalHold,
   type WheelSettings,
   type WheelType,
 } from "@/lib/input/device-input";
@@ -61,7 +64,6 @@ type CalTarget = "steer" | "throttle" | "brake" | "clutch";
 type PedalTarget = Exclude<CalTarget, "steer">;
 
 const STEER_DETECT = 0.12;
-const PEDAL_DETECT = 0.2;
 
 type WheelText = ReturnType<typeof useTranslations<"setup.wheel">>;
 
@@ -86,6 +88,7 @@ const AxisCalibrator: React.FC<{
   // Reports once: a frame can still run after the result, before this calibrator unmounts
   const reported = useRef(false);
   const heldSince = useRef(0);
+  const pedalHold = useRef<PedalHold | null>(null);
   const onCancelRef = useRef(onCancel);
   onCancelRef.current = onCancel;
   const measuring = stage !== "rest";
@@ -142,10 +145,12 @@ const AxisCalibrator: React.FC<{
         return;
       }
 
-      // Pedals: lock onto the first axis that clearly moves, follow it to its peak and back
+      // Pedals: lock onto the first axis that clearly moves (or moves a little and holds), follow it to its peak and back
       if (!locked.current) {
         const found = strongestAxisChange(base, pads, excluded);
-        if (found && Math.abs(found.delta) > PEDAL_DETECT) {
+        const step = pedalLockStep(found, pedalHold.current, t);
+        pedalHold.current = step.hold;
+        if (found && step.lock) {
           locked.current = { padId: found.padId, axis: found.axis, base: found.base, peak: found.value };
           setStage("locked");
         }
@@ -157,7 +162,7 @@ const AxisCalibrator: React.FC<{
       if (Math.abs(value - l.base) > Math.abs(l.peak - l.base)) l.peak = value;
       const peakDelta = Math.abs(l.peak - l.base);
       setMeter(Math.min(1, Math.abs(value - l.base) / Math.max(0.35, peakDelta)));
-      if (peakDelta > 0.25 && Math.abs(value - l.base) < peakDelta * 0.25) {
+      if (pedalReleased(l.base, l.peak, value)) {
         reported.current = true;
         onPedal(target, { padId: l.padId, axis: l.axis, idle: l.base, full: l.peak });
       }
@@ -188,6 +193,7 @@ const AxisCalibrator: React.FC<{
               baseline.current = snapshotAxes(connectedPads());
               locked.current = null;
               heldSince.current = 0;
+              pedalHold.current = null;
               setStage("act");
             }}
           >

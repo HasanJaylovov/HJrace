@@ -75,6 +75,19 @@ export function resetTouchInput(): void {
   touchInput.aero = false;
 }
 
+/**
+ * Whether a finger still on the screen started on a control. A touch keeps the element it started on as its target
+ * until it lifts, so a control still held by a touch when no remaining finger started on it has missed that finger's
+ * lift (#287).
+ */
+export function fingerStillOn(touches: ArrayLike<{ target: EventTarget | null }>, isOn: (target: EventTarget) => boolean): boolean {
+  for (let i = 0; i < touches.length; i++) {
+    const target = touches[i].target;
+    if (target && isOn(target)) return true;
+  }
+  return false;
+}
+
 /** True on devices whose primary pointer is coarse (phones / tablets) */
 export function isTouchDevice(): boolean {
   if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false;

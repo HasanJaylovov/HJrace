@@ -878,6 +878,53 @@ export function strongestAxisChange(
   return bestAny;
 }
 
+/** A pedal axis that moves this far (of the −1..1 axis) during calibration is the pedal at once */
+export const PEDAL_LOCK_DELTA = 0.2;
+/**
+ * The least travel a pedal calibrates with. Some load-cell sets move their axis only about 0.15 at a full press
+ * (a Venym Atrax, #290), so a smaller move counts too once it is held for PEDAL_HOLD_MS on one axis: a nudged
+ * wheel or a drifting axis does not hold still that long.
+ */
+export const PEDAL_MIN_DELTA = 0.06;
+export const PEDAL_HOLD_MS = 300;
+
+/** An axis moving less than PEDAL_LOCK_DELTA, and since when */
+export interface PedalHold {
+  padId: string;
+  axis: number;
+  sinceMs: number;
+}
+
+/**
+ * One frame of a pedal calibration before an axis is chosen: `lock` once the strongest change is a pedal, and the
+ * hold to pass to the next frame.
+ */
+export function pedalLockStep(
+  found: AxisChange | null,
+  hold: PedalHold | null,
+  nowMs: number,
+): { lock: boolean; hold: PedalHold | null } {
+  const moved = found ? Math.abs(found.delta) : 0;
+  if (!found || moved < PEDAL_MIN_DELTA) return { lock: false, hold: null };
+  if (moved > PEDAL_LOCK_DELTA) return { lock: true, hold: null };
+  if (!hold || hold.padId !== found.padId || hold.axis !== found.axis) {
+    return { lock: false, hold: { padId: found.padId, axis: found.axis, sinceMs: nowMs } };
+  }
+  return { lock: nowMs - hold.sinceMs >= PEDAL_HOLD_MS, hold };
+}
+
+/**
+ * A locked pedal pressed past this and let go saves by itself. A shorter press (a short-travel pedal, or a full one only
+ * brushed) waits for Save: saved on its own, a brushed pedal would reach 100 % a few percent into its travel.
+ */
+export const PEDAL_AUTO_SAVE_DELTA = 0.25;
+
+/** A locked pedal pressed past PEDAL_AUTO_SAVE_DELTA and let back to under a quarter of its peak: calibrated */
+export function pedalReleased(base: number, peak: number, value: number): boolean {
+  const peakDelta = Math.abs(peak - base);
+  return peakDelta > PEDAL_AUTO_SAVE_DELTA && Math.abs(value - base) < peakDelta * 0.25;
+}
+
 export interface PadButtonState {
   buttons: boolean[];
   /** Active cardinal POV hat-switch directions keyed by `${axis}:${dir}` */
