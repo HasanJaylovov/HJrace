@@ -132,6 +132,7 @@ interface RendererLike extends Loose {
   _currentRenderContext: ContextLike | null;
   _currentRenderBundle: unknown;
   _renderBundles(bundles: unknown[], scene: unknown, lightsNode: unknown): void;
+  getRenderTarget?(): unknown;
   _renderObjects(list: unknown[], camera: unknown, scene: unknown, lightsNode: unknown, passId?: string | null): void;
   _objects: { get(...args: unknown[]): RenderObjectLike };
   _nodes: {
@@ -251,6 +252,8 @@ interface Bundle {
 
 export interface StaticBundleStats {
   enabled: boolean;
+  /** Renders into a cube target (the reflection probe's faces) bundle too (`?profile` A/B) */
+  cubes: boolean;
   /** Renders that drew a bundle, re-recorded one, and draws replayed / recorded, since the last reset */
   runs: number;
   records: number;
@@ -411,6 +414,9 @@ export function installStaticBundles(renderer: unknown): StaticBundler | null {
 
   const stats: StaticBundleStats = {
     enabled: true,
+    // (the probe's faces: their sets change as the probe follows the car, re-recording 20-45 % of runs for no gain on
+    // the main thread, and the culled draws a bundle keeps cost the GPU)
+    cubes: false,
     runs: 0,
     records: 0,
     replayed: 0,
@@ -486,6 +492,7 @@ export function installStaticBundles(renderer: unknown): StaticBundler | null {
       const s = scene as Loose;
       const cam = camera as Loose;
       if (s.isScene !== true || s.overrideMaterial != null || cam.isArrayCamera === true || r.opaque !== true || r.xr?.isPresenting === true || r._currentRenderBundle) return false;
+      if (!stats.cubes && (r.getRenderTarget?.() as { isCubeRenderTarget?: boolean } | null)?.isCubeRenderTarget === true) return false;
       const b = bundleFor(context as ContextLike, camera as object);
       if (b.offUntil > ticks) return false;
       b.takenCount = 0;
