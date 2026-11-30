@@ -759,8 +759,7 @@
     },
     "type": "street",
     "quality": "sim",
-    "defaultTimeOfDay": "night",
-    "unlisted": true
+    "defaultTimeOfDay": "night"
   },
   {
     "id": "jeddah",
@@ -783,7 +782,6 @@
     },
     "type": "street",
     "quality": "sim",
-    "defaultTimeOfDay": "night",
-    "unlisted": true
+    "defaultTimeOfDay": "night"
   }
 ]
