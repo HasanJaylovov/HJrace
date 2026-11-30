@@ -1,7 +1,8 @@
 /**
  * The weekly challenge: one circuit and car for everyone, with the assists and realism fixed, a dry track at full
- * grip, one tyre per car and the lowest fuel load, from Monday 00:00 UTC to the next. It has its own online board (the lap also counts on the open one). The week's
- * scheduled races are on the same circuit and car, except in a week whose circuit is for time trials only.
+ * grip, one tyre per car and the lowest fuel load, from Monday 00:00 UTC to the next. It has its own online board (the lap also counts on the open one). Every
+ * hour's first scheduled race is on the week's circuit and car (race-rotation.ts), except in a week whose circuit is for
+ * time trials only: its `race` says where.
  *
  * Everything here follows from the clock alone, so the game and the server (cloudflare/api) agree on the week
  * without asking each other. No three.js, no DOM: the Worker imports this file.
@@ -21,7 +22,7 @@ export interface ChallengeRules {
   car?: string;
   assists: AssistPreset;
   realism: SimRealism;
-  /** The week's scheduled races: their circuit, car and laps */
+  /** The week's own scheduled race (every hour's first, race-rotation.ts): its circuit and car (the schedule sets its laps) */
   race: { trackId: string; vehicle: VehicleModelId; car?: string; laps: number };
 }
 
@@ -120,6 +121,15 @@ type Car = keyof typeof PACE;
 const RACE_TARGET_S = 600;
 const DRIVER_PACE = 1.06;
 const raceLaps = (lapS: number, pace: number): number => Math.max(3, Math.round(RACE_TARGET_S / (lapS * pace * DRIVER_PACE)));
+/**
+ * The ideal lap (s) of a week's race pair: the prototype's lap on the circuit times the car's pace. Null for a circuit or
+ * car the weeks never race. The scheduled races (race-rotation.ts) set their own laps from it.
+ */
+export function challengeRaceLapS(trackId: string, vehicle: VehicleModelId): number | null {
+  const lap = (LAP_S as Record<string, number>)[trackId];
+  const pace = (PACE as Partial<Record<VehicleModelId, number>>)[vehicle];
+  return lap === undefined || pace === undefined ? null : lap * pace;
+}
 
 /** Every fourth week is for no assists and the full simulation; the others have some assists so anyone can set a time */
 const weekRules = (week: number): Pick<ChallengeRules, "assists" | "realism"> =>
