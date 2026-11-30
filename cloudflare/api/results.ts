@@ -4,7 +4,8 @@
  *       -> { week, races: [{ id, finishedMs, trackId, vehicle, laps, podium: [{ position, name, code, timeS, dnf }] }],
  *            standings: [{ name, starts, wins, podiums }] }
  *   GET /api/drivers/record?name=
- *       -> { name, starts, wins, podiums, bestFinish }
+ *       -> { name, starts, wins, podiums, bestFinish, safety: { sr, races } | null }   (safety: the rating of the key
+ *          or player account holding the name, race.ts; null before its first rated race)
  *
  * The race server stores a race when its result turns final (storeRaceResult). A car's result counts for a driver
  * only when the name it raced under was proven with that name's driver key, or a key on the name's player account (the
@@ -75,7 +76,7 @@ export async function storeRaceResult(db: D1Database, race: StoredRace, rows: Of
     writes.push(
       db
         .prepare(
-          "INSERT OR IGNORE INTO race_cars (race_id, position, name_key, name, code, time_s, penalty_s, laps, best_lap_ms, dnf, grid) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+          `INSERT OR IGNORE INTO race_cars (race_id, position, name_key, name, code, time_s, penalty_s, laps, best_lap_ms, dnf, grid${r.dq ? ", dq" : ""}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?${r.dq ? ", 1" : ""})`,
         )
         .bind(race.id, r.position, proven.get(r.peer) ?? null, e?.name ?? "Driver", e?.code ?? "DRV", r.dnf ? null : r.timeS, r.penaltyS, r.laps, r.bestLapMs, r.dnf ? 1 : 0, r.grid),
     );
@@ -145,6 +146,24 @@ export async function driverRecord(db: D1Database, url: URL): Promise<Answer> {
       wins: row?.wins ?? 0,
       podiums: row?.podiums ?? 0,
       bestFinish: row?.best ?? null,
+      safety: await safetyOfName(db, key),
     },
   };
+}
+
+/** The safety rating of whoever holds a name: their player account's, else the claiming key's; null without one */
+async function safetyOfName(db: D1Database, nameKey: string): Promise<{ sr: number; races: number } | null> {
+  try {
+    const owner = await db.prepare("SELECT key_hash FROM drivers WHERE name_key = ?").bind(nameKey).first<{ key_hash: string }>();
+    if (!owner?.key_hash) return null;
+    const account = owner.key_hash.startsWith("account:")
+      ? owner.key_hash.slice("account:".length)
+      : (await accountsOfKeys(db, [owner.key_hash]).catch(() => undefined))?.get(owner.key_hash);
+    const identity = account ? `account:${account}` : `key:${owner.key_hash}`;
+    const r = await db.prepare("SELECT sr, races FROM safety_ratings WHERE identity = ?").bind(identity).first<{ sr: number; races: number }>();
+    return r && r.races > 0 ? { sr: Math.round(r.sr * 10) / 10, races: r.races } : null;
+  } catch {
+    // No safety table yet (migration 0013 not applied)
+    return null;
+  }
 }

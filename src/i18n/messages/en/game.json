@@ -797,6 +797,35 @@
     "carOffTrack": "Car off the track ahead",
     "incident": "Incident ahead"
   },
+  "raceControl": {
+    "contactWith": "Contact with {car}",
+    "underInvestigation": "Under investigation",
+    "racingIncident": "Racing incident",
+    "noFurtherAction": "No further action",
+    "warning": "Warning",
+    "yourPenalty": "{seconds} s time penalty",
+    "carPenalty": "{car} · {seconds} s penalty",
+    "reasonCollision": "Causing a collision with {car}",
+    "reasonPunt": "Hitting {car} from behind under braking",
+    "reasonContact": "Repeated contact",
+    "ghosted": "Ghosted for {seconds} s",
+    "ghostedDetail": "You pass through the other cars until then",
+    "disqualified": "Disqualified",
+    "carDisqualified": "{car} disqualified",
+    "reasonIncidentLimit": "Too many collisions",
+    "wrongWay": "Wrong way",
+    "wrongWayDetail": "Turn around",
+    "blocking": "Stopped on the track",
+    "blockingDetail": "Get going or pull off the track",
+    "pitsIn": "{detail} · or back to the pits in {seconds} s",
+    "removedIn": "{detail} · or out of the race in {seconds} s",
+    "sentToPits": "Sent to the pits",
+    "removed": "Removed from the race",
+    "carRemoved": "{car} removed from the race",
+    "reasonWrongWay": "Driving the wrong way",
+    "reasonBlocking": "Stopped on the track too long",
+    "reasonWeaving": "More than one change of direction"
+  },
   "connection": {
     "raceClosed": "That race is about to start. You are in time for the next one.",
     "raceFull": "That race is full. Join the next one.",
@@ -804,6 +833,7 @@
     "raceTaken": "You are already in this race in another window.",
     "raceBad": "Couldn't join the race. Reload the game and try again.",
     "raceUpdate": "LibreCorsa has been updated. Reload the page to join the race.",
+    "raceBanned": "You can't join the online races.",
     "versionMismatch": "This room runs another version of LibreCorsa. Everyone in it needs to reload the page.",
     "roomServerUnreachable": "Couldn't reach the room server. Check your connection and try again, or use a manual connection under Advanced.",
     "idle": "Host a room and send the link, or join with a friend's code.",
@@ -832,7 +862,8 @@
     "raceServerUnreachable": "Couldn't reach the race server. Check your connection and try again.",
     "racesOff": "Scheduled races are not running right now.",
     "raceLost": "Lost the connection to the race.",
-    "ready": "Ready. Tabs in this browser find each other; other devices join with a room code."
+    "ready": "Ready. Tabs in this browser find each other; other devices join with a room code.",
+    "kickedByHost": "The host removed you from the room."
   },
   "downloads": {
     "windowsZipNote": "Unzip it anywhere you can write to (not Program Files) and run LibreCorsa.exe in the LibreCorsa folder. Until its code signing through SignPath Foundation is approved, SmartScreen may stop it: click More info, then Run anyway.",
@@ -1018,5 +1049,10 @@
   "pit": {
     "speeding": "Pit lane speeding (over {limit} km/h)",
     "stopMissed": "{count, plural, one {Required pit stop not made} other {# required pit stops not made}}"
+  },
+  "report": {
+    "offline": "Reports need the online side of the game.",
+    "noClip": "There is no replay of this race to send with the report.",
+    "failed": "The report couldn't be sent. Try again in a moment."
   }
 }

@@ -10,9 +10,12 @@
  *                    { t: "left", id: <guest> }               a guest's socket closed
  *   server -> guest  { t: "welcome", id, iceServers }         the host is here: send the offer
  *                    { t: "nohost" } | { t: "full" }          nobody hosts this code / the room is full (then closed)
+ *                    { t: "kicked", reason }                  the host took this guest out of the room (then closed); a
+ *                                                             guest whose token was kicked is told so if it comes back
  *                    { t: "signal", data }                    the host's answer or candidate
  *   host -> server   { t: "signal", to: <guest>, data }
  *                    { t: "settings", settings }              update room LobbySettings (qualifying forced 0 on public rooms)
+ *                    { t: "kick", peerId }                    take a guest out of the room, its token barred while the room lasts
  *                    { t: "start_session", peers? }           start qualifying (private + qualifyingMinutes > 0) or race
  *                    { t: "start_qualifying", peers? }        start qualifying explicitly (private rooms only)
  *                    { t: "start_race", peers? }              start race immediately (sorts grid by qualifying laps if active)
@@ -93,6 +96,12 @@ export interface RoomSessionState {
 }
 
 const HOST_TAG = "host";
+/** The tokens of guests the host kicked, kept while the room lasts */
+const BARRED_KEY = "barred";
+const MAX_BARRED = 64;
+/** Each guest's token by its id and peer id, so a kick bars a guest whose socket has already dropped */
+const GUEST_TOKENS_KEY = "guestTokens";
+const MAX_GUEST_TOKENS = 128;
 const guestTag = (id: string) => `g:${id}`;
 const STATE_KEY = "roomState";
 
@@ -187,6 +196,18 @@ export class RoomServer {
     const pair = new workers.WebSocketPair();
     await this.connect(role, token, pair[1], kind);
     return new Response(null, { status: 101, webSocket: pair[0] } as ResponseInit);
+  }
+
+  /** Keeps a guest's token under its id and peer id (the oldest dropped past MAX_GUEST_TOKENS) */
+  private async rememberGuestToken(keys: readonly string[], token: string): Promise<void> {
+    const tokens = (await this.state.storage.get<Record<string, string>>(GUEST_TOKENS_KEY)) ?? {};
+    if (keys.every((k) => tokens[k] === token)) return;
+    for (const k of keys) {
+      delete tokens[k];
+      tokens[k] = token;
+    }
+    const entries = Object.entries(tokens);
+    await this.state.storage.put(GUEST_TOKENS_KEY, Object.fromEntries(entries.slice(-MAX_GUEST_TOKENS)));
   }
 
   private async loadRoomState(defaultKind: RoomKind = "private"): Promise<RoomSessionState> {
@@ -289,6 +310,8 @@ export class RoomServer {
           }
         }
         await this.state.storage.deleteAlarm();
+        await this.state.storage.delete(BARRED_KEY);
+        await this.state.storage.delete(GUEST_TOKENS_KEY);
         const fresh = defaultRoomState(kind);
         fresh.participants = ["host"];
         await this.saveRoomState(fresh);
@@ -302,6 +325,8 @@ export class RoomServer {
     const activeHostCount = this.state.getWebSockets(HOST_TAG).filter((ws) => attachmentOf(ws)?.role === "host").length;
     if (activeHostCount === 0) return refuse({ t: "nohost" });
     const guestToken = TOKEN_RE.test(token) ? token : undefined;
+    // A guest the host kicked stays out while the room lasts
+    if (guestToken && ((await this.state.storage.get<string[]>(BARRED_KEY)) ?? []).includes(guestToken)) return refuse({ t: "kicked", reason: "host_kicked" });
     const activeGuests = this.state.getWebSockets().filter((ws) => attachmentOf(ws)?.role === "guest");
     const replacedGuests = guestToken
       ? activeGuests.filter((ws) => {
@@ -326,6 +351,7 @@ export class RoomServer {
     const id = crypto.randomUUID().replace(/-/g, "").slice(0, 12);
     this.state.acceptWebSocket(server, [guestTag(id)]);
     server.serializeAttachment({ role: "guest", id, ...(guestToken ? { token: guestToken } : {}) } satisfies Attachment);
+    if (guestToken) await this.rememberGuestToken([id], guestToken);
     const roomState = await this.loadRoomState();
     let participantsChanged = false;
     for (const staleKey of replacedKeys) {
@@ -541,6 +567,7 @@ export class RoomServer {
             ? { role: "host", peerId: nextPeerId, ...(reportedVehicle ? { vehicle: reportedVehicle } : {}) }
             : { role: "guest", id: who.id, peerId: nextPeerId, ...(who.token ? { token: who.token } : {}), ...(reportedVehicle ? { vehicle: reportedVehicle } : {}) };
         ws.serializeAttachment(updated);
+        if (who.role === "guest" && who.token) await this.rememberGuestToken([who.id, nextPeerId], who.token);
         const roomState = await this.loadRoomState();
         for (const r of replaceable) {
           for (const staleKey of new Set([r.peerId, r.id])) {
@@ -702,6 +729,43 @@ export class RoomServer {
           qualifyingEndsAt: roomState.qualifyingEndsAt,
           times: roomState.qualifying,
         });
+        return;
+      }
+
+      case "kick": {
+        if (who.role !== "host") return;
+        if (typeof msg.peerId !== "string" || !PEER_ID_RE.test(msg.peerId)) return;
+        const target = msg.peerId;
+        if (target === senderPeerId(who)) return;
+        const kickedIds: string[] = [];
+        const kickedKeys = new Set<string>([target]);
+        const barred = new Set((await this.state.storage.get<string[]>(BARRED_KEY)) ?? []);
+        for (const sock of this.state.getWebSockets()) {
+          const a = attachmentOf(sock);
+          if (!a || a.role !== "guest" || (senderPeerId(a) !== target && a.id !== target)) continue;
+          kickedIds.push(a.id);
+          kickedKeys.add(a.id);
+          kickedKeys.add(senderPeerId(a));
+          if (a.token) barred.add(a.token);
+          send(sock, { t: "kicked", reason: "host_kicked" });
+          sock.serializeAttachment({ role: "refused" } satisfies Attachment);
+          close(sock, 4003, "kicked");
+        }
+        // A guest whose socket had already dropped (reconnecting, or gone for now) is barred by its token all the same
+        const tokens = (await this.state.storage.get<Record<string, string>>(GUEST_TOKENS_KEY)) ?? {};
+        if (tokens[target]) barred.add(tokens[target]);
+        // A room's guests are few; the list is capped all the same
+        await this.state.storage.put(BARRED_KEY, [...barred].slice(-MAX_BARRED));
+        const roomState = await this.loadRoomState();
+        roomState.participants = roomState.participants.filter((p) => !kickedKeys.has(p));
+        for (const key of kickedKeys) delete roomState.qualifyingLaps[key];
+        if (roomState.phase === "qualifying") roomState.qualifying = sortQualifyingTimes(roomState.participants, roomState.qualifyingLaps);
+        await this.saveRoomState(roomState);
+        for (const host of this.state.getWebSockets(HOST_TAG)) {
+          if (attachmentOf(host)?.role !== "host") continue;
+          for (const id of kickedIds) send(host, { t: "left", id });
+        }
+        this.broadcast({ t: "room_state", state: roomState });
         return;
       }
 

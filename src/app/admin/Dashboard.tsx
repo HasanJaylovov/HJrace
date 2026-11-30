@@ -15,6 +15,8 @@ import type { AdminStats as StatsBody, Count, UsageGroup } from "../../../cloudf
 import type { CloudflareStats } from "../../../cloudflare/api/analytics";
 import { readAdmin } from "./admin-fetch";
 import { AwardsSection } from "./AwardsSection";
+import { IncidentsSection } from "./IncidentsSection";
+import { ReportsSection } from "./ReportsSection";
 import { type BuildDay, buildDays } from "./build-days";
 import {
   AverageList,
@@ -761,6 +763,10 @@ function Numbers({
       </Section>
 
       <AwardsSection adminKey={adminKey} />
+
+      <IncidentsSection adminKey={adminKey} />
+
+      <ReportsSection adminKey={adminKey} />
 
       <SiteSection cloudflare={cloudflare} />
     </div>

@@ -650,6 +650,55 @@ async function main() {
     check('their race is on the grid until the lights, whatever is left of the 30 s', early.phase === 'countdown' && early.countdownS === 30);
   }
 
+  // The host takes a guest out (#251): told, closed, gone from the room, and kept out while the room lasts
+  {
+    const env = { BOARD_DB: undefined } as unknown as Env;
+    const kState = fakeState();
+    const kRoom = new RoomServer(kState, env, async () => [], () => 1_000_000);
+    const kh = new FakeSocket();
+    const bad = new FakeSocket();
+    const good = new FakeSocket();
+    const BAD_TOK = 'badtok0123456789abcdef00';
+    await kRoom.connect('host', 'hosttok0123456789abcdef0', kh, 'private');
+    await kRoom.webSocketMessage(kh, JSON.stringify({ t: 'join', peerId: 'peer_host' }));
+    await kRoom.connect('guest', BAD_TOK, bad);
+    const badId = bad.last()?.id as string;
+    await kRoom.webSocketMessage(bad, JSON.stringify({ t: 'join', peerId: 'peer_bad' }));
+    await kRoom.connect('guest', 'goodtok0123456789abcdef0', good);
+    await kRoom.webSocketMessage(good, JSON.stringify({ t: 'join', peerId: 'peer_good' }));
+    await kRoom.webSocketMessage(good, JSON.stringify({ t: 'kick', peerId: 'peer_bad' }));
+    check('a guest can\u2019t kick anyone', bad.closed === null);
+    await kRoom.webSocketMessage(kh, JSON.stringify({ t: 'kick', peerId: 'peer_host' }));
+    check('the host can\u2019t kick itself', kh.closed === null);
+    await kRoom.webSocketMessage(kh, JSON.stringify({ t: 'kick', peerId: 'peer_bad' }));
+    const st = await kRoom.getRoomState();
+    check('kick: the guest is told, closed, and gone from the room', bad.sent.some((m) => m.t === 'kicked') && bad.closed === 4003 && !st.participants.includes('peer_bad') && st.participants.includes('peer_good'));
+    check('kick: the host hears the guest left', kh.sent.some((m) => m.t === 'left' && m.id === badId));
+    const back = new FakeSocket();
+    await kRoom.connect('guest', BAD_TOK, back);
+    check('kick: the same guest coming back is turned away', back.last()?.t === 'kicked' && back.closed !== null);
+    const other = new FakeSocket();
+    await kRoom.connect('guest', 'newtok0123456789abcdef00', other);
+    check('kick: someone else still gets in', other.closed === null && other.last()?.t !== 'kicked');
+    // A guest whose socket dropped (between networks) when the host kicks it is barred all the same
+    const DROP_TOK = 'droptok0123456789abcdef0';
+    const drop = new FakeSocket();
+    await kRoom.connect('guest', DROP_TOK, drop);
+    await kRoom.webSocketMessage(drop, JSON.stringify({ t: 'join', peerId: 'peer_drop' }));
+    drop.closing = true;
+    drop.closed = 1006;
+    await kRoom.webSocketClose(drop, 1006);
+    drop.closing = false;
+    await kRoom.webSocketMessage(kh, JSON.stringify({ t: 'kick', peerId: 'peer_drop' }));
+    const dropBack = new FakeSocket();
+    await kRoom.connect('guest', DROP_TOK, dropBack);
+    check('kick: a guest kicked while its socket was down is turned away when it comes back', dropBack.last()?.t === 'kicked' && dropBack.closed !== null);
+    const kh2 = new FakeSocket();
+    await kRoom.connect('host', 'otherhost0123456789abcde', kh2, 'private');
+    const again = new FakeSocket();
+    check('a new host\u2019s room on the code starts with nobody barred', kh2.closed !== null || (await (async () => { await kRoom.connect('guest', BAD_TOK, again); return again.last()?.t !== 'kicked'; })()));
+  }
+
   if (failures.length > 0) {
     console.error(`\n${failures.length} check(s) failed`);
     process.exit(1);

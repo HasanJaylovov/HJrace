@@ -104,6 +104,13 @@ export interface Env {
   PRESENCE?: DurableObjectNamespace;
   ONLINE_LIVE?: string;
   LIVE_LIMIT?: RateLimit;
+  /**
+   * Online race control in the open races (race.ts, src/lib/net/steward): "log" (the default) judges and logs for the
+   * owner's review and applies nothing, "enforce" applies its calls, "off" runs none
+   */
+  STEWARD_MODE?: string;
+  /** "on": a driver under the safety rating's ghost line races the open races as a ghost (default off) */
+  SAFETY_GHOSTS?: string;
   /** Key of the private admin numbers (admin.ts), a secret; without it the route does not answer */
   ADMIN_KEY?: string;
   /** How often one address may call an admin route or a path the API doesn't serve (both answer alike) */

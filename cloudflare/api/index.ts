@@ -12,6 +12,10 @@
  *   GET /api/admin/cloudflare     Cloudflare's numbers for the site, the same way, once an analytics token is set (analytics.ts)
  *   GET/POST /api/admin/awards, DELETE /api/admin/awards/<id>  driver badges given by hand (awards.ts, admin.ts)
  *   GET /api/admin/bans, POST/DELETE /api/admin/bans/<name>     drivers barred from the boards, their laps deleted (admin.ts)
+ *   GET /api/admin/incidents, GET/POST /api/admin/incidents/<race>/<n>   online race control's incidents, the owner's
+ *                                 review of them (steward-log.ts)
+ *   POST /api/reports             a player's report of another driver, with a clip (reports.ts)
+ *   GET /api/admin/reports, GET/POST /api/admin/reports/<id>   the reports, the owner's decision on each (reports.ts)
  *   GET /api/hall-of-fame, GET /api/badges                     weekly challenge podiums (V1 & V2) and driver badges (awards.ts)
  *   GET /api/races/results, GET /api/drivers/record     the open races' results (results.ts)
  *   GET /api/drivers/profile                            a driver's best laps, ranks and rating across circuits (profile.ts)
@@ -41,6 +45,8 @@ import { driverProfile } from "./profile";
 import { ROOM_CODE_RE } from "./room";
 import { adminBanDriver, adminClearDriverLaps, adminDeleteLap, adminGrantAward, adminKeyMatches, adminLiftBan, adminListAwards, adminListBans, adminRevokeAward, adminStats } from "./admin";
 import { hallOfFame, listBadges, parseCreatorKeyHashes } from "./awards";
+import { adminIncident, adminListIncidents, adminReviewIncident } from "./steward-log";
+import { adminListReports, adminReport, adminResolveReport, submitReport } from "./reports";
 import { analyticsConfigured, cloudflareStats } from "./analytics";
 import { turnConfigured } from "./turn";
 import { recordUsage } from "./usage";
@@ -548,6 +554,22 @@ export async function handleApi(request: Request, env: Env, url: URL, inject: Ap
     }
   }
 
+  // A player's report of another driver in an online race (reports.ts)
+  if (path === "/api/reports" && request.method === "POST") {
+    if (!(config.races || config.rooms) || !env.BOARD_DB || !env.GHOSTS) return json({ ok: false, error: "Reports are off" }, 404, origin);
+    if (env.BOARD_LIMIT) {
+      const { success } = await env.BOARD_LIMIT.limit({ key: `report:${request.headers.get("CF-Connecting-IP") ?? "unknown"}` });
+      if (!success) return json({ ok: false, error: "Too many reports. Wait a minute" }, 429, origin);
+    }
+    try {
+      const answer = await submitReport({ db: env.BOARD_DB, clips: env.GHOSTS, now: Date.now }, request);
+      return json(answer.body, answer.status, origin);
+    } catch (err) {
+      console.error("report", err instanceof Error ? err.message : "error");
+      return json({ ok: false, error: "The report couldn't be sent. Try again in a moment" }, 500, origin);
+    }
+  }
+
   if (path === "/api/usage" && request.method === "POST") {
     if (!config.usage || !env.BOARD_DB) return json({ ok: false, error: "The usage counter is off" }, 404, origin);
     if (env.USAGE_LIMIT) {
@@ -693,6 +715,48 @@ export async function handleApi(request: Request, env: Env, url: URL, inject: Ap
         return json(answer.body, answer.status, origin);
       } catch (err) {
         console.error("admin ban failed:", err instanceof Error ? err.message : "error");
+        return notFound(origin);
+      }
+    }
+    if (path === "/api/admin/incidents" && request.method === "GET" && env.BOARD_DB) {
+      try {
+        const answer = await adminListIncidents(env.BOARD_DB, url, Date.now());
+        return json(answer.body, answer.status, origin);
+      } catch (err) {
+        console.error("admin incidents failed:", err instanceof Error ? err.message : "error");
+        return notFound(origin);
+      }
+    }
+    if (path === "/api/admin/reports" && request.method === "GET" && env.BOARD_DB) {
+      try {
+        const answer = await adminListReports(env.BOARD_DB, url);
+        return json(answer.body, answer.status, origin);
+      } catch (err) {
+        console.error("admin reports failed:", err instanceof Error ? err.message : "error");
+        return notFound(origin);
+      }
+    }
+    const report = /^\/api\/admin\/reports\/([0-9a-f]{24})$/.exec(path);
+    if (report && (request.method === "GET" || request.method === "POST") && env.BOARD_DB && env.GHOSTS) {
+      try {
+        const deps = { db: env.BOARD_DB, clips: env.GHOSTS, now: Date.now };
+        const answer = request.method === "GET" ? await adminReport(deps, report[1]) : await adminResolveReport(deps, report[1], request);
+        return json(answer.body, answer.status, origin);
+      } catch (err) {
+        console.error("admin report failed:", err instanceof Error ? err.message : "error");
+        return notFound(origin);
+      }
+    }
+    const incident = /^\/api\/admin\/incidents\/(open-\d{10,16}-\d{1,9})\/(\d{1,6})$/.exec(path);
+    if (incident && (request.method === "GET" || request.method === "POST") && env.BOARD_DB) {
+      try {
+        const answer =
+          request.method === "GET"
+            ? await adminIncident(env.BOARD_DB, incident[1], Number(incident[2]))
+            : await adminReviewIncident(env.BOARD_DB, incident[1], Number(incident[2]), request);
+        return json(answer.body, answer.status, origin);
+      } catch (err) {
+        console.error("admin incident failed:", err instanceof Error ? err.message : "error");
         return notFound(origin);
       }
     }

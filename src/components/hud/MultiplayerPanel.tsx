@@ -32,6 +32,7 @@ import {
 } from "@/lib/sim/weather";
 import { DAMAGE_LEVEL_LABELS, DAMAGE_LEVELS, type DamageLevel } from "@/lib/sim/car-damage";
 import { RULE_PRESET_HINTS, RULE_PRESET_LABELS, TRACK_LIMITS_CHOICE_LABELS, type TrackLimitsChoice } from "@/lib/sim/race-rules";
+import { safetyGrade } from "@/lib/net/safety-rating";
 import { RACE_START_MODE_HINTS, RACE_START_MODE_LABELS, RACE_START_MODES, type RaceStartMode } from "@/lib/sim/race-start";
 import { CARS, carClass, carClassesInUse } from "@/lib/cars/car-registry";
 import { getTrackInfo, TRACKS } from "@/lib/track-registry";
@@ -79,6 +80,8 @@ export interface MultiplayerPanelProps {
   onSetReady?: (ready: boolean) => void;
   onStartRace?: () => void;
   onAbortRace?: () => void;
+  /** A private room's host takes a player out of the room (kept out while it lasts) */
+  onKickPlayer?: (peerId: string) => void;
   onSwitchTrack?: (trackId: string) => void;
   onSwitchCar?: (carId: string) => void;
   /** The host picks the room's circuit (the title menu's circuit browser); absent: the circuit is read-only here */
@@ -541,6 +544,15 @@ function LobbySettingsCards({
           hint: settings.collisions === "off" ? tx("ghostModeOnHint") : tx("ghostModeOffHint"),
         }
       : null,
+    isPrivate
+      ? {
+          id: "stewards",
+          label: tx("stewards"),
+          read: rules.stewards ? tx("stewardsOn") : tx("stewardsOff"),
+          edit: <Toggle checked={rules.stewards === true} onChange={(stewards) => updateRules({ stewards })} />,
+          hint: tx("stewardsHint"),
+        }
+      : null,
     !isPrivate || settings.collisions !== "off"
       ? {
           id: "collisions",
@@ -593,6 +605,7 @@ export const MultiplayerPanel: React.FC<MultiplayerPanelProps> = ({
   onSetReady,
   onStartRace,
   onAbortRace,
+  onKickPlayer,
   onSwitchTrack,
   onSwitchCar,
   onPickCircuit,
@@ -607,6 +620,8 @@ export const MultiplayerPanel: React.FC<MultiplayerPanelProps> = ({
   /** Why the typed code can't be joined, before anything is asked of the network */
   const [joinHint, setJoinHint] = useState<string | null>(null);
   const [confirmEnd, setConfirmEnd] = useState(false);
+  /** The player the host asked to take out of the room, waiting on the confirmation */
+  const [kickTarget, setKickTarget] = useState<{ peerId: string; name: string } | null>(null);
   const joinReady = roomCodeInput.trim().length >= 3;
   const [copiedLink, flashCopiedLink] = useFlash(2000);
   const [canShare, setCanShare] = useState(false);
@@ -881,12 +896,22 @@ export const MultiplayerPanel: React.FC<MultiplayerPanelProps> = ({
                     </Badge>
                   ) : null}
                   {isHostPlayer(p) ? <SessionBadge session="host" size="sm" /> : null}
+                  {p.sr !== undefined ? (
+                    <Badge size="sm" variant="outline" className="lc-mono" title={tx("drivers.safetyRatingTitle", { rating: p.sr.toFixed(1) })}>
+                      {tx("drivers.safetyRating", { grade: safetyGrade(p.sr) })}
+                    </Badge>
+                  ) : null}
                   {outOfClass(p.vehicle) ? (
                     <Badge size="sm" tone="warn" icon="warning" title={tx("drivers.wrongClassTitle", { class: requiredLabel })}>
                       {tx("drivers.wrongClass")}
                     </Badge>
                   ) : null}
                   {!isMe ? <NetBadge stats={peerStats?.find((s) => s.peerId === p.peerId)} /> : null}
+                  {isHost && isPrivate && !isMe && !isHostPlayer(p) && onKickPlayer ? (
+                    <Button size="sm" variant="ghost" title={tx("drivers.kickTitle", { name: p.name })} onClick={() => setKickTarget({ peerId: p.peerId, name: p.name })}>
+                      {tx("drivers.kick")}
+                    </Button>
+                  ) : null}
                   {!qualifyingActive ? (
                     p.ready ? (
                       <Badge size="sm" tone="good" icon="success">
@@ -1007,6 +1032,20 @@ export const MultiplayerPanel: React.FC<MultiplayerPanelProps> = ({
           }}
         >
           {tx("drivers.confirmBody")}
+        </ConfirmDialog>
+        <ConfirmDialog
+          open={kickTarget !== null}
+          title={tx("drivers.confirmKick", { name: kickTarget?.name ?? "" })}
+          confirmLabel={tx("drivers.confirmKickButton")}
+          cancelLabel={tx("drivers.keepPlayer")}
+          icon={<Icon name="warning" />}
+          onCancel={() => setKickTarget(null)}
+          onConfirm={() => {
+            if (kickTarget) onKickPlayer?.(kickTarget.peerId);
+            setKickTarget(null);
+          }}
+        >
+          {tx("drivers.confirmKickBody")}
         </ConfirmDialog>
       </Card>
     );

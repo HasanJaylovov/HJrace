@@ -11,7 +11,8 @@
  *    after it takes contact again, so in between the others already pass through it while it can still be moved.
  *  - Ram: a car closing on another much faster than racing contact ever is passes through it (`PairGuard`). The car
  *    being hit protects itself from a lower closing speed than the one at which the striker passes through, so in
- *    the band between the two the striker bounces off a car that is not moved.
+ *    the band between the two the striker bounces off a car that is not moved. A car driving into the back of
+ *    another without braking (#251) is a ram from much lower closing speeds: it flies past instead of punting.
  *  - A pair that was kept apart turns solid again only once the two cars are clear of each other.
  *
  * The speeds and times are starting values, not yet tuned in races between people. No three.js, no DOM.
@@ -42,6 +43,13 @@ export const FLAG_OFF_AFTER_S = 1.9;
 /** Closing speed from which a hit is a ram: for the car being hit, and (higher) for the car hitting (m/s) */
 export const RAM_VICTIM_MS = 11;
 export const RAM_STRIKER_MS = 14;
+/** The same for a car driving into the back of another with its brake off (m/s) */
+export const PUNT_VICTIM_MS = 5;
+export const PUNT_STRIKER_MS = 7;
+/** Off the brake: the pedal under this (0..1) */
+const OFF_BRAKE = 0.1;
+/** Into the back of the other: the other car's centre within this of the striker's line of travel (m) */
+const IN_LINE_M = 1.2;
 /** A ram is called this long before the cars would touch, and never from further away than this (s, m) */
 export const RAM_HORIZON_S = 0.4;
 export const RAM_MAX_RANGE_M = 30;
@@ -68,6 +76,20 @@ export interface GuardBody {
   z: number;
   vx: number;
   vz: number;
+  /** Brake pedal (0..1); absent: not known, and the car counts as braking */
+  brake?: number;
+}
+
+/**
+ * The striker drives straight into the back of the other car with its brake off: the other car's centre on its line of
+ * travel (a car pulling out to pass is not), `toX`/`toZ` the unit direction to it, `dist` the distance
+ */
+function puntFrom(striker: GuardBody, toX: number, toZ: number, dist: number): boolean {
+  if (striker.brake === undefined || striker.brake >= OFF_BRAKE) return false;
+  const v = Math.hypot(striker.vx, striker.vz);
+  if (v < 1e-3) return false;
+  const cos = (striker.vx * toX + striker.vz * toZ) / v;
+  return cos > 0 && dist * Math.sqrt(Math.max(0, 1 - cos * cos)) < IN_LINE_M;
 }
 
 /** Whether the player's own car is a hazard: what it tells the others, and whether it still takes contact */
@@ -129,7 +151,9 @@ export class PairGuard {
       const mine = self.vx * nx + self.vz * nz;
       const theirs = -(other.vx * nx + other.vz * nz);
       const closing = mine + theirs;
-      const limit = mine > theirs ? RAM_STRIKER_MS : RAM_VICTIM_MS;
+      const striking = mine > theirs;
+      const punt = striking ? puntFrom(self, nx, nz, dist) : puntFrom(other, -nx, -nz, dist);
+      const limit = striking ? (punt ? PUNT_STRIKER_MS : RAM_STRIKER_MS) : punt ? PUNT_VICTIM_MS : RAM_VICTIM_MS;
       // Called before the cars touch: once contact is resolved the closing speed is gone
       ram = closing > limit && dist - TOUCH_DIST_M < closing * RAM_HORIZON_S;
     }

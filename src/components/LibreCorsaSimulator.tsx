@@ -5,6 +5,8 @@ import { useCareerDrive } from "@/components/career/useCareerDrive";
 import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslations } from "use-intl/react";
 import { t as tr } from "@/i18n/runtime";
+import { sendReport } from "@/lib/net/report-client";
+import type { ReportProps } from "@/components/hud/ReportDriverDialog";
 import { DEFAULT_TRACK_ID, TURN_METADATA, getActivePointToPoint, getActiveTrackData, resolveLivery } from "@/lib/track-data";
 import { FfbPairPrompt } from "@/components/hud/FfbPairPrompt";
 import { DualSensePairPrompt } from "@/components/hud/DualSensePairPrompt";
@@ -894,6 +896,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     getMultiplayerManager().startSession();
   }, []);
   const handleAbortMpRace = useCallback(() => getMultiplayerManager().abortRace(), []);
+  const handleKickPlayer = useCallback((peerId: string) => void getMultiplayerManager().kickPeer(peerId), []);
 
   /** Esc / pad Menu: open or close the pause menu, releasing every held key */
   const togglePause = useCallback(() => session?.togglePause(), [session]);
@@ -1065,7 +1068,11 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       const race = new MultiplayerRace(start, track.totalLengthM, mp.localPeerId, profile, roster);
       // The official result: the finish goes to the race server or the host; a room's host keeps the book itself
       race.onFinish = (finish) => mp.sendRaceFinish(finish);
-      if (mp.isHost && !mp.inScheduledRace) race.collectResults((result) => mp.sendRaceResult(result));
+      if (mp.isHost && !mp.inScheduledRace) {
+        race.collectResults((result) => mp.sendRaceResult(result));
+        // The room's race control, when its host switched it on: run here, its calls to every guest
+        if (start.rules?.stewards) race.runStewards((call) => mp.sendSteward({ type: "steward", id: start.id, call }));
+      }
       startSession({ kind: "mp", race });
       // The class may rule out the current car, or the race names one car for everyone (a scheduled race): take it,
       // or the first allowed one (after the session reset, so the swap finds no replay or AI field to carry over)
@@ -1971,6 +1978,18 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     mp.onRaceResult = (result) => {
       if (session) mpRaceOf(session.race)?.applyResult(result);
     };
+    mp.onSteward = (msg) => {
+      const race = session ? mpRaceOf(session.race) : null;
+      if (race && msg.id === race.start.id) race.applyStewardCall(msg.call);
+    };
+    mp.onContactReport = (peerId, msg) => {
+      const race = session ? mpRaceOf(session.race) : null;
+      if (race?.stewardHost && msg.id === race.start.id) race.stewardContact(peerId, msg.other, msg.t, msg.closing, mp.hostNowMs());
+    };
+    mp.onPeerState = (pkt, hostMs) => {
+      const race = session ? mpRaceOf(session.race) : null;
+      if (race?.stewardHost && pkt.race?.id === race.start.id) race.stewardIngest(pkt.peerId, pkt, hostMs);
+    };
     const timer = window.setInterval(() => setPeerStats(mp.getPeerStats()), 1000);
     return () => {
       mp.onLobbyChange = undefined;
@@ -1983,6 +2002,9 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       mp.onRaceAbort = undefined;
       mp.onRaceFinish = undefined;
       mp.onRaceResult = undefined;
+      mp.onSteward = undefined;
+      mp.onContactReport = undefined;
+      mp.onPeerState = undefined;
       window.clearInterval(timer);
     };
   }, [session, trackId, onSelectTrack, takeRaceStart, takeQualifyingStart, endMpRace, changeCar, enforceLobbyCar, restoreOwnConditionsNow]);
@@ -2345,6 +2367,28 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
    * Out of this open race (the others finish without this player) and into the next one, waited for on the title's
    * Multiplayer panel, where its entry counts down
    */
+  /** An online race's results: report another driver, with a minute of the replay (cloudflare/api/reports.ts) */
+  const reportProps = useMemo<ReportProps | undefined>(() => {
+    if (raceKind !== "mp" || !session) return undefined;
+    return {
+      moments: () => session.reportMoments(),
+      send: (draft) => {
+        const race = mpRaceOf(session.race);
+        if (!race) return Promise.resolve(tr("game.report.failed"));
+        return sendReport({
+          start: race.start,
+          open: getMultiplayerManager().inScheduledRace,
+          reporter: { name: settingsRef.current.profile.name, code: settingsRef.current.profile.code },
+          accused: draft.accused,
+          reason: draft.reason,
+          text: draft.text,
+          atS: draft.moment?.raceS ?? null,
+          clip: session.reportClip(draft.moment?.replayS ?? null),
+        });
+      },
+    };
+  }, [raceKind, session]);
+
   const handleJoinNextRace = useCallback(() => {
     handleBackToLobby();
     handleJoinRace();
@@ -2543,6 +2587,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     onSetReady: handleSetReady,
     onStartRace: handleStartMpRace,
     onAbortRace: handleAbortMpRace,
+    onKickPlayer: handleKickPlayer,
     onSwitchTrack: onSelectTrack,
     onSwitchCar: (id: string) => handleChangeCar(id as CarId),
     displayPanel: {
@@ -2795,6 +2840,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
             podiumTimeS: session?.podium.boardTimeS,
             history: raceHistory,
             nextRace: raceKind === "mp" && inScheduledRace && races.on ? { slotS: races.slotS, onJoin: handleJoinNextRace } : undefined,
+            report: reportProps,
           }}
           onWatchReplay={raceKind !== "mp" && p2pStatus.state !== "connected" && p2pStatus.roomCode.length === 0 && replayAvailable ? handleWatchRaceReplay : undefined}
           onOpenReplay={raceKind !== "mp" && p2pStatus.state !== "connected" && p2pStatus.roomCode.length === 0 && replayAvailable ? handleOpenPauseReplay : undefined}

@@ -521,7 +521,7 @@ async function main(): Promise<void> {
       React.createElement(DriverProfileBody, {
         ...common,
         profile: { ok: true, name: "New Driver", nameKey: "new driver", code: null, rating: null, circuitsDriven: 0, boardsEntered: 0, laps: [] },
-        record: { name: "New Driver", starts: 0, wins: 0, podiums: 0, bestFinish: null },
+        record: { name: "New Driver", starts: 0, wins: 0, podiums: 0, bestFinish: null, safety: null },
         loading: false,
         error: false,
       }),
@@ -562,7 +562,7 @@ async function main(): Promise<void> {
             },
           ],
         },
-        record: { name: "Alice", starts: 6, wins: 2, podiums: 4, bestFinish: 1 },
+        record: { name: "Alice", starts: 6, wins: 2, podiums: 4, bestFinish: 1, safety: { sr: 68.4, races: 6 } },
         loading: false,
         error: false,
       }),
@@ -587,6 +587,10 @@ async function main(): Promise<void> {
         loadedHtml.includes("Open races") &&
         loadedHtml.includes("P1") &&
         loadedHtml.includes("Best finish"),
+    );
+    check(
+      "ui: the race record shows the driver's safety rating, its grade and the races it is from",
+      loadedHtml.includes("Safety rating B") && loadedHtml.includes("68.4 of 100") && loadedHtml.includes("6 races") && !emptyHtml.includes("Safety rating"),
     );
     // Reporting a lap: the flag on each row links to a [Lap Issue] GitHub issue with the lap filled in
     const alice = {

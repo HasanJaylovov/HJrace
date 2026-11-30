@@ -48,6 +48,8 @@ export interface DriverRecord {
   podiums: number;
   /** Best finishing place; null without a finish */
   bestFinish: number | null;
+  /** The driver's safety rating (src/lib/net/safety-rating.ts) and the races it is from; null before one */
+  safety: { sr: number; races: number } | null;
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -108,7 +110,17 @@ export function parseDriverRecord(body: unknown): DriverRecord | null {
   const podiums = count(body.podiums);
   if (starts === null || wins === null || podiums === null) return null;
   const best = count(body.bestFinish);
-  return { name: text(body.name) ?? "", starts, wins, podiums, bestFinish: best !== null && best >= 1 ? best : null };
+  const sf = isRecord(body.safety) ? body.safety : null;
+  const sr = sf && typeof sf.sr === "number" && Number.isFinite(sf.sr) && sf.sr >= 0 && sf.sr <= 100 ? sf.sr : null;
+  const srRaces = sf ? count(sf.races) : null;
+  return {
+    name: text(body.name) ?? "",
+    starts,
+    wins,
+    podiums,
+    bestFinish: best !== null && best >= 1 ? best : null,
+    safety: sr !== null && srRaces !== null && srRaces > 0 ? { sr, races: srRaces } : null,
+  };
 }
 
 /** A weekly challenge's races ("2026-W46"): its latest races and its standings */

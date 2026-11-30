@@ -8,7 +8,8 @@
  *   client -> server  { ctl: hello | identify | ping | pong | finish, from }   and car state packets (binary, state-codec.ts)
  *   server -> client  { t: "welcome", now, startsMs, index }, then { ctl: lobby | start | pong | result, from: "race_server" },
  *                     the other cars' state packets, and their pings and pongs (each car measures its delay to each other)
- *                     { t: "closed" | "full" | "started" | "taken" | "bad" | "update" } when it won't take the socket
+ *                     { t: "closed" | "full" | "started" | "taken" | "bad" | "update" } when it won't take the socket,
+ *                     { t: "banned" } when the car's name, driver key or player account is barred (driver_bans)
  *                     ("update": the game is another version than this server's, PROTOCOL_VERSION, which it says in `v`)
  * Only the server ever sends a lobby, a start or a result. A socket speaks for one car: the id it connected with.
  *
@@ -17,11 +18,22 @@
  * is in or 90 s after the first finish, then stores it on D1 (results.ts). A name counts there only when the car proved
  * it with its driver key (`identify`, kept as its SHA-256 only).
  *
+ * Race control (src/lib/net/steward, #251): every car's state and contact report goes to the race's steward, whose
+ * calls go to every car and into the result (its penalties added to the car's own, a disqualified car last, a car
+ * taken out off everyone's road). STEWARD_MODE says what it may do: "log" (the default) judges and logs every
+ * incident to D1 for the owner's review (/admin) and applies nothing; "enforce" applies its calls; "off" runs none.
+ * The safety rating (src/lib/net/safety-rating.ts) is counted at the final result, once per race and driver, for the
+ * drivers who proved their key (`identify`); with SAFETY_GHOSTS "on" and race control enforcing, a driver under the
+ * ghost line races as a ghost.
+ *
  * Sockets come through the Worker (GET /api/races/next, or /api/races/<n> to get back into a race under way), which
  * works out the slot from its own clock and passes it on in the query; nobody reaches this object directly.
  */
 import { RACE_COUNTDOWN_MS, RACE_JOIN_CUTOFF_MS, raceRules, raceSlot } from "../../src/lib/net/race-schedule";
-import { addFinish, finishProblem, newResultBook, resultCloseMs, resultDue, resultMessage, type FinishMessage, type ResultBook } from "../../src/lib/net/official-result";
+import { addFinish, finishProblem, newResultBook, resultCloseMs, resultDue, resultMessage, setStewardTally, type FinishMessage, type ResultBook } from "../../src/lib/net/official-result";
+import { RaceSteward, type StewardConfig, type StewardIncident, type StewardSnapshot } from "../../src/lib/net/steward/race-steward";
+import { nextSafetyRating, SR_GHOST_LINE, SR_START } from "../../src/lib/net/safety-rating";
+import { accountsOfKeys } from "./name-proof";
 import {
   MAX_STATE_BYTES,
   MAX_STATE_PACKETS_PER_S,
@@ -42,7 +54,7 @@ import { foldVehicleModelId, isVehicleModelId, type VehicleModelId } from "../..
 import { nameProblem } from "../../src/lib/net/name-filter";
 import { driverNameKey, sha256Hex } from "./board";
 import { storeRaceResult, type RaceEntrant } from "./results";
-import { workers, type D1Database, type DurableObjectState, type Env, type ServerSocket } from "./types";
+import { workers, type D1Database, type D1PreparedStatement, type DurableObjectState, type Env, type ServerSocket } from "./types";
 
 export const RACE_SERVER_ID = "race_server";
 export const MAX_RACERS = 16;
@@ -54,6 +66,10 @@ const MAX_MESSAGE_CHARS = 16 * 1024;
 const MAX_CONTROL_PER_S = 40;
 /** An entrant silent this long when the grid is made has gone (the game pings every 2 s) */
 const GONE_AFTER_MS = 12_000;
+/** Race control's incidents stay in the log this long (ms) */
+const INCIDENT_LOG_MS = 60 * 86_400_000;
+/** Race control's counts go to storage at least this often while the race runs (ms) */
+const STEWARD_SAVE_MS = 10_000;
 /** The room closes this long after the lights: a lap is never more than a few minutes, plus time to read the results */
 const roomLifeMs = (laps: number) => (laps * 4 + 10) * 60_000;
 /**
@@ -61,8 +77,11 @@ const roomLifeMs = (laps: number) => (laps * 4 + 10) * 60_000;
  * believable (the laps are rounded, hence the half lap)
  */
 const minLapS = (laps: number) => (0.6 * 600) / (laps + 0.5);
-/** Lights out: five red lights a second apart, then the hold */
-const lightsOutMs = (race: RaceStartInfo) => race.lightsStartHostMs + 5 * 1000 + race.holdMs;
+/**
+ * Lights out on the race clock, as every car counts it (race-session.ts): five red lights a second apart, then the
+ * hold (a rolling start goes at the first light). Race control's race times, ghost ends among them, start here.
+ */
+const lightsOutMs = (race: RaceStartInfo) => (race.startType === "rolling" ? race.lightsStartHostMs : race.lightsStartHostMs + 5 * 1000 + race.holdMs);
 
 interface Entrant {
   peer: string;
@@ -78,6 +97,8 @@ interface Entrant {
   identified?: boolean;
   /** True when the entrant's last reported car violated this race's required vehicle/class */
   vehicleMismatch?: boolean;
+  /** Its safety rating, once its driver key is known (identify) */
+  sr?: number;
 }
 
 function asRequestedVehicle(raw: string | null): VehicleModelId | undefined {
@@ -138,6 +159,10 @@ export class RaceServer {
   private seen: Set<string> | undefined;
   /** Each car's latest race distance (m), to order the cars still out; in memory only (lost: the grid orders them) */
   private dist = new Map<string, number>();
+  /** Race control once the race is on (its calls and counts also in storage; the cars' states in memory only) */
+  private steward: RaceSteward | null | undefined;
+  /** When race control's counts were last kept in storage (race clock ms) */
+  private stewardSavedMs = -Infinity;
 
   constructor(
     private readonly state: DurableObjectState,
@@ -263,6 +288,7 @@ export class RaceServer {
       if (known) previous = { ...(previous ?? {}), name: known.name, code: known.code, color: known.color, vehicle: race.vehicle, trackId: race.trackId };
     }
     for (const old of same) close(old, 4001, "replaced");
+    if (race) (await this.getSteward())?.back(peer);
 
     this.state.acceptWebSocket(ws, ["car"]);
     ws.serializeAttachment({ ...(previous ?? {}), peer, token, joinedMs } satisfies Entrant);
@@ -297,6 +323,7 @@ export class RaceServer {
       trackId: e.trackId,
       ready: true,
       isHost: false,
+      ...(e.sr !== undefined ? { sr: e.sr } : {}),
     }));
   }
 
@@ -392,6 +419,12 @@ export class RaceServer {
           // The lobby, the Races card's look at who is waiting and the stored result all show this name: one the
           // boards would refuse races as "Driver"
           const name = nameProblem(msg.name) ? "Driver" : msg.name;
+          // A barred name races no open race, its key proven or not (a car need not send its key)
+          if (name !== "Driver" && who.name !== name && (await this.barredName(name))) {
+            send(ws, JSON.stringify({ t: "banned" }));
+            close(ws, 4000, "banned");
+            break;
+          }
           const code = normalizeDriverCode(msg.code, name, who.peer);
           const resolvedVehicle = msg.vehicle ?? rule?.vehicle;
           ws.serializeAttachment({ ...who, name, code, color: msg.color, vehicle: resolvedVehicle, trackId: msg.trackId, vehicleMismatch: false } satisfies Entrant);
@@ -415,6 +448,12 @@ export class RaceServer {
         case "finish":
           await this.takeFinish(ws, who.peer, msg, nowMs);
           break;
+        case "contact": {
+          const race = await this.getRace();
+          const steward = await this.getSteward();
+          if (race && steward && msg.id === race.id && race.grid.includes(who.peer)) steward.report(who.peer, msg.other, msg.t, msg.closing, nowMs);
+          break;
+        }
         default:
           // ready means nothing here, and a lobby, start or abort only ever comes from the server
           break;
@@ -447,10 +486,19 @@ export class RaceServer {
     if (who.vehicleMismatch === true || (pkt.vehicle !== undefined && !isVehicleAllowed(pkt.vehicle, rule))) {
       return;
     }
+    // A car race control disqualified or took out is off everyone's road
+    const steward = await this.getSteward();
+    if (steward?.isOut(who.peer)) return;
     const coercedInfo = pkt.vehicle === undefined && race.vehicle !== undefined;
     const outboundPkt = coercedInfo ? { ...pkt, vehicle: race.vehicle } : pkt;
     this.relay(ws, encodeState(outboundPkt, decoded.info || coercedInfo ? stateInfoJson(outboundPkt) : undefined));
-    if (outboundPkt.race?.id === race.id) this.dist.set(who.peer, outboundPkt.race.dist);
+    if (outboundPkt.race?.id === race.id) {
+      this.dist.set(who.peer, outboundPkt.race.dist);
+      if (steward) {
+        steward.ingest(who.peer, outboundPkt, nowMs);
+        await this.runSteward(steward, nowMs);
+      }
+    }
     // Only a car that has raced may report a finish
     const seen = await this.getSeen();
     if (!seen.has(who.peer)) {
@@ -464,8 +512,202 @@ export class RaceServer {
     if (who.identified) return;
     ws.serializeAttachment({ ...who, identified: true } satisfies Entrant);
     const keys = (await this.state.storage.get<Record<string, string>>("keys")) ?? {};
-    keys[who.peer] = await sha256Hex(driverKey);
+    const keyHash = await sha256Hex(driverKey);
+    // A driver the owner barred (driver_bans, by key or player account) races no open race
+    if (await this.barred(keyHash)) {
+      send(ws, JSON.stringify({ t: "banned" }));
+      close(ws, 4000, "banned");
+      return;
+    }
+    keys[who.peer] = keyHash;
     await this.state.storage.put("keys", keys);
+    // The lobby shows the driver's safety rating once it is known
+    const sr = await this.safetyRatingOf(keyHash);
+    if (sr !== undefined) {
+      const now = entrantOf(ws);
+      if (now) ws.serializeAttachment({ ...now, identified: true, sr } satisfies Entrant);
+      await this.broadcastLobby();
+    }
+  }
+
+  /** The key, or the player account it is on, is barred (driver_bans); false without the table */
+  private async barred(keyHash: string): Promise<boolean> {
+    const db: D1Database | undefined = this.env.BOARD_DB;
+    if (!db) return false;
+    try {
+      const account = (await accountsOfKeys(db, [keyHash]).catch(() => undefined))?.get(keyHash);
+      const row = account
+        ? await db.prepare("SELECT 1 AS x FROM driver_bans WHERE key_hash = ? OR account_id = ? LIMIT 1").bind(keyHash, account).first()
+        : await db.prepare("SELECT 1 AS x FROM driver_bans WHERE key_hash = ? LIMIT 1").bind(keyHash).first();
+      return row !== null;
+    } catch {
+      return false;
+    }
+  }
+
+  /** The name is barred (driver_bans); false without the table */
+  private async barredName(name: string): Promise<boolean> {
+    const db: D1Database | undefined = this.env.BOARD_DB;
+    if (!db) return false;
+    try {
+      return (await db.prepare("SELECT 1 AS x FROM driver_bans WHERE name_key = ? LIMIT 1").bind(driverNameKey(name)).first()) !== null;
+    } catch {
+      return false;
+    }
+  }
+
+  /** Race control's mode (STEWARD_MODE): null when it is off */
+  private stewardConfig(): StewardConfig | null {
+    const mode = this.env.STEWARD_MODE ?? "log";
+    if (mode === "off") return null;
+    return { enforce: mode === "enforce", judgeContact: true, autoModeration: true };
+  }
+
+  /** The race's steward (null before the race or with race control off), with its calls and counts from storage */
+  private async getSteward(): Promise<RaceSteward | null> {
+    if (this.steward !== undefined) return this.steward;
+    const race = await this.getRace();
+    const config = this.stewardConfig();
+    if (!race) return null;
+    if (!config) return (this.steward = null);
+    const steward = new RaceSteward(race.id, race.grid, config, lightsOutMs(race));
+    const saved = await this.state.storage.get<StewardSnapshot>("steward");
+    if (saved) steward.restore(saved);
+    this.steward = steward;
+    return steward;
+  }
+
+  /**
+   * Race control's work up to now: its calls to every car, its tallies into the result, its incidents to the log.
+   * `flush`: the contacts still being looked at are decided now (the result is turning final)
+   */
+  private async runSteward(steward: RaceSteward, nowMs: number, flush = false): Promise<void> {
+    const calls = flush ? steward.flush() : steward.tick(nowMs);
+    const incidents = steward.drainIncidents();
+    // The counts (distance driven, close racing, points) change every second without a call: they go to storage every
+    // STEWARD_SAVE_MS too, so an object that is evicted mid-race loses seconds of them, not the race's
+    if (flush || calls.length > 0 || incidents.length > 0 || nowMs - this.stewardSavedMs >= STEWARD_SAVE_MS) {
+      await this.state.storage.put("steward", steward.snapshot());
+      this.stewardSavedMs = nowMs;
+    }
+    if (calls.length === 0 && incidents.length === 0) return;
+    for (const call of calls) this.broadcast(JSON.stringify({ ctl: { type: "steward", id: steward.raceId, call }, from: RACE_SERVER_ID }));
+    const book = await this.getBook();
+    if (book && !book.final) {
+      let changed = false;
+      for (const peer of book.grid) {
+        changed = setStewardTally(book, peer, { penaltyS: steward.penaltyS(peer), dq: steward.disqualified(peer), out: steward.removed(peer) }) || changed;
+      }
+      if (changed) {
+        await this.state.storage.put("book", book);
+        if (book.firstFinishMs !== null) {
+          this.broadcast(this.resultText(book));
+          if (!flush && resultDue(book, nowMs)) await this.finalize(book, nowMs);
+        }
+      }
+    }
+    if (incidents.length > 0) await this.logIncidents(incidents, nowMs);
+  }
+
+  /** The race's id on D1 (the races table's) */
+  private async storedRaceId(): Promise<string | null> {
+    const meta = await this.getMeta();
+    return meta ? `open-${meta.startsMs}-${meta.index}` : null;
+  }
+
+  /** Race control's incidents into the log the owner reviews (/admin), with the names the cars raced under */
+  private async logIncidents(incidents: StewardIncident[], nowMs: number): Promise<void> {
+    const db: D1Database | undefined = this.env.BOARD_DB;
+    const raceId = await this.storedRaceId();
+    if (!db || !raceId) return;
+    const names = (await this.state.storage.get<Record<string, GridName>>("names")) ?? {};
+    const label = (peer: string) => (names[peer] ? `${names[peer].code} ${names[peer].name}` : peer);
+    const writes = incidents.map((i) => {
+      const fault = i.verdict?.atFault === "a" ? i.a : i.verdict?.atFault === "b" ? (i.b ?? null) : null;
+      const cars: Record<string, { name: string; code: string }> = {};
+      for (const peer of [i.a, ...(i.b ? [i.b] : [])]) cars[peer] = { name: names[peer]?.name ?? "Driver", code: names[peer]?.code ?? "DRV" };
+      return db
+        .prepare(
+          "INSERT OR IGNORE INTO steward_incidents (race_id, n, kind, at_s, car_a, car_b, fault, calls, applied, data, created_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        )
+        .bind(raceId, i.n, i.kind, i.atS, label(i.a), i.b ? label(i.b) : null, fault ? label(fault) : null, JSON.stringify(i.calls), i.applied ? 1 : 0, JSON.stringify({ ...i, cars }), nowMs);
+    });
+    // The log keeps two months
+    writes.push(db.prepare("DELETE FROM steward_incidents WHERE created_ms < ?").bind(nowMs - INCIDENT_LOG_MS));
+    try {
+      await db.batch(writes);
+    } catch (err) {
+      // No incidents table yet (the migration not applied), or D1 down: the race goes on
+      console.error("steward incidents", err);
+    }
+  }
+
+  /** Who a driver key is for the safety rating: its player account, else the key itself */
+  private async safetyIdentities(db: D1Database, keyHashes: string[]): Promise<Map<string, string>> {
+    const accounts = await accountsOfKeys(db, keyHashes).catch(() => undefined);
+    return new Map(keyHashes.map((k) => [k, accounts?.get(k) ? `account:${accounts.get(k)}` : `key:${k}`]));
+  }
+
+  /** A driver key's safety rating; undefined for a driver race control has not rated yet, or without the table */
+  private async safetyRatingOf(keyHash: string): Promise<number | undefined> {
+    const db: D1Database | undefined = this.env.BOARD_DB;
+    if (!db || !this.stewardConfig()) return undefined;
+    try {
+      const identity = (await this.safetyIdentities(db, [keyHash])).get(keyHash)!;
+      const row = await db.prepare("SELECT sr FROM safety_ratings WHERE identity = ?").bind(identity).first<{ sr: number }>();
+      return row ? Math.round(row.sr * 10) / 10 : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** The race's safety ratings, once: each proven driver's new rating from what race control counted */
+  private async storeSafety(book: ResultBook, nowMs: number): Promise<void> {
+    const db: D1Database | undefined = this.env.BOARD_DB;
+    const steward = await this.getSteward();
+    const raceId = await this.storedRaceId();
+    if (!db || !steward || !raceId) return;
+    const keys = (await this.state.storage.get<Record<string, string>>("keys")) ?? {};
+    const peers = book.grid.filter((p) => keys[p] !== undefined);
+    if (peers.length === 0) return;
+    try {
+      const ids = await this.safetyIdentities(db, peers.map((p) => keys[p]));
+      const done = await db.prepare("SELECT identity FROM safety_races WHERE race_id = ?").bind(raceId).all<{ identity: string }>();
+      const seen = new Set(done.results.map((r) => r.identity));
+      const identities = [...new Set(peers.map((p) => ids.get(keys[p])!))].filter((i) => !seen.has(i));
+      if (identities.length === 0) return;
+      const rows = await db
+        .prepare(`SELECT identity, sr FROM safety_ratings WHERE identity IN (${identities.map(() => "?").join(",")})`)
+        .bind(...identities)
+        .all<{ identity: string; sr: number }>();
+      const current = new Map(rows.results.map((r) => [r.identity, r.sr]));
+      const writes: D1PreparedStatement[] = [];
+      const counted = new Set<string>();
+      for (const peer of peers) {
+        const identity = ids.get(keys[peer])!;
+        if (seen.has(identity) || counted.has(identity)) continue;
+        const race = steward.safety(peer, book.reports[peer]?.tl ?? 0);
+        // A car that hardly raced (left on the first lap's opening metres) says nothing either way
+        if (!race || race.km < 0.2) continue;
+        counted.add(identity);
+        const before = current.get(identity) ?? SR_START;
+        const after = nextSafetyRating(before, race);
+        writes.push(
+          db
+            .prepare("INSERT OR IGNORE INTO safety_races (race_id, identity, sr_before, sr_after, km, close_km, points, finished_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+            .bind(raceId, identity, before, after, race.km, race.closeKm, race.points, nowMs),
+          db
+            .prepare(
+              "INSERT INTO safety_ratings (identity, sr, races, km, close_km, points, updated_ms) VALUES (?, ?, 1, ?, ?, ?, ?) ON CONFLICT(identity) DO UPDATE SET sr = excluded.sr, races = races + 1, km = km + excluded.km, close_km = close_km + excluded.close_km, points = points + excluded.points, updated_ms = excluded.updated_ms",
+            )
+            .bind(identity, after, race.km, race.closeKm, race.points, nowMs),
+        );
+      }
+      if (writes.length > 0) await db.batch(writes);
+    } catch (err) {
+      // No safety tables yet (the migration not applied), or D1 down: the race still had its result
+      console.error("safety ratings", err);
+    }
   }
 
   /** A car's finish: into the book unless implausible (the first report stands; a repeat hears the result again) */
@@ -489,6 +731,7 @@ export class RaceServer {
     });
     if (problem !== null) return;
     addFinish(book, peer, msg, nowMs);
+    (await this.getSteward())?.finished(peer);
     if (resultDue(book, nowMs)) {
       await this.finalize(book, nowMs);
       return;
@@ -517,6 +760,10 @@ export class RaceServer {
   /** The result no longer changes: everyone hears it, and it goes on the results board */
   private async finalize(book: ResultBook, nowMs: number): Promise<void> {
     if (book.final) return;
+    // The contacts race control is still looking at are decided first: their calls belong in this result
+    const steward = await this.getSteward();
+    if (steward) await this.runSteward(steward, nowMs, true);
+    if (book.final) return;
     book.final = true;
     await this.state.storage.put("book", book);
     const rows = this.resultRows(book);
@@ -538,6 +785,7 @@ export class RaceServer {
       // No results table yet (the migration not applied), or D1 down: the race still had its result
       console.error("race results", err);
     }
+    await this.storeSafety(book, nowMs);
   }
 
   /** The alarm serves both the result's close and the room's: whichever comes first */
@@ -563,7 +811,10 @@ export class RaceServer {
     close(ws, code === 1005 || code === 1006 ? 1000 : code, "closed");
     // Unless this was the old socket of a car that is already back on a new one
     const who = entrantOf(ws);
-    if (who && !this.sockets(ws).some((s) => entrantOf(s)?.peer === who.peer)) await this.broadcastLobby(ws);
+    if (who && !this.sockets(ws).some((s) => entrantOf(s)?.peer === who.peer)) {
+      if (await this.getRace()) (await this.getSteward())?.left(who.peer, this.now());
+      await this.broadcastLobby(ws);
+    }
   }
 
   async webSocketError(ws: ServerSocket): Promise<void> {
@@ -600,6 +851,7 @@ export class RaceServer {
     this.meta = null;
     this.book = null;
     this.seen = undefined;
+    this.steward = undefined;
     this.dist.clear();
     await this.state.storage.deleteAll();
   }
@@ -636,7 +888,14 @@ export class RaceServer {
       grid: entrants.map((e) => e.peer),
       vehicle: rules.race.vehicle,
     };
+    // A driver under the safety rating's ghost line races as a ghost (behind its switch)
+    if (this.env.SAFETY_GHOSTS === "on" && this.env.STEWARD_MODE === "enforce") {
+      const ghosts = entrants.filter((e) => e.sr !== undefined && e.sr < SR_GHOST_LINE).map((e) => e.peer);
+      if (ghosts.length > 0) race.ghostedPeers = ghosts;
+    }
     this.race = race;
+    this.steward = undefined;
+    this.stewardSavedMs = -Infinity;
     await this.state.storage.put("race", race);
     await this.state.storage.put("tokens", Object.fromEntries(entrants.map((e) => [e.peer, e.token])));
     // The names the grid races under, for the results (a socket opened again later has no attachment of its own).

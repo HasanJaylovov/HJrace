@@ -332,7 +332,9 @@ export type DnfReason =
   | "suspension"
   | "damage"
   | "disconnected"
-  | "time_limit";
+  | "time_limit"
+  /** Online race control's call: disqualified or taken out of the race */
+  | "race_control";
 
 /** One line of the final classification */
 export interface RaceResultEntry {

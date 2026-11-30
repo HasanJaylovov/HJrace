@@ -1,6 +1,7 @@
 /**
  * What multiplayer sends over the wire, and the checks on it: the car state packet, the lobby and the control
- * messages (hello, ready, ping, lobby, start, abort, and finish, result, identify for the official result). Everything from the network goes through a sanitizer here before
+ * messages (hello, ready, ping, lobby, start, abort, and finish, result, identify for the official result, contact and
+ * steward for race control, src/lib/net/steward). Everything from the network goes through a sanitizer here before
  * the game, a room's host or the race server (cloudflare/api/race.ts) uses or passes it on.
  *
  * No three.js and no DOM: the Worker imports this file.
@@ -82,6 +83,10 @@ export interface NetworkVehiclePacket {
   hz?: boolean;
   /** The sender is flashing its headlights (absent from older clients) */
   fl?: boolean;
+  /** The sender is in the pit lane */
+  pit?: boolean;
+  /** Every wheel of the sender's car is off the track */
+  off?: boolean;
 }
 
 /**
@@ -148,6 +153,11 @@ export interface MpRaceRules {
   penalties?: boolean;
   /** Mechanical & aero damage level; default 'off' */
   damage?: DamageLevel;
+  /**
+   * A private room's race control (src/lib/net/steward) judges contact, punts, wrong-way driving and parking on the
+   * road, on the host's machine; default false. An open race's race server judges whatever this says
+   */
+  stewards?: boolean;
 }
 /** A private room (a code friends share) or a public one (a scheduled or quick race anyone may enter) */
 export type RoomKind = 'private' | 'public';
@@ -207,7 +217,7 @@ export const LOBBY_DEFAULTS = {
   startType: 'standing',
   manualStart: false,
   gridOrder: 'qualifying',
-  rules: { preset: 'classic', trackLimits: 'auto', penalties: true, damage: 'off' },
+  rules: { preset: 'classic', trackLimits: 'auto', penalties: true, damage: 'off', stewards: false },
   qualifyingMinutes: 0,
 } as const satisfies Partial<LobbySettings>;
 
@@ -225,6 +235,7 @@ export function withLobbyDefaults<T extends Partial<LobbySettings>>(
       trackLimits: s.rules?.trackLimits ?? LOBBY_DEFAULTS.rules.trackLimits,
       penalties: s.rules?.penalties ?? LOBBY_DEFAULTS.rules.penalties,
       damage: s.rules?.damage ?? LOBBY_DEFAULTS.rules.damage,
+      stewards: s.rules?.stewards ?? LOBBY_DEFAULTS.rules.stewards,
     },
     qualifyingMinutes: s.qualifyingMinutes ?? LOBBY_DEFAULTS.qualifyingMinutes,
   };
@@ -259,6 +270,8 @@ export interface LobbyPlayer {
   trackId?: string;
   ready: boolean;
   isHost: boolean;
+  /** Safety rating (0-100, src/lib/net/safety-rating.ts): the race server's lobby only, for a driver it knows */
+  sr?: number;
 }
 
 export interface LobbyState {
@@ -303,6 +316,8 @@ export interface RaceStartInfo {
   rules?: MpRaceRules;
   /** The qualifying classification the grid was drawn from, quickest first */
   qualifying?: QualifyingTime[];
+  /** Cars every other car passes through for the whole race (a safety rating under the ghost line) */
+  ghostedPeers?: string[];
 }
 
 /** One car in the official result (src/lib/net/official-result.ts) */
@@ -315,8 +330,52 @@ export interface OfficialResultRow {
   laps: number;
   bestLapMs: number | null;
   dnf: boolean;
+  /** Disqualified (also `dnf`, so it is classified with the cars that did not finish) */
+  dq?: boolean;
   /** Place on the grid at the start (1 = pole) */
   grid: number;
+}
+
+/** What a race control call is (src/lib/net/steward) */
+export type StewardCallKind =
+  /** A contact race control is looking at */
+  | 'investigation'
+  /** A contact judged a racing incident, or the car at fault let off */
+  | 'nfa'
+  | 'warning'
+  | 'time_penalty'
+  /** Disqualified: out of the race (its car goes from everyone's road) */
+  | 'dq'
+  /** Sent back to the pit lane (auto-moderation) */
+  | 'pits'
+  /** Taken out of the race (auto-moderation's last step) */
+  | 'removed'
+  /** Raced as a ghost for a while (the car at fault after a collision) */
+  | 'ghost';
+export type StewardReason = 'collision' | 'punt' | 'contact' | 'wrong_way' | 'blocking' | 'weaving' | 'brake_test' | 'incident_limit';
+export const STEWARD_CALL_KINDS: readonly StewardCallKind[] = ['investigation', 'nfa', 'warning', 'time_penalty', 'dq', 'pits', 'removed', 'ghost'];
+export const STEWARD_REASONS: readonly StewardReason[] = ['collision', 'punt', 'contact', 'wrong_way', 'blocking', 'weaving', 'brake_test', 'incident_limit'];
+
+/** One race control call, about one car */
+export interface StewardCall {
+  /** The call's number in its race, from 1: a repeat of a number is the same call */
+  n: number;
+  kind: StewardCallKind;
+  reason: StewardReason;
+  peer: string;
+  /** The other car of a contact */
+  other?: string;
+  /** A time penalty (s), served at the flag */
+  seconds?: number;
+  /** The car races as a ghost for this long (s) */
+  ghostS?: number;
+  /** ...until this race time (s): a call can reach a car late, the ghost still ends together everywhere */
+  ghostUntilS?: number;
+  /** A warning's countdown: what follows if it goes on, and in how long (s) */
+  next?: 'pits' | 'removed';
+  inS?: number;
+  /** Race time of the call (s) */
+  atS: number;
 }
 
 export type ControlMessage =
@@ -325,20 +384,32 @@ export type ControlMessage =
   /** A room's host to a guest on another version of the game, or in a disallowed car class */
   | { type: 'refuse'; reason: 'version' }
   | { type: 'refuse'; reason: 'car_class'; carClass?: CarClassRule; vehicle?: VehicleModelId }
+  /** A room's host took this guest out of the room */
+  | { type: 'refuse'; reason: 'kicked' }
   | { type: 'ping'; t0: number }
   | { type: 'pong'; t0: number; now: number }
   | { type: 'lobby'; lobby: LobbyState }
   | { type: 'ready'; ready: boolean }
   | { type: 'start'; start: RaceStartInfo }
   | { type: 'abort'; id: string }
-  /** A car took the flag: once, to the race server or the room's host. timeS is race time at the flag, penalties not added */
-  | { type: 'finish'; id: string; timeS: number; penaltyS: number; laps: number; bestLapMs: number | null }
+  /**
+   * A car took the flag: once, to the race server or the room's host. timeS is race time at the flag, penalties not
+   * added; `dq`: its own track-limits judging disqualified it; `tl`: its track-limit strikes (for the safety rating)
+   */
+  | { type: 'finish'; id: string; timeS: number; penaltyS: number; laps: number; bestLapMs: number | null; dq?: boolean; tl?: number }
   /** The official result, only ever from the race server or the room's host; final once it no longer changes */
   | { type: 'result'; id: string; final: boolean; rows: OfficialResultRow[] }
   /** The driver key, once after hello on a race server's socket (never in a URL): proves the name for the results */
   | { type: 'identify'; driverKey: string }
   /** A driver's valid best lap during a private room's qualifying session (sent to host) */
-  | { type: 'quali_lap'; id: string; bestLapMs: number };
+  | { type: 'quali_lap'; id: string; bestLapMs: number }
+  /**
+   * The sender's car touched `other` in race `id`: once per contact, to the race server or the room's host, which
+   * judges it from both cars' own states. `t`: the host's clock at the touch (ms); `closing`: closing speed (m/s)
+   */
+  | { type: 'contact'; id: string; other: string; t: number; closing: number }
+  /** A race control call, only ever from the race server or the room's host */
+  | { type: 'steward'; id: string; call: StewardCall };
 
 export interface ControlEnvelope {
   ctl: ControlMessage;
@@ -575,7 +646,7 @@ export function sanitizeRaceRules(v: unknown): MpRaceRules | undefined {
   const trackLimits = MP_TRACK_LIMITS.includes(r.trackLimits as TrackLimitsChoice) ? (r.trackLimits as TrackLimitsChoice) : 'auto';
   const penalties = typeof r.penalties === 'boolean' ? r.penalties : true;
   const damage = MP_DAMAGE_LEVELS.includes(r.damage as DamageLevel) ? (r.damage as DamageLevel) : 'off';
-  return { preset, trackLimits, penalties, damage };
+  return { preset, trackLimits, penalties, damage, stewards: r.stewards === true };
 }
 
 /** Validates lobby settings from the network or client; public rooms always force `qualifyingMinutes = 0` */
@@ -763,6 +834,8 @@ export function sanitizeStart(v: unknown): RaceStartInfo | null {
   if (gridOrder !== undefined) out.gridOrder = gridOrder;
   if (rules !== undefined) out.rules = rules;
   if (qualifying !== undefined) out.qualifying = qualifying;
+  const ghostedPeers = sanitizePeerIdList(s.ghostedPeers);
+  if (ghostedPeers !== undefined) out.ghostedPeers = ghostedPeers;
   return out;
 }
 
@@ -795,6 +868,7 @@ export function sanitizeLobby(v: unknown): LobbyState | null {
             trackId: typeof q.trackId === 'string' ? q.trackId.slice(0, 64) : undefined,
             ready: q.ready === true,
             isHost: q.isHost === true,
+            ...(finite(q.sr, 0, 100) !== null ? { sr: Math.round((q.sr as number) * 10) / 10 } : {}),
           },
         ];
       });
@@ -892,6 +966,8 @@ export function sanitizePacket(v: unknown): NetworkVehiclePacket | null {
     race: sanitizeRace(p.race),
     hz: p.hz === true ? true : undefined,
     fl: p.fl === true ? true : undefined,
+    pit: p.pit === true ? true : undefined,
+    off: p.off === true ? true : undefined,
   };
 }
 
@@ -914,9 +990,44 @@ function sanitizeResultRow(v: unknown): OfficialResultRow | null {
     penaltyS: finite(r.penaltyS, 0, 600) ?? 0,
     laps,
     bestLapMs: finite(r.bestLapMs, 1, 1e7),
-    dnf: r.dnf === true,
+    dnf: r.dnf === true || r.dq === true,
+    ...(r.dq === true ? { dq: true } : {}),
     grid,
   };
+}
+
+function sanitizeStewardCall(v: unknown): StewardCall | null {
+  if (!v || typeof v !== 'object') return null;
+  const c = v as Record<string, unknown>;
+  const n = typeof c.n === 'number' && Number.isInteger(c.n) && c.n >= 1 && c.n <= 1e6 ? c.n : null;
+  const atS = finite(c.atS, -60, 1e6);
+  if (n === null || atS === null || typeof c.peer !== 'string' || !PEER_ID_RE.test(c.peer)) return null;
+  if (!STEWARD_CALL_KINDS.includes(c.kind as StewardCallKind) || !STEWARD_REASONS.includes(c.reason as StewardReason)) return null;
+  const out: StewardCall = { n, kind: c.kind as StewardCallKind, reason: c.reason as StewardReason, peer: c.peer, atS };
+  if (typeof c.other === 'string' && PEER_ID_RE.test(c.other)) out.other = c.other;
+  const seconds = finite(c.seconds, 0, 600);
+  if (seconds !== null) out.seconds = seconds;
+  const ghostS = finite(c.ghostS, 0, 1e6);
+  if (ghostS !== null) out.ghostS = ghostS;
+  const ghostUntilS = finite(c.ghostUntilS, -60, 1e6);
+  if (ghostUntilS !== null) out.ghostUntilS = ghostUntilS;
+  if (c.next === 'pits' || c.next === 'removed') out.next = c.next;
+  const inS = finite(c.inS, 0, 600);
+  if (inS !== null) out.inS = inS;
+  return out;
+}
+
+/** Peer ids from the network, deduplicated (null when none is left) */
+function sanitizePeerIdList(v: unknown): string[] | undefined {
+  if (!Array.isArray(v)) return undefined;
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const item of v.slice(0, 32)) {
+    if (typeof item !== 'string' || !PEER_ID_RE.test(item) || seen.has(item)) continue;
+    seen.add(item);
+    out.push(item);
+  }
+  return out.length > 0 ? out : undefined;
 }
 
 /** Validates a control message from the network; null when it is not one */
@@ -939,6 +1050,7 @@ export function sanitizeControl(v: unknown): ControlMessage | null {
     }
     case 'refuse':
       if (m.reason === 'version') return { type: 'refuse', reason: 'version' };
+      if (m.reason === 'kicked') return { type: 'refuse', reason: 'kicked' };
       if (m.reason === 'car_class') {
         const carClass = CAR_CLASSES.includes(m.carClass as CarClassRule) ? (m.carClass as CarClassRule) : undefined;
         const vehicle = asPeerVehicle(m.vehicle);
@@ -971,7 +1083,17 @@ export function sanitizeControl(v: unknown): ControlMessage | null {
       const penaltyS = finite(m.penaltyS, 0, 600);
       const laps = lapCount(m.laps);
       if (typeof m.id !== 'string' || timeS === null || penaltyS === null || laps === null) return null;
-      return { type: 'finish', id: m.id.slice(0, 32), timeS, penaltyS, laps, bestLapMs: finite(m.bestLapMs, 1, 1e7) };
+      const tl = lapCount(m.tl);
+      return {
+        type: 'finish',
+        id: m.id.slice(0, 32),
+        timeS,
+        penaltyS,
+        laps,
+        bestLapMs: finite(m.bestLapMs, 1, 1e7),
+        ...(m.dq === true ? { dq: true } : {}),
+        ...(tl !== null && tl > 0 ? { tl } : {}),
+      };
     }
     case 'result': {
       if (typeof m.id !== 'string' || !Array.isArray(m.rows)) return null;
@@ -985,6 +1107,16 @@ export function sanitizeControl(v: unknown): ControlMessage | null {
       const bestLapMs = finite(m.bestLapMs, MIN_QUALIFYING_LAP_MS, 1e7);
       if (typeof m.id !== 'string' || bestLapMs === null) return null;
       return { type: 'quali_lap', id: m.id.slice(0, 32), bestLapMs: Math.round(bestLapMs) };
+    }
+    case 'contact': {
+      const t = finite(m.t, -1e15, 1e15);
+      const closing = finite(m.closing, 0, 200);
+      if (typeof m.id !== 'string' || typeof m.other !== 'string' || !PEER_ID_RE.test(m.other) || t === null || closing === null) return null;
+      return { type: 'contact', id: m.id.slice(0, 32), other: m.other, t, closing };
+    }
+    case 'steward': {
+      const call = sanitizeStewardCall(m.call);
+      return typeof m.id === 'string' && call ? { type: 'steward', id: m.id.slice(0, 32), call } : null;
     }
     default:
       return null;
