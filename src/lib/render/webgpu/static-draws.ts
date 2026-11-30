@@ -188,6 +188,8 @@ export interface StaticDrawStats {
    * and uploaded, instead of a full refresh (off: full, `?profile` A/B)
    */
   light: boolean;
+  /** Under an override material, a change of three's material version alone is left to the watches (off: full, A/B) */
+  overrideMaterial: boolean;
   /** `?gateCheck`: every shortcut here is checked against three's own path, differences counted and logged */
   check: boolean;
   /** Draws decided here, by outcome, since the last reset (`lights`: light refreshes, counted apart from `shared`) */
@@ -195,6 +197,8 @@ export interface StaticDrawStats {
   shared: number;
   none: number;
   lights: number;
+  /** Draws whose material check under an override material was left to the watches */
+  kept: number;
   /** (`?gateCheck`) decisions checked, and how many differed */
   checked: number;
   mismatches: number;
@@ -467,56 +471,64 @@ export function installStaticDraws(renderer: unknown): StaticDrawStats | null {
   }
   // `?gateCheck`: a light refresh is followed by three's full one (every node, every binding); anything that full
   // refresh still uploads or binds anew is a difference, logged (and the full refresh's result kept)
-  const pendingCheck = new Set<RenderObjectLike>();
+  const pendingCheck = new Map<RenderObjectLike, string>();
+  /** Three's full refresh of `ro` right after one of the shortcuts here (`label`): anything it uploads is a difference */
+  function oracle(ro: RenderObjectLike, label: string): void {
+    const bindings = (renderer as { _bindings?: { updateForRender(ro: RenderObjectLike): void } })._bindings;
+    if (!bindings) return;
+    let uploads = 0;
+    const what: string[] = [];
+    const ub = backend.updateBinding;
+    const ubs = backend.updateBindings;
+    // (the uniform buffers' contents before, to name what changed)
+    const before = new Map<unknown, Float32Array>();
+    for (const group of ro.getBindings()) for (const b of group.bindings) if (b.isUniformBuffer) before.set(b, Float32Array.from((b as unknown as { buffer: Float32Array }).buffer));
+    backend.updateBinding = (b: unknown) => {
+      uploads++;
+      const old = before.get(b);
+      const bb = b as { name?: string; buffer: Float32Array; uniforms?: { name?: string; offset: number; itemSize?: number; nodeUniform?: { node?: { name?: string; type?: string } } }[] };
+      const changed: string[] = [];
+      if (old && bb.uniforms) {
+        for (const u of bb.uniforms) {
+          const n = Math.max(1, u.itemSize ?? 1);
+          for (let k = 0; k < n; k++) {
+            if (old[u.offset + k] !== bb.buffer[u.offset + k]) {
+              changed.push(`${u.name ?? u.nodeUniform?.node?.name ?? "?"}(${u.nodeUniform?.node?.type ?? ""})`);
+              break;
+            }
+          }
+        }
+      }
+      what.push(`${bb.name ?? "?"}: ${changed.join(",") || "no value changed"}`);
+      return ub.call(backend, b);
+    };
+    backend.updateBindings = (...a: unknown[]) => {
+      uploads++;
+      what.push("bind group made again");
+      return ubs.apply(backend, a);
+    };
+    try {
+      originalUpdate(ro);
+      bindings.updateForRender(ro);
+    } finally {
+      backend.updateBinding = ub;
+      backend.updateBindings = ubs;
+    }
+    stats.checked++;
+    if (uploads > 0) {
+      stats.mismatches++;
+      stats.onMismatch?.(label + " left " + uploads + " upload(s) to a full refresh: " + what.join("; "), ro);
+    }
+  }
   const bindings = (renderer as { _bindings?: { updateForRender(ro: RenderObjectLike): void; updateSharedForRender(ro: RenderObjectLike): void } })._bindings;
   if (bindings) {
     const shared = bindings.updateSharedForRender.bind(bindings);
     bindings.updateSharedForRender = (ro: RenderObjectLike) => {
       shared(ro);
-      if (pendingCheck.size === 0 || !pendingCheck.delete(ro)) return;
-      let uploads = 0;
-      const what: string[] = [];
-      const ub = backend.updateBinding;
-      const ubs = backend.updateBindings;
-      // (the uniform buffers' contents before, to name what changed)
-      const before = new Map<unknown, Float32Array>();
-      for (const group of ro.getBindings()) for (const b of group.bindings) if (b.isUniformBuffer) before.set(b, Float32Array.from((b as unknown as { buffer: Float32Array }).buffer));
-      backend.updateBinding = (b: unknown) => {
-        uploads++;
-        const old = before.get(b);
-        const bb = b as { name?: string; buffer: Float32Array; uniforms?: { name?: string; offset: number; itemSize?: number; nodeUniform?: { node?: { name?: string; type?: string } } }[] };
-        const changed: string[] = [];
-        if (old && bb.uniforms) {
-          for (const u of bb.uniforms) {
-            const n = Math.max(1, u.itemSize ?? 1);
-            for (let k = 0; k < n; k++) {
-              if (old[u.offset + k] !== bb.buffer[u.offset + k]) {
-                changed.push(`${u.name ?? u.nodeUniform?.node?.name ?? "?"}(${u.nodeUniform?.node?.type ?? ""})`);
-                break;
-              }
-            }
-          }
-        }
-        what.push(`${bb.name ?? "?"}: ${changed.join(",") || "no value changed"}`);
-        return ub.call(backend, b);
-      };
-      backend.updateBindings = (...a: unknown[]) => {
-        uploads++;
-        what.push("bind group made again");
-        return ubs.apply(backend, a);
-      };
-      try {
-        originalUpdate(ro);
-        bindings.updateForRender(ro);
-      } finally {
-        backend.updateBinding = ub;
-        backend.updateBindings = ubs;
-      }
-      stats.checked++;
-      if (uploads > 0) {
-        stats.mismatches++;
-        stats.onMismatch?.("light refresh left " + uploads + " upload(s) to a full one: " + what.join("; "), ro);
-      }
+      const label = pendingCheck.size > 0 ? pendingCheck.get(ro) : undefined;
+      if (label === undefined) return;
+      pendingCheck.delete(ro);
+      oracle(ro, label);
     };
   }
   const stats: StaticDrawStats = {
@@ -524,17 +536,19 @@ export function installStaticDraws(renderer: unknown): StaticDrawStats | null {
     storage: true,
     writers: true,
     light: true,
+    overrideMaterial: true,
     check: typeof window !== "undefined" && new URLSearchParams(window.location.search).has("gateCheck"),
     full: 0,
     shared: 0,
     none: 0,
     lights: 0,
+    kept: 0,
     passed: 0,
     checked: 0,
     mismatches: 0,
     reasons: {},
     reset() {
-      this.full = this.shared = this.none = this.passed = this.lights = this.checked = this.mismatches = 0;
+      this.full = this.shared = this.none = this.passed = this.lights = this.kept = this.checked = this.mismatches = 0;
       this.reasons = {};
     },
     planOf(ro) {
@@ -563,7 +577,8 @@ export function installStaticDraws(renderer: unknown): StaticDrawStats | null {
     if (!stats.enabled || !fixed || object.isSkinnedMesh === true || object.isBatchedMesh === true) return pass(!fixed ? "moving" : "other", ro);
     const writer = stats.writers && geometries !== undefined && (object.userData as Loose | undefined)?.lcInstanceWriter === true;
     const monitor = ro.getMonitor();
-    const rec = recordFor(records, ro, monitor, r._currentSourceMaterial != null, writer);
+    const override = r._currentSourceMaterial != null;
+    const rec = recordFor(records, ro, monitor, override, writer);
     if (!rec || monitor.hasAnimation || (!writer && monitor.hasDynamicInstancing(object))) return pass(!rec ? "ineligible" : "dynamic", ro);
     if (rec.storages.length > 0 && !stats.storage) return pass("storage off", ro);
     const frame = nodes.getNodeFrameForRender(ro);
@@ -577,7 +592,13 @@ export function installStaticDraws(renderer: unknown): StaticDrawStats | null {
       return refresh(rec, ro, frame, "attributes");
     }
     if (writer) syncWriter(monitor, ro, data);
-    if (!monitor.equals(ro, monitor.getLights(ro.lightsNode, frame.renderId), frame.renderId)) {
+    const lights = monitor.getLights(ro.lightsNode, frame.renderId);
+    const materialVersion = data.materialVersion;
+    let shortcut = false;
+    // Under an override material (a shadow pass: one material for every draw, given each draw's alpha test and maps)
+    // three's material check sees the previous draw's: its version moves although this draw's own values did not.
+    // What the draw takes from it is in its watched uniforms and textures (below): the other checks are made again
+    if (!monitor.equals(ro, lights, frame.renderId) && !(shortcut = override && stats.overrideMaterial && data.materialVersion !== materialVersion && monitor.equals(ro, lights, frame.renderId))) {
       const el = (object.matrixWorld as { elements: number[] }).elements;
       let moved = false;
       for (let i = 0; i < 16; i++) {
@@ -599,6 +620,7 @@ export function installStaticDraws(renderer: unknown): StaticDrawStats | null {
       if (moved) rec.movedFrame = frame.frameId;
       return refresh(rec, ro, frame, moved ? "moved" : "equals");
     }
+    if (shortcut) stats.kept++;
     // Velocity's previous matrix catches up the frame after a move
     if (frame.frameId - rec.movedFrame <= 1 && rec.fullFrame !== frame.frameId) return refresh(rec, ro, frame, "moved");
     if (rec.fullFrame === -1) return refresh(rec, ro, frame, "first");
@@ -625,7 +647,7 @@ export function installStaticDraws(renderer: unknown): StaticDrawStats | null {
       pendingShared.set(ro, first ? rec.plan.sharedNodes : NO_NODES);
       pendingObject.set(ro, rec);
       if (writer) pendingBuffers.add(ro);
-      if (stats.check) pendingCheck.add(ro);
+      if (stats.check) pendingCheck.set(ro, shortcut ? "light refresh (override material)" : "light refresh");
       return SHARED;
     }
     if (writer) {
@@ -635,15 +657,18 @@ export function installStaticDraws(renderer: unknown): StaticDrawStats | null {
       stats.shared++;
       pendingShared.set(ro, first ? rec.plan.sharedNodes : NO_NODES);
       pendingBuffers.add(ro);
+      if (stats.check && shortcut) pendingCheck.set(ro, "shared refresh (override material)");
       return SHARED;
     }
     if (monitor.renderId !== frame.renderId) {
       monitor.renderId = frame.renderId;
       stats.shared++;
       pendingShared.set(ro, rec.plan.sharedNodes);
+      if (stats.check && shortcut) pendingCheck.set(ro, "shared refresh (override material)");
       return SHARED;
     }
     stats.none++;
+    if (stats.check && shortcut) oracle(ro, "no refresh (override material)");
     return NONE;
   };
 
