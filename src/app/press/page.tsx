@@ -18,7 +18,7 @@ import {
   RISE_PRESS_KIT_ZIP,
   RISE_RENDERS,
 } from "@/lib/press";
-import { CONTACT_EMAIL, DOCS_URL, REPO_URL, SITE_NAME } from "@/lib/site";
+import { DOCS_URL, PRESS_EMAIL, REPO_URL, SITE_NAME } from "@/lib/site";
 import { CoverageList } from "./CoverageList";
 import { PlayerNumbers } from "./PlayerNumbers";
 import { CARD, CARD_ICON, CARD_LINK, day } from "./press-ui";
@@ -200,7 +200,7 @@ export default function PressPage() {
           <Button href={withBasePath(TRAILER_URL)} native variant="secondary" icon={<Icon name="play" />}>
             Trailer
           </Button>
-          <Button href={`mailto:${CONTACT_EMAIL}`} variant="ghost">
+          <Button href={`mailto:${PRESS_EMAIL}`} variant="ghost">
             Email me
           </Button>
         </div>
@@ -446,8 +446,8 @@ export default function PressPage() {
       <SiteSection id="contact" title="Contact">
         <p className={READ}>
           For interviews, questions or footage, email me at{" "}
-          <a href={`mailto:${CONTACT_EMAIL}`} translate="no" className={TEXT_LINK}>
-            {CONTACT_EMAIL}
+          <a href={`mailto:${PRESS_EMAIL}`} translate="no" className={TEXT_LINK}>
+            {PRESS_EMAIL}
           </a>
           . Wrote something about LibreCorsa? Send me the link and I’ll add it to this page.
         </p>

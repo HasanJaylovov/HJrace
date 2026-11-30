@@ -14,6 +14,8 @@ export const SUPPORT_URL = "https://buymeacoffee.com/alpyalayg";
 export const SUPPORT_MONTHLY_URL = "https://buymeacoffee.com/alpyalayg/membership";
 /** Where to write to me: the press page, privacy requests and mods sent in from the home page's About section */
 export const CONTACT_EMAIL = "contact@alpyalay.org";
+/** Where press and creators write: interviews, questions, footage and coverage to list on the press page */
+export const PRESS_EMAIL = "press@librecorsa.org";
 /** Porting guides, app IDs and how the physics work (docs-site/, built from docs/) */
 export const DOCS_URL = "https://docs.librecorsa.org";
 /** The docs pages players look for most (docs-site/pages.mjs slugs), linked from the home page */
