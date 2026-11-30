@@ -2703,12 +2703,25 @@ export class DriveSession {
       // Each waits its turn in the queue: one whose car has been switched away from by then is skipped
       const root = carRig.root;
       const stale = () => disposed || gpuLost || carRig.root !== root;
-      void precompile(renderer, root, camera, target, { skip: stale }, "precompile car model", scene).catch(() => {});
+      // With its hidden parts shown (the wheels' blur discs, the lamps' flares, the mirrors' live glass): each was
+      // built by its first draw otherwise, on the first frames driven
+      let restoreParts = () => {};
+      const parts = { prepare: () => void (restoreParts = showHiddenParts()), restore: () => restoreParts(), skip: stale };
+      void precompile(renderer, root, camera, target, parts, "precompile car model", scene).catch(() => {});
       // Ultra's OIT pass and the sun's shadow draw it with pipelines of their own (three's compileAsync never builds
       // the shadow's: webgpu/pass-precompile.ts)
       if (webgpuKit) {
         for (const p of webgpuKit.carPassPrecompiles(renderer, postFx as WebGPUPostFx, scene, root, env.sunLight, camera)) {
-          void precompile(renderer, root, p.camera ?? camera, p.target, { prepare: p.prepare, restore: p.restore, skip: stale }, p.label, scene).catch(() => {});
+          let restorePassParts = () => {};
+          const prepare = () => {
+            restorePassParts = showHiddenParts();
+            p.prepare();
+          };
+          const restore = () => {
+            p.restore();
+            restorePassParts();
+          };
+          void precompile(renderer, root, p.camera ?? camera, p.target, { prepare, restore, skip: stale }, p.label, scene).catch(() => {});
         }
       }
       return true;
