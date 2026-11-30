@@ -4660,7 +4660,16 @@ export class DriveSession {
         step = "probe";
         await compilesDone();
         if (stop()) return;
-        unculled(() => reflectionProbe.update(physics.worldPosition, carRig.root, scene.environmentIntensity));
+        // WebGPU: with the hidden parts shown (the parked opponents' blur discs: a car near the player's at speed
+        // draws its own, and the probe's view built them in the race otherwise)
+        {
+          const unshow = prepared ? showHiddenParts() : () => {};
+          try {
+            unculled(() => reflectionProbe.update(physics.worldPosition, carRig.root, scene.environmentIntensity));
+          } finally {
+            unshow();
+          }
+        }
         await gpuDone();
         if (stop()) return;
         // A gentle start draws the camera's view in parts first, each finished before the next: an object's first draw
