@@ -41,6 +41,7 @@ import {
   type Light,
   type RenderTarget,
 } from "three/webgpu";
+import { carShadowCasterFor, type CarShadowCaster } from "./car-shadow-caster";
 import {
   Fn,
   If,
@@ -337,6 +338,7 @@ class SunShadowCache {
     this.viewInverse.copy(camera.matrixWorld).invert();
     const mover = staticShadowFrame.mover;
     const moverShown = mover?.visible ?? false;
+    let caster: CarShadowCaster | null = null;
     try {
       // Refitted cascades: the tile cleared, the static casters alone, saved into the copy
       if (fits.held.some((h, c) => c < count && h.refit)) {
@@ -359,8 +361,11 @@ class SunShadowCache {
         }
         this.showAll();
       }
-      // Every cascade: the copy back where the movers drew last frame, then the movers
+      // Every cascade: the copy back where the movers drew last frame, then the movers (the player's car as one
+      // merged caster: car-shadow-caster.ts)
       for (const root of staticShadowRoots) this.hide(root);
+      caster = mover && moverShown && count > 0 ? carShadowCasterFor(mover, fits.held[0].camera.layers) : null;
+      caster?.swap(true, fits.held[0].camera);
       for (let c = 0; c < count; c++) {
         const h = fits.held[c];
         if (h.dirty) {
@@ -377,6 +382,7 @@ class SunShadowCache {
         h.dirty = drawn > 0;
       }
     } finally {
+      caster?.swap(false, fits.held[0].camera);
       if (mover) mover.visible = moverShown;
       this.showAll();
     }
