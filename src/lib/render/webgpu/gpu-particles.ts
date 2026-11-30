@@ -9,6 +9,7 @@ import type {
   GpuParticlesOptions,
 } from "../gpu-particles-gpu";
 import { beamsSum, localLamps, nodeMaterial, ref } from "./effects";
+import { copiedWhenDrawn } from "./viewport-copy";
 
 /*
  * Ultra's particles on the GPU (gpu-particles-gpu.ts). The CPU queues spawns; each frame they go up in one buffer and
@@ -213,7 +214,9 @@ export function createGpuParticles(opts: GpuParticlesOptions, reversedDepth: boo
   /** The scene's depth behind a fragment, as a distance in front of the camera (m) */
   const depthCopy = new THREE.DepthTexture(1, 1);
   if (reversedDepth) depthCopy.type = THREE.FloatType;
-  const sceneGap = (): N => positionView.z.sub(perspectiveDepthToViewZ(viewportDepthTexture(screenUV, null, depthCopy), cameraNear, cameraFar));
+  // (copied only for a frame being drawn, from the target it is drawn into: viewport-copy.ts)
+  const sceneGap = (): N =>
+    positionView.z.sub(perspectiveDepthToViewZ(copiedWhenDrawn(viewportDepthTexture(screenUV, null, depthCopy) as N), cameraNear, cameraFar));
 
   // Soft puffs: smoke, spray, dust, steam
   const soft = (): THREE.Material => {

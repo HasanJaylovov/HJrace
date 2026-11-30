@@ -2,6 +2,7 @@ import * as THREE from "three/webgpu";
 import * as TSL from "three/tsl";
 // Types only: the values come in as arguments, so this chunk shares no module with WebGL's at run time
 import type { EffectsGpu, FxUniforms, WindscreenGpu } from "../effects-gpu";
+import { copiedWhenDrawn } from "./viewport-copy";
 
 /*
  * The effects drawn with raw GLSL ShaderMaterials (rain-fx.ts, tyre-spray.ts, headlight-cones.ts, sim/visual-fx.ts,
@@ -653,10 +654,11 @@ function micro(u: FxUniforms, params: THREE.MaterialParameters): THREE.Material 
 
 /**
  * The frame the water refracts: one viewport texture every water material shares, so three copies the frame once per
- * render, just before the first water mesh draws (they draw last): the scene without the water in it
+ * render, just before the first water mesh draws (they draw last): the scene without the water in it. Copied only for
+ * a frame being drawn, from the target it is drawn into (viewport-copy.ts)
  */
 let frameUnderWater: N = null;
-const sceneUnderWater = (): N => (frameUnderWater ??= viewportTexture(screenUV, null, new THREE.FramebufferTexture(1, 1)));
+const sceneUnderWater = (): N => (frameUnderWater ??= copiedWhenDrawn(viewportTexture(screenUV, null, new THREE.FramebufferTexture(1, 1)) as N));
 
 /**
  * The water drawn in the scene pass itself, never in Ultra's OIT pass (which takes every see-through surface with normal
