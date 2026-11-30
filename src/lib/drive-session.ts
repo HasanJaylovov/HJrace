@@ -2569,6 +2569,8 @@ export class DriveSession {
       // WebGPU: the model lands later (its file, then its parts), often after that compile: its pipelines were made on
       // the draw path then, the frame waiting for each (87 of 92 on a first switch to the GT3)
       if (prepared) {
+        mirrorsAfterSwitch = true;
+        liveMirrorsFrame = null;
         const now = performance.now();
         carModelWatch = { rig: carRig, meshes: meshCount(carRig.root), untilMs: now + CAR_MODEL_WATCH_MS, endMs: now + 3 * CAR_MODEL_WATCH_MS, compiles: 0 };
       }
@@ -2597,16 +2599,21 @@ export class DriveSession {
     const precompileCarModel = (nowMs: number): boolean => {
       const w = carModelWatch;
       if (!w || !prepared) return false;
-      if (w.rig !== carRig || disposed || gpuLost || nowMs > w.untilMs || w.compiles >= CAR_MODEL_MAX_COMPILES) {
+      if (w.rig !== carRig || disposed || gpuLost || w.compiles >= CAR_MODEL_MAX_COMPILES) {
         carModelWatch = null;
         return false;
       }
+      // Looked at only while the queue is idle: the opponents' new model compiles first (swapCarRig) and can hold the
+      // queue past the watch, so a change found late is still compiled; the watch ends on a look that finds none
       const n = meshCount(carRig.root);
-      if (n === w.meshes) return false;
+      if (n === w.meshes) {
+        if (nowMs > w.untilMs) carModelWatch = null;
+        return false;
+      }
       w.meshes = n;
       w.compiles++;
       // Its parts may come over a few frames (the body, the wheels, a livery): watched a while longer
-      w.untilMs = Math.min(w.endMs, nowMs + CAR_MODEL_WATCH_MS);
+      w.untilMs = Math.max(Math.min(w.endMs, nowMs + CAR_MODEL_WATCH_MS), nowMs + 1000);
       scene.updateMatrixWorld();
       patchCarsForProbes("car model");
       if (nightPatchesAtLoad || venueNight?.mode === "lamps" || floodLights) prepareCarForLamps(carRig.root);
@@ -4054,6 +4061,20 @@ export class DriveSession {
     // Cockpit extras, created once the LC26 model has loaded: the wheel's LCD and the live wing mirrors
     let wheelDisplay: SteeringWheelDisplay | null = null;
     let wingMirrors: WingMirrors | null = null;
+    /**
+     * WebGPU, a car switched to mid-session: its mirrors' first drawn frame shows their live glass (as the loading's
+     * warm-up frame does, showLiveForWarmUp), so the sun's shadow pass builds the live glass's pipeline then, in the
+     * menus, not on the first cockpit frame (three's compileAsync does not build the sun's cascaded shadow pipelines
+     * the real pass uses: pass-precompile.ts's shadow job left it to that draw). The glass shows its unrendered rear view
+     * for that one frame
+     */
+    let mirrorsAfterSwitch = false;
+    let liveMirrorsFrame: WingMirrors | null = null;
+    const armLiveMirrorsFrame = () => {
+      if (!mirrorsAfterSwitch || !wingMirrors) return;
+      mirrorsAfterSwitch = false;
+      liveMirrorsFrame = wingMirrors;
+    };
     /** WebGPU: the target the main view draws the scene into, for the mirrors' pipeline precompile */
     const mirrorScreenTarget = prepared ? () => postFx.composer.inputBuffer as THREE.RenderTarget | null : undefined;
     /** The LC26 body the wheel display and mirrors above were built for */
@@ -6252,6 +6273,7 @@ export class DriveSession {
           const steerBase = lc26Body.getObjectByName("STEER_BASE");
           if (steerBase) wheelDisplay = new SteeringWheelDisplay(steerBase);
           wingMirrors = new WingMirrors(renderer, scene, lc26Body, { screenTarget: mirrorScreenTarget });
+          armLiveMirrorsFrame();
         }
         // Probe ported wheel and GT3 cockpit dashes as soon as the GLB attaches (anchors become non-null on load),
         // rather than waiting up to 30 frames with an uninitialized grey screen
@@ -6270,6 +6292,7 @@ export class DriveSession {
                 glassPatches,
                 screenTarget: mirrorScreenTarget,
               });
+              armLiveMirrorsFrame();
             }
           }
           // A ported AC car's mirrors (its GLB's MIRROR_n, from mirrors.ini): each glass reflects from the driver's eye,
@@ -6293,6 +6316,7 @@ export class DriveSession {
                 outside: true,
                 screenTarget: mirrorScreenTarget,
               });
+              armLiveMirrorsFrame();
             }
           }
         }
@@ -7119,7 +7143,14 @@ export class DriveSession {
           staticShadowFrame.mover = carRig.root;
           trackState.render(renderer, drawDtS);
           offroadMap?.render(renderer, drawDtS);
-          postFx.render(drawDtS);
+          const liveMirrors = liveMirrorsFrame === wingMirrors ? liveMirrorsFrame : null;
+          liveMirrorsFrame = null;
+          const unlive = liveMirrors?.showLiveForWarmUp();
+          try {
+            postFx.render(drawDtS);
+          } finally {
+            unlive?.();
+          }
           setPassScope("mirrors");
           try {
             virtualMirror.draw(screensNow ? screensNow.rects[1] : undefined);

@@ -993,7 +993,8 @@ const WET_CELL_M = 0.012;
  * How wet each patch of the glass is (0..1, 12 mm cells), for the fine beads too small and too many to simulate one
  * by one: rain wets it, the air at speed dries it, and the wiper blade wipes it dry and re-seeds its bead pattern (a
  * generation count per cell, so the beads that form again after a stroke are not the ones it wiped). Uploaded each
- * frame as a small RG8 texture (wetness, generation).
+ * frame as a small RG8 texture (wetness, generation), linearly filtered: the fine beads read the wetness where each bead
+ * sits, between cells, so a wiped arc's edge is no 12 mm staircase (the generation is read at a texel's middle).
  */
 export class WetnessGrid {
   cols = 1;
@@ -1026,8 +1027,9 @@ export class WetnessGrid {
 
   private makeTexture(): THREE.DataTexture {
     const t = new THREE.DataTexture(this.data, this.cols, this.rows, THREE.RGFormat, THREE.UnsignedByteType);
-    t.minFilter = THREE.NearestFilter;
-    t.magFilter = THREE.NearestFilter;
+    t.minFilter = THREE.LinearFilter;
+    t.magFilter = THREE.LinearFilter;
+    t.generateMipmaps = false;
     t.needsUpdate = true;
     return t;
   }
@@ -1201,11 +1203,12 @@ void main() {
 
 /**
  * The fine beads (drawn at the drops' scale): three jittered grids of cells (10.5, 14 and 22 mm), each with one bead
- * of its own size and place that has formed once the cell's wetness passes the bead's own threshold
+ * of its own size and place that has formed once the wetness where it sits passes the bead's own threshold
  */
 const MICRO_FRAG = /* glsl */ `
 ${WATER_OUT}
 uniform sampler2D uWet;
+uniform vec2 uWetSize;
 uniform vec2 uExtent;
 uniform float uRMax;
 varying vec2 vUv;
@@ -1217,13 +1220,17 @@ float hash12(vec2 p) {
 // Height (x) and slope (yz) of the cell's bead at p, or zero
 vec3 bead(vec2 p, float cellM, float salt, float share) {
   vec2 cell = floor(p / cellM);
-  vec2 wg = texture2D(uWet, (cell + 0.5) * cellM / uExtent).rg;
+  // The generation and the bead's size from the wetness texel holding the cell's middle (read at the texel's own
+  // middle: the texture is filtered)
+  vec2 at = floor((cell + 0.5) * cellM / uExtent * uWetSize) + 0.5;
+  vec2 wg = texture2D(uWet, at / uWetSize).rg;
   float gen = floor(wg.g * 255.0 + 0.5);
   vec2 seed = cell + vec2(gen * 17.13 + salt, gen * 31.71 - salt);
-  if (hash12(seed) > wg.r * share) return vec3(0.0);
   float r = cellM * (0.13 + 0.22 * hash12(seed + 7.7)) * (0.75 + 0.25 * wg.r);
   vec2 jitter = vec2(hash12(seed + 3.1), hash12(seed + 11.3)) - 0.5;
   vec2 c = (cell + 0.5 + jitter * (1.0 - 2.0 * r / cellM)) * cellM;
+  // Formed or not by the wetness where it sits, filtered between cells: a wiped arc's edge thins out bead by bead
+  if (hash12(seed) > texture2D(uWet, c / uExtent).r * share) return vec3(0.0);
   vec2 d = (p - c) / r;
   float d2 = dot(d, d);
   if (d2 >= 1.0) return vec3(0.0);
@@ -1695,6 +1702,7 @@ export class WindscreenWaterPass extends Pass {
       MICRO_FRAG,
       {
         uWet: { value: this.wetGrid.texture },
+        uWetSize: { value: new THREE.Vector2(this.wetGrid.cols, this.wetGrid.rows) },
         uExtent: { value: new THREE.Vector2(1.4, 0.7) },
         uRMax: { value: R_MAX_DRAWN },
         uReversed: reversed,
@@ -2132,7 +2140,9 @@ export class WindscreenWaterPass extends Pass {
       else this.uploadDrops(field, mode === "visor" ? VISOR_R_MAX : R_MAX_DRAWN, mode === "visor" ? 1 : DRAW_SCALE);
       if (mode === "windscreen" && !gpuDrops) {
         this.wetGrid.upload();
-        this.u(this.microMaterial).uWet.value = this.wetGrid.texture;
+        const mu = this.u(this.microMaterial);
+        mu.uWet.value = this.wetGrid.texture;
+        (mu.uWetSize.value as THREE.Vector2).set(this.wetGrid.cols, this.wetGrid.rows);
       }
     }
     this.microMesh.visible = mode === "windscreen" && !gpuDrops;
