@@ -116,6 +116,32 @@ export function parseRaceSetup(raw: unknown): RaceSetup {
   };
 }
 
+/**
+ * The setup's rows a race on track takes up when the pause menu restarts it. Not the field size (changing it restarts
+ * the race at once, drive-session.ts), the AI skill (it applies at once) or qualifying (only a race started from the
+ * title menu runs one)
+ */
+export const NEXT_START_RACE_KEYS = [
+  'laps',
+  'grid',
+  'aiGrid',
+  'startMode',
+  'launch',
+  'aggression',
+  'rulePreset',
+  'trackLimits',
+  'damage',
+  'pitStops',
+] as const satisfies readonly (keyof RaceSetup)[];
+
+export type NextStartRaceKey = (typeof NEXT_START_RACE_KEYS)[number];
+
+/** The rows of `current` that differ from the setup the race on track was started with (`applied`) */
+export function pendingRaceSetupKeys(applied: RaceSetup | null | undefined, current: RaceSetup | null | undefined): NextStartRaceKey[] {
+  if (!applied || !current) return [];
+  return NEXT_START_RACE_KEYS.filter((k) => applied[k] !== current[k]);
+}
+
 /** The start a race with this setup gets from the pause menu's Restart race (`startAiRace`'s own default) */
 export const raceStartKindOf = (setup: Pick<RaceSetup, 'startMode'>): RaceStartKind => (setup.startMode === 'rolling' ? 'rolling' : 'standing');
 

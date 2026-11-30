@@ -617,6 +617,11 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     sess.openReplay({ fromStart: false, play: false });
   }, []);
   /**
+   * The race setup the race on track runs on, read at each run reset (a race's start and restart are one, its setup read
+   * right after): the pause menu marks rows changed since as waiting for a restart
+   */
+  const [appliedRaceSetup, setAppliedRaceSetup] = useState<RaceSetup | null>(null);
+  /**
    * A new run re-opens the race results card. A race's start or restart also takes down the lap card left from before
    * it (a practice lap's could stay up seconds into the race); a practice flying-lap restart keeps its own, with its
    * rank and its upload
@@ -624,6 +629,8 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
   const onRunReset = useCallback((reason: RunResetReason) => {
     returnToResultsRef.current = false;
     setResultsClosed(false);
+    const setup = sessionRef.current?.raceSetup();
+    setAppliedRaceSetup(setup ? { ...setup } : null);
     if (reason === "race" || (reason === "restart" && sessionRef.current?.race.kind !== "practice")) {
       submitReqRef.current++;
       setLapSummary(null);
@@ -2685,6 +2692,8 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     aiSkill: settings.aiSkill,
     onChangeAiSkill: career.driving ? undefined : handleChangeAiSkill,
     raceSetup: settings.race,
+    // Only for the player's own race: a career round runs on its own setup, the weekly race on the week's (its rules)
+    appliedRaceSetup: career.driving || (session?.race.kind === "ai" && session.race.rules) ? null : appliedRaceSetup,
     onChangeRaceSetup: career.driving ? undefined : handleChangeRaceSetup,
     carId,
     vehicleModel,

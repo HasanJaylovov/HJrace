@@ -201,6 +201,8 @@ interface F1TelemetryHudProps extends MultiplayerPanelProps {
   onChangeAiSkill?: (skill: number) => void;
   /** AI race setup and its setter (pause menu) */
   raceSetup?: import("@/lib/sim/race-setup").RaceSetup;
+  /** The setup the player's own AI race on track started with (the pause menu's Apply & restart race) */
+  appliedRaceSetup?: import("@/lib/sim/race-setup").RaceSetup | null;
   onChangeRaceSetup?: (patch: Partial<import("@/lib/sim/race-setup").RaceSetup>) => void;
   carId: CarId;
   vehicleModel: VehicleModelId;

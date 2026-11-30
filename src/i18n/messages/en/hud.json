@@ -324,6 +324,9 @@
       "label": "Pause menu",
       "resume": "Resume",
       "restartRace": "Restart race",
+      "applyAndRestart": "Apply & restart race",
+      "applyAndRestartDetail": "{start} · with your changes",
+      "pending": "Pending",
       "gridStart": "Grid start",
       "rollingStart": "Rolling start",
       "standingStart": "Standing start",
@@ -388,6 +391,10 @@
       "pick": "Select a corner",
       "rowLabel": "T{turn}, turn {turn}: {name}, {complex}. Apex {apex} {unit}, gear {gear}",
       "gear": "Gear <n>{gear}</n>"
+    },
+    "pending": {
+      "title": "Restart to apply your changes",
+      "body": "The race settings you changed apply from the next start. Resume keeps the race as it is."
     }
   },
   "lapSummary": {
