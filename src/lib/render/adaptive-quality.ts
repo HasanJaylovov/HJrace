@@ -254,6 +254,12 @@ export interface RenderPlan {
   sharpLow?: boolean;
   /** Contrast-adaptive sharpening in the final post-processing pass */
   sharpen?: boolean;
+  /**
+   * A weak GPU (PlanOptions.weakGpu): a scene drawn below the canvas is stretched by the browser, not upscaled by EASU
+   * (spatialUpscaleFor), as on Low and phones: on an Intel UHD the EASU pass would eat much of what the lower
+   * resolution saves
+   */
+  stretch?: boolean;
 }
 
 export interface PlanOptions {
@@ -263,6 +269,12 @@ export interface PlanOptions {
   sharpLow?: boolean;
   /** Contrast-adaptive sharpening in the final post-processing pass */
   sharpen?: boolean;
+  /**
+   * A weak GPU on a desktop (gpu-health.ts classifyRenderer: an older Intel HD / UHD chip, a CPU rasteriser): its plans
+   * draw below the canvas with the browser's stretch (RenderPlan.stretch), and with automatic quality on its sessions
+   * start at the ladder's floor (weakGpuStartLevel)
+   */
+  weakGpu?: boolean;
   /**
    * The lowest render scale the resolution rungs may take the plan to (the player's "Lowest resolution", 0.6..1);
    * RENDER_SCALE_FLOOR when not given
@@ -315,6 +327,7 @@ export function presetPlan(quality: GraphicsQuality, renderScale: number, opts?:
     softShadows: !touch && quality === "high" && lightingOn("pcss"),
     sharpLow: opts?.sharpLow ?? false,
     sharpen: opts?.sharpen ?? false,
+    ...(opts?.weakGpu ? { stretch: true } : {}),
   };
 }
 
@@ -371,10 +384,10 @@ export function renderSizes(plan: RenderPlan, nativeDpr: number, maxRatio: numbe
  * GPU its time back, it would eat most of what they save (measured 29 Nov 2026). `?easu=off` / `?easu=on` override it
  * (for A/B measuring)
  */
-export function spatialUpscaleFor(plan: Pick<RenderPlan, "quality">, touch: boolean): boolean {
+export function spatialUpscaleFor(plan: Pick<RenderPlan, "quality" | "stretch">, touch: boolean): boolean {
   const forced = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("easu") : null;
   if (forced === "off" || forced === "on") return forced === "on";
-  return !touch && plan.quality !== "low";
+  return !touch && !plan.stretch && plan.quality !== "low";
 }
 
 /**
@@ -663,6 +676,14 @@ export function sharpLowStepAllowed(minScale: number): boolean {
 }
 
 const DESKTOP_ORDER: readonly RungId[] = ["res85", "res70", "reflections", "msaa", "shadows", "sharp"];
+/**
+ * A weak GPU's (PlanOptions.weakGpu): the anti-aliasing rung first, so that from the floor it starts on
+ * (weakGpuStartLevel) it is the last to come back. Its way back up links the cut-out foliage's alpha-to-coverage
+ * variants and the bloom's programs mid-drive (High: 7 programs, one 1.3 s frame at 4x CPU throttle; seconds through
+ * D3D on Windows), which the gentle start's loading doesn't build ahead; the other rungs come back with at most a
+ * frame of ~100 ms
+ */
+const WEAK_GPU_ORDER: readonly RungId[] = ["msaa", "res85", "res70", "reflections", "shadows", "sharp"];
 // On touch screens, cut costly effects before dropping render resolution so the image stays sharp until needed
 const TOUCH_ORDER: readonly RungId[] = ["reflections", "msaa", "shadows", "res85", "res70", "sharp"];
 
@@ -755,7 +776,7 @@ export const ULTRA_LADDER: readonly RungId[] = [
  * the front in ULTRA_LADDER's order
  */
 const defaultOrder = (opts?: PlanOptions, quality?: GraphicsQuality): readonly RungId[] => {
-  const base = opts?.touch ? TOUCH_ORDER : DESKTOP_ORDER;
+  const base = opts?.touch ? TOUCH_ORDER : opts?.weakGpu ? WEAK_GPU_ORDER : DESKTOP_ORDER;
   return quality === "ultra" ? [...ULTRA_EXTRAS, ...UPSCALE_RUNGS, ...base] : base;
 };
 
@@ -930,6 +951,19 @@ export function planAt(quality: GraphicsQuality, renderScale: number, level: num
   let plan = presetPlan(quality, renderScale, opts);
   for (let i = 0; i < Math.min(level, ladder.length); i++) plan = ladder[i].apply(plan, ctx);
   return plan;
+}
+
+/**
+ * The level a session on a weak GPU starts at with automatic quality on (PlanOptions.weakGpu; 0 otherwise): the
+ * ladder's floor, every rung taken. #278's Intel UHD 620 drove High at 16 fps; the governor would take those rungs one
+ * slow stretch at a time, the resolution ones only after STEP_DOWN.resolutionGraceMs, so the first minute ran at a
+ * slide-show's rate. Started there instead, it steps back up as any desktop does once the frames have room
+ * (STEP_UP). Measured 1 Dec 2026 on an M4 Max drawing 18.7 MP (9x 1080p, so the per-pixel work holds the frame, as on
+ * an Intel UHD at 1080p), Medium with automatic quality and a UHD 620's renderer string: 34 ms frames for the first
+ * 45 s before, 14.7 ms from the start at the floor (70 %, car reflections off, lighter shadows)
+ */
+export function weakGpuStartLevel(quality: GraphicsQuality, renderScale: number, opts?: PlanOptions): number {
+  return opts?.weakGpu ? ladderFor(quality, renderScale, opts).length : 0;
 }
 
 /**

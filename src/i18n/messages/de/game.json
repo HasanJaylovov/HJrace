@@ -909,7 +909,8 @@
     "webgpuFallback": "Ultra konnte WebGPU hier nicht starten, daher ist vorerst Hoch aktiv",
     "webgpuFirefox": "Ultras WebGPU läuft in Firefox noch nicht, daher ist Hoch aktiv",
     "preparingLights": "Die Beleuchtung wird für die neuen Bedingungen vorbereitet …",
-    "preparingCar": "Das Auto wird vorbereitet…"
+    "preparingCar": "Das Auto wird vorbereitet…",
+    "preparingGraphics": "Die neue Grafik wird vorbereitet…"
   },
   "telemetryHud": {
     "menu": "Menü",

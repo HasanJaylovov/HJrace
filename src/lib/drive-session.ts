@@ -227,6 +227,7 @@ import {
   renderQuality,
   rememberLevel,
   STEP_DOWN,
+  weakGpuStartLevel,
   type GovernorEvent,
   type PlanOptions,
   type RungId,
@@ -519,6 +520,11 @@ export interface DriveSnapshot {
   preparingLights: boolean;
   /** WebGL: a car switched to is being compiled with the drive under way (a cover, the pause held) */
   preparingCar: boolean;
+  /**
+   * WebGL: a graphics preset picked mid-session (High, Medium, Low) is being compiled, as the new lights are (a cover,
+   * the pause held, nothing drawn until its programs are in)
+   */
+  preparingGraphics: boolean;
   p2pStatus: P2PConnectionStatus;
   /** The headset session; the render loop itself follows renderer.xr.isPresenting, which this tracks */
   vr: VrState;
@@ -593,6 +599,7 @@ export function idleDriveSnapshot(track: BuiltTrackData): DriveSnapshot {
     assetsReady: false,
     preparingLights: false,
     preparingCar: false,
+    preparingGraphics: false,
     p2pStatus: {
       mode: "local",
       roomCode: "",
@@ -1060,7 +1067,7 @@ export class DriveSession {
     this.togglePause = () => {
       if (disposed) return;
       // Not back on track before the new lights are compiled (nothing is drawn meanwhile)
-      if (this.snapshot.paused && (this.snapshot.preparingLights || this.snapshot.preparingCar)) return;
+      if (this.snapshot.paused && (this.snapshot.preparingLights || this.snapshot.preparingCar || this.snapshot.preparingGraphics)) return;
       const paused = !this.snapshot.paused;
       // The snapshot's telemetry is only republished when its shape changes: the pause menu shows this moment's (its lap
       // header read a lap behind the timing tower after a lap was completed)
@@ -1071,7 +1078,9 @@ export class DriveSession {
       }
     };
     this.endPause = () => {
-      if (!this.snapshot.preparingLights && !this.snapshot.preparingCar) this.publish({ paused: false, pauseNotice: null, seatPanel: false });
+      if (!this.snapshot.preparingLights && !this.snapshot.preparingCar && !this.snapshot.preparingGraphics) {
+        this.publish({ paused: false, pauseNotice: null, seatPanel: false });
+      }
     };
     this.openSeatPanel = () => {
       if (disposed || this.snapshot.seatPanel || appPhaseNow !== "driving") return;
@@ -1523,6 +1532,7 @@ export class DriveSession {
       assetsReady: false,
       preparingLights: false,
       preparingCar: false,
+      preparingGraphics: false,
       p2pStatus: getMultiplayerManager().status,
       vr: "off",
       muted: false,
@@ -1990,6 +2000,8 @@ export class DriveSession {
     }
     if (sessionPerf) {
       (window as unknown as { __lcPerfReport?: SessionPerfMonitor }).__lcPerfReport = sessionPerf;
+      // The meter's running totals, for a headless check to diff per pass (draws and triangles each pass drew)
+      (window as unknown as { __lcPassMeter?: PassMeter | null }).__lcPassMeter = passMeter;
       // The rain's own parts, for timing them on and off in one session
       (window as unknown as { __lcRain?: object }).__lcRain = { water: windscreenWater, rain: rainFx };
       simWorker?.listen((event) => {
@@ -2981,8 +2993,15 @@ export class DriveSession {
     const displayRate = new DisplayRate();
     /** The rung order when the GPU timer moved it at a step (orderForBound); the default order until then */
     let rungOrder: readonly RungId[] | undefined;
+    /**
+     * A weak GPU on a desktop's WebGL (gpu-health.ts: an older Intel HD / UHD chip, a CPU rasteriser): the browser
+     * stretches a scene drawn below the canvas, and with automatic quality on the session starts at its ladder's floor
+     * (adaptive-quality.ts weakGpuStartLevel)
+     */
+    const weakGpu = !touchGraphics && !prepared && (gpuClass === "weak" || gpuClass === "software");
     const planOpts = (g: PlayerSettings["graphics"]): PlanOptions => ({
       touch: touchGraphics,
+      weakGpu,
       sharpLow: g.sharpLow,
       sharpen: g.sharpen,
       // The player's Lowest resolution: the resolution rungs stop there (the effects rungs still run)
@@ -2995,6 +3014,8 @@ export class DriveSession {
     const autoQualityText = (g: PlayerSettings["graphics"]) =>
       g.autoQuality ? `auto quality on (lowest ${Math.round(g.autoQualityMinScale * 100)}%)` : "auto quality off";
     const ladderLength = (g: PlayerSettings["graphics"]) => ladderFor(g.quality, g.renderScale, planOpts(g)).length;
+    /** Where the automatic steps start from the player's own graphics: the floor on a weak GPU, else none taken */
+    const ownStartLevel = (g: PlayerSettings["graphics"]) => (g.autoQuality ? weakGpuStartLevel(g.quality, g.renderScale, planOpts(g)) : 0);
     // The CPU's pressure where the browser reports it (cpu-pressure.ts): hot lately, the session starts no higher than
     // the last one ended
     startCpuPressure();
@@ -3010,6 +3031,12 @@ export class DriveSession {
       if (carried.level !== startLevel) console.info(`[quality] carried level ${startLevel} -> ${carried.level}: the resolution steps left out`);
       startLevel = carried.level;
       rungOrder = carried.order;
+    }
+    // A weak GPU starts at its floor (#278): the steps it would take one slow stretch at a time, taken at once
+    const weakStart = ownStartLevel(settings.graphics);
+    if (weakStart > startLevel) {
+      console.info(`[quality] weak GPU: automatic quality starts at level ${weakStart} (${loweredSummary(settings.graphics.quality, settings.graphics.renderScale, weakStart, planOpts(settings.graphics))})`);
+      startLevel = weakStart;
     }
     // Desktop steps back up when the frames are fine again (STEP_UP); a phone stays down within the session (its heat)
     const governor = new QualityGovernor(ladderLength(settings.graphics), startLevel, { recover: !touchGraphics });
@@ -3278,15 +3305,23 @@ export class DriveSession {
       ) {
         // The player's own choice: the automatic steps start over from it, in the default order
         rungOrder = undefined;
-        governor.reset(ladderLength(g), 0);
+        // (a weak GPU's start at its floor included)
+        const ownLevel = ownStartLevel(g);
+        governor.reset(ladderLength(g), ownLevel);
         pipelineCapped = false;
         // (and the resolution steps wait again: the change may hitch)
         resolutionGraceFromMs = -1;
-        rememberLevel(g.quality, g.renderScale, 0, performance.now(), planOpts(g));
+        rememberLevel(g.quality, g.renderScale, ownLevel, performance.now(), planOpts(g));
         this.applyGraphics();
         if (g.quality !== pg.quality) {
           syncHeadlightSpots();
           noteUsageQuality(g.quality);
+          // WebGL, High / Medium / Low: the sun's shadows, the car surfaces' detail and the post chain the preset changes
+          // put every lit material in for a new program. Linked by the next frame, that was one frame of seconds (the
+          // owner's 4080: 2.2 s High to Medium, 5.7 s Medium to Low; 5 s at 4x CPU throttle here, most of it waiting on
+          // the links). Compiled first instead, with the picture held behind a cover and the page answering (Ultra's
+          // switches build another session)
+          if (!prepared && g.quality !== "ultra" && pg.quality !== "ultra") compileForRelight("graphics");
         }
         sessionPerf?.note(performance.now(), `graphics set to ${g.quality}, render ${Math.round(g.renderScale * 100)}%, ${autoQualityText(g)}`);
       } else if (g.sharpen !== pg.sharpen) {
@@ -5239,13 +5274,15 @@ export class DriveSession {
         ensureOpponentBeams(trackRoot);
       }
     };
-    const compileForRelight = () => {
+    /** `what`: the new conditions' lights, or a graphics preset picked mid-session (its own line on the cover) */
+    const compileForRelight = (what: "lights" | "graphics" = "lights") => {
       if (prepared || relighting || disposed || gpuLost || !warmupSettled) return;
+      const cover = what === "lights" ? "preparingLights" : "preparingGraphics";
       // A drive under way waits for it (a time trial or a career round putting its night on as it starts): paused
       // here, and let go again once done. Not an online race, which goes on for the others: there only the cover shows
       const pausedHere = appPhaseNow === "driving" && !this.snapshot.paused && raceNow().kind !== "mp";
       if (pausedHere) this.togglePause();
-      this.publish({ preparingLights: true });
+      this.publish({ [cover]: true });
       const t0 = performance.now();
       const all = (camera as THREE.Object3D).clone(false) as typeof camera;
       all.layers.enableAll();
@@ -5275,14 +5312,14 @@ export class DriveSession {
       });
       relighting = Promise.race([compiled, giveUp])
         .then(
-          () => console.info(`[gpu] lights compiled for the new conditions: ${(performance.now() - t0).toFixed(0)} ms`),
-          (err) => console.warn("[gpu] compiling for the new lights failed (the next frames will)", err)
+          () => console.info(`[gpu] ${what === "lights" ? "lights compiled for the new conditions" : "programs compiled for the new graphics"}: ${(performance.now() - t0).toFixed(0)} ms`),
+          (err) => console.warn(`[gpu] compiling for the new ${what} failed (the next frames will)`, err)
         )
         .finally(() => {
           clearInterval(timer);
           relighting = null;
           if (disposed) return;
-          this.publish({ preparingLights: false });
+          this.publish({ [cover]: false });
           if (pausedHere && this.snapshot.paused && appPhaseNow === "driving") this.togglePause();
         });
     };
@@ -5419,9 +5456,10 @@ export class DriveSession {
         }
         await gpuDone();
         // WebGL desktop Medium/High at 100 %: the same frame once more below the canvas (EASU), so the automatic
-        // quality's first resolution step finds its targets and programs built (renderSizes: no upscale on Low or touch)
+        // quality's first resolution step finds its targets and programs built (renderSizes: no upscale on Low, touch or a
+        // weak GPU, whose browser stretches the image: RenderPlan.stretch)
         const q = settings.graphics.quality;
-        if (!prepared && !touchGraphics && (q === "medium" || q === "high") && postFx.warmUpscale) {
+        if (!prepared && !touchGraphics && !weakGpu && (q === "medium" || q === "high") && postFx.warmUpscale) {
           enter("upscale");
           postFx.warmUpscale(() => unculled(() => postFx.render(0)));
           await gpuDone();

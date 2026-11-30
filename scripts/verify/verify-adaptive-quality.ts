@@ -38,6 +38,7 @@ import {
   sharpLowStepAllowed,
   STEP_DOWN,
   STEP_UP,
+  weakGpuStartLevel,
   slowWindowsFor,
   hasHeadroom,
   workBound,
@@ -721,6 +722,16 @@ console.log("\nResolution rungs are not taken on a CPU-bound reading (desktop wi
   rememberLevel("ultra", 1, 5, 0, { upscale: "native" });
   check("A level carried from a ladder without the skip is not read against WebGPU's", carriedLevel("ultra", 1, 1000, gpuOpts) === 0);
   rememberLevel("ultra", 1, 0, 0, gpuOpts);
+}
+// --- A weak GPU's start (#278): the ladder's floor, with automatic quality on ---
+{
+  const weak = { weakGpu: true };
+  check("A weak GPU starts Medium at its floor (70 %, reflections off, lighter shadows)", weakGpuStartLevel("medium", 1, weak) === ladderFor("medium", 1, weak).length && planAt("medium", 1, weakGpuStartLevel("medium", 1, weak), weak).renderScale === 0.7 && planAt("medium", 1, 4, weak).shadows === "half" && !planAt("medium", 1, 4, weak).reflections);
+  check("Any other GPU starts at level 0", weakGpuStartLevel("medium", 1) === 0 && weakGpuStartLevel("high", 1, { weakGpu: false }) === 0);
+  const ids = (o?: { weakGpu: boolean }) => ladderFor("high", 1, o).map((r) => r.id);
+  check("A weak GPU's ladder has the same rungs, anti-aliasing first (the last back up)", ids(weak)[0] === "msaa" && [...ids(weak)].sort().join() === [...ids()].sort().join() && ids()[0] === "res85");
+  check("A weak GPU's floor is the same plan", JSON.stringify({ ...planAt("high", 1, 5, weak), stretch: undefined }) === JSON.stringify({ ...planAt("high", 1, 5), stretch: undefined }));
+  check("A weak GPU's plans carry the browser's stretch", presetPlan("high", 1, weak).stretch === true && presetPlan("high", 1).stretch === undefined);
 }
 
 if (failed) {
