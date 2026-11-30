@@ -72,6 +72,7 @@ import { retainPipelines, type PipelineRetention } from "./pipeline-retention";
 import { retryFailedPipelines } from "./pipeline-retry";
 import { dedupeDynamicUploads, mergeUniformUploads, type DynamicUploadStats } from "./upload-merge";
 import { installStaticDraws, type StaticDrawStats } from "./static-draws";
+import { installRenderObjectCache, type RenderObjectCacheStats } from "./render-object-cache";
 import { installDrawingPipeline } from "./drawing-pipeline";
 import { installStaticBundles, type StaticBundleStats } from "./static-bundles";
 
@@ -151,6 +152,8 @@ export interface WebGPUKit {
   dedupeDynamicUploads(renderer: unknown): DynamicUploadStats | null;
   /** Static draws skip three's per-draw uniform refresh while nothing they read changes (call once, after init) */
   installStaticDraws(renderer: unknown): StaticDrawStats | null;
+  /** A draw's render object found without three's lookup when the draw is as last time (render-object-cache.ts) */
+  installRenderObjectCache(renderer: unknown): RenderObjectCacheStats | null;
   /** The renderer's drawing pipeline that lets a render reuse the scene's list from earlier in the frame (once, after init) */
   installDrawingPipeline(renderer: unknown): { reused: number; enabled: boolean } | null;
   /** A render's fixed opaque draws recorded into a bundle and replayed (static-bundles.ts; after the drawing pipeline) */
@@ -190,6 +193,7 @@ export function loadWebGPUKit(): WebGPUKit {
     mergeUniformUploads: (renderer) => mergeUniformUploads(renderer),
     dedupeDynamicUploads: (renderer) => dedupeDynamicUploads(renderer),
     installStaticDraws: (renderer) => installStaticDraws(renderer),
+    installRenderObjectCache: (renderer) => installRenderObjectCache(renderer),
     installDrawingPipeline: (renderer) => installDrawingPipeline(renderer),
     installStaticBundles: (renderer) => {
       const drawing = installDrawingPipeline(renderer);

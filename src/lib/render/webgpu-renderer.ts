@@ -358,6 +358,12 @@ export async function prepareWebGPURenderer(
       const staticDraws = kit.installStaticDraws(renderer);
       if (staticDraws && new URLSearchParams(window.location.search).has("profile")) (window as unknown as { __lcStaticDraws?: unknown }).__lcStaticDraws = staticDraws;
     }
+    // A draw's render object is found without three's lookup when the draw is as last time (render-object-cache.ts;
+    // `?roCache=0` keeps three's lookup; `?profile` exposes the switch and counts as window.__lcRoCache)
+    if (new URLSearchParams(window.location.search).get("roCache") !== "0") {
+      const roCache = kit.installRenderObjectCache(renderer);
+      if (roCache && new URLSearchParams(window.location.search).has("profile")) (window as unknown as { __lcRoCache?: unknown }).__lcRoCache = roCache;
+    }
     // A render's fixed opaque draws go in one recorded bundle while nothing they bind changes (static-bundles.ts;
     // `?bundles=0` draws them one by one, to compare; `?profile` exposes the switch and counts as window.__lcBundles)
     if (new URLSearchParams(window.location.search).get("bundles") !== "0") {
