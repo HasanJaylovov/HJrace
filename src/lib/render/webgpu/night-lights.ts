@@ -17,7 +17,15 @@ import { LAMP_MAP_FILL, type VenueLampLight } from "../venue-night-lighting";
  * shadow atlases (8192 x 2048 with Ultra's cascades) never size a light grid of their own.
  */
 
-type Clustered = ClusteredLightsNode & { isClusteredLightsNode: true; updateSize(): void };
+type Clustered = ClusteredLightsNode & {
+  isClusteredLightsNode: true;
+  updateSize(): void;
+  setSize(width: number, height: number): void;
+  _renderer: unknown;
+  _isWebGLBackend: boolean;
+  _compute: unknown;
+  _create(clusterCount: number): void;
+};
 const ClusteredNode = ClusteredLightsNode as unknown as new (maxLights: number, tileSize: number, zSlices: number, perCluster: number) => Clustered;
 
 const MAX_LIGHTS = 1024;
@@ -31,7 +39,29 @@ class NightLighting extends THREE.Lighting {
   private readonly plain = new WeakMap<object, THREE.LightsNode>();
 
   createNode(lights: THREE.Light[] = []): THREE.LightsNode {
-    return (new ClusteredNode(MAX_LIGHTS, TILE, Z_SLICES, PER_CLUSTER) as unknown as THREE.LightsNode).setLights(lights);
+    const node = new ClusteredNode(MAX_LIGHTS, TILE, Z_SLICES, PER_CLUSTER);
+    // A grid that grows replaces its storage and moves the node's version, which is in every lit material's cache key:
+    // each growth rebuilds every lit material on the draw path (presize below keeps the main view's from growing)
+    const create = node._create.bind(node);
+    node._create = (clusterCount: number) => {
+      if (node._compute !== null) console.info(`[gpu] clustered light grid grew to ${clusterCount} clusters: every lit material builds again`);
+      create(clusterCount);
+    };
+    return (node as unknown as THREE.LightsNode).setLights(lights);
+  }
+
+  /**
+   * Allocates `scene`'s light grid for the largest view it will draw, before anything lit is compiled. Sized on first
+   * use otherwise (the precompile's target), it grew on the first frames drawn larger: every lit material was built
+   * again on the draw path, twice after a switch to Ultra (seconds of frozen page; tens on a slower CPU)
+   */
+  presize(renderer: unknown, scene: THREE.Scene, width: number, height: number): void {
+    const node = this.getNode(scene) as unknown as Partial<Clustered>;
+    if (node.isClusteredLightsNode !== true) return;
+    const n = node as Clustered;
+    n._renderer = renderer;
+    n._isWebGLBackend = (renderer as { backend?: { isWebGLBackend?: boolean } }).backend?.isWebGLBackend === true;
+    n.setSize(width, height);
   }
 
   getNode(scene: THREE.Scene): THREE.LightsNode {
@@ -75,9 +105,28 @@ class NightLighting extends THREE.Lighting {
   }
 }
 
-/** Puts clustered lighting on the renderer (before anything lit is built: the materials' lighting is built with it) */
-export function installClusteredLighting(renderer: unknown): void {
-  (renderer as unknown as { lighting: THREE.Lighting }).lighting = new NightLighting();
+/** The largest grid allocated up front: a 4K view (about 50 MB of cluster storage with three's headroom) */
+const PRESIZE_MAX_PIXELS = 3840 * 2160;
+
+/**
+ * Puts clustered lighting on the renderer (before anything lit is built: the materials' lighting is built with it),
+ * its grid for `scene` sized for the screen at the page's pixel ratio (the canvas full screen) up front
+ */
+export function installClusteredLighting(renderer: unknown, scene?: THREE.Scene): void {
+  const lighting = new NightLighting();
+  (renderer as unknown as { lighting: THREE.Lighting }).lighting = lighting;
+  if (!scene || typeof window === "undefined") return;
+  const dpr = window.devicePixelRatio || 1;
+  const buffer = new THREE.Vector2();
+  (renderer as { getDrawingBufferSize?(v: THREE.Vector2): THREE.Vector2 }).getDrawingBufferSize?.(buffer);
+  let w = Math.max(buffer.x, Math.round((window.screen?.width || 0) * dpr));
+  let h = Math.max(buffer.y, Math.round((window.screen?.height || 0) * dpr));
+  if (!(w > 0 && h > 0)) return;
+  const k = Math.min(1, Math.sqrt(PRESIZE_MAX_PIXELS / (w * h)));
+  w = Math.ceil(w * k);
+  h = Math.ceil(h * k);
+  lighting.presize(renderer, scene, w, h);
+  console.info(`[gpu] clustered light grid sized for ${w}x${h}`);
 }
 
 /** How many of the other cars' beams get a light (the nearest; the rest light nothing, as beyond the merged eight) */
