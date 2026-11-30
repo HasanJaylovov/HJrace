@@ -168,6 +168,16 @@ export class RaceSteward {
   private readonly brakeMap = new BrakeMap();
   /** When each pair (ahead|behind) was last called for weaving (race clock ms) */
   private readonly weavedAt = new Map<string, number>();
+  /**
+   * Cars judged but never called (a room's AI cars): a contact is weighed with them so the blame lands on the right
+   * car, but no call is made on one, and auto-moderation and weaving leave them alone
+   */
+  private exempt = new Set<string>();
+
+  /** The cars race control never calls (a room's AI cars, from its host's own roster) */
+  setExempt(peers: Iterable<string>): void {
+    this.exempt = new Set(peers);
+  }
 
   constructor(
     readonly raceId: string,
@@ -211,6 +221,9 @@ export class RaceSteward {
   /** A car's contact report: `from` touched `other` at `t` (race clock), closing at `closingMs` */
   report(from: string, other: string, t: number, closingMs: number, nowMs: number): void {
     if (!this.config.judgeContact || from === other) return;
+    // Two exempt cars: nothing to judge. A report from one is taken as the other car's, so any call is on that one
+    if (this.exempt.has(from) && this.exempt.has(other)) return;
+    if (this.exempt.has(from)) [from, other] = [other, from];
     const a = this.cars.get(from);
     const b = this.cars.get(other);
     if (!a || !b || this.isOut(from) || this.isOut(other) || a.finished || b.finished) return;
@@ -358,6 +371,7 @@ export class RaceSteward {
       incident.calls.push({ peer: v.a, kind: 'nfa', reason: 'contact' });
     }
 
+    if (this.exempt.size > 0) incident.calls = this.exemptCalls(incident.calls);
     // Fault weighting once calls are applied: the car at fault scores more, the car it hit half
     if (this.config.enforce && at && victim && atCar && incident.calls.some((c) => c.kind === 'time_penalty' || c.kind === 'warning')) {
       incident.points[at] += POINTS.atFault;
@@ -367,6 +381,11 @@ export class RaceSteward {
     cb.points += incident.points[v.b];
     for (const c of incident.calls) this.apply(c, p.t, calls, victim ?? (c.peer === v.a ? v.b : v.a));
     this.incidents.push(incident);
+  }
+
+  /** A contact's calls without any on an exempt car (its verdict stays in the incident, for the log) */
+  private exemptCalls(calls: IncidentCall[]): IncidentCall[] {
+    return calls.filter((c) => !this.exempt.has(c.peer));
   }
 
   /**
@@ -435,6 +454,7 @@ export class RaceSteward {
     if (this.config.judgeContact && this.second >= MODERATION_START_GRACE_S) this.watchWeaving(live, nowMs, calls);
     if (!this.config.autoModeration || this.second < MODERATION_START_GRACE_S) return;
     for (const [peer, car, s] of live) {
+      if (this.exempt.has(peer)) continue;
       const prev = car.history.at(s.t - 1000, 400);
       const onRoad = !s.pit && !s.off;
       let backwards = false;
@@ -450,7 +470,7 @@ export class RaceSteward {
   /** Weaving: a car changing direction more than once in front of a close car on a straight */
   private watchWeaving(live: readonly [string, CarEntry, CarSample][], nowMs: number, calls: StewardCall[]): void {
     for (const [aheadId, ahead, sa] of live) {
-      if (sa.dist === undefined || sa.pit) continue;
+      if (sa.dist === undefined || sa.pit || this.exempt.has(aheadId)) continue;
       for (const [behindId, behind, sb] of live) {
         if (behindId === aheadId || sb.dist === undefined || sb.pit) continue;
         const gap = sa.dist - sb.dist;
