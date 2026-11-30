@@ -81,6 +81,11 @@ export interface DisplayPanelProps {
 
 export interface PauseMenuProps extends MultiplayerPanelProps {
   telemetry: CarTelemetry;
+  /**
+   * What the time trial driven now holds (time-trial-lock.ts), and the words for it: the Garage greys out the setup
+   * (and on a fixed-setup week the aero package and the electronics), the tyre and the assists
+   */
+  trialLock?: (import("@/lib/sim/time-trial-lock").TimeTrialLock & { hint: string }) | null;
   settings?: PlayerSettings;
   onChangeSettings?: (update: (prev: PlayerSettings) => PlayerSettings) => void;
   /** The current car's steering lock (road-wheel degrees), for the countersteer slider */

@@ -525,5 +525,9 @@
   "board.errors.impliedSpeed": "The server's answer when a lap's recording has two positions so far apart for the time between them that the car would have gone faster than 420 km/h. Keep the number and the unit as they are.",
   "report.offline": "A report can't be sent: this copy of the game has no online server.",
   "report.noClip": "A report can't be sent: the game kept no replay of the race to attach.",
-  "report.failed": "Sending a report failed (network or server)."
+  "report.failed": "Sending a report failed (network or server).",
+  "simulator.fixedWeekly": "Why a setting is greyed out while the Weekly Challenge is driven (setup, tyre, assists, weather). Short, shown beside the control.",
+  "simulator.fixedTrial": "Same as fixedWeekly, for a permanent time trial such as the Middle Gear Lap Board.",
+  "simulator.setupFixedWeekly": "Notice when the player tries to apply another driver's setup from the lap board while driving the Weekly Challenge.",
+  "simulator.setupFixedTrial": "Same as setupFixedWeekly, for a permanent time trial."
 }

@@ -109,6 +109,7 @@ export const assistLevel = choice("tiles", {
   get label() { return rt("assistLevel.label"); },
   options: ASSIST_LEVELS,
   read: (env) => levelOf(env.settings.assistPreset),
+  off: (env) => env.rulesFixed,
   write: (env, id) => {
     const level = ASSIST_LEVELS.find((l) => l.id === id) ?? ASSIST_LEVELS[1];
     env.update((s) => ({
@@ -132,6 +133,7 @@ export const tcAbs = choice("segmented", {
     { id: "semi_pro", label: rt("assistPreset.options.semi_pro") },
     { id: "assisted", label: rt("assistPreset.options.assisted") },
   ],
+  off: (env) => env.rulesFixed,
   ...top("assistPreset"),
 });
 
@@ -215,6 +217,7 @@ export const realism = choice("segmented", {
   get label() { return rt("realism.label"); },
   hint: (env) => SIM_REALISM_LABELS[env.settings.realism].detail,
   options: () => SIM_REALISM_LEVELS.map((id) => ({ id, label: SIM_REALISM_LABELS[id].label })),
+  off: (env) => env.rulesFixed,
   ...top("realism"),
 });
 

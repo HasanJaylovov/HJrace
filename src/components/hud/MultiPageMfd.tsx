@@ -624,6 +624,8 @@ const StandingsPage: React.FC<{ t: CarTelemetry; laps: LapRecord[] }> = ({ t, la
 export interface MultiPageMfdProps {
   telemetry: CarTelemetry;
   onChangeTuner?: (patch: LiveTunerPatch) => void;
+  /** The tuner's dials are held by a time trial: why, in words; only a car's drive mode still moves */
+  tunerFixed?: string | null;
   tracker: LapDeltaTracker | null;
   trackLengthM: number;
   compound: TireCompound;
@@ -647,6 +649,7 @@ export interface MultiPageMfdProps {
 export const MultiPageMfd: React.FC<MultiPageMfdProps> = ({
   telemetry: t,
   onChangeTuner,
+  tunerFixed = null,
   tracker,
   trackLengthM,
   compound,
@@ -863,6 +866,7 @@ export const MultiPageMfd: React.FC<MultiPageMfdProps> = ({
       <TunerMfdPanel
         telemetry={t}
         onChangeTuner={onChangeTuner}
+        fixedHint={tunerFixed}
         embedded
         folded={folded}
         hidden={folded || page !== "elec"}

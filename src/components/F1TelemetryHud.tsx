@@ -232,6 +232,8 @@ interface F1TelemetryHudProps extends MultiplayerPanelProps {
   /** Use the Overtake earned in a race, or stop using it (a 2026 F1 car) */
   onOvertake?: () => void;
   onChangeLiveTuner?: (patch: LiveTunerPatch) => void;
+  /** A time trial holds the live tuner (time-trial-lock.ts): the MFD's dials say so, and only the drive mode moves */
+  trialLock?: (import("@/lib/sim/time-trial-lock").TimeTrialLock & { hint: string }) | null;
   onToggleMouseSteer?: () => void;
   onResetCar: (flyingStart: boolean) => void;
   onSelectTurn: (turnNumber: number) => void;
@@ -661,6 +663,7 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
       <MultiPageMfd
         telemetry={telemetry}
         onChangeTuner={props.onChangeLiveTuner}
+        tunerFixed={props.trialLock?.aeroTuner ? props.trialLock.hint : null}
         tracker={lapTracker}
         trackLengthM={track.totalLengthM}
         compound={tireCompound}

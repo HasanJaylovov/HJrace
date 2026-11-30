@@ -13,6 +13,11 @@ import type { SettingsCategory } from "./SettingsScreen";
 export interface SettingsEnv {
   settings: PlayerSettings;
   update: (fn: (prev: PlayerSettings) => PlayerSettings) => void;
+  /**
+   * A time trial on track holds the assists and the realism (time-trial-lock.ts): the words for why ("Fixed for the
+   * Weekly Challenge"); null or absent when they are the player's to change
+   */
+  rulesFixed?: string | null;
   /** Controller vibration, saved on its own key */
   rumble: boolean;
   onToggleRumble: () => void;

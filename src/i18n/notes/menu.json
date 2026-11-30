@@ -683,5 +683,8 @@
   "showroom.zoom": "Prompt bar label: the triggers zoom.",
   "showroom.free": "Camera mode option: the player turns the camera by hand.",
   "showroom.filmed": "Camera mode option: automatic filmed cuts like a TV broadcast.",
-  "showroom.cameraMode": "Screen-reader label of the Free / Filmed switch."
+  "showroom.cameraMode": "Screen-reader label of the Free / Filmed switch.",
+  "garage.trialFixedAll": "Garage note while the Weekly Challenge is driven. Follows the bold line 'Fixed for the Weekly Challenge.' Electronics = traction control, ABS, brake bias and the other tuner dials.",
+  "garage.trialFixedSetup": "Garage note while a permanent time trial with a fixed chassis setup (Middle Gear Lap Board) is driven.",
+  "garage.trialFixedTyre": "Garage note while a Weekly Challenge from before the fixed setup is driven."
 }

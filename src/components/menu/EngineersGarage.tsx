@@ -174,8 +174,11 @@ export const EngineersGarage: React.FC<
   const group: SetupGroup = sheet.find((g) => g.id === tabId) ?? sheet[0];
   const chassis = p.chassisSetup ?? DEFAULT_CHASSIS_SETUP;
   const tuner = { ...FALLBACK_TUNER, ...(p.telemetry.liveTuner ?? {}) };
-  const canTune = Boolean(p.onChangeLiveTuner);
-  const canChassis = Boolean(p.onChangeChassisSetup);
+  /** What a time trial on track holds: greyed out here (the game refuses the change too); the livery stays free */
+  const lock = p.trialLock ?? null;
+  const setupHeld = Boolean(lock?.setup);
+  const canTune = Boolean(p.onChangeLiveTuner) && !lock?.aeroTuner;
+  const canChassis = Boolean(p.onChangeChassisSetup) && !setupHeld;
 
   // Presets, per car
   const [presets, setPresets] = useState<GaragePreset[]>([]);
@@ -225,7 +228,7 @@ export const EngineersGarage: React.FC<
     p.onChangeAeroPreset(s.aero);
     p.onChangeLiveTuner?.(s.tuner);
   };
-  const canWrite = (q: SetupParam) => (q.writes === "chassis" ? canChassis : q.writes === "tuner" ? canTune : true);
+  const canWrite = (q: SetupParam) => (q.writes === "chassis" ? canChassis : q.writes === "tuner" ? canTune : !setupHeld);
   const apply = (q: SetupParam, v: number) => {
     const next = q.set(st, v);
     if (q.writes === "chassis") p.onChangeChassisSetup?.(next.chassis);
@@ -500,7 +503,7 @@ export const EngineersGarage: React.FC<
       return <SettingRow key={x} label={tx("tyreCompound")} hint={tx("specCompound", { tyre: onlyTyre })}>{null}</SettingRow>;
     if (x === "compound")
       return (
-        <SettingRow key={x} label={tx("tyreCompound")} stacked>
+        <SettingRow key={x} label={tx("tyreCompound")} hint={lock?.hint} disabled={lock !== null} stacked>
           <Segmented<TireCompound>
             fill
             byContent
@@ -516,7 +519,13 @@ export const EngineersGarage: React.FC<
       );
     if (x === "aeroPackage")
       return (
-        <SettingRow key={x} label={tx("aeroPackage")} hint={tx(AERO_PRESET_HINT[p.aeroPreset])} stacked>
+        <SettingRow
+          key={x}
+          label={tx("aeroPackage")}
+          hint={lock?.aeroTuner ? lock.hint : tx(AERO_PRESET_HINT[p.aeroPreset])}
+          disabled={Boolean(lock?.aeroTuner)}
+          stacked
+        >
           <Segmented<AeroSetupPreset>
             fill
             value={p.aeroPreset}
@@ -661,11 +670,27 @@ export const EngineersGarage: React.FC<
       <Card
         title={tx("savedSetups")}
         action={
-          <Button size="sm" variant="ghost" icon={<Icon name="reset" />} onClick={resetAll} title={tx("resetAllTitle")}>
+          <Button
+            size="sm"
+            variant="ghost"
+            icon={<Icon name="reset" />}
+            onClick={resetAll}
+            title={tx("resetAllTitle")}
+            disabledReason={setupHeld ? lock?.hint : undefined}
+          >
             {tx("resetAll")}
           </Button>
         }
       >
+        {lock ? (
+          <p role="note" className="lc-hint m-0 flex items-start gap-2 pb-2 text-lc-fog">
+            <Icon name="locked" className="mt-0.5 shrink-0" />
+            <span>
+              <span className="font-semibold text-lc-chalk">{lock.hint}.</span>{" "}
+              {lock.aeroTuner ? tx("trialFixedAll") : lock.setup ? tx("trialFixedSetup") : tx("trialFixedTyre")}
+            </span>
+          </p>
+        ) : null}
         <div className="flex flex-wrap items-end gap-2">
           <div className="flex min-w-0 flex-[1_1_18rem] items-end gap-2">
             <div className="min-w-0 flex-1">
@@ -759,10 +784,20 @@ export const EngineersGarage: React.FC<
                     </p>
                   ) : null}
                   <div className="flex flex-wrap gap-1.5 pt-0.5">
-                    <Button size="sm" variant="primary" onClick={() => applySharedSetup(decodedImport, false)}>
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      onClick={() => applySharedSetup(decodedImport, false)}
+                      disabledReason={setupHeld ? lock?.hint : undefined}
+                    >
                       {tx("apply")}
                     </Button>
-                    <Button size="sm" variant="secondary" onClick={() => applySharedSetup(decodedImport, true)}>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => applySharedSetup(decodedImport, true)}
+                      disabledReason={setupHeld ? lock?.hint : undefined}
+                    >
                       {tx("saveApply")}
                     </Button>
                   </div>
@@ -782,7 +817,14 @@ export const EngineersGarage: React.FC<
             {factoryPresets.map((f) => (
               <li key={f.id} className="flex items-center gap-1">
                 <span className="min-w-0 flex-1">
-                  <Button size="sm" variant="ghost" block onClick={() => loadFactoryPreset(f)} aria-label={tx("loadFactoryAria", { name: f.name })}>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    block
+                    onClick={() => loadFactoryPreset(f)}
+                    aria-label={tx("loadFactoryAria", { name: f.name })}
+                    disabledReason={setupHeld ? lock?.hint : undefined}
+                  >
                     <span className="truncate">{f.name}</span>
                     <span className="lc-hint ms-2 shrink-0">{tx("factory")}</span>
                   </Button>
@@ -792,7 +834,14 @@ export const EngineersGarage: React.FC<
             {presets.map((x) => (
               <li key={x.id} className="flex items-center gap-1">
                 <span className="min-w-0 flex-1">
-                  <Button size="sm" variant="ghost" block onClick={() => loadPreset(x)} aria-label={tx("loadAria", { name: x.name })}>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    block
+                    onClick={() => loadPreset(x)}
+                    aria-label={tx("loadAria", { name: x.name })}
+                    disabledReason={setupHeld ? lock?.hint : undefined}
+                  >
                     <span className="truncate" title={x.name}>{x.name}</span>
                   </Button>
                 </span>
@@ -870,7 +919,7 @@ export const EngineersGarage: React.FC<
         <Card
           aria-label={group.label}
           action={
-            groupChanged ? (
+            groupChanged && !setupHeld ? (
               <Button size="sm" variant="ghost" icon={<Icon name="reset" />} onClick={() => resetGroup(group)} title={tx("resetPageTitle")}>
                 {tx("resetPage", { count: String(groupChanged) })}
               </Button>

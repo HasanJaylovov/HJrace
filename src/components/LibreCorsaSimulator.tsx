@@ -16,7 +16,7 @@ import { carTyreCompounds, isVehicleModelId, vehicleModelsFor } from "@/lib/cars
 import { CARS, carById, carClass, carForVehicle, carsForClassRule, listedVehiclesForClassRule, type CarId } from "@/lib/cars/car-registry";
 import { alignGhostToTrack } from "@/lib/sim/ghost-align";
 import { carPhysics, carTakesPhysicsSwitch, subscribeF1ModPhysics } from "@/lib/cars/f1-mod-physics";
-import { type ChassisSetup, saveChassisSetup } from "@/lib/sim/car-setup";
+import { type ChassisSetup, DEFAULT_CHASSIS_SETUP, saveChassisSetup } from "@/lib/sim/car-setup";
 import { TrackEnvironment } from "@/lib/sim/track-environment";
 import { installErrorLog } from "@/lib/diagnostics/error-log";
 import { collectReportFacts } from "@/lib/diagnostics/report-facts";
@@ -72,11 +72,13 @@ import {
   MIDDLE_GEAR_CHALLENGE,
   challengeAt,
   isPermanentChallenge,
+  isPermanentChallengeId,
   timeTrialEventById,
   type TimeTrialEvent,
 } from "@/lib/net/weekly-challenge";
 import { countUsageLap, useUsageCounter } from "@/lib/net/use-usage-counter"; // polish:E
-import { timeTrialRules } from "@/lib/sim/time-trial";
+import { timeTrialRulesFor } from "@/lib/sim/time-trial";
+import { holdTimeTrialSettings, timeTrialLockOf } from "@/lib/sim/time-trial-lock";
 import { challengeTarget, type ChallengeTarget } from "@/lib/net/challenge-target";
 import { isTouchDevice, resetTouchInput } from "@/lib/input/touch-input";
 import { parseTiltZero } from "@/lib/input/tilt-steer";
@@ -334,6 +336,16 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
 
   const [aeroPreset, setAeroPreset] =
     useState<AeroSetupPreset>(DEFAULT_AERO_PRESET);
+  /**
+   * What the time trial driven now holds (time-trial-lock.ts): the menus grey it out, and the handlers below refuse it,
+   * so a lap never misses the challenge's rules unseen
+   */
+  const trialLock = useMemo(
+    () => timeTrialLockOf(timeTrial, vehicleModel, raceKind, Boolean(timeTrial?.eventId && !isPermanentChallengeId(timeTrial.eventId))),
+    [timeTrial, vehicleModel, raceKind]
+  );
+  const trialLockRef = useRef(trialLock);
+  trialLockRef.current = trialLock;
   const [gamepadRumble, setGamepadRumble] = useState<boolean>(loadRumble);
   useEffect(() => {
     session?.setRumble(gamepadRumble);
@@ -689,12 +701,15 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
 
 
   const handleAeroPresetChange = useCallback((preset: AeroSetupPreset) => {
+    if (trialLockRef.current?.aeroTuner) return;
     setAeroPreset(preset);
     if (session) session.car.aeroPreset = preset;
   }, [session]);
 
   // The preferences only change the settings: the session applies them to the car and the scene
-  const handleAssistPresetChange = useCallback((preset: AssistPreset) => setPreference("assistPreset", preset), [setPreference]);
+  const handleAssistPresetChange = useCallback((preset: AssistPreset) => {
+    if (!trialLockRef.current) setPreference("assistPreset", preset);
+  }, [setPreference]);
 
   const handleToggleGamepadAssist = useCallback(() => {
     setSettings((prev) => ({ ...prev, gamepadAssist: !prev.gamepadAssist }));
@@ -706,15 +721,19 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     saveRumble(next);
   }, [gamepadRumble]);
 
-  const handleTireCompoundChange = useCallback((compound: TireCompound) => session?.setTireCompound(compound), [session]);
+  const handleTireCompoundChange = useCallback((compound: TireCompound) => {
+    if (!trialLockRef.current) session?.setTireCompound(compound);
+  }, [session]);
   const handlePitStrategy = useCallback((patch: Partial<PitStrategyState>) => session?.setPitStrategy(patch), [session]);
 
   const handleChangeTyreSetup = useCallback((next: TyreSetup) => {
+    if (trialLockRef.current?.setup) return;
     session?.setTyreSetup(next);
     saveTyreSetup(vehicleModelRef.current, next);
   }, [session]);
 
   const handleChangeChassisSetup = useCallback((next: ChassisSetup) => {
+    if (trialLockRef.current?.setup) return;
     session?.setChassisSetup(next);
     saveChassisSetup(vehicleModelRef.current, next);
   }, [session]);
@@ -1001,7 +1020,10 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
   const setMouseSteer = useCallback((enabled: boolean) => setPreference("mouseSteer", enabled), [setPreference]);
 
   const handleChangeSettings = useCallback((update: (prev: PlayerSettings) => PlayerSettings) => {
-    setSettings((prev) => update(prev));
+    setSettings((prev) => {
+      const next = update(prev);
+      return trialLockRef.current ? holdTimeTrialSettings(prev, next) : next;
+    });
   }, []);
 
   /** Recentre tilt (the touch controls' button, the pause menu): the screen's tilt as straight ahead, kept on the device */
@@ -1032,16 +1054,20 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
   /** Weather and time of day: saved, and the session on track switches to them (the weather starts over) */
   const handleChangeConditions = useCallback((conditions: SessionConditions) => {
     // The panel shows the circuit's own time of day until the player picks one: only that pick is saved as theirs
-    setSettings((prev) => ({
-      ...prev,
-      ...applyConditionsChoice(
-        prev.conditions,
-        prev.timeOfDayChosen,
-        resolveTimeOfDay(prev.conditions, prev.timeOfDayChosen, trackTimeOfDay),
-        conditions,
-        trackTimeOfDay
-      ),
-    }));
+    setSettings((prev) => {
+      const next = {
+        ...prev,
+        ...applyConditionsChoice(
+          prev.conditions,
+          prev.timeOfDayChosen,
+          resolveTimeOfDay(prev.conditions, prev.timeOfDayChosen, trackTimeOfDay),
+          conditions,
+          trackTimeOfDay
+        ),
+      };
+      // A time trial keeps its dry track
+      return trialLockRef.current ? holdTimeTrialSettings(prev, next) : next;
+    });
     // If currently hosting a private room, propagate updated own conditions to the lobby so start.weather stays in sync
     const mp = getMultiplayerManager();
     if (mp.isHost && !mp.inScheduledRace) {
@@ -1051,7 +1077,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
   }, [trackTimeOfDay]);
   /** Simulation realism: saved, and every car on track takes it on its next step */
   const handleChangeRealism = useCallback((realism: SimRealism) => {
-    setSettings((prev) => ({ ...prev, realism }));
+    if (!trialLockRef.current) setSettings((prev) => ({ ...prev, realism }));
   }, []);
   const ownConditions = useMemo(
     () => resolveTimeOfDay(settings.conditions, settings.timeOfDayChosen, trackTimeOfDay),
@@ -1596,6 +1622,11 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       }
       // Drop stale result if the player switched cars or sessions while downloading
       if (vehicleModelRef.current !== targetVehicle || sessionRef.current !== startSession) return;
+      // A fixed-setup time trial runs the car's own setup: another driver's waits until it is over
+      if (trialLockRef.current?.setup) {
+        setSetupBoardNotice({ text: trialLockRef.current.weekly ? tx("setupFixedWeekly") : tx("setupFixedTrial"), vehicle: targetVehicle });
+        return;
+      }
       const setup = entry.setup ?? rec?.setup ?? null;
       if (!setup) {
         setSetupBoardNotice({
@@ -2215,13 +2246,8 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
         const startMode = startTypeForClass(vehicleClassOf(weeklyRace.vehicle));
         startAiRace(field, { ...settingsRef.current.race, laps: weeklyRace.laps, startMode, damage: "off" }, settingsRef.current.profile, undefined, settingsRef.current.autoGearbox);
       } else {
-        // polish:A — the time trial: its fixed tyre, fuel (and baseline setup when fixedSetup is set) and road, from a flying start
-        session?.setTimeTrial(
-          timeTrialRules(trial.vehicle, {
-            eventId: trial.id,
-            fixedSetup: isPermanentChallenge(trial) && trial.fixedSetup,
-          })
-        );
+        // polish:A — the time trial: its fixed tyre, fuel (and the fixed setup where it has one) and road, from a flying start
+        session?.setTimeTrial(timeTrialRulesFor(trial));
         session?.restartFlyingLap();
         return;
       }
@@ -2645,13 +2671,17 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     [session]
   );
 
+  /** The words for what the time trial holds ("Fixed for the Weekly Challenge"); null without one */
+  const trialLockHint = trialLock ? tx(trialLock.weekly ? "fixedWeekly" : "fixedTrial") : null;
   const menuProps = {
     telemetry,
     settings,
     onChangeSettings: handleChangeSettings,
     steerLockDeg,
     pauseNotice,
-    aeroPreset,
+    // A fixed-setup time trial's garage shows what is on the car: the car's own setup
+    aeroPreset: trialLock?.aeroTuner ? DEFAULT_AERO_PRESET : aeroPreset,
+    trialLock: trialLock && trialLockHint ? { ...trialLock, hint: trialLockHint } : null,
     assistPreset,
     cameraMode: activeCameraMode,
     onSelectCamera: setCameraMode,
@@ -2685,10 +2715,10 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     onChangeAssistPreset: handleAssistPresetChange,
     onChangeTireCompound: handleTireCompoundChange,
     onChangePitStrategy: handlePitStrategy,
-    tyreSetup,
+    tyreSetup: trialLock?.setup ? defaultTyreSetup : tyreSetup,
     defaultTyreSetup,
     onChangeTyreSetup: handleChangeTyreSetup,
-    chassisSetup,
+    chassisSetup: trialLock?.setup ? DEFAULT_CHASSIS_SETUP : chassisSetup,
     onChangeChassisSetup: handleChangeChassisSetup,
     onChangeLiveTuner: handleChangeLiveTuner,
     onChangeLivery: handleLiveryChange,
@@ -2761,6 +2791,8 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       hostControlled: roomLobby !== null && !isMpHost,
       // A career round's weather, time of day and grip are the round's own (its seed), not changed mid-round
       roundControlled: career.racing,
+      // A time trial's dry track, grip and realism are its own
+      trialControlled: trialLockHint ?? undefined,
       readout: weatherHud,
     },
     library,
@@ -2802,6 +2834,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
   const settingsEnv: SettingsEnv = {
     settings,
     update: handleChangeSettings,
+    rulesFixed: trialLockHint,
     rumble: gamepadRumble,
     onToggleRumble: handleToggleGamepadRumble,
     steerLockDeg,

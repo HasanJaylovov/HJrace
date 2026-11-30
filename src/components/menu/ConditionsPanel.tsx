@@ -55,6 +55,11 @@ export interface ConditionsPanelProps {
   hostControlled?: boolean;
   /** A career round on track: the round set its own weather, time of day and grip, the choices are read-only */
   roundControlled?: boolean;
+  /**
+   * A time trial on track: its dry weather, grip and realism are read-only, and this says so ("Fixed for the Weekly
+   * Challenge"). The time of day stays the player's
+   */
+  trialControlled?: string;
   readout?: ConditionsReadout | null;
   /**
    * Opens Settings at a category. Simulation realism lives in Settings > Driving: with this the panel shows its value
@@ -102,6 +107,7 @@ export const ConditionsPanel: React.FC<ConditionsPanelProps> = ({
   onChangeRealism,
   hostControlled,
   roundControlled,
+  trialControlled,
   readout,
   onOpenSettings,
   session = false,
@@ -110,6 +116,8 @@ export const ConditionsPanel: React.FC<ConditionsPanelProps> = ({
   const tx = useTranslations("menu.conditions");
   const set = (patch: Partial<SessionConditions>) => onChangeConditions({ ...conditions, ...patch });
   const locked = Boolean(hostControlled || roundControlled);
+  /** The weather, the grip and the realism: a time trial holds these, not the time of day */
+  const held = locked || Boolean(trialControlled);
   // A row of steps changes value on every left / right. With a session on track each change restarts the weather, so
   // there the same choices are a list that changes once
   const steps = (p: { value: string; onChange: (v: string) => void; options: { id: string; label: string }[] }) =>
@@ -122,6 +130,11 @@ export const ConditionsPanel: React.FC<ConditionsPanelProps> = ({
   ) : roundControlled ? (
     <Badge tone="info">{tx("roundSet")}</Badge>
   ) : undefined;
+  const weatherBadge = hostBadge ?? (trialControlled ? (
+    <Badge tone="info" icon="locked">
+      {trialControlled}
+    </Badge>
+  ) : undefined);
   const forecast = conditions.weatherNodes ?? defaultWeatherNodesForPreset(conditions.weather, conditions.timeOfDay, conditions.seed);
   const grip = conditions.surfacePreset ?? "natural";
 
@@ -129,7 +142,7 @@ export const ConditionsPanel: React.FC<ConditionsPanelProps> = ({
     // data-nav-columns: up / down read down the first column, then the second (menu-shell's reading order)
     <div data-nav-columns="" className="grid grid-cols-[repeat(auto-fit,minmax(min(400px,100%),1fr))] items-start gap-3">
       <div className="flex min-w-0 flex-col gap-3">
-        <Card title={tx("weather")} action={hostBadge}>
+        <Card title={tx("weather")} action={weatherBadge}>
           <OptionTileGroup aria-label={tx("weatherGroup")} columns={3}>
             {WEATHER_PRESETS.map((id) => (
               <OptionTile
@@ -137,7 +150,7 @@ export const ConditionsPanel: React.FC<ConditionsPanelProps> = ({
                 // A custom forecast (weatherNodes) overrides the preset, so then no preset is the chosen one
                 checked={conditions.weather === id && !conditions.weatherNodes}
                 navDefault={conditions.weather === id}
-                disabled={locked}
+                disabled={held}
                 // A preset replaces any custom forecast (the sim prefers weatherNodes over the preset when both exist)
                 onSelect={() =>
                   set({ weather: id, weatherNodes: undefined, seed: id === "dynamic" ? 1 + Math.floor(Math.random() * 9999) : conditions.seed })
@@ -222,8 +235,8 @@ export const ConditionsPanel: React.FC<ConditionsPanelProps> = ({
           </SettingRow>
         </Card>
 
-        <Card title={tx("trackCard")}>
-          <SettingRow label={tx("grip")} hint={SURFACE_GRIP_PRESET_LABELS[grip].detail} disabled={locked}>
+        <Card title={tx("trackCard")} action={hostBadge ? undefined : weatherBadge}>
+          <SettingRow label={tx("grip")} hint={SURFACE_GRIP_PRESET_LABELS[grip].detail} disabled={held}>
             <Select<SurfaceGripPresetId>
               value={grip}
               onChange={(v) => set({ surfacePreset: v })}
@@ -234,7 +247,7 @@ export const ConditionsPanel: React.FC<ConditionsPanelProps> = ({
               }))}
             />
           </SettingRow>
-          <SettingRow label={tx("gripEvolution")} disabled={locked}>
+          <SettingRow label={tx("gripEvolution")} disabled={held}>
             {steps({
               value: String(conditions.surfaceTimeScale ?? 1),
               onChange: (v) => set({ surfaceTimeScale: Number(v) }),
@@ -251,7 +264,7 @@ export const ConditionsPanel: React.FC<ConditionsPanelProps> = ({
               </Button>
             </SettingRow>
           ) : (
-            <SettingRow label={tx("realism")} hint={SIM_REALISM_LABELS[realism].detail}>
+            <SettingRow label={tx("realism")} hint={trialControlled ?? SIM_REALISM_LABELS[realism].detail} disabled={Boolean(trialControlled)}>
               <Segmented<SimRealism>
                 value={realism}
                 onChange={onChangeRealism}

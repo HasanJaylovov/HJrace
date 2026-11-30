@@ -935,7 +935,11 @@
     "backToCareer": "Back to career",
     "restartMulligan": "{count, plural, one {Uses a mulligan: # left} other {Uses a mulligan: # left}}",
     "carAutoSwitched": "Switched to {car}: lobby locked to {rule}",
-    "carBlockedByLobby": "Car locked to {rule} while in this lobby"
+    "carBlockedByLobby": "Car locked to {rule} while in this lobby",
+    "fixedWeekly": "Fixed for the Weekly Challenge",
+    "fixedTrial": "Fixed for this time trial",
+    "setupFixedWeekly": "The Weekly Challenge runs the car's own setup. Apply this one once you leave it",
+    "setupFixedTrial": "This time trial runs the car's own setup. Apply this one once you leave it"
   },
   "telemetryHud": {
     "menu": "Menu",
