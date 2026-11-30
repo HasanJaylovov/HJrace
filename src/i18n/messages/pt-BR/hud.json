@@ -824,6 +824,27 @@
       "switchCar": "Trocar carro",
       "freeCamKey": "Câmera livre",
       "flashback": "Flashback"
+    },
+    "clip": {
+      "button": "Exportar clipe",
+      "buttonTitle": "Salvar o replay até aqui como vídeo",
+      "title": "Exportar clipe",
+      "intro": "Um vídeo do replay até onde ele está pausado, pela câmera que você está vendo. Só a imagem, sem som.",
+      "length": "Duração do clipe",
+      "seconds": "{seconds} s",
+      "quality": "{height}p · {fps} fps · {container}",
+      "export": "Exportar",
+      "recording": "Gravando",
+      "finishing": "Finalizando o arquivo",
+      "recordingNote": "O replay avança quadro a quadro durante a gravação, então pode demorar mais que o clipe.",
+      "ready": "O clipe está pronto ({size} MB).",
+      "share": "Compartilhar",
+      "shareTitle": "Replay do LibreCorsa",
+      "save": "Salvar",
+      "stopped": "A gravação parou antes do fim: o replay foi fechado ou o jogo foi pausado. Nada foi salvo.",
+      "failed": "Este navegador não conseguiu gravar o clipe. Nada foi salvo.",
+      "cancel": "Cancelar",
+      "close": "Fechar"
     }
   },
   "timingPanels": {

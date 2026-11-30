@@ -252,6 +252,7 @@ import { sharedMusic, type NowPlaying } from "@/lib/audio/bgm-controller";
 import { MusicDirector } from "@/lib/audio/music-director";
 import { noteDrivingFrame, noteDrivingInput, noteFrameGraphics } from "@/lib/render/frame-stats";
 import { noteUsageQuality, noteUsageRender } from "@/lib/net/usage-render";
+import { clipFrameCount, type ClipSink } from "@/lib/replay-clip/clip-sink";
 import { PitStopManager } from "@/lib/sim/pit/pit-stop";
 import { withPlayerPit } from "@/lib/broadcast/player-pit";
 import { pitBoxIndex } from "@/lib/sim/pit/ai-pit";
@@ -855,6 +856,15 @@ export class DriveSession {
   readonly exitReplay: () => void;
   /** Resumes driving from the scrubbed replay timestamp (Practice & regular AI races only; invalidates current lap) */
   readonly flashbackReplay: () => boolean;
+  /**
+   * Plays a stretch of the open replay frame by frame, off the clock, handing each drawn frame to `sink` (replay clip
+   * export, replay-clip/). The replay's transport waits meanwhile and the car's sound is muted; afterwards the replay
+   * is back where it was, paused. Returns the way to stop it, or null when it can't start (no replay open, a headset,
+   * one already running)
+   */
+  readonly recordClip: (sink: ClipSink) => (() => void) | null;
+  /** The drawing buffer's height (px): a clip is encoded no taller */
+  readonly drawHeight: () => number;
   /** Sets or clears a transient camera override (e.g. Free camera) without persisting to settings */
   readonly setCameraOverride: (mode: CameraMode | null) => void;
   /** Toggles Free camera on/off without altering the player's saved driving view */
@@ -3635,6 +3645,12 @@ export class DriveSession {
     /** The frame-rate cap: when the scene was last drawn, and the time since that the next drawn frame shows */
     let lastDrawMs = lastTimeMs;
     let pendingDrawS = 0;
+    /** A replay clip being recorded (recordClip): its sink, the frames given and due, and the replay as it was */
+    let clipRun: { sink: ClipSink; index: number; total: number; saved: { timeS: number; speed: number } } | null = null;
+    /** The last frame that drew the scene (a frame can give up drawing after it began: a relight) */
+    let clipDrawnMs = -1;
+    /** Stops the clip under way (set once recordClip's helpers exist) */
+    let endClipNow: ((finished: boolean) => void) | null = null;
     /** `?perf=1`: the page's own simulation in this frame (ms) */
     let frameSimMs = 0;
     let lastHudSyncMs = 0;
@@ -3746,6 +3762,8 @@ export class DriveSession {
     const exitReplay = () => {
       const rp = replay;
       if (!rp.active) return;
+      // A clip under way stops with the replay
+      endClipNow?.(false);
       rp.active = false;
       rp.focusedCarId = "player";
       replayLastFocusId = null;
@@ -3869,6 +3887,46 @@ export class DriveSession {
       if (replay.active) return exitReplay();
       openReplay({ fromStart: false, play: false });
     };
+    // A replay clip under way (replay-clip/): the replay runs at a fixed step from its start to its end
+    const endClip = (finished: boolean) => {
+      const run = clipRun;
+      if (!run) return;
+      clipRun = null;
+      const rp = replay;
+      rp.timeS = THREE.MathUtils.clamp(run.saved.timeS, rp.buffer.startS, rp.buffer.endS);
+      rp.prevTimeS = rp.timeS;
+      rp.speed = run.saved.speed;
+      rp.playing = false;
+      pendingDrawS = 0;
+      audio?.setMuted(settings.audio.muted);
+      audio?.resync();
+      publishReplayUi();
+      if (finished) run.sink.done();
+      else run.sink.aborted();
+    };
+    endClipNow = endClip;
+    this.drawHeight = () => renderer.domElement.height;
+    this.recordClip = (sink) => {
+      const rp = replay;
+      if (disposed || !rp.active || clipRun || renderer.xr.isPresenting || !(sink.fps > 0)) return null;
+      const startS = Math.max(rp.buffer.startS, Math.min(sink.startS, rp.buffer.endS));
+      const endS = Math.min(rp.buffer.endS, Math.max(sink.endS, startS));
+      if (endS - startS < 1 / sink.fps) return null;
+      clipRun = { sink, index: 0, total: clipFrameCount(startS, endS, sink.fps), saved: { timeS: rp.timeS, speed: rp.speed } };
+      // One step before the start: the first drawn frame steps onto it
+      rp.timeS = startS - 1 / sink.fps;
+      rp.prevTimeS = rp.timeS;
+      rp.speed = 1;
+      rp.playing = true;
+      pendingDrawS = 0;
+      // The replay plays faster or slower than the clock here: its sound would too
+      audio?.setMuted(true);
+      publishReplayUi();
+      const run = clipRun;
+      return () => {
+        if (clipRun === run) endClip(false);
+      };
+    };
 
     this.resetRun = (reason) => {
       if (disposed) return;
@@ -3924,6 +3982,7 @@ export class DriveSession {
       pitMissCalled = false;
     };
     this.replayTogglePlay = () => {
+      if (clipRun) return;
       if (!replay.playing) {
         if (replay.speed > 0 && replay.timeS >= replay.buffer.endS - 0.05) {
           replay.timeS = replay.buffer.startS;
@@ -3939,11 +3998,13 @@ export class DriveSession {
       publishReplayUi();
     };
     this.replaySeek = (tS) => {
+      if (clipRun) return;
       replay.timeS = THREE.MathUtils.clamp(tS, replay.buffer.startS, replay.buffer.endS);
       audio?.resync();
       publishReplayUi();
     };
     this.replaySpeed = (speed) => {
+      if (clipRun) return;
       replay.speed = speed;
       // Shuttle behavior: picking a playback speed while paused starts playing unless already pinned at that boundary
       if (!replay.playing && ((speed < 0 && replay.timeS > replay.buffer.startS + 0.05) || (speed > 0 && replay.timeS < replay.buffer.endS - 0.05))) {
@@ -3954,6 +4015,7 @@ export class DriveSession {
       publishReplayUi();
     };
     this.replayStepFrame = (dir) => {
+      if (clipRun) return;
       if (!replay.active) return;
       replay.playing = false;
       replay.timeS = THREE.MathUtils.clamp(replay.timeS + dir / REPLAY_HZ, replay.buffer.startS, replay.buffer.endS);
@@ -4689,7 +4751,7 @@ export class DriveSession {
       }
       // A hitch (GC, shader compile, a slow commit) is caught up in full, up to a quarter second, so the car never
       // drops into slow motion; a longer stall (hidden tab, debugger) is not
-      const dtSeconds = Math.min((nowMs - lastTimeMs) / 1000, MAX_FRAME_CATCH_UP_S);
+      const realDtS = Math.min((nowMs - lastTimeMs) / 1000, MAX_FRAME_CATCH_UP_S);
       displayRate.add(nowMs - lastTimeMs);
       lastTimeMs = nowMs;
       frameWallMs = performance.timeOrigin + nowMs;
@@ -4698,8 +4760,15 @@ export class DriveSession {
       // the GPU context lost nothing is drawn at all.
       // On WebGPU nothing is drawn while a pipeline precompile runs either (compile-queue.ts): three r187 can't draw
       // during one. The picture holds for it, the rest of the frame goes on
+      // A replay clip being recorded draws every frame it can, whatever the cap, and none while its encoder is behind
+      const clip = clipRun;
       let draw =
-        !gpuLost && relighting === null && !(prepared && (compileBusy(renderer) || precompileCarModel(nowMs))) && (renderer.xr.isPresenting || pacer.shouldDraw(nowMs));
+        !gpuLost &&
+        relighting === null &&
+        !(prepared && (compileBusy(renderer) || precompileCarModel(nowMs))) &&
+        (clip ? !clip.sink.busy() : renderer.xr.isPresenting || pacer.shouldDraw(nowMs));
+      // ...and steps its time by exactly one of its frames per drawn frame, none on a frame not drawn
+      const dtSeconds = clip ? (draw ? 1 / clip.sink.fps : 0) : realDtS;
       pendingDrawS += dtSeconds;
       const drawDtS = draw ? pendingDrawS : 0;
       const drawIntervalMs = draw ? nowMs - lastDrawMs : 0;
@@ -6689,6 +6758,7 @@ export class DriveSession {
       }
       // The drawing itself (a frame the cap skips draws nothing)
       if (draw) {
+        clipDrawnMs = nowMs;
         advanceAsphaltRain(drawDtS);
         puddleWakes.advance(drawDtS);
         camera.getWorldPosition(rainCamPos);
@@ -7103,17 +7173,40 @@ export class DriveSession {
     // WebGL: programs outlive the materials that linked them (program-retention.ts; `?pipelines=release` as three)
     const programsKept = !prepared && new URLSearchParams(window.location.search).get("pipelines") !== "release" ? retainWebGLPrograms(renderer) : null;
     const drawLoop = gpuLayer.timer ? gpuTimedAnimate : frameLoop;
+    // A replay clip being recorded: each drawn frame goes to its encoder while the canvas still holds it (this task),
+    // and it stops when the replay closes, the game pauses or leaves the track, or the GPU goes
+    const clipFrame = (nowMs: number) => {
+      const run = clipRun;
+      if (!run) return;
+      if (disposed || !replay.active || this.snapshot.paused || appPhaseNow !== "driving" || gpuLost) return endClip(false);
+      if (clipDrawnMs !== nowMs) {
+        // Stepped but not drawn (a relight gave the frame up): the replay steps back, the frame comes again
+        if (lastDrawMs === nowMs) replay.timeS -= 1 / run.sink.fps;
+        return;
+      }
+      try {
+        run.sink.frame(renderer.domElement, run.index);
+      } catch {
+        return endClip(false);
+      }
+      if (++run.index >= run.total) endClip(true);
+    };
+    const clipLoop = (nowMs: number) => {
+      drawLoop(nowMs);
+      clipFrame(nowMs);
+    };
     // setAnimationLoop runs on window rAF normally and on the headset's frame loop in VR
     renderer.setAnimationLoop(
       programsKept
         ? (nowMs: number) => {
-            drawLoop(nowMs);
+            clipLoop(nowMs);
             programsKept.tick();
           }
-        : drawLoop
+        : clipLoop
     );
 
     this.teardown = () => {
+      endClipNow?.(false);
       disposed = true;
       setGamepadEvents(false);
       // Shared by every road material: the next session starts with the detail as always
