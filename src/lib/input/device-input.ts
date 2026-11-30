@@ -491,13 +491,26 @@ export function isLikelyWheel(pad: Pick<PadLike, "id" | "mapping">): boolean {
   return isWheelId(pad.id) || pad.mapping !== "standard";
 }
 
-/** Short readable device name from a Gamepad.id ("Xbox Wireless Controller (STANDARD GAMEPAD …)") */
-export function padDisplayName(id: string): string {
+/** The browser's own name for a pad, its vendor/product/mapping tags left out ("Xbox Wireless Controller (STANDARD GAMEPAD …)") */
+export function padBrowserName(id: string): string {
   const cleaned = id
     .replace(/\(.*?(vendor|product|standard gamepad).*?\)/gi, "")
     .replace(/^[0-9a-f]{4}-[0-9a-f]{4}-/i, "")
     .trim();
   return cleaned || id;
+}
+
+/**
+ * Windows hands the browser every Xbox One-era and Series pad on a cable or Microsoft's adapter as an "Xbox One"
+ * controller ("Xbox One Controller", "Controller (Xbox One For Windows)"), whatever the model. Microsoft sells all of
+ * them as the Xbox Wireless Controller, so that name is right for any of them, and the model can't be told apart
+ */
+const XBOX_ONE_ERA = /\bxbox one\b/i;
+
+/** Short readable device name for the menus */
+export function padDisplayName(id: string): string {
+  // The whole id: the tag stripping can take a "(Xbox One For Windows)" with it
+  return XBOX_ONE_ERA.test(id) ? "Xbox Wireless Controller" : padBrowserName(id);
 }
 
 /** Calibrated pedal 0..1 (inversion falls out of idle / full) */
