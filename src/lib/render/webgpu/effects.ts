@@ -768,7 +768,8 @@ function glassExtras(u: FxUniforms, shade: ReturnType<typeof waterShade>, args: 
   streak = min(streak.mul(uNight).mul(wet).mul(0.13), vec3(4.0));
   // Mist from the edges
   const edge = min(min(map.x, float(1.0).sub(map.x)), min(map.y, float(1.0).sub(map.y)));
-  const mistNoise = hash(floor(p.mul(18.0))).mul(0.35).add(0.65);
+  // Smooth (5.5 cm hashed cells drew the mist in blocks along the roof line)
+  const mistNoise = valueNoise(p.mul(18.0)).mul(0.35).add(0.65);
   const mist = uMist.mul(float(1.0).sub(smoothstep(0.0, 0.09, edge))).mul(mistNoise).mul(0.4).toVar();
   const behind = sceneAt(hereUp);
   const mistCol = behind.mul(0.75).add(uSky.mul(0.6)).add(behind.mul(0.1));
