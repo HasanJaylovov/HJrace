@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "use-intl/react";
 import {
+  fingerStillOn,
   requestTiltPermission,
   resetTouchInput,
   sensorFrameAngle,
@@ -108,11 +109,66 @@ function releaseCapture(el: Element | null, id: number): void {
   }
 }
 
+/** How long after a touch ends a control may still hold that finger: past this its lift was missed */
+const LOST_LIFT_MS = 120;
+
+/**
+ * Lets a touch control go when its finger's lift never arrives (#287: on iOS Safari a slider pedal stayed pressed
+ * until the next pause, about once in three laps; the cause is unconfirmed). After every touch end, a control still
+ * held by a touch that no finger left on the screen started on is let go, checked a moment later so the same lift's
+ * pointer events come first. `hold` names what the control holds (null when nothing); a `[touch]` note goes into the
+ * next bug report.
+ */
+function useLostLiftGuard(
+  ref: React.RefObject<Element | null>,
+  hold: () => string | number | null,
+  letGo: () => void,
+  name: string,
+): void {
+  const holdRef = useRef(hold);
+  const letGoRef = useRef(letGo);
+  useEffect(() => {
+    holdRef.current = hold;
+    letGoRef.current = letGo;
+  });
+  useEffect(() => {
+    let timer: number | undefined;
+    const onEnd = (e: TouchEvent) => {
+      const held = holdRef.current();
+      const el = ref.current;
+      if (held === null || !el || fingerStillOn(e.touches, (t) => t instanceof Node && el.contains(t))) return;
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        if (holdRef.current() !== held) return;
+        console.info(`[touch] ${name} let go: its finger's lift never arrived`);
+        letGoRef.current();
+      }, LOST_LIFT_MS);
+    };
+    window.addEventListener("touchend", onEnd, { capture: true, passive: true });
+    window.addEventListener("touchcancel", onEnd, { capture: true, passive: true });
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("touchend", onEnd, { capture: true });
+      window.removeEventListener("touchcancel", onEnd, { capture: true });
+    };
+  }, [ref, name]);
+}
+
 /** Horizontal steering slider: the finger's travel from its touch-down point maps to −1..1 */
 const SteerPad: React.FC<SteerPadProps> = ({ label, width, height, value, onChange, suspended }) => {
   const pid = useRef<number | null>(null);
+  const byTouch = useRef(false);
   const padRef = useRef<HTMLDivElement | null>(null);
   const origin = useRef(0);
+  useLostLiftGuard(
+    padRef,
+    () => (byTouch.current ? pid.current : null),
+    () => {
+      pid.current = null;
+      onChange(0);
+    },
+    "steering",
+  );
 
   useEffect(() => {
     if (!suspended) return;
@@ -131,8 +187,11 @@ const SteerPad: React.FC<SteerPadProps> = ({ label, width, height, value, onChan
 
   const down = (e: React.PointerEvent<HTMLDivElement>) => {
     e.preventDefault();
-    if (pid.current !== null) return;
+    // The newest finger takes the slider: one whose lift never arrived must not keep it (#287)
+    const prev = pid.current;
     pid.current = e.pointerId;
+    byTouch.current = e.pointerType === "touch";
+    if (prev !== null && prev !== e.pointerId) releaseCapture(e.currentTarget, prev);
     origin.current = e.clientX;
     e.currentTarget.setPointerCapture(e.pointerId);
     onChange(0);
@@ -270,9 +329,19 @@ interface PedalProps {
 /** Vertical pedal: the finger's height on the pedal (bottom 0 → top 1) is the input */
 const Pedal: React.FC<PedalProps> = ({ label, width, height, phone, color, icon, value, onChange, suspended }) => {
   const pid = useRef<number | null>(null);
+  const byTouch = useRef(false);
   const pedalRef = useRef<HTMLDivElement | null>(null);
   // The pedal never moves while held: read its box once per press, not on every pointer move
   const box = useRef<DOMRect | null>(null);
+  useLostLiftGuard(
+    pedalRef,
+    () => (byTouch.current ? pid.current : null),
+    () => {
+      pid.current = null;
+      onChange(0);
+    },
+    icon === "brake" ? "brake" : "throttle",
+  );
 
   useEffect(() => {
     if (!suspended) return;
@@ -296,8 +365,11 @@ const Pedal: React.FC<PedalProps> = ({ label, width, height, phone, color, icon,
   };
   const down = (e: React.PointerEvent<HTMLDivElement>) => {
     e.preventDefault();
-    if (pid.current !== null) return;
+    // The newest finger takes the pedal: one whose lift never arrived must not keep it pressed (#287)
+    const prev = pid.current;
     pid.current = e.pointerId;
+    byTouch.current = e.pointerType === "touch";
+    if (prev !== null && prev !== e.pointerId) releaseCapture(e.currentTarget, prev);
     box.current = e.currentTarget.getBoundingClientRect();
     e.currentTarget.setPointerCapture(e.pointerId);
     onChange(measure(e));
@@ -378,7 +450,17 @@ const HoldButton: React.FC<HoldButtonProps> = ({
   phone,
 }) => {
   const pid = useRef<number | null>(null);
+  const byTouch = useRef(false);
   const btnRef = useRef<HTMLButtonElement | null>(null);
+  useLostLiftGuard(
+    btnRef,
+    () => (byTouch.current ? pid.current : null),
+    () => {
+      pid.current = null;
+      onChange(false);
+    },
+    icon,
+  );
 
   useEffect(() => {
     if (!suspended) return;
@@ -398,8 +480,11 @@ const HoldButton: React.FC<HoldButtonProps> = ({
 
   const down = (e: React.PointerEvent<HTMLButtonElement>) => {
     e.preventDefault();
-    if (pid.current !== null) return;
+    // The newest finger takes the button: one whose lift never arrived must not keep it held (#287)
+    const prev = pid.current;
     pid.current = e.pointerId;
+    byTouch.current = e.pointerType === "touch";
+    if (prev !== null && prev !== e.pointerId) releaseCapture(e.currentTarget, prev);
     e.currentTarget.setPointerCapture(e.pointerId);
     onChange(true);
   };
@@ -459,6 +544,8 @@ const HoldButtonPair: React.FC<{
   phone: boolean;
 }> = ({ left, right, suspended, size, gap, phone }) => {
   const pointers = useRef(new Map<number, "left" | "right">());
+  // Fingers among `pointers` (a mouse or pen never ends a touch)
+  const touches = useRef(new Set<number>());
   const pairRef = useRef<HTMLDivElement | null>(null);
   const leftOnChange = left.onChange;
   const rightOnChange = right.onChange;
@@ -479,6 +566,7 @@ const HoldButtonPair: React.FC<{
     if (pointers.current.size > 0) {
       for (const id of pointers.current.keys()) releaseCapture(pairRef.current, id);
       pointers.current.clear();
+      touches.current.clear();
       sync();
     }
   }, [suspended, sync]);
@@ -487,6 +575,7 @@ const HoldButtonPair: React.FC<{
     () => () => {
       if (pointers.current.size > 0) {
         pointers.current.clear();
+        touches.current.clear();
         leftOnChange(false);
         rightOnChange(false);
       }
@@ -503,6 +592,7 @@ const HoldButtonPair: React.FC<{
   const onDown = (side: "left" | "right") => (e: React.PointerEvent<HTMLButtonElement>) => {
     e.preventDefault();
     pointers.current.set(e.pointerId, side);
+    if (e.pointerType === "touch") touches.current.add(e.pointerId);
     pairRef.current?.setPointerCapture(e.pointerId);
     sync();
   };
@@ -518,9 +608,22 @@ const HoldButtonPair: React.FC<{
   };
 
   const onRelease = (e: React.PointerEvent<HTMLDivElement>) => {
+    touches.current.delete(e.pointerId);
     if (!pointers.current.delete(e.pointerId)) return;
     sync();
   };
+
+  // With no finger left on the pair, every finger it still holds missed its lift (#287)
+  useLostLiftGuard(
+    pairRef,
+    () => (touches.current.size > 0 ? [...touches.current].join(",") : null),
+    () => {
+      for (const id of touches.current) pointers.current.delete(id);
+      touches.current.clear();
+      sync();
+    },
+    `${left.icon}/${right.icon} buttons`,
+  );
 
   const renderBtn = (spec: PairButtonSpec, side: "left" | "right") => (
     <button
