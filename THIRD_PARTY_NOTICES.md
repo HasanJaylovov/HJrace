@@ -879,3 +879,68 @@ THE SOFTWARE.
   terms as above). The atmosphere's precompute files keep Eric Bruneton's and INRIA's notices for Precomputed
   Atmospheric Scattering (BSD 3-Clause, Copyright (c) 2017 Eric Bruneton, Copyright (c) 2008 INRIA), reproduced in
   full at the top of `takram/three-atmosphere/webgpu/precompute.ts`.
+
+## Replay clip export
+
+The replay's clip export (`src/lib/replay-clip/`) writes its video files with two muxers by Vanilagy, included
+unmodified as their published builds in `src/lib/replay-clip/vendor/` and loaded only when a clip is exported.
+
+### mp4-muxer
+
+- Files: `src/lib/replay-clip/vendor/mp4-muxer.mjs`, `mp4-muxer.d.mts` (version 5.2.2)
+- Source: https://github.com/Vanilagy/mp4-muxer
+- Licence: MIT
+
+```text
+MIT License
+
+Copyright (c) 2023 Vanilagy
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+### webm-muxer
+
+- Files: `src/lib/replay-clip/vendor/webm-muxer.mjs`, `webm-muxer.d.mts` (version 5.1.4)
+- Source: https://github.com/Vanilagy/webm-muxer
+- Licence: MIT
+
+```text
+MIT License
+
+Copyright (c) 2022 Vanilagy
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```

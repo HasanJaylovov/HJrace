@@ -5,7 +5,7 @@ import { useCareerDrive } from "@/components/career/useCareerDrive";
 import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslations } from "use-intl/react";
 import { t as tr } from "@/i18n/runtime";
-import { DEFAULT_TRACK_ID, TURN_METADATA, getActivePointToPoint, getActiveTrackData, resolveLivery } from "@/lib/track-data";
+import { ACTIVE_TRACK_ID, DEFAULT_TRACK_ID, TURN_METADATA, getActivePointToPoint, getActiveTrackData, resolveLivery } from "@/lib/track-data";
 import { FfbPairPrompt } from "@/components/hud/FfbPairPrompt";
 import { DualSensePairPrompt } from "@/components/hud/DualSensePairPrompt";
 import { OverheadNameplates } from "@/components/hud/OverheadNameplates";
@@ -3016,6 +3016,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
                   onExit: () => session?.exitReplay(),
                   onFlashback: replayUi.canFlashback ? () => { session?.flashbackReplay(); } : undefined,
                   exitKeyLabel: settings.keys.replay[0] ? keyLabel(settings.keys.replay[0]) : "T",
+                  clip: session ? { record: session.recordClip, drawHeight: session.drawHeight, trackId: ACTIVE_TRACK_ID } : undefined,
                 }
               : null
           }

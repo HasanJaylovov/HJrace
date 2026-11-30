@@ -316,6 +316,9 @@
       "skipTrack": "Parçayı atla",
       "nowPlaying": "{title}, {composer}",
       "enterVr": "VR’a gir",
+      "fullScreen": "Tam ekran",
+      "leaveFullScreen": "Tam ekrandan çık",
+      "fullScreenEsc": "Esc yine duraklatır; tam ekrandan çıkmak için Esc’yi basılı tut",
       "settings": "Ayarlar",
       "mainMenu": "Ana menü",
       "switchToUltra": "Şimdi Ultra'ya geç",
@@ -821,6 +824,27 @@
       "switchCar": "Araç değiştir",
       "freeCamKey": "Serbest kam",
       "flashback": "Flashback"
+    },
+    "clip": {
+      "button": "Klip dışa aktar",
+      "buttonTitle": "Tekrarı buraya kadar video olarak kaydet",
+      "title": "Klip dışa aktar",
+      "intro": "Tekrarın durdurulduğu yere kadar, izlediğin kameradan bir video. Yalnızca görüntü, ses yok.",
+      "length": "Klip uzunluğu",
+      "seconds": "{seconds} sn",
+      "quality": "{height}p · {fps} fps · {container}",
+      "export": "Dışa aktar",
+      "recording": "Kaydediliyor",
+      "finishing": "Dosya tamamlanıyor",
+      "recordingNote": "Kayıt sırasında tekrar kare kare oynatılır, bu yüzden klipten uzun sürebilir.",
+      "ready": "Klip hazır ({size} MB).",
+      "share": "Paylaş",
+      "shareTitle": "LibreCorsa tekrarı",
+      "save": "Kaydet",
+      "stopped": "Kayıt bitmeden durdu: tekrar kapatıldı ya da oyun duraklatıldı. Hiçbir şey kaydedilmedi.",
+      "failed": "Bu tarayıcı klibi kaydedemedi. Hiçbir şey kaydedilmedi.",
+      "cancel": "İptal",
+      "close": "Kapat"
     }
   },
   "timingPanels": {

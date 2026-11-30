@@ -58,6 +58,8 @@ import {
   LoaderCircle,
   Lock,
   LogOut,
+  Maximize,
+  Minimize,
   Menu,
   Medal,
   MessageSquarePlus,
@@ -201,6 +203,8 @@ export const ICONS = {
   tilt: Tilt,
   mouse: Mouse,
   vr: RectangleGoggles,
+  fullscreen: Maximize,
+  fullscreenExit: Minimize,
 
   // Navigation
   back: ArrowLeft,

@@ -316,6 +316,9 @@
       "skipTrack": "تخطي المقطع",
       "nowPlaying": "{title}، {composer}",
       "enterVr": "دخول VR",
+      "fullScreen": "ملء الشاشة",
+      "leaveFullScreen": "الخروج من ملء الشاشة",
+      "fullScreenEsc": "لا يزال Esc يوقف اللعبة مؤقتًا؛ اضغط مطولًا على Esc للخروج من ملء الشاشة",
       "settings": "الإعدادات",
       "mainMenu": "القائمة الرئيسية",
       "switchToUltra": "التبديل إلى الفائقة الآن",
@@ -821,6 +824,27 @@
       "switchCar": "تبديل السيارة",
       "freeCamKey": "كاميرا حرة",
       "flashback": "Flashback"
+    },
+    "clip": {
+      "button": "تصدير مقطع",
+      "buttonTitle": "حفظ الإعادة حتى هنا كفيديو",
+      "title": "تصدير مقطع",
+      "intro": "فيديو للإعادة حتى موضع الإيقاف المؤقت، من الكاميرا التي تشاهدها. الصورة فقط، بلا صوت.",
+      "length": "مدة المقطع",
+      "seconds": "{seconds} ث",
+      "quality": "{height}p · {fps} fps · {container}",
+      "export": "تصدير",
+      "recording": "جارٍ التسجيل",
+      "finishing": "جارٍ إنهاء الملف",
+      "recordingNote": "تُعرض الإعادة إطارًا بإطار أثناء التسجيل، لذا قد يستغرق ذلك وقتًا أطول من مدة المقطع.",
+      "ready": "المقطع جاهز ({size} MB).",
+      "share": "مشاركة",
+      "shareTitle": "إعادة LibreCorsa",
+      "save": "حفظ",
+      "stopped": "توقف التسجيل قبل نهايته: أُغلقت الإعادة أو أُوقفت اللعبة مؤقتًا. لم يُحفظ شيء.",
+      "failed": "تعذّر على هذا المتصفح تسجيل المقطع. لم يُحفظ شيء.",
+      "cancel": "إلغاء",
+      "close": "إغلاق"
     }
   },
   "timingPanels": {

@@ -8,7 +8,7 @@ import { CONTACT_EMAIL, REPO_URL, SITE_NAME } from "@/lib/site";
 // the desktop app's own requests (launcher/update.go, launcher/toolchain.go).
 // Change this page in the same commit as anything that changes what is stored or sent.
 const DESCRIPTION = "What LibreCorsa keeps in your browser, what it sends online and when, and how to have it removed.";
-const UPDATED = "26 November 2026";
+const UPDATED = "30 November 2026";
 
 export const metadata: Metadata = {
   title: "Privacy",
@@ -72,8 +72,10 @@ export default function PrivacyPage() {
             car, the mode, the minutes driven and how many laps you completed. The site adds them to that day’s totals,
             by country, and the lap boards show the laps as each circuit’s total. It also
             says what you drove with (keyboard, controller, wheel or touch screen), on what (desktop, tablet or phone),
-            whether the track was wet, which assists were on and which version of the game you had. Each of these is
-            counted on its own, never combined with another or with the circuit or country. The report carries no
+            whether the track was wet, which assists were on and which version of the game you had, and how the game
+            ran, in wide bands: WebGL or WebGPU, the graphics preset, the frame rate (for example 60 to 90 frames a
+            second), how often it stuttered, and who made the graphics chip (such as Apple, NVIDIA or Intel, never the
+            model). Each of these is counted on its own, never combined with another or with the circuit or country. The report carries no
             name, key or id, and it can’t be tied to you or to your other sessions. Besides each circuit’s laps, the
             site shows three things made from these totals: the hours and laps driven and the number of countries, all
             added together, on the press page; the circuits and cars driven most over the last 30 days, as an order

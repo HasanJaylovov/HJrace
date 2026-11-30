@@ -61,6 +61,7 @@ import { feedbackContextOf, RequestPanel } from "@/components/menu/RequestPanel"
 import type { ReportFacts } from "@/lib/diagnostics/report-details";
 import { SourceChip } from "@/components/SourceChip";
 import { carModelSource, trackModelSource } from "@/lib/model-source";
+import { desktopFullscreenAvailable, keyboardLockSupported, toggleDesktopFullscreen, useFullscreen } from "@/lib/fullscreen";
 
 /**
  * What the HUD and the menus pass along as the player's settings (the old Display panel's props, whose rows now live
@@ -303,6 +304,9 @@ export const PauseMenu: React.FC<PauseMenuProps> = (props) => {
     [leaderboardPanel, mpRace, career, props.careerDrive, conditionsPanel, displayPanel, phoneScreen, props.reportFacts, tx]
   );
 
+  const fullscreen = useFullscreen();
+  const [fullscreenAvailable] = useState(desktopFullscreenAvailable);
+  const [escKept] = useState(keyboardLockSupported);
   const actions: { id: string; label: string; detail?: string; icon: IconName; run: () => void }[] = useMemo(
     () => [
       ...(canRestart
@@ -376,6 +380,18 @@ export const PauseMenu: React.FC<PauseMenuProps> = (props) => {
       ...(displayPanel?.vrSupported && !displayPanel.vrActive
         ? [{ id: "vr", label: tx("actions.enterVr"), icon: "vr" as const, run: displayPanel.onEnterVr }]
         : []),
+      // A desktop browser: full screen from here, with Esc kept for pausing where the browser allows (fullscreen.ts)
+      ...(fullscreenAvailable && !displayPanel?.vrActive
+        ? [
+            {
+              id: "fullscreen",
+              label: fullscreen ? tx("actions.leaveFullScreen") : tx("actions.fullScreen"),
+              detail: fullscreen && escKept ? tx("actions.fullScreenEsc") : undefined,
+              icon: fullscreen ? ("fullscreenExit" as const) : ("fullscreen" as const),
+              run: toggleDesktopFullscreen,
+            },
+          ]
+        : []),
       ...(onOpenControls
         ? [{ id: "settings", label: tx("actions.settings"), icon: "settings" as const, run: onOpenControls }]
         : []),
@@ -399,6 +415,9 @@ export const PauseMenu: React.FC<PauseMenuProps> = (props) => {
       onOpenControls,
       onExitToTitle,
       displayPanel,
+      fullscreenAvailable,
+      fullscreen,
+      escKept,
       tx,
     ]
   );

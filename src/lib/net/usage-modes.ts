@@ -43,6 +43,22 @@ export const USAGE_EXTRAS = {
   weather: ["dry", "wet"],
   /** The assist preset */
   assists: ["pro", "semi_pro", "assisted"],
+  /**
+   * What drew the stretch: WebGL, WebGPU, or WebGL standing in for a WebGPU the player picked (Ultra) but the browser
+   * or the GPU could not give
+   */
+  renderer: ["webgl", "webgpu", "webgl_fallback"],
+  /** The graphics preset the player chose (before the automatic quality's steps) */
+  quality: ["low", "medium", "high", "ultra"],
+  /**
+   * Frames drawn a second over the stretch's driving, in bands (usage-render.ts fpsBucket): under 30, 30-45, 45-60,
+   * 60-90, 90-144, 144 and over. Left out when the stretch drew too little to say
+   */
+  fps: ["lt30", "30_45", "45_60", "60_90", "90_144", "144_up"],
+  /** Drawn frames over 50 ms per minute of driving (usage-render.ts hitchBucket): none, under one, one to five, more */
+  hitches: ["none", "lt1", "1_5", "5_up"],
+  /** The GPU's maker only (usage-render.ts gpuClass), never its model or the renderer string */
+  gpu: ["apple", "nvidia", "amd", "intel", "qualcomm", "arm", "imagination", "software", "other"],
 } as const;
 export type UsageExtraName = keyof typeof USAGE_EXTRAS | "build";
 export type UsageExtras = { [K in keyof typeof USAGE_EXTRAS]?: (typeof USAGE_EXTRAS)[K][number] } & {

@@ -316,6 +316,9 @@
       "skipTrack": "Qua bài nhạc",
       "nowPlaying": "{title}, {composer}",
       "enterVr": "Vào chế độ VR",
+      "fullScreen": "Toàn màn hình",
+      "leaveFullScreen": "Thoát toàn màn hình",
+      "fullScreenEsc": "Esc vẫn tạm dừng; giữ Esc để thoát toàn màn hình",
       "settings": "Cài đặt",
       "mainMenu": "Menu chính",
       "switchToUltra": "Chuyển sang Siêu cao ngay",
@@ -821,6 +824,27 @@
       "switchCar": "Đổi xe",
       "freeCamKey": "Camera tự do",
       "flashback": "Flashback"
+    },
+    "clip": {
+      "button": "Xuất clip",
+      "buttonTitle": "Lưu phát lại đến đây thành video",
+      "title": "Xuất clip",
+      "intro": "Video phát lại đến chỗ đang tạm dừng, từ góc máy bạn đang xem. Chỉ có hình, không có âm thanh.",
+      "length": "Độ dài clip",
+      "seconds": "{seconds} giây",
+      "quality": "{height}p · {fps} fps · {container}",
+      "export": "Xuất",
+      "recording": "Đang ghi",
+      "finishing": "Đang hoàn tất tệp",
+      "recordingNote": "Khi ghi, phát lại chạy từng khung hình nên có thể lâu hơn độ dài clip.",
+      "ready": "Clip đã sẵn sàng ({size} MB).",
+      "share": "Chia sẻ",
+      "shareTitle": "Phát lại LibreCorsa",
+      "save": "Lưu",
+      "stopped": "Việc ghi đã dừng trước khi xong: phát lại đã bị đóng hoặc trò chơi bị tạm dừng. Không có gì được lưu.",
+      "failed": "Trình duyệt này không ghi được clip. Không có gì được lưu.",
+      "cancel": "Hủy",
+      "close": "Đóng"
     }
   },
   "timingPanels": {

@@ -1,4 +1,5 @@
 import { GPU_TIME_TRUSTED_RATIO, percentile } from "./adaptive-quality";
+import { cpuPressure, type CpuPressureState } from "./cpu-pressure";
 import { GPU_PASSES, type GpuFrameTime, type GpuLayer, type GpuPass } from "./gpu-layer";
 import { METER_PASSES, diffTotals, emptyTotals, type MeterPass, type PassMeter, type PassTotals } from "./pass-meter";
 
@@ -22,6 +23,10 @@ import { METER_PASSES, diffTotals, emptyTotals, type MeterPass, type PassMeter, 
  * Where the browser reports Long Animation Frames (Chromium 123+), each line also counts the frames it flagged (over
  * 50 ms), their blocking time and the scripts that took the most of them (source, function, what called it), and a
  * frame over LOAF_NOTE_MS gets an event line of its own with its scripts: a hitch says whose work it was.
+ *
+ * Where the browser reports the CPU's pressure (cpu-pressure.ts, Compute Pressure: Chromium on desktop and Android),
+ * each line says the worst state it saw (nominal, fair, serious, critical; `-` without an observer), next to the
+ * step-down level it may hurry.
  *
  * With the pass meter (pass-meter.ts), each line also splits the page's render work per drawn frame: the CPU ms of
  * the view, the shadow maps, the reflection probe, the mirrors and the post chain, the draw calls and renders, and on
@@ -68,6 +73,8 @@ export interface PerfRow {
   /** The drawing buffer (px) and the step-down level then */
   size: string;
   level: number;
+  /** The worst CPU pressure seen in the line's window (null: the browser reports none) */
+  pressure: CpuPressureState | null;
   /** The render work per drawn frame from the pass meter (null without one) */
   cpu: CpuSplit | null;
   /** Long Animation Frames (null where the browser has none): their count, blocking ms and top scripts */
@@ -132,7 +139,7 @@ export function formatPerfReport(d: PerfReportData): string {
     `device: ${d.device}`,
     `now: ${d.settings}`,
     "",
-    "time   state   fps  p50   p95   max   long  work50 work95  sim/s  worker      heap   size        step  gpu50 gpu95  gpu split  | cpu split per frame | long animation frames",
+    "time   state   fps  p50   p95   max   long  work50 work95  sim/s  worker      heap   size        step  cpu-pressure  gpu50 gpu95  gpu split  | cpu split per frame | long animation frames",
   ];
   for (const r of d.rows) {
     const worker = r.workerPct === null ? "-" : `${r1(r.workerPct)}% ${r1(r.workerMaxMs ?? 0)}ms`;
@@ -152,6 +159,7 @@ export function formatPerfReport(d: PerfReportData): string {
         (r.heapMb === null ? "-" : `${Math.round(r.heapMb)}MB`).padStart(6),
         r.size.padStart(11),
         String(r.level).padStart(5),
+        (r.pressure ?? "-").padStart(13),
         (r.gpu50 === null ? "-" : `${gpuOverFrame(r) ? "*" : ""}${r1(r.gpu50)}`).padStart(6),
         (r.gpu95 === null ? "-" : String(r1(r.gpu95))).padStart(5),
         r.gpuPasses ? ` ${gpuSplit(r.gpuPasses)}` : "",
@@ -185,7 +193,11 @@ interface Window10 {
   loafBlockMs: number;
   /** Script ms by "source function (invoker)" */
   loafScripts: Map<string, number>;
+  /** The worst CPU pressure seen (index in PRESSURE_ORDER; -1: none reported) */
+  pressure: number;
 }
+
+const PRESSURE_ORDER: readonly CpuPressureState[] = ["nominal", "fair", "serious", "critical"];
 
 const freshWindow = (startMs: number): Window10 => ({
   startMs,
@@ -202,6 +214,7 @@ const freshWindow = (startMs: number): Window10 => ({
   loafN: 0,
   loafBlockMs: 0,
   loafScripts: new Map(),
+  pressure: -1,
 });
 
 /** The parts of a Long Animation Frame entry read here (PerformanceLongAnimationFrameTiming) */
@@ -326,6 +339,8 @@ export class SessionPerfMonitor {
       this.lastDrawnMs = nowMs;
       return;
     }
+    const pressure = cpuPressure();
+    if (pressure) this.win.pressure = Math.max(this.win.pressure, PRESSURE_ORDER.indexOf(pressure));
     const w = this.win;
     const dt = nowMs - this.lastFrameMs;
     this.lastFrameMs = nowMs;
@@ -396,6 +411,7 @@ export class SessionPerfMonitor {
       gpuPasses,
       size: this.gpuLayer.drawingBufferSize(),
       level: this.state.level,
+      pressure: w.pressure >= 0 ? PRESSURE_ORDER[w.pressure] : null,
       cpu: this.cpuSplit(work.length),
       loaf: this.loafSeen ? { n: w.loafN, blockMs: w.loafBlockMs, top: topScripts(w.loafScripts, LOAF_TOP) } : null,
     });
