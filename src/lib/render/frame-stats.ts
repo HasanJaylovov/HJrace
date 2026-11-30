@@ -46,12 +46,17 @@ let graphics: string | null = null;
  */
 const stretch = { frames: 0, ms: 0, long: 0 };
 
-/** A frame drawn while driving, `intervalMs` after the one before it */
-export function noteDrivingFrame(intervalMs: number, nowMs: number = performance.now()): void {
+/**
+ * A frame drawn while driving, `intervalMs` after the one before it. `warm`: past the session's warm-up (shaders and
+ * textures still arriving in its first seconds on track), the frames the usage counter's bands count
+ */
+export function noteDrivingFrame(intervalMs: number, nowMs: number = performance.now(), warm = true): void {
   if (!(intervalMs > 0) || intervalMs > MAX_INTERVAL_MS) return;
-  stretch.frames++;
-  stretch.ms += intervalMs;
-  if (intervalMs > LONG_FRAME_MS) stretch.long++;
+  if (warm) {
+    stretch.frames++;
+    stretch.ms += intervalMs;
+    if (intervalMs > LONG_FRAME_MS) stretch.long++;
+  }
   intervals[next] = intervalMs;
   next = (next + 1) % CAPACITY;
   count = Math.min(count + 1, CAPACITY);

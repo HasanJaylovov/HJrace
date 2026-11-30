@@ -2728,6 +2728,8 @@ export class DriveSession {
     if (startLevel > 0) {
       rememberLevel(settings.graphics.quality, settings.graphics.renderScale, startLevel, performance.now(), planOpts(settings.graphics));
     }
+    /** The session's first drawn driving frame (ms; -1 before it): the warm-up the usage counter's bands leave out */
+    let firstDrivingFrameMs = -1;
     /** The governor was fed last frame (driving), so the frame that stops driving restarts its grace once */
     let governorFed = false;
     let qualityNoticeId = 0;
@@ -7120,7 +7122,11 @@ export class DriveSession {
         governor.interrupt();
       }
       // The bug report's frame rate: the same frames, whether or not the automatic quality is on
-      if (driving && draw && !inVr) noteDrivingFrame(drawIntervalMs, nowMs);
+      if (driving && draw && !inVr) {
+        if (firstDrivingFrameMs < 0) firstDrivingFrameMs = nowMs;
+        // The usage counter's frame bands leave the session's warm-up out, as the automatic quality does
+        noteDrivingFrame(drawIntervalMs, nowMs, nowMs - firstDrivingFrameMs >= STEP_DOWN.startGraceMs);
+      }
 
       // Paused or in menus: 4 Hz keeps remote players current without burning 30 Hz HUD commits.
       // Driving: 30 Hz on desktop, 20 Hz on touch devices to reduce mobile main-thread React overhead.

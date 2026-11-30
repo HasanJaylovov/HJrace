@@ -12,8 +12,8 @@ import type { UsageExtras } from "./usage-modes";
 type Extra<K extends keyof UsageExtras> = NonNullable<UsageExtras[K]>;
 
 /**
- * Seconds of drawn driving frames a stretch needs before its frame rate and hitches are reported: less says more
- * about the warm-up than about the machine
+ * Seconds of drawn driving frames a stretch needs before its frame rate and hitches are reported (the session's first
+ * 20 s on track are never counted: frame-stats.ts noteDrivingFrame `warm`)
  */
 export const USAGE_MIN_FRAME_S = 20;
 

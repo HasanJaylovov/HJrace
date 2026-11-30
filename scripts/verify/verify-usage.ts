@@ -348,7 +348,11 @@ async function main() {
     takeStretchFrames();
     for (let i = 0; i < 1500; i++) noteDrivingFrame(i % 300 === 0 ? 80 : 16.6, i);
     const taken = takeStretchFrames();
-    check('hardware: a stretch\'s frames, its long ones, then a fresh count', taken.frames === 1500 && taken.long === 5 && Math.abs(taken.ms - (1495 * 16.6 + 5 * 80)) < 0.5 && takeStretchFrames().frames === 0, JSON.stringify(taken));
+    noteDrivingFrame(100, 2000, false);
+    check('hardware: a frame in the warm-up is not counted', takeStretchFrames().frames === 0);
+    for (let i = 0; i < 1500; i++) noteDrivingFrame(i % 300 === 0 ? 80 : 16.6, i);
+    const taken2 = takeStretchFrames();
+    check('hardware: a stretch\'s frames, its long ones, then a fresh count', taken.frames === 1500 && taken.long === 5 && Math.abs(taken.ms - (1495 * 16.6 + 5 * 80)) < 0.5 && taken2.frames === 1500 && takeStretchFrames().frames === 0, JSON.stringify(taken));
     let endedN = 0;
     const endClock = new UsageClock(() => {}, () => t, () => endedN++);
     endClock.set(at, true);
