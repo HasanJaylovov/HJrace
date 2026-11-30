@@ -4,8 +4,8 @@ import React, { useMemo } from "react";
 import { useTranslations } from "use-intl/react";
 import type { PlayerDamageStatus } from "@/types/f1";
 import { Icon } from "@/components/ui/icons/Icon";
-import { t as tr } from "@/i18n/runtime";
-import { HUD_CAUTION, HUD_GLASS, HUD_LBL, HUD_LOSS, perLanguage } from "./hud-format";
+import { HUD_CAUTION, HUD_GLASS, HUD_LBL, HUD_LOSS } from "./hud-format";
+import { worstPart } from "./damage-words";
 import { skinCss, SkinPanel, useHudSkin } from "./styles/third-party-skin";
 import { TopDownCar } from "./styles/game-style-parts";
 import type { CarClassCode } from "@/components/ui/badges/class-colors";
@@ -19,34 +19,6 @@ export function damageColor(d: number): string {
 }
 
 const pct = (d: number) => `${Math.round(d * 100)}%`;
-
-const partWords = perLanguage(() => ({
-  frontWing: tr("hud.damageWidget.part.frontWing"),
-  rearWing: tr("hud.damageWidget.part.rearWing"),
-  floor: tr("hud.damageWidget.part.floor"),
-  frontAero: tr("hud.damageWidget.part.frontAero"),
-  rearAero: tr("hud.damageWidget.part.rearAero"),
-  bodywork: tr("hud.damageWidget.part.bodywork"),
-  suspension: tr("hud.damageWidget.part.suspension"),
-}));
-
-/**
- * The part that is worst off, in a word or two, named for the car's body: an open-wheeler's wings and floor, a closed
- * car's (GT, prototype, classic, road) front and rear aero and bodywork
- */
-export function worstPart(d: PlayerDamageStatus, carClass: CarClassCode = "openWheel"): string {
-  const susp = Math.max(...d.suspension);
-  const w = partWords();
-  const open = carClass === "openWheel";
-  const parts: [string, number][] = [
-    [open ? w.frontWing : w.frontAero, d.front],
-    [open ? w.rearWing : w.rearAero, d.rear],
-    [open ? w.floor : w.bodywork, Math.max(d.left, d.right)],
-    [w.suspension, susp],
-  ];
-  parts.sort((a, b) => b[1] - a[1]);
-  return parts[0][0];
-}
 
 /**
  * The player's car from above, drawn for its class (an open-wheeler or a closed car, as the layouts' own drawings):

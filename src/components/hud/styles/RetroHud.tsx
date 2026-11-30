@@ -47,7 +47,8 @@ import {
   tyreHeatColor,
 } from "../hud-format";
 import { aeroReadout } from "../aero-label";
-import { damageColor, worstPart } from "../DamageWidget";
+import { damageColor } from "../DamageWidget";
+import { worstPart } from "../damage-words";
 import { pedalLayers } from "../PedalBars";
 import { type WeatherHudState } from "../WeatherBadge";
 import { anchor, deltaColor, formatOnce, gearLabel, liveMessage, MiniMap, type HudDesignProps, type HudMap } from "./hud-style-parts";
