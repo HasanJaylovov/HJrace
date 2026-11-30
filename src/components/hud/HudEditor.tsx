@@ -145,37 +145,57 @@ const overlapArea = (a: Box, b: Box) =>
 const tabSize = (coarse: boolean) => ({ w: coarse ? 210 : 150, h: coarse ? 32 : 20 });
 type TabAt = "above" | "below" | "inside";
 
+/** A name tab's box for a frame (px) */
+function tabBox(b: Box, at: TabAt, coarse: boolean): Box {
+  const t = tabSize(coarse);
+  const top = at === "above" ? b.top - 8 - t.h : at === "below" ? b.top + b.height + 8 : b.top;
+  return { left: b.left - 4 + (at === "inside" ? 4 : 0), top, width: t.w, height: t.h };
+}
+
 /**
  * Where each frame's name tab goes: above the frame, or under it, wherever that is on screen and clear of the other
- * frames; failing both, inside its top corner (touch clusters sit edge to edge, and a phone has little room)
+ * frames and the tabs placed before it; failing both, inside its top corner (touch clusters sit edge to edge, and a
+ * phone has little room)
  */
 function tabPlaces(frames: [string, Box][], vh: number, coarse: boolean): Record<string, TabAt> {
-  const tab = tabSize(coarse);
   const out: Record<string, TabAt> = {};
+  const taken: Box[] = [];
+  const grown = (o: Box): Box => ({ left: o.left - 4, top: o.top - 4, width: o.width + 8, height: o.height + 8 });
   for (const [key, b] of frames) {
-    const clear = (top: number) =>
-      top >= 0 &&
-      top + tab.h <= vh &&
-      frames.every(([k, o]) => k === key || overlapArea({ left: b.left - 4, top, width: tab.w, height: tab.h }, { left: o.left - 4, top: o.top - 4, width: o.width + 8, height: o.height + 8 }) === 0);
-    out[key] = clear(b.top - 8 - tab.h) ? "above" : clear(b.top + b.height + 8) ? "below" : "inside";
+    const clear = (at: TabAt) => {
+      const t = tabBox(b, at, coarse);
+      return (
+        t.top >= 0 &&
+        t.top + t.height <= vh &&
+        frames.every(([k, o]) => k === key || overlapArea(t, grown(o)) === 0) &&
+        taken.every((o) => overlapArea(t, o) === 0)
+      );
+    };
+    const at: TabAt = clear("above") ? "above" : clear("below") ? "below" : "inside";
+    out[key] = at;
+    taken.push(tabBox(b, at, coarse));
   }
   return out;
 }
 
-/** The space a frame takes with its tab and its handle (px): the bar keeps off it */
-function frameReach(b: Box, tab: TabAt, coarse: boolean): Box {
-  const t = tabSize(coarse);
-  const handle = coarse ? 44 : 28;
-  const top = tab === "above" ? b.top - 8 - t.h : b.top - 4;
-  const bottom = tab === "below" ? b.top + b.height + 8 + t.h : b.top + b.height + 4;
-  return { left: b.left - handle, top, width: b.width + 2 * handle, height: bottom - top };
+/** What the bar should keep off, and how much: a frame, and (four times as much) its name tab and its handle */
+function frameReach(b: Box, tab: TabAt, handle: Dir, coarse: boolean): { box: Box; weight: number }[] {
+  const size = coarse ? 44 : 28;
+  return [
+    { box: { left: b.left - 4, top: b.top - 4, width: b.width + 8, height: b.height + 8 }, weight: 1 },
+    { box: tabBox(b, tab, coarse), weight: 4 },
+    {
+      box: { left: handle.x > 0 ? b.left + b.width + 4 : b.left - 4 - size, top: handle.y > 0 ? b.top + b.height - size : b.top - 4, width: size, height: size },
+      weight: 4,
+    },
+  ];
 }
 
 /**
  * Where the bar goes: where it covers no frame, its tab or its handle, as near as it can to its usual place (centred, a
  * third of the way down; the middle on a short screen); where every place covers one, the place that covers least
  */
-function barPlaceFor(reach: Box[], bar: { width: number; height: number }, vw: number, vh: number): { x: number; y: number } {
+function barPlaceFor(reach: { box: Box; weight: number }[], bar: { width: number; height: number }, vw: number, vh: number): { x: number; y: number } {
   const want = { x: (vw - bar.width) / 2, y: (vh <= 512 ? vh / 2 : vh * 0.34) - bar.height / 2 };
   const xs: number[] = [];
   const ys: number[] = [];
@@ -189,7 +209,7 @@ function barPlaceFor(reach: Box[], bar: { width: number; height: number }, vw: n
   for (const x of xs) {
     for (const y of ys) {
       const box = { left: x, top: y, width: bar.width, height: bar.height };
-      const cost = reach.reduce((sum, r) => sum + overlapArea(box, r), 0);
+      const cost = reach.reduce((sum, r) => sum + r.weight * overlapArea(box, r.box), 0);
       const away = Math.hypot(x - want.x, (y - want.y) * 2);
       if (cost < bestCost || (cost === bestCost && away < bestAway)) {
         best = { x, y };
@@ -424,27 +444,61 @@ export function HudEditor({ parts, hudRootRef, onChange, touch, onDone, onCancel
 
   // Each name tab where it covers no other frame; the bar where it covers no frame, tab or handle
   const coarse = isCoarse();
-  const frameList: [string, Box][] = [
-    ...HUD_PART_IDS.flatMap((id): [string, Box][] => (boxes[id] ? [[keyOf({ kind: "hud", id }), boxes[id]!]] : [])),
-    ...touchIds.map((id): [string, Box] => [keyOf({ kind: "touch", id }), tBoxes[id]!]),
+  const frameList: [string, Box, Dir][] = [
+    ...HUD_PART_IDS.flatMap((id): [string, Box, Dir][] => (boxes[id] ? [[keyOf({ kind: "hud", id }), boxes[id]!, HANDLE[id]]] : [])),
+    ...touchIds.map((id): [string, Box, Dir] => [keyOf({ kind: "touch", id }), tBoxes[id]!, touchHandle(touchTarget?.sides[id])]),
   ];
   const vh = typeof window === "undefined" ? 0 : window.innerHeight;
-  const tabs = tabPlaces(frameList, vh, coarse);
+  const tabs = tabPlaces(frameList.map(([k, b]) => [k, b]), vh, coarse);
   const barRef = useRef<HTMLDivElement | null>(null);
   const [barAt, setBarAt] = useState<{ x: number; y: number } | null>(null);
+  // Dragged by the player (a crowded phone may leave it no free place): it stays where they put it
+  const [barMoved, setBarMoved] = useState(false);
+  const barDrag = useRef<{ pointerId: number; startX: number; startY: number; at: { x: number; y: number } } | null>(null);
+  useEffect(() => {
+    const onMove = (e: PointerEvent) => {
+      const d = barDrag.current;
+      const el = barRef.current;
+      if (!d || e.pointerId !== d.pointerId || !el) return;
+      const r = el.getBoundingClientRect();
+      setBarAt({
+        x: Math.round(clamp(d.at.x + e.clientX - d.startX, 0, Math.max(0, window.innerWidth - r.width))),
+        y: Math.round(clamp(d.at.y + e.clientY - d.startY, 0, Math.max(0, window.innerHeight - r.height))),
+      });
+      setBarMoved(true);
+    };
+    const onUp = (e: PointerEvent) => {
+      if (barDrag.current?.pointerId === e.pointerId) barDrag.current = null;
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+    };
+  }, []);
+  const startBarDrag = (e: React.PointerEvent) => {
+    const el = barRef.current;
+    if (!el || barDrag.current || (e.target as HTMLElement).closest("button")) return;
+    e.preventDefault();
+    const r = el.getBoundingClientRect();
+    barDrag.current = { pointerId: e.pointerId, startX: e.clientX, startY: e.clientY, at: { x: r.left, y: r.top } };
+  };
   const frameSig = frameList.map(([k, b]) => `${k}:${b.left},${b.top},${b.width},${b.height}`).join(";");
   useLayoutEffect(() => {
-    if (active) return;
+    if (active || barMoved) return;
     const el = barRef.current;
     if (!el) return;
     const r = el.getBoundingClientRect();
     if (r.width <= 0 || r.height <= 0) return;
-    const reach = frameList.map(([k, b]) => frameReach(b, tabs[k], coarse));
+    const reach = frameList.flatMap(([k, b, h]) => frameReach(b, tabs[k], h, coarse));
     const next = barPlaceFor(reach, { width: r.width, height: r.height }, window.innerWidth, window.innerHeight);
     setBarAt((prev) => (prev && prev.x === next.x && prev.y === next.y ? prev : next));
     // frameSig stands for the frames' boxes, and the tabs follow from them
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [frameSig, active, coarse]);
+  }, [frameSig, active, coarse, barMoved]);
 
   /** One frame: the panel's or cluster's outline, its name tab with buttons, and its resize handle */
   const frame = (
@@ -581,10 +635,15 @@ export function HudEditor({ parts, hudRootRef, onChange, touch, onDone, onCancel
           screen gets a narrower bar that fits between the panels and the touch controls */}
       <div
         ref={barRef}
-        className={`lc-ui-zoom flex w-[min(560px,calc(100vw-32px))] flex-col gap-3 rounded-lc-tile border border-lc-line bg-lc-void/90 p-4 shadow-lc-pop sm:flex-row sm:flex-wrap sm:items-center short:w-[min(400px,calc(100vw-32px))] short:gap-2 short:p-3 ${active ? "" : "pointer-events-auto"}`}
+        onPointerDown={startBarDrag}
+        className={`lc-ui-zoom flex w-[min(560px,calc(100vw-32px))] cursor-move flex-col gap-3 rounded-lc-tile border border-lc-line bg-lc-void/90 p-4 shadow-lc-pop sm:flex-row sm:flex-wrap sm:items-center short:w-[min(400px,calc(100vw-32px))] short:gap-2 short:p-3 ${active ? "" : "pointer-events-auto"}`}
       >
         <div className="min-w-0 flex-1 sm:min-w-[200px]">
-          <h2 className="lc-title text-[15px] text-lc-chalk">{tx(touchTarget ? "titleTouch" : "title")}</h2>
+          {/* The bar moves too: drag it by anything but its buttons */}
+          <h2 className="lc-title flex items-center gap-2 text-[15px] text-lc-chalk">
+            <Icon name="move" size="xs" className="shrink-0 text-lc-fog" />
+            {tx(touchTarget ? "titleTouch" : "title")}
+          </h2>
           <p className="mt-1 text-[12px] leading-snug text-lc-fog short:hidden">{tx(touchTarget ? "hintTouch" : "hint")}</p>
         </div>
         <div className="flex shrink-0 grow flex-wrap items-center justify-end gap-2">
