@@ -4216,6 +4216,8 @@ export class DriveSession {
           restore: () => reflectionProbe.viewReach.restore(),
         }
       : null;
+    // (the HUD's virtual mirror too)
+    virtualMirror.setReach(mirrorReach);
     /** The LC26 body the wheel display and mirrors above were built for */
     let lc26ExtrasFor: THREE.Object3D | null = null;
     /** The ported body (`PORTED_BODY`) whose mirrors.ini mirrors were looked for: a livery can bring another body */

@@ -102,6 +102,8 @@ export class VirtualMirror {
   private readonly prevScissor = new THREE.Vector4();
   private readonly size = new THREE.Vector2();
   private readonly shadows = new ShadowHold();
+  /** WebGPU: the reflection probe's cull of the circuit's merged meshes (probe-reach.ts), see `setReach` */
+  private reach: { hideOutside(camera: THREE.Camera): void; restore(): void } | null = null;
 
   constructor(
     renderer: THREE.WebGLRenderer,
@@ -134,6 +136,14 @@ export class VirtualMirror {
   }
 
   /**
+   * WebGPU: the rear view leaves out the circuit meshes with nothing inside its view (each merged mesh spans the lap and
+   * passes the frustum test); the GPU would have clipped them, so the picture is the same
+   */
+  setReach(reach: { hideOutside(camera: THREE.Camera): void; restore(): void } | null): void {
+    this.reach = reach;
+  }
+
+  /**
    * Before the main render: refresh the rear view when the mirror is on and `refresh` says this frame does
    * (`MirrorClock`). `hide` is the player's car, kept out of its own mirror.
    */
@@ -162,8 +172,10 @@ export class VirtualMirror {
     try {
       r.setRenderTarget(this.rt as THREE.WebGLRenderTarget);
       r.clear();
+      this.reach?.hideOutside(this.cam);
       r.render(this.scene, this.cam);
     } finally {
+      this.reach?.restore();
       r.setRenderTarget(prevTarget);
       this.shadows.release(r);
       hide.visible = visible;
