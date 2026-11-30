@@ -457,6 +457,8 @@ export class RoomAiHost {
   seed?: number;
   private drivers: RoomAiDrivers | null = null;
   private key: { raceId: string; car: SimulatorCar } | null = null;
+  /** Page time the last making of the AI cars took (ms): a hitch on the host's first frame of the race */
+  lastBuildMs = 0;
 
   /** The AI cars of the room race on track, made for it on its first frame (null: none, or not the host) */
   sync(race: MultiplayerRace | null, frame: MultiplayerRaceFrame | null, ctx: RoomAiHostContext): RoomAiDrivers | null {
@@ -471,6 +473,7 @@ export class RoomAiHost {
     // A new race, or the host's car changed before the start (the room's class swapped it): the AI cars made in it
     const roster = (mp.lobby?.ai ?? []).filter((a) => want.start.grid.includes(a.id));
     this.key = { raceId: want.start.id, car: ctx.car };
+    const t0 = typeof performance !== 'undefined' ? performance.now() : 0;
     this.drivers =
       roster.length === 0
         ? null
@@ -488,6 +491,7 @@ export class RoomAiHost {
             ...(this.seed !== undefined ? { seed: this.seed } : {}),
           });
     if (this.drivers && ctx.trackRoot) this.drivers.field.attachTrackRoot(ctx.trackRoot);
+    this.lastBuildMs = typeof performance !== 'undefined' ? performance.now() - t0 : 0;
     return this.drivers;
   }
 

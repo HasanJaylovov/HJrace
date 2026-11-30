@@ -26,7 +26,7 @@ const stats = (xs: number[]) => {
 const fmt = (v: number) => v.toFixed(2).padStart(6);
 
 console.log(`room host frame cost, ${TRACK}, host + 1 guest, ${RACE_S} s racing (first ${WARMUP_S} s left out), ms per 60 Hz frame`);
-console.log('pass  AI   frame mean   p50    p95    max   | AI cars mean   p95 | host car mean');
+console.log('pass  AI   frame mean   p50    p95    max   | AI cars mean   p95 | host car mean | AI made (ms)');
 for (const pass of [1, 2]) {
   for (const n of pass === 1 ? [0, 1, 2] : [2, 1, 0]) {
     const h = new RoomRaceHarness(circuit.track, circuit.root, { trackId: TRACK, vehicle: 'lc26', aiDrivers: n, laps: 5, guest: true });
@@ -38,7 +38,7 @@ for (const pass of [1, 2]) {
     const ai = stats(h.aiMs.slice(skip));
     const car = stats(h.hostCarMs.slice(skip));
     console.log(
-      `  ${pass}    ${n}   ${fmt(f.mean)}   ${fmt(f.p50)} ${fmt(f.p95)} ${fmt(f.max)}   | ${n === 0 ? '     -      -' : `${fmt(ai.mean)} ${fmt(ai.p95)}`} | ${fmt(car.mean)}`,
+      `  ${pass}    ${n}   ${fmt(f.mean)}   ${fmt(f.p50)} ${fmt(f.p95)} ${fmt(f.max)}   | ${n === 0 ? '     -      -' : `${fmt(ai.mean)} ${fmt(ai.p95)}`} | ${fmt(car.mean)}        | ${n === 0 ? '-' : fmt(h.roomAi.lastBuildMs)}`,
     );
   }
 }
