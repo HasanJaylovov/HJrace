@@ -3,10 +3,11 @@
     "date": "2026-12-01",
     "title": "Road America",
     "items": [
-      "Added Road America in Wisconsin, by LilSki and Johnr777 with TV cameras by Leonardo Ratafiá, used with permission: 6.44 km of long straights and fast sweepers through the woods, up the hill to the Corvette Bridge and on through the Carousel, the Kink and Canada Corner."
+      "Added Road America in Wisconsin, by LilSki and Johnr777 with TV cameras by Leonardo Ratafiá, used with permission: 6.44 km of long straights and fast sweepers through the woods, up the hill to the Corvette Bridge and on through the Carousel, the Kink and Canada Corner.",
+      "Road America also has its motorcycle course, which leaves the Kink for a slower loop of its own to the left before rejoining the lap (6.49 km)."
     ],
-    "commits": 11,
-    "lastSha": "e13f77f5df2d872a30cd971d56b161db2b9d5bbc"
+    "commits": 20,
+    "lastSha": "ebb8de96907d4e7a8f4075cea67535f299f177fd"
   },
   {
     "date": "2026-11-30",

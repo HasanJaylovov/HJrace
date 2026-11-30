@@ -39,6 +39,7 @@ export const VENUE_MODELS: readonly VenueModel[] = [
   { venue: "okayama", build: "7c5a1d41", ktx2Build: "52e7ecf3", layouts: ["okayama", "okayama_drift", "okayama_piper"] },
   { venue: "riverside", build: "0d0df39d", ktx2Build: "1ff34ab0", layouts: ["riverside", "riverside_short", "riverside_nascar"] },
   { venue: "watkins_glen", build: "8bfec9ed", ktx2Build: "9e90c846", layouts: ["watkins_glen", "watkins_glen_short"] },
+  { venue: "road_america", build: "d483bf19", ktx2Build: "1921e825", layouts: ["road_america", "road_america_moto"] },
 ];
 
 /** A layout's two files (relative to the base path) */

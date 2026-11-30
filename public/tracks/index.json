@@ -804,5 +804,26 @@
       "note": "Circuit by LilSki, buildings and objects by Johnr777, TV cameras by Leonardo Ratafiá. Used with permission."
     },
     "quality": "sim"
+  },
+  {
+    "id": "road_america_moto",
+    "name": "Road America",
+    "layout": "Motorcycle course",
+    "country": "United States",
+    "city": "Elkhart Lake, Wisconsin",
+    "lengthM": 6494.41,
+    "turns": 13,
+    "direction": "clockwise",
+    "dataUrl": "/tracks/road_america_moto/track_data.json",
+    "credit": {
+      "title": "Road America",
+      "author": "LilSki and Johnr777",
+      "url": "https://www.overtake.gg/downloads/road-america.32732/",
+      "short": null,
+      "license": "Used with permission",
+      "licenseUrl": "https://www.overtake.gg/downloads/road-america.32732/",
+      "note": "Circuit by LilSki, buildings and objects by Johnr777, TV cameras by Leonardo Ratafiá. Used with permission."
+    },
+    "quality": "sim"
   }
 ]
