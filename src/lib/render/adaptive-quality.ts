@@ -783,9 +783,10 @@ export function orderForBound(
 ): readonly RungId[] {
   const current = opts?.order ?? defaultOrder(opts, quality);
   if (opts?.touch) return current;
-  if (gpuTimed && bound !== "gpu") {
+  if (gpuTimed && bound === "cpu") {
     // Fewer pixels give a CPU-bound frame nothing back and only blur the picture ("Ultra is too blurry"): last, and
-    // never taken on such a frame (resolutionStepRefused)
+    // never taken on such a frame (resolutionStepRefused). An unclear reading (a mid-range one, or a timer that reads
+    // more than the frame: Mac WebGL over Metal) keeps the order below
     const base = orderForBound(quality, renderScale, taken, bound, opts, false);
     const done = base.slice(0, Math.max(0, taken));
     const later = base.slice(Math.max(0, taken));
@@ -813,11 +814,11 @@ export const RESOLUTION_RUNGS: readonly RungId[] = ["upQuality", "upBalanced", "
 export const isResolutionRung = (id: RungId) => RESOLUTION_RUNGS.includes(id);
 
 /**
- * Whether a step onto `next` must not be taken: a resolution rung on a frame the GPU timer says the GPU isn't holding
- * (desktop with a timer). Without a timer, or on touch, the ladder's order stands as before
+ * Whether a step onto `next` must not be taken: a resolution rung on a frame the GPU timer reads as CPU-bound (desktop
+ * with a timer). An unclear reading, no timer, or touch: the ladder's order stands as before
  */
 export function resolutionStepRefused(next: RungId | undefined, bound: FrameBound, gpuTimed: boolean, touch: boolean): boolean {
-  return next !== undefined && !touch && gpuTimed && bound !== "gpu" && isResolutionRung(next);
+  return next !== undefined && !touch && gpuTimed && bound === "cpu" && isResolutionRung(next);
 }
 
 /**
@@ -1047,11 +1048,21 @@ export class QualityGovernor {
     this.maxLevel = level;
   }
 
-  /** The ladder's full length again after capAt (when the GPU becomes the bottleneck) */
+  /** The ladder's full length again after capAt (when the frames are no longer CPU-bound) */
   uncap(): void {
     if (this.cappedFrom === null) return;
     this.maxLevel = this.cappedFrom;
     this.cappedFrom = null;
+    this.floorSaid = false;
+  }
+
+  /** Capped short of the ladder's end by capAt */
+  get capped(): boolean {
+    return this.cappedFrom !== null;
+  }
+
+  /** Capped and still CPU-bound at the cap: the next slow windows are judged again (their floor event asks again) */
+  rearm(): void {
     this.floorSaid = false;
   }
 

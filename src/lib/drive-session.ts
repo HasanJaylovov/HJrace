@@ -2935,8 +2935,13 @@ export class DriveSession {
       const g = settings.graphics;
       const why = `90% of frames within ${event.p90Ms.toFixed(1)} ms against a ${event.budgetMs.toFixed(1)} ms budget`;
       if (event.kind === "floor") {
-        // Capped short of the resolution rungs (below) and the GPU holds the frames now: they can be taken again
-        if (frameBound(gpuLayer.recentGpuMs(nowMs), event.budgetMs, event.p90Ms) === "gpu") governor.uncap();
+        // Capped short of the resolution rungs (below): taken again once a reading isn't CPU-bound; still CPU-bound,
+        // asked again on the next slow windows (no floor notice: the rungs that help the CPU are all taken, not all)
+        if (governor.capped) {
+          if (frameBound(gpuLayer.recentGpuMs(nowMs), event.budgetMs, event.p90Ms) !== "cpu") governor.uncap();
+          else governor.rearm();
+          return;
+        }
         sessionPerf?.note(nowMs, `still slow with every step taken (${why})`);
         // The one thing left is the player's: 30 fps
         if (g.fpsCap === 0) this.publish({ qualityNotice: { id: ++qualityNoticeId, kind: "floor" } });
@@ -2946,12 +2951,12 @@ export class DriveSession {
       const gpuMs = gpuLayer.recentGpuMs(nowMs);
       const bound = frameBound(gpuMs, event.budgetMs, event.p90Ms);
       rungOrder = orderForBound(g.quality, g.renderScale, event.level - 1, bound, planOpts(g), gpuMs !== null);
-      // A resolution rung is taken only when the GPU is the bottleneck (with a timer, on desktop): on a CPU-bound or
-      // unclear reading the step is not taken and the ladder stops short of those rungs until the GPU holds the frames
+      // A resolution rung is not taken on a CPU-bound reading (with a timer, on desktop): the ladder stops short of those
+      // rungs until a reading isn't CPU-bound
       const nextRung = ladderFor(g.quality, g.renderScale, planOpts(g))[event.level - 1]?.id;
       if (resolutionStepRefused(nextRung, bound, gpuMs !== null, touchGraphics)) {
         governor.capAt(event.level - 1);
-        console.info(`[quality] not stepping to ${nextRung}: GPU ${gpuMs!.toFixed(1)} ms a frame (${bound ?? "unclear"}), resolution steps wait for a GPU-bound reading`);
+        console.info(`[quality] not stepping to ${nextRung}: GPU ${gpuMs!.toFixed(1)} ms a frame (${bound ?? "unclear"}), resolution steps wait until the frames aren't CPU-bound`);
         sessionPerf?.note(nowMs, `resolution step ${nextRung} refused (GPU ${gpuMs!.toFixed(1)} ms, ${bound ?? "unclear"})`);
         return;
       }
