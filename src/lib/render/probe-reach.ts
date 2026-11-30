@@ -12,7 +12,8 @@ import { staticShadowRoots, staticRootsSignature } from "./static-shadow-epoch";
  * only when one of its boxes meets the face's frustum, far plane included. The GPU would have clipped everything left
  * out, so the picture is the same.
  *
- * Only fixed meshes under the static roots (`staticShadowRoots`: the circuit) and only after their boxes are built:
+ * Only fixed meshes under the static roots (`staticShadowRoots`: the circuit) whose vertices no shader moves (a
+ * position node, the drifting objects' slots), and only after their boxes are built:
  * built a few meshes a frame (`step`), a mesh not yet done or whose geometry changed is drawn as before. Instanced,
  * skinned and batched meshes are always drawn.
  */
@@ -20,6 +21,8 @@ import { staticShadowRoots, staticRootsSignature } from "./static-shadow-epoch";
 const CELL_M = 48;
 /** Cells per side of a tile: a tile's box is tested first, its cells' boxes only when it meets the frustum */
 const TILE_CELLS = 8;
+/** Room around each box: the wires' distance widening (wire-aa), rounding (m) */
+const PAD_M = 2;
 /** Building budget a frame (ms) */
 const STEP_BUDGET_MS = 1;
 
@@ -43,7 +46,11 @@ const _box = new THREE.Box3();
 
 function eligible(o: THREE.Object3D): o is THREE.Mesh {
   const m = o as THREE.Mesh & { isInstancedMesh?: boolean; isSkinnedMesh?: boolean; isBatchedMesh?: boolean };
-  return Boolean(m.isMesh && !m.isInstancedMesh && !m.isSkinnedMesh && !m.isBatchedMesh && m.matrixAutoUpdate === false && m.geometry?.attributes.position);
+  if (!m.isMesh || m.isInstancedMesh || m.isSkinnedMesh || m.isBatchedMesh || m.matrixAutoUpdate !== false || !m.geometry?.attributes.position) return false;
+  // Vertices a shader moves (the drifting objects' slots, a node patch's position) are not where the boxes say
+  if (m.geometry.attributes._drift) return false;
+  const materials = Array.isArray(m.material) ? m.material : [m.material];
+  return !materials.some((mat) => (mat as THREE.Material & { positionNode?: unknown }).positionNode);
 }
 
 /** One box per occupied ground cell (by triangle centre), each holding its triangles whole; grouped in tiles */
@@ -79,14 +86,14 @@ function boxesOf(mesh: THREE.Mesh): Pick<Entry, "tiles" | "cellStart" | "cells">
     const maxZ = Math.max(world[a + 2], world[b + 2], world[c + 2]);
     const key = cellKey(Math.floor((minX + maxX) / (2 * CELL_M)), Math.floor((minZ + maxZ) / (2 * CELL_M)));
     const box = cells.get(key);
-    if (!box) cells.set(key, [minX, minY, minZ, maxX, maxY, maxZ]);
+    if (!box) cells.set(key, [minX - PAD_M, minY - PAD_M, minZ - PAD_M, maxX + PAD_M, maxY + PAD_M, maxZ + PAD_M]);
     else {
-      if (minX < box[0]) box[0] = minX;
-      if (minY < box[1]) box[1] = minY;
-      if (minZ < box[2]) box[2] = minZ;
-      if (maxX > box[3]) box[3] = maxX;
-      if (maxY > box[4]) box[4] = maxY;
-      if (maxZ > box[5]) box[5] = maxZ;
+      if (minX - PAD_M < box[0]) box[0] = minX - PAD_M;
+      if (minY - PAD_M < box[1]) box[1] = minY - PAD_M;
+      if (minZ - PAD_M < box[2]) box[2] = minZ - PAD_M;
+      if (maxX + PAD_M > box[3]) box[3] = maxX + PAD_M;
+      if (maxY + PAD_M > box[4]) box[4] = maxY + PAD_M;
+      if (maxZ + PAD_M > box[5]) box[5] = maxZ + PAD_M;
     }
   }
   // Cells grouped by tile
@@ -143,6 +150,9 @@ export class ProbeReach {
   enabled = true;
   /** Meshes left out of the faces since the last reset (`?profile`) */
   culled = 0;
+  /** Building: total ms and the longest single mesh (`?profile`) */
+  buildMs = 0;
+  worstMs = 0;
   private signature = "";
   private readonly entries = new Map<THREE.Mesh, Entry>();
   private queue: THREE.Mesh[] = [];
@@ -169,8 +179,12 @@ export class ProbeReach {
     const t0 = performance.now();
     while (this.queue.length && performance.now() - t0 < STEP_BUDGET_MS) {
       const mesh = this.queue.shift()!;
+      const t = performance.now();
       mesh.updateWorldMatrix(true, false);
       this.entries.set(mesh, { mesh, geometry: mesh.geometry, version: positionVersion(mesh.geometry), matrix: Float32Array.from(mesh.matrixWorld.elements), ...boxesOf(mesh) });
+      const ms = performance.now() - t;
+      this.buildMs += ms;
+      if (ms > this.worstMs) this.worstMs = ms;
     }
   }
 
