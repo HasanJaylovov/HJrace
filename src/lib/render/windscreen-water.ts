@@ -33,10 +33,17 @@ import type { RainGlassGpu, RainGlassOptions } from "@/lib/render/rain-glass-gpu
  *
  * The water meshes are drawn in the scene's own render (view camera only: the mirrors and the reflection probe leave
  * them out), as transparent objects that write the glass's depth where there is water, so the clouds and haze later
- * passes add by depth leave the drops alone. What they refract is a half-size copy of the previous frame, taken by a
- * composer pass right after the scene render: a frame late, inside an inverted image the size of a drop, is not seen,
- * and drawing in the scene pass costs no second resolve of the multisampled buffer.
+ * passes add by depth leave the drops alone. What they refract is a copy of this frame without the water in it:
+ * - WebGL: the water is drawn by this composer pass, right after the scene render and its ambient occlusion: a copy of
+ *   the frame (half size), then the water over the scene buffer, its depth written for the clouds' depth copy too
+ * - WebGPU: the water is the last thing the scene render draws, and reads a viewport texture (effects.ts) that three
+ *   copies just before the first water mesh draws
+ * The copy used to be taken after the scene render with the water drawn in it, so each drop refracted last frame's
+ * drops, darker each frame, until they were black; and drawn in the scene render on WebGL, the ambient occlusion took
+ * the water's depth for solid glass and blackened every drop again.
  */
+/** WebGPU: drawn after every other transparent thing in the view (the visor's mesh after these) */
+const WATER_RENDER_ORDER = 9990;
 
 /** Drops simulated at once, per graphics tier (phones use Low's) */
 export const WINDSCREEN_DROP_BUDGET: Readonly<Record<GraphicsQuality, number>> = {
@@ -1219,18 +1226,19 @@ void main() {
 }
 `;
 
-const COPY_VERT = /* glsl */ `
-varying vec2 vUv;
-void main() {
-  vUv = position.xy * 0.5 + 0.5;
-  gl_Position = vec4(position.xy, 0.0, 1.0);
-}
-`;
 const COPY_FRAG = /* glsl */ `
 uniform sampler2D tInput;
 varying vec2 vUv;
 void main() {
   gl_FragColor = vec4(texture2D(tInput, vUv).rgb, 1.0);
+}
+`;
+
+const COPY_VERT = /* glsl */ `
+varying vec2 vUv;
+void main() {
+  vUv = position.xy * 0.5 + 0.5;
+  gl_Position = vec4(position.xy, 0.0, 1.0);
 }
 `;
 
@@ -1241,23 +1249,35 @@ uniform sampler2D uScene;
 uniform vec2 uViewport;
 uniform float uRefract;
 uniform vec3 uSky;
+// The windscreen's water map against the screen (y up): screen per map unit across and up (xy, zw) and back, and
+// whether to keep the view through a drop on the glass (the windscreen's: 1)
+uniform vec4 uMapToScreen;
+uniform vec4 uScreenToMap;
+uniform float uKeepOnGlass;
 // Height (x), slope across (y) and up (z) the glass at uv
 vec3 waterAt(vec2 uv) {
   vec4 t = texture2D(uWater, uv);
   return vec3(t.r, (t.gb - 0.5) * ${SLOPE_RANGE.toFixed(1)});
 }
+// A screen offset from map place mapAt, shortened to stay on the glass: what a drop shows is the world through the
+// windscreen, never the cabin round it (the frame copy has the roof above the glass and the pillars beside it)
+vec2 keepOnGlass(vec2 off, vec2 mapAt) {
+  if (uKeepOnGlass < 0.5) return off;
+  vec2 m = clamp(mapAt + mat2(uScreenToMap.xy, uScreenToMap.zw) * off, vec2(0.04, 0.0), vec2(0.96, 0.97));
+  return mat2(uMapToScreen.xy, uMapToScreen.zw) * (m - mapAt);
+}
 // The scene through a drop: an inverted, shrunken view (rays through the rim bend most), darker at the rim where the
 // light inside reflects back, and the sky's light gathered at its lower edge
-vec4 shadeDrop(vec3 w, vec2 dirU, vec2 dirV, float edge0, float edge1, float lookDown) {
+vec4 shadeDrop(vec3 w, vec2 dirU, vec2 dirV, float edge0, float edge1, float lookDown, vec2 mapAt) {
   vec3 nT = normalize(vec3(-w.y, -w.z, 1.0));
   vec2 screenUv = gl_FragCoord.xy / uViewport;
   // A small bead bends the view less far than a big drop (whose peak is higher): no speckle of far-off pixels
   vec2 off = (dirU * -nT.x + dirV * -nT.y) * uRefract * clamp(w.x * 4.0, 0.35, 1.0);
   // The frame copy holds the cabin too: low on the glass, looking far down the view would find the dash, not the road
   off.y = off.y < 0.0 ? off.y * lookDown : off.y;
-  vec3 seen = texture2D(uScene, clamp(screenUv + off, vec2(0.001), vec2(0.999))).rgb;
+  vec3 seen = texture2D(uScene, clamp(screenUv + keepOnGlass(off, mapAt), vec2(0.001), vec2(0.999))).rgb;
   // The light from higher up the view (the sky by day, the lamps at night), which a drop gathers low inside it
-  vec3 above = texture2D(uScene, clamp(screenUv + dirV * uRefract * 1.4, vec2(0.001), vec2(0.999))).rgb;
+  vec3 above = texture2D(uScene, clamp(screenUv + keepOnGlass(dirV * uRefract * 1.4, mapAt), vec2(0.001), vec2(0.999))).rgb;
   float slope = clamp(length(nT.xy), 0.0, 1.0);
   // Through the steep rim the light reflects inside the drop instead of passing: a darker ring
   vec3 col = seen * (0.96 - 0.58 * smoothstep(0.42, 0.74, slope));
@@ -1326,7 +1346,7 @@ void main() {
   float blade = max(bladeCover(uBladeA, p, aa), bladeCover(uBladeB, p, aa));
   vec3 w = waterAt(vMap);
   if (w.x < 0.004 && blade < 0.01) discard;
-  vec4 drop = shadeDrop(w, uDirU, uDirV, 0.004, 0.03, mix(0.25, 1.0, smoothstep(0.3, 0.6, vMap.y)));
+  vec4 drop = shadeDrop(w, uDirU, uDirV, 0.004, 0.03, mix(0.25, 1.0, smoothstep(0.3, 0.6, vMap.y)), vMap);
   vec3 col = mix(drop.rgb, uBladeColor, blade);
   float a = max(drop.a, blade);
   if (a < 0.12) discard;
@@ -1349,7 +1369,7 @@ varying vec2 vUv;
 void main() {
   vec3 w = waterAt(vUv);
   if (w.x < 0.01) discard;
-  vec4 drop = shadeDrop(w, vec2(1.0, 0.0), vec2(0.0, 1.0), 0.02, 0.35, 0.5);
+  vec4 drop = shadeDrop(w, vec2(1.0, 0.0), vec2(0.0, 1.0), 0.02, 0.35, 0.5, vUv);
   // Out of focus this close to the eye: a soft, slightly milky lens rather than a crisp bead
   vec3 col = mix(drop.rgb, drop.rgb * 0.9 + uSky * 0.06, 0.5);
   float a = drop.a * 0.85;
@@ -1415,7 +1435,7 @@ void main() {
   vec3 w = sideDrops(p, 0.02, 0.0, 0.75 * uSideWet);
   if (uSideDetail > 0.5 && w.x <= 0.0) w = sideDrops(p + 0.0071, 0.012, 37.3, 0.5 * uSideWet);
   if (w.x <= 0.0) discard;
-  vec4 drop = shadeDrop(vec3(w.x * 4.0, w.yz), uDirU, uDirV, 0.0, 0.1, 1.0);
+  vec4 drop = shadeDrop(vec3(w.x * 4.0, w.yz), uDirU, uDirV, 0.0, 0.1, 1.0, vec2(0.5));
   if (drop.a < 0.12) discard;
   gl_FragColor = drop;
 }
@@ -1453,8 +1473,18 @@ export class WindscreenWaterPass extends Pass {
   private readonly group = new THREE.Group();
   private readonly dropScene = new THREE.Scene();
   private readonly dropCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  /** WebGL: the water meshes' own scene (drawn by render(), not the scene render), and the frame copy's */
+  private readonly waterScene = new THREE.Scene();
   private readonly copyScene = new THREE.Scene();
-  private readonly copyMaterial: THREE.Material;
+  private readonly copyMaterial = new THREE.ShaderMaterial({
+    vertexShader: COPY_VERT,
+    fragmentShader: COPY_FRAG,
+    uniforms: { tInput: { value: null } },
+    depthTest: false,
+    depthWrite: false,
+  });
+  /** The view the water was last updated for (render() draws it with this camera) */
+  private viewCamera: THREE.Camera | null = null;
   private readonly dropMaterial: THREE.Material;
   private dropGeometry: THREE.InstancedBufferGeometry;
   private dropAttr: THREE.InstancedBufferAttribute;
@@ -1542,9 +1572,18 @@ export class WindscreenWaterPass extends Pass {
     this.enabled = false;
     this.group.name = "windscreen-water";
     this.group.matrixAutoUpdate = false;
-    host.add(this.group);
+    // WebGPU: in the scene's own render; WebGL: drawn by this pass after the frame's copy
+    if (gpu) host.add(this.group);
+    else {
+      this.waterScene.add(this.group);
+      this.copyScene.matrixWorldAutoUpdate = false;
+      const copy = new THREE.Mesh(fullscreenTriangle(), this.copyMaterial);
+      copy.frustumCulled = false;
+      this.copyScene.add(copy);
+      // The water's depth is in the scene buffer after this pass: the composer's depth copy (the clouds') is taken again
+      this.needsDepthBlit = true;
+    }
     this.dropScene.matrixWorldAutoUpdate = false;
-    this.copyScene.matrixWorldAutoUpdate = false;
     this.field = new DropletField(WINDSCREEN_DROP_BUDGET.high, 1.4, 0.7);
 
     const quad = new THREE.PlaneGeometry(2, 2);
@@ -1612,10 +1651,6 @@ export class WindscreenWaterPass extends Pass {
     this.microMesh.frustumCulled = false;
     this.microMesh.visible = false;
     this.dropScene.add(this.microMesh);
-    this.copyMaterial = this.makeMaterial("copy", COPY_VERT, COPY_FRAG, { tInput: { value: null } }, { depthTest: false, depthWrite: false });
-    const copy = new THREE.Mesh(tri, this.copyMaterial);
-    copy.frustumCulled = false;
-    this.copyScene.add(copy);
 
     // The water maps: RGBA8 (height, slope) with a depth buffer for the highest-water test; the scene copy keeps the
     // frame's linear HDR
@@ -1682,6 +1717,9 @@ export class WindscreenWaterPass extends Pass {
       uRefract: { value: refract },
       uSky: { value: this.sky },
       uSlopeRange: { value: SLOPE_RANGE },
+      uMapToScreen: { value: new THREE.Vector4(1, 0, 0, 1) },
+      uScreenToMap: { value: new THREE.Vector4(1, 0, 0, 1) },
+      uKeepOnGlass: { value: 0 },
       ...extra,
     };
   }
@@ -1740,8 +1778,6 @@ export class WindscreenWaterPass extends Pass {
 
   override setSize(width: number, height: number): void {
     this.viewport.set(width, height);
-    const k = SCENE_COPY_SCALE[this.quality];
-    this.sceneTarget.setSize(Math.max(1, Math.round(width * k)), Math.max(1, Math.round(height * k)));
   }
 
   /** Whether drops are on the glass now (for tests and the HUD) */
@@ -1828,6 +1864,7 @@ export class WindscreenWaterPass extends Pass {
       // It takes the glass's pose as it is drawn (the scene has just brought the car's matrices up to this frame)
       mesh.frustumCulled = false;
       mesh.onBeforeRender = () => mesh.matrixWorld.copy(source.matrixWorld);
+      mesh.renderOrder = WATER_RENDER_ORDER;
       mesh.layers.set(DETAIL_LAYER);
       this.group.add(mesh);
       this.proxies.push({ source, mesh });
@@ -1859,6 +1896,7 @@ export class WindscreenWaterPass extends Pass {
       mesh.matrixWorldAutoUpdate = false;
       mesh.frustumCulled = false;
       mesh.onBeforeRender = () => mesh.matrixWorld.copy(source.matrixWorld);
+      mesh.renderOrder = WATER_RENDER_ORDER;
       mesh.layers.set(DETAIL_LAYER);
       this.group.add(mesh);
       this.sideProxies.push({ source, mesh });
@@ -2008,6 +2046,7 @@ export class WindscreenWaterPass extends Pass {
       this.showModelWipers(false);
     }
     this.chassis = f.chassis;
+    this.viewCamera = f.camera;
     if (mode === "windscreen" && this.glass) this.syncProxies(f.camera, f.chassis);
     if (this.mapDirty) this.renderMap();
     this.enabled = true;
@@ -2062,7 +2101,9 @@ export class WindscreenWaterPass extends Pass {
     const clearAlpha = renderer.getClearAlpha();
     // Dry glass is no height and a level slope
     this.reversedDepth.value = depthReversed(renderer) ? 1 : 0;
-    renderer.setClearColor(_dryGlass, 0);
+    // Alpha 1: WebGL premultiplies the clear colour by its alpha, and dry glass at (0, 0, 0) read as a steep slope that
+    // the linear filter bled into every drop's rim (nothing reads the map's alpha)
+    renderer.setClearColor(_dryGlass, 1);
     renderer.setRenderTarget((this.modeNow === "visor" ? this.visorTarget : this.waterTarget) as THREE.WebGLRenderTarget);
     renderer.clear(true, true, false);
     const gpuDrops = this.modeNow === "windscreen" && this.ultraGlassOn;
@@ -2227,6 +2268,24 @@ export class WindscreenWaterPass extends Pass {
     const field = this.field;
     const blades = this.wiper?.pivots ?? [];
     const rad = THREE.MathUtils.degToRad(this.wiperDegNow);
+    // The water map on screen (uv, y up), as an affine map fitted at its middle: screen per map unit across and up
+    const viewProj = _m3.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(chassis.matrixWorld);
+    const onScreen = (mx: number, my: number, out: THREE.Vector3) =>
+      out
+        .copy(g.origin)
+        .addScaledVector(g.axisU, g.uMin + mx * (g.uMax - g.uMin))
+        .addScaledVector(g.axisV, g.vMin + my * (g.vMax - g.vMin))
+        .applyMatrix4(viewProj);
+    const mid = onScreen(0.5, 0.5, _v3);
+    const across = onScreen(0.6, 0.5, _v4).sub(mid).multiplyScalar(5);
+    const upGlass = onScreen(0.5, 0.6, _v5).sub(mid).multiplyScalar(5);
+    // NDC to uv halves them; the inverse of the 2 x 2 [across up]
+    const a = across.x * 0.5;
+    const b = across.y * 0.5;
+    const c = upGlass.x * 0.5;
+    const d = upGlass.y * 0.5;
+    const det = a * d - b * c;
+    const keep = Math.abs(det) > 1e-6 && mid.z < 1;
     for (const p of this.proxies) {
       const mesh = p.mesh;
       mesh.matrixWorld.copy(p.source.matrixWorld);
@@ -2235,6 +2294,11 @@ export class WindscreenWaterPass extends Pass {
       (u.uDirU.value as THREE.Vector2).set(du.x / duLen, du.y / duLen);
       (u.uDirV.value as THREE.Vector2).set(dv.x / dvLen, dv.y / dvLen);
       u.uScene.value = this.sceneTarget.texture;
+      u.uKeepOnGlass.value = keep ? 1 : 0;
+      if (keep) {
+        (u.uMapToScreen.value as THREE.Vector4).set(a, b, c, d);
+        (u.uScreenToMap.value as THREE.Vector4).set(d / det, -b / det, -c / det, a / det);
+      }
       const spec = this.wiper;
       const setBlade = (v: THREE.Vector4, i: number) => {
         if (!spec || i >= blades.length) return v.set(0, 0, 0, 0);
@@ -2265,28 +2329,39 @@ export class WindscreenWaterPass extends Pass {
     }
   }
 
-  /** Runs right after the scene render: a smaller copy of the frame, for next frame's drops to see through */
+  /**
+   * WebGL, right after the scene render (and its ambient occlusion): a smaller copy of the frame for the water to
+   * refract, then the water over the scene buffer with its depth. WebGPU draws the water in the scene render instead
+   */
   override render(renderer: THREE.WebGLRenderer, inputBuffer: THREE.WebGLRenderTarget | null): void {
-    if (!inputBuffer || this.modeNow === "off") return;
-    this.u(this.copyMaterial).tInput.value = inputBuffer.texture;
+    if (this.gpu || !inputBuffer || this.modeNow === "off" || !this.viewCamera) return;
+    const w = Math.max(1, Math.round(inputBuffer.width * SCENE_COPY_SCALE[this.quality]));
+    const h = Math.max(1, Math.round(inputBuffer.height * SCENE_COPY_SCALE[this.quality]));
+    if (this.sceneTarget.width !== w || this.sceneTarget.height !== h) this.sceneTarget.setSize(w, h);
+    this.copyMaterial.uniforms.tInput.value = inputBuffer.texture;
     renderer.setRenderTarget(this.sceneTarget as THREE.WebGLRenderTarget);
     renderer.render(this.copyScene, this.dropCamera);
+    renderer.setRenderTarget(inputBuffer);
+    const autoClear = renderer.autoClear;
+    renderer.autoClear = false;
+    renderer.render(this.waterScene, this.viewCamera);
+    renderer.autoClear = autoClear;
   }
 
   override dispose(): void {
     this.dropProxies();
+    this.copyMaterial.dispose();
     this.waterTarget.dispose();
     this.visorTarget.dispose();
     this.sceneTarget.dispose();
     this.dropGeometry.dispose();
     this.dropMaterial.dispose();
     this.visorDropMaterial.dispose();
-    this.copyMaterial.dispose();
     this.microMaterial.dispose();
     this.wetGrid.dispose();
     this.visorMesh.material.dispose();
     this.visorMesh.geometry.dispose();
-    this.host.remove(this.group);
+    this.group.removeFromParent();
     super.dispose();
   }
 }
@@ -2300,8 +2375,11 @@ function depthReversed(renderer: THREE.WebGLRenderer): boolean {
 const _v1 = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
 const _v3 = new THREE.Vector3();
+const _v4 = new THREE.Vector3();
+const _v5 = new THREE.Vector3();
 const _q = new THREE.Quaternion();
 const _m1 = new THREE.Matrix4();
 const _m2 = new THREE.Matrix4();
+const _m3 = new THREE.Matrix4();
 const _color = new THREE.Color();
 const _dryGlass = new THREE.Color(0, 0.5, 0.5);
