@@ -55,7 +55,7 @@ process.env.NEXT_PUBLIC_ONLINE_API = 'https://librecorsa.test/api';
 Object.assign(globalThis, {
   window: globalThis,
   WebSocket: FakeWebSocket,
-  fetch: async () => new Response(JSON.stringify({ rooms: true, relay: false, races: true, board: true, raceSlotS: 1200 })),
+  fetch: async () => new Response(JSON.stringify({ rooms: true, relay: false, races: true, board: true, raceSlotS: 900 })),
   // This browser's driver key (src/lib/net/driver-key.ts)
   localStorage: { getItem: (k: string) => (k === 'bugesera.driverKey' ? DRIVER_KEY : null), setItem() {} },
 });
@@ -69,6 +69,8 @@ async function main() {
   // After the environment above is in place: the config module reads it as it loads
   const { MultiplayerSyncManager } = await import('../../src/lib/sim/multiplayer-sync');
   const { encodeState, stateInfoJson, PROTOCOL_VERSION, RACE_SERVER_STATE_SEND_HZ } = await import('../../src/lib/net/wire');
+  const { RACE_SCHEDULE_VERSION } = await import('../../src/lib/net/race-schedule');
+  const { parseRaceWaiting } = await import('../../src/lib/net/race-results');
   const binary = (p: Record<string, unknown>) => encodeState(p as never, stateInfoJson(p as never));
   type Internals = {
     peers: Map<string, { mapMs: number | null; snapshots: unknown[]; adaptiveDelayMs: number; jitterMs: number }>;
@@ -96,14 +98,48 @@ async function main() {
   await tick();
   const ws = FakeWebSocket.last!;
   check(
-    'the socket goes to the next race, as this car, with a secret and its version',
-    /\/api\/races\/next\?peer=peer_\w+&token=[a-f0-9]{36}&v=\d+$/.test(ws.url) && ws.url.endsWith(`&v=${PROTOCOL_VERSION}`) && ws.binaryType === 'arraybuffer',
+    'the socket goes to the next race, as this car, with a secret, its version and the schedule it follows',
+    /\/api\/races\/next\?peer=peer_\w+&token=[a-f0-9]{36}&v=\d+&sched=\d+$/.test(ws.url) &&
+      ws.url.endsWith(`&v=${PROTOCOL_VERSION}&sched=${RACE_SCHEDULE_VERSION}`) &&
+      ws.binaryType === 'arraybuffer',
     ws.url.replace(/token=[a-f0-9]*/, 'token=…')
   );
 
   const startsAt = Date.now() + 60_000;
-  ws.get({ t: 'welcome', now: Date.now(), startsMs: startsAt, index: 7 });
+  const told: unknown[] = [];
+  m.onScheduledRace = (r) => told.push(r);
+  // The server's clock a minute ahead of this device's: its start is moved onto this clock
+  ws.get({ t: 'welcome', now: Date.now() + 60_000, startsMs: startsAt + 60_000, index: 7, race: { trackId: 'chang', vehicle: 'mtr-496r', laps: 5, weekly: true, week: '2026-W49' } });
   check('welcomed: entered, with the start time', m.raceStatus.state === 'joined' && Math.abs((m.raceStatus.startsMs ?? 0) - startsAt) < 50);
+  check(
+    'and with the race\'s circuit, car and week as the server said them (never from this clock), on this clock',
+    m.scheduledRace?.trackId === 'chang' && m.scheduledRace.vehicle === 'mtr-496r' && m.scheduledRace.week === '2026-W49' && Math.abs((m.scheduledRace.startsMs ?? 0) - startsAt) < 50 && told.length === 1,
+    JSON.stringify(m.scheduledRace),
+  );
+  {
+    const deviceNow = 1_000_000;
+    const look = parseRaceWaiting(
+      {
+        ok: true,
+        now: deviceNow - 90_000,
+        waiting: 1,
+        names: ['Al'],
+        races: [
+          { index: 5, startsMs: deviceNow + 60_000, trackId: 'spielberg', vehicle: 'amg-gt3', laps: 5, weekly: false, week: '2026-W49' },
+          { index: 6, startsMs: deviceNow + 960_000, trackId: 'okayama', vehicle: 'amg-gt3', car: 'bmw-m4-gt3', laps: 5, weekly: false, week: '2026-W49' },
+          { index: 7, trackId: 'x y', vehicle: 'lc26', laps: 5, weekly: true, week: '2026-W49' },
+          { index: 8, startsMs: 1, trackId: 'vir', vehicle: 'no-such-car', laps: 5, weekly: false, week: '2026-W49' },
+        ],
+      },
+      deviceNow,
+    );
+    check(
+      'a look at the next races: each on this device\'s clock (the server\'s is 90 s behind), its car named; a malformed one left out',
+      look?.races.length === 2 && look.races[0].startsMs === deviceNow + 150_000 && look.races[1].car === 'bmw-m4-gt3' && look.races[0].car === undefined,
+      JSON.stringify(look?.races),
+    );
+    check('an older server\'s answer (no races) still reads', parseRaceWaiting({ waiting: 0, names: [] })?.races.length === 0);
+  }
   const lobby = (race: unknown, players: unknown[] = []) => ({
     ctl: { type: 'lobby', lobby: { hostId: SERVER, settings: { trackId: 'chang', laps: 5, collisions: 'ghost_lap1', carClass: 'any', vehicle: 'mtr-496r' }, players, race, proto: PROTOCOL_VERSION } },
     from: SERVER,

@@ -1,11 +1,19 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { useTranslations } from "use-intl/react";
-import { countdownLabel, nextRaceSlot } from "@/lib/net/race-schedule";
-import { fetchDriverRecord, fetchRaceWaiting, fetchWeekRaceResults, type DriverRecord, type RaceWaiting, type WeekStanding } from "@/lib/net/race-results";
+import { useFormatter, useTranslations } from "use-intl/react";
+import { countdownLabel, nextRaceSlot, RACE_JOIN_CUTOFF_MS } from "@/lib/net/race-schedule";
+import {
+  fetchDriverRecord,
+  fetchRaceWaiting,
+  fetchWeekRaceResults,
+  type DriverRecord,
+  type RaceWaiting,
+  type ScheduledRaceInfo,
+  type WeekStanding,
+} from "@/lib/net/race-results";
 import { challengeAt } from "@/lib/net/weekly-challenge";
-import type { MpStartType } from "@/lib/net/wire";
+import { startTypeForClass, vehicleClassOf } from "@/lib/net/wire";
 import { raceStartSuffix } from "@/lib/sim/race-setup";
 import type { ScheduledRaceStatus } from "@/lib/sim/multiplayer-sync";
 import { Button, Card } from "@/components/ui";
@@ -14,30 +22,39 @@ import { PositionBadge } from "@/components/ui/badges";
 import { Icon } from "@/components/ui/icons";
 
 export interface RacesCardProps {
-  /** The circuit and car every race of this week is on */
-  trackName: string;
-  carTitle: string;
+  /** A circuit's name, and the name of a race's car (its `car`, else its vehicle's) */
+  trackName: (trackId: string) => string;
+  carTitle: (race: Pick<ScheduledRaceInfo, "vehicle" | "car">) => string;
+  /** False for a race whose circuit or car this copy of the game hasn't got */
+  available: (race: ScheduledRaceInfo) => boolean;
   /** Seconds between races */
   slotS: number;
-  laps: number;
-  /** How the races start: the car class's start (wire.ts `startTypeForClass`) */
-  startType: MpStartType;
   /** This player's entry in the next one */
   entry: ScheduledRaceStatus;
+  /** The race entered, as its server said it (null when not entered, or before its welcome) */
+  joined: ScheduledRaceInfo | null;
   /** Who is in the race this player entered */
   entrants: { id: string; name: string; code: string; me: boolean }[];
   /** The name the player races under: their record is shown by it */
   driverName?: string;
-  onJoin: () => void;
+  /** Enters the next race: the one named, its car taken before the entry goes in (null before the schedule is read) */
+  onJoin: (race: ScheduledRaceInfo | null) => void;
   onLeave: () => void;
 }
+
+/** How many races the card lists: the next one and the two after */
+const LISTED_RACES = 3;
 
 /** How often the card asks who is waiting, while the player is not in the race */
 const WAITING_POLL_MS = 15_000;
 
-/** The scheduled races: where they are, when the next one starts, who is waiting for it, and the button to join */
-export const RacesCard: React.FC<RacesCardProps> = ({ trackName, carTitle, slotS, laps, startType, entry, entrants, driverName, onJoin, onLeave }) => {
+/**
+ * The scheduled races: the next one (or the one entered), when it starts, who is waiting for it, and the button to join;
+ * then the next three as the server will run them, so a player can choose one and practise for it
+ */
+export const RacesCard: React.FC<RacesCardProps> = ({ trackName, carTitle, available, slotS, entry, joined, entrants, driverName, onJoin, onLeave }) => {
   const tx = useTranslations("hud.racesCard");
+  const format = useFormatter();
   // The countdown ticks every second
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -45,13 +62,24 @@ export const RacesCard: React.FC<RacesCardProps> = ({ trackName, carTitle, slotS
     return () => window.clearInterval(id);
   }, []);
   const entered = entry.state === "joined" && entry.startsMs !== null;
-  const startsMs = entered && entry.startsMs !== null ? entry.startsMs : nextRaceSlot(now, slotS).startsMs;
+  // In the race, its lobby lists everyone; outside it, the race server is asked (and says the next races)
+  const [waiting, refresh] = useRaceWaiting(!entered);
+  // The races still open to join, on the server's word: a race whose entries have closed drops off, and the list is
+  // asked for again
+  const upcoming = (waiting?.races ?? []).filter((r) => r.startsMs !== null && r.startsMs - RACE_JOIN_CUTOFF_MS > now);
+  const stale = waiting !== null && waiting.races.length > 0 && upcoming.length < Math.min(LISTED_RACES, waiting.races.length);
+  useEffect(() => {
+    if (stale && !entered) refresh();
+  }, [stale, entered, refresh]);
+  const shown = entered ? joined : (upcoming[0] ?? null);
+  const startsMs = entered && entry.startsMs !== null ? entry.startsMs : (shown?.startsMs ?? nextRaceSlot(now, slotS).startsMs);
   const every = slotS % 60 === 0 ? `${slotS / 60} min` : `${slotS} s`;
   const racing = entered && now >= startsMs;
   const results = useRaceResults(driverName, entry.state);
-  // In the race, its lobby lists everyone; outside it, the race server is asked
-  const waiting = useRaceWaiting(!entered, startsMs);
   const alone = entered && entrants.length <= 1;
+  const canJoin = shown === null || available(shown);
+  // The list: the races after the one entered while in one, else the next ones
+  const listed = (entered ? upcoming.filter((r) => r.startsMs !== null && r.startsMs > startsMs) : upcoming).slice(0, LISTED_RACES);
 
   const countdown = {
     big: (chunks: React.ReactNode) => <span className="lc-mono text-[44px] leading-none font-bold">{chunks}</span>,
@@ -60,8 +88,12 @@ export const RacesCard: React.FC<RacesCardProps> = ({ trackName, carTitle, slotS
 
   return (
     <Card
-      title={trackName}
-      description={`${tx("description", { car: carTitle, laps, interval: every })}${raceStartSuffix(startType, " · ")}`}
+      title={shown ? trackName(shown.trackId) : tx("region")}
+      description={
+        shown
+          ? `${tx("description", { car: carTitle(shown), laps: shown.laps, interval: every })}${raceStartSuffix(startTypeForClass(vehicleClassOf(shown.vehicle)), " · ")}`
+          : undefined
+      }
       bodyClassName="gap-4"
       aria-label={tx("region")}
     >
@@ -90,10 +122,10 @@ export const RacesCard: React.FC<RacesCardProps> = ({ trackName, carTitle, slotS
       ) : (
         <>
           {waiting ? <WaitingLine waiting={waiting} /> : null}
-          <Button variant="primary" block loading={entry.state === "joining"} onClick={onJoin}>
+          <Button variant="primary" block loading={entry.state === "joining"} disabled={!canJoin} onClick={() => onJoin(shown)}>
             {tx("join")}
           </Button>
-          <p className="lc-hint m-0">{tx("rules")}</p>
+          <p className="lc-hint m-0">{tx(canJoin ? "gridRule" : "unavailable")}</p>
           {entry.state === "error" && entry.text ? (
             <p role="alert" className="m-0 flex items-start gap-2 text-[13px] leading-snug font-medium text-lc-loss">
               <Icon name="error" size="xs" className="mt-0.5" />
@@ -102,6 +134,32 @@ export const RacesCard: React.FC<RacesCardProps> = ({ trackName, carTitle, slotS
           ) : null}
         </>
       )}
+
+      {listed.length > 0 ? (
+        <div className="flex flex-col gap-2 border-t border-lc-line pt-4">
+          <h4 className="lc-row-label m-0">{tx("nextRaces")}</h4>
+          <ol className="m-0 flex list-none flex-col p-0">
+            {listed.map((r) => (
+              <li key={r.index ?? r.startsMs} className="flex min-h-9 items-center gap-3 border-b border-white/5 py-1 last:border-b-0">
+                <span className="lc-mono w-12 shrink-0 text-[13px] font-bold text-lc-chalk">
+                  {format.dateTime(new Date(r.startsMs ?? 0), { hour: "2-digit", minute: "2-digit" })}
+                </span>
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="truncate text-[14px] font-semibold" title={trackName(r.trackId)}>
+                    {trackName(r.trackId)}
+                  </span>
+                  <span className="truncate text-[12px] text-lc-fog">{tx("raceCar", { car: carTitle(r), laps: r.laps })}</span>
+                </span>
+                {r.weekly ? (
+                  <Badge tone="neutral" variant="soft">
+                    {tx("weekly")}
+                  </Badge>
+                ) : null}
+              </li>
+            ))}
+          </ol>
+        </div>
+      ) : null}
 
       {results && (results.standings.length > 0 || (results.record?.starts ?? 0) > 0) ? (
         <RaceResultsLines standings={results.standings} record={results.record} />
@@ -135,11 +193,16 @@ const WaitingLine: React.FC<{ waiting: RaceWaiting }> = ({ waiting: w }) => {
   );
 };
 
-/** Who is waiting for the next race, asked again every few seconds while `active` and when the race changes */
-function useRaceWaiting(active: boolean, startsMs: number): RaceWaiting | null {
+/**
+ * Who is waiting for the next race and the next races, asked again every few seconds while `active`, and at once on
+ * `refresh()` (a listed race has closed). The last answer stays while not active (the races after the one entered)
+ */
+function useRaceWaiting(active: boolean): [RaceWaiting | null, () => void] {
   const [waiting, setWaiting] = useState<RaceWaiting | null>(null);
+  const [asked, setAsked] = useState(0);
+  const refresh = React.useCallback(() => setAsked((n) => n + 1), []);
   useEffect(() => {
-    if (!active) return setWaiting(null);
+    if (!active) return;
     let live = true;
     const ask = () =>
       void fetchRaceWaiting().then((w) => {
@@ -151,8 +214,8 @@ function useRaceWaiting(active: boolean, startsMs: number): RaceWaiting | null {
       live = false;
       window.clearInterval(id);
     };
-  }, [active, startsMs]);
-  return waiting;
+  }, [active, asked]);
+  return [waiting, refresh];
 }
 
 /** The week's top drivers and the player's own record, read again when the player's entry changes (after a race) */

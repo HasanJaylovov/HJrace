@@ -79,7 +79,8 @@ import { carPhysicsVersion } from '@/lib/sim/lap-types';
 import { roomModRefOf, roomTrackStatus } from '@/lib/mods/room-content';
 import { MP_HEAVY_JITTER_MS, MP_HEAVY_LOSS_PCT } from '@/lib/sim/mp-contact';
 import type { FinishMessage, ResultMessage } from '@/lib/net/official-result';
-import { START_GRID_MS } from '@/lib/net/race-schedule';
+import { RACE_SCHEDULE_VERSION, START_GRID_MS } from '@/lib/net/race-schedule';
+import { parseScheduledRace, type ScheduledRaceInfo } from '@/lib/net/race-results';
 
 // What goes over the wire, and the checks on it, live in a module of their own (the race server reads them too)
 export { isVehicleAllowed, isVehicleRestricted, MP_QUALIFYING_MINUTES, sanitizePacket, vehicleClassOf, withLobbyDefaults };
@@ -499,6 +500,10 @@ export class MultiplayerSyncManager {
    */
   private raceInbox = new Map<string, { pkt: NetworkVehiclePacket; atMs: number }>();
   public raceStatus: ScheduledRaceStatus = { state: 'idle', startsMs: null, text: '' };
+  /** The scheduled race entered: its circuit, car, laps and week as its server said them in the welcome; null otherwise */
+  public scheduledRace: ScheduledRaceInfo | null = null;
+  /** The race server's welcome named the race's circuit and car (before its lobby comes) */
+  public onScheduledRace?: (race: ScheduledRaceInfo) => void;
   public onRaceStatusChange?: (status: ScheduledRaceStatus) => void;
   /** Who introduces this room's players: this site's room server, or the public PeerJS broker */
   private signalVia: 'server' | 'broker' = 'broker';
@@ -2526,6 +2531,7 @@ export class MultiplayerSyncManager {
     const ws = this.raceWs;
     this.raceWs = null;
     this.raceIndex = null;
+    this.scheduledRace = null;
     if (ws) {
       ws.onmessage = null;
       ws.onclose = null;
@@ -2559,7 +2565,7 @@ export class MultiplayerSyncManager {
         return;
       }
       const url = config.races
-        ? onlineSocketUrl(`/races/${which}?peer=${encodeURIComponent(this.localPeerId)}&token=${token}&v=${PROTOCOL_VERSION}`)
+        ? onlineSocketUrl(`/races/${which}?peer=${encodeURIComponent(this.localPeerId)}&token=${token}&v=${PROTOCOL_VERSION}&sched=${RACE_SCHEDULE_VERSION}`)
         : null;
       if (!url) {
         this.failRace(tx('game.connection.racesOff'));
@@ -2607,6 +2613,12 @@ export class MultiplayerSyncManager {
             welcomed = true;
             attempt = 0;
             this.raceIndex = data.index;
+            // The race's pair is the server's word (race-rotation.ts), on its start as the welcome says it
+            const race = parseScheduledRace({ ...(data.race as object), startsMs: data.startsMs, index: data.index }, Date.now() - data.now);
+            if (race) {
+              this.scheduledRace = race;
+              this.onScheduledRace?.(race);
+            }
             // The server's start time on this device's clock (off by the trip here, which a countdown doesn't show)
             this.emitRaceStatus({ state: 'joined', startsMs: data.startsMs - data.now + Date.now(), text: '' });
             this.emitStatus({ mode: 'race_server', state: 'connected', statusText: tx('game.connection.inNextRace') });
