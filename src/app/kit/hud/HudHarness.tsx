@@ -37,6 +37,7 @@ import { HUD_LAYOUTS, isHudPreset, showsPhoneHud } from "@/lib/settings/hud-layo
 import { HUD_SCENARIOS, hudFixture, type HudScenario } from "./hud-fixture";
 import { TouchControls, type TouchCarState } from "@/components/hud/TouchControls";
 import { TOUCH_LAYOUTS, TOUCH_SIZE_MAX, TOUCH_SIZE_MIN, type TouchLayout } from "@/lib/settings/player-settings";
+import { parseTouchParts, type TouchLayoutParts, type TouchParts } from "@/lib/settings/touch-parts";
 
 /** The layouts this page draws, with the options the in-race HUD gives each */
 const STYLES: Record<string, { component: React.FC<HudDesignProps>; options: HudStyleOptions }> = {
@@ -87,7 +88,8 @@ interface HarnessQuery {
  * `touch=1` puts the touch controls over the layout with every driving button a car can show: `car=plain` drops the
  * ERS and active-aero buttons, `gearbox=auto` the shift buttons, `lamps=0` the headlamp. `touchLayout=buttons` and
  * `tilt=1` pick the style; `tsize`, `tinset` and `tlift` are Settings > Controls > Touch's size, distance from edge and
- * height.
+ * height. `tparts=` takes the layout editor's touch placements as saved (touch-parts.ts), or `moved` for a quick
+ * check (the pedals up, in and bigger, the driving buttons over the steering, the steering higher).
  */
 interface TouchQuery {
   layout: TouchLayout;
@@ -98,6 +100,27 @@ interface TouchQuery {
   size: number;
   inset: number;
   lift: number;
+  parts: TouchParts;
+}
+
+/** `tparts=moved`: the same placements either way up */
+const MOVED_TOUCH: TouchLayoutParts = {
+  steer: { x: 4, y: -18, scale: 1.1 },
+  pedals: { x: -6, y: -14, scale: 1.25 },
+  buttons: { x: -52, y: -40, scale: 1 },
+  brake: { x: 3, y: -12, scale: 1.2 },
+  throttle: { x: -3, y: -12, scale: 1.2 },
+  gearButtons: { x: 6, y: -45, scale: 1 },
+};
+
+function readTouchParts(raw: string | null): TouchParts {
+  if (!raw) return {};
+  if (raw === "moved") return { landscape: MOVED_TOUCH, portrait: MOVED_TOUCH };
+  try {
+    return parseTouchParts(JSON.parse(raw));
+  } catch {
+    return {};
+  }
 }
 
 const unit = (raw: string | null, lo: number, hi: number, fallback: number) => {
@@ -117,6 +140,7 @@ function readTouch(q: URLSearchParams): TouchQuery | null {
     size: unit(q.get("tsize"), TOUCH_SIZE_MIN, TOUCH_SIZE_MAX, 1),
     inset: unit(q.get("tinset"), 0, 1, 0),
     lift: unit(q.get("tlift"), 0, 1, 0),
+    parts: readTouchParts(q.get("tparts")),
   };
 }
 
@@ -226,6 +250,7 @@ function Harness({ query, onChange }: { query: HarnessQuery; onChange: (q: Parti
   const zoom = useUiZoom();
   const frameRef = useRef<HTMLDivElement>(null);
   const [parts, setParts] = useState<HudLayoutParts>(query.parts);
+  const [touchParts, setTouchParts] = useState<TouchParts>(query.touch?.parts ?? {});
   // As F1TelemetryHud does: the layout's corner groups read the parts while they render (`anchor`)
   setActiveHudParts(parts, query.edit);
   // A phone-sized screen draws the Phone HUD whatever the layout, as the in-race HUD does, and so do the game's own
@@ -311,10 +336,24 @@ function Harness({ query, onChange }: { query: HarnessQuery; onChange: (q: Parti
           hudLayout={query.style}
           hudScale={zoom * query.size}
           phoneHud={phone}
+          parts={touchParts}
+          editing={query.edit}
           car={touchCar(query.touch)}
         />
       ) : null}
-      {query.edit ? <HudEditor parts={parts} hudRootRef={frameRef} onChange={setParts} onDone={() => {}} onCancel={() => setParts(query.parts)} /> : null}
+      {query.edit ? (
+        <HudEditor
+          parts={parts}
+          hudRootRef={frameRef}
+          onChange={setParts}
+          touch={query.touch ? { parts: touchParts, onChange: setTouchParts } : null}
+          onDone={() => {}}
+          onCancel={() => {
+            setParts(query.parts);
+            setTouchParts(query.touch?.parts ?? {});
+          }}
+        />
+      ) : null}
       {query.chrome ? (
         <div className="fixed top-1/2 left-1/2 z-50 flex -translate-x-1/2 -translate-y-1/2 flex-wrap items-center gap-2 bg-lc-void/90 p-2 text-[12px] opacity-0 transition-opacity hover:opacity-100">
           {Object.keys(STYLES).map((id) => (
