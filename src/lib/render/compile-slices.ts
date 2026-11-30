@@ -38,6 +38,8 @@ export interface SlicedCompileOptions {
   progress?: (done: number, total: number) => void;
   /** A subtree this view never draws (the probe hides the player's car): its materials and lights are left out */
   leaveOut?: THREE.Object3D | null;
+  /** Only this subtree's materials (a car come in), lit by the whole scene */
+  only?: THREE.Object3D | null;
 }
 
 type Drawable = THREE.Mesh | THREE.Points | THREE.Line | THREE.Sprite;
@@ -95,7 +97,7 @@ async function compileUnits(
     return false;
   };
   // three's compile takes every object, shown or not (a pool's hidden meshes draw later)
-  scene.traverse((o) => {
+  (opts.only ?? scene).traverse((o) => {
     const obj = o as Drawable;
     if (!((obj as THREE.Mesh).isMesh || (obj as THREE.Points).isPoints || (obj as THREE.Line).isLine || (obj as THREE.Sprite).isSprite)) return;
     if (leaveOut && left(obj)) return;

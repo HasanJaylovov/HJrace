@@ -2605,13 +2605,43 @@ export class DriveSession {
       shapeSpot: webgpuKit?.shapeHeadlightSpot,
     });
     if (hostSpots) for (const spot of carHeadlights.spotLights) darkOffscreen(spot);
+    /**
+     * WebGL: dark spots in the holder making up what the car's own headlights lack (an F1 car has none) for the count
+     * the session's conditions want. The light counts are in every lit program: a night session started in an F1 car
+     * compiled the circuit for no spots, and a switch to a GT3 linked every lit program again on its first frames (259
+     * programs, an 8 s freeze here, 7 s on the owner's PC; Firefox for longer). Kept for any car, as WebGPU's session
+     * spot is
+     */
+    const darkSpots: THREE.SpotLight[] = [];
+    const fillDarkSpots = (conditions: SessionConditions) => {
+      if (!hostSpots) return;
+      const want = headlightSpotCountFor(conditions, settings.graphics.quality, headlightMode === "on");
+      const missing = Math.max(0, want - carHeadlights.spotCount);
+      while (darkSpots.length > missing) {
+        const spot = darkSpots.pop()!;
+        forgetOffscreen(spot);
+        spot.removeFromParent();
+        spot.target.removeFromParent();
+        spot.dispose();
+      }
+      while (darkSpots.length < missing) {
+        const spot = new THREE.SpotLight(0xffffff, 0, 100, 0.6, 0.5, HEADLIGHT_BEAM_DECAY);
+        spot.castShadow = false;
+        spot.target.position.set(0, 0, 10);
+        headlightHost.add(spot, spot.target);
+        darkSpots.push(spot);
+      }
+    };
+    fillDarkSpots(initialHeadlightConditions);
     carHeadlights.attach(carRig.chassisGroup);
     const syncHeadlightSpots = () => {
       const wanted = desiredHeadlightSpots();
-      if (wanted === carHeadlights.spotCount && (wanted !== 1 || carHeadlights.shaped === shapedBeams())) return;
-      dropHeadlights(carHeadlights);
-      carHeadlights = makeHeadlights(carRigCar, wanted);
-      carHeadlights.attach(carRig.chassisGroup);
+      if (wanted !== carHeadlights.spotCount || (wanted === 1 && carHeadlights.shaped !== shapedBeams())) {
+        dropHeadlights(carHeadlights);
+        carHeadlights = makeHeadlights(carRigCar, wanted);
+        carHeadlights.attach(carRig.chassisGroup);
+      }
+      fillDarkSpots(getTrackEnv().weather.conditions);
     };
     // A livery with an engine of its own (an F1 2007 team's) is heard at once
     let liverySound = soundFor(carIdNow);
@@ -2653,6 +2683,7 @@ export class DriveSession {
       carRigCar = car;
       carHeadlights = makeHeadlights(car, desiredHeadlightSpots());
       carHeadlights.attach(carRig.chassisGroup);
+      fillDarkSpots(getTrackEnv().weather.conditions);
       // A different model for the opponents and the ghost: build and compile them now, not at the next race start
       const builtMs = performance.now() - switchT0;
       void visualFx.prewarm(carPhysics(car)).then(() => {
@@ -2671,6 +2702,8 @@ export class DriveSession {
       if (prepared) {
         mirrorsAfterSwitch = true;
         liveMirrorsFrame = null;
+      }
+      {
         const now = performance.now();
         // (-1: the first look always precompiles it: a model from the cache is in at once, and no change shows then)
         carModelWatch = { rig: carRig, meshes: -1, untilMs: now + CAR_MODEL_WATCH_MS, endMs: now + 3 * CAR_MODEL_WATCH_MS, compiles: 0 };
@@ -2696,10 +2729,59 @@ export class DriveSession {
       });
       return n;
     };
+    /**
+     * WebGL, a car come in after a switch: its programs compiled (and its textures put on the GPU) before a frame draws
+     * it, the picture held meanwhile. Drawn first, every new program linked in the frame (60 at a switch to the GT3,
+     * with its textures: seconds of frozen page on a Windows PC, much longer on Firefox). With parallel compile, three's
+     * compileAsync; without (Firefox), in frame-sized pieces (compile-slices.ts). The sun's shadow takes its casters
+     */
+    let glCarCompile: Promise<void> | null = null;
+    const compileCarModelGl = (root: THREE.Object3D) => {
+      const t0 = performance.now();
+      const target = postFx.composer.inputBuffer;
+      const stop = () => disposed || gpuLost || carRig.root !== root;
+      const all = (camera as THREE.Object3D).clone(false) as typeof camera;
+      all.layers.enableAll();
+      const viewCompile = (): Promise<unknown> => {
+        if (!hasParallelCompile(renderer)) return compileView(renderer, scene, all, { target, stop, only: root });
+        const prev = renderer.getRenderTarget();
+        renderer.setRenderTarget(target);
+        try {
+          return renderer.compileAsync(root, all, scene);
+        } finally {
+          renderer.setRenderTarget(prev);
+        }
+      };
+      const textures = new Set<THREE.Texture>();
+      root.traverse((o) => {
+        const mat = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
+        for (const m of Array.isArray(mat) ? mat : mat ? [mat] : []) for (const v of Object.values(m)) if (v instanceof THREE.Texture) textures.add(v);
+      });
+      let programs = renderer.info.programs?.length ?? 0;
+      glCarCompile = viewCompile()
+        .then(() => (stop() ? undefined : compileShadowCasters(renderer, scene, all, { target, stop, only: root }, shadowDepthKeep)))
+        .then(async () => {
+          programs = (renderer.info.programs?.length ?? 0) - programs;
+          // Its textures a few at a time, a frame between (each upload is the page's own time)
+          let n = 0;
+          for (const tex of textures) {
+            if (stop()) return;
+            renderer.initTexture(tex);
+            if (++n % 4 === 0) await afterPaint();
+          }
+        })
+        .catch((err) => console.warn("[gpu] the car's precompile failed (its first frames compile it)", err))
+        .finally(() => {
+          glCarCompile = null;
+          console.info(`[gpu] car model compiled: ${(performance.now() - t0).toFixed(0)} ms, ${programs} programs, ${textures.size} textures`);
+        });
+    };
     /** True when this frame must not draw: the watched car gained meshes and its precompile is queued */
     const precompileCarModel = (nowMs: number): boolean => {
+      // WebGL: the picture holds while the car's programs compile (glCarCompile)
+      if (glCarCompile) return true;
       const w = carModelWatch;
-      if (!w || !prepared) return false;
+      if (!w) return false;
       if (w.rig !== carRig || disposed || gpuLost || w.compiles >= CAR_MODEL_MAX_COMPILES) {
         carModelWatch = null;
         return false;
@@ -2722,6 +2804,10 @@ export class DriveSession {
       reflectionProbe.applyNow(scene.environmentIntensity);
       patchCarsForProbes("car model");
       if (nightPatchesAtLoad || venueNight?.mode === "lamps" || floodLights) prepareCarForLamps(carRig.root);
+      if (!prepared) {
+        compileCarModelGl(carRig.root);
+        return true;
+      }
       const target = postFx.composer.inputBuffer as THREE.RenderTarget | null;
       // Each waits its turn in the queue: one whose car has been switched away from by then is skipped
       const root = carRig.root;
@@ -4751,7 +4837,8 @@ export class DriveSession {
       // No parallel compile (Firefox): in frame-sized pieces, so the loading screen keeps moving (compile-slices.ts),
       // and the reflection probe's view too (the warm-up's probe turn compiled it in one go otherwise)
       if (!hasParallelCompile(renderer)) {
-        const stop = () => disposed || gpuLost || warmupSettled;
+        // (a car switch's compile comes after the loading: it goes on to its end)
+        const stop = scope ? () => disposed || gpuLost : () => disposed || gpuLost || warmupSettled;
         // Each material is a step of the shaders' row (the loading screen moves with the compile, a program at a time)
         return compileView(renderer, scene, camera, { target: postFx.composer.inputBuffer, stop, progress: shaderSpan(0, 0.55) })
           .then(() => compileProbeView(stop, shaderSpan(0.55, 0.7)))
@@ -4889,7 +4976,7 @@ export class DriveSession {
       if (!view || prepared) return Promise.resolve();
       return compileView(renderer, scene, view.camera, { target: view.target, leaveOut: carRig.root, stop, progress });
     };
-    const lightingKey = () => `${carHeadlights.spotCount}|${venueNight ? 1 : 0}|${opponentBeams ? 1 : 0}|${floodLights ? 1 : 0}`;
+    const lightingKey = () => `${carHeadlights.spotCount + darkSpots.length}|${venueNight ? 1 : 0}|${opponentBeams ? 1 : 0}|${floodLights ? 1 : 0}`;
     /** The headlights' spots, the circuit's lamps and the other cars' beams as the conditions want them */
     const putNightLightsOn = () => {
       syncHeadlightSpots();
@@ -5152,7 +5239,7 @@ export class DriveSession {
       let draw =
         !gpuLost &&
         relighting === null &&
-        !(prepared && (compileHoldsPicture() || precompileCarModel(nowMs))) &&
+        !(prepared ? compileHoldsPicture() || precompileCarModel(nowMs) : precompileCarModel(nowMs)) &&
         (clip ? !clip.sink.busy() : renderer.xr.isPresenting || pacer.shouldDraw(nowMs));
       // A precompile that lets the frames draw (a car switch's opponents) leaves its MRT outputs bound between turns
       if (draw && prepared) frameDrawsBeside(renderer);
