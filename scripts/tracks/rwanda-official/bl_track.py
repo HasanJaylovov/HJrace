@@ -148,7 +148,7 @@ def runoff(T, m):
         uv = np.stack([(pu + d + RUNOFF_NEG_M) / RUNOFF_SPAN_M, v], -1)
         far = np.stack([(pu + np.roll(d, -1, 0) + RUNOFF_NEG_M) / RUNOFF_SPAN_M, v + STEP / 12], -1)
         p.strip(pts(T, side, d), mask=keep, flip=side == 0, uv=uv, uv_far=far)
-    return p.build('Track_Runoff_Paint', [m['runoff']], extras={'surface': 'runoff', 'grip': 0.75})
+    return p.build('Track_Runoff_Paint', [m['runoff']], extras={'surface': 'runoff'})
 
 
 # ---- ground bands -----------------------------------------------------------------------------------------------------
