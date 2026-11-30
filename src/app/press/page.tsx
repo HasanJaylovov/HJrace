@@ -10,6 +10,8 @@ import { withBasePath } from "@/lib/base-path";
 import {
   coverage,
   discussions,
+  LAUNCHER_ART,
+  LAUNCHER_ART_DIR,
   PRESS_KIT_ZIP,
   PRESS_SCREENSHOTS,
   RISE_OFFICIAL_RENDER,
@@ -107,19 +109,32 @@ function KitDownload({ title, detail, href, mb }: { title: string; detail: strin
 }
 
 
-/** A picture to download: its thumbnail, what it shows and, when given, its size */
-function ImageDownload({ href, thumb, caption, size }: { href: string; thumb: string; caption: string; size?: string }) {
+/** A picture to download: its thumbnail (16:9 unless its own shape is given), what it shows and, when given, its size */
+function ImageDownload({
+  href,
+  thumb,
+  caption,
+  size,
+  shape,
+}: {
+  href: string;
+  thumb: string;
+  caption: string;
+  size?: string;
+  shape?: { width: number; height: number };
+}) {
   return (
     <a href={withBasePath(href)} download className={`${CARD_LINK} flex h-full flex-col overflow-hidden`}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         src={withBasePath(thumb)}
         alt=""
-        width={1024}
-        height={576}
+        width={shape?.width ?? 1024}
+        height={shape?.height ?? 576}
         loading="lazy"
         decoding="async"
-        className="aspect-video w-full object-cover"
+        className={shape ? "w-full object-cover" : "aspect-video w-full object-cover"}
+        style={shape ? { aspectRatio: `${shape.width} / ${shape.height}` } : undefined}
       />
       <span className="flex flex-1 items-start justify-between gap-2 px-3.5 py-3 text-[13px] leading-snug text-lc-fog transition-colors duration-200 group-hover:text-lc-chalk">
         <span className="min-w-0">
@@ -132,8 +147,30 @@ function ImageDownload({ href, thumb, caption, size }: { href: string; thumb: st
   );
 }
 
+/** A file to download as a small card: its name and format */
+function FileDownload({ href, label, detail }: { href: string; label: string; detail: string }) {
+  return (
+    <a href={withBasePath(href)} download className={`${CARD_LINK} flex h-full items-start justify-between gap-3 p-4`}>
+      <span className="flex min-w-0 flex-col gap-1">
+        <span className="lc-row-label">{label}</span>
+        <span className="lc-mono text-[12px] text-lc-slate">{detail}</span>
+      </span>
+      <Icon name="download" className={`mt-0.5 ${CARD_ICON}`} />
+    </a>
+  );
+}
+
 /** The thumbnail of a full-size JPEG in the same folder's thumbs/ */
 const thumbOf = (dir: string, file: string) => `${dir}/thumbs/${file.replace(/\.jpg$/, ".webp")}`;
+
+const art = (prefix: string) => LAUNCHER_ART.find((a) => a.file.startsWith(prefix))!;
+/** The launcher art's three pictures, shown with their thumbnails */
+const ART_PICTURES = [art("librecorsa-cover"), art("librecorsa-header"), art("librecorsa-hero")];
+/** The logo and icon files, shown as file cards */
+const ART_FILES = LAUNCHER_ART.filter((a) => !ART_PICTURES.includes(a));
+const formatOf = (file: string) => (file.endsWith(".jpg") ? "JPEG" : file.split(".").pop()!.toUpperCase());
+const artDetail = (a: (typeof LAUNCHER_ART)[number]) =>
+  a.file.endsWith(".ico") ? "ICO, 16 to 256 px" : a.file.endsWith(".svg") ? "SVG" : `${formatOf(a.file)}, ${a.width} × ${a.height}`;
 
 export default function PressPage() {
   const articles = coverage();
@@ -144,6 +181,7 @@ export default function PressPage() {
     ...(threads.length ? [{ id: "discussion", name: "Mentions" }] : []),
     { id: "players", name: "Players" },
     { id: "kit", name: "Press kit" },
+    { id: "launcher-art", name: "Launcher art" },
     { id: "rise", name: "RISE Motordrome" },
     { id: "contact", name: "Contact" },
   ];
@@ -245,7 +283,7 @@ export default function PressPage() {
           <div className="flex flex-col gap-3">
             <KitDownload
               title="Download the press kit"
-              detail={`${PRESS_SCREENSHOTS.length} screenshots at 2560 × 1440, the logos and the banner, in one ZIP`}
+              detail={`${PRESS_SCREENSHOTS.length} screenshots at 2560 × 1440, the logos, the banner and the launcher art, in one ZIP`}
               href={PRESS_KIT_ZIP}
               mb={KIT_MB}
             />
@@ -256,13 +294,7 @@ export default function PressPage() {
               <ul className="m-0 grid list-none grid-cols-2 gap-3 p-0 sm:grid-cols-3">
                 {BRAND_FILES.map((f) => (
                   <li key={f.href}>
-                    <a href={withBasePath(f.href)} download className={`${CARD_LINK} flex h-full items-start justify-between gap-3 p-4`}>
-                      <span className="flex min-w-0 flex-col gap-1">
-                        <span className="lc-row-label">{f.label}</span>
-                        <span className="lc-mono text-[12px] text-lc-slate">{f.detail}</span>
-                      </span>
-                      <Icon name="download" className={`mt-0.5 ${CARD_ICON}`} />
-                    </a>
+                    <FileDownload href={f.href} label={f.label} detail={f.detail} />
                   </li>
                 ))}
               </ul>
@@ -311,6 +343,45 @@ export default function PressPage() {
             ))}
           </ul>
         </section>
+      </SiteSection>
+
+      <SiteSection id="launcher-art" title="Launcher art" gap="gap-6">
+        <p className={READ}>
+          Adding LibreCorsa to Playnite, Steam, Heroic, Lutris or GOG Galaxy? Here are a cover, a wide cover, a background, a
+          logo and an icon in the sizes those launchers ask for. They’re in the press kit too. The pictures are rendered in
+          the game: the LC26 prototype in its LibreCorsa livery at RISE Motordrome.
+        </p>
+        <div className="grid items-start gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1.7fr)]">
+          {/* its own box, so the card keeps the cover's height instead of the column beside it */}
+          <div>
+            <ImageDownload
+              href={`${LAUNCHER_ART_DIR}/${ART_PICTURES[0].file}`}
+              thumb={thumbOf(LAUNCHER_ART_DIR, ART_PICTURES[0].file)}
+              caption={`${ART_PICTURES[0].label}: ${ART_PICTURES[0].use}`}
+              size={artDetail(ART_PICTURES[0])}
+              shape={ART_PICTURES[0]}
+            />
+          </div>
+          <div className="grid content-start gap-3">
+            {ART_PICTURES.slice(1).map((a) => (
+              <ImageDownload
+                key={a.file}
+                href={`${LAUNCHER_ART_DIR}/${a.file}`}
+                thumb={thumbOf(LAUNCHER_ART_DIR, a.file)}
+                caption={`${a.label}: ${a.use}`}
+                size={artDetail(a)}
+                shape={a}
+              />
+            ))}
+          </div>
+        </div>
+        <ul className="m-0 grid list-none grid-cols-2 gap-3 p-0 sm:grid-cols-3 lg:grid-cols-5">
+          {ART_FILES.map((a) => (
+            <li key={a.file}>
+              <FileDownload href={`${LAUNCHER_ART_DIR}/${a.file}`} label={a.label} detail={`${artDetail(a)} · ${a.use}`} />
+            </li>
+          ))}
+        </ul>
       </SiteSection>
 
       <SiteSection id="rise" title="RISE Motordrome" gap="gap-6">
