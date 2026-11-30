@@ -654,6 +654,21 @@ function micro(u: FxUniforms, params: THREE.MaterialParameters): THREE.Material 
 let frameUnderWater: N = null;
 const sceneUnderWater = (): N => (frameUnderWater ??= viewportTexture(screenUV, null, new THREE.FramebufferTexture(1, 1)));
 
+/**
+ * The water drawn in the scene pass itself, never in Ultra's OIT pass (which takes every see-through surface with normal
+ * blending): there the drops and the blade were blended order-independently (faint, the blade broken into dots) and
+ * the frame copy they refract was the OIT pass's sums. Custom blending, the same sums as normal blending
+ */
+function outsideOit<M extends THREE.Material>(m: M): M {
+  m.blending = THREE.CustomBlending;
+  m.blendEquation = THREE.AddEquation;
+  m.blendSrc = THREE.SrcAlphaFactor;
+  m.blendDst = THREE.OneMinusSrcAlphaFactor;
+  m.blendSrcAlpha = THREE.OneFactor;
+  m.blendDstAlpha = THREE.OneMinusSrcAlphaFactor;
+  return m;
+}
+
 /** WATER_SHADE: refraction through a drop from the water map's height and slope */
 function waterShade(u: FxUniforms) {
   const water = liveTexture(u, "uWater", blankTexture());
@@ -809,7 +824,7 @@ function glassExtras(u: FxUniforms, shade: ReturnType<typeof waterShade>, args: 
 }
 
 function glass(u: FxUniforms, params: THREE.MaterialParameters): THREE.Material {
-  const m = nodeMaterial(new THREE.NodeMaterial(), "WATER_GLASS", params);
+  const m = outsideOit(nodeMaterial(new THREE.NodeMaterial(), "WATER_GLASS", params));
   const M = ref(u, "uMeshToChassis", "mat4");
   const uOrigin = ref(u, "uOrigin", "vec3");
   const uAxisU = ref(u, "uAxisU", "vec3");
@@ -883,7 +898,7 @@ function glass(u: FxUniforms, params: THREE.MaterialParameters): THREE.Material 
 }
 
 function side(u: FxUniforms, params: THREE.MaterialParameters): THREE.Material {
-  const m = nodeMaterial(new THREE.NodeMaterial(), "WATER_SIDE", params);
+  const m = outsideOit(nodeMaterial(new THREE.NodeMaterial(), "WATER_SIDE", params));
   const M = ref(u, "uMeshToChassis", "mat4");
   const uDirU = ref(u, "uDirU", "vec2");
   const uDirV = ref(u, "uDirV", "vec2");
@@ -928,7 +943,7 @@ function side(u: FxUniforms, params: THREE.MaterialParameters): THREE.Material {
 }
 
 function visor(u: FxUniforms, params: THREE.MaterialParameters): THREE.Material {
-  const m = nodeMaterial(new THREE.NodeMaterial(), "WATER_VISOR", params);
+  const m = outsideOit(nodeMaterial(new THREE.NodeMaterial(), "WATER_VISOR", params));
   const uNearZ = ref(u, "uNearZ", "float");
   const uSky = ref(u, "uSky", "color");
   const { waterAt, shadeDrop } = waterShade(u);
