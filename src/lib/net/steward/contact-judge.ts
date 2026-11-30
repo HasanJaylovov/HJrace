@@ -116,6 +116,8 @@ export function judgeOnlineContact(idA: string, ha: CarHistory, idB: string, hb:
   const [ida, idb, A, B, hA, hB] = swap ? [idB, idA, pb, pa, hb, ha] : [idA, idB, pa, pb, ha, hb];
   const dsM = along(A, B);
   const latGapM = across(A, B);
+  // Both speeds across in the one frame and from before the touch's push: the judge takes who moved into whom from
+  // the closing speed between them, so two cars turning across the road together are nobody's fault
   const aLatSpeedMs = A.vx * right.x + A.vz * right.z;
   const bLatSpeedMs = B.vx * right.x + B.vz * right.z;
   const gap = Math.hypot(B.x - A.x, B.z - A.z);

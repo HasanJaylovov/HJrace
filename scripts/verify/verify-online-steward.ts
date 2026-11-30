@@ -355,6 +355,73 @@ function wrongWayRace(enforce: boolean, exempt: string[] = []) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
+// Who moved into whom, as the AI race judges it (race-incidents.ts `judgeContact`): from the states before the touch,
+// on the closing speed between the two cars. P is a player, K a room's AI car
+// ---------------------------------------------------------------------------------------------------------------------
+/** P and K on a straight at 45 m/s, touching at tc; the contact's verdict as "<car at fault> <reason>" */
+function sideBySide(p: (t: number, tc: number) => Pose, k: (t: number, tc: number) => Pose, closing = 3) {
+  const steward = new RaceSteward(RACE, ['P', 'K'], config(true), LIGHTS_OUT);
+  steward.setExempt(['K']);
+  const tc = LIGHTS_OUT + 40_000;
+  const P: Driver = { id: 'P', clockMs: 0, tripMs: steady(30), pose: (t) => p(t, tc) };
+  const K: Driver = { id: 'K', clockMs: 1500, tripMs: steady(30), pose: (t) => k(t, tc) };
+  drive(steward, [P, K], LIGHTS_OUT + 35_000, tc + 5000, (t) => {
+    if (t === tc) steward.report('P', 'K', tc, closing, t + 30);
+  });
+  const v = steward.drainIncidents().find((i) => i.kind === 'contact')?.verdict;
+  if (!v) return 'no contact';
+  return `${v.atFault === null ? '-' : v.atFault} ${v.reason}${v.doubt ? ` (${v.doubt})` : ''}`;
+}
+{
+  const z = (t: number) => 500 + 45 * ((t - LIGHTS_OUT) / 1000);
+  // The video (24 Nov): P holds a straight line on the left; K, alongside 1.5 m ahead, drifts left into it at 1.2 m/s
+  // and spins. After the touch P is knocked left and steers straight back across toward K, which is pushed away right
+  const kDrift = (t: number, tc: number): Pose => {
+    if (t >= tc) return { x: 0.85 + 1.5 * ((t - tc) / 1000), z: z(t) + 1.5, vx: 1.5, vz: 40, yaw: 0.8, yawRate: 2.4 };
+    const drifting = t > tc - 600;
+    return { x: drifting ? 0.85 + 1.2 * ((tc - t) / 1000) : 1.57, z: z(t) + 1.5, vx: drifting ? -1.2 : 0, vz: 45 };
+  };
+  const pHolds = (t: number, tc: number): Pose => {
+    if (t < tc) return { x: -1.1, z: z(t), vx: 0, vz: 45 };
+    const back = t > tc + 150;
+    return { x: back ? -1.4 + 2.4 * ((t - tc - 150) / 1000) : -1.1 - 2 * ((t - tc) / 1000), z: z(t), vx: back ? 2.4 : -2, vz: 45 };
+  };
+  const video = sideBySide(pHolds, kDrift);
+  check('judged: an AI car drifts into a car holding its line alongside → the AI car (b)', video === 'b Moved into a car alongside', video);
+  // The probe: turning in together at 2 m/s, K 3.0-4.2 m ahead 0.5 m to one side, P running into it at 3 m/s: P,
+  // the car behind, "hit the car ahead", whichever side K is on
+  const probe: string[] = [];
+  for (const gap of [3.0, 3.6, 4.2]) {
+    for (const side of [-1, 1]) {
+      const across = (t: number, tc: number) => (t > tc - 600 ? 2 * ((t - (tc - 600)) / 1000) : 0);
+      const vAcross = (t: number, tc: number) => (t > tc - 600 ? 2 : 0);
+      probe.push(
+        sideBySide(
+          (t, tc) => ({ x: across(t, tc), z: z(t) - gap - 3 * Math.max(0, (tc - t) / 1000), vx: vAcross(t, tc), vz: t < tc ? 48 : 45 }),
+          (t, tc) => ({ x: 0.5 * side + across(t, tc), z: z(t), vx: vAcross(t, tc), vz: 45 }),
+        ),
+      );
+    }
+  }
+  check('judged: turning in together, nose to tail 0.5 m off → the car behind (a)', probe.every((v) => v === 'a Hit the car ahead'), [...new Set(probe)].join(', '));
+  // Alongside, turning in together: P crosses the road at 2.5 m/s, K at 2.0, so the gap between them closes at 0.5 m/s.
+  // Neither moved into the other: a racing incident (on each car's own speed across the road P was at fault)
+  const turnP = (t: number, tc: number) => (t > tc - 600 ? (t - (tc - 600)) / 1000 : 0);
+  const together = sideBySide(
+    (t, tc) => ({ x: -1.4 + 2.5 * turnP(t, tc), z: z(t), vx: t > tc - 600 ? 2.5 : 0, vz: 45 }),
+    (t, tc) => ({ x: 0.85 + 2.0 * turnP(t, tc), z: z(t) + 1.5, vx: t > tc - 600 ? 2.0 : 0, vz: 45 }),
+  );
+  check('judged: alongside, turning in together, the gap closing at 0.5 m/s → racing incident', together === '- Racing incident', together);
+  // The player drifts into K holding its line alongside
+  const pDrift = (t: number, tc: number): Pose => {
+    const drifting = t > tc - 600 && t < tc;
+    return { x: t < tc - 600 ? -1.82 : drifting ? -1.1 - 1.2 * ((tc - t) / 1000) : -1.1, z: z(t), vx: drifting ? 1.2 : 0, vz: 45 };
+  };
+  const mine = sideBySide(pDrift, (t) => ({ x: 0.85, z: z(t) + 1.5, vx: 0, vz: 45 }));
+  check('judged: the player drifts into an AI car holding its line → the player (a)', mine === 'a Moved into a car alongside', mine);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
 // The safety rating's inputs and the rating
 // ---------------------------------------------------------------------------------------------------------------------
 {
