@@ -481,6 +481,12 @@
     "confirmRestart": "Neu starten",
     "notNow": "Nicht jetzt"
   },
+  "retiredApp": {
+    "title": "Diese Desktop-App wurde eingestellt",
+    "body": "Ich behebe darin keine Fehler mehr, und Force Feedback funktioniert darin nicht. Hol dir die neue LibreCorsa-App oder spiel in Chrome oder Edge.",
+    "getApp": "Neue App holen",
+    "dismiss": "Schließen"
+  },
   "loading": {
     "tipMenu": "Esc öffnet Garage, Kurvensprung, KI-Rennen und Mehrspieler.",
     "tipBraking": "Gerade bremsen, dann zum Scheitelpunkt hin lösen.",

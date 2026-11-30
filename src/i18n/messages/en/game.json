@@ -365,7 +365,7 @@
     "moza": "Connects, steers and plays force feedback over WebHID",
     "hidPid": "Untested; uses the same standard force-feedback reports",
     "directDrive": "Untested; without HID PID force feedback the page switches to the bridge",
-    "pxn": "Untested; HID PID with Set Effect values of its own, which no PXN wheel has confirmed",
+    "pxn": "Force feedback works in Chrome on Windows, from one player's report; HID PID with Set Effect values of its own",
     "logitechClassic": "Untested; starts on WebHID with the classic Logitech commands as Linux hid-lg4ff sends them, rev LEDs on the G27 and G29 included",
     "logitechHidpp": "Untested; starts on WebHID with HID++ force feedback as Linux hid-logitech-hidpp sends it, once Logitech G HUB has switched the wheel to PC mode",
     "logitechBridgeOnly": "Untested; bridge only: no mainline Linux driver drives the G923 for PlayStation or the G PRO, and the browser cannot rescale the DFP's steering axis",

@@ -481,6 +481,12 @@
     "confirmRestart": "Yeniden başlat",
     "notNow": "Şimdi değil"
   },
+  "retiredApp": {
+    "title": "Bu masaüstü uygulaması artık desteklenmiyor",
+    "body": "Bu uygulamayı artık düzeltmiyorum ve force feedback burada çalışmıyor. Yeni LibreCorsa uygulamasını indir ya da Chrome veya Edge’de oyna.",
+    "getApp": "Yeni uygulamayı indir",
+    "dismiss": "Kapat"
+  },
   "loading": {
     "tipMenu": "Esc ile Garaj, viraja atlama, yapay zeka yarışları ve çok oyunculu menüsünü açabilirsin.",
     "tipBraking": "Düz çizgide frenle, sonra virajın apeksine doğru freni yavaş yavaş bırak.",

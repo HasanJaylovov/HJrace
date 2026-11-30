@@ -73,6 +73,7 @@ import { InstallAppButton } from "./InstallAppButton";
 import { LiveLine } from "./LiveLine";
 import { UpdateReady } from "./UpdateReady";
 import { LauncherUpdate } from "@/components/launcher/LauncherUpdate";
+import { RetiredAppNotice } from "./RetiredAppNotice";
 import { TitleMusic } from "./TitleMusic";
 
 type TitlePanel = "race" | "circuit" | "car" | "conditions" | "garage" | "multiplayer" | "challenge" | "leaderboard" | "display" | "credits" | "mods" | "request" | "whatsNew";
@@ -1244,7 +1245,11 @@ export const TitleMenu: React.FC<TitleMenuProps> = (props) => {
             </section>
           </div>
         ) : (
-          /* Title screen: the menu bottom-left, what Drive launches bottom-right (a div: the /play page's <main> holds it) */
+          <>
+          {/* The retired Electron app only: it gets no fixes and its force feedback doesn't work. Above the menu in a narrow
+              window, where the setup column wraps under the menu out of sight; from lg up beside Up next, below */}
+          <RetiredAppNotice spot="title" className="max-w-[460px] lg:hidden" />
+          {/* Title screen: the menu bottom-left, what Drive launches bottom-right (a div: the /play page's <main> holds it) */}
           <div className="flex flex-1 flex-wrap items-end justify-between gap-8 compact:items-start short:gap-5">
             {/* Landscape phones put the setup beside the actions instead of under them, so it all fits one screen */}
             <nav
@@ -1267,6 +1272,7 @@ export const TitleMenu: React.FC<TitleMenuProps> = (props) => {
             </nav>
 
             <div className="flex w-full max-w-[380px] flex-col gap-3">
+            <RetiredAppNotice spot="title" className="max-lg:hidden" />
             {props.supportNote?.length ? (
               <SupportNote items={props.supportNote} onClose={props.onCloseSupportNote} onThanked={props.onSupportThanked} />
             ) : null}
@@ -1359,6 +1365,7 @@ export const TitleMenu: React.FC<TitleMenuProps> = (props) => {
             </Sheet>
             </div>
           </div>
+          </>
         )}
 
         {/* The prompts on the left (touch screens have no keys to show: they come back with a pad); on the right the links

@@ -481,6 +481,12 @@
     "confirmRestart": "재시작",
     "notNow": "나중에"
   },
+  "retiredApp": {
+    "title": "이 데스크톱 앱은 지원이 종료되었습니다",
+    "body": "이 앱은 더 이상 수정하지 않으며, 포스 피드백도 작동하지 않습니다. 새 LibreCorsa 앱을 받거나 Chrome 또는 Edge에서 플레이하십시오.",
+    "getApp": "새 앱 받기",
+    "dismiss": "닫기"
+  },
   "loading": {
     "tipMenu": "Esc로 차고, 코너 이동, AI 레이스, 멀티플레이어를 열 수 있습니다.",
     "tipBraking": "직선으로 제동한 뒤 에이펙스로 진입하며 브레이크를 서서히 떼십시오.",

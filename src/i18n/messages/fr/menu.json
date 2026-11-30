@@ -481,6 +481,12 @@
     "confirmRestart": "Redémarrer",
     "notNow": "Pas maintenant"
   },
+  "retiredApp": {
+    "title": "Cette application de bureau n’est plus maintenue",
+    "body": "Je ne la corrige plus, et le Force Feedback n’y fonctionne pas. Installez la nouvelle application LibreCorsa, ou jouez dans Chrome ou Edge.",
+    "getApp": "Obtenir la nouvelle application",
+    "dismiss": "Ignorer"
+  },
   "loading": {
     "tipMenu": "Esc ouvre le garage, l’accès direct aux virages, les courses IA et le multijoueur.",
     "tipBraking": "Freinez en ligne droite, puis relâchez progressivement jusqu’au point de corde.",

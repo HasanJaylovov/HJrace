@@ -365,7 +365,7 @@
     "moza": "Kết nối, đánh lái và phát phản hồi lực qua WebHID",
     "hidPid": "Chưa kiểm thử; dùng cùng báo cáo phản hồi lực tiêu chuẩn",
     "directDrive": "Chưa kiểm thử; nếu không có phản hồi lực HID PID, trang sẽ chuyển sang bridge",
-    "pxn": "Chưa kiểm thử; HID PID dùng các giá trị Set Effect riêng, chưa được xác nhận trên vô lăng PXN nào",
+    "pxn": "Phản hồi lực hoạt động trong Chrome trên Windows, theo báo cáo của một người chơi; HID PID dùng các giá trị Set Effect riêng",
     "logitechClassic": "Chưa kiểm thử; khởi chạy qua WebHID với lệnh Logitech cổ điển giống cách hid-lg4ff trên Linux gửi, bao gồm cả đèn LED vòng tua trên G27 và G29",
     "logitechHidpp": "Chưa kiểm thử; khởi chạy qua WebHID với phản hồi lực HID++ giống cách hid-logitech-hidpp trên Linux gửi, sau khi Logitech G HUB chuyển vô lăng sang chế độ PC",
     "logitechBridgeOnly": "Chưa kiểm thử; chỉ dùng bridge: không có trình điều khiển Linux chính thức nào hỗ trợ G923 bản PlayStation hay G PRO, và trình duyệt không thể chia lại tỉ lệ trục lái của DFP",

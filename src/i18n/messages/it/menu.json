@@ -481,6 +481,12 @@
     "confirmRestart": "Riavvia",
     "notNow": "Non ora"
   },
+  "retiredApp": {
+    "title": "Questa app desktop è stata dismessa",
+    "body": "Non la correggo più e il force feedback non funziona qui. Scarica la nuova app di LibreCorsa o gioca in Chrome o Edge.",
+    "getApp": "Scarica la nuova app",
+    "dismiss": "Chiudi"
+  },
   "loading": {
     "tipMenu": "Esc apre Garage, salto in curva, gare IA e multiplayer.",
     "tipBraking": "Frena in rettilineo, poi rilascia gradualmente verso la corda.",

@@ -365,7 +365,7 @@
     "moza": "透過 WebHID 連線、轉向並輸出標準力回饋",
     "hidPid": "尚未測試；使用相同的標準力回饋回報格式",
     "directDrive": "尚未測試；若無 HID PID 力回饋，頁面會自動切換至 bridge",
-    "pxn": "尚未測試；使用專屬 Set Effect 數值的 HID PID，尚未經 PXN 方向盤實測確認",
+    "pxn": "根據一位玩家的回報，力回饋可在 Windows 上的 Chrome 正常運作；使用專屬 Set Effect 數值的 HID PID",
     "logitechClassic": "尚未測試；啟動時透過 WebHID 傳送與 Linux hid-lg4ff 相同的經典 Logitech 指令，包含 G27 與 G29 的轉速 LED 燈",
     "logitechHidpp": "尚未測試；經 Logitech G HUB 將方向盤切換至 PC 模式後，透過 WebHID 傳送與 Linux hid-logitech-hidpp 相同的 HID++ 力回饋",
     "logitechBridgeOnly": "尚未測試；僅支援 bridge：主線 Linux 驅動未支援 PlayStation 版 G923 或 G PRO，且瀏覽器無法重新縮放 DFP 的轉向軸",

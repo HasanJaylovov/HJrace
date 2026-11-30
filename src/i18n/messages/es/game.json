@@ -365,7 +365,7 @@
     "moza": "Se conecta, gira y reproduce force feedback por WebHID",
     "hidPid": "Sin probar; usa los mismos reportes estándar de force feedback",
     "directDrive": "Sin probar; si no hay force feedback HID PID, la página cambia al puente",
-    "pxn": "Sin probar; HID PID con valores Set Effect propios, que ningún volante PXN ha confirmado",
+    "pxn": "El force feedback funciona en Chrome en Windows, según el informe de un jugador; HID PID con valores Set Effect propios",
     "logitechClassic": "Sin probar; arranca con WebHID y los comandos clásicos de Logitech tal como los envía hid-lg4ff en Linux, incluidos los LED de revoluciones del G27 y el G29",
     "logitechHidpp": "Sin probar; arranca con WebHID y force feedback HID++ tal como lo envía hid-logitech-hidpp en Linux, una vez que Logitech G HUB pone el volante en modo PC",
     "logitechBridgeOnly": "Sin probar; solo con puente: ningún driver principal de Linux controla el G923 para PlayStation ni el G PRO, y el navegador no puede reescalar el eje de dirección del DFP",

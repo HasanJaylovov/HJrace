@@ -481,6 +481,12 @@
     "confirmRestart": "Mulai ulang",
     "notNow": "Nanti saja"
   },
+  "retiredApp": {
+    "title": "Aplikasi desktop ini sudah dihentikan",
+    "body": "Aku tidak lagi memperbaikinya, dan force feedback tidak berfungsi di aplikasi ini. Pakai aplikasi LibreCorsa yang baru, atau main di Chrome atau Edge.",
+    "getApp": "Dapatkan aplikasi baru",
+    "dismiss": "Tutup"
+  },
   "loading": {
     "tipMenu": "Esc membuka Garasi, lompat tikungan, balapan AI, dan multipemain.",
     "tipBraking": "Rem saat lurus, lalu lepas perlahan menuju apex.",

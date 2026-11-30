@@ -365,7 +365,7 @@
     "moza": "Terhubung, mengemudi, dan menjalankan force feedback melalui WebHID",
     "hidPid": "Belum diuji; menggunakan laporan force feedback standar yang sama",
     "directDrive": "Belum diuji; tanpa force feedback HID PID, halaman akan beralih ke bridge",
-    "pxn": "Belum diuji; HID PID dengan nilai Set Effect tersendiri yang belum terkonfirmasi pada setir PXN",
+    "pxn": "Force feedback berfungsi pada Chrome di Windows, menurut laporan satu pemain; HID PID dengan nilai Set Effect tersendiri",
     "logitechClassic": "Belum diuji; dimulai di WebHID dengan perintah Logitech klasik seperti yang dikirim hid-lg4ff di Linux, termasuk LED RPM pada G27 dan G29",
     "logitechHidpp": "Belum diuji; dimulai di WebHID dengan force feedback HID++ seperti yang dikirim hid-logitech-hidpp di Linux, setelah Logitech G HUB mengalihkan setir ke mode PC",
     "logitechBridgeOnly": "Belum diuji; hanya lewat bridge: belum ada driver Linux mainline yang mendukung G923 untuk PlayStation atau G PRO, dan browser tidak dapat menskalakan ulang sumbu kemudi DFP",

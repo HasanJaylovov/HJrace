@@ -4,8 +4,9 @@
  * HID++ Logitech wheels and the Thrustmaster belt bases listed below; see webhid-ffb.ts) and the local bridge on
  * Windows (`npm run ffb`, any DirectInput force-feedback wheel).
  *
- * Only what the maintainer has driven is marked tested. Reports from other wheels move rows up (README:
- * "Wheels and force feedback", issue template "Wheel report").
+ * A row is marked tested once force feedback is confirmed on the wheel: driven by the maintainer, or a player's report,
+ * which its note says. Reports from other wheels move rows up (README: "Wheels and force feedback", issue template
+ * "Wheel report").
  */
 import { text as t } from "@/lib/text";
 
@@ -175,7 +176,10 @@ export function isThrustmasterWheel(vendorId: number, productId: number): boolea
 /** "T300RS, T-GT II, T248, TX, TS-XW and TS-PC": the wheels the Thrustmaster driver is written for, for copy */
 export const THRUSTMASTER_NAMES = "T300RS, T-GT II, T248, TX, TS-XW and TS-PC";
 
-/** tested: driven by the maintainer; expected: the code path fits, untested; unknown: may not work; no: refused */
+/**
+ * tested: confirmed working (driven by the maintainer, or a player's report the row's note names); expected: the code
+ * path fits, untested; unknown: may not work; no: refused
+ */
 export type SupportLevel = "tested" | "expected" | "unknown" | "no";
 
 export interface WheelSupportRow {
@@ -209,7 +213,7 @@ export const WHEEL_SUPPORT: readonly WheelSupportRow[] = [
   },
   {
     wheel: "PXN V99",
-    webHid: "unknown",
+    webHid: "tested",
     bridge: "expected",
     get note() { return t("game.wheelSupport.pxn"); },
   },
