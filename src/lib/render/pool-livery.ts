@@ -16,7 +16,16 @@ export interface PoolLiverySurface {
   family: string;
   /** The pool's material for surfaces like this one, sampling `sheet` (the pool's `{ value }` of its sheet) */
   make: (sheet: { value: THREE.Texture }) => THREE.Material;
+  /**
+   * Where the livery's atlas paints a point of the surface (in the frame's space, with its normal): up to three
+   * atlas uvs (0-1, y down) and their weights, as the painter's shader blends them. The far level of the AI cars
+   * (car-far-lod.ts) bakes its colours from it
+   */
+  project?: (pos: readonly [number, number, number], nrm: readonly [number, number, number]) => readonly LiveryTap[];
 }
+
+/** One atlas lookup of a projected livery: uv (0-1, y down) and its weight */
+export type LiveryTap = readonly [number, number, number];
 
 const surfaces = new WeakMap<THREE.Material, PoolLiverySurface>();
 const frameKeys = new WeakMap<THREE.Material, string>();

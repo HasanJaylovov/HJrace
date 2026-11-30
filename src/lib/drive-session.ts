@@ -2572,7 +2572,10 @@ export class DriveSession {
     scene.add(visualFx.group);
     // Every render of the scene (view, mirrors, probe faces, headset) refills the opponents' shared shadow and flare
     // pools first: after three updates the world matrices, before anything is culled or drawn
-    scene.onBeforeRender = (_renderer, _scene, cam) => visualFx.syncFxPool(cam);
+    // The render's target height sizes the AI cars on it (their far level, car-far-lod.ts)
+    if (new URLSearchParams(window.location.search).has("profile")) (window as unknown as { __lcVisualFx?: unknown }).__lcVisualFx = visualFx;
+    scene.onBeforeRender = (renderer, _scene, cam, target) =>
+      visualFx.syncFxPool(cam, (target as unknown as THREE.RenderTarget | null)?.height ?? (renderer as { domElement?: HTMLCanvasElement }).domElement?.height ?? 0);
     // The opponents and the ghost reflect the world too
     reflectionProbe.track(visualFx.group);
     void visualFx.prewarm(carPhysics(carIdNow));

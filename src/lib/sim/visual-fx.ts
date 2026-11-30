@@ -329,6 +329,9 @@ export class SimVisualFxManager {
     // The AI field's liveries at half the resolution on Low and on phones
     const phone = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches;
     this.carPool.setLiveryTile(quality === 'low' || phone ? 512 : 1024);
+    // The AI cars hand over to their one-draw far level (car-far-lod.ts) sooner on phones and the lighter tiers: by
+    // their length on the render target, from 110 px (about 55 m on a 1080p view) where desktops on High start at 72
+    this.carPool.setFarPixels(...farPixelsFor(quality, phone));
     this.debrisPool.setBudget(phone ? DEBRIS_BUDGET.phone : DEBRIS_BUDGET[quality]);
     this.debrisRate = phone || quality === 'low' ? 0.4 : quality === 'medium' ? 0.65 : 1;
     this.debrisChunkRate = phone ? 0.6 : quality === 'low' ? 0.85 : this.debrisRate;
@@ -526,7 +529,7 @@ export class SimVisualFxManager {
    * Fills the shared pools of the opponents' shadows and flares from their rigs as they stand: before every render of
    * the scene (after its world matrices are updated), with the camera that render draws for
    */
-  public syncFxPool(camera: THREE.Camera): void {
+  public syncFxPool(camera: THREE.Camera, heightPx = 0): void {
     if (this.carPoolFrame !== this.frameNo && !(camera as THREE.OrthographicCamera).isOrthographicCamera && !camera.layers.isEnabled(SHADOW_PROXY_LAYER)) {
       camera.getWorldPosition(this.viewPos);
       this.viewPosValid = true;
@@ -537,7 +540,7 @@ export class SimVisualFxManager {
     }
     // Each render draws the pooled cars its camera can see (the sun's shadow passes draw none of them: the cars cast
     // through their shadow proxies)
-    if (!(camera as THREE.OrthographicCamera).isOrthographicCamera && !camera.layers.isEnabled(SHADOW_PROXY_LAYER)) this.carPool.draw(camera, this.carPoolWarming);
+    if (!(camera as THREE.OrthographicCamera).isOrthographicCamera && !camera.layers.isEnabled(SHADOW_PROXY_LAYER)) this.carPool.draw(camera, this.carPoolWarming, heightPx);
     this.fxPool.sync(camera, this.group.children);
   }
 
@@ -1493,6 +1496,13 @@ export class SimVisualFxManager {
  * samples cost ~25 µs a car per frame at full detail, so the radii are generous (chase and TV shots frame cars well
  * away from the player's)
  */
+/** The far level's handover (start, full) in px of a car's length on its render target; `?carFarPx` overrides */
+function farPixelsFor(quality: 'low' | 'medium' | 'high', phone: boolean): [number, number] {
+  const forced = typeof window === 'undefined' ? NaN : Number(new URLSearchParams(window.location.search).get('carFarPx') ?? NaN);
+  if (Number.isFinite(forced)) return [forced, forced * 0.72];
+  return phone || quality !== 'high' ? [110, 80] : [72, 52];
+}
+
 /**
  * A car joins the instanced pool past this distance from the player's car (m) and leaves it inside the second.
  * `?carPoolNear=<m>` sets the first (checks of the pool's look up close)

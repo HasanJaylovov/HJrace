@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { F1AtlasCarId, LiveryConfig, LiveryFinish, LiveryPatternId, LiveryVisualSpec } from "@/types/f1";
 import { withBasePath } from "@/lib/base-path";
-import { F1_LIVERY_SHADERS, F1_PROJECTION } from "@/lib/render/livery-projection";
+import { F1_LIVERY_SHADERS, F1_PROJECTION, f1LiveryTaps } from "@/lib/render/livery-projection";
 import { applyNodePatch } from "@/lib/render/node-patches";
 import { POOL_LIVERY_VERTEX, poolLiveryFragment, registerPoolLivery } from "@/lib/render/pool-livery";
 
@@ -3464,6 +3464,7 @@ export function installF1LiveryPaint(
       frame: frameUniform,
       family: "f1",
       make: (sheet) => f1LiveryPoolMaterial(m, frameUniform.value, sheet),
+      project: f1LiveryTaps,
     });
     m.needsUpdate = true;
   }

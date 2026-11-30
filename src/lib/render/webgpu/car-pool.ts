@@ -1,8 +1,9 @@
-import { attribute, materialEmissive } from "three/tsl";
+import type * as THREE from "three";
+import { attribute, float, floor, int, interleavedGradientNoise, ivec2, materialEmissive, mod, screenCoordinate, textureLoad, varying, vec3, vec4 } from "three/tsl";
 import { registerNodePatch } from "../node-patches";
 import { isPooled, poolVaryings, unpackPair } from "./car-surface";
 import { hookStep } from "./material-hooks";
-import type { V3 } from "./world-noise";
+import type { F, V3 } from "./world-noise";
 
 /*
  * The AI field's instanced pool (opponent-instanced-pool.ts) on WebGPU: a shared copy of the cars' glowing discs and
@@ -40,4 +41,26 @@ registerNodePatch("car-pool-finish", (material) => {
     },
   });
   return undefined;
+});
+
+/**
+ * The AI cars' one-material far level (car-far-lod.ts): the vertex's colour from its car's row of the model's colour
+ * texture (by the vertex's index), roughness and metalness per vertex, and the handover's screen-door dither by the
+ * instance's fade. The texture is the model's own, so each model builds apart (the variant)
+ */
+registerNodePatch("car-pool-far", (material, ...args) => {
+  const [colors, layout, modelId] = args as [THREE.Texture, { width: number; rowsPerCar: number }, number];
+  const far = attribute("aLcFar", "vec3") as unknown as { x: F; y: F; z: F };
+  const inst = attribute("aLcFarInst", "vec4") as unknown as { x: F; y: F };
+  const col = mod(far.x, float(layout.width));
+  const row = inst.x.mul(layout.rowsPerCar).add(floor(far.x.div(layout.width)));
+  const texel = textureLoad(colors, ivec2(int(col), int(row))) as unknown as { rgb: V3 };
+  const rgb = varying(texel.rgb, "vLcFarCol") as unknown as V3;
+  const pbr = varying(vec3(far.y, far.z, inst.y), "vLcFarPbr") as unknown as { x: F; y: F; z: F };
+  const m = material as unknown as Record<string, unknown>;
+  m.colorNode = vec4(rgb, 1.0);
+  m.roughnessNode = pbr.x;
+  m.metalnessNode = pbr.y;
+  m.maskNode = (interleavedGradientNoise(screenCoordinate.xy) as unknown as F).lessThan(pbr.z);
+  return `m${modelId}`;
 });
