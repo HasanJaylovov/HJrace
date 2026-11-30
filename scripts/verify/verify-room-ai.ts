@@ -9,6 +9,7 @@
 import { MultiplayerSyncManager, type InterpolatedPeerState, type NetworkVehiclePacket } from '../../src/lib/sim/multiplayer-sync';
 import {
   decodeState,
+  statePacketsOf,
   encodeState,
   MAX_ROOM_AI,
   PROTOCOL_VERSION,
@@ -113,10 +114,13 @@ const sentStates = (ch: FakeChannel) => {
   const memory = new StateInfoMemory();
   return ch.sent.flatMap((d) => {
     if (!(d instanceof ArrayBuffer)) return [];
-    const r = decodeState(d, memory);
-    if (!r.ok) return [];
-    if (r.info) memory.set(r.packet.peerId as string, r.info);
-    return [r.packet];
+    // A host's relay sends bundles: each packet in turn
+    return statePacketsOf(d).flatMap((bytes) => {
+      const r = decodeState(bytes, memory);
+      if (!r.ok) return [];
+      if (r.info) memory.set(r.packet.peerId as string, r.info);
+      return [r.packet];
+    });
   });
 };
 const sentControls = (ch: FakeChannel) =>

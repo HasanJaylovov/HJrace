@@ -93,12 +93,23 @@ const sendCtl = (entry: Entry, from: string, ctl: unknown, to?: string) =>
 /** A car state as the game sends it: binary, with its slow fields */
 const sendState = (entry: Entry, pkt: Record<string, unknown>) =>
   entry.dc.onmessage?.({ data: encodeState(pkt as unknown as StatePacketFields, stateInfoJson(pkt as unknown as StatePacketFields)) });
-/** A state a guest was sent, decoded as the game would (null: not a car state) */
+/** A state a guest was sent (the first of its bundle), decoded as the game would (null: not a car state) */
 const stateSent = (data: string | ArrayBuffer | undefined) => {
   if (!(data instanceof ArrayBuffer)) return null;
-  const d = decodeState(data, new StateInfoMemory());
-  return d.ok ? d.packet : null;
+  const first = statePacketsOf(data)[0];
+  const d = first ? decodeState(first, new StateInfoMemory()) : null;
+  return d?.ok ? d.packet : null;
 };
+/** Every car state a guest was sent, bundles opened */
+const statesSent = (sent: (string | ArrayBuffer)[]) =>
+  sent.flatMap((m) => (m instanceof ArrayBuffer ? statePacketsOf(m) : [])).map((b) => {
+    const memory = new StateInfoMemory();
+    const d = decodeState(b, memory);
+    return d.ok ? d.packet : null;
+  });
+/** Runs the host's next frame, so its relay sends the tick's bundles (`update` is what the game calls every frame) */
+let frameMs = performance.now();
+const hostFrame = (m: MultiplayerSyncManager, own: Parameters<MultiplayerSyncManager['update']>[1] = null) => m.update((frameMs += 20), own);
 
 let clock = 1000;
 const packet = (peerId: string, over: Partial<Record<keyof NetworkVehiclePacket, unknown>> = {}) => ({
@@ -272,18 +283,55 @@ const startOf = (trackId: string) => ({
   const own = packet('peer_a') as unknown as StatePacketFields;
   const stray = 'x'.repeat(100);
   a.dc.onmessage?.({ data: encodeState(own, JSON.stringify({ ...JSON.parse(stateInfoJson(own)), extra: stray })) });
+  check('a guest\'s state waits for the host\'s tick', b.dc.sent.length === 0);
+  hostFrame(host);
   const raw = b.dc.sent.length === 1 ? b.dc.sent[0] : undefined;
   const relayed = stateSent(raw);
   const carried = raw instanceof ArrayBuffer && new TextDecoder().decode(raw).includes(stray);
   check('the relayed packet is the cleaned one', relayed !== null && !carried);
   b.dc.sent.length = 0;
   sendState(a, packet('peer_a', { pos: [NaN, 0, 0] }));
+  hostFrame(host);
   check('a bad packet is not relayed', b.dc.sent.length === 0);
+  // A guest never sends a bundle: one from a guest is dropped whole, its cars too
+  a.dc.onmessage?.({ data: encodeBundles([encodeState(packet('peer_a') as unknown as StatePacketFields)])[0] });
+  hostFrame(host);
+  check('a bundle from a guest is dropped (only a relay sends one)', b.dc.sent.length === 0);
 
   // Flooding: the excess is dropped
   b.dc.sent.length = 0;
+  let taken = 0;
+  const ingest = host.ingestPacket.bind(host);
+  host.ingestPacket = (pkt, ...rest) => {
+    if (pkt.peerId === 'peer_a') taken++;
+    ingest(pkt, ...rest);
+  };
   for (let k = 0; k < 200; k++) sendState(a, packet('peer_a'));
-  check('a flood is cut to the per-second budget', b.dc.sent.length <= MAX_STATE_PACKETS_PER_S, `${b.dc.sent.length} of 200 relayed`);
+  hostFrame(host);
+  check('a flood is cut to the per-second budget', taken <= MAX_STATE_PACKETS_PER_S && b.dc.sent.length === 1, `${taken} of 200 taken, ${b.dc.sent.length} relayed`);
+  host.ingestPacket = ingest;
+}
+
+// 2a. The host's relay: one bundle per guest per tick, with every car but the guest's own -------------------------------
+{
+  const host = new MultiplayerSyncManager();
+  host.hostLocal();
+  const guests = ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((g) => ({ id: `peer_${g}`, entry: connect(host, `remote_${g}`) }));
+  for (const g of guests) sendCtl(g.entry, g.id, { type: 'hello', name: g.id, code: 'GST', color: '#ff0000', ...VERSIONS });
+  for (const g of guests) g.entry.dc.sent.length = 0;
+  for (const g of guests) sendState(g.entry, packet(g.id));
+  const own = packet('ignored');
+  const { peerId: _p, timestampMs: _t, ...ownFields } = own;
+  hostFrame(host, ownFields as unknown as Parameters<MultiplayerSyncManager['update']>[1]);
+  const each = guests.map((g) => ({ messages: g.entry.dc.sent.length, cars: statesSent(g.entry.dc.sent).map((p) => p?.peerId) }));
+  check(
+    'host relay: 8 players, each guest gets ONE message a tick with the other 7 cars (the host\'s too), never its own',
+    each.every((e, k) => e.messages === 1 && e.cars.length === 7 && !e.cars.includes(guests[k].id) && e.cars.includes(host.localPeerId)),
+    JSON.stringify(each[0]),
+  );
+  for (const g of guests) g.entry.dc.sent.length = 0;
+  hostFrame(host);
+  check('host relay: nothing new, nothing sent', guests.every((g) => g.entry.dc.sent.length === 0));
 }
 
 // 2b. Versions: a guest on another version of the game is told so and not let in; a guest leaves a host on another --------

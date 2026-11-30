@@ -45,10 +45,10 @@ export class StateRelay<S> {
    * Sends each receiver the tick's cars it should get, in as few bundles as fit, then starts the next tick empty.
    * `include` says whether a car (by who sent it) goes to a receiver; by default every car but the receiver's own.
    */
-  flush(
-    receivers: Iterable<S>,
-    send: (to: S, bundle: ArrayBuffer) => void,
-    include: (to: S, from: S) => boolean = (to, from) => to !== from,
+  flush<R = S>(
+    receivers: Iterable<R>,
+    send: (to: R, bundle: ArrayBuffer) => void,
+    include: (to: R, from: S) => boolean = (to, from) => (to as unknown) !== from,
   ): RelayFlushStats {
     const stats: RelayFlushStats = { cars: this.pending.size, messages: 0, bytes: 0 };
     if (this.pending.size === 0) return stats;
