@@ -9,7 +9,8 @@
  *  - anything else is a racing incident
  * and then on what it did over the next few seconds: a fault that spun, damaged or retired the other car is
  * "causing a collision" (a time penalty, longer when the other car is out); a fault with no consequence is a
- * warning (the player's own) or no further action. An AI driver found at fault races with more caution for a while.
+ * warning, on the feed when the player was in it (the player's own, or the AI driver's named when it hit the player). An
+ * AI driver found at fault races with more caution for a while.
  */
 import type { DamageReport } from './car-damage';
 import type { FieldIncident } from './ai-opponents';
@@ -264,8 +265,9 @@ export class RaceIncidents {
       if (o.atIsPlayer && o.impactMs > 3) {
         this.playerContactWarnings++;
         this.post(raceTimeS, 'warning', 'Warning', `Contact with ${this.labelOf(o.victim ?? '')} · ${o.reason.toLowerCase()}`, true);
-      } else if (o.playerInvolved && o.impactMs > 3) {
-        this.post(raceTimeS, 'nfa', 'No further action', `${this.labelOf(o.at)} · ${o.reason.toLowerCase()}`, true);
+      } else if (o.victimIsPlayer && o.impactMs > 3) {
+        // An AI driver's fault against the player is named on the player's feed (contacts between AI cars are not)
+        this.post(raceTimeS, 'warning', `${this.labelOf(o.at)} · Warning`, `Contact with ${this.labelOf(o.victim ?? '')} · ${o.reason.toLowerCase()}`, true);
       }
       return;
     }
