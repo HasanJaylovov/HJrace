@@ -162,6 +162,16 @@ export class CarReflectionProbe {
     this.roots.add(root);
   }
 
+  /**
+   * Hands the tracked cars the probe's map now (it is otherwise handed on its next turn): a car switched to in the
+   * menus, where the probe holds still, took it at the first frame driven, every material of it built again then.
+   * Call before compiling them. `envIntensity` as `update` takes it
+   */
+  applyNow(envIntensity: number): void {
+    const tex = this.texture;
+    if (tex) this.applyTo(tex, envIntensity * PROBE_INTENSITY);
+  }
+
   untrack(root: THREE.Object3D): void {
     this.roots.delete(root);
   }

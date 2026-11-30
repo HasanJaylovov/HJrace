@@ -206,6 +206,8 @@ import { FramePacer } from "@/lib/render/frame-pacer";
 import {
   carriedLevel,
   carriedOrder,
+  carriedWithoutResolution,
+  resolutionStepRefused,
   DisplayRate,
   frameBound,
   frameBudgetMs,
@@ -2683,6 +2685,7 @@ export class DriveSession {
       // Its parts may come over a few frames (the body, the wheels, a livery): watched a while longer
       w.untilMs = Math.max(Math.min(w.endMs, nowMs + CAR_MODEL_WATCH_MS), nowMs + 1000);
       scene.updateMatrixWorld();
+      reflectionProbe.applyNow(scene.environmentIntensity);
       patchCarsForProbes("car model");
       if (nightPatchesAtLoad || venueNight?.mode === "lamps" || floodLights) prepareCarForLamps(carRig.root);
       const target = postFx.composer.inputBuffer as THREE.RenderTarget | null;
@@ -2780,11 +2783,18 @@ export class DriveSession {
     // the last one ended
     startCpuPressure();
     const pressureHot = msSinceHotPressure() < STEP_DOWN.pressureCoolMs;
-    const startLevel = settings.graphics.autoQuality
+    let startLevel = settings.graphics.autoQuality
       ? carriedLevel(settings.graphics.quality, settings.graphics.renderScale, performance.now(), planOpts(settings.graphics), pressureHot)
       : 0;
     // A carried level names the rungs in the order they were taken
     if (startLevel > 0) rungOrder = carriedOrder(settings.graphics.quality, settings.graphics.renderScale, performance.now(), planOpts(settings.graphics), pressureHot);
+    // ...less its resolution rungs (desktop): this session starts sharp, and its own GPU-bound steps take them again
+    if (startLevel > 0) {
+      const carried = carriedWithoutResolution(settings.graphics.quality, settings.graphics.renderScale, startLevel, planOpts(settings.graphics));
+      if (carried.level !== startLevel) console.info(`[quality] carried level ${startLevel} -> ${carried.level}: the resolution steps left out`);
+      startLevel = carried.level;
+      rungOrder = carried.order;
+    }
     const governor = new QualityGovernor(ladderLength(settings.graphics), startLevel);
     /** `?profile`: a ladder level set from the page (window.__lcQualityLevel), for testing the rungs; null: the governor's */
     let forcedQualityLevel: number | null = null;
@@ -2901,6 +2911,8 @@ export class DriveSession {
       const g = settings.graphics;
       const why = `90% of frames within ${event.p90Ms.toFixed(1)} ms against a ${event.budgetMs.toFixed(1)} ms budget`;
       if (event.kind === "floor") {
+        // Capped short of the resolution rungs (below) and the GPU holds the frames now: they can be taken again
+        if (frameBound(gpuLayer.recentGpuMs(nowMs), event.budgetMs, event.p90Ms) === "gpu") governor.uncap();
         sessionPerf?.note(nowMs, `still slow with every step taken (${why})`);
         // The one thing left is the player's: 30 fps
         if (g.fpsCap === 0) this.publish({ qualityNotice: { id: ++qualityNoticeId, kind: "floor" } });
@@ -2909,7 +2921,16 @@ export class DriveSession {
       // GPU-bound or CPU-bound (desktops with a GPU timer): the next rung is one that helps that side
       const gpuMs = gpuLayer.recentGpuMs(nowMs);
       const bound = frameBound(gpuMs, event.budgetMs, event.p90Ms);
-      rungOrder = orderForBound(g.quality, g.renderScale, event.level - 1, bound, planOpts(g));
+      rungOrder = orderForBound(g.quality, g.renderScale, event.level - 1, bound, planOpts(g), gpuMs !== null);
+      // A resolution rung is taken only when the GPU is the bottleneck (with a timer, on desktop): on a CPU-bound or
+      // unclear reading the step is not taken and the ladder stops short of those rungs until the GPU holds the frames
+      const nextRung = ladderFor(g.quality, g.renderScale, planOpts(g))[event.level - 1]?.id;
+      if (resolutionStepRefused(nextRung, bound, gpuMs !== null, touchGraphics)) {
+        governor.capAt(event.level - 1);
+        console.info(`[quality] not stepping to ${nextRung}: GPU ${gpuMs!.toFixed(1)} ms a frame (${bound ?? "unclear"}), resolution steps wait for a GPU-bound reading`);
+        sessionPerf?.note(nowMs, `resolution step ${nextRung} refused (GPU ${gpuMs!.toFixed(1)} ms, ${bound ?? "unclear"})`);
+        return;
+      }
       const opts = planOpts(g);
       rememberLevel(g.quality, g.renderScale, event.level, nowMs, opts);
       this.applyGraphics();
@@ -4498,6 +4519,8 @@ export class DriveSession {
     function precompileSceneViews(why: string): Promise<unknown> {
       if (!prepared) return Promise.resolve();
       scene.updateMatrixWorld();
+      // The cars with the probe's map they will be drawn with (a car or the opponents' model new since its last turn)
+      reflectionProbe.applyNow(scene.environmentIntensity);
       const target = postFx.composer.inputBuffer as THREE.RenderTarget | null;
       let restoreParts = () => {};
       const parts = { prepare: () => void (restoreParts = showHiddenParts()), restore: () => restoreParts() };

@@ -777,10 +777,21 @@ export function orderForBound(
   renderScale: number,
   taken: number,
   bound: FrameBound,
-  opts?: PlanOptions
+  opts?: PlanOptions,
+  /** The GPU timer gave a reading (desktop): the resolution rungs then go last unless the GPU is the bottleneck */
+  gpuTimed = false
 ): readonly RungId[] {
   const current = opts?.order ?? defaultOrder(opts, quality);
-  if (opts?.touch || (!bound && quality !== "ultra")) return current;
+  if (opts?.touch) return current;
+  if (gpuTimed && bound !== "gpu") {
+    // Fewer pixels give a CPU-bound frame nothing back and only blur the picture ("Ultra is too blurry"): last, and
+    // never taken on such a frame (resolutionStepRefused)
+    const base = orderForBound(quality, renderScale, taken, bound, opts, false);
+    const done = base.slice(0, Math.max(0, taken));
+    const later = base.slice(Math.max(0, taken));
+    return [...done, ...later.filter((id) => !isResolutionRung(id)), ...later.filter(isResolutionRung)];
+  }
+  if (!bound && quality !== "ultra") return current;
   const done = ladderFor(quality, renderScale, opts)
     .slice(0, Math.max(0, taken))
     .map((r) => r.id);
@@ -795,6 +806,38 @@ export function orderForBound(
   const rest = current.filter((id) => !done.includes(id) && !extras.includes(id) && !upscales.includes(id));
   const helps = bound ? rest.filter((id) => HELPS[bound].includes(id)) : [];
   return [...done, ...extras, ...helps, ...upscales, ...rest.filter((id) => !helps.includes(id))];
+}
+
+/** The rungs that draw fewer pixels: Ultra's upscaling steps and the resolution steps */
+export const RESOLUTION_RUNGS: readonly RungId[] = ["upQuality", "upBalanced", "res85", "res70"];
+export const isResolutionRung = (id: RungId) => RESOLUTION_RUNGS.includes(id);
+
+/**
+ * Whether a step onto `next` must not be taken: a resolution rung on a frame the GPU timer says the GPU isn't holding
+ * (desktop with a timer). Without a timer, or on touch, the ladder's order stands as before
+ */
+export function resolutionStepRefused(next: RungId | undefined, bound: FrameBound, gpuTimed: boolean, touch: boolean): boolean {
+  return next !== undefined && !touch && gpuTimed && bound !== "gpu" && isResolutionRung(next);
+}
+
+/**
+ * A level carried in from the last session (carriedLevel) without its resolution rungs, on desktop: the slow frames
+ * that took them were the last session's (a renderer swap's or a car switch's compiles among them), and this one
+ * starts sharp; the GPU-bound steps take them again if this one needs them. The other rungs keep their places
+ */
+export function carriedWithoutResolution(
+  quality: GraphicsQuality,
+  renderScale: number,
+  level: number,
+  opts?: PlanOptions
+): { level: number; order: readonly RungId[] | undefined } {
+  if (level <= 0 || opts?.touch) return { level, order: opts?.order };
+  const ladder = ladderFor(quality, renderScale, opts).map((r) => r.id);
+  const taken = ladder.slice(0, level);
+  if (!taken.some(isResolutionRung)) return { level, order: opts?.order };
+  const kept = taken.filter((id) => !isResolutionRung(id));
+  const all = opts?.order ?? defaultOrder(opts, quality);
+  return { level: kept.length, order: [...kept, ...all.filter((id) => !kept.includes(id))] };
 }
 
 const samePlan = (a: RenderPlan, b: RenderPlan) =>
@@ -966,6 +1009,8 @@ export class QualityGovernor {
   private graceUntilMs = -1;
   private started = false;
   private floorSaid = false;
+  /** The ladder's length before capAt, or null */
+  private cappedFrom: number | null = null;
 
   constructor(maxLevel: number, startLevel = 0) {
     this.maxLevel = maxLevel;
@@ -984,11 +1029,30 @@ export class QualityGovernor {
   /** The player chose other graphics: their ladder, from `level` (their own settings at 0) */
   reset(maxLevel: number, level = 0): void {
     this.maxLevel = maxLevel;
+    this.cappedFrom = null;
     this.levelNow = Math.min(level, maxLevel);
     this.floorSaid = false;
     this.clearWindow();
     // A change of graphics may hitch: judged again a grace period after the next frame
     if (this.started) this.graceUntilMs = -1;
+  }
+
+  /**
+   * Takes back the step just taken and makes `level` the floor for now (a step that must not be taken on these
+   * frames: resolutionStepRefused); `uncap` gives the ladder its full length again
+   */
+  capAt(level: number): void {
+    this.levelNow = Math.min(this.levelNow, level);
+    this.cappedFrom ??= this.maxLevel;
+    this.maxLevel = level;
+  }
+
+  /** The ladder's full length again after capAt (when the GPU becomes the bottleneck) */
+  uncap(): void {
+    if (this.cappedFrom === null) return;
+    this.maxLevel = this.cappedFrom;
+    this.cappedFrom = null;
+    this.floorSaid = false;
   }
 
   /** Driving stopped (pause, the menus, a replay, a hidden tab): judging resumes a grace period after the next frame */
