@@ -11,6 +11,19 @@
 
 import { brakeSlipMargin, throttleSlipAllowance } from "@/lib/sim/tyre-slip";
 
+/** How long a key's throttle and brake take to come all the way back up once it is let go (s) */
+export const KEY_THROTTLE_FALL_S = 0.1;
+export const KEY_BRAKE_FALL_S = 0.08;
+
+/**
+ * One frame of a pedal worked by a key (or a touch or mouse button): towards `target` (0..1), a full travel taking
+ * `riseS` on the way down and `fallS` on the way back up
+ */
+export function rampKeyPedal(value: number, target: number, dtS: number, riseS: number, fallS: number): number {
+  const step = dtS / (target > value ? riseS : fallS);
+  return value + Math.max(-step, Math.min(step, target - value));
+}
+
 /** How far ahead the slip is extrapolated from its rate of change (s) */
 const SLIP_LOOKAHEAD_S = 0.045;
 /** Pedal scale rate (per s) per unit of slip below the peak; past the peak it drops three times as fast */

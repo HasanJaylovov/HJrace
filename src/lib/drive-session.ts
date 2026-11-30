@@ -116,7 +116,7 @@ import { carHasClosedCockpit, cockpitRainVolumeFor, createRainFx, RAIN_BEAMS, ty
 import { WindscreenWaterPass, type WaterMode } from "@/lib/render/windscreen-water";
 import { HeadlightCones } from "@/lib/render/headlight-cones";
 import { DETAIL_LAYER, DRIVER_HEAD_LAYER, OVERLAY_LAYER, VR_HUD_LAYER } from "@/lib/render/layers";
-import { KeyboardPedalAssist } from "@/lib/input/keyboard-pedals";
+import { KEY_BRAKE_FALL_S, KEY_THROTTLE_FALL_S, KeyboardPedalAssist, rampKeyPedal } from "@/lib/input/keyboard-pedals";
 import { MousePedals, mouseOffsetOf } from "@/lib/input/mouse-pedals";
 import { HELD_KEYS, heldActionsOf, isHeldKeyAction, PhysicalKeys, type HeldKeyAction } from "@/lib/input/held-keys";
 import { shapeStick } from "@/lib/input/stick-shape";
@@ -231,9 +231,7 @@ const CONTACT_REPORT_GAP_MS = 1500;
 /** A replay opens this far before the present, paused (s) */
 const REPLAY_OPEN_BACK_S = 3;
 const KB_THROTTLE_RISE_S = DEFAULT_KEYBOARD_TUNING.throttleRiseS;
-const KB_THROTTLE_FALL_S = 0.1;
 const KB_BRAKE_RISE_S = DEFAULT_KEYBOARD_TUNING.brakeRiseS;
-const KB_BRAKE_FALL_S = 0.08;
 /** A clutch key presses the pedal at once and lets it out over this long: a launch on it slips, it doesn't dump */
 const KB_CLUTCH_IN_S = 0.08;
 const KB_CLUTCH_OUT_S = 0.4;
@@ -3723,20 +3721,10 @@ export class DriveSession {
       const touch = touchInput.active && driving && !freeCamControl ? touchInput : null;
       // Half-throttle key: a fixed part throttle for wet-like traction or slow corners
       const kbThrottleTarget = keys.up || touch?.throttleBtn ? 1 : keys.half ? kbTuning.halfThrottle : 0;
-      const throttleRising = kbThrottleTarget > kb.throttle;
-      kb.throttle = approach(
-        kb.throttle,
-        kbThrottleTarget,
-        dtSeconds / (throttleRising ? kbTuning.throttleRiseS || KB_THROTTLE_RISE_S : KB_THROTTLE_FALL_S)
-      );
+      kb.throttle = rampKeyPedal(kb.throttle, kbThrottleTarget, dtSeconds, kbTuning.throttleRiseS || KB_THROTTLE_RISE_S, KEY_THROTTLE_FALL_S);
       // Half-brake key: a fixed part brake, for trail braking or a light lift
       const kbBrakeTarget = keys.down || touch?.brakeBtn ? 1 : keys.halfBrake ? kbTuning.halfBrake : 0;
-      const brakeRising = kbBrakeTarget > kb.brake;
-      kb.brake = approach(
-        kb.brake,
-        kbBrakeTarget,
-        dtSeconds / (brakeRising ? kbTuning.brakeRiseS || KB_BRAKE_RISE_S : KB_BRAKE_FALL_S)
-      );
+      kb.brake = rampKeyPedal(kb.brake, kbBrakeTarget, dtSeconds, kbTuning.brakeRiseS || KB_BRAKE_RISE_S, KEY_BRAKE_FALL_S);
       kb.clutch = approach(kb.clutch, keys.clutch ? 1 : 0, dtSeconds / (keys.clutch ? KB_CLUTCH_IN_S : KB_CLUTCH_OUT_S));
       // The mouse pedals, with mouse steering: analogue like a pad's triggers, so no ramp and no pedal help. Up while
       // the car isn't being driven with them, and then they wait for the pointer to come back to the middle
