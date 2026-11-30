@@ -1,13 +1,14 @@
 /**
  * Verifies HUD lap-counter synchronization (`displayLapNumber`) and race-control banner localization
- * (`localizeRaceControlMessage`) across all 12 locales.
+ * (`localizeRaceControlMessage`) across all 12 locales, and the player's own finish (`playerFinishState`): a race the
+ * player is out of never reads Finished or the chequered flag.
  *
  *   npx tsx scripts/verify/verify-hud-lap-and-banners.ts
  */
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { createTranslator } from "use-intl";
-import { displayLapNumber } from "../../src/components/hud/hud-format";
+import { displayLapNumber, playerFinishState, playerOutWord } from "../../src/components/hud/hud-format";
 import { localizeRaceControlMessage, type RaceControlMessageKey, type RaceControlTranslate } from "../../src/components/hud/race-control-i18n";
 import type { RaceStatus } from "../../src/types/f1";
 
@@ -117,6 +118,38 @@ for (const locale of LOCALES) {
   check("pt-BR Racing incident / NFA translated", ri.text === "Incidente de corrida" && ri.detail === "Nenhuma ação adicional", `${ri.text} / ${ri.detail}`);
   const vscEnd = localizeRaceControlMessage({ text: "VSC ending", detail: "Hold positive delta · prepare for green" }, t);
   check("pt-BR VSC ending translated", vscEnd.text === "Fim do VSC" && vscEnd.detail?.includes("verde") === true, `${vscEnd.text} / ${vscEnd.detail}`);
+}
+
+// 4. The player's own finish: out of the race (retired, disqualified) is never the flag
+{
+  const me = (extra: Partial<RaceStatus["standings"][number]> = {}) => ({
+    driverCode: "YOU",
+    teamColorHex: "#fff",
+    isPlayer: true,
+    lap: 1,
+    gapToLeaderS: 0,
+    ...extra,
+  });
+  const done = (extra: Partial<RaceStatus> = {}): RaceStatus => ({ ...stubRace(1, 5), phase: "finished", ...extra });
+  const result = (extra: Partial<NonNullable<RaceStatus["results"]>[number]>) =>
+    ({ position: 8, driverCode: "YOU", name: "You", teamColorHex: "#fff", isPlayer: true, finishTimeS: null, gapS: null, lapsDown: 0, lapsCompleted: 0, dnf: false, bestLapMs: null, ...extra }) as NonNullable<RaceStatus["results"]>[number];
+
+  // Crashed out on lap 1: the retirement is in the standings before any classification
+  const crashed = done({ standings: [me({ retired: true, dnfReason: "wall_impact" })] });
+  const f1 = playerFinishState(crashed);
+  check("Retired in the standings, no results yet: out", f1.out && !f1.dq && f1.dnfReason === "wall_impact", JSON.stringify(f1));
+  check("Its flag row says Retired", playerOutWord(crashed) === "Retired", String(playerOutWord(crashed)));
+  const wrecked = done({ standings: [me()], damage: { front: 1, rear: 0, left: 0, right: 0, suspension: [1, 0, 0, 0], punctured: [false, false, false, false], overall: 1, terminal: true } });
+  check("Terminal damage alone: out", playerFinishState(wrecked).out && playerOutWord(wrecked) === "Retired");
+  const dq = done({ standings: [me()], results: [result({ dnf: true, dq: true })] });
+  check("Disqualified in the results: out, disqualified", playerFinishState(dq).dq && playerOutWord(dq) === "Disqualified", String(playerOutWord(dq)));
+  check("A disqualification with no cause reads as track limits", playerFinishState(dq).dnfReason === "track_limits");
+  const flag = done({ standings: [me({ finished: true })], results: [result({ position: 3, finishTimeS: 612.4, lapsCompleted: 5 })] });
+  check("At the flag: not out, the flag row keeps Finished", !playerFinishState(flag).out && playerOutWord(flag) === null);
+  const afterFlag = done({ ...flag, damage: { ...wrecked.damage!, terminal: true } });
+  check("Wrecked after taking the flag: still finished", !playerFinishState(afterFlag).out && playerOutWord(afterFlag) === null);
+  const running = { ...crashed, phase: "racing" as const };
+  check("No flag-row word while the race is on", playerOutWord(running) === null);
 }
 
 if (failures.length) {

@@ -11,7 +11,7 @@ import { AiTag, PenaltyBadge, PlayerTag, PositionBadge } from "@/components/ui/b
 import { Icon, Trend } from "@/components/ui/icons";
 import { PromptBar } from "@/components/ui/prompts";
 import type { RaceResultEntry, RaceStatus } from "@/types/f1";
-import { dnfReasonLabel, formatLapTime } from "./hud-format";
+import { dnfReasonLabel, formatLapTime, playerFinishState } from "./hud-format";
 import { placesGained, type RaceRecord } from "@/lib/sim/race-history";
 import { countdownLabel, nextRaceSlot } from "@/lib/net/race-schedule";
 import { ReportDriverDialog, type ReportProps } from "./ReportDriverDialog";
@@ -188,7 +188,9 @@ const RaceResultsView: React.FC<RaceResultsProps> = ({ race, trackName, onClose,
   );
   const isFastest = (r: RaceResultEntry) => r.bestLapMs !== null && r.bestLapMs === fastestMs;
   const me = ordered.find((r) => r.isPlayer);
-  const meDnfReason = me && (me.dq || me.dnf) ? dnfReasonLabel(me.dnfReason, me.dq) : null;
+  // Out of the race (retired, disqualified): the heading says so, never only the circuit as for a finish
+  const finish = playerFinishState(race);
+  const meDnfReason = finish.out ? dnfReasonLabel(finish.dnfReason, finish.dq) : null;
   const showGrid = ordered.some((r) => r.gridPosition !== undefined);
   // One main action: joining the next open race, else continuing / returning, else restarting, else replay or fallback close.
   // The card opens with the cursor on it so only one button wears the primary volt fill.
@@ -207,12 +209,24 @@ const RaceResultsView: React.FC<RaceResultsProps> = ({ race, trackName, onClose,
       >
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <h2 className="lc-h2 min-w-0 truncate" title={trackName}>
+            {finish.out ? (
+              <>
+                <span className="text-lc-loss">{finish.dq ? tx("headerDisqualified") : tx("headerRetired")}</span>
+                <span className="text-lc-slate"> · </span>
+              </>
+            ) : null}
             {trackName}
           </h2>
           <span className="flex flex-wrap items-center gap-1.5">
-            {me && meDnfReason ? (
-              <Badge tone="bad" icon={me.dq ? "trackLimits" : "damage"}>
-                {me.dq ? tx("dsqBadge", { reason: meDnfReason }) : tx("dnfBadge", { reason: meDnfReason })}
+            {finish.out ? (
+              <Badge tone="bad" icon={finish.dq ? "trackLimits" : "damage"}>
+                {finish.dq
+                  ? meDnfReason
+                    ? tx("dsqBadge", { reason: meDnfReason })
+                    : tx("dsq")
+                  : meDnfReason
+                    ? tx("dnfBadge", { reason: meDnfReason })
+                    : tx("dnf")}
               </Badge>
             ) : null}
             {race.totalLaps ? (
@@ -231,7 +245,7 @@ const RaceResultsView: React.FC<RaceResultsProps> = ({ race, trackName, onClose,
               </Badge>
             ) : (
               <Badge tone="warn">
-                {tx("provisional")}
+                {finish.out ? tx("raceInProgress") : tx("provisional")}
               </Badge>
             )}
           </span>

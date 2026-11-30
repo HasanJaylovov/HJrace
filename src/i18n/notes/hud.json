@@ -315,6 +315,9 @@
   "raceResults.trackLimits": "Badge: how many times the player broke the track limits. {count}: a number.",
   "raceResults.final": "Badge: the results are final.",
   "raceResults.provisional": "Badge: the results may still change (cars still finishing).",
+  "raceResults.headerRetired": "Race result card, before the circuit's name in its heading (as in: Out of the race · Monza), when the player did not finish.",
+  "raceResults.headerDisqualified": "Race result card, before the circuit's name in its heading (as in: Disqualified · Monza), when race control disqualified the player.",
+  "raceResults.raceInProgress": "Badge on the race result card, in place of Provisional, when the player is out of the race and the other cars are still racing to the flag.",
   "raceResults.table": "Screen-reader name of the results table.",
   "raceResults.colPos": "Column heading: finishing position. Short.",
   "raceResults.colGainedTitle": "Tooltip on the +/- column heading.",
@@ -1032,5 +1035,7 @@
   "raceResults.report.reasons.blocking": "Report reason: the driver blocked unfairly or weaved (changed direction several times) to stop the player passing.",
   "raceResults.report.reasons.brake_test": "Report reason: the driver braked suddenly in front of the player on purpose.",
   "raceResults.report.reasons.wrong_way": "Report reason: the driver drove the wrong way round the circuit.",
-  "raceResults.report.reasons.other": "Report reason: anything else."
+  "raceResults.report.reasons.other": "Report reason: anything else.",
+  "flagRow.retired": "A race HUD's flag row (the strip that says Green, Yellow, Finished…) once the player is out of the race (did not finish), in place of Finished. Shown in capitals in most layouts; keep it short.",
+  "flagRow.disqualified": "The same flag row once race control has disqualified the player, in place of Finished. Shown in capitals; keep it short."
 }

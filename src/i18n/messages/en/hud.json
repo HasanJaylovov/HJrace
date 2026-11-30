@@ -458,6 +458,9 @@
     "trackLimits": "Track limits {count}",
     "final": "Final",
     "provisional": "Provisional",
+    "headerRetired": "Out of the race",
+    "headerDisqualified": "Disqualified",
+    "raceInProgress": "Race still in progress",
     "table": "Full classification",
     "colPos": "Pos",
     "colGainedTitle": "Places gained or lost from the grid",
@@ -1484,5 +1487,9 @@
     "text": "<b>Three screens?</b> · give each one its own view",
     "setUp": "Set up",
     "dismiss": "Not now"
+  },
+  "flagRow": {
+    "retired": "Retired",
+    "disqualified": "Disqualified"
   }
 }
