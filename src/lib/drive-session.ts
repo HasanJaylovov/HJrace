@@ -4328,7 +4328,15 @@ export class DriveSession {
         // The parked opponents built again first (visual-fx.ts renewPrewarmed), so they take the session's patches
         // in a raced car's order and compile what a car built mid-race draws
         const compiled: Promise<unknown> = (prepared ? compileIdle(renderer) : Promise.resolve())
-          .then(() => (disposed || gpuLost ? undefined : visualFx.renewPrewarmed()))
+          .then(() => {
+            if (disposed || gpuLost) return;
+            const t0 = performance.now();
+            const renewed = visualFx.renewPrewarmed();
+            const builtMs = performance.now() - t0;
+            return renewed.then(() => {
+              if (profiling) console.info(`[gpu] parked opponents built again: ${builtMs.toFixed(1)} ms building, ${(performance.now() - t0).toFixed(1)} ms with their models attached`);
+            });
+          })
           .then(() => {
             if (disposed || gpuLost) return;
             startSkyForWarmUp();
