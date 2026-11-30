@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import { useTranslations } from "use-intl/react";
 import { Button, SettingRow } from "@/components/ui";
 import { ConnectedDevicesCard, detectedDevice, DeviceTiles, DEVICES } from "@/components/menu/steps/DeviceStep";
@@ -11,10 +11,11 @@ import { useGamepads } from "@/components/menu/useMenuNav";
 import type { InputDevice } from "@/lib/input/device-input";
 import { isTouchDevice } from "@/lib/input/touch-input";
 import { touchPartsMoved } from "@/lib/settings/touch-parts";
-import { tiltDeadZone, tiltRange, tiltSteer, touchInset, touchLayout, touchLift, touchMode, touchSize } from "../defs";
+import { tiltDeadZone, tiltInvert, tiltRange, tiltSteer, touchInset, touchLayout, touchLift, touchMode, touchSize } from "../defs";
 import { useSettingsEnv } from "../env";
 import { SettingsCard } from "../fields";
 import { TouchPlacement } from "../TouchPlacement";
+import { TiltCalibration } from "../TiltCalibration";
 
 /**
  * Settings > Controls > Device: the device the game drives with is chosen here and only here (bug F02: looking at
@@ -56,12 +57,25 @@ export const WheelTab = () => <WheelSetup first />;
 export function TouchTab() {
   const env = useSettingsEnv();
   const tx = useTranslations("settings.controls");
-  const touch = env.settings.touch;
+  const { touch } = env.settings;
+  // The meter and Recentre only where tilt can steer: a touch screen, with Tilt to steer on
+  const [touchScreen] = useState(isTouchDevice);
   // The live editor frames the touch controls only where they are up on this device
-  const shown = touch.mode === "on" || (touch.mode === "auto" && isTouchDevice());
+  const shown = touch.mode === "on" || (touch.mode === "auto" && touchScreen);
   return (
     <>
-      <SettingsCard title={tx("touch")} rows={[touchMode, touchLayout, tiltSteer, tiltRange, tiltDeadZone]} first />
+      <SettingsCard title={tx("touch")} rows={[touchMode, touchLayout]} first />
+      <SettingsCard
+        title={tx("tilt.title")}
+        rows={[tiltSteer, tiltRange, tiltDeadZone, tiltInvert]}
+        resetWhat={tx("tilt.resetWhat")}
+        extraReset={{
+          changed: touch.tiltZeroDeg !== null,
+          reset: () => env.update((s) => ({ ...s, touch: { ...s.touch, tiltZeroDeg: null } })),
+        }}
+      >
+        {touchScreen && touch.tiltSteer ? <TiltCalibration /> : null}
+      </SettingsCard>
       <SettingsCard
         title={tx("touchPlacement.title")}
         rows={[touchSize, touchInset, touchLift]}

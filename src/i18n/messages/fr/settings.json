@@ -287,7 +287,12 @@
     },
     "tiltRangeDeg": {
       "label": "Plage d’inclinaison",
+      "hint": "De combien incliner l’écran de chaque côté pour le braquage maximal",
       "off": "Nécessite Inclinaison pour braquer"
+    },
+    "tiltInvert": {
+      "label": "Inverser l’inclinaison",
+      "hint": "Échange la gauche et la droite"
     },
     "touchSize": {
       "label": "Taille",
@@ -657,6 +662,18 @@
     "runSetupWizard": "Lancer l’assistant de configuration",
     "runSetup": "Lancer",
     "touch": "Tactile",
+    "tilt": {
+      "title": "Direction par inclinaison",
+      "resetWhat": "la direction par inclinaison",
+      "meter": "Direction",
+      "straight": "Position tout droit",
+      "hintAuto": "Tenez l’écran comme en conduisant, puis touchez. D’ici là, tout droit correspond à votre prise en main au départ",
+      "hintSaved": "Enregistrée sur cet appareil. Tenez l’écran comme en conduisant, puis touchez pour la changer",
+      "recentre": "Recentrer",
+      "allowMotion": "Touchez Recentrer pour autoriser le mouvement",
+      "blocked": "L’accès au mouvement est désactivé. Autorisez-le pour ce site dans les réglages du navigateur",
+      "noSensor": "Pas de capteur d’inclinaison"
+    },
     "touchPlacement": {
       "title": "Taille et position",
       "resetWhat": "la taille et la position des commandes tactiles",

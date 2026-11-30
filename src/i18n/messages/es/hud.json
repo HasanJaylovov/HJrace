@@ -328,6 +328,10 @@
       "skipTrack": "Saltar tema",
       "nowPlaying": "{title}, {composer}",
       "enterVr": "Entrar en VR",
+      "recentreTilt": "Recentrar inclinación",
+      "recentreTiltHint": "Sujeta la pantalla como al conducir y toca",
+      "recentred": "Guardada como posición recta",
+      "noTilt": "Sin lectura de inclinación. Revisa el acceso al movimiento",
       "settings": "Ajustes",
       "mainMenu": "Menú principal"
     },

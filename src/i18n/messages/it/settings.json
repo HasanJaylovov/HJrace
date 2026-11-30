@@ -287,7 +287,12 @@
     },
     "tiltRangeDeg": {
       "label": "Ampiezza di inclinazione",
+      "hint": "Quanto inclinare lo schermo per lato per il fondo sterzo",
       "off": "Richiede Sterzo a inclinazione"
+    },
+    "tiltInvert": {
+      "label": "Inverti inclinazione",
+      "hint": "Scambia sinistra e destra"
     },
     "touchSize": {
       "label": "Dimensione",
@@ -657,6 +662,18 @@
     "runSetupWizard": "Avvia configurazione guidata",
     "runSetup": "Avvia configurazione",
     "touch": "Touch",
+    "tilt": {
+      "title": "Sterzo a inclinazione",
+      "resetWhat": "lo sterzo a inclinazione",
+      "meter": "Sterzo",
+      "straight": "Posizione dritta",
+      "hintAuto": "Tieni lo schermo come quando guidi, poi tocca. Fino ad allora, dritto è come lo tieni quando inizi a guidare",
+      "hintSaved": "Salvata su questo dispositivo. Tieni lo schermo come quando guidi, poi tocca per cambiarla",
+      "recentre": "Ricentra",
+      "allowMotion": "Tocca Ricentra per consentire il movimento",
+      "blocked": "L’accesso al movimento è disattivato. Consentilo per questo sito nelle impostazioni del browser",
+      "noSensor": "Nessun sensore di inclinazione"
+    },
     "touchPlacement": {
       "title": "Dimensione e posizione",
       "resetWhat": "la dimensione e la posizione dei comandi touch",

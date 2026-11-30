@@ -300,11 +300,16 @@
     },
     "tiltRangeDeg": {
       "label": "Tilt range",
+      "hint": "How far to tilt the screen each way for full lock",
       "off": "Requires Tilt to steer"
     },
     "tiltDeadZoneDeg": {
       "label": "Tilt dead zone",
       "hint": "How far you tilt before the car steers. Lower it if small tilts do nothing."
+    },
+    "tiltInvert": {
+      "label": "Invert tilt",
+      "hint": "Swaps left and right"
     },
     "touchSize": {
       "label": "Size",
@@ -674,6 +679,18 @@
     "runSetupWizard": "Run setup wizard",
     "runSetup": "Run setup",
     "touch": "Touch",
+    "tilt": {
+      "title": "Tilt steering",
+      "resetWhat": "tilt steering",
+      "meter": "Steering",
+      "straight": "Straight ahead",
+      "hintAuto": "Hold the screen as you drive, then tap. Until then, straight is how you hold it when a drive starts",
+      "hintSaved": "Saved on this device. Hold the screen as you drive, then tap to change it",
+      "recentre": "Re-centre",
+      "allowMotion": "Tap Recentre to allow motion",
+      "blocked": "Motion access is off. Allow it for this site in your browser settings",
+      "noSensor": "No tilt sensor"
+    },
     "touchPlacement": {
       "title": "Size and position",
       "resetWhat": "the touch controls' size and position",

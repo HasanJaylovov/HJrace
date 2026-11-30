@@ -45,7 +45,7 @@ import { HeroAction, RailRow, RESET_ROW_PROMPT, ShellPrompts, usePanelReadingOrd
 import { Button, Card, Select, SettingRow, Tabs, Toggle } from "@/components/ui";
 import { CAMERA_MODES, DEFAULT_DRIVING_CAMERA, DRIVING_CAMERA_MODES } from "@/lib/render/camera-modes";
 import { HUD_TOUCH_NOTE, HudLayoutPicker } from "@/components/settings/HudLayoutPicker";
-import { isTouchDevice } from "@/lib/input/touch-input";
+import { captureTiltZero, isTouchDevice } from "@/lib/input/touch-input";
 import { usePhoneLayout } from "./styles/PhoneHud";
 import { SessionBadge } from "@/components/ui/badges/SessionBadge";
 import { Icon } from "@/components/ui/icons/Icon";
@@ -193,6 +193,8 @@ export interface PauseMenuProps extends MultiplayerPanelProps {
   reportFacts?: (fromDrive: boolean) => ReportFacts;
   /** The scene's next frame as a picture for a bug report */
   captureScreen?: (maxWidth?: number) => Promise<Blob | null>;
+  /** Tilt steering is on: Recentre tilt saves how the screen is held now as straight ahead (touch-input.ts) */
+  onCalibrateTilt?: (zeroDeg: number) => void;
 }
 
 type Panel = "settings" | "hud" | "conditions" | "setup" | "corners" | "multiplayer" | "leaderboard" | "report";
@@ -226,7 +228,7 @@ const MadeBy: React.FC<{ trackSource: ReturnType<typeof trackModelSource>; carId
  */
 export const PauseMenu: React.FC<PauseMenuProps> = (props) => {
   const { telemetry, onTogglePause, onResetCar, onOpenReplay, aiOpponents, onOpenControls, onExitToTitle, leaderboardPanel, conditionsPanel, displayPanel } = props;
-  const { nowPlaying, onSkipTrack } = props;
+  const { nowPlaying, onSkipTrack, onCalibrateTilt } = props;
   const phoneScreen = usePhoneLayout();
   // Online: the host restarts the race for everyone and nobody has a flying lap; a guest in a lobby restarts nothing
   // (racing or not). The shell guards the same handlers.
@@ -273,6 +275,17 @@ export const PauseMenu: React.FC<PauseMenuProps> = (props) => {
       onTogglePause();
     });
   }, [onEndQualifying, endingQualifying, onTogglePause]);
+  // Recentre tilt from the menu: how the screen is held now becomes straight ahead, said under the action once saved
+  const [recentred, setRecentred] = useState<"saved" | "failed" | null>(null);
+  const recentreTilt = useCallback(() => {
+    if (!onCalibrateTilt) return;
+    // Asks for motion access inside the tap (iOS prompts only then), before its first await
+    void captureTiltZero().then((zero) => {
+      if (!mounted.current) return;
+      if (zero !== null) onCalibrateTilt(zero);
+      setRecentred(zero === null ? "failed" : "saved");
+    });
+  }, [onCalibrateTilt]);
   const panelRef = useRef<HTMLElement | null>(null);
   const panelId = useId();
   const trackInfo = getTrackInfo(ACTIVE_TRACK_ID);
@@ -360,6 +373,22 @@ export const PauseMenu: React.FC<PauseMenuProps> = (props) => {
       ...(displayPanel?.vrSupported && !displayPanel.vrActive
         ? [{ id: "vr", label: tx("actions.enterVr"), icon: "vr" as const, run: displayPanel.onEnterVr }]
         : []),
+      ...(onCalibrateTilt
+        ? [
+            {
+              id: "recentreTilt",
+              label: tx("actions.recentreTilt"),
+              detail:
+                recentred === "saved"
+                  ? tx("actions.recentred")
+                  : recentred === "failed"
+                    ? tx("actions.noTilt")
+                    : tx("actions.recentreTiltHint"),
+              icon: "tilt" as const,
+              run: recentreTilt,
+            },
+          ]
+        : []),
       ...(onOpenControls
         ? [{ id: "settings", label: tx("actions.settings"), icon: "settings" as const, run: onOpenControls }]
         : []),
@@ -379,6 +408,9 @@ export const PauseMenu: React.FC<PauseMenuProps> = (props) => {
       onTogglePause,
       nowPlaying,
       onSkipTrack,
+      onCalibrateTilt,
+      recentred,
+      recentreTilt,
       onOpenControls,
       onExitToTitle,
       displayPanel,

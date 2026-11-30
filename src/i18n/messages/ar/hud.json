@@ -328,6 +328,10 @@
       "skipTrack": "تخطي المقطع",
       "nowPlaying": "{title}، {composer}",
       "enterVr": "دخول VR",
+      "recentreTilt": "إعادة توسيط الإمالة",
+      "recentreTiltHint": "أمسك الشاشة كما تفعل أثناء القيادة ثم انقر",
+      "recentred": "حُفظ كوضع الاستقامة",
+      "noTilt": "لا توجد قراءة للإمالة. تحقّق من الوصول إلى الحركة",
       "settings": "الإعدادات",
       "mainMenu": "القائمة الرئيسية"
     },

@@ -1824,7 +1824,7 @@ check('Tilt: the sensor frame follows window.orientation, so an iPad in landscap
   assert.equal(tiltToSteer({ alpha: 0, beta: 20, gamma: 0 }, sensorFrameAngle(0, 0), 30), 0);
 });
 check('Tilt dead zone: 2° by default as before, 0..5° from Settings, small tilts steer below it (#292)', () => {
-  const at = (beta: number, range: number, dead?: number) => tiltToSteer({ alpha: 0, beta, gamma: 0 }, 90, range, dead);
+  const at = (beta: number, range: number, dead?: number) => tiltToSteer({ alpha: 0, beta, gamma: 0 }, 90, range, { deadZoneDeg: dead });
   // The default is the old fixed 2°: unchanged feel for every saved setting
   assert.equal(DEFAULT_TOUCH_SETTINGS.tiltDeadZoneDeg, 2);
   assert.equal(parsePlayerSettings({ touch: { mode: 'on', tiltSteer: true, tiltRangeDeg: 30 } }).touch.tiltDeadZoneDeg, 2, 'an older save gets 2°');

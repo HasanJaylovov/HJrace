@@ -328,6 +328,10 @@
       "skipTrack": "Titel überspringen",
       "nowPlaying": "{title}, {composer}",
       "enterVr": "VR starten",
+      "recentreTilt": "Neigung zentrieren",
+      "recentreTiltHint": "Halte den Bildschirm wie beim Fahren und tippe dann",
+      "recentred": "Als Geradeausstellung gespeichert",
+      "noTilt": "Keine Neigung gemessen. Prüfe den Bewegungszugriff",
       "settings": "Einstellungen",
       "mainMenu": "Hauptmenü"
     },

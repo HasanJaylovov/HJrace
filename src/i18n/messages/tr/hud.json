@@ -328,6 +328,10 @@
       "skipTrack": "Parçayı atla",
       "nowPlaying": "{title}, {composer}",
       "enterVr": "VR’a gir",
+      "recentreTilt": "Eğimi ortala",
+      "recentreTiltHint": "Ekranı sürerken tuttuğun gibi tut, sonra dokun",
+      "recentred": "Düz konum olarak kaydedildi",
+      "noTilt": "Eğim okunamadı. Hareket erişimini kontrol et",
       "settings": "Ayarlar",
       "mainMenu": "Ana menü"
     },

@@ -328,6 +328,10 @@
       "skipTrack": "跳至下一首",
       "nowPlaying": "{title}，{composer}",
       "enterVr": "進入 VR",
+      "recentreTilt": "重新置中傾斜角度",
+      "recentreTiltHint": "以駕駛時的姿勢拿著螢幕，再點一下",
+      "recentred": "已儲存為直行位置",
+      "noTilt": "未讀到傾斜角度。請檢查動態感測存取權限",
       "settings": "設定",
       "mainMenu": "主選單"
     },

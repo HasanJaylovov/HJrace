@@ -287,7 +287,12 @@
     },
     "tiltRangeDeg": {
       "label": "기울기 범위",
+      "hint": "풀 록에 도달하기 위해 화면을 양쪽으로 기울이는 각도",
       "off": "기울여 조향 필요"
+    },
+    "tiltInvert": {
+      "label": "기울기 반전",
+      "hint": "왼쪽과 오른쪽을 바꿉니다"
     },
     "touchSize": {
       "label": "크기",
@@ -657,6 +662,18 @@
     "runSetupWizard": "설정 마법사 실행",
     "runSetup": "설정 실행",
     "touch": "터치",
+    "tilt": {
+      "title": "기울기 조향",
+      "resetWhat": "기울기 조향",
+      "meter": "조향",
+      "straight": "직진 위치",
+      "hintAuto": "주행할 때처럼 화면을 잡고 누르세요. 그 전까지는 주행을 시작할 때 잡은 자세가 직진 위치입니다",
+      "hintSaved": "이 기기에 저장됨. 주행할 때처럼 화면을 잡고 누르면 바뀝니다",
+      "recentre": "중심 재설정",
+      "allowMotion": "중심 재설정을 눌러 모션을 허용하세요",
+      "blocked": "모션 접근이 꺼져 있습니다. 브라우저 설정에서 이 사이트에 허용하세요",
+      "noSensor": "기울기 센서 없음"
+    },
     "touchPlacement": {
       "title": "크기 및 위치",
       "resetWhat": "터치 조작의 크기와 위치",

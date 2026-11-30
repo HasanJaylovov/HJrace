@@ -287,7 +287,12 @@
     },
     "tiltRangeDeg": {
       "label": "Neigungsbereich",
+      "hint": "Wie weit du den Bildschirm je Seite für vollen Einschlag neigst",
       "off": "Benötigt Neigen zum Lenken"
+    },
+    "tiltInvert": {
+      "label": "Neigung umkehren",
+      "hint": "Vertauscht links und rechts"
     },
     "touchSize": {
       "label": "Größe",
@@ -657,6 +662,18 @@
     "runSetupWizard": "Setup-Assistent starten",
     "runSetup": "Setup starten",
     "touch": "Touch",
+    "tilt": {
+      "title": "Neigungslenkung",
+      "resetWhat": "die Neigungslenkung",
+      "meter": "Lenkung",
+      "straight": "Geradeausstellung",
+      "hintAuto": "Halte den Bildschirm wie beim Fahren und tippe dann. Bis dahin gilt als geradeaus, wie du ihn beim Losfahren hältst",
+      "hintSaved": "Auf diesem Gerät gespeichert. Halte den Bildschirm wie beim Fahren und tippe, um sie zu ändern",
+      "recentre": "Neu zentrieren",
+      "allowMotion": "Tippe auf Neu zentrieren, um Bewegung zu erlauben",
+      "blocked": "Bewegungszugriff ist aus. Erlaube ihn für diese Seite in den Browser-Einstellungen",
+      "noSensor": "Kein Neigungssensor"
+    },
     "touchPlacement": {
       "title": "Größe und Position",
       "resetWhat": "Größe und Position der Touch-Steuerung",

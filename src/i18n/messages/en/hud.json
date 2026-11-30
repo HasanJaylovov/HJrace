@@ -333,6 +333,10 @@
       "skipTrack": "Skip track",
       "nowPlaying": "{title}, {composer}",
       "enterVr": "Enter VR",
+      "recentreTilt": "Recentre tilt",
+      "recentreTiltHint": "Hold the screen as you drive, then tap",
+      "recentred": "Saved as straight ahead",
+      "noTilt": "No tilt reading. Check motion access",
       "settings": "Settings",
       "mainMenu": "Main menu"
     },

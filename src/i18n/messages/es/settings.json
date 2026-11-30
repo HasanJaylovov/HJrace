@@ -287,7 +287,12 @@
     },
     "tiltRangeDeg": {
       "label": "Rango de inclinación",
+      "hint": "Cuánto inclinar la pantalla hacia cada lado para el tope total",
       "off": "Requiere Inclinar para girar"
+    },
+    "tiltInvert": {
+      "label": "Invertir inclinación",
+      "hint": "Intercambia izquierda y derecha"
     },
     "touchSize": {
       "label": "Tamaño",
@@ -657,6 +662,18 @@
     "runSetupWizard": "Ejecutar el asistente de configuración",
     "runSetup": "Ejecutar configuración",
     "touch": "Táctil",
+    "tilt": {
+      "title": "Dirección por inclinación",
+      "resetWhat": "la dirección por inclinación",
+      "meter": "Dirección",
+      "straight": "Posición recta",
+      "hintAuto": "Sujeta la pantalla como al conducir y toca. Hasta entonces, recto es como la sujetas al empezar a conducir",
+      "hintSaved": "Guardada en este dispositivo. Sujeta la pantalla como al conducir y toca para cambiarla",
+      "recentre": "Recentrar",
+      "allowMotion": "Toca Recentrar para permitir el movimiento",
+      "blocked": "El acceso al movimiento está desactivado. Permítelo para este sitio en los ajustes del navegador",
+      "noSensor": "Sin sensor de inclinación"
+    },
     "touchPlacement": {
       "title": "Tamaño y posición",
       "resetWhat": "el tamaño y la posición de los controles táctiles",
