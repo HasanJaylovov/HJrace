@@ -123,6 +123,8 @@ import {
   toggleLibraryFavorite,
 } from '../../src/lib/settings/player-settings';
 import { RENDER_SCALE_FLOOR } from '../../src/lib/render/adaptive-quality';
+import { isMousePedalMode, MouseButtons, mouseButtonUse, type MouseButtonUse } from '../../src/lib/input/mouse-buttons';
+import { KEY_BRAKE_FALL_S, KEY_THROTTLE_FALL_S, rampKeyPedal } from '../../src/lib/input/keyboard-pedals';
 import {
   ASSIST_PRESETS,
   ASSIST_SLIDERS,
@@ -1838,6 +1840,220 @@ function fakeHidApi(picked: HidDeviceLike[], granted: HidDeviceLike[] = []) {
   };
   return { api, connectListeners: () => connectListeners };
 }
+
+console.log('Mouse buttons (#291)');
+{
+  const pedalsOn = { mode: 'buttons' as const, buttonShift: false };
+  check('the buttons work only with mouse steering, as the pedals or else as the shifts', () => {
+    assert.equal(mouseButtonUse(false, { mode: 'buttons', buttonShift: true }), 'none');
+    assert.equal(mouseButtonUse(true, { mode: 'off', buttonShift: false }), 'none');
+    assert.equal(mouseButtonUse(true, { mode: 'buttons', buttonShift: true }), 'pedals');
+    assert.equal(mouseButtonUse(true, { mode: 'height', buttonShift: true }), 'shift');
+    assert.equal(mouseButtonUse(true, { mode: 'off', buttonShift: true }), 'shift');
+    assert.ok(isMousePedalMode('height') && !isMousePedalMode('pedals') && !isMousePedalMode(1));
+  });
+  /** MouseEvent.button / buttons */
+  const L = 0;
+  const R = 2;
+  const MID = 1;
+  const live = (m: MouseButtons, use: MouseButtonUse = 'pedals') => m.frame(use, true);
+  check('pedals: left is the throttle and right the brake, a chord from a pointermove, each let go on its own', () => {
+    const m = new MouseButtons();
+    live(m);
+    m.pointer(L, 1, true);
+    let f = live(m);
+    assert.ok(f.throttle && !f.brake && f.pedalPressed && !f.shiftUp && !f.shiftDown);
+    // The right button pressed with the left held comes as a pointermove: button 2, both down
+    m.pointer(R, 3, true);
+    f = live(m);
+    assert.ok(f.throttle && f.brake);
+    m.pointer(-1, 3, true);
+    f = live(m);
+    assert.ok(f.throttle && f.brake && !f.pedalPressed, 'a plain move presses nothing new');
+    m.pointer(L, 2, true);
+    f = live(m);
+    assert.ok(!f.throttle && f.brake);
+    // Let go away from the view (over the HUD) still lets go
+    m.pointer(R, 0, false);
+    f = live(m);
+    assert.ok(!f.throttle && !f.brake);
+  });
+  check('pedals: a press on the HUD, the middle button or one with the mouse not driving counts for nothing', () => {
+    const m = new MouseButtons();
+    live(m);
+    m.pointer(L, 1, false);
+    assert.ok(!live(m).throttle);
+    m.pointer(L, 0, false);
+    m.pointer(MID, 4, true);
+    const f = live(m);
+    assert.ok(!f.throttle && !f.brake && !f.pedalPressed);
+    const idle = new MouseButtons();
+    idle.frame('pedals', false);
+    idle.pointer(L, 1, true);
+    assert.ok(!idle.frame('pedals', true).throttle, 'a press made while paused never comes back as throttle');
+    const none = new MouseButtons();
+    none.frame('none', true);
+    none.pointer(L, 1, true);
+    assert.ok(!none.frame('pedals', true).throttle && !none.left);
+  });
+  check('pedals: held through a frame boundary the ramp is the throttle and brake keys\' ramp', () => {
+    const m = new MouseButtons();
+    const k = DEFAULT_KEYBOARD_TUNING;
+    const dt = 1 / 60;
+    live(m);
+    m.pointer(L, 1, true);
+    let throttle = 0;
+    let key = 0;
+    const frames = Math.round(k.throttleRiseS / dt);
+    for (let i = 0; i < frames; i++) {
+      const f = live(m);
+      throttle = rampKeyPedal(throttle, f.throttle ? 1 : 0, dt, k.throttleRiseS, KEY_THROTTLE_FALL_S);
+      key = rampKeyPedal(key, 1, dt, k.throttleRiseS, KEY_THROTTLE_FALL_S);
+      if (i === Math.floor(frames / 2) - 1) near(throttle, 0.5, 0.05);
+    }
+    near(throttle, 1);
+    assert.equal(throttle, key);
+    m.pointer(L, 0, true);
+    const one = rampKeyPedal(throttle, live(m).throttle ? 1 : 0, dt, k.throttleRiseS, KEY_THROTTLE_FALL_S);
+    near(one, 1 - dt / KEY_THROTTLE_FALL_S);
+    // The brake: its rise and its faster fall
+    m.pointer(R, 2, true);
+    near(rampKeyPedal(0, live(m).brake ? 1 : 0, dt, k.brakeRiseS, KEY_BRAKE_FALL_S), dt / k.brakeRiseS);
+    near(rampKeyPedal(1, 0, dt, k.brakeRiseS, KEY_BRAKE_FALL_S), 1 - dt / KEY_BRAKE_FALL_S);
+    // Unchanged for the keys: the old inline step (value + clamp(target − value, ±dt / time))
+    near(rampKeyPedal(0.2, 0.25, dt, 0.25, 0.1), 0.25);
+    near(rampKeyPedal(0, k.halfThrottle, dt, 0.25, 0.1), dt / 0.25);
+  });
+  check('shifts: left shifts down and right up, once a press, even a click shorter than a frame, never the pedals', () => {
+    const m = new MouseButtons();
+    live(m, 'shift');
+    m.pointer(L, 1, true);
+    m.pointer(L, 0, true);
+    let f = live(m, 'shift');
+    assert.ok(f.shiftDown && !f.shiftUp && !f.throttle && !f.brake && !f.pedalPressed);
+    f = live(m, 'shift');
+    assert.ok(!f.shiftDown && !f.shiftUp, 'one shift a press');
+    m.pointer(R, 2, true);
+    f = live(m, 'shift');
+    assert.ok(f.shiftUp && !f.shiftDown && !f.brake);
+    assert.ok(!live(m, 'shift').shiftUp, 'held, it shifts once');
+    m.pointer(R, 0, true);
+    m.pointer(R, 2, true);
+    assert.ok(live(m, 'shift').shiftUp, 'a fresh press shifts again');
+  });
+  check('a pause lets go of both, and a held button needs a fresh press after it', () => {
+    const m = new MouseButtons();
+    live(m);
+    m.pointer(L, 1, true);
+    m.pointer(R, 3, true);
+    assert.ok(live(m).throttle);
+    const paused = m.frame('pedals', false);
+    assert.ok(!paused.throttle && !paused.brake && !m.left && !m.right);
+    m.pointer(-1, 3, true);
+    let f = live(m);
+    assert.ok(!f.throttle && !f.brake, 'still held after the pause: nothing');
+    m.pointer(L, 2, true);
+    m.pointer(L, 3, true);
+    f = live(m);
+    assert.ok(f.throttle && !f.brake);
+    // The setting switched (pedals to shifts) lets go too
+    f = live(m, 'shift');
+    assert.ok(!f.throttle && !m.left && !f.shiftDown);
+  });
+
+  /** The window and the document, as the game listens to them */
+  const fakePage = () => {
+    const win = new EventTarget();
+    const doc = Object.assign(new EventTarget(), { pointerLockElement: null as Element | null });
+    const m = new MouseButtons();
+    const stop = m.listen(win, doc, (t) => t === win);
+    const fire = (target: EventTarget, type: string, props: Record<string, unknown> = {}) => {
+      const e = Object.assign(new Event(type, { cancelable: true }), props);
+      target.dispatchEvent(e);
+      return e.defaultPrevented;
+    };
+    const mouse = (type: string, button: number, buttons: number, pointerType = 'mouse') =>
+      fire(win, type, { button, buttons, pointerType });
+    return { win, doc, m, stop, fire, mouse };
+  };
+  check('a window blur and a lost pointer lock let go of the buttons; a fresh press counts again', () => {
+    const { win, doc, m, fire, mouse } = fakePage();
+    live(m);
+    mouse('pointerdown', L, 1);
+    assert.ok(live(m).throttle);
+    fire(win, 'blur');
+    assert.ok(!m.left && !live(m).throttle);
+    // Its mouseup went to another window: the move back in still says held, which is no press
+    mouse('pointermove', -1, 1);
+    assert.ok(!live(m).throttle);
+    mouse('pointerdown', L, 1);
+    assert.ok(live(m).throttle);
+    doc.pointerLockElement = {} as Element;
+    fire(doc, 'pointerlockchange');
+    assert.ok(m.left, 'gaining the lock keeps it');
+    doc.pointerLockElement = null;
+    fire(doc, 'pointerlockchange');
+    assert.ok(!m.left && !live(m).throttle);
+    mouse('pointerdown', R, 2);
+    mouse('pointercancel', R, 2);
+    assert.ok(!m.right, 'a cancelled pointer lets go');
+  });
+  check('the context menu: swallowed only while the mouse drives, and for a right press it took (Windows opens it on release)', () => {
+    const { win, m, fire, mouse } = fakePage();
+    m.frame('pedals', false);
+    assert.equal(fire(win, 'contextmenu'), false, 'paused or in a menu: the browser has it');
+    live(m);
+    assert.equal(fire(win, 'contextmenu'), true);
+    mouse('pointerdown', R, 2);
+    m.frame('pedals', false);
+    mouse('pointerup', R, 0);
+    assert.equal(fire(win, 'contextmenu'), true, 'the right press it took, released after a pause');
+    assert.equal(fire(win, 'contextmenu'), false, 'and only that one');
+    m.frame('none', true);
+    assert.equal(fire(win, 'contextmenu'), false, 'the buttons doing nothing: the browser has it');
+  });
+  check('a taken press starts no text selection; a touch or pen pointer is no mouse; stopping removes every listener', () => {
+    const { win, m, stop, mouse } = fakePage();
+    live(m);
+    mouse('pointerdown', L, 1);
+    assert.equal(mouse('mousedown', L, 1), true);
+    assert.equal(mouse('mousedown', R, 3), false, 'a press it did not take keeps its default');
+    mouse('pointerup', L, 0);
+    mouse('pointerdown', L, 1, 'touch');
+    mouse('pointerdown', L, 1, 'pen');
+    assert.ok(!m.left);
+    stop();
+    mouse('pointerdown', L, 1);
+    assert.ok(!m.left);
+  });
+}
+
+console.log('Mouse pedal settings (#291)');
+check('an old save without a mouse pedal choice is Off, with no button shifts', () => {
+  const s = parsePlayerSettings({ mouseSteer: true });
+  assert.equal(s.mousePedals.mode, 'off');
+  assert.equal(s.mousePedals.buttonShift, false);
+  assert.equal(parsePlayerSettings({ mousePedals: { enabled: false } }).mousePedals.mode, 'off');
+  assert.equal(DEFAULT_PLAYER_SETTINGS.mousePedals.mode, 'off');
+});
+check('a save from #229 with the height pedals on keeps them', () => {
+  const s = parsePlayerSettings({ mouseSteer: true, mousePedals: { enabled: true, travel: 0.5 } });
+  assert.equal(s.mousePedals.mode, 'height');
+  assert.equal(s.mousePedals.travel, 0.5);
+  assert.ok(!('enabled' in s.mousePedals), 'the old field is not carried on');
+});
+check('the choice and the shifts are kept, and a bad value falls back field by field', () => {
+  const kept = parsePlayerSettings({ mousePedals: { mode: 'buttons', buttonShift: true, enabled: true } }).mousePedals;
+  assert.equal(kept.mode, 'buttons');
+  assert.equal(kept.buttonShift, true);
+  const bad = parsePlayerSettings({ mousePedals: { mode: 'pedals', buttonShift: 'yes', travel: 9, deadzone: -1 } }).mousePedals;
+  assert.equal(bad.mode, 'off');
+  assert.equal(bad.buttonShift, false);
+  assert.equal(bad.travel, 1);
+  assert.equal(bad.deadzone, 0);
+  assert.equal(parsePlayerSettings({ mousePedals: { mode: 'pedals', enabled: true } }).mousePedals.mode, 'height');
+  assert.equal(parsePlayerSettings({ mousePedals: 'buttons' }).mousePedals.mode, 'off');
+});
 
 async function asyncChecks() {
   // Page load with WebHID saved on and no wheel granted: no prompt, no sink, the bridge keeps the force
