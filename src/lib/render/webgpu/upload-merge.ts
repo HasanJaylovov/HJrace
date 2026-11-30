@@ -19,6 +19,35 @@ const MAX_SPAN_BYTES = 16384;
 interface BufferBinding {
   buffer: ArrayBufferView | ArrayBuffer;
   updateRanges: readonly { start: number; count: number }[];
+  isNodeUniformBuffer?: boolean;
+}
+
+/**
+ * A uniform array's buffer (three's NodeUniformBuffer: `uniformArray(...)`) has no change tracking in r187: its
+ * `update()` is always true, so every bind group holding one rewrites the whole array each time its group refreshes
+ * (once per render). The other cars' beams' two 32-entry arrays did so ~166 times a frame at RISE on Ultra, unchanged
+ * in a solo drive. The last bytes written to each GPU buffer are kept here and an identical upload is skipped (a new
+ * GPU buffer for the binding has no entry, so its first upload always goes).
+ */
+const lastArrayUpload = new WeakMap<object, Uint32Array>();
+
+function sameAsLastUpload(gpuBuffer: object, array: ArrayBufferView): boolean {
+  const words = new Uint32Array(array.buffer, array.byteOffset, array.byteLength >> 2);
+  const last = lastArrayUpload.get(gpuBuffer);
+  if (last && last.length === words.length) {
+    let same = true;
+    for (let i = 0; i < words.length; i++) {
+      if (last[i] !== words[i]) {
+        same = false;
+        break;
+      }
+    }
+    if (same) return true;
+    last.set(words);
+    return false;
+  }
+  lastArrayUpload.set(gpuBuffer, words.slice());
+  return false;
 }
 
 interface BackendLike {
@@ -38,6 +67,12 @@ export function mergeUniformUploads(renderer: unknown): boolean {
   const merged = function (this: unknown, binding: BufferBinding): void {
     const ranges = binding.updateRanges;
     const array = binding.buffer;
+    if (ranges.length === 0 && binding.isNodeUniformBuffer === true && ArrayBuffer.isView(array) && array.byteLength % 4 === 0) {
+      const gpuBuffer = backend.get(binding).buffer as object | undefined;
+      if (gpuBuffer && sameAsLastUpload(gpuBuffer, array)) return;
+      original.call(this, binding);
+      return;
+    }
     if (ranges.length < 2 || !ArrayBuffer.isView(array) || (array as Float32Array).BYTES_PER_ELEMENT !== 4) {
       original.call(this, binding);
       return;
