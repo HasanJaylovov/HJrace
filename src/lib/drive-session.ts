@@ -4594,18 +4594,18 @@ export class DriveSession {
       shadersStartMs = performance.now();
       console.info(`[gpu] assets in after ${(shadersStartMs - loadStartMs).toFixed(0)} ms; compiling`);
       assetProgress.begin("shaders");
-      // WebGPU: the precompiles' render objects built, out of those found, move the shaders' bar (to 85 %: the
-      // warm-up's uploads and frame are the rest)
+      // WebGPU: the precompiles' render objects built, out of those still to build (the waiting jobs' estimated),
+      // move the shaders' bar (to 85 %: the warm-up's uploads and frame are the rest)
       if (prepared) {
-        const base = compileProgress(renderer);
+        const doneBefore = compileProgress(renderer).done;
         const timer = setInterval(() => {
           if (disposed || warmupSettled) {
             clearInterval(timer);
             return;
           }
           const p = compileProgress(renderer);
-          const total = p.total - base.total;
-          if (total > 0) shaderBar((0.85 * (p.done - base.done)) / total);
+          const total = p.total - doneBefore;
+          if (total > 0) shaderBar((0.85 * (p.done - doneBefore)) / total);
         }, 200);
       }
       // One frame later the car model has been swapped in by its own (earlier) listener

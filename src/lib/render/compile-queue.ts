@@ -17,6 +17,8 @@ interface Job {
   run: () => Promise<void>;
   /** The picture holds while it runs or waits (false: frames draw between its yields: compileBesideFrames) */
   hold: boolean;
+  /** Render objects it is expected to find, counted until it starts (then its own count replaces it) */
+  estimate: number;
 }
 
 interface QueueState {
@@ -28,9 +30,11 @@ interface QueueState {
   runningSinceMs: number | null;
   /** When the running job last made something (performance.now()) */
   lastProgressMs: number;
-  /** Render objects the jobs queued so far have to build, and those built (for a progress bar) */
+  /** Render objects the started jobs have to build, and those built (for a progress bar) */
   total: number;
   done: number;
+  /** The waiting jobs' estimates (render objects): a bar counts what is still to start, not only what has */
+  expected: number;
   /** Called once nothing runs or waits */
   idle: (() => void)[];
   /** Jobs that let the frames draw wait to start (setCompilePaused) */
@@ -43,7 +47,7 @@ const logJobs = typeof window !== "undefined" && new URLSearchParams(window.loca
 
 function stateOf(renderer: object): QueueState {
   let state = queues.get(renderer);
-  if (!state) queues.set(renderer, (state = { pending: [], running: null, runningSinceMs: null, lastProgressMs: 0, total: 0, done: 0, idle: [], paused: false }));
+  if (!state) queues.set(renderer, (state = { pending: [], running: null, runningSinceMs: null, lastProgressMs: 0, total: 0, done: 0, expected: 0, idle: [], paused: false }));
   return state;
 }
 
@@ -59,6 +63,7 @@ function pump(state: QueueState): void {
     return;
   }
   state.running = next;
+  state.expected = Math.max(0, state.expected - next.estimate);
   void next.run().finally(() => {
     state.running = null;
     pump(state);
@@ -87,11 +92,13 @@ export function targetMrt(target: object | null): unknown | null {
  * job (the default) goes ahead of every waiting one that lets the frames draw (`hold: false`): a car's own parts
  * compile before the opponents' model a switch queued earlier
  */
-export function queueCompile<T>(renderer: object, job: () => Promise<T>, label = "precompile", hold = true): Promise<T> {
+export function queueCompile<T>(renderer: object, job: () => Promise<T>, label = "precompile", hold = true, estimate = 0): Promise<T> {
   const state = stateOf(renderer);
+  state.expected += estimate;
   return new Promise<T>((resolve, reject) => {
     const entry: Job = {
       hold,
+      estimate,
       run: async () => {
         const startMs = performance.now();
         state.runningSinceMs = startMs;
@@ -168,10 +175,14 @@ export function compileRunning(renderer: object): boolean {
   return (queues.get(renderer)?.runningSinceMs ?? null) !== null;
 }
 
-/** What the precompiles queued on `renderer` so far have built, out of what they found to build */
+/**
+ * What the precompiles queued on `renderer` so far have built, out of what they have to build: the started jobs' own
+ * counts and the waiting ones' estimates (a bar over the started ones only reached 85 % with the first job, then hardly
+ * moved through the others)
+ */
 export function compileProgress(renderer: object): { done: number; total: number } {
   const state = queues.get(renderer);
-  return state ? { done: state.done, total: state.total } : { done: 0, total: 0 };
+  return state ? { done: state.done, total: state.total + state.expected } : { done: 0, total: 0 };
 }
 
 /** The progress callback three's compileAsync takes, feeding the hold and the counts above */
@@ -259,5 +270,15 @@ export function precompile(
       const mrt = targetMrt(target);
       if (mrt && r.getMRT() === mrt) r.setMRT(null);
     }
-  }, label, hooks?.hold ?? true);
+  }, label, hooks?.hold ?? true, drawablesUnder(scene));
+}
+
+/** The meshes, points, lines and sprites under `root`, hidden ones too (a job's estimate for the progress bar) */
+function drawablesUnder(root: THREE.Object3D): number {
+  let n = 0;
+  root.traverse((o) => {
+    const d = o as THREE.Mesh & { isPoints?: boolean; isLine?: boolean; isSprite?: boolean };
+    if (d.isMesh || d.isPoints || d.isLine || d.isSprite) n += Array.isArray(d.material) ? d.material.length : 1;
+  });
+  return n;
 }
