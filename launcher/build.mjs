@@ -3,8 +3,9 @@
 // (launcher/converter/build.mjs) inside:
 //
 //   macOS     dist/darwin-<arch>/LibreCorsa.app   Contents/MacOS/librecorsa, Contents/Resources/{game,converter,art,icon.icns},
-//             Info.plist (no Dock icon: the game's window is the app); signed ad hoc when built on a Mac (codesign)
-//             → dist/LibreCorsa-<version>-mac-<arch>.zip, and .dmg when hdiutil is there
+//             Info.plist (no Dock icon: the game's window is the app); signed when built on a Mac (codesign): ad hoc,
+//             or with --sign's Developer ID for notarisation (signApp)
+//             → dist/LibreCorsa-<version>-mac-<arch>.zip, and .dmg when hdiutil is there (signed too with --sign)
 //   Windows   dist/windows-amd64/LibreCorsa/      LibreCorsa.exe (a window app with its icon and version), game, converter, art
 //             → dist/LibreCorsa-<version>-win-x64.zip
 //   Linux     dist/linux-amd64/LibreCorsa/        librecorsa, game, converter, art, librecorsa.desktop, librecorsa.png
@@ -23,10 +24,13 @@
 //          [-- --no-archive]     the folders only (CI signs the Windows launcher, then packs)
 //          [-- --archive-only]   pack folders built earlier
 //          [-- --update-key <file>]  build in another key than update-key.pub (a test's throwaway one)
+//          [-- --sign <identity>]    sign the macOS app and .dmg with this identity (or LAUNCHER_SIGN_IDENTITY): a
+//                                    Developer ID Application certificate's name or SHA-1 in the keychain, or `-` for
+//                                    the same steps ad hoc
 // Needs Go (launcher/go.mod names the version). The Windows icon and version are made by a pinned go-winres, fetched by
 // `go run` on first use (it never enters go.mod).
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, cpSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -77,6 +81,13 @@ if (!versionMatch) {
 }
 /** The version as Windows and macOS take it: numbers only */
 const numericVersion = versionMatch.slice(1, 4).join(".");
+
+/** The macOS signing identity (signApp), or "" to sign the app ad hoc as a whole */
+const signIdentity = flagValue("--sign") ?? process.env.LAUNCHER_SIGN_IDENTITY ?? "";
+if (args.some((a) => a === "--sign" || a.startsWith("--sign=")) && !signIdentity) {
+  console.error("--sign needs an identity: a Developer ID Application certificate's name or SHA-1, or - for ad hoc");
+  process.exit(1);
+}
 
 if (bundle && !archiveOnly && !existsSync(join(outDir, "index.html"))) {
   console.error("out/index.html not found: run npm run build first (--bundle copies the game's export)");
@@ -204,6 +215,56 @@ const windowsResources = () => {
   return syso;
 };
 
+/** codesign's arguments for signIdentity: a secure timestamp, which notarisation needs (none for ad hoc, which can't) */
+const signArgs = () => ["--force", "--sign", signIdentity, signIdentity === "-" ? "--timestamp=none" : "--timestamp"];
+
+/** Mach-O magic numbers, 32 and 64 bit, either byte order */
+const MACH_O = new Set([0xfeedface, 0xfeedfacf, 0xcefaedfe, 0xcffaedfe]);
+
+/**
+ * Whether file is a program or library macOS would run (Mach-O, or universal). A universal binary's magic is also a
+ * Java class file's; the next four bytes tell them apart: the count of architectures, or a class file's version (45 or
+ * more).
+ */
+const isMachO = (file) => {
+  const head = Buffer.alloc(8);
+  const fd = openSync(file, "r");
+  try {
+    if (readSync(fd, head, 0, 8, 0) < 8) return false;
+  } finally {
+    closeSync(fd);
+  }
+  const magic = head.readUInt32BE(0);
+  if (MACH_O.has(magic)) return true;
+  const count = head.readUInt32BE(4);
+  return (magic === 0xcafebabe || magic === 0xcafebabf) && count > 0 && count < 45;
+};
+
+/**
+ * Signs the macOS app with signIdentity for notarisation, inside out: every Mach-O in the app other than the launcher
+ * on its own (deepest first), then the app, whose signature covers the launcher and seals every other file. Each is
+ * signed with the hardened runtime (`--options runtime`) and a secure timestamp. No entitlements: the launcher is Go
+ * built with CGO_ENABLED=0, so it makes no code at run time (no JIT) and loads no library but the system's; Python,
+ * Node and uv run as programs of their own, from the toolchain folder, under their own signatures, never inside the
+ * launcher; and the one AppleScript it runs (osascript's display dialog, dialog_other.go) talks to no other app. The
+ * game and converter are files the launcher serves or hands to those programs, sealed by the app's signature (today
+ * they hold no Mach-O; one that came in would be signed here). The app is checked after (codesign --verify --strict).
+ */
+const signApp = (root) => {
+  const main = join(root, "Contents", "MacOS", "librecorsa");
+  const programs = readdirSync(root, { recursive: true, withFileTypes: true })
+    .filter((e) => e.isFile())
+    .map((e) => join(e.parentPath, e.name))
+    .filter((f) => f !== main && isMachO(f))
+    .sort((a, b) => b.split(/[\\/]/).length - a.split(/[\\/]/).length || a.localeCompare(b));
+  for (const f of programs) {
+    console.log(`signing ${relative(root, f)}`);
+    run("codesign", [...signArgs(), "--options", "runtime", f]);
+  }
+  run("codesign", [...signArgs(), "--options", "runtime", root]);
+  run("codesign", ["--verify", "--deep", "--strict", "--verbose=2", root]);
+};
+
 const keys = archiveOnly ? "" : updateKeys();
 const converterDir = join(distDir, "converter");
 // The converter is the same for every platform (scripts, no programs): built once, copied into each
@@ -226,6 +287,8 @@ const pack = (t, l) => {
     } finally {
       unlinkSync(link);
     }
+    // With a Developer ID, the disk image is signed too, so it can be notarised and stapled as the app is
+    if (signIdentity) run("codesign", [...signArgs(), dmg]);
     made.push(dmg);
   }
   return made;
@@ -271,9 +334,11 @@ for (const t of targets) {
     cpSync(join(iconsDir, "icon.icns"), join(l.resources, "icon.icns"));
     writeFileSync(join(l.root, "Contents", "Info.plist"), infoPlist());
     writeFileSync(join(l.root, "Contents", "PkgInfo"), "APPL????");
-    // Signed ad hoc: no Developer ID yet, but one signature over the whole app, so macOS sees the app as one and not
-    // as changed after it was signed (launcher/README.md: the first start)
-    if (process.platform === "darwin" && has("codesign")) run("codesign", ["--force", "--sign", "-", "--timestamp=none", l.root]);
+    // Without --sign, signed ad hoc: one signature over the whole app, so macOS sees the app as one and not as
+    // changed after it was signed (launcher/README.md: the first start)
+    if (signIdentity && !has("codesign")) throw new Error(`--sign ${signIdentity}: codesign isn't here (it is only on macOS)`);
+    if (signIdentity) signApp(l.root);
+    else if (process.platform === "darwin" && has("codesign")) run("codesign", ["--force", "--sign", "-", "--timestamp=none", l.root]);
     else console.warn(`${relative(repoDir, l.root)}: not signed (codesign is only on macOS)`);
   }
   if (t.os === "linux") {

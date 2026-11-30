@@ -414,6 +414,12 @@ The update goes where the launcher is, so it can only update itself where it can
 of the player's, or LibreCorsa.app in /Applications for an administrator. Elsewhere (and run by macOS from where it was
 downloaded, or built without `update-key.pub`), the title screen only says a newer release is out, with a link to it.
 
+On macOS the staged app is the one the release signed, notarised and stapled: a code signature and a stapled ticket
+are files in the bundle, never a link or an extended attribute, so the unpacking keeps both whole
+(`update_mac_test.go`, which the release also runs on its own .zip). Nor is it quarantined (Go's download sets no
+quarantine attribute, as only a sandboxed app or one with `LSFileQuarantineEnabled` would), so Gatekeeper doesn't stop
+the new app when it starts.
+
 `npm run launcher:keygen` makes the key: it writes `launcher/update-key.pub` (commit it) and prints the private key,
 for the `LAUNCHER_UPDATE_KEY` secret. It refuses to replace a key that is there (`--force`): launchers built with it
 would no longer take the updates. `update-key.pub` may list more than one key, one per line, so a new key can be
@@ -426,6 +432,7 @@ npm run launcher:build                         # binaries only, into launcher/di
 npm run launcher:build -- --bundle             # the app for each platform, packed (needs out/ from npm run build)
 npm run launcher:build -- --only darwin-arm64  # one target
 npm run launcher:build -- --bundle --version 1.2.3
+npm run launcher:build -- --bundle --sign -    # macOS: signed as for notarisation, ad hoc (below)
 ```
 
 Targets: darwin/arm64, darwin/amd64, windows/amd64, linux/amd64, built with `-trimpath -buildvcs=false -ldflags "-s -w"`
@@ -445,16 +452,18 @@ Each also gets `art/` (in the macOS app, `Contents/Resources/art`): the files di
 not its `thumbs/`. An update carries it like `game/` and `converter/`: macOS and Linux replace the app or folder
 whole, and Windows moves in each thing the release brings, a folder the old release didn't have included.
 
-The macOS app is signed ad hoc (`codesign --sign -`) when it is built on a Mac: no Developer ID yet, so macOS asks on
-the first start (`release-notes.md`). Each archive holds the app's one folder, written by `go run ./tools/release pack`
-(folders and regular files only, executables marked), which is what an update unpacks. `--no-archive` lays out
-without packing and `--archive-only` packs what is laid out: the release signs the Windows launcher in between. The
-bundle leaves out source maps, `_headers` and a clone's `out/mods/`.
+Built on a Mac, the macOS app is signed: ad hoc as a whole (`codesign --sign -`), or with `--sign` for notarisation
+([below](#signing-and-notarising-the-macos-app)). Each archive holds the app's one folder, written by
+`go run ./tools/release pack` (folders and regular files only, executables marked), which is what an update unpacks.
+`--no-archive` lays out without packing and `--archive-only` packs what is laid out: the release signs the Windows
+launcher, and notarises the macOS app, in between. The bundle leaves out source maps, `_headers` and a clone's
+`out/mods/`.
 
 `.github/workflows/release-launcher.yml` makes a release from a `launcher-v<version>` tag: the export once, each
 platform on its own runner (macOS for the app and the dmg), `LibreCorsa.exe` signed through SignPath (artifact
 configuration `launcher`, the `test-signing` policy on a manual run, `release-signing` once `SIGNPATH_SIGN_RELEASES` is
-`true`), then the manifest written and signed (`go run ./tools/release manifest`, which checks the secret is the
+`true`), the macOS app and dmg signed with a Developer ID, notarised and stapled once the `APPLE_*` secrets are set
+([below](#signing-and-notarising-the-macos-app)), then the manifest written and signed (`go run ./tools/release manifest`, which checks the secret is the
 committed key's other half), and the release published and marked latest. A manual run builds and signs, and publishes
 nothing.
 
@@ -481,12 +490,78 @@ the toolchain folder on first use rather than ship one per platform. The build r
 In a clone: `npm run build`, `node launcher/converter/build.mjs`, then `cd launcher && go run . --no-browser` uses
 `dist/converter` and `launcher/import/`.
 
+## Signing and notarising the macOS app
+
+With `--sign <identity>` (or `LAUNCHER_SIGN_IDENTITY`), a Developer ID Application certificate's name or SHA-1 in the
+keychain, `build.mjs` signs the app for notarisation (`signApp`), inside out: every Mach-O in it other than the
+launcher on its own, deepest first, then the app, whose signature covers the launcher and seals every other file;
+each with the hardened runtime and a secure timestamp. The game and the converter are files, not programs (a program
+that came into them would be signed on its own there). The .dmg is signed with it too. `--sign -` does the same ad
+hoc, to try it without a certificate (`codesign --verify --deep --strict` checks the app either way); without `--sign`
+the app is signed ad hoc as a whole, as before.
+
+No entitlements: the launcher is Go built with `CGO_ENABLED=0`, so it makes no code at run time and loads no library
+but the system's; Python, Node and uv run as programs of their own from the toolchain folder, under their own
+signatures, never inside it; and its one AppleScript (osascript's `display dialog`, `dialog_other.go`) talks to no
+other app.
+
+The release workflow does it when the six secrets below are set. With none of them it signs ad hoc and says so; with
+only some, it fails. It imports the certificate into a keychain of the job's own (deleted at its end), builds the app
+with it, notarises the app (`tools/notarise.sh`: `xcrun notarytool submit --wait`, the notary log printed) and
+staples the ticket to it, then packs the .zip and the .dmg from the stapled app, notarises and staples the .dmg, and
+checks what it publishes: the .zip's app with `codesign --verify`, `stapler validate` and `spctl` as Archive Utility
+unpacks it and as an update does (`update_mac_test.go`), and the .dmg with `spctl`. The app is notarised before it is
+packed so that both the .zip (which updates unpack) and the .dmg hold it stapled: macOS then opens it without asking,
+offline too. A manual run notarises too, and publishes nothing, so it checks the setup.
+
+| Secret                            | What it is                                                                                  |
+| --------------------------------- | ------------------------------------------------------------------------------------------- |
+| `APPLE_DEVELOPER_ID_P12`          | the Developer ID Application certificate and its private key, exported as .p12, in base64   |
+| `APPLE_DEVELOPER_ID_P12_PASSWORD` | the password it was exported with                                                           |
+| `APPLE_TEAM_ID`                   | the team's ID (10 characters, in the developer account's Membership details)                |
+| `APPLE_API_KEY_P8`                | the App Store Connect API key (`AuthKey_<key ID>.p8`), in base64                            |
+| `APPLE_API_KEY_ID`                | that key's ID                                                                               |
+| `APPLE_API_ISSUER_ID`             | the issuer ID shown above the team keys                                                     |
+
+Setting it up, once:
+
+1. **The certificate** (only the Account Holder can make one): in Keychain Access, Certificate Assistant > Request a
+   Certificate From a Certificate Authority, saved to disk. Then developer.apple.com > Certificates, Identifiers &
+   Profiles > Certificates > +, **Developer ID Application**, the **G2 Sub-CA**, with that request. Download the
+   certificate and open it: Keychain Access puts it with the private key the request made.
+2. **The .p12**: Keychain Access > login > My Certificates, the "Developer ID Application: … (team ID)" entry (its
+   key under it) > Export, as .p12, with a strong password. A .p12 from Keychain Access is what the runner's `security
+   import` reads (one made with OpenSSL 3 needs its `-legacy`).
+3. **The API key**: App Store Connect > Users and Access > Integrations > App Store Connect API > **Team Keys** (the
+   Account Holder requests access the first time), +, access **Developer** (App Manager if notarisation is refused
+   with it). Download the .p8, which can be downloaded only once, and note its key ID and the issuer ID. A team key,
+   not an individual one: notarytool needs the issuer.
+4. **The secrets**, in the repository's Settings > Secrets and variables > Actions, or with `gh`:
+
+   ```sh
+   base64 -i DeveloperID.p12 | gh secret set APPLE_DEVELOPER_ID_P12
+   gh secret set APPLE_DEVELOPER_ID_P12_PASSWORD
+   gh secret set APPLE_TEAM_ID
+   base64 -i AuthKey_XXXXXXXXXX.p8 | gh secret set APPLE_API_KEY_P8
+   gh secret set APPLE_API_KEY_ID
+   gh secret set APPLE_API_ISSUER_ID
+   ```
+
+   Then keep the .p12, its password and the .p8 in a password manager, and delete them from the disk.
+5. **A manual run** of Release Launcher (Actions > Release Launcher > Run workflow): the macOS job should say
+   "Signing with the Developer ID Application certificate …", and every check after notarising should pass. Then tag.
+
+The certificate is valid for five years: a release fails once it has expired (make another, and replace the two
+.p12 secrets). What was signed with it stays valid after, thanks to the timestamp. A Developer ID signature is the same
+from one release to the next, so macOS keeps the Documents permission through updates; the first update from an ad
+hoc release asks for it once more.
+
 ## Not yet
 
-- The macOS app is signed ad hoc, not with a Developer ID, nor notarised: macOS asks on the first start (System
-  Settings > Privacy & Security > Open Anyway), and may ask again for Documents after an update (an ad hoc signature
-  changes with each build). Windows SmartScreen warns until the SignPath certificate has a reputation (More info >
-  Run anyway).
+- Until the `APPLE_*` secrets are set ([above](#signing-and-notarising-the-macos-app)), a release's macOS app is signed
+  ad hoc, not with a Developer ID, nor notarised: macOS asks on the first start (System Settings > Privacy & Security >
+  Open Anyway), and may ask again for Documents after an update (an ad hoc signature changes with each build). Windows
+  SmartScreen warns until the SignPath certificate has a reputation (More info > Run anyway).
 - `launcher-latest.json` is found at the repository's latest release. Android releases are made with
   `--latest=false`, so they never take it; were another release the latest, the launcher looks the newest launcher
   release up in GitHub's list of releases (60 calls an hour per address without a token: one every 6 hours is far
