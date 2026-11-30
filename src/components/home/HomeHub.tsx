@@ -1015,6 +1015,8 @@ export const HomeHub: React.FC<{ data: HomeData }> = ({ data: built }) => {
                   </ul>
                   <div className="flex flex-wrap gap-x-6 gap-y-3 text-[14px]">
                     {[
+                      [tx("tabs.circuits"), withBasePath("/circuits")],
+                      [tx("tabs.cars"), withBasePath("/cars")],
                       [tx("about.links.download"), withBasePath("/download")],
                       [tx("about.links.press"), withBasePath("/press")],
                       [tx("about.links.stats"), withBasePath("/stats")],
@@ -1050,18 +1052,21 @@ export const HomeHub: React.FC<{ data: HomeData }> = ({ data: built }) => {
           <div data-nav-skip="" className="flex shrink-0 items-center gap-x-5 text-[13px] font-semibold max-md:hidden">
             {(
               [
-                ["GitHub", data.repoUrl, true, false],
-                [tx("about.links.docs"), DOCS_URL, true, false],
-                // From 1366 px: narrower, they fold the key prompts beside them onto two rows (in French, Spanish, Portuguese)
-                [tx("about.links.faq"), DOCS_FAQ_URL, true, true],
-                [tx("about.links.controls"), DOCS_CONTROLS_URL, true, true],
-                [td("signingPolicy"), RELEASE_LINKS.codeSigningPolicyUrl, true, false],
-                [tm("stats"), withBasePath("/stats"), false, false],
-                [tm("privacy"), withBasePath("/privacy"), false, false],
-                [tm("press"), withBasePath("/press"), false, false],
+                ["GitHub", data.repoUrl, true, ""],
+                [tx("about.links.docs"), DOCS_URL, true, ""],
+                // On screen only where they fit: narrower, they fold the key prompts beside them onto two rows (in French,
+                // Spanish, Portuguese). They stay in the page for search engines
+                [tx("about.links.faq"), DOCS_FAQ_URL, true, "max-[1366px]:hidden"],
+                [tx("about.links.controls"), DOCS_CONTROLS_URL, true, "max-[1366px]:hidden"],
+                [tx("tabs.circuits"), withBasePath("/circuits"), false, "max-[1600px]:hidden"],
+                [tx("tabs.cars"), withBasePath("/cars"), false, "max-[1600px]:hidden"],
+                [td("signingPolicy"), RELEASE_LINKS.codeSigningPolicyUrl, true, ""],
+                [tm("stats"), withBasePath("/stats"), false, ""],
+                [tm("privacy"), withBasePath("/privacy"), false, ""],
+                [tm("press"), withBasePath("/press"), false, ""],
               ] as const
-            ).map(([label, href, external, wide]) => (
-              <a key={href} href={href} {...(external ? { target: "_blank", rel: "noopener" } : {})} className={cx(BAR_LINK, wide && "max-[1366px]:hidden")}>
+            ).map(([label, href, external, hideBelow]) => (
+              <a key={href} href={href} {...(external ? { target: "_blank", rel: "noopener" } : {})} className={cx(BAR_LINK, hideBelow)}>
                 {label}
                 {external ? <span className="sr-only"> {tc("newTab")}</span> : null}
               </a>

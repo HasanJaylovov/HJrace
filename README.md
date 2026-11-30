@@ -7,6 +7,10 @@
   &nbsp;·&nbsp;
   <a href="https://librecorsa.org/download">Download</a>
   &nbsp;·&nbsp;
+  <a href="https://librecorsa.org/cars">Cars</a>
+  &nbsp;·&nbsp;
+  <a href="https://librecorsa.org/circuits">Circuits</a>
+  &nbsp;·&nbsp;
   <a href="https://librecorsa.org/stats">Stats</a>
   &nbsp;·&nbsp;
   <a href="https://docs.librecorsa.org/">Docs</a>
