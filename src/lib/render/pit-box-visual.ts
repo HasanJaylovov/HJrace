@@ -1,7 +1,8 @@
 /**
  * The player's pit box on the ground (after PR #183 by adamikoo): a painted bay with its stop line and a lollipop at the
- * front, in the box's own spot of the lane (pit-lane.ts). It shows only in a race with the pit lane in use, once the
- * player has called the stop or is in the lane: a pit box painted on every lap of a hot-lap session would be noise.
+ * front, in the box's own spot of the lane (pit-lane.ts). It shows wherever the player can stop (practice or an AI race,
+ * not online), once they have called the stop or are in the lane: a pit box painted on every lap would be noise.
+ * It lies on the ground's own slope (the box strip's crossfall, the lane's grade), clear of every point of it.
  *
  * Its colour says what to do: amber on the way in, green to stop, red while the crew works, green again to go.
  */
@@ -11,9 +12,9 @@ import type { PitTelemetry } from "@/types/f1";
 
 export interface PitBoxVisual {
   readonly group: THREE.Group;
-  /** `shown`: a race with the pit lane in use */
+  /** `shown`: a session the player can stop in */
   update(pit: PitTelemetry | undefined, shown: boolean, timeS: number): void;
-  /** Sit it on the ground (the circuit's colliders, once loaded) */
+  /** Lay it on the ground (the circuit's colliders, once loaded): tilted to the ground's plane under the bay */
   seatOnGround(heightAt: (x: number, z: number) => number | null): void;
   dispose(): void;
 }
@@ -23,11 +24,13 @@ const BAY_WIDTH_M = 3;
 const AMBER = 0xf5a524;
 const GREEN = 0x22c55e;
 const RED = 0xef4444;
+/** The bay stands this far over the highest point of the ground under it (m) */
+const SEAT_CLEAR_M = 0.03;
 
 export function createPitBoxVisual(box: PitBox): PitBoxVisual {
   const group = new THREE.Group();
   group.name = "player-pit-box";
-  group.position.set(box.x, box.y + 0.03, box.z);
+  group.position.set(box.x, box.y + SEAT_CLEAR_M, box.z);
   group.rotation.y = box.yawRad;
   group.visible = false;
   const disposables: { dispose(): void }[] = [];
@@ -97,8 +100,36 @@ export function createPitBoxVisual(box: PitBox): PitBoxVisual {
       fill.opacity = pit.phase === "box" ? 0.16 + pulse * 0.08 : 0.08;
     },
     seatOnGround(heightAt) {
-      const y = heightAt(box.x, box.z);
-      if (y !== null && Number.isFinite(y)) group.position.y = y + 0.03;
+      // The ground under the bay and its lollipop, on a grid in the bay's own frame (x across, z along): the plane
+      // through it (least squares), and the bay lifted over the highest point above that plane
+      const sin = Math.sin(box.yawRad);
+      const cos = Math.cos(box.yawRad);
+      const pts: [number, number, number][] = [];
+      for (let along = -halfL; along <= halfL + 0.6 + 1e-6; along += halfL / 2) {
+        for (let across = -halfW; across <= halfW + 1e-6; across += halfW) {
+          const y = heightAt(box.x + across * cos + along * sin, box.z - across * sin + along * cos);
+          if (y !== null && Number.isFinite(y)) pts.push([across, along, y]);
+        }
+      }
+      if (pts.length < 3) return;
+      let sa = 0, sl = 0, sy = 0, saa = 0, sll = 0, sal = 0, say = 0, sly = 0;
+      for (const [a, l, y] of pts) {
+        sa += a; sl += l; sy += y; saa += a * a; sll += l * l; sal += a * l; say += a * y; sly += l * y;
+      }
+      const n = pts.length;
+      // Normal equations of y = h + ga * across + gl * along, centred
+      const ma = sa / n, ml = sl / n, my = sy / n;
+      const caa = saa / n - ma * ma, cll = sll / n - ml * ml, cal = sal / n - ma * ml;
+      const cay = say / n - ma * my, cly = sly / n - ml * my;
+      const det = caa * cll - cal * cal;
+      const ga = Math.abs(det) > 1e-9 ? (cay * cll - cly * cal) / det : 0;
+      const gl = Math.abs(det) > 1e-9 ? (cly * caa - cay * cal) / det : 0;
+      const h = my - ga * ma - gl * ml;
+      let lift = 0;
+      for (const [a, l, y] of pts) lift = Math.max(lift, y - (h + ga * a + gl * l));
+      group.position.y = h + lift + SEAT_CLEAR_M;
+      // Yaw, then the grade along the bay (about its x) and the crossfall (about its z)
+      group.rotation.set(-Math.atan(gl), box.yawRad, Math.atan(ga), "YXZ");
     },
     dispose() {
       group.removeFromParent();

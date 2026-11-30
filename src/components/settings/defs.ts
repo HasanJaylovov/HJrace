@@ -140,6 +140,13 @@ export const racingLine = toggle({
   ...top("racingLine"),
 });
 
+export const pitGuide = toggle({
+  id: "pitGuide",
+  get label() { return rt("pitGuide.label"); },
+  hint: () => rt("pitGuide.hint"),
+  ...top("pitGuide"),
+});
+
 export const autoGearbox = toggle({
   id: "autoGearbox",
   get label() { return rt("autoGearbox.label"); },

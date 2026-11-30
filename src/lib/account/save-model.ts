@@ -168,6 +168,7 @@ export const SETTINGS_SPLIT = {
   // Driving
   assistPreset: "account",
   racingLine: "account",
+  pitGuide: "account",
   autoGearbox: "account",
   autoClutch: "account",
   autoOvertake: "account",

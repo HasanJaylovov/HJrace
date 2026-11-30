@@ -15,6 +15,7 @@ import {
   controllerSteerAssist,
   ghost,
   pedalHelpStrength,
+  pitGuide,
   practiceDamage,
   racingLine,
   launch,
@@ -35,7 +36,7 @@ export function AssistsTab() {
       <SettingsCard
         title={tx("drivingAids")}
         first
-        rows={[assistLevel, tcAbs, racingLine, autoGearbox, autoClutch, autoOvertake, launch, { ...controllerSteerAssist, advanced: !onPad }]}
+        rows={[assistLevel, tcAbs, racingLine, pitGuide, autoGearbox, autoClutch, autoOvertake, launch, { ...controllerSteerAssist, advanced: !onPad }]}
       />
       <SettingsCard title={tx("pedalHelp")} rows={[throttleHelp, brakeHelp]} />
       <SettingsCard title={tx("onTrack")} rows={[realism, practiceDamage, ghost]} />

@@ -60,6 +60,8 @@
   "rows.assistPreset.options.assisted": "Traction control and ABS at their strongest.",
   "rows.racingLine.label": "The drawn ideal line on the road.",
   "rows.racingLine.hint": "{key}: the keyboard key that toggles it, such as L.",
+  "rows.pitGuide.label": "Switch for a line drawn on the road that leads the player from the racing line into their own pit box. Separate from the racing line.",
+  "rows.pitGuide.hint": "'Box this lap' and 'Pit page': use the same words as the in-car Pit page (hud.json, the pit page's 'box' row), where the player calls a pit stop.",
   "rows.autoGearbox.hint": "{up} and {down}: the keyboard keys that shift up and down, such as E and Q.",
   "rows.autoClutch.off.gearbox": "Why automatic clutch can't be turned off: the manual clutch needs the manual gearbox.",
   "rows.autoClutch.off.wheel": "Why automatic clutch can't be turned off. 'Controls > Wheel' is the Settings category and tab; use their translated names.",

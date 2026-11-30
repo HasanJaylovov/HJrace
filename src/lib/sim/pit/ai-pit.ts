@@ -26,6 +26,8 @@ const BLEND_IN_M = 45;
 /** Sideways into the box over the last metres before it, and back out after it (m) */
 const INTO_BOX_M = 22;
 const OUT_OF_BOX_M = 20;
+/** A box far off the lane (Chang's are 16 m) is driven into over a longer run, so the car turns in, not sideways */
+const INTO_BOX_PER_OFFSET_M = 2.4;
 /** Braking into the box, pulling away, and accelerating out of the zone (m/s²) */
 const BOX_DECEL = 4.5;
 const PULL_AWAY = 4;
@@ -69,6 +71,17 @@ const smooth = (t: number) => {
   const u = t < 0 ? 0 : t > 1 ? 1 : t;
   return u * u * (3 - 2 * u);
 };
+
+/** The run (lane metres) a car turns into `box` over, from the lane's centreline */
+export function intoBoxRunM(box: Pick<PitBox, "offsetM">): number {
+  return Math.max(INTO_BOX_M, Math.abs(box.offsetM) * INTO_BOX_PER_OFFSET_M);
+}
+
+/** Sideways offset from the lane's centreline at `laneM` on the way into `box` (m, + right of the lane) */
+export function intoBoxOffsetM(box: Pick<PitBox, "offsetM" | "laneM">, laneM: number): number {
+  const into = intoBoxRunM(box);
+  return laneM >= box.laneM - into ? box.offsetM * smooth((laneM - (box.laneM - into)) / into) : 0;
+}
 
 /** One car's way down the lane, from the turn-off to the release */
 export class AiPitRun {
@@ -115,14 +128,10 @@ export class AiPitRun {
     let o = this.startOffsetM * (1 - smooth((m - this.startLaneM) / BLEND_IN_M));
     const b = this.box;
     if (b) {
-      // A box far off the lane (Chang's are 16 m) is driven into over a longer run, so the car turns in, not sideways
-      const into = Math.max(INTO_BOX_M, Math.abs(b.offsetM) * 2.4);
       const out = Math.max(OUT_OF_BOX_M, Math.abs(b.offsetM) * 2.2);
       if (this.phase === "out") {
         if (m >= b.laneM - 1) o += b.offsetM * (1 - smooth((m - b.laneM) / out));
-      } else if (m >= b.laneM - into) {
-        o += b.offsetM * smooth((m - (b.laneM - into)) / into);
-      }
+      } else o += intoBoxOffsetM(b, m);
     }
     return o;
   }

@@ -194,6 +194,8 @@ import { PitStopManager } from "@/lib/sim/pit/pit-stop";
 import { withPlayerPit } from "@/lib/broadcast/player-pit";
 import { pitBoxIndex } from "@/lib/sim/pit/ai-pit";
 import { createPitBoxVisual } from "@/lib/render/pit-box-visual";
+import { createPitGuideVisual } from "@/lib/render/pit-guide-visual";
+import { pitGuideWanted } from "@/lib/sim/pit/pit-guide";
 import { VrPresenter } from "@/lib/vr/vr-presenter";
 import { isStandaloneHeadset, mobileClassGpu } from "@/lib/vr/headset";
 import { driveModel as driveVrHud, headsetPanel, menuModel as menuVrHud, pausedModel as pausedVrHud } from "@/lib/vr/vr-hud";
@@ -1742,6 +1744,9 @@ export class DriveSession {
     let pitBoxVisual = pitStop.box ? createPitBoxVisual(pitStop.box) : null;
     let pitBoxShownIndex = pitStop.box?.index ?? -1;
     if (pitBoxVisual) scene.add(pitBoxVisual.group);
+    /** The way into the player's box once the stop is called (pit-guide.ts), on its own setting; built on the first call */
+    const pitGuide = createPitGuideVisual(track);
+    scene.add(pitGuide.group);
     const pitGroundHit = createGroundHit();
     const seatPitBox = () => {
       const ground = physics.groundQuery;
@@ -4386,7 +4391,15 @@ export class DriveSession {
           scene.add(pitBoxVisual.group);
           seatPitBox();
         }
-        pitBoxVisual?.update(t.pit, Boolean(aiField) && pitStop.enabled, nowMs / 1000);
+        // Wherever the player can stop: practice and an AI race (not online, where `enabled` is off)
+        pitBoxVisual?.update(t.pit, pitStop.enabled, nowMs / 1000);
+        pitGuide.update({
+          wanted: settingsNow.pitGuide && pitStop.enabled && appPhaseNow === "driving" && pitGuideWanted(t.pit),
+          lane: pitStop.lane,
+          box: pitStop.box,
+          line: physics.brakingGuide?.line ?? "f1",
+          ground: physics.groundQuery,
+        });
       }
       builtCircuit.setStartLights(
         mpFrame
@@ -5860,6 +5873,7 @@ export class DriveSession {
       windscreenWater.dispose();
       virtualMirror.dispose();
       pitBoxVisual?.dispose();
+      pitGuide.dispose();
       floorSparks.dispose();
       setKtx2Renderer(null);
       renderer.dispose();

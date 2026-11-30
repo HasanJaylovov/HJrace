@@ -110,6 +110,10 @@
       "label": "Racing line",
       "hint": "Key {key}"
     },
+    "pitGuide": {
+      "label": "Pit guide",
+      "hint": "Once you call Box this lap on the Pit page, a line leads you off the racing line into your pit box"
+    },
     "autoGearbox": {
       "label": "Automatic gearbox",
       "hint": "Manual keys: {up} / {down}"

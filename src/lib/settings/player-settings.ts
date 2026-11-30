@@ -70,6 +70,8 @@ export interface PlayerSettings {
   wheel: WheelSettings;
   assistPreset: AssistPreset;
   racingLine: boolean;
+  /** The way into the player's pit box, drawn once a stop is called (pit-guide.ts); its own switch, not the racing line's */
+  pitGuide: boolean;
   gamepadAssist: boolean;
   /** Automatic gearbox; off = shift with Gear up / Gear down */
   autoGearbox: boolean;
@@ -667,6 +669,7 @@ export const DEFAULT_PLAYER_SETTINGS: PlayerSettings = {
   wheel: DEFAULT_WHEEL_SETTINGS,
   assistPreset: "semi_pro",
   racingLine: true,
+  pitGuide: true,
   gamepadAssist: true,
   autoGearbox: true,
   autoOvertake: true,
@@ -1100,6 +1103,7 @@ export function parsePlayerSettings(raw: unknown): PlayerSettings {
     wheel: parseWheel(raw.wheel),
     assistPreset: oneOf(raw.assistPreset, ["pro", "semi_pro", "assisted"] as const, d.assistPreset),
     racingLine: bool(raw.racingLine, d.racingLine),
+    pitGuide: bool(raw.pitGuide, d.pitGuide),
     gamepadAssist: bool(raw.gamepadAssist, d.gamepadAssist),
     autoGearbox: bool(raw.autoGearbox, d.autoGearbox),
     autoOvertake: bool(raw.autoOvertake, d.autoOvertake),

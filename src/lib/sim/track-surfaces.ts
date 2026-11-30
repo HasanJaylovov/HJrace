@@ -55,7 +55,9 @@ export const DEFAULT_SURFACE_TABLE: Readonly<SurfaceTable> = {
   // the astroturf behind the kerbs. Dry, it grips nearly as the track does (no rubber laid down, a little dust): a car
   // that runs wide onto it can still brake and turn. Wet, the paint and the turf go slick: about 0.7 of the wet road
   runoff: { friction: 0.92, wetFriction: 0.75, rollingResistance: 0, bumpHeightM: 0, bumpLengthM: 0, bumpRise: 0, vibration: 0.15, validTrack: false, maxRiseM: Infinity },
-  pitlane: { friction: 0.97, wetFriction: 0.95, rollingResistance: 0, bumpHeightM: 0, bumpLengthM: 0, bumpRise: 0, vibration: 0, validTrack: true, maxRiseM: Infinity },
+  // Not the track: a car in the pit lane is never off it (it is in the pit lane), and one run onto the pit lane's road
+  // from the lap is off it
+  pitlane: { friction: 0.97, wetFriction: 0.95, rollingResistance: 0, bumpHeightM: 0, bumpLengthM: 0, bumpRise: 0, vibration: 0, validTrack: false, maxRiseM: Infinity },
   // Soft and uneven, and very slippery once wet
   grass: { friction: 0.6, wetFriction: 0.55, rollingResistance: 0.04, bumpHeightM: 0.01, bumpLengthM: 2.4, bumpRise: 0, vibration: 0.5, validTrack: false, maxRiseM: Infinity },
   // Loose stones: little grip, and the car ploughs in: about 0.5 g of drag on top of what the tyres give, less once a

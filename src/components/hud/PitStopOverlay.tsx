@@ -94,13 +94,22 @@ export const PitStopOverlay: React.FC<{ telemetry: CarTelemetry; limiterKey?: st
   }
   if (pit.phase === "lane") {
     const to = pit.toBoxM;
+    // The limiter badge only while the limiter is on: between the pit lines, or switched on by hand before them
     return pill(
-      pit.overLimit ? "inset-ring-lc-loss/70" : "inset-ring-lc-info/60",
+      pit.overLimit ? "inset-ring-lc-loss/70" : pit.limiterOn ? "inset-ring-lc-info/60" : "inset-ring-lc-fog/40",
       <>
-        {limiterBadge}
+        {pit.limiterOn ? (
+          limiterBadge
+        ) : (
+          <Badge tone="neutral" size="sm" icon="pitLane">
+            {tx("lane")}
+          </Badge>
+        )}
         <span className="lc-disp flex-1 text-[15px] leading-none whitespace-nowrap">
           {to === null
-            ? tx("lane")
+            ? pit.limiterOn
+              ? tx("lane")
+              : null
             : to > 0
               ? tx("boxIn", { box: pit.boxIndex + 1, metres: Math.round(to) })
               : tx("boxPassed", { box: pit.boxIndex + 1 })}
