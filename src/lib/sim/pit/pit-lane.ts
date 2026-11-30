@@ -176,6 +176,7 @@ export const PIT_LIMIT_LINES: Readonly<Record<string, PitLimitLines>> = {
   riverside_nascar: { kmh: 60, start: [-325, 471.3], end: [-262.4, 176.3] },
   riverside_short: { kmh: 60, start: [-182.5, 471.4], end: [-119.9, 176.4] },
   road_america: { kmh: 60, start: [510.4, -252.5], end: [513.2, 395.3] },
+  road_america_moto: { kmh: 60, start: [535.1, -252.4], end: [537.9, 395.4] },
   rwanda_official: { kmh: 60, start: [616.8, 43.1], end: [226.7, -45.3] },
   rwanda_official_short: { kmh: 60, start: [616.8, 43.1], end: [226.7, -45.3] },
   sachsenring: { kmh: 80, start: [-279.7, 116], end: [-2, -64.6] },
