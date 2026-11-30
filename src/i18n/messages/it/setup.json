@@ -327,7 +327,11 @@
     "failed": "Force feedback dal browser non riuscito",
     "notPaired": "Non abbinato",
     "notPairedLine": "Nessun volante abbinato: premi Collega volante per sceglierlo.",
-    "connect": "Collega volante"
+    "noneSelected": "Nessun volante scelto: premi Collega volante, poi scegli il tuo volante nell’elenco del browser.",
+    "disconnected": "Volante scollegato: ricollegalo o premi Collega volante.",
+    "connect": "Collega volante",
+    "pairTitle": "Abbina il volante per il force feedback",
+    "pairDescription": "Il browser invia il force feedback solo a un volante abbinato una volta: premi Collega volante, poi scegli il tuo volante nell’elenco del browser."
   },
   "diagnostics": {
     "copy": "Copia diagnostica",

@@ -1262,7 +1262,8 @@
     "region": "Force feedback",
     "text": "Pair wheel for force feedback",
     "connect": "Connect",
-    "dismiss": "Dismiss"
+    "dismiss": "Dismiss",
+    "driving": "No force feedback: your wheel isn't paired. Pause and press Connect."
   },
   "dualSensePairPrompt": {
     "text": "<b>DualSense detected</b> · pair for triggers and haptics",

@@ -1257,7 +1257,8 @@
     "region": "포스 피드백",
     "text": "포스 피드백용 휠 페어링",
     "connect": "연결",
-    "dismiss": "닫기"
+    "dismiss": "닫기",
+    "driving": "포스 피드백 없음: 휠이 페어링되지 않았습니다. 일시 정지하고 연결을 누르십시오."
   },
   "dualSensePairPrompt": {
     "text": "<b>DualSense 감지됨</b> · 트리거 및 햅틱 사용을 위해 페어링",

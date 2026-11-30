@@ -1257,7 +1257,8 @@
     "region": "Force feedback",
     "text": "Collega il volante per il force feedback",
     "connect": "Collega",
-    "dismiss": "Chiudi"
+    "dismiss": "Chiudi",
+    "driving": "Niente force feedback: il volante non è abbinato. Metti in pausa e premi Collega."
   },
   "dualSensePairPrompt": {
     "text": "<b>DualSense rilevato</b> · abbinalo per trigger e aptica",

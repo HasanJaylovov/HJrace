@@ -1257,7 +1257,8 @@
     "region": "Force feedback",
     "text": "Force feedback için direksiyonu eşleştir",
     "connect": "Bağlan",
-    "dismiss": "Kapat"
+    "dismiss": "Kapat",
+    "driving": "Force feedback yok: direksiyon eşleştirilmedi. Duraklat ve Bağlan’a bas."
   },
   "dualSensePairPrompt": {
     "text": "<b>DualSense algılandı</b> · tetikler ve dokunsal titreşim için eşleştir",

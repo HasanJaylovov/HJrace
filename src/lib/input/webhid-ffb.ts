@@ -1986,6 +1986,10 @@ const REQUEST_FILTERS = [
 const UNSUPPORTED_BROWSER = "WebHID needs Chrome or Edge on https or localhost";
 /** Status message when the page loads with WebHID on but no wheel was granted to it yet (pairing needs a click) */
 export const PAIR_MESSAGE = "Click Connect to pair your wheel";
+/** Status message when the browser's wheel list was closed without a pick */
+export const NONE_SELECTED_MESSAGE = "No wheel was selected";
+/** Status message when the paired wheel was unplugged or switched off */
+export const DISCONNECTED_MESSAGE = "Wheel disconnected";
 const LOGITECH_MESSAGE = `Only the Logitech ${LOGITECH_WEBHID_NAMES} take force feedback from the browser; use the native FFB bridge for this wheel`;
 const THRUSTMASTER_MESSAGE = `Only the Thrustmaster ${THRUSTMASTER_NAMES} take force feedback from the browser; use the native FFB bridge for this wheel`;
 
@@ -2213,7 +2217,7 @@ export class WebHidFfb {
       const first = picked.devices[0];
       if (!first) {
         if (this.session && this.device) return deviceName(this.device);
-        this.setStatus("idle", null, "No wheel was selected");
+        this.setStatus("idle", null, NONE_SELECTED_MESSAGE);
         return null;
       }
       if (this.disposals === disposals) this.want(hid);
@@ -2706,7 +2710,7 @@ export class WebHidFfb {
       );
       return;
     }
-    this.setStatus("idle", null, "Wheel disconnected");
+    this.setStatus("idle", null, DISCONNECTED_MESSAGE);
   };
 
   /** Arms the idle backstop ({@link IDLE_ZERO_MS}): one timer, re-armed from its own callback while calls keep coming */

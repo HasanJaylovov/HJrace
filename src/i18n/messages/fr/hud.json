@@ -1257,7 +1257,8 @@
     "region": "Force Feedback",
     "text": "Associer le volant pour le Force Feedback",
     "connect": "Connecter",
-    "dismiss": "Ignorer"
+    "dismiss": "Ignorer",
+    "driving": "Pas de Force Feedback : votre volant n’est pas associé. Mettez en pause et appuyez sur Connecter."
   },
   "dualSensePairPrompt": {
     "text": "<b>DualSense détectée</b> · associez-la pour les gâchettes et le retour haptique",

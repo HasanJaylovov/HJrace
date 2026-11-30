@@ -327,7 +327,11 @@
     "failed": "Échec du Force Feedback du navigateur",
     "notPaired": "Non associé",
     "notPairedLine": "Aucun volant associé : appuyez sur Connecter le volant pour le choisir.",
-    "connect": "Connecter le volant"
+    "noneSelected": "Aucun volant choisi : appuyez sur Connecter le volant, puis choisissez votre volant dans la liste du navigateur.",
+    "disconnected": "Volant déconnecté : rebranchez-le ou appuyez sur Connecter le volant.",
+    "connect": "Connecter le volant",
+    "pairTitle": "Associez votre volant pour le Force Feedback",
+    "pairDescription": "Le navigateur n’envoie le Force Feedback qu’à un volant associé une fois : appuyez sur Connecter le volant, puis choisissez votre volant dans la liste du navigateur."
   },
   "diagnostics": {
     "copy": "Copier le diagnostic",

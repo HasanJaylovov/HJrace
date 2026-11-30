@@ -3194,8 +3194,11 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       ) : null}
 
       {/* Wheel force feedback over WebHID waits for one pairing click: offered on the title and the pause menu (not over
-          Settings, which offers it itself), never mid-lap */}
-      <FfbPairPrompt wanted={hidFfbWanted && settings.wheel.steer !== null && !settingsOpen && (phase === "title" || (phase === "driving" && paused))} />
+          Settings, which offers it itself), never mid-lap; driving off unpaired gets a short notice pointing there */}
+      <FfbPairPrompt
+        wanted={hidFfbWanted && settings.wheel.steer !== null && !settingsOpen && (phase === "title" || (phase === "driving" && paused))}
+        driving={hidFfbWanted && settings.wheel.steer !== null && !settingsOpen && phase === "driving" && !paused}
+      />
       <DualSensePairPrompt wanted={phase === "title" && !settingsOpen && !(hidFfbWanted && settings.wheel.steer !== null)} />
       <TripleScreenPrompt
         wanted={phase === "title" && !settingsOpen && settings.screens.mode === "single" && vrState !== "on"}

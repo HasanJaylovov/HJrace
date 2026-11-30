@@ -1257,7 +1257,8 @@
     "region": "力回饋",
     "text": "配對方向盤以啟用力回饋",
     "connect": "連線",
-    "dismiss": "關閉"
+    "dismiss": "關閉",
+    "driving": "沒有力回饋：方向盤尚未配對。請暫停並按「連線」。"
   },
   "dualSensePairPrompt": {
     "text": "<b>偵測到 DualSense</b> · 配對以啟用自適應扳機與觸覺回饋",

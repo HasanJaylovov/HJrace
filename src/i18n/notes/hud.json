@@ -846,6 +846,7 @@
   "ffbPairPrompt.text": "Prompt: connect the steering wheel through the browser so the game can drive its force feedback.",
   "ffbPairPrompt.connect": "Button: connect the steering wheel.",
   "ffbPairPrompt.dismiss": "Button: close the prompt.",
+  "ffbPairPrompt.driving": "Short notice at the top of the screen when the player starts driving with the wheel not paired. Connect is the button of the pairing prompt in the pause menu; use the same word.",
   "dualSensePairPrompt.text": "Prompt when a PlayStation DualSense controller is seen. Keep the <b></b> tags around the first part; they bold it. Pairing lets the game drive the adaptive triggers and haptics.",
   "dualSensePairPrompt.pair": "Button: pair the DualSense controller.",
   "dualSensePairPrompt.dismiss": "Button: close the prompt for good.",

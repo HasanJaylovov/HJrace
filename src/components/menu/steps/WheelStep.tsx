@@ -35,7 +35,7 @@ import {
   type WheelType,
 } from "@/lib/input/device-input";
 import { type FfbStatus, webHidFfb, wheelFfb } from "@/lib/input/wheel-ffb";
-import { isFatalHidStatus, type WebHidFfbStatus } from "@/lib/input/webhid-ffb";
+import { DISCONNECTED_MESSAGE, isFatalHidStatus, NONE_SELECTED_MESSAGE, PAIR_MESSAGE, type WebHidFfbStatus } from "@/lib/input/webhid-ffb";
 import { hidPlatform, isHidOpenRefusal, udevCommands, type HidPlatform } from "@/lib/input/hid-platform";
 import { SUPPORT_LABEL, type SupportLevel, WHEEL_SUPPORT, WHEEL_SUPPORT_SUMMARY } from "@/lib/input/wheel-support";
 import { DEFAULT_PLAYER_SETTINGS } from "@/lib/settings/player-settings";
@@ -481,7 +481,16 @@ function HidFfbStatusLine({ status, on }: { status: WebHidFfbStatus; on: boolean
           : tx("stoppedLine", { reason: status.message ?? tx("failed") })}
       </StatusLine>
     ) : (
-      <StatusLine tone="warn" state={tx("notPaired")}>{status.message ?? tx("notPairedLine")}</StatusLine>
+      <StatusLine tone="warn" state={tx("notPaired")}>
+        {/* The driver's own messages are English: the ones it gives while unpaired are said in the player's language */}
+        {status.message === null || status.message === PAIR_MESSAGE
+          ? tx("notPairedLine")
+          : status.message === NONE_SELECTED_MESSAGE
+            ? tx("noneSelected")
+            : status.message === DISCONNECTED_MESSAGE
+              ? tx("disconnected")
+              : status.message}
+      </StatusLine>
     );
   const canConnect = !browserUnsupported && status.state !== "ready" && status.state !== "connecting";
   return (
@@ -962,8 +971,35 @@ function PerCarStrength() {
   );
 }
 
-/** Settings > Force feedback, and the force feedback half of the wheel step in first-run setup */
-export function ForceFeedbackSetup({ first }: { first?: boolean }) {
+/**
+ * First-run setup's wheel step, above everything else: the one click browser force feedback needs. Inside the force
+ * feedback card it was missed, and players finished setup and drove whole sessions without force feedback. Shown
+ * while browser force feedback is wanted, a wheel is there and none is paired.
+ */
+function PairWheelCard() {
+  const tx = useTranslations("setup.browserFfb");
+  const w = useSettingsEnv().settings.wheel;
+  const hid = useSyncExternalStore(webHidFfb.subscribe, webHidFfb.getStatus, webHidFfb.getStatus);
+  const bridge = useSyncExternalStore(wheelFfb.subscribe, wheelFfb.getStatus, wheelFfb.getStatus);
+  const browserUnsupported = hid.state === "unsupported" && hid.device === null;
+  // The native bridge already drives the wheel: nothing to pair
+  const bridgeDriving = bridge.connection === "connected" && bridge.device !== null && bridge.error === null;
+  if (!w.ffbEnabled || !w.hidFfb || browserUnsupported || hid.state === "ready" || bridgeDriving) return null;
+  return (
+    // Across both columns of the step
+    <div className="flex min-w-0 flex-col gap-3 lg:col-span-2">
+      <SettingsCard title={tx("pairTitle")} description={tx("pairDescription")}>
+        <HidFfbStatusLine status={hid} on />
+      </SettingsCard>
+    </div>
+  );
+}
+
+/**
+ * Settings > Force feedback, and the force feedback half of the wheel step in first-run setup. `pairedAbove`: the step
+ * shows the pairing above (PairWheelCard), so this card doesn't repeat it.
+ */
+export function ForceFeedbackSetup({ first, pairedAbove = false }: { first?: boolean; pairedAbove?: boolean }) {
   const env = useSettingsEnv();
   const tx = useTranslations("setup.forces");
   const invert = useMemo(() => invertRow(tx("invert"), tx("invertHint")), [tx]);
@@ -992,7 +1028,7 @@ export function ForceFeedbackSetup({ first }: { first?: boolean }) {
         first={first}
       >
         {/* Pairing needs one click: offered here too, so Simple and first-run setup can connect the wheel */}
-        {detail === "simple" && w.ffbEnabled && w.hidFfb && !hidBrowserUnsupported && hid.state !== "ready" ? (
+        {!pairedAbove && detail === "simple" && w.ffbEnabled && w.hidFfb && !hidBrowserUnsupported && hid.state !== "ready" ? (
           <HidFfbStatusLine status={hid} on />
         ) : null}
         <PerCarStrength />
@@ -1026,13 +1062,17 @@ export function ForceFeedbackSetup({ first }: { first?: boolean }) {
 export const WheelStep: React.FC = () => {
   const pads = useGamepads();
   const wheels = pads.filter(isLikelyWheel);
+  const steer = useSettingsEnv().settings.wheel.steer;
+  // A wheel the browser sees, or one set up already (a direct drive base the name check doesn't know)
+  const wheelThere = wheels.length > 0 || steer !== null;
   return (
     <div className="grid items-start gap-3 lg:grid-cols-2">
+      {wheelThere ? <PairWheelCard /> : null}
       <div className="flex min-w-0 flex-col gap-3">
         <WheelSetup first />
       </div>
       <div className="flex min-w-0 flex-col gap-3">
-        <ForceFeedbackSetup />
+        <ForceFeedbackSetup pairedAbove={wheelThere} />
         <SupportedWheels />
       </div>
     </div>
