@@ -14,6 +14,9 @@ import { cpuPressure, hotPressure, msSinceHotPressure, notePressure, resetPressu
 import {
   carriedLevel,
   carriedOrder,
+  carriedWithoutResolution,
+  isResolutionRung,
+  resolutionStepRefused,
   CPU_BOUND_SHARE,
   DisplayRate,
   frameBound,
@@ -556,6 +559,68 @@ check("Budget: the system's 30 Hz (iOS Low Power Mode) when it holds every page 
   );
   check("A level carried on High is not carried onto Ultra", (rememberLevel("high", 1, 3, 50_000), carriedLevel("ultra", 1, 51_000) === 0));
   rememberLevel("high", 1, 0, 52_000);
+}
+
+console.log("\nResolution rungs are not taken on a CPU-bound reading (desktop with a timer)");
+{
+  const up = { upscale: "quality" as const };
+  const cpuUltra = orderForBound("ultra", 1, 0, "cpu", up, true);
+  const firstRes = cpuUltra.findIndex(isResolutionRung);
+  check("Ultra, CPU-bound with a timer: every resolution rung after every other rung", firstRes > 0 && cpuUltra.slice(firstRes).every(isResolutionRung));
+  const unclear = orderForBound("high", 1, 0, null, undefined, true);
+  check("High, unclear reading with a timer (a mid-range or over-reading timer): today's order", unclear.slice(0, 2).join(",") === "res85,res70");
+  const cpuHigh = orderForBound("high", 1, 0, "cpu", undefined, true);
+  check("High, CPU-bound with a timer: res85/res70 last", cpuHigh.slice(-2).join(",") === "res85,res70");
+  check("High without a timer: today's order (resolution first)", orderForBound("high", 1, 0, null).slice(0, 2).join(",") === "res85,res70");
+  check("GPU-bound: Ultra's upscaling still leads", orderForBound("ultra", 1, 0, "gpu", up, true)[0] === "upQuality");
+  check("A resolution step is refused on a CPU-bound reading", resolutionStepRefused("upQuality", "cpu", true, false));
+  check("...but not on an unclear one (Mac WebGL's timer reads more than the frame)", !resolutionStepRefused("res85", null, true, false));
+  check("...but taken on a GPU-bound one", !resolutionStepRefused("res85", "gpu", true, false));
+  check("...and as before without a timer or on touch", !resolutionStepRefused("res85", null, false, false) && !resolutionStepRefused("res85", "cpu", true, true));
+  check("Other rungs are never refused", !resolutionStepRefused("reflections", "cpu", true, false));
+  // A level carried with a resolution rung: the rung is left out, the others kept in place
+  const gpuOrder = orderForBound("ultra", 1, 0, "gpu", up, true);
+  const carriedOpts = { ...up, order: gpuOrder };
+  const taken = ladderFor("ultra", 1, carriedOpts).slice(0, 3).map((r) => r.id);
+  const carried = carriedWithoutResolution("ultra", 1, 3, carriedOpts);
+  const keptIds = ladderFor("ultra", 1, { ...up, order: carried.order }).slice(0, carried.level).map((r) => r.id);
+  check(`A carried level loses its resolution rungs (${taken.join(",")} -> ${keptIds.join(",")})`, taken.some(isResolutionRung) && !keptIds.some(isResolutionRung) && keptIds.join(",") === taken.filter((id) => !isResolutionRung(id)).join(","));
+  check("...and is left alone without one", carriedWithoutResolution("high", 1, 2, { order: ["reflections", "msaa", "res85", "res70", "shadows", "sharp"] }).level === 2);
+  const gov = new QualityGovernor(10, 0);
+  gov.capAt(3);
+  check("The governor capped short of a resolution rung reports that floor", gov.floor === 3);
+  gov.uncap();
+  check("...and gets its full ladder back", gov.floor === 10);
+  // The session's handling (drive-session onQualityEvent) through frame(): rung 3 is a resolution rung. CPU-bound slow
+  // seconds for a minute: the ladder stops at 2 and keeps asking; then GPU-bound ones: the resolution rung is taken
+  const isRes = (level: number) => level === 3;
+  const g2 = new QualityGovernor(6, 0);
+  let bound: "cpu" | "gpu" = "cpu";
+  let floors = 0;
+  const handle = (e: GovernorEvent) => {
+    if (e.kind === "floor") {
+      floors++;
+      if (g2.capped) {
+        if (bound !== "cpu") g2.uncap();
+        else g2.rearm();
+      }
+      return;
+    }
+    if (resolutionStepRefused(isRes(e.level) ? "res85" : "reflections", bound, true, false)) g2.capAt(e.level - 1);
+  };
+  let t = 0;
+  const slow = 2.2 * HZ60;
+  for (; t < 90_000; t += slow) {
+    const e = g2.frame(t, slow, HZ60);
+    if (e) handle(e);
+  }
+  check("CPU-bound for 90 s: stops short of the resolution rung (level 2) and keeps asking", g2.level === 2 && floors >= 3, `level ${g2.level}, floor events ${floors}`);
+  bound = "gpu";
+  for (const end = t + 30_000; t < end; t += slow) {
+    const e = g2.frame(t, slow, HZ60);
+    if (e) handle(e);
+  }
+  check("...then GPU-bound: the resolution rung is taken", g2.level >= 3, `level ${g2.level}`);
 }
 
 if (failed) {

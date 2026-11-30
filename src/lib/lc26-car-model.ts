@@ -121,6 +121,13 @@ export function loadLc26Template(modelUrl: string = LC26_MODEL_URL, task: AssetT
           mesh.receiveShadow = true;
           // bounds of skinned meshes come from the standing bind pose, not the seated one
           if ((mesh as THREE.SkinnedMesh).isSkinnedMesh) mesh.frustumCulled = false;
+          // A few meshes come without texture coordinates (the suspension arms, a carbon part of the body) under a
+          // textured material: WebGL reads a missing attribute as zero, WebGPU warned on every build ("Vertex
+          // attribute uv not found") and read zero as well. Zeros here keep both looking as they did, and quiet
+          const geo = mesh.geometry as THREE.BufferGeometry | undefined;
+          if (geo && !geo.getAttribute("uv") && geo.getAttribute("position")) {
+            geo.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(geo.getAttribute("position").count * 2), 2));
+          }
           const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
           for (const m of mats) {
             const std = m as THREE.MeshStandardMaterial;
