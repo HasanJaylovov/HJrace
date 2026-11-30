@@ -68,6 +68,7 @@ import { QualityNotice } from "./hud/QualityNotice";
 import { RaceIncidentFeed } from "./hud/RaceIncidentFeed";
 import { DamageWidget } from "./hud/DamageWidget";
 import { carClassCode } from "./hud/styles/game-style-parts";
+import { DamageAlert, useDamageAlert } from "./hud/DamageAlert";
 import { ReplayBar } from "./hud/ReplayBar";
 import { TouchControls, type TouchCarState, type TouchControlsProps } from "./hud/TouchControls";
 import { getTrackInfo } from "@/lib/track-registry";
@@ -561,6 +562,9 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
   const damage = race?.damage ?? telemetry.practiceDamage;
   // Drawn and named for the car's body: an open-wheeler's wings, a closed car's aero and bodywork
   const carClass = carClassCode(telemetry);
+  // Damage that changes how the car drives, called out at the top middle for a few seconds: the widget alone was easy
+  // to miss after a hit (quiet under the start lights and in the layout editor)
+  const damageAlert = useDamageAlert(damage, telemetry.runId ?? 0, lightsPhase || editMode);
   const damageNode =
     damage && (!style?.ownDamage || touch) ? (
       <DamageWidget damage={damage} carClass={carClass} />
@@ -835,6 +839,7 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
             vsc={race.vsc}
           />
         ) : null}
+        {!lightsPhase ? <DamageAlert event={damageAlert} carClass={carClass} /> : null}
         {aeroNoticeNow ? (
           isThirdParty ? (
             <SkinBanner

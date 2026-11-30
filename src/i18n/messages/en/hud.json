@@ -1214,6 +1214,26 @@
       "suspension": "Suspension"
     }
   },
+  "damageAlert": {
+    "badgeDamage": "Damage",
+    "badgePuncture": "Puncture",
+    "overall": "{percent}% damage",
+    "terminal": "Terminal damage",
+    "punctureFl": "Front-left puncture",
+    "punctureFr": "Front-right puncture",
+    "punctureRl": "Rear-left puncture",
+    "punctureRr": "Rear-right puncture",
+    "punctureDetail": "Big loss of grip",
+    "steeringPullLeft": "Steering damage: pulling left",
+    "steeringPullRight": "Steering damage: pulling right",
+    "suspension": "Suspension damage",
+    "frontWing": "Front wing damage",
+    "rearWing": "Rear wing damage",
+    "floor": "Floor damage",
+    "frontAero": "Front aero damage",
+    "rearAero": "Rear aero damage",
+    "bodywork": "Bodywork damage"
+  },
   "inputTrace": {
     "throttle": "Thr",
     "brake": "Brk",
