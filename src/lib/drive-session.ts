@@ -5299,6 +5299,36 @@ export class DriveSession {
           postFx.warmUpscale(() => unculled(() => postFx.render(0)));
           await gpuDone();
         }
+        // Automatic quality (on by default everywhere now): each level of its ladder drawn once, so a step mid-drive
+        // builds nothing (measured: WebGL's anti-aliasing rung linked the cut-out foliage's alpha-to-coverage variants
+        // and FXAA's program; Ultra's transparency, moonlight and TRAA rungs made pipelines). The default order only:
+        // a reading that moves the order mostly reorders the same independent switches
+        if (settings.graphics.autoQuality && forcedQualityLevel === null && governor.floor > 0) {
+          enter("ladder");
+          const startedMs = performance.now();
+          try {
+            for (let level = 1; level <= governor.floor && !stop(); level++) {
+              forcedQualityLevel = level;
+              this.applyGraphics();
+              const restoreLevel = showHiddenParts();
+              try {
+                if (postFx.warmStages) postFx.warmStages(() => unculled(() => postFx.render(0)));
+                else unculled(() => postFx.render(0));
+              } finally {
+                restoreLevel();
+              }
+              await compilesDone();
+              await gpuDone();
+            }
+          } finally {
+            forcedQualityLevel = null;
+            this.applyGraphics();
+          }
+          if (stop()) return;
+          unculled(() => postFx.render(0));
+          await gpuDone();
+          console.info(`[gpu] automatic quality's ${governor.floor} levels drawn in ${(performance.now() - startedMs).toFixed(0)} ms`);
+        }
         // The physical sky's precompute ran beside the warm-up (startSkyForWarmUp): given a moment more if it is still
         // going, then one more frame with it up (its clouds, the bake's sky, the post chain's sky stage)
         const sky = env.physicalSky;
