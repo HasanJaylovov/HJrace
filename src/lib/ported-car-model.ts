@@ -1,6 +1,8 @@
 import * as THREE from "three";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { createGltfLoader } from "@/lib/render/gltf-loader";
+import { carTextureBudget, decodeImageAt } from "@/lib/render/car-texture-budget";
+import { lightCarMemory } from "@/lib/render/car-memory";
 import { assetProgress } from "@/lib/loading/asset-progress";
 import { withBasePath } from "@/lib/base-path";
 import type { CarTelemetry, TireCompound } from "@/types/f1";
@@ -108,6 +110,15 @@ function loadSkinTexture(url: string, like: THREE.Texture | null): Promise<THREE
       .then(async (t) => {
         const img = t.image as HTMLImageElement | undefined;
         if (img && typeof img.decode === "function") await img.decode().catch(() => {});
+        // On a phone no bigger than the texture it replaces, which the body's budget may have shrunk (#283)
+        const own = like?.image as { width?: number; height?: number } | undefined;
+        if (img?.naturalWidth && own?.width && own.height && lightCarMemory() && typeof createImageBitmap === "function") {
+          const scale = Math.sqrt((own.width * own.height) / (img.naturalWidth * img.naturalHeight));
+          if (scale < 1) {
+            const size = { width: Math.max(1, Math.round(img.naturalWidth * scale)), height: Math.max(1, Math.round(img.naturalHeight * scale)) };
+            (t as THREE.Texture<HTMLImageElement | ImageBitmap>).image = await decodeImageAt(img, size).catch(() => img);
+          }
+        }
         // As the GLB's own: glTF UVs (no flip), sRGB colour, repeating
         t.flipY = false;
         t.colorSpace = THREE.SRGBColorSpace;
@@ -317,7 +328,10 @@ export function loadTemplate(url: string): Promise<THREE.Group | null> {
       const full = withBasePath(url);
       assetProgress.begin("car");
       try {
-        const gltf = await createGltfLoader().loadAsync(full, (event) => assetProgress.progress("car", event));
+        const loader = createGltfLoader();
+        // A phone fits the body's textures to a budget (#283)
+        if (lightCarMemory()) loader.register(carTextureBudget());
+        const gltf = await loader.loadAsync(full, (event) => assetProgress.progress("car", event));
         const scene = gltf.scene;
         // A driver's steering and shift clips, carried by the template to every rig cloned from it
         scene.animations = gltf.animations;
