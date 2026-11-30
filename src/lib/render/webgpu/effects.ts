@@ -615,18 +615,22 @@ function micro(u: FxUniforms, params: THREE.MaterialParameters): THREE.Material 
   const uExtent = ref(u, "uExtent", "vec2");
   const uRMax = ref(u, "uRMax", "float");
   const wet = liveTexture(u, "uWet", blankTexture());
+  const uWetSize = ref(u, "uWetSize", "vec2");
   m.vertexNode = vec4((positionGeometry as N).xy, 0.0, 1.0);
 
   // Height (x) and slope (yz) of the cell's bead at p, or zero
   const bead = (p: N, cellM: number, salt: number, share: number): N => {
     const cell = floor(p.div(cellM)).toVar();
-    const wg = wet.sample(cell.add(0.5).mul(cellM).div(uExtent)).rg.toVar();
+    // The generation and the bead's size from the wetness texel holding the cell's middle, read at its own middle
+    const at = floor(cell.add(0.5).mul(cellM).div(uExtent).mul(uWetSize)).add(0.5);
+    const wg = wet.sample(at.div(uWetSize)).rg.toVar();
     const gen = floor(wg.y.mul(255.0).add(0.5));
     const seed = cell.add(vec2(gen.mul(17.13).add(salt), gen.mul(31.71).sub(salt))).toVar();
-    const present = hash12(seed).lessThanEqual(wg.x.mul(share));
     const r = float(cellM).mul(float(0.13).add(hash12(seed.add(7.7)).mul(0.22))).mul(float(0.75).add(wg.x.mul(0.25))).toVar();
     const jitter = vec2(hash12(seed.add(3.1)), hash12(seed.add(11.3))).sub(0.5);
-    const c = cell.add(0.5).add(jitter.mul(float(1.0).sub(r.mul(2.0).div(cellM)))).mul(cellM);
+    const c = cell.add(0.5).add(jitter.mul(float(1.0).sub(r.mul(2.0).div(cellM)))).mul(cellM).toVar();
+    // Formed or not by the wetness where it sits, filtered between cells (no 12 mm staircase at a wiped arc's edge)
+    const present = hash12(seed).lessThanEqual(wet.sample(c.div(uExtent)).x.mul(share));
     const d = p.sub(c).div(r).toVar();
     const d2 = dot(d, d);
     return select(present.and(d2.lessThan(1.0)), vec3(r.div(uRMax).mul(0.6).mul(float(1.0).sub(d2)), d.mul(-1.2)), vec3(0.0));
