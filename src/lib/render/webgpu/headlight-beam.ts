@@ -20,6 +20,7 @@ import {
   STRAY_H_DEG,
   STRAY_V_DEG,
 } from "../headlight-profile";
+import { headlightCasters, useHeadlightCasters } from "./headlight-casters";
 
 /*
  * Ultra's shaped headlight (the plan's `beams`): the player's low beam, its light shaped by the low beam's profile
@@ -81,5 +82,10 @@ export function makeShapedHeadlight(p: HeadlightSpotParams): THREE.SpotLight {
   light.shadow.bias = -0.0006;
   light.shadow.normalBias = 0.03;
   light.shadow.radius = 2;
+  // The circuit's static casters drawn as two merged stand-ins in its shadow (headlight-casters.ts)
+  useHeadlightCasters(light.shadow.camera);
+  if (typeof window !== "undefined" && new URLSearchParams(window.location.search).has("profile")) {
+    (window as unknown as { __lcHeadlightCasters?: unknown }).__lcHeadlightCasters = headlightCasters;
+  }
   return light;
 }

@@ -1,4 +1,5 @@
 import { StandardDrawingPipeline } from "three/webgpu";
+import { casterSwapFor } from "./headlight-casters";
 
 /**
  * The renderer's drawing pipeline (three r187's `Renderer.drawingPipeline`: builds each render's list of draws) with
@@ -17,6 +18,10 @@ import { StandardDrawingPipeline } from "three/webgpu";
  * hidden blur discs), and a see-through render that drew an earlier render's list compiled none of what was shown
  * since: those pipelines were built in the race instead.
  *
+ * The headlight's shadow (headlight-casters.ts) draws the circuit's merged stand-ins in place of its static casters: a
+ * list built for that camera skips the meshes they stand for and takes the stand-ins (on no layer, so no other camera
+ * draws them). The swap is looked up once per list, by its camera.
+ *
  * three upgrade: check `Renderer._renderScene` still calls `drawingPipeline.beginRenderList` / `project` /
  * `finishRenderList` once each on `_renderLists.get(scene, camera, lighting)`, that a render list keeps its items,
  * `lightsArray` and `scene` until the next `begin()`, that `RenderList.finish()` still only sets `lightsNode`'s lights
@@ -32,6 +37,18 @@ interface RenderListLike {
   begin(): unknown;
   finish(): unknown;
   scene?: unknown;
+  camera?: unknown;
+}
+
+interface ObjectLike {
+  visible: boolean;
+  children: unknown[];
+  geometry: unknown;
+  material: unknown;
+}
+interface PipelineHooks {
+  isCulled(object: unknown, camera: unknown): boolean;
+  pushRenderItem(renderList: unknown, object: unknown, geometry: unknown, material: unknown, groupOrder: number, z: number, group: unknown, clippingContext: unknown): void;
 }
 
 export class LcDrawingPipeline extends StandardDrawingPipeline {
@@ -41,6 +58,8 @@ export class LcDrawingPipeline extends StandardDrawingPipeline {
   private readonly builtBy = new WeakMap<RenderListLike, { frame: number; parent: number; ord: number }>();
   /** The list being reused by the render in progress (its walk and finish are skipped) */
   private reusing: RenderListLike | null = null;
+  /** The caster swap of the list being built (headlight-casters.ts), or null */
+  private swap: ReturnType<typeof casterSwapFor> = null;
   /** Renders that reused a list (`?profile`) */
   reused = 0;
   /** Off: every render walks the scene, as three does (`?profile` A/B) */
@@ -122,6 +141,7 @@ export class LcDrawingPipeline extends StandardDrawingPipeline {
       return;
     }
     this.reusing = null;
+    this.swap = renderList.camera ? casterSwapFor(renderList.camera as never, frameId) : null;
     const ord = this.stack[this.stack.length - 1];
     if (place && ord !== undefined) {
       this.builtBy.set(renderList, { frame: frameId, parent: place.parent, ord });
@@ -135,10 +155,26 @@ export class LcDrawingPipeline extends StandardDrawingPipeline {
 
   project(...args: Parameters<StandardDrawingPipeline["project"]>): void {
     if (this.reusing !== null) return;
+    const swap = this.swap;
+    if (swap !== null) {
+      const [object, camera, groupOrder, renderList, clippingContext] = args as unknown as [ObjectLike, unknown, number, unknown, unknown];
+      if (swap.replaced.has(object as never)) {
+        // Drawn by a stand-in; what hangs under it is still walked
+        if (object.visible === false) return;
+        for (const child of object.children) this.project(child as never, camera as never, groupOrder, renderList as never, clippingContext as never);
+        return;
+      }
+      if (swap.proxies.has(object as never)) {
+        const self = this as unknown as PipelineHooks;
+        if (object.visible !== false && self.isCulled(object, camera) === false) self.pushRenderItem(renderList, object, object.geometry, object.material, groupOrder, 0, null, clippingContext);
+        return;
+      }
+    }
     super.project(...args);
   }
 
   finishRenderList(renderList: RenderListLike): void {
+    this.swap = null;
     if (this.reusing === renderList) {
       this.reusing = null;
       // Its lights still go on, as its finish() does: the lights' node is one per scene (three's Lighting.getNode),

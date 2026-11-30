@@ -26,7 +26,18 @@ import { modelNormalMatrix, modelWorldMatrixInverse, velocity } from "three/tsl"
  * the others draw as they are. Under an override material (a shadow pass: one material for every draw, given each
  * draw's alpha test and maps without a version) the material's uniforms are watched too. Skinned meshes, buffers
  * with dynamic usage (three uploads those on every full refresh, version or not, and writers rely on it: the pools,
- * crowds, grass, tree batches), storage buffers or per-object updates of an unknown kind keep three's path.
+ * crowds, grass, tree batches), storage buffers the CPU writes or per-object updates of an unknown kind keep three's
+ * path. A storage buffer only a compute pass writes (Ultra's night: the clustered lights' `lightIndexes`, bound to
+ * every lit draw) is watched as the buffer it is and its version: the GPU fills it each frame, a skipped refresh keeps
+ * the same buffer bound, and a new or re-uploaded one refreshes in full. The textures that compute pass reads (the
+ * lights' data, sorted again for every render's camera) are uploaded by the compute's own bindings before any draw of
+ * the render (markComputeUploaded): a new version of one alone does not refresh a draw.
+ *
+ * Instance writers (`userData.lcInstanceWriter`: the AI pool's parts, opponent-instanced-pool.ts) are fixed objects
+ * whose instance buffers are written again for every render (dynamic usage). Everything else they read is checked as
+ * a static draw's is (three's observer is told of the buffers' new versions first, so its other checks still run);
+ * when it all holds, the draw uploads its buffers and takes the shared refresh instead of a full one (each draw of
+ * a writer is at least a shared refresh: its previous-instance buffer is copied after the draw).
  *
  * three upgrade: check `NodeManager.needsRefresh` / `NodeMaterialObserver.needsRefresh` / `equals` still have these
  * names and meanings, that `ReferenceNode.node`, `Object3DNode.uniformNode` / `.scope` hold, and `RenderObjectRefreshType`
@@ -62,6 +73,8 @@ interface BindingLike extends Loose {
   textureNode?: { value?: { version?: number } };
   texture?: { version?: number } | null;
   version?: number;
+  /** (storage) its attribute: the node's value */
+  attribute?: { version: number; usage?: number } | null;
 }
 interface BindGroupLike {
   bindings: BindingLike[];
@@ -82,10 +95,18 @@ interface MonitorLike {
   hasDisposedAttributes(ro: RenderObjectLike, data: unknown): boolean;
   getLights(lightsNode: unknown, renderId: number): unknown;
   equals(ro: RenderObjectLike, lights: unknown, renderId: number): boolean;
+  getGeometryData(geometry: unknown): { attributes?: { [name: string]: { id: unknown; version: number } } };
+}
+interface AttributeLike {
+  id?: number;
+  version?: number;
+  isInterleavedBufferAttribute?: boolean;
+  data?: { uuid: string; version: number };
 }
 interface RenderObjectLike {
   object: Loose & { matrixAutoUpdate: boolean; matrixWorld: unknown; isSkinnedMesh?: boolean; isBatchedMesh?: boolean; isQuadMesh?: boolean };
   lightsNode: unknown;
+  geometry: { attributes: { [name: string]: AttributeLike } };
   _geometries: { attributes: { disposeVersion: number } };
   getMonitor(): MonitorLike;
   getNodeBuilderState(): BuilderStateLike;
@@ -132,6 +153,8 @@ interface Record {
   plan: Plan;
   snaps: unknown[];
   textures: BindingLike[];
+  /** Storage bindings, and the attribute and version each had at the last check */
+  storages: { binding: BindingLike; attribute: unknown; version: number }[];
   movedFrame: number;
   /** The world matrix the last check saw (tells a move from other changes when three's check fails) */
   matrix: Float64Array;
@@ -144,6 +167,10 @@ interface Record {
 
 export interface StaticDrawStats {
   enabled: boolean;
+  /** Draws that bind a compute-written storage buffer go through this gate (off: three's path, `?profile` A/B) */
+  storage: boolean;
+  /** Instance writers go through this gate (off: three's path, `?profile` A/B) */
+  writers: boolean;
   /** Draws decided here, by outcome, since the last reset */
   full: number;
   shared: number;
@@ -162,6 +189,19 @@ export interface StaticDrawStats {
 type Record2 = { [reason: string]: number };
 
 const plans = new WeakMap<BuilderStateLike, Plan | null>();
+
+/** Textures a compute pass of every render reads, and so uploads before the render's draws (their versions not watched) */
+const computeUploaded = new WeakSet<object>();
+
+/**
+ * `texture` is read by a compute pass that runs in every render that draws with it, before its draws (a lights node's
+ * `updateBefore`): the compute's bindings upload each new version, so a draw needs no refresh of its own for one.
+ * three upgrade: check ClusteredLightsNode's compute still reads its lights texture (`_getBoundingSphere`) and the
+ * z-slice ranges, and that `updateBefore` runs it every render.
+ */
+export function markComputeUploaded(texture: object | null | undefined): void {
+  if (texture) computeUploaded.add(texture);
+}
 
 function ownersOf(state: BuilderStateLike): Map<NodeLike, NodeLike> {
   const owners = new Map<NodeLike, NodeLike>();
@@ -193,7 +233,11 @@ function buildPlan(ro: RenderObjectLike, state: BuilderStateLike, monitor: Monit
   for (const group of ro.getBindings()) {
     for (const b of group.bindings) {
       if (b.groupNode?.shared === true) continue;
-      if (b.isStorageBuffer) return null;
+      // A storage buffer the CPU writes every frame (dynamic usage) keeps three's path; one written on the GPU is watched
+      if (b.isStorageBuffer) {
+        if (!b.attribute || b.attribute.usage === DynamicDrawUsage) return null;
+        continue;
+      }
       // A texture a reference picks (the material's map, a texture property): the reference runs before the check
       if ((b.isSampledTexture || b.isSampler) && b.textureNode) {
         const owner = owners.get(b.textureNode as unknown as NodeLike);
@@ -240,17 +284,22 @@ function buildPlan(ro: RenderObjectLike, state: BuilderStateLike, monitor: Monit
   return plan;
 }
 
-function recordFor(records: WeakMap<RenderObjectLike, Record | null>, ro: RenderObjectLike, monitor: MonitorLike, override: boolean): Record | null {
+function recordFor(records: WeakMap<RenderObjectLike, Record | null>, ro: RenderObjectLike, monitor: MonitorLike, override: boolean, writer: boolean): Record | null {
   let rec = records.get(ro);
   if (rec !== undefined) return rec;
   const plan = planFor(ro, monitor, override);
   rec = null;
   // Dynamic-usage buffers are re-uploaded on every full refresh whether their version moved or not (Attributes.update)
   const dynamic = ro.getAttributes().some((a) => a.usage === DynamicDrawUsage);
-  if (plan && !dynamic) {
+  if (plan && (!dynamic || writer)) {
     const textures: BindingLike[] = [];
+    const storages: Record["storages"] = [];
     for (const group of ro.getBindings()) {
-      for (const b of group.bindings) if (b.groupNode?.shared !== true && (b.isSampledTexture || b.isSampler)) textures.push(b);
+      for (const b of group.bindings) {
+        if (b.groupNode?.shared === true) continue;
+        if (b.isSampledTexture || b.isSampler) textures.push(b);
+        else if (b.isStorageBuffer) storages.push({ binding: b, attribute: b.attribute ?? null, version: b.attribute?.version ?? -1 });
+      }
     }
     const matrix = Float64Array.from((ro.object.matrixWorld as { elements: number[] }).elements);
     const inst = ro.object as unknown as InstancedLike;
@@ -258,6 +307,7 @@ function recordFor(records: WeakMap<RenderObjectLike, Record | null>, ro: Render
       plan,
       snaps: new Array(plan.watches.length).fill(undefined),
       textures,
+      storages,
       movedFrame: -10,
       matrix,
       fullFrame: -1,
@@ -293,6 +343,29 @@ function snapOf(prev: unknown, value: unknown): Snap {
   return v.clone() as Snap;
 }
 
+const NO_NODES: NodeLike[] = [];
+
+/**
+ * An instance writer's buffers are new this render: three's observer takes their versions as seen, so its check
+ * (`equals`) answers for everything else (the draw uploads the buffers itself)
+ */
+function syncWriter(monitor: MonitorLike, ro: RenderObjectLike, data: Loose): void {
+  const geometry = ro.geometry;
+  const stored = monitor.getGeometryData(geometry).attributes;
+  if (stored) {
+    for (const name in stored) {
+      const a = geometry.attributes[name];
+      const s = stored[name];
+      if (!a || !s) continue;
+      const inter = a.isInterleavedBufferAttribute === true && a.data !== undefined;
+      if (s.id === (inter ? a.data!.uuid : a.id)) s.version = inter ? a.data!.version : (a.version ?? 0);
+    }
+  }
+  const inst = ro.object as unknown as InstancedLike;
+  if (inst.instanceMatrix && data.instanceMatrix === inst.instanceMatrix) data.instanceMatrixVersion = inst.instanceMatrix.version;
+  if (inst.instanceColor && data.instanceColor === inst.instanceColor) data.instanceColorVersion = inst.instanceColor.version;
+}
+
 /** Installs the gate on the renderer (once, after init); null when three's internals don't look as expected */
 export function installStaticDraws(renderer: unknown): StaticDrawStats | null {
   const r = renderer as { _nodes?: NodeManagerLike & { __lcStaticDraws?: StaticDrawStats }; _currentSourceMaterial?: unknown };
@@ -303,6 +376,9 @@ export function installStaticDraws(renderer: unknown): StaticDrawStats | null {
   const records = new WeakMap<RenderObjectLike, Record | null>();
   // Draws given a shared refresh, with the updates it runs (consumed by the update that follows in the same draw)
   const pendingShared = new Map<RenderObjectLike, NodeLike[]>();
+  // Instance writers given a shared refresh: their buffers go up first
+  const pendingBuffers = new Set<RenderObjectLike>();
+  const geometries = (renderer as { _geometries?: { updateForRender(ro: RenderObjectLike): void } })._geometries;
   const originalUpdate = nodes.updateForRender.bind(nodes);
   nodes.updateForRender = function (ro: RenderObjectLike): void {
     const list = pendingShared.get(ro);
@@ -311,11 +387,14 @@ export function installStaticDraws(renderer: unknown): StaticDrawStats | null {
       return;
     }
     pendingShared.delete(ro);
+    if (pendingBuffers.delete(ro)) geometries!.updateForRender(ro);
     const frame = nodes.getNodeFrameForRender(ro);
     for (let i = 0; i < list.length; i++) frame.updateNode(list[i]);
   };
   const stats: StaticDrawStats = {
     enabled: true,
+    storage: true,
+    writers: true,
     full: 0,
     shared: 0,
     none: 0,
@@ -349,9 +428,11 @@ export function installStaticDraws(renderer: unknown): StaticDrawStats | null {
     const object = ro.object;
     const fixed = object.matrixAutoUpdate === false || object.isQuadMesh === true;
     if (!stats.enabled || !fixed || object.isSkinnedMesh === true || object.isBatchedMesh === true) return pass(!fixed ? "moving" : "other", ro);
+    const writer = stats.writers && geometries !== undefined && (object.userData as Loose | undefined)?.lcInstanceWriter === true;
     const monitor = ro.getMonitor();
-    const rec = recordFor(records, ro, monitor, r._currentSourceMaterial != null);
-    if (!rec || monitor.hasAnimation || monitor.hasDynamicInstancing(object)) return pass(!rec ? "ineligible" : "dynamic", ro);
+    const rec = recordFor(records, ro, monitor, r._currentSourceMaterial != null, writer);
+    if (!rec || monitor.hasAnimation || (!writer && monitor.hasDynamicInstancing(object))) return pass(!rec ? "ineligible" : "dynamic", ro);
+    if (rec.storages.length > 0 && !stats.storage) return pass("storage off", ro);
     const frame = nodes.getNodeFrameForRender(ro);
     if (monitor.firstInitialization(ro)) return refresh(rec, ro, frame, "first");
     const data = monitor.getRenderObjectData(ro);
@@ -362,6 +443,7 @@ export function installStaticDraws(renderer: unknown): StaticDrawStats | null {
     if (data.attributesDisposeVersion !== ro._geometries.attributes.disposeVersion && monitor.hasDisposedAttributes(ro, data)) {
       return refresh(rec, ro, frame, "attributes");
     }
+    if (writer) syncWriter(monitor, ro, data);
     if (!monitor.equals(ro, monitor.getLights(ro.lightsNode, frame.renderId), frame.renderId)) {
       const el = (object.matrixWorld as { elements: number[] }).elements;
       let moved = false;
@@ -376,7 +458,7 @@ export function installStaticDraws(renderer: unknown): StaticDrawStats | null {
       const inst = object as unknown as InstancedLike;
       const iv = inst.instanceMatrix?.version ?? 0;
       const cv = inst.instanceColor?.version ?? 0;
-      if (iv !== rec.instanceVersion || cv !== rec.colorVersion) {
+      if (!writer && (iv !== rec.instanceVersion || cv !== rec.colorVersion)) {
         rec.instanceVersion = iv;
         rec.colorVersion = cv;
         moved = true;
@@ -390,10 +472,23 @@ export function installStaticDraws(renderer: unknown): StaticDrawStats | null {
     if (!watchesHold(rec, frame)) return refresh(rec, ro, frame, "uniform");
     for (const b of rec.textures) {
       const tex = b.textureNode?.value;
-      if (b.texture !== tex || (tex && b.version !== tex.version)) {
+      if (b.texture !== tex || (tex && b.version !== tex.version && !computeUploaded.has(tex))) {
         stats.onTexture?.(b, ro);
         return refresh(rec, ro, frame, "texture");
       }
+    }
+    for (const st of rec.storages) {
+      const attr = st.binding.attribute ?? null;
+      if (attr !== st.attribute || (attr && attr.version !== st.version)) return refresh(rec, ro, frame, "storage");
+    }
+    if (writer) {
+      // Its buffers go up, and the shared uniforms with them for the first draw of its shader in this render
+      const first = monitor.renderId !== frame.renderId;
+      monitor.renderId = frame.renderId;
+      stats.shared++;
+      pendingShared.set(ro, first ? rec.plan.sharedNodes : NO_NODES);
+      pendingBuffers.add(ro);
+      return SHARED;
     }
     if (monitor.renderId !== frame.renderId) {
       monitor.renderId = frame.renderId;
@@ -442,6 +537,10 @@ export function installStaticDraws(renderer: unknown): StaticDrawStats | null {
   /** A full refresh: the values it uploads become the snapshots */
   function refresh(rec: Record, _ro: RenderObjectLike, frame: NodeFrameLike, reason: string): number {
     watchesHold(rec, frame);
+    for (const st of rec.storages) {
+      st.attribute = st.binding.attribute ?? null;
+      st.version = st.binding.attribute?.version ?? -1;
+    }
     rec.fullFrame = frame.frameId;
     return why(reason);
   }

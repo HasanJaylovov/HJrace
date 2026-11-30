@@ -214,6 +214,9 @@ class Bucket {
     mesh.receiveShadow = this.receiveShadow;
     mesh.renderOrder = this.renderOrder;
     mesh.matrixAutoUpdate = false;
+    // WebGPU: its buffers are written for every render and nothing else of it changes: the static-draw gate uploads them
+    // and refreshes the rest only when it changed (webgpu/static-draws.ts)
+    mesh.userData.lcInstanceWriter = true;
     mesh.boundingSphere = new THREE.Sphere();
     this.parent.add(mesh);
     return mesh;

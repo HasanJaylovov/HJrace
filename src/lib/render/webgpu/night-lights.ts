@@ -5,6 +5,7 @@ import { HEADLIGHT_BEAM_DECAY } from "../car-headlights";
 import type { NightLightsGpu } from "../night-lights-gpu";
 import { BEAM_CULL_M, CONE_OUTER_RAD, CONE_PENUMBRA } from "../opponent-beams";
 import { LAMP_MAP_FILL, type VenueLampLight } from "../venue-night-lighting";
+import { markComputeUploaded } from "./static-draws";
 
 /*
  * Ultra's night (night-lights-gpu.ts): the circuit's lamps and the other cars' headlights as real spot lights,
@@ -31,7 +32,12 @@ class NightLighting extends THREE.Lighting {
   private readonly plain = new WeakMap<object, THREE.LightsNode>();
 
   createNode(lights: THREE.Light[] = []): THREE.LightsNode {
-    return (new ClusteredNode(MAX_LIGHTS, TILE, Z_SLICES, PER_CLUSTER) as unknown as THREE.LightsNode).setLights(lights);
+    const node = new ClusteredNode(MAX_LIGHTS, TILE, Z_SLICES, PER_CLUSTER);
+    // Its compute uploads both textures every render, before the draws: a lit static draw needs no refresh for them
+    const own = node as unknown as { _lightsTexture?: object; _zSliceRangesTexture?: object };
+    markComputeUploaded(own._lightsTexture);
+    markComputeUploaded(own._zSliceRangesTexture);
+    return (node as unknown as THREE.LightsNode).setLights(lights);
   }
 
   getNode(scene: THREE.Scene): THREE.LightsNode {
