@@ -219,6 +219,11 @@ const TrialColumn: React.FC<{
                 <Badge size="sm" variant="solid" tone="info" icon="time">
                   {tx("weeklyBadge")}
                 </Badge>
+                {event.fixedSetup ? (
+                  <Badge size="sm" variant="outline" icon="locked">
+                    {tx("fixedSetupBadge")}
+                  </Badge>
+                ) : null}
                 <Badge size="sm" variant="outline" icon="time">
                   {tx("timeLeft", { timeLeft: timeLeftLabel(event.endsMs, now) })}
                 </Badge>
@@ -268,6 +273,8 @@ const TrialColumn: React.FC<{
           <LapConditionBadges assists={event.assists} realism={event.realism} />
           <span className="lc-mono text-[12px] text-lc-fog">{challengeConditionsLabel(event.vehicle)}</span>
         </div>
+        {/* What is the same for everyone: from 2026-W50 a week's setup too */}
+        <p className="lc-hint relative z-10 m-0">{permanent ? tx("aboutMiddleGear") : event.fixedSetup ? tx("about") : tx("aboutOwnSetup")}</p>
 
         {/* Primary CTA */}
         <div className="relative z-10">
