@@ -26,7 +26,13 @@ import { modelNormalMatrix, modelWorldMatrixInverse, velocity } from "three/tsl"
  * the others draw as they are. Under an override material (a shadow pass: one material for every draw, given each
  * draw's alpha test and maps without a version) the material's uniforms are watched too. Skinned meshes, buffers
  * with dynamic usage (three uploads those on every full refresh, version or not, and writers rely on it: the pools,
- * crowds, grass, tree batches), storage buffers or per-object updates of an unknown kind keep three's path.
+ * crowds, grass, tree batches), storage buffers the CPU writes or per-object updates of an unknown kind keep three's
+ * path. A storage buffer only a compute pass writes (Ultra's night: the clustered lights' `lightIndexes`, bound to
+ * every lit draw) is watched as the buffer it is and its version: the GPU fills it each frame, a skipped refresh keeps
+ * the same buffer bound, and a new or re-uploaded one refreshes in full. The textures that compute pass reads (the
+ * lights' data, sorted again for every render's camera) are uploaded by the compute's own bindings before any draw of
+ * the render (markComputeUploaded): a new version of one alone does not refresh a draw.
+
  *
  * three upgrade: check `NodeManager.needsRefresh` / `NodeMaterialObserver.needsRefresh` / `equals` still have these
  * names and meanings, that `ReferenceNode.node`, `Object3DNode.uniformNode` / `.scope` hold, and `RenderObjectRefreshType`
@@ -62,6 +68,8 @@ interface BindingLike extends Loose {
   textureNode?: { value?: { version?: number } };
   texture?: { version?: number } | null;
   version?: number;
+  /** (storage) its attribute: the node's value */
+  attribute?: { version: number; usage?: number } | null;
 }
 interface BindGroupLike {
   bindings: BindingLike[];
@@ -132,6 +140,8 @@ interface Record {
   plan: Plan;
   snaps: unknown[];
   textures: BindingLike[];
+  /** Storage bindings, and the attribute and version each had at the last check */
+  storages: { binding: BindingLike; attribute: unknown; version: number }[];
   movedFrame: number;
   /** The world matrix the last check saw (tells a move from other changes when three's check fails) */
   matrix: Float64Array;
@@ -144,6 +154,8 @@ interface Record {
 
 export interface StaticDrawStats {
   enabled: boolean;
+  /** Draws that bind a compute-written storage buffer go through this gate (off: three's path, `?profile` A/B) */
+  storage: boolean;
   /** Draws decided here, by outcome, since the last reset */
   full: number;
   shared: number;
@@ -162,6 +174,19 @@ export interface StaticDrawStats {
 type Record2 = { [reason: string]: number };
 
 const plans = new WeakMap<BuilderStateLike, Plan | null>();
+
+/** Textures a compute pass of every render reads, and so uploads before the render's draws (their versions not watched) */
+const computeUploaded = new WeakSet<object>();
+
+/**
+ * `texture` is read by a compute pass that runs in every render that draws with it, before its draws (a lights node's
+ * `updateBefore`): the compute's bindings upload each new version, so a draw needs no refresh of its own for one.
+ * three upgrade: check ClusteredLightsNode's compute still reads its lights texture (`_getBoundingSphere`) and the
+ * z-slice ranges, and that `updateBefore` runs it every render.
+ */
+export function markComputeUploaded(texture: object | null | undefined): void {
+  if (texture) computeUploaded.add(texture);
+}
 
 function ownersOf(state: BuilderStateLike): Map<NodeLike, NodeLike> {
   const owners = new Map<NodeLike, NodeLike>();
@@ -193,7 +218,11 @@ function buildPlan(ro: RenderObjectLike, state: BuilderStateLike, monitor: Monit
   for (const group of ro.getBindings()) {
     for (const b of group.bindings) {
       if (b.groupNode?.shared === true) continue;
-      if (b.isStorageBuffer) return null;
+      // A storage buffer the CPU writes every frame (dynamic usage) keeps three's path; one written on the GPU is watched
+      if (b.isStorageBuffer) {
+        if (!b.attribute || b.attribute.usage === DynamicDrawUsage) return null;
+        continue;
+      }
       // A texture a reference picks (the material's map, a texture property): the reference runs before the check
       if ((b.isSampledTexture || b.isSampler) && b.textureNode) {
         const owner = owners.get(b.textureNode as unknown as NodeLike);
@@ -249,8 +278,13 @@ function recordFor(records: WeakMap<RenderObjectLike, Record | null>, ro: Render
   const dynamic = ro.getAttributes().some((a) => a.usage === DynamicDrawUsage);
   if (plan && !dynamic) {
     const textures: BindingLike[] = [];
+    const storages: Record["storages"] = [];
     for (const group of ro.getBindings()) {
-      for (const b of group.bindings) if (b.groupNode?.shared !== true && (b.isSampledTexture || b.isSampler)) textures.push(b);
+      for (const b of group.bindings) {
+        if (b.groupNode?.shared === true) continue;
+        if (b.isSampledTexture || b.isSampler) textures.push(b);
+        else if (b.isStorageBuffer) storages.push({ binding: b, attribute: b.attribute ?? null, version: b.attribute?.version ?? -1 });
+      }
     }
     const matrix = Float64Array.from((ro.object.matrixWorld as { elements: number[] }).elements);
     const inst = ro.object as unknown as InstancedLike;
@@ -258,6 +292,7 @@ function recordFor(records: WeakMap<RenderObjectLike, Record | null>, ro: Render
       plan,
       snaps: new Array(plan.watches.length).fill(undefined),
       textures,
+      storages,
       movedFrame: -10,
       matrix,
       fullFrame: -1,
@@ -316,6 +351,7 @@ export function installStaticDraws(renderer: unknown): StaticDrawStats | null {
   };
   const stats: StaticDrawStats = {
     enabled: true,
+    storage: true,
     full: 0,
     shared: 0,
     none: 0,
@@ -352,6 +388,7 @@ export function installStaticDraws(renderer: unknown): StaticDrawStats | null {
     const monitor = ro.getMonitor();
     const rec = recordFor(records, ro, monitor, r._currentSourceMaterial != null);
     if (!rec || monitor.hasAnimation || monitor.hasDynamicInstancing(object)) return pass(!rec ? "ineligible" : "dynamic", ro);
+    if (rec.storages.length > 0 && !stats.storage) return pass("storage off", ro);
     const frame = nodes.getNodeFrameForRender(ro);
     if (monitor.firstInitialization(ro)) return refresh(rec, ro, frame, "first");
     const data = monitor.getRenderObjectData(ro);
@@ -390,10 +427,14 @@ export function installStaticDraws(renderer: unknown): StaticDrawStats | null {
     if (!watchesHold(rec, frame)) return refresh(rec, ro, frame, "uniform");
     for (const b of rec.textures) {
       const tex = b.textureNode?.value;
-      if (b.texture !== tex || (tex && b.version !== tex.version)) {
+      if (b.texture !== tex || (tex && b.version !== tex.version && !computeUploaded.has(tex))) {
         stats.onTexture?.(b, ro);
         return refresh(rec, ro, frame, "texture");
       }
+    }
+    for (const st of rec.storages) {
+      const attr = st.binding.attribute ?? null;
+      if (attr !== st.attribute || (attr && attr.version !== st.version)) return refresh(rec, ro, frame, "storage");
     }
     if (monitor.renderId !== frame.renderId) {
       monitor.renderId = frame.renderId;
@@ -442,6 +483,10 @@ export function installStaticDraws(renderer: unknown): StaticDrawStats | null {
   /** A full refresh: the values it uploads become the snapshots */
   function refresh(rec: Record, _ro: RenderObjectLike, frame: NodeFrameLike, reason: string): number {
     watchesHold(rec, frame);
+    for (const st of rec.storages) {
+      st.attribute = st.binding.attribute ?? null;
+      st.version = st.binding.attribute?.version ?? -1;
+    }
     rec.fullFrame = frame.frameId;
     return why(reason);
   }
