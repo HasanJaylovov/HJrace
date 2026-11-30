@@ -7,6 +7,7 @@ import type { WeatherHudState } from "@/components/hud/WeatherBadge";
 import { CompoundGlyph } from "@/components/ui/badges/CompoundBadge";
 import { FlagIcon, type FlagKind } from "@/components/ui/badges/FlagIcon";
 import { PenaltyBadge } from "@/components/ui/badges/PenaltyBadge";
+import { AiTag } from "@/components/ui/badges/AiTag";
 import { Icon } from "@/components/ui/icons/Icon";
 import { Trend } from "@/components/ui/icons/Trend";
 import { useUnits } from "@/lib/settings/ui-prefs";
@@ -163,6 +164,7 @@ const OrderRows: React.FC<{ t: CarTelemetry; w: Words; compound: TireCompound; g
               <span aria-hidden className="h-[30px]" style={e.isPlayer ? undefined : { backgroundColor: e.teamColorHex }} />
               <span className="flex min-w-0 items-center gap-1.5 pl-[11px]">
                 <span className="truncate text-[15px] leading-none font-semibold tracking-[0.01em]">{driverLabel(e)}</span>
+                {e.ai ? <AiTag size="hud" className="shrink-0" /> : null}
                 {e.penaltyS ? (
                   <span className={`inline-flex shrink-0 ${HARD}`}>
                     <PenaltyBadge penalty={{ kind: "time", seconds: e.penaltyS }} size="hud" variant={e.isPlayer ? "solid" : "soft"} />
