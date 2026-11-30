@@ -333,11 +333,10 @@ export function installStaticDraws(renderer: unknown): StaticDrawStats | null {
     const frame = nodes.getNodeFrameForRender(ro);
     if (monitor.firstInitialization(ro)) return refresh(rec, ro, frame, "first");
     const data = monitor.getRenderObjectData(ro);
+    // Another target of the same kind (the mirrors' views share one render context, so one draw each): three refreshes
+    // in full on it, but nothing in the object's buffer or bindings depends on the target that the checks below miss
     const output = monitor.getOutputTarget(frame.renderer);
-    if (data.outputTarget !== output) {
-      data.outputTarget = output;
-      return refresh(rec, ro, frame, "output");
-    }
+    if (data.outputTarget !== output) data.outputTarget = output;
     if (data.attributesDisposeVersion !== ro._geometries.attributes.disposeVersion && monitor.hasDisposedAttributes(ro, data)) {
       return refresh(rec, ro, frame, "attributes");
     }
