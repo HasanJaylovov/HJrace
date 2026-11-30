@@ -38,6 +38,7 @@ import {
   sharpLowStepAllowed,
   STEP_DOWN,
   STEP_UP,
+  weakGpuStartLevel,
   slowWindowsFor,
   hasHeadroom,
   workBound,
@@ -703,6 +704,13 @@ console.log("\nResolution rungs are not taken on a CPU-bound reading (desktop wi
   const w = new FrameWorkWindow(8);
   for (let i = 0; i < 20; i++) w.add(i * 16, i < 12 ? 2 : 14);
   check("FrameWorkWindow: the median over the recent frames (ring of 8: the last 8 at 14 ms)", w.median(20 * 16, 3000, 5) === 14);
+}
+// --- A weak GPU's start (#278): the ladder's floor, with automatic quality on ---
+{
+  const weak = { weakGpu: true };
+  check("A weak GPU starts Medium at its floor (70 %, reflections off, lighter shadows)", weakGpuStartLevel("medium", 1, weak) === ladderFor("medium", 1, weak).length && planAt("medium", 1, weakGpuStartLevel("medium", 1, weak), weak).renderScale === 0.7 && planAt("medium", 1, 4, weak).shadows === "half" && !planAt("medium", 1, 4, weak).reflections);
+  check("Any other GPU starts at level 0", weakGpuStartLevel("medium", 1) === 0 && weakGpuStartLevel("high", 1, { weakGpu: false }) === 0);
+  check("A weak GPU's ladder is the same ladder (the browser's stretch only)", ladderFor("high", 1, weak).map((r) => r.id).join() === ladderFor("high", 1).map((r) => r.id).join() && presetPlan("high", 1, weak).stretch === true && presetPlan("high", 1).stretch === undefined);
 }
 
 if (failed) {

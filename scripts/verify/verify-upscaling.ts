@@ -143,6 +143,7 @@ check("Native doesn't upscale, the others do", !upscaling(presetPlan("ultra", 1,
   check("Low keeps the browser's stretch", renderSizes(presetPlan("low", 0.7), 2, 8, "spatial").internalScale === 1);
   check("Phones keep the browser's stretch", renderSizes(presetPlan("high", 0.7, { touch: true }), 3, 8, "spatial", { touch: true }).internalScale === 1);
   check("Medium off touch screens upscales", near(renderSizes(presetPlan("medium", 0.7), 2, 8, "spatial").internalScale, 0.7));
+  check("A weak GPU keeps the browser's stretch", renderSizes(presetPlan("medium", 0.7, { weakGpu: true }), 1, 8, "spatial").internalScale === 1);
   const over = renderSizes(presetPlan("high", 1.25), 2, 8, "spatial");
   check("Over 100 % the canvas grows (supersampling), no upscale", near(over.canvasRatio, 1.875) && over.internalScale === 1);
   const uq = renderSizes(presetPlan("ultra", 1, { upscale: "quality" }), 2, 8, "temporal");
