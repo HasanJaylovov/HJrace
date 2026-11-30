@@ -908,7 +908,8 @@
     "carBlockedByLobby": "Xe bị khóa theo {rule} khi ở trong sảnh chờ này",
     "webgpuFallback": "Mức Siêu cao không khởi động được WebGPU ở đây, nên tạm thời dùng mức Cao",
     "webgpuFirefox": "WebGPU của mức Siêu cao chưa chạy được trên Firefox, nên đang dùng mức Cao",
-    "preparingLights": "Đang chuẩn bị ánh sáng cho điều kiện mới…"
+    "preparingLights": "Đang chuẩn bị ánh sáng cho điều kiện mới…",
+    "preparingCar": "Đang chuẩn bị xe…"
   },
   "telemetryHud": {
     "menu": "Menu",

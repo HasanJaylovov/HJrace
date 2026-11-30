@@ -13,25 +13,74 @@ import type * as THREE from "three";
  */
 const HOLD_MAX_MS = 8000;
 
+interface Job {
+  run: () => Promise<void>;
+  /** The picture holds while it runs or waits (false: frames draw between its yields: compileBesideFrames) */
+  hold: boolean;
+  /** Render objects it is expected to find, counted until it starts (then its own count replaces it) */
+  estimate: number;
+}
+
 interface QueueState {
-  tail: Promise<void>;
+  /** Jobs waiting their turn: holding ones ahead of those that let the frames draw */
+  pending: Job[];
+  /** The running job, or null */
+  running: Job | null;
   /** When the running job started (performance.now()), or null when none runs */
   runningSinceMs: number | null;
   /** When the running job last made something (performance.now()) */
   lastProgressMs: number;
-  /** Render objects the jobs queued so far have to build, and those built (for a progress bar) */
+  /** Render objects the started jobs have to build, and those built (for a progress bar) */
   total: number;
   done: number;
+  /** The waiting jobs' estimates (render objects): a bar counts what is still to start, not only what has */
+  expected: number;
+  /** Called once nothing runs or waits */
+  idle: (() => void)[];
+  /** Jobs that let the frames draw wait to start (setCompilePaused) */
+  paused: boolean;
 }
 
 const queues = new WeakMap<object, QueueState>();
+/** Jobs queued or running on any renderer, and what waits for none to be left (afterCompiles) */
+let activeJobs = 0;
+const afterIdle: (() => void)[] = [];
+
+/**
+ * Runs `fn` once no precompile is queued or running on any renderer (at once when none is). A precompile takes its
+ * render list when it starts and builds each object later, its textures uploaded then: what is freed meanwhile (a
+ * stand-in car the model replaced) waits for it, or its uploads read freed sources
+ */
+export function afterCompiles(fn: () => void): void {
+  if (activeJobs === 0) fn();
+  else afterIdle.push(fn);
+}
 /** `?profile`: each job's time goes to the console (the perf harness reads it) */
 const logJobs = typeof window !== "undefined" && new URLSearchParams(window.location.search).has("profile");
 
 function stateOf(renderer: object): QueueState {
   let state = queues.get(renderer);
-  if (!state) queues.set(renderer, (state = { tail: Promise.resolve(), runningSinceMs: null, lastProgressMs: 0, total: 0, done: 0 }));
+  if (!state) queues.set(renderer, (state = { pending: [], running: null, runningSinceMs: null, lastProgressMs: 0, total: 0, done: 0, expected: 0, idle: [], paused: false }));
   return state;
+}
+
+/** Starts the next job once none runs; tells the idle waiters once the queue is empty */
+function pump(state: QueueState): void {
+  if (state.running) return;
+  // (holding jobs are ahead of the others: a paused queue has only those left when its head lets the frames draw)
+  if (state.paused && state.pending.length > 0 && !state.pending[0].hold) return;
+  const next = state.pending.shift();
+  if (!next) {
+    const idle = state.idle.splice(0);
+    for (const f of idle) f();
+    return;
+  }
+  state.running = next;
+  state.expected = Math.max(0, state.expected - next.estimate);
+  void next.run().finally(() => {
+    state.running = null;
+    pump(state);
+  });
 }
 
 /**
@@ -51,41 +100,89 @@ export function targetMrt(target: object | null): unknown | null {
   return (target && targetMrts.get(target)) ?? null;
 }
 
-/** Runs `job` after every job queued before it on `renderer`; its result (or its failure) comes back to the caller */
-export function queueCompile<T>(renderer: object, job: () => Promise<T>, label = "precompile"): Promise<T> {
+/**
+ * Runs `job` once the jobs ahead of it have finished; its result (or its failure) comes back to the caller. A holding
+ * job (the default) goes ahead of every waiting one that lets the frames draw (`hold: false`): a car's own parts
+ * compile before the opponents' model a switch queued earlier
+ */
+export function queueCompile<T>(renderer: object, job: () => Promise<T>, label = "precompile", hold = true, estimate = 0): Promise<T> {
   const state = stateOf(renderer);
-  const run = state.tail.then(async () => {
-    const startMs = performance.now();
-    state.runningSinceMs = startMs;
-    state.lastProgressMs = startMs;
-    const doneBefore = state.done;
-    try {
-      return await job();
-    } finally {
-      state.runningSinceMs = null;
-      // Timing per job in every build (a player's log says where a switch's time went), not only under ?profile
-      const ms = performance.now() - startMs;
-      if (logJobs || ms >= 250) console.info(`[gpu] ${label}: ${ms.toFixed(0)} ms, ${state.done - doneBefore} built`);
-    }
+  state.expected += estimate;
+  activeJobs++;
+  return new Promise<T>((resolve, reject) => {
+    const entry: Job = {
+      hold,
+      estimate,
+      run: async () => {
+        const startMs = performance.now();
+        state.runningSinceMs = startMs;
+        state.lastProgressMs = startMs;
+        const doneBefore = state.done;
+        try {
+          resolve(await job());
+        } catch (err) {
+          reject(err);
+        } finally {
+          state.runningSinceMs = null;
+          // Timing per job in every build (a player's log says where a switch's time went), not only under ?profile
+          const ms = performance.now() - startMs;
+          if (logJobs || ms >= 250) console.info(`[gpu] ${label}: ${ms.toFixed(0)} ms, ${state.done - doneBefore} built${hold ? "" : " (frames drawn meanwhile)"}`);
+          if (--activeJobs === 0) for (const f of afterIdle.splice(0)) f();
+        }
+      },
+    };
+    const at = hold ? state.pending.findIndex((j) => !j.hold) : -1;
+    if (at >= 0) state.pending.splice(at, 0, entry);
+    else state.pending.push(entry);
+    pump(state);
   });
-  // The next job waits for this one whether it worked or not
-  state.tail = run.then(
-    () => undefined,
-    () => undefined
-  );
-  return run;
 }
 
-/** Resolves once every job queued on `renderer` so far has finished (worked or not) */
+/** Resolves once no job queued on `renderer` runs or waits (worked or not) */
 export function compileIdle(renderer: object): Promise<void> {
-  return queues.get(renderer)?.tail ?? Promise.resolve();
+  const state = queues.get(renderer);
+  if (!state || (!state.running && state.pending.length === 0)) return Promise.resolve();
+  return new Promise<void>((resolve) => state.idle.push(resolve));
 }
 
-/** Whether a queued precompile is running on `renderer` now and still getting somewhere (the picture holds for it) */
+/**
+ * Whether the picture holds for the queue now: a holding precompile runs and still gets somewhere, or one waits its
+ * turn (behind a job that lets the frames draw, which three r187 allows between its yields: see `frameDrawsBeside`)
+ */
 export function compileBusy(renderer: object): boolean {
   const state = queues.get(renderer);
-  if (!state || state.runningSinceMs === null) return false;
+  if (!state) return false;
+  if (state.pending.some((j) => j.hold)) return true;
+  if (!state.running?.hold || state.runningSinceMs === null) return false;
   return performance.now() - state.lastProgressMs < HOLD_MAX_MS;
+}
+
+/**
+ * Holds back the jobs that let the frames draw (a car switch's opponents) from starting, or lets them go again: while
+ * the player drives with no opponent out, their compile's turns cost the drive's frames (a part's job runs on to its
+ * end). Holding jobs are never held back
+ */
+export function setCompilePaused(renderer: object, paused: boolean): void {
+  const state = queues.get(renderer);
+  if (!state || state.paused === paused) return;
+  state.paused = paused;
+  if (!paused) pump(state);
+}
+
+/** Whether jobs that let the frames draw are waiting their turn (paused, or behind others) */
+export function compileWaiting(renderer: object): boolean {
+  return (queues.get(renderer)?.pending.length ?? 0) > 0;
+}
+
+/**
+ * Before a frame draws beside a running precompile (one that lets the frames draw): three r187's compileAsync puts
+ * back, at each of its yields, the MRT outputs bound when it was called (the precompile's target's), and every render
+ * of the frame then drew with them: "a draw into a target without the bound MRT's outputs" on the rain streaks, the
+ * headlights' cones and the probe's prefilter. Its next turn binds its own again
+ */
+export function frameDrawsBeside(renderer: object): void {
+  if (!compileRunning(renderer)) return;
+  (renderer as unknown as { setMRT(m: unknown): void }).setMRT(null);
 }
 
 /** Whether a queued precompile is running on `renderer` now, progressing or not (render targets must stay as they are) */
@@ -93,10 +190,14 @@ export function compileRunning(renderer: object): boolean {
   return (queues.get(renderer)?.runningSinceMs ?? null) !== null;
 }
 
-/** What the precompiles queued on `renderer` so far have built, out of what they found to build */
+/**
+ * What the precompiles queued on `renderer` so far have built, out of what they have to build: the started jobs' own
+ * counts and the waiting ones' estimates (a bar over the started ones only reached 85 % with the first job, then hardly
+ * moved through the others)
+ */
 export function compileProgress(renderer: object): { done: number; total: number } {
   const state = queues.get(renderer);
-  return state ? { done: state.done, total: state.total } : { done: 0, total: 0 };
+  return state ? { done: state.done, total: state.total + state.expected } : { done: 0, total: 0 };
 }
 
 /** The progress callback three's compileAsync takes, feeding the hold and the counts above */
@@ -127,7 +228,8 @@ export function precompile(
   scene: THREE.Object3D,
   camera: THREE.Camera,
   target: THREE.RenderTarget | null,
-  hooks?: { prepare?: () => void; restore?: () => void; skip?: () => boolean },
+  /** `hold: false`: the frames draw meanwhile (compile-queue's `queueCompile`) */
+  hooks?: { prepare?: () => void; restore?: () => void; skip?: () => boolean; hold?: boolean },
   label?: string,
   /** The scene `scene` is drawn in, when `scene` is part of it (one car): its lights and environment key the pipelines */
   lightsFrom?: THREE.Scene
@@ -183,5 +285,15 @@ export function precompile(
       const mrt = targetMrt(target);
       if (mrt && r.getMRT() === mrt) r.setMRT(null);
     }
-  }, label);
+  }, label, hooks?.hold ?? true, drawablesUnder(scene));
+}
+
+/** The meshes, points, lines and sprites under `root`, hidden ones too (a job's estimate for the progress bar) */
+function drawablesUnder(root: THREE.Object3D): number {
+  let n = 0;
+  root.traverse((o) => {
+    const d = o as THREE.Mesh & { isPoints?: boolean; isLine?: boolean; isSprite?: boolean };
+    if (d.isMesh || d.isPoints || d.isLine || d.isSprite) n += Array.isArray(d.material) ? d.material.length : 1;
+  });
+  return n;
 }

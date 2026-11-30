@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { ShadowHold } from "./shadow-hold";
 import { precompile } from "./compile-queue";
+import { darkenForOffscreen } from "./offscreen-lights";
 
 /**
  * Virtual rear-view mirror: a top-centre strip on screen showing the road behind, for the views where the car's own
@@ -167,6 +168,7 @@ export class VirtualMirror {
     const prevTarget = r.getRenderTarget();
     const visible = hide.visible;
     hide.visible = false;
+    const undark = darkenForOffscreen();
     this.shadows.hold(r, this.scene);
     // Restored even if the render throws, or the player's car would stay hidden
     try {
@@ -179,6 +181,7 @@ export class VirtualMirror {
       r.setRenderTarget(prevTarget);
       this.shadows.release(r);
       hide.visible = visible;
+      undark();
     }
   }
 
@@ -233,7 +236,7 @@ export class VirtualMirror {
    * (drawn onto the canvas, with the renderer's output transform), which linked on the race's first frame otherwise; the
    * scene's programs for a half-float target are the main view's
    */
-  prewarm(hooks?: { prepare?: () => void; restore?: () => void }, root?: THREE.Object3D): Promise<void> {
+  prewarm(hooks?: { prepare?: () => void; restore?: () => void; hold?: boolean; skip?: () => boolean }, root?: THREE.Object3D): Promise<void> {
     if (!this.gpu) {
       const r = this.renderer;
       const prevTarget = r.getRenderTarget();
@@ -262,6 +265,9 @@ export class VirtualMirror {
           r.toneMapping = toneMapping;
           r.outputColorSpace = outputColorSpace;
         },
+        // (a job that lets the frames draw keeps them drawing: a holding one waiting behind it holds the picture)
+        hold: hooks?.hold,
+        skip: hooks?.skip,
       }, "precompile HUD mirror"),
     ]).then(() => undefined);
   }
