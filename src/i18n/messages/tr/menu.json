@@ -506,7 +506,8 @@
     "lights": "Kalkış ışıkları: {lit} / {total}",
     "assetsFailed": "Bazı öğeler yüklenemedi. Yedek geometri kullanılıyor.",
     "drawing": "{circuit} yüklenirken çiziliyor",
-    "trackLine": "{place} · {length} · {turns, plural, one {# viraj} other {# viraj}}"
+    "trackLine": "{place} · {length} · {turns, plural, one {# viraj} other {# viraj}}",
+    "slowShaders": "Bu tarayıcı grafikleri tek tek hazırlıyor. Oyun Chrome veya Edge’de daha hızlı yüklenir."
   },
   "raceRules": {
     "aggressionClean": "Daha fazla alan bırakır, daha az atak yapar",
@@ -1161,5 +1162,15 @@
     "errorLink": "Klasörde başka bir yere giden bir bağlantı var: dosyaların kendisini klasöre kopyala.",
     "errorGone": "O klasör artık içe aktarma klasöründe değil.",
     "noSession": "Dönüştürme yalnızca başlatıcının açtığı oyun penceresinde çalışır. Oyunu başlatıcıdan aç: onu yeniden başlat ya da açılırken yazdırdığı adresi kullan."
+  },
+  "browserAdvice": {
+    "softwareTitle": "Oyun CPU ile çiziliyor",
+    "softwareBody": "Tarayıcın oyunu CPU ile çiziyor, bu yüzden yavaş çalışacak. Grafik hızlandırmayı aç, sonra tarayıcıyı yeniden başlat.",
+    "softwareChromium": "Chrome veya Edge: {chrome} ya da {edge} adresini aç ve grafik hızlandırmayı aç.",
+    "softwareFirefox": "Firefox: {firefox} adresini aç, Performans bölümünde önerilen ayarların işaretini kaldır ve donanım hızlandırmayı işaretle. Seçenek yoksa nedenini {support} gösterir.",
+    "integratedTitle": "Dahili grafikle çalışıyor",
+    "integratedBodyLaptop": "Oyun, dizüstü bilgisayarının dahili grafiğinde {fps} FPS’nin altında çalışıyor. İkinci bir ekran kartı varsa Windows Ayarlar > Sistem > Ekran > Grafik bölümünden tarayıcını Yüksek performans olarak ayarla ve yeniden başlat.",
+    "integratedBody": "Oyun dahili grafikte {fps} FPS’nin altında çalışıyor. Dizüstü bilgisayarında ikinci bir ekran kartı varsa Windows Ayarlar > Sistem > Ekran > Grafik bölümünden tarayıcını Yüksek performans olarak ayarla ve yeniden başlat.",
+    "gotIt": "Anladım"
   }
 }

@@ -111,6 +111,8 @@ import { probeWebGPU } from "@/lib/render/webgpu-support";
 import { mobileClassGpu } from "@/lib/vr/headset";
 import { ToastRegion, useToasts } from "@/components/ui/Toast";
 import { GpuLostNotice } from "@/components/menu/GpuLostNotice";
+import { BrowserAdviceNotice } from "@/components/menu/BrowserAdviceNotice";
+import { markAdviceSaid } from "@/lib/render/browser-advice";
 import { NowPlayingToast } from "@/components/hud/NowPlayingToast";
 import {
   browserStore,
@@ -319,6 +321,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     timeTrial,
     autoQualityLowered,
     qualityNotice,
+    browserAdvice,
     gpuLost,
     nowPlaying,
     cameraOverride,
@@ -1917,6 +1920,24 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
   // Ultra fell back to WebGL (WebGPU wouldn't start, or its device was lost): told once per failure, once the circuit
   // is on screen so the loading screen doesn't hide it
   const { toasts: gpuToasts, show: showGpuToast } = useToasts(8000);
+  /**
+   * The browser is why it runs slowly (browser-advice.ts): said once per device, in the title menu or the pause menu,
+   * never while driving or over the loading screen. Marked as said when it shows
+   */
+  const [adviceClosed, setAdviceClosed] = useState<object | null>(null);
+  const adviceShown =
+    browserAdvice !== null &&
+    adviceClosed !== browserAdvice &&
+    assetsReady &&
+    !loadingVisible &&
+    !gpuLost &&
+    (phase === "title" || (phase === "driving" && paused))
+      ? browserAdvice
+      : null;
+  useEffect(() => {
+    if (adviceShown) markAdviceSaid(browserStore(), adviceShown.kind, Date.now());
+  }, [adviceShown]);
+  const closeAdvice = useCallback(() => setAdviceClosed(browserAdvice), [browserAdvice]);
   const firefoxUltraToldRef = useRef(false);
   useEffect(() => {
     if (!session || !assetsReady || loadingVisible) return;
@@ -3246,6 +3267,8 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
           </div>
         </div>
       ) : null}
+
+      {adviceShown && !gpuNoticeKind ? <BrowserAdviceNotice advice={adviceShown} onDismiss={closeAdvice} /> : null}
 
       {gpuNoticeKind ? (
         <GpuLostNotice

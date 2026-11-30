@@ -197,6 +197,7 @@ import {
   rendererName,
   safeStartPlan,
 } from "@/lib/render/gpu-health";
+import { adviceOpen, integratedGpu, laptopFromBattery, LOW_FPS, LowFpsWatch, markAdviceSaid, onWindows, readBattery, SLOW_SHADERS_MS } from "@/lib/render/browser-advice";
 import { partsByNewKeys, slicesByBytes, textureBytes } from "@/lib/render/gpu-pace";
 import { createGpuLayer } from "@/lib/render/gpu-layer";
 import { checkShaderErrorsWanted, countContext } from "@/lib/render/gpu-counters";
@@ -543,6 +544,12 @@ export interface DriveSnapshot {
    */
   qualityNotice: { id: number; kind: "lowered" | "floor" } | null;
   /**
+   * The browser is why the game runs slowly (browser-advice.ts), said once per device by the menus: "software" (a CPU
+   * rasteriser: graphics acceleration off), "integrated" (Windows on its integrated GPU under 40 fps; `laptop` when the
+   * battery shows it is one)
+   */
+  browserAdvice: { kind: "software" | "integrated"; laptop?: boolean } | null;
+  /**
    * The browser took the WebGL context away (a GPU reset, a driver crash, or a phone reclaiming a background tab): the
    * drive is frozen and draws nothing until the component remounts it. `hidden`: it went while the page was hidden
    */
@@ -602,6 +609,7 @@ export function idleDriveSnapshot(track: BuiltTrackData): DriveSnapshot {
     timeTrial: null,
     autoQualityLowered: null,
     qualityNotice: null,
+    browserAdvice: null,
     gpuLost: null,
     nowPlaying: null,
     cameraOverride: null,
@@ -1520,6 +1528,7 @@ export class DriveSession {
       timeTrial: null,
       autoQualityLowered: null,
       qualityNotice: null,
+      browserAdvice: null,
       gpuLost: null,
       nowPlaying: sharedMusic().current,
       cameraOverride: null,
@@ -1784,6 +1793,10 @@ export class DriveSession {
     const gpuClass = classifyRenderer(gpuName);
     const { gentle } = safeStartPlan(readLossMemory(browserStore(), Date.now()), gpuClass);
     console.info(`[gpu] ${gpuName ?? "renderer not named"} (${gpuClass})${gentle ? ": gentle start" : ""}`);
+    // Drawn on the CPU (graphics acceleration off or blocked): the menus say so once, with where the switch is
+    if (gpuClass === "software" && !mobileClassGpu() && adviceOpen(browserStore(), "software")) this.publish({ browserAdvice: { kind: "software" } });
+    /** Windows on an integrated GPU: its frame rate after the warm-up, for the "High performance" advice (once) */
+    const lowFps = !mobileClassGpu() && integratedGpu(gpuName) && onWindows() && adviceOpen(browserStore(), "integrated") ? new LowFpsWatch() : null;
     /**
      * The context is gone: the frame loop keeps the network and the menus going but draws nothing and moves nothing,
      * and the component offers to load the circuit again on a new context. The old one is never reused: the sky's
@@ -4688,6 +4701,15 @@ export class DriveSession {
       shadersStartMs = performance.now();
       console.info(`[gpu] assets in after ${(shadersStartMs - loadStartMs).toFixed(0)} ms; compiling`);
       assetProgress.begin("shaders");
+      // Programs linked on the main thread (no parallel compile: Firefox): a long shaders step says once, quietly, that
+      // Chrome or Edge load faster (browser-advice.ts)
+      if (!prepared && !touchGraphics && !hasParallelCompile(renderer) && adviceOpen(browserStore(), "shaders")) {
+        window.setTimeout(() => {
+          if (disposed || assetProgress.get().tasks.find((t) => t.id === "shaders")?.status !== "loading") return;
+          assetProgress.setHint("slowShaders");
+          markAdviceSaid(browserStore(), "shaders", Date.now());
+        }, SLOW_SHADERS_MS);
+      }
       // WebGPU: the precompiles' render objects built, out of those still to build (the waiting jobs' estimated),
       // move the shaders' bar (to 85 %: the warm-up's uploads and frame are the rest)
       if (prepared) {
@@ -7739,9 +7761,15 @@ export class DriveSession {
       // The bug report's frame rate: the same frames, whether or not the automatic quality is on
       if (driving && draw && !inVr) {
         if (firstDrivingFrameMs < 0) firstDrivingFrameMs = nowMs;
+        if (lowFps?.frame(nowMs, nowMs - firstDrivingFrameMs, STEP_DOWN.startGraceMs, pacer.cap, displayRate.intervalMs)) {
+          console.info(`[gpu] under ${LOW_FPS} fps on integrated graphics (${gpuName}): the menus suggest High performance`);
+          void readBattery().then((battery) => {
+            if (!disposed) this.publish({ browserAdvice: { kind: "integrated", laptop: laptopFromBattery(battery) === true } });
+          });
+        }
         // The usage counter's frame bands leave the session's warm-up out, as the automatic quality does
         noteDrivingFrame(drawIntervalMs, nowMs, nowMs - firstDrivingFrameMs >= STEP_DOWN.startGraceMs);
-      }
+      } else if (!driving) lowFps?.interrupt();
 
       // Paused or in menus: 4 Hz keeps remote players current without burning 30 Hz HUD commits.
       // Driving: 30 Hz on desktop, 20 Hz on touch devices to reduce mobile main-thread React overhead.

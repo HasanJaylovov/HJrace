@@ -506,7 +506,8 @@
     "lights": "Feux de départ : {lit} sur {total}",
     "assetsFailed": "Certains éléments n’ont pas pu être chargés. Utilisation d’une géométrie de secours.",
     "drawing": "{circuit} se dessine pendant le chargement",
-    "trackLine": "{place} · {length} · {turns, plural, one {# virage} other {# virages}}"
+    "trackLine": "{place} · {length} · {turns, plural, one {# virage} other {# virages}}",
+    "slowShaders": "Ce navigateur prépare les graphismes un par un. Le jeu se charge plus vite dans Chrome ou Edge."
   },
   "raceRules": {
     "aggressionClean": "Plus de place, moins d’attaques",
@@ -1161,5 +1162,15 @@
     "errorLink": "Le dossier contient un lien vers un autre emplacement : copiez les fichiers eux-mêmes dedans.",
     "errorGone": "Ce dossier ne se trouve plus dans le dossier d’importation.",
     "noSession": "La conversion ne fonctionne que dans la fenêtre de jeu ouverte par le lanceur. Ouvrez le jeu depuis le lanceur : relancez-le, ou utilisez l’adresse qu’il a affichée au démarrage."
+  },
+  "browserAdvice": {
+    "softwareTitle": "Le jeu est dessiné par le processeur",
+    "softwareBody": "Votre navigateur dessine le jeu sur le processeur, il sera donc lent. Activez l’accélération graphique, puis redémarrez le navigateur.",
+    "softwareChromium": "Chrome ou Edge : ouvrez {chrome} ou {edge} et activez l’accélération graphique.",
+    "softwareFirefox": "Firefox : ouvrez {firefox}, allez dans Performances, décochez les paramètres recommandés et cochez l’accélération matérielle. Si l’option manque, {support} indique pourquoi.",
+    "integratedTitle": "Le jeu tourne sur la puce graphique intégrée",
+    "integratedBodyLaptop": "Le jeu tourne à moins de {fps} fps sur la puce graphique intégrée de votre portable. S’il a une seconde carte graphique, réglez votre navigateur sur Performances élevées dans Paramètres Windows > Système > Écran > Graphiques, puis redémarrez-le.",
+    "integratedBody": "Le jeu tourne à moins de {fps} fps sur une puce graphique intégrée. Si votre portable a une seconde carte graphique, réglez votre navigateur sur Performances élevées dans Paramètres Windows > Système > Écran > Graphiques, puis redémarrez-le.",
+    "gotIt": "Compris"
   }
 }

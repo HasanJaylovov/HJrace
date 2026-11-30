@@ -506,7 +506,8 @@
     "lights": "Startlichter: {lit} von {total}",
     "assetsFailed": "Einige Assets konnten nicht geladen werden. Ersatzgeometrie wird verwendet.",
     "drawing": "{circuit} zeichnet sich beim Laden selbst",
-    "trackLine": "{place} · {length} · {turns, plural, one {# Kurve} other {# Kurven}}"
+    "trackLine": "{place} · {length} · {turns, plural, one {# Kurve} other {# Kurven}}",
+    "slowShaders": "Dieser Browser bereitet die Grafik Stück für Stück vor. In Chrome oder Edge lädt das Spiel schneller."
   },
   "raceRules": {
     "aggressionClean": "Mehr Platz, weniger Ausbremsmanöver",
@@ -1161,5 +1162,15 @@
     "errorLink": "Der Ordner enthält eine Verknüpfung zu einem anderen Ort: Kopiere die Dateien selbst hinein.",
     "errorGone": "Dieser Ordner ist nicht mehr im Importordner.",
     "noSession": "Konvertieren geht nur im Spielfenster, das der Launcher geöffnet hat. Öffne das Spiel über den Launcher: Starte ihn erneut oder nutze die Adresse, die er beim Start ausgegeben hat."
+  },
+  "browserAdvice": {
+    "softwareTitle": "Das Spiel wird auf der CPU gezeichnet",
+    "softwareBody": "Dein Browser zeichnet das Spiel auf der CPU, deshalb läuft es langsam. Schalte die Grafikbeschleunigung ein und starte den Browser neu.",
+    "softwareChromium": "Chrome oder Edge: Öffne {chrome} oder {edge} und schalte die Grafikbeschleunigung ein.",
+    "softwareFirefox": "Firefox: Öffne {firefox}, geh zu Leistung, entferne den Haken bei den empfohlenen Einstellungen und setze ihn bei der Hardwarebeschleunigung. Fehlt die Option, steht in {support}, warum.",
+    "integratedTitle": "Läuft auf der integrierten Grafik",
+    "integratedBodyLaptop": "Das Spiel läuft mit unter {fps} fps auf der integrierten Grafik deines Laptops. Hat er eine zweite Grafikkarte, stell deinen Browser unter Windows-Einstellungen > System > Bildschirm > Grafik auf Hohe Leistung und starte ihn neu.",
+    "integratedBody": "Das Spiel läuft mit unter {fps} fps auf integrierter Grafik. Hat dein Laptop eine zweite Grafikkarte, stell deinen Browser unter Windows-Einstellungen > System > Bildschirm > Grafik auf Hohe Leistung und starte ihn neu.",
+    "gotIt": "Verstanden"
   }
 }

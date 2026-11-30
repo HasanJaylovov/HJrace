@@ -27,7 +27,12 @@ export interface AssetProgressSnapshot {
   /** Every task is done or failed */
   settled: boolean;
   anyFailed: boolean;
+  /** A quiet line for the loading screen (browser-advice.ts): "slowShaders" when the shaders step runs long here */
+  hint: AssetHint | null;
 }
+
+export type AssetHint = "slowShaders";
+let hint: AssetHint | null = null;
 
 /** Fallback sizes when the response carries no Content-Length (e.g. gzip on GitHub Pages) */
 /** Tasks that never call progress(): only begin() and done() */
@@ -84,6 +89,7 @@ function buildSnapshot(): AssetProgressSnapshot {
     progress: Math.min(1, progress),
     settled: list.every((t) => t.status === "done" || t.status === "failed"),
     anyFailed: list.some((t) => t.status === "failed"),
+    hint,
   };
 }
 
@@ -106,6 +112,14 @@ export const assetProgress = {
    */
   reset(ids: readonly AssetTaskId[]) {
     for (const id of ids) tasks = { ...tasks, [id]: withLabel({ ...INITIAL[id], lastProgressMs: 0 }) };
+    hint = null;
+    snapshot = buildSnapshot();
+    for (const l of listeners) l();
+  },
+  /** The loading screen's quiet line (null: none) */
+  setHint(next: AssetHint | null) {
+    if (hint === next) return;
+    hint = next;
     snapshot = buildSnapshot();
     for (const l of listeners) l();
   },
