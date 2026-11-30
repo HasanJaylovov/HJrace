@@ -4753,7 +4753,7 @@ export class DriveSession {
       }
       // A hitch (GC, shader compile, a slow commit) is caught up in full, up to a quarter second, so the car never
       // drops into slow motion; a longer stall (hidden tab, debugger) is not
-      const realDtS = Math.min((nowMs - lastTimeMs) / 1000, MAX_FRAME_CATCH_UP_S);
+      const dtSeconds = Math.min((nowMs - lastTimeMs) / 1000, MAX_FRAME_CATCH_UP_S);
       displayRate.add(nowMs - lastTimeMs);
       lastTimeMs = nowMs;
       frameWallMs = performance.timeOrigin + nowMs;
@@ -4769,9 +4769,10 @@ export class DriveSession {
         relighting === null &&
         !(prepared && (compileBusy(renderer) || precompileCarModel(nowMs))) &&
         (clip ? !clip.sink.busy() : renderer.xr.isPresenting || pacer.shouldDraw(nowMs));
-      // ...and steps its time by exactly one of its frames per drawn frame, none on a frame not drawn
-      const dtSeconds = clip ? (draw ? 1 / clip.sink.fps : 0) : realDtS;
-      pendingDrawS += dtSeconds;
+      // ...and steps the replay and the drawing (cameras, effects) by exactly one of its frames per drawn frame, none
+      // on a frame not drawn; everything else (input, the simulation, the network, the clocks) keeps the real time
+      const clipStepS = clip ? (draw ? 1 / clip.sink.fps : 0) : null;
+      pendingDrawS += clipStepS ?? dtSeconds;
       const drawDtS = draw ? pendingDrawS : 0;
       const drawIntervalMs = draw ? nowMs - lastDrawMs : 0;
       if (draw) {
@@ -6054,7 +6055,7 @@ export class DriveSession {
         }
       } else if (replaying) {
         if (rp.playing && !frozen) {
-          rp.timeS = THREE.MathUtils.clamp(rp.timeS + dtSeconds * rp.speed, rp.buffer.startS, rp.buffer.endS);
+          rp.timeS = THREE.MathUtils.clamp(rp.timeS + (clipStepS ?? dtSeconds) * rp.speed, rp.buffer.startS, rp.buffer.endS);
           if ((rp.speed > 0 && rp.timeS >= rp.buffer.endS) || (rp.speed < 0 && rp.timeS <= rp.buffer.startS)) {
             rp.playing = false;
           }
