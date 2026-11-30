@@ -453,12 +453,6 @@ const WARMUP_GENTLE_NEW_MATERIALS = 3;
 
 /** The HUD says the graphics were lowered at most this often (ms); later steps in the meantime go by quietly */
 const QUALITY_NOTICE_GAP_MS = 60_000;
-/**
- * Automatic quality's rungs that made WebGPU pipelines when a level walk took them mid-drive (RISE night rain race, GT3,
- * 30 Nov 2026): the transparency layering, the moonlight, the anti-aliasing (the TRAA). The loading warm-up draws
- * their levels (and the floor) so the steps build nothing
- */
-const WEBGPU_BUILDING_RUNGS: ReadonlySet<RungId> = new Set<RungId>(["oit", "moonlight", "msaa"]);
 
 /** Slicks or rain tyres for the line's water; a car on slicks keeps its own slick */
 export const autoCompoundFor = (lineWaterMm: number, current: TireCompound | undefined): TireCompound =>
@@ -5308,18 +5302,16 @@ export class DriveSession {
         // Automatic quality (on by default everywhere now): the levels of its ladder drawn once, so a step mid-drive
         // builds nothing (measured: WebGL's anti-aliasing rung linked the cut-out foliage's alpha-to-coverage variants
         // and FXAA's program; Ultra's transparency, moonlight and TRAA rungs made pipelines). The default order only:
-        // a reading that moves the order mostly reorders the same independent switches. WebGL draws every level (5-6,
-        // 0.7 s); WebGPU's 41 took 12 s, so it draws the levels whose rung was measured to build, and the floor. Drawn
+        // a reading that moves the order mostly reorders the same independent switches. WebGL only (5-6 levels, 0.7 s):
+        // on WebGPU all 41 of Ultra's took 12 s and the four whose rung builds still 9.6 s (the TRAA's chain rebuilt
+        // there and back), and the lamp lenses without the transparency layering were still made mid-drive. Drawn
         // without warmStages' priming, which shows every stage on and so never the variants without one
-        if (settings.graphics.autoQuality && forcedQualityLevel === null && governor.floor > 0) {
+        if (!prepared && settings.graphics.autoQuality && forcedQualityLevel === null && governor.floor > 0) {
           enter("ladder");
           const startedMs = performance.now();
           const g = settings.graphics;
           const rungs = ladderFor(g.quality, g.renderScale, planOpts(g)).map((r) => r.id);
-          const levels = rungs
-            .map((id, i) => ({ id, level: i + 1 }))
-            .filter(({ id, level }) => !prepared || WEBGPU_BUILDING_RUNGS.has(id) || level === governor.floor)
-            .map(({ level }) => level);
+          const levels = rungs.map((_id, i) => i + 1);
           try {
             for (const level of levels) {
               if (stop()) break;
