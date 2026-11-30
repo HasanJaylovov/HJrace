@@ -907,6 +907,7 @@
     "carAutoSwitched": "تم التبديل إلى {car}: الغرفة مقيّدة بـ {rule}",
     "carBlockedByLobby": "السيارة مقيّدة بـ {rule} ما دمت في هذه الغرفة",
     "webgpuFallback": "تعذّر تشغيل WebGPU للإعداد الفائق هنا، لذا تم تفعيل العالية مؤقتًا",
+    "webgpuFirefox": "لا يعمل WebGPU للإعداد الفائق في Firefox بعد، لذا تم تفعيل العالية",
     "preparingLights": "جارٍ تجهيز الإضاءة للظروف الجديدة…"
   },
   "telemetryHud": {

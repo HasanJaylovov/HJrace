@@ -37,6 +37,8 @@ import {
   type HeadlightBeam,
   type HeadlightMode,
   type HeadlightSpotCount,
+  type HeadlightSpotParams,
+  HEADLIGHT_BEAM_DECAY,
 } from "@/lib/render/car-headlights";
 import { heldShadows } from "@/lib/render/shadow-hold";
 import { carTyreCompounds, createVehicleSim, switchedCarCompound, vehicleModelSpec } from "@/lib/cars/vehicle-models";
@@ -175,7 +177,7 @@ import { prefetchSoundBank } from "@/lib/sim/lc26-audio";
 import { CarReflectionProbe } from "@/lib/render/car-reflection-probe";
 import { bareRequested, type PreparedRenderer } from "@/lib/render/webgpu-renderer";
 import type { WebGPUPostFx } from "@/lib/render/webgpu/post";
-import { compileBusy, compileIdle, precompile, targetMrt } from "@/lib/render/compile-queue";
+import { compileBusy, compileIdle, compileProgress, precompile, targetMrt } from "@/lib/render/compile-queue";
 import { opponentPoolsUnder } from "@/lib/render/opponent-instanced-pool";
 import { perCarCopiesMade } from "@/lib/render/car-pool-source";
 import { carFxPoolsUnder } from "@/lib/render/car-fx-pool";
@@ -204,6 +206,8 @@ import { FramePacer } from "@/lib/render/frame-pacer";
 import {
   carriedLevel,
   carriedOrder,
+  carriedWithoutResolution,
+  resolutionStepRefused,
   DisplayRate,
   frameBound,
   frameBudgetMs,
@@ -211,6 +215,7 @@ import {
   loweredSummary,
   orderForBound,
   planAt,
+  pixelRatioCap,
   presetPlan,
   type RenderPlan,
   QualityGovernor,
@@ -1854,9 +1859,20 @@ export class DriveSession {
     // Ultra's night (the plan's `lamps`): the lamps and the other cars' headlights as real, clustered lights. Set up
     // when the session starts on Ultra and can get dark (the lighting is built into every lit material); the ladder
     // turns the lights off and the approximations back on, never the lighting itself
+    /**
+     * The largest drawing buffer this session's main view is likely to get (device px): the window full screen (or
+     * spread over more than one screen) at the preset's pixel-ratio cap times the player's render scale. Ultra's light
+     * grid is allocated for it up front (a grid that grows later rebuilds every lit material)
+     */
+    const largestViewSize = () => {
+      const ratio = Math.min(Math.max(1, window.devicePixelRatio || 1), pixelRatioCap(presetPlan(settings.graphics.quality, 1))) * Math.max(1, settings.graphics.renderScale);
+      const cssW = Math.max(window.screen?.width || 0, window.outerWidth || 0, container.clientWidth);
+      const cssH = Math.max(window.screen?.height || 0, window.outerHeight || 0, container.clientHeight);
+      return { width: Math.round(cssW * ratio), height: Math.round(cssH * ratio) };
+    };
     const nightLights =
       webgpuKit && presetPlan(settings.graphics.quality, 1).lamps && canSessionGetDark(getTrackEnv().weather.conditions)
-        ? (webgpuKit.installClusteredLighting(renderer), webgpuKit.createNightLights(scene))
+        ? (webgpuKit.installClusteredLighting(renderer, scene, largestViewSize()), webgpuKit.createNightLights(scene))
         : null;
     // Ultra's lightning in a storm (WebGPU, visual only): its bolt is in the scene from the start (built with the rest)
     const stormLightning = webgpuKit && presetPlan(settings.graphics.quality, 1).lightning ? new StormLightning(scene) : null;
@@ -2482,6 +2498,58 @@ export class DriveSession {
      */
     let beamsSession: boolean | null = null;
     const shapedBeams = () => beamsSession === true;
+    /**
+     * WebGPU: the shaped headlight's spot, one per session, made once Ultra's first plan wants the beams on a session
+     * that can get dark, whatever the car. three keys every lit material's shaders on the scene's lights by identity
+     * (each light's id, its shadow): a spot made with a car and dropped with it rebuilt every lit material of the
+     * circuit on the draw path when a car with headlights came in or left (seconds of frozen page on a switch to a GT3
+     * from an F1 car at night). So it lives outside the car, in a holder that follows the player's chassis, kept dark
+     * (its shadow not drawn) under a car without headlights, and every view of the scene has it: the reflection probe
+     * and the mirrors, which leave the car out, see the same lights as the main view and share its shaders
+     */
+    let headlightSlot: THREE.SpotLight | null = null;
+    const headlightHost = new THREE.Group();
+    headlightHost.name = "PlayerHeadlightSpot";
+    headlightHost.matrixAutoUpdate = false;
+    const followChassis = () => {
+      const chassis = carRig.chassisGroup;
+      chassis.updateWorldMatrix(true, false);
+      headlightHost.matrixWorld.copy(chassis.matrixWorld);
+    };
+    headlightHost.updateMatrixWorld = function (this: THREE.Group) {
+      followChassis();
+      for (const child of this.children) child.updateMatrixWorld(true);
+    };
+    headlightHost.updateWorldMatrix = function (this: THREE.Group, _updateParents: boolean, updateChildren: boolean) {
+      followChassis();
+      if (updateChildren) for (const child of this.children) child.updateWorldMatrix(false, true);
+    };
+    /** The session's spot for the shaped beam (made by the first call), set to the car's profile */
+    const takeHeadlightSlot = (p: HeadlightSpotParams): THREE.SpotLight => {
+      if (!headlightSlot) {
+        headlightSlot = webgpuKit!.makeShapedHeadlight(p);
+        headlightSlot.shadow.autoUpdate = false;
+        // Off-screen views (the probe, the mirrors) see it too: they reuse the shadow the main view drew
+        heldShadows.add(headlightSlot.shadow);
+        if (!headlightHost.parent) scene.add(headlightHost);
+      }
+      const spot = headlightSlot;
+      spot.color.set(p.color);
+      spot.intensity = p.intensity;
+      spot.distance = p.distance;
+      spot.angle = p.angle;
+      spot.penumbra = p.penumbra;
+      spot.decay = p.decay;
+      spot.shadow.camera.far = p.distance;
+      spot.shadow.camera.updateProjectionMatrix();
+      return spot;
+    };
+    /** Makes the session's spot now, dark, when the session can have it: before anything lit compiles */
+    const ensureHeadlightSlot = () => {
+      if (headlightSlot || !webgpuKit || !shapedBeams() || !canSessionGetDark(getTrackEnv().weather.conditions)) return;
+      const spot = takeHeadlightSlot({ color: 0xffffff, intensity: 0, distance: 100, angle: 0.6, penumbra: 0.7, decay: HEADLIGHT_BEAM_DECAY });
+      headlightHost.add(spot, spot.target);
+    };
     const desiredHeadlightSpots = (): HeadlightSpotCount => {
       const n = carHasHeadlights(carRigCar)
         ? headlightSpotCountFor(getTrackEnv().weather.conditions, settings.graphics.quality, headlightMode === "on")
@@ -2492,7 +2560,8 @@ export class DriveSession {
     const makeHeadlights = (car: CarId, spotCount: HeadlightSpotCount): CarHeadlights => {
       const made = new CarHeadlights(car, {
         spotCount,
-        spotFactory: spotCount === 1 && shapedBeams() ? webgpuKit!.makeShapedHeadlight : undefined,
+        spotFactory: spotCount === 1 && shapedBeams() ? takeHeadlightSlot : undefined,
+        spotHost: headlightHost,
         shapeSpot: webgpuKit?.shapeHeadlightSpot,
       });
       made.group.traverse((o) => {
@@ -2504,7 +2573,8 @@ export class DriveSession {
     const dropHeadlights = (h: CarHeadlights) => {
       h.group.traverse((o) => {
         const light = o as THREE.SpotLight;
-        if (light.isSpotLight) heldShadows.delete(light.shadow);
+        // (the session's own spot stays held: it outlives the car)
+        if (light.isSpotLight && light !== headlightSlot) heldShadows.delete(light.shadow);
       });
       h.dispose();
     };
@@ -2537,6 +2607,8 @@ export class DriveSession {
     });
     const swapCarRig = (car: CarId, rebuild = false) => {
       if (car === carRigCar && !rebuild) return;
+      const switchT0 = performance.now();
+      const fromCar = carRigCar;
       // The cockpit extras belong to the old body
       wheelDisplay?.dispose();
       wheelDisplay = null;
@@ -2559,11 +2631,16 @@ export class DriveSession {
       carHeadlights = makeHeadlights(car, desiredHeadlightSpots());
       carHeadlights.attach(carRig.chassisGroup);
       // A different model for the opponents and the ghost: build and compile them now, not at the next race start
+      const builtMs = performance.now() - switchT0;
       void visualFx.prewarm(carPhysics(car)).then(() => {
         if (disposed) return;
-        void compileForComposer().finally(() => {
+        const prewarmedMs = performance.now() - switchT0;
+        void compileForComposer(visualFx.group).finally(() => {
           visualFx.hidePrewarmed();
           endPoolWarmUp();
+          console.info(
+            `[gpu] car switch ${fromCar} -> ${car}: rig built ${builtMs.toFixed(0)} ms, opponents' model in after ${prewarmedMs.toFixed(0)} ms, its compile done after ${(performance.now() - switchT0).toFixed(0)} ms`
+          );
         });
       });
       // WebGPU: the model lands later (its file, then its parts), often after that compile: its pipelines were made on
@@ -2572,7 +2649,8 @@ export class DriveSession {
         mirrorsAfterSwitch = true;
         liveMirrorsFrame = null;
         const now = performance.now();
-        carModelWatch = { rig: carRig, meshes: meshCount(carRig.root), untilMs: now + CAR_MODEL_WATCH_MS, endMs: now + 3 * CAR_MODEL_WATCH_MS, compiles: 0 };
+        // (-1: the first look always precompiles it: a model from the cache is in at once, and no change shows then)
+        carModelWatch = { rig: carRig, meshes: -1, untilMs: now + CAR_MODEL_WATCH_MS, endMs: now + 3 * CAR_MODEL_WATCH_MS, compiles: 0 };
       }
     };
     /**
@@ -2607,7 +2685,10 @@ export class DriveSession {
       // queue past the watch, so a change found late is still compiled; the watch ends on a look that finds none
       const n = meshCount(carRig.root);
       if (n === w.meshes) {
-        if (nowMs > w.untilMs) carModelWatch = null;
+        if (nowMs > w.untilMs) {
+          carModelWatch = null;
+          console.info(`[gpu] car model watch over: ${w.compiles} precompile(s) of its parts queued`);
+        }
         return false;
       }
       w.meshes = n;
@@ -2615,18 +2696,32 @@ export class DriveSession {
       // Its parts may come over a few frames (the body, the wheels, a livery): watched a while longer
       w.untilMs = Math.max(Math.min(w.endMs, nowMs + CAR_MODEL_WATCH_MS), nowMs + 1000);
       scene.updateMatrixWorld();
+      reflectionProbe.applyNow(scene.environmentIntensity);
       patchCarsForProbes("car model");
       if (nightPatchesAtLoad || venueNight?.mode === "lamps" || floodLights) prepareCarForLamps(carRig.root);
       const target = postFx.composer.inputBuffer as THREE.RenderTarget | null;
       // Each waits its turn in the queue: one whose car has been switched away from by then is skipped
       const root = carRig.root;
       const stale = () => disposed || gpuLost || carRig.root !== root;
-      void precompile(renderer, root, camera, target, { skip: stale }, "precompile car model", scene).catch(() => {});
+      // With its hidden parts shown (the wheels' blur discs, the lamps' flares, the mirrors' live glass): each was
+      // built by its first draw otherwise, on the first frames driven
+      let restoreParts = () => {};
+      const parts = { prepare: () => void (restoreParts = showHiddenParts()), restore: () => restoreParts(), skip: stale };
+      void precompile(renderer, root, camera, target, parts, "precompile car model", scene).catch(() => {});
       // Ultra's OIT pass and the sun's shadow draw it with pipelines of their own (three's compileAsync never builds
       // the shadow's: webgpu/pass-precompile.ts)
       if (webgpuKit) {
         for (const p of webgpuKit.carPassPrecompiles(renderer, postFx as WebGPUPostFx, scene, root, env.sunLight, camera)) {
-          void precompile(renderer, root, p.camera ?? camera, p.target, { prepare: p.prepare, restore: p.restore, skip: stale }, p.label, scene).catch(() => {});
+          let restorePassParts = () => {};
+          const prepare = () => {
+            restorePassParts = showHiddenParts();
+            p.prepare();
+          };
+          const restore = () => {
+            p.restore();
+            restorePassParts();
+          };
+          void precompile(renderer, root, p.camera ?? camera, p.target, { prepare, restore, skip: stale }, p.label, scene).catch(() => {});
         }
       }
       return true;
@@ -2712,11 +2807,18 @@ export class DriveSession {
     // the last one ended
     startCpuPressure();
     const pressureHot = msSinceHotPressure() < STEP_DOWN.pressureCoolMs;
-    const startLevel = settings.graphics.autoQuality
+    let startLevel = settings.graphics.autoQuality
       ? carriedLevel(settings.graphics.quality, settings.graphics.renderScale, performance.now(), planOpts(settings.graphics), pressureHot)
       : 0;
     // A carried level names the rungs in the order they were taken
     if (startLevel > 0) rungOrder = carriedOrder(settings.graphics.quality, settings.graphics.renderScale, performance.now(), planOpts(settings.graphics), pressureHot);
+    // ...less its resolution rungs (desktop): this session starts sharp, and its own GPU-bound steps take them again
+    if (startLevel > 0) {
+      const carried = carriedWithoutResolution(settings.graphics.quality, settings.graphics.renderScale, startLevel, planOpts(settings.graphics));
+      if (carried.level !== startLevel) console.info(`[quality] carried level ${startLevel} -> ${carried.level}: the resolution steps left out`);
+      startLevel = carried.level;
+      rungOrder = carried.order;
+    }
     const governor = new QualityGovernor(ladderLength(settings.graphics), startLevel);
     /** `?profile`: a ladder level set from the page (window.__lcQualityLevel), for testing the rungs; null: the governor's */
     let forcedQualityLevel: number | null = null;
@@ -2775,6 +2877,7 @@ export class DriveSession {
       // Ultra's shaped headlight: decided by the session's first plan
       if (beamsSession === null) {
         beamsSession = webgpuKit !== null && plan.beams === true;
+        ensureHeadlightSlot();
         syncHeadlightSpots();
       }
       // Ultra draws High's look in the effects that have no Ultra of their own (the tables below have an Ultra entry)
@@ -2832,6 +2935,13 @@ export class DriveSession {
       const g = settings.graphics;
       const why = `90% of frames within ${event.p90Ms.toFixed(1)} ms against a ${event.budgetMs.toFixed(1)} ms budget`;
       if (event.kind === "floor") {
+        // Capped short of the resolution rungs (below): taken again once a reading isn't CPU-bound; still CPU-bound,
+        // asked again on the next slow windows (no floor notice: the rungs that help the CPU are all taken, not all)
+        if (governor.capped) {
+          if (frameBound(gpuLayer.recentGpuMs(nowMs), event.budgetMs, event.p90Ms) !== "cpu") governor.uncap();
+          else governor.rearm();
+          return;
+        }
         sessionPerf?.note(nowMs, `still slow with every step taken (${why})`);
         // The one thing left is the player's: 30 fps
         if (g.fpsCap === 0) this.publish({ qualityNotice: { id: ++qualityNoticeId, kind: "floor" } });
@@ -2840,7 +2950,16 @@ export class DriveSession {
       // GPU-bound or CPU-bound (desktops with a GPU timer): the next rung is one that helps that side
       const gpuMs = gpuLayer.recentGpuMs(nowMs);
       const bound = frameBound(gpuMs, event.budgetMs, event.p90Ms);
-      rungOrder = orderForBound(g.quality, g.renderScale, event.level - 1, bound, planOpts(g));
+      rungOrder = orderForBound(g.quality, g.renderScale, event.level - 1, bound, planOpts(g), gpuMs !== null);
+      // A resolution rung is not taken on a CPU-bound reading (with a timer, on desktop): the ladder stops short of those
+      // rungs until a reading isn't CPU-bound
+      const nextRung = ladderFor(g.quality, g.renderScale, planOpts(g))[event.level - 1]?.id;
+      if (resolutionStepRefused(nextRung, bound, gpuMs !== null, touchGraphics)) {
+        governor.capAt(event.level - 1);
+        console.info(`[quality] not stepping to ${nextRung}: GPU ${gpuMs!.toFixed(1)} ms a frame (${bound ?? "unclear"}), resolution steps wait until the frames aren't CPU-bound`);
+        sessionPerf?.note(nowMs, `resolution step ${nextRung} refused (GPU ${gpuMs!.toFixed(1)} ms, ${bound ?? "unclear"})`);
+        return;
+      }
       const opts = planOpts(g);
       rememberLevel(g.quality, g.renderScale, event.level, nowMs, opts);
       this.applyGraphics();
@@ -4327,15 +4446,34 @@ export class DriveSession {
       env.startPhysicalSky();
       this.applyGraphics();
     };
+    /** When the shaders' step began (ms), -1 before */
+    let shadersStartMs = -1;
     const settleWarmup = () => {
       if (warmupSettled || disposed) return;
       warmupSettled = true;
+      const nowMs = performance.now();
+      console.info(
+        `[gpu] session ready after ${(nowMs - loadStartMs).toFixed(0)} ms` +
+          (shadersStartMs >= 0 ? ` (assets ${(shadersStartMs - loadStartMs).toFixed(0)} ms, shaders ${(nowMs - shadersStartMs).toFixed(0)} ms)` : "")
+      );
       endPoolWarmUp();
       setAssetsReady(true);
       // A warm-up given up on before it began: the sky starts now
       startSkyForWarmUp();
     };
     let loggedFirstFrame = false;
+    /** The shaders' row on the loading screen (0-1), never going back */
+    let shaderBarAt = 0;
+    const shaderBar = (frac: number) => {
+      const f = Math.min(1, Math.max(shaderBarAt, frac));
+      if (f <= shaderBarAt && shaderBarAt > 0) return;
+      shaderBarAt = f;
+      assetProgress.progress("shaders", { loaded: Math.round(f * 1000), total: 1000 });
+    };
+    /** A stage of the sliced compile as a span of the shaders' row (its materials done of its total) */
+    const shaderSpan = (from: number, to: number) => (done: number, total: number) => {
+      if (total > 0) shaderBar(from + ((to - from) * done) / total);
+    };
     const checkAssets = () => {
       if (warmupStarted || disposed) return;
       const tasks = assetProgress.get().tasks;
@@ -4344,7 +4482,23 @@ export class DriveSession {
         .every((t) => t.status === "done" || t.status === "failed");
       if (!settled) return;
       warmupStarted = true;
+      shadersStartMs = performance.now();
+      console.info(`[gpu] assets in after ${(shadersStartMs - loadStartMs).toFixed(0)} ms; compiling`);
       assetProgress.begin("shaders");
+      // WebGPU: the precompiles' render objects built, out of those found, move the shaders' bar (to 85 %: the
+      // warm-up's uploads and frame are the rest)
+      if (prepared) {
+        const base = compileProgress(renderer);
+        const timer = setInterval(() => {
+          if (disposed || warmupSettled) {
+            clearInterval(timer);
+            return;
+          }
+          const p = compileProgress(renderer);
+          const total = p.total - base.total;
+          if (total > 0) shaderBar((0.85 * (p.done - base.done)) / total);
+        }, 200);
+      }
       // One frame later the car model has been swapped in by its own (earlier) listener
       requestAnimationFrame(() => {
         // No context to compile on: the circuit loads again on a new one (a compile started on a lost context polls
@@ -4378,6 +4532,7 @@ export class DriveSession {
             async () => {
               // Given up on already: the first frames compile what is left
               if (disposed || warmupSettled || gpuLost) return;
+              shaderBar(0.85);
               await warmUpGpu();
               if (disposed) return;
               visualFx.hidePrewarmed();
@@ -4392,7 +4547,49 @@ export class DriveSession {
           .finally(settleWarmup);
       });
     };
-    function compileForComposer(): Promise<unknown> {
+    /**
+     * WebGPU: the scene's pipelines for every pass that draws it, queued: the scene pass (hidden parts shown), the
+     * off-screen views (the mirrors', the probe's: the same formats), Ultra's see-through (OIT) pass and the sun's
+     * shadow (three's compileAsync builds neither of those two). Run again whenever something every material is keyed
+     * on has changed since (the probe's map on the cars, the physical sky's environment): only what changed builds,
+     * the rest comes from the cache, asynchronously either way. The warm-up's frames drew those on the draw path
+     */
+    function precompileSceneViews(why: string, root?: THREE.Object3D): Promise<unknown> {
+      if (!prepared) return Promise.resolve();
+      scene.updateMatrixWorld();
+      // The cars with the probe's map they will be drawn with (a car or the opponents' model new since its last turn)
+      reflectionProbe.applyNow(scene.environmentIntensity);
+      const target = postFx.composer.inputBuffer as THREE.RenderTarget | null;
+      let restoreParts = () => {};
+      const parts = { prepare: () => void (restoreParts = showHiddenParts()), restore: () => restoreParts() };
+      // The mirrors' view with the hidden parts shown as well (its own restore: each precompile runs on its own turn)
+      let restoreMirrorParts = () => {};
+      const mirrorParts = { prepare: () => void (restoreMirrorParts = showHiddenParts()), restore: () => restoreMirrorParts() };
+      // `root`: that part of the scene only (a car switch's new opponents), lit by the scene
+      const what = root ?? scene;
+      const lightsFrom = root ? scene : undefined;
+      const jobs: Promise<unknown>[] = [
+        precompile(renderer, what, camera, target, parts, `precompile scene (${why})`, lightsFrom),
+        offscreenBare ? Promise.resolve() : virtualMirror.prewarm(mirrorParts, root),
+      ];
+      if (webgpuKit) {
+        for (const p of webgpuKit.carPassPrecompiles(renderer, postFx as WebGPUPostFx, scene, what, env.sunLight, camera)) {
+          let restorePassParts = () => {};
+          const prepare = () => {
+            restorePassParts = showHiddenParts();
+            p.prepare();
+          };
+          const restore = () => {
+            p.restore();
+            restorePassParts();
+          };
+          jobs.push(precompile(renderer, what, p.camera ?? camera, p.target, { prepare, restore }, `${p.label.replace("car model", "scene")} (${why})`, lightsFrom));
+        }
+      }
+      return Promise.all(jobs.map((j) => j.catch((err) => console.warn(`[gpu] a precompile failed (${why})`, err))));
+    }
+    /** `scope`: a car switch compiles the opponents' new rigs and pools only (the circuit's are built already) */
+    function compileForComposer(scope?: THREE.Object3D): Promise<unknown> {
       // WebGPU: three r187's compileAsync keeps one precompile state per renderer and breaks when the frame loop draws
       // while it yields, so it goes through the one queue, which holds the frame loop's drawing meanwhile. The scene's
       // pipelines for the post chain's scene pass, then for the off-screen views' half-float targets (the mirrors', the
@@ -4444,13 +4641,7 @@ export class DriveSession {
         const wxStart = getTrackEnv().weather;
         postFx.setReflective?.(wetnessFromWater(wxStart.waterMm) > 0.05 || circuitWaterCount() > 0);
         postFx.setRain?.(wxStart.rainIntensity, 0);
-        const target = postFx.composer.inputBuffer as THREE.RenderTarget | null;
-        let restoreParts = () => {};
-        const parts = { prepare: () => void (restoreParts = showHiddenParts()), restore: () => restoreParts() };
-        // The mirrors' view with the hidden parts shown as well (its own restore: each precompile runs on its own turn)
-        let restoreMirrorParts = () => {};
-        const mirrorParts = { prepare: () => void (restoreMirrorParts = showHiddenParts()), restore: () => restoreMirrorParts() };
-        return Promise.all([precompile(renderer, scene, camera, target, parts, "precompile scene"), offscreenBare ? null : virtualMirror.prewarm(mirrorParts), compileTrackMaps()]);
+        return scope ? precompileSceneViews("new car", scope) : Promise.all([precompileSceneViews("scene"), compileTrackMaps()]);
       }
       // WebGL: the HUD mirror's composite (one small program, drawn onto the canvas)
       if (!offscreenBare) void virtualMirror.prewarm();
@@ -4458,9 +4649,10 @@ export class DriveSession {
       // and the reflection probe's view too (the warm-up's probe turn compiled it in one go otherwise)
       if (!hasParallelCompile(renderer)) {
         const stop = () => disposed || gpuLost || warmupSettled;
-        return compileView(renderer, scene, camera, { target: postFx.composer.inputBuffer, stop })
-          .then(() => compileProbeView(stop))
-          .then(() => compileShadowViews(camera, stop))
+        // Each material is a step of the shaders' row (the loading screen moves with the compile, a program at a time)
+        return compileView(renderer, scene, camera, { target: postFx.composer.inputBuffer, stop, progress: shaderSpan(0, 0.55) })
+          .then(() => compileProbeView(stop, shaderSpan(0.55, 0.7)))
+          .then(() => compileShadowViews(camera, stop, shaderSpan(0.7, 0.85)))
           .then(compileTrackMaps);
       }
       const prevTarget = renderer.getRenderTarget();
@@ -4582,14 +4774,14 @@ export class DriveSession {
      * with the main view's lights, once as the views without the player's car see them
      */
     const shadowDepthKeep = new Map<string, THREE.MeshDepthMaterial>();
-    const compileShadowViews = (view: THREE.Camera, stop: () => boolean, progress?: () => void): Promise<void> => {
+    const compileShadowViews = (view: THREE.Camera, stop: () => boolean, progress?: (done: number, total: number) => void): Promise<void> => {
       if (prepared) return Promise.resolve();
       const target = postFx.composer.inputBuffer;
       return compileShadowCasters(renderer, scene, view, { target, stop, progress }, shadowDepthKeep).then(() =>
         compileShadowCasters(renderer, scene, view, { target, stop, progress, leaveOut: carRig.root }, shadowDepthKeep)
       );
     };
-    const compileProbeView = (stop: () => boolean, progress?: () => void): Promise<void> => {
+    const compileProbeView = (stop: () => boolean, progress?: (done: number, total: number) => void): Promise<void> => {
       const view = reflectionProbe.filmingView();
       if (!view || prepared) return Promise.resolve();
       return compileView(renderer, scene, view.camera, { target: view.target, leaveOut: carRig.root, stop, progress });
@@ -4695,6 +4887,15 @@ export class DriveSession {
       };
       const slices = slicesByBytes([...textures], textureBytes, gentle ? WARMUP_UPLOAD_BYTES_GENTLE : WARMUP_UPLOAD_BYTES);
       let step = "textures";
+      /** Each step's time (ms), for the line at the end: where a slow PC's warm-up went */
+      const stepMs: string[] = [];
+      let stepAt = performance.now();
+      const enter = (next: string) => {
+        const now = performance.now();
+        stepMs.push(`${step} ${(now - stepAt).toFixed(0)}`);
+        stepAt = now;
+        step = next;
+      };
       try {
         for (const slice of slices) {
           if (stop()) return;
@@ -4704,7 +4905,7 @@ export class DriveSession {
         if (stop()) return;
         // The reflection probe's first full turn and prefilter: their programs differ from the main view's (another
         // target), so they compile here, not on lap one
-        step = "probe";
+        enter("probe");
         await compilesDone();
         if (stop()) return;
         // WebGPU: with the hidden parts shown (the parked opponents' blur discs: a car near the player's at speed
@@ -4719,11 +4920,17 @@ export class DriveSession {
         }
         await gpuDone();
         if (stop()) return;
+        // WebGPU: the probe's map is on the cars now (their materials' keys moved): built ahead of the frame below
+        if (prepared) {
+          enter("probe's map");
+          await precompileSceneViews("the probe's map");
+          if (stop()) return;
+        }
         // A gentle start draws the camera's view in parts first, each finished before the next: an object's first draw
         // with a material is the costly one (its shader specialised, its textures bound), so each part holds a few
         // materials' first draws at most rather than one submission holding them all
         if (gentle) {
-          step = "parts";
+          enter("parts");
           const drawn: THREE.Object3D[] = [];
           scene.traverseVisible((o) => {
             if ((o as THREE.Mesh).isMesh || (o as THREE.Points).isPoints || (o as THREE.Line).isLine) drawn.push(o);
@@ -4754,7 +4961,7 @@ export class DriveSession {
           }
           if (stop()) return;
         }
-        step = "frame";
+        enter("frame");
         await compilesDone();
         if (stop()) return;
         // WebGPU Ultra: the stages switched off for now (the lamps' beams, the sun's rays, a replay's focus, the rain's
@@ -4772,7 +4979,7 @@ export class DriveSession {
         // quality's first resolution step finds its targets and programs built (renderSizes: no upscale on Low or touch)
         const q = settings.graphics.quality;
         if (!prepared && !touchGraphics && (q === "medium" || q === "high") && postFx.warmUpscale) {
-          step = "upscale";
+          enter("upscale");
           postFx.warmUpscale(() => unculled(() => postFx.render(0)));
           await gpuDone();
         }
@@ -4780,11 +4987,13 @@ export class DriveSession {
         // going, then one more frame with it up (its clouds, the bake's sky, the post chain's sky stage)
         const sky = env.physicalSky;
         if (sky) {
-          step = "sky";
+          enter("sky");
           const until = performance.now() + SKY_WARMUP_WAIT_MS;
           while (!sky.ready && performance.now() < until && !stop()) await new Promise((r) => setTimeout(r, 50));
           if (stop()) return;
           if (sky.ready) {
+            // WebGPU: the sky's environment is every lit material's (their keys moved): built ahead of its frame
+            await precompileSceneViews("the sky's environment");
             await compilesDone();
             if (stop()) return;
             const restoreParts = showHiddenParts();
@@ -4800,11 +5009,10 @@ export class DriveSession {
       } catch (err) {
         console.warn(`GPU warm-up failed at the ${step} (the first frames will do it instead)`, err);
       }
-      if (process.env.NODE_ENV !== "production") {
-        console.info(
-          `[load] GPU warm-up: ${textures.size} textures in ${slices.length} run(s)${gentle ? ", camera's view only" : ""}, ${(performance.now() - t0).toFixed(0)} ms`
-        );
-      }
+      stepMs.push(`${step} ${(performance.now() - stepAt).toFixed(0)}`);
+      console.info(
+        `[gpu] warm-up: ${(performance.now() - t0).toFixed(0)} ms (${stepMs.join(", ")} ms), ${textures.size} textures in ${slices.length} run(s)${gentle ? ", camera's view only" : ""}`
+      );
     };
     const unsubscribeAssets = assetProgress.subscribe(checkAssets);
     const assetWatchdog = window.setInterval(() => {
@@ -7061,7 +7269,7 @@ export class DriveSession {
         startupMonitor?.begin();
         // Not in the aerial tour or while paused (once primed): reflections are static when the scene is frozen
         // WebGPU: not while a queued precompile yields either (three leaves its target and MRT outputs bound then)
-        if (!cameraRig.aerialUp && (!frozen || showHold || reflectionProbe.texture === null) && !(prepared && compileBusy(renderer))) {
+        if ((warmupSettled || !prepared) && !cameraRig.aerialUp && (!frozen || showHold || reflectionProbe.texture === null) && !(prepared && compileBusy(renderer))) {
           setPassScope("probe");
           try {
             reflectionProbe.update(podium.focus ?? preRaceShow.focus ?? physics.worldPosition, carRig.root, scene.environmentIntensity, nowMs);
@@ -7111,7 +7319,7 @@ export class DriveSession {
         const mirrorRefresh = mirrorClock.tick(drawIntervalMs);
         setPassScope("mirrors");
         try {
-          virtualMirror.update(mirrorRefresh, vmOn && !offscreenBare, carRig.chassisGroup, carRig.root);
+          virtualMirror.update(mirrorRefresh, vmOn && !offscreenBare && (warmupSettled || !prepared), carRig.chassisGroup, carRig.root);
         } finally {
           setPassScope(null);
         }
@@ -7123,7 +7331,7 @@ export class DriveSession {
         // too, where they are the only rear view
         setPassScope("mirrors");
         try {
-          wingMirrors?.update(mirrorRefresh, !offscreenBare && carMirrorsInShot && !podium.playing, carRig.chassisGroup);
+          wingMirrors?.update(mirrorRefresh, !offscreenBare && carMirrorsInShot && !podium.playing && (warmupSettled || !prepared), carRig.chassisGroup);
         } finally {
           setPassScope(null);
         }
@@ -7142,6 +7350,13 @@ export class DriveSession {
                     Boolean(track.pointToPoint)
                   );
           vr.render(scene, camera.position, camera.quaternion, hudModel, nowMs);
+        } else if (!warmupSettled && prepared) {
+          // WebGPU: nothing is drawn behind the loading screen until the warm-up is done with it (settleWarmup): these
+          // frames drew the whole scene before its patches and the warm-up's precompile, building every material on
+          // the draw path (~100 node builds, seconds of frozen page on a switch to Ultra), all built again once
+          // patched. The warm-up draws its own frames, each after a precompile. (WebGL keeps them: they give the
+          // reflection probe its first turns, so the cars' programs compile with its map; without them the warm-up
+          // compiled each car material twice, ~76 more programs on a Firefox start)
         } else {
           const t0 = loggedFirstFrame && !firstFrameLog ? 0 : performance.now();
           startupMonitor?.begin();
@@ -7387,6 +7602,11 @@ export class DriveSession {
       crowds?.dispose();
       flagPanels?.dispose();
       nightLights?.dispose();
+      headlightHost.removeFromParent();
+      if (headlightSlot) {
+        heldShadows.delete(headlightSlot.shadow);
+        headlightSlot.dispose();
+      }
       stormLightning?.dispose();
       opponentBeams?.dispose();
       env.dispose();

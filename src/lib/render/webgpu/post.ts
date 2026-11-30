@@ -71,7 +71,7 @@ import type { EffectComposer, Pass } from "postprocessing";
 // Types only: the values come in through `opts.look`, so this chunk shares no module with the WebGL bundle at run time
 import type { NodePhysicalSky, PostAtmosphere, PostCameraFx, PostFx, PostFxView, PostLook, PostVolumeLights } from "../golden-hour-environment";
 import { finiteRgb } from "./sky";
-import { setTargetMrt } from "../compile-queue";
+import { compileRunning, setTargetMrt } from "../compile-queue";
 import { SHEEN_ON, WET_MRT, octDecode } from "./wet-mrt";
 import { hash, valueNoise } from "./world-noise";
 import { setGhostRim } from "./ghost-rim";
@@ -442,6 +442,28 @@ const HDR = { knee: 1, full: 8, gain: 1.5 } as const;
  * the vector of what is under it, while opaque surfaces (no blending) write theirs as before. The condition is the
  * one three's pipeline uses to blend a material at all.
  */
+/**
+ * The scene pass's MRT outputs, one node per layout for the page: three keys every material's node build on the MRT
+ * node's identity (RenderContexts' state key), so a new one with each chain build (the sky stage coming in, a quality
+ * change) built every material of the scene again on the draw path
+ */
+const sceneMrts = new Map<string, ReturnType<typeof mrt>>();
+let wetZero: THREE.Node | null = null;
+function sceneMrt(useTraa: boolean, useSsr: boolean, useGi: boolean): ReturnType<typeof mrt> {
+  const key = `${useTraa ? 1 : 0}${useSsr ? 1 : 0}${useGi ? 1 : 0}`;
+  let outs = sceneMrts.get(key);
+  if (outs) return outs;
+  const outputs: Record<string, THREE.Node> = { output };
+  if (useTraa) outputs.velocity = sceneVelocity;
+  if (useSsr) outputs[WET_MRT] = wetZero ??= vec4(0);
+  if (useGi) outputs[ALBEDO_MRT] = sceneAlbedo;
+  outs = mrt(outputs);
+  if (useTraa) outs.setBlendMode("velocity", VELOCITY_BLEND);
+  if (useGi) outs.setBlendMode(ALBEDO_MRT, VELOCITY_BLEND);
+  sceneMrts.set(key, outs);
+  return outs;
+}
+
 const sceneVelocity = Fn((builder: THREE.NodeBuilder) => {
   const m = builder.material as THREE.Material | null;
   const blended = m !== null && m.blending !== THREE.NoBlending && (m.blending !== THREE.NormalBlending || m.transparent);
@@ -1118,7 +1140,28 @@ export function createWebGPUPostFx(
    * (Re)builds a chain's graph for the quality, camera and HDR stage now; a new sample count needs a new scene target.
    * `why` goes to the console under `?profile` (a rebuild costs the next frame its node builds and pipelines)
    */
+  /**
+   * Rebuilds asked for while a pipeline precompile runs, done once it has finished. A rebuild disposes the chain's
+   * scene target and its depth texture, which the precompile's queued pipelines still read their depth format from
+   * (Firefox: "Missing required 'format' member of GPUDepthStencilState", each such pipeline failed)
+   */
+  const deferredBuilds = new Map<Chain, string>();
   const build = (chain: Chain, why: string) => {
+    if (chain.key !== "" && compileRunning(renderer)) {
+      if (logBuilds && !deferredBuilds.has(chain)) console.info(`[gpu] post chain rebuild waits for a precompile: ${why}`);
+      deferredBuilds.set(chain, why);
+      return;
+    }
+    deferredBuilds.delete(chain);
+    buildNow(chain, why);
+  };
+  const flushDeferredBuilds = () => {
+    if (deferredBuilds.size === 0 || compileRunning(renderer)) return;
+    const pending = [...deferredBuilds];
+    deferredBuilds.clear();
+    for (const [chain, why] of pending) buildNow(chain, `${why} (after a precompile)`);
+  };
+  const buildNow = (chain: Chain, why: string) => {
     if (logBuilds) console.info(`[gpu] post chain built: ${why}${chain.main ? "" : " (side screen)"}`);
     disposeParts(chain);
     const has = stagesFor(chain);
@@ -1172,14 +1215,7 @@ export function createWebGPUPostFx(
     if (useTraa || useSsr || useGi) {
       // The resolve reprojects by the velocity; the wet reflections trace from what the mirroring surfaces wrote; the
       // bounce light tints by the surfaces' own colour
-      const outputs: Record<string, THREE.Node> = { output };
-      if (useTraa) outputs.velocity = sceneVelocity;
-      if (useSsr) outputs[WET_MRT] = vec4(0);
-      if (useGi) outputs[ALBEDO_MRT] = sceneAlbedo;
-      const outs = mrt(outputs);
-      if (useTraa) outs.setBlendMode("velocity", VELOCITY_BLEND);
-      if (useGi) outs.setBlendMode(ALBEDO_MRT, VELOCITY_BLEND);
-      scenePass.setMRT(outs);
+      scenePass.setMRT(sceneMrt(useTraa, useSsr, useGi));
       // 8 bits a channel: four half-float outputs would pass WebGPU's 32 bytes per sample
       if (useGi) scenePass.getTexture(ALBEDO_MRT).type = THREE.UnsignedByteType;
       setTargetMrt(scenePass.renderTarget, scenePass.getMRT());
@@ -1540,6 +1576,7 @@ export function createWebGPUPostFx(
   };
 
   const disposeChain = (chain: Chain) => {
+    deferredBuilds.delete(chain);
     disposeParts(chain);
     chain.pipeline.dispose();
   };
@@ -1788,6 +1825,7 @@ export function createWebGPUPostFx(
         fogTime.value = (fogTime.value + lastDt) % 3600;
       }
       if (rained && Number.isFinite(dtSeconds) && dtSeconds > 0) rainTime.value = (rainTime.value + Math.min(0.1, dtSeconds)) % 3600;
+      flushDeferredBuilds();
       if (sky) {
         sky.tick(dtSeconds);
         // The clouds and the haze come and go with the preset and the weather: the main chain is rebuilt then

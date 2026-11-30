@@ -907,6 +907,7 @@
     "carAutoSwitched": "Zu {car} gewechselt: Lobby auf {rule} beschränkt",
     "carBlockedByLobby": "Auto in dieser Lobby auf {rule} beschränkt",
     "webgpuFallback": "Ultra konnte WebGPU hier nicht starten, daher ist vorerst Hoch aktiv",
+    "webgpuFirefox": "Ultras WebGPU läuft in Firefox noch nicht, daher ist Hoch aktiv",
     "preparingLights": "Die Beleuchtung wird für die neuen Bedingungen vorbereitet …"
   },
   "telemetryHud": {
