@@ -11,7 +11,15 @@
 import {
   TOUCH_CHROME,
   TOUCH_NOTE_MIN,
+  TOUCH_PART_MARGIN,
+  clampTouchPart,
   fitTouchLayout,
+  placeTouchParts,
+  touchPartBoxes,
+  touchPartFromFit,
+  touchPartOf,
+  type TouchClusters,
+  type TouchPartsContext,
   phoneHudKeepOuts,
   touchButtonSlots,
   touchClusters,
@@ -31,6 +39,17 @@ import {
   type TouchLayout,
 } from '../../src/lib/settings/player-settings';
 import { SETTINGS_SPLIT } from '../../src/lib/account/save-model';
+import {
+  TOUCH_PART_IDS,
+  TOUCH_PART_SCALE_MAX,
+  TOUCH_PART_SCALE_MIN,
+  parseTouchParts,
+  touchOrientation,
+  touchPartsMoved,
+  withTouchLayoutParts,
+  type TouchLayoutParts,
+  type TouchPartId,
+} from '../../src/lib/settings/touch-parts';
 
 const failures: string[] = [];
 const check = (name: string, ok: boolean, detail = '') => {
@@ -278,6 +297,144 @@ for (const screen of [screenNamed('phone 844'), screenNamed('13"'), screenNamed(
 check('manual F1 car: six over the pedals', touchButtonSlots(F1, false).right === 6 && touchButtonSlots(F1, false).left === 0);
 check('manual F1 car with tilt: shift down by the brake, five by the throttle', touchButtonSlots(F1, true).left === 1 && touchButtonSlots(F1, true).right === 5);
 check('automatic, no ERS, aero or lamps: reverse alone', touchButtonSlots(PLAIN, false).right === 1);
+
+// ---- Placed in the layout editor (touch-parts.ts, #292)
+
+/** The context a placement is worked out in: the car's clusters, the widest the car could get, the safe frame */
+function partsCtx(c: Case): { input: TouchFitInput; ctx: TouchPartsContext; f: TouchFit } {
+  const input = inputOf(c);
+  const tilt = Boolean(c.tilt);
+  const m = touchMetrics(c.width, c.height);
+  const widest: TouchClusters = touchClusters(m, {
+    layout: c.layout,
+    tilt,
+    tiltNote: Boolean(c.tiltNote),
+    slots: touchButtonSlots({ autoGearbox: (c.car ?? F1).autoGearbox, hasErs: true, hasAero: true, headlights: true }, tilt),
+  });
+  const f = fitTouchLayout(input);
+  return { input, ctx: { clusters: input.clusters, widest, frame: f.frame }, f };
+}
+const partsUsed = (ctx: TouchPartsContext) =>
+  TOUCH_PART_IDS.filter((id) => [...ctx.clusters.left.map((it) => touchPartOf(it.id, 'left')), ...ctx.clusters.right.map((it) => touchPartOf(it.id, 'right'))].includes(id));
+/** Within a quarter of a pixel: a part is saved to a hundredth of a percent */
+const near = (a: Box, b: Box) => Math.abs(a.x - b.x) < 0.25 && Math.abs(a.y - b.y) < 0.25 && Math.abs(a.w - b.w) < 0.25 && Math.abs(a.h - b.h) < 0.25;
+const sameItems = (a: TouchFit, b: TouchFit) => a.items.length === b.items.length && a.items.every((it, i) => it.id === b.items[i].id && near(it.box, b.items[i].box) && Math.abs(it.scale - b.items[i].scale) < 1e-3);
+
+{
+  // No part, or parts the controls up now do not use: today's layout, the very same object
+  const issues: string[] = [];
+  let n = 0;
+  for (const screen of SCREENS) {
+    for (const layout of ['sliders', 'buttons'] as const) {
+      for (const mode of ['plain', 'tilt', 'note'] as const) {
+        for (const size of [TOUCH_SIZE_MIN, 1, TOUCH_SIZE_MAX]) {
+          for (const share of SHARES) {
+            const c: Case = { ...screen, layout, tilt: mode === 'tilt', tiltNote: mode === 'note', size, inset: share, lift: share };
+            const { input, ctx } = partsCtx(c);
+            const f = fitTouchLayout(input);
+            n++;
+            if (placeTouchParts(f, ctx, undefined) !== f || placeTouchParts(f, ctx, {}) !== f) issues.push(`${screen.name} ${layout}/${mode}: no parts moved something`);
+            const other: TouchLayoutParts = mode === 'tilt' ? { steer: { x: 10, y: -10, scale: 1.4 }, pedals: { x: -10, y: -10, scale: 1.4 } } : { brake: { x: 10, y: -10, scale: 1.4 }, gearButtons: { x: 5, y: -5, scale: 1 } };
+            if (placeTouchParts(f, ctx, other) !== f) issues.push(`${screen.name} ${layout}/${mode}: another arrangement's parts moved something`);
+            // A part taken from the fit (the editor's first touch of a cluster) puts it back where it was
+            const fromFit: TouchLayoutParts = {};
+            for (const id of partsUsed(ctx)) fromFit[id] = touchPartFromFit(f, ctx, id) ?? undefined;
+            const g = placeTouchParts(f, ctx, fromFit);
+            if (!sameItems(f, g)) issues.push(`${screen.name} ${layout}/${mode} size ${size} share ${share}: a cluster jumped when first touched`);
+          }
+        }
+      }
+    }
+  }
+  check(`no parts: the layout exactly as before (${n} layouts); a first touch moves nothing`, issues.length === 0, issues.slice(0, 3).join(' | '));
+}
+{
+  // Anywhere, at any size: every cluster stays inside the safe frame (so out of the home indicator), at its widest row
+  const issues: string[] = [];
+  let n = 0;
+  for (const screen of SCREENS) {
+    for (const layout of ['sliders', 'buttons'] as const) {
+      for (const mode of ['plain', 'tilt', 'note'] as const) {
+        for (const car of [F1, PLAIN]) {
+          const c: Case = { ...screen, layout, tilt: mode === 'tilt', tiltNote: mode === 'note', car };
+          const { ctx, f } = partsCtx(c);
+          const wide = partsCtx({ ...c, car: { ...car, hasErs: true, hasAero: true, headlights: true } });
+          for (const id of partsUsed(ctx)) {
+            for (const x of [-100, -37, 0, 41, 100]) {
+              for (const y of [-100, -20, 0, 100]) {
+                for (const scale of [TOUCH_PART_SCALE_MIN, 1, 1.5, TOUCH_PART_SCALE_MAX]) {
+                  n++;
+                  const parts: TouchLayoutParts = { [id]: { x, y, scale } };
+                  const placed = placeTouchParts(f, ctx, parts);
+                  // The same part with every button the car can show must fit too
+                  const widePlaced = placeTouchParts(wide.f, { ...wide.ctx, clusters: ctx.widest }, parts);
+                  for (const fitted of [placed, widePlaced]) {
+                    for (const it of fitted.items) {
+                      if (touchPartOf(it.id, it.side) !== id) continue;
+                      const b = it.box;
+                      const M = TOUCH_PART_MARGIN - 1e-6;
+                      if (b.x < M || b.y < M || b.x + b.w > f.frame.W - M || b.y + b.h > f.frame.H - M) issues.push(`${screen.name} ${layout}/${mode} ${id} at ${x},${y} ×${scale}: ${it.id} ${round(b)} off the frame ${f.frame.W}x${f.frame.H}`);
+                      if (it.id === 'buttons' && touchMetrics(screen.width, screen.height).button * it.scale < 44 - 1e-6) issues.push(`${screen.name} ${id} ×${scale}: buttons under 44 px`);
+                      if (it.id === 'note' && it.scale < 1) issues.push(`${screen.name} ${id} ×${scale}: tilt note shrunk`);
+                    }
+                  }
+                  const once = clampTouchPart(ctx, id, parts[id]!);
+                  const twice = clampTouchPart(ctx, id, once);
+                  if (JSON.stringify(once) !== JSON.stringify(twice)) issues.push(`${screen.name} ${id}: clamping twice moved it again`);
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+  check(`placed anywhere at any size (${n} placements): inside the safe frame, buttons 44 px or more`, issues.length === 0, issues.slice(0, 3).join(' | '));
+}
+{
+  const c: Case = { width: 844, height: 390, safe: NOTCH_SAFE, layout: 'sliders' };
+  const { input, ctx, f } = partsCtx(c);
+  const parts: TouchLayoutParts = { pedals: { x: -20, y: -25, scale: 1.3 } };
+  const a = placeTouchParts(fitTouchLayout({ ...input, size: TOUCH_SIZE_MIN }), ctx, parts);
+  const b = placeTouchParts(fitTouchLayout({ ...input, size: TOUCH_SIZE_MAX, inset: 1, lift: 1 }), ctx, parts);
+  check('a placed cluster stays put whatever Size, Distance and Height say', round(boxOf(a, 'pedals')!) === round(boxOf(b, 'pedals')!), `${round(boxOf(a, 'pedals')!)} vs ${round(boxOf(b, 'pedals')!)}`);
+  check('… while the clusters left where they were still follow them', round(boxOf(a, 'steer')!) !== round(boxOf(b, 'steer')!));
+  const home = boxOf(placeTouchParts(f, ctx, { pedals: { x: 0, y: 0, scale: 1 } }), 'pedals')!;
+  const moved = boxOf(placeTouchParts(f, ctx, parts), 'pedals')!;
+  check('a part moves its bottom-right corner by a share of the safe frame', Math.abs(moved.x + moved.w - (home.x + home.w - 0.2 * f.frame.W)) < 0.01 && Math.abs(moved.y + moved.h - (home.y + home.h - 0.25 * f.frame.H)) < 0.01);
+  check('… and grows from that corner', Math.abs(moved.w - 1.3 * home.w) < 0.01 && Math.abs(moved.h - 1.3 * home.h) < 0.01);
+  const steer = placeTouchParts(fit({ ...c, tiltNote: true }), partsCtx({ ...c, tiltNote: true }).ctx, { steer: { x: 30, y: -40, scale: 0.8 } });
+  const pad = boxOf(steer, 'steer')!;
+  const note = boxOf(steer, 'note')!;
+  check('the tilt note goes with the steering, over it', Math.abs(note.x - pad.x) < 0.01 && note.y + note.h < pad.y && pad.y - (note.y + note.h) < 12 && steer.noteMaxW.left > 0);
+  const tilt = partsCtx({ ...c, tilt: true });
+  const left = placeTouchParts(tilt.f, tilt.ctx, { gearButtons: { x: 10, y: 0, scale: 1 } });
+  check('tilt: the gear buttons by the brake move alone, the brake stays', round(boxOf(left, 'brake', 'left')!) === round(boxOf(tilt.f, 'brake', 'left')!) && boxOf(left, 'buttons', 'left')!.x > boxOf(tilt.f, 'buttons', 'left')!.x + 50);
+  const boxes = touchPartBoxes(placeTouchParts(f, ctx, parts));
+  check('the editor frames each cluster: steering, pedals, driving buttons', Object.keys(boxes).sort().join(',') === 'buttons,pedals,steer' && round(boxes.pedals!) === round(moved));
+  // A layout made with a one-button car keeps a six-button car's row on screen
+  const plain = partsCtx({ ...c, car: PLAIN });
+  const far = placeTouchParts(plain.f, plain.ctx, { buttons: { x: -100, y: 0, scale: 1 } });
+  const row = boxOf(far, 'buttons')!;
+  // An automatic gearbox's widest: reverse, Boost, Overtake, active aero and the headlamp
+  const widestRow = touchMetrics(844, 390).button * 5 + 8 * 4;
+  check('the driving buttons are kept on screen at the widest row the car could show', row.x + row.w - widestRow >= TOUCH_PART_MARGIN - 1e-6, `${row.x + row.w - widestRow}`);
+}
+{
+  // Kept per orientation, saved on the device, clamped, malformed dropped
+  check('a phone on its side and stood up keep their own placements', touchOrientation(844, 390) === 'landscape' && touchOrientation(390, 844) === 'portrait' && touchOrientation(1024, 1024) === 'landscape');
+  const landscape: TouchLayoutParts = { pedals: { x: -12.346, y: -20, scale: 1.25 }, steer: { x: 0, y: 0, scale: 1 } };
+  const parts = withTouchLayoutParts({}, 'landscape', landscape);
+  check('placing in landscape leaves portrait as it comes', touchPartsMoved(parts, 'landscape') && !touchPartsMoved(parts, 'portrait') && touchPartsMoved(parts));
+  const saved = parsePlayerSettings(JSON.parse(JSON.stringify({ touch: { mode: 'on', size: 1.2, parts } }))).touch;
+  check('placements survive a save and reload, to a hundredth', saved.parts.landscape?.pedals?.x === -12.35 && saved.parts.landscape?.pedals?.scale === 1.25 && saved.size === 1.2);
+  check('a part at its 100 % spot is kept (it holds the cluster there at any Size)', saved.parts.landscape?.steer?.scale === 1);
+  const bad = parseTouchParts({ landscape: { pedals: { x: 500, y: -500, scale: 9 }, wheel: { x: 1, y: 1, scale: 1 }, steer: { x: 'a', y: 0, scale: 1 } }, sideways: { pedals: { x: 1, y: 1, scale: 1 } }, portrait: {} });
+  check('out of range clamped; unknown, malformed and empty dropped', bad.landscape?.pedals?.x === 100 && bad.landscape?.pedals?.y === -100 && bad.landscape?.pedals?.scale === TOUCH_PART_SCALE_MAX && Object.keys(bad.landscape ?? {}).join() === 'pedals' && Object.keys(bad).join() === 'landscape');
+  check('a save from before the editor has no placements', Object.keys(parsePlayerSettings({ touch: { mode: 'on', size: 1.3 } }).touch.parts).length === 0 && Object.keys(parsePlayerSettings({}).touch.parts).length === 0);
+  check('reset: an orientation emptied is dropped', !('landscape' in withTouchLayoutParts(parts, 'landscape', {})));
+  check('every cluster has a part id', (['steer', 'note', 'pedals', 'brake', 'throttle'] as const).every((id) => touchPartOf(id, 'left') !== null) && touchPartOf('buttons', 'left') === ('gearButtons' satisfies TouchPartId) && touchPartOf('buttons', 'right') === 'buttons' && touchPartOf('centre', 'centre') === null);
+}
 
 // ---- The saved settings
 

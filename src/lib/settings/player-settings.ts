@@ -56,6 +56,7 @@ import { AI_SKILL_DEFAULT } from "@/lib/sim/ai-tuning";
 import { DEFAULT_DEVICE_ASSIST_TUNING, sanitizeAssistTuning, type DeviceAssistTuning } from "@/lib/sim/steering-assist";
 import { DEFAULT_HUD_PRESET, parseHudPreset, type HudPreset } from "@/lib/settings/hud-layouts";
 import { parseHudParts, type HudParts } from "@/lib/settings/hud-parts";
+import { parseTouchParts, type TouchParts } from "@/lib/settings/touch-parts";
 import { SIM_REALISM_LEVELS, type SimRealism } from "@/lib/sim/sim-realism";
 import { DAMAGE_LEVELS, type DamageLevel } from "@/lib/sim/car-damage";
 import { DEFAULT_SESSION_CONDITIONS, sanitizeConditions, type SessionConditions } from "@/lib/sim/weather";
@@ -385,6 +386,8 @@ export interface TouchSettings {
   inset: number;
   /** How far the two clusters move up from the bottom, as a share of the room under the HUD (0..1) */
   lift: number;
+  /** Clusters the player moved and resized in the layout editor, per orientation (touch-parts.ts): these stay put */
+  parts: TouchParts;
 }
 
 /** The touch controls' size range: small enough for a phone held close, big enough for a 13-inch tablet's thumbs */
@@ -558,6 +561,7 @@ export const DEFAULT_TOUCH_SETTINGS: TouchSettings = {
   size: 1,
   inset: 0,
   lift: 0,
+  parts: {},
 };
 
 /** The race music 12 dB under the menus' (a quarter of the level), under the engine and the tyres */
@@ -979,6 +983,7 @@ function parseTouch(v: unknown): TouchSettings {
     size: num(v.size, TOUCH_SIZE_MIN, TOUCH_SIZE_MAX, d.size),
     inset: num(v.inset, 0, 1, d.inset),
     lift: num(v.lift, 0, 1, d.lift),
+    parts: parseTouchParts(v.parts),
   };
 }
 
