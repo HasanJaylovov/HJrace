@@ -423,8 +423,8 @@ func TestScannerDoesNotHoldTheList(t *testing.T) {
 	sc.Close()
 }
 
-// A download with no circuit or car in it says what it holds instead, as those passed round beside cars do: an app, a
-// Custom Shaders Patch add-on, Content Manager presets, liveries, a car's update without its model. One with a car in
+// A download with no circuit or car in it says what it holds instead, as those passed round beside cars do: an app, an
+// extension's add-on, Content Manager presets, liveries, a car's update without its model. One with a car in
 // it says nothing of the rest.
 func TestDescribeWhatIsNoCar(t *testing.T) {
 	dir := t.TempDir()
@@ -445,7 +445,7 @@ func TestDescribeWhatIsNoCar(t *testing.T) {
 		"RB22/RB22/RB22/extension/ext_config.ini":     "",
 		"pack/content/cars/car_a/data.acd":            "acd",
 		"pack/content/cars/car_a/a.kn5":               "kn5",
-		"pack/apps/lua/RSS_Settings/src/settings.lua": "--",
+		"pack/apps/lua/Car_Settings/src/settings.lua": "--",
 		"model_only/car.kn5":                          "kn5",
 		"notes/readme.txt":                            "nothing here",
 	})
@@ -459,7 +459,7 @@ func TestDescribeWhatIsNoCar(t *testing.T) {
 	}
 	want := map[string]string{
 		"AetherX.rar":         "Assetto Corsa app",
-		"assist.zip":          "Custom Shaders Patch add-on",
+		"assist.zip":          "add-on for an Assetto Corsa extension",
 		"Preview presets.zip": "Content Manager presets",
 		"data.rar":            "a car's data but not its model",
 		"f1_2025_mod.zip":     "a car's data but not its model",

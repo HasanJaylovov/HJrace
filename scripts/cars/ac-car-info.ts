@@ -214,27 +214,27 @@ export function findKn5(carDir: string, lod0?: string): string | null {
 
 /**
  * Whether a kn5 model can be read: a plain one starts with "sc6969"; an encrypted one (the game's, some paid mods')
- * doesn't, and one Custom Shaders Patch encrypted starts so but is a decoy (`kn5CspEncrypted`)
+ * doesn't, and one an extension encrypted starts so but is a decoy (`kn5ExtEncrypted`)
  */
 export function kn5IsPlain(path: string): boolean {
   const fd = openSync(path, 'r');
   try {
     const head = Buffer.alloc(6);
     readSync(fd, head, 0, 6, 0);
-    return head.toString('latin1') === 'sc6969' && !kn5CspEncrypted(fd, statSync(path).size);
+    return head.toString('latin1') === 'sc6969' && !kn5ExtEncrypted(fd, statSync(path).size);
   } finally {
     closeSync(fd);
   }
 }
 
 /**
- * Whether a kn5 (open as `fd`, `size` bytes) is one Custom Shaders Patch's KN5 encryption made: after its node tree,
+ * Whether a kn5 (open as `fd`, `size` bytes) is one an extension's KN5 encryption made: after its node tree,
  * where a plain kn5 ends, come the named blocks that hold the real model (`ver.<mesh>.x`, `tex.<texture>.d`,
  * `met.user.a`, `acd.checksum.e`), and the kn5 before them is a decoy (a shattered model in 1 x 1 blue textures). As
- * port_ac_car.py `csp_encrypted_tail` reads it; a file this walk can't follow is left to the porter, which also knows
+ * port_ac_car.py `ext_encrypted_tail` reads it; a file this walk can't follow is left to the porter, which also knows
  * the decoy by its look
  */
-function kn5CspEncrypted(fd: number, size: number): boolean {
+function kn5ExtEncrypted(fd: number, size: number): boolean {
   let o = 6;
   const buf = Buffer.alloc(1024);
   const read = (n: number): Buffer => {

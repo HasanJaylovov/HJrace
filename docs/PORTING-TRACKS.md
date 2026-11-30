@@ -98,7 +98,7 @@ npm run mod -- inspect <track folder>
 
 It lists each layout, every value it reads or guesses, the models it leaves out, and why a folder can't be converted.
 
-- **Ship the whole circuit.** About half of the folders that failed weren't circuits: they were add-ons and updates for a circuit installed separately, holding a layout's AI lane and settings, cameras, or Custom Shaders Patch configs, without the `.kn5` models. The converter refuses these and tells the player to convert the circuit's own folder. If yours is an update, add a `track_link.txt` saying where to get the circuit; the message names it.
+- **Ship the whole circuit.** About half of the folders that failed weren't circuits: they were add-ons and updates for a circuit installed separately, holding a layout's AI lane and settings, cameras, or extension configs, without the `.kn5` models. The converter refuses these and tells the player to convert the circuit's own folder. If yours is an update, add a `track_link.txt` saying where to get the circuit; the message names it.
 - **Fill in `ui_track.json` for every layout.** The values left out most often:
   - **`author`**: missing in about a third of layouts. The converter then guesses the credit.
   - **`description`**: two thirds of layouts give only the circuit's name.

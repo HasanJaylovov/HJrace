@@ -483,8 +483,8 @@ func detectFolder(t importTree, dir string) (kind, file string) {
 }
 
 // describeUnknown says what a download with no circuit or car in it holds instead, from what Assetto Corsa downloads
-// pass around beside cars and circuits: an update for a car (its data without its model), liveries, an app, a Custom
-// Shaders Patch add-on, Content Manager presets, or a model without the files that make it a car or a circuit. ""
+// pass around beside cars and circuits: an update for a car (its data without its model), liveries, an app, an
+// extension's add-on, Content Manager presets, or a model without the files that make it a car or a circuit. ""
 // when nothing tells.
 func describeUnknown(t importTree) string {
 	var kn5, carData, skins, apps, extension, cmPresets bool
@@ -530,7 +530,7 @@ func describeUnknown(t importTree) string {
 	case apps:
 		return "It is an Assetto Corsa app (apps/), which runs in Assetto Corsa only: there is no circuit or car in it."
 	case extension:
-		return "It is a Custom Shaders Patch add-on (extension/), which runs in Assetto Corsa only: there is no circuit or car in it."
+		return "It is an add-on for an Assetto Corsa extension (extension/), which runs in Assetto Corsa only: there is no circuit or car in it."
 	case cmPresets:
 		return "It holds Content Manager presets, which LibreCorsa doesn't use: there is no circuit or car in it."
 	}

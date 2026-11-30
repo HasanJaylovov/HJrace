@@ -220,7 +220,7 @@ def driver_setup(pac, car_dir, data, quiet=False):
     content = os.path.dirname(os.path.dirname(os.path.normpath(os.path.abspath(car_dir))))
     drivers = os.path.join(content, 'driver')
     kn5 = os.path.join(drivers, f'{name}.kn5')
-    # Custom Shaders Patch's encrypted data: a driver3d.ini that reads as no ini at all hides which model it seats
+    # An extension's encrypted data: a driver3d.ini that reads as no ini at all hides which model it seats
     unread = not name and not cp.sections()
     if not name or not os.path.isfile(kn5):
         if not name and not unread:

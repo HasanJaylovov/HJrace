@@ -177,7 +177,7 @@ LANE_NOT = re.compile(r'payload|\.(7z|zip|rar|ini|txt|bin|json|png|jpg)$', re.I)
 
 def lane_candidates(src, layout):
     """The files that may hold the layout's AI lane, the best first, as paths in the layout's folder: ai/fast_lane.ai,
-    CSP's packed ai/fast_lane.aip, a lane kept under another name in ai/, and Content Manager's data/ideal_line.ai.
+    an extension's packed ai/fast_lane.aip, a lane kept under another name in ai/, and Content Manager's data/ideal_line.ai.
     Which of them is a usable lane (one that isn't empty and lies on the road) the porter decides as it builds"""
     base = os.path.join(src, layout) if layout else src
     out = []
@@ -248,15 +248,15 @@ def not_a_circuit(src):
     folder = os.path.basename(os.path.normpath(src))
     files = [f for f in os.listdir(src)]
     link = next((f for f in files if re.match(r'track[ _-]?link.*\.txt$', f, re.I)), None)
-    # Models in extension/ are Custom Shaders Patch objects (billboards, flags) for a circuit installed separately
+    # Models in extension/ are an extension's objects (billboards, flags) for a circuit installed separately
     if not has_models(src) and not any(d.lower() != 'extension' and os.path.isdir(os.path.join(src, d))
                                        and has_models(os.path.join(src, d)) for d in files):
         kinds = []
         for d in [src] + [os.path.join(src, f) for f in files if os.path.isdir(os.path.join(src, f))]:
             if os.path.isdir(os.path.join(d, 'data')) and 'settings or cameras (data/)' not in kinds:
                 kinds.append('settings or cameras (data/)')
-            if os.path.isdir(os.path.join(d, 'extension')) and 'Custom Shaders Patch configs (extension/)' not in kinds:
-                kinds.append('Custom Shaders Patch configs (extension/)')
+            if os.path.isdir(os.path.join(d, 'extension')) and 'extension configs (extension/)' not in kinds:
+                kinds.append('extension configs (extension/)')
         held = f'only {" and ".join(kinds)}' if kinds else 'no circuit files'
         return (f'"{folder}" is not a whole circuit: it has no 3D models (.kn5) and no AI lane (ai/fast_lane.ai), {held}. '
                 'It is an add-on for a circuit installed separately' + (f' (its "{link}" says where to get it)' if link else '')
@@ -431,7 +431,7 @@ def models(src, layout):
                 continue
             if f not in out:
                 out.append(f)
-        # The circuit's own models missing: only a layout's Custom Shaders Patch objects (billboards) left, or the model
+        # The circuit's own models missing: only a layout's extension objects (billboards) left, or the model
         # named after the track folder gone with most of the others, a few add-ons (marshals, cones) left. No road
         main = os.path.basename(os.path.normpath(src)).lower() + '.kn5'
         if missing and ((out and all(re.search(r'(^|/)extension/', f, re.I) for f in out))
@@ -482,31 +482,31 @@ def kunos_circuit(src, ui, kn5_files):
 
 
 def encrypted_model(src, kn5_files):
-    """Why the layout can't be read: an encrypted model among the ones it loads (some paid mods'), or None. One Custom
-    Shaders Patch encrypted starts as a plain kn5 does, but is a decoy (`csp_encrypted_kn5`)"""
+    """Why the layout can't be read: an encrypted model among the ones it loads (some paid mods'), or None. One that an
+    extension encrypted starts as a plain kn5 does, but is a decoy (`ext_encrypted_kn5`)"""
     for f in kn5_files:
         path = os.path.join(src, f)
         with open(path, 'rb') as fh:
             if fh.read(6) != b'sc6969':
                 return f'its model "{f}" is encrypted (some paid mods are): it can\'t be read'
-        if csp_encrypted_kn5(path):
-            return (f'its model "{f}" is encrypted by Custom Shaders Patch (some paid mods are): read by anything but '
-                    'the patch it is a decoy, a shattered model in flat blue, so it can\'t be read')
+        if ext_encrypted_kn5(path):
+            return (f'its model "{f}" is encrypted by an extension (some paid mods are): read by anything but '
+                    'the extension it is a decoy, a shattered model in flat blue, so it can\'t be read')
     return None
 
 
-_CSP_BLOCK = re.compile(rb'[a-z]{3}\.[\x20-\x7e]')
+_EXT_BLOCK = re.compile(rb'[a-z]{3}\.[\x20-\x7e]')
 
 
 class _PastTheEnd(Exception):
     pass
 
 
-def csp_encrypted_kn5(path):
-    """Whether the kn5 at `path` is one Custom Shaders Patch's KN5 encryption made: after its node tree, where a plain
+def ext_encrypted_kn5(path):
+    """Whether the kn5 at `path` is one an extension's KN5 encryption made: after its node tree, where a plain
     kn5 ends, come the named blocks holding the real model (`ver.<mesh>.x`, `tex.<texture>.d`, `met.user.a`,
     `acd.checksum.e`), and the kn5 before them is a decoy. Walked by seeking, reading only the records' heads (as
-    scripts/cars/ac-car-info.ts `kn5CspEncrypted` does); a file the walk can't follow is not called encrypted"""
+    scripts/cars/ac-car-info.ts `kn5ExtEncrypted` does); a file the walk can't follow is not called encrypted"""
     size = os.path.getsize(path)
     with open(path, 'rb') as fh:
         pos = [6]
@@ -603,7 +603,7 @@ def csp_encrypted_kn5(path):
             n = i32()
             if not 2 < n <= 1024 or pos[0] + n > size:
                 return False
-            return _CSP_BLOCK.match(read(n)) is not None
+            return _EXT_BLOCK.match(read(n)) is not None
         except (_PastTheEnd, RecursionError, struct.error):
             return False
 
@@ -852,7 +852,7 @@ def track_folder(src, layout=None):
     inner = os.path.join(src, 'content', 'tracks')
     for root in (inner, src):
         if os.path.isdir(root):
-            # Not extension/: Custom Shaders Patch objects for a circuit installed separately (not_a_circuit says so)
+            # Not extension/: an extension's objects for a circuit installed separately (not_a_circuit says so)
             subs = [os.path.join(root, d) for d in os.listdir(root)
                     if os.path.isdir(os.path.join(root, d)) and d.lower() != 'extension']
             cands = [d for d in subs if has_models(d)]

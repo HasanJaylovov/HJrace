@@ -146,7 +146,7 @@ const holdsCarIni = (dir: string): boolean => filesOf(dir).some((f) => f.toLower
 
 /**
  * The physics files a protected mod keeps encrypted inside its data.acd: one that holds nothing but a comment of one
- * long encoded token (Custom Shaders Patch's protection), or a car.ini cut to its pit-stop times beside a
+ * long encoded token (an extension's protection), or a car.ini cut to its pit-stop times beside a
  * cm_decrypt_key table (Content Manager's). Only the game with that tool installed reads them
  */
 function lockedFiles(files: Map<string, string>): string[] {
@@ -181,7 +181,7 @@ export function readCarDataWithReason(dir: string): { files: Map<string, string>
     if (!locked.length && carIni !== undefined && readsAsIni(carIni)) return { files, missing: null };
     if (unpacked) return { files: readUnpacked(join(dir, 'data')), missing: null };
     if (locked.length) {
-      return none(`its physics are locked by its author: ${locked.join(', ')} ${locked.length > 1 ? 'hold' : 'holds'} only an encrypted line (Content Manager's or Custom Shaders Patch's data protection), so there are none to read`, true);
+      return none(`its physics are locked by its author: ${locked.join(', ')} ${locked.length > 1 ? 'hold' : 'holds'} only an encrypted line (Content Manager's or an extension's data protection), so there are none to read`, true);
     }
     if (holdsCarIni(dir)) return { files: readUnpacked(dir), missing: null };
     return none(

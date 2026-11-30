@@ -4,7 +4,7 @@ The AI lane of a layout of an Assetto Corsa circuit mod converted with no hand-w
 them is usable, and whether the lane is a lap or a run from one place to another. The game's own circuits never come
 here: their entries name their lanes, and they are built as they always were.
 
-The lane files tried, the best first (ac_mod_entry.lane_candidates): ai/fast_lane.ai; CSP's ai/fast_lane.aip (read as
+The lane files tried, the best first (ac_mod_entry.lane_candidates): ai/fast_lane.ai; an extension's ai/fast_lane.aip (read as
 a zip archive holding a fast_lane.ai, else as a lane itself: no mod this was tried on ships one, so it is untested); a
 lane kept under another name (fast_lane.ai_off, _fast_lane.ai, an editor's backup); Content Manager's
 data/ideal_line.ai; then another layout's lane, when it lies on this layout's road. Each must hold points, all finite,
@@ -59,7 +59,7 @@ class LaneError(SystemExit):
 
 def parse_lane(data):
     """An AI lane's points (x, y, z, s, id) and its per-point extras (n, 18) or None, as port_ac_track.read_ai_lane
-    reads fast_lane.ai; a zip archive (CSP's fast_lane.aip) is opened for the lane in it. Raises ValueError for a file
+    reads fast_lane.ai; a zip archive (an extension's fast_lane.aip) is opened for the lane in it. Raises ValueError for a file
     that holds no lane"""
     if data[:2] == b'PK':
         with zipfile.ZipFile(io.BytesIO(data)) as z:

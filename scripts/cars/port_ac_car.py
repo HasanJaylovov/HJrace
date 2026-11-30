@@ -122,37 +122,36 @@ def _materials_at(b, o):
 
 
 class EncryptedKn5(ValueError):
-    """A kn5 Custom Shaders Patch has encrypted (`csp_encrypted_tail`): what it holds as a kn5 is a decoy, and the model
+    """A kn5 an extension has encrypted (`ext_encrypted_tail`): what it holds as a kn5 is a decoy, and the model
     itself can't be read"""
 
     def __init__(self, path):
         self.path = path
-        super().__init__(f"refused: {os.path.basename(path)} is encrypted by Custom Shaders Patch (its KN5 encryption, as "
-                         "some mods are): read by anything but the patch it is a decoy, a shattered model in flat blue, "
+        super().__init__(f"refused: {os.path.basename(path)} is encrypted by an extension (its KN5 encryption, as "
+                         "some mods are): read by anything but the extension it is a decoy, a shattered model in flat blue, "
                          "so it can't be converted. An unencrypted copy from the mod's author would convert")
 
 
-# The blocks Custom Shaders Patch's KN5 encryption appends after the model, each a length-prefixed name and its bytes:
+# The blocks an extension's KN5 encryption appends after the model, each a length-prefixed name and its bytes:
 # a mesh's real vertices (`ver.<mesh>.x`, `.i`, `.k`, `.f`), a texture's (`tex.<texture>.d`, ...), the key's
-# (`met.user.a`, ...) and the data.acd it is tied to (`acd.checksum.e`). The kn5 before them is a decoy the patch draws
+# (`met.user.a`, ...) and the data.acd it is tied to (`acd.checksum.e`). The kn5 before them is a decoy the extension draws
 # over: every mesh's triangles joining the wrong vertices and every texture a 1 x 1 pure blue PNG (in the game without
-# the patch, and to any other reader, the car is a shattered blue crystal:
-# https://cup.acstuff.club/docs/csp/misc/kn5-encryption)
-_CSP_BLOCK = re.compile(rb'[a-z]{3}\.[\x20-\x7e]')
+# the extension, and to any other reader, the car is a shattered blue crystal)
+_EXT_BLOCK = re.compile(rb'[a-z]{3}\.[\x20-\x7e]')
 
 
-def csp_encrypted_tail(b, o):
-    """Whether bytes `b` from `o`, where a kn5's node tree ends (and a plain kn5 does), start one of the blocks Custom
-    Shaders Patch's encryption appends (`_CSP_BLOCK`)"""
+def ext_encrypted_tail(b, o):
+    """Whether bytes `b` from `o`, where a kn5's node tree ends (and a plain kn5 does), start one of the blocks an
+    extension's encryption appends (`_EXT_BLOCK`)"""
     if len(b) - o < 9:
         return False
     n = struct.unpack_from('<i', b, o)[0]
-    return 2 < n <= 1024 and o + 8 + n <= len(b) and _CSP_BLOCK.match(bytes(b[o + 4:o + 4 + n])) is not None
+    return 2 < n <= 1024 and o + 8 + n <= len(b) and _EXT_BLOCK.match(bytes(b[o + 4:o + 4 + n])) is not None
 
 
 def decoy_kn5(textures, nodes):
-    """Whether a kn5 is the decoy Custom Shaders Patch's encryption leaves, by its look alone (for an encrypter whose
-    blocks `csp_encrypted_tail` doesn't find): every texture a 1 x 1 PNG, and its triangles at random to their vertices'
+    """Whether a kn5 is the decoy an extension's encryption leaves, by its look alone (for an encrypter whose
+    blocks `ext_encrypted_tail` doesn't find): every texture a 1 x 1 PNG, and its triangles at random to their vertices'
     normals (a face agrees with them about a quarter of the time; 0.8 and more for nearly every real model, and over a
     third for the oddest of 2000 checked)"""
     one_px = b'\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR\0\0\0\x01\0\0\0\x01'
@@ -184,7 +183,7 @@ def read_kn5(path):
     The file is mapped, not read: what is kept (each texture's bytes, the meshes) is copied out of it, and the rest is
     never held, so a 700 MB model costs its textures' size in memory, not twice the file's.
 
-    Raises EncryptedKn5 for a model Custom Shaders Patch has encrypted (`csp_encrypted_tail`, `decoy_kn5`), whose kn5
+    Raises EncryptedKn5 for a model an extension has encrypted (`ext_encrypted_tail`, `decoy_kn5`), whose kn5
     is a decoy"""
     if os.path.getsize(path) < 10:
         raise ValueError(f'{path}: not a kn5 file')
@@ -266,7 +265,7 @@ def read_kn5(path):
             parse_node(mat4, active, me)
 
     parse_node(np.eye(4), True, None)
-    if csp_encrypted_tail(r.b, r.o) or decoy_kn5(textures, nodes):
+    if ext_encrypted_tail(r.b, r.o) or decoy_kn5(textures, nodes):
         raise EncryptedKn5(path)
     return textures, materials, nodes
 
@@ -321,7 +320,7 @@ def read_car_data(car_dir):
     `readCarDataWithReason`), as Assetto Corsa reads it: its data.acd when that reads (the game loads it even with a
     data folder beside it), else its data folder when that holds car.ini, else the data.acd's files, else whatever the
     data folder holds ({} when neither is there). A data folder of extension files beside a data.acd
-    (rss_formula_hybrid_2021's proview_nodes.ini and script.lua) is not the car's data: read for it, the car lost its
+    (a Formula Hybrid mod's proview_nodes.ini and script.lua) is not the car's data: read for it, the car lost its
     driver, mirrors and lights"""
     data_dir = os.path.join(car_dir, 'data')
     loose = {}
@@ -341,7 +340,7 @@ def read_car_data(car_dir):
 
 def acd_reads(files):
     """Whether a decoded data.acd is the car's data, as mod-data.ts judges it: a car.ini that reads as an INI, and no
-    file locked by Content Manager's or Custom Shaders Patch's protection (one encoded line in place of its values)"""
+    file locked by Content Manager's or an extension's protection (one encoded line in place of its values)"""
     lower = {k.lower(): v for k, v in files.items()}
     car = lower.get('car.ini')
     if car is None or not re.search(r'^[ \t]*\[[A-Z0-9_]+\][ \t]*\r?$', car, re.M):
@@ -970,7 +969,7 @@ def decode(raw):
 
 def normal_image(raw):
     """Normal map file `raw` as RGB. A two-channel one (BC5 / ATI2, R8G8: X and Y alone, read with B 0 all over, as the
-    GPU samples it) gets its Z rebuilt, as Custom Shaders Patch does: B 0 is a normal pointing into the surface, which
+    GPU samples it) gets its Z rebuilt, as the game's extension does: B 0 is a normal pointing into the surface, which
     drew the part as a dark, faceted mirror"""
     im = decode(raw).convert('RGB')
     px = np.asarray(im)
@@ -2074,7 +2073,7 @@ def add_model_replacements(car_dir, kn5_name, textures, materials, nodes, mirror
         except EncryptedKn5 as err:
             # Its model can't be read: those liveries wear the main model, as the rest do
             print(f"  {', '.join(s for s, _ in members)}: the model its ext_config.ini puts in "
-                  f"({os.path.basename(members[0][1])}) is encrypted by Custom Shaders Patch, so the main model's is kept",
+                  f"({os.path.basename(members[0][1])}) is encrypted by an extension, so the main model's is kept",
                   file=sys.stderr)
             continue
         words = {re.split(r'[_\s-]+', s.lower())[-1] for s, _ in members}

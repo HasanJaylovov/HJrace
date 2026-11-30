@@ -280,7 +280,7 @@ ${PACKAGE_USAGE}`,
     // for personal use (never shareable, so never in a catalogue), whatever the folder's files say
     const kunos = kunosContent(carDir, ui, lodFiles);
     if (kunos) console.log(`  Kunos Simulazioni's own car (${kunos}): converted from your copy of Assetto Corsa, for your own use only`);
-    // A car whose data its author locked (Content Manager's or Custom Shaders Patch's protection, or a data.acd with
+    // A car whose data its author locked (Content Manager's or an extension's protection, or a data.acd with
     // another key) imports all the same: its own body, liveries and sound, driving as the base model it is matched to
     // (by its ui_car.json) with none of its own physics. Any other folder without car data is not a car
     if (!mod.present && !mod.locked) throw new Error(`${carDir}: ${mod.missing ?? 'no car data (data/ or data.acd with car.ini)'}`);
@@ -288,7 +288,7 @@ ${PACKAGE_USAGE}`,
     if (locked) warn(`${mod.missing}. It drives as the base model it is matched to, with none of its own physics`);
     const model = carModel(carDir, mod.text('lods.ini', 'LOD_0', 'FILE'), ui.parent);
     const kn5 = model.kn5;
-    if (!kn5IsPlain(join(carDir, kn5))) throw new Error(`refused: ${kn5} is encrypted, as some paid mods are (by the game's format or by Custom Shaders Patch): it can't be read. An unencrypted copy from the mod's author would convert`);
+    if (!kn5IsPlain(join(carDir, kn5))) throw new Error(`refused: ${kn5} is encrypted, as some paid mods are (by the game's format or by an extension): it can't be read. An unencrypted copy from the mod's author would convert`);
     if (model.note) console.log(`  ${model.note}`);
     if (model.warning) warn(model.warning);
     if (values.base && !BASE_MODELS.includes(values.base as VehicleModelId)) throw new Error(`--base ${values.base}: the bases are ${BASE_MODELS.join(', ')}`);

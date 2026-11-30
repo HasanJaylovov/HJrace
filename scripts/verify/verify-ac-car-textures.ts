@@ -1,9 +1,9 @@
 /**
  * What the AC car porter (scripts/cars/port_ac_car.py) reads as a model's surface, on files written here (no mod is
  * needed):
- * - a kn5 Custom Shaders Patch has encrypted is refused, not ported: what it holds as a kn5 is a decoy (every
+ * - a kn5 an extension has encrypted is refused, not ported: what it holds as a kn5 is a decoy (every
  *   triangle joining the wrong vertices, every texture a 1 x 1 blue PNG) that drew the car as a shattered blue crystal.
- *   Found by the blocks the encryption appends after the model (`csp_encrypted_tail`), else by the decoy's look
+ *   Found by the blocks the encryption appends after the model (`ext_encrypted_tail`), else by the decoy's look
  *   (`decoy_kn5`); a plain model, or one of odd geometry with real textures, reads as before;
  * - a two-channel normal map (BC5 / ATI2: X and Y alone, B read as 0) gets its Z rebuilt (`normal_image`), where it
  *   pointed into the surface; a three-channel one is left as it is;
@@ -104,7 +104,7 @@ res = {
 # The track importer's own check (scripts/tracks/ac_mod_entry.py), on the same files
 sys.path.insert(0, 'scripts/tracks')
 import ac_mod_entry
-res['track'] = {f: ac_mod_entry.csp_encrypted_kn5(os.path.join(out, f + '.kn5')) for f in ('plain', 'blocks', 'acd', 'odd', 'tiny')}
+res['track'] = {f: ac_mod_entry.ext_encrypted_kn5(os.path.join(out, f + '.kn5')) for f in ('plain', 'blocks', 'acd', 'odd', 'tiny')}
 
 def dds(dxgi, block_bytes, w=4, h=4):
     head = struct.pack('<7I', 124, 0x1 | 0x2 | 0x4 | 0x1000 | 0x80000, h, w, len(block_bytes), 0, 1) + bytes(44)
@@ -155,15 +155,15 @@ function main(): void {
       track: Record<string, boolean>;
     };
     check('a plain kn5 (a sphere, real textures) reads as before', got.plain.read && got.plain.meshes === 1, JSON.stringify(got.plain));
-    check('CSP-encrypted: the blocks after the model (ver.<mesh>.x ...) refuse it', !got.blocks.read, JSON.stringify(got.blocks));
+    check('Extension-encrypted: the blocks after the model (ver.<mesh>.x ...) refuse it', !got.blocks.read, JSON.stringify(got.blocks));
     check('... and so do the data.acd-tied encrypter\'s (acd.checksum.e)', !got.acd.read);
     check('the decoy alone (1 x 1 PNGs, triangles at random), with no blocks after it, is refused', !got.decoy.read);
     check('odd geometry with real textures is not taken for a decoy', got.odd.read);
     check('1 x 1 textures on a sound model are not taken for a decoy', got.tiny.read);
     const sentence = got.blocks.sentence ?? '';
     check(
-      "the refusal is the importer's sentence: refused, encrypted by Custom Shaders Patch, the kn5's name",
-      sentence.startsWith('refused: blocks.kn5 is encrypted by Custom Shaders Patch') && /can't be converted/.test(sentence),
+      "the refusal is the importer's sentence: refused, encrypted by an extension, the kn5's name",
+      sentence.startsWith('refused: blocks.kn5 is encrypted by an extension') && /can't be converted/.test(sentence),
       sentence,
     );
     const plain = (f: string) => kn5IsPlain(join(tmp, f));
@@ -173,7 +173,7 @@ function main(): void {
       ['blocks', 'acd', 'plain', 'odd', 'tiny'].map((f) => `${f} ${plain(`${f}.kn5`)}`).join(', '),
     );
     const t = got.track as unknown as Record<string, boolean>;
-    check("... and so does the track importer's (ac_mod_entry csp_encrypted_kn5)", t.blocks && t.acd && !t.plain && !t.odd && !t.tiny, JSON.stringify(t));
+    check("... and so does the track importer's (ac_mod_entry ext_encrypted_kn5)", t.blocks && t.acd && !t.plain && !t.odd && !t.tiny, JSON.stringify(t));
     const [x, y, z] = got.bc5.normal;
     check('a BC5 normal map decodes as X and Y with B 0', got.bc5.raw[0] === 200 && got.bc5.raw[1] === 128 && got.bc5.raw[2] === 0, JSON.stringify(got.bc5.raw));
     check('... and gets its Z rebuilt: pointing out of the surface, a unit vector', x === 200 && y === 128 && z >= 228 && z <= 236, JSON.stringify(got.bc5.normal));

@@ -464,7 +464,7 @@ const PSI_PA = 6894.757;
  * The brakes' torque at a wheel of each axle together (`maxTorqueNm`: the front wheel takes its share, the rear the
  * rest), their front share, and their pads' friction against disc temperature as a share of its best.
  *
- * Custom Shaders Patch's advanced brakes (`brakes.ini [_EXTENSION] USE_ADVANCED_SYSTEM=1`) work the torque out from the
+ * An extension's advanced brakes (`brakes.ini [_EXTENSION] USE_ADVANCED_SYSTEM=1`) work the torque out from the
  * line pressure: `[DATA2] MAX_PRESSURE_SUM` (psi) split to the axles by FRONT_SHARE, the rear's held back above
  * PRESSURE_THRESHOLD_REAR to REDUCTION_RATIO_REAR of the rise, on each axle's pistons (`PISTON_DIAMETER_n`) at its
  * discs' radius (`DISC_EFFECTIVE_RADIUS`), times the pads' friction (`[TEMPS_*] PERF_CURVE`, their μ, about 0.4). On the
@@ -503,7 +503,7 @@ export function acBrakes(mod: ModData): { maxTorqueNm: number; frontShare: numbe
     const tf = muF * sum * share * area('FRONT') * brk('FRONT', 'DISC_EFFECTIVE_RADIUS');
     const tr = muR * rearPressure(sum * (1 - share)) * area('REAR') * brk('REAR', 'DISC_EFFECTIVE_RADIUS');
     if (tf > 0 && tr >= 0 && share > 0 && share < 1) {
-      const from = "brakes.ini [DATA2] MAX_PRESSURE_SUM, [FRONT]/[REAR] PISTON_DIAMETER_n, DISC_EFFECTIVE_RADIUS, the pads' best μ (Custom Shaders Patch's advanced brakes)";
+      const from = "brakes.ini [DATA2] MAX_PRESSURE_SUM, [FRONT]/[REAR] PISTON_DIAMETER_n, DISC_EFFECTIVE_RADIUS, the pads' best μ (an extension's advanced brakes)";
       return {
         maxTorqueNm: tf + tr,
         frontShare: tf / (tf + tr),
@@ -543,10 +543,10 @@ interface AeroElement {
 }
 
 /**
- * An aero map (Custom Shaders Patch's `aero.ini [MAP_n]`): the body's CL·A and CD·A (`CL_MULT`, `CD_MULT`) times
+ * An aero map (an extension's `aero.ini [MAP_n]`): the body's CL·A and CD·A (`CL_MULT`, `CD_MULT`) times
  * two-way tables over the ride heights at the pickups (columns the front's, rows the rear's), the front's share of the
  * downforce (its table plus `BALANCE_OFFSET`), and tables of yaw, roll and speed: multipliers on CL and CD, additions
- * to the share. The cars that have one (Race Sim Studio's formula cars, the ACC GT3 ports) carry the most of their
+ * to the share. The cars that have one (some studios' formula cars, the ACC GT3 ports) carry the most of their
  * downforce in it, their WING_n elements the wings alone. The tables are put on the CL table's heights
  */
 export interface AcAeroMap {
@@ -910,7 +910,7 @@ function acHybridAssist(mod: ModData): { lut: Lut; why: string; gearShare?: (gea
 
 /**
  * A hybrid's electric front axle (`ers.ini [FRONT_MOTORS] TORQUE_CURVE`, the game's own since its 918 Spyder, and
- * Custom Shaders Patch's: the front wheels' rpm → the motors' torque on the axle; the 918's lets go at 2029 rpm, its real
+ * an extension's: the front wheels' rpm → the motors' torque on the axle; the 918's lets go at 2029 rpm, its real
  * front axle's 265 km/h), × its delivery controller at full throttle (`acErsControl`: the 918's also lets go by its road
  * speed), for the simulation's electric axle (`EAxleData`). A road hybrid's only (its lap's energy unlimited,
  * MAX_KJ_PER_LAP), on a car whose engine drives the rear wheels or all four; null when there is none, `lut` null when it
@@ -1021,8 +1021,8 @@ const UNLIMITED_BATTERY_J = 1e12;
  * read as the game reads it: CONTROLLER_0, CONTROLLER_1… up to the first missing, each INPUT's table (LUT) added to
  * (ADD) or multiplying (MULT) the value so far (any other COMBINATOR zeroes it), held by DOWN_LIMIT and UP_LIMIT (a
  * missing one 0; both 0, not held), its FILTER moving its value (1 − FILTER) × 4/3 of the way to its table's each 3 ms
- * step, as a time constant. INPUT=CONST is its CONST_VALUE; an input the game doesn't know, or that only a Custom Shaders
- * Patch script feeds (SCRIPT_n), reads 0 there and here: its table at 0 (`readsZero`)
+ * step, as a time constant. INPUT=CONST is its CONST_VALUE; an input the game doesn't know, or that only an
+ * extension's script feeds (SCRIPT_n), reads 0 there and here: its table at 0 (`readsZero`)
  */
 function acDeliveryControl(mod: ModData, file: string): { control: DeliveryStage[]; dropped: string[]; readsZero: string[] } {
   const control: DeliveryStage[] = [];
@@ -1162,7 +1162,7 @@ export function acElectricDrive(mod: ModData): AcElectricDrive | null {
     }
     const read = acDeliveryControl(mod, file);
     if (read.dropped.length) skips.push([file, read.dropped.join(', ')]);
-    if (read.readsZero.length) skips.push([file, `${read.readsZero.join(', ')}: an input the game reads as 0 (a Custom Shaders Patch script's, or one it doesn't know), read as 0 here too`]);
+    if (read.readsZero.length) skips.push([file, `${read.readsZero.join(', ')}: an input the game reads as 0 (an extension script's, or one it doesn't know), read as 0 here too`]);
     if (read.control.length) return read.control;
     // No CONTROLLER_0 (a header line run into it): the game's delivery is 0 in this mode
     skips.push([file, 'no CONTROLLER_0: its motor delivers nothing in this mode, as in the game']);
@@ -2893,7 +2893,7 @@ const DRIVE_KI = 10;
 const LAUNCH_PEDAL = 0.8;
 /**
  * The body slip (deg) past which the launch's pedal lifts after all, the car starting to turn round: a clutch that
- * locks near the limiter (7200 rpm of 8000 on a 550 kW, 915 kg VRC prototype) slips through all of first gear, and held
+ * locks near the limiter (7200 rpm of 8000 on a 550 kW, 915 kg prototype mod) slips through all of first gear, and held
  * at 80 % its wheels spun five times over and turned it round. Lifting on the wheels' spin instead let the launch
  * window shut on every strong car (an M4 0.35 s slower)
  */

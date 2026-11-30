@@ -114,7 +114,7 @@ npm run mod -- inspect <car folder>
 
 It shows the base model the car would drive on, its physics values that aren't carried, and how its drive compares with its claims.
 
-- **Keep the data readable.** Ship a `data/` folder, or a `data.acd` packed under the car's own folder name (its key comes from that name). Not both: Assetto Corsa and the importer read the `data.acd`, so edits in a `data/` folder beside it are ignored. If the data is locked (Content Manager's or Custom Shaders Patch's protection, or another folder's key), the car still converts, but on a stand-in base with none of its own physics.
+- **Keep the data readable.** Ship a `data/` folder, or a `data.acd` packed under the car's own folder name (its key comes from that name). Not both: Assetto Corsa and the importer read the `data.acd`, so edits in a `data/` folder beside it are ignored. If the data is locked (Content Manager's or an extension's protection, or another folder's key), the car still converts, but on a stand-in base with none of its own physics.
 - **Fill in `ui_car.json`.** The base model the car drives on is chosen from its drivetrain, class, tags, year, mass and power:
   - Give its `specs`: `bhp`, `weight`, `topspeed` and `acceleration` (0–100 km/h). The converted car's drive is checked against them.
   - Tag its drivetrain (`rwd`, `fwd`, `awd`) and its class (`gt3`, `prototype`, `formula`…).

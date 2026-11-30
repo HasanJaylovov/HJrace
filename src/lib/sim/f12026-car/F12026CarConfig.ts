@@ -521,7 +521,7 @@ export interface AwdData {
 
 /**
  * An electric motor driving the axle the engine doesn't (a hybrid's electric front axle: Porsche's 918 Spyder, Honda's
- * NSX, Assetto Corsa's Custom Shaders Patch `ers.ini [FRONT_MOTORS]`): its torque on that axle at full throttle against
+ * NSX, an Assetto Corsa extension's `ers.ini [FRONT_MOTORS]`): its torque on that axle at full throttle against
  * the axle's wheel speed (`torqueLut`, rpm of the wheels → Nm on the axle, shared evenly by its two wheels, 0 where it
  * lets go, as the 918's front axle does at 265 km/h). It drives in the forward gears, by the throttle pedal, and eases
  * off as its wheels spin past the tyres' grip. A road hybrid's: no ration of energy a lap; with `battery`, as much as its

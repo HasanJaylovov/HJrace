@@ -2662,7 +2662,7 @@ def named_engine_loops(samples: list[dict[str, Any]], limiter_rpm: float, idle_r
     found: dict[tuple[str, str], dict[int, tuple[int, str, tuple[bool, bool, float]]]] = {}
     # view -> the idle loop (sample, its score)
     idles: dict[str, tuple[str, tuple[bool, bool, float]]] = {}
-    # A bank that names its overrun loops by the speed word and "off" ("…_shiro_highoff_ex", URD's banks) names its
+    # A bank that names its overrun loops by the speed word and "off" ("…_shiro_highoff_ex") names its
     # on-throttle ones by the speed word alone ("…_shiro_high"): those, where the words before the speed are the same
     # (so "f1_trans_high", a gearbox whine beside "f1_onhigh" loops, stays no engine loop)
     split = {s["index"]: _speed_series(s["name"]) for s in samples}
@@ -2918,8 +2918,8 @@ def event_engine_loops(bank_path: Path, samples: list[dict[str, Any]], limiter_r
 # ---------------------------------------------------------------------------------------------------------------------
 
 # The parameters the automatic port holds the engine events at: the listener straight behind the car (cone angle 0,
-# where the rear microphones' tracks are full) at the chase camera's distance (m). Any other parameter (Custom Shaders
-# Patch's "Elevation", a "boost" on the engine) is held at its lowest value
+# where the rear microphones' tracks are full) at the chase camera's distance (m). Any other parameter (an
+# extension's "Elevation", a "boost" on the engine) is held at its lowest value
 AUTO_HELD = {"Event Cone Angle": 0.0, "Distance": 3.25}
 # An instrument whose loudest is below this (dB, as its event mixes it) is no part of the sound
 AUTO_SILENT_DB = -50.0

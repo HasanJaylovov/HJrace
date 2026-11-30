@@ -80,8 +80,8 @@ export function looksLikeCar(dir: string): boolean {
 
 /**
  * A circuit, or a part of one the circuit porter has words for (an add-on, an update): ui/ui_track.json or
- * ui/<layout>/ui_track.json, a models*.ini, .kn5 models beside ai/ or data/, an AI lane folder (ai/), Custom Shaders
- * Patch's extension/, a "Track Link.txt", or a layout folder (one holding ai/ or data/ that isn't a car)
+ * ui/<layout>/ui_track.json, a models*.ini, .kn5 models beside ai/ or data/, an AI lane folder (ai/), an
+ * extension's folder (extension/), a "Track Link.txt", or a layout folder (one holding ai/ or data/ that isn't a car)
  */
 export function looksLikeTrack(dir: string): boolean {
   if (looksLikeCar(dir)) return false;
@@ -196,7 +196,7 @@ async function inspectCar(carDir: string, opts: { lap: boolean }): Promise<Inspe
   say(`model: ${model.kn5} (${(statSync(kn5Path).size / 1024 / 1024).toFixed(1)} MB)`);
   if (model.note) say(model.note);
   if (model.warning) warn(model.warning);
-  if (!kn5IsPlain(kn5Path)) return wont(`${folder} won't convert: refused: ${model.kn5} is encrypted, as some paid mods are (by the game's format or by Custom Shaders Patch): it can't be read. An unencrypted copy from the mod's author would convert`);
+  if (!kn5IsPlain(kn5Path)) return wont(`${folder} won't convert: refused: ${model.kn5} is encrypted, as some paid mods are (by the game's format or by an extension): it can't be read. An unencrypted copy from the mod's author would convert`);
 
   // The base model and the physics, as the importer chooses and checks them
   const facts = locked ? uiCarFacts(ui) : acCarFacts(mod, ui);

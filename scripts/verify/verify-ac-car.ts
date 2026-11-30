@@ -346,7 +346,7 @@ print(json.dumps(out))
       JSON.stringify(got?.png),
     );
     check(
-      "the body reads the data.acd, as Assetto Corsa and the physics do, beside a data folder of extension files (rss_formula_hybrid_2021's script.lua) or holding car.ini; the data folder only when the data.acd doesn't read (keyed for another folder's name)",
+      "the body reads the data.acd, as Assetto Corsa and the physics do, beside a data folder of extension files (a Formula Hybrid mod's script.lua) or holding car.ini; the data folder only when the data.acd doesn't read (keyed for another folder's name)",
       JSON.stringify(got?.data) === '[["car.ini","driver3d.ini"],"[MODEL]\\nNAME=driver\\n",["car.ini","driver3d.ini"],["car.ini"]]',
       JSON.stringify(got?.data),
     );
@@ -386,7 +386,7 @@ print(json.dumps([len(gaps), float(np.median(gaps)) if gaps else 1.0]))
     // them: their engine loops from their engine events, inside and outside, on and off the throttle, rising in rpm.
     // One plays its loops on the engine events' own rpm sheets; the other's engine events nest the events that do
     const kinds: [string, string[]][] = [
-      ['its engine events give the loops', ['vrc_pt_2019_revenga_r13', 'ferrari_499_p']],
+      ['its engine events give the loops', ['ferrari_499_p']],
       ['the events its engine events nest give the loops', ['nissan_skyline_r34_omori_factory_s1']],
     ];
     for (const [what, cars] of kinds) {
@@ -671,7 +671,7 @@ print(json.dumps({'byNames': by_names, 'engine': {f'{v} {l}': [[a['rpm'], a['sam
     const share = r33Lift.balance[0][0];
     check("net lift: the front's share of it, not half", r33Lift.clA < 0 && share > 0.6 && share < 1, `clA ${r33Lift.clA}, balance ${share}`);
 
-    // An aero map (Custom Shaders Patch's [MAP_n]): the one setup.ini picks, in a base's ride-height map, the body's
+    // An aero map (an extension's [MAP_n]): the one setup.ini picks, in a base's ride-height map, the body's
     // constant in it; on a base without a map, read at the static ride
     const mapDir = variant('aeromap', {
       'aero.ini': (t) =>
@@ -703,7 +703,7 @@ print(json.dumps({'byNames': by_names, 'engine': {f'{v} {l}': [[a['rpm'], a['sam
     const m1Aero = m1Map.profile.config.aero;
     check("... on a base without a ride-height map: its downforce at the static ride, said so", m1Aero.front_lift + m1Aero.rear_lift > 5 * 0.7 && m1Map.unmapped.some((u) => /MAP_1\]: its ride-height/.test(u.from)), `${m1Aero.front_lift} + ${m1Aero.rear_lift}`);
 
-    // Custom Shaders Patch's advanced brakes: the torque from the line pressure, pistons, discs and the pads' μ
+    // An extension's advanced brakes: the torque from the line pressure, pistons, discs and the pads' μ
     const advDir = variant('advbrakes', {
       'brakes.ini': () =>
         '[DATA]\nMAX_TORQUE=9999\nFRONT_SHARE=0.5\n[_EXTENSION]\nENABLE=1\nUSE_ADVANCED_SYSTEM=1\n[DATA2]\nMAX_PRESSURE_SUM=2000\nPRESSURE_THRESHOLD_REAR=500\nREDUCTION_RATIO_REAR=0.5\n' +
@@ -854,7 +854,7 @@ print(json.dumps({'byNames': by_names, 'engine': {f'{v} {l}': [[a['rpm'], a['sam
     check("... and on a hybrid base: its motor kept", f1Limiter.unmapped.some((u) => /ers\.ini \[KINETIC\]/.test(u.from) && /limiter/.test(u.why)));
     write(join(ersDir, 'kers.lut'), '0|200\n6000|200\n12000|100\n');
 
-    // A hybrid's electric front axle (Custom Shaders Patch's [FRONT_MOTORS]: the front wheels' rpm → Nm on the axle)
+    // A hybrid's electric front axle (an extension's [FRONT_MOTORS]: the front wheels' rpm → Nm on the axle)
     write(join(ersDir, 'front.lut'), '0|1500\n1838|993\n2029|0\n');
     const frontIni = (kj: string) => `[KINETIC]\nTORQUE_CURVE=kers.lut\nMAX_KJ_PER_LAP=${kj}\n[FRONT_MOTORS]\nTORQUE_CURVE=front.lut\nFRONT_TORQUE_VECTORING_BIAS=0.6\n`;
     write(join(ersDir, 'ers.ini'), frontIni('10000000000000'));
