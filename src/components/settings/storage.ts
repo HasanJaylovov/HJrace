@@ -32,6 +32,7 @@ export const STORAGE_KEYS: readonly { key: string; holds: string }[] = [
   { key: "lc.garage.presets.<car>", holds: "saved setups per car" },
   { key: "lc.mfdPage", holds: "the MFD page last open" },
   { key: "lc.seatHintCars", holds: "cars whose seat hint has shown" },
+  { key: "lc.streamerMode", holds: "streamer mode (room codes hidden)" },
   { key: "lc.boardBest", holds: "best online lap per board" },
   { key: "lc.challengeBest", holds: "best weekly challenge lap" },
   { key: "librecorsa.carSkins", holds: "livery per car" },

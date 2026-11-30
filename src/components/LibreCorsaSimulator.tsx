@@ -93,7 +93,7 @@ import type { RaceKind } from "@/lib/sim/race-history";
 import { mobileClassGpu } from "@/lib/vr/headset";
 import { requestShellSync } from "@/lib/service-worker";
 import { F1TelemetryHud } from "@/components/F1TelemetryHud";
-import { roomFromUrl } from "@/lib/net/invite-room";
+import { loadStreamerMode, roomFromUrl, stripInviteRoomFromUrl } from "@/lib/net/invite-room";
 import { takeDriveLink } from "@/lib/home/drive-link";
 import { CAMERA_MODES, DEFAULT_DRIVING_CAMERA, nextCameraMode } from "@/lib/render/camera-modes";
 import { clampTyreSetup, saveTyreSetup } from "@/lib/sim/tyre-setup";
@@ -1861,7 +1861,11 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       return;
     }
     setPhase("title");
-    if (inviteRoom) getMultiplayerManager().joinRoom(inviteRoom);
+    if (inviteRoom) {
+      getMultiplayerManager().joinRoom(inviteRoom);
+      // In streamer mode the invite's code leaves the address bar once it is joined
+      if (loadStreamerMode()) stripInviteRoomFromUrl();
+    }
   }, [session, setPhase, inviteRoom, driveLink, handleTitleStart]);
   const handleLoadingDone = useCallback(() => setLoadingVisible(false), []);
 

@@ -11,7 +11,11 @@ import { handleApi, onlineConfig } from '../../cloudflare/api/index';
 import { MAX_GUESTS, RoomServer } from '../../cloudflare/api/room';
 import { cleanIceServers, generateIceServers } from '../../cloudflare/api/turn';
 import type { Env } from '../../cloudflare/api/types';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { FakeSocket, fakeState } from '../lib/fake-cloudflare';
+import { loadStreamerMode, MASKED_ROOM_CODE, maskRoomCode, maskRoomCodesInText, parseInviteRoomCode, saveStreamerMode, STREAMER_MODE_KEY } from '../../src/lib/net/invite-room';
+import { classifyKey } from '../../src/lib/account/save-model';
 import { parseApiBase, parseOnlineConfig, parseSocketBase } from '../../src/lib/net/online-config';
 import { MultiplayerSyncManager, ROOM_GRID_MS, ROOM_ROLLING_COUNTDOWN_MS, sanitizeIceServers, type RaceStartInfo } from '../../src/lib/sim/multiplayer-sync';
 import { MultiplayerRace } from '../../src/lib/sim/race-session';
@@ -757,6 +761,39 @@ async function main() {
     await kRoom.connect('host', 'otherhost0123456789abcde', kh2, 'private');
     const again = new FakeSocket();
     check('a new host\u2019s room on the code starts with nobody barred', kh2.closed !== null || (await (async () => { await kRoom.connect('guest', BAD_TOK, again); return again.last()?.t !== 'kicked'; })()));
+  }
+
+  // Streamer mode (invite-room.ts): the code masked wherever a line names it, the choice kept on the device under its
+  // `lc.` key (a device key, as Settings lists it), the address bar's `?room=` dropped
+  {
+    const kept = new Map<string, string>();
+    const storage = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) };
+    check('streamer: off until chosen', !loadStreamerMode(storage));
+    saveStreamerMode(true, storage);
+    check('streamer: kept under lc.streamerMode, a device key', loadStreamerMode(storage) && kept.get('lc.streamerMode') === '1' && STREAMER_MODE_KEY === 'lc.streamerMode' && classifyKey(STREAMER_MODE_KEY) === 'device');
+    check('streamer: the room code shows as dots', maskRoomCode('K7Q2XD', true) === MASKED_ROOM_CODE && maskRoomCode('K7Q2XD', false) === 'K7Q2XD');
+    check(
+      'streamer: connection lines lose the code, with or without LC- (a word that spells it stays)',
+      maskRoomCodesInText('Joining room K7Q2XD… (lc-K7Q2XD)', ['K7Q2XD'], true) === `Joining room ${MASKED_ROOM_CODE}… (${MASKED_ROOM_CODE})` &&
+        maskRoomCodesInText("Couldn't find room ABC12.", ['', null, 'lc-abc12'], true) === `Couldn't find room ${MASKED_ROOM_CODE}.` &&
+        maskRoomCodesInText('Room K7Q2XD is full.', ['K7Q2XD'], false) === 'Room K7Q2XD is full.' &&
+        maskRoomCodesInText('Room ROOM is open', ['ROOM'], true) === `Room ${MASKED_ROOM_CODE} is open`,
+    );
+    check('streamer: an invite link\'s code reads with or without its prefix', parseInviteRoomCode('LC-k7q2xd') === 'K7Q2XD' && parseInviteRoomCode('rwa-abc') === 'ABC' && parseInviteRoomCode('ab') === null);
+    const history: string[] = [];
+    const g = globalThis as unknown as Record<string, unknown>;
+    const had = { window: g.window, localStorage: g.localStorage };
+    g.window = { location: { href: 'https://librecorsa.org/play?room=LC-K7Q2XD&track=chang#x' }, history: { state: null, replaceState: (_: unknown, __: string, url: string) => history.push(url) } };
+    g.localStorage = storage;
+    saveStreamerMode(false);
+    check('streamer: switching it off leaves the address alone', history.length === 0);
+    saveStreamerMode(true);
+    check('streamer: switching it on takes ?room= out of the address bar at once, the rest kept', history.join() === '/play?track=chang#x', history.join());
+    const panel = readFileSync(join(__dirname, '../../src/components/hud/MultiplayerPanel.tsx'), 'utf8');
+    const codeField = panel.slice(panel.indexOf('id="lc-room-code"'), panel.indexOf('trailing=', panel.indexOf('id="lc-room-code"')));
+    check('streamer: the code field is never a password field (the browser would offer to save it)', codeField.length > 0 && !/\btype=/.test(codeField) && /WebkitTextSecurity/.test(codeField));
+    g.window = had.window;
+    g.localStorage = had.localStorage;
   }
 
   if (failures.length > 0) {
