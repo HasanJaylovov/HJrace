@@ -119,6 +119,18 @@ for (const locale of LOCALES) {
   check("pt-BR VSC ending translated", vscEnd.text === "Fim do VSC" && vscEnd.detail?.includes("verde") === true, `${vscEnd.text} / ${vscEnd.detail}`);
 }
 
+// 4. An AI driver's warning for contact with the player ("KIG · Warning"): its own pattern, so it can be translated.
+// English only until the other languages have the string (then it joins SAMPLES)
+{
+  const t = makeTranslator("en");
+  const w = localizeRaceControlMessage({ text: "KIG · Warning", detail: "Contact with YOU · moved into a car alongside" }, t);
+  check("en AI driver warning goes through its own key", w.text === "KIG · Warning" && w.detail === "Contact with YOU · moved into a car alongside", `${w.text} / ${w.detail}`);
+  const keyed = localizeRaceControlMessage({ text: "KIG · Warning" }, (key, values) => `${key}:${values?.driver ?? ""}`);
+  check("AI driver warning title maps to driverWarning with the driver", keyed.text === "driverWarning:KIG", keyed.text);
+  const own = localizeRaceControlMessage({ text: "Warning" }, (key) => key);
+  check("the player's own warning title is still the plain one", own.text === "warning", own.text);
+}
+
 if (failures.length) {
   console.error(`\n${failures.length} check(s) failed`);
   process.exit(1);

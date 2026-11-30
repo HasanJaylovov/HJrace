@@ -4,12 +4,13 @@
  *
  * A contact is judged on the facts the field reports at the moment of contact (`FieldIncident` 'contact'):
  *  - from behind: the cars roughly in line and the car behind still a good part of a car back: the car behind
- *  - side by side: the car that moved across into the other (its lateral speed toward the other well above the
- *    other's toward it), unless the other moved just as much
+ *  - side by side: the car that moved across into the other: the gap between the two closing, and that car's
+ *    lateral speed toward the other well above the other's toward it. Speeds are from before the contact's push
  *  - anything else is a racing incident
  * and then on what it did over the next few seconds: a fault that spun, damaged or retired the other car is
  * "causing a collision" (a time penalty, longer when the other car is out); a fault with no consequence is a
- * warning (the player's own) or no further action. An AI driver found at fault races with more caution for a while.
+ * warning, on the feed when the player was in it (the player's own, or the AI driver's named when it hit the player). An
+ * AI driver found at fault races with more caution for a while.
  */
 import type { DamageReport } from './car-damage';
 import type { FieldIncident } from './ai-opponents';
@@ -31,10 +32,20 @@ export interface RaceControlMessage {
 
 type ContactIncident = Extract<FieldIncident, { kind: 'contact' }>;
 
-/** Which car of a contact is at fault (`a` is the car behind), and why */
+/**
+ * Lateral closing speed (m/s) under which a side-by-side touch is nobody's move across: two cars racing wheel to wheel
+ * wobble a few tenths either way, and so do their lines through a corner. Each car's own share of the closing must
+ * clear it too, and be at least twice the other car's
+ */
+const MOVE_ACROSS_MS = 0.7;
+
+/**
+ * Which car of a contact is at fault (`a` is the car behind), and why. The speeds are the ones from before the
+ * contact's push (the field's first touch, the online steward's states 150 ms before it)
+ */
 export function judgeContact(c: ContactIncident, carLengthM = 5, carWidthM = 1.95): { atFault: 'a' | 'b' | null; reason: string } {
   const latGap = c.bLatM - c.aLatM;
-  // Toward the other car (m/s): + = closing the lateral gap
+  // Each car's speed toward the other (m/s): + = closing the lateral gap
   const dir = Math.sign(latGap) || 1;
   const aToward = c.aLatSpeedMs * dir;
   const bToward = -c.bLatSpeedMs * dir;
@@ -42,9 +53,14 @@ export function judgeContact(c: ContactIncident, carLengthM = 5, carWidthM = 1.9
   if (Math.abs(latGap) < 0.65 * carWidthM && c.dsM > 0.55 * carLengthM) {
     return { atFault: 'a', reason: 'Hit the car ahead' };
   }
-  const MOVE = 0.7;
-  if (aToward > MOVE && aToward > 2 * Math.max(0, bToward)) return { atFault: 'a', reason: 'Moved into a car alongside' };
-  if (bToward > MOVE && bToward > 2 * Math.max(0, aToward)) return { atFault: 'b', reason: 'Moved into a car alongside' };
+  // Alongside: the gap between the two must be closing, and one car doing the closing. Two cars running wide or
+  // turning in together move across the road side by side with the gap between them unchanged: no one moved into
+  // anyone, however fast both cross the road
+  const closing = aToward + bToward;
+  if (closing > MOVE_ACROSS_MS) {
+    if (aToward > MOVE_ACROSS_MS && aToward > 2 * Math.max(0, bToward)) return { atFault: 'a', reason: 'Moved into a car alongside' };
+    if (bToward > MOVE_ACROSS_MS && bToward > 2 * Math.max(0, aToward)) return { atFault: 'b', reason: 'Moved into a car alongside' };
+  }
   return { atFault: null, reason: 'Racing incident' };
 }
 
@@ -249,8 +265,9 @@ export class RaceIncidents {
       if (o.atIsPlayer && o.impactMs > 3) {
         this.playerContactWarnings++;
         this.post(raceTimeS, 'warning', 'Warning', `Contact with ${this.labelOf(o.victim ?? '')} · ${o.reason.toLowerCase()}`, true);
-      } else if (o.playerInvolved && o.impactMs > 3) {
-        this.post(raceTimeS, 'nfa', 'No further action', `${this.labelOf(o.at)} · ${o.reason.toLowerCase()}`, true);
+      } else if (o.victimIsPlayer && o.impactMs > 3) {
+        // An AI driver's fault against the player is named on the player's feed (contacts between AI cars are not)
+        this.post(raceTimeS, 'warning', `${this.labelOf(o.at)} · Warning`, `Contact with ${this.labelOf(o.victim ?? '')} · ${o.reason.toLowerCase()}`, true);
       }
       return;
     }

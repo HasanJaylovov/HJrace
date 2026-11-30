@@ -634,6 +634,7 @@
   "raceIncidentFeed.messages.overtakeUnderYellow": "Race control banner title for an illegal overtake under a yellow flag.",
   "raceIncidentFeed.messages.playerTimePenalty": "Race control banner title for a time penalty given to the player. {seconds}: penalty seconds.",
   "raceIncidentFeed.messages.driverTimePenalty": "Race control banner title for a time penalty given to another driver. {driver}: driver code or name. {seconds}: penalty seconds.",
+  "raceIncidentFeed.messages.driverWarning": "Race control banner title when another driver (an AI car) gets a warning for contact with the player. {driver}: that driver's code or name. Keep it short, like the time penalty title.",
   "raceIncidentFeed.messages.vscMaintainDelta": "Race control banner subtitle while VSC is deployed: keep a positive delta and do not overtake.",
   "raceIncidentFeed.messages.vscPrepareGreen": "Race control banner subtitle while VSC is ending: keep a positive delta and prepare for green flag.",
   "raceIncidentFeed.messages.trackClearResumes": "Race control banner subtitle when green flag ends a VSC period.",

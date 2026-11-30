@@ -7,7 +7,7 @@
  *     side to pass a hazard on, the yellow flag zone
  *  2. Race control: who is at fault in a contact, and what it costs (a penalty when it spun / damaged the other car,
  *     a warning when it didn't)
- *  3. Grid: reversed, the player's slot
+ *  3. Grid: reversed, the player's slot; a contact judged on the cars at its first touch, before its push
  *  4. A quicker car gets past a slower one on Istanbul Park, cleanly
  *  5. A car stopped on the racing line: the car behind sees the yellow, goes round it, and doesn't hit it
  *  6. A rolling start: the whole field at one speed, and no AI car spins off it; a car held on the road's edge by a bias
@@ -113,6 +113,35 @@ const f = (v: number, d = 1) => v.toFixed(d);
   check('Fault: hit from behind, in line → the car behind', judgeContact(contact({})).atFault === 'a');
   check('Fault: alongside, one car moves across → that car', judgeContact(contact({ dsM: 1, aLatM: 0, bLatM: 2.2, bLatSpeedMs: -1.8 })).atFault === 'b');
   check('Fault: alongside, both drift together → racing incident', judgeContact(contact({ dsM: 1, aLatM: 0, bLatM: 2.2, aLatSpeedMs: 0.9, bLatSpeedMs: -0.9 })).atFault === null);
+  // Who moved into whom is the closing speed between the two cars, from before the contact's push (the field's first
+  // touch), and the car that did the closing
+  {
+    const verdict = (o: Partial<Extract<FieldIncident, { kind: 'contact' }>>) => {
+      const j = judgeContact(contact(o));
+      return `${j.atFault ?? '-'} ${j.reason}`;
+    };
+    // The video (24 Nov): the player holds a straight line along the left edge, the AI car alongside drifts left into it
+    const video = verdict({ a: 'YOU', b: 'KIG', dsM: 1.5, aLatM: -3.5, bLatM: -1.6, aLatSpeedMs: 0, bLatSpeedMs: -1.2 });
+    check('Fault: an AI car drifts into a car holding its line alongside → the AI car', video === 'b Moved into a car alongside', video);
+    // The probe: two short cars turning in together at 2 m/s, the car behind into the one ahead 0.5 m off its centre,
+    // 3.0-4.2 m apart (nose to tail for a Liana, a Scirocco or an M1): the car behind, either side
+    const probe: string[] = [];
+    for (const dsM of [3.0, 3.6, 4.2]) for (const side of [-1, 1]) for (const v of [-2, 2]) probe.push(verdict({ dsM, aLatM: 0, bLatM: 0.5 * side, aLatSpeedMs: v, bLatSpeedMs: v }));
+    check('Fault: turning in together, nose to tail 0.5 m off → the car behind', probe.every((p) => p === 'a Hit the car ahead'), [...new Set(probe)].join(', '));
+    // ... and turning in together alongside: no one moved into anyone however fast both cross the road
+    const together = verdict({ dsM: 1.2, aLatM: 0, bLatM: 1.9, aLatSpeedMs: 2.5, bLatSpeedMs: 2.5 });
+    check('Fault: alongside, turning in together at 2.5 m/s → racing incident', together === '- Racing incident', together);
+    // The player drifts into an AI car holding its line
+    const player = verdict({ a: 'KIG', b: 'YOU', aIsPlayer: false, bIsPlayer: true, dsM: 1.0, aLatM: 2.0, bLatM: 0, aLatSpeedMs: 0.1, bLatSpeedMs: 1.3 });
+    check('Fault: the player drifts into an AI car alongside → the player', player === 'b Moved into a car alongside', player);
+    // Side-by-side wobble: a few tenths each way is nobody's move, nor is a gap closing at 0.5 m/s with both drifting
+    const wobble = [
+      verdict({ dsM: 1, aLatM: 0, bLatM: 1.9, aLatSpeedMs: 0.6, bLatSpeedMs: 0 }),
+      verdict({ dsM: 1, aLatM: 0, bLatM: 1.9, aLatSpeedMs: 0.4, bLatSpeedMs: -0.3 }),
+      verdict({ dsM: 1, aLatM: 0, bLatM: 1.9, aLatSpeedMs: 1.5, bLatSpeedMs: 1.0 }),
+    ];
+    check('Fault: side-by-side wobble, or a slow close while both drift → racing incident', wobble.every((w) => w === '- Racing incident'), wobble.join(', '));
+  }
 
   const rc = new RaceIncidents('YOU');
   rc.update(10, [contact({})], false);
@@ -129,6 +158,22 @@ const f = (v: number, d = 1) => v.toFixed(d);
   rc3.update(10.2, [{ kind: 'damage', code: 'MUS', isPlayer: false, source: 'car', report: { severity: 0.4, zone: 'rear', puncture: false, terminal: false } }], false);
   rc3.update(13.5, [], false);
   check('AI at fault: penalised and races with more caution', rc3.penaltyOf('RUB') === COLLISION_PENALTY_S && rc3.cautionOf('RUB', 20) > 0);
+  // An AI car at fault against the player, with no consequence: a named warning on the player's feed, not "no
+  // further action"; the same between two AI cars posts nothing for the player
+  const rc5 = new RaceIncidents('YOU');
+  rc5.update(10, [contact({ a: 'KIG', b: 'YOU', aIsPlayer: false, bIsPlayer: true, impactMs: 4 })], false);
+  rc5.update(13.5, [], false);
+  const aiWarn = rc5.messages.find((m) => m.kind === 'warning');
+  check(
+    'Warning: an AI car at fault against the player is named on the feed',
+    aiWarn?.text === 'KIG · Warning' && aiWarn.detail === 'Contact with YOU · hit the car ahead' && aiWarn.player && !rc5.messages.some((m) => m.kind === 'nfa'),
+    aiWarn ? `${aiWarn.text} / ${aiWarn.detail}` : rc5.messages.map((m) => m.text).join(', ')
+  );
+  check('Warning: ... no penalty, no warning counted for the player', rc5.penaltyOf('KIG') === 0 && rc5.playerContactWarnings === 0);
+  const rc6 = new RaceIncidents('YOU');
+  rc6.update(10, [contact({ a: 'KIG', b: 'MUS', aIsPlayer: false, impactMs: 4 })], false);
+  rc6.update(13.5, [], false);
+  check('Warning: an AI car at fault against another AI car: nothing on the player\'s feed', !rc6.messages.some((m) => m.player), rc6.messages.map((m) => m.text).join(', '));
   const rc4 = new RaceIncidents('YOU');
   rc4.update(10, [], true);
   check('Yellow: shown when the player comes up on an incident', rc4.messages.some((m) => m.kind === 'yellow'));
@@ -156,6 +201,68 @@ const DT = 1 / 120;
   const slot = (code: string) => grid.find(([c]) => c === code)?.[1];
   check('Grid: the player on pole when asked', slot('YOU') === 1, grid.map(([c, g]) => `${c} P${g}`).join(' '));
   check('Grid: reversed puts the slowest AI first', (slot('CCC') ?? 0) < (slot('BBB') ?? 0) && (slot('BBB') ?? 0) < (slot('AAA') ?? 0));
+}
+
+// ---- 3b. A contact is judged on the cars as they were at its first touch, before the contact's push. The video (24 Nov):
+// the player holds a line along the left edge, an AI car alongside drifts left into it. Scripted across the road (each
+// car's speed across it set every frame) so only the field's contact handling is under test
+{
+  const DT_C = 1 / 120;
+  const lateralOf = (c: F12026CarSim) => {
+    const b = track.getSampleAtDistance(c.sMeters).binormal;
+    const bl = Math.hypot(b.x, b.z) || 1;
+    return { x: b.x / bl, z: b.z / bl, v: (c.worldVelocity.x * b.x + c.worldVelocity.z * b.z) / bl };
+  };
+  /** Sets a car's speed across the road (m/s, + right), along it unchanged */
+  const setLateral = (c: F12026CarSim, v: number) => {
+    const b = lateralOf(c);
+    c.applyRigidBodyCollision(0, 0, b.x * (v - b.v), b.z * (v - b.v), 0);
+  };
+  /**
+   * The player at -3.5 m, KIG `dsM` ahead at -1.2 m, both at 50 m/s on the back straight; until the first touch each
+   * crosses the road at its `before` speed, after it at its `after` speed. Race control's verdict on the contact (the
+   * first report it judges, at 1.5 m/s or more): the car at fault and why
+   */
+  const scripted = (dsM: number, before: { you: number; kig: number }, after: { you: number; kig: number }) => {
+    const player = new F12026CarSim(track, root);
+    const field = new AiOpponentField(track, player, [{ code: 'KIG', teamColorHex: '#fff', pace: 0.97 }], undefined, { seed: 3, learning: false });
+    field.startRace(false);
+    const kig = field.carInfo('KIG')!.sim as F12026CarSim;
+    const inner = field as unknown as { resolveContacts(): void; raceTimeS: number };
+    player.teleportToDistance(BACK_STRAIGHT_M + 100, 50, -3.5);
+    kig.teleportToDistance(BACK_STRAIGHT_M + 100 + dsM, 50, -1.2);
+    let touched = false;
+    let judged = 'no contact judged';
+    for (let i = 0; i < 120; i++) {
+      const v = touched ? after : before;
+      setLateral(player, v.you);
+      setLateral(kig, v.kig);
+      player.lateralOffsetM += v.you * DT_C;
+      kig.lateralOffsetM += v.kig * DT_C;
+      inner.raceTimeS += DT_C;
+      field.incidents.length = 0;
+      inner.resolveContacts();
+      for (const c of field.incidents) {
+        if (c.kind !== 'contact') continue;
+        touched = true;
+        if (c.impactMs < 1.5 || judged !== 'no contact judged') continue;
+        const j = judgeContact(c);
+        judged = `${j.atFault === 'a' ? c.a : j.atFault === 'b' ? c.b : '-'} ${j.reason}`;
+      }
+    }
+    return judged;
+  };
+  // KIG drifts in at 2 m/s and hits hard enough to be judged at the first touch; the contact pushes both left
+  const single = scripted(1.5, { you: 0, kig: -2 }, { you: 0, kig: -2 });
+  check('First touch: an AI car drifts into the player holding its line → the AI car', single === 'KIG Moved into a car alongside', single);
+  // KIG drifts in at 1 m/s (a touch too light to judge), the player is knocked aside and steers back onto its line at
+  // 2.4 m/s while KIG holds: the harder touch that is judged comes 30 ms later, the player moving across, KIG not. Judged
+  // on the speeds after the first touch's push this was the player's fault
+  const bounce = scripted(1.5, { you: 0, kig: -1 }, { you: 2.4, kig: 0 });
+  check('First touch: ... and when the player comes back across into it → still the AI car', bounce === 'KIG Moved into a car alongside', bounce);
+  // The player drifts into KIG holding its line
+  const mine = scripted(1.5, { you: 2, kig: 0 }, { you: 2, kig: 0 });
+  check('First touch: the player drifts into an AI car holding its line → the player', mine === 'YOU Moved into a car alongside', mine);
 }
 
 // ---- 4. A quicker car gets by

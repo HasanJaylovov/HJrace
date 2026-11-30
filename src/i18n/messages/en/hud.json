@@ -960,6 +960,7 @@
       "overtakeUnderYellow": "Overtake under yellow",
       "playerTimePenalty": "{seconds} s time penalty",
       "driverTimePenalty": "{driver} · {seconds} s penalty",
+      "driverWarning": "{driver} · Warning",
       "vscMaintainDelta": "Maintain positive delta · no overtaking",
       "vscPrepareGreen": "Hold positive delta · prepare for green",
       "trackClearResumes": "Track clear · racing resumes",

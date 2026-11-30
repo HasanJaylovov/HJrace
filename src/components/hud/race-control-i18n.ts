@@ -21,6 +21,7 @@ export type RaceControlMessageKey =
   | "overtakeUnderYellow"
   | "playerTimePenalty"
   | "driverTimePenalty"
+  | "driverWarning"
   | "vscMaintainDelta"
   | "vscPrepareGreen"
   | "trackClearResumes"
@@ -99,6 +100,7 @@ const STATIC_DETAIL: Readonly<Record<string, RaceControlMessageKey>> = {
 
 const RE_PLAYER_PENALTY = /^(\d+(?:\.\d+)?)\s*s time penalty$/;
 const RE_DRIVER_PENALTY = /^(.+?)\s*·\s*(\d+(?:\.\d+)?)\s*s penalty$/;
+const RE_DRIVER_WARNING = /^(.+?)\s*·\s*Warning$/;
 const RE_DRIVER_OUT = /^(.+?)\s+is out of the race$/;
 const RE_CONTACT_WITH = /^Contact with (.+)$/;
 const RE_DRIVER_DQ = /^(.+?)\s+disqualified$/;
@@ -124,6 +126,9 @@ export function localizeRaceControlText(text: string, t: RaceControlTranslate): 
 
   m = RE_DRIVER_PENALTY.exec(text);
   if (m) return t("driverTimePenalty", { driver: m[1], seconds: m[2] });
+
+  m = RE_DRIVER_WARNING.exec(text);
+  if (m) return t("driverWarning", { driver: m[1] });
 
   m = RE_DRIVER_OUT.exec(text);
   if (m) return t("driverOut", { driver: m[1] });

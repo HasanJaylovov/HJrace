@@ -859,6 +859,21 @@ const RETIRED_REMOVE_S = 20;
 /** The weather's tyre calls are made this often (s of race time) */
 const WEATHER_CALL_EVERY_S = 0.25;
 
+/** Touches of a pair of cars this close together (s) are one contact, judged on its first touch */
+const CONTACT_EPISODE_S = 0.3;
+
+/** A contact's facts at its first touch, for field slots a < b (`reportContact`) */
+interface ContactFacts {
+  /** Race time of the pair's latest touch (s) */
+  lastS: number;
+  /** Road gap b − a (m), offsets (m, + right) and speeds across the road (m/s, + right) */
+  dsAB: number;
+  aLatM: number;
+  bLatM: number;
+  aLatSpeedMs: number;
+  bLatSpeedMs: number;
+}
+
 /** What happened on track this frame, for race control (`race-incidents.ts`) and the HUD */
 export type FieldIncident =
   | {
@@ -1152,6 +1167,12 @@ export class AiOpponentField implements AiRace {
   /** Last contact time per car pair (a touch is counted once) */
   /** Last contact time per pair of field slots (key: lower slot × 256 + higher slot) */
   private readonly contactAt = new Map<number, number>();
+  /**
+   * Where two touching cars were and how they moved across the road at the first touch, before any push of the
+   * contact (same key as `contactAt`): race control judges a contact on these, not on the cars bouncing apart. A
+   * touch within CONTACT_EPISODE_S of the last one is the same contact
+   */
+  private readonly firstTouch = new Map<number, ContactFacts>();
   private readonly rng: () => number;
   /** Damage from contact and barriers (from the next start) */
   public damageLevel: DamageLevel;
@@ -1615,6 +1636,7 @@ export class AiOpponentField implements AiRace {
     this.gapTimer.reset();
     this.splitTimer.reset();
     this.contactAt.clear();
+    this.firstTouch.clear();
     this.started = true;
     this.incidents.length = 0;
     this.raceControl.reset();
@@ -1994,6 +2016,7 @@ export class AiOpponentField implements AiRace {
     this.splitTimer.reset();
     this.playerSplits.reset();
     this.contactAt.clear();
+    this.firstTouch.clear();
     this.started = true;
     this.incidents.length = 0;
     this.raceControl.reset();
@@ -3427,10 +3450,14 @@ export class AiOpponentField implements AiRace {
   /** A car's speed across the road (m/s, + right) */
   private lateralSpeedMs(sim: SimulatorCar): number {
     const v = sim.worldVelocity;
-    if (!v) return 0;
-    const b = this.track.getSampleAtDistance(sim.sMeters).binormal;
+    return v ? this.lateralSpeedOf(sim.sMeters, v.x, v.z) : 0;
+  }
+
+  /** A world velocity's part across the road at lap distance `s` (m/s, + right) */
+  private lateralSpeedOf(s: number, vx: number, vz: number): number {
+    const b = this.track.getSampleAtDistance(s).binormal;
     const bl = Math.hypot(b.x, b.z) || 1;
-    return (v.x * b.x + v.z * b.z) / bl;
+    return (vx * b.x + vz * b.z) / bl;
   }
 
   private trafficNear(car: FieldCar): boolean {
@@ -3873,6 +3900,8 @@ export class AiOpponentField implements AiRace {
           fillObb(B, _obbB);
           const hit = resolveCarToCarObbCollision(_obbA, _obbB);
           if (!hit.collided) continue;
+          // Before the deltas below: the boxes still carry the cars' own velocities
+          const touch = this.touchFacts(a, b, ds);
           this.noteContact(a, b);
           const yawCap = fieldContactYawCap(hit.impactSpeedMs);
           const dvCap = fieldContactDvCap(hit.impactSpeedMs);
@@ -3882,7 +3911,7 @@ export class AiOpponentField implements AiRace {
           this.afterContact(this.cars[a], _obbA, stateA, hit.impactSpeedMs, hit.contactX, hit.contactZ);
           applyObbDeltas(B, hit.posDeltaB, hit.velDeltaB, hit.yawDeltaB, dvCap, yawCap);
           this.afterContact(this.cars[b], _obbB, stateB, hit.impactSpeedMs, hit.contactX, hit.contactZ);
-          if (hit.impactSpeedMs > 0.5) this.reportContact(this.cars[a], this.cars[b], ds, hit.impactSpeedMs);
+          if (hit.impactSpeedMs > 0.5) this.reportContact(this.cars[a], this.cars[b], touch, hit.impactSpeedMs);
           continue;
         }
 
@@ -3941,11 +3970,37 @@ export class AiOpponentField implements AiRace {
     }
   }
 
-  /** The facts of a contact for race control's judgement: who was where, moving which way */
-  private reportContact(carA: FieldCar, carB: FieldCar, dsAB: number, impactMs: number): void {
+  /**
+   * The facts of a contact between field slots `ia` < `ib` as they were at its first touch: road gap, offsets and
+   * speeds across the road, read from the contact boxes (`_obbA`, `_obbB`) before the contact's push is applied
+   */
+  private touchFacts(ia: number, ib: number, dsAB: number): ContactFacts {
+    const key = ia * 256 + ib;
+    const prev = this.firstTouch.get(key);
+    const since = prev ? this.raceTimeS - prev.lastS : Infinity;
+    if (prev && since >= 0 && since <= CONTACT_EPISODE_S) {
+      prev.lastS = this.raceTimeS;
+      return prev;
+    }
+    const A = this.cars[ia].sim;
+    const B = this.cars[ib].sim;
+    const facts: ContactFacts = {
+      lastS: this.raceTimeS,
+      dsAB,
+      aLatM: A.lateralOffsetM,
+      bLatM: B.lateralOffsetM,
+      aLatSpeedMs: this.lateralSpeedOf(A.sMeters, _obbA.vx, _obbA.vz),
+      bLatSpeedMs: this.lateralSpeedOf(B.sMeters, _obbB.vx, _obbB.vz),
+    };
+    this.firstTouch.set(key, facts);
+    return facts;
+  }
+
+  /** The facts of a contact for race control's judgement: who was where, moving which way, at its first touch */
+  private reportContact(carA: FieldCar, carB: FieldCar, touch: ContactFacts, impactMs: number): void {
     // `a` is the car further back
-    const [back, front, ds] = dsAB >= 0 ? [carA, carB, dsAB] : [carB, carA, -dsAB];
-    const latSpeed = (sim: SimulatorCar) => this.lateralSpeedMs(sim);
+    const aBack = touch.dsAB >= 0;
+    const [back, front] = aBack ? [carA, carB] : [carB, carA];
     this.incidents.push({
       kind: 'contact',
       a: back.code,
@@ -3953,11 +4008,11 @@ export class AiOpponentField implements AiRace {
       aIsPlayer: back.isPlayer,
       bIsPlayer: front.isPlayer,
       impactMs,
-      dsM: ds,
-      aLatM: back.sim.lateralOffsetM,
-      bLatM: front.sim.lateralOffsetM,
-      aLatSpeedMs: latSpeed(back.sim),
-      bLatSpeedMs: latSpeed(front.sim),
+      dsM: Math.abs(touch.dsAB),
+      aLatM: aBack ? touch.aLatM : touch.bLatM,
+      bLatM: aBack ? touch.bLatM : touch.aLatM,
+      aLatSpeedMs: aBack ? touch.aLatSpeedMs : touch.bLatSpeedMs,
+      bLatSpeedMs: aBack ? touch.bLatSpeedMs : touch.aLatSpeedMs,
       aBraking: back.sim.telemetry.brake > 0.2,
       bBraking: front.sim.telemetry.brake > 0.2,
       s: back.sim.sMeters,
