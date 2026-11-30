@@ -421,6 +421,8 @@ const WARMUP_UPLOAD_BYTES_GENTLE = 24 * 1024 * 1024;
 const BACKGROUND_LOSS_GRACE_MS = 5000;
 /** WebGL: how long the lights' compile for new conditions may hold the drive before the frames are left to do it (ms) */
 const RELIGHT_GIVE_UP_MS = 45_000;
+/** How long the warm-up waits for the physical sky's precompute after its own work is done (ms) */
+const SKY_WARMUP_WAIT_MS = 1000;
 /** WebGPU: how long after a car switch (or its model's last new part) the car is watched for parts to precompile (ms) */
 const CAR_MODEL_WATCH_MS = 6000;
 /** On a gentle start the warm-up frame is drawn in parts first, each with this many materials' first draws at most */
@@ -4193,16 +4195,27 @@ export class DriveSession {
     let warmupStarted = false;
     /** The warm-up has let the loading screen go: done, failed, or given up on by the watchdog */
     let warmupSettled = false;
+    /** The physical sky was started with the warm-up (startSkyForWarmUp) */
+    let skyStarted = false;
+    /**
+     * The physical sky (Medium, High, Ultra) starts with the warm-up, not after it. Started after, its precompute ran
+     * on into the menus or the drive, and its materials and the post chain's sky stage compiled where it ended (5 to 17
+     * programs mid-drive when Drive came first). On WebGPU it also sets the renderer's context node, which is in every
+     * material's key: every material built its nodes again on the first frames after the warm-up
+     */
+    const startSkyForWarmUp = () => {
+      if (skyStarted || gpuLost || disposed) return;
+      skyStarted = true;
+      env.startPhysicalSky();
+      this.applyGraphics();
+    };
     const settleWarmup = () => {
       if (warmupSettled || disposed) return;
       warmupSettled = true;
       endPoolWarmUp();
       setAssetsReady(true);
-      // The loading's GPU work is done: the physical sky may start its precompute (Medium and High)
-      if (!gpuLost) {
-        env.startPhysicalSky();
-        this.applyGraphics();
-      }
+      // A warm-up given up on before it began: the sky starts now
+      startSkyForWarmUp();
     };
     let loggedFirstFrame = false;
     const checkAssets = () => {
@@ -4214,6 +4227,7 @@ export class DriveSession {
       if (!settled) return;
       warmupStarted = true;
       assetProgress.begin("shaders");
+      startSkyForWarmUp();
       // One frame later the car model has been swapped in by its own (earlier) listener
       requestAnimationFrame(() => {
         // No context to compile on: the circuit loads again on a new one (a compile started on a lost context polls
@@ -4355,7 +4369,13 @@ export class DriveSession {
     function showHiddenParts(): () => void {
       const shown: THREE.Object3D[] = [];
       if (prepared) {
-        // (the parked opponents' too: their blur discs, as the cars near the player draw their own meshes)
+        // (the parked opponents' too: their blur discs, as the cars near the player draw their own meshes; and the
+        // physical sky's dome, hidden until its precompute is done)
+        const sky = env.physicalSky?.mesh;
+        if (sky && !sky.visible) {
+          sky.visible = true;
+          shown.push(sky);
+        }
         for (const root of [carRig.root, gpuParticlesRoot, ...parkedRigRoots()]) {
           root?.traverse((o) => {
             if (o.visible || !((o as THREE.Mesh).isMesh || (o as THREE.Sprite).isSprite)) return;
@@ -4595,6 +4615,27 @@ export class DriveSession {
           step = "upscale";
           postFx.warmUpscale(() => unculled(() => postFx.render(0)));
           await gpuDone();
+        }
+        // The physical sky's precompute ran beside the warm-up (startSkyForWarmUp): given a moment more if it is still
+        // going, then one more frame with it up (its clouds, the bake's sky, the post chain's sky stage)
+        const sky = env.physicalSky;
+        if (sky) {
+          step = "sky";
+          const until = performance.now() + SKY_WARMUP_WAIT_MS;
+          while (!sky.ready && performance.now() < until && !stop()) await new Promise((r) => setTimeout(r, 50));
+          if (stop()) return;
+          if (sky.ready) {
+            await compilesDone();
+            if (stop()) return;
+            const restoreParts = showHiddenParts();
+            try {
+              if (postFx.warmStages) postFx.warmStages(() => unculled(() => postFx.render(0)));
+              else unculled(() => postFx.render(0));
+            } finally {
+              restoreParts();
+            }
+            await gpuDone();
+          } else console.info(`[gpu] the physical sky's precompute outlasted the warm-up by ${SKY_WARMUP_WAIT_MS} ms (it compiles where it ends)`);
         }
       } catch (err) {
         console.warn(`GPU warm-up failed at the ${step} (the first frames will do it instead)`, err);
