@@ -19,7 +19,11 @@ interface Job {
   hold: boolean;
   /** Render objects it is expected to find, counted until it starts (then its own count replaces it) */
   estimate: number;
-  /** Starts while the jobs that let the frames draw are held back (setCompilePaused): a small one the drive needs */
+  /**
+   * A small job the drive itself needs, run beside its frames: never held back (setCompilePaused), queued ahead of the
+   * jobs that let the frames draw, and never a reason to hold the picture (compileRunning / compileWaiting with
+   * `beside` false leave it out)
+   */
   unpaused: boolean;
 }
 
@@ -134,7 +138,7 @@ export function queueCompile<T>(renderer: object, job: () => Promise<T>, label =
         }
       },
     };
-    const at = hold ? state.pending.findIndex((j) => !j.hold) : -1;
+    const at = hold ? state.pending.findIndex((j) => !j.hold) : unpaused ? state.pending.findIndex((j) => !j.hold && !j.unpaused) : -1;
     if (at >= 0) state.pending.splice(at, 0, entry);
     else state.pending.push(entry);
     pump(state);
@@ -172,9 +176,10 @@ export function setCompilePaused(renderer: object, paused: boolean): void {
   if (!paused) pump(state);
 }
 
-/** Whether jobs that let the frames draw are waiting their turn (paused, or behind others) */
-export function compileWaiting(renderer: object): boolean {
-  return (queues.get(renderer)?.pending.length ?? 0) > 0;
+/** Whether jobs that let the frames draw are waiting their turn (paused, or behind others); `beside` false: not counting a drive's own (unpaused) ones */
+export function compileWaiting(renderer: object, beside = true): boolean {
+  const pending = queues.get(renderer)?.pending ?? [];
+  return beside ? pending.length > 0 : pending.some((j) => !j.unpaused);
 }
 
 /**
@@ -188,9 +193,14 @@ export function frameDrawsBeside(renderer: object): void {
   (renderer as unknown as { setMRT(m: unknown): void }).setMRT(null);
 }
 
-/** Whether a queued precompile is running on `renderer` now, progressing or not (render targets must stay as they are) */
-export function compileRunning(renderer: object): boolean {
-  return (queues.get(renderer)?.runningSinceMs ?? null) !== null;
+/**
+ * Whether a queued precompile is running on `renderer` now, progressing or not (render targets must stay as they are);
+ * `beside` false: not counting a drive's own (unpaused) one
+ */
+export function compileRunning(renderer: object, beside = true): boolean {
+  const state = queues.get(renderer);
+  if (!state || state.runningSinceMs === null) return false;
+  return beside || !state.running?.unpaused;
 }
 
 /**

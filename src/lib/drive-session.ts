@@ -4975,8 +4975,9 @@ export class DriveSession {
     const drivingNow = () => appPhaseNow === "driving" && !this.snapshot.paused;
     const compileHoldsPicture = (): boolean => {
       if (compileBusy(renderer)) return true;
-      const running = compileRunning(renderer);
-      if (!running && !compileWaiting(renderer)) return false;
+      // (a drive's own small job, Ultra's transparency rung's, never holds it: prebuildSeeThrough)
+      const running = compileRunning(renderer, false);
+      if (!running && !compileWaiting(renderer, false)) return false;
       let out = false;
       visualFx.forEachOpponentRoot(() => void (out = true));
       // and the jobs held back while driving go now (opponents out need them), or wait while the player drives alone
@@ -7927,16 +7928,17 @@ export class DriveSession {
           }
           const event = governor.frame(nowMs, drawIntervalMs, budgetMs, cpuPressure(), headroomNow);
           if (event) onQualityEvent(event, nowMs);
-          // Ultra's transparency rung built beside the frames, a few seconds into the drive (the keys settled) with
-          // nothing else compiling, in idle time (the start's grace is 20 s)
+          // Ultra's transparency rung built beside the frames (never holding the picture), a few seconds into the drive
+          // (the keys settled) with nothing else compiling, in idle time (the start's grace is 20 s)
           if (
             webgpuKit !== null &&
             !gpuLost &&
             seeThroughQueued !== seeThroughEpoch &&
             firstDrivingFrameMs >= 0 &&
             nowMs - firstDrivingFrameMs >= SEE_THROUGH_PREBUILD_AFTER_MS &&
+            // (not behind jobs held back by a solo drive: it goes ahead of them, compile-queue's `unpaused`)
             !compileRunning(renderer) &&
-            !compileWaiting(renderer) &&
+            !compileBusy(renderer) &&
             (postFx as WebGPUPostFx).oitPass() !== null
           ) {
             seeThroughQueued = seeThroughEpoch;
