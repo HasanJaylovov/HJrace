@@ -9,10 +9,10 @@
  *   (Willow Springs, the RISE Motordrome, Monaco) is met on the road beside where it starts, on its side of the road.
  * - Down the lane on its centreline, then sideways into the box the way the AI turns in (ai-pit.ts `intoBoxOffsetM`),
  *   ending exactly on the box.
- * - Smoothed (`SMOOTH_RADIUS`): most circuits' stored lane is the porter's ~80-point copy, with corners of 20-50° every
- *   15-25 m, and a guide drawn through them zigzags. The fork is smoothed across the road (along the lap, so it never
- *   cuts one of the lap's corners), the lane's stretch in the world; the first point stays on the racing line, the
- *   join on the lane and the last point on the box.
+ * - Smooth: most circuits' stored lane is the porter's ~80-point copy, straight between points with corners of 20-50°
+ *   every 15-25 m, and a guide drawn along it zigzags. The guide follows a curve through those points instead
+ *   (`smoothLane`): it bends where the lane bends (Monaco's entry turns hard between walls just past the leave point)
+ *   with no corners. The fork is smoothed across the road too, along the lap, so it never cuts one of the lap's corners.
  * - No pit lane, no path.
  *
  * Nothing here moves a car: it is a picture of the way in. Pure, no three.js.
@@ -33,9 +33,15 @@ export const PIT_GUIDE_STEP_M = 2;
 const EDGE_INSET_M = 1;
 /** ... and turns out to where the lane starts over the last this many lap metres */
 const EDGE_EASE_M = 40;
-/** Smoothed over this many points either side (12 m), this many times; held at both ends, easing in over the radius */
+/** The fork's way across the road is smoothed over this many points either side (12 m), this many times */
 const SMOOTH_RADIUS = 6;
 const SMOOTH_PASSES = 3;
+/** A point of the lane's stored copy: where its resampled line turns by more than this (sine of the angle) */
+const CORNER_SIN = 0.005;
+/** Down the lane, the jogs a full-resolution lane has in its data (Willow Springs') are smoothed out over this many points
+ * either side, this many times: a few metres, too short to cut a bend */
+const LANE_SMOOTH_RADIUS = 2;
+const LANE_SMOOTH_PASSES = 2;
 
 export interface PitGuidePoint {
   x: number;
@@ -87,6 +93,7 @@ export function buildPitGuidePath(
   const L = track.totalLengthM;
   const points: PitGuidePoint[] = [];
   const pt = { x: 0, y: 0, z: 0, tx: 0, tz: 1 };
+  const curve = smoothLane(lane);
 
   // 1. The fork: lap positions from BLEND_M before the join to the join, relative to the join (negative before it)
   const joinM = Math.max(0, Math.min(lane.leaveM - JOIN_BEFORE_M, box.laneM - intoBoxRunM(box) - PIT_GUIDE_STEP_M));
@@ -94,7 +101,7 @@ export function buildPitGuidePath(
   // The lane's road stretch before the join, by lap position: where it starts (relative), and its points to look up
   const relOf = (m: number) => wrapHalf(lane.trackSAt(m) - joinS, L);
   const laneStartRel = Math.min(0, relOf(0));
-  lane.pointAt(0, pt);
+  curve(0, pt);
   const startProj = track.projectWorldToTrack(pt.x, pt.z, joinS + laneStartRel);
   const startLat = startProj.lateralOffset;
   /** Lane metre at relative lap position `rel` (within the lane's road stretch): the lap positions only go forward */
@@ -119,7 +126,7 @@ export function buildPitGuidePath(
     const rel = relAt(k);
     const s = joinS + rel;
     if (rel >= laneStartRel) {
-      lane.pointAt(k === steps ? joinM : laneMAt(rel), pt);
+      curve(k === steps ? joinM : laneMAt(rel), pt);
       target[k] = track.projectWorldToTrack(pt.x, pt.z, s).lateralOffset;
     } else {
       const edge = Math.max(0, track.getSampleAtDistance(s).width / 2 - EDGE_INSET_M);
@@ -149,25 +156,99 @@ export function buildPitGuidePath(
     const m = joinM + ((box.laneM - joinM) * k) / laneSteps;
     if (intoBoxIndex < 0 && m >= intoFrom) intoBoxIndex = points.length;
     const off = intoBoxOffsetM(box, m);
-    lane.pointAt(m, pt);
+    curve(m, pt);
     // Right of the lane's direction (tx, tz) is (-tz, tx)
     points.push({ x: pt.x - pt.tz * off, y: pt.y, z: pt.z + pt.tx * off });
   }
-  // 3. Ending on the box itself; the lane's stretch smoothed between the join and the box
+  // 3. Ending on the box itself; the lane's jogs smoothed out between the join and the box
   const last = points[points.length - 1];
   last.x = box.x;
   last.z = box.z;
   last.y = box.y;
   const xs = points.map((p) => p.x);
-  const ys = points.map((p) => p.y);
   const zs = points.map((p) => p.z);
-  smoothSeries([xs, ys, zs], joinIndex, points.length - 1, SMOOTH_RADIUS, SMOOTH_PASSES);
+  smoothSeries([xs, zs], joinIndex, points.length - 1, LANE_SMOOTH_RADIUS, LANE_SMOOTH_PASSES);
   for (let i = joinIndex; i < points.length; i++) {
     points[i].x = xs[i];
-    points[i].y = ys[i];
     points[i].z = zs[i];
   }
   return { points, joinIndex, intoBoxIndex: intoBoxIndex < 0 ? points.length - 1 : intoBoxIndex, box };
+}
+
+interface LanePoint {
+  x: number;
+  y: number;
+  z: number;
+  tx: number;
+  tz: number;
+}
+
+/**
+ * The lane's centreline as a smooth curve, by lane metre: through the points of its stored copy (found again where its
+ * 2 m resampling turns, pit-lane.ts), a cubic Hermite curve with each point's tangent from its neighbours, so it passes
+ * through every one of them and has no corners. A full-resolution lane (export v2) has a point every few metres and the
+ * curve is the lane. Height and the lane metres are the lane's own
+ */
+function smoothLane(lane: PitLaneModel): (m: number, out: LanePoint) => LanePoint {
+  const { px, pz, cum } = lane;
+  const n = px.length;
+  const at: number[] = [0];
+  for (let i = 1; i < n - 1; i++) {
+    const ax = px[i] - px[i - 1];
+    const az = pz[i] - pz[i - 1];
+    const bx = px[i + 1] - px[i];
+    const bz = pz[i + 1] - pz[i];
+    const la = Math.hypot(ax, az);
+    const lb = Math.hypot(bx, bz);
+    if (la > 1e-6 && lb > 1e-6 && Math.abs(ax * bz - az * bx) / (la * lb) > CORNER_SIN) at.push(i);
+  }
+  at.push(n - 1);
+  const k = at.length;
+  // Tangents (per lane metre) at each point: across its neighbours, or along the end spans
+  const tx = new Float64Array(k);
+  const tz = new Float64Array(k);
+  for (let j = 0; j < k; j++) {
+    const a = at[Math.max(0, j - 1)];
+    const b = at[Math.min(k - 1, j + 1)];
+    const d = cum[b] - cum[a] || 1;
+    tx[j] = (px[b] - px[a]) / d;
+    tz[j] = (pz[b] - pz[a]) / d;
+  }
+  const ys = { x: 0, y: 0, z: 0, tx: 0, tz: 1 };
+  return (m, out) => {
+    const mm = Math.max(0, Math.min(lane.lengthM, m));
+    let lo = 0;
+    let hi = k - 1;
+    while (hi - lo > 1) {
+      const mid = (lo + hi) >> 1;
+      if (cum[at[mid]] <= mm) lo = mid;
+      else hi = mid;
+    }
+    const i0 = at[lo];
+    const i1 = at[hi];
+    const h = cum[i1] - cum[i0] || 1;
+    const t = Math.max(0, Math.min(1, (mm - cum[i0]) / h));
+    const t2 = t * t;
+    const t3 = t2 * t;
+    const h00 = 2 * t3 - 3 * t2 + 1;
+    const h10 = t3 - 2 * t2 + t;
+    const h01 = -2 * t3 + 3 * t2;
+    const h11 = t3 - t2;
+    out.x = h00 * px[i0] + h10 * h * tx[lo] + h01 * px[i1] + h11 * h * tx[hi];
+    out.z = h00 * pz[i0] + h10 * h * tz[lo] + h01 * pz[i1] + h11 * h * tz[hi];
+    // Direction: the curve's own
+    const d00 = 6 * t2 - 6 * t;
+    const d10 = 3 * t2 - 4 * t + 1;
+    const d01 = -6 * t2 + 6 * t;
+    const d11 = 3 * t2 - 2 * t;
+    const dx = d00 * px[i0] + d10 * h * tx[lo] + d01 * px[i1] + d11 * h * tx[hi];
+    const dz = d00 * pz[i0] + d10 * h * tz[lo] + d01 * pz[i1] + d11 * h * tz[hi];
+    const dl = Math.hypot(dx, dz) || 1;
+    out.tx = dx / dl;
+    out.tz = dz / dl;
+    out.y = lane.pointAt(mm, ys).y;
+    return out;
+  };
 }
 
 /**
