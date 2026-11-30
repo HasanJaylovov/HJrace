@@ -308,6 +308,29 @@ async function main() {
   );
   m.leaveScheduledRace();
 
+  // #295: a browser with no driver key yet makes one for the race, so its result can claim its name
+  {
+    const saved = new Map<string, string>();
+    const realStorage = globalThis.localStorage;
+    Object.assign(globalThis, { localStorage: { getItem: (k: string) => saved.get(k) ?? null, setItem: (k: string, v: string) => void saved.set(k, v) } });
+    const fresh = new MultiplayerSyncManager();
+    fresh.setIdentity({ name: 'Newcomer', code: 'NEW', color: '#00FF00' }, 'mtr-496r', 'chang');
+    fresh.joinScheduledRace();
+    await tick();
+    await tick();
+    const fws = FakeWebSocket.last!;
+    fws.get({ t: 'welcome', now: Date.now(), startsMs: Date.now() + 60_000, index: 9 });
+    fws.get(lobby(null));
+    const sentKey = (fws.controls().find((c) => c.type === 'identify') as { driverKey?: string } | undefined)?.driverKey;
+    check(
+      '#295: a browser without a driver key makes one and sends it to the race server',
+      typeof sentKey === 'string' && /^[A-Za-z0-9_-]{43}$/.test(sentKey) && saved.get('bugesera.driverKey') === sentKey && !fws.url.includes(sentKey),
+      String(sentKey && sentKey.length)
+    );
+    fresh.leaveScheduledRace();
+    Object.assign(globalThis, { localStorage: realStorage });
+  }
+
   if (failures.length > 0) {
     console.error(`\n${failures.length} check(s) failed`);
     process.exit(1);
