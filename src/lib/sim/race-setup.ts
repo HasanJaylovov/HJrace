@@ -116,6 +116,9 @@ export function parseRaceSetup(raw: unknown): RaceSetup {
   };
 }
 
+/** The start a race with this setup gets from the pause menu's Restart race (`startAiRace`'s own default) */
+export const raceStartKindOf = (setup: Pick<RaceSetup, 'startMode'>): RaceStartKind => (setup.startMode === 'rolling' ? 'rolling' : 'standing');
+
 /** The rules an AI race with this setup runs to, for the player's car class */
 export const rulesForSetup = (classId: CarClassId, setup: RaceSetup): ResolvedRaceRules =>
   resolveRaceRules(classId, { rulePreset: setup.rulePreset, start: setup.startMode, trackLimits: setup.trackLimits });

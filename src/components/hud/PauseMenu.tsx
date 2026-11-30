@@ -24,7 +24,7 @@ import {
 } from "@/lib/track-data";
 import { getTrackInfo } from "@/lib/track-registry";
 import type { ChassisSetup } from "@/lib/sim/car-setup";
-import type { RaceSetup } from "@/lib/sim/race-setup";
+import { raceStartKindOf, type RaceSetup } from "@/lib/sim/race-setup";
 import { EngineersGarage } from "@/components/menu/EngineersGarage";
 import type { LibraryProps } from "@/components/menu/ContentBrowser";
 import { ConditionsPanel, type ConditionsPanelProps } from "@/components/menu/ConditionsPanel";
@@ -239,7 +239,10 @@ export const PauseMenu: React.FC<PauseMenuProps> = (props) => {
   // as the restart key's is (a mulligan is the race's restart, and the grid start has no place in qualifying)
   const careerQualifying = Boolean(career && props.onEndQualifying);
   const canRestart = !guest && !careerQualifying && (!career || career.restartNote !== null);
-  const canFly = !mpRace && !guest && (!career || careerQualifying);
+  // The player's own race against the AI: one Restart race, by the start chosen in the session tab (no second rolling
+  // restart beside it)
+  const ownAiRace = aiOpponents && !mpRace && !career;
+  const canFly = !mpRace && !guest && (!career || careerQualifying) && !ownAiRace;
   const [chosenPanel, setPanel] = useState<Panel>(props.openMultiplayer ? "multiplayer" : "settings");
   const rootRef = useRef<HTMLDivElement | null>(null);
   const { mode, family } = useInputMode();
@@ -311,6 +314,8 @@ export const PauseMenu: React.FC<PauseMenuProps> = (props) => {
     [leaderboardPanel, mpRace, career, props.careerDrive, conditionsPanel, displayPanel, phoneScreen, props.reportFacts, tx]
   );
 
+  const { raceSetup } = props;
+  const startWord = raceSetup && raceStartKindOf(raceSetup) === "rolling" ? tx("actions.rollingStart") : tx("actions.standingStart");
   const actions: { id: string; label: string; detail?: string; icon: IconName; run: () => void }[] = useMemo(
     () => [
       ...(canRestart
@@ -318,7 +323,7 @@ export const PauseMenu: React.FC<PauseMenuProps> = (props) => {
             {
               id: "grid",
               label: aiOpponents || mpRace ? tx("actions.restartRace") : tx("actions.gridStart"),
-              detail: career?.restartNote ?? undefined,
+              detail: career?.restartNote ?? (ownAiRace ? startWord : undefined),
               icon: "restart" as const,
               run: () => restartAndResume(false),
             },
@@ -328,7 +333,7 @@ export const PauseMenu: React.FC<PauseMenuProps> = (props) => {
         ? [
             {
               id: "flying",
-              label: aiOpponents ? tx("actions.rollingStart") : tx("actions.flyingLap"),
+              label: tx("actions.flyingLap"),
               icon: "flyingLap" as const,
               run: () => restartAndResume(true),
             },
@@ -400,6 +405,8 @@ export const PauseMenu: React.FC<PauseMenuProps> = (props) => {
       canRestart,
       canFly,
       career,
+      ownAiRace,
+      startWord,
       restartAndResume,
       onEndQualifying,
       endingQualifying,

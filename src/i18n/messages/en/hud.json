@@ -326,6 +326,7 @@
       "restartRace": "Restart race",
       "gridStart": "Grid start",
       "rollingStart": "Rolling start",
+      "standingStart": "Standing start",
       "flyingLap": "Flying lap",
       "endQualifying": "End qualifying",
       "endingQualifying": "Setting the grid…",
