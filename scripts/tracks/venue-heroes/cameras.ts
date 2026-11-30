@@ -126,6 +126,17 @@ export const VENUE_HERO_CAMERAS: Partial<Record<string, VenueHeroCameraOverride>
     fovDeg: 38,
     cloud: 0.26,
   },
+  // Road America: out of Turn 5, up the hill to the Corvette Bridge
+  road_america: {
+    uFrac: 0.368,
+    side: 1,
+    offsetM: 6.5,
+    heightM: 4.2,
+    lookAheadM: 150,
+    lookHeightM: 4.0,
+    fovDeg: 38,
+    cloud: 0.28,
+  },
   // Dunsfold: down the runway toward the hangars and tyre walls
   dunsfold: {
     uFrac: 0.015,
