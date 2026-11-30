@@ -51,7 +51,7 @@ In a browser, not yet. If you clone the repository, you can run RISE Motordrome 
 
 ### How do I race my friends?
 
-Open Multiplayer and press Host a room. Send your friends the invite link or the six-character code. A room takes you and up to 15 friends, and everyone needs the same version of the game. There's also an open race every 20 minutes that anyone can join. See [Racing online](ONLINE.md).
+Open Multiplayer and press Host a room. Send your friends the invite link or the six-character code. A room takes you and up to 15 friends, and everyone needs the same version of the game. There's also an open race every 15 minutes that anyone can join. See [Racing online](ONLINE.md).
 
 ### It's slow, the screen went black, or it crashed. What do I do?
 

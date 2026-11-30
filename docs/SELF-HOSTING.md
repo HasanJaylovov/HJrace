@@ -20,7 +20,7 @@ The Cloudflare Worker in `cloudflare/` serves the static bundle, streams large R
 | :-- | :-- | :-- | :-- |
 | **Room server** (`api/room.ts`) | Private room codes, instant room lookup, Cloudflare TURN relay credentials | Durable Object per room (sleeps when idle) + Cloudflare TURN | `ONLINE_ROOMS` |
 | **Lap boards** (`api/board.ts`) | Per-circuit/car leaderboards, ghosts, Hall of Fame, and weekly challenge | D1 (`librecorsa-board`) + R2 (`librecorsa-ghosts`) | `ONLINE_BOARD` |
-| **Race server** (`api/race.ts`) | Scheduled open races every 20 minutes | Durable Object per active race | `ONLINE_RACES` |
+| **Race server** (`api/race.ts`) | Scheduled open races every 15 minutes | Durable Object per active race | `ONLINE_RACES` |
 | **Usage counter & public stats** (`api/usage.ts`, `api/stats.ts`) | Aggregate daily session minutes, laps, anonymous dimension counts, and the public `/stats` page | D1 (`usage_daily`, `usage_extra`) | `ONLINE_USAGE` |
 | **Live count** (`api/presence.ts`) | `"LIVE · N driving now"` indicator on the title screen | Single in-memory Durable Object (`PresenceCounter`) | `ONLINE_LIVE` |
 | **Player accounts** (`api/accounts/`) | Optional sign-in (Discord, Google, Steam, passkeys), cross-device driver names, cloud saves, and desktop link codes | D1 (`librecorsa-accounts`, plus `drivers.account_id` / `account_keys` on `librecorsa-board`) + R2 (`librecorsa-ghosts`) | `ONLINE_ACCOUNTS` |
@@ -102,7 +102,7 @@ Configure two local gitignored files for dev (use `localhost` for both the game 
   RACE_SLOT_S=120
   ```
 
-Setting `RACE_SLOT_S=120` starts open races every 2 minutes instead of every 20 minutes during development.
+Setting `RACE_SLOT_S=120` starts open races every 2 minutes instead of every 15 minutes during development.
 
 To run all backend verification tests without a Cloudflare account (using an in-memory D1/R2 harness), run `npm run verify`, which covers `verify-room-server.ts`, `verify-race-server.ts`, `verify-race-client.ts`, `verify-leaderboard.ts`, `verify-board-stats.ts`, `verify-usage.ts`, `verify-admin.ts`, and `verify-accounts.ts`.
 
