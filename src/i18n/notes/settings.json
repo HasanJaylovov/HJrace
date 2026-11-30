@@ -103,6 +103,8 @@
   "rows.touchMode.options.on": "Touch controls always shown.",
   "rows.touchMode.options.off": "Touch controls never shown.",
   "rows.tiltRangeDeg.off": "'Tilt to steer' is the name of another setting; use its translated name.",
+  "rows.tiltDeadZoneDeg.label": "Slider in Settings > Controls > Touch, under Tilt range: degrees of phone tilt either way of level that do not steer yet (0° to 5°).",
+  "rows.tiltDeadZoneDeg.hint": "Hint under the slider: a smaller dead zone makes small tilts steer.",
   "rows.touchSize.label": "Slider in Settings > Controls > Touch: how big the on-screen pedals, steering and buttons are (70 % to 150 %).",
   "rows.touchSize.hint": "Hint under the slider: the size applies to all the touch controls at once.",
   "rows.touchInset.label": "Slider: how far the on-screen pedals and steering move in from the left and right edges of the screen, towards the thumbs on a tablet.",

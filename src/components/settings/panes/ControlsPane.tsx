@@ -9,7 +9,7 @@ import { ControllerSetup } from "@/components/menu/steps/ControllerStep";
 import { WheelSetup } from "@/components/menu/steps/WheelStep";
 import { useGamepads } from "@/components/menu/useMenuNav";
 import type { InputDevice } from "@/lib/input/device-input";
-import { tiltRange, tiltSteer, touchInset, touchLayout, touchLift, touchMode, touchSize } from "../defs";
+import { tiltDeadZone, tiltRange, tiltSteer, touchInset, touchLayout, touchLift, touchMode, touchSize } from "../defs";
 import { useSettingsEnv } from "../env";
 import { SettingsCard } from "../fields";
 import { TouchPlacement } from "../TouchPlacement";
@@ -55,7 +55,7 @@ export function TouchTab() {
   const tx = useTranslations("settings.controls");
   return (
     <>
-      <SettingsCard title={tx("touch")} rows={[touchMode, touchLayout, tiltSteer, tiltRange]} first />
+      <SettingsCard title={tx("touch")} rows={[touchMode, touchLayout, tiltSteer, tiltRange, tiltDeadZone]} first />
       <SettingsCard
         title={tx("touchPlacement.title")}
         rows={[touchSize, touchInset, touchLift]}

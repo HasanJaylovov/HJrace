@@ -113,6 +113,7 @@ import {
   KEYBOARD_FEEL_FIELDS,
   KEYBOARD_PEDAL_HELP_FIELDS,
   loadPlayerSettings,
+  DEFAULT_TOUCH_SETTINGS,
   LIBRARY_FAVORITES_MAX,
   LIBRARY_RECENT_MAX,
   PAD_FINE_TUNING_FIELDS,
@@ -139,7 +140,7 @@ import {
   steeringAssistSettings,
 } from '../../src/lib/sim/steering-assist';
 import { resetAllSettings } from '../../src/components/settings/storage';
-import { tiltSteer, touchLayout } from '../../src/components/settings/defs';
+import { tiltDeadZone, tiltSteer, touchLayout } from '../../src/components/settings/defs';
 import { fingerStillOn, resetTouchInput, sensorFrameAngle, tiltToSteer, touchInput } from '../../src/lib/input/touch-input';
 import { drivingInputOf } from '../../src/lib/sim/lap-types';
 import type { SettingsEnv } from '../../src/components/settings/env';
@@ -1806,6 +1807,34 @@ check('Tilt: the sensor frame follows window.orientation, so an iPad in landscap
   // Portrait still steers on gamma
   assert.ok(tiltToSteer({ alpha: 0, beta: 0, gamma: 20 }, sensorFrameAngle(0, 0), 30) > 0);
   assert.equal(tiltToSteer({ alpha: 0, beta: 20, gamma: 0 }, sensorFrameAngle(0, 0), 30), 0);
+});
+check('Tilt dead zone: 2° by default as before, 0..5° from Settings, small tilts steer below it (#292)', () => {
+  const at = (beta: number, range: number, dead?: number) => tiltToSteer({ alpha: 0, beta, gamma: 0 }, 90, range, dead);
+  // The default is the old fixed 2°: unchanged feel for every saved setting
+  assert.equal(DEFAULT_TOUCH_SETTINGS.tiltDeadZoneDeg, 2);
+  assert.equal(parsePlayerSettings({ touch: { mode: 'on', tiltSteer: true, tiltRangeDeg: 30 } }).touch.tiltDeadZoneDeg, 2, 'an older save gets 2°');
+  for (const beta of [0.5, 1.5, 2.5, 5, 12, 30, 45]) assert.equal(at(beta, 30), at(beta, 30, 2), `${beta}° steers as it always did`);
+  assert.equal(at(1.5, 30), 0, 'under 2° steers nothing by default');
+  assert.equal(at(1.5, 10), 0, 'even with the range lowered');
+  // Lowered to 0, a small tilt steers in proportion; raised, more is ignored
+  assert.ok(Math.abs(at(1, 10, 0) - 0.1) < 1e-9, '1° of a 10° range is 10 % at a 0° dead zone');
+  assert.ok(at(0.2, 10, 0) > 0, 'a fifth of a degree already steers at 0°');
+  assert.equal(at(4, 30, 5), 0, 'inside a 5° dead zone nothing steers');
+  assert.ok(Math.abs(at(17.5, 30, 5) - 0.5) < 1e-9, 'past it, steering grows evenly to full lock');
+  assert.equal(at(30, 30, 0), 1, 'full lock at the range whatever the dead zone');
+  assert.equal(at(-30, 30, 5), -1);
+  assert.equal(at(10, 4, 5), 0, 'a range inside the dead zone steers nothing');
+  assert.equal(at(10, 30, Number.NaN), at(10, 30, 2), 'a broken value falls back to 2°');
+  assert.equal(at(10, 30, 9), at(10, 30, 5), 'more than 5° is held at 5°');
+  // Saved and clamped with the touch settings, kept on this device
+  const saved = parsePlayerSettings(JSON.parse(JSON.stringify({ touch: { mode: 'on', tiltSteer: true, tiltDeadZoneDeg: 0.5 } })));
+  assert.equal(saved.touch.tiltDeadZoneDeg, 0.5);
+  assert.equal(parsePlayerSettings({ touch: { tiltDeadZoneDeg: 12 } }).touch.tiltDeadZoneDeg, 5);
+  assert.equal(parsePlayerSettings({ touch: { tiltDeadZoneDeg: -1 } }).touch.tiltDeadZoneDeg, 0);
+  assert.equal(parsePlayerSettings({ touch: { tiltDeadZoneDeg: 'x' } }).touch.tiltDeadZoneDeg, 2);
+  // The row sits with Tilt range and, like it, waits for Tilt to steer
+  assert.equal(tiltDeadZone.min, 0);
+  assert.equal(tiltDeadZone.max, 5);
 });
 check('Touch buttons: digital flags and analogSteerActive reset cleanly and tag laps as touch input', () => {
   touchInput.active = true;

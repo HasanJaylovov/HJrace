@@ -277,6 +277,10 @@
       "label": "Tilt range",
       "off": "Requires Tilt to steer"
     },
+    "tiltDeadZoneDeg": {
+      "label": "Tilt dead zone",
+      "hint": "How far you tilt before the car steers. Lower it if small tilts do nothing."
+    },
     "touchSize": {
       "label": "Size",
       "hint": "Pedals, steering and driving buttons together"
