@@ -174,6 +174,7 @@ export function NavList<T extends string>({
             data-nav-default={chosen ? "" : undefined}
             data-cursor={forceCursorOn === it.id ? "" : undefined}
             onFocus={onFocus(it.id)}
+            title={it.label}
             onClick={() => {
               if (!chosen) onChange(it.id);
             }}
@@ -195,7 +196,14 @@ export function NavList<T extends string>({
                 {it.icon}
               </span>
             ) : null}
-            <span className="lc-title min-w-0 flex-1 truncate text-[16px] leading-tight phone:flex-none phone:text-[15px]">
+            {/* On a phone the row shows every category: the ones not chosen keep only their icon (the name stays for
+                screen readers and as the tooltip), so no category's name runs off the screen in a long language */}
+            <span
+              className={cx(
+                "lc-title min-w-0 flex-1 truncate text-[16px] leading-tight phone:flex-none phone:text-[15px]",
+                !chosen && it.icon ? "phone:sr-only" : "",
+              )}
+            >
               {it.label}
             </span>
             {it.badge ? (
