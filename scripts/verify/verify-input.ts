@@ -140,7 +140,7 @@ import {
 } from '../../src/lib/sim/steering-assist';
 import { resetAllSettings } from '../../src/components/settings/storage';
 import { tiltSteer, touchLayout } from '../../src/components/settings/defs';
-import { resetTouchInput, sensorFrameAngle, tiltToSteer, touchInput } from '../../src/lib/input/touch-input';
+import { fingerStillOn, resetTouchInput, sensorFrameAngle, tiltToSteer, touchInput } from '../../src/lib/input/touch-input';
 import { drivingInputOf } from '../../src/lib/sim/lap-types';
 import type { SettingsEnv } from '../../src/components/settings/env';
 import {
@@ -1159,6 +1159,16 @@ check('multi-device calibration prefers physical wheel over vJoy mirror, but bin
   const picked = strongestAxisChange(base, [vjoyPedal, noisyWheel]);
   assert.equal(picked?.padId, 'vJoy - Virtual Joystick');
   near(picked!.delta, 0.8);
+});
+check('touch: a control knows when no finger left on the screen started on it (#287)', () => {
+  const pedal = { id: 'pedal' } as unknown as EventTarget;
+  const icon = { id: 'icon in the pedal' } as unknown as EventTarget;
+  const steer = { id: 'steer' } as unknown as EventTarget;
+  const onPedal = (t: EventTarget) => t === pedal || t === icon;
+  assert.equal(fingerStillOn([{ target: steer }], onPedal), false, 'only the steering thumb left');
+  assert.equal(fingerStillOn([{ target: steer }, { target: icon }], onPedal), true, 'a finger on the pedal');
+  assert.equal(fingerStillOn([], onPedal), false, 'no fingers at all');
+  assert.equal(fingerStillOn([{ target: null }], onPedal), false);
 });
 check('pedal calibration: a short-travel load cell (#290) locks and saves, a full pedal saves by itself, a brush waits for Save, a nudge or drift never locks', () => {
   /** The calibrator's pedal frames at 60 fps: what Save would bind (`locked`), and what saved by itself (`saved`) */
