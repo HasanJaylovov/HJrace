@@ -319,8 +319,12 @@
       "label": "Menú de pausa",
       "resume": "Reanudar",
       "restartRace": "Reiniciar carrera",
+      "applyAndRestart": "Aplicar y reiniciar carrera",
+      "applyAndRestartDetail": "{start} · con tus cambios",
+      "pending": "Pendiente",
       "gridStart": "Salida de parrilla",
       "rollingStart": "Salida lanzada",
+      "standingStart": "Salida parada",
       "flyingLap": "Vuelta lanzada",
       "endQualifying": "Terminar clasificación",
       "endingQualifying": "Definiendo la parrilla…",
@@ -382,6 +386,10 @@
       "pick": "Selecciona una curva",
       "rowLabel": "T{turn}, curva {turn}: {name}, {complex}. Vértice {apex} {unit}, marcha {gear}",
       "gear": "Marcha <n>{gear}</n>"
+    },
+    "pending": {
+      "title": "Reinicia para aplicar tus cambios",
+      "body": "Los ajustes de carrera que cambiaste se aplican desde la próxima salida. Reanudar deja la carrera como está."
     }
   },
   "lapSummary": {
@@ -445,6 +453,9 @@
     "trackLimits": "Límites de pista {count}",
     "final": "Final",
     "provisional": "Provisional",
+    "headerRetired": "Fuera de carrera",
+    "headerDisqualified": "Descalificado",
+    "raceInProgress": "Carrera aún en curso",
     "table": "Clasificación completa",
     "colPos": "Pos",
     "colGainedTitle": "Posiciones ganadas o perdidas desde la parrilla",
@@ -1202,10 +1213,33 @@
     "titlePunctured": "Delante {front} · detrás {rear} · izquierda {left} · derecha {right} · pinchazo",
     "part": {
       "frontWing": "Alerón delantero",
+      "frontAero": "Aero delantera",
       "rearWing": "Alerón trasero",
+      "rearAero": "Aero trasera",
       "floor": "Fondo plano",
+      "bodywork": "Carrocería",
       "suspension": "Suspensión"
     }
+  },
+  "damageAlert": {
+    "badgeDamage": "Daños",
+    "badgePuncture": "Pinchazo",
+    "overall": "{percent} % de daños",
+    "terminal": "Daños terminales",
+    "punctureFl": "Pinchazo delantero izquierdo",
+    "punctureFr": "Pinchazo delantero derecho",
+    "punctureRl": "Pinchazo trasero izquierdo",
+    "punctureRr": "Pinchazo trasero derecho",
+    "punctureDetail": "Gran pérdida de agarre",
+    "steeringPullLeft": "Daño en la dirección: tira a la izquierda",
+    "steeringPullRight": "Daño en la dirección: tira a la derecha",
+    "suspension": "Daño en la suspensión",
+    "frontWing": "Daño en el alerón delantero",
+    "rearWing": "Daño en el alerón trasero",
+    "floor": "Daño en el fondo plano",
+    "frontAero": "Daño en la aero delantera",
+    "rearAero": "Daño en la aero trasera",
+    "bodywork": "Daño en la carrocería"
   },
   "inputTrace": {
     "throttle": "Ace",
@@ -1438,5 +1472,9 @@
     "text": "<b>¿Tres pantallas?</b> · dale a cada una su propia vista",
     "setUp": "Configurar",
     "dismiss": "Ahora no"
+  },
+  "flagRow": {
+    "retired": "Retirado",
+    "disqualified": "Descalificado"
   }
 }

@@ -319,8 +319,12 @@
       "label": "Menu di pausa",
       "resume": "Riprendi",
       "restartRace": "Ricomincia la gara",
+      "applyAndRestart": "Applica e ricomincia la gara",
+      "applyAndRestartDetail": "{start} · con le tue modifiche",
+      "pending": "In attesa",
       "gridStart": "Partenza da griglia",
       "rollingStart": "Partenza lanciata",
+      "standingStart": "Partenza da fermo",
       "flyingLap": "Giro lanciato",
       "endQualifying": "Termina la qualifica",
       "endingQualifying": "Definizione della griglia…",
@@ -382,6 +386,10 @@
       "pick": "Seleziona una curva",
       "rowLabel": "T{turn}, curva {turn}: {name}, {complex}. Corda {apex} {unit}, marcia {gear}",
       "gear": "Marcia <n>{gear}</n>"
+    },
+    "pending": {
+      "title": "Ricomincia per applicare le modifiche",
+      "body": "Le impostazioni di gara che hai cambiato valgono dalla prossima partenza. Riprendi lascia la gara com'è."
     }
   },
   "lapSummary": {
@@ -445,6 +453,9 @@
     "trackLimits": "Limiti della pista {count}",
     "final": "Finale",
     "provisional": "Provvisorio",
+    "headerRetired": "Fuori gara",
+    "headerDisqualified": "Squalificato",
+    "raceInProgress": "Gara ancora in corso",
     "table": "Classifica completa",
     "colPos": "Pos",
     "colGainedTitle": "Posizioni guadagnate o perse rispetto alla griglia",
@@ -1202,10 +1213,33 @@
     "titlePunctured": "Anteriore {front} · posteriore {rear} · sinistra {left} · destra {right} · foratura",
     "part": {
       "frontWing": "Ala anteriore",
+      "frontAero": "Aero anteriore",
       "rearWing": "Ala posteriore",
+      "rearAero": "Aero posteriore",
       "floor": "Fondo",
+      "bodywork": "Carrozzeria",
       "suspension": "Sospensioni"
     }
+  },
+  "damageAlert": {
+    "badgeDamage": "Danni",
+    "badgePuncture": "Foratura",
+    "overall": "{percent}% di danni",
+    "terminal": "Danni irreparabili",
+    "punctureFl": "Foratura anteriore sinistra",
+    "punctureFr": "Foratura anteriore destra",
+    "punctureRl": "Foratura posteriore sinistra",
+    "punctureRr": "Foratura posteriore destra",
+    "punctureDetail": "Grande perdita di aderenza",
+    "steeringPullLeft": "Sterzo danneggiato: tira a sinistra",
+    "steeringPullRight": "Sterzo danneggiato: tira a destra",
+    "suspension": "Sospensioni danneggiate",
+    "frontWing": "Ala anteriore danneggiata",
+    "rearWing": "Ala posteriore danneggiata",
+    "floor": "Fondo danneggiato",
+    "frontAero": "Aero anteriore danneggiata",
+    "rearAero": "Aero posteriore danneggiata",
+    "bodywork": "Carrozzeria danneggiata"
   },
   "inputTrace": {
     "throttle": "Acc",
@@ -1438,5 +1472,9 @@
     "text": "<b>Tre schermi?</b> · dai a ognuno la sua visuale",
     "setUp": "Configura",
     "dismiss": "Non ora"
+  },
+  "flagRow": {
+    "retired": "Ritirato",
+    "disqualified": "Squalificato"
   }
 }

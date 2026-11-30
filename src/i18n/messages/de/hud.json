@@ -319,8 +319,12 @@
       "label": "Pausenmenü",
       "resume": "Fortsetzen",
       "restartRace": "Rennen neu starten",
+      "applyAndRestart": "Übernehmen & Rennen neu starten",
+      "applyAndRestartDetail": "{start} · mit deinen Änderungen",
+      "pending": "Ausstehend",
       "gridStart": "Startaufstellung",
       "rollingStart": "Fliegender Start",
+      "standingStart": "Stehender Start",
       "flyingLap": "Fliegende Runde",
       "endQualifying": "Qualifying beenden",
       "endingQualifying": "Startaufstellung wird festgelegt…",
@@ -382,6 +386,10 @@
       "pick": "Kurve auswählen",
       "rowLabel": "K{turn}, Kurve {turn}: {name}, {complex}. Scheitelpunkt {apex} {unit}, Gang {gear}",
       "gear": "Gang <n>{gear}</n>"
+    },
+    "pending": {
+      "title": "Neu starten, um deine Änderungen zu übernehmen",
+      "body": "Die geänderten Renneinstellungen gelten ab dem nächsten Start. Fortsetzen lässt das Rennen, wie es ist."
     }
   },
   "lapSummary": {
@@ -445,6 +453,9 @@
     "trackLimits": "Streckenlimits {count}",
     "final": "Endgültig",
     "provisional": "Vorläufig",
+    "headerRetired": "Aus dem Rennen",
+    "headerDisqualified": "Disqualifiziert",
+    "raceInProgress": "Rennen läuft noch",
     "table": "Gesamtwertung",
     "colPos": "Pos",
     "colGainedTitle": "Gewonnene oder verlorene Plätze gegenüber der Startaufstellung",
@@ -1202,10 +1213,33 @@
     "titlePunctured": "Vorne {front} · hinten {rear} · links {left} · rechts {right} · Platten",
     "part": {
       "frontWing": "Frontflügel",
+      "frontAero": "Aero vorne",
       "rearWing": "Heckflügel",
+      "rearAero": "Aero hinten",
       "floor": "Unterboden",
+      "bodywork": "Karosserie",
       "suspension": "Fahrwerk"
     }
+  },
+  "damageAlert": {
+    "badgeDamage": "Schaden",
+    "badgePuncture": "Platten",
+    "overall": "{percent} % Schaden",
+    "terminal": "Totalschaden",
+    "punctureFl": "Platten vorne links",
+    "punctureFr": "Platten vorne rechts",
+    "punctureRl": "Platten hinten links",
+    "punctureRr": "Platten hinten rechts",
+    "punctureDetail": "Starker Grip-Verlust",
+    "steeringPullLeft": "Lenkungsschaden: zieht nach links",
+    "steeringPullRight": "Lenkungsschaden: zieht nach rechts",
+    "suspension": "Fahrwerksschaden",
+    "frontWing": "Frontflügelschaden",
+    "rearWing": "Heckflügelschaden",
+    "floor": "Unterbodenschaden",
+    "frontAero": "Aeroschaden vorne",
+    "rearAero": "Aeroschaden hinten",
+    "bodywork": "Karosserieschaden"
   },
   "inputTrace": {
     "throttle": "Gas",
@@ -1438,5 +1472,9 @@
     "text": "<b>Drei Bildschirme?</b> · jedem eine eigene Ansicht geben",
     "setUp": "Einrichten",
     "dismiss": "Nicht jetzt"
+  },
+  "flagRow": {
+    "retired": "Ausgeschieden",
+    "disqualified": "Disqualifiziert"
   }
 }

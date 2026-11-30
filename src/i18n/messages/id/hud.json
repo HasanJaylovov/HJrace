@@ -319,8 +319,12 @@
       "label": "Menu jeda",
       "resume": "Lanjutkan",
       "restartRace": "Mulai ulang balapan",
+      "applyAndRestart": "Terapkan & mulai ulang balapan",
+      "applyAndRestartDetail": "{start} · dengan perubahanmu",
+      "pending": "Tertunda",
       "gridStart": "Start grid",
       "rollingStart": "Start bergulir",
+      "standingStart": "Start berdiri",
       "flyingLap": "Flying lap",
       "endQualifying": "Akhiri kualifikasi",
       "endingQualifying": "Menyusun grid…",
@@ -382,6 +386,10 @@
       "pick": "Pilih tikungan",
       "rowLabel": "T{turn}, tikungan {turn}: {name}, {complex}. Apex {apex} {unit}, gigi {gear}",
       "gear": "Gigi <n>{gear}</n>"
+    },
+    "pending": {
+      "title": "Mulai ulang untuk menerapkan perubahanmu",
+      "body": "Pengaturan balapan yang kamu ubah berlaku mulai start berikutnya. Lanjutkan membiarkan balapan seperti adanya."
     }
   },
   "lapSummary": {
@@ -445,6 +453,9 @@
     "trackLimits": "Batas trek {count}",
     "final": "Final",
     "provisional": "Sementara",
+    "headerRetired": "Keluar dari balapan",
+    "headerDisqualified": "Didiskualifikasi",
+    "raceInProgress": "Balapan masih berlangsung",
     "table": "Klasifikasi lengkap",
     "colPos": "Pos",
     "colGainedTitle": "Posisi naik atau turun dari grid",
@@ -1202,10 +1213,33 @@
     "titlePunctured": "Depan {front} · belakang {rear} · kiri {left} · kanan {right} · ban bocor",
     "part": {
       "frontWing": "Sayap depan",
+      "frontAero": "Aero depan",
       "rearWing": "Sayap belakang",
+      "rearAero": "Aero belakang",
       "floor": "Lantai",
+      "bodywork": "Bodi",
       "suspension": "Suspensi"
     }
+  },
+  "damageAlert": {
+    "badgeDamage": "Kerusakan",
+    "badgePuncture": "Ban bocor",
+    "overall": "Kerusakan {percent}%",
+    "terminal": "Kerusakan fatal",
+    "punctureFl": "Ban depan kiri bocor",
+    "punctureFr": "Ban depan kanan bocor",
+    "punctureRl": "Ban belakang kiri bocor",
+    "punctureRr": "Ban belakang kanan bocor",
+    "punctureDetail": "Cengkeraman turun drastis",
+    "steeringPullLeft": "Kemudi rusak: menarik ke kiri",
+    "steeringPullRight": "Kemudi rusak: menarik ke kanan",
+    "suspension": "Suspensi rusak",
+    "frontWing": "Sayap depan rusak",
+    "rearWing": "Sayap belakang rusak",
+    "floor": "Lantai rusak",
+    "frontAero": "Aero depan rusak",
+    "rearAero": "Aero belakang rusak",
+    "bodywork": "Bodi rusak"
   },
   "inputTrace": {
     "throttle": "Gas",
@@ -1438,5 +1472,9 @@
     "text": "<b>Tiga layar?</b> · beri tiap layar tampilan sendiri",
     "setUp": "Atur",
     "dismiss": "Nanti saja"
+  },
+  "flagRow": {
+    "retired": "Gagal finis",
+    "disqualified": "Didiskualifikasi"
   }
 }

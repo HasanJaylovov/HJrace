@@ -319,8 +319,12 @@
       "label": "Duraklatma menüsü",
       "resume": "Devam Et",
       "restartRace": "Yarışı yeniden başlat",
+      "applyAndRestart": "Uygula ve yarışı yeniden başlat",
+      "applyAndRestartDetail": "{start} · değişikliklerinle",
+      "pending": "Bekliyor",
       "gridStart": "Grid kalkışı",
       "rollingStart": "Hareketli kalkış",
+      "standingStart": "Duran kalkış",
       "flyingLap": "Uçan tur",
       "endQualifying": "Sıralamayı bitir",
       "endingQualifying": "Grid belirleniyor…",
@@ -382,6 +386,10 @@
       "pick": "Bir viraj seç",
       "rowLabel": "T{turn}, {turn}. viraj: {name}, {complex}. Apeks {apex} {unit}, {gear}. vites",
       "gear": "Vites <n>{gear}</n>"
+    },
+    "pending": {
+      "title": "Değişiklikleri uygulamak için yeniden başlat",
+      "body": "Değiştirdiğin yarış ayarları bir sonraki kalkıştan itibaren geçerli. Devam Et yarışı olduğu gibi bırakır."
     }
   },
   "lapSummary": {
@@ -445,6 +453,9 @@
     "trackLimits": "Pist sınırları {count}",
     "final": "Kesin",
     "provisional": "Geçici",
+    "headerRetired": "Yarış dışı",
+    "headerDisqualified": "Diskalifiye",
+    "raceInProgress": "Yarış hâlâ sürüyor",
     "table": "Tam klasman",
     "colPos": "Sıra",
     "colGainedTitle": "Gridden kazanılan veya kaybedilen sıralar",
@@ -1202,10 +1213,33 @@
     "titlePunctured": "Ön {front} · arka {rear} · sol {left} · sağ {right} · patlak",
     "part": {
       "frontWing": "Ön kanat",
+      "frontAero": "Ön aero",
       "rearWing": "Arka kanat",
+      "rearAero": "Arka aero",
       "floor": "Taban",
+      "bodywork": "Kaporta",
       "suspension": "Süspansiyon"
     }
+  },
+  "damageAlert": {
+    "badgeDamage": "Hasar",
+    "badgePuncture": "Patlak",
+    "overall": "%{percent} hasar",
+    "terminal": "Ağır hasar",
+    "punctureFl": "Sol ön lastik patlak",
+    "punctureFr": "Sağ ön lastik patlak",
+    "punctureRl": "Sol arka lastik patlak",
+    "punctureRr": "Sağ arka lastik patlak",
+    "punctureDetail": "Büyük tutuş kaybı",
+    "steeringPullLeft": "Direksiyon hasarı: sola çekiyor",
+    "steeringPullRight": "Direksiyon hasarı: sağa çekiyor",
+    "suspension": "Süspansiyon hasarı",
+    "frontWing": "Ön kanat hasarı",
+    "rearWing": "Arka kanat hasarı",
+    "floor": "Taban hasarı",
+    "frontAero": "Ön aero hasarı",
+    "rearAero": "Arka aero hasarı",
+    "bodywork": "Kaporta hasarı"
   },
   "inputTrace": {
     "throttle": "Gaz",
@@ -1438,5 +1472,9 @@
     "text": "<b>Üç ekran mı?</b> · her birine kendi görünümünü ver",
     "setUp": "Ayarla",
     "dismiss": "Şimdi değil"
+  },
+  "flagRow": {
+    "retired": "Yarış dışı",
+    "disqualified": "Diskalifiye"
   }
 }

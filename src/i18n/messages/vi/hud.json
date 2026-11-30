@@ -319,8 +319,12 @@
       "label": "Menu tạm dừng",
       "resume": "Tiếp tục",
       "restartRace": "Đua lại từ đầu",
+      "applyAndRestart": "Áp dụng & đua lại từ đầu",
+      "applyAndRestartDetail": "{start} · với thay đổi của bạn",
+      "pending": "Đang chờ",
       "gridStart": "Xuất phát từ vạch",
       "rollingStart": "Xuất phát lăn bánh",
+      "standingStart": "Xuất phát đứng yên",
       "flyingLap": "Vòng chạy đà",
       "endQualifying": "Kết thúc phân hạng",
       "endingQualifying": "Đang xếp hàng xuất phát…",
@@ -382,6 +386,10 @@
       "pick": "Chọn một khúc cua",
       "rowLabel": "T{turn}, khúc cua {turn}: {name}, {complex}. Đỉnh cua {apex} {unit}, số {gear}",
       "gear": "Số <n>{gear}</n>"
+    },
+    "pending": {
+      "title": "Đua lại để áp dụng thay đổi",
+      "body": "Các thiết lập cuộc đua bạn đã đổi sẽ áp dụng từ lần xuất phát tới. Tiếp tục giữ nguyên cuộc đua."
     }
   },
   "lapSummary": {
@@ -445,6 +453,9 @@
     "trackLimits": "Giới hạn đường đua {count}",
     "final": "Chính thức",
     "provisional": "Tạm thời",
+    "headerRetired": "Đã rời cuộc đua",
+    "headerDisqualified": "Bị truất quyền thi đấu",
+    "raceInProgress": "Cuộc đua vẫn đang diễn ra",
     "table": "Bảng xếp hạng đầy đủ",
     "colPos": "Hạng",
     "colGainedTitle": "Số bậc tăng hoặc tụt so với hàng xuất phát",
@@ -1202,10 +1213,33 @@
     "titlePunctured": "Trước {front} · sau {rear} · trái {left} · phải {right} · thủng lốp",
     "part": {
       "frontWing": "Cánh gió trước",
+      "frontAero": "Khí động học trước",
       "rearWing": "Cánh gió sau",
+      "rearAero": "Khí động học sau",
       "floor": "Gầm xe",
+      "bodywork": "Thân xe",
       "suspension": "Hệ thống treo"
     }
+  },
+  "damageAlert": {
+    "badgeDamage": "Hư hại",
+    "badgePuncture": "Thủng lốp",
+    "overall": "Hư hại {percent}%",
+    "terminal": "Hư hại nghiêm trọng",
+    "punctureFl": "Thủng lốp trước trái",
+    "punctureFr": "Thủng lốp trước phải",
+    "punctureRl": "Thủng lốp sau trái",
+    "punctureRr": "Thủng lốp sau phải",
+    "punctureDetail": "Mất độ bám nghiêm trọng",
+    "steeringPullLeft": "Hỏng lái: xe kéo sang trái",
+    "steeringPullRight": "Hỏng lái: xe kéo sang phải",
+    "suspension": "Hỏng hệ thống treo",
+    "frontWing": "Hỏng cánh gió trước",
+    "rearWing": "Hỏng cánh gió sau",
+    "floor": "Hỏng gầm xe",
+    "frontAero": "Hỏng khí động học trước",
+    "rearAero": "Hỏng khí động học sau",
+    "bodywork": "Hỏng thân xe"
   },
   "inputTrace": {
     "throttle": "Ga",
@@ -1438,5 +1472,9 @@
     "text": "<b>Ba màn hình?</b> · đặt góc nhìn riêng cho từng màn",
     "setUp": "Thiết lập",
     "dismiss": "Để sau"
+  },
+  "flagRow": {
+    "retired": "Bỏ cuộc",
+    "disqualified": "Bị truất quyền"
   }
 }

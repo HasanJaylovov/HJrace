@@ -319,8 +319,12 @@
       "label": "Menu pause",
       "resume": "Reprendre",
       "restartRace": "Recommencer la course",
+      "applyAndRestart": "Appliquer et recommencer la course",
+      "applyAndRestartDetail": "{start} · avec vos changements",
+      "pending": "En attente",
       "gridStart": "Départ sur la grille",
       "rollingStart": "Départ lancé",
+      "standingStart": "Départ arrêté",
       "flyingLap": "Tour lancé",
       "endQualifying": "Terminer les qualifications",
       "endingQualifying": "Établissement de la grille…",
@@ -382,6 +386,10 @@
       "pick": "Sélectionnez un virage",
       "rowLabel": "V{turn}, virage {turn} : {name}, {complex}. Point de corde {apex} {unit}, rapport {gear}",
       "gear": "Rapport <n>{gear}</n>"
+    },
+    "pending": {
+      "title": "Recommencez pour appliquer vos changements",
+      "body": "Les réglages de course modifiés s'appliquent au prochain départ. Reprendre laisse la course telle quelle."
     }
   },
   "lapSummary": {
@@ -445,6 +453,9 @@
     "trackLimits": "Limites de piste {count}",
     "final": "Final",
     "provisional": "Provisoire",
+    "headerRetired": "Hors course",
+    "headerDisqualified": "Disqualifié",
+    "raceInProgress": "Course toujours en cours",
     "table": "Classement complet",
     "colPos": "Pos",
     "colGainedTitle": "Places gagnées ou perdues depuis la grille",
@@ -1202,10 +1213,33 @@
     "titlePunctured": "Avant {front} · arrière {rear} · gauche {left} · droite {right} · crevaison",
     "part": {
       "frontWing": "Aileron avant",
+      "frontAero": "Aéro avant",
       "rearWing": "Aileron arrière",
+      "rearAero": "Aéro arrière",
       "floor": "Fond plat",
+      "bodywork": "Carrosserie",
       "suspension": "Suspension"
     }
+  },
+  "damageAlert": {
+    "badgeDamage": "Dégâts",
+    "badgePuncture": "Crevaison",
+    "overall": "{percent} % de dégâts",
+    "terminal": "Dégâts irréparables",
+    "punctureFl": "Crevaison avant gauche",
+    "punctureFr": "Crevaison avant droite",
+    "punctureRl": "Crevaison arrière gauche",
+    "punctureRr": "Crevaison arrière droite",
+    "punctureDetail": "Forte perte d'adhérence",
+    "steeringPullLeft": "Direction endommagée : tire à gauche",
+    "steeringPullRight": "Direction endommagée : tire à droite",
+    "suspension": "Suspension endommagée",
+    "frontWing": "Aileron avant endommagé",
+    "rearWing": "Aileron arrière endommagé",
+    "floor": "Fond plat endommagé",
+    "frontAero": "Aéro avant endommagée",
+    "rearAero": "Aéro arrière endommagée",
+    "bodywork": "Carrosserie endommagée"
   },
   "inputTrace": {
     "throttle": "Acc",
@@ -1438,5 +1472,9 @@
     "text": "<b>Trois écrans ?</b> · donnez à chacun sa propre vue",
     "setUp": "Configurer",
     "dismiss": "Pas maintenant"
+  },
+  "flagRow": {
+    "retired": "Abandon",
+    "disqualified": "Disqualifié"
   }
 }

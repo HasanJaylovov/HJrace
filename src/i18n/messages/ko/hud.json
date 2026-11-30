@@ -319,8 +319,12 @@
       "label": "일시 정지 메뉴",
       "resume": "계속",
       "restartRace": "레이스 재시작",
+      "applyAndRestart": "적용 후 레이스 재시작",
+      "applyAndRestartDetail": "{start} · 변경 사항 적용",
+      "pending": "대기 중",
       "gridStart": "그리드 스타트",
       "rollingStart": "롤링 스타트",
+      "standingStart": "스탠딩 스타트",
       "flyingLap": "플라잉 랩",
       "endQualifying": "예선 종료",
       "endingQualifying": "그리드 구성 중…",
@@ -382,6 +386,10 @@
       "pick": "코너 선택",
       "rowLabel": "T{turn}, {turn}번 코너: {name}, {complex}. 에이펙스 {apex} {unit}, {gear}단",
       "gear": "기어 <n>{gear}</n>"
+    },
+    "pending": {
+      "title": "변경 사항을 적용하려면 재시작하세요",
+      "body": "변경한 레이스 설정은 다음 스타트부터 적용됩니다. 계속하면 레이스가 그대로 유지됩니다."
     }
   },
   "lapSummary": {
@@ -445,6 +453,9 @@
     "trackLimits": "트랙 리밋 {count}",
     "final": "확정",
     "provisional": "잠정",
+    "headerRetired": "레이스 이탈",
+    "headerDisqualified": "실격",
+    "raceInProgress": "레이스 진행 중",
     "table": "전체 순위표",
     "colPos": "순위",
     "colGainedTitle": "그리드 대비 순위 변동",
@@ -1202,10 +1213,33 @@
     "titlePunctured": "전면 {front} · 후면 {rear} · 좌측 {left} · 우측 {right} · 펑크",
     "part": {
       "frontWing": "프런트 윙",
+      "frontAero": "프런트 에어로",
       "rearWing": "리어 윙",
+      "rearAero": "리어 에어로",
       "floor": "플로어",
+      "bodywork": "차체",
       "suspension": "서스펜션"
     }
+  },
+  "damageAlert": {
+    "badgeDamage": "손상",
+    "badgePuncture": "펑크",
+    "overall": "손상 {percent}%",
+    "terminal": "치명적 손상",
+    "punctureFl": "왼쪽 앞 타이어 펑크",
+    "punctureFr": "오른쪽 앞 타이어 펑크",
+    "punctureRl": "왼쪽 뒤 타이어 펑크",
+    "punctureRr": "오른쪽 뒤 타이어 펑크",
+    "punctureDetail": "그립 크게 감소",
+    "steeringPullLeft": "스티어링 손상: 왼쪽으로 쏠림",
+    "steeringPullRight": "스티어링 손상: 오른쪽으로 쏠림",
+    "suspension": "서스펜션 손상",
+    "frontWing": "프런트 윙 손상",
+    "rearWing": "리어 윙 손상",
+    "floor": "플로어 손상",
+    "frontAero": "프런트 에어로 손상",
+    "rearAero": "리어 에어로 손상",
+    "bodywork": "차체 손상"
   },
   "inputTrace": {
     "throttle": "스로틀",
@@ -1438,5 +1472,9 @@
     "text": "<b>화면 3대?</b> · 각 화면에 개별 시점 설정",
     "setUp": "설정",
     "dismiss": "나중에"
+  },
+  "flagRow": {
+    "retired": "리타이어",
+    "disqualified": "실격"
   }
 }

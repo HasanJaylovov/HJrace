@@ -319,8 +319,12 @@
       "label": "Menu de pausa",
       "resume": "Continuar",
       "restartRace": "Reiniciar corrida",
+      "applyAndRestart": "Aplicar e reiniciar corrida",
+      "applyAndRestartDetail": "{start} · com suas alterações",
+      "pending": "Pendente",
       "gridStart": "Largada no grid",
       "rollingStart": "Largada lançada",
+      "standingStart": "Largada parada",
       "flyingLap": "Volta lançada",
       "endQualifying": "Encerrar classificação",
       "endingQualifying": "Definindo o grid…",
@@ -382,6 +386,10 @@
       "pick": "Selecione uma curva",
       "rowLabel": "C{turn}, curva {turn}: {name}, {complex}. Ápice {apex} {unit}, marcha {gear}",
       "gear": "Marcha <n>{gear}</n>"
+    },
+    "pending": {
+      "title": "Reinicie para aplicar suas alterações",
+      "body": "As configurações de corrida que você alterou valem a partir da próxima largada. Continuar mantém a corrida como está."
     }
   },
   "lapSummary": {
@@ -445,6 +453,9 @@
     "trackLimits": "Limites de pista {count}",
     "final": "Final",
     "provisional": "Provisório",
+    "headerRetired": "Fora da corrida",
+    "headerDisqualified": "Desqualificado",
+    "raceInProgress": "Corrida ainda em andamento",
     "table": "Classificação completa",
     "colPos": "Pos",
     "colGainedTitle": "Posições ganhas ou perdidas desde o grid",
@@ -1202,10 +1213,33 @@
     "titlePunctured": "Frente {front} · trás {rear} · esquerda {left} · direita {right} · furo",
     "part": {
       "frontWing": "Asa dianteira",
+      "frontAero": "Aero dianteira",
       "rearWing": "Asa traseira",
+      "rearAero": "Aero traseira",
       "floor": "Assoalho",
+      "bodywork": "Carroceria",
       "suspension": "Suspensão"
     }
+  },
+  "damageAlert": {
+    "badgeDamage": "Dano",
+    "badgePuncture": "Furo",
+    "overall": "{percent}% de dano",
+    "terminal": "Danos terminais",
+    "punctureFl": "Furo no dianteiro esquerdo",
+    "punctureFr": "Furo no dianteiro direito",
+    "punctureRl": "Furo no traseiro esquerdo",
+    "punctureRr": "Furo no traseiro direito",
+    "punctureDetail": "Grande perda de aderência",
+    "steeringPullLeft": "Direção danificada: puxando para a esquerda",
+    "steeringPullRight": "Direção danificada: puxando para a direita",
+    "suspension": "Suspensão danificada",
+    "frontWing": "Asa dianteira danificada",
+    "rearWing": "Asa traseira danificada",
+    "floor": "Assoalho danificado",
+    "frontAero": "Aero dianteira danificada",
+    "rearAero": "Aero traseira danificada",
+    "bodywork": "Carroceria danificada"
   },
   "inputTrace": {
     "throttle": "Ace",
@@ -1438,5 +1472,9 @@
     "text": "<b>Três telas?</b> · dê a cada uma sua própria visão",
     "setUp": "Configurar",
     "dismiss": "Agora não"
+  },
+  "flagRow": {
+    "retired": "Abandonou",
+    "disqualified": "Desqualificado"
   }
 }

@@ -319,8 +319,12 @@
       "label": "قائمة الإيقاف المؤقت",
       "resume": "استئناف",
       "restartRace": "إعادة السباق",
+      "applyAndRestart": "تطبيق وإعادة السباق",
+      "applyAndRestartDetail": "{start} · مع تغييراتك",
+      "pending": "معلّق",
       "gridStart": "انطلاق من الشبكة",
       "rollingStart": "انطلاق متحرك",
+      "standingStart": "انطلاق من الثبات",
       "flyingLap": "لفة طائرة",
       "endQualifying": "إنهاء التصفيات",
       "endingQualifying": "جارٍ تحديد شبكة الانطلاق…",
@@ -382,6 +386,10 @@
       "pick": "اختر منعطفًا",
       "rowLabel": "T{turn}، المنعطف {turn}: {name}، {complex}. قمة المنعطف {apex} {unit}، الترس {gear}",
       "gear": "الترس <n>{gear}</n>"
+    },
+    "pending": {
+      "title": "أعد البدء لتطبيق تغييراتك",
+      "body": "إعدادات السباق التي غيّرتها تُطبَّق من الانطلاقة التالية. الاستئناف يُبقي السباق كما هو."
     }
   },
   "lapSummary": {
@@ -445,6 +453,9 @@
     "trackLimits": "حدود الحلبة {count}",
     "final": "نهائية",
     "provisional": "مؤقتة",
+    "headerRetired": "خارج السباق",
+    "headerDisqualified": "مستبعد",
+    "raceInProgress": "السباق ما زال جاريًا",
     "table": "الترتيب الكامل",
     "colPos": "المركز",
     "colGainedTitle": "المراكز المكتسبة أو المفقودة من الشبكة",
@@ -1202,10 +1213,33 @@
     "titlePunctured": "الأمام {front} · الخلف {rear} · اليسار {left} · اليمين {right} · ثقب",
     "part": {
       "frontWing": "الجناح الأمامي",
+      "frontAero": "الانسيابية الأمامية",
       "rearWing": "الجناح الخلفي",
+      "rearAero": "الانسيابية الخلفية",
       "floor": "الأرضية",
+      "bodywork": "الهيكل",
       "suspension": "نظام التعليق"
     }
+  },
+  "damageAlert": {
+    "badgeDamage": "ضرر",
+    "badgePuncture": "ثقب",
+    "overall": "ضرر {percent}%",
+    "terminal": "ضرر نهائي",
+    "punctureFl": "ثقب في الإطار الأمامي الأيسر",
+    "punctureFr": "ثقب في الإطار الأمامي الأيمن",
+    "punctureRl": "ثقب في الإطار الخلفي الأيسر",
+    "punctureRr": "ثقب في الإطار الخلفي الأيمن",
+    "punctureDetail": "فقدان كبير للتماسك",
+    "steeringPullLeft": "ضرر في التوجيه: تنحرف يسارًا",
+    "steeringPullRight": "ضرر في التوجيه: تنحرف يمينًا",
+    "suspension": "ضرر في نظام التعليق",
+    "frontWing": "ضرر في الجناح الأمامي",
+    "rearWing": "ضرر في الجناح الخلفي",
+    "floor": "ضرر في الأرضية",
+    "frontAero": "ضرر في الانسيابية الأمامية",
+    "rearAero": "ضرر في الانسيابية الخلفية",
+    "bodywork": "ضرر في الهيكل"
   },
   "inputTrace": {
     "throttle": "تسارع",
@@ -1438,5 +1472,9 @@
     "text": "<b>ثلاث شاشات؟</b> · امنح كل شاشة منظورها الخاص",
     "setUp": "إعداد",
     "dismiss": "ليس الآن"
+  },
+  "flagRow": {
+    "retired": "انسحب",
+    "disqualified": "مستبعد"
   }
 }

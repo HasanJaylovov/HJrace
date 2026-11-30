@@ -319,8 +319,12 @@
       "label": "暫停選單",
       "resume": "繼續駕駛",
       "restartRace": "重新開始賽事",
+      "applyAndRestart": "套用並重新開始賽事",
+      "applyAndRestartDetail": "{start} · 套用你的變更",
+      "pending": "待套用",
       "gridStart": "起跑格起步",
       "rollingStart": "動態起跑",
+      "standingStart": "靜止起跑",
       "flyingLap": "飛行單圈",
       "endQualifying": "結束排位賽",
       "endingQualifying": "正在決定起跑排位……",
@@ -382,6 +386,10 @@
       "pick": "選擇一個彎道",
       "rowLabel": "T{turn}，第 {turn} 彎：{name}，{complex}。彎心速度 {apex} {unit}，{gear} 檔",
       "gear": "<n>{gear}</n> 檔"
+    },
+    "pending": {
+      "title": "重新開始以套用變更",
+      "body": "你變更的賽事設定會從下次起跑開始生效。繼續駕駛則讓賽事維持原樣。"
     }
   },
   "lapSummary": {
@@ -445,6 +453,9 @@
     "trackLimits": "賽道邊界 {count}",
     "final": "最終成績",
     "provisional": "暫定成績",
+    "headerRetired": "退出賽事",
+    "headerDisqualified": "已取消資格",
+    "raceInProgress": "賽事仍在進行",
     "table": "完整排名",
     "colPos": "名次",
     "colGainedTitle": "相較起跑排位前進或落後的名次",
@@ -1202,10 +1213,33 @@
     "titlePunctured": "車頭 {front} · 車尾 {rear} · 左側 {left} · 右側 {right} · 爆胎",
     "part": {
       "frontWing": "前翼",
+      "frontAero": "前部空力",
       "rearWing": "尾翼",
+      "rearAero": "後部空力",
       "floor": "底板",
+      "bodywork": "車身",
       "suspension": "懸吊"
     }
+  },
+  "damageAlert": {
+    "badgeDamage": "車損",
+    "badgePuncture": "爆胎",
+    "overall": "車損 {percent}%",
+    "terminal": "嚴重車損",
+    "punctureFl": "左前爆胎",
+    "punctureFr": "右前爆胎",
+    "punctureRl": "左後爆胎",
+    "punctureRr": "右後爆胎",
+    "punctureDetail": "抓地力大幅下降",
+    "steeringPullLeft": "轉向受損：向左偏",
+    "steeringPullRight": "轉向受損：向右偏",
+    "suspension": "懸吊受損",
+    "frontWing": "前翼受損",
+    "rearWing": "尾翼受損",
+    "floor": "底板受損",
+    "frontAero": "前部空力受損",
+    "rearAero": "後部空力受損",
+    "bodywork": "車身受損"
   },
   "inputTrace": {
     "throttle": "油門",
@@ -1438,5 +1472,9 @@
     "text": "<b>三螢幕？</b> · 為每個螢幕設定獨立視角",
     "setUp": "設定",
     "dismiss": "稍後再說"
+  },
+  "flagRow": {
+    "retired": "退賽",
+    "disqualified": "已取消資格"
   }
 }
