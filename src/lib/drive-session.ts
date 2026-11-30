@@ -4676,7 +4676,7 @@ export class DriveSession {
       // the GPU context lost nothing is drawn at all.
       // On WebGPU nothing is drawn while a pipeline precompile runs either (compile-queue.ts): three r187 can't draw
       // during one. The picture holds for it, the rest of the frame goes on
-      const draw =
+      let draw =
         !gpuLost && relighting === null && !(prepared && (compileBusy(renderer) || precompileCarModel(nowMs))) && (renderer.xr.isPresenting || pacer.shouldDraw(nowMs));
       pendingDrawS += dtSeconds;
       const drawDtS = draw ? pendingDrawS : 0;
@@ -6577,6 +6577,9 @@ export class DriveSession {
           const lightsBefore = lightingKey();
           putNightLightsOn();
           if (lightingKey() !== lightsBefore) compileForRelight();
+          // Not this frame either: drawn with the new lights, it linked every lit program at once in one task (~60 on
+          // Firefox at RISE, a 2 s freeze) before the cover could paint
+          if (relighting !== null) draw = false;
           env.setCloudSeed(fixedCloudSeed ?? Math.floor(Math.random() * 2 ** 31));
         }
         env.setConditions(skyConditions);
