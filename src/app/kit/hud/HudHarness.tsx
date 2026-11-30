@@ -89,7 +89,7 @@ interface HarnessQuery {
  * ERS and active-aero buttons, `gearbox=auto` the shift buttons, `lamps=0` the headlamp. `touchLayout=buttons` and
  * `tilt=1` pick the style; `tsize`, `tinset` and `tlift` are Settings > Controls > Touch's size, distance from edge and
  * height. `tparts=` takes the layout editor's touch placements as saved (touch-parts.ts), or `moved` for a quick
- * check (the pedals up, in and bigger, the driving buttons over the steering, the steering higher).
+ * check (the pedals and steering bigger and higher, the driving buttons further in).
  */
 interface TouchQuery {
   layout: TouchLayout;
@@ -103,14 +103,14 @@ interface TouchQuery {
   parts: TouchParts;
 }
 
-/** `tparts=moved`: the same placements either way up */
+/** `tparts=moved`: the same placements either way up (the pedals and steering bigger and higher, the buttons in) */
 const MOVED_TOUCH: TouchLayoutParts = {
-  steer: { x: 4, y: -18, scale: 1.1 },
-  pedals: { x: -6, y: -14, scale: 1.25 },
-  buttons: { x: -52, y: -40, scale: 1 },
-  brake: { x: 3, y: -12, scale: 1.2 },
-  throttle: { x: -3, y: -12, scale: 1.2 },
-  gearButtons: { x: 6, y: -45, scale: 1 },
+  steer: { x: 3, y: -8, scale: 1.15 },
+  pedals: { x: -3, y: -4, scale: 1.2 },
+  buttons: { x: -14, y: -13, scale: 1.05 },
+  brake: { x: 3, y: -6, scale: 1.2 },
+  throttle: { x: -3, y: -6, scale: 1.2 },
+  gearButtons: { x: 3, y: -12, scale: 1 },
 };
 
 function readTouchParts(raw: string | null): TouchParts {
