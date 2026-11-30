@@ -24,6 +24,7 @@ import type { StatePacketFields } from '../../src/lib/net/state-codec';
 import { carPhysicsVersion } from '../../src/lib/sim/lap-types';
 import { ROOM_AI_SKILL_DEFAULT, roomAiRoster } from '../../src/lib/sim/room-ai-roster';
 import { AI_SKILL_LEVELS } from '../../src/lib/sim/ai-tuning';
+import { aiRivalsOnly } from '../../src/lib/sim/room-ai-roster';
 import { loadCircuit, RoomRaceHarness } from '../lib/room-race-harness';
 
 const VERSIONS = { proto: PROTOCOL_VERSION, sim: carPhysicsVersion('lc26') };
@@ -235,6 +236,10 @@ section('roster');
   check('codes unlike the players\'', r.every((a) => a.code !== 'KIG'), r.map((a) => a.code).join());
   check('liveries of their own, not the host\'s', r[0].liveryId !== r[1].liveryId && r.every((a) => a.liveryId !== 'grid26_rosso'), r.map((a) => a.liveryId).join());
   check('the cap holds', roomAiRoster(2, players, 'lc26', { cap: 1 }).length === 1 && roomAiRoster(0, players, 'lc26').length === 0);
+  check(
+    'the history: AI rivals only is no room race; one human rival is',
+    aiRivalsOnly(['peer_h', 'bot_1', 'bot_2'], 'peer_h') && !aiRivalsOnly(['peer_h', 'peer_g', 'bot_1'], 'peer_h') && !aiRivalsOnly(['peer_h', 'peer_g'], 'peer_h'),
+  );
 }
 
 section('host lobby: the setting, the cap, older builds');
@@ -476,6 +481,7 @@ if (!circuit) {
   {
     const h = new RoomRaceHarness(track, root, { trackId: TRACK, vehicle: 'lc26', aiDrivers: 1, laps: 1, startType: 'rolling', guest: false });
     const start = h.startRace(500);
+    check('every rival is AI: no room race won or lost (race history kind)', start !== null && aiRivalsOnly(start.grid, h.host.mp.localPeerId));
     let pace: number | undefined;
     let formationMax = 0;
     let greenAt: number | null = null;

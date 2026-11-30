@@ -83,7 +83,8 @@ import { applyConditionsChoice, effectiveConditions, resolveTimeOfDay, type Room
 import { getTrackInfo, LISTED_TRACKS, trackDefaultTimeOfDay, TRACKS } from "@/lib/track-registry";
 import { roomTrackStatus } from "@/lib/mods/room-content";
 import { isRoomAiId, MAX_ROOM_AI } from "@/lib/net/wire";
-import { racePresenceOf, raceRosterOf } from "@/lib/sim/room-ai-roster";
+import { aiRivalsOnly, racePresenceOf, raceRosterOf } from "@/lib/sim/room-ai-roster";
+import type { RaceKind } from "@/lib/sim/race-history";
 import { mobileClassGpu } from "@/lib/vr/headset";
 import { requestShellSync } from "@/lib/service-worker";
 import { F1TelemetryHud } from "@/components/F1TelemetryHud";
@@ -129,6 +130,15 @@ import { accountActions, getAccountState, useAccountState } from "@/lib/account/
 const DEFAULT_ASSIST_PRESET: AssistPreset = DEFAULT_PLAYER_SETTINGS.assistPreset;
 /** A lap record's car: records are per vehicle model, named after its first car */
 // The rigid-body model's board holds the laps of every ported F1 car on it, and the model has no car of its own
+/**
+ * A room race as the race history keeps it: a room race, or an AI race when every rival on the grid was a room's AI
+ * driver (a host alone with them wins no room race)
+ */
+function roomRaceKind(session: DriveSession | null): RaceKind {
+  const race = session ? mpRaceOf(session.race) : null;
+  return race && aiRivalsOnly(race.start.grid, race.localPeerId) ? "ai_race" : "room_race";
+}
+
 const vehicleLabel = (id: string) =>
   id === "f12026-car" ? tr("game.simulator.formulaTeamCars") : isVehicleModelId(id) ? carForVehicle(id).title : id;
 /** Every personal best in this browser (Lap times switches circuit and car without reloading the scene) */
@@ -2372,7 +2382,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
   const raceHistory = useRaceHistory(telemetry.race, telemetry.runId, {
     trackId,
     carId,
-    kind: raceKind === "ai" ? "ai_race" : raceKind === "mp" ? (inScheduledRace ? "open_race" : "room_race") : null,
+    kind: raceKind === "ai" ? "ai_race" : raceKind === "mp" ? (inScheduledRace ? "open_race" : roomRaceKind(session)) : null,
   });
   /**
    * Out of this open race (the others finish without this player) and into the next one, waited for on the title's
