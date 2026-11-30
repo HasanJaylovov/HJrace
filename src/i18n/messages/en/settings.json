@@ -644,7 +644,11 @@
       "title": "Size and position",
       "resetWhat": "the touch controls' size and position",
       "preview": "The touch controls on this screen",
-      "fits": "This screen fits them up to {size}"
+      "fits": "This screen fits them up to {size}",
+      "placed": "Controls you moved in the layout editor stay where you put them. Size, Distance from edge and Height move the rest.",
+      "edit": "Move and resize",
+      "editHint": "Drag the pedals, steering and driving buttons anywhere on the live screen.",
+      "editButton": "Edit layout"
     }
   },
   "display": {

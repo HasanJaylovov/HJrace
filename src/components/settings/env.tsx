@@ -4,6 +4,7 @@ import React, { createContext, useContext } from "react";
 import type { PlayerSettings } from "@/lib/settings/player-settings";
 import type { CarId } from "@/lib/cars/car-registry";
 import type { VehicleModelId } from "@/types/f1";
+import type { SettingsCategory } from "./SettingsScreen";
 
 /**
  * What every settings row reads and changes, shared by the Settings screen and first-run setup: the saved settings,
@@ -32,8 +33,11 @@ export interface SettingsEnv {
   onRenameDriver?: (name: string) => Promise<string | null>;
   /** Closes the menus onto the seat panel (only while driving) */
   onOpenSeatPanel?: () => void;
-  /** Opens the live HUD's layout editor in place of Settings (absent where there is no HUD to show, as in setup) */
-  onEditHudLayout?: () => void;
+  /**
+   * Opens the live layout editor (the HUD's panels, and the touch controls where they are up) in place of Settings,
+   * which comes back on `back` after (Display > HUD without one). Absent where there is no HUD to show, as in setup.
+   */
+  onEditHudLayout?: (back?: { category: SettingsCategory; tab: string }) => void;
   /** Opens first-run setup again */
   onRunSetup?: () => void;
   /** The driver key: save it to a file, load it from one, and what the last try said */

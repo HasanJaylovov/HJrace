@@ -125,7 +125,7 @@ function HudPlacementCard() {
     >
       {env.onEditHudLayout ? (
         <SettingRow label={tx("edit")} hint={tx("editHint")}>
-          <Button size="sm" variant="secondary" onClick={env.onEditHudLayout}>
+          <Button size="sm" variant="secondary" onClick={() => env.onEditHudLayout?.()}>
             {tx("editButton")}
           </Button>
         </SettingRow>

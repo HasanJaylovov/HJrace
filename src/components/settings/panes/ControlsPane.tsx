@@ -9,6 +9,8 @@ import { ControllerSetup } from "@/components/menu/steps/ControllerStep";
 import { WheelSetup } from "@/components/menu/steps/WheelStep";
 import { useGamepads } from "@/components/menu/useMenuNav";
 import type { InputDevice } from "@/lib/input/device-input";
+import { isTouchDevice } from "@/lib/input/touch-input";
+import { touchPartsMoved } from "@/lib/settings/touch-parts";
 import { tiltDeadZone, tiltRange, tiltSteer, touchInset, touchLayout, touchLift, touchMode, touchSize } from "../defs";
 import { useSettingsEnv } from "../env";
 import { SettingsCard } from "../fields";
@@ -52,16 +54,31 @@ export const ControllerTab = ControllerSetup;
 export const WheelTab = () => <WheelSetup first />;
 
 export function TouchTab() {
+  const env = useSettingsEnv();
   const tx = useTranslations("settings.controls");
+  const touch = env.settings.touch;
+  // The live editor frames the touch controls only where they are up on this device
+  const shown = touch.mode === "on" || (touch.mode === "auto" && isTouchDevice());
   return (
     <>
       <SettingsCard title={tx("touch")} rows={[touchMode, touchLayout, tiltSteer, tiltRange, tiltDeadZone]} first />
       <SettingsCard
         title={tx("touchPlacement.title")}
         rows={[touchSize, touchInset, touchLift]}
+        extraReset={{
+          changed: touchPartsMoved(touch.parts),
+          reset: () => env.update((s) => ({ ...s, touch: { ...s.touch, parts: {} } })),
+        }}
         resetWhat={tx("touchPlacement.resetWhat")}
       >
         <TouchPlacement />
+        {env.onEditHudLayout && shown ? (
+          <SettingRow label={tx("touchPlacement.edit")} hint={tx("touchPlacement.editHint")}>
+            <Button size="sm" variant="secondary" onClick={() => env.onEditHudLayout?.({ category: "controls", tab: "touch" })}>
+              {tx("touchPlacement.editButton")}
+            </Button>
+          </SettingRow>
+        ) : null}
       </SettingsCard>
     </>
   );
