@@ -19,6 +19,8 @@ interface Job {
   hold: boolean;
   /** Render objects it is expected to find, counted until it starts (then its own count replaces it) */
   estimate: number;
+  /** Starts while the jobs that let the frames draw are held back (setCompilePaused): a small one the drive needs */
+  unpaused: boolean;
 }
 
 interface QueueState {
@@ -68,7 +70,7 @@ function stateOf(renderer: object): QueueState {
 function pump(state: QueueState): void {
   if (state.running) return;
   // (holding jobs are ahead of the others: a paused queue has only those left when its head lets the frames draw)
-  if (state.paused && state.pending.length > 0 && !state.pending[0].hold) return;
+  if (state.paused && state.pending.length > 0 && !state.pending[0].hold && !state.pending[0].unpaused) return;
   const next = state.pending.shift();
   if (!next) {
     const idle = state.idle.splice(0);
@@ -105,7 +107,7 @@ export function targetMrt(target: object | null): unknown | null {
  * job (the default) goes ahead of every waiting one that lets the frames draw (`hold: false`): a car's own parts
  * compile before the opponents' model a switch queued earlier
  */
-export function queueCompile<T>(renderer: object, job: () => Promise<T>, label = "precompile", hold = true, estimate = 0): Promise<T> {
+export function queueCompile<T>(renderer: object, job: () => Promise<T>, label = "precompile", hold = true, estimate = 0, unpaused = false): Promise<T> {
   const state = stateOf(renderer);
   state.expected += estimate;
   activeJobs++;
@@ -113,6 +115,7 @@ export function queueCompile<T>(renderer: object, job: () => Promise<T>, label =
     const entry: Job = {
       hold,
       estimate,
+      unpaused,
       run: async () => {
         const startMs = performance.now();
         state.runningSinceMs = startMs;
@@ -228,8 +231,8 @@ export function precompile(
   scene: THREE.Object3D,
   camera: THREE.Camera,
   target: THREE.RenderTarget | null,
-  /** `hold: false`: the frames draw meanwhile (compile-queue's `queueCompile`) */
-  hooks?: { prepare?: () => void; restore?: () => void; skip?: () => boolean; hold?: boolean },
+  /** `hold: false`: the frames draw meanwhile (compile-queue's `queueCompile`); `unpaused`: not held back while driving */
+  hooks?: { prepare?: () => void; restore?: () => void; skip?: () => boolean; hold?: boolean; unpaused?: boolean },
   label?: string,
   /** The scene `scene` is drawn in, when `scene` is part of it (one car): its lights and environment key the pipelines */
   lightsFrom?: THREE.Scene
@@ -285,7 +288,7 @@ export function precompile(
       const mrt = targetMrt(target);
       if (mrt && r.getMRT() === mrt) r.setMRT(null);
     }
-  }, label, hooks?.hold ?? true, drawablesUnder(scene));
+  }, label, hooks?.hold ?? true, drawablesUnder(scene), hooks?.unpaused ?? false);
 }
 
 /** The meshes, points, lines and sprites under `root`, hidden ones too (a job's estimate for the progress bar) */

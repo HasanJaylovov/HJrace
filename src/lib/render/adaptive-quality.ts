@@ -278,7 +278,22 @@ export interface PlanOptions {
    * upscale rungs on the ladder
    */
   upscale?: UpscaleMode;
+  /**
+   * Rungs left off the ladder: WebGPU's rungs whose pipelines nothing builds ahead of the step (WEBGPU_UNBUILT_RUNGS),
+   * so taking one would build them on the draw path mid-drive
+   */
+  skip?: readonly RungId[];
 }
+
+/**
+ * WebGPU's rungs whose pipelines can't be built ahead of the step, left off its ladder: the anti-aliasing rung
+ * rebuilds the post chain (bloom and the TRAA off: new passes, new pipelines), moonlight and lightning rebuild the
+ * clouds' march (new ShadowPass and CloudsPass pipelines). A precompile of the scene reaches none of those (they are
+ * the post chain's and the clouds' own full-screen passes), and drawing them in the loading took 9.6-12 s. Moonlight
+ * and lightning cost ~0 to keep; the anti-aliasing rung was Ultra's next to last (bloom off), deep in the ladder.
+ * Ultra's transparency rung (OIT off) is built after Drive instead (drive-session.ts) and waits until then
+ */
+export const WEBGPU_UNBUILT_RUNGS: readonly RungId[] = ["msaa", "moonlight", "lightning"];
 
 /** The base plan of a preset at the player's render scale */
 export function presetPlan(quality: GraphicsQuality, renderScale: number, opts?: PlanOptions): RenderPlan {
@@ -898,6 +913,7 @@ export function ladderFor(quality: GraphicsQuality, renderScale: number, opts?: 
   const out: Rung[] = [];
   let plan = presetPlan(quality, renderScale, opts);
   for (const id of order) {
+    if (opts?.skip?.includes(id)) continue;
     const rung = RUNG_BY_ID[id];
     const next = rung.apply(plan, ctx);
     if (samePlan(next, plan)) continue;
@@ -1283,7 +1299,7 @@ let lastSession: { key: string; level: number; atMs: number; order?: readonly Ru
 
 // The Lowest resolution is part of it: a level from another floor's ladder would name another rung
 const choiceKey = (quality: GraphicsQuality, renderScale: number, opts?: PlanOptions) =>
-  `${quality}@${renderScale.toFixed(2)}${opts?.touch ? ":t" : ""}${opts?.sharpLow ? ":s" : ""}${opts?.upscale ? `:u${opts.upscale}` : ""}>${minScaleOf(opts).toFixed(2)}`;
+  `${quality}@${renderScale.toFixed(2)}${opts?.touch ? ":t" : ""}${opts?.sharpLow ? ":s" : ""}${opts?.upscale ? `:u${opts.upscale}` : ""}${opts?.skip?.length ? `:k${opts.skip.join("+")}` : ""}>${minScaleOf(opts).toFixed(2)}`;
 
 /**
  * Where a new session starts: one rung better than the last ended, when that was recent and on the same graphics.

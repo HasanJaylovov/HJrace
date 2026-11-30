@@ -49,6 +49,7 @@ import {
   ULTRA_EXTRAS,
   ULTRA_LADDER,
   UPSCALE_RUNGS,
+  WEBGPU_UNBUILT_RUNGS,
 } from "../../src/lib/render/adaptive-quality";
 
 let failed = 0;
@@ -703,6 +704,23 @@ console.log("\nResolution rungs are not taken on a CPU-bound reading (desktop wi
   const w = new FrameWorkWindow(8);
   for (let i = 0; i < 20; i++) w.add(i * 16, i < 12 ? 2 : 14);
   check("FrameWorkWindow: the median over the recent frames (ring of 8: the last 8 at 14 ms)", w.median(20 * 16, 3000, 5) === 14);
+}
+// --- WebGPU's ladder leaves out the rungs whose pipelines nothing builds ahead of the step ---
+{
+  const gpuOpts: PlanOptions = { upscale: "native", skip: WEBGPU_UNBUILT_RUNGS };
+  const full = ladderFor("ultra", 1, { upscale: "native" }).map((r) => r.id);
+  const gpu = ladderFor("ultra", 1, gpuOpts).map((r) => r.id);
+  check(
+    "WebGPU Ultra: no anti-aliasing, moonlight or lightning rung; the others in the same order",
+    WEBGPU_UNBUILT_RUNGS.every((id) => !gpu.includes(id)) && gpu.join(",") === full.filter((id) => !WEBGPU_UNBUILT_RUNGS.includes(id)).join(","),
+    `${full.length} -> ${gpu.length}`
+  );
+  check("WebGPU Ultra: the transparency rung stays (built after Drive)", gpu.includes("oit"));
+  const deepest = planAt("ultra", 1, gpu.length, gpuOpts);
+  check("WebGPU Ultra at its floor keeps the TRAA, bloom and the moonlight", deepest.traa === true && deepest.bloom === true && deepest.moonlight === true);
+  rememberLevel("ultra", 1, 5, 0, { upscale: "native" });
+  check("A level carried from a ladder without the skip is not read against WebGPU's", carriedLevel("ultra", 1, 1000, gpuOpts) === 0);
+  rememberLevel("ultra", 1, 0, 0, gpuOpts);
 }
 
 if (failed) {
