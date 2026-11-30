@@ -71,6 +71,59 @@ export interface DamageReport {
 
 export type DamageZone = 'front' | 'rear' | 'left' | 'right';
 
+/** Which way bent front suspension pulls the car */
+export type SteeringPullDirection = 'left' | 'right';
+
+/** A wheel corner, in the damage's wheel order (FR, FL, RR, RL) */
+export type DamageWheelCorner = 'fr' | 'fl' | 'rr' | 'rl';
+
+export const DAMAGE_WHEEL_CORNERS: readonly DamageWheelCorner[] = ['fr', 'fl', 'rr', 'rl'];
+
+/** What a damage alert is about, the most urgent last (see `ALERT_PRIORITY`) */
+export type DamageAlertKind = 'terminal' | 'puncture' | 'steering' | 'suspension' | 'front' | 'rear' | 'side';
+
+/** Damage that changes how the car drives, newly taken: for the HUD's alert */
+export interface DamageAlertEvent {
+  kind: DamageAlertKind;
+  /** Crimson (the car is badly hurt) or amber */
+  severity: 'critical' | 'warn';
+  /** The wheel, for a puncture or one bent corner */
+  corner?: DamageWheelCorner;
+  /** Which way the car pulls, for steering damage */
+  pull?: SteeringPullDirection | null;
+  /** The car's overall damage (%) when it was taken */
+  overallPct: number;
+  /** Counts up with each alert, so the same words twice still show again */
+  seq: number;
+}
+
+/** The damage readout the alert compares (the HUD's damage status has this shape) */
+export interface DamageAlertSnapshot {
+  front: number;
+  rear: number;
+  left: number;
+  right: number;
+  suspension: readonly [number, number, number, number];
+  punctured: readonly [boolean, boolean, boolean, boolean];
+  overall: number;
+  terminal: boolean;
+  steerPull?: SteeringPullDirection | null;
+}
+
+/** What `detectDamageAlert` remembers between frames */
+export interface DamageAlertTrackerState {
+  /** Damage last seen; null while there is none */
+  prev: DamageAlertSnapshot | null;
+  /**
+   * The first look has been taken. The first damage a tracker sees is only remembered: a HUD mounted again with the
+   * damage already there (a layout switch mid-race) does not call it out a second time
+   */
+  seeded: boolean;
+  lastAlertAtMs: number;
+  lastAlertPriority: number;
+  seq: number;
+}
+
 /** Why a car's damage became terminal */
 export type TerminalDamageReason = 'collision' | 'wall_impact' | 'suspension';
 
@@ -203,6 +256,18 @@ export class CarDamage {
     return Math.min(1, worst * 0.8 + (this.punctured.some(Boolean) ? 0.25 : 0));
   }
 
+  /**
+   * Which way the bent front suspension pulls the car, or null when the front toe is (nearly) even: the same toe
+   * `effects()` puts on the wheels, where toe-in on the front right steers the car left and on the front left right
+   */
+  public steeringPull(thresholdRad = 0.004): SteeringPullDirection | null {
+    const toeFr = this.toeSign[0] * BENT_TOE_RAD * this.suspension[0];
+    const toeFl = this.toeSign[1] * BENT_TOE_RAD * this.suspension[1];
+    const net = 0.5 * (toeFr - toeFl);
+    if (Math.abs(net) < thresholdRad) return null;
+    return net > 0 ? 'left' : 'right';
+  }
+
   /** Records an impact; null when it broke nothing */
   public registerImpact(hit: DamageImpact): DamageReport | null {
     const L = LEVEL[this.level];
@@ -312,4 +377,133 @@ export function withDamage(wake: AeroWakeState | null, damage: Readonly<CarDamag
     rearDownforceMultiplier: rear,
     totalDownforceMultiplier: 0.5 * (front + rear),
   };
+}
+
+/** Between two alerts of the same or lower urgency (ms); a more urgent one comes through at once */
+export const DAMAGE_ALERT_COOLDOWN_MS = 2500;
+
+const ALERT_PRIORITY: Record<DamageAlertKind, number> = {
+  side: 1,
+  rear: 1,
+  front: 1,
+  suspension: 2,
+  steering: 3,
+  puncture: 4,
+  terminal: 5,
+};
+
+export function createDamageAlertTracker(): DamageAlertTrackerState {
+  return { prev: null, seeded: false, lastAlertAtMs: -Infinity, lastAlertPriority: 0, seq: 0 };
+}
+
+function cloneDamageSnapshot(d: DamageAlertSnapshot): DamageAlertSnapshot {
+  return {
+    front: d.front,
+    rear: d.rear,
+    left: d.left,
+    right: d.right,
+    suspension: [d.suspension[0], d.suspension[1], d.suspension[2], d.suspension[3]],
+    punctured: [d.punctured[0], d.punctured[1], d.punctured[2], d.punctured[3]],
+    overall: d.overall,
+    terminal: d.terminal,
+    steerPull: d.steerPull ?? null,
+  };
+}
+
+/** A part's damage went up past a tier that changes the car (25 %, 55 %), or jumped a long way in one hit */
+function crossedDamageTier(prev: number, next: number, moderate = 0.25, severe = 0.55, jump = 0.2): boolean {
+  if (next <= prev + 1e-4) return false;
+  return (prev < moderate && next >= moderate) || (prev < severe && next >= severe) || next - prev >= jump;
+}
+
+/**
+ * The damage just taken that changes how the car drives, or null: the car out, a puncture, steering that pulls, bent
+ * suspension, or a part past 25 % / 55 %. Compared with the damage the tracker saw last; damage going down (a
+ * Flashback) says nothing. Within `cooldownMs` of an alert only a more urgent one comes through.
+ */
+export function detectDamageAlert(
+  next: DamageAlertSnapshot | undefined,
+  nowMs: number,
+  state: DamageAlertTrackerState,
+  cooldownMs = DAMAGE_ALERT_COOLDOWN_MS
+): DamageAlertEvent | null {
+  if (!state.seeded) {
+    state.seeded = true;
+    state.prev = next ? cloneDamageSnapshot(next) : null;
+    return null;
+  }
+  if (!next) {
+    state.prev = null;
+    state.lastAlertAtMs = -Infinity;
+    state.lastAlertPriority = 0;
+    return null;
+  }
+
+  const prev = state.prev;
+  state.prev = cloneDamageSnapshot(next);
+
+  const overallPct = Math.round(next.overall * 100);
+  let candidate: Omit<DamageAlertEvent, 'seq'> | null = null;
+
+  if (next.terminal && !prev?.terminal) candidate = { kind: 'terminal', severity: 'critical', overallPct };
+
+  if (!candidate) {
+    for (let i = 0; i < 4; i++) {
+      if (next.punctured[i] && !(prev?.punctured[i] ?? false)) {
+        candidate = { kind: 'puncture', severity: 'critical', corner: DAMAGE_WHEEL_CORNERS[i], overallPct };
+        break;
+      }
+    }
+  }
+
+  // Bent front suspension that pulls the car one way
+  if (!candidate) {
+    const prevFront = prev ? Math.max(prev.suspension[0], prev.suspension[1]) : 0;
+    const nextFront = Math.max(next.suspension[0], next.suspension[1]);
+    const prevPull = prev?.steerPull ?? null;
+    const nextPull = next.steerPull ?? null;
+    if (nextPull && ((nextPull !== prevPull && nextFront >= 0.18) || crossedDamageTier(prevFront, nextFront))) {
+      candidate = {
+        kind: 'steering',
+        severity: nextFront >= 0.45 ? 'critical' : 'warn',
+        corner: next.suspension[1] >= next.suspension[0] ? 'fl' : 'fr',
+        pull: nextPull,
+        overallPct,
+      };
+    }
+  }
+
+  // Suspension bent anywhere else (or evenly at the front)
+  if (!candidate) {
+    const prevSusp = prev ? Math.max(...prev.suspension) : 0;
+    const nextSusp = Math.max(...next.suspension);
+    if (crossedDamageTier(prevSusp, nextSusp)) {
+      let worst = 0;
+      for (let i = 1; i < 4; i++) if (next.suspension[i] > next.suspension[worst]) worst = i;
+      candidate = { kind: 'suspension', severity: nextSusp >= 0.5 ? 'critical' : 'warn', corner: DAMAGE_WHEEL_CORNERS[worst], overallPct };
+    }
+  }
+
+  // The front, the rear, the sides: the one that took the most in this hit
+  if (!candidate) {
+    const prevSide = prev ? Math.max(prev.left, prev.right) : 0;
+    const nextSide = Math.max(next.left, next.right);
+    const hits: { kind: DamageAlertKind; val: number; delta: number; crit: number }[] = [];
+    if (crossedDamageTier(prev?.front ?? 0, next.front, 0.25, 0.55, 0.22)) hits.push({ kind: 'front', val: next.front, delta: next.front - (prev?.front ?? 0), crit: 0.55 });
+    if (crossedDamageTier(prev?.rear ?? 0, next.rear, 0.25, 0.55, 0.22)) hits.push({ kind: 'rear', val: next.rear, delta: next.rear - (prev?.rear ?? 0), crit: 0.55 });
+    if (crossedDamageTier(prevSide, nextSide, 0.3, 0.6, 0.25)) hits.push({ kind: 'side', val: nextSide, delta: nextSide - prevSide, crit: 0.6 });
+    if (hits.length > 0) {
+      hits.sort((a, b) => b.delta - a.delta || b.val - a.val);
+      const top = hits[0];
+      candidate = { kind: top.kind, severity: top.val >= top.crit ? 'critical' : 'warn', overallPct };
+    }
+  }
+
+  if (!candidate) return null;
+  const priority = ALERT_PRIORITY[candidate.kind];
+  if (nowMs - state.lastAlertAtMs < cooldownMs && priority <= state.lastAlertPriority) return null;
+  state.lastAlertAtMs = nowMs;
+  state.lastAlertPriority = priority;
+  state.seq += 1;
+  return { ...candidate, seq: state.seq };
 }

@@ -462,6 +462,8 @@ export interface PlayerDamageStatus {
   punctured: [boolean, boolean, boolean, boolean];
   overall: number;
   terminal: boolean;
+  /** Which way bent front suspension pulls the car; null when it does not */
+  steerPull?: "left" | "right" | null;
 }
 
 /** One split gap (time at the same point of the track) to a nearby car */

@@ -47,7 +47,8 @@ import {
   tyreHeatColor,
 } from "../hud-format";
 import { aeroReadout } from "../aero-label";
-import { damageColor, worstPart } from "../DamageWidget";
+import { damageColor } from "../DamageWidget";
+import { worstPart } from "../damage-words";
 import { pedalLayers } from "../PedalBars";
 import { type WeatherHudState } from "../WeatherBadge";
 import { anchor, deltaColor, formatOnce, gearLabel, liveMessage, MiniMap, type HudDesignProps, type HudMap } from "./hud-style-parts";
@@ -67,6 +68,7 @@ import {
   trackSurfaceState,
 } from "../third-party-data";
 import { revLights, useDisplayLap, useLapHistory } from "./third-party-parts";
+import { carClassCode } from "./game-style-parts";
 import css from "./retro.module.css";
 import { usePitGap } from "../pit-clock";
 
@@ -623,7 +625,7 @@ const ConditionPanel: React.FC<{ t: CarTelemetry }> = ({ t }) => {
       <TyreLife t={t} i={3} mirror />
       {hasDamage && dmg ? (
         <div className="col-span-3 flex items-center justify-between gap-2 border-t border-(--tp-outline-dim) pt-1.5 text-[10px] leading-none uppercase">
-          <span className="text-(--tp-secondary)">{dmg.punctured.some(Boolean) ? w.puncture : worstPart(dmg)}</span>
+          <span className="text-(--tp-secondary)">{dmg.punctured.some(Boolean) ? w.puncture : worstPart(dmg, carClassCode(t))}</span>
           <span style={{ color: dmg.terminal ? HUD_LOSS : damageColor(Math.max(0.05, dmg.overall)) }}>
             {dmg.terminal ? w.terminal : `${Math.round(dmg.overall * 100)}%`}
           </span>

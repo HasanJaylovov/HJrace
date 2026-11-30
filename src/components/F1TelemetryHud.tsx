@@ -67,6 +67,8 @@ import { PitStopOverlay } from "./hud/PitStopOverlay";
 import { QualityNotice } from "./hud/QualityNotice";
 import { RaceIncidentFeed } from "./hud/RaceIncidentFeed";
 import { DamageWidget } from "./hud/DamageWidget";
+import { carClassCode } from "./hud/styles/game-style-parts";
+import { DamageAlert, useDamageAlert } from "./hud/DamageAlert";
 import { ReplayBar } from "./hud/ReplayBar";
 import { TouchControls, type TouchCarState, type TouchControlsProps } from "./hud/TouchControls";
 import { getTrackInfo } from "@/lib/track-registry";
@@ -199,6 +201,8 @@ interface F1TelemetryHudProps extends MultiplayerPanelProps {
   onChangeAiSkill?: (skill: number) => void;
   /** AI race setup and its setter (pause menu) */
   raceSetup?: import("@/lib/sim/race-setup").RaceSetup;
+  /** The setup the player's own AI race on track started with (the pause menu's Apply & restart race) */
+  appliedRaceSetup?: import("@/lib/sim/race-setup").RaceSetup | null;
   onChangeRaceSetup?: (patch: Partial<import("@/lib/sim/race-setup").RaceSetup>) => void;
   carId: CarId;
   vehicleModel: VehicleModelId;
@@ -558,12 +562,17 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
     ) : null;
   // The split gaps, and the car's damage once something is broken (a race's, or practice's with Practice damage on)
   const damage = race?.damage ?? telemetry.practiceDamage;
+  // Drawn and named for the car's body: an open-wheeler's wings, a closed car's aero and bodywork
+  const carClass = carClassCode(telemetry);
+  // Damage that changes how the car drives, called out at the top middle for a few seconds: the widget alone was easy
+  // to miss after a hit (quiet under the start lights and in the layout editor)
+  const damageAlert = useDamageAlert(damage, telemetry.runId ?? 0, lightsPhase || editMode);
   const damageNode =
     damage && (!style?.ownDamage || touch) ? (
-      <DamageWidget damage={damage} />
+      <DamageWidget damage={damage} carClass={carClass} />
     ) : damage && style?.ownDamage ? (
       <div className="hidden compact:block">
-        <DamageWidget damage={damage} />
+        <DamageWidget damage={damage} carClass={carClass} />
       </div>
     ) : null;
   const weatherNode = props.weather && !phone && !minimal && !lightsPhase ? <WeatherBadge weather={props.weather} variant="panel" /> : null;
@@ -832,6 +841,7 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
             vsc={race.vsc}
           />
         ) : null}
+        {!lightsPhase ? <DamageAlert event={damageAlert} carClass={carClass} /> : null}
         {aeroNoticeNow ? (
           isThirdParty ? (
             <SkinBanner

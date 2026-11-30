@@ -34,6 +34,7 @@ import {
   sectorTimeColor,
   speedUnit,
   sessionWord,
+  playerOutWord,
 } from "../hud-format";
 import { aeroReadout } from "../aero-label";
 import { ersButtons } from "../ers-buttons";
@@ -121,7 +122,12 @@ function carClassOf(carId: string | undefined): "openWheel" | "gt3" | "road" | "
 }
 
 function sessionLabel(t: CarTelemetry, w: GrandPrixWords): string {
-  if (t.race) return t.race.phase === "finished" ? w.sessionFinished : w.sessionRace;
+  if (t.race) {
+    if (t.race.phase !== "finished") return w.sessionRace;
+    // Out of the race (retired, disqualified): never Finished
+    const out = playerOutWord(t.race);
+    return out ? upper(out) : w.sessionFinished;
+  }
   if (t.qualifying) return w.sessionQualifying;
   if (t.outLap) return w.sessionOutLap;
   return upper(sessionWord(t));

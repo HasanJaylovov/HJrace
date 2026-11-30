@@ -4,9 +4,11 @@ import React, { useMemo } from "react";
 import { useTranslations } from "use-intl/react";
 import type { PlayerDamageStatus } from "@/types/f1";
 import { Icon } from "@/components/ui/icons/Icon";
-import { t as tr } from "@/i18n/runtime";
-import { HUD_CAUTION, HUD_GLASS, HUD_LBL, HUD_LOSS, perLanguage } from "./hud-format";
+import { HUD_CAUTION, HUD_GLASS, HUD_LBL, HUD_LOSS } from "./hud-format";
+import { worstPart } from "./damage-words";
 import { skinCss, SkinPanel, useHudSkin } from "./styles/third-party-skin";
+import { TopDownCar } from "./styles/game-style-parts";
+import type { CarClassCode } from "@/components/ui/badges/class-colors";
 
 /** Untouched line grey → fog for a scratch → caution → loss, with the damage (the % and the worst part are written beside it) */
 export function damageColor(d: number): string {
@@ -18,43 +20,15 @@ export function damageColor(d: number): string {
 
 const pct = (d: number) => `${Math.round(d * 100)}%`;
 
-const partWords = perLanguage(() => ({
-  frontWing: tr("hud.damageWidget.part.frontWing"),
-  rearWing: tr("hud.damageWidget.part.rearWing"),
-  floor: tr("hud.damageWidget.part.floor"),
-  suspension: tr("hud.damageWidget.part.suspension"),
-}));
-
-/** The part that is worst off, in a word or two */
-export function worstPart(d: PlayerDamageStatus): string {
-  const susp = Math.max(...d.suspension);
-  const w = partWords();
-  const parts: [string, number][] = [
-    [w.frontWing, d.front],
-    [w.rearWing, d.rear],
-    [w.floor, Math.max(d.left, d.right)],
-    [w.suspension, susp],
-  ];
-  parts.sort((a, b) => b[1] - a[1]);
-  return parts[0][0];
-}
-
 /**
- * The player's car from above: front wing, sidepods, rear wing and each corner coloured by its damage, a puncture
- * marked on its tyre. Shown in an AI race once something is broken.
+ * The player's car from above, drawn for its class (an open-wheeler or a closed car, as the layouts' own drawings):
+ * each body zone and corner coloured by its damage, a puncture marked on its tyre. Shown once something is broken.
  */
-export const DamageWidget: React.FC<{ damage: PlayerDamageStatus | undefined }> = ({ damage }) => {
+export const DamageWidget: React.FC<{ damage: PlayerDamageStatus | undefined; carClass?: CarClassCode }> = ({ damage, carClass = "openWheel" }) => {
   const skin = useHudSkin();
   const tx = useTranslations("hud.damageWidget");
   const L = useMemo(() => ({ damage: tx("label"), out: tx("out"), puncture: tx("puncture") }), [tx]);
   if (!damage) return null;
-  // Wheels as drawn: FL, FR, RL, RR from the status order FR, FL, RR, RL
-  const wheels = [
-    { x: 6, y: 16, i: 1 },
-    { x: 42, y: 16, i: 0 },
-    { x: 6, y: 66, i: 3 },
-    { x: 42, y: 66, i: 2 },
-  ];
   const title = tx(damage.punctured.some(Boolean) ? "titlePunctured" : "title", {
     front: pct(damage.front),
     rear: pct(damage.rear),
@@ -63,31 +37,9 @@ export const DamageWidget: React.FC<{ damage: PlayerDamageStatus | undefined }> 
   });
   const body = (
     <>
-      <svg viewBox="0 0 56 100" width="34" height="60" aria-hidden="true">
-        {/* front wing */}
-        <rect x="8" y="2" width="40" height="7" rx="2" fill={damageColor(damage.front)} />
-        {/* nose and tub */}
-        <path d="M24 9 h8 l3 22 v34 h-14 v-34 z" fill="var(--color-lc-titanium)" stroke="var(--color-lc-keyline)" strokeWidth="1" />
-        {/* sidepods */}
-        <rect x="14" y="36" width="7" height="26" rx="3" fill={damageColor(damage.left)} />
-        <rect x="35" y="36" width="7" height="26" rx="3" fill={damageColor(damage.right)} />
-        {/* rear wing */}
-        <rect x="12" y="88" width="32" height="8" rx="2" fill={damageColor(damage.rear)} />
-        {wheels.map((w) => (
-          <g key={w.i}>
-            <rect
-              x={w.x}
-              y={w.y}
-              width="8"
-              height="16"
-              rx="2.5"
-              fill={damageColor(damage.suspension[w.i])}
-              stroke={damage.punctured[w.i] ? HUD_LOSS : "var(--color-lc-keyline)"}
-              strokeWidth={damage.punctured[w.i] ? 2 : 1}
-            />
-            {damage.punctured[w.i] ? <circle cx={w.x + 4} cy={w.y + 8} r="2" fill={HUD_LOSS} /> : null}
-          </g>
-        ))}
+      {/* The same 34 × 60 box as before: the drawing's own 100 × 144 space, cropped to the car */}
+      <svg viewBox="12 4 76 134" width="34" height="60" aria-hidden="true">
+        <TopDownCar openWheel={carClass === "openWheel"} damage={damage} />
       </svg>
       <div className="flex flex-col gap-0.5">
         <span className={skin ? `text-[9px] font-bold tracking-[0.08em] uppercase ${skinCss.inkDim}` : HUD_LBL}>{L.damage}</span>
@@ -100,7 +52,7 @@ export const DamageWidget: React.FC<{ damage: PlayerDamageStatus | undefined }> 
             {L.puncture}
           </span>
         ) : (
-          <span className={skin ? `text-[9px] font-bold tracking-[0.06em] uppercase ${skinCss.inkSoft}` : HUD_LBL}>{worstPart(damage)}</span>
+          <span className={skin ? `text-[9px] font-bold tracking-[0.06em] uppercase ${skinCss.inkSoft}` : HUD_LBL}>{worstPart(damage, carClass)}</span>
         )}
       </div>
     </>

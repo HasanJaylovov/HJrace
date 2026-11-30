@@ -324,8 +324,12 @@
       "label": "Pause menu",
       "resume": "Resume",
       "restartRace": "Restart race",
+      "applyAndRestart": "Apply & restart race",
+      "applyAndRestartDetail": "{start} · with your changes",
+      "pending": "Pending",
       "gridStart": "Grid start",
       "rollingStart": "Rolling start",
+      "standingStart": "Standing start",
       "flyingLap": "Flying lap",
       "endQualifying": "End qualifying",
       "endingQualifying": "Setting the grid…",
@@ -387,6 +391,10 @@
       "pick": "Select a corner",
       "rowLabel": "T{turn}, turn {turn}: {name}, {complex}. Apex {apex} {unit}, gear {gear}",
       "gear": "Gear <n>{gear}</n>"
+    },
+    "pending": {
+      "title": "Restart to apply your changes",
+      "body": "The race settings you changed apply from the next start. Resume keeps the race as it is."
     }
   },
   "lapSummary": {
@@ -450,6 +458,9 @@
     "trackLimits": "Track limits {count}",
     "final": "Final",
     "provisional": "Provisional",
+    "headerRetired": "Out of the race",
+    "headerDisqualified": "Disqualified",
+    "raceInProgress": "Race still in progress",
     "table": "Full classification",
     "colPos": "Pos",
     "colGainedTitle": "Places gained or lost from the grid",
@@ -1207,10 +1218,33 @@
     "titlePunctured": "Front {front} · rear {rear} · left {left} · right {right} · puncture",
     "part": {
       "frontWing": "Front wing",
+      "frontAero": "Front aero",
       "rearWing": "Rear wing",
+      "rearAero": "Rear aero",
       "floor": "Floor",
+      "bodywork": "Bodywork",
       "suspension": "Suspension"
     }
+  },
+  "damageAlert": {
+    "badgeDamage": "Damage",
+    "badgePuncture": "Puncture",
+    "overall": "{percent}% damage",
+    "terminal": "Terminal damage",
+    "punctureFl": "Front-left puncture",
+    "punctureFr": "Front-right puncture",
+    "punctureRl": "Rear-left puncture",
+    "punctureRr": "Rear-right puncture",
+    "punctureDetail": "Big loss of grip",
+    "steeringPullLeft": "Steering damage: pulling left",
+    "steeringPullRight": "Steering damage: pulling right",
+    "suspension": "Suspension damage",
+    "frontWing": "Front wing damage",
+    "rearWing": "Rear wing damage",
+    "floor": "Floor damage",
+    "frontAero": "Front aero damage",
+    "rearAero": "Rear aero damage",
+    "bodywork": "Bodywork damage"
   },
   "inputTrace": {
     "throttle": "Thr",
@@ -1454,5 +1488,9 @@
     "text": "<b>Three screens?</b> · give each one its own view",
     "setUp": "Set up",
     "dismiss": "Not now"
+  },
+  "flagRow": {
+    "retired": "Retired",
+    "disqualified": "Disqualified"
   }
 }

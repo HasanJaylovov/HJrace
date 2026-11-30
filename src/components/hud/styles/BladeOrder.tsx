@@ -11,7 +11,7 @@ import { AiTag } from "@/components/ui/badges/AiTag";
 import { Icon } from "@/components/ui/icons/Icon";
 import { Trend } from "@/components/ui/icons/Trend";
 import { useUnits } from "@/lib/settings/ui-prefs";
-import { HUD_VOLT, formatDeltaFit, formatGap, formatLapTime, formatTemp, raceState, sessionWord } from "../hud-format";
+import { HUD_VOLT, formatDeltaFit, formatGap, formatLapTime, formatTemp, raceState, sessionWord, playerFinishState, playerOutWord } from "../hud-format";
 import { SURFACE_WORD, dayClock, driverLabel, leaderboardWindow, referenceLapS, trackSurfaceState } from "../third-party-data";
 import { mapPoint, raceNeighbours, type HudMap } from "./hud-style-parts";
 import { useDisplayLap } from "./third-party-parts";
@@ -30,12 +30,17 @@ const STEADY_S = 0.05;
 /* ------------------------------------------------------------------------------------------------------------------ */
 
 /** What the solid block in the order window's header says: the flag the player is under, from the race itself */
-type FlagState = { flag: FlagKind; word: string; fill: string; note?: string };
+type FlagState = { flag: FlagKind | null; word: string; fill: string; note?: string };
 
 function flagState(t: CarTelemetry, w: Words): FlagState | null {
   const race = t.race;
   if (!race || race.phase === "lights") return null;
-  if (raceState(race).finished) return { flag: "chequered", word: w.flags.finish, fill: "bg-lc-chalk" };
+  if (raceState(race).finished) {
+    // Out of the race: never the chequered flag. Disqualified is the black flag; a retirement has none (the damage mark)
+    const out = playerOutWord(race);
+    if (out) return { flag: playerFinishState(race).dq ? "black" : null, word: out, fill: "bg-lc-loss" };
+    return { flag: "chequered", word: w.flags.finish, fill: "bg-lc-chalk" };
+  }
   if (race.vsc) {
     return {
       flag: "yellow",
@@ -84,7 +89,7 @@ const OrderHeader: React.FC<{ t: CarTelemetry; w: Words; lapInvalid: boolean }> 
         >
           {/* The drawn flag on a void chip, so its cloth shows on a block of its own colour */}
           <span className="grid size-5 place-items-center bg-lc-void text-lc-chalk">
-            <FlagIcon flag={flag.flag} size={16} />
+            {flag.flag ? <FlagIcon flag={flag.flag} size={16} /> : <Icon name="damage" size="xs" className="size-3.5" />}
           </span>
           {flag.word}
           {flag.note ? <span className="tracking-normal">{flag.note}</span> : null}

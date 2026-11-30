@@ -38,6 +38,7 @@ import {
   sessionWord,
   speedUnit,
   tyreHeatColor,
+  playerOutWord,
 } from "../hud-format";
 import { aeroReadout } from "../aero-label";
 import { ersButtons } from "../ers-buttons";
@@ -372,9 +373,11 @@ const SessionStrip: React.FC<{ t: CarTelemetry; w: Words }> = ({ t, w }) => {
   let rule = "bg-lc-gain";
   if (race) {
     if (race.phase === "finished") {
-      flag = w.finished;
-      tone = "text-lc-chalk";
-      rule = "bg-lc-chalk";
+      // Out of the race (retired, disqualified): never Finished under the chequered flag
+      const out = playerOutWord(race);
+      flag = out ?? w.finished;
+      tone = out ? "text-lc-loss" : "text-lc-chalk";
+      rule = out ? "bg-lc-loss" : "bg-lc-chalk";
     } else if (race.vsc) {
       flag = race.vsc.phase === "ending" ? w.vscEnding : w.vsc;
       tone = "text-lc-caution";
@@ -410,7 +413,7 @@ const SessionStrip: React.FC<{ t: CarTelemetry; w: Words }> = ({ t, w }) => {
       <b className="lc-disp text-[16px] leading-none tracking-[0.04em]">{race ? w.race : sessionWord(t)}</b>
       {flag ? (
         <span className={`inline-flex items-center gap-1 text-[11px] font-extrabold tracking-[0.14em] uppercase ${tone}`}>
-          {race?.phase === "finished" || onFinalLap(t) ? <Icon name="chequered" size="xs" className="size-3.5" /> : null}
+          {(race?.phase === "finished" && !playerOutWord(race)) || onFinalLap(t) ? <Icon name="chequered" size="xs" className="size-3.5" /> : null}
           {flag}
         </span>
       ) : null}

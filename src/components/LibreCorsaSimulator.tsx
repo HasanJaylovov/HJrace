@@ -116,7 +116,7 @@ import { loadCarChoice, saveCarChoice } from "@/lib/settings/car-choice";
 import { clampFov, codeFromName, confirmDriverProfileName, DEFAULT_PLAYER_SETTINGS, loadOnboarded, loadPlayerSettings, loadRumble, needsDriverNamePrompt, parsePlayerSettings, pushLibraryRecent, saveOnboarded, toggleLibraryFavorite, type LibraryKind, sanitizeDriverName, savePlayerSettings, saveRumble, type BoardWidgetMode, type PlayerSettings } from "@/lib/settings/player-settings";
 import { signalBoardLap } from "@/components/hud/BoardWidget";
 import type { AeroSetupPreset, AssistPreset, CameraMode, LiveTunerPatch, LiveryConfig, PitStrategyState, RaceStatus, TireCompound, TyreSetup, VehicleModelId } from "@/types/f1";
-import { aiFieldOf, autoCompoundFor, DEFAULT_AERO_PRESET, DriveSession, idleDriveSnapshot, mpRaceOf, WebGLUnavailableError, type AppPhase, type SessionRace } from "@/lib/drive-session";
+import { aiFieldOf, autoCompoundFor, DEFAULT_AERO_PRESET, DriveSession, idleDriveSnapshot, mpRaceOf, WebGLUnavailableError, type AppPhase, type RunResetReason, type SessionRace } from "@/lib/drive-session";
 import { GpuLostNotice } from "@/components/menu/GpuLostNotice";
 import { NowPlayingToast } from "@/components/hud/NowPlayingToast";
 import { browserStore, lostRecently, probeRenderer, settleLoss } from "@/lib/render/gpu-health";
@@ -616,10 +616,28 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     if (sess.getSnapshot().replay.active) return;
     sess.openReplay({ fromStart: false, play: false });
   }, []);
-  /** A new run re-opens the race results card */
-  const onRunReset = useCallback(() => {
+  /**
+   * The race setup the race on track runs on, read at each run reset (a race's start and restart are one, its setup read
+   * right after): the pause menu marks rows changed since as waiting for a restart
+   */
+  const [appliedRaceSetup, setAppliedRaceSetup] = useState<RaceSetup | null>(null);
+  /**
+   * A new run re-opens the race results card. A race's start or restart also takes down the lap card left from before
+   * it (a practice lap's could stay up seconds into the race); a practice flying-lap restart keeps its own, with its
+   * rank and its upload
+   */
+  const onRunReset = useCallback((reason: RunResetReason) => {
     returnToResultsRef.current = false;
     setResultsClosed(false);
+    const setup = sessionRef.current?.raceSetup();
+    setAppliedRaceSetup(setup ? { ...setup } : null);
+    if (reason === "race" || (reason === "restart" && sessionRef.current?.race.kind !== "practice")) {
+      submitReqRef.current++;
+      setLapSummary(null);
+      setSubmitState("idle");
+      setSubmitRank(null);
+      setSubmitError(null);
+    }
   }, []);
 
   /** What belongs to a whole session: the lap card and its upload, the pause and its notice, the boost latch, the hint */
@@ -2674,6 +2692,8 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     aiSkill: settings.aiSkill,
     onChangeAiSkill: career.driving ? undefined : handleChangeAiSkill,
     raceSetup: settings.race,
+    // Only for the player's own race: a career round runs on its own setup, the weekly race on the week's (its rules)
+    appliedRaceSetup: career.driving || (session?.race.kind === "ai" && session.race.rules) ? null : appliedRaceSetup,
     onChangeRaceSetup: career.driving ? undefined : handleChangeRaceSetup,
     carId,
     vehicleModel,

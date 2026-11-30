@@ -6,7 +6,7 @@ import type { RaceStatus } from "@/types/f1";
 import { rollingSpeedGauge, type RollingSpeedZone } from "@/lib/sim/race-start";
 import { useUnits } from "@/lib/settings/ui-prefs";
 import { SPEED_LABEL, speedIn } from "@/lib/settings/units";
-import { dnfReasonLabel, HUD_GLASS, HUD_RED, raceState } from "./hud-format";
+import { dnfReasonLabel, HUD_GLASS, HUD_RED, playerFinishState, raceState } from "./hud-format";
 import { SkinBanner, skinCss, SkinPanel, useHudSkin } from "./styles/third-party-skin";
 
 const LIGHT_COLUMNS = [0, 1, 2, 3, 4];
@@ -376,11 +376,12 @@ export const StartLights: React.FC<{
   }
   if (flags > 0 && flagged) {
     if (faded === `flag${flags}`) return null;
-    const me = race?.results?.find((r) => r.isPlayer);
-    const out = Boolean(me && (me.dq || me.dnf));
-    const outReason = out ? dnfReasonLabel(me?.dnfReason, me?.dq) : null;
+    // Out before the classification is in (a retirement is in the standings at once): never the chequered flag
+    const finish = playerFinishState(race);
+    const out = finish.out;
+    const outReason = out ? dnfReasonLabel(finish.dnfReason, finish.dq) : null;
     if (out) {
-      const heading = me?.dq ? L.disqualified : L.retired;
+      const heading = finish.dq ? L.disqualified : L.retired;
       if (skin !== null) {
         return (
           <div key={flags} onAnimationEnd={fadeEnd(`flag${flags}`)} className="hud-fade-out flex flex-col items-center gap-3.5">

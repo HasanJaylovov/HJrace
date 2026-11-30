@@ -45,6 +45,7 @@ import {
   speedUnit,
   tyreHeatColor,
   sessionWord,
+  playerOutWord,
 } from "../hud-format";
 import { aeroReadout } from "../aero-label";
 import { pedalLayers } from "../PedalBars";
@@ -281,9 +282,13 @@ const FlagRow: React.FC<{ t: CarTelemetry; lapInvalid: boolean }> = ({ t, lapInv
   const tl = t.trackLimits;
   const w = useBlocksWords();
   if (tl?.pending?.stage === "give_back") return null;
+  // Out of the race (retired, disqualified): said in the player's red, never Race finished
+  const out = playerOutWord(race);
   const row =
     race?.phase === "finished"
-      ? { text: w.raceFinished, cls: "bg-(--blk-flag-black) text-(--blk-ink)" }
+      ? out
+        ? { text: out, cls: "bg-(--blk-player) text-(--blk-ink)" }
+        : { text: w.raceFinished, cls: "bg-(--blk-flag-black) text-(--blk-ink)" }
       : race?.vsc
         ? {
             text: (race.vsc.phase === "ending" ? w.vscEnding : w.vsc)({

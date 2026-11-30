@@ -24,7 +24,7 @@ import {
 } from "@/lib/track-data";
 import { getTrackInfo } from "@/lib/track-registry";
 import type { ChassisSetup } from "@/lib/sim/car-setup";
-import type { RaceSetup } from "@/lib/sim/race-setup";
+import { pendingRaceSetupKeys, raceStartKindOf, type RaceSetup } from "@/lib/sim/race-setup";
 import { EngineersGarage } from "@/components/menu/EngineersGarage";
 import type { LibraryProps } from "@/components/menu/ContentBrowser";
 import { ConditionsPanel, type ConditionsPanelProps } from "@/components/menu/ConditionsPanel";
@@ -43,6 +43,7 @@ import { useInputMode } from "@/components/menu/input-mode";
 import { TrackQualityBadge } from "@/components/menu/menu-content-ui";
 import { HeroAction, RailRow, RESET_ROW_PROMPT, ShellPrompts, usePanelReadingOrder, useRowResettable } from "@/components/menu/menu-shell";
 import { Button, Card, Select, SettingRow, Tabs, Toggle } from "@/components/ui";
+import { Badge } from "@/components/ui/Badge";
 import { CAMERA_MODES, DEFAULT_DRIVING_CAMERA, DRIVING_CAMERA_MODES } from "@/lib/render/camera-modes";
 import { HUD_TOUCH_NOTE, HudLayoutPicker } from "@/components/settings/HudLayoutPicker";
 import { captureTiltZero, isTouchDevice } from "@/lib/input/touch-input";
@@ -111,6 +112,11 @@ export interface PauseMenuProps extends MultiplayerPanelProps {
   onChangeAiSkill?: (skill: number) => void;
   /** AI race setup (laps, field, grid, damage, start) and its setter; applies from the next start */
   raceSetup?: RaceSetup;
+  /**
+   * The setup the player's own AI race on track was started with, to mark rows changed since as waiting for a restart;
+   * absent where the race runs on another setup (a career round, the weekly race)
+   */
+  appliedRaceSetup?: RaceSetup | null;
   onChangeRaceSetup?: (patch: Partial<RaceSetup>) => void;
   /** The chosen car, and the vehicle model it drives on (setups and records are per vehicle model) */
   carId: CarId;
@@ -239,7 +245,16 @@ export const PauseMenu: React.FC<PauseMenuProps> = (props) => {
   // as the restart key's is (a mulligan is the race's restart, and the grid start has no place in qualifying)
   const careerQualifying = Boolean(career && props.onEndQualifying);
   const canRestart = !guest && !careerQualifying && (!career || career.restartNote !== null);
-  const canFly = !mpRace && !guest && (!career || careerQualifying);
+  // The player's own race against the AI: one Restart race, by the start chosen in the session tab (no second rolling
+  // restart beside it)
+  const ownAiRace = aiOpponents && !mpRace && !career;
+  const canFly = !mpRace && !guest && (!career || careerQualifying) && !ownAiRace;
+  // Rows changed since the race started wait for a restart: Restart race becomes Apply & restart race
+  const { appliedRaceSetup, raceSetup } = props;
+  const pendingRestart = useMemo(
+    () => ownAiRace && canRestart && pendingRaceSetupKeys(appliedRaceSetup, raceSetup).length > 0,
+    [ownAiRace, canRestart, appliedRaceSetup, raceSetup]
+  );
   const [chosenPanel, setPanel] = useState<Panel>(props.openMultiplayer ? "multiplayer" : "settings");
   const rootRef = useRef<HTMLDivElement | null>(null);
   const { mode, family } = useInputMode();
@@ -311,14 +326,18 @@ export const PauseMenu: React.FC<PauseMenuProps> = (props) => {
     [leaderboardPanel, mpRace, career, props.careerDrive, conditionsPanel, displayPanel, phoneScreen, props.reportFacts, tx]
   );
 
-  const actions: { id: string; label: string; detail?: string; icon: IconName; run: () => void }[] = useMemo(
+  const startWord = raceSetup && raceStartKindOf(raceSetup) === "rolling" ? tx("actions.rollingStart") : tx("actions.standingStart");
+  const actions: { id: string; label: string; detail?: string; highlight?: boolean; icon: IconName; run: () => void }[] = useMemo(
     () => [
       ...(canRestart
         ? [
             {
               id: "grid",
-              label: aiOpponents || mpRace ? tx("actions.restartRace") : tx("actions.gridStart"),
-              detail: career?.restartNote ?? undefined,
+              label: pendingRestart ? tx("actions.applyAndRestart") : aiOpponents || mpRace ? tx("actions.restartRace") : tx("actions.gridStart"),
+              detail:
+                career?.restartNote ??
+                (ownAiRace ? (pendingRestart ? tx("actions.applyAndRestartDetail", { start: startWord }) : startWord) : undefined),
+              highlight: pendingRestart,
               icon: "restart" as const,
               run: () => restartAndResume(false),
             },
@@ -328,7 +347,7 @@ export const PauseMenu: React.FC<PauseMenuProps> = (props) => {
         ? [
             {
               id: "flying",
-              label: aiOpponents ? tx("actions.rollingStart") : tx("actions.flyingLap"),
+              label: tx("actions.flyingLap"),
               icon: "flyingLap" as const,
               run: () => restartAndResume(true),
             },
@@ -400,6 +419,9 @@ export const PauseMenu: React.FC<PauseMenuProps> = (props) => {
       canRestart,
       canFly,
       career,
+      ownAiRace,
+      pendingRestart,
+      startWord,
       restartAndResume,
       onEndQualifying,
       endingQualifying,
@@ -537,7 +559,16 @@ export const PauseMenu: React.FC<PauseMenuProps> = (props) => {
           <nav className="flex flex-col gap-0.5" data-nav-zone="rail" aria-label={tx("actions.label")}>
             <HeroAction id="resume" label={tx("actions.resume")} onClick={() => onTogglePause()} size="rail" />
             {actions.map((a) => (
-              <RailRow key={a.id} id={a.id} label={a.label} detail={a.detail} icon={a.icon} onClick={a.run} />
+              <RailRow
+                key={a.id}
+                id={a.id}
+                label={a.label}
+                detail={a.detail}
+                icon={a.icon}
+                onClick={a.run}
+                // An amber edge (and a faint fill away from the cursor, whose volt still wins) for the restart waiting
+                className={a.highlight ? "my-1 inset-ring-2 inset-ring-lc-caution/75 not-focus:not-data-cursor:bg-lc-caution/12" : undefined}
+              />
             ))}
           </nav>
 
@@ -565,7 +596,30 @@ export const PauseMenu: React.FC<PauseMenuProps> = (props) => {
               aria-label={tabs.find((t) => t.id === panel)?.label}
             >
               <div key={panel}>
-                {panel === "settings" ? <SessionPanel {...props} /> : null}
+                {panel === "settings" ? (
+                  <div className="flex flex-col gap-3">
+                    {pendingRestart ? (
+                      <Card
+                        role="status"
+                        className="border-lc-caution/60"
+                        title={tx("pending.title")}
+                        description={tx("pending.body")}
+                        action={
+                          <>
+                            {/* In the box, not the rail: the rail's row has no room for a tag beside its label */}
+                            <Badge tone="warn" variant="solid" size="sm">
+                              {tx("actions.pending")}
+                            </Badge>
+                            <Button size="sm" variant="primary" icon={<Icon name="restart" size="sm" />} onClick={() => restartAndResume(false)}>
+                              {tx("actions.applyAndRestart")}
+                            </Button>
+                          </>
+                        }
+                      />
+                    ) : null}
+                    <SessionPanel {...props} />
+                  </div>
+                ) : null}
                 {panel === "hud" && displayPanel ? <HudPanel display={displayPanel} onOpenSettings={props.onOpenSettings} /> : null}
                 {panel === "conditions" && conditionsPanel ? (
                   <ConditionsPanel {...conditionsPanel} onOpenSettings={props.onOpenSettings} session />

@@ -77,6 +77,16 @@ const WEATHER_ICONS: Record<WeatherPresetId, IconName> = {
   dynamic: "random",
 };
 
+const TIME_OF_DAY_ICONS: Record<TimeOfDayId, IconName> = {
+  dawn: "dawn",
+  morning: "day",
+  noon: "day",
+  afternoon: "day",
+  golden_hour: "goldenHour",
+  dusk: "dusk",
+  night: "night",
+};
+
 const clock = (h: number) => {
   const m = Math.round(h * 60) % (24 * 60);
   return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
@@ -201,8 +211,16 @@ export const ConditionsPanel: React.FC<ConditionsPanelProps> = ({
                 checked={conditions.timeOfDay === id}
                 navDefault={conditions.timeOfDay === id}
                 disabled={locked}
+                // Seven presets in a 3-column grid: span Night across the bottom row so it never sits orphaned
+                // below Dusk and down-navigation from any second-row tile lands directly on it
+                className={id === "night" ? "sm:col-span-3" : undefined}
                 onSelect={() => set({ timeOfDay: id })}
-                title={TIME_OF_DAY_LABELS[id]}
+                title={
+                  <span className="flex items-center gap-2">
+                    <Icon name={TIME_OF_DAY_ICONS[id]} className="text-lc-slate" />
+                    {TIME_OF_DAY_LABELS[id]}
+                  </span>
+                }
                 description={
                   id === trackTimeOfDay ? (
                     tx.rich("trackOwnTime", { clock: clock(TIME_OF_DAY_HOURS[id]), time: (chunks) => <span className="lc-mono">{chunks}</span> })

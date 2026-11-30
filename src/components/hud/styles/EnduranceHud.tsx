@@ -8,7 +8,7 @@ import { Icon } from "@/components/ui/icons/Icon";
 import { Trend } from "@/components/ui/icons/Trend";
 import { useUnits } from "@/lib/settings/ui-prefs";
 import type { WeatherHudState } from "@/components/hud/WeatherBadge";
-import { formatDeltaFit, formatGap, formatLapClock, formatLapTime, formatSpeed, formatTemp, lapMark, sectorDone, sessionWord, speedUnit } from "../hud-format";
+import { formatDeltaFit, formatGap, formatLapClock, formatLapTime, formatSpeed, formatTemp, lapMark, sectorDone, sessionWord, speedUnit, playerOutWord } from "../hud-format";
 import {
   HEADLIGHT_WORD,
   SURFACE_WORD,
@@ -62,7 +62,11 @@ const FlagState: React.FC<{ t: CarTelemetry; race: RaceStatus; w: EnduranceWords
       {word}
     </span>
   );
-  if (race.phase === "finished") return block(f.finished, "bg-lc-chalk text-lc-void", "chequered");
+  if (race.phase === "finished") {
+    // Out of the race (retired, disqualified): never Finished under the chequered flag
+    const out = playerOutWord(race);
+    return out ? block(out, "bg-lc-loss text-lc-void", "warning") : block(f.finished, "bg-lc-chalk text-lc-void", "chequered");
+  }
   if (race.phase === "lights") return block(f.grid, "bg-lc-titanium text-lc-fog");
   if (race.vsc) return block(race.vsc.phase === "ending" ? f.vscEnding : f.vsc, "bg-lc-amber text-lc-void", "warning");
   if (race.yellow) return block(race.doubleYellow ? f.doubleYellow : f.yellow, "bg-lc-amber text-lc-void", "warning");

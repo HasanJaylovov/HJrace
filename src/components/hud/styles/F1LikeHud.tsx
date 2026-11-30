@@ -32,6 +32,7 @@ import {
   sectorDone,
   sessionWord,
   speedUnit,
+  playerOutWord,
 } from "../hud-format";
 import { aeroReadout } from "../aero-label";
 import { ersButtons } from "../ers-buttons";
@@ -148,6 +149,16 @@ const RaceState: React.FC<{ t: CarTelemetry; w: Words }> = ({ t, w }) => {
   const race = t.race;
   if (!race) return null;
   if (race.phase === "finished") {
+    // Out of the race (retired, disqualified): never the chequered flag
+    const out = playerOutWord(race);
+    if (out) {
+      return (
+        <div className="flex h-8 items-center gap-2 bg-lc-loss px-3 text-lc-void">
+          <Icon name="damage" size="xs" className="size-4" />
+          <span className="lc-disp text-[13px] tracking-[0.06em]">{out}</span>
+        </div>
+      );
+    }
     return (
       <div className="flex h-8 items-center gap-2 bg-lc-chalk px-3 text-lc-void">
         <Icon name="chequered" size="xs" className="size-4" />

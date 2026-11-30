@@ -313,6 +313,45 @@ export function raceState(race: RaceStatus | undefined): { finished: boolean; cl
   return { finished: race?.phase === "finished", classified: Boolean(race?.results) };
 }
 
+/** How the player's own race ended: at the flag, or out of it (retired, disqualified) */
+export interface PlayerFinishState {
+  /** The player's race is over (the flag, or out) */
+  finished: boolean;
+  /** Out of the race: retired or disqualified, not at the flag */
+  out: boolean;
+  dq: boolean;
+  dnfReason: DnfReason | undefined;
+}
+
+/**
+ * How the player's race ended, for every banner, flag row and header that would otherwise say Finished: the
+ * classification once there is one, before it the standings (a retirement is in them at once) and the car's own
+ * terminal damage
+ */
+export function playerFinishState(race: RaceStatus | undefined): PlayerFinishState {
+  const result = race?.results?.find((r) => r.isPlayer);
+  const standing = race?.standings?.find((e) => e.isPlayer);
+  const dq = Boolean(result?.dq || standing?.dq);
+  // A car that took the flag and was wrecked after it (on the slowing-down lap) still finished
+  const atFlag = !dq && Boolean(result ? !result.dnf && result.finishTimeS !== null : standing?.finished && !standing.retired);
+  const out = !atFlag && (dq || Boolean(result?.dnf || standing?.retired || race?.damage?.terminal));
+  return {
+    finished: race?.phase === "finished",
+    out,
+    dq,
+    dnfReason: out ? (result?.dnfReason ?? standing?.dnfReason ?? (dq ? "track_limits" : undefined)) : undefined,
+  };
+}
+
+const outWords = perLanguage(() => ({ retired: tr("hud.flagRow.retired"), disqualified: tr("hud.flagRow.disqualified") }));
+
+/** The flag row's word once the player's race is over and they are out of it (Retired, Disqualified); null at the flag */
+export function playerOutWord(race: RaceStatus | undefined): string | null {
+  const f = playerFinishState(race);
+  if (!f.finished || !f.out) return null;
+  return f.dq ? outWords().disqualified : outWords().retired;
+}
+
 /** Human-readable cause of a DNF or disqualification, or null when the car finished (or no specific cause is known) */
 export function dnfReasonLabel(reason: DnfReason | undefined, dq?: boolean): string | null {
   const key = reason ?? (dq ? "track_limits" : undefined);
