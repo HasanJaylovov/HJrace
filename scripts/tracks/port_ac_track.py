@@ -2045,6 +2045,9 @@ def parse_drs_zones(data_dir, s, k, L):
                 det = float(cp[sec].get('DETECTION', '0').split()[0]) % 1.0
                 st = float(cp[sec].get('START', '0').split()[0]) % 1.0
                 en = float(cp[sec].get('END', '0').split()[0]) % 1.0
+                # A stub zone a mod leaves in place of none (Road America's runs 0.0 to 0.0001, 0.6 m) is no zone
+                if (en - st) % 1.0 * L < 50.0:
+                    continue
                 zones.append({
                     'id': sec,
                     'detection': round(det, 4),
