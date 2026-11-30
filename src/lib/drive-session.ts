@@ -4204,6 +4204,18 @@ export class DriveSession {
     };
     /** WebGPU: the target the main view draws the scene into, for the mirrors' pipeline precompile */
     const mirrorScreenTarget = prepared ? () => postFx.composer.inputBuffer as THREE.RenderTarget | null : undefined;
+    // WebGPU: the car's rear view leaves out the circuit meshes with nothing in its view, as the probe's faces do
+    // (`?profile`: window.__lcMirrorReach.enabled switches it alone, to compare)
+    const mirrorReachSwitch = { enabled: true };
+    if (profiling) Object.assign(window, { __lcMirrorReach: mirrorReachSwitch });
+    const mirrorReach = prepared
+      ? {
+          hideOutside: (camera: THREE.Camera) => {
+            if (mirrorReachSwitch.enabled) reflectionProbe.viewReach.hideOutside(camera);
+          },
+          restore: () => reflectionProbe.viewReach.restore(),
+        }
+      : null;
     /** The LC26 body the wheel display and mirrors above were built for */
     let lc26ExtrasFor: THREE.Object3D | null = null;
     /** The ported body (`PORTED_BODY`) whose mirrors.ini mirrors were looked for: a livery can bring another body */
@@ -6488,7 +6500,7 @@ export class DriveSession {
           lc26ExtrasFor = lc26Body;
           const steerBase = lc26Body.getObjectByName("STEER_BASE");
           if (steerBase) wheelDisplay = new SteeringWheelDisplay(steerBase);
-          wingMirrors = new WingMirrors(renderer, scene, lc26Body, { screenTarget: mirrorScreenTarget });
+          wingMirrors = new WingMirrors(renderer, scene, lc26Body, { screenTarget: mirrorScreenTarget, reach: mirrorReach });
           armLiveMirrorsFrame();
         }
         // Probe ported wheel and GT3 cockpit dashes as soon as the GLB attaches (anchors become non-null on load),
@@ -6507,6 +6519,7 @@ export class DriveSession {
                 eyeInModel: anchors.cockpit.pos,
                 glassPatches,
                 screenTarget: mirrorScreenTarget,
+                reach: mirrorReach,
               });
               armLiveMirrorsFrame();
             }
@@ -6531,6 +6544,7 @@ export class DriveSession {
                 hide: carRig.root,
                 outside: true,
                 screenTarget: mirrorScreenTarget,
+                reach: mirrorReach,
               });
               armLiveMirrorsFrame();
             }
