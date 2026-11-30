@@ -442,6 +442,8 @@ const SKY_WARMUP_WAIT_SLOW_MS = 30_000;
 const WET_BEAM_DAY_SHARE = 0.15;
 /** WebGPU: how long after a car switch (or its model's last new part) the car is watched for parts to precompile (ms) */
 const CAR_MODEL_WATCH_MS = 6000;
+/** ...and at most this long for its model to come in at all (ms) */
+const CAR_MODEL_WAIT_MS = 60_000;
 /** On a gentle start the warm-up frame is drawn in parts first, each with this many materials' first draws at most */
 const WARMUP_GENTLE_NEW_MATERIALS = 3;
 
@@ -2706,7 +2708,7 @@ export class DriveSession {
       {
         const now = performance.now();
         // (-1: the first look always precompiles it: a model from the cache is in at once, and no change shows then)
-        carModelWatch = { rig: carRig, meshes: -1, untilMs: now + CAR_MODEL_WATCH_MS, endMs: now + 3 * CAR_MODEL_WATCH_MS, compiles: 0 };
+        carModelWatch = { rig: carRig, meshes: -1, untilMs: now + CAR_MODEL_WATCH_MS, endMs: now + 3 * CAR_MODEL_WATCH_MS, modelByMs: now + CAR_MODEL_WAIT_MS, compiles: 0 };
       }
     };
     /**
@@ -2715,7 +2717,7 @@ export class DriveSession {
      * the car alone is precompiled for the scene pass (its lights from the scene), Ultra's OIT pass and the sun's
      * shadow, so its pipelines are made by the queue, asynchronously, while the picture holds
      */
-    let carModelWatch: { rig: SimCarRig; meshes: number; untilMs: number; endMs: number; compiles: number } | null = null;
+    let carModelWatch: { rig: SimCarRig; meshes: number; untilMs: number; endMs: number; modelByMs: number; compiles: number } | null = null;
     /** Precompiles one car switch may queue: a car whose materials kept changing must not hold the picture for long */
     const CAR_MODEL_MAX_COMPILES = 6;
     /** The car's meshes and the materials they wear, as one number: it moves when a part or a material comes in */
@@ -2790,7 +2792,8 @@ export class DriveSession {
       // queue past the watch, so a change found late is still compiled; the watch ends on a look that finds none
       const n = meshCount(carRig.root);
       if (n === w.meshes) {
-        if (nowMs > w.untilMs) {
+        // (not before its model is in: on a loaded PC it came after the watch, and its first frames built its pipelines)
+        if (nowMs > w.untilMs && (w.rig.getCameraAnchors() !== null || nowMs > w.modelByMs)) {
           carModelWatch = null;
           console.info(`[gpu] car model watch over: ${w.compiles} precompile(s) of its parts queued`);
         }
