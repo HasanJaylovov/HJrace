@@ -57,8 +57,14 @@ import type { Env } from '../../cloudflare/api/types';
 import { fakeD1, fakeR2 } from '../lib/fake-cloudflare';
 import { planImport, type SupabaseDriver, type SupabaseLap } from '../online/migrate-supabase-board';
 import { anyCarById, type CarId } from '../../src/lib/cars/car-registry';
-import { activeChallenges, CHALLENGE_ROTATION, challengeAt, challengeCompound, challengeConditionsLabel, challengeProblem, challengesSoFar, fitsChallenge, isPermanentChallenge, isoWeekId, MIDDLE_GEAR_CHALLENGE, MIDDLE_GEAR_CHALLENGE_ID, permanentChallengeById, timeLeftLabel } from '../../src/lib/net/weekly-challenge';
+import { activeChallenges, CHALLENGE_MISS_TEXT, challengeMiss, challengeMissOf, CHALLENGE_ROTATION, challengeAt, challengeById, WEEKLY_FIXED_SETUP_FROM_MS, challengeCompound, challengeConditionsLabel, challengeProblem, challengesSoFar, fitsChallenge, isPermanentChallenge, isoWeekId, MIDDLE_GEAR_CHALLENGE, MIDDLE_GEAR_CHALLENGE_ID, permanentChallengeById, timeLeftLabel } from '../../src/lib/net/weekly-challenge';
 import { challengeOf } from '../../src/lib/net/board-queue';
+import { factoryTuner, putFixedAeroTuner, runsFixedSetup, timeTrialRulesFor, tunerPatchAllowed } from '../../src/lib/sim/time-trial';
+import { holdTimeTrialSettings, timeTrialLockOf } from '../../src/lib/sim/time-trial-lock';
+import { targetAfterUpload, trialLapMiss, trialUploadOf } from '../../src/lib/net/challenge-upload';
+import { DEFAULT_PLAYER_SETTINGS } from '../../src/lib/settings/player-settings';
+import type { LiveTunerPatch, LiveTunerState } from '../../src/types/f1';
+import type { SimulatorCar } from '../../src/lib/sim/simulator-car';
 
 /** The circuit of the real lap */
 const TRACK = 'rwanda_official_short';
@@ -477,6 +483,8 @@ const ghosts = fakeR2();
 let nowMs = Date.UTC(2026, 10, 11, 12);
 while (challengeAt(nowMs).trackId !== 'rwanda_official_short' || challengeAt(nowMs).vehicle !== 'lc26') nowMs += 7 * 86_400_000;
 const week = challengeAt(nowMs);
+/** A lap of the test week ran its fixed setup (the week, in January 2027, is one: `WeeklyChallenge.fixedSetup`) */
+const FIXED = { fixedSetup: true as const };
 const deps: BoardDeps = { db: fakeD1(schema), ghosts, eventRule: challengeProblem, now: () => nowMs };
 const KEY_A = 'a'.repeat(43);
 const KEY_B = 'b'.repeat(43);
@@ -647,7 +655,7 @@ async function main(): Promise<void> {
     }
     check('challenge: the next week is the next entry of the rotation', challengeAt(monday + 7 * 86_400_000).trackId === CHALLENGE_ROTATION[1].trackId && challengeAt(monday + 14 * 86_400_000).trackId === CHALLENGE_ROTATION[2].trackId);
     check('challenge: time left reads in days, hours, minutes', timeLeftLabel(week.endsMs, week.endsMs - 3 * 86_400_000 - 4 * 3_600_000) === '3 d 4 h' && timeLeftLabel(week.endsMs, week.endsMs - 5 * 60_000) === '5 min');
-    const fit = variant(1.015, 'Weekly Hero', { assists: week.assists, realism: week.realism, compound: challengeCompound(week.vehicle) });
+    const fit = variant(1.015, 'Weekly Hero', { assists: week.assists, realism: week.realism, compound: challengeCompound(week.vehicle), ...FIXED });
     check('challenge: a lap to the rules fits, one with other assists does not', fitsChallenge(fit, week) && !fitsChallenge(variant(1.015, 'x', { assists: 'assisted', realism: week.realism, compound: challengeCompound(week.vehicle) }), week) && !fitsChallenge({ ...fit, conditions: { ...fit.conditions!, surface: 'wet' } }, week));
     check('challenge: a lap on another tyre does not fit', !fitsChallenge({ ...fit, conditions: { ...fit.conditions!, compound: 'medium' } }, week) && challengeProblem({ ...fit, conditions: { ...fit.conditions!, compound: 'medium' } }, week.id, nowMs) !== null);
     check(
@@ -716,7 +724,7 @@ async function main(): Promise<void> {
     const mgWrongCar = await mgPostReq(variant(1.012, 'Wrong Car', { assists: 'semi_pro', realism: 'standard', compound: 'soft' }), 'f'.repeat(43), MIDDLE_GEAR_CHALLENGE_ID);
     check(
       'middle-gear: a lap in another car counts on open board only with eventError',
-      mgWrongCar.body.ok === true && mgWrongCar.body.eventRank === undefined && mgWrongCar.body.eventError === "This lap was not driven to this challenge's rules",
+      mgWrongCar.body.ok === true && mgWrongCar.body.eventRank === undefined && mgWrongCar.body.eventError === CHALLENGE_MISS_TEXT.circuit,
       mgWrongCar.body.eventError
     );
     // Multi-trial localStorage challenge bests (both weekly and middle-gear kept independently)
@@ -782,7 +790,7 @@ async function main(): Promise<void> {
       const NEW = lapPhysicsVersion('lc26', TRACK);
       const stale = await send(variant(0.98, 'Before Fix', { physicsVersion: CURRENT }), 'e'.repeat(43));
       check('circuit restart: a lap from before it is refused, its board read only', before.body.ok === true && stale.status === 409 && stale.body.error === OLDER_PHYSICS, stale.body.error);
-      const rules = { assists: week.assists, realism: week.realism, compound: challengeCompound(week.vehicle), surface: 'dry' as const };
+      const rules = { assists: week.assists, realism: week.realism, compound: challengeCompound(week.vehicle), surface: 'dry' as const, ...FIXED };
       const after = await send(variant(1.0, 'After Fix', { ...rules, physicsVersion: NEW }), 'f'.repeat(43), { event: week.id });
       check('circuit restart: a lap on the restarted board goes up, to the week\'s board too', after.body.ok === true && after.body.rank === 1 && after.body.total === 1 && after.body.eventRank === 1, after.body.error ?? after.body.eventError);
       check(
@@ -908,7 +916,7 @@ async function main(): Promise<void> {
     const rows = async () =>
       (await r.db.prepare('SELECT driver_name AS name, driver_code AS code, name_key AS k, lap_time_ms AS t, event, assists FROM laps ORDER BY event, lap_time_ms').all<{ name: string; code: string; k: string; t: number; event: string; assists: string }>()).results;
     // A lap of this week's challenge: it goes on the open board and the week's
-    const fit = (k: number, name: string) => variant(k, name, { assists: week.assists, realism: week.realism, compound: challengeCompound('lc26'), surface: 'dry' });
+    const fit = (k: number, name: string) => variant(k, name, { assists: week.assists, realism: week.realism, compound: challengeCompound('lc26'), surface: 'dry', ...FIXED });
 
     const bad = await upload(fit(1, 'Big Dick 9'));
     check('names: a lap under a name the filter refuses is turned down', bad.status === 400 && bad.body.error === 'Pick another name' && (await rows()).length === 0, bad.body.error);
@@ -1356,6 +1364,231 @@ async function main(): Promise<void> {
         physicsVersionLabel(7) === '[game.board.physics]' &&
         boardChoices(TRACK).every((c) => c.label.startsWith('[game.board.')),
       boardChoices(TRACK).map((c) => c.label).join(' | '),
+    );
+  }
+
+  // The weekly challenge's fixed setup from 2026-W50, its locks, and what the time trial panel says of an upload --------
+  {
+    const DAY = 86_400_000;
+    const w49 = challengeById('2026-W49')!;
+    const w50 = challengeById('2026-W50')!;
+    check(
+      'fixed setup: W49 (30 Nov) keeps the player\'s own setup, W50 (7 Dec) on are fixed, from Monday 00:00 UTC',
+      w49.fixedSetup === undefined && w50.fixedSetup === true && w50.startsMs === WEEKLY_FIXED_SETUP_FROM_MS &&
+        challengeAt(WEEKLY_FIXED_SETUP_FROM_MS - 1).fixedSetup === undefined && challengeAt(WEEKLY_FIXED_SETUP_FROM_MS).fixedSetup === true &&
+        challengesSoFar(WEEKLY_FIXED_SETUP_FROM_MS + 60 * DAY).every((c) => (c.startsMs >= WEEKLY_FIXED_SETUP_FROM_MS) === (c.fixedSetup === true)),
+      `${w49.id}:${w49.fixedSetup} ${w50.id}:${w50.fixedSetup}`
+    );
+    // The rules each trial is driven to: W49 its tyre only, W50 the whole fixed setup, Middle Gear as it was
+    const r49 = timeTrialRulesFor(w49);
+    const r50 = timeTrialRulesFor(w50);
+    const rMg = timeTrialRulesFor(MIDDLE_GEAR_CHALLENGE);
+    check(
+      'fixed setup: W49 runs the player\'s setup, W50 the car\'s own with its aero and tuner, Middle Gear its chassis and tyres only',
+      !r49.fixedSetup && !r49.fixedAeroTuner && r50.fixedSetup === true && r50.fixedAeroTuner === true && rMg.fixedSetup === true && !rMg.fixedAeroTuner &&
+        !runsFixedSetup(r49) && runsFixedSetup(r50) && !runsFixedSetup(rMg) && r50.eventId === '2026-W50' && rMg.eventId === MIDDLE_GEAR_CHALLENGE_ID,
+      JSON.stringify({ r49, r50, rMg })
+    );
+    // A lap of each week, to the week's rules
+    const lapOf = (c: typeof w49, fixed: boolean): LapRecording => ({
+      ...variant(1.2, 'Rule Check', {
+        assists: c.assists,
+        realism: c.realism,
+        compound: challengeCompound(c.vehicle),
+        surface: 'dry',
+        physicsVersion: lapPhysicsVersion(c.vehicle, c.trackId),
+        ...(fixed ? FIXED : {}),
+      }),
+      trackId: c.trackId,
+      vehicle: c.vehicle,
+    });
+    check(
+      'fixed setup: a W49 lap fits without the field; a W50 lap only with it; Middle Gear\'s rules are unchanged',
+      challengeMiss(lapOf(w49, false), w49) === null &&
+        challengeProblem(lapOf(w49, false), w49.id, w49.startsMs + 2 * DAY) === null &&
+        challengeMiss(lapOf(w50, false), w50) === 'fixedSetup' &&
+        challengeProblem(lapOf(w50, false), w50.id, w50.startsMs + 2 * DAY) === CHALLENGE_MISS_TEXT.fixedSetup &&
+        challengeProblem(lapOf(w50, true), w50.id, w50.startsMs + 2 * DAY) === null &&
+        challengeMiss({ ...lapOf(w50, false), trackId: 'dunsfold', vehicle: 'liana', conditions: { ...lapOf(w50, false).conditions!, compound: 'soft', physicsVersion: lapPhysicsVersion('liana', 'dunsfold'), assists: MIDDLE_GEAR_CHALLENGE.assists, realism: MIDDLE_GEAR_CHALLENGE.realism } }, MIDDLE_GEAR_CHALLENGE) === null
+    );
+    check(
+      'fixed setup: the lap conditions carry the field only as true, and only when the lap says so',
+      parseLapConditions({ ...lapOf(w50, true).conditions })?.fixedSetup === true &&
+        parseLapConditions({ ...lapOf(w50, false).conditions, fixedSetup: 'yes' })?.fixedSetup === undefined &&
+        parseLapConditions({ ...lapOf(w50, false).conditions, fixedSetup: false })?.fixedSetup === undefined &&
+        lapConditionsNow({ assists: 'pro', compound: 'soft', lineWaterMm: 0, realism: 'full', trackId: TRACK, fixedSetup: true }).fixedSetup === true &&
+        lapConditionsNow({ assists: 'pro', compound: 'soft', lineWaterMm: 0, realism: 'full', trackId: TRACK }).fixedSetup === undefined &&
+        lapBoardClass(lapOf(w50, true).conditions!) === lapBoardClass(lapOf(w50, false).conditions!)
+    );
+    check(
+      'fixed setup: the game sends a W50 lap without the field for no challenge board (the open board only)',
+      challengeOf(lapOf(w50, false), w50.startsMs + 2 * DAY, w50.id) === undefined && challengeOf(lapOf(w50, true), w50.startsMs + 2 * DAY, w50.id) === w50.id
+    );
+
+    // The Worker (cloudflare/api/board.ts with challengeProblem) on a fixed-setup week: the test week, January 2027
+    const fixedNow = week.startsMs + 2 * DAY;
+    const wDeps: BoardDeps = { db: fakeD1(schema), ghosts: fakeR2(), eventRule: challengeProblem, now: () => fixedNow };
+    let wIp = 0;
+    const wPost = async (rec: LapRecording, key: string) => {
+      const res = await submitLap(
+        wDeps,
+        new Request('https://librecorsa.test/api/laps', { method: 'POST', body: JSON.stringify({ rec, driverKey: key, event: week.id }), headers: { 'CF-Connecting-IP': `10.11.0.${wIp++}` } })
+      );
+      return { status: res.status, body: res.body as PostAnswer };
+    };
+    const weekRules = { assists: week.assists, realism: week.realism, compound: challengeCompound(week.vehicle), surface: 'dry' as const };
+    const old = await wPost(variant(1.01, 'Old Client', weekRules), 'g'.repeat(43));
+    check(
+      'worker: a fixed-setup week\'s lap without the field (an old cached game) counts on the open board only, with the reason',
+      week.fixedSetup === true && old.status === 200 && old.body.ok === true && old.body.rank === 1 && old.body.eventRank === undefined && old.body.eventError === CHALLENGE_MISS_TEXT.fixedSetup,
+      JSON.stringify(old.body)
+    );
+    const fresh = await wPost(variant(1.02, 'New Client', { ...weekRules, ...FIXED }), 'h'.repeat(43));
+    check(
+      'worker: the same week\'s lap with the field goes on the week\'s board',
+      fresh.status === 200 && fresh.body.ok === true && fresh.body.eventRank === 1 && fresh.body.eventTotal === 1 && fresh.body.eventError === undefined,
+      JSON.stringify(fresh.body)
+    );
+    const weekBoard = (await listLaps(wDeps, new URL(`https://librecorsa.test/api/laps?track=${TRACK}&vehicle=lc26&physics=${CURRENT}&event=${week.id}`))).body as ListAnswer;
+    check('worker: the week\'s board lists only the fixed-setup lap', weekBoard.total === 1 && weekBoard.laps[0]?.name === 'New Client', weekBoard.laps.map((l) => l.name).join());
+    const ghost = await wDeps.ghosts.get(`laps/${(weekBoard.laps[0] as { id?: string })?.id}.json`).catch(() => null);
+    check('worker: the stored lap keeps the field (no migration: the board\'s columns are unchanged)', ghost !== null && (await ghost.text()).includes('"fixedSetup":true'));
+    const slowerOld = await wPost(variant(1.03, 'Old Client', weekRules), 'g'.repeat(43));
+    check(
+      'worker: an old client\'s slower lap, taken by neither board, is refused with the fixed-setup reason (an old game shows it on its lap card)',
+      slowerOld.status === 409 && slowerOld.body.ok === false && slowerOld.body.error === CHALLENGE_MISS_TEXT.fixedSetup && slowerOld.body.notFaster === undefined,
+      JSON.stringify(slowerOld.body)
+    );
+
+    // Every miss has its words, both ways, and in the board's sentences
+    const misses = Object.entries(CHALLENGE_MISS_TEXT) as [keyof typeof CHALLENGE_MISS_TEXT, string][];
+    check(
+      'reasons: each rule a lap can miss reads back from the board\'s answer, older answers as the catch-all',
+      misses.every(([miss, text]) => challengeMissOf(text) === miss) &&
+        challengeMissOf("This lap was not driven to this challenge's rules") === 'rules' &&
+        challengeMissOf('Too many uploads, try again later') === null &&
+        misses.every(([, text]) => Object.hasOwn(BOARD_SENTENCES, text)),
+      misses.filter(([, text]) => !Object.hasOwn(BOARD_SENTENCES, text)).map(([m]) => m).join()
+    );
+    const base = lapOf(w50, true);
+    const k = base.conditions!;
+    check(
+      'reasons: the first rule missed is named',
+      challengeMiss({ ...base, trackId: 'spielberg' }, w50) === 'circuit' &&
+        challengeMiss({ ...base, vehicle: 'amg-gt3' }, w50) === 'car' &&
+        challengeMiss({ ...base, conditions: undefined }, w50) === 'conditions' &&
+        challengeMiss({ ...base, conditions: { ...k, surface: 'wet' } }, w50) === 'surface' &&
+        challengeMiss({ ...base, conditions: { ...k, compound: 'medium' } }, w50) === 'compound' &&
+        challengeMiss({ ...base, conditions: { ...k, assists: 'assisted' } }, w50) === 'assists' &&
+        challengeMiss({ ...base, conditions: { ...k, realism: w50.realism === 'full' ? 'standard' : 'full' } }, w50) === 'realism' &&
+        challengeProblem(base, w49.id, w50.startsMs + DAY) === CHALLENGE_MISS_TEXT.ended
+    );
+
+    // The locks: what a trial holds, and that changes to it are refused
+    const lock50 = timeTrialLockOf(r50, w50.vehicle, 'practice', true);
+    const lock49 = timeTrialLockOf(r49, w49.vehicle, 'practice', true);
+    const lockMg = timeTrialLockOf(rMg, 'liana', 'practice', false);
+    check(
+      'locks: W50 holds the setup, aero and tuner; W49 the tyre and rules only; Middle Gear its setup; none in another car or a race',
+      lock50?.setup === true && lock50.aeroTuner === true && lock49 !== null && !lock49.setup && !lock49.aeroTuner &&
+        lockMg?.setup === true && !lockMg.aeroTuner && !lockMg.weekly &&
+        timeTrialLockOf(r50, 'lc26', 'practice', true) === (w50.vehicle === 'lc26' ? lock50 : null) &&
+        timeTrialLockOf(r50, w50.vehicle, 'ai', true) === null && timeTrialLockOf(null, w50.vehicle, 'practice', true) === null,
+      JSON.stringify({ lock50, lock49, lockMg })
+    );
+    const before = { ...DEFAULT_PLAYER_SETTINGS, assistPreset: 'semi_pro' as const, realism: 'standard' as const };
+    const tried = {
+      ...before,
+      assistPreset: 'assisted' as const,
+      realism: 'casual' as const,
+      camera: 'chase' as typeof before.camera,
+      conditions: { ...before.conditions, weather: 'heavy_rain' as const, surfacePreset: 'green' as never, timeOfDay: 'dusk' as typeof before.conditions.timeOfDay },
+    };
+    const held = holdTimeTrialSettings(before, tried);
+    check(
+      'locks: a trial keeps its assists, realism, weather and grip; the rest of a change (camera, time of day) goes through',
+      held.assistPreset === 'semi_pro' && held.realism === 'standard' && held.conditions.weather === before.conditions.weather &&
+        held.conditions.surfacePreset === before.conditions.surfacePreset && held.camera === tried.camera && held.conditions.timeOfDay === tried.conditions.timeOfDay &&
+        holdTimeTrialSettings(before, before) === before
+    );
+    check(
+      'locks: a fixed-setup week lets only the drive-mode step through the tuner; Middle Gear and W49 everything',
+      tunerPatchAllowed(r50, { brakeBiasPct: 60 }) === null &&
+        JSON.stringify(tunerPatchAllowed(r50, { driveMode: 1, tcLevel: 3 })) === '{"driveMode":1}' &&
+        JSON.stringify(tunerPatchAllowed(rMg, { brakeBiasPct: 60 })) === '{"brakeBiasPct":60}' &&
+        JSON.stringify(tunerPatchAllowed(r49, { engineMap: 2 })) === '{"engineMap":2}' &&
+        JSON.stringify(tunerPatchAllowed(null, { engineMap: 2 })) === '{"engineMap":2}'
+    );
+    const state = { brakeBiasPct: 57, brakeMigrationPct: 2, diffEntry: 4, diffMid: 5, diffExit: 6, engineMap: 2, ersMode: 'BAL', hasErs: true, motorDeployKw: null, regenKw: null, tcLevel: 9, absLevel: 9 } as unknown as LiveTunerState;
+    const dials = factoryTuner(state);
+    const calls: LiveTunerPatch[] = [];
+    let assigned = 0;
+    const fakeCar = {
+      aeroPreset: 'low_downforce',
+      get assistPreset() {
+        return 'semi_pro';
+      },
+      set assistPreset(_v: string) {
+        assigned++;
+      },
+      setLiveTuner: (p: LiveTunerPatch) => calls.push(p),
+    } as unknown as SimulatorCar;
+    putFixedAeroTuner(fakeCar, 'balanced', dials);
+    check(
+      'locks: a fixed-setup start puts the default aero on, the assist level\'s TC and ABS back, and the dials the car came with',
+      fakeCar.aeroPreset === 'balanced' && assigned === 1 && calls.length === 1 && calls[0].brakeBiasPct === 57 && calls[0].ersMode === 'BAL' &&
+        calls[0].tcLevel === undefined && calls[0].absLevel === undefined && factoryTuner(null) === null,
+      JSON.stringify(calls)
+    );
+
+    // What the time trial panel says, from the upload's own answer
+    const sent = { event: w50.id };
+    const states = [
+      trialUploadOf({ ok: true, rank: 4, total: 9, eventRank: 2, eventTotal: 5, ...sent }, w50.id),
+      trialUploadOf({ ok: true, rank: 4, total: 9, eventError: CHALLENGE_MISS_TEXT.assists, ...sent }, w50.id),
+      trialUploadOf({ ok: true, rank: 4, total: 9, ...sent }, w50.id),
+      trialUploadOf({ ok: false, notFaster: true, error: 'Not faster than your best lap', ...sent }, w50.id),
+      trialUploadOf({ ok: false, error: CHALLENGE_MISS_TEXT.fixedSetup, ...sent }, w50.id),
+      trialUploadOf({ ok: false, unreachable: true, error: BOARD_UNREACHABLE, ...sent }, w50.id),
+      trialUploadOf({ ok: false, limited: true, error: 'Too many uploads, try again later', ...sent }, w50.id),
+      trialUploadOf({ ok: true, rank: 4, eventRank: 0 as number, ...sent }, w50.id),
+    ];
+    check(
+      'status: Uploaded · P#, Not eligible with the reason, Uploaded without a place, not faster, Not eligible when neither board took it, Retry on a failure',
+      JSON.stringify(states.slice(0, 7)) ===
+        JSON.stringify([
+          { state: 'uploaded', place: 2, total: 5 },
+          { state: 'notEligible', reason: CHALLENGE_MISS_TEXT.assists },
+          { state: 'uploaded', place: null, total: null },
+          { state: 'notFaster' },
+          { state: 'notEligible', reason: CHALLENGE_MISS_TEXT.fixedSetup },
+          { state: 'failed', reason: BOARD_UNREACHABLE, waiting: true },
+          { state: 'failed', reason: 'Too many uploads, try again later', waiting: false },
+        ]),
+      JSON.stringify(states)
+    );
+    check('status: never P0', states[7].state === 'uploaded' && states[7].place === null, JSON.stringify(states[7]));
+    check(
+      'status: automatic posting off is its own state, never Not eligible, and no board answer turns into it',
+      states.every((u) => u.state !== 'autoOff')
+    );
+    check(
+      'status: the game\'s own check before uploading is the Worker\'s, word for word',
+      trialLapMiss(lapOf(w50, false), w50, w50.startsMs + DAY) === challengeProblem(lapOf(w50, false), w50.id, w50.startsMs + DAY) &&
+        trialLapMiss(lapOf(w50, true), w50, w50.startsMs + DAY) === null &&
+        trialLapMiss(lapOf(w49, false), w49, w49.startsMs + DAY) === null
+    );
+    const t0 = targetAfterUpload(null, 61_000, 3, false);
+    const t1 = targetAfterUpload({ bestMs: 61_500, leaderMs: 60_000, rank: 3, gapAboveMs: 120 }, 61_200, 3, false);
+    const t2 = targetAfterUpload({ bestMs: 61_500, leaderMs: 60_000, rank: 3, gapAboveMs: 120 }, 59_900, 1, true);
+    const t3 = targetAfterUpload({ bestMs: 61_000, leaderMs: 60_000, rank: 3, gapAboveMs: 120 }, 61_000, 3, false);
+    check(
+      'status: Your best and the place come from the answer (no board read): first lap, a better one, a new leader, nothing moved',
+      t0.bestMs === 61_000 && t0.rank === 3 && t0.leaderMs === null && t0.gapAboveMs === null &&
+        t1.bestMs === 61_200 && t1.rank === 3 && t1.gapAboveMs === null && t1.leaderMs === 60_000 &&
+        t2.bestMs === 59_900 && t2.leaderMs === 59_900 && t2.rank === 1 && t2.permanent === true &&
+        t3.gapAboveMs === 120,
+      JSON.stringify({ t0, t1, t2, t3 })
     );
   }
 
