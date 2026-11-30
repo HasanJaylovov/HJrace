@@ -233,3 +233,63 @@ export function mergeStaticMeshesByMaterial(root: THREE.Object3D, options: Merge
 
   return saved;
 }
+
+/**
+ * Draws meshes that share one material but move apart (the player's suspension arms, each turned every frame) as one
+ * skinned mesh under `parent`: the parts become its bones as they are (whatever moves them keeps moving them), and
+ * stay in the scene drawn by no camera (their layers cleared). One draw instead of one per part, in the view and the
+ * mirrors; three's skinning carries each part's motion into the velocity pass. Null (nothing changed) when the parts
+ * don't share a material and attribute layout, or there are fewer than two.
+ */
+export function skinMovingParts(parent: THREE.Object3D, parts: THREE.Mesh[], name: string, createdGeometries?: THREE.BufferGeometry[]): THREE.SkinnedMesh | null {
+  if (parts.length < 2) return null;
+  const material = parts[0].material;
+  if (Array.isArray(material)) return null;
+  const signature = attributeSignature(parts[0].geometry);
+  const indexed = parts[0].geometry.index !== null;
+  for (const p of parts) {
+    const m = p as THREE.Mesh & { isSkinnedMesh?: boolean; isInstancedMesh?: boolean };
+    if (m.isSkinnedMesh || m.isInstancedMesh || p.material !== material || Object.keys(p.geometry.morphAttributes).length) return null;
+    if (attributeSignature(p.geometry) !== signature || (p.geometry.index !== null) !== indexed || !hasFullDrawRange(p.geometry)) return null;
+  }
+  if (signature === null) return null;
+  parent.updateWorldMatrix(true, true);
+  const parentInverse = parent.matrixWorld.clone().invert();
+  const baked = parts.map((p, bone) => {
+    const g = bakeGeometry(p.geometry, parentInverse.clone().multiply(p.matrixWorld), false);
+    const n = g.attributes.position.count;
+    const skinIndex = new Uint16Array(n * 4);
+    const skinWeight = new Float32Array(n * 4);
+    for (let i = 0; i < n; i++) {
+      skinIndex[i * 4] = bone;
+      skinWeight[i * 4] = 1;
+    }
+    g.setAttribute("skinIndex", new THREE.Uint16BufferAttribute(skinIndex, 4));
+    g.setAttribute("skinWeight", new THREE.Float32BufferAttribute(skinWeight, 4));
+    return g;
+  });
+  const merged = mergeGeometries(baked, false);
+  for (const g of baked) g.dispose();
+  if (!merged) return null;
+  const mesh = new THREE.SkinnedMesh(merged, material);
+  mesh.name = name;
+  mesh.castShadow = parts[0].castShadow;
+  mesh.receiveShadow = parts[0].receiveShadow;
+  mesh.layers.mask = parts[0].layers.mask;
+  parent.add(mesh);
+  mesh.updateMatrixWorld(true);
+  mesh.bind(
+    new THREE.Skeleton(
+      parts as unknown as THREE.Bone[],
+      parts.map((p) => p.matrixWorld.clone().invert())
+    ),
+    mesh.matrixWorld
+  );
+  // In the mesh's own space, with room for the parts' travel
+  merged.computeBoundingSphere();
+  mesh.boundingSphere = merged.boundingSphere!.clone();
+  mesh.boundingSphere.radius += 0.3;
+  for (const p of parts) p.layers.disableAll();
+  createdGeometries?.push(merged);
+  return mesh;
+}
