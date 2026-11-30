@@ -39,6 +39,8 @@ interface RowBase<T> {
   advanced?: boolean;
   /** Why the row cannot be used right now (missing hardware); null or undefined when it can */
   off?: (env: SettingsEnv) => string | null | undefined;
+  /** Not drawn right now, as it has no meaning with the other settings (its card's Reset still covers it) */
+  hidden?: (env: SettingsEnv) => boolean;
   // Method syntax on purpose: a row of a narrower value type (a union of ids) still fits
   read(env: SettingsEnv): T;
   write(env: SettingsEnv, value: T): void;
@@ -236,11 +238,13 @@ export function SettingField({ def, first }: { def: RowDef; first?: boolean }) {
 
 /** Every row in a card, laid out in order (the first one is where the cursor lands on the tab) */
 export function Fields({ rows, first }: { rows: readonly RowDef[]; first?: boolean }) {
+  const env = useSettingsEnv();
   const detail = useSettingsDetail();
-  const shown = detail === "simple" ? rows.filter((r) => !r.advanced) : rows;
+  const drawn = rows.filter((r) => !r.hidden?.(env));
+  const shown = detail === "simple" ? drawn.filter((r) => !r.advanced) : drawn;
   return (
     <>
-      {rows.map((def) => (
+      {drawn.map((def) => (
         <SettingField key={def.id} def={def} first={first && def === shown[0]} />
       ))}
     </>

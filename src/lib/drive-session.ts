@@ -116,8 +116,9 @@ import { carHasClosedCockpit, cockpitRainVolumeFor, createRainFx, RAIN_BEAMS, ty
 import { WindscreenWaterPass, type WaterMode } from "@/lib/render/windscreen-water";
 import { HeadlightCones } from "@/lib/render/headlight-cones";
 import { DETAIL_LAYER, DRIVER_HEAD_LAYER, OVERLAY_LAYER, VR_HUD_LAYER } from "@/lib/render/layers";
-import { KeyboardPedalAssist } from "@/lib/input/keyboard-pedals";
+import { KEY_BRAKE_FALL_S, KEY_THROTTLE_FALL_S, KeyboardPedalAssist, rampKeyPedal } from "@/lib/input/keyboard-pedals";
 import { MousePedals, mouseOffsetOf } from "@/lib/input/mouse-pedals";
+import { MouseButtons, mouseButtonUse } from "@/lib/input/mouse-buttons";
 import { HELD_KEYS, heldActionsOf, isHeldKeyAction, PhysicalKeys, type HeldKeyAction } from "@/lib/input/held-keys";
 import { shapeStick } from "@/lib/input/stick-shape";
 import { combineStickAndGyro, gyroSteerValue } from "@/lib/input/gyro-steer";
@@ -231,9 +232,7 @@ const CONTACT_REPORT_GAP_MS = 1500;
 /** A replay opens this far before the present, paused (s) */
 const REPLAY_OPEN_BACK_S = 3;
 const KB_THROTTLE_RISE_S = DEFAULT_KEYBOARD_TUNING.throttleRiseS;
-const KB_THROTTLE_FALL_S = 0.1;
 const KB_BRAKE_RISE_S = DEFAULT_KEYBOARD_TUNING.brakeRiseS;
-const KB_BRAKE_FALL_S = 0.08;
 /** A clutch key presses the pedal at once and lets it out over this long: a launch on it slips, it doesn't dump */
 const KB_CLUTCH_IN_S = 0.08;
 const KB_CLUTCH_OUT_S = 0.4;
@@ -862,6 +861,8 @@ export class DriveSession {
     /** The mouse's throttle and brake while mouse steering and its pedals are on, and where the pointer last was */
     const mousePedals = new MousePedals();
     let mouseClientY = Number.NaN;
+    /** The mouse's buttons as the pedals or the shifts, with mouse steering (mouse-buttons.ts) */
+    const mouseButtons = new MouseButtons();
     /** Typed "/boost" so far */
     let slashCommandBuffer = "";
     /** Transient camera override (e.g. Free camera); never persisted to saved settings */
@@ -888,6 +889,7 @@ export class DriveSession {
       kbPedalAssist.reset();
       // The mouse pedals too: they wait for the pointer to come back to the middle, wherever it was left
       mousePedals.release();
+      mouseButtons.release();
       freeCamKeys.clear();
       freeCamDrag = null;
     };
@@ -2101,7 +2103,7 @@ export class DriveSession {
       builtCircuit.racingLineMesh.visible = racingLineShown(next.racingLine);
       if (prev.mouseSteer && !next.mouseSteer) mouseSteerValue = 0;
       // Switched on with the pointer anywhere, the mouse pedals wait for it to come back to the middle
-      if (next.mouseSteer !== prev.mouseSteer || next.mousePedals.enabled !== prev.mousePedals.enabled) mousePedals.release();
+      if (next.mouseSteer !== prev.mouseSteer || next.mousePedals.mode !== prev.mousePedals.mode) mousePedals.release();
       const customChanged =
         next.customLivery.primary !== prev.customLivery.primary ||
         next.customLivery.secondary !== prev.customLivery.secondary ||
@@ -2742,6 +2744,7 @@ export class DriveSession {
 
     window.addEventListener("mousemove", onMouseMove);
     window.addEventListener("mouseout", onMouseOut);
+    const stopMouseButtons = mouseButtons.listen(window, document, (t) => t !== null && (t === renderer.domElement || t === container));
     window.addEventListener("pointerdown", onCursorPointerDown);
     document.addEventListener("mouseleave", onCursorLeave);
     window.addEventListener("keydown", onKeyDown);
@@ -3721,26 +3724,19 @@ export class DriveSession {
       const keys = heldKeys;
       const kb = kbInput;
       const touch = touchInput.active && driving && !freeCamControl ? touchInput : null;
+      // The mouse's buttons as the pedals are keys, with their ramp and their pedal help (mouse-buttons.ts)
+      const mouseButtonsLive = driving && !freeCamControl && !renderer.xr.isPresenting;
+      const mouseBtn = mouseButtons.frame(mouseButtonUse(settingsNow.mouseSteer, settingsNow.mousePedals), mouseButtonsLive);
       // Half-throttle key: a fixed part throttle for wet-like traction or slow corners
-      const kbThrottleTarget = keys.up || touch?.throttleBtn ? 1 : keys.half ? kbTuning.halfThrottle : 0;
-      const throttleRising = kbThrottleTarget > kb.throttle;
-      kb.throttle = approach(
-        kb.throttle,
-        kbThrottleTarget,
-        dtSeconds / (throttleRising ? kbTuning.throttleRiseS || KB_THROTTLE_RISE_S : KB_THROTTLE_FALL_S)
-      );
+      const kbThrottleTarget = keys.up || touch?.throttleBtn || mouseBtn.throttle ? 1 : keys.half ? kbTuning.halfThrottle : 0;
+      kb.throttle = rampKeyPedal(kb.throttle, kbThrottleTarget, dtSeconds, kbTuning.throttleRiseS || KB_THROTTLE_RISE_S, KEY_THROTTLE_FALL_S);
       // Half-brake key: a fixed part brake, for trail braking or a light lift
-      const kbBrakeTarget = keys.down || touch?.brakeBtn ? 1 : keys.halfBrake ? kbTuning.halfBrake : 0;
-      const brakeRising = kbBrakeTarget > kb.brake;
-      kb.brake = approach(
-        kb.brake,
-        kbBrakeTarget,
-        dtSeconds / (brakeRising ? kbTuning.brakeRiseS || KB_BRAKE_RISE_S : KB_BRAKE_FALL_S)
-      );
+      const kbBrakeTarget = keys.down || touch?.brakeBtn || mouseBtn.brake ? 1 : keys.halfBrake ? kbTuning.halfBrake : 0;
+      kb.brake = rampKeyPedal(kb.brake, kbBrakeTarget, dtSeconds, kbTuning.brakeRiseS || KB_BRAKE_RISE_S, KEY_BRAKE_FALL_S);
       kb.clutch = approach(kb.clutch, keys.clutch ? 1 : 0, dtSeconds / (keys.clutch ? KB_CLUTCH_IN_S : KB_CLUTCH_OUT_S));
       // The mouse pedals, with mouse steering: analogue like a pad's triggers, so no ramp and no pedal help. Up while
       // the car isn't being driven with them, and then they wait for the pointer to come back to the middle
-      const mousePedalsOn = settingsNow.mouseSteer && settingsNow.mousePedals.enabled;
+      const mousePedalsOn = settingsNow.mouseSteer && settingsNow.mousePedals.mode === "height";
       const mousePedalsLive = mousePedalsOn && driving && !freeCamControl;
       const mousePedal = mousePedals.update(mouseOffsetOf(mouseClientY, window.innerHeight), settingsNow.mousePedals, mousePedalsLive);
       const mousePedalsWaiting = mousePedalsLive && mousePedals.waiting;
@@ -3866,6 +3862,8 @@ export class DriveSession {
         touchInput.shiftUp = touchInput.shiftDown = touchInput.aero = touchInput.boost = touchInput.overtake = false;
         touchInput.reverse = touchInput.drive = false;
       }
+      if (mouseBtn.shiftUp) runAction("shiftUp");
+      if (mouseBtn.shiftDown) runAction("shiftDown");
       // Wheel, mouse and touch steer the rack directly; the car's steering assist picks between them, the keys and the
       // stick (steering-assist.ts: a pressed key takes over, and hands back once its ramp is at centre)
       const directSteer = freeCamControl
@@ -3912,7 +3910,7 @@ export class DriveSession {
         const stick = Math.abs(padStick ?? 0);
         const touchSteer = touchSteering && !settingsNow.touch.tiltSteer ? Math.abs(touch.steer) : 0;
         const touchBtn = Boolean(touch?.throttleBtn || touch?.brakeBtn || touch?.steerLeft || touch?.steerRight);
-        if (pedal > 0.15 || stick > 0.3 || touchSteer > 0.2 || touchBtn) physics.aiAutopilot = false;
+        if (pedal > 0.15 || stick > 0.3 || touchSteer > 0.2 || touchBtn || mouseBtn.pedalPressed) physics.aiAutopilot = false;
       }
 
       // The AI field holds the player on the grid until the lights go out, then runs its cars
@@ -5790,6 +5788,7 @@ export class DriveSession {
       window.removeEventListener("pageshow", onPageShow);
       window.removeEventListener("blur", onWindowBlur);
       window.removeEventListener("mousemove", onMouseMove);
+      stopMouseButtons();
       window.removeEventListener("mouseout", onMouseOut);
       window.removeEventListener("pointerdown", onCursorPointerDown);
       document.removeEventListener("mouseleave", onCursorLeave);

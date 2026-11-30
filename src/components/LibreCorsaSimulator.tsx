@@ -348,7 +348,8 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
   const gamepadAssist = settings.gamepadAssist;
   const autoGearbox = settings.autoGearbox;
   const mouseSteerEnabled = settings.mouseSteer;
-  const mousePedalsEnabled = settings.mouseSteer && settings.mousePedals.enabled;
+  // The pointer's height or the buttons: the HUD says the mouse drives and shows the pedals under its steering
+  const mousePedalsEnabled = settings.mouseSteer && settings.mousePedals.mode !== "off";
   const selectedLivery = useMemo(
     () => resolveLivery(settings.liveryId, settings.customLivery, carId),
     [settings.liveryId, settings.customLivery, carId]

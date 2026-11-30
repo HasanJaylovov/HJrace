@@ -48,6 +48,7 @@ import {
   MOUSE_PEDAL_TRAVEL_MIN,
   type MousePedalTuning,
 } from "@/lib/input/mouse-pedals";
+import { isMousePedalMode, type MousePedalMode } from "@/lib/input/mouse-buttons";
 import { mobileClassGpu } from "@/lib/vr/headset";
 import { isDrivingCameraMode } from "@/lib/render/camera-modes";
 import { parseCameraNudges, type CameraNudges } from "@/lib/settings/camera-nudges";
@@ -78,7 +79,10 @@ export interface PlayerSettings {
   /** Automatic clutch and anti-stall; off with manual gears = bite point, clutch slip and stalls */
   autoClutch: boolean;
   mouseSteer: boolean;
-  /** With mouse steering on, the pointer's height works the throttle and the brake (mouse-pedals.ts) */
+  /**
+   * With mouse steering on, the pointer's height (mouse-pedals.ts) or the buttons (mouse-buttons.ts) work the throttle
+   * and the brake; or the buttons shift
+   */
   mousePedals: MousePedalSettings;
   liveryId: string | null;
   /** User-picked primary, secondary and accent colours when `liveryId === "custom"` */
@@ -236,10 +240,15 @@ export const DEFAULT_DUALSENSE_SETTINGS: DualSenseSettings = {
   gyroSensitivity: 1,
 };
 
-/** Mouse pedals: up from the middle of the window is throttle, down is brake (mouse-pedals.ts) */
+/**
+ * Mouse pedals, with mouse steering: up from the middle of the window is throttle and down is brake (mouse-pedals.ts),
+ * or the left button is throttle and the right one brake (mouse-buttons.ts). The tuning is the pointer height's
+ */
 export interface MousePedalSettings extends MousePedalTuning {
-  /** On while mouse steering is on; off leaves the pedals on the keys */
-  enabled: boolean;
+  /** What works the pedals while mouse steering is on; off leaves them on the keys */
+  mode: MousePedalMode;
+  /** With the pedals off the buttons: the left button shifts down and the right one up */
+  buttonShift: boolean;
 }
 
 export interface KeyboardTuning extends DeviceAssistTuning {
@@ -418,7 +427,8 @@ export const DEFAULT_PAD_TUNING: PadTuning = {
 };
 
 export const DEFAULT_MOUSE_PEDALS: MousePedalSettings = {
-  enabled: false,
+  mode: "off",
+  buttonShift: false,
   travel: 0.7,
   deadzone: 0.08,
   invert: false,
@@ -878,7 +888,9 @@ function parseMousePedals(v: unknown): MousePedalSettings {
   const d = DEFAULT_MOUSE_PEDALS;
   if (!isObj(v)) return structuredClone(d);
   return {
-    enabled: bool(v.enabled, d.enabled),
+    // A save from before the buttons (#291) had the pointer's height on or off
+    mode: isMousePedalMode(v.mode) ? v.mode : v.enabled === true ? "height" : d.mode,
+    buttonShift: bool(v.buttonShift, d.buttonShift),
     travel: num(v.travel, MOUSE_PEDAL_TRAVEL_MIN, MOUSE_PEDAL_TRAVEL_MAX, d.travel),
     deadzone: num(v.deadzone, 0, MOUSE_PEDAL_DEADZONE_MAX, d.deadzone),
     invert: bool(v.invert, d.invert),

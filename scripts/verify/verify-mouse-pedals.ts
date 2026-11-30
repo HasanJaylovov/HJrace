@@ -48,7 +48,7 @@ check('a zero-height window does not divide by zero', Number.isFinite(mouseOffse
 // ---- 2. The mapping -----------------------------------------------------------------------------------------------
 
 const d = DEFAULT_MOUSE_PEDALS;
-check('the defaults: 70 % travel, 8 % dead zone, not inverted, off', d.travel === 0.7 && d.deadzone === 0.08 && !d.invert && !d.enabled, d);
+check('the defaults: 70 % travel, 8 % dead zone, not inverted, off', d.travel === 0.7 && d.deadzone === 0.08 && !d.invert && d.mode === 'off', d);
 {
   const zero = pedals(0);
   check('on the neutral line neither pedal is pressed', zero.throttle === 0 && zero.brake === 0, zero);
@@ -152,13 +152,13 @@ check('past the travel the pedal stays full', pedals(1).throttle === 1 && pedals
   const bad = parsePlayerSettings({ mousePedals: { enabled: 'yes', travel: 5, deadzone: -1, invert: 1 } }).mousePedals;
   check(
     'a corrupt save is clamped field by field',
-    bad.enabled === DEFAULT_MOUSE_PEDALS.enabled && bad.travel === MOUSE_PEDAL_TRAVEL_MAX && bad.deadzone === 0 && bad.invert === DEFAULT_MOUSE_PEDALS.invert,
+    bad.mode === DEFAULT_MOUSE_PEDALS.mode && bad.travel === MOUSE_PEDAL_TRAVEL_MAX && bad.deadzone === 0 && bad.invert === DEFAULT_MOUSE_PEDALS.invert,
     bad
   );
   const kept = parsePlayerSettings({ mouseSteer: true, mousePedals: { enabled: true, travel: 0.5, deadzone: 0.1, invert: true } });
   check(
-    'a good save is kept',
-    kept.mouseSteer && kept.mousePedals.enabled && kept.mousePedals.travel === 0.5 && kept.mousePedals.deadzone === 0.1 && kept.mousePedals.invert,
+    'a good save from before the buttons is kept, its pedals on the height',
+    kept.mouseSteer && kept.mousePedals.mode === 'height' && kept.mousePedals.travel === 0.5 && kept.mousePedals.deadzone === 0.1 && kept.mousePedals.invert,
     kept.mousePedals
   );
   const shared = parsePlayerSettings(undefined).mousePedals;
