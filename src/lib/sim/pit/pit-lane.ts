@@ -142,12 +142,13 @@ const PIT_BOX_STRIP_OVERRIDES: Readonly<Record<string, PitBoxStripOverride>> = {
  *   the same lines. VIR's lane has no line: its limit starts where the painted entry gore beside the lane ends and
  *   runs to the end of the box apron, short of the start-finish line. Istanbul's ends at its pit-exit light.
  *   Qiddiya's runs between its two white lines across the lane, 35 m before its PIT gantry and 23 m before its PIT OUT
- *   gantry.
+ *   gantry. Road America's runs between the wide yellow lines across its lane, 260 m before the first box and 29 m
+ *   after the last.
  * - `kmh`: the number on the circuit's own pit signs or road markings (Barbagallo, Grobnik, Okayama, Qiddiya,
  *   Sachsenring, the Red Bull Ring), else the limit its main series races to there today (F1 80 at Istanbul, Las Vegas
- *   and Jeddah, 60 at Monaco; DTM 40 at the Norisring and 50 at Oschersleben; SRO 50 at Chang; IMSA 60 at VIR and
- *   Watkins Glen; WEC 60 at Le Mans; the clubs' 40 at Willow Springs), and 60 where there is none (a closed or private
- *   venue).
+ *   and Jeddah, 60 at Monaco; DTM 40 at the Norisring and 50 at Oschersleben; SRO 50 at Chang; IMSA 60 at VIR,
+ *   Watkins Glen and Road America; WEC 60 at Le Mans; the clubs' 40 at Willow Springs), and 60 where there is none
+ *   (a closed or private venue).
  */
 export interface PitLimitLines {
   readonly kmh: number;
@@ -174,6 +175,7 @@ export const PIT_LIMIT_LINES: Readonly<Record<string, PitLimitLines>> = {
   riverside: { kmh: 60, start: [-325, 471.4], end: [-262.5, 176.3] },
   riverside_nascar: { kmh: 60, start: [-325, 471.3], end: [-262.4, 176.3] },
   riverside_short: { kmh: 60, start: [-182.5, 471.4], end: [-119.9, 176.4] },
+  road_america: { kmh: 60, start: [510.4, -252.5], end: [513.2, 395.3] },
   rwanda_official: { kmh: 60, start: [616.8, 43.1], end: [226.7, -45.3] },
   rwanda_official_short: { kmh: 60, start: [616.8, 43.1], end: [226.7, -45.3] },
   sachsenring: { kmh: 80, start: [-279.7, 116], end: [-2, -64.6] },
