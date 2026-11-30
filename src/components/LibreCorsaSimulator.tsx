@@ -2696,8 +2696,8 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     // The live HUD's layout editor, over the title scene or the paused race: Settings comes back on its HUD tab after
     onEditHudLayout:
       phase === "title" || phase === "driving"
-        ? () => {
-            setSettingsOpen((open) => (open ? { ...open, category: "display", tab: "hud" } : open));
+        ? (back?: { category: SettingsCategory; tab: string }) => {
+            setSettingsOpen((open) => (open ? { ...open, category: back?.category ?? "display", tab: back?.tab ?? "hud" } : open));
             setHudEditing(true);
           }
         : undefined,
@@ -2900,9 +2900,11 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
                   layout: settings.touch.layout,
                   tiltSteer: settings.touch.tiltSteer,
                   tiltRangeDeg: settings.touch.tiltRangeDeg,
+                  tiltDeadZoneDeg: settings.touch.tiltDeadZoneDeg,
                   size: settings.touch.size,
                   inset: settings.touch.inset,
                   lift: settings.touch.lift,
+                  parts: settings.touch.parts,
                   autoGearbox,
                   onPause: togglePause,
                   onCycleCamera: cycleCamera,

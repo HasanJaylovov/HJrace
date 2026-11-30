@@ -286,6 +286,10 @@
       "label": "Tilt range",
       "off": "Requires Tilt to steer"
     },
+    "tiltDeadZoneDeg": {
+      "label": "Tilt dead zone",
+      "hint": "How far you tilt before the car steers. Lower it if small tilts do nothing."
+    },
     "touchSize": {
       "label": "Size",
       "hint": "Pedals, steering and driving buttons together"
@@ -649,7 +653,11 @@
       "title": "Size and position",
       "resetWhat": "the touch controls' size and position",
       "preview": "The touch controls on this screen",
-      "fits": "This screen fits them up to {size}"
+      "fits": "This screen fits them up to {size}",
+      "placed": "Controls you moved in the layout editor stay where you put them. Size, Distance from edge and Height move the rest.",
+      "edit": "Move and resize",
+      "editHint": "Drag the pedals, steering and driving buttons anywhere on the live screen.",
+      "editButton": "Edit layout"
     }
   },
   "display": {

@@ -1276,15 +1276,26 @@
   "hudEditor": {
     "title": "Edit HUD layout",
     "hint": "Drag a panel to move it. Drag its corner, or scroll over it, to resize it.",
+    "titleTouch": "Edit HUD and touch controls",
+    "hintTouch": "Drag a panel or control to move it. Pinch it, or drag its corner, to resize it.",
     "parts": {
       "top-left": "Top left",
       "top-center": "Top centre",
       "top-right": "Top right",
       "center-right": "Start checklist",
+      "center-left": "Tyres",
       "center": "Radar",
       "bottom-left": "Bottom left",
       "bottom-center": "Bottom centre",
       "bottom-right": "Bottom right"
+    },
+    "touchParts": {
+      "steer": "Steering",
+      "pedals": "Pedals",
+      "buttons": "Driving buttons",
+      "brake": "Brake",
+      "throttle": "Throttle",
+      "gearButtons": "Gear buttons"
     },
     "resetPart": "Reset",
     "hidden": "Hidden",

@@ -1,7 +1,7 @@
 import { keyLabel, PAD_PEDALS, pedalsOnTriggers } from "@/lib/input/bindings";
 import { PAD_SENSITIVITY } from "@/lib/input/device-input";
 import { MOUSE_PEDAL_DEADZONE_MAX, MOUSE_PEDAL_TRAVEL_MAX, MOUSE_PEDAL_TRAVEL_MIN } from "@/lib/input/mouse-pedals";
-import { isTouchDevice, requestTiltPermission } from "@/lib/input/touch-input";
+import { TILT_DEAD_ZONE_MAX_DEG, isTouchDevice, requestTiltPermission } from "@/lib/input/touch-input";
 import { mobileClassGpu } from "@/lib/vr/headset";
 import { CAMERA_MODES, DEFAULT_DRIVING_CAMERA, DRIVING_CAMERA_MODES } from "@/lib/render/camera-modes";
 import { RENDER_SCALE_FLOOR, sharpLowStepAllowed } from "@/lib/render/adaptive-quality";
@@ -580,6 +580,19 @@ export const tiltRange = slider({
   step: 1,
   format: (v) => `${Math.round(v)}°`,
   ...touch("tiltRangeDeg"),
+});
+
+/** How far the device turns before tilt steers at all (touch-input.ts `tiltToSteer`) */
+export const tiltDeadZone = slider({
+  id: "tiltDeadZoneDeg",
+  get label() { return rt("tiltDeadZoneDeg.label"); },
+  hint: () => rt("tiltDeadZoneDeg.hint"),
+  off: (env) => noTouch() ?? (env.settings.touch.tiltSteer ? null : rt("tiltRangeDeg.off")),
+  min: 0,
+  max: TILT_DEAD_ZONE_MAX_DEG,
+  step: 0.5,
+  format: (v) => `${Number.isInteger(v) ? v : v.toFixed(1)}°`,
+  ...touch("tiltDeadZoneDeg"),
 });
 
 // The touch controls' size and place (touch-layout.ts): each drawn on the screen as it changes (TouchPlacement)

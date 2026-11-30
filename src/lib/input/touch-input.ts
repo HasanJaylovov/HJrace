@@ -94,8 +94,12 @@ export function isTouchDevice(): boolean {
   return window.matchMedia("(pointer: coarse)").matches;
 }
 
-/** Tilt dead zone around the zero offset, in degrees */
-const TILT_DEAD_ZONE_DEG = 2;
+/**
+ * Tilt either way of level that steers nothing, in degrees (Settings > Controls > Touch > Tilt dead zone). 2° is how
+ * tilt always steered; 0 steers from the first fraction of a degree, sensor noise and all.
+ */
+export const TILT_DEAD_ZONE_DEFAULT_DEG = 2;
+export const TILT_DEAD_ZONE_MAX_DEG = 5;
 
 /**
  * How far the screen is turned from the frame the motion sensors report in, in degrees, for tiltToSteer. The legacy
@@ -110,26 +114,28 @@ export function sensorFrameAngle(screenAngle: number | undefined, legacyAngle: n
 }
 
 /**
- * Steering −1..1 from device tilt. Landscape uses beta (sign from the orientation angle),
- * portrait uses gamma. Full lock at ±rangeDeg, with a 2° dead zone. Returns 0 when the
- * axis is unavailable.
+ * Steering −1..1 from device tilt. Landscape uses beta (sign from the orientation angle), portrait uses gamma. Nothing
+ * inside the dead zone; past it, steering grows evenly to full lock at ±rangeDeg. Returns 0 when the axis is
+ * unavailable.
  */
 export function tiltToSteer(
   e: { alpha: number | null; beta: number | null; gamma: number | null },
   orientationAngleDeg: number,
   rangeDeg: number,
+  deadZoneDeg: number = TILT_DEAD_ZONE_DEFAULT_DEG,
 ): number {
   const angle = ((orientationAngleDeg % 360) + 360) % 360;
   const landscape = angle === 90 || angle === 270;
   const raw = landscape ? e.beta : e.gamma;
   const sign = landscape ? (angle === 90 ? 1 : -1) : angle === 180 ? -1 : 1;
+  const dead = Number.isFinite(deadZoneDeg) ? Math.min(TILT_DEAD_ZONE_MAX_DEG, Math.max(0, deadZoneDeg)) : TILT_DEAD_ZONE_DEFAULT_DEG;
 
-  if (raw === null || !Number.isFinite(raw) || rangeDeg <= TILT_DEAD_ZONE_DEG) return 0;
+  if (raw === null || !Number.isFinite(raw) || rangeDeg <= dead) return 0;
 
-  const magnitude = Math.abs(raw) - TILT_DEAD_ZONE_DEG;
+  const magnitude = Math.abs(raw) - dead;
   if (magnitude <= 0) return 0;
 
-  const steer = sign * Math.sign(raw) * Math.min(1, magnitude / (rangeDeg - TILT_DEAD_ZONE_DEG));
+  const steer = sign * Math.sign(raw) * Math.min(1, magnitude / (rangeDeg - dead));
   return steer;
 }
 

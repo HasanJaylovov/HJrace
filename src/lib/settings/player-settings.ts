@@ -40,6 +40,7 @@ import {
   type PedalBinding,
   type WheelSettings,
 } from "@/lib/input/device-input";
+import { TILT_DEAD_ZONE_DEFAULT_DEG, TILT_DEAD_ZONE_MAX_DEG } from "@/lib/input/touch-input";
 import { KB_STEER_RETURN_S, KB_STEER_RISE_S } from "@/lib/input/keyboard-steer";
 import { GYRO_LOCK_MAX_DEG, GYRO_LOCK_MIN_DEG, GYRO_SENSITIVITY_MAX, GYRO_SENSITIVITY_MIN } from "@/lib/input/gyro-steer";
 import {
@@ -56,6 +57,7 @@ import { AI_SKILL_DEFAULT } from "@/lib/sim/ai-tuning";
 import { DEFAULT_DEVICE_ASSIST_TUNING, sanitizeAssistTuning, type DeviceAssistTuning } from "@/lib/sim/steering-assist";
 import { DEFAULT_HUD_PRESET, parseHudPreset, type HudPreset } from "@/lib/settings/hud-layouts";
 import { parseHudParts, type HudParts } from "@/lib/settings/hud-parts";
+import { parseTouchParts, type TouchParts } from "@/lib/settings/touch-parts";
 import { SIM_REALISM_LEVELS, type SimRealism } from "@/lib/sim/sim-realism";
 import { DAMAGE_LEVELS, type DamageLevel } from "@/lib/sim/car-damage";
 import { DEFAULT_SESSION_CONDITIONS, sanitizeConditions, type SessionConditions } from "@/lib/sim/weather";
@@ -385,12 +387,16 @@ export interface TouchSettings {
   tiltSteer: boolean;
   /** Tilt angle for full lock (degrees, 10..60) */
   tiltRangeDeg: number;
+  /** Tilt either way of level that steers nothing (degrees, 0..TILT_DEAD_ZONE_MAX_DEG) */
+  tiltDeadZoneDeg: number;
   /** Size of the pedals, steering and driving buttons together (TOUCH_SIZE_MIN..TOUCH_SIZE_MAX, 1 = as drawn) */
   size: number;
   /** How far the two clusters move in from the sides, as a share of the room they have there (0..1) */
   inset: number;
   /** How far the two clusters move up from the bottom, as a share of the room under the HUD (0..1) */
   lift: number;
+  /** Clusters the player moved and resized in the layout editor, per orientation (touch-parts.ts): these stay put */
+  parts: TouchParts;
 }
 
 /** The touch controls' size range: small enough for a phone held close, big enough for a 13-inch tablet's thumbs */
@@ -561,9 +567,11 @@ export const DEFAULT_TOUCH_SETTINGS: TouchSettings = {
   layout: "sliders",
   tiltSteer: false,
   tiltRangeDeg: 30,
+  tiltDeadZoneDeg: TILT_DEAD_ZONE_DEFAULT_DEG,
   size: 1,
   inset: 0,
   lift: 0,
+  parts: {},
 };
 
 /** The race music 12 dB under the menus' (a quarter of the level), under the engine and the tyres */
@@ -983,9 +991,11 @@ function parseTouch(v: unknown): TouchSettings {
     layout: oneOf(v.layout, TOUCH_LAYOUTS, d.layout),
     tiltSteer: bool(v.tiltSteer, d.tiltSteer),
     tiltRangeDeg: num(v.tiltRangeDeg, 10, 60, d.tiltRangeDeg),
+    tiltDeadZoneDeg: num(v.tiltDeadZoneDeg, 0, TILT_DEAD_ZONE_MAX_DEG, d.tiltDeadZoneDeg),
     size: num(v.size, TOUCH_SIZE_MIN, TOUCH_SIZE_MAX, d.size),
     inset: num(v.inset, 0, 1, d.inset),
     lift: num(v.lift, 0, 1, d.lift),
+    parts: parseTouchParts(v.parts),
   };
 }
 

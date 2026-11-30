@@ -13,16 +13,23 @@ import {
 import { DEFAULT_TOUCH_SETTINGS, type TouchLayout } from "@/lib/settings/player-settings";
 import {
   TOUCH_CHROME,
+  clampTouchPart,
   fitTouchLayout,
   phoneHudKeepOuts,
+  placeTouchParts,
   touchButtonSlots,
   touchClusters,
   touchMetrics,
+  touchPartBoxes,
+  touchPartFromFit,
+  touchPartSide,
   type Box,
   type PlacedItem,
   type TouchFit,
+  type TouchPartsContext,
 } from "@/lib/input/touch-layout";
-import { hudPanelsKey, rememberHudPanels, useTouchFrame } from "./touch-frame";
+import { TOUCH_PART_IDS, touchOrientation, type TouchParts } from "@/lib/settings/touch-parts";
+import { hudPanelsKey, rememberHudPanels, setTouchEditTarget, useTouchFrame, type TouchEditTarget } from "./touch-frame";
 import { Icon } from "@/components/ui/icons/Icon";
 import { HUD_BRAKE, HUD_GAIN, HUD_INFO, HUD_THROTTLE, HUD_VOID, HUD_VOLT, HUD_WHITE } from "./hud-format";
 import { useHudMode } from "./hud-mode";
@@ -701,6 +708,11 @@ const GhostButton: React.FC<GhostButtonProps> = ({ label, children, onTap, on, a
   </button>
 );
 
+/** A driving button the car could show but has not got up now, drawn in the layout editor so the row's full width shows */
+const GhostSlot: React.FC = () => (
+  <span aria-hidden className="flex size-(--lc-touch-button) rounded-full" style={{ backgroundColor: GHOST_BG, boxShadow: GHOST_RING, opacity: 0.6 }} />
+);
+
 /** Small round icon button for the top corner (pause, camera, recentre): 44 px to the touch */
 const ChromeButton: React.FC<{
   label: string;
@@ -749,6 +761,8 @@ export interface TouchControlsProps {
   tiltSteer: boolean;
   /** Tilt angle that gives full steering lock, in degrees */
   tiltRangeDeg: number;
+  /** Tilt either way of level that steers nothing, in degrees (default 2) */
+  tiltDeadZoneDeg?: number;
   /** Automatic gearbox: no shift buttons, only reverse (or drive) once the car has stopped */
   autoGearbox: boolean;
   onPause: () => void;
@@ -768,6 +782,10 @@ export interface TouchControlsProps {
   hudScale?: number;
   /** The Phone HUD is up: its panels are known by rule (touch-layout.ts); any other layout's are read off the page */
   phoneHud?: boolean;
+  /** Clusters the player placed in the layout editor, per orientation (touch-parts.ts): a stable object, as saved */
+  parts?: TouchParts;
+  /** The layout editor is open: every driving button the car could show takes its place, and the editor is told where */
+  editing?: boolean;
 }
 
 /** A HUD panel's visible extent: its shown children, as the layout editor frames it (a column can outgrow its panels) */
@@ -851,6 +869,7 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
   layout = "sliders",
   tiltSteer,
   tiltRangeDeg,
+  tiltDeadZoneDeg = DEFAULT_TOUCH_SETTINGS.tiltDeadZoneDeg,
   autoGearbox,
   onPause,
   onCycleCamera,
@@ -863,6 +882,8 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
   hudLayout = "",
   hudScale = 1,
   phoneHud = false,
+  parts,
+  editing = false,
   car,
 }) => {
   const [vis, setVis] = useState<Visual>(ZERO_VISUAL);
@@ -1047,6 +1068,7 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
           },
           currentOrientationAngle(),
           tiltRangeDeg,
+          tiltDeadZoneDeg,
         ),
       );
     };
@@ -1056,7 +1078,7 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
       window.removeEventListener("deviceorientation", onOrientation);
       setSteer(0);
     };
-  }, [tiltSteer, tiltStatus, suspended, tiltRangeDeg, setSteer, setTiltStatus]);
+  }, [tiltSteer, tiltStatus, suspended, tiltRangeDeg, tiltDeadZoneDeg, setSteer, setTiltStatus]);
 
   /** Taken for sensorless after a quiet start: a real reading arriving later still hands steering back to tilt */
   useEffect(() => {
@@ -1167,7 +1189,13 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
   const hasErs = car.hasErs;
   const hasAero = car.hasAero;
   const lamps = Boolean(onToggleHeadlights);
-  const clusters = useMemo(
+  // The busiest this car could be (every driving button): a placed cluster is kept on screen at that width, and the
+  // layout editor draws it, so a layout made in one car fits in another
+  const widest = useMemo(
+    () => touchClusters(m, { layout, tilt, tiltNote: tiltFallback, slots: touchButtonSlots({ autoGearbox, hasErs: true, hasAero: true, headlights: true }, tilt) }),
+    [m, layout, tilt, tiltFallback, autoGearbox],
+  );
+  const carClusters = useMemo(
     () =>
       touchClusters(m, {
         layout,
@@ -1177,6 +1205,7 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
       }),
     [m, layout, tilt, tiltFallback, autoGearbox, hasErs, hasAero, lamps],
   );
+  const clusters = editing ? widest : carClusters;
   const panelsKey = hudPanelsKey(screen, hudLayout, hudScale);
   const seenPanels = useHudPanels(rootRef, !suspended, panelsKey);
   // Kept for the Settings preview, which draws the same panels while the drive is paused
@@ -1204,6 +1233,32 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
     lastFit.current = { key, keepOuts, fit: next };
     return next;
   }, [screen, clusters, keepOuts, size, inset, lift, panelsKey, phoneHud]);
+  // Then the clusters the player placed in the layout editor, for this orientation, where they put them
+  const orientation = touchOrientation(screen.width, screen.height);
+  const layoutParts = parts?.[orientation];
+  const partsCtx = useMemo<TouchPartsContext>(() => ({ clusters, widest, frame: fit.frame }), [clusters, widest, fit.frame]);
+  const shown = useMemo(() => placeTouchParts(fit, partsCtx, layoutParts), [fit, partsCtx, layoutParts]);
+
+  // While the layout editor is open it frames each cluster where it is drawn, and moves it by this screen's rules
+  useEffect(() => {
+    if (!editing) return;
+    const boxes = touchPartBoxes(shown);
+    const target: TouchEditTarget = {
+      frame: screen,
+      orientation,
+      boxes: Object.fromEntries(
+        Object.entries(boxes).map(([id, b]) => [id, { x: b.x + screen.safe.left, y: b.y + screen.safe.top, w: b.w, h: b.h }]),
+      ),
+      sides: Object.fromEntries(TOUCH_PART_IDS.flatMap((id) => {
+        const side = touchPartSide(clusters, id);
+        return side ? [[id, side]] : [];
+      })),
+      partOf: (id) => layoutParts?.[id] ?? touchPartFromFit(fit, partsCtx, id),
+      clamp: (id, part) => clampTouchPart(partsCtx, id, part),
+    };
+    setTouchEditTarget(target);
+    return () => setTouchEditTarget(null);
+  }, [editing, shown, screen, orientation, clusters, layoutParts, fit, partsCtx]);
 
   const pedalSize = { w: m.holdPedalW, h: m.holdPedalH };
   const steerSize = { w: m.holdSteerW, h: m.holdSteerH };
@@ -1212,15 +1267,15 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
    * screen, so its box is the layout's box. Nothing when the control is not up.
    */
   const placed = (id: PlacedItem["id"], side: "left" | "right", node: React.ReactNode) => {
-    const it = fit.items.find((p) => p.id === id && p.side === side);
+    const it = shown.items.find((p) => p.id === id && p.side === side);
     if (!it || !node) return null;
     const b = it.box;
     return (
       <div
         className="absolute"
         style={{
-          [side]: side === "left" ? b.x : fit.frame.W - b.x - b.w,
-          bottom: fit.frame.H - b.y - b.h,
+          [side]: side === "left" ? b.x : shown.frame.W - b.x - b.w,
+          bottom: shown.frame.H - b.y - b.h,
           ...(it.scale !== 1 ? { transform: `scale(${it.scale})`, transformOrigin: `bottom ${side}` } : null),
         }}
       >
@@ -1311,18 +1366,22 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
    * portrait phones (three to a row) — keeping clear of `TiltNote` and never shifting existing buttons when
    * `Headlights` appears or disappears.
    */
+  const editSlots = editing ? touchButtonSlots({ autoGearbox, hasErs: true, hasAero: true, headlights: true }, tilt) : null;
   const buttonRow = (buttons: React.ReactNode[], align: "start" | "end") => {
-    const shown = buttons.filter(Boolean);
-    if (!shown.length) return null;
+    const up = buttons.filter(Boolean);
+    // In the layout editor the row is as long as it can get: the buttons up now, then a ring for each the car could add
+    const slots = editSlots ? (align === "end" ? editSlots.right : editSlots.left) : 0;
+    for (let i = up.length; i < slots; i++) up.push(<GhostSlot key={`slot-${i}`} />);
+    if (!up.length) return null;
     if (align === "end") {
       const maxWidth = Number.isFinite(m.rowMax) ? m.rowMax * m.button + (m.rowMax - 1) * m.buttonGap : undefined;
       return (
         <div className="flex flex-row-reverse flex-wrap-reverse justify-start" style={{ gap: m.buttonGap, maxWidth }}>
-          {shown}
+          {up}
         </div>
       );
     }
-    return <div className="flex justify-start" style={{ gap: m.buttonGap }}>{shown}</div>;
+    return <div className="flex justify-start" style={{ gap: m.buttonGap }}>{up}</div>;
   };
 
   return (
@@ -1349,7 +1408,7 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
             {tiltStatus === "ready" ? (
               <TiltMeter value={vis.steer} />
             ) : (
-              <TiltNote maxWidth={fit.noteMaxW.centre}>{tiltStatus === "asking" ? lbl.allowMotion : lbl.tapForTilt}</TiltNote>
+              <TiltNote maxWidth={shown.noteMaxW.centre}>{tiltStatus === "asking" ? lbl.allowMotion : lbl.tapForTilt}</TiltNote>
             )}
           </div>
           {/* Bottom-right: throttle under the right thumb, the other buttons over it (right-to-left so headlights never shift existing buttons) */}
@@ -1364,9 +1423,9 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
             "left",
             tiltFallback ? (
               tiltStatus === "denied" ? (
-                <TiltNote maxWidth={fit.noteMaxW.left} onRetry={onRetryTilt}>{lbl.tiltBlocked}</TiltNote>
+                <TiltNote maxWidth={shown.noteMaxW.left} onRetry={onRetryTilt}>{lbl.tiltBlocked}</TiltNote>
               ) : (
-                <TiltNote maxWidth={fit.noteMaxW.left}>{lbl.noTiltSensor}</TiltNote>
+                <TiltNote maxWidth={shown.noteMaxW.left}>{lbl.noTiltSensor}</TiltNote>
               )
             ) : null,
           )}

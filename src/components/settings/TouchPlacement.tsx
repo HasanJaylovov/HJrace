@@ -10,6 +10,7 @@ import {
   TOUCH_CHROME,
   fitTouchLayout,
   phoneHudKeepOuts,
+  placeTouchParts,
   touchButtonSlots,
   touchClusters,
   touchMetrics,
@@ -18,6 +19,7 @@ import {
   type TouchMetrics,
 } from "@/lib/input/touch-layout";
 import { showsPhoneHud } from "@/lib/settings/hud-layouts";
+import { touchOrientation, touchPartsMoved } from "@/lib/settings/touch-parts";
 import { useUiZoom } from "@/lib/ui-zoom";
 import { useSettingsEnv } from "./env";
 import { pct } from "./fields";
@@ -52,9 +54,10 @@ function buttonDots(item: PlacedItem, n: number, m: TouchMetrics): { cx: number;
 /**
  * The touch controls as they fall on this screen, from the layout the overlay itself draws (touch-layout.ts): the
  * Phone HUD's panels and the pause and camera buttons, then the steering, pedals and driving buttons at the size,
- * distance and height set above. It follows the sliders as they move, so the result shows before the drive (and from
- * the pause menu, where the controls are hidden). The car is the busiest one can be (ERS, active aero, headlamps)
- * with the player's gearbox: the overlay makes room for those buttons whichever are up.
+ * distance and height set above, and any the player placed in the layout editor where they put them. It follows the
+ * sliders as they move, so the result shows before the drive (and from the pause menu, where the controls are hidden).
+ * The car is the busiest one can be (ERS, active aero, headlamps) with the player's gearbox: the overlay makes room
+ * for those buttons whichever are up.
  */
 export function TouchPlacement() {
   const env = useSettingsEnv();
@@ -79,7 +82,7 @@ export function TouchPlacement() {
       ...(phoneHud ? phoneHudKeepOuts(screen.width, screen.height, screen.safe, hudScale) : []),
       ...rememberedHudPanels(hudPanelsKey(screen, hud.preset, hudScale)),
     ];
-    const fit = fitTouchLayout({
+    const fitted = fitTouchLayout({
       width: screen.width,
       height: screen.height,
       safe: screen.safe,
@@ -89,15 +92,16 @@ export function TouchPlacement() {
       inset: touch.inset,
       lift: touch.lift,
     });
-    return { m, slots, panels, fit };
-  }, [screen, autoGearbox, tilt, touch.layout, touch.size, touch.inset, touch.lift, hud.preset, hud.scale, zoom, phoneSized]);
+    // The busiest car is already the widest it can be
+    const orientation = touchOrientation(screen.width, screen.height);
+    const fit = placeTouchParts(fitted, { clusters, widest: clusters, frame: fitted.frame }, touch.parts[orientation]);
+    return { m, slots, panels, fit, placed: touchPartsMoved(touch.parts, orientation) };
+  }, [screen, autoGearbox, tilt, touch.layout, touch.size, touch.inset, touch.lift, touch.parts, hud.preset, hud.scale, zoom, phoneSized]);
 
   if (screen.width <= 0 || screen.height <= 0) return null;
-  const { m, slots, panels, fit } = view;
-  const s = fit.scale;
+  const { m, slots, panels, fit, placed } = view;
   const unit = Math.max(screen.width, screen.height) / 100;
   const buttons = touch.layout === "buttons";
-  const pairGap = (buttons ? m.holdGap : m.pedalGap) * s;
   const corner = (b: Box) => Math.min(b.w, b.h) * (buttons ? 0.18 : 0.2);
 
   return (
@@ -149,7 +153,7 @@ export function TouchPlacement() {
               const parts: [Box, string][] =
                 it.id === "pedals"
                   ? (() => {
-                      const [brake, throttle] = halves(it.box, pairGap);
+                      const [brake, throttle] = halves(it.box, (buttons ? m.holdGap : m.pedalGap) * it.scale);
                       return [
                         [brake, HUD_BRAKE],
                         [throttle, HUD_THROTTLE],
@@ -170,7 +174,7 @@ export function TouchPlacement() {
               ));
             }
             if (it.id === "steer") {
-              const parts = buttons ? halves(it.box, m.holdGap * s) : [it.box];
+              const parts = buttons ? halves(it.box, m.holdGap * it.scale) : [it.box];
               return parts.map((b, j) => (
                 <rect
                   key={`${key}-${j}`}
@@ -189,6 +193,7 @@ export function TouchPlacement() {
         </g>
       </svg>
       {fit.sizeCapped ? <p className="text-[13px] text-lc-slate tabular-nums">{tx("fits", { size: pct(fit.scale) })}</p> : null}
+      {placed ? <p className="text-[13px] text-lc-slate">{tx("placed")}</p> : null}
     </div>
   );
 }

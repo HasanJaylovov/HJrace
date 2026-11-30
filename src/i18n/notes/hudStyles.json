@@ -466,6 +466,8 @@
   "blade.off": "Shown in place of a level when traction control or ABS is switched off or the car has none. Capitals, 3 characters.",
   "blade.cutting": "Tooltip while a driver aid is intervening. {aid}: TC or ABS.",
   "phone.raceLaps": "Phone HUD, top right, on the grid before the start: how long the race is. {laps} is the number of laps. Short, as Blade's order window says it.",
+  "phone.tyres": "Spoken name of the phone HUD's optional tyre panel (four tyres with temperature and wear).",
+  "phone.tyre": "Spoken description of one tyre in that panel. {corner}: Front left etc.; {temp}: a temperature such as 92°C; {tread}: a whole number of percent.",
   "irDashies.lapShort": "irDashies standings header: the race lap with no lap count. One letter (or the shortest form) for lap, then {lap}; the same as the Endurance layout's short lap.",
   "irDashies.lapShortOfTotal": "irDashies standings header: the race lap of the race's laps, {lap} of {total}. Same short lap as irDashies.lapShort.",
   "raceVision.lapShort": "RaceVision relative header: the race lap with no lap count. Same short lap as the Endurance layout's.",

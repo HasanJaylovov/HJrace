@@ -17,6 +17,15 @@
  * x from its left, y down from its top.
  */
 import { TOUCH_SIZE_MAX, TOUCH_SIZE_MIN, type TouchLayout } from "@/lib/settings/player-settings";
+import {
+  TOUCH_PART_IDS,
+  TOUCH_PART_SCALE_MAX,
+  TOUCH_PART_SCALE_MIN,
+  cleanTouchPart,
+  type TouchLayoutParts,
+  type TouchPart,
+  type TouchPartId,
+} from "@/lib/settings/touch-parts";
 
 export interface Box {
   x: number;
@@ -281,7 +290,8 @@ const overlaps = (a: Box, b: Box, gap: number) =>
 /** How far apart two boxes are along the clearer axis (px); negative where they overlap */
 const clearance = (a: Box, b: Box) => Math.max(b.x - (a.x + a.w), a.x - (b.x + b.w), b.y - (a.y + a.h), a.y - (b.y + b.h));
 
-interface Frame {
+/** The safe frame's size (px) */
+export interface Frame {
   W: number;
   H: number;
 }
@@ -409,4 +419,188 @@ export function fitTouchLayout(input: TouchFitInput): TouchFit {
     centre: centre ? Math.max(0, Math.floor(freeSpan(items, keepOuts, f, centre.y, centre.h, "centre"))) : 0,
   };
   return { scale, sizeCapped: Math.abs(scale - asked) > 1e-6, inset, lift, insetMax, liftMax, items, frame: f, noteMaxW };
+}
+
+/* ---- The player's own placements (the layout editor, touch-parts.ts) ------------------------------------------ */
+
+/** Least gap from a placed cluster to the safe frame's edges (px) */
+export const TOUCH_PART_MARGIN = 4;
+
+/** The editor's part a control belongs to: the tilt note goes with the steering, each side's buttons are their own */
+export function touchPartOf(id: PlacedItem["id"], side: PlacedItem["side"]): TouchPartId | null {
+  switch (id) {
+    case "steer":
+    case "note":
+      return "steer";
+    case "pedals":
+    case "brake":
+    case "throttle":
+      return id;
+    case "buttons":
+      return side === "left" ? "gearButtons" : side === "right" ? "buttons" : null;
+    default:
+      return null;
+  }
+}
+
+/**
+ * What a placement is worked out against: the controls up now, the same with the widest driving button rows the car
+ * can show (a cluster is kept on screen at that width, so a button appearing mid-lap never pushes one off), and the
+ * safe frame.
+ */
+export interface TouchPartsContext {
+  clusters: TouchClusters;
+  widest: TouchClusters;
+  frame: Frame;
+}
+
+interface Group {
+  side: "left" | "right";
+  /** In the cluster's order: the first is the one the part is placed by */
+  items: ClusterItem[];
+}
+
+function groupOf(clusters: TouchClusters, id: TouchPartId): Group | null {
+  for (const side of ["left", "right"] as const) {
+    const items = clusters[side].filter((it) => touchPartOf(it.id, side) === id);
+    if (items.length) return { side, items };
+  }
+  return null;
+}
+
+/** Where a group's corner (bottom, on its side) sits at 100 %, at the edges and at the bottom */
+function homeCorner(g: Group, f: Frame): { x: number; y: number } {
+  const first = g.items[0];
+  return { x: g.side === "left" ? TOUCH_EDGE + first.x : f.W - TOUCH_EDGE - first.x, y: f.H - TOUCH_EDGE - first.y };
+}
+
+/** A group drawn at scale `k` from its corner, each control at that scale or its own least, as `place` draws them */
+function placeGroup(g: Group, k: number, corner: { x: number; y: number }): PlacedItem[] {
+  const first = g.items[0];
+  return g.items.map((it) => {
+    const s = Math.max(k, it.minScale ?? 0);
+    const w = s * it.w;
+    const h = s * it.h;
+    const dx = k * (it.x - first.x);
+    const x = g.side === "left" ? corner.x + dx : corner.x - dx - w;
+    return { id: it.id, side: g.side, box: { x, y: corner.y - k * (it.y - first.y) - h, w, h }, scale: s };
+  });
+}
+
+function union(boxes: Box[]): Box {
+  const x = Math.min(...boxes.map((b) => b.x));
+  const y = Math.min(...boxes.map((b) => b.y));
+  return { x, y, w: Math.max(...boxes.map((b) => b.x + b.w)) - x, h: Math.max(...boxes.map((b) => b.y + b.h)) - y };
+}
+
+const cornerOf = (g: Group, f: Frame, p: TouchPart) => {
+  const home = homeCorner(g, f);
+  return { x: home.x + (p.x / 100) * f.W, y: home.y + (p.y / 100) * f.H };
+};
+
+/** A part's corner and scale on this screen, kept inside the safe frame at the cluster's widest (unrounded) */
+function fitPart(g: Group, wide: Group, f: Frame, part: TouchPart): { corner: { x: number; y: number }; k: number } {
+  const roomW = f.W - 2 * TOUCH_PART_MARGIN;
+  const roomH = f.H - 2 * TOUCH_PART_MARGIN;
+  let k = part.scale;
+  const extent = (s: number) => union(placeGroup(wide, s, { x: 0, y: 0 }).map((it) => it.box));
+  for (let e = extent(k); k > TOUCH_PART_SCALE_MIN && (e.w > roomW || e.h > roomH); e = extent(k)) {
+    k = Math.max(TOUCH_PART_SCALE_MIN, Math.round((k - 0.01) * 100) / 100);
+  }
+  const corner = cornerOf(g, f, { ...part, scale: k });
+  const b = union(placeGroup(wide, k, corner).map((it) => it.box));
+  const shift = (v: number, size: number, room: number) =>
+    size > room ? TOUCH_PART_MARGIN - v : Math.max(0, TOUCH_PART_MARGIN - v) - Math.max(0, v + size - (TOUCH_PART_MARGIN + room));
+  let dx = shift(b.x, b.w, roomW);
+  let dy = shift(b.y, b.h, roomH);
+  // Never over Pause, Camera and Recentre (a phone's only way to pause): out under them or beside them, whichever is
+  // the shorter move that stays on screen. Half a pixel of slack, so a saved part (to a hundredth of a %) holds still.
+  const inside = { x: b.x + dx, y: b.y + dy, w: b.w, h: b.h };
+  if (overlaps(inside, TOUCH_CHROME, KEEP_GAP - 0.5)) {
+    const down = TOUCH_CHROME.y + TOUCH_CHROME.h + KEEP_GAP - inside.y;
+    const right = TOUCH_CHROME.x + TOUCH_CHROME.w + KEEP_GAP - inside.x;
+    const downFits = inside.y + down + inside.h <= TOUCH_PART_MARGIN + roomH;
+    const rightFits = inside.x + right + inside.w <= TOUCH_PART_MARGIN + roomW;
+    if (rightFits && (!downFits || right < down)) dx += right;
+    else dy += down;
+  }
+  return { corner: { x: corner.x + dx, y: corner.y + dy }, k };
+}
+
+/**
+ * A part as far as the screen lets it go: no bigger than fits inside the safe frame (less TOUCH_PART_MARGIN), then
+ * moved back inside it and off the overlay's own Pause, Camera and Recentre buttons, at the widest the cluster can get.
+ * What the editor saves. A part the controls do not use
+ * here comes back clamped only to its limits.
+ */
+export function clampTouchPart(ctx: TouchPartsContext, id: TouchPartId, part: TouchPart): TouchPart {
+  const p = cleanTouchPart(part) ?? { x: 0, y: 0, scale: 1 };
+  const g = groupOf(ctx.clusters, id) ?? groupOf(ctx.widest, id);
+  if (!g) return p;
+  const { corner, k } = fitPart(g, groupOf(ctx.widest, id) ?? g, ctx.frame, p);
+  const home = homeCorner(g, ctx.frame);
+  return cleanTouchPart({ x: ((corner.x - home.x) / ctx.frame.W) * 100, y: ((corner.y - home.y) / ctx.frame.H) * 100, scale: k }) ?? p;
+}
+
+/**
+ * The fit with every cluster the player placed where they put it (clamped to this screen); the others stay where the
+ * fit put them. Without a part it is the fit itself, so a save from before the editor lays out exactly as it did.
+ */
+export function placeTouchParts(fit: TouchFit, ctx: TouchPartsContext, parts: TouchLayoutParts | undefined): TouchFit {
+  if (!parts) return fit;
+  const ids = TOUCH_PART_IDS.filter((id) => parts[id] && groupOf(ctx.clusters, id));
+  if (!ids.length) return fit;
+  const items = fit.items.slice();
+  for (const id of ids) {
+    const g = groupOf(ctx.clusters, id)!;
+    const p = cleanTouchPart(parts[id]) ?? { x: 0, y: 0, scale: 1 };
+    const { corner, k } = fitPart(g, groupOf(ctx.widest, id) ?? g, ctx.frame, p);
+    for (const placed of placeGroup(g, k, corner)) {
+      const i = items.findIndex((it) => it.id === placed.id && it.side === placed.side);
+      if (i >= 0) items[i] = placed;
+    }
+  }
+  let noteMaxW = fit.noteMaxW;
+  const note = items.find((it) => it.id === "note");
+  if (note && parts.steer) {
+    noteMaxW = { ...noteMaxW, left: Math.max(0, Math.floor((ctx.frame.W - TOUCH_EDGE - note.box.x) / note.scale)) };
+  }
+  return { ...fit, items, noteMaxW };
+}
+
+/**
+ * A cluster's part as the fit has it now (Size, Distance from edge and Height), for the editor's first drag of a
+ * cluster the player has not placed yet: the cluster starts from where it is and does not jump. Null for a cluster
+ * the controls do not show here.
+ */
+export function touchPartFromFit(fit: TouchFit, ctx: TouchPartsContext, id: TouchPartId): TouchPart | null {
+  const g = groupOf(ctx.clusters, id);
+  if (!g) return null;
+  const first = g.items[0];
+  const it = fit.items.find((p) => p.id === first.id && p.side === g.side);
+  if (!it) return null;
+  const home = homeCorner(g, ctx.frame);
+  const corner = { x: g.side === "left" ? it.box.x : it.box.x + it.box.w, y: it.box.y + it.box.h };
+  return clampTouchPart(ctx, id, {
+    x: ((corner.x - home.x) / ctx.frame.W) * 100,
+    y: ((corner.y - home.y) / ctx.frame.H) * 100,
+    scale: Math.min(TOUCH_PART_SCALE_MAX, Math.max(TOUCH_PART_SCALE_MIN, fit.scale)),
+  });
+}
+
+/** Each part's box on screen (the union of its controls), in the safe frame */
+export function touchPartBoxes(fit: TouchFit): Partial<Record<TouchPartId, Box>> {
+  const out: Partial<Record<TouchPartId, Box>> = {};
+  for (const it of fit.items) {
+    const id = touchPartOf(it.id, it.side);
+    if (!id) continue;
+    const prev = out[id];
+    out[id] = prev ? union([prev, it.box]) : { ...it.box };
+  }
+  return out;
+}
+
+/** Which side of the screen a part grows from: its corner is the bottom one on that side */
+export function touchPartSide(clusters: TouchClusters, id: TouchPartId): "left" | "right" | null {
+  return groupOf(clusters, id)?.side ?? null;
 }

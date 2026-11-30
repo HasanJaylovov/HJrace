@@ -102,6 +102,7 @@ import {
 import { useUiZoom } from "@/lib/ui-zoom";
 import { anchor, buildHudMap, revRangeOf, setActiveHudParts, useLapInvalid, type HudDesignProps, type HudStyleOptions } from "./hud/styles/hud-style-parts";
 import { hudPartsKey, withLayoutParts, type HudLayoutParts } from "@/lib/settings/hud-parts";
+import type { TouchParts } from "@/lib/settings/touch-parts";
 import type { BoardWidgetMode, HudPreset } from "@/lib/settings/player-settings";
 import { DEFAULT_HUD_PRESET, showsPhoneHud } from "@/lib/settings/hud-layouts";
 import { BoardWidget, useLargeScreen } from "./hud/BoardWidget";
@@ -145,6 +146,8 @@ const PHONE_STYLE: HudStyleDef = { component: PhoneHud, bottomClearance: 16 };
 
 const noTelemetrySubscribe = () => () => {};
 const noPodiumTime = () => 0;
+/** No touch controls placed yet: one object, so the editor's props hold still */
+const NO_TOUCH_PARTS: TouchParts = {};
 
 export interface TelemetrySource {
   subscribe: (listener: () => void) => () => void;
@@ -481,6 +484,10 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
   const savedParts = hud?.parts?.[partsKey];
   const layoutParts = editMode ? (draftParts ?? savedParts) : savedParts;
   setActiveHudParts(layoutParts, editMode);
+  // The touch controls' placements (touch-parts.ts): the editor's copy while it is open, as saved otherwise
+  const [draftTouchParts, setDraftTouchParts] = useState<TouchParts | null>(null);
+  const savedTouchParts = props.touchControls?.parts;
+  const touchParts = editMode ? (draftTouchParts ?? savedTouchParts) : savedTouchParts;
   // Paused or in a replay, the HUD stays mounted (folds, lap history and timers carry on) but hides and takes no input;
   // the results card owns the D-pad and keys while it is up
   const hudMode: HudMode = editMode || paused || props.seatPanel || props.replay || podiumUp || showUp ? "hidden" : showResults ? "results" : "live";
@@ -491,7 +498,10 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
   // The editor opens on the HUD with every panel up, from the layout as saved
   useEffect(() => {
     if (editMode) setHudHidden(false);
-    else setDraftParts(null);
+    else {
+      setDraftParts(null);
+      setDraftTouchParts(null);
+    }
   }, [editMode]);
   const [hiddenNote, setHiddenNote] = useState(false);
   useEffect(() => {
@@ -1102,7 +1112,15 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
 
       {props.touchControls && touchCar ? (
         <div className="pointer-events-auto">
-          <TouchControls {...props.touchControls} car={touchCar} hudLayout={preset} hudScale={scale} phoneHud={phone} />
+          <TouchControls
+            {...props.touchControls}
+            car={touchCar}
+            hudLayout={preset}
+            hudScale={scale}
+            phoneHud={phone}
+            parts={touchParts}
+            editing={editMode}
+          />
         </div>
       ) : null}
 
@@ -1184,9 +1202,17 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
         parts={layoutParts ?? {}}
         hudRootRef={hudRootRef}
         onChange={setDraftParts}
+        touch={props.touchControls ? { parts: touchParts ?? NO_TOUCH_PARTS, onChange: setDraftTouchParts } : null}
         onDone={() => {
           const next = draftParts;
-          if (next) props.displayPanel?.onChangeSettings((st) => ({ ...st, hud: { ...st.hud, parts: withLayoutParts(st.hud.parts, partsKey, next) } }));
+          const nextTouch = draftTouchParts;
+          if (next || nextTouch) {
+            props.displayPanel?.onChangeSettings((st) => ({
+              ...st,
+              hud: next ? { ...st.hud, parts: withLayoutParts(st.hud.parts, partsKey, next) } : st.hud,
+              touch: nextTouch ? { ...st.touch, parts: nextTouch } : st.touch,
+            }));
+          }
           props.hudEditor?.onClose();
         }}
         onCancel={() => props.hudEditor?.onClose()}

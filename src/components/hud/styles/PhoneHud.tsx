@@ -3,13 +3,31 @@
 import { getActivePointToPoint } from "@/lib/track-data";
 import React, { useMemo, useSyncExternalStore } from "react";
 import { useTranslations } from "use-intl/react";
+import type { CarTelemetry, TireCompound } from "@/types/f1";
 import { Badge } from "@/components/ui/Badge";
+import { CompoundGlyph } from "@/components/ui/badges/CompoundBadge";
 import { Icon } from "@/components/ui/icons/Icon";
 import { DeltaBadge } from "@/components/ui/badges/DeltaBadge";
 import { useUnits } from "@/lib/settings/ui-prefs";
-import { atShiftPoint, deltaDigits, formatLapClock, formatLapTime, formatSpeed, HUD_BEST, HUD_GAIN, HUD_GREEN, HUD_RED, HUD_SHIFT, speedUnit } from "../hud-format";
+import {
+  atShiftPoint,
+  deltaDigits,
+  formatLapClock,
+  formatLapTime,
+  formatSpeed,
+  formatTemp,
+  HUD_BEST,
+  HUD_CAUTION,
+  HUD_GAIN,
+  HUD_GREEN,
+  HUD_LOSS,
+  HUD_RED,
+  HUD_SHIFT,
+  speedUnit,
+  tyreHeatColor,
+} from "../hud-format";
 import { aeroReadout } from "../aero-label";
-import { anchor, formatOnce, gearLabel, HUD_LBL, InvalidTag, MiniMap, type HudDesignProps } from "./hud-style-parts";
+import { anchor, formatOnce, gearLabel, HUD_LBL, hudPartDrawn, InvalidTag, MiniMap, type HudDesignProps } from "./hud-style-parts";
 import { useDisplayLap } from "./third-party-parts";
 
 /** A phone in either orientation: narrow, or a landscape screen this short */
@@ -45,6 +63,7 @@ function usePhoneWords() {
       ),
       /** The race's length, on the grid */
       raceLaps: formatOnce((laps: number) => tx("raceLaps", { laps: String(laps) })),
+      tyres: tx("tyres"),
     }),
     [tx],
   );
@@ -60,15 +79,70 @@ const ledColor = (i: number) => (i < 5 ? HUD_GREEN : i < 9 ? HUD_RED : HUD_SHIFT
  */
 const PHONE_GLASS = "border border-white/7 bg-lc-void/74 shadow-lc-pop";
 
+/** The corners as the telemetry lists them: front left, front right, rear left, rear right */
+const CORNERS = [0, 1, 2, 3] as const;
+
+/**
+ * The tyres, when the player shows them (#288): each one's temperature, its bar filled to the tread left in the colour
+ * of its heat (the punctured one red, with the puncture mark), then the compound and the most worn tyre's tread
+ */
+const PhoneTyres: React.FC<{ t: CarTelemetry; compound: TireCompound; label: string }> = ({ t, compound, label }) => {
+  const units = useUnits();
+  const tx = useTranslations("hudStyles.phone");
+  // The same corner names and puncture word as Blade's tyre cell
+  const tb = useTranslations("hudStyles.blade");
+  const window = t.tireOptimalTempC ?? ([85, 105] as const);
+  const punctured = (t.race?.damage ?? t.practiceDamage)?.punctured;
+  const treads = CORNERS.map((i) => Math.max(0, Math.min(100, Math.round(100 - (t.tireWearPct[i] ?? 0)))));
+  const least = Math.min(...treads);
+  const corners = [tb("corners.fl"), tb("corners.fr"), tb("corners.rl"), tb("corners.rr")];
+  return (
+    <section role="group" aria-label={label} className={`flex flex-col gap-1.5 rounded-lc-row px-2 pt-2 pb-1.5 phone:gap-1 phone:px-1.5 phone:pt-1.5 phone:pb-1 ${PHONE_GLASS}`}>
+      <div className="grid grid-cols-2 gap-x-2.5 gap-y-1.5 phone:gap-x-2 phone:gap-y-1">
+        {CORNERS.map((i) => {
+          // The damage lists its corners FR, FL, RR, RL; the temperatures go FL, FR, RL, RR
+          const flat = Boolean(punctured?.[i ^ 1]);
+          const temp = t.tireTempsC[i] ?? 0;
+          const heat = flat ? HUD_LOSS : tyreHeatColor(temp, window);
+          const text = formatTemp(temp, units);
+          return (
+            <span
+              key={i}
+              aria-label={flat ? `${corners[i]}: ${tb("punctured")}` : tx("tyre", { corner: corners[i], temp: text, tread: treads[i] })}
+              className="flex items-center gap-1.5"
+            >
+              <i aria-hidden className="relative block h-[22px] w-[9px] overflow-hidden rounded-[3px] border-[1.5px] phone:h-[19px] phone:w-[8px]" style={{ borderColor: heat }}>
+                <i className="absolute inset-x-0 bottom-0 block" style={{ height: `${treads[i]}%`, backgroundColor: heat }} />
+              </i>
+              {flat ? (
+                <Icon name="puncture" size="xs" className="size-4 text-lc-loss" />
+              ) : (
+                <span className="lc-data w-[34px] text-[14px] leading-none text-lc-chalk phone:w-[30px] phone:text-[12px]">{text}</span>
+              )}
+            </span>
+          );
+        })}
+      </div>
+      <div className="flex items-center justify-between border-t border-white/8 pt-1">
+        <CompoundGlyph compound={compound} size={14} />
+        <span className="lc-data text-[11px] leading-none" style={{ color: least < 25 ? HUD_LOSS : least < 50 ? HUD_CAUTION : "var(--color-lc-fog)" }}>
+          {least}%
+        </span>
+      </div>
+    </section>
+  );
+};
+
 /**
  * Phone: one HUD for small screens, after the mobile racers. Everything lives
  * along the top edge so the thumbs on the steering pad and pedals never cover it: speed and gear
  * top-centre, position, lap and delta top-right, a small map on the same glass top-left under the touch pause / camera buttons.
  * The delta and best lap wait until there is a lap to compare with.
  * In portrait the speed pod drops under the top row and the map steps aside. It sits in the HUD's
- * safe frame, so its offsets start where a notch or the Dynamic Island ends.
+ * safe frame, so its offsets start where a notch or the Dynamic Island ends. The tyres are there for a player who
+ * shows them in the layout editor: under the map on the left (under the speed pod on a phone stood up).
  */
-export const PhoneHud: React.FC<HudDesignProps> = ({ t, deltaS, map, revRange, scale, touch, lapInvalid }) => {
+export const PhoneHud: React.FC<HudDesignProps> = ({ t, deltaS, map, revRange, scale, touch, lapInvalid, compound = "medium" }) => {
   const race = t.race;
   const [revStart, revFull] = revRange;
   const lit = Math.round(Math.min(1, Math.max(0, (t.rpm - revStart) / (revFull - revStart))) * LEDS);
@@ -89,6 +163,17 @@ export const PhoneHud: React.FC<HudDesignProps> = ({ t, deltaS, map, revRange, s
       >
         <MiniMap map={map} t={t} sectors className="block h-[92px] w-[92px] phone:h-[76px] phone:w-[76px]" stroke={34} />
       </div>
+
+      {/* Tyres (hidden until the player shows them): under the map in landscape, beside the speed pod on a portrait
+          tablet, under it on a portrait phone */}
+      {hudPartDrawn("center left") ? (
+        <div
+          className={`absolute portrait:top-[124px] phone:portrait:top-[200px] ${touch ? "landscape:top-[182px] phone:landscape:top-[162px]" : "landscape:top-[130px] phone:landscape:top-[110px]"}`}
+          style={{ left: touch ? 16 : 12, ...anchor(scale, "center left") }}
+        >
+          <PhoneTyres t={t} compound={compound} label={w.tyres} />
+        </div>
+      ) : null}
 
       {/* Speed pod: top-centre in landscape, under the top row in portrait */}
       <div

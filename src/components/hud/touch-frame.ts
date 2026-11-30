@@ -1,7 +1,8 @@
 "use client";
 
-import { useLayoutEffect, useState, type RefObject } from "react";
+import { useLayoutEffect, useState, useSyncExternalStore, type RefObject } from "react";
 import type { Box, SafeInsets } from "@/lib/input/touch-layout";
+import type { TouchOrientation, TouchPart, TouchPartId } from "@/lib/settings/touch-parts";
 
 /**
  * The window and the safe area the touch controls are laid out in (touch-layout.ts), read from a `.lc-safe-frame`
@@ -69,4 +70,43 @@ export function rememberHudPanels(key: string, boxes: Box[]): void {
 
 export function rememberedHudPanels(key: string): Box[] {
   return lastPanels?.key === key ? lastPanels.boxes : [];
+}
+
+/**
+ * The touch controls as the layout editor sees them while it is open (HudEditor): where each cluster is, which way it
+ * grows, and the overlay's own rules for a part on this screen. The overlay publishes it while it draws for the
+ * editor; null otherwise.
+ */
+export interface TouchEditTarget {
+  frame: TouchFrame;
+  orientation: TouchOrientation;
+  /** Each cluster's box on screen, in window px */
+  boxes: Partial<Record<TouchPartId, Box>>;
+  /** The side of the screen each cluster grows from (its bottom corner there stays put as it is resized) */
+  sides: Partial<Record<TouchPartId, "left" | "right">>;
+  /** A cluster's part now: the one the player placed, or where Size, Distance from edge and Height put it */
+  partOf: (id: TouchPartId) => TouchPart | null;
+  /** A part kept inside this screen's safe frame (touch-layout.ts `clampTouchPart`) */
+  clamp: (id: TouchPartId, part: TouchPart) => TouchPart;
+}
+
+let editTarget: TouchEditTarget | null = null;
+const editListeners = new Set<() => void>();
+
+export function setTouchEditTarget(target: TouchEditTarget | null): void {
+  if (editTarget === target) return;
+  editTarget = target;
+  for (const l of editListeners) l();
+}
+
+const subscribeEditTarget = (onChange: () => void) => {
+  editListeners.add(onChange);
+  return () => {
+    editListeners.delete(onChange);
+  };
+};
+
+/** The touch controls the editor frames, or null where none are up */
+export function useTouchEditTarget(): TouchEditTarget | null {
+  return useSyncExternalStore(subscribeEditTarget, () => editTarget, () => null);
 }
