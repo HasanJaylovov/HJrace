@@ -217,10 +217,22 @@ export class VirtualMirror {
 
   /**
    * WebGPU: queues the pipelines the rear view draws the scene with (its half-float target; the wing mirrors' and the
-   * probe's targets share its formats, so this covers theirs too), and the composite's. WebGL compiles on first use.
+   * probe's targets share its formats, so this covers theirs too), and the composite's. WebGL: the composite's program
+   * (drawn onto the canvas, with the renderer's output transform), which linked on the race's first frame otherwise; the
+   * scene's programs for a half-float target are the main view's
    */
   prewarm(hooks?: { prepare?: () => void; restore?: () => void }): Promise<void> {
-    if (!this.gpu) return Promise.resolve();
+    if (!this.gpu) {
+      const r = this.renderer;
+      const prevTarget = r.getRenderTarget();
+      r.setRenderTarget(null);
+      try {
+        r.compile(this.quadScene, this.quadCam);
+      } finally {
+        r.setRenderTarget(prevTarget);
+      }
+      return Promise.resolve();
+    }
     const r = this.renderer;
     const toneMapping = r.toneMapping;
     const outputColorSpace = r.outputColorSpace;

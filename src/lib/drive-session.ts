@@ -4410,6 +4410,8 @@ export class DriveSession {
         const mirrorParts = { prepare: () => void (restoreMirrorParts = showHiddenParts()), restore: () => restoreMirrorParts() };
         return Promise.all([precompile(renderer, scene, camera, target, parts, "precompile scene"), offscreenBare ? null : virtualMirror.prewarm(mirrorParts), compileTrackMaps()]);
       }
+      // WebGL: the HUD mirror's composite (one small program, drawn onto the canvas)
+      if (!offscreenBare) void virtualMirror.prewarm();
       // No parallel compile (Firefox): in frame-sized pieces, so the loading screen keeps moving (compile-slices.ts),
       // and the reflection probe's view too (the warm-up's probe turn compiled it in one go otherwise)
       if (!hasParallelCompile(renderer)) {
