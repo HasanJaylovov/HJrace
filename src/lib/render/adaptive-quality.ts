@@ -661,6 +661,14 @@ export function sharpLowStepAllowed(minScale: number): boolean {
 }
 
 const DESKTOP_ORDER: readonly RungId[] = ["res85", "res70", "reflections", "msaa", "shadows", "sharp"];
+/**
+ * A weak GPU's (PlanOptions.weakGpu): the anti-aliasing rung first, so that from the floor it starts on
+ * (weakGpuStartLevel) it is the last to come back. Its way back up links the cut-out foliage's alpha-to-coverage
+ * variants and the bloom's programs mid-drive (High: 7 programs, one 1.3 s frame at 4x CPU throttle; seconds through
+ * D3D on Windows), which the gentle start's loading doesn't build ahead; the other rungs come back with at most a
+ * frame of ~100 ms
+ */
+const WEAK_GPU_ORDER: readonly RungId[] = ["msaa", "res85", "res70", "reflections", "shadows", "sharp"];
 // On touch screens, cut costly effects before dropping render resolution so the image stays sharp until needed
 const TOUCH_ORDER: readonly RungId[] = ["reflections", "msaa", "shadows", "res85", "res70", "sharp"];
 
@@ -753,7 +761,7 @@ export const ULTRA_LADDER: readonly RungId[] = [
  * the front in ULTRA_LADDER's order
  */
 const defaultOrder = (opts?: PlanOptions, quality?: GraphicsQuality): readonly RungId[] => {
-  const base = opts?.touch ? TOUCH_ORDER : DESKTOP_ORDER;
+  const base = opts?.touch ? TOUCH_ORDER : opts?.weakGpu ? WEAK_GPU_ORDER : DESKTOP_ORDER;
   return quality === "ultra" ? [...ULTRA_EXTRAS, ...UPSCALE_RUNGS, ...base] : base;
 };
 
