@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { withBasePath } from "@/lib/base-path";
 import { chooseAtlasResolution, LIVERY_FINISH_PROFILES } from "@/lib/render/f1-livery-painter";
-import { PORTED_LIVERY_SHADERS, PORTED_PROJECTION } from "@/lib/render/livery-projection";
+import { PORTED_LIVERY_SHADERS, PORTED_PROJECTION, portedLiveryTaps } from "@/lib/render/livery-projection";
 import { applyNodePatch } from "@/lib/render/node-patches";
 import { POOL_LIVERY_VERTEX, poolLiveryFragment, registerPoolLivery } from "@/lib/render/pool-livery";
 import {
@@ -404,6 +404,7 @@ export function installPortedProceduralLivery(
       // The model's profile shapes the projection: only its own cars share
       family: `ported:${profile.min.join(",")}:${profile.max.join(",")}:${profile.wingRearZ}:${profile.hoodStartZ}`,
       make: (sheet) => portedPoolMaterial(m, sharedUniforms, frameUniform.value, sheet),
+      project: (pos, nrm) => portedLiveryTaps(pos, nrm, profile),
     });
     m.needsUpdate = true;
   }
