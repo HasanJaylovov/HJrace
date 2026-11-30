@@ -24,11 +24,16 @@ var folderIDDocuments = syscall.GUID{
 
 // knownDocumentsDir is the Documents known folder, wherever the player (or their organisation, or OneDrive) moved it
 func knownDocumentsDir() (string, error) {
+	return knownFolder(&folderIDDocuments)
+}
+
+// knownFolder is the path of a known folder (SHGetKnownFolderPath)
+func knownFolder(id *syscall.GUID) (string, error) {
 	if err := procSHGetKnownFolderPath.Find(); err != nil {
 		return "", err
 	}
 	var p *uint16
-	hr, _, _ := procSHGetKnownFolderPath.Call(uintptr(unsafe.Pointer(&folderIDDocuments)), 0, 0, uintptr(unsafe.Pointer(&p)))
+	hr, _, _ := procSHGetKnownFolderPath.Call(uintptr(unsafe.Pointer(id)), 0, 0, uintptr(unsafe.Pointer(&p)))
 	if p != nil {
 		defer procCoTaskMemFree.Call(uintptr(unsafe.Pointer(p)))
 	}

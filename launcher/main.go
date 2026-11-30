@@ -237,8 +237,14 @@ func run() int {
 	})
 	updates.cleanupAfterStart(ctx, handedOver.From != "")
 	go updates.runChecks(ctx)
+	// A release puts itself where the system lists programs: the app menu on Linux, the Start menu on Windows
 	if runtime.GOOS == "linux" && !clone {
 		installDesktopEntry(exeDir)
+	}
+	if runtime.GOOS == "windows" && !clone {
+		if program := executablePath(); program != "" {
+			installStartMenuEntry(program)
+		}
 	}
 
 	// The address that opens the game with this run's session (session.go), good once: the window it opens may convert
@@ -289,6 +295,15 @@ func run() int {
 
 // executableDir is the folder holding the launcher binary ("" if unknown)
 func executableDir() string {
+	exe := executablePath()
+	if exe == "" {
+		return ""
+	}
+	return filepath.Dir(exe)
+}
+
+// executablePath is the launcher binary, links followed ("" if unknown)
+func executablePath() string {
 	exe, err := os.Executable()
 	if err != nil {
 		return ""
@@ -296,7 +311,7 @@ func executableDir() string {
 	if resolved, err := filepath.EvalSymlinks(exe); err == nil {
 		exe = resolved
 	}
-	return filepath.Dir(exe)
+	return exe
 }
 
 // resolveGameDir picks the export to serve: --game, else game/ beside the launcher (a release), else ../out from the

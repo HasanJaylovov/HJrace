@@ -14,8 +14,21 @@ librecorsa.org (`org.librecorsa.desktop`, retired after its last release, deskto
 ## Running it
 
 A release is an app: LibreCorsa.app on macOS, `LibreCorsa.exe` in its folder on Windows, `librecorsa` in its folder on
-Linux (which puts itself in the app menu on its first start). Opened, it shows the game's window; closing the window
-quits it. Opening it again while it runs opens the game in the running one.
+Linux. Opened, it shows the game's window; closing the window quits it. Opening it again while it runs opens the game
+in the running one.
+
+A Windows or Linux release is a folder unpacked anywhere, so each start puts it where the system lists programs, with
+the folder's own paths, and moves it along when the folder moves:
+
+- Linux: the app menu, `~/.local/share/applications/org.librecorsa.LibreCorsa.desktop` (`desktopentry.go`), from the
+  `librecorsa.desktop` and `librecorsa.png` beside the launcher.
+- Windows: the Start menu, `LibreCorsa.lnk` in the player's own Programs folder (`FOLDERID_Programs`,
+  `%AppData%\Microsoft\Windows\Start Menu\Programs`; `startmenu.go`): a shortcut to the running `LibreCorsa.exe`,
+  starting in its folder, with its icon. Windows search finds the game by it, and Playnite's "scan for installed
+  programs" lists it. The shortcut is written by the launcher itself, as [MS-SHLLINK] lays a `.lnk` out
+  (`shelllink.go`, no COM), and written again only when the one there doesn't open this `LibreCorsa.exe`.
+
+Neither is made by `go run` or in a clone. Deleting the folder leaves the entry behind, pointing nowhere.
 
 From a terminal, or in a clone:
 
