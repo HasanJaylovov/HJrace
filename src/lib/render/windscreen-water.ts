@@ -2085,9 +2085,9 @@ export class WindscreenWaterPass extends Pass {
    * what draws only, and each was built by the first cockpit frame in the rain (seven at once). `eye`: the cockpit's
    * eye point on `chassis` (null: no cockpit, nothing to do)
    */
-  showForWarmUp(chassis: THREE.Object3D, carId: CarId, eye: THREE.Vector3 | null, camera: THREE.Camera): () => void {
-    if (!eye || !this.renderer) return () => {};
-    const frame: WindscreenWaterFrame = { dt: 1 / 60, rain: 1, spray: 0, mode: "windscreen", carId, chassis, eye, camera, wiperPhase: 0, light: 0.5 };
+  showForWarmUp(chassis: THREE.Object3D, carId: CarId, eye: THREE.Vector3 | null, camera: THREE.Camera, mode: WaterMode = "windscreen"): () => void {
+    if ((mode === "windscreen" && !eye) || mode === "off" || !this.renderer) return () => {};
+    const frame: WindscreenWaterFrame = { dt: 1 / 60, rain: 1, spray: 0, mode, carId, chassis, eye, camera, wiperPhase: 0, light: 0.5 };
     // What the frame in the rain leaves behind, put back after (a dry session's first cockpit view stays dry)
     const kept = { side: this.sideWet, ultraS: this.ultraWaterS, dirt: this.glassDirt, bugs: this.glassBugs, vDirt: this.visorDirt, vBugs: this.visorBugs };
     this.update(frame);
@@ -2105,7 +2105,7 @@ export class WindscreenWaterPass extends Pass {
       this.modeNow = "off";
       this.activeSince = -1;
     };
-    if (this.modeNow !== "windscreen") {
+    if (this.modeNow !== mode) {
       dry();
       return () => {};
     }

@@ -29,7 +29,6 @@ import { queueCompile } from "@/lib/render/compile-queue";
 import {
   CarHeadlights,
   canSessionGetDark,
-  canSessionRain,
   carHasHeadlights,
   headlightSpotCountFor,
   resolveHeadlightStates,
@@ -4272,9 +4271,11 @@ export class DriveSession {
      * What is hidden now and shows later, shown for the loading's precompile and warm-up frame: three's WebGPU builds
      * pipelines for what is shown only, and each of these was built by its first draw mid-drive. The car's parts (the
      * wheels' blur discs at speed, a few seconds in, the lamps' flares, the mirrors' glass in the cockpit) and Ultra's
-     * GPU particles (WebGPU; WebGL's compile takes hidden meshes too), and the windscreen's water as a cockpit frame in
-     * the rain draws it (both renderers: its glass is found and its water made only then; on Ultra its dirt and bugs
-     * show in the dry too). Returns the switch back
+     * GPU particles (WebGPU; WebGL's compile takes hidden meshes too), and the windscreen's water (or the visor's) as a
+     * cockpit frame in the rain draws it, whatever the conditions now: rain picked on the menus later wants the same
+     * programs, which WebGL otherwise linked on the first cockpit frame in the rain, five at once (both renderers: its
+     * glass is found and its water made only then; on Ultra its dirt and bugs show in the dry too). Returns the switch
+     * back
      */
     function showHiddenParts(): () => void {
       const shown: THREE.Object3D[] = [];
@@ -4287,11 +4288,11 @@ export class DriveSession {
           });
         }
       }
-      const water = prepared || canSessionRain(getTrackEnv().weather.conditions);
-      const hideWater = water ? windscreenWater.showForWarmUp(carRig.chassisGroup, carIdNow, carRig.getCameraAnchors()?.cockpit.pos ?? null, camera) : null;
+      const glassMode = carHasClosedCockpit(carIdNow) ? "windscreen" : "visor";
+      const hideWater = windscreenWater.showForWarmUp(carRig.chassisGroup, carIdNow, carRig.getCameraAnchors()?.cockpit.pos ?? null, camera, glassMode);
       return () => {
         for (const o of shown) o.visible = false;
-        hideWater?.();
+        hideWater();
       };
     }
     /**
