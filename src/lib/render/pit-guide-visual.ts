@@ -51,8 +51,8 @@ const CHEVRON_HALF_WIDTH_M = 0.12;
 const SEAT_LIFT_M = 0.045;
 /** Unseated (no ground yet): over the path's own height */
 const UNSEATED_LIFT_M = 0.06;
-const DASH_RGB = [0.42, 0.72, 1.0] as const;
-const CHEVRON_RGB = [0.82, 0.92, 1.0] as const;
+const DASH_RGB = [0.16, 0.56, 1.0] as const;
+const CHEVRON_RGB = [0.4, 0.82, 1.0] as const;
 const OPACITY = 0.78;
 
 export function createPitGuideVisual(track: BuiltTrackData): PitGuideVisual {

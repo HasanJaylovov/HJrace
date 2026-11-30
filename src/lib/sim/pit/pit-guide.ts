@@ -4,7 +4,7 @@
  * ending on the spot the car stops on. Drawn on the road once the player has called the stop (render/pit-guide-visual.ts).
  *
  * - The fork: the stored lane runs on the road for a stretch before it leaves it (`PitLaneModel.leaveM`), so the path
- *   eases off the racing line onto that stretch over `BLEND_M` of the lap, joined `JOIN_BEFORE_M` before the leave
+ *   eases off the racing line onto that stretch over `PIT_GUIDE_BLEND_M` of the lap, joined `JOIN_BEFORE_M` before the leave
  *   point (on the road, clear of the entry gore and its wall). A lane with less road than that before its leave point
  *   (Willow Springs, the RISE Motordrome, Monaco) is met on the road beside where it starts, on its side of the road.
  * - Down the lane on its centreline, then sideways into the box the way the AI turns in (ai-pit.ts `intoBoxOffsetM`),
