@@ -13,7 +13,7 @@ import { handleApi, onlineConfig, raceSlotSeconds } from '../../cloudflare/api/i
 import { MAX_RACERS, RACE_SERVER_ID, RaceServer } from '../../cloudflare/api/race';
 import type { Env } from '../../cloudflare/api/types';
 import { countdownLabel, nextRaceSlot, RACE_COUNTDOWN_MS, RACE_JOIN_CUTOFF_MS, RACE_SCHEDULE_VERSION, raceSlot, type RaceSlot } from '../../src/lib/net/race-schedule';
-import { scheduledRace } from '../../src/lib/net/race-rotation';
+import { racesFrom, scheduledRace } from '../../src/lib/net/race-rotation';
 import { challengeAt } from '../../src/lib/net/weekly-challenge';
 import { lapPhysicsVersion } from '../../src/lib/sim/lap-types';
 import { gridOrder } from '../../cloudflare/api/race';
@@ -37,7 +37,7 @@ import { sha256Hex } from '../../cloudflare/api/board';
 import { driverRecord, storeRaceResult } from '../../cloudflare/api/results';
 import type { R2Bucket } from '../../cloudflare/api/types';
 import type { OfficialResultRow } from '../../src/lib/net/wire';
-import { parseDriverRecord, parseWeekRaceResults } from '../../src/lib/net/race-results';
+import { parseDriverRecord, parseRaceWaiting, parseWeekRaceResults } from '../../src/lib/net/race-results';
 import { FakeSocket, fakeD1, fakeState } from '../lib/fake-cloudflare';
 
 const failures: string[] = [];
@@ -116,7 +116,18 @@ async function main() {
     .prepare("INSERT INTO laps (id, track_id, vehicle, physics, event, assists, realism, surface, compound, name_key, driver_name, driver_code, lap_time_ms, s1_ms, s2_ms, s3_ms, recorded_at, created_at) VALUES ('x', ?, ?, ?, '', 'pro', 'full', 'dry', 'soft', 'bea', 'Bea', 'BEA', 90000, 1, 1, 1, 1, 1)")
     .bind(rules.race.trackId, rules.race.vehicle, lapPhysicsVersion(rules.race.vehicle, rules.race.trackId))
     .run();
-  let server = new RaceServer(state, { BOARD_DB: db } as unknown as Env, () => nowMs);
+  // The board reads, counted: the grid takes one query for the race, whoever is in it
+  let lapQueries = 0;
+  const countingDb = new Proxy(db, {
+    get: (target, key) =>
+      key === 'prepare'
+        ? (sql: string) => {
+            if (/FROM laps/.test(sql)) lapQueries++;
+            return target.prepare(sql);
+          }
+        : (target as unknown as Record<string | symbol, unknown>)[key],
+  });
+  let server = new RaceServer(state, { BOARD_DB: countingDb } as unknown as Env, () => nowMs);
   const join_ = async (peer: string, tok: string, name?: string) => {
     const ws = new FakeSocket();
     await server.connect(ws, peer, tok, slot, V);
@@ -205,7 +216,9 @@ async function main() {
   nowMs = slot.startsMs - RACE_COUNTDOWN_MS;
   await server.webSocketMessage(al, JSON.stringify({ ctl: { type: 'ping', t0: 9 }, from: 'peer_al' }));
   await server.webSocketMessage(bea, JSON.stringify({ ctl: { type: 'ping', t0: 9 }, from: 'peer_bea' }));
+  lapQueries = 0;
   await server.alarm();
+  check('the grid reads the boards once for the race (one D1 query, not one per entrant)', lapQueries === 1, String(lapQueries));
   const start = startOf(al);
   check('at the alarm everyone gets the same start', start !== undefined && JSON.stringify(start) === JSON.stringify(startOf(bea)));
   check('the start comes 30 s before the lights: the grid phase', start !== undefined && start.lightsStartHostMs - nowMs === 30_000);
@@ -369,6 +382,42 @@ async function main() {
     await refuser.fetch(new Request(`https://librecorsa.test/api/races/123?peer=peer_x&token=aaaaaaaaaaaaaaaa&v=${PROTOCOL_VERSION}`, { headers: { Upgrade: 'websocket' } })).catch(() => null);
     const told = accepted as FakeSocket | null;
     check('and that server says "update" and closes, whatever slot was asked for', told !== null && told.last()?.t === 'update' && told.closed !== null, JSON.stringify(told?.sent));
+  }
+  // A look at the next races: three, as the server will run them, the first as its own server has it
+  {
+    const peeked = { ...scheduledRace(nextRaceSlot(Date.now(), 900).index, 900), trackId: 'vir' };
+    const peekRaces = { idFromName: (name: string) => ({ toString: () => name }), get: () => ({ fetch: async () => new Response(JSON.stringify({ waiting: 2, names: ['Al', 'Bea'], race: peeked })) }) };
+    const res = await api('/api/races/waiting', { ONLINE_RACES: 'on', RACES: peekRaces } as unknown as Env);
+    const body = (await res.json()) as { now: number; startsMs: number; waiting: number; races: { index: number; startsMs: number; trackId: string; vehicle: string; laps: number; weekly: boolean; week: string; lapS?: number }[] };
+    const want = racesFrom(nextRaceSlot(body.now, 900).index, 3, 900);
+    check(
+      'GET /api/races/waiting: the next three races with circuit, car, laps and start, and the server\'s clock',
+      body.races.length === 3 && Math.abs(body.now - Date.now()) < 5000 && body.races.every((r, i) => r.index === want[i].index && r.startsMs === want[i].startsMs && r.laps > 0 && r.lapS === undefined) && body.races[1].trackId === want[1].trackId && body.waiting === 2,
+      JSON.stringify(body.races.map((r) => `${r.index} ${r.trackId} ${r.vehicle}`)),
+    );
+    check('and the next one\'s pair is its own server\'s once it has one', body.races[0].trackId === 'vir');
+    const client = parseRaceWaiting(body);
+    check('the game reads the same races from it', client?.races.length === 3 && client.races.map((r) => r.trackId).join() === body.races.map((r) => r.trackId).join());
+  }
+  // A race kept by a server from before (no pair stored): nobody is taken in, and its alarm tells whoever is left to
+  // reload and closes it
+  {
+    const st = fakeState();
+    const old = raceSlot(nextRaceSlot(Date.now(), 1200).index, 1200);
+    st.store.set('meta', { index: old.index, startsMs: old.startsMs });
+    const srv = new RaceServer(st, {} as Env, () => old.startsMs - 5 * 60_000);
+    const ws = new FakeSocket();
+    await srv.connect(ws, 'peer_old', token('o'), old, V);
+    check('a race kept from before the server chose the pairs takes nobody: told to reload', ws.last()?.t === 'update' && ws.closed !== null && st.store.has('meta') && (st.store.get('meta') as { pair?: unknown } | undefined)?.pair === undefined);
+    await srv.alarm();
+    check('and its alarm closes it without a grid', st.store.size === 0);
+  }
+  // The grid order
+  {
+    const times = new Map([['b', 90_000], ['c', 85_000]]);
+    const order = [{ peer: 'a', joinedMs: 1 }, { peer: 'b', joinedMs: 2 }, { peer: 'c', joinedMs: 3 }, { peer: 'd', joinedMs: 4 }].sort(gridOrder(times)).map((e) => e.peer);
+    const none = [{ peer: 'z', joinedMs: 9 }, { peer: 'y', joinedMs: 5 }].sort(gridOrder(new Map())).map((e) => e.peer);
+    check('grid order: fastest board lap first, those without a time after in join order; nobody with a time: join order', order.join() === 'c,b,a,d' && none.join() === 'y,z');
   }
   check('races switched off: no race socket', (await api('/api/races/next', { ...live, ONLINE_RACES: 'off' })).status === 404);
 
