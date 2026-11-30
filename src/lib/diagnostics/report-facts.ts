@@ -1,6 +1,6 @@
 import { pageBuild } from "@/lib/build-id";
 import { isInstalledApp } from "@/lib/install-app";
-import { connectedPads, isLikelyWheel, padDisplayName } from "@/lib/input/device-input";
+import { connectedPads, isLikelyWheel, padBrowserName } from "@/lib/input/device-input";
 import { dualSenseHid } from "@/lib/input/webhid-dualsense";
 import { webHidFfb, wheelFfb } from "@/lib/input/wheel-ffb";
 import { queuedBoardMisses } from "@/lib/net/leaderboard";
@@ -41,7 +41,7 @@ const surfaceOf = (waterMm: number) => (waterMm < 0.03 ? "dry" : waterMm < 0.14 
 
 /** The pads and wheels the browser sees, and what drives the force feedback */
 function devicesLine(settings: PlayerSettings): string | null {
-  const names = connectedPads().map((p) => `${padDisplayName(p.id)}${isLikelyWheel(p) ? " (wheel)" : ""}`);
+  const names = connectedPads().map((p) => `${padBrowserName(p.id)}${isLikelyWheel(p) ? " (wheel)" : ""}`);
   const hid = webHidFfb.status;
   if (hid.state === "ready" && hid.device) names.push(`force feedback over WebHID: ${hid.device}`);
   const bridge = wheelFfb.getStatus();
@@ -57,7 +57,7 @@ function wheelSetup(s: PlayerSettings): WheelSetupFacts {
   const w = s.wheel;
   return {
     input: INPUT_NAMES[s.device],
-    steer: w.steer ? padDisplayName(w.steer.padId) : null,
+    steer: w.steer ? padBrowserName(w.steer.padId) : null,
     pedals: { throttle: w.throttle !== null, brake: w.brake !== null },
     rotationDeg: w.rotationDeg,
     directDrive: w.type === "direct_drive",

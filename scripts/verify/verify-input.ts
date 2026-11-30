@@ -66,6 +66,8 @@ import {
   PAD_TRIGGER_PRESS,
   PAD_TRIGGER_RELEASE,
   padTriggerDown,
+  padBrowserName,
+  padDisplayName,
   PAD_SENSITIVITY,
   padPedals,
   PEDAL_HOLD_MS,
@@ -171,6 +173,17 @@ const pad = (id: string, mapping: string, axes: number[], pressed: number[] = []
 });
 
 console.log('Keyboard bindings');
+check('Xbox One-era pads go by the Xbox Wireless Controller name; other names stay the browser\'s', () => {
+  assert.equal(padDisplayName('Xbox One Controller (STANDARD GAMEPAD Vendor: 045e Product: 02ff)'), 'Xbox Wireless Controller');
+  assert.equal(padDisplayName('Controller (Xbox One For Windows) (Vendor: 045e Product: 02ff)'), 'Xbox Wireless Controller');
+  assert.equal(padDisplayName('Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)'), 'Xbox Wireless Controller');
+  assert.equal(padDisplayName('Xbox 360 Controller (XInput STANDARD GAMEPAD)'), 'Xbox 360 Controller');
+  assert.equal(padDisplayName('DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)'), 'DualSense Wireless Controller');
+  assert.equal(padDisplayName('045e-02ff-Xbox One Controller'), 'Xbox Wireless Controller');
+  // Bug reports keep what the browser said
+  assert.equal(padBrowserName('Xbox One Controller (STANDARD GAMEPAD Vendor: 045e Product: 02ff)'), 'Xbox One Controller');
+});
+
 check('defaults reproduce the original layout', () => {
   const lookup = buildKeyLookup(DEFAULT_KEY_BINDINGS);
   assert.equal(lookup.get('KeyW'), 'throttle');
