@@ -453,6 +453,12 @@ const WARMUP_GENTLE_NEW_MATERIALS = 3;
 
 /** The HUD says the graphics were lowered at most this often (ms); later steps in the meantime go by quietly */
 const QUALITY_NOTICE_GAP_MS = 60_000;
+/**
+ * Automatic quality's rungs that made WebGPU pipelines when a level walk took them mid-drive (RISE night rain race, GT3,
+ * 30 Nov 2026): the transparency layering, the moonlight, the anti-aliasing (the TRAA). The loading warm-up draws
+ * their levels (and the floor) so the steps build nothing
+ */
+const WEBGPU_BUILDING_RUNGS: ReadonlySet<RungId> = new Set<RungId>(["oit", "moonlight", "msaa"]);
 
 /** Slicks or rain tyres for the line's water; a car on slicks keeps its own slick */
 export const autoCompoundFor = (lineWaterMm: number, current: TireCompound | undefined): TireCompound =>
@@ -5299,21 +5305,29 @@ export class DriveSession {
           postFx.warmUpscale(() => unculled(() => postFx.render(0)));
           await gpuDone();
         }
-        // Automatic quality (on by default everywhere now): each level of its ladder drawn once, so a step mid-drive
+        // Automatic quality (on by default everywhere now): the levels of its ladder drawn once, so a step mid-drive
         // builds nothing (measured: WebGL's anti-aliasing rung linked the cut-out foliage's alpha-to-coverage variants
         // and FXAA's program; Ultra's transparency, moonlight and TRAA rungs made pipelines). The default order only:
-        // a reading that moves the order mostly reorders the same independent switches
+        // a reading that moves the order mostly reorders the same independent switches. WebGL draws every level (5-6,
+        // 0.7 s); WebGPU's 41 took 12 s, so it draws the levels whose rung was measured to build, and the floor. Drawn
+        // without warmStages' priming, which shows every stage on and so never the variants without one
         if (settings.graphics.autoQuality && forcedQualityLevel === null && governor.floor > 0) {
           enter("ladder");
           const startedMs = performance.now();
+          const g = settings.graphics;
+          const rungs = ladderFor(g.quality, g.renderScale, planOpts(g)).map((r) => r.id);
+          const levels = rungs
+            .map((id, i) => ({ id, level: i + 1 }))
+            .filter(({ id, level }) => !prepared || WEBGPU_BUILDING_RUNGS.has(id) || level === governor.floor)
+            .map(({ level }) => level);
           try {
-            for (let level = 1; level <= governor.floor && !stop(); level++) {
+            for (const level of levels) {
+              if (stop()) break;
               forcedQualityLevel = level;
               this.applyGraphics();
               const restoreLevel = showHiddenParts();
               try {
-                if (postFx.warmStages) postFx.warmStages(() => unculled(() => postFx.render(0)));
-                else unculled(() => postFx.render(0));
+                unculled(() => postFx.render(0));
               } finally {
                 restoreLevel();
               }
@@ -5327,7 +5341,7 @@ export class DriveSession {
           if (stop()) return;
           unculled(() => postFx.render(0));
           await gpuDone();
-          console.info(`[gpu] automatic quality's ${governor.floor} levels drawn in ${(performance.now() - startedMs).toFixed(0)} ms`);
+          console.info(`[gpu] automatic quality's levels ${levels.join(",")} of ${governor.floor} drawn in ${(performance.now() - startedMs).toFixed(0)} ms`);
         }
         // The physical sky's precompute ran beside the warm-up (startSkyForWarmUp): given a moment more if it is still
         // going, then one more frame with it up (its clouds, the bake's sky, the post chain's sky stage)
