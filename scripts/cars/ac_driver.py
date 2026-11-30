@@ -9,7 +9,8 @@ shift animations. The low-detail model (<NAME>_B.kn5) is rigid parts on the same
 the same model in its own pose.
 
 Output, a child of the GLB's CAR node (read by src/lib/render/ported-driver.ts):
-    DRIVER              at driver3d.ini's POSITION in the car's frame; extras: what the game needs to drive it
+    DRIVER              at the car's origin, as AC seats it (driver3d.ini's POSITION isn't read: `driver_setup`);
+                        extras: what the game needs to drive it
       DRV_DRIVER        the skeleton (kn5 node names with `DRIVER:` as `DRV_`), at rest in the steering animation's
         ...             centre frame: the wheel straight. Rigid parts (helmet, face, neck brace) are meshes on their
                         nodes
@@ -182,24 +183,77 @@ def sample(track, u):
     return mat_of(slerp(q[k], q[k + 1], a), t[k] + a * (t[k + 1] - t[k]), s[k] + a * (s[k + 1] - s[k]))
 
 
-def driver_setup(pac, car_dir, data):
-    """What driver3d.ini sets up, with the files it names, or None (no driver3d.ini, or its model isn't installed)"""
+def stand_in_driver(drivers, name, street):
+    """The installed driver model (content/driver/<model>.kn5) that sits in for one a car names and the player doesn't
+    have: one whose name starts with it (rl_driver: rl_driver_1985), else Kunos's own, which every copy of AC has:
+    driver_no_HANS in a road car, driver in any other. Every AC driver is built on the one RIG_ skeleton, so the car's
+    base pose and steering animation seat any of them (`fit_steer` still checks that the hands find the wheel). None
+    when the folder has neither"""
+    if not os.path.isdir(drivers):
+        return None
+    have = {f[:-4].lower(): f[:-4] for f in os.listdir(drivers) if f.lower().endswith('.kn5')}
+    # The low-detail and partial models beside the full ones (driver_B, driver_lod_b, driver_back) seat nobody
+    full = sorted(k for k in have if not re.search(r'(_b|_lod_b|_back)$', k))
+    low = (name or '').lower()
+    if low:
+        for k in full:
+            if k.startswith(low):
+                return have[k]
+    for k in (('driver_no_hans', 'driver') if street else ('driver', 'driver_no_hans')):
+        if k in have:
+            return have[k]
+    return None
+
+
+def driver_setup(pac, car_dir, data, quiet=False):
+    """What driver3d.ini sets up, with the files it names, or None (no driver3d.ini, or no driver model to seat). A model
+    the player hasn't installed (a mod's own driver it didn't ship), or one an encrypted driver3d.ini hides, is stood in
+    for by an installed one (`stand_in_driver`), said in the log. `quiet`: say nothing (a second read).
+
+    POSITION ([MODEL]) is not read: AC seats the driver by the model's own nodes and the base pose alone. Kunos's 919s
+    and LMP1s say 0.25,0,0, many mods 1,1,1, some 0,0,100 or 20,0,0, and in every one of them the hands find the
+    steering wheel only with the driver at the car's origin"""
     if 'driver3d.ini' not in data:
         return None
     cp = pac.ini(data['driver3d.ini'])
     name = cp.get('MODEL', 'NAME', fallback='').strip()
     content = os.path.dirname(os.path.dirname(os.path.normpath(os.path.abspath(car_dir))))
-    kn5 = os.path.join(content, 'driver', f'{name}.kn5')
+    drivers = os.path.join(content, 'driver')
+    kn5 = os.path.join(drivers, f'{name}.kn5')
+    # Custom Shaders Patch's encrypted data: a driver3d.ini that reads as no ini at all hides which model it seats
+    unread = not name and not cp.sections()
     if not name or not os.path.isfile(kn5):
-        print(f'  driver: {name or "no model"} not found under {os.path.join(content, "driver")}, left out')
-        return None
-    lod = os.path.join(content, 'driver', f'{name}_B.kn5')
+        if not name and not unread:
+            if not quiet:
+                print('  driver: driver3d.ini names no model, left out')
+            return None
+        ui = pac.read_loose_json(os.path.join(car_dir, 'ui', 'ui_car.json'))
+        # A road car (ui_car.json's class or tags: street, or a traffic car's) seats AC's road-car driver, without a HANS
+        road = {'street', 'traffic', 'road'}
+        street = str(ui.get('class') or '').strip().lower() in road or bool(road & {str(t).lower().lstrip('#') for t in ui.get('tags') or []})
+        stand_in = stand_in_driver(drivers, name, street)
+        posed = os.path.isfile(os.path.join(car_dir, 'driver_base_pos.knh'))
+        if stand_in is None or (unread and not posed):
+            if not quiet:
+                print(f'  driver: {name}.kn5 not found under {drivers}, left out' if name else
+                      '  driver: driver3d.ini can\'t be read (encrypted), left out')
+            return None
+        if not quiet:
+            kunos = stand_in.lower() in ('driver', 'driver_no_hans')
+            print(f"  driver: {f'{name}.kn5 is not installed under {drivers}' if name else 'driver3d.ini is encrypted'}: "
+                  f"{stand_in} sits in for it ({f'''AC's{' road-car' if street else ''} driver''' if kunos else 'an installed driver of its name'})")
+        name = stand_in
+        kn5 = os.path.join(drivers, f'{name}.kn5')
+    lod = os.path.join(drivers, f'{name}_B.kn5')
     anim = os.path.join(car_dir, 'animations')
     steer = cp.get('STEER_ANIMATION', 'NAME', fallback='steer.ksanim').strip()
     hide = []
     for sec in cp.sections():
         if sec.startswith('HIDE_OBJECT_') and cp.get(sec, 'NAME', fallback='').strip():
             hide.append(cp.get(sec, 'NAME').strip())
+    if unread:
+        # What every AC driver hides from its own eyes
+        hide = ['DRIVER:HELMET', 'DRIVER:GEO_Driver_FACE']
     shift = None
     if cp.has_section('SHIFT_ANIMATION'):
         s = cp['SHIFT_ANIMATION']
@@ -215,9 +269,13 @@ def driver_setup(pac, car_dir, data):
         'kn5': kn5,
         'lod': lod if os.path.isfile(lod) else None,
         'knh': os.path.join(car_dir, 'driver_base_pos.knh'),
-        'position': pac.vec3(cp.get('MODEL', 'POSITION', fallback='0,0,0')),
+        # The driver's place in the car: its origin (POSITION isn't read, as the docstring says)
+        'position': np.zeros(3),
+        # What driver3d.ini says all the same, for the log
+        'iniPosition': pac.vec3(cp.get('MODEL', 'POSITION', fallback='0,0,0')),
         'steer': os.path.join(anim, steer),
-        'lock': float(cp.get('STEER_ANIMATION', 'LOCK', fallback='360')),
+        # As AC reads it (`_atof`: a value may run on into a comment)
+        'lock': pac._atof(cp.get('STEER_ANIMATION', 'LOCK', fallback='360')) or 360.0,
         'shift_up': os.path.join(anim, 'shift_up.ksanim'),
         'shift_dw': os.path.join(anim, 'shift_dw.ksanim'),
         'shift': shift,
@@ -554,8 +612,14 @@ def add_driver(pac, writer, pool, car_dir, data, shift, steer_frame, skin):
 
     # The low-detail model at rest, one mesh per material, in the driver's frame
     lod_info = None
+    lod_read = None
     if setup['lod']:
-        _, lmats, lnodes = pac.read_kn5(setup['lod'])
+        try:
+            lod_read = pac.read_kn5(setup['lod'])
+        except pac.EncryptedKn5 as err:
+            print(f'  driver LOD left out: {err}')
+    if lod_read:
+        _, lmats, lnodes = lod_read
         lws = worlds_of(lnodes, posed_locals(lnodes, knh, clip, 0.5))
         groups = {}
         for i, n in enumerate(lnodes):
@@ -675,7 +739,7 @@ def export_driver_skins(pac, car_dir, out_dir, ids, default_skin, jpeg_quality, 
     """Each skin's driver livery files (its helmet, suit and gloves where they differ from the default skin's, which the
     GLB wears) into <out_dir>/<skin id>/: {skin folder: [files]}"""
     data = pac.read_car_data(car_dir)
-    setup = driver_setup(pac, car_dir, data)
+    setup = driver_setup(pac, car_dir, data, quiet=True)
     if setup is None:
         return {}
     drv = driver_materials(pac, car_dir, setup)

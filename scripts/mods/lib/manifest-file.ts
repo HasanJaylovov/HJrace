@@ -15,7 +15,15 @@ export interface PackageInfo {
   version: string;
   description?: string;
   credit: ModCredit;
+  /** The name of the folder it was imported from, which the package keeps (IMPORTED_FROM) */
+  importedFrom?: string;
 }
+
+/**
+ * The file in an imported package that names the folder it came from (the name alone), so that another mod with the
+ * same author and name is given a package of its own rather than replacing this one (importer.ts importTarget)
+ */
+export const IMPORTED_FROM = "imported-from.txt";
 
 /** A credit as the converters write it (scripts/tracks: `title`, `author`, `url`, `short`, `license`, `licenseUrl`) */
 export interface SourceCredit {
@@ -124,8 +132,10 @@ export const withSkin = (m: ModManifest, s: ModCarSkin): ModManifest => ({
 });
 
 /** Writes mod.json, its keys in the order the docs show them */
-export function writeManifest(packageDir: string, m: ModManifest): void {
+export function writeManifest(packageDir: string, m: ModManifest, importedFrom?: string): void {
   mkdirSync(packageDir, { recursive: true });
+  if (importedFrom) writeFileSync(join(packageDir, IMPORTED_FROM), `${importedFrom}
+`);
   const ordered = {
     format: m.format,
     id: m.id,

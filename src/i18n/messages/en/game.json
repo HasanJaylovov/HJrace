@@ -311,7 +311,8 @@
     "board": "Open / close lap board",
     "headlights": "Headlights on / off",
     "headlightFlash": "Flash headlights (hold)",
-    "pitLimiter": "Pit speed limiter"
+    "pitLimiter": "Pit speed limiter",
+    "driveMode": "Next drive mode (hybrid / electric)"
   },
   "padActions": {
     "shiftUp": "Gear up",
@@ -337,7 +338,8 @@
     "board": "Open / close lap board",
     "headlights": "Headlights (tap: flash, hold: on / off)",
     "headlightFlash": "Flash headlights (hold)",
-    "pitLimiter": "Pit speed limiter"
+    "pitLimiter": "Pit speed limiter",
+    "driveMode": "Next drive mode (hybrid / electric)"
   },
   "pedals": {
     "throttle": "Throttle",

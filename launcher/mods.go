@@ -262,7 +262,9 @@ func listPackage(pkg *os.Root) ([]string, treeStamp, error) {
 			if d.Name() == "__MACOSX" {
 				return fs.SkipDir
 			}
-			if info, err := d.Info(); err == nil {
+			// Stat afresh, as for a file: on Windows the listing's time is the copy NTFS keeps in the parent folder,
+			// which it brings up to date lazily, so it could differ between two walks with nothing changed
+			if info, err := fs.Stat(fsys, p); err == nil {
 				note(p+"/", info)
 			}
 			return nil

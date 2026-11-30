@@ -12,7 +12,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { circuitIdFrom, licenceNotice, packageVersion, trackLicence, type AutoEntry } from "../mods/importers/ac-track";
+import { circuitIdFrom, kunosLicence, licenceNotice, packageVersion, trackLicence, type AutoEntry } from "../mods/importers/ac-track";
 import { PERSONAL_USE_NOTE } from "../mods/lib/licences";
 import { packageCredit, packageIdFrom } from "../mods/lib/manifest-file";
 import { REPO_ROOT } from "../mods/lib/toolchain";
@@ -38,7 +38,8 @@ type Entry = AutoEntry & {
   models_ini?: string | null;
   physicsNodeOverrides?: [string, string][];
   physicsOverridesFirst?: boolean;
-  _auto: AutoEntry["_auto"] & { facts: { key: string; value: unknown; from: string }[]; models: string[] };
+  kn5Placements?: { file: string; position: number[]; rotation: number[] }[];
+  _auto: AutoEntry["_auto"] & { facts: { key: string; value: unknown; from: string }[]; models: string[]; placed?: string[] };
 };
 
 const tmp = mkdtempSync(join(tmpdir(), "ac-track-"));
@@ -198,8 +199,8 @@ IS_PITLANE=1
   check("several layouts and none chosen: refused, with the layouts listed", !several.entry && /gp/.test(several.error) && /short/.test(several.error) && /Test Park Short Course/.test(several.error) && !/nolane/.test(several.error), several.error.split("\n").slice(-4).join(" | "));
   const { entry: gp, error: gpErr } = entryOf("autotest_park", ["--src", park, "--layout", "gp"]);
   check("--layout by folder: the words every layout's name starts with are the circuit's name", gp?.name === "Test Park" && gp.layout === "Grand Prix" && gp.layout_dir === "gp", gpErr.slice(-200));
-  check("its models: the INI's, without a model it moves, a moving object or a missing file", JSON.stringify(gp?.kn5_files) === '["testpark.kn5","park_gp.kn5"]', JSON.stringify(gp?.kn5_files));
-  check("... and says which it left out", !!gp && ["heli.kn5", "balloon.kn5", "missing.kn5"].every((f) => gp._auto.models.some((n) => n.startsWith(f))));
+  check("its models: the INI's, without a model it places elsewhere, a moving object or a missing file", JSON.stringify(gp?.kn5_files) === '["testpark.kn5","park_gp.kn5"]', JSON.stringify(gp?.kn5_files));
+  check("... and says which it left out, and the one it places", !!gp && ["balloon.kn5", "missing.kn5"].every((f) => gp._auto.models.some((n) => n.startsWith(f))) && JSON.stringify(gp.kn5Placements) === '[{"file":"heli.kn5","position":[10,50,0],"rotation":[0,0,0]}]' && gp._auto.placed?.[0] === "heli.kn5: placed by models_gp.ini", JSON.stringify([gp?._auto.models, gp?._auto.placed]));
   check("its length from \"4.2km\", its country from \"UK\"", gp?._auto.uiLengthM === 4200 && gp.country === "United Kingdom");
   const gpLic = trackLicence(park, "gp", undefined);
   check("an open licence in the mod: shared under it, no personal-use note", !!gp && gpLic.license === "CC BY-SA 4.0" && !gpLic.personal && !gpLic.note, gpLic.license);
@@ -249,27 +250,33 @@ IS_PITLANE=1
   check("a folder without an AI lane: refused, saying what it needs", /fast_lane\.ai/.test(entryOf("autotest_none", ["--src", empty]).error));
   check("an id the game uses: refused", /taken|game/.test(entryOf("rwanda_official", ["--src", ring]).error));
 
-  // Kunos's own circuits, and mods made of them: refused before anything is read or built
+  // Kunos's own circuits, and mods made of them: converted from the player's own copy, for their own use only. An
+  // encrypted model is refused before anything is built
   const kunosMod = (folder: string, files: Record<string, string>, ui: Record<string, string> = {}) => {
     const dir = join(tmp, "kunos", folder);
     write(join(dir, "ai", "fast_lane.ai"), "lane");
     write(join(dir, "ui", "ui_track.json"), JSON.stringify({ name: "A Circuit", ...ui }));
     for (const [f, data] of Object.entries(files)) write(join(dir, f), data);
-    return entryOf("autotest_kunos", ["--src", dir]);
+    return { dir, ...entryOf("autotest_kunos", ["--src", dir]) };
   };
   const refusedAs = (r: { entry?: Entry; error: string }, why: RegExp) => !r.entry && /refused: /.test(r.error) && why.test(r.error);
+  const kunosAs = (r: { entry?: Entry; error: string }, why: RegExp) => !!r.entry && why.test(r.entry._auto.kunos ?? "");
   const ksFolder = kunosMod("ks_test_circuit", { "ks_test_circuit.kn5": "sc6969" });
-  check('a "ks_" circuit is refused', refusedAs(ksFolder, /"ks_test_circuit" is one of Kunos's own circuits/), ksFolder.error.split("\n").at(-1));
+  check('a "ks_" circuit converts, as Kunos\'s', kunosAs(ksFolder, /"ks_test_circuit" is one of Kunos's own circuits/), ksFolder.error.split("\n").at(-1));
+  check("... credited to Kunos Simulazioni when ui_track.json names no author", ksFolder.entry?.credit.author === "Kunos Simulazioni", String(ksFolder.entry?.credit.author));
+  const ksLic = kunosLicence(trackLicence(ksFolder.dir, "", { license: "CC-BY-4.0" }), ksFolder.entry?._auto.kunos);
+  check("... for personal use only, whatever licence the settings name", ksLic.personal && ksLic.license === "unknown" && !!ksLic.kunos && /Kunos Simulazioni's own circuit/.test(licenceNotice(ksFolder.entry as AutoEntry, ksLic).join("\n")), `${ksLic.license} ${ksLic.personal}`);
   const baseGame = kunosMod("imola", { "imola.kn5": "sc6969" });
-  check("one of the base game's circuits is refused", refusedAs(baseGame, /base game's own circuits/), baseGame.error.split("\n").at(-1));
+  check("one of the base game's circuits converts, as Kunos's", kunosAs(baseGame, /base game's own circuits/), baseGame.error.split("\n").at(-1));
   const ksModel = kunosMod("my_circuit", { "my_circuit.kn5": "sc6969", "ks_props.kn5": "sc6969" });
-  check('a renamed mod holding a "ks_" model is refused', refusedAs(ksModel, /"ks_props\.kn5" is one of Kunos's own/), ksModel.error.split("\n").at(-1));
+  check('a renamed mod holding a "ks_" model converts, as Kunos\'s', kunosAs(ksModel, /"ks_props\.kn5" is one of Kunos's own/), ksModel.error.split("\n").at(-1));
   const byKunos = kunosMod("my_circuit2", { "my_circuit2.kn5": "sc6969" }, { author: "Kunos Simulazioni", url: "https://www.assettocorsa.net" });
-  check("a ui_track.json naming Kunos is refused", refusedAs(byKunos, /names Kunos/), byKunos.error.split("\n").at(-1));
+  check("a ui_track.json naming Kunos converts, as Kunos's", kunosAs(byKunos, /names Kunos/), byKunos.error.split("\n").at(-1));
   const encrypted = kunosMod("my_circuit3", { "my_circuit3.kn5": "ENCRYPTEDxxxx" });
   check("an encrypted model is refused", refusedAs(encrypted, /"my_circuit3\.kn5" is encrypted/), encrypted.error.split("\n").at(-1));
   const modders = kunosMod("my_circuit4", { "my_circuit4.kn5": "sc6969" }, { author: "J. Doe" });
-  check("a modder's circuit is not Kunos's", !!modders.entry, modders.error.slice(-200));
+  check("a modder's circuit is not Kunos's", !!modders.entry && !modders.entry._auto.kunos, modders.error.slice(-200));
+  check("... and its licence is the mod's to decide", !kunosLicence(trackLicence(modders.dir, "", { license: "CC-BY-4.0" }), modders.entry?._auto.kunos).kunos);
   check("no country or city in ui_track.json: \"Unknown\", guessed, and left out of the description", modders.entry?.country === "Unknown" && modders.entry.city === "Unknown" && guessed(modders.entry, "country") && guessed(modders.entry, "city") && !/Unknown/.test(modders.entry.description ?? ""), `${modders.entry?.country}/${modders.entry?.city}: ${modders.entry?.description}`);
 
   // --- The mods on this machine, against their hand-written entries ---

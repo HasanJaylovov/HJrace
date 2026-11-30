@@ -6,10 +6,15 @@
  *
  * Starts: the current line and a minimum-curvature line (TUM's starting point for its lap-time optimisation); each is
  * refined by projected gradient descent with finite-difference gradients and a backtracking step, and the faster wins.
+ *
+ * Both searches move a few controls at a time and price each move with line-cost-incremental.ts, which works the cost
+ * out again only where the move changed it and gets the whole-lap value to the last bit: the same search, done in a
+ * time that grows with the circuit's length rather than with its square.
  */
 import { pathGeometry, type AiTrack } from '../../../src/lib/sim/ai/ai-track';
 import { G, type CarLimits } from '../../../src/lib/sim/ai/ggv';
 import { planSpeeds, type SpeedPlan } from '../../../src/lib/sim/ai/speed-plan';
+import { IncrementalCurvatureEnergy, IncrementalLineCost } from './line-cost-incremental';
 
 export interface LineBounds {
   lo: Float64Array;
@@ -120,6 +125,14 @@ export interface OptOptions {
   run?: RunSpec;
   /** Control points the search leaves where the start put them (1): a seeded shape kept on purpose (`--lock`) */
   locked?: Uint8Array;
+  /** Called as the search goes (after each move tried), with the share of its schedule done, 0 to 1 */
+  progress?: (done: number) => void;
+  /**
+   * Stop at this time (Date.now(), ms) and return the best line so far (`timedOut`): a mod's import, where waiting
+   * an hour for the last hundredths is worse than a line a little slower. The search only ever keeps a quicker line,
+   * so wherever it stops the line is the best it has found
+   */
+  deadline?: number;
 }
 
 /** A point-to-point course (a hill climb): timed from rest at the start line (grid point 0) to the finish (`finishI`) */
@@ -153,6 +166,8 @@ export interface OptResult {
   lapS: number;
   cost: number;
   iters: number;
+  /** Stopped at `deadline` before the schedule's end */
+  timedOut?: boolean;
 }
 
 function curvatureRatePenalty(kappa: Float64Array, ds: number): number {
@@ -264,7 +279,15 @@ export function lineCost(
 }
 
 /** Minimum Σκ²·ds line by projected gradient on the controls (a smooth, symmetric starting line) */
-export function minCurvatureLine(param: LineParam, b: LineBounds, start: Float64Array, iters = 300): Float64Array {
+export function minCurvatureLine(
+  param: LineParam,
+  b: LineBounds,
+  start: Float64Array,
+  iters = 300,
+  progress?: (done: number) => void,
+  /** Stop at this time (Date.now(), ms) with the line so far (OptOptions.deadline) */
+  deadline?: number
+): Float64Array {
   const t = param.t;
   const cb = param.controlBounds(b);
   const c = Float64Array.from(start);
@@ -276,14 +299,22 @@ export function minCurvatureLine(param: LineParam, b: LineBounds, start: Float64
     return s;
   };
   let f = cost(c);
+  // The gradient moves one control at a time: priced where it changes the line only (the same sum, to the last bit)
+  const energy = new IncrementalCurvatureEnergy(t, param, b, c);
+  let exact = energy.current === f;
   let step = 0.5;
   const grad = new Float64Array(param.m);
   const h = 0.02;
   for (let it = 0; it < iters && step > 0.002; it++) {
+    if (deadline !== undefined && Date.now() > deadline) break;
+    progress?.(it / iters);
     for (let k = 0; k < param.m; k++) {
       const keep = c[k];
       c[k] = keep + h;
-      grad[k] = (cost(c) - f) / h;
+      if (exact) {
+        grad[k] = (energy.trial(k, k) - f) / h;
+        energy.reject();
+      } else grad[k] = (cost(c) - f) / h;
       c[k] = keep;
     }
     let gmax = 0;
@@ -296,6 +327,10 @@ export function minCurvatureLine(param: LineParam, b: LineBounds, start: Float64
       if (ft < f) {
         c.set(trial);
         f = ft;
+        if (exact && energy.reset() !== f) {
+          exact = false;
+          console.error('minCurvatureLine: the incremental curvature energy no longer matches its own sum (line-cost-incremental.ts); using the whole-lap sum');
+        }
         step *= 1.3;
         break;
       }
@@ -324,7 +359,20 @@ export function optimiseLapTime(param: LineParam, b: LineBounds, limits: CarLimi
   const grid = new Float64Array(t.n);
   const evalC = () => lineCost(t, param.toGrid(c, b, grid), limits, smoothW, opts.walls, opts.straightW ?? 0, opts.run);
   const locked = opts.locked;
-  let cur = evalC();
+  // Each move is priced where it changed the line (line-cost-incremental.ts), to lineCost's last bit. That is checked
+  // against lineCost at the start and after each sweep; should they ever differ (speed-plan.ts changed and the copy of
+  // its arithmetic there did not), the search carries on with lineCost itself
+  const model = new IncrementalLineCost(t, param, b, limits, c, smoothW, opts.walls, opts.straightW ?? 0, opts.run);
+  let exact = true;
+  const checkExact = () => {
+    const full = evalC();
+    if (exact && !model.matches(full)) {
+      exact = false;
+      console.error('optimiseLapTime: the incremental cost no longer matches lineCost (line-cost-incremental.ts); using lineCost for every move');
+    }
+    return full;
+  };
+  let cur: { cost: number; lapS: number } = checkExact();
   let sweeps = 0;
   const saved = new Float64Array(64);
   const schedule: [number, number[]][] = [
@@ -334,15 +382,27 @@ export function optimiseLapTime(param: LineParam, b: LineBounds, limits: CarLimi
     [1, [0.2, 0.1, 0.05]],
     [0, [0.1, 0.05]],
   ];
-  for (const [half, deltas] of schedule) {
+  // Progress in moves tried, a wide bump's weighted for the longer stretch of line it moves
+  const bumpWork = (half: number) => 1 + half / 4;
+  let total = 0, done = 0;
+  for (const [half, deltas] of schedule) total += deltas.length * maxSweeps * Math.ceil(m / Math.max(1, Math.ceil(half / 2))) * bumpWork(half);
+  let timedOut = false;
+  search: for (const [half, deltas] of schedule) {
     const w: number[] = [];
     for (let j = -half; j <= half; j++) w.push(half === 0 ? 1 : 0.5 * (1 + Math.cos((Math.PI * j) / (half + 1))));
     const stride = Math.max(1, Math.ceil(half / 2));
+    const sweepWork = Math.ceil(m / stride) * bumpWork(half);
     for (const delta of deltas) {
       for (let sweep = 0; sweep < maxSweeps; sweep++) {
         sweeps++;
         let improved = 0;
         for (let k0 = 0; k0 < m; k0 += stride) {
+          if (opts.deadline !== undefined && Date.now() > opts.deadline) {
+            timedOut = true;
+            break search;
+          }
+          done += bumpWork(half);
+          opts.progress?.(done / total);
           let accepted = false;
           for (const dir of [1, -1]) {
             for (let run = 0; run < 6; run++) {
@@ -355,11 +415,13 @@ export function optimiseLapTime(param: LineParam, b: LineBounds, limits: CarLimi
                 c[k] = v;
               }
               if (!changed) break;
-              const r = evalC();
+              const r = exact ? model.trial(k0 - half, k0 + half) : evalC();
               if (r.cost < cur.cost - 1e-5) {
+                if (exact) model.accept();
                 cur = r;
                 accepted = true;
               } else {
+                if (exact) model.reject();
                 for (let j = -half; j <= half; j++) c[(k0 + j + m) % m] = saved[j + half];
                 break;
               }
@@ -368,10 +430,16 @@ export function optimiseLapTime(param: LineParam, b: LineBounds, limits: CarLimi
           }
           if (accepted) improved++;
         }
+        if (exact) checkExact();
         opts.log?.(`  bump ±${half} δ ${delta} sweep ${sweep}: lap ${cur.lapS.toFixed(3)} s, cost ${cur.cost.toFixed(3)} (${improved} moves kept)`);
-        if (improved < 2) break;
+        if (improved < 2) {
+          // The sweeps this step size will not run
+          done += (maxSweeps - 1 - sweep) * sweepWork;
+          break;
+        }
       }
     }
   }
-  return { n: param.toGrid(c, b), lapS: cur.lapS, cost: cur.cost, iters: sweeps };
+  opts.progress?.(timedOut ? done / total : 1);
+  return { n: param.toGrid(c, b), lapS: cur.lapS, cost: cur.cost, iters: sweeps, timedOut };
 }

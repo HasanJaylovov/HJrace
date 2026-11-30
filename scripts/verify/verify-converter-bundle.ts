@@ -9,7 +9,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, relative } from "node:path";
+import { join, relative, resolve } from "node:path";
 
 let failed = 0;
 function check(name: string, ok: boolean, detail = ""): void {
@@ -62,10 +62,20 @@ async function main(): Promise<void> {
     const listed = node([join(out, manifest.modTool), "import"]);
     check("the bundled mod tool loads every importer", listed.status === 0 && importers.every((n) => listed.stdout.includes(n)), listed.stderr.trim());
 
-    // The racing-line optimiser runs from the converter's root, as build_track.py runs it, and reads the circuit there
+    // The racing-line optimiser runs from the converter's root, as build_track.py runs it, and reads the circuit there.
+    // Node names the missing file as it was opened (relative to that root) or, on Windows with Node 24, by its absolute
+    // path with backslashes: either way it must be the converter's own
     const optimiser = node([join(out, "scripts", "ai", "optimize-lines.mjs"), "--track", "no_such_circuit"], out);
     const missing = optimiser.stderr.split("\n").find((l) => l.includes("ENOENT")) ?? "";
-    check("the bundled optimiser runs and reads the circuit from the converter's public/tracks", missing.includes("public/tracks/no_such_circuit/track_data.json"), missing || optimiser.stderr.trim().slice(0, 160));
+    const opened = /'([^']+)'/.exec(missing)?.[1];
+    const expected = join(out, "public", "tracks", "no_such_circuit", "track_data.json");
+    check(
+      "the bundled optimiser runs and reads the circuit from the converter's public/tracks",
+      opened !== undefined && resolve(out, opened).toLowerCase() === expected.toLowerCase(),
+      missing || optimiser.stderr.trim().slice(0, 160),
+    );
+    // Its worker threads each load their own bundle by its file (scripts/ai/lib/line-workers.ts)
+    check("the optimiser's worker-thread script is bundled beside it", existsSync(join(out, "scripts", "ai", "lib", "line-worker.mjs")));
     const compressor = node([join(out, "scripts", "tracks", "compress-track-glb.mjs")]);
     check("the GLB compressor runs from its bundle", /usage/i.test(compressor.stdout + compressor.stderr), (compressor.stdout + compressor.stderr).trim().slice(0, 80));
 

@@ -115,6 +115,12 @@ import {
   DEFAULT_FRICTION_LIMIT_ANGLE_DEG,
   type DamperControllerData,
   type DamperSettingsUnits,
+  type DeliveryControl,
+  type DeliveryInput,
+  type EAxleBattery,
+  type ElectricDriveData,
+  type ElectricDriveMode,
+  lutPeakPowerW,
   type ExponentialPlankData,
   F12026_CAR_CONFIG,
   type PerformanceModeData,
@@ -297,6 +303,22 @@ const DIFF_HISPD_BLEND_KMH = 20;
 const AWD_THROTTLE_ENGAGE = 0.05;
 /** Brake pedal by which the centre coupling has let go: an electronic coupling releases on the brakes (ABS) */
 const AWD_BRAKE_RELEASE = 0.1;
+/** The electric axle's battery charge (share of full) below which its torque fades to none */
+const E_AXLE_FADE_CHARGE = 0.02;
+/** The charge a hybrid's mode that holds it keeps the battery at, where the mode doesn't say (`ElectricDriveMode.holdCharge`) */
+const ED_HOLD_CHARGE = 0.8;
+/** How far below its hold charge such a mode's motors have eased off to nothing (0..1 of the battery) */
+const ED_HOLD_BAND = 0.5;
+/** Share of the power the motors take as generators that reaches the electric axle's battery */
+const E_AXLE_CHARGE_EFFICIENCY = 0.9;
+/** Deceleration the motors brake the car with as generators at most (g): Porsche's figure for the 918 Spyder */
+const E_AXLE_REGEN_MAX_G = 0.5;
+/** Brake pedal above which the engine stops charging the electric axle's battery (the motors regenerate instead) */
+const E_AXLE_ENGINE_CHARGE_BRAKE = 0.05;
+/** The recovery share a battery kept as Assetto Corsa keeps it runs at, where it doesn't say (`ElectricDriveAccounting.recovery`) */
+const AC_RECOVERY = 0.5;
+/** A delivery stage's filtered value takes its table's value at once from this close (`DeliveryStage.filterS`) */
+const DELIVERY_FILTER_SNAP = 0.001;
 /** Outer-step FFB samples kept per frame for the 500 Hz bridge (≈ one 60 Hz frame; the newest are kept) */
 const FFB_SUBFRAME_MAX = 8;
 /** Caster (mechanical) trail when the chassis data has none: keeps the wheel weighted once the pneumatic trail collapses */
@@ -1277,6 +1299,29 @@ export class VehiclePhysics {
   public centreCouplingTorqueNm = 0;
   /** Locking torque of the coupled axle's differential (Nm); 0 without AWD */
   public coupledLockTorqueNm = 0;
+  /** The wheels (left, right) of the axle the engine doesn't drive, which an electric axle (`CarPhysicsConfig.eAxle`) drives */
+  private readonly eAxleWheels: readonly [number, number];
+  /** Torque the electric axle drives its wheels with (Nm on the axle); 0 without one */
+  public eAxleTorqueNm = 0;
+  /** The electric axle's torque vectoring (`EAxleData.vectoring`, 0..1): 0 without */
+  private readonly eAxleVectoring: number;
+  /** The share of the electric axle's torque its left wheel gets (0.5 without vectoring) */
+  public eAxleLeftShare = 0.5;
+  /** The electric axle's battery (`EAxleData.battery`), null where it never runs flat */
+  private readonly eAxleBattery: EAxleBattery | null;
+  /** What the electric axle's battery holds when full (J): its seconds at the motors' peak power */
+  private readonly eAxleBatteryJ: number;
+  /** What the electric axle's battery holds (0..1 of full); 1 without one */
+  public eAxleCharge = 1;
+  /** A hybrid's or an electric car's own drive (`CarPhysicsConfig.electricDrive`); null on a car its performance modes run */
+  private readonly electricDrive: ElectricDriveData | null;
+  /** The driver's mode on such a car (an index into `ElectricDriveData.modes`); 0 without one */
+  public electricDriveMode = 0;
+  /** Each delivery stage's table, by mode, for the motor at the gearbox and the one on the other axle */
+  private readonly deliveryLuts: ReadonlyArray<{ crank: Lut[]; axle: Lut[] }>;
+  /** The delivery stages' filtered values in the mode in use (`DeliveryStage.filterS`), from 0 when the mode is chosen */
+  private readonly crankDeliveryFilter = new Float64Array(16);
+  private readonly axleDeliveryFilter = new Float64Array(16);
   /** Road-wheel angle at full lock (rad); the garage's steering ratio changes it */
   public maxSteerRad: number;
   /** Garage: static toe per axle (rad, + = toe-in), engine braking and brake duct cooling relative to the baseline */
@@ -1453,6 +1498,10 @@ export class VehiclePhysics {
   public extraRechargeJ = 0;
   /** The ERS-K's power runs to Overtake's curve (under `ERSData.regulations` 'f1-2026'): the adapter's call */
   public ersOvertake = false;
+  /** The push button held on a car with its own drive whose data lets it override the controllers (`ElectricDriveAccounting.buttonOverride`) */
+  public electricDriveButton = false;
+  /** The pit lane's speed limiter holding the car back: a battery kept as the game keeps it gives nothing (the adapter's) */
+  public electricDrivePitLimited = false;
   /** The driver's Boost held (under the 2026 rules): the adapter's */
   public ersBoost = false;
   /** The share of Overtake's power over the normal curve used (1; less for the game's Automatic Overtake) */
@@ -1516,6 +1565,10 @@ export class VehiclePhysics {
     deployVsGear: Lut;
     /** `EngineData.torqueByGear`: open-loop forward-gear ICE torque multiplier (gear → 0..1) */
     torqueByGear: Lut | null;
+    /** `AwdData.centre.maxTorqueByGear`: the centre coupling's most torque in each forward gear (gear → Nm) */
+    awdCentreByGear: Lut | null;
+    /** `EAxleData.torqueLut`: the electric axle's torque at full throttle (wheel rpm → Nm on the axle) */
+    eAxle: Lut | null;
     /** `ERSData.mguH.harvestCurve`: MGU-H exhaust harvest fraction against engine speed (rpm → 0..1) */
     mguHHarvest: Lut | null;
     /** `EngineData.outputPowerCap`: the limit at the driven shafts (rpm → kW) and its change with road speed */
@@ -1705,6 +1758,16 @@ export class VehiclePhysics {
     this.brakeDuctShare = cfg.brakes.ductShare ?? 1;
     this.drivenWheels = cfg.drivenAxle === 'front' ? [0, 1] : [2, 3];
     this.coupledWheels = cfg.awd ? (cfg.drivenAxle === 'front' ? [2, 3] : [0, 1]) : null;
+    this.eAxleWheels = cfg.drivenAxle === 'front' ? [2, 3] : [0, 1];
+    this.eAxleVectoring = clamp(cfg.eAxle?.vectoring ?? 0, 0, 1);
+    this.eAxleBattery = cfg.eAxle?.battery ?? null;
+    this.eAxleBatteryJ = this.eAxleBattery && cfg.eAxle ? this.eAxleBattery.dischargeS * lutPeakPowerW(cfg.eAxle.torqueLut) : 0;
+    this.electricDrive = cfg.electricDrive ?? null;
+    this.deliveryLuts = (this.electricDrive?.modes ?? []).map((m) => ({
+      crank: (m.crank ?? []).map((st) => new Lut(st.lut)),
+      axle: (m.axle ?? []).map((st) => new Lut(st.lut)),
+    }));
+    if (this.electricDrive) this.electricDriveMode = clamp(Math.round(this.electricDrive.defaultMode), 0, this.electricDrive.modes.length - 1);
     this.drivenPairs = this.coupledWheels ? [this.drivenWheels, this.coupledWheels] : [this.drivenWheels];
     this.allDrivenWheels = this.drivenPairs.flat();
     // Body axes: X = left (pitch), Y = up (yaw), Z = forward (roll)
@@ -1715,7 +1778,8 @@ export class VehiclePhysics {
     this.torsionC = tor ? tor.torsionalDampingNmsPerDeg * RAD2DEG : 0;
     this.torsionFrontShare = clamp(tor?.frontRollInertiaShare ?? 0.46, 0.2, 0.8);
     this.torsionMaxRad = (tor?.maxTwistDeg ?? 2.5) * DEG2RAD;
-    const dials = cfg.hybridDials;
+    // A car with its own drive modes runs them, not a prototype base's dials
+    const dials = cfg.electricDrive ? undefined : cfg.hybridDials;
     if (dials) {
       this.motorDeployKw = dials.deployStepsKw[dials.defaultDeployIndex] ?? null;
       this.regenKw = dials.regenStepsKw[dials.defaultRegenIndex] ?? null;
@@ -1756,6 +1820,8 @@ export class VehiclePhysics {
       mgukHarvest: new Lut(cfg.ers.coastLut),
       deployVsGear: new Lut(cfg.ers.deployVsGear ?? [[0, 1], [1, 1]]),
       torqueByGear: cfg.engine.torqueByGear ? new Lut(cfg.engine.torqueByGear) : null,
+      awdCentreByGear: cfg.awd?.centre.maxTorqueByGear ? new Lut(cfg.awd.centre.maxTorqueByGear) : null,
+      eAxle: cfg.eAxle ? new Lut(cfg.eAxle.torqueLut) : null,
       mguHHarvest: cfg.ers.mguH ? new Lut(cfg.ers.mguH.harvestCurve) : null,
       powerCap: cfg.engine.outputPowerCap ? new Lut(cfg.engine.outputPowerCap.curve) : null,
       powerCapVsSpeed: cfg.engine.outputPowerCap?.vsSpeedKmh ? new Lut(cfg.engine.outputPowerCap.vsSpeedKmh) : null,
@@ -2004,6 +2070,88 @@ export class VehiclePhysics {
     this.onEvent?.({ type: 'CHANGED_PERFORMANCE_MODE', mode });
   }
 
+  /** The modes of a car with its own drive (`ElectricDriveData`), by name; empty on one its performance modes run */
+  public electricDriveModes(): string[] {
+    return this.electricDrive ? this.electricDrive.modes.map((m) => m.name) : [];
+  }
+
+  /** Choose a hybrid's or an electric car's mode (`ElectricDriveData.modes`) by its index; nothing on another car */
+  public setElectricDriveMode(index: number): void {
+    const ed = this.electricDrive;
+    if (!ed || !Number.isFinite(index)) return;
+    const i = clamp(Math.round(index), 0, ed.modes.length - 1);
+    if (i === this.electricDriveMode) return;
+    this.electricDriveMode = i;
+    this.crankDeliveryFilter.fill(0);
+    this.axleDeliveryFilter.fill(0);
+  }
+
+  /** What a delivery control reads now (`DeliveryInput`) */
+  private deliveryInput(input: DeliveryInput, inp: VehicleInputs, speedKmh: number, rpm: number): number {
+    const W = this.wheels;
+    switch (input) {
+      case 'throttle':
+        return clamp(inp.throttle, 0, 1);
+      case 'brake':
+        return clamp(inp.brake, 0, 1);
+      case 'gear':
+        return this.gear;
+      case 'speedKmh':
+        return speedKmh;
+      case 'rpm':
+        return rpm;
+      // The driven wheels': the engine's axle, or all four on a four-wheel-drive car
+      case 'slipRatioMax': {
+        const [dl, dr] = this.drivenWheels;
+        return this.config.awd ? Math.max(W[0].slipRatio, W[1].slipRatio, W[2].slipRatio, W[3].slipRatio) : Math.max(W[dl].slipRatio, W[dr].slipRatio);
+      }
+      case 'slipRatioAvg': {
+        const [dl, dr] = this.drivenWheels;
+        return this.config.awd ? 0.25 * (W[0].slipRatio + W[1].slipRatio + W[2].slipRatio + W[3].slipRatio) : 0.5 * (W[dl].slipRatio + W[dr].slipRatio);
+      }
+      case 'latG':
+        return Math.abs(this.telemetry.latG);
+      case 'steer':
+        return inp.steer;
+      case 'oversteer':
+        return (0.5 * (Math.abs(W[2].slipAngleRad) + Math.abs(W[3].slipAngleRad) - Math.abs(W[0].slipAngleRad) - Math.abs(W[1].slipAngleRad))) * RAD2DEG;
+      case 'frontSlipAngleMax':
+        return Math.max(Math.abs(W[0].slipAngleRad), Math.abs(W[1].slipAngleRad)) * RAD2DEG;
+      case 'frontSlipAngleAvg':
+        return 0.5 * (W[0].slipAngleRad + W[1].slipAngleRad) * RAD2DEG;
+      case 'rearSlipAngleMax':
+        return Math.max(Math.abs(W[2].slipAngleRad), Math.abs(W[3].slipAngleRad)) * RAD2DEG;
+      case 'rearSlipAngleAvg':
+        return 0.5 * (W[2].slipAngleRad + W[3].slipAngleRad) * RAD2DEG;
+      case 'rearSpeedRatio': {
+        const front = W[0].omega + W[1].omega;
+        return front !== 0 ? (W[2].omega + W[3].omega) / front : 0;
+      }
+      default:
+        return 0;
+    }
+  }
+
+  /**
+   * A delivery control's share of its motor's table now (`DeliveryControl`, 0..1): its stages in turn, each one's table
+   * value through its filter (from 0 when the mode was chosen, at once within `DELIVERY_FILTER_SNAP` of it), added to or
+   * multiplying the value so far, which starts at 0 and is held to the stage's limits
+   */
+  private deliveryShare(control: DeliveryControl, luts: readonly Lut[], filter: Float64Array, inp: VehicleInputs, speedKmh: number, rpm: number, h: number): number {
+    let v = 0;
+    for (let i = 0; i < control.length; i++) {
+      const st = control[i];
+      let x = luts[i].evaluate(this.deliveryInput(st.input, inp, speedKmh, rpm));
+      if (st.filterS !== undefined && st.filterS > 0 && i < filter.length) {
+        const prev = filter[i];
+        if (Math.abs(x - prev) >= DELIVERY_FILTER_SNAP) x = prev + (x - prev) * (1 - Math.exp(-h / st.filterS));
+        filter[i] = x;
+      }
+      v = clamp(st.combine === 'mult' ? v * x : v + x, st.min, st.max);
+    }
+    return clamp(v, 0, 1);
+  }
+
   /**
    * Reset the ERS per-lap deploy / harvest allowances: `atLine` on a lap wrap (called automatically then), else a
    * placement (a grid, a reset)
@@ -2069,7 +2217,7 @@ export class VehiclePhysics {
   }
 
   /** Distance to the next braking zone from where the car is on the lap (m; Infinity: none known) */
-  private ersBrakeAheadM(): number {
+  public ersBrakeAheadM(): number {
     const at = this.ersBrakeAheadAt;
     return at && Number.isFinite(this.trackProgress) && this.lapLengthM > 0 ? at(this.trackProgress * this.lapLengthM) : Number.POSITIVE_INFINITY;
   }
@@ -2425,6 +2573,8 @@ export class VehiclePhysics {
     this.lsdLockTorque = 0;
     this.centreCouplingTorqueNm = 0;
     this.coupledLockTorqueNm = 0;
+    this.eAxleTorqueNm = 0;
+    this.eAxleCharge = 1;
     this.shaftTwistMeanRad = 0;
     this.shaftTwistHalfDiffRad = 0;
     this.chassisTwistRad = 0;
@@ -3118,7 +3268,7 @@ export class VehiclePhysics {
       const mode = this.config.performanceModes[this.performanceMode];
       // No exhaust while the engine is off: the rotor runs down
       const baseTarget = this.electricOnly ? 0 : turboBoostAsked(turbo, this.rpm, Math.max(this.icePlate, this.iceArbPlate));
-      if (mguH && this.ersEnergyJ > 0 && mode.deployFraction > 0) {
+      if (mguH && !this.electricDrive && this.ersEnergyJ > 0 && mode.deployFraction > 0) {
         const rpmReady = smoothstep(this.rpm, this.config.engine.idleRpm + 500, 7500);
         const liftFloor = turboSteadyBoost(turbo, this.rpm) * mguH.liftFloorBoostFraction * rpmReady;
         const target = Math.max(baseTarget, liftFloor);
@@ -4098,7 +4248,8 @@ export class VehiclePhysics {
       // The engine fires: turned over by the wheels at speed, by its starter where they turn it slower than its idle
       if (wasElectric && !this.electricOnly && this.engineOmega < idleOmega) this.engineOmega = idleOmega;
     } else {
-      this.electricOnly = false;
+      // An electric car (`ElectricDriveData.electricOnly`) has no engine to fire
+      this.electricOnly = this.electricDrive?.electricOnly === true;
     }
 
     // ---- clutch engagement
@@ -4137,7 +4288,7 @@ export class VehiclePhysics {
       // A dog box between gears: the engine is free of the wheels
       if (gb.upshiftNeutralS !== undefined && this.sinceUpshiftS < gb.upshiftNeutralS) engage = 0;
       // Running electric the motor turns with the gearbox, no clutch between them to slip
-      else if (this.electricOnly && this.gear > 0) engage = 1;
+      else if (this.electricOnly) engage = 1;
     }
 
     // ---- manual-clutch stall & starter / bump-start recovery
@@ -4331,7 +4482,9 @@ export class VehiclePhysics {
       pMguH = ers.mguH.maxHarvestW * this.luts.mguHHarvest.evaluate(rpm) * clamp((plate - 0.15) / 0.85, 0, 1);
     }
     this.mguHPowerW = pMguH;
-    if (coupled) {
+    // A car with its own drive (`ElectricDriveData`) runs it below instead of the performance modes
+    const ed = this.electricDrive;
+    if (coupled && !ed) {
       if (everyGear && inp.throttle < ers.liftThrottle) {
         liftW = ers.topGearLiftHarvestW * mode.liftHarvestScale * (1 - inp.throttle / ers.liftThrottle);
       }
@@ -4467,6 +4620,100 @@ export class VehiclePhysics {
         tK = inp.brake > 0.05 ? Math.min(tK, -lift) : -lift;
       }
     }
+    // A hybrid's or an electric car's own drive (`ElectricDriveData`), the motor at the gearbox (in either direction of
+    // the gearbox): its mode's share of its table on the throttle; off the throttle its coast drag, charging the
+    // battery; and where the mode leaves it idle at part throttle, in a mode that holds the charge, the engine charging
+    // the battery through it, the engine making up the load. The motors ease off over the battery's last 2 %, and stop
+    // at a lap's ration
+    let edMode: ElectricDriveMode | null = null;
+    let edHeld = 0;
+    /** Kept as Assetto Corsa keeps it (`ElectricDriveAccounting`): the battery's share the motors' delivery drew this step */
+    const acct = ed?.accounting ?? null;
+    const acRecovery = acct ? clamp(acct.recovery ?? AC_RECOVERY, 0, 1) : 0;
+    let acDrain = 0;
+    /** Kept so: the delivery share of the motor on the other axle, after the cuts and what the battery had */
+    let acAxleShare = 0;
+    /** The motor at the gearbox's drive torque this step (Nm), its drag apart */
+    let edDeployNm = 0;
+    /** Kept so: the engine's charging torque through it (Nm) */
+    let edGenNm = 0;
+    if (ed) {
+      edMode = ed.modes[this.electricDriveMode] ?? ed.modes[0] ?? null;
+      const edSoc = this.ersEnergyJ / ers.ERS_MAX_CHARGE;
+      // A mode that holds the charge eases its motors off below its hold charge, to nothing `ED_HOLD_BAND` below it: the
+      // battery settles where what they deliver meets what braking and the engine put back
+      const hold = (edMode?.engineChargeW ?? 0) > 0 ? (edMode?.holdCharge ?? ED_HOLD_CHARGE) : 0;
+      const sustain = hold > 0 ? clamp((edSoc - (hold - ED_HOLD_BAND)) / ED_HOLD_BAND, 0, 1) : 1;
+      const inRation = ed.deployPerLapJ === undefined || this.lapDeployJ < ed.deployPerLapJ;
+      edHeld = clamp(edSoc / E_AXLE_FADE_CHARGE, 0, 1) * sustain * (inRation ? 1 : 0);
+      const luts = this.deliveryLuts[this.electricDriveMode] ?? this.deliveryLuts[0];
+      const coupledEd = engage > 0.9 && this.gear !== 0 && !this.stall.stalled;
+      // The engine may charge: at part throttle, off the brakes, the battery short of full; below the mode's hold
+      // charge it does so before the motor deploys there
+      const canCharge =
+        !!edMode && (edMode.engineChargeW ?? 0) > 0 && !this.electricOnly && edSoc < 1 && inp.throttle > 0.05 && inp.throttle < 0.95 && inp.brake <= 0.05 && omegaE > 1;
+      const chargeFirst = canCharge && edSoc < (edMode?.holdCharge ?? ED_HOLD_CHARGE);
+      if (acct && edMode) {
+        // Both motors' delivery controls every step, their filters running whatever the car does. The push button asks
+        // them for all (`buttonOverride`); an empty battery, a spent lap's ration, the pit limiter holding the car back,
+        // the engine's charging first stop both;
+        // the one at the gearbox stops at the limiter and out of the forward gears, the other's out of them too
+        const button = acct.buttonOverride === true && this.electricDriveButton;
+        const uCrank = edMode.crank ? this.deliveryShare(edMode.crank, luts.crank, this.crankDeliveryFilter, inp, speedKmh, rpm, h) : 0;
+        const uAxle = edMode.axle ? this.deliveryShare(edMode.axle, luts.axle, this.axleDeliveryFilter, inp, speedKmh, rpm, h) : 0;
+        let u = button ? 1 : uCrank;
+        let uF = button ? 1 : uAxle;
+        if (edSoc <= 0 || !inRation || this.electricDrivePitLimited || chargeFirst) u = uF = 0;
+        if (this.gear <= 0 || rpm >= gb.gears.redline_rpm || !coupledEd) u = 0;
+        if (this.gear <= 0 || !this.luts.eAxle) uF = 0;
+        u *= sustain;
+        uF *= sustain;
+        // Each drains the battery by its share over its discharge time; on the step it runs out, both shares shrink to
+        // what was left
+        const need = (u / Math.max(1e-6, acct.crankDischargeS) + (acct.axleDischargeS ? uF / acct.axleDischargeS : 0)) * h;
+        if (need > edSoc && need > 0) {
+          const k = Math.max(0, edSoc) / need;
+          u *= k;
+          uF *= k;
+        }
+        acDrain = Math.min(need, Math.max(0, edSoc));
+        acAxleShare = uF;
+        edDeployNm = u * Math.max(0, this.luts.mgukDeploy.evaluate(rpm)) * motorShare;
+        tK = edDeployNm;
+        // Its coast drag, short of a full battery in gear: through the clutch, as the throttle closes, scaled by the
+        // recovery; engine braking only (the battery fills from the brakes and the engine's overrun, below)
+        if (edSoc < 1 && this.gear !== 0 && rpm > eng.idleRpm) {
+          tK -= (1 - plate) * Math.max(0, this.luts.mgukHarvest.evaluate(rpm)) * engage * acRecovery;
+        }
+        if (canCharge && u <= 0) {
+          const room = Math.max(0, (1 - plate) * tCombustionMax * boostShare);
+          const gen = Math.min((edMode.engineChargeW ?? 0) / omegaE, Math.max(0, this.luts.mgukDeploy.evaluate(rpm)), room);
+          if (gen > 0) {
+            tIce += gen;
+            tIceUncut += gen;
+            tK -= gen;
+            edGenNm = gen;
+          }
+        }
+      } else if (edMode && coupledEd) {
+        const share = edMode.crank && inp.throttle > 0 ? this.deliveryShare(edMode.crank, luts.crank, this.crankDeliveryFilter, inp, speedKmh, rpm, h) : 0;
+        if (share > 0 && !chargeFirst) {
+          tK = share * Math.max(0, this.luts.mgukDeploy.evaluate(rpm)) * edHeld * motorShare;
+          edDeployNm = tK;
+        } else if (inp.throttle <= 0.05 && inp.brake <= 0.05 && edSoc < 1) {
+          tK = -Math.max(0, this.luts.mgukHarvest.evaluate(rpm));
+        } else if (canCharge) {
+          // The engine's torque short of its full at this rpm is what it can make up
+          const room = Math.max(0, (1 - plate) * tCombustionMax * boostShare);
+          const gen = Math.min((edMode.engineChargeW ?? 0) / omegaE, Math.max(0, this.luts.mgukDeploy.evaluate(rpm)), room);
+          if (gen > 0) {
+            tIce += gen;
+            tIceUncut += gen;
+            tK = -gen;
+          }
+        }
+      }
+    }
     // 2026 transparent ICE-to-MGU-K torque arbitration (FIA C5.2.5 / C5.2.10 i): during trail/medium braking and
     // low-to-mid part throttle (5 %–60 % pedal, before positive MGU-K deploy blends in), run the ICE above the driver's
     // wheel-torque demand and absorb the exact surplus torque into the MGU-K generator (tIce += tArb, tK -= tArb). Net
@@ -4475,6 +4722,7 @@ export class VehiclePhysics {
     this.iceArbPlate = this.icePlate;
     if (
       this.ers2026 &&
+      !ed &&
       coupled &&
       !shiftCut &&
       this.shiftTimer <= 0 &&
@@ -4570,13 +4818,22 @@ export class VehiclePhysics {
     // The slowing engine gives up some of its own inertia's torque, so a little less than the crank's braking reaches the
     // wheels: this share keeps the rear axle on its demand under harvest (scripts/verify/verify-powertrain.ts)
     // (a lift's harvest is on from the first of the pedal, so the rear calipers give way to it from there too)
-    const driveBrake = (inp.brake > 0.05 || liftW > 0) && br.brakeByWire !== false ? (crankBrake * engage * Math.abs(ratio) * gb.efficiency) / 2 : 0;
+    // (A battery kept as Assetto Corsa keeps it, with the game's rear brake correction: that correction instead)
+    const driveBrake = (inp.brake > 0.05 || liftW > 0) && br.brakeByWire !== false && !acct?.brakeRearCorrectionNm ? (crankBrake * engage * Math.abs(ratio) * gb.efficiency) / 2 : 0;
     const [dl, dr] = this.drivenWheels;
+    let brakingW = 0;
+    /** The four brakes' torque (Nm), for a battery kept as Assetto Corsa keeps it (`ElectricDriveAccounting`) */
+    let brakesNm = 0;
+    // Such a battery's rear brake correction: each rear brake gives back this much, in the forward gears
+    const rearGiveNm = acct && this.gear > 0 ? (acct.brakeRearCorrectionNm ?? 0) * acRecovery * Math.abs(ratio) : 0;
     for (let i = 0; i < 4; i++) {
       const w = W[i];
-      const demand = inp.brake * (inp.brakeWheelScale ? inp.brakeWheelScale[i] : 1) * br.maxTorqueNm * (w.isFront ? bias : 1 - bias);
+      let demand = inp.brake * (inp.brakeWheelScale ? inp.brakeWheelScale[i] : 1) * br.maxTorqueNm * (w.isFront ? bias : 1 - bias);
+      if (rearGiveNm > 0 && !w.isFront) demand = Math.max(0, demand - rearGiveNm);
       // Pad μ(T) of the disc (1 in its window, a mild loss cold or faded)
       const friction = (i === dl || i === dr ? Math.max(0, demand - driveBrake) : demand) * w.brakeDisc.muFactor;
+      brakingW += friction * Math.abs(w.omega);
+      brakesNm += friction;
       const compound = this.tyres[w.isFront ? 0 : 1].data;
       const tyre = compound.modelData;
       const rollV = w.vx;
@@ -4610,6 +4867,61 @@ export class VehiclePhysics {
       Iw[i] = this.axles[W[i].isFront ? 0 : 1].wheelInertia;
       wW[i] = W[i].omega + (tyreTorque[i] / Iw[i]) * h;
     }
+    // The electric axle (`EAxleData`): its table at the axle's wheel speed, by the throttle pedal in the forward gears,
+    // half to each wheel, eased off from 12 % to 25 % wheelspin (its own traction control)
+    // With a battery (`EAxleBattery`): as much as it holds, paying for the power delivered; filled by the motors under
+    // braking (the brakes' work up to 0.5 g, within the motors' power: blended, the braking unchanged) and by the engine
+    // off full throttle
+    const eAxleLut = this.luts.eAxle;
+    let eAxleNm = 0;
+    if (eAxleLut) {
+      const [el, er] = this.eAxleWheels;
+      // Its torque vectoring (`EAxleData.vectoring`, b): the left wheel's share is 0.5 + b × (its share of the two wheels'
+      // load − 0.5), so at 1 each wheel drives by the load on it, the outside one more in a corner. Neither drives with
+      // both in the air
+      let left = 0.5;
+      const loadL = W[el].fz;
+      const loadR = W[er].fz;
+      const grounded = !(this.eAxleVectoring > 0) || loadL + loadR > 0;
+      if (this.eAxleVectoring > 0 && grounded) left = clamp(0.5 + this.eAxleVectoring * (loadL / (loadL + loadR) - 0.5), 0, 1);
+      this.eAxleLeftShare = left;
+      const omega = Math.abs(0.5 * (W[el].omega + W[er].omega));
+      const table = Math.max(0, eAxleLut.evaluate((omega * 30) / Math.PI));
+      const bat = this.eAxleBattery;
+      if (acct) {
+        // Its share as Assetto Corsa's battery let it have (`ElectricDriveAccounting`), eased off from 12 % to 25 % wheelspin
+        if (acAxleShare > 0 && grounded) {
+          const spin = Math.max(W[el].slipRatio, W[er].slipRatio);
+          eAxleNm = table * acAxleShare * clamp((0.25 - spin) / 0.13, 0, 1);
+          wW[el] += (left * eAxleNm * h) / Iw[el];
+          wW[er] += ((1 - left) * eAxleNm * h) / Iw[er];
+        }
+      } else if (ed) {
+        // Its mode's share of its table (`ElectricDriveMode.axle`), from the battery the motors share
+        if (edMode?.axle && this.gear > 0 && inp.throttle > 0 && edHeld > 0 && grounded) {
+          const luts = this.deliveryLuts[this.electricDriveMode] ?? this.deliveryLuts[0];
+          const spin = Math.max(W[el].slipRatio, W[er].slipRatio);
+          const share = this.deliveryShare(edMode.axle, luts.axle, this.axleDeliveryFilter, inp, speedKmh, rpm, h);
+          eAxleNm = table * share * clamp((0.25 - spin) / 0.13, 0, 1) * edHeld;
+          wW[el] += (left * eAxleNm * h) / Iw[el];
+          wW[er] += ((1 - left) * eAxleNm * h) / Iw[er];
+        }
+      } else if (this.gear > 0 && inp.throttle > 0 && grounded) {
+        const spin = Math.max(W[el].slipRatio, W[er].slipRatio);
+        const held = bat ? clamp(this.eAxleCharge / E_AXLE_FADE_CHARGE, 0, 1) : 1;
+        eAxleNm = table * clamp(inp.throttle, 0, 1) * clamp((0.25 - spin) / 0.13, 0, 1) * held;
+        wW[el] += (left * eAxleNm * h) / Iw[el];
+        wW[er] += ((1 - left) * eAxleNm * h) / Iw[er];
+      }
+      if (bat && this.eAxleBatteryJ > 0 && !ed) {
+        const engineW = bat.engineChargeW ?? 0;
+        const regenW = Math.min(brakingW, E_AXLE_REGEN_MAX_G * G * this.totalMassKg * this.speedMs, table * omega + engineW);
+        const fromEngineW = inp.brake > E_AXLE_ENGINE_CHARGE_BRAKE || this.stall.stalled ? 0 : engineW * (1 - clamp(inp.throttle, 0, 1));
+        const netW = E_AXLE_CHARGE_EFFICIENCY * (regenW + fromEngineW) - eAxleNm * omega;
+        this.eAxleCharge = clamp(this.eAxleCharge + (netW * h) / this.eAxleBatteryJ, 0, 1);
+      }
+    }
+    this.eAxleTorqueNm = eAxleNm;
     // Driveline loss: the gearbox and final drive pass `efficiency` of the torque the crank drives the wheels with, once
     // the clutch carries it. The cars' crank curves are their wheel curves over that efficiency, so the wheels get the
     // wheel curve. A free-revving engine loses nothing, and the overrun (engine braking, harvest) passes 1:1
@@ -4708,7 +5020,10 @@ export class VehiclePhysics {
       // control's cuts don't release it), and let go as the brake pedal goes down (a down-shift's blip drives too)
       const gate =
         clamp(inp.throttle / AWD_THROTTLE_ENGAGE, 0, 1) * clamp(1 - inp.brake / AWD_BRAKE_RELEASE, 0, 1);
-      const cap = awd.centre.maxTorqueNm * gate * h;
+      // A coupling whose most torque changes with the gear (`maxTorqueByGear`, an AC car's controller) has it in each
+      // forward gear; reverse and neutral, and every car without one, the one figure
+      const byGear = awd.centre.maxTorqueByGear && this.gear > 0 ? this.luts.awdCentreByGear : null;
+      const cap = (byGear ? byGear.evaluate(this.gear) : awd.centre.maxTorqueNm) * gate * h;
       if (ratio < 0) xLo = -cap;
       else xHi = cap;
       mS = 1 / (1 / Iw[sl] + 1 / Iw[sr]);
@@ -4797,10 +5112,60 @@ export class VehiclePhysics {
       W[sl].driveTorqueNm = tX;
       W[sr].driveTorqueNm = tX;
     }
+    if (eAxleNm > 0) {
+      W[this.eAxleWheels[0]].driveTorqueNm += this.eAxleLeftShare * eAxleNm;
+      W[this.eAxleWheels[1]].driveTorqueNm += (1 - this.eAxleLeftShare) * eAxleNm;
+    }
 
     // ---- energy store
     let pMech = tK * this.engineOmega;
-    if (pMech > 0) {
+    if (ed && acct) {
+      // A battery kept as Assetto Corsa keeps it (`ElectricDriveAccounting`), a share of full: short of full and in gear
+      // it fills by the work of half the four brakes and of the engine's overrun at the crank (its own engine braking,
+      // less any drive), at the input shaft's speed, × `chargePerJ` × the recovery; by a turbo's boost; and by the engine's
+      // charging in a mode that holds the charge. The motors' delivery drew it down above
+      const [el, er] = this.eAxleWheels;
+      const axleOmega = Math.abs(0.5 * (W[el].omega + W[er].omega));
+      const full = ers.ERS_MAX_CHARGE;
+      let charge = this.ersEnergyJ / full;
+      let gainPerS = 0;
+      const drivenOmega = Math.abs(0.5 * (W[dl].omega + W[dr].omega));
+      if (acct.brakeChargeOnly) {
+        // A KERS's: its brakes alone, in any gear, the driven wheels turning
+        if (charge < 1 && drivenOmega >= 3) gainPerS += 0.5 * brakesNm * drivenOmega * acct.chargePerJ * acRecovery;
+      } else if (charge < 1 && this.gear !== 0 && ratio !== 0) {
+        const overrunNm = Math.max(0, -(tIce + edDeployNm));
+        gainPerS += (0.5 * brakesNm * drivenOmega + overrunNm * Math.abs(ratio) * drivenOmega) * acct.chargePerJ * acRecovery;
+      }
+      const turbo = eng.turbo;
+      if (charge < 1 && acct.heatChargePerS && turbo && turbo.maxBoost > 0 && !(acct.buttonOverride && this.electricDriveButton)) {
+        gainPerS += acct.heatChargePerS * clamp(this.turboBoost / turbo.maxBoost, 0, 1);
+      }
+      // The engine's charging through the motor at the gearbox
+      const engineInW = E_AXLE_CHARGE_EFFICIENCY * edGenNm * Math.abs(this.engineOmega);
+      const before = charge;
+      charge = clamp(charge + Math.max(0, gainPerS) * h + (engineInW * h) / full, 0, 1);
+      charge = Math.max(0, charge - acDrain);
+      this.ersEnergyJ = charge * full;
+      this.lapDeployJ += (Math.max(0, edDeployNm) * Math.abs(this.engineOmega) + Math.max(0, eAxleNm) * axleOmega) * h;
+      this.lapHarvestJ += Math.max(0, charge - before + acDrain) * full;
+    } else if (ed) {
+      // The battery the motors share (`ElectricDriveData`): the power they deliver out; in, 90 % of their charging: the
+      // motor at the gearbox's drag (coasting, the engine's charge) and, under braking, the brakes' work up to the
+      // deceleration it takes, within both motors' power at their speeds
+      const [el, er] = this.eAxleWheels;
+      const axleOmega = Math.abs(0.5 * (W[el].omega + W[er].omega));
+      const axleCapW = this.luts.eAxle ? Math.max(0, this.luts.eAxle.evaluate((axleOmega * 30) / Math.PI)) * axleOmega : 0;
+      const crankOmega = Math.abs(this.engineOmega);
+      const crankCapW = this.gear !== 0 ? Math.max(0, this.luts.mgukDeploy.evaluate((crankOmega * 30) / Math.PI)) * crankOmega : 0;
+      const regenW = Math.min(brakingW, (ed.regenMaxG ?? E_AXLE_REGEN_MAX_G) * G * this.totalMassKg * this.speedMs, axleCapW + crankCapW);
+      const crankW = this.mgukTorque * this.engineOmega;
+      const outW = Math.max(0, crankW) + Math.max(0, eAxleNm) * axleOmega;
+      const inW = E_AXLE_CHARGE_EFFICIENCY * (regenW + Math.max(0, -crankW));
+      this.ersEnergyJ = clamp(this.ersEnergyJ + (inW - outW) * h, 0, ers.ERS_MAX_CHARGE);
+      this.lapDeployJ += outW * h;
+      this.lapHarvestJ += inW * h;
+    } else if (pMech > 0) {
       if (f12025 && pMguH > 0) {
         // FIA 2025 Art. 5.3.2: direct MGU-H → MGU-K power bypasses both the ES and the 4 MJ/lap ES → MGU-K cap;
         // only the excess above direct MGU-H supply draws from the Energy Store.

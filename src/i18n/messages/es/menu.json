@@ -1072,6 +1072,7 @@
   "mods": {
     "intro": "Los paquetes de mods añaden circuitos, autos y libreas al juego. Un paquete solo contiene datos, nunca código, y se queda en este navegador hasta que lo quites. Las vueltas en un circuito de mod o con un auto de mod son solo tuyas: no entran en las clasificaciones en línea ni en el desafío semanal.",
     "importZip": "Importar .zip",
+    "importArchive": "Importar .zip, .7z o .rar",
     "importFolder": "Importar carpeta",
     "howTo": "Cómo hacer un mod",
     "importing": "Importando {name}…",
@@ -1153,8 +1154,6 @@
     "licenceTitle": "Atención a la licencia",
     "licenceLine": "de {author}, {licence}",
     "licenceHint": "Un paquete convertido conserva la licencia de su origen. La mayor parte del contenido de otros juegos es solo para uso propio: no compartas el paquete a menos que su licencia lo permita.",
-    "showLog": "Mostrar el registro",
-    "hideLog": "Ocultar el registro",
     "logLabel": "Registro del conversor",
     "logEarlier": "{count, plural, one {(no se muestra # línea anterior)} other {(no se muestran # líneas anteriores)}}",
     "errorBusy": "Ya hay una conversión o una descarga en curso: espera a que termine o detenla.",

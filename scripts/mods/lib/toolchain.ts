@@ -1,10 +1,12 @@
 /**
  * Running the repository's converters from the mod tools: the Python circuit and car scripts through uv (each command
  * pulls its pinned packages, docs/PORTING-TRACKS.md), and the TypeScript ones through tsx. Output streams to the
- * terminal; a failure throws with the command that failed.
+ * terminal; a failure throws with why it failed in plain words on its first line (the program's own `failed:` line,
+ * its error's message, else its last word) and the command that failed after it.
  */
 import { spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 /** The repository's root folder (tsx runs the scripts as CommonJS, as the other scripts use `__dirname`) */
@@ -16,10 +18,82 @@ export const BUILT_TRACKS_DIR = join(REPO_ROOT, "public", "tracks");
 /** Where packages go by default: the dev server and the launcher serve this folder (`npm run mod -- index`) */
 export const DEFAULT_MODS_DIR = join(REPO_ROOT, "public", "mods");
 
+/**
+ * Runs a program with its error output passed through as it comes and its last 32 KB kept in a file (the first
+ * argument). run() is synchronous, as the converters call one step after another, and spawnSync can't both stream a
+ * program's output and read it, so this small Node script stands between them. It exits as the program did.
+ */
+const TEE = `
+const { spawn } = require("node:child_process");
+const { writeFileSync } = require("node:fs");
+const [tail, cmd, ...args] = process.argv.slice(1);
+let kept = Buffer.alloc(0);
+const child = spawn(cmd, args, { stdio: ["inherit", "inherit", "pipe"] });
+child.stderr.on("data", (b) => {
+  process.stderr.write(b);
+  kept = Buffer.concat([kept, b]);
+  if (kept.length > 32768) kept = kept.subarray(kept.length - 32768);
+});
+child.on("error", (e) => {
+  writeFileSync(tail, kept);
+  process.stderr.write("could not start " + cmd + ": " + e.message + "\\n");
+  process.exitCode = 127;
+});
+child.on("close", (code) => {
+  writeFileSync(tail, kept);
+  process.exitCode = code ?? 1;
+});
+`;
+
+/** Lines that are a tool's own chatter, not why a program failed: uv's, Node's, and a traceback's frames */
+const NOISE = [
+  /^(Resolved|Prepared|Installed|Uninstalled|Audited|Downloading|Downloaded|Using|Building|Built|Updated|Creating virtual environment)\b/,
+  /^\(node:\d+\)/,
+  /^\(Use `node --trace-/,
+  /^Node\.js v\d/,
+  /^Traceback \(most recent call last\)/,
+  /^\s/,
+  /^[\^~]+$/,
+];
+
+/** An error's message line: an exception's last line (`ValueError: …`, `Error: …`), its message the match */
+const ERROR_LINE = /^(?:[A-Za-z_][\w.]*(?:Error|Exception|Exit)|Error):\s*(.+)$/;
+
+/**
+ * Why a program failed, from the end of its error output, in the words it used: its last `failed: <reason>` line, else
+ * its last refusal or exception message, else its last line that isn't a tool's chatter or indented (a traceback's
+ * frame, a list under a message). Undefined when it said nothing that reads as a reason.
+ */
+export function failureReason(errorOutput: string): string | undefined {
+  // eslint-disable-next-line no-control-regex
+  const lines = errorOutput.split(/\r?\n/).map((l) => l.replace(/\x1b\[[0-9;]*[A-Za-z]/g, "").trimEnd());
+  const fromEnd = (test: (l: string) => string | undefined): string | undefined => {
+    for (let i = lines.length - 1; i >= 0; i--) {
+      const hit = test(lines[i]);
+      if (hit) return hit.trim();
+    }
+    return undefined;
+  };
+  return (
+    fromEnd((l) => /^failed:\s*(.+)$/.exec(l)?.[1]) ??
+    fromEnd((l) => (l.startsWith("refused:") ? l : ERROR_LINE.exec(l)?.[1])) ??
+    fromEnd((l) => (l && !NOISE.some((n) => n.test(l)) ? l : undefined))
+  );
+}
+
 function run(cmd: string, args: string[], what: string): void {
-  const r = spawnSync(cmd, args, { cwd: REPO_ROOT, stdio: "inherit", env: process.env });
-  if (r.error) throw new Error(`${what}: ${cmd} could not start (${r.error.message})`);
-  if (r.status !== 0) throw new Error(`${what} failed (exit ${r.status ?? r.signal}): ${cmd} ${args.join(" ")}`);
+  const dir = mkdtempSync(join(tmpdir(), "librecorsa-run-"));
+  const tail = join(dir, "stderr.txt");
+  try {
+    const r = spawnSync(process.execPath, ["-e", TEE, "--", tail, cmd, ...args], { cwd: REPO_ROOT, stdio: "inherit", env: process.env });
+    if (r.error) throw new Error(`${what}: ${cmd} could not start (${r.error.message})`);
+    if (r.status === 0) return;
+    const reason = failureReason(existsSync(tail) ? readFileSync(tail, "utf8") : "");
+    const command = `${what} failed (exit ${r.status ?? r.signal}): ${cmd} ${args.join(" ")}`;
+    throw new Error(reason ? `${reason}\n(${command})` : command);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 /**

@@ -1545,9 +1545,30 @@ export function trackNoShadowMaterials(trackId: string | undefined, extra?: read
   return [...new Set([...(builtIn ?? []), ...(extra ?? [])])];
 }
 
-/** Built data of the active circuit (the bundled one unless `setActiveTrack` chose another) */
-export function getActiveTrackData(numSamples = 1200): BuiltTrackData {
-  if (cachedBuiltTrack && cachedBuiltTrack.samples.length === numSamples && cachedBuiltTrack.id === ACTIVE_TRACK_ID) {
+/** The game's samples of a circuit: 1200, or one every `MAX_SAMPLE_SPACING_M` on a longer circuit */
+export const GAME_TRACK_SAMPLES = 1200;
+/**
+ * The widest spacing of the game's samples: a circuit over 6 km gets one every 5 m (the 20.8 km Nordschleife 4160)
+ * rather than 1200 spread over it, 17 m apart, which cut its corners: its racing line, edges and kerbs keep the detail
+ * a 6 km circuit's 1200 have (and the ~5 m of the circuit's own data)
+ */
+export const MAX_SAMPLE_SPACING_M = 5;
+
+/**
+ * How many samples a circuit of `lengthM` is built at for `numSamples` asked: the game's count (1200 or more) is
+ * raised to one every `MAX_SAMPLE_SPACING_M`; a coarser build asked for (a tool's quick 200) is kept as asked
+ */
+export function trackSampleCount(lengthM: number, numSamples = GAME_TRACK_SAMPLES): number {
+  return numSamples >= GAME_TRACK_SAMPLES ? Math.max(numSamples, Math.ceil(lengthM / MAX_SAMPLE_SPACING_M)) : numSamples;
+}
+
+/**
+ * Built data of the active circuit (the bundled one unless `setActiveTrack` chose another), at `trackSampleCount`
+ * samples: every caller asking for the game's 1200 gets the same build, longer on a circuit over 6 km
+ */
+export function getActiveTrackData(numSamples = GAME_TRACK_SAMPLES): BuiltTrackData {
+  const count = trackSampleCount(activeRaw.metadata.lengthMeters, numSamples);
+  if (cachedBuiltTrack && cachedBuiltTrack.samples.length === count && cachedBuiltTrack.id === ACTIVE_TRACK_ID) {
     return cachedBuiltTrack;
   }
 
@@ -1560,7 +1581,7 @@ export function getActiveTrackData(numSamples = 1200): BuiltTrackData {
   );
   const spline = new THREE.CatmullRomCurve3(splinePts, true, "centripetal", 0.5);
 
-  const NUM_SAMPLES = numSamples;
+  const NUM_SAMPLES = count;
   const ds = totalLength / NUM_SAMPLES;
 
   const positions: THREE.Vector3[] = [];

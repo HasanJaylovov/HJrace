@@ -18,11 +18,21 @@ import { basename, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { VEHICLE_MODELS } from '../../src/lib/cars/vehicle-models';
 import { MOD_PHYSICS_FORMAT, modSimProfile } from '../../src/lib/mods/mod-physics';
-import { turboSteadyBoost, type TurboData } from '../../src/lib/sim/f12026-car/F12026CarConfig';
+import {
+  lutPeakPowerW,
+  turboSteadyBoost,
+  type DeliveryInput,
+  type DeliveryStage,
+  type ElectricDriveAccounting,
+  type ElectricDriveData,
+  type ElectricDriveMode,
+  type TurboData,
+} from '../../src/lib/sim/f12026-car/F12026CarConfig';
+import { createLc26ProfileCarModel } from '../../src/lib/sim/speed-profile';
 import type { CarSimProfile } from '../../src/lib/sim/f12026-car/F12026CarSim';
 import { modBodyHeightM, modCornerStops } from '../../src/lib/sim/mod-suspension';
 import type { VehicleModelId } from '../../src/types/f1';
-import { lutAt, ModData, type Lut } from '../lib/mod-data';
+import { lutAt, ModData, type Lut, type Table2d } from '../lib/mod-data';
 import { readUiCar, type UiCar } from './ac-car-info';
 
 const G = 9.81;
@@ -90,28 +100,95 @@ function setAt(patch: Record<string, unknown>, path: string, value: unknown): vo
 /** Top-level profile values a patch may set though the base leaves them out (mod-physics.ts OPTIONAL_PROFILE_KEYS) */
 const OPTIONAL = new Set(['steerRatio', 'fuelLPerS1000Rpm', 'fuelFlowKgS', 'understeerRadPerMs2', 'setupPressureRefC', 'aiMaxKerbRiseM']);
 
+/**
+ * Values deeper in the config a patch may add to a base without them (mod-physics.ts OPTIONAL_PATHS), a tyre
+ * compound's or an axle's name as `*`: wherever the object holding them is in the base
+ */
+const OPTIONAL_NESTED = [
+  'config.clutch.launchRpm',
+  'config.engine.turbo',
+  'config.engine.torqueByGear',
+  'config.engine.airDensitySensitivity',
+  'config.chassis.fuelTank',
+  'config.suspensions.*.bumpStop.hardStop',
+  'config.suspensions.*.rockerProgressivityPerM',
+  'config.tyreCompounds.*.front.radiusGrowthPerRadS',
+  'config.tyreCompounds.*.rear.radiusGrowthPerRadS',
+  'config.tyreCompounds.*.modelData.rollingResistanceSlipGain',
+  'config.tyreCompounds.*.pressureData.pressureRollingGain',
+  'config.tyreCompounds.*.wear',
+  'config.brakes.handbrakeTorqueNm',
+  'config.awd.centre.maxTorqueByGear',
+  'config.eAxle',
+  'config.electricDrive',
+  // The AI's and the HUD's plan, on a base that plans without one (the 2026 F1 car: `mapPlanning`)
+  'speedProfile',
+];
+
+/** Whether `path` is an optional value (`OPTIONAL_NESTED`, or a rear tyre value of its own) the base can take */
+function optionalIn(base: CarSimProfile, path: string): boolean {
+  const key = path.replace(/^(config\.tyreCompounds)\.[^.]+/, '$1.*').replace(/^(config\.suspensions)\.(front|rear)(?=\.)/, '$1.*');
+  const hit = OPTIONAL_NESTED.find((p) => key === p || key.startsWith(`${p}.`));
+  if (hit) {
+    const holder = path.split('.').slice(0, hit.split('.').length - 1).join('.');
+    return holder === '' || valueAt(base, holder) !== undefined;
+  }
+  // The rear tyre's own value of one the compound has (mod-physics.ts mergeRearOverride)
+  const rear = /^config\.tyreCompounds\.([^.]+)\.rearOverride\.(modelData|camberData|pressureData|thermalData)\.([^.]+)$/.exec(path);
+  if (!rear) return false;
+  const front = `config.tyreCompounds.${rear[1]}.${rear[2]}.${rear[3]}`;
+  return valueAt(base, front) !== undefined || optionalIn(base, front);
+}
+
 const finite = (v: unknown): boolean =>
   typeof v === 'number' ? Number.isFinite(v) : Array.isArray(v) ? v.length > 0 && v.every(finite) : isObject(v) ? Object.values(v).every(finite) : v !== undefined;
 
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 
+/**
+ * A reason with the base's tyre compound taken out of its paths: one of the data's compounds fills several of the
+ * base's slots (its soft, medium and hard), and what one of them can't take, none can
+ */
+const anyCompound = (why: string): string => why.replace(/config\.tyreCompounds\.[^.\s]+\./g, 'config.tyreCompounds.<compound>.');
+
 /** Collects the patch's values against the base: a value the base has no place for is unmapped, with the reason */
+/** Listed once: the same value, left out for the same reason, from each base slot it would have filled is one */
+function leaveOnce(list: Unmapped[], from: string, why: string): void {
+  const u = { from, why: anyCompound(why) };
+  if (!list.some((x) => x.from === u.from && x.why === u.why)) list.push(u);
+}
+
 class Mapper {
   readonly values: MappedValue[] = [];
   readonly unmapped: Unmapped[] = [];
+  /** Plain sentences for the player: what of the car's data the import had to leave out, and what it does instead */
+  readonly warnings: string[] = [];
   constructor(readonly base: CarSimProfile) {}
 
+  /** Whether the base has `path`, or can take it (an optional value of the simulation's) */
   has(path: string): boolean {
+    return valueAt(this.base, path) !== undefined || optionalIn(this.base, path);
+  }
+
+  /** Whether the base has `path` of its own */
+  owns(path: string): boolean {
     return valueAt(this.base, path) !== undefined;
+  }
+
+  /** Set where the car drives on its own engine: the data the launch rpm is read from (`launchRpmFor`) */
+  launchFrom?: string;
+
+  private leave(from: string, why: string): void {
+    leaveOnce(this.unmapped, from, why);
   }
 
   set(path: string, value: unknown, from: string): boolean {
     if (!finite(value)) {
-      this.unmapped.push({ from, why: 'not in the data (or not a number)' });
+      this.leave(from, 'not in the data (or not a number)');
       return false;
     }
     if (!this.has(path) && !(OPTIONAL.has(path) && !path.includes('.'))) {
-      this.unmapped.push({ from, why: `the base model has no ${path}` });
+      this.leave(from, `the base model has no ${path}`);
       return false;
     }
     this.put({ path, value: round(value), from });
@@ -131,7 +208,11 @@ class Mapper {
   }
 
   skip(from: string, why: string): void {
-    this.unmapped.push({ from, why });
+    this.leave(from, why);
+  }
+
+  warn(sentence: string): void {
+    if (!this.warnings.includes(sentence)) this.warnings.push(sentence);
   }
 }
 
@@ -170,38 +251,272 @@ export interface AcCarFacts {
   clA: number;
 }
 
+/** The inputs a boost controller may read that a full-throttle curve can stand at: the engine's rpm, the gear, the pedal */
+const CONTROL_INPUTS = new Set(['RPMS', 'GEAR', 'GAS']);
+
+/**
+ * A turbo's boost controller (ctrl_turboN.ini for [TURBO_N]): AC sets the turbo's wastegate from its controllers in
+ * turn, each a table of one input (the engine's rpm, the gear, the pedal) added to (ADD) or multiplying (MULT) the
+ * value so far, which its DOWN_LIMIT and UP_LIMIT then hold. Read at full throttle; undefined when there is none, null
+ * when one reads an input a full-throttle curve can't stand at
+ */
+function acBoostControl(mod: ModData, n: number): ((rpm: number, gear: number) => number) | null | undefined {
+  const file = `ctrl_turbo${n}.ini`;
+  if (!mod.has(file)) return undefined;
+  const steps = mod
+    .sections(file)
+    .filter((s) => /^CONTROLLER_\d+$/.test(s))
+    .sort((a, b) => Number(a.slice(11)) - Number(b.slice(11)))
+    .map((s) => ({
+      input: (mod.text(file, s, 'INPUT') ?? '').toUpperCase(),
+      add: (mod.text(file, s, 'COMBINATOR') ?? 'ADD').toUpperCase() !== 'MULT',
+      lut: mod.lutOf(file, s, 'LUT'),
+      lo: Number.isFinite(mod.num(file, s, 'DOWN_LIMIT')) ? mod.num(file, s, 'DOWN_LIMIT') : -Infinity,
+      hi: Number.isFinite(mod.num(file, s, 'UP_LIMIT')) ? mod.num(file, s, 'UP_LIMIT') : Infinity,
+    }));
+  if (!steps.length || steps.some((c) => !CONTROL_INPUTS.has(c.input) || !c.lut.length)) return null;
+  return (rpm, gear) => {
+    let v = 0;
+    // The limits hold the value so far, not the table's: a pedal table of 0.86–1 under an UP_LIMIT of 0.7 caps the
+    // wastegate at 0.7 bar (Kunos's 991 Turbo S), where holding the table would make the pedal table moot
+    for (const c of steps) {
+      const x = lutAt(c.lut, c.input === 'RPMS' ? rpm : c.input === 'GEAR' ? gear : 1);
+      v = Math.min(c.hi, Math.max(c.lo, c.add ? v + x : v * x));
+    }
+    return Math.max(0, v);
+  };
+}
+
+/**
+ * What an AWD2 centre coupling's controllers (ctrl_awd2.ini) read, as the car accelerates hard in a straight line: the
+ * gear, the axles turning together (a rear-to-front speed ratio of 1, no oversteer, no slip angles), 60 km/h, full
+ * throttle, off the brakes
+ */
+const AWD2_INPUTS: Record<string, (gear: number) => number> = {
+  GEAR: (g) => g,
+  REAR_SPEED_RATIO: () => 1,
+  OVERSTEER_FACTOR: () => 0,
+  SLIPANGLE_FRONT_AVERAGE: () => 0,
+  SLIPANGLE_FRONT_MAX: () => 0,
+  SLIPANGLE_REAR_AVERAGE: () => 0,
+  SLIPANGLE_REAR_MAX: () => 0,
+  SPEED_KMH: () => 60,
+  BRAKE: () => 0,
+  GAS: () => 1,
+};
+
+/**
+ * An AWD2 car's centre coupling as its controllers set it (ctrl_awd2.ini): AC replaces CENTRE_MAX_TORQUE with their
+ * value, each a table of one input added to (ADD) or multiplying (MULT) the value so far, held by its DOWN_LIMIT and
+ * UP_LIMIT. Read in each forward gear (`AWD2_INPUTS`): [gear, Nm] points. Undefined without controllers, null when one
+ * reads an input a straight-line run can't stand at (the rpm, the g-forces, a constant)
+ */
+function acAwd2Control(mod: ModData, gears: number): [number, number][] | null | undefined {
+  const file = 'ctrl_awd2.ini';
+  if (!mod.has(file)) return undefined;
+  const steps = mod
+    .sections(file)
+    .filter((s) => /^CONTROLLER_\d+$/.test(s))
+    .sort((a, b) => Number(a.slice(11)) - Number(b.slice(11)))
+    .map((s) => ({
+      input: (mod.text(file, s, 'INPUT') ?? '').toUpperCase(),
+      add: (mod.text(file, s, 'COMBINATOR') ?? 'ADD').toUpperCase() !== 'MULT',
+      lut: mod.lutOf(file, s, 'LUT'),
+      lo: Number.isFinite(mod.num(file, s, 'DOWN_LIMIT')) ? mod.num(file, s, 'DOWN_LIMIT') : -Infinity,
+      hi: Number.isFinite(mod.num(file, s, 'UP_LIMIT')) ? mod.num(file, s, 'UP_LIMIT') : Infinity,
+    }));
+  if (!steps.length) return undefined;
+  if (steps.some((c) => !AWD2_INPUTS[c.input] || !c.lut.length)) return null;
+  return Array.from({ length: Math.max(1, gears) }, (_, i) => {
+    let v = 0;
+    for (const c of steps) {
+      const x = lutAt(c.lut, AWD2_INPUTS[c.input](i + 1));
+      v = Math.min(c.hi, Math.max(c.lo, c.add ? v + x : v * x));
+    }
+    return [i + 1, Math.max(0, v)] as [number, number];
+  });
+}
+
+interface AcTurbo {
+  turbo: TurboData;
+  section: string;
+  /** Its controller's wastegate at full throttle (`acBoostControl`), the boost law's own cap when it has none */
+  control?: (rpm: number, gear: number) => number;
+  /** The boost law's cap, MAX_BOOST, where a controller sets the wastegate instead of WASTEGATE */
+  lawMax: number;
+  /** The forward gears a controller reading the gear is read in */
+  gears: number;
+}
+
 /** The car's turbos (engine.ini [TURBO_n]) as the game's turbo law: boost = max · (rpm / reference)^gamma, capped */
-function acTurbos(mod: ModData): { turbo: TurboData; section: string }[] {
+function acTurbos(mod: ModData): AcTurbo[] {
+  const gears = Math.max(1, mod.num('drivetrain.ini', 'GEARS', 'COUNT') || 1);
   return mod
     .sections('engine.ini')
     .filter((s) => /^TURBO_\d+$/.test(s))
     .sort((a, b) => Number(a.slice(6)) - Number(b.slice(6)))
     .map((s) => {
       const t = (k: string) => mod.num('engine.ini', s, k);
+      // A key the turbo leaves out reads as 0 (the game's reader taken to give 0, as for ers.ini): no LAG_UP, LAG_DN is no lag
+      const t0 = (k: string) => (Number.isFinite(t(k)) ? t(k) : 0);
+      const control = acBoostControl(mod, Number(s.slice(6))) ?? undefined;
       const wastegate = t('WASTEGATE');
-      const maxBoost = Math.min(t('MAX_BOOST'), Number.isFinite(wastegate) && wastegate > 0 ? wastegate : Infinity);
+      const lawMax = t('MAX_BOOST');
       // AC's lag is the share of the gap to the boost kept each step: 1 or more would never spool (a time ≤ 0 here)
-      const lag = (k: string) => 1 / ((1 - Math.min(0.9999, Math.max(0, t(k)))) * 444);
-      return {
-        section: s,
-        turbo: {
-          maxBoost,
-          referenceRpm: t('REFERENCE_RPM'),
-          gamma: t('GAMMA'),
-          spoolUpS: lag('LAG_UP'),
-          spoolRefRpm: t('REFERENCE_RPM'),
-          spoolDownS: lag('LAG_DN'),
-          displayMaxBoostBar: t('DISPLAY_MAX_BOOST') || maxBoost,
-        },
+      const lag = (k: string) => 1 / ((1 - Math.min(0.9999, Math.max(0, t0(k)))) * 444);
+      // A REFERENCE_RPM of 0 (or none): the law's rpm ÷ 0 is full boost at any speed, as from 1 rpm (the check's least)
+      const reference = t0('REFERENCE_RPM') > 0 ? t0('REFERENCE_RPM') : 1;
+      const turbo: TurboData = {
+        maxBoost: Math.min(lawMax, Number.isFinite(wastegate) && wastegate > 0 ? wastegate : Infinity),
+        referenceRpm: reference,
+        gamma: t('GAMMA'),
+        spoolUpS: lag('LAG_UP'),
+        spoolRefRpm: reference,
+        spoolDownS: lag('LAG_DN'),
+        displayMaxBoostBar: 0,
       };
+      // A controlled turbo's cap: the most its controller lets it make, in any gear, up to 20 000 rpm
+      if (control) {
+        let most = 0;
+        for (let rpm = 0; rpm <= 20_000; rpm += 250) for (let g = 1; g <= gears; g++) most = Math.max(most, Math.min(turboSteadyBoost({ ...turbo, maxBoost: lawMax }, rpm), control(rpm, g)));
+        turbo.maxBoost = most;
+      }
+      // The gauge's top: DISPLAY_MAX_BOOST, or with none above 0 (a negative one) the turbo's full boost
+      turbo.displayMaxBoostBar = t('DISPLAY_MAX_BOOST') > 0 ? t('DISPLAY_MAX_BOOST') : turbo.maxBoost;
+      return { section: s, turbo, control, lawMax, gears };
     })
-    .filter((x) => x.turbo.maxBoost > 0 && Number.isFinite(x.turbo.referenceRpm));
+    .filter((x) => x.turbo.maxBoost > 0);
 }
 
-/** Full-throttle boost of all the car's turbos together at `rpm` (AC adds them) */
-const acBoost = (turbos: { turbo: TurboData }[], rpm: number): number => turbos.reduce((b, t) => b + turboSteadyBoost(t.turbo, rpm), 0);
+/**
+ * Full-throttle boost of all the car's turbos together at `rpm` (AC adds them). A controlled turbo's boost is its law's
+ * held under its controller's wastegate; where a controller reads the gear, the gear that boosts most at that rpm (the
+ * base model has one power curve for every gear)
+ */
+const acBoost = (turbos: AcTurbo[], rpm: number): number => {
+  const inGear = (gear: number) =>
+    turbos.reduce((b, t) => b + (t.control ? Math.min(turboSteadyBoost({ ...t.turbo, maxBoost: t.lawMax }, rpm), t.control(rpm, gear)) : turboSteadyBoost(t.turbo, rpm)), 0);
+  if (!turbos.some((t) => t.control)) return inGear(1);
+  return Math.max(...Array.from({ length: Math.max(...turbos.map((t) => t.gears)) }, (_, i) => inGear(i + 1)));
+};
+
+/**
+ * Each forward gear's torque against the curve's (which is boosted as the gear that boosts most, `acBoost`): the mean
+ * over the top half of the rev range of (1 + the gear's boost) / (1 + the most boost). Undefined when every gear boosts
+ * alike (to 0.5 %), as where no controller reads the gear
+ */
+function acBoostByGear(turbos: AcTurbo[], limiter: number): [number, number][] | undefined {
+  if (!turbos.some((t) => t.control) || !(limiter > 0)) return undefined;
+  const gears = Math.max(...turbos.map((t) => t.gears));
+  const inGear = (gear: number, rpm: number) =>
+    turbos.reduce((b, t) => b + (t.control ? Math.min(turboSteadyBoost({ ...t.turbo, maxBoost: t.lawMax }, rpm), t.control(rpm, gear)) : turboSteadyBoost(t.turbo, rpm)), 0);
+  const shares: [number, number][] = [];
+  for (let g = 1; g <= gears; g++) {
+    let sum = 0;
+    let n = 0;
+    for (let rpm = limiter / 2; rpm <= limiter; rpm += limiter / 40) {
+      sum += (1 + inGear(g, rpm)) / (1 + acBoost(turbos, rpm));
+      n++;
+    }
+    shares.push([g, Math.min(1, sum / n)]);
+  }
+  return gears > 1 && shares.some(([, k]) => k < 0.995) ? shares : undefined;
+}
+
+/**
+ * The engine's torque table: the one engine.ini [HEADER] POWER_CURVE names (a file, or a table written in its place),
+ * power.lut when it names none or its file isn't in the data
+ */
+function acTorqueTable(mod: ModData): { lut: [number, number][]; name: string } {
+  const named = mod.text('engine.ini', 'HEADER', 'POWER_CURVE');
+  const name = named && (named.startsWith('(') || mod.has(named)) ? named : 'power.lut';
+  return { lut: rising(mod.lut(name).filter(([rpm]) => rpm >= 0)), name: name.startsWith('(') ? 'engine.ini [HEADER] POWER_CURVE' : name };
+}
+
+/** The rev limiter (rpm): engine.ini LIMITER, or where the torque table ends when that is 0 (AC's "no limiter") */
+function acLimiter(mod: ModData, torque: Lut): { rpm: number; from: string } {
+  const limiter = mod.num('engine.ini', 'ENGINE_DATA', 'LIMITER');
+  if (limiter > 0) return { rpm: limiter, from: 'engine.ini [ENGINE_DATA] LIMITER' };
+  const end = [...torque].reverse().find(([, nm]) => nm > 0)?.[0] ?? NaN;
+  return { rpm: end, from: 'the end of the torque table (engine.ini [ENGINE_DATA] LIMITER is 0: no limiter)' };
+}
+
+/**
+ * The highest engine speed up to the limiter at which the engine still makes a tenth of its peak torque (rpm). A
+ * drivable engine pulls nearly to its limiter (every car of the library past half of it); a traffic car made for a
+ * server's AI script has a table that dies at 2000 rpm of a 9000 rpm limiter, the script driving it instead
+ */
+function pullsToRpm(torque: Lut, limiter: number): number {
+  const within = torque.filter(([rpm]) => rpm <= limiter);
+  const peak = Math.max(0, ...within.map(([, nm]) => nm));
+  let top = 0;
+  for (let rpm = 0; rpm <= limiter; rpm += limiter / 400) if (lutAt(torque, rpm) >= 0.1 * peak) top = rpm;
+  return peak > 0 ? top : 0;
+}
+
+/** Whether the engine's data can drive the car: it makes torque at least halfway to its limiter */
+const engineDrives = (torque: Lut, limiter: number): boolean => torque.length >= 2 && limiter > 0 && pullsToRpm(torque, limiter) >= 0.5 * limiter;
 
 /** The car's default tyre compound: its tyres.ini section suffix ('' for FRONT / REAR, `_n` for FRONT_n) */
+const PSI_PA = 6894.757;
+
+/**
+ * The brakes' torque at a wheel of each axle together (`maxTorqueNm`: the front wheel takes its share, the rear the
+ * rest), their front share, and their pads' friction against disc temperature as a share of its best.
+ *
+ * Custom Shaders Patch's advanced brakes (`brakes.ini [_EXTENSION] USE_ADVANCED_SYSTEM=1`) work the torque out from the
+ * line pressure: `[DATA2] MAX_PRESSURE_SUM` (psi) split to the axles by FRONT_SHARE, the rear's held back above
+ * PRESSURE_THRESHOLD_REAR to REDUCTION_RATIO_REAR of the rise, on each axle's pistons (`PISTON_DIAMETER_n`) at its
+ * discs' radius (`DISC_EFFECTIVE_RADIUS`), times the pads' friction (`[TEMPS_*] PERF_CURVE`, their μ, about 0.4). On the
+ * cars it was checked against that gives MAX_TORQUE back within a few per cent at the pads' best, and a front share
+ * of 65–75 % where FRONT_SHARE says 50 %; read as AC's own brakes (MAX_TORQUE × the curve) they would brake at 40 %.
+ * A PERF_CURVE of the pads' μ without the switch (its best under 0.75) is put as a share of its best too
+ */
+export function acBrakes(mod: ModData): { maxTorqueNm: number; frontShare: number; torqueFrom: string; shareFrom: string; pads: [number, number][]; padsFrom: string } {
+  const brk = (s: string, k: string) => mod.num('brakes.ini', s, k);
+  const curve = (axle: 'FRONT' | 'REAR') => rising(mod.lutOf('brakes.ini', `TEMPS_${axle}`, 'PERF_CURVE'));
+  const front = curve('FRONT');
+  const rear = curve('REAR');
+  const best = (lut: Lut) => (lut.length ? Math.max(...lut.map(([, y]) => y)) : NaN);
+  const own = { maxTorqueNm: brk('DATA', 'MAX_TORQUE'), frontShare: brk('DATA', 'FRONT_SHARE'), torqueFrom: 'brakes.ini [DATA] MAX_TORQUE', shareFrom: 'brakes.ini [DATA] FRONT_SHARE' };
+  const advanced = mod.text('brakes.ini', '_EXTENSION', 'USE_ADVANCED_SYSTEM')?.trim() === '1' && brk('DATA2', 'MAX_PRESSURE_SUM') > 0;
+  const padsOf = (why: string) => {
+    const peak = best(front);
+    return peak > 0 ? { pads: front.map(([x, y]) => [x, y / peak] as [number, number]), padsFrom: `brakes.ini [TEMPS_FRONT] PERF_CURVE (${why}: as a share of its best, ${peak.toFixed(3)})` } : { pads: front, padsFrom: 'brakes.ini [TEMPS_FRONT] PERF_CURVE' };
+  };
+  if (advanced) {
+    const area = (axle: string) => {
+      let a = 0;
+      for (let i = 0; i < 32; i++) {
+        const d = brk(axle, `PISTON_DIAMETER_${i}`);
+        if (d > 0) a += (Math.PI * d * d) / 4;
+      }
+      return a;
+    };
+    const sum = brk('DATA2', 'MAX_PRESSURE_SUM') * PSI_PA;
+    const share = brk('DATA', 'FRONT_SHARE');
+    const threshold = brk('DATA2', 'PRESSURE_THRESHOLD_REAR') * PSI_PA;
+    const ratio = brk('DATA2', 'REDUCTION_RATIO_REAR');
+    const rearPressure = (p: number) => (threshold > 0 && p > threshold ? threshold + (p - threshold) * (Number.isFinite(ratio) ? Math.max(0, ratio) : 1) : p);
+    const muF = best(front);
+    const muR = best(rear) || muF;
+    const tf = muF * sum * share * area('FRONT') * brk('FRONT', 'DISC_EFFECTIVE_RADIUS');
+    const tr = muR * rearPressure(sum * (1 - share)) * area('REAR') * brk('REAR', 'DISC_EFFECTIVE_RADIUS');
+    if (tf > 0 && tr >= 0 && share > 0 && share < 1) {
+      const from = "brakes.ini [DATA2] MAX_PRESSURE_SUM, [FRONT]/[REAR] PISTON_DIAMETER_n, DISC_EFFECTIVE_RADIUS, the pads' best μ (Custom Shaders Patch's advanced brakes)";
+      return {
+        maxTorqueNm: tf + tr,
+        frontShare: tf / (tf + tr),
+        torqueFrom: from,
+        shareFrom: `${from}: FRONT_SHARE of the pressure${threshold > 0 ? ', the rear held back above PRESSURE_THRESHOLD_REAR' : ''}, by torque`,
+        ...padsOf("the pads' μ"),
+      };
+    }
+  }
+  if (best(front) > 0 && best(front) < 0.75) return { ...own, ...padsOf("the pads' μ, not a share") };
+  return { ...own, pads: front, padsFrom: 'brakes.ini [TEMPS_FRONT] PERF_CURVE' };
+}
+
 function defaultCompound(mod: ModData): string {
   const i = mod.num('tyres.ini', 'COMPOUND_DEFAULT', 'INDEX');
   return Number.isFinite(i) && i > 0 && mod.sections('tyres.ini').includes(`FRONT_${i}`) ? `_${i}` : '';
@@ -223,6 +538,130 @@ interface AeroElement {
   /** At the static setup */
   clA: number;
   cdA: number;
+  /** The aero map this element stands for, read at the static ride (`acAeroMap`) */
+  map?: AcAeroMap;
+}
+
+/**
+ * An aero map (Custom Shaders Patch's `aero.ini [MAP_n]`): the body's CL·A and CD·A (`CL_MULT`, `CD_MULT`) times
+ * two-way tables over the ride heights at the pickups (columns the front's, rows the rear's), the front's share of the
+ * downforce (its table plus `BALANCE_OFFSET`), and tables of yaw, roll and speed: multipliers on CL and CD, additions
+ * to the share. The cars that have one (Race Sim Studio's formula cars, the ACC GT3 ports) carry the most of their
+ * downforce in it, their WING_n elements the wings alone. The tables are put on the CL table's heights
+ */
+export interface AcAeroMap {
+  section: string;
+  /** How the map was picked (setup.ini [AEROMAP]'s default, or the first) */
+  picked: string;
+  clA: number;
+  cdA: number;
+  front: number[];
+  rear: number[];
+  /** [rear][front] multipliers on CL·A and CD·A, and the front's share (BALANCE_OFFSET in) */
+  cl: number[][];
+  cd: number[][];
+  balance: number[][];
+  yawCl: Lut;
+  yawCd: Lut;
+  yawBalance: Lut;
+  rollCl: Lut;
+  rollCd: Lut;
+  rollBalance: Lut;
+  /** Speed tables that change anything (km/h → multiplier or addition): not modelled, named */
+  speed: string[];
+  delays: { front: number; rear: number; drag: number };
+}
+
+/** Bilinear look-up in a two-way table, held at its edges */
+function table2dAt(t: Pick<Table2d, 'cols' | 'rows' | 'values'>, col: number, row: number): number {
+  const at = (keys: number[], x: number): [number, number, number] => {
+    if (x <= keys[0]) return [0, 0, 0];
+    const last = keys.length - 1;
+    if (x >= keys[last]) return [last, last, 0];
+    let i = 0;
+    while (keys[i + 1] < x) i++;
+    return [i, i + 1, (x - keys[i]) / (keys[i + 1] - keys[i])];
+  };
+  const [c0, c1, tc] = at(t.cols, col);
+  const [r0, r1, tr] = at(t.rows, row);
+  const v = (r: number, c: number) => t.values[r][c];
+  const top = v(r0, c0) + (v(r0, c1) - v(r0, c0)) * tc;
+  const bottom = v(r1, c0) + (v(r1, c1) - v(r1, c0)) * tc;
+  return top + (bottom - top) * tr;
+}
+
+/** The map setup.ini picks by default: `[AEROMAP] DEFAULT` is a row of its `LUT` (`name|map index`) */
+function pickedAeroMap(mod: ModData, maps: string[]): { section: string; picked: string } {
+  const def = mod.num('setup.ini', 'AEROMAP', 'DEFAULT');
+  if (Number.isFinite(def)) {
+    const lutName = mod.text('setup.ini', 'AEROMAP', 'LUT');
+    const rows = (lutName ? (mod.fileText(lutName) ?? '') : '')
+      .split(/\r?\n/)
+      .map((l) => l.replace(/(;|\/\/).*$/, '').trim())
+      .filter((l) => l.includes('|'))
+      .map((l) => Number(l.split('|')[1].trim()));
+    const index = Number.isFinite(rows[def]) ? rows[def] : def;
+    if (maps.includes(`MAP_${index}`)) return { section: `MAP_${index}`, picked: `setup.ini [AEROMAP] DEFAULT=${def}` };
+  }
+  return maps.includes('MAP_0') ? { section: 'MAP_0', picked: 'the first' } : { section: maps[0], picked: 'the first' };
+}
+
+/** The car's aero map, the one its setup picks by default: null when it has none, or none the game can read */
+export function acAeroMap(mod: ModData): AcAeroMap | null {
+  const maps = mod
+    .sections('aero.ini')
+    .filter((s) => /^MAP_\d+$/.test(s))
+    .sort((a, b) => Number(a.slice(4)) - Number(b.slice(4)));
+  if (!maps.length) return null;
+  const { section, picked } = pickedAeroMap(mod, maps);
+  const n = (k: string, or: number) => {
+    const v = mod.num('aero.ini', section, k);
+    return Number.isFinite(v) ? v : or;
+  };
+  const table = (k: string) => mod.table2dOf('aero.ini', section, k);
+  const cl = table('MAP_CL_RH');
+  if (!cl) return null;
+  // An offset adds to the ride height the tables read: the table's heights less it
+  const front = cl.cols.map((x) => x - n('FRONT_RH_OFFSET', 0));
+  const rear = cl.rows.map((x) => x - n('REAR_RH_OFFSET', 0));
+  // Another table on other heights: read at the CL table's
+  const onGrid = (t: Table2d | null, or: number, add = 0) =>
+    cl.rows.map((r, i) => cl.cols.map((c, j) => (t ? (t.cols.length === cl.cols.length && t.rows.length === cl.rows.length && t.cols.every((x, k) => x === cl.cols[k]) && t.rows.every((x, k) => x === cl.rows[k]) ? t.values[i][j] : table2dAt(t, c, r)) : or) + add));
+  const lut = (k: string, flat: number): Lut => {
+    const l = rising(mod.lutOf('aero.ini', section, k));
+    return l.length >= 2 ? l : [[-30, flat], [30, flat]];
+  };
+  const speed = ['MAP_SPEED_CL', 'MAP_SPEED_CD', 'MAP_SPEED_BALANCE', 'MAP_STEER_CL', 'MAP_STEER_CD', 'MAP_STEER_BALANCE'].filter((k) => {
+    const l = mod.lutOf('aero.ini', section, k);
+    const flat = /BALANCE/.test(k) ? 0 : 1;
+    return l.some(([, y]) => Math.abs(y - flat) > 1e-3);
+  });
+  const balance = onGrid(table('MAP_BALANCE_RH'), 0.5, n('BALANCE_OFFSET', 0)).map((r) => r.map((v) => Math.min(1, Math.max(0, v))));
+  return {
+    section,
+    picked,
+    clA: n('CL_MULT', 1),
+    cdA: n('CD_MULT', 1),
+    front,
+    rear,
+    cl: onGrid(cl, 1),
+    cd: onGrid(table('MAP_CD_RH'), 1),
+    balance,
+    yawCl: lut('MAP_YAW_CL', 1),
+    yawCd: lut('MAP_YAW_CD', 1),
+    yawBalance: lut('MAP_YAW_BALANCE', 0),
+    rollCl: lut('MAP_ROLL_CL', 1),
+    rollCd: lut('MAP_ROLL_CD', 1),
+    rollBalance: lut('MAP_ROLL_BALANCE', 0),
+    speed,
+    delays: { front: n('FRONT_FORCE_DELAY', NaN), rear: n('REAR_FORCE_DELAY', NaN), drag: n('DRAG_FORCE_DELAY', NaN) },
+  };
+}
+
+/** An aero map's CL, CD and front share at ride heights (m) at the pickups */
+function aeroMapAt(map: AcAeroMap, frontRh: number, rearRh: number): { cl: number; cd: number; balance: number } {
+  const at = (values: number[][]) => table2dAt({ cols: map.front, rows: map.rear, values }, frontRh, rearRh);
+  return { cl: at(map.cl), cd: at(map.cd), balance: at(map.balance) };
 }
 
 /**
@@ -271,7 +710,7 @@ function staticRide(mod: ModData) {
 
 function aeroElements(mod: ModData): AeroElement[] {
   const ride = staticRide(mod);
-  return mod
+  const elements = mod
     .sections('aero.ini')
     .filter((s) => /^WING_\d+$/.test(s))
     .map((s) => {
@@ -302,17 +741,672 @@ function aeroElements(mod: ModData): AeroElement[] {
         yawClGain: n('YAW_CL_GAIN') || 0,
         clA: cl.length ? area * lutAt(cl, angle) * gh(ghCl) : 0,
         cdA: cd.length ? area * lutAt(cd, angle) * gh(ghCd) : 0,
-      };
+      } as AeroElement;
     })
     .filter((e) => Number.isFinite(e.area) && e.area > 0);
+  // The aero map, as one element at the static ride: placed where its front share puts its downforce
+  const map = acAeroMap(mod);
+  if (map) {
+    const pickupF = mod.num('car.ini', 'RIDE', 'PICKUP_FRONT_HEIGHT');
+    const pickupR = mod.num('car.ini', 'RIDE', 'PICKUP_REAR_HEIGHT');
+    const at = aeroMapAt(map, ride.front.bodyHeight + (pickupF || 0), ride.rear.bodyHeight + (pickupR || 0));
+    const clA = map.clA * at.cl;
+    const cdA = map.cdA * at.cd;
+    elements.push({
+      section: map.section,
+      name: `aero map ${mod.text('aero.ini', map.section, 'NAME') ?? map.section}`,
+      area: 1,
+      position: [0, 0, at.balance * ride.wheelbase - ride.b],
+      angle: 0,
+      cl: [[0, clA]],
+      cd: [[0, cdA]],
+      ghCl: [],
+      ghCd: [],
+      yawClGain: 0,
+      clA,
+      cdA,
+      map,
+    });
+  }
+  return elements;
+}
+
+/** A lap's energy at or above this (kJ) is a road hybrid's: no limit the driver meets in a lap */
+const UNLIMITED_KJ = 100_000;
+
+/**
+ * The motor's torque (`ers.ini [KINETIC] TORQUE_CURVE`, rpm → Nm, its negative points read as 0). Mods use the KERS
+ * for other things: a curve that only pulls back (a large negative torque at the limiter's rpm) is a rev or speed
+ * limiter, and one that is 0 everywhere a stand-in; neither is a motor (`lut` null, `why` says so). Null with no table
+ */
+function acMotorTorque(mod: ModData): { lut: Lut | null; why: string } | null {
+  const raw = rising(mod.lutOf('ers.ini', 'KINETIC', 'TORQUE_CURVE'));
+  if (raw.length < 2) return null;
+  if (raw.some(([, nm]) => nm < 0) && !raw.some(([, nm]) => nm > 0)) return { lut: null, why: "its torque table only pulls the engine back (a mod's rev or speed limiter, not a motor)" };
+  if (!raw.some(([, nm]) => nm > 0)) return { lut: null, why: 'its torque table is 0 everywhere: no motor' };
+  return { lut: raw.map(([rpm, nm]): [number, number] => [rpm, Math.max(0, nm)]), why: '' };
+}
+
+/** Where a full-throttle run stands, for an ERS controller's inputs (`ERS_INPUTS`): its gear, road speed and rpm */
+interface ErsState {
+  gear: number;
+  kmh: number;
+  rpm: number;
+}
+
+/** An ERS controller's inputs on a straight at full throttle: no slip, no brake, no steering, no g sideways */
+const ERS_INPUTS: Record<string, (s: ErsState) => number> = {
+  GAS: () => 1,
+  BRAKE: () => 0,
+  GEAR: (s) => s.gear,
+  SPEED_KMH: (s) => s.kmh,
+  SPEEDKMH: (s) => s.kmh,
+  RPMS: (s) => s.rpm,
+  RPM: (s) => s.rpm,
+  SLIPRATIO_MAX: () => 0,
+  SLIPRATIO_AVG: () => 0,
+  OVERSTEER_FACTOR: () => 0,
+  LATG: () => 0,
+  STEER: () => 0,
+  SLIPANGLE_FRONT_AVERAGE: () => 0,
+  SLIPANGLE_FRONT_MAX: () => 0,
+  SLIPANGLE_REAR_AVERAGE: () => 0,
+  SLIPANGLE_REAR_MAX: () => 0,
+  REAR_SPEED_RATIO: () => 1,
+};
+
+/**
+ * The share of a hybrid's motor its delivery controllers let out (AC's `ctrl_ers_<n>.ini` for the rear motor,
+ * `ctrl_ers_front_<n>.ini` for the front motors, n the ers.ini [KINETIC] DEFAULT_CONTROLLER the car starts with): each a
+ * table of one input added to (ADD) or multiplying (MULT) the share so far, held by its DOWN_LIMIT and UP_LIMIT, read on
+ * a straight at full throttle (`ERS_INPUTS`). Undefined without the file, null when a controller reads an input not
+ * known here
+ */
+function acErsControl(mod: ModData, front: boolean): { file: string; at: (s: ErsState) => number } | null | undefined {
+  const n = Math.max(0, Math.round(mod.num('ers.ini', 'KINETIC', 'DEFAULT_CONTROLLER') || 0));
+  const file = front ? `ctrl_ers_front_${n}.ini` : `ctrl_ers_${n}.ini`;
+  if (!mod.has(file)) return undefined;
+  const steps = mod
+    .sections(file)
+    .filter((sec) => /^CONTROLLER_\d+$/.test(sec))
+    .sort((a, b) => Number(a.slice(11)) - Number(b.slice(11)))
+    .map((sec) => ({
+      input: (mod.text(file, sec, 'INPUT') ?? '').toUpperCase(),
+      add: (mod.text(file, sec, 'COMBINATOR') ?? 'ADD').toUpperCase() !== 'MULT',
+      lut: mod.lutOf(file, sec, 'LUT'),
+      lo: Number.isFinite(mod.num(file, sec, 'DOWN_LIMIT')) ? mod.num(file, sec, 'DOWN_LIMIT') : -Infinity,
+      hi: Number.isFinite(mod.num(file, sec, 'UP_LIMIT')) ? mod.num(file, sec, 'UP_LIMIT') : Infinity,
+    }));
+  if (!steps.length) return undefined;
+  if (steps.some((c) => !ERS_INPUTS[c.input] || !c.lut.length)) return null;
+  return {
+    file,
+    at: (st) => {
+      let v = 0;
+      for (const c of steps) {
+        const x = lutAt(c.lut, ERS_INPUTS[c.input](st));
+        v = Math.min(c.hi, Math.max(c.lo, c.add ? v + x : v * x));
+      }
+      return Math.max(0, v);
+    },
+  };
+}
+
+/** The car's gearing and wheels, for a motor's road speed: km/h at an engine rpm in a gear, a wheel rpm's km/h, and back */
+interface AcGearing {
+  count: number;
+  kmh: (rpm: number, gear: number) => number;
+  wheelKmh: (wheelRpm: number, front: boolean) => number;
+  rpmAt: (kmh: number, gear: number) => number;
+}
+
+function acGearing(mod: ModData): AcGearing | null {
+  const count = mod.num('drivetrain.ini', 'GEARS', 'COUNT');
+  const final = mod.num('drivetrain.ini', 'GEARS', 'FINAL');
+  const ratio = (g: number) => mod.num('drivetrain.ini', 'GEARS', `GEAR_${g}`);
+  const c = defaultCompound(mod);
+  const rear = mod.num('tyres.ini', `REAR${c}`, 'RADIUS');
+  const frontR = mod.num('tyres.ini', `FRONT${c}`, 'RADIUS');
+  if (!(count >= 1) || !(final > 0) || !(rear > 0) || !(ratio(count) > 0)) return null;
+  const g = (gear: number) => Math.min(count, Math.max(1, gear));
+  const wheelKmh = (wheelRpm: number, front: boolean) => ((wheelRpm * Math.PI) / 30) * (front && frontR > 0 ? frontR : rear) * 3.6;
+  return {
+    count,
+    wheelKmh,
+    kmh: (rpm, gear) => wheelKmh(rpm / (ratio(g(gear)) * final), false),
+    rpmAt: (kmh, gear) => ((kmh / 3.6 / rear) * 30 * ratio(g(gear)) * final) / Math.PI,
+  };
+}
+
+/**
+ * A hybrid's motor at the crank (`ers.ini [KINETIC] TORQUE_CURVE`, rpm → Nm), for a base without one to carry in its
+ * engine: a road hybrid's (its lap's energy unlimited, MAX_KJ_PER_LAP), which helps the engine whenever it pulls, as
+ * much as its delivery controller lets it at full throttle in top gear (`acErsControl`; `gearShare`, a gear's share
+ * against top gear's, where the controller holds it back in the low gears). Null when there is none, or when its energy
+ * is a race car's ration (`why` says so)
+ */
+function acHybridAssist(mod: ModData): { lut: Lut; why: string; gearShare?: (gear: number, rpm: number) => number } | { lut: null; why: string } | null {
+  if (!mod.has('ers.ini')) return null;
+  const motor = acMotorTorque(mod);
+  if (!motor) return null;
+  if (!motor.lut) return { lut: null, why: motor.why };
+  const kj = mod.num('ers.ini', 'KINETIC', 'MAX_KJ_PER_LAP');
+  if (kj > 0 && kj < UNLIMITED_KJ) return { lut: null, why: `a race hybrid's motor, ${Math.round(kj / 1000)} MJ a lap: the base model has no hybrid to ration it` };
+  const why = "ers.ini [KINETIC] TORQUE_CURVE (a road hybrid's motor, its energy unlimited: added to the engine's torque";
+  const control = acErsControl(mod, false);
+  const gearing = acGearing(mod);
+  if (!control || !gearing) return { lut: motor.lut, why: `${why})` };
+  const top = gearing.count;
+  const share = (gear: number, rpm: number) => control.at({ gear, rpm, kmh: gearing.kmh(rpm, gear) });
+  return {
+    lut: motor.lut.map(([rpm, nm]): [number, number] => [rpm, nm * share(top, rpm)]),
+    why: `${why}, × ${control.file}, its delivery at full throttle in top gear)`,
+    gearShare: (gear, rpm) => {
+      const t = share(top, rpm);
+      return t > 0 ? share(gear, rpm) / t : 1;
+    },
+  };
+}
+
+/**
+ * A hybrid's electric front axle (`ers.ini [FRONT_MOTORS] TORQUE_CURVE`, the game's own since its 918 Spyder, and
+ * Custom Shaders Patch's: the front wheels' rpm → the motors' torque on the axle; the 918's lets go at 2029 rpm, its real
+ * front axle's 265 km/h), × its delivery controller at full throttle (`acErsControl`: the 918's also lets go by its road
+ * speed), for the simulation's electric axle (`EAxleData`). A road hybrid's only (its lap's energy unlimited,
+ * MAX_KJ_PER_LAP), on a car whose engine drives the rear wheels or all four; null when there is none, `lut` null when it
+ * can't be carried (`why`)
+ */
+export function acFrontMotor(mod: ModData): { lut: Lut | null; why: string } | null {
+  if (!mod.has('ers.ini') || !mod.sections('ers.ini').includes('FRONT_MOTORS')) return null;
+  const raw = rising(mod.lutOf('ers.ini', 'FRONT_MOTORS', 'TORQUE_CURVE'));
+  if (raw.length < 2 || !raw.some(([, nm]) => nm > 0)) return { lut: null, why: 'its torque table is missing or 0 everywhere: no motor' };
+  const kj = mod.num('ers.ini', 'KINETIC', 'MAX_KJ_PER_LAP');
+  if (kj > 0 && kj < UNLIMITED_KJ) return { lut: null, why: `a race hybrid's front motors, ${Math.round(kj / 1000)} MJ a lap: the electric axle has no battery to ration` };
+  if ((mod.text('drivetrain.ini', 'TRACTION', 'TYPE') ?? 'RWD').toUpperCase() === 'FWD') return { lut: null, why: 'front motors on a front-wheel-drive car: the electric axle drives the axle the engine does not' };
+  const table = raw.map(([rpm, nm]): [number, number] => [rpm, Math.max(0, nm)]);
+  const control = acErsControl(mod, true);
+  const gearing = acGearing(mod);
+  if (control === null) return { lut: table, why: "its delivery controller reads an input not known here: the table at full strength" };
+  if (!control || !gearing) return { lut: table, why: '' };
+  // The table's points, and the wheel rpm of each road speed the controller's tables change at
+  const perRpm = gearing.wheelKmh(1, true);
+  const speedPoints = mod
+    .sections(control.file)
+    .filter((sec) => /^CONTROLLER_\d+$/.test(sec) && /^SPEED_?KMH$/i.test(mod.text(control.file, sec, 'INPUT') ?? ''))
+    .flatMap((sec) => mod.lutOf(control.file, sec, 'LUT').map(([kmh]) => kmh / perRpm))
+    .filter((r) => r > table[0][0] && r < table[table.length - 1][0]);
+  const rpms = [...new Set([...table.map(([r]) => r), ...speedPoints])].sort((a, b) => a - b);
+  // Each road speed in the gear a car accelerating flat out is in there: the lowest one under its limiter (a controller
+  // by GEAR holds the motors back in some gears: the 9X8's lets go in seventh)
+  const top = gearing.count;
+  const limiter = acLimiter(mod, acTorqueTable(mod).lut).rpm;
+  const gearAt = (kmh: number) => {
+    for (let g = 1; g < top; g++) if (!(limiter > 0) || gearing.rpmAt(kmh, g) <= limiter) return g;
+    return top;
+  };
+  const lut = rising(
+    rpms.map((rpm): [number, number] => {
+      const kmh = rpm * perRpm;
+      const gear = gearAt(kmh);
+      return [rpm, lutAt(table, rpm) * control.at({ gear, kmh, rpm: gearing.rpmAt(kmh, gear) })];
+    }),
+  );
+  if (!lut.some(([, nm]) => nm > 0)) return { lut: null, why: `its delivery controller (${control.file}) never lets it drive at full throttle: no motor` };
+  return { lut, why: `× ${control.file}, its delivery at full throttle in the gear it is in` };
+}
+
+/**
+ * The electric front axle's peak power (W): its torque × the wheels' speed, at its best point up to the car's top speed
+ * (the limiter in top gear), past which its table is never reached
+ */
+function frontMotorPeakW(mod: ModData, table?: Lut | null): number {
+  const lut = table === undefined ? acFrontMotor(mod)?.lut : table;
+  if (!lut) return 0;
+  const gearing = acGearing(mod);
+  const limiter = acLimiter(mod, acTorqueTable(mod).lut).rpm;
+  const maxRpm = gearing && limiter > 0 ? gearing.kmh(limiter, gearing.count) / gearing.wheelKmh(1, true) : Infinity;
+  const points: (readonly [number, number])[] = [...lut.filter(([rpm]) => rpm <= maxRpm), ...(Number.isFinite(maxRpm) ? [[maxRpm, lutAt(lut, maxRpm)] as const] : [])];
+  return Math.max(0, ...points.map(([rpm, nm]) => (nm * rpm * Math.PI) / 30));
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// A hybrid's or an electric car's drive (`ElectricDriveData`): its motors, its battery and its modes, from ers.ini and
+// its controllers, on any base but an F1 car's (which runs its rules' ERS: `mapErs`)
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** AC's ERS controller inputs, as the simulation's delivery controls read them (`DeliveryInput`) */
+const AC_DELIVERY_INPUTS: Record<string, DeliveryInput> = {
+  GAS: 'throttle',
+  BRAKE: 'brake',
+  GEAR: 'gear',
+  SPEED_KMH: 'speedKmh',
+  SPEEDKMH: 'speedKmh',
+  RPMS: 'rpm',
+  RPM: 'rpm',
+  SLIPRATIO_MAX: 'slipRatioMax',
+  SLIPRATIO_AVG: 'slipRatioAvg',
+  LATG: 'latG',
+  STEER: 'steer',
+  OVERSTEER_FACTOR: 'oversteer',
+  SLIPANGLE_FRONT_MAX: 'frontSlipAngleMax',
+  SLIPANGLE_FRONT_AVG: 'frontSlipAngleAvg',
+  SLIPANGLE_FRONT_AVERAGE: 'frontSlipAngleAvg',
+  SLIPANGLE_REAR_MAX: 'rearSlipAngleMax',
+  SLIPANGLE_REAR_AVG: 'rearSlipAngleAvg',
+  SLIPANGLE_REAR_AVERAGE: 'rearSlipAngleAvg',
+  REAR_SPEED_RATIO: 'rearSpeedRatio',
+};
+
+/** AC's physics step (s): a controller's FILTER sets how far its value moves toward its table's each step */
+const AC_STEP_S = 0.003;
+/** A filter that never moves (FILTER 1), as a time constant (s) */
+const FROZEN_FILTER_S = 1e6;
+/** A stage's limits where its DOWN_LIMIT and UP_LIMIT are both 0: none */
+const NO_LIMIT = 1e6;
+
+/** A motor that delivers its whole table on the throttle: where the data has no controller for it */
+const FULL_ON_THROTTLE: DeliveryStage[] = [{ input: 'throttle', combine: 'add', lut: [[0, 0], [1, 1]], min: 0, max: 1 }];
+
+/** A delivery controller with no stages: the game's output is then 0 */
+const NO_DELIVERY: DeliveryStage[] = [{ input: 'none', combine: 'add', lut: [[0, 0], [1, 0]], min: -1e6, max: 1e6 }];
+
+/** A mode that spends the battery rather than holding its charge, by its name (a hot lap's, a qualifying run's) */
+const SPENDING_MODE = /hot\s*-?\s*lap|quali|attack|\bpush\b|boost/i;
+
+/** What a battery that never runs flat holds (J): a car whose data gives its motors no DISCHARGE_TIME */
+const UNLIMITED_BATTERY_J = 1e12;
+
+/**
+ * An AC ERS controller file (`ctrl_ers_<n>.ini`, `ctrl_ers_front_<n>.ini`) as a delivery control (`DeliveryControl`),
+ * read as the game reads it: CONTROLLER_0, CONTROLLER_1… up to the first missing, each INPUT's table (LUT) added to
+ * (ADD) or multiplying (MULT) the value so far (any other COMBINATOR zeroes it), held by DOWN_LIMIT and UP_LIMIT (a
+ * missing one 0; both 0, not held), its FILTER moving its value (1 − FILTER) × 4/3 of the way to its table's each 3 ms
+ * step, as a time constant. INPUT=CONST is its CONST_VALUE; an input the game doesn't know, or that only a Custom Shaders
+ * Patch script feeds (SCRIPT_n), reads 0 there and here: its table at 0 (`readsZero`)
+ */
+function acDeliveryControl(mod: ModData, file: string): { control: DeliveryStage[]; dropped: string[]; readsZero: string[] } {
+  const control: DeliveryStage[] = [];
+  const dropped: string[] = [];
+  const readsZero: string[] = [];
+  for (let n = 0; mod.sections(file).includes(`CONTROLLER_${n}`); n++) {
+    const sec = `CONTROLLER_${n}`;
+    if (control.length >= 16) {
+      dropped.push(`${sec} (past 16 controllers)`);
+      continue;
+    }
+    const raw = (mod.text(file, sec, 'INPUT') ?? '').toUpperCase().trim();
+    const known = AC_DELIVERY_INPUTS[raw];
+    let lut: [number, number][];
+    if (raw === 'CONST') {
+      const c = mod.num(file, sec, 'CONST_VALUE');
+      const v = Number.isFinite(c) ? c : 0;
+      lut = [[0, v], [1, v]];
+    } else {
+      lut = rising(mod.lutOf(file, sec, 'LUT'));
+      // An empty table is 0 everywhere, a one-point table that point's value
+      if (lut.length === 0) lut = [[0, 0], [1, 0]];
+      else if (lut.length === 1) lut = [lut[0], [lut[0][0] + 1, lut[0][1]]];
+      if (!known) readsZero.push(`${sec} (${raw || 'no input'})`);
+    }
+    const comb = (mod.text(file, sec, 'COMBINATOR') ?? '').toUpperCase().trim();
+    const lo = mod.num(file, sec, 'DOWN_LIMIT');
+    const hi = mod.num(file, sec, 'UP_LIMIT');
+    const down = Number.isFinite(lo) ? lo : 0;
+    const up = Number.isFinite(hi) ? hi : 0;
+    const held = down !== 0 || up !== 0;
+    const fl = mod.num(file, sec, 'FILTER');
+    const a = Math.min(1, Math.max(0, (1 - (Number.isFinite(fl) ? fl : 0)) * (4 / 3)));
+    const filterS = a >= 1 ? undefined : a <= 0 ? FROZEN_FILTER_S : Number((-AC_STEP_S / Math.log(1 - a)).toPrecision(4));
+    // Any other combinator zeroes the value so far: a table of 0 multiplying it
+    const zeroes = comb !== 'ADD' && comb !== 'MULT';
+    if (zeroes) dropped.push(`${sec} (COMBINATOR ${comb || 'missing'}: it zeroes the delivery so far, as in the game)`);
+    control.push({
+      input: known && raw !== 'CONST' && !zeroes ? known : 'none',
+      combine: comb === 'ADD' ? 'add' : 'mult',
+      lut: zeroes ? [[0, 0], [1, 0]] : lut.slice(0, 64),
+      min: held ? down : -NO_LIMIT,
+      max: held ? Math.max(down, up) : NO_LIMIT,
+      ...(filterS !== undefined ? { filterS } : {}),
+    });
+  }
+  return { control, dropped, readsZero };
+}
+
+export interface AcElectricDrive {
+  /** The drive, null with no motor that can drive the car (`skips` says why) */
+  drive: ElectricDriveData | null;
+  /** The motor at the gearbox (ers.ini [KINETIC] TORQUE_CURVE, rpm → Nm, 0 or more) and its peak power (W) */
+  crank: Lut | null;
+  crankPeakW: number;
+  /** Its drag off the throttle (COAST_CURVE, rpm → Nm, 0 or more), empty without one */
+  coast: Lut;
+  /** The motors on the front axle ([FRONT_MOTORS] TORQUE_CURVE, the wheels' rpm → Nm on the axle) and their peak (W) */
+  axle: Lut | null;
+  axlePeakW: number;
+  /** What the battery holds (J), and how that was read */
+  batteryJ: number;
+  battery: string;
+  /** The modes, as the converter's notes say them */
+  modes: string;
+  /** What is left out, and why: [what, why] */
+  skips: [string, string][];
+  /** From kers.ini (a KERS at the crank: `acKersDrive`), not ers.ini */
+  kers?: boolean;
+}
+
+/**
+ * A hybrid's or an electric car's drive (`ElectricDriveData`) from its ers.ini and its controllers:
+ * - the motor at the gearbox, [KINETIC] TORQUE_CURVE (a KERS that only pulls back is a mod's limiter: `acMotorTorque`),
+ *   and the motors on the front axle, [FRONT_MOTORS] TORQUE_CURVE (not on a front-wheel-drive car);
+ * - an electric car where the engine's table makes no power and the motor at the gearbox drives it;
+ * - the battery: each motor's DISCHARGE_TIME is how long it empties it at its peak power, so the battery holds that
+ *   energy (the mean of the two where both have one), and never runs flat where neither has;
+ * - the modes: each `ctrl_ers_<n>.ini` (the motor at the gearbox) and `ctrl_ers_front_<n>.ini` (the front's) a mode, its
+ *   name the HEADER's, the car starting in DEFAULT_CONTROLLER's; a motor without a controller delivers its table on the
+ *   throttle. A road hybrid's (no lap's ration, MAX_KJ_PER_LAP) holds its charge from the engine at part throttle, as
+ *   Porsche's Race Hybrid does, at its motor at the gearbox's peak power, but in a mode named for spending it (a hot
+ *   lap's); AC itself charges only from braking (CHARGE_K);
+ * - a race hybrid's ration, MAX_KJ_PER_LAP, a lap's energy from the battery; its motors take the brakes' work within their
+ *   power, a road hybrid's up to 0.5 g of the braking
+ */
+export function acElectricDrive(mod: ModData): AcElectricDrive | null {
+  if (!mod.has('ers.ini')) return null;
+  const sections = mod.sections('ers.ini');
+  const skips: [string, string][] = [];
+  const motor = sections.includes('KINETIC') ? acMotorTorque(mod) : null;
+  if (motor && !motor.lut) skips.push(['ers.ini [KINETIC]', motor.why]);
+  const crank = motor?.lut ?? null;
+  let axle: Lut | null = null;
+  if (sections.includes('FRONT_MOTORS')) {
+    const raw = rising(mod.lutOf('ers.ini', 'FRONT_MOTORS', 'TORQUE_CURVE'));
+    if (raw.length < 2 || !raw.some(([, nm]) => nm > 0)) skips.push(['ers.ini [FRONT_MOTORS]', 'its torque table is missing or 0 everywhere: no motor']);
+    else if ((mod.text('drivetrain.ini', 'TRACTION', 'TYPE') ?? 'RWD').toUpperCase() === 'FWD') skips.push(['ers.ini [FRONT_MOTORS]', 'front motors on a front-wheel-drive car: the electric axle drives the axle the engine does not']);
+    else axle = raw.map(([rpm, nm]): [number, number] => [rpm, Math.max(0, nm)]);
+  }
+  const coast = rising(mod.lutOf('ers.ini', 'KINETIC', 'COAST_CURVE')).map(([rpm, nm]): [number, number] => [rpm, Math.max(0, nm)]);
+  const crankPeakW = crank ? lutPeakPowerW(crank) : 0;
+  const axlePeakW = axle ? lutPeakPowerW(axle) : 0;
+  const empty = { crank, crankPeakW, coast, axle, axlePeakW, batteryJ: 0, battery: '', modes: '', skips };
+  if (!crank && !axle) return { ...empty, drive: null };
+  const torque = acTorqueTable(mod).lut;
+  const electricOnly = !!crank && torque.length >= 2 && !engineDrives(torque, acLimiter(mod, torque).rpm);
+  const kj = mod.num('ers.ini', 'KINETIC', 'MAX_KJ_PER_LAP');
+  const rationed = kj > 0 && kj < UNLIMITED_KJ;
+
+  // The battery: each motor's seconds at its peak power
+  const held: { what: string; j: number }[] = [];
+  const crankMs = mod.num('ers.ini', 'KINETIC', 'DISCHARGE_TIME');
+  const axleMs = mod.num('ers.ini', 'FRONT_MOTORS', 'DISCHARGE_TIME');
+  if (crank && crankMs > 0) held.push({ what: `[KINETIC] DISCHARGE_TIME ${crankMs} ms × ${Math.round(crankPeakW / 1000)} kW`, j: (crankMs / 1000) * crankPeakW });
+  if (axle && axleMs > 0) held.push({ what: `[FRONT_MOTORS] DISCHARGE_TIME ${axleMs} ms × ${Math.round(axlePeakW / 1000)} kW`, j: (axleMs / 1000) * axlePeakW });
+  const batteryJ = held.length ? held.reduce((a, b) => a + b.j, 0) / held.length : UNLIMITED_BATTERY_J;
+  const battery = held.length
+    ? `ers.ini ${held.map((x) => x.what).join(' and ')}: ${(batteryJ / 3.6e6).toFixed(2)} kWh${held.length > 1 ? ' (the mean of the two)' : ''}`
+    : 'ers.ini (no DISCHARGE_TIME: a battery that never runs flat)';
+
+  // The battery as the game keeps it, where its motors say how long they empty it in: drawn down by their delivery,
+  // filled by braking and the engine's overrun (CHARGE_K), the MGU-H's boost ([HEAT] CHARGE_K) on a turbo engine
+  const accounting = acDriveAccounting(mod, !!axle, skips);
+  // The modes: one for each ctrl_ers_<n>.ini, as the game reads them (up to the first missing), each with the front's
+  // of the same number. Kept as the game keeps it, a car whose [KINETIC] table is 0 still draws on the battery by its
+  // controller (the game's front-motor-only hybrids do); otherwise such a car's modes are its front controllers'
+  const crankDemand = !!crank || !!accounting;
+  const lead = crankDemand ? 'ctrl_ers_' : 'ctrl_ers_front_';
+  const numbers: number[] = [];
+  for (let n = 0; n < 8 && mod.has(`${lead}${n}.ini`); n++) numbers.push(n);
+  const control = (file: string, have: boolean): DeliveryStage[] | undefined => {
+    if (!have) return undefined;
+    if (!mod.has(file)) {
+      skips.push([file, 'missing: its motor delivers its table on the throttle']);
+      return FULL_ON_THROTTLE;
+    }
+    const read = acDeliveryControl(mod, file);
+    if (read.dropped.length) skips.push([file, read.dropped.join(', ')]);
+    if (read.readsZero.length) skips.push([file, `${read.readsZero.join(', ')}: an input the game reads as 0 (a Custom Shaders Patch script's, or one it doesn't know), read as 0 here too`]);
+    if (read.control.length) return read.control;
+    // No CONTROLLER_0 (a header line run into it): the game's delivery is 0 in this mode
+    skips.push([file, 'no CONTROLLER_0: its motor delivers nothing in this mode, as in the game']);
+    return NO_DELIVERY;
+  };
+  const named = new Map<string, number>();
+  const modes: ElectricDriveMode[] = (numbers.length ? numbers : [-1]).map((n) => {
+    const crankFile = `ctrl_ers_${n}.ini`;
+    const axleFile = `ctrl_ers_front_${n}.ini`;
+    const header = n < 0 ? undefined : (mod.text(crankFile, 'HEADER', 'NAME') ?? mod.text(axleFile, 'HEADER', 'NAME'))?.trim();
+    const given = header || (n < 0 ? (electricOnly ? 'Electric' : 'Hybrid') : `Mode ${n + 1}`);
+    // Two controllers of one name (a mod's copy of one): told apart on the dial by their count
+    const seen = (named.get(given.toLowerCase()) ?? 0) + 1;
+    named.set(given.toLowerCase(), seen);
+    const name = seen > 1 ? `${given.slice(0, 36)} ${seen}` : given.slice(0, 40);
+    // (a battery kept as the game keeps it is charged only as the game charges it)
+    const charges = !!crank && !rationed && !electricOnly && !accounting && !SPENDING_MODE.test(name);
+    const crankControl = control(crankFile, crankDemand);
+    const axleControl = control(axleFile, !!axle);
+    return {
+      name,
+      ...(crankControl ? { crank: crankControl } : {}),
+      ...(axleControl ? { axle: axleControl } : {}),
+      ...(charges ? { engineChargeW: Math.round(crankPeakW) } : {}),
+    };
+  });
+  const first = Math.round(mod.num('ers.ini', 'KINETIC', 'DEFAULT_CONTROLLER') || 0);
+  const defaultMode = Math.max(0, numbers.indexOf(first));
+  const drive: ElectricDriveData = {
+    modes,
+    defaultMode,
+    ...(rationed ? { deployPerLapJ: kj * 1000 } : {}),
+    ...(rationed && !accounting ? { regenMaxG: 2 } : {}),
+    ...(electricOnly ? { electricOnly: true } : {}),
+    ...(accounting ? { accounting } : {}),
+  };
+  const modeWords = modes
+    .map((md, i) => `${md.name}${i === defaultMode ? ' (the start)' : ''}${md.engineChargeW ? ', holding its charge from the engine' : ''}`)
+    .join('; ');
+  const files = numbers.length ? `ctrl_ers_<n>.ini / ctrl_ers_front_<n>.ini ${numbers.join(', ')}` : 'no delivery controllers: each motor on the throttle';
+  return { ...empty, batteryJ, battery, drive, modes: `${files}: ${modeWords}` };
+}
+
+/**
+ * A hybrid's battery as Assetto Corsa keeps it (`ElectricDriveAccounting`) from its ers.ini: each motor's DISCHARGE_TIME,
+ * CHARGE_K × 0.001 a joule, the recovery at the game's start (5 of 10), BRAKE_REAR_CORRECTION, [HEAT] CHARGE_K on a
+ * turbo engine, HAS_BUTTON_OVERRIDE. Null where the motor at the gearbox has no DISCHARGE_TIME (the battery is then the
+ * physical model's)
+ */
+function acDriveAccounting(mod: ModData, axle: boolean, skips: [string, string][]): ElectricDriveAccounting | null {
+  const crankMs = mod.num('ers.ini', 'KINETIC', 'DISCHARGE_TIME');
+  const axleMs = mod.num('ers.ini', 'FRONT_MOTORS', 'DISCHARGE_TIME');
+  // A front-motor-only car's too: the game reads [KINETIC] whatever its table
+  if (!(crankMs > 0)) return null;
+  if (axle && !(axleMs > 0)) skips.push(['ers.ini [FRONT_MOTORS] DISCHARGE_TIME', 'missing: the front motors draw nothing on the battery (the game would empty it the moment they drove)']);
+  const k = mod.num('ers.ini', 'KINETIC', 'CHARGE_K');
+  const brc = mod.num('ers.ini', 'KINETIC', 'BRAKE_REAR_CORRECTION');
+  const sections = mod.sections('ers.ini');
+  const heatK = sections.includes('HEAT') ? mod.num('ers.ini', 'HEAT', 'CHARGE_K') : 0;
+  const turbo = acTurbos(mod).length > 0;
+  if (heatK > 0 && !turbo) skips.push(['ers.ini [HEAT] CHARGE_K', 'no turbo to charge from: none, as in the game']);
+  if (sections.includes('HEAT') && mod.num('ers.ini', 'HEAT', 'TORQUE_PERC') > 0) {
+    skips.push(['ers.ini [HEAT] TORQUE_PERC', "the MGU-H's motor mode: the car runs its battery mode, the game's start, which charges from the boost"]);
+  }
+  if (sections.includes('COCKPIT_CONTROLS') ? mod.num('ers.ini', 'COCKPIT_CONTROLS', 'RECOVERY') > 0 : true) {
+    skips.push(['ers.ini [COCKPIT_CONTROLS] RECOVERY', "the recovery level is fixed here at the game's start, 5 of 10"]);
+  }
+  return {
+    crankDischargeS: crankMs / 1000,
+    ...(axle && axleMs > 0 ? { axleDischargeS: axleMs / 1000 } : {}),
+    chargePerJ: Math.max(0, Number.isFinite(k) ? k : 0) * 0.001,
+    recovery: AC_RECOVERY_START,
+    ...(brc > 0 ? { brakeRearCorrectionNm: brc } : {}),
+    ...(heatK > 0 && turbo ? { heatChargePerS: heatK } : {}),
+    ...(mod.num('ers.ini', 'KINETIC', 'HAS_BUTTON_OVERRIDE') > 0 ? { buttonOverride: true } : {}),
+  };
+}
+
+/** The game's recovery level at the start (5 of 10) */
+const AC_RECOVERY_START = 0.5;
+
+/**
+ * A car's own hybrid or electric drive, where it has one: from ers.ini on any base but an F1 car's (which runs its
+ * rules' ERS: `mapErs`), from kers.ini on any base (no base runs a KERS of its own)
+ */
+function carDrive(mod: ModData, base: CarSimProfile): AcElectricDrive | null {
+  if (mod.has('ers.ini')) return ownDriveBase(base) ? acElectricDrive(mod) : null;
+  return mod.has('kers.ini') ? acKersDrive(mod) : null;
+}
+
+/**
+ * A KERS (`kers.ini [KERS]`, the game's before its ERS: the 2009–2013 F1 cars', the LaFerrari's) as the car's own drive
+ * (`ElectricDriveData`), its battery kept as the game keeps it (`ElectricDriveAccounting`):
+ * - its motor at the crank, TORQUE_CURVE (ATTACH=ENGINE; a motor at the wheels, ATTACH=WHEELS, isn't carried);
+ * - one mode, KERS: its CONTROLLER's delivery (section 5's controllers) cut on the brake pedal past 0.01, or, with none,
+ *   nothing but the push button's (held: all of it; the AI holds it away from the corners, not in the top two gears);
+ *   from VERSION 3, HAS_BUTTON_OVERRIDE lets the button override a controller;
+ * - DISCHARGE_TIME the time full delivery empties it in; filled only by braking, CHARGE_K a second a radian of the
+ *   wheels' turning at BRAKE_LEVEL of the brakes' MAX_TORQUE, in proportion to the brakes' torque: CHARGE_K ÷
+ *   (MAX_TORQUE × BRAKE_LEVEL) a joule of half the four brakes' work;
+ * - from VERSION 3, MAX_KJ_PER_LAP a lap's ration (0: none)
+ */
+function acKersDrive(mod: ModData): AcElectricDrive | null {
+  const f = 'kers.ini';
+  const num = (key: string) => mod.num(f, 'KERS', key);
+  const skips: [string, string][] = [];
+  const version = mod.num(f, 'HEADER', 'VERSION') || 0;
+  const raw = rising(mod.lutOf(f, 'KERS', 'TORQUE_CURVE'));
+  const crank = raw.length >= 2 && raw.some(([, nm]) => nm > 0) ? raw.map(([rpm, nm]): [number, number] => [rpm, Math.max(0, nm)]) : null;
+  const empty = { crank, crankPeakW: crank ? lutPeakPowerW(crank) : 0, coast: [] as Lut, axle: null, axlePeakW: 0, batteryJ: 0, battery: '', modes: '', skips, kers: true };
+  if (!crank) {
+    skips.push([`${f} [KERS] TORQUE_CURVE`, 'its torque table is missing or 0 everywhere: no KERS']);
+    return { ...empty, drive: null };
+  }
+  if ((mod.text(f, 'KERS', 'ATTACH') ?? '').trim() === 'WHEELS') {
+    skips.push([`${f} [KERS] ATTACH`, 'a KERS at the driven wheels: not carried (only one at the crank is)']);
+    return { ...empty, drive: null };
+  }
+  const dischargeMs = num('DISCHARGE_TIME');
+  if (!(dischargeMs > 0)) {
+    skips.push([`${f} [KERS] DISCHARGE_TIME`, 'missing or 0: the game would empty the battery at once, so no KERS']);
+    return { ...empty, drive: null };
+  }
+  // The delivery: the controller's, cut on the brakes, or the push button's alone
+  const ctrlFile = (mod.text(f, 'KERS', 'CONTROLLER') ?? '').trim();
+  let crankControl: DeliveryStage[];
+  if (!ctrlFile) crankControl = NO_DELIVERY;
+  else if (!mod.has(ctrlFile)) {
+    skips.push([`${f} [KERS] CONTROLLER`, `${ctrlFile} is missing: the game's delivery is 0 (the push button aside)`]);
+    crankControl = NO_DELIVERY;
+  } else {
+    const read = acDeliveryControl(mod, ctrlFile);
+    if (read.dropped.length) skips.push([ctrlFile, read.dropped.join(', ')]);
+    if (read.readsZero.length) skips.push([ctrlFile, `${read.readsZero.join(', ')}: an input the game reads as 0, read as 0 here too`]);
+    crankControl = [...(read.control.length ? read.control.slice(0, 15) : NO_DELIVERY), KERS_BRAKE_CUT];
+  }
+  const override = num('HAS_BUTTON_OVERRIDE');
+  const button = !ctrlFile || (version >= 3 && Number.isFinite(override) && override !== 0);
+  const maxTorque = mod.num('brakes.ini', 'DATA', 'MAX_TORQUE');
+  const level = num('BRAKE_LEVEL');
+  const k = num('CHARGE_K');
+  const chargePerJ = maxTorque > 0 && level > 0 && k > 0 ? k / (maxTorque * level) : 0;
+  if (!(chargePerJ > 0)) skips.push([`${f} [KERS] CHARGE_K`, `no charging (CHARGE_K ${k || 0}, BRAKE_LEVEL ${level || 0}, brakes.ini MAX_TORQUE ${maxTorque || 0})`]);
+  const kj = version >= 3 ? num('MAX_KJ_PER_LAP') : 0;
+  const accounting: ElectricDriveAccounting = {
+    crankDischargeS: dischargeMs / 1000,
+    chargePerJ,
+    recovery: 1,
+    brakeChargeOnly: true,
+    ...(button ? { buttonOverride: true, aiButton: true } : {}),
+  };
+  const drive: ElectricDriveData = { modes: [{ name: 'KERS', crank: crankControl }], defaultMode: 0, ...(kj > 0 ? { deployPerLapJ: kj * 1000 } : {}), accounting };
+  const batteryJ = (dischargeMs / 1000) * empty.crankPeakW;
+  return {
+    ...empty,
+    drive,
+    batteryJ,
+    battery: `${f} [KERS] DISCHARGE_TIME ${dischargeMs} ms × ${Math.round(empty.crankPeakW / 1000)} kW: ${(batteryJ / 1000).toFixed(0)} kJ`,
+    modes: ctrlFile
+      ? `${ctrlFile}: its delivery, cut on the brake pedal${button ? ', the push button full delivery (HAS_BUTTON_OVERRIDE)' : ''}`
+      : 'no CONTROLLER: the push button alone (the AI presses it away from the corners)',
+  };
+}
+
+/** A KERS controller's cut on the brakes: none of its delivery with the brake pedal past 0.01 (`acKersDrive`) */
+const KERS_BRAKE_CUT: DeliveryStage = { input: 'brake', combine: 'mult', lut: [[0, 1], [0.01, 1], [0.0101, 0]], min: -1e6, max: 1e6 };
+
+/** A base whose hybrid the car's own drive runs (`ElectricDriveData`): any but an F1 car's, which runs its rules' ERS */
+const ownDriveBase = (base: CarSimProfile): boolean => !base.hasErs || !!base.config.hybridDials;
+
+/** What a motor table with nothing in it is, for a motor the car hasn't got */
+const NO_MOTOR: [number, number][] = [
+  [0, 0],
+  [10000, 0],
+];
+
+/**
+ * A hybrid's or an electric car's drive on the base (`acElectricDrive`): the motor at the gearbox in the base's ERS
+ * (`config.ers`: its torque, its coast drag, the battery's size), the front motors as the electric axle (`config.eAxle`),
+ * the modes and the ration in `config.electricDrive`. A prototype base's own motor goes where the car has none
+ */
+function mapElectricDrive(mod: ModData, m: Mapper, ed: AcElectricDrive): void {
+  for (const [what, why] of ed.skips) m.skip(what, why);
+  const drive = ed.drive;
+  if (!drive) return;
+  if (ed.kers && ed.crank) {
+    const acct = drive.accounting!;
+    m.set('config.ers.torqueLut', ed.crank, 'kers.ini [KERS] TORQUE_CURVE (the KERS at the crank)');
+    m.set('config.ers.ERS_MAX_DEPLOY', ed.crankPeakW, 'kers.ini [KERS] TORQUE_CURVE (its peak power)');
+    m.set('config.ers.coastLut', NO_MOTOR, 'kers.ini (a KERS has no drag off the throttle)');
+    m.set('config.ers.ERS_MAX_CHARGE', ed.batteryJ, `${ed.battery} (its size for the HUD: the game keeps it as a share of full)`);
+    const ration = drive.deployPerLapJ ? `, ${Math.round(drive.deployPerLapJ / 1000)} kJ a lap (MAX_KJ_PER_LAP)` : ", no lap's ration";
+    m.set(
+      'config.electricDrive',
+      drive,
+      `kers.ini, ${ed.modes} (a KERS at the crank${ration}; emptied in ${acct.crankDischargeS} s by full delivery (DISCHARGE_TIME), filled only by braking at ${acct.chargePerJ.toExponential(3)} of full a joule of half the brakes' work (CHARGE_K ÷ (MAX_TORQUE × BRAKE_LEVEL)))`,
+    );
+    return;
+  }
+  if (ed.crank) {
+    m.set('config.ers.torqueLut', ed.crank, 'ers.ini [KINETIC] TORQUE_CURVE (the motor at the gearbox)');
+    m.set('config.ers.ERS_MAX_DEPLOY', ed.crankPeakW, 'ers.ini [KINETIC] TORQUE_CURVE (its peak power)');
+  } else {
+    m.set('config.ers.torqueLut', NO_MOTOR, 'ers.ini (no [KINETIC] motor: none at the gearbox)');
+    m.set('config.ers.ERS_MAX_DEPLOY', 0, 'ers.ini (no [KINETIC] motor: none at the gearbox)');
+  }
+  if (ed.crank && ed.coast.length >= 2) {
+    m.set('config.ers.coastLut', ed.coast, `ers.ini [KINETIC] COAST_CURVE (its drag off the throttle${drive.accounting ? ', × the recovery, short of a full battery' : ', charging the battery'})`);
+    m.set('config.ers.maxHarvestW', lutPeakPowerW(ed.coast), 'ers.ini [KINETIC] COAST_CURVE (its peak power)');
+  } else {
+    m.set('config.ers.coastLut', NO_MOTOR, 'ers.ini (no [KINETIC] COAST_CURVE: no drag off the throttle)');
+  }
+  m.set('config.ers.ERS_MAX_CHARGE', ed.batteryJ, `${ed.battery}: the battery every motor draws on${drive.accounting ? " (its size for the HUD: the game keeps it as a share of full)" : ''}`);
+  if (ed.axle) {
+    // Its torque vectoring: 0 none, 1 all of the axle's torque to the outside wheel at the most
+    const bias = mod.num('ers.ini', 'FRONT_MOTORS', 'FRONT_TORQUE_VECTORING_BIAS');
+    const vectoring = bias > 0 ? Math.min(1, bias) : 0;
+    m.set(
+      'config.eAxle',
+      { torqueLut: ed.axle, ...(vectoring > 0 ? { vectoring } : {}) },
+      `ers.ini [FRONT_MOTORS] TORQUE_CURVE (the front wheels' rpm → the motors' torque on the axle)${vectoring > 0 ? ` and FRONT_TORQUE_VECTORING_BIAS ${vectoring} (its torque vectoring)` : ''}`,
+    );
+  }
+  const acct = drive.accounting;
+  const ration = drive.deployPerLapJ
+    ? `, ${Math.round(drive.deployPerLapJ / 1000)} kJ a lap from the battery (MAX_KJ_PER_LAP)${acct ? '' : ", the motors taking the brakes' work within their power"}`
+    : `, no lap's ration${acct ? '' : ", the motors taking the brakes' work up to 0.5 g"}`;
+  const kept = acct
+    ? `; the battery kept as the game keeps it: emptied in ${acct.crankDischargeS} s by full delivery at the gearbox (DISCHARGE_TIME)${acct.axleDischargeS ? `, ${acct.axleDischargeS} s on the front axle` : ''}, filled by braking and the engine's overrun at ${acct.chargePerJ.toExponential(3)} of full a joule × recovery ${acct.recovery} (CHARGE_K)${acct.heatChargePerS ? `, ${acct.heatChargePerS} a second at full boost ([HEAT] CHARGE_K)` : ''}${acct.brakeRearCorrectionNm ? `, the rear brakes ${acct.brakeRearCorrectionNm} Nm a unit of gearing lighter × recovery (BRAKE_REAR_CORRECTION)` : ''}${acct.buttonOverride ? ', the push button full delivery (HAS_BUTTON_OVERRIDE)' : ''}`
+    : '';
+  const kind = drive.electricOnly ? 'an electric car: its motor drives it alone' : ed.crank && ed.axle ? 'a hybrid with motors at the gearbox and on the front axle' : ed.axle ? 'a hybrid with motors on the front axle' : 'a hybrid with a motor at the gearbox';
+  m.set('config.electricDrive', drive, `ers.ini, ${ed.modes} (${kind}${ration}${kept})`);
+  if (!acct && mod.num('ers.ini', 'KINETIC', 'CHARGE_K') > 0) m.skip('ers.ini [KINETIC] CHARGE_K', "the charge rate: with no DISCHARGE_TIME the motors charge the battery under braking within their power, off the throttle by their coast drag, and from the engine in a mode that holds the charge");
+  if (!acct && mod.sections('ers.ini').includes('HEAT')) m.skip('ers.ini [HEAT]', "the MGU-H: with no DISCHARGE_TIME the battery is the physical model's, which has none");
 }
 
 export function acCarFacts(mod: ModData, ui: UiCar): AcCarFacts {
   const turbos = acTurbos(mod);
-  const torque = rising(mod.lut('power.lut'));
-  const limiter = mod.num('engine.ini', 'ENGINE_DATA', 'LIMITER') || Infinity;
+  const torque = acTorqueTable(mod).lut;
+  const limiter = acLimiter(mod, torque).rpm || Infinity;
+  const motor = acHybridAssist(mod)?.lut;
   let peakKw = 0;
-  for (const [rpm, nm] of torque) if (rpm > 0 && rpm <= limiter) peakKw = Math.max(peakKw, (nm * (1 + acBoost(turbos, rpm)) * rpm * Math.PI) / 30 / 1000 / 0.9);
+  for (const [rpm, nm] of torque) if (rpm > 0 && rpm <= limiter) peakKw = Math.max(peakKw, ((nm * (1 + acBoost(turbos, rpm)) + (motor ? lutAt(motor, rpm) : 0)) * rpm * Math.PI) / 30 / 1000 / 0.9);
+  peakKw += frontMotorPeakW(mod) / 1000;
   const traction = (mod.text('drivetrain.ini', 'TRACTION', 'TYPE') ?? 'RWD').toUpperCase();
   return {
     name: ui.name ?? '',
@@ -324,6 +1418,40 @@ export function acCarFacts(mod: ModData, ui: UiCar): AcCarFacts {
     peakKw,
     turbo: turbos.length > 0,
     clA: aeroElements(mod).reduce((s, e) => s + e.clA, 0),
+  };
+}
+
+/** A number in a ui_car.json spec ("1,050 kg", "510bhp", "3.4 s"), or undefined */
+function specNumber(s: string | undefined): number | undefined {
+  const m = s && /(\d[\d.,]*)/.exec(s.replace(/(\d),(\d{3})\b/g, '$1$2'));
+  const v = m ? Number(m[1].replace(',', '.')) : NaN;
+  return Number.isFinite(v) && v > 0 ? v : undefined;
+}
+
+/**
+ * The car in a few numbers from its ui_car.json alone: the facts the base model is chosen by, for a car whose data
+ * can't be read (`ModData.locked`). Its power and weight as its specs give them (bhp, PS/CV or kW; kg or lb), its
+ * driven wheels and turbo as its tags and description say ("awd", "4wd", "fwd", "turbo"), and no downforce
+ */
+export function uiCarFacts(ui: UiCar): AcCarFacts {
+  const tags = ui.tags.map((t) => t.toLowerCase());
+  const said = `${tags.join(' ')} ${ui.name ?? ''} ${ui.description ?? ''}`.toLowerCase();
+  const power = ui.specs.bhp ?? '';
+  const v = specNumber(power);
+  const peakKw = v === undefined ? 0 : /kw/i.test(power) ? v : /ps|cv/i.test(power) ? v * 0.7355 : v * 0.7457;
+  const weight = ui.specs.weight ?? '';
+  const w = specNumber(weight);
+  const traction: Traction = /\b(awd|4wd|4x4|all.?wheel.?drive|quattro|4motion|xdrive)\b/.test(said) ? 'AWD' : /\b(fwd|front.?wheel.?drive)\b/.test(said) ? 'FWD' : 'RWD';
+  return {
+    name: ui.name ?? '',
+    className: ui.class ?? '',
+    tags,
+    year: ui.year,
+    traction,
+    massKg: w === undefined ? 1200 : /lb/i.test(weight) ? w * 0.4536 : w,
+    peakKw,
+    turbo: /\b(turbo|biturbo|twin.?turbo)\b/.test(said),
+    clA: 0,
   };
 }
 
@@ -340,6 +1468,8 @@ const MODERN_GT = /\bgt3\b|\bgt-3\b|\bgtd\b|\bgte\b|\bgtlm\b|\bgt2\b|\bgt4\b|lmg
 const CLASSIC = /vintage|classic|historic|retro|group ?[245b]\b|\bdrm\b|\bimsa\b|touring|\bjtcc\b|\bbtcc\b|\bdtm\b/;
 const ROAD = /\bstreet\b|\broad\b|\bstock\b|\bhatch|\bsaloon\b|\bsedan\b|\bcoupe\b|\bdaily\b/;
 const RACE = /\brace\b|\bracing\b|\brace ?car\b|\bcup\b|\bmotorsport\b/;
+/** A GT in a car's name or tags (GT, GTR, GTS, GT1…): an "F1" beside it is a road car's name (a McLaren F1 GTR), not a formula */
+const GT_WORD = /\bgt[a-z0-9]{0,2}\b/;
 /** What makes a street car's tags a racer's: a race class (a road "hypercar" is no prototype) */
 const RACER_TAG = new RegExp([RACE, OPEN_WHEEL, MODERN_GT, PROTOTYPE].map((r) => r.source.replace('hypercar|', '')).join('|'));
 
@@ -354,7 +1484,8 @@ const ptw = (id: VehicleModelId): number => {
  * R32 (the one base with a centre coupling), a front-driven one on the Liana or the Scirocco, by power (the bases that
  * can drive their front wheels). Then a street car (AC's class "street") whose tags name no race class is a road car,
  * whatever its name says (a McLaren F1, a 911 GT3 RS, a road "hypercar"): on the Liana or the Scirocco, by power. Then
- * open-wheelers on the 2026 F1 car (by class or tags; by name only when they name no GT or prototype); prototypes on
+ * open-wheelers on the 2026 F1 car (by class or tags; by name only when they name no GT or prototype: a McLaren F1 GTR
+ * is a GT); prototypes on
  * the LMDh or the 496R, whichever's power to weight is nearer; a modern GT (GT3, GTE, GT1…) on the AMG GT3, a 1990s
  * one (JGTC, GT500 before 2000) on the R33 JGTC; classic racers on the 934 (turbo) or the M1 (atmospheric); road cars
  * on the Liana or the Scirocco, by power; any other race car on the GT3, or the 496R when it makes real downforce for
@@ -376,7 +1507,12 @@ export function chooseBaseModel(f: AcCarFacts): { base: VehicleModelId; why: str
   if (f.className === 'street' && !RACER_TAG.test(f.tags.join(' ').toLowerCase())) {
     return { base: roadBase(), why: `a street car of ${Math.round(f.peakKw)} kW (its class), its tags naming no race class` };
   }
-  if (OPEN_WHEEL.test(classTags) || (OPEN_WHEEL.test(words) && !MODERN_GT.test(classTags) && !PROTOTYPE.test(classTags))) {
+  // A car made for a server's AI traffic is a road car whatever its year or name (its engine is often a stand-in)
+  if (/\btraffic\b/.test(classTags)) return { base: roadBase(), why: 'a traffic car (its class or tags): a road car' };
+  // A prototype's class or tags name it before a "singleseater" tag does: modders tag one-seat prototypes (an LMP2, a
+  // Can-Am car, a Radical) as single seaters for their cockpit, not their open wheels
+  const prototypeTag = PROTOTYPE.test(classTags);
+  if (!prototypeTag && (OPEN_WHEEL.test(classTags) || (OPEN_WHEEL.test(words) && !MODERN_GT.test(classTags) && !GT_WORD.test(words)))) {
     return { base: 'f12026-car', why: 'an open-wheeler (its class, tags or name)' };
   }
   if (PROTOTYPE.test(words)) {
@@ -403,6 +1539,8 @@ export function chooseBaseModel(f: AcCarFacts): { base: VehicleModelId; why: str
 
 const HARDPOINT_KEYS = ['WBCAR_TOP_FRONT', 'WBCAR_TOP_REAR', 'WBCAR_BOTTOM_FRONT', 'WBCAR_BOTTOM_REAR', 'WBTYRE_TOP', 'WBTYRE_BOTTOM', 'WBCAR_STEER', 'WBTYRE_STEER'];
 const RIGID_STOP_RATE = 500_000;
+/** The least a floor clears the road by at static ride (m): pickups under it are raised (`acPhysicsValues`) */
+const FLOOR_CLEAR_M = 0.02;
 const NO_DAMPER = { slow_bump: 0, fast_bump: 0, slow_rebound: 0, fast_rebound: 0 };
 const FLAT: Lut = [
   [0, 1],
@@ -446,50 +1584,93 @@ export function acPhysicsValues(mod: ModData, base: CarSimProfile): Mapper {
   }
   m.set('config.chassis.wheelInertiaFront', mod.num('tyres.ini', `FRONT${compound}`, 'ANGULAR_INERTIA'), 'tyres.ini [FRONT] ANGULAR_INERTIA');
   m.set('config.chassis.wheelInertiaRear', mod.num('tyres.ini', `REAR${compound}`, 'ANGULAR_INERTIA'), 'tyres.ini [REAR] ANGULAR_INERTIA');
-  const steerRatio = car('CONTROLS', 'STEER_RATIO');
-  m.set('config.chassis.maxRoadWheelDeg', car('CONTROLS', 'STEER_LOCK') / steerRatio, 'car.ini [CONTROLS] STEER_LOCK / STEER_RATIO');
-  m.set('steerRatio', steerRatio, 'car.ini [CONTROLS] STEER_RATIO');
-  m.quiet('config.chassis.powerSteering.steeringRatio', steerRatio, 'car.ini [CONTROLS] STEER_RATIO');
+  // A negative ratio is AC's way of turning the wheel the other way round for a steering arm behind the axle: this
+  // simulation's suspension solver steers each geometry the way the rack asks, so the size alone is the car's
+  const rawRatio = car('CONTROLS', 'STEER_RATIO');
+  const steerRatio = Math.abs(rawRatio);
+  const ratioFrom = `car.ini [CONTROLS] STEER_RATIO${rawRatio < 0 ? ' (its size: AC reads the sign as the steering arm\'s side)' : ''}`;
+  m.set('config.chassis.maxRoadWheelDeg', Math.abs(car('CONTROLS', 'STEER_LOCK')) / steerRatio, `car.ini [CONTROLS] STEER_LOCK / ${ratioFrom}`);
+  m.set('steerRatio', steerRatio, ratioFrom);
+  m.quiet('config.chassis.powerSteering.steeringRatio', steerRatio, ratioFrom);
   m.set('fuelLPerS1000Rpm', car('FUEL', 'CONSUMPTION'), 'car.ini [FUEL] CONSUMPTION');
 
-  // ---- engine: power.lut is torque after the driveline, the turbos' boost on top of it
+  // ---- engine: its torque table is torque after the driveline, the turbos' boost on top of it
   const eff = bc.gearbox.efficiency;
   const turbos = acTurbos(mod);
-  const limiter = eng('ENGINE_DATA', 'LIMITER');
+  const table = acTorqueTable(mod);
+  let torque = table.lut;
+  let lim = acLimiter(mod, torque);
+  // The car's own hybrid or electric drive (`acElectricDrive`), on any base but an F1 car's
+  const ed = carDrive(mod, base);
+  // An electric car made the game's way (a Tesla's): an engine table of 0, its motor `ers.ini [KINETIC]`. The motor drives
+  // it from its battery (`config.electricDrive`, no engine running); its torque stands in the engine's table, for the
+  // car's rev range and its plan
+  let electric: string | null = null;
+  if (ed?.drive?.electricOnly && torque.length >= 2) {
+    const motor = ed.crank;
+    if (motor) {
+      const both = [...new Set([...torque.map(([r]) => r), ...motor.map(([r]) => r)])].sort((a, b) => a - b).map((rpm): [number, number] => [rpm, Math.max(0, lutAt(torque, rpm)) + lutAt(motor, rpm)]);
+      const bothLim = acLimiter(mod, both);
+      if (engineDrives(both, bothLim.rpm)) {
+        torque = both;
+        lim = bothLim;
+        electric = "ers.ini [KINETIC] TORQUE_CURVE (an electric car: its engine table makes no power; its motor drives it, from its battery, and stands in the engine's table for its rev range)";
+      }
+    }
+  }
   const baseTurbo = bc.engine.turbo;
-  const torque = rising(mod.lut('power.lut').filter(([rpm]) => rpm >= 0));
-  if (torque.length >= 2) {
-    const curve = torque.map(([rpm, nm]) => [rpm, ((nm * (1 + acBoost(turbos, rpm))) / eff) * ((rpm * Math.PI) / 30) / 1000]);
-    m.set('config.engine.powerCurve', curve, `power.lut (torque ÷ the base's driveline efficiency ${eff}${turbos.length ? ', × the full boost' : ''})`);
+  // An engine whose table dies far short of its limiter can't move the car (a traffic car for a server's AI script):
+  // the base's engine stands in, idle to limiter and turbo, and the rest of the car is its own
+  const ownEngine = engineDrives(torque, lim.rpm);
+  const limiter = ownEngine ? lim.rpm : bc.gearbox.gears.redline_rpm;
+  if (torque.length < 2) {
+    m.skip(table.name, "missing or empty: the base's engine stands in");
+    m.warn("Its data has no engine torque table, so it uses its base model's engine; the rest of its physics is its own.");
+  } else if (!ownEngine) {
+    const dies = Math.round(pullsToRpm(torque, lim.rpm) / 100) * 100;
+    m.skip(`engine.ini, ${table.name}`, `its engine makes no torque past ${dies} rpm of its ${lim.rpm} rpm limiter: the base's engine stands in`);
+    m.warn(`Its engine data makes no power above ${dies} rpm though it revs to ${lim.rpm}, so it couldn't drive itself (it is probably a traffic car for a server's AI). It uses its base model's engine instead; the rest of its physics is its own.`);
+  } else {
+    const curve = torque.map(([rpm]) => [rpm, ((lutAt(torque, rpm) * (1 + (electric ? 0 : acBoost(turbos, rpm)))) / eff) * ((rpm * Math.PI) / 30) / 1000]);
+    m.set('config.engine.powerCurve', curve, `${table.name} (torque ÷ the base's driveline efficiency ${eff}${turbos.length ? ', × the full boost' : ''})${electric ? ` + ${electric}` : ''}`);
     // A cap on the power at the driven shafts is the base's class's balance of performance (the GT3's, the LMDh's), not
     // the car's: lifted flat to twice the car's peak, so it never binds, and the same at every road speed
     const cap = bc.engine.outputPowerCap;
     if (cap) {
-      const over = Math.ceil(2 * Math.max(...curve.map(([, kw]) => kw)));
-      const end = Math.max(torque[torque.length - 1][0], limiter || 0, ...cap.curve.map(([rpm]) => rpm));
-      m.set('config.engine.outputPowerCap.curve', [[0, over], [end, over]], "power.lut (the base's power cap lifted over the car's peak: the base class's, not the car's)");
-      if (cap.vsSpeedKmh) m.set('config.engine.outputPowerCap.vsSpeedKmh', [[0, 1], [400, 1]], "power.lut (the base's power cap the same at every speed)");
+      // The engine's peak and the motor's at the gearbox, which the cap would hold too
+      const over = Math.ceil(2 * (Math.max(...curve.map(([, kw]) => kw)) + (ed?.drive && !electric ? ed.crankPeakW / 1000 : 0)));
+      const end = Math.max(torque[torque.length - 1][0], limiter, ...cap.curve.map(([rpm]) => rpm));
+      m.set('config.engine.outputPowerCap.curve', [[0, over], [end, over]], `${table.name} (the base's power cap lifted over the car's peak: the base class's, not the car's)`);
+      if (cap.vsSpeedKmh) m.set('config.engine.outputPowerCap.vsSpeedKmh', [[0, 1], [400, 1]], `${table.name} (the base's power cap the same at every speed)`);
     }
-  } else m.skip('power.lut', 'missing or empty');
-  const idle = eng('ENGINE_DATA', 'MINIMUM');
+  }
+  // AC idles an engine at MINIMUM; 0 there (some conversions) would leave this simulation's engine stalled, so it idles
+  // at a quarter of its limiter, at most 1000 rpm
+  const minimum = eng('ENGINE_DATA', 'MINIMUM');
+  const idle = ownEngine ? (minimum > 0 ? minimum : Math.min(1000, Math.round(limiter / 4))) : bc.engine.idleRpm;
   const coastRpm = eng('COAST_REF', 'RPM');
   const coastNm = eng('COAST_REF', 'TORQUE');
-  if (coastRpm > idle && coastNm >= 0) {
-    const end = Math.max(coastRpm, limiter || coastRpm) * 1.05;
-    m.set('config.engine.coastCurve', [[0, 0], [idle, 0], [coastRpm, coastNm], ...(end > coastRpm ? [[end, (coastNm * (end - idle)) / (coastRpm - idle)]] : [])], 'engine.ini [COAST_REF] RPM, TORQUE (a line from nothing at idle)');
-  } else m.skip('engine.ini [COAST_REF]', 'no overrun torque reference above idle');
+  if (!ownEngine) m.quiet('config.engine.idleRpm', idle, "the base's engine");
+  else {
+    if (coastRpm > idle && coastNm >= 0) {
+      const end = Math.max(coastRpm, limiter) * 1.05;
+      m.set('config.engine.coastCurve', [[0, 0], [idle, 0], [coastRpm, coastNm], ...(end > coastRpm ? [[end, (coastNm * (end - idle)) / (coastRpm - idle)]] : [])], 'engine.ini [COAST_REF] RPM, TORQUE (a line from nothing at idle)');
+    } else m.skip('engine.ini [COAST_REF]', 'no overrun torque reference above idle');
+    if (minimum > 0) m.set('config.engine.idleRpm', idle, 'engine.ini [ENGINE_DATA] MINIMUM');
+    else m.set('config.engine.idleRpm', idle, `engine.ini [ENGINE_DATA] MINIMUM is ${minimum}, a stalled engine: a quarter of its limiter, at most 1000 rpm`);
+  }
   const throttleLutName = mod.text('engine.ini', 'THROTTLE_RESPONSE', 'LUT') ?? (mod.has('throttle.lut') ? 'throttle.lut' : undefined);
   const throttle = rising(mod.lut(throttleLutName));
   if (throttle.length >= 2 && throttle[throttle.length - 1][0] >= 99) m.set('config.engine.throttleResponseCurve', throttle.map(([x, y]) => [x / 100, y / 100]), `${throttleLutName} (pedal → throttle, %)`);
-  m.set('config.engine.idleRpm', idle, 'engine.ini [ENGINE_DATA] MINIMUM');
   m.set('config.engine.inertia', eng('ENGINE_DATA', 'INERTIA') + (drv('GEARBOX', 'INERTIA') || 0), 'engine.ini [ENGINE_DATA] INERTIA + drivetrain.ini [GEARBOX] INERTIA');
   if (eng('ENGINE_DATA', 'LIMITER_HZ') > 0) m.set('config.engine.limiterCutS', 1 / eng('ENGINE_DATA', 'LIMITER_HZ'), 'engine.ini [ENGINE_DATA] LIMITER_HZ (one cycle)');
   else m.skip('engine.ini [ENGINE_DATA] LIMITER_HZ', 'not above 0: the limiter cuts as the base\'s does');
   if (Number.isFinite(eng('ENGINE_DATA', 'ALTITUDE_SENSITIVITY'))) m.set('config.engine.airDensitySensitivity', eng('ENGINE_DATA', 'ALTITUDE_SENSITIVITY'), 'engine.ini [ENGINE_DATA] ALTITUDE_SENSITIVITY');
-  if (turbos.length && baseTurbo) {
+  // A base without a turbo of its own takes the car's (the simulation's optional turbo): its lag, on the boosted curve
+  if (ownEngine && turbos.length && m.has('config.engine.turbo')) {
     const t = turbos[0].turbo;
     const from = `engine.ini [${turbos[0].section}]`;
-    m.set('config.engine.turbo.maxBoost', t.maxBoost, `${from} MAX_BOOST, WASTEGATE`);
+    m.set('config.engine.turbo.maxBoost', t.maxBoost, turbos[0].control ? `${from} MAX_BOOST, held under ctrl_turbo${turbos[0].section.slice(6)}.ini's most` : `${from} MAX_BOOST, WASTEGATE`);
     m.set('config.engine.turbo.referenceRpm', t.referenceRpm, `${from} REFERENCE_RPM`);
     m.set('config.engine.turbo.gamma', t.gamma, `${from} GAMMA`);
     m.set('config.engine.turbo.spoolUpS', t.spoolUpS, `${from} LAG_UP (1 / ((1 − lag) · 444))`);
@@ -498,13 +1679,21 @@ export function acPhysicsValues(mod: ModData, base: CarSimProfile): Mapper {
     m.set('config.engine.turbo.displayMaxBoostBar', t.displayMaxBoostBar, `${from} DISPLAY_MAX_BOOST`);
     m.quiet('config.engine.turbo.throttleInBoostLaw', true, `${from} (AC's throttle works inside the boost law)`);
     for (const extra of turbos.slice(1)) m.skip(`engine.ini [${extra.section}]`, 'a second turbo: its full boost is in the power curve, its lag is the first turbo\'s');
-  } else if (turbos.length) {
-    for (const t of turbos) m.skip(`engine.ini [${t.section}] LAG_UP, LAG_DN`, 'the base model has no turbo: the full boost is in the power curve, without its lag');
-  } else if (baseTurbo) {
+  } else if (ownEngine && baseTurbo) {
     m.set('config.engine.turbo.maxBoost', 0, 'engine.ini (no [TURBO_n]: no boost)');
   }
-  m.set('turbo', turbos.length > 0 && !!baseTurbo, 'engine.ini [TURBO_n] (the HUD\'s boost gauge)');
-  if (mod.sections('engine.ini').some((s) => /^TURBO_\d+$/.test(s)) && mod.has('ctrl_turbo0.ini')) m.skip('ctrl_turbo0.ini', 'a boost controller: not modelled (the turbo runs its own boost law)');
+  if (ownEngine) m.set('turbo', turbos.length > 0, 'engine.ini [TURBO_n] (the HUD\'s boost gauge)');
+  // Boost controllers: in the power curve at full throttle, each rpm as boosted in the gear that boosts most; a gear
+  // that boosts less (a launch map, a first gear held back) has its share of the torque (`engine.torqueByGear`). One
+  // reading another input (the speed, a button) is left out
+  const byGear = ownEngine ? acBoostByGear(turbos, limiter) : undefined;
+  if (byGear) m.set('config.engine.torqueByGear', byGear, `engine.ini [TURBO_n] + ctrl_turboN.ini (each gear's boost against the most, ${Math.round(limiter / 2)}–${limiter} rpm)`);
+  for (const s of mod.sections('engine.ini').filter((x) => /^TURBO_\d+$/.test(x))) {
+    const file = `ctrl_turbo${s.slice(6)}.ini`;
+    const control = acBoostControl(mod, Number(s.slice(6)));
+    if (control && !byGear) m.skip(file, `the boost controller of [${s}]: read once, at full throttle, each rpm as boosted in the gear that boosts most (the same in every gear)`);
+    else if (control === null) m.skip(file, `the boost controller of [${s}] reads an input other than the rpm, the gear and the pedal: not modelled, its WASTEGATE stands`);
+  }
 
   // ---- gearbox and clutch
   const count = drv('GEARS', 'COUNT');
@@ -529,26 +1718,47 @@ export function acPhysicsValues(mod: ModData, base: CarSimProfile): Mapper {
       const overrev = drv('DOWNSHIFT_PROTECTION', 'OVERREV');
       const damage = eng('DAMAGE', 'RPM_THRESHOLD');
       if (Number.isFinite(overrev)) m.set('config.gearbox.downshift.overRevRpm', overrev, 'drivetrain.ini [DOWNSHIFT_PROTECTION] OVERREV');
-      else if (damage > limiter) m.set('config.gearbox.downshift.overRevRpm', damage - limiter, 'engine.ini [DAMAGE] RPM_THRESHOLD − LIMITER (no down-shift protection)');
+      else if (ownEngine && damage > limiter) m.set('config.gearbox.downshift.overRevRpm', damage - limiter, 'engine.ini [DAMAGE] RPM_THRESHOLD − LIMITER (no down-shift protection)');
     }
   }
-  m.set('config.gearbox.gears.redline_rpm', limiter, 'engine.ini [ENGINE_DATA] LIMITER');
+  if (ownEngine) m.set('config.gearbox.gears.redline_rpm', limiter, lim.from);
   const autoUp = drv('AUTO_SHIFTER', 'UP');
   const autoDn = drv('AUTO_SHIFTER', 'DOWN');
   const scale = limiter / bc.gearbox.gears.redline_rpm;
-  if (autoUp > 0) m.set('config.gearbox.gears.upshift_rpm', Math.min(autoUp, limiter - 50), 'drivetrain.ini [AUTO_SHIFTER] UP');
-  else m.quiet('config.gearbox.gears.upshift_rpm', bc.gearbox.gears.upshift_rpm * scale, "the base's, on this limiter");
+  // An UP under half the limiter, or not over DOWN, is a slip of the data (800 rpm on a GT4 Mustang revving to 8250:
+  // it climbs to top gear by 25 km/h and bogs there): the base's on this limiter stands in for it
+  const upSane = autoUp >= limiter / 2 && !(autoDn >= autoUp);
+  if (autoUp > 0 && upSane) m.set('config.gearbox.gears.upshift_rpm', Math.min(autoUp, limiter - 50), 'drivetrain.ini [AUTO_SHIFTER] UP');
+  else {
+    if (autoUp > 0) m.skip('drivetrain.ini [AUTO_SHIFTER] UP', `${autoUp} rpm, under half the ${limiter} rpm limiter or not over DOWN (${autoDn}): the base's shift point on this limiter`);
+    m.quiet('config.gearbox.gears.upshift_rpm', bc.gearbox.gears.upshift_rpm * scale, "the base's, on this limiter");
+  }
   if (autoDn > 0) m.set('config.gearbox.gears.downshift_rpm', autoDn, 'drivetrain.ini [AUTO_SHIFTER] DOWN');
   else m.quiet('config.gearbox.gears.downshift_rpm', bc.gearbox.gears.downshift_rpm * scale, "the base's, on this limiter");
   if (bc.gearbox.gears.brake_downshift_rpm) m.quiet('config.gearbox.gears.brake_downshift_rpm', bc.gearbox.gears.brake_downshift_rpm * scale, "the base's, on this limiter");
   if (bc.gearSets?.length) m.quiet('config.gearSets', [{ ratios, reverse: Math.abs(drv('GEARS', 'GEAR_R')), finalDrive: drv('GEARS', 'FINAL') }], 'drivetrain.ini [GEARS] (the one gear set)');
-  m.set('config.clutch.maxTorqueNm', drv('CLUTCH', 'MAX_TORQUE'), 'drivetrain.ini [CLUTCH] MAX_TORQUE');
+  // The engine's most torque, full boost on, up to its limiter: what a missing clutch carries
+  let peakNm = 0;
+  for (const [rpm, nm] of ownEngine ? torque : []) {
+    const boosted = nm * (1 + acBoost(turbos, rpm));
+    if (rpm <= limiter && boosted > peakNm) peakNm = boosted;
+  }
+  const clutchNm = drv('CLUTCH', 'MAX_TORQUE');
+  // 0 is an electric car's way of saying it has no clutch (direct drive): a clutch that never slips stands in for it
+  if (clutchNm === 0 && peakNm > 0) m.set('config.clutch.maxTorqueNm', Math.ceil((2 * peakNm) / eff), "drivetrain.ini [CLUTCH] MAX_TORQUE is 0, no clutch: twice the engine's peak torque, so it never slips");
+  else m.set('config.clutch.maxTorqueNm', clutchNm, 'drivetrain.ini [CLUTCH] MAX_TORQUE');
   const bite = drv('AUTOCLUTCH', 'MIN_RPM');
   const lock = drv('AUTOCLUTCH', 'MAX_RPM');
   if (bite > 0 && lock > bite) {
     m.set('config.clutch.biteRpm', bite, 'drivetrain.ini [AUTOCLUTCH] MIN_RPM');
     m.set('config.clutch.lockRpm', lock, 'drivetrain.ini [AUTOCLUTCH] MAX_RPM');
   }
+  // The launch: in AC a driver holds the revs with the clutch pedal and lets it out; this simulation's auto-clutch does
+  // that in first gear at the car's launch rpm (`clutch.launchRpm`), where without one it closes on an engine near its
+  // idle and bogs it (1100–1700 rpm on the Kunos cars, 0–100 km/h a fifth slower). The rpm is the car's own: the
+  // lowest from its clutch lock + 500 up to its peak torque where the engine turns the driven wheels as hard as their
+  // grip holds (`launchRpmFor`, read from the finished profile), not more, or the wheels only spin
+  if (ownEngine) m.launchFrom = 'drivetrain.ini [AUTOCLUTCH] MAX_RPM, [GEARS] GEAR_1, FINAL + the torque curve + tyres.ini DX_REF, LS_EXPX, FZ0 + car.ini TOTALMASS + suspensions.ini CG_LOCATION, WHEELBASE (the lowest rpm from the clutch lock + 500 to the peak torque where first gear turns the driven wheels as hard as they grip)';
 
   // ---- the driven wheels and the differentials
   const traction = (mod.text('drivetrain.ini', 'TRACTION', 'TYPE') ?? 'RWD').toUpperCase();
@@ -568,10 +1778,42 @@ export function acPhysicsValues(mod: ModData, base: CarSimProfile): Mapper {
     m.set('config.differential.settings.coast', a('REAR_DIFF_COAST'), 'drivetrain.ini [AWD2] REAR_DIFF_COAST');
     m.set('config.differential.settings.preload', a('REAR_DIFF_PRELOAD'), 'drivetrain.ini [AWD2] REAR_DIFF_PRELOAD');
     m.set('config.awd.centre.rampNmPerRadS', a('CENTRE_RAMP_TORQUE'), 'drivetrain.ini [AWD2] CENTRE_RAMP_TORQUE');
-    m.set('config.awd.centre.maxTorqueNm', a('CENTRE_MAX_TORQUE'), 'drivetrain.ini [AWD2] CENTRE_MAX_TORQUE');
+    // Controllers set the coupling's torque in AC, CENTRE_MAX_TORQUE then standing for nothing (1 Nm on Kunos's GT-R
+    // and Porsches): their value in each gear, first gear's where the gear is none (reverse)
+    const control = acAwd2Control(mod, count);
+    if (control) {
+      m.set('config.awd.centre.maxTorqueNm', control[0][1], 'ctrl_awd2.ini (its controllers in first gear: the axles together, 60 km/h, full throttle)');
+      if (control.some(([, nm]) => Math.abs(nm - control[0][1]) > 1e-6 * Math.max(1, control[0][1]))) m.set('config.awd.centre.maxTorqueByGear', control, 'ctrl_awd2.ini (its controllers in each gear: the axles together, 60 km/h, full throttle)');
+    } else {
+      m.set('config.awd.centre.maxTorqueNm', a('CENTRE_MAX_TORQUE'), 'drivetrain.ini [AWD2] CENTRE_MAX_TORQUE');
+      if (control === null) m.skip('ctrl_awd2.ini', 'a controller reads an input other than the gear, the axles\' speeds, the road speed, the pedals and the slip angles: not modelled, CENTRE_MAX_TORQUE stands');
+    }
     m.set('config.awd.secondaryDiff.power', a('FRONT_DIFF_POWER'), 'drivetrain.ini [AWD2] FRONT_DIFF_POWER');
     m.set('config.awd.secondaryDiff.coast', a('FRONT_DIFF_COAST'), 'drivetrain.ini [AWD2] FRONT_DIFF_COAST');
     m.set('config.awd.secondaryDiff.preload', a('FRONT_DIFF_PRELOAD'), 'drivetrain.ini [AWD2] FRONT_DIFF_PRELOAD');
+  } else if (traction === 'AWD' && bc.awd && Number.isFinite(drv('AWD', 'FRONT_SHARE'))) {
+    // AC's AWD: a centre differential handing the front FRONT_SHARE % of the torque, locking by CENTRE_DIFF_POWER × the
+    // torque + CENTRE_DIFF_PRELOAD to move more to an axle that grips, its rear and front differentials in [AWD] (its
+    // [DIFFERENTIAL] unused). The base's coupling drives the front from the rear, one way: it takes the share and the
+    // locking as its most torque in each gear, at the engine's peak, and hands it over stiffly (that first-gear torque
+    // at 1 rad/s between the axles), as a differential does, rather than waiting on the rear wheels to spin
+    const a = (k: string) => drv('AWD', k);
+    m.set('config.differential.settings.power', a('REAR_DIFF_POWER'), 'drivetrain.ini [AWD] REAR_DIFF_POWER');
+    m.set('config.differential.settings.coast', a('REAR_DIFF_COAST'), 'drivetrain.ini [AWD] REAR_DIFF_COAST');
+    m.set('config.differential.settings.preload', a('REAR_DIFF_PRELOAD'), 'drivetrain.ini [AWD] REAR_DIFF_PRELOAD');
+    m.set('config.awd.secondaryDiff.power', a('FRONT_DIFF_POWER'), 'drivetrain.ini [AWD] FRONT_DIFF_POWER');
+    m.set('config.awd.secondaryDiff.coast', a('FRONT_DIFF_COAST'), 'drivetrain.ini [AWD] FRONT_DIFF_COAST');
+    m.set('config.awd.secondaryDiff.preload', a('FRONT_DIFF_PRELOAD'), 'drivetrain.ini [AWD] FRONT_DIFF_PRELOAD');
+    const share = Math.min(1, Math.max(0, a('FRONT_SHARE') / 100 + Math.max(0, a('CENTRE_DIFF_POWER') || 0)));
+    const final = drv('GEARS', 'FINAL');
+    const axleNm = (ratio: number) => share * peakNm * ratio * final + Math.max(0, a('CENTRE_DIFF_PRELOAD') || 0);
+    if (ownEngine && peakNm > 0 && final > 0 && ratios.length && ratios.every((r) => r > 0)) {
+      const most = ratios.map((r, i) => [i + 1, Math.round(axleNm(r))] as [number, number]);
+      const from = 'drivetrain.ini [AWD] FRONT_SHARE, CENTRE_DIFF_POWER, CENTRE_DIFF_PRELOAD × the peak torque through';
+      m.set('config.awd.centre.maxTorqueNm', most[0][1], `${from} first gear`);
+      if (most.length > 1) m.set('config.awd.centre.maxTorqueByGear', most, `${from} each gear`);
+      m.set('config.awd.centre.rampNmPerRadS', Math.max(bc.awd.centre.rampNmPerRadS, most[0][1]), `${from} first gear, at 1 rad/s between the axles (a differential's split, not a coupling's slip)`);
+    } else m.skip('drivetrain.ini [AWD] FRONT_SHARE', "without the car's own engine and gears the centre's torque isn't known: the base's coupling stays as it is");
   } else {
     m.skip(`drivetrain.ini [TRACTION] TYPE=${traction}`, bc.awd ? "AWD (a centre differential) isn't modelled: the R32's centre coupling stays as it is" : 'four-wheel drive needs a base with a centre coupling (nissan-r32-jtcc): it drives as the base does');
     m.set('config.differential.settings.power', drv('DIFFERENTIAL', 'POWER'), 'drivetrain.ini [DIFFERENTIAL] POWER');
@@ -586,16 +1828,17 @@ export function acPhysicsValues(mod: ModData, base: CarSimProfile): Mapper {
     for (const k of ['power_ramp_deg', 'coast_ramp_deg'] as const) if (d?.[k] !== undefined && d[k] !== 45) m.set(`${path}.${k}`, 45, from);
   };
   plainRamps('config.differential.settings', 'drivetrain.ini [DIFFERENTIAL] POWER, COAST (lock ratios: one face, 45° ramps)');
+
   if (traction === 'AWD2' && bc.awd) plainRamps('config.awd.secondaryDiff', 'drivetrain.ini [AWD2] FRONT_DIFF_POWER, FRONT_DIFF_COAST (lock ratios: one face, 45° ramps)');
 
   // ---- brakes
-  m.set('config.brakes.maxTorqueNm', brk('DATA', 'MAX_TORQUE'), 'brakes.ini [DATA] MAX_TORQUE');
-  m.set('config.brakes.front_bias', brk('DATA', 'FRONT_SHARE'), 'brakes.ini [DATA] FRONT_SHARE');
+  const brakes = acBrakes(mod);
+  m.set('config.brakes.maxTorqueNm', brakes.maxTorqueNm, brakes.torqueFrom);
+  m.set('config.brakes.front_bias', brakes.frontShare, brakes.shareFrom);
   if (brk('DATA', 'HANDBRAKE_TORQUE') > 0) m.set('config.brakes.handbrakeTorqueNm', brk('DATA', 'HANDBRAKE_TORQUE'), 'brakes.ini [DATA] HANDBRAKE_TORQUE');
   if (brk('DATA', 'ADJUST_STEP') > 0) m.set('config.brakes.ebbStep', brk('DATA', 'ADJUST_STEP') / 100, 'brakes.ini [DATA] ADJUST_STEP');
   if (m.has('config.brakes.padMuCurve')) {
-    const pads = rising(mod.lutOf('brakes.ini', 'TEMPS_FRONT', 'PERF_CURVE'));
-    m.set('config.brakes.padMuCurve', pads.length >= 2 ? pads : [[0, 1], [1000, 1]], pads.length >= 2 ? 'brakes.ini [TEMPS_FRONT] PERF_CURVE' : 'brakes.ini (no [TEMPS_*]: constant brakes)');
+    m.set('config.brakes.padMuCurve', brakes.pads.length >= 2 ? brakes.pads : [[0, 1], [1000, 1]], brakes.pads.length >= 2 ? brakes.padsFrom : 'brakes.ini (no [TEMPS_*]: constant brakes)');
   }
   if (bc.brakes.brakeByWire !== false && !m.has('config.brakes.brakeByWire')) m.skip('brakes.ini (hydraulic brakes)', "the base's rear brakes are by wire, blending with its engine braking");
   else m.quiet('config.brakes.brakeByWire', false, 'brakes.ini (hydraulic brakes)');
@@ -608,12 +1851,24 @@ export function acPhysicsValues(mod: ModData, base: CarSimProfile): Mapper {
     const d = `config.suspensions.dampers_controller.${ax}`;
     const st = ride[ax].stops;
     m.set(`${p}.staticCamber`, s('STATIC_CAMBER'), `suspensions.ini [${AX}] STATIC_CAMBER`);
-    m.set(`${p}.springs.wheel_rate`, s('SPRING_RATE'), `suspensions.ini [${AX}] SPRING_RATE`);
+    // An axle held up by its heave spring alone (corner springs of 0) is one this model can't settle on a corner spring
+    // of nothing: the corners get a hundredth of the heave rate, which carries the axle as before
+    const cornerRate = s('SPRING_RATE');
+    const heaveRate = sus(`HEAVE_${AX}`, 'SPRING_RATE');
+    if (!(cornerRate <= 0)) m.set(`${p}.springs.wheel_rate`, cornerRate, `suspensions.ini [${AX}] SPRING_RATE`);
+    else if (heaveRate > 0) m.set(`${p}.springs.wheel_rate`, heaveRate / 100, `suspensions.ini [${AX}] SPRING_RATE is ${cornerRate}, the heave spring carrying the axle: a hundredth of HEAVE_${AX} SPRING_RATE, so the corners settle`);
+    else m.skip(`suspensions.ini [${AX}] SPRING_RATE`, `${cornerRate}, and no heave spring carries the axle: the base's corner spring stands in`);
     if (valueAt(base, `${p}.springs.helper_rate`)) {
       m.set(`${p}.springs.helper_rate`, 0, `suspensions.ini [${AX}] (no helper spring)`);
       m.set(`${p}.springs.helper_range`, 0, `suspensions.ini [${AX}] (no helper spring)`);
     }
-    if (s('PROGRESSIVE_SPRING_RATE')) m.skip(`suspensions.ini [${AX}] PROGRESSIVE_SPRING_RATE`, "this model's corner springs are linear");
+    // AC's rates are at the wheel, its spring's rising by PROGRESSIVE_SPRING_RATE per m of bump; this simulation's
+    // rise with the leverage of a rocker (wheel rate × (1 + p·x)²): p = PROGRESSIVE / (2 × SPRING_RATE) gives AC's rate
+    // over the travel, to first order (the damper rises with it, as a rocker's does). None: no rocker
+    const progressive = s('PROGRESSIVE_SPRING_RATE');
+    const rockerType = (mod.text('suspensions.ini', AX, 'TYPE') ?? 'DWB').toUpperCase();
+    if (progressive > 0 && cornerRate > 0) m.set(`${p}.rockerProgressivityPerM`, Math.min(20, progressive / (2 * cornerRate)), `suspensions.ini [${AX}] PROGRESSIVE_SPRING_RATE / (2 × SPRING_RATE) (a rocker's rising leverage)`);
+    else if (rockerType === 'STRUT' || rockerType === 'DWB') m.set(`${p}.rockerProgressivityPerM`, 0, `suspensions.ini [${AX}] (rates at the wheel: no rocker)`);
     m.set(`${p}.arb`, sus('ARB', AX), `suspensions.ini [ARB] ${AX}`);
     // The packers and bump stop, from static ride: the nearer is the first stop, the farther the second
     const strut = mod.text('suspensions.ini', AX, 'TYPE') === 'STRUT';
@@ -627,7 +1882,7 @@ export function acPhysicsValues(mod: ModData, base: CarSimProfile): Mapper {
     m.quiet(`${p}.bumpStop.packerGap`, 0, `suspensions.ini [${AX}] (the packers are the first stop)`);
     if (!together) {
       if (m.has(`${p}.bumpStop.hardStop`)) {
-        m.set(`${p}.bumpStop.hardStop.range`, Math.max(st.packerGapM, st.bumpStopGapM), `suspensions.ini [${AX}] PACKER_RANGE, BUMPSTOP_UP (the farther)`);
+        m.set(`${p}.bumpStop.hardStop.range`, Math.max(0, st.packerGapM, st.bumpStopGapM), `suspensions.ini [${AX}] PACKER_RANGE, BUMPSTOP_UP (the farther, from static ride)`);
         m.set(`${p}.bumpStop.hardStop.rate`, packerFirst ? stopRate : packerRate, `suspensions.ini [${AX}] BUMP_STOP_RATE (the farther stop)`);
       } else m.skip(`suspensions.ini [${AX}] BUMPSTOP_UP / PACKER_RANGE (the farther stop)`, 'the base model has one stop: the nearer is used');
     }
@@ -659,9 +1914,17 @@ export function acPhysicsValues(mod: ModData, base: CarSimProfile): Mapper {
     const type = (mod.text('suspensions.ini', AX, 'TYPE') ?? 'DWB').toUpperCase();
     const baseType = valueAt(base, `${p}.type`);
     const vec = (k: string) => mod.vec('suspensions.ini', AX, k);
-    if (type === 'DWB' && baseType === 'SuspensionType_DoubleWishbone') {
+    // The game builds every axle's linkage from the same eight points, whatever its kind: a double wishbone on a strut
+    // base (a supercar on a road car's) or a strut on a wishbone base takes its own geometry, and its kind with it (the
+    // kind alone decides whether a third spring may act)
+    const linkage = baseType === 'SuspensionType_DoubleWishbone' || baseType === 'SuspensionType_DoubleWishboneCoilover' || baseType === 'SuspensionType_Strut';
+    const kind = type === 'DWB' ? 'SuspensionType_DoubleWishbone' : 'SuspensionType_Strut';
+    if (linkage && (type === 'DWB' || type === 'STRUT') && baseType !== kind && !(type === 'DWB' && baseType === 'SuspensionType_DoubleWishboneCoilover')) {
+      m.set(`${p}.type`, kind, `suspensions.ini [${AX}] TYPE=${type}`);
+    }
+    if (type === 'DWB' && linkage) {
       m.set(`${p}.hardpoints`, HARDPOINT_KEYS.map(vec), `suspensions.ini [${AX}] ${HARDPOINT_KEYS.join(', ')}`);
-    } else if (type === 'STRUT' && baseType === 'SuspensionType_Strut') {
+    } else if (type === 'STRUT' && linkage) {
       const top = vec('STRUT_CAR');
       const foot = Number.isFinite(vec('WBTYRE_BOTTOM')[0]) ? vec('WBTYRE_BOTTOM') : vec('STRUT_TYRE');
       const axis = [top[0] - vec('STRUT_TYRE')[0], top[1] - vec('STRUT_TYRE')[1]];
@@ -672,11 +1935,23 @@ export function acPhysicsValues(mod: ModData, base: CarSimProfile): Mapper {
     } else {
       m.skip(`suspensions.ini [${AX}] TYPE=${type} hardpoints`, `the base's ${ax} suspension is a ${String(baseType).replace('SuspensionType_', '')}: its geometry stays the base's`);
     }
-    if (type === 'STRUT' || type === 'DWB') m.quiet(`${p}.rockerProgressivityPerM`, 0, `suspensions.ini [${AX}] (rates at the wheel: no rocker)`);
   }
   // Ride-height pickups: the floor's height at each axle, the plank under the body's colliders
-  const pickupF = car('RIDE', 'PICKUP_FRONT_HEIGHT');
-  const pickupR = car('RIDE', 'PICKUP_REAR_HEIGHT');
+  const colliders = mod.sections('colliders.ini').filter((c) => /^COLLIDER_\d+$/.test(c));
+  const boxes = colliders.map((c) => ({ c: mod.vec('colliders.ini', c, 'CENTRE'), s: mod.vec('colliders.ini', c, 'SIZE') }));
+  // AC reads the pickups for its aero alone, and its body meets the road at its colliders. A base with a plank meets it
+  // there too (the colliders' underside, below); one without meets it with its floor at the pickups, so pickups under
+  // the road at static ride (a few conversions') would carry the car on its floor: they rise together, by the least
+  // that puts the lower FLOOR_CLEAR_M clear of it
+  let pickupF = car('RIDE', 'PICKUP_FRONT_HEIGHT');
+  let pickupR = car('RIDE', 'PICKUP_REAR_HEIGHT');
+  const lowest = Math.min(ride.front.bodyHeight + pickupF, ride.rear.bodyHeight + pickupR);
+  if (lowest < 0 && !(colliders.length && m.has('config.aero.plank'))) {
+    const lift = FLOOR_CLEAR_M - lowest;
+    pickupF += lift;
+    pickupR += lift;
+    m.skip('car.ini [RIDE] PICKUP_FRONT_HEIGHT, PICKUP_REAR_HEIGHT', `under the road at static ride (AC reads them for its aero alone, the base model for its floor): raised ${(lift * 100).toFixed(1)} cm, to ${FLOOR_CLEAR_M * 100} cm clear of it`);
+  }
   if (Number.isFinite(pickupF) && Number.isFinite(pickupR)) {
     m.set('config.aero.front_target_height', ride.front.bodyHeight + pickupF, 'car.ini [RIDE] PICKUP_FRONT_HEIGHT (+ the static ride)');
     m.set('config.aero.rear_target_height', ride.rear.bodyHeight + pickupR, 'car.ini [RIDE] PICKUP_REAR_HEIGHT (+ the static ride)');
@@ -686,9 +1961,7 @@ export function acPhysicsValues(mod: ModData, base: CarSimProfile): Mapper {
       m.set('config.aero.rhMap.rearPickupY', pickupR, 'car.ini [RIDE] PICKUP_REAR_HEIGHT');
     }
   }
-  const colliders = mod.sections('colliders.ini').filter((c) => /^COLLIDER_\d+$/.test(c));
   if (colliders.length && m.has('config.aero.plank')) {
-    const boxes = colliders.map((c) => ({ c: mod.vec('colliders.ini', c, 'CENTRE'), s: mod.vec('colliders.ini', c, 'SIZE') }));
     m.set('config.aero.plank', {
       y: Math.min(...boxes.map((b) => b.c[1] - b.s[1] / 2)),
       frontZ: Math.max(...boxes.map((b) => b.c[2] + b.s[2] / 2)),
@@ -747,9 +2020,53 @@ export function acPhysicsValues(mod: ModData, base: CarSimProfile): Mapper {
       if (mode.partThrottleHarvestW > 0) m.set(`config.performanceModes.${name}.partThrottleHarvestW`, 0, from);
     }
   }
-  if (base.hasDrs && !/\bDRS\b/i.test(JSON.stringify(mod.sections('aero.ini')))) m.set('hasDrs', false, 'aero.ini (no DRS)');
+  if (ed) mapElectricDrive(mod, m, ed);
+  else if (base.hasErs && mod.has('ers.ini')) mapErs(mod, m, base);
+  // The base's DRS opens its own flaps, not the car's wings: off. A car's own (drs.ini names its wing) isn't carried
+  if (base.hasDrs) {
+    const drsWings = mod.sections('drs.ini').filter((sec) => /^WING_\d+$/.test(sec) && mod.sections('aero.ini').includes(sec));
+    m.set('hasDrs', false, drsWings.length ? 'drs.ini (its DRS isn\'t carried)' : 'drs.ini (no DRS)');
+    if (drsWings.length) m.skip(`drs.ini [${drsWings.join(', ')}]`, 'its DRS: not modelled, the flap stays shut (the base\'s DRS would open its own flaps)');
+  }
   mapPlanning(mod, m, base, ride);
   return m;
+}
+
+/**
+ * A hybrid's motor (`ers.ini [KINETIC]`: AC's KERS / MGU-K) on a base that has one: its crank torque and harvest tables,
+ * their peak powers, and its energy a lap (MAX_KJ_PER_LAP). A motor of the 2014–2025 Formula 1 kind (120 kW, under
+ * 200 kW) runs under the base's 2025 rules, not its 2026 ones (350 kW, Overtake, deploy against road speed), which would
+ * give a 2025 car the 2026 car's motor on top of its own engine. The MGU-H ([HEAT]) is not modelled
+ */
+function mapErs(mod: ModData, m: Mapper, base: CarSimProfile): void {
+  const bc = base.config;
+  const motor = acMotorTorque(mod);
+  const coast = rising(mod.lutOf('ers.ini', 'KINETIC', 'COAST_CURVE')).map(([rpm, nm]): [number, number] => [rpm, Math.max(0, nm)]);
+  if (!motor?.lut) {
+    m.skip('ers.ini [KINETIC]', `${motor ? motor.why : 'no torque table'}: the base's motor stays as it is`);
+    return;
+  }
+  const torque = motor.lut;
+  const power = (lut: Lut) => Math.max(0, ...lut.map(([rpm, nm]) => (nm * rpm * Math.PI) / 30));
+  const deployW = power(torque);
+  m.set('config.ers.torqueLut', torque, 'ers.ini [KINETIC] TORQUE_CURVE');
+  m.set('config.ers.ERS_MAX_DEPLOY', deployW, 'ers.ini [KINETIC] TORQUE_CURVE (its peak power)');
+  if (coast.length >= 2) {
+    m.set('config.ers.coastLut', coast, 'ers.ini [KINETIC] COAST_CURVE');
+    m.set('config.ers.maxHarvestW', power(coast), 'ers.ini [KINETIC] COAST_CURVE (its peak power)');
+  }
+  const kj = mod.num('ers.ini', 'KINETIC', 'MAX_KJ_PER_LAP');
+  if (kj > 0) {
+    m.set('config.ers.deployPerLapJ', kj * 1000, 'ers.ini [KINETIC] MAX_KJ_PER_LAP');
+    if (bc.ers.harvestPerLapJ > 0) m.set('config.ers.harvestPerLapJ', kj * 1000, 'ers.ini [KINETIC] MAX_KJ_PER_LAP (AC holds the harvest to no other limit)');
+  }
+  if (bc.ers.deployVsGear) m.set('config.ers.deployVsGear', [[0, 1], [12, 1]], 'ers.ini (the deploy in every gear)');
+  if (deployW < 200_000 && bc.ers.regulations === 'f1-2026') {
+    m.set('config.ers.regulations', 'f1-2025', `ers.ini [KINETIC] TORQUE_CURVE: a ${Math.round(deployW / 1000)} kW motor, the 2014–2025 kind, under the base's 2025 rules`);
+    if (bc.ers.standingStartLockoutKmh) m.set('config.ers.standingStartLockoutKmh', 0, 'ers.ini (no standing-start lockout)');
+  }
+  if (mod.sections('ers.ini').includes('HEAT')) m.skip('ers.ini [HEAT]', 'the MGU-H (exhaust harvest) is not modelled: the motor runs on what it recovers under braking');
+  if (mod.sections('ers.ini').includes('FRONT_MOTORS')) m.skip('ers.ini [FRONT_MOTORS]', "the base's rules have no motor on the front axle");
 }
 
 /** The base's dry compounds (by slot, each once) and its wet ones: the dry take the data's tyres, the wet its sizes */
@@ -786,6 +2103,15 @@ function peakSlip(angleDeg: number, cxMult: number): number {
   return sigma / (1 - sigma);
 }
 
+/**
+ * Whether a tyre section states AC's load-sensitive grip law (DX_REF, DY_REF, LS_EXPX, LS_EXPY, FZ0): version 10's, which
+ * data of versions 5 and 7 (and some with no version) state too, beside a DX0/DY0 line left at 0 or at nonsense such
+ * as 3.3. The game reads the law where it is stated, or those cars would have no grip or three times too much
+ */
+function statesRefLaw(mod: ModData, section: string): boolean {
+  return ['DX_REF', 'DY_REF', 'LS_EXPX', 'LS_EXPY', 'FZ0'].every((k) => mod.num('tyres.ini', section, k) > 0);
+}
+
 function mapTyres(mod: ModData, m: Mapper, base: CarSimProfile, fallback: string): void {
   const { dry, wet } = baseCompounds(base);
   const compounds = acCompounds(mod);
@@ -818,10 +2144,10 @@ function mapTyres(mod: ModData, m: Mapper, base: CarSimProfile, fallback: string
     // The loads a law is tabled at, with half, once and twice the reference load among them (the power law's fit)
     const loadsFor = (fz0: number) => [...new Set([500, 1000, 2000, 3000, 4000, 5000, 6000, 8000, 10000, 12000, 15000, 20000, fz0 / 2, fz0, 2 * fz0])].filter(Number.isFinite).sort((a, b) => a - b);
     const loadCurve = (t: (k: string) => number, sec: string, axis: 'Y' | 'X'): Lut => {
-      const loads = loadsFor(version >= 10 ? t('FZ0') : ride0Load(mod, sec.startsWith('FRONT') ? 'FRONT' : 'REAR'));
+      const loads = loadsFor(statesRefLaw(mod, sec) ? t('FZ0') : ride0Load(mod, sec.startsWith('FRONT') ? 'FRONT' : 'REAR'));
       const table = mod.lutOf('tyres.ini', sec, `D${axis}_CURVE`);
       if (table.length >= 2) return rising(table);
-      if (version >= 10) return loads.map((fz) => [fz, t(`D${axis}_REF`) * Math.pow(fz / t('FZ0'), t(`LS_EXP${axis}`) - 1)]);
+      if (statesRefLaw(mod, sec)) return loads.map((fz) => [fz, t(`D${axis}_REF`) * Math.pow(fz / t('FZ0'), t(`LS_EXP${axis}`) - 1)]);
       // An older version: a line, μ = D0 + D1 per 2000 N
       return loads.map((fz) => [fz, Math.max(0.5, t(`D${axis}0`) + (t(`D${axis}1`) * fz) / 2000)]);
     };
@@ -831,12 +2157,12 @@ function mapTyres(mod: ModData, m: Mapper, base: CarSimProfile, fallback: string
       const exp = 1 + Math.log(lutAt(lut, 2 * fz0) / lutAt(lut, fz0 / 2)) / Math.log(4);
       return { mu0, exp };
     };
-    const fz0F = version >= 10 ? tf('FZ0') : ride0Load(mod, 'FRONT');
-    const fz0R = version >= 10 ? tr('FZ0') : ride0Load(mod, 'REAR');
+    const fz0F = statesRefLaw(mod, F) ? tf('FZ0') : ride0Load(mod, 'FRONT');
+    const fz0R = statesRefLaw(mod, R) ? tr('FZ0') : ride0Load(mod, 'REAR');
     for (const axis of ['Y', 'X'] as const) {
       const lf = loadCurve(tf, F, axis);
       const lr = loadCurve(tr, R, axis);
-      const fromCurve = mod.lutOf('tyres.ini', F, `D${axis}_CURVE`).length ? `D${axis}_CURVE` : version >= 10 ? `D${axis}_REF, LS_EXP${axis}, FZ0` : `D${axis}0, D${axis}1`;
+      const fromCurve = mod.lutOf('tyres.ini', F, `D${axis}_CURVE`).length ? `D${axis}_CURVE` : statesRefLaw(mod, F) ? `D${axis}_REF, LS_EXP${axis}, FZ0` : `D${axis}0, D${axis}1`;
       // The table where the base reads one; μ at FZ0 and the load exponent either way (the power law through the
       // table: exactly the data's own where it gives a power law)
       if (m.has(`${c}.modelData.d${axis.toLowerCase()}Curve`)) axle(`modelData.d${axis.toLowerCase()}Curve`, lf, lr, label(fromCurve));
@@ -845,7 +2171,7 @@ function mapTyres(mod: ModData, m: Mapper, base: CarSimProfile, fallback: string
       axle(`modelData.D${axis.toLowerCase()}0`, pf.mu0, pr.mu0, label(`${fromCurve} at FZ0`));
       axle(`modelData.lsExp${axis}`, pf.exp, pr.exp, label(`${fromCurve} (a power law through it)`));
     }
-    axle('modelData.Fz0', fz0F, fz0R, label(version >= 10 ? 'FZ0' : 'the static corner load (no FZ0 in this data version)'));
+    axle('modelData.Fz0', fz0F, fz0R, label(statesRefLaw(mod, F) ? 'FZ0' : 'the static corner load (no FZ0 in this data version)'));
     if (version >= 10) {
       axle('modelData.peakSlipLoadGain', tf('FLEX_GAIN'), tr('FLEX_GAIN'), label('FLEX_GAIN'));
       axle('modelData.peakSlipPressureGain', tf('PRESSURE_FLEX_GAIN'), tr('PRESSURE_FLEX_GAIN'), label('PRESSURE_FLEX_GAIN'));
@@ -865,10 +2191,14 @@ function mapTyres(mod: ModData, m: Mapper, base: CarSimProfile, fallback: string
         m.quiet(`${c}.modelData.${path}`, front, label(why));
         m.quiet(`${c}.rearOverride.modelData.${path}`, rear, label(why));
       };
-      old('peakSlipLoadGain', 0, 0, `(version ${version}: no FLEX_GAIN)`);
-      old('peakSlipPressureGain', 0, 0, `(version ${version}: no PRESSURE_FLEX_GAIN)`);
-      old('longStiffnessMult', 1, 1, `(version ${version}: no CX_MULT)`);
-      old('brakeDxMod', 0, 0, `(version ${version}: no BRAKE_DX_MOD)`);
+      old('peakSlipLoadGain', 0, 0, `(version ${version}'s tyre model: no FLEX_GAIN term)`);
+      old('peakSlipPressureGain', 0, 0, `(version ${version}'s tyre model: no PRESSURE_FLEX_GAIN term)`);
+      old('longStiffnessMult', 1, 1, `(version ${version}'s tyre model: no CX_MULT term)`);
+      old('brakeDxMod', 0, 0, `(version ${version}'s tyre model: no BRAKE_DX_MOD term)`);
+      // Some older data states version 10's terms anyway (a later file's keys under an older header): listed, not read
+      for (const k of ['FLEX_GAIN', 'PRESSURE_FLEX_GAIN', 'CX_MULT', 'BRAKE_DX_MOD', 'COMBINED_FACTOR', 'FALLOFF_LEVEL', 'FALLOFF_SPEED']) {
+        if (Number.isFinite(tf(k)) || Number.isFinite(tr(k))) m.skip(label(k), `a version 10 term, under a version ${version} header: read as that version's tyre model reads it, without`);
+      }
       old('slip_ratio_limit', peakSlip(tf('FRICTION_LIMIT_ANGLE'), 1), peakSlip(tr('FRICTION_LIMIT_ANGLE'), 1), 'FRICTION_LIMIT_ANGLE (the drive force\'s peak slip)');
     }
     axle('modelData.speedSensitivity', tf('SPEED_SENSITIVITY'), tr('SPEED_SENSITIVITY'), label('SPEED_SENSITIVITY'));
@@ -912,7 +2242,8 @@ function mapTyres(mod: ModData, m: Mapper, base: CarSimProfile, fallback: string
     }
     const wear = rising(mod.lutOf('tyres.ini', F, 'WEAR_CURVE'));
     if (wear.length >= 2) m.set(`${c}.wear.curve`, wear, label('WEAR_CURVE'));
-    if (m.has(`${c}.wear.loadScaled`)) m.set(`${c}.wear.loadScaled`, mod.num('tyres.ini', 'VIRTUALKM', 'USE_LOAD') === 1, 'tyres.ini [VIRTUALKM] USE_LOAD');
+    // Load wear on a wear curve: the compound's own, or the base's (a compound with neither wears as the base's tyres)
+    if (m.has(`${c}.wear.loadScaled`) && (wear.length >= 2 || m.owns(`${c}.wear.curve`))) m.set(`${c}.wear.loadScaled`, mod.num('tyres.ini', 'VIRTUALKM', 'USE_LOAD') === 1, 'tyres.ini [VIRTUALKM] USE_LOAD');
   }
   // The wet compounds keep their own grip, on the car's tyre sizes
   for (const key of wet) {
@@ -996,7 +2327,48 @@ function mapAero(mod: ModData, m: Mapper, base: CarSimProfile, ride: ReturnType<
     ? `aero.ini ${folded.map((e) => `[${e.section}] ${e.name}`).join(', ')} (at the static ride, its tables read once)`
     : 'aero.ini (its elements are all wings: no lift or drag of the body)';
   const map = base.config.aero.rhMap;
-  if (map) {
+  const acMap = folded.find((e) => e.map)?.map;
+  if (map && acMap) {
+    // The car's aero map in the base's: its tables over its own heights, with the other folded elements' constant
+    // lift and drag in them (the wings, in their slots, add theirs on top, as in the game the map came from)
+    let oF = 0;
+    let oR = 0;
+    let oCd = 0;
+    for (const e of folded.filter((x) => !x.map)) {
+      const share = Math.min(1, Math.max(0, ((e.position[2] ?? 0) + ride.b) / ride.wheelbase));
+      oF += e.clA * share;
+      oR += e.clA * (1 - share);
+      oCd += e.cdA;
+    }
+    const fromMap = `aero.ini [${acMap.section}] (${acMap.picked === 'the first' ? 'its first map' : `the map ${acMap.picked} picks`})${oF || oR || oCd ? ` + the elements' constants at the static ride` : ''}`;
+    const clA = acMap.clA + oF + oR;
+    const cdAll = acMap.cdA + oCd;
+    const cell = (i: number, j: number) => acMap.clA * acMap.cl[i][j];
+    m.set('config.aero.rhMap.clA', clA, `${fromMap}: CL_MULT (CL·A)`);
+    m.set('config.aero.rhMap.cdA', cdAll, `${fromMap}: CD_MULT (CD·A)`);
+    m.set('config.aero.rhMap.frontRh', acMap.front, `${fromMap}: MAP_CL_RH's front ride heights`);
+    m.set('config.aero.rhMap.rearRh', acMap.rear, `${fromMap}: MAP_CL_RH's rear ride heights`);
+    m.set('config.aero.rhMap.cl', acMap.cl.map((row, i) => row.map((_, j) => (Math.abs(clA) > 1e-6 ? (cell(i, j) + oF + oR) / clA : 1))), `${fromMap}: MAP_CL_RH`);
+    m.set('config.aero.rhMap.cd', acMap.cd.map((row) => row.map((v) => (cdAll > 1e-6 ? (acMap.cdA * v + oCd) / cdAll : 1))), `${fromMap}: MAP_CD_RH`);
+    m.set(
+      'config.aero.rhMap.balance',
+      acMap.balance.map((row, i) =>
+        row.map((b, j) => {
+          const all = cell(i, j) + oF + oR;
+          return Math.abs(all) > 1e-6 ? Math.min(1, Math.max(0, (cell(i, j) * b + oF) / all)) : 0.5;
+        }),
+      ),
+      `${fromMap}: MAP_BALANCE_RH + BALANCE_OFFSET (the front's share)`,
+    );
+    for (const [k, key] of [['yawCl', 'MAP_YAW_CL'], ['yawCd', 'MAP_YAW_CD'], ['yawBalance', 'MAP_YAW_BALANCE'], ['rollCl', 'MAP_ROLL_CL'], ['rollCd', 'MAP_ROLL_CD'], ['rollBalance', 'MAP_ROLL_BALANCE']] as const) {
+      m.set(`config.aero.rhMap.${k}`, acMap[k], `aero.ini [${acMap.section}] ${key}`);
+    }
+    for (const [k, key] of [['front', 'FRONT_FORCE_DELAY'], ['rear', 'REAR_FORCE_DELAY'], ['drag', 'DRAG_FORCE_DELAY']] as const) {
+      if (acMap.delays[k] > 0) m.set(`config.aero.rhMap.${k}DelayS`, acMap.delays[k], `aero.ini [${acMap.section}] ${key}`);
+    }
+    m.quiet('config.aero.rhMap.activeAero', { dClAFront: 0, dClARear: 0, dCdA: 0 }, 'aero.ini (no active aero)');
+    for (const k of acMap.speed) m.skip(`aero.ini [${acMap.section}] ${k}`, 'a speed or steering table on the map: not modelled (the map stays as it is at every speed and lock)');
+  } else if (map) {
     const total = front + rear;
     m.set('config.aero.rhMap.clA', total, `${from}: CL·A`);
     m.set('config.aero.rhMap.cdA', cdA, `${from}: CD·A`);
@@ -1015,16 +2387,21 @@ function mapAero(mod: ModData, m: Mapper, base: CarSimProfile, ride: ReturnType<
     if (m.has('config.aero.dragCentreY') && cdA > 0) m.set('config.aero.dragCentreY', cdAy / cdA, `${from}: POSITION y, by drag`);
   }
   for (const e of folded) if (e.ghCl.length >= 2 || e.cl.length >= 3) m.skip(`aero.ini [${e.section}] ${e.name}: its angle and ground-height tables`, 'read once at the static ride: the element no longer changes with pitch or ride height');
+  if (acMap && !map) m.skip(`aero.ini [${acMap.section}]: its ride-height, yaw and roll tables`, `read once at the static ride (the base model has no ride-height map): its CL·A ${(acMap.clA).toFixed(2)} and its balance stay as they are there`);
   for (const s of mod.sections('aero.ini').filter((x) => /^FIN_\d+$/.test(x))) m.skip(`aero.ini [${s}]`, 'a fin (side force in yaw): not modelled');
 }
 
 /**
- * The AI's and the HUD's plan of the car (`speedProfile`), where the base has one: its mass, drag, downforce, brakes and
- * power from the data, its grip the base's scaled by the data's tyres against the base's at the static load
+ * The AI's and the HUD's plan of the car (`speedProfile`): its mass, drag, downforce, brakes and power from the data, its
+ * grip the base's scaled by the data's tyres against the base's at the static load. A base that plans without one (the
+ * 2026 F1 car, which drives the circuit's own guide, made for it) is scaled from the plan the simulation keeps of it for
+ * the wet (`createLc26ProfileCarModel`): on the circuit's guide, a mod car drove the 2026 car's corner speeds, and 58
+ * open-wheelers of one library slid off RISE on the autopilot, as their AI would in a race; on plans of their own, 38 of
+ * them (Kunos's Lotus 72D and 98T among them) lap it cleanly
  */
 function mapPlanning(mod: ModData, m: Mapper, base: CarSimProfile, ride: ReturnType<typeof staticRide>): void {
-  const sp = base.speedProfile;
-  if (!sp) return;
+  const basePlan = base.speedProfile;
+  const sp = basePlan ?? createLc26ProfileCarModel();
   const elements = aeroElements(mod);
   const clA = elements.reduce((s, e) => s + e.clA, 0);
   const cdA = elements.reduce((s, e) => s + e.cdA, 0);
@@ -1033,22 +2410,43 @@ function mapPlanning(mod: ModData, m: Mapper, base: CarSimProfile, ride: ReturnT
   const c = defaultCompound(mod);
   const radius = mod.num('tyres.ini', `REAR${c}`, 'RADIUS');
   const turbos = acTurbos(mod);
-  // The peak up to the limiter, as the engine reaches it (acCarFacts' rule)
-  const limiter = mod.num('engine.ini', 'ENGINE_DATA', 'LIMITER') || Infinity;
-  let peakW = 0;
-  for (const [rpm, nm] of rising(mod.lut('power.lut'))) if (rpm > 0 && rpm <= limiter) peakW = Math.max(peakW, nm * (1 + acBoost(turbos, rpm)) * ((rpm * Math.PI) / 30));
+  // The peak up to the limiter, as the engine reaches it (acCarFacts' rule); an engine that can't drive the car plans
+  // on the base's, as it drives
+  const table = acTorqueTable(mod);
+  // The car's own hybrid or electric drive (`acElectricDrive`, on a base that runs it): its motor at the gearbox beside
+  // the engine at every engine speed, and its front motors' peak on top, a race hybrid's too. Its AI deploys them as a
+  // driver does, flat out until a lap's ration is spent; a plan short of their power has it lift on the straights.
+  // An electric car's motor stands in its engine's table (as the engine's own does: `mapPhysics`)
+  const ed = carDrive(mod, base);
+  const drive = ed?.drive ? ed : null;
+  let torque = table.lut;
+  let lim = acLimiter(mod, torque);
+  let electric = false;
+  if (drive?.drive?.electricOnly && drive.crank && torque.length >= 2) {
+    const motorLut = drive.crank;
+    const both = [...new Set([...torque.map(([r]) => r), ...motorLut.map(([r]) => r)])].sort((a, b) => a - b).map((rpm): [number, number] => [rpm, Math.max(0, lutAt(torque, rpm)) + lutAt(motorLut, rpm)]);
+    const bothLim = acLimiter(mod, both);
+    if (engineDrives(both, bothLim.rpm)) [torque, lim, electric] = [both, bothLim, true];
+  }
+  const own = engineDrives(torque, lim.rpm);
+  const limiter = own ? lim.rpm : base.config.gearbox.gears.redline_rpm;
+  let peakW = own ? 0 : sp.maxDrivePowerW;
+  const motor = electric ? null : drive ? drive.crank : own ? acHybridAssist(mod)?.lut : null;
+  const rpms = motor ? [...new Set([...torque.map(([r]) => r), ...motor.map(([r]) => r)])].sort((a, b) => a - b) : torque.map(([r]) => r);
+  if (own) for (const rpm of rpms) if (rpm > 0 && rpm <= limiter) peakW = Math.max(peakW, (lutAt(torque, rpm) * (1 + (electric ? 0 : acBoost(turbos, rpm))) + (motor ? lutAt(motor, rpm) : 0)) * ((rpm * Math.PI) / 30));
+  peakW += drive ? frontMotorPeakW(mod, drive.axle) : frontMotorPeakW(mod);
   // Top speed: the limiter in top gear, or where the power meets the drag
   const ratios = Array.from({ length: mod.num('drivetrain.ini', 'GEARS', 'COUNT') || 0 }, (_, i) => mod.num('drivetrain.ini', 'GEARS', `GEAR_${i + 1}`));
-  const top = ratios.length ? ((mod.num('engine.ini', 'ENGINE_DATA', 'LIMITER') * Math.PI) / 30 / (ratios[ratios.length - 1] * mod.num('drivetrain.ini', 'GEARS', 'FINAL'))) * radius : NaN;
+  const top = ratios.length ? ((limiter * Math.PI) / 30 / (ratios[ratios.length - 1] * mod.num('drivetrain.ini', 'GEARS', 'FINAL'))) * radius : NaN;
   const vDrag = Math.cbrt(peakW / Math.max(0.1, 0.5 * RHO * cdA));
-  const from = 'car.ini, aero.ini, brakes.ini, power.lut (the AI\'s and HUD\'s plan of the car)';
+  const from = `car.ini, aero.ini, brakes.ini, ${own ? table.name : "the base's engine"} (the AI's and HUD's plan of the car)`;
   m.set('speedProfile.massKg', mass, `${from}: TOTALMASS`);
   m.set('speedProfile.downforceCoef', Math.max(0, 0.5 * RHO * clA), `${from}: Σ CL·A`);
   m.set('speedProfile.dragCoef', 0.5 * RHO * cdA, `${from}: Σ CD·A`);
   m.set('speedProfile.rearDownforceShare', clA > 1e-6 ? Math.min(1, Math.max(0, 1 - frontCl / clA)) : 0.5, `${from}: the elements' positions`);
   m.set('speedProfile.rearWeightFraction', 1 - mod.num('suspensions.ini', 'BASIC', 'CG_LOCATION'), `${from}: CG_LOCATION`);
-  m.set('speedProfile.maxBrakeForceN', (2 * mod.num('brakes.ini', 'DATA', 'MAX_TORQUE')) / radius, `${from}: MAX_TORQUE ÷ RADIUS`);
-  m.set('speedProfile.maxDrivePowerW', peakW, `${from}: power.lut's peak`);
+  m.set('speedProfile.maxBrakeForceN', (2 * acBrakes(mod).maxTorqueNm) / radius, `${from}: the brakes' torque (MAX_TORQUE, or the advanced brakes') ÷ RADIUS`);
+  m.set('speedProfile.maxDrivePowerW', peakW, `${from}: its peak`);
   m.set('speedProfile.vMaxMs', Number.isFinite(top) ? Math.min(top, vDrag) : vDrag, `${from}: the limiter in top gear, or power against drag`);
   // Grip: the base's planning μ, scaled by the data's peak μ against the base's at each one's static front load
   const bc = base.config;
@@ -1066,15 +2464,21 @@ function mapPlanning(mod: ModData, m: Mapper, base: CarSimProfile, ride: ReturnT
   const acMu = (axis: 'Y' | 'X') => {
     const curve = mod.lutOf('tyres.ini', `FRONT${c}`, `D${axis}_CURVE`);
     if (curve.length) return lutAt(curve, load);
-    if (version >= 10) return t(`D${axis}_REF`) * Math.pow(load / t('FZ0'), t(`LS_EXP${axis}`) - 1);
+    if (statesRefLaw(mod, `FRONT${c}`)) return t(`D${axis}_REF`) * Math.pow(load / t('FZ0'), t(`LS_EXP${axis}`) - 1);
     return t(`D${axis}0`) + (t(`D${axis}1`) * load) / 2000;
   };
   m.set('speedProfile.muLat', sp.muLat * (acMu('Y') / baseMu('y')), `${from}: tyres.ini peak μ against the base's`);
   m.set('speedProfile.muLong', sp.muLong * (acMu('X') / baseMu('x')), `${from}: tyres.ini peak μ against the base's`);
+  // The 2026 car's own plan knows its tyres' μ falling with the aero load; the mod's tyres are planned the same way
+  if (!basePlan && sp.muLoadExp !== undefined) m.set('speedProfile.muLoadExp', sp.muLoadExp, `${from}: the 2026 car's plan's load sensitivity`);
   m.set('padLateralMu', base.padLateralMu * (acMu('Y') / baseMu('y')), "tyres.ini peak μ against the base's (the steering assist's grip)");
-  // The braking envelope: lowG + aeroG × (v / refMs)², the downforce's share at the reference speed
-  const lowG = base.braking.lowG * (acMu('X') / baseMu('x'));
-  m.set('braking.lowG', lowG, "tyres.ini peak μ against the base's (the braking envelope)");
+  // The braking envelope: lowG + aeroG × (v / refMs)², the downforce's share at the reference speed. The autopilot
+  // plans its corners on it too (a fixed share over it: the base's tyre corners harder than it brakes), so it is the
+  // lesser of the data's longitudinal and lateral peaks against the base's: an AC slick's lateral peak is its
+  // longitudinal one (DY_REF = DX_REF), and planned on the longitudinal its corners were taken a tenth past its grip
+  // (Kunos-tyred GT cars spun at RISE's braking zones on the autopilot)
+  const lowG = base.braking.lowG * Math.min(acMu('X') / baseMu('x'), acMu('Y') / baseMu('y'));
+  m.set('braking.lowG', lowG, "tyres.ini peak μ against the base's, the lesser of the longitudinal and lateral (the braking and cornering envelope)");
   m.set('braking.aeroG', Math.max(0, (0.5 * RHO * clA * base.braking.refMs ** 2) / (mass * G)) * lowG, `${from}: Σ CL·A at the envelope's reference speed`);
 }
 
@@ -1088,9 +2492,54 @@ export interface AcPhysicsPatch {
   /** `{ format, profile }`: what cars/<id>/physics.json holds */
   file: { format: number; profile: Record<string, unknown> };
   mapped: MappedValue[];
+  /** Every value of the car's data the patch leaves out or approximates, each once, with why */
   unmapped: Unmapped[];
+  /** `unmapped` in a few kinds, for the player's short summary (`notCarriedLines`) */
+  notCarried: NotCarriedGroup[];
+  /** Plain sentences for the player: what the import had to do instead of the car's own data, beyond `unmapped` */
+  warnings: string[];
   /** The profile the game builds from it */
   profile: CarSimProfile;
+}
+
+/** One kind of value the patch leaves out */
+export interface NotCarriedGroup {
+  /** What they have in common, in words a player follows */
+  kind: string;
+  count: number;
+  /** How many come from each data file, most first */
+  files: { file: string; count: number }[];
+}
+
+// The kinds, the first that matches a reason: what the game can't hold, what it holds in a simpler form, what the
+// data doesn't state (the base's value stands)
+const NOT_CARRIED_KINDS: { kind: string; test: RegExp }[] = [
+  { kind: "refused by the game's own check", test: /^refused by the game's check/ },
+  { kind: 'not in its data, so the base model\'s values stand', test: /^(not in the data|missing or empty|no aero elements|no overrun|not above 0)/ },
+  { kind: 'with no place in the base model', test: /^the base model has no |^a compound no slot|^four-wheel drive needs|^the base model drives its rear wheels/ },
+  { kind: 'simplified to fit the base model', test: /one value for both axles|one stop|linear|read once|stays the base's|stays as it is|the full boost is in the power curve|stands in|by wire|raised/ },
+  { kind: 'not modelled by the game', test: /./ },
+];
+
+/** `unmapped` by kind (`NOT_CARRIED_KINDS`), the kinds in that order */
+export function groupNotCarried(unmapped: readonly Unmapped[]): NotCarriedGroup[] {
+  const groups: NotCarriedGroup[] = [];
+  for (const { kind, test } of NOT_CARRIED_KINDS) {
+    const here = unmapped.filter((u) => NOT_CARRIED_KINDS.find((k) => k.test.test(u.why))?.kind === kind);
+    if (!here.length) continue;
+    const files = new Map<string, number>();
+    for (const u of here) {
+      const file = /^[\w.-]+\.(ini|lut|2dlut)\b/i.exec(u.from)?.[0] ?? 'its data';
+      files.set(file, (files.get(file) ?? 0) + 1);
+    }
+    groups.push({ kind, count: here.length, files: [...files].map(([file, count]) => ({ file, count })).sort((a, b) => b.count - a.count) });
+  }
+  return groups;
+}
+
+/** The not-carried list in a few lines: `12 with no place in the base model (tyres.ini 8, engine.ini 4)` */
+export function notCarriedLines(patch: Pick<AcPhysicsPatch, 'notCarried'>): string[] {
+  return patch.notCarried.map((g) => `${g.count} ${g.kind} (${g.files.map((f) => `${f.file} ${f.count}`).join(', ')})`);
 }
 
 function buildPatch(values: MappedValue[], base: CarSimProfile): Record<string, unknown> {
@@ -1103,23 +2552,92 @@ function buildPatch(values: MappedValue[], base: CarSimProfile): Record<string, 
 }
 
 /**
+ * The launch rpm of a car's auto-clutch (`ClutchData.launchRpm`), from its finished profile: the lowest engine speed,
+ * from its clutch lock + 500 rpm up to its peak torque, at which first gear turns the driven wheels as hard as their
+ * tyres grip (peak μ at the axle's load, the weight moved back by that very acceleration), its peak torque's when none
+ * does. Launching higher only spins the wheels, lower bogs the engine as the clutch closes
+ */
+export function launchRpmFor(profile: CarSimProfile): number | undefined {
+  const c = profile.config;
+  const t = c.tyreCompounds[c.compoundSlots.soft];
+  if (!t || !c.gearbox.ratios.length) return undefined;
+  const front = t.modelData;
+  const rear = { ...front, ...(t.rearOverride?.modelData ?? {}) };
+  // A rear Fz0 of its own is the rear's; without, the front's scaled by section width (as the simulation reads it)
+  const fz0Rear = t.rearOverride?.modelData?.Fz0 ?? front.Fz0 * (t.rear.width / t.front.width);
+  const mu = (d: typeof front, fz0: number, fz: number): number => {
+    const L = d.dxCurve;
+    if (L && L.length >= 2) return lutAt(L as Lut, fz);
+    return d.Dx0 * Math.pow(fz / fz0, d.lsExpX - 1);
+  };
+  const m = c.chassis.totalMassKg;
+  const wb = c.chassis.wheelbase;
+  const h = c.chassis.cgHeight;
+  const f = c.chassis.frontWeightFraction;
+  const awd = c.awd && c.awd.centre.maxTorqueNm > 0;
+  const fwd = !awd && c.drivenAxle === 'front';
+  // An AWD car's front takes no more than its coupling hands it in first gear
+  const frontMost = awd ? (c.awd!.centre.maxTorqueByGear?.[0]?.[1] ?? c.awd!.centre.maxTorqueNm) / t.front.radius : 0;
+  let a = 0;
+  let F = 0;
+  for (let k = 0; k < 8; k++) {
+    const nf = Math.max(0, m * G * f - (m * a * h) / wb);
+    const nr = m * G * (1 - f) + (m * a * h) / wb;
+    const ff = nf * mu(front, front.Fz0, nf / 2);
+    const fr = nr * mu(rear, fz0Rear, nr / 2);
+    F = awd ? Math.min(ff, frontMost) + fr : fwd ? ff : fr;
+    a = F / m;
+  }
+  const radius = (fwd ? t.front : t.rear).radius;
+  const need = (F * radius) / (c.gearbox.ratios[0] * c.gearbox.finalDrive * c.gearbox.efficiency);
+  const curve = c.engine.powerCurve;
+  const limiter = c.gearbox.gears.redline_rpm;
+  const torque = (rpm: number) => (lutAt(curve as Lut, rpm) * 1000) / ((rpm * Math.PI) / 30);
+  let peakRpm = 0;
+  let peakNm = 0;
+  for (const [rpm] of curve) {
+    if (rpm > 0 && rpm <= limiter && torque(rpm) > peakNm) {
+      peakNm = torque(rpm);
+      peakRpm = rpm;
+    }
+  }
+  const lo = c.clutch.lockRpm + 500;
+  if (!(need > 0) || !(peakRpm > 0) || !(lo < limiter)) return undefined;
+  const hi = Math.max(lo, Math.min(peakRpm, 0.9 * limiter));
+  for (let rpm = lo; rpm <= hi; rpm += 50) if (torque(rpm) >= need) return Math.round(rpm);
+  return Math.round(hi);
+}
+
+/**
  * The car's physics patch on `base` (chosen by `chooseBaseModel` when absent), checked as the game checks a physics
  * file: a value it refuses is moved to the unmapped list with its reason, and the rest is checked again
  */
-export function acPhysicsPatch(dir: string, opts: { base?: VehicleModelId; ui?: UiCar } = {}): AcPhysicsPatch {
+export function acPhysicsPatch(dir: string, opts: { base?: VehicleModelId; ui?: UiCar; frontBias?: { share: number; why: string } } = {}): AcPhysicsPatch {
   const mod = new ModData(dir);
-  if (!mod.present) throw new Error(`${dir}: no car data (car.ini in it, in its data/ folder or in its data.acd)`);
+  if (!mod.present) throw new Error(`${basename(resolve(dir))} has no physics to read: ${mod.missing}`);
   const ui = opts.ui ?? readUiCar(dir);
   const choice = opts.base ? { base: opts.base, why: 'named' } : chooseBaseModel(acCarFacts(mod, ui));
   const baseProfile = VEHICLE_MODELS[choice.base]?.simProfile;
   if (!baseProfile) throw new Error(`${choice.base} takes no physics file; the bases are ${BASE_MODELS.join(', ')}`);
   const mapper = acPhysicsValues(mod, baseProfile);
+  // A brake balance moved forward by the import (`drivablePhysics`), in place of the data's
+  if (opts.frontBias) mapper.set('config.brakes.front_bias', opts.frontBias.share, opts.frontBias.why);
   let values = mapper.values;
   const unmapped = [...mapper.unmapped];
+  let launchRead = !mapper.launchFrom;
   for (let round = 0; round < 20; round++) {
     const file = { format: MOD_PHYSICS_FORMAT, profile: buildPatch(values, baseProfile) };
     const result = modSimProfile(baseProfile, file, `mod:check/${basename(resolve(dir))}`);
-    if (result.ok) return { ...choice, file, mapped: values, unmapped, profile: result.profile };
+    // The launch rpm is read from the profile the rest makes (its tyres, mass, gearing and engine as the game has them)
+    if (result.ok && !launchRead) {
+      launchRead = true;
+      const rpm = launchRpmFor(result.profile);
+      if (rpm !== undefined && rpm !== result.profile.config.clutch.launchRpm) {
+        values = [...values, { path: 'config.clutch.launchRpm', value: rpm, from: mapper.launchFrom! }];
+        continue;
+      }
+    }
+    if (result.ok) return { ...choice, file, mapped: values, unmapped, notCarried: groupNotCarried(unmapped), warnings: [...mapper.warnings], profile: result.profile };
     const refused = new Set<MappedValue>();
     for (const err of result.errors) {
       const at = /^profile\.(\S+?):/.exec(err)?.[1] ?? '';
@@ -1130,12 +2648,191 @@ export function acPhysicsPatch(dir: string, opts: { base?: VehicleModelId; ui?: 
       if (!hit.length) throw new Error(`the physics patch is refused, and no value of it is to blame: ${err}`);
       for (const v of hit) {
         refused.add(v);
-        unmapped.push({ from: v.from, why: `refused by the game's check: ${err.replace(/^profile\./, '')}` });
+        leaveOnce(unmapped, v.from, `refused by the game's check: ${err.replace(/^profile\./, '')}`);
       }
     }
     values = values.filter((v) => !refused.has(v));
   }
   throw new Error('the physics patch is still refused after taking out every value the check named');
+}
+
+/**
+ * The bases a rear-driven car goes to, in order, when its physics don't drive on the one chosen for it: ones that carry
+ * what the first can't. The 2026 car spins a 1960s single seater under power, and runs a 1991 one wide on the brakes
+ * (its hybrid taken out, the same), which the 2007 car drives; the road bases (front-engined hatches, one tyre for both axles) spin some rear- and mid-engined road cars,
+ * and the 934 (one grip law for both axles) some classic racers on rear tyres of their own, which the M1 carries
+ */
+const FALLBACK_BASES: Partial<Record<VehicleModelId, VehicleModelId[]>> = {
+  'f12026-car': ['f1-2007', 'bmw-m1-procar'],
+  'porsche-934-rsr': ['bmw-m1-procar', 'nissan-r33-jgtc'],
+  'vw-scirocco-gtx': ['bmw-m1-procar', 'porsche-934-rsr'],
+  liana: ['bmw-m1-procar', 'vw-scirocco-gtx'],
+  'mtr-496r': ['lc-lmdh', 'bmw-m1-procar'],
+  'lc-lmdh': ['mtr-496r', 'bmw-m1-procar'],
+};
+
+/**
+ * The bases to try after `base`, driving the same wheels: a front-driven car the other front-driven base, a
+ * four-wheel-drive one none (the R32 is the one with a centre coupling), a rear-driven one `FALLBACK_BASES`' (the M1
+ * for a base without its own list)
+ */
+export function fallbackBases(base: VehicleModelId, traction: Traction): VehicleModelId[] {
+  if (traction === 'AWD' || traction === 'AWD2') return [];
+  if (traction === 'FWD') return (['liana', 'vw-scirocco-gtx'] as VehicleModelId[]).filter((b) => b !== base);
+  return (FALLBACK_BASES[base] ?? ['bmw-m1-procar']).filter((b) => b !== base);
+}
+
+/** A drivable car's physics, and the bases it didn't drive on first */
+export interface DrivablePhysics {
+  patch: AcPhysicsPatch;
+  drive: DriveCheck;
+  /**
+   * The bases that didn't drive, in the order tried, each with what went wrong there: those before `patch.base`, none
+   * when the first drove; every base tried when none did
+   */
+  tried: { base: VehicleModelId; problems: string[] }[];
+}
+
+/**
+ * The car's physics patch (`acPhysicsPatch`) driven (`driveCheck`), and when it doesn't drive on the base chosen for it,
+ * on each of `fallbackBases` in turn: the first that drives is the car's, its `why` and `warnings` saying what went wrong
+ * on the first. A base named in `opts` is the player's choice, kept whatever its drive; a car that drives on none keeps
+ * its first base and its problems, for the importer to refuse. `check` is `driveCheck` but where a test stands in for it
+ */
+/**
+ * What the drive shows that the car's own specs (ui_car.json) or its kind say it shouldn't: braking under 0.8 g, a top
+ * speed under 85 % of its stated one, a 0–100 km/h over 1.5 times its stated time, an open-wheeler with little
+ * downforce. Each a sentence for the player, so a car that drives far from its data is never passed off as its own
+ */
+export function driveWarnings(drive: DriveCheck, ui: UiCar, facts: Pick<AcCarFacts, 'clA'>, base: VehicleModelId): string[] {
+  const out: string[] = [];
+  if (drive.brakeStopped && drive.brakeG < 0.8) out.push(`It brakes at only ${drive.brakeG.toFixed(2)} g from ${drive.brakeFromKmh} km/h in the import's test, which is weak for any car: its brake data may not have carried over as its author meant.`);
+  const top = specNumber(ui.specs.topspeed);
+  if (top && top > 80 && drive.topKmh < 0.85 * top) out.push(`Its top speed in the import's test is ${Math.round(drive.topKmh)} km/h, where its specs say ${Math.round(top)} km/h.`);
+  const accel = specNumber(ui.specs.acceleration);
+  if (accel && accel > 1 && accel < 30 && drive.t100 > 1.5 * accel) out.push(`It takes ${drive.t100.toFixed(1)} s from 0 to 100 km/h in the import's test, where its specs say ${accel} s.`);
+  if (base === 'f12026-car' && facts.clA < 1) out.push(`Its data gives it little downforce for a single-seater (CL·A ${facts.clA.toFixed(2)} m²), so it will have little grip in fast corners.`);
+  return out;
+}
+
+export async function drivablePhysics(
+  dir: string,
+  opts: { base?: VehicleModelId; ui?: UiCar; lap?: boolean; check?: (profile: CarSimProfile, o: { lap?: boolean }) => Promise<DriveCheck> } = {},
+): Promise<DrivablePhysics> {
+  const found = await drivableOn(dir, opts);
+  if (!found.drive.ok) return found;
+  const ui = opts.ui ?? readUiCar(dir);
+  const extra = driveWarnings(found.drive, ui, acCarFacts(new ModData(dir), ui), found.patch.base);
+  return extra.length ? { ...found, patch: { ...found.patch, warnings: [...found.patch.warnings, ...extra] } } : found;
+}
+
+async function drivableOn(
+  dir: string,
+  opts: { base?: VehicleModelId; ui?: UiCar; lap?: boolean; check?: (profile: CarSimProfile, o: { lap?: boolean }) => Promise<DriveCheck> } = {},
+): Promise<DrivablePhysics> {
+  const check = opts.check ?? driveCheck;
+  const ui = opts.ui ?? readUiCar(dir);
+  // On each base: the car's own brake balance, moved forward where it spins the car under braking (`steadiedBrakes`)
+  const attempt = async (base?: VehicleModelId): Promise<{ patch: AcPhysicsPatch; drive: DriveCheck }> => {
+    const patch = acPhysicsPatch(dir, { base, ui });
+    const drive = await check(patch.profile, { lap: opts.lap });
+    if (drive.ok) return { patch, drive };
+    if (drive.problems.some((p) => BRAKE_SPIN.test(p))) return (await steadiedBrakes(dir, patch, ui, check, opts.lap)) ?? { patch, drive };
+    if (opts.lap && drive.problems.length === 1 && LAP_SLIDE.test(drive.problems[0])) return (await balancedForLap(dir, patch, drive, ui, check)) ?? { patch, drive };
+    return { patch, drive };
+  };
+  const { patch: first, drive } = await attempt(opts.base);
+  if (drive.ok || opts.base) return { patch: first, drive, tried: [] };
+  const tried = [{ base: first.base, problems: drive.problems }];
+  for (const base of fallbackBases(first.base, acCarFacts(new ModData(dir), ui).traction)) {
+    const { patch, drive: next } = await attempt(base);
+    if (next.ok) {
+      const failed = tried.map((t) => `on the ${t.base} base ${t.problems.join('; ')}`).join(', and ');
+      return {
+        patch: {
+          ...patch,
+          why: `${first.why}; ${failed}, so the ${base} base`,
+          warnings: [...patch.warnings, `Its physics didn't drive on the base model chosen for it (${failed}), so it uses the ${base} base instead.`],
+        },
+        drive: next,
+        tried,
+      };
+    }
+    tried.push({ base, problems: next.problems });
+  }
+  return { patch: first, drive, tried };
+}
+
+/** `driveCheck`'s problem of a car whose rear wheels lock first under braking */
+const BRAKE_SPIN = /spun under braking/;
+/** How far forward the import moves a brake balance that spins the car, a step at a time (share of the torque, front) */
+const BIAS_STEP = 0.02;
+const BIAS_MOST = 0.75;
+
+/**
+ * A car its own brake balance spins under hard braking (the rears locking first), with the balance moved forward a
+ * step at a time, to 75 % front at most, until it brakes straight: the first that does, with the import's warning
+ * saying what it changed; undefined when none does. The steps are driven without the lap, the one kept with it
+ */
+async function steadiedBrakes(
+  dir: string,
+  spun: AcPhysicsPatch,
+  ui: UiCar | undefined,
+  check: (profile: CarSimProfile, o: { lap?: boolean }) => Promise<DriveCheck>,
+  lap: boolean | undefined,
+): Promise<{ patch: AcPhysicsPatch; drive: DriveCheck } | undefined> {
+  const own = spun.profile.config.brakes.front_bias;
+  const pct = (x: number) => `${Math.round(x * 100)} %`;
+  for (let share = own + BIAS_STEP; share <= BIAS_MOST + 1e-9; share += BIAS_STEP) {
+    const why = `brakes.ini [DATA] FRONT_SHARE ${pct(own)}, moved to ${pct(share)} front by the import: at ${pct(own)} the rear wheels locked first and spun the car under hard braking`;
+    const patch = acPhysicsPatch(dir, { base: spun.base, ui, frontBias: { share: Number(share.toFixed(3)), why } });
+    const quick = await check(patch.profile, { lap: false });
+    if (quick.problems.some((p) => BRAKE_SPIN.test(p))) continue;
+    const drive = lap ? await check(patch.profile, { lap }) : quick;
+    const warning = `Its brake balance (${pct(own)} front) locked its rear wheels first and spun it under hard braking, so the import moves it to ${pct(share)} front.`;
+    return { patch: { ...patch, warnings: [...patch.warnings, warning] }, drive };
+  }
+  return undefined;
+}
+
+/** `driveCheck`'s problem of a car that slid round on its autopilot lap */
+const LAP_SLIDE = /slid \d+ deg sideways on its autopilot lap/;
+
+/**
+ * A car that drives and stops straight but slides round on its autopilot lap, with its brake balance moved forward: tried
+ * first at the most the import moves one (75 % front), as a balance that doesn't keep it straight there keeps it straight
+ * nowhere, then, when that laps cleanly, from its own a step at a time to the first share that does. Kunos's 911 GT3 Cup
+ * 2017 (62 % front, 38 % of its weight on the front wheels) slid 72° on the autopilot's braking into one of RISE's slow
+ * corners every lap, still did at 68 %, and lapped cleanly at 74 %. Undefined when it slides at 75 % too: the importer
+ * tries the next base. Only the lap shows the slide, so every share is driven with it
+ */
+async function balancedForLap(
+  dir: string,
+  slid: AcPhysicsPatch,
+  drive: DriveCheck,
+  ui: UiCar | undefined,
+  check: (profile: CarSimProfile, o: { lap?: boolean }) => Promise<DriveCheck>,
+): Promise<{ patch: AcPhysicsPatch; drive: DriveCheck } | undefined> {
+  const own = slid.profile.config.brakes.front_bias;
+  if (!(own < BIAS_MOST - 1e-9)) return undefined;
+  const pct = (x: number) => `${Math.round(x * 100)} %`;
+  const at = async (share: number) => {
+    const why = `brakes.ini [DATA] FRONT_SHARE ${pct(own)}, moved to ${pct(share)} front by the import: at ${pct(own)} it slid round on its autopilot lap`;
+    const patch = acPhysicsPatch(dir, { base: slid.base, ui, frontBias: { share: Number(share.toFixed(3)), why } });
+    return { share, patch, drive: await check(patch.profile, { lap: true }) };
+  };
+  let kept = await at(BIAS_MOST);
+  if (!kept.drive.ok) return undefined;
+  for (let share = own + BIAS_STEP; share < BIAS_MOST - 1e-9; share += BIAS_STEP) {
+    const next = await at(share);
+    if (next.drive.ok) {
+      kept = next;
+      break;
+    }
+  }
+  const slip = drive.lap ? `${drive.lap.maxSlipDeg.toFixed(0)}° ` : '';
+  const warning = `With its own brake balance (${pct(own)} front) it slid ${slip}sideways on its test lap; at ${pct(kept.share)} front it laps cleanly, so the import moves it there.`;
+  return { patch: { ...kept.patch, warnings: [...kept.patch.warnings, warning] }, drive: kept.drive };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -1147,9 +2844,14 @@ export interface DriveCheck {
   problems: string[];
   /**
    * 0–100 km/h (s), top speed (km/h) flat out, and on it the most body slip (deg), the fastest yaw (rad/s) and how far
-   * it ran off its line (m: the wheel held straight, as no driver would)
+   * it ran off its line (m: the wheel held straight, as no driver would), its tyres as the game starts the car (warm
+   * off blankets for one raced on them, else at their garage temperature)
    */
   t100: number;
+  /** 0–100 km/h (s) off tyre blankets, whatever the car's own way */
+  t100Warm?: number;
+  /** 0–100 km/h (s) on tyres at the air's temperature, from a cold garage */
+  t100Cold?: number;
   topKmh: number;
   straightSlipDeg: number;
   straightYawRadS: number;
@@ -1160,20 +2862,73 @@ export interface DriveCheck {
   brakeM: number;
   brakeG: number;
   brakeSlipDeg: number;
-  /** An autopilot lap of RISE, when its files are here */
-  lap?: { done: boolean; lapS: number; maxSlipDeg: number; beyondM: number; topKmh: number };
+  /** An autopilot lap of RISE, when its files are here: the most body slip (deg) and the longest it held past 25° (s) */
+  lap?: { done: boolean; lapS: number; maxSlipDeg: number; slideS?: number; beyondM: number; topKmh: number };
 }
+
+/**
+ * A slide the autopilot lap fails (deg, s): body slip past 25° held for a tenth of a second together. A frame or two over
+ * is no spin, the autopilot catching it at once (a Caterham R300's 28° for 0.03 s, on RISE); a car that spins holds it
+ * for a quarter of a second and more
+ */
+const LAP_SLIDE_DEG = 25;
+const LAP_SLIDE_S = 0.1;
 
 /** Body slip past which the car has spun (deg): scripts/mods/lib/car-sanity.ts's, which the other importers drive to */
 const SPIN_DEG = 20;
+/**
+ * The driven wheels' slip ratio the drive's pedal holds them to: a proportional-integral driver, the pedal lifting at
+ * once by DRIVE_KP for each 1 of slip over it and settling by DRIVE_KI (/s). An integral driver alone (20 /s) wound
+ * down to nothing on a spike of spin (a shift's clutch catching the engine) and took half a second to come back: an
+ * M4 lost 0.36 s to 100 km/h on it, its wheels gripping all the while
+ */
+const DRIVE_SLIP = 0.1;
+const DRIVE_KP = 3;
+const DRIVE_KI = 10;
+/**
+ * The pedal a launch holds while the clutch slips in first gear on a car with a launch rpm (`ClutchData.launchRpm`), as
+ * a driver's foot stays down off the line: the auto-clutch's launch window closes as the pedal lifts below 80 %, and an
+ * integral pedal lifting into it shut the clutch on a bogged engine, opened it again, and wound round that for seconds
+ */
+const LAUNCH_PEDAL = 0.8;
+/**
+ * The body slip (deg) past which the launch's pedal lifts after all, the car starting to turn round: a clutch that
+ * locks near the limiter (7200 rpm of 8000 on a 550 kW, 915 kg VRC prototype) slips through all of first gear, and held
+ * at 80 % its wheels spun five times over and turned it round. Lifting on the wheels' spin instead let the launch
+ * window shut on every strong car (an M4 0.35 s slower)
+ */
+const LAUNCH_TURN_DEG = 2;
+
+/** Whether the simulation still holds numbers (car-sanity.ts's guard): a broken state is a failure, never a top speed */
+const finiteRun = (sim: { vxMs: number; vyMs: number; yawRateRadS: number; lateralOffsetM: number; sMeters: number }) =>
+  [sim.vxMs, sim.vyMs, sim.yawRateRadS, sim.lateralOffsetM, sim.sMeters].every(Number.isFinite);
 
 /**
- * The profile driven headless, to the limits every importer's drive has (scripts/mods/lib/car-sanity.ts): flat out from
- * rest on a flat pad with the wheel held straight until its speed stops rising (at most 4 minutes), the driver easing
- * off the throttle while the driven wheels spin past 15 %, as a driver of a car with no traction control would (no
- * spin: under 20 deg of body slip; a top speed of 80–450 km/h; 0–100 km/h no quicker than 1.5 s); then braked to a stop
- * with ABS from 200 km/h or 90 % of its top speed (stopped within a minute, at 0.4 g or more on average, under 20 deg of
- * slip); then, with `lap`, two laps of RISE on the autopilot within 15 minutes
+ * What the profile's own numbers allow, for the limits a drive is held to: its speed at the limiter in top gear (km/h)
+ * and the deceleration its brakes' torque alone gives its mass (g), road grip aside
+ */
+function ownLimits(profile: CarSimProfile): { gearedKmh: number; brakeTorqueG: number } {
+  const c = profile.config;
+  const tyre = c.tyreCompounds[c.compoundSlots.soft];
+  const radius = tyre?.rear.radius ?? tyre?.front.radius ?? NaN;
+  const last = c.gearbox.ratios[c.gearbox.ratios.length - 1];
+  const gearedKmh = ((c.gearbox.gears.redline_rpm * Math.PI) / 30 / (last * c.gearbox.finalDrive)) * radius * 3.6;
+  const brakeTorqueG = (2 * c.brakes.maxTorqueNm) / (radius * c.chassis.totalMassKg * G);
+  return { gearedKmh, brakeTorqueG };
+}
+
+/**
+ * The profile driven headless. The spin limit is scripts/mods/lib/car-sanity.ts's, which the other importers drive to;
+ * the rest is set from the car's own numbers, as an AC car can be a kart, a veteran or a drag car. Flat out from rest,
+ * launched from its launch rpm, on a flat pad with the wheel held straight until its speed stops rising (at most 4
+ * minutes), its tyres as the game starts it (and 0–100 km/h again off blankets and from a cold garage), the driver's
+ * pedal holding the driven wheels' spin to 10 %, as far back as 2 % throttle, as a driver of a car with no traction
+ * control would (no spin: under 20 deg of body slip; a top speed of 80–450 km/h, or of 60 % of its geared top when that is
+ * under 80, or up to 5 % over its geared top when that is over 450, never past 600; 0–100 km/h no quicker than 1.5 s);
+ * then braked to a stop with ABS from 200 km/h or 90 % of its top speed (stopped within a minute, at 0.4 g or more on
+ * average, or at 60 % of what its own brakes' torque gives its mass when that is less, under 20 deg of slip); then,
+ * with `lap`, two laps of RISE on the autopilot within 15 minutes. The simulation going to NaN anywhere is a failure of
+ * its own.
  */
 export async function driveCheck(profile: CarSimProfile, opts: { lap?: boolean } = {}): Promise<DriveCheck> {
   const { F12026CarSim } = await import('../../src/lib/sim/f12026-car/F12026CarSim');
@@ -1181,12 +2936,67 @@ export async function driveCheck(profile: CarSimProfile, opts: { lap?: boolean }
   const DT = 1 / 120;
   const pad = createFlatTestTrack(30_000, 3000);
   const slipDeg = (sim: { vyMs: number; vxMs: number }) => (Math.abs(Math.atan2(sim.vyMs, Math.max(1, Math.abs(sim.vxMs)))) * 180) / Math.PI;
+  const problems: string[] = [];
 
-  // Flat out, the driver easing off while the driven wheels spin past 15 % (no aid of the car's: its physics alone)
+  // The driver's pedal: holding the driven wheels' spin to DRIVE_SLIP (no aid of the car's: its physics alone), down to
+  // LAUNCH_PEDAL while a launch clutch slips in first gear, else to 2 %. One driver to a run: its integral is its own
+  const launches = profile.config.clutch.launchRpm !== undefined;
+  const driver = () => {
+    let held = 1;
+    return (sim: InstanceType<typeof F12026CarSim>): number => {
+      const spin = Math.max(...sim.telemetry.wheelSlipRatios);
+      const v = sim.vehicle;
+      const floor = launches && v.gear === 1 && v.telemetry.clutchEngagement < 0.99 && slipDeg(sim) < LAUNCH_TURN_DEG ? LAUNCH_PEDAL : 0.02;
+      held = Math.min(1, Math.max(floor, held + DRIVE_KI * (DRIVE_SLIP - spin) * DT));
+      return Math.min(1, Math.max(floor, held + DRIVE_KP * (DRIVE_SLIP - spin)));
+    };
+  };
+  // Off the line as a 0–100 km/h time is taken: the clutch pedal down, the engine held at the launch rpm (the clutch's
+  // lock without one), the clock starting as the pedal comes up. From idle, the car's auto-clutch waited on the engine
+  // to rev for 0.3–0.5 s before it moved at all
+  // An electric car's motor makes its torque from standstill: no revving up. Motors on the other axle drive on the
+  // throttle whatever the clutch, so the brakes hold the car while the engine revs
+  const launchRpm = profile.config.clutch.launchRpm ?? profile.config.clutch.lockRpm;
+  const holdBrake = profile.config.eAxle ? 1 : 0;
+  const revUp = (sim: InstanceType<typeof F12026CarSim>): void => {
+    if (profile.config.electricDrive?.electricOnly) return;
+    let throttle = 0.3;
+    let steady = 0;
+    for (let t = 0; t < 5 && steady < 0.25; t += DT) {
+      const rpm = sim.vehicle.telemetry.rpm;
+      throttle = Math.min(1, Math.max(0, throttle + ((4 * (launchRpm - rpm)) / launchRpm) * DT));
+      sim.step(DT, { throttle, clutch: 1, ...(holdBrake ? { brake: holdBrake } : {}) });
+      steady = Math.abs(rpm - launchRpm) < 0.04 * launchRpm ? steady + DT : 0;
+    }
+  };
+
+  // 0–100 km/h on tyres started otherwise than the game starts the car: off blankets (`true`), or at the air's
+  // temperature from a cold garage (`false`), the same driver
+  const t100From = (blankets: boolean): number => {
+    const sim = new F12026CarSim(pad, null, profile);
+    sim.assistPreset = 'pro';
+    sim.vehicle.tyreBlankets = blankets;
+    sim.vehicle.coldGarageStart = !blankets;
+    sim.teleportToDistance(1000, 0);
+    revUp(sim);
+    const pedalFor = driver();
+    for (let t = 0; t < 60; t += DT) {
+      sim.step(DT, { throttle: pedalFor(sim) });
+      if (!finiteRun(sim)) return NaN;
+      if (sim.telemetry.speedKmh >= 100) return t;
+    }
+    return NaN;
+  };
+  const t100Warm = t100From(true);
+  const t100Cold = t100From(false);
+
+  // Flat out to its top speed on its tyres as the game starts it (warm off blankets for a car raced on them, else at
+  // its garage's temperature: `racesOnBlankets`), the same driver
   const run = new F12026CarSim(pad, null, profile);
   run.assistPreset = 'pro';
   run.teleportToDistance(1000, 0);
-  let pedal = 1;
+  revUp(run);
+  const pedalFor = driver();
   let t100 = NaN;
   let top = 0;
   let straightSlip = 0;
@@ -1194,10 +3004,14 @@ export async function driveCheck(profile: CarSimProfile, opts: { lap?: boolean }
   let drift = 0;
   let plateauV = 0;
   let plateauT = 0;
+  let broke = false;
   for (let t = 0; t < 240; t += DT) {
-    const spin = Math.max(...run.telemetry.wheelSlipRatios);
-    pedal = Math.min(1, Math.max(0.25, pedal + (spin > 0.15 ? -6 : 3) * DT));
-    run.step(DT, { throttle: pedal });
+    run.step(DT, { throttle: pedalFor(run) });
+    if (!finiteRun(run)) {
+      problems.push(`its simulation stopped being numbers (NaN or infinite) ${t.toFixed(2)} s into the run up the straight`);
+      broke = true;
+      break;
+    }
     const v = run.telemetry.speedKmh;
     top = Math.max(top, v);
     if (Number.isNaN(t100) && v >= 100) t100 = t;
@@ -1213,7 +3027,8 @@ export async function driveCheck(profile: CarSimProfile, opts: { lap?: boolean }
       plateauT = t;
     } else if (t - plateauT > 8) break;
   }
-  const from = Math.min(200, Math.round(0.9 * top));
+  const own = ownLimits(profile);
+  const from = Math.max(20, Math.min(200, Math.round(0.9 * top)));
   const stop = new F12026CarSim(pad, null, profile);
   stop.assistPreset = 'semi_pro';
   stop.teleportToDistance(1000, from / 3.6);
@@ -1222,20 +3037,29 @@ export async function driveCheck(profile: CarSimProfile, opts: { lap?: boolean }
   let brakeSlip = 0;
   for (; tStop < 60 && stop.telemetry.speedKmh > 1; tStop += DT) {
     stop.step(DT, { brake: 1 });
+    if (!finiteRun(stop)) {
+      problems.push('its simulation stopped being numbers (NaN or infinite) under braking');
+      broke = true;
+      break;
+    }
     if (stop.telemetry.speedKmh > 10) brakeSlip = Math.max(brakeSlip, slipDeg(stop));
   }
-  const brakeStopped = stop.telemetry.speedKmh <= 1;
+  const brakeStopped = finiteRun(stop) && stop.telemetry.speedKmh <= 1;
   const brakeM = stop.sMeters - s0;
   const brakeG = brakeStopped ? (from / 3.6) ** 2 / (2 * Math.max(0.1, brakeM)) / G : NaN;
-  const problems: string[] = [];
+  const minTop = Number.isFinite(own.gearedKmh) ? Math.min(80, 0.6 * own.gearedKmh) : 80;
+  const minBrakeG = Number.isFinite(own.brakeTorqueG) ? Math.min(0.4, 0.6 * own.brakeTorqueG) : 0.4;
   if (straightSlip > SPIN_DEG) problems.push(`it spun under power on a straight (${straightSlip.toFixed(1)} deg of body slip)`);
-  if (!(top >= 80 && top <= 450)) problems.push(`a top speed of ${top.toFixed(0)} km/h`);
-  if (t100 < 1.5) problems.push(`0–100 km/h in ${t100.toFixed(2)} s`);
-  if (!brakeStopped) problems.push(`it didn't stop from ${from} km/h within a minute of full braking`);
-  else if (!(brakeG >= 0.4)) problems.push(`it brakes from ${from} km/h at ${brakeG.toFixed(2)} g`);
+  // Past 450 km/h only as far as its gearing takes it (a drag car's), never past 600
+  const maxTop = Number.isFinite(own.gearedKmh) ? Math.max(450, Math.min(600, 1.05 * own.gearedKmh)) : 450;
+  if (!broke && !(top >= minTop && top <= maxTop)) problems.push(`a top speed of ${top.toFixed(0)} km/h`);
+  const quickest = Math.min(...[t100, t100Warm, t100Cold].filter(Number.isFinite));
+  if (quickest < 1.5) problems.push(`0–100 km/h in ${quickest.toFixed(2)} s`);
+  if (!broke && !brakeStopped) problems.push(`it didn't stop from ${from} km/h within a minute of full braking`);
+  else if (!broke && !(brakeG >= minBrakeG)) problems.push(`it brakes from ${from} km/h at ${brakeG.toFixed(2)} g`);
   if (brakeSlip > SPIN_DEG) problems.push(`it spun under braking (${brakeSlip.toFixed(1)} deg of body slip)`);
 
-  const out: DriveCheck = { ok: false, problems, t100, topKmh: top, straightSlipDeg: straightSlip, straightYawRadS: straightYaw, straightDriftM: drift, brakeFromKmh: from, brakeStopped, brakeM, brakeG, brakeSlipDeg: brakeSlip };
+  const out: DriveCheck = { ok: false, problems, t100, t100Warm, t100Cold, topKmh: top, straightSlipDeg: straightSlip, straightYawRadS: straightYaw, straightDriftM: drift, brakeFromKmh: from, brakeStopped, brakeM, brakeG, brakeSlipDeg: brakeSlip };
   const rise = join(__dirname, '..', '..', 'public', 'tracks', 'rwanda_official', 'rwanda_official.glb');
   if (opts.lap && existsSync(rise)) {
     const { getActiveTrackData } = await import('../../src/lib/track-data');
@@ -1247,16 +3071,27 @@ export async function driveCheck(profile: CarSimProfile, opts: { lap?: boolean }
     sim.aiPaceScale = 1;
     const lap0 = sim.telemetry.lapCount;
     let maxSlip = 0;
+    let slide = 0;
+    let slideS = 0;
     let beyond = -Infinity;
+    let lapBroke = false;
     for (let t = 0; t < 900 && sim.telemetry.lapCount < lap0 + 2; t += 1 / 60) {
       sim.step(1 / 60, {});
-      if (sim.telemetry.speedKmh > 20) maxSlip = Math.max(maxSlip, slipDeg(sim));
+      if (!finiteRun(sim)) {
+        lapBroke = true;
+        break;
+      }
+      const slip = sim.telemetry.speedKmh > 20 ? slipDeg(sim) : 0;
+      maxSlip = Math.max(maxSlip, slip);
+      slide = slip > LAP_SLIDE_DEG ? slide + 1 / 60 : 0;
+      slideS = Math.max(slideS, slide);
       beyond = Math.max(beyond, Math.abs(sim.lateralOffsetM) - track.getSampleAtDistance(sim.sMeters).width / 2);
     }
     const done = sim.telemetry.lapCount >= lap0 + 2;
-    out.lap = { done, lapS: (sim.telemetry.lastLapTimeMs ?? 0) / 1000, maxSlipDeg: maxSlip, beyondM: Math.max(0, beyond), topKmh: sim.telemetry.allTimeTopSpeedKmh };
-    if (!done) problems.push("the autopilot didn't finish its laps of RISE within 15 minutes");
-    else if (maxSlip > 25) problems.push(`it slid ${maxSlip.toFixed(0)} deg sideways on its autopilot lap of RISE`);
+    out.lap = { done, lapS: (sim.telemetry.lastLapTimeMs ?? 0) / 1000, maxSlipDeg: maxSlip, slideS, beyondM: Math.max(0, beyond), topKmh: sim.telemetry.allTimeTopSpeedKmh };
+    if (lapBroke) problems.push('its simulation stopped being numbers (NaN or infinite) on its autopilot lap of RISE');
+    else if (!done) problems.push("the autopilot didn't finish its laps of RISE within 15 minutes");
+    else if (slideS >= LAP_SLIDE_S - 1e-9) problems.push(`it slid ${maxSlip.toFixed(0)} deg sideways on its autopilot lap of RISE`);
   }
   out.ok = problems.length === 0;
   return out;

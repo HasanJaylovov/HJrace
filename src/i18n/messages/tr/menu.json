@@ -1072,6 +1072,7 @@
   "mods": {
     "intro": "Mod paketleri oyuna pist, araç ve kaplama ekler. Bir paket yalnızca veri içerir, asla kod içermez ve sen kaldırana kadar bu tarayıcıda kalır. Mod pistindeki veya mod aracındaki turlar yalnızca sana aittir: çevrimiçi tur tablolarına ve haftalık mücadeleye girmez.",
     "importZip": ".zip içe aktar",
+    "importArchive": ".zip, .7z veya .rar içe aktar",
     "importFolder": "Klasör içe aktar",
     "howTo": "Mod nasıl yapılır",
     "importing": "{name} içe aktarılıyor…",
@@ -1153,8 +1154,6 @@
     "licenceTitle": "Lisansa dikkat et",
     "licenceLine": "yapan: {author}, {licence}",
     "licenceHint": "Dönüştürülen paket, kaynağının lisansını korur. Başka oyunlardaki içeriklerin çoğu yalnızca kişisel kullanım içindir: lisansı izin vermiyorsa paketi paylaşma.",
-    "showLog": "Günlüğü göster",
-    "hideLog": "Günlüğü gizle",
     "logLabel": "Dönüştürücünün günlüğü",
     "logEarlier": "{count, plural, one {(önceki # satır gösterilmiyor)} other {(önceki # satır gösterilmiyor)}}",
     "errorBusy": "Bir şey zaten dönüştürülüyor veya indiriliyor: bitmesini bekle ya da durdur.",

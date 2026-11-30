@@ -1208,6 +1208,9 @@
     "freeHintTouch": "Arrastra para mirar · Usa el menú de pausa o de cámara de repetición para salir",
     "freeHintKeys": "Arrastrar: mirar · WASD: volar · Q/E: altura · Rueda: velocidad · R: restablecer · {key}: salir"
   },
+  "driveModeToast": {
+    "label": "Modo de conducción"
+  },
   "ffbPairPrompt": {
     "region": "Force feedback",
     "text": "Vincular volante para force feedback",

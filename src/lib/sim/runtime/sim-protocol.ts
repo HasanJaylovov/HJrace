@@ -57,6 +57,7 @@ export const CAR_CALLABLE = [
   "restorePose",
   "setTyreSetup",
   "fitNewTyres",
+  "rechargeInPits",
   "applyChassisSetup",
   "setLiveTuner",
   "setOvertakingRules",

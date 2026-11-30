@@ -1208,6 +1208,9 @@
     "freeHintTouch": "Trascina per guardarti intorno · Usa il menu Pausa o Camera replay per uscire",
     "freeHintKeys": "Trascina per guardare · WASD vola · Q/E altezza · Scorri per la velocità · R reimposta · {key} esci"
   },
+  "driveModeToast": {
+    "label": "Modalità di guida"
+  },
   "ffbPairPrompt": {
     "region": "Force feedback",
     "text": "Collega il volante per il force feedback",

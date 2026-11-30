@@ -13,6 +13,25 @@ const HEADER = { "X-LibreCorsa-Launcher": "1" } as const;
 /** The importers a folder can be recognised for (scripts/mods/importers/<kind>.ts), and what isn't one */
 export type ImportKind = "ac-track" | "ac-car" | "sd-track" | "sd-car" | "blender-track" | "unknown" | "archive" | "file" | "link";
 
+/** A circuit or a car the launcher found in an entry of the import folder, wherever it is in it */
+export interface ImportItem {
+  /**
+   * Where it is in the entry: "" for the entry itself, else its folders (an archive inside being one of them, as in
+   * "pack.rar/content/cars/my_car"). A conversion names it by this.
+   */
+  path: string;
+  /** Its folder's name */
+  name: string;
+  kind: ImportKind;
+  available: boolean;
+  /** It is in an archive, so it is unpacked to be converted */
+  inArchive?: boolean;
+}
+
+/**
+ * An entry of the import folder: a folder or an archive. `kind`, `source` and `available` describe it as a whole (its
+ * first item's), as the first launchers said; a launcher whose `features` list "items" lists each item it holds.
+ */
 export interface ImportFolder {
   name: string;
   kind: ImportKind;
@@ -20,6 +39,14 @@ export interface ImportFolder {
   source?: string;
   /** Whether the launcher's converter has the importer for the kind */
   available: boolean;
+  /** The archive's format, when it is one */
+  archive?: "zip" | "7z" | "rar";
+  /** The circuits and cars in it */
+  items?: ImportItem[];
+  /** Why what it holds can't be read (a password, a damaged archive), in English: the launcher's words */
+  problem?: string;
+  /** An archive still being read: the list is asked for again shortly */
+  scanning?: boolean;
 }
 
 export interface PinnedDownload {
@@ -54,7 +81,19 @@ export interface ConvertedPackage {
   name: string;
   version?: string;
   credit?: LauncherCredit;
-  content?: { type: "circuit" | "car"; id: string; name: string; credit?: LauncherCredit }[];
+  /** Its circuits (a circuit of several layouts is several, each with its layout) and its cars */
+  content?: { type: "circuit" | "car"; id: string; name: string; layout?: string; credit?: LauncherCredit }[];
+}
+
+/**
+ * A step of a conversion: the launcher's own ("copy", "unpack", "convert", "check", by `id`, on the item `name`) or
+ * the converter's (its `==> <step>` lines, by `title`, in the converter's words)
+ */
+export interface JobStep {
+  id?: string;
+  title?: string;
+  name?: string;
+  state: "running" | "done" | "failed" | "cancelled";
 }
 
 export interface LauncherJob {
@@ -78,9 +117,27 @@ export interface LauncherJob {
   problems?: string[];
   /** What the importer said about the source's licence */
   notes?: string[];
+  /** The item converted (its path in the folder), when one was named */
+  item?: string;
+  /** The racing-line mode a conversion with a circuit in it runs */
+  lines?: LineMode;
+  /** What the conversion did and does, in order */
+  steps?: JobStep[];
+  /** The running step's progress, as the converter says it */
+  progress?: { percent: number; what?: string };
+  /** What the converter warned of: done, but not all as it should be */
+  warnings?: string[];
+  /** The converter's last word: what it wrote, or (`reason`) why it failed, in plain words */
+  summary?: string;
+  reason?: string;
 }
 
 export interface LauncherImports {
+  /**
+   * What this launcher's API does beyond the first one's: "items" (an item converted on its own), "upload", "lines"
+   * (a circuit's racing-line mode)
+   */
+  features?: string[];
   importDir: string;
   modsDir: string;
   converter: { available: boolean; version?: string; importers?: string[] };
@@ -150,7 +207,49 @@ export const readImports = (): Promise<LauncherImports> => call("GET", "/__launc
 
 export const readJob = (): Promise<{ job: LauncherJob | null; toolchain: LauncherToolchain }> => call("GET", "/__launcher/convert");
 
-export const startConvert = async (folder: string): Promise<LauncherJob> => (await call<{ job: LauncherJob }>("POST", "/__launcher/convert", { folder })).job;
+/** Whether the launcher does what a feature names (a launcher released before it was named refuses what it needs) */
+export const launcherHas = (state: Pick<LauncherImports, "features"> | null | undefined, feature: "items" | "upload" | "lines"): boolean =>
+  Array.isArray(state?.features) && state.features.includes(feature);
+
+/**
+ * How long a circuit's conversion searches for the AI's racing lines: "quick" none (the minimum-curvature line, about
+ * a minute a circuit), "good" the light search (a few minutes a layout), "best" the full one the game's own circuits
+ * get. A launcher without "lines" runs "good".
+ */
+export type LineMode = "quick" | "good" | "best";
+export const LINE_MODES: readonly LineMode[] = ["quick", "good", "best"];
+
+/**
+ * Converts an entry of the import folder: the item at `item` (its path in it), or every item in it when none is
+ * named; its circuits with the racing-line mode `lines`. Name an item only to a launcher that has "items", and a mode
+ * only to one that has "lines": an older one refuses a body it doesn't know.
+ */
+export const startConvert = async (folder: string, item?: string, lines?: LineMode): Promise<LauncherJob> =>
+  (
+    await call<{ job: LauncherJob }>("POST", "/__launcher/convert", {
+      folder,
+      ...(item === undefined ? {} : { item }),
+      ...(lines === undefined ? {} : { lines }),
+    })
+  ).job;
+
+/**
+ * Puts an archive the player picked in the import folder (a launcher with "upload"), where it is listed and converted
+ * as one copied there. Sent as it is, read from the file as it goes. Returns its name there, "<name> (2).zip" when
+ * the name was taken.
+ */
+export async function putInImportFolder(file: File): Promise<string> {
+  const res = await fetch("/__launcher/import-file", {
+    method: "POST",
+    headers: { ...HEADER, "Content-Type": "application/octet-stream", "X-LibreCorsa-File": encodeURIComponent(file.name) },
+    body: file,
+    cache: "no-store",
+    credentials: "same-origin",
+  });
+  const data = (await res.json().catch(() => null)) as { name?: string; code?: string; error?: string } | null;
+  if (!res.ok || typeof data?.name !== "string") throw new LauncherError(data?.code ?? String(res.status), data?.error ?? res.statusText);
+  return data.name;
+}
 
 export const startToolchain = async (): Promise<LauncherJob> => (await call<{ job: LauncherJob }>("POST", "/__launcher/toolchain")).job;
 

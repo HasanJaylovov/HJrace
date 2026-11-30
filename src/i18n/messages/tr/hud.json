@@ -1208,6 +1208,9 @@
     "freeHintTouch": "Etrafa bakmak için sürükle · Çıkmak için Duraklat veya Tekrar kamera menüsünü kullan",
     "freeHintKeys": "Sürükle bak · WASD uç · Q/E yükseklik · Tekerlek hız · R sıfırla · {key} çıkış"
   },
+  "driveModeToast": {
+    "label": "Sürüş modu"
+  },
   "ffbPairPrompt": {
     "region": "Force feedback",
     "text": "Force feedback için direksiyonu eşleştir",

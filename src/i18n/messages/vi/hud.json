@@ -1208,6 +1208,9 @@
     "freeHintTouch": "Kéo để xoay góc nhìn · Dùng menu Tạm dừng hoặc Camera phát lại để thoát",
     "freeHintKeys": "Kéo nhìn · WASD bay · Q/E cao độ · Cuộn đổi tốc độ · R đặt lại · {key} thoát"
   },
+  "driveModeToast": {
+    "label": "Chế độ lái"
+  },
   "ffbPairPrompt": {
     "region": "Phản hồi lực",
     "text": "Ghép nối vô lăng để dùng phản hồi lực",

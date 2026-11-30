@@ -43,6 +43,7 @@ Everything here is maintained alongside the source code and published at [docs.l
 - **[Making mods](modding.md)**: Creating, validating, and packaging data-only mod packages for circuits, cars, liveries, custom sound banks, physics patches, and sharing through catalogues.
 - **[Painting liveries](LIVERIES.md)**: Templates for the F1 cars, GT3s, and LMDh, how to paint and package them, and how to send a livery in.
 - **[Importing mods from other games](importing-mods.md)**: Converting Speed Dreams and Assetto Corsa circuits and cars (and your own Blender circuits) into packages, in the launcher or from the command line, and what their licences allow.
+- **[Converter coverage](converter-coverage.md)**: What the Assetto Corsa importers convert, measured on a real library of 645 cars and 260 circuits: what stops a mod, what is guessed or left out, which physics values aren't carried, and how to measure your own.
 
 ## Elsewhere
 

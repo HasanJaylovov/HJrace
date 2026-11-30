@@ -76,6 +76,8 @@ export const KEY_CLASSES: Readonly<Record<string, KeyClass>> = {
   "librecorsa.signInHintShown": "device",
   // Mod packages are on this device only (the launcher's folder, its browser's storage), and so is which are off
   "librecorsa.mods.disabled": "device",
+  // The racing-line mode the player last converted with (LauncherImports.tsx): this device's launcher converts
+  "librecorsa.convert-lines": "device",
   // The player's own rules while a challenge or a career round has its own (LibreCorsaSimulator.tsx): put back on this device
   "librecorsa.ownRules": "device",
   // UI state

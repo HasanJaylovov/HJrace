@@ -1208,6 +1208,9 @@
     "freeHintTouch": "拖曳環顧四周 · 從暫停或重播視角選單離開",
     "freeHintKeys": "拖曳轉向 · WASD 移動 · Q/E 升降 · 滾輪調速 · R 重設 · {key} 離開"
   },
+  "driveModeToast": {
+    "label": "駕駛模式"
+  },
   "ffbPairPrompt": {
     "region": "力回饋",
     "text": "配對方向盤以啟用力回饋",

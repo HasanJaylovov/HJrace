@@ -20,7 +20,9 @@ mod itself (ac_mod_entry.py), with --settings merged over them. See docs/PORTING
 """
 import argparse
 import configparser
+import gc
 import glob
+import hashlib
 import io
 import json
 import math
@@ -29,6 +31,7 @@ import re
 import struct
 import subprocess
 import sys
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, '..', '..'))
@@ -44,6 +47,7 @@ from scipy import ndimage  # noqa: E402
 from scipy.spatial import cKDTree  # noqa: E402
 
 import ac_mod_entry  # noqa: E402
+import ac_mod_lane  # noqa: E402
 import build_track as bt  # noqa: E402
 import centreline as cl  # noqa: E402
 import surface as srf  # noqa: E402
@@ -1571,10 +1575,31 @@ def read_kn5_full(path):
     return textures, materials, nodes
 
 
+# Set by a mod's import (mod_main): the files of a mod no one has looked at are read as leniently as the game reads them
+MOD_IMPORT = False
+# A mod's import: called with how far through the layout's build it is (0-1) and what comes next, for the player's
+# progress lines (mod_main)
+MOD_PROGRESS = None
+
+
+def stage(frac, what):
+    if MOD_PROGRESS is not None:
+        MOD_PROGRESS(frac, what)
+
+
 def parse_ac_ini(path):
     cp = configparser.ConfigParser(strict=False, inline_comment_prefixes=(';', '//'))
     cp.optionxform = str
-    if os.path.exists(path):
+    if os.path.exists(path) and MOD_IMPORT:
+        # A mod's INI files may be UTF-16, and may hold lines the game skips (no "=", a stray word): what reads is kept,
+        # as the game keeps it
+        txt = ac_mod_entry.decode_text(open(path, 'rb').read())
+        head = re.search(r'^\s*\[', txt, re.M)
+        try:
+            cp.read_string(txt[head.start():] if head else '')
+        except configparser.Error:
+            pass
+    elif os.path.exists(path):
         # utf-8-sig: some mods' INI files start with a byte-order mark, which hides the first section header
         txt = open(path, 'r', encoding='utf-8-sig', errors='replace').read()
         # Some start with a line before the first section (Bridgehampton's surfaces.ini: a version number, "2.0")
@@ -1616,6 +1641,27 @@ def _compose_ini_matrix(pos, rot_deg):
     return M
 
 
+def ac_model_matrix(pos, rot_deg):
+    """A mod's model where its models INI puts it (POSITION, ROTATION), as a 4x4 transform. Assetto Corsa reads ROTATION
+    as degrees of heading (about y), pitch (about x) and roll (about z), each the other way round from the right-hand
+    rule in the KN5's own axes, the roll turned first and the heading last. Measured on the mods: Kunos's start lights
+    (100.kn5) face along the AI lane at Barcelona, Highlands and the Nordschleife only with the heading that way
+    round (across it by 66, 34 and 88 degrees with it the other way), and the marshals modelled lying down
+    (ROTATION h, 90, 0) stand on the ground only with the pitch that way round and turned before the heading (upside
+    down or leaning otherwise). No mod in the library sets a roll, so its direction is the others' by analogy"""
+    h, p, r = (math.radians(float(a)) for a in rot_deg)
+    ch, sh = math.cos(h), math.sin(h)
+    cp_, sp = math.cos(p), math.sin(p)
+    cr, sr = math.cos(r), math.sin(r)
+    yaw = np.array([[ch, 0, -sh], [0, 1, 0], [sh, 0, ch]], np.float64)
+    pitch = np.array([[1, 0, 0], [0, cp_, sp], [0, -sp, cp_]], np.float64)
+    roll = np.array([[cr, sr, 0], [-sr, cr, 0], [0, 0, 1]], np.float64)
+    M = np.eye(4, dtype=np.float64)
+    M[:3, :3] = yaw @ pitch @ roll
+    M[:3, 3] = [float(x) for x in pos]
+    return M
+
+
 def get_kn5_transforms(cfg):
     """Per-KN5 world transforms from models*.ini POSITION/ROTATION and optional cfg['kn5Transforms']."""
     base = cfg['base_dir']
@@ -1625,6 +1671,10 @@ def get_kn5_transforms(cfg):
     if cfg.get('layout_dir'):
         candidates.append(f"models_{cfg['layout_dir']}.ini")
     candidates.append('models.ini')
+    # A mod's models INI places its models itself (`kn5Placements`): read here, a model it moves would move the copy
+    # it also draws where it was modelled
+    if '_auto' in cfg:
+        candidates = []
     out = {}
     for rel in candidates:
         ini_path = os.path.join(base, rel)
@@ -2222,7 +2272,8 @@ def p2p_loop(cfg, base, lane_xz, lane_w, lane_y, R, road, T_road):
     The road runs from `preStartM` before the start gate (AC_AB_START_*) to `runOutM` past the finish gate
     (AC_AB_FINISH_*), traced on along the road raster where the AI lane stops short, and a dead stretch round the
     course (dead_leg) closes it. Returns the course's marks and the loop's points, widths and heights"""
-    mk = read_ac_markers(os.path.join(base, cfg['markersKn5']))
+    # A mod's gates were found in its models, or set near its lane's ends (mod_lane_course)
+    mk = cfg['_gates'] if cfg.get('_gates') is not None else read_ac_markers(os.path.join(base, cfg['markersKn5']))
 
     def gate(name):
         return 0.5 * (mk[name + '_L'] + mk[name + '_R'])[[0, 2]]
@@ -2241,11 +2292,38 @@ def p2p_loop(cfg, base, lane_xz, lane_w, lane_y, R, road, T_road):
     xz = polyline_at(lane_xz, q)
     w = np.interp(q, lane_s, lane_w)
     y = np.interp(q, lane_s, lane_y)
-    if sF + run_out > s_hi + 5.0:
+    # The road before the gate needs room for the grid (its first slot 6 m short of the line, 8 m between slots) and for
+    # a collider row or two (the physics road is cut in rows `ds` m apart: a stub shorter than one has none, and a car
+    # put there falls through the world). A lane that starts at the gate (Trento-Bondone's, 4.5 m short of it) is
+    # carried back along the road as the run-out is, else straight back
+    min_pre = min(pre, float(cfg.get('minPreStartM', 30.0)))
+    # (a mod's import only: the game's own hill climbs are built as they were)
+    lack_pre = min_pre - (sS - s_lo) if '_auto' in cfg else 0.0
+    soup_road = R2 = road2 = None
+    pre_m = sS - s_lo
+    if sF + run_out > s_hi + 5.0 or lack_pre > 1.0:
         soup_road = srf.TriSoup(T_road, np.zeros(len(T_road), np.int32), np.zeros((len(T_road), 3), np.float32))
         # On the road as modelled, not as the barriers cut it: one may stand across the road past the finish, where
         # the car stops against it in the run-out
         R2, _, road2 = cl.build_masks(T_road, np.zeros(len(T_road), np.int32), [0], [])
+    if lack_pre > 1.0:
+        bx, by, bw = trace_road_on(R2, road2, soup_road, xz[0], xz[0] - xz[7], y[0], lack_pre)
+        got = len(bx) * 2.0
+        if got < lack_pre - 1.0:
+            # No road behind it in the model (or not found): straight back, level with the lane's first point
+            tb = (xz[0] - xz[7]) / np.linalg.norm(xz[0] - xz[7])
+            k0 = len(bx)
+            last = bx[-1] if k0 else xz[0]
+            more = np.arange(1, int(math.ceil((lack_pre - got) / 2.0)) + 1)
+            bx = np.vstack([bx.reshape(-1, 2), last + tb[None] * 2.0 * more[:, None]])
+            by = np.concatenate([by, np.full(len(more), by[-1] if k0 else y[0])])
+            bw = np.concatenate([bw, np.full(len(more), bw[-1] if k0 else w[0])])
+            log(f'  start: the model\'s road behind the lane\'s start runs out after {got:.0f} m: {len(more) * 2.0:.0f} m more laid straight back')
+        # Nearest the lane's first point first: reversed, they run on towards it
+        pre_m += float(np.sum(np.linalg.norm(np.diff(np.vstack([xz[:1], bx]), axis=0), axis=1)))
+        xz, y, w = np.vstack([bx[::-1], xz]), np.concatenate([by[::-1], y]), np.concatenate([bw[::-1], w])
+        log(f'  start: the road before the gate was {sS - s_lo:.1f} m: carried back to {min_pre:.0f} m for the grid')
+    if sF + run_out > s_hi + 5.0:
         ex, ey, ew = trace_road_on(R2, road2, soup_road, xz[-1], xz[-1] - xz[-8], y[-1], sF + run_out - s_hi)
         log(f'  run-out: {len(ex) * 2.0:.0f} m traced along the road past the end of the AI lane')
         xz, y, w = np.vstack([xz, ex]), np.concatenate([y, ey]), np.concatenate([w, ew])
@@ -2260,23 +2338,23 @@ def p2p_loop(cfg, base, lane_xz, lane_w, lane_y, R, road, T_road):
     leg = polyline_at(corners, qq)
     away = (qq > lead + 30.0) & (qq < leg_len - lead - 30.0)
     clear = float(cKDTree(xz).query(leg[away])[0].min()) if away.any() else 0.0
-    log(f'  road {road_len:.0f} m ({sS - s_lo:.0f} m before the start, run {sF - sS:.0f} m), dead stretch {leg_len:.0f} m, '
+    log(f'  road {road_len:.0f} m ({pre_m:.0f} m before the start, run {sF - sS:.0f} m), dead stretch {leg_len:.0f} m, '
         f'at least {clear:.0f} m from the road away from its ends')
     if clear < 40.0:
         raise SystemExit('the dead stretch passes too close to the road: raise deadLegClearM or deadLegLeadM')
     loop = np.vstack([xz, leg])
     loop_w = np.concatenate([w, np.full(len(leg), float(np.median(w)))])
     loop_y = np.concatenate([y, np.interp(qq, [0.0, leg_len], [y[-1], y[0]])])
-    i_start = int(round(sS - s_lo))
+
     marks = {
         'start': start,
-        'ahead': xz[min(i_start + 12, len(xz) - 1)],
+        'ahead': polyline_at(xz, np.array([min(pre_m + 12.0, road_len)]))[0],
         'finish': finish,
         'end': E,
         'roadStart': S,
         'finishS': sF - sS,
-        'endS': road_len - (sS - s_lo),
-        'preM': sS - s_lo,
+        'endS': road_len - pre_m,
+        'preM': pre_m,
         'splits': [(p, polyline_s(lane_xz, p) - sS) for p in splits],
         'laneS0': sS,
         'laneL': lane_len,
@@ -2309,6 +2387,18 @@ def build_pit_lane(layout_path, xz, off, L, ds):
     pit_path = os.path.join(layout_path, 'ai', 'pit_lane.ai')
     if not os.path.exists(pit_path):
         return {'entryS': round(float(L - 300), 1), 'exitS': 250, 'widthM': 10, 'centerline': []}
+    if MOD_IMPORT:
+        # A mod's pit lane may be empty, broken or another circuit's: the circuit is built without one then. Any error
+        # is caught, as a pit lane is never worth a layout
+        try:
+            pts, _ = ac_mod_lane.parse_lane(open(pit_path, 'rb').read())
+            p3 = np.stack([pts['x'], pts['y'], pts['z']], 1).astype(float)
+            if len(p3) < 20 or not np.isfinite(p3).all():
+                raise ValueError(f'it has {len(p3)} usable points')
+            return pit_lane_from_points(p3, xz, off, L, ds)
+        except Exception as e:
+            log(f'  pit lane: ai/pit_lane.ai can\'t be used ({str(e) or type(e).__name__}): none')
+            return {'entryS': round(float(L - 300), 1), 'exitS': 250, 'widthM': 10, 'centerline': []}
     pts, _ = read_ai_lane(pit_path)
     p3 = np.stack([pts['x'], pts['y'], pts['z']], 1).astype(float)
     return pit_lane_from_points(p3, xz, off, L, ds)
@@ -2487,6 +2577,42 @@ def encode_webp_tex(raw_bytes, keep_alpha, max_tex=MAX_TEX):
     # exact: keep the colour under transparent texels, which libwebp otherwise discards (same reason)
     im.save(out, 'WEBP', quality=82, method=4, alpha_quality=86, exact=keep_alpha)
     return out.getvalue()
+
+
+# A mod's import (mod_main): the WebP made of each of its textures, by the texture's bytes, so that its layouts, which
+# mostly draw the same models, encode each texture once. None for the game's own circuits
+MOD_WEBP_CACHE = None
+# DDS formats Pillow can't read whose blocks are another's: DXT2 and DXT4 are DXT3 and DXT5 with the colour
+# premultiplied by alpha
+DDS_AS = {b'DXT2': b'DXT3', b'DXT4': b'DXT5'}
+
+
+def mod_texture_webp(raw, keep_alpha, max_tex):
+    """A mod's texture as WebP (`encode_webp_tex`), once per import (MOD_WEBP_CACHE). A DDS in a format Pillow can't
+    read is read as the format its blocks are (DDS_AS); one that still can't be read is drawn mid grey rather than
+    stored as it is, which the game can't decode. Returns (bytes, what went wrong or None)"""
+    key = (hashlib.sha1(raw).digest(), keep_alpha, max_tex)
+    if MOD_WEBP_CACHE is not None and key in MOD_WEBP_CACHE:
+        return MOD_WEBP_CACHE[key]
+    problem = None
+    try:
+        webp = encode_webp_tex(raw, keep_alpha, max_tex)
+    except Exception as e:
+        problem = str(e)
+        webp = None
+        if raw[:4] == b'DDS ' and raw[84:88] in DDS_AS:
+            try:
+                webp = encode_webp_tex(raw[:84] + DDS_AS[raw[84:88]] + raw[88:], keep_alpha, max_tex)
+                problem = None
+            except Exception:
+                webp = None
+        if webp is None:
+            out = io.BytesIO()
+            Image.new('RGB', (4, 4), (128, 128, 128)).convert('RGBA' if keep_alpha else 'RGB').save(out, 'WEBP', quality=82)
+            webp = out.getvalue()
+    if MOD_WEBP_CACHE is not None:
+        MOD_WEBP_CACHE[key] = (webp, problem)
+    return webp, problem
 
 
 def _dedupe_same_normal_tris(pos, idx):
@@ -3072,12 +3198,19 @@ def write_ac_glb(visual_items, tex_pool, materials, grooves, scale, off, extra_m
     for tname, needs_alpha in tex_alpha_need.items():
         raw = tex_pool[tname]
         raw_bytes_total += len(raw)
-        try:
-            webp = encode_webp_tex(raw, needs_alpha, tex_max[tname])
+        if cfg is not None and '_auto' in cfg:
+            # A mod's import: encoded once for all its layouts, and never stored as a file the game can't decode
+            webp, problem = mod_texture_webp(raw, needs_alpha, tex_max[tname])
             mime = 'image/webp'
-        except Exception as e:
-            log(f'  tex {tname} fallback ({e})')
-            webp, mime = raw, 'image/png'
+            if problem:
+                log(f'  the texture {tname} could not be read ({problem}): drawn plain grey')
+        else:
+            try:
+                webp = encode_webp_tex(raw, needs_alpha, tex_max[tname])
+                mime = 'image/webp'
+            except Exception as e:
+                log(f'  tex {tname} fallback ({e})')
+                webp, mime = raw, 'image/png'
         webp_bytes_total += len(webp)
         img_i = len(gltf_images)
         gltf_images.append({'bufferView': add_view(webp), 'mimeType': mime, 'name': tname})
@@ -3144,6 +3277,19 @@ def write_ac_glb(visual_items, tex_pool, materials, grooves, scale, off, extra_m
         idx = item['idx']
         if len(idx) == 0 or len(pos) == 0:
             continue
+        if cfg is not None and '_auto' in cfg and not np.isfinite(pos).all():
+            # A mod's mesh with vertices that aren't numbers: the triangles using them are left out, as their bounds
+            # would break the file, and the rest drawn
+            bad = ~np.isfinite(pos).all(1)
+            tri = np.asarray(idx).reshape(-1, 3)
+            tri = tri[~bad[tri].any(1)]
+            log(f'  the mesh {name}: {int(bad.sum())} vertices that are not numbers, left out')
+            if len(tri) == 0 or bad.all():
+                continue
+            idx = tri.reshape(-1)
+            pos[bad] = pos[~bad][0]
+            nrm = np.nan_to_num(nrm)
+            uv = np.nan_to_num(uv)
         pa = put_acc(pos, 5126, 'VEC3', 34962, minmax=True)
         q = np.zeros((len(nrm), 4), np.int8)
         q[:, :3] = np.clip(np.round(nrm * 127.0), -127, 127)
@@ -3980,13 +4126,176 @@ def refine_ac_width(soup, road_set, kerb_mats, xz, rgt, yc, bank, width, min_w, 
     return new_w, eshift
 
 
+def warn(msg):
+    """A warning the player reads in the import's output: one plain sentence"""
+    log(f'warning: {msg}')
+
+
+def mod_lane_course(cfg, base, layout_path, phys_tris, phys_names, unlisted, road_mat_names, markers):
+    """A mod's layout (no hand-written entry): its lane, the first of the mod's lane files that is usable, else a course
+    traced on its road (ac_mod_lane), and its course: a lap, or a run from one place to another (`pointToPoint`, a hill
+    climb in the game) when the lane's ends are apart or the mod is tagged a hill climb. A run is timed between the
+    start and finish gates its models mark (AC_AB_START, AC_AB_FINISH), else between gates near the lane's ends. A
+    layout tagged a hill climb whose lane is a loop and whose models mark no gates is a closed circuit. Returns the
+    lane's points, its extras (None when its side distances can't be used) and the road raster its widths come from.
+    `phys_names` holds each mesh's name in `phys_tris`, in step with it, with the material it gives the road's
+    (`road_mat_names`) when driven as road; `unlisted` (meshes, names alike) the meshes named as physics surfaces whose
+    key no surface names"""
+    name = f'The layout "{cfg["layout"]}"'
+    if not phys_tris['road']:
+        # A rally stage's road is gravel: the surface its lane runs on is driven as the road
+        kind = ac_mod_lane.road_surface(cfg, base, layout_path, phys_tris)
+        if kind is None:
+            raise SystemExit('its models have no road to drive on: no mesh is named as a road surface (1ROAD..., or a '
+                             'key data/surfaces.ini gives)')
+        phys_tris['road'], phys_tris[kind] = phys_tris[kind], []
+        phys_names['road'], phys_names[kind] = phys_names[kind], []
+        warn(f'{name} has no asphalt road in its models: its {kind} surface, where its course runs, is driven as the '
+             'road.')
+    T_road = np.concatenate(phys_tris['road'], 0)
+    road_map = ac_mod_lane.RoadMap(T_road)
+    pts, ex, rel, other, tried = ac_mod_lane.pick_lane(cfg, base, layout_path, road_map)
+    if pts is None:
+        # The layout's own lane may run on surfaces besides its road: a wet layout's asphalt, which its surfaces.ini
+        # gives the grip of run-off, a rallycross's dirt, or a road whose key its surfaces.ini leaves out. Those
+        # surfaces are then driven as road, if the lane is usable on the road with them
+        surf = dict(phys_tris, unlisted=unlisted[0])
+        names = dict(phys_names, unlisted=unlisted[1])
+        more, keys = ac_mod_lane.lane_surfaces(cfg, layout_path, phys_tris, phys_names, unlisted)
+        T_more = np.concatenate(phys_tris['road'] + [surf[c][i] for c in more for i in more[c]], 0) if more else None
+        if more:
+            more_map = ac_mod_lane.RoadMap(T_more)
+            got = ac_mod_lane.pick_lane(cfg, base, layout_path, more_map)
+            if got[0] is not None and not got[3]:
+                pts, ex, rel, other, tried = got
+                for c, idx in more.items():
+                    phys_tris['road'] += [surf[c][i] for i in idx]
+                    phys_names['road'] += [names[c][i] for i in idx]
+                    road_mat_names.update(names[c][i][1] for i in idx if names[c][i][1])
+                    if c in phys_tris:
+                        drop = set(idx)
+                        phys_tris[c] = [t for i, t in enumerate(phys_tris[c]) if i not in drop]
+                        phys_names[c] = [n for i, n in enumerate(phys_names[c]) if i not in drop]
+                T_road, road_map = T_more, more_map
+                read_as = {'runoff': 'read as run-off', 'unlisted': 'not in its data/surfaces.ini'}
+                warn(f'{name} has an AI lane that runs on more than its road: on '
+                     + ', '.join(f'{k} ({read_as.get(c, "read as " + c)})' for k, c in keys)
+                     + f', which {"are" if len(keys) > 1 else "is"} driven as road too.')
+    for t in tried:
+        log(f'  AI lane passed over: {t}')
+    if pts is None:
+        try:
+            pts, L = ac_mod_lane.traced_lane(T_road, road_map, markers)
+        except ac_mod_lane.LaneError:
+            # A free-roam map whose streets are another surface than its few ROAD meshes (paved ground, gravel): traced
+            # on the two together, which are then driven as the road
+            kind = max(('runoff', 'gravel', 'pit'), key=lambda c: sum(len(t) for t in phys_tris[c]))
+            if not phys_tris[kind]:
+                raise
+            T_more = np.concatenate(phys_tris['road'] + phys_tris[kind], 0)
+            more_map = ac_mod_lane.RoadMap(T_more)
+            pts, L = ac_mod_lane.traced_lane(T_more, more_map, markers)
+            phys_tris['road'], phys_tris[kind] = phys_tris['road'] + phys_tris[kind], []
+            phys_names['road'], phys_names[kind] = phys_names['road'] + phys_names[kind], []
+            T_road, road_map = T_more, more_map
+            warn(f'{name} has little road in its models: its {kind} surface is driven as road too.')
+        cfg['_lane'] = 'traced'
+        warn(f'{name} has no AI lane that can be used, so its course was traced along its road: a loop of '
+             f'{L / 1000:.2f} km. Drive it once to check it is the course you expect.')
+    else:
+        cfg['_lane'] = rel
+        if other:
+            # Run the way this layout's grid faces, or the other way round for a "reverse" layout borrowing its forward
+            # one's lane
+            lend = ac_mod_lane.lender(rel, cfg['folder'])
+            flip = bool(ac_mod_lane.folder_words(cfg['layout_dir'] or cfg['folder']) & ac_mod_lane.REVERSE_WORDS) != bool(
+                ac_mod_lane.folder_words(lend) & ac_mod_lane.REVERSE_WORDS)
+            closed = not ac_mod_lane.is_open(np.stack([pts['x'], pts['z']], 1).astype(float))[0]
+            pts, ex, turned = ac_mod_lane.orient(pts, ex, markers, closed, flip)
+            warn(f'{name} has no AI lane of its own that can be used: it takes the layout "{lend}"\'s, which runs on '
+                 f'its road{", the other way round" if turned else ""}.')
+        elif rel != 'ai/fast_lane.ai':
+            log(f'  AI lane: {rel}')
+    cfg['_lanePoints'] = pts
+    xz = np.stack([pts['x'], pts['z']], 1).astype(float)
+    y = pts['y'].astype(float)
+    # A map of a whole region (High Force's moors, LA Canyons): only its road along the course is built, or its build
+    # would run out of memory. Refused when even that is too large: a course that crosses the region
+    if ac_mod_lane.too_large(T_road):
+        kept = ac_mod_lane.along_course(phys_tris['road'], xz)
+        phys_tris['road'] = [T for _, T in kept]
+        phys_names['road'] = [phys_names['road'][i] for i, _ in kept]
+        T_road = np.concatenate(phys_tris['road'], 0)
+        big = ac_mod_lane.too_large(T_road, 'its course and the road along it spread')
+        if big:
+            raise SystemExit(big)
+        road_map = ac_mod_lane.RoadMap(T_road)
+        log(f'  its road is a whole region\'s map: only the road within {ac_mod_lane.CORRIDOR_M:.0f} m of its course is '
+            'built')
+    lane_open, gap = ac_mod_lane.is_open(xz)
+    gates = ac_mod_lane.gate_markers(markers)
+    if not lane_open and cfg.get('pointToPoint') and not gates and not cfg.get('markersKn5'):
+        cfg.pop('pointToPoint')
+        if cfg.get('type') == 'hillclimb':
+            cfg.pop('type')
+        warn(f'{name} is tagged a hill climb, but its AI lane is a loop and its models mark no start and finish gates: '
+             'it is converted as a closed circuit.')
+    elif lane_open or cfg.get('pointToPoint'):
+        if not cfg.get('pointToPoint'):
+            warn(f'{name} runs from one place to another (the ends of its AI lane are {gap / 1000:.1f} km apart): it is '
+                 'converted as a run from a start to a finish, which the game lists as a hill climb.')
+            cfg['pointToPoint'] = True
+            cfg['type'] = 'hillclimb'
+            for k, v in ac_mod_entry.HILLCLIMB.items():
+                cfg.setdefault(k, v)
+        cfg['_laneGates'] = ac_mod_lane.lane_end_gates(xz, y) if lane_open else None
+        if gates:
+            cfg['_gates'] = gates
+        elif not cfg.get('markersKn5'):
+            cfg['_gates'] = cfg['_laneGates']
+            log('  start and finish: the models mark no gates; 60 m in from each end of the AI lane')
+    if ex is not None:
+        lane_min = float(cfg.get('laneMinWidthM', 6.0))
+        if not ac_mod_lane.sides_usable(ex, lane_min, float(cfg.get('maxWidthM', 22.0))):
+            log(f'  AI lane: {cfg["_lane"]} gives no road width; the width is measured on the road')
+            ex = None
+    return pts, ex, road_map
+
+
+def mod_p2p_loop(cfg, base, lane_xz, lane_w, lane_y, R, road, T_road):
+    """p2p_loop for a mod's run: when the gates its models mark aren't in order along its lane, gates near the lane's
+    ends instead; when the dead stretch that closes the run into a loop passes too close to the road (a mountain road
+    folded on itself), nearer and shorter ones"""
+    last = None
+    gate_sets = [cfg.get('_gates')]
+    if cfg.get('_laneGates') is not None and cfg.get('_gates') is not cfg['_laneGates']:
+        gate_sets.append(cfg['_laneGates'])
+    for gi, gates in enumerate(gate_sets):
+        for over in ({}, {'deadLegClearM': 90.0, 'deadLegLeadM': 50.0}, {'deadLegClearM': 60.0, 'deadLegLeadM': 40.0}):
+            try:
+                out = p2p_loop({**cfg, **over, '_gates': gates}, base, lane_xz, lane_w, lane_y, R, road, T_road)
+            except (SystemExit, KeyError, ValueError, IndexError) as e:
+                last = e
+                log(f'  run: {e}')
+                if 'dead stretch' not in str(e):
+                    break
+                continue
+            if gi:
+                warn(f'The start and finish gates in the models of "{cfg["layout"]}" don\'t lie along its AI lane in '
+                     'order: its run is timed from near the lane\'s start to near its end instead.')
+            return out
+    raise SystemExit('it runs from one place to another, and there is no room round its road to close the run into '
+                     f'the loop the game drives ({last})')
+
+
 def build_ac_track(tid, cfg, args):
     base = cfg['base_dir']
     layout_sub = cfg['layout_dir']
     layout_path = os.path.join(base, layout_sub) if layout_sub else base
     data_dir = os.path.join(layout_path, 'data')
     kn5_files = get_kn5_list(cfg)
-    log(f'\n=== Building {tid} ({cfg["name"]} — {cfg["layout"]}) ===')
+    if '_auto' not in cfg:
+        log(f'\n=== Building {tid} ({cfg["name"]} — {cfg["layout"]}) ===')
     log('  KN5 files:', kn5_files)
 
     # 1. Read KN5 files and separate physics vs visual geometry
@@ -3995,6 +4304,10 @@ def build_ac_track(tid, cfg, args):
     seen_mat_names = {}
     visual_items = []
     phys_tris = {k: [] for k in ('road', 'kerb', 'runoff', 'gravel', 'grass', 'wall', 'pit')}
+    phys_names = {k: [] for k in phys_tris}
+    # A mod's meshes named as physics surfaces (1<KEY>...) whose key no surface names: the road its lane may run on
+    # (mod_lane_course)
+    unlisted = ([], [])
     road_mat_names = set()
     # `notRoadMaterials`: a mod's own materials kept off the asphalt shader, e.g. terrain drawn over ROAD physics meshes
     non_road_mat_re = re.compile(
@@ -4004,7 +4317,16 @@ def build_ac_track(tid, cfg, args):
     )
 
     kn5_transforms = get_kn5_transforms(cfg)
-    for kf in kn5_files:
+    # A mod's models its models INI moves or turns (`kn5Placements`): each drawn where the game puts it, as often as the
+    # INI places it, and driven where it is a physics surface, as the game drives it
+    placed = {}
+    for pl in cfg.get('kn5Placements', ()):
+        placed.setdefault(pl['file'], []).append(ac_model_matrix(pl['position'], pl['rotation']))
+    placed_phys = {}
+    # A mod's AC_* markers (start and finish gates, the grid), wherever in its models they are: its course is decided
+    # from them and its lane (mod_lane_course)
+    markers = {}
+    for kf in kn5_files + [f for f in placed if f not in kn5_files]:
         kpath = os.path.join(base, kf)
         t_dict, mats, nodes = read_kn5_full(kpath)
         m_ini = kn5_transforms.get(kf.lower())
@@ -4012,6 +4334,13 @@ def build_ac_track(tid, cfg, args):
             log(f'  {kf}: applying models.ini transform offset {m_ini[:3, 3].round(2).tolist()}')
             for nd in nodes:
                 nd['world'] = m_ini @ nd['world']
+        # Where its meshes are drawn: where they were modelled, when the list loads the file as it is, and every place
+        # the INI moves it to
+        places = ([None] if kf in kn5_files else []) + placed.get(kf, [])
+        if '_auto' in cfg:
+            for place in places:
+                markers.update({nd['name']: np.asarray((nd['world'] if place is None else place @ nd['world'])[:3, 3], float)
+                                for nd in nodes if nd['name'].startswith('AC_')})
         # ksGrass is mostly 3D grass (small upright blade cards, left out below), but some mods also draw their grass
         # ground with it: Grobnik's verges between the road and the barriers (01GRASS..) and its terrain tiles. Left out,
         # that ground was invisible while still driving as grass. A ksGrass material whose faces lie flat in large
@@ -4047,12 +4376,12 @@ def build_ac_track(tid, cfg, args):
         # `physicsFiles`: the KN5 files that hold only physics meshes (SpeedVegas's walls.kn5 also draws its tyre walls)
         is_phys_file = kf.lower() in cfg.get('physicsFiles', ('physical.kn5', 'walls.kn5'))
 
-        for nd in nodes:
+        for place, nd in ((place, nd) for place in places for nd in nodes):
             m = nd['mesh']
             if m is None:
                 continue
             name = nd['name']
-            w = nd['world']
+            w = nd['world'] if place is None else place @ nd['world']
             pos_w = (m['pos'] @ w[:3, :3].T) + w[:3, 3]
             nrm_w = m['nrm'] @ w[:3, :3].T
             nlen = np.linalg.norm(nrm_w, axis=1, keepdims=True)
@@ -4078,18 +4407,26 @@ def build_ac_track(tid, cfg, args):
                 and 'tree' not in sh_name
                 and 'grass' not in sh_name
             )
+            # The material the mesh gives the road's list when it is driven as road
+            as_road = (
+                not is_phys_file
+                and nd['active']
+                and m['visible']
+                and m['renderable']
+                and is_opaque_mat
+                and not non_road_mat_re.search(mat_name)
+            )
             if pcat is not None:
                 phys_tris[pcat].append(tris)
-                if (
-                    pcat == 'road'
-                    and not is_phys_file
-                    and nd['active']
-                    and m['visible']
-                    and m['renderable']
-                    and is_opaque_mat
-                    and not non_road_mat_re.search(mat_name)
-                ):
+                phys_names[pcat].append((name, mat_name if as_road else None))
+                if pcat == 'road' and as_road:
                     road_mat_names.add(mat_name)
+                if place is not None:
+                    placed_phys.setdefault(kf, {}).setdefault(pcat, 0)
+                    placed_phys[kf][pcat] += 1
+            elif '_auto' in cfg and re.match(r'^\d', name):
+                unlisted[0].append(tris)
+                unlisted[1].append((name, mat_name if as_road else None))
 
             is_vis = (
                 not is_phys_file
@@ -4138,6 +4475,18 @@ def build_ac_track(tid, cfg, args):
                     'matName': mat_name,
                 })
 
+    if placed:
+        n = sum(len(v) for v in placed.values())
+        log(f'  placed by its models INI: {n} model{"s" if n > 1 else ""} ('
+            + ', '.join(f'{f} x{len(v)}' if len(v) > 1 else f for f, v in placed.items())
+            + '), drawn where it moves and turns them')
+        if placed_phys:
+            log('  their physics surfaces are driven and collided with, as the game does: '
+                + '; '.join(f'{f}: ' + ', '.join(f'{c} {cat} mesh{"es" if c > 1 else ""}' for cat, c in sorted(cats.items()))
+                            for f, cats in placed_phys.items()))
+        else:
+            log('  none of them is a physics surface (a wall, road or kerb): they are drawn only')
+
     # Drawn only, never physics: props from another of the mod's models and the objects drifting over the circuit
     visual_items += extra_model_items(cfg, tex_pool, materials, seen_mat_names)
     if cfg.get('driftingObjects'):
@@ -4173,9 +4522,14 @@ def build_ac_track(tid, cfg, args):
         tex_pool[tname] = buf.getvalue()
         log(f'  texture patch: {tname}, {len(rects)} rectangle(s) painted over')
 
+    stage(0.3, 'finding its course')
     # 2. Extract centreline & AI racing line from fast_lane.ai
-    ai_path = os.path.join(layout_path, 'ai', 'fast_lane.ai')
-    pts_ai, ex_ai = read_ai_lane(ai_path)
+    if '_auto' in cfg:
+        # A mod's: the first of its lane files that is usable, else a course traced on its road; a lap or a run
+        pts_ai, ex_ai, road_map = mod_lane_course(cfg, base, layout_path, phys_tris, phys_names, unlisted, road_mat_names, markers)
+    else:
+        ai_path = os.path.join(layout_path, 'ai', 'fast_lane.ai')
+        pts_ai, ex_ai = read_ai_lane(ai_path)
     xz_ai = np.stack([pts_ai['x'], pts_ai['z']], 1).astype(float)
     y_ai = pts_ai['y'].astype(float)
     rgt_ai = cl.rights(cl.tangents(xz_ai))
@@ -4184,6 +4538,9 @@ def build_ac_track(tid, cfg, args):
     if cfg.get('fixedWidthM'):
         sh_ai = np.zeros(n_ai)
         w_ai = np.full(n_ai, float(cfg['fixedWidthM']))
+    elif ex_ai is None and '_auto' in cfg:
+        # A mod's lane with no side distances of its own (Content Manager's ideal line, a traced course): the road's
+        sh_ai, w_ai = ac_mod_lane.lane_widths(xz_ai, road_map, 'nearest' if cfg.get('pointToPoint') else 'wrap')
     else:
         sl = ex_ai[:, 5].astype(float)
         sr = ex_ai[:, 6].astype(float)
@@ -4256,7 +4613,7 @@ def build_from_sources(tid, cfg, args, src):
         bt.cut_masks(R, trace, road, {}, 1.0, T_wall)
     p2p = None
     if cfg.get('pointToPoint'):
-        p2p, xz0, w_ai, y_ai = p2p_loop(cfg, base, xz0, w_ai, y_ai, R, road, T_road)
+        p2p, xz0, w_ai, y_ai = (mod_p2p_loop if '_auto' in cfg else p2p_loop)(cfg, base, xz0, w_ai, y_ai, R, road, T_road)
         start_pt, ahead_pt = p2p['start'], p2p['ahead']
     xz, _ = cl.resample_closed(xz0, 1.0)
     xz = cl.smooth_closed_keep_radius(xz, 4.0)
@@ -4301,6 +4658,7 @@ def build_from_sources(tid, cfg, args, src):
 
     log(f'  centreline: {L:.1f} m ({n} samples, ds={ds:.3f} m), width median={np.median(width):.1f} m ({width.min():.1f}..{width.max():.1f} m)')
 
+    stage(0.4, 'measuring its road, kerbs and walls')
     # 3. Assemble physics TriSoup from all horizontal physics meshes
     # Put 1KERB first with a +5 mm height bias so overlapping 1ROAD triangles beneath kerbs never hide MAT_KERB
     soup_tris, soup_mats, soup_cols = [], [], []
@@ -4672,6 +5030,7 @@ def build_from_sources(tid, cfg, args, src):
     else:
         data['pitLane'] = build_pit_lane(layout_path, xz, off, L, ds)
 
+    stage(0.55, 'writing its track data')
     out_dir = os.path.join(ROOT, 'public', 'tracks', tid)
     os.makedirs(out_dir, exist_ok=True)
     json_out = os.path.join(out_dir, 'track_data.json')
@@ -4731,7 +5090,9 @@ def build_from_sources(tid, cfg, args, src):
         elif use_scan_kerbs:
             build_ac_kerb_mesh(phys_tris['kerb'], xz, tan2, rgt2, yc, width, ds, off, extra)
         glb_out = os.path.join(out_dir, f'{tid}.glb')
+        stage(0.6, 'building its 3D model and textures')
         src['write_glb'](off, extra, glb_out)
+        stage(0.85, 'compressing its 3D model')
         if cfg.get('simplifyMaterials'):
             r = subprocess.run(
                 ['node', 'scripts/tracks/simplify-ac-glb.mjs', glb_out, json.dumps(cfg['simplifyMaterials'])],
@@ -4745,7 +5106,19 @@ def build_from_sources(tid, cfg, args, src):
                 ['node', 'scripts/tracks/compress-track-glb.mjs', glb_out],
                 cwd=ROOT, capture_output=True, text=True, encoding='utf-8', errors='replace',
             )
-            log('  compress:', (r.stdout.strip() or r.stderr.strip()))
+            said = r.stdout.strip() or r.stderr.strip()
+            if '_auto' in cfg:
+                # A mod's import shows the player every line of it indented, as the detail it is; of a failure, only
+                # its error line (the compressor's error can quote the whole model's description). Node's own errors
+                # are a plain "Error [ERR_...]: ..." and its report ends with its version, which says nothing
+                if r.returncode != 0:
+                    lines = said.splitlines() or [f'exit code {r.returncode}']
+                    said = next((ln for ln in lines if re.search(r'\b\w*Error\b', ln)), lines[-1])[:300]
+                log('  compress:', said.replace('\n', '\n    '))
+                if r.returncode != 0:
+                    raise RuntimeError(f'compressing its 3D model failed ({said})')
+            else:
+                log('  compress:', said)
             if r.returncode != 0:
                 raise RuntimeError(f'compress-track-glb failed on {glb_out}: {r.stderr}')
 
@@ -4827,8 +5200,14 @@ def apply_street_hairpin_margin(tid, cfg):
     b = np.array([p['b'] for p in d['samples']])
     rgt = cl.rights(cl.tangents(xz))
 
-    layout_path = os.path.join(cfg['base_dir'], cfg['layout_dir']) if cfg['layout_dir'] else cfg['base_dir']
-    pts_ai, _ = read_ai_lane(os.path.join(layout_path, 'ai', 'fast_lane.ai'))
+    if '_auto' in cfg:
+        # A mod's lane as its build chose it; a course traced on the road is no author's line through the hairpins
+        pts_ai = cfg.get('_lanePoints')
+        if pts_ai is None or cfg.get('_lane') == 'traced':
+            return
+    else:
+        layout_path = os.path.join(cfg['base_dir'], cfg['layout_dir']) if cfg['layout_dir'] else cfg['base_dir']
+        pts_ai, _ = read_ai_lane(os.path.join(layout_path, 'ai', 'fast_lane.ai'))
     xz_ai = np.stack([pts_ai['x'], pts_ai['z']], 1).astype(float)
     _, ia = cKDTree(xz_ai).query(xz)
     ro_ai = ndimage.gaussian_filter1d(np.einsum('ij,ij->i', xz_ai[ia] - xz, rgt), 1.5, mode='wrap')
@@ -4911,17 +5290,31 @@ def resolve_sources(ids, src_arg):
         cfg['base_dir'] = path
 
 
-def mod_entry(tid, args):
-    """The entry of a mod with none in AC_TRACKS, read from the mod (ac_mod_entry.py) with --settings merged over it,
-    its folder from --src or scripts/tracks/sources.local.json"""
-    if not re.fullmatch(r'[a-z0-9_]+', tid):
-        raise SystemExit(f'{tid}: an id is lower case letters, digits and _ (it names the folder and the URL)')
+def mod_source(tid, args):
+    """The track folder of a mod with no entry in AC_TRACKS: --src, or scripts/tracks/sources.local.json's"""
     local = json.load(open(LOCAL_SOURCES, encoding='utf-8')) if os.path.exists(LOCAL_SOURCES) else {}
     src = args.src or local.get(tid)
     if not src:
         raise SystemExit(f'{tid}: no such circuit in AC_TRACKS. A mod without an entry is read from its track folder: '
                          '--src DIR')
-    cfg = ac_mod_entry.auto_entry(tid, src, args.layout, args.settings, classify_physics_node)
+    return src
+
+
+def game_circuit(cfg):
+    """The game's own circuit from this layout of the mod, whose entry holds the permission it is hosted with"""
+    hosted = next((h for h, c in AC_TRACKS.items()
+                   if c['folder'].lower() == cfg['folder'].lower() and c['layout_dir'].lower() == cfg['layout_dir'].lower()), None)
+    if hosted:
+        cfg['_auto']['gameCircuit'] = {'id': hosted, 'author': AC_TRACKS[hosted]['credit']['author']}
+    return cfg
+
+
+def mod_entry(tid, args, layout=None):
+    """The entry of a mod with none in AC_TRACKS, read from the mod (ac_mod_entry.py) with --settings merged over it,
+    its folder from --src or scripts/tracks/sources.local.json"""
+    if not re.fullmatch(r'[a-z0-9_]+', tid):
+        raise SystemExit(f'{tid}: an id is lower case letters, digits and _ (it names the folder and the URL)')
+    cfg = ac_mod_entry.auto_entry(tid, mod_source(tid, args), layout, args.settings, classify_physics_node)
     # An id the game lists is taken, unless it is this mod's own earlier build (sync_track_configs recorded its folder)
     idx_path = os.path.join(ROOT, 'public', 'tracks', 'index.json')
     listed = {e['id'] for e in json.load(open(idx_path, encoding='utf-8'))} if os.path.exists(idx_path) else set()
@@ -4929,12 +5322,168 @@ def mod_entry(tid, args):
     built = json.load(open(tjson_path, encoding='utf-8')) if os.path.exists(tjson_path) else {}
     if tid.startswith('rwanda_official') or (tid in listed and built.get(tid, {}).get('folder') != cfg['folder']):
         raise SystemExit(f'{tid} is taken by a circuit the game already has: pick another id')
-    # The game's own circuit from this layout of the mod, whose entry holds the permission it is hosted with
-    hosted = next((h for h, c in AC_TRACKS.items()
-                   if c['folder'].lower() == cfg['folder'].lower() and c['layout_dir'].lower() == cfg['layout_dir'].lower()), None)
-    if hosted:
-        cfg['_auto']['gameCircuit'] = {'id': hosted, 'author': AC_TRACKS[hosted]['credit']['author']}
-    return cfg
+    return game_circuit(cfg)
+
+
+def write_entries(path, tid, args):
+    """--entries-only: every layout's entry read from the mod (or the one --layout names) as JSON, for the mod tools
+    (ac_mod_entry.all_entries)"""
+    layout = args.layout[0] if args.layout else None
+    out = ac_mod_entry.all_entries(tid, mod_source(tid, args), layout, args.settings, classify_physics_node)
+    for row in out['entries']:
+        if row.get('entry'):
+            game_circuit(row['entry'])
+    with open(path, 'w', encoding='utf-8') as f:
+        json.dump(out, f, indent=2, ensure_ascii=False)
+        f.write('\n')
+
+
+def plain_failure(e):
+    """What went wrong with a layout, in a sentence: a refusal or a plain error as it is, a crash as what failed"""
+    if isinstance(e, SystemExit):
+        return str(e.code if e.code is not None else e)
+    if isinstance(e, MemoryError):
+        return 'the computer ran out of memory converting it (it is very large)'
+    return f'the converter failed on it ({type(e).__name__}: {e})'
+
+
+def step_prefixed(head):
+    """A log that puts `head` (a layout's place among several) at the start of each step line it prints (`==> <step>`)"""
+    def out(*a):
+        if head and a and isinstance(a[0], str) and a[0].lstrip().startswith('==>'):
+            a = (f'==> {head}{a[0].lstrip()[3:].lstrip()}',) + a[1:]
+        print(*a, flush=True)
+    return out
+
+
+def mod_main(ids, args):
+    """A mod with no AC_TRACKS entry (`<id>[,<id>...] --src DIR`): each id is one layout, the --layout given in the same
+    order (one id with no --layout: the mod's only layout). Layouts are converted one after another, each on its own:
+    one that fails is reported and the others go on, and the import fails only when none could be converted.
+    `--results FILE` gets each layout's outcome as it finishes. A refusal (an encrypted model)
+    stops it all"""
+    global MOD_IMPORT, MOD_WEBP_CACHE, MOD_PROGRESS
+    MOD_IMPORT = True
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding='utf-8', errors='replace')
+        except (AttributeError, ValueError):
+            pass
+    if args.entries_only or args.entry_only:
+        if len(ids) > 1 or len(args.layout or []) > 1:
+            raise SystemExit('--entries-only and --entry-only read one mod: one id, at most one --layout')
+        if args.entries_only:
+            write_entries(args.entries_only, ids[0], args)
+        else:
+            write_entry(args.entry_only, mod_entry(ids[0], args, (args.layout or [None])[0]))
+        return
+    if args.extras_only:
+        raise SystemExit('--extras-only grafts onto a circuit with an AC_TRACKS entry')
+    lays = args.layout or [None]
+    if len(lays) != len(ids):
+        raise SystemExit(f'{len(ids)} ids and {len(lays)} layouts: each layout is converted under an id of its own, '
+                         'one --layout for each id, in the same order')
+    if len(set(ids)) != len(ids):
+        twice = sorted({tid for tid in ids if ids.count(tid) > 1})
+        raise SystemExit(f'{", ".join(twice)}: the same id for two layouts; each layout is converted under an id of its '
+                         'own')
+    # Textures shared by the layouts are encoded once (mod_texture_webp)
+    MOD_WEBP_CACHE = {}
+    results, built = [], {}
+
+    def save():
+        if args.results:
+            with open(args.results, 'w', encoding='utf-8') as f:
+                json.dump(results, f, indent=2, ensure_ascii=False)
+                f.write('\n')
+
+    n = len(ids)
+    folder = os.path.basename(os.path.normpath(args.src or ''))
+    def layout_progress(frac, step):
+        log(f'progress: {round(100 * frac)}% {step}')
+
+    # Each layout's build is a step of its own, its progress that step's
+    MOD_PROGRESS = layout_progress
+    for k, (tid, lay) in enumerate(zip(ids, lays)):
+        t0 = time.time()
+        row = {'id': tid, 'layout': lay}
+        # With several layouts, each one's steps (the optimiser's among them) start with its place and its name in the
+        # list of layouts, so that the player's list of steps keeps them apart
+        head = f'[{k + 1}/{n} {ac_mod_entry.layout_key(lay or "", folder)}] ' if n > 1 else ''
+        title = layout_label = lay or folder
+        stepped = False
+        try:
+            cfg = mod_entry(tid, args, lay)
+            title = f'{cfg["name"]} — {cfg["layout"]}' if n > 1 else cfg['name']
+            layout_label = cfg['layout']
+            log(f'==> {head}Converting {title}')
+            stepped = True
+            row['name'], row['label'] = cfg['name'], cfg['layout']
+            ac_mod_entry.report(cfg, log)
+            log('progress: 0% reading its models')
+            for attempt in range(2):
+                try:
+                    data = build_ac_track(tid, cfg, args)
+                    break
+                except MemoryError:
+                    if attempt:
+                        raise
+                # Out of memory, most often because other programs held it at the same moment: once more, from a
+                # fresh entry, with the first try's arrays freed (they are, once its traceback is gone)
+                gc.collect()
+                log('  it ran out of memory: trying it once more')
+                cfg = mod_entry(tid, args, lay)
+            if args.no_register:
+                write_circuit_entry(tid, cfg, data)
+            built[tid] = (cfg, data)
+            row['ok'] = True
+            row['type'] = cfg.get('type')
+            row['lane'] = cfg.get('_lane')
+        except BaseException as e:
+            if isinstance(e, KeyboardInterrupt) or str(e).startswith('refused: '):
+                raise
+            row['ok'] = False
+            row['error'] = plain_failure(e)
+            if not stepped:
+                log(f'==> {head}Converting {title}')
+            log(f'warning: {"The layout " + repr(lay or tid) if n > 1 else "The circuit"} could not be converted: '
+                f'{row["error"]}')
+            if not isinstance(e, SystemExit):
+                import traceback
+                log('  ' + traceback.format_exc().replace('\n', '\n  ').rstrip())
+        row['seconds'] = round(time.time() - t0, 1)
+        results.append(row)
+        save()
+        if not row['ok'] or args.no_glb or args.no_line_opt:
+            continue
+        try:
+            stage(0.9, 'next, its racing lines')
+            # The optimiser prints its own steps (one for each car class's line), through build_track's log
+            log_was, bt.log = bt.log, step_prefixed(head)
+            try:
+                bt.optimise_lines(tid, built[tid][0].get('lineMarginM'), light=args.light_lines)
+            finally:
+                bt.log = log_was
+            # A step of its own, so that what comes after the optimiser doesn't show in its last step
+            log(f'==> {head}Finishing {title}')
+            apply_street_hairpin_margin(tid, built[tid][0])
+        except BaseException as e:
+            # Whatever stops the optimiser (a SystemExit among them) stops it for this layout only
+            if isinstance(e, KeyboardInterrupt):
+                raise
+            row.setdefault('warnings', []).append(f'its racing lines could not be worked out ({plain_failure(e)})')
+            log(f'warning: The racing lines of {layout_label!r} could not be worked out: the AI drives the '
+                'minimum-curvature line, a little slower.')
+        row['seconds'] = round(time.time() - t0, 1)
+        save()
+    log('progress: 100% converted')
+    if built and not args.no_register:
+        sync_track_configs(built)
+    if not built:
+        reasons = '\n'.join(f'  {r["layout"] or r["id"]}: {r["error"]}' for r in results)
+        if n == 1:
+            raise SystemExit(results[0]['error'])
+        raise SystemExit(f'None of the {n} layouts could be converted:\n{reasons}')
 
 
 def write_entry(path, cfg):
@@ -4957,31 +5506,38 @@ def main():
                     help="graft just the circuit's extraModels and driftingObjects into its existing GLB")
     ap.add_argument('--no-register', action='store_true',
                     help="leave the game's circuit lists alone: write public/tracks/<id>/circuit.json for a mod package")
-    ap.add_argument('--layout', help='a mod without an AC_TRACKS entry: the layout to convert (its folder, or its name)')
+    ap.add_argument('--layout', action='append',
+                    help='a mod without an AC_TRACKS entry: the layout to convert (its folder, or its name); with several '
+                         'ids, one --layout for each, in the same order')
     ap.add_argument('--settings', help='a mod without an AC_TRACKS entry: a JSON file of settings merged over the ones '
                                        'read from the mod')
     ap.add_argument('--entry-only', metavar='FILE',
                     help="write the circuit's entry (AC_TRACKS's, or the one read from the mod) to FILE as JSON and stop")
+    ap.add_argument('--entries-only', metavar='FILE',
+                    help="a mod without an AC_TRACKS entry: every layout's entry (or the --layout one) to FILE as JSON")
+    ap.add_argument('--results', metavar='FILE',
+                    help='a mod without an AC_TRACKS entry: each layout\'s outcome to FILE as JSON, as each finishes')
     args = ap.parse_args()
 
     ids = list(AC_TRACKS.keys()) if args.id == 'all' else [x.strip() for x in args.id.split(',')]
     new = [tid for tid in ids if tid not in AC_TRACKS]
-    if new and len(ids) > 1:
+    if new and len(new) < len(ids):
         raise SystemExit(f'{", ".join(new)}: not in AC_TRACKS. A mod without an entry is converted on its own: '
                          '<id> --src DIR')
+    if new:
+        return mod_main(ids, args)
+    if args.entries_only or args.results:
+        raise SystemExit('--entries-only and --results are for a mod without an AC_TRACKS entry')
     if not new and (args.layout is not None or args.settings):
         raise SystemExit('--layout and --settings are for a mod without an AC_TRACKS entry: edit its entry instead')
     if args.entry_only and len(ids) > 1:
         raise SystemExit('--entry-only writes one circuit\'s entry')
-    entries = {new[0]: mod_entry(new[0], args)} if new else {tid: AC_TRACKS[tid] for tid in ids}
+    entries = {tid: AC_TRACKS[tid] for tid in ids}
     if args.entry_only:
         # A hand-written entry as it is, without looking for its folder
         write_entry(args.entry_only, entries[ids[0]])
         return
-    if new:
-        ac_mod_entry.report(entries[new[0]], log)
-    else:
-        resolve_sources(ids, args.src)
+    resolve_sources(ids, args.src)
     if args.extras_only:
         for tid in ids:
             graft_extras(tid, entries[tid])

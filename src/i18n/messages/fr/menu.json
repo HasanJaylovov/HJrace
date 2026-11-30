@@ -1072,6 +1072,7 @@
   "mods": {
     "intro": "Les packs de mods ajoutent des circuits, des voitures et des livrées au jeu. Un pack ne contient que des données, jamais de code, et reste dans ce navigateur jusqu’à ce que vous le supprimiez. Les tours effectués sur un circuit mod ou avec une voiture mod n’appartiennent qu’à vous : ils ne figurent ni dans les classements en ligne ni dans le défi hebdomadaire.",
     "importZip": "Importer un .zip",
+    "importArchive": "Importer un .zip, .7z ou .rar",
     "importFolder": "Importer un dossier",
     "howTo": "Comment créer un mod",
     "importing": "Importation de {name}…",
@@ -1153,8 +1154,6 @@
     "licenceTitle": "Respectez la licence",
     "licenceLine": "par {author}, {licence}",
     "licenceHint": "Un pack converti conserve la licence de sa source. La plupart des contenus issus d’autres jeux sont réservés à un usage personnel : ne partagez pas le pack sauf si sa licence l’autorise.",
-    "showLog": "Afficher le journal",
-    "hideLog": "Masquer le journal",
     "logLabel": "Journal du convertisseur",
     "logEarlier": "{count, plural, one {(# ligne précédente masquée)} other {(# lignes précédentes masquées)}}",
     "errorBusy": "Une conversion ou un téléchargement est déjà en cours : attendez la fin ou arrêtez-le.",

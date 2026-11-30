@@ -311,7 +311,8 @@
     "board": "Apri / chiudi classifica",
     "headlights": "Fari accesi / spenti",
     "headlightFlash": "Lampeggia fari (tieni premuto)",
-    "pitLimiter": "Limitatore box"
+    "pitLimiter": "Limitatore box",
+    "driveMode": "Modalità di guida successiva (ibrida / elettrica)"
   },
   "padActions": {
     "shiftUp": "Marcia su",
@@ -337,7 +338,8 @@
     "board": "Apri / chiudi classifica",
     "headlights": "Fari (tocco: lampeggio, pressione lunga: accesi / spenti)",
     "headlightFlash": "Lampeggia fari (tieni premuto)",
-    "pitLimiter": "Limitatore box"
+    "pitLimiter": "Limitatore box",
+    "driveMode": "Modalità di guida successiva (ibrida / elettrica)"
   },
   "pedals": {
     "throttle": "Acceleratore",

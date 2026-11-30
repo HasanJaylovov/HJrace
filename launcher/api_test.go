@@ -5,11 +5,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -34,8 +36,9 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-// fakeModTool imports by the source folder's name: "slow" runs until stopped, "fail" fails the package check, anything
-// else writes a package with a personal-use licence
+// fakeModTool imports by the source folder's name: "slow" runs until stopped, "fail" fails with a traceback and a
+// `failed:` line, "crash" with a traceback only, "mute" with nothing said, anything else writes a package with a
+// personal-use licence, saying its steps as the converter does (and the files it was given, for a folder)
 func fakeModTool(args []string) int {
 	if len(args) == 2 && args[0] == "check" {
 		b, err := os.ReadFile(filepath.Join(args[1], "mod.json"))
@@ -47,7 +50,7 @@ func fakeModTool(args []string) int {
 		fmt.Println("OK    " + filepath.Base(args[1]) + " (1 files) in " + args[1])
 		return 0
 	}
-	if len(args) != 5 || args[0] != "import" || args[3] != "--out" {
+	if len(args) < 5 || args[0] != "import" || args[3] != "--out" {
 		fmt.Println("usage: import <kind> <source> --out <mods>, got", args)
 		return 2
 	}
@@ -55,11 +58,27 @@ func fakeModTool(args []string) int {
 	cwd, _ := os.Getwd()
 	fmt.Printf("importing %s from %s in %s\n", kind, filepath.Base(source), filepath.Base(cwd))
 	fmt.Printf("source path %s\n", source)
+	if len(args) > 5 {
+		fmt.Printf("options %s\n", strings.Join(args[5:], " "))
+	}
 	fmt.Printf("NODE_OPTIONS %s\n", map[bool]string{true: "set", false: "unset"}[os.Getenv("NODE_OPTIONS") != ""])
 	fmt.Printf("PATH starts with %s\n", strings.Split(os.Getenv("PATH"), string(os.PathListSeparator))[0])
 	name := filepath.Base(filepath.Dir(source))
 	if !strings.HasSuffix(source, ".glb") {
 		name = filepath.Base(source)
+		filepath.WalkDir(source, func(p string, d fs.DirEntry, err error) error {
+			if err == nil && !d.IsDir() {
+				rel, _ := filepath.Rel(source, p)
+				fmt.Println("staged " + filepath.ToSlash(rel))
+			}
+			return nil
+		})
+	}
+	fmt.Println("==> Reading the source")
+	traceback := func() {
+		fmt.Fprintln(os.Stderr, "Traceback (most recent call last):")
+		fmt.Fprintln(os.Stderr, `  File "convert.py", line 10, in <module>`)
+		fmt.Fprintln(os.Stderr, "ValueError: the mesh has no faces")
 	}
 	switch {
 	case strings.Contains(name, "slow"):
@@ -68,9 +87,19 @@ func fakeModTool(args []string) int {
 		return 0
 	case strings.Contains(name, "fail"):
 		fmt.Println("FAIL  tests.fail: track_data.json names ring.glb, which isn't there")
-		fmt.Fprintln(os.Stderr, "the package has problems")
+		traceback()
+		fmt.Fprintln(os.Stderr, "failed: track_data.json names ring.glb, which isn't there")
+		return 1
+	case strings.Contains(name, "crash"):
+		traceback()
+		return 1
+	case strings.Contains(name, "mute"):
 		return 1
 	}
+	fmt.Println("progress: 40% textures")
+	fmt.Println("progress: 140% beyond")
+	fmt.Println("warning: the source has no preview image, so the menu shows none")
+	fmt.Println("==> Writing the package")
 	id := "tests." + strings.ToLower(strings.ReplaceAll(name, "_", "-"))
 	dir := filepath.Join(mods, id)
 	os.MkdirAll(dir, 0o755)
@@ -79,10 +108,16 @@ func fakeModTool(args []string) int {
 		// Written with a problem, and the importer still says it is done: the launcher's check finds it
 		country = ""
 	}
-	manifest := fmt.Sprintf(`{"format":1,"id":%q,"name":"Converted %s","version":"1.0.0","credit":{"author":"Someone","license":"Personal use only","note":"From the source: for personal use only"},"tracks":[{"id":"ring","name":"Ring","country":%q,"credit":{"author":"Original Studio","license":"All rights reserved"}}]}`, id, name, country)
+	tracks := fmt.Sprintf(`[{"id":"ring","name":"Ring","country":%q,"credit":{"author":"Original Studio","license":"All rights reserved"}}]`, country)
+	if strings.Contains(name, "layouts") {
+		// A mod of two layouts: a package of two circuits (and one whose layout isn't text, left out)
+		tracks = `[{"id":"gp","name":"Ring","layout":"Grand Prix","country":"Testland"},{"id":"club","name":"Ring","layout":"Club","country":"Testland"},{"id":"odd","name":"Ring","layout":7,"country":"Testland"}]`
+	}
+	manifest := fmt.Sprintf(`{"format":1,"id":%q,"name":"Converted %s","version":"1.0.0","credit":{"author":"Someone","license":"Personal use only","note":"From the source: for personal use only"},"tracks":%s}`, id, name, tracks)
 	os.WriteFile(filepath.Join(dir, "mod.json"), []byte(manifest), 0o644)
 	fmt.Println("\x1b[32mOK\x1b[0m    " + id)
 	fmt.Println("      Licence: for personal use only, do not redistribute")
+	fmt.Println("done: Converted " + name + " (1 circuit)")
 	return 0
 }
 
@@ -92,23 +127,37 @@ func convertFixture(t *testing.T) (*server, string) {
 	s, base := fixture(t)
 	importDir := filepath.Join(base, "import")
 	writeFiles(t, importDir, map[string]string{
-		"my_circuit/my_circuit.glb":  "glTF",
-		"my_circuit/my_circuit.json": "{}",
-		"slow_circuit/slow.glb":      "glTF",
-		"slow_circuit/slow.json":     "{}",
-		"fail_circuit/fail.glb":      "glTF",
-		"fail_circuit/fail.json":     "{}",
-		"broken_circuit/broken.glb":  "glTF",
-		"broken_circuit/broken.json": "{}",
-		"random/notes.md":            "",
-		"secret.txt":                 secret,
+		"my_circuit/my_circuit.glb":                "glTF",
+		"my_circuit/my_circuit.json":               "{}",
+		"slow_circuit/slow.glb":                    "glTF",
+		"slow_circuit/slow.json":                   "{}",
+		"fail_circuit/fail.glb":                    "glTF",
+		"fail_circuit/fail.json":                   "{}",
+		"broken_circuit/broken.glb":                "glTF",
+		"broken_circuit/broken.json":               "{}",
+		"layouts_circuit/layouts.glb":              "glTF",
+		"layouts_circuit/layouts.json":             "{}",
+		"crash_circuit/crash.glb":                  "glTF",
+		"crash_circuit/crash.json":                 "{}",
+		"mute_circuit/mute.glb":                    "glTF",
+		"mute_circuit/mute.json":                   "{}",
+		"two_cars/Read me.txt":                     "personal use only",
+		"two_cars/content/cars/car_a/data.acd":     "acd",
+		"two_cars/content/cars/car_a/car_a.kn5":    "kn5",
+		"two_cars/content/cars/car_b/data/car.ini": "[HEADER]",
+		"two_cars/content/cars/car_b/car_b.kn5":    "kn5",
+		"random/notes.md":                          "",
+		"secret.txt":                               secret,
 	})
+	// An archive as downloaded: terms and a template beside the archive of the car, which is in content/cars/
+	inner := zipFiles(t, append(carFiles("content/cars/", "zipped_car"), zipFile{name: "content/texture/x.dds", content: "dds"})...)
+	writeFile(t, importDir, "MTRacing.zip", zipFiles(t, zipFile{name: "Read me.txt", content: "personal use only"}, zipFile{name: "Template/x.png", content: "png"}, zipFile{name: "zipped_car.zip", content: string(inner)}))
 	if err := os.Symlink(filepath.Join(importDir, "my_circuit"), filepath.Join(importDir, "linked_circuit")); err != nil {
 		t.Logf("no symlinks here: %v", err)
 	}
 	convDir := filepath.Join(base, "converter")
 	writeFiles(t, convDir, map[string]string{
-		"converter.json":                  `{"format":1,"version":"0.2.0","modTool":"scripts/mods/mod-tool.mjs","importers":["blender-track","ac-track"],"python":{"version":"3.14","requirements":["scripts/tracks/requirements.txt"]}}`,
+		"converter.json":                  `{"format":1,"version":"0.2.0","modTool":"scripts/mods/mod-tool.mjs","importers":["blender-track","ac-track","ac-car"],"python":{"version":"3.14","requirements":["scripts/tracks/requirements.txt"]}}`,
 		"scripts/mods/mod-tool.mjs":       "// stands in for the bundle",
 		"scripts/tracks/requirements.txt": "numpy==2.4.3\n",
 	})
@@ -415,17 +464,252 @@ func TestConvert(t *testing.T) {
 	}
 }
 
+// A failure is told by its reason, in the converter's words: its `failed:` line, else an exception's message, else
+// that it stopped. The traceback stays in the log.
 func TestConvertFailureShowsProblems(t *testing.T) {
 	s, _ := convertFixture(t)
-	if w := call(s, http.MethodPost, convertPath, `{"folder":"fail_circuit"}`); w.Code != http.StatusAccepted {
+	for folder, reason := range map[string]string{
+		"fail_circuit":  "track_data.json names ring.glb, which isn't there",
+		"crash_circuit": "the mesh has no faces",
+		"mute_circuit":  "the converter stopped with an error (exit status 1): the details say where",
+	} {
+		if w := call(s, http.MethodPost, convertPath, `{"folder":"`+folder+`"}`); w.Code != http.StatusAccepted {
+			t.Fatalf("%d %s", w.Code, w.Body.String())
+		}
+		job := waitJob(t, s)
+		log := strings.Join(job.Log, "\n")
+		if job.State != jobFailed || job.Error != reason || len(job.Packages) != 0 {
+			t.Errorf("%s: %+v", folder, job)
+		}
+		if folder != "mute_circuit" && job.Reason != reason {
+			t.Errorf("%s: reason %q", folder, job.Reason)
+		}
+		if n := len(job.Steps); n != 2 || job.Steps[0].ID != "copy" || job.Steps[0].State != stepDone || job.Steps[1].Title != "Reading the source" || job.Steps[1].State != stepFailed {
+			t.Errorf("%s: steps %+v", folder, job.Steps)
+		}
+		if folder == "fail_circuit" && (!strings.Contains(log, "FAIL  tests.fail") || !strings.Contains(log, "Traceback (most recent call last):")) {
+			t.Errorf("the importer's output isn't in the log: %v", job.Log)
+		}
+	}
+}
+
+// The converter's steps, progress, warnings and last word are the job's
+func TestConvertSaysItsSteps(t *testing.T) {
+	s, _ := convertFixture(t)
+	if w := call(s, http.MethodPost, convertPath, `{"folder":"my_circuit"}`); w.Code != http.StatusAccepted {
+		t.Fatalf("%d %s", w.Code, w.Body.String())
+	}
+	res := waitJob(t, s)
+	var steps []string
+	for _, st := range res.Steps {
+		steps = append(steps, st.ID+st.Title+"="+st.State)
+	}
+	if want := "copy=done Reading the source=done Writing the package=done check=done"; strings.Join(steps, " ") != want {
+		t.Errorf("steps %v, want %s", steps, want)
+	}
+	if res.Summary != "Converted my_circuit (1 circuit)" || res.Reason != "" || res.Progress != nil {
+		t.Errorf("%+v", res)
+	}
+	if len(res.Warnings) != 1 || res.Warnings[0] != "the source has no preview image, so the menu shows none" {
+		t.Errorf("warnings %v", res.Warnings)
+	}
+	// A progress past 100% is 100%, and a new step has none yet
+	j := &job{log: newRingLog(10)}
+	hook := s.imports.jobs.converterLines(j)
+	hook("progress: 140% beyond")
+	if p := j.status.Progress; p == nil || p.Percent != 100 || p.What != "beyond" {
+		t.Errorf("progress %+v", p)
+	}
+	hook("==> Next")
+	if j.status.Progress != nil {
+		t.Error("the progress outlived its step")
+	}
+}
+
+// What the panel shows about the licence: the importer's words to the player, not its hints for the command line
+func TestLicenceLines(t *testing.T) {
+	got := licenceLines([]string{
+		"      licence: unknown (the mod states no licence)",
+		"FOR PERSONAL USE ONLY. Ring by Ann names no licence that lets a converted copy be shared.",
+		"licence to your settings and import again: --settings <file> with {\"credit\": {\"license\": \"Used with permission\"}}.",
+		`    (override any of these: --settings <file.json>, e.g. {"baseAltitudeM": 120, "credit": {"license": "…"}})`,
+		"$ node mod-tool.mjs import ac-track licence",
+		"==> Reading the car",
+	})
+	want := []string{
+		"licence: unknown (the mod states no licence)",
+		"FOR PERSONAL USE ONLY. Ring by Ann names no licence that lets a converted copy be shared.",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("licence lines = %q, want %q", got, want)
+	}
+}
+
+// A circuit of several layouts is a package of several circuits, each with its layout
+func TestConvertLayouts(t *testing.T) {
+	s, _ := convertFixture(t)
+	if w := call(s, http.MethodPost, convertPath, `{"folder":"layouts_circuit"}`); w.Code != http.StatusAccepted {
 		t.Fatalf("%d %s", w.Code, w.Body.String())
 	}
 	job := waitJob(t, s)
-	if job.State != jobFailed || !strings.Contains(job.Error, "exit status 1") || len(job.Packages) != 0 {
+	if len(job.Packages) != 1 {
+		t.Fatalf("%+v", job)
+	}
+	var got []string
+	for _, c := range job.Packages[0].Content {
+		got = append(got, c.Type+":"+c.Name+"/"+c.Layout)
+	}
+	if want := []string{"circuit:Ring/Grand Prix", "circuit:Ring/Club", "circuit:Ring/"}; !slices.Equal(got, want) {
+		t.Errorf("content %v, want %v", got, want)
+	}
+}
+
+// An item of an archive is unpacked (it alone, and the readmes on the way to it) and converted
+func TestConvertFromAnArchive(t *testing.T) {
+	s, _ := convertFixture(t)
+	var list struct {
+		Features []string      `json:"features"`
+		Folders  []importEntry `json:"folders"`
+	}
+	json.Unmarshal(call(s, http.MethodGet, importsPath, "").Body.Bytes(), &list)
+	if !slices.Equal(list.Features, []string{"items", "upload", "lines"}) {
+		t.Errorf("features %v", list.Features)
+	}
+	var entry *importEntry
+	for i := range list.Folders {
+		if list.Folders[i].Name == "MTRacing.zip" {
+			entry = &list.Folders[i]
+		}
+	}
+	const item = "zipped_car.zip/content/cars/zipped_car"
+	if entry == nil || entry.Archive != "zip" || entry.Kind != kindACCar || len(entry.Items) != 1 || entry.Items[0].Path != item || !entry.Items[0].InArchive {
+		t.Fatalf("%+v", entry)
+	}
+	w := call(s, http.MethodPost, convertPath, `{"folder":"MTRacing.zip","item":"`+item+`"}`)
+	if w.Code != http.StatusAccepted {
+		t.Fatalf("%d %s", w.Code, w.Body.String())
+	}
+	job := waitJob(t, s)
+	log := strings.Join(job.Log, "\n")
+	if job.State != jobDone || job.Item != item || len(job.Packages) != 1 || job.Packages[0].ID != "tests.zipped-car" {
+		t.Fatalf("%+v\n%s", job, log)
+	}
+	if job.Steps[0].ID != "unpack" || job.Steps[0].Name != "zipped_car" {
+		t.Errorf("steps %+v", job.Steps)
+	}
+	staged := grepLines(job.Log, "staged ")
+	for _, want := range []string{"staged data.acd", "staged zipped_car.kn5", "staged ui/ui_car.json", "staged Read me.txt"} {
+		if !slices.Contains(staged, want) {
+			t.Errorf("not given %q: %v", want, staged)
+		}
+	}
+	if len(staged) != 4 {
+		t.Errorf("given more: %v", staged)
+	}
+	// What was unpacked is gone
+	if left, _ := os.ReadDir(s.imports.jobs.stagingDir()); len(left) != 0 {
+		t.Errorf("left in staging: %v", left)
+	}
+}
+
+func grepLines(lines []string, prefix string) []string {
+	var out []string
+	for _, l := range lines {
+		if strings.HasPrefix(l, prefix) {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+// A folder of several cars converts them all, or the one asked for
+func TestConvertItems(t *testing.T) {
+	s, _ := convertFixture(t)
+	if w := call(s, http.MethodPost, convertPath, `{"folder":"two_cars"}`); w.Code != http.StatusAccepted {
+		t.Fatalf("%d %s", w.Code, w.Body.String())
+	}
+	job := waitJob(t, s)
+	var ids []string
+	for _, p := range job.Packages {
+		ids = append(ids, p.ID)
+	}
+	if job.State != jobDone || job.Item != "" || !slices.Equal(ids, []string{"tests.car-a", "tests.car-b"}) {
+		t.Fatalf("%+v", job)
+	}
+	if n := len(grepLines(job.Log, "staged Read me.txt")); n != 2 {
+		t.Errorf("the readme was given %d times", n)
+	}
+	if w := call(s, http.MethodPost, convertPath, `{"folder":"two_cars","item":"content/cars/car_b"}`); w.Code != http.StatusAccepted {
+		t.Fatalf("%d %s", w.Code, w.Body.String())
+	}
+	job = waitJob(t, s)
+	if job.State != jobDone || job.Item != "content/cars/car_b" || len(job.Packages) != 1 || job.Packages[0].ID != "tests.car-b" {
 		t.Errorf("%+v", job)
 	}
-	if !strings.Contains(strings.Join(job.Log, "\n"), "FAIL  tests.fail") {
-		t.Errorf("the importer's output isn't in the log: %v", job.Log)
+	for body, code := range map[string]string{
+		`{"folder":"two_cars","item":"content/cars/car_c"}`: "no-item",
+		`{"folder":"two_cars","item":"../my_circuit"}`:      "no-item",
+		`{"folder":"two_cars","extra":1}`:                   "body",
+		`{"folder":"two_cars","lines":"fast"}`:              "bad-lines",
+	} {
+		w := call(s, http.MethodPost, convertPath, body)
+		if w.Code != http.StatusBadRequest || decode[statusAnswer](t, w).Code != code {
+			t.Errorf("%s: %d %s", body, w.Code, w.Body.String())
+		}
+	}
+}
+
+// The panel puts an archive it was given in the import folder: an archive only, under a free name
+func TestUploadArchive(t *testing.T) {
+	s, base := convertFixture(t)
+	car := string(zipFiles(t, carFiles("", "up_car")...))
+	upload := func(name, body string, header ...string) *httptest.ResponseRecorder {
+		h := append([]string{"Content-Type", "application/octet-stream", uploadNameHeader, name}, header...)
+		return call(s, http.MethodPost, uploadPath, body, h...)
+	}
+	for _, want := range []string{"up car.zip", "up car (2).zip"} {
+		w := upload("up%20car.zip", car)
+		if w.Code != http.StatusCreated || decode[map[string]string](t, w)["name"] != want {
+			t.Errorf("%d %s, want %s", w.Code, w.Body.String(), want)
+		}
+		if b, _ := os.ReadFile(filepath.Join(base, "import", want)); string(b) != car {
+			t.Errorf("%s isn't the archive", want)
+		}
+	}
+	for _, c := range []struct {
+		name, body string
+		header     []string
+		status     int
+		code       string
+	}{
+		{"notes.zip", "not an archive at all", nil, http.StatusUnsupportedMediaType, "not-archive"},
+		{"..%2Fevil.zip", car, nil, http.StatusBadRequest, "bad-name"},
+		{"README.txt", car, nil, http.StatusBadRequest, "bad-name"},
+		{"", car, nil, http.StatusBadRequest, "bad-name"},
+		{"car.zip", car, []string{"Content-Type", "application/json"}, http.StatusUnsupportedMediaType, "content-type"},
+		{"car.zip", car, []string{"-Origin"}, http.StatusForbidden, "forbidden"},
+	} {
+		w := upload(c.name, c.body, c.header...)
+		if w.Code != c.status || decode[statusAnswer](t, w).Code != c.code {
+			t.Errorf("%s %v: %d %s", c.name, c.header, w.Code, w.Body.String())
+		}
+	}
+	entries, _ := os.ReadDir(filepath.Join(base, "import"))
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), ".upload-") || e.Name() == "evil.zip" || e.Name() == "notes.zip" || e.Name() == "car.zip" {
+			t.Errorf("left %s", e.Name())
+		}
+	}
+	if _, err := os.Stat(filepath.Join(base, "evil.zip")); err == nil {
+		t.Error("written outside the import folder")
+	}
+	// The list shows it, as what it holds
+	var list struct {
+		Folders []importEntry `json:"folders"`
+	}
+	json.Unmarshal(call(s, http.MethodGet, importsPath, "").Body.Bytes(), &list)
+	if i := slices.IndexFunc(list.Folders, func(e importEntry) bool { return e.Name == "up car.zip" }); i < 0 || list.Folders[i].Kind != kindACCar {
+		t.Errorf("listed %+v", list.Folders)
 	}
 }
 
@@ -523,14 +807,19 @@ func TestToolchainJob(t *testing.T) {
 	js := s.imports.jobs
 	self, _ := os.Executable()
 	exe, _ := os.ReadFile(self)
-	uvArchive := tarGz(t, [][2]string{{"uv-test/uv", string(exe)}})
+	// The stand-in for uv is the test binary, which Windows runs only by an .exe name
+	uvName := "uv"
+	if runtime.GOOS == "windows" {
+		uvName = "uv.exe"
+	}
+	uvArchive := tarGz(t, [][2]string{{"uv-test/" + uvName, string(exe)}})
 	// Node isn't run while setting up, so a stand-in will do
 	nodeArchive := tarGz(t, [][2]string{{"node-test/bin/node", "node"}})
 	srv, dl := downloadServer(t, map[string][]byte{"/uv.tar.gz": uvArchive, "/node.tar.gz": nodeArchive, "/bad.tar.gz": []byte("not it")})
 	tc := newToolchain(filepath.Join(base, "fresh-toolchain"), "darwin", "arm64")
 	tc.client = dl.client
 	tc.pins = platformPins{
-		UV:   pinnedFile{Name: "uv", Version: "1", URL: srv.URL + "/uv.tar.gz", SHA256: sha(uvArchive), Size: int64(len(uvArchive)), Format: "tar.gz", Member: "uv-test/uv", Program: "uv"},
+		UV:   pinnedFile{Name: "uv", Version: "1", URL: srv.URL + "/uv.tar.gz", SHA256: sha(uvArchive), Size: int64(len(uvArchive)), Format: "tar.gz", Member: "uv-test/" + uvName, Program: uvName},
 		Node: pinnedFile{Name: "node", Version: "1", URL: srv.URL + "/bad.tar.gz", SHA256: sha(nodeArchive), Size: int64(len(nodeArchive)), Format: "tar.gz", Member: "node-test/bin/node", Program: "bin/node"},
 	}
 	pinProgram(&tc.pins.UV, exe)
@@ -640,6 +929,27 @@ func TestProgramEnvIsItsOwn(t *testing.T) {
 	for _, want := range []string{"UV_NO_CONFIG=1", "UV_PYTHON_PREFERENCE=only-managed", "UV_EXCLUDE_NEWER=" + pythonExcludeNewer, "PYTHONDONTWRITEBYTECODE=1"} {
 		if !strings.Contains(env, want) {
 			t.Errorf("no %s", want)
+		}
+	}
+}
+
+// A circuit's conversion runs the racing-line mode asked for ("good" without one); a car's takes no line options
+func TestConvertLineModes(t *testing.T) {
+	s, _ := convertFixture(t)
+	for _, c := range []struct{ body, lines, options string }{
+		{`{"folder":"my_circuit"}`, "good", ""},
+		{`{"folder":"my_circuit","lines":"quick"}`, "quick", "options --no-line-opt"},
+		{`{"folder":"my_circuit","lines":"good"}`, "good", ""},
+		{`{"folder":"my_circuit","lines":"best"}`, "best", "options --best-lines"},
+		{`{"folder":"two_cars","item":"content/cars/car_b","lines":"quick"}`, "", ""},
+	} {
+		if w := call(s, http.MethodPost, convertPath, c.body); w.Code != http.StatusAccepted {
+			t.Fatalf("%s: %d %s", c.body, w.Code, w.Body.String())
+		}
+		job := waitJob(t, s)
+		options := grepLines(job.Log, "options ")
+		if job.State != jobDone || job.Lines != c.lines || (c.options == "") != (len(options) == 0) || (c.options != "" && options[0] != c.options) {
+			t.Errorf("%s: state %s, lines %q, options %q", c.body, job.State, job.Lines, options)
 		}
 	}
 }

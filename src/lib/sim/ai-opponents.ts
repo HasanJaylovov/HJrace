@@ -3935,6 +3935,7 @@ export class AiOpponentField implements AiRace {
     sim.driveInPitLane?.(p.x, p.z, p.yawRad, p.speedMs, p.laneM, p.offsetM);
     if (r.serviced) {
       sim.tireCompound = run.order.compound;
+      sim.rechargeInPits?.();
       if (run.order.repairS > 0) {
         car.damage.reset();
         sim.setDamageEffects?.(null);

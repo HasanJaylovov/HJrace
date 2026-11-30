@@ -36,11 +36,27 @@ def main():
     for job in json.load(open(sys.argv[1], encoding='utf-8')):
         try:
             thumb(job['src'], job['out'], job.get('fit', 'cover'))
-        except (OSError, ValueError) as e:
-            print(f"  {job['src']}: not made into a picture ({e})")
+        except Exception as e:
+            # Any picture the library can't take (damaged, a format it doesn't know, one too large to open) is left
+            # out, never the end of the import: a car shows without a picture as well
+            name = os.path.join(os.path.basename(os.path.dirname(job['src'])), os.path.basename(job['src']))
+            print(f"warning: {name} was not made into a picture, so the car browser does without it ({type(e).__name__}: {e})")
             if os.path.exists(job['out']):
                 os.remove(job['out'])
 
 
 if __name__ == '__main__':
-    main()
+    # Its one caller is the car importer, which carries on without the pictures when this stops: so a plain indented
+    # line, never a `failed:` one, which the launcher would keep as the reason for a later, unrelated failure
+    try:
+        main()
+    except SystemExit as err:
+        if isinstance(err.code, str):
+            print(err.code, file=sys.stderr)
+            print("  the pictures weren't made: name the JSON list of pictures to make", file=sys.stderr)
+            sys.exit(1)
+        raise
+    except Exception as err:
+        # The list itself unreadable (each picture's own failure is a warning, above)
+        print(f"  the pictures weren't made: their list couldn't be read ({type(err).__name__}: {err})", file=sys.stderr)
+        sys.exit(1)

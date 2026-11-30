@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -57,7 +58,74 @@ type jobStatus struct {
 	// Problems are the package check's failures; Notes the lines of the log about the source's licence
 	Problems []string `json:"problems,omitempty"`
 	Notes    []string `json:"notes,omitempty"`
+
+	// Item is the converted item's path in the folder ("" for the folder itself, or when it converts all it holds)
+	Item string `json:"item,omitempty"`
+	// Lines is the racing-line mode a conversion with a circuit in it runs ("quick", "good", "best")
+	Lines string `json:"lines,omitempty"`
+	// Steps are what the job did and does, in order: the launcher's own (by ID: "unpack", "copy", "convert",
+	// "check") and the converter's (its `==> <step>` lines, by title), each "running", "done", "failed" or
+	// "cancelled"
+	Steps []jobStep `json:"steps,omitempty"`
+	// Progress is the converter's last `progress: <n>% <what>` line in the running step
+	Progress *jobProgress `json:"progress,omitempty"`
+	// Warnings are the converter's `warning: <sentence>` lines
+	Warnings []string `json:"warnings,omitempty"`
+	// Summary is the converter's `done: <summary>` line; Reason its `failed: <reason>` line on a failure, which Error
+	// then carries too (the plain reason, for a page that shows Error only)
+	Summary string `json:"summary,omitempty"`
+	Reason  string `json:"reason,omitempty"`
 }
+
+type jobStep struct {
+	ID    string `json:"id,omitempty"`
+	Title string `json:"title,omitempty"`
+	// Name is what the launcher's step works on: the item's folder name
+	Name  string `json:"name,omitempty"`
+	State string `json:"state"`
+}
+
+type jobProgress struct {
+	Percent float64 `json:"percent"`
+	What    string  `json:"what,omitempty"`
+}
+
+const (
+	stepRunning   = "running"
+	stepDone      = "done"
+	stepFailed    = "failed"
+	stepCancelled = "cancelled"
+)
+
+// startStep ends the running step (done) and starts another. The converter's first step takes the place of the
+// launcher's own "convert", which stands for the converter only while it says nothing of its own steps.
+func (s *jobStatus) startStep(step jobStep) {
+	s.endStep(stepDone)
+	if step.ID == "" && len(s.Steps) > 0 {
+		if last := s.Steps[len(s.Steps)-1]; last.ID == "convert" {
+			s.Steps = s.Steps[:len(s.Steps)-1]
+		}
+	}
+	step.State = stepRunning
+	s.Steps = append(s.Steps, step)
+	if len(s.Steps) > maxSteps {
+		s.Steps = slices.Delete(s.Steps, 0, len(s.Steps)-maxSteps)
+	}
+	s.Progress = nil
+}
+
+// endStep ends the running step, if there is one
+func (s *jobStatus) endStep(state string) {
+	if n := len(s.Steps); n > 0 && s.Steps[n-1].State == stepRunning {
+		s.Steps[n-1].State = state
+	}
+}
+
+// maxSteps and maxWarnings bound what a chatty converter fills the status with
+const (
+	maxSteps    = 60
+	maxWarnings = 40
+)
 
 type job struct {
 	status jobStatus
@@ -72,14 +140,33 @@ type jobs struct {
 	modsDir   string
 	conv      *converterInfo // nil: the release has no converter
 	tc        *toolchain
+	// scanner reads the archives in the import folder
+	scanner *archiveScanner
 
-	mu   sync.Mutex
-	last *job
-	next int
+	mu       sync.Mutex
+	last     *job
+	next     int
+	peekOnce sync.Once
 }
 
 func newJobs(importDir, modsDir string, conv *converterInfo, tc *toolchain) *jobs {
-	return &jobs{importDir: importDir, modsDir: modsDir, conv: conv, tc: tc}
+	js := &jobs{importDir: importDir, modsDir: modsDir, conv: conv, tc: tc}
+	js.scanner = newArchiveScanner(importDir, js.peekDir)
+	return js
+}
+
+// peekDir makes a private folder in the toolchain's folder (this user's alone, on a disk with room) to unpack an
+// archive found inside an archive into, to be read. What an earlier launcher left there goes the first time.
+func (js *jobs) peekDir() (string, error) {
+	if err := js.tc.makeDir(); err != nil {
+		return "", err
+	}
+	base := filepath.Join(js.tc.dir, "peek")
+	js.peekOnce.Do(func() { os.RemoveAll(base) })
+	if err := os.MkdirAll(base, 0o700); err != nil {
+		return "", err
+	}
+	return os.MkdirTemp(base, "scan-*")
 }
 
 // status is the running or last job's status (nil before the first)
@@ -101,6 +188,12 @@ func (js *jobs) statusLocked() *jobStatus {
 		s.Log = []string{}
 	}
 	s.Packages = slices.Clone(s.Packages)
+	s.Steps = slices.Clone(s.Steps)
+	s.Warnings = slices.Clone(s.Warnings)
+	if s.Progress != nil {
+		p := *s.Progress
+		s.Progress = &p
+	}
 	return &s
 }
 
@@ -135,15 +228,19 @@ func (js *jobs) start(typ, folder, kind string, work func(ctx context.Context, j
 		js.mu.Lock()
 		defer js.mu.Unlock()
 		j.status.EndedAt = time.Now().UnixMilli()
+		j.status.Progress = nil
 		switch {
 		case err == nil:
 			j.status.State = jobDone
+			j.status.endStep(stepDone)
 		case errors.Is(ctx.Err(), context.Canceled):
 			j.status.State = jobCancelled
+			j.status.endStep(stepCancelled)
 		default:
 			j.status.State = jobFailed
+			j.status.endStep(stepFailed)
 			if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-				err = fmt.Errorf("stopped after %s", maxJobTime)
+				err = fmt.Errorf("it ran for %s, the longest a conversion may take, and was stopped: nothing was made. Details shows the step it was on", strings.TrimSuffix(strings.TrimSuffix(maxJobTime.String(), "0s"), "0m"))
 			}
 			j.status.Error = err.Error()
 		}
@@ -174,8 +271,9 @@ func (js *jobs) cancelRunning() bool {
 	return true
 }
 
-// Close stops a running job and waits a little for its programs to go
+// Close stops a running job and the archives being read, and waits a little for the job's programs to go
 func (js *jobs) Close() {
+	js.scanner.Close()
 	js.mu.Lock()
 	j := js.last
 	js.mu.Unlock()
@@ -243,15 +341,54 @@ var (
 	errNotReady     = errors.New("the converter's tools aren't downloaded yet")
 	errNoImporter   = errors.New("this folder isn't one the converter knows")
 	errBadImportArg = errors.New("not a folder in the import folder")
+	errNoItem       = errors.New("that circuit or car isn't in it any more")
+	errScanning     = errors.New("the launcher is still looking inside it: try again in a moment")
+	errBadLines     = errors.New(`the racing lines are "quick", "good" or "best"`)
 )
 
-// startConvert converts one folder of the import folder (named as listed) into a package in the mods folder. The
-// folder is checked here, then copied (its plain files and folders only, through os.Root) into a folder of the
-// launcher's own that no one else can write to, and the copy is converted: what is in the import folder can change
-// while the converter runs, minutes later, without reaching it.
-func (js *jobs) startConvert(name string) (*jobStatus, error) {
+// The racing lines a circuit's conversion works out for the AI (`{ "lines" }`): how long it searches for them. A
+// circuit always gets a line the AI drives; the search makes it a fast one.
+const (
+	// linesQuick: no search, the minimum-curvature line (about a minute a circuit; the AI clearly slower)
+	linesQuick = "quick"
+	// linesGood: the light search, one sweep a line (a few minutes a layout). A page that names no mode gets it, as
+	// every launcher before the modes did
+	linesGood = "good"
+	// linesBest: the full search, as the game's own circuits get (a few times longer)
+	linesBest = "best"
+)
+
+// lineFlags are the mod tool's options for a racing-line mode, for the importers that make circuits (none for a car)
+func lineFlags(kind, lines string) []string {
+	if kind != kindACTrack && kind != kindSDTrack && kind != kindBlenderTrack {
+		return nil
+	}
+	switch lines {
+	case linesQuick:
+		return []string{"--no-line-opt"}
+	case linesBest:
+		return []string{"--best-lines"}
+	}
+	return nil
+}
+
+// convertWait is how long a conversion's start waits for an archive to be read
+const convertWait = 15 * time.Second
+
+// startConvert converts what an entry of the import folder (named as listed) holds into packages in the mods folder:
+// the item at itemPath when hasItem, else every item in it, one after another. The entry is checked here; each item is
+// then copied (its plain files and folders only, through os.Root) or unpacked into a folder of the launcher's own
+// that no one else can write to, and the copy is converted: what is in the import folder can change while the
+// converter runs, minutes later, without reaching it.
+func (js *jobs) startConvert(name, itemPath string, hasItem bool, lines string) (*jobStatus, error) {
 	if js.conv == nil {
 		return nil, errNoConverter
+	}
+	if lines == "" {
+		lines = linesGood
+	}
+	if lines != linesQuick && lines != linesGood && lines != linesBest {
+		return nil, errBadLines
 	}
 	// A second press while one runs is told so, before anything else about it (the toolchain may be downloading)
 	if js.running() {
@@ -266,93 +403,237 @@ func (js *jobs) startConvert(name string) (*jobStatus, error) {
 	}
 	defer root.Close()
 	info, err := root.Lstat(name)
-	if err != nil || !info.IsDir() || info.Mode()&fs.ModeSymlink != 0 {
+	if err != nil || info.Mode()&fs.ModeSymlink != 0 || !(info.IsDir() || info.Mode().IsRegular()) {
 		return nil, errBadImportArg
 	}
-	entry := detectImport(root, name)
-	if !slices.Contains(js.conv.Importers, entry.Kind) || entry.Source == "" {
+	if info.Mode().IsRegular() && sniffArchive(readHead(root, name, 8)) == "" {
+		return nil, errBadImportArg
+	}
+	entry := detectImport(root, name, js.conv.Importers, js.scanner, time.Now().Add(convertWait))
+	if entry.Scanning {
+		return nil, errScanning
+	}
+	items := entry.Items
+	if hasItem {
+		i := slices.IndexFunc(items, func(it importItem) bool { return it.Path == itemPath })
+		if i < 0 {
+			return nil, errNoItem
+		}
+		items = items[i : i+1]
+	}
+	if len(items) == 0 {
+		if entry.Problem != "" {
+			return nil, fmt.Errorf("%s: %s", name, entry.Problem)
+		}
 		return nil, errNoImporter
 	}
-	if err := checkImportTree(root, name); err != nil {
-		return nil, fmt.Errorf("%s %w", name, err)
+	for _, it := range items {
+		if !it.Available {
+			return nil, errNoImporter
+		}
+		// A folder on disk is converted from a copy, which a link inside it could fill from anywhere
+		if !it.InArchive && info.IsDir() {
+			if err := checkImportTree(root, joinItemPath(name, it.Path)); err != nil {
+				return nil, fmt.Errorf("%s %w", joinItemPath(name, it.Path), err)
+			}
+		}
 	}
 	if !js.tc.ready(js.conv) {
 		return nil, errNotReady
 	}
-	return js.start("convert", name, entry.Kind, func(ctx context.Context, j *job) error {
-		js.update(j, func(s *jobStatus) { s.Step = "copy" })
-		staged, cleanup, err := js.stageImport(ctx, name)
-		if err != nil {
-			return err
-		}
-		defer cleanup()
-		// Recognised again in the copy, which is what is converted
-		stagedRoot, err := os.OpenRoot(staged)
-		if err != nil {
-			return err
-		}
-		again := detectImport(stagedRoot, name)
-		stagedRoot.Close()
-		if again.Kind != entry.Kind || again.Source == "" {
-			return fmt.Errorf("%s changed while it was copied: convert it again", name)
-		}
-		source := filepath.Join(staged, filepath.FromSlash(again.Source))
-
-		js.update(j, func(s *jobStatus) { s.Step = "convert" })
-		// What a stopped conversion left, before and after
-		js.conv.clearWork()
-		defer js.conv.clearWork()
-		before := snapshotPackages(js.modsDir)
-		modTool := filepath.Join(js.conv.Dir, filepath.FromSlash(js.conv.ModTool))
-		env := js.programEnv()
-		runErr := js.runTool(ctx, j.log, env, js.tc.nodePath(), modTool, "import", entry.Kind, source, "--out", js.modsDir)
-		pkgs := changedPackages(js.modsDir, before)
-		lines, _ := j.log.tail(j.log.max)
-		notes := licenceLines(lines)
-		// Each package written is checked as the game will take it (`mod-tool check`), whatever the importer said
-		var problems []string
-		if ctx.Err() == nil {
-			js.update(j, func(s *jobStatus) { s.Step = "check" })
-			for _, p := range pkgs {
-				check := newRingLog(500)
-				err := js.runTool(ctx, check, env, js.tc.nodePath(), modTool, "check", filepath.Join(js.modsDir, p.ID))
-				out, _ := check.tail(check.max)
-				for _, l := range out {
-					j.log.add(l)
-				}
-				if found := checkProblems(out); len(found) > 0 {
-					problems = append(problems, found...)
-				} else if err != nil {
-					problems = append(problems, fmt.Sprintf("%s: the check failed (%v)", p.ID, err))
-				}
-			}
-		}
+	kind := items[0].Kind
+	return js.start("convert", name, kind, func(ctx context.Context, j *job) error {
+		circuits := slices.ContainsFunc(items, func(it importItem) bool { return lineFlags(it.Kind, linesQuick) != nil })
 		js.update(j, func(s *jobStatus) {
-			s.Packages = pkgs
-			s.Problems = capLines(problems, 40)
-			s.Notes = notes
+			if hasItem {
+				s.Item = itemPath
+			}
+			if circuits {
+				s.Lines = lines
+			}
 		})
-		switch {
-		case runErr != nil:
-			return runErr
-		case ctx.Err() != nil:
-			return ctx.Err()
-		case len(pkgs) == 0:
-			return errors.New("the converter finished without writing a package")
-		case len(problems) > 0:
-			return errors.New("the package has problems: the game won't load what they touch")
+		for _, it := range items {
+			if err := js.convertItem(ctx, j, name, it, lines); err != nil {
+				return err
+			}
 		}
 		return nil
 	})
 }
 
-// stagingDir holds the copies of import folders being converted, in the toolchain's folder (this user's alone, and
-// on a disk with room: a circuit can be gigabytes, more than a temporary folder held in memory may take)
+// convertItem stages one item, converts it with the mod tool and checks what it wrote
+func (js *jobs) convertItem(ctx context.Context, j *job, name string, it importItem, lineMode string) error {
+	stepID := "copy"
+	if it.InArchive {
+		stepID = "unpack"
+	}
+	js.update(j, func(s *jobStatus) {
+		s.Step, s.Done, s.Total = stepID, 0, 0
+		s.startStep(jobStep{ID: stepID, Name: it.Name})
+	})
+	staged, cleanup, err := js.stageItem(ctx, j, name, it)
+	if err != nil {
+		return err
+	}
+	defer cleanup()
+	source := staged
+	if it.file != "" {
+		source = filepath.Join(staged, filepath.FromSlash(it.file))
+	}
+
+	js.update(j, func(s *jobStatus) {
+		s.Step, s.Done, s.Total = "convert", 0, 0
+		s.startStep(jobStep{ID: "convert", Name: it.Name})
+	})
+	// What a stopped conversion left, before and after
+	js.conv.clearWork()
+	defer js.conv.clearWork()
+	before := snapshotPackages(js.modsDir)
+	modTool := filepath.Join(js.conv.Dir, filepath.FromSlash(js.conv.ModTool))
+	env := js.programEnv()
+	j.log.setHook(js.converterLines(j))
+	argv := append([]string{js.tc.nodePath(), modTool, "import", it.Kind, source, "--out", js.modsDir}, lineFlags(it.Kind, lineMode)...)
+	runErr := js.runTool(ctx, j.log, env, argv...)
+	j.log.setHook(nil)
+	pkgs := changedPackages(js.modsDir, before)
+	lines, _ := j.log.tail(j.log.max)
+	notes := licenceLines(lines)
+	// Each package written is checked as the game will take it (`mod-tool check`), whatever the importer said
+	var problems []string
+	if ctx.Err() == nil && len(pkgs) > 0 {
+		js.update(j, func(s *jobStatus) {
+			s.Step = "check"
+			if runErr == nil {
+				s.startStep(jobStep{ID: "check", Name: it.Name})
+			}
+		})
+		for _, p := range pkgs {
+			check := newRingLog(500)
+			err := js.runTool(ctx, check, env, js.tc.nodePath(), modTool, "check", filepath.Join(js.modsDir, p.ID))
+			out, _ := check.tail(check.max)
+			for _, l := range out {
+				j.log.add(l)
+			}
+			if found := checkProblems(out); len(found) > 0 {
+				problems = append(problems, found...)
+			} else if err != nil {
+				problems = append(problems, fmt.Sprintf("%s: the check failed (%v)", p.ID, err))
+			}
+		}
+	}
+	js.update(j, func(s *jobStatus) {
+		for _, p := range pkgs {
+			if i := slices.IndexFunc(s.Packages, func(q convertedPackage) bool { return q.ID == p.ID }); i >= 0 {
+				s.Packages[i] = p
+			} else {
+				s.Packages = append(s.Packages, p)
+			}
+		}
+		s.Problems = capLines(append(s.Problems, problems...), 40)
+		for _, n := range notes {
+			if !slices.Contains(s.Notes, n) {
+				s.Notes = append(s.Notes, n)
+			}
+		}
+		s.Notes = capLines(s.Notes, 20)
+	})
+	switch {
+	case ctx.Err() != nil:
+		return ctx.Err()
+	case runErr != nil:
+		return js.failure(j, lines, runErr)
+	case len(pkgs) == 0:
+		return errors.New("the converter finished without writing a package")
+	case len(problems) > 0:
+		return errors.New("the package has problems: the game won't load what they touch")
+	}
+	return nil
+}
+
+// failure is why a conversion failed, in the player's words: the converter's own `failed:` line, else the last line
+// of the log that reads as an error's message (a refusal, an exception's), never a traceback's frames
+func (js *jobs) failure(j *job, lines []string, runErr error) error {
+	js.mu.Lock()
+	reason := j.status.Reason
+	js.mu.Unlock()
+	if reason == "" {
+		reason = lastErrorLine(lines)
+	}
+	if reason == "" {
+		return fmt.Errorf("the converter stopped with an error (%v): the details say where", runErr)
+	}
+	js.update(j, func(s *jobStatus) { s.Reason = reason })
+	return errors.New(reason)
+}
+
+// The lines a converter writes for the player (docs/importing-mods.md, "What the converter prints"): its steps, its
+// progress in the running step, its warnings, and its last word
+var (
+	stepLine     = regexp.MustCompile(`^\s*==>\s*(.+)$`)
+	progressLine = regexp.MustCompile(`^\s*progress:\s*([0-9]{1,3}(?:\.[0-9]+)?)\s*%\s*(.*)$`)
+	warningLine  = regexp.MustCompile(`^\s*warning:\s*(.+)$`)
+	doneLine     = regexp.MustCompile(`^done:\s*(.+)$`)
+	failedLine   = regexp.MustCompile(`^failed:\s*(.+)$`)
+	// An exception's last line (`ValueError: …`, `Error: …`) or a refusal, when there is no `failed:` line
+	errorMessageLine = regexp.MustCompile(`^(?:[A-Za-z_][\w.]*(?:Error|Exception|Exit)|Error|refused):\s*(.+)$`)
+)
+
+// converterLines reads the converter's output as it comes, into the job's steps, progress, warnings and last word
+func (js *jobs) converterLines(j *job) func(string) {
+	return func(line string) {
+		line = strings.TrimRight(line, " \t")
+		switch {
+		case stepLine.MatchString(line):
+			title := strings.TrimSpace(stepLine.FindStringSubmatch(line)[1])
+			js.update(j, func(s *jobStatus) { s.startStep(jobStep{Title: title}) })
+		case progressLine.MatchString(line):
+			m := progressLine.FindStringSubmatch(line)
+			var pct float64
+			fmt.Sscan(m[1], &pct)
+			p := &jobProgress{Percent: min(100, max(0, pct)), What: strings.TrimSpace(m[2])}
+			js.update(j, func(s *jobStatus) { s.Progress = p })
+		case warningLine.MatchString(line):
+			w := strings.TrimSpace(warningLine.FindStringSubmatch(line)[1])
+			js.update(j, func(s *jobStatus) {
+				if !slices.Contains(s.Warnings, w) && len(s.Warnings) < maxWarnings {
+					s.Warnings = append(s.Warnings, w)
+				}
+			})
+		case doneLine.MatchString(line):
+			sum := strings.TrimSpace(doneLine.FindStringSubmatch(line)[1])
+			js.update(j, func(s *jobStatus) { s.Summary = sum })
+		case failedLine.MatchString(line):
+			reason := strings.TrimSpace(failedLine.FindStringSubmatch(line)[1])
+			js.update(j, func(s *jobStatus) { s.Reason = reason })
+		}
+	}
+}
+
+// lastErrorLine is the last line of a log that reads as an error's message: a `failed:` line, a refusal, or an
+// exception's last line (its message, without its type)
+func lastErrorLine(lines []string) string {
+	for i := len(lines) - 1; i >= 0; i-- {
+		l := strings.TrimSpace(lines[i])
+		if m := failedLine.FindStringSubmatch(l); m != nil {
+			return strings.TrimSpace(m[1])
+		}
+		if m := errorMessageLine.FindStringSubmatch(l); m != nil {
+			if strings.HasPrefix(l, "refused:") {
+				return l
+			}
+			return strings.TrimSpace(m[1])
+		}
+	}
+	return ""
+}
+
+// stagingDir holds the copies of what is converted, in the toolchain's folder (this user's alone, and on a disk with
+// room: a circuit can be gigabytes, more than a temporary folder held in memory may take)
 func (js *jobs) stagingDir() string { return filepath.Join(js.tc.dir, "staging") }
 
-// stageImport copies import/<name> into a new private folder, as <that folder>/<name>, and returns the folder and
-// what removes it. What an earlier launcher left there (one that stopped mid-copy) goes first.
-func (js *jobs) stageImport(ctx context.Context, name string) (string, func(), error) {
+// newStaging makes a new private folder in the staging folder, and returns it and what removes it. What an earlier
+// launcher left there (one that stopped mid-copy) goes first.
+func (js *jobs) newStaging() (string, func(), error) {
 	if err := js.tc.makeDir(); err != nil {
 		return "", nil, err
 	}
@@ -366,41 +647,332 @@ func (js *jobs) stageImport(ctx context.Context, name string) (string, func(), e
 	if err != nil {
 		return "", nil, err
 	}
-	cleanup := func() { os.RemoveAll(dir) }
-	if err := copyImportTree(ctx, js.importDir, name, dir); err != nil {
+	return dir, func() { os.RemoveAll(dir) }, nil
+}
+
+// stageItem copies or unpacks one item of the import folder's entry name into a new private folder, as <that
+// folder>/<item name>, and returns the item's folder there and what removes it all. The text files met on the way
+// down to it (a readme beside the car's folder, in the archive it came in) are copied into it, so the converter
+// reads what its author wrote about it. It is recognised again in the copy, which is what is converted.
+func (js *jobs) stageItem(ctx context.Context, j *job, name string, it importItem) (string, func(), error) {
+	dir, cleanup, err := js.newStaging()
+	if err != nil {
+		return "", nil, err
+	}
+	fail := func(err error) (string, func(), error) {
 		cleanup()
 		return "", nil, err
 	}
-	return dir, cleanup, nil
+	src, err := os.OpenRoot(js.importDir)
+	if err != nil {
+		return fail(err)
+	}
+	defer src.Close()
+	dest, err := os.OpenRoot(dir)
+	if err != nil {
+		return fail(err)
+	}
+	defer dest.Close()
+	folder := it.Name
+	if !validImportName(folder) {
+		folder = "item"
+	}
+	st := &stager{ctx: ctx, dest: dest, folder: folder}
+	st.w = newUnpackWriter(maxUnpackBytes, func(n int64) {
+		js.update(j, func(s *jobStatus) { s.Done = n - st.base })
+	}, func(what string) {
+		j.log.add("warning: left out " + what)
+		js.update(j, func(s *jobStatus) {
+			if w := "Left out " + what; !slices.Contains(s.Warnings, w) && len(s.Warnings) < maxWarnings {
+				s.Warnings = append(s.Warnings, w)
+			}
+		})
+	})
+	st.total = func(n int64) {
+		st.base = st.w.written
+		js.update(j, func(s *jobStatus) { s.Done, s.Total = 0, n })
+	}
+	var segs []string
+	if it.Path != "" {
+		segs = strings.Split(it.Path, "/")
+	}
+	info, err := src.Lstat(name)
+	switch {
+	case err != nil:
+		return fail(errNoItem)
+	case info.Mode()&fs.ModeSymlink != 0:
+		return fail(fmt.Errorf("%s %w", name, errLinkInImport))
+	case info.IsDir():
+		sub, err := src.OpenRoot(name)
+		if err != nil {
+			return fail(err)
+		}
+		defer sub.Close()
+		err = st.fromDir(sub, segs)
+		if err != nil {
+			return fail(err)
+		}
+	case info.Mode().IsRegular():
+		format := sniffArchive(readHead(src, name, 8))
+		if format == "" {
+			return fail(errNoItem)
+		}
+		a, err := openArchive(src, name, format)
+		if err != nil {
+			return fail(err)
+		}
+		st.w.limit = a.unpackLimit()
+		err = st.fromArchive(a, segs)
+		a.Close()
+		if err != nil {
+			return fail(err)
+		}
+	default:
+		return fail(errNoItem)
+	}
+	st.writeTexts()
+	staged := rootTree{dest}
+	if kind, file := detectFolder(staged, folder); kind != it.Kind || file != it.file {
+		if it.InArchive {
+			return fail(fmt.Errorf("%s wasn't recognised once unpacked (as %s): it may be damaged", it.Name, kind))
+		}
+		return fail(fmt.Errorf("%s %w", it.Name, errChangedWhileCopied))
+	}
+	return filepath.Join(dir, folder), cleanup, nil
+}
+
+// stager copies or unpacks one item into the staging folder
+type stager struct {
+	ctx    context.Context
+	dest   *os.Root
+	folder string
+	w      *unpackWriter
+	// total starts a copy or an unpacking of n bytes, for the progress bar; base is what was written before it
+	total func(n int64)
+	base  int64
+	// texts are the readmes met on the way down, written into the item's folder at the end
+	texts  []stagedText
+	nested int
+}
+
+type stagedText struct {
+	name string
+	data []byte
+}
+
+// The text files carried into an item's folder from the folders around it: readmes and licences, small
+var (
+	textFile = regexp.MustCompile(`(?i)\.(txt|md|rtf|nfo)$`)
+)
+
+const (
+	maxTexts     = 8
+	maxTextBytes = 256 << 10
+)
+
+func (st *stager) addText(name string, data []byte) {
+	if len(st.texts) < maxTexts && len(data) > 0 && len(data) <= maxTextBytes && portablePath(name) {
+		st.texts = append(st.texts, stagedText{name, data})
+	}
+}
+
+// writeTexts writes the texts met on the way into the item's folder, each unless it has a file of that name
+func (st *stager) writeTexts() {
+	for _, t := range st.texts {
+		f, err := st.dest.OpenFile(st.folder+"/"+t.name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+		if err != nil {
+			continue
+		}
+		f.Write(t.data)
+		f.Close()
+	}
+}
+
+// fromDir walks down segs from a folder of the import folder: through folders, and into an archive when one is on
+// the way; the folder segs ends at is copied
+func (st *stager) fromDir(sub *os.Root, segs []string) error {
+	for i := range segs {
+		dir := strings.Join(segs[:i], "/")
+		st.dirTexts(sub, dir)
+		p := strings.Join(segs[:i+1], "/")
+		info, err := sub.Lstat(p)
+		switch {
+		case err != nil:
+			return errNoItem
+		case info.Mode()&fs.ModeSymlink != 0:
+			return fmt.Errorf("%s %w", p, errLinkInImport)
+		case info.IsDir():
+			continue
+		case info.Mode().IsRegular():
+			format := sniffArchive(readHead(sub, p, 8))
+			if format == "" {
+				return errNoItem
+			}
+			a, err := openArchive(sub, p, format)
+			if err != nil {
+				return err
+			}
+			defer a.Close()
+			st.w.limit = min(st.w.limit, a.unpackLimit())
+			return st.fromArchive(a, segs[i+1:])
+		default:
+			return errNoItem
+		}
+	}
+	from := strings.Join(segs, "/")
+	if from == "" {
+		from = "."
+	}
+	st.total(treeSize(sub, from))
+	return copyTreeInto(st.ctx, sub, from, st.dest, st.folder, st.w)
+}
+
+// dirTexts notes the text files of a folder on the way down
+func (st *stager) dirTexts(sub *os.Root, dir string) {
+	for _, e := range (rootTree{sub}).list(dir) {
+		if e.regular && textFile.MatchString(e.name) {
+			st.addText(e.name, readHead(sub, joinItemPath(dir, e.name), maxTextBytes+1))
+		}
+	}
+}
+
+// fromArchive walks down segs in an archive: through its folders, and into an archive inside it when one is on the
+// way (unpacked beside the item's folder, read, then removed); what is under the folder segs ends at is unpacked
+func (st *stager) fromArchive(a *archive, segs []string) error {
+	if a.encrypted {
+		return errArchiveEncrypted
+	}
+	if a.unsafe != "" {
+		return fmt.Errorf("%w (%s)", errArchiveUnsafe, a.unsafe)
+	}
+	tree := newArchiveTree(a)
+	for i := range segs {
+		dir := strings.Join(segs[:i], "/")
+		for _, e := range tree.list(dir) {
+			if p := joinItemPath(dir, e.name); e.regular && textFile.MatchString(e.name) && tree.files[p].size <= maxTextBytes {
+				st.addText(e.name, tree.head(p, maxTextBytes+1))
+			}
+		}
+		p := strings.Join(segs[:i+1], "/")
+		if tree.dirs[p] {
+			continue
+		}
+		e, ok := tree.files[p]
+		if !ok {
+			return errNoItem
+		}
+		if e.size > maxNestedArchive {
+			return errArchiveTooBig
+		}
+		st.nested++
+		tmp := fmt.Sprintf(".archive-%d", st.nested)
+		rel := tmp + "/" + path.Base(p)
+		defer st.dest.RemoveAll(tmp)
+		st.total(e.size)
+		if err := a.unpack(st.ctx, st.dest, func(x archiveMember) (string, bool) { return rel, x.index == e.index }, st.w); err != nil {
+			return err
+		}
+		format := sniffArchive(readHead(st.dest, rel, 8))
+		if format == "" {
+			return fmt.Errorf("%s isn't an archive the launcher reads", path.Base(p))
+		}
+		inner, err := openArchive(st.dest, rel, format)
+		if err != nil {
+			return err
+		}
+		defer inner.Close()
+		return st.fromArchive(inner, segs[i+1:])
+	}
+	prefix := strings.Join(segs, "/")
+	under := func(p string) (string, bool) {
+		if prefix == "" {
+			return p, true
+		}
+		rest, ok := strings.CutPrefix(p, prefix+"/")
+		return rest, ok
+	}
+	var total int64
+	for _, e := range a.entries {
+		if _, ok := under(e.path); ok && !e.dir && e.size > 0 {
+			total += e.size
+		}
+	}
+	st.total(total)
+	if err := st.dest.MkdirAll(st.folder, 0o700); err != nil {
+		return err
+	}
+	return a.unpack(st.ctx, st.dest, func(e archiveMember) (string, bool) {
+		rest, ok := under(e.path)
+		if !ok {
+			return "", false
+		}
+		return st.folder + "/" + rest, true
+	}, st.w)
+}
+
+// treeSize adds up the sizes of the regular files under a folder of root (for the progress bar; nothing is opened)
+func treeSize(root *os.Root, dir string) int64 {
+	sub, err := root.OpenRoot(dir)
+	if err != nil {
+		return 0
+	}
+	defer sub.Close()
+	var n int64
+	count := 0
+	fs.WalkDir(sub.FS(), ".", func(p string, d fs.DirEntry, err error) error {
+		count++
+		if err != nil || count > maxImportEntries {
+			return fs.SkipAll
+		}
+		if d.Type().IsRegular() {
+			if info, err := d.Info(); err == nil {
+				n += info.Size()
+			}
+		}
+		return nil
+	})
+	return n
 }
 
 // errChangedWhileCopied is a file of the import folder that was replaced while it was copied
 var errChangedWhileCopied = errors.New("changed while it was copied: convert it again")
 
-// copyImportTree copies importDir/name into destDir/name: its folders and regular files only, each read through
-// os.Root (nothing outside the folder can be reached, whatever is swapped in) and refused when it isn't the file the
-// walk found (a file replaced by a link meanwhile). A link, a device or a pipe stops the copy, as checkImportTree does.
+// copyImportTree copies importDir/name into destDir/name (copyTreeInto)
 func copyImportTree(ctx context.Context, importDir, name, destDir string) error {
 	src, err := os.OpenRoot(importDir)
 	if err != nil {
 		return err
 	}
 	defer src.Close()
-	sub, err := src.OpenRoot(name)
-	if err != nil {
-		return err
+	if info, err := src.Lstat(name); err != nil || !info.IsDir() {
+		return fmt.Errorf("%s is not a folder", name)
 	}
-	defer sub.Close()
 	dst, err := os.OpenRoot(destDir)
 	if err != nil {
 		return err
 	}
 	defer dst.Close()
-	if err := dst.Mkdir(name, 0o700); err != nil {
+	return copyTreeInto(ctx, src, name, dst, name, newUnpackWriter(maxUnpackBytes, nil, nil))
+}
+
+// copyTreeInto copies the folder from (in src) to the new folder to (in dst): its folders and regular files only,
+// each read through os.Root (nothing outside the folder can be reached, whatever is swapped in) and refused when it
+// isn't the file the walk found (a file replaced by a link meanwhile). A link, a device or a pipe stops the copy, as
+// checkImportTree does. What is written is counted by w.
+func copyTreeInto(ctx context.Context, src *os.Root, from string, dst *os.Root, to string, w *unpackWriter) error {
+	sub, err := src.OpenRoot(from)
+	if err != nil {
 		return err
 	}
+	defer sub.Close()
+	if err := dst.Mkdir(to, 0o700); err != nil {
+		return err
+	}
+	name := path.Base(from)
+	if from == "." {
+		name = to
+	}
 	count := 0
-	buf := make([]byte, 1<<20)
 	return fs.WalkDir(sub.FS(), ".", func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -415,12 +987,12 @@ func copyImportTree(ctx context.Context, importDir, name, destDir string) error 
 		if p == "." {
 			return nil
 		}
-		to := name + "/" + p
+		target := to + "/" + p
 		switch {
 		case d.Type()&fs.ModeSymlink != 0:
 			return fmt.Errorf("%s %w (%s): copy the files themselves", name, errLinkInImport, p)
 		case d.IsDir():
-			return dst.Mkdir(to, 0o700)
+			return dst.Mkdir(target, 0o700)
 		case !d.Type().IsRegular():
 			return fmt.Errorf("%s holds %s, which is not a file", name, p)
 		}
@@ -437,15 +1009,7 @@ func copyImportTree(ctx context.Context, importDir, name, destDir string) error 
 		if err != nil || !opened.Mode().IsRegular() || !os.SameFile(walked, opened) {
 			return fmt.Errorf("%s: %s %w", name, p, errChangedWhileCopied)
 		}
-		out, err := dst.OpenFile(to, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-		if err != nil {
-			return err
-		}
-		_, err = io.CopyBuffer(out, in, buf)
-		if cerr := out.Close(); err == nil {
-			err = cerr
-		}
-		return err
+		return w.file(ctx, dst, target, in)
 	})
 }
 
@@ -567,9 +1131,11 @@ type convertedPackage struct {
 }
 
 type convertedContent struct {
-	Type   string           `json:"type"` // "circuit" or "car"
-	ID     string           `json:"id"`
-	Name   string           `json:"name"`
+	Type string `json:"type"` // "circuit" or "car"
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	// Layout is a circuit's layout, as the game names it (a mod of several layouts is a package of several circuits)
+	Layout string           `json:"layout,omitempty"`
 	Credit *convertedCredit `json:"credit,omitempty"`
 }
 
@@ -643,6 +1209,7 @@ func readConvertedPackage(file string) (convertedPackage, bool) {
 		Tracks  []struct {
 			ID     string           `json:"id"`
 			Name   string           `json:"name"`
+			Layout json.RawMessage  `json:"layout"`
 			Credit *convertedCredit `json:"credit"`
 		} `json:"tracks"`
 		Cars []struct {
@@ -656,7 +1223,10 @@ func readConvertedPackage(file string) (convertedPackage, bool) {
 	}
 	p := convertedPackage{ID: m.ID, Name: m.Name, Version: m.Version, Credit: m.Credit.orNil()}
 	for _, t := range m.Tracks {
-		p.Content = append(p.Content, convertedContent{Type: "circuit", ID: t.ID, Name: t.Name, Credit: t.Credit.orNil()})
+		// Text only, as the credit's fields: the package check reports a layout that isn't
+		var layout string
+		json.Unmarshal(t.Layout, &layout)
+		p.Content = append(p.Content, convertedContent{Type: "circuit", ID: t.ID, Name: t.Name, Layout: layout, Credit: t.Credit.orNil()})
 	}
 	for _, c := range m.Cars {
 		p.Content = append(p.Content, convertedContent{Type: "car", ID: c.ID, Name: c.Title, Credit: c.Credit.orNil()})
@@ -686,11 +1256,15 @@ func checkProblems(lines []string) []string {
 // redistribution"), shown above the log
 var licenceTerms = regexp.MustCompile(`(?i)(personal use|private use|non-?commercial|not for (re)?distribution|do not (share|redistribute|upload)|redistribut|licen[cs]e|copyright|all rights reserved)`)
 
+// commandOption marks a line that tells someone at a terminal what to type (`--settings <file>`): the panel's player
+// has no command line, so it is left to the log
+var commandOption = regexp.MustCompile(`(^|\s)--[a-z]`)
+
 func licenceLines(lines []string) []string {
 	var out []string
 	for _, l := range lines {
 		t := strings.TrimSpace(l)
-		if t != "" && !strings.HasPrefix(t, "$ ") && licenceTerms.MatchString(t) && !slices.Contains(out, t) {
+		if t != "" && !strings.HasPrefix(t, "$ ") && licenceTerms.MatchString(t) && !commandOption.MatchString(t) && !slices.Contains(out, t) {
 			out = append(out, t)
 		}
 	}
@@ -705,13 +1279,15 @@ func capLines(lines []string, n int) []string {
 }
 
 // ringLog keeps the last lines a job's programs wrote. Carriage returns (a progress bar redrawn in place) end a line
-// as a newline does, colour codes are taken out, and a very long line is cut.
+// as a newline does, colour codes are taken out, and a very long line is cut. A hook, while one is set, hears each line
+// the programs write as it ends (not the launcher's own), outside the log's lock.
 type ringLog struct {
 	mu      sync.Mutex
 	lines   []string
 	max     int
 	total   int
 	partial []byte
+	hook    func(line string)
 }
 
 func newRingLog(max int) *ringLog { return &ringLog{max: max} }
@@ -722,22 +1298,38 @@ var ansiEscape = regexp.MustCompile(`\x1b\[[0-9;?]*[ -/]*[@-~]`)
 
 func (l *ringLog) Write(p []byte) (int, error) {
 	l.mu.Lock()
-	defer l.mu.Unlock()
+	var ended []string
 	for _, b := range p {
 		if b == '\n' || b == '\r' {
-			l.endLine()
+			if line, ok := l.endLine(); ok {
+				ended = append(ended, line)
+			}
 			continue
 		}
 		if len(l.partial) < maxLogLine*4 {
 			l.partial = append(l.partial, b)
 		}
 	}
+	hook := l.hook
+	l.mu.Unlock()
+	if hook != nil {
+		for _, line := range ended {
+			hook(line)
+		}
+	}
 	return len(p), nil
 }
 
-func (l *ringLog) endLine() {
+// setHook sets (or with nil, removes) what hears each line
+func (l *ringLog) setHook(hook func(string)) {
+	l.mu.Lock()
+	l.hook = hook
+	l.mu.Unlock()
+}
+
+func (l *ringLog) endLine() (string, bool) {
 	if len(l.partial) == 0 {
-		return
+		return "", false
 	}
 	line := ansiEscape.ReplaceAllString(string(l.partial), "")
 	l.partial = l.partial[:0]
@@ -746,9 +1338,10 @@ func (l *ringLog) endLine() {
 		line = line[:maxLogLine] + "…"
 	}
 	if strings.TrimSpace(line) == "" {
-		return
+		return "", false
 	}
 	l.push(line)
+	return line, true
 }
 
 func (l *ringLog) push(line string) {
@@ -770,8 +1363,12 @@ func (l *ringLog) add(line string) {
 // flush ends a line the program left unfinished
 func (l *ringLog) flush() {
 	l.mu.Lock()
-	defer l.mu.Unlock()
-	l.endLine()
+	line, ok := l.endLine()
+	hook := l.hook
+	l.mu.Unlock()
+	if ok && hook != nil {
+		hook(line)
+	}
 }
 
 // tail is the last n lines, and how many there have been

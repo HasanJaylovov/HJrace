@@ -311,7 +311,8 @@
     "board": "Abrir / cerrar clasificación",
     "headlights": "Faros encendidos / apagados",
     "headlightFlash": "Ráfagas de faros (mantener)",
-    "pitLimiter": "Limitador de pit lane"
+    "pitLimiter": "Limitador de pit lane",
+    "driveMode": "Siguiente modo de conducción (híbrido / eléctrico)"
   },
   "padActions": {
     "shiftUp": "Subir marcha",
@@ -337,7 +338,8 @@
     "board": "Abrir / cerrar clasificación",
     "headlights": "Faros (toque: ráfaga, mantener: encender / apagar)",
     "headlightFlash": "Ráfagas de faros (mantener)",
-    "pitLimiter": "Limitador de pit lane"
+    "pitLimiter": "Limitador de pit lane",
+    "driveMode": "Siguiente modo de conducción (híbrido / eléctrico)"
   },
   "pedals": {
     "throttle": "Acelerador",

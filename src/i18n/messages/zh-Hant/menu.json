@@ -1072,6 +1072,7 @@
   "mods": {
     "intro": "模組套件可為遊戲新增賽道、車輛與塗裝。套件僅包含資料、絕不含程式碼，並會保留在此瀏覽器中直到你移除。在模組賽道或駕駛模組車輛跑出的單圈僅供個人保存，不會計入線上圈速榜與每週挑戰。",
     "importZip": "匯入 .zip",
+    "importArchive": "匯入 .zip、.7z 或 .rar",
     "importFolder": "匯入資料夾",
     "howTo": "如何製作模組",
     "importing": "正在匯入 {name}……",
@@ -1153,8 +1154,6 @@
     "licenceTitle": "請注意授權條款",
     "licenceLine": "作者：{author}，{licence}",
     "licenceHint": "轉換後的套件會保留原作品的授權條款。多數來自其他遊戲的內容僅供個人使用：除非授權允許，否則請勿分享該套件。",
-    "showLog": "顯示紀錄",
-    "hideLog": "隱藏紀錄",
     "logLabel": "轉換工具紀錄",
     "logEarlier": "{count, plural, other {（省略前 # 行）}}",
     "errorBusy": "目前已有轉換或下載作業正在進行：請等待完成或先停止。",

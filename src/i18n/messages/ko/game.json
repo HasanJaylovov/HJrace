@@ -311,7 +311,8 @@
     "board": "랩 보드 열기 / 닫기",
     "headlights": "헤드라이트 켜기 / 끄기",
     "headlightFlash": "상향등 점멸(누르고 있기)",
-    "pitLimiter": "피트 리미터"
+    "pitLimiter": "피트 리미터",
+    "driveMode": "다음 주행 모드 (하이브리드 / 전기)"
   },
   "padActions": {
     "shiftUp": "기어 업",
@@ -337,7 +338,8 @@
     "board": "랩 보드 열기 / 닫기",
     "headlights": "헤드라이트(짧게: 점멸, 길게: 켜기 / 끄기)",
     "headlightFlash": "상향등 점멸(누르고 있기)",
-    "pitLimiter": "피트 리미터"
+    "pitLimiter": "피트 리미터",
+    "driveMode": "다음 주행 모드 (하이브리드 / 전기)"
   },
   "pedals": {
     "throttle": "스로틀",

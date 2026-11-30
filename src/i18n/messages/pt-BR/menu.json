@@ -1072,6 +1072,7 @@
   "mods": {
     "intro": "Os pacotes de mods adicionam circuitos, carros e pinturas ao jogo. Um pacote contém apenas dados, nunca código, e fica neste navegador até você removê-lo. As voltas em um circuito de mod ou com um carro de mod são só suas: ficam fora dos rankings online e do desafio semanal.",
     "importZip": "Importar .zip",
+    "importArchive": "Importar .zip, .7z ou .rar",
     "importFolder": "Importar pasta",
     "howTo": "Como fazer um mod",
     "importing": "Importando {name}…",
@@ -1153,8 +1154,6 @@
     "licenceTitle": "Atenção à licença",
     "licenceLine": "de {author}, {licence}",
     "licenceHint": "Um pacote convertido mantém a licença da origem. A maior parte do conteúdo de outros jogos é só para uso próprio: não compartilhe o pacote a menos que a licença permita.",
-    "showLog": "Mostrar o log",
-    "hideLog": "Ocultar o log",
     "logLabel": "Log do conversor",
     "logEarlier": "{count, plural, one {(# linha anterior não exibida)} other {(# linhas anteriores não exibidas)}}",
     "errorBusy": "Já há uma conversão ou um download em andamento: espere terminar ou pare-o.",

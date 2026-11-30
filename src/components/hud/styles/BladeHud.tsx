@@ -350,11 +350,13 @@ const EnergyCell: React.FC<{ t: CarTelemetry; w: Words }> = ({ t, w }) => {
   const state = useErsState(t);
   const soc = Math.min(1, Math.max(0, t.ersBatteryPercent / 100));
   const mode = t.liveTuner?.hasErs !== false ? t.liveTuner?.ersMode : undefined;
+  // A hybrid's or an electric car's own mode, by its maker's name
+  const drive = t.liveTuner?.driveModes?.[t.liveTuner.driveMode ?? 0];
   const color = soc < 0.1 ? HUD_LOSS : soc < 0.2 ? HUD_CAUTION : HUD_INFO;
   return (
     <div className={STACK}>
       <Rule />
-      <span className={`${LBL_TYPE} truncate text-lc-info`}>{mode ? (w.ersMode[mode] ?? w.ersModeRaw(mode)) : w.ers}</span>
+      <span className={`${LBL_TYPE} truncate text-lc-info`}>{drive ?? (mode ? (w.ersMode[mode] ?? w.ersModeRaw(mode)) : w.ers)}</span>
       <div className="mt-[7px] flex items-baseline gap-[5px]">
         <span className={`${VAL} text-[27px]`}>{Math.round(t.ersBatteryPercent)}</span>
         <span className={UNIT}>%</span>

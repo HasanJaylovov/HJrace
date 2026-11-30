@@ -850,6 +850,10 @@ export interface LiveTunerState {
   ersMode: string;
   /** Whether the car has hybrid ERS */
   hasErs: boolean;
+  /** A hybrid's or an electric car's own drive modes by name (`ElectricDriveData`); absent or empty on another car */
+  driveModes?: readonly string[];
+  /** The one in use (an index into `driveModes`) */
+  driveMode?: number;
   /** A prototype's hybrid dials (kW): the motor's deployment cap and the braking regeneration cap; null without them */
   motorDeployKw: number | null;
   regenKw: number | null;
@@ -881,7 +885,7 @@ export type LiveTunerPatch = Partial<
     | "engineMap"
     | "ersMode"
   >
-> & { motorDeployKw?: number; regenKw?: number };
+> & { motorDeployKw?: number; regenKw?: number; driveMode?: number };
 
 /**
  * Player car: the LC26 model (F1Physics2026), the 6-DOF f12026-car, or the Mercedes-AMG GT3, the Suzuki Liana, the
@@ -985,6 +989,11 @@ export interface F12026Channels {
   carId: string;
   hasErs: boolean;
   hasDrs: boolean;
+  /**
+   * The car has a battery its motors run from, the HUD's charge readout: an ERS car's, or a hybrid's or an electric
+   * car's own (`ElectricDriveData`). Absent: as `hasErs`
+   */
+  hasBattery?: boolean;
   /** Traction control cutting the throttle / ABS releasing the brakes this step */
   tcActive: boolean;
   absActive: boolean;

@@ -42,13 +42,21 @@ import hashlib
 import io
 import json
 import math
+import mmap
 import os
 import re
 import struct
 import sys
+import traceback
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageFile
+
+# An optimised JPEG written to memory (TexturePool._add) is encoded into one buffer of max(MAXBLOCK, width x height)
+# bytes below quality 95: a detailed normal map at quality 92 with full-resolution chroma needs more, and libjpeg fails
+# with "Suspension not allowed here" / "broken data stream". A larger floor only grows the buffer: the bytes written
+# are the same.
+ImageFile.MAXBLOCK = max(ImageFile.MAXBLOCK, 64 << 20)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
@@ -86,12 +94,103 @@ class _Reader:
         return bytes(self.take(self.i32())).decode('utf-8', 'replace')
 
 
+def _texture_record_at(b, o):
+    """Whether a kn5 texture record (its flag, its name's length, the name, then the texture's size and its bytes, all
+    in the file) plausibly starts at `o`"""
+    if o + 8 > len(b):
+        return False
+    flag, n = struct.unpack_from('<ii', b, o)
+    if flag not in (0, 1) or not 0 < n <= 1024 or o + 12 + n > len(b):
+        return False
+    name = bytes(b[o + 8:o + 8 + n])
+    size = struct.unpack_from('<i', b, o + 8 + n)[0]
+    return all(32 <= c < 127 or c >= 128 for c in name) and 0 < size <= len(b) - (o + 12 + n)
+
+
+def _materials_at(b, o):
+    """Whether the material section (its count, then the first material's name and its shader's) plausibly starts at
+    `o`: where an empty texture record (above) is the section's last"""
+    if o + 8 > len(b):
+        return False
+    n, k = struct.unpack_from('<ii', b, o)
+    if n == 0:
+        return True
+    if not 0 < n < 100000 or not 0 < k <= 1024 or o + 12 + k > len(b):
+        return False
+    k2 = struct.unpack_from('<i', b, o + 8 + k)[0]
+    return 0 < k2 <= 256 and o + 12 + k + k2 <= len(b)
+
+
+class EncryptedKn5(ValueError):
+    """A kn5 Custom Shaders Patch has encrypted (`csp_encrypted_tail`): what it holds as a kn5 is a decoy, and the model
+    itself can't be read"""
+
+    def __init__(self, path):
+        self.path = path
+        super().__init__(f"refused: {os.path.basename(path)} is encrypted by Custom Shaders Patch (its KN5 encryption, as "
+                         "some mods are): read by anything but the patch it is a decoy, a shattered model in flat blue, "
+                         "so it can't be converted. An unencrypted copy from the mod's author would convert")
+
+
+# The blocks Custom Shaders Patch's KN5 encryption appends after the model, each a length-prefixed name and its bytes:
+# a mesh's real vertices (`ver.<mesh>.x`, `.i`, `.k`, `.f`), a texture's (`tex.<texture>.d`, ...), the key's
+# (`met.user.a`, ...) and the data.acd it is tied to (`acd.checksum.e`). The kn5 before them is a decoy the patch draws
+# over: every mesh's triangles joining the wrong vertices and every texture a 1 x 1 pure blue PNG (in the game without
+# the patch, and to any other reader, the car is a shattered blue crystal:
+# https://cup.acstuff.club/docs/csp/misc/kn5-encryption)
+_CSP_BLOCK = re.compile(rb'[a-z]{3}\.[\x20-\x7e]')
+
+
+def csp_encrypted_tail(b, o):
+    """Whether bytes `b` from `o`, where a kn5's node tree ends (and a plain kn5 does), start one of the blocks Custom
+    Shaders Patch's encryption appends (`_CSP_BLOCK`)"""
+    if len(b) - o < 9:
+        return False
+    n = struct.unpack_from('<i', b, o)[0]
+    return 2 < n <= 1024 and o + 8 + n <= len(b) and _CSP_BLOCK.match(bytes(b[o + 4:o + 4 + n])) is not None
+
+
+def decoy_kn5(textures, nodes):
+    """Whether a kn5 is the decoy Custom Shaders Patch's encryption leaves, by its look alone (for an encrypter whose
+    blocks `csp_encrypted_tail` doesn't find): every texture a 1 x 1 PNG, and its triangles at random to their vertices'
+    normals (a face agrees with them about a quarter of the time; 0.8 and more for nearly every real model, and over a
+    third for the oddest of 2000 checked)"""
+    one_px = b'\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR\0\0\0\x01\0\0\0\x01'
+    if len(textures) < 4 or not all(v[:24] == one_px for v in textures.values()):
+        return False
+    good = total = 0
+    for nd in nodes:
+        m = nd['mesh']
+        if m is None or len(m['idx']) < 3:
+            continue
+        p, t = m['pos'], m['idx'][:len(m['idx']) // 3 * 3].reshape(-1, 3)
+        if t.max() >= len(p):
+            continue
+        fn = np.cross(p[t[:, 1]] - p[t[:, 0]], p[t[:, 2]] - p[t[:, 0]])
+        vn = m['nrm'][t].sum(1)
+        dot = (fn * vn).sum(1)
+        ok = np.abs(dot) > 0
+        good += int((dot[ok] > 0.5 * np.linalg.norm(fn[ok], axis=1) * np.linalg.norm(vn[ok], axis=1)).sum())
+        total += int(ok.sum())
+    return total >= 1000 and good / total < 0.5
+
+
 def read_kn5(path):
     """Textures {name: bytes}, materials [{name, shader, blend, alpha_tested, props, maps}] and nodes (depth-first) with
     `parent` (index or None), `active` (own flag and every ancestor's), `world` (4x4), `local` (4x4, a transform node's
     own) and `mesh`. A skinned mesh (a driver's suit) also has `bones` ([(node name, inverse bind 4x4)]), `joints` and
-    `weights` (4 per vertex, the joints as indices into `bones`)."""
-    r = _Reader(open(path, 'rb').read())
+    `weights` (4 per vertex, the joints as indices into `bones`).
+
+    The file is mapped, not read: what is kept (each texture's bytes, the meshes) is copied out of it, and the rest is
+    never held, so a 700 MB model costs its textures' size in memory, not twice the file's.
+
+    Raises EncryptedKn5 for a model Custom Shaders Patch has encrypted (`csp_encrypted_tail`, `decoy_kn5`), whose kn5
+    is a decoy"""
+    if os.path.getsize(path) < 10:
+        raise ValueError(f'{path}: not a kn5 file')
+    with open(path, 'rb') as fh:
+        mapped = mmap.mmap(fh.fileno(), 0, access=mmap.ACCESS_READ)
+    r = _Reader(mapped)
     if bytes(r.take(6)) != b'sc6969':
         raise ValueError(f'{path}: not a kn5 file')
     version = r.i32()
@@ -99,6 +198,11 @@ def read_kn5(path):
         r.i32()
     textures = {}
     for _ in range(r.i32()):
+        # An empty record some exporters write first: four zero bytes, counted as one of the textures
+        if not _texture_record_at(r.b, r.o) and r.b[r.o:r.o + 4] == bytes(4) and (
+                _texture_record_at(r.b, r.o + 4) or _materials_at(r.b, r.o + 4)):
+            r.take(4)
+            continue
         r.i32()
         tname = r.str()
         textures[tname] = bytes(r.take(r.i32()))
@@ -162,6 +266,8 @@ def read_kn5(path):
             parse_node(mat4, active, me)
 
     parse_node(np.eye(4), True, None)
+    if csp_encrypted_tail(r.b, r.o) or decoy_kn5(textures, nodes):
+        raise EncryptedKn5(path)
     return textures, materials, nodes
 
 
@@ -211,15 +317,47 @@ def acd_key(folder_name):
 
 
 def read_car_data(car_dir):
-    """{file name: text} from the car's data folder or data.acd ({} when neither is there)"""
+    """{file name: text} of the car's data, from where the importer reads its physics (scripts/lib/mod-data.ts,
+    `readCarDataWithReason`), as Assetto Corsa reads it: its data.acd when that reads (the game loads it even with a
+    data folder beside it), else its data folder when that holds car.ini, else the data.acd's files, else whatever the
+    data folder holds ({} when neither is there). A data folder of extension files beside a data.acd
+    (rss_formula_hybrid_2021's proview_nodes.ini and script.lua) is not the car's data: read for it, the car lost its
+    driver, mirrors and lights"""
     data_dir = os.path.join(car_dir, 'data')
+    loose = {}
     if os.path.isdir(data_dir):
         # Its files: a folder in it (a mod's backup, extension data) is no file of the car's data
-        return {f: open(os.path.join(data_dir, f), 'rb').read().decode('latin1') for f in os.listdir(data_dir)
-                if os.path.isfile(os.path.join(data_dir, f))}
+        loose = {f: open(os.path.join(data_dir, f), 'rb').read().decode('latin1') for f in os.listdir(data_dir)
+                 if os.path.isfile(os.path.join(data_dir, f))}
+    unpacked = any(f.lower() == 'car.ini' for f in loose)
     acd = os.path.join(car_dir, 'data.acd')
     if not os.path.isfile(acd):
-        return {}
+        return loose
+    packed = read_acd(acd, car_dir)
+    if acd_reads(packed) or not unpacked:
+        return packed
+    return loose
+
+
+def acd_reads(files):
+    """Whether a decoded data.acd is the car's data, as mod-data.ts judges it: a car.ini that reads as an INI, and no
+    file locked by Content Manager's or Custom Shaders Patch's protection (one encoded line in place of its values)"""
+    lower = {k.lower(): v for k, v in files.items()}
+    car = lower.get('car.ini')
+    if car is None or not re.search(r'^[ \t]*\[[A-Z0-9_]+\][ \t]*\r?$', car, re.M):
+        return False
+
+    def sealed(text):
+        lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+        return bool(lines) and all(re.match(r'^;\s*[\w$+/=-]{64,}$', ln) for ln in lines)
+
+    if any(f in lower and sealed(lower[f]) for f in ('car.ini', 'engine.ini', 'drivetrain.ini', 'suspensions.ini', 'tyres.ini')):
+        return False
+    return not (any(k.startswith('cm_decrypt_key') for k in lower) and not re.search(r'^\s*\[BASIC\]', car, re.M | re.I))
+
+
+def read_acd(acd, car_dir):
+    """A data.acd's files, decoded with the key Assetto Corsa makes from the car folder's name"""
     key = [ord(c) for c in acd_key(os.path.basename(os.path.normpath(car_dir)))]
     d = open(acd, 'rb').read()
     out, o = {}, 0
@@ -255,8 +393,18 @@ def ini(text):
     return cp
 
 
+def _atof(v):
+    """A number as C's atof reads it, which is how AC reads its INI values: the longest number at its start ("0.-0.028"
+    is 0.0, "1.5f" 1.5), 0 when there is none"""
+    try:
+        return float(v)
+    except ValueError:
+        m = re.match(r'\s*[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?', v)
+        return float(m.group(0)) if m else 0.0
+
+
 def vec3(s):
-    return [float(v) for v in s.replace(' ', '').split(',')[:3]]
+    return [_atof(v) for v in s.replace(' ', '').split(',')[:3]]
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -643,10 +791,197 @@ def srgb_to_linear(c):
     return np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
 
 
-def decode(raw):
-    im = Image.open(io.BytesIO(raw))
+# DX10 DDS formats Pillow doesn't decode, as one it does with the same bytes: sRGB and typeless variants of BC1/2/3/7 and
+# 8-bit RGBA (the colour space is AC's business, not the decoder's)
+_DXGI_SAME_BYTES = {72: 71, 73: 71, 75: 74, 76: 74, 78: 77, 79: 77, 99: 98, 27: 28, 29: 28}
+# Textures that couldn't be read at all, drawn flat grey instead: what went wrong, for the warning at the end
+UNREADABLE = []
+
+
+# Uncompressed DDS formats of 16 and 32 bits a channel, floating point or not, that Pillow doesn't read: by their D3DFMT
+# number (a legacy header's FourCC) and their DXGI number (a DX10 header's): (numpy type of a channel, channels in the
+# file, which of them are R, G, B, A (-1: none)). An HDR value is clamped to 0..1, as an 8-bit texture holds it
+_DDS_WIDE_D3D = {
+    36: ('<u2', 4, (0, 1, 2, 3)),    # A16B16G16R16
+    111: ('<f2', 1, (0, 0, 0, -1)),  # R16F
+    112: ('<f2', 2, (0, 1, -1, -1)),  # G16R16F
+    113: ('<f2', 4, (0, 1, 2, 3)),   # A16B16G16R16F
+    114: ('<f4', 1, (0, 0, 0, -1)),  # R32F
+    115: ('<f4', 2, (0, 1, -1, -1)),  # G32R32F
+    116: ('<f4', 4, (0, 1, 2, 3)),   # A32B32G32R32F
+}
+_DDS_WIDE_DXGI = {
+    2: ('<f4', 4, (0, 1, 2, 3)),     # R32G32B32A32_FLOAT
+    6: ('<f4', 3, (0, 1, 2, -1)),    # R32G32B32_FLOAT
+    10: ('<f2', 4, (0, 1, 2, 3)),    # R16G16B16A16_FLOAT
+    11: ('<u2', 4, (0, 1, 2, 3)),    # R16G16B16A16_UNORM
+    16: ('<f4', 2, (0, 1, -1, -1)),  # R32G32_FLOAT
+    34: ('<f2', 2, (0, 1, -1, -1)),  # R16G16_FLOAT
+    35: ('<u2', 2, (0, 1, -1, -1)),  # R16G16_UNORM
+    41: ('<f4', 1, (0, 0, 0, -1)),   # R32_FLOAT
+    54: ('<f2', 1, (0, 0, 0, -1)),   # R16_FLOAT
+    56: ('<u2', 1, (0, 0, 0, -1)),   # R16_UNORM
+}
+
+
+def _decode_dds_wide(raw):
+    """A DDS of 16 or 32 bits a channel (`_DDS_WIDE_D3D`, `_DDS_WIDE_DXGI`) as 8-bit RGBA (its largest image), else
+    None. A channel the format lacks is 0 (G, B) or opaque (A); a one-channel map is grey"""
+    if raw[:4] != b'DDS ' or len(raw) < 128:
+        return None
+    pfflags, fourcc = struct.unpack_from('<II', raw, 80)
+    if not pfflags & 0x4:  # DDPF_FOURCC
+        return None
+    if raw[84:88] == b'DX10':
+        if len(raw) < 148:
+            return None
+        spec, start = _DDS_WIDE_DXGI.get(struct.unpack_from('<I', raw, 128)[0]), 148
+    else:
+        spec, start = _DDS_WIDE_D3D.get(fourcc), 128
+    if spec is None:
+        return None
+    kind, nch, order = spec
+    h, w = struct.unpack_from('<II', raw, 12)
+    size = np.dtype(kind).itemsize
+    if not w or not h or len(raw) < start + w * h * nch * size:
+        return None
+    px = np.frombuffer(raw, kind, w * h * nch, start).reshape(h, w, nch)
+    out = np.zeros((h, w, 4), np.uint8)
+    out[..., 3] = 255
+    # A row at a time would be slow; a few million values at a time keeps the float copy small
+    rows = max(1, (1 << 22) // max(1, w * nch))
+    for y in range(0, h, rows):
+        part = px[y:y + rows].astype(np.float32)
+        if kind == '<u2':
+            part /= 65535.0
+        part = np.nan_to_num(part, nan=0.0, posinf=1.0, neginf=0.0)
+        part = (np.clip(part, 0.0, 1.0) * 255.0 + 0.5).astype(np.uint8)
+        for c, src in enumerate(order):
+            if src >= 0:
+                out[y:y + rows, :, c] = part[..., src]
+    return Image.fromarray(out, 'RGBA')
+
+
+def _decode_dds_fallback(raw):
+    """A DDS Pillow can't open: a DX10 one in a format of the same bytes as one it reads, 8-bit BGRA / BGRX, or one of
+    16 or 32 bits a channel (`_decode_dds_wide`) (its largest image); None for any other"""
+    wide = _decode_dds_wide(raw)
+    if wide is not None:
+        return wide
+    if raw[:4] != b'DDS ' or len(raw) < 148 or raw[84:88] != b'DX10':
+        return None
+    fmt = struct.unpack_from('<I', raw, 128)[0]
+    if fmt in _DXGI_SAME_BYTES:
+        im = Image.open(io.BytesIO(raw[:128] + struct.pack('<I', _DXGI_SAME_BYTES[fmt]) + raw[132:]))
+        im.load()
+        return im
+    if fmt in (87, 88, 90, 91, 92, 93):
+        h, w = struct.unpack_from('<II', raw, 12)
+        px = np.frombuffer(raw, np.uint8, w * h * 4, 148).reshape(h, w, 4)[..., [2, 1, 0, 3]].copy()
+        if fmt in (88, 92, 93):
+            px[..., 3] = 255
+        return Image.fromarray(px, 'RGBA')
+    return None
+
+
+def _decode_dds_rgb(raw):
+    """An uncompressed DDS (its pixels laid out by channel masks: A8R8G8B8, X8R8G8B8, R5G6B5 ...) decoded with numpy,
+    exactly as Pillow decodes it (each channel's bits over their largest value, times 255, truncated), or None for any
+    other file. Pillow 13 reads such a file a pixel at a time in Python: minutes for one 4096 x 4096 texture, and a
+    model that names a few of them took half an hour to port"""
+    if raw[:4] != b'DDS ' or len(raw) < 128 or struct.unpack_from('<I', raw, 4)[0] != 124:
+        return None
+    pfflags, _, bitcount = struct.unpack_from('<III', raw, 80)
+    if not pfflags & 0x40:  # DDPF_RGB
+        return None
+    h, w = struct.unpack_from('<II', raw, 12)
+    masks = struct.unpack_from(f'<{4 if pfflags & 0x1 else 3}I', raw, 92)  # DDPF_ALPHAPIXELS: an alpha mask too
+    nbytes = bitcount // 8
+    if nbytes not in (1, 2, 3, 4) or not w or not h or len(raw) < 128 + w * h * nbytes:
+        return None
+    px = np.frombuffer(raw, np.uint8, w * h * nbytes, 128).reshape(-1, nbytes)
+    shifts = []
+    for mask in masks:
+        shift = 0
+        if mask:
+            while mask >> (shift + 1) << (shift + 1) == mask:
+                shift += 1
+        shifts.append(shift)
+    out = np.zeros((len(px), len(masks)), np.uint8)
+    # A million pixels at a time: the whole of a 4096 x 4096 texture's working arrays would be a few hundred MB more
+    # than the picture, while the importer may be running beside other conversions
+    for start in range(0, len(px), 1 << 20):
+        part = px[start : start + (1 << 20)]
+        value = np.zeros(len(part), np.uint32)
+        for i in range(nbytes):
+            value |= part[:, i].astype(np.uint32) << np.uint32(8 * i)
+        for c, (mask, shift) in enumerate(zip(masks, shifts)):
+            top = mask >> shift
+            if top:
+                out[start : start + len(part), c] = (((value & np.uint32(mask)) >> np.uint32(shift)).astype(np.float64) / top * 255).astype(np.uint8)
+    return Image.fromarray(out.reshape(h, w, len(masks)), 'RGBA' if len(masks) == 4 else 'RGB')
+
+
+def _decode_png_bare(raw):
+    """A PNG Pillow rejects over a chunk the picture doesn't need, read without its ancillary chunks but the
+    transparency (tRNS): a colour profile (iCCP) whose checksum an editor left wrong (jtcc_toyota_ae86's glass2.png,
+    accr_alfa_8c_competizione's fabric maps), which the game doesn't read. None for any other file"""
+    if raw[:8] != b'\x89PNG\r\n\x1a\n':
+        return None
+    keep, p = [raw[:8]], 8
+    while p + 12 <= len(raw):
+        ln, typ = struct.unpack_from('>I4s', raw, p)
+        if typ[:1].isupper() or typ == b'tRNS':
+            keep.append(raw[p : p + 12 + ln])
+        p += 12 + ln
+        if typ == b'IEND':
+            break
+    im = Image.open(io.BytesIO(b''.join(keep)))
     im.load()
+    return im
+
+
+def decode(raw):
+    try:
+        im = _decode_dds_rgb(raw)
+        if im is None:
+            im = Image.open(io.BytesIO(raw))
+            im.load()
+    except MemoryError:
+        # Not the texture's fault: the port is tried again with memory to spare (`run_with_memory`)
+        raise
+    except Exception as err:
+        # A texture the model names but no reader takes (an unusual DDS format, a truncated file): the car is still
+        # ported, the texture drawn flat grey and named in a warning
+        try:
+            im = _decode_dds_fallback(raw)
+            if im is None:
+                im = _decode_png_bare(raw)
+        except MemoryError:
+            raise
+        except Exception:
+            im = None
+        if im is None:
+            # (Pillow's message names the in-memory file it was handed, an address that says nothing)
+            UNREADABLE.append(re.sub(r' <_io\.BytesIO object at 0x[0-9A-Fa-f]+>', '', f'{type(err).__name__}: {err}'))
+            im = Image.new('RGBA', (4, 4), (128, 128, 128, 255))
     return im.convert('RGBA')
+
+
+def normal_image(raw):
+    """Normal map file `raw` as RGB. A two-channel one (BC5 / ATI2, R8G8: X and Y alone, read with B 0 all over, as the
+    GPU samples it) gets its Z rebuilt, as Custom Shaders Patch does: B 0 is a normal pointing into the surface, which
+    drew the part as a dark, faceted mirror"""
+    im = decode(raw).convert('RGB')
+    px = np.asarray(im)
+    if px[..., 2].max() > 0 or px[..., :2].max() == 0:
+        return im
+    out = px.copy()
+    for y0, y1 in _bands(*px.shape[:2]):
+        xy = px[y0:y1, :, :2].astype(np.float32) / 127.5 - 1.0
+        z = np.sqrt(np.clip(1.0 - (xy * xy).sum(-1), 0.0, 1.0))
+        out[y0:y1, :, 2] = np.clip((z * 0.5 + 0.5) * 255.0 + 0.5, 0, 255).astype(np.uint8)
+    return Image.fromarray(out, 'RGB')
 
 
 def resize_straight(im, size, resample=Image.LANCZOS):
@@ -659,26 +994,56 @@ def resize_straight(im, size, resample=Image.LANCZOS):
     return rgb
 
 
+# Pixels worked on at once by the bakes below: a band of rows this many pixels large, so that a 4096 x 4096 bake's
+# floating-point copies stay a few tens of MB instead of a GB (the importer may run beside other conversions)
+BAND_PIXELS = 1 << 20
+
+
+def _bands(height, width):
+    rows = max(1, BAND_PIXELS // max(1, width))
+    return [(y, min(height, y + rows)) for y in range(0, height, rows)]
+
+
+def channel_stats(px, channels=3):
+    """Per-channel mean and standard deviation (0..1) of 8-bit pixels `px` (H x W x C), a band at a time"""
+    s, s2, n = np.zeros(channels), np.zeros(channels), 0
+    for y0, y1 in _bands(px.shape[0], px.shape[1]):
+        part = px[y0:y1, :, :channels].reshape(-1, channels).astype(np.float64) / 255.0
+        s += part.sum(0)
+        s2 += (part * part).sum(0)
+        n += len(part)
+    mean = s / max(1, n)
+    return mean, np.sqrt(np.maximum(0.0, s2 / max(1, n) - mean * mean))
+
+
 def bake_multimap(diffuse, detail, uv_mult, flat=False):
     """AC's ksPerPixelMultiMap colour: diffuse * (detail * (1 - diffuse.a) + diffuse.a), in gamma space, as an opaque
     RGB image at the larger of the two sizes (the detail tiled `uv_mult` times; a flat detail, or any with `flat`, is
-    its mean colour)"""
-    d = np.asarray(diffuse, np.float32) / 255.0
-    t = np.asarray(detail, np.float32) / 255.0
-    flat = flat or t[..., :3].reshape(-1, 3).std(0).max() < 2 / 255
+    its mean colour). Worked a band of rows at a time (`BAND_PIXELS`)"""
+    t8 = np.asarray(detail)
+    mean, std = channel_stats(t8)
+    flat = flat or std.max() < 2 / 255
+    det8 = None
     if flat:
         size = diffuse.size
-        det = np.broadcast_to(t[..., :3].reshape(-1, 3).mean(0), (size[1], size[0], 3))
+        det_mean = mean.astype(np.float32)
     else:
         reps = max(1, int(round(uv_mult)))
         size = (max(diffuse.size[0], detail.size[0] * reps), max(diffuse.size[1], detail.size[1] * reps))
-        tiled = Image.fromarray((np.tile(t, (reps, reps, 1)) * 255).astype(np.uint8), 'RGBA')
-        det = np.asarray(resize_straight(tiled, size, Image.BICUBIC), np.float32)[..., :3] / 255.0
+        tiled = Image.fromarray(np.tile(t8, (reps, reps, 1)), 'RGBA')
+        det8 = np.asarray(resize_straight(tiled, size, Image.BICUBIC))
+        del tiled
         if diffuse.size != size:
-            d = np.asarray(resize_straight(diffuse, size, Image.BICUBIC), np.float32) / 255.0
-    a = d[..., 3:4]
-    rgb = d[..., :3] * (det * (1.0 - a) + a)
-    return Image.fromarray(np.clip(rgb * 255.0 + 0.5, 0, 255).astype(np.uint8), 'RGB')
+            diffuse = resize_straight(diffuse, size, Image.BICUBIC)
+    d8 = np.asarray(diffuse)
+    out = np.empty((size[1], size[0], 3), np.uint8)
+    for y0, y1 in _bands(size[1], size[0]):
+        d = d8[y0:y1].astype(np.float32) / 255.0
+        det = det_mean if det8 is None else det8[y0:y1, :, :3].astype(np.float32) / 255.0
+        a = d[..., 3:4]
+        rgb = d[..., :3] * (det * (1.0 - a) + a)
+        out[y0:y1] = np.clip(rgb * 255.0 + 0.5, 0, 255).astype(np.uint8)
+    return Image.fromarray(out, 'RGB')
 
 
 def diffuse_dimming(props):
@@ -727,13 +1092,18 @@ def baked_image(key, src, mats, limit):
     metal = metal_mask(m, src, im.size)
     if metal is None:
         return im
-    rgb = np.asarray(im, np.float32) / 255.0
-    refl = np.asarray(decode(src[m['maps']['txMaps']]).getchannel('B').resize(im.size, Image.BILINEAR), np.float32) / 255.0
-    top = rgb.max(-1, keepdims=True)
-    hue = np.where(top > 0.05, rgb / np.maximum(top, 1e-3), 1.0)
-    chrome = hue * refl[..., None] * (1.0 / diffuse_dimming(m['props'])) ** (1 / 2.2)
-    rgb = rgb * (1.0 - metal[..., None]) + chrome * metal[..., None]
-    return Image.fromarray(np.clip(rgb * 255.0 + 0.5, 0, 255).astype(np.uint8), 'RGB')
+    rgb8 = np.asarray(im)
+    refl8 = np.asarray(decode(src[m['maps']['txMaps']]).getchannel('B').resize(im.size, Image.BILINEAR))
+    bright = (1.0 / diffuse_dimming(m['props'])) ** (1 / 2.2)
+    out = np.empty_like(rgb8)
+    for y0, y1 in _bands(*rgb8.shape[:2]):
+        rgb = rgb8[y0:y1].astype(np.float32) / 255.0
+        top = rgb.max(-1, keepdims=True)
+        hue = np.where(top > 0.05, rgb / np.maximum(top, 1e-3), 1.0)
+        chrome = hue * (refl8[y0:y1].astype(np.float32) / 255.0)[..., None] * bright
+        mt = metal[y0:y1, :, None]
+        out[y0:y1] = np.clip((rgb * (1.0 - mt) + chrome * mt) * 255.0 + 0.5, 0, 255).astype(np.uint8)
+    return Image.fromarray(out, 'RGB')
 
 
 def skin_overrides(car_dir, skin, textures, names=None):
@@ -747,7 +1117,10 @@ def skin_overrides(car_dir, skin, textures, names=None):
     for f in sorted(os.listdir(sdir)):
         k = f.lower()
         if k in lower and (names is None or k in names):
-            out[lower[k]] = open(os.path.join(sdir, f), 'rb').read()
+            raw = open(os.path.join(sdir, f), 'rb').read()
+            # An empty file (a skin pack's placeholder) replaces nothing: AC draws the model's own texture there
+            if raw:
+                out[lower[k]] = raw
     return out
 
 
@@ -814,10 +1187,10 @@ class TexturePool:
             return self.cache[key]
         # A merged tyre normal map holds a band per map (`merge_tyre_textures`): twice the cap keeps each one's size
         cap = self.normal_tex * (2 if name.startswith('merged:') else 1)
-        return self._add(key, decode(self.src[name]).convert('RGB'), cap, False, normal=True)
+        return self._add(key, normal_image(self.src[name]), cap, False, normal=True)
 
     def mean_colour(self, name):
-        return np.asarray(decode(self.src[name]), np.float64)[..., :3].reshape(-1, 3).mean(0)
+        return channel_stats(np.asarray(decode(self.src[name])))[0] * 255.0
 
     def data_map(self, key, im, alpha=False):
         """A map of values rather than colours (a finish map), encoded once as a normal map is (no chroma subsampling),
@@ -845,6 +1218,8 @@ PALETTE_COLS = 16
 # Roughness steps a palette material is snapped to
 _ROUGH_BUCKETS = (0.2, 0.35, 0.5, 0.65, 0.8, 0.95)
 _AT_SHADER = re.compile(r'(?:ksPerPixel|_)AT(?:_|$)')
+# A damage shader's dents normal map by its name: damage_nm, dmg_nm, body_dmg_n, damamge_nm (a misspelling 2 cars ship)
+_DENTS = re.compile(r'dmg|dama?m?ge', re.I)
 _METALISH = re.compile(r'chrome|metal|alu|steel|titan|rim|hub|exhaust|bolt|screw|disc|disk|brake|calip|iron|gold|bronze',
                        re.I)
 _GLASSISH = re.compile(r'glass|gls|window|windscreen|windsceen|windshield', re.I)
@@ -865,10 +1240,10 @@ class TexStats:
             if name not in self.src:
                 self.cache[name] = None
             else:
-                a = np.asarray(decode(self.src[name]), np.float32)
-                rgb = a[..., :3].reshape(-1, 3)
-                self.cache[name] = dict(flat=bool(rgb.std(0).max() < 3.0), mean=rgb.mean(0), alpha=float(a[..., 3].mean()),
-                                        amin=float(a[..., 3].min()))
+                a = np.asarray(decode(self.src[name]))
+                mean, std = channel_stats(a, 4)
+                self.cache[name] = dict(flat=bool(std[:3].max() * 255.0 < 3.0), mean=(mean[:3] * 255.0).astype(np.float32),
+                                        alpha=float(mean[3] * 255.0), amin=float(a[..., 3].min()))
         return self.cache[name]
 
 
@@ -944,8 +1319,9 @@ def auto_spec(m, stats, preset, by_name=None):
     # (the plain ratio, for a material the porter finishes from its AC values: `port` dims those by its 2.2th power)
     spec['dim'] = round(scale, 3)
     nrm = maps.get('txNormal')
-    # A damage shader's normal map is its dents (AC fades it in with the damage): the undamaged car has none
-    if nrm and 'damage' in shader.lower() and 'damage' in nrm.lower():
+    # A damage shader's normal map is its dents (AC fades it in with the damage): the undamaged car has none. Named
+    # damage_nm, or dmg_nm as Kunos's own Giulia, Quattroporte and Cayenne have it (`_DENTS`)
+    if nrm and 'damage' in shader.lower() and _DENTS.search(nrm):
         nrm = None
     if nrm and shader != 'ksWindscreen':
         n = stats(nrm)
@@ -1136,7 +1512,11 @@ def stores_alpha(raw):
         if fourcc == b'\0\0\0\0':
             return bool(struct.unpack_from('<I', raw, 80)[0] & 0x1)
         return True
-    return 'A' in Image.open(io.BytesIO(raw)).getbands()
+    try:
+        return 'A' in Image.open(io.BytesIO(raw)).getbands()
+    except Exception:
+        # Unreadable: decode() draws it opaque grey
+        return False
 
 
 def detail_drawn_once(m, src):
@@ -1305,11 +1685,12 @@ def read_rev_leds(data, nodes):
 
     for name in cp.sections():
         sec = cp[name]
-        if name.startswith('LED_') and sec.get('OBJECT_NAME') in nodes and float(sec.get('RPM_SWITCH', 0)) > 0:
-            leds.append({'node': sec['OBJECT_NAME'], 'rpm': float(sec['RPM_SWITCH']), 'color': colour(sec)})
+        # Numbers as AC reads them (`_atof`): a value may run on into a comment (`RPM_START=5250; 5750`)
+        if name.startswith('LED_') and sec.get('OBJECT_NAME') in nodes and _atof(sec.get('RPM_SWITCH', '0')) > 0:
+            leds.append({'node': sec['OBJECT_NAME'], 'rpm': _atof(sec['RPM_SWITCH']), 'color': colour(sec)})
         elif name.startswith('RPM_SERIE_'):
-            a, b = int(sec.get('START_INDEX', 0)), int(sec.get('END_INDEX', 0))
-            r0, r1 = float(sec.get('RPM_START', 0)), float(sec.get('RPM_END', 0))
+            a, b = int(_atof(sec.get('START_INDEX', '0'))), int(_atof(sec.get('END_INDEX', '0')))
+            r0, r1 = _atof(sec.get('RPM_START', '0')), _atof(sec.get('RPM_END', '0'))
             for k in range(a, b + 1):
                 node = f"{sec.get('PREFIX', '')}{k}"
                 if node in nodes:
@@ -1317,7 +1698,7 @@ def read_rev_leds(data, nodes):
         else:
             continue
         if 'BLINK_SWITCH' in sec and blink is None:
-            blink = (float(sec['BLINK_SWITCH']), float(sec.get('BLINK_HZ', 5)))
+            blink = (_atof(sec['BLINK_SWITCH']), _atof(sec.get('BLINK_HZ', '5')))
     if not leds:
         return None
     out = {'leds': sorted(leds, key=lambda l: (l['rpm'], l['node']))}
@@ -1393,12 +1774,13 @@ def export_skins(car_dir, preset, textures, materials, out_dir, max_tex, small_t
 
 
 def export_auto_skins(car_dir, preset, textures, materials, skin_files, out_dir, max_tex, jpeg_quality, default_skin,
-                      only=None):
+                      only=None, max_skins=None, left_out=None):
     """Every skin's livery files (an `auto` preset's: each colour map made from a texture a livery replaces) into
     <out_dir>/<skin>/, and skins.json listing them (its name, number, two main colours from its paint, and `files`).
     A skin gets only the files whose textures differ from the default skin's, the one the GLB is painted in: the rest
     stay as the model has them (CarSkin.files). The default skin is listed first. `only`: the skin folders to export
-    (by folder name or id), the default skin always among them."""
+    (by folder name or id), the default skin always among them. `max_skins`: at most that many skins that change what
+    the model shows (the default skin among them); the folders past it go in `left_out`, a list, unbaked."""
     by_name = {m['name']: m for m in materials}
     names = {n.lower() for n in preset.get('skin_textures', ())}
     files = sorted({(f, key) for f, key in skin_files.values()})
@@ -1430,15 +1812,21 @@ def export_auto_skins(car_dir, preset, textures, materials, skin_files, out_dir,
     skins.sort(key=lambda d: d != default_skin)
     listing = []
     written = 0
+    shown = 0
     for skin in skins:
         src = {**textures, **skin_overrides(car_dir, skin, textures, names)}
         sid = ids[skin]
-        os.makedirs(os.path.join(out_dir, sid), exist_ok=True)
         own = []
         shows = preset.get('variant_files', {}).get(preset.get('skin_variants', {}).get(skin, 'base'))
-        for fname, key in files:
-            if all(src[n] == base[n] for n in sources(key)) or (shows is not None and fname not in shows):
-                continue
+        changed = [(fname, key) for fname, key in files
+                   if not (all(src[n] == base[n] for n in sources(key)) or (shows is not None and fname not in shows))]
+        if max_skins is not None and skin != default_skin and changed and shown >= max_skins:
+            if left_out is not None:
+                left_out.append(skin)
+            continue
+        shown += bool(changed) or skin == default_skin
+        os.makedirs(os.path.join(out_dir, sid), exist_ok=True)
+        for fname, key in changed:
             im = image(key, src)
             out = os.path.join(out_dir, sid, fname)
             if fname.endswith('.png'):
@@ -1463,7 +1851,7 @@ def export_auto_skins(car_dir, preset, textures, materials, skin_files, out_dir,
         if skin in preset.get('skin_variants', {}):
             entry['variant'] = preset['skin_variants'][skin]
         listing.append(entry)
-    with open(os.path.join(out_dir, 'skins.json'), 'w') as fh:
+    with open(os.path.join(out_dir, 'skins.json'), 'w', encoding='utf-8') as fh:
         json.dump(listing, fh, indent=1, ensure_ascii=False)
     print(f'  {len(listing)} skins, {written} livery files -> {out_dir}')
     return listing
@@ -1681,6 +2069,14 @@ def add_model_replacements(car_dir, kn5_name, textures, materials, nodes, mirror
     hidden_by = {}  # hidden node name -> variants hiding it
     used_names = {'base'}
     for (hide, _, insert_in, offset), members in groups.items():
+        try:
+            tex, mats, ext_nodes = read_kn5(members[0][1])
+        except EncryptedKn5 as err:
+            # Its model can't be read: those liveries wear the main model, as the rest do
+            print(f"  {', '.join(s for s, _ in members)}: the model its ext_config.ini puts in "
+                  f"({os.path.basename(members[0][1])}) is encrypted by Custom Shaders Patch, so the main model's is kept",
+                  file=sys.stderr)
+            continue
         words = {re.split(r'[_\s-]+', s.lower())[-1] for s, _ in members}
         variant = words.pop() if len(words) == 1 else os.path.splitext(os.path.basename(members[0][1]))[0].lower()
         base_name, n = variant, 2
@@ -1694,7 +2090,6 @@ def add_model_replacements(car_dir, kn5_name, textures, materials, nodes, mirror
         parent = next((i for i, nd in enumerate(nodes) if nd['name'] == insert_in), None)
         ptx = (nodes[parent]['world'] if parent is not None else np.eye(4)).copy()
         ptx[:3, 3] += offset
-        tex, mats, ext_nodes = read_kn5(members[0][1])
         rename = {}
         for k, v in tex.items():
             if k in textures and textures[k] != v:
@@ -1773,7 +2168,7 @@ def ext_config_sections(car_dir):
 def default_compound(data):
     """The short name of the data's default tyre compound (tyres.ini COMPOUND_DEFAULT), or None"""
     cp = ini(data.get('tyres.ini', ''))
-    idx = int(float(cp['COMPOUND_DEFAULT'].get('INDEX', '0'))) if cp.has_section('COMPOUND_DEFAULT') else 0
+    idx = int(_atof(cp['COMPOUND_DEFAULT'].get('INDEX', '0'))) if cp.has_section('COMPOUND_DEFAULT') else 0
     sec = 'FRONT' if idx == 0 else f'FRONT_{idx}'
     if not cp.has_section(sec):
         return None
@@ -1864,7 +2259,7 @@ def merge_tyre_textures(textures, materials, nodes):
         for b, m in enumerate(mats):
             name = materials[m]['maps'].get(slot)
             if name in textures:
-                im = Image.open(io.BytesIO(textures[name])).convert('RGBA').resize((side, side), Image.LANCZOS)
+                im = (normal_image if slot == 'txNormal' else decode)(textures[name]).resize((side, side), Image.LANCZOS)
                 img.paste(im, (0, b * side))
         buf = io.BytesIO()
         img.save(buf, format='PNG')
@@ -1943,16 +2338,17 @@ def read_digital_items(data, nodes, frames, materials=None):
         if parent not in frames or not sec.get('TYPE'):
             continue
         attach, frame = frames[parent]
-        rgba = [float(x) for x in sec.get('COLOR', '255,255,255,255').split(',')[:4] if x.strip()]
+        # Read as AC reads them, the longest number at each one's start ("255.0.0", a slip for "255,0,0", is 255)
+        rgba = [_atof(x) for x in sec.get('COLOR', '255,255,255,255').split(',')[:4] if x.strip()]
         rgba = (rgba + [255.0] * 4)[:4]
         item = {
             'attach': attach,
             'frame': [round(float(v), 6) for v in np.asarray(frame).T.reshape(-1)],
             'type': sec['TYPE'].strip().upper(),
             'position': [round(float(v), 5) for v in vec3(sec.get('POSITION', '0,0,0'))],
-            'size': float(sec.get('SIZE', '0.01')),
+            'size': _atof(sec.get('SIZE', '0.01')),
             'color': [round(c / 255, 4) for c in rgba],
-            'intensity': float(sec.get('INTENSITY', '1')),
+            'intensity': _atof(sec.get('INTENSITY', '1')),
             'font': sec.get('FONT', '').strip(),
             'align': sec.get('ALIGN', 'LEFT').strip().upper(),
         }
@@ -1960,7 +2356,7 @@ def read_digital_items(data, nodes, frames, materials=None):
             if sec.get(key, '').strip():
                 item[field] = sec[key].strip()
         if sec.get('DECIMALS', '').strip():
-            item['decimals'] = int(float(sec['DECIMALS']))
+            item['decimals'] = int(_atof(sec['DECIMALS']))
         if item['size'] < MIN_ITEM_SIZE:
             # A text a modder shrank out of sight (the BMW's 0.9 mm rpm): AC draws a speck of it, so none here
             continue
@@ -2034,26 +2430,75 @@ def car_model_path(car_dir, name):
     return '/'.join(parts)
 
 
+def lod0_elsewhere(car_dir, name):
+    """Where lods.ini's LOD_0 leads when it is no model inside the car folder (`car_model_path`): a neighbouring car's
+    folder ("../vsfr-formularenault35_2014_mdf/vsfr-formularenault35_2014.kn5": a car's variants sharing one model), as
+    (that folder, the path from the car folder with '/' between its folders, whether the file is there); else why it
+    isn't the model, as a sentence. Only the car's own folder and those beside it are read: never a path out of the
+    folder holding the cars (an absolute one, a drive, '..' past it, a link out of it). As
+    scripts/mods/importers/ac-car.ts `lod0Elsewhere` reads it"""
+    raw = name.strip()
+    parts = raw.replace('\\', '/').split('/')
+    outside = f"lods.ini names {raw} for its model, outside the folder that holds the cars, where nothing is read"
+    if not raw.lower().endswith('.kn5'):
+        return f"lods.ini names {raw} for its model, which isn't a model (.kn5)"
+    if parts[0] == '' or re.match(r'^[A-Za-z]:', parts[0]):
+        return outside
+    rel = [p for p in parts if p not in ('', '.')]
+    root = os.path.realpath(car_dir)
+    cars = os.path.dirname(root)
+    full = os.path.normpath(os.path.join(root, *rel))
+    into = os.path.relpath(full, cars).split(os.sep)
+    if into[0] == '..' or len(into) < 2 or not into[0]:
+        return outside
+    if into[0] == os.path.basename(root):
+        # In the car's own folder: a link out of it, or not there
+        return outside if os.path.exists(full) else f"lods.ini names {raw} for its model, and the folder doesn't have it"
+    if not os.path.isfile(full):
+        return into[0], '/'.join(rel), False
+    if not os.path.realpath(full).startswith(cars + os.sep):
+        return outside
+    return into[0], '/'.join(rel), True
+
+
 def find_kn5(car_dir, data=None):
     """The car's main model: <folder name>.kn5, else the file lods.ini names for LOD_0 when it is a model inside the
-    folder (`car_model_path`), else the largest kn5 in the folder that is neither its collider nor a lower LOD (nor a link
-    out of the folder)"""
+    folder (`car_model_path`) or a neighbouring car's (`lod0_elsewhere`), else the largest kn5 in the folder that is
+    neither its collider nor a lower LOD (nor a link out of the folder), with a warning when LOD_0 names a model that
+    isn't there (an incomplete install) or isn't read. Its lines go to stderr, so --detect's output stays JSON"""
     folder = os.path.basename(os.path.normpath(car_dir))
     if os.path.isfile(os.path.join(car_dir, f'{folder}.kn5')):
         return f'{folder}.kn5'
     data = read_car_data(car_dir) if data is None else data
     lods = next((v for k, v in data.items() if k.lower() == 'lods.ini'), None)
+    named = None
     if lods:
         cp = ini(lods)
         sec = next((s for s in cp.sections() if s.upper() == 'LOD_0'), None)
-        name = car_model_path(car_dir, cp[sec].get('FILE', '')) if sec else None
+        named = cp[sec].get('FILE', '').strip() if sec else None
+        name = car_model_path(car_dir, named) if named else None
         if name:
             return name
+    there = lod0_elsewhere(car_dir, named) if named else None
+    if isinstance(there, tuple) and there[2]:
+        print(f"  its model is in the neighbouring car {there[0]}'s folder, as lods.ini names it ({there[1]})",
+              file=sys.stderr)
+        return there[1]
+    why = (f"its model is kept in the neighbouring car {there[0]}'s folder (lods.ini names {named}), and that isn't "
+           "installed" if isinstance(there, tuple) else there)
     lower = re.compile(r'(^collider|_lod_?[b-z]|_[b-z])\.kn5$', re.I)
     found = [f for f in os.listdir(car_dir) if f.lower().endswith('.kn5') and not lower.search(f) and car_model_path(car_dir, f)]
     if not found:
+        if isinstance(there, tuple):
+            raise SystemExit(f'{why}: install {there[0]} beside it, then convert this car again')
+        if why:
+            raise SystemExit(f'{why}, nor any other model: the mod looks incomplete, so install it again with its .kn5 '
+                             'files')
         raise SystemExit(f'{car_dir}: no .kn5 model in the folder')
-    return max(found, key=lambda f: os.path.getsize(os.path.join(car_dir, f)))
+    best = max(found, key=lambda f: os.path.getsize(os.path.join(car_dir, f)))
+    if why:
+        print(f'warning: {why}, so the body is made from {best}, the largest model in the folder', file=sys.stderr)
+    return best
 
 
 def skin_folders(car_dir):
@@ -2086,19 +2531,87 @@ def wheel_corner(nodes, i):
     return None
 
 
+def _mesh_part(mesh, tris):
+    """`mesh` drawing only the triangles `tris` (rows of its index triples), with only the vertices they use"""
+    used, idx = np.unique(tris.reshape(-1), return_inverse=True)
+    n = len(mesh['pos'])
+    out = {k: (v[used] if isinstance(v, np.ndarray) and k != 'idx' and len(v) == n else v) for k, v in mesh.items()}
+    out['idx'] = idx.reshape(-1).astype(mesh['idx'].dtype)
+    return out
+
+
+def split_tyre_ring(nodes, i, centre, outer):
+    """A tyre modelled in one mesh with its rim (node `i`; the Dodge Challenger Demon's wheels, one mesh in one material
+    each), parted from it: the mesh's connected pieces (vertices at one place joined) that are rings at the wheel's
+    outer edge (reaching within 3 % of `outer` about `centre`, their hole at least 40 % of their radius) moved to a node
+    of their own beside it, `ring_of` naming the mesh. Returns that node's index in a list, or [] when the mesh has no
+    such piece, or nothing else"""
+    n = nodes[i]
+    me = n['mesh']
+    tris = me['idx'].reshape(-1, 3)
+    pos = world_mesh(n)[0]
+    _, weld = np.unique(np.round(pos, 5), axis=0, return_inverse=True)
+    weld = weld.reshape(-1)
+    parent = list(range(int(weld.max()) + 1))
+
+    def find(x):
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    for a, b, c in weld[tris].tolist():
+        ra = find(a)
+        for v in (b, c):
+            rv = find(v)
+            if rv != ra:
+                parent[rv] = ra
+    _, piece = np.unique(np.array([find(w) for w in weld.tolist()]), return_inverse=True)
+    piece = piece.reshape(-1)
+    r = np.hypot(pos[:, 1] - centre[1], pos[:, 2] - centre[2])
+    rmax = np.full(piece.max() + 1, -np.inf)
+    rmin = np.full(piece.max() + 1, np.inf)
+    np.maximum.at(rmax, piece, r)
+    np.minimum.at(rmin, piece, r)
+    ring = ((rmax >= 0.97 * outer) & (rmin >= 0.4 * rmax))[piece]
+    in_ring = ring[tris].all(1)
+    if not in_ring.any() or in_ring.all():
+        return []
+    nodes.append({**n, 'name': f"{n['name']}_ring", 'mesh': _mesh_part(me, tris[in_ring]), 'ring_of': n['name']})
+    n['mesh'] = _mesh_part(me, tris[~in_ring])
+    return [len(nodes) - 1]
+
+
 def detect_tyres(nodes, materials):
     """The tyre meshes under each WHEEL_xx: {'nodes': their indices, 'materials': their kn5 materials (the first names
-    the merged tyre: AC's tyre shader first, then the most vertices), 'how': {corner: how it was found}}. A tyre is drawn
-    by AC's tyre shader or named as one (its material, else its node), and reaches the wheel's outer edge; failing
-    those, it is the outermost ring round the hub: the meshes reaching within 3 % of the wheel's largest radius, about
-    the spin axis (X), whose own hole is at least 40 % of their radius"""
-    found, how = [], {}
+    the merged tyre: AC's tyre shader first, then the most vertices), 'how': {corner: how it was found}, 'shared': the
+    materials a tyre shares with its rim}. A tyre is drawn by AC's tyre shader or named as one (its material, else its
+    node), and reaches the wheel's outer edge; failing those, it is the outermost ring round the hub: the meshes
+    reaching within 3 % of the wheel's largest radius, about the spin axis (X), whose own hole is at least 40 % of their
+    radius; failing that too, such a ring inside a mesh that is tyre and rim in one, parted from it (`split_tyre_ring`,
+    which adds its node to `nodes`); and last, a tyre closed behind its rim: the one mesh at the outer edge, every
+    other well inside it"""
+    found, how, shared = [], {}, set()
+
+    def with_rim(tyre, meshes):
+        # A tyre parted from its rim's mesh: the materials it still shares with the rim
+        if any('ring_of' in nodes[i] for i in tyre):
+            mats = {nodes[i]['mesh']['mat'] for i in tyre}
+            shared.update(materials[nodes[i]['mesh']['mat']]['name'] for i in meshes
+                          if i not in tyre and nodes[i]['mesh']['mat'] in mats)
+
     for c in CORNERS:
         meshes = [i for i in visible_meshes(nodes) if wheel_corner(nodes, i) == c
                   and not any(a.startswith('RIM_BLUR_') for a in ancestors(nodes, i))
                   and not nodes[i]['name'].startswith('RIM_BLUR_')
                   and not _BLUR.search(materials[nodes[i]['mesh']['mat']]['name'])]
         if not meshes:
+            # Four empty WHEEL_ nodes, the wheels drawn in the body: the game drives it all the same, with wheels that
+            # never turn (meme_the_damn_train's bogies)
+            named = {n['name'] for n in nodes if n['kind'] == 1}
+            if all(f'WHEEL_{k}' in named for k in CORNERS) and not any(wheel_corner(nodes, i) for i in visible_meshes(nodes)):
+                raise SystemExit('nothing is drawn under any of its WHEEL_ nodes: its wheels are modelled into the body, '
+                                 'where they never turn, and the converter needs a wheel of its own at each corner')
             raise SystemExit(f'nothing drawn under WHEEL_{c}: not an Assetto Corsa car model laid out for the game')
         pts = {i: world_mesh(nodes[i])[0] for i in meshes}
         allp = np.vstack(list(pts.values()))
@@ -2123,20 +2636,32 @@ def detect_tyres(nodes, materials):
         if by_name:
             found += by_name
             how[c] = named(by_name[0])
+            with_rim(by_name, meshes)
             continue
         ring = [i for i in meshes if radii[i][1] >= 0.97 * outer and radii[i][0] >= 0.4 * radii[i][1]]
         if not ring:
+            ring = [j for i in meshes if radii[i][1] >= 0.97 * outer for j in split_tyre_ring(nodes, i, centre, outer)]
+        closed = False
+        if not ring:
+            # A tyre modelled closed behind the rim (a disc across its inner side: traffic_mnba_bus_1): the one mesh at
+            # the wheel's outer edge, when every other mesh lies well inside it (the rim)
+            edge = [i for i in meshes if radii[i][1] >= 0.97 * outer]
+            if len(edge) == 1 and len(meshes) > 1 and all(radii[i][1] <= 0.85 * outer for i in meshes if i != edge[0]):
+                ring, closed = edge, True
+        if not ring:
             raise SystemExit(f'no tyre under WHEEL_{c}: no mesh is named as a tyre, and none is a ring at the wheel\'s '
-                             f'outer edge (its tyre and rim are one mesh?)')
+                             f'outer edge, nor has one inside it')
         found += ring
-        how[c] = 'outermost ring'
+        how[c] = ('outermost mesh, closed behind the rim' if closed else
+                  'outermost ring of a mesh with the rim' if any('ring_of' in nodes[i] for i in ring) else 'outermost ring')
+        with_rim(ring, meshes)
     verts = {}
     for i in found:
         name = materials[nodes[i]['mesh']['mat']]['name']
         verts[name] = verts.get(name, 0) + len(nodes[i]['mesh']['pos'])
     by_mat = {m['name']: m for m in materials}
     order = sorted(verts, key=lambda n: (by_mat[n]['shader'] != 'ksTyres', -verts[n], n))
-    return {'nodes': set(found), 'materials': tuple(order), 'how': how}
+    return {'nodes': set(found), 'materials': tuple(order), 'how': how, 'shared': shared}
 
 
 def detect_paint(nodes, materials, overrides, n_skins):
@@ -2318,7 +2843,8 @@ def auto_preset(car_dir, loaded, data, kn5_name, title=None, overrides=None, n_s
         led_nodes=leds,
         tyre_nodes=tyres['nodes'],
         tyre_materials=tyres['materials'],
-        tyre_class=set(tyres['materials']),
+        # Less a material the rim is drawn in too (a tyre in one mesh with it): its AC values' finish, as the rim's
+        tyre_class=set(tyres['materials']) - tyres['shared'],
         tyre_prefix=None,
         spinning=spinning,
         windscreen=(windscreen,) if windscreen else (),
@@ -2861,7 +3387,8 @@ def port(car_dir, out_path, preset, skin, kn5_name, max_tex, small_tex, normal_t
     if len(near) >= 3:
         slope, icpt = np.polyfit(near[:, 2], near[:, 1], 1)
         glass_y = float(slope * dash_z + icpt)
-        dash_y = max(glass_y - 0.08, top_y(eyes[0], dash_z, glass_y) + 0.05)
+        # (nothing solid under the glass there, a car whose dash is all see-through: 8 cm under the glass)
+        dash_y = max(glass_y - 0.08, top_y(eyes[0], dash_z, glass_y, fallback=glass_y - 0.13) + 0.05)
     else:
         # No windscreen in front of the driver (an open car, or none found): over the dash top, under the eyes
         dash_y = max(top_y(eyes[0], dash_z, float(eyes[1]), fallback=float(eyes[1]) - 0.2) + 0.05, float(eyes[1]) - 0.15)
@@ -2980,6 +3507,9 @@ def main():
                     help="also write every skin's livery files (the preset's skin_maps) into this folder")
     ap.add_argument('--skins-only', default=None,
                     help="with --skins-out: the skin folders to export, comma-separated")
+    ap.add_argument('--max-skins', type=int, default=None,
+                    help="with --skins-out and an automatic preset: export at most this many skins that change what "
+                         "the model shows, the default skin among them (the rest are listed in the report as left out)")
     ap.add_argument('--no-driver', action='store_true',
                     help="leave out the driver driver3d.ini names, even where the mod ships its model")
     ap.add_argument('--report', default=None,
@@ -3033,7 +3563,9 @@ def main():
             print(f'  skin material values: {replaced}')
         # The skins that bring a body of their own
         mirror_names = {n for _, n in read_mirrors(data)}
-        swap = add_model_replacements(a.car_dir, kn5_name, *loaded, mirror_names=mirror_names)
+        # (the model by its file name, as the skins' configs name it and the skins' pass below gives it: a model in a
+        # neighbouring car's folder is "../<car>/<model>.kn5" here)
+        swap = add_model_replacements(a.car_dir, os.path.basename(kn5_name), *loaded, mirror_names=mirror_names)
         if swap:
             preset.update(swap)
             # The textures the skins replace, the inserted models' among them
@@ -3048,12 +3580,15 @@ def main():
     if a.no_driver:
         preset = {**preset, 'driver': False}
     listing = None
+    skins_left_out = []
     with np.errstate(all='ignore'):
         extras, skin_files = port(a.car_dir, a.out, preset, a.skin or preset['default_skin'], a.kn5, a.max_tex,
                                   a.small_tex, a.normal_tex, a.jpeg_quality, loaded=loaded)
         if a.skins_out:
             kn5 = os.path.join(a.car_dir, a.kn5 or preset.get('kn5') or
                                f'{os.path.basename(os.path.normpath(a.car_dir))}.kn5')
+            # The model read afresh for the skins: the first copy let go before, so a large one isn't held twice
+            loaded = None
             textures, materials, kn5_nodes = read_kn5(kn5)
             if preset.get('part_nodes'):
                 add_model_replacements(a.car_dir, os.path.basename(kn5), textures, materials, kn5_nodes,
@@ -3070,7 +3605,12 @@ def main():
                 else:
                     only = set(a.skins_only.split(',')) if a.skins_only else None
                     listing = export_auto_skins(a.car_dir, preset, textures, materials, skin_files, a.skins_out,
-                                                a.max_tex, a.jpeg_quality, a.skin or preset['default_skin'], only)
+                                                a.max_tex, a.jpeg_quality, a.skin or preset['default_skin'], only,
+                                                a.max_skins, skins_left_out)
+                    if skins_left_out:
+                        # The driver's liveries for the skins exported only
+                        only = {d for d in os.listdir(os.path.join(a.car_dir, 'skins'))
+                                if (only is None or d in only) and d not in skins_left_out}
                     if preset.get('driver', True):
                         # Each livery's driver: its helmet, and its suit and gloves where they differ
                         import ac_driver
@@ -3082,7 +3622,7 @@ def main():
                         folder_of = {sid: f for f, sid in ids.items()}
                         for entry in listing:
                             entry['files'] = entry['files'] + own.get(folder_of.get(entry['id']), [])
-                        with open(os.path.join(a.skins_out, 'skins.json'), 'w') as fh:
+                        with open(os.path.join(a.skins_out, 'skins.json'), 'w', encoding='utf-8') as fh:
                             json.dump(listing, fh, indent=1, ensure_ascii=False)
                         print(f"  driver livery files: {sum(len(v) for v in own.values())}")
             elif not preset['skin_maps'] and a.report:
@@ -3100,10 +3640,88 @@ def main():
         kept = ('title', 'kn5', 'paint', 'windscreen', 'spinning', 'default_skin', 'skin_textures', 'generated')
         report = {'car': car, 'preset': {k: plain(preset[k]) for k in kept if k in preset},
                   'detected': preset.get('detected'), 'skin': a.skin or preset['default_skin'], 'extras': extras,
-                  'skins': listing}
-        with open(a.report, 'w') as fh:
+                  'skins': listing, 'skinsLeftOut': skins_left_out, 'unreadableTextures': UNREADABLE,
+                  # The texture caps were halved to fit in memory (`run_with_memory`)
+                  'reducedTextures': bool(REDUCED)}
+        with open(a.report, 'w', encoding='utf-8') as fh:
             json.dump(report, fh, indent=1, ensure_ascii=False)
 
 
+def failure_sentence(err):
+    """What stopped the port, in one sentence for the importer's log (the traceback above it is for a bug report)"""
+    frames = {f.name for f in traceback.extract_tb(err.__traceback__)}
+    if isinstance(err, (SystemExit, EncryptedKn5)):
+        # The porter's own refusals, already a sentence
+        return str(err.code if isinstance(err, SystemExit) else err)
+    if isinstance(err, MemoryError):
+        return ('the model is too large to convert with the memory this computer has free' +
+                (', even with its textures at half size' if REDUCED else ''))
+    if isinstance(err, (FileNotFoundError, PermissionError)):
+        return f'a file of the car couldn\'t be opened ({err.filename or err})'
+    if frames & {'read_kn5', 'parse_node', '_Reader'} or isinstance(err, struct.error):
+        return 'its model file (.kn5) is damaged or written in a way this converter can\'t read'
+    return f'{type(err).__name__}: {err}'
+
+
+# What a port that runs out of memory tries next: the same again once whatever else was running has let go of some, then
+# with every texture cap halved (the paint 1024 px, the rest 512, normal maps 256)
+MEMORY_RETRIES = ((), ('--max-tex', '1024', '--small-tex', '512', '--normal-tex', '256'))
+# Seconds to wait before each retry
+MEMORY_WAIT_S = (15, 30)
+# Set when the textures were made at the halved caps: the report says so
+REDUCED = []
+
+
+def run_with_memory():
+    """main(), tried again when memory runs out (MEMORY_RETRIES): a car this machine can't convert while other
+    conversions hold its memory converts once they let go, or at a smaller texture size. The last MemoryError is
+    raised"""
+    import gc
+    import time
+    for attempt in range(len(MEMORY_RETRIES) + 1):
+        try:
+            main()
+            return
+        except MemoryError as err:
+            if attempt == len(MEMORY_RETRIES):
+                raise
+            why = str(err) or 'MemoryError'
+        # Out of the except block: the traceback, and the arrays its frames held, are gone
+        gc.collect()
+        UNREADABLE.clear()
+        extra = MEMORY_RETRIES[attempt]
+        print(f"  memory ran out ({why}): trying again in {MEMORY_WAIT_S[attempt]} s"
+              + (" with the textures at half size" if extra else ''), file=sys.stderr)
+        time.sleep(MEMORY_WAIT_S[attempt])
+        if extra:
+            sys.argv += list(extra)
+            REDUCED.append(' '.join(extra))
+
+
 if __name__ == '__main__':
-    main()
+    failure = None
+    if '--failure' in sys.argv:
+        i = sys.argv.index('--failure')
+        failure = sys.argv[i + 1] if i + 1 < len(sys.argv) else None
+        del sys.argv[i:i + 2]
+    try:
+        run_with_memory()
+    except (Exception, SystemExit) as err:
+        if isinstance(err, SystemExit) and not isinstance(err.code, str):
+            if err.code not in (None, 0) and failure is None:
+                # argparse's own exit, its usage and error above
+                print("failed: the command line wasn't understood: the usage above says what it takes", file=sys.stderr)
+            raise
+        if not isinstance(err, (SystemExit, EncryptedKn5)):
+            # A refusal is no bug: its sentence alone
+            traceback.print_exc()
+        why = failure_sentence(err)
+        if failure is None:
+            # The last word of a run on its own, the line the launcher shows (the importer, which passes --failure, says
+            # its own)
+            print(f'failed: {why}', file=sys.stderr)
+            sys.exit(1)
+        print(f'  the body couldn\'t be converted: {why}', file=sys.stderr)
+        with open(failure, 'w', encoding='utf-8') as fh:
+            fh.write(why)
+        sys.exit(1)

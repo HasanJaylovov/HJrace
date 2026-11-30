@@ -506,9 +506,233 @@ export interface DifferentialData {
  * has its own differential
  */
 export interface AwdData {
-  centre: { rampNmPerRadS: number; maxTorqueNm: number };
+  centre: {
+    rampNmPerRadS: number;
+    maxTorqueNm: number;
+    /**
+     * The coupling's most torque in each forward gear (gear → Nm at the axles), where its controller locks it harder
+     * in the low gears than the high ones (an Assetto Corsa car's ctrl_awd2.ini). Absent: `maxTorqueNm` in every gear
+     */
+    maxTorqueByGear?: LutPoints;
+  };
   /** The secondary axle's differential: locking = preload + power / coast × the torque the coupling hands it */
   secondaryDiff: DifferentialSettingsUnits;
+}
+
+/**
+ * An electric motor driving the axle the engine doesn't (a hybrid's electric front axle: Porsche's 918 Spyder, Honda's
+ * NSX, Assetto Corsa's Custom Shaders Patch `ers.ini [FRONT_MOTORS]`): its torque on that axle at full throttle against
+ * the axle's wheel speed (`torqueLut`, rpm of the wheels → Nm on the axle, shared evenly by its two wheels, 0 where it
+ * lets go, as the 918's front axle does at 265 km/h). It drives in the forward gears, by the throttle pedal, and eases
+ * off as its wheels spin past the tyres' grip. A road hybrid's: no ration of energy a lap; with `battery`, as much as its
+ * battery holds, else it never runs flat
+ */
+export interface EAxleData {
+  torqueLut: LutPoints;
+  battery?: EAxleBattery;
+  /**
+   * Torque vectoring by load (0..1, 0 or absent: none, the two wheels share it evenly): the left wheel's share is
+   * 0.5 + vectoring × (its share of the two wheels' load − 0.5), so at 1 each wheel drives by the load on it, the loaded
+   * outside wheel more in a corner. With both wheels in the air the axle doesn't drive. Assetto Corsa's
+   * `[FRONT_MOTORS] FRONT_TORQUE_VECTORING_BIAS`
+   */
+  vectoring?: number;
+}
+
+/**
+ * The peak power (W) of a torque table against rpm (rpm → Nm, straight between its points): where torque × speed is
+ * highest, at a point or inside a segment
+ */
+export function lutPeakPowerW(lut: LutPoints): number {
+  let best = 0;
+  const powerW = (rpm: number, nm: number) => (Math.max(0, nm) * Math.max(0, rpm) * Math.PI) / 30;
+  for (let i = 0; i < lut.length; i++) {
+    const [r0, t0] = lut[i];
+    best = Math.max(best, powerW(r0, t0));
+    if (i === 0) continue;
+    const [rp, tp] = lut[i - 1];
+    if (r0 <= rp) continue;
+    // torque = a + b·rpm along the segment: power ∝ a·rpm + b·rpm², highest at rpm = -a / 2b where b < 0
+    const b = (t0 - tp) / (r0 - rp);
+    const a = tp - b * rp;
+    const r = b < 0 ? -a / (2 * b) : NaN;
+    if (r > rp && r < r0) best = Math.max(best, powerW(r, a + b * r));
+  }
+  return best;
+}
+
+/**
+ * The electric axle's battery, run as a road hybrid's sporting mode runs it (the 918 Spyder's Race Hybrid: charge
+ * sustaining). It holds `dischargeS` seconds of the motors at their table's peak power (Assetto Corsa's
+ * `[FRONT_MOTORS] DISCHARGE_TIME`), starts full, and pays for the power the motors deliver. It fills:
+ * - under braking, the motors as generators taking the brakes' work up to 0.5 g of the car's deceleration (Porsche's
+ *   figure for the 918), within their own table's torque at that speed and `engineChargeW`; blended with the brakes,
+ *   so the car's braking is the same (nothing from a locked wheel);
+ * - off full throttle, the engine charging through the motor at the crank (`engineChargeW`, the rear motor's peak
+ *   power), as much as the pedal is short of full and not on the brakes.
+ * 90 % of what is taken comes back. Over its last 2 % the axle's torque fades out. The older form of a hybrid's battery,
+ * kept for cars converted before `ElectricDriveData`, which replaces it (a car with both runs the latter)
+ */
+export interface EAxleBattery {
+  dischargeS: number;
+  /** Power the engine charges it with through a motor at the crank, at a closed throttle (W); none without one */
+  engineChargeW?: number;
+}
+
+/**
+ * A hybrid's or an electric car's drive as its own controls run it, in place of the performance modes (a road hybrid, a
+ * prototype or an electric car, rather than an F1 car under its rules). One battery, `ers.ERS_MAX_CHARGE` (J), that every
+ * motor draws on and charges: the motor at the gearbox (`ers.torqueLut`, rpm → Nm; its coast drag `ers.coastLut`) and the
+ * one on the other axle (`eAxle`), each delivering the share of its table that its delivery control asks for in the
+ * driver's mode (`ElectricDriveMode`). The motors charge it:
+ * - under braking, blended with the brakes: the brakes' work up to `regenMaxG` of deceleration, within the motors' power,
+ *   the braking itself unchanged;
+ * - off the throttle, the motor at the gearbox as its coast drag (`ers.coastLut`);
+ * - in a mode that holds the charge, from the engine at part throttle (`ElectricDriveMode.engineChargeW`): a generator
+ *   load the engine makes up (and burns fuel for, where the car's fuel follows the engine's work).
+ * 90 % of what is taken comes back; the motors take from it the power they deliver, and ease off over its last 2 %. It is
+ * full at the start, and counts against no lap's ration unless `deployPerLapJ` sets one
+ */
+export interface ElectricDriveData {
+  /** The modes the driver chooses between (`ElectricDriveMode`), at least one */
+  modes: ReadonlyArray<ElectricDriveMode>;
+  /** The mode a car starts in (index into `modes`) */
+  defaultMode: number;
+  /** The energy the motors may take from the battery a lap (J, a race hybrid's ration); absent: none */
+  deployPerLapJ?: number;
+  /** An electric car: no engine runs, the motor at the gearbox drives the car alone (its rpm the engine's) */
+  electricOnly?: boolean;
+  /** The deceleration (g) up to which the motors take the brakes' work as charge; default 0.5 */
+  regenMaxG?: number;
+  /** The battery kept as Assetto Corsa keeps it (`ElectricDriveAccounting`), in place of the above; absent: as above */
+  accounting?: ElectricDriveAccounting;
+}
+
+/**
+ * A hybrid's battery kept as Assetto Corsa's ERS keeps it (a car converted from one), in place of the motors' power and
+ * charging in `ElectricDriveData`: a share of full, 0..1, that `ers.ERS_MAX_CHARGE` (J) only scales for the HUD. Full at
+ * the start, on a reset and at a pit stop.
+ * - The motors' delivery shares (0..1) draw it down: each share empties it in its motor's discharge time at full
+ *   delivery, at any speed or torque. On the step it runs out, both shares shrink to what was left.
+ * - Short of full and in gear, it fills by the work of half the four brakes' torque and of the engine's overrun (its own
+ *   engine braking, less any drive) at the gearbox's input speed, × `chargePerJ` × `recovery`; by a turbo's boost
+ *   (`heatChargePerS`); and in a mode that holds the charge by the engine (`ElectricDriveMode.engineChargeW`: a mod's
+ *   own, the importer gives such a battery none).
+ * - The motor at the gearbox drags by its coast table (`ers.coastLut`) × `recovery`, through the clutch, as the throttle
+ *   closes, short of full and in gear: engine braking, not charge. Each rear brake gives back `brakeRearCorrectionNm`
+ *   × `recovery` × the gearing in the forward gears; with it the brakes are the game's hydraulic ones (a rear
+ *   brake-by-wire doesn't also give way to the engine's braking).
+ * - Both motors stop with the battery empty or a lap's `deployPerLapJ` (the work they deliver) spent, with the pit
+ *   limiter on, and out of the forward gears; the one at the gearbox also at the limiter. With `buttonOverride` the push button asks both for all.
+ */
+export interface ElectricDriveAccounting {
+  /** Seconds the motor at the gearbox empties a full battery in at full delivery (Assetto Corsa's `DISCHARGE_TIME`) */
+  crankDischargeS: number;
+  /** The same for the motor on the other axle (`[FRONT_MOTORS] DISCHARGE_TIME`); absent: it draws nothing */
+  axleDischargeS?: number;
+  /** Share of full a joule of braking or overrun work puts back at full recovery (`[KINETIC] CHARGE_K` × 0.001) */
+  chargePerJ: number;
+  /** The recovery (0..1) braking and the engine's overrun charge by and the coast drag works at; default 0.5 */
+  recovery?: number;
+  /** Nm each rear brake gives back a unit of gearing at full recovery (`BRAKE_REAR_CORRECTION`); absent: none */
+  brakeRearCorrectionNm?: number;
+  /** Share of full a second a turbo's full boost puts back (`[HEAT] CHARGE_K`); absent: none */
+  heatChargePerS?: number;
+  /** The push button asks both motors for their all, and stops the turbo's charging while held (`HAS_BUTTON_OVERRIDE`) */
+  buttonOverride?: boolean;
+  /**
+   * A KERS's (kers.ini): only braking fills it, in any gear (not the engine's overrun), and only with the driven
+   * wheels turning at 3 rad/s or more
+   */
+  brakeChargeOnly?: boolean;
+  /** The AI holds the push button (`buttonOverride`) where the next braking is over 100 m away, below the top two gears */
+  aiButton?: boolean;
+}
+
+/** One of a hybrid's modes (`ElectricDriveData`): what each motor delivers in it, and whether the engine charges */
+export interface ElectricDriveMode {
+  /** Its name, as the driver reads it (Race Hybrid, Hot Lap…) */
+  name: string;
+  /** The share (0..1) of the torque of the motor at the gearbox that it delivers (`DeliveryControl`); absent: none */
+  crank?: DeliveryControl;
+  /** The same for the motor on the other axle (`eAxle`); absent: none */
+  axle?: DeliveryControl;
+  /**
+   * The power the engine charges the battery with through the motor at the gearbox at part throttle (W): a mode that
+   * holds the charge. Below `holdCharge` the engine charges at part throttle before the motor deploys there, and the
+   * motors deliver less, down to nothing half the battery below it, so the charge settles where what they deliver meets
+   * what comes back; above it the engine charges only where the mode leaves the motor idle, up to full. Absent or 0: a
+   * mode that spends the battery, charged only by braking and lifting
+   */
+  engineChargeW?: number;
+  /** The charge (0..1) a mode that holds it keeps the battery at (`engineChargeW`); default 0.8 */
+  holdCharge?: number;
+}
+
+/** What a delivery control reads (`DeliveryStage.input`) */
+export type DeliveryInput =
+  | 'throttle'
+  | 'brake'
+  | 'gear'
+  | 'speedKmh'
+  | 'rpm'
+  | 'slipRatioMax'
+  | 'slipRatioAvg'
+  | 'latG'
+  | 'steer'
+  | 'oversteer'
+  | 'frontSlipAngleMax'
+  | 'frontSlipAngleAvg'
+  | 'rearSlipAngleMax'
+  | 'rearSlipAngleAvg'
+  | 'rearSpeedRatio'
+  | 'none';
+
+export const DELIVERY_INPUTS: ReadonlySet<DeliveryInput> = new Set<DeliveryInput>([
+  'throttle',
+  'brake',
+  'gear',
+  'speedKmh',
+  'rpm',
+  'slipRatioMax',
+  'slipRatioAvg',
+  'latG',
+  'steer',
+  'oversteer',
+  'frontSlipAngleMax',
+  'frontSlipAngleAvg',
+  'rearSlipAngleMax',
+  'rearSlipAngleAvg',
+  'rearSpeedRatio',
+  'none',
+]);
+
+/**
+ * A motor's delivery control, as Assetto Corsa's ERS controllers are written: stages taken in turn, each a table of one
+ * input (`DeliveryStage`) added to or multiplying the value so far (from 0), which its limits then hold. The result,
+ * held to 0..1, is the share of the motor's torque table it delivers
+ */
+export type DeliveryControl = ReadonlyArray<DeliveryStage>;
+
+export interface DeliveryStage {
+  input: DeliveryInput;
+  /** Added to the value so far, or multiplying it */
+  combine: 'add' | 'mult';
+  /**
+   * input → value. The pedals 0..1; the driven wheels' slip ratios (their most and their mean, signed); slip angles in
+   * degrees (an axle's mean signed, its most by size); the oversteer (the rear axle's mean slip angle by size past the
+   * front's) in degrees; g sideways in g, by size; the steering −1..1; the rear wheels' speed over the front's (0 with
+   * the front still); `none` reads 0 (the table's value at 0: a constant)
+   */
+  lut: LutPoints;
+  /** The value so far is held between these */
+  min: number;
+  max: number;
+  /**
+   * The table's value follows its input with this time constant (s), from 0 when the mode is chosen, and takes it at once
+   * within 0.001 of it; absent: at once
+   */
+  filterS?: number;
 }
 
 export interface BrakesData {
@@ -1212,6 +1436,10 @@ export interface CarPhysicsConfig {
   drivenAxle?: 'front' | 'rear';
   /** Four-wheel drive: the other axle is driven through a centre coupling (`AwdData`); absent: two-wheel drive */
   awd?: AwdData;
+  /** An electric motor on the axle the engine doesn't drive (`EAxleData`); absent: none */
+  eAxle?: EAxleData;
+  /** A hybrid's or an electric car's own drive modes and battery (`ElectricDriveData`), in place of the performance modes */
+  electricDrive?: ElectricDriveData;
   chassis: ChassisData;
   engine: EngineData;
   ers: ERSData;

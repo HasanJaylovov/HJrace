@@ -2,7 +2,9 @@
 
 A local clone of LibreCorsa includes one circuit, RISE Motordrome; all other hosted circuits live in R2 and are gitignored. This guide explains how to convert an Assetto Corsa track mod for a local build, as well as how to model and build an original circuit from scratch in Blender.
 
-To extract a track mod from an F1 25 `.erp` archive instead, see [Porting a circuit from an F1 25 mod](PORTING-F1-MODS.md). Because the mod converter evolved circuit by circuit, expect to read through `port_ac_track.py` and add track-specific overrides for new conversions.
+To extract a track mod from an F1 25 `.erp` archive instead, see [Porting a circuit from an F1 25 mod](PORTING-F1-MODS.md).
+
+Most Assetto Corsa mods convert with no settings at all: of the 260 circuit folders in one player's library, nearly nine in ten did, and most of the rest weren't whole circuits ([Converter coverage](converter-coverage.md)). The hand-written entries and override keys below are for the circuits the game hosts and for the mods that need a fix. If you make circuit mods, [Making a mod that converts cleanly](#making-a-mod-that-converts-cleanly) lists what helps.
 
 ## Prerequisites
 
@@ -80,9 +82,40 @@ uv run --python 3.14 --no-project --with-requirements scripts/tracks/requirement
 Files consumed from the mod directory:
 
 - `.kn5` models (visual geometry plus physics meshes identified by surface naming)
-- `ai/fast_lane.ai` (**required**; provides centreline and track widths)
+- `ai/fast_lane.ai` (the centreline and track widths; a layout without one borrows another layout's lane that runs on its road, else its course is traced along its road, and the import says which)
 - `ai/pit_lane.ai` (optional pit lane spline)
 - `data/surfaces.ini`, `sections.ini`, `drs_zones.ini`, `cameras.ini`, and `groove.ini` (all optional)
+
+### Making a mod that converts cleanly
+
+This list comes from converting every circuit in one player's Assetto Corsa library ([Converter coverage](converter-coverage.md)). The converter guesses whatever a mod leaves out, and each item below is one of those guesses, or one of the reasons a mod didn't convert at all.
+
+To see what the converter will make of a folder, in seconds and without converting it, run:
+
+```bash
+npm run mod -- inspect <track folder>
+```
+
+It lists each layout, every value it reads or guesses, the models it leaves out, and why a folder can't be converted.
+
+- **Ship the whole circuit.** About half of the folders that failed weren't circuits: they were add-ons and updates for a circuit installed separately, holding a layout's AI lane and settings, cameras, or Custom Shaders Patch configs, without the `.kn5` models. The converter refuses these and tells the player to convert the circuit's own folder. If yours is an update, add a `track_link.txt` saying where to get the circuit; the message names it.
+- **Fill in `ui_track.json` for every layout.** The values left out most often:
+  - **`author`**: missing in about a third of layouts. The converter then guesses the credit.
+  - **`description`**: two thirds of layouts give only the circuit's name.
+  - **The layout's own `name`**: missing in a quarter of layouts.
+  - **`city`, `country`, `pitboxes`**: give these too.
+- **Give each layout its own AI lane (`ai/fast_lane.ai`).** Without one, the converter borrows another layout's lane that runs on the same road. Failing that, it traces the course along the road, and the player has to drive it once to check it. A layout with no lane whose road doesn't close into a loop can't be converted.
+- **Mark point-to-point runs.** For a hill climb or a rally stage:
+  - Tag it `hillclimb`, `a2b` or `point-to-point` (in `tags` or `run`).
+  - Put Assetto Corsa's start and finish gates (`AC_AB_START_*`, `AC_AB_FINISH_*`) in its models.
+  - A lane whose ends are far apart is converted as a run from a start to a finish.
+  - A hill climb whose lane is a loop and whose models have no gates is converted as a closed circuit.
+- **Describe surfaces honestly in `data/surfaces.ini`.** Each key is sorted into road, kerb, run-off, grass, gravel, wall or pit by its name (`KERB`, `SAND`, `GRASS`, `WALL`…), its `IS_PITLANE`, `IS_VALID_TRACK` and `FRICTION`, and its sound. A valid surface with a friction of 0.9 or more is road. Below that, or off the track, it is run-off. The import prints each key with the kind it chose.
+- **Placed models are fine; moving ones aren't.** Models that `models_<layout>.ini` moves with `POSITION` or `ROTATION` are drawn where the game puts them, and driven where they are physics surfaces. These are left out, and the import lists them:
+  - Assetto Corsa's moving and animated objects (`DYNAMIC_OBJECT`, `extension/`): about one circuit in four has some. Build what must be there into a `.kn5`.
+  - Models the `.ini` names that aren't in the folder. Match the file names' case too: Linux and macOS disks tell `Pit.kn5` from `pit.kn5`.
+- **Don't encrypt the models.** An encrypted `.kn5` can't be read, so the circuit can't be converted.
+- **Keep the map to a circuit's size.** A whole region's free-roam map is built along its course only, and a course spreading over more than about 8 by 9 km is too large to convert as one circuit.
 
 ## Building a circuit in Blender
 

@@ -58,6 +58,7 @@ const ENGINE_MAPS: Record<number, { tag: "quali" | "race" | "smooth" | "lean" | 
 };
 
 const ERS_MODES = ["CHR", "LIC", "BAL", "RAC", "PSH"] as const;
+const EMPTY_MODES: readonly string[] = [];
 
 /**
  * The tuner's words in the current language, resolved once per language: the tuner redraws with every telemetry tick.
@@ -270,7 +271,10 @@ export const TunerMfdPanel: React.FC<TunerMfdPanelProps> = ({
   const text = useTunerText();
   const tuner = telemetry.liveTuner ?? FALLBACK_TUNER;
 
-  const dials = useMemo(() => ALL_DIALS.filter((d) => (d.id === "ers_mode" ? tuner.hasErs : true)), [tuner.hasErs]);
+  // A hybrid's or an electric car's own modes (`LiveTunerState.driveModes`) take the ERS dial's place, where it has two or more
+  const driveModes = tuner.driveModes ?? EMPTY_MODES;
+  const hasDriveModes = driveModes.length > 1;
+  const dials = useMemo(() => ALL_DIALS.filter((d) => (d.id === "ers_mode" ? tuner.hasErs || hasDriveModes : true)), [tuner.hasErs, hasDriveModes]);
 
   // The dial by id: on a car without ERS the list is shorter, and an index would land on a different dial
   const [dialId, setDialId] = useState<MfdDialId>("tc1");
@@ -393,13 +397,17 @@ export const TunerMfdPanel: React.FC<TunerMfdPanelProps> = ({
           emit({ engineMap: Math.max(1, Math.min(5, tuner.engineMap + dir)) });
           break;
         case "ers_mode": {
+          if (hasDriveModes) {
+            emit({ driveMode: Math.max(0, Math.min(driveModes.length - 1, (tuner.driveMode ?? 0) + dir)) });
+            break;
+          }
           const cur = Math.max(0, ERS_MODES.indexOf(tuner.ersMode as (typeof ERS_MODES)[number]));
           emit({ ersMode: ERS_MODES[Math.max(0, Math.min(ERS_MODES.length - 1, cur + dir))] });
           break;
         }
       }
     },
-    [activeDial.id, emit, triggerFlash, tuner]
+    [activeDial.id, emit, triggerFlash, tuner, hasDriveModes, driveModes]
   );
 
   // Keep latest callbacks in a ref for the keyboard and bound device MFD event listeners
@@ -501,6 +509,10 @@ export const TunerMfdPanel: React.FC<TunerMfdPanelProps> = ({
           off: false,
         };
       case "ers_mode": {
+        if (hasDriveModes) {
+          const at = Math.max(0, Math.min(driveModes.length - 1, tuner.driveMode ?? 0));
+          return { text: driveModes[at], tag: "", segments: driveModes.length, filled: at + 1, off: false };
+        }
         const idx = Math.max(0, ERS_MODES.indexOf(tuner.ersMode as (typeof ERS_MODES)[number]));
         return {
           text: tuner.ersMode,
@@ -511,7 +523,7 @@ export const TunerMfdPanel: React.FC<TunerMfdPanelProps> = ({
         };
       }
     }
-  }, [activeDial.id, tuner, text]);
+  }, [activeDial.id, tuner, text, hasDriveModes, driveModes]);
 
   if (embedded && hidden) return null;
 

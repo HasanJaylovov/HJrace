@@ -1208,6 +1208,9 @@
     "freeHintTouch": "드래그하여 둘러보기 · 종료하려면 일시 정지 또는 리플레이 카메라 메뉴 사용",
     "freeHintKeys": "드래그: 시점 · WASD: 이동 · Q/E: 고도 · 스크롤: 속도 · R: 초기화 · {key}: 종료"
   },
+  "driveModeToast": {
+    "label": "주행 모드"
+  },
   "ffbPairPrompt": {
     "region": "포스 피드백",
     "text": "포스 피드백용 휠 페어링",

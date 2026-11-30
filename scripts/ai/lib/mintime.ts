@@ -5,7 +5,7 @@
  *
  * Needs `uv` on PATH; the solver's packages (scripts/ai/mintime/requirements.txt) are fetched on the first run.
  */
-import { spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -94,7 +94,22 @@ export function mintimeProblem(
   };
 }
 
-export function mintimeLine(
+/**
+ * Runs the solver without holding the thread: the optimiser's workers search and drive meanwhile, and its progress
+ * line keeps coming
+ */
+function runSolver(args: string[], verbose: boolean): Promise<{ status: number | null; stderr: string; error?: Error }> {
+  return new Promise((resolve) => {
+    const p = spawn('uv', args, { stdio: ['ignore', verbose ? 'inherit' : 'pipe', 'pipe'] });
+    let stderr = '';
+    p.stdout?.resume();
+    p.stderr!.setEncoding('utf8').on('data', (d: string) => (stderr += d));
+    p.on('error', (error) => resolve({ status: null, stderr, error }));
+    p.on('close', (status) => resolve({ status, stderr }));
+  });
+}
+
+export async function mintimeLine(
   t: AiTrack,
   bounds: LineBounds,
   start: ArrayLike<number>,
@@ -102,17 +117,16 @@ export function mintimeLine(
   vehicle: VehicleModelId,
   chassis: MintimeChassis,
   opts: MintimeOptions = {}
-): MintimeLine | null {
+): Promise<MintimeLine | null> {
   const problem = mintimeProblem(t, bounds, start, startV, vehicle, chassis, opts);
   if (!problem) return null;
   const dir = mkdtempSync(join(tmpdir(), 'mintime-'));
   try {
     const inPath = join(dir, 'problem.json'), outPath = join(dir, 'line.json');
     writeFileSync(inPath, JSON.stringify(problem));
-    const r = spawnSync(
-      'uv',
+    const r = await runSolver(
       ['run', '--no-project', '--python', '3.12', '--with-requirements', 'scripts/ai/mintime/requirements.txt', 'python', '-I', 'scripts/ai/mintime/solve.py', inPath, outPath],
-      { encoding: 'utf8', stdio: ['ignore', opts.verbose ? 'inherit' : 'pipe', 'pipe'], maxBuffer: 64 << 20 }
+      !!opts.verbose
     );
     const tail = (r.stderr ?? '').split('\n').filter((l) => l.startsWith('mintime:'));
     for (const l of tail) (opts.log ?? console.log)(l);

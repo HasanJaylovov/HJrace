@@ -311,7 +311,8 @@
     "board": "Tur tablosunu aç / kapat",
     "headlights": "Farlar açık / kapalı",
     "headlightFlash": "Selektör (basılı tut)",
-    "pitLimiter": "Pit hız sınırlayıcı"
+    "pitLimiter": "Pit hız sınırlayıcı",
+    "driveMode": "Sonraki sürüş modu (hibrit / elektrikli)"
   },
   "padActions": {
     "shiftUp": "Vites yükselt",
@@ -337,7 +338,8 @@
     "board": "Tur tablosunu aç / kapat",
     "headlights": "Farlar (bas: selektör, basılı tut: aç / kapa)",
     "headlightFlash": "Selektör (basılı tut)",
-    "pitLimiter": "Pit hız sınırlayıcı"
+    "pitLimiter": "Pit hız sınırlayıcı",
+    "driveMode": "Sonraki sürüş modu (hibrit / elektrikli)"
   },
   "pedals": {
     "throttle": "Gaz",

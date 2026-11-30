@@ -6,7 +6,8 @@ Decodes embedded FSB5 audio streams (PCM16 or FMOD Vorbis) directly without requ
 FMOD runtime, inspects FMOD Studio PMLB parameter layouts and INST autopitch reference RPMs when
 requested, resamples each loop to match its FMOD autopitch root at the manifest anchor RPM, creates
 click-free equal-power crossfaded loops, levels RMS across the RPM range, and encodes Ogg Vorbis
-via /opt/homebrew/bin/ffmpeg.
+via /opt/homebrew/bin/ffmpeg. `--ffmpeg none` decodes and encodes with soundfile instead (the built-in codec: no
+ffmpeg or libvorbis, as the mod importer runs it on a player's machine).
 
 Usage:
   uv run --python 3.14 --no-project --with numpy --with scipy --with fsb5 python -P scripts/audio/port_ac_bank.py --list "/path/to/car.bank"
@@ -17,6 +18,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import io
 import json
 import os
 import re
@@ -25,7 +27,9 @@ import struct
 import subprocess
 import sys
 import tempfile
+import traceback
 import wave
+import zlib
 from pathlib import Path
 from typing import Any
 
@@ -48,10 +52,18 @@ def resolve_bank_path(raw: str | Path, banks_root: Path = BANKS_ROOT) -> Path:
     return p if p.is_absolute() else banks_root / p
 
 
+# FSB5's codec number for FMOD's own ADPCM (FADPCM), which fsb5 has no name for
+FSB5_FADPCM = 16
+
+
 def load_fsbs_from_bank(bank_path: str | Path) -> tuple[list[tuple[fsb5.FSB5, Any]], bytes]:
-    """Load all FSB5 containers embedded in an FMOD .bank file and return [(fsb, sample), ...] plus raw bytes."""
+    """Load all FSB5 containers embedded in an FMOD .bank file and return [(fsb, sample), ...] plus raw bytes.
+
+    A container in FADPCM (`decode_fadpcm`) is read with its codec number standing in as one fsb5 knows (the sample
+    headers and data don't depend on it), then given back its own: its `header.mode` is 16"""
     raw = Path(bank_path).read_bytes()
     items: list[tuple[fsb5.FSB5, Any]] = []
+    counts: list[int] = []
     pos = 0
     while True:
         idx = raw.find(b"FSB5", pos)
@@ -59,29 +71,410 @@ def load_fsbs_from_bank(bank_path: str | Path) -> tuple[list[tuple[fsb5.FSB5, An
             break
         pos = idx + 4
         try:
-            f = fsb5.FSB5(raw[idx:])
+            fadpcm = idx + 28 <= len(raw) and struct.unpack_from("<I", raw, idx + 24)[0] == FSB5_FADPCM
+            if fadpcm:
+                patched = bytearray(raw[idx:])
+                struct.pack_into("<I", patched, 24, 0)
+                f = fsb5.FSB5(bytes(patched))
+                f.header = f.header._replace(mode=FSB5_FADPCM)
+            else:
+                f = fsb5.FSB5(raw[idx:])
             for s in f.samples:
                 items.append((f, s))
+            counts.append(len(f.samples))
         except Exception:
             continue
     if not items:
         raise ValueError(f"No valid FSB5 container found inside {bank_path}")
+    _FSB5_COUNTS[str(Path(bank_path).resolve())] = counts
     return items, raw
 
 
+# How many subsounds each FSB5 container of a bank holds, in the order load_fsbs_from_bank reads them (by the bank's
+# resolved path): a bank whose recordings are split over several containers (PCM and Vorbis, as many mods' are) numbers
+# each recording within its own container, and FmodEventTables turns that into load_fsbs_from_bank's index
+_FSB5_COUNTS: dict[str, list[int]] = {}
+
+
+def fsb5_container_counts(bank_path: str | Path) -> list[int]:
+    key = str(Path(bank_path).resolve())
+    if key not in _FSB5_COUNTS:
+        try:
+            load_fsbs_from_bank(bank_path)
+        except ValueError:
+            _FSB5_COUNTS[key] = []
+    return _FSB5_COUNTS[key]
+
+
+def guids_txt_for(bank_path: str | Path) -> Path | None:
+    """The GUIDs.txt naming a bank's events: the one beside it (any case), else, for a car in the game's own folders
+    (content/cars/<car>/sfx/<car>.bank: Kunos's cars bring none of their own), the game's content/sfx/GUIDs.txt"""
+    sfx = Path(bank_path).parent
+    for d in (sfx, sfx.parent.parent.parent / "sfx" if sfx.parent.parent.name.lower() == "cars" else None):
+        if d is None or not d.is_dir():
+            continue
+        found = next((f for f in d.iterdir() if f.name.lower() == "guids.txt" and f.is_file()), None)
+        if found is not None:
+            return found
+    return None
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# FMOD's FADPCM (FSB5 codec 16), which neither fsb5 nor ffmpeg decodes. Each channel is a run of 0x8C-byte frames,
+# interleaved frame by frame: a frame is a 12-byte header (eight 4-bit predictor indices, eight 4-bit shifts, and the
+# two previous output samples, so that every frame decodes on its own) and 256 4-bit residuals, in eight groups of 32
+# that each use one predictor and one shift. A sample is (residual << (6 + shift) + c1 * s[-1] - c2 * s[-2]) >> 6,
+# clamped to 16 bits: XA/PSX ADPCM's second-order predictors. The layout and predictor table are those vgmstream
+# documents for FMOD's codec. Each frame's header repeats the last two samples of the frame before it, so a decode can
+# check itself: `fadpcm_continuity` is how often they agree (1.0 for a faithful decode)
+# ---------------------------------------------------------------------------------------------------------------------
+
+FADPCM_FRAME = 0x8C
+FADPCM_SAMPLES = 256
+# (c1, c2) by predictor index (an index past 6 wraps round: 9 is 2)
+FADPCM_COEFS = np.array([[0, 0], [60, 0], [122, 60], [115, 52], [98, 55], [0, 0], [0, 0]], np.int64)
+
+
+def _fadpcm_frames(data: bytes, channels: int) -> np.ndarray:
+    n = len(data) // FADPCM_FRAME
+    n -= n % max(1, channels)
+    return np.frombuffer(data, np.uint8, n * FADPCM_FRAME).reshape(n, FADPCM_FRAME)
+
+
+def _fadpcm_decode_frames(fr: np.ndarray) -> np.ndarray:
+    """Frames (n, 0x8C) decoded to (n, 256) int16, every frame at once (each starts from its own header)"""
+    head = fr[:, :12].copy()
+    coefs = head[:, 0:4].view("<u4")[:, 0].astype(np.int64)
+    shifts = head[:, 4:8].view("<u4")[:, 0].astype(np.int64)
+    h1 = head[:, 8:10].view("<i2")[:, 0].astype(np.int64)
+    h2 = head[:, 10:12].view("<i2")[:, 0].astype(np.int64)
+    words = fr[:, 12:].copy().view("<u4").astype(np.int64)
+    out = np.empty((len(fr), FADPCM_SAMPLES), np.int16)
+    for g in range(8):
+        index = ((coefs >> (4 * g)) & 0xF) % 7
+        c1, c2 = FADPCM_COEFS[index, 0], FADPCM_COEFS[index, 1]
+        scale = 6 + ((shifts >> (4 * g)) & 0xF)
+        for j in range(4):
+            w = words[:, 4 * g + j]
+            for k in range(8):
+                nib = (w >> (4 * k)) & 0xF
+                nib = np.where(nib >= 8, nib - 16, nib)
+                s = np.clip(((nib << scale) + h1 * c1 - h2 * c2) >> 6, -32768, 32767)
+                out[:, 32 * g + 8 * j + k] = s
+                h2, h1 = h1, s
+    return out
+
+
+def decode_fadpcm(data: bytes, channels: int, frames: int) -> np.ndarray:
+    """A FADPCM subsound's bytes as float32 (frames, channels), at its own rate"""
+    fr = _fadpcm_frames(data, channels)
+    pcm = _fadpcm_decode_frames(fr)
+    ch = max(1, channels)
+    x = np.stack([pcm[c::ch].reshape(-1) for c in range(ch)], axis=1)
+    if frames and frames < len(x):
+        x = x[:frames]
+    return x.astype(np.float32) / 32768.0
+
+
+def fadpcm_continuity(data: bytes, channels: int) -> float:
+    """The share of FADPCM frames whose header's two previous samples are the last two the frame before decoded to
+    (within one step): a check of the decoder against the encoder's own bookkeeping"""
+    fr = _fadpcm_frames(data, channels)
+    pcm = _fadpcm_decode_frames(fr).astype(np.int64)
+    ch = max(1, channels)
+    hist = fr[:, 8:12].copy().view("<i2").astype(np.int64)
+    ok = n = 0
+    for c in range(ch):
+        p, h = pcm[c::ch], hist[c::ch]
+        if len(p) < 2:
+            continue
+        good = (np.abs(h[1:, 0] - p[:-1, -1]) <= 1) & (np.abs(h[1:, 1] - p[:-1, -2]) <= 1)
+        ok += int(good.sum())
+        n += len(good)
+    return ok / n if n else 1.0
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# The built-in codec (`--ffmpeg none`, what the mod importer uses): no ffmpeg and no libvorbis on the machine, so a
+# player's launcher can port a bank on Windows, macOS and Linux alike. soundfile's wheel carries libsndfile, with Ogg
+# Vorbis in it, on each of them. FMOD stores a Vorbis sample as bare audio packets and names its setup header by a
+# CRC32 of it (fsb5's table: the libvorbisenc quality, channels and rate that made it). libsndfile's encoder is
+# libvorbisenc, so encoding a moment of silence at that quality makes the same setup header, checked against the CRC;
+# the identification and comment headers and the Ogg pages around the packets are written here. fsb5's own rebuild
+# (the hand-made configs' ports) calls libvorbis through ctypes instead, which a stock Windows has no copy of.
+# ---------------------------------------------------------------------------------------------------------------------
+
+# Bits reversed in each byte: the Ogg page checksum is zlib's CRC32 with its bits the other way round
+_REV8 = bytes(int(f"{i:08b}"[::-1], 2) for i in range(256))
+# A Vorbis setup header by its CRC32: (header, short block size, long block size, each mode's long-block flag)
+_VORBIS_SETUPS: dict[int, tuple[bytes, int, int, list[int]]] = {}
+
+
+class SampleError(ValueError):
+    """A subsound of the bank that can't be decoded: the automatic config leaves it out and picks again"""
+
+    def __init__(self, index: int, name: str, why: str) -> None:
+        super().__init__(f"its sample {name} can't be decoded ({why})")
+        self.index = index
+
+
+def _ogg_crc(data: bytes) -> int:
+    c = zlib.crc32(data.translate(_REV8), 0xFFFFFFFF) ^ 0xFFFFFFFF
+    return int(f"{c:032b}"[::-1], 2)
+
+
+def _ogg_packets(data: bytes) -> list[bytes]:
+    """The packets of an Ogg stream, in order (one logical stream)"""
+    pos, packets, cur = 0, [], b""
+    while pos + 27 <= len(data) and data[pos : pos + 4] == b"OggS":
+        nseg = data[pos + 26]
+        body = pos + 27 + nseg
+        for size in data[pos + 27 : body]:
+            cur += data[body : body + size]
+            body += size
+            if size < 255:
+                packets.append(cur)
+                cur = b""
+        pos = body
+    return packets
+
+
+class _Bits:
+    """Vorbis's bit reader: least significant bit first"""
+
+    def __init__(self, data: bytes) -> None:
+        self.v = int.from_bytes(data, "little")
+        self.p = 0
+        self.n = len(data) * 8
+
+    def read(self, n: int) -> int:
+        if self.p + n > self.n:
+            raise ValueError("the setup header ends early")
+        r = (self.v >> self.p) & ((1 << n) - 1)
+        self.p += n
+        return r
+
+
+def _vorbis_modes(setup: bytes, channels: int) -> list[int]:
+    """Each mode's long-block flag, read past the codebooks, floors, residues and mappings (Vorbis I spec, 4.2.4): an
+    audio packet's first bits name its mode, so its block size and the stream's granule positions follow from these"""
+    b = _Bits(setup)
+    if b.read(8) != 5:
+        raise ValueError("not a setup header")
+    b.read(48)
+    for _ in range(b.read(8) + 1):
+        if b.read(24) != 0x564342:
+            raise ValueError("a codebook's sync pattern is missing")
+        dims, entries = b.read(16), b.read(24)
+        if b.read(1):  # ordered
+            b.read(5)
+            done = 0
+            while done < entries:
+                done += b.read((entries - done).bit_length())
+        else:
+            sparse = b.read(1)
+            for _ in range(entries):
+                if not sparse or b.read(1):
+                    b.read(5)
+        lookup = b.read(4)
+        if lookup in (1, 2):
+            b.read(64)
+            value_bits = b.read(4) + 1
+            b.read(1)
+            if lookup == 1:
+                n = int(entries ** (1.0 / dims))
+                while (n + 1) ** dims <= entries:
+                    n += 1
+                while n**dims > entries:
+                    n -= 1
+            else:
+                n = entries * dims
+            b.read(n * value_bits)
+        elif lookup:
+            raise ValueError(f"codebook lookup type {lookup}")
+    for _ in range(b.read(6) + 1):
+        b.read(16)
+    for _ in range(b.read(6) + 1):
+        kind = b.read(16)
+        if kind == 0:
+            b.read(54)
+            for _ in range(b.read(4) + 1):
+                b.read(8)
+        elif kind == 1:
+            classes = [b.read(4) for _ in range(b.read(5))]
+            dims_of = []
+            for _ in range(max(classes) + 1 if classes else 0):
+                dims_of.append(b.read(3) + 1)
+                sub = b.read(2)
+                if sub:
+                    b.read(8)
+                b.read(8 << sub)
+            b.read(2)
+            range_bits = b.read(4)
+            b.read(range_bits * sum(dims_of[c] for c in classes))
+        else:
+            raise ValueError(f"floor type {kind}")
+    for _ in range(b.read(6) + 1):
+        if b.read(16) > 2:
+            raise ValueError("residue type")
+        b.read(72)
+        n_classes = b.read(6) + 1
+        b.read(8)
+        cascades = []
+        for _ in range(n_classes):
+            low = b.read(3)
+            cascades.append((b.read(5) if b.read(1) else 0) * 8 + low)
+        b.read(8 * sum(bin(c).count("1") for c in cascades))
+    channel_bits = (channels - 1).bit_length()
+    for _ in range(b.read(6) + 1):
+        if b.read(16) != 0:
+            raise ValueError("mapping type")
+        submaps = b.read(4) + 1 if b.read(1) else 1
+        if b.read(1):
+            b.read((b.read(8) + 1) * 2 * channel_bits)
+        if b.read(2):
+            raise ValueError("a mapping's reserved bits are set")
+        if submaps > 1:
+            b.read(4 * channels)
+        b.read(24 * submaps)
+    modes = []
+    for _ in range(b.read(6) + 1):
+        modes.append(b.read(1))
+        b.read(40)
+    if not b.read(1):
+        raise ValueError("the setup header's framing bit is missing")
+    return modes
+
+
+def _vorbis_setup(crc: int) -> tuple[bytes, int, int, list[int]]:
+    """The setup header FMOD's CRC32 names, made by libsndfile's encoder at its quality, channels and rate"""
+    if crc in _VORBIS_SETUPS:
+        return _VORBIS_SETUPS[crc]
+    import soundfile
+    from fsb5.vorbis_headers import lookup
+
+    if crc not in lookup:
+        raise ValueError(f"an unknown Vorbis setup, CRC32 {crc}")
+    quality, channels, rate = lookup[crc]
+    # fsb5's mapping of FMOD's quality (1 to 100) to libvorbisenc's; libsndfile's compression level is 1 minus that
+    vq = -0.1 + 1.1 * (quality - 1) / 99
+    if not 0.0 <= vq <= 1.0:
+        raise ValueError(f"Vorbis quality {vq:.2f}, which libsndfile can't encode")
+    buf = io.BytesIO()
+    soundfile.write(buf, np.zeros((2048, channels), np.float32), rate, format="OGG", subtype="VORBIS", compression_level=1.0 - vq)
+    packets = _ogg_packets(buf.getvalue())
+    if len(packets) < 3 or zlib.crc32(packets[2]) != crc:
+        raise ValueError(f"libsndfile's Vorbis setup isn't the one FMOD used, CRC32 {crc}")
+    blocks = packets[0][28]
+    _VORBIS_SETUPS[crc] = (packets[2], 1 << (blocks & 15), 1 << (blocks >> 4), _vorbis_modes(packets[2], channels))
+    return _VORBIS_SETUPS[crc]
+
+
+def rebuild_vorbis(sample: Any) -> bytes:
+    """An FSB5 Vorbis subsound as an Ogg Vorbis stream, without libvorbis (see above). The last page's granule position
+    is the sample's own length, so a decoder ends the stream exactly there"""
+    vorbis_data = sample.metadata.get(fsb5.MetadataChunkType.VORBISDATA)
+    if vorbis_data is None:
+        raise ValueError("no Vorbis setup named")
+    setup, short, long_, modes = _vorbis_setup(vorbis_data.crc32)
+    channels, rate = int(sample.channels), int(sample.frequency)
+    ident = b"\x01vorbis" + struct.pack("<IBIiii", 0, channels, rate, 0, 0, 0)
+    ident += bytes([(short.bit_length() - 1) | ((long_.bit_length() - 1) << 4), 1])
+    vendor = b"LibreCorsa port_ac_bank"
+    comment = b"\x03vorbis" + struct.pack("<I", len(vendor)) + vendor + struct.pack("<I", 0) + b"\x01"
+
+    # The audio packets (each after its 16-bit length) and the granule position each ends on
+    data = bytes(sample.data)
+    mode_bits = (len(modes) - 1).bit_length()
+    packets: list[tuple[bytes, int]] = []
+    pos, granule, previous = 0, 0, 0
+    while pos + 2 <= len(data):
+        size = struct.unpack_from("<H", data, pos)[0]
+        pos += 2
+        if size == 0 or pos + size > len(data):
+            break
+        packet = data[pos : pos + size]
+        pos += size
+        mode = (packet[0] >> 1) & ((1 << mode_bits) - 1)
+        # A packet that isn't audio ends the stream: a few banks hold other bytes after a sample's last good packet
+        if packet[0] & 1 or mode >= len(modes):
+            break
+        block = long_ if modes[mode] else short
+        granule = granule + (block + previous) // 4 if previous else 0
+        previous = block
+        packets.append((packet, granule))
+    if not packets:
+        raise ValueError("no audio packets")
+    total = int(sample.samples)
+    if 0 < total < packets[-1][1]:
+        packets[-1] = (packets[-1][0], total)
+
+    out = bytearray()
+    sequence = 0
+
+    def page(lacing: list[int], body: bytes, granule: int, flags: int) -> None:
+        nonlocal sequence
+        header = bytearray(b"OggS" + bytes([0, flags]) + struct.pack("<qIII", granule, 1, sequence, 0) + bytes([len(lacing)]) + bytes(lacing))
+        header[22:26] = struct.pack("<I", _ogg_crc(bytes(header) + body))
+        out.extend(header)
+        out.extend(body)
+        sequence += 1
+
+    def lace(n: int) -> list[int]:
+        return [255] * (n // 255) + [n % 255]
+
+    page(lace(len(ident)), ident, 0, 2)
+    page(lace(len(comment)) + lace(len(setup)), comment + setup, 0, 0)
+    lacing: list[int] = []
+    body = bytearray()
+    last, continued = -1, 0
+    for packet, granule in packets:
+        segments = lace(len(packet))
+        if lacing and (len(lacing) + len(segments) > 255 or len(body) + len(packet) > 8192):
+            page(lacing, bytes(body), last, continued)
+            lacing, body, continued = [], bytearray(), 0
+        # A packet longer than a page's 255 segments goes on over the next page
+        while len(segments) > 255:
+            page(segments[:255], packet[: 255 * 255], -1, continued)
+            packet, segments, continued = packet[255 * 255 :], segments[255:], 1
+        lacing += segments
+        body += packet
+        last = granule
+    page(lacing, bytes(body), last, continued | 4)
+    return bytes(out)
+
+
 def decode_sample(
-    fsb: fsb5.FSB5, sample: Any, target_sr: int = RATE, ffmpeg: str = FFMPEG_DEFAULT, raw_pcm16: bool = False
+    fsb: fsb5.FSB5, sample: Any, target_sr: int = RATE, ffmpeg: str | None = FFMPEG_DEFAULT, raw_pcm16: bool = False
 ) -> tuple[np.ndarray, int]:
     """Decode a single FSB5 subsound (PCM16 WAV or rebuilt Ogg Vorbis) to float32 (frames, channels) at target_sr.
 
     raw_pcm16 reads a PCM16 subsound's own bytes (frames x channels x 2) instead of fsb5's rebuilt WAV, whose data
-    chunk holds only frames x 2 bytes: half of a stereo sample (opt-in per car, `rawPcm16`)."""
+    chunk holds only frames x 2 bytes: half of a stereo sample (opt-in per car, `rawPcm16`). With no ffmpeg (None), a
+    Vorbis subsound is rebuilt and decoded by the built-in codec."""
     ch = int(sample.channels)
     sr = int(sample.frequency)
+    if int(fsb.header.mode) == FSB5_FADPCM:
+        x = decode_fadpcm(bytes(sample.data), ch, int(sample.samples))
+        if sr != target_sr and len(x) > 0:
+            g = np.gcd(sr, target_sr)
+            x = signal.resample_poly(x, target_sr // g, sr // g, axis=0).astype(np.float32)
+        return x, target_sr
     if raw_pcm16 and int(fsb.header.mode) == 2:  # FSB5 PCM16
         rebuilt = b"data" + struct.pack("<I", int(sample.samples) * ch * 2) + bytes(sample.data)
+    elif ffmpeg is None and int(fsb.header.mode) == 15:  # FSB5 Vorbis, the built-in codec
+        rebuilt = rebuild_vorbis(sample)
     else:
         rebuilt = bytes(fsb.rebuild_sample(sample))
+
+    if rebuilt[:4] == b"OggS" and ffmpeg is None:
+        import soundfile
+
+        x, sr = soundfile.read(io.BytesIO(rebuilt), dtype="float32", always_2d=True)
+        if sr != target_sr and len(x) > 0:
+            g = np.gcd(sr, target_sr)
+            x = signal.resample_poly(x, target_sr // g, sr // g, axis=0).astype(np.float32)
+        return x, target_sr
 
     if rebuilt[:4] == b"OggS":
         proc = subprocess.run(
@@ -129,6 +522,11 @@ def decode_sample(
 def list_bank_samples(bank_path: str | Path) -> list[dict[str, Any]]:
     """List all subsounds across all FSB5 containers in a .bank file."""
     items, _ = load_fsbs_from_bank(bank_path)
+    return sample_list(items)
+
+
+def sample_list(items: list[tuple[fsb5.FSB5, Any]]) -> list[dict[str, Any]]:
+    """list_bank_samples' list for a bank's subsounds already read"""
     meta_list: list[dict[str, Any]] = []
     for idx, (fsb, s) in enumerate(items):
         sr = int(s.frequency)
@@ -322,8 +720,12 @@ class FmodEventTables:
     def __init__(self, bank_path: str | Path) -> None:
         self.raw = Path(bank_path).read_bytes()
         self.event_paths: dict[bytes, str] = {}
-        guids_txt = Path(bank_path).parent / "GUIDs.txt"
-        if guids_txt.exists():
+        # Where each FSB5 container's recordings start in load_fsbs_from_bank's list (a WAV chunk names its container
+        # and its index within it)
+        counts = fsb5_container_counts(bank_path)
+        self._first = [int(sum(counts[:i])) for i in range(len(counts))]
+        guids_txt = guids_txt_for(bank_path)
+        if guids_txt is not None:
             for line in guids_txt.read_text(encoding="latin1").splitlines():
                 m = re.match(r"\{([0-9a-fA-F-]{36})\}\s+(event:\S+)", line.strip())
                 if m:
@@ -339,6 +741,8 @@ class FmodEventTables:
         self.buses: dict[bytes, dict[str, Any]] = {}
         self.effects: dict[bytes, dict[str, Any]] = {}
         self.events: dict[bytes, dict[str, Any]] = {}
+        # Event instruments (EVIT): the event each one plays inside its own (a nested event), by the instrument's guid
+        self.nested: dict[bytes, bytes] = {}
         # Modulators (MODU): what follows the guid and the target, by guid
         self.mods: dict[bytes, bytes] = {}
         self._walk(0, len(self.raw), None)
@@ -374,7 +778,11 @@ class FmodEventTables:
         t, ch = node["type"], node["chunks"]
         if t == "WAVS":
             for d in ch.get("WAV ", []):
-                self.wav_index[d[:16]] = struct.unpack_from("<H", d, 22)[0]
+                # Its container (u16 at 18) and its index in that container (u16 at 22): a bank with its recordings in
+                # two containers (PCM16 and Vorbis) numbers the second's from 0 again
+                container = struct.unpack_from("<H", d, 18)[0] if len(d) >= 20 else 0
+                first = self._first[container] if container < len(self._first) else 0
+                self.wav_index[d[:16]] = first + struct.unpack_from("<H", d, 22)[0]
         elif t == "PARM":
             d = ch["PRMB"][0]
             n = struct.unpack_from("<H", d, 21)[0]
@@ -443,6 +851,10 @@ class FmodEventTables:
             d = ch["EVTB"][0]
             params, _ = _fmod_guids(d, 93)
             self.events[d[:16]] = {"master": d[64:80], "params": params}
+        elif t == "EVIT" and ch.get("EVIB"):
+            d = ch["EVIB"][0]
+            if len(d) >= 32:
+                self.nested[d[:16]] = d[16:32]
 
     def event(self, name: str) -> bytes:
         """An event's guid by the end of its path ("engine_int"), from the GUIDs.txt beside the bank"""
@@ -833,14 +1245,25 @@ def level_signal(x: np.ndarray, target_rms: float, peak_ceiling: float = 0.92) -
     return y.astype(np.float32)
 
 
-def encode_ogg(ffmpeg: str, x: np.ndarray, out_path: Path, force_mono: bool | None = None, quality: int = 4) -> int:
-    """Encode float32 array (frames, ch) to Ogg Vorbis at RATE Hz, returning encoded channel count."""
+def encode_ogg(ffmpeg: str | None, x: np.ndarray, out_path: Path, force_mono: bool | None = None, quality: int = 4) -> int:
+    """Encode float32 array (frames, ch) to Ogg Vorbis at RATE Hz, returning encoded channel count (no ffmpeg, None:
+    the built-in codec)."""
     x = ensure_2d(x)
     use_mono = force_mono if force_mono is not None else is_effectively_mono(x)
     if use_mono and x.shape[1] > 1:
         x = x.mean(axis=1, keepdims=True)
     pcm = (np.clip(x, -1.0, 1.0) * 32767.0).astype("<i2")
     out_path.parent.mkdir(parents=True, exist_ok=True)
+    if ffmpeg is None:
+        # The built-in codec: libvorbisenc's quality q/10, as ffmpeg's -q:a q gives it, through libsndfile (whose
+        # compression level is 1 - quality). Written a block at a time: libsndfile's Vorbis writer is safest so
+        import soundfile
+
+        with soundfile.SoundFile(str(out_path), "w", RATE, pcm.shape[1], format="OGG", subtype="VORBIS",
+                                 compression_level=1.0 - quality / 10.0) as f:
+            for i in range(0, len(pcm), 8192):
+                f.write(pcm[i : i + 8192])
+        return int(pcm.shape[1])
     with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tf:
         tmp_wav = tf.name
     try:
@@ -1000,7 +1423,7 @@ def derive_transmission_from_engine(mid_on_x: np.ndarray, is_on: bool = True) ->
 class LazyBank:
     """On-demand decoder for an FMOD .bank file's FSB5 subsounds across all embedded FSB5 containers."""
 
-    def __init__(self, bank_path: str | Path, ffmpeg: str = FFMPEG_DEFAULT, raw_pcm16: bool = False) -> None:
+    def __init__(self, bank_path: str | Path, ffmpeg: str | None = FFMPEG_DEFAULT, raw_pcm16: bool = False) -> None:
         self.bank_path = Path(bank_path)
         self.ffmpeg = ffmpeg
         self.raw_pcm16 = raw_pcm16
@@ -1029,7 +1452,14 @@ class LazyBank:
 
         if idx not in self._cache:
             fsb, s = self.items[idx]
-            arr, _ = decode_sample(fsb, s, RATE, self.ffmpeg, self.raw_pcm16)
+            if self.ffmpeg is None:
+                # The built-in codec's failures name the sample, so an automatic config can pick another
+                try:
+                    arr, _ = decode_sample(fsb, s, RATE, self.ffmpeg, self.raw_pcm16)
+                except Exception as err:
+                    raise SampleError(idx, s.name, f"{type(err).__name__}: {err}") from err
+            else:
+                arr, _ = decode_sample(fsb, s, RATE, self.ffmpeg, self.raw_pcm16)
             self._cache[idx] = arr
         return self.items[idx][1].name, self._cache[idx]
 
@@ -1077,9 +1507,12 @@ def port_engine_from_bank(
     # (`eventsFromBank`) play on the same scale, so they keep their level against the engine
     scales: dict[str, float] = {}
     max_jump = 0.0
+    # (An automatic port's: the lowest rpm a loop sounds at)
+    floor: float | None = None
     for view, bank in (("int", int_bank), ("ext", ext_bank)):
         vs = spec[view]
-        mix = bank_engine_view(FmodEventTables(bank.bank_path), vs["event"], vs.get("fixed", {}))
+        # `mix`: the view's mix made already (an automatic port's, auto_engine_view)
+        mix = vs["mix"] if "mix" in vs else bank_engine_view(FmodEventTables(bank.bank_path), vs["event"], vs.get("fixed", {}))
         made: dict[str, list[tuple[dict[str, Any], str, np.ndarray, float]]] = {}
         for layer in ("on", "off"):
             made[layer] = []
@@ -1098,13 +1531,24 @@ def port_engine_from_bank(
                 made[layer].append((rec, sname, make_seamless_loop(part, LOOP_S, XFADE_S, RATE), rms(raw_x)))
         # The on-load mix at full throttle, its power averaged from idle to the limiter (the recordings are unrelated
         # sounds: their powers add)
-        on_full = _table_at(mix["layers"]["on"]["throttleGain"], 1.0)
-        idle = float(cfg.get("idleRpm") or min(rec["root"] for rec, *_ in made["on"]))
+        own = any("throttle" in rec for layer in made.values() for rec, *_ in layer)
+        if own:
+            # An automatic port's loops, each with its own throttle gain: every loop at its gain at full throttle (at a
+            # shut one, for an engine silent there)
+            at_t = 1.0 if any(_table_at(rec["throttle"], 1.0) > 0 for layer in made.values() for rec, *_ in layer) else 0.0
+            full = [(rec, native, _table_at(rec["throttle"], at_t)) for layer in made.values() for rec, _n, _l, native in layer]
+        else:
+            on_full = _table_at(mix["layers"]["on"]["throttleGain"], 1.0)
+            # (A bank whose engine has no on-load layer: its overrun, at a shut throttle)
+            level_layer, level_at = ("on", on_full) if made["on"] else ("off", _table_at(mix["layers"]["off"]["throttleGain"], 0.0))
+            full = [(rec, native, level_at) for rec, _n, _l, native in made[level_layer]]
+        idle = float(cfg.get("idleRpm") or min(rec["root"] for rec, *_ in full))
         grid = np.arange(idle, limiter + 1.0, 250.0)
-        power = [sum((native * _table_at(rec["gain"], r) * on_full) ** 2 for rec, _n, _l, native in made["on"]) for r in grid]
+        power = [sum((native * _table_at(rec["gain"], r) * at) ** 2 for rec, native, at in full) for r in grid]
         scale = BANK_MIX_RMS / max(1e-9, float(np.sqrt(np.mean(power))))
         scales[view] = scale
         specs[view] = {}
+        files: set[str] = set()
         for layer in ("on", "off"):
             specs[view][layer] = []
             for rec, sname, loop, native in made[layer]:
@@ -1113,6 +1557,12 @@ def port_engine_from_bank(
                 max_jump = max(max_jump, float(np.max(np.abs(loop[0] - loop[-1]))))
                 root = round(float(rec["root"]), 1)
                 fn = f"engine_{view}_{layer}_{int(round(root))}.ogg"
+                # (Two roots half an rpm apart, an automatic port's: a file each)
+                n = 2
+                while fn in files:
+                    fn = f"engine_{view}_{layer}_{int(round(root))}_{n}.ogg"
+                    n += 1
+                files.add(fn)
                 ch = encode_ogg(ffmpeg, loop, out_dir / fn, quality=4)
                 manifest["engine"][view].append(
                     {
@@ -1123,8 +1573,16 @@ def port_engine_from_bank(
                         "channels": ch,
                         "rms": round(rms(loop), 4),
                         "gain": [[round(x, 1), round(g * k, 5)] for x, g in rec["gain"]],
+                        # An automatic port's: the loop's own gain over the throttle, and its playback rate over rpm
+                        # where rpm / key would not give it (a pitch curve, a loop that does not follow the revs)
+                        **({"throttle": [[round(t, 4), round(g, 5)] for t, g in rec["throttle"]]} if "throttle" in rec else {}),
+                        **({"rate": [[round(x, 1), round(r, 5)] for x, r in rec["rate"]]} if "rate" in rec else {}),
                     }
                 )
+                if own:
+                    heard = [x for x, g in rec["gain"] if g > 1e-6]
+                    if heard:
+                        floor = min(floor, heard[0]) if floor is not None else heard[0]
                 specs[view][layer].append(f"{sname}#{rec['sample']}")
         # The highest recording last (the derived one-shots take it)
         for layer in ("on", "off"):
@@ -1132,9 +1590,11 @@ def port_engine_from_bank(
             specs[view][layer] = [s for _, s in pairs]
         tg = {layer: [[round(t, 4), round(g, 5)] for t, g in mix["layers"][layer]["throttleGain"]] for layer in ("on", "off")}
         manifest["throttleGain"][view] = tg
-        # The blend that one sin/cos pair would give: atan2 of the two gains, rising from [0, 0] to [1, 1]
-        ts = sorted({p[0] for layer in tg.values() for p in layer})
-        onness = [float(np.arctan2(_table_at(tg["on"], t), _table_at(tg["off"], t)) / (np.pi / 2)) for t in ts]
+        # The blend that one sin/cos pair would give: atan2 of the two gains, rising from [0, 0] to [1, 1] (an automatic
+        # port's layers' gains are flat: its loops' own throttle gains as they add up per layer, `blend`)
+        tb = {layer: mix["layers"][layer].get("blend", tg[layer]) for layer in ("on", "off")}
+        ts = sorted({p[0] for layer in tb.values() for p in layer})
+        onness = [float(np.arctan2(_table_at(tb["on"], t), _table_at(tb["off"], t)) / (np.pi / 2)) for t in ts]
         onness = list(np.maximum.accumulate(np.clip(onness, 0.0, 1.0)))
         onness[0], onness[-1] = 0.0, 1.0
         curve = [[0.0, 0.0]] + [[round(t, 4), round(o, 4)] for t, o in zip(ts[1:-1], onness[1:-1])] + [[1.0, 1.0]]
@@ -1142,9 +1602,14 @@ def port_engine_from_bank(
         print(
             f"[port_ac_bank] {view}: {vs['event']} at {vs.get('fixed', {})}: master {mix['masterDb']:+.1f} dB, "
             f"{sum(len(m) for m in made.values())} recordings, {len(mix['silent'])} instruments silent there, scale {scale:.3f}"
-            + "".join(f"\n  master effect not applied: {n}" for n in mix["effectsNotApplied"]),
+            + "".join(f"\n  master effect not applied: {n}" for n in mix["effectsNotApplied"])
+            + "".join(f"\n  {what}: {', '.join(items)}" for what, items in mix.get("notes", {}).items() if items and what != "silent"),
             file=sys.stderr,
         )
+    if floor is not None:
+        # The player's revs go no lower than 0.75 of the lowest key; an automatic port's keys are the bank's roots, as far
+        # above where its loops play as an idle loop recorded at 2000 rpm: its revs go as low as its loops sound
+        manifest["rpmFloor"] = max(100, int(floor))
     # `ext.front`: the outside heard from ahead of the car as well. engine_ext's tracks are a rear set, full at the cone
     # angle the view is held at (0: behind the car), and a front set, full at 120 degrees and over; at `front` (the
     # front's own angle) the front set's recordings are ported on the outside scale as `engineFront`, and `cone` gives
@@ -1621,7 +2086,10 @@ def port_events_from_bank(
     manifest["silentEvents"] = silent
 
 
-def port_car(car_id: str, cfg: dict[str, Any], ffmpeg: str, banks_root: Path = BANKS_ROOT) -> dict[str, Any]:
+def port_car(
+    car_id: str, cfg: dict[str, Any], ffmpeg: str | None, banks_root: Path = BANKS_ROOT, bank: LazyBank | None = None
+) -> dict[str, Any]:
+    """`bank`: the one bank, already open, both views are taken from (an automatic config's)"""
     out_dir = REPO_ROOT / cfg["outDir"]
     out_dir.mkdir(parents=True, exist_ok=True)
 
@@ -1629,8 +2097,11 @@ def port_car(car_id: str, cfg: dict[str, Any], ffmpeg: str, banks_root: Path = B
     ext_bank_path = resolve_bank_path(cfg.get("extBank", cfg["intBank"]), banks_root)
 
     raw_pcm16 = bool(cfg.get("rawPcm16", False))
-    int_bank = LazyBank(int_bank_path, ffmpeg, raw_pcm16)
-    ext_bank = int_bank if ext_bank_path == int_bank_path else LazyBank(ext_bank_path, ffmpeg, raw_pcm16)
+    if bank is not None:
+        int_bank = ext_bank = bank
+    else:
+        int_bank = LazyBank(int_bank_path, ffmpeg, raw_pcm16)
+        ext_bank = int_bank if ext_bank_path == int_bank_path else LazyBank(ext_bank_path, ffmpeg, raw_pcm16)
 
     manifest: dict[str, Any] = {
         "source": cfg["sourceDescription"],
@@ -1757,9 +2228,11 @@ def port_car(car_id: str, cfg: dict[str, Any], ffmpeg: str, banks_root: Path = B
                     "rms": round(rms(loop), 4),
                 }
             )
-    else:
-        # Derive straight-cut gearbox whine from mid-RPM interior recording
+    elif cfg.get("deriveTransmission", True):
+        # Derive straight-cut gearbox whine from mid-RPM interior recording (not for an automatic port by the bank's
+        # events, `deriveTransmission` false: a bank whose transmission event plays nothing has no whine in AC)
         int_on = from_bank["specs"]["int"]["on"] if from_bank else [e["sample"] for e in cfg["engine"]["int"]["on"]]
+        int_on = int_on or from_bank["specs"]["int"]["off"]
         mid_spec = int_on[len(int_on) // 2]
         sname, mid_x = int_bank.get(mid_spec)
         for layer, speed in (("on", 200), ("off", 200)):
@@ -1851,11 +2324,12 @@ def port_car(car_id: str, cfg: dict[str, Any], ffmpeg: str, banks_root: Path = B
         existing_roles |= {"gear_up", "gear_down", "shift_cut", "limiter", "backfire_int", "backfire_ext", "blowoff"}
     # The highest recordings (the bank's own, by root, with `engineFromBank`): sources of the derived one-shots
     specs = from_bank["specs"] if from_bank else {v: {lay: [e["sample"] for e in cfg["engine"][v][lay]] for lay in ("on", "off")} for v in ("int", "ext")}
-    high_on_spec = specs["int"]["on"][-1]
+    # (A layer an automatic port's engine event hasn't got: the other's)
+    high_on_spec = (specs["int"]["on"] or specs["int"]["off"])[-1]
     _, high_on_x = int_bank.get(high_on_spec)
-    high_off_spec = specs["int"]["off"][-1]
+    high_off_spec = (specs["int"]["off"] or specs["int"]["on"])[-1]
     _, high_off_x = int_bank.get(high_off_spec)
-    ext_off_spec = specs["ext"]["off"][-1]
+    ext_off_spec = (specs["ext"]["off"] or specs["ext"]["on"])[-1]
     _, ext_off_x = ext_bank.get(ext_off_spec)
 
     shift_source_name = cfg.get("shiftFallbackSample")
@@ -1910,7 +2384,9 @@ def port_car(car_id: str, cfg: dict[str, Any], ffmpeg: str, banks_root: Path = B
             }
         )
 
-    if "backfire_int" not in existing_roles:
+    # (An automatic port by the bank's events makes none, `deriveBackfires` false: in AC a car backfires only by its own
+    # backfire events)
+    if "backfire_int" not in existing_roles and cfg.get("deriveBackfires", True):
         for i, clip in enumerate(derive_overrun_pops(high_off_x, count=3, is_ext=False)):
             fn = f"oneshot_backfire_int_{i + 1}.ogg"
             ch = encode_ogg(ffmpeg, clip, out_dir / fn, force_mono=True, quality=4)
@@ -1925,7 +2401,7 @@ def port_car(car_id: str, cfg: dict[str, Any], ffmpeg: str, banks_root: Path = B
                 }
             )
 
-    if "backfire_ext" not in existing_roles:
+    if "backfire_ext" not in existing_roles and cfg.get("deriveBackfires", True):
         for i, clip in enumerate(derive_overrun_pops(ext_off_x, count=3, is_ext=True)):
             fn = f"oneshot_backfire_ext_{i + 1}.ogg"
             ch = encode_ogg(ffmpeg, clip, out_dir / fn, force_mono=True, quality=4)
@@ -2053,7 +2529,7 @@ _NOT_ENGINE = (
     "shift", "gear", "gearbox", "backfire", "bov", "blowoff", "blow_off", "flutter", "turbo", "skid", "tyre", "tire",
     "wind", "door", "horn", "limit", "limiter", "brake", "body", "traction", "transmission", "whine", "crash", "scrape",
     "explosion", "unused", "gravel", "dirt", "bump", "kerb", "curb", "rolling", "pop", "crackle", "starter", "start",
-    "pit", "click", "rain",
+    "pit", "click", "rain", "upshift", "downshift",
 )
 _NOT_ENGINE_RE = re.compile(r"(?<![a-z0-9])(?:" + "|".join(map(re.escape, _NOT_ENGINE)) + r")(?:e?s)?\d*(?![a-z0-9])")
 # The throttle's layer, at the start of a word ("on", "offmedhigh", "power", "on6000"): what follows must be nothing, a
@@ -2063,6 +2539,48 @@ _LAYERS = (("off", "off"), ("on", "on"), ("coast", "off"), ("decel", "off"), ("p
 
 def _tokens(name: str) -> list[str]:
     return [t for t in re.split(r"[^a-z0-9]+", name.lower()) if t]
+
+
+# Kunos's own banks, and the many mods made from them, name a loop by the engine speed it was recorded at and a take
+# letter ("4118a", "7654a_ex_off", "6298a_off_inside"): on the throttle unless "off" is in the name. A bare number is
+# such a loop only beside words that say where it was recorded ("6540_intake"), never beside others ("2017 WRC c3",
+# a year). Other packs name the microphone and the speed: "9 EngA_03812" (the engine bay), "13 ExhL_05443" (the exhaust)
+_RPM_TAKE = re.compile(r"(\d{3,5})([a-z]?)")
+_THOUSANDS = re.compile(r"(\d{1,2})(half)?k(?:ish|rpm)?\d*")
+_RPM_PLACES = {"front", "inside", "outside", "ex", "ext", "int", "intake", "mid", "long", "ok", "close", "far"}
+_MIC = re.compile(r"(exh|eng)[a-z0-9]?")
+
+
+_SPEED_THEN_LAYER = re.compile(r"([a-z]+?)(off|on)")
+
+
+def _speed_series(name: str) -> tuple[tuple[str, ...], str, str | None] | None:
+    """A name's words before its speed word, the speed word, and the layer joined to it ("…_shiro_highoff_ex": off;
+    "…_shiro_high": None), or None for a name without one"""
+    toks = _tokens(re.sub(r"\{[0-9a-fA-F-]{8,}\}", " ", name))
+    for i, t in enumerate(toks):
+        m = _SPEED_THEN_LAYER.fullmatch(t)
+        if m and _level(m[1]) is not None:
+            return tuple(toks[:i]), m[1], m[2]
+        if _level(t) is not None:
+            return tuple(toks[:i]), t, None
+    return None
+
+
+def _numbered_loop(toks: list[str], view: str | None, rear: bool) -> dict[str, Any] | None:
+    """An on-throttle loop in Kunos's naming or a microphone pack's (above), or None"""
+    mic = next((m for m in map(_MIC.fullmatch, toks) if m), None)
+    for i, t in enumerate(toks):
+        m, k = _RPM_TAKE.fullmatch(t), _THOUSANDS.fullmatch(t)
+        rpm = int(m[1]) if m else int(k[1]) * 1000 + (500 if k[2] else 0) if k else 0
+        if not 800 <= rpm <= 20000:
+            continue
+        others = toks[:i] + toks[i + 1:]
+        if mic or (m and m[2]) or all(u in _RPM_PLACES or (u.isdigit() and int(u) < 100) for u in others):
+            if mic and view is None:
+                view = "ext" if mic[1] == "exh" else "int"
+            return {"view": view, "layer": "on", "rpm": rpm, "rear": rear or bool(mic and mic[1] == "exh")}
+    return None
 
 
 def _level(word: str) -> float | None:
@@ -2076,17 +2594,20 @@ def _level(word: str) -> float | None:
 def classify_engine_sample(name: str) -> dict[str, Any] | None:
     """What an engine loop's name says: {view: int / ext / None, layer: on / off / idle, share or rpm, rear: an
     exhaust-side recording}; None for a sample that isn't an engine loop"""
+    # The GUID FMOD Studio puts after some names ("7k {9cdf2de4-829d-…}") is no part of the name: its hex groups would
+    # read as engine speeds
+    name = re.sub(r"\{[0-9a-fA-F-]{8,}\}", " ", name)
     low = name.lower()
     if _NOT_ENGINE_RE.search(low) or re.search(r"(^|[^a-z])bf\d*($|[^a-z])", low):
         return None
     toks = _tokens(name)
     view = None
-    # "int" a word of its own, or with a number ("int2"): "integra" is a car's name
-    if any(t in ("int", "interior", "internal", "inside", "cockpit", "onboard", "incar") or re.fullmatch(r"int\d+", t) for t in toks):
+    # "int" a word of its own, or with a number ("int2"): "integra" is a car's name; "in" beside the layer ("4c_in_on_low")
+    if any(t in ("int", "in", "interior", "internal", "inside", "cockpit", "onboard", "incar") or re.fullmatch(r"int\d+", t) for t in toks):
         view = "int"
-    elif any(t in ("ext", "exterior", "outside", "aft", "rear", "front", "exhaust") or t.endswith("ext") for t in toks):
+    elif any(t in ("ext", "ex", "exterior", "outside", "aft", "rear", "front", "exhaust") or t.endswith("ext") for t in toks):
         view = "ext"
-    rear = any(t in ("aft", "rear", "exhaust") for t in toks)
+    rear = any(t in ("aft", "rear", "exhaust", "back") for t in toks)
     layer, rest = None, []
     for t in toks:
         for prefix, lay in _LAYERS:
@@ -2096,36 +2617,74 @@ def classify_engine_sample(name: str) -> dict[str, Any] | None:
                 rest.append(after)
                 break
         else:
-            rest.append(t)
-    # "idol": a spelling AC banks use
-    if any(t.endswith(("idle", "idol")) for t in toks):
+            # The speed word first ("highoff", "veryhighoff")
+            m = _SPEED_THEN_LAYER.fullmatch(t)
+            if m and _level(m[1]) is not None:
+                layer = layer or m[2]
+                rest.append(m[1])
+            else:
+                rest.append(t)
+    # "idol": a spelling AC banks use; "ralenti", the French and Italian word
+    if any(t.endswith(("idle", "idol")) or t == "ralenti" for t in toks):
         return {"view": view, "layer": "idle", "share": 0.0, "rear": rear}
     if layer is None:
-        return None
+        return _numbered_loop(toks, view, rear)
     for word in rest:
         share = _level(word)
         if share is not None:
             return {"view": view, "layer": layer, "share": share, "rear": rear}
     rpms = [int(t) for t in rest if t.isdigit() and 800 <= int(t) <= 20000]
+    # Kunos's take letter after the speed ("5338a_off")
+    rpms += [int(m[1]) for m in map(_RPM_TAKE.fullmatch, rest) if m and m[2]]
+    # Thousands: "7.5k" or "2,5k" first (its "5k" is no speed of its own), then "7k", "9kish2", "11halfk"
+    k = re.search(r"(?<![a-z0-9.])(\d{1,2})[.,](\d)k(?![a-z])", low)
+    if k:
+        rpms.insert(0, int(k[1]) * 1000 + int(k[2]) * 100)
+    for t in rest:
+        k = _THOUSANDS.fullmatch(t)
+        if k:
+            rpms.append(int(k[1]) * 1000 + (500 if k[2] else 0))
+    rpms = [r for r in rpms if 800 <= r <= 20000]
     if rpms:
         return {"view": view, "layer": layer, "rpm": rpms[0], "rear": rear}
     return None
 
 
-def auto_config(samples: list[dict[str, Any]], limiter_rpm: float, idle_rpm: float, boost: float = 0.0,
-                source: str = "") -> dict[str, Any]:
-    """A car_configs.json entry for a bank (`samples`: list_bank_samples' list) and the car's limiter and idle rpm.
-    Raises ValueError when the bank names no engine loops"""
+# An automatic config's engine loops: (view, layer) -> speed band (250 rpm) -> (the recording's rpm, sample, its score),
+# and view -> the idle loop (sample, its score)
+EngineLoops = tuple[dict[tuple[str, str], dict[int, tuple[int, str, tuple[Any, ...]]]], dict[str, tuple[str, tuple[Any, ...]]]]
+
+
+def named_engine_loops(samples: list[dict[str, Any]], limiter_rpm: float, idle_rpm: float) -> EngineLoops:
+    """The engine loops a bank's sample names say (`classify_engine_sample`), as auto_config takes them"""
     span = max(1000.0, limiter_rpm - idle_rpm)
     # view, layer -> speed band (250 rpm) -> (the recording's rpm, sample, its score)
     found: dict[tuple[str, str], dict[int, tuple[int, str, tuple[bool, bool, float]]]] = {}
     # view -> the idle loop (sample, its score)
     idles: dict[str, tuple[str, tuple[bool, bool, float]]] = {}
+    # A bank that names its overrun loops by the speed word and "off" ("…_shiro_highoff_ex", URD's banks) names its
+    # on-throttle ones by the speed word alone ("…_shiro_high"): those, where the words before the speed are the same
+    # (so "f1_trans_high", a gearbox whine beside "f1_onhigh" loops, stays no engine loop)
+    split = {s["index"]: _speed_series(s["name"]) for s in samples}
+    off_series = {x[0] for x in split.values() if x and x[2] == "off"}
+    # A number that names with a speed word carry too ("gt3r 992 dt on high" beside "gt3r 992 nurb on trn 4") is the
+    # car's name, not the engine speed a loop was recorded at: at least three such names
+    carried: dict[str, int] = {}
+    for s in samples:
+        c = classify_engine_sample(s["name"])
+        if c is not None and "share" in c:
+            for t in set(_tokens(re.sub(r"\{[0-9a-fA-F-]{8,}\}", " ", s["name"]))):
+                if t.isdigit():
+                    carried[t] = carried.get(t, 0) + 1
+    not_rpm = {int(t) for t, n in carried.items() if n >= 3}
     for s in samples:
         if s["seconds"] < 0.6:
             continue
         c = classify_engine_sample(s["name"])
-        if c is None:
+        x = split[s["index"]]
+        if c is None and x and x[2] is None and x[0] in off_series:
+            c = classify_engine_sample(re.sub(rf"(?<![a-z]){x[1]}(?![a-z])", "on" + x[1], s["name"].lower(), count=1))
+        if c is None or c.get("rpm") in not_rpm:
             continue
         rpm = int(round(c["rpm"] if "rpm" in c else idle_rpm + c["share"] * span))
         spec = f"{s['name']}#{s['index']}"
@@ -2142,8 +2701,18 @@ def auto_config(samples: list[dict[str, Any]], limiter_rpm: float, idle_rpm: flo
                 band = int(round(rpm / 250))
                 if band not in slot or score > slot[band][2]:
                     slot[band] = (rpm, spec, score)
+    return found, idles
+
+
+def auto_config(samples: list[dict[str, Any]], limiter_rpm: float, idle_rpm: float, boost: float = 0.0,
+                source: str = "", loops: EngineLoops | None = None) -> dict[str, Any]:
+    """A car_configs.json entry for a bank (`samples`: list_bank_samples' list) and the car's limiter and idle rpm: its
+    engine loops those the names say (`named_engine_loops`), or `loops` (`event_engine_loops`: those its engine events
+    play). Raises ValueError when there are none"""
+    found, idles = loops if loops is not None else named_engine_loops(samples, limiter_rpm, idle_rpm)
     if not found:
         raise ValueError("the bank names no engine loops (no int/ext on/off samples)")
+    span = max(1000.0, limiter_rpm - idle_rpm)
     other_view = {"int": "ext", "ext": "int"}
 
     def anchors(view: str, layer: str) -> list[dict[str, Any]]:
@@ -2151,6 +2720,15 @@ def auto_config(samples: list[dict[str, Any]], limiter_rpm: float, idle_rpm: flo
         # other view's
         slot = found.get((view, layer)) or found.get((view, "off" if layer == "on" else "on")) or \
             found.get((other_view[view], layer)) or next(iter(found.values()))
+        # One recording for the layer where the other has several: the other's, as for a layer with none
+        twin = found.get((view, "off" if layer == "on" else "on"))
+        if len(slot) == 1 and twin and len(twin) >= 3:
+            slot = twin
+        # A view with few recordings of its own (a couple of exterior loops beside a full interior set) fills the speeds
+        # it lacks from the other view's
+        across = found.get((other_view[view], layer))
+        if len(slot) < 3 and across and len(across) > len(slot):
+            slot = {**across, **slot}
         rows = sorted(slot.values())
         out = [{"rpm": rpm, "rootRpm": rpm, "sample": spec} for rpm, spec, _score in rows]
         # The idle loop under them, where none of them is down there already
@@ -2220,6 +2798,638 @@ def auto_config(samples: list[dict[str, Any]], limiter_rpm: float, idle_rpm: flo
     return cfg
 
 
+def engine_events(tables: FmodEventTables) -> dict[str, bytes]:
+    """The bank's engine events by view: engine_int and engine_ext by the GUIDs.txt beside it; where that names neither
+    (no GUIDs.txt, or one copied from another car's bank), the events with the most recordings pitched by an rpm
+    parameter, the one heard from a cone angle or distance outside"""
+    out: dict[str, bytes] = {}
+    for view in ("int", "ext"):
+        try:
+            out[view] = tables.event(f"engine_{view}")
+        except ValueError:
+            pass
+    if out:
+        return out
+    pitched: list[tuple[int, bytes]] = []
+    for g in tables.events:
+        n = sum(1 for sh in tables.sheets if sh["event"] == g and re.search(r"rpm", tables.param_name(sh["param"]), re.I)
+                for ig, _s, _l in sh["entries"] if ig in tables.insts and tables.insts[ig]["wav"] is not None
+                and tables.insts[ig]["root"] > 0 and re.search(r"rpm", tables.param_name(tables.insts[ig]["autopitchParam"]), re.I))
+        if n >= 2:
+            pitched.append((n, g))
+    for _n, g in sorted(pitched, key=lambda x: -x[0]):
+        spatial = any(re.search(r"cone|distance", tables.param_name(p), re.I) for p in tables.events[g]["params"])
+        out.setdefault("ext" if spatial else "int", g)
+    return out
+
+
+def event_engine_loops(bank_path: Path, samples: list[dict[str, Any]], limiter_rpm: float, idle_rpm: float) -> EngineLoops:
+    """The engine loops a bank's own engine events play (`engine_events`), as auto_config takes them, for a bank whose
+    sample names say nothing (FMOD Studio leaves the names out of most mods' banks: "0000", "0001" …) or name its loops
+    in no way `classify_engine_sample` knows. Each recording an instrument plays on the event's rpm sheet, pitched by
+    rpm (autopitch), is a loop recorded at its autopitch root; its layer is on or off by which end of the throttle its
+    instrument, track and buses are louder at (a bank whose throttle opens no track of its own: on, and the overrun
+    borrows it). Within each 250 rpm band, the loudest instrument's, then the one over the widest range. Recordings
+    the config leaves out (`samples` without them) and near-silent instruments are passed over. An engine event that
+    plays no recording itself but other events (event instruments) gives the loops of the events it nests"""
+    tables = FmodEventTables(bank_path)
+    names = {int(s["index"]): s["name"] for s in samples if s["seconds"] >= 0.6}
+    found: dict[tuple[str, str], dict[int, tuple[int, str, tuple[Any, ...]]]] = {}
+    idles: dict[str, tuple[str, tuple[Any, ...]]] = {}
+
+    def throttle_db(obj: dict[str, Any], t: float) -> float:
+        try:
+            return tables.volume_db(obj, {"throttle": t}, vary="throttle")
+        except (ValueError, KeyError):
+            return 0.0
+
+    def take(view: str, ev_guid: bytes) -> int:
+        """The loops one event's rpm sheets play, into `found`; how many recordings it offered"""
+        master = tables.events[ev_guid]["master"]
+        n = 0
+        for sh in tables.sheets:
+            if sh["event"] != ev_guid or not re.search(r"rpm", tables.param_name(sh["param"]), re.I):
+                continue
+            for inst_guid, _start, length in sh["entries"]:
+                inst = tables.insts.get(inst_guid)
+                if inst is None or inst["wav"] is None or inst["wav"] not in tables.wav_index:
+                    continue
+                if not re.search(r"rpm", tables.param_name(inst["autopitchParam"]), re.I) or not 300 <= inst["root"] <= 25000:
+                    continue
+                idx = int(tables.wav_index[inst["wav"]])
+                if idx not in names or FMOD_INST_VOLUME_TIMES * inst["volumeDb"] < -30:
+                    continue
+                # The throttle's part in its level: the instrument's own automation, then each bus up to the master
+                objs = [inst]
+                g = inst["bus"]
+                for _ in range(8):
+                    if g not in tables.buses:
+                        break
+                    objs.append(tables.buses[g])
+                    if g == master:
+                        break
+                    g = tables.buses[g]["out"]
+                delta = sum(throttle_db(o, 1.0) - throttle_db(o, 0.0) for o in objs)
+                layer = "on" if delta > -1.0 else "off"
+                rpm = int(round(inst["root"]))
+                spec = f"{names[idx]}#{idx}"
+                score = (FMOD_INST_VOLUME_TIMES * inst["volumeDb"], min(length, 20000.0))
+                slot = found.setdefault((view, layer), {})
+                band = int(round(rpm / 250))
+                if band not in slot or score > slot[band][2]:
+                    slot[band] = (rpm, spec, score)
+                n += 1
+        return n
+
+    for view, ev_guid in engine_events(tables).items():
+        if take(view, ev_guid):
+            continue
+        # An engine event whose sheets play other events (event instruments: nissan_skyline_r34_omori_factory_s1's
+        # engine_int plays one nested event on and off the throttle): the loops of the events it nests
+        inner = [tables.nested[ig] for sh in tables.sheets if sh["event"] == ev_guid for ig, _s, _l in sh["entries"] if ig in tables.nested]
+        for g in dict.fromkeys(g for g in inner if g in tables.events and g != ev_guid):
+            take(view, g)
+    return found, idles
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# An automatic port by the bank's own events (`port_auto`'s first choice; names are the fallback for a bank whose events
+# can't be read). Mods' sample names say little that can be trusted: a template's names left on other recordings, one
+# recording played in both views or at another pitch than its name says (Rocket918's "3512a" plays at a root of 7024
+# in engine_int), front, far and limiter microphones beside the rear ones. The events say it all: engine_int is the
+# cockpit and engine_ext the outside, each instrument on the rpm sheet loops its recording pitched by rpm / root, and
+# its tracks' volume curves on the throttle say when it sounds. `auto_engine_view` reads an engine event as
+# bank_engine_view does for a hand-made config (`engineFromBank`), but takes what mods do instead of stopping at it:
+# - an instrument on several sheets (the rpm sheet and a throttle range, a cone angle or distance range): it sounds while
+#   every one of them holds; one in an event the engine event nests (an event instrument) too, its parameters the outer
+#   event's of the same name
+# - a one-shot (an instrument that plays once: a throttle stab, a shift clunk, a decel sweep) and a multi instrument
+#   are no part of the steady engine and are left out; so is an instrument the held parameters silence
+# - a pitch offset is folded into the loop's root; a pitch curve, an instrument with no autopitch on rpm (it loops at its
+#   own pitch whatever the revs), and a root so far from where it plays that rpm / root leaves the player's 0.25..4 are
+#   written as the loop's playback rate over rpm (`rate`)
+# - every track has its own throttle curve: each loop carries its own (`throttle`, the instrument's level over the
+#   throttle where it is loudest on rpm; an FMOD level is its curves' product, one per parameter), so the layers'
+#   throttle gains are flat and a loop is in the layer whose end of the pedal it is louder at (the shift dips and the
+#   opponents' far voices go by layer). One recording at one pitch on several tracks is one loop, at their summed power
+#   (the nearest gain over rpm times gain over throttle), never two voices of one file
+# - two recordings with one root in a layer are keyed half an rpm apart (the player keys loops by it)
+# The outside is heard from behind the car (cone angle 0) at the chase camera's distance (`AUTO_HELD`)
+# ---------------------------------------------------------------------------------------------------------------------
+
+# The parameters the automatic port holds the engine events at: the listener straight behind the car (cone angle 0,
+# where the rear microphones' tracks are full) at the chase camera's distance (m). Any other parameter (Custom Shaders
+# Patch's "Elevation", a "boost" on the engine) is held at its lowest value
+AUTO_HELD = {"Event Cone Angle": 0.0, "Distance": 3.25}
+# An instrument whose loudest is below this (dB, as its event mixes it) is no part of the sound
+AUTO_SILENT_DB = -50.0
+# A layer's copy of an instrument below this share of its own level (amplitude) is left out
+AUTO_MIN_SHARE = 0.03
+
+
+def _bus_chain(tables: FmodEventTables, bus: bytes, master: bytes) -> list[dict[str, Any]] | None:
+    """The buses from an instrument's track up to its event's master, or None when they don't lead there"""
+    out, g = [], bus
+    for _ in range(8):
+        if g not in tables.buses:
+            return None
+        out.append(tables.buses[g])
+        if g == master:
+            return out
+        g = tables.buses[g]["out"]
+    return None
+
+
+def event_sheet_instruments(tables: FmodEventTables, ev_guid: bytes, gates: dict[str, list[tuple[float, float]]] | None = None,
+                            depth: int = 0) -> list[dict[str, Any]]:
+    """Every instrument an event plays from its parameter sheets, and those of the events it nests (event instruments,
+    their parameters taken as the outer event's of the same name), each with the buses from its track up to its own
+    event's master (`chain`) and the parameter ranges it plays in (`gates`: parameter name -> its ranges, all of which
+    must hold; an end at the parameter's top is open)"""
+    master = tables.events[ev_guid]["master"]
+    gates = gates or {}
+    found: dict[bytes, dict[str, Any]] = {}
+    nested: dict[bytes, dict[str, list[tuple[float, float]]]] = {}
+    for sh in tables.sheets:
+        if sh["event"] != ev_guid:
+            continue
+        p = tables.params.get(sh["param"])
+        pname = tables.param_name(sh["param"])
+        top = p["max"] if p else float("inf")
+        for ig, start, length in sh["entries"]:
+            end = start + length
+            rng = (float(start), float("inf") if end >= top - 0.01 else float(end))
+            if ig in tables.nested:
+                nested.setdefault(ig, {}).setdefault(pname, []).append(rng)
+                continue
+            inst = tables.insts.get(ig)
+            if inst is None:
+                continue
+            rec = found.get(ig)
+            if rec is None:
+                chain = _bus_chain(tables, inst["bus"], master)
+                if chain is None:
+                    continue
+                rec = found[ig] = {**inst, "guid": ig, "chain": chain, "gates": {k: list(v) for k, v in gates.items()}}
+            rec["gates"].setdefault(pname, []).append(rng)
+    out = list(found.values())
+    for ig, own in nested.items():
+        inner = tables.nested[ig]
+        if inner not in tables.events or inner == ev_guid or depth >= 3:
+            continue
+        merged = {k: list(v) for k, v in gates.items()}
+        for k, v in own.items():
+            merged.setdefault(k, []).extend(v)
+        out += event_sheet_instruments(tables, inner, merged, depth + 1)
+    return out
+
+
+def _gated(rec: dict[str, Any], values: dict[str, float]) -> bool:
+    return all(start <= values.get(name, start) < end for name, rngs in rec["gates"].items() for start, end in rngs)
+
+
+def _auto_level_db(tables: FmodEventTables, rec: dict[str, Any], values: dict[str, float]) -> float:
+    """An instrument's level as its event mixes it at these parameter values (dB, -80 for silence): its own volume
+    (counted twice) and curves, each bus's curves (or volume) up to the master, its fades, and its sheets' ranges"""
+    if not _gated(rec, values):
+        return -80.0
+    db = FMOD_INST_VOLUME_TIMES * rec["volumeDb"] + (_auto_db(tables, rec, values) or 0.0)
+    for bus in rec["chain"]:
+        auto = _auto_db(tables, bus, values)
+        db += auto if auto is not None else bus["volumeDb"]
+    for pr in rec["props"]:
+        if pr["prop"] != 4:
+            continue
+        for c in pr["ctrls"]:
+            ct = tables.ctrls[c]
+            if ct["param"] not in tables.params:
+                continue
+            g = fmod_map(tables.maps[pr["map"]], fmod_curve(tables.curves[ct["curve"]], values[tables.param_name(ct["param"])]))
+            db += 20.0 * float(np.log10(g)) if g > 1e-6 else -80.0
+    return max(-80.0, db)
+
+
+def _auto_pitch_st(tables: FmodEventTables, rec: dict[str, Any], values: dict[str, float]) -> float:
+    """An instrument's pitch offset (semitones): its own and the pitch curves (prop 1) on it and its buses"""
+    st = rec["pitch"]
+    for obj in [rec] + rec["chain"]:
+        for pr in obj["props"]:
+            if pr["prop"] != 1:
+                continue
+            for c in pr["ctrls"]:
+                ct = tables.ctrls[c]
+                if ct["param"] in tables.params:
+                    st += fmod_map(tables.maps[pr["map"]], fmod_curve_at(tables.curves[ct["curve"]], tables.curve_kinds[ct["curve"]], values[tables.param_name(ct["param"])]))
+    return st
+
+
+def _points_on(tables: FmodEventTables, rec: dict[str, Any], param: str) -> list[tuple[float, float, float]]:
+    """Every point of the curves on `param` (volume, pitch, fades) on an instrument and its buses"""
+    return [
+        p
+        for obj in [rec] + rec["chain"]
+        for pr in obj["props"]
+        for c in pr["ctrls"]
+        if tables.ctrls[c]["param"] in tables.params and tables.param_name(tables.ctrls[c]["param"]) == param
+        for p in tables.curves[tables.ctrls[c]["curve"]]
+    ]
+
+
+def auto_engine_view(tables: FmodEventTables, ev_guid: bytes, held: dict[str, float] | None = None) -> dict[str, Any]:
+    """One view's engine as its event mixes it (see the section above), in bank_engine_view's shape: per layer its
+    throttle gain and its recordings (sample, root, gain over rpm, start offset; `rate` for one that does not follow the
+    revs), with `notes` on what was left out or approximated. Raises ValueError when nothing on the event loops with rpm"""
+    pinfo: dict[str, dict[str, Any]] = {}
+    for p in tables.params.values():
+        pinfo.setdefault(p["name"], p)
+    rpm = next((n for n in pinfo if re.fullmatch(r"rpms?", n, re.I)), None) or next((n for n in pinfo if re.search(r"rpm", n, re.I)), "rpms")
+    values0 = {n: float(AUTO_HELD.get(n, p["min"])) for n, p in pinfo.items()}
+    values0.update(held or {})
+    rpm_lo = float(pinfo[rpm]["min"]) if rpm in pinfo else 0.0
+    rpm_hi = float(pinfo[rpm]["max"]) if rpm in pinfo else 20000.0
+    notes: dict[str, list[str]] = {"oneShot": [], "multi": [], "silent": [], "fixedRate": [], "pitchCurve": [], "throttleFit": []}
+    recs = event_sheet_instruments(tables, ev_guid)
+    # The throttle axis: every curve point and range edge on it, and steps between
+    t_marks = {round(float(t), 4) for t in np.linspace(0.0, 1.0, 41)}
+    for rec in recs:
+        t_marks.update(round(float(p[0]), 4) for p in _points_on(tables, rec, "throttle") if 0.0 <= p[0] <= 1.0)
+        for s, e in rec["gates"].get("throttle", []):
+            t_marks.update(round(v, 4) for v in (s, s - 0.001, e, e - 0.001) if 0.0 <= v <= 1.0)
+    ts = np.array(sorted(t_marks))
+    items: list[dict[str, Any]] = []
+    for rec in recs:
+        tag = f"{tables.wav_index.get(rec['wav'], '?')}" if rec["wav"] is not None else "multi"
+        if rec["wav"] is None:
+            notes["multi"].append(tag)
+            continue
+        if rec["wav"] not in tables.wav_index:
+            continue
+        if rec["loop"] == 0:
+            notes["oneShot"].append(tag)
+            continue
+        lo = max([rpm_lo] + [s for s, _e in rec["gates"].get(rpm, [])])
+        hi = min([float("inf")] + [e for _s, e in rec["gates"].get(rpm, [])])
+        if hi <= lo:
+            continue
+        # (A range's end is its first rpm out: its level is read just inside it, the loop gone half an rpm past it)
+        top = max(lo, min(hi - 0.01, rpm_hi))
+        xs = sorted(set(_curve_grid(lo, top, _points_on(tables, rec, rpm) or [(lo, 0, 0), (top, 0, 0)])) | set(np.linspace(lo, top, 9).tolist()))
+        xs = [x for x in xs if x <= top]
+
+        def level(x: float, t: float, rec: dict[str, Any] = rec) -> float:
+            return _auto_level_db(tables, rec, {**values0, rpm: x, "throttle": t})
+
+        # Where it is loudest (a coarse search), then its curve over rpm there and over the throttle there: in dB the
+        # curves on each parameter add, so the two make its whole level
+        coarse = [(level(x, t), x, t) for x in xs[:: max(1, len(xs) // 8)] + [xs[-1]] for t in ts[::4]]
+        peak, x_ref, t_ref = max(coarse)
+        t_ref = float(ts[int(np.argmax([level(x_ref, t) for t in ts]))])
+        g_db = np.array([level(x, t_ref) for x in xs])
+        x_ref = float(xs[int(np.argmax(g_db))])
+        s_db = np.array([level(x_ref, t) for t in ts])
+        peak = float(max(g_db.max(), s_db.max()))
+        if peak < AUTO_SILENT_DB:
+            notes["silent"].append(tag)
+            continue
+        s_db = s_db - peak
+        pitched = bool(re.search(r"rpm", tables.param_name(rec["autopitchParam"]), re.I)) and rec["root"] > 0
+        at = {**values0, "throttle": t_ref}
+        st = _auto_pitch_st(tables, rec, {**at, rpm: x_ref})
+        sts = [_auto_pitch_st(tables, rec, {**at, rpm: x}) for x in xs]
+        bent = max(sts) - min(sts) > 0.3
+        if bent:
+            notes["pitchCurve"].append(f"{tag}: {sts[0]:+.1f} to {sts[-1]:+.1f} st over {lo:.0f}-{top:.0f} rpm")
+        g = [10.0 ** (v / 20.0) if v > -79.9 else 0.0 for v in g_db]
+        item = {
+            "sample": int(tables.wav_index[rec["wav"]]), "start": lo, "end": hi, "offset": rec["startOffsetPct"],
+            "xs": xs, "g": g, "s": np.array([10.0 ** (v / 20.0) if v > -79.9 else 0.0 for v in s_db]), "pitched": pitched,
+        }
+        # The playback rate FMOD gives it over rpm (autopitch: rpm / root from 0 at the parameter's 0, times its pitch);
+        # as a table where the player's rpm / key would not give it
+        heard_x = [x for x, v in zip(xs, g) if v > 0.0]
+        if pitched:
+            item["root"] = float(rec["root"]) * 2.0 ** (-st / 12.0)
+            wide = bool(heard_x) and (max(1.0, heard_x[0]) / item["root"] < 0.25 or heard_x[-1] / item["root"] > 4.0)
+            if bent or wide:
+                item["rate"] = [(x, max(0.0, x) / float(rec["root"]) * 2.0 ** (s / 12.0)) for x, s in zip(xs, sts)]
+        else:
+            item["root"] = x_ref
+            item["rate"] = [(x, 2.0 ** (s / 12.0)) for x, s in zip(xs, sts)]
+            notes["fixedRate"].append(f"{tag}: {lo:.0f}-{top:.0f} rpm at rate {2.0 ** (st / 12.0):.3f}")
+        items.append(item)
+    if not any(it["pitched"] for it in items):
+        raise ValueError("no instrument on it loops pitched by rpm")
+    # One loop per voice the event starts: the instruments that play one recording at one pitch over the same ranges
+    # from the same offset start together, so they are one voice at their amplitudes' sum (written as the nearest gain
+    # over rpm times gain over throttle, the sum's first singular pair, all of one sign; exact where their throttle
+    # curves are alike). Its layer is the end of the pedal it is louder at
+    groups: dict[tuple[Any, ...], list[dict[str, Any]]] = {}
+    for it in items:
+        rate_sig = tuple((round(x, 1), round(r, 4)) for x, r in it["rate"]) if "rate" in it else None
+        groups.setdefault((it["sample"], round(it["root"], 1), rate_sig, it["start"], it["end"], it["offset"]), []).append(it)
+    rises = lambda s: float(s[-1] ** 2 - s[0] ** 2)  # noqa: E731
+    layers: dict[str, list[dict[str, Any]]] = {"on": [], "off": []}
+    for (sample, *_k), insts in groups.items():
+        xs_all = sorted({x for inst in insts for x in inst["xs"]} | {v for inst in insts for v in (inst["start"] - 0.5, inst["end"] + 0.5) if np.isfinite(v) and v >= 0})
+        xs_all = [x for x in xs_all if x >= 0]
+        amp = sum(np.outer([float(np.interp(x, inst["xs"], inst["g"])) if inst["start"] <= x < inst["end"] else 0.0 for x in xs_all], inst["s"]) for inst in insts)
+        u, sv, vt = np.linalg.svd(amp)
+        gp, sp = np.abs(u[:, 0]) * sv[0], np.abs(vt[0])
+        gx, st_ = gp * sp.max(), sp / max(1e-12, sp.max())
+        if len(insts) > 1:
+            fit = np.outer(gx, st_)
+            heard = amp > amp.max() * 1e-2
+            err = float(np.max(np.abs(20 * np.log10(np.maximum(fit[heard], 1e-12) / amp[heard])))) if heard.any() else 0.0
+            if err > 1.0:
+                notes["throttleFit"].append(f"{sample}: {len(insts)} tracks as one voice, within {err:.1f} dB")
+        table = [(float(x), float(v)) for x, v in zip(xs_all, gx)]
+        kept = [p for i, p in enumerate(table) if p[1] > 1e-6 or (i > 0 and table[i - 1][1] > 1e-6) or (i + 1 < len(table) and table[i + 1][1] > 1e-6)]
+        if not kept:
+            continue
+        first = insts[0]
+        layers["on" if rises(st_) >= 0 else "off"].append({
+            "sample": sample, "root": float(first["root"]), "gain": kept, "throttle": _thin([(float(t), float(v)) for t, v in zip(ts, st_)]),
+            "instances": len(insts), "offsetPct": min(inst["offset"] for inst in insts), "pitched": bool(first["pitched"]),
+            **({"rate": _thin(first["rate"], 1e-4)} if "rate" in first else {}),
+            "energy": float(np.sum(gx ** 2)),
+        })
+    out: dict[str, Any] = {"masterDb": 0.0, "silent": notes["silent"], "layers": {}, "effectsNotApplied": [], "notes": notes,
+                           "held": {k: v for k, v in values0.items() if k not in (rpm, "throttle")}}
+    for name in ("on", "off"):
+        recordings = []
+        used_keys: set[float] = set()
+        for rec in sorted(layers[name], key=lambda r: (r["root"], r["sample"])):
+            root = round(rec["root"], 1)
+            while root in used_keys:
+                root += 0.5
+            used_keys.add(root)
+            if root != round(rec["root"], 1) and "rate" not in rec and rec["pitched"]:
+                # Keyed apart from another loop: its rate as its own root gives it (another voice of one recording at
+                # one pitch, as the event's two instruments are, keeps that pitch)
+                xg = [x for x, _g in rec["gain"]]
+                rec = {**rec, "rate": [(xg[0], xg[0] / rec["root"]), (xg[-1], xg[-1] / rec["root"])]}
+            recordings.append({**rec, "root": root})
+        # The layer's throttle gain is flat (each loop has its own); `blend`, its loops' throttle gains as their powers
+        # add, is what the on/off blend elsewhere (turbo, transmission) follows
+        total = sum(r["energy"] for r in recordings)
+        blend = [(float(t), float(np.sqrt(sum(r["energy"] * _table_at(r["throttle"], t) ** 2 for r in recordings) / total)) if total > 0 else 0.0) for t in ts]
+        out["layers"][name] = {"throttleGain": [(0.0, 1.0), (1.0, 1.0)], "blend": blend, "recordings": recordings}
+    return out
+
+
+def _thin(table: list[tuple[float, float]], tol: float = 1e-3) -> list[tuple[float, float]]:
+    """A table without the points its neighbours' line gives to within `tol`"""
+    out = list(table[:1])
+    for i in range(1, len(table) - 1):
+        (x0, y0), (x1, y1), (x2, y2) = out[-1], table[i], table[i + 1]
+        if abs(y0 + (y2 - y0) * (x1 - x0) / max(1e-9, x2 - x0) - y1) > tol:
+            out.append(table[i])
+    return out + list(table[-1:]) if len(table) > 1 else out
+
+
+def _event_recordings(tables: FmodEventTables, name: str) -> list[dict[str, Any]]:
+    """The recordings an event plays (by the bank's GUIDs.txt name), each with its instrument, the sheet ranges it plays
+    in, and `of`: the multi instrument it is one of (a playlist), if any. [] for an event the bank hasn't got"""
+    try:
+        ev = tables.event(name)
+    except ValueError:
+        return []
+    out = []
+    for rec in event_sheet_instruments(tables, ev):
+        if rec["wav"] is not None and rec["wav"] in tables.wav_index:
+            out.append({"sample": int(tables.wav_index[rec["wav"]]), "inst": rec, "of": None})
+        for g in rec["playlist"]:
+            sub = tables.insts.get(g)
+            if sub is not None and sub["wav"] is not None and sub["wav"] in tables.wav_index:
+                out.append({"sample": int(tables.wav_index[sub["wav"]]), "inst": sub, "of": rec})
+    # The events' timelines: an instrument on no parameter sheet (a skid's or a horn's loop) is in no sheet's list
+    on_sheets = {r["inst"].get("guid") for r in out}
+    master = tables.events[ev]["master"]
+    in_playlists = {g for inst in tables.insts.values() for g in inst["playlist"]}
+    for g, inst in tables.insts.items():
+        if g in on_sheets or g in in_playlists or _bus_chain(tables, inst["bus"], master) is None:
+            continue
+        if inst["wav"] is not None and inst["wav"] in tables.wav_index:
+            out.append({"sample": int(tables.wav_index[inst["wav"]]), "inst": {**inst, "guid": g, "gates": {}}, "of": None})
+        for sg in inst["playlist"]:
+            sub = tables.insts.get(sg)
+            if sub is not None and sub["wav"] is not None and sub["wav"] in tables.wav_index:
+                out.append({"sample": int(tables.wav_index[sub["wav"]]), "inst": sub, "of": inst})
+    return out
+
+
+def auto_event_sounds(tables: FmodEventTables, samples: list[dict[str, Any]], boost: float, engine: set[int]) -> dict[str, Any]:
+    """The config's other sounds (as auto_config names them) from the bank's events instead of sample names: the skid,
+    traction control, transmission, turbo and limiter loops and the gear, backfire and blow-off one-shots, each from the
+    event AC plays it with. A recording the engine events play (`engine`) is never one of them. A bank whose
+    transmission event plays nothing gets no gearbox whine made up from its engine (`deriveTransmission` false)"""
+    by_index = {int(s["index"]): s for s in samples}
+    spec = lambda i: f"{by_index[i]['name']}#{i}"  # noqa: E731
+    long_enough = lambda i, s=0.6: i in by_index and by_index[i]["seconds"] >= s and i not in engine  # noqa: E731
+    cfg: dict[str, Any] = {}
+    skid = {v: [r["sample"] for r in _event_recordings(tables, f"skid_{v}") if long_enough(r["sample"])] for v in ("int", "ext")}
+    if skid["int"] or skid["ext"]:
+        cfg["skid"] = {v: spec((skid[v] or skid["ext" if v == "int" else "int"])[0]) for v in ("int", "ext")}
+    tc = [r["sample"] for v in ("int", "ext") for r in _event_recordings(tables, f"tractioncontrol_{v}") if long_enough(r["sample"])]
+    if tc:
+        cfg["tractionControl"] = spec(tc[0])
+    # The transmission: the recording pitched by the road speed over the widest range (its root the speed it plays at
+    # its own pitch, the player's key for it)
+    trans = _event_recordings(tables, "transmission")
+    cfg["deriveTransmission"] = False
+    cfg["deriveBackfires"] = False
+    pitched = [r for r in trans if r["of"] is None and long_enough(r["sample"]) and r["inst"]["root"] > 1.0
+               and re.search(r"drivetrain|speed", tables.param_name(r["inst"]["autopitchParam"]), re.I)]
+    if pitched:
+        def span(r: dict[str, Any]) -> float:
+            rngs = [e - s for k, v in r["inst"]["gates"].items() if re.search(r"drivetrain|speed", k, re.I) for s, e in v]
+            return min([min(x, 1000.0) for x in rngs] or [1000.0])
+
+        best = max(pitched, key=span)
+        key = round(float(best["inst"]["root"]) * 2.0 ** (-best["inst"]["pitch"] / 12.0), 1)
+        cfg["transmission"] = [{"layer": "on", "drivetrainSpeed": key, "sample": spec(best["sample"]), "rms": 0.03},
+                               {"layer": "off", "drivetrainSpeed": key, "sample": spec(best["sample"]), "rms": 0.022}]
+    turbo = _event_recordings(tables, "turbo")
+    if boost > 0:
+        loops = [r for r in turbo if r["of"] is None and r["inst"]["loop"] != 0 and long_enough(r["sample"])]
+        if loops:
+            t = spec(max(loops, key=lambda r: by_index[r["sample"]]["seconds"])["sample"])
+            cfg["turbo"] = [{"layer": "on", "boost": round(boost, 2), "sample": t}, {"layer": "off", "boost": round(boost, 2), "sample": t}]
+    oneshots: dict[str, list[str]] = {}
+    # Blow-off: a one-shot of the turbo event, on its bov parameter
+    bov = [r["sample"] for r in turbo if (r["of"] is not None or r["inst"]["loop"] == 0 or any(re.search(r"bov", k, re.I) for k in r["inst"].get("gates", {})))
+           and r["sample"] in by_index and r["sample"] not in engine]
+    if bov:
+        oneshots["blowoff"] = [spec(bov[0])]
+    # Gear changes: the state sheet's upper half is an up-shift, its lower half a down-shift (gear_int first, the
+    # cockpit's, which the player plays in both views; gear_ext's where the bank has no cockpit one)
+    for ev in ("gear_int", "gear_ext"):
+        rs = [r for r in _event_recordings(tables, ev) if r["sample"] in by_index and r["sample"] not in engine]
+        if not rs:
+            continue
+
+        def state(r: dict[str, Any]) -> float | None:
+            g = (r["of"] or r["inst"]).get("gates", {}).get("state")
+            return None if not g else g[0][0]
+
+        ups = [spec(r["sample"]) for r in rs if (state(r) or 0.0) >= 0.5 or state(r) is None]
+        downs = [spec(r["sample"]) for r in rs if state(r) is not None and state(r) < 0.5]
+        if ups:
+            oneshots["gear_up"] = list(dict.fromkeys(ups))[:4]
+        oneshots["gear_down"] = list(dict.fromkeys(downs or ups))[:4]
+        break
+    for view in ("int", "ext"):
+        fires = list(dict.fromkeys(spec(r["sample"]) for r in _event_recordings(tables, f"backfire_{view}")
+                                   if r["sample"] in by_index and r["sample"] not in engine and by_index[r["sample"]]["seconds"] < 4))
+        if fires:
+            oneshots[f"backfire_{view}"] = fires[:8]
+    if oneshots:
+        cfg["oneshots"] = oneshots
+    if "backfire_ext" in oneshots:
+        cfg["shiftFallbackSample"] = oneshots["backfire_ext"][0]
+    lim = [r["sample"] for r in _event_recordings(tables, "limiter") if long_enough(r["sample"], 0.5)]
+    if lim:
+        cfg["limiterFallbackSample"] = spec(max(lim, key=lambda i: by_index[i]["seconds"]))
+    return cfg
+
+
+def auto_config_from_events(path: Path, samples: list[dict[str, Any]], limiter: float, idle: float, boost: float,
+                            source: str) -> dict[str, Any]:
+    """An automatic config from the bank's events (see above): the engine per view from engine_int and engine_ext
+    (`engineFromBank` with each view's mix made here), the other sounds from theirs. Raises ValueError when the bank
+    has no engine event whose instruments loop with rpm"""
+    tables = FmodEventTables(path)
+    events = engine_events(tables)
+    if not events:
+        raise ValueError("no engine events")
+    keep = {int(s["index"]) for s in samples}
+    mixes: dict[str, dict[str, Any]] = {}
+    problems = []
+    for view, ev in events.items():
+        try:
+            mix = auto_engine_view(tables, ev)
+        except ValueError as err:
+            problems.append(f"{tables.event_paths.get(ev, view)}: {err}")
+            continue
+        for layer in mix["layers"].values():
+            layer["recordings"] = [r for r in layer["recordings"] if r["sample"] in keep]
+        if any(r["pitched"] for layer in mix["layers"].values() for r in layer["recordings"]):
+            mixes[view] = mix
+    if not mixes:
+        raise ValueError("; ".join(problems) or "its engine events play no recording the bank holds")
+    names = {v: tables.event_paths.get(events[v], f"engine_{v}").rsplit("/", 1)[-1] for v in mixes}
+    # A bank with one engine event plays it in both views
+    for view in ("int", "ext"):
+        if view not in mixes:
+            other = "ext" if view == "int" else "int"
+            mixes[view], names[view] = mixes[other], names[other]
+    engine = {r["sample"] for mix in mixes.values() for layer in mix["layers"].values() for r in layer["recordings"]}
+    span = max(1000.0, limiter - idle)
+    cfg: dict[str, Any] = {
+        "sourceDescription": source,
+        "rawPcm16": True,
+        "limiterRpm": limiter,
+        "idleRpm": idle,
+        "engineFromBank": {**{v: {"event": names[v], "mix": mixes[v]} for v in ("int", "ext")}, "foldStereo": True},
+        "lift": {"popMinRpm": int(idle + 0.7 * span), "crackleMinRpm": int(idle + 0.8 * span), "downshiftPopChance": 0.3},
+        **auto_event_sounds(tables, samples, boost, engine),
+    }
+    return cfg
+
+
+def _mix_samples(cfg: dict[str, Any]) -> set[int]:
+    """The recordings an automatic config's engine mixes play (by index)"""
+    views = cfg.get("engineFromBank", {})
+    return {int(r["sample"]) for v in ("int", "ext") if "mix" in views.get(v, {}) for layer in views[v]["mix"]["layers"].values() for r in layer["recordings"]}
+
+
+def config_samples(cfg: Any) -> set[str]:
+    """Every sample an automatic config names ("<name>#<index>"), wherever in it"""
+    if isinstance(cfg, dict):
+        return set().union(*(config_samples(v) for k, v in cfg.items() if k != "sourceDescription"))
+    if isinstance(cfg, list):
+        return set().union(*(config_samples(v) for v in cfg))
+    return {cfg} if isinstance(cfg, str) and re.search(r"#\d+$", cfg) else set()
+
+
+def _unreadable_bank(path: Path) -> str:
+    """Why a bank holds nothing fsb5 reads, in words"""
+    return f"{path.name} holds no sound samples of its own"
+
+
+def port_auto(banks: list[Path], out_dir: Path, limiter: float, idle: float, boost: float, source: str,
+              ffmpeg: str | None) -> dict[str, Any]:
+    """An automatic config's port (--auto), from the first of `banks` whose engine it finds: by the bank's engine events
+    as they mix it (auto_config_from_events), else by its sample names, else by the recordings its engine events play
+    one per speed band. A sample that can't be decoded is left out and the config made again without it; what stopped
+    each bank is in the error when none does"""
+    problems: list[str] = []
+    for path in banks:
+        try:
+            bank = LazyBank(path, ffmpeg, True)
+        except ValueError:
+            problems.append(_unreadable_bank(path))
+            continue
+        samples = sample_list(bank.items)
+        left_out: set[int] = set()
+        cfg = None
+        # How the engine loops were found: the bank's engine events' own mix, else the samples' names, else one
+        # recording per speed band of those the engine events play
+        planned = "mix"
+        while cfg is None:
+            kept = [s for s in samples if s["index"] not in left_out]
+            try:
+                if planned == "mix":
+                    cfg = auto_config_from_events(path, kept, limiter, idle, boost, source or path.name)
+                else:
+                    loops = None if planned == "names" else event_engine_loops(path, kept, limiter, idle)
+                    cfg = auto_config(kept, limiter, idle, boost, source or path.name, loops=loops)
+            except Exception as err:
+                if planned == "mix":
+                    # A bank whose events can't be read (no GUIDs.txt naming them, an FMOD layout this port doesn't know)
+                    why = str(err) if isinstance(err, ValueError) else f"{type(err).__name__}: {err}"
+                    print(f"  {path.name}: its engine events couldn't be followed ({why}): its sample names say which samples are the engine", file=sys.stderr)
+                    planned = "names"
+                    continue
+                if not isinstance(err, ValueError):
+                    raise
+                if planned == "names":
+                    # Names that say nothing ("0000"…, FMOD Studio's builds leave them out): the events' own loops
+                    print(f"  {path.name}: {err}: its engine events say which samples are the engine", file=sys.stderr)
+                    planned = "events"
+                    continue
+                problems.append(f"{path.name}: {err}, nor do its engine events play any")
+                break
+            try:
+                for spec in sorted(config_samples(cfg)):
+                    bank.get(spec)
+                for idx in sorted(_mix_samples(cfg)):
+                    bank.get(idx)
+            except SampleError as err:
+                print(f"  {path.name}: {err}: left out", file=sys.stderr)
+                left_out.add(err.index)
+                cfg = None
+        if cfg is None:
+            continue
+        cfg.update(outDir=str(out_dir.resolve()), intBank=str(path))
+        codec = {int(f.header.mode) for f, _ in bank.items}
+        how = {"mix": "its engine events' own mix", "names": "sample names", "events": "its engine events"}[planned]
+        print(f"[port_ac_bank] automatic config for {path.name} (engine loops by {how}"
+              f"{', FADPCM' if FSB5_FADPCM in codec else ''}):", file=sys.stderr)
+        names = {int(s["index"]): s["name"] for s in samples}
+        for view in ("int", "ext"):
+            for layer in ("on", "off"):
+                if planned == "mix":
+                    recs = cfg["engineFromBank"][view]["mix"]["layers"][layer]["recordings"]
+                    rows = ", ".join(f"{r['root']:g}{'' if 'rate' not in r else ' (rate table)' if r['pitched'] else ' (fixed)'} {names[r['sample']]}#{r['sample']}" for r in recs)
+                    print(f"  {view} {layer} ({cfg['engineFromBank'][view]['event']}): {rows}", file=sys.stderr)
+                else:
+                    rows = ", ".join(f"{a['rpm']} {a['sample']}" for a in cfg["engine"][view][layer])
+                    print(f"  {view} {layer}: {rows}", file=sys.stderr)
+        return port_car("auto", cfg, ffmpeg, bank=bank)
+    raise ValueError("; ".join(problems) or "no bank")
+
+
 def expand_variants(car_id: str, cfg: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
     """A config with `variants` (one car, a bank per team: F1 2007) is one port per variant, each the config with the
     variant's keys over it and its sound in a folder of its own (`outDir`/<variant>)"""
@@ -2235,8 +3445,8 @@ def expand_variants(car_id: str, cfg: dict[str, Any]) -> list[tuple[str, dict[st
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--list", metavar="BANK", help="List all FSB5 samples inside an FMOD .bank file")
-    ap.add_argument("--auto", metavar="BANK", help="Port a bank with no car_configs.json entry, by its sample names "
-                    "(with --out, --limiter and --idle)")
+    ap.add_argument("--auto", metavar="BANK", nargs="+", help="Port a bank with no car_configs.json entry, by its sample "
+                    "names (with --out, --limiter and --idle); with several, the first that names engine loops")
     ap.add_argument("--out", type=Path, help="--auto: the folder to write the sound bank into")
     ap.add_argument("--limiter", type=float, help="--auto: the car's limiter (rpm)")
     ap.add_argument("--idle", type=float, default=1000.0, help="--auto: the car's idle (rpm, default 1000)")
@@ -2247,7 +3457,10 @@ def main() -> None:
     ap.add_argument("--inspect", metavar="BANK", help="Inspect FMOD PMLB RPM intervals and autopitch roots")
     ap.add_argument("--car", help="Port a single car ID from car_configs.json")
     ap.add_argument("--all", action="store_true", help="Port all configured cars in car_configs.json")
-    ap.add_argument("--ffmpeg", default=FFMPEG_DEFAULT, help="Path to ffmpeg binary")
+    ap.add_argument("--ffmpeg", default=FFMPEG_DEFAULT, help="Path to ffmpeg binary; 'none': the built-in codec "
+                    "(soundfile), with no ffmpeg or libvorbis")
+    ap.add_argument("--failure", type=Path, help="--auto: where to write, in one sentence, why the bank couldn't be "
+                    "ported (the importer's warning)")
     ap.add_argument("--banks-dir", type=Path, default=BANKS_ROOT, help="Base folder for relative bank paths (default: $AC_BANKS_DIR or ~/Downloads)")
     args = ap.parse_args()
 
@@ -2269,18 +3482,21 @@ def main() -> None:
     if args.auto:
         if not args.out or not args.limiter:
             raise SystemExit("--auto needs --out <folder> and --limiter <rpm>")
-        bank = Path(args.auto).resolve()
+        ffmpeg = None if args.ffmpeg.strip().lower() in ("", "none") else args.ffmpeg
         try:
-            cfg = auto_config(list_bank_samples(bank), args.limiter, args.idle, args.boost, args.source or bank.name)
-        except ValueError as err:
-            raise SystemExit(f"{bank.name}: {err}")
-        cfg.update(outDir=str(args.out.resolve()), intBank=str(bank))
-        print(f"[port_ac_bank] automatic config for {bank.name}:", file=sys.stderr)
-        for view in ("int", "ext"):
-            for layer in ("on", "off"):
-                rows = ", ".join(f"{a['rpm']} {a['sample']}" for a in cfg["engine"][view][layer])
-                print(f"  {view} {layer}: {rows}", file=sys.stderr)
-        summary = port_car("auto", cfg, args.ffmpeg, args.banks_dir)
+            summary = port_auto([Path(b).resolve() for b in args.auto], args.out, args.limiter, args.idle, args.boost,
+                                args.source, ffmpeg)
+        except Exception as err:
+            # One sentence for the importer's log instead of a traceback: the car is packaged with a game car's sound
+            why = str(err) if isinstance(err, ValueError) else f"{type(err).__name__}: {err}"
+            print(f"  the sound bank couldn't be ported: {why}", file=sys.stderr)
+            if args.failure:
+                args.failure.write_text(why, encoding="utf-8")
+            else:
+                # The last word of a run on its own, the line the launcher shows (the importer, which passes
+                # --failure, carries on with a game car's sound)
+                print(f"failed: the sound bank couldn't be ported: {why}", file=sys.stderr)
+            sys.exit(1)
         print(json.dumps(summary, indent=2))
         return
 
@@ -2308,5 +3524,30 @@ def main() -> None:
     ap.print_help()
 
 
+def _stopped(why: str) -> None:
+    """A run's end on a failure: the `failed:` line the launcher shows for a run on its own; under the importer, which
+    passes --failure and carries on with a game car's sound, the file it reads instead (a `failed:` line there would
+    stand as the reason for a later, unrelated failure)"""
+    if "--failure" in sys.argv:
+        i = sys.argv.index("--failure")
+        if i + 1 < len(sys.argv):
+            Path(sys.argv[i + 1]).write_text(why, encoding="utf-8")
+        print(f"  {why}", file=sys.stderr)
+    else:
+        print(f"failed: {why}", file=sys.stderr)
+    sys.exit(1)
+
+
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except SystemExit as err:
+        if isinstance(err.code, str):
+            # A stop in plain words (a car or an option it doesn't know)
+            _stopped(err.code)
+        if err.code not in (None, 0, 1):
+            _stopped("the command line wasn't understood: the usage above says what it takes")
+        raise
+    except Exception as err:
+        traceback.print_exc()
+        _stopped(f"{type(err).__name__}: {err}")

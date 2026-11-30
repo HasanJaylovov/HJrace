@@ -11,7 +11,7 @@
  */
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve, sep } from "node:path";
-import { isSafeModPath, type ModCircuitType, type ModCredit, type ModTrack } from "../../../src/lib/mods/mod-manifest";
+import { isSafeModPath, type ModCircuitType, type ModCredit, type ModDirection, type ModTrack } from "../../../src/lib/mods/mod-manifest";
 import { PACKAGE_FILE } from "../../../src/lib/mods/mod-store";
 import { packageCredit, readOrStartManifest, withTrack, writeManifest, type PackageInfo, type SourceCredit } from "./manifest-file";
 import { checkPackage, relPath, walk, type Checked } from "./package-check";
@@ -27,7 +27,8 @@ export interface CircuitEntry {
   city: string;
   lengthM: number;
   turns: number;
-  direction: "clockwise" | "anticlockwise";
+  /** A lap's; a point-to-point run's is "uphill" or "downhill" */
+  direction: "clockwise" | "anticlockwise" | "uphill" | "downhill";
   credit?: SourceCredit;
   type?: string;
   defaultTimeOfDay?: string;
@@ -62,6 +63,23 @@ export interface PackagedCircuit {
 }
 
 const CIRCUIT_TYPES: readonly ModCircuitType[] = ["permanent", "street", "oval", "hillclimb"];
+
+/**
+ * The circuit's direction as mod.json lists it. A package's listing takes only clockwise or anticlockwise, so a
+ * point-to-point run (the track data's "uphill" or "downhill") is listed by the way its course bends: the sign of the
+ * area its samples enclose (x right, z down seen from above, as build_track.py reads a lap's)
+ */
+export function listedDirection(direction: CircuitEntry["direction"], samples: unknown): ModDirection {
+  if (direction === "clockwise" || direction === "anticlockwise") return direction;
+  const pts = (Array.isArray(samples) ? samples : []).map((s) => (s as { p?: unknown }).p).filter((p): p is number[] => Array.isArray(p) && p.length >= 3);
+  let area = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i];
+    const b = pts[(i + 1) % pts.length];
+    area += a[0] * b[2] - b[0] * a[2];
+  }
+  return area > 0 ? "clockwise" : "anticlockwise";
+}
 
 /** The circuit's listing: circuit.json beside its files, else its entry in the game's list */
 export function readCircuitEntry(buildDir: string, builtId: string): CircuitEntry {
@@ -106,7 +124,7 @@ export function packageCircuit(opts: CircuitPackageOptions): PackagedCircuit {
 
   // The track data, naming its model and scenery by their paths in the package
   const text = readFileSync(dataPath, "utf8");
-  const data = JSON.parse(text) as { metadata?: { mesh?: { url?: unknown; scenery?: unknown }; credit?: unknown; author?: unknown } };
+  const data = JSON.parse(text) as { metadata?: { mesh?: { url?: unknown; scenery?: unknown }; credit?: unknown; author?: unknown }; samples?: unknown };
   const mesh = data.metadata?.mesh;
   const named: string[] = [];
   const rename = (value: unknown, what: string): string => {
@@ -160,13 +178,13 @@ export function packageCircuit(opts: CircuitPackageOptions): PackagedCircuit {
     city: opts.listing?.city ?? entry.city,
     lengthM: Math.round(entry.lengthM),
     turns: entry.turns,
-    direction: entry.direction,
+    direction: listedDirection(entry.direction, data.samples),
     data: `${localId}/track_data.json`,
     ...(type ? { type } : {}),
     ...((opts.listing?.defaultTimeOfDay ?? entry.defaultTimeOfDay) ? { defaultTimeOfDay: opts.listing?.defaultTimeOfDay ?? entry.defaultTimeOfDay } : {}),
     ...(credit ? { credit } : {}),
   } as ModTrack;
-  writeManifest(opts.packageDir, withTrack(manifest, track));
+  writeManifest(opts.packageDir, withTrack(manifest, track), opts.info.importedFrom);
 
   // Only a working copy in public/tracks/ (never the folder itself, never one the game lists)
   if (opts.removeBuild && !gameListsCircuit(opts.builtId) && buildDir.startsWith(BUILT_TRACKS_DIR + sep) && isInside(BUILT_TRACKS_DIR, buildDir)) {

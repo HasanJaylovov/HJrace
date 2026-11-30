@@ -45,7 +45,10 @@ import shlex
 import sys
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageFile
+
+# See port_ac_car.py: an optimised JPEG written to memory needs a buffer above width x height bytes for detailed maps
+ImageFile.MAXBLOCK = max(ImageFile.MAXBLOCK, 64 << 20)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:

@@ -1208,6 +1208,9 @@
     "freeHintTouch": "Seret untuk melihat sekitar · Gunakan menu Jeda atau kamera Tayangan Ulang untuk keluar",
     "freeHintKeys": "Seret: lihat · WASD: terbang · Q/E: tinggi · Gulir: kecepatan · R: reset · {key}: keluar"
   },
+  "driveModeToast": {
+    "label": "Mode berkendara"
+  },
   "ffbPairPrompt": {
     "region": "Force feedback",
     "text": "Pasangkan setir untuk force feedback",

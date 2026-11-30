@@ -311,7 +311,8 @@
     "board": "Buka / tutup papan waktu lap",
     "headlights": "Lampu depan nyala / mati",
     "headlightFlash": "Kedipkan lampu depan (tahan)",
-    "pitLimiter": "Pit limiter"
+    "pitLimiter": "Pit limiter",
+    "driveMode": "Mode berkendara berikutnya (hibrida / listrik)"
   },
   "padActions": {
     "shiftUp": "Naik gigi",
@@ -337,7 +338,8 @@
     "board": "Buka / tutup papan waktu lap",
     "headlights": "Lampu depan (ketuk: kedip, tahan: nyala / mati)",
     "headlightFlash": "Kedipkan lampu depan (tahan)",
-    "pitLimiter": "Pit limiter"
+    "pitLimiter": "Pit limiter",
+    "driveMode": "Mode berkendara berikutnya (hibrida / listrik)"
   },
   "pedals": {
     "throttle": "Gas",

@@ -1072,6 +1072,7 @@
   "mods": {
     "intro": "Paket mod menambahkan sirkuit, mobil, dan livery ke game. Paket hanya berisi data, bukan kode, dan tersimpan di browser ini sampai kamu menghapusnya. Lap di sirkuit mod atau dengan mobil mod hanya untukmu: tidak masuk ke papan waktu lap daring maupun tantangan mingguan.",
     "importZip": "Impor .zip",
+    "importArchive": "Impor .zip, .7z, atau .rar",
     "importFolder": "Impor folder",
     "howTo": "Cara membuat mod",
     "importing": "Mengimpor {name}…",
@@ -1153,8 +1154,6 @@
     "licenceTitle": "Perhatikan lisensi",
     "licenceLine": "oleh {author}, {licence}",
     "licenceHint": "Paket hasil konversi tetap mengikuti lisensi aslinya. Sebagian besar konten dari game lain hanya untuk penggunaan pribadi: jangan bagikan paket kecuali lisensinya mengizinkan.",
-    "showLog": "Tampilkan log",
-    "hideLog": "Sembunyikan log",
     "logLabel": "Log konverter",
     "logEarlier": "{count, plural, other {(# baris sebelumnya tidak ditampilkan)}}",
     "errorBusy": "Ada proses konversi atau unduhan yang sedang berjalan: tunggu sampai selesai, atau hentikan.",

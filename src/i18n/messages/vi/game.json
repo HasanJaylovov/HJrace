@@ -311,7 +311,8 @@
     "board": "Mở / đóng bảng xếp hạng vòng",
     "headlights": "Bật / tắt đèn pha",
     "headlightFlash": "Nháy đèn pha (giữ)",
-    "pitLimiter": "Giới hạn tốc độ pit"
+    "pitLimiter": "Giới hạn tốc độ pit",
+    "driveMode": "Chế độ lái tiếp theo (hybrid / điện)"
   },
   "padActions": {
     "shiftUp": "Lên số",
@@ -337,7 +338,8 @@
     "board": "Mở / đóng bảng xếp hạng vòng",
     "headlights": "Đèn pha (nhấn: nháy, giữ: bật / tắt)",
     "headlightFlash": "Nháy đèn pha (giữ)",
-    "pitLimiter": "Giới hạn tốc độ pit"
+    "pitLimiter": "Giới hạn tốc độ pit",
+    "driveMode": "Chế độ lái tiếp theo (hybrid / điện)"
   },
   "pedals": {
     "throttle": "Chân ga",
