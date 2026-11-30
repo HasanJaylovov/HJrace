@@ -44,6 +44,12 @@ const LAP_END_OPEN_MS = 10_000;
 const FRESH_MS = 60_000;
 /** While it stays open, it is read again this often (ms) */
 const REFRESH_OPEN_MS = 4 * 60_000;
+/**
+ * A lap's end without a new best of the player's own (which reads the board at once) reads it again only when older
+ * than this (ms): until then only other drivers' laps move the player's place, and a read for every lap of every
+ * player kept the boards' database busy
+ */
+const LAP_END_FRESH_MS = 4 * 60_000;
 /** After a lap, how long to wait for its upload's answer before reading the board anyway (ms) */
 const RESULT_WAIT_MS = 4_000;
 
@@ -95,6 +101,9 @@ const BoardWidgetImpl: React.FC<BoardWidgetProps> = ({ trackId, trackName, vehic
   const [lapOpenUntil, setLapOpenUntil] = useState(0);
   const lapOpen = lapOpenUntil > 0;
   const open = toggled && toggled.mode === mode ? toggled.open : mode === "open" || (mode === "lapEnd" && lapOpen);
+  /** Open because a lap ended, not because the player opened it: the opening reads the board as a lap's end does */
+  const openedByLap = useRef(false);
+  openedByLap.current = !(toggled && toggled.mode === mode) && mode === "lapEnd" && lapOpen;
   const [menu, setMenu] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
   /**
@@ -127,10 +136,11 @@ const BoardWidgetImpl: React.FC<BoardWidgetProps> = ({ trackId, trackName, vehic
     return () => window.removeEventListener("resize", measure);
   }, [open, read]);
 
+  /** Reads the board, unless the last read is younger than `freshMs` (0: always) */
   const load = useCallback(
-    async (force = false) => {
+    async (freshMs: number) => {
       const known = reads.get(boardKey);
-      if (!force && known && Date.now() - known.at < FRESH_MS) {
+      if (freshMs > 0 && known && Date.now() - known.at < freshMs) {
         setRead(known);
         return;
       }
@@ -152,14 +162,15 @@ const BoardWidgetImpl: React.FC<BoardWidgetProps> = ({ trackId, trackName, vehic
   useEffect(() => {
     const known = reads.get(boardKey);
     setRead(known ?? null);
-    if (!known || Date.now() - known.at > REFRESH_OPEN_MS) void load(true);
+    if (!known || Date.now() - known.at > REFRESH_OPEN_MS) void load(0);
   }, [boardKey, load]);
 
-  // Opened: read again unless just read; while it stays open, every few minutes
+  // Opened: read again unless just read (a lap's end opening it: as a lap's end reads); while it stays open, every few
+  // minutes
   useEffect(() => {
     if (!open) return;
-    void load(false);
-    const id = window.setInterval(() => void load(true), REFRESH_OPEN_MS);
+    void load(openedByLap.current ? LAP_END_FRESH_MS : FRESH_MS);
+    const id = window.setInterval(() => void load(0), REFRESH_OPEN_MS);
     return () => window.clearInterval(id);
   }, [open, load]);
 
@@ -187,10 +198,10 @@ const BoardWidgetImpl: React.FC<BoardWidgetProps> = ({ trackId, trackName, vehic
       resultTimer.current = null;
       if (detail.kind === "result") {
         setJustSet({ rank: detail.rank, total: detail.total });
-        void load(true);
+        void load(0);
       } else {
-        // No faster lap, no upload: read it anyway once the upload had its time (if it was older than a minute)
-        resultTimer.current = window.setTimeout(() => void load(false), RESULT_WAIT_MS);
+        // No new place from an upload by the time it had to answer: read it then, if older than a few minutes
+        resultTimer.current = window.setTimeout(() => void load(LAP_END_FRESH_MS), RESULT_WAIT_MS);
       }
     };
     window.addEventListener(BOARD_LAP_EVENT, onLap);

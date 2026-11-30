@@ -43,6 +43,7 @@ import { isPermanentChallengeId } from "../../src/lib/net/weekly-challenge";
 import { checkLap, TRACK_ID_RE, type CheckedLap } from "./lap-check";
 import { invalidateAutoWeeklyAwards, invalidateAutoWeeklyAwardsForDriver, moveDriverAwards } from "./awards";
 import { accountOfKey, KEY_USE_REFRESH_MS, keyProvesName, type KeyAccount, type NameOwner } from "./name-proof";
+import { forgetSharedRows } from "./shared-answers";
 import type { D1Database, D1PreparedStatement, Env, R2Bucket } from "./types";
 
 const MAX_BODY_BYTES = 2 * 1024 * 1024 + 4096;
@@ -156,6 +157,8 @@ export async function deleteLaps(
   if (opts.refreshAutoAwards && affected.length > 0) {
     await invalidateAutoWeeklyAwards(deps.db, affected);
   }
+  // The shared records and podiums may hold a lap taken off by hand
+  if (opts.refreshAutoAwards && deleted > 0) await forgetSharedRows(deps.db);
   return deleted;
 }
 

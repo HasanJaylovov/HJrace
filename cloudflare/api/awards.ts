@@ -61,6 +61,7 @@ import type {
 } from "../../src/lib/net/awards";
 import { driverNameKey, EVENT_ID_RE } from "./board";
 import { missingAccountsSchema } from "./name-proof";
+import { forgetSharedRows, sharedRows } from "./shared-answers";
 import { supporterNames } from "./support";
 import type { D1Database } from "./types";
 
@@ -119,6 +120,26 @@ const CONTESTED_RECORDS_CTE = `WITH best AS (
     COUNT(*) OVER (PARTITION BY track_id, vehicle, physics) AS drivers
   FROM best WHERE rn = 1
 )`;
+
+/** How long the contested records are shared before they are worked out again (ms) */
+export const RECORDS_KEPT_MS = 5 * 60_000;
+/** How long the weekly podiums are shared before they are worked out again (ms) */
+export const PODIUMS_KEPT_MS = 2 * 60_000;
+
+/**
+ * Every contested open board's P1 (at least MIN_RECORD_DRIVERS drivers). CONTESTED_RECORDS_CTE ranks every lap on the
+ * open boards, so the Hall of Fame and every badge read share these rows for a few minutes (shared-answers.ts)
+ */
+export function contestedRecords(db: D1Database, nowMs: number): Promise<ContestedRecordRow[]> {
+  return sharedRows(db, "contested-records:1", nowMs, RECORDS_KEPT_MS, async () =>
+    (
+      await db
+        .prepare(`${CONTESTED_RECORDS_CTE} SELECT track_id, vehicle, physics, name_key, driver_name, lap_time_ms, drivers FROM ranked WHERE place = 1 AND drivers >= ?`)
+        .bind(MIN_RECORD_DRIVERS)
+        .all<ContestedRecordRow>()
+    ).results,
+  );
+}
 
 const compareRecordBoards = (a: RecordBoard, b: RecordBoard): number =>
   (b.drivers ?? 0) - (a.drivers ?? 0) ||
@@ -339,6 +360,14 @@ const PODIUM_SQL = `WITH best AS (
 )
 SELECT event, physics, track_id, vehicle, name_key, driver_name, lap_time_ms, created_at, id FROM placed WHERE place <= 3`;
 
+/**
+ * The PODIUM_SQL rows, shared for a couple of minutes like the records (it ranks every weekly lap). A finished week is
+ * archived by ARCHIVE_WEEK_SQL, which ranks its laps again as it writes, so a podium a few minutes old is never kept
+ */
+function weeklyPodiumRows(db: D1Database, nowMs: number): Promise<PodiumRow[]> {
+  return sharedRows(db, "weekly-podiums:1", nowMs, PODIUMS_KEPT_MS, async () => (await db.prepare(PODIUM_SQL).all<PodiumRow>()).results);
+}
+
 /** The finished weeks' podiums kept in `driver_awards`, as podiums */
 function archivedEvents(rows: readonly AwardRow[]): HallOfFameEvent[] {
   const groups = new Map<string, HallOfFameEvent>();
@@ -389,7 +418,7 @@ WHERE place <= 3
  * running now from its board. Without migration 0008, every week from its board.
  */
 export async function hallOfFameEvents(db: D1Database, nowMs: number): Promise<HallOfFameEvent[]> {
-  const live = rankPodiums((await db.prepare(PODIUM_SQL).all<PodiumRow>()).results, nowMs);
+  const live = rankPodiums(await weeklyPodiumRows(db, nowMs), nowMs);
   const readArchived = () =>
     orNull(async () =>
       (await db.prepare("SELECT * FROM driver_awards WHERE awarded_by = 'auto' AND badge_type IN ('weekly_gold', 'weekly_silver', 'weekly_bronze')").all<AwardRow>()).results,
@@ -422,19 +451,13 @@ export async function hallOfFameEvents(db: D1Database, nowMs: number): Promise<H
 }
 
 export async function hallOfFame(db: D1Database, nowMs: number): Promise<Answer> {
-  const [events, records] = await Promise.all([
-    hallOfFameEvents(db, nowMs),
-    db
-      .prepare(`${CONTESTED_RECORDS_CTE} SELECT track_id, vehicle, physics, name_key, driver_name, lap_time_ms, drivers FROM ranked WHERE place = 1 AND drivers >= ?`)
-      .bind(MIN_RECORD_DRIVERS)
-      .all<ContestedRecordRow>(),
-  ]);
+  const [events, records] = await Promise.all([hallOfFameEvents(db, nowMs), contestedRecords(db, nowMs)]);
   const body: HallOfFameAnswer = {
     ok: true,
     current: challengeAt(nowMs).id,
     events,
     mostDecorated: tallyMostDecorated(events),
-    recordHolders: tallyRecordHolders(records.results),
+    recordHolders: tallyRecordHolders(records),
   };
   return { status: 200, body };
 }
@@ -496,12 +519,8 @@ export async function badgesOf(
   const mgPhysics = shippingLapPhysicsVersion(MIDDLE_GEAR_CHALLENGE.vehicle, MIDDLE_GEAR_CHALLENGE.trackId);
   const [weeks, records, og, manual, creators, stigLeader, supporters] = await Promise.all([
     events ? Promise.resolve(events) : hallOfFameEvents(db, nowMs),
-    db
-      .prepare(
-        `${CONTESTED_RECORDS_CTE} SELECT track_id, vehicle, physics, name_key, driver_name, lap_time_ms, drivers FROM ranked WHERE place = 1 AND drivers >= ? AND name_key IN (${marks})`,
-      )
-      .bind(MIN_RECORD_DRIVERS, ...keys)
-      .all<ContestedRecordRow>(),
+    // Every contested board's P1, shared; the names asked for are picked out below
+    contestedRecords(db, nowMs),
     db
       .prepare(`SELECT DISTINCT name_key FROM laps WHERE name_key IN (${marks}) AND (physics % ${CIRCUIT_REVISION_STEP}) IN (${OG_REVISIONS.join(", ")})`)
       .bind(...keys)
@@ -537,8 +556,8 @@ export async function badgesOf(
       (b.events ??= []).push({ event: e.event, physics: e.physics });
     }
   }
-  for (const r of records.results) {
-    if (!isOfficialRecordBoard(r.track_id, r.vehicle, r.physics)) continue;
+  for (const r of records) {
+    if (!wanted.has(r.name_key) || !isOfficialRecordBoard(r.track_id, r.vehicle, r.physics)) continue;
     const b = add(r.name_key, "track_record");
     b.count++;
     (b.boards ??= []).push({
@@ -863,4 +882,6 @@ export async function moveDriverAwards(db: D1Database, fromKey: string, toKey: s
       db.prepare("DELETE FROM driver_awards WHERE name_key = ?").bind(fromKey),
     ]);
   });
+  // The shared records and podiums name the driver as they were
+  await forgetSharedRows(db);
 }
