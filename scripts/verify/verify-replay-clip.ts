@@ -22,7 +22,7 @@ check('at least 360 high', clipSize(200, 1080).height === 360 && clipSize(200, 1
 check('H.264 level by size and rate', avcLevel(1920, 1080, 60) === '2A' && avcLevel(1920, 1080, 30) === '28' && avcLevel(1280, 720, 60) === '20' && avcLevel(1280, 720, 30) === '1F', [avcLevel(1920, 1080, 60), avcLevel(1920, 1080, 30), avcLevel(1280, 720, 60), avcLevel(1280, 720, 30)].join(' '));
 const order = clipCodecCandidates(1920, 1080, 60);
 check('H.264 High, Main, Baseline first, then VP9, then AV1', order.map((c) => c.mux).join() === 'avc,avc,avc,vp9,vp9,av1,av1' && order[0].codec === 'avc1.64002A' && order[1].codec === 'avc1.4D402A' && order[2].codec === 'avc1.42E02A', order.map((c) => c.codec).join(' '));
-check('bitrate: 16 Mbit/s for 1080p60, capped at 20', Math.abs(clipBitrate(1920, 1080, 60) - 16_174_080) < 1 && clipBitrate(3840, 2160, 60) === 20_000_000);
+check('bitrate: about 10 Mbit/s for 1080p60, 2.2 for 720p30, capped at 16', clipBitrate(1920, 1080, 60) === 9_953_280 && clipBitrate(1280, 720, 30) === 2_211_840 && clipBitrate(3840, 2160, 60) === 16_000_000);
 const avc = clipEncoderConfig({ codec: 'avc1.64002A', mux: 'avc', width: 1920, height: 1080, fps: 60, bitrate: 16e6 });
 const vp9 = clipEncoderConfig({ codec: 'vp09.00.41.08', mux: 'vp9', width: 1920, height: 1080, fps: 60, bitrate: 16e6 });
 check('H.264 asks for the avc (MP4) layout, VP9 asks for none', avc.avc?.format === 'avc' && vp9.avc === undefined && avc.framerate === 60 && avc.latencyMode === 'quality');

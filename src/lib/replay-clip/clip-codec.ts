@@ -37,8 +37,11 @@ export function clipSize(canvasHeight: number, targetHeight: number): { width: n
   return { width, height };
 }
 
-/** Bits a second: about 0.13 bits a pixel a frame (a clean 1080p60 at 16 Mbit/s), at most 20 Mbit/s */
-export const clipBitrate = (width: number, height: number, fps: number): number => Math.min(20_000_000, Math.round(width * height * fps * 0.13));
+/**
+ * Bits a second: 0.08 bits a pixel a frame, 10 Mbit/s at 1080p60 (about what a video site asks for it) and 2.2 at
+ * 720p30, so a 20 s clip is about 25 MB on a desktop and 6 MB on a phone; at most 16 Mbit/s
+ */
+export const clipBitrate = (width: number, height: number, fps: number): number => Math.min(16_000_000, Math.round(width * height * fps * 0.08));
 
 /** H.264 levels as [level_idc, max macroblocks a frame, max macroblocks a second] */
 const AVC_LEVELS: readonly [number, number, number][] = [
