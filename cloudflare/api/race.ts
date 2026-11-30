@@ -16,7 +16,7 @@
  * The official result (src/lib/net/official-result.ts): each car reports its finish once; the server keeps the reports
  * in its storage (it can be evicted mid-race), sends the result as they come in, and makes it final when the whole grid
  * is in or 90 s after the first finish, then stores it on D1 (results.ts). A name counts there only when the car proved
- * it with its driver key (`identify`, kept as its SHA-256 only).
+ * it with its driver key (`identify`, kept as its SHA-256 only); a finisher under a name nobody holds claims it then.
  *
  * Race control (src/lib/net/steward, #251): every car's state and contact report goes to the race's steward, whose
  * calls go to every car and into the result (its penalties added to the car's own, a disqualified car last, a car
@@ -780,7 +780,7 @@ export class RaceServer {
     const rules = raceRules(meta);
     const stored = { id: `open-${meta.startsMs}-${meta.index}`, week: rules.id, kind: "open" as const, trackId: race.trackId, vehicle: race.vehicle ?? rules.race.vehicle, laps: race.laps, finishedMs: nowMs };
     try {
-      await storeRaceResult(db, stored, rows, entrants);
+      await storeRaceResult(db, stored, rows, entrants, this.env.GHOSTS);
     } catch (err) {
       // No results table yet (the migration not applied), or D1 down: the race still had its result
       console.error("race results", err);
