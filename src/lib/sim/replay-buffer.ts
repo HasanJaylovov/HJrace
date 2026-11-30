@@ -13,6 +13,12 @@ export interface ReplayBufferOptions {
   maxSeconds?: number;
   /** Frames per second stored (default 20) */
   hz?: number;
+  /**
+   * Most cars recorded side by side (default 32: an online grid of 16 with room for players who leave and come back
+   * under a new id). A car whose recording has scrolled out of the window gives its column to the next newcomer; with
+   * every column still in the window, a newcomer is not recorded.
+   */
+  maxCars?: number;
 }
 
 export interface ReplayLapMarker {
@@ -22,6 +28,7 @@ export interface ReplayLapMarker {
 
 const DEFAULT_MAX_SECONDS = 1200;
 const DEFAULT_HZ = 20;
+const DEFAULT_MAX_CARS = 32;
 /** Tolerance so frames pushed exactly 1/hz apart are not dropped by float error (s) */
 const TIME_EPS_S = 1e-6;
 /** 512 frames per lazily-allocated chunk (~25.6 s at 20 Hz) */
@@ -81,6 +88,7 @@ function blendCar(a: ReplayCarState, b: ReplayCarState, f: number): ReplayCarSta
 export class ReplayBuffer {
   private readonly capacity: number;
   private readonly minIntervalS: number;
+  private readonly maxCars: number;
   private readonly chunks = new Map<number, ReplayChunk>();
   private readonly carIdsList: string[] = [];
   private readonly carIdToCol = new Map<string, number>();
@@ -97,6 +105,7 @@ export class ReplayBuffer {
     const hz = opts.hz !== undefined && opts.hz > 0 ? opts.hz : DEFAULT_HZ;
     this.capacity = Math.ceil(maxSeconds * hz) + 1;
     this.minIntervalS = 1 / hz;
+    this.maxCars = opts.maxCars !== undefined && opts.maxCars >= 1 ? Math.floor(opts.maxCars) : DEFAULT_MAX_CARS;
   }
 
   /** Records a frame (ignored if less than 1/hz after the previous one, or if tS goes backwards — then clear() first) */
@@ -108,18 +117,17 @@ export class ReplayBuffer {
       if (tS - last < this.minIntervalS - TIME_EPS_S) return;
     }
 
-    // Register any newly seen car IDs
+    const seq = this.tailSeq;
+    // The cars already recorded hold their columns for this frame first, so a newcomer never takes one of theirs
+    for (let i = 0; i < cars.length; i++) {
+      const col = this.carIdToCol.get(cars[i].id);
+      if (col !== undefined) this.claim(col, seq);
+    }
     for (let i = 0; i < cars.length; i++) {
       const id = cars[i].id;
-      if (!this.carIdToCol.has(id)) {
-        this.carIdToCol.set(id, this.carIdsList.length);
-        this.carIdsList.push(id);
-        this.carFirstSeq.push(Number.POSITIVE_INFINITY);
-        this.carLastSeq.push(-1);
-      }
+      if (!this.carIdToCol.has(id)) this.register(id, seq);
     }
 
-    const seq = this.tailSeq;
     const key = seq >>> CHUNK_SHIFT;
     const off = seq & CHUNK_MASK;
     const neededCols = Math.max(1, this.carIdsList.length);
@@ -153,9 +161,9 @@ export class ReplayBuffer {
     const data = chunk.data;
     for (let i = 0; i < cars.length; i++) {
       const c = cars[i];
-      const col = this.carIdToCol.get(c.id)!;
-      if (seq < this.carFirstSeq[col]) this.carFirstSeq[col] = seq;
-      this.carLastSeq[col] = seq;
+      const col = this.carIdToCol.get(c.id);
+      // Over the cap with every column still in the window: this car is not recorded
+      if (col === undefined) continue;
       const o = frameBase + col * CAR_STRIDE;
       data[o] = c.x;
       data[o + 1] = c.y;
@@ -183,6 +191,43 @@ export class ReplayBuffer {
       const newHeadKey = this.headSeq >>> CHUNK_SHIFT;
       if (newHeadKey !== oldHeadKey) this.chunks.delete(oldHeadKey);
     }
+  }
+
+  /** Marks a car's column as written at `seq` */
+  private claim(col: number, seq: number): void {
+    if (seq < this.carFirstSeq[col]) this.carFirstSeq[col] = seq;
+    this.carLastSeq[col] = seq;
+  }
+
+  /**
+   * Gives a newly seen car a column, claimed at `seq`: one whose car's recording has scrolled out of the window (or was
+   * truncated away), else a new one while under `maxCars`. Returns false when every column is still in use.
+   */
+  private register(id: string, seq: number): boolean {
+    let col = -1;
+    for (let i = 0; i < this.carIdsList.length; i++) {
+      if (this.carLastSeq[i] < this.headSeq) {
+        col = i;
+        break;
+      }
+    }
+    if (col >= 0) {
+      // The old car's samples all lie before the window (never read again), and its column is empty from there on
+      this.carIdToCol.delete(this.carIdsList[col]);
+      this.carIdsList[col] = id;
+      this.carFirstSeq[col] = Number.POSITIVE_INFINITY;
+      this.carLastSeq[col] = -1;
+    } else if (this.carIdsList.length < this.maxCars) {
+      col = this.carIdsList.length;
+      this.carIdsList.push(id);
+      this.carFirstSeq.push(Number.POSITIVE_INFINITY);
+      this.carLastSeq.push(-1);
+    } else {
+      return false;
+    }
+    this.carIdToCol.set(id, col);
+    this.claim(col, seq);
+    return true;
   }
 
   clear(): void {
@@ -256,6 +301,18 @@ export class ReplayBuffer {
 
   get frameCount(): number {
     return this.count;
+  }
+
+  /** Car columns allocated (each costs `CAR_STRIDE` floats per frame in every chunk made since it was added) */
+  get carColumns(): number {
+    return this.carIdsList.length;
+  }
+
+  /** Bytes held by the recorded chunks */
+  get byteLength(): number {
+    let bytes = 0;
+    for (const chunk of this.chunks.values()) bytes += chunk.times.byteLength + chunk.data.byteLength;
+    return bytes;
   }
 
   /** Ordered list of car IDs recorded anywhere in the retained window ("player" first when present) */
@@ -452,6 +509,71 @@ export function canFlashback(gate: FlashbackGate): boolean {
   if (gate.qualifyingActive) return false;
   if (gate.raceKind === "ai" && gate.aiRacePhase && gate.aiRacePhase !== "racing") return false;
   return gate.raceKind === "practice" || gate.raceKind === "ai";
+}
+
+/** Session flags checked before opening the instant / full-race replay */
+export interface ReplayOpenGate {
+  raceKind: "practice" | "ai" | "mp";
+  /** In an online room or lobby, or sharing the circuit with remote players (`isInOnlineRoom`) */
+  inOnlineRoom: boolean;
+  /** The race's classification is out for the player (the results card's own condition, `race.results`) */
+  classified: boolean;
+  /** Seconds recorded (`ReplayBuffer.durationS`) */
+  recordedS: number;
+  /** On track (not in the menus) */
+  onTrack: boolean;
+}
+
+/**
+ * The replay opens offline (practice, an AI race, a career round) with at least a second recorded, and in an online
+ * race only once it is over for the player: while it runs the car is driven live on the others' screens. Never in an
+ * online room's practice or qualifying, where the car stays live for the others.
+ */
+export function canOpenReplay(gate: ReplayOpenGate): boolean {
+  if (!gate.onTrack || !(gate.recordedS >= 1)) return false;
+  if (gate.raceKind === "mp") return gate.classified;
+  return !gate.inOnlineRoom;
+}
+
+/** How long an online race goes on being recorded after the player's flag, for the others' finishes (s) */
+export const ONLINE_REPLAY_TAIL_S = 120;
+
+/** What decides whether this frame goes into the replay */
+export interface ReplayRecordGate {
+  /** The player drives (not paused, in the menus or in a replay) */
+  driving: boolean;
+  /** On track and not in a replay (paused, the seat panel and a lost wheel included) */
+  onTrack: boolean;
+  /** The podium shot plays (its cars are posed, not racing) */
+  podium: boolean;
+  /** The cool-down lap after the player's flag */
+  coolDown: boolean;
+  /** An online race (absent offline) */
+  online?: {
+    /** Recorded seconds since the player's flag (null before it) */
+    sinceFlagS: number | null;
+    /** Everyone is classified */
+    resultsFinal: boolean;
+    /** The replay was opened since the flag: what happened while it played was not recorded */
+    replayOpened: boolean;
+  };
+}
+
+/**
+ * Offline, every driving frame up to the player's flag (the field waits with a paused player, and the replay ends at
+ * the flag). An online race goes on around the player: every frame on track is recorded, paused or under the podium
+ * shot too (the player's car standing where it waits), so the others never jump across a gap; and after the flag it
+ * is recorded on until they are all classified, for at most `ONLINE_REPLAY_TAIL_S`, and not again once a replay has
+ * been watched (the cars would jump across what went unrecorded while it played).
+ */
+export function recordsReplayFrame(gate: ReplayRecordGate): boolean {
+  const o = gate.online;
+  if (o) {
+    if (!gate.onTrack) return false;
+    return !gate.coolDown || (!o.resultsFinal && !o.replayOpened && (o.sinceFlagS ?? 0) < ONLINE_REPLAY_TAIL_S);
+  }
+  if (!gate.driving || gate.podium) return false;
+  return !gate.coolDown;
 }
 
 /** True when the player is in any multiplayer room/lobby or sharing the circuit with remote peers */

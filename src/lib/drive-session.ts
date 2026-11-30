@@ -32,7 +32,7 @@ import {
 } from "@/lib/render/car-headlights";
 import { carTyreCompounds, createVehicleSim, switchedCarCompound, vehicleModelSpec } from "@/lib/cars/vehicle-models";
 import type { CarSoundSource } from "@/lib/sim/CarAudio";
-import { OpponentAudio } from "@/lib/sim/opponent-audio";
+import { nominalGearRpm, OpponentAudio } from "@/lib/sim/opponent-audio";
 import { carById, carForVehicle, carOvertakingRules, portedSkinFor, type CarId } from "@/lib/cars/car-registry";
 import { isModContentId } from "@/lib/mods/mod-manifest";
 import { carSkinFor, subscribeCarSkins } from "@/lib/cars/car-skins";
@@ -101,9 +101,11 @@ import { GhostPlayer, LapRecorder } from "@/lib/sim/lap-recorder";
 import {
   applyReplayCarTelemetry,
   canFlashback,
+  canOpenReplay,
   isInOnlineRoom,
   poseFromReplayCar,
   replayAudioState,
+  recordsReplayFrame,
   ReplayBuffer,
   sanitizeReplayTelemetry,
   type ReplayLapMarker,
@@ -525,6 +527,23 @@ export interface DriveKeys {
   /** The flash key: the high beam while it is held */
   headlightFlash: boolean;
 }
+
+/** How a recorded car is drawn in the replay (the frames only hold its pose), as it was last seen live */
+interface ReplayCarLook {
+  code: string;
+  color: string;
+  vehicle?: VehicleModelId;
+  liveryId?: InterpolatedPeerState["liveryId"];
+  customLivery?: InterpolatedPeerState["customLivery"];
+  name?: string;
+  isAiPeer: boolean;
+}
+
+/** A remote player's engine limiter (rpm), for the gear and rpm their packets leave out (`nominalGearRpm`) */
+const REMOTE_FALLBACK_LIMITER_RPM = 12000;
+const limiterRpmOf = (vehicle: VehicleModelId | undefined): number =>
+  (vehicle ? (vehicleModelSpec(vehicle) as ReturnType<typeof vehicleModelSpec> | undefined)?.limiterRpm : undefined) ??
+  REMOTE_FALLBACK_LIMITER_RPM;
 
 /** A car the replay camera can focus on */
 export interface ReplayCarOption {
@@ -2838,7 +2857,14 @@ export class DriveSession {
     // Instant / full-race replay: session clock while driving, live pose saved while replaying, and camera target adapter
     let replayClockS = 0;
     let lastReplayPushS = -1;
+    /** An online race: the replay clock at the player's flag (null before it), and whether a replay has been opened since */
+    let replayFlagClockS: number | null = null;
+    let replayOpenedOnline = false;
+    /** A remote player's last estimated gear, so the recorded gear holds at a steady speed (their packets carry none) */
+    const replayEstGear = new Map<string, number>();
     const replaySaved = { pos: new THREE.Vector3(), quat: new THREE.Quaternion() };
+    /** What the others are sent while the replay plays: the car parked where it was left */
+    const replayParkedVel = new THREE.Vector3();
     const replayPlayerVel = new THREE.Vector3();
     const replayFocusVel = new THREE.Vector3();
     let replayPlayerS = 0;
@@ -2863,11 +2889,16 @@ export class DriveSession {
     const replayPeerState = (car: ReplayCarState, timeS: number, wheelDir: number): InterpolatedPeerState => {
       const vel = replay.buffer.velocityAt(timeS, car.id, new THREE.Vector3());
       const rpm = wheelDir === 0 ? 0 : wheelDir * wheelRpmAtSpeed(car.speedKmh);
+      const look = replayNames.get(car.id);
       return {
         peerId: car.id,
-        driverCode: replayNames.get(car.id)?.code ?? "",
-        teamColorHex: replayNames.get(car.id)?.color ?? GHOST_CAR_COLOR,
-        vehicle: replayNames.get(car.id)?.vehicle,
+        driverCode: look?.code ?? "",
+        teamColorHex: look?.color ?? GHOST_CAR_COLOR,
+        vehicle: look?.vehicle,
+        // A remote player's own livery and name, as the live car had them (the rig is not repainted on the way in or out)
+        ...(look?.liveryId !== undefined ? { liveryId: look.liveryId } : {}),
+        ...(look?.customLivery ? { customLivery: look.customLivery } : {}),
+        ...(look?.name ? { name: look.name } : {}),
         position: new THREE.Vector3(car.x, car.y, car.z),
         quaternion: new THREE.Quaternion(car.qx, car.qy, car.qz, car.qw),
         linearVelocity: vel,
@@ -2879,13 +2910,13 @@ export class DriveSession {
         speedKmh: car.speedKmh,
         gear: car.gear,
         rpm: car.rpm,
-        isAiPeer: true,
+        isAiPeer: look?.isAiPeer ?? true,
         // The frames hold the body's pose: the rig rests the wheels on the road under each corner
         wheels: { ground: physics.groundQuery ?? null },
       };
     };
-    /** Look of every car seen in the replay window (the frames only hold poses) */
-    const replayNames = new Map<string, { code: string; color: string; vehicle?: VehicleModelId }>();
+    /** Look of every car seen in the replay window (the frames only hold poses); a player who left keeps theirs */
+    const replayNames = new Map<string, ReplayCarLook>();
     /** The moments this car touched another online (for a report), newest last */
     const reportMoments: ReportMoment[] = [];
     this.reportMoments = () => {
@@ -2902,7 +2933,7 @@ export class DriveSession {
     const buildReplayCarOptions = (): ReplayCarOption[] => {
       const playerCode = (settings.profile.code || "YOU").slice(0, 3).toUpperCase();
       const playerColor = settings.profile.color || "#CCFF00";
-      return replay.buffer.carIds().map((id) => {
+      const cars = replay.buffer.carIds().map((id) => {
         if (id === "player") return { id, label: playerCode, color: playerColor, isPlayer: true };
         const info = replayNames.get(id);
         return {
@@ -2912,6 +2943,8 @@ export class DriveSession {
           isPlayer: false,
         };
       });
+      // The player first, then by driver code (an online player's id is random)
+      return cars.sort((a, b) => (a.isPlayer ? -1 : b.isPlayer ? 1 : a.label.localeCompare(b.label)));
     };
     const publishReplayUi = () => {
       const rp = replay;
@@ -2970,15 +3003,21 @@ export class DriveSession {
     const openReplay = (opts: { fromStart?: boolean; play?: boolean } = {}): boolean => {
       if (disposed) return false;
       const rp = replay;
-      // Not in a multiplayer race or active online room (where replayed poses would broadcast to peers)
+      // Not in an online room's practice, nor in an online race until it is over for the player (canOpenReplay); in an
+      // online race the others go on seeing the car parked where it was left (the frame's state sent to them)
+      const race = raceNow();
       if (
-        raceNow().kind === "mp" ||
-        isInOnlineRoom(multiplayerSync.status, peersOnTrack) ||
-        rp.buffer.durationS < 1 ||
-        appPhaseNow !== "driving"
+        !canOpenReplay({
+          raceKind: race.kind,
+          inOnlineRoom: isInOnlineRoom(multiplayerSync.status, peersOnTrack),
+          classified: race.kind === "mp" && physics.telemetry.runId === runId && physics.telemetry.race?.results !== undefined,
+          recordedS: rp.buffer.durationS,
+          onTrack: appPhaseNow === "driving",
+        })
       ) {
         return false;
       }
+      if (race.kind === "mp") replayOpenedOnline = true;
       if (!rp.active) {
         replaySaved.pos.copy(physics.worldPosition);
         replaySaved.quat.copy(physics.worldQuaternion);
@@ -3095,6 +3134,9 @@ export class DriveSession {
       clearCameraOverride();
       replay.buffer.clear();
       replayNames.clear();
+      replayEstGear.clear();
+      replayFlagClockS = null;
+      replayOpenedOnline = false;
       if (this.snapshot.replayAvailable) this.publish({ replayAvailable: false });
       onRunReset(reason);
       if (reason === "race") localContactSafety.clearSpawnProtection();
@@ -4489,6 +4531,11 @@ export class DriveSession {
       const carVelocityWorld = physics.worldVelocity
         ? carVelWorldScratch.copy(physics.worldVelocity)
         : carVelWorldScratch.set(physics.vyMs, 0, physics.vxMs).applyQuaternion(physics.worldQuaternion);
+      // In a replay `physics.worldPosition` is the replayed car's (only the drawing moves; the physics waits): the
+      // others, and the contact checks, see the car parked where the replay found it, standing still
+      const livePos = replaying ? replaySaved.pos : physics.worldPosition;
+      const liveQuat = replaying ? replaySaved.quat : physics.worldQuaternion;
+      const liveVel = replaying ? replayParkedVel.set(0, 0, 0) : carVelocityWorld;
       // An open race's fair-play rule: this car judges itself a hazard and says so with its state
       const guard = mpRace && mpFrame?.phase === "racing" ? mpRace.guard : null;
       guard?.self.update(dtSeconds, {
@@ -4504,10 +4551,10 @@ export class DriveSession {
       let nearestPeerDistM = Infinity;
       for (const p of latestRemotePeers) {
         if (p.isAiPeer) continue;
-        const d = Math.hypot(p.position.x - physics.worldPosition.x, p.position.z - physics.worldPosition.z);
+        const d = Math.hypot(p.position.x - livePos.x, p.position.z - livePos.z);
         if (d < nearestPeerDistM) nearestPeerDistM = d;
       }
-      const localInPitlane = isInPitlaneAt(physics.worldPosition.x, physics.worldPosition.z, physics.worldPosition.y);
+      const localInPitlane = isInPitlaneAt(livePos.x, livePos.z, livePos.y);
       const localHasInput =
         Math.abs(physics.steerAngleNorm) > 0.05 ||
         physics.telemetry.throttle > 0.05 ||
@@ -4515,7 +4562,8 @@ export class DriveSession {
       const localSafety = localContactSafety.update({
         nowMs,
         dtS: dtSeconds,
-        paused: this.snapshot.paused,
+        // Watching the replay the car is parked on track as when paused: the others pass through it
+        paused: this.snapshot.paused || replaying,
         inMenu,
         inPitlane: localInPitlane,
         speedMs: physics.telemetry.speedKmh / 3.6,
@@ -4545,30 +4593,32 @@ export class DriveSession {
           off: physics.telemetry.offTrack || undefined,
           vehicle: vehicleNow,
           trackId,
-          pos: [
-            physics.worldPosition.x,
-            physics.worldPosition.y,
-            physics.worldPosition.z,
-          ],
-          quat: [
-            physics.worldQuaternion.x,
-            physics.worldQuaternion.y,
-            physics.worldQuaternion.z,
-            physics.worldQuaternion.w,
-          ],
-          linVel: [carVelocityWorld.x, carVelocityWorld.y, carVelocityWorld.z],
-          angVel: [0, physics.yawRateRadS, 0],
-          steerAngle: steerAngleOf(physics.steerAngleNorm),
-          wheelRPMs: [
-            wheelRpmOf(physics.wheels[0].spinVel),
-            wheelRpmOf(physics.wheels[1].spinVel),
-            wheelRpmOf(physics.wheels[2].spinVel),
-            wheelRpmOf(physics.wheels[3].spinVel),
-          ],
-          throttle: physics.telemetry.throttle,
-          brake: physics.telemetry.brake,
+          pos: [livePos.x, livePos.y, livePos.z],
+          quat: [liveQuat.x, liveQuat.y, liveQuat.z, liveQuat.w],
+          linVel: [liveVel.x, liveVel.y, liveVel.z],
+          ...(replaying
+            ? {
+                angVel: [0, 0, 0] as [number, number, number],
+                steerAngle: 0,
+                wheelRPMs: [0, 0, 0, 0] as [number, number, number, number],
+                throttle: 0,
+                brake: 0,
+                speedKmh: 0,
+              }
+            : {
+                angVel: [0, physics.yawRateRadS, 0] as [number, number, number],
+                steerAngle: steerAngleOf(physics.steerAngleNorm),
+                wheelRPMs: [
+                  wheelRpmOf(physics.wheels[0].spinVel),
+                  wheelRpmOf(physics.wheels[1].spinVel),
+                  wheelRpmOf(physics.wheels[2].spinVel),
+                  wheelRpmOf(physics.wheels[3].spinVel),
+                ] as [number, number, number, number],
+                throttle: physics.telemetry.throttle,
+                brake: physics.telemetry.brake,
+                speedKmh: physics.telemetry.speedKmh,
+              }),
           trackS: physics.sMeters,
-          speedKmh: physics.telemetry.speedKmh,
         }
       );
 
@@ -4630,10 +4680,10 @@ export class DriveSession {
       }
       // Car-to-car contact with remote multiplayer players — active both in races AND in lobby practice/qualifying,
       // gated by ghost-mode lobbies, spawn protection, pitlane, paused/AFK, heavy lag/desync, and open-race ContactGuard
-      guardSelf.x = physics.worldPosition.x;
-      guardSelf.z = physics.worldPosition.z;
-      guardSelf.vx = carVelocityWorld.x;
-      guardSelf.vz = carVelocityWorld.z;
+      guardSelf.x = livePos.x;
+      guardSelf.z = livePos.z;
+      guardSelf.vx = liveVel.x;
+      guardSelf.vz = liveVel.z;
       guardSelf.brake = physics.telemetry.brake;
       for (const p of samePeers) {
         if (p.isAiPeer) continue;
@@ -4824,9 +4874,24 @@ export class DriveSession {
         }
       }
 
-      // Instant / full-race replay: record the field while driving (never during post-race cool-down or podium),
+      // Instant / full-race replay: record the field while driving (offline never during the podium shot nor after the
+      // player's flag; an online race through pauses and on after the flag for the others' finishes: recordsReplayFrame),
       // and reconstruct full vehicle telemetry, wheel spin, velocities, and focused-car targeting during playback
-      if (driving && !coolDown.active && !podium.playing) {
+      if (mpRace && coolDown.active && replayFlagClockS === null) replayFlagClockS = replayClockS;
+      const recordReplay = recordsReplayFrame({
+        driving,
+        onTrack: !inMenu && !replaying,
+        podium: podium.playing,
+        coolDown: coolDown.active,
+        online: mpRace
+          ? {
+              sinceFlagS: replayFlagClockS === null ? null : replayClockS - replayFlagClockS,
+              resultsFinal: physics.telemetry.race?.resultsFinal === true,
+              replayOpened: replayOpenedOnline,
+            }
+          : undefined,
+      });
+      if (recordReplay) {
         replayClockS += dtSeconds;
         if (replayClockS - lastReplayPushS >= 1 / REPLAY_HZ) {
           lastReplayPushS = replayClockS;
@@ -4857,9 +4922,26 @@ export class DriveSession {
           ];
           for (const p of renderPeers) {
             if (p.ghost) continue;
-            replayNames.set(p.peerId, { code: p.driverCode, color: p.teamColorHex, vehicle: p.vehicle });
+            replayNames.set(p.peerId, {
+              code: p.driverCode,
+              color: p.teamColorHex,
+              vehicle: p.vehicle,
+              liveryId: p.liveryId,
+              customLivery: p.customLivery,
+              name: p.name,
+              isAiPeer: p.isAiPeer,
+            });
             const peerRow = standings?.find((st) => !st.isPlayer && st.driverCode === p.driverCode);
             const peerDistM = peerRow?.raceDistM;
+            // A remote player's packets carry no gear or rpm: estimated from its speed (the AI field reports its own)
+            let gear = p.gear ?? 0;
+            let rpm = p.rpm ?? 0;
+            if (p.rpm === undefined) {
+              const est = nominalGearRpm(p.speedKmh / 3.6, limiterRpmOf(p.vehicle), replayEstGear.get(p.peerId) ?? 1);
+              replayEstGear.set(p.peerId, est.gear);
+              gear = est.gear;
+              rpm = est.rpm;
+            }
             cars.push({
               id: p.peerId,
               x: p.position.x,
@@ -4873,8 +4955,8 @@ export class DriveSession {
               steer: steerNormOf(p.steerAngle),
               throttle: p.throttle,
               brake: p.brake,
-              gear: p.gear ?? 0,
-              rpm: p.rpm ?? 0,
+              gear,
+              rpm,
               s: p.trackS,
               ...(peerDistM !== undefined ? { distM: peerDistM } : {}),
               ...(peerRow?.inPit ? { pit: true } : {}),

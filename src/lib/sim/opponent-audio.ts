@@ -41,6 +41,23 @@ const SPEED_OF_SOUND_MS = 343;
 const CAMERA_CUT_SPEED_MS = 140;
 /** Most candidates looked at in a frame (preallocated) */
 const MAX_CANDIDATES = 64;
+/**
+ * A car's gear and engine rpm from its road speed through a nominal gearbox, for a remote player (its packets carry
+ * neither): one gear up past 96 % of the gear's top speed, one down under 62 %, from `gear` (the last estimate), so a
+ * car at a steady speed keeps its gear. A limiter under 9500 rpm is a GT car's six speeds, else an F1 car's eight.
+ */
+export function nominalGearRpm(speedMs: number, limiterRpm: number, gear: number): { gear: number; rpm: number } {
+  const gt3 = limiterRpm < 9500;
+  const gears = gt3 ? 6 : 8;
+  const vMax = gt3 ? 78 : 95;
+  const step = gt3 ? 0.786 : 0.82;
+  const topOf = (g: number) => vMax * Math.pow(step, gears - g);
+  let g = THREE.MathUtils.clamp(Math.round(gear) || 1, 1, gears);
+  if (g < gears && speedMs / topOf(g) > 0.96) g++;
+  else if (g > 1 && speedMs / topOf(g) < 0.62) g--;
+  return { gear: g, rpm: limiterRpm * Math.max(0.32, Math.min(1, speedMs / topOf(g))) };
+}
+
 /** Wheel radius used to turn wheel rpm into road speed (m) */
 const WHEEL_RADIUS_M = 0.34;
 const RPM_TO_RADS = (2 * Math.PI) / 60;
@@ -524,16 +541,9 @@ class OpponentVoice {
 
   /** A remote player's engine speed from its road speed through a nominal gearbox (F1: 8 gears, GT3: 6) */
   private estimateRpm(speedMs: number, limiterRpm: number): number {
-    const gt3 = limiterRpm < 9500;
-    const gears = gt3 ? 6 : 8;
-    const vMax = gt3 ? 78 : 95;
-    const step = gt3 ? 0.786 : 0.82;
-    const topOf = (g: number) => vMax * Math.pow(step, gears - g);
-    let g = THREE.MathUtils.clamp(this.estGear, 1, gears);
-    if (g < gears && speedMs / topOf(g) > 0.96) g++;
-    else if (g > 1 && speedMs / topOf(g) < 0.62) g--;
-    this.estGear = g;
-    return limiterRpm * Math.max(0.32, Math.min(1, speedMs / topOf(g)));
+    const est = nominalGearRpm(speedMs, limiterRpm, this.estGear);
+    this.estGear = est.gear;
+    return est.rpm;
   }
 
   /** Short band-passed noise burst with a thud under it */

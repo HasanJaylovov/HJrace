@@ -2909,7 +2909,13 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
             nextRace: raceKind === "mp" && inScheduledRace && races.on ? { slotS: races.slotS, onJoin: handleJoinNextRace } : undefined,
             report: reportProps,
           }}
-          onWatchReplay={raceKind !== "mp" && p2pStatus.state !== "connected" && p2pStatus.roomCode.length === 0 && replayAvailable ? handleWatchRaceReplay : undefined}
+          // An online race's replay from its results card only (the card is up once the race is over for the player);
+          // offline, never while in an online room
+          onWatchReplay={
+            replayAvailable && (raceKind === "mp" || (p2pStatus.state !== "connected" && p2pStatus.roomCode.length === 0))
+              ? handleWatchRaceReplay
+              : undefined
+          }
           onOpenReplay={raceKind !== "mp" && p2pStatus.state !== "connected" && p2pStatus.roomCode.length === 0 && replayAvailable ? handleOpenPauseReplay : undefined}
           replay={
             replayUi.active
