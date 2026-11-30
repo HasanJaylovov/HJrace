@@ -2864,7 +2864,7 @@ async function main() {
     await ffb.dispose();
     assert.match(await ffb.diagnose(), /teardown[\s\S]*out\s+id\s+96\s+01 00 00/, "teardown traffic (close)");
   });
-  await check("T300RS B66E under Windows HID PID: Thrustmaster profile sets X-axis enable + ORDINAL_1 90°, retries blank Block Load, ignores separate USB pedals", async () => {
+  await check("T300RS B66E under Windows HID PID: Thrustmaster profile sets X alone with Direction Enable cleared + ORDINAL_1 90°, retries blank Block Load, ignores separate USB pedals", async () => {
     const P = pid;
     const makeTmCols = (shuffled: boolean): HidCollectionLike[] => {
       const types = (shuffled ? [0x41, 0x40, 0x34, 0x33, 0x31, 0x32, 0x30, 0x26] : [0x26, 0x30, 0x31, 0x32, 0x33, 0x34, 0x40, 0x41]).map(P);
@@ -2965,7 +2965,9 @@ async function main() {
     assert.ok(clock.sleeps.includes(THRUSTMASTER_PID_PROFILE.createSettleMs), "waited createSettleMs after Create New Effect");
     const setEffectConst = b66eWin.log.find((l) => l.kind === "out" && l.id === 11 && l.data[0] === 0);
     assert.ok(setEffectConst);
-    assert.equal(setEffectConst.data[2], 0x60, "byte 2 enables both DIRECTION_ENABLE (0x20) and Axes Enable X (0x40)");
+    assert.equal(setEffectConst.data[2], 0x40, "byte 2: Axes Enable X (0x40) alone, Direction Enable (0x20) cleared");
+    const setEffectDamper = b66eWin.log.find((l) => l.kind === "out" && l.id === 11 && l.data[0] === 1);
+    assert.equal(setEffectDamper?.data[2], 0x40, "the damper's Set Effect too");
     assert.equal(setEffectConst.data[5], 0x40, "byte 5 scalar PID.DIRECTION = 90°");
     assert.deepEqual(setEffectConst.data.slice(8, 12), [0x00, 0x40, 0x00, 0x00], "bytes 8..9 ORDINAL_1 = 0x4000 (90° +X)");
     assert.match(describeHidDevice(b66eWin), /PID profile: Thrustmaster/);
