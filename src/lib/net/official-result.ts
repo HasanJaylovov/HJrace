@@ -54,6 +54,11 @@ export interface ResultBook {
   final: boolean;
   /** Race control's calls per car (absent before any, and from keepers without race control) */
   stewards?: Record<string, StewardTally>;
+  /**
+   * A room's AI cars out of the race (terminal damage): they won't report a finish, so they count as in for the close,
+   * and are classified DNF by distance (absent: none)
+   */
+  retired?: string[];
 }
 
 export const newResultBook = (start: Pick<RaceStartInfo, "id" | "grid" | "laps">): ResultBook => ({
@@ -112,7 +117,19 @@ export const resultCloseMs = (book: ResultBook): number | null =>
 export function resultDue(book: ResultBook, nowMs: number): boolean {
   const close = resultCloseMs(book);
   if (close === null) return false;
-  return nowMs >= close || book.grid.every((p) => book.reports[p] !== undefined || book.stewards?.[p]?.out === true || book.stewards?.[p]?.dq === true);
+  return (
+    nowMs >= close ||
+    book.grid.every(
+      (p) => book.reports[p] !== undefined || book.stewards?.[p]?.out === true || book.stewards?.[p]?.dq === true || book.retired?.includes(p) === true,
+    )
+  );
+}
+
+/** A room's AI car is out of the race (its host's call); true when that changed the book */
+export function retireCar(book: ResultBook, peer: string): boolean {
+  if (!book.grid.includes(peer) || book.reports[peer] || book.retired?.includes(peer)) return false;
+  book.retired = [...(book.retired ?? []), peer];
+  return true;
 }
 
 /** Sets race control's calls for a car; true when that changed the book */
@@ -135,8 +152,8 @@ export type CarProgress = (peer: string) => { distM: number; laps?: number } | u
 export function resultRows(book: ResultBook, final: boolean, progress?: CarProgress): OfficialResultRow[] {
   const extraS = (peer: string) => book.stewards?.[peer]?.penaltyS ?? 0;
   const dq = (peer: string) => book.reports[peer]?.dq === true || book.stewards?.[peer]?.dq === true;
-  // Taken out of the race by race control: not a finisher, whatever it reported after
-  const removed = (peer: string) => book.stewards?.[peer]?.out === true;
+  // Taken out of the race by race control (or a room's AI car retired): not a finisher, whatever it reported after
+  const removed = (peer: string) => book.stewards?.[peer]?.out === true || book.retired?.includes(peer) === true;
   const field: RacerProgress[] = book.grid.map((peer, i) => {
     const f = removed(peer) ? undefined : book.reports[peer];
     return {

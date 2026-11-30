@@ -10,7 +10,7 @@ const MAX_POOL_SIZE = 64;
 const ANCHOR_LIFT_PX = 6;
 
 /** The fastest-lap chip and each place's "P3", built once per language: the pool writes them every frame */
-const words = perLanguage(() => ({ fastestLap: tr("hud.overheadNameplates.fastestLap"), ranks: new Map<number, string>() }));
+const words = perLanguage(() => ({ fastestLap: tr("hud.overheadNameplates.fastestLap"), ai: tr("common.badges.ai"), ranks: new Map<number, string>() }));
 
 function rankLabel(rank: number): string {
   const ranks = words().ranks;
@@ -153,7 +153,8 @@ function applySlot(slot: NameplateSlot, entry: OverheadNameplateEntry): void {
     slot.fastestLapText = fastestLapText;
   }
 
-  const badges = entry.badges;
+  // A room's AI driver: the AI tag first among its chips
+  const badges = entry.ai ? [words().ai, ...(entry.badges ?? [])] : entry.badges;
   const badgesKey = badges && badges.length > 0 ? badges.join("\u001f") : "";
   if (slot.badgesKey !== badgesKey) {
     slot.badgesKey = badgesKey;

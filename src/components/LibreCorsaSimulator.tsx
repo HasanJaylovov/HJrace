@@ -83,6 +83,10 @@ import { SIM_REALISM_FLAGS, type SimRealism } from "@/lib/sim/sim-realism";
 import { applyConditionsChoice, effectiveConditions, resolveTimeOfDay, type RoomConditionsOverride, type SessionConditions } from "@/lib/sim/weather";
 import { getTrackInfo, LISTED_TRACKS, trackDefaultTimeOfDay, TRACKS } from "@/lib/track-registry";
 import { roomTrackStatus } from "@/lib/mods/room-content";
+import { isRoomAiId, MAX_ROOM_AI } from "@/lib/net/wire";
+import { racePresenceOf, raceRosterOf } from "@/lib/sim/room-ai-roster";
+import type { RaceKind } from "@/lib/sim/race-history";
+import { mobileClassGpu } from "@/lib/vr/headset";
 import { requestShellSync } from "@/lib/service-worker";
 import { F1TelemetryHud } from "@/components/F1TelemetryHud";
 import { roomFromUrl } from "@/lib/net/invite-room";
@@ -107,7 +111,7 @@ import { nameProblem } from "@/lib/net/name-filter";
 import { loadCarChoice, saveCarChoice } from "@/lib/settings/car-choice";
 import { clampFov, codeFromName, confirmDriverProfileName, DEFAULT_PLAYER_SETTINGS, loadOnboarded, loadPlayerSettings, loadRumble, needsDriverNamePrompt, parsePlayerSettings, pushLibraryRecent, saveOnboarded, toggleLibraryFavorite, type LibraryKind, sanitizeDriverName, savePlayerSettings, saveRumble, type BoardWidgetMode, type PlayerSettings } from "@/lib/settings/player-settings";
 import { signalBoardLap } from "@/components/hud/BoardWidget";
-import type { AeroSetupPreset, AssistPreset, CameraMode, LiveTunerPatch, LiveryConfig, PitStrategyState, TireCompound, TyreSetup, VehicleModelId } from "@/types/f1";
+import type { AeroSetupPreset, AssistPreset, CameraMode, LiveTunerPatch, LiveryConfig, PitStrategyState, RaceStatus, TireCompound, TyreSetup, VehicleModelId } from "@/types/f1";
 import { aiFieldOf, autoCompoundFor, DEFAULT_AERO_PRESET, DriveSession, idleDriveSnapshot, mpRaceOf, WebGLUnavailableError, type AppPhase, type SessionRace } from "@/lib/drive-session";
 import { GpuLostNotice } from "@/components/menu/GpuLostNotice";
 import { NowPlayingToast } from "@/components/hud/NowPlayingToast";
@@ -127,6 +131,14 @@ import { accountActions, getAccountState, useAccountState } from "@/lib/account/
 const DEFAULT_ASSIST_PRESET: AssistPreset = DEFAULT_PLAYER_SETTINGS.assistPreset;
 /** A lap record's car: records are per vehicle model, named after its first car */
 // The rigid-body model's board holds the laps of every ported F1 car on it, and the model has no car of its own
+/**
+ * A room race as the race history keeps it: a room race, or an AI race when every rival on the grid was a room's AI
+ * driver (a host alone with them wins no room race). From the race's own status, the snapshot its results come in
+ */
+function roomRaceKind(race: RaceStatus | undefined): RaceKind {
+  return race?.aiRivalsOnly ? "ai_race" : "room_race";
+}
+
 const vehicleLabel = (id: string) =>
   id === "f12026-car" ? tr("game.simulator.formulaTeamCars") : isVehicleModelId(id) ? carForVehicle(id).title : id;
 /** Every personal best in this browser (Lap times switches circuit and car without reloading the scene) */
@@ -1065,7 +1077,8 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
   const startMpRace = useCallback(
     (start: RaceStartInfo) => {
       const mp = getMultiplayerManager();
-      const roster = mp.lobby?.players ?? [];
+      // The lobby's players, and a room's AI drivers
+      const roster = raceRosterOf(mp.lobby);
       const profile = settingsRef.current.profile;
       const race = new MultiplayerRace(start, track.totalLengthM, mp.localPeerId, profile, roster);
       // The official result: the finish goes to the race server or the host; a room's host keeps the book itself
@@ -1073,7 +1086,8 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       if (mp.isHost && !mp.inScheduledRace) {
         race.collectResults((result) => mp.sendRaceResult(result));
         // The room's race control, when its host switched it on: run here, its calls to every guest
-        if (start.rules?.stewards) race.runStewards((call) => mp.sendSteward({ type: "steward", id: start.id, call }));
+        // (its AI cars judged but never called: their ids from this host's own start)
+        if (start.rules?.stewards) race.runStewards((call) => mp.sendSteward({ type: "steward", id: start.id, call }), start.grid.filter(isRoomAiId));
       }
       startSession({ kind: "mp", race });
       // The class may rule out the current car, or the race names one car for everyone (a scheduled race): take it,
@@ -1890,6 +1904,9 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     const mp = getMultiplayerManager();
     setLocalPeerId(mp.localPeerId);
     setLobby(mp.lobby);
+    // A room's AI drivers run on its host's device: one at most on a phone-class one; none in the host's own livery
+    mp.roomAiCap = mobileClassGpu() ? 1 : MAX_ROOM_AI;
+    mp.roomAiHostLivery = () => settingsRef.current.liveryId ?? null;
     /**
      * Enforces the room's car class/spec lock immediately on join (in menus or while driving) with a clear toast,
      * and in the menus also follows the host's circuit automatically.
@@ -1913,7 +1930,10 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     mp.onLobbyChange = (l) => {
       setLobby(l ? { ...l, players: [...l.players] } : null);
       // Who is still in the race is the lobby's word, the same on every screen
-      if (l && session) mpRaceOf(session.race)?.setPresent(l.players.map((p) => p.peerId));
+      if (l && session) {
+        const { present, retired } = racePresenceOf(l);
+        mpRaceOf(session.race)?.setPresent(present, retired);
+      }
       if (!l) {
         setRoomConditions(null);
         if (guestWeatherSyncedRef.current) {
@@ -2365,7 +2385,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
   const raceHistory = useRaceHistory(telemetry.race, telemetry.runId, {
     trackId,
     carId,
-    kind: raceKind === "ai" ? "ai_race" : raceKind === "mp" ? (inScheduledRace ? "open_race" : "room_race") : null,
+    kind: raceKind === "ai" ? "ai_race" : raceKind === "mp" ? (inScheduledRace ? "open_race" : roomRaceKind(telemetry.race)) : null,
   });
   /**
    * Out of this open race (the others finish without this player) and into the next one, waited for on the title's

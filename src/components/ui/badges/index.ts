@@ -6,6 +6,7 @@ export { ClassTag } from "./ClassTag";
 export { CLASS_COLORS, type CarClassCode } from "./class-colors";
 export { PositionBadge } from "./PositionBadge";
 export { PlayerTag } from "./PlayerTag";
+export { AiTag } from "./AiTag";
 export { PenaltyBadge, type Penalty } from "./PenaltyBadge";
 export { QualityBadge } from "./QualityBadge";
 export { SessionBadge, type SessionKind } from "./SessionBadge";

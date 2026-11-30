@@ -27,6 +27,17 @@ export { decodeState, encodeState, MAX_STATE_BYTES, PROTOCOL_VERSION, stateInfoJ
 export const MIN_QUALIFYING_LAP_MS = 10_000;
 
 /**
+ * A private room's AI drivers (src/lib/sim/room-ai.ts): cars its host simulates and sends as any car, under reserved
+ * ids it lists in its lobby (`LobbyState.ai`). No guest may speak or send state under one
+ */
+export const ROOM_AI_ID_PREFIX = 'bot_';
+/** AI cars a room may run at most (each one is simulated on its host's machine) */
+export const MAX_ROOM_AI = 2;
+const ROOM_AI_ID_RE = /^bot_[A-Za-z0-9]{1,8}$/;
+/** A reserved AI driver id (the host's word that a car is AI is its lobby's list: `roomAiIds`) */
+export const isRoomAiId = (id: unknown): boolean => typeof id === 'string' && id.startsWith(ROOM_AI_ID_PREFIX);
+
+/**
  * The compounds a peer's report may name. A client from before the super soft reads one as no compound (its `cmp`
  * check), and keeps the rest of the report
  */
@@ -190,6 +201,10 @@ export interface LobbySettings {
   qualifyingMinutes?: MpQualifyingMinutes;
   /** The mod package the circuit comes from (src/lib/mods), so a guest can tell whether theirs is the same */
   trackMod?: RoomModRef;
+  /** AI cars in the race (0 to MAX_ROOM_AI): private rooms only. Absent: none */
+  aiDrivers?: number;
+  /** Their skill (0-100, the AI races' scale); absent: the room's default (src/lib/sim/room-ai.ts) */
+  aiSkill?: number;
 }
 
 /** A mod package as a room names it: enough to tell a guest what to install, and whether theirs is the same */
@@ -289,6 +304,22 @@ export interface LobbyState {
   roomKind?: RoomKind;
   /** Qualifying, while a private room runs it (absent from older hosts: the room is open or racing) */
   session?: RoomSessionInfo;
+  /** The AI drivers the host runs (a private room's, absent from older hosts: none) */
+  ai?: RoomAiDriver[];
+}
+
+/** One AI driver a private room's host runs, as its lobby lists it */
+export interface RoomAiDriver {
+  /** A reserved id (`ROOM_AI_ID_PREFIX`) */
+  id: string;
+  name: string;
+  code: string;
+  color: string;
+  vehicle?: VehicleModelId;
+  /** The livery its car wears (absent: the car's default) */
+  liveryId?: string;
+  /** Out of the race in progress (its car wrecked): retired, not disconnected */
+  out?: boolean;
 }
 
 /** Everything every client needs to run the same start: the lights are timed on the host's clock */
@@ -379,8 +410,11 @@ export interface StewardCall {
 }
 
 export type ControlMessage =
-  /** `proto`, `sim`: the sender's protocol version and physics revision (absent from older clients) */
-  | { type: 'hello'; name: string; code: string; color: string; vehicle?: VehicleModelId; trackId?: string; proto?: number; sim?: number }
+  /**
+   * `proto`, `sim`: the sender's protocol version and physics revision (absent from older clients). `ai`: the sender
+   * knows a room's AI drivers (`LobbyState.ai`); absent from builds before them
+   */
+  | { type: 'hello'; name: string; code: string; color: string; vehicle?: VehicleModelId; trackId?: string; proto?: number; sim?: number; ai?: true }
   /** A room's host to a guest on another version of the game, or in a disallowed car class */
   | { type: 'refuse'; reason: 'version' }
   | { type: 'refuse'; reason: 'car_class'; carClass?: CarClassRule; vehicle?: VehicleModelId }
@@ -675,6 +709,11 @@ export function sanitizeLobbySettings(v: unknown, roomKind?: RoomKind): LobbySet
   const rules = sanitizeRaceRules(st.rules);
   const rawQuali = asQualifyingMinutes(st.qualifyingMinutes);
   const qualifyingMinutes: MpQualifyingMinutes | undefined = roomKind === 'public' ? 0 : rawQuali;
+  // AI drivers run on a private room's host only: an open race has none
+  const rawAi = finite(st.aiDrivers, -1e3, 1e3);
+  const aiDrivers = roomKind === 'public' || rawAi === null ? undefined : Math.max(0, Math.min(MAX_ROOM_AI, Math.floor(rawAi)));
+  const rawSkill = finite(st.aiSkill, -1e3, 1e3);
+  const aiSkill = roomKind === 'public' || rawSkill === null ? undefined : Math.round(Math.max(0, Math.min(100, rawSkill)));
   const out: LobbySettings = {
     trackId: clampStr(st.trackId, 64, FALLBACK_TRACK_ID),
     laps: Math.round(finite(st.laps, 1, 99) ?? 5),
@@ -690,6 +729,8 @@ export function sanitizeLobbySettings(v: unknown, roomKind?: RoomKind): LobbySet
   if (gridOrder !== undefined) out.gridOrder = gridOrder;
   if (rules !== undefined) out.rules = rules;
   if (qualifyingMinutes !== undefined) out.qualifyingMinutes = qualifyingMinutes;
+  if (aiDrivers !== undefined) out.aiDrivers = aiDrivers;
+  if (aiSkill !== undefined) out.aiSkill = aiSkill;
   // Only the package the circuit comes from: a reference left from the room's last mod circuit (settings are merged
   // over the old ones) or one naming another package says nothing about this circuit
   const trackMod = asModRef(st.trackMod);
@@ -814,6 +855,41 @@ export function buildRaceGrid(
   return unique;
 }
 
+/** A race's grid from the network: ids as sent, at most MAX_ROOM_AI of them AI drivers' (the rest dropped) */
+function sanitizeGrid(v: unknown[]): string[] {
+  let ai = 0;
+  return v
+    .filter((g): g is string => typeof g === 'string')
+    .slice(0, 32)
+    .map((g) => g.slice(0, 64))
+    .filter((g) => !isRoomAiId(g) || (ROOM_AI_ID_RE.test(g) && ++ai <= MAX_ROOM_AI));
+}
+
+/** A lobby's AI drivers from the network: at most MAX_ROOM_AI, each under a reserved id, none twice */
+function sanitizeRoomAi(v: unknown): RoomAiDriver[] | undefined {
+  if (!Array.isArray(v)) return undefined;
+  const out: RoomAiDriver[] = [];
+  for (const item of v.slice(0, 8)) {
+    if (out.length >= MAX_ROOM_AI) break;
+    if (!item || typeof item !== 'object') continue;
+    const a = item as Record<string, unknown>;
+    if (typeof a.id !== 'string' || !ROOM_AI_ID_RE.test(a.id) || out.some((d) => d.id === a.id)) continue;
+    const name = clampStr(a.name, 16, 'AI');
+    const vehicle = asPeerVehicle(a.vehicle);
+    const liveryId = typeof a.liveryId === 'string' && a.liveryId.length > 0 && !a.liveryId.startsWith('mod:') ? a.liveryId.slice(0, 32) : undefined;
+    out.push({
+      id: a.id,
+      name,
+      code: asCode(a.code, name, a.id),
+      color: asColor(a.color),
+      ...(vehicle ? { vehicle } : {}),
+      ...(liveryId ? { liveryId } : {}),
+      ...(a.out === true ? { out: true } : {}),
+    });
+  }
+  return out.length > 0 ? out : undefined;
+}
+
 export function sanitizeStart(v: unknown): RaceStartInfo | null {
   if (!v || typeof v !== 'object') return null;
   const s = v as Record<string, unknown>;
@@ -830,7 +906,7 @@ export function sanitizeStart(v: unknown): RaceStartInfo | null {
     collisions: COLLISION_MODES.includes(s.collisions as CollisionMode) ? (s.collisions as CollisionMode) : 'on',
     carClass: CAR_CLASSES.includes(s.carClass as CarClassRule) ? (s.carClass as CarClassRule) : 'any',
     trackId: clampStr(s.trackId, 64, FALLBACK_TRACK_ID),
-    grid: s.grid.filter((g): g is string => typeof g === 'string').slice(0, 32).map((g) => g.slice(0, 64)),
+    grid: sanitizeGrid(s.grid),
     vehicle: asPeerVehicle(s.vehicle),
   };
   const weather = asWeather(s.weather);
@@ -893,6 +969,15 @@ export function sanitizeLobby(v: unknown): LobbyState | null {
   };
   if (roomKind !== undefined) out.roomKind = roomKind;
   if (session !== undefined) out.session = session;
+  // AI drivers are a private room's: their codes after the players', none the same as a player's
+  const ai = roomKind === 'public' ? undefined : sanitizeRoomAi(l.ai);
+  if (ai) {
+    const codes = dedupeDriverCodes([
+      ...out.players.map((p) => ({ id: p.peerId, code: p.code, name: p.name })),
+      ...ai.map((a) => ({ id: a.id, code: a.code, name: a.name })),
+    ]);
+    out.ai = ai.map((a) => ({ ...a, code: codes.get(a.id) ?? a.code }));
+  }
   return out;
 }
 
@@ -1060,6 +1145,7 @@ export function sanitizeControl(v: unknown): ControlMessage | null {
         trackId: typeof m.trackId === 'string' ? m.trackId.slice(0, 64) : undefined,
         proto: version(m.proto),
         sim: version(m.sim),
+        ...(m.ai === true ? { ai: true as const } : {}),
       };
     }
     case 'refuse':

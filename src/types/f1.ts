@@ -318,6 +318,8 @@ export interface RaceStandingEntry {
   damage?: number;
   /** In the pit lane now */
   inPit?: boolean;
+  /** A private room's AI driver (room-ai.ts): its tag beside the code */
+  ai?: boolean;
   /** Pit stops made this race (an AI car's by the field; the player's by the page's crew, `withPlayerPit`) */
   pitStops?: number;
   /** Stopped in its pit box while the crew works: seconds so far, and the stop's whole length (s) */
@@ -363,6 +365,8 @@ export interface RaceResultEntry {
   trackLimitWarnings?: number;
   /** Place on the grid at the start (1 = pole) */
   gridPosition?: number;
+  /** A private room's AI driver (room-ai.ts): its tag beside the name */
+  ai?: boolean;
 }
 
 /** Stage of a rolling-start approach before Start/Finish */
@@ -404,6 +408,11 @@ export interface RaceStatus {
   resultsOfficial?: boolean;
   /** Multiplayer race (results come from every player's own timing) */
   multiplayer?: boolean;
+  /**
+   * A private room's race in which every rival on the grid is one of the room's AI drivers (room-ai.ts): the race
+   * history keeps it as an AI race, not a room race won or lost
+   */
+  aiRivalsOnly?: boolean;
   /** Player's position (1 = leading) */
   position: number;
   fieldSize: number;

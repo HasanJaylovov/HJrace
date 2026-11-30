@@ -103,8 +103,9 @@ const config = (enforce: boolean): StewardConfig => ({ enforce, judgeContact: tr
 // ---------------------------------------------------------------------------------------------------------------------
 // A punt: A runs into B from behind while B brakes for a corner
 // ---------------------------------------------------------------------------------------------------------------------
-function puntRace(enforce: boolean) {
+function puntRace(enforce: boolean, exempt: string[] = []) {
   const steward = new RaceSteward(RACE, ['A', 'B'], config(enforce), LIGHTS_OUT);
+  steward.setExempt(exempt);
   const tc = LIGHTS_OUT + 30_000;
   // B ahead braking from 50 to 30 m/s over the second before the touch; A at 50 m/s, not braking
   const bz = (t: number) => 1000 + (t < tc - 1000 ? 50 * ((t - LIGHTS_OUT) / 1000) : 50 * ((tc - 1000 - LIGHTS_OUT) / 1000) + 40 * ((t - (tc - 1000)) / 1000));
@@ -287,8 +288,9 @@ function puntRace(enforce: boolean) {
   for (let s = 1; s <= 40; s++) for (const a of m2.update({ wrongWay: s % 15 !== 0, blockingRoad: false })) k2.push(a.kind);
   check('moderation: the count starts over when the car turns round', k2.join(' ') === 'warning warning', k2.join(' '));
 }
-function wrongWayRace(enforce: boolean) {
+function wrongWayRace(enforce: boolean, exempt: string[] = []) {
   const steward = new RaceSteward(RACE, ['A', 'B'], config(enforce), LIGHTS_OUT);
+  steward.setExempt(exempt);
   // A goes the wrong way from 25 s in, at 15 m/s
   const A: Driver = { id: 'A', clockMs: 0, tripMs: steady(30), pose: (t) => (t < LIGHTS_OUT + 25_000 ? { x: 0, z: 40 * ((t - LIGHTS_OUT) / 1000), vx: 0, vz: 40 } : { x: 0, z: 1000 - 15 * ((t - LIGHTS_OUT - 25_000) / 1000), vx: 0, vz: -15, yaw: Math.PI }) };
   const B: Driver = { id: 'B', clockMs: 0, tripMs: steady(30), pose: (t) => ({ x: 3, z: 40 * ((t - LIGHTS_OUT) / 1000), vx: 0, vz: 40 }) };
@@ -316,6 +318,40 @@ function wrongWayRace(enforce: boolean) {
   const calls = drive(steward, [A, B, C], LIGHTS_OUT, LIGHTS_OUT + 70_000);
   check('parked on the road: warned, then sent to the pits after 30 s', calls.some((c) => c.kind === 'warning' && c.reason === 'blocking' && c.peer === 'A') && calls.some((c) => c.kind === 'pits' && c.peer === 'A' && c.reason === 'blocking'));
   check('parked in the pit lane, or on the grid in the first 20 s: never called', !calls.some((c) => c.peer === 'B') && !calls.some((c) => c.peer === 'C'));
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// A room's AI cars (src/lib/sim/room-ai.ts): judged so the blame lands right, never called
+// ---------------------------------------------------------------------------------------------------------------------
+{
+  // An AI car (A) punts a player (B): weighed as any punt, at fault, but no call on it
+  const { steward, calls, incidents } = puntRace(true, ['A']);
+  const contact = incidents.find((i) => i.kind === 'contact');
+  check('exempt: an AI car punting a player is still found at fault', contact?.verdict?.atFault === 'a' && contact.a === 'A', JSON.stringify(contact?.verdict));
+  check('exempt: but no call lands on it at all', !calls.some((c) => c.peer === 'A'), JSON.stringify(calls));
+  check(
+    'exempt: its ledger stays clean; the player it hit is only looked at',
+    steward.penaltyS('A') === 0 && steward.ghostUntilMs('A') === -Infinity && calls.every((c) => c.peer !== 'B' || c.kind === 'investigation'),
+  );
+}
+{
+  // A player (A) punts an AI car (B): called as for any car
+  const { steward, calls } = puntRace(true, ['B']);
+  check('exempt: a player who punts an AI car gets the penalty', calls.some((c) => c.peer === 'A' && c.kind === 'time_penalty') && steward.penaltyS('A') === 5);
+  check('exempt: the AI car is never called, not even looked at', !calls.some((c) => c.peer === 'B'), JSON.stringify(calls));
+}
+{
+  const { calls } = wrongWayRace(true, ['A']);
+  check('exempt: auto-moderation leaves an AI car alone (no warning, no pits)', !calls.some((c) => c.peer === 'A'), JSON.stringify(calls));
+}
+{
+  // A report from the AI car's side (its host files it) puts the investigation on the player
+  const steward = new RaceSteward(RACE, ['bot_1', 'peer_a'], config(true), LIGHTS_OUT);
+  steward.setExempt(['bot_1']);
+  steward.report('bot_1', 'peer_a', LIGHTS_OUT + 30_000, 8, LIGHTS_OUT + 30_050);
+  const calls = steward.tick(LIGHTS_OUT + 30_100);
+  check('exempt: a report from the AI car\'s side investigates the player only', calls.length === 1 && calls[0].kind === 'investigation' && calls[0].peer === 'peer_a', JSON.stringify(calls));
+  steward.report('bot_1', 'bot_2', LIGHTS_OUT + 31_000, 8, LIGHTS_OUT + 31_050);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

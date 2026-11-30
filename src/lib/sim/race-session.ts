@@ -5,7 +5,7 @@
  */
 import type { DnfReason, RaceResultEntry, RaceSplits, RaceStandingEntry, RaceStatus, TireCompound } from "@/types/f1";
 import type { InterpolatedPeerState, PeerRaceProgress, RaceStartInfo } from "@/lib/sim/multiplayer-sync";
-import { dedupeDriverCodes, normalizeDriverCode } from "@/lib/net/wire";
+import { dedupeDriverCodes, isRoomAiId, normalizeDriverCode } from "@/lib/net/wire";
 import { ROLLING_SLOT_SPACING_M, type SimulatorCar } from "@/lib/sim/simulator-car";
 import { rollingFormationStep, rollingStartLimitMs } from "@/lib/sim/race-start";
 import { carAheadOnRoad, earnedAtDetection } from "@/lib/sim/overtaking-rules";
@@ -18,6 +18,7 @@ import {
   addFinish,
   finishProblem,
   newResultBook,
+  retireCar,
   resultDue,
   resultMessage,
   setStewardTally,
@@ -541,10 +542,21 @@ export class MultiplayerRace {
     }
   }
 
-  /** Who is in the race now: the peer ids of the latest lobby */
-  setPresent(peerIds: Iterable<string>): void {
-    this.present = new Set(peerIds);
+  /** Every rival on the grid is a room's AI driver (a host alone with them) */
+  private get aiRivalsOnly(): boolean {
+    const grid = this.start.grid;
+    return grid.some(isRoomAiId) && grid.every((id) => id === this.localPeerId || isRoomAiId(id));
   }
+
+  /**
+   * Who is in the race now: the peer ids of the latest lobby (a room's AI drivers among them). `retired`: a room's AI
+   * cars out of it (wrecked), shown retired rather than disconnected
+   */
+  setPresent(peerIds: Iterable<string>, retired: Iterable<string> = []): void {
+    this.present = new Set(peerIds);
+    this.retired = new Set(retired);
+  }
+  private retired = new Set<string>();
 
   /** True while holding on the grid in the pre-lights countdown buffer (before Light 1) */
   get gridStanding(): boolean {
@@ -708,6 +720,23 @@ export class MultiplayerRace {
   }
 
   /**
+   * Contact between two other cars this frame, as `collisionsActiveWith` judges it between the player and one: a room's
+   * host for its AI car `a` and a player `b` (each guest judges its own car and the AI car the same way)
+   */
+  collisionsActiveBetween(frame: MultiplayerRaceFrame, a: string, b: string): boolean {
+    if (frame.phase !== "racing" || this.start.collisions === "off") return false;
+    if (this.stewards.ghosted(a, frame.raceTimeS) || this.stewards.ghosted(b, frame.raceTimeS)) return false;
+    const ra = this.remote.get(a);
+    const rb = this.remote.get(b);
+    if ((ra?.finishTimeS ?? null) !== null || (rb?.finishTimeS ?? null) !== null) return false;
+    if (this.start.collisions === "on") return true;
+    if (!ra || !rb) return false;
+    const lapDone = ra.distM >= this.lapLengthM && rb.distM >= this.lapLengthM;
+    if (this.start.collisions === "protected") return frame.raceTimeS >= MP_PROTECTED_LAUNCH_GHOST_S || lapDone;
+    return lapDone;
+  }
+
+  /**
    * The race rules for the player's overtaking aids apply: through the lights and the race, not in the countdown and
    * not after the player's flag (as an AI race's `raceRulesActive`). From the latest frame().
    */
@@ -800,6 +829,14 @@ export class MultiplayerRace {
     this.publishResult(raceTimeS);
   }
 
+  /** A room's host: one of its AI cars is out of the race (wrecked): DNF, and in for the close */
+  retireCar(peerId: string): void {
+    const book = this.book;
+    if (!book || book.final || !retireCar(book, peerId)) return;
+    this.steward?.finished(peerId);
+    if (book.firstFinishMs !== null) this.publishResult(this.latestFrame?.raceTimeS ?? 0);
+  }
+
   /** A race control call from the race server or the room's host (or this host's own steward) */
   applyStewardCall(call: StewardCall): void {
     this.stewards.apply(call, this.latestFrame?.raceTimeS ?? 0);
@@ -809,9 +846,11 @@ export class MultiplayerRace {
    * A private room's host with race control on (the room's `stewards` rule): runs it on the host's clock, applying
    * its calls here and sending them to every guest with `send`. Its penalties go into this host's result book
    */
-  runStewards(send: (call: StewardCall) => void): void {
+  runStewards(send: (call: StewardCall) => void, exempt: Iterable<string> = []): void {
     if (!this.book) return;
     this.steward = new RaceSteward(this.start.id, this.start.grid, { enforce: true, judgeContact: true, autoModeration: true }, this.lightsOutHostMs);
+    // A room's AI cars: judged, so the blame for a contact lands right, but never called
+    this.steward.setExempt(exempt);
     this.sendCall = send;
     this.stewardPresent = new Set(this.start.grid);
   }
@@ -984,6 +1023,7 @@ export class MultiplayerRace {
       // Not heard from yet: on the grid, placed against this car's own grid spot by grid order (a guess at a fixed
       // distance would put a car ahead of the one in front of it on another screen)
       const placed = this.lastSeenS.has(r.id) ? r : { ...r, distM: this.lapClock.startDistM + (this.gridSlot - (r.grid ?? this.start.grid.length)) * 8 };
+      if (!r.dnf && frame.phase === "racing" && r.finishTimeS === null && this.retired.has(r.id)) return { ...placed, dnf: true, dnfReason: "damage" as const };
       return !r.dnf && frame.phase === "racing" && r.finishTimeS === null && !this.present.has(r.id)
         ? { ...placed, dnf: true, dnfReason: "disconnected" as const }
         : placed;
@@ -1039,6 +1079,7 @@ export class MultiplayerRace {
         raceDistM: r.distM,
         compound: r.compound,
         penaltyS: r.penaltyS || undefined,
+        ...(isRoomAiId(r.id) ? { ai: true } : {}),
       };
     });
     const playerFinished = me.finishTimeS !== null;
@@ -1082,6 +1123,9 @@ export class MultiplayerRace {
         };
       }
     }
+    // A room's AI drivers carry their tag in the results, by the codes they race under here
+    const aiCodes = new Set(field.filter((r) => isRoomAiId(r.id)).map((r) => r.code));
+    const tagAi = (rows: RaceResultEntry[] | undefined) => (rows && aiCodes.size > 0 ? rows.map((r) => (aiCodes.has(r.driverCode) ? { ...r, ai: true } : r)) : rows);
     return {
       phase: frame.phase === "racing" ? (playerFinished ? "finished" : "racing") : "lights",
       lightsOn: frame.lightsOn,
@@ -1093,11 +1137,13 @@ export class MultiplayerRace {
       lap: Math.max(1, Math.min(this.start.laps, Math.floor(me.distM / L) + 1)),
       totalLaps: this.start.laps,
       standings,
-      results:
+      results: tagAi(
         officialResults ?? this.finalResults ?? (playerFinished ? withGridPositions(classify(ordered, L, this.start.laps, false), ordered) : undefined),
+      ),
       resultsFinal: officialResults ? official?.final === true : this.finalResults !== null,
       resultsOfficial: officialResults !== null,
       multiplayer: true,
+      ...(this.aiRivalsOnly ? { aiRivalsOnly: true } : {}),
       damage: damageStatus,
       raceControl: frame.phase === "racing" ? this.raceControlFeed(frame.raceTimeS, field) : undefined,
       splits: frame.phase === "racing" ? this.playerSplits.compute(this.splitTimer, frame.raceTimeS, ordered) : undefined,

@@ -87,9 +87,11 @@ export const TowerRows: React.FC<{
 }> = ({ race, gaps = "interval" }) => {
   // The rows re-render every frame: their words are resolved once per language (the damage ones once per value)
   const tx = useTranslations("hud.timingPanels.tower");
+  const tb = useTranslations("common.badges");
   const L = useMemo(() => {
     const damaged = new Map<number, { title: string; label: string }>();
     return {
+      ai: tb("ai"),
       fastestLap: tx("fastestLap"),
       fastestLapShort: tx("fastestLapShort"),
       finished: tx("finished"),
@@ -108,7 +110,7 @@ export const TowerRows: React.FC<{
         return d;
       },
     };
-  }, [tx]);
+  }, [tx, tb]);
   const pitGap = usePitGap();
   const st = race.standings;
   const meIdx = st.findIndex((e) => e.isPlayer);
@@ -153,6 +155,11 @@ export const TowerRows: React.FC<{
             <span className="flex min-w-0 items-center gap-1.5 tracking-[0.1em]">
               {/* The code is never cut short: a badge beside it gives way first */}
               <span className="shrink-0">{e.driverCode}</span>
+              {e.ai ? (
+                <Badge variant="outline" size="hud">
+                  {L.ai}
+                </Badge>
+              ) : null}
               {e.compound ? <CompoundGlyph compound={e.compound} size={14} /> : null}
               {purple ? (
                 <Badge tone="best" variant="solid" size="hud" title={L.fastestLap} aria-label={L.fastestLap}>

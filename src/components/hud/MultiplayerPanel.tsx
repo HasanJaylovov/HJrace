@@ -37,10 +37,10 @@ import { RACE_START_MODE_HINTS, RACE_START_MODE_LABELS, RACE_START_MODES, type R
 import { CARS, carClass, carClassesInUse } from "@/lib/cars/car-registry";
 import { getTrackInfo, TRACKS } from "@/lib/track-registry";
 import { roomTrackStatus } from "@/lib/mods/room-content";
-import { Button, Card, ConfirmDialog, Disclosure, Segmented, Select, SettingRow, Stepper, TextField, Toggle, Well } from "@/components/ui";
+import { Button, Card, ConfirmDialog, Disclosure, Segmented, Select, SettingRow, Slider, Stepper, TextField, Toggle, Well } from "@/components/ui";
 import { Badge } from "@/components/ui/Badge";
 import { BadgeLegend, DriverBadges } from "@/components/ui/DriverBadges";
-import { PlayerTag, SessionBadge } from "@/components/ui/badges";
+import { AiTag, PlayerTag, SessionBadge } from "@/components/ui/badges";
 import { Icon } from "@/components/ui/icons";
 import { TrackQualityBadge } from "@/components/menu/menu-content-ui";
 import { useRaceDistance } from "@/components/menu/RaceRules";
@@ -48,6 +48,10 @@ import { fetchBadges, roomNameBadges, type BadgeContext, type DriverBadge } from
 import { driverNameKey } from "@/lib/net/board-client";
 import { isVehicleModelId } from "@/types/f1";
 import { formatLapTime } from "./hud-format";
+import { MAX_ROOM_AI } from "@/lib/net/wire";
+import { aiSkillLabel } from "@/lib/sim/ai-tuning";
+import { ROOM_AI_SKILL_DEFAULT, roomAiSkillOf } from "@/lib/sim/room-ai-roster";
+import { mobileClassGpu } from "@/lib/vr/headset";
 import { RacesCard, type RacesCardProps } from "./RacesCard";
 
 export interface MultiplayerPanelProps {
@@ -148,6 +152,8 @@ const TIME_SCALE_OPTIONS = TIME_SCALES.map((s) => ({
   },
 }));
 
+/** AI drivers a room's host can add (MAX_ROOM_AI at most) */
+const AI_DRIVER_OPTIONS = Array.from({ length: MAX_ROOM_AI + 1 }, (_, n) => n);
 const QUALIFYING_OPTIONS = MP_QUALIFYING_MINUTES.map((m) => ({
   id: String(m),
   get label() {
@@ -346,6 +352,11 @@ function LobbySettingsCards({
   const circuit = trackName(settings.trackId);
   const distance = useRaceDistance(settings.laps, known ? track.lengthM : undefined);
   const launch: RaceStartMode = settings.manualStart ? "manual" : "assisted";
+  const aiDrivers = settings.aiDrivers ?? 0;
+  const aiSkill = Math.round(roomAiSkillOf(settings));
+  // This device's cap for the AI cars it would run as host (the same phone-class check the host's lobby holds to)
+  const [aiCap, setAiCap] = useState<number>(MAX_ROOM_AI);
+  useEffect(() => setAiCap(mobileClassGpu() ? 1 : MAX_ROOM_AI), []);
 
   const cars = settings.vehicle ? (vehicleLabel?.(settings.vehicle) ?? settings.vehicle) : classRuleLabel(settings.carClass);
   const carsHint = settings.vehicle
@@ -456,6 +467,41 @@ function LobbySettingsCards({
           ),
           hint: gridOrderHint(settings.gridOrder),
         },
+    // AI drivers: a private room's, run on the host's device (one at most on a phone or tablet)
+    isPrivate
+      ? {
+          id: "aiDrivers",
+          label: tx("aiDrivers"),
+          read: aiDrivers > 0 ? String(aiDrivers) : tx("aiDriversNone"),
+          edit: (
+            <Segmented<string>
+              value={String(Math.min(aiDrivers, aiCap))}
+              options={AI_DRIVER_OPTIONS.filter((n) => n <= aiCap).map((n) => ({ id: String(n), label: n === 0 ? tx("aiDriversNone") : String(n) }))}
+              onChange={(v) => set({ aiDrivers: Number(v) })}
+            />
+          ),
+          hint: aiCap < MAX_ROOM_AI ? tx("aiDriversHintPhone") : tx("aiDriversHint"),
+        }
+      : null,
+    isPrivate && aiDrivers > 0
+      ? {
+          id: "aiSkill",
+          label: tr("menu.raceRules.aiLevel"),
+          read: `${aiSkillLabel(aiSkill)} ${aiSkill}`,
+          edit: (
+            <Slider
+              value={aiSkill}
+              min={0}
+              max={100}
+              step={1}
+              bigStep={5}
+              defaultValue={ROOM_AI_SKILL_DEFAULT}
+              format={(v) => `${aiSkillLabel(v)} ${v}`}
+              onChange={(v) => set({ aiSkill: Math.round(v) })}
+            />
+          ),
+        }
+      : null,
     {
       id: "start",
       label: tx("start"),
@@ -856,7 +902,7 @@ export const MultiplayerPanel: React.FC<MultiplayerPanelProps> = ({
         action={
           <>
             {qualifyingActive ? <Badge tone="info">{tx("drivers.qualifying")}</Badge> : null}
-            <Badge variant="outline">{state.players.length}</Badge>
+            <Badge variant="outline">{state.players.length + (state.ai?.length ?? 0)}</Badge>
           </>
         }
         bodyClassName="gap-3"
@@ -924,6 +970,36 @@ export const MultiplayerPanel: React.FC<MultiplayerPanelProps> = ({
                     )
                   ) : null}
                 </div>
+              </li>
+            );
+          })}
+          {/* The room's AI drivers, after the players: run on the host's device, so no ready state and no kick */}
+          {(state.ai ?? []).map((a) => {
+            const carName = a.vehicle ? (vehicleLabel?.(a.vehicle) ?? a.vehicle) : tx("drivers.noCar");
+            const qLapMs = qualifyingActive ? (qualifyingTimes.get(a.id) ?? null) : null;
+            return (
+              <li key={a.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-white/5 py-2.5 last:border-b-0">
+                {/* The driver's own colour: data */}
+                <span aria-hidden className="h-8 w-1 shrink-0 rounded-full" style={{ backgroundColor: a.color }} />
+                <div className="flex min-w-0 flex-[1_1_120px] flex-col">
+                  <span className="flex min-w-0 items-center gap-2">
+                    <span className="lc-mono shrink-0 text-[12px] font-bold tracking-[0.08em] text-lc-slate">{a.code}</span>
+                    <span className="truncate text-[14px] font-semibold text-lc-chalk" title={a.name}>
+                      {a.name}
+                    </span>
+                    <AiTag size="sm" title={tx("drivers.aiTitle")} />
+                  </span>
+                  <span className="lc-hint truncate" title={carName}>
+                    {carName}
+                  </span>
+                </div>
+                {qualifyingActive ? (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Badge size="sm" tone={qLapMs !== null ? "info" : undefined} variant={qLapMs !== null ? undefined : "outline"} className="lc-mono">
+                      {qLapMs !== null ? formatLapTime(qLapMs) : tx("drivers.noTime")}
+                    </Badge>
+                  </div>
+                ) : null}
               </li>
             );
           })}

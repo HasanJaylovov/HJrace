@@ -27,8 +27,10 @@ import type { GroundQuery } from './f12026-car/TrackColliderQuery';
 import { getOnlineConfig, onlineApiBase, onlineSocketUrl, readOnlineConfig } from '@/lib/net/online-config';
 import {
   buildRaceGrid,
+  isRoomAiId,
   isVehicleAllowed,
   isVehicleRestricted,
+  MAX_ROOM_AI,
   MAX_STATE_BYTES,
   MAX_STATE_PACKETS_PER_S,
   MIN_QUALIFYING_LAP_MS,
@@ -65,11 +67,13 @@ import {
   type PeerRaceProgress,
   type QualifyingTime,
   type RaceStartInfo,
+  type RoomAiDriver,
   type RoomKind,
   type RoomPhase,
   type RoomSessionInfo,
   type VehicleRule,
 } from '@/lib/net/wire';
+import { roomAiRoster } from '@/lib/sim/room-ai-roster';
 import { getOrCreateDriverKey } from '@/lib/net/driver-key';
 import { carPhysicsVersion } from '@/lib/sim/lap-types';
 import { roomModRefOf, roomTrackStatus } from '@/lib/mods/room-content';
@@ -93,6 +97,7 @@ export type {
   PeerRaceProgress,
   QualifyingTime,
   RaceStartInfo,
+  RoomAiDriver,
   RoomKind,
   RoomPhase,
   RoomSessionInfo,
@@ -121,6 +126,12 @@ export interface InterpolatedPeerState {
   trackS: number;
   speedKmh: number;
   isAiPeer: boolean;
+  /**
+   * A private room's AI driver (src/lib/sim/room-ai.ts): a reserved id its host's lobby lists. Only a label (the AI tag
+   * on the nameplate, the tower and the results): on a guest it is a car like any player's, predicted, solid and
+   * flagged; on the host its car is local (`isAiPeer` too)
+   */
+  bot?: boolean;
   /**
    * How far the car as drawn is ahead of its newest packet on the lap (m), with `trackS` its drawn lap position: set
    * by `placePeersWhereDrawn` (race-session.ts) each frame on the circuit the player drives
@@ -546,6 +557,21 @@ export class MultiplayerSyncManager {
   public onContactReport?: (peerId: string, msg: Extract<ControlMessage, { type: 'contact' }>) => void;
   /** Every other player's state as it arrives, on the host's clock (a room's host feeds its race control with it) */
   public onPeerState?: (pkt: NetworkVehiclePacket, hostMs: number) => void;
+  /**
+   * Host: the most AI drivers this device runs (MAX_ROOM_AI; the game lowers it on a phone-class device). The lobby's
+   * setting is held to it, and so is a race's field
+   */
+  public roomAiCap = MAX_ROOM_AI;
+  /** Host: the livery the host's car wears, kept off the AI cars */
+  public roomAiHostLivery: (() => string | null) | null = null;
+  /** Host: the AI drivers of the race in progress (its grid's), as they started it; null between races */
+  private raceAi: RoomAiDriver[] | null = null;
+  /** Host: members whose game knows a room's AI drivers (their hello said so) */
+  private aiAware = new Set<string>();
+  /** Host: each AI car's state stream (its own packet counter and slow-field schedule) */
+  private botSends = new Map<string, { seq: number; infoJson: string; infoMs: number; repeats: number }>();
+  /** Host: when the AI cars' next state packets are due (ms, the clock `publishBots` is given) */
+  private nextBotSendDueMs = -Infinity;
   private identity: DriverIdentity = { name: 'Driver', code: 'DRV', color: '#E10600' };
   private localVehicle: VehicleModelId | undefined;
   private localTrackId: string | undefined;
@@ -656,7 +682,7 @@ export class MultiplayerSyncManager {
             this.handleEnvelope(data as ControlEnvelope, null);
           } else {
             const pkt = sanitizePacket(data);
-            if (pkt && pkt.peerId !== this.localPeerId && this.acceptsPeerPacketVehicle(pkt)) {
+            if (pkt && pkt.peerId !== this.localPeerId && this.acceptsRoomAiPacket(pkt) && this.acceptsPeerPacketVehicle(pkt)) {
               this.ingestPacket(pkt, false);
             }
           }
@@ -674,7 +700,7 @@ export class MultiplayerSyncManager {
           try {
             if (typeof ev.data !== 'string' || ev.data.length > 16384) return;
             const pkt = sanitizePacket(JSON.parse(ev.data));
-            if (pkt && pkt.peerId !== this.localPeerId) {
+            if (pkt && pkt.peerId !== this.localPeerId && this.acceptsRoomAiPacket(pkt)) {
               this.ingestPacket(pkt, false);
             }
           } catch {
@@ -1409,7 +1435,8 @@ export class MultiplayerSyncManager {
    */
   private bindGuest(entry: WebRtcPeerEntry, claimedId: string): boolean {
     if (entry.gamePeerId !== undefined) return entry.gamePeerId === claimedId;
-    if (!PEER_ID_RE.test(claimedId) || claimedId === this.localPeerId) return false;
+    // An AI driver's reserved id is the host's alone: no guest speaks or sends a car under it
+    if (!PEER_ID_RE.test(claimedId) || claimedId === this.localPeerId || isRoomAiId(claimedId)) return false;
     for (const other of this.rtcPeers.values()) {
       if (other !== entry && other.gamePeerId === claimedId) return false;
     }
@@ -1448,7 +1475,7 @@ export class MultiplayerSyncManager {
       const decoded = decodeState(ev.data, this.stateInfo);
       if (!decoded.ok) return;
       const pkt = sanitizePacket(decoded.packet);
-      if (!pkt || pkt.peerId === this.localPeerId) return;
+      if (!pkt || pkt.peerId === this.localPeerId || !this.acceptsRoomAiPacket(pkt)) return;
       if (this.isHost) {
         // A guest may only send its own car, and not too often
         const entry = this.rtcPeers.get(remoteId);
@@ -1495,7 +1522,76 @@ export class MultiplayerSyncManager {
   }
 
   private helloMessage(): ControlMessage {
-    return { type: 'hello', ...this.identity, vehicle: this.localVehicle, trackId: this.localTrackId, proto: PROTOCOL_VERSION, sim: this.simVersion() };
+    return {
+      type: 'hello',
+      ...this.identity,
+      vehicle: this.localVehicle,
+      trackId: this.localTrackId,
+      proto: PROTOCOL_VERSION,
+      sim: this.simVersion(),
+      ai: true,
+    };
+  }
+
+  /** Host: a guest on another version of the game is told so on its own channel, then let go */
+  private refuseVersion(from: string, via: WebRtcPeerEntry | null): void {
+    this.dropMember(from);
+    if (via && !via.refused) {
+      // Told on its own channel; then nothing more goes to it, and the connection is closed once that is out
+      via.refused = true;
+      try {
+        via.ctl?.send(JSON.stringify({ ctl: { type: 'refuse', reason: 'version' }, from: this.localPeerId, to: from }));
+      } catch {
+        // Closed meanwhile
+      }
+      const refused = via;
+      setTimeout(() => this.losePeer(refused), REFUSED_CLOSE_MS);
+    }
+  }
+
+  /** Host: the AI drivers this room runs now (its setting, held to this device's cap; none in an open race) */
+  private roomAiCount(): number {
+    if (this.inScheduledRace) return 0;
+    return Math.max(0, Math.min(this.lobbySettings.aiDrivers ?? 0, this.roomAiCap, MAX_ROOM_AI));
+  }
+
+  /**
+   * Host: the AI drivers the lobby lists: the race's while one runs (as it started), else the setting's, named against
+   * the players in the lobby now
+   */
+  private lobbyAi(): RoomAiDriver[] {
+    if (this.activeRace && this.raceAi) return this.raceAi;
+    if (this.inScheduledRace) return [];
+    return roomAiRoster(this.roomAiCount(), this.lobbyPlayers(), this.lobbySettings.vehicle ?? this.localVehicle, {
+      cap: this.roomAiCap,
+      hostLiveryId: this.roomAiHostLivery?.() ?? null,
+    });
+  }
+
+  /** Host: an AI car of the race in progress is out (wrecked): the lobby says so, so guests show it retired */
+  public setRoomAiOut(id: string): void {
+    const car = this.raceAi?.find((a) => a.id === id);
+    if (!this.isHost || !car || car.out) return;
+    car.out = true;
+    this.broadcastLobby();
+  }
+
+  /**
+   * Host: the AI drivers' qualifying laps for the session in progress (ms; made from a reference lap, room-ai.ts).
+   * The room server's merge never touches them: it takes members' laps only
+   */
+  public setRoomAiQualifying(sessionId: string, times: ReadonlyMap<string, number>): void {
+    if (!this.isHost || this.activeQualifying?.id !== sessionId) return;
+    const ids = this.roomAiIds();
+    let changed = false;
+    for (const [id, ms] of times) {
+      if (!ids.has(id) || !Number.isFinite(ms) || ms < MIN_QUALIFYING_LAP_MS || ms > 1e7) continue;
+      this.qualifyingLaps.set(id, Math.round(ms));
+      changed = true;
+    }
+    if (!changed) return;
+    this.refreshQualifyingTimes();
+    this.broadcastLobby();
   }
 
   /** Guest: the host took this player out of the room: out, and told why */
@@ -1542,6 +1638,21 @@ export class MultiplayerSyncManager {
     return { carClass: src.carClass, vehicle: src.vehicle };
   }
 
+  /**
+   * A car under an AI driver's reserved id is taken only on a guest, and only one its host's lobby lists (the host's
+   * own are local: one from the network is a guest's forgery). Every other car passes
+   */
+  private acceptsRoomAiPacket(pkt: NetworkVehiclePacket): boolean {
+    if (!isRoomAiId(pkt.peerId)) return true;
+    // Only in the race this guest follows: never in the room's practice or qualifying, whatever arrives
+    return !this.isHost && this.activeRace !== null && this.roomAiIds().has(pkt.peerId);
+  }
+
+  /** The AI drivers' ids in this room: the host's own roster, or the host's lobby's list on a guest */
+  public roomAiIds(): Set<string> {
+    return new Set((this.isHost ? this.lobbyAi() : (this.lobby?.ai ?? [])).map((a) => a.id));
+  }
+
   /** True when a remote state packet's car matches the active class/spec rule (mismatched cars cannot broadcast in) */
   private acceptsPeerPacketVehicle(pkt: NetworkVehiclePacket): boolean {
     const rule = this.activeVehicleRule();
@@ -1549,7 +1660,8 @@ export class MultiplayerSyncManager {
     const knownVehicle =
       pkt.vehicle ??
       this.members.get(pkt.peerId)?.vehicle ??
-      this.lobby?.players.find((p) => p.peerId === pkt.peerId)?.vehicle;
+      this.lobby?.players.find((p) => p.peerId === pkt.peerId)?.vehicle ??
+      this.lobby?.ai?.find((a) => a.id === pkt.peerId)?.vehicle;
     if (knownVehicle === undefined) {
       // Spec race/room (single fixed vehicle): coerce omitted legacy vehicle field to the spec car rather than AMR/F1
       if (rule.vehicle !== undefined) {
@@ -1613,6 +1725,7 @@ export class MultiplayerSyncManager {
       this.doneRaceId = null;
       // A new room: its start follows the class picked until the host picks a start themselves
       this.startTypePicked = false;
+      this.raceAi = null;
     }
     this.isHost = true;
     this.hostId = this.localPeerId;
@@ -1641,6 +1754,9 @@ export class MultiplayerSyncManager {
     this.members.clear();
     this.memberSeenMs.clear();
     this.lapsedMembers.clear();
+    this.raceAi = null;
+    this.aiAware.clear();
+    this.botSends.clear();
     this.clockOffsetMs = 0;
     this.bestClockRttMs = Infinity;
     this.setLobby(null);
@@ -1686,6 +1802,17 @@ export class MultiplayerSyncManager {
     } else if (!this.startTypePicked && this.lobbySettings.carClass !== classBefore && this.lobbySettings.carClass !== 'any') {
       // The launch setting is kept: a rolling start ignores it (`startRace`), and it is back if the start stands again
       this.lobbySettings = { ...this.lobbySettings, startType: startTypeForClass(this.lobbySettings.carClass) };
+    }
+    // AI drivers: never more than this device runs
+    if ((this.lobbySettings.aiDrivers ?? 0) > this.roomAiCap) this.lobbySettings.aiDrivers = this.roomAiCap;
+    // A guest whose build doesn't know AI drivers can't race them: told to update, as for another version
+    if (this.roomAiCount() > 0) {
+      for (const peerId of [...this.members.keys()]) {
+        if (this.aiAware.has(peerId)) continue;
+        let via: WebRtcPeerEntry | null = null;
+        for (const e of this.rtcPeers.values()) if (e.gamePeerId === peerId) via = e;
+        this.refuseVersion(peerId, via);
+      }
     }
     // Unready and stop showing any guest whose current car violates the new carClass/vehicle rule
     if (isVehicleRestricted(this.lobbySettings)) {
@@ -1744,7 +1871,7 @@ export class MultiplayerSyncManager {
   /** Host: refreshes sorted qualifying standings for the current lobby players */
   private refreshQualifyingTimes(): void {
     if (!this.activeQualifying) return;
-    const ids = this.lobbyPlayers().map((p) => p.peerId);
+    const ids = [...this.lobbyPlayers().map((p) => p.peerId), ...this.lobbyAi().map((a) => a.id)];
     this.activeQualifying = {
       ...this.activeQualifying,
       times: sortQualifyingTimes(ids, this.qualifyingLaps),
@@ -1785,7 +1912,7 @@ export class MultiplayerSyncManager {
       id,
       minutes,
       endsAtHostMs: this.hostNowMs() + minutes * 60_000,
-      times: sortQualifyingTimes(players, this.qualifyingLaps),
+      times: sortQualifyingTimes([...players, ...this.lobbyAi().map((a) => a.id)], this.qualifyingLaps),
     };
     this.activeQualifying = session;
     this.sendRoomServer({ t: 'start_session', sessionId: id, peers: players });
@@ -1843,14 +1970,18 @@ export class MultiplayerSyncManager {
   ): RaceStartInfo | null {
     if (!this.isHost) return null;
     const players = this.eligibleLobbyPeerIds();
+    // The AI drivers line up after the players (at the back unless qualifying or the grid order puts them elsewhere)
+    this.raceAi = null;
+    const ai = this.lobbyAi();
+    const field = [...players, ...ai.map((a) => a.id)];
     const endedQuali = this.activeQualifying;
     const fromQualifying = endedQuali !== null;
     const qualifying = fromQualifying
-      ? (forcedQualifying ?? sortQualifyingTimes(players, this.qualifyingLaps))
+      ? (forcedQualifying ?? sortQualifyingTimes(field, this.qualifyingLaps))
       : undefined;
     const grid =
       forcedGrid ??
-      buildRaceGrid(players, {
+      buildRaceGrid(field, {
         gridOrder: this.lobbySettings.gridOrder ?? 'qualifying',
         qualifyingTimes: qualifying,
         fromQualifying,
@@ -1882,6 +2013,7 @@ export class MultiplayerSyncManager {
       qualifying,
     };
     this.activeRace = start;
+    this.raceAi = ai.length > 0 ? ai.map((a) => ({ ...a })) : null;
     this.sendControl({ type: 'start', start });
     this.broadcastLobby();
     if (endedQuali) this.onQualifyingEnd?.(endedQuali.id);
@@ -1899,6 +2031,7 @@ export class MultiplayerSyncManager {
     if (!this.activeRace) return;
     const id = this.activeRace.id;
     this.activeRace = null;
+    this.raceAi = null;
     this.sendRoomServer({ t: 'abort' });
     this.sendControl({ type: 'abort', id });
     this.broadcastLobby();
@@ -1963,7 +2096,7 @@ export class MultiplayerSyncManager {
     for (const e of this.rtcPeers.values()) if (e.gamePeerId) direct.add(e.gamePeerId);
     const out: PeerNetStats[] = [];
     for (const buf of this.peers.values()) {
-      if (buf.isAiPeer) continue;
+      if (buf.isAiPeer || buf.renderedState.bot) continue;
       out.push({
         peerId: buf.peerId,
         name: buf.renderedState.name ?? buf.driverCode,
@@ -2006,6 +2139,8 @@ export class MultiplayerSyncManager {
       roomKind: this.inScheduledRace ? 'public' : 'private',
       session: this.activeQualifying ? { ...this.activeQualifying } : undefined,
     };
+    const ai = this.lobbyAi();
+    if (ai.length > 0) lobby.ai = ai.map((a) => ({ ...a }));
     this.setLobby(lobby);
     this.sendControl({ type: 'lobby', lobby });
   }
@@ -2079,7 +2214,8 @@ export class MultiplayerSyncManager {
   }
 
   private handleEnvelope(env: ControlEnvelope, via: WebRtcPeerEntry | null): void {
-    if (typeof env.from !== 'string' || env.from === this.localPeerId) return;
+    // Nobody speaks as an AI driver: its host files its finishes and contacts itself
+    if (typeof env.from !== 'string' || env.from === this.localPeerId || isRoomAiId(env.from)) return;
     const from = env.from.slice(0, 64);
     const msg = sanitizeControl(env.ctl);
     if (!msg) return;
@@ -2095,20 +2231,16 @@ export class MultiplayerSyncManager {
     switch (msg.type) {
       case 'hello':
         if (this.isHost) {
-          // Another version of the game (an older one says none): told so, and nothing more taken from it
+          // Another version of the game (an older one says none): told so, and nothing more taken from it. So is a
+          // build from before a room's AI drivers while this room runs them: it would race them as players gone
           if (msg.proto !== PROTOCOL_VERSION || msg.sim !== this.simVersion()) {
-            this.dropMember(from);
-            if (via && !via.refused) {
-              // Told on its own channel; then nothing more goes to it, and the connection is closed once that is out
-              via.refused = true;
-              try {
-                via.ctl?.send(JSON.stringify({ ctl: { type: 'refuse', reason: 'version' }, from: this.localPeerId, to: from }));
-              } catch {
-                // Closed meanwhile
-              }
-              const refused = via;
-              setTimeout(() => this.losePeer(refused), REFUSED_CLOSE_MS);
-            }
+            this.refuseVersion(from, via);
+            break;
+          }
+          if (msg.ai) this.aiAware.add(from);
+          else this.aiAware.delete(from);
+          if (!msg.ai && this.roomAiCount() > 0) {
+            this.refuseVersion(from, via);
             break;
           }
           const vehicleOk = isVehicleAllowed(msg.vehicle, this.lobbySettings, { allowUnspecified: true });
@@ -2681,6 +2813,9 @@ export class MultiplayerSyncManager {
 
   /** The fastest round trip to a peer in the last minute (ms), or null before the first */
   private fastestRttMs(peerId: string, now: number): number | null {
+    // An AI driver's packets come straight from the host, which nobody pings under the AI's id: the host's round trip
+    // times them
+    if (isRoomAiId(peerId) && !this.isHost && this.hostId) peerId = this.hostId;
     const samples = this.rttSamples.get(peerId);
     if (!samples) return null;
     let best: number | null = null;
@@ -2757,6 +2892,8 @@ export class MultiplayerSyncManager {
           trackS: pkt.trackS,
           speedKmh: pkt.speedKmh,
           isAiPeer,
+          // Only ever taken from the host, listed in its lobby (acceptsRoomAiPacket)
+          ...(isRoomAiId(pkt.peerId) ? { bot: true } : {}),
         },
         predict: {
           corrPos: new THREE.Vector3(),
@@ -2944,6 +3081,11 @@ export class MultiplayerSyncManager {
         this.peers.delete(peerId);
         continue;
       }
+      // A room's AI car is gone with the race this guest followed
+      if (buf.renderedState.bot && this.activeRace === null) {
+        this.peers.delete(peerId);
+        continue;
+      }
       if (this.predictRemotePlayers && !buf.isAiPeer) {
         // Silent for long: no longer drawn (kept a while, so the car reappears cleanly at its true pose if it returns)
         if (nowMs - buf.lastReceivedMs > STALE_HIDE_MS) {
@@ -2958,6 +3100,67 @@ export class MultiplayerSyncManager {
     }
 
     return activeStates;
+  }
+
+  /**
+   * Host: sends the room's AI cars (room-ai.ts) as cars like its own, on every transport its own car goes on, on the
+   * same fixed schedule: each with a packet counter and slow fields of its own. Only ids its lobby lists go out
+   */
+  public publishBots(nowMs: number, packets: readonly Omit<NetworkVehiclePacket, 'timestampMs' | 'seq' | 'sendDelayMs'>[]): void {
+    if (!this.isHost || this.inScheduledRace || packets.length === 0) return;
+    const intervalMs = 1000 / this.activeStateSendHz();
+    if (nowMs < this.nextBotSendDueMs - intervalMs / 4) return;
+    this.nextBotSendDueMs = nowMs - this.nextBotSendDueMs >= intervalMs ? nowMs + intervalMs : this.nextBotSendDueMs + intervalMs;
+    const lateMs = this.clock() - nowMs;
+    const listed = this.roomAiIds();
+    for (const pkt of packets) {
+      if (!listed.has(pkt.peerId)) continue;
+      let sent = this.botSends.get(pkt.peerId);
+      if (!sent) {
+        sent = { seq: 0, infoJson: '', infoMs: -Infinity, repeats: 0 };
+        this.botSends.set(pkt.peerId, sent);
+      }
+      const full: NetworkVehiclePacket = {
+        ...pkt,
+        timestampMs: nowMs,
+        sendDelayMs: lateMs > 0 && lateMs < 1000 ? lateMs : 0,
+        seq: sent.seq++,
+      };
+      const infoJson = stateInfoJson(full);
+      if (infoJson !== sent.infoJson) {
+        sent.infoJson = infoJson;
+        sent.repeats = 3;
+      }
+      const withInfo = sent.repeats > 0 || nowMs - sent.infoMs >= STATE_INFO_EVERY_MS;
+      if (withInfo) {
+        sent.repeats = Math.max(0, sent.repeats - 1);
+        sent.infoMs = nowMs;
+      }
+      const binary = encodeState(full, withInfo ? infoJson : undefined);
+      if (this.channel) {
+        try {
+          this.channel.postMessage(full);
+        } catch {
+          // Ignore postMessage failure
+        }
+      }
+      if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+        try {
+          this.ws.send(JSON.stringify(full));
+        } catch {
+          // Ignore send failure
+        }
+      }
+      for (const entry of this.rtcPeers.values()) {
+        if (entry.dc && entry.dc.readyState === 'open' && !entry.refused) {
+          try {
+            entry.dc.send(binary);
+          } catch {
+            // Ignore DataChannel send failure
+          }
+        }
+      }
+    }
   }
 
   /**

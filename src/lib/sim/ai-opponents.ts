@@ -7,6 +7,8 @@
  * procedure, contact and order; it is stepped by the caller (the field only steps its AI cars).
  */
 import { steerAngleOf, wheelRpmOf } from './car-pose';
+import { AI_DRIVERS, aiRaceCodes, type AiDriverDef } from './ai-drivers';
+import { asFieldCar, RoomRemoteSim } from './room-remote-car';
 import * as THREE from 'three';
 import { F1Physics2026 } from '@/lib/f1-physics-2026';
 import { LC25_CAR_CONFIG } from '@/lib/sim/f12025-car/Lc25Config';
@@ -112,58 +114,8 @@ const clamp = (x: number, lo: number, hi: number): number => (x < lo ? lo : x > 
 const EMPTY_AI_INPUTS = Object.freeze({});
 const _aiSampleBuf = createTrackSampleBuffer();
 
-export interface AiDriverDef {
-  code: string;
-  teamColorHex: string;
-  /** Fraction of the car's limit the driver runs at (at the default skill level) */
-  pace: number;
-  /** Racecraft temperament: -1 waits for a clear gap and rarely defends ... +1 late lunges and covers every inside */
-  aggression?: number;
-  /** Lap-to-lap repeatability against the field's `consistency` (-0.1 ... +0.1) */
-  consistencyBias?: number;
-  /** The driver's full name, shown in the results (a career's rivals); absent: the code */
-  name?: string;
-}
-
-/** Field in grid order (pole first); the player lines up behind them */
-export const AI_DRIVERS: AiDriverDef[] = [
-  { code: 'KIG', teamColorHex: '#ff8000', pace: 0.975, aggression: 0.2, consistencyBias: 0.05 },
-  { code: 'MUS', teamColorHex: '#ee1a10', pace: 0.968, aggression: 0.5, consistencyBias: -0.05 },
-  { code: 'NYA', teamColorHex: '#27f4d2', pace: 0.961, aggression: -0.3, consistencyBias: 0.08 },
-  { code: 'RUB', teamColorHex: '#636af4', pace: 0.954, aggression: 0.3, consistencyBias: -0.03 },
-  { code: 'HUY', teamColorHex: '#b6babd', pace: 0.947, aggression: -0.5, consistencyBias: 0 },
-];
-
-/** Further down the order, for a bigger field (`aiDriversFor`) */
-export const AI_RESERVE_DRIVERS: AiDriverDef[] = [
-  { code: 'GIS', teamColorHex: '#109e75', pace: 0.951, aggression: 0.6, consistencyBias: -0.06 },
-  { code: 'KAR', teamColorHex: '#ff87bc', pace: 0.944, aggression: 0.1, consistencyBias: 0.04 },
-  { code: 'NYU', teamColorHex: '#38a6ff', pace: 0.958, aggression: -0.1, consistencyBias: 0.02 },
-  { code: 'BUT', teamColorHex: '#e2bc42', pace: 0.94, aggression: 0.4, consistencyBias: -0.02 },
-  { code: 'RUH', teamColorHex: '#eef2f6', pace: 0.936, aggression: -0.4, consistencyBias: 0.06 },
-  { code: 'KIB', teamColorHex: '#dc4468', pace: 0.947, aggression: 0.8, consistencyBias: -0.08 },
-];
-
-/** A field of `n` AI drivers: the five regulars, then the reserves */
-export function aiDriversFor(n: number): AiDriverDef[] {
-  return [...AI_DRIVERS, ...AI_RESERVE_DRIVERS].slice(0, Math.max(1, Math.min(n, AI_DRIVERS.length + AI_RESERVE_DRIVERS.length)));
-}
-
-/**
- * Codes a driver races under when the player's own code is theirs: made up, as the field's are (no real driver's), and
- * none of the eleven above
- */
-const AI_SPARE_CODES = ['ZOL', 'VEK', 'ORA', 'TIB', 'MAV', 'QEN'];
-
-/**
- * The codes the AI drivers race under beside the player's: their own, except a driver whose code is the player's, who
- * takes the first spare code nobody in the race has
- */
-export function aiRaceCodes(aiCodes: readonly string[], playerCode: string): string[] {
-  const taken = new Set([...aiCodes, playerCode]);
-  const free = AI_SPARE_CODES.filter((c) => !taken.has(c));
-  return aiCodes.map((code) => (code === playerCode ? (free.shift() ?? code) : code));
-}
+// The drivers (a table the lobby reads too, without the field): ai-drivers.ts
+export { AI_DRIVERS, AI_RESERVE_DRIVERS, aiDriversFor, aiRaceCodes, type AiDriverDef } from './ai-drivers';
 
 /** The player's car in the field: its code (the field's key for it) and, without a driver of their own, what it shows */
 const PLAYER_CODE = 'YOU';
@@ -637,6 +589,16 @@ function driveHooksFor(sim: SimulatorCar, track: BuiltTrackData): AiDriveHooks |
 // Every closed-wheel car (on the GT3's line or the road cars') races on the GT3's tuning
 const classOf = (sim: SimulatorCar): AiClassId => (sim.vehicleId === 'amg-gt3' || (sim.racingLineId ?? 'f1') !== 'f1' ? 'gt3' : 'f1-2026');
 
+/**
+ * A driver's pace (share of the car's limit) at skill `skill` in a field of cars like `car` on circuit `trackId`: the
+ * pace the field races it at (`applySkill`, the same sum), which a room's AI qualifying laps are taken from
+ */
+export function aiDriverPace(car: SimulatorCar, trackId: string, defPace: number, skill: number, library: AiTuningLibrary = AI_TUNING_LIBRARY): number {
+  const tuning = resolveAiTuning({ classId: classOf(car), vehicleId: car.vehicleId, trackId }, library);
+  const mods = aiSkillModifiers(clamp(skill, 0, 100));
+  return Math.min(1.035, (1 - (1 - defPace) * mods.spread) * mods.paceMult * tuning.params.pace);
+}
+
 export interface AiFieldOptions {
   /** AI skill 0-100 (`AI_SKILL_DEFAULT`) */
   skill?: number;
@@ -781,6 +743,63 @@ interface FieldCar {
   pitBox: number;
   /** The driver's full name for the results (AiDriverDef.name); absent: the label */
   displayName?: string;
+  /**
+   * Another player's car in a private room's race (room mode, `setRoomRemotes`): its pose set each frame from where that
+   * player is drawn, never stepped, touched or classified here. The AI cars race it as they race the player's
+   */
+  remote: boolean;
+}
+
+/** A private room's race as the field runs it (room-ai.ts): on the room race's clock, round the players' cars */
+export interface RoomFieldOptions {
+  /** A standing start (else rolling) */
+  standing: boolean;
+  /** Cars on the room's grid (the rolling start's spacing counts them all) */
+  fieldSize: number;
+  /** Each AI car's slot on the room's grid (0 = pole), in driver order */
+  aiSlots: readonly number[];
+  /** The host's car's slot */
+  hostSlot: number;
+  /** Contact between an AI car and the host's car this frame: the room's rules (mp-contact.ts) for the pair */
+  pairSolid: (ai: SimulatorCar) => boolean;
+  /** The host's car's side of a contact with an AI car (its damage is the room race's, not the field's) */
+  onHostContact?: (impactMs: number, localX: number, localZ: number) => void;
+}
+
+/** Another player's car as the field sees it in a room's race (`setRoomRemotes`) */
+export interface RoomRemoteInput {
+  id: string;
+  code: string;
+  color: string;
+  vehicle?: VehicleModelId;
+  /** Where it is drawn now */
+  position: THREE.Vector3;
+  quaternion: THREE.Quaternion;
+  linearVelocity: THREE.Vector3;
+  yawRateRadS: number;
+  speedKmh: number;
+  throttle: number;
+  brake: number;
+  /** Its race distance (m), when it reports one */
+  distM: number | null;
+  /** In the pit lane */
+  pitLane: boolean;
+  /** Its slot on the room's grid */
+  slot: number;
+}
+
+/** What room-ai.ts reads of an AI car each frame */
+export interface RoomCarState {
+  readonly sim: SimulatorCar;
+  readonly peer: InterpolatedPeerState;
+  readonly clock: LapClock;
+  readonly retired: boolean;
+  readonly removed: boolean;
+  /** Spun, stopped, retired or rejoining: no car to race, a hazard (others pass through it) */
+  readonly incident: boolean;
+  /** On the field's path through the pit lane */
+  readonly inPit: boolean;
+  readonly code: string;
 }
 
 
@@ -1181,6 +1200,13 @@ export class AiOpponentField implements AiRace {
   public playerDriver: RaceDriverLabel | null = null;
   /** Race control: contacts judged, penalties, yellow flags, the messages for the HUD (with the codes the race shows) */
   public readonly raceControl = new RaceIncidents(PLAYER_CODE, (code) => this.labelOf(code));
+  /**
+   * A private room's race (room-ai.ts, `startRoomRace`): the field drives its AI cars round the host's car (`player`) and
+   * the other players' (`remote` cars) on the room race's clock. Its own lights, rolling start, flags, VSC, race
+   * control and classification are off (the room race has its own), and it never touches the host's car beyond the
+   * contact the room's rules allow. Null in an AI race
+   */
+  private room: (RoomFieldOptions & { raceTimeS: number; flagOut: boolean }) | null = null;
 
   constructor(
     private readonly track: BuiltTrackData,
@@ -1503,6 +1529,224 @@ export class AiOpponentField implements AiRace {
     }
   }
 
+  /**
+   * Lines a private room's AI cars up on the room's grid (room-ai.ts): each in its slot, the host's car left where the
+   * room race put it, the road's state and weather as they are. The cars hold there until `roomGo`
+   */
+  public startRoomRace(opts: RoomFieldOptions): void {
+    this.room = { ...opts, raceTimeS: 0, flagOut: false };
+    const L = this.track.totalLengthM;
+    this.raceCount++;
+    for (const car of this.planQueue) car.planJob = null;
+    this.planQueue.length = 0;
+    const ai = this.cars.filter((c) => c.ai !== null);
+    ai.forEach((c, i) => (c.gridSlot = opts.aiSlots[i] ?? opts.fieldSize - ai.length + i));
+    for (const car of this.cars) {
+      if (car.isPlayer) {
+        car.gridSlot = opts.hostSlot;
+        car.prevS = car.sim.sMeters;
+        car.clock.reset(car.sim.sMeters);
+        car.craft.reset();
+        continue;
+      }
+      if (!car.ai) continue;
+      const sim = car.ai;
+      if (car.pitRun) sim.endPitDrive?.();
+      car.pitRun = null;
+      sim.resetToStartGrid(!opts.standing, car.gridSlot, opts.standing ? undefined : opts.fieldSize, true);
+      sim.aiLineBiasM = 0;
+      sim.aiSpeedCapMs = Infinity;
+      car.rng = seededRng(this.seed ^ hashString(car.code));
+      car.cornerBrakeErr = new Float32Array(this.corners.length);
+      car.mistakeCorner = -1;
+      car.stats = emptyStats();
+      car.wasOff = false;
+      car.lastWallMs = sim.telemetry.f12026?.wallImpact?.atMs ?? 0;
+      car.prevVx = 0;
+      car.contact = false;
+      car.defending = false;
+      car.inWallHit = false;
+      car.learner = this.learning ? new AiSectionLearner(this.corners, L) : null;
+      car.damage.level = this.damageLevel;
+      car.damage.rng = seededRng((this.seed + this.raceCount * 0x9e37) ^ hashString(car.code) ^ 0x5bd1e995);
+      car.damage.reset();
+      sim.setDamageEffects?.(null);
+      car.retired = false;
+      car.retiredAtS = null;
+      car.retiredReason = null;
+      car.removed = false;
+      car.pitWant = null;
+      car.pitStops = 0;
+      car.pitLaps = [];
+      car.lastWallDamageMs = sim.telemetry.f12026?.wallImpact?.atMs ?? 0;
+      car.craft.reset();
+      if (car.control) {
+        const traits = aiControlTraits(this.skillLevel, car.rng());
+        car.control.reactionS = traits.reactionS;
+        car.control.catchSlipRad = traits.catchSlipRad;
+        car.control.reset();
+      }
+      const launchDraw = launchReactionS(this.skillLevel, car.rng(), car.rng());
+      car.launchReactS = opts.standing ? launchDraw : 0;
+      car.rollingGreenAtS = 0;
+      car.startLaneM = sim.lateralOffsetM;
+      car.biasM = clamp(sim.lateralOffsetM - aiLineOffsetM(this.track.getSampleAtDistance(sim.sMeters), sim.racingLineId), -6, 6);
+      car.biasVelMs = 0;
+      sim.aiLineBiasM = car.biasM;
+      car.stuckS = 0;
+      car.launched = !opts.standing;
+      car.prevS = sim.sMeters;
+      car.clock.reset(sim.sMeters);
+    }
+    // The weather on the AI cars (and rain tyres fitted) before their first plans: the road's own state is the room's
+    this.environment.update(0, this.aiSims());
+    for (const car of this.cars) {
+      if (car.ai) this.newLap(car);
+      this.syncPeer(car);
+    }
+    if (this.pitLane) {
+      let slot = 1;
+      for (const c of this.cars) if (!c.remote) c.pitBox = pitBoxIndex(this.pitLane, c.isPlayer ? 0 : slot++, this.cars.length);
+      this.environment.aiTyresByField = (sim) => this.callsTyres(sim);
+    }
+    this.weatherTyres.reset(this.seed + this.raceCount * 0x9e37);
+    this.weatherCallAtS = 0;
+    this.raceTimeS = 0;
+    this.gapTimer.reset();
+    this.splitTimer.reset();
+    this.contactAt.clear();
+    this.started = true;
+    this.incidents.length = 0;
+    this.raceControl.reset();
+    this.yellowS.length = 0;
+    this.yellowDouble.length = 0;
+    this.yellowCar.length = 0;
+    this.doubleState.clear();
+    this.vsc.reset();
+    for (const car of this.cars) this.ownPace(car.sim);
+    this.passOrder = [];
+    this.passTimerS = 0;
+    this.damageHistory.length = 0;
+    this.lastDamageHistoryS = -Infinity;
+    this.phase = 'lights';
+    this.lightsOn = 0;
+    this.preStartS = 0;
+    this.rollingFormation = false;
+    this.rollingPaceMs = 0;
+    this.rollingGreenAtS = 0;
+  }
+
+  /**
+   * The room race's lights went out (or its rolling start began): the AI cars race. `rollingPaceMs`: the formation pace
+   * they hold until `roomGreen` (null: a standing start, or no formation)
+   */
+  public roomGo(rollingPaceMs: number | null): void {
+    if (!this.room || this.phase !== 'lights') return;
+    this.phase = 'racing';
+    this.lightsOn = 0;
+    if (rollingPaceMs !== null && rollingPaceMs > 5) {
+      this.rollingFormation = true;
+      this.rollingPaceMs = rollingPaceMs;
+      for (const car of this.cars) {
+        if (!car.ai) continue;
+        car.ai.aiSpeedCapMs = rollingPaceMs;
+        car.ai.aiTopSpeedOpen = false;
+      }
+    }
+  }
+
+  /** The room race's rolling start went green */
+  public roomGreen(): void {
+    if (this.room) this.releaseRollingStart();
+  }
+
+  /** The room race's clock before each update: its race time (s) and whether anyone took the flag */
+  public setRoomClock(raceTimeS: number, flagOut: boolean): void {
+    if (!this.room) return;
+    this.room.raceTimeS = raceTimeS;
+    this.room.flagOut = flagOut;
+  }
+
+  /**
+   * The other players' cars where they are drawn now (each frame, before the update). A car not listed is off the road
+   * until it is listed again, its race distance then taken afresh
+   */
+  public setRoomRemotes(remotes: readonly RoomRemoteInput[]): void {
+    if (!this.room) return;
+    const seen = new Set<string>();
+    for (const r of remotes) {
+      const id = `remote:${r.id}`;
+      seen.add(id);
+      let car = this.cars.find((c) => c.id === id);
+      const sim = car ? (car.sim as unknown as RoomRemoteSim) : new RoomRemoteSim(this.track, r.vehicle);
+      sim.setPose(r);
+      if (!car) {
+        car = this.makeCar(id, r.code, r.color, asFieldCar(sim), null, 1, true);
+        car.removed = true;
+        this.cars.push(car);
+      }
+      car.gridSlot = r.slot;
+      if (car.removed) {
+        // Back on the road: its race distance from what it reports (else from where it is)
+        car.removed = false;
+        car.clock.rewindTo(sim.sMeters, this.raceTimeS, r.distM ?? undefined);
+        car.prevS = sim.sMeters;
+        car.craft.reset();
+      }
+    }
+    for (const car of this.cars) if (car.remote && !seen.has(car.id)) car.removed = true;
+  }
+
+  /** The host's car is off the road for the AI cars (paused: not driven, a ghost to everyone) */
+  public setRoomHostOff(off: boolean): void {
+    if (!this.room) return;
+    const me = this.cars.find((c) => c.isPlayer);
+    if (!me || me.removed === off) return;
+    me.removed = off;
+    if (!off) {
+      me.prevS = me.sim.sMeters;
+      me.craft.reset();
+    }
+  }
+
+  /** Each AI car, in driver order: live views, read every frame (room-ai.ts) */
+  public roomCars(): RoomCarState[] {
+    return this.cars.flatMap((c) => {
+      const sim = c.ai;
+      if (!sim) return [];
+      return [
+        {
+          sim,
+          peer: c.peer,
+          clock: c.clock,
+          code: c.code,
+          get retired() {
+            return c.retired;
+          },
+          get removed() {
+            return c.removed;
+          },
+          get incident() {
+            return c.retired || c.control?.incident === true;
+          },
+          get inPit() {
+            return c.pitRun !== null;
+          },
+        },
+      ];
+    });
+  }
+
+  /** An AI car's side of a contact with another player's car (room-ai.ts resolves it): its damage, and the knock */
+  public roomCarHit(sim: SimulatorCar, impactMs: number, localX: number, localZ: number): void {
+    const car = this.cars.find((c) => c.ai === sim);
+    if (!this.room || !car || impactMs <= 1) return;
+    car.contact = true;
+    car.stats.contacts++;
+    const report = car.damage.registerImpact({ localX, localZ, speedMs: impactMs, source: 'car' });
+    if (report) this.incidents.push({ kind: 'damage', code: car.code, isPlayer: false, report, source: 'car' });
+  }
+
   public attachTrackRoot(root: THREE.Object3D): void {
     for (const car of this.cars) {
       car.ai?.attachTrackRoot?.(root);
@@ -1515,7 +1759,8 @@ export class AiOpponentField implements AiRace {
     teamColorHex: string,
     sim: SimulatorCar,
     ai: SimulatorCar | null,
-    pace: number
+    pace: number,
+    remote = false
   ): FieldCar {
     const clock = new LapClock(this.track.totalLengthM);
     const box = contactBoxOf(sim);
@@ -1540,7 +1785,8 @@ export class AiOpponentField implements AiRace {
       code,
       label: code,
       teamColorHex,
-      isPlayer: ai === null,
+      isPlayer: ai === null && !remote,
+      remote,
       sim,
       ai,
       defPace: pace,
@@ -1842,6 +2088,11 @@ export class AiOpponentField implements AiRace {
   public update(dt: number): void {
     if (!(dt > 0)) return;
     this.runPlanJobs();
+    // A room's grid holds until its race says go (`roomGo`)
+    if (this.room && this.phase === 'lights') {
+      for (const car of this.cars) this.syncPeer(car);
+      return;
+    }
     if (this.phase === 'lights' && this.preStartS > 0) {
       this.preStartS = Math.max(0, this.preStartS - dt);
       this.capPlayerAutopilot(this.track.totalLengthM, dt);
@@ -1861,13 +2112,15 @@ export class AiOpponentField implements AiRace {
       return;
     }
 
-    this.raceTimeS += dt;
+    // A room's race runs on its own clock (never backwards); its rolling start goes green on the room's word
+    if (this.room) this.raceTimeS = Math.max(this.raceTimeS, this.room.raceTimeS);
+    else this.raceTimeS += dt;
     this.incidents.length = 0;
-    this.updateRollingFormation(dt);
+    if (!this.room) this.updateRollingFormation(dt);
     if (this.ownsEnvironment) this.environment.update(dt, this.allSims);
     this.callWeatherStops();
     this.updateYellows(dt);
-    this.updateVsc(dt);
+    if (!this.room) this.updateVsc(dt);
     this.planTraffic(dt);
     for (const car of this.cars) {
       car.contact = false;
@@ -1912,16 +2165,19 @@ export class AiOpponentField implements AiRace {
     this.resolveContacts();
     this.recoverStuckCars(dt);
     for (const car of this.cars) {
-      this.observeDamage(car);
+      // (a room's host's car takes its damage in the room race; another player's car is theirs)
+      if (!this.room || car.ai) this.observeDamage(car);
       if (car.ai && !car.removed && !car.pitRun) this.observe(car, dt);
-      this.trackDistance(car);
+      if (!car.remote || !car.removed) this.trackDistance(car);
       this.syncPeer(car);
     }
-    // Check again right after trackDistance so an AI leader crossing S/F drops green on the exact same frame
-    if (this.rollingFormation) this.updateRollingFormation(0);
-    this.raceControl.update(this.raceTimeS, this.incidents, this.playerYellowLevel());
-    this.judgeYellowPasses(dt);
-    this.judgeBlueFlags(dt);
+    if (!this.room) {
+      // Check again right after trackDistance so an AI leader crossing S/F drops green on the exact same frame
+      if (this.rollingFormation) this.updateRollingFormation(0);
+      this.raceControl.update(this.raceTimeS, this.incidents, this.playerYellowLevel());
+      this.judgeYellowPasses(dt);
+      this.judgeBlueFlags(dt);
+    }
     this.countPasses();
     this.recordDamageHistory();
   }
@@ -2171,7 +2427,8 @@ export class AiOpponentField implements AiRace {
     this.followDecelMs2 = decel;
     this.dryFollowStopDecelMs2 = decel;
     this.followStopDecelMs2 = decel;
-    this.capPlayerAutopilot(L, dt);
+    // (a room's host drives its own car)
+    if (!this.room) this.capPlayerAutopilot(L, dt);
     // Leader first: each follower then plans against the paths the cars ahead have just chosen
     const order = this.trafficOrderBuf;
     order.length = this.cars.length;
@@ -2206,13 +2463,13 @@ export class AiOpponentField implements AiRace {
           if (other === car || this.offRoad(other)) continue;
           const ds = wrapHalf(other.sim.sMeters - me.sMeters, L);
           const dLat = other.sim.lateralOffsetM - me.lateralOffsetM;
-          const extraLat = other.isPlayer ? 0.5 * this.rc.playerMarginM : 0;
+          const extraLat = other.isPlayer || other.remote ? 0.5 * this.rc.playerMarginM : 0;
           if (Math.abs(ds) < CAR_LEN_M + 1.5 && Math.abs(dLat) < this.rc.alongsideSpacingM + extraLat) {
             const away = me.lateralOffsetM >= other.sim.lateralOffsetM ? 1 : -1;
             targetLat = clamp(other.sim.lateralOffsetM + away * (this.rc.alongsideSpacingM + extraLat), -half, half);
           }
           if (ds > 0 && ds < 80 && Math.abs(dLat) < CAR_WID_M + 0.35 + extraLat) {
-            formationCap = Math.min(formationCap, followCapMs(other.sim, ds - CAR_LEN_M - (other.isPlayer ? this.rc.playerMarginM : 0), this.rc, this.followStopDecelMs2, this.dryFollowStopDecelMs2));
+            formationCap = Math.min(formationCap, followCapMs(other.sim, ds - CAR_LEN_M - (other.isPlayer || other.remote ? this.rc.playerMarginM : 0), this.rc, this.followStopDecelMs2, this.dryFollowStopDecelMs2));
           }
           // Never jump a rolling car that started ahead in grid order before the green flag drops
           if (other.gridSlot < car.gridSlot && !other.retired && other.sim.vxMs > 5 && ds > -15 && ds < 35) {
@@ -2803,7 +3060,7 @@ export class AiOpponentField implements AiRace {
         }
       }
       // (an urgent move for a car whose moves are held to its tyres: room the path check asks for, a hazard, the player)
-      const urgent = biasRate >= AVOID_RATE_MS || (roomFor !== null && roomFor.isPlayer && targetLat === roomLat);
+      const urgent = biasRate >= AVOID_RATE_MS || (roomFor !== null && (roomFor.isPlayer || roomFor.remote) && targetLat === roomLat);
       if (!pilot && this.localPlanner && me.aiPlan && car.control?.racing !== false && this.trafficNear(car)) {
         // The local planner chooses the path among the cars around: the behaviour above is its intent
         car.intentD = pos === null && !hazard ? null : biasTarget;
@@ -2884,6 +3141,8 @@ export class AiOpponentField implements AiRace {
    */
   private pilotRacing(car: FieldCar): boolean {
     return (
+      // (a room's host drives its own car, always)
+      !this.room &&
       car.isPlayer &&
       this.rc.autopilotRacecraft > 0 &&
       car.sim.aiAutopilot &&
@@ -2899,7 +3158,8 @@ export class AiOpponentField implements AiRace {
    * autopilot races it by the field's rules and the AI cars race it as their own (`autopilotRacedAsAi`)
    */
   private humanDriven(car: FieldCar): boolean {
-    return car.isPlayer && !(this.rc.autopilotRacedAsAi > 0 && this.pilotRacing(car));
+    // (another player's car in a room's race is a human's always)
+    return car.remote || (car.isPlayer && !(this.rc.autopilotRacedAsAi > 0 && this.pilotRacing(car)));
   }
 
   /**
@@ -3591,11 +3851,14 @@ export class AiOpponentField implements AiRace {
   private resolveContacts(): void {
     const L = this.track.totalLengthM;
     for (let a = 0; a < this.cars.length; a++) {
-      if (this.offRoad(this.cars[a])) continue;
+      // (another player's car in a room's race: each side resolves its own half, room-ai.ts)
+      if (this.offRoad(this.cars[a]) || this.cars[a].remote) continue;
       for (let b = a + 1; b < this.cars.length; b++) {
-        if (this.offRoad(this.cars[b])) continue;
+        if (this.offRoad(this.cars[b]) || this.cars[b].remote) continue;
         const A = this.cars[a].sim;
         const B = this.cars[b].sim;
+        // A room's AI car and its host's car touch as the room's rules say for the pair (AI cars always touch each other)
+        if (this.room && (this.cars[a].isPlayer || this.cars[b].isPlayer) && !this.room.pairSolid(this.cars[a].isPlayer ? B : A)) continue;
         const ds = wrapHalf(B.sMeters - A.sMeters, L);
         const dLat = B.lateralOffsetM - A.lateralOffsetM;
 
@@ -3668,6 +3931,11 @@ export class AiOpponentField implements AiRace {
     }
     if (impactMs > 1) {
       const local = worldToCarLocal(cx, cz, box.x, box.z, box.fwdX, box.fwdZ);
+      if (this.room && car.isPlayer) {
+        // A room's host's car: the room race keeps its damage
+        this.room.onHostContact?.(impactMs, local.x, local.z);
+        return;
+      }
       const report = car.damage.registerImpact({ localX: local.x, localZ: local.z, speedMs: impactMs, source: 'car' });
       if (report) this.incidents.push({ kind: 'damage', code: car.code, isPlayer: car.isPlayer, report, source: 'car' });
     }
@@ -3965,8 +4233,9 @@ export class AiOpponentField implements AiRace {
     const clock = car.clock;
     const lapsBefore = clock.lapsDone;
     const running = clock.finishTimeS === null;
-    // The last lap done, or the winner already in: the flag is out, and every car finishes at its next crossing
-    const flagOut = running && this.cars.some((c) => c.finishTimeS !== null);
+    // The last lap done, or the winner already in: the flag is out, and every car finishes at its next crossing (in a
+    // room's race the room race says, with the AI cars' own finishes)
+    const flagOut = running && (this.room ? this.room.flagOut || this.cars.some((c) => c.ai !== null && c.finishTimeS !== null) : this.cars.some((c) => c.finishTimeS !== null));
     const finished = clock.update(s, this.raceTimeS, this.raceLaps, flagOut);
     if (running && clock.lapsDone > lapsBefore) {
       if (car.ai) {
@@ -3974,7 +4243,7 @@ export class AiOpponentField implements AiRace {
         car.stats.lapPositions.push(this.positionOf(car));
       }
       if (finished) {
-        if (car.isPlayer) this.phase = 'finished';
+        if (car.isPlayer && !this.room) this.phase = 'finished';
         const missed = this.pitLane && car.ai ? this.pitStopsRequired - car.pitStops : 0;
         if (missed > 0) {
           this.raceControl.penalise(this.raceTimeS, car.code, 30 * missed, 'pit_stop_missed', tx('game.pit.stopMissed', { count: missed }), false);
@@ -4048,6 +4317,7 @@ export class AiOpponentField implements AiRace {
   }
 
   private syncPeer(car: FieldCar): void {
+    if (car.remote) return;
     const sim = car.sim;
     const p = car.peer;
     p.linearVelocity.set(sim.vyMs, 0, sim.vxMs).applyQuaternion(sim.worldQuaternion);
@@ -4348,13 +4618,13 @@ export class AiOpponentField implements AiRace {
    * (the simulation worker sends every one, `runtime/field-frame.ts`)
    */
   public aiSlots(): readonly { readonly peer: InterpolatedPeerState; readonly sim: SimulatorCar; readonly removed: boolean }[] {
-    return (this.aiCarsInGridOrder ??= this.cars.filter((c) => !c.isPlayer));
+    return (this.aiCarsInGridOrder ??= this.cars.filter((c) => c.ai !== null));
   }
   private aiCarsInGridOrder: FieldCar[] | null = null;
 
   /** Render / HUD states of the AI cars (the player is drawn by the caller) */
   public peers(): InterpolatedPeerState[] {
-    return this.cars.filter((c) => !c.isPlayer && !c.removed).map((c) => c.peer);
+    return this.cars.filter((c) => c.ai !== null && !c.removed).map((c) => c.peer);
   }
 
   /** Time penalties the player serves at the flag (track limits), in seconds */
