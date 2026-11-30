@@ -286,6 +286,35 @@ export const RISE_PRESS_KIT_ZIP = "/press/rise/rise-motordrome-press-kit.zip";
 /** The official design render the aerial is set up to match, shown beside it on the press page (not in the ZIP) */
 export const RISE_OFFICIAL_RENDER = "/press/rise/official-render.jpg";
 
+/** One file of launcher art in public/press/launcher/ */
+export interface LauncherArtFile {
+  file: string;
+  /** What it is, on the press page */
+  label: string;
+  /** Pixel size; an ICO lists its largest frame */
+  width: number;
+  height: number;
+  /** Where launchers use it */
+  use: string;
+}
+
+/**
+ * Art for game launchers (Playnite, Steam shortcuts, Heroic, Lutris, GOG Galaxy, SteamGridDB), made by
+ * `npm run launcher-art` (scripts/site/build-launcher-art.ts) and put in the press kit by `npm run press-kit`.
+ * The renders show the LC26 prototype in the LibreCorsa #26 livery on RISE Motordrome's Bowl.
+ */
+export const LAUNCHER_ART_DIR = "/press/launcher";
+export const LAUNCHER_ART: LauncherArtFile[] = [
+  { file: "librecorsa-cover-600x900.jpg", label: "Cover", width: 600, height: 900, use: "Playnite, Steam, Heroic, GOG Galaxy" },
+  { file: "librecorsa-header-920x430.jpg", label: "Wide cover", width: 920, height: 430, use: "Steam header, Lutris banner" },
+  { file: "librecorsa-hero-3840x1240.jpg", label: "Background", width: 3840, height: 1240, use: "Steam hero, Playnite, Heroic" },
+  { file: "librecorsa-logo-1280.png", label: "Logo", width: 1280, height: 190, use: "Steam logo, on transparency" },
+  { file: "librecorsa-logo.svg", label: "Logo", width: 1280, height: 190, use: "The same logo as a vector" },
+  { file: "librecorsa-icon-512.png", label: "Icon", width: 512, height: 512, use: "Playnite, Steam shortcut" },
+  { file: "librecorsa-icon-256.png", label: "Icon", width: 256, height: 256, use: "Lutris, Heroic, smaller launchers" },
+  { file: "librecorsa-icon.ico", label: "Icon", width: 256, height: 256, use: "Windows, 16 to 256 px" },
+];
+
 const newestFirst =<T extends { date: string }>(items: T[]) => [...items].sort((a, b) => b.date.localeCompare(a.date));
 
 export const coverage = () => newestFirst(COVERAGE);
