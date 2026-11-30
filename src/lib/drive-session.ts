@@ -230,6 +230,7 @@ import {
   type GovernorEvent,
   type PlanOptions,
   type RungId,
+  WEBGPU_UNBUILT_RUNGS,
 } from "@/lib/render/adaptive-quality";
 import { pageBuild } from "@/lib/build-id";
 import { addContactShadow, seatContactShadow, setContactShadowUltra } from "@/lib/render/contact-shadow";
@@ -436,6 +437,11 @@ const BACKGROUND_LOSS_GRACE_MS = 5000;
 const RELIGHT_GIVE_UP_MS = 45_000;
 /** How long the warm-up waits for the physical sky's precompute after its own work is done (ms) */
 const SKY_WARMUP_WAIT_MS = 1000;
+/**
+ * WebGPU Ultra: how long into the drive its transparency rung's pipelines start building beside the frames (the
+ * materials' keys settled by then; nothing is judged for STEP_DOWN.startGraceMs anyway)
+ */
+const SEE_THROUGH_PREBUILD_AFTER_MS = 3000;
 /**
  * The same without parallel shader compile (Firefox): the sliced compile holds the precompute back until it is done
  * (its own programs link after the last slice), and a sky ready after the loading compiled its ten programs (the sky,
@@ -2883,6 +2889,8 @@ export class DriveSession {
         return true;
       }
       const target = postFx.composer.inputBuffer as THREE.RenderTarget | null;
+      // (a new car's see-through parts: Ultra's transparency rung is built again after it, prebuildSeeThrough)
+      seeThroughEpoch++;
       // Each waits its turn in the queue: one whose car has been switched away from by then is skipped
       const root = carRig.root;
       const stale = () => disposed || gpuLost || carRig.root !== root;
@@ -2980,8 +2988,9 @@ export class DriveSession {
       // The player's Lowest resolution: the resolution rungs stop there (the effects rungs still run)
       minScale: g.autoQualityMinScale,
       order: rungOrder,
-      // Ultra's upscaling: WebGPU's temporal resolve upscales (WebGL has no Ultra)
-      ...(webgpuKit !== null ? { upscale: g.upscale } : {}),
+      // Ultra's upscaling: WebGPU's temporal resolve upscales (WebGL has no Ultra); and WebGPU's ladder leaves out the
+      // rungs whose pipelines nothing builds ahead of the step (they were built on the draw path mid-drive)
+      ...(webgpuKit !== null ? { upscale: g.upscale, skip: WEBGPU_UNBUILT_RUNGS } : {}),
     });
     const autoQualityText = (g: PlayerSettings["graphics"]) =>
       g.autoQuality ? `auto quality on (lowest ${Math.round(g.autoQualityMinScale * 100)}%)` : "auto quality off";
@@ -3045,6 +3054,21 @@ export class DriveSession {
     }
     /** The session's first drawn driving frame (ms; -1 before it): the warm-up the usage counter's bands leave out */
     let firstDrivingFrameMs = -1;
+    /**
+     * Ultra's transparency rung on WebGPU (OIT off) draws every see-through surface in the scene pass, with pipelines
+     * the OIT pass never needed. The loading's precompile builds them, but the materials' keys move by the time the
+     * player drives (the lamp lenses, the rain streaks, the headlights' cones and the spray were each built by the
+     * rung's first frame). So they are built again after Drive, in idle time beside the frames (prebuildSeeThrough),
+     * and again after any later precompile (a car's, the scene's: `seeThroughEpoch`); the governor doesn't step onto
+     * the rung until the build for the current epoch is done (capped short of it meanwhile: `pipelineCapped`)
+     */
+    let seeThroughEpoch = 0;
+    let seeThroughBuilt = -1;
+    let seeThroughQueued = -1;
+    let pipelineCapped = false;
+    /** Whether stepping onto `id` now would build its pipelines on the draw path (it waits for its build) */
+    const pipelinesPending = (id: RungId | undefined) =>
+      webgpuKit !== null && id === "oit" && (postFx as WebGPUPostFx).oitPass() !== null && seeThroughBuilt !== seeThroughEpoch;
     /** The governor was fed last frame (driving), so the frame that stops driving restarts its grace once */
     let governorFed = false;
     let qualityNoticeId = 0;
@@ -3147,6 +3171,15 @@ export class DriveSession {
         return;
       }
       if (event.kind === "floor") {
+        if (governor.capped && pipelineCapped) {
+          // Capped short of a rung whose pipelines are still being built: free once they are
+          if (pipelinesPending(ladderFor(g.quality, g.renderScale, planOpts(g))[governor.level]?.id)) governor.rearm();
+          else {
+            pipelineCapped = false;
+            governor.uncap();
+          }
+          return;
+        }
         // Capped short of the resolution rungs (below): taken again once a reading isn't CPU-bound and the start's grace
         // is over; still CPU-bound (or in it), asked again on the next slow windows (no floor notice: the rungs that help
         // the CPU are all taken, not all)
@@ -3168,6 +3201,13 @@ export class DriveSession {
       // change of graphics: the ladder stops short of those rungs until a reading isn't CPU-bound and the grace is over
       const nextRung = ladderFor(g.quality, g.renderScale, planOpts(g))[event.level - 1]?.id;
       const reading = gpuMs !== null ? `GPU ${gpuMs.toFixed(1)} ms` : workMs !== null ? `page ${workMs.toFixed(1)} ms` : "no reading";
+      if (pipelinesPending(nextRung)) {
+        governor.capAt(event.level - 1);
+        pipelineCapped = true;
+        console.info(`[quality] not stepping to ${nextRung}: its pipelines are still being built (after Drive, beside the frames)`);
+        sessionPerf?.note(nowMs, `step to ${nextRung} waits for its pipelines`);
+        return;
+      }
       const graceHeld = nextRung !== undefined && isResolutionRung(nextRung) && inResolutionGrace(nowMs);
       if (resolutionStepRefused(nextRung, bound, measured, touchGraphics) || graceHeld) {
         governor.capAt(event.level - 1);
@@ -3239,6 +3279,7 @@ export class DriveSession {
         // The player's own choice: the automatic steps start over from it, in the default order
         rungOrder = undefined;
         governor.reset(ladderLength(g), 0);
+        pipelineCapped = false;
         // (and the resolution steps wait again: the change may hitch)
         resolutionGraceFromMs = -1;
         rememberLevel(g.quality, g.renderScale, 0, performance.now(), planOpts(g));
@@ -4798,6 +4839,8 @@ export class DriveSession {
      */
     function precompileSceneViews(why: string, root?: THREE.Object3D, around?: { prepare(): void; restore(): void; hold: boolean; skip(): boolean }): Promise<unknown> {
       if (!prepared) return Promise.resolve();
+      // The keys may move with it: Ultra's transparency rung is built again after it (prebuildSeeThrough)
+      seeThroughEpoch++;
       scene.updateMatrixWorld();
       // The cars with the probe's map they will be drawn with (a car or the opponents' model new since its last turn)
       reflectionProbe.applyNow(scene.environmentIntensity);
@@ -4857,6 +4900,73 @@ export class DriveSession {
       return Promise.all(jobs.map((j) => j.catch((err) => console.warn(`[gpu] a precompile failed (${why})`, err))));
     }
     /**
+     * WebGPU Ultra, driving with the automatic quality on: the scene's see-through surfaces compiled into the scene
+     * pass's target as its transparency rung draws them (OIT off: every one in the scene pass, with its outputs), only
+     * those (the opaque ones are the scene pass's already), with the frames drawn meanwhile and not held back by a solo
+     * drive (setCompilePaused). Most come from the cache; what the keys moved builds asynchronously. The see-through
+     * meshes hidden now are shown for the call (the headlights' cones and the tyre spray hide while they have nothing to
+     * draw, and were built by their first frame with some)
+     */
+    const prebuildSeeThrough = (): void => {
+      const epoch = seeThroughEpoch;
+      seeThroughQueued = epoch;
+      const target = postFx.composer.inputBuffer as THREE.RenderTarget | null;
+      const r = renderer as unknown as { opaque: boolean; transparent: boolean };
+      let ran = false;
+      let restoreParts = () => {};
+      const shown: THREE.Object3D[] = [];
+      const startedMs = performance.now();
+      const seeThrough = (o: THREE.Object3D) => {
+        const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
+        if (!m) return false;
+        // (any blending: the headlights' additive cones too, drawn in the scene pass either way and built by their
+        // first frame with a lit car in view otherwise)
+        return (Array.isArray(m) ? m : [m]).some((x) => x.transparent);
+      };
+      const parts = {
+        prepare: () => {
+          ran = true;
+          restoreParts = showHiddenParts();
+          scene.traverse((o) => {
+            if (o.visible || !seeThrough(o)) return;
+            // (and its hidden parents: a hidden group's children are never listed)
+            for (let q: THREE.Object3D | null = o; q && q !== scene; q = q.parent) {
+              if (q.visible) continue;
+              q.visible = true;
+              shown.push(q);
+            }
+          });
+          r.opaque = false;
+          r.transparent = true;
+        },
+        restore: () => {
+          r.opaque = true;
+          for (const o of shown) o.visible = false;
+          shown.length = 0;
+          restoreParts();
+        },
+        skip: () => disposed || gpuLost || epoch !== seeThroughEpoch || (postFx as WebGPUPostFx).oitPass() === null,
+        hold: false,
+        unpaused: true,
+      };
+      void precompile(renderer, scene, camera, target, parts, "precompile scene, see-through without layering (automatic quality)")
+        .catch((err) => console.warn("[gpu] the transparency rung's precompile failed", err))
+        .then(() => {
+          if (disposed || epoch !== seeThroughEpoch) return;
+          // Skipped (the layering off by then): asked again while it matters
+          if (!ran) {
+            seeThroughQueued = -1;
+            return;
+          }
+          seeThroughBuilt = epoch;
+          console.info(`[quality] the transparency rung's pipelines are ready (${(performance.now() - startedMs).toFixed(0)} ms after its idle turn)`);
+          if (pipelineCapped) {
+            pipelineCapped = false;
+            governor.uncap();
+          }
+        });
+    };
+    /**
      * WebGPU: the picture holds for the queue (compile-queue.ts compileBusy), and for a car switch's opponents' compile
      * too once opponents are out on track (a race started meanwhile draws them: each part not built yet would be made
      * on the draw path)
@@ -4865,8 +4975,9 @@ export class DriveSession {
     const drivingNow = () => appPhaseNow === "driving" && !this.snapshot.paused;
     const compileHoldsPicture = (): boolean => {
       if (compileBusy(renderer)) return true;
-      const running = compileRunning(renderer);
-      if (!running && !compileWaiting(renderer)) return false;
+      // (a drive's own small job, Ultra's transparency rung's, never holds it: prebuildSeeThrough)
+      const running = compileRunning(renderer, false);
+      if (!running && !compileWaiting(renderer, false)) return false;
       let out = false;
       visualFx.forEachOpponentRoot(() => void (out = true));
       // and the jobs held back while driving go now (opponents out need them), or wait while the player drives alone
@@ -7817,6 +7928,24 @@ export class DriveSession {
           }
           const event = governor.frame(nowMs, drawIntervalMs, budgetMs, cpuPressure(), headroomNow);
           if (event) onQualityEvent(event, nowMs);
+          // Ultra's transparency rung built beside the frames (never holding the picture), a few seconds into the drive
+          // (the keys settled) with nothing else compiling, in idle time (the start's grace is 20 s)
+          if (
+            webgpuKit !== null &&
+            !gpuLost &&
+            seeThroughQueued !== seeThroughEpoch &&
+            firstDrivingFrameMs >= 0 &&
+            nowMs - firstDrivingFrameMs >= SEE_THROUGH_PREBUILD_AFTER_MS &&
+            // (not behind jobs held back by a solo drive: it goes ahead of them, compile-queue's `unpaused`)
+            !compileRunning(renderer) &&
+            !compileBusy(renderer) &&
+            (postFx as WebGPUPostFx).oitPass() !== null
+          ) {
+            seeThroughQueued = seeThroughEpoch;
+            const idle = (window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
+            if (idle) idle(() => !disposed && prebuildSeeThrough(), { timeout: 1000 });
+            else window.setTimeout(() => !disposed && prebuildSeeThrough(), 0);
+          }
         }
       } else if (governorFed) {
         governorFed = false;
