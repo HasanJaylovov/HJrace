@@ -249,6 +249,7 @@ import { clampFov, DEFAULT_KEYBOARD_TUNING, type PlayerSettings } from "@/lib/se
 import { sharedMusic, type NowPlaying } from "@/lib/audio/bgm-controller";
 import { MusicDirector } from "@/lib/audio/music-director";
 import { noteDrivingFrame, noteDrivingInput, noteFrameGraphics } from "@/lib/render/frame-stats";
+import { noteUsageQuality, noteUsageRender } from "@/lib/net/usage-render";
 import { PitStopManager } from "@/lib/sim/pit/pit-stop";
 import { withPlayerPit } from "@/lib/broadcast/player-pit";
 import { pitBoxIndex } from "@/lib/sim/pit/ai-pit";
@@ -1735,6 +1736,8 @@ export class DriveSession {
     // The GPU for the bug form, read now: after a context loss the browser may refuse to tell
     const gpuName = prepared ? prepared.gpuName : rendererName(renderer.getContext());
     noteRenderer(gpuName);
+    // The usage counter's coarse picture: the renderer, the preset, the GPU's maker only (net/usage-render.ts)
+    noteUsageRender({ webgpu: prepared?.backend === "webgpu", quality: settings.graphics.quality, wantsWebGPU: settings.graphics.quality === "ultra", gpuName });
     // `?profile`: the programs it links from here on (a prepared renderer is counted where it was made)
     if (!prepared) countContext(renderer.getContext());
     // Each program's first use reads its info logs and link status back from the GPU process, a wait per program
@@ -2874,7 +2877,10 @@ export class DriveSession {
         governor.reset(ladderLength(g), 0);
         rememberLevel(g.quality, g.renderScale, 0, performance.now(), planOpts(g));
         this.applyGraphics();
-        if (g.quality !== pg.quality) syncHeadlightSpots();
+        if (g.quality !== pg.quality) {
+          syncHeadlightSpots();
+          noteUsageQuality(g.quality);
+        }
         sessionPerf?.note(performance.now(), `graphics set to ${g.quality}, render ${Math.round(g.renderScale * 100)}%, ${autoQualityText(g)}`);
       } else if (g.sharpen !== pg.sharpen) {
         this.applyGraphics();
