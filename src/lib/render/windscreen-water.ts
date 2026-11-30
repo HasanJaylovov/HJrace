@@ -729,7 +729,14 @@ export class DropletField {
    * finest residue dries.
    */
   step(dt: number, newDrops: number, sizeScale: number, f: DropForces, wiper: WiperSweep | null): void {
-    if (dt <= 0) return;
+    // A step of no time: only the blades' sweep (a frame between two steps that the blade moved in)
+    if (dt <= 0) {
+      if (wiper) {
+        this.applyWiper(wiper);
+        this.compact(0);
+      }
+      return;
+    }
     this.rebuildGrid();
     const W = this.width;
     const H = this.height;
@@ -826,9 +833,14 @@ export class DropletField {
     }
 
     if (wiper) this.applyWiper(wiper);
+    this.compact((visor ? 0.0004 : 0.00006) * dt);
+  }
 
-    // Dry the finest residue, drop what left the glass, and compact
-    const dry = (visor ? 0.0004 : 0.00006) * dt;
+  /** Dries the finest residue by `dry` (m), drops what left the glass or merged into another, and compacts */
+  private compact(dry: number): void {
+    const visor = this.kind === "visor";
+    const W = this.width;
+    const H = this.height;
     let w = 0;
     for (let i = 0; i < this.count; i++) {
       if (this.dead[i]) continue;
@@ -864,6 +876,9 @@ export class DropletField {
     const lo = Math.min(d0, d1);
     const hi = Math.max(d0, d1);
     const dir = Math.sign(d1 - d0);
+    // A drop riding the blade leaves a fine trace about once a stroke whatever the frame rate: the chance goes with the
+    // angle swept (3 % per 4 degrees, a 60 Hz step's sweep at mid-stroke)
+    const traceChance = Math.min(0.5, (0.03 * Math.abs(wp.toDeg - wp.fromDeg)) / 4);
     // A bin per 5 mm of blade: drops riding the same stretch of rubber merge into one bead
     const binM = 0.005;
     for (const [px, py] of wp.pivots) {
@@ -879,7 +894,7 @@ export class DropletField {
         let ang = Math.atan2(dy, dx);
         if (ang < -Math.PI / 2) ang += Math.PI * 2;
         if (ang < lo - 0.002 || ang > hi + 0.002) continue;
-        if (this.rand() < 0.03 && this.r[i] > 0.0006 && this.count < this.capacity) {
+        if (this.rand() < traceChance && this.r[i] > 0.0006 && this.count < this.capacity) {
           // A fine trace left by the rubber where the drop was; the drop rides on
           const rt = Math.min(0.00035, this.r[i] * 0.3);
           const j = this.count++;
@@ -1518,7 +1533,9 @@ export class WindscreenWaterPass extends Pass {
   private modelWipers: { mesh: THREE.Mesh; original: THREE.BufferGeometry; hidden: THREE.BufferGeometry }[] = [];
   private modeNow: WaterMode = "off";
   private wiper: WiperSpec | null = null;
+  /** The blade angle and phase the water was last swept to (null: not yet: the next frame starts from there) */
   private wiperDeg = 0;
+  private sweptPhase: number | null = null;
   private readonly motion = new ChassisMotion();
   private readonly chassisVel = this.motion.velocity;
   private readonly chassisAcc = this.motion.acceleration;
@@ -2006,6 +2023,8 @@ export class WindscreenWaterPass extends Pass {
     const stepS = 1 / (this.quality === "low" ? LOW_STEP_HZ : STEP_HZ);
     this.pendingDt += dt;
     let steps = prime ? 24 : Math.floor(this.pendingDt / stepS + 1e-6);
+    // Primed glass is swept from where the blade is now
+    if (prime) this.sweptPhase = null;
     if (prime) this.pendingDt = 0;
     else {
       this.pendingDt -= steps * stepS;
@@ -2014,16 +2033,22 @@ export class WindscreenWaterPass extends Pass {
         this.pendingDt = 0;
       }
     }
-    const due = steps > 0;
+    // The blades' sweep since the last frame, every frame (not only on a step): the water is wiped up to where the
+    // blade is drawn, at any frame rate
+    const sweeps = mode === "windscreen" ? this.frameSweeps(f.wiperPhase) : [];
     if (mode === "windscreen" && this.wiper) this.wiperDegNow = wiperBladeDeg(this.wiper, f.wiperPhase);
+    const due = steps > 0 || sweeps.length > 0;
     this.mapDirty = due;
     if (due) {
       const stepDt = prime ? 0.1 : stepS;
       if (prime && gpuDrops) gpuDrops.clear();
       for (let s = 0; s < steps; s++) {
         if (mode === "visor") this.stepVisor(stepDt, f);
-        else this.stepWindscreen(stepDt, f, s === steps - 1, gpuDrops);
+        else this.stepWindscreen(stepDt, f, gpuDrops, s === steps - 1 && sweeps.length === 1 ? sweeps[0] : null);
       }
+      // The sweep rides on the frame's last step; with none this frame, or a stroke turning round in it (two sweeps,
+      // one each way), each sweep is a step of no time
+      if (!(steps > 0 && sweeps.length === 1)) for (const sweep of sweeps) this.stepWindscreen(0, f, gpuDrops, sweep);
       if (gpuDrops) this.dropGeometry.instanceCount = 0;
       else this.uploadDrops(field, mode === "visor" ? VISOR_R_MAX : R_MAX_DRAWN, mode === "visor" ? 1 : DRAW_SCALE);
       if (mode === "windscreen" && !gpuDrops) {
@@ -2117,7 +2142,42 @@ export class WindscreenWaterPass extends Pass {
     this.motion.update(chassis.matrixWorld, dt);
   }
 
-  private stepWindscreen(dt: number, f: WindscreenWaterFrame, last: boolean, gpuDrops: RainGlassGpu | null): void {
+  /**
+   * The blades' sweeps from the phase last swept to `phase`, split where the stroke turns round (at the far end, and at
+   * park), so a blade turning between two frames still wipes to the end of its stroke and leaves the water it pushed
+   * there. Empty when the blades did not move (or there are none)
+   */
+  private frameSweeps(phase: number): WiperSweep[] {
+    const spec = this.wiper;
+    const prev = this.sweptPhase;
+    this.sweptPhase = phase;
+    if (!spec || prev === null || phase === prev) return [];
+    const field = this.field;
+    const h = field.height;
+    const out: WiperSweep[] = [];
+    const add = (a: number, b: number) => {
+      const fromDeg = wiperBladeDeg(spec, a);
+      const toDeg = wiperBladeDeg(spec, b);
+      if (Math.abs(toDeg - fromDeg) < 1e-3) return;
+      out.push({ pivots: spec.pivots.map(([px, py]) => [px * field.width, py * h] as const), inner: spec.inner * h, outer: spec.outer * h, fromDeg, toDeg });
+      this.wiperDeg = toDeg;
+    };
+    const span = (a: number, b: number) => {
+      if (a < 0.5 && b > 0.5) {
+        add(a, 0.5);
+        add(0.5, b);
+      } else add(a, b);
+    };
+    // The phase runs up and wraps to 0 at park at the end of a stroke
+    if (phase > prev) span(prev, phase);
+    else {
+      span(prev, 1);
+      span(0, phase);
+    }
+    return out;
+  }
+
+  private stepWindscreen(dt: number, f: WindscreenWaterFrame, gpuDrops: RainGlassGpu | null, sweep: WiperSweep | null): void {
     const g = this.glass!;
     const field = this.field;
     const area = field.width * field.height;
@@ -2129,21 +2189,6 @@ export class WindscreenWaterPass extends Pass {
     // The glass sweeps through the rain as the car drives: more lands at speed. The simulated drops are the larger
     // ones; the fine beads between them are the wetness grid's
     const rate = area * (f.rain * 60 * (1 + fwd / 14) + f.spray * 120);
-    let sweep: WiperSweep | null = null;
-    if (this.wiper && last) {
-      const deg = wiperBladeDeg(this.wiper, f.wiperPhase);
-      if (Math.abs(deg - this.wiperDeg) > 1e-3) {
-        const h = field.height;
-        sweep = {
-          pivots: this.wiper.pivots.map(([px, py]) => [px * field.width, py * h] as const),
-          inner: this.wiper.inner * h,
-          outer: this.wiper.outer * h,
-          fromDeg: this.wiperDeg,
-          toDeg: deg,
-        };
-      }
-      this.wiperDeg = deg;
-    }
     // Drops from the spray are finer than rain
     const sizeScale = f.spray > f.rain ? 0.7 : 1;
     // Fine beads: full in a couple of seconds of heavy rain standing still; the air thins them past ~150 km/h
