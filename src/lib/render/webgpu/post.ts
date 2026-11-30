@@ -358,8 +358,11 @@ const MOTION_BLUR = { shutter: 0.25, refDtS: 1 / 60, maxUv: 0.025, samples: 8, m
  */
 const DOF = { rangeShare: 1.2, minRangeM: 10, bokeh: 1 } as const;
 
-/** Ultra's lens fringe: red and blue apart by about `aberration` of the screen at the corners; the vignette's darkening there */
-const LENS_FRINGE = { aberration: 0.0016, vignette: 0.14 } as const;
+/**
+ * Ultra's lens fringe: red and blue apart by about `aberration` of the screen at the corners (of a `refWidthPx`-wide
+ * frame: the same pixels on a wider one); the vignette's darkening there
+ */
+const LENS_FRINGE = { aberration: 0.0016, vignette: 0.14, refWidthPx: 1920 } as const;
 
 /**
  * Ultra's mist (PostFx.setAtmosphere): height fog thinning with height, integrated along each ray (out to `skyM` for
@@ -819,7 +822,10 @@ export function createWebGPUPostFx(
       if (useFringe) {
         If(fringe.greaterThan(0.0), () => {
           const d = at.sub(0.5);
-          const off = d.mul(dot(d, d)).mul(fringe.mul(LENS_FRINGE.aberration * 2.8));
+          // Its share of the screen as on a 1920-wide frame, and no more pixels on a wider one: on a 5120-wide canvas
+          // the same share split red from blue by 11 pixels in the corners, a blur over the scenery at the sides
+          const wide = min(float(1), float(LENS_FRINGE.refWidthPx).div(float((textureSize(src) as unknown as THREE.Node<"ivec2">).x)));
+          const off = d.mul(dot(d, d)).mul(fringe.mul(LENS_FRINGE.aberration * 2.8)).mul(wide);
           out.assign(vec4(sampleAt(src, at.add(off)).r, out.g, sampleAt(src, at.sub(off)).b, out.a));
         });
       }
