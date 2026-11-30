@@ -21,8 +21,9 @@ import { modelNormalMatrix, modelWorldMatrixInverse, velocity } from "three/tsl"
  *  - every texture and sampler binding of the object: the node's texture and its version.
  * A draw whose object moved is refreshed for two frames (velocity's previous matrix catches up). A draw that passes
  * takes three's static split: the first draw of its shader per render updates the shared (camera, frame) uniforms,
- * the others draw as they are. Draws with an override material (shadow passes), skinned or dynamically instanced
- * meshes, storage buffers or per-object updates of an unknown kind keep three's path.
+ * the others draw as they are. Under an override material (a shadow pass: one material for every draw, given each
+ * draw's alpha test and maps without a version) the material's uniforms are watched too. Skinned meshes, storage
+ * buffers or per-object updates of an unknown kind keep three's path.
  *
  * three upgrade: check `NodeManager.needsRefresh` / `NodeMaterialObserver.needsRefresh` / `equals` still have these
  * names and meanings, that `ReferenceNode.node`, `Object3DNode.uniformNode` / `.scope` hold, and `RenderObjectRefreshType`
@@ -141,6 +142,8 @@ export interface StaticDrawStats {
   reasons: Record2;
   /** `?profile` diagnostics: called with the texture binding behind a refresh */
   onTexture?: (binding: unknown, renderObject: unknown) => void;
+  /** `?profile` diagnostics: called with the first watched node that changed */
+  onUniform?: (node: unknown, frame: unknown) => void;
   /** `?profile` diagnostics: what a draw's check reads (null: left to three) */
   planOf(renderObject: unknown): { watches: { global: boolean; kind: string }[]; preRun: string[]; sharedNodes: number } | null;
   reset(): void;
@@ -158,15 +161,15 @@ function ownersOf(state: BuilderStateLike): Map<NodeLike, NodeLike> {
   return owners;
 }
 
-function planFor(ro: RenderObjectLike, monitor: MonitorLike): Plan | null {
+function planFor(ro: RenderObjectLike, monitor: MonitorLike, override: boolean): Plan | null {
   const state = ro.getNodeBuilderState();
   if (plans.has(state)) return plans.get(state) ?? null;
-  const plan = buildPlan(ro, state, monitor);
+  const plan = buildPlan(ro, state, monitor, override);
   plans.set(state, plan);
   return plan;
 }
 
-function buildPlan(ro: RenderObjectLike, state: BuilderStateLike, monitor: MonitorLike): Plan | null {
+function buildPlan(ro: RenderObjectLike, state: BuilderStateLike, monitor: MonitorLike, override: boolean): Plan | null {
   const plan: Plan = { watches: [], preRun: [], sharedNodes: [] };
   const owners = ownersOf(state);
   const intrinsic = new Set<unknown>([modelNormalMatrix, modelWorldMatrixInverse, (velocity as unknown as Loose).previousModelWorldMatrix]);
@@ -196,7 +199,8 @@ function buildPlan(ro: RenderObjectLike, state: BuilderStateLike, monitor: Monit
         const owner = owners.get(node) ?? null;
         if (owner && owner.uniformNode === node && MATRIX_SCOPES.has(owner.scope as string)) continue;
         // The material's own properties three tracks in `equals` (the draw's material, not a fixed one)
-        if (owner && owner.isMaterialReferenceNode === true && owner.material == null && refreshed.has(owner.property as string)) continue;
+        // (not under an override material, a shadow pass's: it takes each draw's alpha test and maps, unversioned)
+        if (!override && owner && owner.isMaterialReferenceNode === true && owner.material == null && refreshed.has(owner.property as string)) continue;
         if (Array.isArray(node.value) || (node as Loose).isUniformArrayNode === true) return null;
         const global = owner !== null && owner.type === "ReferenceNode" && owner.object != null;
         plan.watches.push({ src: owner ?? (node.updateType !== "none" ? node : null), node, global, rid: -1, snap: undefined, ver: 0 });
@@ -225,10 +229,10 @@ function buildPlan(ro: RenderObjectLike, state: BuilderStateLike, monitor: Monit
   return plan;
 }
 
-function recordFor(records: WeakMap<RenderObjectLike, Record | null>, ro: RenderObjectLike, monitor: MonitorLike): Record | null {
+function recordFor(records: WeakMap<RenderObjectLike, Record | null>, ro: RenderObjectLike, monitor: MonitorLike, override: boolean): Record | null {
   let rec = records.get(ro);
   if (rec !== undefined) return rec;
-  const plan = planFor(ro, monitor);
+  const plan = planFor(ro, monitor, override);
   rec = null;
   if (plan) {
     const textures: BindingLike[] = [];
@@ -321,12 +325,11 @@ export function installStaticDraws(renderer: unknown): StaticDrawStats | null {
   nodes.needsRefresh = function (ro: RenderObjectLike): number {
     const object = ro.object;
     const fixed = object.matrixAutoUpdate === false || object.isQuadMesh === true;
-    if (!stats.enabled || !fixed || object.isSkinnedMesh === true || object.isBatchedMesh === true || r._currentSourceMaterial != null) {
-      return pass(!fixed ? "moving" : r._currentSourceMaterial != null ? "override" : "other", ro);
-    }
+    if (!stats.enabled || !fixed || object.isSkinnedMesh === true || object.isBatchedMesh === true) return pass(!fixed ? "moving" : "other", ro);
     const monitor = ro.getMonitor();
-    const rec = recordFor(records, ro, monitor);
-    if (!rec || monitor.hasAnimation || monitor.hasDynamicInstancing(object)) return pass(!rec ? "ineligible" : "instancing", ro);
+    const rec = recordFor(records, ro, monitor, r._currentSourceMaterial != null);
+    // (dynamically instanced meshes too: `equals` compares their instance buffers' versions, as the geometry's)
+    if (!rec || monitor.hasAnimation) return pass(!rec ? "ineligible" : "animated", ro);
     const frame = nodes.getNodeFrameForRender(ro);
     if (monitor.firstInitialization(ro)) return refresh(rec, ro, frame, "first");
     const data = monitor.getRenderObjectData(ro);
@@ -397,6 +400,7 @@ export function installStaticDraws(renderer: unknown): StaticDrawStats | null {
       if (w.src) frame.updateNode(w.src);
       const value = w.node.value;
       if (!same(snaps[i], value)) {
+        if (hold) stats.onUniform?.(w.src ?? w.node, frame);
         snaps[i] = snapOf(snaps[i], value);
         hold = false;
       }
