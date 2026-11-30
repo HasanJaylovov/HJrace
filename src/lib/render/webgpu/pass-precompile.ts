@@ -79,7 +79,9 @@ export function carPassPrecompiles(
   scene: THREE.Scene,
   root: THREE.Object3D,
   sunLight: THREE.Light | null,
-  viewCamera: THREE.Camera
+  viewCamera: THREE.Camera,
+  /** Other shadowed lights the car is drawn into the shadow of (the shaped headlight's spot) */
+  moreShadowLights?: readonly import("three").Light[]
 ): PassPrecompile[] {
   const out: { label: string; target: THREE.RenderTarget; camera: THREE.Camera | null; prepare(): void; restore(): void }[] = [];
   const r = renderer as unknown as { opaque: boolean; transparent: boolean };
@@ -128,14 +130,18 @@ export function carPassPrecompiles(
     }
   }
 
-  const shadow = (sunLight as (THREE.Light & { shadow?: THREE.LightShadow & { map?: THREE.RenderTarget | null } }) | null)?.shadow;
-  if (sunLight?.castShadow && shadow?.map && renderer.shadowMap.enabled) {
+  // The sun's, and the shaped headlight's (a perspective shadow camera: pipelines of its own, made by the car's wheels'
+  // first draw into it after a switch otherwise)
+  for (const light of [sunLight, ...(moreShadowLights ?? [])]) {
+  const shadow = (light as (THREE.Light & { shadow?: THREE.LightShadow & { map?: THREE.RenderTarget | null } }) | null)?.shadow;
+  if (!(light?.castShadow && shadow?.map && renderer.shadowMap.enabled)) continue;
+  {
     let hidden: THREE.Mesh[] = [];
     let prevOverride: THREE.Material | null = null;
     let prevLayers = 0;
     let unshow = () => {};
     out.push({
-      label: "precompile car model (shadow)",
+      label: light === sunLight ? "precompile car model (shadow)" : "precompile car model (headlight shadow)",
       target: shadow.map,
       camera: shadow.camera,
       prepare() {
@@ -159,6 +165,7 @@ export function carPassPrecompiles(
         hidden = [];
       },
     });
+  }
   }
   return out as unknown as PassPrecompile[];
 }

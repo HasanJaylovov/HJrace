@@ -43,6 +43,13 @@ export interface CarHeadlightsOptions {
    */
   spotHost?: THREE.Object3D;
   /**
+   * Every spot (and its target) lives in `spotHost`, not only the factory's: WebGL's plain spots, so the off-screen
+   * views that leave the car out (the reflection probe, the mirrors) still count them, dark there
+   * (offscreen-lights.ts), and draw with the main view's programs instead of a set with fewer lights. Taken away with
+   * the set by `dispose`
+   */
+  hostAllSpots?: boolean;
+  /**
    * Shapes each spot light made here as a low beam on a renderer whose shaders three's chunks don't reach (WebGPU:
    * the kit's TSL profile). WebGL's spots are shaped by the patched spot-light chunk (shapeSpotLightsAsLowBeams)
    */
@@ -653,6 +660,8 @@ export class CarHeadlights {
   private readonly spots: THREE.SpotLight[] = [];
   /** The spot's own host outside the group (options.spotHost), or null */
   private spotHost: THREE.Object3D | null = null;
+  /** Every spot is in the host (options.hostAllSpots): `dispose` takes them away */
+  private readonly hostsAll: boolean;
   private readonly spotIntensity: number;
   private readonly frontFlares: THREE.Object3D[] = [];
   private readonly rearFlares: THREE.Object3D[] = [];
@@ -687,6 +696,8 @@ export class CarHeadlights {
     const p = this.profile;
     this.hasFront = p.frontLamps !== false;
     this.spotCount = options?.lightsOnly || !this.hasFront ? 0 : (options?.spotCount ?? 2);
+    const hostAll = options?.hostAllSpots ? (options.spotHost ?? null) : null;
+    this.hostsAll = hostAll !== null;
 
     if (this.spotCount === 2) {
       this.spotIntensity = p.intensity * LOW_BEAM_GAIN;
@@ -709,7 +720,7 @@ export class CarHeadlights {
         this.highAims.push(new THREE.Vector3(side * (p.halfWidthM + 0.6 * p.aimSpreadM), p.heightM + 0.75, p.frontZM + HIGH_BEAM_AIM_M));
         spot.target.position.copy(this.lowAims[this.lowAims.length - 1]);
         options?.shapeSpot?.(spot);
-        this.group.add(spot, spot.target);
+        (hostAll ?? this.group).add(spot, spot.target);
         return spot;
       };
       this.spots.push(makeSpot(1), makeSpot(-1));
@@ -736,7 +747,7 @@ export class CarHeadlights {
       this.lowAims.push(new THREE.Vector3(0, LOW_BEAM_AIM_Y_M, p.frontZM + LOW_BEAM_AIM_M));
       this.highAims.push(new THREE.Vector3(0, p.heightM + 0.75, p.frontZM + HIGH_BEAM_AIM_M));
       spot.target.position.copy(this.lowAims[0]);
-      this.spotHost = this.shaped ? (options?.spotHost ?? null) : null;
+      this.spotHost = this.shaped || hostAll ? (options?.spotHost ?? null) : null;
       (this.spotHost ?? this.group).add(spot, spot.target);
       this.spots.push(spot);
     } else {
@@ -1200,8 +1211,15 @@ export class CarHeadlights {
       if (slots?.flares === this.pooled) slots.flares = null;
     }
     this.group.removeFromParent();
-    // A hosted spot stays where it is for the next car, dark and its shadow not drawn
-    if (this.spotHost) {
+    // A hosted spot stays where it is for the next car, dark and its shadow not drawn (the factory's); plain hosted
+    // ones go with the set
+    if (this.hostsAll && !this.shaped) {
+      for (const spot of this.spots) {
+        spot.removeFromParent();
+        spot.target.removeFromParent();
+        spot.dispose();
+      }
+    } else if (this.spotHost) {
       for (const spot of this.spots) {
         spot.intensity = 0;
         spot.shadow.autoUpdate = false;

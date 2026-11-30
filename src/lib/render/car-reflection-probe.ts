@@ -4,6 +4,7 @@ import { guardPmremSource } from "./finite-guard";
 import { ShadowHold } from "./shadow-hold";
 import { ProbeReach } from "./probe-reach";
 import type { NodeSkyKit } from "./golden-hour-environment";
+import { darkenForOffscreen } from "./offscreen-lights";
 
 /**
  * Live reflections for the cars: a cube camera that rides above the player's car and films the world around it (track,
@@ -212,6 +213,8 @@ export class CarReflectionProbe {
     const prevAutoClear = r.autoClear;
     const hidden = hide?.visible ?? false;
     if (hide) hide.visible = false;
+    // The car's own spots, counted but dark while it is left out (offscreen-lights.ts)
+    const undark = hide ? darkenForOffscreen() : null;
     this.shadows.hold(r, this.scene);
     r.xr.enabled = false;
     // The post-processing chain turns the renderer's autoClear off. Uncleared, each face kept the depth of what it
@@ -282,6 +285,7 @@ export class CarReflectionProbe {
       r.autoClear = prevAutoClear;
       if (this.sunDisc) this.sunDisc.value = disc;
       if (hide) hide.visible = hidden;
+      undark?.();
     }
     // New materials (a model that swapped in, a new opponent) are caught within half a second
     if (filtered || this.frame % 30 === 0) this.applyTo(this.envTarget?.texture ?? null, envIntensity * PROBE_INTENSITY);
