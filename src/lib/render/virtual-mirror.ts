@@ -221,7 +221,7 @@ export class VirtualMirror {
    * (drawn onto the canvas, with the renderer's output transform), which linked on the race's first frame otherwise; the
    * scene's programs for a half-float target are the main view's
    */
-  prewarm(hooks?: { prepare?: () => void; restore?: () => void }): Promise<void> {
+  prewarm(hooks?: { prepare?: () => void; restore?: () => void }, root?: THREE.Object3D): Promise<void> {
     if (!this.gpu) {
       const r = this.renderer;
       const prevTarget = r.getRenderTarget();
@@ -237,7 +237,10 @@ export class VirtualMirror {
     const toneMapping = r.toneMapping;
     const outputColorSpace = r.outputColorSpace;
     return Promise.all([
-      precompile(r, this.scene, this.cam, this.rt, hooks, "precompile off-screen views"),
+      // `root`: only that part of the scene (its lights and environment from the scene)
+      root
+        ? precompile(r, root, this.cam, this.rt, hooks, "precompile off-screen views (part)", this.scene as THREE.Scene)
+        : precompile(r, this.scene, this.cam, this.rt, hooks, "precompile off-screen views"),
       precompile(r, this.quadScene, this.quadCam, null, {
         prepare: () => {
           r.toneMapping = THREE.NoToneMapping;
