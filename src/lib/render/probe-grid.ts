@@ -568,6 +568,8 @@ export function toHalfArray(data: Float32Array): Uint16Array {
 
 /** The layers a default Raycaster tests: shadow-only stand-ins (other layers) aren't cover */
 const DEFAULT_LAYERS = new THREE.Layers();
+/** How long one step of the bake's main-thread gathering (prepareSteps) runs at most before it yields (ms) */
+const PREPARE_STEP_MS = 2;
 
 /** A bake's input, as posted to the worker (typed arrays only) */
 export interface ProbeBakeJob {
@@ -704,13 +706,25 @@ export class ProbeGrid {
    * probed cell. The rest runs anywhere (a worker: bakeInWorker).
    */
   *prepareSteps(roots: readonly THREE.Object3D[], groundAt?: (x: number, z: number, nearY: number) => number | null): Generator<void, ProbeBakeJob, void> {
+    // Each step stops after about PREPARE_STEP_MS whatever it is doing: counted steps (16384 vertices, 1024 cells of
+    // ground queries) ran 23-52 ms each on a big circuit (Las Vegas), a hitch every slice of the first minute
+    let mark = performance.now();
+    const due = () => performance.now() - mark > PREPARE_STEP_MS;
     const meshes: THREE.Mesh[] = [];
-    for (const root of roots) {
-      root.traverseVisible((obj) => {
-        const mesh = obj as THREE.Mesh;
-        // Not the objects drifting high over the circuit (drifting-objects.ts), nor shadow-only stand-ins
-        if (mesh.isMesh && !mesh.geometry.getAttribute("_drift") && mesh.layers.test(DEFAULT_LAYERS)) meshes.push(mesh);
-      });
+    // The visible objects (as traverseVisible), walked a step at a time
+    const stack: THREE.Object3D[] = [...roots].reverse();
+    let walked = 0;
+    while (stack.length) {
+      const obj = stack.pop()!;
+      if (!obj.visible) continue;
+      const mesh = obj as THREE.Mesh;
+      // Not the objects drifting high over the circuit (drifting-objects.ts), nor shadow-only stand-ins
+      if (mesh.isMesh && !mesh.geometry.getAttribute("_drift") && mesh.layers.test(DEFAULT_LAYERS)) meshes.push(mesh);
+      for (let i = obj.children.length - 1; i >= 0; i--) stack.push(obj.children[i]);
+      if ((++walked & 255) === 0 && due()) {
+        yield;
+        mark = performance.now();
+      }
     }
     const plain: Float32Array[] = [];
     let plainCount = 0;
@@ -754,7 +768,10 @@ export class ProbeGrid {
           out[o++] = v.x;
           out[o++] = v.y;
           out[o++] = v.z;
-          if ((++work & 16383) === 0) yield;
+          if ((++work & 255) === 0 && due()) {
+            yield;
+            mark = performance.now();
+          }
         }
       }
       if (world) {
@@ -765,6 +782,10 @@ export class ProbeGrid {
         for (let i = 0; i < inst.count; i++) {
           inst.getMatrixAt(i, m);
           m.premultiply(mesh.matrixWorld).toArray(matrices, i * 16);
+          if ((i & 255) === 255 && due()) {
+            yield;
+            mark = performance.now();
+          }
         }
         shapes.push({ tris: out, matrices });
       }
@@ -774,8 +795,13 @@ export class ProbeGrid {
     for (const chunk of plain) {
       tris.set(chunk, o);
       o += chunk.length;
+      if (due()) {
+        yield;
+        mark = performance.now();
+      }
     }
     yield;
+    mark = performance.now();
     const { nx, nz, minX, minZ, cellM, inCorridor, baseY } = this.layout;
     const groundY = new Float32Array(nx * nz).fill(NaN);
     if (groundAt) {
@@ -783,7 +809,10 @@ export class ProbeGrid {
         if (!inCorridor[k]) continue;
         const cx = k % nx, cz = (k - cx) / nx;
         groundY[k] = groundAt(minX + (cx + 0.5) * cellM, minZ + (cz + 0.5) * cellM, baseY[k]) ?? NaN;
-        if ((k & 1023) === 1023) yield;
+        if ((k & 15) === 15 && due()) {
+          yield;
+          mark = performance.now();
+        }
       }
     }
     return { layout: this.layout, tris, shapes, groundY, sun: [0, 1, 0] };

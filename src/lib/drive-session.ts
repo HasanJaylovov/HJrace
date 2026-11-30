@@ -2176,6 +2176,13 @@ export class DriveSession {
     let probeGrid: ProbeGrid | null = null;
     /** Bakes the grid again keeping what follows the sun (once: the grid asks, takeFollowRequest), or null */
     let followProbeSun: (() => void) | null = null;
+    /**
+     * The sky has had the session's conditions (the frame loop's first setConditions): before it the sun light still
+     * points where the environment was built (a golden-hour sun), and a bake started then baked the bounce for that sun,
+     * then baked the whole grid again for the real one as soon as it landed (a night circuit's second bake, its
+     * main-thread slices running whenever the frames left idle time: after a car switch)
+     */
+    let skyConditionsSet = false;
     let probeCarSweep = 0;
     const probesOn = () => {
       const q = settings.graphics.quality;
@@ -2298,7 +2305,7 @@ export class DriveSession {
           const idleMs = deadline?.timeRemaining() ?? 8;
           if (!driving || idleMs >= 3) {
             const t0 = performance.now();
-            const until = t0 + (driving ? Math.min(idleMs, PROBES.sliceMs) : Math.max(4, Math.min(12, idleMs)));
+            const until = t0 + (driving ? Math.min(idleMs, PROBES.sliceMs) : Math.max(4, Math.min(PROBES.loadingSliceMs, idleMs)));
             startupMonitor?.begin();
             try {
               if (fallback) {
@@ -2315,13 +2322,22 @@ export class DriveSession {
                 while (!r.done && performance.now() < until);
                 if (r.done) {
                   const job = r.value;
-                  grid.bakeInWorker(job, env.sunLight.position.clone().normalize(), follow).then(report, (e) => {
-                    // No module worker here: the whole bake on this thread, in idle slices
-                    console.warn("[probes] worker bake failed, baking on the main thread", e);
+                  // For the session's sun (skyConditionsSet), not the one the environment was built with
+                  const start = () => {
                     if (disposed) return;
-                    fallback = grid.bakeSteps([root], env.sunLight.position.clone().normalize(), groundAt, follow);
-                    scheduleIdle(slice);
-                  });
+                    if (!skyConditionsSet) {
+                      scheduleIdle(start);
+                      return;
+                    }
+                    grid.bakeInWorker(job, env.sunLight.position.clone().normalize(), follow).then(report, (e) => {
+                      // No module worker here: the whole bake on this thread, in idle slices
+                      console.warn("[probes] worker bake failed, baking on the main thread", e);
+                      if (disposed) return;
+                      fallback = grid.bakeSteps([root], env.sunLight.position.clone().normalize(), groundAt, follow);
+                      scheduleIdle(slice);
+                    });
+                  };
+                  start();
                   return;
                 }
               }
@@ -6978,6 +6994,7 @@ export class DriveSession {
           env.setCloudSeed(fixedCloudSeed ?? Math.floor(Math.random() * 2 ** 31));
         }
         env.setConditions(skyConditions);
+        skyConditionsSet = true;
         // (the fill and the environment's light set afresh: a lit flash adds its share on top again)
         stormLightning?.lightsReset();
         const nightShare = nightShareOf(skyConditions.elevationDeg);

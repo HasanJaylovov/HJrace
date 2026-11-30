@@ -183,8 +183,9 @@ export const PROBES = {
   lampColor: 0xffeedc,
   /** Sunlit surfaces' share of the sun bouncing back (albedo) */
   bounceAlbedo: 0.3,
-  /** Idle time per bake slice (ms) */
+  /** Idle time per bake slice (ms) while driving, and at most behind the loading screen and the menus */
   sliceMs: 5,
+  loadingSliceMs: 8,
   /** Seconds the grid takes to fade in once baked */
   fadeS: 1.5,
   /** The sun's bounce is baked again once the sun moved this far from the bake's (degrees) */
