@@ -210,8 +210,11 @@ import {
   carriedWithoutResolution,
   resolutionStepRefused,
   DisplayRate,
-  frameBound,
+  FrameWorkWindow,
   frameBudgetMs,
+  hasHeadroom,
+  isResolutionRung,
+  stepBound,
   ladderFor,
   loweredSummary,
   orderForBound,
@@ -2970,7 +2973,26 @@ export class DriveSession {
       startLevel = carried.level;
       rungOrder = carried.order;
     }
-    const governor = new QualityGovernor(ladderLength(settings.graphics), startLevel);
+    // Desktop steps back up when the frames are fine again (STEP_UP); a phone stays down within the session (its heat)
+    const governor = new QualityGovernor(ladderLength(settings.graphics), startLevel, { recover: !touchGraphics });
+    /** The page's own work per drawn frame (ms): the CPU's side where no GPU timer reads it (desktop WebGL) */
+    const frameWork = new FrameWorkWindow();
+    /** The headroom reading, refreshed once a second (hasHeadroom) */
+    let headroomNow = true;
+    let headroomAtMs = -Infinity;
+    /**
+     * When the resolution steps' grace started (ms; -1: at the next driving frame): driving's start in this session, or
+     * the player's last change of graphics (STEP_DOWN.resolutionGraceMs)
+     */
+    let resolutionGraceFromMs = -1;
+    const inResolutionGrace = (nowMs: number) =>
+      !touchGraphics && (resolutionGraceFromMs < 0 || nowMs - resolutionGraceFromMs < STEP_DOWN.resolutionGraceMs);
+    /** The reading a step is judged on: the GPU timer's, else the page's own work (CPU-bound only) */
+    const readBound = (nowMs: number, budgetMs: number, frameMs: number) => {
+      const gpuMs = gpuLayer.recentGpuMs(nowMs);
+      const workMs = gpuMs === null ? frameWork.median(nowMs) : null;
+      return { gpuMs, workMs, ...stepBound(gpuMs, workMs, budgetMs, frameMs) };
+    };
     /** `?profile`: a ladder level set from the page (window.__lcQualityLevel), for testing the rungs; null: the governor's */
     let forcedQualityLevel: number | null = null;
     /** `?profile`: plan fields forced from the page (window.__lcPlanPatch), to switch one feature at a time for A/B timing */
@@ -3085,11 +3107,22 @@ export class DriveSession {
     const onQualityEvent = (event: GovernorEvent, nowMs: number) => {
       const g = settings.graphics;
       const why = `90% of frames within ${event.p90Ms.toFixed(1)} ms against a ${event.budgetMs.toFixed(1)} ms budget`;
+      if (event.kind === "up") {
+        // A rung back: the frames were fine with room to spare for STEP_UP.holdMs (quietly, no note on screen)
+        const opts = planOpts(g);
+        rememberLevel(g.quality, g.renderScale, event.level, nowMs, opts);
+        this.applyGraphics();
+        const lowered = event.level > 0 ? loweredSummary(g.quality, g.renderScale, event.level, opts) : "nothing";
+        console.info(`[quality] stepped back up (${event.level}/${governor.floor}): lowered now ${lowered}; ${why}`);
+        sessionPerf?.note(nowMs, `stepped back up ${event.level}/${governor.floor}: lowered now ${lowered} (${why})`);
+        return;
+      }
       if (event.kind === "floor") {
-        // Capped short of the resolution rungs (below): taken again once a reading isn't CPU-bound; still CPU-bound,
-        // asked again on the next slow windows (no floor notice: the rungs that help the CPU are all taken, not all)
+        // Capped short of the resolution rungs (below): taken again once a reading isn't CPU-bound and the start's grace
+        // is over; still CPU-bound (or in it), asked again on the next slow windows (no floor notice: the rungs that help
+        // the CPU are all taken, not all)
         if (governor.capped) {
-          if (frameBound(gpuLayer.recentGpuMs(nowMs), event.budgetMs, event.p90Ms) !== "cpu") governor.uncap();
+          if (readBound(nowMs, event.budgetMs, event.p90Ms).bound !== "cpu" && !inResolutionGrace(nowMs)) governor.uncap();
           else governor.rearm();
           return;
         }
@@ -3098,24 +3131,27 @@ export class DriveSession {
         if (g.fpsCap === 0) this.publish({ qualityNotice: { id: ++qualityNoticeId, kind: "floor" } });
         return;
       }
-      // GPU-bound or CPU-bound (desktops with a GPU timer): the next rung is one that helps that side
-      const gpuMs = gpuLayer.recentGpuMs(nowMs);
-      const bound = frameBound(gpuMs, event.budgetMs, event.p90Ms);
-      rungOrder = orderForBound(g.quality, g.renderScale, event.level - 1, bound, planOpts(g), gpuMs !== null);
-      // A resolution rung is not taken on a CPU-bound reading (with a timer, on desktop): the ladder stops short of those
-      // rungs until a reading isn't CPU-bound
+      // GPU-bound or CPU-bound (desktop: the GPU timer, else the page's own work per frame): the next rung is one that
+      // helps that side
+      const { gpuMs, workMs, bound, measured } = readBound(nowMs, event.budgetMs, event.p90Ms);
+      rungOrder = orderForBound(g.quality, g.renderScale, event.level - 1, bound, planOpts(g), measured);
+      // A resolution rung is not taken on a CPU-bound reading (desktop), nor in the first seconds of driving or after a
+      // change of graphics: the ladder stops short of those rungs until a reading isn't CPU-bound and the grace is over
       const nextRung = ladderFor(g.quality, g.renderScale, planOpts(g))[event.level - 1]?.id;
-      if (resolutionStepRefused(nextRung, bound, gpuMs !== null, touchGraphics)) {
+      const reading = gpuMs !== null ? `GPU ${gpuMs.toFixed(1)} ms` : workMs !== null ? `page ${workMs.toFixed(1)} ms` : "no reading";
+      const graceHeld = nextRung !== undefined && isResolutionRung(nextRung) && inResolutionGrace(nowMs);
+      if (resolutionStepRefused(nextRung, bound, measured, touchGraphics) || graceHeld) {
         governor.capAt(event.level - 1);
-        console.info(`[quality] not stepping to ${nextRung}: GPU ${gpuMs!.toFixed(1)} ms a frame (${bound ?? "unclear"}), resolution steps wait until the frames aren't CPU-bound`);
-        sessionPerf?.note(nowMs, `resolution step ${nextRung} refused (GPU ${gpuMs!.toFixed(1)} ms, ${bound ?? "unclear"})`);
+        const until = graceHeld ? "the start's grace is over" : "the frames aren't CPU-bound";
+        console.info(`[quality] not stepping to ${nextRung}: ${reading} a frame (${bound ?? "unclear"}), resolution steps wait until ${until}`);
+        sessionPerf?.note(nowMs, `resolution step ${nextRung} refused (${reading}, ${bound ?? "unclear"}${graceHeld ? ", start grace" : ""})`);
         return;
       }
       const opts = planOpts(g);
       rememberLevel(g.quality, g.renderScale, event.level, nowMs, opts);
       this.applyGraphics();
       const lowered = loweredSummary(g.quality, g.renderScale, event.level, opts);
-      const side = gpuMs === null ? "" : `; GPU ${gpuMs.toFixed(1)} ms a frame${bound ? `, ${bound.toUpperCase()}-bound` : ""}`;
+      const side = measured ? `; ${reading} a frame${bound ? `, ${bound.toUpperCase()}-bound` : ""}` : "";
       console.info(`[quality] stepped down (${event.level}/${governor.floor}): ${lowered}; ${why}${side}`);
       sessionPerf?.note(nowMs, `stepped down ${event.level}/${governor.floor}: ${lowered} (${why}${side})`);
       if (nowMs - lastQualityNoticeMs >= QUALITY_NOTICE_GAP_MS) {
@@ -3174,6 +3210,8 @@ export class DriveSession {
         // The player's own choice: the automatic steps start over from it, in the default order
         rungOrder = undefined;
         governor.reset(ladderLength(g), 0);
+        // (and the resolution steps wait again: the change may hitch)
+        resolutionGraceFromMs = -1;
         rememberLevel(g.quality, g.renderScale, 0, performance.now(), planOpts(g));
         this.applyGraphics();
         if (g.quality !== pg.quality) {
@@ -7683,7 +7721,15 @@ export class DriveSession {
       if (driving && settingsNow.graphics.autoQuality && !inVr) {
         governorFed = true;
         if (draw) {
-          const event = governor.frame(nowMs, drawIntervalMs, frameBudgetMs(pacer.cap, displayRate.intervalMs), cpuPressure());
+          if (resolutionGraceFromMs < 0) resolutionGraceFromMs = nowMs;
+          const budgetMs = frameBudgetMs(pacer.cap, displayRate.intervalMs);
+          // Room for a rung to come back, read once a second (a sort of the recent frames)
+          if (nowMs - headroomAtMs >= STEP_DOWN.windowMs) {
+            headroomAtMs = nowMs;
+            const gpuMs = gpuLayer.recentGpuMs(nowMs);
+            headroomNow = hasHeadroom(gpuMs, gpuMs === null ? frameWork.median(nowMs) : null, budgetMs);
+          }
+          const event = governor.frame(nowMs, drawIntervalMs, budgetMs, cpuPressure(), headroomNow);
           if (event) onQualityEvent(event, nowMs);
         }
       } else if (governorFed) {
@@ -7767,7 +7813,10 @@ export class DriveSession {
       if (++run.index >= run.total) endClip(true);
     };
     const clipLoop = (nowMs: number) => {
+      const workStartMs = performance.now();
       drawLoop(nowMs);
+      // The page's own work on a drawn driving frame, for the automatic quality's CPU reading (desktop)
+      if (lastDrawMs === nowMs && appPhaseNow === "driving" && !touchGraphics) frameWork.add(nowMs, performance.now() - workStartMs);
       clipFrame(nowMs);
     };
     // setAnimationLoop runs on window rAF normally and on the headset's frame loop in VR
