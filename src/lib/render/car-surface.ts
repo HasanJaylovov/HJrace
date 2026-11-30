@@ -415,7 +415,9 @@ function patchShaders(shader: THREE.WebGLProgramParametersWithUniforms, kind: Ki
 /** Patches one material (chained onto its own hooks); a copy that carried our hook only needs registering */
 function patchMaterial(mat: THREE.Material, kind: Kind): void {
   const own = mat.onBeforeCompile as typeof mat.onBeforeCompile & { [PATCHED_FN]?: boolean };
-  if (!own[PATCHED_FN]) {
+  // Patched already, with another hook wrapped round it since (the probe grid's, the lamps'), or a copy carrying the
+  // patch (cloneWithHooks): not again (wrapped twice, its key changed and the material built again mid-race)
+  if (!own[PATCHED_FN] && !patched.has(mat) && !mat.customProgramCacheKey().includes("|lcsurf:")) {
     const prev = mat.onBeforeCompile;
     const prevKey = mat.customProgramCacheKey;
     const fn = function (this: THREE.Material, shader: THREE.WebGLProgramParametersWithUniforms, renderer: THREE.WebGLRenderer) {

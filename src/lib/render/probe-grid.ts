@@ -525,6 +525,9 @@ export function installProbeGrid(material: THREE.Material, uniforms: ProbeGridUn
   const std = material as THREE.MeshStandardMaterial;
   if (!std.isMeshStandardMaterial || patched.has(material)) return false;
   patched.add(material);
+  // A copy made with its source's hooks (cloneWithHooks) carries the patch, its key and its nodes already: wrapped again
+  // its key changed (a second build of the material mid-race) and its WebGPU node patch ran on it twice
+  if (material.customProgramCacheKey().includes("|probe-grid")) return false;
   const prev = material.onBeforeCompile;
   const prevKey = material.customProgramCacheKey.bind(material);
   const patches = fragmentPatches(car);
