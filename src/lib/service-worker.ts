@@ -1,12 +1,14 @@
 import { withBasePath } from "@/lib/base-path";
+import { APPLE_APP } from "@/lib/store-mode";
 
 /**
  * Production builds register public/sw.js, which keeps the circuits, cars and sounds a player downloads and serves
  * them again once the server says they are current, keeps the game's pages and scripts for offline play, and serves
  * imported mod packages. Development never caches (and drops a worker a preview build may have left on this origin).
+ * The App Store app has none: the game is in the app, and the app keeps the hosted files itself.
  */
 export function registerAssetCache(): void {
-  if (typeof window === "undefined" || !("serviceWorker" in navigator)) return;
+  if (APPLE_APP || typeof window === "undefined" || !("serviceWorker" in navigator)) return;
   if (process.env.NODE_ENV !== "production") {
     void navigator.serviceWorker.getRegistrations().then((regs) => regs.forEach((r) => void r.unregister()));
     return;
@@ -34,7 +36,7 @@ const askShellSync = (worker: ServiceWorker | null | undefined) => worker?.postM
  * every load, since a deploy that leaves sw.js as it was installs no new worker
  */
 export function requestShellSync(): void {
-  if (shellAsked || typeof window === "undefined" || !("serviceWorker" in navigator) || process.env.NODE_ENV !== "production") return;
+  if (APPLE_APP || shellAsked || typeof window === "undefined" || !("serviceWorker" in navigator) || process.env.NODE_ENV !== "production") return;
   shellAsked = true;
   void navigator.serviceWorker.ready.then((reg) => askShellSync(reg.active)).catch(() => {});
   // A new sw.js that takes over after that (the visit that updates it) is asked again: the one asked may have been the

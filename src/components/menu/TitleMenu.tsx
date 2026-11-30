@@ -62,8 +62,9 @@ import { TIME_OF_DAY_LABELS, WEATHER_LABELS } from "@/lib/sim/weather";
 import { LibreCorsaLogo } from "@/components/ui/LibreCorsaLogo";
 import { AI_SKILL_DEFAULT, aiSkillLabel } from "@/lib/sim/ai-tuning";
 import { DOCS_URL, REPO_URL, TAKEDOWN_URL } from "@/lib/site";
-import { HOSTED_CONTENT } from "@/lib/hosted-content";
+import { HOSTED_CONTENT, carListed } from "@/lib/hosted-content";
 import { useStoreBuild } from "@/lib/use-store-build";
+import { APPLE_APP } from "@/lib/store-mode";
 import { moddersList } from "@/lib/modders";
 import type { PromptItem } from "@/lib/support-prompt";
 import { SupportButton } from "@/components/SupportButton";
@@ -297,6 +298,8 @@ const SupportNote: React.FC<{ items: PromptItem[]; onClose?: () => void; onThank
 
 const Credits: React.FC = () => {
   const tx = useTranslations("menu.credits");
+  // Store builds leave out payment links (Patreon, PayPal), as ModderSupport does
+  const store = useStoreBuild();
   return (
     <div className="flex flex-col gap-4.5">
       <p className="m-0 max-w-[760px] text-[18px] leading-snug font-semibold text-lc-chalk sm:text-[20px]">{tx("intro")}</p>
@@ -372,49 +375,62 @@ const Credits: React.FC = () => {
             <a href="http://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer" className={licenceClass}>
               CC BY 4.0
             </a>
-            <br />
-            Mercedes-AMG GT3 Evo: &ldquo;Mercedes-AMG GT3&rdquo; (
-            <a
-              href="https://sketchfab.com/3d-models/mercedes-amg-gt3-wwwvecarzcom-6a3f7e3455064721b74b7f0b66427a07"
-              target="_blank"
-              rel="noreferrer"
-              className={linkClass}
-            >
-              sketchfab.com
-            </a>
-            ) by{" "}
-            <a href="https://vecarz.com/" target="_blank" rel="noreferrer" className={linkClass}>
-              Vecarz
-            </a>
-            , Red Bull Racing livery from toddeppe&apos;s and VTX&apos;s versions ·{" "}
-            <a href="http://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noreferrer" className={licenceClass}>
-              CC BY-NC-SA 4.0
-            </a>
-            <br />
-            &ldquo;2025 BMW M4 GT3 EVO G82&rdquo; (
-            <a
-              href="https://sketchfab.com/3d-models/2025-bmw-m4-gt3-evo-g82-113f83dd87064697a5ec2511d280b9d5"
-              target="_blank"
-              rel="noreferrer"
-              className={linkClass}
-            >
-              sketchfab.com
-            </a>
-            ) by Ddiaz Design ·{" "}
-            <a href="http://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noreferrer" className={licenceClass}>
-              CC BY-NC-SA 4.0
-            </a>
+            {carListed("amg-gt3") ? (
+              <>
+                <br />
+                Mercedes-AMG GT3 Evo: &ldquo;Mercedes-AMG GT3&rdquo; (
+                <a
+                  href="https://sketchfab.com/3d-models/mercedes-amg-gt3-wwwvecarzcom-6a3f7e3455064721b74b7f0b66427a07"
+                  target="_blank"
+                  rel="noreferrer"
+                  className={linkClass}
+                >
+                  sketchfab.com
+                </a>
+                ) by{" "}
+                <a href="https://vecarz.com/" target="_blank" rel="noreferrer" className={linkClass}>
+                  Vecarz
+                </a>
+                , Red Bull Racing livery from toddeppe&apos;s and VTX&apos;s versions ·{" "}
+                <a href="http://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noreferrer" className={licenceClass}>
+                  CC BY-NC-SA 4.0
+                </a>
+              </>
+            ) : null}
+            {carListed("bmw-m4-gt3") ? (
+              <>
+                <br />
+                &ldquo;2025 BMW M4 GT3 EVO G82&rdquo; (
+                <a
+                  href="https://sketchfab.com/3d-models/2025-bmw-m4-gt3-evo-g82-113f83dd87064697a5ec2511d280b9d5"
+                  target="_blank"
+                  rel="noreferrer"
+                  className={linkClass}
+                >
+                  sketchfab.com
+                </a>
+                ) by Ddiaz Design ·{" "}
+                <a href="http://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noreferrer" className={licenceClass}>
+                  CC BY-NC-SA 4.0
+                </a>
+              </>
+            ) : null}
           </CreditRow>
           <CreditRow title={tx("tyresTitle")}>
             &ldquo;2025 Pirelli tyres&rdquo; by{" "}
             <a href="https://www.overtake.gg/members/purple-sector.3636642/" target="_blank" rel="noreferrer" className={linkClass}>
               Purple Sector
             </a>{" "}
-            (
-            <a href="https://www.patreon.com/cw/PurpleSector" target="_blank" rel="noreferrer" className={linkClass}>
-              patreon.com/cw/PurpleSector
-            </a>
-            ) · the F1 cars&apos; tyres · used with permission
+            {store ? null : (
+              <>
+                (
+                <a href="https://www.patreon.com/cw/PurpleSector" target="_blank" rel="noreferrer" className={linkClass}>
+                  patreon.com/cw/PurpleSector
+                </a>
+                ){" "}
+              </>
+            )}
+            · the F1 cars&apos; tyres · used with permission
             <br />
             Full-wet tread and the LC25&apos;s rain-tyre ratios by Nuzzi · used with permission
             <br />
@@ -454,72 +470,99 @@ const Credits: React.FC = () => {
               ) · used with permission · all rights reserved (not under AGPL-3.0)
             </CreditRow>
           ) : null}
-          <CreditRow title="MTRacing 496R">
-            Model, sound and physics from &ldquo;MTRacing 496R&rdquo; by{" "}
-            <a href="https://www.overtake.gg/members/munyuturbo.1202939/" target="_blank" rel="noreferrer" className={linkClass}>
-              munyuturbo
-            </a>{" "}
-            (
-            <a href="https://www.patreon.com/cw/MTRacing651" target="_blank" rel="noreferrer" className={linkClass}>
-              Patreon
-            </a>
-            ) · used with permission
-          </CreditRow>
-          <CreditRow title={tx("nissansTitle")}>
-            Models, liveries, sound and physics of the Skyline GT-R R33 JGTC and Skyline GT-R R32 JTCC by{" "}
-            <a href="https://www.gtplanet.net/forum/members/greg_st.314907/" target="_blank" rel="noreferrer" className={linkClass}>
-              gregsediting
-            </a>{" "}
-            (
-            <a href="https://www.patreon.com/cw/gregsediting" target="_blank" rel="noreferrer" className={linkClass}>
-              Patreon
-            </a>
-            ) · used with permission. R32 liveries also by Shin956 (UNISIA, Castrol), TOHIRA official (OTX, WISE SPORTS) and
-            tomo 427 S/C (427 Motorsports, Tamiya); R32 sound by Neko Taisen
-          </CreditRow>
-          <CreditRow title={tx("pfalzdriverTitle")}>
-            Models, liveries, sound and physics of the BMW M1 Procar, the Volkswagen Scirocco GTX 16V and the Porsche 934 Turbo
-            RSR by{" "}
-            <a href="https://www.gtplanet.net/forum/members/pfalzdriver.315633/" target="_blank" rel="noreferrer" className={linkClass}>
-              Pfalzdriver
-            </a>{" "}
-            · used with permission. M1 Procar with DaWallace, its liveries by Johnny23, its sound by Ama FMOD
-          </CreditRow>
-          <CreditRow title="Chaparral 2D">
-            Models, liveries, sound and physics of the 1966 and 1967 Chaparral 2D by{" "}
-            <a href="https://www.overtake.gg/members/npanic.761347/" target="_blank" rel="noreferrer" className={linkClass}>
-              NPanic
-            </a>{" "}
-            (
-            <a href="https://www.paypal.com/paypalme/williampasta" target="_blank" rel="noreferrer" className={linkClass}>
-              the team&rsquo;s PayPal
-            </a>
-            ) · used with permission. 3D model by Nugget &amp; NPanic, LoDs by Dodge33, skins by Pasta, physics by Bazza,
-            config by Valentin K, sound by Felix789
-          </CreditRow>
-          <CreditRow title="F1 2007">
-            Models, liveries, sound and physics of the eleven 2007 Formula 1 cars by{" "}
-            <a href="https://www.gtplanet.net/forum/members/kakauiyt.314068/" target="_blank" rel="noreferrer" className={linkClass}>
-              Cimmerian Iter
-            </a>{" "}
-            · used with permission
-          </CreditRow>
-          <CreditRow title="Suzuki Liana">
-            Physics from &ldquo;Physics reworked for Top Gear Liana 1.6 GLX&rdquo; (
-            <a
-              href="https://www.overtake.gg/downloads/physics-reworked-for-top-gear-liana-1-6-glx.28636/"
-              target="_blank"
-              rel="noreferrer"
-              className={linkClass}
-            >
-              overtake.gg
-            </a>
-            ) by{" "}
-            <a href="https://www.overtake.gg/members/alekabul.294399/" target="_blank" rel="noreferrer" className={linkClass}>
-              alekabul
-            </a>{" "}
-            · used with permission
-          </CreditRow>
+          {carListed("mtr-496r") ? (
+            <CreditRow title="MTRacing 496R">
+              Model, sound and physics from &ldquo;MTRacing 496R&rdquo; by{" "}
+              <a href="https://www.overtake.gg/members/munyuturbo.1202939/" target="_blank" rel="noreferrer" className={linkClass}>
+                munyuturbo
+              </a>{" "}
+              {store ? null : (
+                <>
+                  (
+                  <a href="https://www.patreon.com/cw/MTRacing651" target="_blank" rel="noreferrer" className={linkClass}>
+                    Patreon
+                  </a>
+                  ){" "}
+                </>
+              )}
+              · used with permission
+            </CreditRow>
+          ) : null}
+          {carListed("nissan-r33-jgtc") || carListed("nissan-r32-jtcc") ? (
+            <CreditRow title={tx("nissansTitle")}>
+              Models, liveries, sound and physics of the Skyline GT-R R33 JGTC and Skyline GT-R R32 JTCC by{" "}
+              <a href="https://www.gtplanet.net/forum/members/greg_st.314907/" target="_blank" rel="noreferrer" className={linkClass}>
+                gregsediting
+              </a>{" "}
+              {store ? null : (
+                <>
+                  (
+                  <a href="https://www.patreon.com/cw/gregsediting" target="_blank" rel="noreferrer" className={linkClass}>
+                    Patreon
+                  </a>
+                  ){" "}
+                </>
+              )}
+              · used with permission. R32 liveries also by Shin956 (UNISIA, Castrol), TOHIRA official (OTX, WISE SPORTS) and
+              tomo 427 S/C (427 Motorsports, Tamiya); R32 sound by Neko Taisen
+            </CreditRow>
+          ) : null}
+          {carListed("bmw-m1-procar") || carListed("vw-scirocco-gtx") || carListed("porsche-934-rsr") ? (
+            <CreditRow title={tx("pfalzdriverTitle")}>
+              Models, liveries, sound and physics of the BMW M1 Procar, the Volkswagen Scirocco GTX 16V and the Porsche 934 Turbo
+              RSR by{" "}
+              <a href="https://www.gtplanet.net/forum/members/pfalzdriver.315633/" target="_blank" rel="noreferrer" className={linkClass}>
+                Pfalzdriver
+              </a>{" "}
+              · used with permission. M1 Procar with DaWallace, its liveries by Johnny23, its sound by Ama FMOD
+            </CreditRow>
+          ) : null}
+          {carListed("chaparral-2d") || carListed("chaparral-2d-67") ? (
+            <CreditRow title="Chaparral 2D">
+              Models, liveries, sound and physics of the 1966 and 1967 Chaparral 2D by{" "}
+              <a href="https://www.overtake.gg/members/npanic.761347/" target="_blank" rel="noreferrer" className={linkClass}>
+                NPanic
+              </a>{" "}
+              {store ? null : (
+                <>
+                  (
+                  <a href="https://www.paypal.com/paypalme/williampasta" target="_blank" rel="noreferrer" className={linkClass}>
+                    the team&rsquo;s PayPal
+                  </a>
+                  ){" "}
+                </>
+              )}
+              · used with permission. 3D model by Nugget &amp; NPanic, LoDs by Dodge33, skins by Pasta, physics by Bazza,
+              config by Valentin K, sound by Felix789
+            </CreditRow>
+          ) : null}
+          {carListed("f1-2007") ? (
+            <CreditRow title="F1 2007">
+              Models, liveries, sound and physics of the eleven 2007 Formula 1 cars by{" "}
+              <a href="https://www.gtplanet.net/forum/members/kakauiyt.314068/" target="_blank" rel="noreferrer" className={linkClass}>
+                Cimmerian Iter
+              </a>{" "}
+              · used with permission
+            </CreditRow>
+          ) : null}
+          {carListed("liana") ? (
+            <CreditRow title="Suzuki Liana">
+              Physics from &ldquo;Physics reworked for Top Gear Liana 1.6 GLX&rdquo; (
+              <a
+                href="https://www.overtake.gg/downloads/physics-reworked-for-top-gear-liana-1-6-glx.28636/"
+                target="_blank"
+                rel="noreferrer"
+                className={linkClass}
+              >
+                overtake.gg
+              </a>
+              ) by{" "}
+              <a href="https://www.overtake.gg/members/alekabul.294399/" target="_blank" rel="noreferrer" className={linkClass}>
+                alekabul
+              </a>{" "}
+              · used with permission
+            </CreditRow>
+          ) : null}
           {LISTED_TRACKS.some((t) => t.credit) ? (
             <CreditRow title={tx("circuitsTitle")} note={tx("circuitsConverted")}>
               {/* One line per source: a venue's layouts share one, and a mod circuit with no link of its own is its own line */}
@@ -1371,7 +1414,8 @@ export const TitleMenu: React.FC<TitleMenuProps> = (props) => {
             <div className="flex shrink-0 items-center gap-x-5 text-[13px] font-semibold">
               {(
                 [
-                  ["press", t("press"), withBasePath("/press")],
+                  // The press kit offers the other platforms' downloads: not in the App Store app
+                  ...(APPLE_APP ? [] : ([["press", t("press"), withBasePath("/press")]] as const)),
                   ["privacy", t("privacy"), withBasePath("/privacy")],
                   ["docs", t("docs"), DOCS_URL],
                   ["github", "GitHub", REPO_URL],

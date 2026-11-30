@@ -22,6 +22,7 @@ import {
   type PlatformDownload,
 } from "@/lib/downloads";
 import { useStoreBuild } from "@/lib/use-store-build";
+import { APPLE_APP } from "@/lib/store-mode";
 import { day } from "./home-data";
 import { TEXT_LINK } from "./SitePage";
 
@@ -72,6 +73,8 @@ export const HomeDownloads: React.FC<{ variant: "hub" | "page" }> = ({ variant }
   }, []);
 
   const platforms = useMemo(() => orderPlatformsForVisitor(PLATFORM_DOWNLOADS, detected), [detected]);
+  // The App Store app offers no other platform's download (guideline 2.3.10)
+  if (APPLE_APP) return null;
   // On the home tab the pad starts on the first download button there is
   const navDefaultId =
     variant === "hub" ? platforms.find((p) => p.release.published && !(p.id === "android" && storeBuild))?.id : undefined;

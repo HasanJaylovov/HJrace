@@ -79,6 +79,10 @@ check("In a replay it says so first", whereLine({ mode: "Practice", lap: 1, tota
 check("Electron is the desktop app", appChannel({ userAgent: "Mozilla/5.0 Chrome/140.0 Electron/38.1.0 Safari/537.36", storeBuild: false, installed: true }) === "Desktop app (Electron 38)");
 check("The Android app before an installed web app", appChannel({ userAgent: "Chrome/140", storeBuild: true, installed: true }) === "Android app");
 check("A browser tab", appChannel({ userAgent: "Chrome/140", storeBuild: false, installed: false }) === "Browser tab");
+check(
+  "The App Store app by its user agent, before the store build",
+  appChannel({ userAgent: "Mozilla/5.0 (iPad; CPU OS 27_0 like Mac OS X) AppleWebKit/605.1.15 LibreCorsaApp/1.0.0", storeBuild: true, installed: true }) === "App Store app 1.0.0",
+);
 check("Board with laps waiting", boardLine("unreachable", 2) === "couldn't be reached, 2 laps waiting to post");
 check("Board on, nothing waiting", boardLine("on", 0) === "reachable");
 
