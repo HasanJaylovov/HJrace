@@ -66,6 +66,8 @@ export const KEY_CLASSES: Readonly<Record<string, KeyClass>> = {
   "librecorsa.weakGpuStart": "device",
   "bugesera.ffb_polarity_v2": "device",
   "bugesera.spotter_default_off_v2": "device",
+  "bugesera.auto_quality_on_v2": "device",
+  "librecorsa.browserAdvice": "device",
   "bugesera.rumble": "device",
   // First run and one-time prompts
   "bugesera.onboarded": "device",
