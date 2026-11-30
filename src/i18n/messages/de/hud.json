@@ -955,6 +955,7 @@
       "overtakeUnderYellow": "Überholen unter Gelb",
       "playerTimePenalty": "{seconds} s Zeitstrafe",
       "driverTimePenalty": "{driver} · {seconds} s Strafe",
+      "driverWarning": "{driver} · Verwarnung",
       "vscMaintainDelta": "Positives Delta halten · Überholverbot",
       "vscPrepareGreen": "Positives Delta halten · bereit für Grün",
       "trackClearResumes": "Strecke frei · Rennen wird fortgesetzt",

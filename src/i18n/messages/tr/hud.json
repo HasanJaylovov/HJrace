@@ -955,6 +955,7 @@
       "overtakeUnderYellow": "Sarı bayrak altında geçiş",
       "playerTimePenalty": "{seconds} sn zaman cezası",
       "driverTimePenalty": "{driver} · {seconds} sn ceza",
+      "driverWarning": "{driver} · Uyarı",
       "vscMaintainDelta": "Pozitif deltayı koru · geçiş yasak",
       "vscPrepareGreen": "Pozitif deltayı koru · yeşile hazırlan",
       "trackClearResumes": "Pist temiz · yarış devam ediyor",

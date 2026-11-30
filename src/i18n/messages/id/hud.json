@@ -955,6 +955,7 @@
       "overtakeUnderYellow": "Menyalip saat bendera kuning",
       "playerTimePenalty": "Penalti waktu {seconds} dtk",
       "driverTimePenalty": "{driver} · penalti {seconds} dtk",
+      "driverWarning": "{driver} · Peringatan",
       "vscMaintainDelta": "Jaga delta positif · dilarang menyalip",
       "vscPrepareGreen": "Pertahankan delta positif · bersiap bendera hijau",
       "trackClearResumes": "Trek aman · balapan dilanjutkan",

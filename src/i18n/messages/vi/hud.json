@@ -955,6 +955,7 @@
       "overtakeUnderYellow": "Vượt dưới cờ vàng",
       "playerTimePenalty": "Phạt thời gian {seconds} giây",
       "driverTimePenalty": "{driver} · phạt {seconds} giây",
+      "driverWarning": "{driver} · Cảnh cáo",
       "vscMaintainDelta": "Giữ delta dương · cấm vượt",
       "vscPrepareGreen": "Giữ delta dương · chuẩn bị cờ xanh lá",
       "trackClearResumes": "Đường đua thông thoáng · tiếp tục đua",

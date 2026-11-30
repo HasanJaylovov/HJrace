@@ -955,6 +955,7 @@
       "overtakeUnderYellow": "Dépassement sous drapeau jaune",
       "playerTimePenalty": "Pénalité de {seconds} s",
       "driverTimePenalty": "{driver} · pénalité de {seconds} s",
+      "driverWarning": "{driver} · Avertissement",
       "vscMaintainDelta": "Gardez un delta positif · dépassement interdit",
       "vscPrepareGreen": "Gardez un delta positif · préparez-vous au vert",
       "trackClearResumes": "Piste dégagée · reprise de la course",

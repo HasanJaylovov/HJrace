@@ -955,6 +955,7 @@
       "overtakeUnderYellow": "Ultrapassagem sob bandeira amarela",
       "playerTimePenalty": "Punição de {seconds} s",
       "driverTimePenalty": "{driver} · punição de {seconds} s",
+      "driverWarning": "{driver} · Aviso",
       "vscMaintainDelta": "Mantenha o delta positivo · sem ultrapassagem",
       "vscPrepareGreen": "Mantenha o delta positivo · prepare-se para verde",
       "trackClearResumes": "Pista livre · corrida retomada",

@@ -955,6 +955,7 @@
       "overtakeUnderYellow": "تجاوز تحت العلم الأصفر",
       "playerTimePenalty": "عقوبة زمنية {seconds} s",
       "driverTimePenalty": "{driver} · عقوبة {seconds} s",
+      "driverWarning": "{driver} · تحذير",
       "vscMaintainDelta": "حافظ على دلتا إيجابي · ممنوع التجاوز",
       "vscPrepareGreen": "حافظ على دلتا إيجابي · استعد للعلم الأخضر",
       "trackClearResumes": "المسار خالٍ · استئناف السباق",

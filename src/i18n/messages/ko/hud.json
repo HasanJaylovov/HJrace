@@ -955,6 +955,7 @@
       "overtakeUnderYellow": "황기 중 추월",
       "playerTimePenalty": "{seconds}초 시간 페널티",
       "driverTimePenalty": "{driver} · {seconds}초 페널티",
+      "driverWarning": "{driver} · 경고",
       "vscMaintainDelta": "플러스 델타 유지 · 추월 금지",
       "vscPrepareGreen": "플러스 델타 유지 · 녹기 준비",
       "trackClearResumes": "트랙 정상 · 레이스 재개",

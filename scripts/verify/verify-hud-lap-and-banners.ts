@@ -58,6 +58,7 @@ const SAMPLES: ReadonlyArray<{ text: string; detail?: string; expectDiffFromEn?:
   { text: "No further action", detail: "SAI · moved into a car alongside" },
   { text: "5 s time penalty", detail: "Causing a collision with ALO" },
   { text: "VER · 5 s penalty", detail: "Causing a collision" },
+  { text: "KIG · Warning", detail: "Contact with YOU · moved into a car alongside" },
   { text: "5 s time penalty", detail: "VSC delta infringement" },
   { text: "5 s time penalty", detail: "VSC delta negative at green flag" },
   { text: "5 s time penalty", detail: "Overtaking under yellow · VER" },
@@ -120,7 +121,7 @@ for (const locale of LOCALES) {
 }
 
 // 4. An AI driver's warning for contact with the player ("KIG · Warning"): its own pattern, so it can be translated.
-// English only until the other languages have the string (then it joins SAMPLES)
+// (every language has the string: the localized check is in SAMPLES)
 {
   const t = makeTranslator("en");
   const w = localizeRaceControlMessage({ text: "KIG · Warning", detail: "Contact with YOU · moved into a car alongside" }, t);

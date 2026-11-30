@@ -955,6 +955,7 @@
       "overtakeUnderYellow": "Sorpasso con bandiera gialla",
       "playerTimePenalty": "Penalità di {seconds} s",
       "driverTimePenalty": "{driver} · penalità di {seconds} s",
+      "driverWarning": "{driver} · Avviso",
       "vscMaintainDelta": "Mantieni il delta positivo · vietato sorpassare",
       "vscPrepareGreen": "Mantieni il delta positivo · preparati al verde",
       "trackClearResumes": "Pista libera · la gara riprende",

@@ -955,6 +955,7 @@
       "overtakeUnderYellow": "Adelantamiento bajo amarilla",
       "playerTimePenalty": "Sanción de {seconds} s",
       "driverTimePenalty": "{driver} · sanción de {seconds} s",
+      "driverWarning": "{driver} · Aviso",
       "vscMaintainDelta": "Mantén delta positivo · no adelantar",
       "vscPrepareGreen": "Mantén delta positivo · prepárate para verde",
       "trackClearResumes": "Pista libre · se reanuda la carrera",

@@ -955,6 +955,7 @@
       "overtakeUnderYellow": "黃旗期間超車",
       "playerTimePenalty": "加時處罰 {seconds} 秒",
       "driverTimePenalty": "{driver} · 加時 {seconds} 秒",
+      "driverWarning": "{driver} · 警告",
       "vscMaintainDelta": "維持正值 Delta · 禁止超車",
       "vscPrepareGreen": "維持正值 Delta · 準備恢復綠旗",
       "trackClearResumes": "賽道清空 · 比賽恢復",
