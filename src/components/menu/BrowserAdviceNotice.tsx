@@ -52,7 +52,7 @@ export function BrowserAdviceNotice({ advice, onDismiss }: BrowserAdviceNoticePr
         aria-modal="false"
         aria-labelledby={titleId}
         aria-describedby={bodyId}
-        className="lc-toast-in pointer-events-auto flex flex-col gap-4 p-5"
+        className="lc-toast-in pointer-events-auto flex flex-col gap-4 bg-lc-carbon/95 p-5"
       >
         <div className="flex items-start gap-3">
           <span aria-hidden className="mt-px inline-flex shrink-0 text-lc-caution [&_svg]:size-5">
