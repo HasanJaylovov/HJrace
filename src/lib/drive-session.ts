@@ -2205,13 +2205,14 @@ export class DriveSession {
      * its patches in the frame it changes, before it draws, in the warm-up's order: its lamps' copies, the dirt, the
      * grid, the lamps' light. Left to the frames, each came with its own scan (the dirt's each second, the lamps' each
      * second, the grid's every 30 frames) in whatever order they fell, and each order is a program of its own: the
-     * warm-up's were not the race's, and the cars built theirs in the first laps
+     * warm-up's were not the race's, and the cars built theirs in the first laps. The parked rigs (the warm-up's, a
+     * car's spare look) too: the grid's sweep below reaches them as well, and before their dirt it put its patch first
      */
     const settleCars = (why: string) => {
       carTreesChanged = false;
       settledCopies = perCarCopiesMade();
       const roots: THREE.Object3D[] = [];
-      visualFx.forEachOpponentRoot((r) => roots.push(r));
+      visualFx.forEachRacingRigRoot((r) => roots.push(r));
       for (const carRoot of [carRig.root, visualFx.group]) {
         carRoot.traverse((obj) => {
           if (carTreesWatched.has(obj)) return;
@@ -4321,11 +4322,15 @@ export class DriveSession {
         // compileAsync, so the target only has to be bound for the call itself.
         // The physical sky first (startSkyForWarmUp), once the precompiles queued so far are done: its graphics pass
         // rebuilds targets they may be compiling for (the wing mirrors' at the session's start)
-        const compiled: Promise<unknown> = (prepared ? compileIdle(renderer) : Promise.resolve()).then(() => {
-          if (disposed || gpuLost) return;
-          startSkyForWarmUp();
-          return compileForComposer();
-        });
+        // The parked opponents built again first (visual-fx.ts renewPrewarmed), so they take the session's patches
+        // in a raced car's order and compile what a car built mid-race draws
+        const compiled: Promise<unknown> = (prepared ? compileIdle(renderer) : Promise.resolve())
+          .then(() => (disposed || gpuLost ? undefined : visualFx.renewPrewarmed()))
+          .then(() => {
+            if (disposed || gpuLost) return;
+            startSkyForWarmUp();
+            return compileForComposer();
+          });
         compiled
           .then(
             async () => {
@@ -4417,7 +4422,14 @@ export class DriveSession {
       const prevTarget = renderer.getRenderTarget();
       renderer.setRenderTarget(postFx.composer.inputBuffer);
       try {
-        return Promise.all([renderer.compileAsync(scene, camera), compileTrackMaps(), compileShadowViews(camera, () => disposed || gpuLost)]);
+        // and the reflection probe's view, which films without the player's car (its spots): the parked rigs' own
+        // materials are drawn there by the cars near the player's from the race's first seconds
+        return Promise.all([
+          renderer.compileAsync(scene, camera),
+          compileProbeView(() => disposed || gpuLost),
+          compileTrackMaps(),
+          compileShadowViews(camera, () => disposed || gpuLost),
+        ]);
       } finally {
         renderer.setRenderTarget(prevTarget);
       }

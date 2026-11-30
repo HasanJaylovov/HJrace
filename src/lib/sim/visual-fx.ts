@@ -401,6 +401,18 @@ export class SimVisualFxManager {
     for (const entry of this.opponentCars.values()) if (!entry.ghost) cb(entry.rig.root);
   }
 
+  /**
+   * Every racing opponent rig built so far, drawn, kept as a car's other look or waiting in the pool: as
+   * forEachRigRoot without the ghosts' looks (a lap ghost takes no dirt and no lamps' light)
+   */
+  public forEachRacingRigRoot(cb: (root: THREE.Object3D) => void): void {
+    for (const entry of this.opponentCars.values()) {
+      const racing = entry.ghost ? entry.spare : entry.rig;
+      if (racing) cb(racing.root);
+    }
+    for (const [key, rigs] of this.pool) if (!key.endsWith(':ghost')) for (const rig of rigs) cb(rig.root);
+  }
+
   /** Every opponent rig built so far, drawn or waiting in the pool (to prepare their materials while loading) */
   public forEachRigRoot(cb: (root: THREE.Object3D) => void): void {
     for (const entry of this.opponentCars.values()) {
@@ -432,6 +444,8 @@ export class SimVisualFxManager {
    * later call tries again); a call while it runs waits for the same one
    */
   private prewarms = new Map<string, Promise<boolean>>();
+  /** What each parked rig was built from (renewPrewarmed builds it again) */
+  private readonly prewarmBuilds = new WeakMap<SimCarRig, PrewarmBuild>();
 
   /** `gpu`: on a WebGPU session, the kit's node materials for the puffs and the spray (effects-gpu.ts) */
   constructor(gpu?: EffectsGpu) {
@@ -1269,16 +1283,7 @@ export class SimVisualFxManager {
           { ghost: true, livery: LIVERIES[0], skin: null },
         ];
         for (const { ghost, livery, skin } of builds) {
-          const rig = buildOpponentRig(vehicle, livery, skin, ghost);
-          if (!ghost) {
-            const carId = vehicle ? carForVehicle(vehicle).id : 'lc26';
-            const hl = new CarHeadlights(carId, { lightsOnly: true, pooledFlares: true });
-            hl.attach(rig.chassisGroup);
-            this.rigHeadlights.set(rig, hl);
-          }
-          rig.root.position.set(0, -500, 0);
-          if (skin?.modelUrl) this.ownBodyRigs.add(rig);
-          this.group.add(rig.root);
+          const rig = this.buildParked({ vehicle, livery, skin, ghost });
           const key = poolKey(vehicle, ghost);
           this.pool.set(key, [...(this.pool.get(key) ?? []), rig]);
         }
@@ -1295,6 +1300,50 @@ export class SimVisualFxManager {
         this.prewarms.delete(kind);
         return false;
       });
+  }
+
+  /** One parked rig for the pool, out of sight (its model attaches a task later, from the cached template) */
+  private buildParked(b: PrewarmBuild): SimCarRig {
+    const { vehicle, livery, skin, ghost } = b;
+    const rig = buildOpponentRig(vehicle, livery, skin, ghost);
+    if (!ghost) {
+      const carId = vehicle ? carForVehicle(vehicle).id : 'lc26';
+      const hl = new CarHeadlights(carId, { lightsOnly: true, pooledFlares: true });
+      hl.attach(rig.chassisGroup);
+      this.rigHeadlights.set(rig, hl);
+    }
+    rig.root.position.set(0, -500, 0);
+    if (skin?.modelUrl) this.ownBodyRigs.add(rig);
+    this.group.add(rig.root);
+    this.prewarmBuilds.set(rig, b);
+    return rig;
+  }
+
+  /**
+   * Builds the parked rigs again (the same cars in the same liveries) and resolves once their models are attached,
+   * for the loading's warm-up compile, which calls it just before it patches and compiles them. Built at the start of
+   * the loading, a rig took the session's patches as they came (the lamps' with the circuit's night, the probe grid's
+   * with its sweeps, the dirt's last) while a rig built in the race takes them all at once in the session's order, and
+   * the order is in each material's program: the warm-up compiled programs no raced car drew, and the first cars to
+   * come near the player's built theirs in the race's first seconds (the tyres', the livery's, the discs'). Rigs
+   * already handed out are left alone.
+   */
+  public renewPrewarmed(): Promise<void> {
+    let renewed = 0;
+    for (const rigs of this.pool.values()) {
+      for (let i = 0; i < rigs.length; i++) {
+        const b = this.prewarmBuilds.get(rigs[i]);
+        if (!b) continue;
+        this.dropOpponentRigs({ rig: rigs[i] });
+        rigs[i] = this.buildParked(b);
+        renewed++;
+      }
+    }
+    if (!renewed) return Promise.resolve();
+    // A task later the rigs have attached the cached models (each in its own promise callback)
+    return new Promise<void>((resolve) => setTimeout(resolve, 0)).then(() => {
+      for (const rigs of this.pool.values()) for (const rig of rigs) if (this.prewarmBuilds.get(rig)?.ghost) ghostify(rig.root);
+    });
   }
 
   /** Parks the pooled rigs out of the render once the warm-up has compiled them */
@@ -1596,6 +1645,14 @@ function createPeerTelemetry(): CarTelemetry {
     aiAutopilot: true,
     peers: [],
   };
+}
+
+/** What a parked rig is built from */
+interface PrewarmBuild {
+  vehicle: VehicleModelId | undefined;
+  livery: LiveryConfig;
+  skin: PortedSkin | null;
+  ghost: boolean;
 }
 
 /** The AI field's drivers (ai-opponents.ts AI_DRIVERS), whose liveries the pool is built in */
