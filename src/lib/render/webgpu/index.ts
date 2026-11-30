@@ -68,6 +68,8 @@ import type { GpuParticlesGpu, GpuParticlesOptions } from "../gpu-particles-gpu"
 import { pointsAsSprites } from "./points-sprites";
 // Pipelines kept after their last user, for the next switch back (pipeline-retention.ts)
 import { retainPipelines, type PipelineRetention } from "./pipeline-retention";
+// A pipeline whose creation failed is made again at its next draw (pipeline-retry.ts)
+import { retryFailedPipelines } from "./pipeline-retry";
 import { dedupeDynamicUploads, mergeUniformUploads, type DynamicUploadStats } from "./upload-merge";
 import { installStaticDraws, type StaticDrawStats } from "./static-draws";
 import { installDrawingPipeline } from "./drawing-pipeline";
@@ -138,6 +140,8 @@ export interface WebGPUKit {
   pointsAsSprites(root: THREE.Object3D): void;
   /** Keeps the renderer's pipelines after their last user (call once, after init); null when three can't */
   retainPipelines(renderer: unknown): PipelineRetention | null;
+  /** A failed render pipeline is made again at its next draw instead of leaving its object undrawn (call once, after init) */
+  retryFailedPipelines(renderer: unknown): boolean;
   /** One upload per uniform buffer update instead of one per changed range (call once, after init) */
   mergeUniformUploads(renderer: unknown): boolean;
   /** A dynamic-usage vertex buffer goes up once a frame or when its version moves, not on every render (once, after init) */
@@ -177,6 +181,7 @@ export function loadWebGPUKit(): WebGPUKit {
     createNightLights: (scene) => createNightLights(scene as unknown as Parameters<typeof createNightLights>[0]),
     pointsAsSprites: (root) => pointsAsSprites(root as unknown as Parameters<typeof pointsAsSprites>[0]),
     retainPipelines: (renderer) => retainPipelines(renderer),
+    retryFailedPipelines,
     mergeUniformUploads: (renderer) => mergeUniformUploads(renderer),
     dedupeDynamicUploads: (renderer) => dedupeDynamicUploads(renderer),
     installStaticDraws: (renderer) => installStaticDraws(renderer),

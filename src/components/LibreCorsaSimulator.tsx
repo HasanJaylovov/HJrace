@@ -106,7 +106,7 @@ import { clampFov, codeFromName, confirmDriverProfileName, DEFAULT_PLAYER_SETTIN
 import { signalBoardLap } from "@/components/hud/BoardWidget";
 import type { AeroSetupPreset, AssistPreset, CameraMode, LiveTunerPatch, LiveryConfig, PitStrategyState, TireCompound, TyreSetup, VehicleModelId } from "@/types/f1";
 import { aiFieldOf, autoCompoundFor, DEFAULT_AERO_PRESET, DriveSession, idleDriveSnapshot, mpRaceOf, WebGLUnavailableError, type AppPhase, type SessionRace } from "@/lib/drive-session";
-import { prepareWebGPURenderer, rendererFor, rendererOverride, wantsHdrOutput, type PreparedRenderer, type RendererRequest } from "@/lib/render/webgpu-renderer";
+import { prepareWebGPURenderer, rendererFor, rendererOverride, wantsHdrOutput, webgpuHeldBackInFirefox, type PreparedRenderer, type RendererRequest } from "@/lib/render/webgpu-renderer";
 import { probeWebGPU } from "@/lib/render/webgpu-support";
 import { mobileClassGpu } from "@/lib/vr/headset";
 import { ToastRegion, useToasts } from "@/components/ui/Toast";
@@ -1852,6 +1852,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       override: rendererOverride(),
       touch: mobileClassGpu(),
       webgpuFailedRecently: readWebGPUFailure(browserStore(), Date.now()) !== null,
+      firefox: webgpuHeldBackInFirefox(),
     });
   const [rendererChoice, setRendererChoice] = useState<RendererRequest>(() =>
     typeof window === "undefined" ? "webgl" : rendererWanted(loadPlayerSettings().graphics.quality)
@@ -1915,10 +1916,16 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
   // Ultra fell back to WebGL (WebGPU wouldn't start, or its device was lost): told once per failure, once the circuit
   // is on screen so the loading screen doesn't hide it
   const { toasts: gpuToasts, show: showGpuToast } = useToasts(8000);
+  const firefoxUltraToldRef = useRef(false);
   useEffect(() => {
     if (!session || !assetsReady || loadingVisible) return;
     if (takeWebGPUFailureNotice(browserStore(), Date.now())) showGpuToast(tx("webgpuFallback"), { tone: "warn" });
-  }, [session, assetsReady, loadingVisible, showGpuToast, tx]);
+    // Ultra chosen in Firefox, which draws it on WebGL for now (webgpuHeldBackInFirefox): said once per page
+    else if (quality === "ultra" && !firefoxUltraToldRef.current && webgpuHeldBackInFirefox() && rendererOverride() === null) {
+      firefoxUltraToldRef.current = true;
+      showGpuToast(tx("webgpuFirefox"), { tone: "warn" });
+    }
+  }, [session, assetsReady, loadingVisible, showGpuToast, tx, quality]);
 
   useEffect(() => {
     const container = containerRef.current;

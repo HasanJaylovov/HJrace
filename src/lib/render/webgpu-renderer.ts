@@ -31,10 +31,20 @@ export function rendererOverride(search: string = typeof window !== "undefined" 
  */
 export function rendererFor(
   quality: string,
-  ctx: { override: RendererRequest | null; touch: boolean; webgpuFailedRecently: boolean }
+  ctx: { override: RendererRequest | null; touch: boolean; webgpuFailedRecently: boolean; firefox?: boolean }
 ): RendererRequest {
   if (ctx.override) return ctx.override;
-  return quality === "ultra" && !ctx.touch && !ctx.webgpuFailedRecently ? "webgpu" : "webgl";
+  return quality === "ultra" && !ctx.touch && !ctx.webgpuFailedRecently && !ctx.firefox ? "webgpu" : "webgl";
+}
+
+/**
+ * Firefox: Ultra runs on WebGL there for now. Firefox 161's WebGPU on a Windows PC failed most of the scene's
+ * pipelines ("Missing required 'format' member of GPUDepthStencilState"), left the objects they were for undrawn and
+ * held the page for 16 s on the switch; it can't be reproduced here (no adapter in the test Firefox). `?renderer=webgpu`
+ * still asks for it
+ */
+export function webgpuHeldBackInFirefox(userAgent: string = typeof navigator !== "undefined" ? navigator.userAgent : ""): boolean {
+  return /\bFirefox\//.test(userAgent) && !/\bSeamonkey\//i.test(userAgent);
 }
 
 /**
@@ -331,6 +341,7 @@ export async function prepareWebGPURenderer(
     // Pipelines outlive their last user: a switch back to a sky, a car or a post chain seen before builds nothing
     // (`?pipelines=release` lets them go at once, as three does, to measure the difference)
     if (new URLSearchParams(window.location.search).get("pipelines") !== "release") kit.retainPipelines(renderer);
+    kit.retryFailedPipelines(renderer);
     // Uniform buffers go up in one write each, not one per changed range (`?uploads=ranges` keeps three's)
     if (new URLSearchParams(window.location.search).get("uploads") !== "ranges") {
       kit.mergeUniformUploads(renderer);
