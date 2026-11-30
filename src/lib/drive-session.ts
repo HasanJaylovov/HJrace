@@ -4472,6 +4472,8 @@ export class DriveSession {
      */
     function showHiddenParts(): () => void {
       const shown: THREE.Object3D[] = [];
+      // WebGPU: the mirrors' live glass too (as the cockpit view has it)
+      const unlive = prepared ? (wingMirrors?.showLiveForWarmUp() ?? (() => {})) : () => {};
       if (prepared) {
         // (the parked opponents' too: their blur discs, as the cars near the player draw their own meshes; and the
         // physical sky's dome, hidden until its precompute is done)
@@ -4493,6 +4495,7 @@ export class DriveSession {
       return () => {
         for (const o of shown) o.visible = false;
         hideWater();
+        unlive();
       };
     }
     /**
