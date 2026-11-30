@@ -4,9 +4,12 @@ import type * as THREE from "three";
  * Pipeline precompiles on the WebGPU renderer, one at a time. three r187's compileAsync keeps one precompile state per
  * renderer: two of them must not overlap, and a frame drawn while one waits on its pipelines can pick that state up.
  * So every WebGPU precompile goes through `precompile` here, and the session's frame loop skips drawing while
- * `compileBusy` says one runs (the simulation, input and sound go on; the picture holds). A compile that takes longer
- * than `HOLD_MAX_MS` no longer holds the picture (a lost device never finishes one). WebGL never uses this: its
- * compile is synchronous.
+ * `compileBusy` says one runs (the simulation, input and sound go on; the picture holds). The hold lasts as long as
+ * the compile gets somewhere: one that has made nothing for `HOLD_MAX_MS` no longer holds the picture (a lost device
+ * never finishes one). It used to end 8 s after the job started, whatever it was doing: on a slow PC (a Windows CPU
+ * compiles Ultra's scene for 10-40 s) the frames then drew every material not yet built, synchronously, on the draw
+ * path (one frame of seconds), and drew while three's precompile was yielding, which three r187 can't take. WebGL
+ * never uses this: its compile is synchronous.
  */
 const HOLD_MAX_MS = 8000;
 
@@ -14,6 +17,11 @@ interface QueueState {
   tail: Promise<void>;
   /** When the running job started (performance.now()), or null when none runs */
   runningSinceMs: number | null;
+  /** When the running job last made something (performance.now()) */
+  lastProgressMs: number;
+  /** Render objects the jobs queued so far have to build, and those built (for a progress bar) */
+  total: number;
+  done: number;
 }
 
 const queues = new WeakMap<object, QueueState>();
@@ -22,7 +30,7 @@ const logJobs = typeof window !== "undefined" && new URLSearchParams(window.loca
 
 function stateOf(renderer: object): QueueState {
   let state = queues.get(renderer);
-  if (!state) queues.set(renderer, (state = { tail: Promise.resolve(), runningSinceMs: null }));
+  if (!state) queues.set(renderer, (state = { tail: Promise.resolve(), runningSinceMs: null, lastProgressMs: 0, total: 0, done: 0 }));
   return state;
 }
 
@@ -49,11 +57,15 @@ export function queueCompile<T>(renderer: object, job: () => Promise<T>, label =
   const run = state.tail.then(async () => {
     const startMs = performance.now();
     state.runningSinceMs = startMs;
+    state.lastProgressMs = startMs;
+    const doneBefore = state.done;
     try {
       return await job();
     } finally {
       state.runningSinceMs = null;
-      if (logJobs) console.info(`[gpu] ${label}: ${(performance.now() - startMs).toFixed(0)} ms`);
+      // Timing per job in every build (a player's log says where a switch's time went), not only under ?profile
+      const ms = performance.now() - startMs;
+      if (logJobs || ms >= 250) console.info(`[gpu] ${label}: ${ms.toFixed(0)} ms, ${state.done - doneBefore} built`);
     }
   });
   // The next job waits for this one whether it worked or not
@@ -69,10 +81,38 @@ export function compileIdle(renderer: object): Promise<void> {
   return queues.get(renderer)?.tail ?? Promise.resolve();
 }
 
-/** Whether a queued precompile is running on `renderer` now (and has not outlasted the hold) */
+/** Whether a queued precompile is running on `renderer` now and still getting somewhere (the picture holds for it) */
 export function compileBusy(renderer: object): boolean {
-  const since = queues.get(renderer)?.runningSinceMs ?? null;
-  return since !== null && performance.now() - since < HOLD_MAX_MS;
+  const state = queues.get(renderer);
+  if (!state || state.runningSinceMs === null) return false;
+  return performance.now() - state.lastProgressMs < HOLD_MAX_MS;
+}
+
+/** Whether a queued precompile is running on `renderer` now, progressing or not (render targets must stay as they are) */
+export function compileRunning(renderer: object): boolean {
+  return (queues.get(renderer)?.runningSinceMs ?? null) !== null;
+}
+
+/** What the precompiles queued on `renderer` so far have built, out of what they found to build */
+export function compileProgress(renderer: object): { done: number; total: number } {
+  const state = queues.get(renderer);
+  return state ? { done: state.done, total: state.total } : { done: 0, total: 0 };
+}
+
+/** The progress callback three's compileAsync takes, feeding the hold and the counts above */
+function progressFor(renderer: object): (e: ProgressEvent) => void {
+  const state = stateOf(renderer);
+  let loaded = 0;
+  let counted = false;
+  return (e) => {
+    if (!counted) {
+      counted = true;
+      state.total += e.total;
+    }
+    state.done += Math.max(0, e.loaded - loaded);
+    loaded = e.loaded;
+    state.lastProgressMs = performance.now();
+  };
 }
 
 /**
@@ -119,9 +159,8 @@ export function precompile(
         rd.stencil = target.stencilBuffer;
       }
       try {
-        compiled = lightsFrom
-          ? (renderer as unknown as { compileAsync(s: THREE.Object3D, c: THREE.Camera, t: THREE.Scene): Promise<unknown> }).compileAsync(scene, camera, lightsFrom)
-          : renderer.compileAsync(scene, camera);
+        type WithProgress = { compileAsync(s: THREE.Object3D, c: THREE.Camera, t: THREE.Scene | null, p: (e: ProgressEvent) => void): Promise<unknown> };
+        compiled = (renderer as unknown as WithProgress).compileAsync(scene, camera, lightsFrom ?? null, progressFor(renderer));
       } finally {
         rd.depth = prevDepth;
         rd.stencil = prevStencil;
