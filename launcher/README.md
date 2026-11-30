@@ -86,7 +86,8 @@ Linux    LibreCorsa/librecorsa, game/, converter/, art/, librecorsa.desktop, lib
 `art/` holds the pictures game launchers show, as the press page offers them (`npm run launcher-art`, without its web
 thumbnails): `librecorsa-cover-600x900.jpg`, `librecorsa-header-920x430.jpg`, `librecorsa-hero-3840x1240.jpg`,
 `librecorsa-logo-1280.png` and `.svg`, `librecorsa-icon-256.png`, `-512.png` and `librecorsa-icon.ico`. A player
-adding LibreCorsa to Playnite, Steam, Heroic or Lutris by hand finds them there.
+adding LibreCorsa to Playnite, Heroic or Lutris by hand finds them there; [Add to Steam](#steam) puts them in Steam
+itself.
 
 The converter writes its working copies inside its own folder, so in the macOS app (signed, and read-only when macOS
 runs it from where it was downloaded) it runs from a copy in `<config dir>/LibreCorsa/converter`, made once per release.
@@ -310,6 +311,8 @@ whole first use takes under a minute. The folder, the downloads and the programs
 | `POST /__launcher/alive`          | a page of the game is open: `{ "page": "<random id>", "closing": false }` ([Quitting](#quitting-with-the-window)) |
 | `GET /__launcher/update`          | the update's state: `none`, `downloading`, `ready`, `available` or `failed`, with the version |
 | `POST /__launcher/update/restart` | install the downloaded update now, keeping the game's window ([Updates](#updates)) |
+| `GET /__launcher/steam`           | Steam and LibreCorsa in it ([Steam](#steam)): `available` (and `reason`: `dev`, `translocated`), `found`, `accounts`, `added` (accounts whose entry runs this launcher), `other` (whose LibreCorsa entry runs another copy), `running`, `problem` |
+| `POST /__launcher/steam`          | add LibreCorsa to Steam, or bring its entry and art up to date: `{ "result": "added" \| "updated", "accounts": n }`; refused with `steam-running` (409), `no-steam` (404), `unavailable` (409), `busy`, or `steam-failed` (500, with what went wrong) |
 
 Only the game's own page, in the window the launcher opened, may call them:
 
@@ -335,6 +338,53 @@ Only the game's own page, in the window the launcher opened, may call them:
 
 The game's files and the mod packages are served to any program on the computer, as before: they are what the
 player installed, and nothing there changes anything.
+
+## Steam
+
+Settings > Profile and data > Data has **Add to Steam** under the launcher when Steam is installed
+(`src/components/launcher/SteamShortcut.tsx`): it adds LibreCorsa to the player's Steam library as a non-Steam game,
+with the release's art (`steam.go`), as Steam ROM Manager, BoilR and Heroic do, and only when the player presses it.
+
+- **Where Steam is.** Windows: the registry's `HKCU\Software\Valve\Steam` `SteamPath`, else
+  `%ProgramFiles(x86)%\Steam`. macOS: `~/Library/Application Support/Steam`. Linux (the Steam Deck too):
+  `~/.steam/steam`, `~/.local/share/Steam`, the Flatpak's `~/.var/app/com.valvesoftware.Steam/.steam/steam` (or
+  `.local/share/Steam`), the Snap's `~/snap/steam/common/.local/share/Steam`. The first with a `userdata/` folder is
+  it.
+- **Which accounts.** Every account folder in `userdata/` (numbers, not `0`), as BoilR and Steam ROM Manager do: a
+  shortcut shows only to the account it is written for, and the launcher can't tell which of the computer's players
+  pressed the button.
+- **The entry.** `userdata/<account>/config/shortcuts.vdf` is binary VDF (`steamvdf.go`). It is read whole, every
+  entry and field kept as it was, byte for byte, and written back with LibreCorsa's entry added at the end, or the
+  entry already there brought up to date: one whose `Exe` is this launcher, else one named `LibreCorsa` (an older
+  copy's, or one added by hand). Never a second one. A file it can't read is left as it is, and said so. The old file
+  is copied to `shortcuts.vdf.librecorsa-backup` first, and the new one written under another name and renamed into
+  place.
+- **What it says.** `Exe` is the launcher, quoted as Steam writes it: `LibreCorsa.exe` on Windows, the program inside
+  the app on macOS (`LibreCorsa.app/Contents/MacOS/librecorsa`, as Heroic adds one: Steam sees the game run until its
+  window closes), `librecorsa` on Linux; with the Flatpak's Steam, `flatpak-spawn` with `--host "<launcher>"` as the
+  first launch options, as BoilR does, since that Steam runs its games in its own sandbox. `StartDir` is its folder,
+  quoted, with a separator at the end. `icon` is the art folder's `librecorsa-icon.ico` on Windows,
+  `librecorsa-icon-512.png` elsewhere. A new entry has the fields Steam writes, in its order, no launch options, and
+  the id `crc32(Exe + AppName) | 0x80000000` (the quoted `Exe`); an entry already there keeps its id and name (Steam
+  keeps the play time and collections by the id), its launch options and every other field.
+- **The art.** In `userdata/<account>/config/grid/`, named by the id: `<id>p.jpg` (the cover), `<id>.jpg` (the wide
+  cover), `<id>_hero.jpg` (the background), `<id>_logo.png`, each in place of another picture in that place
+  (`<id>p.png`, `.webp`…), which Steam might show instead; and `<id>.json`, where the logo sits, only when there is
+  none (Steam shows no logo for a shortcut without one). Pressing again puts LibreCorsa's art back.
+- **Steam running.** Steam keeps `shortcuts.vdf` in memory and writes it when it quits, over any change. So nothing
+  is written while it runs (`steam.exe` on Windows; `steam` on Linux, from `/proc`; `steam_osx` or `Steam` on macOS,
+  from `ps`): the game asks the player to quit Steam, then press again. Steam is never closed for them. On a Steam
+  Deck that means Desktop Mode with Steam quit (Steam > Exit).
+- **Not from a clone** (the button isn't offered), nor from a macOS app run where it was downloaded (App
+  Translocation runs it from a copy that goes: the button asks to move LibreCorsa to Applications first). Moving or
+  deleting the release leaves the entry pointing nowhere; pressing the button from the new place brings it along.
+
+The entry carries no launch options: the same shortcut opens from the desktop library and from Big Picture, and
+`--fullscreen` there would open a full-screen window from the desktop too. A player who wants it adds it in the
+game's Properties > Launch options in Steam, and an update keeps it.
+
+`LIBRECORSA_STEAM_DIR` names a Steam folder to use instead of looking: for tests, which must never touch a real
+Steam.
 
 ## Updates
 
@@ -450,6 +500,8 @@ In a clone: `npm run build`, `node launcher/converter/build.mjs`, then `cd launc
 - A browser other than Chrome (the default browser, when no Chromium is found) hasn't been tried with the account
   cookies: one that won't keep a `Secure` cookie on `http://127.0.0.1` can't sign in.
 - The force-feedback bridge (`scripts/ffb-bridge/ffb-bridge.ts`) is not part of it yet.
+- The Start menu shortcut and Add to Steam are tested on macOS against files only: neither has run on Windows, and
+  Add to Steam hasn't been tried with a real Steam on any system (a Steam Deck, the Flatpak's Steam included).
 - The converter's downloads are pinned for darwin/arm64, darwin/amd64, windows/amd64 and linux/amd64 only (the
   targets above); elsewhere the panel says the tools aren't available. The Python packages are pinned by version and
   date, not by hash, and a converter that adds packages of its own (`uv run --with`) fetches them on its first run.

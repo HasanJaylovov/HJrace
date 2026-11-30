@@ -234,6 +234,7 @@ func run() int {
 	s.enableApp(&appAPI{
 		folders: map[string]string{"mods": modsDir, "import": importDir},
 		life:    life, updates: updates, busy: converting, open: openFolder,
+		steam: newSteam(runtime.GOOS, executablePath(), artDir, clone),
 	})
 	updates.cleanupAfterStart(ctx, handedOver.From != "")
 	go updates.runChecks(ctx)
