@@ -42,6 +42,19 @@ interface QueueState {
 }
 
 const queues = new WeakMap<object, QueueState>();
+/** Jobs queued or running on any renderer, and what waits for none to be left (afterCompiles) */
+let activeJobs = 0;
+const afterIdle: (() => void)[] = [];
+
+/**
+ * Runs `fn` once no precompile is queued or running on any renderer (at once when none is). A precompile takes its
+ * render list when it starts and builds each object later, its textures uploaded then: what is freed meanwhile (a
+ * stand-in car the model replaced) waits for it, or its uploads read freed sources
+ */
+export function afterCompiles(fn: () => void): void {
+  if (activeJobs === 0) fn();
+  else afterIdle.push(fn);
+}
 /** `?profile`: each job's time goes to the console (the perf harness reads it) */
 const logJobs = typeof window !== "undefined" && new URLSearchParams(window.location.search).has("profile");
 
@@ -95,6 +108,7 @@ export function targetMrt(target: object | null): unknown | null {
 export function queueCompile<T>(renderer: object, job: () => Promise<T>, label = "precompile", hold = true, estimate = 0): Promise<T> {
   const state = stateOf(renderer);
   state.expected += estimate;
+  activeJobs++;
   return new Promise<T>((resolve, reject) => {
     const entry: Job = {
       hold,
@@ -113,6 +127,7 @@ export function queueCompile<T>(renderer: object, job: () => Promise<T>, label =
           // Timing per job in every build (a player's log says where a switch's time went), not only under ?profile
           const ms = performance.now() - startMs;
           if (logJobs || ms >= 250) console.info(`[gpu] ${label}: ${ms.toFixed(0)} ms, ${state.done - doneBefore} built${hold ? "" : " (frames drawn meanwhile)"}`);
+          if (--activeJobs === 0) for (const f of afterIdle.splice(0)) f();
         }
       },
     };
