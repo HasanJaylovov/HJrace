@@ -30,6 +30,7 @@ export function damageStatusOf(d: CarDamage | null): PlayerDamageStatus | undefi
     punctured: [...d.punctured],
     overall: d.overall,
     terminal: d.terminal,
+    steerPull: d.steeringPull(),
   };
 }
 

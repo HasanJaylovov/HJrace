@@ -4605,6 +4605,7 @@ export class AiOpponentField implements AiRace {
       punctured: [...d.punctured],
       overall: d.overall,
       terminal: d.terminal,
+      steerPull: d.steeringPull(),
     };
   }
 
