@@ -7,6 +7,16 @@
  */
 export const HOSTED_CONTENT = process.env.NEXT_PUBLIC_HOSTED_CONTENT === "1";
 
+/**
+ * With `NEXT_PUBLIC_HOSTED_CONTENT=1`, `NEXT_PUBLIC_HOSTED_ALLOW` (car and circuit ids, comma-separated) lists only those
+ * of the hosted ones: the App Store build (`apple/build-web.mjs`) names the hosted content cleared for the stores
+ */
+const HOSTED_ALLOW: ReadonlySet<string> | null = process.env.NEXT_PUBLIC_HOSTED_ALLOW
+  ? new Set(process.env.NEXT_PUBLIC_HOSTED_ALLOW.split(",").map((id) => id.trim()).filter(Boolean))
+  : null;
+
+const hostedListed = (id: string): boolean => HOSTED_CONTENT && (HOSTED_ALLOW === null || HOSTED_ALLOW.has(id));
+
 /** The cars in the repository: both F1 prototypes ship with their models and sound banks */
 export const REPO_CAR_IDS: ReadonlySet<string> = new Set(["lc26", "lc25"]);
 
@@ -14,7 +24,7 @@ export const REPO_CAR_IDS: ReadonlySet<string> = new Set(["lc26", "lc25"]);
 export const REPO_TRACK_IDS: ReadonlySet<string> = new Set(["rwanda_official_short", "rwanda_official"]);
 
 /** Whether this copy lists a car */
-export const carListed = (id: string): boolean => HOSTED_CONTENT || REPO_CAR_IDS.has(id);
+export const carListed = (id: string): boolean => REPO_CAR_IDS.has(id) || hostedListed(id);
 
 /** Whether this copy lists a circuit */
-export const trackListed = (id: string): boolean => HOSTED_CONTENT || REPO_TRACK_IDS.has(id);
+export const trackListed = (id: string): boolean => REPO_TRACK_IDS.has(id) || hostedListed(id);
