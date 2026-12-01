@@ -973,7 +973,13 @@
     "graphicsLow": "Qualité graphique réglée sur Basse après une réinitialisation du GPU.",
     "weakGpu": "Qualité graphique réglée sur Moyenne avec la Qualité automatique pour cette carte graphique. Vous pouvez la changer dans les Paramètres.",
     "loadFailedStaying": "Échec du chargement du circuit. Reste sur {circuit}.",
-    "loadFailedDefault": "Échec du chargement du circuit. {circuit} chargé."
+    "loadFailedDefault": "Échec du chargement du circuit. {circuit} chargé.",
+    "noCircuitsTitle": "Aucun circuit dans cette copie",
+    "noCircuits": "Les circuits du jeu sont hébergés sur librecorsa.org et cette copie ne les contient pas. Jouez plutôt sur le site.",
+    "playOnSite": "Jouer sur librecorsa.org",
+    "firstLoadFailedTitle": "Le circuit ne s’est pas chargé",
+    "firstLoadFailed": "Vérifiez votre connexion Internet, puis réessayez.",
+    "retry": "Réessayer"
   },
   "source": {
     "sourceOf": "Source de {title}",

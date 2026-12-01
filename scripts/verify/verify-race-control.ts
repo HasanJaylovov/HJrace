@@ -4,6 +4,7 @@
  * garage setup clamping.
  * Run: npx tsx scripts/verify/verify-race-control.ts
  */
+import "../lib/needs-rise";
 import {
   COURSE_CUT_MARGIN_S,
   COURSE_CUT_MIN_PENALTY_S,

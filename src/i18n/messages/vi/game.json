@@ -973,7 +973,13 @@
     "graphicsLow": "Đồ họa đã chuyển về Thấp sau sự cố GPU.",
     "weakGpu": "Đồ họa đã chuyển về Trung bình và bật Chất lượng tự động cho card đồ họa này. Bạn có thể đổi lại trong Cài đặt.",
     "loadFailedStaying": "Tải đường đua thất bại. Tiếp tục ở {circuit}.",
-    "loadFailedDefault": "Tải đường đua thất bại. Đã tải {circuit}."
+    "loadFailedDefault": "Tải đường đua thất bại. Đã tải {circuit}.",
+    "noCircuitsTitle": "Bản này không có đường đua",
+    "noCircuits": "Các đường đua của trò chơi được lưu trữ trên librecorsa.org và bản này không kèm theo. Hãy chơi trên trang web.",
+    "playOnSite": "Chơi trên librecorsa.org",
+    "firstLoadFailedTitle": "Không tải được đường đua",
+    "firstLoadFailed": "Bạn hãy kiểm tra kết nối internet rồi thử lại.",
+    "retry": "Thử lại"
   },
   "source": {
     "sourceOf": "Nguồn của {title}",

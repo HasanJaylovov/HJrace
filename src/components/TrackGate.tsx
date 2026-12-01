@@ -4,12 +4,13 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { t as tr } from "@/i18n/runtime";
 import { LibreCorsaSimulator } from "@/components/LibreCorsaSimulator";
 import { RenderProfiler } from "@/components/dev/RenderProfiler";
-import { activateTrack, getTrackInfo, loadStoredTrackId, DEFAULT_TRACK_ID } from "@/lib/track-registry";
+import { activateTrack, getTrackInfo, loadStoredTrackId, startTrackId, TRACKS } from "@/lib/track-registry";
+import { HOSTED_ORIGIN } from "@/lib/hosted-content";
 import { registerAssetCache } from "@/lib/service-worker";
 import { loadMods } from "@/lib/mods/mod-loader";
 import { watchForUpdates } from "@/lib/build-update";
 import { useLiveHeartbeat } from "@/lib/net/live-heartbeat";
-import { Toast } from "@/components/ui";
+import { Button, Toast } from "@/components/ui";
 import { browserStore, classifyRenderer, knownRenderer, takeSafeStart, takeWeakGpuStart, weakGpuStartOpen } from "@/lib/render/gpu-health";
 import { mobileClassGpu } from "@/lib/vr/headset";
 import { loadPlayerSettings, savePlayerSettings } from "@/lib/settings/player-settings";
@@ -46,6 +47,15 @@ function applyWeakGpuStart(store: ReturnType<typeof browserStore>): string | nul
   return tr("game.trackGate.weakGpu");
 }
 
+/** What shows instead of the game when it has no circuit to open: none in this copy, or the first one wouldn't load */
+const NoCircuit: React.FC<{ title: string; children: React.ReactNode; action: React.ReactNode }> = ({ title, children, action }) => (
+  <main className="lc-ui-zoom flex min-h-dvh flex-col items-center justify-center gap-4 bg-lc-void px-6 text-center">
+    <h1 className="lc-h2 m-0 text-lc-chalk">{title}</h1>
+    <p className="lc-body m-0 max-w-[52ch] text-balance text-lc-fog">{children}</p>
+    {action}
+  </main>
+);
+
 /**
  * Activates the chosen circuit before the simulator mounts, and remounts it (fresh scene, physics and
  * menus) when the player picks another one from the title menu.
@@ -57,6 +67,8 @@ export const TrackGate: React.FC = () => {
   /** The circuit the simulator is mounted on (null before the first load lands) */
   const trackIdRef = useRef<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** Nothing to drive: "none" when this copy lists no circuit, "failed" when the first one to open didn't load */
+  const [noCircuit, setNoCircuit] = useState<"none" | "failed" | null>(null);
   const [safeStartNotice, setSafeStartNotice] = useState<string | null>(null);
   /** Bumped to mount the circuit again from scratch (a new canvas and WebGL context, after the old one was lost) */
   const [mount, setMount] = useState(0);
@@ -82,20 +94,31 @@ export const TrackGate: React.FC = () => {
         setError(tr("game.trackGate.loadFailedStaying", { circuit: getTrackInfo(current).name }));
         return;
       }
-      // The first load has nothing to stay on: the default circuit ships with the bundle
-      console.warn("Track load failed, using the default circuit:", err);
+      // The first load has nothing to stay on: the default circuit, fetched as every circuit is
+      const fallback = startTrackId();
+      console.warn(`Track load failed, opening ${fallback ?? "no circuit"}:`, err);
       try {
-        await activateTrack(DEFAULT_TRACK_ID);
+        if (!fallback || fallback === id) throw err;
+        await activateTrack(fallback);
       } catch (fallbackErr) {
-        // This only fails if the bundled circuit is broken too
+        if (req !== requestRef.current) return;
+        // Offline, or the circuits' host is down: nothing to mount until one loads
         console.error("Default circuit fallback failed:", fallbackErr);
+        setNoCircuit("failed");
+        return;
       }
       if (req !== requestRef.current) return;
-      trackIdRef.current = DEFAULT_TRACK_ID;
-      setTrackId(DEFAULT_TRACK_ID);
-      setError(tr("game.trackGate.loadFailedDefault", { circuit: getTrackInfo(DEFAULT_TRACK_ID).name }));
+      trackIdRef.current = fallback;
+      setTrackId(fallback);
+      setError(tr("game.trackGate.loadFailedDefault", { circuit: getTrackInfo(fallback).name }));
     }
   }, []);
+
+  /** The first circuit again, after it failed to load */
+  const retryFirst = useCallback(() => {
+    setNoCircuit(null);
+    void select(loadStoredTrackId());
+  }, [select]);
 
   useEffect(() => {
     registerAssetCache();
@@ -105,7 +128,11 @@ export const TrackGate: React.FC = () => {
     // The installed mod packages' circuits and cars join the lists first: a stored choice may name one of them
     void loadMods()
       .catch((err) => console.error("Mod loading failed:", err))
-      .then(() => select(loadStoredTrackId()));
+      .then(() => {
+        // A copy of the repository without the hosted circuits, and no mod package with one of its own
+        if (TRACKS.length === 0) setNoCircuit("none");
+        else return select(loadStoredTrackId());
+      });
   }, [select]);
 
   useEffect(() => {
@@ -123,6 +150,34 @@ export const TrackGate: React.FC = () => {
     return () => window.clearTimeout(id);
   }, [error]);
 
+  if (noCircuit === "none") {
+    return (
+      <NoCircuit
+        title={tr("game.trackGate.noCircuitsTitle")}
+        action={
+          <Button href={`${HOSTED_ORIGIN}/play`} variant="primary">
+            {tr("game.trackGate.playOnSite")}
+          </Button>
+        }
+      >
+        {tr("game.trackGate.noCircuits")}
+      </NoCircuit>
+    );
+  }
+  if (noCircuit === "failed") {
+    return (
+      <NoCircuit
+        title={tr("game.trackGate.firstLoadFailedTitle")}
+        action={
+          <Button onClick={retryFirst} variant="primary">
+            {tr("game.trackGate.retry")}
+          </Button>
+        }
+      >
+        {tr("game.trackGate.firstLoadFailed")}
+      </NoCircuit>
+    );
+  }
   if (!trackId) return null;
   return (
     <>

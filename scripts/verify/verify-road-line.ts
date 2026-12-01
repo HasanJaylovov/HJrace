@@ -5,6 +5,7 @@
  *
  *   npx tsx scripts/verify/verify-road-line.ts
  */
+import '../lib/needs-rise';
 import { readFileSync } from 'node:fs';
 import { getActiveTrackData, planCheckFor, racingLineFor, setActiveTrack, type AiPlanCheck, type RawTrackJson } from '../../src/lib/track-data';
 import { aiLineOffsetM } from '../../src/lib/sim/speed-profile';

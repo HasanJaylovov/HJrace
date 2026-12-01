@@ -9,6 +9,7 @@
  *  5. Tactical AI ERS intent (conserve/balanced/attack, SoC hysteresis, anti-flicker hold timer)
  *  6. Full headless multi-car race sanity check on rwanda_official_short
  */
+import '../lib/needs-rise';
 import { readFileSync } from 'node:fs';
 import { vehicleModelSpec } from '../../src/lib/cars/vehicle-models';
 import { AiOpponentField, aiDriversFor } from '../../src/lib/sim/ai-opponents';

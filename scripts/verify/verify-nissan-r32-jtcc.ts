@@ -9,6 +9,7 @@
  * the axles), the shifts, the driver aids through the simulator adapter, then autopilot laps of Rwanda against the GT3's.
  * The ranges are what the mod's data gives in Assetto Corsa terms, not tuned to these numbers.
  */
+import '../lib/needs-rise';
 import { SIM_REALISM_FLAGS } from '../../src/lib/sim/sim-realism';
 import * as THREE from 'three';
 import { getActiveTrackData } from '../../src/lib/track-data';

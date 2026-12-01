@@ -983,7 +983,13 @@
     "graphicsLow": "Graphics set to Low after GPU reset.",
     "weakGpu": "Graphics set to Medium with Automatic quality for this graphics card. You can change it in Settings.",
     "loadFailedStaying": "Track load failed. Staying on {circuit}.",
-    "loadFailedDefault": "Track load failed. Loaded {circuit}."
+    "loadFailedDefault": "Track load failed. Loaded {circuit}.",
+    "noCircuitsTitle": "No circuits in this copy",
+    "noCircuits": "The game's circuits are hosted on librecorsa.org, and this copy doesn't carry them. Play on the site instead.",
+    "playOnSite": "Play on librecorsa.org",
+    "firstLoadFailedTitle": "The circuit didn't load",
+    "firstLoadFailed": "Check your internet connection, then try again.",
+    "retry": "Try again"
   },
   "source": {
     "sourceOf": "Source of {title}",

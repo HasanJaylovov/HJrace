@@ -12,6 +12,7 @@
  * are what the mod's data gives in Assetto Corsa terms (its tables, gearing, turbo, brake torque and tyre data), not
  * tuned to these numbers.
  */
+import '../lib/needs-rise';
 import * as THREE from 'three';
 import { readFileSync } from 'node:fs';
 import { getActiveTrackData } from '../../src/lib/track-data';

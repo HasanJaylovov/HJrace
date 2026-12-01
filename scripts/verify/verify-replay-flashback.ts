@@ -10,6 +10,7 @@
  *
  * Run: npx tsx scripts/verify/verify-replay-flashback.ts
  */
+import '../lib/needs-rise';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';

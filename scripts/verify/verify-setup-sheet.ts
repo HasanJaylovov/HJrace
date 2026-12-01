@@ -7,6 +7,7 @@
  * burn. That more fuel is a slower lap is verify-fuel-lap-time.ts.
  * Run: npx tsx scripts/verify/verify-setup-sheet.ts
  */
+import "../lib/needs-rise";
 import {
   clampChassisSetup,
   DEFAULT_CHASSIS_SETUP,

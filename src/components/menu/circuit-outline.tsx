@@ -3,14 +3,7 @@
 import React, { useEffect, useReducer, useState } from "react";
 import { buildHudMap, mapPoint, SECTOR_COLORS, type HudMap } from "@/components/hud/styles/hud-style-parts";
 import { withBasePath } from "@/lib/base-path";
-import {
-  ACTIVE_TRACK_ID,
-  DEFAULT_TRACK_ID,
-  DEFAULT_TRACK_JSON,
-  getTrackData,
-  type RawTrackJson,
-  type TrackMetaExtras,
-} from "@/lib/track-data";
+import { ACTIVE_TRACK_ID, getTrackData, type RawTrackJson, type TrackMetaExtras } from "@/lib/track-data";
 import type { TrackInfo } from "@/lib/track-registry";
 
 /** Circuit outline from a centreline: a volt thumbnail, or coloured by sector with the flow dashes */
@@ -91,10 +84,9 @@ function outlineNow(t: TrackInfo): HudMap | null | undefined {
     if (performance.now() - failed < RETRY_AFTER_MS) return null;
     failedAt.delete(t.id);
   }
-  let map: HudMap | undefined;
-  if (t.id === ACTIVE_TRACK_ID) map = buildHudMap(getTrackData());
-  else if (t.id === DEFAULT_TRACK_ID || !t.dataUrl) map = outlineOfRaw(DEFAULT_TRACK_JSON);
-  if (map) outlines.set(t.id, map);
+  if (t.id !== ACTIVE_TRACK_ID) return undefined;
+  const map = buildHudMap(getTrackData());
+  outlines.set(t.id, map);
   return map;
 }
 

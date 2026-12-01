@@ -1,5 +1,6 @@
 /**
- * The official Rwanda layout (public/tracks/rwanda_official/, built by scripts/tracks/rwanda-official/): it is listed as a
+ * The official Rwanda layout (public/tracks/rwanda_official/, built by scripts/tracks/rwanda-official/, both hosted on
+ * librecorsa.org only: `npm run fetch-dev-content` fetches the circuit, and the suite skips without it): it is listed as a
  * second layout of the Rwanda venue, its track data is a closed anticlockwise 5.86 km lap with 17 corners, and the model
  * the physics drives on agrees with that data: the road is where the samples say, to the centimetre, the barriers
  * stand where the data puts them all the way round, kerbs, run-off and pit lane carry their surfaces, the start
@@ -7,13 +8,13 @@
  * towers, nothing in the file comes from the fan-made layout's source, and no tree stands on the track. Where the other
  * lap's road leaves this one, it is off the track, and a car that takes it does not get a lap out of it.
  *
- *   npx tsx scripts/verify/verify-rwanda-official.ts
+ *   NEXT_PUBLIC_HOSTED_CONTENT=1 npx tsx scripts/verify/verify-rwanda-official.ts
  */
 import * as THREE from 'three';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
-import { REPO_TRACK_IDS } from '../../src/lib/hosted-content';
+import { REPO_TRACK_IDS, trackListed } from '../../src/lib/hosted-content';
 import { F12026CarSim } from '../../src/lib/sim/f12026-car/F12026CarSim';
 import { LapClock } from '../../src/lib/sim/race-session';
 import { stretchTimeS } from '../../src/lib/sim/course-limits';
@@ -25,6 +26,7 @@ import { resolveSurfaceTable } from '../../src/lib/sim/track-surfaces';
 import { evaluateSampleLateralHeightM, getActiveTrackData, setActiveTrack, type RawTrackJson } from '../../src/lib/track-data';
 import { CIRCUIT_VENUES, DEFAULT_TRACK_ID, TRACKS } from '../../src/lib/track-registry';
 import { loadGlbGeometry } from '../lib/glb-geometry';
+import { skipSuiteWithout } from '../lib/hosted-files';
 
 // The circuit is one built scene with two laps: the Grand Prix layout (the default) and the short one (`short`)
 const SHORT = process.argv.includes('short');
@@ -34,6 +36,8 @@ const DIR = `public/tracks/${ID}`;
 const WANT = SHORT
   ? { layout: 'Short layout', lengthM: 5340, samples: 1068, turns: 14, straightM: 880, stepM: 0.035, gradeMax: 0.16, modelM: 0.075, cameras: 11 }
   : { layout: 'Grand Prix layout', lengthM: 5895, samples: 1179, turns: 17, straightM: 990, stepM: 0.02, gradeMax: 0.15, modelM: 0.06, cameras: 12 };
+
+skipSuiteWithout(`public/tracks/${BASE}/track_data.json`, `public/tracks/${BASE}_short/track_data.json`, `public/tracks/${BASE}/${BASE}.glb`, `public/tracks/${BASE}/scenery/foliage.glb`);
 
 let passed = 0;
 function check(name: string, cond: boolean, detail = ''): void {
@@ -59,8 +63,8 @@ interface Meta {
 
 console.log('Circuit list');
 const info = TRACKS.find((t) => t.id === ID);
-check('the layout is listed', !!info && info.layout === WANT.layout && info.quality === 'original');
-check('it is in the repository', REPO_TRACK_IDS.has(ID));
+check('the layout is listed', !!info && info.layout === WANT.layout && info.quality === 'original', trackListed(ID) ? '' : 'run with NEXT_PUBLIC_HOSTED_CONTENT=1');
+check('it is hosted, not in the repository', !REPO_TRACK_IDS.has(ID));
 const venue = CIRCUIT_VENUES.find((v) => v.layouts.some((l) => l.id === ID));
 check('RISE Motordrome offers the short lap, then the Grand Prix lap', venue?.name === 'RISE Motordrome' && venue.layouts.map((l) => l.id).join() === `${BASE}_short,${BASE}`, `${venue?.name}: ${venue?.layouts.map((l) => l.layout).join(' | ')}`);
 check('the short lap is the default circuit and heads the list', DEFAULT_TRACK_ID === `${BASE}_short` && TRACKS[0].id === DEFAULT_TRACK_ID);

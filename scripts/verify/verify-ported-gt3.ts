@@ -4,6 +4,7 @@
  * Run with: npx tsx scripts/verify/verify-ported-gt3.ts
  */
 
+import "../lib/needs-rise";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import * as THREE from "three";

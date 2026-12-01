@@ -229,9 +229,7 @@ If you built with `--no-compress`, run `npm run compress-tracks` to meshopt-comp
 Every circuit lives under `public/tracks/<id>/` as two core files:
 
 - **`<id>.glb`:** Must contain `Track_Collider_Road` (a clean drivable physics surface extending `1.6 m` past each road edge) and `Track_Collider_Wall` (barriers). Drivable and off-track meshes carry `userData.surface` (`road`, `kerb`, `sausage`, `runoff`, `pitlane`, `gravel`, or `grass`) and optional `userData.grip`, named `Track_Surface_Road`, `Track_Surface_Kerb`, `Track_Surface_Runoff`, `Track_Surface_Gravel`, and `Track_Surface_Grass` by the converters. See the header comment in `src/lib/sim/f12026-car/TrackColliderQuery.ts` for the full collider contract.
-- **`track_data.json`:** Stores metadata, DRS zones, TV cameras, turn markers, sectors, starting grid, pit lane, and dense spline samples (position, width, banking, racing lines, kerbs, run-off, and wall offsets). Inspect `public/tracks/rwanda_official/track_data.json` and `src/lib/track-data.ts` as the canonical reference.
-
-For an advanced, fully scripted Blender build (complete with custom terrain, kerbs, and scenery), see `scripts/tracks/rwanda-official/` and its README, which generates RISE Motordrome directly.
+- **`track_data.json`:** Stores metadata, DRS zones, TV cameras, turn markers, sectors, starting grid, pit lane, and dense spline samples (position, width, banking, racing lines, kerbs, run-off, and wall offsets). Inspect `src/lib/track-json.ts` (the file's layout) and `src/lib/track-data.ts` as the canonical reference, and RISE Motordrome's own file for a full example (`npm run fetch-dev-content` puts it in `public/tracks/rwanda_official/`).
 
 ## Licences
 

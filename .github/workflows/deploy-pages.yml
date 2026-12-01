@@ -35,6 +35,12 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
+      # Hosted on librecorsa.org, not in the checkout: most suites drive on RISE Motordrome. If the site can't be
+      # reached (a deploy that would fix it must still go out), those suites skip and the step's warning says why
+      - name: Fetch RISE Motordrome and the LC26
+        run: npm run fetch-dev-content
+        continue-on-error: true
+
       - name: Verify suites
         run: npm run verify
 
@@ -67,10 +73,8 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      # The repository keeps the default car's raw GLB the authoring scripts edit; the site ships it
-      # meshopt-compressed (16 → 6 MB). RISE Motordrome's model is compressed when it is built
-      # (scripts/tracks/rwanda-official/post.mjs); its foliage stays raw: it is instance transforms and textures,
-      # which meshopt makes bigger, not smaller.
+      # A car GLB the repository keeps raw, for the authoring scripts to edit, ships meshopt-compressed (the LC25's
+      # is committed compressed already, and the hosted cars go up to R2 compressed: npm run upload-hosted).
       - name: Compress models for the download
         run: |
           node scripts/cars/compress-car-glb.mjs --all

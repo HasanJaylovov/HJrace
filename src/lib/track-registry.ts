@@ -1,8 +1,8 @@
 /**
- * Circuits the simulator offers, as listed in public/tracks/index.json: RISE Motordrome (built for LibreCorsa,
- * scripts/tracks/rwanda-official), hand-built sim circuits (scripts/tracks/port_ac_track.py) and community scans
- * (scripts/tracks/build_track.py), each written to public/tracks/<id>/. The default circuit ships inside the bundle
- * (track-data.ts imports its JSON); the others' track data is fetched when the player picks one.
+ * Circuits the simulator offers, as listed in public/tracks/index.json: RISE Motordrome (built for LibreCorsa),
+ * hand-built sim circuits (scripts/tracks/port_ac_track.py) and community scans (scripts/tracks/build_track.py), each
+ * written to public/tracks/<id>/ and hosted on librecorsa.org (hosted-content.ts). A circuit's track data is fetched
+ * when it opens, the default one's too.
  */
 import trackIndex from "../../public/tracks/index.json";
 import { text as tx } from "@/lib/text";
@@ -98,7 +98,7 @@ export interface TrackInfo {
   lengthM: number;
   turns: number;
   direction: string;
-  /** Track data JSON (relative to the base path); the default circuit's is also in the bundle */
+  /** Track data JSON (relative to the base path) */
   dataUrl?: string;
   /** Model attribution (CC BY 4.0 scans or AC track mods) */
   credit?: TrackCredit;
@@ -275,6 +275,10 @@ export function getTrackInfo(id: string): TrackInfo {
   return TRACKS[0];
 }
 
+/** The circuit a first start opens: the default one, else (a copy that doesn't list it) the first this copy lists */
+export const startTrackId = (): string | undefined =>
+  TRACKS.some((t) => t.id === DEFAULT_TRACK_ID) ? DEFAULT_TRACK_ID : TRACKS[0]?.id;
+
 /** A circuit's own starting time of day (index.json `defaultTimeOfDay`); undefined for most, and for an unknown value */
 export function trackDefaultTimeOfDay(id: string): TimeOfDayId | undefined {
   const value = TRACKS.find((t) => t.id === id)?.defaultTimeOfDay;
@@ -309,7 +313,7 @@ export function loadStoredTrackId(): string {
   } catch {
     // Storage unavailable
   }
-  return DEFAULT_TRACK_ID;
+  return startTrackId() ?? DEFAULT_TRACK_ID;
 }
 
 function storeTrackId(id: string): void {
@@ -323,7 +327,7 @@ function storeTrackId(id: string): void {
 let activateGen = 0;
 
 /**
- * Fetches (when needed) and activates a circuit; resolves once `setActiveTrack` has run. A call overtaken by a later
+ * Fetches and activates a circuit; resolves once `setActiveTrack` has run. A call overtaken by a later
  * one rejects instead of activating: the active track is global, and a slow fetch must not replace a newer choice.
  * That holds even when the later call fails: TrackGate keeps only its latest pick's result too, so an older pick
  * landing afterwards would leave the global out of step with the circuit on screen. A failed call never changes the
@@ -334,18 +338,14 @@ export async function activateTrack(id: string, opts?: { remember?: boolean }): 
   if (!TRACKS.some((t) => t.id === id)) throw new Error(`Unknown circuit "${id}"`);
   const gen = ++activateGen;
   const info = getTrackInfo(id);
-  if (info.id === DEFAULT_TRACK_ID || !info.dataUrl) {
-    // In the bundle already
-    setActiveTrack(DEFAULT_TRACK_ID);
-  } else {
-    const res = await fetch(withBasePath(info.dataUrl));
-    if (!res.ok) throw new Error(`Track data ${info.dataUrl}: HTTP ${res.status}`);
-    const json = (await res.json()) as RawTrackJson;
-    if (gen !== activateGen) throw new Error(`Circuit "${id}" was superseded by a later choice`);
-    // A package's track data names its model and scenery by paths in the package
-    const raw = info.mod ? resolveModTrackUrls(json, info.mod.packageId) : json;
-    setActiveTrack(info.id, raw);
-  }
+  if (!info.dataUrl) throw new Error(`Circuit "${id}" has no track data`);
+  const res = await fetch(withBasePath(info.dataUrl));
+  if (!res.ok) throw new Error(`Track data ${info.dataUrl}: HTTP ${res.status}`);
+  const json = (await res.json()) as RawTrackJson;
+  if (gen !== activateGen) throw new Error(`Circuit "${id}" was superseded by a later choice`);
+  // A package's track data names its model and scenery by paths in the package
+  const raw = info.mod ? resolveModTrackUrls(json, info.mod.packageId) : json;
+  setActiveTrack(info.id, raw);
   // A career round's circuit is the round's, not the player's next pick
   if (opts?.remember !== false) storeTrackId(info.id);
   return info;

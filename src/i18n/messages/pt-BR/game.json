@@ -973,7 +973,13 @@
     "graphicsLow": "Qualidade gráfica definida como Baixa após reinício da GPU.",
     "weakGpu": "Qualidade gráfica definida como Média com Qualidade automática para esta placa de vídeo. Você pode mudar isso em Configurações.",
     "loadFailedStaying": "Falha ao carregar a pista. Continuando em {circuit}.",
-    "loadFailedDefault": "Falha ao carregar a pista. {circuit} carregado."
+    "loadFailedDefault": "Falha ao carregar a pista. {circuit} carregado.",
+    "noCircuitsTitle": "Nenhuma pista nesta cópia",
+    "noCircuits": "As pistas do jogo ficam hospedadas em librecorsa.org, e esta cópia não as inclui. Jogue no site.",
+    "playOnSite": "Jogar em librecorsa.org",
+    "firstLoadFailedTitle": "A pista não carregou",
+    "firstLoadFailed": "Verifique sua conexão com a internet e tente de novo.",
+    "retry": "Tentar de novo"
   },
   "source": {
     "sourceOf": "Fonte de {title}",
