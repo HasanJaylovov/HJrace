@@ -2126,17 +2126,17 @@ export function createPostFx(
       renderPass.needsDepthBlit = false;
       return;
     }
-    // Non-MSAA single-pass clouds straight to screen: inputBuffer is never written to after RenderPass, so clouds can
-    // sample inputBuffer.depthTexture directly without a full-screen depth blit.
-    const directDepth = !bloomOn && composer.multisampling === 0 && composer.inputBuffer.depthTexture;
-    if (directDepth && cloudsPlainPass) {
-      if (cloudsPlainPass.getDepthTexture() !== directDepth) cloudsPlainPass.setDepthTexture(directDepth);
+    // The clouds and the aerial perspective read the scene buffer's own depth texture, as the ambient occlusion does:
+    // three resolves it right after the scene render (MSAA or not) and again after a pass that draws into the buffer
+    // (the windscreen water), and nothing else writes it before the terminal pass. The composer's copy of it was a
+    // full-screen depth blit every frame on High (two in cockpit rain) that gave the clouds the same values
+    const depth = composer.inputBuffer.depthTexture;
+    if (depth) {
+      for (const pass of [cloudsPlainPass, cloudsPass, aerialPass]) if (pass && pass.getDepthTexture() !== depth) pass.setDepthTexture(depth);
       renderPass.needsDepthBlit = false;
     } else {
       const stable = (composer as unknown as { stableDepthTexture?: THREE.DepthTexture | null }).stableDepthTexture ?? null;
-      if (cloudsPlainPass && stable && cloudsPlainPass.getDepthTexture() !== stable) cloudsPlainPass.setDepthTexture(stable);
-      if (cloudsPass && stable && cloudsPass.getDepthTexture() !== stable) cloudsPass.setDepthTexture(stable);
-      if (aerialPass && stable && aerialPass.getDepthTexture() !== stable) aerialPass.setDepthTexture(stable);
+      for (const pass of [cloudsPlainPass, cloudsPass, aerialPass]) if (pass && stable && pass.getDepthTexture() !== stable) pass.setDepthTexture(stable);
       renderPass.needsDepthBlit = true;
     }
   };
