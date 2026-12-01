@@ -47,7 +47,7 @@ import { rollingFormationStep } from '@/lib/sim/race-start';
 import { carAheadOnRoad, earnedAtDetection, WetDrsLockout, type OvertakingRaceControl } from '@/lib/sim/overtaking-rules';
 import { requiresTwoDryCompounds, twoDryCompoundRuleSatisfied } from '@/lib/sim/race-rules';
 import { isRearFlapAllowedInWet } from '@/lib/sim/wet-tyres';
-import type { DnfReason, RaceStatus, RacingLineId, TireCompound, VehicleModelId } from '@/types/f1';
+import type { DnfReason, RaceStatus, RacingLineId, TireCompound, TrackSamplePoint, VehicleModelId } from '@/types/f1';
 import { AiCarControl, aiControlTraits, KNOCK_LATERAL_MS, KNOCK_WALL_MS, KNOCK_YAW_RADS, type AiControlCarState } from '@/lib/sim/ai-car-control';
 import { CarDamage, worldToCarLocal, type CarDamageSnapshot, type DamageLevel, type DamageReport } from '@/lib/sim/car-damage';
 import {
@@ -127,6 +127,15 @@ import {
 const clamp = (x: number, lo: number, hi: number): number => (x < lo ? lo : x > hi ? hi : x);
 const EMPTY_AI_INPUTS = Object.freeze({});
 const _aiSampleBuf = createTrackSampleBuffer();
+/**
+ * Samples read at once and dropped, one buffer per use so none overwrites a sample another still reads: planTraffic's
+ * look-aheads, the path check, headings across the road, world velocities across it, and the learner and flag judges
+ */
+const _aiAheadBuf = createTrackSampleBuffer();
+const _aiPathBuf = createTrackSampleBuffer();
+const _aiHeadingBuf = createTrackSampleBuffer();
+const _aiLateralBuf = createTrackSampleBuffer();
+const _aiJudgeBuf = createTrackSampleBuffer();
 
 // The drivers (a table the lobby reads too, without the field): ai-drivers.ts
 export { AI_DRIVERS, AI_RESERVE_DRIVERS, aiDriversFor, aiRaceCodes, type AiDriverDef } from './ai-drivers';
@@ -2502,7 +2511,7 @@ export class AiOpponentField implements AiRace {
     }
     const learner = car.learner;
     if (!learner) return;
-    const sample = this.track.getSampleAtDistance(sim.sMeters);
+    const sample = this.sampleInto(sim.sMeters, _aiJudgeBuf);
     let maxSlip = 0;
     for (const w of sim.wheels) maxSlip = Math.max(maxSlip, w.combinedSlipNorm);
     const sr = t.wheelSlipRatios;
@@ -2615,7 +2624,7 @@ export class AiOpponentField implements AiRace {
       const yellowFlag = this.yellowLevelAt(me.sMeters);
       const yellow = yellowFlag > 0 || vscActive;
       const wetLap1Caution = car.clock.lapsDone === 0 && wetLevel > 0.5 ? 0.25 * wetLevel : 0;
-      const aheadSample = this.track.getSampleAtDistance((me.sMeters + Math.max(12, me.vxMs * 0.6)) % L);
+      const aheadSample = this.sampleInto((me.sMeters + Math.max(12, me.vxMs * 0.6)) % L, _aiAheadBuf);
       const tightCorridor = Math.max(
         tightCorridorFactor({ halfWidthM: sample.width / 2, curvatureAbs: Math.abs(sample.curvature), refSpeedMs: sample.optimalSpeedKmh / 3.6 }),
         tightCorridorFactor({ halfWidthM: aheadSample.width / 2, curvatureAbs: Math.abs(aheadSample.curvature), refSpeedMs: aheadSample.optimalSpeedKmh / 3.6 })
@@ -2839,7 +2848,7 @@ export class AiOpponentField implements AiRace {
           // Its wake runs down its line: where it is off its own line, carried onto ours here. The line swings across the
           // road between two cars 15 m apart, and the raw offset pulled the follower off its line through a kink and
           // read as "out of the wake" when it wasn't, so it pulled out far too early and lost the tow
-          const aLatHere = line + aLat - aiLineOffsetM(this.track.getSampleAtDistance(ahead.sim.sMeters), me.racingLineId);
+          const aLatHere = line + aLat - aiLineOffsetM(this.sampleInto(ahead.sim.sMeters, _aiAheadBuf), me.racingLineId);
           const roomRight = half - aLat;
           const roomLeft = aLat + half;
           // A pass that can't draw alongside before the corner is a lunge: wait for the next straight
@@ -2847,7 +2856,7 @@ export class AiOpponentField implements AiRace {
             ? me.vxMs
             : ownCorners
               ? sampleGrid(ownCorners.v, me.sMeters + distToCorner, ownCorners.track.ds)
-              : (this.track.getSampleAtDistance((me.sMeters + distToCorner) % L).optimalSpeedKmh / 3.6) * car.pace;
+              : (this.sampleInto((me.sMeters + distToCorner) % L, _aiAheadBuf).optimalSpeedKmh / 3.6) * car.pace;
           const brakingZone = brakingDistanceM(me.vxMs, cornerV, effDecel);
           const insideRoom = insideSign > 0 ? roomRight : insideSign < 0 ? roomLeft : Math.max(roomLeft, roomRight);
           const outsideRoom = insideSign > 0 ? roomLeft : insideSign < 0 ? roomRight : Math.min(roomLeft, roomRight);
@@ -3061,7 +3070,7 @@ export class AiOpponentField implements AiRace {
         ? me.vxMs
         : ownCorners
           ? sampleGrid(ownCorners.v, me.sMeters + distToDefCorner, ownCorners.track.ds)
-          : (this.track.getSampleAtDistance((me.sMeters + distToDefCorner) % L).optimalSpeedKmh / 3.6) * car.pace;
+          : (this.sampleInto((me.sMeters + distToDefCorner) % L, _aiAheadBuf).optimalSpeedKmh / 3.6) * car.pace;
       const moveRunM = me.vxMs * (Math.abs(defendTo - me.lateralOffsetM) / (3.2 * wetBiasScale) + 0.3);
       const roomToMove = onStartLane || distToDefCorner - brakingDistanceM(me.vxMs, defCornerV, effDecel) > moveRunM;
       // Off the grid, wait until the car has got going (`hasLaunched`) so launch acceleration isn't scrubbed by early swerves
@@ -3260,7 +3269,7 @@ export class AiOpponentField implements AiRace {
       let passBlocked = false;
       if (craft.passTargetId !== null && ahead && ahead.id === craft.passTargetId && aheadGap > 0.5 * CAR_LEN_M) {
         // (both off their lines: where we will be against where it is, carried onto our line here)
-        const aheadOff = ahead.sim.lateralOffsetM - aiLineOffsetM(this.track.getSampleAtDistance(ahead.sim.sMeters), me.racingLineId);
+        const aheadOff = ahead.sim.lateralOffsetM - aiLineOffsetM(this.sampleInto(ahead.sim.sMeters, _aiAheadBuf), me.racingLineId);
         if (Math.abs(biasTarget - aheadOff) < Math.min(CAR_WID_M + 0.35, passSpacing - 0.1)) {
           passBlocked = true;
           speedCap = Math.min(speedCap, followCapMs(ahead.sim, aheadGap - CAR_LEN_M, this.rc, this.followStopDecelMs2, this.dryFollowStopDecelMs2));
@@ -3611,7 +3620,7 @@ export class AiOpponentField implements AiRace {
       const t = k * PATH_STEP_S;
       const s = travelM(meV, meA, t);
       this.pathS[k - 1] = s;
-      this.pathLine[k - 1] = aiLineOffsetM(this.track.getSampleAtDistance((meS + s) % L), me.racingLineId) - line;
+      this.pathLine[k - 1] = aiLineOffsetM(this.sampleInto((meS + s) % L, _aiPathBuf), me.racingLineId) - line;
     }
     // Where we will be across the road: on our way to the line and bias, from where the car is heading now (the tracker
     // takes a moment to bring it back: on a corner exit a car moving across at 4 m/s was a metre past its line, into the
@@ -3640,7 +3649,7 @@ export class AiOpponentField implements AiRace {
       const oV = Math.max(0, os.vxMs);
       const oA = (os.telemetry.longitudinalG ?? 0) * 9.81;
       const oLat = human ? this.lateralSpeedMs(os) : 0;
-      const oLine0 = human ? 0 : aiLineOffsetM(this.track.getSampleAtDistance(os.sMeters), os.racingLineId);
+      const oLine0 = human ? 0 : aiLineOffsetM(this.sampleInto(os.sMeters, _aiPathBuf), os.racingLineId);
       // (the guess grows less sure further ahead for the player's car only: another AI car runs down its own line, and
       // with the margin grown for it too, a car pulling out to pass at the passing spacing saw a conflict and gave up)
       const spreadS = human ? PATH_SPREAD_MS : 0;
@@ -3662,7 +3671,7 @@ export class AiOpponentField implements AiRace {
           const oMove = !human && this.rc.predictAiLat > 0 ? this.rc.predictAiLat * this.predictShare * clamp(o.biasTargetM - o.biasM, -o.biasRateMs * t, o.biasRateMs * t) : 0;
           const oN = human
             ? os.lateralOffsetM + oLat * Math.min(t, 0.5)
-            : os.lateralOffsetM + aiLineOffsetM(this.track.getSampleAtDistance((os.sMeters + travelM(oV, oA, t)) % L), os.racingLineId) - oLine0 + oMove;
+            : os.lateralOffsetM + aiLineOffsetM(this.sampleInto((os.sMeters + travelM(oV, oA, t)) % L, _aiPathBuf), os.racingLineId) - oLine0 + oMove;
           // (crossing to its other side is running through it: measured on our side of it)
           const short = widGap + spreadN * t - away * (myN(k, car.biasM, b1) - oN);
           if (short > 0) {
@@ -3711,7 +3720,7 @@ export class AiOpponentField implements AiRace {
 
   /** A world velocity's part across the road at lap distance `s` (m/s, + right) */
   private lateralSpeedOf(s: number, vx: number, vz: number): number {
-    const b = this.track.getSampleAtDistance(s).binormal;
+    const b = this.sampleInto(s, _aiLateralBuf).binormal;
     const bl = Math.hypot(b.x, b.z) || 1;
     return (vx * b.x + vz * b.z) / bl;
   }
@@ -3898,9 +3907,17 @@ export class AiOpponentField implements AiRace {
     return this.rc.yawMargin * (CAR_LEN_M - CAR_WID_M) * Math.abs(Math.sin(this.worldHeading(other) - meHeading));
   }
 
+  /**
+   * The track's sample at lap distance `s`, written into `out` where the circuit can (no new sample each call): read
+   * it before the next lookup into the same buffer
+   */
+  private sampleInto(s: number, out: TrackSamplePoint): TrackSamplePoint {
+    return this.track.getSampleAtDistanceInto ? this.track.getSampleAtDistanceInto(s, out) : this.track.getSampleAtDistance(s);
+  }
+
   /** Heading against the track direction (rad, ±π) */
   private headingErr(sim: SimulatorCar): number {
-    const sample = this.track.getSampleAtDistance(sim.sMeters);
+    const sample = this.sampleInto(sim.sMeters, _aiHeadingBuf);
     const q = sim.worldQuaternion;
     const heading = Math.atan2(2 * (q.x * q.z + q.w * q.y), 1 - 2 * (q.x * q.x + q.y * q.y));
     const err = heading - Math.atan2(sample.tangent.x, sample.tangent.z);
@@ -4031,7 +4048,7 @@ export class AiOpponentField implements AiRace {
     const cars: PassCar[] = [];
     for (const c of this.cars) {
       if (c === me) continue;
-      const sample = this.track.getSampleAtDistance(c.sim.sMeters);
+      const sample = this.sampleInto(c.sim.sMeters, _aiJudgeBuf);
       const gone = this.offRoad(c) || c.retired || c.finishTimeS !== null;
       const off = Math.abs(c.sim.lateralOffsetM) > sample.width / 2 + 1;
       const wrongWay = Math.abs(this.headingErr(c.sim)) > Math.PI / 2;
@@ -4072,7 +4089,7 @@ export class AiOpponentField implements AiRace {
     const cars: BlueFlagCar[] = [];
     for (const c of this.cars) {
       if (c === me) continue;
-      const sample = this.track.getSampleAtDistance(c.sim.sMeters);
+      const sample = this.sampleInto(c.sim.sMeters, _aiJudgeBuf);
       const gone = this.offRoad(c) || c.retired || c.finishTimeS !== null;
       const off = Math.abs(c.sim.lateralOffsetM) > sample.width / 2 + 1;
       const behindM = (((me.sim.sMeters - c.sim.sMeters) % L) + L) % L;
