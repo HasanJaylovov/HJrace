@@ -238,8 +238,8 @@ function startHelper() {
       } else if (line.startsWith("LOG ")) {
         const msg = line.slice(4);
         console.log(msg);
-        // DirectInput refusing a property with ERROR_BUSY: another program has the wheel (reported by vAzhure)
-        if (msg.includes(WHEEL_BUSY) && !wheelBusy) {
+        // Some drivers reject the optional autocentre property even when Acquire and constant force succeed.
+        if (msg.includes(WHEEL_BUSY) && !msg.startsWith("The wheel refused SetProperty(autocentre)") && !wheelBusy) {
           wheelBusy = true;
           status = { ...status, ok: false, error: WHEEL_BUSY_MESSAGE };
           console.log(WHEEL_BUSY_MESSAGE.replace("Controls → Wheel", "the game's Controls → Wheel") + ".");
