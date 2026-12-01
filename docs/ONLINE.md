@@ -165,12 +165,12 @@ The **Time Trials** view pairs the rotating **Weekly challenge** with permanent 
 - **Schedule:** Weeks run from **Monday 00:00 UTC** to the next Monday (`YYYY-Www` ISO week IDs), following a curated 48-week rotation through the week of **4 October 2027** before looping.
 - **Fixed rules per week:** Every driver runs the same circuit, car, assists, and realism preset. Every fourth week enforces **Pro** assists with **Full** realism; all other weeks use **Semi** assists with **Standard** realism.
 - **Dual board posting:** Valid weekly challenge laps post to both the dedicated weekly board (**This week's times**, with physics version picker) and the circuit's regular open board. Laps only qualify for the weekly board if driven under that week's rules and uploaded before the week closes; late uploads still post to the open board.
-- **Custom setups:** Garage setups remain open on the weekly challenge (only fuel load and tyre compound are locked).
+- **Fixed setup (from week 2026-W50, Monday 7 December 2026):** Everyone drives the car's own chassis setup, tyre pressures and aero package, at the week's time of day (the circuit's own on a night circuit, otherwise golden hour) with the clock stopped. Every run starts on the car's own electronics (brake bias, traction control, ABS and the other in-car dials), which you can change from the car while driving; a flying restart keeps your settings. Only laps driven on the whole fixed setup reach that week's board (they still post to the open board otherwise). Earlier weeks kept garage setups open, with only fuel load and tyre compound locked.
 
 ### Middle Gear Lap Board
 
 - **Permanent benchmark:** Always active (`event: "middle-gear"`) in the **Suzuki Liana 1.6** around **Dunsfold Aerodrome**.
-- **Fixed factory setup:** Unlike the rotating weekly challenge, Middle Gear locks chassis and tyre setup to the factory baseline (with lowest fuel), **Semi** assists, and **Standard** realism so every driver runs an identical car.
+- **Fixed factory setup:** Middle Gear locks chassis and tyre setup to the factory baseline (with lowest fuel), **Semi** assists, and **Standard** realism so every driver runs an identical car.
 - **`S.T.I.G.` badge:** Middle Gear never expires and does not award rotating weekly medals. Instead, whoever holds **P1** on the current shipping physics revision wears the live **`S.T.I.G.`** badge everywhere on the boards; the badge moves automatically as soon as someone beats the record.
 
 ### Ghosts, setups, and lap telemetry
