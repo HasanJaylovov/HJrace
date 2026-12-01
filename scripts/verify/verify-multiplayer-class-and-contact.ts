@@ -17,7 +17,8 @@ import { RaceServer, RACE_SERVER_ID } from '../../cloudflare/api/race';
 import { RoomServer } from '../../cloudflare/api/room';
 import type { Env } from '../../cloudflare/api/types';
 import { VEHICLE_MODELS, vehicleModelSpec } from '../../src/lib/cars/vehicle-models';
-import { raceRules, raceSlot, RACE_COUNTDOWN_MS } from '../../src/lib/net/race-schedule';
+import { raceSlot, RACE_COUNTDOWN_MS } from '../../src/lib/net/race-schedule';
+import { scheduledRace } from '../../src/lib/net/race-rotation';
 import {
   decodeState,
   encodeState,
@@ -136,11 +137,11 @@ async function main() {
   // ---------------------------------------------------------------------------
   console.log('\n== 2. Open LC-LMDH RaceServer enforcement');
   {
-    // Week of 16 Nov 2026 is ["le_mans_82", "lc-lmdh"]
-    const SLOT_S = 1200;
+    // The week of 16 Nov 2026 races at Le Mans in the LC-LMDH: its hourly race at 12:00 on the 18th
+    const SLOT_S = 900;
     const lmdhSlot = raceSlot(Math.ceil(Date.UTC(2026, 10, 18, 12) / (SLOT_S * 1000)), SLOT_S);
-    const rules = raceRules(lmdhSlot);
-    check('selected open race slot is Le Mans LC-LMDH', rules.race.trackId === 'le_mans_82' && rules.race.vehicle === 'lc-lmdh');
+    const rules = { race: scheduledRace(lmdhSlot.index, SLOT_S) };
+    check('selected open race slot is Le Mans LC-LMDH', rules.race.trackId === 'le_mans_82' && rules.race.vehicle === 'lc-lmdh' && rules.race.weekly);
 
     let nowMs = lmdhSlot.startsMs - 5 * 60_000;
     const state = fakeState();

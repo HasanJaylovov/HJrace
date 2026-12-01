@@ -9,7 +9,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { RaceServer } from '../../cloudflare/api/race';
 import type { D1Database, Env } from '../../cloudflare/api/types';
-import { raceRules, raceSlot, RACE_COUNTDOWN_MS, type RaceSlot } from '../../src/lib/net/race-schedule';
+import { raceSlot, RACE_COUNTDOWN_MS, type RaceSlot } from '../../src/lib/net/race-schedule';
+import { scheduledRace } from '../../src/lib/net/race-rotation';
 import { encodeState, PROTOCOL_VERSION, sanitizeControl, stateInfoJson, vehicleClassOf, type ControlMessage, type LobbyState, type RaceStartInfo, type StewardCall } from '../../src/lib/net/wire';
 import type { CarClassId } from '../../src/lib/cars/car-registry';
 import type { StatePacketFields } from '../../src/lib/net/state-codec';
@@ -34,15 +35,18 @@ Object.assign(globalThis, {
 // The server logs a missing table as an error; the checks below look at the tables themselves
 const quiet = console.error;
 
-const SLOT_S = 1200;
-const slot = raceSlot(Math.ceil(Date.UTC(2026, 10, 11, 12) / (SLOT_S * 1000)) + 1, SLOT_S);
+const SLOT_S = 900;
+/** A scheduled race's rules as the server sets them: its pair */
+const raceRules = (at: RaceSlot) => ({ race: scheduledRace(at.index, SLOT_S) });
+// 12:00 on 11 Nov 2026: the hour's race, the week's (RISE in the 2026 prototype, an F1-class car)
+const slot = raceSlot(Math.ceil(Date.UTC(2026, 10, 11, 12) / (SLOT_S * 1000)), SLOT_S);
 const rules = raceRules(slot);
 const V = String(PROTOCOL_VERSION);
 const token = (c: string) => c.repeat(16);
-/** A race slot in the first week from `slot` on whose scheduled races are in a car of `classId` (two years at most) */
+/** The first race slot from `slot` on (a week at most) whose race is in a car of `classId` */
 const slotOfClass = (classId: CarClassId): RaceSlot | null => {
-  for (let w = 0; w < 104; w++) {
-    const at = raceSlot(slot.index + w * ((7 * 86_400) / SLOT_S), SLOT_S);
+  for (let w = 0; w < 7 * 96; w++) {
+    const at = raceSlot(slot.index + w, SLOT_S);
     if (vehicleClassOf(raceRules(at).race.vehicle) === classId) return at;
   }
   return null;

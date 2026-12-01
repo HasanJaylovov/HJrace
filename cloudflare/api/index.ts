@@ -37,7 +37,10 @@
  * totals' public side scans the daily totals, so it is kept an hour (totals) or six hours (popular), and takes no
  * query string: every reader shares the one copy at the edge.
  */
-import { DEFAULT_RACE_SLOT_S, nextRaceSlot, raceSlot } from "../../src/lib/net/race-schedule";
+import { DEFAULT_RACE_SLOT_S, nextRaceSlot, RACE_SCHEDULE_VERSION, raceSlot } from "../../src/lib/net/race-schedule";
+import { racesFrom, type ScheduledRace } from "../../src/lib/net/race-rotation";
+import { PROTOCOL_VERSION } from "../../src/lib/net/wire";
+import { publicPair } from "./race";
 import { challengeProblem } from "../../src/lib/net/weekly-challenge";
 import { boardDeps, driverNameKey, ghostOf, listLaps, lookupDriver, renameDriver, submitLap } from "./board";
 import { driverRecord, listRaceResults } from "./results";
@@ -62,7 +65,7 @@ export { PresenceCounter } from "./presence";
 
 const on = (value: string | undefined): boolean => value === "on";
 
-/** Seconds between scheduled races: RACE_SLOT_S, else every 20 minutes */
+/** Seconds between scheduled races: RACE_SLOT_S, else every 15 minutes */
 export function raceSlotSeconds(env: Env): number {
   const s = Number(env.RACE_SLOT_S);
   return Number.isInteger(s) && s >= 30 && s <= 86_400 ? s : DEFAULT_RACE_SLOT_S;
@@ -252,17 +255,32 @@ export function bearerKey(request: Request): string | null {
   return m ? m[1] : null;
 }
 
-/** The next scheduled race and who is waiting for it: a read of its server, no socket */
-async function raceWaiting(races: DurableObjectNamespace, slotS: number, url: URL): Promise<{ startsMs: number; waiting: number; names: string[] }> {
-  const slot = nextRaceSlot(Date.now(), slotS);
+/** How many races a look at the schedule names: the next one and the two after */
+export const UPCOMING_RACES = 3;
+
+/**
+ * The next scheduled races and who is waiting for the first: a read of its server, no socket. Each race with its
+ * circuit, car and laps, as the server will run it (the first one's from its server once someone asked for it), and
+ * the server's clock (`now`), so a device whose clock is off still counts down to the right moment
+ */
+async function raceWaiting(
+  races: DurableObjectNamespace,
+  slotS: number,
+  url: URL,
+  nowMs: number,
+): Promise<{ now: number; startsMs: number; waiting: number; names: string[]; races: (ReturnType<typeof publicPair> & { index: number; startsMs: number })[] }> {
+  const slot = nextRaceSlot(nowMs, slotS);
   const to = new URL(url.toString());
   to.search = "";
   to.searchParams.set("peek", "1");
   const res = await races.get(races.idFromName(`race-${slotS}-${slot.index}`)).fetch(new Request(to));
-  const seen = (await res.json().catch(() => null)) as { waiting?: unknown; names?: unknown } | null;
+  const seen = (await res.json().catch(() => null)) as { waiting?: unknown; names?: unknown; race?: ScheduledRace } | null;
   const waiting = typeof seen?.waiting === "number" ? seen.waiting : 0;
   const names = Array.isArray(seen?.names) ? seen.names.filter((n): n is string => typeof n === "string") : [];
-  return { startsMs: slot.startsMs, waiting, names };
+  const upcoming = racesFrom(slot.index, UPCOMING_RACES, slotS);
+  // The next race's own server has the last word on its pair once it has one
+  if (seen?.race && typeof seen.race === "object" && seen.race.index === slot.index) upcoming[0] = seen.race;
+  return { now: nowMs, startsMs: slot.startsMs, waiting, names, races: upcoming.map((r) => ({ index: r.index, startsMs: r.startsMs, ...publicPair(r) })) };
 }
 
 /** Stand-ins for the checks (scripts/verify/verify-accounts.ts, verify-board-stats.ts): outbound fetch, clock, cache */
@@ -303,7 +321,7 @@ export async function handleApi(request: Request, env: Env, url: URL, inject: Ap
   // Who is waiting for the next race, for the Races card of anyone not in it yet: a read of its server, no socket
   if (path === "/api/races/waiting" && request.method === "GET") {
     if (!config.races || !env.RACES) return json({ ok: false, error: "Scheduled races are off" }, 404, origin);
-    return json({ ok: true, ...(await raceWaiting(env.RACES, config.raceSlotS, url)) }, 200, origin);
+    return json({ ok: true, ...(await raceWaiting(env.RACES, config.raceSlotS, url, Date.now())) }, 200, origin);
   }
 
   const race = /^\/api\/races\/(next|\d{1,12})$/.exec(path);
@@ -312,6 +330,11 @@ export async function handleApi(request: Request, env: Env, url: URL, inject: Ap
     if (env.ROOM_LIMIT) {
       const { success } = await env.ROOM_LIMIT.limit({ key: request.headers.get("CF-Connecting-IP") ?? "unknown" });
       if (!success) return json({ ok: false, error: "Too many tries, wait a minute" }, 429, origin);
+    }
+    // A game of another version, or one on the old schedule (20-minute slots, the week's pair from its own clock), is
+    // told to reload by a race server, whichever race it asked for: never sent into a race it would show as another
+    if (url.searchParams.get("v") !== String(PROTOCOL_VERSION) || url.searchParams.get("sched") !== String(RACE_SCHEDULE_VERSION)) {
+      return env.RACES.get(env.RACES.idFromName("race-update")).fetch(new Request(url, request));
     }
     // The slot comes from this clock, never the caller's: the next race, or one under way to get back into
     const nowMs = Date.now();
@@ -605,7 +628,7 @@ export async function handleApi(request: Request, env: Env, url: URL, inject: Ap
     if (path === "/api/admin/stats" && request.method === "GET" && env.BOARD_DB) {
       const races = config.races ? env.RACES : undefined;
       try {
-        const nextRace = races ? async () => (({ startsMs, waiting }) => ({ startsMs, waiting }))(await raceWaiting(races, config.raceSlotS, url)) : undefined;
+        const nextRace = races ? async () => (({ startsMs, waiting }) => ({ startsMs, waiting }))(await raceWaiting(races, config.raceSlotS, url, Date.now())) : undefined;
         const answer = await adminStats({ db: env.BOARD_DB, now: Date.now, nextRace, accountsDb: config.accounts ? env.ACCOUNTS_DB : undefined }, url);
         return json(answer.body, answer.status, origin);
       } catch (err) {

@@ -4,6 +4,7 @@
  * before use; null when races are off or the answer could not be read.
  */
 import { getOnlineConfig, onlineUrl } from "./online-config";
+import { isVehicleModelId, type VehicleModelId } from "@/types/f1";
 
 const REQUEST_TIMEOUT_MS = 8000;
 const MAX_TEXT = 64;
@@ -135,18 +136,70 @@ export async function fetchDriverRecord(name: string): Promise<DriverRecord | nu
   return parseDriverRecord(await getJson("/drivers/record", { name: trimmed }));
 }
 
-/** Who is waiting for the next scheduled race: how many, and the first few names */
+/**
+ * A scheduled race as the server announces it (cloudflare/api/race.ts `publicPair`): its circuit, car and laps are the
+ * server's word, never worked out here from this device's clock
+ */
+export interface ScheduledRaceInfo {
+  /** The race's number, when the answer said it */
+  index?: number;
+  /** When its lights start, on this device's clock (epoch ms); null when the answer did not say */
+  startsMs: number | null;
+  trackId: string;
+  vehicle: VehicleModelId;
+  /** The car shown and driven, when its vehicle has more than one (car-registry.ts) */
+  car?: string;
+  laps: number;
+  /** The hour's race on the weekly challenge's pair */
+  weekly: boolean;
+  /** The challenge week it is in ("2026-W49"): its assists and realism are the race's */
+  week: string;
+}
+
+const TRACK_ID_RE = /^[a-z0-9_]{1,48}$/;
+const CAR_ID_RE = /^[a-z0-9-]{1,48}$/;
+const WEEK_RE = /^\d{4}-W\d{2}$/;
+
+/** A race of the server's answer, its start moved onto this device's clock by `offsetMs` (device minus server); null if malformed */
+export function parseScheduledRace(v: unknown, offsetMs = 0): ScheduledRaceInfo | null {
+  if (!isRecord(v)) return null;
+  const { trackId, vehicle, car, laps, weekly, week, startsMs, index } = v;
+  if (typeof trackId !== "string" || !TRACK_ID_RE.test(trackId) || typeof vehicle !== "string" || !isVehicleModelId(vehicle)) return null;
+  if (typeof laps !== "number" || !Number.isInteger(laps) || laps < 1 || laps > 200 || typeof week !== "string" || !WEEK_RE.test(week)) return null;
+  return {
+    ...(typeof index === "number" && Number.isInteger(index) && index > 0 ? { index } : {}),
+    startsMs: typeof startsMs === "number" && Number.isFinite(startsMs) ? startsMs + offsetMs : null,
+    trackId,
+    vehicle,
+    ...(typeof car === "string" && CAR_ID_RE.test(car) ? { car } : {}),
+    laps,
+    weekly: weekly === true,
+    week,
+  };
+}
+
+/** Who is waiting for the next scheduled race (how many, the first few names), and the next races as the server will run them */
 export interface RaceWaiting {
   waiting: number;
   names: string[];
+  /** The next race and the ones after it, soonest first, their starts on this device's clock; empty from an older server */
+  races: ScheduledRaceInfo[];
 }
 
-export function parseRaceWaiting(body: unknown): RaceWaiting | null {
+/** `deviceNowMs`: this device's clock when the answer came, to put the server's starts on it (the answer's `now`) */
+export function parseRaceWaiting(body: unknown, deviceNowMs: number = Date.now()): RaceWaiting | null {
   if (!isRecord(body)) return null;
   const waiting = count(body.waiting);
   if (waiting === null) return null;
   const names = Array.isArray(body.names) ? body.names.map(text).filter((n): n is string => n !== null).slice(0, 6) : [];
-  return { waiting, names };
+  const offsetMs = typeof body.now === "number" && Number.isFinite(body.now) ? deviceNowMs - body.now : 0;
+  const races = Array.isArray(body.races)
+    ? body.races
+        .slice(0, 6)
+        .map((r) => parseScheduledRace(r, offsetMs))
+        .filter((r): r is ScheduledRaceInfo => r !== null && r.startsMs !== null)
+    : [];
+  return { waiting, names, races };
 }
 
 /** GET /api/races/waiting: for the Races card of a player not in the next race yet. Null without races or on a failed read */

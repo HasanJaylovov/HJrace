@@ -1,6 +1,6 @@
 # Racing online and lap boards
 
-LibreCorsa has four online parts: private rooms for racing friends, open races that start every 20 minutes, lap boards with Time Trials (the rotating weekly challenge plus the permanent Middle Gear Lap Board), and optional accounts that keep your names and your save across devices. On `librecorsa.org`, they run on the site's Cloudflare Worker (see [Self-hosting and the online backend](SELF-HOSTING.md) to run your own). Self-hosted copies without that backend still support peer-to-peer private rooms (via the public PeerJS broker) and save personal best laps locally in the browser.
+LibreCorsa has four online parts: private rooms for racing friends, open races that start every 15 minutes, lap boards with Time Trials (the rotating weekly challenge plus the permanent Middle Gear Lap Board), and optional accounts that keep your names and your save across devices. On `librecorsa.org`, they run on the site's Cloudflare Worker (see [Self-hosting and the online backend](SELF-HOSTING.md) to run your own). Self-hosted copies without that backend still support peer-to-peer private rooms (via the public PeerJS broker) and save personal best laps locally in the browser.
 
 ## Driver profile
 
@@ -16,6 +16,7 @@ In rooms and open races, other drivers see your **Name**, three-letter **Code**,
 1. Open **Multiplayer** from the main menu or the pause menu.
 2. Click **Host a room** to generate a 6-character room code (letters and digits, omitting `I`, `O`, `0`, and `1` to prevent typos). Use **Copy invite link** or **Share** (on devices with a native share sheet) to invite friends, or click **New room** to open a fresh lobby with a new code.
 3. Guests can enter the code under **Join a friend's room** and click **Join**, or open the invite link directly to join automatically once the circuit finishes loading.
+4. Streaming or recording? Turn on **Streamer mode** in the Private room card. It hides the room code on screen (the code, the connection lines and the join field) and takes `?room=` out of the address bar once you have joined. **Copy invite link** still copies the real link, so you can send it off stream. The choice stays on this device.
 
 A few ground rules for rooms:
 
@@ -73,16 +74,17 @@ How the track-limits rule sets score off-track strikes:
 
 ### Joining a scheduled race
 
-- Under **Multiplayer** on the main menu, the featured event card counts down to the next open race and shows the circuit, car, lap count, interval, and start.
-- Races start every **20 minutes** using the current weekly challenge's circuit and car. Lap counts are tuned for roughly 10 minutes of racing, with a minimum of 3 laps.
-- When the weekly challenge visits Dunsfold (a time-trial-only venue), open races run at **RISE Motordrome (Grand Prix layout)** in the **LC26 Prototype** instead.
+- Under **Multiplayer** on the main menu, the Races card counts down to the next open race and shows its circuit, car, lap count, interval, and start, then lists the next three races with their start times, so you can pick one and practise for it.
+- Races start every **15 minutes**. The race at the top of every hour is on the weekly challenge's circuit and car. The others come from a list of circuit and car pairs I picked (mostly GT3s, prototypes and cup cars), shuffled into a new order every day, never the same circuit or car twice in a row. The server picks each race, so the card always shows the race you will get.
+- Lap counts aim at about 8 minutes of racing at a good pace, so a slower driver still finishes in time for the next race.
+- When the weekly challenge visits Dunsfold (a time-trial-only venue), its hourly race runs at **RISE Motordrome (Grand Prix layout)** in the **LC26 Prototype** instead.
 - Click **Join next race** to register; the card previews the number of waiting drivers and a sample of their names. Click **Leave race** to withdraw at any time before entry closes.
 - Registration locks **35 seconds before the start lights** (joining later places you in the following race), with a grid cap of 16 cars.
 - Once you have joined, a **Race start** clock at the top of the screen counts down to the lights while you drive.
 
 ### Grid, start, and results
 
-- Thirty seconds before the start lights, the grid locks and every driver is placed on their grid slot and held there while the countdown runs, even from the pause menu or the main menu. Drivers who have posted a time on the current weekly challenge board line up in order of pace, followed by unranked entrants in join order. If no other human drivers join, you race against the AI field.
+- Thirty seconds before the start lights, the grid locks and every driver is placed on their grid slot and held there while the countdown runs, even from the pause menu or the main menu. Drivers line up by their best lap on that race's circuit and car on the lap boards, followed by drivers without a time there in join order. If no other human drivers join, you race against the AI field.
 - On the grid, the screen shows the tip for your launch: hold the clutch and the revs and release at lights out on a manual start (a jump start costs +5 s, or +10 s for a big one), or hold the throttle on an assisted start.
 - Everyone spawns in the scheduled car on a dry track with the week's fixed assists and realism settings.
 - The start follows the car's class. GT3 and prototype weeks start rolling, as their series do: the grid is placed in formation behind the line and held through the grid phase, then the field runs to the green flag under the rolling-start pace limiter. Every other week starts standing: five red lights illuminate one second apart and extinguish after a random hold.

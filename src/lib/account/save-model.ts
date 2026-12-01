@@ -86,6 +86,8 @@ export const KEY_CLASSES: Readonly<Record<string, KeyClass>> = {
   "librecorsa.ownRules": "device",
   // UI state
   "lc.mfdPage": "device",
+  // Streamer mode (invite-room.ts): hides private room codes on this device's screen
+  "lc.streamerMode": "device",
   // The page the Endurance and Racing line HUD layouts' paged boxes were left on
   "lc.endurancePage": "device",
   "lc.hud.racing-line.page": "device",

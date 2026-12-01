@@ -1,11 +1,16 @@
 /**
- * Scheduled races: one starts every slot (20 minutes by default) on the circuit and car the week's challenge names
- * for its races (`race`), for whoever has joined by then. The slots follow from the clock alone, so the game can count down to the next race
- * without asking the server. No three.js, no DOM: the Worker imports this file.
+ * Scheduled races: one starts every slot (15 minutes by default), for whoever has joined by then. The slots follow from
+ * the clock alone; which circuit and car each race is on, the server decides and says (race-rotation.ts). No three.js,
+ * no DOM: the Worker imports this file.
  */
-import { challengeAt, type WeeklyChallenge } from "./weekly-challenge";
 
-export const DEFAULT_RACE_SLOT_S = 20 * 60;
+export const DEFAULT_RACE_SLOT_S = 15 * 60;
+/**
+ * The schedule the game follows: the server's pairs, 15-minute slots (race-rotation.ts). The game sends it with its race
+ * socket (`sched`); a game without it (one from before, on 20-minute slots that took the week's pair from its own clock)
+ * is told to reload, never taken into a race it would show as another
+ */
+export const RACE_SCHEDULE_VERSION = 2;
 /**
  * The grid phase of an online race (ms), as ACC runs it: this long before the lights everyone in the race is put on
  * their grid slot and held there, with the countdown running, so nobody is caught mid-lap by the start (issue #222).
@@ -33,9 +38,6 @@ export const raceSlot = (index: number, slotS: number): RaceSlot => ({ index, st
 export function nextRaceSlot(nowMs: number, slotS: number = DEFAULT_RACE_SLOT_S): RaceSlot {
   return raceSlot(Math.ceil((nowMs + RACE_JOIN_CUTOFF_MS) / (slotS * 1000)), slotS);
 }
-
-/** The challenge of the week a slot's race starts in: its `race` is the circuit, car and laps */
-export const raceRules = (slot: RaceSlot): WeeklyChallenge => challengeAt(slot.startsMs);
 
 /** "12:34" until `startsMs` (never negative) */
 export function countdownLabel(startsMs: number, nowMs: number): string {

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslations } from "use-intl/react";
 import { t as tr } from "@/i18n/runtime";
 import {
@@ -53,6 +53,7 @@ import { aiSkillLabel } from "@/lib/sim/ai-tuning";
 import { ROOM_AI_SKILL_DEFAULT, roomAiSkillOf } from "@/lib/sim/room-ai-roster";
 import { mobileClassGpu } from "@/lib/vr/headset";
 import { RacesCard, type RacesCardProps } from "./RacesCard";
+import { loadStreamerMode, maskRoomCode, maskRoomCodesInText, saveStreamerMode, subscribeStreamerMode } from "@/lib/net/invite-room";
 
 export interface MultiplayerPanelProps {
   p2pStatus?: P2PConnectionStatus;
@@ -660,7 +661,10 @@ export const MultiplayerPanel: React.FC<MultiplayerPanelProps> = ({
 }) => {
   const tx = useTranslations("hud.multiplayerPanel");
   // Connect box
-  const [roomCodeInput, setRoomCodeInput] = useState(initialRoomCode);
+  // Streamer mode hides the room code wherever this panel shows it (the same choice on every screen)
+  const streamer = useSyncExternalStore(subscribeStreamerMode, () => loadStreamerMode(), () => false);
+  // An invite's code is not put in the field in streamer mode (the invite joins it anyway)
+  const [roomCodeInput, setRoomCodeInput] = useState(() => (loadStreamerMode() ? "" : initialRoomCode));
   /** What the player did last in the room card: a failed join is told at the code field */
   const [lastAction, setLastAction] = useState<"host" | "join" | null>(null);
   /** Why the typed code can't be joined, before anything is asked of the network */
@@ -837,7 +841,11 @@ export const MultiplayerPanel: React.FC<MultiplayerPanelProps> = ({
   const p2pState = p2pStatus?.state ?? "idle";
   // A failed join is said under the code field; any other failure under the room card
   const joinFailed = lastAction === "join" && p2pState === "error";
-  const joinError = joinHint ?? (joinFailed ? p2pStatus?.statusText || tx("room.joinFailed") : undefined);
+  // The connection lines name the room: masked in streamer mode, as the code is
+  const codesShown = [hostedCode, activeCode, roomCodeInput, initialRoomCode];
+  const maskCodes = (text: string) => maskRoomCodesInText(text, codesShown, streamer);
+  const joinErrorText = joinHint ?? (joinFailed ? p2pStatus?.statusText || tx("room.joinFailed") : undefined);
+  const joinError = typeof joinErrorText === "string" ? maskCodes(joinErrorText) : joinErrorText;
 
   // The room's race, worked out once for the drivers card and the settings beside it
   const view = lobby ? lobbyView(lobby) : null;
@@ -1168,11 +1176,11 @@ export const MultiplayerPanel: React.FC<MultiplayerPanelProps> = ({
               <Well className="flex flex-col gap-1 px-4 py-3">
                 <span
                   className="lc-mono text-[40px] leading-none font-bold tracking-[0.14em] break-all text-lc-chalk sm:text-[46px]"
-                  aria-label={tx("room.codeAria", { code: hostedCode })}
+                  aria-label={streamer ? tx("room.codeHiddenAria") : tx("room.codeAria", { code: hostedCode })}
                 >
-                  {hostedCode}
+                  {maskRoomCode(hostedCode, streamer)}
                 </span>
-                <span className="lc-hint">{tx("room.codeCaption")}</span>
+                <span className="lc-hint">{streamer ? tx("room.codeHiddenCaption") : tx("room.codeCaption")}</span>
               </Well>
               <div className="flex flex-wrap gap-2">
                 <Button
@@ -1214,6 +1222,10 @@ export const MultiplayerPanel: React.FC<MultiplayerPanelProps> = ({
               }}
               placeholder={tx("room.codePlaceholder")}
               maxLength={6}
+              // Streamer mode: dots as it is typed, in a plain text field (a password field would have the browser
+              // offer to save the code)
+              style={streamer ? ({ WebkitTextSecurity: "disc" } as React.CSSProperties) : undefined}
+              data-lpignore={streamer ? "true" : undefined}
               autoComplete="off"
               autoCapitalize="characters"
               autoCorrect="off"
@@ -1239,9 +1251,12 @@ export const MultiplayerPanel: React.FC<MultiplayerPanelProps> = ({
               className={`m-0 flex items-start gap-2 text-[13px] leading-snug ${p2pState === "error" ? "font-medium text-lc-loss" : "text-lc-slate"}`}
             >
               {p2pState === "error" ? <Icon name="error" size="xs" className="mt-0.5" /> : null}
-              {p2pStatus.statusText}
+              {maskCodes(p2pStatus.statusText)}
             </p>
           ) : null}
+          <SettingRow label={tx("room.streamerMode")} hint={tx("room.streamerModeHint")}>
+            <Toggle checked={streamer} onChange={(on) => saveStreamerMode(on)} />
+          </SettingRow>
         </Card>
 
         {profile ? (

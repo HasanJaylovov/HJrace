@@ -11,6 +11,8 @@
     "leave": "Leave race",
     "join": "Join next race",
     "rules": "Fixed car. Grid set by weekly challenge best lap.",
+    "gridRule": "Fixed car. Grid set by your best lap on this circuit and car.",
+    "unavailable": "This race's circuit or car isn't in this copy of the game.",
     "nobodyWaiting": "0 waiting",
     "waiting": "<b>{count, plural, one {# driver} other {# drivers}} waiting</b>",
     "waitingNames": "<b>{count, plural, one {# driver} other {# drivers}} waiting</b>: {names}",
@@ -18,7 +20,10 @@
     "topDrivers": "This week's top drivers",
     "winsPodiums": "{wins, plural, one {{wins} win} other {{wins} wins}} · {podiums, plural, one {{podiums} podium} other {{podiums} podiums}}",
     "record": "You: {starts, plural, one {{starts} race} other {{starts} races}} · {wins, plural, one {{wins} win} other {{wins} wins}} · {podiums, plural, one {{podiums} podium} other {{podiums} podiums}}",
-    "recordBest": "You: {starts, plural, one {{starts} race} other {{starts} races}} · {wins, plural, one {{wins} win} other {{wins} wins}} · {podiums, plural, one {{podiums} podium} other {{podiums} podiums}} · best P{best}"
+    "recordBest": "You: {starts, plural, one {{starts} race} other {{starts} races}} · {wins, plural, one {{wins} win} other {{wins} wins}} · {podiums, plural, one {{podiums} podium} other {{podiums} podiums}} · best P{best}",
+    "nextRaces": "Next races",
+    "raceCar": "{car} · {laps, plural, one {# lap} other {# laps}}",
+    "weekly": "Weekly"
   },
   "seatPanel": {
     "dialog": "Seat and camera, {car}",
@@ -259,6 +264,10 @@
       "title": "Private room",
       "codeAria": "Room code {code}",
       "codeCaption": "Room code",
+      "codeHiddenAria": "Room code hidden by streamer mode",
+      "codeHiddenCaption": "Room code hidden (streamer mode)",
+      "streamerMode": "Streamer mode",
+      "streamerModeHint": "Hides the room code on screen and takes it out of the address bar. Copy invite link still copies the real link.",
       "linkCopied": "Link copied",
       "copyLink": "Copy invite link",
       "share": "Share",

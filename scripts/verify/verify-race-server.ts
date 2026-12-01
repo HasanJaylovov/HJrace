@@ -12,7 +12,11 @@ import { join } from 'node:path';
 import { handleApi, onlineConfig, raceSlotSeconds } from '../../cloudflare/api/index';
 import { MAX_RACERS, RACE_SERVER_ID, RaceServer } from '../../cloudflare/api/race';
 import type { Env } from '../../cloudflare/api/types';
-import { countdownLabel, nextRaceSlot, RACE_COUNTDOWN_MS, RACE_JOIN_CUTOFF_MS, raceRules, raceSlot, type RaceSlot } from '../../src/lib/net/race-schedule';
+import { countdownLabel, nextRaceSlot, RACE_COUNTDOWN_MS, RACE_JOIN_CUTOFF_MS, RACE_SCHEDULE_VERSION, raceSlot, type RaceSlot } from '../../src/lib/net/race-schedule';
+import { racesFrom, scheduledRace } from '../../src/lib/net/race-rotation';
+import { challengeAt } from '../../src/lib/net/weekly-challenge';
+import { lapPhysicsVersion } from '../../src/lib/sim/lap-types';
+import { gridOrder } from '../../cloudflare/api/race';
 import {
   encodeState,
   MAX_STATE_PACKETS_PER_S,
@@ -33,7 +37,7 @@ import { sha256Hex } from '../../cloudflare/api/board';
 import { driverRecord, storeRaceResult } from '../../cloudflare/api/results';
 import type { R2Bucket } from '../../cloudflare/api/types';
 import type { OfficialResultRow } from '../../src/lib/net/wire';
-import { parseDriverRecord, parseWeekRaceResults } from '../../src/lib/net/race-results';
+import { parseDriverRecord, parseRaceWaiting, parseWeekRaceResults } from '../../src/lib/net/race-results';
 import { FakeSocket, fakeD1, fakeState } from '../lib/fake-cloudflare';
 
 const failures: string[] = [];
@@ -52,8 +56,11 @@ Object.assign(globalThis, {
   },
 });
 
-const SLOT_S = 1200;
-const slot = raceSlot(Math.ceil(Date.UTC(2026, 10, 11, 12) / (SLOT_S * 1000)) + 1, SLOT_S);
+const SLOT_S = 900;
+/** A slot's race as the server sets it (`race`), in the challenge week it starts in */
+const raceRules = (at: RaceSlot) => ({ ...challengeAt(at.startsMs), race: scheduledRace(at.index, SLOT_S) });
+// 12:00 on 11 Nov 2026: the hour's race, the week's own
+const slot = raceSlot(Math.ceil(Date.UTC(2026, 10, 11, 12) / (SLOT_S * 1000)), SLOT_S);
 const rules = raceRules(slot);
 let nowMs = slot.startsMs - 10 * 60_000;
 const token = (c: string) => c.repeat(16);
@@ -83,10 +90,10 @@ const lobbyOf = (ws: FakeSocket): LobbyState | undefined =>
 const startOf = (ws: FakeSocket): RaceStartInfo | undefined =>
   [...ws.sent].reverse().map((m) => sanitizeControl(m.ctl)).find((c) => c?.type === 'start')?.start as RaceStartInfo | undefined;
 const states = (ws: FakeSocket) => ws.sent.filter((m) => typeof m.peerId === 'string');
-/** A race slot in the first week from `slot` on whose scheduled races are in a car of `classId` (two years at most) */
+/** The first race slot from `slot` on (a week at most) whose race is in a car of `classId` */
 const slotOfClass = (classId: CarClassId): RaceSlot | null => {
-  for (let w = 0; w < 104; w++) {
-    const at = raceSlot(slot.index + w * ((7 * 86_400) / SLOT_S), SLOT_S);
+  for (let w = 0; w < 7 * 96; w++) {
+    const at = raceSlot(slot.index + w, SLOT_S);
     if (vehicleClassOf(raceRules(at).race.vehicle) === classId) return at;
   }
   return null;
@@ -96,7 +103,7 @@ async function main() {
   // The schedule
   check('schedule: races start on the slot, every slot', nextRaceSlot(slot.startsMs - 5 * 60_000, SLOT_S).startsMs === slot.startsMs && raceSlot(slot.index + 1, SLOT_S).startsMs - slot.startsMs === SLOT_S * 1000);
   check('schedule: too close to the lights, the next race is the one after', nextRaceSlot(slot.startsMs - RACE_JOIN_CUTOFF_MS + 1, SLOT_S).index === slot.index + 1 && nextRaceSlot(slot.startsMs - RACE_JOIN_CUTOFF_MS, SLOT_S).index === slot.index);
-  check('schedule: this week has a time trial that is not raced on, so its races are on another circuit and car', rules.trackId === 'dunsfold' && rules.race.trackId !== rules.trackId && rules.race.vehicle !== rules.vehicle);
+  check('schedule: this week has a time trial that is not raced on, so its hourly race is on another circuit and car', rules.trackId === 'dunsfold' && rules.race.weekly && rules.race.trackId === rules.race.trackId && rules.race.trackId !== rules.trackId && rules.race.vehicle !== rules.vehicle);
   check('schedule: a race is run to the rules of its week', rules.trackId.length > 0 && rules.race.laps >= 1 && rules.startsMs <= slot.startsMs && slot.startsMs < rules.endsMs);
   check('schedule: the grid forms 30 s before the lights, and entries close 5 s before that', RACE_COUNTDOWN_MS === 30_000 && RACE_JOIN_CUTOFF_MS === 35_000);
   check('schedule: joining once the grid has formed is joining the race after', nextRaceSlot(slot.startsMs - 20_000, SLOT_S).index === slot.index + 1 && nextRaceSlot(slot.startsMs - 34_000, SLOT_S).index === slot.index + 1);
@@ -106,10 +113,21 @@ async function main() {
   // The week's challenge times: Bea has one, so she starts ahead of Al, who joined first
   const db = fakeD1(['0001_lap_boards.sql', '0002_race_results.sql'].map((f) => readFileSync(join(__dirname, '../../cloudflare/migrations', f), 'utf8')).join('\n'));
   await db
-    .prepare("INSERT INTO laps (id, track_id, vehicle, physics, event, assists, realism, surface, compound, name_key, driver_name, driver_code, lap_time_ms, s1_ms, s2_ms, s3_ms, recorded_at, created_at) VALUES ('x', ?, ?, 2, ?, 'pro', 'full', 'dry', 'soft', 'bea', 'Bea', 'BEA', 90000, 1, 1, 1, 1, 1)")
-    .bind(rules.trackId, rules.vehicle, rules.id)
+    .prepare("INSERT INTO laps (id, track_id, vehicle, physics, event, assists, realism, surface, compound, name_key, driver_name, driver_code, lap_time_ms, s1_ms, s2_ms, s3_ms, recorded_at, created_at) VALUES ('x', ?, ?, ?, '', 'pro', 'full', 'dry', 'soft', 'bea', 'Bea', 'BEA', 90000, 1, 1, 1, 1, 1)")
+    .bind(rules.race.trackId, rules.race.vehicle, lapPhysicsVersion(rules.race.vehicle, rules.race.trackId))
     .run();
-  let server = new RaceServer(state, { BOARD_DB: db } as unknown as Env, () => nowMs);
+  // The board reads, counted: the grid takes one query for the race, whoever is in it
+  let lapQueries = 0;
+  const countingDb = new Proxy(db, {
+    get: (target, key) =>
+      key === 'prepare'
+        ? (sql: string) => {
+            if (/FROM laps/.test(sql)) lapQueries++;
+            return target.prepare(sql);
+          }
+        : (target as unknown as Record<string | symbol, unknown>)[key],
+  });
+  let server = new RaceServer(state, { BOARD_DB: countingDb } as unknown as Env, () => nowMs);
   const join_ = async (peer: string, tok: string, name?: string) => {
     const ws = new FakeSocket();
     await server.connect(ws, peer, tok, slot, V);
@@ -123,6 +141,12 @@ async function main() {
   check('a look at the race before anyone joins: nobody waiting, and nothing set up', before.waiting === 0 && before.names.length === 0 && state.alarmMs === null, JSON.stringify(before));
   const al = await join_('peer_al', token('a'), 'Al');
   check('an entrant is welcomed with the start time, then the lobby', al.sent[0].t === 'welcome' && al.sent[0].startsMs === slot.startsMs && sanitizeControl(al.sent[1].ctl)?.type === 'lobby' && al.sent[1].from === RACE_SERVER_ID);
+  const welcomed = al.sent[0].race as { trackId: string; vehicle: string; laps: number; week: string; weekly: boolean } | undefined;
+  check(
+    'the welcome carries the race\'s circuit, car, laps and week, as the server set them',
+    welcomed?.trackId === rules.race.trackId && welcomed.vehicle === rules.race.vehicle && welcomed.laps === rules.race.laps && welcomed.week === rules.id && welcomed.weekly === true,
+    JSON.stringify(welcomed),
+  );
   check('the grid alarm is set for 30 s before the lights', state.alarmMs === slot.startsMs - 30_000);
   const lobby = lobbyOf(al);
   check('the lobby names the server as host and the week\'s circuit, car and laps', lobby?.hostId === RACE_SERVER_ID && lobby.settings.trackId === rules.race.trackId && lobby.settings.vehicle === rules.race.vehicle && lobby.settings.laps === rules.race.laps && lobby.race === null);
@@ -192,12 +216,14 @@ async function main() {
   nowMs = slot.startsMs - RACE_COUNTDOWN_MS;
   await server.webSocketMessage(al, JSON.stringify({ ctl: { type: 'ping', t0: 9 }, from: 'peer_al' }));
   await server.webSocketMessage(bea, JSON.stringify({ ctl: { type: 'ping', t0: 9 }, from: 'peer_bea' }));
+  lapQueries = 0;
   await server.alarm();
+  check('the grid reads the boards once for the race (one D1 query, not one per entrant)', lapQueries === 1, String(lapQueries));
   const start = startOf(al);
   check('at the alarm everyone gets the same start', start !== undefined && JSON.stringify(start) === JSON.stringify(startOf(bea)));
   check('the start comes 30 s before the lights: the grid phase', start !== undefined && start.lightsStartHostMs - nowMs === 30_000);
   check('the lights are on the server\'s clock at the slot time', start?.lightsStartHostMs === slot.startsMs && start.trackId === rules.race.trackId && start.vehicle === rules.race.vehicle && start.laps === rules.race.laps);
-  check('the grid: this week\'s fastest first, then the order they joined; no one who never said hello', start?.grid.join() === 'peer_bea,peer_al', start?.grid.join());
+  check('the grid: the fastest on the board of that circuit and car first, then the order they joined; no one who never said hello', start?.grid.join() === 'peer_bea,peer_al', start?.grid.join());
   check('every lobby from now on carries the race', lobbyOf(al)?.race?.id === start?.id);
   check(
     "an F1 week's race stands (#289): the lobby says so before the grid, the start too, with a hold after the fifth light",
@@ -321,6 +347,9 @@ async function main() {
   const newer = new FakeSocket();
   await busy.connect(newer, 'peer_newer', token('n'), slot, String(PROTOCOL_VERSION + 1));
   check('a game of another version (an older one says none) is told to reload', older.last()?.t === 'update' && newer.last()?.t === 'update' && older.closed !== null && newer.closed !== null);
+  const oldSchedule = new FakeSocket();
+  await busy.connect(oldSchedule, 'peer_old_sched', token('s'), slot, V, null, null);
+  check('a game on the old schedule (no `sched`: 20-minute slots, the week\'s pair) is told to reload', oldSchedule.last()?.t === 'update' && oldSchedule.closed !== null);
 
   // Through the API
   let routed = '';
@@ -330,12 +359,66 @@ async function main() {
     const url = new URL(`https://librecorsa.org${path}`);
     return handleApi(new Request(url), e, url);
   };
-  check('config: races on with the switch and the binding, every 20 minutes', onlineConfig(live).races && onlineConfig(live).raceSlotS === 1200 && !onlineConfig({ ...live, ONLINE_RACES: 'off' }).races);
-  check('config: the slot length can be set, within reason', raceSlotSeconds({ RACE_SLOT_S: '60' } as Env) === 60 && raceSlotSeconds({ RACE_SLOT_S: '1' } as Env) === 1200);
-  const next = await api('/api/races/next?peer=peer_x&token=aaaaaaaaaaaaaaaa&slot=1&slotS=1', live);
-  const wanted = nextRaceSlot(Date.now(), 1200).index;
-  check('GET /api/races/next goes to the next race by the server\'s clock, whatever the caller says', (await next.text()) === 'race' && routed.startsWith(`race-1200-${wanted} `) && routed.includes(`slot=${wanted}`) && routed.includes('slotS=1200'), routed);
-  check('a race far in the past or the future is not found', (await api('/api/races/5', live)).status === 404 && (await api(`/api/races/${wanted + 50}`, live)).status === 404);
+  check('config: races on with the switch and the binding, every 15 minutes', onlineConfig(live).races && onlineConfig(live).raceSlotS === 900 && !onlineConfig({ ...live, ONLINE_RACES: 'off' }).races);
+  check('config: the slot length can be set, within reason', raceSlotSeconds({ RACE_SLOT_S: '60' } as Env) === 60 && raceSlotSeconds({ RACE_SLOT_S: '1' } as Env) === 900);
+  const VS = `v=${PROTOCOL_VERSION}&sched=${RACE_SCHEDULE_VERSION}`;
+  const next = await api(`/api/races/next?peer=peer_x&token=aaaaaaaaaaaaaaaa&slot=1&slotS=1&${VS}`, live);
+  const wanted = nextRaceSlot(Date.now(), 900).index;
+  check('GET /api/races/next goes to the next race by the server\'s clock, whatever the caller says', (await next.text()) === 'race' && routed.startsWith(`race-900-${wanted} `) && routed.includes(`slot=${wanted}`) && routed.includes('slotS=900'), routed);
+  check('a race far in the past or the future is not found', (await api(`/api/races/5?${VS}`, live)).status === 404 && (await api(`/api/races/${wanted + 50}?${VS}`, live)).status === 404);
+  // A game from before (no `sched`), asking for the next race or for its 20-minute race back: a race server that only
+  // tells it to reload, never a race
+  routed = '';
+  await api(`/api/races/next?peer=peer_x&token=aaaaaaaaaaaaaaaa&v=${PROTOCOL_VERSION}`, live);
+  const oldNext = routed;
+  routed = '';
+  await api(`/api/races/${nextRaceSlot(Date.now(), 1200).index - 1}?peer=peer_x&token=aaaaaaaaaaaaaaaa&v=${PROTOCOL_VERSION}`, live);
+  check('an old game (no `sched`) goes to the server that tells it to reload, for the next race and for one under way', oldNext.startsWith('race-update ') && routed.startsWith('race-update '), `${oldNext} | ${routed}`);
+  {
+    const refuser = new RaceServer(fakeState(), {} as Env, () => nowMs);
+    let accepted: FakeSocket | null = null;
+    Object.assign(globalThis, { WebSocketPair: class { 0 = new FakeSocket(); 1 = new FakeSocket(); constructor() { accepted = this[1]; } } });
+    // (Node refuses a 101 Response: what matters is what the socket was told)
+    await refuser.fetch(new Request(`https://librecorsa.test/api/races/123?peer=peer_x&token=aaaaaaaaaaaaaaaa&v=${PROTOCOL_VERSION}`, { headers: { Upgrade: 'websocket' } })).catch(() => null);
+    const told = accepted as FakeSocket | null;
+    check('and that server says "update" and closes, whatever slot was asked for', told !== null && told.last()?.t === 'update' && told.closed !== null, JSON.stringify(told?.sent));
+  }
+  // A look at the next races: three, as the server will run them, the first as its own server has it
+  {
+    const peeked = { ...scheduledRace(nextRaceSlot(Date.now(), 900).index, 900), trackId: 'vir' };
+    const peekRaces = { idFromName: (name: string) => ({ toString: () => name }), get: () => ({ fetch: async () => new Response(JSON.stringify({ waiting: 2, names: ['Al', 'Bea'], race: peeked })) }) };
+    const res = await api('/api/races/waiting', { ONLINE_RACES: 'on', RACES: peekRaces } as unknown as Env);
+    const body = (await res.json()) as { now: number; startsMs: number; waiting: number; races: { index: number; startsMs: number; trackId: string; vehicle: string; laps: number; weekly: boolean; week: string; lapS?: number }[] };
+    const want = racesFrom(nextRaceSlot(body.now, 900).index, 3, 900);
+    check(
+      'GET /api/races/waiting: the next three races with circuit, car, laps and start, and the server\'s clock',
+      body.races.length === 3 && Math.abs(body.now - Date.now()) < 5000 && body.races.every((r, i) => r.index === want[i].index && r.startsMs === want[i].startsMs && r.laps > 0 && r.lapS === undefined) && body.races[1].trackId === want[1].trackId && body.waiting === 2,
+      JSON.stringify(body.races.map((r) => `${r.index} ${r.trackId} ${r.vehicle}`)),
+    );
+    check('and the next one\'s pair is its own server\'s once it has one', body.races[0].trackId === 'vir');
+    const client = parseRaceWaiting(body);
+    check('the game reads the same races from it', client?.races.length === 3 && client.races.map((r) => r.trackId).join() === body.races.map((r) => r.trackId).join());
+  }
+  // A race kept by a server from before (no pair stored): nobody is taken in, and its alarm tells whoever is left to
+  // reload and closes it
+  {
+    const st = fakeState();
+    const old = raceSlot(nextRaceSlot(Date.now(), 1200).index, 1200);
+    st.store.set('meta', { index: old.index, startsMs: old.startsMs });
+    const srv = new RaceServer(st, {} as Env, () => old.startsMs - 5 * 60_000);
+    const ws = new FakeSocket();
+    await srv.connect(ws, 'peer_old', token('o'), old, V);
+    check('a race kept from before the server chose the pairs takes nobody: told to reload', ws.last()?.t === 'update' && ws.closed !== null && st.store.has('meta') && (st.store.get('meta') as { pair?: unknown } | undefined)?.pair === undefined);
+    await srv.alarm();
+    check('and its alarm closes it without a grid', st.store.size === 0);
+  }
+  // The grid order
+  {
+    const times = new Map([['b', 90_000], ['c', 85_000]]);
+    const order = [{ peer: 'a', joinedMs: 1 }, { peer: 'b', joinedMs: 2 }, { peer: 'c', joinedMs: 3 }, { peer: 'd', joinedMs: 4 }].sort(gridOrder(times)).map((e) => e.peer);
+    const none = [{ peer: 'z', joinedMs: 9 }, { peer: 'y', joinedMs: 5 }].sort(gridOrder(new Map())).map((e) => e.peer);
+    check('grid order: fastest board lap first, those without a time after in join order; nobody with a time: join order', order.join() === 'c,b,a,d' && none.join() === 'y,z');
+  }
   check('races switched off: no race socket', (await api('/api/races/next', { ...live, ONLINE_RACES: 'off' })).status === 404);
 
   // A race everyone finishes: final at the last finish, no wait
@@ -345,7 +428,8 @@ async function main() {
     const srv = new RaceServer(st, { BOARD_DB: db } as unknown as Env, () => t);
     const a = new FakeSocket();
     const b = new FakeSocket();
-    const slot2 = raceSlot(slot.index + 1, SLOT_S);
+    // The next hour's race: the week's again, so the same circuit, car and laps
+    const slot2 = raceSlot(slot.index + 4, SLOT_S);
     // In before entries close (they close a little before the grid forms)
     t = slot2.startsMs - RACE_JOIN_CUTOFF_MS - 5_000;
     await srv.connect(a, 'peer_x', token('x'), slot2, V);
