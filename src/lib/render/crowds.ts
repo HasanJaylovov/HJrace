@@ -55,9 +55,20 @@ export const CROWD_RECEIVE_SHADOW_WEBGL = true;
 const WIDE_CONE_COS = -0.35;
 /** Safety margin (rad) past frustum diagonal half-angle (> acos(0.9) ≈ 25.8 deg repick turn threshold) */
 const CONE_MARGIN_RAD = THREE.MathUtils.degToRad(28);
-/** WebGL repick distance squared (25 m^2) and fallback interval (ms); Ultra/WebGPU keeps 10 m / 250 ms */
-const WEBGL_REPICK_DIST_SQ = 25 * 25;
-const WEBGL_REPICK_MS = 400;
+/**
+ * WebGL: re-pick the drawn figures every 25 m / 400 ms instead of 10 m / 250 ms. Off by default: driving toward a
+ * grandstand the seat thinning and the radius edge then move in bigger steps (figures pop in); `true` is the A/B
+ * variant. Ultra/WebGPU always keeps 10 m / 250 ms
+ */
+export const CROWD_RELAXED_REPICK_WEBGL = false;
+const WEBGL_REPICK_DIST_SQ = CROWD_RELAXED_REPICK_WEBGL ? 25 * 25 : 10 * 10;
+const WEBGL_REPICK_MS = CROWD_RELAXED_REPICK_WEBGL ? 400 : 250;
+/**
+ * WebGL: the crowd drawn with MeshLambertMaterial instead of Standard. Off by default: without the Standard material's
+ * specular, dark hair, clothes and skin read 30-55 % darker and full grandstands more contrasty; `true` is the A/B
+ * variant. Ultra/WebGPU always keeps Standard and its node patch
+ */
+export const CROWD_LAMBERT_WEBGL = false;
 
 /** Kinds of placed instance (aLook.y): the shader's modes */
 const MODE_SEATED = 0;
@@ -653,8 +664,8 @@ export function createCrowds(
 
   const uniforms = crowdUniforms;
   const onWebGPU = nodePatchesActive();
-  // Matte 2-4 px boxes on WebGL use MeshLambertMaterial (skips GGX BRDF + PMREM IBL fetch); WebGPU keeps Standard + TSL node patch
-  const material: THREE.Material = onWebGPU
+  // (CROWD_LAMBERT_WEBGL: matte 2-4 px boxes on WebGL with MeshLambertMaterial, no GGX BRDF; WebGPU keeps Standard)
+  const material: THREE.Material = onWebGPU || !CROWD_LAMBERT_WEBGL
     ? new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, metalness: 0, name: "LC_Crowd" })
     : new THREE.MeshLambertMaterial({ color: 0xffffff, name: "LC_Crowd" });
   material.onBeforeCompile = (shader) => {
@@ -674,7 +685,7 @@ export function createCrowds(
         "#include <emissivemap_fragment>\ntotalEmissiveRadiance += vCrowdFlash * vec3(40.0, 38.0, 35.0);"
       );
   };
-  material.customProgramCacheKey = () => (onWebGPU ? "lc-crowd-figure-v1" : "lc-crowd-figure-lambert-v1");
+  material.customProgramCacheKey = () => (onWebGPU || !CROWD_LAMBERT_WEBGL ? "lc-crowd-figure-v1" : "lc-crowd-figure-lambert-v1");
   applyNodePatch("crowd-figure", material, uniforms);
 
   const mesh = new THREE.Mesh(geometry, material);
