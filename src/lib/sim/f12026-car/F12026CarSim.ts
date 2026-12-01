@@ -1220,6 +1220,10 @@ const _groundProj: TrackProjectionResult = { sample: createTrackSampleBuffer(), 
 const _simProj: TrackProjectionResult = { sample: createTrackSampleBuffer(), s: 0, lateralOffset: 0, distSq: 0 };
 const _simSample: TrackSamplePoint = createTrackSampleBuffer();
 const _apSample: TrackSamplePoint = createTrackSampleBuffer();
+/** The autopilot's braking look-ahead (`autopilot`), read at once */
+const _apLookSample: TrackSamplePoint = createTrackSampleBuffer();
+/** Where the physics is on the lap (`locateProgress`): only its distance is read */
+const _progressProj: TrackProjectionResult = { sample: createTrackSampleBuffer(), s: 0, lateralOffset: 0, distSq: 0 };
 const _offTrackProbeHit = createGroundHit();
 const _planSpeedOut = { v: 0, pedalFF: 0 };
 
@@ -1697,7 +1701,9 @@ export class F12026CarSim implements SimulatorCar {
       // 2026 Straight Mode opens on every straight; the zones in the circuit's data are only some of them
       straightZones: profile.hasDrs ? straightModeWindows(track) : [],
       locateProgress: (x, z) => {
-        const p = track.projectWorldToTrack(x, z, this.progressHintS);
+        const p = track.projectWorldToTrackInto
+          ? track.projectWorldToTrackInto(x, z, _progressProj, this.progressHintS)
+          : track.projectWorldToTrack(x, z, this.progressHintS);
         this.progressHintS = p.s;
         return p.s / L;
       },
@@ -3230,7 +3236,6 @@ export class F12026CarSim implements SimulatorCar {
         : null;
     for (let d = 0; d <= 300 && !plan; d += 5) {
       const sLook = (p.s + lead + d) % L;
-      const smp = this.track.getSampleAtDistance(sLook);
       const tab = this.aiTargetSpeedMs ?? prof;
       const kTab = Math.floor((sLook / L) * tab.length) % tab.length;
       let own: number;
@@ -3242,7 +3247,15 @@ export class F12026CarSim implements SimulatorCar {
       } else {
         own = tab[kTab];
       }
-      const vC = (ggv ? own : Math.min((smp.brakeLimitKmh ?? smp.optimalSpeedKmh) / 3.6, own)) * this.aiPaceScale * ownAlienPace;
+      // (the circuit's own limit counts only without the car's GGV: the sample is looked up then alone)
+      let limit = own;
+      if (!ggv) {
+        const smp = this.track.getSampleAtDistanceInto
+          ? this.track.getSampleAtDistanceInto(sLook, _apLookSample)
+          : this.track.getSampleAtDistance(sLook);
+        limit = Math.min((smp.brakeLimitKmh ?? smp.optimalSpeedKmh) / 3.6, own);
+      }
+      const vC = limit * this.aiPaceScale * ownAlienPace;
       if (vC >= vTarget) continue;
       const a0 = ownDecelAt(vC);
       const vEst = Math.min(speed, Math.sqrt(vC * vC + 2 * a0 * d));
