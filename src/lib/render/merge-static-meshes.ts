@@ -24,12 +24,29 @@ export interface MergeStaticOptions {
   geometryCache?: Map<string, THREE.BufferGeometry>;
   /** Optional sink collecting every uncached BufferGeometry newly allocated by this call, so the caller can dispose them */
   createdGeometries?: THREE.BufferGeometry[];
+  /**
+   * Optional XZ spatial grid cell size (metres) for bucketing large scenes (circuits) so localized meshes only merge
+   * with nearby same-material neighbours, preserving frustum and shadow-cascade culling.
+   */
+  spatialCellM?: number;
+  /**
+   * When `spatialCellM` is set, meshes whose world XZ bounding-box span is at least this (m) share one circuit-wide
+   * bucket instead of straddling cell borders. Omit or set <= 0 to bucket every mesh by cell.
+   */
+  spatialWideSpanM?: number;
+  /**
+   * When `spatialCellM` is set, meshes whose world XZ bounding-box span exceeds this (m) (e.g. multi-kilometre far
+   * backdrops) stay unmerged so far-plane / ProbeReach culling can still drop them independently.
+   */
+  spatialWideMaxSpanM?: number;
 }
 
 const _invRoot = new THREE.Matrix4();
 const _rel = new THREE.Matrix4();
 const _normalMat = new THREE.Matrix3();
 const _v3 = new THREE.Vector3();
+const _worldBox = new THREE.Box3();
+const _size = new THREE.Vector3();
 
 /** Copies any BufferAttribute / InterleavedBufferAttribute (including normalized ints & Float16) into a plain Float32 BufferAttribute */
 function toFloatAttribute(attr: THREE.BufferAttribute | THREE.InterleavedBufferAttribute): THREE.BufferAttribute {
@@ -99,7 +116,8 @@ function bakeGeometry(src: THREE.BufferGeometry, matrix: THREE.Matrix4, forceNon
   }
   if (!forceNonIndexed && work.index) {
     const idx = work.index;
-    const copy = idx.count > 65535 || idx.array instanceof Uint32Array ? new Uint32Array(idx.count) : new Uint16Array(idx.count);
+    const posCount = work.attributes.position?.count ?? 0;
+    const copy = posCount > 65535 || idx.count > 65535 || idx.array instanceof Uint32Array ? new Uint32Array(idx.count) : new Uint16Array(idx.count);
     for (let i = 0; i < idx.count; i++) copy[i] = idx.getX(i);
     geom.setIndex(new THREE.BufferAttribute(copy, 1));
   }
@@ -148,10 +166,15 @@ function hasFullDrawRange(geom: THREE.BufferGeometry): boolean {
 export function mergeStaticMeshesByMaterial(root: THREE.Object3D, options: MergeStaticOptions = {}): number {
   const skip = options.skip;
   const prefix = options.namePrefix ?? "Merged";
+  const cellM = options.spatialCellM && options.spatialCellM > 0 ? options.spatialCellM : 0;
+  const wideMinM = options.spatialWideSpanM && options.spatialWideSpanM > 0 ? options.spatialWideSpanM : 0;
+  const wideMaxM = options.spatialWideMaxSpanM && options.spatialWideMaxSpanM > 0 ? options.spatialWideMaxSpanM : 0;
+  const defaultBeforeRender = THREE.Object3D.prototype.onBeforeRender;
+  const defaultAfterRender = THREE.Object3D.prototype.onAfterRender;
   root.updateMatrixWorld(true);
   _invRoot.copy(root.matrixWorld).invert();
 
-  const buckets = new Map<string, { material: THREE.Material; sig: string; meshes: THREE.Mesh[] }>();
+  const buckets = new Map<string, { material: THREE.Material; sig: string; cell: string; meshes: THREE.Mesh[] }>();
 
   const visit = (obj: THREE.Object3D) => {
     if (obj !== root && (skip?.(obj) || !obj.visible)) return;
@@ -166,19 +189,46 @@ export function mergeStaticMeshesByMaterial(root: THREE.Object3D, options: Merge
       !(mesh.material as THREE.Material).transparent &&
       mesh.geometry &&
       mesh.visible &&
+      mesh.onBeforeRender === defaultBeforeRender &&
+      mesh.onAfterRender === defaultAfterRender &&
+      !mesh.customDepthMaterial &&
+      !mesh.customDistanceMaterial &&
       Object.keys(mesh.geometry.morphAttributes).length === 0 &&
       mesh.geometry.groups.length === 0 &&
       hasFullDrawRange(mesh.geometry)
     ) {
       const sig = attributeSignature(mesh.geometry);
       if (sig) {
-        const key = `${mesh.material.uuid}|${mesh.layers.mask}|${mesh.castShadow ? 1 : 0}${mesh.receiveShadow ? 1 : 0}|${mesh.renderOrder}|${sig}`;
-        let bucket = buckets.get(key);
-        if (!bucket) {
-          bucket = { material: mesh.material, sig, meshes: [] };
-          buckets.set(key, bucket);
+        let cell = "";
+        let spatialOk = true;
+        if (cellM > 0) {
+          if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+          const geomBox = mesh.geometry.boundingBox;
+          if (!geomBox || geomBox.isEmpty()) {
+            spatialOk = false;
+          } else {
+            _worldBox.copy(geomBox).applyMatrix4(mesh.matrixWorld);
+            _worldBox.getSize(_size);
+            const span = Math.max(_size.x, _size.z);
+            if (wideMaxM > 0 && span > wideMaxM) {
+              spatialOk = false;
+            } else if (wideMinM > 0 && span >= wideMinM) {
+              cell = "wide";
+            } else {
+              _worldBox.getCenter(_v3);
+              cell = `${Math.floor(_v3.x / cellM)},${Math.floor(_v3.z / cellM)}`;
+            }
+          }
         }
-        bucket.meshes.push(mesh);
+        if (spatialOk) {
+          const key = `${mesh.material.uuid}|${cell}|${mesh.layers.mask}|${mesh.castShadow ? 1 : 0}${mesh.receiveShadow ? 1 : 0}|${mesh.renderOrder}|${mesh.frustumCulled ? 1 : 0}|${sig}`;
+          let bucket = buckets.get(key);
+          if (!bucket) {
+            bucket = { material: mesh.material, sig, cell, meshes: [] };
+            buckets.set(key, bucket);
+          }
+          bucket.meshes.push(mesh);
+        }
       }
     }
     for (const child of [...obj.children]) visit(child);
@@ -187,10 +237,11 @@ export function mergeStaticMeshesByMaterial(root: THREE.Object3D, options: Merge
 
   let saved = 0;
   let mergedIdx = 0;
-  for (const { material, sig, meshes } of buckets.values()) {
+  const sourceGeometries = options.disposeSources ? new Set<THREE.BufferGeometry>() : null;
+  for (const { material, sig, cell, meshes } of buckets.values()) {
     if (meshes.length < 2) continue;
     const cacheKey = options.geometryCache
-      ? `${prefix}|${material.name}|${sig}|${meshes.map((m) => m.geometry.uuid).join(",")}`
+      ? `${prefix}|${material.name}|${cell}|${sig}|${meshes.map((m) => m.geometry.uuid).join(",")}`
       : null;
     let combined = cacheKey ? options.geometryCache!.get(cacheKey) ?? null : null;
     if (!combined) {
@@ -212,7 +263,7 @@ export function mergeStaticMeshesByMaterial(root: THREE.Object3D, options: Merge
 
     const ref = meshes[0];
     const mergedMesh = new THREE.Mesh(combined, material);
-    mergedMesh.name = `${prefix}_${material.name || mergedIdx++}`;
+    mergedMesh.name = cell ? `${prefix}_${material.name || mergedIdx++}_${cell}` : `${prefix}_${material.name || mergedIdx++}`;
     mergedMesh.castShadow = ref.castShadow;
     mergedMesh.receiveShadow = ref.receiveShadow;
     mergedMesh.renderOrder = ref.renderOrder;
@@ -226,9 +277,18 @@ export function mergeStaticMeshesByMaterial(root: THREE.Object3D, options: Merge
         root.attach(child);
       }
       m.removeFromParent();
-      if (options.disposeSources) m.geometry.dispose();
+      if (sourceGeometries) sourceGeometries.add(m.geometry);
     }
     saved += meshes.length - 1;
+  }
+
+  // Only dispose replaced source geometries that no surviving mesh under `root` still references
+  if (sourceGeometries && sourceGeometries.size > 0) {
+    root.traverse((obj) => {
+      const m = obj as THREE.Mesh;
+      if (m.isMesh && m.geometry) sourceGeometries.delete(m.geometry);
+    });
+    for (const g of sourceGeometries) g.dispose();
   }
 
   return saved;

@@ -139,7 +139,10 @@ export function attachSceneryInstances(trackRoot: THREE.Object3D, scenery: THREE
   poolFarTileLevels(scenery, tileLods);
   for (const name of replaces) {
     const node = trackRoot.getObjectByName(name);
-    if (node) node.visible = false;
+    if (node) {
+      node.visible = false;
+      node.userData.sceneryReplaced = true;
+    }
   }
   scenery.name = scenery.name || "Scenery_Instances";
   trackRoot.add(scenery);
