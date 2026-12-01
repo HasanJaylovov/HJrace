@@ -20,7 +20,9 @@
  *    course: the lap's centreline is on the track all the way round, the old band past the cones is off it and the
  *    lane out to the cones past the old band on it. Barbagallo: past the inner edge of the raised divider on Novus
  *    Corner's exit (the divider a sausage, the side lane run-off) nothing is the track, the circuit's side of it is as it
- *    was. A fixture for that rule (`pastDrawnEdge`) in part 1.
+ *    was. Dunsfold: past the runway's drawn edge from Bentley to Bacharach (the track data up to 12 m onto the grass)
+ *    nothing is the track, the runway and the rest of the lap are as they were. A fixture for that rule (`pastDrawnEdge`)
+ *    in part 1.
  *
  *   npx tsx scripts/verify/verify-drawn-surfaces.ts
  */
@@ -374,6 +376,28 @@ if (barbagallo) {
   check("Barbagallo: the circuit's side of the divider, and the exit before and after it, are as they were", road.length === 0, road.slice(0, 12).join(' '));
   check('Barbagallo: a car beside the divider on the circuit\'s side is on the track', !carOff(barbagallo.after, 2250, -1.5) && !carOff(barbagallo.after, 2230, -1.3));
 }
+const dunsfold = load('dunsfold');
+if (dunsfold) {
+  // The runway from Bentley to Bacharach: the track data's width reaches up to 12 m past the runway's edge, on the right
+  const half = (s: number) => getActiveTrackData(1200).getSampleAtDistance(s).width / 2;
+  check('Dunsfold: a car on the grass beside the runway was on the track before', !carOff(dunsfold.before, 2450, 4) && !carOff(dunsfold.before, 2400, 6) && !carOff(dunsfold.before, 2560, 4));
+  check('and is off it now', carOff(dunsfold.after, 2450, 4) && carOff(dunsfold.after, 2400, 6) && carOff(dunsfold.after, 2560, 4));
+  const onGrass: string[] = [];
+  const offRunway: string[] = [];
+  for (let s = 2320; s <= 2618; s += 2) {
+    const edge = drawnEdge('dunsfold', s, 1);
+    if (edge >= half(s) - 0.05) continue;
+    for (const l of across(1, edge + 0.2, half(s))) if (pointOn(dunsfold.after, s, l)) onGrass.push(`${s}/${l.toFixed(1)}`);
+    for (let l = -half(s); l <= edge - 0.2; l += 0.25) if (pointOn(dunsfold.before, s, l) !== pointOn(dunsfold.after, s, l)) offRunway.push(`${s}/${l.toFixed(2)}`);
+  }
+  check('Dunsfold: past the runway\'s edge, out to the track data\'s width, nothing is the track', onGrass.length === 0, onGrass.slice(0, 12).join(' '));
+  check('Dunsfold: the runway is as it was', offRunway.length === 0, offRunway.slice(0, 12).join(' '));
+  const elsewhere: string[] = [];
+  for (const s of [2200, 2280, 2300, 2640, 2700, 100, 560, 1940])
+    for (let l = -half(s); l <= half(s); l += 0.25) if (pointOn(dunsfold.before, s, l) !== pointOn(dunsfold.after, s, l)) elsewhere.push(`${s}/${l.toFixed(2)}`);
+  check('Dunsfold: the rest of the lap is as it was', elsewhere.length === 0, elsewhere.slice(0, 12).join(' '));
+}
+
 if (failures.length) {
   console.error(`\n${failures.length} check(s) failed`);
   process.exit(1);
