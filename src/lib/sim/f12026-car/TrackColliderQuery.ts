@@ -81,9 +81,18 @@ const CAND_RAISED = 1;
 const CAND_ANY = 2;
 const CAND_DRIVE = 3;
 const CAND_OVERRIDE = 4;
-const CAND_SLOTS = 5;
+const CAND_FALLBACK = 5;
+const CAND_SLOTS = 6;
 /** Drivable ground more than this far over an overriding layer is a level of its own, not a band over it (m) */
 const OVERRIDE_REACH_M = 1.0;
+/** A fallback layer is the ground where there is none, or none within this far under it (an underpass) (m) */
+const FALLBACK_OVER_M = 1.0;
+/**
+ * The layer of the pit road's margin (track-colliders.ts `buildPitRoad`): the circuit's run-off and grass within reach
+ * of the lap's road edge where the pit road runs by, at the drawn road's height. A car coming out of the pits crosses
+ * it on its way back onto the track
+ */
+export const PIT_MARGIN_SOURCE = 'Track_Surface_Pitlane_Margin';
 
 export interface GroundHit {
   /** Contact height (world Y, m) */
@@ -150,6 +159,12 @@ interface Layer {
    * lap over it or under it is not driven on there (the pit road, track-colliders.ts)
    */
   override?: boolean;
+  /**
+   * Ground only where there is no other (`userData.fallbackGround`): the bridge over the pit lane's holes
+   * (track-colliders.ts), which lay over the ground beside a hole too and, as a drivable band, won over the lap's road
+   * collider there 2 cm under it (a dip at the lap's edge by the pit entry and exit)
+   */
+  fallback?: boolean;
 }
 
 /**
@@ -955,7 +970,8 @@ export class TrackColliderQuery implements GroundQuery {
       const isTagged = !!(src.surface ?? tagged);
       const drivable = isTagged && (DRIVABLE_SURFACES.has(surface) || (fitted && surface === 'grass'));
       const override = ud.overrideGround === true || undefined;
-      this.layers.push({ name: src.object.name, isRoadCollider, surface, grip, props, tagged: isTagged, drivable, uvScaleM, override });
+      const fallback = ud.fallbackGround === true || undefined;
+      this.layers.push({ name: src.object.name, isRoadCollider, surface, grip, props, tagged: isTagged, drivable, uvScaleM, override, fallback });
 
       src.object.updateWorldMatrix(true, true);
       src.object.traverse((o) => {
@@ -1300,6 +1316,10 @@ export class TrackColliderQuery implements GroundQuery {
     const cH = this.candH;
     const c = p * CAND_SLOTS;
     const layer = this.layers[this.triLayer[t]];
+    if (layer.fallback) {
+      if (h > cH[c + CAND_FALLBACK]) this.setCandidate(c + CAND_FALLBACK, t, u, v, h);
+      return;
+    }
     if (layer.override && h > cH[c + CAND_OVERRIDE]) this.setCandidate(c + CAND_OVERRIDE, t, u, v, h);
     if (layer.isRoadCollider) {
       if (h > cH[c + CAND_ROAD]) this.setCandidate(c + CAND_ROAD, t, u, v, h);
@@ -1384,6 +1404,14 @@ export class TrackColliderQuery implements GroundQuery {
       baseH = roadH;
       baseU = roadU;
       baseV = roadV;
+    }
+    // A fallback layer where there is no ground, or none near under it
+    const fbT = this.candT[c + CAND_FALLBACK];
+    if (fbT >= 0 && (baseT < 0 || this.candH[c + CAND_FALLBACK] > baseH + FALLBACK_OVER_M)) {
+      baseT = fbT;
+      baseH = this.candH[c + CAND_FALLBACK];
+      baseU = this.candU[c + CAND_FALLBACK];
+      baseV = this.candV[c + CAND_FALLBACK];
     }
 
     let contactT: number;
