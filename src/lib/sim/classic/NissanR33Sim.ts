@@ -106,7 +106,7 @@ export const NISSAN_R33_SIM_PROFILE: CarSimProfile = {
   fuelLPerS1000Rpm: 0.00574,
   // Levels index the electronics tables from the most intrusive (12): ABS 6 is the data's 12 %, 9 its tightest 9 %;
   // TC 10 is the dormant 10 %. The car has its ABS fitted, so Pro (no driver aids) keeps it, light: ABS 4 is the data's
-  // 14 % position, just past the slicks' 13.5 % peak
+  // 14 % position, just past the slicks' 13.5 % peak. No TC on Pro: the car has none (the dormant 10 % serves Assisted)
   assistDials: {
     pro: { tcLevel: 0, tc2Level: 6, absLevel: 4 },
     semi_pro: { tcLevel: 0, tc2Level: 6, absLevel: 6 },

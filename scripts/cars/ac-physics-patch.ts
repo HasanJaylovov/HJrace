@@ -2975,6 +2975,8 @@ export async function driveCheck(profile: CarSimProfile, opts: { lap?: boolean }
   const t100From = (blankets: boolean): number => {
     const sim = new F12026CarSim(pad, null, profile);
     sim.assistPreset = 'pro';
+    // Pro starts a car on its own TC, which the drive check runs without
+    sim.setLiveTuner({ tcLevel: 0 });
     sim.vehicle.tyreBlankets = blankets;
     sim.vehicle.coldGarageStart = !blankets;
     sim.teleportToDistance(1000, 0);
@@ -2994,6 +2996,7 @@ export async function driveCheck(profile: CarSimProfile, opts: { lap?: boolean }
   // its garage's temperature: `racesOnBlankets`), the same driver
   const run = new F12026CarSim(pad, null, profile);
   run.assistPreset = 'pro';
+  run.setLiveTuner({ tcLevel: 0 });
   run.teleportToDistance(1000, 0);
   revUp(run);
   const pedalFor = driver();
