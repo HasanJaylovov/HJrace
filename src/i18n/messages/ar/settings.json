@@ -95,13 +95,13 @@
       "details": {
         "beginner": "TC وABS كاملان، خط السباق، مساعدة التوجيه",
         "intermediate": "TC وABS، خط السباق",
-        "sim": "دون TC أو ABS أو خط سباق"
+        "sim": "دون TC أو خط سباق، وABS إن كانت السيارة مزوّدة به"
       }
     },
     "assistPreset": {
       "label": "التحكم بالجر وABS",
       "options": {
-        "pro": "معطّلة",
+        "pro": "دون TC",
         "semi_pro": "TC + ABS",
         "assisted": "كاملة"
       }
