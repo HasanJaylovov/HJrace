@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import type { VehicleModelId } from "@/types/f1";
-import { isCornerRigWebGPU, seatCorner, type WheelSeating } from "./corner-rig";
+import { isCornerRigWebGPU, seatCorner, WEBGL_FAR_OPPONENT_CONTACT_SHORTCUT, type WheelSeating } from "./corner-rig";
 import { bodyKindOf, type BodyKind } from "@/lib/cars/body-kind";
 import { carFxSlotsOf } from "./car-fx-slots";
 
@@ -161,8 +161,8 @@ export function seatContactShadow(root: THREE.Object3D, wheels?: WheelSeating): 
       hasContacts = true;
     }
   }
-  // Distant opponents (detail === 0, >= 150 m) already have physics mean contactY; skip BVH raycast on WebGL
-  const skipGround = wheels?.detail === 0 && hasContacts && !isCornerRigWebGPU();
+  // (WEBGL_FAR_OPPONENT_CONTACT_SHORTCUT: distant opponents sit on their mean physics contact, no ground probe)
+  const skipGround = WEBGL_FAR_OPPONENT_CONTACT_SHORTCUT && wheels?.detail === 0 && hasContacts && !isCornerRigWebGPU();
   const roadY = wheels ? (skipGround ? contactY : seatCorner(wheels.ground, wheels.position, wheels.quaternion, 0, 0, contactY, true)) : 0;
   mesh.position.y = roadY + LIFT_M;
 }

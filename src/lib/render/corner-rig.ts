@@ -84,13 +84,28 @@ const PROFILE_EDGE_M = 0.002;
  */
 export const WEBGL_OPPONENT_DETAIL2_MAX_M = Infinity;
 
-/** Per-frame session context set by DriveSession so WebGL-only raycast shortcuts never alter Ultra/WebGPU */
+/**
+ * WebGL: distant opponents (detail 0, 150 m or more from the player) sit their wheels and contact shadow on the physics
+ * contact instead of a ground probe of the drawn road. Off by default: on a crowned road the shadow's centre can dip
+ * under the asphalt, which a zoomed TV or replay shot of a distant car can show (detail follows the distance from the
+ * player's car, not the camera); `true` is the A/B variant
+ */
+export const WEBGL_FAR_OPPONENT_CONTACT_SHORTCUT = false;
+
+/**
+ * The session's renderer, set once when a session is built (before its warm-up seats any wheel) so the WebGL-only
+ * shortcuts never touch Ultra/WebGPU; back to WebGL when it is disposed
+ */
 let cornerRigWebGPU = false;
 const cornerRigPlayerPos = new THREE.Vector3();
 let cornerRigPlayerPosValid = false;
 
-export function setCornerRigContext(isWebGPU: boolean, playerPos?: THREE.Vector3 | null): void {
+export function setCornerRigRenderer(isWebGPU: boolean): void {
   cornerRigWebGPU = isWebGPU;
+}
+
+/** The player's car this frame (null: unknown), for WEBGL_OPPONENT_DETAIL2_MAX_M */
+export function setCornerRigContext(playerPos?: THREE.Vector3 | null): void {
   if (playerPos) {
     cornerRigPlayerPos.copy(playerPos);
     cornerRigPlayerPosValid = true;
@@ -170,7 +185,7 @@ export function cornerRoadHeight(corner: RigCorner, wheels?: WheelSeating, norma
     Math.abs(span) > 0.5 ? front.y + ((z - front.z) * (front.y - rear.y)) / span : corner.isFront ? front.y : rear.y;
   const own = tyres[corner.isFront ? (corner.isLeft ? 1 : 0) : corner.isLeft ? 3 : 2];
   // On WebGL, distant opponents (detail === 0, >= 150 m) already have physics tyre contacts and are ~3 px tall
-  if (!cornerRigWebGPU && wheels.detail === 0) return contactY;
+  if (WEBGL_FAR_OPPONENT_CONTACT_SHORTCUT && !cornerRigWebGPU && wheels.detail === 0) return contactY;
   return seatCorner(wheels.ground, wheels.position, wheels.quaternion, x, z, contactY, own.onRoad, normalInCar);
 }
 

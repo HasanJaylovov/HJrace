@@ -11,7 +11,7 @@ import { AUTOPILOT_REF_BASE, LINE_CHECK_REF_BASE, QualifyingSession } from "@/li
 import { F1Physics2026, type ControlInputs } from "@/lib/f1-physics-2026";
 import { trackColliders } from "@/lib/sim/track-colliders";
 import { boardFlyingStartPoint, type SimulatorCar } from "@/lib/sim/simulator-car";
-import { setCornerRigContext, type WheelSeating } from "@/lib/render/corner-rig";
+import { setCornerRigContext, setCornerRigRenderer, type WheelSeating } from "@/lib/render/corner-rig";
 import { meanTyreLook, setFieldTyreLook, tyreLooksFromTelemetry, type TyreLook } from "@/lib/render/tyre-look";
 import { F1AudioEngine2026 } from "@/lib/f1-audio-2026";
 import { createF1Car2026, type F1CarRig2026, type PortedSkin, type SimCarRig } from "@/lib/car-builder-2026";
@@ -1752,6 +1752,8 @@ export class DriveSession {
 
     let renderer: THREE.WebGLRenderer;
     const prepared = host.prepared ?? null;
+    // The wheels' WebGL-only seating shortcuts (corner-rig.ts): decided once, before anything is seated
+    setCornerRigRenderer(prepared !== null);
     /**
      * The bare scene (webgpu-renderer.ts): no composer, physical sky, environment bake, probe, mirrors or WebGL fences.
      * Always on a prepared WebGPU renderer, and on WebGL with `?bare` to measure the two on the same scene
@@ -7356,7 +7358,9 @@ export class DriveSession {
         const drawPlayerTelemetry = replaying ? replayPlayerTelemetry : physics.telemetry;
         playerWheels.look = tyreLooksFromTelemetry(drawPlayerTelemetry, playerTyreLooks);
         setFieldTyreLook(meanTyreLook(playerTyreLooks, fieldLookScratch));
-        setCornerRigContext(prepared !== null, renderCarPos);
+        // (the renderer again each frame too: a session disposed after this one was built must not leave it on WebGL)
+        setCornerRigRenderer(prepared !== null);
+        setCornerRigContext(renderCarPos);
         carRig.updateFromTelemetry(
           drawPlayerTelemetry,
           replaying ? 0 : physics.pitchRad,
@@ -8541,7 +8545,8 @@ export class DriveSession {
       visualFx.disposeFxPool();
       visualFx.spray.dispose();
       trackState.dispose();
-      setCornerRigContext(false, null);
+      setCornerRigContext(null);
+      setCornerRigRenderer(false);
       offroadMap?.dispose();
       grassEdge?.dispose();
       offroadUniforms.uRuts.value = 0;
