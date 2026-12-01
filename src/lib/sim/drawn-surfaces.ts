@@ -28,9 +28,10 @@
  *   wide, but its physics road is a 10.5 m band round the lap, past the cones on every corner and over grass islands
  *   on some. The track is the lane between the cones, out to their outer edges (cone-lanes.ts); the old band past
  *   them, the open pads, the other lanes and the grass islands are off it.
- * - Barbagallo: where the lap's track data reaches past the road the circuit draws (drawn-road-edges.ts, the edge the
- *   AI keeps to), the physics followed the track data. Past the drawn edge is off the track: the side lane past the
- *   raised divider on Novus Corner's exit (run-off; the divider a sausage).
+ * - Barbagallo and Dunsfold: where the lap's track data reaches past the road the circuit draws (drawn-road-edges.ts,
+ *   the edge the AI keeps to), the physics followed the track data. Past the drawn edge is off the track: the side
+ *   lane past the raised divider on Barbagallo's Novus Corner exit (run-off; the divider a sausage), the grass beside
+ *   Dunsfold's runway from Bentley to Bacharach (grass).
  *
  * Each rule takes the circuit's physics faces lying under the drawn meshes of its materials, where it applies, and
  * moves them to a `Track_Surface_<Kind>` node at their own heights: the ground the car drives on is unchanged, only
@@ -271,6 +272,19 @@ export const DRAWN_SURFACE_RULES: Readonly<Record<string, readonly DrawnSurfaceR
       overRoadCollider: true,
       within: { pastDrawnEdge: { beyondM: 3 } },
       note: "the side lane past the divider on Novus Corner's exit",
+    },
+  ],
+  // Dunsfold: on the runway from Bentley to Bacharach (s 2318-2620) the track data runs off the runway onto the grass
+  // beside it, its width up to 12 m past the runway's edge, and the converted physics called that grass road. Past the
+  // drawn runway edge (drawn-road-edges.ts) it is grass, off the track
+  dunsfold: [
+    {
+      materials: null,
+      surface: "grass",
+      from: ON_TRACK,
+      overRoadCollider: true,
+      within: { pastDrawnEdge: { beyondM: 3 } },
+      note: "the grass beside the runway from Bentley to Bacharach",
     },
   ],
   // Las Vegas Strip Circuit: fast_lane.ai ran narrower than the concrete walls on four walled straights (T12 Treasure
