@@ -77,7 +77,7 @@ interface Bot {
   vehicle?: string;
   trackId?: string;
   started: boolean;
-  /** Told the race is full: the circuit's grid seats fewer cars than the bots (grid-slots.ts `maxCarsOn`) */
+  /** Told the race is full: the circuit's grid seats fewer cars than the bots (grid-slots.ts `raceSeatsOn`) */
   full?: boolean;
   relay?: string;
   /** A race's lights out (this machine's clock is the local server's): held on the grid until then, as a car is */

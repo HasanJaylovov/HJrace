@@ -39,7 +39,7 @@ import type { R2Bucket } from '../../cloudflare/api/types';
 import type { OfficialResultRow } from '../../src/lib/net/wire';
 import { parseDriverRecord, parseRaceWaiting, parseWeekRaceResults } from '../../src/lib/net/race-results';
 import { FakeSocket, fakeD1, fakeState } from '../lib/fake-cloudflare';
-import { gridSlotsOf, maxCarsOn } from '../../src/lib/net/grid-slots';
+import { gridSlotsOf, raceSeatsOn } from '../../src/lib/net/grid-slots';
 import { MAX_BUNDLE_BYTES } from '../../src/lib/net/state-codec';
 
 const failures: string[] = [];
@@ -339,7 +339,7 @@ async function main() {
   // Full
   const packed = fakeState();
   const busy = new RaceServer(packed, {} as Env, () => slot.startsMs - 60_000, 'inline');
-  const seats = Math.min(MAX_RACERS, maxCarsOn(rules.race.trackId));
+  const seats = Math.min(MAX_RACERS, raceSeatsOn(rules.race.trackId));
   check('a race seats 24 cars, or fewer on a circuit whose grid has fewer slots', MAX_RACERS === 24 && seats === Math.min(24, gridSlotsOf(rules.race.trackId)), `${seats} on ${rules.race.trackId}`);
   const seated: FakeSocket[] = [];
   for (let i = 0; i < seats; i++) {
@@ -366,7 +366,7 @@ async function main() {
     }
     check(
       'the weekly race at Chang seats 12: the 13th entrant is told the race is full',
-      changRace.weekly && changRace.trackId === 'chang' && maxCarsOn('chang') === 12 && in12[12].last()?.t === 'full' && in12.slice(0, 12).every((ws) => ws.last()?.t !== 'full'),
+      changRace.weekly && changRace.trackId === 'chang' && raceSeatsOn('chang') === 12 && in12[12].last()?.t === 'full' && in12.slice(0, 12).every((ws) => ws.last()?.t !== 'full'),
       `${changRace.trackId} ${changRace.vehicle} weekly=${changRace.weekly}`,
     );
     t = changSlot.startsMs - RACE_COUNTDOWN_MS;
@@ -389,7 +389,7 @@ async function main() {
     let t = slot.startsMs - 40_000;
     const ticks: (() => void)[] = [];
     const srv = new RaceServer(st, {} as Env, () => t, (run) => ticks.push(run));
-    const n = Math.min(MAX_RACERS, maxCarsOn(rules.race.trackId));
+    const n = Math.min(MAX_RACERS, raceSeatsOn(rules.race.trackId));
     const cars: FakeSocket[] = [];
     for (let i = 0; i < n; i++) {
       const ws = new FakeSocket();

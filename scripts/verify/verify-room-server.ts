@@ -124,7 +124,7 @@ async function main() {
   await fullRoom.connect('host', TOKEN_A, new FakeSocket());
   const roomSeats = roomSeatsOn((await fullRoom.getRoomState()).settings.trackId);
   check('a hill climb\'s short grid doesn\'t shut a room (it races elsewhere), a race on it seats its grid', roomSeatsOn('goodwood') === roomSeatsOn(undefined) && maxCarsOn('goodwood') === 7);
-  check('a grid that runs into a corner doesn\'t shut a room either, a race on it seats what it holds (Chang 12)', roomSeatsOn('chang') === roomSeatsOn(undefined) && maxCarsOn('chang') === 12);
+  check('a private room races a grid that runs into a corner to its last slot (Chang 20; only scheduled races stop at 12)', roomSeatsOn('chang') === roomSeatsOn(undefined) && maxCarsOn('chang') === 20);
   check('a room takes 24 players (host + 23), or as many as its circuit\'s grid seats', MAX_GUESTS === 23 && roomSeats === Math.min(24, DEFAULT_GRID_SLOTS), String(roomSeats));
   const seatedGuests: FakeSocket[] = [];
   for (let i = 0; i < roomSeats - 1; i++) {

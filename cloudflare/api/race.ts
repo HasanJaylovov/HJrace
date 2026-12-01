@@ -44,7 +44,7 @@ import { RACE_COUNTDOWN_MS, RACE_JOIN_CUTOFF_MS, RACE_SCHEDULE_VERSION, raceSlot
 import { DRIVER_PACE, scheduledRace, type ScheduledRace } from "../../src/lib/net/race-rotation";
 import { lapPhysicsVersion } from "../../src/lib/sim/lap-types";
 import { addFinish, finishProblem, newResultBook, resultCloseMs, resultDue, resultMessage, setStewardTally, type FinishMessage, type ResultBook } from "../../src/lib/net/official-result";
-import { maxCarsOn, MAX_CARS } from "../../src/lib/net/grid-slots";
+import { raceSeatsOn, MAX_CARS } from "../../src/lib/net/grid-slots";
 import { SERVER_RELAY_INTERVAL_MS, StateRelay } from "../../src/lib/net/state-relay";
 import { RaceSteward, type StewardConfig, type StewardIncident, type StewardSnapshot } from "../../src/lib/net/steward/race-steward";
 import type { StewardCall, StewardCallKind } from "../../src/lib/net/wire";
@@ -360,9 +360,9 @@ export class RaceServer {
     if (book && book.firstFinishMs !== null) send(ws, this.resultText(book));
   }
 
-  /** The cars this race seats: its circuit's grid, MAX_RACERS at most (a legacy race, with no pair, takes nobody anyway) */
+  /** The cars this race seats: its circuit's grid up to its first corner (`raceSeatsOn`), MAX_RACERS at most (a legacy race, with no pair, takes nobody anyway) */
   private seats(meta: Meta): number {
-    return meta.pair ? Math.min(MAX_RACERS, maxCarsOn(meta.pair.trackId)) : MAX_RACERS;
+    return meta.pair ? Math.min(MAX_RACERS, raceSeatsOn(meta.pair.trackId)) : MAX_RACERS;
   }
 
   /**
