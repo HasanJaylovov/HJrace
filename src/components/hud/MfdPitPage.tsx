@@ -112,6 +112,16 @@ export const MfdPitPage: React.FC<{
       <div className="mt-auto flex flex-wrap items-center justify-between gap-x-2 gap-y-1 px-1.5">
         {onChange ? <DialHint pick={L.pick} change={L.change} /> : <span />}
         <span className="ms-auto flex items-center gap-2 whitespace-nowrap">
+          {pit.twoDryCompoundsRequired ? (
+            <span
+              className={`lc-chip-text rounded-full px-1.5 py-0.5 text-[9px] ${
+                pit.twoDryCompoundsSatisfied ? "bg-lc-ok/15 text-lc-ok" : "bg-lc-caution/15 text-lc-caution"
+              }`}
+              title={pit.twoDryCompoundsSatisfied ? tx("twoCompoundsDone") : tx("twoCompoundsNeeded")}
+            >
+              {tx("twoCompoundsTag")}
+            </span>
+          ) : null}
           <span className={HUD_LBL}>{tx("stops")}</span>
           <span className={`lc-data text-[12px] ${pit.stopsRequired > pit.stopsMade ? "text-lc-caution" : "text-lc-chalk"}`}>
             {pit.stopsRequired > 0 ? tx("stopsOf", { made: pit.stopsMade, required: pit.stopsRequired }) : pit.stopsMade}

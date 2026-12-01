@@ -78,6 +78,8 @@ export interface AiRace {
   pitStopsRequired: number;
   /** The race's rules close the overtaking aids inside a yellow zone (race-rules.ts) */
   lockAidsInYellow: boolean;
+  /** Open-wheel mandatory two-dry-compound rule (race-rules.ts) */
+  twoDryCompounds?: boolean;
   /** A car on this page has its overtaking aids closed by a yellow flag (a field in the worker answers there) */
   aidsLockedFor?(sim: SimulatorCar): boolean;
   /** The race rules for the player's overtaking aids apply */

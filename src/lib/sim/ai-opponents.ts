@@ -44,7 +44,9 @@ import { AiSectionLearner, loadLearnedCorners, saveLearnedCorners, type LearnedC
 import type { InterpolatedPeerState } from '@/lib/sim/multiplayer-sync';
 import type { SimulatorCar } from '@/lib/sim/simulator-car';
 import { rollingFormationStep } from '@/lib/sim/race-start';
-import { carAheadOnRoad, earnedAtDetection, type OvertakingRaceControl } from '@/lib/sim/overtaking-rules';
+import { carAheadOnRoad, earnedAtDetection, WetDrsLockout, type OvertakingRaceControl } from '@/lib/sim/overtaking-rules';
+import { requiresTwoDryCompounds, twoDryCompoundRuleSatisfied } from '@/lib/sim/race-rules';
+import { isRearFlapAllowedInWet } from '@/lib/sim/wet-tyres';
 import type { DnfReason, RaceStatus, RacingLineId, TireCompound, VehicleModelId } from '@/types/f1';
 import { AiCarControl, aiControlTraits, KNOCK_LATERAL_MS, KNOCK_WALL_MS, KNOCK_YAW_RADS, type AiControlCarState } from '@/lib/sim/ai-car-control';
 import { CarDamage, worldToCarLocal, type CarDamageSnapshot, type DamageLevel, type DamageReport } from '@/lib/sim/car-damage';
@@ -756,6 +758,8 @@ interface FieldCar {
   pitLaps: number[];
   /** Stops made this race */
   pitStops: number;
+  /** Tyre compounds this car has run during the race (starting compound + pit stops) */
+  compoundsUsed: Set<TireCompound>;
   /** Completed laps when the current tyre stint began (0 at race start, updated on pit release for out-lap warmup) */
   stintStartLap: number;
   /** Its pit box (index into the lane's boxes) */
@@ -1133,6 +1137,10 @@ export class AiOpponentField implements AiRace {
   public raceLaps = 5;
   /** Pit stops every car has to make this race (RaceSetup.pitStops); each one missed is +30 s at the flag */
   public pitStopsRequired = 0;
+  /** Open-wheel mandatory two-dry-compound rule (race-rules.ts); active when `pitStopsRequired >= 1` */
+  public twoDryCompounds = false;
+  /** Wet-to-dry 2-lap DRS re-enable lockout for rear-flap DRS races (2011–2025) */
+  private readonly wetDrsLockout = new WetDrsLockout();
   /** The circuit's pit lane (null: none, and no stops) */
   private readonly pitLane: PitLaneModel | null;
   /** The weather's tyre calls and the pit entry the cars share (pit/ai-weather-tyres.ts); made a few times a second */
@@ -1647,6 +1655,8 @@ export class AiOpponentField implements AiRace {
       car.removed = false;
       car.pitWant = null;
       car.pitStops = 0;
+      car.compoundsUsed.clear();
+      car.compoundsUsed.add(sim.tireCompound);
       car.stintStartLap = 0;
       car.pitLaps = [];
       car.lastWallDamageMs = sim.telemetry.f12026?.wallImpact?.atMs ?? 0;
@@ -1892,6 +1902,7 @@ export class AiOpponentField implements AiRace {
       pitWant: null,
       pitLaps: [],
       pitStops: 0,
+      compoundsUsed: new Set<TireCompound>([sim.tireCompound]),
       stintStartLap: 0,
       pitBox: 0,
       craft: new RacecraftMemory(),
@@ -1981,6 +1992,7 @@ export class AiOpponentField implements AiRace {
   public startRace(standing: boolean): void {
     const L = this.track.totalLengthM;
     this.raceCount++;
+    this.wetDrsLockout.reset();
     this.applyLabels();
     this.environment.reset();
     this.assignGrid();
@@ -2027,6 +2039,8 @@ export class AiOpponentField implements AiRace {
       car.removed = false;
       car.pitWant = null;
       car.pitStops = 0;
+      car.compoundsUsed.clear();
+      car.compoundsUsed.add(car.sim.tireCompound);
       car.stintStartLap = 0;
       car.pitLaps = car.ai && this.pitLane ? plannedStopLaps(this.raceLaps, this.pitStopsRequired, car.rng) : [];
       car.lastWallDamageMs = car.sim.telemetry.f12026?.wallImpact?.atMs ?? 0;
@@ -2205,6 +2219,7 @@ export class AiOpponentField implements AiRace {
     this.callWeatherStops();
     this.updateYellows(dt);
     if (!this.room) this.updateVsc(dt);
+    if (!this.room) this.updateWetDrs();
     this.sessionCalm.update(dt);
     this.planTraffic(dt);
     for (const car of this.cars) {
@@ -4105,11 +4120,29 @@ export class AiOpponentField implements AiRace {
   /** A car's overtaking aids are closed: the rules say so and it is inside someone else's yellow zone, or before a rolling start's green flag */
   public aidsLockedFor(sim: SimulatorCar): boolean {
     if (this.rollingFormation) return true;
+    if (sim.overtakingRules === 'drs-rear' && this.phase === 'racing' && this.wetDrsLockout.locked) return true;
     if (!this.lockAidsInYellow || this.phase !== 'racing') return false;
     if (this.vsc.active) return true;
     if (this.yellowS.length === 0) return false;
     const car = this.cars.find((c) => c.sim === sim);
     return this.yellowLevelAt(sim.sMeters, car) > 0;
+  }
+
+  /** Tracks wet-to-dry DRS re-enable countdown for 2011–2025 rear-flap DRS races */
+  private updateWetDrs(): void {
+    if (this.phase !== 'racing' || this.rollingFormation) return;
+    const player = this.cars.find((c) => c.isPlayer);
+    if (player?.sim.overtakingRules !== 'drs-rear') return;
+    const dryEnough = isRearFlapAllowedInWet(this.environment.weather.wetness);
+    const ev = this.wetDrsLockout.update(dryEnough, this.leaderLapsCompleted());
+    if (!ev) return;
+    if (ev.kind === 'disabled_wet') {
+      this.raceControl.announce(this.raceTimeS, 'warning', 'DRS disabled', 'Wet track', true);
+    } else if (ev.kind === 'reenable_countdown') {
+      this.raceControl.announce(this.raceTimeS, 'info', `DRS enabled in ${ev.laps} laps`, 'Track drying', true);
+    } else if (ev.kind === 'enabled') {
+      this.raceControl.announce(this.raceTimeS, 'green', 'DRS enabled', 'Track clear', true);
+    }
   }
 
   // ---------------------------------------------------------------------------------------------
@@ -4326,9 +4359,14 @@ export class AiOpponentField implements AiRace {
     if (weather) return weather;
     if (now === 'intermediate' || now === 'wet') return now;
     const longStint = this.lapsLeft(car) > this.raceLaps * 0.4;
-    if (now === 'soft') return 'medium';
-    if (now === 'medium') return longStint ? 'hard' : 'soft';
-    return longStint ? 'medium' : 'soft';
+    let pick: TireCompound =
+      now === 'soft' ? 'medium' : now === 'medium' ? (longStint ? 'hard' : 'soft') : longStint ? 'medium' : 'soft';
+    if (requiresTwoDryCompounds(this.twoDryCompounds, this.pitStopsRequired) && !twoDryCompoundRuleSatisfied(car.compoundsUsed) && car.compoundsUsed.has(pick)) {
+      const alt: TireCompound[] = longStint ? ['hard', 'medium', 'soft'] : ['soft', 'medium', 'hard'];
+      const fresh = alt.find((c) => !car.compoundsUsed.has(c));
+      if (fresh) pick = fresh;
+    }
+    return pick;
   }
 
   /** At a lap's start: a required stop due this lap, or worn tyres; a damaged car any time (`stepPit`'s caller) */
@@ -4505,6 +4543,7 @@ export class AiOpponentField implements AiRace {
         sim.setDamageEffects?.(null);
       }
       car.pitStops++;
+      car.compoundsUsed.add(run.order.compound);
       // A stop for the weather counts as one of the race's required stops: the next planned one is not made
       if (run.order.weather) car.pitLaps.shift();
       this.weatherTyres.noteStop(car.code, this.raceTimeS, car.clock.lapsDone, run.order.compound);
@@ -4545,6 +4584,13 @@ export class AiOpponentField implements AiRace {
         const missed = this.pitLane && car.ai ? this.pitStopsRequired - car.pitStops : 0;
         if (missed > 0) {
           this.raceControl.penalise(this.raceTimeS, car.code, 30 * missed, 'pit_stop_missed', tx('game.pit.stopMissed', { count: missed }), false);
+        } else if (
+          this.pitLane &&
+          car.ai &&
+          requiresTwoDryCompounds(this.twoDryCompounds, this.pitStopsRequired) &&
+          !twoDryCompoundRuleSatisfied(car.compoundsUsed)
+        ) {
+          this.raceControl.penalise(this.raceTimeS, car.code, 30, 'compound_rule_missed', tx('game.pit.compoundRuleMissed'), false);
         }
         if (car.ai && this.persistLearning && car.learner) saveLearnedCorners(this.trackId, this.classId, car.code, car.learner.snapshot());
         if (this.spectate && this.cars.every((c) => c.finishTimeS !== null)) this.phase = 'finished';
@@ -4851,6 +4897,7 @@ export class AiOpponentField implements AiRace {
     const car = this.cars.find((c) => c.sim === sim);
     const rules = sim.overtakingRules;
     if (!car || !rules) return false;
+    if (rules === 'drs-rear' && this.wetDrsLockout.locked) return false;
     return earnedAtDetection({ rules, gapAheadS: this.gapAheadOnRoadS(car), leaderLapsCompleted: this.leaderLapsCompleted() });
   }
 

@@ -18,6 +18,7 @@
 import { TIRE_COMPOUNDS, type ControlInputs, type PitPhase, type PitStrategyState, type PitTelemetry, type TireCompound } from "@/types/f1";
 import { PIT_LIMIT_KMH_DEFAULT, type PitLaneModel } from "./pit-lane";
 import { applySpeedLimiter } from "../race-start";
+import { twoDryCompoundRuleSatisfied } from "../race-rules";
 
 /** Over the limit by more than this (km/h) ... */
 const SPEEDING_MARGIN_KMH = 3;
@@ -86,11 +87,14 @@ export class PitStopManager {
   private speedingCount = 0;
   private stopsMade = 0;
   private servicedThisVisit = false;
+  private readonly compoundsUsed = new Set<TireCompound>();
   private readonly strategy: PitStrategyState;
   /** The player's box (index into `lane.boxes`) */
   boxIndex = 0;
   /** Stops the race requires */
   stopsRequired = 0;
+  /** Open-wheel mandatory two-dry-compound rule active for this race */
+  twoDryCompoundsRequired = false;
   /** Pit stops are part of this session (an AI race or practice; not online) */
   enabled = true;
 
@@ -101,6 +105,12 @@ export class PitStopManager {
     private readonly compoundsNow: () => readonly TireCompound[] = () => BASE_COMPOUNDS
   ) {
     this.strategy = { nextCompound: compound, repairDamage: true, boxRequested: false };
+    this.compoundsUsed.add(compound);
+  }
+
+  /** Records a tyre compound run on track (e.g. starting tyres changed before lights out) */
+  noteCompound(compound: TireCompound): void {
+    this.compoundsUsed.add(compound);
   }
 
   get limitKmh(): number {
@@ -145,8 +155,14 @@ export class PitStopManager {
     this.releaseS = this.serviceLeftS = this.serviceTotalS = this.tyreSNow = this.repairSNow = 0;
     this.speedingCount = 0;
     this.stopsMade = 0;
+    this.compoundsUsed.clear();
     this.strategy.boxRequested = false;
-    if (compound) this.strategy.nextCompound = compound;
+    if (compound) {
+      this.strategy.nextCompound = compound;
+      this.compoundsUsed.add(compound);
+    } else {
+      this.compoundsUsed.add(this.strategy.nextCompound);
+    }
   }
 
   update(f: PitFrame): PitStepResult {
@@ -193,6 +209,7 @@ export class PitStopManager {
         this.servicedThisVisit = true;
         this.strategy.boxRequested = false;
         this.stopsMade++;
+        this.compoundsUsed.add(serviced.compound);
       }
     } else if (box && !this.servicedThisVisit) {
       const along = Math.abs(spot.laneM - box.laneM);
@@ -268,6 +285,9 @@ export class PitStopManager {
       compounds: this.compoundsNow(),
       stopsMade: this.stopsMade,
       stopsRequired: this.stopsRequired,
+      compoundsUsed: [...this.compoundsUsed],
+      twoDryCompoundsRequired: this.twoDryCompoundsRequired,
+      twoDryCompoundsSatisfied: twoDryCompoundRuleSatisfied(this.compoundsUsed),
     };
   }
 }

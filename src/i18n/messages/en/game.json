@@ -321,7 +321,12 @@
     "headlights": "Headlights on / off",
     "headlightFlash": "Flash headlights (hold)",
     "pitLimiter": "Pit speed limiter",
-    "driveMode": "Next drive mode (hybrid / electric)"
+    "driveMode": "Next drive mode (hybrid / electric)",
+    "mpsPresetCycle": "Next live-tuner MPS preset",
+    "mpsPreset1": "MPS preset 1 (Quali)",
+    "mpsPreset2": "MPS preset 2 (Race)",
+    "mpsPreset3": "MPS preset 3 (Out Lap)",
+    "mpsPreset4": "MPS preset 4 (Wet / Save)"
   },
   "padActions": {
     "shiftUp": "Gear up",
@@ -348,7 +353,12 @@
     "headlights": "Headlights (tap: flash, hold: on / off)",
     "headlightFlash": "Flash headlights (hold)",
     "pitLimiter": "Pit speed limiter",
-    "driveMode": "Next drive mode (hybrid / electric)"
+    "driveMode": "Next drive mode (hybrid / electric)",
+    "mpsPresetCycle": "Next live-tuner MPS preset",
+    "mpsPreset1": "MPS preset 1 (Quali)",
+    "mpsPreset2": "MPS preset 2 (Race)",
+    "mpsPreset3": "MPS preset 3 (Out Lap)",
+    "mpsPreset4": "MPS preset 4 (Wet / Save)"
   },
   "pedals": {
     "throttle": "Throttle",
@@ -1062,7 +1072,8 @@
   },
   "pit": {
     "speeding": "Pit lane speeding (over {limit} km/h)",
-    "stopMissed": "{count, plural, one {Required pit stop not made} other {# required pit stops not made}}"
+    "stopMissed": "{count, plural, one {Required pit stop not made} other {# required pit stops not made}}",
+    "compoundRuleMissed": "Two dry tyre compounds not used"
   },
   "report": {
     "offline": "Reports need the online side of the game.",

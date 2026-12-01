@@ -13,6 +13,7 @@
  */
 import { text as t } from "@/lib/text";
 import type { CarClassId } from "@/lib/cars/car-registry";
+import type { TireCompound } from "@/types/f1";
 import type { RaceStartKind } from "./race-setup";
 
 export type RulePresetId = "auto" | "open_wheel" | "endurance_sprint";
@@ -31,6 +32,11 @@ export interface ResolvedRaceRules {
   pointsAllowed: number;
   /** Straight Mode, the rear flap and Overtake Mode stay closed inside a yellow zone */
   lockAidsInYellow: boolean;
+  /**
+   * Open-wheel mandatory two-dry-compound rule: in dry races with at least one required pit stop, each car must run
+   * at least two different dry compounds (waived automatically if intermediate or wet tyres are used at any point).
+   */
+  twoDryCompounds: boolean;
 }
 
 export interface RaceRulesChoice {
@@ -66,7 +72,33 @@ export function resolveRaceRules(classId: CarClassId, choice: Partial<RaceRulesC
     trackLimits: scoring,
     pointsAllowed: openWheel ? FOUR_STRIKE_POINTS_ALLOWED : WEIGHTED_POINTS_ALLOWED,
     lockAidsInYellow: openWheel,
+    twoDryCompounds: openWheel,
   };
+}
+
+/** Dry slick compound (not intermediate or wet) */
+export const isDryCompound = (c: TireCompound): boolean => c !== "intermediate" && c !== "wet";
+
+/** Rain compound (intermediate or full wet) */
+export const isWetCompound = (c: TireCompound): boolean => c === "intermediate" || c === "wet";
+
+/**
+ * Whether a car has satisfied the open-wheel mandatory two-dry-compound rule:
+ * - Waived whenever any intermediate or full-wet tyre was run during the race (FIA Sporting Regs), OR
+ * - At least two distinct dry slick compounds were fitted during the race.
+ */
+export function twoDryCompoundRuleSatisfied(used: Iterable<TireCompound>): boolean {
+  const dry = new Set<TireCompound>();
+  for (const c of used) {
+    if (isWetCompound(c)) return true;
+    dry.add(c);
+  }
+  return dry.size >= 2;
+}
+
+/** True when the two-dry-compound rule is actively enforced for this race (open-wheel rules + at least 1 required stop) */
+export function requiresTwoDryCompounds(twoDryCompounds: boolean, pitStopsRequired: number): boolean {
+  return twoDryCompounds && pitStopsRequired >= 1;
 }
 
 export const RULE_PRESET_LABELS: Record<RulePresetId, string> = {

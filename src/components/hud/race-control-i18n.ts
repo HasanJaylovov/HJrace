@@ -47,7 +47,13 @@ export type RaceControlMessageKey =
   | "driverReasonMovedAlongside"
   | "driverReasonRacingIncident"
   | "pitStopMissed"
+  | "compoundRuleMissed"
   | "pitSpeeding"
+  | "drsDisabled"
+  | "drsEnabledInLaps"
+  | "drsEnabled"
+  | "wetTrack"
+  | "trackDrying"
   | "jumpStart"
   | "bigJumpStart"
   | "carStopped"
@@ -74,6 +80,8 @@ const STATIC_TEXT: Readonly<Record<string, RaceControlMessageKey>> = {
   "Overtake under VSC": "overtakeUnderVsc",
   "Overtake under double yellow": "overtakeUnderDoubleYellow",
   "Overtake under yellow": "overtakeUnderYellow",
+  "DRS disabled": "drsDisabled",
+  "DRS enabled": "drsEnabled",
 };
 
 const STATIC_DETAIL: Readonly<Record<string, RaceControlMessageKey>> = {
@@ -96,6 +104,10 @@ const STATIC_DETAIL: Readonly<Record<string, RaceControlMessageKey>> = {
   "Car going the wrong way": "wrongWay",
   "Car off the track ahead": "carOffTrack",
   "Incident ahead": "incidentAhead",
+  "Wet track": "wetTrack",
+  "Track drying": "trackDrying",
+  "Track clear": "trackClear",
+  "Two dry tyre compounds not used": "compoundRuleMissed",
 };
 
 const RE_PLAYER_PENALTY = /^(\d+(?:\.\d+)?)\s*s time penalty$/;
@@ -115,13 +127,17 @@ const RE_DRIVER_REASON = /^(.+?)\s*·\s*(hit the car ahead|moved into a car alon
 const RE_PIT_STOP_ONE = /^Required pit stop not made$/;
 const RE_PIT_STOP_MANY = /^(\d+)\s+required pit stops not made$/;
 const RE_PIT_SPEEDING = /^Pit lane speeding \(over (\d+)\s*km\/h\)$/;
+const RE_DRS_ENABLED_IN = /^DRS enabled in (\d+) laps?$/;
 
 /** Translates a race-control feed title emitted by the simulation into the active UI language */
 export function localizeRaceControlText(text: string, t: RaceControlTranslate): string {
   const staticKey = STATIC_TEXT[text];
   if (staticKey) return t(staticKey);
 
-  let m = RE_PLAYER_PENALTY.exec(text);
+  let m = RE_DRS_ENABLED_IN.exec(text);
+  if (m) return t("drsEnabledInLaps", { laps: Number(m[1]) });
+
+  m = RE_PLAYER_PENALTY.exec(text);
   if (m) return t("playerTimePenalty", { seconds: m[1] });
 
   m = RE_DRIVER_PENALTY.exec(text);

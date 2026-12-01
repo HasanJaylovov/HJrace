@@ -58,6 +58,10 @@ import { createOpponentBeams, MAX_BEAMS, type OpponentBeams } from "@/lib/render
 import { sameConditions, type SessionConditions } from "@/lib/sim/weather";
 import { SteeringWheelDisplay } from "@/lib/render/steering-display";
 import { PortedWheelDash } from "@/lib/render/ported-wheel-dash";
+import {
+  matchingLiveTunerPresetIndex,
+  resolveLiveTunerPresetPatch,
+} from "@/lib/sim/live-tuner-presets";
 import { revRangeFor, SHIFT_BEEP_BELOW_LIMITER_RPM } from "@/lib/sim/rev-range";
 import { WingMirrors } from "@/lib/render/wing-mirrors";
 import { portedMirrorMeshes } from "@/lib/render/mirror-reflection";
@@ -74,7 +78,7 @@ import { finalCornerZoneStartS, LEGACY_TRACK_LIMITS, TrackLimitsMonitor, type Tr
 import { stretchTimeS } from "@/lib/sim/course-limits";
 import { opponentLiveryOf, SimVisualFxManager } from "@/lib/sim/visual-fx";
 import { AiOpponentField, aiDriversFor, resolvePlayerVsRemoteCar, type AiDriverDef } from "@/lib/sim/ai-opponents";
-import { resolveRaceRules } from "@/lib/sim/race-rules";
+import { requiresTwoDryCompounds, resolveRaceRules } from "@/lib/sim/race-rules";
 import { rulesForSetup, startAiRace, type RaceSetup } from "@/lib/sim/race-setup";
 import { raceSetupFor } from "@/lib/sim/session-race-setup";
 import { JumpStartWatch, ReactionWatch, RollingStartSpeedWatch } from "@/lib/sim/race-start";
@@ -740,6 +744,8 @@ export class DriveSession {
   readonly setTyreSetup: (setup: TyreSetup) => void;
   readonly setChassisSetup: (setup: ChassisSetup) => void;
   readonly setLiveTuner: (patch: LiveTunerPatch) => void;
+  /** Applies a Multi-Position Switch (MPS) live-tuner preset slot (0..3) and flashes wheel/HUD confirmation */
+  readonly applyLiveTunerPreset: (index: number) => void;
   /**
    * The time trial's fixed conditions (tyre, lowest fuel, a road at full grip) on the car and the road from now and at
    * every flying restart, or none (null: the player's own back). A new race or session, or another car, ends it.
@@ -1262,6 +1268,7 @@ export class DriveSession {
     const limitsSessionOf = (race: SessionRace) => (race.kind === "practice" ? "practice" : "race");
     /** The AI race's rules close the overtaking aids inside a yellow zone (set with the track-limits ladder) */
     let aidsLockInYellow = true;
+    let twoDryCompoundsRule = false;
     /**
      * Race control's track-limits ladder: an AI race's from its rules (the player's car class and the race setup),
      * and a multiplayer race's from the room's wire rules (defaulting to the classic strike ladder for older hosts)
@@ -1274,11 +1281,16 @@ export class DriveSession {
         if (r.preset === "classic") return LEGACY_TRACK_LIMITS;
         const resolved = resolveRaceRules(vehicleModelSpec(vehicleNow).classId, { rulePreset: r.preset, trackLimits: r.trackLimits });
         aidsLockInYellow = resolved.lockAidsInYellow;
+        twoDryCompoundsRule = resolved.twoDryCompounds;
         return { scoring: resolved.trackLimits, pointsAllowed: resolved.pointsAllowed };
       }
-      if (race.kind !== "ai") return LEGACY_TRACK_LIMITS;
+      if (race.kind !== "ai") {
+        twoDryCompoundsRule = false;
+        return LEGACY_TRACK_LIMITS;
+      }
       const rules = rulesForSetup(vehicleModelSpec(vehicleNow).classId, { ...raceSetupNow(), ...race.rules });
       aidsLockInYellow = rules.lockAidsInYellow;
+      twoDryCompoundsRule = rules.twoDryCompounds;
       return { scoring: rules.trackLimits, pointsAllowed: rules.pointsAllowed };
     };
     /** MP qualifying & practice valid-lap tracking (broadcast in PeerRaceProgress.best and reported to room qualifying) */
@@ -2324,6 +2336,24 @@ export class DriveSession {
       const updated = physics.getLiveTunerState?.() ?? physics.telemetry.liveTuner;
       if (updated) this.publish({ telemetry: { ...this.snapshot.telemetry, liveTuner: { ...updated } } });
     };
+    let lastPresetSlot = -1;
+    let presetNoticeSeq = 0;
+    const notifyMpsPreset = (name: string, saved = false) => {
+      displayExtra.presetNotice = { name, seq: ++presetNoticeSeq };
+      window.dispatchEvent(new CustomEvent("lc:mps-preset", { detail: { name, saved } }));
+    };
+    this.applyLiveTunerPreset = (slotIndex) => {
+      if (disposed) return;
+      const presets = settings.tunerPresets;
+      if (!presets.length) return;
+      const idx = ((slotIndex % presets.length) + presets.length) % presets.length;
+      const preset = presets[idx];
+      const current = physics.getLiveTunerState?.() ?? physics.telemetry.liveTuner;
+      const patch = resolveLiveTunerPresetPatch(preset, current);
+      lastPresetSlot = idx;
+      if (Object.keys(patch).length > 0) this.setLiveTuner(patch);
+      notifyMpsPreset(preset.name, false);
+    };
 
     // The headset (vr/vr-presenter.ts): its session, the seat on the driver's eye point, the HUD panel, the hand
     // controllers as a pad, and its frame. Off the headset nothing of it runs
@@ -2792,6 +2822,28 @@ export class DriveSession {
           if (modes > 1) this.setLiveTuner({ driveMode: ((tuner?.driveMode ?? 0) + 1) % modes });
           break;
         }
+        case "mpsPresetCycle": {
+          const presets = settings.tunerPresets;
+          if (presets.length > 0) {
+            const tuner = physics.getLiveTunerState?.() ?? physics.telemetry.liveTuner;
+            const matched = matchingLiveTunerPresetIndex(presets, tuner);
+            const base = matched >= 0 ? matched : lastPresetSlot;
+            this.applyLiveTunerPreset((base + 1) % presets.length);
+          }
+          break;
+        }
+        case "mpsPreset1":
+          this.applyLiveTunerPreset(0);
+          break;
+        case "mpsPreset2":
+          this.applyLiveTunerPreset(1);
+          break;
+        case "mpsPreset3":
+          this.applyLiveTunerPreset(2);
+          break;
+        case "mpsPreset4":
+          this.applyLiveTunerPreset(3);
+          break;
         case "headlights": {
           const onNow = shouldHeadlightsBeOn(headlightMode, skyConditions.elevationDeg, getTrackEnv().weather.rainIntensity);
           headlightMode = onNow ? "off" : "on";
@@ -3325,7 +3377,10 @@ export class DriveSession {
     let gyroWasDriving = false;
     /** The pause menu, the seat panel or a lost GPU context held the car last frame */
     let frozenLastFrame = false;
-    const displayExtra: { deltaMs: number | null } = { deltaMs: null };
+    const displayExtra: { deltaMs: number | null; presetNotice: { name: string; seq: number } | null } = {
+      deltaMs: null,
+      presetNotice: null,
+    };
     // The view camera: every view's placement, the menus' orbit and the driver's neck; told to start over when the
     // run does and when the replay moves the drawn car
     const cameraRig = new CameraRig(camera, track);
@@ -4190,6 +4245,8 @@ export class DriveSession {
         if (pitStop.lane) {
           pitStop.enabled = !mpRace;
           pitStop.stopsRequired = aiField?.pitStopsRequired ?? 0;
+          pitStop.twoDryCompoundsRequired = aiField ? requiresTwoDryCompounds(twoDryCompoundsRule, aiField.pitStopsRequired) : false;
+          if (physics.telemetry.race?.phase === "racing") pitStop.noteCompound(physics.tireCompound);
           // The player's box: the one the field leaves the player (ai-pit.ts), or the middle one outside a race
           pitStop.boxIndex = pitBoxIndex(pitStop.lane, 0, physics.telemetry.race?.fieldSize ?? 1);
           const dmg = physics.telemetry.race?.damage;
@@ -4207,12 +4264,17 @@ export class DriveSession {
           }
           if (step.serviced) servicePitStop(step.serviced.compound, step.serviced.repair);
           physics.telemetry.pit = pitStop.enabled ? step.telemetry : undefined;
-          // At the flag: a required stop not made is time added (30 s each)
+          // At the flag: a required stop not made is time added (30 s each); open-wheel dry races also require two dry compounds
           const status = physics.telemetry.race;
           const missing = pitStop.stopsRequired - step.telemetry.stopsMade;
-          if (aiField && !pitMissCalled && missing > 0 && status?.phase === "finished" && status.results?.some((r) => r.isPlayer)) {
-            pitMissCalled = true;
-            aiField.penalisePlayer(30 * missing, "pit_stop_missed", tx("game.pit.stopMissed", { count: missing }));
+          if (aiField && !pitMissCalled && status?.phase === "finished" && status.results?.some((r) => r.isPlayer)) {
+            if (missing > 0) {
+              pitMissCalled = true;
+              aiField.penalisePlayer(30 * missing, "pit_stop_missed", tx("game.pit.stopMissed", { count: missing }));
+            } else if (pitStop.twoDryCompoundsRequired && !step.telemetry.twoDryCompoundsSatisfied) {
+              pitMissCalled = true;
+              aiField.penalisePlayer(30, "compound_rule_missed", tx("game.pit.compoundRuleMissed"));
+            }
           }
         }
         const rollingPaceMs =
@@ -4511,6 +4573,7 @@ export class DriveSession {
         const startPenaltyS = jumpWatch.penaltyS + rollingSpeedWatch.penaltyS;
         if (aiField) {
           aiField.lockAidsInYellow = aidsLockInYellow;
+          aiField.twoDryCompounds = twoDryCompoundsRule;
           aiField.playerPenaltyS = trackLimits.penaltyTotalS;
           if (trackLimits.disqualified) aiField.playerDisqualified = true;
         }
@@ -5262,7 +5325,10 @@ export class DriveSession {
             wheelDisplay.update(physics.telemetry, nowMs, displayExtra);
           }
           if (gt3Dash?.found) gt3Dash.update(physics.telemetry, nowMs, { deltaMs });
-          if (portedDash?.found) portedDash.update(physics.telemetry, nowMs, { deltaMs });
+          if (portedDash?.found) {
+            displayExtra.deltaMs = deltaMs;
+            portedDash.update(physics.telemetry, nowMs, displayExtra);
+          }
         }
 
         // Update persistent 4-wheel skidmark ribbons, tire smoke/gravel/rooster-tail particles & opponent 3D cars
@@ -5614,6 +5680,9 @@ export class DriveSession {
         if (cues.drsBeep && !tc.aiAutopilot) {
           if (drsAvail && !cueDrsAvail) audio?.cue("drs_available");
           if (drsOpen && !cueDrsOpen) audio?.cue("drs_open");
+        }
+        if (cues.drsCloseBeep && !tc.aiAutopilot && !drsOpen && cueDrsOpen) {
+          audio?.cue("drs_close");
         }
         cueDrsAvail = drsAvail;
         cueDrsOpen = drsOpen;

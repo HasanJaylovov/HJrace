@@ -45,6 +45,7 @@ export class WorkerAiField implements AiRace, WorkerRaceView {
   manualStart = false;
   playerDisqualified = false;
   lockAidsInYellow = true;
+  twoDryCompounds = false;
 
   penalisePlayer(seconds: number, reason: PenaltyReason, detail: string): void {
     if (this.race) this.link.post({ type: "race", op: "penalise", seconds, reason, detail });
@@ -53,6 +54,7 @@ export class WorkerAiField implements AiRace, WorkerRaceView {
     if (this.race) this.link.post({ type: "race", op: "repair" });
   }
   private sentLockAids = true;
+  private sentTwoDryCompounds = false;
   qualifying: QualifyingGridInput | undefined = undefined;
   readonly worker: WorkerRaceView = this;
   /** The field's seed for the next start (a headless check replays one); unset, the worker draws one */
@@ -126,6 +128,7 @@ export class WorkerAiField implements AiRace, WorkerRaceView {
     this.playerPenaltyS = this.sentPenaltyS = 0;
     this.playerDisqualified = this.sentDq = false;
     this.sentLockAids = this.lockAidsInYellow;
+    this.sentTwoDryCompounds = this.twoDryCompounds;
     this.unlisten ??= this.link.listen((event) => this.receive(event));
     // The road starts over with the race, as it does for a field on the page
     this.env.reset();
@@ -155,6 +158,7 @@ export class WorkerAiField implements AiRace, WorkerRaceView {
         manualStart: standing && this.manualStart,
         driver: this.playerDriver,
         lockAidsInYellow: this.lockAidsInYellow,
+        twoDryCompounds: this.twoDryCompounds,
         qualifying: this.qualifying ? { ...this.qualifying } : undefined,
       },
       epoch,
@@ -229,9 +233,10 @@ export class WorkerAiField implements AiRace, WorkerRaceView {
     this.lastUpdateMs = now;
     this.leadS = resumed ? 0 : THREE.MathUtils.clamp((now - this.posesWallMs) / 1000 + this.posesLeadS, -MAX_RENDER_LEAD_S, MAX_RENDER_LEAD_S);
     this.peersDirty = true;
-    if (this.lockAidsInYellow !== this.sentLockAids) {
+    if (this.lockAidsInYellow !== this.sentLockAids || this.twoDryCompounds !== this.sentTwoDryCompounds) {
       this.sentLockAids = this.lockAidsInYellow;
-      this.link.post({ type: "race", op: "rules", lockAidsInYellow: this.lockAidsInYellow });
+      this.sentTwoDryCompounds = this.twoDryCompounds;
+      this.link.post({ type: "race", op: "rules", lockAidsInYellow: this.lockAidsInYellow, twoDryCompounds: this.twoDryCompounds });
     }
     if (this.playerPenaltyS !== this.sentPenaltyS || this.playerDisqualified !== this.sentDq) {
       this.sentPenaltyS = this.playerPenaltyS;

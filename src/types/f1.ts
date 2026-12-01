@@ -786,6 +786,12 @@ export interface PitTelemetry {
   stopsMade: number;
   /** Stops this race requires (0: none) */
   stopsRequired: number;
+  /** Tyre compounds this car has run during the session (starting compound + pit stops) */
+  compoundsUsed?: readonly TireCompound[];
+  /** Open-wheel mandatory two-dry-compound rule active for this race */
+  twoDryCompoundsRequired?: boolean;
+  /** True when at least two distinct dry compounds (or any wet/inter tyre) have been run */
+  twoDryCompoundsSatisfied?: boolean;
 }
 
 /** Why an excursion counted against the driver */

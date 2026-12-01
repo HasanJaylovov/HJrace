@@ -215,6 +215,7 @@ export class SimRuntime {
         field.playerDriver = setup.driver;
         field.manualStart = setup.standing && setup.manualStart === true;
         field.lockAidsInYellow = setup.lockAidsInYellow ?? true;
+        field.twoDryCompounds = setup.twoDryCompounds ?? false;
         field.qualifying = setup.qualifying;
         field.startRace(setup.standing);
         env.applyWeatherSync(command.weather);
@@ -248,7 +249,10 @@ export class SimRuntime {
         }
         return;
       case "rules":
-        if (this.race) this.race.field.lockAidsInYellow = command.lockAidsInYellow;
+        if (this.race) {
+          this.race.field.lockAidsInYellow = command.lockAidsInYellow;
+          if (command.twoDryCompounds !== undefined) this.race.field.twoDryCompounds = command.twoDryCompounds;
+        }
         return;
       case "penalise":
         this.race?.field.penalisePlayer(command.seconds, command.reason, command.detail);

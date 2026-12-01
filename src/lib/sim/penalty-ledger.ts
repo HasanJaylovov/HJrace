@@ -21,7 +21,8 @@ export type PenaltyReason =
   | "unsafe_rejoin"
   | "unsportsmanlike"
   | "pit_speeding"
-  | "pit_stop_missed";
+  | "pit_stop_missed"
+  | "compound_rule_missed";
 
 export interface PenaltyEntry {
   id: number;

@@ -668,6 +668,9 @@
       "stops": "Stops",
       "stopsOf": "{made} of {required}",
       "stopsShort": "{made, plural, =0 {No stops} one {# stop} other {# stops}}",
+      "twoCompoundsTag": "2 DRY",
+      "twoCompoundsDone": "Two dry tyre compounds satisfied",
+      "twoCompoundsNeeded": "Open-wheel rule: use two different dry compounds (waived in wet)",
       "pick": "Pick",
       "change": "Set"
     }
@@ -783,7 +786,9 @@
     "raise": "Raise {dial}",
     "raiseHint": "{hint} (D-pad up or =)",
     "openTuner": "Open the tuner",
-    "foldTuner": "Fold the tuner"
+    "foldTuner": "Fold the tuner",
+    "mpsLabel": "MPS",
+    "mpsHint": "Click to apply preset · Shift+click to save current dials"
   },
   "f12026ChannelsPanel": {
     "region": "Suspension and aero telemetry",
@@ -1018,7 +1023,13 @@
       "driverReasonMovedAlongside": "{driver} · moved into a car alongside",
       "driverReasonRacingIncident": "{driver} · racing incident",
       "pitStopMissed": "{count, plural, one {Required pit stop not made} other {# required pit stops not made}}",
+      "compoundRuleMissed": "Two dry tyre compounds not used",
       "pitSpeeding": "Pit lane speeding (over {limit} km/h)",
+      "drsDisabled": "DRS disabled",
+      "drsEnabledInLaps": "{laps, plural, one {DRS enabled in # lap} other {DRS enabled in # laps}}",
+      "drsEnabled": "DRS enabled",
+      "wetTrack": "Wet track",
+      "trackDrying": "Track drying",
       "jumpStart": "Jump start",
       "bigJumpStart": "Jump start · well off the grid spot",
       "carStopped": "Car stopped ahead",
@@ -1312,7 +1323,9 @@
     "freeHintKeys": "Drag look · WASD fly · Q/E height · Scroll speed · R reset · {key} exit"
   },
   "driveModeToast": {
-    "label": "Drive mode"
+    "label": "Drive mode",
+    "presetLabel": "MPS preset",
+    "presetSaved": "Preset saved"
   },
   "ffbPairPrompt": {
     "region": "Force feedback",

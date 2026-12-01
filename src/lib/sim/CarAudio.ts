@@ -32,6 +32,7 @@ import { CameraMode, TelemetryData } from '@/types/f1';
 import { withBasePath } from '@/lib/base-path';
 import { CAMERA_MODES } from '@/lib/render/camera-modes';
 import { ContactAcousticsRig } from './contact-acoustics';
+import { HOSTED_CONTENT } from '@/lib/hosted-content';
 import { LC26_AUDIO_DIR, Lc26SoundBank, type SoundBankPopTuning } from './lc26-audio';
 import { LC26_ENGINE } from './lc26-data';
 import { AMG_GT3_CONFIG } from './gt3/AmgGt3Config';
@@ -67,7 +68,15 @@ export interface CarSoundSource {
 const BANK_RETRY_MS = 10_000;
 
 export const LC26_SOUND: CarSoundSource = { id: 'lc26', assetDir: LC26_AUDIO_DIR, limiterRpm: LC26_ENGINE.limiterRpm };
-export const F1_2026_SOUND: CarSoundSource = { id: 'f12026', assetDir: '/cars/f12026/audio/', limiterRpm: 12500 };
+/**
+ * gallagheri's Red Bull Ford F1 26 engine sound (`scripts/audio/port_ego_bdl.py`, used with permission) where the
+ * hosted files are listed, on librecorsa.org; a plain copy of the repository plays `public/cars/f12026/audio/`
+ */
+export const F1_2026_SOUND: CarSoundSource = {
+  id: 'f12026',
+  assetDir: HOSTED_CONTENT ? '/cars/f12026-ford/audio/' : '/cars/f12026/audio/',
+  limiterRpm: 12500,
+};
 /** The AMG GT3 vehicle model's limiter (its gearbox redline) */
 const AMG_GT3_LIMITER_RPM = AMG_GT3_CONFIG.gearbox.gears.redline_rpm;
 export const BMW_M4_GT3_SOUND: CarSoundSource = { id: 'bmw-m4-gt3', assetDir: '/cars/bmw-m4-gt3/audio/', limiterRpm: 7000, physicsLimiterRpm: AMG_GT3_LIMITER_RPM };
@@ -812,7 +821,7 @@ export class CarAudioEngine {
    * when DRS becomes available, a bright chime when the flap opens, a short shift beep, and the rolling-start
    * 3-2-1 countdown & green-flag go cues.
    */
-  public cue(kind: 'drs_available' | 'drs_open' | 'shift' | 'rolling_countdown' | 'rolling_green'): void {
+  public cue(kind: 'drs_available' | 'drs_open' | 'drs_close' | 'shift' | 'rolling_countdown' | 'rolling_green'): void {
     const ctx = this.ctx;
     const out = this.masterGain;
     if (!ctx || !out || this.isMuted || this.isPaused || ctx.state !== 'running') return;
@@ -845,6 +854,11 @@ export class CarAudioEngine {
         tone(1568, 0, 0.42, 0.34);
         tone(2349, 0, 0.32, 0.16);
         tone(3136, 0, 0.22, 0.08);
+        break;
+      case 'drs_close':
+        // Tactile flap-shut thump: soft descending pair + brief low mechanical click
+        tone(520, 0, 0.06, 0.22, 'triangle');
+        tone(210, 0.025, 0.09, 0.28, 'sine');
         break;
       case 'shift':
         tone(2600, 0, 0.055, 0.32, 'square');

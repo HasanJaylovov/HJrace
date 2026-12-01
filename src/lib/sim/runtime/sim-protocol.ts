@@ -87,6 +87,8 @@ export interface RaceStartSetup {
   driver: RaceDriverLabel | null;
   /** The rules close the overtaking aids inside a yellow zone */
   lockAidsInYellow?: boolean;
+  /** Open-wheel mandatory two-dry-compound rule (race-rules.ts) */
+  twoDryCompounds?: boolean;
   /** The grid from qualifying (`AiRace.qualifying`); absent: none */
   qualifying?: QualifyingGridInput;
   /** Pit stops every car has to make (`AiRace.pitStopsRequired`) */
@@ -118,7 +120,7 @@ export type RaceCommand =
     }
   | { type: "race"; op: "skill"; skill: number }
   | { type: "race"; op: "penalty"; seconds: number; dq?: boolean }
-  | { type: "race"; op: "rules"; lockAidsInYellow: boolean }
+  | { type: "race"; op: "rules"; lockAidsInYellow: boolean; twoDryCompounds?: boolean }
   | { type: "race"; op: "penalise"; seconds: number; reason: PenaltyReason; detail: string }
   /** The pit crew repaired the player's car */
   | { type: "race"; op: "repair" }
