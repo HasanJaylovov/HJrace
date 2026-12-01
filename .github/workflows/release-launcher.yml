@@ -38,6 +38,8 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
+      signing_policy: ${{ steps.signing.outputs.policy }}
+      product_version: ${{ steps.signing.outputs.product_version }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -57,6 +59,30 @@ jobs:
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "Launcher version $version"
+
+      # Tag builds are signed with release-signing once the repository variable SIGNPATH_SIGN_RELEASES is "true",
+      # which waits for SignPath's production certificate. Until then a tag build ships unsigned. SignPath's artifact
+      # configuration signs only a LibreCorsa.exe whose product version is the one passed. No policy: the Windows
+      # package job packs the launcher unsigned and Sign the Windows launcher is skipped.
+      - name: Pick SignPath signing policy
+        id: signing
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          DISPATCH_POLICY: ${{ inputs.signing_policy }}
+          SIGN_RELEASES: ${{ vars.SIGNPATH_SIGN_RELEASES }}
+        run: |
+          policy=""
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            if [ "$DISPATCH_POLICY" != "none" ]; then policy="$DISPATCH_POLICY"; fi
+          elif [ "$SIGN_RELEASES" = "true" ]; then
+            policy="release-signing"
+          fi
+          # The launcher's version resource, as launcher/build.mjs writes it: MAJOR.MINOR.PATCH.0
+          product_version="$(echo "$VERSION" | sed -E 's/^([0-9]+\.[0-9]+\.[0-9]+).*/\1/').0"
+          echo "policy=$policy" >> "$GITHUB_OUTPUT"
+          echo "product_version=$product_version" >> "$GITHUB_OUTPUT"
+          echo "SignPath policy: ${policy:-none, the launcher stays unsigned} (product version $product_version)"
 
       - name: Setup Node.js
         uses: actions/setup-node@v7
@@ -98,8 +124,10 @@ jobs:
     runs-on: ${{ matrix.os }}
     permissions:
       contents: read
-      # SignPath reads this run's job details and downloads the unsigned launcher artifact.
-      actions: read
+    outputs:
+      # The Windows leg's unsigned LibreCorsa.exe, which Sign the Windows launcher sends to SignPath. Only that leg sets
+      # it, and a matrix job's outputs combine its legs' (an empty one overwrites nothing).
+      unsigned_launcher_id: ${{ steps.unsigned.outputs.artifact-id }}
     strategy:
       fail-fast: false
       matrix:
@@ -224,82 +252,32 @@ jobs:
           if [ "${{ matrix.platform }}" = "win" ] || [ -n "$LAUNCHER_SIGN_IDENTITY" ]; then extra="--no-archive"; fi
           node launcher/build.mjs --bundle --only "${{ matrix.targets }}" --version "$VERSION" $extra
 
-      # Tag builds are signed with release-signing once the repository variable SIGNPATH_SIGN_RELEASES is "true",
-      # which waits for SignPath's production certificate. Until then a tag build ships unsigned. SignPath's artifact
-      # configuration signs only a LibreCorsa.exe whose product version is the one passed.
-      - name: Pick SignPath signing policy
-        id: signing
-        if: matrix.platform == 'win'
-        shell: bash
-        env:
-          DISPATCH_POLICY: ${{ inputs.signing_policy }}
-          SIGN_RELEASES: ${{ vars.SIGNPATH_SIGN_RELEASES }}
-        run: |
-          policy=""
-          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
-            if [ "$DISPATCH_POLICY" != "none" ]; then policy="$DISPATCH_POLICY"; fi
-          elif [ "$SIGN_RELEASES" = "true" ]; then
-            policy="release-signing"
-          fi
-          # The launcher's version resource, as launcher/build.mjs writes it: MAJOR.MINOR.PATCH.0
-          product_version="$(echo "$VERSION" | sed -E 's/^([0-9]+\.[0-9]+\.[0-9]+).*/\1/').0"
-          echo "policy=$policy" >> "$GITHUB_OUTPUT"
-          echo "product_version=$product_version" >> "$GITHUB_OUTPUT"
-          echo "SignPath policy: ${policy:-none, the launcher stays unsigned} (product version $product_version)"
-
+      # Signed in a job of its own (Sign the Windows launcher), so a signing request waiting for its approver holds up
+      # nothing here: this leg hands over the unsigned LibreCorsa.exe, the zip SignPath takes, and the unpacked app it
+      # goes back into. Both are kept a week, for "Re-run failed jobs" on a request nobody approved in time. Neither
+      # name starts with launcher-, which the release job downloads.
       - name: Upload unsigned launcher for SignPath
         id: unsigned
-        if: steps.signing.outputs.policy != ''
+        if: matrix.platform == 'win' && needs.export.outputs.signing_policy != ''
         uses: actions/upload-artifact@v7
         with:
           name: signpath-unsigned-launcher
           path: launcher/dist/windows-amd64/LibreCorsa/LibreCorsa.exe
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 7
 
-      # release-signing waits for an approver in SignPath, so the wait is an hour instead of the default 10 minutes.
-      - name: Sign the launcher with SignPath
-        if: steps.signing.outputs.policy != ''
-        uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3.2
+      - name: Upload the unsigned app (windows)
+        if: matrix.platform == 'win' && needs.export.outputs.signing_policy != ''
+        uses: actions/upload-artifact@v7
         with:
-          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
-          organization-id: ${{ env.SIGNPATH_ORGANIZATION_ID }}
-          project-slug: ${{ env.SIGNPATH_PROJECT_SLUG }}
-          artifact-configuration-slug: ${{ env.SIGNPATH_ARTIFACT_CONFIGURATION_SLUG }}
-          signing-policy-slug: ${{ steps.signing.outputs.policy }}
-          github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
-          wait-for-completion: true
-          wait-for-completion-timeout-in-seconds: 3600
-          output-artifact-directory: launcher/dist-signed
-          parameters: |
-            version: ${{ toJSON(steps.signing.outputs.product_version) }}
+          name: windows-app-unsigned
+          path: launcher/dist/windows-amd64/
+          if-no-files-found: error
+          retention-days: 7
 
-      - name: Use the signed launcher
-        if: steps.signing.outputs.policy != ''
-        shell: bash
-        run: |
-          if [ ! -f launcher/dist-signed/LibreCorsa.exe ]; then
-            echo "::error::SignPath returned no LibreCorsa.exe"
-            ls -R launcher/dist-signed
-            exit 1
-          fi
-          cp launcher/dist-signed/LibreCorsa.exe launcher/dist/windows-amd64/LibreCorsa/LibreCorsa.exe
-
-      - name: Check the launcher's signature
-        if: steps.signing.outputs.policy != ''
-        shell: pwsh
-        run: |
-          $signature = Get-AuthenticodeSignature launcher/dist/windows-amd64/LibreCorsa/LibreCorsa.exe
-          if (-not $signature.SignerCertificate) {
-            Write-Error "LibreCorsa.exe has no Authenticode signature"
-            exit 1
-          }
-          # A test-signed launcher reports an untrusted root here; the subject shows which certificate signed it.
-          "LibreCorsa.exe: signed by $($signature.SignerCertificate.Subject) ($($signature.Status))"
-
-      # Packed after signing: the update manifest's SHA-256 is the archive's as published
-      - name: Pack the app (windows)
-        if: matrix.platform == 'win'
+      # With no signing policy the launcher ships unsigned, packed here as the other platforms are
+      - name: Pack the app (windows, unsigned)
+        if: matrix.platform == 'win' && needs.export.outputs.signing_policy == ''
         shell: bash
         run: node launcher/build.mjs --archive-only --only windows-amd64 --version "$VERSION"
 
@@ -387,7 +365,9 @@ jobs:
             assess "$dmg" --type open --context context:primary-signature
           done
 
+      # A signed Windows launcher's release file comes from Sign the Windows launcher
       - name: Upload release files (${{ matrix.platform }})
+        if: matrix.platform != 'win' || needs.export.outputs.signing_policy == ''
         uses: actions/upload-artifact@v7
         with:
           name: launcher-${{ matrix.platform }}
@@ -405,9 +385,116 @@ jobs:
           if [ -f "$keychain" ]; then security delete-keychain "$keychain"; fi
           rm -f "$RUNNER_TEMP/notary-api-key.p8" "$RUNNER_TEMP/developer-id.p12" "$RUNNER_TEMP/DeveloperIDG2CA.cer"
 
+  # The Windows launcher signed through SignPath, apart from the builds, as SignPath asks of a workflow on its
+  # production certificate: a release-signing request waits until an approver approves it in SignPath's web app (the
+  # test-signing one goes through on its own). The wait is 5 hours, inside a hosted job's 6; a request nobody approved
+  # by then fails this job alone, and "Re-run failed jobs" sends a new one without building anything again.
+  sign-windows:
+    name: Sign the Windows launcher
+    needs: [export, package]
+    if: needs.export.outputs.signing_policy != ''
+    runs-on: windows-latest
+    timeout-minutes: 345
+    permissions:
+      contents: read
+      # SignPath reads this run's job details and downloads the unsigned launcher artifact.
+      actions: read
+    env:
+      VERSION: ${{ needs.export.outputs.version }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      # build.mjs packs the app (node: builtins only) with the launcher's Go release tool
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+
+      - name: Setup Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: launcher/go.mod
+
+      - name: Download the unsigned app
+        uses: actions/download-artifact@v8
+        with:
+          name: windows-app-unsigned
+          path: launcher/dist/windows-amd64
+
+      # The package job's output, or this run's artifact of that name should the output come through empty
+      - name: Find the unsigned launcher
+        id: unsigned
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FROM_PACKAGE: ${{ needs.package.outputs.unsigned_launcher_id }}
+        run: |
+          id="$FROM_PACKAGE"
+          if [ -z "$id" ]; then
+            id="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=signpath-unsigned-launcher" --jq '.artifacts[0].id // empty')"
+          fi
+          if [ -z "$id" ]; then
+            echo "::error::This run has no signpath-unsigned-launcher artifact"
+            exit 1
+          fi
+          echo "artifact_id=$id" >> "$GITHUB_OUTPUT"
+          echo "Unsigned launcher: artifact $id"
+
+      - name: Sign the launcher with SignPath
+        uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3.2
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ env.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ env.SIGNPATH_PROJECT_SLUG }}
+          artifact-configuration-slug: ${{ env.SIGNPATH_ARTIFACT_CONFIGURATION_SLUG }}
+          signing-policy-slug: ${{ needs.export.outputs.signing_policy }}
+          github-artifact-id: ${{ steps.unsigned.outputs.artifact_id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 18000
+          output-artifact-directory: launcher/dist-signed
+          parameters: |
+            version: ${{ toJSON(needs.export.outputs.product_version) }}
+
+      - name: Use the signed launcher
+        shell: bash
+        run: |
+          if [ ! -f launcher/dist-signed/LibreCorsa.exe ]; then
+            echo "::error::SignPath returned no LibreCorsa.exe"
+            ls -R launcher/dist-signed
+            exit 1
+          fi
+          cp launcher/dist-signed/LibreCorsa.exe launcher/dist/windows-amd64/LibreCorsa/LibreCorsa.exe
+
+      - name: Check the launcher's signature
+        shell: pwsh
+        run: |
+          $signature = Get-AuthenticodeSignature launcher/dist/windows-amd64/LibreCorsa/LibreCorsa.exe
+          if (-not $signature.SignerCertificate) {
+            Write-Error "LibreCorsa.exe has no Authenticode signature"
+            exit 1
+          }
+          # A test-signed launcher reports an untrusted root here; the subject shows which certificate signed it.
+          "LibreCorsa.exe: signed by $($signature.SignerCertificate.Subject) ($($signature.Status))"
+
+      # Packed after signing: the update manifest's SHA-256 is the archive's as published
+      - name: Pack the app (windows)
+        shell: bash
+        run: node launcher/build.mjs --archive-only --only windows-amd64 --version "$VERSION"
+
+      - name: Upload release files (win)
+        uses: actions/upload-artifact@v7
+        with:
+          name: launcher-win
+          if-no-files-found: error
+          path: launcher/dist/LibreCorsa-*.zip
+
   release:
     name: Update manifest and release
-    needs: [export, package]
+    needs: [export, package, sign-windows]
+    # Sign the Windows launcher is skipped with no signing policy (the Windows launcher then ships unsigned), and a
+    # skipped job would skip this one too
+    if: ${{ !cancelled() && needs.package.result == 'success' && (needs.sign-windows.result == 'success' || needs.sign-windows.result == 'skipped') }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
