@@ -87,6 +87,12 @@ const CAND_SLOTS = 6;
 const OVERRIDE_REACH_M = 1.0;
 /** A fallback layer is the ground where there is none, or none within this far under it (an underpass) (m) */
 const FALLBACK_OVER_M = 1.0;
+/**
+ * The layer of the pit road's margin (track-colliders.ts `buildPitRoad`): the circuit's run-off and grass within reach
+ * of the lap's road edge where the pit road runs by, at the drawn road's height. A car coming out of the pits crosses
+ * it on its way back onto the track
+ */
+export const PIT_MARGIN_SOURCE = 'Track_Surface_Pitlane_Margin';
 
 export interface GroundHit {
   /** Contact height (world Y, m) */
