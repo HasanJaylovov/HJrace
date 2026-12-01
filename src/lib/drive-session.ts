@@ -182,7 +182,7 @@ import { compileBusy, compileIdle, compileProgress, compileRunning, compileWaiti
 import { opponentPoolsUnder } from "@/lib/render/opponent-instanced-pool";
 import { perCarCopiesMade } from "@/lib/render/car-pool-source";
 import { carFxPoolsUnder } from "@/lib/render/car-fx-pool";
-import { afterPaint, compileDrawn, compileShadowCasters, compileView, hasParallelCompile } from "@/lib/render/compile-slices";
+import { afterPaint, compileDrawn, compileShadowCasters, compileView, firstUsesAhead, hasParallelCompile } from "@/lib/render/compile-slices";
 import { createBarePostFx } from "@/lib/render/bare-post";
 import { makeWetLamp, pickWetRoadBeams, pickWetRoadLamps, WET_BEAMS_BY_QUALITY, WET_LAMPS_BY_QUALITY, type WetLamp } from "@/lib/render/wet-road-lamps";
 import { StartupMonitor } from "@/lib/render/startup-monitor";
@@ -5389,6 +5389,7 @@ export class DriveSession {
         const progress = () => {
           lastProgressMs = performance.now();
         };
+        const programsBefore = new Set(programList());
         await compileView(renderer, scene, all, { target, stop, progress });
         await compileProbeView(stop, progress);
         await compileShadowViews(all, stop, progress);
@@ -5429,6 +5430,32 @@ export class DriveSession {
               await afterPaint();
             }
           }
+        }
+        // Parallel compile: the new programs' first use too (three's uniforms' lookup, ~10-20 ms a big program on ANGLE
+        // Metal), a frame-sized piece at a time behind the cover, rather than all 90-160 in the one frame below
+        if (parallelLinks && !stop()) {
+          const made = programList().filter((p) => !programsBefore.has(p) && p.getUniforms) as { getUniforms(): unknown; isReady?: () => boolean }[];
+          await firstUsesAhead(made, () => new Set(programList()), stop, progress);
+        }
+        // ...and one frame drawn, every shown object's culling off: what a program's first draw costs beyond its link
+        // and uniforms (ANGLE makes its GPU pipeline for the target's formats and the blend then) is paid under the
+        // cover. Left to the first frame after it, a switch down to Low took 0.4-0.5 s on a Mac in Chrome with no
+        // program made in it (10-30 ms with this frame)
+        if (!prepared && !stop()) {
+          env.update(physics.worldPosition, camera);
+          const unculled: THREE.Object3D[] = [];
+          scene.traverseVisible((o) => {
+            if (!o.frustumCulled) return;
+            o.frustumCulled = false;
+            unculled.push(o);
+          });
+          try {
+            postFx.render(0);
+          } finally {
+            for (const o of unculled) o.frustumCulled = true;
+          }
+          progress();
+          await gpuLayer.finished();
         }
       })();
       // A compile that stops getting anywhere (a context lost meanwhile polls for ever) is given up on: the frames do
