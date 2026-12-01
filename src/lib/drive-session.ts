@@ -11,7 +11,7 @@ import { AUTOPILOT_REF_BASE, LINE_CHECK_REF_BASE, QualifyingSession } from "@/li
 import { F1Physics2026, type ControlInputs } from "@/lib/f1-physics-2026";
 import { trackColliders } from "@/lib/sim/track-colliders";
 import { boardFlyingStartPoint, type SimulatorCar } from "@/lib/sim/simulator-car";
-import type { WheelSeating } from "@/lib/render/corner-rig";
+import { setCornerRigContext, setCornerRigRenderer, type WheelSeating } from "@/lib/render/corner-rig";
 import { meanTyreLook, setFieldTyreLook, tyreLooksFromTelemetry, type TyreLook } from "@/lib/render/tyre-look";
 import { F1AudioEngine2026 } from "@/lib/f1-audio-2026";
 import { createF1Car2026, type F1CarRig2026, type PortedSkin, type SimCarRig } from "@/lib/car-builder-2026";
@@ -85,7 +85,7 @@ import { portedMirrorMeshes } from "@/lib/render/mirror-reflection";
 import { VirtualMirror } from "@/lib/render/virtual-mirror";
 import { TripleViewRig } from "@/lib/render/triple-views";
 import { physicalVerticalFovDeg, screenRig, tripleFits, tripleRects, type ScreenRect } from "@/lib/display/screen-layout";
-import { MirrorClock } from "@/lib/render/mirror-clock";
+import { MIRROR_EVERY_FRAME_BELOW_42FPS, MirrorClock } from "@/lib/render/mirror-clock";
 import { type ChassisSetup, DEFAULT_CHASSIS_SETUP, loadChassisSetup } from "@/lib/sim/car-setup";
 import { clampChassisToCarSheet } from "@/lib/sim/setup-sheet";
 import { buildSharedSetup, garageTunerFrom } from "@/lib/sim/setup-share";
@@ -149,7 +149,7 @@ import { combineStickAndGyro, gyroSteerValue } from "@/lib/input/gyro-steer";
 import { gyroSource } from "@/lib/input/gyro-source";
 import { advanceAsphaltRain, createRacingLineMask, setAsphaltStandingWater, setAsphaltWetness, setWetRoadProbe, standingWaterLevel, stateMapUniforms } from "@/lib/render/asphalt-sheen";
 import { PuddleWakes, WAKE_LIFE_S, wakeUniforms } from "@/lib/render/wet-wakes";
-import { TrackStateMap } from "@/lib/render/track-state-map";
+import { MEDIUM_TRACK_STATE_QUALITY, TrackStateMap } from "@/lib/render/track-state-map";
 import { OffroadMap } from "@/lib/render/offroad-map";
 import { offroadUniforms } from "@/lib/render/offroad-uniforms";
 import { GrassEdge, type GpuReadback } from "@/lib/render/grass-edge";
@@ -168,7 +168,7 @@ import {
   wetnessFromWater,
 } from "@/lib/sim/wet-tyres";
 import type { WeatherHudState } from "@/components/hud/WeatherBadge";
-import { CAMERA_MODES, DEFAULT_DRIVING_CAMERA, FALLBACK_COCKPIT_FOV_DEG } from "@/lib/render/camera-modes";
+import { CAMERA_MODES, DEFAULT_DRIVING_CAMERA, FALLBACK_COCKPIT_FOV_DEG, isChaseCameraMode, WEBGL_CHASE_OUTSIDE_MIRRORS } from "@/lib/render/camera-modes";
 import type { FreeCameraInput } from "@/lib/render/free-camera";
 import { createGroundHit } from "@/lib/sim/f12026-car/TrackColliderQuery";
 import { OnboardViews } from "@/lib/render/onboard-views";
@@ -1743,6 +1743,8 @@ export class DriveSession {
 
     let renderer: THREE.WebGLRenderer;
     const prepared = host.prepared ?? null;
+    // The wheels' WebGL-only seating shortcuts (corner-rig.ts): decided once, before anything is seated
+    setCornerRigRenderer(prepared !== null);
     /**
      * The bare scene (webgpu-renderer.ts): no composer, physical sky, environment bake, probe, mirrors or WebGL fences.
      * Always on a prepared WebGPU renderer, and on WebGL with `?bare` to measure the two on the same scene
@@ -2034,6 +2036,7 @@ export class DriveSession {
     // Live reflections of the world on the cars (High / Medium); Low keeps the sky's
     markLoad("session: reflection probe, circuit, HUD", programCount());
     const reflectionProbe = new CarReflectionProbe(renderer, scene, { mobile: touchGraphics, gpu: webgpuKit?.nodeSky });
+    let reflectionProbeActive = true;
     if (profiling) Object.assign(window, { __lcProbe: reflectionProbe });
     // `?perf=1`: a report of the first 30 s on track (startup-monitor.ts), and a line every 10 s for the whole session
     // (session-perf.ts) with the simulation worker's own timing in it
@@ -2995,8 +2998,17 @@ export class DriveSession {
     // pools first: after three updates the world matrices, before anything is culled or drawn
     // The render's target height sizes the AI cars on it (their far level, car-far-lod.ts)
     if (new URLSearchParams(window.location.search).has("profile")) (window as unknown as { __lcVisualFx?: unknown }).__lcVisualFx = visualFx;
-    scene.onBeforeRender = (renderer, _scene, cam, target) =>
+    // WebGL: the probe's faces and the mirrors render without three's walk of the scene graph (the main render does it
+    // after them), so the first of them that draws in a frame brings the opponents (AI, online players, ghost) to this
+    // frame's poses; frames where none draws leave it to the main render
+    let offscreenPosesFresh = false;
+    scene.onBeforeRender = (renderer, _scene, cam, target) => {
+      if (!prepared && !scene.matrixWorldAutoUpdate && !offscreenPosesFresh) {
+        offscreenPosesFresh = true;
+        visualFx.group.updateMatrixWorld();
+      }
       visualFx.syncFxPool(cam, (target as unknown as THREE.RenderTarget | null)?.height ?? (renderer as { domElement?: HTMLCanvasElement }).domElement?.height ?? 0);
+    };
     // The opponents and the ghost reflect the world too
     reflectionProbe.track(visualFx.group);
     void visualFx.prewarm(carPhysics(carIdNow));
@@ -3198,7 +3210,15 @@ export class DriveSession {
       floodLights?.setEnabled(drawn !== "low");
       crowds?.setTier(crowdTier());
       visualFx.setGraphicsQuality(drawn);
-      trackState.setQuality(touchGraphics || bareRequested() || g.quality === "low" ? "off" : g.quality === "ultra" ? "ultra" : "high");
+      trackState.setQuality(
+        touchGraphics || bareRequested() || g.quality === "low"
+          ? "off"
+          : g.quality === "ultra"
+            ? "ultra"
+            : drawn === "medium"
+              ? MEDIUM_TRACK_STATE_QUALITY
+              : "high"
+      );
       visualFx.pavedMarksOnMap = trackState.enabled;
       // Ultra's ruts and trackside grass: the off-road map they read, while either rung is on
       const offroadWanted = webgpuKit !== null && trackState.enabled && g.quality === "ultra" && (plan.ruts === true || plan.grass === true);
@@ -3235,7 +3255,9 @@ export class DriveSession {
       // Ultra's rain on the glass (WebGPU): the GPU's drops and the glass's extras
       const glassKit = webgpuKit;
       windscreenWater.setUltraGlass(glassKit && plan.glass === true && !touchGraphics ? (opts) => glassKit.createRainGlass(renderer, opts) : null);
-      reflectionProbe.setQuality(!offscreenBare && plan.reflections && drawn !== "low" ? drawn : "off");
+      const probeQuality = !offscreenBare && plan.reflections && drawn !== "low" ? drawn : "off";
+      reflectionProbeActive = probeQuality !== "off";
+      reflectionProbe.setQuality(probeQuality);
       if (!renderer.xr.isPresenting) postFx.setSize(container.clientWidth, container.clientHeight);
       const lowered = level > 0 ? loweredSummary(g.quality, g.renderScale, level, opts) : null;
       if (lowered !== this.snapshot.autoQualityLowered) this.publish({ autoQualityLowered: lowered });
@@ -4567,18 +4589,16 @@ export class DriveSession {
     };
     /** WebGPU: the target the main view draws the scene into, for the mirrors' pipeline precompile */
     const mirrorScreenTarget = prepared ? () => postFx.composer.inputBuffer as THREE.RenderTarget | null : undefined;
-    // WebGPU: the car's rear view leaves out the circuit meshes with nothing in its view, as the probe's faces do
+    // The car's rear view leaves out the circuit meshes with nothing in its view, as the probe's faces do
     // (`?profile`: window.__lcMirrorReach.enabled switches it alone, to compare)
     const mirrorReachSwitch = { enabled: true };
     if (profiling) Object.assign(window, { __lcMirrorReach: mirrorReachSwitch });
-    const mirrorReach = prepared
-      ? {
-          hideOutside: (camera: THREE.Camera) => {
-            if (mirrorReachSwitch.enabled) reflectionProbe.viewReach.hideOutside(camera);
-          },
-          restore: () => reflectionProbe.viewReach.restore(),
-        }
-      : null;
+    const mirrorReach = {
+      hideOutside: (camera: THREE.Camera) => {
+        if (mirrorReachSwitch.enabled) reflectionProbe.viewReach.hideOutside(camera);
+      },
+      restore: () => reflectionProbe.viewReach.restore(),
+    };
     // (the HUD's virtual mirror too)
     virtualMirror.setReach(mirrorReach);
     /** The LC26 body the wheel display and mirrors above were built for */
@@ -4648,7 +4668,7 @@ export class DriveSession {
     });
     this.podium = podium;
     // Which drawn frames render the live mirrors (every second one, every one at a low frame rate)
-    const mirrorClock = new MirrorClock();
+    const mirrorClock = new MirrorClock(prepared ? true : MIRROR_EVERY_FRAME_BELOW_42FPS);
     // How the full-screen podium's aerial is filmed (set each frame)
     const podiumView: PodiumView = { fogDensity: 0.00035, still: false };
     // The career's pre-race show takes the camera while it plays; the drive's cameras start over after it
@@ -7243,6 +7263,9 @@ export class DriveSession {
         const drawPlayerTelemetry = replaying ? replayPlayerTelemetry : physics.telemetry;
         playerWheels.look = tyreLooksFromTelemetry(drawPlayerTelemetry, playerTyreLooks);
         setFieldTyreLook(meanTyreLook(playerTyreLooks, fieldLookScratch));
+        // (the renderer again each frame too: a session disposed after this one was built must not leave it on WebGL)
+        setCornerRigRenderer(prepared !== null);
+        setCornerRigContext(renderCarPos);
         carRig.updateFromTelemetry(
           drawPlayerTelemetry,
           replaying ? 0 : physics.pitchRad,
@@ -8049,13 +8072,16 @@ export class DriveSession {
           light: skyLight,
         });
         env.update(physics.worldPosition, camera);
+        offscreenPosesFresh = false;
         startupMonitor?.begin();
         // Not in the aerial tour or while paused (once primed): reflections are static when the scene is frozen
         // WebGPU: not while a queued precompile yields either (three leaves its target and MRT outputs bound then)
+        let probeStepped = false;
         if ((warmupSettled || !prepared) && !cameraRig.aerialUp && (!frozen || showHold || reflectionProbe.texture === null) && !(prepared && compileHoldsPicture())) {
           setPassScope("probe");
           try {
             reflectionProbe.update(podium.focus ?? preRaceShow.focus ?? physics.worldPosition, carRig.root, scene.environmentIntensity, nowMs);
+            probeStepped = reflectionProbeActive;
           } finally {
             setPassScope(null);
           }
@@ -8072,7 +8098,11 @@ export class DriveSession {
         // of three screens, or the headset's view: not judged there). A cockpit whose mirrors are out of frame (F1 2007's
         // Ferrari, at 70 degrees) or only at its edge keeps the HUD mirror: it gives way to glass whose centre is in the
         // frame, that held a second so a glance to the frame's edge doesn't flash it
-        const outsideMirrorsLive = view.outsideMirrorsInShot && !inMenu && !preRaceShow.playing;
+        const outsideMirrorsLive =
+          view.outsideMirrorsInShot &&
+          (prepared || WEBGL_CHASE_OUTSIDE_MIRRORS || !isChaseCameraMode(mode)) &&
+          !inMenu &&
+          !preRaceShow.playing;
         const carMirrorsInShot = wingMirrors?.outside
           ? outsideMirrorsLive && (inVr || screensNow !== null || wingMirrors.inView(camera, container.clientHeight))
           : view.mirrorsInShot;
@@ -8100,9 +8130,15 @@ export class DriveSession {
         // draws under about 45 fps (the 30 fps cap included), so they never drop below about 25 Hz. Low's every fourth
         // frame showed a 7-10 Hz mirror on a 30-40 fps machine (#186)
         const mirrorRefresh = mirrorClock.tick(drawIntervalMs);
+        const vmActive = vmOn && !offscreenBare && (warmupSettled || !prepared);
+        const wingActive = !offscreenBare && carMirrorsInShot && !podium.playing && (warmupSettled || !prepared);
+        // On WebGL when the reflection probe is off (Low) or skipped, step ProbeReach once per frame so mirrors still cull
+        if (!prepared && !probeStepped && mirrorReachSwitch.enabled && (vmActive || wingActive)) {
+          reflectionProbe.viewReach.step();
+        }
         setPassScope("mirrors");
         try {
-          virtualMirror.update(mirrorRefresh, vmOn && !offscreenBare && (warmupSettled || !prepared), carRig.chassisGroup, carRig.root);
+          virtualMirror.update(mirrorRefresh, vmActive, carRig.chassisGroup, carRig.root);
         } finally {
           setPassScope(null);
         }
@@ -8114,7 +8150,7 @@ export class DriveSession {
         // too, where they are the only rear view
         setPassScope("mirrors");
         try {
-          wingMirrors?.update(mirrorRefresh, !offscreenBare && carMirrorsInShot && !podium.playing && (warmupSettled || !prepared), carRig.chassisGroup);
+          wingMirrors?.update(mirrorRefresh, wingActive, carRig.chassisGroup);
         } finally {
           setPassScope(null);
         }
@@ -8407,6 +8443,8 @@ export class DriveSession {
       visualFx.disposeFxPool();
       visualFx.spray.dispose();
       trackState.dispose();
+      setCornerRigContext(null);
+      setCornerRigRenderer(false);
       offroadMap?.dispose();
       grassEdge?.dispose();
       offroadUniforms.uRuts.value = 0;

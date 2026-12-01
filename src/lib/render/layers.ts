@@ -25,6 +25,14 @@ export const OVERLAY_LAYER = 10;
  */
 export const DETAIL_LAYER = 11;
 
+/**
+ * Ported opponents' close-range parts (hubs, the posed driver, the wheel, shift lights, mirror glass, interior, calipers,
+ * exhausts) on DETAIL_LAYER and hidden at LOD1: fewer draws in the mirrors and the probe, but the mirrors then show
+ * empty cockpits and see-through cabins, and LOD1 cars lose their interiors. Off by default (only the driver's full
+ * detail is a micro mesh, on layer 0, as before); `true` is the A/B variant
+ */
+export const PORTED_OPPONENT_MICRO = false;
+
 /** Render layer of the headset's HUD panel (vr/vr-hud.ts): the headset's camera alone draws it, no probe or mirror */
 export const VR_HUD_LAYER = 12;
 

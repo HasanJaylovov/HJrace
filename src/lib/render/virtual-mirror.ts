@@ -166,17 +166,21 @@ export class VirtualMirror {
 
     const r = this.renderer;
     const prevTarget = r.getRenderTarget();
+    const prevAutoMatrices = this.scene.matrixWorldAutoUpdate;
     const visible = hide.visible;
     hide.visible = false;
     const undark = darkenForOffscreen();
     this.shadows.hold(r, this.scene);
     // Restored even if the render throws, or the player's car would stay hidden
     try {
+      // On WebGL, skip walking the scene graph a second time (main render updates matrices every frame, same as CarReflectionProbe)
+      if (!this.gpu) this.scene.matrixWorldAutoUpdate = false;
       r.setRenderTarget(this.rt as THREE.WebGLRenderTarget);
       r.clear();
       this.reach?.hideOutside(this.cam);
       r.render(this.scene, this.cam);
     } finally {
+      this.scene.matrixWorldAutoUpdate = prevAutoMatrices;
       this.reach?.restore();
       r.setRenderTarget(prevTarget);
       this.shadows.release(r);
