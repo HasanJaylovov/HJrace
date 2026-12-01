@@ -912,6 +912,7 @@
     "menusOutside": "Os menus aparecem fora do headset",
     "preparing": "Preparando o headset",
     "preparingHint": "Compilando shaders: alguns segundos",
+    "didNotStart": "O headset não iniciou. No PC, abra primeiro o SteamVR ou o app de PC do seu headset e tente de novo.",
     "lap": "Volta {lap}",
     "run": "Subida {lap}",
     "outLap": "Volta de saída",

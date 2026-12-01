@@ -912,6 +912,7 @@
     "menusOutside": "Menu hiển thị bên ngoài kính",
     "preparing": "Đang chuẩn bị kính",
     "preparingHint": "Đang biên dịch shader: vài giây",
+    "didNotStart": "Kính không khởi động được. Trên PC, hãy mở SteamVR hoặc ứng dụng PC của kính trước, rồi thử lại.",
     "lap": "Vòng {lap}",
     "run": "Lượt {lap}",
     "outLap": "Vòng xuất pit",

@@ -912,6 +912,7 @@
     "menusOutside": "選單顯示在頭戴裝置外",
     "preparing": "正在準備頭戴裝置",
     "preparingHint": "正在編譯著色器：需要幾秒鐘",
+    "didNotStart": "頭戴裝置未能啟動。在電腦上，請先啟動 SteamVR 或頭戴裝置的電腦應用程式，然後再試一次。",
     "lap": "第 {lap} 圈",
     "run": "第 {lap} 趟",
     "outLap": "出場圈",

@@ -912,6 +912,7 @@
     "menusOutside": "Los menús se ven fuera del visor",
     "preparing": "Preparando el visor",
     "preparingHint": "Compilando shaders: unos segundos",
+    "didNotStart": "El visor no se ha iniciado. En PC, abre primero SteamVR o la aplicación de PC de tu visor y vuelve a intentarlo.",
     "lap": "Vuelta {lap}",
     "run": "Intento {lap}",
     "outLap": "Vuelta de salida",

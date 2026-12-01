@@ -912,6 +912,7 @@
     "menusOutside": "Menüler gözlüğün dışında görünür",
     "preparing": "Gözlük hazırlanıyor",
     "preparingHint": "Gölgelendiriciler derleniyor: birkaç saniye",
+    "didNotStart": "Gözlük başlamadı. PC’de önce SteamVR’ı ya da gözlüğünün PC uygulamasını başlat, sonra tekrar dene.",
     "lap": "Tur {lap}",
     "run": "Tırmanış {lap}",
     "outLap": "Çıkış turu",

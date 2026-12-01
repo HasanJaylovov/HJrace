@@ -912,6 +912,7 @@
     "menusOutside": "I menu si vedono fuori dal visore",
     "preparing": "Preparazione del visore",
     "preparingHint": "Compilazione degli shader: qualche secondo",
+    "didNotStart": "Il visore non si è avviato. Su PC, avvia prima SteamVR o l’app per PC del tuo visore, poi riprova.",
     "lap": "Giro {lap}",
     "run": "Salita {lap}",
     "outLap": "Giro di uscita",

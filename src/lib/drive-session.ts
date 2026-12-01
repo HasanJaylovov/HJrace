@@ -2353,7 +2353,10 @@ export class DriveSession {
       if (disposed || this.snapshot.vr !== "off" || vr.busy) return;
       setVrState("requesting");
       void vr.enter(settings.graphics.renderScale).then((failed) => {
-        if (failed && !vr.presenting && !disposed) setVrState("off");
+        if (!failed || vr.presenting || disposed) return;
+        setVrState("off");
+        // Said in the pause menu, where Enter VR was clicked: what a PC headset needs running first
+        if (failed === "refused" && this.snapshot.paused) setPauseNotice(tx("game.vr.didNotStart"));
       });
     };
     this.exitVr = () => vr.exit();

@@ -912,6 +912,7 @@
     "menusOutside": "Menu tampil di luar headset",
     "preparing": "Menyiapkan headset",
     "preparingHint": "Mengompilasi shader: beberapa detik",
+    "didNotStart": "Headset tidak berhasil dimulai. Di PC, jalankan SteamVR atau aplikasi PC headset terlebih dahulu, lalu coba lagi.",
     "lap": "Lap {lap}",
     "run": "Run {lap}",
     "outLap": "Out lap",
