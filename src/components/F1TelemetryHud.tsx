@@ -696,7 +696,6 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
       <MultiPageMfd
         telemetry={telemetry}
         onChangeTuner={props.onChangeLiveTuner}
-        tunerFixed={props.trialLock?.aeroTuner ? props.trialLock.hint : null}
         tracker={lapTracker}
         trackLengthM={track.totalLengthM}
         compound={tireCompound}
