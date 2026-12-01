@@ -42,6 +42,15 @@ export interface RacesCardProps {
   onLeave: () => void;
 }
 
+/** The device's own time zone: a race's start is said in the player's time (the app's formats default to UTC) */
+const localTimeZone = (() => {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone;
+  } catch {
+    return undefined;
+  }
+})();
+
 /** How many races the card lists: the next one and the two after */
 const LISTED_RACES = 3;
 
@@ -141,8 +150,8 @@ export const RacesCard: React.FC<RacesCardProps> = ({ trackName, carTitle, avail
           <ol className="m-0 flex list-none flex-col p-0">
             {listed.map((r) => (
               <li key={r.index ?? r.startsMs} className="flex min-h-9 items-center gap-3 border-b border-white/5 py-1 last:border-b-0">
-                <span className="lc-mono w-12 shrink-0 text-[13px] font-bold text-lc-chalk">
-                  {format.dateTime(new Date(r.startsMs ?? 0), { hour: "2-digit", minute: "2-digit" })}
+                <span className="lc-mono min-w-12 shrink-0 text-[13px] font-bold whitespace-nowrap text-lc-chalk">
+                  {format.dateTime(new Date(r.startsMs ?? 0), { hour: "2-digit", minute: "2-digit", timeZone: localTimeZone })}
                 </span>
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="truncate text-[14px] font-semibold" title={trackName(r.trackId)}>
