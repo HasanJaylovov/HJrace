@@ -172,6 +172,8 @@
     "refresh": "重新整理",
     "report": "检举圈速",
     "reportLabel": "检举 {name} 在 {circuit}（{car}）的圈速",
-    "colReport": "检举"
+    "colReport": "检举",
+    "safety": "安全评分 {grade} · {rating} 分（满分 100），统计自 {count, plural, other {# 场赛事}}",
+    "safetyTitle": "干净驾驶可提升评分，尤其是在与其他车辆近距离缠斗时；发生碰撞或受到赛事管制判罚则会下降"
   }
 }

@@ -80,7 +80,9 @@
   },
   "off": {
     "triggerPedals": "需要将踏板设于扳机键",
-    "touchScreen": "需要触控屏幕"
+    "touchScreen": "需要触控屏幕",
+    "mouseSteer": "需要开启「鼠标转向」",
+    "mousePedals": "需要开启「鼠标踏板」"
   },
   "rows": {
     "assistLevel": {
@@ -107,6 +109,10 @@
     "racingLine": {
       "label": "赛车线",
       "hint": "按键 {key}"
+    },
+    "pitGuide": {
+      "label": "进站引导线",
+      "hint": "在「进站」页面呼叫「本圈进站」后，赛道上会显示一条引导线，带你离开赛车线驶入自己的维修位"
     },
     "autoGearbox": {
       "label": "自动变速箱",
@@ -170,6 +176,31 @@
       "label": "鼠标转向",
       "hint": "按键 {key}"
     },
+    "mousePedals": {
+      "label": "鼠标踏板",
+      "hint": "高于屏幕中央为油门，低于中央为刹车",
+      "buttonsHint": "左键为油门，右键为刹车",
+      "options": {
+        "height": "鼠标高度",
+        "buttons": "按键"
+      }
+    },
+    "mouseButtonShift": {
+      "label": "鼠标按键换档",
+      "hint": "左键降档，右键升档"
+    },
+    "mousePedalTravel": {
+      "label": "踏板行程",
+      "hint": "距离中央多远时踏板踩到底"
+    },
+    "mousePedalDeadzone": {
+      "label": "中央死区",
+      "hint": "在中央附近此范围内不会踩下任何踏板"
+    },
+    "mousePedalInvert": {
+      "label": "反转踏板",
+      "hint": "向下为油门，向上为刹车"
+    },
     "throttleRiseS": {
       "label": "油门上升时间"
     },
@@ -225,6 +256,18 @@
       "label": "开启 ABS/TC 时保留扳机打滑反馈",
       "off": "需要开启「扳机震动」"
     },
+    "freeLook": {
+      "label": "右摇杆环顾",
+      "hint": "在车内视角转动头部；放开即回到正前方",
+      "offStickPedals": "右摇杆已用于踏板"
+    },
+    "freeLookRange": {
+      "label": "环顾幅度",
+      "off": "需要开启「右摇杆环顾」"
+    },
+    "freeLookInvertY": {
+      "label": "反转上下"
+    },
     "steerDeadzone": {
       "label": "中央死区"
     },
@@ -257,7 +300,28 @@
     },
     "tiltRangeDeg": {
       "label": "倾斜角度范围",
+      "hint": "屏幕向左右各倾斜多少角度即转向打满",
       "off": "需要开启「倾斜转向」"
+    },
+    "tiltDeadZoneDeg": {
+      "label": "倾斜死区",
+      "hint": "倾斜多大角度后车辆才开始转向。若小幅倾斜无反应，请调低此值。"
+    },
+    "tiltInvert": {
+      "label": "反转倾斜方向",
+      "hint": "左右对调"
+    },
+    "touchSize": {
+      "label": "大小",
+      "hint": "踏板、转向与驾驶按键一起调整"
+    },
+    "touchInset": {
+      "label": "与边缘距离",
+      "hint": "将控件从两侧向内移动"
+    },
+    "touchLift": {
+      "label": "高度",
+      "hint": "将控件向屏幕上方移动"
     },
     "ffbEnabled": {
       "label": "力反馈"
@@ -453,6 +517,15 @@
         "static": "锁定"
       }
     },
+    "helmetCam": {
+      "label": "头盔视角",
+      "hint": "头部会随刹车、过弯与颠簸晃动；开放式座舱在高速时还会震动。可能引起晕眩",
+      "offLocked": "需要将「头部动态」设为「自然」"
+    },
+    "helmetCamStrength": {
+      "label": "头盔视角强度",
+      "off": "需要开启「头盔视角」"
+    },
     "language": {
       "label": "语言",
       "options": {
@@ -605,7 +678,29 @@
     "quickSetup": "快速设置",
     "runSetupWizard": "执行设置精灵",
     "runSetup": "开始设置",
-    "touch": "触控"
+    "touch": "触控",
+    "tilt": {
+      "title": "倾斜转向",
+      "resetWhat": "倾斜转向",
+      "meter": "转向",
+      "straight": "直行位置",
+      "hintAuto": "以驾驶时的姿势拿好屏幕，再点击。在此之前，每次开始驾驶时的握持姿势即为直行位置",
+      "hintSaved": "已保存在此设备。以驾驶时的姿势拿好屏幕，再点击即可更改",
+      "recentre": "重新置中",
+      "allowMotion": "点击「重新置中」以允许运动传感器访问",
+      "blocked": "运动传感器访问已关闭。请在浏览器设置中允许此网站使用",
+      "noSensor": "无倾斜传感器"
+    },
+    "touchPlacement": {
+      "title": "大小与位置",
+      "resetWhat": "触控操作的大小与位置",
+      "preview": "此屏幕上的触控操作",
+      "fits": "此屏幕最多可容纳 {size}",
+      "placed": "在布局编辑器中移动过的控件会保留在原位。「大小」、「与边缘距离」与「高度」仅调整其余控件。",
+      "edit": "移动与调整大小",
+      "editHint": "直接在实际屏幕上将踏板、转向与驾驶按键拖动到任意位置。",
+      "editButton": "编辑配置"
+    }
   },
   "display": {
     "layout": {
@@ -736,7 +831,20 @@
       "clearButton": "清除",
       "clearTitle": "要清除所有已储存数据吗？",
       "clearConfirm": "全部清除",
-      "clearBody": "这会永久移除此浏览器中的所有设置、车手金钥、单圈、幽灵车与调校，并重新加载页面。已登入的设备会先登出帐号；帐号及其云端存档会保留。"
+      "clearBody": "这会永久移除此浏览器中的所有设置、车手金钥、单圈、幽灵车与调校，并重新加载页面。已登入的设备会先登出帐号；帐号及其云端存档会保留。",
+      "steam": "Steam",
+      "steamLibrary": "Steam 库",
+      "steamHint": "将 LibreCorsa 作为非 Steam 游戏添加到你的 Steam 库，并附带封面、背景、徽标与图标。",
+      "steamAdd": "添加到 Steam",
+      "steamInLibrary": "LibreCorsa 已在你的 Steam 库中。点击「更新图片」可重新写入其封面、背景、徽标与图标。",
+      "steamUpdateArt": "更新图片",
+      "steamOtherCopy": "你的 Steam 库中的 LibreCorsa 指向另一个文件夹。点击「在 Steam 中更新」可将其指向此处，并更新图片。",
+      "steamUpdateEntry": "在 Steam 中更新",
+      "steamAdded": "已添加。启动 Steam 即可在库中找到 LibreCorsa。",
+      "steamUpdated": "已在 Steam 中更新，并同步了图片。",
+      "steamRunning": "请先完全退出 Steam，然后再按一次：Steam 会在退出时重写其游戏库。",
+      "steamFailed": "无法将 LibreCorsa 添加到 Steam：{error}",
+      "steamMoveApp": "请先将 LibreCorsa 移至「应用程序」：在此之前，macOS 会从临时副本运行它。"
     }
   },
   "hudPicker": {

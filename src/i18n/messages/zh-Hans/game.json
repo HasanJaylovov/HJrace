@@ -151,6 +151,15 @@
       "challengeEnded": "该每周挑战已结束",
       "challengeRules": "这一圈未依照本周挑战的规则驾驶",
       "permanentChallengeRules": "这一圈未依照此挑战的规则驾驶",
+      "challengeCircuit": "这一圈不是在挑战指定的赛道上跑的",
+      "challengeCar": "这一圈不是用挑战指定的车款跑的",
+      "challengeConditions": "这一圈没有注明使用的设置",
+      "challengePhysics": "这一圈来自与挑战不同版本的物理或赛道",
+      "challengeSurface": "这一圈不是在干燥路面上跑的",
+      "challengeCompound": "这一圈不是用挑战指定的轮胎跑的",
+      "challengeAssists": "这一圈不是用挑战指定的驾驶辅助跑的",
+      "challengeRealism": "这一圈不是用挑战指定的拟真度跑的",
+      "challengeFixedSetup": "本周挑战使用固定调校：请更新游戏，才能将单圈登上圈速榜",
       "tooFewSamples": "纪录的取样点太少",
       "lapNotClosed": "这一圈的终点与起点不在同一处",
       "standingStartRun": "点对点单趟计时必须以静态起跑开始",
@@ -311,7 +320,8 @@
     "board": "开启／关闭圈速榜",
     "headlights": "开启／关闭头灯",
     "headlightFlash": "闪烁头灯（按住）",
-    "pitLimiter": "维修区限速器"
+    "pitLimiter": "维修区限速器",
+    "driveMode": "下一个驾驶模式（混动 / 电动）"
   },
   "padActions": {
     "shiftUp": "升档",
@@ -337,7 +347,8 @@
     "board": "开启／关闭圈速榜",
     "headlights": "头灯（轻按：闪灯，长按：开／关）",
     "headlightFlash": "闪烁头灯（按住）",
-    "pitLimiter": "维修区限速器"
+    "pitLimiter": "维修区限速器",
+    "driveMode": "下一个驾驶模式（混动 / 电动）"
   },
   "pedals": {
     "throttle": "油门",
@@ -363,7 +374,7 @@
     "moza": "通过 WebHID 连接、转向并输出标准力反馈",
     "hidPid": "尚未测试；使用相同的标准力反馈回报格式",
     "directDrive": "尚未测试；若无 HID PID 力反馈，页面会自动切换至 bridge",
-    "pxn": "尚未测试；使用专属 Set Effect 数值的 HID PID，尚未经 PXN 方向盘实测确认",
+    "pxn": "根据一位玩家的反馈，力反馈可在 Windows 上的 Chrome 正常运行；使用专属 Set Effect 数值的 HID PID",
     "logitechClassic": "尚未测试；启动时通过 WebHID 发送与 Linux hid-lg4ff 相同的经典 Logitech 指令，包含 G27、G29 与 PlayStation 版 G923 的转速 LED 灯",
     "logitechHidpp": "尚未测试；经 Logitech G HUB 将方向盘切换至 PC 模式後，通过 WebHID 传送与 Linux hid-logitech-hidpp 相同的 HID++ 力反馈",
     "logitechBridgeOnly": "尚未测试；仅支持 bridge：主线 Linux 驱动未支持 G PRO，且浏览器无法重新缩放 DFP 的转向轴",
@@ -795,6 +806,35 @@
     "carOffTrack": "前方有车辆冲出赛道",
     "incident": "前方发生事故"
   },
+  "raceControl": {
+    "contactWith": "与 {car} 发生碰撞",
+    "underInvestigation": "调查中",
+    "racingIncident": "比赛事故",
+    "noFurtherAction": "不予处分",
+    "warning": "警告",
+    "yourPenalty": "加时处罚 {seconds} 秒",
+    "carPenalty": "{car} · 加时 {seconds} 秒",
+    "reasonCollision": "与 {car} 造成碰撞",
+    "reasonPunt": "在刹车区追尾 {car}",
+    "reasonContact": "屡次发生碰撞",
+    "ghosted": "进入幽灵模式 {seconds} 秒",
+    "ghostedDetail": "在此期间你会穿透其他车辆",
+    "disqualified": "已取消资格",
+    "carDisqualified": "{car} 已取消资格",
+    "reasonIncidentLimit": "碰撞次数过多",
+    "wrongWay": "逆向行驶",
+    "wrongWayDetail": "请掉头",
+    "blocking": "停在赛道上",
+    "blockingDetail": "请继续行驶或驶离赛道",
+    "pitsIn": "{detail} · 否则 {seconds} 秒后将送回维修区",
+    "removedIn": "{detail} · 否则 {seconds} 秒后将移出赛事",
+    "sentToPits": "已送回维修区",
+    "removed": "已移出赛事",
+    "carRemoved": "{car} 已移出赛事",
+    "reasonWrongWay": "逆向行驶",
+    "reasonBlocking": "在赛道上停留过久",
+    "reasonWeaving": "变换路线超过一次"
+  },
   "connection": {
     "raceClosed": "该场赛事即将开始，你可以参加下一场。",
     "raceFull": "该场赛事已满员，请加入下一场。",
@@ -802,6 +842,7 @@
     "raceTaken": "你已在另一个视窗中参与这场赛事。",
     "raceBad": "无法加入赛事，请重新加载游戏後再试。",
     "raceUpdate": "LibreCorsa 已更新，请重新整理页面以加入赛事。",
+    "raceBanned": "你无法加入线上赛事。",
     "versionMismatch": "此房间执行不同版本的 LibreCorsa，房内所有人都需要重新整理页面。",
     "roomServerUnreachable": "无法连接至房间服务器。请检查网络连接後重试，或改用「进阶」中的手动连接。",
     "idle": "建立房间并分享链接，或输入好友代码加入。",
@@ -830,7 +871,8 @@
     "raceServerUnreachable": "无法连接至赛事服务器，请检查网络连接後再试。",
     "racesOff": "排程赛事目前暂停举办。",
     "raceLost": "与赛事的连接已中断。",
-    "ready": "已就绪。此浏览器中的其他分页会自动配对；其他设备请以房间代码加入。"
+    "ready": "已就绪。此浏览器中的其他分页会自动配对；其他设备请以房间代码加入。",
+    "kickedByHost": "房主已将你移出房间。"
   },
   "downloads": {
     "windowsZipNote": "解压缩至任何可写入的位置（请勿放在 Program Files），并执行 LibreCorsa 数据夹内的 LibreCorsa.exe。在通过 SignPath Foundation 申请的程序码签章核准前，SmartScreen 可能会跳出警告：请点选「其他信息」，再按「仍要执行」。",
@@ -883,6 +925,7 @@
     "formulaTeamCars": "方程序车队赛车",
     "lapNoLongerSaved": "此单圈已不再储存于本机",
     "nameNotChanged": "无法变更名称",
+    "madeUpNameTaken": "{taken} 已属于另一位车手，因此你的圈速现在会以 {name} 上传。你可以随时在设置中更改。",
     "setupLoadFailed": "无法加载 {driver} 的车辆调校，请重试",
     "setupMissing": "{driver} 的单圈未附带车辆调校",
     "setupApplied": "已套用 {driver} 的车辆调校（{summary}）",
@@ -901,13 +944,19 @@
     "backToCareer": "返回生涯模式",
     "restartMulligan": "{count, plural, other {将使用一次重赛机会：剩 # 次}}",
     "carAutoSwitched": "已切换至 {car}：大厅已锁定为 {rule}",
-    "carBlockedByLobby": "在此大厅期间车辆已锁定为 {rule}"
+    "carBlockedByLobby": "在此大厅期间车辆已锁定为 {rule}",
+    "fixedWeekly": "每周挑战固定",
+    "fixedTrial": "此计时赛固定",
+    "setupFixedWeekly": "每周挑战使用车辆原厂调校。离开挑战后再应用此调校",
+    "setupFixedTrial": "此计时赛使用车辆原厂调校。离开后再应用此调校"
   },
   "telemetryHud": {
     "menu": "菜单",
     "calibratePedals": "校准踏板",
     "holdForLightsOut": "按住油门等待灯灭起跑",
     "mouseSteering": "鼠标转向 · 按 {key} 离开",
+    "mouseDriving": "鼠标转向与踏板 · 按 {key} 退出",
+    "mousePedalsCentre": "将鼠标移回中央即可使用踏板",
     "keyMenu": "菜单",
     "keyCamera": "视角",
     "keyLine": "赛车线",
@@ -919,6 +968,7 @@
   "trackGate": {
     "safeStart": "侦测到 GPU 重设，已启用安全启动模式。",
     "graphicsLow": "侦测到 GPU 重设，画质已自动调整为「低」。",
+    "weakGpu": "已根据这张显卡将画质设为「中」并开启自动画质，可在设置中更改。",
     "loadFailedStaying": "赛道加载失败，维持在 {circuit}。",
     "loadFailedDefault": "赛道加载失败，已加载默认赛道 {circuit}。"
   },
@@ -1013,5 +1063,10 @@
   "pit": {
     "speeding": "维修区超速（超过 {limit} km/h）",
     "stopMissed": "{count, plural, other {未完成 # 次强制进站}}"
+  },
+  "report": {
+    "offline": "举报功能需要连接到游戏的线上服务。",
+    "noClip": "这场赛事没有可随举报附上的重播。",
+    "failed": "无法提交举报，请稍后再试。"
   }
 }

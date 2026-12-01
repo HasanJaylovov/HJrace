@@ -46,6 +46,7 @@
   },
   "badges": {
     "you": "你",
+    "ai": "AI",
     "position": "第 {position} 名",
     "qualityDescription": "：{description}"
   },

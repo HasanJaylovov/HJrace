@@ -10,6 +10,8 @@
     "enteredAlone": "已报名，时间到自动开赛（若无人加入将由 AI 补位）。",
     "leave": "退出赛事",
     "join": "加入下一场赛事",
+    "gridRule": "统一车款，起跑排位按你在此赛道与车款的最佳单圈决定。",
+    "unavailable": "此版本的游戏没有这场赛事的赛道或车款。",
     "nobodyWaiting": "0 人等待中",
     "waiting": "<b>{count, plural, other {# 位车手}}等待中</b>",
     "waitingNames": "<b>{count, plural, other {# 位车手}}等待中</b>：{names}",
@@ -17,7 +19,10 @@
     "topDrivers": "本周顶尖车手",
     "winsPodiums": "{wins, plural, other {{wins} 胜}} · {podiums, plural, other {{podiums} 次颁奖台}}",
     "record": "你的战绩：{starts, plural, other {{starts} 场}} · {wins, plural, other {{wins} 胜}} · {podiums, plural, other {{podiums} 次颁奖台}}",
-    "recordBest": "你的战绩：{starts, plural, other {{starts} 场}} · {wins, plural, other {{wins} 胜}} · {podiums, plural, other {{podiums} 次颁奖台}} · 最佳 P{best}"
+    "recordBest": "你的战绩：{starts, plural, other {{starts} 场}} · {wins, plural, other {{wins} 胜}} · {podiums, plural, other {{podiums} 次颁奖台}} · 最佳 P{best}",
+    "nextRaces": "接下来的赛事",
+    "raceCar": "{car} · {laps, plural, other {# 圈}}",
+    "weekly": "每周"
   },
   "seatPanel": {
     "dialog": "座椅与视角，{car}",
@@ -173,6 +178,10 @@
       "qualifyingHint": "以最佳有效单圈决定发车顺位",
       "gridOrder": "起跑顺序",
       "setByQualifying": "由排位赛决定",
+      "aiDrivers": "AI 车手",
+      "aiDriversNone": "无",
+      "aiDriversHint": "仅参与正赛，不参与练习赛或排位赛。AI 在你的设备上运行，最多 2 辆。",
+      "aiDriversHintPhone": "仅参与正赛，不参与练习赛或排位赛。AI 在你的设备上运行，手机或平板上最多 1 辆。",
       "start": "起跑方式",
       "launch": "起步控制",
       "rulePreset": "规则",
@@ -187,6 +196,10 @@
       "ghostModeOff": "关闭（开启碰撞）",
       "ghostModeOnHint": "车辆之间会互相穿透",
       "ghostModeOffHint": "完整碰撞（重生、维修区、暂离或严重延迟时会自动幽灵化）",
+      "stewards": "赛事管制",
+      "stewardsOn": "开启",
+      "stewardsOff": "关闭",
+      "stewardsHint": "针对造成碰撞与刹车区追尾给予处罚；逆向行驶或停在赛道上会先警告，再送回维修区。由房主的游戏端判定",
       "collisions": "碰撞",
       "lockedQualifying": "排位赛进行中已锁定",
       "lockedRace": "正赛进行中已锁定"
@@ -207,6 +220,7 @@
       "wrongClass": "组别不符",
       "ready": "已就绪",
       "notReady": "未就绪",
+      "aiTitle": "AI 车手，在房主的设备上运行",
       "hostOn": "房主目前位于 {circuit}",
       "modMissing": "房主使用的赛道来自模组 {mod}。请先在「模组」中安装该模组才能加入赛事。",
       "modDifferent": "房主安装了模组 {mod}，但你的版本不同。请安装相同版本才能加入赛事。",
@@ -232,7 +246,15 @@
       "confirmEndRaceButton": "结束赛事",
       "keepQualifying": "继续排位赛",
       "keepRacing": "继续比赛",
-      "confirmBody": "这会让所有车手返回房间大厅。"
+      "confirmBody": "这会让所有车手返回房间大厅。",
+      "safetyRating": "SR {grade}",
+      "safetyRatingTitle": "安全评分 {rating} 分（满分 100）",
+      "kick": "踢出",
+      "kickTitle": "将 {name} 移出房间",
+      "confirmKick": "要移出 {name} 吗？",
+      "confirmKickBody": "对方会立即离开房间，且在房间关闭前无法再次加入。",
+      "confirmKickButton": "移出",
+      "keepPlayer": "保留"
     },
     "room": {
       "connected": "已连接 {count} 人",
@@ -241,6 +263,10 @@
       "title": "私人房间",
       "codeAria": "房间代码 {code}",
       "codeCaption": "房间代码",
+      "codeHiddenAria": "直播模式已隐藏房间代码",
+      "codeHiddenCaption": "房间代码已隐藏（直播模式）",
+      "streamerMode": "直播模式",
+      "streamerModeHint": "在屏幕上隐藏房间代码，并从地址栏移除。「复制邀请链接」仍会复制真实链接。",
       "linkCopied": "已复制链接",
       "copyLink": "复制邀请链接",
       "share": "分享",
@@ -306,8 +332,12 @@
       "label": "暂停菜单",
       "resume": "继续驾驶",
       "restartRace": "重新开始赛事",
+      "applyAndRestart": "应用并重新开始赛事",
+      "applyAndRestartDetail": "{start} · 应用你的更改",
+      "pending": "待应用",
       "gridStart": "发车位起步",
       "rollingStart": "动态起跑",
+      "standingStart": "静止起跑",
       "flyingLap": "飞行单圈",
       "endQualifying": "结束排位赛",
       "endingQualifying": "正在决定发车顺位……",
@@ -315,6 +345,10 @@
       "skipTrack": "跳至下一首",
       "nowPlaying": "{title}，{composer}",
       "enterVr": "进入 VR",
+      "recentreTilt": "重新置中倾斜角度",
+      "recentreTiltHint": "以驾驶时的姿势拿好屏幕，再点击",
+      "recentred": "已保存为直行位置",
+      "noTilt": "未读到倾斜角度。请检查运动传感器权限",
       "settings": "设置",
       "mainMenu": "主菜单"
     },
@@ -365,6 +399,10 @@
       "pick": "选择一个弯道",
       "rowLabel": "T{turn}，第 {turn} 弯：{name}，{complex}。弯心速度 {apex} {unit}，{gear} 档",
       "gear": "<n>{gear}</n> 档"
+    },
+    "pending": {
+      "title": "重新开始以应用更改",
+      "body": "你更改的赛事设置会从下次起跑开始生效。「继续驾驶」则让赛事维持原样。"
     }
   },
   "lapSummary": {
@@ -428,6 +466,9 @@
     "trackLimits": "赛道边界 {count}",
     "final": "最终成绩",
     "provisional": "暂定成绩",
+    "headerRetired": "退出赛事",
+    "headerDisqualified": "已取消资格",
+    "raceInProgress": "赛事仍在进行",
     "table": "完整排名",
     "colPos": "名次",
     "colGainedTitle": "相较发车顺位前进或落後的名次",
@@ -464,7 +505,8 @@
       "suspension": "悬吊故障",
       "damage": "严重车损",
       "disconnected": "连接中断",
-      "time_limit": "超过时限"
+      "time_limit": "超过时限",
+      "race_control": "赛事管制"
     },
     "ofField": "共 {count} 位",
     "gridUnknown": "发车顺位未知",
@@ -481,7 +523,32 @@
       "dnf": "DNF",
       "position": "P{position}"
     },
-    "joinNext": "加入下一场赛事 <time>{countdown}</time>"
+    "joinNext": "加入下一场赛事 <time>{countdown}</time>",
+    "report": {
+      "open": "举报车手",
+      "title": "举报车手",
+      "driver": "车手",
+      "what": "发生经过",
+      "when": "发生时间",
+      "contactAt": "于 {time} 发生碰撞",
+      "lastMinute": "我比赛的最后一分钟",
+      "details": "详细说明（选填）",
+      "detailsPlaceholder": "哪个弯道、对方做了什么",
+      "note": "举报会将你周围车辆的一分钟片段与你的名称提交给游戏管理员审查。举报记录会保留 30 天。",
+      "send": "提交举报",
+      "sending": "提交中…",
+      "sent": "举报已提交。感谢你协助维护干净的比赛环境。",
+      "done": "完成",
+      "cancel": "取消",
+      "reasons": {
+        "punt": "从后方追尾我",
+        "collision": "造成碰撞",
+        "blocking": "阻挡或蛇形防守",
+        "brake_test": "故意在我前方急刹",
+        "wrong_way": "逆向行驶",
+        "other": "其他原因"
+      }
+    }
   },
   "podiumOverlay": {
     "label": "颁奖台",
@@ -860,7 +927,20 @@
       "regionTrial": "计时赛目标",
       "yourBest": "你的最佳",
       "weekFastest": "本周最快",
-      "boardFastest": "圈速榜最快"
+      "boardFastest": "圈速榜最快",
+      "uploadSending": "提交中…",
+      "uploadPlace": "已上传 · P{place}",
+      "uploaded": "已上传",
+      "notEligible": "不符合资格：{reason}",
+      "notFaster": "没有比你在圈速榜上的最佳成绩快",
+      "autoOff": "自动上传已关闭",
+      "uploadFailed": "上传失败：{reason}",
+      "uploadFailedPlain": "上传失败",
+      "retry": "重试",
+      "post": "上传",
+      "flyingLap": "飞行单圈",
+      "flyingLapTitle": "以飞行起跑重新开始",
+      "flyingLapTitleKey": "以飞行起跑重新开始（{key}）"
     }
   },
   "raceIncidentFeed": {
@@ -912,6 +992,7 @@
       "overtakeUnderYellow": "黄旗期间超车",
       "playerTimePenalty": "加时处罚 {seconds} 秒",
       "driverTimePenalty": "{driver} · 加时 {seconds} 秒",
+      "driverWarning": "{driver} · 警告",
       "vscMaintainDelta": "维持正值 Delta · 禁止超车",
       "vscPrepareGreen": "维持正值 Delta · 准备恢复绿旗",
       "trackClearResumes": "赛道清空 · 比赛恢复",
@@ -949,6 +1030,14 @@
   },
   "finalLapNotice": {
     "title": "最後一圈"
+  },
+  "startCountdown": {
+    "clock": "起跑倒计时",
+    "badge": "起跑",
+    "manualTip": "踩住离合器并控制转速，灯灭时放开",
+    "manualTipPenalty": "踩住离合器并控制转速，灯灭时放开（抢跑加罚 +{small} s／+{big} s）",
+    "rollingTip": "保持当前速度直到绿旗",
+    "rollingTipPenalty": "保持当前速度直到绿旗（超过限速加罚 +{small} s／+{big} s）"
   },
   "raceControlBanner": {
     "decisions": {
@@ -1150,10 +1239,33 @@
     "titlePunctured": "车头 {front} · 车尾 {rear} · 左侧 {left} · 右侧 {right} · 爆胎",
     "part": {
       "frontWing": "前翼",
+      "frontAero": "前部空力",
       "rearWing": "尾翼",
+      "rearAero": "后部空力",
       "floor": "底板",
+      "bodywork": "车身",
       "suspension": "悬吊"
     }
+  },
+  "damageAlert": {
+    "badgeDamage": "车损",
+    "badgePuncture": "爆胎",
+    "overall": "车损 {percent}%",
+    "terminal": "严重车损",
+    "punctureFl": "左前爆胎",
+    "punctureFr": "右前爆胎",
+    "punctureRl": "左后爆胎",
+    "punctureRr": "右后爆胎",
+    "punctureDetail": "抓地力大幅下降",
+    "steeringPullLeft": "转向受损：向左偏",
+    "steeringPullRight": "转向受损：向右偏",
+    "suspension": "悬吊受损",
+    "frontWing": "前翼受损",
+    "rearWing": "尾翼受损",
+    "floor": "底板受损",
+    "frontAero": "前部空力受损",
+    "rearAero": "后部空力受损",
+    "bodywork": "车身受损"
   },
   "inputTrace": {
     "throttle": "油门",
@@ -1199,11 +1311,15 @@
     "freeHintTouch": "拖曳环顾四周 · 从暂停或重播视角菜单离开",
     "freeHintKeys": "拖曳转向 · WASD 移动 · Q/E 升降 · 滚轮调速 · R 重设 · {key} 离开"
   },
+  "driveModeToast": {
+    "label": "驾驶模式"
+  },
   "ffbPairPrompt": {
     "region": "力反馈",
     "text": "配对方向盘以启用力反馈",
     "connect": "连接",
-    "dismiss": "关闭"
+    "dismiss": "关闭",
+    "driving": "没有力反馈：方向盘尚未配对。请暂停并按「连接」。"
   },
   "dualSensePairPrompt": {
     "text": "<b>侦测到 DualSense</b> · 配对以启用自适应扳机与触觉反馈",
@@ -1221,15 +1337,26 @@
   "hudEditor": {
     "title": "编辑 HUD 配置",
     "hint": "拖曳面板即可移动；拖曳面板角落或在面板上卷动即可调整大小。",
+    "titleTouch": "编辑 HUD 与触控布局",
+    "hintTouch": "拖动面板或控件即可移动；双指捏合或拖动角落即可调整大小。",
     "parts": {
       "top-left": "左上",
       "top-center": "上方中央",
       "top-right": "右上",
       "center-right": "起跑检查列表",
+      "center-left": "轮胎",
       "center": "雷达",
       "bottom-left": "左下",
       "bottom-center": "下方中央",
       "bottom-right": "右下"
+    },
+    "touchParts": {
+      "steer": "转向",
+      "pedals": "踏板",
+      "buttons": "驾驶按键",
+      "brake": "刹车",
+      "throttle": "油门",
+      "gearButtons": "换档按键"
     },
     "resetPart": "重设",
     "hidden": "已隐藏",
@@ -1382,5 +1509,9 @@
     "text": "<b>三屏幕？</b> · 为每个屏幕设置独立视角",
     "setUp": "设置",
     "dismiss": "稍後再说"
+  },
+  "flagRow": {
+    "retired": "退赛",
+    "disqualified": "已取消资格"
   }
 }

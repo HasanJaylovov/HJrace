@@ -84,6 +84,9 @@
     "buttonMap": "按键配置图",
     "hideMap": "隐藏配置图"
   },
+  "freeLook": {
+    "title": "环顾四周"
+  },
   "fineTuning": {
     "title": "微调"
   },
@@ -299,6 +302,7 @@
     "takenOverLine": "另一个分页已接管方向盘。请关闭该分页，或于此重新开关力反馈以取回控制权。",
     "off": "Bridge 未启动",
     "offLine": "bridge 在 Windows 上自本专案副本执行：请于终端机执行 <cmd>{command}</cmd> 并保持视窗开启。",
+    "offLineNotWindows": "bridge 需要 Windows。在这台电脑上，力反馈只能通过浏览器直连运行。",
     "remoteOrigin": "此页面未运行于该电脑上，请改用 <cmd>{command}</cmd> 启动。",
     "looking": "搜寻中",
     "lookingLine": "正在此电脑上搜寻 bridge。",
@@ -317,10 +321,17 @@
     "stopped": "已停止",
     "stoppedLine": "{reason}。力反馈将改由 bridge 处理。",
     "stoppedDevice": "{device}：{reason}。力反馈将改由 bridge 处理。",
+    "linuxAccess": "Linux 未允许浏览器访问方向盘。请在终端中运行以下命令，拔下方向盘再重新插上，然后按「连接方向盘」。",
+    "linuxAccessDevice": "{device}：Linux 未允许浏览器访问方向盘。请在终端中运行以下命令，拔下方向盘再重新插上，然后按「连接方向盘」。",
+    "copyCommands": "复制命令",
     "failed": "浏览器力反馈失败",
     "notPaired": "未配对",
     "notPairedLine": "尚未配对方向盘：请按「连接方向盘」选取设备。",
-    "connect": "连接方向盘"
+    "noneSelected": "尚未选择方向盘：请按「连接方向盘」，再从浏览器的列表中选择方向盘。",
+    "disconnected": "方向盘已断开连接：请重新插上，或按「连接方向盘」。",
+    "connect": "连接方向盘",
+    "pairTitle": "配对方向盘以启用力反馈",
+    "pairDescription": "浏览器只会将力反馈发送到配对过一次的方向盘：请按「连接方向盘」，再从浏览器的列表中选择方向盘。"
   },
   "diagnostics": {
     "copy": "复制诊断信息",
