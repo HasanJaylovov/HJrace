@@ -5,7 +5,7 @@
  * Driven strictly by resolved PadAction bindings from DeviceInputReader (never raw button indices), so steering
  * wheel shift paddles on buttons 12–15 (such as Moza R3 ES/ES-X rims) cannot touch MFD dials unless explicitly bound.
  *
- * Also what the dials do on the MFD's Pit page (`pitDial`): its settings take the D-pad as the Electronics page's do.
+ * Also what the dials do on the MFD's Pit page (`pitDial`), and the MFD button's tap and hold (`MfdPageButton`).
  */
 import type { PitStrategyState, TireCompound } from "@/types/f1";
 import type { PadAction } from "./bindings";
@@ -66,6 +66,38 @@ export class MfdRepeatController {
 
 /** The Pit page's compounds, left to right, for a car with the usual five (a car's own: `PitTelemetry.compounds`) */
 export const PIT_COMPOUNDS: readonly TireCompound[] = ["soft", "medium", "hard", "intermediate", "wet"];
+
+/**
+ * The MFD button as the F1 games use theirs: a tap walks the MFD's tabs (on release), held for `MFD_HOLD_MS` it opens
+ * or closes the MFD instead. Strictly by the resolved `mfdPage` binding, so whatever the player bound works this way.
+ */
+export const MFD_HOLD_MS = 450;
+
+export class MfdPageButton {
+  private downAt: number | null = null;
+
+  /** One frame: returns "page" for a tap, "toggle" for a hold, else null. Inactive (menus, a replay), it forgets the press */
+  update(pressed: boolean, held: boolean, nowMs: number, active: boolean): "page" | "toggle" | null {
+    if (!active) {
+      this.downAt = null;
+      return null;
+    }
+    if (pressed) {
+      this.downAt = nowMs;
+      return null;
+    }
+    if (this.downAt === null) return null;
+    if (!held) {
+      this.downAt = null;
+      return "page";
+    }
+    if (nowMs - this.downAt >= MFD_HOLD_MS) {
+      this.downAt = null;
+      return "toggle";
+    }
+    return null;
+  }
+}
 
 /** The Pit page's settings, top to bottom: where left / right move its cursor (wrapping round, as the dials do) */
 export type PitItem = "tyres" | "repair" | "box";

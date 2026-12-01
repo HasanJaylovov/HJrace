@@ -338,7 +338,7 @@
     "flyingLap": "Reiniciar vuelta (salida lanzada)",
     "pause": "Menú de pausa",
     "mfd": "Abrir / cerrar MFD",
-    "mfdPage": "Siguiente página del MFD",
+    "mfdPage": "MFD (toque: página siguiente, mantener: abrir / cerrar)",
     "mfdUp": "Valor del MFD +",
     "mfdDown": "Valor del MFD −",
     "mfdPrev": "Dial anterior del MFD",

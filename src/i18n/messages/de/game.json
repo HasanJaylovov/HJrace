@@ -338,7 +338,7 @@
     "flyingLap": "Runde neu starten (fliegender Start)",
     "pause": "Pausenmenü",
     "mfd": "MFD öffnen / schließen",
-    "mfdPage": "Nächste MFD-Seite",
+    "mfdPage": "MFD (tippen: nächste Seite, halten: öffnen / schließen)",
     "mfdUp": "MFD-Wert +",
     "mfdDown": "MFD-Wert −",
     "mfdPrev": "Vorheriger MFD-Regler",

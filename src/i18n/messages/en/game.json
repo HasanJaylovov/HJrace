@@ -343,7 +343,7 @@
     "flyingLap": "Restart lap (flying start)",
     "pause": "Pause menu",
     "mfd": "Open / close MFD",
-    "mfdPage": "Next MFD page",
+    "mfdPage": "MFD (tap: next page, hold: open / close)",
     "mfdUp": "MFD value +",
     "mfdDown": "MFD value −",
     "mfdPrev": "Previous MFD dial",

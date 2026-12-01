@@ -338,7 +338,7 @@
     "flyingLap": "重開單圈（飛行起跑）",
     "pause": "暫停選單",
     "mfd": "開啟／關閉 MFD",
-    "mfdPage": "下一個 MFD 頁面",
+    "mfdPage": "MFD（輕按：下一頁，長按：開啟／關閉）",
     "mfdUp": "MFD 數值 +",
     "mfdDown": "MFD 數值 −",
     "mfdPrev": "上一個 MFD 旋鈕",

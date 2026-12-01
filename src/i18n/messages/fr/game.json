@@ -338,7 +338,7 @@
     "flyingLap": "Recommencer le tour (départ lancé)",
     "pause": "Menu pause",
     "mfd": "Ouvrir / fermer le MFD",
-    "mfdPage": "Page MFD suivante",
+    "mfdPage": "MFD (appui bref : page suivante, maintenir : ouvrir / fermer)",
     "mfdUp": "Valeur MFD +",
     "mfdDown": "Valeur MFD −",
     "mfdPrev": "Réglage MFD précédent",

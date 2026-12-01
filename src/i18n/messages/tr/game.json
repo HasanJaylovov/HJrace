@@ -338,7 +338,7 @@
     "flyingLap": "Turu yeniden başlat (hareketli çıkış)",
     "pause": "Duraklatma menüsü",
     "mfd": "MFD aç / kapat",
-    "mfdPage": "Sonraki MFD sayfası",
+    "mfdPage": "MFD (bas: sonraki sayfa, basılı tut: aç / kapat)",
     "mfdUp": "MFD değeri +",
     "mfdDown": "MFD değeri −",
     "mfdPrev": "Önceki MFD kadranı",

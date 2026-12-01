@@ -12,6 +12,8 @@ import {
   MFD_DIAL_ACTIONS,
   MFD_REPEAT_DELAY_MS,
   MFD_REPEAT_RATE_MS,
+  MFD_HOLD_MS,
+  MfdPageButton,
   MfdRepeatController,
   PIT_ITEMS,
   pitDial,
@@ -931,6 +933,21 @@ check("the MFD's Pit page takes the D-pad as Electronics does: left / right pick
   };
   assert.deepEqual(stopWith(false), { compound: 'hard', repair: false }, 'the stop fits the hards picked and leaves the damage');
   assert.deepEqual(stopWith(true), { compound: 'hard', repair: true }, '…and repairs it when asked');
+});
+
+check('the MFD button as in the F1 games: a tap walks the tabs on release, a hold opens or closes the MFD', () => {
+  const b = new MfdPageButton();
+  assert.equal(b.update(true, true, 0, true), null, 'nothing on the press itself');
+  assert.equal(b.update(false, true, 100, true), null);
+  assert.equal(b.update(false, false, 150, true), 'page', 'released before the hold: the next tab');
+  assert.equal(b.update(false, false, 200, true), null, 'once');
+  b.update(true, true, 1000, true);
+  assert.equal(b.update(false, true, 1000 + MFD_HOLD_MS - 1, true), null);
+  assert.equal(b.update(false, true, 1000 + MFD_HOLD_MS, true), 'toggle', 'held: open or close');
+  assert.equal(b.update(false, false, 1000 + MFD_HOLD_MS + 50, true), null, 'and the release after a hold walks no tab');
+  b.update(true, true, 3000, true);
+  assert.equal(b.update(false, false, 3050, false), null, 'into a menu: the press is forgotten');
+  assert.equal(b.update(false, false, 3100, true), null);
 });
 
 console.log('Wheel detection and force feedback');
