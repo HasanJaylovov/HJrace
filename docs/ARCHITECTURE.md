@@ -8,7 +8,7 @@ A map of the repository for anyone who wants to change the code: where each part
 - **`/play` is the game.** `TrackGate` loads the circuit, `LibreCorsaSimulator` is the React shell (menus, settings, HUD), and `DriveSession` owns the renderer, the scene, the player's car and the frame loop.
 - **The physics runs in a Web Worker by default**, at 500 Hz in fixed 2 ms steps. The page draws with Three.js and sends the inputs.
 - **The online side is optional.** A Cloudflare Worker (`cloudflare/`) serves rooms, races, lap boards, accounts and the usage counter. Without it the game still has peer-to-peer rooms and local lap times.
-- **Most cars and circuits aren't in git.** A clone has RISE Motordrome and the LC26 and LC25 Prototypes. Everything else is served from R2 on librecorsa.org.
+- **Most cars and every circuit aren't in git.** A clone has the LC25 Prototype. Everything else, RISE Motordrome and the LC26 Prototype among them, is served from R2 on librecorsa.org; `npm run dev` fetches RISE and the LC26 from there, and `npm run fetch-dev-content` puts them in `public/` for the scripts.
 
 ## Where things are
 
@@ -66,9 +66,9 @@ The active circuit is a module-level global (`src/lib/track-data.ts`). That's wh
 ## Circuits and their data
 
 - **`public/tracks/index.json`** lists every circuit: id, layout, length, credit, kind and where its data is.
-- **`public/tracks/<id>/track_data.json`** holds the circuit's metadata, DRS zones, cameras, turns, sectors, grid, pit lane, limits and a sample every few metres along the lap, with the racing lines. RISE Motordrome's short layout is the reference schema, read by `src/lib/track-data.ts`.
-- **`src/lib/track-registry.ts`** lists the circuits and loads one. `src/lib/hosted-content.ts` decides which a build shows: everything with `NEXT_PUBLIC_HOSTED_CONTENT=1`, only what's in the repository without it.
-- **Converters** in `scripts/tracks/`: `port_ac_track.py` for Assetto Corsa mods and `build_blender_track.py` for a circuit modelled in Blender. Both write the GLB and `track_data.json` and optimise the racing lines. `scripts/tracks/rwanda-official/` builds RISE Motordrome itself. See [Porting circuits](PORTING-TRACKS.md).
+- **`public/tracks/<id>/track_data.json`** holds the circuit's metadata, DRS zones, cameras, turns, sectors, grid, pit lane, limits and a sample every few metres along the lap, with the racing lines. Its layout is written out in `src/lib/track-json.ts` (RISE Motordrome's short layout was the reference) and read by `src/lib/track-data.ts`.
+- **`src/lib/track-registry.ts`** lists the circuits and loads one. `src/lib/hosted-content.ts` decides which a build shows: everything with `NEXT_PUBLIC_HOSTED_CONTENT=1`, only what's in the repository without it (no circuit), plus RISE Motordrome and the LC26 under `npm run dev`. Every circuit's track data is fetched when it opens, the default one's too.
+- **Converters** in `scripts/tracks/`: `port_ac_track.py` for Assetto Corsa mods and `build_blender_track.py` for a circuit modelled in Blender. Both write the GLB and `track_data.json` and optimise the racing lines. RISE Motordrome's own Blender build is kept with the hosted circuit, off the repository. See [Porting circuits](PORTING-TRACKS.md).
 
 ## Rendering
 
@@ -138,7 +138,7 @@ The active circuit is a module-level global (`src/lib/track-data.ts`). That's wh
 
 ## Tools and checks
 
-- **`npm run verify`** (`scripts/verify/run-verify.mjs`) runs every `scripts/verify/verify-*.ts` suite, several at once, longest first. Suites skip what needs the hosted cars and circuits. `npm run verify:laps` is the slow full-pace lap check.
+- **`npm run verify`** (`scripts/verify/run-verify.mjs`) runs every `scripts/verify/verify-*.ts` suite, several at once, longest first. Suites skip what needs the hosted cars and circuits; most drive on RISE Motordrome, which `npm run fetch-dev-content` fetches (CI does). `npm run verify:laps` is the slow full-pace lap check.
 - **`npm run physics:report`** regenerates the physics validation page. `npm run race:headless` runs AI races.
 - **Assets**: `npm run compress-tracks` compresses circuits and checks the physics meshes stay bit-exact. `npm run upload-hosted` sends hosted files to R2.
 - **CI**: `checks.yml` runs the typecheck, the suites and the build on every pull request. `deploy-pages.yml` runs them again on `main`, then builds with the hosted content and deploys. `deploy-docs.yml` publishes these pages. `release-launcher.yml` builds the desktop app from a `launcher-v*` tag, and `release-android.yml` the Android app from an `android-v*` tag.
