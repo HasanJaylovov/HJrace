@@ -76,11 +76,11 @@ How the track-limits rule sets score off-track strikes:
 ### Joining a scheduled race
 
 - Under **Multiplayer** on the main menu, the Races card counts down to the next open race and shows its circuit, car, lap count, interval, and start, then lists the next three races with their start times, so you can pick one and practise for it.
-- Races start every **15 minutes**. The race at the top of every hour is on the weekly challenge's circuit and car. The others come from a list of circuit and car pairs I picked (mostly GT3s, prototypes and cup cars), shuffled into a new order every day, never the same circuit or car twice in a row. The server picks each race, so the card always shows the race you will get.
+- Races start every **15 minutes**. The race at the top of every hour is on the weekly challenge's circuit and car, unless the AI has no racing line for that car there (then it comes from the list like the rest, so a lone entrant still races a proper AI field). The others come from a list of circuit and car pairs I picked (mostly GT3s, prototypes and cup cars), shuffled into a new order every day, never the same circuit or car twice in a row. The server picks each race, so the card always shows the race you will get.
 - Lap counts aim at about 8 minutes of racing at a good pace, so a slower driver still finishes in time for the next race.
 - When the weekly challenge visits Dunsfold (a time-trial-only venue), its hourly race runs at **RISE Motordrome (Grand Prix layout)** in the **LC26 Prototype** instead.
 - Click **Join next race** to register; the card previews the number of waiting drivers and a sample of their names. Click **Leave race** to withdraw at any time before entry closes.
-- Registration locks **35 seconds before the start lights** (joining later places you in the following race), with a grid cap of 24 cars, or the circuit's grid places if it has fewer (20 on every circuit today).
+- Registration locks **35 seconds before the start lights** (joining later places you in the following race), with a grid cap of 24 cars, or the circuit's grid places if it has fewer (20 on every circuit today). A race also stops before a grid runs into a corner: at Chang, for instance, the 13th place is already in the final hairpin, so its races seat 12. Private rooms still line up on every grid place.
 - Once you have joined, a **Race start** clock at the top of the screen counts down to the lights while you drive.
 
 ### Grid, start, and results
