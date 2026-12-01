@@ -8155,8 +8155,9 @@ export class DriveSession {
         });
         env.update(physics.worldPosition, camera);
         offscreenPosesFresh = false;
+        // WebGL: the shared FX pools place their proxies and shadows once per frame, in the frame's first render of the
+        // scene (its opponents' poses current: the scene's onBeforeRender above), and only turn the flares after that
         if (!prepared) {
-          visualFx.group.updateMatrixWorld();
           const frameId = ++poolRenderFrame;
           for (const pool of fxPools) pool.beginFrame(frameId);
         }
