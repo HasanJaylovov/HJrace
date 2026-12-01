@@ -2174,7 +2174,7 @@ export class DriveSession {
      * What the cars do to the road (skid marks, laid rubber, dirt, marbles, the drying line), drawn into a map the asphalt
      * reads, on both renderers; its size follows the preset (applyGraphics), off on Low and phones and with `?bare`
      */
-    const trackState = new TrackStateMap(track);
+    const trackState = new TrackStateMap(track, prepared !== null);
     /** Ultra on WebGPU: ruts in the gravel and flattened grass (offroad-map.ts), fed by the state map; built on first use */
     let offroadMap: OffroadMap | null = null;
     /** Ultra on WebGPU: grass blades along the road's edges that the cars flatten (grass-edge.ts) */
