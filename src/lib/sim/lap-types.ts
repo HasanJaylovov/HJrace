@@ -278,6 +278,12 @@ export interface LapConditions {
    * board class: every device ranks on the same board. Absent on laps recorded before it was kept
    */
   input?: LapInput;
+  /**
+   * The whole lap ran a time trial's fixed setup: the car's own chassis setup, tyre pressures, aero package and
+   * electronics (a weekly challenge from 2026-W50, `WeeklyChallenge.fixedSetup`). Not part of the board class: the
+   * week's board takes only laps with it. Absent on any other lap
+   */
+  fixedSetup?: true;
 }
 
 /** Mean water on the racing line (mm) from which a lap counts as wet */
@@ -292,6 +298,8 @@ export function lapConditionsNow(c: {
   /** The car driven and the circuit: they decide the revision (`lapPhysicsVersion`) */
   vehicle?: VehicleModelId;
   trackId: string;
+  /** A time trial's fixed setup is on the car (`LapConditions.fixedSetup`) */
+  fixedSetup?: boolean;
 }): LapConditions {
   return {
     assists: c.assists,
@@ -299,6 +307,7 @@ export function lapConditionsNow(c: {
     surface: c.lineWaterMm >= WET_LAP_WATER_MM ? "wet" : "dry",
     realism: c.realism,
     physicsVersion: lapPhysicsVersion(c.vehicle, c.trackId),
+    ...(c.fixedSetup ? { fixedSetup: true as const } : {}),
   };
 }
 
@@ -328,6 +337,7 @@ export function parseLapConditions(raw: unknown): LapConditions | null {
   const out: LapConditions = { assists: r.assists as AssistPreset, compound: r.compound as TireCompound, surface: r.surface, realism: r.realism as SimRealism, physicsVersion: v };
   // Optional: a lap without it (or with a kind this build doesn't know) is still a lap, only without the icon
   if (isLapInput(r.input)) out.input = r.input;
+  if (r.fixedSetup === true) out.fixedSetup = true;
   return out;
 }
 

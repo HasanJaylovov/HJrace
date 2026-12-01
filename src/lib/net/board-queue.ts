@@ -78,7 +78,8 @@ export async function postLap(
   // Under the name the driver has now: a lap recorded before a rename must not claim the old name back
   const named: LapRecording = { ...rec, driverName: driver.name, driverCode: driver.code };
   const event = challengeOf(named, Date.now(), opts.event);
-  const res = await submitLap(named, { event }).catch((): SubmitResult => ({ ok: false }));
+  const sent = await submitLap(named, { event }).catch((): SubmitResult => ({ ok: false }));
+  const res: SubmitResult = event ? { ...sent, event } : sent;
   if (res.ok && event && res.eventRank !== undefined) saveChallengeBest(event, rec.lapTimeMs);
   const board = boardKeyOf(named);
   if (board && (res.ok || res.notFaster)) {

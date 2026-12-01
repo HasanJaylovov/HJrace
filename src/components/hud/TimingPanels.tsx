@@ -33,7 +33,11 @@ import { PenaltyBadge } from "@/components/ui/badges/PenaltyBadge";
 import { PositionBadge } from "@/components/ui/badges/PositionBadge";
 import { InvalidTag, LapMarkGlyph } from "./styles/hud-style-parts";
 import { usePitGap } from "./pit-clock";
-import { skinCss, SkinPanel, useHudSkin } from "./styles/third-party-skin";
+import { SkinButton, skinCss, SkinPanel, useHudSkin } from "./styles/third-party-skin";
+import { Button } from "@/components/ui/Button";
+import { KeyCap } from "@/components/ui/prompts";
+import { boardWords } from "@/lib/net/board-words";
+import type { TrialUploadState } from "@/lib/net/challenge-upload";
 import { useDisplayLap } from "./styles/third-party-parts";
 import { challengePlaceLabel, type ChallengeTarget } from "@/lib/net/challenge-target";
 import { finalLapState } from "@/lib/broadcast/final-lap";
@@ -405,7 +409,21 @@ export const LapPanel: React.FC<LapPanelProps> = ({ telemetry, deltaS, variant =
 };
 
 /** The time trial's target while a weekly or permanent trial is driven: the player's best, P1, and the place */
-export const ChallengeTargetPanel: React.FC<{ target: ChallengeTarget }> = ({ target }) => {
+export interface ChallengeTargetPanelProps {
+  /** The board's numbers; null before a first read answered (the upload line and the restart still show) */
+  target: ChallengeTarget | null;
+  /** What became of the last trial lap's upload (challenge-upload.ts); null with nothing to say */
+  upload?: TrialUploadState | null;
+  /** Retry a failed upload, or post the lap automatic posting kept back */
+  onPostAgain?: () => void;
+  /** Restart from a flying start, and the key (or button) bound to it as its cap reads; null when unbound */
+  onFlyingLap?: () => void;
+  flyingLapKey?: string | null;
+  /** A permanent trial (Middle Gear Lap Board) rather than the weekly challenge */
+  permanent?: boolean;
+}
+
+export const ChallengeTargetPanel: React.FC<ChallengeTargetPanelProps> = ({ target, upload = null, onPostAgain, onFlyingLap, flyingLapKey = null, permanent = false }) => {
   const skin = useHudSkin();
   const tx = useTranslations("hud.timingPanels.challenge");
   const L = useMemo(
@@ -418,36 +436,94 @@ export const ChallengeTargetPanel: React.FC<{ target: ChallengeTarget }> = ({ ta
     }),
     [tx]
   );
-  const label = target.permanent ? L.regionTrial : L.region;
-  const fastestLabel = target.permanent ? L.boardFastest : L.weekFastest;
+  const trial = target?.permanent ?? permanent;
+  const label = trial ? L.regionTrial : L.region;
+  const fastestLabel = trial ? L.boardFastest : L.weekFastest;
+  const again = upload && (upload.state === "failed" || upload.state === "autoOff") && onPostAgain ? onPostAgain : undefined;
+  /** The upload line's words */
+  const uploadLine = (u: TrialUploadState): string => {
+    switch (u.state) {
+      case "sending":
+        return tx("uploadSending");
+      case "uploaded":
+        return u.place !== null && u.place >= 1 ? tx("uploadPlace", { place: String(u.place) }) : tx("uploaded");
+      case "notEligible":
+        return tx("notEligible", { reason: boardWords(u.reason) });
+      case "notFaster":
+        return tx("notFaster");
+      case "autoOff":
+        return tx("autoOff");
+      case "failed":
+        return u.reason ? tx("uploadFailed", { reason: boardWords(u.reason) }) : tx("uploadFailedPlain");
+    }
+  };
+  // A pressed HUD button lets go of the focus at once: Space (boost) must never press it again
+  const action = (text: string, run: () => void, title?: string, cap?: string | null) => {
+    const press = (e: React.MouseEvent<HTMLButtonElement>) => {
+      e.currentTarget.blur();
+      run();
+    };
+    return skin ? (
+      <SkinButton onClick={press} title={title} className="h-7 shrink-0 gap-1.5 px-2.5 text-[11px] font-bold uppercase">
+        {text}
+        {cap ? <span className="lc-mono text-[10px] opacity-80">{cap}</span> : null}
+      </SkinButton>
+    ) : (
+      <Button size="sm" variant="secondary" onClick={press} title={title} className="shrink-0">
+        {text}
+        {cap ? <KeyCap>{cap}</KeyCap> : null}
+      </Button>
+    );
+  };
   const content = (
     <>
-      <div className="flex items-center justify-between gap-2">
-        <div>
-          <div className={skin ? `text-[9px] font-bold tracking-[0.08em] uppercase ${skinCss.inkDim}` : HUD_LBL}>{L.yourBest}</div>
-          <div className={`lc-data text-[15px] ${skin ? skinCss.ink : "text-lc-chalk"}`}>{formatLapTime(target.bestMs)}</div>
-        </div>
-        <div className="text-end">
-          <div className={skin ? `text-[9px] font-bold tracking-[0.08em] uppercase ${skinCss.inkDim}` : HUD_LBL}>{fastestLabel}</div>
-          <div className="lc-data text-[15px]" style={{ color: HUD_BEST }}>
-            {formatLapTime(target.leaderMs)}
+      {target ? (
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <div className={skin ? `text-[9px] font-bold tracking-[0.08em] uppercase ${skinCss.inkDim}` : HUD_LBL}>{L.yourBest}</div>
+            <div className={`lc-data text-[15px] ${skin ? skinCss.ink : "text-lc-chalk"}`}>{formatLapTime(target.bestMs)}</div>
+          </div>
+          <div className="text-end">
+            <div className={skin ? `text-[9px] font-bold tracking-[0.08em] uppercase ${skinCss.inkDim}` : HUD_LBL}>{fastestLabel}</div>
+            <div className="lc-data text-[15px]" style={{ color: HUD_BEST }}>
+              {formatLapTime(target.leaderMs)}
+            </div>
           </div>
         </div>
-      </div>
-      <div className={`lc-data mt-2 border-t pt-2 text-[12px] ${skin ? `${skinCss.divider} ${skinCss.inkSoft}` : "border-lc-line text-lc-fog"}`}>
-        {challengePlaceLabel(target)}
-      </div>
+      ) : null}
+      {target ? (
+        <div className={`lc-data mt-2 border-t pt-2 text-[12px] ${skin ? `${skinCss.divider} ${skinCss.inkSoft}` : "border-lc-line text-lc-fog"}`}>
+          {challengePlaceLabel(target)}
+        </div>
+      ) : null}
+      {upload ? (
+        // Polite: a screen reader hears the upload's outcome once it changes
+        <div
+          role="status"
+          className={`mt-2 flex items-center justify-between gap-2 text-[12px] ${target ? `border-t pt-2 ${skin ? skinCss.divider : "border-lc-line"}` : ""} ${
+            upload.state === "uploaded" ? (skin ? skinCss.ink : "text-lc-chalk") : upload.state === "notEligible" || upload.state === "failed" ? (skin ? skinCss.inkCaution : "text-lc-caution") : skin ? skinCss.inkSoft : "text-lc-fog"
+          }`}
+        >
+          <span className="min-w-0">{uploadLine(upload)}</span>
+          {again ? action(upload.state === "autoOff" ? tx("post") : tx("retry"), again) : null}
+        </div>
+      ) : null}
+      {onFlyingLap ? (
+        <div className="mt-2 flex justify-end">
+          {action(tx("flyingLap"), onFlyingLap, flyingLapKey ? tx("flyingLapTitleKey", { key: flyingLapKey }) : tx("flyingLapTitle"), flyingLapKey)}
+        </div>
+      ) : null}
     </>
   );
   if (skin) {
     return (
-      <SkinPanel cut="sm" className="w-[256px]" innerClassName="px-3.5 py-3">
+      <SkinPanel cut="sm" className="pointer-events-auto w-[256px]" innerClassName="px-3.5 py-3">
         <section aria-label={label}>{content}</section>
       </SkinPanel>
     );
   }
   return (
-    <section aria-label={label} className={`w-[256px] rounded-lc-card px-3.5 py-3 ${HUD_GLASS}`}>
+    <section aria-label={label} className={`pointer-events-auto w-[256px] rounded-lc-card px-3.5 py-3 ${HUD_GLASS}`}>
       {content}
     </section>
   );

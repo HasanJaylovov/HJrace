@@ -30,6 +30,8 @@ import {
   DEFAULT_PAD_PEDAL_SOURCES,
   freePedalButtons,
   KEY_ACTIONS,
+  keyLabel,
+  padButtonLabel,
   matchPadLayout,
   matchPedalSet,
   PAD_ACTIONS,
@@ -147,6 +149,9 @@ import { resetAllSettings } from '../../src/components/settings/storage';
 import { tiltDeadZone, tiltSteer, touchLayout } from '../../src/components/settings/defs';
 import { fingerStillOn, resetTouchInput, sensorFrameAngle, tiltToSteer, touchInput } from '../../src/lib/input/touch-input';
 import { drivingInputOf } from '../../src/lib/sim/lap-types';
+import { flyingLapKeyLabel } from '../../src/lib/input/flying-lap-key';
+/** First-run setup's essential keys (KeyboardStep.tsx), read from its source: the step is a React component */
+const ESSENTIAL_SOURCE = readFileSync(join(__dirname, '../../src/components/menu/steps/KeyboardStep.tsx'), 'utf8').split('const ESSENTIAL_KEYS')[1]?.split(']);')[0] ?? '';
 import type { SettingsEnv } from '../../src/components/settings/env';
 import {
   enterFullscreenOnTouch,
@@ -541,6 +546,27 @@ check('a wheel not set up yet shifts on its paddles under the GT style default; 
   assert.ok(!wheel.pressed.has('camera'));
   const pad1 = new DeviceInputReader().read([pad('Xbox', 'standard', [0, 0], [0])], settings, 1 / 60);
   assert.ok(pad1.pressed.has('shiftUp'), 'A');
+});
+check('a wheel read as a controller presses the flying-lap button bound to it, on its own bindings or the controller\'s', () => {
+  const G920 = 'G920 Driving Force Racing Wheel';
+  const press = (settings: { wheel: typeof DEFAULT_WHEEL_SETTINGS; padButtons: typeof DEFAULT_PLAYER_SETTINGS.padButtons }) =>
+    new DeviceInputReader().read([pad(G920, 'standard', [0], [9])], settings, 1 / 60).pressed.has('flyingLap');
+  assert.ok(!press({ wheel: DEFAULT_WHEEL_SETTINGS, padButtons: DEFAULT_PLAYER_SETTINGS.padButtons }), 'nothing bound: no flying lap');
+  const own = { ...DEFAULT_WHEEL_SETTINGS, buttons: { ...DEFAULT_WHEEL_SETTINGS.buttons, flyingLap: { padId: G920, button: 9 } } };
+  assert.ok(press({ wheel: own, padButtons: DEFAULT_PLAYER_SETTINGS.padButtons }), 'the wheel\'s own binding');
+  assert.ok(press({ wheel: DEFAULT_WHEEL_SETTINGS, padButtons: rebindPadButton(DEFAULT_PLAYER_SETTINGS.padButtons, 'flyingLap', 9) }), 'the controller binding');
+  // Every other action still keeps to the wheel's fallback buttons: a controller binding of the same button does nothing
+  const mfd = new DeviceInputReader().read([pad(G920, 'standard', [0], [13])], { wheel: DEFAULT_WHEEL_SETTINGS, padButtons: rebindPadButton(DEFAULT_PLAYER_SETTINGS.padButtons, 'headlights', 13) }, 1 / 60);
+  assert.ok(!mfd.pressed.has('headlights'), 'fallback map for the rest');
+});
+check('the flying-lap key shows as its cap on the device driven, the keyboard\'s by default', () => {
+  const s = DEFAULT_PLAYER_SETTINGS;
+  assert.equal(flyingLapKeyLabel(s), keyLabel(s.keys.flyingLap[0]));
+  assert.equal(flyingLapKeyLabel({ ...s, keys: { ...s.keys, flyingLap: [] } }), null);
+  assert.equal(flyingLapKeyLabel({ ...s, device: 'controller', padButtons: rebindPadButton(s.padButtons, 'flyingLap', 8) }), padButtonLabel(8));
+  // A controller with nothing bound to it falls back to the keyboard's key
+  assert.equal(flyingLapKeyLabel({ ...s, device: 'controller' }), keyLabel(s.keys.flyingLap[0]));
+  assert.ok(ESSENTIAL_SOURCE.includes('"flyingLap"'), 'first-run setup lists it with the essentials');
 });
 check('stick pedals: right stick up throttle, down brake, dead zone at rest, full a little before the stop', () => {
   const stick = { pedalSources: STICK_SOURCES, stickPedalDeadzone: 0.1 };

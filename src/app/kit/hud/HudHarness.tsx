@@ -5,6 +5,8 @@ import { getActiveTrackData } from "@/lib/track-data";
 import { useUiZoom } from "@/lib/ui-zoom";
 import { MultiPageMfd } from "@/components/hud/MultiPageMfd";
 import { SplitGaps } from "@/components/hud/SplitGaps";
+import { ChallengeTargetPanel } from "@/components/hud/TimingPanels";
+import type { TrialUploadState } from "@/lib/net/challenge-upload";
 import { HudEditor } from "@/components/hud/HudEditor";
 import { FfbMeter } from "@/components/hud/FfbMeter";
 import { FinalLapNotice } from "@/components/hud/FinalLapNotice";
@@ -82,7 +84,22 @@ interface HarnessQuery {
   trace: boolean;
   /** The touch controls over the HUD, as a phone or tablet drives (null: none) */
   touch: TouchQuery | null;
+  /**
+   * A weekly challenge's time trial panel, its upload line in this state (`trial=uploaded|sending|notEligible|failed|
+   * autoOff|notFaster`, `trial=none` without one), and its tuner held as on a fixed-setup week; null: none
+   */
+  trial: TrialUploadState["state"] | "none" | null;
 }
+
+/** The time trial panel's upload line for `trial=` */
+const TRIAL_UPLOADS: Record<TrialUploadState["state"], TrialUploadState> = {
+  sending: { state: "sending" },
+  uploaded: { state: "uploaded", place: 3, total: 41 },
+  notEligible: { state: "notEligible", reason: "This lap was not driven with the challenge's assists" },
+  notFaster: { state: "notFaster" },
+  autoOff: { state: "autoOff" },
+  failed: { state: "failed", reason: "Couldn't reach the online board, I'll keep trying", waiting: true },
+};
 
 /**
  * `touch=1` puts the touch controls over the layout with every driving button a car can show: `car=plain` drops the
@@ -197,6 +214,7 @@ function readQuery(): HarnessQuery {
     ffb: q.get("ffb") === "1",
     trace: q.get("trace") === "1",
     touch: readTouch(q),
+    trial: q.get("trial") === "none" || (q.get("trial") ?? "") in TRIAL_UPLOADS ? (q.get("trial") as HarnessQuery["trial"]) : null,
   };
 }
 
@@ -210,7 +228,8 @@ function readQuery(): HarnessQuery {
  * centre calls the last lap (`scenario=final`), counts down to an online race's grid (`scenario=start`), or stands
  * on that grid with the launch tip (`scenario=grid`).
  * `size=0.75..1.5` is the HUD size, `parts=shrunk|grown|moved|<json>` the layout editor's moved and resized parts, and
- * `edit=1` puts the layout editor over it. `chrome=0` drops the page's own switcher, for screenshots; `?previews=1`
+ * `edit=1` puts the layout editor over it. `trial=uploaded|sending|notEligible|failed|autoOff|notFaster|none` draws a
+ * weekly challenge's time trial panel with that upload line, and the MFD's tuner held as on a fixed-setup week. `chrome=0` drops the page's own switcher, for screenshots; `?previews=1`
  * shows every layout's picker picture instead.
  */
 export function HudHarness() {
@@ -271,10 +290,21 @@ function Harness({ query, onChange }: { query: HarnessQuery; onChange: (q: Parti
         compound={fixture.compound}
         defaultFolded={Boolean(style.options.mfdFolded)}
         onChangePitStrategy={onChangePitStrategy}
+        tunerFixed={query.trial ? "Fixed for the Weekly Challenge" : null}
       />
     </div>
   ) : undefined;
-  const leftExtra = query.extras && fixture.t.race ? <SplitGaps splits={fixture.t.race.splits} variant="panel" /> : null;
+  const leftExtra = query.trial ? (
+    <ChallengeTargetPanel
+      target={{ bestMs: 92_418, leaderMs: 91_377, rank: 3, gapAboveMs: 212 }}
+      upload={query.trial === "none" ? null : TRIAL_UPLOADS[query.trial]}
+      onPostAgain={() => {}}
+      onFlyingLap={() => {}}
+      flyingLapKey="L"
+    />
+  ) : query.extras && fixture.t.race ? (
+    <SplitGaps splits={fixture.t.race.splits} variant="panel" />
+  ) : null;
 
   return (
     <div className="fixed inset-0 overflow-hidden bg-lc-void">

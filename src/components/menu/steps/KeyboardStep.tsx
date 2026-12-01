@@ -30,7 +30,8 @@ export const keyWord = (code: string | undefined) => (code && ARROW_WORDS[code])
 
 /**
  * The keys a newcomer drives with, in the table's own order so they pair up in two columns (throttle and brake, steer
- * left and right, boost and aero, gear up and down, camera and restart). First-run setup shows these first.
+ * left and right, boost and aero, gear up and down, camera and restart), and the flying-lap restart a time trial is
+ * driven on. First-run setup shows these first.
  */
 const ESSENTIAL_KEYS: ReadonlySet<KeyAction> = new Set<KeyAction>([
   "throttle",
@@ -43,6 +44,7 @@ const ESSENTIAL_KEYS: ReadonlySet<KeyAction> = new Set<KeyAction>([
   "shiftDown",
   "camera",
   "restart",
+  "flyingLap",
 ]);
 
 /**

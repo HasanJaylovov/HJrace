@@ -32,7 +32,7 @@ import { stretchTimeS } from "../../src/lib/sim/course-limits";
 import { classifiedTimeS, type RacerProgress } from "../../src/lib/sim/race-session";
 import { computeRelatives, fuelStrategy, type LapRecord } from "../../src/components/hud/mfd-data";
 import { clampChassisSetup, DEFAULT_CHASSIS_SETUP, FUEL_LOAD } from "../../src/lib/sim/car-setup";
-import { applyTimeTrial, lowestFuelSetup, timeTrialRealism, timeTrialRules } from "../../src/lib/sim/time-trial";
+import { applyTimeTrial, factoryTuner, putFixedAeroTuner, tunerPatchAllowed, lowestFuelSetup, timeTrialRealism, timeTrialRules } from "../../src/lib/sim/time-trial";
 import { SIM_REALISM_FLAGS, type SimRealismFlags } from "../../src/lib/sim/sim-realism";
 import { TrackEvolutionState } from "../../src/lib/sim/track-evolution";
 import { LapRecorder } from "../../src/lib/sim/lap-recorder";
@@ -536,6 +536,24 @@ console.log("Time trial · fixed conditions");
       Math.abs(car.telemetry.fuelKg - minKg) < 0.01 && fixedKept?.frontWingClicks === 0,
       `frontWingClicks=${fixedKept?.frontWingClicks}, fuel=${car.telemetry.fuelKg.toFixed(2)} kg`
     );
+    // A fixed-setup week (2026-W50 on): the aero package and the tuner's dials go back to the car's own too
+    const factory = make();
+    const own0 = factory.getLiveTunerState?.() ?? factory.telemetry.liveTuner;
+    const dials = factoryTuner(own0);
+    car.aeroPreset = "low_downforce" as SimulatorCar["aeroPreset"];
+    car.setLiveTuner?.({ brakeBiasPct: (own0?.brakeBiasPct ?? 56) - 4, engineMap: own0?.engineMap === 1 ? 2 : 1, tcLevel: (own0?.tcLevel ?? 5) === 12 ? 11 : 12, diffEntry: (own0?.diffEntry ?? 3) === 1 ? 2 : 1 });
+    const week = timeTrialRules(vehicle, { eventId: "2026-W50", fixedSetup: true, fixedAeroTuner: true });
+    applyTimeTrial(car, week, garage, road, (c) => (car.tireCompound = c));
+    putFixedAeroTuner(car, "balanced", dials);
+    car.resetToStartGrid(true);
+    const now = car.getLiveTunerState?.() ?? car.telemetry.liveTuner;
+    check(
+      `${name}: a fixed-setup week puts the balanced aero package and the car's own dials back`,
+      car.aeroPreset === "balanced" && now !== undefined && own0 !== undefined && now.brakeBiasPct === own0.brakeBiasPct && now.engineMap === own0.engineMap &&
+        now.tcLevel === own0.tcLevel && now.diffEntry === own0.diffEntry && car.getChassisSetup?.()?.frontWingClicks === 0,
+      `bias ${now?.brakeBiasPct}/${own0?.brakeBiasPct}, map ${now?.engineMap}/${own0?.engineMap}, tc ${now?.tcLevel}/${own0?.tcLevel}, diff ${now?.diffEntry}/${own0?.diffEntry}`
+    );
+    check(`${name}: on that week only the drive mode passes the tuner`, tunerPatchAllowed(week, { brakeBiasPct: 50 }) === null && tunerPatchAllowed(week, { driveMode: 1 })?.driveMode === 1);
   }
   const road = new TrackEvolutionState(track.totalLengthM);
   road.reset("green");

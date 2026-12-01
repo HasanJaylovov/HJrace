@@ -151,6 +151,15 @@
       "challengeEnded": "That weekly challenge has ended",
       "challengeRules": "This lap was not driven to this week's challenge rules",
       "permanentChallengeRules": "This lap was not driven to this challenge's rules",
+      "challengeCircuit": "This lap was driven on another circuit than the challenge's",
+      "challengeCar": "This lap was driven in another car than the challenge's",
+      "challengeConditions": "This lap does not say what it was driven with",
+      "challengePhysics": "This lap is from another version of the physics or the circuit than the challenge's",
+      "challengeSurface": "This lap was not driven on a dry track",
+      "challengeCompound": "This lap was not driven on the challenge's tyre",
+      "challengeAssists": "This lap was not driven with the challenge's assists",
+      "challengeRealism": "This lap was not driven at the challenge's realism",
+      "challengeFixedSetup": "This week's challenge is driven on the fixed setup: update the game to put laps on its board",
       "tooFewSamples": "Recording has too few samples",
       "lapNotClosed": "The lap does not end where it started",
       "standingStartRun": "A point-to-point run must begin from a standing start",
@@ -935,7 +944,11 @@
     "backToCareer": "Back to career",
     "restartMulligan": "{count, plural, one {Uses a mulligan: # left} other {Uses a mulligan: # left}}",
     "carAutoSwitched": "Switched to {car}: lobby locked to {rule}",
-    "carBlockedByLobby": "Car locked to {rule} while in this lobby"
+    "carBlockedByLobby": "Car locked to {rule} while in this lobby",
+    "fixedWeekly": "Fixed for the Weekly Challenge",
+    "fixedTrial": "Fixed for this time trial",
+    "setupFixedWeekly": "The Weekly Challenge runs the car's own setup. Apply this one once you leave it",
+    "setupFixedTrial": "This time trial runs the car's own setup. Apply this one once you leave it"
   },
   "telemetryHud": {
     "menu": "Menu",

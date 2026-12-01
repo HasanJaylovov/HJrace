@@ -28,6 +28,16 @@ export const BOARD_SENTENCES: Readonly<Record<string, MessageKey>> = {
   "That weekly challenge has ended": "game.board.errors.challengeEnded",
   "This lap was not driven to this week's challenge rules": "game.board.errors.challengeRules",
   "This lap was not driven to this challenge's rules": "game.board.errors.permanentChallengeRules",
+  // The first rule a lap missed (weekly-challenge.ts CHALLENGE_MISS_TEXT): the time trial panel says it after "Not eligible"
+  "This lap was driven on another circuit than the challenge's": "game.board.errors.challengeCircuit",
+  "This lap was driven in another car than the challenge's": "game.board.errors.challengeCar",
+  "This lap does not say what it was driven with": "game.board.errors.challengeConditions",
+  "This lap is from another version of the physics or the circuit than the challenge's": "game.board.errors.challengePhysics",
+  "This lap was not driven on a dry track": "game.board.errors.challengeSurface",
+  "This lap was not driven on the challenge's tyre": "game.board.errors.challengeCompound",
+  "This lap was not driven with the challenge's assists": "game.board.errors.challengeAssists",
+  "This lap was not driven at the challenge's realism": "game.board.errors.challengeRealism",
+  "This week's challenge is driven on the fixed setup: update the game to put laps on its board": "game.board.errors.challengeFixedSetup",
   // A recording whose samples don't agree with each other (lap-plausibility.ts): the game says so before uploading, and
   // the Worker's lap check refuses it too (cloudflare/api/lap-check.ts)
   "Recording has too few samples": "game.board.errors.tooFewSamples",

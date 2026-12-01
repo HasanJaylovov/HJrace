@@ -1046,5 +1046,18 @@
   "raceResults.report.reasons.wrong_way": "Report reason: the driver drove the wrong way round the circuit.",
   "raceResults.report.reasons.other": "Report reason: anything else.",
   "flagRow.retired": "A race HUD's flag row (the strip that says Green, Yellow, Finished…) once the player is out of the race (did not finish), in place of Finished. Shown in capitals in most layouts; keep it short.",
-  "flagRow.disqualified": "The same flag row once race control has disqualified the player, in place of Finished. Shown in capitals; keep it short."
+  "flagRow.disqualified": "The same flag row once race control has disqualified the player, in place of Finished. Shown in capitals; keep it short.",
+  "timingPanels.challenge.uploadSending": "Time trial panel while driving: the lap just driven is being sent to the online board.",
+  "timingPanels.challenge.uploadPlace": "The lap is on the time trial's online board. {place} is the driver's place there, a number (P = position).",
+  "timingPanels.challenge.uploaded": "The lap is on the time trial's online board (the server did not say the place).",
+  "timingPanels.challenge.notEligible": "The lap went up but cannot count on the time trial's board. {reason} is the board's own sentence, already translated, e.g. 'This lap was not driven with the challenge's assists'.",
+  "timingPanels.challenge.notFaster": "The board already holds a faster lap of this driver's, so this one was not added.",
+  "timingPanels.challenge.autoOff": "Laps are not sent to the online board by themselves (a setting); a Post button follows.",
+  "timingPanels.challenge.uploadFailed": "The lap could not be sent. {reason} is why, already translated. A Retry button follows.",
+  "timingPanels.challenge.uploadFailedPlain": "The lap could not be sent, with no reason given. A Retry button follows.",
+  "timingPanels.challenge.retry": "Button: send the lap to the board again.",
+  "timingPanels.challenge.post": "Button: send the lap to the online board now.",
+  "timingPanels.challenge.flyingLap": "Button: restart the lap from a flying start (already at speed before the line).",
+  "timingPanels.challenge.flyingLapTitle": "Tooltip of the Flying lap button when no key is bound to it.",
+  "timingPanels.challenge.flyingLapTitleKey": "Tooltip of the Flying lap button. {key} is the bound key or button, e.g. 'L'."
 }

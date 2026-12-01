@@ -31,7 +31,18 @@ export interface WeeklyChallenge extends ChallengeRules {
   id: string;
   startsMs: number;
   endsMs: number;
+  /**
+   * From week 2026-W50 on (`WEEKLY_FIXED_SETUP_FROM_MS`): everyone drives the car's own setup, aero package, tyre
+   * pressures and electronics, and only a lap that says it did (`LapConditions.fixedSetup`) goes on the week's board
+   */
+  fixedSetup?: true;
 }
+
+/**
+ * The first week driven on the fixed setup: Monday 7 December 2026 00:00 UTC (2026-W50). The weeks before keep their
+ * rules (the player's own setup), so a board already running is never changed under its drivers.
+ */
+export const WEEKLY_FIXED_SETUP_FROM_MS = Date.UTC(2026, 11, 7);
 
 /**
  * A permanent always-active time trial (e.g. the Middle Gear Lap Board: Suzuki Liana 1.6 at Dunsfold Aerodrome with
@@ -223,7 +234,8 @@ export function challengeAt(nowMs: number): WeeklyChallenge {
   const startsMs = FIRST_MONDAY_MS + index * WEEK_MS;
   const n = CHALLENGE_ROTATION.length;
   const rules = CHALLENGE_ROTATION[(((index - ROTATION_FIRST_WEEK) % n) + n) % n];
-  return { ...rules, id: isoWeekId(startsMs), startsMs, endsMs: startsMs + WEEK_MS };
+  const fixed = startsMs >= WEEKLY_FIXED_SETUP_FROM_MS ? { fixedSetup: true as const } : {};
+  return { ...rules, id: isoWeekId(startsMs), startsMs, endsMs: startsMs + WEEK_MS, ...fixed };
 }
 
 /** The challenge for an ISO week id (`YYYY-Www`), or null if malformed */
@@ -310,33 +322,80 @@ export function challengeConditionsLabel(vehicle: VehicleModelId): string {
   return t("game.challenge.conditions", { tyres: t(CHALLENGE_TYRE_LABEL[CHALLENGE_TYRES[vehicle].tyres]) });
 }
 
-/** True when a lap driven on this circuit and car under these conditions is a lap of the challenge */
-export function fitsChallenge(
-  lap: { trackId: string; vehicle: string; conditions?: LapConditions },
-  c: Pick<ChallengeRules, "trackId" | "vehicle" | "assists" | "realism">,
-): boolean {
-  const k = lap.conditions;
-  return (
-    lap.trackId === c.trackId &&
-    lap.vehicle === c.vehicle &&
-    k !== undefined &&
-    k.assists === c.assists &&
-    k.realism === c.realism &&
-    k.surface === "dry" &&
-    k.compound === challengeCompound(c.vehicle) &&
-    k.physicsVersion === lapPhysicsVersion(c.vehicle, c.trackId)
-  );
+/** Why a lap is not a lap of a challenge: the first rule it breaks */
+export type ChallengeMiss =
+  | "ended"
+  | "circuit"
+  | "car"
+  | "conditions"
+  | "physics"
+  | "surface"
+  | "compound"
+  | "assists"
+  | "realism"
+  | "fixedSetup"
+  /** An older server's catch-all answer */
+  | "rules";
+
+/**
+ * The board's words for each miss (the Worker answers a lap's `eventError` with them, in English; the game shows its
+ * own words for each, `challengeMissOf`). The fixed-setup one is only ever read by a game from before the fixed
+ * setup: a game that knows it puts no other lap on the week's board.
+ */
+export const CHALLENGE_MISS_TEXT: Readonly<Record<ChallengeMiss, string>> = {
+  ended: "That weekly challenge has ended",
+  circuit: "This lap was driven on another circuit than the challenge's",
+  car: "This lap was driven in another car than the challenge's",
+  conditions: "This lap does not say what it was driven with",
+  physics: "This lap is from another version of the physics or the circuit than the challenge's",
+  surface: "This lap was not driven on a dry track",
+  compound: "This lap was not driven on the challenge's tyre",
+  assists: "This lap was not driven with the challenge's assists",
+  realism: "This lap was not driven at the challenge's realism",
+  fixedSetup: "This week's challenge is driven on the fixed setup: update the game to put laps on its board",
+  rules: "This lap was not driven to this week's challenge rules",
+};
+/** What boards before the reasons answered (cloudflare/api as deployed until W50) */
+const OLD_MISS_TEXTS: readonly string[] = ["This lap was not driven to this week's challenge rules", "This lap was not driven to this challenge's rules"];
+
+/** The miss a board's `eventError` names; null for an answer it never gives */
+export function challengeMissOf(eventError: string): ChallengeMiss | null {
+  for (const [miss, text] of Object.entries(CHALLENGE_MISS_TEXT) as [ChallengeMiss, string][]) if (text === eventError) return miss;
+  return OLD_MISS_TEXTS.includes(eventError) ? "rules" : null;
 }
 
-/** Null when `lap` may go on the board of challenge `eventId` at `nowMs`, else why not */
+/** The challenge rules a lap is checked against: a weekly or a permanent trial */
+type ChallengeCheck = Pick<ChallengeRules, "trackId" | "vehicle" | "assists" | "realism"> & { fixedSetup?: boolean; permanent?: true };
+
+/** Null when a lap driven on this circuit and car under these conditions is a lap of the challenge, else the first rule it breaks */
+export function challengeMiss(lap: { trackId: string; vehicle: string; conditions?: LapConditions }, c: ChallengeCheck): ChallengeMiss | null {
+  if (lap.trackId !== c.trackId) return "circuit";
+  if (lap.vehicle !== c.vehicle) return "car";
+  const k = lap.conditions;
+  if (k === undefined) return "conditions";
+  if (k.physicsVersion !== lapPhysicsVersion(c.vehicle, c.trackId)) return "physics";
+  if (k.surface !== "dry") return "surface";
+  if (k.compound !== challengeCompound(c.vehicle)) return "compound";
+  if (k.assists !== c.assists) return "assists";
+  if (k.realism !== c.realism) return "realism";
+  // A fixed-setup week takes only laps that ran it. The Middle Gear board's rules stay as they began: its fixed
+  // chassis and tyre setup is the game's to put on, and its laps are not asked to say so
+  if (c.fixedSetup === true && c.permanent !== true && k.fixedSetup !== true) return "fixedSetup";
+  return null;
+}
+
+/** True when a lap driven on this circuit and car under these conditions is a lap of the challenge */
+export function fitsChallenge(lap: { trackId: string; vehicle: string; conditions?: LapConditions }, c: ChallengeCheck): boolean {
+  return challengeMiss(lap, c) === null;
+}
+
+/** Null when `lap` may go on the board of challenge `eventId` at `nowMs`, else why not (`CHALLENGE_MISS_TEXT`) */
 export function challengeProblem(lap: { trackId: string; vehicle: string; conditions?: LapConditions }, eventId: string, nowMs: number): string | null {
   const permanent = permanentChallengeById(eventId);
-  if (permanent) {
-    return fitsChallenge(lap, permanent) ? null : "This lap was not driven to this challenge's rules";
-  }
-  const now = challengeAt(nowMs);
-  if (eventId !== now.id) return "That weekly challenge has ended";
-  return fitsChallenge(lap, now) ? null : "This lap was not driven to this week's challenge rules";
+  const now = permanent ?? challengeAt(nowMs);
+  if (!permanent && eventId !== now.id) return CHALLENGE_MISS_TEXT.ended;
+  const miss = challengeMiss(lap, now);
+  return miss === null ? null : CHALLENGE_MISS_TEXT[miss];
 }
 
 /** "3 d 4 h", "5 h 12 min", "8 min": time left until `endsMs` */

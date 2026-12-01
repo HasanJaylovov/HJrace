@@ -198,7 +198,7 @@ import { WorkerAiField } from "@/lib/sim/runtime/worker-ai-field";
 import type { AiRace, FieldCarRestorePose } from "@/lib/sim/ai-race";
 import { startSimWorker } from "@/lib/sim/runtime/worker-sim-host";
 import { steeringAssistSettings } from "@/lib/sim/steering-assist";
-import { applyTimeTrial, lowestFuelSetup, timeTrialRealism, type TimeTrialRules } from "@/lib/sim/time-trial";
+import { applyTimeTrial, factoryTuner, lowestFuelSetup, putFixedAeroTuner, runsFixedSetup, timeTrialRealism, tunerPatchAllowed, type TimeTrialRules } from "@/lib/sim/time-trial";
 import { axleSlipFromTelemetry, createAxleSlipSample } from "@/lib/sim/tyre-slip";
 import { clampFov, DEFAULT_KEYBOARD_TUNING, type PlayerSettings } from "@/lib/settings/player-settings";
 import { sharedMusic, type NowPlaying } from "@/lib/audio/bgm-controller";
@@ -1086,13 +1086,20 @@ export class DriveSession {
     /** The time trial being driven, and the tyre the player had on before it */
     let timeTrial: TimeTrialRules | null = null;
     let ownCompound: TireCompound | null = null;
+    /** The aero package the player had on before a time trial held the car's own (`fixedAeroTuner`) */
+    let ownAero: AeroSetupPreset | null = null;
     /** The time trial applies to this car, outside a race */
     const timeTrialOn = () => timeTrial !== null && timeTrial.vehicle === vehicleNow && raceNow().kind === "practice";
+    /** The time trial's chassis and tyre setup are the car's own (the garage keeps the player's) */
+    const fixedSetupOn = () => timeTrialOn() && timeTrial?.fixedSetup === true;
     /** The time trial's tyre, fuel, fixed setup (when locked) and road, before the car is placed */
     const putTimeTrialOn = () => {
       if (!timeTrial || !timeTrialOn()) return;
       applyTimeTrial(physics, timeTrial, this.snapshot.chassisSetup, getTrackEnv().trackEvolution, this.setTireCompound);
       if (timeTrial.fixedSetup) physics.setTyreSetup(this.snapshot.defaultTyreSetup);
+      if (!timeTrial.fixedAeroTuner) return;
+      ownAero ??= physics.aeroPreset;
+      putFixedAeroTuner(physics, DEFAULT_AERO_PRESET, carDials);
     };
     /** The player's own setup, fuel and tyre back on the car, and the road free to evolve (from the next session's reset) */
     const endTimeTrial = () => {
@@ -1102,6 +1109,8 @@ export class DriveSession {
       getTrackEnv().trackEvolution.holdFullGrip(false);
       physics.applyChassisSetup?.(this.snapshot.chassisSetup);
       if (wasFixed) physics.setTyreSetup(this.snapshot.tyreSetup);
+      if (ownAero) physics.aeroPreset = ownAero;
+      ownAero = null;
       if (ownCompound && physics.tireCompound !== ownCompound) this.setTireCompound(ownCompound);
       ownCompound = null;
       this.publish({ timeTrial: null });
@@ -1383,10 +1392,13 @@ export class DriveSession {
       const chassis = clampChassisToCarSheet(vehicle, loadChassisSetup(vehicle));
       car.applyChassisSetup?.(chassis);
       carSetup = { tireCompound: car.tireCompound, tyreSetup: initialTyreSetup, defaultTyreSetup: tyreDefaults, chassisSetup: chassis };
+      carDials = factoryTuner(car.getLiveTunerState?.() ?? car.telemetry.liveTuner);
       return car;
     };
     /** The last car's setup as the garage shows it (createCar's) */
     let carSetup!: Pick<DriveSnapshot, "tireCompound" | "tyreSetup" | "defaultTyreSetup" | "chassisSetup">;
+    /** The last car's live tuner dials as it came, which a fixed-setup time trial puts back (`factoryTuner`) */
+    let carDials: LiveTunerPatch | null = null;
 
     let physics = createCar(vehicleNow, null);
     this.carNow = () => physics;
@@ -2227,7 +2239,8 @@ export class DriveSession {
      */
     let preStopCompound: TireCompound | null = null;
     this.setTireCompound = (compound) => {
-      if (disposed) return;
+      // A time trial runs its one tyre
+      if (disposed || (timeTrialOn() && compound !== timeTrial?.compound)) return;
       preStopCompound = null;
       physics.tireCompound = compound;
       carRig.setTireCompound(compound);
@@ -2259,7 +2272,7 @@ export class DriveSession {
     this.setTyreSetup = (setup) => {
       if (disposed) return;
       // A fixed-setup time trial keeps factory tyre pressures & camber on the car while preserving the player's saved setup
-      physics.setTyreSetup(timeTrialOn() && timeTrial?.fixedSetup ? this.snapshot.defaultTyreSetup : setup);
+      physics.setTyreSetup(fixedSetupOn() ? this.snapshot.defaultTyreSetup : setup);
       this.publish({ tyreSetup: setup });
     };
     this.setChassisSetup = (setup) => {
@@ -2290,8 +2303,10 @@ export class DriveSession {
       // A solo lap from the boards' start; qualifying's and a career drive's at the car's own pace
       physics.resetToStartGrid(true, 0, undefined, false, careerFairStart || quali !== null);
     };
-    this.setLiveTuner = (patch) => {
-      if (disposed) return;
+    this.setLiveTuner = (asked) => {
+      // A fixed-setup time trial holds the dials but the drive mode
+      const patch = disposed ? null : tunerPatchAllowed(timeTrialOn() ? timeTrial : null, asked);
+      if (!patch) return;
       physics.setLiveTuner?.(patch);
       const updated = physics.getLiveTunerState?.() ?? physics.telemetry.liveTuner;
       if (updated) this.publish({ telemetry: { ...this.snapshot.telemetry, liveTuner: { ...updated } } });
@@ -4557,6 +4572,7 @@ export class DriveSession {
               lineWaterMm: trackEnv.weather.lineWaterMm,
               realism: settingsNow.realism,
               trackId,
+              fixedSetup: timeTrialOn() && runsFixedSetup(timeTrial),
             }),
             autopilot: physics.aiAutopilot,
           },
@@ -4568,8 +4584,9 @@ export class DriveSession {
           // Omit fuel load (stint / time-trial strategy) so applying another player's lap setup never strands a receiver on low fuel
           done.recording.setup = buildSharedSetup({
             vehicle: vehicleNow,
-            chassis: { ...this.snapshot.chassisSetup, fuelDeltaKg: 0 },
-            tyre: this.snapshot.tyreSetup,
+            // A fixed-setup time trial's lap ran the car's own setup, not the garage's
+            chassis: { ...(fixedSetupOn() ? DEFAULT_CHASSIS_SETUP : this.snapshot.chassisSetup), fuelDeltaKg: 0 },
+            tyre: fixedSetupOn() ? this.snapshot.defaultTyreSetup : this.snapshot.tyreSetup,
             compound: this.snapshot.tireCompound,
             aero: physics.aeroPreset,
             tuner: garageTunerFrom(physics.telemetry.liveTuner),
