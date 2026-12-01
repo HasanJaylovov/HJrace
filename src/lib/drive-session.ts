@@ -199,7 +199,8 @@ import { WorkerAiField } from "@/lib/sim/runtime/worker-ai-field";
 import type { AiRace, FieldCarRestorePose } from "@/lib/sim/ai-race";
 import { startSimWorker } from "@/lib/sim/runtime/worker-sim-host";
 import { steeringAssistSettings } from "@/lib/sim/steering-assist";
-import { applyTimeTrial, factoryTuner, lowestFuelSetup, putFixedAeroTuner, runsFixedSetup, timeTrialRealism, tunerPatchAllowed, type TimeTrialRules } from "@/lib/sim/time-trial";
+import { applyTimeTrial, factoryTuner, lowestFuelSetup, putFactoryTuner, putFixedAero, runsFixedSetup, timeTrialRealism, weekTimeHeld, type TimeTrialRules } from "@/lib/sim/time-trial";
+import { timeTrialConditions } from "@/lib/sim/time-trial-lock";
 import { axleSlipFromTelemetry, createAxleSlipSample } from "@/lib/sim/tyre-slip";
 import { clampFov, DEFAULT_KEYBOARD_TUNING, type PlayerSettings } from "@/lib/settings/player-settings";
 import { sharedMusic, type NowPlaying } from "@/lib/audio/bgm-controller";
@@ -1090,20 +1091,27 @@ export class DriveSession {
     /** The time trial being driven, and the tyre the player had on before it */
     let timeTrial: TimeTrialRules | null = null;
     let ownCompound: TireCompound | null = null;
-    /** The aero package the player had on before a time trial held the car's own (`fixedAeroTuner`) */
+    /** The aero package the player had on before a time trial held the car's own (`fixedAero`) */
     let ownAero: AeroSetupPreset | null = null;
     /** The time trial applies to this car, outside a race */
     const timeTrialOn = () => timeTrial !== null && timeTrial.vehicle === vehicleNow && raceNow().kind === "practice";
     /** The time trial's chassis and tyre setup are the car's own (the garage keeps the player's) */
     const fixedSetupOn = () => timeTrialOn() && timeTrial?.fixedSetup === true;
-    /** The time trial's tyre, fuel, fixed setup (when locked) and road, before the car is placed */
-    const putTimeTrialOn = () => {
+    /**
+     * The time trial's tyre, fuel, fixed setup (when locked), road and the week's time of day, before the car is placed.
+     * `fresh`: the trial starts afresh, on the car's own electronics; a flying restart keeps the dials the driver chose
+     */
+    const putTimeTrialOn = (fresh: boolean) => {
       if (!timeTrial || !timeTrialOn()) return;
-      applyTimeTrial(physics, timeTrial, this.snapshot.chassisSetup, getTrackEnv().trackEvolution, this.setTireCompound);
+      const env = getTrackEnv();
+      applyTimeTrial(physics, timeTrial, this.snapshot.chassisSetup, env.trackEvolution, this.setTireCompound);
       if (timeTrial.fixedSetup) physics.setTyreSetup(this.snapshot.defaultTyreSetup);
-      if (!timeTrial.fixedAeroTuner) return;
+      // The week's time of day (the simulator puts it in the settings and holds it there): back on should anything have moved it
+      if (!weekTimeHeld(timeTrial, env.weather)) env.setConditions(timeTrialConditions(env.weather.conditions, timeTrial));
+      if (!timeTrial.fixedAero) return;
       ownAero ??= physics.aeroPreset;
-      putFixedAeroTuner(physics, DEFAULT_AERO_PRESET, carDials);
+      putFixedAero(physics, DEFAULT_AERO_PRESET);
+      if (fresh) putFactoryTuner(physics, carDials);
     };
     /** The player's own setup, fuel and tyre back on the car, and the road free to evolve (from the next session's reset) */
     const endTimeTrial = () => {
@@ -2293,7 +2301,7 @@ export class DriveSession {
       if (!rules) return endTimeTrial();
       if (!timeTrial) ownCompound = physics.tireCompound;
       timeTrial = rules;
-      putTimeTrialOn();
+      putTimeTrialOn(true);
       this.publish({ timeTrial: rules });
     };
     /** A career drive's flying laps start at the car's own pace (`setFairFlyingStart`) */
@@ -2305,15 +2313,14 @@ export class DriveSession {
       if (disposed || raceNow().kind !== "practice") return;
       // Out of a replay first (the reset does that), then the conditions, then the car moves
       this.resetRun("restart");
-      putTimeTrialOn();
+      putTimeTrialOn(false);
       // A solo lap from the boards' start; qualifying's and a career drive's at the car's own pace
       physics.resetToStartGrid(true, 0, undefined, false, careerFairStart || quali !== null);
     };
     this.setLiveTuner = (asked) => {
-      // A fixed-setup time trial holds the dials but the drive mode
-      const patch = disposed ? null : tunerPatchAllowed(timeTrialOn() ? timeTrial : null, asked);
-      if (!patch) return;
-      physics.setLiveTuner?.(patch);
+      // Every time trial leaves the electronics to the driver (a fixed-setup week only starts them at the car's own)
+      if (disposed) return;
+      physics.setLiveTuner?.(asked);
       const updated = physics.getLiveTunerState?.() ?? physics.telemetry.liveTuner;
       if (updated) this.publish({ telemetry: { ...this.snapshot.telemetry, liveTuner: { ...updated } } });
     };
@@ -4579,7 +4586,7 @@ export class DriveSession {
               lineWaterMm: trackEnv.weather.lineWaterMm,
               realism: settingsNow.realism,
               trackId,
-              fixedSetup: timeTrialOn() && runsFixedSetup(timeTrial),
+              fixedSetup: timeTrialOn() && runsFixedSetup(timeTrial, trackEnv.weather),
             }),
             autopilot: physics.aiAutopilot,
           },
