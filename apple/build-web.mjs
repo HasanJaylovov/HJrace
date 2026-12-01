@@ -50,6 +50,11 @@ const circuits = trackIds();
 const hostedTracks = hosted.filter((id) => circuits.has(id));
 const hostedCars = hosted.filter((id) => !circuits.has(id));
 
+// The app's mirror lets through cars/<folder>/ for each car listed (GameServer.swift `mirrorAllows`): a car whose
+// files sit in a folder of another name brings that folder too
+const CAR_FOLDERS = { lc26: ["f12026"] };
+const withFolders = (ids) => [...new Set(ids.flatMap((id) => [id, ...(CAR_FOLDERS[id] ?? [])]))];
+
 if (!args.has("--no-build")) {
   const env = {
     ...process.env,
@@ -116,7 +121,7 @@ copyTree(outDir);
 
 const manifest = {
   site,
-  cars: [...repoIds("REPO_CAR_IDS"), ...hostedCars],
+  cars: withFolders([...repoIds("REPO_CAR_IDS"), ...hostedCars]),
   tracks: [...repoIds("REPO_TRACK_IDS"), ...hostedTracks],
   deny,
   build: git("rev-parse", "--short", "HEAD").trim(),

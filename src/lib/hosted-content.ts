@@ -5,10 +5,7 @@
  * just what it has, and the deploy (`.github/workflows/deploy-pages.yml`) sets `NEXT_PUBLIC_HOSTED_CONTENT=1` to list
  * everything. Set it in `.env.local` too if you have the hosted files in `public/` (they are gitignored).
  */
-export const HOSTED_CONTENT = process.env.NEXT_PUBLIC_HOSTED_CONTENT === "1";
-
-/** The site that serves the hosted cars and circuits */
-export const HOSTED_ORIGIN = "https://librecorsa.org";
+const HOSTED_LISTED = process.env.NEXT_PUBLIC_HOSTED_CONTENT === "1";
 
 /**
  * With `NEXT_PUBLIC_HOSTED_CONTENT=1`, `NEXT_PUBLIC_HOSTED_ALLOW` (car and circuit ids, comma-separated) lists only those
@@ -18,7 +15,17 @@ const HOSTED_ALLOW: ReadonlySet<string> | null = process.env.NEXT_PUBLIC_HOSTED_
   ? new Set(process.env.NEXT_PUBLIC_HOSTED_ALLOW.split(",").map((id) => id.trim()).filter(Boolean))
   : null;
 
-const hostedListed = (id: string): boolean => HOSTED_CONTENT && (HOSTED_ALLOW === null || HOSTED_ALLOW.has(id));
+/**
+ * Whether every hosted file is this build's: on librecorsa.org and in the desktop app. Not in a clone, nor in the App
+ * Store build, which lists only the hosted cars and circuits it names: the hosted sounds and tyre art that go beyond a
+ * listed car's own files (another modder's engine sound, the Pirelli sidewalls) follow this, not the lists.
+ */
+export const HOSTED_CONTENT = HOSTED_LISTED && HOSTED_ALLOW === null;
+
+/** The site that serves the hosted cars and circuits */
+export const HOSTED_ORIGIN = "https://librecorsa.org";
+
+const hostedListed = (id: string): boolean => HOSTED_LISTED && (HOSTED_ALLOW === null || HOSTED_ALLOW.has(id));
 
 /** The cars in the repository: both F1 prototypes ship with their models and sound banks */
 export const REPO_CAR_IDS: ReadonlySet<string> = new Set(["lc26", "lc25"]);
