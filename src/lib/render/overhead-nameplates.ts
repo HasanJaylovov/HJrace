@@ -251,10 +251,53 @@ interface LapContender {
   bestMs: number;
 }
 
+interface RankingScratch {
+  used: Uint8Array;
+  matched: Uint8Array;
+  peerNames: (string | undefined)[];
+  standingNames: (string | undefined)[];
+  rankingPool: NameplatePeerRanking[];
+  rankingPoolIdx: number;
+  contenderPool: LapContender[];
+}
+
+function createRankingScratch(): RankingScratch {
+  return {
+    used: new Uint8Array(32),
+    matched: new Uint8Array(32),
+    peerNames: [],
+    standingNames: [],
+    rankingPool: [],
+    rankingPoolIdx: 0,
+    contenderPool: [],
+  };
+}
+
+function acquireRanking(
+  scratch: RankingScratch | undefined,
+  rank: number | null,
+  podium: PodiumTier,
+  fastestLap: boolean,
+): NameplatePeerRanking {
+  if (!scratch) return { rank, podium, fastestLap };
+  const idx = scratch.rankingPoolIdx++;
+  let obj = scratch.rankingPool[idx];
+  if (!obj) {
+    obj = { rank, podium, fastestLap };
+    scratch.rankingPool[idx] = obj;
+  } else {
+    obj.rank = rank;
+    obj.podium = podium;
+    obj.fastestLap = fastestLap;
+  }
+  return obj;
+}
+
 function matchStandingsToPeers(
   peers: readonly NameplatePeerInput[],
   standings: readonly RaceStandingEntry[],
   out: Map<string, NameplatePeerRanking>,
+  scratch?: RankingScratch,
 ): void {
   let fastestMs: number | null = null;
   for (let i = 0; i < standings.length; i++) {
@@ -262,30 +305,60 @@ function matchStandingsToPeers(
     if (isValidLapMs(ms) && (fastestMs === null || ms < fastestMs)) fastestMs = ms;
   }
 
-  const used = new Uint8Array(standings.length);
-  const matched = new Uint8Array(peers.length);
+  let used: Uint8Array;
+  let matched: Uint8Array;
+  let peerNames: (string | undefined)[];
+  let standingNames: (string | undefined)[];
+  if (scratch) {
+    if (scratch.used.length < standings.length) scratch.used = new Uint8Array(standings.length);
+    if (scratch.matched.length < peers.length) scratch.matched = new Uint8Array(peers.length);
+    used = scratch.used;
+    matched = scratch.matched;
+    used.fill(0, 0, standings.length);
+    matched.fill(0, 0, peers.length);
+    peerNames = scratch.peerNames;
+    standingNames = scratch.standingNames;
+  } else {
+    used = new Uint8Array(standings.length);
+    matched = new Uint8Array(peers.length);
+    peerNames = new Array<string | undefined>(peers.length);
+    standingNames = new Array<string | undefined>(standings.length);
+  }
+
+  for (let p = 0; p < peers.length; p++) {
+    const raw = peers[p].name;
+    peerNames[p] = raw ? raw.trim() || undefined : undefined;
+  }
+  for (let s = 0; s < standings.length; s++) {
+    const raw = standings[s].name;
+    standingNames[s] = raw ? raw.trim() || undefined : undefined;
+  }
 
   const assign = (peerIdx: number, standingIdx: number) => {
     used[standingIdx] = 1;
     matched[peerIdx] = 1;
     const s = standings[standingIdx];
     const rank = standingIdx + 1;
-    out.set(peers[peerIdx].peerId, {
-      rank,
-      podium: podiumTierForRank(rank),
-      fastestLap: fastestMs !== null && isValidLapMs(s.bestLapMs) && s.bestLapMs === fastestMs,
-    });
+    out.set(
+      peers[peerIdx].peerId,
+      acquireRanking(
+        scratch,
+        rank,
+        podiumTierForRank(rank),
+        fastestMs !== null && isValidLapMs(s.bestLapMs) && s.bestLapMs === fastestMs,
+      ),
+    );
   };
 
   // Pass 1: exact name + driverCode (disambiguates players sharing a default code like "DRV")
   for (let p = 0; p < peers.length; p++) {
     const peer = peers[p];
     if (peer.ghost || matched[p]) continue;
-    const pName = peer.name?.trim();
+    const pName = peerNames[p];
     if (!pName) continue;
     for (let s = 0; s < standings.length; s++) {
       if (used[s] || standings[s].isPlayer) continue;
-      if (standings[s].name?.trim() === pName && standings[s].driverCode === peer.driverCode) {
+      if (standingNames[s] === pName && standings[s].driverCode === peer.driverCode) {
         assign(p, s);
         break;
       }
@@ -296,11 +369,11 @@ function matchStandingsToPeers(
   for (let p = 0; p < peers.length; p++) {
     const peer = peers[p];
     if (peer.ghost || matched[p]) continue;
-    const pName = peer.name?.trim();
+    const pName = peerNames[p];
     if (!pName) continue;
     for (let s = 0; s < standings.length; s++) {
       if (used[s] || standings[s].isPlayer) continue;
-      if (standings[s].name?.trim() === pName) {
+      if (standingNames[s] === pName) {
         assign(p, s);
         break;
       }
@@ -337,7 +410,7 @@ function matchStandingsToPeers(
   for (let p = 0; p < peers.length; p++) {
     const peer = peers[p];
     if (peer.ghost || matched[p]) continue;
-    out.set(peer.peerId, { rank: null, podium: null, fastestLap: false });
+    out.set(peer.peerId, acquireRanking(scratch, null, null, false));
   }
 }
 
@@ -346,19 +419,37 @@ function rankByBestLap(
   localBestLapMs: number | null | undefined,
   contenders: LapContender[],
   out: Map<string, NameplatePeerRanking>,
+  scratch?: RankingScratch,
 ): void {
   contenders.length = 0;
+  let cIdx = 0;
+  const pushContender = (peerId: string | null, bestMs: number) => {
+    if (scratch) {
+      let c = scratch.contenderPool[cIdx];
+      if (!c) {
+        c = { peerId, bestMs };
+        scratch.contenderPool[cIdx] = c;
+      } else {
+        c.peerId = peerId;
+        c.bestMs = bestMs;
+      }
+      cIdx++;
+      contenders.push(c);
+    } else {
+      contenders.push({ peerId, bestMs });
+    }
+  };
   if (isValidLapMs(localBestLapMs)) {
-    contenders.push({ peerId: null, bestMs: localBestLapMs });
+    pushContender(null, localBestLapMs);
   }
   for (let i = 0; i < peers.length; i++) {
     const peer = peers[i];
     if (peer.ghost) continue;
     const best = peer.race?.best;
     if (isValidLapMs(best)) {
-      contenders.push({ peerId: peer.peerId, bestMs: best });
+      pushContender(peer.peerId, best);
     } else {
-      out.set(peer.peerId, { rank: null, podium: null, fastestLap: false });
+      out.set(peer.peerId, acquireRanking(scratch, null, null, false));
     }
   }
 
@@ -372,11 +463,7 @@ function rankByBestLap(
     }
     const peerId = contenders[i].peerId;
     if (peerId !== null) {
-      out.set(peerId, {
-        rank,
-        podium: podiumTierForRank(rank),
-        fastestLap: false,
-      });
+      out.set(peerId, acquireRanking(scratch, rank, podiumTierForRank(rank), false));
     }
   }
 }
@@ -411,7 +498,10 @@ export class OverheadNameplateProjector {
   private readonly ndc = new THREE.Vector3();
   private readonly rankings = new Map<string, NameplatePeerRanking>();
   private readonly contenders: LapContender[] = [];
+  private readonly rankingScratch = createRankingScratch();
   private readonly entries: OverheadNameplateEntry[] = [];
+  private readonly entryPool: OverheadNameplateEntry[] = [];
+  private readonly badgePool: string[][] = [];
 
   /**
    * `views`: the screens of three (left, centre, right), each with its own camera and its part of the canvas (CSS px
@@ -431,17 +521,21 @@ export class OverheadNameplateProjector {
     camera.updateMatrixWorld();
     this.camPos.setFromMatrixPosition(camera.matrixWorld);
     camera.getWorldDirection(this.camForward);
-    for (const view of views ?? []) view.camera.updateMatrixWorld();
+    if (views) {
+      for (let i = 0; i < views.length; i++) views[i].camera.updateMatrixWorld();
+    }
 
     this.rankings.clear();
+    this.rankingScratch.rankingPoolIdx = 0;
     if (context.race) {
-      matchStandingsToPeers(peers, context.race.standings, this.rankings);
+      matchStandingsToPeers(peers, context.race.standings, this.rankings, this.rankingScratch);
     } else {
-      rankByBestLap(peers, context.localBestLapMs, this.contenders, this.rankings);
+      rankByBestLap(peers, context.localBestLapMs, this.contenders, this.rankings, this.rankingScratch);
     }
 
     const halfW = viewportWidth * 0.5;
     const halfH = viewportHeight * 0.5;
+    let outIdx = 0;
 
     for (let i = 0; i < peers.length; i++) {
       const peer = peers[i];
@@ -460,7 +554,8 @@ export class OverheadNameplateProjector {
       if (views && views.length > 0) {
         // The screen whose view has it: each view's own edges, so a car on a seam is named once
         let placed: number | null = null;
-        for (const view of views) {
+        for (let v = 0; v < views.length; v++) {
+          const view = views[v];
           view.camera.getWorldDirection(this.camForward);
           if (this.toRoof.dot(this.camForward) <= 0) continue;
           this.ndc.copy(this.roof).project(view.camera);
@@ -493,19 +588,42 @@ export class OverheadNameplateProjector {
       if (opacity <= 0) continue;
 
       const ranking = this.rankings.get(peer.peerId);
-      const entry: OverheadNameplateEntry = {
-        peerId: peer.peerId,
-        label: nameplateLabel(peer),
-        driverCode: peer.driverCode,
-        isAiPeer: peer.isAiPeer,
-        x: screenX,
-        y: (1 - this.ndc.y) * halfH,
-        distanceM,
-        opacity,
-        podium: ranking?.podium ?? null,
-        fastestLap: ranking?.fastestLap ?? false,
-        rank: ranking?.rank ?? null,
-      };
+      const label = nameplateLabel(peer);
+      const screenY = (1 - this.ndc.y) * halfH;
+      const podium = ranking?.podium ?? null;
+      const fastestLap = ranking?.fastestLap ?? false;
+      const rank = ranking?.rank ?? null;
+
+      let entry = this.entryPool[outIdx];
+      if (!entry) {
+        entry = {
+          peerId: peer.peerId,
+          label,
+          driverCode: peer.driverCode,
+          isAiPeer: peer.isAiPeer,
+          x: screenX,
+          y: screenY,
+          distanceM,
+          opacity,
+          podium,
+          fastestLap,
+          rank,
+        };
+        this.entryPool[outIdx] = entry;
+      } else {
+        entry.peerId = peer.peerId;
+        entry.label = label;
+        entry.driverCode = peer.driverCode;
+        entry.isAiPeer = peer.isAiPeer;
+        entry.x = screenX;
+        entry.y = screenY;
+        entry.distanceM = distanceM;
+        entry.opacity = opacity;
+        entry.podium = podium;
+        entry.fastestLap = fastestLap;
+        entry.rank = rank;
+      }
+
       const peerBadges =
         peer.badges && peer.badges.length > 0
           ? peer.badges
@@ -513,9 +631,19 @@ export class OverheadNameplateProjector {
             ? context.badgesByNameKey.get(driverNameKey(peer.name))
             : undefined;
       if (peerBadges && peerBadges.length > 0) {
-        entry.badges = [...peerBadges];
+        let badges = this.badgePool[outIdx];
+        if (!badges) {
+          badges = [];
+          this.badgePool[outIdx] = badges;
+        }
+        badges.length = peerBadges.length;
+        for (let b = 0; b < peerBadges.length; b++) badges[b] = peerBadges[b];
+        entry.badges = badges;
+      } else if (entry.badges !== undefined) {
+        delete entry.badges;
       }
       this.entries.push(entry);
+      outIdx++;
     }
 
     return this.entries;

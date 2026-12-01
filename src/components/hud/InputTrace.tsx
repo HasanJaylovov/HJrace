@@ -2,9 +2,9 @@
 
 import React, { useEffect, useMemo, useRef } from "react";
 import { useTranslations } from "use-intl/react";
-import { useHudModeRef } from "./hud-mode";
+import { useHudMode } from "./hud-mode";
 import { tokenColor } from "@/components/ui/token-color";
-import { HUD_BRAKE, HUD_GLASS, HUD_INFO, HUD_LBL, HUD_THROTTLE } from "./hud-format";
+import { HUD_BRAKE, HUD_GLASS, HUD_INFO, HUD_THROTTLE } from "./hud-format";
 import { skinCss, SkinPanel, useHudSkin } from "./styles/third-party-skin";
 
 /** Canvas size in CSS pixels */
@@ -61,177 +61,231 @@ interface InputTraceProps {
 export const InputTrace: React.FC<InputTraceProps> = ({ sample, seconds = 5, width = WIDTH, aside, steerLockDeg, frameless = false }) => {
   const skin = useHudSkin();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const ctxRef = useRef<CanvasRenderingContext2D | null>(null);
   const ringRef = useRef<Ring>({ buf: new Array<Point | undefined>(CAPACITY), head: 0, count: 0 });
+  const ptsRef = useRef<Point[]>([]);
+  const tailRef = useRef<Point>({ t: 0, throttle: 0, brake: 0, steering: 0 });
+  const lastFlatKeyRef = useRef<string>("");
   const { throttle, brake, steering, steerInput, throttleOut, brakeOut, ffbClip } = sample;
   const hasAside = aside !== undefined && aside !== null;
   // The HUD stays mounted under the pause menu: the trace idles there instead of redrawing an invisible canvas
-  const hudModeRef = useHudModeRef();
+  const hudMode = useHudMode();
 
   // Record a point whenever an input changes; between changes the trace holds the last value
   useEffect(() => {
     const ring = ringRef.current;
-    ring.buf[ring.head] = { t: performance.now(), throttle, brake, steering, steerInput, throttleOut, brakeOut, ffbClip };
+    const now = performance.now();
+    const slot = ring.buf[ring.head];
+    if (slot) {
+      slot.t = now;
+      slot.throttle = throttle;
+      slot.brake = brake;
+      slot.steering = steering;
+      slot.steerInput = steerInput;
+      slot.throttleOut = throttleOut;
+      slot.brakeOut = brakeOut;
+      slot.ffbClip = ffbClip;
+    } else {
+      ring.buf[ring.head] = { t: now, throttle, brake, steering, steerInput, throttleOut, brakeOut, ffbClip };
+    }
     ring.head = (ring.head + 1) % CAPACITY;
     ring.count = Math.min(CAPACITY, ring.count + 1);
   }, [throttle, brake, steering, steerInput, throttleOut, brakeOut, ffbClip]);
 
-  // Redraw every frame while mounted
+  // Redraw in lockstep with incoming telemetry commits (<=30 Hz desktop, <=20 Hz touch, 0 Hz hidden) instead of
+  // running an independent 60-240 Hz canvas2D requestAnimationFrame loop.
   useEffect(() => {
+    if (hudMode === "hidden") return;
     const canvas = canvasRef.current;
-    const ctx = canvas?.getContext("2d");
-    if (!canvas || !ctx) return;
+    if (!canvas) return;
+    if (ctxRef.current?.canvas !== canvas) {
+      ctxRef.current = canvas.getContext("2d");
+      lastFlatKeyRef.current = "";
+    }
+    const ctx = ctxRef.current;
+    if (!ctx) return;
 
     const windowMs = seconds * 1000;
-    const WIDTH = width;
     const gauges = !hasAside;
-    const traceW = gauges ? WIDTH - GAUGE_W : WIDTH;
+    const traceW = gauges ? width - GAUGE_W : width;
     const steerTop = PEDAL_H + 2;
     const steerBottom = HEIGHT - 2;
     const steerMid = (steerTop + steerBottom) / 2;
     const steerHalf = (steerBottom - steerTop) / 2 - 1;
 
-    const yPedal = (v: number) => PEDAL_H - 2 - Math.max(0, Math.min(1, v)) * (PEDAL_H - 4);
-    const ySteer = (v: number) => steerMid - Math.max(-1, Math.min(1, v)) * steerHalf;
+    const dpr = window.devicePixelRatio || 1;
+    const pxW = Math.round(width * dpr);
+    const pxH = Math.round(HEIGHT * dpr);
+    const sizeChanged = canvas.width !== pxW || canvas.height !== pxH;
+    if (sizeChanged) {
+      canvas.width = pxW;
+      canvas.height = pxH;
+      lastFlatKeyRef.current = "";
+    }
 
-    /** Strokes one channel: x from the time axis, y from the channel's own mapping */
-    const strokeSeries = (
-      color: string,
-      pts: Point[],
-      xOf: (t: number) => number,
-      yOf: (p: Point) => number,
-      dashed = false,
-      alpha = 1,
-    ) => {
+    // The palette's colours, read where they are drawn (cached per palette, so a colour-blind palette applies at once)
+    const throttleC = tokenColor("throttle");
+    const brakeC = tokenColor("brake");
+    const steerC = tokenColor("info");
+    const cautionC = tokenColor("caution");
+    const lossC = tokenColor("loss");
+
+    const now = performance.now();
+    const cutoff = now - windowMs;
+    const ring = ringRef.current;
+    const pts = ptsRef.current;
+    pts.length = 0;
+
+    // Oldest-to-newest points inside the window, plus the last value carried in from before it
+    let carry: Point | undefined;
+    let inWindowCount = 0;
+    for (let i = 0; i < ring.count; i++) {
+      const p = ring.buf[(ring.head - ring.count + i + CAPACITY) % CAPACITY];
+      if (!p) continue;
+      if (p.t < cutoff) {
+        carry = p;
+      } else {
+        if (inWindowCount === 0 && carry) pts.push(carry);
+        pts.push(p);
+        inWindowCount++;
+      }
+    }
+    if (inWindowCount === 0 && carry) pts.push(carry);
+    const latest = ring.count > 0 ? ring.buf[(ring.head - 1 + CAPACITY) % CAPACITY] : undefined;
+
+    // If the entire visible window holds a single steady state, skip redundant clear/stroke redraws
+    if (inWindowCount === 0) {
+      const flatKey = latest
+        ? `${pxW}x${pxH}|${gauges ? 1 : 0}|${throttleC}|${brakeC}|${steerC}|${cautionC}|${lossC}|${latest.throttle}|${latest.brake}|${latest.steering}|${latest.steerInput ?? ""}|${latest.throttleOut ?? ""}|${latest.brakeOut ?? ""}|${latest.ffbClip ? 1 : 0}`
+        : `${pxW}x${pxH}|${gauges ? 1 : 0}|${throttleC}|${brakeC}|${steerC}|${cautionC}|${lossC}|empty`;
+      if (flatKey === lastFlatKeyRef.current) return;
+      lastFlatKeyRef.current = flatKey;
+    } else {
+      lastFlatKeyRef.current = "";
+    }
+
+    // Extend the current value up to now without allocating
+    if (latest) {
+      const tail = tailRef.current;
+      tail.t = now;
+      tail.throttle = latest.throttle;
+      tail.brake = latest.brake;
+      tail.steering = latest.steering;
+      tail.steerInput = latest.steerInput;
+      tail.throttleOut = latest.throttleOut;
+      tail.brakeOut = latest.brakeOut;
+      tail.ffbClip = latest.ffbClip;
+      pts.push(tail);
+    }
+
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, width, HEIGHT);
+
+    // Background guides: pedal band divider and steering centre line
+    ctx.fillStyle = "rgba(255,255,255,0.04)";
+    ctx.fillRect(0, 0, traceW, HEIGHT);
+    ctx.strokeStyle = "rgba(255,255,255,0.10)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(0, PEDAL_H + 0.5);
+    ctx.lineTo(traceW, PEDAL_H + 0.5);
+    ctx.moveTo(0, steerMid + 0.5);
+    ctx.lineTo(traceW, steerMid + 0.5);
+    ctx.stroke();
+
+    const invWindowScale = traceW / windowMs;
+    const pedalScale = PEDAL_H - 4;
+    const pedalBase = PEDAL_H - 2;
+    const xOf = (t: number) => {
+      const x = (t - cutoff) * invWindowScale;
+      return x > 0 ? x : 0;
+    };
+    const yPedal = (v: number) => pedalBase - (v <= 0 ? 0 : v >= 1 ? 1 : v) * pedalScale;
+    const ySteer = (v: number) => steerMid - (v <= -1 ? -1 : v >= 1 ? 1 : v) * steerHalf;
+
+    let anyTcCut = false;
+    let anyAbsCut = false;
+    let anySteerGap = false;
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i];
+      if (!anyTcCut && p.throttleOut !== undefined && p.throttle - p.throttleOut > 0.01) anyTcCut = true;
+      if (!anyAbsCut && p.brakeOut !== undefined && p.brake - p.brakeOut > 0.01) anyAbsCut = true;
+      if (!anySteerGap && p.steerInput !== undefined && Math.abs(p.steerInput - p.steering) > 0.01) anySteerGap = true;
+    }
+
+    const strokeSeries = (color: string, yOf: (p: Point) => number, dashed = false, alpha = 1) => {
       if (pts.length === 0) return;
-      ctx.save();
       ctx.globalAlpha = alpha;
       if (dashed) ctx.setLineDash([3, 2]);
       ctx.beginPath();
-      pts.forEach((p, i) => {
+      for (let i = 0; i < pts.length; i++) {
+        const p = pts[i];
         const x = xOf(p.t);
         const y = yOf(p);
         if (i === 0) ctx.moveTo(x, y);
         else ctx.lineTo(x, y);
-      });
+      }
       ctx.strokeStyle = color;
       ctx.lineWidth = dashed ? 1.1 : 1.5;
       ctx.lineJoin = "round";
       ctx.stroke();
-      ctx.restore();
+      if (dashed) ctx.setLineDash([]);
+      if (alpha !== 1) ctx.globalAlpha = 1;
     };
 
-    let raf = 0;
-    const draw = () => {
-      if (hudModeRef.current === "hidden") {
-        raf = requestAnimationFrame(draw);
-        return;
-      }
-      const dpr = window.devicePixelRatio || 1;
-      const pxW = Math.round(WIDTH * dpr);
-      const pxH = Math.round(HEIGHT * dpr);
-      if (canvas.width !== pxW || canvas.height !== pxH) {
-        canvas.width = pxW;
-        canvas.height = pxH;
-      }
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, WIDTH, HEIGHT);
-      // The palette's colours, read where they are drawn (cached per palette, so a colour-blind palette applies at once)
-      const throttleC = tokenColor("throttle");
-      const brakeC = tokenColor("brake");
-      const steerC = tokenColor("info");
-      const cautionC = tokenColor("caution");
-      const lossC = tokenColor("loss");
+    // What an aid cut, dashed in the caution colour above what got through (as on the pedal bars)
+    if (anyTcCut) {
+      strokeSeries(cautionC, (p) => yPedal(p.throttle), true, 0.55);
+    }
+    if (anyAbsCut) {
+      strokeSeries(cautionC, (p) => yPedal(p.brake), true, 0.55);
+    }
+    // The player's steering where it differs from the road wheels' (no input recorded: the wheels' own)
+    if (anySteerGap) {
+      strokeSeries(steerC, (p) => ySteer(p.steerInput ?? p.steering), true, 0.5);
+    }
+    strokeSeries(throttleC, (p) => yPedal(p.throttleOut ?? p.throttle));
+    strokeSeries(brakeC, (p) => yPedal(p.brakeOut ?? p.brake));
+    strokeSeries(steerC, (p) => ySteer(p.steering));
 
-      // Background guides: pedal band divider and steering centre line
-      ctx.fillStyle = "rgba(255,255,255,0.04)";
-      ctx.fillRect(0, 0, traceW, HEIGHT);
-      ctx.strokeStyle = "rgba(255,255,255,0.10)";
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(0, PEDAL_H + 0.5);
-      ctx.lineTo(traceW, PEDAL_H + 0.5);
-      ctx.moveTo(0, steerMid + 0.5);
-      ctx.lineTo(traceW, steerMid + 0.5);
-      ctx.stroke();
+    // FFB clipping top-edge indicator ticks
+    ctx.fillStyle = lossC;
+    for (let i = 0; i < pts.length; i++) {
+      if (!pts[i].ffbClip) continue;
+      const x0 = xOf(pts[i].t);
+      const x1 = i + 1 < pts.length ? xOf(pts[i + 1].t) : traceW;
+      ctx.fillRect(x0, 0, Math.max(1.5, x1 - x0), 2);
+    }
 
-      const now = performance.now();
-      const cutoff = now - windowMs;
-      const ring = ringRef.current;
+    if (!gauges) return;
 
-      // Oldest-to-newest points inside the window, plus the last value carried in from before it
-      let carry: Point | undefined;
-      const inWindow: Point[] = [];
-      for (let i = 0; i < ring.count; i++) {
-        const p = ring.buf[(ring.head - ring.count + i + CAPACITY) % CAPACITY];
-        if (!p) continue;
-        if (p.t < cutoff) carry = p;
-        else inWindow.push(p);
-      }
-      const pts: Point[] = carry ? [carry, ...inWindow] : inWindow;
-      const latest = ring.count > 0 ? ring.buf[(ring.head - 1 + CAPACITY) % CAPACITY] : undefined;
-      // Extend the current value up to now
-      if (latest) pts.push({ ...latest, t: now });
-
-      // Time axis: window start at x = 0, now at the trace's right edge
-      const xOf = (t: number) => Math.max(0, ((t - cutoff) / windowMs) * traceW);
-      const anyTcCut = pts.some((p) => p.throttleOut !== undefined && p.throttle - p.throttleOut > 0.01);
-      const anyAbsCut = pts.some((p) => p.brakeOut !== undefined && p.brake - p.brakeOut > 0.01);
-      // What an aid cut, dashed in the caution colour above what got through (as on the pedal bars)
-      if (anyTcCut) {
-        strokeSeries(cautionC, pts, xOf, (p) => yPedal(p.throttle), true, 0.55);
-      }
-      if (anyAbsCut) {
-        strokeSeries(cautionC, pts, xOf, (p) => yPedal(p.brake), true, 0.55);
-      }
-      // The player's steering where it differs from the road wheels' (no input recorded: the wheels' own)
-      const anySteerGap = pts.some((p) => p.steerInput !== undefined && Math.abs(p.steerInput - p.steering) > 0.01);
-      if (anySteerGap) {
-        strokeSeries(steerC, pts, xOf, (p) => ySteer(p.steerInput ?? p.steering), true, 0.5);
-      }
-      strokeSeries(throttleC, pts, xOf, (p) => yPedal(p.throttleOut ?? p.throttle));
-      strokeSeries(brakeC, pts, xOf, (p) => yPedal(p.brakeOut ?? p.brake));
-      strokeSeries(steerC, pts, xOf, (p) => ySteer(p.steering));
-
-      // FFB clipping top-edge indicator ticks
-      ctx.fillStyle = lossC;
-      for (let i = 0; i < pts.length; i++) {
-        if (!pts[i].ffbClip) continue;
-        const x0 = xOf(pts[i].t);
-        const x1 = i + 1 < pts.length ? xOf(pts[i + 1].t) : traceW;
-        ctx.fillRect(x0, 0, Math.max(1.5, x1 - x0), 2);
-      }
-
-      raf = requestAnimationFrame(draw);
-      if (!gauges) return;
-
-      // Current-value gauges
-      const cur = latest ?? { t: now, throttle: 0, brake: 0, steering: 0 };
-      const pedalTrackTop = 2;
-      const pedalTrackH = PEDAL_H - 4;
-      const drawPedalBar = (x: number, value: number, color: string) => {
-        ctx.fillStyle = "rgba(255,255,255,0.08)";
-        ctx.fillRect(x, pedalTrackTop, 4, pedalTrackH);
-        const h = Math.max(0, Math.min(1, value)) * pedalTrackH;
-        ctx.fillStyle = color;
-        ctx.fillRect(x, pedalTrackTop + pedalTrackH - h, 4, h);
-      };
-      drawPedalBar(WIDTH - 18, cur.throttleOut ?? cur.throttle, throttleC);
-      drawPedalBar(WIDTH - 11, cur.brakeOut ?? cur.brake, brakeC);
-
-      // Steering: horizontal bar from centre
-      const barX0 = WIDTH - 20;
-      const barW = 18;
-      const barCx = barX0 + barW / 2;
+    // Current-value gauges
+    const cur = latest ?? tailRef.current;
+    const pedalTrackTop = 2;
+    const pedalTrackH = PEDAL_H - 4;
+    const drawPedalBar = (x: number, value: number, color: string) => {
       ctx.fillStyle = "rgba(255,255,255,0.08)";
-      ctx.fillRect(barX0, steerMid - 2, barW, 4);
-      const s = Math.max(-1, Math.min(1, cur.steering));
-      ctx.fillStyle = steerC;
-      ctx.fillRect(Math.min(barCx, barCx + s * (barW / 2)), steerMid - 2, Math.abs(s) * (barW / 2), 4);
+      ctx.fillRect(x, pedalTrackTop, 4, pedalTrackH);
+      const h = Math.max(0, Math.min(1, value)) * pedalTrackH;
+      ctx.fillStyle = color;
+      ctx.fillRect(x, pedalTrackTop + pedalTrackH - h, 4, h);
     };
+    const curThrottle = latest ? (cur.throttleOut ?? cur.throttle) : 0;
+    const curBrake = latest ? (cur.brakeOut ?? cur.brake) : 0;
+    const curSteering = latest ? cur.steering : 0;
+    drawPedalBar(width - 18, curThrottle, throttleC);
+    drawPedalBar(width - 11, curBrake, brakeC);
 
-    raf = requestAnimationFrame(draw);
-    return () => cancelAnimationFrame(raf);
-  }, [seconds, width, hasAside]);
+    // Steering: horizontal bar from centre
+    const barX0 = width - 20;
+    const barW = 18;
+    const barCx = barX0 + barW / 2;
+    ctx.fillStyle = "rgba(255,255,255,0.08)";
+    ctx.fillRect(barX0, steerMid - 2, barW, 4);
+    const s = Math.max(-1, Math.min(1, curSteering));
+    ctx.fillStyle = steerC;
+    ctx.fillRect(Math.min(barCx, barCx + s * (barW / 2)), steerMid - 2, Math.abs(s) * (barW / 2), 4);
+  }, [sample, hudMode, seconds, width, hasAside, skin, frameless]);
 
   const tx = useTranslations("hud.inputTrace");
   const L = useMemo(

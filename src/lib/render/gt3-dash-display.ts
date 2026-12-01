@@ -179,7 +179,11 @@ class DashState {
   popup: { kind: AidKind; value: number; untilMs: number } | null = null;
   private lapSeen = -1;
   private fuelAtLapStartKg = NaN;
-  private aids: Record<AidKind, number> | null = null;
+  private hasAids = false;
+  private lastTc = 0;
+  private lastAbs = 0;
+  private lastMap = 0;
+  private lastBias = 0;
 
   /** Every frame, so a lap or an aid change between redraws isn't missed */
   track(t: CarTelemetry, nowMs: number): void {
@@ -198,17 +202,33 @@ class DashState {
     }
     const tuner = t.liveTuner;
     if (!tuner) return;
-    const now: Record<AidKind, number> = {
-      tc: tuner.tcLevel,
-      abs: tuner.absLevel,
-      map: tuner.engineMap,
-      bias: tuner.brakeBiasPct,
-    };
-    const before = this.aids;
-    this.aids = now;
-    if (!before) return;
-    for (const kind of ["tc", "abs", "map", "bias"] as const) {
-      if (now[kind] !== before[kind]) this.popup = { kind, value: now[kind], untilMs: nowMs + POPUP_HOLD_MS };
+    const tc = tuner.tcLevel;
+    const abs = tuner.absLevel;
+    const map = tuner.engineMap;
+    const bias = tuner.brakeBiasPct;
+    if (!this.hasAids) {
+      this.hasAids = true;
+      this.lastTc = tc;
+      this.lastAbs = abs;
+      this.lastMap = map;
+      this.lastBias = bias;
+      return;
+    }
+    if (tc !== this.lastTc) {
+      this.lastTc = tc;
+      this.popup = { kind: "tc", value: tc, untilMs: nowMs + POPUP_HOLD_MS };
+    }
+    if (abs !== this.lastAbs) {
+      this.lastAbs = abs;
+      this.popup = { kind: "abs", value: abs, untilMs: nowMs + POPUP_HOLD_MS };
+    }
+    if (map !== this.lastMap) {
+      this.lastMap = map;
+      this.popup = { kind: "map", value: map, untilMs: nowMs + POPUP_HOLD_MS };
+    }
+    if (bias !== this.lastBias) {
+      this.lastBias = bias;
+      this.popup = { kind: "bias", value: bias, untilMs: nowMs + POPUP_HOLD_MS };
     }
   }
 
@@ -357,7 +377,51 @@ interface PageSpec {
   height: number;
   canvasW: number;
   canvasH: number;
+  /** Everything `draw` puts on the screen, as text: unchanged frames skip both canvas redraw and texture upload */
+  key(t: CarTelemetry, deltaMs: number | null, nowMs: number, s: DashState, revRange: readonly [number, number]): string;
   draw(p: Painter, t: CarTelemetry | null, deltaMs: number | null, nowMs: number, s: DashState): void;
+}
+
+function rpmBarKey(rpm: number, barW: number, revRange: readonly [number, number]): string {
+  const [start, shift] = revRange;
+  const fullScaleK = Math.max(1, Math.ceil(shift / 1000));
+  const frac = Math.min(1, Math.max(0, rpm / (fullScaleK * 1000)));
+  const px = Math.round(frac * barW);
+  const band = rpm >= shift ? 2 : rpm >= start ? 1 : 0;
+  return `${px}:${band}`;
+}
+
+function tyresKey(t: CarTelemetry, showWear: boolean): string {
+  const [lo, hi] = t.tireOptimalTempC ?? [80, 105];
+  let out = "";
+  for (let i = 0; i < 4; i++) {
+    const temp = t.tireTempsC[i];
+    const band = !Number.isFinite(temp) ? 0 : temp < lo ? 1 : temp > hi ? 2 : 3;
+    const deg = Number.isFinite(temp) ? Math.round(temp) : -999;
+    if (showWear) {
+      const wear = Number.isFinite(t.tireWearPct?.[i]) ? Math.max(0, Math.min(100, t.tireWearPct[i])) : 0;
+      const life = Math.round(100 - wear);
+      out += `${i > 0 ? "," : ""}${band}:${deg}:${life}`;
+    } else {
+      out += `${i > 0 ? "," : ""}${band}:${deg}`;
+    }
+  }
+  return out;
+}
+
+function deltaBoxKey(t: CarTelemetry, deltaMs: number | null, nowMs: number, s: DashState): string {
+  if (nowMs < s.lastLapUntilMs) {
+    const best = t.bestLapTimeMs !== null && t.lastLapTimeMs !== null && t.lastLapTimeMs <= t.bestLapTimeMs ? 1 : 0;
+    return `L:${formatLapTime(t.lastLapTimeMs)}:${best}`;
+  }
+  if (deltaMs === null || !Number.isFinite(deltaMs)) return "D:-";
+  return `D:${formatDelta(deltaMs)}:${deltaMs > 0 ? 1 : 0}`;
+}
+
+function overlayKey(t: CarTelemetry, nowMs: number, s: DashState): string {
+  const popup = s.popupAt(nowMs);
+  const banner = resolveDashBanner(t);
+  return `${popup ? `${popup.kind}:${popup.value}` : ""}|${banner ? `${banner.tone}:${banner.text}` : ""}`;
 }
 
 /** The Evo's page, after the Bosch DDU: 800 x 600 (the screen is 4:3) */
@@ -385,6 +449,28 @@ const DDU_PAGE: PageSpec = {
   height: 600,
   canvasW: 640,
   canvasH: 480,
+  key(t, deltaMs, nowMs, s, revRange) {
+    const rpm = t.rpm ?? 0;
+    const flash = rpm >= revRange[1] && Math.floor(nowMs / 60) % 2 === 0 ? 1 : 0;
+    const tuner = t.liveTuner;
+    const aids = t.f12026;
+    return [
+      flash,
+      rpmBarKey(rpm, DDU.rpm.w, revRange),
+      Math.max(1, t.race?.lap ?? t.lapCount),
+      t.race ? t.race.position : -1,
+      deltaBoxKey(t, deltaMs, nowMs, s),
+      Math.round(t.speedKmh),
+      tyresKey(t, false),
+      t.gear,
+      tuner ? `${tuner.absLevel},${tuner.tcLevel},${tuner.engineMap},${tuner.brakeBiasPct.toFixed(1)}` : "-",
+      `${aids?.absActive ? 1 : 0}${aids?.tcActive ? 1 : 0}`,
+      formatLapTime(t.currentLapTimeMs),
+      s.fuelPerLapL === null ? "-" : s.fuelPerLapL.toFixed(2),
+      (t.fuelKg / FUEL_KG_PER_L).toFixed(1),
+      overlayKey(t, nowMs, s),
+    ].join("|");
+  },
   draw(p, t, deltaMs, nowMs, s) {
     const rpm = t?.rpm ?? 0;
     const fullScaleK = Math.max(1, Math.ceil(p.revRange[1] / 1000));
@@ -456,6 +542,35 @@ const BMW_PAGE: PageSpec = {
   height: 600,
   canvasW: 704,
   canvasH: 480,
+  key(t, deltaMs, nowMs, s, revRange) {
+    const rpm = t.rpm ?? 0;
+    const [start, shift] = revRange;
+    const atShift = rpm >= shift;
+    const blinkOn = !atShift || Math.floor(nowMs / 62) % 2 === 0 ? 1 : 0;
+    const stages = Math.ceil(BMW_LED_ROW.count / 2);
+    const lit = atShift ? stages : rpm < start ? 0 : Math.min(stages, 1 + Math.floor(((rpm - start) / Math.max(1, shift - start)) * stages));
+    const tuner = t.liveTuner;
+    const aids = t.f12026;
+    return [
+      atShift ? 1 : 0,
+      blinkOn,
+      lit,
+      rpmBarKey(rpm, BMW.rpm.w, revRange),
+      s.fuelPerLapL === null ? "-" : s.fuelPerLapL.toFixed(2),
+      (t.fuelKg / FUEL_KG_PER_L).toFixed(1),
+      tyresKey(t, false),
+      t.gear,
+      Math.round(t.speedKmh),
+      formatLapTime(t.currentLapTimeMs),
+      tuner ? `${tuner.engineMap},${tuner.tcLevel},${tuner.absLevel}` : "-",
+      `${aids?.tcActive ? 1 : 0}${aids?.absActive ? 1 : 0}`,
+      deltaBoxKey(t, deltaMs, nowMs, s),
+      formatLapTime(t.bestLapTimeMs),
+      Math.max(1, t.race?.lap ?? t.lapCount),
+      t.race ? t.race.position : -1,
+      overlayKey(t, nowMs, s),
+    ].join("|");
+  },
   draw(p, t, deltaMs, nowMs, s) {
     const rpm = t?.rpm ?? 0;
     const [start, shift] = p.revRange;
@@ -557,6 +672,34 @@ const LMDH_PAGE: PageSpec = {
   height: 520,
   canvasW: 640,
   canvasH: 416,
+  key(t, deltaMs, nowMs, s, revRange) {
+    const rpm = t.rpm ?? 0;
+    const flash = rpm >= revRange[1] && Math.floor(nowMs / 60) % 2 === 0 ? 1 : 0;
+    const tuner = t.liveTuner;
+    const aids = t.f12026;
+    const mode = (tuner?.ersMode ?? "BAL").slice(0, 3).toUpperCase();
+    const kw = Number.isFinite(t.mgukPowerKw) ? Math.round(t.mgukPowerKw) : 0;
+    const soc = Number.isFinite(t.ersBatteryPercent) ? Math.max(0, Math.min(100, t.ersBatteryPercent)) : 0;
+    const socPx = Math.round(((LMDH.soc.w - 28) * soc) / 100);
+    return [
+      flash,
+      rpmBarKey(rpm, LMDH.rpm.w, revRange),
+      Math.max(1, t.race?.lap ?? t.lapCount),
+      t.race ? t.race.position : -1,
+      deltaBoxKey(t, deltaMs, nowMs, s),
+      Math.round(t.speedKmh),
+      tyresKey(t, true),
+      t.gear,
+      tuner ? `${tuner.tcLevel},${tuner.absLevel},${tuner.brakeBiasPct.toFixed(1)}` : "-",
+      `${aids?.tcActive ? 1 : 0}${aids?.absActive ? 1 : 0}`,
+      mode,
+      kw,
+      formatLapTime(t.currentLapTimeMs),
+      `${socPx}:${Math.round(soc)}`,
+      (t.fuelKg / FUEL_KG_PER_L).toFixed(1),
+      overlayKey(t, nowMs, s),
+    ].join("|");
+  },
   draw(p, t, deltaMs, nowMs, s) {
     const rpm = t?.rpm ?? 0;
     const fullScaleK = Math.max(1, Math.ceil(p.revRange[1] / 1000));
@@ -754,6 +897,8 @@ class LiveScreen {
   private readonly painter: Painter;
   private readonly state = new DashState();
   private lastDrawMs = -Infinity;
+  /** What the screen shows now: a redraw that would show the same is skipped, upload and all */
+  private shown = "";
 
   static create(surface: Surface | null, page: PageSpec, revRange: readonly [number, number]): LiveScreen | null {
     if (!surface || typeof document === "undefined") return null;
@@ -807,6 +952,9 @@ class LiveScreen {
     this.state.track(t, nowMs);
     if (nowMs - this.lastDrawMs < REDRAW_INTERVAL_MS && nowMs >= this.lastDrawMs) return;
     this.lastDrawMs = nowMs;
+    const key = this.page.key(t, deltaMs, nowMs, this.state, this.painter.revRange);
+    if (key === this.shown) return;
+    this.shown = key;
     this.draw(t, deltaMs, nowMs);
   }
 

@@ -245,9 +245,13 @@ export class AcDigitalItems {
     canvas.height = h;
     const ctx = canvas.getContext("2d");
     if (!ctx) return null;
+    // Uploaded as a linear texture with mipmaps disabled: the canvas only draws pure white (#ffffff) alpha masks
+    // tinted by the material's sRGB-decoded `color`, so sRGB decoding is a bit-exact no-op while avoiding the
+    // ~4.5 ms SRGB8_ALPHA8 canvas readback + mipmap regeneration spike on every 15 Hz redraw.
     const texture = new THREE.CanvasTexture(canvas);
-    texture.colorSpace = THREE.SRGBColorSpace;
-    texture.anisotropy = 4;
+    texture.colorSpace = THREE.NoColorSpace;
+    texture.generateMipmaps = false;
+    texture.minFilter = THREE.LinearFilter;
     const glow = Math.min(MAX_GLOW, Math.max(0.2, item.intensity));
     const material = new THREE.MeshBasicMaterial({
       map: texture,

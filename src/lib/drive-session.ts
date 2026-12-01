@@ -106,7 +106,7 @@ import type { WakeEmitterCar } from "@/lib/sim/aero-wake";
 import { GamepadHaptics } from "@/lib/sim/gamepad-haptics";
 import { DualSenseDriver } from "@/lib/input/dualsense-driver";
 import { dualSenseHid } from "@/lib/input/webhid-dualsense";
-import { getMultiplayerManager, type InterpolatedPeerState, type P2PConnectionStatus } from "@/lib/sim/multiplayer-sync";
+import { getMultiplayerManager, type InterpolatedPeerState, type P2PConnectionStatus, type PeerRaceProgress } from "@/lib/sim/multiplayer-sync";
 import { GridCallWatch, startLaunch, type StartNotice } from "@/lib/sim/start-reminder";
 import { flagMultiplayerRace } from "@/lib/sim/mp-flags"; // polish:D
 import { vehicleOwnSpeedMs } from "@/lib/sim/own-pace";
@@ -1727,9 +1727,19 @@ export class DriveSession {
     // recomputed on every render call (static-scene.ts freezes the circuit itself)
     scene.matrixAutoUpdate = false;
 
+    let containerW = Math.max(1, container.clientWidth);
+    let containerH = Math.max(1, container.clientHeight);
+    const syncContainerSize = () => {
+      containerW = Math.max(1, container.clientWidth);
+      containerH = Math.max(1, container.clientHeight);
+    };
+    const containerResizeObserver =
+      typeof ResizeObserver !== "undefined" ? new ResizeObserver(syncContainerSize) : null;
+    containerResizeObserver?.observe(container);
+
     const camera = new THREE.PerspectiveCamera(
       FALLBACK_COCKPIT_FOV_DEG,
-      container.clientWidth / Math.max(1, container.clientHeight),
+      containerW / containerH,
       0.12,
       5500
     );
@@ -2116,8 +2126,8 @@ export class DriveSession {
      * screens' resolution, and entering or leaving a headset. Cheap when nothing changed (every frame asks).
      */
     const layoutScreens = (force = false) => {
-      const w = Math.max(1, container.clientWidth);
-      const h = Math.max(1, container.clientHeight);
+      const w = containerW;
+      const h = containerH;
       if (settings.screens.mode !== "triple" || renderer.xr.isPresenting || !tripleFits(w, h)) {
         if (!screensNow) return;
         screensNow = null;
@@ -2286,6 +2296,7 @@ export class DriveSession {
      */
     let skyConditionsSet = false;
     let probeCarSweep = 0;
+    let lastProbeCarSweepMs = 0;
     const probesOn = () => {
       const q = settings.graphics.quality;
       return q === "medium" || q === "high" || (q === "ultra" && planNow?.probes !== false);
@@ -2310,6 +2321,7 @@ export class DriveSession {
       const grid = probeGrid;
       if (!grid) return;
       carTreesChanged = false;
+      lastProbeCarSweepMs = performance.now();
       grid.timing.carSweeps++;
       let patched = 0;
       for (const carRoot of [carRig.root, visualFx.group]) {
@@ -4104,15 +4116,15 @@ export class DriveSession {
       mousePedals.release();
       // A headset fixes the canvas while it presents; the page is sized again when it ends
       if (!container || renderer.xr.isPresenting) return;
-      renderer.setSize(container.clientWidth, container.clientHeight);
+      syncContainerSize();
+      renderer.setSize(containerW, containerH);
       if (screensNow) {
         layoutScreens(true);
         return;
       }
-      camera.aspect =
-        container.clientWidth / Math.max(1, container.clientHeight);
+      camera.aspect = containerW / containerH;
       camera.updateProjectionMatrix();
-      postFx.setSize(container.clientWidth, container.clientHeight);
+      postFx.setSize(containerW, containerH);
     };
     window.addEventListener("resize", onResize);
 
@@ -4809,6 +4821,33 @@ export class DriveSession {
     const ghostVel = new THREE.Vector3();
     const carVelWorldScratch = new THREE.Vector3();
     const telemetryPeersScratch: NonNullable<CarTelemetry["peers"]> = [];
+    const EMPTY_PEERS: InterpolatedPeerState[] = [];
+    const EMPTY_RADAR_BLIPS: RadarBlip[] = [];
+    const renderPeersScratch: InterpolatedPeerState[] = [];
+    const flagCarPosesPool: FlagCarPose[] = [];
+    const localPacketPos: [number, number, number] = [0, 0, 0];
+    const localPacketQuat: [number, number, number, number] = [0, 0, 0, 1];
+    const localPacketLinVel: [number, number, number] = [0, 0, 0];
+    const localPacketAngVel: [number, number, number] = [0, 0, 0];
+    const localPacketWheelRpms: [number, number, number, number] = [0, 0, 0, 0];
+    const localPacketRace = {
+      id: "",
+      dist: 0,
+      fin: null as number | null,
+      best: null as number | null,
+      cmp: physics.tireCompound,
+    };
+    const localSafetyInput = {
+      nowMs: 0,
+      dtS: 0,
+      paused: false,
+      inMenu: false,
+      inPitlane: false,
+      speedMs: 0,
+      hasInput: false,
+      gridHeld: false,
+      nearestPeerDistM: Infinity,
+    };
 
     // Loading: once both GLBs have settled (loaded or given up), compile every shader before the
     // first frame is drawn, then let the loading screen offer to continue
@@ -6761,18 +6800,50 @@ export class DriveSession {
         Math.abs(physics.steerAngleNorm) > 0.05 ||
         physics.telemetry.throttle > 0.05 ||
         physics.telemetry.brake > 0.05;
-      const localSafety = localContactSafety.update({
-        nowMs,
-        dtS: dtSeconds,
-        paused: this.snapshot.paused,
-        inMenu,
-        inPitlane: localInPitlane,
-        speedMs: physics.telemetry.speedKmh / 3.6,
-        hasInput: localHasInput,
-        gridHeld: mpFrozen || gridHeldLastFrame,
-        nearestPeerDistM,
-      });
+      localSafetyInput.nowMs = nowMs;
+      localSafetyInput.dtS = dtSeconds;
+      localSafetyInput.paused = this.snapshot.paused;
+      localSafetyInput.inMenu = inMenu;
+      localSafetyInput.inPitlane = localInPitlane;
+      localSafetyInput.speedMs = physics.telemetry.speedKmh / 3.6;
+      localSafetyInput.hasInput = localHasInput;
+      localSafetyInput.gridHeld = mpFrozen || gridHeldLastFrame;
+      localSafetyInput.nearestPeerDistM = nearestPeerDistM;
+      const localSafety = localContactSafety.update(localSafetyInput);
       // With the GPU lost no state goes out: the others see this car go, not parked where it stopped
+      let localRaceProgress: PeerRaceProgress | undefined;
+      if (mpRace) {
+        localRaceProgress = mpRace.progress();
+      } else if (mpQuali) {
+        localPacketRace.id = mpQuali.id;
+        localPacketRace.dist = Math.round(physics.sMeters * 10) / 10;
+        localPacketRace.fin = null;
+        localPacketRace.best = mpQualiBestMs;
+        localPacketRace.cmp = physics.tireCompound;
+        localRaceProgress = localPacketRace;
+      } else if (multiplayerSync.lobby) {
+        localPacketRace.id = "practice";
+        localPacketRace.dist = Math.round(physics.sMeters * 10) / 10;
+        localPacketRace.fin = null;
+        localPacketRace.best = mpPracticeBestMs;
+        localPacketRace.cmp = physics.tireCompound;
+        localRaceProgress = localPacketRace;
+      }
+      localPacketPos[0] = physics.worldPosition.x;
+      localPacketPos[1] = physics.worldPosition.y;
+      localPacketPos[2] = physics.worldPosition.z;
+      localPacketQuat[0] = physics.worldQuaternion.x;
+      localPacketQuat[1] = physics.worldQuaternion.y;
+      localPacketQuat[2] = physics.worldQuaternion.z;
+      localPacketQuat[3] = physics.worldQuaternion.w;
+      localPacketLinVel[0] = carVelocityWorld.x;
+      localPacketLinVel[1] = carVelocityWorld.y;
+      localPacketLinVel[2] = carVelocityWorld.z;
+      localPacketAngVel[1] = physics.yawRateRadS;
+      localPacketWheelRpms[0] = wheelRpmOf(physics.wheels[0].spinVel);
+      localPacketWheelRpms[1] = wheelRpmOf(physics.wheels[1].spinVel);
+      localPacketWheelRpms[2] = wheelRpmOf(physics.wheels[2].spinVel);
+      localPacketWheelRpms[3] = wheelRpmOf(physics.wheels[3].spinVel);
       const interpolatedPeers = multiplayerSync.update(
         nowMs,
         gpuLost ? null : {
@@ -6781,37 +6852,17 @@ export class DriveSession {
           liveryId: isModContentId(settingsNow.liveryId) ? null : settingsNow.liveryId,
           ...(settingsNow.liveryId === "custom" ? { customLivery: settingsNow.customLivery } : {}),
           name: settingsNow.profile.name,
-          race: mpRace
-            ? mpRace.progress()
-            : mpQuali
-              ? { id: mpQuali.id, dist: Math.round(physics.sMeters * 10) / 10, fin: null, best: mpQualiBestMs, cmp: physics.tireCompound }
-              : multiplayerSync.lobby
-                ? { id: "practice", dist: Math.round(physics.sMeters * 10) / 10, fin: null, best: mpPracticeBestMs, cmp: physics.tireCompound }
-                : undefined,
+          race: localRaceProgress,
           hz: guard?.self.flag || localSafety.ghost || undefined,
           fl: playerFlashing || undefined,
           vehicle: vehicleNow,
           trackId,
-          pos: [
-            physics.worldPosition.x,
-            physics.worldPosition.y,
-            physics.worldPosition.z,
-          ],
-          quat: [
-            physics.worldQuaternion.x,
-            physics.worldQuaternion.y,
-            physics.worldQuaternion.z,
-            physics.worldQuaternion.w,
-          ],
-          linVel: [carVelocityWorld.x, carVelocityWorld.y, carVelocityWorld.z],
-          angVel: [0, physics.yawRateRadS, 0],
+          pos: localPacketPos,
+          quat: localPacketQuat,
+          linVel: localPacketLinVel,
+          angVel: localPacketAngVel,
           steerAngle: steerAngleOf(physics.steerAngleNorm),
-          wheelRPMs: [
-            wheelRpmOf(physics.wheels[0].spinVel),
-            wheelRpmOf(physics.wheels[1].spinVel),
-            wheelRpmOf(physics.wheels[2].spinVel),
-            wheelRpmOf(physics.wheels[3].spinVel),
-          ],
+          wheelRPMs: localPacketWheelRpms,
           throttle: physics.telemetry.throttle,
           brake: physics.telemetry.brake,
           trackS: physics.sMeters,
@@ -6820,11 +6871,14 @@ export class DriveSession {
       );
 
       // A peer on another circuit has coordinates that mean nothing here
-      const samePeers = interpolatedPeers.filter((p) => !p.trackId || p.trackId === trackId);
+      const samePeers =
+        interpolatedPeers.length === 0
+          ? EMPTY_PEERS
+          : interpolatedPeers.filter((p) => !p.trackId || p.trackId === trackId);
       latestRemotePeers = samePeers;
       peersOnTrack = samePeers.length;
       // On the lap where they are drawn, not where their newest packet put them (the tower, the relative, the gaps)
-      placePeersWhereDrawn(samePeers, track.projectWorldToTrack, track.totalLengthM);
+      if (samePeers.length > 0) placePeersWhereDrawn(samePeers, track.projectWorldToTrack, track.totalLengthM);
       peerWakeEmitters(track, samePeers, remoteWake);
       const activeCollisionMode = mpRace
         ? mpRace.start.collisions
@@ -6932,36 +6986,77 @@ export class DriveSession {
         }
       }
       physics.telemetry.practiceDamage = damageStatusOf(soloDamage);
-      let renderPeers = aiField ? [...samePeers, ...aiField.peers()] : samePeers;
+      const aiPeers = aiField ? aiField.peers() : EMPTY_PEERS;
+      let renderPeers: InterpolatedPeerState[];
+      if (samePeers.length === 0) {
+        renderPeers = aiPeers;
+      } else if (aiPeers.length === 0) {
+        renderPeers = samePeers;
+      } else {
+        renderPeersScratch.length = 0;
+        for (let i = 0; i < samePeers.length; i++) renderPeersScratch.push(samePeers[i]);
+        for (let i = 0; i < aiPeers.length; i++) renderPeersScratch.push(aiPeers[i]);
+        renderPeers = renderPeersScratch;
+      }
       if (flagPanels) {
         // The cars as drawn, the player's own with them (a spin of theirs is an incident too)
         const raceStatus = physics.telemetry.race;
-        flagCarPoses.length = 0;
-        flagCarPoses.push({
-          id: "player",
-          x: physics.worldPosition.x,
-          z: physics.worldPosition.z,
-          s: physics.sMeters,
-          speedMs: Math.hypot(carVelocityWorld.x, carVelocityWorld.z),
-          vx: carVelocityWorld.x,
-          vz: carVelocityWorld.z,
-          racing: raceStatus?.phase === "racing",
-          hazard: false,
-        });
-        for (const p of renderPeers) {
+        let flagPoseIdx = 0;
+        const pushFlagPose = (
+          id: string,
+          x: number,
+          z: number,
+          s: number,
+          speedMs: number,
+          vx: number,
+          vz: number,
+          racing: boolean,
+          hazard: boolean
+        ) => {
+          let pose = flagCarPosesPool[flagPoseIdx];
+          if (!pose) {
+            pose = { id, x, z, s, speedMs, vx, vz, racing, hazard };
+            flagCarPosesPool[flagPoseIdx] = pose;
+          } else {
+            pose.id = id;
+            pose.x = x;
+            pose.z = z;
+            pose.s = s;
+            pose.speedMs = speedMs;
+            pose.vx = vx;
+            pose.vz = vz;
+            pose.racing = racing;
+            pose.hazard = hazard;
+          }
+          flagCarPoses[flagPoseIdx++] = pose;
+        };
+        pushFlagPose(
+          "player",
+          physics.worldPosition.x,
+          physics.worldPosition.z,
+          physics.sMeters,
+          Math.hypot(carVelocityWorld.x, carVelocityWorld.z),
+          carVelocityWorld.x,
+          carVelocityWorld.z,
+          raceStatus?.phase === "racing",
+          false
+        );
+        for (let i = 0; i < renderPeers.length; i++) {
+          const p = renderPeers[i];
           if (p.ghost) continue;
-          flagCarPoses.push({
-            id: p.peerId,
-            x: p.position.x,
-            z: p.position.z,
-            s: p.trackS,
-            speedMs: p.speedKmh / 3.6,
-            vx: p.linearVelocity.x,
-            vz: p.linearVelocity.z,
-            racing: !p.race || p.race.fin === null,
-            hazard: p.hazard === true,
-          });
+          pushFlagPose(
+            p.peerId,
+            p.position.x,
+            p.position.z,
+            p.trackS,
+            p.speedKmh / 3.6,
+            p.linearVelocity.x,
+            p.linearVelocity.z,
+            !p.race || p.race.fin === null,
+            p.hazard === true
+          );
         }
+        flagCarPoses.length = flagPoseIdx;
         flagPanels.update(frozen ? 0 : dtSeconds, performance.now() / 1000, {
           racing: raceStatus?.phase === "racing" && !replaying,
           vsc: raceStatus?.vsc?.phase === "deployed",
@@ -7006,18 +7101,21 @@ export class DriveSession {
       }
 
       // Proximity radar: every car within 30 m in the player's frame (model +X is the car's left)
-      {
-        const blips: RadarBlip[] = [];
+      if (renderPeers.length === 0) {
+        physics.telemetry.radar = EMPTY_RADAR_BLIPS;
+      } else {
+        let blips: RadarBlip[] | null = null;
         radarInvQ.copy(physics.worldQuaternion).invert();
-        for (const p of renderPeers) {
+        for (let i = 0; i < renderPeers.length; i++) {
+          const p = renderPeers[i];
           if (p.ghost) continue;
           radarRel.copy(p.position).sub(physics.worldPosition);
           if (radarRel.lengthSq() > 900) continue;
           radarRel.applyQuaternion(radarInvQ);
           radarFwd.set(0, 0, 1).applyQuaternion(p.quaternion).applyQuaternion(radarInvQ);
-          blips.push({ x: -radarRel.x, z: radarRel.z, yaw: Math.atan2(-radarFwd.x, radarFwd.z), color: p.teamColorHex });
+          (blips ??= []).push({ x: -radarRel.x, z: radarRel.z, yaw: Math.atan2(-radarFwd.x, radarFwd.z), color: p.teamColorHex });
         }
-        physics.telemetry.radar = blips;
+        physics.telemetry.radar = blips ?? EMPTY_RADAR_BLIPS;
       }
 
       // Predict display time (display-lead.ts): how far ahead of the frame's time the cars are drawn (s); 0 while it is
@@ -7036,26 +7134,28 @@ export class DriveSession {
         const g = ghost.sampleAt((physics.drawLapTimeS ?? physics.telemetry.currentLapTimeMs / 1000) + displayLead);
         if (g) {
           const wheelRpm = wheelRpmAtSpeed(g.speedKmh);
-          renderPeers = [
-            ...renderPeers,
-            {
-              peerId: "ghost",
-              driverCode: ghost.recording.driverCode,
-              teamColorHex: GHOST_CAR_COLOR,
-              vehicle: ghost.recording.vehicle,
-              position: ghostPos.set(g.x, g.y, g.z),
-              quaternion: ghostQuat.set(g.qx, g.qy, g.qz, g.qw),
-              linearVelocity: ghostVel,
-              steerAngle: steerAngleOf(g.steer),
-              wheelRPMs: [wheelRpm, wheelRpm, wheelRpm, wheelRpm],
-              throttle: g.throttle,
-              brake: g.brake,
-              trackS: g.s,
-              speedKmh: g.speedKmh,
-              isAiPeer: true,
-              ghost: true,
-            },
-          ];
+          if (renderPeers !== renderPeersScratch) {
+            renderPeersScratch.length = 0;
+            for (let i = 0; i < renderPeers.length; i++) renderPeersScratch.push(renderPeers[i]);
+          }
+          renderPeersScratch.push({
+            peerId: "ghost",
+            driverCode: ghost.recording.driverCode,
+            teamColorHex: GHOST_CAR_COLOR,
+            vehicle: ghost.recording.vehicle,
+            position: ghostPos.set(g.x, g.y, g.z),
+            quaternion: ghostQuat.set(g.qx, g.qy, g.qz, g.qw),
+            linearVelocity: ghostVel,
+            steerAngle: steerAngleOf(g.steer),
+            wheelRPMs: [wheelRpm, wheelRpm, wheelRpm, wheelRpm],
+            throttle: g.throttle,
+            brake: g.brake,
+            trackS: g.s,
+            speedKmh: g.speedKmh,
+            isAiPeer: true,
+            ghost: true,
+          });
+          renderPeers = renderPeersScratch;
         }
       }
 
@@ -7167,7 +7267,7 @@ export class DriveSession {
           teamColorHex: p.teamColorHex,
           trackDistanceM: p.trackS,
           speedKmh: p.speedKmh,
-          gapSeconds: Number((deltaS / refSpeedMs).toFixed(2)),
+          gapSeconds: Math.round((deltaS / refSpeedMs) * 100) / 100,
           isAiPeer: p.isAiPeer,
         });
       }
@@ -7519,8 +7619,8 @@ export class DriveSession {
             ? {
                 close: appPhase === "wizard" && wizardStep === "car",
                 // On three screens the menu is on the centre one: the car is framed beside it there
-                width: screensNow ? screensNow.rects[1].w : container.clientWidth,
-                height: container.clientHeight,
+                width: screensNow ? screensNow.rects[1].w : containerW,
+                height: containerH,
                 aerial: menuAerial,
                 still: reducedMotion?.matches ?? false,
                 fogDensity: scene.fog instanceof THREE.FogExp2 ? scene.fog.density : undefined,
@@ -7860,7 +7960,7 @@ export class DriveSession {
             follow();
           }
           // A material swapped in place (settleCars takes new cars and copies)
-          if (++probeCarSweep % 30 === 0) patchCarsForProbes("sweep");
+          if (nowMs - lastProbeCarSweepMs >= 5000) patchCarsForProbes("sweep");
         }
         const headlights = resolveHeadlightStates(headlightMode, skyConditions.elevationDeg, wx.rainIntensity);
         // Onboard views (cockpit, dash, nose, shoulder, T-cam) sit on/behind the nose; hide the player's own front flares
@@ -8086,10 +8186,10 @@ export class DriveSession {
           !inMenu &&
           !preRaceShow.playing;
         const carMirrorsInShot = wingMirrors?.outside
-          ? outsideMirrorsLive && (inVr || screensNow !== null || wingMirrors.inView(camera, container.clientHeight))
+          ? outsideMirrorsLive && (inVr || screensNow !== null || wingMirrors.inView(camera, containerH))
           : view.mirrorsInShot;
         const carMirrorsFramed = wingMirrors?.outside
-          ? outsideMirrorsLive && (inVr || screensNow !== null || wingMirrors.inView(camera, container.clientHeight, true))
+          ? outsideMirrorsLive && (inVr || screensNow !== null || wingMirrors.inView(camera, containerH, true))
           : view.mirrorsInShot;
         if (carMirrorsFramed !== carMirrorsHeld && nowMs - carMirrorsHeldAtMs >= 1000) {
           carMirrorsHeld = carMirrorsFramed;
@@ -8105,7 +8205,7 @@ export class DriveSession {
           driving &&
           !inVr &&
           !podium.playing &&
-          container.clientWidth >= 640 &&
+          containerW >= 640 &&
           vmView &&
           (vmSetting === "always" || (vmSetting === "auto" && othersAbout));
         // The mirrors render every second drawn frame (30 times a second at 60 fps), and every drawn frame once the game
@@ -8206,7 +8306,7 @@ export class DriveSession {
           if (!inMenu && !inVr && !podium.playing && !preRaceShow.playing && settingsNow.hud.showPlayerNames && drawnPeers.length > 0) {
             const localBestLapMs = physics.telemetry.qualifying ? physics.telemetry.qualifying.bestMs : physics.telemetry.bestLapTimeMs;
             nameplates.update(
-              nameplateProjector.project(drawnPeers, camera, container.clientWidth, container.clientHeight, {
+              nameplateProjector.project(drawnPeers, camera, containerW, containerH, {
                 race: physics.telemetry.race,
                 localBestLapMs,
                 badgesByNameKey: nameplateBadges.map,
@@ -8414,6 +8514,7 @@ export class DriveSession {
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("resize", onResize);
+      containerResizeObserver?.disconnect();
       // The shared connection stays up (a circuit switch remounts this component)
       multiplayerSync.onStatusChange = undefined;
       wheelDisplay?.dispose();
