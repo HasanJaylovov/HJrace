@@ -141,9 +141,27 @@ const WATKINS_GLEN_BOX_STRIP: PitBoxStripOverride = {
   ],
 };
 
+/**
+ * Okayama's garages: their apron (the drawn `14 - Default` strip) starts 6.5 m right of the lane's centreline, the
+ * garage doors' wall stands at 8.75 m, and it runs along lane 444..697 m (Okayama), 456..708 m (the drift layout's
+ * lane) and 440..691 m (Piper's); the boxes stand on it, 4 m in from its ends. Laid out by default, 3.2 m off the
+ * centreline, they stood halfway between the fast lane and the garages
+ */
+const okayamaBoxStrip = (startM: number, endM: number): PitBoxStripOverride => ({
+  startM: startM + 4,
+  endM: endM - 4,
+  offsetKnots: [
+    [startM, 7.4],
+    [endM, 7.4],
+  ],
+});
+
 const PIT_BOX_STRIP_OVERRIDES: Readonly<Record<string, PitBoxStripOverride>> = {
   watkins_glen: WATKINS_GLEN_BOX_STRIP,
   watkins_glen_short: WATKINS_GLEN_BOX_STRIP,
+  okayama: okayamaBoxStrip(444, 697),
+  okayama_drift: okayamaBoxStrip(456, 708),
+  okayama_piper: okayamaBoxStrip(440, 691),
 };
 
 /**
