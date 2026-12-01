@@ -28,6 +28,9 @@
  *   wide, but its physics road is a 10.5 m band round the lap, past the cones on every corner and over grass islands
  *   on some. The track is the lane between the cones, out to their outer edges (cone-lanes.ts); the old band past
  *   them, the open pads, the other lanes and the grass islands are off it.
+ * - Barbagallo: where the lap's track data reaches past the road the circuit draws (drawn-road-edges.ts, the edge the
+ *   AI keeps to), the physics followed the track data. Past the drawn edge is off the track: the side lane past the
+ *   raised divider on Novus Corner's exit (run-off; the divider a sausage).
  *
  * Each rule takes the circuit's physics faces lying under the drawn meshes of its materials, where it applies, and
  * moves them to a `Track_Surface_<Kind>` node at their own heights: the ground the car drives on is unchanged, only
@@ -246,6 +249,30 @@ export const DRAWN_SURFACE_RULES: Readonly<Record<string, readonly DrawnSurfaceR
     "the lane between the cones",
     "past the cones: the old band round the lap, the open pads, the other lanes and the grass islands",
   ),
+  // Barbagallo: on Novus Corner's exit (s 2215-2280) a raised red and white divider (16 cm, 2 m wide, its inner edge
+  // 2.3-3.4 m left of the centreline) parts the circuit from a side lane, but the converted physics is road through
+  // both: cars went round the divider's far side on track. The divider is a sausage and everything past its inner edge
+  // (the drawn road's edge there, drawn-road-edges.ts) is run-off: the side lane, and no strip of road between the
+  // divider and the lane for a wheel to keep the car on the track (where the two overlap, the raised sausage is the
+  // ground)
+  barbagallo: [
+    {
+      materials: ["NewKerb"],
+      surface: "sausage",
+      from: ON_TRACK,
+      overRoadCollider: true,
+      within: { stretches: [[2212, 2284, -1]] },
+      note: "the raised divider on Novus Corner's exit",
+    },
+    {
+      materials: null,
+      surface: "runoff",
+      from: ON_TRACK,
+      overRoadCollider: true,
+      within: { pastDrawnEdge: { beyondM: 3 } },
+      note: "the side lane past the divider on Novus Corner's exit",
+    },
+  ],
   // Las Vegas Strip Circuit: fast_lane.ai ran narrower than the concrete walls on four walled straights (T12 Treasure
   // Island, the Strip, and Harmon Ave before pit entry); keep the asphalt between the walls legal without touching
   // corner kerbs, escape roads, or pit entry (s = 5788). Behind the T5 and T14 (HUD T10) apex kerbs, the wide
