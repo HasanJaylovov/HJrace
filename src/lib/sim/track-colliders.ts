@@ -891,9 +891,10 @@ function buildPitRoad(
         const refY = Number.isFinite(prevH) ? prevH : cy[k];
         const grounded = ground.query(x, z, Math.max(refY, cy[k]) + 2.5, hit) && hit.height >= refY - PIT_VOID_DROP_M;
         if (zone === LAP_ROAD) {
-          // The lap's own ground; where the circuit has none (a hole in it at the lap's edge, the Sachsenring short
-          // course's pit exit) the margin goes on over it, at the drawn road's height
-          if (grounded) {
+          // The lap's own ground; where the circuit has none just past the lap's edge (a hole in it there, the
+          // Sachsenring short course's pit exit) the margin goes on over it, at the drawn road's height. Never on the
+          // lap's road itself, inside its width
+          if (grounded || lapPast < 0) {
             gap[idx] = GAP_LAP;
             prevH = NaN;
             continue;
