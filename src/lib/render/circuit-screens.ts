@@ -32,7 +32,10 @@ export interface ScreenMaterialDef {
    * the picture. Default [0, -1, 1, 0], the whole -1..0 tile
    */
   uvRect?: readonly [number, number, number, number];
-  /** The material's UVs run past its picture (a screen made of several panels): the picture repeats */
+  /**
+   * The material's UVs run past its picture (a screen made of several panels): the picture repeats, on every screen
+   * of its video (they share one sampler)
+   */
   repeat?: boolean;
 }
 
@@ -199,6 +202,10 @@ export function attachCircuitScreens(
     video.crossOrigin = "anonymous";
     const textures: THREE.VideoTexture[] = [];
     const meshes: THREE.Mesh[] = [];
+    // One sampler for every screen of the video: three keeps a GL texture per sampler under a shared source and
+    // puts each new frame on the first one drawn only, so a screen sampled differently would keep its first frame
+    const wrap = found.some((f) => f.screen.repeat) ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
+    const anisotropy = Math.max(1, ...found.map((f) => (f.entry.material.map ?? f.entry.material.emissiveMap)?.anisotropy ?? 1));
     for (const { screen, entry } of found) {
       const mat = entry.material;
       const original = mat.map ?? mat.emissiveMap;
@@ -210,9 +217,9 @@ export function attachCircuitScreens(
       tex.generateMipmaps = true;
       tex.minFilter = THREE.LinearMipmapLinearFilter;
       tex.magFilter = THREE.LinearFilter;
-      tex.anisotropy = original?.anisotropy ?? 1;
+      tex.anisotropy = anisotropy;
       tex.channel = original?.channel ?? 0;
-      tex.wrapS = tex.wrapT = screen.repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
+      tex.wrapS = tex.wrapT = wrap;
       const { repeat, offset } = screenUvTransform(screen.uvRect ?? DEFAULT_RECT);
       tex.repeat.set(repeat[0], repeat[1]);
       tex.offset.set(offset[0], offset[1]);
@@ -239,9 +246,9 @@ export function attachCircuitScreens(
     img.crossOrigin = "anonymous";
     img.decoding = "async";
     img.onload = () => {
-      if (disposed || sv.live) return;
+      if (disposed) return;
       sv.still = img;
-      showImage(sv, img);
+      if (!sv.live) showImage(sv, img);
     };
     img.src = withBasePath(def.still);
     video.addEventListener("loadeddata", () => {
