@@ -8,9 +8,10 @@
  *              the shading skipped for a spot light that lands nowhere on the pixel
  *   asphalt    the circuit's shaders: the venue map not read by day, Low's tree bump and trackside detail
  *              derivatives skipped (uniform branches)
- *   uniforms   the cars' per-draw dirt / wetness and lamp light (car-surface.ts, car-lamp-light.ts) forced into the
- *              shared materials' programs only where the previous draw had the same material with other values, not
- *              by a program reset round every draw (CPU)
+ *   uniforms   OPT-IN (`?lever-uniforms=on`): the cars' per-draw dirt / wetness and lamp light (car-surface.ts,
+ *              car-lamp-light.ts) forced into the shared materials' programs only where the previous draw had the same
+ *              material with other values, not by a program reset round every draw: ~35 fewer resets a frame in a
+ *              rain race, no frame-time gain on the M4 Max (x4); for timing on Windows D3D11
  *   carpbr     the car paint: a pixel too far for rain beads (most of every car beyond a few metres) skips the beads,
  *              rivulets and the air's ripple noise, and one past 45 m (or a paint without flakes) skips the flakes
  *   aniso      OPT-IN (`?lever-aniso=on`): the circuit's textures' anisotropic filtering capped by the quality

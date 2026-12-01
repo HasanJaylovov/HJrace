@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { patchShader, type ShaderPatch } from "./shader-patch";
 import { markDraw, newDrawMark, sameMaterialBound } from "./draw-mark";
-import { leverOn } from "./shader-levers";
+import { leverOptIn } from "./shader-levers";
 import { chainShaderPatch } from "./venue-night-lighting";
 import { applyNodePatch } from "./node-patches";
 import { CAR_FLOOD_GLSL, CAR_FLOOD_PARS_GLSL, carFloodUniforms } from "./flood-lights";
@@ -118,7 +118,7 @@ function hook(mesh: THREE.Mesh, state: CarState): void {
   meshCars.set(mesh, state);
   const before = mesh.onBeforeRender;
   const after = mesh.onAfterRender;
-  if (leverOn("uniforms")) {
+  if (leverOptIn("uniforms")) {
     // The car's light set before its draws, forced in only after a draw of the same material with another light (another
     // car's, or none): three uploads it at a change of material anyway (draw-mark.ts). WebGPU reads meshLight per draw
     mesh.onBeforeRender = function (renderer, scene, camera, geometry, material, group) {

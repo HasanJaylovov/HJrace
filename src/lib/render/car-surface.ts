@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { markDraw, newDrawMark, sameMaterialBound } from "./draw-mark";
 import { applyNodePatch, nodePatchesActive } from "./node-patches";
-import { leverOn } from "./shader-levers";
+import { leverOn, leverOptIn } from "./shader-levers";
 import type { ShaderPatch } from "./shader-patch";
 import { looseSurfaceCode } from "@/lib/sim/tyre-slide-fx";
 
@@ -477,7 +477,7 @@ function hook(mesh: THREE.Mesh, state: CarSurfaceState, clean = false): void {
   if (nodePatchesActive()) return; // WebGPU reads the values per draw itself
   const before = mesh.onBeforeRender;
   const after = mesh.onAfterRender;
-  if (leverOn("uniforms")) {
+  if (leverOptIn("uniforms")) {
     // three uploads a material's uniforms when the draw's material differs from the last draw's (and in each render
     // call's first draw of it): the values only need forcing in when this draw follows a draw of the same material
     // that had other values (another car's, or the driver's clean ones), which the opaque list's sort by material
@@ -551,7 +551,7 @@ function scan(root: THREE.Object3D, s: CarSurfaceState): void {
     if (SKIP_MESH.test(mesh.name)) {
       // the driver is never dirty: hooked clean where it shares a patched material with the car (uniforms lever),
       // so a draw of it between the body's sets that material's values as the old reset after each draw did
-      if (leverOn("uniforms") && !s.hooked.has(mesh) && (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).some((m) => materialUniforms.has(m))) {
+      if (leverOptIn("uniforms") && !s.hooked.has(mesh) && (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).some((m) => materialUniforms.has(m))) {
         s.hooked.add(mesh);
         hook(mesh, s, true);
       }
