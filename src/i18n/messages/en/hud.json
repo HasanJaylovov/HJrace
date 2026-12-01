@@ -1526,5 +1526,246 @@
   "flagRow": {
     "retired": "Retired",
     "disqualified": "Disqualified"
+  },
+  "mfd": {
+    "panel": "MFD · {page}",
+    "tabsLabel": "MFD tabs",
+    "open": "Open the MFD",
+    "close": "Close the MFD",
+    "tabs": {
+      "car": "Car",
+      "pit": "Pit",
+      "info": "Info"
+    },
+    "sheets": {
+      "rel": "Relative",
+      "stnd": "Standings",
+      "tyre": "Tyres",
+      "energy": "Energy"
+    },
+    "prompts": {
+      "select": "Select",
+      "adjust": "Adjust",
+      "sheet": "Sheet",
+      "scroll": "Scroll",
+      "nextTab": "Next tab",
+      "holdClose": "Hold: close",
+      "close": "Close"
+    },
+    "car": {
+      "lessOften": "Less often",
+      "off": "OFF",
+      "map": "M{map} · {name}",
+      "kw": "{kw} kW",
+      "custom": "Custom",
+      "dials": {
+        "bias": {
+          "title": "Brake bias",
+          "short": "BB",
+          "low": "Rearward",
+          "high": "Forward"
+        },
+        "tc": {
+          "title": "Traction control",
+          "short": "TC",
+          "low": "More slip",
+          "high": "Safer"
+        },
+        "abs": {
+          "title": "ABS",
+          "short": "ABS",
+          "low": "Later",
+          "high": "Earlier"
+        },
+        "ers": {
+          "title": "ERS deploy",
+          "short": "ERS",
+          "low": "Harvest",
+          "high": "Attack"
+        },
+        "drive": {
+          "title": "Drive mode",
+          "short": "MODE",
+          "low": "Previous",
+          "high": "Next"
+        },
+        "deploy": {
+          "title": "Motor deploy",
+          "short": "DEPLOY",
+          "low": "Save",
+          "high": "Push"
+        },
+        "map": {
+          "title": "Engine map",
+          "short": "MAP",
+          "low": "Sharper",
+          "high": "Smoother"
+        },
+        "tcCut": {
+          "title": "TC cut",
+          "short": "TC CUT",
+          "low": "Smoother cut",
+          "high": "Harder cut"
+        },
+        "tcSlip": {
+          "title": "TC slip angle",
+          "short": "TC SLIP",
+          "low": "More sideways",
+          "high": "Less sideways"
+        },
+        "regen": {
+          "title": "Brake regen",
+          "short": "REGEN",
+          "low": "Less",
+          "high": "More"
+        },
+        "diffEntry": {
+          "title": "Diff entry",
+          "short": "ENTRY",
+          "low": "Agile",
+          "high": "Stable"
+        },
+        "diffMid": {
+          "title": "Diff mid",
+          "short": "MID",
+          "low": "Rotates",
+          "high": "Locked"
+        },
+        "diffExit": {
+          "title": "Diff exit",
+          "short": "EXIT",
+          "low": "Less snap",
+          "high": "More drive"
+        },
+        "mps": {
+          "title": "Preset (MPS)",
+          "short": "MPS",
+          "low": "Previous",
+          "high": "Next"
+        }
+      },
+      "engineMaps": {
+        "quali": "QUALI",
+        "race": "RACE",
+        "smooth": "SMOOTH",
+        "lean": "LEAN",
+        "wet": "WET"
+      },
+      "ersModes": {
+        "charge": "CHARGE",
+        "lowSpeed": "LOW SPEED",
+        "balanced": "BALANCED",
+        "race": "RACE",
+        "attack": "ATTACK"
+      },
+      "chips": {
+        "tc": "TC {level}",
+        "tcOff": "TC Off",
+        "abs": "ABS {level}",
+        "absOff": "ABS Off",
+        "bias": "BB {bias}"
+      }
+    },
+    "pit": {
+      "plan": "Plan",
+      "planName": "Plan {letter}",
+      "custom": "Custom",
+      "plans": "Plans",
+      "box": "Box this lap",
+      "boxing": "Boxing",
+      "stayOut": "Stay out",
+      "tyres": "Next tyres",
+      "repair": "Repair",
+      "on": "On",
+      "off": "Off",
+      "withRepair": "+ repair",
+      "noRepair": "no repair",
+      "damage": "{damage}% damage · repair adds {seconds} s",
+      "noDamage": "No damage to repair",
+      "stopTime": "Stop {seconds} s",
+      "stops": "{made} of {required} stops",
+      "stopsShort": "{made, plural, =0 {No stops} one {# stop} other {# stops}}",
+      "twoCompoundsTag": "2 DRY",
+      "twoCompoundsDone": "Two dry tyre compounds satisfied",
+      "twoCompoundsNeeded": "Open-wheel rule: use two different dry compounds (waived in wet)"
+    },
+    "rel": {
+      "label": "Relative",
+      "noCars": "No cars on track",
+      "onRoad": "On the road",
+      "gap": "Gap",
+      "perLap": "Per lap",
+      "lapsUp": "+{count}L",
+      "lapsDown": "−{count}L",
+      "pit": "Pit",
+      "ahead": "Ahead",
+      "behind": "Behind",
+      "clear": "Clear",
+      "you": "YOU",
+      "catching": "Catching {code} {seconds} s a lap",
+      "caught": "{code} catching you {seconds}",
+      "aheadGap": "{code} ahead {gap}",
+      "behindGap": "{code} behind {gap}"
+    },
+    "stnd": {
+      "label": "Standings",
+      "best": "Best",
+      "interval": "Interval",
+      "stops": "{count, plural, =0 {} one {# stop} other {# stops}}",
+      "lead": "Lead",
+      "fastest": "Fastest",
+      "fastestLap": "Fastest lap",
+      "range": "{from}–{to} of {total}",
+      "lapTimes": "Lap times",
+      "noLaps": "No laps yet",
+      "bestLap": "Best {time}",
+      "lapsDone": "{count, plural, one {# lap} other {# laps}}"
+    },
+    "tyre": {
+      "label": "Tyres and brakes",
+      "window": "Window {low}–{high}",
+      "wear": "wear {pct}%/lap",
+      "cold": "Cold",
+      "in": "In",
+      "hot": "Hot",
+      "tread": "{pct}% tread",
+      "brakes": "brakes {temp}",
+      "corners": {
+        "fl": "Front left",
+        "fr": "Front right",
+        "rl": "Rear left",
+        "rr": "Rear right"
+      },
+      "hotCorner": "{corner} {over} hot",
+      "allIn": "All four in the window",
+      "atFlag": "{pct}% tread at the flag",
+      "treadLeft": "{pct}% tread left"
+    },
+    "energy": {
+      "battery": "Battery",
+      "rechargeLeft": "Recharge left",
+      "deployLeft": "Deploy left",
+      "ofLimit": "of {mj}",
+      "mode": "Mode",
+      "perLap": "Per lap",
+      "setOnCar": "set it on the Car tab",
+      "afterLap": "after a full lap",
+      "atFlag": "≈{pct}% at the flag",
+      "flatAt": "flat ≈ lap {lap}",
+      "lasts": "Lasts to the flag",
+      "runsFlat": "Runs flat ≈ lap {lap}",
+      "lowerMode": "Pick a lower mode",
+      "lapsOfCharge": "{laps} laps of charge",
+      "fuel": "Fuel",
+      "lapsOfFuel": "{laps} laps",
+      "fuelPerLap": "Fuel / lap",
+      "target": "target {kg}",
+      "lift": "Lift · save {kg} kg",
+      "fuelOk": "Fuel ok"
+    },
+    "pill": {
+      "position": "P{position}/{fieldSize}",
+      "laps": "{count, plural, one {# lap} other {# laps}}"
+    }
   }
 }

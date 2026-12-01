@@ -1497,5 +1497,246 @@
   "flagRow": {
     "retired": "Retirado",
     "disqualified": "Descalificado"
+  },
+  "mfd": {
+    "panel": "MFD · {page}",
+    "open": "Abrir el MFD",
+    "sheets": {
+      "rel": "Relativo",
+      "stnd": "Posiciones",
+      "tyre": "Neumáticos",
+      "energy": "Energía"
+    },
+    "rel": {
+      "label": "Relativo",
+      "noCars": "No hay autos en pista",
+      "lapsUp": "+{count}V",
+      "lapsDown": "−{count}V",
+      "ahead": "Delante",
+      "behind": "Detrás",
+      "clear": "Libre",
+      "you": "TÚ",
+      "perLap": "Por vuelta",
+      "onRoad": "En pista",
+      "gap": "Dif.",
+      "pit": "Pit",
+      "catching": "Alcanzas a {code}: {seconds} s/vuelta",
+      "caught": "{code} te alcanza: {seconds}",
+      "aheadGap": "{code} delante {gap}",
+      "behindGap": "{code} detrás {gap}"
+    },
+    "energy": {
+      "battery": "Batería",
+      "rechargeLeft": "Por recargar",
+      "deployLeft": "Por desplegar",
+      "ofLimit": "de {mj}",
+      "perLap": "Por vuelta",
+      "fuel": "Combustible",
+      "lapsOfFuel": "{laps} vueltas",
+      "target": "objetivo {kg}",
+      "lift": "Levantar · ahorrar {kg} kg",
+      "fuelOk": "Combustible OK",
+      "mode": "Modo",
+      "setOnCar": "se ajusta en la pestaña Auto",
+      "afterLap": "tras una vuelta completa",
+      "atFlag": "≈{pct}% en meta",
+      "flatAt": "vacía ≈ vuelta {lap}",
+      "lasts": "Llega a meta",
+      "runsFlat": "Vacía ≈ vuelta {lap}",
+      "lowerMode": "Bajar de modo",
+      "lapsOfCharge": "{laps} vueltas de carga",
+      "fuelPerLap": "Comb. / vuelta"
+    },
+    "tyre": {
+      "label": "Neumáticos y frenos",
+      "window": "Ventana {low}–{high}",
+      "wear": "desgaste {pct}%/vuelta",
+      "cold": "Frío",
+      "in": "Ideal",
+      "hot": "Caliente",
+      "tread": "{pct}% de banda",
+      "brakes": "freno {temp}",
+      "corners": {
+        "fl": "Delantero izquierdo",
+        "fr": "Delantero derecho",
+        "rl": "Trasero izquierdo",
+        "rr": "Trasero derecho"
+      },
+      "hotCorner": "{corner} {over} de más",
+      "allIn": "Los cuatro en la ventana",
+      "atFlag": "{pct}% de banda en meta",
+      "treadLeft": "{pct}% de banda restante"
+    },
+    "stnd": {
+      "label": "Posiciones",
+      "fastestLap": "Vuelta más rápida",
+      "lead": "Líder",
+      "noLaps": "Aún sin vueltas",
+      "lapTimes": "Tiempos de vuelta",
+      "best": "Mejor",
+      "interval": "Int.",
+      "stops": "{count, plural, =0 {} one {# parada} other {# paradas}}",
+      "fastest": "Vuelta rápida",
+      "range": "{from}–{to} de {total}",
+      "bestLap": "Mejor {time}",
+      "lapsDone": "{count, plural, one {# vuelta} other {# vueltas}}"
+    },
+    "pill": {
+      "position": "P{position}/{fieldSize}",
+      "laps": "{count, plural, one {# vuelta} other {# vueltas}}"
+    },
+    "pit": {
+      "tyres": "Próximos neumáticos",
+      "box": "Box en esta vuelta",
+      "on": "Sí",
+      "off": "No",
+      "boxing": "Entrando",
+      "stopsShort": "{made, plural, =0 {Sin paradas} one {# parada} other {# paradas}}",
+      "plan": "Plan",
+      "planName": "Plan {letter}",
+      "custom": "Personalizado",
+      "plans": "Planes",
+      "stayOut": "Seguir en pista",
+      "repair": "Reparación",
+      "withRepair": "+ reparación",
+      "noRepair": "sin reparación",
+      "damage": "{damage}% de daños · reparar suma {seconds} s",
+      "noDamage": "Sin daños que reparar",
+      "stopTime": "Parada {seconds} s",
+      "stops": "{made} de {required} paradas",
+      "twoCompoundsTag": "2 SECOS",
+      "twoCompoundsDone": "Regla cumplida: dos compuestos de seco usados",
+      "twoCompoundsNeeded": "Regla de monoplazas: usar dos compuestos de seco distintos (no aplica en mojado)"
+    },
+    "car": {
+      "off": "OFF",
+      "chips": {
+        "tcOff": "TC Off",
+        "abs": "ABS {level}",
+        "absOff": "ABS Off",
+        "bias": "BF {bias}",
+        "tc": "TC {level}"
+      },
+      "dials": {
+        "tc": {
+          "title": "Control de tracción",
+          "low": "Más deslizamiento",
+          "high": "Más seguro",
+          "short": "TC"
+        },
+        "tcCut": {
+          "title": "Corte TC",
+          "low": "Corte más suave",
+          "high": "Corte más fuerte",
+          "short": "CORTE TC"
+        },
+        "abs": {
+          "title": "ABS",
+          "low": "Más tarde",
+          "high": "Más temprano",
+          "short": "ABS"
+        },
+        "bias": {
+          "title": "Balance de frenos",
+          "low": "Hacia atrás",
+          "high": "Hacia delante",
+          "short": "BF"
+        },
+        "diffEntry": {
+          "title": "Diff entrada",
+          "low": "Ágil",
+          "high": "Estable",
+          "short": "ENTR"
+        },
+        "diffMid": {
+          "title": "Diff media",
+          "low": "Rota",
+          "high": "Bloqueado",
+          "short": "MED"
+        },
+        "diffExit": {
+          "title": "Diff salida",
+          "low": "Menos latigazo",
+          "high": "Más empuje",
+          "short": "SAL"
+        },
+        "map": {
+          "title": "Mapa del motor",
+          "low": "Más directo",
+          "high": "Más suave",
+          "short": "MAP"
+        },
+        "ers": {
+          "title": "Despliegue ERS",
+          "low": "Recuperar",
+          "high": "Ataque",
+          "short": "ERS"
+        },
+        "drive": {
+          "title": "Modo de conducción",
+          "short": "MODO",
+          "low": "Anterior",
+          "high": "Siguiente"
+        },
+        "deploy": {
+          "title": "Despliegue del motor",
+          "short": "DESPL.",
+          "low": "Ahorro",
+          "high": "Ataque"
+        },
+        "tcSlip": {
+          "title": "Ángulo de deslizamiento TC",
+          "short": "DESLIZ. TC",
+          "low": "Más de lado",
+          "high": "Menos de lado"
+        },
+        "regen": {
+          "title": "Regeneración al frenar",
+          "short": "REGEN.",
+          "low": "Menos",
+          "high": "Más"
+        },
+        "mps": {
+          "title": "Preajuste (MPS)",
+          "low": "Anterior",
+          "high": "Siguiente",
+          "short": "MPS"
+        }
+      },
+      "engineMaps": {
+        "quali": "QUALI",
+        "race": "CARRERA",
+        "smooth": "SUAVE",
+        "lean": "POBRE",
+        "wet": "LLUVIA"
+      },
+      "ersModes": {
+        "charge": "CARGA",
+        "lowSpeed": "BAJA VEL.",
+        "balanced": "EQUILIBRADO",
+        "race": "CARRERA",
+        "attack": "ATAQUE"
+      },
+      "lessOften": "De uso menos frecuente",
+      "map": "M{map} · {name}",
+      "custom": "Personalizado",
+      "kw": "{kw} kW"
+    },
+    "tabsLabel": "Pestañas del MFD",
+    "close": "Cerrar el MFD",
+    "tabs": {
+      "car": "Auto",
+      "pit": "Box",
+      "info": "Info"
+    },
+    "prompts": {
+      "select": "Elegir",
+      "adjust": "Ajustar",
+      "sheet": "Página",
+      "scroll": "Desplazar",
+      "nextTab": "Sig. pestaña",
+      "holdClose": "Mantener: cerrar",
+      "close": "Cerrar"
+    }
   }
 }

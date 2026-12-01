@@ -1497,5 +1497,246 @@
   "flagRow": {
     "retired": "Ausgeschieden",
     "disqualified": "Disqualifiziert"
+  },
+  "mfd": {
+    "panel": "MFD · {page}",
+    "open": "MFD öffnen",
+    "sheets": {
+      "rel": "Relativ",
+      "stnd": "Wertung",
+      "tyre": "Reifen",
+      "energy": "Energie"
+    },
+    "rel": {
+      "label": "Relativ",
+      "noCars": "Keine Autos auf der Strecke",
+      "lapsUp": "+{count}R",
+      "lapsDown": "−{count}R",
+      "ahead": "Vor dir",
+      "behind": "Hinter dir",
+      "clear": "Frei",
+      "you": "DU",
+      "perLap": "Pro Runde",
+      "onRoad": "Auf der Strecke",
+      "gap": "Abstand",
+      "pit": "Box",
+      "catching": "Holst {code} ein: {seconds} s/Runde",
+      "caught": "{code} holt auf: {seconds}",
+      "aheadGap": "{code} vorn {gap}",
+      "behindGap": "{code} hinten {gap}"
+    },
+    "energy": {
+      "battery": "Batterie",
+      "rechargeLeft": "Laden übrig",
+      "deployLeft": "Einsatz übrig",
+      "ofLimit": "von {mj}",
+      "perLap": "Pro Runde",
+      "fuel": "Kraftstoff",
+      "lapsOfFuel": "{laps} Runden",
+      "target": "Ziel {kg}",
+      "lift": "Lupfen · {kg} kg sparen",
+      "fuelOk": "Kraftstoff OK",
+      "mode": "Modus",
+      "setOnCar": "im Auto-Tab einstellen",
+      "afterLap": "nach einer vollen Runde",
+      "atFlag": "≈{pct} % im Ziel",
+      "flatAt": "leer ≈ Runde {lap}",
+      "lasts": "Reicht bis ins Ziel",
+      "runsFlat": "Leer ≈ Runde {lap}",
+      "lowerMode": "Modus senken",
+      "lapsOfCharge": "Ladung: {laps} Runden",
+      "fuelPerLap": "Kraftstoff/Runde"
+    },
+    "tyre": {
+      "label": "Reifen und Bremsen",
+      "window": "Fenster {low}–{high}",
+      "wear": "Verschleiß {pct} %/Runde",
+      "cold": "Kalt",
+      "in": "Ideal",
+      "hot": "Heiß",
+      "tread": "{pct} % Profil",
+      "brakes": "Bremse {temp}",
+      "corners": {
+        "fl": "Vorne links",
+        "fr": "Vorne rechts",
+        "rl": "Hinten links",
+        "rr": "Hinten rechts"
+      },
+      "hotCorner": "{corner} {over} zu heiß",
+      "allIn": "Alle vier im Fenster",
+      "atFlag": "{pct} % Profil im Ziel",
+      "treadLeft": "{pct} % Restprofil"
+    },
+    "stnd": {
+      "label": "Wertung",
+      "fastestLap": "Schnellste Runde",
+      "lead": "Spitze",
+      "noLaps": "Noch keine Runden",
+      "lapTimes": "Rundenzeiten",
+      "best": "Beste",
+      "interval": "Intervall",
+      "stops": "{count, plural, =0 {} one {# Stopp} other {# Stopps}}",
+      "fastest": "Schnellste",
+      "range": "{from}–{to} von {total}",
+      "bestLap": "Beste {time}",
+      "lapsDone": "{count, plural, one {# Runde} other {# Runden}}"
+    },
+    "pill": {
+      "position": "P{position}/{fieldSize}",
+      "laps": "{count, plural, one {# Runde} other {# Runden}}"
+    },
+    "pit": {
+      "tyres": "Nächste Reifen",
+      "box": "Diese Runde an die Box",
+      "on": "An",
+      "off": "Aus",
+      "boxing": "An die Box",
+      "stopsShort": "{made, plural, =0 {Keine Stopps} one {# Stopp} other {# Stopps}}",
+      "plan": "Plan",
+      "planName": "Plan {letter}",
+      "custom": "Individuell",
+      "plans": "Pläne",
+      "stayOut": "Draußen bleiben",
+      "repair": "Reparatur",
+      "withRepair": "+ Reparatur",
+      "noRepair": "ohne Reparatur",
+      "damage": "{damage} % Schaden · Reparatur kostet {seconds} s",
+      "noDamage": "Kein Schaden zu reparieren",
+      "stopTime": "Stopp {seconds} s",
+      "stops": "{made} von {required} Stopps",
+      "twoCompoundsTag": "2 TROCKEN",
+      "twoCompoundsDone": "Pflicht erfüllt: zwei Trockenmischungen gefahren",
+      "twoCompoundsNeeded": "Formelsport-Regel: zwei verschiedene Trockenmischungen fahren (entfällt bei Regen)"
+    },
+    "car": {
+      "off": "AUS",
+      "chips": {
+        "tcOff": "TC Aus",
+        "abs": "ABS {level}",
+        "absOff": "ABS Aus",
+        "bias": "BB {bias}",
+        "tc": "TC {level}"
+      },
+      "dials": {
+        "tc": {
+          "title": "Traktionskontrolle",
+          "low": "Mehr Schlupf",
+          "high": "Sicherer",
+          "short": "TC"
+        },
+        "tcCut": {
+          "title": "TC-Eingriff",
+          "low": "Sanfterer Eingriff",
+          "high": "Härterer Eingriff",
+          "short": "TC EINGR"
+        },
+        "abs": {
+          "title": "ABS",
+          "low": "Später",
+          "high": "Früher",
+          "short": "ABS"
+        },
+        "bias": {
+          "title": "Bremsbalance",
+          "low": "Nach hinten",
+          "high": "Nach vorn",
+          "short": "BB"
+        },
+        "diffEntry": {
+          "title": "Diff Eingang",
+          "low": "Agil",
+          "high": "Stabil",
+          "short": "EING"
+        },
+        "diffMid": {
+          "title": "Diff Mitte",
+          "low": "Dreht",
+          "high": "Gesperrt",
+          "short": "MITTE"
+        },
+        "diffExit": {
+          "title": "Diff Ausgang",
+          "low": "Weniger Ausbrechen",
+          "high": "Mehr Vortrieb",
+          "short": "AUSG"
+        },
+        "map": {
+          "title": "Motor-Map",
+          "low": "Direkter",
+          "high": "Sanfter",
+          "short": "MAP"
+        },
+        "ers": {
+          "title": "ERS-Einsatz",
+          "low": "Rekuperieren",
+          "high": "Angriff",
+          "short": "ERS"
+        },
+        "drive": {
+          "title": "Fahrmodus",
+          "short": "MODUS",
+          "low": "Vorheriger",
+          "high": "Nächster"
+        },
+        "deploy": {
+          "title": "Motoreinsatz",
+          "short": "EINSATZ",
+          "low": "Sparen",
+          "high": "Pushen"
+        },
+        "tcSlip": {
+          "title": "TC-Schlupfwinkel",
+          "short": "TC SCHLUPF",
+          "low": "Mehr quer",
+          "high": "Weniger quer"
+        },
+        "regen": {
+          "title": "Bremsrekuperation",
+          "short": "REKUP",
+          "low": "Weniger",
+          "high": "Mehr"
+        },
+        "mps": {
+          "title": "Voreinstellung (MPS)",
+          "low": "Vorherige",
+          "high": "Nächste",
+          "short": "MPS"
+        }
+      },
+      "engineMaps": {
+        "quali": "QUALI",
+        "race": "RENNEN",
+        "smooth": "SANFT",
+        "lean": "MAGER",
+        "wet": "REGEN"
+      },
+      "ersModes": {
+        "charge": "LADEN",
+        "lowSpeed": "LANGSAM",
+        "balanced": "AUSGEWOGEN",
+        "race": "RENNEN",
+        "attack": "ANGRIFF"
+      },
+      "lessOften": "Seltener genutzt",
+      "map": "M{map} · {name}",
+      "custom": "Individuell",
+      "kw": "{kw} kW"
+    },
+    "tabsLabel": "MFD-Tabs",
+    "close": "MFD schließen",
+    "tabs": {
+      "car": "Auto",
+      "pit": "Box",
+      "info": "Info"
+    },
+    "prompts": {
+      "select": "Auswählen",
+      "adjust": "Anpassen",
+      "sheet": "Seite",
+      "scroll": "Blättern",
+      "nextTab": "Nächster Tab",
+      "holdClose": "Halten: schließen",
+      "close": "Schließen"
+    }
   }
 }

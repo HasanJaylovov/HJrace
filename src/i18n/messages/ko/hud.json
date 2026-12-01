@@ -1497,5 +1497,246 @@
   "flagRow": {
     "retired": "리타이어",
     "disqualified": "실격"
+  },
+  "mfd": {
+    "panel": "MFD · {page}",
+    "open": "MFD 열기",
+    "sheets": {
+      "rel": "상대 거리",
+      "stnd": "순위표",
+      "tyre": "타이어",
+      "energy": "에너지"
+    },
+    "rel": {
+      "label": "상대 거리",
+      "noCars": "트랙에 다른 차량 없음",
+      "lapsUp": "+{count}L",
+      "lapsDown": "−{count}L",
+      "ahead": "전방",
+      "behind": "후방",
+      "clear": "주변 없음",
+      "you": "YOU",
+      "perLap": "랩당",
+      "onRoad": "트랙 위",
+      "gap": "격차",
+      "pit": "피트",
+      "catching": "{code} 추격 중 · 랩당 {seconds}초",
+      "caught": "{code} 접근 중 {seconds}",
+      "aheadGap": "전방 {code} {gap}",
+      "behindGap": "후방 {code} {gap}"
+    },
+    "energy": {
+      "battery": "배터리",
+      "rechargeLeft": "충전 가능",
+      "deployLeft": "방출 가능",
+      "ofLimit": "/ {mj}",
+      "perLap": "랩당",
+      "fuel": "연료",
+      "lapsOfFuel": "{laps}랩",
+      "target": "목표 {kg}",
+      "lift": "리프트 · {kg} kg 절약",
+      "fuelOk": "연료 충분",
+      "mode": "모드",
+      "setOnCar": "차량 탭에서 설정",
+      "afterLap": "한 랩을 마친 후",
+      "atFlag": "완주 시 ≈{pct}%",
+      "flatAt": "≈{lap}랩에 방전",
+      "lasts": "완주까지 충분",
+      "runsFlat": "≈{lap}랩에 방전",
+      "lowerMode": "더 낮은 모드 선택",
+      "lapsOfCharge": "{laps}랩 분량 충전",
+      "fuelPerLap": "랩당 연료"
+    },
+    "tyre": {
+      "label": "타이어 및 브레이크",
+      "window": "적정 {low}–{high}",
+      "wear": "마모 {pct}%/랩",
+      "cold": "저온",
+      "in": "적정",
+      "hot": "과열",
+      "tread": "트레드 {pct}%",
+      "brakes": "브레이크 {temp}",
+      "corners": {
+        "fl": "좌측 앞",
+        "fr": "우측 앞",
+        "rl": "좌측 뒤",
+        "rr": "우측 뒤"
+      },
+      "hotCorner": "{corner} {over} 과열",
+      "allIn": "네 바퀴 모두 적정 온도",
+      "atFlag": "완주 시 트레드 {pct}%",
+      "treadLeft": "트레드 잔량 {pct}%"
+    },
+    "stnd": {
+      "label": "순위표",
+      "fastestLap": "패스티스트 랩",
+      "lead": "선두",
+      "noLaps": "아직 랩 없음",
+      "lapTimes": "랩 타임",
+      "best": "최고",
+      "interval": "간격",
+      "stops": "{count, plural, =0 {} other {#회}}",
+      "fastest": "패스티스트 랩",
+      "range": "{from}–{to} / {total}",
+      "bestLap": "최고 {time}",
+      "lapsDone": "{count, plural, other {#랩}}"
+    },
+    "pill": {
+      "position": "P{position}/{fieldSize}",
+      "laps": "{count, plural, other {#랩}}"
+    },
+    "pit": {
+      "tyres": "다음 타이어",
+      "box": "이번 랩 피트 인",
+      "on": "켜짐",
+      "off": "꺼짐",
+      "boxing": "피트 인",
+      "stopsShort": "{made, plural, =0 {스톱 없음} other {스톱 #회}}",
+      "plan": "플랜",
+      "planName": "플랜 {letter}",
+      "custom": "사용자 지정",
+      "plans": "플랜 목록",
+      "stayOut": "스테이 아웃",
+      "repair": "수리",
+      "withRepair": "+ 수리",
+      "noRepair": "수리 안 함",
+      "damage": "손상 {damage}% · 수리 시 +{seconds}초",
+      "noDamage": "수리할 손상 없음",
+      "stopTime": "정차 {seconds}초",
+      "stops": "스톱 {made}/{required}회",
+      "twoCompoundsTag": "드라이 2종",
+      "twoCompoundsDone": "드라이 컴파운드 2종 사용 완료",
+      "twoCompoundsNeeded": "오픈휠 규정: 서로 다른 드라이 컴파운드 2종을 사용해야 합니다(웻 상황에서는 면제)"
+    },
+    "car": {
+      "off": "꺼짐",
+      "chips": {
+        "tcOff": "TC 꺼짐",
+        "abs": "ABS {level}",
+        "absOff": "ABS 꺼짐",
+        "bias": "BB {bias}",
+        "tc": "TC {level}"
+      },
+      "dials": {
+        "tc": {
+          "title": "트랙션 컨트롤",
+          "low": "슬립 증가",
+          "high": "안정적",
+          "short": "TC"
+        },
+        "tcCut": {
+          "title": "TC 컷",
+          "low": "부드러운 개입",
+          "high": "강한 개입",
+          "short": "TC 컷"
+        },
+        "abs": {
+          "title": "ABS",
+          "low": "늦게 개입",
+          "high": "일찍 개입",
+          "short": "ABS"
+        },
+        "bias": {
+          "title": "브레이크 바이어스",
+          "low": "후륜 쪽",
+          "high": "전륜 쪽",
+          "short": "BB"
+        },
+        "diffEntry": {
+          "title": "진입 디퍼렌셜",
+          "low": "민첩함",
+          "high": "안정적",
+          "short": "진입"
+        },
+        "diffMid": {
+          "title": "중간 디퍼렌셜",
+          "low": "회두성 증가",
+          "high": "잠금 증가",
+          "short": "중간"
+        },
+        "diffExit": {
+          "title": "탈출 디퍼렌셜",
+          "low": "스냅 감소",
+          "high": "구동력 증가",
+          "short": "탈출"
+        },
+        "map": {
+          "title": "엔진 맵",
+          "low": "날카로움",
+          "high": "부드러움",
+          "short": "맵"
+        },
+        "ers": {
+          "title": "ERS 방출",
+          "low": "회생",
+          "high": "어택",
+          "short": "ERS"
+        },
+        "drive": {
+          "title": "주행 모드",
+          "short": "모드",
+          "low": "이전",
+          "high": "다음"
+        },
+        "deploy": {
+          "title": "모터 방출",
+          "short": "방출",
+          "low": "절약",
+          "high": "푸시"
+        },
+        "tcSlip": {
+          "title": "TC 슬립 각도",
+          "short": "TC 슬립각",
+          "low": "슬라이드 증가",
+          "high": "슬라이드 감소"
+        },
+        "regen": {
+          "title": "브레이크 회생",
+          "short": "회생",
+          "low": "감소",
+          "high": "증가"
+        },
+        "mps": {
+          "title": "프리셋 (MPS)",
+          "low": "이전",
+          "high": "다음",
+          "short": "MPS"
+        }
+      },
+      "engineMaps": {
+        "quali": "예선",
+        "race": "레이스",
+        "smooth": "부드러움",
+        "lean": "희박",
+        "wet": "웻"
+      },
+      "ersModes": {
+        "charge": "충전",
+        "lowSpeed": "저속",
+        "balanced": "밸런스",
+        "race": "레이스",
+        "attack": "어택"
+      },
+      "lessOften": "자주 쓰지 않는 설정",
+      "map": "M{map} · {name}",
+      "custom": "사용자 지정",
+      "kw": "{kw} kW"
+    },
+    "tabsLabel": "MFD 탭",
+    "close": "MFD 닫기",
+    "tabs": {
+      "car": "차량",
+      "pit": "피트",
+      "info": "정보"
+    },
+    "prompts": {
+      "select": "선택",
+      "adjust": "조정",
+      "sheet": "페이지",
+      "scroll": "스크롤",
+      "nextTab": "다음 탭",
+      "holdClose": "길게 눌러 닫기",
+      "close": "닫기"
+    }
   }
 }

@@ -1497,5 +1497,246 @@
   "flagRow": {
     "retired": "Yarış dışı",
     "disqualified": "Diskalifiye"
+  },
+  "mfd": {
+    "panel": "MFD · {page}",
+    "open": "MFD’yi aç",
+    "sheets": {
+      "rel": "Yakın araçlar",
+      "stnd": "Sıralama",
+      "tyre": "Lastikler",
+      "energy": "Enerji"
+    },
+    "rel": {
+      "label": "Yakın araçlar",
+      "noCars": "Pistte araç yok",
+      "lapsUp": "+{count}L",
+      "lapsDown": "−{count}L",
+      "ahead": "Önde",
+      "behind": "Arkada",
+      "clear": "Temiz",
+      "you": "SEN",
+      "perLap": "Tur başına",
+      "onRoad": "Pistte",
+      "gap": "Fark",
+      "pit": "Pit",
+      "catching": "Yaklaşıyorsun: {code} {seconds} s/tur",
+      "caught": "{code} yaklaşıyor: {seconds}",
+      "aheadGap": "{code} önde {gap}",
+      "behindGap": "{code} arkada {gap}"
+    },
+    "energy": {
+      "battery": "Batarya",
+      "rechargeLeft": "Şarj edilebilir",
+      "deployLeft": "Dağıtılabilir",
+      "ofLimit": "/ {mj}",
+      "perLap": "Tur başına",
+      "fuel": "Yakıt",
+      "lapsOfFuel": "{laps} tur",
+      "target": "hedef {kg}",
+      "lift": "Gaz kes · {kg} kg tasarruf",
+      "fuelOk": "Yakıt yeterli",
+      "mode": "Mod",
+      "setOnCar": "Araç sekmesinden ayarla",
+      "afterLap": "tam bir turdan sonra",
+      "atFlag": "Bitişte ≈%{pct}",
+      "flatAt": "≈{lap}. turda biter",
+      "lasts": "Bitişe yeter",
+      "runsFlat": "≈{lap}. turda biter",
+      "lowerMode": "Modu düşür",
+      "lapsOfCharge": "{laps} turluk şarj",
+      "fuelPerLap": "Yakıt / tur"
+    },
+    "tyre": {
+      "label": "Lastikler ve frenler",
+      "window": "Aralık {low}–{high}",
+      "wear": "aşınma %{pct}/tur",
+      "cold": "Soğuk",
+      "in": "İdeal",
+      "hot": "Sıcak",
+      "tread": "%{pct} diş",
+      "brakes": "fren {temp}",
+      "corners": {
+        "fl": "Sol ön",
+        "fr": "Sağ ön",
+        "rl": "Sol arka",
+        "rr": "Sağ arka"
+      },
+      "hotCorner": "{corner} {over} fazla sıcak",
+      "allIn": "Dördü de aralıkta",
+      "atFlag": "Bitişte %{pct} diş",
+      "treadLeft": "Kalan diş %{pct}"
+    },
+    "stnd": {
+      "label": "Sıralama",
+      "fastestLap": "En hızlı tur",
+      "lead": "Lider",
+      "noLaps": "Henüz tur yok",
+      "lapTimes": "Tur zamanları",
+      "best": "En iyi",
+      "interval": "Ara",
+      "stops": "{count, plural, =0 {} one {# duruş} other {# duruş}}",
+      "fastest": "En hızlı",
+      "range": "{from}–{to} / {total}",
+      "bestLap": "En iyi {time}",
+      "lapsDone": "{count, plural, one {# tur} other {# tur}}"
+    },
+    "pill": {
+      "position": "P{position}/{fieldSize}",
+      "laps": "{count, plural, one {# tur} other {# tur}}"
+    },
+    "pit": {
+      "tyres": "Sonraki lastik",
+      "box": "Bu tur pite gir",
+      "on": "Açık",
+      "off": "Kapalı",
+      "boxing": "Pit çağrıldı",
+      "stopsShort": "{made, plural, =0 {Pit stop yok} one {# pit stop} other {# pit stop}}",
+      "plan": "Plan",
+      "planName": "Plan {letter}",
+      "custom": "Özel",
+      "plans": "Planlar",
+      "stayOut": "Pistte kal",
+      "repair": "Onarım",
+      "withRepair": "+ onarım",
+      "noRepair": "onarım yok",
+      "damage": "%{damage} hasar · onarım {seconds} s ekler",
+      "noDamage": "Onarılacak hasar yok",
+      "stopTime": "Duruş {seconds} s",
+      "stops": "{made}/{required} duruş",
+      "twoCompoundsTag": "2 kuru",
+      "twoCompoundsDone": "İki kuru hamur kuralı sağlandı",
+      "twoCompoundsNeeded": "Formül kuralı: iki farklı kuru hamur kullan (ıslakta aranmaz)"
+    },
+    "car": {
+      "off": "Kapalı",
+      "chips": {
+        "tcOff": "TC Kapalı",
+        "abs": "ABS {level}",
+        "absOff": "ABS Kapalı",
+        "bias": "BB {bias}",
+        "tc": "TC {level}"
+      },
+      "dials": {
+        "tc": {
+          "title": "Çekiş kontrolü",
+          "low": "Daha fazla patinaj",
+          "high": "Daha güvenli",
+          "short": "TC"
+        },
+        "tcCut": {
+          "title": "TC kesme",
+          "low": "Daha yumuşak kesme",
+          "high": "Daha sert kesme",
+          "short": "TC kesme"
+        },
+        "abs": {
+          "title": "ABS",
+          "low": "Daha geç",
+          "high": "Daha erken",
+          "short": "ABS"
+        },
+        "bias": {
+          "title": "Fren dengesi",
+          "low": "Arkaya",
+          "high": "Öne",
+          "short": "BB"
+        },
+        "diffEntry": {
+          "title": "Giriş diferansiyeli",
+          "low": "Çevik",
+          "high": "Stabil",
+          "short": "Giriş"
+        },
+        "diffMid": {
+          "title": "Orta diferansiyel",
+          "low": "Daha iyi döner",
+          "high": "Kilitli",
+          "short": "Orta"
+        },
+        "diffExit": {
+          "title": "Çıkış diferansiyeli",
+          "low": "Daha az savrulma",
+          "high": "Daha fazla çekiş",
+          "short": "Çıkış"
+        },
+        "map": {
+          "title": "Motor haritası",
+          "low": "Daha keskin",
+          "high": "Daha yumuşak",
+          "short": "MAP"
+        },
+        "ers": {
+          "title": "ERS dağıtımı",
+          "low": "Geri kazanım",
+          "high": "Atak",
+          "short": "ERS"
+        },
+        "drive": {
+          "title": "Sürüş modu",
+          "short": "Mod",
+          "low": "Önceki",
+          "high": "Sonraki"
+        },
+        "deploy": {
+          "title": "Motor dağıtımı",
+          "short": "Dağıtım",
+          "low": "Tasarruf",
+          "high": "Atak"
+        },
+        "tcSlip": {
+          "title": "TC kayma açısı",
+          "short": "TC kayma",
+          "low": "Daha fazla yanlama",
+          "high": "Daha az yanlama"
+        },
+        "regen": {
+          "title": "Frenlemede geri kazanım",
+          "short": "Geri kazanım",
+          "low": "Daha az",
+          "high": "Daha fazla"
+        },
+        "mps": {
+          "title": "Hazır ayar (MPS)",
+          "low": "Önceki",
+          "high": "Sonraki",
+          "short": "MPS"
+        }
+      },
+      "engineMaps": {
+        "quali": "Quali",
+        "race": "Yarış",
+        "smooth": "Yumuşak",
+        "lean": "Kısık",
+        "wet": "Islak"
+      },
+      "ersModes": {
+        "charge": "Şarj",
+        "lowSpeed": "Düşük hız",
+        "balanced": "Dengeli",
+        "race": "Yarış",
+        "attack": "Atak"
+      },
+      "lessOften": "Daha az kullanılanlar",
+      "map": "M{map} · {name}",
+      "custom": "Özel",
+      "kw": "{kw} kW"
+    },
+    "tabsLabel": "MFD sekmeleri",
+    "close": "MFD’yi kapat",
+    "tabs": {
+      "car": "Araç",
+      "pit": "Pit",
+      "info": "Bilgi"
+    },
+    "prompts": {
+      "select": "Seç",
+      "adjust": "Ayarla",
+      "sheet": "Sayfa",
+      "scroll": "Kaydır",
+      "nextTab": "Sonraki sekme",
+      "holdClose": "Tut: kapat",
+      "close": "Kapat"
+    }
   }
 }

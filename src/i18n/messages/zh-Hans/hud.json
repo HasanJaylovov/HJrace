@@ -1513,5 +1513,246 @@
   "flagRow": {
     "retired": "退赛",
     "disqualified": "已取消资格"
+  },
+  "mfd": {
+    "panel": "MFD · {page}",
+    "open": "展开 MFD",
+    "sheets": {
+      "rel": "前后车距",
+      "stnd": "场上排名",
+      "tyre": "轮胎",
+      "energy": "能量"
+    },
+    "rel": {
+      "label": "前后车距",
+      "noCars": "赛道上无其他车辆",
+      "lapsUp": "+{count}圈",
+      "lapsDown": "−{count}圈",
+      "ahead": "前方",
+      "behind": "后方",
+      "clear": "净空",
+      "you": "你",
+      "perLap": "每圈",
+      "onRoad": "赛道上",
+      "gap": "差距",
+      "pit": "进站",
+      "catching": "追近 {code}：每圈 {seconds} s",
+      "caught": "{code} 正在逼近：{seconds}",
+      "aheadGap": "前车 {code} {gap}",
+      "behindGap": "后车 {code} {gap}"
+    },
+    "energy": {
+      "battery": "电池",
+      "rechargeLeft": "可回充",
+      "deployLeft": "可释放",
+      "ofLimit": "／{mj}",
+      "perLap": "每圈",
+      "fuel": "燃油",
+      "lapsOfFuel": "{laps} 圈",
+      "target": "目标 {kg}",
+      "lift": "提早收油 · 省 {kg} kg",
+      "fuelOk": "油量充足",
+      "mode": "模式",
+      "setOnCar": "在车辆标签页设置",
+      "afterLap": "跑完一整圈后",
+      "atFlag": "完赛 ≈{pct}%",
+      "flatAt": "约第 {lap} 圈耗尽",
+      "lasts": "可坚持到完赛",
+      "runsFlat": "约第 {lap} 圈耗尽",
+      "lowerMode": "改用较低模式",
+      "lapsOfCharge": "电量可用 {laps} 圈",
+      "fuelPerLap": "每圈油耗"
+    },
+    "tyre": {
+      "label": "轮胎与刹车",
+      "window": "温域 {low}–{high}",
+      "wear": "磨损 {pct}%/圈",
+      "cold": "偏冷",
+      "in": "适温",
+      "hot": "过热",
+      "tread": "胎纹 {pct}%",
+      "brakes": "刹车 {temp}",
+      "corners": {
+        "fl": "左前",
+        "fr": "右前",
+        "rl": "左后",
+        "rr": "右后"
+      },
+      "hotCorner": "{corner}过热 {over}",
+      "allIn": "四轮均在温域内",
+      "atFlag": "完赛时胎纹 {pct}%",
+      "treadLeft": "剩余胎纹 {pct}%"
+    },
+    "stnd": {
+      "label": "场上排名",
+      "fastestLap": "最快单圈",
+      "lead": "领先",
+      "noLaps": "尚无单圈纪录",
+      "lapTimes": "圈速纪录",
+      "best": "最佳",
+      "interval": "间隔",
+      "stops": "{count, plural, =0 {} other {# 次}}",
+      "fastest": "最快单圈",
+      "range": "{from}–{to}／{total}",
+      "bestLap": "最佳 {time}",
+      "lapsDone": "{count, plural, other {# 圈}}"
+    },
+    "pill": {
+      "position": "P{position}/{fieldSize}",
+      "laps": "{count, plural, other {# 圈}}"
+    },
+    "pit": {
+      "tyres": "下次换胎",
+      "box": "本圈进站",
+      "on": "开启",
+      "off": "关闭",
+      "boxing": "将进站",
+      "stopsShort": "{made, plural, =0 {未进站} other {已进站 # 次}}",
+      "plan": "方案",
+      "planName": "方案 {letter}",
+      "custom": "自定义",
+      "plans": "方案列表",
+      "stayOut": "不进站",
+      "repair": "修复",
+      "withRepair": "+ 修复",
+      "noRepair": "不修复",
+      "damage": "车损 {damage}% · 修复需加 {seconds} s",
+      "noDamage": "无车损需修复",
+      "stopTime": "停站 {seconds} s",
+      "stops": "进站 {made}/{required} 次",
+      "twoCompoundsTag": "2 干胎",
+      "twoCompoundsDone": "已使用两种干地胎配方",
+      "twoCompoundsNeeded": "开轮赛车规则：须使用两种不同的干地胎配方（湿地豁免）"
+    },
+    "car": {
+      "off": "关闭",
+      "chips": {
+        "tcOff": "TC 关闭",
+        "abs": "ABS {level}",
+        "absOff": "ABS 关闭",
+        "bias": "BB {bias}",
+        "tc": "TC {level}"
+      },
+      "dials": {
+        "tc": {
+          "title": "循迹控制",
+          "low": "允许更多滑移",
+          "high": "较安全",
+          "short": "TC"
+        },
+        "tcCut": {
+          "title": "TC 切断",
+          "low": "切断较柔和",
+          "high": "切断较强硬",
+          "short": "TC 切断"
+        },
+        "abs": {
+          "title": "ABS",
+          "low": "较晚介入",
+          "high": "较早介入",
+          "short": "ABS"
+        },
+        "bias": {
+          "title": "刹车平衡",
+          "low": "向后移",
+          "high": "向前移",
+          "short": "BB"
+        },
+        "diffEntry": {
+          "title": "入弯差速",
+          "low": "灵活",
+          "high": "稳定",
+          "short": "入弯"
+        },
+        "diffMid": {
+          "title": "弯中差速",
+          "low": "利于转向",
+          "high": "锁定较高",
+          "short": "弯中"
+        },
+        "diffExit": {
+          "title": "出弯差速",
+          "low": "不易甩尾",
+          "high": "驱动力更强",
+          "short": "出弯"
+        },
+        "map": {
+          "title": "引擎模式",
+          "low": "反应更敏锐",
+          "high": "输出更平顺",
+          "short": "模式"
+        },
+        "ers": {
+          "title": "ERS 释放",
+          "low": "回收",
+          "high": "进攻",
+          "short": "ERS"
+        },
+        "drive": {
+          "title": "驾驶模式",
+          "short": "驾驶模式",
+          "low": "上一个",
+          "high": "下一个"
+        },
+        "deploy": {
+          "title": "电机释放",
+          "short": "释放",
+          "low": "节省",
+          "high": "全力"
+        },
+        "tcSlip": {
+          "title": "TC 侧滑角",
+          "short": "TC 侧滑",
+          "low": "更多侧滑",
+          "high": "更少侧滑"
+        },
+        "regen": {
+          "title": "刹车回充",
+          "short": "回充",
+          "low": "较少",
+          "high": "较多"
+        },
+        "mps": {
+          "title": "预设（MPS）",
+          "low": "上一个",
+          "high": "下一个",
+          "short": "MPS"
+        }
+      },
+      "engineMaps": {
+        "quali": "排位",
+        "race": "正赛",
+        "smooth": "平顺",
+        "lean": "省油",
+        "wet": "湿地"
+      },
+      "ersModes": {
+        "charge": "充电",
+        "lowSpeed": "低速",
+        "balanced": "平衡",
+        "race": "正赛",
+        "attack": "进攻"
+      },
+      "lessOften": "较少调整",
+      "map": "M{map} · {name}",
+      "custom": "自定义",
+      "kw": "{kw} kW"
+    },
+    "tabsLabel": "MFD 标签页",
+    "close": "收起 MFD",
+    "tabs": {
+      "car": "车辆",
+      "pit": "进站",
+      "info": "信息"
+    },
+    "prompts": {
+      "select": "选择",
+      "adjust": "调整",
+      "sheet": "翻页",
+      "scroll": "滚动",
+      "nextTab": "下一标签",
+      "holdClose": "长按：收起",
+      "close": "收起"
+    }
   }
 }
