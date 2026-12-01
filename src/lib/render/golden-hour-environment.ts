@@ -1806,7 +1806,15 @@ type PostQuality = "low" | "medium" | "high";
  * 20.7 ms of 35.6 at 4K on an M4 Max, more than the sun's shadows), so Medium anti-aliases with FXAA as phones do
  * (measured 29 Nov 2026, _perf-measure/perf-preset-retune)
  */
-const postSamples = (q: PostQuality, msaa: boolean, touch: boolean): number => (!msaa || touch || q !== "high" ? 0 : 4);
+const postSamples = (q: PostQuality, msaa: boolean, touch: boolean): number => (!msaa || touch || q !== "high" ? 0 : highSamples);
+
+/** High's MSAA samples: 4, or 2 with the owner's `?lever-msaa2=on` on an Apple GPU (WebGL: drive-session.ts) */
+let highSamples = 4;
+
+/** High's MSAA sample count from now on (the next setQuality re-makes the buffers) */
+export function setHighSamples(samples: 2 | 4): void {
+  highSamples = samples;
+}
 
 /** `?aa=off|fxaa`: the post anti-aliasing forced either way, for measuring and comparing */
 const postAaOverride = (): "off" | "fxaa" | null => {

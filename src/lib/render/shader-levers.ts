@@ -21,9 +21,15 @@
  *   prepass    (perf/webgl-perf-8) the circuit and the player's car drawn depth-only before the scene into High's MSAA
  *              buffer on an Apple GPU (depth-prepass.ts); `?lever-prepass=on` turns it on elsewhere too (WebGL), for
  *              timing on Windows
+ *
+ * Look options for the owner (perf/webgl-perf-8), all OPT-IN (`?lever-<name>=on`), each changing the picture a little
+ * for frame time on High:
+ *   msaa2        High's scene buffer takes 2x MSAA instead of 4x on an Apple GPU (WebGL)
+ *   flood2       High's floodlights on the cars: the 2 nearest lamps instead of 4
+ *   floodplayer  the floodlights light the player's car alone; the other cars keep the lamps' pools
  */
 
-export type ShaderLever = "shadow" | "spot" | "asphalt" | "uniforms" | "carpbr" | "aniso" | "floodform" | "wetform" | "prepass";
+export type ShaderLever = "shadow" | "spot" | "asphalt" | "uniforms" | "carpbr" | "aniso" | "floodform" | "wetform" | "prepass" | "msaa2" | "flood2" | "floodplayer";
 
 const cache = new Map<ShaderLever, boolean>();
 
