@@ -18,3 +18,18 @@ export function patchShader(source: string, patches: readonly ShaderPatch[], lab
   }
   return out;
 }
+
+/**
+ * A loop's body as straight-line code for slot `k` (unrolled loops: shader-levers.ts `wetform`): its `[ i ]` indexes
+ * become `[ k ]`, and each whole-line `if ( c ) continue;` guards everything after it in the body
+ */
+export function unrollSlot(body: string, k: number): string {
+  let open = 0;
+  const lines = body.split("\n").map((line) => {
+    const m = /^(\s*)if \( (.*) \) continue;\s*$/.exec(line);
+    if (!m) return line;
+    open++;
+    return `${m[1]}if ( !( ${m[2]} ) ) {`;
+  });
+  return `${lines.join("\n").replace(/\[ i \]/g, `[ ${k} ]`)}${"}".repeat(open)}\n`;
+}

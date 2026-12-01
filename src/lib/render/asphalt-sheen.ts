@@ -4,8 +4,9 @@ import type { TrackSamplePoint } from "@/types/f1";
 import { aiLineOffsetM } from "@/lib/sim/speed-profile";
 import { topographicalPuddleFactor } from "@/lib/sim/weather";
 import { applyNodePatch } from "./node-patches";
+import { leverOn } from "./shader-levers";
 import { SURFACE_DETAIL_GLSL, surfaceDetailUniforms, surfaceNodeArgs } from "./surface-detail";
-import { patchShader, type ShaderPatch } from "./shader-patch";
+import { patchShader, unrollSlot, type ShaderPatch } from "./shader-patch";
 import { WET_BEAM_SLOTS, WET_LAMP_SLOTS, wetBeamUniforms, wetLampUniforms } from "./wet-road-lamps";
 import { LOW_BEAM_LITE_GLSL } from "./headlight-profile";
 import { CONE_OUTER_RAD } from "./opponent-beams";
@@ -768,6 +769,67 @@ const SKID_SPECULAR = 0.4;
 const MARBLE_ALBEDO = 0.45;
 const DIRT_COLOR: readonly [number, number, number] = [0.15, 0.115, 0.07];
 
+/** The wet road's per-lamp and per-beam work (a loop's body: `continue` leaves the slot out) */
+const WET_LAMP_BODY = /* glsl */ `
+			vec3 lc26L = uWetLampPos[ i ].xyz - vLc26WorldPos;
+			float lc26D2 = max( dot( lc26L, lc26L ), 0.04 );
+			float lc26D = sqrt( lc26D2 );
+			lc26L /= lc26D;
+			if ( dot( lc26LN, lc26L ) <= 0.0 ) continue;
+			// a headlight lights only inside its cone
+			vec4 lc26Beam = uWetLampDir[ i ];
+			float lc26Cone = lc26Beam.w < -1.5 ? 1.0 : smoothstep( lc26Beam.w, mix( lc26Beam.w, 1.0, 0.5 ), dot( -lc26L, lc26Beam.xyz ) );
+			if ( lc26Cone <= 0.0 ) continue;
+			float lc26Ax = min( 1.0, lc26A + 0.5 * uWetLampPos[ i ].w / lc26D );
+			float lc26Ay = min( 1.0, lc26Ax * ${STREAK_STRETCH.toFixed(1)} );
+			vec3 lc26H = normalize( lc26L + lc26LV );
+			float lc26Ht = dot( lc26H, lc26T ) / lc26Ay;
+			float lc26Hb = dot( lc26H, lc26Bt ) / lc26Ax;
+			float lc26Hn = dot( lc26H, lc26LN );
+			float lc26Den = lc26Ht * lc26Ht + lc26Hb * lc26Hb + lc26Hn * lc26Hn;
+			float lc26Dg = 1.0 / ( PI * lc26Ax * lc26Ay * lc26Den * lc26Den );
+			float lc26Fr = 0.02 + 0.98 * pow( 1.0 - clamp( dot( lc26LV, lc26H ), 0.0, 1.0 ), 5.0 );
+			lc26Glint += uWetLampColor[ i ] * ( lc26Cone * lc26Dg * lc26Fr / ( 4.0 * lc26NV * lc26D2 ) );
+`;
+const WET_BEAM_BODY = /* glsl */ `
+			vec4 lc26BP = uWetBeamPos[ i ];
+			vec4 lc26BD = uWetBeamDir[ i ];
+			vec3 lc26BL = lc26BP.xyz - vLc26WorldPos;
+			float lc26BDist = length( lc26BL );
+			float lc26Br = lc26BDist / lc26BD.w;
+			if ( lc26Br >= 1.0 || lc26BP.w <= 0.0 ) continue;
+			lc26BL /= max( lc26BDist, 1e-3 );
+			float lc26BZ = - dot( lc26BL, lc26BD.xyz );
+			float lc26BNL = dot( lc26BN, lc26BL );
+			if ( lc26BZ <= ${Math.cos(CONE_OUTER_RAD).toFixed(4)} || lc26BNL <= 0.0 ) continue;
+			// the cone's edge, soft (near the car it runs across the road)
+			float lc26BCone = smoothstep( ${Math.cos(CONE_OUTER_RAD).toFixed(4)}, ${Math.cos(CONE_OUTER_RAD * BEAM_SHEEN_CONE_SOFT).toFixed(4)}, lc26BZ );
+			// the point's angles off the beam's axis, right and up (the world's up: tangents in degrees)
+			vec3 lc26BRight = vec3( - lc26BD.z, 0.0, lc26BD.x ) * inversesqrt( max( lc26BD.x * lc26BD.x + lc26BD.z * lc26BD.z, 1e-6 ) );
+			vec3 lc26BUp = cross( lc26BRight, lc26BD.xyz );
+			float lc26BShape = lc26WbLowBeam( - dot( lc26BL, lc26BRight ) / lc26BZ * 57.29578, - dot( lc26BL, lc26BUp ) / lc26BZ * 57.29578 );
+			float lc26BWin = 1.0 - lc26Br * lc26Br * lc26Br * lc26Br;
+			float lc26BE = lc26BP.w * ${LOW_BEAM_GAIN.toFixed(2)} * lc26BShape * lc26BCone * lc26BWin * lc26BWin / pow( max( lc26BDist, 0.1 ), 0.8 );
+			lc26BE *= smoothstep( ${BEAM_SHEEN_NEAR_M[0].toFixed(1)}, ${BEAM_SHEEN_NEAR_M[1].toFixed(1)}, lc26BDist );
+			vec3 lc26BH = normalize( lc26BL + lc26BV );
+			float lc26BHt = dot( lc26BH, lc26BT ) / lc26BAy;
+			float lc26BHb = dot( lc26BH, lc26BB ) / lc26BAx;
+			float lc26BHn = dot( lc26BH, lc26BN );
+			float lc26BDen = lc26BHt * lc26BHt + lc26BHb * lc26BHb + lc26BHn * lc26BHn;
+			float lc26BDg = 1.0 / ( PI * lc26BAx * lc26BAy * lc26BDen * lc26BDen );
+			float lc26BG1L = 2.0 * lc26BNL / ( lc26BNL + sqrt( lc26BGa2 + ( 1.0 - lc26BGa2 ) * lc26BNL * lc26BNL ) );
+			lc26Sheen += lc26BE * lc26BDg * lc26BFr * lc26BG1L * lc26BG1V / ( 4.0 * lc26BNV );
+`;
+
+/**
+ * The slots' loop, or (shader-levers.ts `wetform`) a block per slot behind the count: a loop with a break and
+ * continues on uniforms drew slowly under ANGLE over Metal (the cars' floodlights' cost ~27 ms a frame)
+ */
+function wetSlots(body: string, slots: number, count: string): string {
+  if (!leverOn("wetform")) return `\t\tfor ( int i = 0; i < ${slots}; i ++ ) {\n\t\t\tif ( float( i ) >= ${count} ) break;\n${body}\t\t}`;
+  return Array.from({ length: slots }, (_, k) => `\t\tif ( ${count} > ${k}.5 ) {${unrollSlot(body, k)}\t\t}`).join("\n");
+}
+
 const FRAGMENT_PATCHES: readonly Patch[] = [
 	["#include <common>", "#include <common>\n" + FRAGMENT_HELPERS_GLSL],
 	[
@@ -935,28 +997,7 @@ if ( uAsphaltDetail > 0.5 ) {
 		vec3 lc26Bt = cross( lc26LN, lc26T );
 		float lc26A = max( material.roughness * material.roughness, 0.002 );
 		vec3 lc26Glint = vec3( 0.0 );
-		for ( int i = 0; i < ${WET_LAMP_SLOTS}; i ++ ) {
-			if ( float( i ) >= uWetLampCount ) break;
-			vec3 lc26L = uWetLampPos[ i ].xyz - vLc26WorldPos;
-			float lc26D2 = max( dot( lc26L, lc26L ), 0.04 );
-			float lc26D = sqrt( lc26D2 );
-			lc26L /= lc26D;
-			if ( dot( lc26LN, lc26L ) <= 0.0 ) continue;
-			// a headlight lights only inside its cone
-			vec4 lc26Beam = uWetLampDir[ i ];
-			float lc26Cone = lc26Beam.w < -1.5 ? 1.0 : smoothstep( lc26Beam.w, mix( lc26Beam.w, 1.0, 0.5 ), dot( -lc26L, lc26Beam.xyz ) );
-			if ( lc26Cone <= 0.0 ) continue;
-			float lc26Ax = min( 1.0, lc26A + 0.5 * uWetLampPos[ i ].w / lc26D );
-			float lc26Ay = min( 1.0, lc26Ax * ${STREAK_STRETCH.toFixed(1)} );
-			vec3 lc26H = normalize( lc26L + lc26LV );
-			float lc26Ht = dot( lc26H, lc26T ) / lc26Ay;
-			float lc26Hb = dot( lc26H, lc26Bt ) / lc26Ax;
-			float lc26Hn = dot( lc26H, lc26LN );
-			float lc26Den = lc26Ht * lc26Ht + lc26Hb * lc26Hb + lc26Hn * lc26Hn;
-			float lc26Dg = 1.0 / ( PI * lc26Ax * lc26Ay * lc26Den * lc26Den );
-			float lc26Fr = 0.02 + 0.98 * pow( 1.0 - clamp( dot( lc26LV, lc26H ), 0.0, 1.0 ), 5.0 );
-			lc26Glint += uWetLampColor[ i ] * ( lc26Cone * lc26Dg * lc26Fr / ( 4.0 * lc26NV * lc26D2 ) );
-		}
+${wetSlots(WET_LAMP_BODY, WET_LAMP_SLOTS, "uWetLampCount")}
 		reflectedLight.directSpecular += lc26Glint * lc26Mirror;
 	}
 	// The beams' pools on the wet road: the broad, rough share of the water's microfacets (ripples, the aggregate's tops
@@ -980,36 +1021,7 @@ if ( uAsphaltDetail > 0.5 ) {
 		float lc26BFr = 0.02 + 0.98 * pow( 1.0 - lc26BNV, 5.0 );
 		float lc26BCover = clamp( ${BEAM_SHEEN_COVER[0].toFixed(2)} + ${BEAM_SHEEN_COVER[1].toFixed(2)} * lc26ValueNoise( vLc26WorldPos.xz / ${BEAM_SHEEN_COVER[2].toFixed(2)} ) + ${BEAM_SHEEN_COVER[3].toFixed(2)} * lc26ValueNoise( vLc26WorldPos.xz / ${BEAM_SHEEN_COVER[4].toFixed(2)} + 7.3 ), 0.1, 1.4 );
 		float lc26Sheen = 0.0;
-		for ( int i = 0; i < ${WET_BEAM_SLOTS}; i ++ ) {
-			if ( float( i ) >= uWetBeamCount ) break;
-			vec4 lc26BP = uWetBeamPos[ i ];
-			vec4 lc26BD = uWetBeamDir[ i ];
-			vec3 lc26BL = lc26BP.xyz - vLc26WorldPos;
-			float lc26BDist = length( lc26BL );
-			float lc26Br = lc26BDist / lc26BD.w;
-			if ( lc26Br >= 1.0 || lc26BP.w <= 0.0 ) continue;
-			lc26BL /= max( lc26BDist, 1e-3 );
-			float lc26BZ = - dot( lc26BL, lc26BD.xyz );
-			float lc26BNL = dot( lc26BN, lc26BL );
-			if ( lc26BZ <= ${Math.cos(CONE_OUTER_RAD).toFixed(4)} || lc26BNL <= 0.0 ) continue;
-			// the cone's edge, soft (near the car it runs across the road)
-			float lc26BCone = smoothstep( ${Math.cos(CONE_OUTER_RAD).toFixed(4)}, ${Math.cos(CONE_OUTER_RAD * BEAM_SHEEN_CONE_SOFT).toFixed(4)}, lc26BZ );
-			// the point's angles off the beam's axis, right and up (the world's up: tangents in degrees)
-			vec3 lc26BRight = vec3( - lc26BD.z, 0.0, lc26BD.x ) * inversesqrt( max( lc26BD.x * lc26BD.x + lc26BD.z * lc26BD.z, 1e-6 ) );
-			vec3 lc26BUp = cross( lc26BRight, lc26BD.xyz );
-			float lc26BShape = lc26WbLowBeam( - dot( lc26BL, lc26BRight ) / lc26BZ * 57.29578, - dot( lc26BL, lc26BUp ) / lc26BZ * 57.29578 );
-			float lc26BWin = 1.0 - lc26Br * lc26Br * lc26Br * lc26Br;
-			float lc26BE = lc26BP.w * ${LOW_BEAM_GAIN.toFixed(2)} * lc26BShape * lc26BCone * lc26BWin * lc26BWin / pow( max( lc26BDist, 0.1 ), 0.8 );
-			lc26BE *= smoothstep( ${BEAM_SHEEN_NEAR_M[0].toFixed(1)}, ${BEAM_SHEEN_NEAR_M[1].toFixed(1)}, lc26BDist );
-			vec3 lc26BH = normalize( lc26BL + lc26BV );
-			float lc26BHt = dot( lc26BH, lc26BT ) / lc26BAy;
-			float lc26BHb = dot( lc26BH, lc26BB ) / lc26BAx;
-			float lc26BHn = dot( lc26BH, lc26BN );
-			float lc26BDen = lc26BHt * lc26BHt + lc26BHb * lc26BHb + lc26BHn * lc26BHn;
-			float lc26BDg = 1.0 / ( PI * lc26BAx * lc26BAy * lc26BDen * lc26BDen );
-			float lc26BG1L = 2.0 * lc26BNL / ( lc26BNL + sqrt( lc26BGa2 + ( 1.0 - lc26BGa2 ) * lc26BNL * lc26BNL ) );
-			lc26Sheen += lc26BE * lc26BDg * lc26BFr * lc26BG1L * lc26BG1V / ( 4.0 * lc26BNV );
-		}
+${wetSlots(WET_BEAM_BODY, WET_BEAM_SLOTS, "uWetBeamCount")}
 		reflectedLight.directSpecular += vec3( ${BEAM_SHEEN_COLOR.map((c) => c.toFixed(2)).join(", ")} ) * ( lc26Sheen * lc26BCover * lc26Mirror * ${BEAM_SHEEN_SHARE.toFixed(2)} );
 	}
 #endif
