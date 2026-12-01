@@ -465,12 +465,6 @@ export function sampleProbeGrid(layout: ProbeGridLayout, data: ProbeGridData, po
 
 // --- The grid on the materials -----------------------------------------------------------------------------------
 
-/**
- * Keep the probe grid active during offscreen WebGL passes (reflection probe & mirrors) by default so tunnel
- * reflections and rear-view mirrors match today's look. Set `false` to skip probe-grid lookups in offscreen WebGL passes.
- */
-export const PROBE_GRID_OFFSCREEN_WEBGL = true;
-
 /** The uniforms both renderers read (WebGL's patch and WebGPU's twin share these `{ value }` objects) */
 export interface ProbeGridUniforms {
   uLcProbeA: { value: THREE.DataTexture };
@@ -1043,25 +1037,6 @@ export class ProbeGrid {
     this.baked = true;
   }
 
-  /** Offscreen WebGL pass nesting count and saved strength so probe/mirror passes can zero the uniform allocation-free */
-  private offscreenDepth = 0;
-  private offscreenSaved = 0;
-
-  /** Temporarily zeroes `uLcProbeStrength` during an offscreen WebGL pass (reflection probe / mirrors) */
-  beginOffscreen(): void {
-    if (this.offscreenDepth++ === 0) {
-      this.offscreenSaved = this.uniforms.uLcProbeStrength.value;
-      this.uniforms.uLcProbeStrength.value = 0;
-    }
-  }
-
-  /** Restores `uLcProbeStrength` after an offscreen WebGL pass */
-  endOffscreen(): void {
-    if (this.offscreenDepth > 0 && --this.offscreenDepth === 0) {
-      this.uniforms.uLcProbeStrength.value = this.offscreenSaved;
-    }
-  }
-
   /** On or off (the `probes` rung and `?light-probes=off`): fades, no recompile */
   setEnabled(on: boolean): void {
     this.enabled = on;
@@ -1083,9 +1058,7 @@ export class ProbeGrid {
     const target = this.baked && this.enabled && hasCover ? 1 : 0;
     const step = dtS / PROBES.fadeS;
     this.fade = target > this.fade ? Math.min(target, this.fade + step) : Math.max(target, this.fade - step);
-    const strength = this.fade * this.fade * (3 - 2 * this.fade);
-    if (this.offscreenDepth > 0) this.offscreenSaved = strength;
-    else this.uniforms.uLcProbeStrength.value = strength;
+    this.uniforms.uLcProbeStrength.value = this.fade * this.fade * (3 - 2 * this.fade);
     if (sun) this.uniforms.uLcProbeSun.value.copy(sun.color).multiplyScalar(sun.intensity * PROBES.bounceAlbedo);
   }
 
