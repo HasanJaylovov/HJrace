@@ -172,12 +172,15 @@ function laneFrame(lane: PitLaneWallMask & { readonly py: ArrayLike<number> }, s
  *   it and seated 2 cm under it where they meet, so it never stands proud of the asphalt. Null when nothing is missing.
  * - `edges`: walls where that ground ends in a drop-off (no ground within `PIT_VOID_DROP_M` under the lane for at least
  *   `PIT_EDGE_MIN_VOID_M`), searched up to `PIT_EDGE_SEARCH_M` past its edge, never on or beside the lap's road (that edge
- *   is the circuit's). Null when the pit ground has no such edge.
+ *   is the circuit's). Null when the pit ground has no such edge. The pit road (`buildPitRoad`, as `pitRoad`) is ground
+ *   for this too: where the drawn road runs on past the circuit's own ground, it is no drop-off (Monaco's and Okayama's
+ *   pit entries had a wall standing on the drawn road 5.7 m either side of the lane, where the converted ground ended).
  */
 function buildPitLaneGround(
   ground: TrackColliderQuery,
   pitLane: PitGroundLane | null | undefined,
-  track?: { projectWorldToTrack(x: number, z: number, hintS?: number): { s: number; lateralOffset: number; sample: { width: number } } }
+  track?: { projectWorldToTrack(x: number, z: number, hintS?: number): { s: number; lateralOffset: number; sample: { width: number } } },
+  pitRoad?: TrackColliderQuery | null
 ): { bridge: THREE.Mesh | null; edges: THREE.Mesh | null } {
   const none = { bridge: null, edges: null };
   if (!pitLane || pitLane.px.length < 2) return none;
@@ -300,9 +303,14 @@ function buildPitLaneGround(
     }
   }
 
-  // Pass 4: upward-facing (+Y) quads only over cells that touch a missing sample; grounded corners sit 2 cm under the
-  // real ground so the bridge never stands proud of the asphalt
+  // Pass 4: upward-facing (+Y) triangles only where one of their own corners is a missing sample and the pit road does
+  // not lie under their centre (it is the ground there); grounded corners sit 2 cm under the real ground so the bridge
+  // never stands proud of the asphalt. A whole cell laid for one missing corner lay over more of the ground beside the
+  // hole, and won over it 2 cm under (the Sachsenring short course's pit exit: a dip at the lap's edge)
   const bridgePos: number[] = [];
+  const roadHit = createGroundHit();
+  /** The pit road under a triangle's centre: it is the ground there */
+  const roadOver = (x: number, z: number, y: number) => !!pitRoad && pitRoad.query(x, z, y + 1, roadHit) && roadHit.height >= y - 1;
   if (holeCount > 0) {
     const pos = bridgePos;
     for (let k = 0; k + 1 < mCount; k++) {
@@ -329,8 +337,12 @@ function buildPitLaneGround(
         const y10 = gridH[i10] - (gridMiss[i10] ? 0 : 0.02);
         const y11 = gridH[i11] - (gridMiss[i11] ? 0 : 0.02);
         // Counter-clockwise from above so face normals point +Y (upward)
-        pos.push(aLx, y00, aLz, bRx, y11, bRz, bLx, y10, bLz);
-        pos.push(aLx, y00, aLz, aRx, y01, aRz, bRx, y11, bRz);
+        if ((gridMiss[i00] || gridMiss[i11] || gridMiss[i10]) && !roadOver((aLx + bRx + bLx) / 3, (aLz + bRz + bLz) / 3, (y00 + y11 + y10) / 3)) {
+          pos.push(aLx, y00, aLz, bRx, y11, bRz, bLx, y10, bLz);
+        }
+        if ((gridMiss[i00] || gridMiss[i01] || gridMiss[i11]) && !roadOver((aLx + aRx + bRx) / 3, (aLz + aRz + bRz) / 3, (y00 + y01 + y11) / 3)) {
+          pos.push(aLx, y00, aLz, aRx, y01, aRz, bRx, y11, bRz);
+        }
       }
     }
   }
@@ -362,7 +374,9 @@ function buildPitLaneGround(
       for (let o = reach + PIT_EDGE_STEP_M; o <= reach + PIT_EDGE_SEARCH_M + 1e-6; o += PIT_EDGE_STEP_M) {
         const x = cx[k] + rx[k] * o * sign;
         const z = cz[k] + rz[k] * o * sign;
-        const grounded = ground.query(x, z, refY + PIT_EDGE_PROBE_UP_M, hit) && hit.height >= refY - PIT_VOID_DROP_M;
+        const grounded =
+          (ground.query(x, z, refY + PIT_EDGE_PROBE_UP_M, hit) && hit.height >= refY - PIT_VOID_DROP_M) ||
+          (!!pitRoad && pitRoad.query(x, z, refY + PIT_EDGE_PROBE_UP_M, hit) && hit.height >= refY - PIT_VOID_DROP_M);
         if (grounded) {
           // A seam (a gap narrower than a drop-off, ground again past it) is bridged: a wheel could drop into it
           if (!Number.isNaN(voidFrom)) seams.push(k, sign * lastO, lastY, sign * o, hit.height);
@@ -415,7 +429,8 @@ function buildPitLaneGround(
     bridge = new THREE.Mesh(geom);
     bridge.name = 'Track_Surface_Pitlane_Bridge';
     bridge.visible = false;
-    bridge.userData = { surface: 'pitlane' };
+    // Ground only where there is none (`fallbackGround`): over the ground beside a hole it is not driven on
+    bridge.userData = { surface: 'pitlane', fallbackGround: true };
   }
 
   let edges: THREE.Mesh | null = null;
@@ -1190,6 +1205,166 @@ function anchorPitRoad(Y: Float64Array, gap: Uint8Array, groundY: Float64Array, 
 }
 
 /**
+ * A converted wall stands on the pit road when the pit road lies these far either side of it at one height (m): a wall
+ * closing a hole in the pit road has none past it
+ */
+const PIT_WALL_SIDE_M = [0.6, 1.5];
+const PIT_WALL_LEVEL_M = 0.15;
+/** ... and it is drawn when the drawn model has an upright face this close to it, 0.15-2.5 m over the road (m) */
+const PIT_WALL_DRAWN_M = 0.3;
+
+/**
+ * The converted physics' walls (`Track_Collider_Wall_*`) standing on the pit road with nothing drawn along them: walls
+ * across or along the drawn pit road that no one can see (Oschersleben's 5-6 m off its lane on either side of its pit
+ * exit line, over the drawn asphalt). The pit road (`roadGround`, its pit lane and verge layers, not the margin by the
+ * lap) lies on both sides of such a wall at one height (`PIT_WALL_SIDE_M`, `PIT_WALL_LEVEL_M`), the wall reaches from
+ * under a car to over it, and the drawn model has no upright face within `PIT_WALL_DRAWN_M` of it. A filter for `TrackWallQuery`'s
+ * converted segments, or undefined when there are none
+ */
+function invisiblePitWalls(
+  root: THREE.Object3D,
+  own: TrackWallQuery,
+  roadGround: TrackColliderQuery,
+  pitLane: PitGroundLane
+): ((ax: number, az: number, bx: number, bz: number) => boolean) | undefined {
+  const segs = own.segments;
+  const hit = createGroundHit();
+  const other = createGroundHit();
+  const onRoad = (h: typeof hit) => h.source === 'Track_Surface_Pitlane_Road' || h.source === 'Track_Surface_Pitlane_Verge';
+  const { cum, leaveM, rejoinM } = pitLane;
+  const total = cum[pitLane.px.length - 1];
+  const frame = laneFrame(pitLane, Math.max(0, leaveM - 25), Math.min(total, rejoinM + 25), 2);
+  const buf = new Int32Array(4096);
+  const seen = new Set<number>();
+  const cand: number[] = [];
+  const candY: number[] = [];
+  for (let k = 0; k < frame.count; k++) {
+    const n = own.near(frame.cx[k], frame.cz[k], PIT_ROAD_EDGE_M + 6, buf);
+    for (let q = 0; q < n; q++) {
+      const i = buf[q];
+      if (seen.has(i)) continue;
+      seen.add(i);
+      const o = i * WALL_SEGMENT_STRIDE;
+      const ax = segs[o];
+      const az = segs[o + 1];
+      const bx = segs[o + 2];
+      const bz = segs[o + 3];
+      const len = Math.hypot(bx - ax, bz - az);
+      if (!(len > 1e-3)) continue;
+      const nx = -(bz - az) / len;
+      const nz = (bx - ax) / len;
+      let standing = 0;
+      let y = 0;
+      for (const t of [0.15, 0.5, 0.85]) {
+        const mx = ax + (bx - ax) * t;
+        const mz = az + (bz - az) * t;
+        const top = segs[o + 5];
+        let both = true;
+        for (const d of PIT_WALL_SIDE_M) {
+          both =
+            roadGround.query(mx + nx * d, mz + nz * d, top, hit) &&
+            roadGround.query(mx - nx * d, mz - nz * d, top, other) &&
+            onRoad(hit) &&
+            onRoad(other) &&
+            Math.abs(hit.height - other.height) <= PIT_WALL_LEVEL_M;
+          if (!both) break;
+        }
+        if (!both) continue;
+        if (segs[o + 4] > hit.height + 0.2 || segs[o + 5] < hit.height + 1) continue;
+        standing++;
+        y = hit.height;
+      }
+      if (standing < 2) continue;
+      cand.push(i);
+      candY.push(y);
+    }
+  }
+  if (!cand.length) return undefined;
+  // The drawn model's upright faces near the candidates
+  const drawnNear = new Uint8Array(cand.length);
+  let x0 = Infinity;
+  let x1 = -Infinity;
+  let z0 = Infinity;
+  let z1 = -Infinity;
+  for (const i of cand) {
+    const o = i * WALL_SEGMENT_STRIDE;
+    x0 = Math.min(x0, segs[o], segs[o + 2]);
+    x1 = Math.max(x1, segs[o], segs[o + 2]);
+    z0 = Math.min(z0, segs[o + 1], segs[o + 3]);
+    z1 = Math.max(z1, segs[o + 1], segs[o + 3]);
+  }
+  x0 -= 1;
+  x1 += 1;
+  z0 -= 1;
+  z1 += 1;
+  const a = new THREE.Vector3();
+  const b = new THREE.Vector3();
+  const c = new THREE.Vector3();
+  const box = new THREE.Box3();
+  const r2 = PIT_WALL_DRAWN_M * PIT_WALL_DRAWN_M;
+  root.updateMatrixWorld(true);
+  root.traverse((obj) => {
+    if (obj.name !== 'Track_Model') return;
+    obj.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh || !mesh.geometry) return;
+      const geom = mesh.geometry as THREE.BufferGeometry;
+      const pos = geom.getAttribute('position');
+      if (!pos) return;
+      if (!geom.boundingBox) geom.computeBoundingBox();
+      box.copy(geom.boundingBox!).applyMatrix4(mesh.matrixWorld);
+      if (box.max.x < x0 || box.min.x > x1 || box.max.z < z0 || box.min.z > z1) return;
+      // Only a mesh reaching one of the walls (most of a circuit's scenery is nowhere near them)
+      let reaches = false;
+      for (let k = 0; k < cand.length && !reaches; k++) {
+        const o2 = cand[k] * WALL_SEGMENT_STRIDE;
+        reaches =
+          box.max.x >= Math.min(segs[o2], segs[o2 + 2]) - PIT_WALL_DRAWN_M &&
+          box.min.x <= Math.max(segs[o2], segs[o2 + 2]) + PIT_WALL_DRAWN_M &&
+          box.max.z >= Math.min(segs[o2 + 1], segs[o2 + 3]) - PIT_WALL_DRAWN_M &&
+          box.min.z <= Math.max(segs[o2 + 1], segs[o2 + 3]) + PIT_WALL_DRAWN_M;
+      }
+      if (!reaches) return;
+      const idx = geom.getIndex();
+      const n = idx ? idx.count : pos.count;
+      for (let t = 0; t + 2 < n; t += 3) {
+        a.fromBufferAttribute(pos, idx ? idx.getX(t) : t).applyMatrix4(mesh.matrixWorld);
+        b.fromBufferAttribute(pos, idx ? idx.getX(t + 1) : t + 1).applyMatrix4(mesh.matrixWorld);
+        c.fromBufferAttribute(pos, idx ? idx.getX(t + 2) : t + 2).applyMatrix4(mesh.matrixWorld);
+        const px = (a.x + b.x + c.x) / 3;
+        const pz = (a.z + b.z + c.z) / 3;
+        if (px < x0 || px > x1 || pz < z0 || pz > z1) continue;
+        const ny = (b.z - a.z) * (c.x - a.x) - (b.x - a.x) * (c.z - a.z);
+        const len = Math.hypot((b.y - a.y) * (c.z - a.z) - (b.z - a.z) * (c.y - a.y), ny, (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x));
+        if (!(len > 1e-9) || Math.abs(ny) > 0.7 * len) continue;
+        const py = (a.y + b.y + c.y) / 3;
+        for (let k = 0; k < cand.length; k++) {
+          if (drawnNear[k]) continue;
+          if (py < candY[k] + 0.15 || py > candY[k] + 2.5) continue;
+          const o2 = cand[k] * WALL_SEGMENT_STRIDE;
+          const ax = segs[o2];
+          const az = segs[o2 + 1];
+          const dx = segs[o2 + 2] - ax;
+          const dz = segs[o2 + 3] - az;
+          const l2 = dx * dx + dz * dz;
+          const u = l2 > 0 ? Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / l2)) : 0;
+          if ((ax + u * dx - px) ** 2 + (az + u * dz - pz) ** 2 <= r2) drawnNear[k] = 1;
+        }
+      }
+    });
+  });
+  const key = (ax: number, az: number, bx: number, bz: number) => `${Math.round(ax * 50)},${Math.round(az * 50)},${Math.round(bx * 50)},${Math.round(bz * 50)}`;
+  const drop = new Set<string>();
+  for (let k = 0; k < cand.length; k++) {
+    if (drawnNear[k]) continue;
+    const o = cand[k] * WALL_SEGMENT_STRIDE;
+    drop.add(key(segs[o], segs[o + 1], segs[o + 2], segs[o + 3]));
+  }
+  if (!drop.size) return undefined;
+  return (ax, az, bx, bz) => drop.has(key(ax, az, bx, bz));
+}
+
+/**
  * The active circuit's ground and barrier colliders for its loaded track root, built once and shared by the scene,
  * every car model and the AI field
  */
@@ -1207,18 +1382,25 @@ export function trackColliders(root: THREE.Object3D): TrackColliders {
           prepare: (r) => applyDrawnSurfaceRules(r, track, mesh?.roadMaterials, undefined, getActiveSurfaceTable()),
         })
       : null;
-    const buildWalls = (edges: THREE.Mesh | null) => {
+    const buildWalls = (edges: THREE.Mesh | null, unseen?: (ax: number, az: number, bx: number, bz: number) => boolean) => {
       if (edges) root.add(edges);
-      const built = TrackWallQuery.fromTrackRoot(root, mesh?.barrierMeshes, roadFacing, pitLaneWallExcluder(track.pitLane));
+      const lane = pitLaneWallExcluder(track.pitLane);
+      const exclude = unseen && lane ? (ax: number, az: number, bx: number, bz: number) => lane(ax, az, bx, bz) || unseen(ax, az, bx, bz) : lane;
+      const built = TrackWallQuery.fromTrackRoot(root, mesh?.barrierMeshes, roadFacing, exclude);
       if (edges) root.remove(edges);
       return built;
     };
     let walls: TrackWallQuery;
     if (ground && track.pitLane) {
-      const { bridge, edges } = buildPitLaneGround(ground, track.pitLane, track);
-      walls = buildWalls(edges);
-      // The pit road knows the walls, to lie near the lap only behind one
-      const road = buildPitRoad(root, ground, track.pitLane, track, walls);
+      // The pit road knows the circuit's walls, to lie near the lap only behind one; the pit ground's edges know the pit
+      // road, so none stands where the drawn road runs on past the circuit's own ground
+      const own = buildWalls(null);
+      const road = buildPitRoad(root, ground, track.pitLane, track, own);
+      const roadGround = road.length ? new TrackColliderQuery(road.map((object) => ({ object })), getActiveSurfaceTable()) : null;
+      const { bridge, edges } = buildPitLaneGround(ground, track.pitLane, track, roadGround);
+      // The converted walls no one can see standing on the pit road are left out
+      const unseen = roadGround ? invisiblePitWalls(root, own, roadGround, track.pitLane) : undefined;
+      walls = edges || unseen ? buildWalls(edges, unseen) : own;
       const added = [bridge, ...road].filter((m): m is THREE.Mesh => m !== null);
       if (added.length) {
         root.add(...added);
