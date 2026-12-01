@@ -186,7 +186,7 @@
   "garage.dialDiffEntry": "Differential setting when entering a corner (off throttle).",
   "garage.dialDiffExit": "Differential setting when leaving a corner (on throttle).",
   "garage.dialEngineMap": "Engine power mode.",
-  "garage.assistOff": "Assist level shown in the Garage: no assists.",
+  "garage.assistOff": "Assist level shown in the Garage, the same words as Settings > Driving's Pro button: no driver aids, only the traction control and ABS the real car has.",
   "garage.assistTcAbs": "Assist level: traction control and anti-lock brakes. Usually kept as TC + ABS.",
   "garage.assistFull": "Assist level: every assist on.",
   "garage.tabAero": "Short tab name for the aerodynamics page.",

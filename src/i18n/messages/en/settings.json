@@ -95,13 +95,13 @@
       "details": {
         "beginner": "Full TC & ABS, racing line, steering assist",
         "intermediate": "TC & ABS, racing line",
-        "sim": "No TC, no racing line, ABS where fitted"
+        "sim": "No racing line; TC and ABS where fitted"
       }
     },
     "assistPreset": {
       "label": "Traction control & ABS",
       "options": {
-        "pro": "TC off",
+        "pro": "Car’s own",
         "semi_pro": "TC + ABS",
         "assisted": "Full"
       }
