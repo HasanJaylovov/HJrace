@@ -2542,6 +2542,8 @@ export class DriveSession {
                 : (resolveGtTyreBrand(typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("tyres") : null) ??
                   defaultGtTyreBrand(def.id, def.classId)),
             skin: skinFor(car),
+            // WebGL: the rigid bodywork casts through one twin per face side (WebGPU has its own: car-shadow-caster.ts)
+            shadowTwin: !prepared,
           })
         : model.gt3Cockpit
           ? createGt3CarRig()
