@@ -6,7 +6,6 @@ import { DETAIL_LAYER, SHADOW_PROXY_LAYER } from "@/lib/render/layers";
 import { applySceneryDetail, sceneryKind } from "@/lib/render/scenery-detail";
 import { leafShading } from "./leaf-shading";
 import { registerCutout } from "./alpha-coverage";
-import { nodePatchesActive } from "./node-patches";
 
 /**
  * Trackside scenery that replaces some of a circuit's own (public/tracks/<id>/scenery/*.glb). Each file's root
@@ -48,32 +47,10 @@ let quality: Quality = "high";
  * is the furthest density goes without a new foliage file
  */
 export const ULTRA_REACH = 1.6;
-/**
- * Visible-variant toggle for tiered WebGL foliage LOD reach (`low: 0.6`, `medium: 0.8`, `high: 1.0`).
- * Keeps today's uniform `1.0` reach by default; set `true` to A/B test tighter Low/Medium foliage reach.
- */
-export const USE_TIERED_SCENERY_REACH = false;
-/** Per-quality foliage LOD/cutoff reach scale used when `USE_TIERED_SCENERY_REACH` is enabled */
-export const SCENERY_REACH_BY_QUALITY: Readonly<Record<Quality, number>> = {
-  high: 1,
-  medium: 0.8,
-  low: 0.6,
-};
-/**
- * Visible-variant toggle for forcing `FrontSide` on opaque foliage bark/trunks even when the GLB authors
- * `doubleSided: true` (e.g. RISE's `bark05_0Mat` whose simplified LOD3 trunk has back-facing faces). Opaque materials
- * authored with `doubleSided: false` always keep `FrontSide` regardless of this toggle.
- */
-export const FORCE_OPAQUE_TRUNK_FRONTSIDE = false;
 let reach = 1;
 const meshes = new Set<THREE.InstancedMesh>();
 const tileLods = new Set<TileLod>();
 const farBatches = new Set<FarTileBatch>();
-
-/** Reach scale for a non-Ultra graphics quality (`1.0` by default; tiered when `USE_TIERED_SCENERY_REACH` is true) */
-export function sceneryReachForQuality(q: Quality): number {
-  return USE_TIERED_SCENERY_REACH ? SCENERY_REACH_BY_QUALITY[q] : 1;
-}
 
 function applyDensity(mesh: THREE.InstancedMesh): void {
   const full = mesh.userData.sceneryFullCount as number;
@@ -84,11 +61,7 @@ function applyDensity(mesh: THREE.InstancedMesh): void {
 export function setSceneryDensity(q: Quality): void {
   quality = q;
   for (const m of meshes) applyDensity(m);
-  const onWebGPU = nodePatchesActive();
-  for (const b of farBatches) {
-    if (!onWebGPU) b.mesh.receiveShadow = !b.viewOnly && quality !== "low";
-    b.dirty = true;
-  }
+  for (const b of farBatches) b.dirty = true;
 }
 
 /** How far out the trees keep their detail: 1, or ULTRA_REACH on Ultra (remembered for scenery that loads later) */
@@ -150,12 +123,8 @@ export function attachSceneryInstances(trackRoot: THREE.Object3D, scenery: THREE
     mesh.userData.sceneryFullCount = mesh.count;
     mesh.computeBoundingSphere();
     for (const mat of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
-      // Leaf cards are alpha-tested (or blended) and seen from both sides; opaque trunks must not be forced DoubleSide
-      if (mat.alphaTest > 0 || mat.transparent) {
-        mat.side = THREE.DoubleSide;
-      } else if (!nodePatchesActive() && FORCE_OPAQUE_TRUNK_FRONTSIDE) {
-        mat.side = THREE.FrontSide;
-      }
+      // Leaf cards are alpha-tested and seen from both sides
+      mat.side = THREE.DoubleSide;
       leafShading(mat);
       registerCutout(mat);
     }
@@ -199,7 +168,6 @@ interface FarBatchSlot {
 class FarTileBatch {
   readonly mesh: THREE.InstancedMesh;
   readonly slots: FarBatchSlot[] = [];
-  readonly viewOnly: boolean;
   dirty = false;
 
   constructor(
@@ -211,13 +179,10 @@ class FarTileBatch {
     name: string,
     castShadow = false
   ) {
-    this.viewOnly = viewOnly;
     const pool = new THREE.InstancedMesh(geometry, material, capacity);
     pool.name = name;
     pool.castShadow = castShadow;
-    // WebGL sun shadows stop at 250 m (and Low disables them), so viewOnly (>360 m) & Low batches skip shadow sampling;
-    // Ultra WebGPU's 4 cascades reach 700 m and keep receiveShadow enabled
-    pool.receiveShadow = nodePatchesActive() ? true : !viewOnly && quality !== "low";
+    pool.receiveShadow = true;
     pool.frustumCulled = true;
     pool.count = 0;
     // Static usage: the buffers change only when sync() repacks them, which bumps their versions. WebGPU re-uploads a

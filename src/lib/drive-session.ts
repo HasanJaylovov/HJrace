@@ -154,7 +154,7 @@ import { OffroadMap } from "@/lib/render/offroad-map";
 import { offroadUniforms } from "@/lib/render/offroad-uniforms";
 import { GrassEdge, type GpuReadback } from "@/lib/render/grass-edge";
 import { applyRetroreflection, retroUniforms, updateRetroBeams } from "@/lib/render/retroreflection";
-import { sceneryReachForQuality, setSceneryReach, ULTRA_REACH } from "@/lib/render/scenery-instances";
+import { setSceneryReach, ULTRA_REACH } from "@/lib/render/scenery-instances";
 import { setSurfaceDetailQuality, surfaceMotion, surfaceQuality } from "@/lib/render/surface-detail";
 import { setTracksideWetness } from "@/lib/render/trackside-wet";
 import { createGradeLut } from "@/lib/render/grade-lut";
@@ -3232,7 +3232,7 @@ export class DriveSession {
       grassWanted = offroadWanted && plan.grass === true;
       grassEdge?.setEnabled(grassWanted);
       // Ultra's trees keep their detail further out
-      setSceneryReach(webgpuKit !== null && g.quality === "ultra" && plan.reach === true ? ULTRA_REACH : sceneryReachForQuality(drawn));
+      setSceneryReach(webgpuKit !== null && g.quality === "ultra" && plan.reach === true ? ULTRA_REACH : 1);
       // Ultra's moving water in the harbour, ponds and pools (WebGPU)
       setCircuitWater(webgpuKit !== null && plan.water === true);
       // Ultra's darker contact shadows under the cars (its sky fills the cars' shadows more)
@@ -8024,7 +8024,7 @@ export class DriveSession {
           crowdCars.length = 0;
           crowdCars.push(carRig.root.position);
           visualFx.forEachOpponentRoot((r) => void crowdCars.push(r.position));
-          crowds.update(nowMs, camera, crowdCars, nightShareOf(skyConditions.elevationDeg), screensNow !== null || renderer.xr.isPresenting);
+          crowds.update(nowMs, camera, crowdCars, nightShareOf(skyConditions.elevationDeg));
         }
         // The cars' spray takes the same lights (render/tyre-spray.ts)
         visualFx.spray.setLight(rainLight, skyLight);
