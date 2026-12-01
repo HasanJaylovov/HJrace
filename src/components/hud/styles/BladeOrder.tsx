@@ -249,20 +249,28 @@ const OrderRows = React.memo(function OrderRows({ t, w, compound, gaps }: OrderR
   );
 }, sameOrderRowsProps);
 
+// The track-limits status is one object changed in place every frame (track-limits.ts), so the footer takes its
+// plain values: a memo comparing the object would never see a strike
 const OrderFooter = React.memo(function OrderFooter({
-  limits,
+  hasLimits,
+  warnings,
+  strikesPerPenalty,
+  penaltyS,
   w,
   weather,
 }: {
-  limits: CarTelemetry["trackLimits"];
+  hasLimits: boolean;
+  warnings: number;
+  strikesPerPenalty: number;
+  penaltyS: number;
   w: Words;
   weather: WeatherHudState | null | undefined;
 }) {
   const units = useUnits();
-  if (!weather && !limits) return null;
+  if (!weather && !hasLimits) return null;
   // The strike cycle towards the next penalty, or a points ladder's meter towards its next step
-  const count = limits ? limits.warnings : 0;
-  const of = limits ? Math.max(1, limits.strikesPerPenalty) : 0;
+  const count = hasLimits ? warnings : 0;
+  const of = hasLimits ? Math.max(1, strikesPerPenalty) : 0;
   return (
     <div className={`flex h-[26px] items-center gap-3 border-t border-white/12 px-3 ${DEEP}`}>
       {weather ? (
@@ -284,9 +292,9 @@ const OrderFooter = React.memo(function OrderFooter({
           </span>
         </div>
       ) : null}
-      {limits ? (
+      {hasLimits ? (
         <span className="ml-auto inline-flex shrink-0 items-center gap-1.5" aria-label={w.limitsSpoken(count, of)}>
-          {limits.penaltyS > 0 ? <b className="lc-mono text-[12px] leading-none font-bold text-lc-loss">{w.penalty(limits.penaltyS)}</b> : null}
+          {penaltyS > 0 ? <b className="lc-mono text-[12px] leading-none font-bold text-lc-loss">{w.penalty(penaltyS)}</b> : null}
           <span className={`${LBL} inline-flex items-baseline gap-1.5`}>
             {w.limits}
             <b className={`text-[12px] tracking-[0.04em] ${count > 0 ? "text-lc-caution" : "text-lc-chalk"}`}>
@@ -315,32 +323,25 @@ interface BladeOrderProps {
   weather: WeatherHudState | null | undefined;
 }
 
-function sameBladeOrderProps(prev: BladeOrderProps, next: BladeOrderProps): boolean {
-  return (
-    prev.w === next.w &&
-    prev.compound === next.compound &&
-    prev.lapInvalid === next.lapInvalid &&
-    prev.gaps === next.gaps &&
-    prev.weather === next.weather &&
-    prev.t.race === next.t.race &&
-    prev.t.lapCount === next.t.lapCount &&
-    prev.t.outLap === next.t.outLap &&
-    prev.t.trackLimits === next.t.trackLimits &&
-    Boolean(prev.t.qualifying) === Boolean(next.t.qualifying) &&
-    Boolean(prev.t.timeTrial) === Boolean(next.t.timeTrial)
-  );
-}
-
 /** The order window: header (session, lap, flag state), the leader and the cars round the player, footer (weather, limits) */
-export const BladeOrder = React.memo(function BladeOrder({ t, w, compound, lapInvalid, gaps, weather }: BladeOrderProps) {
+// Not memoised itself: the track-limits status is one object changed in place, so only the footer's plain values,
+// taken here on each HUD commit, show a new strike; the header, rows and footer skip their own redraws
+export function BladeOrder({ t, w, compound, lapInvalid, gaps, weather }: BladeOrderProps) {
   return (
     <section aria-label={t.race ? w.order : w.session} className="w-full text-lc-chalk">
       <OrderHeader t={t} w={w} lapInvalid={lapInvalid} />
       {t.race ? <OrderRows t={t} w={w} compound={compound} gaps={gaps} /> : null}
-      <OrderFooter limits={t.trackLimits} w={w} weather={weather} />
+      <OrderFooter
+        hasLimits={Boolean(t.trackLimits)}
+        warnings={t.trackLimits?.warnings ?? 0}
+        strikesPerPenalty={t.trackLimits?.strikesPerPenalty ?? 0}
+        penaltyS={t.trackLimits?.penaltyS ?? 0}
+        w={w}
+        weather={weather}
+      />
     </section>
   );
-}, sameBladeOrderProps);
+}
 
 /* ------------------------------------------------------------------------------------------------------------------ */
 /* The circuit, straight on the scene: numbered dots, no card                                                          */
