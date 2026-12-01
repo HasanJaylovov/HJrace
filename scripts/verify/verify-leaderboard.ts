@@ -57,10 +57,11 @@ import type { Env } from '../../cloudflare/api/types';
 import { fakeD1, fakeR2 } from '../lib/fake-cloudflare';
 import { planImport, type SupabaseDriver, type SupabaseLap } from '../online/migrate-supabase-board';
 import { anyCarById, type CarId } from '../../src/lib/cars/car-registry';
-import { activeChallenges, CHALLENGE_MISS_TEXT, challengeMiss, challengeMissOf, CHALLENGE_ROTATION, challengeAt, challengeById, WEEKLY_FIXED_SETUP_FROM_MS, challengeCompound, challengeConditionsLabel, challengeProblem, challengesSoFar, fitsChallenge, isPermanentChallenge, isoWeekId, MIDDLE_GEAR_CHALLENGE, MIDDLE_GEAR_CHALLENGE_ID, permanentChallengeById, timeLeftLabel } from '../../src/lib/net/weekly-challenge';
+import { activeChallenges, CHALLENGE_MISS_TEXT, challengeMiss, challengeMissOf, CHALLENGE_ROTATION, challengeAt, challengeById, WEEKLY_FIXED_SETUP_FROM_MS, WEEKLY_TIME_OF_DAY, challengeCompound, challengeConditionsLabel, challengeProblem, challengesSoFar, fitsChallenge, isPermanentChallenge, isoWeekId, MIDDLE_GEAR_CHALLENGE, MIDDLE_GEAR_CHALLENGE_ID, permanentChallengeById, timeLeftLabel } from '../../src/lib/net/weekly-challenge';
 import { challengeOf } from '../../src/lib/net/board-queue';
-import { factoryTuner, putFixedAeroTuner, runsFixedSetup, timeTrialRulesFor, tunerPatchAllowed } from '../../src/lib/sim/time-trial';
-import { holdTimeTrialSettings, timeTrialLockOf } from '../../src/lib/sim/time-trial-lock';
+import { factoryTuner, putFactoryTuner, putFixedAero, runsFixedSetup, timeTrialRulesFor, weeklyTimeOfDay, weekTimeHeld } from '../../src/lib/sim/time-trial';
+import { holdTimeTrialSettings, timeTrialConditions, timeTrialLockOf } from '../../src/lib/sim/time-trial-lock';
+import { DEFAULT_SESSION_CONDITIONS, TIME_OF_DAY_HOURS, WeatherState } from '../../src/lib/sim/weather';
 import { targetAfterUpload, trialLapMiss, trialUploadOf } from '../../src/lib/net/challenge-upload';
 import { DEFAULT_PLAYER_SETTINGS } from '../../src/lib/settings/player-settings';
 import type { LiveTunerPatch, LiveTunerState } from '../../src/types/f1';
@@ -1379,16 +1380,44 @@ async function main(): Promise<void> {
         challengesSoFar(WEEKLY_FIXED_SETUP_FROM_MS + 60 * DAY).every((c) => (c.startsMs >= WEEKLY_FIXED_SETUP_FROM_MS) === (c.fixedSetup === true)),
       `${w49.id}:${w49.fixedSetup} ${w50.id}:${w50.fixedSetup}`
     );
-    // The rules each trial is driven to: W49 its tyre only, W50 the whole fixed setup, Middle Gear as it was
-    const r49 = timeTrialRulesFor(w49);
-    const r50 = timeTrialRulesFor(w50);
-    const rMg = timeTrialRulesFor(MIDDLE_GEAR_CHALLENGE);
+    // The rules each trial is driven to: W49 its tyre only, W50 the whole fixed setup at the week's time of day, Middle
+    // Gear as it was. Each given a night circuit's own time: only W50 takes it
+    const r49 = timeTrialRulesFor(w49, 'night');
+    const r50 = timeTrialRulesFor(w50, undefined);
+    const r50Night = timeTrialRulesFor(w50, 'night');
+    const rMg = timeTrialRulesFor(MIDDLE_GEAR_CHALLENGE, 'night');
+    /** A session's sky at a time of day, its clock where that time puts it (or `clockH`) */
+    const sky = (timeOfDay: keyof typeof TIME_OF_DAY_HOURS, timeScale = 0, clockH = TIME_OF_DAY_HOURS[timeOfDay]) => ({ conditions: { timeOfDay, timeScale }, clockH });
+    const weekSky = sky(WEEKLY_TIME_OF_DAY);
     check(
-      'fixed setup: W49 runs the player\'s setup, W50 the car\'s own with its aero and tuner, Middle Gear its chassis and tyres only',
-      !r49.fixedSetup && !r49.fixedAeroTuner && r50.fixedSetup === true && r50.fixedAeroTuner === true && rMg.fixedSetup === true && !rMg.fixedAeroTuner &&
-        !runsFixedSetup(r49) && runsFixedSetup(r50) && !runsFixedSetup(rMg) && r50.eventId === '2026-W50' && rMg.eventId === MIDDLE_GEAR_CHALLENGE_ID,
+      'fixed setup: W49 runs the player\'s setup, W50 the car\'s own with its aero package and time of day, Middle Gear its chassis and tyres only',
+      !r49.fixedSetup && !r49.fixedAero && r49.timeOfDay === undefined && r50.fixedSetup === true && r50.fixedAero === true &&
+        rMg.fixedSetup === true && !rMg.fixedAero && rMg.timeOfDay === undefined &&
+        !runsFixedSetup(r49, weekSky) && runsFixedSetup(r50, weekSky) && !runsFixedSetup(rMg, weekSky) && r50.eventId === '2026-W50' && rMg.eventId === MIDDLE_GEAR_CHALLENGE_ID,
       JSON.stringify({ r49, r50, rMg })
     );
+    check(
+      'time of day: a fixed-setup week is driven at the circuit\'s own time, else at golden hour (the settings default when written)',
+      r50.timeOfDay === WEEKLY_TIME_OF_DAY && WEEKLY_TIME_OF_DAY === 'golden_hour' && WEEKLY_TIME_OF_DAY === DEFAULT_SESSION_CONDITIONS.timeOfDay &&
+        r50Night.timeOfDay === 'night' && weeklyTimeOfDay(undefined) === 'golden_hour' && weeklyTimeOfDay('dusk') === 'dusk',
+      JSON.stringify({ r50: r50.timeOfDay, r50Night: r50Night.timeOfDay })
+    );
+    check(
+      'time of day: a W50 lap is fixed only at the week\'s time with the clock stood still; W49 and Middle Gear never ask',
+      weekTimeHeld(r50, weekSky) && !weekTimeHeld(r50, sky('noon')) && !weekTimeHeld(r50, sky(WEEKLY_TIME_OF_DAY, 1)) &&
+        !weekTimeHeld(r50, sky(WEEKLY_TIME_OF_DAY, 0, TIME_OF_DAY_HOURS[WEEKLY_TIME_OF_DAY] + 0.01)) &&
+        !runsFixedSetup(r50, sky('noon')) && !runsFixedSetup(r50Night, weekSky) && runsFixedSetup(r50Night, sky('night')) &&
+        weekTimeHeld(r49, sky('noon', 60)) && weekTimeHeld(rMg, sky('dusk', 5)) && weekTimeHeld(null, sky('noon', 60))
+    );
+    {
+      // The sky itself: the week's time put on stands still however long the trial runs; a moving clock is caught
+      const wx = new WeatherState(5000, timeTrialConditions({ ...DEFAULT_SESSION_CONDITIONS, timeOfDay: 'noon', timeScale: 60, weather: 'heavy_rain' }, r50));
+      for (let i = 0; i < 600; i++) wx.step(1);
+      const still = weekTimeHeld(r50, wx) && wx.conditions.weather === 'clear' && wx.clockH === TIME_OF_DAY_HOURS[WEEKLY_TIME_OF_DAY];
+      const moving = new WeatherState(5000, { ...timeTrialConditions(DEFAULT_SESSION_CONDITIONS, r50), timeScale: 60 });
+      moving.step(1);
+      check('time of day: put on with the clock stood still, ten minutes on the week\'s sky has not moved; a running clock is not the week\'s', still && !weekTimeHeld(r50, moving), `clock ${wx.clockH}`);
+    }
     // A lap of each week, to the week's rules
     const lapOf = (c: typeof w49, fixed: boolean): LapRecording => ({
       ...variant(1.2, 'Rule Check', {
@@ -1489,9 +1518,9 @@ async function main(): Promise<void> {
     const lock49 = timeTrialLockOf(r49, w49.vehicle, 'practice', true);
     const lockMg = timeTrialLockOf(rMg, 'liana', 'practice', false);
     check(
-      'locks: W50 holds the setup, aero and tuner; W49 the tyre and rules only; Middle Gear its setup; none in another car or a race',
-      lock50?.setup === true && lock50.aeroTuner === true && lock49 !== null && !lock49.setup && !lock49.aeroTuner &&
-        lockMg?.setup === true && !lockMg.aeroTuner && !lockMg.weekly &&
+      'locks: W50 holds the setup, aero package and time of day (not the electronics); W49 the tyre and rules only; Middle Gear its setup; none in another car or a race',
+      lock50?.setup === true && lock50.aero === true && lock50.timeOfDay === true && !('aeroTuner' in lock50) && lock49 !== null && !lock49.setup && !lock49.aero && !lock49.timeOfDay &&
+        lockMg?.setup === true && !lockMg.aero && !lockMg.timeOfDay && !lockMg.weekly &&
         timeTrialLockOf(r50, 'lc26', 'practice', true) === (w50.vehicle === 'lc26' ? lock50 : null) &&
         timeTrialLockOf(r50, w50.vehicle, 'ai', true) === null && timeTrialLockOf(null, w50.vehicle, 'practice', true) === null,
       JSON.stringify({ lock50, lock49, lockMg })
@@ -1511,13 +1540,32 @@ async function main(): Promise<void> {
         held.conditions.surfacePreset === before.conditions.surfacePreset && held.camera === tried.camera && held.conditions.timeOfDay === tried.conditions.timeOfDay &&
         holdTimeTrialSettings(before, before) === before
     );
+    // W49 and Middle Gear give the time of day through; a fixed-setup week holds it, its clock and the player's pick
+    const heldW49 = holdTimeTrialSettings(before, tried, lock49);
+    const heldMg = holdTimeTrialSettings(before, tried, lockMg);
+    const tried50 = { ...tried, timeOfDayChosen: !before.timeOfDayChosen, conditions: { ...tried.conditions, timeScale: 60 } };
+    const held50 = holdTimeTrialSettings(before, tried50, lock50);
+    const onlyCamera = holdTimeTrialSettings(before, { ...before, camera: 'chase' as typeof before.camera }, lock50);
     check(
-      'locks: a fixed-setup week lets only the drive-mode step through the tuner; Middle Gear and W49 everything',
-      tunerPatchAllowed(r50, { brakeBiasPct: 60 }) === null &&
-        JSON.stringify(tunerPatchAllowed(r50, { driveMode: 1, tcLevel: 3 })) === '{"driveMode":1}' &&
-        JSON.stringify(tunerPatchAllowed(rMg, { brakeBiasPct: 60 })) === '{"brakeBiasPct":60}' &&
-        JSON.stringify(tunerPatchAllowed(r49, { engineMap: 2 })) === '{"engineMap":2}' &&
-        JSON.stringify(tunerPatchAllowed(null, { engineMap: 2 })) === '{"engineMap":2}'
+      'locks: a fixed-setup week also keeps its time of day, clock and pick; W49 and Middle Gear let the time of day through',
+      heldW49.conditions.timeOfDay === 'dusk' && heldMg.conditions.timeOfDay === 'dusk' &&
+        held50.conditions.timeOfDay === before.conditions.timeOfDay && held50.conditions.timeScale === before.conditions.timeScale &&
+        held50.timeOfDayChosen === before.timeOfDayChosen && held50.assistPreset === 'semi_pro' && held50.conditions.weather === before.conditions.weather &&
+        held50.camera === 'chase' && onlyCamera.conditions === before.conditions && holdTimeTrialSettings(before, before, lock50) === before,
+      JSON.stringify({ w49: heldW49.conditions.timeOfDay, w50: held50.conditions })
+    );
+    // The trial's conditions from the player's own: a dry track, and the week's time on a fixed-setup week only; the
+    // player's own (kept by the simulator) are untouched for their return
+    const own = { ...DEFAULT_SESSION_CONDITIONS, weather: 'light_rain' as const, timeOfDay: 'dusk' as const, timeScale: 15 };
+    const c50 = timeTrialConditions(own, r50Night);
+    const c49 = timeTrialConditions(own, r49);
+    const cMg = timeTrialConditions(own, rMg);
+    check(
+      'time of day: the week\'s put on at the start with its clock stood still; W49, Middle Gear and the week\'s race keep the player\'s; theirs comes back unchanged',
+      c50.weather === 'clear' && c50.timeOfDay === 'night' && c50.timeScale === 0 &&
+        c49.weather === 'clear' && c49.timeOfDay === 'dusk' && c49.timeScale === 15 && cMg.timeOfDay === 'dusk' && cMg.timeScale === 15 &&
+        timeTrialConditions(own, null).timeOfDay === 'dusk' && own.timeOfDay === 'dusk' && own.timeScale === 15 && own.weather === 'light_rain',
+      JSON.stringify({ c50, c49 })
     );
     const state = { brakeBiasPct: 57, brakeMigrationPct: 2, diffEntry: 4, diffMid: 5, diffExit: 6, engineMap: 2, ersMode: 'BAL', hasErs: true, motorDeployKw: null, regenKw: null, tcLevel: 9, absLevel: 9 } as unknown as LiveTunerState;
     const dials = factoryTuner(state);
@@ -1533,10 +1581,12 @@ async function main(): Promise<void> {
       },
       setLiveTuner: (p: LiveTunerPatch) => calls.push(p),
     } as unknown as SimulatorCar;
-    putFixedAeroTuner(fakeCar, 'balanced', dials);
+    putFixedAero(fakeCar, 'balanced');
+    const aeroOnly = calls.length === 0 && assigned === 0;
+    putFactoryTuner(fakeCar, dials);
     check(
-      'locks: a fixed-setup start puts the default aero on, the assist level\'s TC and ABS back, and the dials the car came with',
-      fakeCar.aeroPreset === 'balanced' && assigned === 1 && calls.length === 1 && calls[0].brakeBiasPct === 57 && calls[0].ersMode === 'BAL' &&
+      'locks: a fixed-setup start puts the default aero on (alone at a flying restart), the assist level\'s TC and ABS back, and the dials the car came with',
+      aeroOnly && fakeCar.aeroPreset === 'balanced' && assigned === 1 && calls.length === 1 && calls[0].brakeBiasPct === 57 && calls[0].ersMode === 'BAL' &&
         calls[0].tcLevel === undefined && calls[0].absLevel === undefined && factoryTuner(null) === null,
       JSON.stringify(calls)
     );
