@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { liveryAtlasSize } from "@/lib/render/livery-atlas-size";
 import { LIVERY_FINISH_PROFILES } from "@/lib/render/f1-livery-painter";
 import { GT3_LIVERY_SHADERS, PORTED_PROJECTION } from "@/lib/render/livery-projection";
 import { applyNodePatch } from "@/lib/render/node-patches";
@@ -3213,10 +3214,7 @@ const MAX_CACHED_GT3_ATLASES = 18;
 const gt3AtlasCache = new Map<string, THREE.CanvasTexture>();
 
 function chooseGt3AtlasResolution(): number {
-  if (typeof window === "undefined") return GT3_ATLAS_SIZE;
-  return typeof window.innerWidth === "number" && window.innerWidth > 0 && window.innerWidth < 768
-    ? 1024
-    : GT3_ATLAS_SIZE;
+  return liveryAtlasSize(GT3_ATLAS_SIZE);
 }
 
 export function getGt3LiveryAtlasTexture(id: string): THREE.CanvasTexture | null {
@@ -3224,10 +3222,11 @@ export function getGt3LiveryAtlasTexture(id: string): THREE.CanvasTexture | null
   if (!spec) return null;
   if (typeof document === "undefined" || typeof document.createElement !== "function") return null;
 
-  const hit = gt3AtlasCache.get(id);
+  const size = chooseGt3AtlasResolution();
+  const key = `${id}@${size}`;
+  const hit = gt3AtlasCache.get(key);
   if (hit) return hit;
 
-  const size = chooseGt3AtlasResolution();
   const canvas = document.createElement("canvas");
   if (!canvas || typeof canvas.getContext !== "function") return null;
   canvas.width = size;
@@ -3246,7 +3245,7 @@ export function getGt3LiveryAtlasTexture(id: string): THREE.CanvasTexture | null
   tex.anisotropy = 8;
   tex.needsUpdate = true;
 
-  gt3AtlasCache.set(id, tex);
+  gt3AtlasCache.set(key, tex);
   while (gt3AtlasCache.size > MAX_CACHED_GT3_ATLASES) {
     const oldest = gt3AtlasCache.keys().next().value;
     if (oldest === undefined) break;

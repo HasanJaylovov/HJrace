@@ -960,8 +960,11 @@ export function createF1Car2026(
   initialLivery: LiveryConfig,
   initialCompound: TireCompound = "soft",
   modelUrl: string = LC26_MODEL_URL,
-  /** `opponent`: a car that is not the player's (its driver's arms follow the wheel in steps) */
-  options: { opponent?: boolean; chassis?: Lc26RigChassis } = {}
+  /**
+   * `opponent`: a car that is not the player's (its driver's arms follow the wheel in steps). `shadowTwin`: the
+   * model's rigid bodywork casts through a simplified twin (lc26-car-model.ts; the player's car on WebGL)
+   */
+  options: { opponent?: boolean; chassis?: Lc26RigChassis; shadowTwin?: boolean } = {}
 ): F1CarRig2026 {
   const root = new THREE.Group();
   const chassisGroup = new THREE.Group();

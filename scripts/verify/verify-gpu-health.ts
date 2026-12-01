@@ -32,7 +32,8 @@ import {
   weakGpuStartOpen,
   type KeyValueStore,
 } from "../../src/lib/render/gpu-health";
-import { gpuFinished, partsByNewKeys, slicesByBytes, textureBytes } from "../../src/lib/render/gpu-pace";
+import { biggestFirst, gpuFinished, partsByNewKeys, slicesByBytes, textureBytes, texturesOf } from "../../src/lib/render/gpu-pace";
+import { liveryAtlasSize, setLiveryAtlasCap } from "../../src/lib/render/livery-atlas-size";
 import { MultiplayerSyncManager, type NetworkVehiclePacket } from "../../src/lib/sim/multiplayer-sync";
 import { adviceOpen, integratedGpu, laptopFromBattery, LOW_FPS, LOW_FPS_WINDOW_MS, LowFpsWatch, markAdviceSaid } from "../../src/lib/render/browser-advice";
 
@@ -284,6 +285,23 @@ const T0 = 1_800_000_000_000;
   check("runs stay within the budget", JSON.stringify(runs) === JSON.stringify([[40, 40], [40], [200], [10, 10]]), JSON.stringify(runs));
   check("every item once, in order", runs.flat().join() === sizes.join());
   check("nothing to cut: no runs", slicesByBytes([], (b: number) => b, 100).length === 0);
+  check("biggest first, equal ones in their order", JSON.stringify(biggestFirst(["a", "bb", "c", "ddd", "e"], (x) => x.length)) === JSON.stringify(["ddd", "bb", "a", "c", "e"]));
+  check("…cut into runs, the big one alone", JSON.stringify(slicesByBytes(biggestFirst(sizes, (b) => b), (b) => b, 100)) === JSON.stringify([[200], [40, 40], [40, 10, 10]]));
+
+  // A material's textures: its own, its shader uniforms', and its compiled program's (a patch's onBeforeCompile)
+  class Tex {}
+  const isTex = (v: unknown): v is Tex => v instanceof Tex;
+  const map = new Tex(), atlas = new Tex(), sheet = new Tex(), mask = new Tex(), arr = [new Tex(), new Tex()];
+  const mat = { map, normalMap: null, color: 1, uniforms: { uMask: { value: mask } } };
+  const found = texturesOf(mat, isTex, { map: { value: map }, uAtlas: { value: atlas }, uSheet: { value: sheet }, uArr: { value: arr }, uNum: { value: 2 }, uNone: null });
+  check("a material's own, its uniforms' and its program's textures, once each", found.size === 6 && [map, atlas, sheet, mask, ...arr].every((t) => found.has(t)), `${found.size}`);
+  check("no program uniforms: its own only", texturesOf({ map }, isTex, null).size === 1);
+
+  // The liveries' atlas: 2048 px, at most a weak GPU's cap
+  setLiveryAtlasCap(1024);
+  check("a weak GPU's atlas cap", liveryAtlasSize(2048) === 1024);
+  setLiveryAtlasCap(null);
+  check("no cap: the painter's size", liveryAtlasSize(2048) === 2048);
 
   // Objects by their materials: at most two first uses of a material per part
   const objs: [string, string[]][] = [

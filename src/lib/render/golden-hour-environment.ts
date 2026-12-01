@@ -22,6 +22,7 @@ import { patchShader } from "./shader-patch";
 import { guardBloomInput, guardPmremSource } from "./finite-guard";
 import { loopPmremGgx } from "./pmrem-loops";
 import { PhysicalSky } from "./physical-sky";
+import { compileDrawn, hasParallelCompile, linkedAhead } from "./compile-slices";
 import type { PhysicalSkyConditions, SkyQuality } from "./physical-sky-look";
 import type { HdrStage } from "./webgpu/post";
 import type { HeadlightBeam } from "./car-headlights";
@@ -1079,6 +1080,41 @@ export function createGoldenHourEnvironment(
     rebake();
   };
 
+  /**
+   * The physical sky's tables are ready: the environment is baked from it. WebGL with parallel compile: its quads'
+   * programs (the sun-less one the bake draws, and the view's, which the reflection probe's first turn draws) made by
+   * a dry bake and a dry draw first, and linked off the main thread; drawn straight away, each draw waited for its
+   * link in its own task
+   */
+  const physicalSkyReady = () => {
+    if (disposed) return;
+    const sky = physicalSky;
+    if (!baker || !sky || !hasParallelCompile(renderer)) {
+      applySkyChoice();
+      return;
+    }
+    // Drawn into a target as the bake, the probe and the composer draw it (no tone mapping, linear output)
+    const target = new THREE.WebGLRenderTarget(1, 1);
+    const camera = new THREE.PerspectiveCamera(90, 1, 0.1, 1000);
+    void linkedAhead(
+      renderer,
+      () =>
+        compileDrawn(renderer, () => {
+          baker.bake(skySunDir, sunDirection, skyLook, sunLight, fillLight);
+          const prev = renderer.getRenderTarget();
+          renderer.setRenderTarget(target);
+          try {
+            renderer.render(sky.mesh, camera);
+          } finally {
+            renderer.setRenderTarget(prev);
+          }
+        }),
+      () => disposed
+    )
+      .then(applySkyChoice)
+      .finally(() => target.dispose());
+  };
+
   let physicalSkyHeld = options.deferPhysicalSky === true;
   /** Ultra's sky extras, handed to the physical sky once it is made */
   let ultraSky: UltraSky = { moonlight: false };
@@ -1090,7 +1126,7 @@ export function createGoldenHourEnvironment(
     qualityNow = quality;
     aerialAllowedNow = aerialAllowed;
     if (!physicalSky && options.physicalSky && !physicalSkyHeld && !physicalSkyUnavailable && quality !== "low") {
-      physicalSky = options.nodePhysicalSky ? options.nodePhysicalSky(renderer, applySkyChoice, NODE_SKY_LOOK) : new PhysicalSky(renderer, applySkyChoice);
+      physicalSky = options.nodePhysicalSky ? options.nodePhysicalSky(renderer, applySkyChoice, NODE_SKY_LOOK) : new PhysicalSky(renderer, physicalSkyReady);
       if (!physicalSky) {
         physicalSkyUnavailable = true;
         return;

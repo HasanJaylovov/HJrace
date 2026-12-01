@@ -19,6 +19,7 @@ import { markPerCarCopy } from "@/lib/render/car-pool-source";
 import { installVertexOcclusion } from "@/lib/render/vertex-occlusion";
 import { createDriverFigure } from "@/lib/render/driver-figure";
 import { createDriverHelmet } from "@/lib/render/driver-helmet";
+import { installShadowTwin, type ShadowTwin } from "@/lib/render/car-shadow-twin";
 import {
   installF1LiveryPaint,
   type F1LiverySurface,
@@ -189,7 +190,11 @@ export function attachLc26Model(
   template: THREE.Group,
   root: THREE.Group,
   chassisGroup: THREE.Group,
-  options: { opponent?: boolean; chassis?: Lc26RigChassis; carId?: F1AtlasCarId } = {}
+  /**
+   * `shadowTwin` (the player's car on WebGL): the rigid bodywork casts the sun's shadow through one twin per face side
+   * (car-shadow-twin.ts) instead of every body mesh; the parts that move cast as before
+   */
+  options: { opponent?: boolean; chassis?: Lc26RigChassis; carId?: F1AtlasCarId; shadowTwin?: boolean } = {}
 ): Lc26ModelInstance {
   const assets = templateAssets.get(template) ?? { tyreMaps: {}, animations: [] };
   const model = cloneSkinned(template) as THREE.Group;
@@ -551,6 +556,31 @@ export function attachLc26Model(
     for (const c of corners) disableCarCastShadow(c.steer);
   }
 
+  // The player's rigid bodywork (BODY, COCKPIT) in the sun's shadow as one draw per face side. Left to cast on their
+  // own: the steering wheel, the driver (and its helmet or figure), the belts, the X-mode flaps, the skinned arms and
+  // carbon, the mirrors' glass and the security light (as the merge leaves them), and the wheels (outside the body)
+  let shadowTwin: ShadowTwin | null = null;
+  if (options.shadowTwin && !options.opponent) {
+    const twinStartMs = performance.now();
+    const ownParts = new Set<THREE.Object3D | null | undefined>([steerBase, driver, helmet, harnessNode, driverFigure?.group, driverHelmet?.group]);
+    shadowTwin = installShadowTwin(bodyGroup, {
+      skip: (obj) => {
+        if (ownParts.has(obj) || obj.userData?.aeroClosed || obj.userData?.arm) return true;
+        const m = (obj as THREE.Mesh).isMesh && !Array.isArray((obj as THREE.Mesh).material) ? ((obj as THREE.Mesh).material as THREE.Material) : null;
+        return Boolean(m && (m.name === "mirror_1" || m.name === "mirror_2" || m.name === "EXT_clearled_security"));
+      },
+    });
+    if (shadowTwin) {
+      const twin = shadowTwin;
+      const builtMs = performance.now() - twinStartMs;
+      void twin.simplified.then(() =>
+        console.info(
+          `[gpu] the car's shadow twin: ${twin.sources} meshes in ${twin.draws} draw(s), ${Math.round(twin.triangles / 1000)}k triangles, built in ${builtMs.toFixed(0)} ms`
+        )
+      );
+    }
+  }
+
   const cameraAnchors = {} as Lc26ModelInstance["cameraAnchors"];
   const cams = extras.cameras ?? {};
   for (const key of ["cockpit", "tcam", "dash", "bumper", "nearChase", "farChase"] as const) {
@@ -630,6 +660,8 @@ export function attachLc26Model(
   };
 
   const dispose = () => {
+    shadowTwin?.dispose();
+    shadowTwin = null;
     proceduralPaint?.dispose?.();
     opponentLod?.dispose();
     driverMixer?.stopAllAction();

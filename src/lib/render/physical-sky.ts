@@ -3,6 +3,7 @@ import { AerialPerspectiveEffect, PrecomputedTexturesGenerator, SkyMaterial } fr
 import { CloudShape, CloudShapeDetail, CloudsEffect, LocalWeather, Turbulence } from "@takram/three-clouds";
 import { withBasePath } from "@/lib/base-path";
 import { mobileClassGpu } from "@/lib/vr/headset";
+import { hasParallelCompile, linkedAhead } from "./compile-slices";
 import { patchShader, type ShaderPatch } from "./shader-patch";
 import { cloudSkyFor, describeClouds, pickCloudRecipe, type CloudRecipe, type CloudSkySetup } from "./cloud-recipes";
 import { nightSkyGlsl } from "./night-sky";
@@ -546,8 +547,7 @@ export class PhysicalSky {
     this.aerialPerspective = main.aerialPerspective;
     // The parity checks read it under `?profile`, as the WebGPU twin's
     if (new URLSearchParams(window.location.search).has("profile")) (window as unknown as { __lcPhysicalSky?: unknown }).__lcPhysicalSky = this;
-    this.generator
-      .update()
+    this.precompute(renderer)
       .then(() => {
         if (this.disposed) return;
         this.ready = true;
@@ -575,6 +575,51 @@ export class PhysicalSky {
   }
 
   private readonly noise: { localWeather: LocalWeather; shape: CloudShape; shapeDetail: CloudShapeDetail; turbulence: Turbulence };
+
+  /**
+   * The atmosphere's lookup tables (the library's generator, its passes in idle callbacks). With parallel compile its
+   * ~10 programs (six materials and their defines' variants) are made first by a dry run of the same passes, every
+   * draw turned into a compile, and their links waited for a frame at a time: drawn straight away, each first draw
+   * waited for its link in its idle callback (261 ms in one on an RTX 4080 under Direct3D 11). Without parallel compile
+   * (Firefox) a link is on the main thread either way: the passes run as they did.
+   */
+  private async precompute(renderer: THREE.WebGLRenderer): Promise<unknown> {
+    if (hasParallelCompile(renderer)) {
+      const gen = this.generator as unknown as { renderer: THREE.WebGLRenderer };
+      // The renderer as the passes use it, but compiling where they draw and reading nothing back (the dry run's
+      // tables are never used: the real run draws them again)
+      const dry = Object.create(renderer) as THREE.WebGLRenderer;
+      dry.render = (scene: THREE.Object3D, camera: THREE.Camera) => {
+        renderer.compile(scene, camera);
+      };
+      dry.readRenderTargetPixelsAsync = () => Promise.resolve(new Uint8Array(0));
+      // ...and all its passes in one go: the library steps them through idle callbacks, which a loading main thread
+      // starves (the dry run doubled the wait for the sky at a 4x CPU throttle); compiling, they cost little at once
+      const stepped = this.generator as unknown as { precompute: (...args: unknown[]) => Iterable<unknown> };
+      const ownPrecompute = Object.prototype.hasOwnProperty.call(stepped, "precompute");
+      const precompute = stepped.precompute;
+      await linkedAhead(
+        renderer,
+        async () => {
+          gen.renderer = dry;
+          stepped.precompute = function (this: unknown, ...args: unknown[]) {
+            for (const _ of precompute.apply(this, args)) void _;
+            return [];
+          };
+          try {
+            await this.generator.update();
+          } finally {
+            gen.renderer = renderer;
+            if (ownPrecompute) stepped.precompute = precompute;
+            else delete (stepped as { precompute?: unknown }).precompute;
+          }
+        },
+        () => this.disposed
+      );
+      if (this.disposed) return;
+    }
+    return this.generator.update();
+  }
 
   /** A camera's clouds and haze, sharing the noise volumes, the atmosphere's tables and the weather with the others */
   private makeView(): SkyView {

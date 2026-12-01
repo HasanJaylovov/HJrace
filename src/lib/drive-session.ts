@@ -198,7 +198,9 @@ import {
   safeStartPlan,
 } from "@/lib/render/gpu-health";
 import { adviceOpen, integratedGpu, laptopFromBattery, LOW_FPS, LowFpsWatch, markAdviceSaid, onWindows, readBattery, SLOW_SHADERS_MS } from "@/lib/render/browser-advice";
-import { partsByNewKeys, slicesByBytes, textureBytes } from "@/lib/render/gpu-pace";
+import { biggestFirst, partsByNewKeys, slicesByBytes, textureBytes, texturesOf } from "@/lib/render/gpu-pace";
+import { setLiveryAtlasCap } from "@/lib/render/livery-atlas-size";
+import { releaseLiveryTileUploader, setLiveryTileCap, setLiveryTileUploader, type LiveryTileUploader } from "@/lib/render/livery-sheet";
 import { createGpuLayer } from "@/lib/render/gpu-layer";
 import { checkShaderErrorsWanted, countContext } from "@/lib/render/gpu-counters";
 import { retainWebGLPrograms } from "@/lib/render/program-retention";
@@ -428,11 +430,17 @@ const MP_CLOCK_UNSYNCED_FRAME: MultiplayerRaceFrame = { phase: "countdown", ligh
 /** A loading task with no progress for this long is given up on (the procedural stand-in stays) */
 const ASSET_STALL_MS = 25_000;
 /**
- * The loading warm-up's texture uploads go to the GPU in runs of about this many bytes, each finished before the next:
- * a few runs for a circuit on a fast GPU, smaller ones on a gentle start
+ * The loading warm-up's texture uploads go to the GPU in runs of about this many bytes (with their mips), each finished
+ * before the next, biggest first: a texture bigger than that goes alone. One run of every texture (~80 MB on RISE with
+ * the GT3) was the owner's "textures 2730 ms" on Windows (D3D11), in one task. 32 MB a run on a desktop start (16 MB
+ * runs added 1-3 s to a load at a 4x CPU throttle on a Mac, in fence waits), 8 MB on a gentle one (an integrated GPU's
+ * shared memory)
  */
-const WARMUP_UPLOAD_BYTES = 96 * 1024 * 1024;
-const WARMUP_UPLOAD_BYTES_GENTLE = 24 * 1024 * 1024;
+const WARMUP_UPLOAD_BYTES = 32 * 1024 * 1024;
+const WARMUP_UPLOAD_BYTES_GENTLE = 8 * 1024 * 1024;
+/** WebGPU (Ultra) keeps its runs as they were */
+const WARMUP_UPLOAD_BYTES_WEBGPU = 96 * 1024 * 1024;
+const WARMUP_UPLOAD_BYTES_WEBGPU_GENTLE = 24 * 1024 * 1024;
 /** A context loss heard of this soon after the page came back into view counts as one in the background (ms) */
 const BACKGROUND_LOSS_GRACE_MS = 5000;
 /** WebGL: how long the lights' compile for new conditions may hold the drive before the frames are left to do it (ms) */
@@ -1819,6 +1827,30 @@ export class DriveSession {
     console.info(`[gpu] ${gpuName ?? "renderer not named"} (${gpuClass})${gentle ? ": gentle start" : ""}`);
     // Drawn on the CPU (graphics acceleration off or blocked): the menus say so once, with where the switch is
     if (gpuClass === "software" && !mobileClassGpu() && adviceOpen(browserStore(), "software")) this.publish({ browserAdvice: { kind: "software" } });
+    // WebGL: the AI field's livery sheet (livery-sheet.ts) puts a new livery's tile on the GPU alone instead of the
+    // whole sheet again (50 MB with its mips on High, three times in a race's first seconds), and a weak GPU's sheet
+    // takes 512 px tiles (as Low's and phones'): a quarter of the memory, for cars the pool draws (not the near ones).
+    // WebGPU as it was
+    // A weak GPU's livery atlases are 1024 px (livery-atlas-size.ts), as a phone's: set before the cars are built, and
+    // kept for the page (the garage's cars on that GPU too)
+    let liveryTileUploader: LiveryTileUploader | null = null;
+    if (prepared) {
+      setLiveryTileUploader(null);
+      setLiveryTileCap(null);
+      setLiveryAtlasCap(null);
+    } else {
+      const gl = renderer as THREE.WebGLRenderer;
+      const at = new THREE.Vector2();
+      liveryTileUploader = (tile, sheet, x, y) => {
+        if (gpuLost || !gl.properties.has(sheet)) return false;
+        gl.copyTextureToTexture(tile, sheet, null, at.set(x, y));
+        return true;
+      };
+      setLiveryTileUploader(liveryTileUploader);
+      const weak = !mobileClassGpu() && (gpuClass === "weak" || gpuClass === "software");
+      setLiveryTileCap(weak ? 512 : null);
+      setLiveryAtlasCap(weak ? 1024 : null);
+    }
     /** Windows on an integrated GPU: its frame rate after the warm-up, for the "High performance" advice (once) */
     const lowFps = !mobileClassGpu() && integratedGpu(gpuName) && onWindows() && adviceOpen(browserStore(), "integrated") ? new LowFpsWatch() : null;
     /**
@@ -2553,7 +2585,8 @@ export class DriveSession {
               livery,
               physics.tireCompound,
               def.physics === "lc25" ? LC25_MODEL_URL : LC26_MODEL_URL,
-              def.physics === "lc25" ? { chassis: model.rigConfig.chassis } : undefined
+              // WebGL: the model's rigid bodywork casts through a simplified twin, as a ported car's
+              { ...(def.physics === "lc25" ? { chassis: model.rigConfig.chassis } : {}), shadowTwin: !prepared }
             );
       rig.setLivery(livery);
       rig.setTireCompound(physics.tireCompound);
@@ -5423,12 +5456,23 @@ export class DriveSession {
         }
       };
       const textures = new Set<THREE.Texture>();
+      const isTexture = (v: unknown): v is THREE.Texture => v instanceof THREE.Texture;
+      // WebGL: the programs' own uniforms too (the scene is compiled by now), where the textures a shader patch adds
+      // live (the liveries' atlases, the AI field's livery sheet, the rubber mask: ~170 MB the probe's first draw
+      // uploaded in one task otherwise)
+      const props = prepared ? null : (renderer as THREE.WebGLRenderer).properties;
       // What this frame draws: a hidden object (or one under a hidden parent) is left for the frame that shows it,
       // rather than putting its textures on the GPU for nothing
       scene.traverseVisible((o) => {
         const mat = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
         for (const m of Array.isArray(mat) ? mat : mat ? [mat] : []) {
-          for (const v of Object.values(m)) if (v instanceof THREE.Texture) textures.add(v);
+          // WebGPU: its own texture properties only, as before
+          if (!props) {
+            for (const v of Object.values(m)) if (isTexture(v)) textures.add(v);
+            continue;
+          }
+          const programUniforms = props.has(m) ? (props.get(m) as { uniforms?: Parameters<typeof texturesOf>[2] }).uniforms : null;
+          for (const t of texturesOf(m, isTexture, programUniforms)) textures.add(t);
         }
       });
       /** Runs `draw` with every shown object's frustum culling off (not on a gentle start) */
@@ -5447,7 +5491,18 @@ export class DriveSession {
           for (const o of objects) o.frustumCulled = true;
         }
       };
-      const slices = slicesByBytes([...textures], textureBytes, gentle ? WARMUP_UPLOAD_BYTES_GENTLE : WARMUP_UPLOAD_BYTES);
+      // Render targets' textures are made by their target (and have no image to put up)
+      const uploads = prepared
+        ? [...textures]
+        : biggestFirst(
+            [...textures].filter((t) => !(t as THREE.Texture & { isRenderTargetTexture?: boolean }).isRenderTargetTexture),
+            textureBytes
+          );
+      const runBytes = prepared
+        ? gentle ? WARMUP_UPLOAD_BYTES_WEBGPU_GENTLE : WARMUP_UPLOAD_BYTES_WEBGPU
+        : gentle ? WARMUP_UPLOAD_BYTES_GENTLE : WARMUP_UPLOAD_BYTES;
+      const slices = slicesByBytes(uploads, textureBytes, runBytes);
+      const biggestRunMB = Math.max(0, ...slices.map((run) => run.reduce((sum, t) => sum + textureBytes(t), 0))) / 1e6;
       let step = "textures";
       /** Each step's time (ms), for the line at the end: where a slow PC's warm-up went */
       const stepMs: string[] = [];
@@ -5461,10 +5516,12 @@ export class DriveSession {
       };
       markLoad("warm-up: textures", programCount());
       try {
-        for (const slice of slices) {
+        for (let i = 0; i < slices.length; i++) {
           if (stop()) return;
-          for (const tex of slice) renderer.initTexture(tex);
+          for (const tex of slices[i]) renderer.initTexture(tex);
           await gpuDone();
+          // WebGL: the bar moves with the runs (85 % was where the warm-up started)
+          if (!prepared) shaderBar(0.85 + (0.05 * (i + 1)) / slices.length);
         }
         if (stop()) return;
         // The reflection probe's first full turn and prefilter: their programs differ from the main view's (another
@@ -5644,7 +5701,7 @@ export class DriveSession {
       }
       stepMs.push(`${step} ${(performance.now() - stepAt).toFixed(0)}`);
       console.info(
-        `[gpu] warm-up: ${(performance.now() - t0).toFixed(0)} ms (${stepMs.join(", ")} ms), ${textures.size} textures in ${slices.length} run(s)${gentle ? ", camera's view only" : ""}`
+        `[gpu] warm-up: ${(performance.now() - t0).toFixed(0)} ms (${stepMs.join(", ")} ms), ${uploads.length} textures in ${slices.length} run(s) (the biggest ${biggestRunMB.toFixed(0)} MB)${gentle ? ", camera's view only" : ""}`
       );
     };
     const unsubscribeAssets = assetProgress.subscribe(checkAssets);
@@ -8198,6 +8255,8 @@ export class DriveSession {
     this.teardown = () => {
       endClipNow?.(false);
       disposed = true;
+      // The sheet's uploader holds this session's renderer
+      if (liveryTileUploader) releaseLiveryTileUploader(liveryTileUploader);
       // Its opponents' jobs waiting while the player drove go now (each skips: the session is gone); the renderer is
       // kept for the next session, whose loading waits for the queue
       if (prepared) setCompilePaused(renderer, false);

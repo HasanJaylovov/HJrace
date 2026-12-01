@@ -57,6 +57,43 @@ export function slicesByBytes<T>(items: readonly T[], bytesOf: (item: T) => numb
   return out;
 }
 
+/** A uniform list as three keeps it (`{ name: { value } }`) */
+type UniformsLike = Record<string, { value?: unknown } | null | undefined>;
+
+/**
+ * The textures a material draws with: its own texture properties (map, normalMap, ...), its `uniforms` (a shader
+ * material's) and `programUniforms`, the uniforms its compiled program reads (WebGL: three's material properties hold
+ * them). The last are the only place a texture a shader patch adds in onBeforeCompile shows up (a livery's atlas, the
+ * AI field's livery sheet, the road's rubber mask): a warm-up that looked at the first two left those for its first
+ * draw, which uploaded ~170 MB in one task.
+ */
+export function texturesOf<T>(
+  material: object,
+  isTexture: (v: unknown) => v is T,
+  programUniforms?: UniformsLike | null
+): Set<T> {
+  const out = new Set<T>();
+  for (const v of Object.values(material)) if (isTexture(v)) out.add(v);
+  for (const u of [(material as { uniforms?: UniformsLike }).uniforms, programUniforms]) {
+    if (!u || typeof u !== "object") continue;
+    for (const entry of Object.values(u)) {
+      const v = entry?.value;
+      if (isTexture(v)) out.add(v);
+      // A sampler array (three uploads each)
+      else if (Array.isArray(v)) for (const x of v) if (isTexture(x)) out.add(x);
+    }
+  }
+  return out;
+}
+
+/** `items` biggest first (by `bytesOf`), the order equal ones came in kept: a run cut from them packs the small ones together */
+export function biggestFirst<T>(items: readonly T[], bytesOf: (item: T) => number): T[] {
+  return items
+    .map((item, i) => ({ item, i, b: Math.max(0, bytesOf(item)) }))
+    .sort((a, b) => b.b - a.b || a.i - b.i)
+    .map((x) => x.item);
+}
+
 /**
  * `items` in order, cut into runs that each bring at most `maxNew` keys not met in an earlier run (an item with more
  * alone in its run). Drawing a scene's objects run by run this way puts at most `maxNew` first uses of a material
