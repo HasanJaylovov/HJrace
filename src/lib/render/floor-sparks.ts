@@ -54,6 +54,10 @@ export class FloorSparks {
       this.geometry,
       scalePointsWithRender(new THREE.PointsMaterial({ color: 0xfbbf24, size: 0.22, transparent: true, opacity: 0.9 }))
     );
+    // Hidden until the first scrape, three would size the cull sphere then (from the parked sparks below the ground
+    // to the car, hundreds of metres): where they show must not depend on when that happens. 48 points, one draw, and
+    // only while sparks are alive
+    this.points.frustumCulled = false;
     this.points.visible = false;
   }
 
