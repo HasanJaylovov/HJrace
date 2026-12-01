@@ -2643,12 +2643,12 @@ export class F12026CarSim implements SimulatorCar {
     const alienShare = clamp((this.aiSkill - 70) / 30, 0, 1);
     const ersCapJ = Math.max(1, this.config.ers.ERS_MAX_CHARGE);
     const soc = v.ersEnergyJ / ersCapJ;
-    const straightExit = this.apThrottle > 0.92 && Math.abs(this.steerCmd) < 0.14 && v.speedMs > 30 && v.speedMs < 95;
+    const straightExit = this.apThrottle > 0.92 && Math.abs(this.steerCmd) < 0.14 && v.speedMs > 30 && v.speedMs < 95 && this.aiSpeedCapMs > v.speedMs + 5;
     const aiBattleBoost = this.aiErsIntent === 'attack';
     const aiConserveErs = this.aiErsIntent === 'conserve';
     if (this.aiAutopilot && straight2026 && racing && !lowGrip && !aiConserveErs && (alienShare > 0.15 || aiBattleBoost) && v.ersCanBoost) {
-      const enterSoc = aiBattleBoost ? 0.32 : 0.58 - 0.14 * alienShare;
-      const exitSoc = aiBattleBoost ? 0.20 : 0.22;
+      const enterSoc = aiBattleBoost ? 0.42 : 0.58 - 0.14 * alienShare;
+      const exitSoc = aiBattleBoost ? 0.22 : 0.22;
       if (!this.aiBoostLatched && straightExit && soc >= enterSoc) this.aiBoostLatched = true;
       else if (this.aiBoostLatched && (!straightExit || soc < exitSoc)) this.aiBoostLatched = false;
     } else {
@@ -2692,14 +2692,10 @@ export class F12026CarSim implements SimulatorCar {
         zoneNow && inputs.throttle >= 0.98;
       const boost = this.profile.hasErs && (inputs.manualOverride || aiOvertake || aiStrategicBoost) && v.ersCanBoost;
       const aiPerfMode: PerformanceModeName =
-        this.aiAutopilot && this.aiErsIntent && !hDials && !this.config.electricDrive
-          ? this.aiErsIntent === 'conserve'
-            ? soc <= 0.35
-              ? 'CHR'
-              : 'LIC'
-            : this.aiErsIntent === 'attack' && soc > 0.2
-              ? 'PSH'
-              : this.userErsMode
+        this.aiAutopilot && this.aiErsIntent === 'conserve' && !hDials && !this.config.electricDrive
+          ? soc <= 0.35
+            ? 'CHR'
+            : 'LIC'
           : this.userErsMode;
       v.setPerformanceMode(aiPerfMode);
       v.ersBoost = boost;

@@ -269,11 +269,15 @@ export function coldTyrePlanShare(opts: {
   stintLaps: number;
   warmupLaps?: number;
   maxColdCut?: number;
+  warmThreshold?: number;
 }): number {
   const warmupLaps = opts.warmupLaps ?? 1.8;
   if (!Number.isFinite(opts.stintLaps) || opts.stintLaps >= warmupLaps) return 1;
+  const grip = Number.isFinite(opts.tyreGrip) ? opts.tyreGrip : 1;
+  const warmThreshold = opts.warmThreshold ?? 0.96;
+  if (grip >= warmThreshold) return 1;
   const lapRem = Math.max(0, Math.min(1, 1 - Math.max(0, opts.stintLaps) / Math.max(0.1, warmupLaps)));
-  const deficit = Math.max(0, Math.min(0.5, 1 - (Number.isFinite(opts.tyreGrip) ? opts.tyreGrip : 1)));
+  const deficit = Math.max(0, Math.min(0.5, 1 - grip));
   const maxCut = opts.maxColdCut ?? 0.14;
   const cut = Math.min(deficit, maxCut * lapRem);
   return Math.round(Math.max(0.5, 1 - cut) * 100) / 100;
@@ -450,15 +454,15 @@ const GT_TOURING_IDS = new Set(['amg-gt3', 'nissan-r33-jgtc', 'nissan-r32-jtcc',
 /** Returns class-appropriate racecraft style for a vehicle/class pair */
 export function racecraftStyleFor(classId: string, vehicleId?: string): RacecraftClassStyle {
   if ((vehicleId && OPEN_WHEEL_IDS.has(vehicleId)) || (!vehicleId && classId === 'f1-2026')) {
-    return { pullOutScale: 0.92, brakingShareAdd: -0.04, switchbackBias: 1.15, defendScale: 1.0 };
+    return { pullOutScale: 1.0, brakingShareAdd: 0, switchbackBias: 1.15, defendScale: 1.0 };
   }
   if (vehicleId && PROTOTYPE_IDS.has(vehicleId)) {
-    return { pullOutScale: 0.95, brakingShareAdd: 0, switchbackBias: 1.1, defendScale: 1.0 };
+    return { pullOutScale: 1.0, brakingShareAdd: 0, switchbackBias: 1.1, defendScale: 1.0 };
   }
   if ((vehicleId && GT_TOURING_IDS.has(vehicleId)) || (!vehicleId && classId === 'gt3')) {
-    return { pullOutScale: 1.06, brakingShareAdd: 0.08, switchbackBias: 1.0, defendScale: 1.08 };
+    return { pullOutScale: 1.06, brakingShareAdd: 0.06, switchbackBias: 1.0, defendScale: 1.08 };
   }
-  return { pullOutScale: 1.02, brakingShareAdd: 0.05, switchbackBias: 0.85, defendScale: 0.92 };
+  return { pullOutScale: 1.02, brakingShareAdd: 0.04, switchbackBias: 0.85, defendScale: 0.92 };
 }
 
 export type SwitchbackPhase = 'wide' | 'cutback';
@@ -485,7 +489,7 @@ export function shouldStartSwitchback(opts: {
   if (opts.cornerSpeedMs >= 44) return false;
   if (opts.insideRoomM >= opts.passSpacingM + 0.4) return false;
   if (opts.outsideRoomM < opts.passSpacingM) return false;
-  if (opts.aheadGapM <= 0.5 * opts.carLenM || opts.aheadGapM >= 22) return false;
+  if (opts.aheadGapM <= opts.carLenM * 1.1 || opts.aheadGapM >= 22) return false;
   return opts.skill >= 55 && opts.switchbackBias > 0.5;
 }
 

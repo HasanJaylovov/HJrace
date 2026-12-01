@@ -2842,6 +2842,8 @@ export class AiOpponentField implements AiRace {
             !corridorNoPass &&
             !anyAlongside &&
             !lapping &&
+            craft.passTargetId === null &&
+            closing < 6 &&
             car.clock.lapsDone >= 1 &&
             wetLevel < 0.5 &&
             craft.switchbackTargetId === null &&
@@ -2879,10 +2881,17 @@ export class AiOpponentField implements AiRace {
             craft.switchbackPhase = sb.phase;
             targetLat = sb.targetLatM;
             switchbackPaceMult = sb.paceMult;
-            if (sb.phase === 'cutback') {
-              craft.passTargetId = ahead.id;
-              craft.passSide = craft.switchbackInsideSign;
-              biasRate = Math.max(biasRate, PULL_OUT_RATE_MS * wetBiasScale);
+            if (sb.phase === 'wide') {
+              speedCap = Math.min(speedCap, followCapMs(ahead.sim, aheadGap - CAR_LEN_M, this.rc, this.followStopDecelMs2, this.dryFollowStopDecelMs2));
+            } else {
+              const insideClear = Math.abs(sb.targetLatM - aLat) >= passSpacing;
+              if (insideClear) {
+                craft.passTargetId = ahead.id;
+                craft.passSide = craft.switchbackInsideSign;
+                biasRate = Math.max(biasRate, PULL_OUT_RATE_MS * wetBiasScale);
+              } else {
+                speedCap = Math.min(speedCap, followCapMs(ahead.sim, aheadGap - CAR_LEN_M, this.rc, this.followStopDecelMs2, this.dryFollowStopDecelMs2));
+              }
             }
           } else {
           let side: number = chooseAttackSide({
@@ -3364,11 +3373,13 @@ export class AiOpponentField implements AiRace {
       me.aiPaceScale = Math.min(me.aiPlan ? 1.03 : 1.035, planned * attackPush * switchbackPaceMult) * offLine * dirtyAirPenalty * yellowLift * blueLift * mistakePaceMult;
       me.aiSpeedCapMs = speedCap;
       me.aiTopSpeedOpen = yellowLift === 1 && blueLift === 1;
-      // Tactical ERS / battery intent: conserve under yellow, low SoC, or clear air when depleted; attack during battles
+      // Tactical ERS / battery intent: conserve under yellow, low SoC, or clear air when depleted;
+      // attack during battles after the opening lap (opening lap runs balanced deployment to keep starts clean)
+      const ersBattleOk = car.clock.lapsDone >= 1;
       const nextErsIntent = chooseAiErsIntent({
         soc: clamp((me.telemetry.ersBatteryPercent ?? 100) / 100, 0, 1),
-        attacking: craft.passTargetId !== null || craft.switchbackTargetId !== null || (ahead !== null && aheadGap < 25),
-        defending: car.defending || (attacker !== null && attackerGap < 25),
+        attacking: ersBattleOk && (craft.passTargetId !== null || craft.switchbackTargetId !== null || (ahead !== null && aheadGap < 25)),
+        defending: ersBattleOk && (car.defending || (attacker !== null && attackerGap < 25)),
         isolated: !ahead && !attacker && !anyAlongside && rivalBehindGap > 50,
         yellow,
         prevIntent: craft.ersIntent,
