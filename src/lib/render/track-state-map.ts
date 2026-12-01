@@ -36,10 +36,17 @@ export type TrackStateQuality = "off" | "medium" | "high" | "ultra";
 export const MEDIUM_TRACK_STATE_QUALITY: TrackStateQuality = "high";
 
 /**
- * Target update/render cadence (Hz) for TrackStateMap on WebGL ("high" / "medium"); Ultra/WebGPU always updates every
- * frame. 30 Hz halves CPU polygon clipping and FBO draws at 60 fps (4x fewer at 120 Hz) with continuous wheel ribbons.
+ * Render cadence (Hz) of TrackStateMap's fade-only frames on WebGL ("high" / "medium"): frames with no new mark and
+ * nothing to clear draw the fade at most this often (whole 1/255 steps over long periods: not visible). Frames with new
+ * marks always draw. Ultra/WebGPU draws every frame
  */
 export const TRACK_STATE_WEBGL_HZ = 30;
+/**
+ * Update cadence (Hz) of TrackStateMap's mark laying on WebGL; 0 lays new segments every frame (today). 30 halves the
+ * CPU polygon clipping at 60 fps, but the front of a skid or rubber mark then trails the tyre by 0.5-1 m on alternate
+ * frames (a 30 Hz flicker of the gap, steps at 144 Hz): the A/B variant. Ultra/WebGPU always updates every frame
+ */
+export const TRACK_STATE_UPDATE_WEBGL_HZ = 0;
 
 /** Texels per tile side, and the largest atlas side, per quality */
 const TILE_TEXELS: Record<Exclude<TrackStateQuality, "off">, number> = { medium: 32, high: 64, ultra: 128 };
@@ -422,8 +429,8 @@ export class TrackStateMap {
     if (!this.enabled) return;
     const rawDt = Math.min(0.1, Math.max(0, dt));
     let d = rawDt;
-    if (this.quality !== "ultra" && TRACK_STATE_WEBGL_HZ > 0) {
-      const intervalS = 1 / TRACK_STATE_WEBGL_HZ;
+    if (this.quality !== "ultra" && TRACK_STATE_UPDATE_WEBGL_HZ > 0) {
+      const intervalS = 1 / TRACK_STATE_UPDATE_WEBGL_HZ;
       this.updateAccumS += rawDt;
       if (this.updateAccumS < intervalS * 0.9) return;
       d = Number.isFinite(this.updateAccumS) ? Math.min(0.1, this.updateAccumS) : rawDt;
