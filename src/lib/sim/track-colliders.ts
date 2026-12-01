@@ -460,8 +460,11 @@ function buildPitLaneGround(
  * roads, and on the box side out past the boxes (m)
  */
 const PIT_ROAD_SIDE_M = 3.0;
-/** Past that, the drawn road is followed out to this far, to its edge (m) */
-const PIT_ROAD_EDGE_M = 8.0;
+/**
+ * Past that, the drawn road is followed out to this far, to its edge (m): Monaco's pit entry plaza is drawn 10-12 m
+ * either side of the lane, and where the pit road ended short of it the pit ground's edge walls stood on the drawn road
+ */
+const PIT_ROAD_EDGE_M = 14.0;
 /** The pit road surface's grid: across the lane, and along it (m) */
 const PIT_ROAD_COL_M = 0.5;
 const PIT_ROAD_ROW_M = 1.0;
@@ -506,6 +509,8 @@ const PIT_ROAD_BELOW_M = 0.8;
 const PIT_ROAD_ABOVE_M = 0.6;
 /** Across the lane, a step this tall between neighbouring points is the pit road's edge (a curb, a wall's foot) (m) */
 const PIT_ROAD_STEP_M = 0.15;
+/** A drawn face more than this over the road being followed, with the road drawn on under it, is something standing on the road (m) */
+const PIT_ROAD_UNDER_M = 0.15;
 /**
  * Past a step of `PIT_ROAD_STEP_M` the road still goes on where the drawn surface does as an even slope (a bank, a
  * camber): drawn at every quarter of the way, no quarter rising or falling more than `PIT_ROAD_SLOPE_STEP_M`, and the
@@ -515,10 +520,13 @@ const PIT_ROAD_SLOPE_STEP_M = 0.1;
 const PIT_ROAD_SLOPE_MAX_M = 0.5;
 /**
  * A gap in the drawing (a seam between two drawn meshes) up to this wide is carried across, not driven into (m), to
- * drawn road no more than `PIT_ROAD_SEAM_RISE_M` higher or lower per column of the way
+ * drawn road no more than `PIT_ROAD_SEAM_RISE_M` higher or lower per column of the way, and no more than
+ * `PIT_ROAD_SEAM_RISE_MAX_M` in all: Chang's box apron has a 3 m gap between its pit lane and the garages' floor, at one
+ * height, on the way to its furthest boxes
  */
-const PIT_ROAD_SEAM_M = 2;
+const PIT_ROAD_SEAM_M = 4;
 const PIT_ROAD_SEAM_RISE_M = 0.05;
+const PIT_ROAD_SEAM_RISE_MAX_M = 0.25;
 /** Along the lane, the centre's drawn height is carried over a seam this many rows long */
 const PIT_ROAD_SEAM_ROWS = 3;
 /**
@@ -533,14 +541,15 @@ const PIT_ROAD_DRAWN_CELL_M = 2;
 
 /**
  * The drawn model's up-facing faces near the pit lane (`Track_Model`: the asphalt, the paint, the box strip), as a
- * lookup of the highest one at a point within a height window. Decals, grooves and see-through layers are left out:
- * only what the road is drawn as.
+ * lookup of the highest one at a point within a height window; with `cap`, the highest no higher than it where there is
+ * one (the road drawn on under a sign, a parked car or a board standing on it), else the highest. Decals, grooves and
+ * see-through layers are left out: only what the road is drawn as.
  */
 function drawnPitFaces(
   root: THREE.Object3D,
   near: (x: number, z: number) => boolean,
   bounds: { x0: number; x1: number; z0: number; z1: number }
-): ((x: number, z: number, lo: number, hi: number) => number) | null {
+): ((x: number, z: number, lo: number, hi: number, cap?: number) => number) | null {
   const models: THREE.Object3D[] = [];
   root.traverse((o) => {
     if (o.name === 'Track_Model') models.push(o);
@@ -618,13 +627,14 @@ function drawnPitFaces(
   }
   if (!tris.length) return null;
   const T = Float32Array.from(tris);
-  return (x, z, lo, hi) => {
+  return (x, z, lo, hi, cap = Infinity) => {
     const cxI = Math.floor((x - x0) / C);
     const czI = Math.floor((z - z0) / C);
     if (cxI < 0 || czI < 0 || cxI >= nx || czI >= nz) return NaN;
     const list = cells.get(czI * nx + cxI);
     if (!list) return NaN;
     let best = NaN;
+    let capped = NaN;
     for (const t of list) {
       const o = t * 9;
       const ax = T[o];
@@ -641,8 +651,9 @@ function drawnPitFaces(
       if (l1 < -1e-6 || l2 < -1e-6 || l3 < -1e-6) continue;
       const y = l1 * T[o + 1] + l2 * T[o + 4] + l3 * T[o + 7];
       if (y >= lo && y <= hi && !(y <= best)) best = y;
+      if (y >= lo && y <= hi && y <= cap && !(y <= capped)) capped = y;
     }
-    return best;
+    return capped === capped ? capped : best;
   };
 }
 
@@ -813,8 +824,8 @@ function buildPitRoad(
   const gap = new Uint8Array(rows * cols).fill(GAP_END);
   const hit = createGroundHit();
   let laid = 0;
-  /** The drawn height at (x, z) within `lo`..`hi`, NaN where nothing is drawn */
-  const drawnAt = (x: number, z: number, lo: number, hi: number) => (drawn ? drawn(x, z, lo, hi) : NaN);
+  /** The drawn height at (x, z) within `lo`..`hi` (no higher than `cap` where the drawing has a face there), NaN where nothing is drawn */
+  const drawnAt = (x: number, z: number, lo: number, hi: number, cap?: number) => (drawn ? drawn(x, z, lo, hi, cap) : NaN);
   // The centre's drawn height down the lane, carried over a seam in the drawing a few rows long
   const centreD = new Float64Array(rows).fill(NaN);
   for (let k = 0; k < rows; k++) {
@@ -887,7 +898,10 @@ function buildPitRoad(
         }
         // The drawn road's height where it is drawn (over the ground, under it, or over a hole in it), else the ground's
         const g = grounded ? hit.height : cy[k];
-        let d = drawnAt(x, z, Math.min(g, cy[k]) - PIT_ROAD_BELOW_M, Math.max(g, cy[k]) + PIT_ROAD_ABOVE_M);
+        // The road under anything standing on it (`PIT_ROAD_UNDER_M`): a sign, a board or a parked car is scenery, and
+        // the pit road ending at it left a hole the pit ground's edge walls closed in a box far bigger than it (Las
+        // Vegas's past its pit entry line)
+        let d = drawnAt(x, z, Math.min(g, cy[k]) - PIT_ROAD_BELOW_M, Math.max(g, cy[k]) + PIT_ROAD_ABOVE_M, refY + PIT_ROAD_UNDER_M);
         if (!(d === d) && i === 0) d = centreD[k];
         // A seam in the drawing (nothing drawn here, the drawn surface again within `PIT_ROAD_SEAM_M` further out): the
         // height runs on across it to there, rather than dropping to the ground under the drawing
@@ -897,7 +911,7 @@ function buildPitRoad(
             const x2 = cx[k] + rx[k] * o2;
             const z2 = cz[k] + rz[k] * o2;
             // Only the drawn road again, near this height (not a box or a sign's base standing on it)
-            const reachH = PIT_ROAD_SEAM_RISE_M * (j + 1);
+            const reachH = Math.min(PIT_ROAD_SEAM_RISE_MAX_M, PIT_ROAD_SEAM_RISE_M * (j + 1));
             const d2 = drawnAt(x2, z2, prevH - reachH, prevH + reachH);
             if (d2 === d2) {
               d = prevH + (d2 - prevH) / (j + 1);
