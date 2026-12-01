@@ -1,0 +1,23 @@
+/*
+ * WebGL shader cost levers (perf/webgl-perf-6): each one leaves out work whose result the frame doesn't use (or, where
+ * noted, trades a sub-pixel difference for it). Every lever has an address switch for A/B cost and look checks:
+ * `?lever-<name>=off` keeps the shader as it was before it. Read once, at compile time (no recompile when it changes).
+ *   shadow     the sun's shadow: lit pixels stop after the blocker search's first four taps; faces turned from the
+ *              sun (and an unlit or shadowless key light) skip the lookup
+ *   shadowfar  High's soft shadow: a cascade whose penumbra can't pass ~1.5 texels (the far one) skips the blocker
+ *              estimate and filters at the narrowest radius (sub-texel difference)
+ */
+
+export type ShaderLever = "shadow" | "shadowfar";
+
+const cache = new Map<ShaderLever, boolean>();
+
+/** A lever's address switch: on unless `?lever-<name>=off` */
+export function leverOn(name: ShaderLever): boolean {
+  let on = cache.get(name);
+  if (on === undefined) {
+    on = typeof window === "undefined" || new URLSearchParams(window.location.search).get(`lever-${name}`) !== "off";
+    cache.set(name, on);
+  }
+  return on;
+}
