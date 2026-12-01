@@ -1266,6 +1266,7 @@ export const mute = toggle({
   ...audio("muted"),
 });
 export const drsBeeps = toggle({ id: "drsBeep", get label() { return rt("drsBeep.label"); }, ...hud("drsBeep") });
+export const drsCloseCue = toggle({ id: "drsCloseBeep", get label() { return rt("drsCloseBeep.label"); }, ...hud("drsCloseBeep") });
 export const shiftBeep = toggle({ id: "shiftBeep", get label() { return rt("shiftBeep.label"); }, ...hud("shiftBeep") });
 
 export const musicOn = toggle({

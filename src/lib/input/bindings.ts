@@ -41,7 +41,12 @@ export type KeyAction =
   | "headlights"
   | "headlightFlash"
   | "pitLimiter"
-  | "driveMode";
+  | "driveMode"
+  | "mpsPresetCycle"
+  | "mpsPreset1"
+  | "mpsPreset2"
+  | "mpsPreset3"
+  | "mpsPreset4";
 
 /** Actions a controller or wheel button can trigger */
 export type PadAction =
@@ -69,7 +74,12 @@ export type PadAction =
   | "headlights"
   | "headlightFlash"
   | "pitLimiter"
-  | "driveMode";
+  | "driveMode"
+  | "mpsPresetCycle"
+  | "mpsPreset1"
+  | "mpsPreset2"
+  | "mpsPreset3"
+  | "mpsPreset4";
 
 export type KeyBindings = Record<KeyAction, string[]>;
 
@@ -110,6 +120,11 @@ export const KEY_ACTIONS: readonly { id: KeyAction; label: string }[] = [
   { id: "headlightFlash", get label() { return t("game.keyActions.headlightFlash"); } },
   { id: "pitLimiter", get label() { return t("game.keyActions.pitLimiter"); } },
   { id: "driveMode", get label() { return t("game.keyActions.driveMode"); } },
+  { id: "mpsPresetCycle", get label() { return t("game.keyActions.mpsPresetCycle"); } },
+  { id: "mpsPreset1", get label() { return t("game.keyActions.mpsPreset1"); } },
+  { id: "mpsPreset2", get label() { return t("game.keyActions.mpsPreset2"); } },
+  { id: "mpsPreset3", get label() { return t("game.keyActions.mpsPreset3"); } },
+  { id: "mpsPreset4", get label() { return t("game.keyActions.mpsPreset4"); } },
 ];
 
 export const PAD_ACTIONS: readonly { id: PadAction; label: string }[] = [
@@ -141,6 +156,11 @@ export const PAD_ACTIONS: readonly { id: PadAction; label: string }[] = [
   { id: "pitLimiter", get label() { return t("game.padActions.pitLimiter"); } },
   // A hybrid's or an electric car's modes (its own, as its maker named them), in turn
   { id: "driveMode", get label() { return t("game.padActions.driveMode"); } },
+  { id: "mpsPresetCycle", get label() { return t("game.padActions.mpsPresetCycle"); } },
+  { id: "mpsPreset1", get label() { return t("game.padActions.mpsPreset1"); } },
+  { id: "mpsPreset2", get label() { return t("game.padActions.mpsPreset2"); } },
+  { id: "mpsPreset3", get label() { return t("game.padActions.mpsPreset3"); } },
+  { id: "mpsPreset4", get label() { return t("game.padActions.mpsPreset4"); } },
 ];
 
 export const DEFAULT_KEY_BINDINGS: KeyBindings = {
@@ -186,6 +206,12 @@ export const DEFAULT_KEY_BINDINGS: KeyBindings = {
   pitLimiter: ["Backslash"],
   // A hybrid's or an electric car's next mode: every letter has a job, so the key beside L
   driveMode: ["Semicolon"],
+  // Unbound by default: ready for custom hotkeys, button boxes or rotary MPS switches
+  mpsPresetCycle: [],
+  mpsPreset1: [],
+  mpsPreset2: [],
+  mpsPreset3: [],
+  mpsPreset4: [],
 };
 
 /** Keys that cannot be bound: Esc opens the menu, "/" starts the /boost command */
@@ -224,6 +250,11 @@ export const BUMPER_SHIFT_BUTTONS: PadButtonBindings = {
   headlightFlash: null,
   pitLimiter: null,
   driveMode: null,
+  mpsPresetCycle: null,
+  mpsPreset1: null,
+  mpsPreset2: null,
+  mpsPreset3: null,
+  mpsPreset4: null,
   freeCamera: null,
   tvCamera: null,
 };
@@ -259,6 +290,11 @@ export const GT_STYLE_BUTTONS: PadButtonBindings = {
   headlightFlash: null,
   pitLimiter: null,
   driveMode: null,
+  mpsPresetCycle: null,
+  mpsPreset1: null,
+  mpsPreset2: null,
+  mpsPreset3: null,
+  mpsPreset4: null,
   freeCamera: null,
   tvCamera: null,
 };
@@ -460,6 +496,11 @@ export const PAD_LAYOUTS: Record<PadLayout, { label: string; pedals: PadPedalSet
       headlightFlash: null,
       pitLimiter: null,
       driveMode: null,
+      mpsPresetCycle: null,
+      mpsPreset1: null,
+      mpsPreset2: null,
+      mpsPreset3: null,
+      mpsPreset4: null,
       freeCamera: null,
       tvCamera: null,
     },
@@ -494,6 +535,11 @@ export const PAD_LAYOUTS: Record<PadLayout, { label: string; pedals: PadPedalSet
       headlightFlash: null,
       pitLimiter: null,
       driveMode: null,
+      mpsPresetCycle: null,
+      mpsPreset1: null,
+      mpsPreset2: null,
+      mpsPreset3: null,
+      mpsPreset4: null,
       freeCamera: null,
       tvCamera: null,
     },
@@ -527,6 +573,11 @@ export const PAD_LAYOUTS: Record<PadLayout, { label: string; pedals: PadPedalSet
       headlightFlash: null,
       pitLimiter: null,
       driveMode: null,
+      mpsPresetCycle: null,
+      mpsPreset1: null,
+      mpsPreset2: null,
+      mpsPreset3: null,
+      mpsPreset4: null,
       freeCamera: null,
       tvCamera: null,
     },

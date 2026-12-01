@@ -3,6 +3,18 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "use-intl/react";
 import { HUD_TOGGLE_EVENT } from "@/lib/input/bindings";
+import {
+  captureLiveTunerPreset,
+  DEFAULT_LIVE_TUNER_PRESETS,
+  matchingLiveTunerPresetIndex,
+  resolveLiveTunerPresetPatch,
+  type LiveTunerPreset,
+} from "@/lib/sim/live-tuner-presets";
+import {
+  loadPlayerSettings,
+  savePlayerSettings,
+  subscribePlayerSettings,
+} from "@/lib/settings/player-settings";
 import type { CarTelemetry, DiffPhase, LiveTunerPatch, LiveTunerState } from "@/types/f1";
 import { Badge } from "@/components/ui/Badge";
 import { Icon } from "@/components/ui/icons/Icon";
@@ -116,6 +128,8 @@ function useTunerText() {
       nextDialHint: tx("nextDialHint"),
       openTuner: tx("openTuner"),
       foldTuner: tx("foldTuner"),
+      mpsLabel: tx("mpsLabel"),
+      mpsHint: tx("mpsHint"),
       tx,
     };
   }, [tx]);
@@ -296,6 +310,33 @@ export const TunerMfdPanel: React.FC<TunerMfdPanelProps> = ({
     return () => window.removeEventListener(HUD_TOGGLE_EVENT.mfd, toggle);
   }, [embedded, hudModeRef]);
   const [flashDir, setFlashDir] = useState<"up" | "down" | "left" | "right" | null>(null);
+  const [presets, setPresets] = useState<readonly LiveTunerPreset[]>(DEFAULT_LIVE_TUNER_PRESETS);
+
+  useEffect(() => {
+    setPresets(loadPlayerSettings().tunerPresets);
+    return subscribePlayerSettings((next) => setPresets(next.tunerPresets));
+  }, []);
+
+  const activePresetIdx = useMemo(() => matchingLiveTunerPresetIndex(presets, telemetry.liveTuner), [presets, telemetry.liveTuner]);
+
+  const handlePresetClick = useCallback(
+    (idx: number, saveCurrent: boolean) => {
+      const preset = presets[idx];
+      if (!preset) return;
+      interactRef.current?.();
+      if (saveCurrent && telemetry.liveTuner) {
+        const currentSettings = loadPlayerSettings();
+        const nextPresets = currentSettings.tunerPresets.map((p, i) => (i === idx ? captureLiveTunerPreset(telemetry.liveTuner!, p) : p));
+        savePlayerSettings({ ...currentSettings, tunerPresets: nextPresets });
+        window.dispatchEvent(new CustomEvent("lc:mps-preset", { detail: { name: preset.name, saved: true } }));
+        return;
+      }
+      const patch = resolveLiveTunerPresetPatch(preset, telemetry.liveTuner);
+      if (Object.keys(patch).length > 0) onChangeTuner?.(patch);
+      window.dispatchEvent(new CustomEvent("lc:mps-preset", { detail: { name: preset.name, saved: false } }));
+    },
+    [onChangeTuner, presets, telemetry.liveTuner]
+  );
 
   // A dial this car lacks (ERS) shows the first one of its group until the player picks another
   const activeDial =
@@ -606,7 +647,7 @@ export const TunerMfdPanel: React.FC<TunerMfdPanelProps> = ({
 
   if (skin !== null) {
     const skinnedBody = (
-      <div className={`flex h-53 flex-col gap-1.5 ${skinRootClass(skin) ?? ""}`}>
+      <div className={`flex h-59 flex-col gap-1.5 ${skinRootClass(skin) ?? ""}`}>
         <div className="flex h-7 items-center gap-1">
           <SkinButton
             active={flashDir === "left"}
@@ -697,6 +738,24 @@ export const TunerMfdPanel: React.FC<TunerMfdPanelProps> = ({
         </div>
 
         <div className={`flex h-7.5 items-center gap-2 px-2.5 ${skinCss.subBar} ${skinCss.radiusSm}`}>{live(true)}</div>
+
+        <div className="flex h-5.5 items-center gap-1" title={text.mpsHint}>
+          <span className={`text-[9px] font-bold uppercase ${skinCss.inkDim}`}>{text.mpsLabel}</span>
+          <div className={`flex min-w-0 flex-1 gap-0.5 ${skinCss.tablist}`}>
+            {presets.map((p, idx) => (
+              <SkinButton
+                key={p.id}
+                active={activePresetIdx === idx}
+                soft
+                onClick={(e) => handlePresetClick(idx, e.shiftKey)}
+                className="h-5.5 min-w-0 flex-1 text-[9px] font-bold tracking-[0.06em] uppercase"
+                title={`${p.name} — ${text.mpsHint}`}
+              >
+                {p.shortLabel}
+              </SkinButton>
+            ))}
+          </div>
+        </div>
       </div>
     );
 
@@ -724,7 +783,7 @@ export const TunerMfdPanel: React.FC<TunerMfdPanelProps> = ({
   }
 
   const body = (
-    <div className="flex h-53 flex-col gap-1.5">
+    <div className="flex h-59 flex-col gap-1.5">
       {/* Category strip with the previous / next dial buttons */}
       <div className="flex h-7 items-center gap-1">
         <button
@@ -826,6 +885,26 @@ export const TunerMfdPanel: React.FC<TunerMfdPanelProps> = ({
 
       {/* Live line */}
       <div className="flex h-7.5 items-center gap-2 rounded-lc-row bg-white/3 px-2.5">{live()}</div>
+
+      {/* MPS rotary preset strip: click applies, Shift+click captures current dials */}
+      <div className="flex h-5.5 items-center gap-1" title={text.mpsHint}>
+        <span className={`${MFD_LBL} shrink-0`}>{text.mpsLabel}</span>
+        <div className="flex min-w-0 flex-1 gap-0.5">
+          {presets.map((p, idx) => (
+            <button
+              key={p.id}
+              type="button"
+              onClick={(e) => handlePresetClick(idx, e.shiftKey)}
+              title={`${p.name} — ${text.mpsHint}`}
+              className={`lc-chip-text h-5.5 min-w-0 flex-1 rounded-lc-nub border text-[9px] ${HUD_CONTROL} ${
+                activePresetIdx === idx ? `border-transparent ${HUD_CHOSEN}` : `border-lc-line ${HUD_IDLE}`
+              }`}
+            >
+              {p.shortLabel}
+            </button>
+          ))}
+        </div>
+      </div>
     </div>
   );
 

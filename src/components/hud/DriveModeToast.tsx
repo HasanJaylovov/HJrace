@@ -23,7 +23,7 @@ export interface DriveModeToastProps {
  * technology announces it too
  */
 export function DriveModeToast({ modes, mode, active }: DriveModeToastProps) {
-  const [shown, setShown] = useState<{ name: string; seq: number } | null>(null);
+  const [shown, setShown] = useState<{ label: string; name: string; seq: number } | null>(null);
   const [leaving, setLeaving] = useState(false);
   // The modes by their names: the telemetry may hand over a new list of the same car's modes each frame
   const car = modes?.join("\n") ?? "";
@@ -39,10 +39,27 @@ export function DriveModeToast({ modes, mode, active }: DriveModeToastProps) {
     const name = modes[mode];
     if (!name) return;
     seq.current += 1;
-    setShown({ name, seq: seq.current });
+    setShown({ label: tx("label"), name, seq: seq.current });
     setLeaving(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `car` stands for `modes`
   }, [car, mode, active]);
+
+  useEffect(() => {
+    if (!active) return;
+    const onPreset = (e: Event) => {
+      const detail = (e as CustomEvent<{ name?: string; saved?: boolean }>).detail;
+      if (!detail?.name) return;
+      seq.current += 1;
+      setShown({
+        label: detail.saved ? tx("presetSaved") : tx("presetLabel"),
+        name: detail.name,
+        seq: seq.current,
+      });
+      setLeaving(false);
+    };
+    window.addEventListener("lc:mps-preset", onPreset);
+    return () => window.removeEventListener("lc:mps-preset", onPreset);
+  }, [active, tx]);
 
   useEffect(() => {
     if (!active && shown) setShown(null);
@@ -71,7 +88,7 @@ export function DriveModeToast({ modes, mode, active }: DriveModeToastProps) {
           key={shown.seq}
           className={`${leaving ? "lc-np-out" : "lc-np-in"} flex max-w-[calc(100cqw-2rem)] flex-col items-center gap-0.5 rounded-lc-tile px-4 py-2 text-center shadow-lc-pop ${HUD_GLASS}`}
         >
-          <span className="lc-mono text-[10px] tracking-[0.08em] text-lc-slate uppercase">{tx("label")}</span>
+          <span className="lc-mono text-[10px] tracking-[0.08em] text-lc-slate uppercase">{shown.label}</span>
           <span className="inline-flex items-center gap-2 text-[13px] font-semibold tracking-[0.04em] text-lc-chalk">
             <Icon name="ers" size="sm" className="text-lc-info" />
             <span>{shown.name}</span>

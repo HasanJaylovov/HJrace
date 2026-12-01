@@ -574,6 +574,9 @@
     "drsBeep": {
       "label": "DRS beeps"
     },
+    "drsCloseBeep": {
+      "label": "DRS close cue"
+    },
     "shiftBeep": {
       "label": "Shift beep"
     },

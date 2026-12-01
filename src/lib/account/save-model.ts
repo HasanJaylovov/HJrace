@@ -192,6 +192,8 @@ export const SETTINGS_SPLIT = {
   audio: "split",
   // Units and palette follow the player, the scale and the Settings detail level suit this screen
   ui: "split",
+  // Live-tuner MPS rotary switch presets stay with this device's wheel / button bindings
+  tunerPresets: "device",
 } as const satisfies Record<keyof PlayerSettings, SettingsShare>;
 
 export const AUDIO_SPLIT = {

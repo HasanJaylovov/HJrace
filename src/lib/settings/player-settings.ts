@@ -4,6 +4,11 @@
  */
 import { DEFAULT_SCREEN_SETTINGS, parseScreenSettings, type ScreenSettings } from "@/lib/display/screen-layout";
 import { DEFAULT_RACE_SETUP, parseRaceSetup, type RaceSetup } from "@/lib/sim/race-setup";
+import {
+  DEFAULT_LIVE_TUNER_PRESETS,
+  sanitizeLiveTunerPresets,
+  type LiveTunerPreset,
+} from "@/lib/sim/live-tuner-presets";
 import { MUSIC_TRACK_IDS } from "@/lib/audio/music-catalog";
 import { RENDER_SCALE_FLOOR } from "@/lib/render/adaptive-quality";
 import type { AssistPreset, CameraMode, CustomLiveryColors } from "@/types/f1";
@@ -140,6 +145,8 @@ export interface PlayerSettings {
   ui: InterfaceSettings;
   /** One screen or three, and where the screens stand round the driver (Settings > Display > Screens) */
   screens: ScreenSettings;
+  /** Live-tuner Multi-Position Switch (MPS) preset profiles bound to wheel rotaries, hotkeys or MFD buttons */
+  tunerPresets: LiveTunerPreset[];
 }
 
 export interface AudioSettings {
@@ -317,6 +324,8 @@ export interface HudSettings {
   mfdAutoCollapse: boolean;
   /** Cockpit beeps: DRS available (two tones) and DRS open (chime) */
   drsBeep: boolean;
+  /** Subtle cockpit cue when the DRS / Straight-Mode flap closes (off by default) */
+  drsCloseBeep: boolean;
   /** Short beep 150 rpm before the rev limiter */
   shiftBeep: boolean;
   /**
@@ -540,6 +549,7 @@ export const DEFAULT_HUD_SETTINGS: HudSettings = {
   // Off: a wheel button that opens the MFD would otherwise see it vanish 3.5 s later, which reads as a glitch
   mfdAutoCollapse: false,
   drsBeep: true,
+  drsCloseBeep: false,
   shiftBeep: false,
   headMovement: "natural",
   helmetCam: false,
@@ -739,6 +749,7 @@ export const DEFAULT_PLAYER_SETTINGS: PlayerSettings = {
   audio: DEFAULT_AUDIO_SETTINGS,
   ui: DEFAULT_INTERFACE_SETTINGS,
   screens: DEFAULT_SCREEN_SETTINGS,
+  tunerPresets: DEFAULT_LIVE_TUNER_PRESETS.map((p) => ({ ...p, patch: { ...p.patch } })),
 };
 
 /**
@@ -1001,6 +1012,7 @@ function parseHud(v: unknown): HudSettings {
     splitGaps: bool(v.splitGaps, d.splitGaps),
     mfdAutoCollapse: bool(v.mfdAutoCollapse, d.mfdAutoCollapse),
     drsBeep: bool(v.drsBeep, d.drsBeep),
+    drsCloseBeep: bool(v.drsCloseBeep, d.drsCloseBeep),
     shiftBeep: bool(v.shiftBeep, d.shiftBeep),
     parts: parseHudParts(v.parts),
     // Older saves: Neck FX switched off asked for a still camera
@@ -1193,6 +1205,7 @@ export function parsePlayerSettings(raw: unknown): PlayerSettings {
     audio: parseAudio(raw.audio),
     ui: parseInterface(raw.ui),
     screens: parseScreenSettings(raw.screens),
+    tunerPresets: sanitizeLiveTunerPresets(raw.tunerPresets),
   };
 }
 
