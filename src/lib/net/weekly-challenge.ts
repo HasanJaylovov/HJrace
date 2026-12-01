@@ -11,6 +11,7 @@ import { text as t } from "@/lib/text";
 import type { AssistPreset, TireCompound, VehicleModelId } from "@/types/f1";
 import { lapPhysicsVersion, type LapConditions } from "@/lib/sim/lap-types";
 import type { SimRealism } from "@/lib/sim/sim-realism";
+import type { TimeOfDayId } from "@/lib/sim/weather";
 
 export interface ChallengeRules {
   trackId: string;
@@ -32,8 +33,10 @@ export interface WeeklyChallenge extends ChallengeRules {
   startsMs: number;
   endsMs: number;
   /**
-   * From week 2026-W50 on (`WEEKLY_FIXED_SETUP_FROM_MS`): everyone drives the car's own setup, aero package, tyre
-   * pressures and electronics, and only a lap that says it did (`LapConditions.fixedSetup`) goes on the week's board
+   * From week 2026-W50 on (`WEEKLY_FIXED_SETUP_FROM_MS`): everyone drives the car's own setup, aero package and tyre
+   * pressures, starting on its own electronics (which the driver may change from the car), at the week's time of day
+   * (`WEEKLY_TIME_OF_DAY`, or the circuit's own), and only a lap that says it did (`LapConditions.fixedSetup`) goes on
+   * the week's board
    */
   fixedSetup?: true;
 }
@@ -43,6 +46,13 @@ export interface WeeklyChallenge extends ChallengeRules {
  * rules (the player's own setup), so a board already running is never changed under its drivers.
  */
 export const WEEKLY_FIXED_SETUP_FROM_MS = Date.UTC(2026, 11, 7);
+
+/**
+ * The time of day a fixed-setup week is driven at on a circuit without a time of its own (a night race keeps its own):
+ * golden hour, the game's default. Written out rather than read from the settings' default, so changing that never
+ * moves a week's sky
+ */
+export const WEEKLY_TIME_OF_DAY: TimeOfDayId = "golden_hour";
 
 /**
  * A permanent always-active time trial (e.g. the Middle Gear Lap Board: Suzuki Liana 1.6 at Dunsfold Aerodrome with

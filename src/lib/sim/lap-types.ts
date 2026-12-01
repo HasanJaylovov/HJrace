@@ -279,8 +279,9 @@ export interface LapConditions {
    */
   input?: LapInput;
   /**
-   * The whole lap ran a time trial's fixed setup: the car's own chassis setup, tyre pressures, aero package and
-   * electronics (a weekly challenge from 2026-W50, `WeeklyChallenge.fixedSetup`). Not part of the board class: the
+   * The whole lap ran a fixed-setup week's terms (a weekly challenge from 2026-W50, `WeeklyChallenge.fixedSetup`): the
+   * car's own chassis setup, tyre pressures and aero package, having started on its own electronics (the driver may
+   * change those from the car), at the week's time of day with the clock stood still. Not part of the board class: the
    * week's board takes only laps with it. Absent on any other lap
    */
   fixedSetup?: true;
@@ -298,7 +299,7 @@ export function lapConditionsNow(c: {
   /** The car driven and the circuit: they decide the revision (`lapPhysicsVersion`) */
   vehicle?: VehicleModelId;
   trackId: string;
-  /** A time trial's fixed setup is on the car (`LapConditions.fixedSetup`) */
+  /** A fixed-setup week's terms hold right now: its setup, aero package and time of day (`LapConditions.fixedSetup`) */
   fixedSetup?: boolean;
 }): LapConditions {
   return {
