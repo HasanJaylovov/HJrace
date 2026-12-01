@@ -14,10 +14,11 @@ import { darkenForOffscreen } from "./offscreen-lights";
  * circuit it drives through. This is what most real-time racing games do (a dynamic cube map around the player);
  * screen-space reflections would need the WebGPU renderer.
  *
- * Cost control: one cube face is drawn per update (the shadow map is reused, the player's own car hidden, far plane
- * clipped to 350 m while both sky shaders stay pinned to the far plane), and the PMREM prefilter runs on its own 7th
- * turn slot so the 42-draw prefilter never stacks on top of a cube face render in the same frame. The cube stays at
- * the sky bake's size (256), so the materials' shader variant does not change when the probe takes over from the sky.
+ * Cost control: one cube face is drawn per update, an update every second frame on WebGL High (the shadow map is
+ * reused, the player's own car hidden, far plane clipped to 350 m while both sky shaders stay pinned to the far plane),
+ * and the PMREM prefilter runs on its own 7th turn slot so the 42-draw prefilter never stacks on top of a cube face
+ * render in the same frame. The cube stays at the sky bake's size (256), so the materials' shader variant does not
+ * change when the probe takes over from the sky.
  *
  * The turn runs on time, not frames: a step (a face or the prefilter) every 1/60 s at most, the rate a 60 fps frame
  * gave it. A 144 Hz screen used to film 2.4 times as often for the same picture, and the faster the machine the more of
@@ -51,7 +52,7 @@ const PROBE_FAR_MOBILE_M = 300;
 const PROBE_INTENSITY = 1;
 /** Above the car's roof: what a glossy body sees of its surroundings */
 const PROBE_HEIGHT_M = 1.1;
-/** One step of the turn (a face or the prefilter) at most this often: a 60 fps frame's (ms) */
+/** One step of the turn (a face or the prefilter) at most this often per frame of stride: a 60 fps frame's (ms) */
 const STEP_MS = 1000 / 60;
 /** A step this often while the car stands still (ms) */
 const STILL_STEP_MS = 1000 / 15;
@@ -101,6 +102,8 @@ export class CarReflectionProbe {
   private readonly shadows = new ShadowHold();
   /** Leaves out of each face the circuit meshes with nothing inside it (probe-reach.ts) */
   private readonly reach = new ProbeReach();
+  /** High's frames per step: 2 on WebGL (main's bc4226bf); Ultra (WebGPU, which draws High's probe) keeps every frame */
+  private readonly highStride: number;
 
   /** Its cull of the circuit's merged meshes, built as it runs: other small views of the circuit can use it too */
   get viewReach(): ProbeReach {
@@ -113,6 +116,7 @@ export class CarReflectionProbe {
     options?: CarReflectionProbeOptions
   ) {
     this.isMobile = options?.mobile ?? mobileClassGpu();
+    this.highStride = options?.gpu ? 1 : 2;
     this.faceSize = this.isMobile ? CUBE_SIZE_MOBILE : CUBE_SIZE;
     this.farDistanceM = this.isMobile ? PROBE_FAR_MOBILE_M : PROBE_FAR_M;
     const gpu = options?.gpu;
@@ -196,7 +200,10 @@ export class CarReflectionProbe {
     if (this.quality === "off") return;
     this.frame++;
     this.reach.step();
-    const stride = this.isMobile ? (this.quality === "medium" ? 4 : 2) : this.quality === "medium" ? 3 : 1;
+    // WebGL: a step every second frame on High (every third on Medium), and at most every stride / 60 s: a full turn and
+    // a new map 4-5 times a second at 60 fps and above. Every frame cost 1-2 ms on Las Vegas and 4.6-5 ms of a 21-23 ms
+    // frame on High at 4x CPU throttle (M4 Max, 1 Dec 2026); main's bc4226bf, on the time pacing
+    const stride = this.isMobile ? (this.quality === "medium" ? 4 : 2) : this.quality === "medium" ? 3 : this.highStride;
     if (this.primed) {
       if (nowMs === undefined) {
         if (this.frame % stride !== 0) return;

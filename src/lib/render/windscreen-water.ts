@@ -1642,8 +1642,9 @@ export class WindscreenWaterPass extends Pass {
       const copy = new THREE.Mesh(fullscreenTriangle(), this.copyMaterial);
       copy.frustumCulled = false;
       this.copyScene.add(copy);
-      // The water's depth is in the scene buffer after this pass: the composer's depth copy (the clouds') is taken again
-      this.needsDepthBlit = true;
+      // The water's depth is in the scene buffer after this pass (three resolves it again), and the clouds read that
+      // buffer's own depth texture (golden-hour-environment.ts syncPassRouting): no composer depth copy after it
+      this.needsDepthBlit = false;
     }
     this.dropScene.matrixWorldAutoUpdate = false;
     this.field = new DropletField(WINDSCREEN_DROP_BUDGET.high, 1.4, 0.7);

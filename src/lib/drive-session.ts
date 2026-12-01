@@ -5693,9 +5693,11 @@ export class DriveSession {
         await gpuDone();
         // WebGL desktop Medium/High at 100 %: the same frame once more below the canvas (EASU), so the automatic
         // quality's first resolution step finds its targets and programs built (renderSizes: no upscale on Low, touch or a
-        // weak GPU, whose browser stretches the image: RenderPlan.stretch)
+        // weak GPU, whose browser stretches the image: RenderPlan.stretch). Not with the automatic quality off, as its
+        // ladder's levels below: nothing steps the resolution then (0.5 s of a High start at 4x CPU throttle; a render
+        // scale the player sets in the menu builds them then)
         const q = settings.graphics.quality;
-        if (!prepared && !touchGraphics && !weakGpu && (q === "medium" || q === "high") && postFx.warmUpscale) {
+        if (!prepared && !touchGraphics && !weakGpu && (q === "medium" || q === "high") && settings.graphics.autoQuality && postFx.warmUpscale) {
           enter("upscale");
           const warmUpscale = postFx.warmUpscale;
           await linkedFirst(() => warmUpscale(() => unculled(() => postFx.render(0))));
