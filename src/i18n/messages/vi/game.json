@@ -910,6 +910,8 @@
     "leaveHint": "B: thoát chế độ VR",
     "pauseHint": "Giữ B để tạm dừng",
     "menusOutside": "Menu hiển thị bên ngoài kính",
+    "preparing": "Đang chuẩn bị kính",
+    "preparingHint": "Đang biên dịch shader: vài giây",
     "lap": "Vòng {lap}",
     "run": "Lượt {lap}",
     "outLap": "Vòng xuất pit",

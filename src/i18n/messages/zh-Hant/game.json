@@ -910,6 +910,8 @@
     "leaveHint": "B：離開 VR",
     "pauseHint": "按住 B 暫停",
     "menusOutside": "選單顯示在頭戴裝置外",
+    "preparing": "正在準備頭戴裝置",
+    "preparingHint": "正在編譯著色器：需要幾秒鐘",
     "lap": "第 {lap} 圈",
     "run": "第 {lap} 趟",
     "outLap": "出場圈",

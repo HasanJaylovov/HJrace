@@ -910,6 +910,8 @@
     "leaveHint": "B : quitter la VR",
     "pauseHint": "Maintenez B pour mettre en pause",
     "menusOutside": "Les menus s’affichent hors du casque",
+    "preparing": "Préparation du casque",
+    "preparingHint": "Compilation des shaders : quelques secondes",
     "lap": "Tour {lap}",
     "run": "Montée {lap}",
     "outLap": "Tour de sortie",

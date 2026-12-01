@@ -910,6 +910,8 @@
     "leaveHint": "B: keluar dari VR",
     "pauseHint": "Tahan B untuk jeda",
     "menusOutside": "Menu tampil di luar headset",
+    "preparing": "Menyiapkan headset",
+    "preparingHint": "Mengompilasi shader: beberapa detik",
     "lap": "Lap {lap}",
     "run": "Run {lap}",
     "outLap": "Out lap",

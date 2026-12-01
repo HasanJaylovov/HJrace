@@ -420,6 +420,8 @@
   "vr.leaveHint": "Pause panel in the VR headset: pressing B ends VR and shows the normal pause menu on the screen.",
   "vr.pauseHint": "Shown on the VR headset's HUD panel for a few seconds after entering VR: a long press of the B button pauses.",
   "vr.menusOutside": "Shown in the VR headset while the game is in its menus, which are only drawn on the normal screen, not in VR.",
+  "vr.preparing": "Title of the panel shown inside a VR headset for the first seconds after entering VR, while the game prepares the headset's view (nothing of the circuit shows yet).",
+  "vr.preparingHint": "Line under that panel's title: the game is compiling its shaders (graphics programs) for the headset, which takes a few seconds. A count such as 12/40 may follow on the next line.",
   "vr.lap": "VR headset HUD panel: the current lap number in practice. Short.",
   "vr.lapOf": "VR headset HUD panel: the current lap of the race's total laps. Short.",
   "vr.last": "VR headset HUD panel: short label before the last completed lap's time.",

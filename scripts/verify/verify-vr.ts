@@ -6,13 +6,18 @@
  * front; the hand controllers laid out as a standard pad; the headset's own pause / resume / recentre / leave buttons;
  * the headset detection that gives a Quest the phone graphics; and the HUD's start lights and lap text.
  *
+ * A PC headset showed Chrome's "This page isn't responding" (1 Dec 2026): the scene's programs for the eye buffers
+ * compiled in the first headset frame. Also checked: the wait on programs compiling in the background, and the panel
+ * shown meanwhile.
+ *
  *   npx tsx scripts/verify/verify-vr.ts
  */
 import * as THREE from "three";
 import { toReversedDepth } from "../../src/lib/vr/reversed-depth";
 import { HeadsetButtons, PAUSE_HOLD_MS, XR_PAD_ID, XrPadMapper, headsetTookPress, type XrHandSource } from "../../src/lib/vr/xr-pad";
 import { isStandaloneHeadset } from "../../src/lib/vr/headset";
-import { driveModel, formatLapTime, headsetPanel } from "../../src/lib/vr/vr-hud";
+import { driveModel, formatLapTime, headsetPanel, preparingModel } from "../../src/lib/vr/vr-hud";
+import { compileOrder, HEADSET_SHADERS_MAX_WAIT_MS, HeadsetShaderPrep, IN_FLIGHT, type PendingProgram } from "../../src/lib/vr/headset-shaders";
 import type { CarTelemetry, RaceStatus } from "../../src/types/f1";
 
 let failed = 0;
@@ -189,6 +194,112 @@ const maxDiff = (a: THREE.Matrix4, b: THREE.Matrix4) => Math.max(...a.elements.m
   check("paused: the paused panel", at(false, true, false) === "paused");
   check("the seat panel (the car held, its rows on the page only): the paused panel", at(false, false, true) === "paused");
   check("the menus: the menus panel", at(true, false, false) === "menu" && at(true, true, true) === "menu");
+}
+
+// --- The headset's programs, compiled before the scene shows -------------------------------------------------------
+{
+  /** A program the GPU process finishes at `readyAtMs`; counts how often it is asked, and its first use */
+  class FakeProgram implements PendingProgram {
+    asked = 0;
+    used = 0;
+    constructor(public readyAtMs: number) {}
+    isReady(): boolean {
+      this.asked++;
+      return clock >= this.readyAtMs;
+    }
+    getUniforms(): unknown {
+      this.used++;
+      return null;
+    }
+  }
+  let clock = 0;
+
+  // The compile order: the first object of each material, in the scene's order; one with a light under it left to the
+  // whole scene's compile (compiled alone, its lights would count twice)
+  const scene = new THREE.Scene();
+  const matA = new THREE.MeshBasicMaterial();
+  const matB = new THREE.MeshStandardMaterial();
+  const matC = new THREE.MeshStandardMaterial();
+  const a1 = new THREE.Mesh(new THREE.BoxGeometry(), matA);
+  const a2 = new THREE.Mesh(new THREE.BoxGeometry(), matA);
+  const b1 = new THREE.Mesh(new THREE.BoxGeometry(), [matB, matA]);
+  const lamp = new THREE.Mesh(new THREE.BoxGeometry(), matC);
+  lamp.add(new THREE.PointLight());
+  const group = new THREE.Group();
+  group.add(a2, b1);
+  scene.add(a1, group, lamp);
+  const order = compileOrder(scene);
+  check("compile order: one object per material, in scene order", order.objects.length === 2 && order.objects[0] === a1 && order.objects[1] === b1);
+  check("an object with a light under it is left to the whole scene", order.lit && !order.objects.includes(lamp));
+
+  // A renderer that "compiles" the materials under the object it is given, one program per material, each finishing
+  // 100 ms after it was handed over
+  const programOf = new Map<THREE.Material, FakeProgram>();
+  const compiled: THREE.Object3D[] = [];
+  const fakeRenderer = {
+    compile: (root: THREE.Object3D) => {
+      compiled.push(root);
+      const set = new Set<THREE.Material>();
+      root.traverse((o) => {
+        const m = (o as THREE.Mesh).material;
+        for (const x of Array.isArray(m) ? m : m ? [m] : []) {
+          if (!programOf.has(x)) programOf.set(x, new FakeProgram(clock + 100));
+          set.add(x);
+        }
+      });
+      return set;
+    },
+    properties: { get: (m: THREE.Material) => ({ currentProgram: programOf.get(m) }) },
+  } as unknown as THREE.WebGLRenderer;
+  const cam = new THREE.PerspectiveCamera();
+
+  // Ten materials and a lamp: at most IN_FLIGHT handed over and unfinished at a time
+  const big = new THREE.Scene();
+  const mats = Array.from({ length: 10 }, () => new THREE.MeshStandardMaterial());
+  for (const m of mats) big.add(new THREE.Mesh(new THREE.BoxGeometry(), m));
+  const bigLamp = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
+  bigLamp.add(new THREE.SpotLight());
+  big.add(bigLamp);
+  const prep = new HeadsetShaderPrep(fakeRenderer, big);
+  clock = 0;
+  check("frame 1: the in-flight window filled, no more", !prep.step(cam, clock, 1000) && compiled.length === IN_FLIGHT, `${compiled.length} handed over`);
+  clock = 50;
+  check("nothing finished: nothing more handed over", !prep.step(cam, clock, 1000) && compiled.length === IN_FLIGHT);
+  const first = programOf.get(mats[0])!;
+  clock = 100;
+  check("the window finished: put to first use, the next ones handed over", !prep.step(cam, clock, 1000) && first.used === 1 && compiled.length === 2 * IN_FLIGHT && prep.programs.ready === IN_FLIGHT);
+  const asked = first.asked;
+  clock = 200;
+  prep.step(cam, clock, 1000);
+  check("a finished program is not asked again", first.asked === asked && first.used === 1);
+  check("the objects handed over, then the whole scene for the lamp's", compiled.length === 10 + 1 && compiled[10] === big);
+  let frames = 0;
+  while (!prep.step(cam, (clock += 100), 1000) && frames < 20) frames++;
+  check("all ready: the scene shows, each program used once", [...programOf.values()].every((p) => p.used === 1) && prep.programs.ready === 11, JSON.stringify(prep.programs));
+  check("progress: every object handed over (the lamp's with the whole scene)", prep.progress.done === 11 && prep.progress.total === 11, JSON.stringify(prep.progress));
+
+  // A budget of no time still hands one object over a frame
+  compiled.length = 0;
+  const tight = new HeadsetShaderPrep(fakeRenderer, big);
+  clock = 10_000;
+  tight.step(cam, clock, 0);
+  check("no time to spare: one object a frame", compiled.length === 1);
+
+  // A program that never finishes: drawn anyway after the longest wait
+  const stuckScene = new THREE.Scene();
+  stuckScene.add(new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial()));
+  const stuck = new HeadsetShaderPrep(fakeRenderer, stuckScene);
+  clock = 20_000;
+  stuck.step(cam, clock, 0);
+  for (const p of programOf.values()) if (p.readyAtMs === clock + 100) p.readyAtMs = Infinity;
+  check("a program that never finishes: still waited for under the longest wait", !stuck.step(cam, clock + HEADSET_SHADERS_MAX_WAIT_MS - 1, 0));
+  check("and drawn anyway after it", stuck.step(cam, clock + HEADSET_SHADERS_MAX_WAIT_MS, 0));
+  check("nothing to compile: ready at once", new HeadsetShaderPrep(fakeRenderer, new THREE.Scene()).step(cam, 0, 0));
+
+  const panel = preparingModel({ done: 12, total: 40 });
+  check("the panel: a title, the hint and the count", panel.kind === "preparing" && panel.title.length > 0 && panel.lines.length === 2 && panel.lines[1] === "12/40", JSON.stringify(panel));
+  const early = preparingModel(null);
+  check("the panel before the programs are counted: no count", early.kind === "preparing" && early.lines.length === 1);
 }
 
 console.log(failed === 0 ? "\nAll VR checks pass" : `\n${failed} VR check(s) FAILED`);

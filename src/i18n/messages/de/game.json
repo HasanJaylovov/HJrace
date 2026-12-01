@@ -910,6 +910,8 @@
     "leaveHint": "B: VR verlassen",
     "pauseHint": "B halten zum Pausieren",
     "menusOutside": "Die Menüs erscheinen außerhalb des Headsets",
+    "preparing": "Headset wird vorbereitet",
+    "preparingHint": "Shader werden kompiliert: einige Sekunden",
     "lap": "Runde {lap}",
     "run": "Lauf {lap}",
     "outLap": "Outlap",

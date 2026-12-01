@@ -11,8 +11,9 @@ import type { CarTelemetry } from "@/types/f1";
  *
  * - left of the steering wheel: gear and speed;
  * - right of it: position, lap, the lap's time, the last and best laps;
- * - in the middle, only when there is something to say: the start lights (just over the nose), and the paused panel
- *   with what the headset's buttons do (the pause menu is HTML too).
+ * - in the middle, only when there is something to say: the start lights (just over the nose), the paused panel
+ *   with what the headset's buttons do (the pause menu is HTML too), and the "getting ready" panel of the first
+ *   seconds in the headset.
  *
  * The side plates sit beside the wheel, not over it: a plate drawn over something nearer than itself shows the eyes
  * two depths at once. They are drawn over the cockpit, unlit, unfogged and not tone mapped (a display, not a surface),
@@ -57,7 +58,8 @@ export type VrHudModel =
       hint: string | null;
     }
   | { kind: "paused"; title: string; lines: string[] }
-  | { kind: "menu"; title: string; lines: string[] };
+  | { kind: "menu"; title: string; lines: string[] }
+  | { kind: "preparing"; title: string; lines: string[] };
 
 export function formatLapTime(ms: number | null | undefined): string {
   if (!(typeof ms === "number" && ms > 0)) return "-:--.---";
@@ -119,6 +121,16 @@ export function pausedModel(): VrHudModel {
 export function headsetPanel(s: { inMenu: boolean; paused: boolean; seatPanel: boolean }): VrHudModel["kind"] {
   if (s.inMenu) return "menu";
   return s.paused || s.seatPanel ? "paused" : "drive";
+}
+
+/**
+ * The first seconds in the headset, while the scene's programs for it compile (headset-shaders.ts): the panel alone
+ * shows, with how many are ready once they are counted
+ */
+export function preparingModel(progress: { done: number; total: number } | null): VrHudModel {
+  const lines = [tx("game.vr.preparingHint")];
+  if (progress && progress.total > 0) lines.push(`${progress.done}/${progress.total}`);
+  return { kind: "preparing", title: tx("game.vr.preparing"), lines };
 }
 
 /** Outside a drive (title menu, setup screens), which only the page shows */
