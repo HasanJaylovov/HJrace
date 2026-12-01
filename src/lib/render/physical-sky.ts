@@ -6,7 +6,7 @@ import { mobileClassGpu } from "@/lib/vr/headset";
 import { hasParallelCompile, linkedAhead } from "./compile-slices";
 import { patchShader, type ShaderPatch } from "./shader-patch";
 import { cloudSkyFor, describeClouds, pickCloudRecipe, type CloudRecipe, type CloudSkySetup } from "./cloud-recipes";
-import { nightSkyGlsl } from "./night-sky";
+import { nightShareOfElevation, nightSkyGlsl } from "./night-sky";
 import {
   cloudBaseAltitude,
   cloudsQualityFor,
@@ -475,6 +475,30 @@ function allowReversedDepth(owner: unknown): void {
   if (camera && typeof camera.updateProjectionMatrix !== "function") camera.updateProjectionMatrix = () => {};
 }
 
+/**
+ * Shadow-map updates the clouds always draw first: the loading's warm-up frames compile their programs, so a night
+ * that turns to day later (the time of day running) builds nothing mid-drive
+ */
+const CLOUD_SHADOW_FIRST_UPDATES = 8;
+
+/**
+ * At full night (nightShareOfElevation 1: the sun 13 degrees and more below the horizon, below every cloud's horizon
+ * too) the clouds' sun irradiance is zero and their radiance (sun irradiance times the optical depth's scattering) is
+ * zero whatever the shadow maps hold; the aerial perspective's cloud shadows are off then too (physical-sky-look.ts
+ * cloudShadowStrength) and the light shafts always. The shadow pass (High: three cascades raymarched every frame,
+ * Medium two) rests until the sun comes back. Nothing on screen changes.
+ */
+function restAtNight(clouds: CloudsEffect, sunless: () => boolean): void {
+  const shadowPass = (clouds as unknown as { shadowPass: { update(...args: unknown[]): void } }).shadowPass;
+  const update = shadowPass.update.bind(shadowPass);
+  let updates = 0;
+  shadowPass.update = (...args: unknown[]) => {
+    if (updates >= CLOUD_SHADOW_FIRST_UPDATES && sunless()) return;
+    updates++;
+    update(...args);
+  };
+}
+
 /** One camera's clouds and haze: the main view's, or another screen's (createView) */
 interface SkyView {
   readonly clouds: CloudsEffect;
@@ -510,6 +534,8 @@ export class PhysicalSky {
   private cloud = 0;
   private rain = 0;
   private sunElevationSin = 0.25;
+  /** Full night: the sun so far below the horizon that it lights no cloud (makeView's shadow pass rests) */
+  private sunlessNight = false;
   private windX = 0;
   private windZ = 0;
   /** The session's cloud seed and the recipe picked from it (null: pick on the next look, with the weather then) */
@@ -636,6 +662,7 @@ export class PhysicalSky {
     clouds.lightShafts = false;
     if (this.reversedDepth) patchCloudsForReversedDepth(clouds);
     patchCloudsResolve(clouds, this.reversedDepth);
+    restAtNight(clouds, () => this.sunlessNight);
     const composite = patchCloudsComposite(clouds, this.reversedDepth);
     clouds.skipRendering = false;
 
@@ -719,6 +746,7 @@ export class PhysicalSky {
   /** Sun, cloud cover and rain (cheap: uniforms only) */
   setConditions(c: PhysicalSkyConditions): void {
     this.sunElevationSin = Number.isFinite(c.sunDirection.y) ? c.sunDirection.y : 0.25;
+    this.sunlessNight = nightShareOfElevation(THREE.MathUtils.radToDeg(Math.asin(THREE.MathUtils.clamp(this.sunElevationSin, -1, 1)))) >= 1;
     this.sunECEF.copy(c.sunDirection).transformDirection(this.worldToECEF);
     this.mesh.material.sunDirection.copy(this.sunECEF);
     this.bakeMesh.material.sunDirection.copy(this.sunECEF);
