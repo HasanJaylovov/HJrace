@@ -5387,10 +5387,19 @@ export class DriveSession {
        */
       const linkedFirst = async (draw: () => void) => {
         if (!parallelLinks) return;
-        // The sky's state as the frames set it (which sky shows), as the draw after will find it
-        env.update(physics.worldPosition, camera);
-        compileDrawn(renderer, draw);
-        while (programsLinking() && !stop()) await afterPaint();
+        // Again when the physical sky changed while the links ran (its precompute ends on its own time)
+        for (let round = 0; round < 3 && !stop(); round++) {
+          const key = skyKey();
+          loadingSkyKey = key;
+          // The sky's state as the frames set it (which sky shows), as the draw after will find it
+          env.update(physics.worldPosition, camera);
+          // Twice: a pass may change its material's defines in its first run (a post pass rebuilds its shader when an
+          // effect's settings moved), which the second compiles
+          compileDrawn(renderer, draw);
+          compileDrawn(renderer, draw);
+          while (programsLinking() && !stop()) await afterPaint();
+          if (skyKey() === key) break;
+        }
       };
       const textures = new Set<THREE.Texture>();
       // What this frame draws: a hidden object (or one under a hidden parent) is left for the frame that shows it,
@@ -5589,9 +5598,7 @@ export class DriveSession {
             await precompileSceneViews("the sky's environment");
             await compilesDone();
             if (stop()) return;
-            // WebGL: the sky, its clouds and the post chain's sky stage linked before their frame (the loading frames
-            // may have done it already: loadingSkyKey)
-            loadingSkyKey = skyKey();
+            // WebGL: the sky, its clouds and the post chain's sky stage linked before their frame
             await linkedFirst(() => {
               const restore = showHiddenParts();
               try {

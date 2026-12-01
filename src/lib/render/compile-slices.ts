@@ -63,6 +63,17 @@ export function compileDrawn(renderer: THREE.WebGLRenderer, draw: () => void): v
   const own = Object.prototype.hasOwnProperty.call(renderer, "render");
   const render = renderer.render;
   renderer.render = (scene: THREE.Object3D, camera: THREE.Camera) => {
+    // The hooks a draw runs first: some set a material's defines there (the physical sky's and its clouds' take the
+    // camera's settings and the target's outputs), which pick its program
+    scene.traverseVisible((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh && !(o as THREE.Points).isPoints && !(o as THREE.Line).isLine && !(o as THREE.Sprite).isSprite) return;
+      const sceneArg = scene as THREE.Scene;
+      mesh.onBeforeRender(renderer, sceneArg, camera, mesh.geometry, mesh.material as THREE.Material, null as unknown as THREE.Group);
+      for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+        m?.onBeforeRender(renderer, sceneArg, camera, mesh.geometry, mesh, null as unknown as THREE.Group);
+      }
+    });
     renderer.compile(scene, camera);
   };
   try {
