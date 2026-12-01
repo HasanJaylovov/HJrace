@@ -215,6 +215,12 @@ export interface GoldenHourEnvironment {
    * picked, so a Low session never builds it; null until then, and always with `?sky=classic`.
    */
   readonly physicalSky: PhysicalSky | NodePhysicalSky | null;
+  /**
+   * The physical sky is made and the preset shows it, but it has not taken over yet (its tables still computing, or
+   * its environment bake not run): what shows and what the post chain draws are about to change. False with no
+   * physical sky, on Low, once it has taken over, and once its precompute has failed
+   */
+  readonly physicalSkyArriving: boolean;
   /** The visible sky's sun-disc switch (`showSunDisc`), which the car reflection probe zeroes while it films */
   probeSky: { material: { uniforms: Record<string, { value: unknown }> } };
   /** Graphics preset: the physical sky on Medium and High, the classic sky on Low */
@@ -996,6 +1002,8 @@ export function createGoldenHourEnvironment(
   let physicalSky: PhysicalSky | NodePhysicalSky | null = null;
   /** The renderer can't run the physical sky (WebGPU's on three's WebGL2 backend): the classic sky stays */
   let physicalSkyUnavailable = false;
+  /** The physical sky's tables were ready when the sky was last chosen (physicalSkyReady's bake has run) */
+  let physicalSkyTookOver = false;
 
   // --- Environment map (PMREM, re-baked only when the sky changes visibly) ---
   const baker = bare ? null : new SkyBaker(renderer, nodeSky);
@@ -1075,6 +1083,7 @@ export function createGoldenHourEnvironment(
   /** Shows whichever sky the preset and the physical sky's readiness call for, and re-bakes the environment from it */
   const applySkyChoice = () => {
     if (disposed) return;
+    if (physicalSky?.ready) physicalSkyTookOver = true;
     sky.visible = !physicalSky?.showing;
     syncFogDensity();
     rebake();
@@ -1269,6 +1278,10 @@ export function createGoldenHourEnvironment(
     sky,
     get physicalSky() {
       return physicalSky;
+    },
+    get physicalSkyArriving() {
+      const failed = (physicalSky as { failed?: boolean } | null)?.failed === true;
+      return !disposed && physicalSky !== null && !failed && qualityNow !== "low" && !physicalSkyTookOver;
     },
     probeSky: { material: { uniforms: { showSunDisc: sunDiscSwitch } } },
     fillLight,

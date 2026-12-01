@@ -494,6 +494,8 @@ export class PhysicalSky {
   readonly aerialPerspective: AerialPerspectiveEffect;
   /** The atmosphere's lookup tables are ready (until then the sky renders black: keep the classic sky up) */
   ready = false;
+  /** Its precompute failed (a lost context): it never becomes ready, the classic sky stays */
+  failed = false;
 
   private readonly generator: PrecomputedTexturesGenerator;
   private readonly worldToECEF = sceneToECEFMatrix();
@@ -556,6 +558,7 @@ export class PhysicalSky {
       })
       .catch((error: unknown) => {
         if (this.disposed) return;
+        this.failed = true;
         // three's readback rejects with nothing when its fence fails, which is what a lost GPU context does
         console.error("[physical-sky] atmosphere precompute failed; keeping the classic sky", error ?? "(no reason: the GPU context was lost)");
       });

@@ -447,6 +447,11 @@ const BACKGROUND_LOSS_GRACE_MS = 5000;
 const RELIGHT_GIVE_UP_MS = 45_000;
 /** The longest the loading or a graphics cover waits for programs it made to link off the main thread (ms) */
 const LINK_WAIT_MAX_MS = 30_000;
+/**
+ * The longest a graphics switch's cover waits for the physical sky it made to take over (ms): past it (a precompute
+ * that failed or is crawling) the frames take the sky's programs as before
+ */
+const SKY_ARRIVAL_WAIT_MS = 15_000;
 /** How long the warm-up waits for the physical sky's precompute after its own work is done (ms) */
 const SKY_WARMUP_WAIT_MS = 1000;
 /**
@@ -3368,7 +3373,16 @@ export class DriveSession {
           // owner's 4080: 2.2 s High to Medium, 5.7 s Medium to Low; 5 s at 4x CPU throttle here, most of it waiting on
           // the links). Compiled first instead, with the picture held behind a cover and the page answering (Ultra's
           // switches build another session)
-          if (!prepared && g.quality !== "ultra" && pg.quality !== "ultra") compileForRelight("graphics");
+          if (!prepared && g.quality !== "ultra" && pg.quality !== "ultra") {
+            // Low to Medium or High: the covered places' grid is made now (its patch is in every lit material's
+            // program), not by the frame loop's sweep up to 60 frames on, after the cover (43 circuit and car programs
+            // in one frame). The cars' finishes and dirt (car-surface.ts, off on Low) patch the materials made since
+            // now too, not in the frames' next scan
+            if (trackRoot) buildProbeGrid(trackRoot);
+            prepareCarSurfaceNow(carRig.root);
+            settleCars("graphics");
+            compileForRelight("graphics");
+          }
         }
         sessionPerf?.note(performance.now(), `graphics set to ${g.quality}, render ${Math.round(g.renderScale * 100)}%, ${autoQualityText(g)}`);
       } else if (g.sharpen !== pg.sharpen) {
@@ -5317,6 +5331,8 @@ export class DriveSession {
      * asynchronously and has the night's patches on from the start
      */
     let relighting: Promise<void> | null = null;
+    /** A graphics switch's cover waited SKY_ARRIVAL_WAIT_MS for the physical sky in vain: later ones don't wait */
+    let skyArrivalGivenUp = false;
     /**
      * WebGL: the programs of the reflection probe's view. It films without the player's car, so without its headlights'
      * spots: every circuit material has a program for it with a light fewer (a second set, compiled by its first turn)
@@ -5376,6 +5392,24 @@ export class DriveSession {
         await compileView(renderer, scene, all, { target, stop, progress });
         await compileProbeView(stop, progress);
         await compileShadowViews(all, stop, progress);
+        // A preset that made the physical sky (the session's first Medium or High, from Low): it takes over once its
+        // tables are computed and its environment bake has run, a second or more on. Waited for behind the cover, so
+        // the sky and the post chain's passes for it (its clouds, their shadow, the merged effect pass) compile below
+        // instead of in the frames after the cover. Left to those frames, a switch up from Low made 57-60 programs
+        // after the cover with a 0.8 s frame on a Mac in Chrome (3-5 s in Firefox; 5-20 s on a loaded machine)
+        if (what === "graphics" && !skyArrivalGivenUp) {
+          const until = performance.now() + SKY_ARRIVAL_WAIT_MS;
+          while (env.physicalSkyArriving && !stop()) {
+            if (performance.now() > until) {
+              // (once: a sky that never arrives doesn't hold every later switch as long)
+              skyArrivalGivenUp = true;
+              console.warn(`[gpu] the physical sky didn't take over within ${SKY_ARRIVAL_WAIT_MS} ms of the graphics switch`);
+              break;
+            }
+            progress();
+            await afterPaint();
+          }
+        }
         // The post chain's and the sky's passes too (their programs follow the preset: the AO, the clouds, the merged
         // effect pass): compiled as the next frame would draw them, then linked behind the cover, with parallel compile
         // waited for a frame at a time, without it (Firefox) one program a frame (each read links it), rather than in
