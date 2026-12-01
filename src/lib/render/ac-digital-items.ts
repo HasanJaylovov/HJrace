@@ -245,11 +245,8 @@ export class AcDigitalItems {
     canvas.height = h;
     const ctx = canvas.getContext("2d");
     if (!ctx) return null;
-    // Uploaded as a linear texture: the canvas only draws pure white (#ffffff) alpha masks tinted by the material's
-    // sRGB-decoded `color`, so sRGB decoding is a bit-exact no-op, and the SRGB8_ALPHA8 upload path is skipped on each
-    // 15 Hz redraw. The mipmaps and anisotropy stay: the text shrinks 2-4x on screen and turns with the wheel
     const texture = new THREE.CanvasTexture(canvas);
-    texture.colorSpace = THREE.NoColorSpace;
+    texture.colorSpace = THREE.SRGBColorSpace;
     texture.anisotropy = 4;
     const glow = Math.min(MAX_GLOW, Math.max(0.2, item.intensity));
     const material = new THREE.MeshBasicMaterial({

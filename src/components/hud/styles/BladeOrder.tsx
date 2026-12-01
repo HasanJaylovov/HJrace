@@ -53,42 +53,7 @@ function flagState(t: CarTelemetry, w: Words): FlagState | null {
 
 const ROW_GRID = "grid grid-cols-[30px_5px_minmax(0,1fr)_22px_78px_94px] items-center";
 
-interface OrderHeaderProps {
-  t: CarTelemetry;
-  w: Words;
-  lapInvalid: boolean;
-}
-
-function sameOrderHeaderProps(prev: OrderHeaderProps, next: OrderHeaderProps): boolean {
-  if (prev.w !== next.w || prev.lapInvalid !== next.lapInvalid) return false;
-  const pt = prev.t;
-  const nt = next.t;
-  if (
-    pt.lapCount !== nt.lapCount ||
-    pt.outLap !== nt.outLap ||
-    Boolean(pt.qualifying) !== Boolean(nt.qualifying) ||
-    Boolean(pt.timeTrial) !== Boolean(nt.timeTrial)
-  ) {
-    return false;
-  }
-  const pr = pt.race;
-  const nr = nt.race;
-  if (pr === nr) return true;
-  if (!pr || !nr) return false;
-  return (
-    pr.phase === nr.phase &&
-    pr.lap === nr.lap &&
-    pr.totalLaps === nr.totalLaps &&
-    pr.doubleYellow === nr.doubleYellow &&
-    pr.yellow === nr.yellow &&
-    pr.blueFlag === nr.blueFlag &&
-    pr.vsc?.phase === nr.vsc?.phase &&
-    pr.vsc?.deltaS === nr.vsc?.deltaS &&
-    onFinalLap(pt) === onFinalLap(nt)
-  );
-}
-
-const OrderHeader = React.memo(function OrderHeader({ t, w, lapInvalid }: OrderHeaderProps) {
+const OrderHeader: React.FC<{ t: CarTelemetry; w: Words; lapInvalid: boolean }> = ({ t, w, lapInvalid }) => {
   const race = t.race;
   const flag = flagState(t, w);
   const displayLap = useDisplayLap(t);
@@ -134,25 +99,9 @@ const OrderHeader = React.memo(function OrderHeader({ t, w, lapInvalid }: OrderH
       ) : null}
     </div>
   );
-}, sameOrderHeaderProps);
+};
 
-interface OrderRowsProps {
-  t: CarTelemetry;
-  w: Words;
-  compound: TireCompound;
-  gaps: "you" | "leader";
-}
-
-function sameOrderRowsProps(prev: OrderRowsProps, next: OrderRowsProps): boolean {
-  if (prev.w !== next.w || prev.compound !== next.compound || prev.gaps !== next.gaps) return false;
-  const pr = prev.t.race;
-  const nr = next.t.race;
-  if (pr === nr) return true;
-  if (!pr || !nr) return false;
-  return pr.phase === nr.phase && pr.standings === nr.standings && pr.splits === nr.splits && pr.fieldSize === nr.fieldSize;
-}
-
-const OrderRows = React.memo(function OrderRows({ t, w, compound, gaps }: OrderRowsProps) {
+const OrderRows: React.FC<{ t: CarTelemetry; w: Words; compound: TireCompound; gaps: "you" | "leader" }> = ({ t, w, compound, gaps }) => {
   const race = t.race;
   const me = race?.standings.find((e) => e.isPlayer);
   if (!race || !me) return null;
@@ -247,30 +196,15 @@ const OrderRows = React.memo(function OrderRows({ t, w, compound, gaps }: OrderR
       })}
     </>
   );
-}, sameOrderRowsProps);
+};
 
-// The track-limits status is one object changed in place every frame (track-limits.ts), so the footer takes its
-// plain values: a memo comparing the object would never see a strike
-const OrderFooter = React.memo(function OrderFooter({
-  hasLimits,
-  warnings,
-  strikesPerPenalty,
-  penaltyS,
-  w,
-  weather,
-}: {
-  hasLimits: boolean;
-  warnings: number;
-  strikesPerPenalty: number;
-  penaltyS: number;
-  w: Words;
-  weather: WeatherHudState | null | undefined;
-}) {
+const OrderFooter: React.FC<{ t: CarTelemetry; w: Words; weather: WeatherHudState | null | undefined }> = ({ t, w, weather }) => {
   const units = useUnits();
-  if (!weather && !hasLimits) return null;
+  const limits = t.trackLimits;
+  if (!weather && !limits) return null;
   // The strike cycle towards the next penalty, or a points ladder's meter towards its next step
-  const count = hasLimits ? warnings : 0;
-  const of = hasLimits ? Math.max(1, strikesPerPenalty) : 0;
+  const count = limits ? limits.warnings : 0;
+  const of = limits ? Math.max(1, limits.strikesPerPenalty) : 0;
   return (
     <div className={`flex h-[26px] items-center gap-3 border-t border-white/12 px-3 ${DEEP}`}>
       {weather ? (
@@ -292,9 +226,9 @@ const OrderFooter = React.memo(function OrderFooter({
           </span>
         </div>
       ) : null}
-      {hasLimits ? (
+      {limits ? (
         <span className="ml-auto inline-flex shrink-0 items-center gap-1.5" aria-label={w.limitsSpoken(count, of)}>
-          {penaltyS > 0 ? <b className="lc-mono text-[12px] leading-none font-bold text-lc-loss">{w.penalty(penaltyS)}</b> : null}
+          {limits.penaltyS > 0 ? <b className="lc-mono text-[12px] leading-none font-bold text-lc-loss">{w.penalty(limits.penaltyS)}</b> : null}
           <span className={`${LBL} inline-flex items-baseline gap-1.5`}>
             {w.limits}
             <b className={`text-[12px] tracking-[0.04em] ${count > 0 ? "text-lc-caution" : "text-lc-chalk"}`}>
@@ -312,36 +246,23 @@ const OrderFooter = React.memo(function OrderFooter({
       ) : null}
     </div>
   );
-});
+};
 
-interface BladeOrderProps {
+/** The order window: header (session, lap, flag state), the leader and the cars round the player, footer (weather, limits) */
+export const BladeOrder: React.FC<{
   t: CarTelemetry;
   w: Words;
   compound: TireCompound;
   lapInvalid: boolean;
   gaps: "you" | "leader";
   weather: WeatherHudState | null | undefined;
-}
-
-/** The order window: header (session, lap, flag state), the leader and the cars round the player, footer (weather, limits) */
-// Not memoised itself: the track-limits status is one object changed in place, so only the footer's plain values,
-// taken here on each HUD commit, show a new strike; the header, rows and footer skip their own redraws
-export function BladeOrder({ t, w, compound, lapInvalid, gaps, weather }: BladeOrderProps) {
-  return (
-    <section aria-label={t.race ? w.order : w.session} className="w-full text-lc-chalk">
-      <OrderHeader t={t} w={w} lapInvalid={lapInvalid} />
-      {t.race ? <OrderRows t={t} w={w} compound={compound} gaps={gaps} /> : null}
-      <OrderFooter
-        hasLimits={Boolean(t.trackLimits)}
-        warnings={t.trackLimits?.warnings ?? 0}
-        strikesPerPenalty={t.trackLimits?.strikesPerPenalty ?? 0}
-        penaltyS={t.trackLimits?.penaltyS ?? 0}
-        w={w}
-        weather={weather}
-      />
-    </section>
-  );
-}
+}> = ({ t, w, compound, lapInvalid, gaps, weather }) => (
+  <section aria-label={t.race ? w.order : w.session} className="w-full text-lc-chalk">
+    <OrderHeader t={t} w={w} lapInvalid={lapInvalid} />
+    {t.race ? <OrderRows t={t} w={w} compound={compound} gaps={gaps} /> : null}
+    <OrderFooter t={t} w={w} weather={weather} />
+  </section>
+);
 
 /* ------------------------------------------------------------------------------------------------------------------ */
 /* The circuit, straight on the scene: numbered dots, no card                                                          */
@@ -374,31 +295,7 @@ function mapHeading(map: HudMap, progress: number): number {
   return Math.atan2(by - ay, bx - ax);
 }
 
-interface BladeMapProps {
-  map: HudMap;
-  t: CarTelemetry;
-  local: boolean;
-  label: string;
-  className?: string;
-}
-
-function sameBladeMapProps(prev: BladeMapProps, next: BladeMapProps): boolean {
-  if (
-    prev.map !== next.map ||
-    prev.local !== next.local ||
-    prev.label !== next.label ||
-    prev.className !== next.className ||
-    prev.t.trackProgress !== next.t.trackProgress ||
-    prev.t.race !== next.t.race
-  ) {
-    return false;
-  }
-  if (prev.t.race && prev.t.bestLapTimeMs !== next.t.bestLapTimeMs) return false;
-  if (prev.t.peers === next.t.peers) return true;
-  return (prev.t.peers?.length ?? 0) === 0 && (next.t.peers?.length ?? 0) === 0;
-}
-
-export const BladeMap = React.memo(function BladeMap({ map, t, local, label, className = "" }: BladeMapProps) {
+export const BladeMap: React.FC<{ map: HudMap; t: CarTelemetry; local: boolean; label: string; className?: string }> = ({ map, t, local, label, className = "" }) => {
   const clipId = `lc-blade-map-${useId().replace(/:/g, "")}`;
   // The whole lap's box on screen: as wide as the order window's text, no taller than the map's own shape needs
   const full = useMemo(() => {
@@ -411,39 +308,10 @@ export const BladeMap = React.memo(function BladeMap({ map, t, local, label, cla
     return { vbW, vbH, wPx, hPx: wPx * aspect, start, nx: Math.cos(a), ny: Math.sin(a) };
   }, [map]);
 
+  const [cx, cy] = mapPoint(map, t.trackProgress);
   const r = LOCAL_RADIUS_M * map.unitsPerM;
   // Map units per screen pixel: sizes below are in pixels
   const u = local ? (2 * r) / LOCAL_PX : full.vbW / full.wPx;
-
-  // Static circuit outline + start/finish line: never changes per telemetry tick, so React skips diffing the long path
-  const trackSvg = useMemo(() => {
-    const sfLen = 9 * u;
-    return (
-      <>
-        <path d={map.path} fill="none" stroke="var(--color-lc-void)" strokeOpacity={0.72} strokeWidth={11 * u} strokeLinejoin="round" strokeLinecap="round" />
-        <path d={map.path} fill="none" stroke="var(--color-lc-chalk)" strokeWidth={4 * u} strokeLinejoin="round" strokeLinecap="round" />
-        {/* The start line, across the road */}
-        <line
-          x1={full.start[0] - full.nx * sfLen}
-          y1={full.start[1] - full.ny * sfLen}
-          x2={full.start[0] + full.nx * sfLen}
-          y2={full.start[1] + full.ny * sfLen}
-          stroke="var(--color-lc-void)"
-          strokeWidth={7 * u}
-        />
-        <line
-          x1={full.start[0] - full.nx * sfLen}
-          y1={full.start[1] - full.ny * sfLen}
-          x2={full.start[0] + full.nx * sfLen}
-          y2={full.start[1] + full.ny * sfLen}
-          stroke="var(--color-lc-chalk)"
-          strokeWidth={4 * u}
-        />
-      </>
-    );
-  }, [map, full, u]);
-
-  const [cx, cy] = mapPoint(map, t.trackProgress);
   const rot = local ? -Math.PI / 2 - mapHeading(map, t.trackProgress) : 0;
   const cos = Math.cos(rot);
   const sin = Math.sin(rot);
@@ -455,23 +323,14 @@ export const BladeMap = React.memo(function BladeMap({ map, t, local, label, cla
 
   const L = map.lengthM || 1;
   const race = t.race;
-  let meIdx = -1;
-  if (race) {
-    for (let i = 0; i < race.standings.length; i++) {
-      if (race.standings[i].isPlayer) {
-        meIdx = i;
-        break;
-      }
-    }
-  }
-  const me = meIdx >= 0 ? race!.standings[meIdx] : undefined;
-  const lapS = race && me ? referenceLapS(t) : 90;
+  const me = race?.standings.find((e) => e.isPlayer);
+  const lapS = referenceLapS(t);
   const cars: { key: string; color: string; p: number; n: number | null; dim: boolean }[] = [];
   if (race && me) {
     // Last to first, so the cars at the front are drawn over the ones behind
     for (let i = race.standings.length - 1; i >= 0; i--) {
-      if (i === meIdx) continue;
       const e = race.standings[i];
+      if (e.isPlayer) continue;
       cars.push({
         key: e.driverCode,
         color: e.teamColorHex,
@@ -480,10 +339,11 @@ export const BladeMap = React.memo(function BladeMap({ map, t, local, label, cla
         dim: Boolean(e.retired),
       });
     }
-  } else if (t.peers && t.peers.length > 0) {
-    for (const p of t.peers) cars.push({ key: p.peerId, color: p.teamColorHex, p: p.trackDistanceM / L, n: null, dim: false });
+  } else {
+    for (const p of t.peers ?? []) cars.push({ key: p.peerId, color: p.teamColorHex, p: p.trackDistanceM / L, n: null, dim: false });
   }
-  const myPos = meIdx >= 0 ? meIdx + 1 : null;
+  const myPos = race && me ? race.standings.indexOf(me) + 1 : null;
+  const sfLen = 9 * u;
 
   return (
     // A box of its own round the drawing: the layout editor frames a group by its HTML children
@@ -505,7 +365,25 @@ export const BladeMap = React.memo(function BladeMap({ map, t, local, label, cla
       ) : null}
       <g clipPath={local ? `url(#${clipId})` : undefined}>
         <g transform={local ? `rotate(${((rot * 180) / Math.PI).toFixed(2)} ${cx} ${cy})` : undefined}>
-          {trackSvg}
+          <path d={map.path} fill="none" stroke="var(--color-lc-void)" strokeOpacity={0.72} strokeWidth={11 * u} strokeLinejoin="round" strokeLinecap="round" />
+          <path d={map.path} fill="none" stroke="var(--color-lc-chalk)" strokeWidth={4 * u} strokeLinejoin="round" strokeLinecap="round" />
+          {/* The start line, across the road */}
+          <line
+            x1={full.start[0] - full.nx * sfLen}
+            y1={full.start[1] - full.ny * sfLen}
+            x2={full.start[0] + full.nx * sfLen}
+            y2={full.start[1] + full.ny * sfLen}
+            stroke="var(--color-lc-void)"
+            strokeWidth={7 * u}
+          />
+          <line
+            x1={full.start[0] - full.nx * sfLen}
+            y1={full.start[1] - full.ny * sfLen}
+            x2={full.start[0] + full.nx * sfLen}
+            y2={full.start[1] + full.ny * sfLen}
+            stroke="var(--color-lc-chalk)"
+            strokeWidth={4 * u}
+          />
         </g>
       </g>
       {local ? <circle cx={cx} cy={cy} r={r * 0.98} fill="none" stroke="var(--color-lc-chalk)" strokeOpacity={0.16} strokeWidth={1.5 * u} /> : null}
@@ -552,4 +430,4 @@ export const BladeMap = React.memo(function BladeMap({ map, t, local, label, cla
     </svg>
     </div>
   );
-}, sameBladeMapProps);
+};

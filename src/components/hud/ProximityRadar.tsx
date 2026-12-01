@@ -12,52 +12,17 @@ import {
   type EvaluatedRadarBlip,
 } from "./third-party-data";
 
-const EMPTY_BLIPS: RadarBlip[] = [];
-const RADAR_VIEWBOX = `${-VIEW_RANGE_M} ${-VIEW_RANGE_M} ${VIEW_RANGE_M * 2} ${VIEW_RANGE_M * 2}`;
-
-const RADAR_STATIC_BG = (
-  <>
-    <defs>
-      <radialGradient id="lc-radar-bg">
-        <stop offset="0%" stopColor="var(--color-lc-void)" stopOpacity={0.58} />
-        <stop offset="100%" stopColor="var(--color-lc-void)" stopOpacity={0} />
-      </radialGradient>
-    </defs>
-    <circle r={VIEW_RANGE_M} fill="url(#lc-radar-bg)" />
-    <circle r={8} fill="none" stroke="var(--color-lc-chalk)" strokeOpacity={0.14} strokeWidth={0.25} />
-    <circle r={16} fill="none" stroke="var(--color-lc-chalk)" strokeOpacity={0.08} strokeWidth={0.25} />
-    <line x1={0} y1={-VIEW_RANGE_M} x2={0} y2={VIEW_RANGE_M} stroke="var(--color-lc-chalk)" strokeOpacity={0.06} strokeWidth={0.25} />
-    <line x1={-VIEW_RANGE_M} y1={0} x2={VIEW_RANGE_M} y2={0} stroke="var(--color-lc-chalk)" strokeOpacity={0.06} strokeWidth={0.25} />
-  </>
-);
-
-const RADAR_PLAYER_CAR = (
-  <rect x={-CAR_W / 2} y={-CAR_L / 2} width={CAR_W} height={CAR_L} rx={0.6} fill="var(--color-lc-volt)" stroke="var(--color-lc-void)" strokeWidth={0.35} />
-);
-
-interface ProximityRadarProps {
-  blips: RadarBlip[] | undefined;
-  size?: number;
-  forceVisible?: boolean;
-}
-
-function sameRadarProps(prev: ProximityRadarProps, next: ProximityRadarProps): boolean {
-  if (prev.size !== next.size || prev.forceVisible !== next.forceVisible) return false;
-  if (prev.blips === next.blips) return true;
-  return (prev.blips?.length ?? 0) === 0 && (next.blips?.length ?? 0) === 0;
-}
-
 /**
  * Top-down spatial proximity radar that stays transparent in clear air, fades in per-car based on longitudinal
  * distance and a 90° forward sightline exclusion cone, and projects dynamic two-stage (yellow / orange) overlap
  * arcs that track the lateral gap and longitudinal bearing of cars alongside.
  */
-export const ProximityRadar = React.memo(function ProximityRadar({
+export const ProximityRadar: React.FC<{ blips: RadarBlip[] | undefined; size?: number; forceVisible?: boolean }> = ({
   blips,
   size = 168,
   forceVisible = false,
-}: ProximityRadarProps) {
-  const { blips: evaluated, leftCar, rightCar, opacity: maxOpacity } = evaluateRadar(blips ?? EMPTY_BLIPS);
+}) => {
+  const { blips: evaluated, leftCar, rightCar, opacity: maxOpacity } = evaluateRadar(blips ?? []);
   const tx = useTranslations("hud.proximityRadar");
   // The radar draws every frame; its spoken name changes only with the count and the sides
   const count = evaluated.length;
@@ -87,8 +52,18 @@ export const ProximityRadar = React.memo(function ProximityRadar({
       role="img"
       aria-label={label}
     >
-      <svg viewBox={RADAR_VIEWBOX} className="h-full w-full">
-        {RADAR_STATIC_BG}
+      <svg viewBox={`${-VIEW_RANGE_M} ${-VIEW_RANGE_M} ${VIEW_RANGE_M * 2} ${VIEW_RANGE_M * 2}`} className="h-full w-full">
+        <defs>
+          <radialGradient id="lc-radar-bg">
+            <stop offset="0%" stopColor="var(--color-lc-void)" stopOpacity={0.58} />
+            <stop offset="100%" stopColor="var(--color-lc-void)" stopOpacity={0} />
+          </radialGradient>
+        </defs>
+        <circle r={VIEW_RANGE_M} fill="url(#lc-radar-bg)" />
+        <circle r={8} fill="none" stroke="var(--color-lc-chalk)" strokeOpacity={0.14} strokeWidth={0.25} />
+        <circle r={16} fill="none" stroke="var(--color-lc-chalk)" strokeOpacity={0.08} strokeWidth={0.25} />
+        <line x1={0} y1={-VIEW_RANGE_M} x2={0} y2={VIEW_RANGE_M} stroke="var(--color-lc-chalk)" strokeOpacity={0.06} strokeWidth={0.25} />
+        <line x1={-VIEW_RANGE_M} y1={0} x2={VIEW_RANGE_M} y2={0} stroke="var(--color-lc-chalk)" strokeOpacity={0.06} strokeWidth={0.25} />
         {leftCar ? renderSideArc(-1, leftCar) : null}
         {rightCar ? renderSideArc(1, rightCar) : null}
         {evaluated.map(({ blip: b, opacity: carOp, overlapLevel }, i) => {
@@ -111,9 +86,9 @@ export const ProximityRadar = React.memo(function ProximityRadar({
           );
         })}
         {/* The player's car */}
-        {RADAR_PLAYER_CAR}
+        <rect x={-CAR_W / 2} y={-CAR_L / 2} width={CAR_W} height={CAR_L} rx={0.6} fill="var(--color-lc-volt)" stroke="var(--color-lc-void)" strokeWidth={0.35} />
       </svg>
     </div>
   );
-}, sameRadarProps);
+};
 

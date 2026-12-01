@@ -112,9 +112,7 @@ import type { PreRaceShowUi } from "@/lib/render/pre-race-show";
 import { PreRaceShow } from "./hud/pre-race/PreRaceShow";
 import { RaceBroadcast } from "./hud/RaceBroadcast";
 import type { RaceRecord } from "@/lib/sim/race-history";
-import { onUiViewportChange, uiViewportWidth } from "@/lib/display/ui-frame";
-
-const EDIT_MODE_RADAR_BLIPS = [{ x: 2.2, z: -1.2, yaw: 0, color: "#ef4444" }];
+import { uiViewportWidth } from "@/lib/display/ui-frame";
 
 /** A full-screen HUD style and what the shared layer around it does for it */
 interface HudStyleDef extends HudStyleOptions {
@@ -458,29 +456,9 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
   );
   // The mouse pedals' gauge: throttle up from the middle, brake down, as the mouse moves
   const mousePedal = mousePedalsEnabled ? telemetry.throttle - telemetry.brake : 0;
-  // Cache viewport dimensions on resize/frame changes instead of reading window.innerWidth/innerHeight on every 30 Hz telemetry tick
-  const [viewportSize, setViewportSize] = useState<{ w: number; h: number }>(() =>
-    typeof window !== "undefined" ? { w: uiViewportWidth(), h: window.innerHeight } : { w: 0, h: 0 }
-  );
-  useEffect(() => {
-    const sync = () => {
-      const w = uiViewportWidth();
-      const h = window.innerHeight;
-      setViewportSize((prev) => (prev.w === w && prev.h === h ? prev : { w, h }));
-    };
-    sync();
-    return onUiViewportChange(sync);
-  }, []);
   // Under the virtual mirror's strip (its rect is shared with the renderer), with a little air
   // The renderer draws the mirror into this rect; the HUD frames it and starts the top-centre column under it
-  const mirrorRect = useMemo(
-    () => (props.virtualMirror && !phone && viewportSize.w > 0 && viewportSize.h > 0 ? virtualMirrorRect(viewportSize.w, viewportSize.h) : null),
-    [props.virtualMirror, phone, viewportSize.w, viewportSize.h]
-  );
-  const mirrorStyle = useMemo(
-    () => (mirrorRect ? { left: mirrorRect.x, top: mirrorRect.y, width: mirrorRect.w, height: mirrorRect.h } : undefined),
-    [mirrorRect]
-  );
+  const mirrorRect = props.virtualMirror && !phone && typeof window !== "undefined" ? virtualMirrorRect(uiViewportWidth(), window.innerHeight) : null;
   const mirrorTop = mirrorRect ? mirrorRect.y + mirrorRect.h + 10 : null;
   const uiZoom = useUiZoom();
   // polish:B the podium shot comes first: the table waits for it, and the HUD gives it the screen
@@ -561,74 +539,51 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
   const showRadar = hud?.radar !== false && !lightsPhase;
   const minimal = !phone && preset === "minimal";
   // Split gaps (AI races, multiplayer) and weather sit under the top corner groups, not in the middle of the screen
-  const raceSplits = race?.phase === "racing" ? race.splits : undefined;
-  const showSplits = hud?.splitGaps !== false && !isThirdParty && !phone && !lightsPhase && !style?.ownSplits && race?.phase === "racing";
-  const splitsNode = useMemo(
-    () => (showSplits ? <SplitGaps splits={raceSplits} variant="panel" /> : null),
-    [showSplits, raceSplits]
-  );
+  const splitsNode =
+    hud?.splitGaps !== false && !isThirdParty && !phone && !lightsPhase && !style?.ownSplits && race?.phase === "racing" ? (
+      <SplitGaps splits={race.splits} variant="panel" />
+    ) : null;
   // The split gaps, and the car's damage once something is broken (a race's, or practice's with Practice damage on)
   const damage = race?.damage ?? telemetry.practiceDamage;
-  const ownDamage = Boolean(style?.ownDamage);
-  const damageNode = useMemo(
-    () =>
-      damage && (!ownDamage || touch) ? (
+  const damageNode =
+    damage && (!style?.ownDamage || touch) ? (
+      <DamageWidget damage={damage} />
+    ) : damage && style?.ownDamage ? (
+      <div className="hidden compact:block">
         <DamageWidget damage={damage} />
-      ) : damage && ownDamage ? (
-        <div className="hidden compact:block">
-          <DamageWidget damage={damage} />
-        </div>
-      ) : null,
-    [damage, ownDamage, touch]
-  );
-  const weatherNode = useMemo(
-    () => (props.weather && !phone && !minimal && !lightsPhase ? <WeatherBadge weather={props.weather} variant="panel" /> : null),
-    [props.weather, phone, minimal, lightsPhase]
-  );
-  const activeTrackId = ACTIVE_TRACK_ID;
-  const trackInfo = useMemo(() => getTrackInfo(activeTrackId), [activeTrackId]);
-  const trackCode = useMemo(() => trackInfo.country.slice(0, 3).toUpperCase(), [trackInfo.country]);
+      </div>
+    ) : null;
+  const weatherNode = props.weather && !phone && !minimal && !lightsPhase ? <WeatherBadge weather={props.weather} variant="panel" /> : null;
+  const trackInfo = getTrackInfo(ACTIVE_TRACK_ID);
   // The lap board: large screens only (never with the touch pads or the phone layout), outside races, where the race's
   // own tower and split gaps sit. A leaf with plain props, so this frame's render passes it by
-  const hasRace = Boolean(race);
   const boardKeyName = props.keyNames?.board;
-  const driverName = props.displayPanel?.settings.profile.name ?? "";
-  const boardWidgetMode = hud?.boardWidget ?? "lapEnd";
-  const boardNode = useMemo(
-    () =>
-      props.onChangeBoardWidget && largeScreen && !phone && !hasRace ? (
-        <div>
-          <BoardWidget
-            trackId={activeTrackId}
-            trackName={trackInfo.name}
-            vehicle={props.vehicleModel}
-            driverName={driverName}
-            mode={boardWidgetMode}
-            onChangeMode={props.onChangeBoardWidget}
-            keyName={boardKeyName && boardKeyName !== "—" ? boardKeyName : undefined}
-          />
-        </div>
-      ) : null,
-    [props.onChangeBoardWidget, largeScreen, phone, hasRace, activeTrackId, trackInfo.name, props.vehicleModel, driverName, boardWidgetMode, boardKeyName]
-  );
+  const boardNode =
+    props.onChangeBoardWidget && largeScreen && !phone && !race ? (
+      <div>
+        <BoardWidget
+          trackId={ACTIVE_TRACK_ID}
+          trackName={trackInfo.name}
+          vehicle={props.vehicleModel}
+          driverName={props.displayPanel?.settings.profile.name ?? ""}
+          mode={hud?.boardWidget ?? "lapEnd"}
+          onChangeMode={props.onChangeBoardWidget}
+          keyName={boardKeyName && boardKeyName !== "—" ? boardKeyName : undefined}
+        />
+      </div>
+    ) : null;
   // polish:A — the time trial's target sits where a race's split gaps would, the lap board under it
-  const targetNode = useMemo(
-    () => (props.challengeTarget && !hasRace && !phone ? <ChallengeTargetPanel target={props.challengeTarget} /> : null),
-    [props.challengeTarget, hasRace, phone]
-  );
+  const targetNode = props.challengeTarget && !race && !phone ? <ChallengeTargetPanel target={props.challengeTarget} /> : null;
   // Outside a race the damage sits above the target and the board, which keep their place
-  const leftNode = useMemo(
-    () =>
-      splitsNode || damageNode || targetNode || boardNode ? (
-        <>
-          {splitsNode}
-          {damageNode}
-          {targetNode}
-          {boardNode}
-        </>
-      ) : null,
-    [splitsNode, damageNode, targetNode, boardNode]
-  );
+  const leftNode =
+    splitsNode || damageNode || targetNode || boardNode ? (
+      <>
+        {splitsNode}
+        {damageNode}
+        {targetNode}
+        {boardNode}
+      </>
+    ) : null;
 
   const showChannels = !phone && hud?.engineeringTelemetry === true;
   const channelsNode =
@@ -668,93 +623,23 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
                 ? style.topClearanceWithoutDelta
                 : (style?.topClearance ?? 0);
   // Touch screens have no Esc key: a Menu button opens the pause menu
-  const menuButton = useMemo(
-    () => (
-      <span className="pointer-events-auto hidden pointer-coarse:block">
-        {isThirdParty ? (
-          <SkinButton
-            onClick={props.onTogglePause}
-            onPointerEnter={keepFocusOffHover}
-            className="h-9 gap-2 px-3.5 text-[12px] font-bold uppercase"
-          >
-            <Icon name="menu" size="sm" />
-            {words.menu}
-          </SkinButton>
-        ) : (
-          <Button variant="secondary" size="md" icon={<Icon name="menu" />} onClick={props.onTogglePause} onPointerEnter={keepFocusOffHover}>
-            {words.menu}
-          </Button>
-        )}
-      </span>
-    ),
-    [isThirdParty, props.onTogglePause, words.menu]
-  );
-  const ffbNode = useMemo(
-    () => (props.ffbMeter ? <FfbMeter {...props.ffbMeter} /> : null),
-    [props.ffbMeter]
-  );
-  const hasStyle = Boolean(style);
-  const hasBoardNode = Boolean(boardNode);
-  const keyCamera = props.keyNames?.camera ?? "C";
-  const keyLine = props.keyNames?.racingLine ?? "R";
-  const keyRestart = props.keyNames?.restart ?? "Bksp";
-  const keyHeadlights = props.keyNames?.headlights;
-  const showHeadlightsHint = Boolean(
-    keyHeadlights &&
-    keyHeadlights !== "—" &&
-    (props.weather?.headlightsAutoOn ||
-      props.weather?.headlightsOn ||
-      (props.weather?.headlightMode && props.weather.headlightMode !== "auto"))
-  );
-  const keyHintsNode = useMemo(
-    () =>
-      showKeyHints ? (
-        <div
-          className={`${hasStyle ? "2xl:flex" : "sm:flex"} hidden flex-wrap items-center gap-x-3 gap-y-2 rounded-lc-row py-1.5 pe-3 ps-2 text-[12px] font-bold text-lc-chalk ${HUD_GLASS}`}
+  const menuButton = (
+    <span className="pointer-events-auto hidden pointer-coarse:block">
+      {isThirdParty ? (
+        <SkinButton
+          onClick={props.onTogglePause}
+          onPointerEnter={keepFocusOffHover}
+          className="h-9 gap-2 px-3.5 text-[12px] font-bold uppercase"
         >
-          <LibreCorsaLogo variant="mark" className="h-5.5 w-5.5" />
-          {inputMode === "pad" ? (
-            <span className="inline-flex items-center gap-1.5">
-              <PadGlyph button="menu" family={padFamily} />
-              {words.keyMenu}
-            </span>
-          ) : null}
-          {(inputMode === "pad" ? [] : [
-            ["menu", "ESC", words.keyMenu],
-            ["camera", keyCamera, words.keyCamera],
-            ["line", keyLine, words.keyLine],
-            ["restart", keyRestart, words.keyRestart],
-            // The lap board's key, while there is one on screen
-            ...(hasBoardNode && boardKeyName && boardKeyName !== "—" ? [["board", boardKeyName, words.keyBoard]] : []),
-            // Headlights toggle key while dark, lit, or manually overridden
-            ...(showHeadlightsHint && keyHeadlights ? [["lights", keyHeadlights, words.keyLights]] : []),
-          ]).map(([id, k, label]) => (
-            <span key={id} className="inline-flex items-center gap-1.5">
-              <KeyCap>{k}</KeyCap>
-              {label}
-            </span>
-          ))}
-        </div>
-      ) : null,
-    [
-      showKeyHints,
-      hasStyle,
-      inputMode,
-      padFamily,
-      words.keyMenu,
-      words.keyCamera,
-      words.keyLine,
-      words.keyRestart,
-      words.keyBoard,
-      words.keyLights,
-      keyCamera,
-      keyLine,
-      keyRestart,
-      hasBoardNode,
-      boardKeyName,
-      showHeadlightsHint,
-      keyHeadlights,
-    ]
+          <Icon name="menu" size="sm" />
+          {words.menu}
+        </SkinButton>
+      ) : (
+        <Button variant="secondary" size="md" icon={<Icon name="menu" />} onClick={props.onTogglePause} onPointerEnter={keepFocusOffHover}>
+          {words.menu}
+        </Button>
+      )}
+    </span>
   );
   // A layout whose corners are full starts the MFD as its status pill (its `mfdFolded`)
   // The lap summary toast lifts itself above anything marked data-hud-avoid
@@ -817,7 +702,7 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
             forceVisible={editMode}
             blips={
               editMode && (!telemetry.radar || telemetry.radar.length === 0)
-                ? EDIT_MODE_RADAR_BLIPS
+                ? [{ x: 2.2, z: -1.2, yaw: 0, color: "#ef4444" }]
                 : telemetry.radar
             }
           />
@@ -833,8 +718,8 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
           compound={tireCompound}
           revRange={revRangeOf(telemetry)}
           scale={scale}
-          trackCode={trackCode}
-          ffb={ffbNode}
+          trackCode={trackInfo.country.slice(0, 3).toUpperCase()}
+          ffb={props.ffbMeter ? <FfbMeter {...props.ffbMeter} /> : null}
           mfd={phone || touch ? undefined : mfdNode}
           channels={phone || touch ? undefined : channelsNode}
           touch={touch}
@@ -854,7 +739,7 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
       ) : (
         /* Minimal top-left: timing tower (race) and lap timing */
         <div className="absolute top-3 start-3 flex flex-col gap-2 sm:top-4 sm:start-4" style={anchor(scale, "top left")}>
-          {race ? <TimingTower race={race} trackCode={trackCode} gaps={hud?.towerGaps} /> : null}
+          {race ? <TimingTower race={race} trackCode={trackInfo.country.slice(0, 3).toUpperCase()} gaps={hud?.towerGaps} /> : null}
           <LapPanel telemetry={telemetry} deltaS={deltaS} variant={minimal ? "minimal" : "full"} lapInvalid={lapInvalid} />
           {leftNode}
           {weatherNode}
@@ -881,7 +766,7 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
           className={`fixed shadow-[0_0_0_3px_var(--color-lc-void),0_0_0_4px_rgb(255_255_255/0.14),0_14px_40px_rgb(0_0_0/0.5)] ${
             isThirdParty && thirdPartySkin !== "irdashies" ? "rounded-none" : "rounded-md"
           }`}
-          style={mirrorStyle}
+          style={{ left: mirrorRect.x, top: mirrorRect.y, width: mirrorRect.w, height: mirrorRect.h }}
         />
       ) : null}
       {/* Top-centre: start lights and race-control notifications (under the Phone HUD's speed pod). As wide as its
@@ -1101,7 +986,40 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
       {/* Bottom-left: LibreCorsa badge and key hints */}
       {/* data-hud-floor: the lap board above this corner keeps clear of it */}
       <div data-hud-floor className="absolute bottom-3 start-3 flex flex-col items-start gap-2 sm:bottom-4 sm:start-4" style={anchor(scale, "bottom left")}>
-        {keyHintsNode}
+        {showKeyHints ? (
+          <div
+            className={`${style ? "2xl:flex" : "sm:flex"} hidden flex-wrap items-center gap-x-3 gap-y-2 rounded-lc-row py-1.5 pe-3 ps-2 text-[12px] font-bold text-lc-chalk ${HUD_GLASS}`}
+          >
+            <LibreCorsaLogo variant="mark" className="h-5.5 w-5.5" />
+            {inputMode === "pad" ? (
+              <span className="inline-flex items-center gap-1.5">
+                <PadGlyph button="menu" family={padFamily} />
+                {words.keyMenu}
+              </span>
+            ) : null}
+            {(inputMode === "pad" ? [] : [
+              ["menu", "ESC", words.keyMenu],
+              ["camera", props.keyNames?.camera ?? "C", words.keyCamera],
+              ["line", props.keyNames?.racingLine ?? "R", words.keyLine],
+              ["restart", props.keyNames?.restart ?? "Bksp", words.keyRestart],
+              // The lap board's key, while there is one on screen
+              ...(boardNode && boardKeyName && boardKeyName !== "—" ? [["board", boardKeyName, words.keyBoard]] : []),
+              // Headlights toggle key while dark, lit, or manually overridden
+              ...(props.keyNames?.headlights &&
+              props.keyNames.headlights !== "—" &&
+              (props.weather?.headlightsAutoOn ||
+                props.weather?.headlightsOn ||
+                (props.weather?.headlightMode && props.weather.headlightMode !== "auto"))
+                ? [["lights", props.keyNames.headlights, words.keyLights]]
+                : []),
+            ]).map(([id, k, label]) => (
+              <span key={id} className="inline-flex items-center gap-1.5">
+                <KeyCap>{k}</KeyCap>
+                {label}
+              </span>
+            ))}
+          </div>
+        ) : null}
       </div>
 
       {/* Minimal bottom-right: Live Tuner MFD, engineering channels (when active); Minimal's speed pills sit here too */}
