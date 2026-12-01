@@ -14,9 +14,9 @@ import { simplifyIndices } from "./car-lod";
  * coverage, displacement, clipping), skinned or morphing meshes, a mesh with a custom depth material, a hidden mesh, and
  * whatever `skip` names (parts that move or swap on the body: the caller's).
  *
- * Its vertices are welded (a UV seam splits none of a shadow's), then its triangles are simplified off the main thread
- * (meshoptimizer, the opponents' LOD worker) within a few centimetres of the body's surface: the twin casts with all of
- * them until that is back, then with the rest.
+ * Off the main thread (the opponents' LOD worker), its vertices are welded (a UV seam splits none of a shadow's) and its
+ * triangles simplified (meshoptimizer) within a few centimetres of the body's surface: the twin casts with all of them
+ * until that is back, then with the rest. The main thread only copies positions and indices into typed arrays.
  */
 
 /** The welding grid (m): positions closer than this are one vertex */
@@ -121,42 +121,53 @@ export function installShadowTwin(body: THREE.Object3D, options: ShadowTwinOptio
   visit(body);
   if (!parts.length) return null;
 
-  // One geometry per side: positions in the body's frame (welded), triangles in their source order
-  const bySide = new Map<THREE.Side, { positions: number[]; indices: number[]; weld: Map<number, number> }>();
+  // One geometry per side: each source mesh's positions in the body's frame (once), its ranges' triangles after them.
+  // Typed arrays only: the welding (a hash per vertex) runs in the worker with the simplification
+  const sizes = new Map<THREE.Side, { vertices: number; indices: number }>();
+  for (const { mesh, ranges } of parts) {
+    const seen = new Set<THREE.Side>();
+    for (const r of ranges) {
+      let size = sizes.get(r.side);
+      if (!size) sizes.set(r.side, (size = { vertices: 0, indices: 0 }));
+      if (!seen.has(r.side)) {
+        seen.add(r.side);
+        size.vertices += mesh.geometry.attributes.position.count;
+      }
+      size.indices += r.count - (r.count % 3);
+    }
+  }
+  const bySide = new Map<THREE.Side, { positions: Float32Array; indices: Uint32Array; vertices: number; count: number }>();
+  for (const [side, size] of sizes) {
+    bySide.set(side, { positions: new Float32Array(size.vertices * 3), indices: new Uint32Array(size.indices), vertices: 0, count: 0 });
+  }
   for (const { mesh, ranges } of parts) {
     _rel.multiplyMatrices(_inv, mesh.matrixWorld);
     const flip = _rel.determinant() < 0;
     const pos = mesh.geometry.attributes.position;
     const index = mesh.geometry.index;
+    const base = new Map<THREE.Side, number>();
     for (const r of ranges) {
-      let out = bySide.get(r.side);
-      if (!out) bySide.set(r.side, (out = { positions: [], indices: [], weld: new Map() }));
-      // Only the vertices this range uses, renumbered
-      const remap = new Map<number, number>();
-      const tri: number[] = [0, 0, 0];
-      for (let i = r.start; i + 2 < r.start + r.count; i += 3) {
-        for (let k = 0; k < 3; k++) {
-          const src = index ? index.getX(i + k) : i + k;
-          let dst = remap.get(src);
-          if (dst === undefined) {
-            _v.fromBufferAttribute(pos, src).applyMatrix4(_rel);
-            // A key exact in a double: 17 bits a coordinate on the welding grid (+-6.5 m)
-            const key =
-              ((Math.round(_v.x / WELD_M) + 65536) * 131072 + (Math.round(_v.y / WELD_M) + 65536)) * 131072 + (Math.round(_v.z / WELD_M) + 65536);
-            dst = out.weld.get(key);
-            if (dst === undefined) {
-              dst = out.positions.length / 3;
-              out.weld.set(key, dst);
-              out.positions.push(_v.x, _v.y, _v.z);
-            }
-            remap.set(src, dst);
-          }
-          tri[k] = dst;
+      const out = bySide.get(r.side)!;
+      let first = base.get(r.side);
+      if (first === undefined) {
+        first = out.vertices;
+        base.set(r.side, first);
+        for (let i = 0; i < pos.count; i++) {
+          _v.fromBufferAttribute(pos, i).applyMatrix4(_rel);
+          out.positions[(first + i) * 3] = _v.x;
+          out.positions[(first + i) * 3 + 1] = _v.y;
+          out.positions[(first + i) * 3 + 2] = _v.z;
         }
-        // A triangle the weld collapsed casts nothing
-        if (tri[0] === tri[1] || tri[1] === tri[2] || tri[0] === tri[2]) continue;
-        if (flip) out.indices.push(tri[0], tri[2], tri[1]);
-        else out.indices.push(tri[0], tri[1], tri[2]);
+        out.vertices += pos.count;
+      }
+      const end = r.start + r.count - (r.count % 3);
+      for (let i = r.start; i < end; i += 3) {
+        const a = first + (index ? index.getX(i) : i);
+        const b = first + (index ? index.getX(i + 1) : i + 1);
+        const c = first + (index ? index.getX(i + 2) : i + 2);
+        out.indices[out.count++] = a;
+        out.indices[out.count++] = flip ? c : b;
+        out.indices[out.count++] = flip ? b : c;
       }
     }
   }
@@ -165,11 +176,12 @@ export function installShadowTwin(body: THREE.Object3D, options: ShadowTwinOptio
   let triangles = 0;
   let disposed = false;
   const jobs: Promise<void>[] = [];
-  for (const [side, { positions, indices }] of bySide) {
+  for (const [side, out] of bySide) {
+    const positions = out.positions;
+    const indices = out.count === out.indices.length ? out.indices : out.indices.slice(0, out.count);
     const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-    const vertexCount = positions.length / 3;
-    geometry.setIndex(vertexCount > 65535 ? new THREE.Uint32BufferAttribute(indices, 1) : new THREE.Uint16BufferAttribute(indices, 1));
+    geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+    geometry.setIndex(new THREE.BufferAttribute(indices, 1));
     geometry.computeBoundingSphere();
     geometry.computeBoundingBox();
     const material = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: true });
@@ -188,7 +200,7 @@ export function installShadowTwin(body: THREE.Object3D, options: ShadowTwinOptio
     if (options.simplify !== false && indices.length >= 3000) {
       const full = indices.length;
       jobs.push(
-        simplifyIndices(new Float32Array(positions), new Uint32Array(indices), Math.floor((full * SIMPLIFY_RATIO) / 3) * 3, SIMPLIFY_ERROR).then((fewer) => {
+        simplifyIndices(new Float32Array(positions), new Uint32Array(indices), Math.floor((full * SIMPLIFY_RATIO) / 3) * 3, SIMPLIFY_ERROR, WELD_M).then((fewer) => {
           if (!fewer || disposed) return;
           // A geometry of its own for the new index (three frees a geometry's buffers only all together): the old one
           // goes, and the positions upload again with the new
