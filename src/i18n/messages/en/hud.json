@@ -10,7 +10,6 @@
     "enteredAlone": "Entered. Starts automatically (with AI if no others join).",
     "leave": "Leave race",
     "join": "Join next race",
-    "rules": "Fixed car. Grid set by weekly challenge best lap.",
     "gridRule": "Fixed car. Grid set by your best lap on this circuit and car.",
     "unavailable": "This race's circuit or car isn't in this copy of the game.",
     "nobodyWaiting": "0 waiting",

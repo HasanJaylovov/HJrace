@@ -7,7 +7,6 @@
   "racesCard.entrants": "Screen-reader name of the list of drivers in the race you entered.",
   "racesCard.entered": "You have joined the next scheduled race; it starts by itself.",
   "racesCard.enteredAlone": "You have joined the next scheduled race and nobody else has yet: AI cars fill the grid if no one joins.",
-  "racesCard.rules": "Rules of the scheduled races: everyone drives the same car, and the starting order comes from each driver's best lap in the weekly challenge.",
   "racesCard.gridRule": "Rules of the scheduled races: everyone drives the same car, and the starting order comes from each driver's best lap on that race's circuit and car (from the lap boards).",
   "racesCard.unavailable": "Shown instead of the rules when the next race's circuit or car is missing from this copy of the game (e.g. an older app), so it can't be joined.",
   "racesCard.nobodyWaiting": "Nobody has joined the next scheduled race yet.",

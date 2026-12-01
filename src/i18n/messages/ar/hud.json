@@ -10,7 +10,8 @@
     "enteredAlone": "مسجّل. يبدأ تلقائيًا (مع الذكاء الاصطناعي إن لم ينضم آخرون).",
     "leave": "مغادرة السباق",
     "join": "انضمام إلى السباق التالي",
-    "rules": "سيارة موحّدة. تُحدد شبكة الانطلاق وفق أفضل لفة في التحدي الأسبوعي.",
+    "gridRule": "سيارة موحّدة. تُحدد شبكة الانطلاق وفق أفضل لفة لك على هذه الحلبة بهذه السيارة.",
+    "unavailable": "حلبة هذا السباق أو سيارته غير موجودة في نسخة اللعبة هذه.",
     "nobodyWaiting": "0 في الانتظار",
     "waiting": "<b>{count, plural, zero {لا سائقين} one {سائق واحد} two {سائقان} few {# سائقين} many {# سائقًا} other {# سائق}} في الانتظار</b>",
     "waitingNames": "<b>{count, plural, zero {لا سائقين} one {سائق واحد} two {سائقان} few {# سائقين} many {# سائقًا} other {# سائق}} في الانتظار</b>: {names}",
@@ -18,7 +19,10 @@
     "topDrivers": "أبرز سائقي هذا الأسبوع",
     "winsPodiums": "{wins, plural, zero {0 انتصارات} one {فوز واحد} two {فوزان} few {{wins} انتصارات} many {{wins} فوزًا} other {{wins} فوز}} · {podiums, plural, zero {0 منصات} one {منصة واحدة} two {منصتان} few {{podiums} منصات} many {{podiums} منصة} other {{podiums} منصة}}",
     "record": "أنت: {starts, plural, zero {0 سباقات} one {سباق واحد} two {سباقان} few {{starts} سباقات} many {{starts} سباقًا} other {{starts} سباق}} · {wins, plural, zero {0 انتصارات} one {فوز واحد} two {فوزان} few {{wins} انتصارات} many {{wins} فوزًا} other {{wins} فوز}} · {podiums, plural, zero {0 منصات} one {منصة واحدة} two {منصتان} few {{podiums} منصات} many {{podiums} منصة} other {{podiums} منصة}}",
-    "recordBest": "أنت: {starts, plural, zero {0 سباقات} one {سباق واحد} two {سباقان} few {{starts} سباقات} many {{starts} سباقًا} other {{starts} سباق}} · {wins, plural, zero {0 انتصارات} one {فوز واحد} two {فوزان} few {{wins} انتصارات} many {{wins} فوزًا} other {{wins} فوز}} · {podiums, plural, zero {0 منصات} one {منصة واحدة} two {منصتان} few {{podiums} منصات} many {{podiums} منصة} other {{podiums} منصة}} · الأفضل P{best}"
+    "recordBest": "أنت: {starts, plural, zero {0 سباقات} one {سباق واحد} two {سباقان} few {{starts} سباقات} many {{starts} سباقًا} other {{starts} سباق}} · {wins, plural, zero {0 انتصارات} one {فوز واحد} two {فوزان} few {{wins} انتصارات} many {{wins} فوزًا} other {{wins} فوز}} · {podiums, plural, zero {0 منصات} one {منصة واحدة} two {منصتان} few {{podiums} منصات} many {{podiums} منصة} other {{podiums} منصة}} · الأفضل P{best}",
+    "nextRaces": "السباقات التالية",
+    "raceCar": "{car} · {laps, plural, zero {0 لفات} one {لفة واحدة} two {لفتان} few {# لفات} many {# لفة} other {# لفة}}",
+    "weekly": "أسبوعي"
   },
   "seatPanel": {
     "dialog": "المقعد والكاميرا، {car}",
@@ -254,6 +258,10 @@
       "title": "غرفة خاصة",
       "codeAria": "رمز الغرفة {code}",
       "codeCaption": "رمز الغرفة",
+      "codeHiddenAria": "رمز الغرفة مخفي بوضع البث",
+      "codeHiddenCaption": "رمز الغرفة مخفي (وضع البث)",
+      "streamerMode": "وضع البث",
+      "streamerModeHint": "يخفي رمز الغرفة على الشاشة ويزيله من شريط العنوان. يظل نسخ رابط الدعوة ينسخ الرابط الحقيقي.",
       "linkCopied": "تم نسخ الرابط",
       "copyLink": "نسخ رابط الدعوة",
       "share": "مشاركة",

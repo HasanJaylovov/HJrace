@@ -10,7 +10,8 @@
     "enteredAlone": "Đã đăng ký. Tự động bắt đầu (thêm xe AI nếu không có người chơi khác).",
     "leave": "Rời cuộc đua",
     "join": "Tham gia cuộc đua tiếp theo",
-    "rules": "Xe cố định. Hàng xuất phát xếp theo vòng tốt nhất ở thử thách tuần.",
+    "gridRule": "Xe cố định. Hàng xuất phát xếp theo vòng tốt nhất của bạn ở đường đua này với xe này.",
+    "unavailable": "Đường đua hoặc xe của cuộc đua này không có trong bản trò chơi này.",
     "nobodyWaiting": "0 người chờ",
     "waiting": "<b>{count, plural, other {# tay đua}} đang chờ</b>",
     "waitingNames": "<b>{count, plural, other {# tay đua}} đang chờ</b>: {names}",
@@ -18,7 +19,10 @@
     "topDrivers": "Tay đua dẫn đầu tuần này",
     "winsPodiums": "{wins, plural, other {{wins} chiến thắng}} · {podiums, plural, other {{podiums} lần lên bục}}",
     "record": "Bạn: {starts, plural, other {{starts} cuộc đua}} · {wins, plural, other {{wins} chiến thắng}} · {podiums, plural, other {{podiums} lần lên bục}}",
-    "recordBest": "Bạn: {starts, plural, other {{starts} cuộc đua}} · {wins, plural, other {{wins} chiến thắng}} · {podiums, plural, other {{podiums} lần lên bục}} · tốt nhất P{best}"
+    "recordBest": "Bạn: {starts, plural, other {{starts} cuộc đua}} · {wins, plural, other {{wins} chiến thắng}} · {podiums, plural, other {{podiums} lần lên bục}} · tốt nhất P{best}",
+    "nextRaces": "Các cuộc đua tiếp theo",
+    "raceCar": "{car} · {laps, plural, other {# vòng}}",
+    "weekly": "Hằng tuần"
   },
   "seatPanel": {
     "dialog": "Ghế ngồi và camera, {car}",
@@ -254,6 +258,10 @@
       "title": "Phòng riêng",
       "codeAria": "Mã phòng {code}",
       "codeCaption": "Mã phòng",
+      "codeHiddenAria": "Mã phòng đã bị chế độ streamer ẩn",
+      "codeHiddenCaption": "Mã phòng đã ẩn (chế độ streamer)",
+      "streamerMode": "Chế độ streamer",
+      "streamerModeHint": "Ẩn mã phòng trên màn hình và xóa nó khỏi thanh địa chỉ. Sao chép liên kết mời vẫn sao chép liên kết thật.",
       "linkCopied": "Đã sao chép liên kết",
       "copyLink": "Sao chép liên kết mời",
       "share": "Chia sẻ",

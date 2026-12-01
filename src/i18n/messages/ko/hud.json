@@ -10,7 +10,8 @@
     "enteredAlone": "참가 완료. 자동으로 시작됩니다(다른 참가자가 없으면 AI와 진행).",
     "leave": "레이스 나가기",
     "join": "다음 레이스 참가",
-    "rules": "고정 차량. 주간 챌린지 베스트 랩으로 그리드가 결정됩니다.",
+    "gridRule": "고정 차량. 이 서킷과 차량에서의 내 베스트 랩으로 그리드가 결정됩니다.",
+    "unavailable": "이 레이스의 서킷이나 차량이 이 게임 버전에 없습니다.",
     "nobodyWaiting": "대기 0명",
     "waiting": "<b>{count, plural, other {드라이버 #명 대기 중}}</b>",
     "waitingNames": "<b>{count, plural, other {드라이버 #명 대기 중}}</b>: {names}",
@@ -18,7 +19,10 @@
     "topDrivers": "이번 주 상위 드라이버",
     "winsPodiums": "{wins, plural, other {{wins}승}} · {podiums, plural, other {포디움 {podiums}회}}",
     "record": "나: {starts, plural, other {{starts}경기}} · {wins, plural, other {{wins}승}} · {podiums, plural, other {포디움 {podiums}회}}",
-    "recordBest": "나: {starts, plural, other {{starts}경기}} · {wins, plural, other {{wins}승}} · {podiums, plural, other {포디움 {podiums}회}} · 최고 P{best}"
+    "recordBest": "나: {starts, plural, other {{starts}경기}} · {wins, plural, other {{wins}승}} · {podiums, plural, other {포디움 {podiums}회}} · 최고 P{best}",
+    "nextRaces": "다음 레이스",
+    "raceCar": "{car} · {laps, plural, other {#랩}}",
+    "weekly": "주간"
   },
   "seatPanel": {
     "dialog": "시트 및 카메라, {car}",
@@ -254,6 +258,10 @@
       "title": "비공개 방",
       "codeAria": "방 코드 {code}",
       "codeCaption": "방 코드",
+      "codeHiddenAria": "스트리머 모드로 방 코드가 숨겨짐",
+      "codeHiddenCaption": "방 코드 숨김(스트리머 모드)",
+      "streamerMode": "스트리머 모드",
+      "streamerModeHint": "화면에서 방 코드를 숨기고 주소창에서도 지웁니다. 초대 링크 복사는 여전히 실제 링크를 복사합니다.",
       "linkCopied": "링크 복사됨",
       "copyLink": "초대 링크 복사",
       "share": "공유",

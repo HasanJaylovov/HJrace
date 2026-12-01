@@ -10,7 +10,8 @@
     "enteredAlone": "Inscrit. Démarre automatiquement (avec l’IA si personne d’autre ne rejoint).",
     "leave": "Quitter la course",
     "join": "Rejoindre la prochaine course",
-    "rules": "Voiture imposée. Grille selon le meilleur tour du défi hebdomadaire.",
+    "gridRule": "Voiture imposée. Grille selon votre meilleur tour sur ce circuit avec cette voiture.",
+    "unavailable": "Le circuit ou la voiture de cette course n’est pas dans cette version du jeu.",
     "nobodyWaiting": "0 en attente",
     "waiting": "<b>{count, plural, one {# pilote en attente} other {# pilotes en attente}}</b>",
     "waitingNames": "<b>{count, plural, one {# pilote en attente} other {# pilotes en attente}}</b> : {names}",
@@ -18,7 +19,10 @@
     "topDrivers": "Meilleurs pilotes de la semaine",
     "winsPodiums": "{wins, plural, one {{wins} victoire} other {{wins} victoires}} · {podiums, plural, one {{podiums} podium} other {{podiums} podiums}}",
     "record": "Vous : {starts, plural, one {{starts} course} other {{starts} courses}} · {wins, plural, one {{wins} victoire} other {{wins} victoires}} · {podiums, plural, one {{podiums} podium} other {{podiums} podiums}}",
-    "recordBest": "Vous : {starts, plural, one {{starts} course} other {{starts} courses}} · {wins, plural, one {{wins} victoire} other {{wins} victoires}} · {podiums, plural, one {{podiums} podium} other {{podiums} podiums}} · meilleur : P{best}"
+    "recordBest": "Vous : {starts, plural, one {{starts} course} other {{starts} courses}} · {wins, plural, one {{wins} victoire} other {{wins} victoires}} · {podiums, plural, one {{podiums} podium} other {{podiums} podiums}} · meilleur : P{best}",
+    "nextRaces": "Prochaines courses",
+    "raceCar": "{car} · {laps, plural, one {# tour} other {# tours}}",
+    "weekly": "Défi hebdo"
   },
   "seatPanel": {
     "dialog": "Siège et caméra, {car}",
@@ -254,6 +258,10 @@
       "title": "Salon privé",
       "codeAria": "Code du salon {code}",
       "codeCaption": "Code du salon",
+      "codeHiddenAria": "Code du salon masqué par le mode streamer",
+      "codeHiddenCaption": "Code du salon masqué (mode streamer)",
+      "streamerMode": "Mode streamer",
+      "streamerModeHint": "Masque le code du salon à l’écran et le retire de la barre d’adresse. Copier le lien d’invitation copie toujours le vrai lien.",
       "linkCopied": "Lien copié",
       "copyLink": "Copier le lien d’invitation",
       "share": "Partager",

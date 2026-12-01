@@ -10,7 +10,8 @@
     "enteredAlone": "Inscrito. Começa automaticamente (com IA se ninguém mais entrar).",
     "leave": "Sair da corrida",
     "join": "Entrar na próxima corrida",
-    "rules": "Carro fixo. Grid definido pela melhor volta do desafio semanal.",
+    "gridRule": "Carro fixo. Grid definido pela sua melhor volta neste circuito com este carro.",
+    "unavailable": "O circuito ou o carro desta corrida não está nesta cópia do jogo.",
     "nobodyWaiting": "0 aguardando",
     "waiting": "<b>{count, plural, one {# piloto aguardando} other {# pilotos aguardando}}</b>",
     "waitingNames": "<b>{count, plural, one {# piloto aguardando} other {# pilotos aguardando}}</b>: {names}",
@@ -18,7 +19,10 @@
     "topDrivers": "Melhores pilotos da semana",
     "winsPodiums": "{wins, plural, one {{wins} vitória} other {{wins} vitórias}} · {podiums, plural, one {{podiums} pódio} other {{podiums} pódios}}",
     "record": "Você: {starts, plural, one {{starts} corrida} other {{starts} corridas}} · {wins, plural, one {{wins} vitória} other {{wins} vitórias}} · {podiums, plural, one {{podiums} pódio} other {{podiums} pódios}}",
-    "recordBest": "Você: {starts, plural, one {{starts} corrida} other {{starts} corridas}} · {wins, plural, one {{wins} vitória} other {{wins} vitórias}} · {podiums, plural, one {{podiums} pódio} other {{podiums} pódios}} · melhor P{best}"
+    "recordBest": "Você: {starts, plural, one {{starts} corrida} other {{starts} corridas}} · {wins, plural, one {{wins} vitória} other {{wins} vitórias}} · {podiums, plural, one {{podiums} pódio} other {{podiums} pódios}} · melhor P{best}",
+    "nextRaces": "Próximas corridas",
+    "raceCar": "{car} · {laps, plural, one {# volta} other {# voltas}}",
+    "weekly": "Semanal"
   },
   "seatPanel": {
     "dialog": "Banco e câmera, {car}",
@@ -254,6 +258,10 @@
       "title": "Sala privada",
       "codeAria": "Código da sala {code}",
       "codeCaption": "Código da sala",
+      "codeHiddenAria": "Código da sala oculto pelo modo streamer",
+      "codeHiddenCaption": "Código da sala oculto (modo streamer)",
+      "streamerMode": "Modo streamer",
+      "streamerModeHint": "Oculta o código da sala na tela e o remove da barra de endereço. Copiar link de convite continua copiando o link real.",
       "linkCopied": "Link copiado",
       "copyLink": "Copiar link de convite",
       "share": "Compartilhar",

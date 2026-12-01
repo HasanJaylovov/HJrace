@@ -10,7 +10,8 @@
     "enteredAlone": "已報名，時間到自動開賽（若無人加入將由 AI 補位）。",
     "leave": "退出賽事",
     "join": "加入下一場賽事",
-    "rules": "統一車款，起跑排位依每週挑戰最佳單圈決定。",
+    "gridRule": "統一車款，起跑排位依你在此賽道與車款的最佳單圈決定。",
+    "unavailable": "此版本的遊戲沒有這場賽事的賽道或車款。",
     "nobodyWaiting": "0 人等待中",
     "waiting": "<b>{count, plural, other {# 位車手}}等待中</b>",
     "waitingNames": "<b>{count, plural, other {# 位車手}}等待中</b>：{names}",
@@ -18,7 +19,10 @@
     "topDrivers": "本週頂尖車手",
     "winsPodiums": "{wins, plural, other {{wins} 勝}} · {podiums, plural, other {{podiums} 次頒獎台}}",
     "record": "你的戰績：{starts, plural, other {{starts} 場}} · {wins, plural, other {{wins} 勝}} · {podiums, plural, other {{podiums} 次頒獎台}}",
-    "recordBest": "你的戰績：{starts, plural, other {{starts} 場}} · {wins, plural, other {{wins} 勝}} · {podiums, plural, other {{podiums} 次頒獎台}} · 最佳 P{best}"
+    "recordBest": "你的戰績：{starts, plural, other {{starts} 場}} · {wins, plural, other {{wins} 勝}} · {podiums, plural, other {{podiums} 次頒獎台}} · 最佳 P{best}",
+    "nextRaces": "接下來的賽事",
+    "raceCar": "{car} · {laps, plural, other {# 圈}}",
+    "weekly": "每週"
   },
   "seatPanel": {
     "dialog": "座椅與視角，{car}",
@@ -254,6 +258,10 @@
       "title": "私人房間",
       "codeAria": "房間代碼 {code}",
       "codeCaption": "房間代碼",
+      "codeHiddenAria": "實況模式已隱藏房間代碼",
+      "codeHiddenCaption": "房間代碼已隱藏（實況模式）",
+      "streamerMode": "實況模式",
+      "streamerModeHint": "在畫面上隱藏房間代碼，並從網址列移除。複製邀請連結仍會複製真實連結。",
       "linkCopied": "已複製連結",
       "copyLink": "複製邀請連結",
       "share": "分享",

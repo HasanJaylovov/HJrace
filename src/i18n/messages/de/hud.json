@@ -10,7 +10,8 @@
     "enteredAlone": "Angemeldet. Startet automatisch (mit KI, falls niemand beitritt).",
     "leave": "Rennen verlassen",
     "join": "Nächstem Rennen beitreten",
-    "rules": "Festes Auto. Startaufstellung nach bester Runde der Wochenchallenge.",
+    "gridRule": "Festes Auto. Startaufstellung nach deiner besten Runde auf dieser Strecke mit diesem Auto.",
+    "unavailable": "Die Strecke oder das Auto dieses Rennens fehlt in dieser Version des Spiels.",
     "nobodyWaiting": "0 warten",
     "waiting": "<b>{count, plural, one {# Fahrer wartet} other {# Fahrer warten}}</b>",
     "waitingNames": "<b>{count, plural, one {# Fahrer wartet} other {# Fahrer warten}}</b>: {names}",
@@ -18,7 +19,10 @@
     "topDrivers": "Top-Fahrer dieser Woche",
     "winsPodiums": "{wins, plural, one {{wins} Sieg} other {{wins} Siege}} · {podiums, plural, one {{podiums} Podium} other {{podiums} Podien}}",
     "record": "Du: {starts, plural, one {{starts} Rennen} other {{starts} Rennen}} · {wins, plural, one {{wins} Sieg} other {{wins} Siege}} · {podiums, plural, one {{podiums} Podium} other {{podiums} Podien}}",
-    "recordBest": "Du: {starts, plural, one {{starts} Rennen} other {{starts} Rennen}} · {wins, plural, one {{wins} Sieg} other {{wins} Siege}} · {podiums, plural, one {{podiums} Podium} other {{podiums} Podien}} · Bestplatzierung P{best}"
+    "recordBest": "Du: {starts, plural, one {{starts} Rennen} other {{starts} Rennen}} · {wins, plural, one {{wins} Sieg} other {{wins} Siege}} · {podiums, plural, one {{podiums} Podium} other {{podiums} Podien}} · Bestplatzierung P{best}",
+    "nextRaces": "Nächste Rennen",
+    "raceCar": "{car} · {laps, plural, one {# Runde} other {# Runden}}",
+    "weekly": "Wochenchallenge"
   },
   "seatPanel": {
     "dialog": "Sitz und Kamera, {car}",
@@ -254,6 +258,10 @@
       "title": "Privater Raum",
       "codeAria": "Raumcode {code}",
       "codeCaption": "Raumcode",
+      "codeHiddenAria": "Raumcode durch Streamer-Modus verborgen",
+      "codeHiddenCaption": "Raumcode verborgen (Streamer-Modus)",
+      "streamerMode": "Streamer-Modus",
+      "streamerModeHint": "Verbirgt den Raumcode auf dem Bildschirm und entfernt ihn aus der Adressleiste. Einladungslink kopieren kopiert weiterhin den echten Link.",
       "linkCopied": "Link kopiert",
       "copyLink": "Einladungslink kopieren",
       "share": "Teilen",

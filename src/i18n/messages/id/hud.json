@@ -10,7 +10,8 @@
     "enteredAlone": "Terdaftar. Dimulai otomatis (dengan AI jika belum ada pemain lain).",
     "leave": "Keluar balapan",
     "join": "Gabung balapan berikutnya",
-    "rules": "Mobil seragam. Grid ditentukan dari lap terbaik tantangan mingguan.",
+    "gridRule": "Mobil seragam. Grid ditentukan dari lap terbaikmu di sirkuit ini dengan mobil ini.",
+    "unavailable": "Sirkuit atau mobil balapan ini tidak ada di salinan game ini.",
     "nobodyWaiting": "0 menunggu",
     "waiting": "<b>{count, plural, other {# pembalap}} menunggu</b>",
     "waitingNames": "<b>{count, plural, other {# pembalap}} menunggu</b>: {names}",
@@ -18,7 +19,10 @@
     "topDrivers": "Pembalap terbaik minggu ini",
     "winsPodiums": "{wins, plural, other {{wins} kemenangan}} · {podiums, plural, other {{podiums} podium}}",
     "record": "Kamu: {starts, plural, other {{starts} balapan}} · {wins, plural, other {{wins} kemenangan}} · {podiums, plural, other {{podiums} podium}}",
-    "recordBest": "Kamu: {starts, plural, other {{starts} balapan}} · {wins, plural, other {{wins} kemenangan}} · {podiums, plural, other {{podiums} podium}} · terbaik P{best}"
+    "recordBest": "Kamu: {starts, plural, other {{starts} balapan}} · {wins, plural, other {{wins} kemenangan}} · {podiums, plural, other {{podiums} podium}} · terbaik P{best}",
+    "nextRaces": "Balapan berikutnya",
+    "raceCar": "{car} · {laps, plural, other {# lap}}",
+    "weekly": "Mingguan"
   },
   "seatPanel": {
     "dialog": "Kursi dan kamera, {car}",
@@ -254,6 +258,10 @@
       "title": "Ruang pribadi",
       "codeAria": "Kode ruang {code}",
       "codeCaption": "Kode ruang",
+      "codeHiddenAria": "Kode ruang disembunyikan oleh mode streamer",
+      "codeHiddenCaption": "Kode ruang disembunyikan (mode streamer)",
+      "streamerMode": "Mode streamer",
+      "streamerModeHint": "Menyembunyikan kode ruang di layar dan menghapusnya dari bilah alamat. Salin tautan undangan tetap menyalin tautan aslinya.",
       "linkCopied": "Tautan disalin",
       "copyLink": "Salin tautan undangan",
       "share": "Bagikan",

@@ -10,7 +10,8 @@
     "enteredAlone": "Katıldın. Otomatik başlar (kimse katılmazsa yapay zeka ile).",
     "leave": "Yarıştan ayrıl",
     "join": "Sonraki yarışa katıl",
-    "rules": "Sabit araç. Grid sırası haftalık mücadeledeki en iyi tura göre belirlenir.",
+    "gridRule": "Sabit araç. Grid sırası bu pist ve araçtaki en iyi turuna göre belirlenir.",
+    "unavailable": "Bu yarışın pisti ya da aracı oyunun bu kopyasında yok.",
     "nobodyWaiting": "0 bekliyor",
     "waiting": "<b>{count, plural, one {# pilot} other {# pilot}} bekliyor</b>",
     "waitingNames": "<b>{count, plural, one {# pilot} other {# pilot}} bekliyor</b>: {names}",
@@ -18,7 +19,10 @@
     "topDrivers": "Bu haftanın en iyi pilotları",
     "winsPodiums": "{wins, plural, one {{wins} galibiyet} other {{wins} galibiyet}} · {podiums, plural, one {{podiums} podyum} other {{podiums} podyum}}",
     "record": "Sen: {starts, plural, one {{starts} yarış} other {{starts} yarış}} · {wins, plural, one {{wins} galibiyet} other {{wins} galibiyet}} · {podiums, plural, one {{podiums} podyum} other {{podiums} podyum}}",
-    "recordBest": "Sen: {starts, plural, one {{starts} yarış} other {{starts} yarış}} · {wins, plural, one {{wins} galibiyet} other {{wins} galibiyet}} · {podiums, plural, one {{podiums} podyum} other {{podiums} podyum}} · en iyi P{best}"
+    "recordBest": "Sen: {starts, plural, one {{starts} yarış} other {{starts} yarış}} · {wins, plural, one {{wins} galibiyet} other {{wins} galibiyet}} · {podiums, plural, one {{podiums} podyum} other {{podiums} podyum}} · en iyi P{best}",
+    "nextRaces": "Sonraki yarışlar",
+    "raceCar": "{car} · {laps, plural, one {# tur} other {# tur}}",
+    "weekly": "Haftalık"
   },
   "seatPanel": {
     "dialog": "Koltuk ve kamera, {car}",
@@ -254,6 +258,10 @@
       "title": "Özel oda",
       "codeAria": "Oda kodu {code}",
       "codeCaption": "Oda kodu",
+      "codeHiddenAria": "Oda kodu yayıncı moduyla gizlendi",
+      "codeHiddenCaption": "Oda kodu gizli (yayıncı modu)",
+      "streamerMode": "Yayıncı modu",
+      "streamerModeHint": "Oda kodunu ekranda gizler ve adres çubuğundan kaldırır. Davet bağlantısını kopyala yine gerçek bağlantıyı kopyalar.",
       "linkCopied": "Bağlantı kopyalandı",
       "copyLink": "Davet bağlantısını kopyala",
       "share": "Paylaş",

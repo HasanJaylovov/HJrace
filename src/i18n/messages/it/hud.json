@@ -10,7 +10,8 @@
     "enteredAlone": "Iscritto. Parte in automatico (con IA se nessun altro si unisce).",
     "leave": "Lascia la gara",
     "join": "Unisciti alla prossima gara",
-    "rules": "Auto fissa. Griglia definita dal giro migliore della sfida settimanale.",
+    "gridRule": "Auto fissa. Griglia definita dal tuo giro migliore su questo circuito con questa auto.",
+    "unavailable": "Il circuito o l’auto di questa gara non c’è in questa copia del gioco.",
     "nobodyWaiting": "0 in attesa",
     "waiting": "<b>{count, plural, one {# pilota} other {# piloti}} in attesa</b>",
     "waitingNames": "<b>{count, plural, one {# pilota} other {# piloti}} in attesa</b>: {names}",
@@ -18,7 +19,10 @@
     "topDrivers": "I migliori piloti della settimana",
     "winsPodiums": "{wins, plural, one {{wins} vittoria} other {{wins} vittorie}} · {podiums, plural, one {{podiums} podio} other {{podiums} podi}}",
     "record": "Tu: {starts, plural, one {{starts} gara} other {{starts} gare}} · {wins, plural, one {{wins} vittoria} other {{wins} vittorie}} · {podiums, plural, one {{podiums} podio} other {{podiums} podi}}",
-    "recordBest": "Tu: {starts, plural, one {{starts} gara} other {{starts} gare}} · {wins, plural, one {{wins} vittoria} other {{wins} vittorie}} · {podiums, plural, one {{podiums} podio} other {{podiums} podi}} · miglior piazzamento P{best}"
+    "recordBest": "Tu: {starts, plural, one {{starts} gara} other {{starts} gare}} · {wins, plural, one {{wins} vittoria} other {{wins} vittorie}} · {podiums, plural, one {{podiums} podio} other {{podiums} podi}} · miglior piazzamento P{best}",
+    "nextRaces": "Prossime gare",
+    "raceCar": "{car} · {laps, plural, one {# giro} other {# giri}}",
+    "weekly": "Settimanale"
   },
   "seatPanel": {
     "dialog": "Sedile e camera, {car}",
@@ -254,6 +258,10 @@
       "title": "Stanza privata",
       "codeAria": "Codice stanza {code}",
       "codeCaption": "Codice stanza",
+      "codeHiddenAria": "Codice stanza nascosto dalla modalità streamer",
+      "codeHiddenCaption": "Codice stanza nascosto (modalità streamer)",
+      "streamerMode": "Modalità streamer",
+      "streamerModeHint": "Nasconde il codice stanza sullo schermo e lo toglie dalla barra degli indirizzi. Copia il link d’invito copia comunque il link vero.",
       "linkCopied": "Link copiato",
       "copyLink": "Copia il link d’invito",
       "share": "Condividi",
