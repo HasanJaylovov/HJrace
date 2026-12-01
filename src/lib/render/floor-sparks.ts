@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { DETAIL_LAYER } from "./layers";
 import { scalePointsWithRender } from "./point-scale";
 import type { CarTelemetry } from "@/types/f1";
 import { newSpawn, type GpuParticleSink } from "./gpu-particles-gpu";
@@ -30,6 +31,8 @@ export class FloorSparks {
   private readonly velocities = Array.from({ length: SPARK_COUNT }, () => new THREE.Vector3());
   private readonly lives = new Float32Array(SPARK_COUNT);
   private next = 0;
+  /** Number of live CPU spark particles; 0 hides the Points mesh and skips per-frame uploads */
+  private activeCount = 0;
   /** Sparks owed to the emitter, so the rate is per second rather than per rendered frame */
   private owed = 0;
   private readonly fwd = new THREE.Vector3();
@@ -45,11 +48,15 @@ export class FloorSparks {
   readonly contact = new THREE.Vector3();
 
   constructor() {
-    this.geometry.setAttribute("position", new THREE.BufferAttribute(this.positions, 3));
+    const posAttr = new THREE.BufferAttribute(this.positions, 3);
+    posAttr.setUsage(THREE.DynamicDrawUsage);
+    this.geometry.setAttribute("position", posAttr);
     this.points = new THREE.Points(
       this.geometry,
       scalePointsWithRender(new THREE.PointsMaterial({ color: 0xfbbf24, size: 0.22, transparent: true, opacity: 0.9 }))
     );
+    this.points.layers.set(DETAIL_LAYER);
+    this.points.visible = false;
   }
 
   /** Emits from `car` when it is scraping (null: nothing emits) and moves the sparks already in the air */
@@ -58,6 +65,7 @@ export class FloorSparks {
     // `?fxtest=sparks`: the plank scrapes whatever the car does (fx-test.ts)
     const scraping = !!t && ((t.speedKmh > 280 && (t.verticalG ?? 1.0) > 1.15) || t.onKerbLeft || t.onKerbRight || fxTest("sparks"));
     this.scraping = !!car && scraping;
+    let emitted = false;
     if (car && scraping) {
       const forward = this.fwd.set(0, 0, 1).applyQuaternion(car.worldQuaternion);
       const right = this.right.set(-1, 0, 0).applyQuaternion(car.worldQuaternion);
@@ -77,6 +85,7 @@ export class FloorSparks {
         v.y += 1.8 + Math.random() * 3.5;
         v.z += (Math.random() - 0.5) * 6;
         this.lives[idx] = 0.25 + Math.random() * 0.2;
+        emitted = true;
       }
       const sink = this.gpuSink;
       if (sink) this.emitGpu(sink, car, forward, right, dt);
@@ -84,18 +93,31 @@ export class FloorSparks {
       this.owed = 0;
     }
 
+    if (this.activeCount === 0 && !emitted) {
+      this.points.visible = false;
+      return;
+    }
+
+    let alive = 0;
     for (let i = 0; i < SPARK_COUNT; i++) {
       if (this.lives[i] > 0) {
         this.lives[i] -= dt;
-        this.positions[i * 3] += this.velocities[i].x * dt;
-        this.positions[i * 3 + 1] += this.velocities[i].y * dt;
-        this.positions[i * 3 + 2] += this.velocities[i].z * dt;
-        this.velocities[i].y -= 9.81 * dt;
+        if (this.lives[i] > 0) {
+          this.positions[i * 3] += this.velocities[i].x * dt;
+          this.positions[i * 3 + 1] += this.velocities[i].y * dt;
+          this.positions[i * 3 + 2] += this.velocities[i].z * dt;
+          this.velocities[i].y -= 9.81 * dt;
+          alive++;
+        } else {
+          this.positions[i * 3 + 1] = -999;
+        }
       } else {
         this.positions[i * 3 + 1] = -999;
       }
     }
-    this.geometry.attributes.position.needsUpdate = true;
+    this.activeCount = alive;
+    this.points.visible = alive > 0;
+    if (alive > 0) this.geometry.attributes.position.needsUpdate = true;
   }
 
   private gpuOwed = 0;

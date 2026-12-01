@@ -26,6 +26,8 @@ const _scale = new THREE.Vector3();
 const _camQuat = new THREE.Quaternion();
 const _colour = new THREE.Color();
 const _corner = new THREE.Vector3();
+/** Floats per cached visible flare: world xyz, width/height scale, premultiplied linear rgb */
+const FLARE_STRIDE = 8;
 
 /** Each pool by its group (the session finds the visual-fx manager's under its group: poolsUnder) */
 const pools = new WeakMap<THREE.Object3D, CarFxPool>();
@@ -246,10 +248,22 @@ export class CarFxPool {
 
   /** The loading warm-up's parked rigs: every stand-in of theirs drawn, shown or not (warmUp) */
   private warmRoots: readonly THREE.Object3D[] | null = null;
+  /** Per-frame sync cache: proxies/contact/tyres upload once per frame; subsequent passes only re-billboard live flares */
+  private frameId = 0;
+  private syncedFrame = -1;
+  private readonly invMatrix = new THREE.Matrix4();
+  private flareCache = new Float32Array(64 * FLARE_STRIDE);
+  private flareCount = 0;
+  private readonly lastFlareQuat = new THREE.Quaternion(NaN, NaN, NaN, NaN);
 
   constructor() {
     this.group.name = "CarFxPool";
     pools.set(this.group, this);
+  }
+
+  /** Marks the start of a rendered frame so camera-independent pools (`proxies`, `contact`, `tyres`) sync once */
+  beginFrame(frameId: number): void {
+    this.frameId = frameId;
   }
 
   /**
@@ -259,10 +273,12 @@ export class CarFxPool {
    */
   warmUp(roots: readonly THREE.Object3D[]): void {
     this.warmRoots = roots.length ? roots : null;
+    this.syncedFrame = -1;
   }
 
   endWarmUp(): void {
     this.warmRoots = null;
+    this.syncedFrame = -1;
   }
 
   private proxyPool(kind: BodyKind): InstancePool {
@@ -332,19 +348,38 @@ export class CarFxPool {
    */
   sync(camera: THREE.Camera, roots: readonly THREE.Object3D[]): void {
     if (camera.layers.isEnabled(SHADOW_PROXY_LAYER) || (camera as THREE.OrthographicCamera).isOrthographicCamera) return;
+    if (this.frameId > 0 && this.syncedFrame === this.frameId && !this.warmRoots) {
+      if (this.flareCount === 0) return;
+      camera.getWorldQuaternion(_camQuat);
+      if (Math.abs(_camQuat.dot(this.lastFlareQuat)) > 0.999999) return;
+      this.lastFlareQuat.copy(_camQuat);
+      const pool = this.flarePool();
+      if (!pool) return;
+      pool.begin();
+      this.pushCachedFlares(pool, _camQuat);
+      pool.end();
+      return;
+    }
+
     this.group.updateWorldMatrix(true, false);
-    _inv.copy(this.group.matrixWorld).invert();
+    this.invMatrix.copy(this.group.matrixWorld).invert();
+    _inv.copy(this.invMatrix);
     camera.getWorldQuaternion(_camQuat);
 
     for (const pool of this.proxies.values()) pool.begin();
     this.contact?.begin();
     this.flares?.begin();
     this.tyres?.begin();
+    this.flareCount = 0;
 
     for (const root of roots) {
       if (!root.visible) continue;
       const slots = carFxSlotsAt(root);
       if (slots) this.add(root, slots);
+    }
+    if (this.flareCount > 0) {
+      const pool = this.flarePool();
+      if (pool) this.pushCachedFlares(pool, _camQuat);
     }
     if (this.warmRoots) for (const root of this.warmRoots) {
       const slots = carFxSlotsAt(root);
@@ -355,6 +390,8 @@ export class CarFxPool {
     this.contact?.end();
     this.flares?.end();
     this.tyres?.end();
+    this.lastFlareQuat.copy(_camQuat);
+    if (this.frameId > 0 && !this.warmRoots) this.syncedFrame = this.frameId;
   }
 
   private add(root: THREE.Object3D, slots: CarFxSlots): void {
@@ -370,8 +407,8 @@ export class CarFxPool {
     }
     const flares = slots.flares;
     if (flares) {
-      this.addFlares(root, flares.front, flares.frontMat);
-      this.addFlares(root, flares.rear, flares.rearMat);
+      this.recordFlares(root, flares.front, flares.frontMat);
+      this.recordFlares(root, flares.rear, flares.rearMat);
     }
   }
 
@@ -392,21 +429,47 @@ export class CarFxPool {
     }
   }
 
-  /**
-   * A sprite faces the view plane, sized by its world scale: each flare's quad is turned to the camera's rotation at
-   * the flare's world position, scaled as the sprite's matrix would scale it
-   */
-  private addFlares(root: THREE.Object3D, flares: readonly THREE.Object3D[], mat: { color: THREE.Color; opacity: number }): void {
+  /** Records visible flares' world position, scale and premultiplied colour once per frame for fast per-pass billboarding */
+  private recordFlares(root: THREE.Object3D, flares: readonly THREE.Object3D[], mat: { color: THREE.Color; opacity: number }): void {
     if (!(mat.opacity > 0)) return;
+    const r = mat.color.r * mat.opacity;
+    const g = mat.color.g * mat.opacity;
+    const b = mat.color.b * mat.opacity;
     for (const f of flares) {
       if (!shown(f, root)) continue;
-      const pool = this.flarePool();
-      if (!pool) return;
+      const off = this.flareCount * FLARE_STRIDE;
+      if (off + FLARE_STRIDE > this.flareCache.length) {
+        const grown = new Float32Array(this.flareCache.length * 2);
+        grown.set(this.flareCache);
+        this.flareCache = grown;
+      }
       const e = f.matrixWorld.elements;
-      _pos.set(e[12], e[13], e[14]);
-      _scale.set(Math.hypot(e[0], e[1], e[2]), Math.hypot(e[4], e[5], e[6]), 1);
-      _m.compose(_pos, _camQuat, _scale).premultiply(_inv);
-      pool.push(_m, _colour.copy(mat.color).multiplyScalar(mat.opacity));
+      const c = this.flareCache;
+      c[off] = e[12];
+      c[off + 1] = e[13];
+      c[off + 2] = e[14];
+      c[off + 3] = Math.hypot(e[0], e[1], e[2]);
+      c[off + 4] = Math.hypot(e[4], e[5], e[6]);
+      c[off + 5] = r;
+      c[off + 6] = g;
+      c[off + 7] = b;
+      this.flareCount++;
+    }
+  }
+
+  /**
+   * A sprite faces the view plane, sized by its world scale: each cached flare's quad is turned to `camQuat` at
+   * its world position and transformed into the pool's frame
+   */
+  private pushCachedFlares(pool: InstancePool, camQuat: THREE.Quaternion): void {
+    const c = this.flareCache;
+    const inv = this.invMatrix;
+    for (let i = 0; i < this.flareCount; i++) {
+      const off = i * FLARE_STRIDE;
+      _pos.set(c[off], c[off + 1], c[off + 2]);
+      _scale.set(c[off + 3], c[off + 4], 1);
+      _m.compose(_pos, camQuat, _scale).premultiply(inv);
+      pool.push(_m, _colour.setRGB(c[off + 5], c[off + 6], c[off + 7]));
     }
   }
 
@@ -421,6 +484,8 @@ export class CarFxPool {
     this.contactGeometry.dispose();
     this.contact = this.flares = null;
     this.tyres = null;
+    this.flareCount = 0;
+    this.syncedFrame = -1;
     this.group.removeFromParent();
   }
 }

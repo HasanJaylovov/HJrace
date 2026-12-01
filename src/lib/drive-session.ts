@@ -68,7 +68,7 @@ import { createVenueNightLighting, type VenueNightLighting } from "@/lib/render/
 import { createFloodLights, type FloodLights } from "@/lib/render/flood-lights";
 import { BAKED_AO, FLOOD, PROBES, lightingOn } from "@/lib/render/lighting-look";
 import { installVertexOcclusion } from "@/lib/render/vertex-occlusion";
-import { ProbeGrid, installProbeGrid, type CorridorLine, type ProbeBakeJob } from "@/lib/render/probe-grid";
+import { ProbeGrid, PROBE_GRID_OFFSCREEN_WEBGL, installProbeGrid, type CorridorLine, type ProbeBakeJob } from "@/lib/render/probe-grid";
 import { applyCircuitNightLights, circuitNightSpec } from "@/lib/render/circuit-night-lights";
 import { createCrowds, crowdsRequested, type CrowdTier, type Crowds } from "@/lib/render/crowds";
 import { createFlagPanels, flagPanelsRequested, type FlagCarPose, type FlagPanels } from "@/lib/render/flag-panels";
@@ -3001,6 +3001,8 @@ export class DriveSession {
     // Persistent 4-Wheel Skidmarks, Instanced Tire Smoke/Gravel & Multiplayer/AI Opponent Renderer
     const visualFx = new SimVisualFxManager(effectsGpu);
     scene.add(visualFx.group);
+    const fxPools = carFxPoolsUnder(visualFx.group);
+    let poolRenderFrame = 0;
     // Every render of the scene (view, mirrors, probe faces, headset) refills the opponents' shared shadow and flare
     // pools first: after three updates the world matrices, before anything is culled or drawn
     // The render's target height sizes the AI cars on it (their far level, car-far-lod.ts)
@@ -8153,16 +8155,24 @@ export class DriveSession {
         });
         env.update(physics.worldPosition, camera);
         offscreenPosesFresh = false;
+        if (!prepared) {
+          visualFx.group.updateMatrixWorld();
+          const frameId = ++poolRenderFrame;
+          for (const pool of fxPools) pool.beginFrame(frameId);
+        }
+        const suspendOffscreenProbe = !prepared && !PROBE_GRID_OFFSCREEN_WEBGL && probeGrid !== null;
         startupMonitor?.begin();
         // Not in the aerial tour or while paused (once primed): reflections are static when the scene is frozen
         // WebGPU: not while a queued precompile yields either (three leaves its target and MRT outputs bound then)
         let probeStepped = false;
         if ((warmupSettled || !prepared) && !cameraRig.aerialUp && (!frozen || showHold || reflectionProbe.texture === null) && !(prepared && compileHoldsPicture())) {
+          if (suspendOffscreenProbe) probeGrid!.beginOffscreen();
           setPassScope("probe");
           try {
             reflectionProbe.update(podium.focus ?? preRaceShow.focus ?? physics.worldPosition, carRig.root, scene.environmentIntensity, nowMs);
             probeStepped = reflectionProbeActive;
           } finally {
+            if (suspendOffscreenProbe) probeGrid!.endOffscreen();
             setPassScope(null);
           }
         }
@@ -8216,10 +8226,12 @@ export class DriveSession {
         if (!prepared && !probeStepped && mirrorReachSwitch.enabled && (vmActive || wingActive)) {
           reflectionProbe.viewReach.step();
         }
+        if (suspendOffscreenProbe) probeGrid!.beginOffscreen();
         setPassScope("mirrors");
         try {
           virtualMirror.update(mirrorRefresh, vmActive, carRig.chassisGroup, carRig.root);
         } finally {
+          if (suspendOffscreenProbe) probeGrid!.endOffscreen();
           setPassScope(null);
         }
         if (vmOn !== virtualMirrorShown) {
@@ -8228,10 +8240,12 @@ export class DriveSession {
         }
         // Single 256x128 rear-view pass for the car's own mirrors and dash monitor across cabin views (#204), in a headset
         // too, where they are the only rear view
+        if (suspendOffscreenProbe) probeGrid!.beginOffscreen();
         setPassScope("mirrors");
         try {
           wingMirrors?.update(mirrorRefresh, wingActive, carRig.chassisGroup);
         } finally {
+          if (suspendOffscreenProbe) probeGrid!.endOffscreen();
           setPassScope(null);
         }
         if (inVr) {
