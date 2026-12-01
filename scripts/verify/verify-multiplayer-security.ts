@@ -334,6 +334,62 @@ const startOf = (trackId: string) => ({
   check('host relay: nothing new, nothing sent', guests.every((g) => g.entry.dc.sent.length === 0));
 }
 
+// 2c. A big room through its server: the room server says so, the car goes to it at 20 Hz, its bundles come back ------
+{
+  let now = 50_000;
+  const guest = new MultiplayerSyncManager({ clock: () => now });
+  const g = guest as unknown as {
+    becomeGuest(): void;
+    signalVia: string;
+    signalingWs: unknown;
+    status: { mode: string };
+    takeRoomServerRelay(msg: unknown): boolean;
+    takeServerStates(data: ArrayBuffer): void;
+    peers: Map<string, unknown>;
+  };
+  g.becomeGuest();
+  const toHost = connect(guest, 'room_host');
+  const socket = { readyState: 1, sent: [] as (string | ArrayBuffer)[], send(d: string | ArrayBuffer) { this.sent.push(d); }, close() {} };
+  g.signalVia = 'server';
+  g.signalingWs = socket;
+  // Its host is known (its lobby came): the guest pings
+  (guest as unknown as { hostId: string }).hostId = 'peer_host';
+  g.status = { ...g.status, mode: 'room_guest' };
+  const own = packet('x');
+  const { peerId: _x, timestampMs: _y, ...ownFields } = own;
+  const drive = (frames: number) => {
+    for (let f = 0; f < frames; f++) {
+      now += 1000 / 60;
+      guest.update(now, ownFields as unknown as Parameters<MultiplayerSyncManager['update']>[1]);
+    }
+  };
+  drive(60);
+  const directDc = toHost.dc.sent.filter((d) => d instanceof ArrayBuffer).length;
+  check('big room: before the switch the car goes to the host over WebRTC at 60 Hz', directDc >= 58 && socket.sent.length === 0, `${directDc} on WebRTC`);
+  check('big room: the room server\'s word switches it', g.takeRoomServerRelay({ t: 'relay', mode: 'server' }) && guest.roomRelay === 'server');
+  toHost.dc.sent.length = 0;
+  toHost.ctl.sent.length = 0;
+  drive(60);
+  const viaServer = socket.sent.filter((d) => d instanceof ArrayBuffer).length;
+  check('big room: then to the room server at 20 Hz, nothing over WebRTC', viaServer >= 19 && viaServer <= 21 && toHost.dc.sent.filter((d) => d instanceof ArrayBuffer).length === 0, `${viaServer} to the server`);
+  const pings = socket.sent.filter((d) => typeof d === 'string' && d.includes('"ping"')).length;
+  check('big room: clock pings take the same path', pings >= 1 && !toHost.ctl.sent.some((d) => typeof d === 'string' && d.includes('"ping"')), `${pings} pings`);
+  const others = ['peer_s1', 'peer_s2', 'peer_s3'].map((id) => encodeState(packet(id, { timestampMs: now - 30 }) as unknown as StatePacketFields, stateInfoJson(packet(id) as unknown as StatePacketFields)));
+  g.takeServerStates(encodeBundles(others)[0]);
+  drive(1);
+  check('big room: a bundle from the room server puts its cars on the road', ['peer_s1', 'peer_s2', 'peer_s3'].every((id) => g.peers.has(id)));
+  g.takeServerStates(encodeBundles([encodeState(packet(guest.localPeerId) as unknown as StatePacketFields, stateInfoJson(packet(guest.localPeerId) as unknown as StatePacketFields))])[0]);
+  drive(1);
+  check('big room: its own car coming back is never drawn', !g.peers.has(guest.localPeerId));
+  // The socket drops: the car carries on over WebRTC, at the direct rate, until it is back
+  socket.readyState = 3;
+  socket.sent.length = 0;
+  drive(60);
+  const fallback = toHost.dc.sent.filter((d) => d instanceof ArrayBuffer).length;
+  check('big room: socket down, the car goes over WebRTC meanwhile', fallback >= 58 && socket.sent.length === 0, `${fallback} on WebRTC`);
+  check('big room: back to direct on the server\'s word', g.takeRoomServerRelay({ t: 'relay', mode: 'direct' }) && guest.roomRelay === 'direct');
+}
+
 // 2b. Versions: a guest on another version of the game is told so and not let in; a guest leaves a host on another --------
 {
   const host = new MultiplayerSyncManager();
