@@ -23,6 +23,8 @@ export type OvertakingRules = 'straight-mode-2026' | 'drs-rear' | 'none';
 export const DETECTION_GAP_S = 1;
 /** Race laps the leader completes before DRS is enabled */
 export const DRS_ENABLED_AFTER_LEADER_LAPS = 2;
+/** Dry leader laps required after a wet lockout clears before rear-flap DRS re-enables */
+export const DRS_REENABLE_AFTER_WET_LAPS = 2;
 /** Overtake Mode's extra recharge allowed on the lap it is earned for (J) */
 export const OVERTAKE_EXTRA_RECHARGE_J = 500_000;
 
@@ -167,5 +169,61 @@ export class OvertakeGrant {
   /** Extra recharge allowed this lap (J): only an Overtake active in a race (at the line, the lap it begins) */
   extraRechargeJ(control: OvertakingRaceControl | null | undefined): number {
     return control?.racing && this.active && !control.aidsLocked ? OVERTAKE_EXTRA_RECHARGE_J : 0;
+  }
+}
+
+export type WetDrsEvent =
+  | { kind: 'disabled_wet' }
+  | { kind: 'reenable_countdown'; laps: number }
+  | { kind: 'enabled' };
+
+/**
+ * Race-control wet-to-dry DRS re-enable tracker for rear-flap DRS races (`drs-rear`):
+ * - While the track is wet (`!dryEnough`), DRS is locked out.
+ * - When the track dries after a wet lockout, DRS remains locked until the leader completes
+ *   `DRS_REENABLE_AFTER_WET_LAPS` (2) more laps, issuing a countdown notice and an enabled notice once clear.
+ * - If rain returns during the countdown, DRS locks out again immediately.
+ */
+export class WetDrsLockout {
+  private wasWet = false;
+  private reenableAtLeaderLap: number | null = null;
+
+  reset(): void {
+    this.wasWet = false;
+    this.reenableAtLeaderLap = null;
+  }
+
+  /** True while wet track or the post-wet 2-lap countdown keeps rear-flap DRS locked */
+  get locked(): boolean {
+    return this.wasWet || this.reenableAtLeaderLap !== null;
+  }
+
+  /** Leader completed lap count at which DRS will re-enable, or null when not counting down */
+  get targetLeaderLap(): number | null {
+    return this.reenableAtLeaderLap;
+  }
+
+  /**
+   * Advances the lockout for the current race step.
+   * `dryEnough`: `isRearFlapAllowedInWet(wetness)`.
+   * Returns a race-control event on state transitions, else `null`.
+   */
+  update(dryEnough: boolean, leaderLapsCompleted: number): WetDrsEvent | null {
+    if (!dryEnough) {
+      const enteringWet = !this.wasWet;
+      this.wasWet = true;
+      this.reenableAtLeaderLap = null;
+      return enteringWet ? { kind: 'disabled_wet' } : null;
+    }
+    if (this.wasWet) {
+      this.wasWet = false;
+      this.reenableAtLeaderLap = leaderLapsCompleted + DRS_REENABLE_AFTER_WET_LAPS;
+      return { kind: 'reenable_countdown', laps: DRS_REENABLE_AFTER_WET_LAPS };
+    }
+    if (this.reenableAtLeaderLap !== null && leaderLapsCompleted >= this.reenableAtLeaderLap) {
+      this.reenableAtLeaderLap = null;
+      return { kind: 'enabled' };
+    }
+    return null;
   }
 }

@@ -9,11 +9,13 @@ import {
   carAheadOnRoad,
   crossedForward,
   DETECTION_GAP_S,
+  DRS_REENABLE_AFTER_WET_LAPS,
   earnedAtDetection,
   OVERTAKE_EXTRA_RECHARGE_J,
   OvertakeGrant,
   overtakeDetectionZone,
   overtakingRulesForSeason,
+  WetDrsLockout,
   type OvertakingRaceControl,
 } from '../../src/lib/sim/overtaking-rules';
 import { FlatGroundQuery } from '../../src/lib/sim/f12026-car/TrackColliderQuery';
@@ -259,6 +261,69 @@ console.log('\n== Car adapters (override = Overtake Mode on a 2026 car)');
   check('F1 2026 Prototype in a race, not earned: override locked', !legacy.activateBoostOverride() && legacy.telemetry.overtakeAvailable === false);
   legacy.raceControl = null;
   check('F1 2026 Prototype in practice: override free', legacy.activateBoostOverride());
+}
+
+// ---------------------------------------------------------------------------
+console.log('\n== Shared detection line across consecutive DRS zones');
+{
+  let progress = 0.08;
+  const sharedZones = [
+    { id: 'ZONE_1', detection: 0.1, start: 0.15, end: 0.25 },
+    { id: 'ZONE_2', detection: 0.1, start: 0.3, end: 0.4 },
+  ];
+  const v = new VehiclePhysics({
+    ground: new FlatGroundQuery(0),
+    airDensity: 1.06,
+    locateProgress: () => progress,
+    drsZones: sharedZones,
+    drsEligibleAtDetection: () => true,
+  });
+  v.drsFlaps = 'rear';
+  v.drsGatedByDetection = true;
+  v.reset(0, 0, 0, 220 / 3.6);
+  const stepAt = (p: number, drs = false) => {
+    progress = p;
+    v.step(DT, { ...full, drs });
+  };
+  // Prime trackProgress before detection, then cross the shared detection line at 0.10
+  stepAt(0.09);
+  stepAt(0.11);
+  // Enter Zone 1: armed and opens
+  stepAt(0.18, true);
+  const z1Open = v.telemetry.drsAvailable && v.drsOpen;
+  // Leave Zone 1 into the gap between Zone 1 and Zone 2
+  stepAt(0.27);
+  // Enter Zone 2: must STILL be armed from the shared detection point
+  stepAt(0.33, true);
+  const z2Open = v.telemetry.drsAvailable && v.drsOpen;
+  // Leave Zone 2 and re-enter Zone 2 without crossing detection again: eligibility spent
+  stepAt(0.42);
+  stepAt(0.35, true);
+  const z2Spent = !v.telemetry.drsAvailable && !v.drsOpen;
+  check('Shared detection line arms both Zone 1 and Zone 2', z1Open && z2Open && z2Spent, `z1=${z1Open} z2=${z2Open} spent=${z2Spent}`);
+}
+
+// ---------------------------------------------------------------------------
+console.log('\n== Wet-to-dry 2-lap DRS re-enable lockout');
+{
+  const lockout = new WetDrsLockout();
+  check('Starts unlocked in dry conditions', !lockout.locked && lockout.update(true, 3) === null);
+  const wetEv = lockout.update(false, 4);
+  check('Locks and announces on dry -> wet', lockout.locked && wetEv?.kind === 'disabled_wet');
+  check('Stays locked silently while wet', lockout.locked && lockout.update(false, 5) === null);
+  const dryEv = lockout.update(true, 5);
+  check(
+    `Announces ${DRS_REENABLE_AFTER_WET_LAPS}-lap countdown when track dries`,
+    lockout.locked && dryEv?.kind === 'reenable_countdown' && dryEv.laps === DRS_REENABLE_AFTER_WET_LAPS
+  );
+  check('Still locked 1 leader lap later', lockout.locked && lockout.update(true, 6) === null);
+  const rainBack = lockout.update(false, 6);
+  check('Rain returning mid-countdown re-locks immediately', lockout.locked && rainBack?.kind === 'disabled_wet');
+  const dryAgain = lockout.update(true, 7);
+  check('Fresh 2-lap countdown starts from lap 7', lockout.locked && dryAgain?.kind === 'reenable_countdown' && lockout.targetLeaderLap === 9);
+  check('Locked on lap 8', lockout.locked && lockout.update(true, 8) === null);
+  const enabledEv = lockout.update(true, 9);
+  check('Unlocks and announces once 2 dry leader laps complete', !lockout.locked && enabledEv?.kind === 'enabled');
 }
 
 console.log(failures.length ? `\n${failures.length} check(s) failed: ${failures.join(', ')}` : '\nAll overtaking-rules checks passed.');

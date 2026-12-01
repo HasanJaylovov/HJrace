@@ -1608,8 +1608,8 @@ export class VehiclePhysics {
   /** CG and attitude at the start of the substep, for the swept barrier tests */
   private readonly wallPrevCg = new THREE.Vector3();
   private readonly wallPrevQuat = new THREE.Quaternion();
-  /** Zone whose detection point was crossed eligibly and not yet left */
-  private drsArmedZone: string | null = null;
+  /** Zones whose detection point was crossed eligibly and not yet left (supports shared detection lines) */
+  private readonly drsArmedZones = new Set<string>();
   private lastDrsZoneId: string | null = null;
   private wallContactNow = false;
   /**
@@ -2369,7 +2369,7 @@ export class VehiclePhysics {
     this.drsBlend = 0;
     this.drsRequested = false;
     this.drsQueue = null;
-    this.drsArmedZone = null;
+    this.drsArmedZones.clear();
     this.lastDrsZoneId = null;
     this.trackProgress = Number.NaN;
     this.wallContactNow = false;
@@ -3131,7 +3131,8 @@ export class VehiclePhysics {
             const ahead = (((zone.detection - prev) % 1) + 1) % 1;
             if (ahead > 0 && ahead <= d) {
               const eligible = this.drsEligibleAtDetection ? this.drsEligibleAtDetection(zone) : true;
-              this.drsArmedZone = eligible ? zone.id : null;
+              if (eligible) this.drsArmedZones.add(zone.id);
+              else this.drsArmedZones.delete(zone.id);
               this.onEvent?.({ type: 'DRS_DETECTION', zone: zone.id, eligible });
             }
           }
@@ -3152,8 +3153,8 @@ export class VehiclePhysics {
       // Low Grip Conditions: each stretch from `LOW_GRIP_ZONE_DELAY_M` later (the FIA's Low Grip Activation Zones)
       const delay = this.flapsLowGrip === true && this.lapLengthM > 0 ? LOW_GRIP_ZONE_DELAY_M / this.lapLengthM : 0;
       const zone = Number.isFinite(p) ? this.drsZones.find((z) => inDelayedLapWindow(p, z.start, z.end, delay)) : undefined;
-      // Leaving the zone spends its eligibility
-      if (!zone && this.lastDrsZoneId !== null && this.drsArmedZone === this.lastDrsZoneId) this.drsArmedZone = null;
+      // Leaving the zone spends only that zone's eligibility, keeping consecutive zones sharing a detection point armed
+      if (this.lastDrsZoneId !== null && zone?.id !== this.lastDrsZoneId) this.drsArmedZones.delete(this.lastDrsZoneId);
       this.lastDrsZoneId = zone?.id ?? null;
       // A straight outside the zones: open to a car whose zones need no detection, and never to one that does
       const straight =
@@ -3162,7 +3163,7 @@ export class VehiclePhysics {
         Number.isFinite(p) &&
         this.straightZones.some((z) => inDelayedLapWindow(p, z.start, z.end, delay));
       inZone = zone !== undefined || straight;
-      armed = straight || (zone !== undefined && (!this.drsGatedByDetection || this.drsArmedZone === zone.id));
+      armed = straight || (zone !== undefined && (!this.drsGatedByDetection || this.drsArmedZones.has(zone.id)));
     }
     if (!this.drsFitted) inZone = armed = false;
     // Too wet, or race control's yellow flag: the flaps stay shut (and an open one closes). Under race control's grip
@@ -3184,7 +3185,7 @@ export class VehiclePhysics {
       (this.drsGatedByDetection &&
         this.drsZones.some(
           (z) =>
-            this.drsArmedZone !== z.id &&
+            !this.drsArmedZones.has(z.id) &&
             inLapWindow(p, z.detection, z.end) &&
             inLapWindow((z.start + ((((z.end - z.start) % 1) + 1) % 1) / 2) % 1, w.start, w.end)
         ));
