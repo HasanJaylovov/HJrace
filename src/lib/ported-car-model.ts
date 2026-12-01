@@ -880,33 +880,15 @@ export function createPortedCarRig(options: PortedCarOptions): SimCarRig {
       bodyGroup
     );
     // The player's rigid bodywork in the sun's shadow as one draw per face side; only parts that move (STEER) or swap
-    // visibility with liveries (partVariants / PART_*) are skipped, while rigid lamps, mirrors, dash and opaque lenses
-    // absorb into the shadow twin and transparent glass/decals are silenced inside installShadowTwin
+    // visibility with liveries (partVariants / PART_*) are skipped. Lamps, mirrors, the dash, shift lights and glass go
+    // into the twin too: three's shadow pass draws blended glass as an opaque caster, and so does the twin
     let shadowTwin: ShadowTwin | null = null;
     if (body && options.shadowTwin && !options.opponent) {
       const variantNodes = new Set(Object.keys(extras.partVariants ?? {}));
-      const ledNodes = new Set(((extras.revLeds as { leds?: { node: string }[] } | undefined)?.leds ?? []).map((l) => l.node));
       const twinStartMs = performance.now();
       shadowTwin = installShadowTwin(body, {
         skip: (obj) => obj.name === "STEER" || variantNodes.has(obj.name) || obj.name.startsWith("PART_"),
       });
-      // STEER rotates so it casts outside the twin; keep its tiny shift LEDs and transparent lenses out of shadow passes
-      if (steerNode) {
-        for (const name of ledNodes) {
-          const led = steerNode.getObjectByName(name);
-          led?.traverse((o) => {
-            if ((o as THREE.Mesh).isMesh) o.castShadow = false;
-          });
-        }
-        steerNode.traverse((o) => {
-          const mesh = o as THREE.Mesh;
-          if (!mesh.isMesh || !mesh.castShadow) return;
-          const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-          if (mats.length > 0 && mats.every((m) => m.transparent && !(m.alphaTest > 0) && !m.alphaToCoverage)) {
-            mesh.castShadow = false;
-          }
-        });
-      }
       if (shadowTwin) {
         const twin = shadowTwin;
         const builtMs = performance.now() - twinStartMs;
