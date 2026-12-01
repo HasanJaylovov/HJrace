@@ -53,6 +53,46 @@ function objectKey(obj: Drawable): string {
   return `${obj.type}|${attrs}|${morphs}|${inst}`;
 }
 
+/**
+ * Runs `draw` (a frame through the post chain, say) with every `renderer.render` in it turned into a compile: the
+ * programs of everything it would draw, each pass's full-screen materials included, are made and their links started,
+ * and nothing is drawn. A render call whose materials all have a current program compiles nothing. With parallel compile the links then run off the main thread; drawn instead, each first use
+ * waits for its link inside that one frame. The calls keep their render targets bound, as the draw would have them
+ */
+export function compileDrawn(renderer: THREE.WebGLRenderer, draw: () => void): void {
+  const own = Object.prototype.hasOwnProperty.call(renderer, "render");
+  const render = renderer.render;
+  renderer.render = (scene: THREE.Object3D, camera: THREE.Camera) => {
+    // The hooks a draw runs first: some set a material's defines there (the physical sky's and its clouds' take the
+    // camera's settings and the target's outputs), which pick its program
+    // A compile only where a material drawn has no program yet or changed since its last (three's compile works out
+    // every material's program key, a few hundred ms for the whole circuit on a slow CPU): a draw whose materials all
+    // have theirs (the scene's, built by the loading's compile) costs a walk over it
+    let fresh = false;
+    scene.traverseVisible((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh && !(o as THREE.Points).isPoints && !(o as THREE.Line).isLine && !(o as THREE.Sprite).isSprite) return;
+      const sceneArg = scene as THREE.Scene;
+      mesh.onBeforeRender(renderer, sceneArg, camera, mesh.geometry, mesh.material as THREE.Material, null as unknown as THREE.Group);
+      for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+        if (!m) continue;
+        m.onBeforeRender(renderer, sceneArg, camera, mesh.geometry, mesh, null as unknown as THREE.Group);
+        if (!fresh) {
+          const props = renderer.properties.get(m) as { currentProgram?: unknown; __version?: number };
+          fresh = !props.currentProgram || props.__version !== m.version;
+        }
+      }
+    });
+    if (fresh) renderer.compile(scene, camera);
+  };
+  try {
+    draw();
+  } finally {
+    if (own) renderer.render = render;
+    else delete (renderer as { render?: unknown }).render;
+  }
+}
+
 /** The next frame's start (paint in between), or a timer's where frames have stopped (a hidden page) */
 export function afterPaint(): Promise<void> {
   return new Promise((resolve) => {

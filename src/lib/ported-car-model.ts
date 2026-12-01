@@ -23,6 +23,7 @@ import {
 import { singlePassTransparency } from "@/lib/render/static-scene";
 import { bodyFloorClearance, type StaticFloor } from "@/lib/render/body-floor";
 import { disableCarCastShadow } from "@/lib/render/car-shadow-proxy";
+import { installShadowTwin, type ShadowTwin } from "@/lib/render/car-shadow-twin";
 import { mergeStaticMeshesByMaterial } from "@/lib/render/merge-static-meshes";
 import { createOpponentLodController, type OpponentLodController } from "@/lib/render/car-lod";
 import {
@@ -75,6 +76,11 @@ export interface PortedCarOptions {
   skin?: PortedSkin | null;
   /** Opponent car: casts shadows through a 1-draw proxy on SHADOW_PROXY_LAYER instead of its full mesh hierarchy */
   opponent?: boolean;
+  /**
+   * The player's car on WebGL: its rigid bodywork casts the sun's shadow through one twin per face side
+   * (car-shadow-twin.ts) instead of every body mesh; the parts that move or swap cast as before
+   */
+  shadowTwin?: boolean;
 }
 
 /** A ported model's driver and nose in rig space, once loaded */
@@ -832,6 +838,31 @@ export function createPortedCarRig(options: PortedCarOptions): SimCarRig {
       new Set<THREE.Material>([...skinSlots.map((s) => s.mat), ...tyreMaterials]),
       bodyGroup
     );
+    // The player's rigid bodywork in the sun's shadow as one draw per face side; what the template's merge left alone
+    // (a variant part, a shift light, a lamp, glass, a mirror, the steering wheel) casts as before
+    let shadowTwin: ShadowTwin | null = null;
+    if (body && options.shadowTwin && !options.opponent) {
+      const variantNodes = new Set(Object.keys(extras.partVariants ?? {}));
+      const ledNodes = new Set(((extras.revLeds as { leds?: { node: string }[] } | undefined)?.leds ?? []).map((l) => l.node));
+      const twinStartMs = performance.now();
+      shadowTwin = installShadowTwin(body, {
+        skip: (obj) => {
+          if (obj.name === "STEER" || variantNodes.has(obj.name) || ledNodes.has(obj.name) || obj.name.startsWith("PART_")) return true;
+          if (PRESERVED_BODY_NODE_RE.test(obj.name)) return true;
+          const m = (obj as THREE.Mesh).isMesh && !Array.isArray((obj as THREE.Mesh).material) ? ((obj as THREE.Mesh).material as THREE.Material) : null;
+          return Boolean(m && PRESERVED_BODY_NODE_RE.test(m.name));
+        },
+      });
+      if (shadowTwin) {
+        const twin = shadowTwin;
+        const builtMs = performance.now() - twinStartMs;
+        void twin.simplified.then(() =>
+          console.info(
+            `[gpu] the car's shadow twin: ${twin.sources} meshes in ${twin.draws} draw(s), ${Math.round(twin.triangles / 1000)}k triangles, built in ${builtMs.toFixed(0)} ms`
+          )
+        );
+      }
+    }
     if (options.opponent) {
       disableCarCastShadow(bodyGroup);
       for (const c of corners) disableCarCastShadow(c.steer);
@@ -859,6 +890,8 @@ export function createPortedCarRig(options: PortedCarOptions): SimCarRig {
       proceduralLivery = null;
       brakeGlow?.dispose();
       brakeGlow = null;
+      shadowTwin?.dispose();
+      shadowTwin = null;
       for (const c of corners) {
         c.tyre?.dispose();
         c.steer.removeFromParent();

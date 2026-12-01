@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { mobileClassGpu } from "@/lib/vr/headset";
 import { guardPmremSource } from "./finite-guard";
+import { loopPmremGgx } from "./pmrem-loops";
 import { ShadowHold } from "./shadow-hold";
 import { ProbeReach } from "./probe-reach";
 import type { NodeSkyKit } from "./golden-hour-environment";
@@ -123,7 +124,11 @@ export class CarReflectionProbe {
     // A NaN or infinite texel filmed on one face would spread through the prefilter's mipmaps into every car's whole
     // lighting, black until the next turn (issue #244): the prefilter takes such a texel as black (finite-guard.ts).
     // The GLSL guard has no WebGPU twin yet: there the sky guards its own output, the rest of the world does not
-    if (!gpu) guardPmremSource(this.pmrem);
+    if (!gpu) {
+      guardPmremSource(this.pmrem);
+      // The same GGX loop as the sky's bake (pmrem-loops.ts): kept a loop on Direct3D
+      loopPmremGgx(this.pmrem);
+    }
     if (typeof window !== "undefined" && new URLSearchParams(window.location.search).has("profile")) {
       (window as unknown as { __lcProbeReach?: unknown }).__lcProbeReach = this.reach;
     }

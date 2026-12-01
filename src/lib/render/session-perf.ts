@@ -1,6 +1,7 @@
 import { GPU_TIME_TRUSTED_RATIO, percentile } from "./adaptive-quality";
 import { cpuPressure, type CpuPressureState } from "./cpu-pressure";
 import { GPU_PASSES, type GpuFrameTime, type GpuLayer, type GpuPass } from "./gpu-layer";
+import { formatLoadTimeline, loadMarks, stagesDuring } from "./load-timeline";
 import { METER_PASSES, diffTotals, emptyTotals, type MeterPass, type PassMeter, type PassTotals } from "./pass-meter";
 
 /**
@@ -22,7 +23,9 @@ import { METER_PASSES, diffTotals, emptyTotals, type MeterPass, type PassMeter, 
  *
  * Where the browser reports Long Animation Frames (Chromium 123+), each line also counts the frames it flagged (over
  * 50 ms), their blocking time and the scripts that took the most of them (source, function, what called it), and a
- * frame over LOAF_NOTE_MS gets an event line of its own with its scripts: a hitch says whose work it was.
+ * frame over LOAF_NOTE_MS gets an event line of its own with its scripts: a hitch says whose work it was. A long frame
+ * while loading also names the loading's stage(s) it fell in (load-timeline.ts), and the report lists the stages with
+ * their times and the shader programs each linked: a slow load says which stage held it.
  *
  * Where the browser reports the CPU's pressure (cpu-pressure.ts, Compute Pressure: Chromium on desktop and Android),
  * each line says the worst state it saw (nominal, fair, serious, critical; `-` without an observer), next to the
@@ -110,10 +113,16 @@ export interface PerfReportData {
   notes: readonly PerfNote[];
   durationS: number;
   startup: unknown;
+  /** The loading's stages, one line each (load-timeline.ts formatLoadTimeline) */
+  loadStages?: readonly string[];
 }
 
 const r1 = (v: number) => Math.round(v * 10) / 10;
-const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+/** "1:05"; before the session's first frame "-0:12" (it printed "-1:-12" for 12 s before) */
+const clock = (s: number) => {
+  const a = Math.abs(s);
+  return `${s < 0 && a >= 0.5 ? "-" : ""}${Math.floor(a / 60)}:${String(Math.floor(a % 60)).padStart(2, "0")}`;
+};
 
 /** "scene 4.1 shadows 1.2 post 0.8", the passes the timer told apart */
 const gpuSplit = (passes: Partial<Record<GpuPass, number>>) =>
@@ -172,6 +181,10 @@ export function formatPerfReport(d: PerfReportData): string {
   if (d.notes.length) {
     lines.push("", "events:");
     for (const n of d.notes) lines.push(`${clock(n.t)}  ${n.text}`);
+  }
+  if (d.loadStages?.length) {
+    lines.push("", "loading stages (s from the first frame, length, programs linked):");
+    lines.push(...d.loadStages);
   }
   if (d.startup) lines.push("", "first 30 s on track:", JSON.stringify(d.startup));
   return lines.join("\n");
@@ -256,7 +269,8 @@ export class SessionPerfMonitor {
   private lastDrawnMs = -1;
   private win: Window10 = freshWindow(0);
   private readonly rows: PerfRow[] = [];
-  private readonly notes: PerfNote[] = [];
+  /** The notes with their page times (ms): one made before the first frame is timed from it once there is one */
+  private readonly notes: { ms: number; text: string }[] = [];
   private state: PerfRenderState = { settings: "", level: 0 };
   private hasWorker = false;
   private device = "";
@@ -297,7 +311,11 @@ export class SessionPerfMonitor {
     }
     if (e.duration >= LOAF_NOTE_MS) {
       const scripts = topScripts(own, LOAF_TOP);
-      this.note(e.startTime, `long frame ${Math.round(e.duration)} ms, blocking ${Math.round(e.blockingDuration ?? 0)} ms${scripts ? `: ${scripts}` : " (no script: rendering, style or layout)"}`);
+      const stage = stagesDuring(e.startTime, e.startTime + e.duration);
+      this.note(
+        e.startTime,
+        `long frame ${Math.round(e.duration)} ms, blocking ${Math.round(e.blockingDuration ?? 0)} ms${scripts ? `: ${scripts}` : " (no script: rendering, style or layout)"}${stage ? ` [loading: ${stage}]` : ""}`
+      );
     }
   }
 
@@ -332,7 +350,9 @@ export class SessionPerfMonitor {
    */
   frame(nowMs: number, drawn: boolean, phase: PerfPhase, workMs: number, simMs: number): void {
     if (this.t0 < 0) {
-      this.t0 = nowMs;
+      // The page's clock, as the long frames and the loading's stages have it (a frame's own time can be from before
+      // the long task that held it back)
+      this.t0 = performance.now();
       this.win = freshWindow(nowMs);
       this.meter?.snapshot(this.passPrev);
       this.lastFrameMs = nowMs;
@@ -374,7 +394,7 @@ export class SessionPerfMonitor {
 
   /** Something worth a line of its own: a step down, the cap switched */
   note(nowMs: number, text: string): void {
-    this.notes.push({ t: this.nowS(nowMs), text });
+    this.notes.push({ ms: nowMs, text });
     if (this.notes.length > 200) this.notes.splice(0, this.notes.length - 200);
   }
 
@@ -463,7 +483,14 @@ export class SessionPerfMonitor {
   }
 
   get events(): readonly PerfNote[] {
-    return this.notes;
+    return this.notes.map((n) => ({ t: this.nowS(n.ms), text: n.text }));
+  }
+
+  /** The loading's stages, timed from the session's first frame (from the first stage before it has one) */
+  private loadStages(): string[] {
+    const marks = loadMarks();
+    if (!marks.length) return [];
+    return formatLoadTimeline(this.t0 >= 0 ? this.t0 : marks[0].t, marks);
   }
 
   /** The report as text, up to now; `build` the page's build id */
@@ -476,9 +503,10 @@ export class SessionPerfMonitor {
       device: this.deviceLine(),
       settings: this.state.settings,
       rows: this.rows,
-      notes: this.notes,
+      notes: this.events,
       durationS: this.lastFrameMs < 0 ? 0 : this.nowS(this.lastFrameMs),
       startup: (window as unknown as { __lcStartupReport?: unknown }).__lcStartupReport ?? null,
+      loadStages: this.loadStages(),
     });
   }
 }

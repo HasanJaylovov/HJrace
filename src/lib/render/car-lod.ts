@@ -209,7 +209,9 @@ export function simplifyIndices(
   positions: Float32Array,
   indices: Uint32Array,
   targetIndexCount: number,
-  targetError: number
+  targetError: number,
+  /** Weld positions on this grid (m) first, in the worker (the player car's shadow twin: car-shadow-twin.ts) */
+  weld?: number
 ): Promise<Uint16Array | Uint32Array | null> {
   const worker = getLodWorker();
   if (!worker) return Promise.resolve(null);
@@ -220,7 +222,7 @@ export function simplifyIndices(
   const id = nextJobId++;
   return new Promise((resolve) => {
     pendingJobs.set(id, { resolve });
-    const job: CarLodJob = { id, positions, indices, targetIndexCount, targetError, minCut: 0, flags: ["Prune", "Permissive"] };
+    const job: CarLodJob = { id, positions, indices, targetIndexCount, targetError, minCut: 0, flags: ["Prune", "Permissive"], weld };
     try {
       worker.postMessage(job, [positions.buffer, indices.buffer]);
     } catch {
