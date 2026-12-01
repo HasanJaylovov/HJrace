@@ -23,6 +23,15 @@ export function gridSlotsOf(trackId: string | undefined): number {
   return (trackId !== undefined && Object.hasOwn(GRID_SLOTS, trackId) ? GRID_SLOTS[trackId] : undefined) ?? DEFAULT_GRID_SLOTS;
 }
 
+/**
+ * The players a room lets in while its host is on a circuit. A grid smaller than DEFAULT_GRID_SLOTS (the hill climbs,
+ * where rooms don't race) doesn't shut the door: the room may move to another circuit, and the race's own grid is held
+ * to `maxCarsOn` when it starts
+ */
+export function roomSeatsOn(trackId: string | undefined): number {
+  return Math.max(maxCarsOn(trackId), maxCarsOn(undefined));
+}
+
 /** The most cars a room or race may seat on a circuit: its grid, and never more than MAX_CARS */
 export function maxCarsOn(trackId: string | undefined, loadedGridSlots?: number): number {
   const slots = loadedGridSlots !== undefined && loadedGridSlots > 0 ? loadedGridSlots : gridSlotsOf(trackId);

@@ -12,7 +12,9 @@ import { MAX_GUESTS, RoomServer } from '../../cloudflare/api/room';
 import { cleanIceServers, generateIceServers } from '../../cloudflare/api/turn';
 import type { Env } from '../../cloudflare/api/types';
 import { FakeSocket, fakeState } from '../lib/fake-cloudflare';
-import { DEFAULT_GRID_SLOTS, maxCarsOn } from '../../src/lib/net/grid-slots';
+import { DEFAULT_GRID_SLOTS, gridSlotsOf, maxCarsOn, roomSeatsOn } from '../../src/lib/net/grid-slots';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { encodeBundles, encodeState, MAX_STATE_PACKETS_PER_S, PROTOCOL_VERSION, stateInfoJson } from '../../src/lib/net/wire';
 import type { StatePacketFields } from '../../src/lib/net/state-codec';
 import { parseApiBase, parseOnlineConfig, parseSocketBase } from '../../src/lib/net/online-config';
@@ -117,7 +119,8 @@ async function main() {
   const full = fakeState();
   const fullRoom = new RoomServer(full, env, async () => []);
   await fullRoom.connect('host', TOKEN_A, new FakeSocket());
-  const roomSeats = maxCarsOn((await fullRoom.getRoomState()).settings.trackId);
+  const roomSeats = roomSeatsOn((await fullRoom.getRoomState()).settings.trackId);
+  check('a hill climb\'s short grid doesn\'t shut a room (it races elsewhere), a race on it seats its grid', roomSeatsOn('goodwood') === roomSeatsOn(undefined) && maxCarsOn('goodwood') === 7);
   check('a room takes 24 players (host + 23), or as many as its circuit\'s grid seats', MAX_GUESTS === 23 && roomSeats === Math.min(24, DEFAULT_GRID_SLOTS), String(roomSeats));
   const seatedGuests: FakeSocket[] = [];
   for (let i = 0; i < roomSeats - 1; i++) {
@@ -128,6 +131,21 @@ async function main() {
   const extra = new FakeSocket();
   await fullRoom.connect('guest', '', extra);
   check(`guest ${roomSeats} (car ${roomSeats + 1}) is told the room is full`, extra.last()?.t === 'full' && extra.closed !== null && seatedGuests.every((g) => g.closed === null));
+
+  // The grid seats the servers know against the circuits' own track data, where this checkout has it
+  {
+    const index = JSON.parse(readFileSync(join(__dirname, '../../public/tracks/index.json'), 'utf8')) as { id: string }[];
+    const wrong: string[] = [];
+    let compared = 0;
+    for (const t of index) {
+      const file = join(__dirname, `../../public/tracks/${t.id}/track_data.json`);
+      if (!existsSync(file)) continue;
+      const slots = (JSON.parse(readFileSync(file, 'utf8')) as { spawnGrid?: unknown[] }).spawnGrid?.length ?? 0;
+      compared++;
+      if (slots !== gridSlotsOf(t.id)) wrong.push(`${t.id} ${slots} vs ${gridSlotsOf(t.id)}`);
+    }
+    check('grid seats: the list matches every circuit\'s track data in this checkout', wrong.length === 0, compared === 0 ? 'no track data in this checkout' : `${compared} compared ${wrong.join(', ')}`);
+  }
 
   // A big room goes through the server: past 8 cars everyone is told, and the cars' states come back in bundles
   {

@@ -63,7 +63,7 @@ import {
   type RoomPhase,
 } from "../../src/lib/net/wire";
 import { foldVehicleModelId, isVehicleModelId, type VehicleModelId } from "../../src/types/f1";
-import { maxCarsOn, MAX_CARS } from "../../src/lib/net/grid-slots";
+import { MAX_CARS, roomSeatsOn } from "../../src/lib/net/grid-slots";
 import { SERVER_RELAY_INTERVAL_MS, StateRelay } from "../../src/lib/net/state-relay";
 import { generateIceServers, type IceServer } from "./turn";
 import { workers, type DurableObjectState, type Env, type ServerSocket } from "./types";
@@ -391,7 +391,7 @@ export class RoomServer {
         })
       : [];
     // The host and its guests: as many as the circuit's grid seats, MAX_CARS at most
-    const seats = maxCarsOn((await this.loadRoomState()).settings.trackId);
+    const seats = roomSeatsOn((await this.loadRoomState()).settings.trackId);
     if (activeGuests.length - replacedGuests.length >= Math.min(MAX_GUESTS, seats - 1)) return refuse({ t: "full" });
     const replacedIds: string[] = [];
     const replacedKeys = new Set<string>();
