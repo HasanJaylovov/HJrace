@@ -1,6 +1,7 @@
-import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { GLTFLoader, type GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder as ThreeMeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { activeKtx2Loader, ktx2ReleaseTexels, ktx2TextureCheck } from "@/lib/render/ktx2";
+import { isSealed, openSealed } from "@/lib/sealed-content";
 
 type DecodeArgs = Parameters<typeof ThreeMeshoptDecoder.decodeGltfBufferAsync>;
 
@@ -94,13 +95,42 @@ export const MeshoptDecoder: typeof ThreeMeshoptDecoder = {
 };
 
 /**
+ * A GLTFLoader that opens sealed files first (sealed-content.ts): the hosted cars and circuits are sealed on R2. The
+ * download is still three's (with its progress and the X-File-Size it reads); the file is opened when it is parsed, so
+ * `load`, `loadAsync`, `parse` and `parseAsync` all take sealed and plain files alike.
+ */
+class SealedGltfLoader extends GLTFLoader {
+  override parse(data: ArrayBuffer | string, path: string, onLoad: (gltf: GLTF) => void, onError?: (event: ErrorEvent) => void): void {
+    if (typeof data === "string" || !isSealed(data)) {
+      super.parse(data, path, onLoad, onError);
+      return;
+    }
+    openSealed(data).then(
+      (plain) => {
+        // As three's load() does around parse: a file that throws fails its load rather than leaving it waiting
+        try {
+          super.parse(plain, path, onLoad, onError);
+        } catch (err) {
+          onError?.(err as ErrorEvent);
+        }
+      },
+      (err: unknown) => {
+        console.warn("[models]", err instanceof Error ? err.message : err);
+        onError?.(err as ErrorEvent);
+      }
+    );
+  }
+}
+
+/**
  * A GLTFLoader that also reads meshopt-compressed files: the Pages deploy compresses the car models
  * (scripts/cars/compress-car-glb.mjs) while the repository keeps them raw, so the same loader has to take both.
  * While a circuit load holds the KTX2 loader (ktx2.ts) it also reads KTX2 textures, and a KTX2 texture that fails
- * fails the whole load. KTX2 textures let go of their transcoded data once they are on the GPU.
+ * fails the whole load. KTX2 textures let go of their transcoded data once they are on the GPU. Every model the game
+ * loads comes through here, so every one may be sealed.
  */
 export function createGltfLoader(): GLTFLoader {
-  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).register(ktx2TextureCheck).register(ktx2ReleaseTexels);
+  const loader = new SealedGltfLoader().setMeshoptDecoder(MeshoptDecoder).register(ktx2TextureCheck).register(ktx2ReleaseTexels);
   const ktx2 = activeKtx2Loader();
   if (ktx2) loader.setKTX2Loader(ktx2);
   return loader;
