@@ -1459,7 +1459,7 @@ async function main() {
      */
     springParamsFull: [0xfe, 0x0d, 0x07, 0x07, 0xff, 0, 0],
     springOn: [0x14, 0, 0, 0, 0, 0, 0],
-    /** lg4ff_set_leds (G27 / G29 only): f8 12, then the 5-bit mask, RPM1 = bit 0 */
+    /** lg4ff_set_leds (G27, G29, G923 for PlayStation): f8 12, then the 5-bit mask, RPM1 = bit 0 */
     ledsOff: [0xf8, 0x12, 0, 0, 0, 0, 0],
     leds3: [0xf8, 0x12, 0x07, 0, 0, 0, 0],
     ledsAll: [0xf8, 0x12, 0x1f, 0, 0, 0, 0],
@@ -1519,34 +1519,6 @@ async function main() {
     assert.deepEqual(writes(g27), [LG4FF.forceOff, LG4FF.ledsOff, LG4FF.range900, LG4FF.springParamsFull, LG4FF.springOn]);
     assert.equal(g27.opened, false);
   });
-  await check("G29 rev LEDs: lg4ff_set_leds bytes, only changes written, stop() and dispose turn them off", async () => {
-    const g29 = logitech(0xc24f, "G29");
-    const clock = new FakeClock();
-    const ffb = new WebHidFfb(fakeHid([g29]).api, clock.deps);
-    await ffb.connect();
-    assert.equal(ffb.hasRevLeds(), true);
-    assert.deepEqual(writes(g29), [LG4FF.springOff], "no LED write at connect");
-    g29.log.length = 0;
-    for (const mask of [0x07, 0x07, 0x1f, 0xff]) {
-      ffb.setRevLeds(mask);
-      await flush();
-      clock.advance(5);
-      await flush();
-    }
-    assert.deepEqual(writes(g29), [LG4FF.leds3, LG4FF.ledsAll], "unchanged masks are not resent; bits past RPM5 are dropped");
-    g29.log.length = 0;
-    ffb.stop();
-    await flush();
-    assert.ok(writes(g29).some((w) => JSON.stringify(w) === JSON.stringify(LG4FF.ledsOff)), "stop() turns the LEDs off");
-    ffb.setRevLeds(0x07);
-    await flush();
-    clock.advance(5);
-    await flush();
-    g29.log.length = 0;
-    ffb.emergencyStop();
-    await flush();
-    assert.deepEqual(writes(g29)[1], LG4FF.ledsOff, "emergency stop: LEDs off right after the force");
-  });
   await check("Driving Force GT and G25: no rev LEDs, nothing written for them", async () => {
     for (const [productId, name] of [[0xc29a, "Driving Force GT"], [0xc299, "G25"]] as const) {
       const dev = logitech(productId, name);
@@ -1599,6 +1571,40 @@ async function main() {
   /** A 7-byte lg4ff command as it goes out on a 16-byte report: zeros after it */
   const pad16 = (cmd: readonly number[]) => [...cmd, ...new Array<number>(16 - cmd.length).fill(0)];
 
+  for (const [name, make, pad] of [
+    ["G29", () => logitech(0xc24f, "G29"), (cmd: readonly number[]) => [...cmd]],
+    ["G923 for PlayStation", () => g923ps().joystick, pad16],
+  ] as const) {
+    await check(`${name} rev LEDs: lg4ff_set_leds bytes, only changes written, stop() and emergency stop turn them off`, async () => {
+      const wheel = make();
+      const clock = new FakeClock();
+      const ffb = new WebHidFfb(fakeHid([wheel]).api, clock.deps);
+      await ffb.connect();
+      assert.equal(ffb.hasRevLeds(), true);
+      assert.deepEqual(writes(wheel), [pad(LG4FF.springOff)], "no LED write at connect");
+      wheel.log.length = 0;
+      for (const mask of [0x07, 0x07, 0x1f, 0xff]) {
+        ffb.setRevLeds(mask);
+        await flush();
+        clock.advance(5);
+        await flush();
+      }
+      assert.deepEqual(writes(wheel), [pad(LG4FF.leds3), pad(LG4FF.ledsAll)], "unchanged masks are not resent; bits past RPM5 are dropped");
+      wheel.log.length = 0;
+      ffb.stop();
+      await flush();
+      assert.ok(writes(wheel).some((w) => JSON.stringify(w) === JSON.stringify(pad(LG4FF.ledsOff))), "stop() turns the LEDs off");
+      ffb.setRevLeds(0x07);
+      await flush();
+      clock.advance(5);
+      await flush();
+      wheel.log.length = 0;
+      ffb.emergencyStop();
+      await flush();
+      assert.deepEqual(writes(wheel)[1], pad(LG4FF.ledsOff), "emergency stop: LEDs off right after the force");
+    });
+  }
+
   await check("G923 for PlayStation (c266): connect = spring off then the rotation, each command padded to its 16-byte report", async () => {
     const { joystick } = g923ps();
     const ffb = new WebHidFfb(fakeHid([joystick]).api, new FakeClock().deps);
@@ -1606,7 +1612,7 @@ async function main() {
     assert.equal(await ffb.connect(), "G923 Racing Wheel for PlayStation 4 and PC");
     assert.equal(ffb.status.state, "ready");
     assert.deepEqual(writes(joystick), [pad16(LG4FF.springOff), pad16(LG4FF.range540)]);
-    assert.equal(ffb.hasRevLeds(), false, "its rev LEDs are not driven yet");
+    assert.equal(ffb.hasRevLeds(), true);
   });
   await check("G923 for PlayStation: of its three interfaces, in any order, only the joystick one is opened and written to", async () => {
     const orders = [
@@ -1634,8 +1640,8 @@ async function main() {
       }
     }
   });
-  await check("G923 for PlayStation: dispose and emergency stop send force off, the range back to 900° and the full centring spring, padded", async () => {
-    const release = [LG4FF.forceOff, LG4FF.range900, LG4FF.springParamsFull, LG4FF.springOn].map(pad16);
+  await check("G923 for PlayStation: dispose and emergency stop send force off, LEDs off, the range back to 900° and the full centring spring, padded", async () => {
+    const release = [LG4FF.forceOff, LG4FF.ledsOff, LG4FF.range900, LG4FF.springParamsFull, LG4FF.springOn].map(pad16);
     {
       const { joystick } = g923ps();
       const ffb = new WebHidFfb(fakeHid([joystick]).api, new FakeClock().deps);

@@ -131,11 +131,11 @@ export interface WheelSettings {
   steerLockPerCar: Partial<Record<string, number>>;
   /**
    * Experimental: force feedback straight from the browser over WebHID, no bridge. Drives HID PID bases, and the
-   * Logitech G25 / G27 / G29 / Driving Force GT with the classic Logitech commands (webhid-ffb.ts). Other Logitech
-   * wheels start on the bridge (see autoConfigureWheel), since WebHID cannot drive them
+   * Logitech G25 / G27 / G29 / Driving Force GT / G923 for PlayStation (PC mode) with the classic Logitech commands
+   * (webhid-ffb.ts). Other Logitech wheels start on the bridge (see autoConfigureWheel), since WebHID cannot drive them
    */
   hidFfb: boolean;
-  /** Rev lights on the rim (Logitech G27 / G29 over WebHID force feedback), from the car's shift-light range */
+  /** Rev lights on the rim (Logitech G27 / G29 / G923 for PlayStation over WebHID force feedback), from the car's shift-light range */
   revLeds: boolean;
   /** Stream telemetry over UDP through the bridge (SimHub, bass shakers, dashboards) */
   telemetryOut: boolean;

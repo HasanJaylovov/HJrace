@@ -15,7 +15,7 @@ export const LOGITECH_VENDOR_ID = 0x046d;
 export interface LogitechClassicModel {
   productId: number;
   name: string;
-  /** Five rev LEDs on the rim, set with lg4ff_set_leds (hid-lg4ff registers them for the G27 and G29 only) */
+  /** Five rev LEDs on the rim, set with lg4ff_set_leds (hid-lg4ff registers them for the G27 and G29; new-lg4ff also for the G923) */
   revLeds?: boolean;
 }
 
@@ -25,9 +25,10 @@ export interface LogitechClassicModel {
  *
  * The G923 for PlayStation is not in mainline hid-lg4ff: its PC-mode id (c266) is listed exactly as the G29 in the
  * out-of-tree new-lg4ff (github.com/berarma/new-lg4ff, hid-lg4ff.c lg4ff_devices: same effects, 40 to 900°,
- * lg4ff_set_range_g25), and its spring, constant force and stop commands were checked by hand on a c266 wheel in Chrome
- * on macOS. Its PlayStation-mode id (c267) is left out: new-lg4ff first switches it to c266 with a report 0x30 command,
- * after which it comes back as another USB device that the page would have to be granted again.
+ * lg4ff_set_range_g25, and it registers its rev LEDs, hid-lg4ff.c line 2401), and its spring, constant force, stop and
+ * rev LED commands were checked by hand on a c266 wheel in Chrome on macOS. Its PlayStation-mode id (c267) is left out:
+ * new-lg4ff first switches it to c266 with a report 0x30 command, after which it comes back as another USB device that
+ * the page would have to be granted again.
  *
  * Also left out, so they stay on the bridge: the Driving Force Pro (c298), whose firmware keeps reporting the steering
  * axis over its full range after a range change (hid-lg4ff rescales it in the driver, lg4ff_adjust_dfp_x_axis, which
@@ -40,7 +41,7 @@ export const LOGITECH_CLASSIC_WHEELS: readonly LogitechClassicModel[] = [
   { productId: 0xc29b, name: "G27", revLeds: true },
   { productId: 0xc29a, name: "Driving Force GT" },
   { productId: 0xc24f, name: "G29", revLeds: true },
-  { productId: 0xc266, name: "G923 for PlayStation (PC mode)" },
+  { productId: 0xc266, name: "G923 for PlayStation (PC mode)", revLeds: true },
 ];
 export const LG4FF_MIN_RANGE_DEG = 40;
 export const LG4FF_MAX_RANGE_DEG = 900;

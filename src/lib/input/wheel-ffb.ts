@@ -128,7 +128,7 @@ export function directionTestForce(tS: number, invert: boolean): number {
   return -sign * TEST_LEVEL * pull((tS - second) / TEST_PULL_S);
 }
 const TEST_STEP_MS = 10;
-/** Rev LEDs on a wheel that has them (Logitech G27 / G29) */
+/** Rev LEDs on a wheel that has them (Logitech G27 / G29 / G923 for PlayStation) */
 export const REV_LED_COUNT = 5;
 /** Half-period of the all-lit flash at the shift point (ms) */
 const REV_LED_BLINK_MS = 125;

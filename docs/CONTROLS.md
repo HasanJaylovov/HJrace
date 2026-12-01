@@ -160,7 +160,7 @@ Open **Settings > Force feedback** and follow these steps:
 - **Effects (Advanced):** Configure **Damping**, **Kerb vibration**, **ABS vibration**, **Slip vibration**, and **Shift warning**. Slip vibration and shift warning are only available over the direct browser WebHID connection.
 - **Fine tuning (Advanced):** Adjust **Force curve**, **Minimum force**, **Smoothing**, **Downforce compensation**, and **Collision protection**. Hardware **Friction** and **Inertia** sliders appear automatically if your wheel base supports running them on-device.
 - **Per-car strength:** HUD layouts that include a Force feedback meter show **In range** or **Clipping** as you drive, and offer a one-click gain adjustment if a car consistently clips or feels too light. Saved per-car multipliers are listed in the **Forces** card, where **Clear** removes individual overrides.
-- **Connection (Advanced):** Toggle **Browser connection** and configure **Rev lights** (supported on Logitech G27 and G29). Turning off **Browser connection**, or using a wheel the browser cannot drive, automatically falls back to the local Windows bridge.
+- **Connection (Advanced):** Toggle **Browser connection** and configure **Rev lights** (supported on Logitech G27, G29 and G923 for PlayStation). Turning off **Browser connection**, or using a wheel the browser cannot drive, automatically falls back to the local Windows bridge.
 
 ## Supported wheels
 

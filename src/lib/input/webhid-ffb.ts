@@ -1367,7 +1367,7 @@ function lg4ffRange(deg: number): number[] {
   return [0xf8, 0x81, deg & 0xff, (deg >> 8) & 0xff, 0, 0, 0];
 }
 
-/** lg4ff_set_leds (G27, G29): bit 0 lights RPM1 … bit 4 RPM5 */
+/** lg4ff_set_leds (G27, G29, G923 for PlayStation): bit 0 lights RPM1 … bit 4 RPM5 */
 function lg4ffLeds(mask: number): number[] {
   return [0xf8, 0x12, mask & 0x1f, 0, 0, 0, 0];
 }
@@ -1513,7 +1513,7 @@ function lg4ffReleaseCommands(session: LogitechClassicSession): number[][] {
 }
 
 /**
- * Best-effort shutdown: force off, rev LEDs off (G27, G29), the range back to 900° if it was changed, centring spring
+ * Best-effort shutdown: force off, rev LEDs off (G27, G29, G923), the range back to 900° if it was changed, centring spring
  * on. Never throws.
  */
 export async function teardownLogitechClassicSession(session: LogitechClassicSession): Promise<void> {
@@ -2342,7 +2342,7 @@ export class WebHidFfb {
     if (next.some((k) => this.offeredConditions.includes(k) && !s.requestedConditions.includes(k))) void this.resetup();
   }
 
-  /** Whether the connected wheel has rev LEDs this driver can set (a classic Logitech G27 or G29) */
+  /** Whether the connected wheel has rev LEDs this driver can set (a classic Logitech G27, G29 or G923 for PlayStation) */
   hasRevLeds(): boolean {
     return this.session?.kind === "logitech-classic" && Boolean(this.session.setLeds);
   }
