@@ -1797,6 +1797,8 @@ export class MultiplayerSyncManager {
       setTimeout(() => this.losePeer(entry), REFUSED_CLOSE_MS);
     }
     this.peers.delete(peerId);
+    // Off everyone's road at once: its state not yet passed on goes no further
+    this.p2pRelay.drop(peerId);
     this.dropMember(peerId);
     this.sendRoomServer({ t: 'kick', peerId });
     return true;
