@@ -1171,6 +1171,9 @@
     "integratedTitle": "In esecuzione sulla grafica integrata",
     "integratedBodyLaptop": "Il gioco gira sotto i {fps} fps sulla grafica integrata del portatile. Se ha una seconda scheda grafica, imposta il browser su Prestazioni elevate in Impostazioni di Windows > Sistema > Schermo > Grafica, poi riavvialo.",
     "integratedBody": "Il gioco gira sotto i {fps} fps su una grafica integrata. Se il portatile ha una seconda scheda grafica, imposta il browser su Prestazioni elevate in Impostazioni di Windows > Sistema > Schermo > Grafica, poi riavvialo.",
+    "browserTitle": "Funziona meglio in Chrome o Edge",
+    "browserBodyFirefox": "Il gioco funziona in Firefox, ma gira e si carica meglio in Chrome o Edge.",
+    "browserBodySafari": "Il gioco funziona in Safari, ma gira e si carica meglio in Chrome o Edge.",
     "gotIt": "Ho capito"
   }
 }

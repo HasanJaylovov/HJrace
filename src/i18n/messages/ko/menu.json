@@ -1171,6 +1171,9 @@
     "integratedTitle": "내장 그래픽으로 실행 중",
     "integratedBodyLaptop": "노트북의 내장 그래픽에서 게임이 {fps}fps 미만으로 실행되고 있습니다. 그래픽 카드가 하나 더 있다면 Windows 설정 > 시스템 > 디스플레이 > 그래픽에서 브라우저를 고성능으로 설정한 뒤 다시 시작해 주십시오.",
     "integratedBody": "내장 그래픽에서 게임이 {fps}fps 미만으로 실행되고 있습니다. 노트북에 그래픽 카드가 하나 더 있다면 Windows 설정 > 시스템 > 디스플레이 > 그래픽에서 브라우저를 고성능으로 설정한 뒤 다시 시작해 주십시오.",
+    "browserTitle": "Chrome이나 Edge에서 가장 잘 돌아갑니다",
+    "browserBodyFirefox": "Firefox에서도 플레이할 수 있지만, 게임은 Chrome이나 Edge에서 가장 잘 돌아가고 가장 빨리 로드됩니다.",
+    "browserBodySafari": "Safari에서도 플레이할 수 있지만, 게임은 Chrome이나 Edge에서 가장 잘 돌아가고 가장 빨리 로드됩니다.",
     "gotIt": "확인"
   }
 }

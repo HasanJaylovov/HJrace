@@ -246,14 +246,23 @@ export interface StartGraphics {
 }
 
 /**
- * Whether this start moves the graphics to Medium with automatic quality on (#278: an Intel UHD 620 laptop drove at
- * 16 fps on the desktop default, High at 100 %). Only on a desktop whose GPU is an older Intel chip or a CPU rasteriser
- * and whose preset is still the desktop default (High at 100 %): phones already start on Medium, and a preset the
- * player changed is theirs. Automatic quality is on by default now (30 Nov 2026), so it no longer tells a default save
+ * Whether this start moves the graphics down with automatic quality on (#278: an Intel UHD 620 laptop drove at 16 fps
+ * on the desktop default, High at 100 %): to Medium on an older Intel chip, to Low on a CPU rasteriser
+ * (weakGpuStartPreset). Only on a desktop whose GPU is one of those and whose preset is still the desktop default (High
+ * at 100 %): phones already start on Medium, and a preset the player changed is theirs. Automatic quality is on by default now (30 Nov 2026), so it no longer tells a default save
  * from a chosen one; the preset does. Medium is where its ladder starts: one move, then automatic quality's own steps,
  * never both for the same frames. It happens once per device: a player who goes back to High keeps it. The caller saves
  * the graphics and says so.
  */
+/**
+ * The preset a weak GPU's first start moves to (takeWeakGpuStart): Medium on an older Intel chip (its floor holds 40 fps
+ * and more on the emulated UHD 620, perf/webgl-perf-10), Low on a CPU rasteriser, which draws every pixel on the CPU
+ * (graphics acceleration off: the page says so at once, browser-advice.ts)
+ */
+export function weakGpuStartPreset(gpu: GpuClass): "medium" | "low" {
+  return gpu === "software" ? "low" : "medium";
+}
+
 export function takeWeakGpuStart(store: KeyValueStore | null, gpu: GpuClass, graphics: StartGraphics, touch: boolean): boolean {
   if (touch || (gpu !== "weak" && gpu !== "software") || !weakGpuStartOpen(store)) return false;
   trySet(store, WEAK_GPU_START_KEY, "1");
@@ -271,6 +280,23 @@ export function weakGpuStartOpen(store: KeyValueStore | null): boolean {
 /** The renderer this device drew with last time, or a fresh probe's on a first visit (null where WebGL is refused) */
 export function knownRenderer(store: KeyValueStore | null = browserStore()): string | null {
   return tryGet(store, GPU_NAME_KEY) ?? probeRenderer();
+}
+
+/**
+ * The renderer at the page's start, before the circuit loads: the one this device drew with last time, unless that was
+ * a CPU rasteriser (graphics acceleration may be back on since: a fresh probe says), or a fresh probe's on a first
+ * visit. Null where WebGL is refused. `probe` stands in for probeRenderer in checks
+ */
+export function pageStartRenderer(store: KeyValueStore | null = browserStore(), probe: () => string | null = probeRenderer): string | null {
+  const last = tryGet(store, GPU_NAME_KEY);
+  if (last !== null && classifyRenderer(last) !== "software") return last;
+  let now: string | null = null;
+  try {
+    now = probe();
+  } catch {
+    now = null;
+  }
+  return now ?? last;
 }
 
 /** A context was lost on this page, or a loss is remembered: a refused context then likely comes from that reset */

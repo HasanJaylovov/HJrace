@@ -644,6 +644,9 @@
   "browserAdvice.integratedTitle": "Small notice over the menus, once per device: a Windows laptop runs the game on its built-in (integrated) graphics chip and the frame rate is low.",
   "browserAdvice.integratedBodyLaptop": "Shown when the battery shows it is a laptop. {fps} is a number (40). 'Settings > System > Display > Graphics' and 'High performance' are Windows' own labels: use the names Windows uses in your language.",
   "browserAdvice.integratedBody": "Shown when it may be a desktop: hedged with 'if your laptop has a second graphics card'. {fps} is a number (40). Windows labels as in the laptop version.",
+  "browserAdvice.browserTitle": "Quiet card at the page's start, once per device, in Firefox or Safari on a computer: the game runs and loads best in Chrome or Edge (browser names, not translated). Never blocks play.",
+  "browserAdvice.browserBodyFirefox": "Same card in Firefox: it plays there, but runs (frame rate) and loads (shaders, start-up) best in Chrome or Edge. Friendly, not pushy.",
+  "browserAdvice.browserBodySafari": "Same card in Safari on a Mac: as the Firefox line.",
   "browserAdvice.gotIt": "Button that closes the notice.",
   "loading.slowShaders": "Quiet line on the loading screen, once per device, when preparing the graphics takes long in a browser that does it one program at a time (Firefox). Plain, not pushy."
 }

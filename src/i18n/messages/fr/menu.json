@@ -1171,6 +1171,9 @@
     "integratedTitle": "Le jeu tourne sur la puce graphique intégrée",
     "integratedBodyLaptop": "Le jeu tourne à moins de {fps} fps sur la puce graphique intégrée de votre portable. S’il a une seconde carte graphique, réglez votre navigateur sur Performances élevées dans Paramètres Windows > Système > Écran > Graphiques, puis redémarrez-le.",
     "integratedBody": "Le jeu tourne à moins de {fps} fps sur une puce graphique intégrée. Si votre portable a une seconde carte graphique, réglez votre navigateur sur Performances élevées dans Paramètres Windows > Système > Écran > Graphiques, puis redémarrez-le.",
+    "browserTitle": "Fonctionne mieux dans Chrome ou Edge",
+    "browserBodyFirefox": "Le jeu fonctionne dans Firefox, mais il tourne et se charge mieux dans Chrome ou Edge.",
+    "browserBodySafari": "Le jeu fonctionne dans Safari, mais il tourne et se charge mieux dans Chrome ou Edge.",
     "gotIt": "Compris"
   }
 }
