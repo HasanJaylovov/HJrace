@@ -10,7 +10,6 @@
     "enteredAlone": "已报名，时间到自动开赛（若无人加入将由 AI 补位）。",
     "leave": "退出赛事",
     "join": "加入下一场赛事",
-    "rules": "统一车款，发车顺位依每周挑战最佳单圈决定。",
     "nobodyWaiting": "0 人等待中",
     "waiting": "<b>{count, plural, other {# 位车手}}等待中</b>",
     "waitingNames": "<b>{count, plural, other {# 位车手}}等待中</b>：{names}",

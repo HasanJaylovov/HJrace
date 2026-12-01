@@ -1171,8 +1171,6 @@
     "licenceTitle": "请注意授权条款",
     "licenceLine": "作者：{author}，{licence}",
     "licenceHint": "转换後的套件会保留原作品的授权条款。多数来自其他游戏的内容仅供个人使用：除非授权允许，否则请勿分享该套件。",
-    "showLog": "显示纪录",
-    "hideLog": "隐藏纪录",
     "logLabel": "转换工具纪录",
     "logEarlier": "{count, plural, other {（省略前 # 行）}}",
     "errorBusy": "目前已有转换或下载作业正在进行：请等待完成或先停止。",
