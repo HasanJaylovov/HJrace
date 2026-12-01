@@ -1942,8 +1942,8 @@ export class DriveSession {
 
     // Golden-hour sky dome, its baked PMREM environment, horizon fog and the cascaded sun shadow. On Medium and High
     // the physically based sky with volumetric clouds replaces the dome (physical-sky.ts); `?sky=classic` keeps the
-    // dome on every preset, and so does a gentle start. It is built once the loading's warm-up is done (settleWarmup),
-    // so its precompute never shares the GPU with the circuit's uploads
+    // dome on every preset, and so does a gentle start. It is built with the session's first frames on WebGL with
+    // parallel compile, with the loading's shaders step elsewhere (startSkyForWarmUp)
     markLoad("session: environment and its bake", programCount());
     const env = createGoldenHourEnvironment(renderer, scene, {
       // On WebGPU too (its twin from the kit), but not with `?bare`
@@ -5825,6 +5825,13 @@ export class DriveSession {
       if (warmupStarted && assetProgress.get().tasks.some((t) => t.id === "shaders" && t.status === "failed")) settleWarmup();
     }, 2000);
     checkAssets();
+    // WebGL with parallel compile: the physical sky's precompute starts with the session, beside the downloads, not at
+    // the shaders' step. Its programs then link before the circuit's queue in ANGLE's workers, and its passes (the
+    // atmosphere's tables) run while the GPU waits on the downloads: started with the circuit's compile, they ran
+    // behind its links and then held the warm-up's texture runs, whose fences waited on them (perf/webgl-perf-8, M4 Max,
+    // High night race: Ready 0.7-1.4 s sooner from a cold shader cache, ~0.1 s warm). A gentle start keeps the classic
+    // sky; Firefox compiles on the main thread and keeps the order it had
+    if (parallelLinks && !gentle) requestAnimationFrame(() => startSkyForWarmUp());
 
     const animate = (nowMs: number) => {
       // Dev: a frame that took far longer than a frame is a stall worth knowing about (shader compiles, uploads, builds)
