@@ -32,7 +32,7 @@ import {
   weakGpuStartOpen,
   type KeyValueStore,
 } from "../../src/lib/render/gpu-health";
-import { biggestFirst, gpuFinished, partsByNewKeys, slicesByBytes, textureBytes, texturesOf } from "../../src/lib/render/gpu-pace";
+import { biggestFirst, gpuFinished, nextRunBytes, partsByNewKeys, runEnd, slicesByBytes, textureBytes, texturesOf } from "../../src/lib/render/gpu-pace";
 import { liveryAtlasSize, setLiveryAtlasCap } from "../../src/lib/render/livery-atlas-size";
 import { MultiplayerSyncManager, type NetworkVehiclePacket } from "../../src/lib/sim/multiplayer-sync";
 import { adviceOpen, integratedGpu, laptopFromBattery, LOW_FPS, LOW_FPS_WINDOW_MS, LowFpsWatch, markAdviceSaid } from "../../src/lib/render/browser-advice";
@@ -287,6 +287,23 @@ const T0 = 1_800_000_000_000;
   check("nothing to cut: no runs", slicesByBytes([], (b: number) => b, 100).length === 0);
   check("biggest first, equal ones in their order", JSON.stringify(biggestFirst(["a", "bb", "c", "ddd", "e"], (x) => x.length)) === JSON.stringify(["ddd", "bb", "a", "c", "e"]));
   check("…cut into runs, the big one alone", JSON.stringify(slicesByBytes(biggestFirst(sizes, (b) => b), (b) => b, 100)) === JSON.stringify([[200], [40, 40], [40, 10, 10]]));
+  // A run at a time (the warm-up's runs sized by time): the same cut as slicesByBytes at a fixed budget
+  {
+    const cut: number[][] = [];
+    for (let i = 0; i < sizes.length; ) {
+      const end = runEnd(sizes, i, (b) => b, 100);
+      cut.push(sizes.slice(i, end));
+      i = end;
+    }
+    check("a run at a time cuts as slicesByBytes does", JSON.stringify(cut) === JSON.stringify(slicesByBytes(sizes, (b) => b, 100)), JSON.stringify(cut));
+    check("…an item over the budget alone, and every run takes one at least", runEnd([200, 10], 0, (b) => b, 100) === 1 && runEnd([200], 0, (b) => b, 0) === 1 && runEnd([], 0, (b: number) => b, 100) === 0);
+  }
+  const MB = 1024 * 1024;
+  check("a run done well inside the time doubles the next", nextRunBytes(32 * MB, 10, 50, 4 * MB, 128 * MB) === 64 * MB);
+  check("…up to the cap (the biggest texture's size)", nextRunBytes(64 * MB, 10, 50, 4 * MB, 67 * MB) === 67 * MB);
+  check("a run over the time halves the next, down to the floor", nextRunBytes(32 * MB, 80, 50, 4 * MB, 67 * MB) === 16 * MB && nextRunBytes(6 * MB, 500, 50, 4 * MB, 67 * MB) === 4 * MB);
+  check("a run in between keeps it", nextRunBytes(32 * MB, 40, 50, 4 * MB, 67 * MB) === 32 * MB);
+  check("a cap below the floor gives the floor", nextRunBytes(8 * MB, 1, 50, 4 * MB, 2 * MB) === 4 * MB);
 
   // A material's textures: its own, its shader uniforms', and its compiled program's (a patch's onBeforeCompile)
   class Tex {}

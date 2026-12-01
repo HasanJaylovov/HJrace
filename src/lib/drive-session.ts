@@ -198,7 +198,7 @@ import {
   safeStartPlan,
 } from "@/lib/render/gpu-health";
 import { adviceOpen, integratedGpu, laptopFromBattery, LOW_FPS, LowFpsWatch, markAdviceSaid, onWindows, readBattery, SLOW_SHADERS_MS } from "@/lib/render/browser-advice";
-import { biggestFirst, partsByNewKeys, slicesByBytes, textureBytes, texturesOf } from "@/lib/render/gpu-pace";
+import { biggestFirst, nextRunBytes, partsByNewKeys, runEnd as uploadRunEnd, textureBytes, texturesOf } from "@/lib/render/gpu-pace";
 import { setLiveryAtlasCap } from "@/lib/render/livery-atlas-size";
 import { releaseLiveryTileUploader, setLiveryTileCap, setLiveryTileUploader, type LiveryTileUploader } from "@/lib/render/livery-sheet";
 import { createGpuLayer } from "@/lib/render/gpu-layer";
@@ -430,14 +430,19 @@ const MP_CLOCK_UNSYNCED_FRAME: MultiplayerRaceFrame = { phase: "countdown", ligh
 /** A loading task with no progress for this long is given up on (the procedural stand-in stays) */
 const ASSET_STALL_MS = 25_000;
 /**
- * The loading warm-up's texture uploads go to the GPU in runs of about this many bytes (with their mips), each finished
- * before the next, biggest first: a texture bigger than that goes alone. One run of every texture (~80 MB on RISE with
- * the GT3) was the owner's "textures 2730 ms" on Windows (D3D11), in one task. 32 MB a run on a desktop start (16 MB
- * runs added 1-3 s to a load at a 4x CPU throttle on a Mac, in fence waits), 8 MB on a gentle one (an integrated GPU's
- * shared memory)
+ * The loading warm-up's texture uploads go to the GPU in runs, each finished before the next, biggest first: a texture
+ * bigger than a run goes alone. One run of every texture (~80 MB on RISE with the GT3) was the owner's "textures
+ * 2730 ms" on Windows (D3D11), in one task. The first run's budget: 32 MB on a desktop start, 8 MB on a gentle one (an
+ * integrated GPU's shared memory). WebGL sizes the next ones by time (gpu-pace.ts nextRunBytes): a run done inside half
+ * of WARMUP_RUN_MS doubles the budget, one over it halves it, down to WARMUP_UPLOAD_BYTES_MIN and up to the biggest
+ * texture's size (no run puts up more than the biggest texture did alone). Fixed 32 MB runs waited on the GPU 11 times
+ * on a Mac that uploads 171 MB in 35 ms (16 MB runs added 1-3 s to a load at a 4x CPU throttle there)
  */
 const WARMUP_UPLOAD_BYTES = 32 * 1024 * 1024;
 const WARMUP_UPLOAD_BYTES_GENTLE = 8 * 1024 * 1024;
+const WARMUP_UPLOAD_BYTES_MIN = 4 * 1024 * 1024;
+/** A warm-up upload run's time budget, its uploads and the GPU finishing them (ms) */
+const WARMUP_RUN_MS = 50;
 /** WebGPU (Ultra) keeps its runs as they were */
 const WARMUP_UPLOAD_BYTES_WEBGPU = 96 * 1024 * 1024;
 const WARMUP_UPLOAD_BYTES_WEBGPU_GENTLE = 24 * 1024 * 1024;
@@ -5559,11 +5564,14 @@ export class DriveSession {
             [...textures].filter((t) => !(t as THREE.Texture & { isRenderTargetTexture?: boolean }).isRenderTargetTexture),
             textureBytes
           );
-      const runBytes = prepared
+      const firstRunBytes = prepared
         ? gentle ? WARMUP_UPLOAD_BYTES_WEBGPU_GENTLE : WARMUP_UPLOAD_BYTES_WEBGPU
         : gentle ? WARMUP_UPLOAD_BYTES_GENTLE : WARMUP_UPLOAD_BYTES;
-      const slices = slicesByBytes(uploads, textureBytes, runBytes);
-      const biggestRunMB = Math.max(0, ...slices.map((run) => run.reduce((sum, t) => sum + textureBytes(t), 0))) / 1e6;
+      const uploadBytes = uploads.reduce((sum, t) => sum + textureBytes(t), 0);
+      // (WebGPU's runs stay the size they start at)
+      const maxRunBytes = prepared ? firstRunBytes : Math.max(firstRunBytes, uploads.length ? textureBytes(uploads[0]) : 0);
+      let runs = 0;
+      let biggestRunBytes = 0;
       let step = "textures";
       /** Each step's time (ms), for the line at the end: where a slow PC's warm-up went */
       const stepMs: string[] = [];
@@ -5577,12 +5585,26 @@ export class DriveSession {
       };
       markLoad("warm-up: textures", programCount());
       try {
-        for (let i = 0; i < slices.length; i++) {
+        let runBytes = firstRunBytes;
+        let doneBytes = 0;
+        for (let i = 0; i < uploads.length; ) {
           if (stop()) return;
-          for (const tex of slices[i]) renderer.initTexture(tex);
+          const end = uploadRunEnd(uploads, i, textureBytes, runBytes);
+          const runStart = performance.now();
+          let bytes = 0;
+          for (; i < end; i++) {
+            renderer.initTexture(uploads[i]);
+            bytes += textureBytes(uploads[i]);
+          }
           await gpuDone();
-          // WebGL: the bar moves with the runs (85 % was where the warm-up started)
-          if (!prepared) shaderBar(0.85 + (0.05 * (i + 1)) / slices.length);
+          runs++;
+          biggestRunBytes = Math.max(biggestRunBytes, bytes);
+          doneBytes += bytes;
+          if (!prepared) {
+            runBytes = nextRunBytes(runBytes, performance.now() - runStart, WARMUP_RUN_MS, WARMUP_UPLOAD_BYTES_MIN, maxRunBytes);
+            // The bar moves with the bytes (85 % was where the warm-up started)
+            shaderBar(0.85 + (0.05 * doneBytes) / Math.max(1, uploadBytes));
+          }
         }
         if (stop()) return;
         // The reflection probe's first full turn and prefilter: their programs differ from the main view's (another
@@ -5762,7 +5784,7 @@ export class DriveSession {
       }
       stepMs.push(`${step} ${(performance.now() - stepAt).toFixed(0)}`);
       console.info(
-        `[gpu] warm-up: ${(performance.now() - t0).toFixed(0)} ms (${stepMs.join(", ")} ms), ${uploads.length} textures in ${slices.length} run(s) (the biggest ${biggestRunMB.toFixed(0)} MB)${gentle ? ", camera's view only" : ""}`
+        `[gpu] warm-up: ${(performance.now() - t0).toFixed(0)} ms (${stepMs.join(", ")} ms), ${uploads.length} textures in ${runs} run(s) (the biggest ${(biggestRunBytes / 1e6).toFixed(0)} MB)${gentle ? ", camera's view only" : ""}`
       );
     };
     const unsubscribeAssets = assetProgress.subscribe(checkAssets);

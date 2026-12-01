@@ -57,6 +57,32 @@ export function slicesByBytes<T>(items: readonly T[], bytesOf: (item: T) => numb
   return out;
 }
 
+/**
+ * Where the run of `items` that starts at `from` ends (exclusive): items while they fit in `budget` bytes, one at least
+ * (slicesByBytes' cut, a run at a time, so the budget can change between runs)
+ */
+export function runEnd<T>(items: readonly T[], from: number, bytesOf: (item: T) => number, budget: number): number {
+  let bytes = 0;
+  let i = from;
+  while (i < items.length) {
+    const b = Math.max(0, bytesOf(items[i]));
+    if (i > from && bytes + b > budget) break;
+    bytes += b;
+    i++;
+  }
+  return i;
+}
+
+/**
+ * The next upload run's budget (bytes) from how long the last run took, its uploads and the GPU finishing them: twice
+ * as much after a run done inside half of `targetMs`, half after one that overran it, the same otherwise; within
+ * [`min`, `max`]. A GPU that uploads fast gets few runs (each with its wait), a slow one runs that fit the time
+ */
+export function nextRunBytes(bytes: number, tookMs: number, targetMs: number, min: number, max: number): number {
+  const next = tookMs > targetMs ? bytes / 2 : tookMs < targetMs / 2 ? bytes * 2 : bytes;
+  return Math.min(Math.max(min, max), Math.max(min, next));
+}
+
 /** A uniform list as three keeps it (`{ name: { value } }`) */
 type UniformsLike = Record<string, { value?: unknown } | null | undefined>;
 
