@@ -10,7 +10,7 @@ All wheel input and force-feedback code lives under `src/lib/input/`:
 
 - **`webhid-ffb.ts`:** Core WebHID driver. When a player grants a device, `pickFfbDevice` selects a backend in strict priority order:
   1. **HID PID:** Any interface whose report descriptor exposes `Set Constant Force` and `Effect Operation`. Report IDs, bit offsets, and ranges are parsed dynamically from the descriptor (`parsePidLayout`) rather than hardcoded. Hardware damper, friction, and inertia run on-device whenever `Set Effect` advertises them. Handles MOZA, Simucube, VRS, Simagic, Asetek, Cammus, OpenFFBoard, and PXN bases.
-  2. **Classic Logitech (`setupLogitechClassicDevice`):** Drives the G25, G27, G29, and Driving Force GT using the command protocol documented by Linux `hid-lg4ff`, including rev LEDs on the G27 and G29.
+  2. **Classic Logitech (`setupLogitechClassicDevice`):** Drives the G25, G27, G29, Driving Force GT, and the G923 for PlayStation in PC mode (which the out-of-tree `new-lg4ff` drives as the G29) using the command protocol documented by Linux `hid-lg4ff`, including rev LEDs on the G27 and G29.
   3. **Logitech HID++ (`webhid-logitech-hidpp.ts`):** Drives the G920 and G923 (Xbox edition) once Logitech G HUB has switched them into PC mode, following Linux `hid-logitech-hidpp`.
   4. **Thrustmaster (`webhid-thrustmaster.ts`):** Drives the T300RS, T-GT II, T248, TX, TS-XW, and TS-PC following the out-of-tree `hid-tmff2` driver.
 - **`wheel-support.ts`:** Hardware tables (`LOGITECH_CLASSIC_WHEELS`, `LOGITECH_HIDPP_WHEELS`, `THRUSTMASTER_WHEELS`) containing USB VID/PIDs, names, and rotation ranges, plus `WHEEL_SUPPORT` which powers the in-game support table and mirrors the README table.

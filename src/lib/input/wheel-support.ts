@@ -21,19 +21,26 @@ export interface LogitechClassicModel {
 
 /**
  * Logitech wheels driven over WebHID with the classic Logitech commands, as Linux drivers/hid/hid-lg4ff.c drives them
- * (its lg4ff_devices table). All four take lg4ff_set_range_g25, from 40 to 900°.
+ * (its lg4ff_devices table). All of them take lg4ff_set_range_g25, from 40 to 900°.
  *
- * Left out, so they stay on the bridge: the Driving Force Pro (c298), whose firmware keeps reporting the steering axis
- * over its full range after a range change (hid-lg4ff rescales it in the driver, lg4ff_adjust_dfp_x_axis, which the
- * Gamepad API cannot); a wheel in a compatibility mode (c294 "Driving Force EX", which a G29 can enumerate as);
- * the PlayStation G923 and the G PRO, which hid-lg4ff does not list (see {@link LOGITECH_HIDPP_WHEELS} for why they
- * are not driven either). The G920 and the G923 for Xbox speak HID++ and have their own list below.
+ * The G923 for PlayStation is not in mainline hid-lg4ff: its PC-mode id (c266) is listed exactly as the G29 in the
+ * out-of-tree new-lg4ff (github.com/berarma/new-lg4ff, hid-lg4ff.c lg4ff_devices: same effects, 40 to 900°,
+ * lg4ff_set_range_g25), and its spring, constant force and stop commands were checked by hand on a c266 wheel in Chrome
+ * on macOS. Its PlayStation-mode id (c267) is left out: new-lg4ff first switches it to c266 with a report 0x30 command,
+ * after which it comes back as another USB device that the page would have to be granted again.
+ *
+ * Also left out, so they stay on the bridge: the Driving Force Pro (c298), whose firmware keeps reporting the steering
+ * axis over its full range after a range change (hid-lg4ff rescales it in the driver, lg4ff_adjust_dfp_x_axis, which
+ * the Gamepad API cannot); a wheel in a compatibility mode (c294 "Driving Force EX", which a G29 can enumerate as); the
+ * G PRO, which hid-lg4ff does not list (see {@link LOGITECH_HIDPP_WHEELS} for why it is not driven either). The G920
+ * and the G923 for Xbox speak HID++ and have their own list below.
  */
 export const LOGITECH_CLASSIC_WHEELS: readonly LogitechClassicModel[] = [
   { productId: 0xc299, name: "G25" },
   { productId: 0xc29b, name: "G27", revLeds: true },
   { productId: 0xc29a, name: "Driving Force GT" },
   { productId: 0xc24f, name: "G29", revLeds: true },
+  { productId: 0xc266, name: "G923 for PlayStation (PC mode)" },
 ];
 export const LG4FF_MIN_RANGE_DEG = 40;
 export const LG4FF_MAX_RANGE_DEG = 900;
@@ -54,11 +61,10 @@ export interface LogitechHidppModel {
  * These are their PC-mode ids: in Xbox mode, how they start until Logitech G HUB switches them, they are not HID
  * devices and the browser cannot see them.
  *
+ * The G923 for PlayStation is not one of them: it has no feature 0x8123 and takes the classic commands (see
+ * {@link LOGITECH_CLASSIC_WHEELS}).
+ *
  * Left out, so they stay on the bridge:
- * - the G923 for PlayStation (c266 / c267): neither mainline driver lists it. The out-of-tree new-lg4ff drives it with
- *   its own slot commands, not the hid-lg4ff bytes the classic path sends, and first switches it out of its
- *   PlayStation id (c267) with a report 0x30 command, after which it comes back as another USB device (c266) that the
- *   page would have to be granted again;
  * - the G PRO (c268 / c272): no mainline driver lists it. The out-of-tree hid-logitech-dd (mescon) drives it through
  *   the RS50's own force-feedback path, not feature 0x8123, says it is expected to work rather than tested, and c272
  *   is also the RS50's id in compatibility mode;
@@ -81,7 +87,7 @@ export function logitechHidppModel(vendorId: number, productId: number): Logitec
 const nameList = (names: readonly string[]) =>
   names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : (names[0] ?? "");
 
-/** "G25, G27, Driving Force GT and G29": the listed wheels, for copy */
+/** "G25, G27, Driving Force GT, G29 and G923 for PlayStation (PC mode)": the listed wheels, for copy */
 export const LOGITECH_CLASSIC_NAMES = nameList(LOGITECH_CLASSIC_WHEELS.map((m) => m.name));
 /** "G920 and G923 for Xbox" */
 export const LOGITECH_HIDPP_NAMES = nameList(LOGITECH_HIDPP_WHEELS.map((m) => m.name));
@@ -230,7 +236,7 @@ export const WHEEL_SUPPORT: readonly WheelSupportRow[] = [
     get note() { return t("game.wheelSupport.logitechHidpp"); },
   },
   {
-    wheel: "Logitech G923 for PlayStation, G PRO, Driving Force Pro",
+    wheel: "Logitech G PRO, Driving Force Pro",
     webHid: "no",
     bridge: "expected",
     get note() { return t("game.wheelSupport.logitechBridgeOnly"); },

@@ -172,9 +172,9 @@ Two wheels are confirmed so far: the maintainer has driven the **MOZA R9 V2 with
 | Other MOZA, Simucube 2, VRS, OpenFFBoard, and other HID PID bases | Expected | Expected |
 | Simagic, Cammus, Asetek, Fanatec DD (PC mode), Thrustmaster DD | Unknown | Expected |
 | PXN V99 | Tested (one player's report, Chrome on Windows) | Expected |
-| Logitech G25, G27, Driving Force GT, G29 | Expected | Expected |
+| Logitech G25, G27, Driving Force GT, G29, G923 for PlayStation (in PC mode) | Expected | Expected |
 | Logitech G920, G923 for Xbox (in PC mode) | Expected | Expected |
-| Logitech G923 for PlayStation, G PRO, Driving Force Pro | No | Expected |
+| Logitech G PRO, Driving Force Pro | No | Expected |
 | Thrustmaster T300RS, T-GT II, T248, TX, TS-XW, TS-PC | Unknown | Expected |
 | Thrustmaster T150, TMX (HID PID, where Chrome on Windows shows it) | Unknown | Expected |
 | Thrustmaster T500RS | No | Expected |

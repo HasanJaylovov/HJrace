@@ -1570,7 +1570,107 @@ async function main() {
     await ffb.dispose();
     assert.deepEqual(writes(dfgt), [LG4FF.forceOff, LG4FF.springParamsFull, LG4FF.springOn]);
   });
-  await check("a Logitech gamepad, the DFP, the PlayStation G923 and the G PRO are refused and never opened", async () => {
+  /**
+   * The G923 for PlayStation in PC mode (c266) as Chrome on macOS showed it (2026-11-30): one device per interface, all
+   * with the same ids. The joystick one has lg4ff's output report 0 with 16 one-byte values; the HID++ one reports 0x10
+   * (6 bytes) and 0x11 (19 bytes); the 0xfffd one report 1 of 63 bytes.
+   */
+  const g923ps = () => {
+    const joystick = logitech(0xc266, "G923 Racing Wheel for PlayStation 4 and PC");
+    joystick.collections = [
+      {
+        usagePage: 0x01,
+        usage: 0x04,
+        inputReports: [{ reportId: 0, items: [variable([X], 16, 1, 0, 65535)] }],
+        outputReports: [{ reportId: 0, items: [variable([(0xff00 << 16) | 1], 8, 16, 0, 255)] }],
+      },
+    ];
+    const hidpp = logitech(0xc266, "G923 Racing Wheel for PlayStation 4 and PC");
+    hidpp.collections = [
+      { usagePage: 0xff00, usage: 0x01, outputReports: [{ reportId: 0x10, items: [variable([(0xff00 << 16) | 1], 8, 6, 0, 255)] }] },
+      { usagePage: 0xff00, usage: 0x02, outputReports: [{ reportId: 0x11, items: [variable([(0xff00 << 16) | 2], 8, 19, 0, 255)] }] },
+    ];
+    const trueforce = logitech(0xc266, "G923 Racing Wheel for PlayStation 4 and PC");
+    trueforce.collections = [
+      { usagePage: 0xfffd, usage: 0xfd01, outputReports: [{ reportId: 1, items: [variable([(0xfffd << 16) | 0xfd01], 8, 63, 0, 255)] }] },
+    ];
+    return { joystick, hidpp, trueforce };
+  };
+  /** A 7-byte lg4ff command as it goes out on a 16-byte report: zeros after it */
+  const pad16 = (cmd: readonly number[]) => [...cmd, ...new Array<number>(16 - cmd.length).fill(0)];
+
+  await check("G923 for PlayStation (c266): connect = spring off then the rotation, each command padded to its 16-byte report", async () => {
+    const { joystick } = g923ps();
+    const ffb = new WebHidFfb(fakeHid([joystick]).api, new FakeClock().deps);
+    ffb.setRotationDeg(540);
+    assert.equal(await ffb.connect(), "G923 Racing Wheel for PlayStation 4 and PC");
+    assert.equal(ffb.status.state, "ready");
+    assert.deepEqual(writes(joystick), [pad16(LG4FF.springOff), pad16(LG4FF.range540)]);
+    assert.equal(ffb.hasRevLeds(), false, "its rev LEDs are not driven yet");
+  });
+  await check("G923 for PlayStation: of its three interfaces, in any order, only the joystick one is opened and written to", async () => {
+    const orders = [
+      ["joystick", "hidpp", "trueforce"],
+      ["joystick", "trueforce", "hidpp"],
+      ["hidpp", "joystick", "trueforce"],
+      ["hidpp", "trueforce", "joystick"],
+      ["trueforce", "joystick", "hidpp"],
+      ["trueforce", "hidpp", "joystick"],
+    ] as const;
+    for (const order of orders) {
+      const devices = g923ps();
+      const clock = new FakeClock();
+      const ffb = new WebHidFfb(fakeHid(order.map((k) => devices[k])).api, clock.deps);
+      assert.equal(await ffb.connect(), "G923 Racing Wheel for PlayStation 4 and PC", order.join(", "));
+      ffb.setForce(1);
+      await flush();
+      clock.advance(5);
+      await flush();
+      assert.equal(devices.joystick.opened, true, order.join(", "));
+      assert.deepEqual(writes(devices.joystick), [pad16(LG4FF.springOff), pad16(LG4FF.forceMax)], order.join(", "));
+      for (const other of [devices.hidpp, devices.trueforce]) {
+        assert.equal(other.opened, false, order.join(", "));
+        assert.equal(other.log.length, 0, order.join(", "));
+      }
+    }
+  });
+  await check("G923 for PlayStation: dispose and emergency stop send force off, the range back to 900° and the full centring spring, padded", async () => {
+    const release = [LG4FF.forceOff, LG4FF.range900, LG4FF.springParamsFull, LG4FF.springOn].map(pad16);
+    {
+      const { joystick } = g923ps();
+      const ffb = new WebHidFfb(fakeHid([joystick]).api, new FakeClock().deps);
+      ffb.setRotationDeg(540);
+      await ffb.connect();
+      joystick.log.length = 0;
+      await ffb.dispose();
+      assert.deepEqual(writes(joystick), release, "dispose");
+      assert.equal(joystick.opened, false);
+    }
+    {
+      const { joystick } = g923ps();
+      const ffb = new WebHidFfb(fakeHid([joystick]).api, new FakeClock().deps);
+      ffb.setRotationDeg(540);
+      await ffb.connect();
+      joystick.log.length = 0;
+      ffb.emergencyStop();
+      assert.deepEqual(writes(joystick), release, "emergency stop: sent at once, without awaiting");
+    }
+  });
+  await check("a G923 for PlayStation in its PlayStation mode (c267) is told only its PC mode takes force feedback", async () => {
+    const dev = logitech(0xc267, "G923 Racing Wheel for PlayStation and PC");
+    const ffb = new WebHidFfb(fakeHid([dev]).api, new FakeClock().deps);
+    assert.equal(await ffb.connect(), null);
+    assert.match(ffb.status.message ?? "", /G923 for PlayStation \(PC mode\)/);
+  });
+  await check("a classic wheel whose only long output report is outside a Generic Desktop collection is refused and never opened", async () => {
+    const { trueforce } = g923ps();
+    const ffb = new WebHidFfb(fakeHid([trueforce]).api, new FakeClock().deps);
+    assert.equal(await ffb.connect(), null);
+    assert.equal(ffb.status.state, "unsupported");
+    assert.equal(trueforce.opened, false);
+    assert.equal(trueforce.log.length, 0);
+  });
+  await check("a Logitech gamepad, the DFP, the G923 for PlayStation in PlayStation mode (c267) and the G PRO are refused and never opened", async () => {
     for (const [productId, name] of [
       [0xc216, "Logitech Dual Action"],
       [0xc298, "Driving Force Pro"],

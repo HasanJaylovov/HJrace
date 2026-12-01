@@ -806,7 +806,8 @@ export function autoConfigureWheel(pads: readonly PadLike[], current: WheelSetti
       ? "belt_gear"
       : "direct_drive";
   const rest = wheelPad.axes[0] ?? 0;
-  // WebHID unless it is a wheel WebHID refuses (unlisted Logitech like PS G923 / G PRO, or a bridge-only Thrustmaster:
+  // WebHID unless it is a wheel WebHID refuses (unlisted Logitech like the G PRO or a G923 for PlayStation still in its
+  // PlayStation mode, c267, or a bridge-only Thrustmaster:
   // the T500RS or a start-up id): those start on the local bridge. The T150 and TMX start on WebHID (#144)
   const bridgeOnlyLogitech = LOGITECH_ID.test(wheelPad.id) && !isLogitechClassicPad(wheelPad.id) && !isLogitechHidppPad(wheelPad.id);
   const bridgeOnlyThrustmaster = isThrustmasterBridgeOnlyPad(wheelPad.id) || /\bt500(?:rs)?\b/i.test(wheelPad.id);

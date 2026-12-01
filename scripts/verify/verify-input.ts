@@ -978,8 +978,11 @@ check('auto-setup: a Logitech WebHID cannot drive starts on the bridge, others o
   const g920 = autoConfigureWheel([pad('Logitech USB device (Vendor: 046d Product: c262)', '', [0])], DEFAULT_WHEEL_SETTINGS);
   assert.equal(g920?.hidFfb, true, 'a G920 known only by its USB ids is a wheel, on WebHID');
   assert.equal(g920?.type, 'belt_gear');
-  const g923ps = autoConfigureWheel([pad('G923 Racing Wheel for PlayStation and PC (Vendor: 046d Product: c267)', '', [0])], DEFAULT_WHEEL_SETTINGS);
-  assert.equal(g923ps?.hidFfb, false, 'the PlayStation G923 WebHID refuses: the bridge instructions show from the start');
+  const g923ps = autoConfigureWheel([pad('G923 Racing Wheel for PlayStation 4 and PC (Vendor: 046d Product: c266)', '', [0])], DEFAULT_WHEEL_SETTINGS);
+  assert.equal(g923ps?.hidFfb, true, 'the G923 for PlayStation in PC mode (c266) takes the classic Logitech commands: it starts on WebHID');
+  assert.equal(g923ps?.type, 'belt_gear');
+  const g923psMode = autoConfigureWheel([pad('G923 Racing Wheel for PlayStation and PC (Vendor: 046d Product: c267)', '', [0])], DEFAULT_WHEEL_SETTINGS);
+  assert.equal(g923psMode?.hidFfb, false, 'the G923 for PlayStation in PlayStation mode (c267) WebHID refuses: the bridge instructions show from the start');
   const gpro = autoConfigureWheel([pad('PRO Racing Wheel (Vendor: 046d Product: c272)', '', [0])], DEFAULT_WHEEL_SETTINGS);
   assert.equal(gpro?.hidFfb, false, 'the G PRO WebHID refuses');
   const g29 = autoConfigureWheel([pad('Logitech G29 Driving Force Racing Wheel (Vendor: 046d Product: c24f)', '', [0])], DEFAULT_WHEEL_SETTINGS);

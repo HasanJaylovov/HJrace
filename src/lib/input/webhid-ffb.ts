@@ -9,8 +9,8 @@
  * Report ids, field order and bit sizes come from the parsed report descriptor (`device.collections`), see
  * {@link parsePidLayout}. The few values firmwares disagree on are a {@link PidProfile}, chosen per wheel by USB id.
  *
- * Logitech wheels do not speak HID PID. The G25, G27, Driving Force GT and G29 (LOGITECH_CLASSIC_WHEELS in
- * wheel-support.ts) take the classic Logitech commands, sent as Linux hid-lg4ff sends them
+ * Logitech wheels do not speak HID PID. The G25, G27, Driving Force GT, G29 and G923 for PlayStation in PC mode
+ * (LOGITECH_CLASSIC_WHEELS in wheel-support.ts) take the classic Logitech commands, sent as Linux hid-lg4ff sends them
  * ({@link setupLogitechClassicDevice}); the G920 and G923 for Xbox (LOGITECH_HIDPP_WHEELS) take HID++ 2.0 force
  * feedback, sent as Linux hid-logitech-hidpp sends it (webhid-logitech-hidpp.ts); any other Logitech device without a
  * PID descriptor is refused (bridge). The Thrustmaster belt bases in THRUSTMASTER_WHEELS take the commands of the
@@ -1407,11 +1407,15 @@ const LG4FF_AUTOCENTER_ON_RELEASE = 0xffff;
 const LG4FF_FORCE_FIELD: PidFieldLayout = { bitOffset: 0, bitSize: 8, min: 0, max: 255, signed: false };
 
 /**
- * The output report lg4ff writes: the device's first one, which must carry 7 values (lg4ff_init checks it with
- * hid_validate_values(hid, HID_OUTPUT_REPORT, 0, 0, 7)). Null on an interface without it.
+ * The output report lg4ff writes: the first one of the wheel's Generic Desktop collections (usage page 0x01, where
+ * its joystick is), which must carry 7 values (lg4ff_init checks it with hid_validate_values(hid, HID_OUTPUT_REPORT,
+ * 0, 0, 7)). Null on an interface without it. Only Generic Desktop collections: the browser hands each interface of a wheel as its own device
+ * (on macOS, the G923 for PlayStation shows three, in no fixed order), and another one can carry a long output report
+ * of its own (the G923's 63-byte report 1 on usage page 0xfffd). new-lg4ff drives the G29 and the G923 on their first
+ * interface only (hid-lg.c, lg_probe).
  */
 function lg4ffOutputReport(collections: readonly HidCollectionLike[]): { reportId: number; bytes: number } | null {
-  const first = gatherReports(collections, "outputReports").entries().next();
+  const first = gatherReports(collections.filter((c) => c.usagePage === 0x01), "outputReports").entries().next();
   if (first.done) return null;
   const [reportId, { bits }] = first.value;
   return bits >= 7 * 8 ? { reportId, bytes: Math.ceil(bits / 8) } : null;
