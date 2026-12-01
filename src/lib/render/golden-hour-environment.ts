@@ -20,6 +20,7 @@ import {
 } from "postprocessing";
 import { patchShader } from "./shader-patch";
 import { guardBloomInput, guardPmremSource } from "./finite-guard";
+import { loopPmremGgx } from "./pmrem-loops";
 import { PhysicalSky } from "./physical-sky";
 import type { PhysicalSkyConditions, SkyQuality } from "./physical-sky-look";
 import type { HdrStage } from "./webgpu/post";
@@ -884,6 +885,8 @@ class SkyBaker {
     else {
       this.pmrem = new THREE.PMREMGenerator(renderer);
       guardPmremSource(this.pmrem);
+      // Its GGX loop kept a loop on Direct3D (pmrem-loops.ts): unrolled, the bake's compile held the session's build
+      loopPmremGgx(this.pmrem);
     }
   }
 
