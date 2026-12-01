@@ -23,6 +23,12 @@
  * calls go to every car and into the result (its penalties added to the car's own, a disqualified car last, a car
  * taken out off everyone's road). STEWARD_MODE says what it may do: "log" (the default) judges and logs every
  * incident to D1 for the owner's review (/admin) and applies nothing; "enforce" applies its calls; "off" runs none.
+ * Race control's storage writes never hold up the relay for long (a Durable Object holds every outgoing message, car
+ * states too, until a write before it is confirmed): its counts and its advice (warnings, investigations, no further
+ * action) are stored every STEWARD_SAVE_MS without holding anything back, and lost for at most that long to an eviction
+ * (the numbering skips ahead on a restore, race-steward.ts). A binding call (a penalty, disqualification, the pits,
+ * removal, the ghost) is stored with the result's tallies before any car hears it, at most once per
+ * STEWARD_CALL_WRITE_MS for all the calls of that time. Incidents go to the log in batches (INCIDENT_WRITE_MS).
  * The safety rating (src/lib/net/safety-rating.ts) is counted at the final result, once per race and driver, for the
  * drivers who proved their key (`identify`); with SAFETY_GHOSTS "on" and race control enforcing, a driver under the
  * ghost line races as a ghost.
@@ -41,6 +47,7 @@ import { addFinish, finishProblem, newResultBook, resultCloseMs, resultDue, resu
 import { maxCarsOn, MAX_CARS } from "../../src/lib/net/grid-slots";
 import { SERVER_RELAY_INTERVAL_MS, StateRelay } from "../../src/lib/net/state-relay";
 import { RaceSteward, type StewardConfig, type StewardIncident, type StewardSnapshot } from "../../src/lib/net/steward/race-steward";
+import type { StewardCall, StewardCallKind } from "../../src/lib/net/wire";
 import { nextSafetyRating, SR_GHOST_LINE, SR_START } from "../../src/lib/net/safety-rating";
 import { accountsOfKeys } from "./name-proof";
 import {
@@ -77,8 +84,14 @@ const MAX_CONTROL_PER_S = 40;
 const GONE_AFTER_MS = 12_000;
 /** Race control's incidents stay in the log this long (ms) */
 const INCIDENT_LOG_MS = 60 * 86_400_000;
-/** Race control's counts go to storage at least this often while the race runs (ms) */
-const STEWARD_SAVE_MS = 10_000;
+/** Race control's counts and advisory calls go to storage this often while the race runs, unconfirmed (ms) */
+const STEWARD_SAVE_MS = 2_000;
+/** Race control's binding calls are stored, then sent, at most this often (ms): one write for every call of that time */
+const STEWARD_CALL_WRITE_MS = 250;
+/** Race control's incidents go to the log at most this often (ms) */
+const INCIDENT_WRITE_MS = 2_000;
+/** The calls that change a car's race or the result: stored before any car hears them */
+const BINDING_CALLS: ReadonlySet<StewardCallKind> = new Set<StewardCallKind>(["time_penalty", "dq", "pits", "removed", "ghost"]);
 /** The room closes this long after the lights: a lap is never more than a few minutes, plus time to read the results */
 const roomLifeMs = (laps: number) => (laps * 4 + 10) * 60_000;
 /** A lap under 60 % of the race's planned lap (the car's ideal lap there, at a good pace) is not believable */
@@ -176,8 +189,15 @@ export class RaceServer {
   private dist = new Map<string, number>();
   /** Race control once the race is on (its calls and counts also in storage; the cars' states in memory only) */
   private steward: RaceSteward | null | undefined;
-  /** When race control's counts were last kept in storage (race clock ms) */
+  /** When race control's state was last stored at all, and last stored confirmed before binding calls (race clock ms) */
   private stewardSavedMs = -Infinity;
+  private stewardStoredMs = -Infinity;
+  /** Race control's calls not sent yet: binding calls wait for their write, and the calls after them wait with them */
+  private heldCalls: StewardCall[] = [];
+  /** Race control's incidents not logged yet, when they were last logged (race clock ms), and the log write under way */
+  private incidentLog: StewardIncident[] = [];
+  private incidentLoggedMs = -Infinity;
+  private incidentWrite: Promise<void> = Promise.resolve();
   /** The cars' states of this tick, sent to everyone in one bundle each every SERVER_RELAY_INTERVAL_MS */
   private relayed = new StateRelay<ServerSocket>();
   private flushDue = false;
@@ -652,34 +672,65 @@ export class RaceServer {
 
   /**
    * Race control's work up to now: its calls to every car, its tallies into the result, its incidents to the log.
-   * `flush`: the contacts still being looked at are decided now (the result is turning final)
+   * `flush`: the contacts still being looked at are decided now, and everything goes out (the result is turning final)
    */
   private async runSteward(steward: RaceSteward, nowMs: number, flush = false): Promise<void> {
-    const calls = flush ? steward.flush() : steward.tick(nowMs);
-    const incidents = steward.drainIncidents();
-    // The counts (distance driven, close racing, points) change every second without a call: they go to storage every
-    // STEWARD_SAVE_MS too, so an object that is evicted mid-race loses seconds of them, not the race's
-    if (flush || calls.length > 0 || incidents.length > 0 || nowMs - this.stewardSavedMs >= STEWARD_SAVE_MS) {
-      await this.state.storage.put("steward", steward.snapshot());
-      this.stewardSavedMs = nowMs;
+    this.heldCalls.push(...(flush ? steward.flush() : steward.tick(nowMs)));
+    this.incidentLog.push(...steward.drainIncidents());
+    if (flush || this.heldCalls.some((c) => BINDING_CALLS.has(c.kind))) {
+      // A binding call: race control's state and the result's tallies are stored before any car hears it, so an object
+      // evicted after the call went out still has it. All the calls of STEWARD_CALL_WRITE_MS share one write
+      if (flush || nowMs - this.stewardStoredMs >= STEWARD_CALL_WRITE_MS) await this.storeCalls(steward, nowMs, flush);
+      else this.scheduleFlush(nowMs);
+    } else {
+      // Advice and the counts (distance driven, close racing, points) change nothing a restart must have to the moment:
+      // the calls go out now, and the state every STEWARD_SAVE_MS without holding the car states back. An eviction loses
+      // at most that much of them, and the restored numbering skips past calls the cars heard meanwhile
+      this.sendCalls(steward);
+      if (nowMs - this.stewardSavedMs >= STEWARD_SAVE_MS) {
+        this.stewardSavedMs = nowMs;
+        await this.state.storage.put("steward", steward.snapshot(), { allowUnconfirmed: true });
+      }
     }
-    if (calls.length === 0 && incidents.length === 0) return;
-    for (const call of calls) this.broadcast(JSON.stringify({ ctl: { type: "steward", id: steward.raceId, call }, from: RACE_SERVER_ID }));
+    await this.logIncidentsSoon(nowMs, flush);
+  }
+
+  /** Race control's state and the result's tallies in one write, then its held calls to every car */
+  private async storeCalls(steward: RaceSteward, nowMs: number, flush: boolean): Promise<void> {
     const book = await this.getBook();
+    let changed = false;
     if (book && !book.final) {
-      let changed = false;
       for (const peer of book.grid) {
         changed = setStewardTally(book, peer, { penaltyS: steward.penaltyS(peer), dq: steward.disqualified(peer), out: steward.removed(peer) }) || changed;
       }
-      if (changed) {
-        await this.state.storage.put("book", book);
-        if (book.firstFinishMs !== null) {
-          this.broadcast(this.resultText(book));
-          if (!flush && resultDue(book, nowMs)) await this.finalize(book, nowMs);
-        }
-      }
     }
-    if (incidents.length > 0) await this.logIncidents(incidents, nowMs);
+    // Puts with no await between them are one write; the calls sent after it are held until it is confirmed
+    const writes = [this.state.storage.put("steward", steward.snapshot())];
+    if (book && changed) writes.push(this.state.storage.put("book", book));
+    await Promise.all(writes);
+    this.stewardStoredMs = this.stewardSavedMs = nowMs;
+    this.sendCalls(steward);
+    if (book && changed && book.firstFinishMs !== null) {
+      this.broadcast(this.resultText(book));
+      if (!flush && resultDue(book, nowMs)) await this.finalize(book, nowMs);
+    }
+  }
+
+  private sendCalls(steward: RaceSteward): void {
+    for (const call of this.heldCalls.splice(0)) this.broadcast(JSON.stringify({ ctl: { type: "steward", id: steward.raceId, call }, from: RACE_SERVER_ID }));
+  }
+
+  /**
+   * The incidents race control decided, to the log in one batch every INCIDENT_WRITE_MS, off the relay's way (a D1
+   * write holds nothing back, but one per tick would queue up). `now`: everything, and waited for
+   */
+  private async logIncidentsSoon(nowMs: number, now: boolean): Promise<void> {
+    if (this.incidentLog.length > 0 && (now || nowMs - this.incidentLoggedMs >= INCIDENT_WRITE_MS)) {
+      const batch = this.incidentLog.splice(0);
+      this.incidentLoggedMs = nowMs;
+      this.incidentWrite = this.incidentWrite.then(() => this.logIncidents(batch, nowMs)).catch((err) => console.error("steward incidents", err));
+    }
+    if (now) await this.incidentWrite;
   }
 
   /** The race's id on D1 (the races table's) */
@@ -927,12 +978,15 @@ export class RaceServer {
   }
 
   private async shut(): Promise<void> {
+    await this.logIncidentsSoon(this.now(), true);
     for (const ws of this.state.getWebSockets()) close(ws, 1000, "race over");
     this.race = null;
     this.meta = null;
     this.book = null;
     this.seen = undefined;
     this.steward = undefined;
+    this.heldCalls = [];
+    this.stewardSavedMs = this.stewardStoredMs = this.incidentLoggedMs = -Infinity;
     this.dist.clear();
     await this.state.storage.deleteAll();
   }
