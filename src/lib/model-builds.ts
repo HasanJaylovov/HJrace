@@ -16,7 +16,10 @@ export interface ModelBuild {
   build: string;
 }
 
-export const MODEL_BUILDS: readonly ModelBuild[] = [];
+export const MODEL_BUILDS: readonly ModelBuild[] = [
+  // Site-wide chunks split into 500 m cells (scripts/tracks/split-track-chunks.mjs): the Strip's lag
+  { model: "/tracks/las_vegas/las_vegas.glb", build: "25c79e3f" },
+];
 
 /** The rebuilt model that stands in for a circuit model, if there is one (relative to the base path) */
 export function modelBuildUrl(model: string | undefined): string | undefined {
