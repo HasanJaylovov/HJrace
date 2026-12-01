@@ -6,6 +6,7 @@ import { SKY_COVER_SPECS, type SessionConditions } from "@/lib/sim/weather";
 import { carFxSlotsOf, type CarFxFlares } from "./car-fx-slots";
 import { markPerCarCopy } from "./car-pool-source";
 import { LOW_BEAM_GLSL } from "./headlight-profile";
+import { leverOn } from "./shader-levers";
 
 export type HeadlightMode = "auto" | "on" | "off";
 export type HeadlightSpotCount = 0 | 1 | 2;
@@ -110,6 +111,9 @@ export const LOW_BEAM_GAIN = 2.6;
 /** three's spot term, as WebGL's lights_pars_begin chunk has it */
 const SPOT_TERM = "float spotAttenuation = getSpotAttenuation( spotLight.coneCos, spotLight.penumbraCos, angleCos );";
 const SPOT_INFO = "\tvoid getSpotLightInfo(";
+/** ...its cone test, and the spot loop's shading call in lights_fragment_begin (after the spot shadow's lookup) */
+const SPOT_IF = "if ( spotAttenuation > 0.0 ) {";
+const SPOT_DIRECT = "spotLightShadow.shadowRadius, vSpotLightCoord[ i ] ) : 1.0;\n\t\t#endif\n\t\tRE_Direct(";
 
 /**
  * WebGL: three's spot-light term shaped as a low beam (headlight-profile.ts) instead of a round cone: a cut-off just
@@ -135,9 +139,24 @@ export function shapeSpotLightsAsLowBeams(): boolean {
 		return lcLowBeam( dot( ray, right ) / z * 57.29578, dot( ray, up ) / z * 57.29578 );
 	}
 `;
+  const beamTerm = "spotAttenuation *= lcSpotBeam( light.direction, spotLight.direction );";
+  if (!leverOn("spot") || !chunk.includes(SPOT_IF)) {
+    THREE.ShaderChunk.lights_pars_begin = chunk.replace(SPOT_INFO, `${beam}${SPOT_INFO}`).replace(SPOT_TERM, `${SPOT_TERM}\n\t\t${beamTerm}`);
+    return true;
+  }
+  // The beam's shape only where the light can land: inside the cone, inside its range (the range window is 0 from
+  // there on) and with the lamp on (a dark lamp, or every lamp in the mirrors' and the probe's views,
+  // offscreen-lights.ts). Elsewhere the light is black and invisible, as the cone's own test leaves it, and the
+  // lighting loop skips the invisible light's shading (it added nothing). The same products in the same order inside
   THREE.ShaderChunk.lights_pars_begin = chunk
     .replace(SPOT_INFO, `${beam}${SPOT_INFO}`)
-    .replace(SPOT_TERM, `${SPOT_TERM}\n\t\tspotAttenuation *= lcSpotBeam( light.direction, spotLight.direction );`);
+    .replace(
+      SPOT_IF,
+      `if ( spotAttenuation > 0.0 && dot( spotLight.color, spotLight.color ) > 0.0 && ( spotLight.distance <= 0.0 || length( lVector ) < spotLight.distance ) ) {\n\t\t\t${beamTerm}`
+    );
+  if (THREE.ShaderChunk.lights_fragment_begin.includes(SPOT_DIRECT)) {
+    THREE.ShaderChunk.lights_fragment_begin = THREE.ShaderChunk.lights_fragment_begin.replace(SPOT_DIRECT, SPOT_DIRECT.replace("RE_Direct(", "if ( directLight.visible ) RE_Direct("));
+  }
   return true;
 }
 shapeSpotLightsAsLowBeams();

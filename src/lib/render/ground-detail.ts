@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { applyNodePatch } from "./node-patches";
 import { patchShader } from "./shader-patch";
+import { tieredAnisotropy } from "./texture-anisotropy";
 import { applySurfaceDetail, SURFACE_DETAIL_GLSL, SURFACE_MOTION_FADE_TILES, surfaceMotion, surfaceQuality } from "./surface-detail";
 
 /**
@@ -42,7 +43,7 @@ export function applyGroundDetail(mat: THREE.Material): void {
   const detail = std.emissiveMap;
   std.emissiveMap = null;
   detail.wrapS = detail.wrapT = THREE.RepeatWrapping;
-  detail.anisotropy = 8;
+  tieredAnisotropy(detail, 8);
   const uniforms = {
     groundDetailMap: { value: detail },
     groundDetailTile: { value: extras.tileM },

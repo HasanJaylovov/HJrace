@@ -156,6 +156,7 @@ import { GrassEdge, type GpuReadback } from "@/lib/render/grass-edge";
 import { applyRetroreflection, retroUniforms, updateRetroBeams } from "@/lib/render/retroreflection";
 import { setSceneryReach, ULTRA_REACH } from "@/lib/render/scenery-instances";
 import { setSurfaceDetailQuality, surfaceMotion, surfaceQuality } from "@/lib/render/surface-detail";
+import { setAnisotropyQuality } from "@/lib/render/texture-anisotropy";
 import { setTracksideWetness } from "@/lib/render/trackside-wet";
 import { createGradeLut } from "@/lib/render/grade-lut";
 import { applyNodePatch } from "@/lib/render/node-patches";
@@ -3224,6 +3225,8 @@ export class DriveSession {
       syncUltraParticles();
       // Scanned surface detail: none on Low, parallax on Ultra while the governor keeps it at High
       setSurfaceDetailQuality(plan.quality === "high" && g.quality === "ultra" ? "ultra" : plan.quality, onWebGPU);
+      // The circuit's textures' anisotropic filtering by the quality drawn (WebGL; Ultra keeps their own)
+      setAnisotropyQuality(plan.quality, onWebGPU ? null : renderer);
       rainFx.setQuality(g.quality, plan.renderScale);
       rainTaaWanted = webgpuKit !== null && plan.traa === true;
       headlightCones.setQuality(drawn);

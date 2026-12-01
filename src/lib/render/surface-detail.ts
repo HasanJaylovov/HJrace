@@ -1,4 +1,6 @@
 import * as THREE from "three";
+import { leverOn } from "./shader-levers";
+import { tieredAnisotropy } from "./texture-anisotropy";
 import { applyNodePatch } from "./node-patches";
 import { offroadUniforms } from "./offroad-uniforms";
 import { patchShader, type ShaderPatch } from "./shader-patch";
@@ -118,7 +120,7 @@ function load(kind: SurfaceKind, part: "nr" | "h"): void {
     (tex) => {
       tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
       tex.colorSpace = THREE.NoColorSpace;
-      tex.anisotropy = 8;
+      tieredAnisotropy(tex, 8);
       tex.needsUpdate = true;
       surfaceMaps(kind)[part].value = tex;
     },
@@ -269,14 +271,18 @@ const TRACKSIDE_FRAGMENT_PATCHES: readonly ShaderPatch[] = [
   [
     "#include <roughnessmap_fragment>",
     /* glsl */ `#include <roughnessmap_fragment>
-// Surface detail: the face's dominant axis picks the plane the map is laid on (derivatives taken here, outside branches)
+// Surface detail: the face's dominant axis picks the plane the map is laid on (derivatives taken here, outside branches
+// but the quality's: a uniform branch, so Low skips the derivatives too)
+vec3 lcSd = vec3( 0.0 );
+float lcSdFade = 0.0;
+int lcSdAxis = 1;
+${leverOn("asphalt") ? "if ( uSdQuality > 0.5 ) {" : "{"}
 vec3 lcSdN = abs( normalize( cross( dFdx( vLcSdWorld ), dFdy( vLcSdWorld ) ) ) );
-int lcSdAxis = lcSdN.y >= max( lcSdN.x, lcSdN.z ) ? 1 : lcSdN.x >= lcSdN.z ? 0 : 2;
+lcSdAxis = lcSdN.y >= max( lcSdN.x, lcSdN.z ) ? 1 : lcSdN.x >= lcSdN.z ? 0 : 2;
 vec2 lcSdUv = ( lcSdAxis == 1 ? vLcSdWorld.xz : lcSdAxis == 0 ? vLcSdWorld.zy : vLcSdWorld.xy ) / uSdLook.x;
 vec2 lcSdDx = dFdx( lcSdUv );
 vec2 lcSdDy = dFdy( lcSdUv );
-vec3 lcSd = vec3( 0.0 );
-float lcSdFade = uSdQuality > 0.5 ? ( 1.0 - smoothstep( uSdLook.w, uSdFade.x, length( vViewPosition ) ) ) * LC_SD_AA( lcSdDx, lcSdDy ) : 0.0;
+lcSdFade = uSdQuality > 0.5 ? ( 1.0 - smoothstep( uSdLook.w, uSdFade.x, length( vViewPosition ) ) ) * LC_SD_AA( lcSdDx, lcSdDy ) : 0.0;
 if ( lcSdAxis == 1 && lcSdFade > 0.0 && ( uSdMotion.x != 0.0 || uSdMotion.y != 0.0 ) ) {
 	// Road detail blur, on the ground
 	vec2 lcSdM = uSdMotion / uSdLook.x;
@@ -287,6 +293,7 @@ if ( lcSdFade > 0.0 ) {
 	lcSd = lcSdSample( uSdMap, lcSdUv, lcSdDx, lcSdDy, lcSdCell( lcSdUv ) ) * lcSdFade;
 	roughnessFactor = clamp( roughnessFactor * ( 1.0 + 2.0 * uSdLook.z * lcSd.z ), 0.03, 1.0 );
 	diffuseColor.rgb *= 1.0 - 2.0 * uSdFade.y * clamp( lcSd.z, -0.5, 0.5 );
+}
 }`,
   ],
   [

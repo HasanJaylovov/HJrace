@@ -31,6 +31,7 @@ import { cutSceneryBoxes, isCutMaterialMesh, type SceneryCutBox } from "@/lib/sc
 import { freezeStaticTransforms, singlePassTransparency } from "@/lib/render/static-scene";
 import { attachDriftingObjects, type DriftingObjects } from "@/lib/render/drifting-objects";
 import { loadVenueLayout } from "@/lib/render/venue-model";
+import { tieredAnisotropy } from "@/lib/render/texture-anisotropy";
 import { venueModelFiles, type VenueModelFiles, type VenuePair } from "@/lib/venue-models";
 
 /** Nodes of fences, nets and wire whose materials have generic names (a model's "Track_Fences_Safety_Mesh") */
@@ -464,7 +465,7 @@ function loadTrackGlb(
           const surface = sceneryKind(mat) === "PAINT" ? "kerb" : surfaceKindForName(mat.name ?? "");
           if (surface && !isDecal && mat.customProgramCacheKey().indexOf("asphalt-sheen") < 0) applySurfaceDetail(mat, surface);
           for (const tex of [mat.map, mat.roughnessMap, mat.metalnessMap, mat.normalMap]) {
-            if (tex) tex.anisotropy = 8;
+            if (tex) tieredAnisotropy(tex, 8);
           }
           if (offset !== undefined) {
             mat.polygonOffset = true;
@@ -547,7 +548,7 @@ function createAsphaltTexture(): THREE.CanvasTexture {
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = THREE.ClampToEdgeWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.anisotropy = 16;
+  tieredAnisotropy(tex, 16);
   return tex;
 }
 
@@ -632,7 +633,7 @@ function createRunoffPatternTexture(): THREE.CanvasTexture {
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = THREE.ClampToEdgeWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.anisotropy = 16;
+  tieredAnisotropy(tex, 16);
   return tex;
 }
 

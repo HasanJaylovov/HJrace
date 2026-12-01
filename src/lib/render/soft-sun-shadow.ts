@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { patchShader } from "./shader-patch";
 import { SOFT_SHADOW } from "./lighting-look";
+import { leverOn } from "./shader-levers";
 
 /*
  * The sun's soft shadows on WebGL (lighting-look.ts SOFT_SHADOW): three's cascaded sun shadow (SunLightShadow) samples
@@ -34,6 +35,7 @@ export function installSoftSunShadows(): void {
   const [p0, p1, p2] = SOFT_SHADOW.probeM;
   const [b0, b1, b2, b3] = SOFT_SHADOW.bandM;
   const tanSun = Math.tan(THREE.MathUtils.degToRad(SOFT_SHADOW.sunDiameterDeg * SOFT_SHADOW.softness));
+  const early = leverOn("shadow");
   const soft = /* glsl */ `
 		float lcSunShadowSoft( sampler2DShadow shadowMap, vec2 shadowMapSize, float shadowIntensity, float shadowBias, float maxRadius, mat4 m, vec4 worldPosition ) {
 			vec4 sc = m * worldPosition;
@@ -54,7 +56,27 @@ export function installSoftSunShadows(): void {
 			float phi = interleavedGradientNoise( gl_FragCoord.xy ) * PI2;
 			vec2 search = ${f(SOFT_SHADOW.searchTexels)} * texel;
 			vec3 d = toSun * depthPerM * vec3( ${f(p0)}, ${f(p1)}, ${f(p2)} );
+${
+    early
+      ? `			// the search at the receiver's depth first: nothing above within it, lit (most pixels stop here, after 4 of
+			// the 16 taps). Each component sums its taps in the same order as one loop would: the same result
 			vec4 occ = vec4( 0.0 );
+			vec2 at[ 4 ];
+			for ( int i = 0; i < 4; i ++ ) {
+				at[ i ] = sc.xy + vogelDiskSample( i, 4, phi ) * search;
+				occ.x += 1.0 - texture( shadowMap, vec3( at[ i ], sc.z ) );
+			}
+			if ( occ.x < 1e-3 ) return 1.0;
+			for ( int i = 0; i < 4; i ++ ) {
+				occ.yzw += vec3( 1.0 ) - vec3(
+					texture( shadowMap, vec3( at[ i ], sc.z + d.x ) ),
+					texture( shadowMap, vec3( at[ i ], sc.z + d.y ) ),
+					texture( shadowMap, vec3( at[ i ], sc.z + d.z ) )
+				);
+			}
+			float blockerM = ( ${f(b0)} * ( occ.x - occ.y ) + ${f(b1)} * ( occ.y - occ.z ) + ${f(b2)} * ( occ.z - occ.w ) + ${f(b3)} * occ.w ) / occ.x;
+			float radius = clamp( 0.5 * blockerM * ${f(tanSun)} * uvPerM * shadowMapSize.x, ${f(SOFT_SHADOW.minTexels)}, maxRadius );`
+      : `			vec4 occ = vec4( 0.0 );
 			for ( int i = 0; i < 4; i ++ ) {
 				vec2 at = sc.xy + vogelDiskSample( i, 4, phi ) * search;
 				occ += vec4( 1.0 ) - vec4(
@@ -67,7 +89,8 @@ export function installSoftSunShadows(): void {
 			// nothing above within the search: lit
 			if ( occ.x < 1e-3 ) return 1.0;
 			float blockerM = ( ${f(b0)} * ( occ.x - occ.y ) + ${f(b1)} * ( occ.y - occ.z ) + ${f(b2)} * ( occ.z - occ.w ) + ${f(b3)} * occ.w ) / occ.x;
-			float radius = clamp( 0.5 * blockerM * ${f(tanSun)} * uvPerM * shadowMapSize.x, ${f(SOFT_SHADOW.minTexels)}, maxRadius );
+			float radius = clamp( 0.5 * blockerM * ${f(tanSun)} * uvPerM * shadowMapSize.x, ${f(SOFT_SHADOW.minTexels)}, maxRadius );`
+  }
 			vec2 r = radius * texel;
 			float s = 0.0;
 			for ( int i = 0; i < 8; i ++ ) s += texture( shadowMap, vec3( sc.xy + vogelDiskSample( i, 8, phi ) * r, sc.z ) );
@@ -90,5 +113,24 @@ export function installSoftSunShadows(): void {
       ],
     ],
     "soft sun shadow"
+  );
+  if (!early) return;
+  // The sun's lookup only where its light lands: a face turned from the sun (its own and its clear coat's normal) gets
+  // none of it (every direct term here scales with the clamped N.L), nor does a key light that is out (the venue map
+  // scales it to 0 in a tunnel) or a shadow at zero strength, so their lookup changed nothing
+  THREE.ShaderChunk.lights_fragment_begin = patchShader(
+    THREE.ShaderChunk.lights_fragment_begin,
+    [
+      [
+        "directLight.color *= ( directLight.visible && receiveShadow ) ? getSunShadow( sunShadowMap[ i ], sunLightShadow, UNROLLED_LOOP_INDEX ) : 1.0;",
+        `#ifdef USE_CLEARCOAT
+		bool lcSunFaces = dot( geometryNormal, directLight.direction ) > 0.0 || dot( geometryClearcoatNormal, directLight.direction ) > 0.0;
+		#else
+		bool lcSunFaces = dot( geometryNormal, directLight.direction ) > 0.0;
+		#endif
+		directLight.color *= ( directLight.visible && receiveShadow && lcSunFaces && sunLightShadow.shadowIntensity > 0.0 && dot( directLight.color, vec3( 1.0 ) ) > 0.0 ) ? getSunShadow( sunShadowMap[ i ], sunLightShadow, UNROLLED_LOOP_INDEX ) : 1.0;`,
+      ],
+    ],
+    "sun shadow where the sun lands"
   );
 }

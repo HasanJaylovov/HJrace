@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { FLOOD } from "./lighting-look";
+import { leverOn } from "./shader-levers";
 import { POOL_HANDOFF_MAX, type VenueLampLight, type VenueNightLighting } from "./venue-night-lighting";
 
 /*
@@ -43,24 +44,33 @@ uniform float uLcFloodCount;`;
 
 /**
  * The lamps as spot lights in the car shader, before `#include <lights_fragment_end>`: three's own direct-light model
- * (RE_Direct: clearcoat, sheen and all), a spot light's cone and range window. A loop over a uniform count, so the
- * model's code is in the shader once and a car out of every lamp's reach pays a comparison per lamp
+ * (RE_Direct: clearcoat, sheen and all), a spot light's cone and range window, a block per slot behind a uniform
+ * count, so a car out of every lamp's reach pays a comparison per lamp. Blocks, not a loop (shader-levers.ts
+ * `floodform`): with the loop (a break and continues on uniforms) compiled into the car shaders, ANGLE over Metal drew
+ * High's night rain race on the M4 Max 8-27 ms a frame slower, about as much as with no lamps at all
  */
-export const CAR_FLOOD_GLSL = /* glsl */ `
-	#if defined( RE_Direct )
-	for ( int i = 0; i < ${CAR_FLOOD_SLOTS}; i ++ ) {
-		if ( float( i ) >= uLcFloodCount ) break;
-		vec3 lcFloodL = ( viewMatrix * vec4( uLcFloodPos[ i ].xyz, 1.0 ) ).xyz - geometryPosition;
+const floodSlot = (i: number | "i") => /* glsl */ `
+		vec3 lcFloodL = ( viewMatrix * vec4( uLcFloodPos[ ${i} ].xyz, 1.0 ) ).xyz - geometryPosition;
 		float lcFloodD = length( lcFloodL );
-		if ( lcFloodD >= uLcFloodPos[ i ].w ) continue;
 		IncidentLight lcFlood;
 		lcFlood.direction = lcFloodL / max( lcFloodD, 1e-4 );
-		vec3 lcFloodAxis = ( viewMatrix * vec4( uLcFloodAxis[ i ].xyz, 0.0 ) ).xyz;
-		float lcFloodSpot = getSpotAttenuation( uLcFloodAxis[ i ].w, uLcFloodColor[ i ].w, dot( lcFlood.direction, lcFloodAxis ) );
-		if ( lcFloodSpot <= 0.0 ) continue;
-		lcFlood.color = uLcFloodColor[ i ].rgb * ( lcFloodSpot * getDistanceAttenuation( lcFloodD, uLcFloodPos[ i ].w, 2.0 ) );
-		lcFlood.visible = true;
-		RE_Direct( lcFlood, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
+		vec3 lcFloodAxis = ( viewMatrix * vec4( uLcFloodAxis[ ${i} ].xyz, 0.0 ) ).xyz;
+		float lcFloodSpot = lcFloodD < uLcFloodPos[ ${i} ].w ? getSpotAttenuation( uLcFloodAxis[ ${i} ].w, uLcFloodColor[ ${i} ].w, dot( lcFlood.direction, lcFloodAxis ) ) : 0.0;
+		if ( lcFloodSpot > 0.0 ) {
+			lcFlood.color = uLcFloodColor[ ${i} ].rgb * ( lcFloodSpot * getDistanceAttenuation( lcFloodD, uLcFloodPos[ ${i} ].w, 2.0 ) );
+			lcFlood.visible = true;
+			RE_Direct( lcFlood, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
+		}`;
+
+export const CAR_FLOOD_GLSL = leverOn("floodform")
+  ? `
+	#if defined( RE_Direct )${Array.from({ length: CAR_FLOOD_SLOTS }, (_, k) => `\n\tif ( uLcFloodCount > ${k}.5 ) {${floodSlot(k)}\n\t}`).join("")}
+	#endif
+`
+  : /* glsl */ `
+	#if defined( RE_Direct )
+	for ( int i = 0; i < ${CAR_FLOOD_SLOTS}; i ++ ) {
+		if ( float( i ) >= uLcFloodCount ) break;${floodSlot("i")}
 	}
 	#endif
 `;

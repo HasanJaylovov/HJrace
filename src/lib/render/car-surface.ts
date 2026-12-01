@@ -1,5 +1,7 @@
 import * as THREE from "three";
+import { markDraw, newDrawMark, sameMaterialBound } from "./draw-mark";
 import { applyNodePatch, nodePatchesActive } from "./node-patches";
+import { leverOn, leverOptIn } from "./shader-levers";
 import type { ShaderPatch } from "./shader-patch";
 import { looseSurfaceCode } from "@/lib/sim/tyre-slide-fx";
 
@@ -92,6 +94,8 @@ const patched = new Set<THREE.Material>();
 const PATCHED_FN = Symbol("lcCarSurface");
 
 const ZERO4 = new THREE.Vector4(0, 0, 0, 0);
+/** Pixels whose beads or flakes come to nothing skip working them out (shader-levers.ts `carpbr`) */
+const LEVER_CARPBR = leverOn("carpbr");
 
 const RESCAN_MS = 1500;
 
@@ -210,13 +214,17 @@ const WET_GLSL = /* glsl */ `
 		// Beads where a pixel still sees them (a few mm); further off only the gloss
 		vec3 lcFw = fwidth( vLcSurfObj );
 		float lcNear = 1.0 - smoothstep( 0.0025, 0.007, max( lcFw.x, max( lcFw.y, lcFw.z ) ) );
+		float lcH = 0.0;
+		${LEVER_CARPBR ? "if ( lcNear > 0.0 ) {" : "{"}
+		// (a pixel too far for beads has a height of 0 either way: the derivatives below stay out of the branch)
 		float lcCover = smoothstep( 0.15, 0.7, lcWet ) * ( 1.0 - 0.75 * lcAir );
 		float lcB = max( lcBead( vLcSurfObj, 0.014, lcCover * 0.75, 0.0 ), lcBead( vLcSurfObj + 0.0031, 0.0065, lcCover * 0.6, 17.0 ) );
 		float lcHt = dot( vLcGrimePlane.xyz, vLcSurfWorld ) + vLcGrimePlane.w;
 		float lcR = lcRivulet( vLcSurfObj.x + vLcSurfObj.y + vLcSurfObj.z, lcHt, lcCover * 0.7 );
-		float lcH = ( lcFlat * lcB + lcSide * max( lcR, lcB * 0.5 ) ) * lcNear;
+		lcH = ( lcFlat * lcB + lcSide * max( lcR, lcB * 0.5 ) ) * lcNear;
 		// At speed: a sheet the air ripples
 		lcH += lcAir * lcWet * lcFlat * lcValueNoise( vLcSurfObj * 45.0 ) * 0.00025 * lcNear;
+		}
 		vec2 lcDH = vec2( dFdx( lcH ), dFdy( lcH ) );
 		normal = lcWetPerturb( - vViewPosition, normal, lcDH, faceDirection );
 		#ifdef USE_CLEARCOAT
@@ -336,11 +344,14 @@ const PAINT_GLSL = /* glsl */ `#include <clearcoat_normal_fragment_maps>
 		#endif
 		// Flakes in cells about a pixel across (never under 0.25 mm), fixed to the body; about two cells in five hold
 		// a flake that catches the light, each tilted its own way off the surface
+		// (past 45 m, or with no flake in the paint, the amount is 0 and the glint reads none of it)
+		${LEVER_CARPBR ? "if ( uLcPaint.x > 0.0 && length( vViewPosition ) < 45.0 ) {" : "{"}
 		float lcCell = 0.00025 * exp2( ceil( log2( max( lcFoot * 1.5, 0.00025 ) / 0.00025 ) ) );
 		vec3 lcR = lcHash33( floor( vLcSurfObj / lcCell ) + 0.5 );
 		lcFlakeN = normalize( normal + ( lcHash33( lcR * 91.7 ) - 0.5 ) * 0.5 );
 		lcFlakeAmt = uLcPaint.x * ( 0.25 + 0.75 * metalnessFactor ) * step( 0.6, lcR.x ) * ( 1.0 - smoothstep( 12.0, 45.0, length( vViewPosition ) ) ) * ( 1.0 - lcDirt );
 		lcFlakeTint = mix( vec3( 1.0 ), diffuseColor.rgb / max( max( diffuseColor.r, max( diffuseColor.g, diffuseColor.b ) ), 1e-3 ), 0.5 );
+		}
 	}`;
 
 /** The flake's glint, in each direct light's own (shadowed) colour */
@@ -458,14 +469,43 @@ function forceUniformUpload(renderer: THREE.WebGLRenderer): void {
   renderer.state?.useProgram(null as unknown as WebGLProgram);
 }
 
-function hook(mesh: THREE.Mesh, state: CarSurfaceState): void {
+/** The last hooked draw's material and the renderer's draw count after it (sameMaterialBound) */
+const lastDraw = newDrawMark();
+
+function hook(mesh: THREE.Mesh, state: CarSurfaceState, clean = false): void {
   meshCars.set(mesh, state);
   if (nodePatchesActive()) return; // WebGPU reads the values per draw itself
   const before = mesh.onBeforeRender;
   const after = mesh.onAfterRender;
+  if (leverOptIn("uniforms")) {
+    // three uploads a material's uniforms when the draw's material differs from the last draw's (and in each render
+    // call's first draw of it): the values only need forcing in when this draw follows a draw of the same material
+    // that had other values (another car's, or the driver's clean ones), which the opaque list's sort by material
+    // makes one force per car per shared material, not two per draw
+    mesh.onBeforeRender = function (renderer, scene, camera, geometry, material, group) {
+      before.call(this, renderer, scene, camera, geometry, material, group);
+      const u = materialUniforms.get(material);
+      if (!u) return;
+      const g = u.uLcGrime.value;
+      if (!clean && state.dirty && detailOn) {
+        if (g.equals(state.grime) && u.uLcGrimePlane.value.equals(state.plane)) return;
+        g.copy(state.grime);
+        u.uLcGrimePlane.value.copy(state.plane);
+      } else {
+        if (g.equals(ZERO4)) return;
+        g.set(0, 0, 0, 0);
+      }
+      if (sameMaterialBound(lastDraw, renderer, material)) forceUniformUpload(renderer);
+    };
+    mesh.onAfterRender = function (renderer, scene, camera, geometry, material, group) {
+      after.call(this, renderer, scene, camera, geometry, material, group);
+      markDraw(lastDraw, renderer, material);
+    };
+    return;
+  }
   mesh.onBeforeRender = function (renderer, scene, camera, geometry, material, group) {
     before.call(this, renderer, scene, camera, geometry, material, group);
-    if (!state.dirty || !detailOn) return;
+    if (clean || !state.dirty || !detailOn) return;
     const u = materialUniforms.get(material);
     if (!u) return;
     u.uLcGrime.value.copy(state.grime);
@@ -507,7 +547,16 @@ const _rel = new THREE.Matrix4();
 function scan(root: THREE.Object3D, s: CarSurfaceState): void {
   root.traverse((obj) => {
     const mesh = obj as THREE.Mesh;
-    if (!mesh.isMesh || SKIP_MESH.test(mesh.name)) return;
+    if (!mesh.isMesh) return;
+    if (SKIP_MESH.test(mesh.name)) {
+      // the driver is never dirty: hooked clean where it shares a patched material with the car (uniforms lever),
+      // so a draw of it between the body's sets that material's values as the old reset after each draw did
+      if (leverOptIn("uniforms") && !s.hooked.has(mesh) && (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).some((m) => materialUniforms.has(m))) {
+        s.hooked.add(mesh);
+        hook(mesh, s, true);
+      }
+      return;
+    }
     let any = false;
     for (const mat of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
       const kind = kindOf(mat);

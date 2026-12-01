@@ -37,6 +37,7 @@ import { createTyreWrap, TYRE_WRAP_LAYOUT } from './tyre-wrap';
 import { applyNodePatch } from './node-patches';
 import { markPerCarCopy } from './car-pool-source';
 import { subdivideTyreTread } from './tyre-subdivide';
+import { leverOn } from './shader-levers';
 import {
   createTyreLookUniforms,
   followFieldTyreLook,
@@ -252,6 +253,8 @@ function injectDeform(vertexShader: string, withNormal: boolean): string {
       '#include <beginnormal_vertex>\n\tvec3 tyrePosN;\n\ttyreDeform(position, normal, tyrePosN, objectNormal);'
     );
   }
+  // With the normal path the position deformed there is the same: taken, not worked out twice per vertex
+  if (withNormal && leverOn("carpbr")) return out.replace('#include <begin_vertex>', '#include <begin_vertex>\n\ttransformed = tyrePosN;');
   return out.replace(
     '#include <begin_vertex>',
     '#include <begin_vertex>\n\tvec3 tyreNrm;\n\ttyreDeform(position, normal, transformed, tyreNrm);'
