@@ -431,6 +431,110 @@ export class SessionCalmTracker {
   }
 }
 
+/** Class-specific racecraft tendencies (tow patience, braking dive willingness, switchbacks, defense) */
+export interface RacecraftClassStyle {
+  /** Multiplier on straight-line pull-out distance (< 1 waits deeper in the slipstream) */
+  pullOutScale: number;
+  /** Additive adjustment to braking-zone pass feasibility share (+ = more assertive on the brakes) */
+  brakingShareAdd: number;
+  /** Willingness to execute wide-entry / inside-exit switchback moves */
+  switchbackBias: number;
+  /** Multiplier on defensive inside-cover strength */
+  defendScale: number;
+}
+
+const PROTOTYPE_IDS = new Set(['lc-lmdh', 'mtr-496r', 'chaparral-2d', 'chaparral-2d-67']);
+const OPEN_WHEEL_IDS = new Set(['lc26', 'lc25', 'f12026-car', 'f1-2007']);
+const GT_TOURING_IDS = new Set(['amg-gt3', 'nissan-r33-jgtc', 'nissan-r32-jtcc', 'bmw-m1-procar', 'porsche-934-rsr']);
+
+/** Returns class-appropriate racecraft style for a vehicle/class pair */
+export function racecraftStyleFor(classId: string, vehicleId?: string): RacecraftClassStyle {
+  if ((vehicleId && OPEN_WHEEL_IDS.has(vehicleId)) || (!vehicleId && classId === 'f1-2026')) {
+    return { pullOutScale: 0.92, brakingShareAdd: -0.04, switchbackBias: 1.15, defendScale: 1.0 };
+  }
+  if (vehicleId && PROTOTYPE_IDS.has(vehicleId)) {
+    return { pullOutScale: 0.95, brakingShareAdd: 0, switchbackBias: 1.1, defendScale: 1.0 };
+  }
+  if ((vehicleId && GT_TOURING_IDS.has(vehicleId)) || (!vehicleId && classId === 'gt3')) {
+    return { pullOutScale: 1.06, brakingShareAdd: 0.08, switchbackBias: 1.0, defendScale: 1.08 };
+  }
+  return { pullOutScale: 1.02, brakingShareAdd: 0.05, switchbackBias: 0.85, defendScale: 0.92 };
+}
+
+export type SwitchbackPhase = 'wide' | 'cutback';
+
+/**
+ * Whether an attacker should set up an over-under (switchback) manoeuvre into an upcoming slow/medium corner
+ * where the defender has compromised entry by closing the inside door.
+ */
+export function shouldStartSwitchback(opts: {
+  insideSign: number;
+  distToCornerM: number;
+  brakingZoneM: number;
+  cornerSpeedMs: number;
+  insideRoomM: number;
+  outsideRoomM: number;
+  passSpacingM: number;
+  aheadGapM: number;
+  carLenM: number;
+  skill: number;
+  switchbackBias: number;
+}): boolean {
+  if (opts.insideSign === 0 || !Number.isFinite(opts.distToCornerM)) return false;
+  if (opts.distToCornerM <= 15 || opts.distToCornerM > opts.brakingZoneM + 140) return false;
+  if (opts.cornerSpeedMs >= 44) return false;
+  if (opts.insideRoomM >= opts.passSpacingM + 0.4) return false;
+  if (opts.outsideRoomM < opts.passSpacingM) return false;
+  if (opts.aheadGapM <= 0.5 * opts.carLenM || opts.aheadGapM >= 22) return false;
+  return opts.skill >= 55 && opts.switchbackBias > 0.5;
+}
+
+/**
+ * Computes lateral aim and pace trim for an active over-under (switchback) move:
+ *  - 'wide': open up the corner entry on the outside with controlled entry speed
+ *  - 'cutback': cross back toward the inside late apex with an exit drive push
+ */
+export function switchbackTarget(opts: {
+  phase: SwitchbackPhase;
+  insideSign: number;
+  halfRoadM: number;
+  aheadLatM: number;
+  aheadGapM: number;
+  carLenM: number;
+  passSpacingM: number;
+  inCorner: boolean;
+  distToCornerM: number;
+}): { targetLatM: number; paceMult: number; phase: SwitchbackPhase } {
+  const edge = Math.max(0.5, opts.halfRoadM - 0.5);
+  const inside = opts.insideSign >= 0 ? 1 : -1;
+  const outside = -inside;
+  let phase: SwitchbackPhase = opts.phase;
+  if (phase === 'wide' && (opts.inCorner || opts.distToCornerM <= 25)) {
+    phase = 'cutback';
+  }
+  if (phase === 'wide') {
+    const wideDoor = outside * Math.max(0, opts.halfRoadM - 1.1);
+    const clearOutside = opts.aheadLatM + outside * Math.max(opts.passSpacingM, 2.6);
+    const pick = outside > 0 ? Math.max(wideDoor, clearOutside) : Math.min(wideDoor, clearOutside);
+    return {
+      targetLatM: Math.max(-edge, Math.min(edge, pick)),
+      paceMult: 0.985,
+      phase,
+    };
+  }
+  // cutback: aim back toward the inside late-apex while respecting clearance if the defender hasn't drifted wide yet
+  let target = inside * Math.max(0, opts.halfRoadM - 1.4);
+  if (opts.aheadGapM < opts.carLenM * 1.4 && Math.abs(target - opts.aheadLatM) < opts.passSpacingM) {
+    const clearInside = opts.aheadLatM + inside * opts.passSpacingM;
+    if (Math.abs(clearInside) <= edge) target = clearInside;
+  }
+  return {
+    targetLatM: Math.max(-edge, Math.min(edge, target)),
+    paceMult: 1.025,
+    phase,
+  };
+}
+
 /** Per AI car: what it remembers between frames for its racecraft */
 export class RacecraftMemory {
   /** Alongside, per other car's id */
@@ -459,6 +563,11 @@ export class RacecraftMemory {
   /** A pass called off: the car it was on (its id), and the race time a new try on it may start (passCooldownS) */
   public passRetryId: string | null = null;
   public passRetryAtS = 0;
+  /** Active over-under (switchback) manoeuvre target, phase, corner side, and end distance */
+  public switchbackTargetId: string | null = null;
+  public switchbackPhase: SwitchbackPhase | null = null;
+  public switchbackInsideSign = 0;
+  public switchbackUntilS = 0;
 
   public reset(): void {
     this.alongside.clear();
@@ -476,5 +585,9 @@ export class RacecraftMemory {
     this.backOffSide = 0;
     this.passRetryId = null;
     this.passRetryAtS = 0;
+    this.switchbackTargetId = null;
+    this.switchbackPhase = null;
+    this.switchbackInsideSign = 0;
+    this.switchbackUntilS = 0;
   }
 }

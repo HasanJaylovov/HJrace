@@ -64,8 +64,11 @@ import {
   passFeasible,
   pressureFactor,
   RacecraftMemory,
+  racecraftStyleFor,
   rollPressureMistake,
   SessionCalmTracker,
+  shouldStartSwitchback,
+  switchbackTarget,
   tightCorridorFactor,
   travelM,
   type AiMistakeEvent,
@@ -2621,8 +2624,9 @@ export class AiOpponentField implements AiRace {
       const alongsideSpace = this.rc.alongsideSpacingM + 0.35 * wetLevel;
       // (the autopilot with a player's caution toward every car: room and margins as for a player's car)
       const wary = pilot && this.rc.autopilotRacecraft >= 2;
+      const classStyle = racecraftStyleFor(this.classId, me.vehicleId);
       // (the autopilot covers no inside line)
-      const defend = pilot ? 0 : clamp(T.params.defend * this.mods.defendMult + 0.2 * this.aggressionOf(car), 0, 1);
+      const defend = pilot ? 0 : clamp((T.params.defend * this.mods.defendMult + 0.2 * this.aggressionOf(car)) * classStyle.defendScale, 0, 1);
 
       let ahead: FieldCar | null = null;
       let aheadGap = Infinity;
@@ -2786,6 +2790,22 @@ export class AiOpponentField implements AiRace {
       craft.wasInCorner = inCorner;
       if (craft.commitSide !== 0 && wrapHalf(me.sMeters - craft.commitUntilS, L) > 0) craft.commitSide = 0;
 
+      let switchbackPaceMult = 1;
+      if (
+        craft.switchbackTargetId !== null &&
+        (pilot ||
+          yellow ||
+          corridorNoPass ||
+          anyAlongside ||
+          roomFor !== null ||
+          !ahead ||
+          ahead.id !== craft.switchbackTargetId ||
+          wrapHalf(me.sMeters - craft.switchbackUntilS, L) > 0)
+      ) {
+        craft.switchbackTargetId = null;
+        craft.switchbackPhase = null;
+        craft.switchbackInsideSign = 0;
+      }
       if (ahead && targetLat === null) {
         const closing = me.vxMs - ahead.sim.vxMs;
         // About half a second at speed: the slipstream reaches that far, and a pass is set up from there
@@ -2811,6 +2831,57 @@ export class AiOpponentField implements AiRace {
               ? sampleGrid(ownCorners.v, me.sMeters + distToCorner, ownCorners.track.ds)
               : (this.track.getSampleAtDistance((me.sMeters + distToCorner) % L).optimalSpeedKmh / 3.6) * car.pace;
           const brakingZone = brakingDistanceM(me.vxMs, cornerV, effDecel);
+          const insideRoom = insideSign > 0 ? roomRight : insideSign < 0 ? roomLeft : Math.max(roomLeft, roomRight);
+          const outsideRoom = insideSign > 0 ? roomLeft : insideSign < 0 ? roomRight : Math.min(roomLeft, roomRight);
+          if (
+            !pilot &&
+            !yellow &&
+            !corridorNoPass &&
+            !anyAlongside &&
+            !lapping &&
+            car.clock.lapsDone >= 1 &&
+            wetLevel < 0.5 &&
+            craft.switchbackTargetId === null &&
+            shouldStartSwitchback({
+              insideSign,
+              distToCornerM: distToCorner,
+              brakingZoneM: brakingZone,
+              cornerSpeedMs: cornerV,
+              insideRoomM: insideRoom,
+              outsideRoomM: outsideRoom,
+              passSpacingM: passSpacing,
+              aheadGapM: aheadGap,
+              carLenM: CAR_LEN_M,
+              skill: this.skillLevel,
+              switchbackBias: classStyle.switchbackBias,
+            })
+          ) {
+            craft.switchbackTargetId = ahead.id;
+            craft.switchbackPhase = 'wide';
+            craft.switchbackInsideSign = insideSign;
+            craft.switchbackUntilS = (me.sMeters + distToCorner + 110) % L;
+          }
+          if (craft.switchbackTargetId === ahead.id && craft.switchbackPhase !== null) {
+            const sb = switchbackTarget({
+              phase: craft.switchbackPhase,
+              insideSign: craft.switchbackInsideSign,
+              halfRoadM: half,
+              aheadLatM: aLat,
+              aheadGapM: aheadGap,
+              carLenM: CAR_LEN_M,
+              passSpacingM: passSpacing,
+              inCorner,
+              distToCornerM: distToCorner,
+            });
+            craft.switchbackPhase = sb.phase;
+            targetLat = sb.targetLatM;
+            switchbackPaceMult = sb.paceMult;
+            if (sb.phase === 'cutback') {
+              craft.passTargetId = ahead.id;
+              craft.passSide = craft.switchbackInsideSign;
+              biasRate = Math.max(biasRate, PULL_OUT_RATE_MS * wetBiasScale);
+            }
+          } else {
           let side: number = chooseAttackSide({
             roomLeftM: roomLeft,
             roomRightM: roomRight,
@@ -2841,8 +2912,8 @@ export class AiOpponentField implements AiRace {
               speedMs: me.vxMs,
               distToCornerM: distToCorner,
               brakingZoneM: brakingZone,
-              // A bold driver will finish the pass deeper into the braking zone
-              brakingShare: 0.35 + 0.3 * Math.max(0, this.aggressionOf(car)),
+              // A bold driver (and GT/touring classes) will finish the pass deeper into the braking zone
+              brakingShare: clamp(0.35 + 0.3 * Math.max(0, this.aggressionOf(car)) + classStyle.brakingShareAdd, 0.15, 0.85),
               brakeGainM: itsZone - brakingZone,
             });
           const coolingDown = this.rc.passCooldownS > 0 && craft.passRetryId === ahead.id && this.raceTimeS < craft.passRetryAtS;
@@ -2856,7 +2927,9 @@ export class AiOpponentField implements AiRace {
             // pull-out distance alone, the car was still in line when it ran up to the gearbox, and the follow cap took
             // its speed away
             const moveS = passSpacing / PULL_OUT_RATE_MS;
-            const pullOut = this.rc.pullOutBaseM + Math.max(0, closing) * (this.rc.pullOutClosingS + moveS) + (Number.isFinite(distToCorner) ? 6 : 0);
+            const pullOut =
+              (this.rc.pullOutBaseM + Math.max(0, closing) * (this.rc.pullOutClosingS + moveS) + (Number.isFinite(distToCorner) ? 6 : 0)) *
+              classStyle.pullOutScale;
             const out = Math.abs(me.lateralOffsetM - aLatHere) > CAR_WID_M * 0.75;
             if (noseToTail > pullOut && !out && !holding) {
               targetLat = aLatHere;
@@ -2886,6 +2959,7 @@ export class AiOpponentField implements AiRace {
             }
             craft.passTargetId = null;
             speedCap = ahead.sim.vxMs + Math.max(-4, (aheadGap - followGap) * 0.5);
+          }
           }
         }
       }
@@ -3284,7 +3358,7 @@ export class AiOpponentField implements AiRace {
       const pastReach = this.rc.alongsideReachM > 0 ? Math.max(0, Math.abs(car.biasM) - cornerReach) : 0;
       const planOffLine = me.aiPlan && this.rc.planOffLinePace > 0 && tracksOwnPlanChecks(me.vehicleId ?? '') ? 1 - this.rc.planOffLinePace * Math.abs(car.biasM) : 1;
       const offLine = (me.aiPlan ? planOffLine : 1 - 0.012 * Math.abs(car.biasM)) * (1 - 0.015 * pastReach);
-      me.aiPaceScale = Math.min(me.aiPlan ? 1.03 : 1.035, planned * attackPush) * offLine * dirtyAirPenalty * yellowLift * blueLift * mistakePaceMult;
+      me.aiPaceScale = Math.min(me.aiPlan ? 1.03 : 1.035, planned * attackPush * switchbackPaceMult) * offLine * dirtyAirPenalty * yellowLift * blueLift * mistakePaceMult;
       me.aiSpeedCapMs = speedCap;
       me.aiTopSpeedOpen = yellowLift === 1 && blueLift === 1;
       car.hooks?.setSteerGain(T.at('steerGain', me.sMeters));
