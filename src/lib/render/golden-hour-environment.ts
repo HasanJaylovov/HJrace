@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import type { DepthPrepass } from "./depth-prepass";
 import { Sky } from "three/examples/jsm/objects/Sky.js";
 import { SunLight } from "three/examples/jsm/lights/SunLight.js";
 import { DRIVER_HEAD_LAYER, SHADOW_PROXY_LAYER } from "@/lib/render/layers";
@@ -1805,7 +1806,15 @@ type PostQuality = "low" | "medium" | "high";
  * 20.7 ms of 35.6 at 4K on an M4 Max, more than the sun's shadows), so Medium anti-aliases with FXAA as phones do
  * (measured 29 Nov 2026, _perf-measure/perf-preset-retune)
  */
-const postSamples = (q: PostQuality, msaa: boolean, touch: boolean): number => (!msaa || touch || q !== "high" ? 0 : 4);
+const postSamples = (q: PostQuality, msaa: boolean, touch: boolean): number => (!msaa || touch || q !== "high" ? 0 : highSamples);
+
+/** High's MSAA samples: 4, or 2 with the owner's `?lever-msaa2=on` on an Apple GPU (WebGL: drive-session.ts) */
+let highSamples = 4;
+
+/** High's MSAA sample count from now on (the next setQuality re-makes the buffers) */
+export function setHighSamples(samples: 2 | 4): void {
+  highSamples = samples;
+}
 
 /** `?aa=off|fxaa`: the post anti-aliasing forced either way, for measuring and comparing */
 const postAaOverride = (): "off" | "fxaa" | null => {
@@ -1913,12 +1922,47 @@ function sizeComposer(composer: EffectComposer, w: number, h: number): void {
   for (const pass of composer.passes) pass.setSize(w, h);
 }
 
+/**
+ * The scene pass with the circuit's depth pre-pass (depth-prepass.ts) between its clear and its draw, while the scene
+ * buffer is multisampled. Otherwise postprocessing's RenderPass.render as it is (this chain uses none of its selection,
+ * override material or depth blit)
+ */
+function withDepthPrepass(renderPass: RenderPass, composer: EffectComposer, scene: THREE.Scene, prepass: DepthPrepass): void {
+  const base = renderPass.render.bind(renderPass);
+  renderPass.render = (renderer, inputBuffer, outputBuffer, deltaTime, stencilTest) => {
+    const pass = renderPass as RenderPass & { selection: unknown; overrideMaterialManager: unknown };
+    if (!prepass.enabled || composer.multisampling <= 0 || pass.selection !== null || pass.overrideMaterialManager !== null || renderPass.renderToScreen) {
+      base(renderer, inputBuffer, outputBuffer, deltaTime, stencilTest);
+      return;
+    }
+    const camera = (renderPass as unknown as { camera: THREE.Camera }).camera;
+    const shadowMapAutoUpdate = renderer.shadowMap.autoUpdate;
+    const background = scene.background;
+    const clearPass = renderPass.getClearPass();
+    if (renderPass.isShadowMapDisabled()) renderer.shadowMap.autoUpdate = false;
+    if (renderPass.isBackgroundDisabled() || clearPass.overrideClearColor !== null) scene.background = null;
+    if (clearPass.enabled) clearPass.render(renderer, inputBuffer, outputBuffer);
+    renderer.setRenderTarget(inputBuffer);
+    const autoMatrices = scene.matrixWorldAutoUpdate;
+    try {
+      // (its render brought the scene's matrices up to date: the scene's own render needn't walk them again)
+      if (prepass.draw(renderer, scene, camera)) scene.matrixWorldAutoUpdate = false;
+      renderer.render(scene, camera);
+    } finally {
+      scene.matrixWorldAutoUpdate = autoMatrices;
+      scene.background = background;
+      renderer.shadowMap.autoUpdate = shadowMapAutoUpdate;
+    }
+  };
+}
+
 export function createPostFx(
   renderer: THREE.WebGLRenderer,
   scene: THREE.Scene,
   camera: THREE.Camera,
-  opts?: { multisampling?: number }
+  opts?: { multisampling?: number; depthPrepass?: DepthPrepass | null }
 ): PostFx {
+  const prepass = opts?.depthPrepass ?? null;
   // Shared by every chain: the sharpening and edge glow follow the settings, the contrast the night
   let sharpnessNow = 0;
   let contrastNow = GRADE_CONTRAST;
@@ -2023,6 +2067,7 @@ export function createPostFx(
     keepOutputNonMsaa(composer);
     const renderPass = new RenderPass(scene, cam);
     renderPass.needsDepthBlit = false;
+    if (prepass) withDepthPrepass(renderPass, composer, scene, prepass);
     const parts = { rcas: [] as RcasEffect[], grades: [] as DisplayGradeEffect[], aa: [] as HdrFxaaEffect[] };
     const ao = new ScreenAoPass(cam, depthReversed());
     ao.setMode(aoNow.on, aoNow.high, aoNow.debug);

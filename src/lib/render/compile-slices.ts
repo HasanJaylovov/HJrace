@@ -59,6 +59,13 @@ function objectKey(obj: Drawable): string {
  * and nothing is drawn. A render call whose materials all have a current program compiles nothing. With parallel compile the links then run off the main thread; drawn instead, each first use
  * waits for its link inside that one frame. The calls keep their render targets bound, as the draw would have them
  */
+let drawnCompiles = 0;
+
+/** Whether a draw is being turned into a compile right now (compileDrawn): the depth pre-pass stays out of it */
+export function compilingDrawn(): boolean {
+  return drawnCompiles > 0;
+}
+
 export function compileDrawn(renderer: THREE.WebGLRenderer, draw: () => void): void {
   const own = Object.prototype.hasOwnProperty.call(renderer, "render");
   const render = renderer.render;
@@ -85,9 +92,11 @@ export function compileDrawn(renderer: THREE.WebGLRenderer, draw: () => void): v
     });
     if (fresh) renderer.compile(scene, camera);
   };
+  drawnCompiles++;
   try {
     draw();
   } finally {
+    drawnCompiles--;
     if (own) renderer.render = render;
     else delete (renderer as { render?: unknown }).render;
   }

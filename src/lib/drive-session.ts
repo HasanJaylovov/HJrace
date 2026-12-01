@@ -63,6 +63,7 @@ import {
   createPostFx,
   nightShareOf,
   POST_LOOK,
+  setHighSamples,
 } from "@/lib/render/golden-hour-environment";
 import { createVenueNightLighting, type VenueNightLighting } from "@/lib/render/venue-night-lighting";
 import { createFloodLights, type FloodLights } from "@/lib/render/flood-lights";
@@ -73,7 +74,9 @@ import { applyCircuitNightLights, circuitNightSpec } from "@/lib/render/circuit-
 import { createCrowds, crowdsRequested, type CrowdTier, type Crowds } from "@/lib/render/crowds";
 import { createFlagPanels, flagPanelsRequested, type FlagCarPose, type FlagPanels } from "@/lib/render/flag-panels";
 import { FlashTimer, HeadlightButton } from "@/lib/input/headlight-button";
-import { lightCarByLamps, prepareCarForLamps } from "@/lib/render/car-lamp-light";
+import { floodPlayerOnly, lightCarByLamps, prepareCarForLamps } from "@/lib/render/car-lamp-light";
+import { leverOn, leverOptIn } from "@/lib/render/shader-levers";
+import { createDepthPrepass } from "@/lib/render/depth-prepass";
 import { createOpponentBeams, MAX_BEAMS, type OpponentBeams } from "@/lib/render/opponent-beams";
 import type { NightLightsGpu } from "@/lib/render/night-lights-gpu";
 import { sameConditions, type SessionConditions } from "@/lib/sim/weather";
@@ -183,7 +186,7 @@ import { compileBusy, compileIdle, compileProgress, compileRunning, compileWaiti
 import { opponentPoolsUnder } from "@/lib/render/opponent-instanced-pool";
 import { perCarCopiesMade } from "@/lib/render/car-pool-source";
 import { carFxPoolsUnder } from "@/lib/render/car-fx-pool";
-import { afterPaint, compileDrawn, compileShadowCasters, compileView, firstUsesAhead, hasParallelCompile } from "@/lib/render/compile-slices";
+import { afterPaint, compileDrawn, compileShadowCasters, compileView, compilingDrawn, firstUsesAhead, hasParallelCompile } from "@/lib/render/compile-slices";
 import { createBarePostFx } from "@/lib/render/bare-post";
 import { makeWetLamp, pickWetRoadBeams, pickWetRoadLamps, WET_BEAMS_BY_QUALITY, WET_LAMPS_BY_QUALITY, type WetLamp } from "@/lib/render/wet-road-lamps";
 import { StartupMonitor } from "@/lib/render/startup-monitor";
@@ -1836,6 +1839,8 @@ export class DriveSession {
      * physical sky (its GPU precompute), and a loading warm-up of what the camera sees rather than the whole circuit
      */
     const gpuClass = classifyRenderer(gpuName);
+    // The owner's option `?lever-msaa2=on` (shader-levers.ts): High's MSAA at 2x on an Apple GPU, WebGL only
+    setHighSamples(!prepared && leverOptIn("msaa2") && /apple/i.test(gpuName ?? "") ? 2 : 4);
     const { gentle } = safeStartPlan(readLossMemory(browserStore(), Date.now()), gpuClass);
     console.info(`[gpu] ${gpuName ?? "renderer not named"} (${gpuClass})${gentle ? ": gentle start" : ""}`);
     // Drawn on the CPU (graphics acceleration off or blocked): the menus say so once, with where the switch is
@@ -1942,8 +1947,8 @@ export class DriveSession {
 
     // Golden-hour sky dome, its baked PMREM environment, horizon fog and the cascaded sun shadow. On Medium and High
     // the physically based sky with volumetric clouds replaces the dome (physical-sky.ts); `?sky=classic` keeps the
-    // dome on every preset, and so does a gentle start. It is built once the loading's warm-up is done (settleWarmup),
-    // so its precompute never shares the GPU with the circuit's uploads
+    // dome on every preset, and so does a gentle start. It is built with the session's first frames on WebGL with
+    // parallel compile, with the loading's shaders step elsewhere (startSkyForWarmUp)
     markLoad("session: environment and its bake", programCount());
     const env = createGoldenHourEnvironment(renderer, scene, {
       // On WebGPU too (its twin from the kit), but not with `?bare`
@@ -2014,12 +2019,18 @@ export class DriveSession {
     // HUD rate always agree (and phones never allocate a 4x MSAA renderbuffer at startup).
     const touchGraphics = mobileClassGpu();
     markLoad("session: post chain", programCount());
+    // The circuit and the player's car drawn depth-only first into High's multisampled scene buffer on an Apple GPU,
+    // where ANGLE's multisampled draws shade every hidden layer (depth-prepass.ts; `?lever-prepass=off|on`,
+    // shader-levers.ts). WebGL only
+    const depthPrepass =
+      !webgpuKit && !bare && !touchGraphics && (leverOptIn("prepass") || (leverOn("prepass") && /apple/i.test(gpuName ?? ""))) ? createDepthPrepass(compilingDrawn) : null;
     const postFx = webgpuKit
       ? webgpuKit.createPostFx(renderer, scene, camera, { look: POST_LOOK, touch: touchGraphics, multisampling: touchGraphics ? 0 : undefined })
       : bare
       ? createBarePostFx(renderer, scene, camera)
       : createPostFx(renderer, scene, camera, {
           multisampling: touchGraphics ? 0 : undefined,
+          depthPrepass,
         });
     // The colour grade's look for the weather, the time and the circuit (grade-lut.ts), baked as they change
     const gradeLut = createGradeLut();
@@ -2231,7 +2242,8 @@ export class DriveSession {
       const mode = lampSpec?.mode ?? "floodlit";
       // WebGL Medium / High: the nearest lamps as real lights on the cars (the count is fixed for the session)
       const startQuality = renderQuality(settings.graphics.quality);
-      const floodCount = startQuality === "high" ? FLOOD.webglLightsHigh : startQuality === "medium" ? FLOOD.webglLightsMedium : 0;
+      // (the owner's option `?lever-flood2=on`: High's two nearest lamps, shader-levers.ts)
+      const floodCount = startQuality === "high" ? (leverOptIn("flood2") ? 2 : FLOOD.webglLightsHigh) : startQuality === "medium" ? FLOOD.webglLightsMedium : 0;
       const flood = !webgpuKit && nightLights === null && floodCount > 0 && !touchGraphics && lightingOn("flood");
       venueNight = createVenueNightLighting(root, track, track.nightLighting ?? {}, {
         mode,
@@ -2471,6 +2483,7 @@ export class DriveSession {
     void builtCircuit.trackRoot.then((root) => {
       if (disposed) return;
       trackRoot = root;
+      depthPrepass?.setRoot(root);
       // A circuit baked with occlusion (scripts/tracks/bake-ao.mjs) draws it; one without draws as before
       if (lightingOn("bakedao") && installVertexOcclusion([root], BAKED_AO.directShare)) console.info("[light] baked occlusion on the circuit");
       ensureVenueNight(root);
@@ -2607,6 +2620,9 @@ export class DriveSession {
       reflectionProbe.track(rig.root);
       addContactShadow(rig.root, def.physics);
       scene.add(rig.root);
+      depthPrepass?.setCar(rig.root);
+      // (the owner's option `?lever-floodplayer=on`: the floodlights light this car alone)
+      floodPlayerOnly.root = rig.root;
       return rig;
     };
     let carRig = createCarRig(carIdNow);
@@ -3143,6 +3159,18 @@ export class DriveSession {
         planPatch = { ...patch };
         this.applyGraphics();
         return planNow;
+      };
+      // Switches for A/B frame times in one session: the depth pre-pass (depth-prepass.ts), with or without the car,
+      // and the owner's look options (shader-levers.ts msaa2, floodplayer; flood2 through window.__lcFlood's count)
+      (window as unknown as { __lcKnob?: unknown }).__lcKnob = {
+        prepass: (on: boolean) => (depthPrepass ? (depthPrepass.enabled = on) : null),
+        prepassCar: (on: boolean) => (depthPrepass ? (depthPrepass.withCar = on) : null),
+        samples: (n: 2 | 4) => {
+          setHighSamples(n);
+          this.applyGraphics();
+          return n;
+        },
+        floodPlayer: (on: boolean) => (floodPlayerOnly.on = on),
       };
     }
     // Carried in from the last session: this one ending without a step leaves the next one rung better again
@@ -5825,6 +5853,13 @@ export class DriveSession {
       if (warmupStarted && assetProgress.get().tasks.some((t) => t.id === "shaders" && t.status === "failed")) settleWarmup();
     }, 2000);
     checkAssets();
+    // WebGL with parallel compile: the physical sky's precompute starts with the session, beside the downloads, not at
+    // the shaders' step. Its programs then link before the circuit's queue in ANGLE's workers, and its passes (the
+    // atmosphere's tables) run while the GPU waits on the downloads: started with the circuit's compile, they ran
+    // behind its links and then held the warm-up's texture runs, whose fences waited on them (perf/webgl-perf-8, M4 Max,
+    // High night race: Ready 0.7-1.4 s sooner from a cold shader cache, ~0.1 s warm). A gentle start keeps the classic
+    // sky; Firefox compiles on the main thread and keeps the order it had
+    if (parallelLinks && !gentle) requestAnimationFrame(() => startSkyForWarmUp());
 
     const animate = (nowMs: number) => {
       // Dev: a frame that took far longer than a frame is a stall worth knowing about (shader compiles, uploads, builds)
@@ -8454,6 +8489,7 @@ export class DriveSession {
       headlightCones.dispose();
       unsubscribeCarSkins();
       postFx.dispose();
+      depthPrepass?.dispose();
       gradeLut.dispose();
       // The wet road's probe uniform is shared module state: it must not hand this renderer's map to the next session
       setWetRoadProbe(null, scene.position, 0);

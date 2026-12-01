@@ -58,7 +58,22 @@ ${CAR_FLOOD_GLSL}
 /** Each patched material's uniform (black outside a lit car's draw) */
 const uniforms = new WeakMap<THREE.Material, { value: THREE.Color }>();
 
-function uniformFor(mat: THREE.Material): { value: THREE.Color } | null {
+/**
+ * The owner's option `?lever-floodplayer=on`: the floodlights light the player's car alone. The other cars' draws see
+ * a lamp count of 0 (the AI field's pool through its own count; a car drawn with its own meshes, whose materials the
+ * player's car of the same model shares, per draw). `on` may change at any time (`?profile`: window.__lcKnob)
+ */
+export const floodPlayerOnly: { on: boolean; root: THREE.Object3D | null } = { on: leverOptIn("floodplayer"), root: null };
+/** Whether the switch is wired into the draws at all: with the option, or for timing it (`?profile`) */
+const floodSwitchable = floodPlayerOnly.on || (typeof window !== "undefined" && new URLSearchParams(window.location.search).has("profile"));
+/** The pool's lamp count: none while the floodlights are the player's alone */
+const poolFloodCount = {
+  get value(): number {
+    return floodPlayerOnly.on ? 0 : carFloodUniforms.uLcFloodCount.value;
+  },
+};
+
+function uniformFor(mat: THREE.Material, pool = false): { value: THREE.Color } | null {
   const existing = uniforms.get(mat);
   if (existing) return existing;
   if (!(mat as THREE.MeshStandardMaterial).isMeshStandardMaterial) return null;
@@ -67,6 +82,7 @@ function uniformFor(mat: THREE.Material): { value: THREE.Color } | null {
   chainShaderPatch(mat, "car-lamp-v2", (shader) => {
     shader.uniforms.uLcLampLight = u;
     Object.assign(shader.uniforms, carFloodUniforms);
+    if (pool && floodSwitchable) shader.uniforms.uLcFloodCount = poolFloodCount;
     // A copy made with its source's hooks (cloneWithHooks) runs the source's patch first: this one only binds its own
     // light, as declaring it twice would not compile
     if (shader.vertexShader.includes("vLcLampLight")) return;
@@ -79,6 +95,8 @@ function uniformFor(mat: THREE.Material): { value: THREE.Color } | null {
 }
 
 interface CarState {
+  /** The car's rig */
+  root: THREE.Object3D;
   /** The light at the car now (linear irradiance) */
   light: THREE.Color;
   lit: boolean;
@@ -116,6 +134,30 @@ const lastDraw = newDrawMark();
 
 function hook(mesh: THREE.Mesh, state: CarState): void {
   meshCars.set(mesh, state);
+  hookLamps(mesh, state);
+  if (!floodSwitchable) return;
+  // The floodlights left out of another car's draw (floodPlayerOnly), put back after it
+  const before = mesh.onBeforeRender;
+  const after = mesh.onAfterRender;
+  let held = -1;
+  mesh.onBeforeRender = function (renderer, scene, camera, geometry, material, group) {
+    before.call(this, renderer, scene, camera, geometry, material, group);
+    const count = carFloodUniforms.uLcFloodCount;
+    if (!floodPlayerOnly.on || state.root === floodPlayerOnly.root || count.value === 0 || !uniforms.has(material)) return;
+    held = count.value;
+    count.value = 0;
+    forceUniformUpload(renderer);
+  };
+  mesh.onAfterRender = function (renderer, scene, camera, geometry, material, group) {
+    after.call(this, renderer, scene, camera, geometry, material, group);
+    if (held < 0) return;
+    carFloodUniforms.uLcFloodCount.value = held;
+    held = -1;
+    forceUniformUpload(renderer);
+  };
+}
+
+function hookLamps(mesh: THREE.Mesh, state: CarState): void {
   const before = mesh.onBeforeRender;
   const after = mesh.onAfterRender;
   if (leverOptIn("uniforms")) {
@@ -163,7 +205,7 @@ export function lightCarByLamps(root: THREE.Object3D, light: THREE.Color, nowMs:
   lampsUsed = true;
   let state = cars.get(root);
   if (!state) {
-    state = { light: new THREE.Color(0, 0, 0), lit: false, hooked: new WeakSet(), nextScanMs: 0 };
+    state = { root, light: new THREE.Color(0, 0, 0), lit: false, hooked: new WeakSet(), nextScanMs: 0 };
     cars.set(root, state);
   }
   const lit = Math.max(light.r, light.g, light.b) >= MIN_LIGHT;
@@ -200,7 +242,7 @@ export function carLampsInUse(): boolean {
 
 /** Patches one material for lamp light (the instanced pool's shared materials, which are on no car's mesh) */
 export function prepareLampMaterial(mat: THREE.Material): void {
-  uniformFor(mat);
+  uniformFor(mat, true);
 }
 
 /** Patches a car's materials for lamp light now (in the dark), so the shader compiles happen while loading */

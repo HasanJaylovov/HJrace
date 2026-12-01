@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { markMovesVertices } from "./depth-prepass";
 import type { BuiltTrackData } from "@/lib/track-data";
 import type { GroundQuery } from "@/lib/sim/f12026-car/TrackColliderQuery";
 import { POST_RE, forEachWorldTriangle, materialNames, placedMarshalStations, postsFromMeshes } from "./marshal-stations";
@@ -618,6 +619,8 @@ export function createCrowds(
 
   const uniforms = crowdUniforms;
   const material = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, metalness: 0, name: "LC_Crowd" });
+  // (its vertex stage places each spectator: the depth pre-pass leaves it out)
+  markMovesVertices(material);
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
