@@ -88,6 +88,7 @@
   "hub.about.links.faq": "Link to the documentation's frequently asked questions page. Keep it short (an abbreviation is fine); it sits in a row of small links.",
   "hub.about.links.stats": "Link to the public driving and leaderboard stats page.",
   "hub.about.links.privacy": "Link to the privacy page.",
+  "hub.about.links.terms": "Link to the terms of service page.",
   "downloads.platforms": "Heading of the list of operating systems the apps are made for.",
   "hub.facts.physics.label": "Label in the list of game facts: the physics simulation.",
   "hub.facts.racing.label": "Label in the list of game facts: the kinds of racing.",

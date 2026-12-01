@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { READ, SitePage, SiteSection, TEXT_LINK } from "@/components/home/SitePage";
 import { SupportButton } from "@/components/SupportButton";
 import { DonateButton, ModderName, ModderPicture, MonthlyButton, OutsideStore, PlayLink, SupporterBadgeSection, SupportGoal } from "@/components/support/support-parts";
-import { SITE_NAME } from "@/lib/site";
+import { CONTACT_EMAIL, SITE_NAME } from "@/lib/site";
 import { supportModders, worksLine, type ModderRole, type SupportModder } from "@/lib/support-page";
 
 // Where the title menu's and the home page's Donate lead: a note from me with my tip link, then the modders
@@ -57,6 +58,18 @@ export default function SupportPage() {
             <MonthlyButton />
             <DonateButton variant="secondary" />
           </div>
+          <p className="lc-hint m-0 text-[14px]">
+            Payments go through Buy Me a Coffee. Support is voluntary, monthly support can be cancelled anytime in your
+            Buy Me a Coffee account, and for refund questions you can email{" "}
+            <a href={`mailto:${CONTACT_EMAIL}`} className={TEXT_LINK}>
+              {CONTACT_EMAIL}
+            </a>
+            . See{" "}
+            <Link href="/terms#support" className={TEXT_LINK}>
+              terms
+            </Link>
+            .
+          </p>
         </OutsideStore>
         <p className={READ}>
           The game also wouldn’t be possible without the modders. Most of the circuits and cars here are their work, shared

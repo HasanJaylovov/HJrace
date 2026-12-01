@@ -1543,6 +1543,7 @@ export const TitleMenu: React.FC<TitleMenuProps> = (props) => {
                   // The press kit offers the other platforms' downloads: not in the App Store app
                   ...(APPLE_APP ? [] : ([["press", t("press"), withBasePath("/press")]] as const)),
                   ["privacy", t("privacy"), withBasePath("/privacy")],
+                  ["terms", t("terms"), withBasePath("/terms")],
                   ["docs", t("docs"), DOCS_URL],
                   ["github", "GitHub", REPO_URL],
                 ] as const

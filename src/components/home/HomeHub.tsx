@@ -1032,6 +1032,7 @@ export const HomeHub: React.FC<{ data: HomeData }> = ({ data: built }) => {
                       [tx("about.links.controls"), DOCS_CONTROLS_URL],
                       [tx("about.links.faq"), DOCS_FAQ_URL],
                       [tx("about.links.privacy"), withBasePath("/privacy")],
+                      [tx("about.links.terms"), withBasePath("/terms")],
                       ["GitHub", data.repoUrl],
                       // Not in the Android app (store-mode.ts)
                       ...(storeBuild ? [] : [[tx("about.links.support"), data.supportUrl]]),
@@ -1071,6 +1072,7 @@ export const HomeHub: React.FC<{ data: HomeData }> = ({ data: built }) => {
                 [td("signingPolicy"), RELEASE_LINKS.codeSigningPolicyUrl, true, ""],
                 [tm("stats"), withBasePath("/stats"), false, ""],
                 [tm("privacy"), withBasePath("/privacy"), false, ""],
+                [tm("terms"), withBasePath("/terms"), false, ""],
                 [tm("press"), withBasePath("/press"), false, ""],
               ] as const
             ).map(([label, href, external, hideBelow]) => (

@@ -47,6 +47,7 @@ export function AccountPageBody() {
 /** The page's heading and introduction, in the player's language like the account under it */
 export function AccountIntro() {
   const tx = useTranslations("settings.account");
+  const tm = useTranslations("menu.title");
   return (
     <SiteIntro title={tx("signedOut.title")}>
       <p className={LEAD}>{tx("page.intro")}</p>
@@ -58,6 +59,10 @@ export function AccountIntro() {
             </Link>
           ),
         })}
+        {" · "}
+        <Link href="/terms" className={TEXT_LINK}>
+          {tm("terms")}
+        </Link>
       </p>
     </SiteIntro>
   );

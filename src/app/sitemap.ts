@@ -3,9 +3,8 @@ import { SITE_URL } from "@/lib/site";
 
 export const dynamic = "force-static";
 
-// The home page, the game, the car and circuit lists, the download, stats, press, about, support, privacy and account
-// pages; the build date stands
-// in for when they last changed
+// The home page, the game, the car and circuit lists, the download, stats, press, about, support, privacy, terms and
+// account pages; the build date stands in for when they last changed
 export default function sitemap(): MetadataRoute.Sitemap {
   const now = new Date();
   return [
@@ -19,6 +18,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: `${SITE_URL}/about`, lastModified: now, changeFrequency: "monthly", priority: 0.4 },
     { url: `${SITE_URL}/support`, lastModified: now, changeFrequency: "monthly", priority: 0.3 },
     { url: `${SITE_URL}/privacy`, lastModified: now, changeFrequency: "monthly", priority: 0.2 },
+    { url: `${SITE_URL}/terms`, lastModified: now, changeFrequency: "monthly", priority: 0.2 },
     { url: `${SITE_URL}/account`, lastModified: now, changeFrequency: "monthly", priority: 0.2 },
   ];
 }

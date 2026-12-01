@@ -102,6 +102,10 @@ export default function AboutPage() {
           <Link href="/privacy" className={TEXT_LINK}>
             Privacy policy
           </Link>
+          {" · "}
+          <Link href="/terms" className={TEXT_LINK}>
+            Terms of service
+          </Link>
         </p>
       </SiteSection>
     </SitePage>
