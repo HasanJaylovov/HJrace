@@ -3,7 +3,7 @@ import { cloneWithHooks } from "./brake-glow";
 import { perCarCopyOf } from "./car-pool-source";
 import { prepareCarSurfaceMaterial } from "./car-surface";
 import { carLampsInUse, prepareLampMaterial } from "./car-lamp-light";
-import { applyNodePatch, nodePatchesActive } from "./node-patches";
+import { applyNodePatch } from "./node-patches";
 import { PORTED_OPPONENT_MICRO } from "./layers";
 import { patchShader, type ShaderPatch } from "./shader-patch";
 import { tyrePoolMaterial } from "./tyre-deformation";
@@ -451,10 +451,9 @@ export class OpponentCarPool {
   private sheet: LiverySheet | null = null;
   private readonly sheetU: { value: THREE.Texture } = { value: new THREE.Texture() };
   private sheetTile = 1024;
-  /** The models' far levels (car-far-lod.ts), by their key, and the instanced draw of each (dithered + WebGL opaque) */
+  /** The models' far levels (car-far-lod.ts), by their key, and the instanced draw of each */
   private readonly farModels = new Map<string, FarModel>();
   private readonly farBuckets = new Map<FarModel, Bucket>();
-  private readonly farOpaqueBuckets = new Map<FarModel, Bucket>();
   /** A car's size on its render target (px, its length) below which it starts onto its far level, and is wholly on it */
   private farStartPx = FAR_START_PX;
   private farFullPx = FAR_FULL_PX;
@@ -552,18 +551,13 @@ export class OpponentCarPool {
 
   /** The lamps' patch on every material the pool draws with now (a part keeps its bucket without asking for it again) */
   private lampEveryMaterial(): void {
-    const patch = (buckets: Iterable<Bucket>) => {
-      for (const b of buckets) {
-        for (const m of b.materials()) {
-          if (lampPrepared.has(m)) continue;
-          prepareLampMaterial(m);
-          lampPrepared.add(m);
-        }
+    for (const b of this.buckets.values()) {
+      for (const m of b.materials()) {
+        if (lampPrepared.has(m)) continue;
+        prepareLampMaterial(m);
+        lampPrepared.add(m);
       }
-    };
-    patch(this.buckets.values());
-    patch(this.farBuckets.values());
-    patch(this.farOpaqueBuckets.values());
+    }
   }
 
   /** Starts a frame's cars (their world matrices current) */
@@ -674,14 +668,11 @@ export class OpponentCarPool {
           // The baked mesh replaces the placeholder: its draw is made again with it, at once (hidden, no instances):
           // a compile of another view still to come (the reflection probe's, after the main view's on Firefox, where
           // the bake lands in between) finds the far level's material in the scene and builds its program there
-          for (const opaque of [false, true]) {
-            const map = opaque ? this.farOpaqueBuckets : this.farBuckets;
-            const old = map.get(m);
-            if (old) {
-              old.dispose();
-              map.delete(m);
-              this.farBucket(m, old.layers, opaque);
-            }
+          const old = this.farBuckets.get(m);
+          if (old) {
+            old.dispose();
+            this.farBuckets.delete(m);
+            this.farBucket(m, old.layers);
           }
           if (FAR_LOG) console.info(`[pool] far level ${m.id}: ${m.stats.srcTris} -> ${m.stats.tris} triangles, ${m.stats.verts} vertices, bake ${m.stats.bakeMs.toFixed(1)} ms`);
         };
@@ -705,10 +696,8 @@ export class OpponentCarPool {
   }
 
   /** The far level's instanced draw for `model` (its material prepared as the pool's others) */
-  private farBucket(model: FarModel, layers: number, opaque = false): Bucket {
-    const useOpaque = opaque && !nodePatchesActive();
-    const map = useOpaque ? this.farOpaqueBuckets : this.farBuckets;
-    const material = useOpaque ? model.opaqueMaterial : model.material;
+  private farBucket(model: FarModel, layers: number): Bucket {
+    const material = model.material;
     if (!this.prepared.has(material)) {
       this.prepared.add(material);
       prepareCarSurfaceMaterial(material);
@@ -717,10 +706,10 @@ export class OpponentCarPool {
       prepareLampMaterial(material);
       lampPrepared.add(material);
     }
-    let b = map.get(model);
+    let b = this.farBuckets.get(model);
     if (!b) {
       b = new Bucket(this.group, model.geometry, material, "far", layers, false, true, 0);
-      map.set(model, b);
+      this.farBuckets.set(model, b);
     }
     return b;
   }
@@ -732,7 +721,6 @@ export class OpponentCarPool {
   draw(camera: THREE.Camera, all = false, heightPx = 0): void {
     for (const b of this.buckets.values()) b.begin();
     for (const b of this.farBuckets.values()) b.begin();
-    for (const b of this.farOpaqueBuckets.values()) b.begin();
     const persp = (camera as THREE.PerspectiveCamera).isPerspectiveCamera ? (camera as THREE.PerspectiveCamera) : null;
     _proj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(this.group.matrixWorld);
     _frustum.setFromProjectionMatrix(_proj, camera.coordinateSystem);
@@ -742,7 +730,6 @@ export class OpponentCarPool {
     // (a cube camera's fov is -90: three flips its faces)
     const pxPerM = persp && heightPx > 0 ? (heightPx / (2 * Math.tan(THREE.MathUtils.degToRad(Math.abs(persp.fov)) / 2))) * Math.abs(persp.zoom || 1) : 0;
     const span = Math.max(1, this.farStartPx - this.farFullPx);
-    const webglOpaque = !nodePatchesActive();
     for (const car of this.frameCars) {
       if (!all && !seen(car.center, car.radius, far)) continue;
       let fade = 0;
@@ -755,26 +742,16 @@ export class OpponentCarPool {
         }
       }
       if (fade < 1 || all) for (let i = 0; i < car.count; i++) car.buckets[i].push(car.matrices, i * 16, car, car.owns[i], i * EXTRA);
-      if (all && fade > 0) {
-        // Warm up both the dithered handover program and (on WebGL) the discard-free opaque far program
-        this.farBucket(car.far!, car.layers, false).push(car.rootMatrix, 0, car, null, webglOpaque ? 0.5 : fade);
-        if (webglOpaque) this.farBucket(car.far!, car.layers, true).push(car.rootMatrix, 0, car, null, 1);
-      } else if (fade >= 1) {
-        this.farBucket(car.far!, car.layers, true).push(car.rootMatrix, 0, car, null, 1);
-      } else if (fade > 0) {
-        this.farBucket(car.far!, car.layers, false).push(car.rootMatrix, 0, car, null, fade);
-      }
+      if (fade > 0) this.farBucket(car.far!, car.layers).push(car.rootMatrix, 0, car, null, fade);
     }
     if (this.warm) this.drawWarm();
     for (const b of this.buckets.values()) b.end();
     for (const b of this.farBuckets.values()) b.end();
-    for (const b of this.farOpaqueBuckets.values()) b.end();
     if (FAR_LOG) {
       let parts = 0;
       let farN = 0;
       for (const b of this.buckets.values()) parts += b.count ? 1 : 0;
       for (const b of this.farBuckets.values()) farN += b.count;
-      for (const b of this.farOpaqueBuckets.values()) farN += b.count;
       this.lastDraws.push({ h: heightPx, pxPerM: +pxPerM.toFixed(1), partDraws: parts, farCars: farN, cars: this.frameCars.length });
       if (this.lastDraws.length > 24) this.lastDraws.shift();
     }
@@ -802,8 +779,6 @@ export class OpponentCarPool {
     this.buckets.clear();
     for (const b of this.farBuckets.values()) b.dispose();
     this.farBuckets.clear();
-    for (const b of this.farOpaqueBuckets.values()) b.dispose();
-    this.farOpaqueBuckets.clear();
     for (const m of this.farModels.values()) m.dispose();
     this.farModels.clear();
     for (const m of this.shared.values()) m.dispose();
@@ -816,7 +791,7 @@ export class OpponentCarPool {
   stats(): { draws: number; instances: number } {
     let draws = 0;
     let instances = 0;
-    for (const b of [...this.buckets.values(), ...this.farBuckets.values(), ...this.farOpaqueBuckets.values()]) {
+    for (const b of [...this.buckets.values(), ...this.farBuckets.values()]) {
       if (b.mesh.visible && b.mesh.count > 0) {
         draws++;
         instances += b.mesh.count;
