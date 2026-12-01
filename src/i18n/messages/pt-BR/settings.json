@@ -595,6 +595,10 @@
     "autoUpload": {
       "label": "Enviar melhores voltas automaticamente"
     },
+    "anonymousUsage": {
+      "label": "Compartilhar estatísticas anônimas de uso",
+      "hint": "Conta circuitos, carros, tempo guiado e abas abertas apenas em totais agregados. Nenhum nome, conta ou ID é enviado."
+    },
     "telemetryOut": {
       "label": "Telemetria UDP",
       "hint": "Envia telemetria ao vivo a um bridge local (dashboards, bass shakers)"
@@ -793,6 +797,7 @@
       "identityKeyHint": "Assina as voltas online. Faça backup para usar em outro navegador",
       "save": "Salvar",
       "load": "Carregar",
+      "privacy": "Privacidade",
       "telemetry": "Telemetria",
       "udpPort": "Porta UDP",
       "udpPortField": "Porta UDP",

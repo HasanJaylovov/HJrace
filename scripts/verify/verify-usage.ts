@@ -19,6 +19,7 @@ import { isUsageMode, sendUsage, USAGE_EXTRAS, USAGE_MODES, UsageClock, type Usa
 import { usageExtrasOf } from '../../src/lib/net/usage-modes';
 import { onChallenge, usageDevice, usageExtras, usageModeOf } from '../../src/lib/net/use-usage-counter';
 import { challengeAt } from '../../src/lib/net/weekly-challenge';
+import { parsePlayerSettings } from '../../src/lib/settings/player-settings';
 import { fakeD1 } from '../lib/fake-cloudflare';
 
 const failures: string[] = [];
@@ -327,6 +328,18 @@ async function main() {
     check('game: one request, keepalive, no cookies, a string body', calls.length === 1 && call.init.keepalive === true && call.init.credentials === 'omit' && typeof call.init.body === 'string' && JSON.parse(call.init.body).minutes === 3, JSON.stringify(call));
     check('game: nothing but circuit, car, mode, minutes, laps and the extras', Object.keys(JSON.parse(String(call?.init.body))).sort().join() === 'assists,device,input,laps,minutes,mode,trackId,vehicle,weather');
     check('game: no online side, nothing sent', calls.length === 1);
+
+    // Opt-out: discard drops the stretch under way, and anonymousUsage defaults on and respects false
+    const dropped: UsageLine[] = [];
+    let dt = 0;
+    const dc = new UsageClock((l) => dropped.push(l), () => dt);
+    dc.set(at, true);
+    dt += 120_000;
+    dc.lap();
+    dc.discard();
+    dc.end();
+    check('game: discard drops the stretch without reporting', dropped.length === 0);
+    check('game: anonymousUsage defaults true and parses false', parsePlayerSettings({}).profile.anonymousUsage === true && parsePlayerSettings({ profile: { anonymousUsage: false } }).profile.anonymousUsage === false);
   }
 
   // 5. Cloudflare's own numbers, from a stand-in for its GraphQL API --------------------------------------------------

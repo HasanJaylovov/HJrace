@@ -52,6 +52,11 @@ export class UsageClock {
     if (this.current) this.current.laps++;
   }
 
+  /** Drops the stretch under way without reporting it */
+  discard(): void {
+    this.current = null;
+  }
+
   /** Ends the stretch under way, reporting it when long enough */
   end(): void {
     const c = this.current;

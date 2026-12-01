@@ -595,6 +595,10 @@
     "autoUpload": {
       "label": "Bestzeiten automatisch hochladen"
     },
+    "anonymousUsage": {
+      "label": "Anonyme Nutzungsstatistiken teilen",
+      "hint": "Zählt Strecken, Fahrzeuge, Fahrzeit und geöffnete Tabs nur in Gesamtsummen. Kein Name, Konto oder keine ID wird gesendet."
+    },
     "telemetryOut": {
       "label": "UDP-Telemetrie",
       "hint": "Sendet Live-Telemetrie an lokale Bridge (Dashboards, Bass Shaker)"
@@ -793,6 +797,7 @@
       "identityKeyHint": "Signiert Online-Runden. Sichern, um ihn in einem anderen Browser zu nutzen",
       "save": "Speichern",
       "load": "Laden",
+      "privacy": "Datenschutz",
       "telemetry": "Telemetrie",
       "udpPort": "UDP-Port",
       "udpPortField": "UDP-Port",

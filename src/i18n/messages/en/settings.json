@@ -612,6 +612,10 @@
     "autoUpload": {
       "label": "Auto-upload best laps"
     },
+    "anonymousUsage": {
+      "label": "Share anonymous usage stats",
+      "hint": "Counts circuits, cars, time driven and tabs open in aggregate totals. No name, account or id is sent."
+    },
     "telemetryOut": {
       "label": "UDP telemetry",
       "hint": "Sends live telemetry to local bridge (dashboards, bass shakers)"
@@ -814,6 +818,7 @@
       "identityKeyHint": "Signs online laps. Back up to use on another browser",
       "save": "Save",
       "load": "Load",
+      "privacy": "Privacy",
       "telemetry": "Telemetry",
       "udpPort": "UDP port",
       "udpPortField": "UDP port",

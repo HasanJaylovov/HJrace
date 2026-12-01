@@ -299,6 +299,7 @@ const fieldHash = (field: string, value: unknown) => hashValue(accountShare(fiel
 export const LATER_ACCOUNT_MEMBERS: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {
   audio: { spotter: false, spotterVoice: "jim", spotterRadio: true },
   race: { pitStops: 0 },
+  profile: { anonymousUsage: true },
 };
 
 /**

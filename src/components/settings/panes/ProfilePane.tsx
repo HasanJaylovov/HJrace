@@ -12,7 +12,7 @@ import { CARS } from "@/lib/cars/car-registry";
 import { averageFinish, loadDriverStats, mostDriven, type DriverStats } from "@/lib/sim/driver-stats";
 import { TRACKS } from "@/lib/track-registry";
 import { SteamShortcut } from "@/components/launcher/SteamShortcut";
-import { autoUpload, telemetryOut } from "../defs";
+import { anonymousUsage, autoUpload, telemetryOut } from "../defs";
 import { useSettingsEnv } from "../env";
 import { SettingsCard } from "../fields";
 import { clearSavedData, resetAllSettings } from "../storage";
@@ -383,7 +383,8 @@ export function DataTab() {
           </SettingRow>
         </SettingsCard>
       ) : null}
-      <SettingsCard title={tx("telemetry")} rows={[telemetryOut]} first={!env.driverKey}>
+      <SettingsCard title={tx("privacy")} rows={[anonymousUsage]} first={!env.driverKey} />
+      <SettingsCard title={tx("telemetry")} rows={[telemetryOut]}>
         <PortRow />
       </SettingsCard>
       <SteamShortcut />

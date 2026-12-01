@@ -595,6 +595,10 @@
     "autoUpload": {
       "label": "Unggah otomatis lap terbaik"
     },
+    "anonymousUsage": {
+      "label": "Bagikan statistik penggunaan anonim",
+      "hint": "Menghitung sirkuit, mobil, waktu berkendara, dan tab terbuka sebagai total gabungan. Tidak ada nama, akun, atau ID yang dikirim."
+    },
     "telemetryOut": {
       "label": "Telemetri UDP",
       "hint": "Mengirim telemetri langsung ke bridge lokal (dasbor, bass shaker)"
@@ -793,6 +797,7 @@
       "identityKeyHint": "Menandatangani lap daring. Cadangkan untuk dipakai di browser lain",
       "save": "Simpan",
       "load": "Muat",
+      "privacy": "Privasi",
       "telemetry": "Telemetri",
       "udpPort": "Port UDP",
       "udpPortField": "Port UDP",

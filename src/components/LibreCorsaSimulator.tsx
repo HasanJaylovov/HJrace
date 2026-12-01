@@ -2650,6 +2650,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     lineWaterMm: trackEnvRef.current?.weather.lineWaterMm ?? 0,
     raceOver: telemetry.race?.phase === "finished",
     input: settings.device === "keyboard" && touchVisible ? "touch" : settings.device,
+    enabled: settings.profile.anonymousUsage,
   });
   // A newer build out while the game is open: the menus offer the reload (UpdateReady). It happens by itself only on
   // the first loading screen, or on the title screen with nothing open while the tab is out of view (build-update.ts)

@@ -4,6 +4,7 @@
  * counts the last minute's heartbeats and keeps nothing else. Only sent when the online side says the count is on.
  */
 import { useEffect } from "react";
+import { loadPlayerSettings, subscribePlayerSettings } from "@/lib/settings/player-settings";
 import { onlineUrl, watchOnlineConfig } from "./online-config";
 
 /** One heartbeat a minute per tab in view: the server counts a minute's worth */
@@ -28,23 +29,24 @@ function send(url: string): void {
   });
 }
 
-/** Sends the heartbeats for as long as the calling component (the game's page) is mounted */
+/** Sends the heartbeats for as long as the calling component (the game's page) is mounted and anonymous usage is on */
 export function useLiveHeartbeat(): void {
   useEffect(() => {
     const url = onlineUrl("/live");
     if (!url) return;
     let timer: ReturnType<typeof setTimeout> | null = null;
     let on = false;
+    let optedIn = loadPlayerSettings().profile.anonymousUsage;
     let live = true;
     const schedule = () => {
       if (timer !== null) clearTimeout(timer);
       timer = null;
-      if (!on || !live) return;
+      if (!on || !optedIn || !live) return;
       const wait = nextHeartbeatInMs(document.visibilityState !== "hidden", Date.now(), lastSentMs);
       if (wait === null) return;
       timer = setTimeout(() => {
         timer = null;
-        if (document.visibilityState === "hidden") return;
+        if (!on || !optedIn || !live || document.visibilityState === "hidden") return;
         send(url);
         schedule();
       }, wait);
@@ -54,10 +56,16 @@ export function useLiveHeartbeat(): void {
       on = online.config.live;
       schedule();
     });
+    const unsubSettings = subscribePlayerSettings((s) => {
+      if (optedIn === s.profile.anonymousUsage) return;
+      optedIn = s.profile.anonymousUsage;
+      schedule();
+    });
     document.addEventListener("visibilitychange", schedule);
     return () => {
       live = false;
       unwatch();
+      unsubSettings();
       document.removeEventListener("visibilitychange", schedule);
       if (timer !== null) clearTimeout(timer);
     };

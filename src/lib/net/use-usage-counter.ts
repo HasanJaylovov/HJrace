@@ -33,6 +33,8 @@ export interface UsageState {
   raceOver: boolean;
   /** What the car is driven with (touch: the on-screen controls on a keyboard setting) */
   input: NonNullable<UsageExtras["input"]>;
+  /** Player opt-in/out from Settings > Profile and data > Data (defaults to true) */
+  enabled?: boolean;
 }
 
 /** The kind of screen: a fine pointer is a desktop; a coarse one a phone below 600 px on its short side, else a tablet */
@@ -97,6 +99,10 @@ export function useUsageCounter(state: UsageState): void {
     const clock = clockRef.current;
     const s = stateRef.current;
     if (!clock || !s) return;
+    if (s.enabled === false) {
+      clock.discard();
+      return;
+    }
     scheduledRef.current = s.race === "mp" ? (scheduledRef.current ?? s.scheduledRace) : null;
     const visible = typeof document === "undefined" || document.visibilityState !== "hidden";
     if (!s.driving || !visible) {
@@ -114,7 +120,7 @@ export function useUsageCounter(state: UsageState): void {
 
   useEffect(() => {
     const clock = new UsageClock((line) => {
-      if (usageOn) sendUsage({ ...line, ...extrasRef.current });
+      if (usageOn && stateRef.current?.enabled !== false) sendUsage({ ...line, ...extrasRef.current });
     });
     clockRef.current = clock;
     activeClock = clock;
@@ -141,10 +147,10 @@ export function useUsageCounter(state: UsageState): void {
   }, [apply]);
 
   // Only what can change the stretch reaches the effect (the water only as wet or dry)
-  const { driving, paused, trackId, vehicle, race, scheduledRace, assists, realism, raceOver, input } = state;
+  const { driving, paused, trackId, vehicle, race, scheduledRace, assists, realism, raceOver, input, enabled = true } = state;
   const wet = state.lineWaterMm >= WET_LAP_WATER_MM;
   useEffect(() => {
-    stateRef.current = { driving, paused, trackId, vehicle, race, scheduledRace, assists, realism, wet, raceOver, input };
+    stateRef.current = { driving, paused, trackId, vehicle, race, scheduledRace, assists, realism, wet, raceOver, input, enabled };
     apply();
-  }, [apply, driving, paused, trackId, vehicle, race, scheduledRace, assists, realism, wet, raceOver, input]);
+  }, [apply, driving, paused, trackId, vehicle, race, scheduledRace, assists, realism, wet, raceOver, input, enabled]);
 }

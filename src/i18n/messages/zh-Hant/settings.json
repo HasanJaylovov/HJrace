@@ -595,6 +595,10 @@
     "autoUpload": {
       "label": "自動上傳最佳單圈"
     },
+    "anonymousUsage": {
+      "label": "分享匿名使用統計",
+      "hint": "僅以彙總總數計算賽道、賽車、駕駛時間與開啟的分頁。不傳送名稱、帳號或 ID。"
+    },
     "telemetryOut": {
       "label": "UDP 遙測",
       "hint": "將即時遙測傳送至本機 bridge（供外部儀錶板、低音震動器使用）"
@@ -793,6 +797,7 @@
       "identityKeyHint": "用於簽署線上單圈。可備份以供其他瀏覽器使用",
       "save": "儲存",
       "load": "載入",
+      "privacy": "隱私",
       "telemetry": "遙測",
       "udpPort": "UDP 連接埠",
       "udpPortField": "UDP 連接埠",

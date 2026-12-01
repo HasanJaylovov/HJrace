@@ -1317,6 +1317,13 @@ export const autoUpload = toggle({
   ...profile("autoUpload"),
 });
 
+export const anonymousUsage = toggle({
+  id: "anonymousUsage",
+  get label() { return rt("anonymousUsage.label"); },
+  hint: () => rt("anonymousUsage.hint"),
+  ...profile("anonymousUsage"),
+});
+
 export const telemetryOut = toggle({
   id: "telemetryOut",
   get label() { return rt("telemetryOut.label"); },

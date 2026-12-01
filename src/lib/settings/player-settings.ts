@@ -439,6 +439,8 @@ export interface DriverProfile {
   generated: boolean;
   /** New personal bests go on the online board by themselves (once the player has a name of their own) */
   autoUpload: boolean;
+  /** Anonymous driving totals (POST /api/usage) and live-count heartbeats (POST /api/live) */
+  anonymousUsage: boolean;
 }
 
 export const DEFAULT_PAD_TUNING: PadTuning = {
@@ -624,7 +626,14 @@ export const DEFAULT_AUDIO_SETTINGS: AudioSettings = {
   spotterRadio: true,
 };
 
-export const DEFAULT_DRIVER_PROFILE: DriverProfile = { name: "Driver", code: "DRV", color: "#E10600", generated: false, autoUpload: true };
+export const DEFAULT_DRIVER_PROFILE: DriverProfile = {
+  name: "Driver",
+  code: "DRV",
+  color: "#E10600",
+  generated: false,
+  autoUpload: true,
+  anonymousUsage: true,
+};
 
 /** Words for generated names; any pair plus " 999" fits the 16-character name limit */
 const NAME_WORDS = [
@@ -1083,6 +1092,7 @@ function parseProfile(v: unknown): DriverProfile {
     color: sanitizeColor(isStr(v.color) ? v.color : ""),
     generated: bool(v.generated, false),
     autoUpload: bool(v.autoUpload, true),
+    anonymousUsage: bool(v.anonymousUsage, true),
   };
 }
 
@@ -1232,10 +1242,26 @@ export function loadPlayerSettings(): PlayerSettings {
     const p = settings.profile;
     settings = {
       ...settings,
-      profile: { ...fresh, code: p.code === DEFAULT_DRIVER_PROFILE.code ? fresh.code : p.code, color: p.color },
+      profile: {
+        ...fresh,
+        code: p.code === DEFAULT_DRIVER_PROFILE.code ? fresh.code : p.code,
+        color: p.color,
+        autoUpload: p.autoUpload,
+        anonymousUsage: p.anonymousUsage,
+      },
     };
   }
   return settings;
+}
+
+const settingsListeners = new Set<(settings: PlayerSettings) => void>();
+
+/** Runs `fn` whenever this tab saves player settings; returns an unsubscribe function */
+export function subscribePlayerSettings(fn: (settings: PlayerSettings) => void): () => void {
+  settingsListeners.add(fn);
+  return () => {
+    settingsListeners.delete(fn);
+  };
 }
 
 export function savePlayerSettings(settings: PlayerSettings) {
@@ -1246,6 +1272,7 @@ export function savePlayerSettings(settings: PlayerSettings) {
   } catch {
     // Storage unavailable: the settings last for this session only
   }
+  for (const fn of settingsListeners) fn(settings);
 }
 
 export function loadOnboarded(): boolean {

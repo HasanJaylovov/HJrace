@@ -595,6 +595,10 @@
     "autoUpload": {
       "label": "Subir mejores vueltas automáticamente"
     },
+    "anonymousUsage": {
+      "label": "Compartir estadísticas anónimas de uso",
+      "hint": "Cuenta circuitos, coches, tiempo conducido y pestañas abiertas en totales agregados. No se envía nombre, cuenta ni ID."
+    },
     "telemetryOut": {
       "label": "Telemetría UDP",
       "hint": "Envía telemetría en vivo a un puente local (paneles, bass shakers)"
@@ -793,6 +797,7 @@
       "identityKeyHint": "Firma las vueltas en línea. Haz una copia para usarla en otro navegador",
       "save": "Guardar",
       "load": "Cargar",
+      "privacy": "Privacidad",
       "telemetry": "Telemetría",
       "udpPort": "Puerto UDP",
       "udpPortField": "Puerto UDP",

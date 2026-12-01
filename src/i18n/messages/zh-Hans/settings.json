@@ -612,6 +612,10 @@
     "autoUpload": {
       "label": "自动上传最佳单圈"
     },
+    "anonymousUsage": {
+      "label": "共享匿名使用统计",
+      "hint": "仅按汇总总数统计赛道、赛车、驾驶时长和打开的标签页。不发送名称、账号或 ID。"
+    },
     "telemetryOut": {
       "label": "UDP 遥测",
       "hint": "将即时遥测传送至本机 bridge（供外部仪表板、低音震动器使用）"
@@ -814,6 +818,7 @@
       "identityKeyHint": "用于签署线上单圈。可备份以供其他浏览器使用",
       "save": "储存",
       "load": "加载",
+      "privacy": "隐私",
       "telemetry": "遥测",
       "udpPort": "UDP 连接埠",
       "udpPortField": "UDP 连接埠",
