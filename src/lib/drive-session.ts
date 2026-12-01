@@ -2995,8 +2995,17 @@ export class DriveSession {
     // pools first: after three updates the world matrices, before anything is culled or drawn
     // The render's target height sizes the AI cars on it (their far level, car-far-lod.ts)
     if (new URLSearchParams(window.location.search).has("profile")) (window as unknown as { __lcVisualFx?: unknown }).__lcVisualFx = visualFx;
-    scene.onBeforeRender = (renderer, _scene, cam, target) =>
+    // WebGL: the probe's faces and the mirrors render without three's walk of the scene graph (the main render does it
+    // after them), so the first of them that draws in a frame brings the opponents (AI, online players, ghost) to this
+    // frame's poses; frames where none draws leave it to the main render
+    let offscreenPosesFresh = false;
+    scene.onBeforeRender = (renderer, _scene, cam, target) => {
+      if (!prepared && !scene.matrixWorldAutoUpdate && !offscreenPosesFresh) {
+        offscreenPosesFresh = true;
+        visualFx.group.updateMatrixWorld();
+      }
       visualFx.syncFxPool(cam, (target as unknown as THREE.RenderTarget | null)?.height ?? (renderer as { domElement?: HTMLCanvasElement }).domElement?.height ?? 0);
+    };
     // The opponents and the ghost reflect the world too
     reflectionProbe.track(visualFx.group);
     void visualFx.prewarm(carPhysics(carIdNow));
@@ -8045,6 +8054,7 @@ export class DriveSession {
           light: skyLight,
         });
         env.update(physics.worldPosition, camera);
+        offscreenPosesFresh = false;
         startupMonitor?.begin();
         // Not in the aerial tour or while paused (once primed): reflections are static when the scene is frozen
         // WebGPU: not while a queued precompile yields either (three leaves its target and MRT outputs bound then)
