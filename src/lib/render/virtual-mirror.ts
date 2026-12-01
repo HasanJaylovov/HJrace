@@ -9,7 +9,7 @@ import { darkenForOffscreen } from "./offscreen-lights";
  *
  * A rear-facing camera on the chassis (roof height, the car's own model hidden) renders into a 640x160 half-float
  * target (every second frame, or every frame at a low frame rate: `MirrorClock`). After the main post-processed frame, one screen quad draws that image into a rounded
- * rectangle through renderer.toneMapping (AgX) and the sRGB output transform, so it matches the main image. The quad
+ * rectangle through renderer.toneMapping (GT7 via CustomToneMapping) and the sRGB output transform, so it matches the main image. The quad
  * mirrors the image horizontally: a camera looking backwards has screen-right = the car's left, a mirror shows the
  * car's left on the left.
  */
