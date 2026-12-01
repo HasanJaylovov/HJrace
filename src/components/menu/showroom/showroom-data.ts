@@ -80,7 +80,7 @@ const rpmRound = (rpm: number) => Math.round(rpm / 50) * 50;
  * The languages whose horsepower is the metric one (their menu.showroom.hp unit: PS, ch, CV, cv, BG, 마력, 匹); the
  * others' (hp, حصان, mã lực) is mechanical. A new language's translator notes say which it is
  */
-const METRIC_HP_LOCALES = new Set(["de", "fr", "it", "es", "pt-BR", "tr", "ko", "zh-Hant"]);
+const METRIC_HP_LOCALES = new Set(["de", "fr", "it", "es", "pt-BR", "tr", "ko", "zh-Hant", "zh-Hans"]);
 
 /** Everything the layouts show of the car, in the player's language */
 export function useShowroomModel(props: ShowroomProps): ShowroomModel {
