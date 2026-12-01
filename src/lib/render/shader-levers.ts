@@ -12,9 +12,12 @@
  *              the reflection probe
  *   asphalt    the circuit's shaders: the venue map not read by day, Low's tree bump and trackside detail
  *              derivatives skipped (uniform branches)
+ *   uniforms   the cars' per-draw dirt / wetness and lamp light (car-surface.ts, car-lamp-light.ts) forced into the
+ *              shared materials' programs only where the previous draw had the same material with other values, not
+ *              by a program reset round every draw (CPU)
  */
 
-export type ShaderLever = "shadow" | "shadowfar" | "spot" | "wetlamps" | "asphalt";
+export type ShaderLever = "shadow" | "shadowfar" | "spot" | "wetlamps" | "asphalt" | "uniforms";
 
 const cache = new Map<ShaderLever, boolean>();
 

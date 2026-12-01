@@ -1,5 +1,7 @@
 import * as THREE from "three";
+import { markDraw, newDrawMark, sameMaterialBound } from "./draw-mark";
 import { applyNodePatch, nodePatchesActive } from "./node-patches";
+import { leverOn } from "./shader-levers";
 import type { ShaderPatch } from "./shader-patch";
 import { looseSurfaceCode } from "@/lib/sim/tyre-slide-fx";
 
@@ -458,14 +460,43 @@ function forceUniformUpload(renderer: THREE.WebGLRenderer): void {
   renderer.state?.useProgram(null as unknown as WebGLProgram);
 }
 
-function hook(mesh: THREE.Mesh, state: CarSurfaceState): void {
+/** The last hooked draw's material and the renderer's draw count after it (sameMaterialBound) */
+const lastDraw = newDrawMark();
+
+function hook(mesh: THREE.Mesh, state: CarSurfaceState, clean = false): void {
   meshCars.set(mesh, state);
   if (nodePatchesActive()) return; // WebGPU reads the values per draw itself
   const before = mesh.onBeforeRender;
   const after = mesh.onAfterRender;
+  if (leverOn("uniforms")) {
+    // three uploads a material's uniforms when the draw's material differs from the last draw's (and in each render
+    // call's first draw of it): the values only need forcing in when this draw follows a draw of the same material
+    // that had other values (another car's, or the driver's clean ones), which the opaque list's sort by material
+    // makes one force per car per shared material, not two per draw
+    mesh.onBeforeRender = function (renderer, scene, camera, geometry, material, group) {
+      before.call(this, renderer, scene, camera, geometry, material, group);
+      const u = materialUniforms.get(material);
+      if (!u) return;
+      const g = u.uLcGrime.value;
+      if (!clean && state.dirty && detailOn) {
+        if (g.equals(state.grime) && u.uLcGrimePlane.value.equals(state.plane)) return;
+        g.copy(state.grime);
+        u.uLcGrimePlane.value.copy(state.plane);
+      } else {
+        if (g.equals(ZERO4)) return;
+        g.set(0, 0, 0, 0);
+      }
+      if (sameMaterialBound(lastDraw, renderer, material)) forceUniformUpload(renderer);
+    };
+    mesh.onAfterRender = function (renderer, scene, camera, geometry, material, group) {
+      after.call(this, renderer, scene, camera, geometry, material, group);
+      markDraw(lastDraw, renderer, material);
+    };
+    return;
+  }
   mesh.onBeforeRender = function (renderer, scene, camera, geometry, material, group) {
     before.call(this, renderer, scene, camera, geometry, material, group);
-    if (!state.dirty || !detailOn) return;
+    if (clean || !state.dirty || !detailOn) return;
     const u = materialUniforms.get(material);
     if (!u) return;
     u.uLcGrime.value.copy(state.grime);
@@ -507,7 +538,16 @@ const _rel = new THREE.Matrix4();
 function scan(root: THREE.Object3D, s: CarSurfaceState): void {
   root.traverse((obj) => {
     const mesh = obj as THREE.Mesh;
-    if (!mesh.isMesh || SKIP_MESH.test(mesh.name)) return;
+    if (!mesh.isMesh) return;
+    if (SKIP_MESH.test(mesh.name)) {
+      // the driver is never dirty: hooked clean where it shares a patched material with the car (uniforms lever),
+      // so a draw of it between the body's sets that material's values as the old reset after each draw did
+      if (leverOn("uniforms") && !s.hooked.has(mesh) && (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).some((m) => materialUniforms.has(m))) {
+        s.hooked.add(mesh);
+        hook(mesh, s, true);
+      }
+      return;
+    }
     let any = false;
     for (const mat of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
       const kind = kindOf(mat);

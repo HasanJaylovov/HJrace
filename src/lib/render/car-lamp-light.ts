@@ -1,5 +1,7 @@
 import * as THREE from "three";
 import { patchShader, type ShaderPatch } from "./shader-patch";
+import { markDraw, newDrawMark, sameMaterialBound } from "./draw-mark";
+import { leverOn } from "./shader-levers";
 import { chainShaderPatch } from "./venue-night-lighting";
 import { applyNodePatch } from "./node-patches";
 import { CAR_FLOOD_GLSL, CAR_FLOOD_PARS_GLSL, carFloodUniforms } from "./flood-lights";
@@ -109,10 +111,31 @@ function forceUniformUpload(renderer: THREE.WebGLRenderer): void {
   renderer.state?.useProgram(null as unknown as WebGLProgram);
 }
 
+/** The last hooked draw (draw-mark.ts) */
+const lastDraw = newDrawMark();
+
 function hook(mesh: THREE.Mesh, state: CarState): void {
   meshCars.set(mesh, state);
   const before = mesh.onBeforeRender;
   const after = mesh.onAfterRender;
+  if (leverOn("uniforms")) {
+    // The car's light set before its draws, forced in only after a draw of the same material with another light (another
+    // car's, or none): three uploads it at a change of material anyway (draw-mark.ts). WebGPU reads meshLight per draw
+    mesh.onBeforeRender = function (renderer, scene, camera, geometry, material, group) {
+      before.call(this, renderer, scene, camera, geometry, material, group);
+      const u = uniforms.get(material);
+      if (!u) return;
+      const want = state.lit ? state.light : BLACK;
+      if (u.value.equals(want)) return;
+      u.value.copy(want);
+      if ((renderer as THREE.WebGLRenderer).state && sameMaterialBound(lastDraw, renderer, material)) forceUniformUpload(renderer);
+    };
+    mesh.onAfterRender = function (renderer, scene, camera, geometry, material, group) {
+      after.call(this, renderer, scene, camera, geometry, material, group);
+      markDraw(lastDraw, renderer, material);
+    };
+    return;
+  }
   mesh.onBeforeRender = function (renderer, scene, camera, geometry, material, group) {
     before.call(this, renderer, scene, camera, geometry, material, group);
     if (!state.lit) return;
