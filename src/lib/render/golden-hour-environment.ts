@@ -12,11 +12,10 @@ import {
   EffectPass,
   type Pass,
   RenderPass,
-  ToneMappingEffect,
-  ToneMappingMode,
 } from "postprocessing";
 import { patchShader } from "./shader-patch";
 import { guardBloomInput, guardPmremSource } from "./finite-guard";
+import { Gt7ToneMappingEffect, installGt7ThreeToneMapping } from "./gt7-tone-mapping";
 import { PhysicalSky } from "./physical-sky";
 import { nightShareOfElevation, nightSkyGlsl, starShare } from "./night-sky";
 import { mobileClassGpu } from "@/lib/vr/headset";
@@ -43,14 +42,13 @@ import type { CloudsEffect } from "@takram/three-clouds";
  *     tonemapping chunk, so it does not apply renderer.toneMapping either.
  *     Its ENCODE_OUTPUT path ends in colorspace_fragment, which performs the
  *     single linear -> sRGB encode when the pass renders to screen.
- *   - Therefore AgX is applied by a ToneMappingEffect (mode AGX) placed in the
- *     final EffectPass, after bloom (High only) and before the display grade.
- *     It reads the three.js toneMappingExposure
- *     uniform, which WebGLRenderer pushes from renderer.toneMappingExposure
- *     (WebGLRenderer.js ~2751). Set exposure before the first render.
- *   - renderer.toneMapping is still set to AgX in configureRenderer, as
- *     requested. It has no effect on the composer path; it only matters for
- *     any object drawn straight to the canvas outside postFx.
+ *   - Therefore GT7 tone mapping is applied by a Gt7ToneMappingEffect placed in
+ *     the final EffectPass, after bloom (High only) and before DisplayGradeEffect.
+ *     Its update() syncs its exposure uniform from renderer.toneMappingExposure.
+ *     Set exposure before the first render.
+ *   - configureRenderer installs GT7 into THREE.ShaderChunk.tonemapping_pars_fragment
+ *     and sets renderer.toneMapping = THREE.CustomToneMapping, so any direct-to-screen
+ *     draw outside postFx (virtual rear-view mirror, WebXR) matches the composer.
  *
  * Deviations from the brief
  *   - PCFSoftShadowMap is removed in three r186 (WebGLShadowMap.js ~99 falls back
@@ -108,11 +106,14 @@ const FILL_INTENSITY = 0.13;
 const GROUND_ALBEDO = 0x3a3833;
 const GROUND_SKY_LIGHT = 0.6;
 const EXPOSURE = 1.15;
-/** Display-referred grade after AgX (DisplayGradeEffect): contrast and saturation gain */
-const GRADE_CONTRAST = 0.12;
-/** Reduced display contrast at full night so dark road edges and distant kerbs do not crush to pure #000000 */
-const GRADE_CONTRAST_NIGHT = 0.03;
-const GRADE_SATURATION = 0.18;
+/**
+ * Post-tonemap contrast & saturation grade (DisplayGradeEffect): zeroed under GT7 tone mapping
+ * because GT7's toe and ICtCp chroma preservation already supply crisp contrast and saturation
+ * without the grey midtone wash AgX needed a display-referred boost to counteract.
+ */
+const GRADE_CONTRAST = 0;
+const GRADE_CONTRAST_NIGHT = 0;
+const GRADE_SATURATION = 0;
 const SKY_TURBIDITY = 2.8;
 const SKY_RAYLEIGH = 1.8;
 /** Minimum time between environment re-bakes (s) */
@@ -317,7 +318,8 @@ function maxCanvasPixelRatio(renderer: THREE.WebGLRenderer): number {
 // ---------------------------------------------------------------------------
 
 export function configureRenderer(renderer: THREE.WebGLRenderer): void {
-  renderer.toneMapping = THREE.AgXToneMapping;
+  installGt7ThreeToneMapping();
+  renderer.toneMapping = THREE.CustomToneMapping;
   renderer.toneMappingExposure = EXPOSURE;
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
   renderer.shadowMap.enabled = true;
@@ -922,7 +924,7 @@ export function createGoldenHourEnvironment(
 
 /**
  * Zero-pass HDR-safe AMD FidelityFX RCAS (5-tap contrast-adaptive sharpening) merged directly into the terminal
- * EffectPass before AgX tone mapping. Compresses linear HDR luma via Reinhard sqrt so sun discs and bright glints
+ * EffectPass before GT7 tone mapping. Compresses linear HDR luma via Reinhard sqrt so sun discs and bright glints
  * never ring, fades out smoothly wherever clouds or bloom modified the pixel vs `inputBuffer`, and skips all 4
  * neighbour taps via a uniform branch when `uSharpness <= 0.001` (native resolution).
  */
@@ -1002,6 +1004,10 @@ uniform vec3 uEdgeColor;
 void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
   // Reject non-finite HDR samples before gamma/grade (clamp(NaN) is undefined in GLSL and draws black blocks)
   vec3 safeIn = (any(isnan(inputColor.rgb)) || any(isinf(inputColor.rgb))) ? vec3(0.0) : clamp(inputColor.rgb, 0.0, 1.0);
+  if (abs(uContrast) < 1e-4 && abs(uSaturation) < 1e-4 && uEdgeGlow <= 0.0) {
+    outputColor = vec4(safeIn, 1.0);
+    return;
+  }
   // grade in a perceptual (gamma 2.2) space so the contrast pivots on mid-grey as seen, then back to linear
   vec3 c = pow(safeIn, vec3(1.0 / 2.2));
   c = (c - 0.5) * (1.0 + uContrast) + 0.5;
@@ -1132,14 +1138,9 @@ export function createPostFx(
   /** The sky the main chain composites (setClouds), and how to give another camera its own */
   let skySource: (PostFxSky & { createView?: (camera: THREE.Camera) => PostFxSkyView }) | null = null;
 
-  // One merged pass to the screen: bloom runs on linear HDR, then AgX, then the grade.
-  // AgX is applied here because EffectPass ignores renderer.toneMapping. It keeps highlights but reads flat and grey on
-  // its own (the scanned circuits' bland, hazy look): a light display-referred grade after it puts back some contrast
-  // and colour, with alpha forced to 1 and the result clamped (postprocessing's stock BrightnessContrast /
-  // HueSaturation effects turned the low-alpha texels blended foliage, fences and decals leave in the buffer into
-  // white specks). The grade had a pass of its own; here it runs the same code without the round trip through a
-  // half-float buffer (whose rounding was the only difference), a full-screen write and read saved per frame,
-  // multisampled on High and Medium.
+  // One merged pass to the screen: bloom runs on linear HDR, then RCAS, then GT7 Color Volume tone mapping,
+  // then DisplayGradeEffect (which forces opaque alpha, clamps non-finite pixels, and draws the off-track edge glow;
+  // when grade contrast/saturation are 0 and edge glow is off it bypasses the gamma round-trip).
   // The RCAS & grade effects of each terminal pass: sharpness and edge glow are synced across all of them
   const toneMapAndGrade = (chain: Pick<Chain, "rcas" | "grades">) => {
     const rcas = new RcasEffect(sharpnessNow);
@@ -1149,7 +1150,7 @@ export function createPostFx(
       grade.setEdgeGlow(edgeGlowSteady ? 1 : edgeGlowLevel(performance.now() - edgeGlowSinceMs), edgeGlowColor ?? undefined);
     }
     chain.grades.push(grade);
-    return [rcas, new ToneMappingEffect({ mode: ToneMappingMode.AGX }), grade];
+    return [rcas, new Gt7ToneMappingEffect(renderer.toneMappingExposure), grade];
   };
 
   // `outputBuffer` only ever receives fullscreen post passes (cloudsPass on High), never 3D geometry, so keeping its
@@ -1217,7 +1218,7 @@ export function createPostFx(
   // Volumetric clouds (physical sky only, added by setClouds):
   // - On High (with bloom): `cloudsPass` composites clouds into the non-MSAA `outputBuffer` before `bloomPass`, so
   //   bright cloud edges bloom too.
-  // - On Medium / non-bloom: `cloudsPlainPass` merges clouds + AgX + display grade into ONE fullscreen pass straight
+  // - On Medium / non-bloom: `cloudsPlainPass` merges clouds + RCAS + GT7 tone mapping + display grade into ONE fullscreen pass straight
   //   to screen, eliminating the intermediate HalfFloat write+read round-trip (and when MSAA is off, reading
   //   `inputBuffer.depthTexture` directly with zero depth-copy blits).
   const addClouds = (chain: Chain, next: PostFxSky) => {

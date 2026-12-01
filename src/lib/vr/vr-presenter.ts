@@ -12,7 +12,7 @@ import { HeadsetButtons, type VrPauseInput, XrPadMapper } from "./xr-pad";
  *   and facing the car's nose when the session starts, when the headset recentres itself, and when the player asks.
  *   Only the heading is taken from the head: the horizon stays level whatever the head's tilt was (osgXR's recentre).
  * - Frame: drawn straight into the headset's eye buffers. The post-processing composer cannot draw per eye (pmndrs
- *   postprocessing has no XR support), so the headset gets the scene with three's own AgX tone mapping.
+ *   postprocessing has no XR support), so the headset gets the scene with three's CustomToneMapping (GT7).
  * - Rate and load on standalone headsets: 72 Hz where offered (Quest 2 starts at 90), medium foveation (three's
  *   default is the strongest), and the player's render resolution as the eye buffers' scale.
  */
