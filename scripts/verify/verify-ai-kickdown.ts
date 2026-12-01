@@ -15,6 +15,7 @@
  *
  * Usage: npx tsx scripts/verify/verify-ai-kickdown.ts
  */
+import '../lib/needs-rise';
 import { AI_DRIVERS, AiOpponentField } from '../../src/lib/sim/ai-opponents';
 import { createSuzukiLianaSim } from '../../src/lib/sim/road/SuzukiLianaSim';
 import { createAmgGt3Sim } from '../../src/lib/sim/gt3/AmgGt3Sim';

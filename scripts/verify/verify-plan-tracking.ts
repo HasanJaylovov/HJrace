@@ -5,6 +5,7 @@
  *
  *   npx tsx scripts/verify/verify-plan-tracking.ts
  */
+import '../lib/needs-rise';
 import { readFileSync } from 'node:fs';
 import { planCheckFor, racingLineFor, setActiveTrack, type AiPlanCheck, type RawTrackJson } from '../../src/lib/track-data';
 import { PLAN_LOOK_S, PLAN_LOOK_S_DEFAULT, planLookS, tracksOwnPlanChecks } from '../../src/lib/sim/ai/plan-tracking';

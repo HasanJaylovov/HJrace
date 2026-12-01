@@ -15,6 +15,7 @@ import {
   VERTEX_PATCHES,
 } from '../../src/lib/render/scenery-detail';
 import { existsSync, readFileSync, statSync } from 'node:fs';
+import { noteSkip } from '../lib/hosted-files';
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { SCENERY_CREDITS, type SceneryCredit } from '../../src/lib/render/scenery-credits';
@@ -97,6 +98,12 @@ check('a non-tree mesh is refused', !prepareTreeGeometry(new THREE.PlaneGeometry
 console.log('Instanced foliage (public/tracks/rwanda_official/scenery/foliage.glb)');
 void (async () => {
   const FOLIAGE = 'public/tracks/rwanda_official/scenery/foliage.glb';
+  // RISE Motordrome is hosted on librecorsa.org (npm run fetch-dev-content fetches it): the rest needs its foliage
+  if (!existsSync(FOLIAGE)) {
+    noteSkip('the instanced foliage and the checks after it', FOLIAGE);
+    console.log(`\nAll ${passed} scenery checks passed.`);
+    return;
+  }
   check('foliage GLB is there', existsSync(FOLIAGE));
   const bytes = statSync(FOLIAGE).size;
   check('foliage GLB stays small', bytes < 3e6, `${(bytes / 1e6).toFixed(2)} MB`);

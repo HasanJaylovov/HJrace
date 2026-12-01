@@ -7,6 +7,7 @@
  * no textures), then runs config, collider, static, straight-line, braking, cornering, DRS, ERS and
  * full-lap checks.
  */
+import '../lib/needs-rise';
 import * as THREE from 'three';
 import { getActiveTrackData, RWANDA_DRS_ZONES, RWANDA_SPAWN_GRID } from '../../src/lib/track-data';
 import { Lut } from '../../src/lib/sim/lut';

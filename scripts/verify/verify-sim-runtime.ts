@@ -9,6 +9,7 @@
  * once, a press is one press, every force-feedback sample arrives once, the clock stops when the game stops driving,
  * and the page takes the car back where the simulation had it.
  */
+import '../lib/needs-rise';
 import * as THREE from 'three';
 import { setLc26OnRigidBody } from '../../src/lib/cars/lc26-engine';
 import { vehicleModelSpec } from '../../src/lib/cars/vehicle-models';

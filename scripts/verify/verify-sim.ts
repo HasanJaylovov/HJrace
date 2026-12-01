@@ -1,3 +1,4 @@
+import '../lib/needs-rise';
 import { DEFAULT_TRACK_ID, getActiveTrackData, TURN_METADATA } from '../../src/lib/track-data';
 import { F1Physics2026, floorStallFactorForClearance } from '../../src/lib/f1-physics-2026';
 import {

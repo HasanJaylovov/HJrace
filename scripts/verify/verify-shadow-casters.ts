@@ -10,6 +10,7 @@
  *
  *   npx tsx scripts/verify/verify-shadow-casters.ts
  */
+import "../lib/needs-rise";
 import * as THREE from "three";
 import { readFileSync } from "node:fs";
 import { castShadowExtra, isShadowExcluded, SHADOW_RECEIVE_ONLY, shouldMeshCastShadow } from "../../src/lib/scene-builder";

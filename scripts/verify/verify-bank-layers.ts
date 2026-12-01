@@ -180,8 +180,12 @@ function mixingMaths(): void {
 }
 
 async function bankWithoutSections(): Promise<void> {
-  console.log("\n2. A bank without the sections ignores the new inputs (the 2026 prototype's, in the repository)");
+  console.log("\n2. A bank without the sections ignores the new inputs (the 2026 prototype's, hosted on librecorsa.org)");
   const dir = "/cars/f12026/audio/";
+  if (!existsSync(join("public", dir, "manifest.json"))) {
+    noteSkip("the 2026 prototype's bank", join("public", dir, "manifest.json"));
+    return;
+  }
   const m = JSON.parse(readFileSync(join("public", dir, "manifest.json"), "utf8")) as Lc26AudioManifest;
   check("its manifest has no driveline, mgu, loadFilter or viewTone section", !m.driveline && !m.mgu && !m.loadFilter && !m.viewTone);
   const { bank, loaded, inside } = await loadBank(dir, "int");

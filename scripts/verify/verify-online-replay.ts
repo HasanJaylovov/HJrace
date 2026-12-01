@@ -12,6 +12,7 @@
  *
  * Run: npx tsx scripts/verify/verify-online-replay.ts
  */
+import '../lib/needs-rise';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { getActiveTrackData } from '../../src/lib/track-data';

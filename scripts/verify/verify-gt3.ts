@@ -6,6 +6,7 @@
  * Straight line, braking, cornering on flat ground, ABS / TC through the simulator adapter, then autopilot laps
  * on the real Rwanda colliders. The ranges are what a GT3 car does, not tuned to these numbers (see `AmgGt3Config`).
  */
+import '../lib/needs-rise';
 import { SIM_REALISM_FLAGS } from '../../src/lib/sim/sim-realism';
 import * as THREE from 'three';
 import { getActiveTrackData } from '../../src/lib/track-data';

@@ -7,6 +7,7 @@
  *
  *   npx tsx scripts/verify/verify-car-physics-wave2.ts
  */
+import '../lib/needs-rise';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import * as THREE from 'three';

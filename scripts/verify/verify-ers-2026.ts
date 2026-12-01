@@ -17,6 +17,7 @@
  *
  *   npx tsx scripts/verify/verify-ers-2026.ts
  */
+import '../lib/needs-rise';
 import { existsSync, readFileSync } from 'node:fs';
 import {
   BOOST_RAMP_WPS,
