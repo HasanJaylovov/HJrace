@@ -2584,7 +2584,8 @@ export class DriveSession {
               livery,
               physics.tireCompound,
               def.physics === "lc25" ? LC25_MODEL_URL : LC26_MODEL_URL,
-              def.physics === "lc25" ? { chassis: model.rigConfig.chassis } : undefined
+              // WebGL: the model's rigid bodywork casts through a simplified twin, as a ported car's
+              { ...(def.physics === "lc25" ? { chassis: model.rigConfig.chassis } : {}), shadowTwin: !prepared }
             );
       rig.setLivery(livery);
       rig.setTireCompound(physics.tireCompound);
