@@ -24,7 +24,7 @@ import {
 } from "@/lib/track-data";
 import { getTrackInfo } from "@/lib/track-registry";
 import type { ChassisSetup } from "@/lib/sim/car-setup";
-import { pendingRaceSetupKeys, raceStartKindOf, type RaceSetup } from "@/lib/sim/race-setup";
+import { pendingRaceSetupKeys, raceStartKindOf, type RaceSetup, type RaceStartKind } from "@/lib/sim/race-setup";
 import { EngineersGarage } from "@/components/menu/EngineersGarage";
 import type { LibraryProps } from "@/components/menu/ContentBrowser";
 import { ConditionsPanel, type ConditionsPanelProps } from "@/components/menu/ConditionsPanel";
@@ -122,6 +122,8 @@ export interface PauseMenuProps extends MultiplayerPanelProps {
    * absent where the race runs on another setup (a career round, the weekly race)
    */
   appliedRaceSetup?: RaceSetup | null;
+  /** The start Restart race gives when the race on track has its own (the weekly race's); absent: the race setup's */
+  restartStart?: RaceStartKind;
   onChangeRaceSetup?: (patch: Partial<RaceSetup>) => void;
   /** The chosen car, and the vehicle model it drives on (setups and records are per vehicle model) */
   carId: CarId;
@@ -331,7 +333,8 @@ export const PauseMenu: React.FC<PauseMenuProps> = (props) => {
     [leaderboardPanel, mpRace, career, props.careerDrive, conditionsPanel, displayPanel, phoneScreen, props.reportFacts, tx]
   );
 
-  const startWord = raceSetup && raceStartKindOf(raceSetup) === "rolling" ? tx("actions.rollingStart") : tx("actions.standingStart");
+  const restartKind = props.restartStart ?? (raceSetup ? raceStartKindOf(raceSetup) : "standing");
+  const startWord = restartKind === "rolling" ? tx("actions.rollingStart") : tx("actions.standingStart");
   const actions: { id: string; label: string; detail?: string; highlight?: boolean; icon: IconName; run: () => void }[] = useMemo(
     () => [
       ...(canRestart

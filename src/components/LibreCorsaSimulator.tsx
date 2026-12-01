@@ -42,7 +42,7 @@ import {
 import { boardStateOf, watchOnlineConfig, type BoardState } from "@/lib/net/online-config";
 import type { ScheduledRaceInfo } from "@/lib/net/race-results";
 import { DEFAULT_RACE_SLOT_S } from "@/lib/net/race-schedule";
-import { startTypeForClass } from "@/lib/net/wire";
+import { weeklyRaceTerms } from "@/lib/sim/session-race-setup";
 import { MultiplayerRace } from "@/lib/sim/race-session";
 import { GhostPlayer } from "@/lib/sim/lap-recorder";
 import { currentBoardBase, lapBoardClass, lapConditionsNow, lapGoesOnBoards, type LapConditions, type LapRecording, type LapSummaryData, type LeaderboardEntry } from "@/lib/sim/lap-types";
@@ -126,7 +126,7 @@ import { aiFieldOf, autoCompoundFor, DEFAULT_AERO_PRESET, DriveSession, idleDriv
 import { GpuLostNotice } from "@/components/menu/GpuLostNotice";
 import { NowPlayingToast } from "@/components/hud/NowPlayingToast";
 import { browserStore, lostRecently, probeRenderer, settleLoss } from "@/lib/render/gpu-health";
-import { startAiRace, type RaceSetup } from "@/lib/sim/race-setup";
+import { raceStartKindOf, startAiRace, type RaceSetup } from "@/lib/sim/race-setup";
 import type { PodiumUi } from "@/lib/render/podium-shot";
 import { idleShowUi } from "@/lib/render/pre-race-show";
 import { useRaceHistory } from "@/components/hud/useRaceHistory";
@@ -2366,12 +2366,10 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       if (weeklyRace && session) {
         // The field for the car now on track, over the week's race distance
         const field = session.takeAiField();
-        // The same rules for everyone: the car class's, with track limits on
-        session.setRace({ kind: "ai", field, rules: { rulePreset: "auto", trackLimits: "auto" } });
-        // No damage, as in an open race with other drivers (their cars take none), and its start: rolling for a GT3 or
-        // a prototype, standing for the rest
-        const startMode = startTypeForClass(vehicleClassOf(weeklyRace.vehicle));
-        startAiRace(field, { ...settingsRef.current.race, laps: weeklyRace.laps, startMode, damage: "off" }, settingsRef.current.profile, undefined, settingsRef.current.autoGearbox);
+        // The same rules for everyone: the car class's, with track limits on. And the week's terms, kept on the race so
+        // its restarts run them too: its distance, no damage, and its start (rolling for a GT3 or a prototype)
+        session.setRace({ kind: "ai", field, rules: { rulePreset: "auto", trackLimits: "auto" }, setup: weeklyRaceTerms(weeklyRace) });
+        startAiRace(field, session.raceSetup(), settingsRef.current.profile, undefined, settingsRef.current.autoGearbox);
       } else {
         // polish:A — the time trial: its fixed tyre, fuel (and the fixed setup where it has one) and road, from a flying start
         session?.setTimeTrial(timeTrialRulesFor(trial));
@@ -2838,6 +2836,8 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     raceSetup: settings.race,
     // Only for the player's own race: a career round runs on its own setup, the weekly race on the week's (its rules)
     appliedRaceSetup: career.driving || (session?.race.kind === "ai" && session.race.rules) ? null : appliedRaceSetup,
+    // The weekly race restarts on the week's start, not the session tab's
+    restartStart: session?.race.kind === "ai" && session.race.setup ? raceStartKindOf(session.raceSetup()) : undefined,
     onChangeRaceSetup: career.driving ? undefined : handleChangeRaceSetup,
     carId,
     vehicleModel,
