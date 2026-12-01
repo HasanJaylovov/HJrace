@@ -3,7 +3,7 @@ import type { BuiltTrackData } from "@/lib/track-data";
 import type { GroundQuery } from "@/lib/sim/f12026-car/TrackColliderQuery";
 import { POST_RE, forEachWorldTriangle, materialNames, placedMarshalStations, postsFromMeshes } from "./marshal-stations";
 import { DETAIL_LAYER } from "./layers";
-import { applyNodePatch } from "./node-patches";
+import { applyNodePatch, nodePatchesActive } from "./node-patches";
 
 /**
  * Animated spectators in the grandstands, marshals at the marshal posts, and camera flashes in the stands at night
@@ -44,6 +44,20 @@ const TIERS: Record<Exclude<CrowdTier, "off">, { cap: number; radius: number; de
   ultra: { cap: 9000, radius: 340, density: 1 },
 };
 const MAX_CAP = TIERS.ultra.cap;
+
+/**
+ * Visible-variant toggle for WebGL crowd shadow receiving (`true` keeps grandstand-canopy shadows on seated crowds;
+ * set `false` to A/B test skipping sun-shadow sampling on matte crowd boxes). Ultra/WebGPU always keeps `true`.
+ */
+export const CROWD_RECEIVE_SHADOW_WEBGL = true;
+
+/** Wide fallback view cone cosine (~221 deg full cone) used for triple-screen, VR, and Ultra/WebGPU */
+const WIDE_CONE_COS = -0.35;
+/** Safety margin (rad) past frustum diagonal half-angle (> acos(0.9) ≈ 25.8 deg repick turn threshold) */
+const CONE_MARGIN_RAD = THREE.MathUtils.degToRad(28);
+/** WebGL repick distance squared (25 m^2) and fallback interval (ms); Ultra/WebGPU keeps 10 m / 250 ms */
+const WEBGL_REPICK_DIST_SQ = 25 * 25;
+const WEBGL_REPICK_MS = 400;
 
 /** Kinds of placed instance (aLook.y): the shader's modes */
 const MODE_SEATED = 0;
@@ -124,9 +138,24 @@ uniform float uCrowdCheer;
 varying vec3 vCrowdColor;
 varying float vCrowdFlash;
 float crowdHash(float n) { return fract(sin(n) * 43758.5453); }
-vec3 crowdRotX(vec3 v, float a) { float c = cos(a); float s = sin(a); return vec3(v.x, v.y * c - v.z * s, v.y * s + v.z * c); }
-vec3 crowdRotY(vec3 v, float a) { float c = cos(a); float s = sin(a); return vec3(v.x * c + v.z * s, v.y, -v.x * s + v.z * c); }
-vec3 crowdRotZ(vec3 v, float a) { float c = cos(a); float s = sin(a); return vec3(v.x * c - v.y * s, v.x * s + v.y * c, v.z); }
+vec3 crowdRotXcs(vec3 v, float c, float s) { return vec3(v.x, v.y * c - v.z * s, v.y * s + v.z * c); }
+vec3 crowdRotYcs(vec3 v, float c, float s) { return vec3(v.x * c + v.z * s, v.y, -v.x * s + v.z * c); }
+vec3 crowdRotZcs(vec3 v, float c, float s) { return vec3(v.x * c - v.y * s, v.x * s + v.y * c, v.z); }
+void crowdJointX(inout vec3 p, inout vec3 n, vec3 pivot, float a) {
+  float c = cos(a); float s = sin(a);
+  p = pivot + crowdRotXcs(p - pivot, c, s);
+  n = crowdRotXcs(n, c, s);
+}
+void crowdJointY(inout vec3 p, inout vec3 n, vec3 pivot, float a) {
+  float c = cos(a); float s = sin(a);
+  p = pivot + crowdRotYcs(p - pivot, c, s);
+  n = crowdRotYcs(n, c, s);
+}
+void crowdJointZ(inout vec3 p, inout vec3 n, vec3 pivot, float a) {
+  float c = cos(a); float s = sin(a);
+  p = pivot + crowdRotZcs(p - pivot, c, s);
+  n = crowdRotZcs(n, c, s);
+}
 float crowdIs(float part, float k) { return 1.0 - step(0.1, abs(part - k)); }
 void crowdRig(out vec3 pos, out vec3 nrm) {
   float part = aRig.x;
@@ -134,16 +163,19 @@ void crowdRig(out vec3 pos, out vec3 nrm) {
   float mode = aLook.y;
   vec3 base = aPlace.xyz;
   float yaw = aPlace.w;
+  float cy = cos(yaw);
+  float sy = sin(yaw);
   float t = uCrowdTime + seed * 37.0;
-  // The nearest car
-  float d = 1e4;
+  // The nearest car (compare squared distances, one sqrt)
+  float d2 = 1e8;
   vec3 toCar = vec3(0.0, 0.0, 1.0);
   for (int i = 0; i < ${CROWD_CARS}; i++) {
     vec4 c = uCrowdCars[i];
     vec3 dv = c.xyz - base;
-    float dd = length(dv) + (1.0 - c.w) * 1e4;
-    if (dd < d) { d = dd; toCar = dv; }
+    float dd2 = dot(dv, dv) + (1.0 - c.w) * 1e8;
+    if (dd2 < d2) { d2 = dd2; toCar = dv; }
   }
+  float d = sqrt(d2);
   float excite = clamp(1.0 - smoothstep(12.0, 80.0, d) + uCrowdCheer, 0.0, 1.0);
   float thr = crowdHash(seed * 91.7);
   float marshal = crowdIs(mode, 2.0);
@@ -169,10 +201,10 @@ void crowdRig(out vec3 pos, out vec3 nrm) {
   float fayL = (0.5 + 0.35 * clapOsc) * clap;
   float fayR = -fayL;
   float fazL = 0.2 * sin(t * 7.0) * cheer;
-  float fazR = 0.2 * sin(t * 7.0) * cheer + 0.4 * sin(t * 9.0) * wave;
+  float fazR = fazL + 0.4 * sin(t * 9.0) * wave;
   float jump = max(0.0, sin(t * 8.5)) * 0.1 * cheer * (1.0 - sitAmt);
   // The head follows the nearest car
-  vec3 ld = crowdRotY(toCar, -yaw);
+  vec3 ld = crowdRotYcs(toCar, cy, -sy);
   float hy = clamp(atan(ld.x, ld.z), -1.3, 1.3) * (1.0 - smoothstep(60.0, 250.0, d));
   float torsoYaw = hy * 0.35 * (1.0 - 0.5 * sitAmt);
   float lean = 0.08 * react;
@@ -186,49 +218,51 @@ void crowdRig(out vec3 pos, out vec3 nrm) {
   float isFlash = step(9.5, part);
   float upper = 1.0 - isLeg;
   float sx = mix(-1.0, 1.0, isRight);
-  float uax = mix(uaxL, uaxR, isRight) * isArm;
-  float uaz = mix(uazL, uazR, isRight) * isArm;
-  float fax = mix(faxL, faxR, isRight) * isFore;
-  float fay = mix(fayL, fayR, isRight) * isFore;
-  float faz = mix(fazL, fazR, isRight) * isFore;
-  float thighA = -1.45 * sitAmt * isLeg;
-  float shinA = 1.45 * sitAmt * isShin;
-  vec3 elbow = vec3(0.245 * sx, 1.13, 0.0);
-  vec3 shoulder = vec3(0.245 * sx, 1.42, 0.0);
-  vec3 neck = vec3(0.0, 1.5, 0.0);
-  vec3 hipC = vec3(0.0, 0.9, 0.0);
-  vec3 knee = vec3(0.09 * sx, 0.48, 0.0);
-  vec3 hip = vec3(0.09 * sx, 0.92, 0.0);
   vec3 p = position;
   vec3 n = normal;
-  p = elbow + crowdRotY(crowdRotZ(crowdRotX(p - elbow, fax), faz), fay);
-  n = crowdRotY(crowdRotZ(crowdRotX(n, fax), faz), fay);
-  p = shoulder + crowdRotZ(crowdRotX(p - shoulder, uax), uaz);
-  n = crowdRotZ(crowdRotX(n, uax), uaz);
-  p = neck + crowdRotY(p - neck, hy * isHead);
-  n = crowdRotY(n, hy * isHead);
-  p = hipC + crowdRotY(crowdRotX(p - hipC, lean * upper), torsoYaw * upper);
-  n = crowdRotY(crowdRotX(n, lean * upper), torsoYaw * upper);
-  p = knee + crowdRotX(p - knee, shinA);
-  n = crowdRotX(n, shinA);
-  p = hip + crowdRotX(p - hip, thighA);
-  n = crowdRotX(n, thighA);
+  if (isFore > 0.5) {
+    vec3 elbow = vec3(0.245 * sx, 1.13, 0.0);
+    crowdJointX(p, n, elbow, mix(faxL, faxR, isRight));
+    crowdJointZ(p, n, elbow, mix(fazL, fazR, isRight));
+    crowdJointY(p, n, elbow, mix(fayL, fayR, isRight));
+  }
+  if (isArm > 0.5) {
+    vec3 shoulder = vec3(0.245 * sx, 1.42, 0.0);
+    crowdJointX(p, n, shoulder, mix(uaxL, uaxR, isRight));
+    crowdJointZ(p, n, shoulder, mix(uazL, uazR, isRight));
+  }
+  if (isHead > 0.5) {
+    crowdJointY(p, n, vec3(0.0, 1.5, 0.0), hy);
+  }
+  if (upper > 0.5 && isFlash < 0.5) {
+    vec3 hipC = vec3(0.0, 0.9, 0.0);
+    crowdJointX(p, n, hipC, lean);
+    crowdJointY(p, n, hipC, torsoYaw);
+  }
+  if (isShin > 0.5) {
+    crowdJointX(p, n, vec3(0.09 * sx, 0.48, 0.0), 1.45 * sitAmt);
+  }
+  if (isLeg > 0.5) {
+    crowdJointX(p, n, vec3(0.09 * sx, 0.92, 0.0), -1.45 * sitAmt);
+  }
   p += vec3(0.0, jump - 0.8 * sitAmt, -0.12 * sitAmt);
   // Only the flash of a flash point (a circuit's own crowd): the figure collapses to a point
   p *= 1.0 - flashOnly;
   float scale = aLook.z;
-  vec3 body = base + crowdRotY(p * scale, yaw);
+  vec3 body = base + crowdRotYcs(p * scale, cy, sy);
   // The camera flash: a small diamond facing the camera, at the head, for a moment
   float slot = floor(uCrowdTime * 12.0 + seed * 7.0);
   float on = step(crowdHash(slot * 1.37 + seed * 113.0), uCrowdNight * aLook.w * (0.0015 + 0.025 * excite));
-  vec3 fc = base + crowdRotY(vec3(0.0, 1.62 - 0.8 * sitAmt, 0.28) * scale * (1.0 - flashOnly), yaw);
-  vec3 toCam = normalize(cameraPosition - fc);
+  vec3 fc = base + crowdRotYcs(vec3(0.0, 1.62 - 0.8 * sitAmt, 0.28) * scale * (1.0 - flashOnly), cy, sy);
+  vec3 camVec = cameraPosition - fc;
+  float camDist = length(camVec);
+  vec3 toCam = camVec / max(camDist, 1e-5);
   vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), toCam) + vec3(1e-4, 0.0, 0.0));
   vec3 up = cross(toCam, right);
-  float size = on * 0.07 * (1.0 + length(cameraPosition - fc) / 45.0);
+  float size = on * 0.07 * (1.0 + camDist / 45.0);
   vec3 flash = fc + (right * position.x + up * position.y) * size;
   pos = mix(body, flash, isFlash);
-  nrm = normalize(mix(crowdRotY(n, yaw), toCam, isFlash));
+  nrm = normalize(mix(crowdRotYcs(n, cy, sy), toCam, isFlash));
   // Colours: skin, shirt, trousers, hair (marshals all orange)
   float tone = aRig.y;
   vec3 skin = mix(vec3(0.63, 0.42, 0.3), vec3(0.12, 0.06, 0.035), crowdHash(seed * 3.1));
@@ -584,7 +618,7 @@ export interface Crowds {
   readonly survey: CrowdSurvey;
   setTier(tier: CrowdTier): void;
   /** Per frame: the time, the nearest cars, the night share; re-picks the instances round the camera now and then */
-  update(nowMs: number, camera: THREE.Camera, cars: readonly THREE.Vector3[], nightShare: number): void;
+  update(nowMs: number, camera: THREE.Camera, cars: readonly THREE.Vector3[], nightShare: number, wideView?: boolean): void;
   dispose(): void;
 }
 
@@ -610,14 +644,19 @@ export function createCrowds(
   const aPlace = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 4), 4);
   const aLook = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 4), 4);
   const aCol = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 4), 4);
-  for (const a of [aPlace, aLook, aCol]) a.setUsage(THREE.DynamicDrawUsage);
+  const pickAttrs = [aPlace, aLook, aCol];
+  for (const a of pickAttrs) a.setUsage(THREE.DynamicDrawUsage);
   geometry.setAttribute("aPlace", aPlace);
   geometry.setAttribute("aLook", aLook);
   geometry.setAttribute("aCol", aCol);
   geometry.instanceCount = 0;
 
   const uniforms = crowdUniforms;
-  const material = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, metalness: 0, name: "LC_Crowd" });
+  const onWebGPU = nodePatchesActive();
+  // Matte 2-4 px boxes on WebGL use MeshLambertMaterial (skips GGX BRDF + PMREM IBL fetch); WebGPU keeps Standard + TSL node patch
+  const material: THREE.Material = onWebGPU
+    ? new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, metalness: 0, name: "LC_Crowd" })
+    : new THREE.MeshLambertMaterial({ color: 0xffffff, name: "LC_Crowd" });
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
@@ -635,14 +674,14 @@ export function createCrowds(
         "#include <emissivemap_fragment>\ntotalEmissiveRadiance += vCrowdFlash * vec3(40.0, 38.0, 35.0);"
       );
   };
-  material.customProgramCacheKey = () => "lc-crowd-figure-v1";
+  material.customProgramCacheKey = () => (onWebGPU ? "lc-crowd-figure-v1" : "lc-crowd-figure-lambert-v1");
   applyNodePatch("crowd-figure", material, uniforms);
 
   const mesh = new THREE.Mesh(geometry, material);
   mesh.name = "LC_Crowds";
   mesh.frustumCulled = false;
   mesh.castShadow = false;
-  mesh.receiveShadow = true;
+  mesh.receiveShadow = onWebGPU ? true : CROWD_RECEIVE_SHADOW_WEBGL;
   mesh.matrixAutoUpdate = false;
   mesh.layers.set(DETAIL_LAYER);
   mesh.visible = false;
@@ -654,15 +693,29 @@ export function createCrowds(
   const lastPickPos = new THREE.Vector3(1e9, 0, 0);
   const lastPickDir = new THREE.Vector3();
   let lastNightOn = false;
+  let lastConeCos = WIDE_CONE_COS;
   const flashes = crowdFlashesOn();
   const camPos = new THREE.Vector3();
   const camDir = new THREE.Vector3();
+  const usedSlots = new Int32Array(CROWD_CARS);
 
   const setProxiesVisible = (visible: boolean) => {
     for (const p of proxies) p.visible = visible;
   };
 
-  const pick = () => {
+  const computeConeCos = (camera: THREE.Camera, wideView: boolean): number => {
+    if (wideView || onWebGPU || (camera as THREE.ArrayCamera).isArrayCamera) return WIDE_CONE_COS;
+    const pCam = camera as THREE.PerspectiveCamera;
+    if (!pCam.isPerspectiveCamera) return WIDE_CONE_COS;
+    const zoom = pCam.zoom > 0 ? pCam.zoom : 1;
+    const tanHalfV = Math.tan(THREE.MathUtils.degToRad(pCam.fov * 0.5)) / zoom;
+    const aspect = pCam.aspect > 0 ? pCam.aspect : 16 / 9;
+    if (aspect > 2.6) return WIDE_CONE_COS;
+    const halfDiag = Math.atan(Math.hypot(tanHalfV * aspect, tanHalfV));
+    return Math.max(WIDE_CONE_COS, Math.cos(Math.min(Math.PI, halfDiag + CONE_MARGIN_RAD)));
+  };
+
+  const pick = (coneCos: number) => {
     if (tier === "off") return;
     const t = TIERS[tier];
     const r2 = t.radius * t.radius;
@@ -679,8 +732,8 @@ export function createCrowds(
       const d2 = dx * dx + dy * dy + dz * dz;
       if (d2 > r2) continue;
       const d = Math.sqrt(d2);
-      // A loose view cone: what is behind the camera beyond a few metres is left out
-      if (d > 25 && (dx * camDir.x + dy * camDir.y + dz * camDir.z) / d < -0.35) continue;
+      // View cone sized to camera FOV + turn margin (wide fallback for triple/VR/Ultra); keep everything within 25 m
+      if (d > 25 && (dx * camDir.x + dy * camDir.y + dz * camDir.z) / d < coneCos) continue;
       // Seats thin out with the tier and with distance
       if (mode === MODE_SEATED) {
         const fall = d < near ? 1 : 1 - 0.6 * ((d - near) / (t.radius - near));
@@ -694,7 +747,7 @@ export function createCrowds(
       n++;
     }
     geometry.instanceCount = n;
-    for (const a of [aPlace, aLook, aCol]) {
+    for (const a of pickAttrs) {
       a.clearUpdateRanges();
       a.addUpdateRange(0, Math.max(n, 1) * 4);
       a.needsUpdate = true;
@@ -713,41 +766,50 @@ export function createCrowds(
       if (tier === "off") geometry.instanceCount = 0;
       lastPickMs = -Infinity;
     },
-    update(nowMs, camera, cars, nightShare) {
+    update(nowMs, camera, cars, nightShare, wideView = false) {
       if (tier === "off") return;
       uniforms.uCrowdTime.value = (nowMs / 1000) % 3600;
       uniforms.uCrowdNight.value = flashes ? THREE.MathUtils.smoothstep(nightShare, 0.4, 0.9) : 0;
       camera.getWorldPosition(camPos);
       camera.getWorldDirection(camDir);
-      // The nearest cars to the camera
+      // The nearest cars to the camera (zero per-frame heap allocations)
       const slots = uniforms.uCrowdCars.value;
-      const used: number[] = [];
+      let usedCount = 0;
       for (let s = 0; s < CROWD_CARS; s++) {
         let best = -1, bestD = Infinity;
         for (let i = 0; i < cars.length; i++) {
-          if (used.includes(i)) continue;
+          let taken = false;
+          for (let u = 0; u < usedCount; u++) {
+            if (usedSlots[u] === i) { taken = true; break; }
+          }
+          if (taken) continue;
           const d = cars[i].distanceToSquared(camPos);
           if (d < bestD) { bestD = d; best = i; }
         }
         if (best < 0) slots[s].set(0, -1e4, 0, 0);
         else {
-          used.push(best);
+          usedSlots[usedCount++] = best;
           const c = cars[best];
           slots[s].set(c.x, c.y, c.z, 1);
         }
       }
       const nightOn = uniforms.uCrowdNight.value > 0;
+      const coneCos = computeConeCos(camera, wideView);
+      const repickMs = onWebGPU ? 250 : WEBGL_REPICK_MS;
+      const repickDistSq = onWebGPU ? 100 : WEBGL_REPICK_DIST_SQ;
       if (
         nightOn !== lastNightOn ||
-        nowMs - lastPickMs > 250 ||
-        camPos.distanceToSquared(lastPickPos) > 100 ||
-        camDir.dot(lastPickDir) < 0.9
+        nowMs - lastPickMs > repickMs ||
+        camPos.distanceToSquared(lastPickPos) > repickDistSq ||
+        camDir.dot(lastPickDir) < 0.9 ||
+        Math.abs(coneCos - lastConeCos) > 0.05
       ) {
         lastNightOn = nightOn;
         lastPickMs = nowMs;
+        lastConeCos = coneCos;
         lastPickPos.copy(camPos);
         lastPickDir.copy(camDir);
-        pick();
+        pick(coneCos);
       }
     },
     dispose() {
