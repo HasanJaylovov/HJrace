@@ -10,8 +10,8 @@
  *
  * A car joins the pit lane only off the racing surface (a car on the road is on the track, however close the lane runs),
  * within the corridor of the lane between its leave and rejoin points, and stays in it until it is plainly on the road
- * (`STAY_OFF_ROAD_M`), or out past its garages (`STAY_PAST_BOX_M`): a lane that runs along the road's edge
- * (Sachsenring's, past its boxes) keeps the car in it. There
+ * (`STAY_OFF_ROAD_M`), or past the pit exit line off its exit road (`EXIT_ROAD_KEEP_M`), or out past its garages
+ * (`STAY_PAST_BOX_M`): a lane that runs along the road's edge (Sachsenring's, past its boxes) keeps the car in it. There
  * its lap position is the lane's own (`trackSAt`): monotonic along the lane, so a lane that skips a corner neither jumps
  * the lap clock nor reads as a cut.
  *
@@ -88,6 +88,11 @@ const END_SLACK_M = 25;
 /** A car joins the lane this far past the road's edge (m, its centre), and leaves it this far inside the edge */
 const JOIN_OFF_ROAD_M = 0.5;
 const STAY_OFF_ROAD_M = -1;
+/** ... except on the exit road, past the pit exit line, where it stays in the lane within this far of its line (m) */
+const EXIT_ROAD_KEEP_M = 3;
+/** A lane rejoins the road where it is no more than this past its edge, up to this far past where it first met it (m) */
+const EXIT_MERGE_PAST_M = 0.5;
+const EXIT_ALONG_MAX_M = 120;
 /** The speed-limit zone starts this far into the lane and ends this far before its end (m), without data of its own */
 const LIMIT_INSET_M = 15;
 /** Default pit lane speed limit (km/h) */
@@ -358,6 +363,17 @@ export class PitLaneModel {
       leaveM = cum[bestA];
       rejoinM = cum[bestB];
     }
+    // A lane that runs on beside the road's edge past where it first meets it rejoins where it is on the road: the
+    // Sachsenring short course's exit road runs 1.4-1.8 m past the lap's edge for 50 m after it (its data has the
+    // full course's merge correction, not its own), and a car leaving by it was out of the lane and off the track there
+    {
+      const iFrom = indexAt(cum, rejoinM);
+      const iMax = indexAt(cum, Math.min(cum[n - 1], rejoinM + EXIT_ALONG_MAX_M));
+      const sideAt = Math.sign(lat[iFrom]);
+      let i = iFrom;
+      while (i < iMax && past[i + 1] > EXIT_MERGE_PAST_M && Math.sign(lat[i + 1]) === sideAt) i++;
+      if (i > iFrom) rejoinM = cum[i];
+    }
     if (rejoinM - leaveM < MIN_LANE_M) return null;
     // The lane has to go the way the lap does: from where it leaves the road it rejoins further round, by less than half
     // a lap (Spielberg's inner loop rejoins behind where it left)
@@ -503,10 +519,15 @@ export class PitLaneModel {
    * lane's corridor, or before the leave / past the rejoin point
    */
   locate(x: number, z: number, offRoadM: number, staying = false): PitLaneSpot | null {
-    if (offRoadM < (staying ? STAY_OFF_ROAD_M : JOIN_OFF_ROAD_M)) return null;
+    const onRoad = offRoadM < (staying ? STAY_OFF_ROAD_M : JOIN_OFF_ROAD_M);
+    if (onRoad && !staying) return null;
     const lo = indexAt(this.cum, Math.max(0, this.leaveM - END_SLACK_M - 60));
     const hi = indexAt(this.cum, Math.min(this.lengthM, this.rejoinM + END_SLACK_M + 60)) + 1;
     const pr = projectPolyline(this, x, z, lo, Math.min(this.n - 1, hi));
+    // On the road, a car coming out stays in the lane along its exit road up to where it merges, within
+    // `EXIT_ROAD_KEEP_M` of its line: Monaco's and the Sachsenring's exit roads run along the lap's edge for 200 m past
+    // the pit exit line (on its road, by the lap's width, in places), and a car leaving by them was off the track there
+    if (onRoad && !(pr.laneM > this.limitEndM && pr.laneM <= this.rejoinM && Math.abs(pr.offsetM) <= EXIT_ROAD_KEEP_M)) return null;
     const corridor = staying ? this.stayCorridorM : this.corridorM;
     if (Math.abs(pr.offsetM) > corridor || pr.distM > corridor) return null;
     if (pr.laneM < this.leaveM - END_SLACK_M || pr.laneM > this.rejoinM + END_SLACK_M) return null;
