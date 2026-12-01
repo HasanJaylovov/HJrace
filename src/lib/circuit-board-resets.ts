@@ -10,14 +10,29 @@
  * removed or edited once it has shipped, or the boards it closed can't be found again. Pure data: the Worker imports
  * this file.
  */
+import type { MessageKey } from "@/i18n/types";
+
 export interface CircuitBoardReset {
   /** The PHYSICS_VERSION the restart was made under */
   physics: number;
   /** What the picker calls the board it closed: a few words, "Old kerbs" */
   oldBoard: string;
+  /** The same words in the player's language (a message), where there is one */
+  oldBoardMessage?: MessageKey;
   /** What changed, for the record */
   why: string;
 }
 
 /** Restarts by circuit id, oldest first. Every circuit is at 0 for the Physics V2 reset */
-export const CIRCUIT_BOARD_RESETS: Readonly<Record<string, readonly CircuitBoardReset[]>> = {};
+export const CIRCUIT_BOARD_RESETS: Readonly<Record<string, readonly CircuitBoardReset[]>> = {
+  barbagallo: [
+    {
+      physics: 8,
+      oldBoard: "Old track limits",
+      oldBoardMessage: "game.board.oldTrackLimits",
+      why:
+        "1 Dec 2026: the raised divider on Novus Corner's exit is a sausage and the side lane past it run-off " +
+        "(drawn-surfaces.ts); a lap round the divider's far side was on the track before",
+    },
+  ],
+};

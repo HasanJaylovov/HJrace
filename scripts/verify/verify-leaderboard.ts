@@ -288,6 +288,23 @@ check('board class', real.conditions !== undefined && lapBoardClass(real.conditi
   } finally {
     delete RESETS[TRACK];
   }
+  // Barbagallo's boards started again for its new track limits on Novus Corner's exit (1 Dec 2026): every car's there,
+  // no other circuit's and no car's own revision
+  check(
+    'circuits: Barbagallo started again, for every car there, and no other circuit did',
+    circuitRevision('barbagallo') === 1 && ['dunsfold', 'spielberg', TRACK].every((c) => circuitRevision(c) === 0) &&
+      VEHICLE_MODEL_IDS.every((v) => lapPhysicsVersion(v, 'barbagallo') === carPhysicsVersion(v) + CIRCUIT_REVISION_STEP && lapPhysicsVersion(v, 'dunsfold') === carPhysicsVersion(v)) &&
+      lapPhysicsVersion('amg-gt3', 'barbagallo') === 1008 && lapPhysicsVersion('lc26', 'barbagallo') === 1538 && lapPhysicsVersion('lc-lmdh', 'barbagallo') === 1018 && currentBoardBase('barbagallo') === 1008,
+    `p${lapPhysicsVersion('amg-gt3', 'barbagallo')} / p${lapPhysicsVersion('lc26', 'barbagallo')} / p${lapPhysicsVersion('lc-lmdh', 'barbagallo')}`
+  );
+  const barbagallo = boardChoices('barbagallo');
+  check(
+    'circuits: Barbagallo\'s board from before stays in the picker as its old track limits, its laps on it',
+    barbagallo.map((c) => `${c.id}:${c.base}:${c.label}`).join() === '8:1008:Physics V2 (New),8-0:8:Physics V2 · Old track limits,7:7:Physics V1' &&
+      boardChoiceOfLap('barbagallo', 'lc26', 538) === '8-0' && boardChoiceOfLap('barbagallo', 'liana', 8) === '8-0' && boardChoiceOfLap('barbagallo', 'lc-lmdh', 18) === '8-0' &&
+      !isCurrentLapPhysics('liana', 8, 'barbagallo') && isCurrentLapPhysics('liana', 1008, 'barbagallo') && isCurrentLapPhysics('liana', 8, 'dunsfold'),
+    barbagallo.map((c) => c.label).join(' | ')
+  );
 }
 {
   // A lap posts itself when it beats this browser's lap on its online board, not its local personal best: a best set
