@@ -11,7 +11,7 @@ import { AUTOPILOT_REF_BASE, LINE_CHECK_REF_BASE, QualifyingSession } from "@/li
 import { F1Physics2026, type ControlInputs } from "@/lib/f1-physics-2026";
 import { trackColliders } from "@/lib/sim/track-colliders";
 import { boardFlyingStartPoint, type SimulatorCar } from "@/lib/sim/simulator-car";
-import type { WheelSeating } from "@/lib/render/corner-rig";
+import { setCornerRigContext, type WheelSeating } from "@/lib/render/corner-rig";
 import { meanTyreLook, setFieldTyreLook, tyreLooksFromTelemetry, type TyreLook } from "@/lib/render/tyre-look";
 import { F1AudioEngine2026 } from "@/lib/f1-audio-2026";
 import { createF1Car2026, type F1CarRig2026, type PortedSkin, type SimCarRig } from "@/lib/car-builder-2026";
@@ -149,7 +149,7 @@ import { combineStickAndGyro, gyroSteerValue } from "@/lib/input/gyro-steer";
 import { gyroSource } from "@/lib/input/gyro-source";
 import { advanceAsphaltRain, createRacingLineMask, setAsphaltStandingWater, setAsphaltWetness, setWetRoadProbe, standingWaterLevel, stateMapUniforms } from "@/lib/render/asphalt-sheen";
 import { PuddleWakes, WAKE_LIFE_S, wakeUniforms } from "@/lib/render/wet-wakes";
-import { TrackStateMap } from "@/lib/render/track-state-map";
+import { MEDIUM_TRACK_STATE_QUALITY, TrackStateMap } from "@/lib/render/track-state-map";
 import { OffroadMap } from "@/lib/render/offroad-map";
 import { offroadUniforms } from "@/lib/render/offroad-uniforms";
 import { GrassEdge, type GpuReadback } from "@/lib/render/grass-edge";
@@ -3219,7 +3219,15 @@ export class DriveSession {
       floodLights?.setEnabled(drawn !== "low");
       crowds?.setTier(crowdTier());
       visualFx.setGraphicsQuality(drawn);
-      trackState.setQuality(touchGraphics || bareRequested() || g.quality === "low" ? "off" : g.quality === "ultra" ? "ultra" : "high");
+      trackState.setQuality(
+        touchGraphics || bareRequested() || g.quality === "low"
+          ? "off"
+          : g.quality === "ultra"
+            ? "ultra"
+            : drawn === "medium"
+              ? MEDIUM_TRACK_STATE_QUALITY
+              : "high"
+      );
       visualFx.pavedMarksOnMap = trackState.enabled;
       // Ultra's ruts and trackside grass: the off-road map they read, while either rung is on
       const offroadWanted = webgpuKit !== null && trackState.enabled && g.quality === "ultra" && (plan.ruts === true || plan.grass === true);
@@ -7348,6 +7356,7 @@ export class DriveSession {
         const drawPlayerTelemetry = replaying ? replayPlayerTelemetry : physics.telemetry;
         playerWheels.look = tyreLooksFromTelemetry(drawPlayerTelemetry, playerTyreLooks);
         setFieldTyreLook(meanTyreLook(playerTyreLooks, fieldLookScratch));
+        setCornerRigContext(prepared !== null, renderCarPos);
         carRig.updateFromTelemetry(
           drawPlayerTelemetry,
           replaying ? 0 : physics.pitchRad,
@@ -8532,6 +8541,7 @@ export class DriveSession {
       visualFx.disposeFxPool();
       visualFx.spray.dispose();
       trackState.dispose();
+      setCornerRigContext(false, null);
       offroadMap?.dispose();
       grassEdge?.dispose();
       offroadUniforms.uRuts.value = 0;

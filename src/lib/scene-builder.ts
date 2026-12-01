@@ -1106,7 +1106,7 @@ export function buildCircuitScene(
     rlVertBase += 4;
   }
 
-  const rlColorAttr = new THREE.Float32BufferAttribute(rlColors, 3);
+  const rlColorAttr = new THREE.Float32BufferAttribute(rlColors, 3).setUsage(THREE.DynamicDrawUsage);
   const rlPositionAttr = new THREE.Float32BufferAttribute(rlPositions, 3);
   rlGeom.setAttribute("position", rlPositionAttr);
   rlGeom.setAttribute("color", rlColorAttr);
@@ -1144,8 +1144,11 @@ export function buildCircuitScene(
     rlGeom.computeBoundingSphere();
   };
   const updateDynamicRacingLine = (carS: number, carSpeedMs: number, guide: BrakingGuide | null = null) => {
+    // Hidden racing line needs zero CPU urgency work or GPU buffer uploads; guide changes repaint on first visible frame
+    if (!racingLineMesh.visible) return;
     // Another car's guidance: repaint the static braking zones from it, on its own racing line
-    if (guide !== lineGuide) {
+    const fullRepaint = guide !== lineGuide;
+    if (fullRepaint) {
       lineGuide = guide;
       const line = guide?.line ?? 'f1';
       if (line !== drawnLine) {
@@ -1198,6 +1201,18 @@ export function buildCircuitScene(
       const vBase = idx * 4;
       for (let k = 0; k < 4; k++) {
         rlColorAttr.setXYZ(vBase + k, r, g, b);
+      }
+    }
+    const count = behindSamples + aheadSamples + 1;
+    rlColorAttr.clearUpdateRanges();
+    if (!fullRepaint && count < n) {
+      const startIdx = (((carIdx - behindSamples) % n) + n) % n;
+      if (startIdx + count <= n) {
+        rlColorAttr.addUpdateRange(startIdx * 12, count * 12);
+      } else {
+        const tail = n - startIdx;
+        rlColorAttr.addUpdateRange(startIdx * 12, tail * 12);
+        rlColorAttr.addUpdateRange(0, (count - tail) * 12);
       }
     }
     rlColorAttr.needsUpdate = true;

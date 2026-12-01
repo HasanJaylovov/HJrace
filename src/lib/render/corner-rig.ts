@@ -77,6 +77,31 @@ const PROFILE_STEP_M = 0.006;
 const PROFILE_BISECTIONS = 3;
 /** Width (m) of the rise or drop a knot pair draws at a kerb's edge */
 const PROFILE_EDGE_M = 0.002;
+/**
+ * Maximum distance (m) from the player at which WebGL opponents run detail=2 (along-tread kerb bisection + per-tyre
+ * contact shadows). Defaults to Infinity (keeps visual-fx.ts's 60 m radius); lowering (e.g. to 25) clamps distant
+ * opponent detail to 1 without editing src/lib/sim/visual-fx.ts.
+ */
+export const WEBGL_OPPONENT_DETAIL2_MAX_M = Infinity;
+
+/** Per-frame session context set by DriveSession so WebGL-only raycast shortcuts never alter Ultra/WebGPU */
+let cornerRigWebGPU = false;
+const cornerRigPlayerPos = new THREE.Vector3();
+let cornerRigPlayerPosValid = false;
+
+export function setCornerRigContext(isWebGPU: boolean, playerPos?: THREE.Vector3 | null): void {
+  cornerRigWebGPU = isWebGPU;
+  if (playerPos) {
+    cornerRigPlayerPos.copy(playerPos);
+    cornerRigPlayerPosValid = true;
+  } else {
+    cornerRigPlayerPosValid = false;
+  }
+}
+
+export function isCornerRigWebGPU(): boolean {
+  return cornerRigWebGPU;
+}
 
 const _p = new THREE.Vector3();
 const _up = new THREE.Vector3();
@@ -109,10 +134,16 @@ export function seatCorner(
   const upY = Math.max(0.5, _up.set(0, 1, 0).applyQuaternion(quaternion).y);
   _p.set(xInCar, contactY, zInCar).applyQuaternion(quaternion).add(position);
   if (!ground.query(_p.x, _p.z, _p.y + PROBE_ABOVE_M, _hit)) return contactY;
+  const p1x = _p.x;
+  const p1z = _p.z;
   let y = contactY + (_hit.height - _p.y) / upY;
   _p.set(xInCar, y, zInCar).applyQuaternion(quaternion).add(position);
-  // A missed second probe leaves the first's hit (and normal) in place
-  if (ground.query(_p.x, _p.z, _p.y + PROBE_ABOVE_M, _hit)) y += (_hit.height - _p.y) / upY;
+  // On WebGL, skip the second probe when the first height adjustment shifted world XZ by <= 3 mm
+  // (on level/lightly tilted cars, querying within 3 mm of the first point hits the same triangle at < 0.3 mm delta)
+  if (cornerRigWebGPU || Math.abs(_p.x - p1x) > 0.003 || Math.abs(_p.z - p1z) > 0.003) {
+    // A missed second probe leaves the first's hit (and normal) in place
+    if (ground.query(_p.x, _p.z, _p.y + PROBE_ABOVE_M, _hit)) y += (_hit.height - _p.y) / upY;
+  }
   normalInCar?.set(_hit.nx, _hit.ny, _hit.nz).applyQuaternion(_qi.copy(quaternion).invert());
   return y;
 }
@@ -138,6 +169,8 @@ export function cornerRoadHeight(corner: RigCorner, wheels?: WheelSeating, norma
   const contactY =
     Math.abs(span) > 0.5 ? front.y + ((z - front.z) * (front.y - rear.y)) / span : corner.isFront ? front.y : rear.y;
   const own = tyres[corner.isFront ? (corner.isLeft ? 1 : 0) : corner.isLeft ? 3 : 2];
+  // On WebGL, distant opponents (detail === 0, >= 150 m) already have physics tyre contacts and are ~3 px tall
+  if (!cornerRigWebGPU && wheels.detail === 0) return contactY;
   return seatCorner(wheels.ground, wheels.position, wheels.quaternion, x, z, contactY, own.onRoad, normalInCar);
 }
 
@@ -167,6 +200,26 @@ function contactsNormal(corner: RigCorner, tyres: readonly TyreVisualState[] | u
 
 /** Each corner's carrier frame (the wheel node its spin group turns in) in its steer pivot's: fixed once built */
 const carrierInSteerOf = new WeakMap<RigCorner, THREE.Matrix4>();
+/** Meshes under a corner's spin group that carry its deforming tyre material (cached once per corner) */
+const tyreMeshesOf = new WeakMap<RigCorner, readonly THREE.Mesh[]>();
+
+function isTyrePooled(corner: RigCorner, material: THREE.Material): boolean {
+  let meshes = tyreMeshesOf.get(corner);
+  if (!meshes) {
+    const found: THREE.Mesh[] = [];
+    corner.spin.traverse((obj) => {
+      const m = obj as THREE.Mesh;
+      if (!m.isMesh) return;
+      const mats = Array.isArray(m.material) ? m.material : [m.material];
+      if (mats.includes(material)) found.push(m);
+    });
+    meshes = found;
+    tyreMeshesOf.set(corner, meshes);
+  }
+  if (meshes.length === 0) return false;
+  for (let i = 0; i < meshes.length; i++) if (meshes[i].layers.mask !== 0) return false;
+  return true;
+}
 
 function carrierInSteer(corner: RigCorner): THREE.Matrix4 {
   let m = carrierInSteerOf.get(corner);
@@ -303,41 +356,45 @@ function seatTyre(
   const steer = c.steer;
   steer.position.y = onRoad ? roadY + (R - d) / Math.max(0.5, normal.y) : roadY + R;
 
-  // Carrier frame (the steered, cambered wheel node) in the car frame, and back
-  steer.updateMatrix();
-  _carrier.multiplyMatrices(steer.matrix, carrierInSteer(c));
-  _carrierInv.copy(_carrier).invert();
-  _normalToCarrier.setFromMatrix4(_carrier).transpose();
-  _dirToCarrier.setFromMatrix4(_carrierInv);
-
-  // The road plane through the contact under the hub
-  const road: TyreRoad = tyre.road;
   _contact.set(steer.position.x, roadY, steer.position.z);
-  _contactC.copy(_contact).applyMatrix4(_carrierInv);
-  _normalC.copy(normal).applyMatrix3(_normalToCarrier).normalize();
-  road.plane.set(_normalC.x, _normalC.y, _normalC.z, _normalC.dot(_contactC));
-  road.contact = onRoad ? 1 : 0;
-
   // The wheel's left (the steer pivot's +X: never mirrored, unlike some wheel nodes) and forward, along the road
   _left.set(1, 0, 0).applyQuaternion(steer.quaternion);
   _left.addScaledVector(normal, -_left.dot(normal)).normalize();
   _forward.crossVectors(_left, normal);
-  road.left.copy(_left).applyMatrix3(_dirToCarrier);
-  road.forward.copy(_forward).applyMatrix3(_dirToCarrier);
 
-  // The road's profile under the tread: across it (kerb edges, crown), along it (steps ahead and behind)
-  const ground = wheels.ground;
-  if (onRoad && ground && detail >= 1) {
-    sampleProfile(road.across, _left, PROFILE_ACROSS * tyre.halfWidthM, "x", ground, wheels, road.plane);
-  } else {
-    setLevelProfile(road.across, PROFILE_ACROSS * tyre.halfWidthM);
+  // Pooled opponents (> 18 m) hide their deforming tyre meshes (layers.mask === 0) and are drawn at rest by
+  // OpponentCarPool: skip kerb-profile BVH raycasts and deformation uniforms while keeping hub height & tyre shadows
+  if (cornerRigWebGPU || !isTyrePooled(c, tyre.material)) {
+    // Carrier frame (the steered, cambered wheel node) in the car frame, and back
+    steer.updateMatrix();
+    _carrier.multiplyMatrices(steer.matrix, carrierInSteer(c));
+    _carrierInv.copy(_carrier).invert();
+    _normalToCarrier.setFromMatrix4(_carrier).transpose();
+    _dirToCarrier.setFromMatrix4(_carrierInv);
+
+    // The road plane through the contact under the hub
+    const road: TyreRoad = tyre.road;
+    _contactC.copy(_contact).applyMatrix4(_carrierInv);
+    _normalC.copy(normal).applyMatrix3(_normalToCarrier).normalize();
+    road.plane.set(_normalC.x, _normalC.y, _normalC.z, _normalC.dot(_contactC));
+    road.contact = onRoad ? 1 : 0;
+    road.left.copy(_left).applyMatrix3(_dirToCarrier);
+    road.forward.copy(_forward).applyMatrix3(_dirToCarrier);
+
+    // The road's profile under the tread: across it (kerb edges, crown), along it (steps ahead and behind)
+    const ground = wheels.ground;
+    if (onRoad && ground && detail >= 1) {
+      sampleProfile(road.across, _left, PROFILE_ACROSS * tyre.halfWidthM, "x", ground, wheels, road.plane);
+    } else {
+      setLevelProfile(road.across, PROFILE_ACROSS * tyre.halfWidthM);
+    }
+    if (onRoad && ground && detail >= 2) {
+      sampleProfile(road.along, _forward, PROFILE_ALONG * R, "z", ground, wheels, road.plane);
+    } else {
+      setLevelProfile(road.along, PROFILE_ALONG * R);
+    }
+    tyre.update(state, wheelRotationRad);
   }
-  if (onRoad && ground && detail >= 2) {
-    sampleProfile(road.along, _forward, PROFILE_ALONG * R, "z", ground, wheels, road.plane);
-  } else {
-    setLevelProfile(road.along, PROFILE_ALONG * R);
-  }
-  tyre.update(state, wheelRotationRad);
 
   // The contact shadow under the patch (the rig's root is the car frame the contact is in)
   if (c.shadow === undefined && steer.parent) c.shadow = createTyreContactShadow(steer.parent);
@@ -421,7 +478,17 @@ export function updateCorners(
     for (const c of corners) if (c.blur) updateWheelBlur(c.blur, amount);
   }
   if (wheels) _carQInv.copy(wheels.quaternion).invert();
-  const detail = wheels?.detail ?? 2;
+  let detail = wheels?.detail ?? 2;
+  if (
+    !cornerRigWebGPU &&
+    detail >= 2 &&
+    wheels?.lod !== undefined &&
+    Number.isFinite(WEBGL_OPPONENT_DETAIL2_MAX_M) &&
+    cornerRigPlayerPosValid &&
+    wheels.position.distanceToSquared(cornerRigPlayerPos) > WEBGL_OPPONENT_DETAIL2_MAX_M * WEBGL_OPPONENT_DETAIL2_MAX_M
+  ) {
+    detail = 1;
+  }
   for (let i = 0; i < corners.length; i++) {
     const c = corners[i];
     if (c.isFront) {

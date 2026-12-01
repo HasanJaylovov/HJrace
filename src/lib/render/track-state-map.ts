@@ -26,11 +26,24 @@ import type { OffroadMap } from "./offroad-map";
  * nothing here runs and the asphalt keeps the static mask.
  */
 
-export type TrackStateQuality = "off" | "high" | "ultra";
+export type TrackStateQuality = "off" | "medium" | "high" | "ultra";
+
+/**
+ * TrackStateMap quality used by the Medium WebGL preset (drive-session.ts).
+ * Defaults to "high" (today's 2048x2048 atlas) to preserve Medium's look; set to "medium" (1024x1024 atlas, 4x less
+ * VRAM/fade fill) or "off" (skips atlas FBO + 2 road texture fetches/px on Medium) for A/B testing.
+ */
+export const MEDIUM_TRACK_STATE_QUALITY: TrackStateQuality = "high";
+
+/**
+ * Target update/render cadence (Hz) for TrackStateMap on WebGL ("high" / "medium"); Ultra/WebGPU always updates every
+ * frame. 30 Hz halves CPU polygon clipping and FBO draws at 60 fps (4x fewer at 120 Hz) with continuous wheel ribbons.
+ */
+export const TRACK_STATE_WEBGL_HZ = 30;
 
 /** Texels per tile side, and the largest atlas side, per quality */
-const TILE_TEXELS: Record<Exclude<TrackStateQuality, "off">, number> = { high: 64, ultra: 128 };
-const MAX_ATLAS_TEXELS: Record<Exclude<TrackStateQuality, "off">, number> = { high: 2048, ultra: 4096 };
+const TILE_TEXELS: Record<Exclude<TrackStateQuality, "off">, number> = { medium: 32, high: 64, ultra: 128 };
+const MAX_ATLAS_TEXELS: Record<Exclude<TrackStateQuality, "off">, number> = { medium: 1024, high: 2048, ultra: 4096 };
 /** A tile's side (m), grown on long circuits until their tiles fit the atlas */
 const BASE_TILE_M = 16;
 /** Kept past the road's edge (m): the gutters, and wheels a little wide */
@@ -248,9 +261,13 @@ export class TrackStateMap {
   private verts = 0;
   private clearPending = true;
   private readonly fadeClock = [0, 0, 0, 0];
+  private readonly fadePeriods = [0, 0, 0, 0];
+  private readonly fadeSteps = [0, 0, 0, 0];
   private dryingAlpha = false;
   private clearAlpha = false;
   private frame = 0;
+  private updateAccumS = Infinity;
+  private renderAccumS = 0;
   private readonly trails = new Map<string, Trail>();
   private readonly stats: TrackStateStats = {
     quality: "off",
@@ -369,6 +386,8 @@ export class TrackStateMap {
         u.uStateAtlasInfo.value.set(layout.tileTexels, 1 / layout.atlasW, 1 / layout.atlasH);
         this.clearPending = true;
         this.fadeClock.fill(0);
+        this.updateAccumS = Infinity;
+        this.renderAccumS = 0;
         this.stats.metresPerTexel = layout.tileM / layout.tileTexels;
         this.stats.tiles = layout.slots;
         this.stats.atlas = `${layout.atlasW}x${layout.atlasH}`;
@@ -401,9 +420,17 @@ export class TrackStateMap {
     peersActive: boolean
   ): void {
     if (!this.enabled) return;
+    const rawDt = Math.min(0.1, Math.max(0, dt));
+    let d = rawDt;
+    if (this.quality !== "ultra" && TRACK_STATE_WEBGL_HZ > 0) {
+      const intervalS = 1 / TRACK_STATE_WEBGL_HZ;
+      this.updateAccumS += rawDt;
+      if (this.updateAccumS < intervalS * 0.9) return;
+      d = Number.isFinite(this.updateAccumS) ? Math.min(0.1, this.updateAccumS) : rawDt;
+      this.updateAccumS = 0;
+    }
     const t0 = performance.now();
     this.frame++;
-    const d = Math.min(0.1, Math.max(0, dt));
     // In the wet the alpha channel is the drying line; the rain washes the marbles off as it takes over, and back
     const wet = sharedWetUniforms.uWetness.value;
     const drying = this.dryingAlpha ? wet > DRYING_OFF : wet > DRYING_ON;
@@ -716,18 +743,29 @@ export class TrackStateMap {
    */
   render(renderer: THREE.WebGLRenderer, dt: number): void {
     if (!this.enabled || !this.target) return;
+    const rawDt = Math.min(0.25, Math.max(0, dt));
+    let d = rawDt;
+    if (this.quality !== "ultra" && TRACK_STATE_WEBGL_HZ > 0) {
+      const intervalS = 1 / TRACK_STATE_WEBGL_HZ;
+      this.renderAccumS += rawDt;
+      if (this.verts === 0 && !this.clearPending && !this.clearAlpha && this.renderAccumS < intervalS * 0.9) return;
+      d = Math.min(0.25, this.renderAccumS);
+      this.renderAccumS = 0;
+    }
     const t0 = performance.now();
     // Each channel's fade clock: whole 1/255 steps once their period has passed
     const rain = sharedWetUniforms.uRainIntensity.value;
-    const periods = [
-      RUBBER_FADE_S / (1 + 3 * rain),
-      SKID_FADE_S,
-      DIRT_FADE_S,
-      this.dryingAlpha ? DRYING_FADE_RAIN_S + (1 - rain) * (DRYING_FADE_DRY_S - DRYING_FADE_RAIN_S) : MARBLE_FADE_S,
-    ];
-    const steps = [0, 0, 0, 0];
+    const periods = this.fadePeriods;
+    periods[0] = RUBBER_FADE_S / (1 + 3 * rain);
+    periods[1] = SKID_FADE_S;
+    periods[2] = DIRT_FADE_S;
+    periods[3] = this.dryingAlpha ? DRYING_FADE_RAIN_S + (1 - rain) * (DRYING_FADE_DRY_S - DRYING_FADE_RAIN_S) : MARBLE_FADE_S;
+    const steps = this.fadeSteps;
+    steps[0] = 0;
+    steps[1] = 0;
+    steps[2] = 0;
+    steps[3] = 0;
     let fade = false;
-    const d = Math.min(0.25, Math.max(0, dt));
     for (let c = 0; c < 4; c++) {
       this.fadeClock[c] += d;
       const n = Math.floor(this.fadeClock[c] / periods[c]);
@@ -767,19 +805,22 @@ export class TrackStateMap {
     const prevXr = renderer.xr.enabled;
     renderer.xr.enabled = false;
     renderer.autoClear = false;
-    renderer.setRenderTarget(this.target);
-    if (this.clearPending) {
-      this.clearPending = false;
-      renderer.getClearColor(_clear);
-      const alpha = renderer.getClearAlpha();
-      renderer.setClearColor(0x000000, 0);
-      renderer.clear(true, false, false);
-      renderer.setClearColor(_clear, alpha);
+    try {
+      renderer.setRenderTarget(this.target);
+      if (this.clearPending) {
+        this.clearPending = false;
+        renderer.getClearColor(_clear);
+        const alpha = renderer.getClearAlpha();
+        renderer.setClearColor(0x000000, 0);
+        renderer.clear(true, false, false);
+        renderer.setClearColor(_clear, alpha);
+      }
+      renderer.render(this.scene, this.camera);
+    } finally {
+      renderer.setRenderTarget(prevTarget);
+      renderer.autoClear = prevAutoClear;
+      renderer.xr.enabled = prevXr;
     }
-    renderer.render(this.scene, this.camera);
-    renderer.setRenderTarget(prevTarget);
-    renderer.autoClear = prevAutoClear;
-    renderer.xr.enabled = prevXr;
     this.stats.frames++;
     this.stats.lastVerts = verts;
     this.stats.lastCpuMs = this.cpuMs + (performance.now() - t0);
