@@ -37,6 +37,7 @@
 import * as THREE from "three";
 import type { BuiltTrackData } from "@/lib/track-data";
 import { SPIELBERG_INNER_CONE_LANE } from "./cone-lanes";
+import { DRAWN_ROAD_EDGES, drawnRoadRangeAt } from "./drawn-road-edges";
 import { GOODWOOD_MARKED_AREAS, NORISRING_MARKED_AREAS, type MarkedArea } from "./marked-areas";
 import { isTrackSurfaceKind, type SurfaceTable, type TrackSurfaceKind } from "./track-surfaces";
 
@@ -53,13 +54,16 @@ export interface DrawnSurfaceRule {
   /**
    * Where it applies: lap stretches [from, to] (m) on a side (-1 left, +1 right); lap bands [from, to, side, near,
    * far], a stretch's side from `near` to `far` m off the centre line; areas, world outlines (x, z pairs) less any
-   * `except` outline over them; or anywhere between the lap's barriers (each side's barrier distance at that point of
-   * the lap, `wallLeftM` / `wallRightM`)
+   * `except` outline over them; past the drawn road's edge where the lap's track data reaches past it
+   * (`pastDrawnEdge`: each of the circuit's stretches in drawn-road-edges.ts, on its side, from the drawn edge out to
+   * `beyondM` past the track data's width, wherever the edge lies inside that width); or anywhere between the lap's
+   * barriers (each side's barrier distance at that point of the lap, `wallLeftM` / `wallRightM`)
    */
   within:
     | { stretches: readonly (readonly [number, number, -1 | 1])[] }
     | { bands: readonly (readonly [number, number, -1 | 1, number, number])[] }
     | { areas: readonly (readonly number[])[]; except?: readonly (readonly number[])[] }
+    | { pastDrawnEdge: { beyondM: number } }
     | "barriers";
   /**
    * Also lays the rule's surface over the road collider (`Track_Collider_Road`) where it applies, as a copy of its
@@ -295,6 +299,8 @@ const UNDER_DRAWN_M = 1;
 const COVER_M = 0.3;
 /** Faces across the drawn edge are quartered until their longest side is under this (m) */
 const PIECE_M = 0.25;
+/** A drawn edge this far (m) or more inside the track data's width is past it (the edge is measured a decimetre at a time) */
+const EDGE_INSIDE_M = 0.05;
 const CELL_M = 4;
 
 /** A mesh's drawn material name: the material itself in the game, the name the Node loader keeps in scripts */
@@ -654,13 +660,17 @@ export function applyDrawnSurfaceRules(
     const bands = !barriers && "bands" in within ? within.bands : null;
     const areas = !barriers && "areas" in within ? within.areas.map(areaMask) : null;
     const except = !barriers && "areas" in within ? (within.except ?? []).map(areaMask) : [];
+    const pastEdge = !barriers && "pastDrawnEdge" in within ? within.pastDrawnEdge : null;
+    const edgeStretches = pastEdge ? (DRAWN_ROAD_EDGES[track.id ?? ""] ?? []) : [];
+    const beyondM = pastEdge?.beyondM ?? 0;
     const lapLen = (s0: number, s1: number) => (((s1 - s0) % track.totalLengthM) + track.totalLengthM) % track.totalLengthM;
 
     // Where the rule applies: within its stretches (judged once per drawn face, by its middle), or within its bands,
-    // its areas or between the barriers (judged per point, from a strip of the lap or the areas' grids)
+    // past the drawn edge, in its areas or between the barriers (judged per point, from a strip of the lap or the
+    // areas' grids)
     const stretchBoxes = areas
       ? areas.map(maskBox)
-      : (stretches ?? bands ?? []).map(([s0, s1]) => {
+      : (stretches ?? bands ?? edgeStretches.map((st) => [st.from, st.to] as const)).map(([s0, s1]) => {
           const bx = new THREE.Box3();
           for (let d = 0; d <= lapLen(s0, s1); d += 5) bx.expandByPoint(track.getSampleAtDistance(s0 + d).position);
           return bx.expandByScalar(40);
@@ -685,6 +695,29 @@ export function applyDrawnSurfaceRules(
         const q = track.getSampleAtDistance(s0 + Math.min(k, len));
         const bl = Math.hypot(q.binormal.x, q.binormal.z) || 1;
         const bx = (side * q.binormal.x) / bl, bz = (side * q.binormal.z) / bl;
+        const e = [q.position.x + bx * near, q.position.z + bz * near, q.position.x + bx * far, q.position.z + bz * far];
+        if (prev) strip.push(prev[0], prev[1], prev[2], prev[3], e[2], e[3], prev[0], prev[1], e[2], e[3], e[0], e[1]);
+        prev = e;
+      }
+    }
+    // Past the drawn edge: each stretch's side from the edge (m off the centre line on that side, less than zero where
+    // the edge lies across it) out to `beyondM` past the track data's width, a metre at a time; none where the edge is
+    // the width's own (the stretch's taper, which eases the AI's edge in, is no part of it)
+    for (const st of edgeStretches) {
+      let prev: number[] | null = null;
+      for (let d = 0; d <= st.to - st.from + 1e-9; d += 1) {
+        const s = Math.min(st.from + d, st.to);
+        const q = track.getSampleAtDistance(s);
+        const half = q.width / 2;
+        const range = drawnRoadRangeAt(track.id, s, track.totalLengthM, half);
+        const near = range ? (st.side > 0 ? range[1] : -range[0]) : half;
+        if (!(near < half - EDGE_INSIDE_M)) {
+          prev = null;
+          continue;
+        }
+        const far = half + beyondM;
+        const bl = Math.hypot(q.binormal.x, q.binormal.z) || 1;
+        const bx = (st.side * q.binormal.x) / bl, bz = (st.side * q.binormal.z) / bl;
         const e = [q.position.x + bx * near, q.position.z + bz * near, q.position.x + bx * far, q.position.z + bz * far];
         if (prev) strip.push(prev[0], prev[1], prev[2], prev[3], e[2], e[3], prev[0], prev[1], e[2], e[3], e[0], e[1]);
         prev = e;
