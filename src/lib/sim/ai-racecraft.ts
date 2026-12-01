@@ -379,6 +379,58 @@ export function mistakeModifiersAt(ev: AiMistakeEvent, nowS: number): { paceMult
   };
 }
 
+/**
+ * Narrow-corridor tightness score (0..1) combining road width with low speed / tight curvature.
+ * Wide circuits (>= 13 m wide) return 0 so normal tracks are unaffected; narrow street-circuit bottlenecks
+ * (<= 7.2 m wide through slow corners or chicanes) approach 1 so AI widens time-based following gaps and
+ * avoids futile off-line lunges or defensive darts where two cars cannot fit cleanly.
+ */
+export function tightCorridorFactor(opts: {
+  halfWidthM: number;
+  curvatureAbs: number;
+  refSpeedMs: number;
+}): number {
+  const narrow = Math.max(0, Math.min(1, (6.5 - opts.halfWidthM) / (6.5 - 3.6)));
+  if (narrow <= 0) return 0;
+  const slow = Math.max(0, Math.min(1, (38 - opts.refSpeedMs) / (38 - 16)));
+  const tightTurn = Math.max(0, Math.min(1, (opts.curvatureAbs - 1 / 110) / (1 / 35 - 1 / 110)));
+  return narrow * Math.max(slow, tightTurn);
+}
+
+/**
+ * Session-level decaying incident heat tracker. Temporarily nudges field caution upward after a cluster of
+ * spins, contacts, or retirements, then relaxes smoothly back to normal once racing settles. Never persisted
+ * across sessions so a single messy race does not permanently slow a track.
+ */
+export class SessionCalmTracker {
+  private heat = 0;
+
+  public reset(): void {
+    this.heat = 0;
+  }
+
+  public noteIncident(weight = 1): void {
+    if (!Number.isFinite(weight) || weight <= 0) return;
+    this.heat = Math.min(6, this.heat + weight);
+  }
+
+  public update(dt: number): void {
+    if (dt <= 0 || this.heat <= 0) return;
+    this.heat *= Math.exp(-dt / 90);
+    if (this.heat < 1e-4) this.heat = 0;
+  }
+
+  /** Normalized calming level 0..1 */
+  public level(): number {
+    return Math.max(0, Math.min(1, this.heat / 4.5));
+  }
+
+  /** Extra overtake caution added while recent incidents are active; reduced for an isolated car */
+  public cautionBoost(isolated = false): number {
+    return 0.16 * this.level() * (isolated ? 0.35 : 1);
+  }
+}
+
 /** Per AI car: what it remembers between frames for its racecraft */
 export class RacecraftMemory {
   /** Alongside, per other car's id */

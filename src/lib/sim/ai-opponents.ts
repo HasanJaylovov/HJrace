@@ -65,6 +65,8 @@ import {
   pressureFactor,
   RacecraftMemory,
   rollPressureMistake,
+  SessionCalmTracker,
+  tightCorridorFactor,
   travelM,
   type AiMistakeEvent,
   type AiMistakeKind,
@@ -1234,6 +1236,8 @@ export class AiOpponentField implements AiRace {
   public playerDriver: RaceDriverLabel | null = null;
   /** Race control: contacts judged, penalties, yellow flags, the messages for the HUD (with the codes the race shows) */
   public readonly raceControl = new RaceIncidents(PLAYER_CODE, (code) => this.labelOf(code));
+  /** Decaying session-level incident heat that briefly calms field caution after crash clusters */
+  private readonly sessionCalm = new SessionCalmTracker();
   /**
    * A private room's race (room-ai.ts, `startRoomRace`): the field drives its AI cars round the host's car (`player`) and
    * the other players' (`remote` cars) on the room race's clock. Its own lights, rolling start, flags, VSC, race
@@ -1681,6 +1685,7 @@ export class AiOpponentField implements AiRace {
     this.started = true;
     this.incidents.length = 0;
     this.raceControl.reset();
+    this.sessionCalm.reset();
     this.yellowS.length = 0;
     this.yellowDouble.length = 0;
     this.yellowCar.length = 0;
@@ -2069,6 +2074,7 @@ export class AiOpponentField implements AiRace {
     this.started = true;
     this.incidents.length = 0;
     this.raceControl.reset();
+    this.sessionCalm.reset();
     this.yellowS.length = 0;
     this.yellowDouble.length = 0;
     this.yellowCar.length = 0;
@@ -2193,6 +2199,7 @@ export class AiOpponentField implements AiRace {
     this.callWeatherStops();
     this.updateYellows(dt);
     if (!this.room) this.updateVsc(dt);
+    this.sessionCalm.update(dt);
     this.planTraffic(dt);
     for (const car of this.cars) {
       car.contact = false;
@@ -2242,6 +2249,11 @@ export class AiOpponentField implements AiRace {
       if (car.ai && !car.removed && !car.pitRun) this.observe(car, dt);
       if (!car.remote || !car.removed) this.trackDistance(car);
       this.syncPeer(car);
+    }
+    for (const inc of this.incidents) {
+      if (inc.kind === 'spin' || inc.kind === 'retired') this.sessionCalm.noteIncident(1.0);
+      else if (inc.kind === 'contact') this.sessionCalm.noteIncident(inc.impactMs >= 3.5 ? 0.75 : inc.impactMs >= 1.5 ? 0.3 : 0);
+      else if (inc.kind === 'damage' && inc.source === 'wall') this.sessionCalm.noteIncident(0.6);
     }
     if (!this.room) {
       // Check again right after trackDistance so an AI leader crossing S/F drops green on the exact same frame
@@ -2582,8 +2594,22 @@ export class AiOpponentField implements AiRace {
       const yellowFlag = this.yellowLevelAt(me.sMeters);
       const yellow = yellowFlag > 0 || vscActive;
       const wetLap1Caution = car.clock.lapsDone === 0 && wetLevel > 0.5 ? 0.25 * wetLevel : 0;
+      const aheadSample = this.track.getSampleAtDistance((me.sMeters + Math.max(12, me.vxMs * 0.6)) % L);
+      const tightCorridor = Math.max(
+        tightCorridorFactor({ halfWidthM: sample.width / 2, curvatureAbs: Math.abs(sample.curvature), refSpeedMs: sample.optimalSpeedKmh / 3.6 }),
+        tightCorridorFactor({ halfWidthM: aheadSample.width / 2, curvatureAbs: Math.abs(aheadSample.curvature), refSpeedMs: aheadSample.optimalSpeedKmh / 3.6 })
+      );
+      const corridorCaution = tightCorridor >= 0.25 ? 0.35 * tightCorridor : 0;
+      const corridorNoPass = tightCorridor >= 0.35 && Math.min(sample.width, aheadSample.width) < 2 * CAR_WID_M + 2.2;
+      const calmCaution = this.sessionCalm.cautionBoost(false);
       const caution = clamp(
-        T.at('overtakeCaution', me.sMeters) + this.mods.cautionAdd - 0.25 * this.aggressionOf(car) + this.raceControl.cautionOf(car.code, this.raceTimeS) + wetLap1Caution,
+        T.at('overtakeCaution', me.sMeters) +
+          this.mods.cautionAdd -
+          0.25 * this.aggressionOf(car) +
+          this.raceControl.cautionOf(car.code, this.raceTimeS) +
+          wetLap1Caution +
+          corridorCaution +
+          calmCaution,
         0,
         1
       );
@@ -2591,7 +2617,7 @@ export class AiOpponentField implements AiRace {
       // Keep passSpacing wider than the in-path / passBlocked threshold (CAR_WID_M + 0.35) even for bold Alien drivers
       let passSpacing = Math.max(CAR_WID_M + 0.45, this.rc.passSpacingM * (1 + 0.5 * dc));
       let minClosing = -1 + 3 * dc;
-      const followGap = 12 + 10 * dc + 4 * wetLevel;
+      const followGap = Math.max(12 + 10 * dc + 4 * wetLevel, tightCorridor >= 0.25 ? me.vxMs * (0.45 * tightCorridor) : 0);
       const alongsideSpace = this.rc.alongsideSpacingM + 0.35 * wetLevel;
       // (the autopilot with a player's caution toward every car: room and margins as for a player's car)
       const wary = pilot && this.rc.autopilotRacecraft >= 2;
@@ -2820,8 +2846,8 @@ export class AiOpponentField implements AiRace {
               brakeGainM: itsZone - brakingZone,
             });
           const coolingDown = this.rc.passCooldownS > 0 && craft.passRetryId === ahead.id && this.raceTimeS < craft.passRetryAtS;
-          // (the autopilot follows: it makes no pass of its own)
-          if (!pilot && !yellow && !coolingDown && room >= passSpacing && (closing > minClosing || (holding && closing > minClosing - 2.5)) && feasible) {
+          // (the autopilot follows: it makes no pass of its own; tight single-lane corridors hold position)
+          if (!pilot && !yellow && !corridorNoPass && !coolingDown && room >= passSpacing && (closing > minClosing || (holding && closing > minClosing - 2.5)) && feasible) {
             // Use the tow first: stay in the car's wake until close, then pull out with the speed it gave. Out of
             // the wake too early, the passing car lost the tow and never had the speed to get by. Already out (or
             // alongside), the move is held
@@ -2912,7 +2938,7 @@ export class AiOpponentField implements AiRace {
       const brakingNow = me.telemetry.brake >= 0.05;
       const wetLap1 = car.clock.lapsDone === 0 && wetLevel > 0.5;
       const cornerAheadForDef = defKAbs > 0.006 && defInsideSign !== 0 && distToDefCorner <= defLookM;
-      const canDefendEnv = (targetLat === null || onStartLane) && craft.passTargetId === null && defend > 0 && !inCorner && !lapper && !yellow && !wetLap1 && roomFor === null && !anyAlongside;
+      const canDefendEnv = (targetLat === null || onStartLane) && craft.passTargetId === null && defend > 0 && !inCorner && !lapper && !yellow && !corridorNoPass && !wetLap1 && roomFor === null && !anyAlongside;
       const attackerClosing = attacker ? Math.max(0, attacker.sim.vxMs - me.vxMs) : 0;
       // Where the move would go, fixed when it starts so it never mirrors the attacker
       const chosenInside = cornerAheadForDef ? defInsideSign : insideSign;
