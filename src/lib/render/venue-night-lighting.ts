@@ -4,6 +4,7 @@ import type { BuiltTrackData, NightLightingDef } from "@/lib/track-data";
 import type { FloodlitNightLook } from "./golden-hour-environment";
 import type { CircuitNightMode, ModelLamp } from "./circuit-night-lights";
 import { applyNodePatch } from "./node-patches";
+import { leverOn } from "./shader-levers";
 import { patchShader } from "./shader-patch";
 import { FLOOD } from "./lighting-look";
 
@@ -253,7 +254,8 @@ const venueFragmentPatches = () =>
     [
       "#include <lights_fragment_begin>",
       /* glsl */ `
-	vec4 lcVenue = texture2D( uLcVenueMap, vLcVenueUv );
+	// by day (uLcVenueNight 0) nothing below reads the map: the key stays 1 and the accent and spill add 0
+	vec4 lcVenue = ${leverOn("asphalt") ? "uLcVenueNight > 0.0 ? texture2D( uLcVenueMap, vLcVenueUv ) : vec4( 0.0 )" : "texture2D( uLcVenueMap, vLcVenueUv )"};
 	// off the map: the open country, in moonlight
 	float lcVenueIn = step( 0.0, vLcVenueUv.x ) * step( vLcVenueUv.x, 1.0 ) * step( 0.0, vLcVenueUv.y ) * step( vLcVenueUv.y, 1.0 );
 	// (a moonlit circuit with lamps keeps its key light as it is: uLcVenueFlood 0)

@@ -1,4 +1,6 @@
 import * as THREE from "three";
+import { zeroOffscreen } from "./offscreen-lights";
+import { leverOn } from "./shader-levers";
 
 /*
  * Lamps mirrored in the wet road: the cars' tail and rain lights (and their brake lights), the headlights coming
@@ -120,6 +122,12 @@ export const wetBeamUniforms = {
   uWetBeamDir: { value: Array.from({ length: WET_BEAM_SLOTS }, () => new THREE.Vector4(0, 0, 1, 1)) },
   uWetBeamCount: { value: 0 },
 };
+
+// The mirrors and the probe draw the wet road without the main view's lamp streaks and beam sheen (offscreen-lights.ts)
+if (leverOn("wetlamps")) {
+  zeroOffscreen(wetLampUniforms.uWetLampCount);
+  zeroOffscreen(wetBeamUniforms.uWetBeamCount);
+}
 
 const beamOrder: number[] = [];
 const beamDist: number[] = [];

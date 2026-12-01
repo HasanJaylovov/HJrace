@@ -8,9 +8,13 @@
  *              estimate and filters at the narrowest radius (sub-texel difference)
  *   spot       the headlights' spot lights: the low beam's shape only inside the cone, the range and with the lamp on;
  *              the shading skipped for a spot light that lands nowhere on the pixel
+ *   wetlamps   the wet road's lamp streaks and beam sheen (picked for the main camera) left out of the mirrors and
+ *              the reflection probe
+ *   asphalt    the circuit's shaders: the venue map not read by day, Low's tree bump and trackside detail
+ *              derivatives skipped (uniform branches)
  */
 
-export type ShaderLever = "shadow" | "shadowfar" | "spot";
+export type ShaderLever = "shadow" | "shadowfar" | "spot" | "wetlamps" | "asphalt";
 
 const cache = new Map<ShaderLever, boolean>();
 
