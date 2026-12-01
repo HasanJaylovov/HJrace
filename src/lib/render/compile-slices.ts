@@ -53,6 +53,26 @@ function objectKey(obj: Drawable): string {
   return `${obj.type}|${attrs}|${morphs}|${inst}`;
 }
 
+/**
+ * Runs `draw` (a frame through the post chain, say) with every `renderer.render` in it turned into a compile: the
+ * programs of everything it would draw, each pass's full-screen materials included, are made and their links started,
+ * and nothing is drawn. With parallel compile the links then run off the main thread; drawn instead, each first use
+ * waits for its link inside that one frame. The calls keep their render targets bound, as the draw would have them
+ */
+export function compileDrawn(renderer: THREE.WebGLRenderer, draw: () => void): void {
+  const own = Object.prototype.hasOwnProperty.call(renderer, "render");
+  const render = renderer.render;
+  renderer.render = (scene: THREE.Object3D, camera: THREE.Camera) => {
+    renderer.compile(scene, camera);
+  };
+  try {
+    draw();
+  } finally {
+    if (own) renderer.render = render;
+    else delete (renderer as { render?: unknown }).render;
+  }
+}
+
 /** The next frame's start (paint in between), or a timer's where frames have stopped (a hidden page) */
 export function afterPaint(): Promise<void> {
   return new Promise((resolve) => {

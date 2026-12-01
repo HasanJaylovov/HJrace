@@ -182,7 +182,7 @@ import { compileBusy, compileIdle, compileProgress, compileRunning, compileWaiti
 import { opponentPoolsUnder } from "@/lib/render/opponent-instanced-pool";
 import { perCarCopiesMade } from "@/lib/render/car-pool-source";
 import { carFxPoolsUnder } from "@/lib/render/car-fx-pool";
-import { afterPaint, compileShadowCasters, compileView, hasParallelCompile } from "@/lib/render/compile-slices";
+import { afterPaint, compileDrawn, compileShadowCasters, compileView, hasParallelCompile } from "@/lib/render/compile-slices";
 import { createBarePostFx } from "@/lib/render/bare-post";
 import { makeWetLamp, pickWetRoadBeams, pickWetRoadLamps, WET_BEAMS_BY_QUALITY, WET_LAMPS_BY_QUALITY, type WetLamp } from "@/lib/render/wet-road-lamps";
 import { StartupMonitor } from "@/lib/render/startup-monitor";
@@ -203,6 +203,7 @@ import { createGpuLayer } from "@/lib/render/gpu-layer";
 import { checkShaderErrorsWanted, countContext } from "@/lib/render/gpu-counters";
 import { retainWebGLPrograms } from "@/lib/render/program-retention";
 import { SessionPerfMonitor, type PerfPhase } from "@/lib/render/session-perf";
+import { markLoad, resetLoadTimeline } from "@/lib/render/load-timeline";
 import { cpuPressure, msSinceHotPressure, startCpuPressure } from "@/lib/render/cpu-pressure";
 import { FramePacer } from "@/lib/render/frame-pacer";
 import {
@@ -1698,6 +1699,9 @@ export class DriveSession {
       wheelFfb.stop();
     };
 
+    // The loading's stages for the `?perf=1` report (load-timeline.ts): this session's build starts here
+    resetLoadTimeline();
+    markLoad("session: renderer and scene");
     const scene = new THREE.Scene();
     // The scene root never moves: left to update its own matrix, it forced every object's world matrix to be
     // recomputed on every render call (static-scene.ts freezes the circuit itself)
@@ -1792,6 +1796,8 @@ export class DriveSession {
       simHost?.dispose();
       throw new WebGLUnavailableError(reason);
     }
+    /** WebGL: the shader programs the renderer has made so far (the loading's stages count them), null on WebGPU */
+    const programCount = () => (renderer.info as unknown as { programs?: readonly unknown[] | null }).programs?.length ?? null;
     // The GPU for the bug form, read now: after a context loss the browser may refuse to tell
     const gpuName = prepared ? prepared.gpuName : rendererName(renderer.getContext());
     noteRenderer(gpuName);
@@ -1891,6 +1897,7 @@ export class DriveSession {
     // the physically based sky with volumetric clouds replaces the dome (physical-sky.ts); `?sky=classic` keeps the
     // dome on every preset, and so does a gentle start. It is built once the loading's warm-up is done (settleWarmup),
     // so its precompute never shares the GPU with the circuit's uploads
+    markLoad("session: environment and its bake", programCount());
     const env = createGoldenHourEnvironment(renderer, scene, {
       // On WebGPU too (its twin from the kit), but not with `?bare`
       physicalSky: (!bare || webgpuKit !== null) && !gentle && new URLSearchParams(window.location.search).get("sky") !== "classic",
@@ -1899,6 +1906,7 @@ export class DriveSession {
       nodeSky: webgpuKit?.nodeSky,
       nodePhysicalSky: webgpuKit ? (r, onReady, look) => webgpuKit.createPhysicalSky(r, onReady, look, mobileClassGpu()) : undefined,
     });
+    markLoad("session: lights, cars and effects", programCount());
     // WebGPU: the sun's shadow has room for Ultra's four cascades (it draws two until the plan asks for them)
     if (webgpuKit) webgpuKit.useSunCascades(env.sunLight, SUN_CASCADE_CAPACITY);
     // Ultra's night (the plan's `lamps`): the lamps and the other cars' headlights as real, clustered lights. Set up
@@ -1958,6 +1966,7 @@ export class DriveSession {
     // Read the phone profile once per session so MSAA, the reflection probe, the step-down order and the
     // HUD rate always agree (and phones never allocate a 4x MSAA renderbuffer at startup).
     const touchGraphics = mobileClassGpu();
+    markLoad("session: post chain", programCount());
     const postFx = webgpuKit
       ? webgpuKit.createPostFx(renderer, scene, camera, { look: POST_LOOK, touch: touchGraphics, multisampling: touchGraphics ? 0 : undefined })
       : bare
@@ -1978,6 +1987,7 @@ export class DriveSession {
     // than on the first drawn frame (camera-feel.ts; nothing while both are off)
     postFx.setSpeedFx?.(0, 0, settings.cameraFeel.vignette > 0 || settings.cameraFeel.radialBlur > 0);
     // Live reflections of the world on the cars (High / Medium); Low keeps the sky's
+    markLoad("session: reflection probe, circuit, HUD", programCount());
     const reflectionProbe = new CarReflectionProbe(renderer, scene, { mobile: touchGraphics, gpu: webgpuKit?.nodeSky });
     if (profiling) Object.assign(window, { __lcProbe: reflectionProbe });
     // `?perf=1`: a report of the first 30 s on track (startup-monitor.ts), and a line every 10 s for the whole session
@@ -4762,14 +4772,43 @@ export class DriveSession {
       const nowMs = performance.now();
       console.info(
         `[gpu] session ready after ${(nowMs - loadStartMs).toFixed(0)} ms` +
-          (shadersStartMs >= 0 ? ` (assets ${(shadersStartMs - loadStartMs).toFixed(0)} ms, shaders ${(nowMs - shadersStartMs).toFixed(0)} ms)` : "")
+          (shadersStartMs >= 0 ? ` (assets ${(shadersStartMs - loadStartMs).toFixed(0)} ms, shaders ${(nowMs - shadersStartMs).toFixed(0)} ms)` : "") +
+          (loadingFramesHeld ? `, ${loadingFramesHeld} loading frames held for linking programs` : "")
       );
+      markLoad("ready", programCount());
       endPoolWarmUp();
       setAssetsReady(true);
       // A warm-up given up on before it began: the sky starts now
       startSkyForWarmUp();
     };
     let loggedFirstFrame = false;
+    /**
+     * WebGL with parallel compile, behind the loading screen: a frame is held (not drawn) while a program the renderer
+     * has made is still linking off the main thread. Drawn, its first use waits for the link on the main thread: the
+     * scene compile's ~120 programs made by compileForComposer were drawn by the next loading frames before they were
+     * done, one frame of seconds on Windows, where each link is an HLSL compile. Without parallel compile (Firefox)
+     * a program is always ready (three reads it as such) and nothing changes
+     */
+    const parallelLinks = !prepared && hasParallelCompile(renderer);
+    let loadingFramesHeld = 0;
+    /**
+     * The physical sky's state the loading frames last compiled for. Its precompute ends behind the loading screen and
+     * the sky, its clouds and their shadow and the post chain's sky stage show from the next frame: ten new programs,
+     * the clouds' the largest the game has, all linked and waited for in that frame's draw (seconds on Windows). That
+     * frame compiles them instead (compileDrawn) and the frames after wait for their links (programsLinking)
+     */
+    let loadingSkyKey = "";
+    const skyKey = () => {
+      const sky = env.physicalSky;
+      return sky ? `${sky.ready}|${sky.showing}|${sky.cloudsActive}|${sky.aerialActive}` : "";
+    };
+    const programsLinking = (): boolean => {
+      if (!parallelLinks) return false;
+      const programs = (renderer.info as unknown as { programs?: readonly { isReady?: () => boolean }[] | null }).programs;
+      if (!programs) return false;
+      for (const p of programs) if (p.isReady && !p.isReady()) return true;
+      return false;
+    };
     /** The shaders' row on the loading screen (0-1), never going back */
     let shaderBarAt = 0;
     const shaderBar = (frac: number) => {
@@ -4792,6 +4831,7 @@ export class DriveSession {
       warmupStarted = true;
       shadersStartMs = performance.now();
       console.info(`[gpu] assets in after ${(shadersStartMs - loadStartMs).toFixed(0)} ms; compiling`);
+      markLoad("shaders: assets in, opponents rebuilt", programCount());
       assetProgress.begin("shaders");
       // Programs linked on the main thread (no parallel compile: Firefox): a long shaders step says once, quietly, that
       // Chrome or Edge load faster (browser-advice.ts). Not on a CPU rasteriser: Chrome on SwiftShader has no parallel
@@ -4842,6 +4882,7 @@ export class DriveSession {
           })
           .then(() => {
             if (disposed || gpuLost) return;
+            markLoad("shaders: physical sky started, scene compiled", programCount());
             startSkyForWarmUp();
             return compileForComposer();
           });
@@ -5340,6 +5381,17 @@ export class DriveSession {
       // queue after the warm-up's (the car's mirrors as its body attaches, a model change's)
       const compilesDone = () => (prepared ? compileIdle(renderer) : Promise.resolve());
       const stop = () => disposed || gpuLost || warmupSettled;
+      /**
+       * WebGL with parallel compile: `draw`'s programs made first without drawing (compileDrawn) and their links
+       * waited for a frame at a time, so the draw that follows finds them linked instead of waiting on them in its task
+       */
+      const linkedFirst = async (draw: () => void) => {
+        if (!parallelLinks) return;
+        // The sky's state as the frames set it (which sky shows), as the draw after will find it
+        env.update(physics.worldPosition, camera);
+        compileDrawn(renderer, draw);
+        while (programsLinking() && !stop()) await afterPaint();
+      };
       const textures = new Set<THREE.Texture>();
       // What this frame draws: a hidden object (or one under a hidden parent) is left for the frame that shows it,
       // rather than putting its textures on the GPU for nothing
@@ -5375,7 +5427,9 @@ export class DriveSession {
         stepMs.push(`${step} ${(now - stepAt).toFixed(0)}`);
         stepAt = now;
         step = next;
+        markLoad(`warm-up: ${next}`, programCount());
       };
+      markLoad("warm-up: textures", programCount());
       try {
         for (const slice of slices) {
           if (stop()) return;
@@ -5444,6 +5498,15 @@ export class DriveSession {
         enter("frame");
         await compilesDone();
         if (stop()) return;
+        await linkedFirst(() => {
+          const restore = showHiddenParts();
+          try {
+            unculled(() => postFx.render(0));
+          } finally {
+            restore();
+          }
+        });
+        if (stop()) return;
         // WebGPU Ultra: the stages switched off for now (the lamps' beams, the sun's rays, a replay's focus, the rain's
         // splashes) draw once too, so switching one on later builds nothing
         // (and what shows later shown, for its passes: the scene's, the see-through one, the shadow, its own)
@@ -5461,6 +5524,9 @@ export class DriveSession {
         const q = settings.graphics.quality;
         if (!prepared && !touchGraphics && !weakGpu && (q === "medium" || q === "high") && postFx.warmUpscale) {
           enter("upscale");
+          const warmUpscale = postFx.warmUpscale;
+          await linkedFirst(() => warmUpscale(() => unculled(() => postFx.render(0))));
+          if (stop()) return;
           postFx.warmUpscale(() => unculled(() => postFx.render(0)));
           await gpuDone();
         }
@@ -5522,6 +5588,18 @@ export class DriveSession {
             // WebGPU: the sky's environment is every lit material's (their keys moved): built ahead of its frame
             await precompileSceneViews("the sky's environment");
             await compilesDone();
+            if (stop()) return;
+            // WebGL: the sky, its clouds and the post chain's sky stage linked before their frame (the loading frames
+            // may have done it already: loadingSkyKey)
+            loadingSkyKey = skyKey();
+            await linkedFirst(() => {
+              const restore = showHiddenParts();
+              try {
+                unculled(() => postFx.render(0));
+              } finally {
+                restore();
+              }
+            });
             if (stop()) return;
             const restoreParts = showHiddenParts();
             try {
@@ -7882,6 +7960,15 @@ export class DriveSession {
                     Boolean(track.pointToPoint)
                   );
           vr.render(scene, camera.position, camera.quaternion, hudModel, nowMs);
+        } else if (!warmupSettled && parallelLinks && (programsLinking() || loadingSkyKey !== skyKey())) {
+          // WebGL behind the loading screen: a program still linking off the main thread is left to finish rather than
+          // waited for by this frame's draw (parallelLinks); a sky that changed is compiled, not drawn (loadingSkyKey)
+          loadingFramesHeld++;
+          const key = skyKey();
+          if (key !== loadingSkyKey && !programsLinking()) {
+            loadingSkyKey = key;
+            compileDrawn(renderer, () => postFx.render(0));
+          }
         } else if (!warmupSettled && prepared) {
           // WebGPU: nothing is drawn behind the loading screen until the warm-up is done with it (settleWarmup): these
           // frames drew the whole scene before its patches and the warm-up's precompile, building every material on
@@ -8078,6 +8165,7 @@ export class DriveSession {
       if (lastDrawMs === nowMs && appPhaseNow === "driving" && !touchGraphics) frameWork.add(nowMs, performance.now() - workStartMs);
       clipFrame(nowMs);
     };
+    markLoad("loading frames: assets coming in", programCount());
     // setAnimationLoop runs on window rAF normally and on the headset's frame loop in VR
     renderer.setAnimationLoop(
       programsKept
