@@ -133,7 +133,9 @@ for (const id of ids) {
     const a = lane.nearestLaneM(lines.start[0], lines.start[1]).laneM;
     const b = lane.nearestLaneM(lines.end[0], lines.end[1]).laneM;
     const want = [Math.max(lane.leaveM, a), Math.min(lane.rejoinM, b)];
-    if (Math.abs(lane.limitStartM - want[0]) > 1 || Math.abs(lane.limitEndM - want[1]) > 1) {
+    // A limit from the entry road starts before its line
+    const startOff = !lines.fromEntryRoad && Math.abs(lane.limitStartM - want[0]) > 1;
+    if (startOff || Math.abs(lane.limitEndM - want[1]) > 1) {
       zoneOff = true;
       fail(id, `limit zone ${lane.limitStartM.toFixed(1)}-${lane.limitEndM.toFixed(1)} m, its pit lines are at ${want[0].toFixed(1)}-${want[1].toFixed(1)} m`);
     }
