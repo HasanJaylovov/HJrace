@@ -76,6 +76,7 @@ import { opponentLiveryOf, SimVisualFxManager } from "@/lib/sim/visual-fx";
 import { AiOpponentField, aiDriversFor, resolvePlayerVsRemoteCar, type AiDriverDef } from "@/lib/sim/ai-opponents";
 import { resolveRaceRules } from "@/lib/sim/race-rules";
 import { rulesForSetup, startAiRace, type RaceSetup } from "@/lib/sim/race-setup";
+import { raceSetupFor } from "@/lib/sim/session-race-setup";
 import { JumpStartWatch, ReactionWatch, RollingStartSpeedWatch } from "@/lib/sim/race-start";
 import { peerWakeEmitters, TrackEnvironment } from "@/lib/sim/track-environment";
 import type { WakeEmitterCar } from "@/lib/sim/aero-wake";
@@ -278,8 +279,11 @@ export interface RaceOverride {
 
 export type SessionRace =
   | { kind: "practice" }
-  /** `rules`: sporting rules fixed for this race (the weekly challenge's), over the player's race setup */
-  | { kind: "ai"; field: AiRace; rules?: Pick<RaceSetup, "rulePreset" | "trackLimits"> }
+  /**
+   * `rules`: sporting rules fixed for this race (the weekly challenge's), over the player's race setup. `setup`: rows
+   * the race fixes for itself (the weekly challenge's laps, start and damage), its restarts too (session-race-setup.ts)
+   */
+  | { kind: "ai"; field: AiRace; rules?: Pick<RaceSetup, "rulePreset" | "trackLimits">; setup?: Partial<RaceSetup> }
   | { kind: "mp"; race: MultiplayerRace };
 /** The AI field on track, when the session is a race against it */
 export const aiFieldOf = (race: SessionRace): AiRace | null => (race.kind === "ai" ? race.field : null);
@@ -1049,7 +1053,7 @@ export class DriveSession {
     /** The player's preferences (applySettings), and what the frame loop derives from them: the saved ones at first */
     let settings: PlayerSettings = initialSettings;
     let raceOverride: RaceOverride | null = null;
-    const raceSetupNow = (): RaceSetup => raceOverride?.setup ?? settings.race;
+    const raceSetupNow = (): RaceSetup => raceSetupFor(raceOverride?.setup ?? settings.race, this.currentRace);
     const aiSkillNow = (): number => raceOverride?.skill ?? settings.aiSkill;
     const driversNow = (opponents: number): AiDriverDef[] => raceOverride?.drivers ?? aiDriversFor(opponents);
     this.setRaceOverride = (override) => {
@@ -2224,12 +2228,14 @@ export class DriveSession {
       // Another field size needs another field: a race running restarts from the lights with it
       if (next.race.opponents !== prev.race.opponents && !raceOverride) {
         aiFieldSpare = null;
-        if (raceNow().kind === "ai") {
+        const race = raceNow();
+        if (race.kind === "ai") {
           this.resetRun("race");
           const field = this.takeAiField();
           if (trackRoot) field.attachTrackRoot(trackRoot);
-          this.setRace({ kind: "ai", field });
-          startAiRace(field, next.race, next.profile, undefined, next.autoGearbox);
+          // The same race (the weekly one keeps its rules and its own rows)
+          this.setRace({ ...race, field });
+          startAiRace(field, raceSetupFor(next.race, race), next.profile, undefined, next.autoGearbox);
         }
       }
     };
@@ -4073,9 +4079,10 @@ export class DriveSession {
       if (aiFieldOf(raceNow())?.worker?.failed) {
         // The worker stopped mid-race: the race starts over from the lights on the page, which drives the car now
         console.warn("[sim] the worker stopped: the race restarts on the page");
+        const race = raceNow();
         const field = this.takeAiField();
         if (trackRoot) field.attachTrackRoot(trackRoot);
-        this.setRace({ kind: "ai", field });
+        this.setRace(race.kind === "ai" ? { ...race, field } : { kind: "ai", field });
         startAiRace(field, raceSetupNow(), settings.profile, undefined, settingsNow.autoGearbox);
       }
       const aiField = aiFieldOf(raceNow());
