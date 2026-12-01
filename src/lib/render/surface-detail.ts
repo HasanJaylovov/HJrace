@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { leverOn } from "./shader-levers";
+import { tieredAnisotropy } from "./texture-anisotropy";
 import { applyNodePatch } from "./node-patches";
 import { offroadUniforms } from "./offroad-uniforms";
 import { patchShader, type ShaderPatch } from "./shader-patch";
@@ -119,7 +120,7 @@ function load(kind: SurfaceKind, part: "nr" | "h"): void {
     (tex) => {
       tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
       tex.colorSpace = THREE.NoColorSpace;
-      tex.anisotropy = 8;
+      tieredAnisotropy(tex, 8);
       tex.needsUpdate = true;
       surfaceMaps(kind)[part].value = tex;
     },

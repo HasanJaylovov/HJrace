@@ -17,9 +17,10 @@
  *              by a program reset round every draw (CPU)
  *   carpbr     the car paint: a pixel too far for rain beads (most of every car beyond a few metres) skips the beads,
  *              rivulets and the air's ripple noise, and one past 45 m (or a paint without flakes) skips the flakes
+ *   aniso      the circuit's textures' anisotropic filtering capped by the quality (texture-anisotropy.ts)
  */
 
-export type ShaderLever = "shadow" | "shadowfar" | "spot" | "wetlamps" | "asphalt" | "uniforms" | "carpbr";
+export type ShaderLever = "shadow" | "shadowfar" | "spot" | "wetlamps" | "asphalt" | "uniforms" | "carpbr" | "aniso";
 
 const cache = new Map<ShaderLever, boolean>();
 
