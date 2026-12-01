@@ -919,7 +919,7 @@ export class ProbeGrid {
    * the sun itself
    */
   takeFollowRequest(): boolean {
-    if (!this.baked || (this.stats?.covered ?? 0) === 0 || this.followBake || this.resun !== null || this.worker || this.localBaker) return false;
+    if (!this.baked || this.followBake || this.resun !== null || this.worker || this.localBaker) return false;
     if (this.lastSun.angleTo(this.bakedSun) < THREE.MathUtils.degToRad(PROBES.resunDeg)) return false;
     this.followBake = true;
     return true;
@@ -934,7 +934,7 @@ export class ProbeGrid {
    * thread a little each frame where no worker could start (stepLocalResun)
    */
   private followSun(sun: THREE.Vector3): void {
-    if (this.resun !== "idle" || (!this.worker && !this.localBaker) || !this.baked || (this.stats?.covered ?? 0) === 0) return;
+    if (this.resun !== "idle" || (!this.worker && !this.localBaker) || !this.baked) return;
     const dir = sun.lengthSq() > 0 ? _sunNow.copy(sun).normalize() : null;
     if (!dir || dir.angleTo(this.bakedSun) < THREE.MathUtils.degToRad(PROBES.resunDeg)) return;
     this.resun = "baking";
@@ -1052,10 +1052,7 @@ export class ProbeGrid {
     if (sun?.position) this.followSun(sun.position);
     this.stepLocalResun();
     this.stepResun(dtS);
-    // When a circuit has zero covered probes (open-sky tracks), the grid evaluates to exact identity; keeping strength
-    // at 0 skips both texture fetches and normal/reflection transforms on every lit pixel
-    const hasCover = (this.stats?.covered ?? 0) > 0;
-    const target = this.baked && this.enabled && hasCover ? 1 : 0;
+    const target = this.baked && this.enabled ? 1 : 0;
     const step = dtS / PROBES.fadeS;
     this.fade = target > this.fade ? Math.min(target, this.fade + step) : Math.max(target, this.fade - step);
     this.uniforms.uLcProbeStrength.value = this.fade * this.fade * (3 - 2 * this.fade);

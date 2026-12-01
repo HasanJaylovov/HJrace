@@ -2993,8 +2993,6 @@ export class DriveSession {
     // Persistent 4-Wheel Skidmarks, Instanced Tire Smoke/Gravel & Multiplayer/AI Opponent Renderer
     const visualFx = new SimVisualFxManager(effectsGpu);
     scene.add(visualFx.group);
-    const fxPools = carFxPoolsUnder(visualFx.group);
-    let poolRenderFrame = 0;
     // Every render of the scene (view, mirrors, probe faces, headset) refills the opponents' shared shadow and flare
     // pools first: after three updates the world matrices, before anything is culled or drawn
     // The render's target height sizes the AI cars on it (their far level, car-far-lod.ts)
@@ -8070,12 +8068,6 @@ export class DriveSession {
         });
         env.update(physics.worldPosition, camera);
         offscreenPosesFresh = false;
-        // WebGL: the shared FX pools place their proxies and shadows once per frame, in the frame's first render of the
-        // scene (its opponents' poses current: the scene's onBeforeRender above), and only turn the flares after that
-        if (!prepared) {
-          const frameId = ++poolRenderFrame;
-          for (const pool of fxPools) pool.beginFrame(frameId);
-        }
         startupMonitor?.begin();
         // Not in the aerial tour or while paused (once primed): reflections are static when the scene is frozen
         // WebGPU: not while a queued precompile yields either (three leaves its target and MRT outputs bound then)
