@@ -5,7 +5,7 @@ LibreCorsa supports driving in virtual reality through **WebXR** (`immersive-vr`
 ## Supported headsets and browsers
 
 - **Standalone headsets:** **Meta Quest** (Quest 2, Quest 3, Quest 3S via Meta Quest Browser), **Pico** (Pico Browser), and **Wolvic**. LibreCorsa detects standalone headset browsers automatically (`OculusBrowser`, `Quest`, `PicoBrowser`, `Wolvic`, `Mobile VR`) and applies mobile-class GPU defaults. *(Note: Apple Vision Pro Safari reports itself as macOS rather than a standalone mobile-VR user agent.)*
-- **PCVR headsets:** **Chrome**, **Edge**, **Brave**, or **Chromium** on Windows or Linux connected to an active **OpenXR** runtime (such as **SteamVR**, **Meta Quest Link / Air Link**, **Virtual Desktop**, or Windows Mixed Reality).
+- **PCVR headsets:** **Chrome**, **Edge**, **Brave**, or **Chromium** on Windows or Linux connected to an active **OpenXR** runtime (such as **SteamVR**, **Meta Quest Link / Air Link**, **Virtual Desktop**, or **Pico Connect**). Browsers reach PC headsets through OpenXR only (there is no OpenVR path), so start the runtime and connect the headset *before* clicking **Enter VR**. With Virtual Desktop or Pico Connect, **SteamVR** set as the active OpenXR runtime is the most reliable choice. If you start the runtime after opening LibreCorsa, **Enter VR** appears once the browser reports the headset (reload the page if it does not).
 - **Secure context requirement:** Browsers only expose WebXR (`navigator.xr`) on HTTPS or loopback origins: `https://librecorsa.org` or `http://127.0.0.1` / `http://localhost` (including the [LibreCorsa desktop app](DOWNLOADS.md)). If your browser does not report an `immersive-vr` WebXR runtime, Settings displays `Requires WebXR headset`.
 
 ## Entering and leaving VR
@@ -15,6 +15,9 @@ LibreCorsa supports driving in virtual reality through **WebXR** (`immersive-vr`
    - **Settings > Display > Graphics > VR:** click **Enter VR** (next to the **Experimental** badge).
    - **Pause menu (on track):** click **Enter VR**.
 3. Because WebXR requires an explicit user gesture, LibreCorsa only requests a headset session when you click **Enter VR**.
+4. For the first moment in the headset you see a **Getting the headset ready** panel while the graphics shaders for the headset view compile in the background (usually under a second or two; longer the first time on a PC). The cockpit appears as soon as they are ready, and the headset's buttons do not drive on until then.
+
+If the headset does not start, the pause menu says so: on a PC, check that SteamVR (or your headset's PC app) is running and the headset is connected, then click **Enter VR** again.
 
 To leave VR at any time:
 
@@ -90,3 +93,4 @@ Because the post-processing composer cannot draw per-eye stereo passes in WebXR,
 - **Frame-rate cap ignored:** The `30 fps` cap in Graphics settings does not apply in VR; the headset always drives its own refresh rate.
 - **Cockpit camera only:** Chase, TV, and free cameras are disabled in VR for motion comfort, and the title-screen aerial flyover does not run while wearing a headset.
 - **Lost GPU context:** If the browser loses its WebGL context while in VR, LibreCorsa exits the headset session automatically so you can see and act on the recovery prompt on the page.
+- **Leave WebXR browser flags at Default:** LibreCorsa needs no `chrome://flags` changes. Experimental WebXR flags (WebXR/WebGPU binding, incubations, plane or mesh detection, forced runtimes) only switch on unfinished browser code. On a PC, LibreCorsa draws the headset view through the long-standing `XRWebGLLayer` path rather than the newer WebXR Layers projection layer; standalone headset browsers keep projection layers.
