@@ -19,6 +19,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { KTX2_MODELS, ktx2ModelUrl } from '../../src/lib/ktx2-models';
+import { modelBuildUrl } from '../../src/lib/model-builds';
 import { VENUE_MODELS, venueModelFiles } from '../../src/lib/venue-models';
 import { getActiveSurfaceTable, getActiveTrackMetadata, setActiveTrack, type RawTrackJson } from '../../src/lib/track-data';
 import { TrackColliderQuery, TrackWallQuery } from '../../src/lib/sim/f12026-car/TrackColliderQuery';
@@ -287,7 +288,13 @@ for (const entry of KTX2_MODELS) {
   // Byte-level comparison with the converter's input, when this machine has it
   const want = tj.asset.extras?.ktx2?.sourceSha256;
   const dir = process.env.KTX2_SOURCE_DIR;
-  const candidates = [originalPath, ...(dir && tj.asset.extras?.ktx2?.source ? [path.join(dir, path.basename(path.dirname(entry.model)), tj.asset.extras.ktx2.source)] : [])];
+  // A model rebuilt since its track data went up (model-builds.ts) is what the conversion was made from
+  const rebuilt = modelBuildUrl(entry.model);
+  const candidates = [
+    ...(rebuilt ? [`public${rebuilt}`] : []),
+    originalPath,
+    ...(dir && tj.asset.extras?.ktx2?.source ? [path.join(dir, path.basename(path.dirname(entry.model)), tj.asset.extras.ktx2.source)] : []),
+  ];
   const sourcePath = candidates.find((p) => existsSync(p) && sha256(readFileSync(p)) === want);
   if (!sourcePath) {
     console.log(`  SKIP  ${twinPath}: its source (sha256 ${want?.slice(0, 12)}…) is not here; set KTX2_SOURCE_DIR to compare byte for byte`);

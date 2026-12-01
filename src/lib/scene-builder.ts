@@ -12,6 +12,7 @@ import type { RacingLineId, RunoffStyle } from "@/types/f1";
 import { createGltfLoader } from "@/lib/render/gltf-loader";
 import { acquireKtx2Loader, ktx2Ready, releaseKtx2Loader } from "@/lib/render/ktx2";
 import { ktx2ModelUrl } from "@/lib/ktx2-models";
+import { modelBuildUrl } from "@/lib/model-builds";
 import { assetProgress } from "@/lib/loading/asset-progress";
 import { applySceneryDetail, prepareTreeGeometry, sceneryKind, setSceneryTime } from "@/lib/render/scenery-detail";
 import { attachSceneryInstances, loadSceneryInstances, resetSceneryInstances } from "@/lib/render/scenery-instances";
@@ -298,7 +299,16 @@ function loadTrackGlb(
     createGltfLoader()
       .loadAsync(withBasePath(file), onProgress)
       .then((gltf) => gltf.scene);
-  const loadOwnGlb = () => loadGlb(ownUrl);
+  // A model rebuilt since the track data went up (model-builds.ts); the track data's own if it can't load
+  const rebuiltUrl = modelBuildUrl(url);
+  const loadOwnGlb = () =>
+    rebuiltUrl
+      ? loadGlb(rebuiltUrl).catch((err) => {
+          if (!current()) throw new SupersededLoad();
+          console.warn("Model %s not available, loading %s:", rebuiltUrl, ownUrl, err);
+          return loadGlb(ownUrl);
+        })
+      : loadGlb(ownUrl);
   // GPU-compressed textures for phones (ktx2-models.ts, a venue's ktx2Build; render/ktx2.ts decides who gets them)
   const ktx2Url = ktx2ModelUrl(url);
   const ktx2 = ktx2Url || split?.ktx2 ? acquireKtx2Loader() : null;
