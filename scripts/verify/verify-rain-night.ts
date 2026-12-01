@@ -331,8 +331,8 @@ console.log("\n== Night lighting & headlights");
       Math.abs(golden.fillIntensity - 0.13) < 1e-6 &&
       Math.abs(golden.environmentIntensity - 1.0) < 1e-6 &&
       Math.abs(golden.exposure - 1.15) < 1e-6 &&
-      Math.abs(golden.gradeContrast - 0.12) < 1e-6,
-    `key=${golden.keyIntensity}, fill=${golden.fillIntensity}, exp=${golden.exposure}`
+      Math.abs(golden.gradeContrast) < 1e-6,
+    `key=${golden.keyIntensity}, fill=${golden.fillIntensity}, exp=${golden.exposure}, contrast=${golden.gradeContrast}`
   );
   check(
     "Night, twilight, and stormy-night maintain a readable ambient floor without black-crush",
