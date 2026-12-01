@@ -593,14 +593,25 @@ export class PhysicalSky {
         renderer.compile(scene, camera);
       };
       dry.readRenderTargetPixelsAsync = () => Promise.resolve(new Uint8Array(0));
+      // ...and all its passes in one go: the library steps them through idle callbacks, which a loading main thread
+      // starves (the dry run doubled the wait for the sky at a 4x CPU throttle); compiling, they cost little at once
+      const stepped = this.generator as unknown as { precompute: (...args: unknown[]) => Iterable<unknown> };
+      const ownPrecompute = Object.prototype.hasOwnProperty.call(stepped, "precompute");
+      const precompute = stepped.precompute;
       await linkedAhead(
         renderer,
         async () => {
           gen.renderer = dry;
+          stepped.precompute = function (this: unknown, ...args: unknown[]) {
+            for (const _ of precompute.apply(this, args)) void _;
+            return [];
+          };
           try {
             await this.generator.update();
           } finally {
             gen.renderer = renderer;
+            if (ownPrecompute) stepped.precompute = precompute;
+            else delete (stepped as { precompute?: unknown }).precompute;
           }
         },
         () => this.disposed

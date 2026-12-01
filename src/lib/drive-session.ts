@@ -432,10 +432,11 @@ const ASSET_STALL_MS = 25_000;
 /**
  * The loading warm-up's texture uploads go to the GPU in runs of about this many bytes (with their mips), each finished
  * before the next, biggest first: a texture bigger than that goes alone. One run of every texture (~80 MB on RISE with
- * the GT3) was the owner's "textures 2730 ms" on Windows (D3D11), in one task; a few MB a run keeps each task short on
- * an integrated GPU's shared memory, for a few dozen fence waits more on a fast one
+ * the GT3) was the owner's "textures 2730 ms" on Windows (D3D11), in one task. 32 MB a run on a desktop start (16 MB
+ * runs added 1-3 s to a load at a 4x CPU throttle on a Mac, in fence waits), 8 MB on a gentle one (an integrated GPU's
+ * shared memory)
  */
-const WARMUP_UPLOAD_BYTES = 16 * 1024 * 1024;
+const WARMUP_UPLOAD_BYTES = 32 * 1024 * 1024;
 const WARMUP_UPLOAD_BYTES_GENTLE = 8 * 1024 * 1024;
 /** WebGPU (Ultra) keeps its runs as they were */
 const WARMUP_UPLOAD_BYTES_WEBGPU = 96 * 1024 * 1024;
