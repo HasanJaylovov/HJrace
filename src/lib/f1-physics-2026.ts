@@ -799,6 +799,12 @@ export class F1Physics2026 {
     this.aeroWakeState = withDamage(wake, this.damage) ?? wake;
   }
 
+  /** The braking the tow takes from the car right now (m/s², 0 in clean air): `SimulatorCar.towBrakeLossMs2` */
+  public towBrakeLossMs2(): number {
+    const m = this.lastWake?.dragMultiplier ?? 1;
+    return m < 1 && m > 0.05 && this.massKg > 0 ? (this.aeroDragN * (1 - m)) / m / this.massKg : 0;
+  }
+
   /** Damage (car-damage.ts): on the LC26 model the aero loss only, through the wake multipliers */
   public setDamageEffects(effects: Readonly<CarDamageEffects> | null): void {
     this.damage = effects;

@@ -2037,6 +2037,12 @@ export class VehiclePhysics {
     return tow === 1 ? 1 : 1 - (this.config.aero.towDragMult ?? 1) * (1 - tow);
   }
 
+  /** The deceleration the tow takes away right now (m/s²): the drag it saves, from the drag on the car in it */
+  public get towBrakeLossMs2(): number {
+    const m = this.towDragMultiplier;
+    return m < 1 && m > 0.05 ? (this.aeroDragN * (1 - m)) / m / this.totalMassKg : 0;
+  }
+
   public setTrackEvolutionSample(sample: TrackEvolutionSample | null): void {
     this.trackEvolution = sample ?? { ...DEFAULT_TRACK_EVOLUTION_SAMPLE };
     // The sample's temperature is the track evolution base (the same 41 °C default) plus the local frictional heating

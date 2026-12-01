@@ -1778,6 +1778,11 @@ export class F12026CarSim implements SimulatorCar {
    * 60 °C on a wet road lose up to a sixth of their grip to the second term, and rain tyres overheating on a drying road
    * a tenth to the first. Reads the car, changes nothing
    */
+  /** The braking the tow takes from the car right now (m/s², 0 in clean air): `SimulatorCar.towBrakeLossMs2` */
+  public towBrakeLossMs2(): number {
+    return this.vehicle.towBrakeLossMs2;
+  }
+
   public aiTyreGrip(): number {
     const v = this.vehicle;
     const traits = this.compoundData.wetTraits ?? SLICK_TRAITS;
