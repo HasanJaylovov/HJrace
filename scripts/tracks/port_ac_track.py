@@ -1390,6 +1390,9 @@ AC_TRACKS = {
         'dedupeSameNormalMaterials': r'^lv_gs_railings$',
         'autoOpaqueMasks': True,
         'atlasSmallMaterials': True,
+        # The road, barriers, catch fence and lines run the length of the Strip: chunks spanning the site culled nothing,
+        # and the car's reflection probe drew 3 million triangles a cube face (scripts/tracks/split-track-chunks.mjs)
+        'splitChunksM': 500,
         'materialMaxTex': [(r'^material1$', 2048)],
         'subdivideSphereMaterials': [(r'^material1$', 1)],
         'noShadowMaterials': r'^(fence_transparent|concrete_wall_nd|metal_surfaces|tecpro_barriers|Aluminum2|Steel_Brushed_Stainless|metal_frame_40cm|vegas-sponsors-main|lv_gs_railings|lv_grandstand_seats|material1|Background|COSMO|SOUTH_|PALAZZO|BELLAGIO|WYNN|WAR_|H1_|vegasbackdrop_1|purewhite|marbles5|Line )',
@@ -5183,6 +5186,14 @@ def build_from_sources(tid, cfg, args, src):
             log('  simplify:', (r.stdout.strip() or r.stderr.strip()))
             if r.returncode != 0:
                 raise RuntimeError(f'simplify-ac-glb failed on {glb_out}: {r.stderr}')
+        if cfg.get('splitChunksM'):
+            r = subprocess.run(
+                ['node', 'scripts/tracks/split-track-chunks.mjs', glb_out, glb_out, '--cell', str(cfg['splitChunksM'])],
+                cwd=ROOT, capture_output=True, text=True, encoding='utf-8', errors='replace',
+            )
+            log('  split:', (r.stdout.strip() or r.stderr.strip()))
+            if r.returncode != 0:
+                raise RuntimeError(f'split-track-chunks failed on {glb_out}: {r.stderr}')
         if not args.no_compress:
             r = subprocess.run(
                 ['node', 'scripts/tracks/compress-track-glb.mjs', glb_out],
