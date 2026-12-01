@@ -1046,6 +1046,8 @@ export function buildCircuitScene(
    */
   let lineGuide: BrakingGuide | null = null;
   let drawnLine: RacingLineId = 'f1';
+  // Set while the line is hidden: its moving window stops, so the first shown frame repaints every dash
+  let rlSkipped = false;
   const seatRacingLine = (ground: GroundQuery) => {
     dashGround = ground;
     for (let i = 0; i < n; i++) rlPositionAttr.array.set(dashCorners(i, drawnLine), i * 12);
@@ -1054,9 +1056,13 @@ export function buildCircuitScene(
   };
   const updateDynamicRacingLine = (carS: number, carSpeedMs: number, guide: BrakingGuide | null = null) => {
     // Hidden racing line needs zero CPU urgency work or GPU buffer uploads; guide changes repaint on first visible frame
-    if (!racingLineMesh.visible) return;
+    if (!racingLineMesh.visible) {
+      rlSkipped = true;
+      return;
+    }
     // Another car's guidance: repaint the static braking zones from it, on its own racing line
-    const fullRepaint = guide !== lineGuide;
+    const fullRepaint = guide !== lineGuide || rlSkipped;
+    rlSkipped = false;
     if (fullRepaint) {
       lineGuide = guide;
       const line = guide?.line ?? 'f1';
