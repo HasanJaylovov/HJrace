@@ -99,6 +99,7 @@ const MEMBERS: Record<keyof SimulatorCar, MemberKind> = {
   aiPlan: "local",
   aiAutoTyres: "local",
   aiSkill: "local",
+  aiErsIntent: "local",
 
   setTyreSetup: "call",
   fitNewTyres: "call",

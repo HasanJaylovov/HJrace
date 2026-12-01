@@ -167,6 +167,8 @@ export interface SimulatorCar {
   aiPlan?: import('./ai/drive-plan').AiDrivePlan | null;
   /** AI tuning: steering gain multiplier of the autopilot */
   aiSteerGain?: number;
+  /** Tactical ERS deployment intent from the race field ('conserve' | 'balanced' | 'attack') */
+  aiErsIntent?: 'conserve' | 'balanced' | 'attack' | null;
   /** The autopilot's own limit speed along the lap (m/s, uniform spacing), which AI tuning scales */
   aiBaseSpeedProfile?(): ArrayLike<number>;
   aeroPreset: AeroSetupPreset;

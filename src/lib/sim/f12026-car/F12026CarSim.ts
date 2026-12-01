@@ -1422,6 +1422,8 @@ export class F12026CarSim implements SimulatorCar {
   public aiSteerGain = 1;
   /** AI driver skill level (0..100, default 70 = Pro) */
   public aiSkill = 70;
+  /** Tactical ERS deployment intent from the race field ('conserve' | 'balanced' | 'attack') */
+  public aiErsIntent: 'conserve' | 'balanced' | 'attack' | null = null;
   /** Strategic FIA-2026 Boost latch for high-skill AI on long acceleration zones */
   private aiBoostLatched = false;
   /** Pure-pursuit look-ahead on a plan (s of travel): this car's (plan-tracking.ts) */
@@ -2642,13 +2644,29 @@ export class F12026CarSim implements SimulatorCar {
     const ersCapJ = Math.max(1, this.config.ers.ERS_MAX_CHARGE);
     const soc = v.ersEnergyJ / ersCapJ;
     const straightExit = this.apThrottle > 0.92 && Math.abs(this.steerCmd) < 0.14 && v.speedMs > 30 && v.speedMs < 95;
-    if (this.aiAutopilot && straight2026 && racing && !lowGrip && alienShare > 0.15 && v.ersCanBoost) {
-      if (!this.aiBoostLatched && straightExit && soc >= 0.58 - 0.14 * alienShare) this.aiBoostLatched = true;
-      else if (this.aiBoostLatched && (!straightExit || soc < 0.22)) this.aiBoostLatched = false;
+    const aiBattleBoost = this.aiErsIntent === 'attack';
+    const aiConserveErs = this.aiErsIntent === 'conserve';
+    if (this.aiAutopilot && straight2026 && racing && !lowGrip && !aiConserveErs && (alienShare > 0.15 || aiBattleBoost) && v.ersCanBoost) {
+      const enterSoc = aiBattleBoost ? 0.32 : 0.58 - 0.14 * alienShare;
+      const exitSoc = aiBattleBoost ? 0.20 : 0.22;
+      if (!this.aiBoostLatched && straightExit && soc >= enterSoc) this.aiBoostLatched = true;
+      else if (this.aiBoostLatched && (!straightExit || soc < exitSoc)) this.aiBoostLatched = false;
     } else {
       this.aiBoostLatched = false;
     }
     const aiStrategicBoost = this.aiBoostLatched;
+    // Prototype hybrid dials (LMDh): modulate motor deploy kW tactically in battles
+    const hDials = this.config.hybridDials;
+    if (this.aiAutopilot && hDials && this.aiErsIntent && hDials.deployStepsKw.length > 0) {
+      const steps = hDials.deployStepsKw;
+      const midIdx = Math.floor((steps.length - 1) / 2);
+      v.motorDeployKw =
+        this.aiErsIntent === 'attack' && soc > 0.2
+          ? steps[steps.length - 1]
+          : this.aiErsIntent === 'conserve'
+            ? steps[0]
+            : steps[midIdx];
+    }
     v.extraRechargeJ = straight2026 && !lowGrip ? this.overtake.extraRechargeJ(this.raceControl) : 0;
     v.ersSession = racing ? 'race' : this.energyTimeTrial ? 'timeTrial' : 'practice';
     // A hybrid's or an electric car's own drive: the push button, held, asks its motors for all where its data lets the
@@ -2673,7 +2691,17 @@ export class F12026CarSim implements SimulatorCar {
         straight2026 && racing && overtakeOk && !lowGrip && !this.overtakeInUse && !this.aiAutopilot && this.autoOvertake &&
         zoneNow && inputs.throttle >= 0.98;
       const boost = this.profile.hasErs && (inputs.manualOverride || aiOvertake || aiStrategicBoost) && v.ersCanBoost;
-      v.setPerformanceMode(this.userErsMode);
+      const aiPerfMode: PerformanceModeName =
+        this.aiAutopilot && this.aiErsIntent && !hDials && !this.config.electricDrive
+          ? this.aiErsIntent === 'conserve'
+            ? soc <= 0.35
+              ? 'CHR'
+              : 'LIC'
+            : this.aiErsIntent === 'attack' && soc > 0.2
+              ? 'PSH'
+              : this.userErsMode
+          : this.userErsMode;
+      v.setPerformanceMode(aiPerfMode);
       v.ersBoost = boost;
       v.ersOvertake = straight2026 && !lowGrip && (!racing || this.overtakeInUse || aiOvertake || autoOt);
       v.ersOvertakeShare = autoOt ? AUTO_OVERTAKE_SHARE : 1;
@@ -2690,7 +2718,16 @@ export class F12026CarSim implements SimulatorCar {
       const canPush = v.ersEnergyJ > 0 || (this.config.ers.regulations === 'f1-2025' && v.mguHPowerW > 0);
       const push = this.profile.hasErs && overtakeOk && (inputs.manualOverride || this.boostRemainingS > 0 || aiOvertake) && canPush;
       this.pushActive = push;
-      v.setPerformanceMode(push ? 'PSH' : this.userErsMode);
+      const mode: PerformanceModeName = push
+        ? 'PSH'
+        : this.aiAutopilot && this.aiErsIntent && !hDials
+          ? this.aiErsIntent === 'attack' && canPush && soc > 0.2
+            ? 'PSH'
+            : this.aiErsIntent === 'conserve'
+              ? 'CHR'
+              : this.userErsMode
+          : this.userErsMode;
+      v.setPerformanceMode(mode);
       v.ersOvertake = push;
     }
     const progressBefore = v.trackProgress;

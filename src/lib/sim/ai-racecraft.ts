@@ -535,6 +535,46 @@ export function switchbackTarget(opts: {
   };
 }
 
+/** Tactical battery / ERS deployment intent for an AI hybrid car */
+export type AiErsIntent = 'conserve' | 'balanced' | 'attack';
+
+/**
+ * Chooses tactical ERS deployment intent with SoC hysteresis and a minimum hold timer so AI hybrids harvest under
+ * yellow / low battery / clear air when depleted, and deploy aggressively when attacking or defending in battles.
+ */
+export function chooseAiErsIntent(opts: {
+  soc: number;
+  attacking: boolean;
+  defending: boolean;
+  isolated: boolean;
+  yellow: boolean;
+  prevIntent: AiErsIntent;
+  holdElapsedS: number;
+  minHoldS?: number;
+  lowSoc?: number;
+  recoverSoc?: number;
+}): AiErsIntent {
+  const soc = Number.isFinite(opts.soc) ? Math.max(0, Math.min(1, opts.soc)) : 1;
+  const lowSoc = opts.lowSoc ?? 0.18;
+  const recoverSoc = opts.recoverSoc ?? 0.28;
+  const minHoldS = opts.minHoldS ?? 2.0;
+
+  if (opts.yellow || soc <= lowSoc) return 'conserve';
+  if (opts.prevIntent === 'conserve' && soc < recoverSoc) return 'conserve';
+
+  let desired: AiErsIntent = 'balanced';
+  if (opts.attacking || opts.defending) {
+    desired = 'attack';
+  } else if (opts.isolated && soc < (opts.prevIntent === 'conserve' ? 0.55 : 0.45)) {
+    desired = 'conserve';
+  }
+
+  if (desired !== opts.prevIntent && opts.holdElapsedS < minHoldS) {
+    return opts.prevIntent;
+  }
+  return desired;
+}
+
 /** Per AI car: what it remembers between frames for its racecraft */
 export class RacecraftMemory {
   /** Alongside, per other car's id */
@@ -568,6 +608,9 @@ export class RacecraftMemory {
   public switchbackPhase: SwitchbackPhase | null = null;
   public switchbackInsideSign = 0;
   public switchbackUntilS = 0;
+  /** Last tactical ERS deployment intent and the race time it changed (anti-flicker hold) */
+  public ersIntent: AiErsIntent = 'balanced';
+  public ersChangedAtS = -Infinity;
 
   public reset(): void {
     this.alongside.clear();
@@ -589,5 +632,7 @@ export class RacecraftMemory {
     this.switchbackPhase = null;
     this.switchbackInsideSign = 0;
     this.switchbackUntilS = 0;
+    this.ersIntent = 'balanced';
+    this.ersChangedAtS = -Infinity;
   }
 }

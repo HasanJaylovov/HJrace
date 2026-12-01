@@ -51,6 +51,7 @@ import { CarDamage, worldToCarLocal, type CarDamageSnapshot, type DamageLevel, t
 import {
   brakingDistanceM,
   canStartDefenseMove,
+  chooseAiErsIntent,
   chooseAttackSide,
   chooseDefenseTarget,
   coldTyrePlanShare,
@@ -1621,6 +1622,7 @@ export class AiOpponentField implements AiRace {
       sim.resetToStartGrid(!opts.standing, car.gridSlot, opts.standing ? undefined : opts.fieldSize, true);
       sim.aiLineBiasM = 0;
       sim.aiSpeedCapMs = Infinity;
+      sim.aiErsIntent = null;
       car.rng = seededRng(this.seed ^ hashString(car.code));
       car.cornerBrakeErr = new Float32Array(this.corners.length);
       car.mistakeCorner = -1;
@@ -1993,6 +1995,7 @@ export class AiOpponentField implements AiRace {
       if (car.ai) {
         car.ai.aiLineBiasM = 0;
         car.ai.aiSpeedCapMs = Infinity;
+        car.ai.aiErsIntent = null;
         car.rng = seededRng(this.seed ^ hashString(car.code));
         car.cornerBrakeErr = new Float32Array(this.corners.length);
         car.mistakeCorner = -1;
@@ -3361,6 +3364,21 @@ export class AiOpponentField implements AiRace {
       me.aiPaceScale = Math.min(me.aiPlan ? 1.03 : 1.035, planned * attackPush * switchbackPaceMult) * offLine * dirtyAirPenalty * yellowLift * blueLift * mistakePaceMult;
       me.aiSpeedCapMs = speedCap;
       me.aiTopSpeedOpen = yellowLift === 1 && blueLift === 1;
+      // Tactical ERS / battery intent: conserve under yellow, low SoC, or clear air when depleted; attack during battles
+      const nextErsIntent = chooseAiErsIntent({
+        soc: clamp((me.telemetry.ersBatteryPercent ?? 100) / 100, 0, 1),
+        attacking: craft.passTargetId !== null || craft.switchbackTargetId !== null || (ahead !== null && aheadGap < 25),
+        defending: car.defending || (attacker !== null && attackerGap < 25),
+        isolated: !ahead && !attacker && !anyAlongside && rivalBehindGap > 50,
+        yellow,
+        prevIntent: craft.ersIntent,
+        holdElapsedS: this.raceTimeS - craft.ersChangedAtS,
+      });
+      if (nextErsIntent !== craft.ersIntent) {
+        craft.ersIntent = nextErsIntent;
+        craft.ersChangedAtS = this.raceTimeS;
+      }
+      me.aiErsIntent = nextErsIntent;
       car.hooks?.setSteerGain(T.at('steerGain', me.sMeters));
       // Rain changed the grip the car plans on: new corner speeds and braking points
       if (car.hooks?.refresh?.()) this.rebuildTarget(car);

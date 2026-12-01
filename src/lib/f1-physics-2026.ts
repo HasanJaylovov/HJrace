@@ -599,6 +599,7 @@ export class F1Physics2026 {
   public aiPaceScale = 1;
   public aiLineBiasM = 0;
   public aiSpeedCapMs = Infinity;
+  public aiErsIntent: 'conserve' | 'balanced' | 'attack' | null = null;
   /**
    * A plan to drive (`sim/ai/drive-plan.ts`): its line and its cornering-and-braking limit, handed to the racing line
    * driver as its profile instead of the one it builds itself; null keeps its own
@@ -1835,7 +1836,18 @@ export class F1Physics2026 {
       this.activeAeroMode = isRearFlapAllowedInWet(this.weatherSample.wetness) ? ai.aeroMode : 'Z_MODE';
       // An earned Overtake Mode is spent in the zones, where the AI car overtakes
       const aiOvertake = !!this.raceControl?.racing && this.overtake.earned && sample.drsZone;
-      if (drv.boostRemainingS <= 0) drv.ersMode = aiOvertake ? 'OVERRIDE' : ai.ersMode;
+      if (drv.boostRemainingS <= 0) {
+        const soc = drv.ersEnergyJ / LC26_ERS.batteryJ;
+        if (aiOvertake) {
+          drv.ersMode = 'OVERRIDE';
+        } else if (this.aiErsIntent === 'conserve') {
+          drv.ersMode = soc < 0.65 ? 'HARVEST' : 'BALANCED';
+        } else if (this.aiErsIntent === 'attack' && soc > 0.2 && throttle > 0.85 && brake === 0 && Math.abs(steerNorm) < 0.15) {
+          drv.ersMode = 'HOTLAP';
+        } else {
+          drv.ersMode = ai.ersMode;
+        }
+      }
     } else {
       steerNorm = this.steeringAssist.steer(inputs, this.gamepadAssistEnabled, this.steeringAssistState, dt);
       const lim = !this.gridHold ? applySpeedLimiter(this.vxMs, this.speedLimiterMs, throttle, brake) : null;
