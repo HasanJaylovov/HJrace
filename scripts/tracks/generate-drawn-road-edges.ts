@@ -34,11 +34,23 @@ interface Stretch {
 const CIRCUITS: Record<string, readonly Stretch[]> = {
   dunsfold: [
     {
+      from: 2020,
+      to: 2150,
+      side: -1,
+      note: "the taxiway from the top junction down to Bentley: the track data's width up to 5 m past the taxiway's edge onto the grass",
+    },
+    {
       from: 2290,
       to: 2660,
       side: 1,
       note:
         'the runway from Bentley to Bacharach: the track data runs up to 4 m off the runway onto the grass beside it, its width 12 m past the runway edge',
+    },
+    {
+      from: 2690,
+      to: 2730,
+      side: 1,
+      note: "Bacharach's exit, north off the runway: the track data's width reaches onto the grass in the corner past the link's edge",
     },
   ],
   barbagallo: [

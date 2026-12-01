@@ -5,7 +5,8 @@
  *    none and outside its stretches, the drawn edge inside them, eased in and out over a stretch's taper, and the same
  *    a lap later or earlier.
  * 2. With the hosted files: Dunsfold's runway from Bentley to Bacharach (the track data up to 4 m onto the grass beside
- *    it) and Barbagallo's Novus Corner exit (the side lane past the raised divider): the AI's usable road
+ *    it), the taxiway into Bentley and Bacharach's exit (its width onto the grass past the edge), and Barbagallo's Novus
+ *    Corner exit (the side lane past the raised divider): the AI's usable road
  *    (`lateralRangeAt`) of the F1 car and the GT3 keeps the car's outer tyres on the drawn road, and so do the F1 and
  *    GT3 racing lines written there.
  *
@@ -37,7 +38,8 @@ for (const [id, stretches] of Object.entries(DRAWN_ROAD_EDGES)) {
 }
 const HALF = 9;
 check('a circuit with no stretch has no range', drawnRoadRangeAt('spielberg', 100, 4300, HALF) === null && drawnRoadRangeAt(undefined, 100, 4300, HALF) === null);
-const dun = DRAWN_ROAD_EDGES.dunsfold[0];
+// (the runway from Bentley to Bacharach, on the right)
+const dun = DRAWN_ROAD_EDGES.dunsfold.find((st) => st.from === 2290)!;
 const DUN_L = 2879.85;
 check('dunsfold: no range outside its stretch', drawnRoadRangeAt('dunsfold', 1000, DUN_L, HALF) === null && drawnRoadRangeAt('dunsfold', dun.to + 1, DUN_L, HALF) === null);
 const atDun = drawnRoadRangeAt('dunsfold', dun.from + 20 * DRAWN_EDGE_STEP_M, DUN_L, HALF);

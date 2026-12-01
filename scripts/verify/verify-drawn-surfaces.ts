@@ -20,9 +20,9 @@
  *    course: the lap's centreline is on the track all the way round, the old band past the cones is off it and the
  *    lane out to the cones past the old band on it. Barbagallo: past the inner edge of the raised divider on Novus
  *    Corner's exit (the divider a sausage, the side lane run-off) nothing is the track, the circuit's side of it is as it
- *    was. Dunsfold: past the runway's drawn edge from Bentley to Bacharach (the track data up to 12 m onto the grass)
- *    nothing is the track, the runway and the rest of the lap are as they were. A fixture for that rule (`pastDrawnEdge`)
- *    in part 1.
+ *    was. Dunsfold: past the runway's drawn edge from Bentley to Bacharach (the track data up to 12 m onto the grass),
+ *    the taxiway's into Bentley and in the corner of Bacharach's exit, nothing is the track; the runway, the taxiways and
+ *    the rest of the lap are as they were. A fixture for that rule (`pastDrawnEdge`) in part 1.
  *
  *   npx tsx scripts/verify/verify-drawn-surfaces.ts
  */
@@ -378,22 +378,27 @@ if (barbagallo) {
 }
 const dunsfold = load('dunsfold');
 if (dunsfold) {
-  // The runway from Bentley to Bacharach: the track data's width reaches up to 12 m past the runway's edge, on the right
+  // The runway from Bentley to Bacharach: the track data's width reaches up to 12 m past the runway's edge, on the right;
+  // on the taxiway into Bentley up to 5 m past its edge, on the left; in the corner of Bacharach's exit 1.4 m, on the right
   const half = (s: number) => getActiveTrackData(1200).getSampleAtDistance(s).width / 2;
   check('Dunsfold: a car on the grass beside the runway was on the track before', !carOff(dunsfold.before, 2450, 4) && !carOff(dunsfold.before, 2400, 6) && !carOff(dunsfold.before, 2560, 4));
   check('and is off it now', carOff(dunsfold.after, 2450, 4) && carOff(dunsfold.after, 2400, 6) && carOff(dunsfold.after, 2560, 4));
+  check('Dunsfold: a car on the grass past the taxiway into Bentley was on the track before', !carOff(dunsfold.before, 2086, -7.5) && !carOff(dunsfold.before, 2066, -7.8));
+  check('and is off it now', carOff(dunsfold.after, 2086, -7.5) && carOff(dunsfold.after, 2066, -7.8));
   const onGrass: string[] = [];
-  const offRunway: string[] = [];
-  for (let s = 2320; s <= 2618; s += 2) {
-    const edge = drawnEdge('dunsfold', s, 1);
-    if (edge >= half(s) - 0.05) continue;
-    for (const l of across(1, edge + 0.2, half(s))) if (pointOn(dunsfold.after, s, l)) onGrass.push(`${s}/${l.toFixed(1)}`);
-    for (let l = -half(s); l <= edge - 0.2; l += 0.25) if (pointOn(dunsfold.before, s, l) !== pointOn(dunsfold.after, s, l)) offRunway.push(`${s}/${l.toFixed(2)}`);
+  const offRoad: string[] = [];
+  for (const st of DRAWN_ROAD_EDGES.dunsfold) {
+    for (let s = st.from; s <= st.to; s += 2) {
+      const edge = drawnEdge('dunsfold', s, st.side);
+      if (edge >= half(s) - 0.05) continue;
+      for (const l of across(st.side, edge + 0.2, half(s))) if (pointOn(dunsfold.after, s, l)) onGrass.push(`${s}/${l.toFixed(1)}`);
+      for (const l of across(st.side, -half(s), edge - 0.2)) if (pointOn(dunsfold.before, s, l) !== pointOn(dunsfold.after, s, l)) offRoad.push(`${s}/${l.toFixed(2)}`);
+    }
   }
-  check('Dunsfold: past the runway\'s edge, out to the track data\'s width, nothing is the track', onGrass.length === 0, onGrass.slice(0, 12).join(' '));
-  check('Dunsfold: the runway is as it was', offRunway.length === 0, offRunway.slice(0, 12).join(' '));
+  check('Dunsfold: past the runway\'s and taxiways\' drawn edges, out to the track data\'s width, nothing is the track', onGrass.length === 0, onGrass.slice(0, 12).join(' '));
+  check('Dunsfold: the runway and taxiways are as they were', offRoad.length === 0, offRoad.slice(0, 12).join(' '));
   const elsewhere: string[] = [];
-  for (const s of [2200, 2280, 2300, 2640, 2700, 100, 560, 1940])
+  for (const s of [2000, 2200, 2280, 2300, 2640, 2760, 100, 560, 1520, 1940])
     for (let l = -half(s); l <= half(s); l += 0.25) if (pointOn(dunsfold.before, s, l) !== pointOn(dunsfold.after, s, l)) elsewhere.push(`${s}/${l.toFixed(2)}`);
   check('Dunsfold: the rest of the lap is as it was', elsewhere.length === 0, elsewhere.slice(0, 12).join(' '));
 }
