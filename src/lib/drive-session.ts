@@ -2296,7 +2296,6 @@ export class DriveSession {
      */
     let skyConditionsSet = false;
     let probeCarSweep = 0;
-    let lastProbeCarSweepMs = 0;
     const probesOn = () => {
       const q = settings.graphics.quality;
       return q === "medium" || q === "high" || (q === "ultra" && planNow?.probes !== false);
@@ -2321,7 +2320,6 @@ export class DriveSession {
       const grid = probeGrid;
       if (!grid) return;
       carTreesChanged = false;
-      lastProbeCarSweepMs = performance.now();
       grid.timing.carSweeps++;
       let patched = 0;
       for (const carRoot of [carRig.root, visualFx.group]) {
@@ -7960,7 +7958,7 @@ export class DriveSession {
             follow();
           }
           // A material swapped in place (settleCars takes new cars and copies)
-          if (nowMs - lastProbeCarSweepMs >= 5000) patchCarsForProbes("sweep");
+          if (++probeCarSweep % 30 === 0) patchCarsForProbes("sweep");
         }
         const headlights = resolveHeadlightStates(headlightMode, skyConditions.elevationDeg, wx.rainIntensity);
         // Onboard views (cockpit, dash, nose, shoulder, T-cam) sit on/behind the nose; hide the player's own front flares
