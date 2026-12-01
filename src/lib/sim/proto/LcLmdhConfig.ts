@@ -545,9 +545,8 @@ const AERO: AeroData = {
       dragY: 0.5,
     },
   ],
-  // A tow saves a prototype little drag, ≈ 3 km/h at the end of a long straight, while its underfloor loses more in
-  // another car's wake than a wing does [bop, est]
-  wakeSensitivity: { dragWakeMult: 0.1, frontLiftWakeMult: 1, diffuserDraftLiftMult: 1.28 },
+  // Its underfloor loses more in another car's wake than a wing does [bop, est]
+  wakeSensitivity: { damageDragMult: 0.1, frontLiftWakeMult: 1, diffuserDraftLiftMult: 1.28 },
   // Each brake duct and radiator step's drag and downforce [bop, est]
   cooling: {
     brakeDuctFrontCdAPerStep: 0.0048,

@@ -2294,7 +2294,7 @@ export class F12026CarSim implements SimulatorCar {
 
   public setAeroWakeState(wake: AeroWakeState | null): void {
     this.lastWake = wake;
-    this.vehicle.setAeroWakeState(withDamage(wake, this.damage));
+    this.vehicle.setAeroWakeState(withDamage(wake, this.damage), wake?.dragMultiplier ?? 1, this.damage?.dragMult ?? 1);
   }
 
   /** Damage from contact and barriers (car-damage.ts): aero through the wake multipliers, grip and toe per wheel */
@@ -2308,7 +2308,7 @@ export class F12026CarSim implements SimulatorCar {
       v.damageToeRad[i] = effects ? effects.wheelToeRad[map[i]] : 0;
     }
     v.damagePowerMult = effects ? effects.powerMult : 1;
-    v.setAeroWakeState(withDamage(this.lastWake, effects));
+    v.setAeroWakeState(withDamage(this.lastWake, effects), this.lastWake?.dragMultiplier ?? 1, effects?.dragMult ?? 1);
   }
 
   public setTrackEvolutionSample(sample: TrackEvolutionSample | null): void {
@@ -4280,7 +4280,8 @@ export class F12026CarSim implements SimulatorCar {
     optPsi[3] = rearOpt.psi;
     t.tireOptimalTempC = frontOpt.tempC;
     t.aeroWakeDownforceMult = Math.round(v.aeroWake.totalDownforceMultiplier * 1000) / 1000;
-    t.aeroWakeDragMult = Math.round(v.aeroWake.dragMultiplier * 1000) / 1000;
+    // The tow's as this car feels it (its `towDragMult`), the damage aside
+    t.aeroWakeDragMult = Math.round(v.towDragMultiplier * 1000) / 1000;
     t.frontSlipAngleDeg = 0.5 * (slipAngs[0] + slipAngs[1]);
     t.rearSlipAngleDeg = 0.5 * (slipAngs[2] + slipAngs[3]);
     // VehiclePhysics' moment has the steering's sign; the telemetry convention is the torque on the rim (+ = right)

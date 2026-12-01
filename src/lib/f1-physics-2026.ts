@@ -3622,7 +3622,8 @@ export class F1Physics2026 {
     t.brakeTempsC = quad((w) => Math.round(w.brakeTempC));
     t.brakeCoreTempsC = quad((w) => Math.round(w.brakeDisc.coreTempC));
     t.brakePadMuFactor = quad((w) => Number(w.brakeDisc.muFactor.toFixed(3)));
-    t.aeroWakeDragMult = Number(this.aeroWakeState.dragMultiplier.toFixed(3));
+    // The tow's, the damage aside
+    t.aeroWakeDragMult = Number((this.lastWake?.dragMultiplier ?? 1).toFixed(3));
     t.aeroWakeDownforceMult = Number(
       (0.5 * (this.aeroWakeState.frontDownforceMultiplier + this.aeroWakeState.rearDownforceMultiplier)).toFixed(3)
     );
