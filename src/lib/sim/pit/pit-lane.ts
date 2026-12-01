@@ -10,7 +10,8 @@
  *
  * A car joins the pit lane only off the racing surface (a car on the road is on the track, however close the lane runs),
  * within the corridor of the lane between its leave and rejoin points, and stays in it until it is plainly on the road
- * (`STAY_OFF_ROAD_M`): a lane that runs along the road's edge (Sachsenring's, past its boxes) keeps the car in it. There
+ * (`STAY_OFF_ROAD_M`), or out past its garages (`STAY_PAST_BOX_M`): a lane that runs along the road's edge
+ * (Sachsenring's, past its boxes) keeps the car in it. There
  * its lap position is the lane's own (`trackSAt`): monotonic along the lane, so a lane that skips a corner neither jumps
  * the lap clock nor reads as a cut.
  *
@@ -101,6 +102,12 @@ const MAX_RATE = 3;
 const LIMIT_LINE_MAX_DIST_M = 25;
 /** Clear lane kept between the zone ends and the first and last boxes (m) */
 const BOX_MARGIN_M = 30;
+/**
+ * A car in the lane stays in it out to this far past its furthest box (m): the garages' walls stand 3.5-4.1 m past the
+ * boxes (Grobnik's at 8.5-9.3 m, its boxes at 4.2-5.2 m), and a car brushing them was out of the lane at 7.7 m (its
+ * limiter off, and off the track) while still in the pits
+ */
+const STAY_PAST_BOX_M = 6;
 
 /**
  * Circuits whose legacy v1 `track_data.json` carries no real `boxes` array and whose painted pit-box strip lies
@@ -228,6 +235,8 @@ export class PitLaneModel {
   readonly boxes: readonly PitBox[];
   /** Half-width of the corridor a car is in the lane within (m) */
   readonly corridorM: number;
+  /** ... and stays in it within, once in: out to the garages' walls (`STAY_PAST_BOX_M`) */
+  readonly stayCorridorM: number;
   /** Lap positions (wrapped) where the lane leaves the road and where it rejoins it */
   readonly leaveTrackS: number;
   readonly rejoinTrackS: number;
@@ -271,6 +280,7 @@ export class PitLaneModel {
     this.trackLen = args.trackLen;
     const maxBox = args.boxes.reduce((m, b) => Math.max(m, Math.abs(b.offsetM)), 0);
     this.corridorM = Math.max(5, maxBox + 2.5);
+    this.stayCorridorM = Math.max(this.corridorM, maxBox + STAY_PAST_BOX_M);
     this.leaveTrackS = this.trackSAt(args.leaveM);
     this.rejoinTrackS = this.trackSAt(args.rejoinM);
   }
@@ -497,7 +507,8 @@ export class PitLaneModel {
     const lo = indexAt(this.cum, Math.max(0, this.leaveM - END_SLACK_M - 60));
     const hi = indexAt(this.cum, Math.min(this.lengthM, this.rejoinM + END_SLACK_M + 60)) + 1;
     const pr = projectPolyline(this, x, z, lo, Math.min(this.n - 1, hi));
-    if (Math.abs(pr.offsetM) > this.corridorM || pr.distM > this.corridorM) return null;
+    const corridor = staying ? this.stayCorridorM : this.corridorM;
+    if (Math.abs(pr.offsetM) > corridor || pr.distM > corridor) return null;
     if (pr.laneM < this.leaveM - END_SLACK_M || pr.laneM > this.rejoinM + END_SLACK_M) return null;
     return {
       laneM: pr.laneM,
