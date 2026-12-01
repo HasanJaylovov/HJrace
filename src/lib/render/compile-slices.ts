@@ -93,6 +93,26 @@ export function compileDrawn(renderer: THREE.WebGLRenderer, draw: () => void): v
   }
 }
 
+/**
+ * WebGL with parallel compile: runs `compile` (which makes programs without drawing: compileDrawn, three's compile)
+ * and waits, a frame at a time, until the programs it made report their links done (at most `maxMs`: a lost context's
+ * never do), so the draw after finds them linked rather than waiting on them in its own task
+ */
+export async function linkedAhead(
+  renderer: THREE.WebGLRenderer,
+  compile: () => void | Promise<unknown>,
+  stop: () => boolean,
+  maxMs = 30_000
+): Promise<void> {
+  type Program = { isReady?: () => boolean };
+  const programs = () => (renderer.info as unknown as { programs?: readonly Program[] | null }).programs ?? [];
+  const before = new Set(programs());
+  await compile();
+  const made = programs().filter((p) => !before.has(p));
+  const until = performance.now() + maxMs;
+  while (!stop() && made.some((p) => p.isReady && !p.isReady()) && performance.now() < until) await afterPaint();
+}
+
 /** The next frame's start (paint in between), or a timer's where frames have stopped (a hidden page) */
 export function afterPaint(): Promise<void> {
   return new Promise((resolve) => {
