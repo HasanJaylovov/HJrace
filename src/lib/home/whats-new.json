@@ -13,11 +13,11 @@
       "Race control now looks at how fast two cars were closing on each other just before they touched, so a car that drifts into you while you hold your line gets the blame, not you. When an AI driver hits you, you now see its warning in the race control feed.",
       "When damage changes how the car drives, a warning now shows at the top of the screen: a puncture and which tyre, steering damage and which way it pulls, or wing, aero and suspension damage. The damage panel now draws your kind of car, and GT and prototype cars say Front aero or Bodywork instead of Front wing.",
       "The pause menu of an AI race now has one Restart race, which says whether it's a standing or a rolling start. If you change race settings mid-race, Apply & restart race lights up, since they only apply from the next start. If you crash out or get disqualified, the results and the HUD now say Out of the race or Disqualified instead of showing the chequered flag, and a lap card from practice no longer hangs over the start of a race. Conditions also has its own Night tile.",
-      "Open online races now start every 15 minutes, each on a circuit and car picked from 20 pairs that make a good short race, with the weekly challenge's race on the hour. The Races card lists the next three, your grid slot comes from your best lap on that circuit and car, and private rooms have a streamer mode that hides the room code.",
+      "Open online races now start every 15 minutes, each on a circuit and car picked from 20 pairs that make a good short race, with the weekly challenge's race on the hour. The Races card lists the next three, your grid slot comes from your best lap on that circuit and car, and private rooms have a streamer mode that hides the room code. Races and private rooms now take up to 20 cars, and a room past 8 sends everyone's cars through the server, so the host's connection no longer holds the room back.",
       "From next week the Weekly Challenge runs everyone on the car's own setup, aero package and electronics, so its board compares drivers, not setups. In every time trial the tyre, assists, realism and weather are now locked instead of quietly keeping your lap off the board, the lap panel says what became of each upload (with Retry), and a Flying lap button shows your restart key."
     ],
-    "commits": 54,
-    "lastSha": "80d64608df5e68cc06d88d6dd8cc34b722a0d033"
+    "commits": 68,
+    "lastSha": "f30ca775876b3247d1bfae8914624dc3faa994f8"
   },
   {
     "date": "2026-11-30",
