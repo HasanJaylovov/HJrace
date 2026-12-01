@@ -973,7 +973,13 @@
     "graphicsLow": "GPU 재설정 후 그래픽 품질이 낮음으로 설정되었습니다.",
     "weakGpu": "이 그래픽 카드에 맞춰 그래픽 품질을 보통으로, 자동 품질을 켜짐으로 설정했습니다. 설정에서 바꿀 수 있습니다.",
     "loadFailedStaying": "서킷을 불러오지 못했습니다. 현재 서킷({circuit})을 유지합니다.",
-    "loadFailedDefault": "서킷을 불러오지 못했습니다. 대신 {circuit}을 불러왔습니다."
+    "loadFailedDefault": "서킷을 불러오지 못했습니다. 대신 {circuit}을 불러왔습니다.",
+    "noCircuitsTitle": "이 사본에는 서킷이 없습니다",
+    "noCircuits": "게임의 서킷은 librecorsa.org에서 제공되며 이 사본에는 포함되어 있지 않습니다. 사이트에서 플레이하세요.",
+    "playOnSite": "librecorsa.org에서 플레이",
+    "firstLoadFailedTitle": "서킷을 불러오지 못했습니다",
+    "firstLoadFailed": "인터넷 연결을 확인한 다음 다시 시도하세요.",
+    "retry": "다시 시도"
   },
   "source": {
     "sourceOf": "{title}의 출처",

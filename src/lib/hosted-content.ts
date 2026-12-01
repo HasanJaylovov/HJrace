@@ -7,6 +7,9 @@
  */
 export const HOSTED_CONTENT = process.env.NEXT_PUBLIC_HOSTED_CONTENT === "1";
 
+/** The site that serves the hosted cars and circuits */
+export const HOSTED_ORIGIN = "https://librecorsa.org";
+
 /**
  * With `NEXT_PUBLIC_HOSTED_CONTENT=1`, `NEXT_PUBLIC_HOSTED_ALLOW` (car and circuit ids, comma-separated) lists only those
  * of the hosted ones: the App Store build (`apple/build-web.mjs`) names the hosted content cleared for the stores

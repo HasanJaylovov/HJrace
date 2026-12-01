@@ -973,7 +973,13 @@
     "graphicsLow": "ضُبطت الرسوميات على منخفضة بعد إعادة تعيين البطاقة الرسومية.",
     "weakGpu": "ضُبطت الرسوميات على متوسطة مع تفعيل الجودة التلقائية لهذه البطاقة الرسومية. يمكنك تغييرها من الإعدادات.",
     "loadFailedStaying": "فشل تحميل الحلبة. تبقى {circuit} محددة.",
-    "loadFailedDefault": "فشل تحميل الحلبة. تم تحميل {circuit}."
+    "loadFailedDefault": "فشل تحميل الحلبة. تم تحميل {circuit}.",
+    "noCircuitsTitle": "لا توجد حلبات في هذه النسخة",
+    "noCircuits": "حلبات اللعبة مستضافة على librecorsa.org، وهذه النسخة لا تتضمنها. العب على الموقع بدلًا من ذلك.",
+    "playOnSite": "العب على librecorsa.org",
+    "firstLoadFailedTitle": "لم يتم تحميل الحلبة",
+    "firstLoadFailed": "تحقق من اتصالك بالإنترنت، ثم أعد المحاولة.",
+    "retry": "إعادة المحاولة"
   },
   "source": {
     "sourceOf": "مصدر {title}",
