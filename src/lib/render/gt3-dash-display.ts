@@ -932,6 +932,8 @@ class ShiftLights {
 export interface Gt3DashExtra {
   /** Live delta to the best lap, ms (+ = slower) */
   deltaMs?: number | null;
+  /** Most recently applied live-tuner MPS preset, for the steering-wheel LCD confirmation popup */
+  presetNotice?: { name: string; seq: number } | null;
 }
 
 /** Common interface for live wheel/dash displays driven by `PortedWheelDash` */

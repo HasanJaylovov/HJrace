@@ -2,6 +2,14 @@ import * as THREE from "three";
 import type { CarTelemetry } from "@/types/f1";
 import { planarUvGeometry } from "./planar-uv";
 import { revLedBand, revLeds, revRangeFor, type RevLedBand } from "@/lib/sim/rev-range";
+import {
+  steeringAeroBanner,
+  tyreTempColour,
+  WheelPopupTracker,
+  type WheelPopupAccent,
+  type WheelPresetNotice,
+  type WheelSettingPopup,
+} from "./steering-display-state";
 
 /**
  * Steering-wheel screen for the LC26 GLB.
@@ -41,46 +49,50 @@ const COLOR_TEXT_DIM = "#7d8794";
 const COLOR_SLOWER = "#ff3b3b";
 const COLOR_FASTER = "#36ff7a";
 const COLOR_TYRE_LABEL = "#0b0d10";
+const COLOR_AERO_IDLE_BG = "#16191e";
+const COLOR_AERO_IDLE_FG = "#6c7684";
+const COLOR_AERO_ARMED_BG = "#f0cc1a";
+const COLOR_AERO_OPEN_BG = "#24e05a";
+const COLOR_AERO_QUEUED_BG = "#2892ff";
+const COLOR_AERO_ACTIVE_FG = "#090c10";
+const COLOR_POPUP_BG = "#10141b";
+const POPUP_ACCENT_COLOR: Record<WheelPopupAccent, string> = {
+  chalk: "#f4f6f8",
+  info: "#38a3ff",
+  warn: "#f0cc1a",
+  ok: "#2ee06b",
+};
 
-const TYRE_COLD = [47, 140, 255] as const; // <= 75 C
-const TYRE_OK = [46, 224, 107] as const; // ~95 C
-const TYRE_HOT = [255, 49, 49] as const; // >= 115 C
 const TYRE_NAMES = ["FL", "FR", "RL", "RR"] as const;
 
-const FONT_GEAR = "bold 190px Arial, Helvetica, sans-serif";
+const FONT_GEAR = "bold 164px Arial, Helvetica, sans-serif";
+const FONT_GEAR_FULL = "bold 190px Arial, Helvetica, sans-serif";
+const FONT_AERO = "bold 24px Arial, Helvetica, sans-serif";
 const FONT_SPEED = "bold 78px Arial, Helvetica, sans-serif";
 const FONT_UNIT = "18px Arial, Helvetica, sans-serif";
 const FONT_LAP = "bold 26px Arial, Helvetica, sans-serif";
 const FONT_DELTA = "bold 30px Arial, Helvetica, sans-serif";
 const FONT_TYRE = "bold 30px Arial, Helvetica, sans-serif";
 const FONT_TYRE_LABEL = "bold 13px Arial, Helvetica, sans-serif";
+const FONT_POPUP_TITLE = "bold 28px Arial, Helvetica, sans-serif";
+const FONT_POPUP_VALUE = "bold 92px Arial, Helvetica, sans-serif";
+const FONT_POPUP_VALUE_SM = "bold 62px Arial, Helvetica, sans-serif";
+const FONT_POPUP_DETAIL = "bold 22px Arial, Helvetica, sans-serif";
 
 const DISPLAY_MATERIAL = "INT_DISPLAY";
 
-type ScreenInput = Pick<CarTelemetry, "rpm" | "gear" | "speedKmh" | "currentLapTimeMs" | "tireTempsC" | "f12026">;
-const BLANK_SCREEN: ScreenInput = { rpm: 0, gear: 0, speedKmh: 0, currentLapTimeMs: 0, tireTempsC: [0, 0, 0, 0] };
-
-function tyreColour(tempC: number): string {
-  let a: readonly [number, number, number];
-  let b: readonly [number, number, number];
-  let k: number;
-  if (tempC <= 75) return `rgb(${TYRE_COLD[0]},${TYRE_COLD[1]},${TYRE_COLD[2]})`;
-  if (tempC <= 95) {
-    a = TYRE_COLD;
-    b = TYRE_OK;
-    k = (tempC - 75) / 20;
-  } else if (tempC <= 115) {
-    a = TYRE_OK;
-    b = TYRE_HOT;
-    k = (tempC - 95) / 20;
-  } else {
-    return `rgb(${TYRE_HOT[0]},${TYRE_HOT[1]},${TYRE_HOT[2]})`;
-  }
-  const r = Math.round(a[0] + (b[0] - a[0]) * k);
-  const g = Math.round(a[1] + (b[1] - a[1]) * k);
-  const bl = Math.round(a[2] + (b[2] - a[2]) * k);
-  return `rgb(${r},${g},${bl})`;
-}
+type ScreenInput = Pick<
+  CarTelemetry,
+  "rpm" | "gear" | "speedKmh" | "currentLapTimeMs" | "tireTempsC" | "tireOptimalTempC" | "activeAeroMode" | "overtakingRules" | "runId" | "liveTuner" | "f12026"
+>;
+const BLANK_SCREEN: ScreenInput = {
+  rpm: 0,
+  gear: 0,
+  speedKmh: 0,
+  currentLapTimeMs: 0,
+  tireTempsC: [0, 0, 0, 0],
+  activeAeroMode: "Z_MODE",
+};
 
 function formatLap(ms: number): string {
   if (!Number.isFinite(ms) || ms <= 0) return "--:--.---";
@@ -135,6 +147,7 @@ export class SteeringWheelDisplay {
   private lastDrawMs = -Infinity;
   /** The LED bar's first LED and shift point (rpm); unset, the bar follows `revRangeFor` the telemetry's car, as the HUD */
   private readonly revRange: readonly [number, number] | null;
+  private readonly popups = new WheelPopupTracker();
 
   constructor(steerRoot: THREE.Object3D, revRange?: readonly [number, number], screen?: WheelScreenSpec) {
     this.revRange = revRange ?? null;
@@ -197,16 +210,17 @@ export class SteeringWheelDisplay {
 
     mesh.geometry = ownGeo;
     mesh.material = mat;
-    this.draw(BLANK_SCREEN, 0, null);
+    this.draw(BLANK_SCREEN, 0, null, null);
     tex.needsUpdate = true;
   }
 
   /** Redraws at most 30 Hz; the texture is only flagged for upload when the canvas was redrawn */
-  update(t: CarTelemetry, nowMs: number, extra?: { deltaMs?: number | null }): void {
+  update(t: CarTelemetry, nowMs: number, extra?: { deltaMs?: number | null; presetNotice?: WheelPresetNotice | null }): void {
     if (!this.found || !this.ctx || !this.texture) return;
     if (nowMs - this.lastDrawMs < REDRAW_INTERVAL_MS && nowMs >= this.lastDrawMs) return;
     this.lastDrawMs = nowMs;
-    this.draw(t, nowMs, extra?.deltaMs ?? null);
+    const popup = this.popups.observe(t, nowMs, extra?.presetNotice);
+    this.draw(t, nowMs, extra?.deltaMs ?? null, popup);
     this.texture.needsUpdate = true;
   }
 
@@ -219,14 +233,41 @@ export class SteeringWheelDisplay {
     this.texture?.dispose();
   }
 
-  private draw(t: ScreenInput, nowMs: number, deltaMs: number | null): void {
+  private drawPopup(ctx: CanvasRenderingContext2D, popup: WheelSettingPopup): void {
+    const accent = POPUP_ACCENT_COLOR[popup.accent];
+    const top = 42;
+    const height = CANVAS_H - top - 8;
+    ctx.fillStyle = COLOR_POPUP_BG;
+    ctx.fillRect(BOX_X, top, BOX_W, height);
+    // Accent title strip at top of popup card
+    ctx.fillStyle = accent;
+    ctx.fillRect(BOX_X, top, BOX_W, 44);
+    ctx.textBaseline = "middle";
+    ctx.textAlign = "center";
+    ctx.fillStyle = COLOR_AERO_ACTIVE_FG;
+    ctx.font = FONT_POPUP_TITLE;
+    ctx.fillText(popup.title, BOX_X + BOX_W / 2, top + 23);
+
+    // Big centred setting value
+    ctx.fillStyle = COLOR_TEXT;
+    ctx.font = popup.value.length > 6 ? FONT_POPUP_VALUE_SM : FONT_POPUP_VALUE;
+    ctx.fillText(popup.value, BOX_X + BOX_W / 2, top + (popup.detail ? 116 : 132));
+
+    if (popup.detail) {
+      ctx.fillStyle = accent;
+      ctx.font = FONT_POPUP_DETAIL;
+      ctx.fillText(popup.detail, BOX_X + BOX_W / 2, top + 178);
+    }
+  }
+
+  private draw(t: ScreenInput, nowMs: number, deltaMs: number | null, popup: WheelSettingPopup | null): void {
     const ctx = this.ctx;
     if (!ctx) return;
     ctx.fillStyle = COLOR_BG;
     ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
 
     // RPM LEDs on the HUD's range and bands (green / yellow / red / blue), all blue and flashing at the shift point.
-    // A wheel built without a range follows the car the telemetry names, as the HUD does.
+    // Always drawn even while a setting-change popup is up so the driver never misses a shift point.
     const range = this.revRange ?? revRangeFor(t.f12026?.carId);
     const segW = (BOX_W - (LED_COUNT - 1) * LED_GAP) / LED_COUNT;
     const { lit: litCount, atShift } = revLeds(t.rpm, range, LED_COUNT);
@@ -242,7 +283,12 @@ export class SteeringWheelDisplay {
       ctx.fillRect(BOX_X + i * (segW + LED_GAP), LED_TOP, segW, LED_H);
     }
 
-    // Tyre temperatures: 2x2 grid, FL FR on top, RL RR below
+    if (popup) {
+      this.drawPopup(ctx, popup);
+      return;
+    }
+
+    // Tyre temperatures: 2x2 grid, FL FR on top, RL RR below, coloured relative to the compound's optimal window
     ctx.textBaseline = "alphabetic";
     for (let i = 0; i < 4; i++) {
       const col = i & 1;
@@ -250,7 +296,7 @@ export class SteeringWheelDisplay {
       const x = BOX_X + col * 74;
       const y = 44 + row * 104;
       const temp = Number.isFinite(t.tireTempsC[i]) ? t.tireTempsC[i] : 0;
-      ctx.fillStyle = tyreColour(temp);
+      ctx.fillStyle = tyreTempColour(temp, t.tireOptimalTempC);
       ctx.fillRect(x, y, 68, 98);
       ctx.fillStyle = COLOR_TYRE_LABEL;
       ctx.font = FONT_TYRE_LABEL;
@@ -261,12 +307,35 @@ export class SteeringWheelDisplay {
       ctx.fillText(String(Math.round(temp)), x + 34, y + 66);
     }
 
-    // Gear, centre column
+    // Gear, centre column, with optional DRS / Straight-Mode status strip underneath on aero-equipped cars
+    const aero = steeringAeroBanner(t);
     const gear = t.gear;
     ctx.fillStyle = COLOR_TEXT;
-    ctx.font = FONT_GEAR;
+    ctx.font = aero ? FONT_GEAR : FONT_GEAR_FULL;
     ctx.textAlign = "center";
-    ctx.fillText(gear < 0 ? "R" : gear === 0 ? "N" : String(gear), 256, 196);
+    ctx.fillText(gear < 0 ? "R" : gear === 0 ? "N" : String(gear), 256, aero ? 176 : 196);
+
+    if (aero) {
+      const pillW = 122;
+      const pillH = 38;
+      const pillX = 256 - pillW / 2;
+      const pillY = 204;
+      ctx.fillStyle =
+        aero.state === "open"
+          ? COLOR_AERO_OPEN_BG
+          : aero.state === "armed"
+            ? COLOR_AERO_ARMED_BG
+            : aero.state === "queued"
+              ? COLOR_AERO_QUEUED_BG
+              : COLOR_AERO_IDLE_BG;
+      ctx.fillRect(pillX, pillY, pillW, pillH);
+      ctx.fillStyle = aero.state === "idle" ? COLOR_AERO_IDLE_FG : COLOR_AERO_ACTIVE_FG;
+      ctx.font = FONT_AERO;
+      ctx.textBaseline = "middle";
+      ctx.textAlign = "center";
+      ctx.fillText(aero.label, 256, pillY + pillH / 2 + 1);
+      ctx.textBaseline = "alphabetic";
+    }
 
     // Speed, lap time and delta, right column
     const speed = Number.isFinite(t.speedKmh) ? Math.round(t.speedKmh) : 0;

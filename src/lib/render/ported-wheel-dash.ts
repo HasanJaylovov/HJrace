@@ -139,7 +139,7 @@ export class PortedWheelDash {
     this.found = this.screen !== null || this.leds.length > 0 || this.items !== null;
   }
 
-  update(t: CarTelemetry, nowMs: number, extra?: { deltaMs?: number | null }): void {
+  update(t: CarTelemetry, nowMs: number, extra?: { deltaMs?: number | null; presetNotice?: { name: string; seq: number } | null }): void {
     this.screen?.update(t, nowMs, extra);
     this.items?.update(t, nowMs, extra);
     const rpm = Number.isFinite(t.rpm) ? t.rpm : 0;
