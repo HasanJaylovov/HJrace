@@ -33,8 +33,17 @@ export const REPO_CAR_IDS: ReadonlySet<string> = new Set(["lc26", "lc25"]);
 /** The circuits in the repository */
 export const REPO_TRACK_IDS: ReadonlySet<string> = new Set(["rwanda_official_short", "rwanda_official"]);
 
+/**
+ * What `npm run dev` lists beyond the repository's own: RISE Motordrome and the LC26, so a contributor can drive the
+ * game from a clone. The dev server fetches their files from librecorsa.org when they aren't in `public/`
+ * (`next.config.ts`, which names their folders). Never in a build, nor in a script (no NODE_ENV of "development").
+ */
+const DEV_LISTED_IDS: ReadonlySet<string> = new Set(
+  process.env.NODE_ENV === "development" ? ["rwanda_official_short", "rwanda_official", "lc26"] : []
+);
+
 /** Whether this copy lists a car */
-export const carListed = (id: string): boolean => REPO_CAR_IDS.has(id) || hostedListed(id);
+export const carListed = (id: string): boolean => REPO_CAR_IDS.has(id) || DEV_LISTED_IDS.has(id) || hostedListed(id);
 
 /** Whether this copy lists a circuit */
-export const trackListed = (id: string): boolean => REPO_TRACK_IDS.has(id) || hostedListed(id);
+export const trackListed = (id: string): boolean => REPO_TRACK_IDS.has(id) || DEV_LISTED_IDS.has(id) || hostedListed(id);
