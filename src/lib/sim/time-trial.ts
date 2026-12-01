@@ -6,7 +6,8 @@
  * The fuel and the road are not part of a lap's stored conditions: they are the same for every challenge lap.
  */
 import type { AeroSetupPreset, LiveTunerPatch, LiveTunerState, TireCompound, VehicleModelId } from "@/types/f1";
-import { challengeCompound, isPermanentChallenge, type TimeTrialEvent } from "@/lib/net/weekly-challenge";
+import { challengeCompound, isPermanentChallenge, WEEKLY_TIME_OF_DAY, type TimeTrialEvent } from "@/lib/net/weekly-challenge";
+import { TIME_OF_DAY_HOURS, type SessionConditions, type TimeOfDayId } from "./weather";
 import { CHASSIS_LIMITS, DEFAULT_CHASSIS_SETUP, type ChassisSetup } from "./car-setup";
 import type { SimRealismFlags } from "./sim-realism";
 import type { SimulatorCar } from "./simulator-car";
@@ -21,53 +22,86 @@ export interface TimeTrialRules {
   /** Lock chassis & tyre setup to factory baseline (with lowest fuel) instead of the player's garage setup */
   fixedSetup?: boolean;
   /**
-   * The aero package and the live tuner's dials held at the car's own as well (a weekly challenge from 2026-W50): the
-   * whole fixed setup, which its laps say they ran (`LapConditions.fixedSetup`). The in-car drive-mode button stays
+   * The aero package held at the car's own as well (a weekly challenge from 2026-W50), and the trial starts on the car's
+   * own electronics (`factoryTuner`), which the driver may change from the car as they go: the whole fixed setup, which
+   * its laps say they ran (`LapConditions.fixedSetup`)
    */
-  fixedAeroTuner?: boolean;
+  fixedAero?: boolean;
+  /**
+   * The week's time of day, the same for everyone (a weekly challenge from 2026-W50, `weeklyTimeOfDay`): put on when the
+   * trial starts and held with the clock stood still. Part of the terms a fixed-setup lap ran
+   */
+  timeOfDay?: TimeOfDayId;
 }
 
 /** The time trial rules for a weekly or permanent challenge */
 export function timeTrialRules(
   vehicle: VehicleModelId,
-  opts: { eventId?: string; fixedSetup?: boolean; fixedAeroTuner?: boolean } = {}
+  opts: { eventId?: string; fixedSetup?: boolean; fixedAero?: boolean; timeOfDay?: TimeOfDayId } = {}
 ): TimeTrialRules {
   return {
     vehicle,
     compound: challengeCompound(vehicle),
     ...(opts.eventId ? { eventId: opts.eventId } : {}),
     ...(opts.fixedSetup ? { fixedSetup: true } : {}),
-    ...(opts.fixedAeroTuner ? { fixedAeroTuner: true } : {}),
+    ...(opts.fixedAero ? { fixedAero: true } : {}),
+    ...(opts.timeOfDay ? { timeOfDay: opts.timeOfDay } : {}),
   };
 }
 
 /**
- * The rules a time trial event is driven to: a permanent trial's own (Middle Gear: the chassis and tyre setup fixed,
- * the aero package and the tuner the player's), a weekly challenge's from 2026-W50 the whole fixed setup
+ * The time of day a fixed-setup week is driven at, the same for everyone: its circuit's own (`circuitTimeOfDay`, a night
+ * race's), else `WEEKLY_TIME_OF_DAY`
  */
-export function timeTrialRulesFor(event: TimeTrialEvent): TimeTrialRules {
+export function weeklyTimeOfDay(circuitTimeOfDay: TimeOfDayId | undefined): TimeOfDayId {
+  return circuitTimeOfDay ?? WEEKLY_TIME_OF_DAY;
+}
+
+/**
+ * The rules a time trial event is driven to: a permanent trial's own (Middle Gear: the chassis and tyre setup fixed,
+ * the aero package, the electronics and the time of day the player's), a weekly challenge's from 2026-W50 the whole
+ * fixed setup at the week's time of day. `circuitTimeOfDay`: the event circuit's own time of day
+ * (`trackDefaultTimeOfDay`), undefined for one without
+ */
+export function timeTrialRulesFor(event: TimeTrialEvent, circuitTimeOfDay: TimeOfDayId | undefined): TimeTrialRules {
   if (isPermanentChallenge(event)) return timeTrialRules(event.vehicle, { eventId: event.id, fixedSetup: event.fixedSetup });
   const fixed = event.fixedSetup === true;
-  return timeTrialRules(event.vehicle, { eventId: event.id, fixedSetup: fixed, fixedAeroTuner: fixed });
-}
-
-/** A lap under these rules runs the whole fixed setup (`LapConditions.fixedSetup`) */
-export function runsFixedSetup(rules: TimeTrialRules | null | undefined): boolean {
-  return rules?.fixedSetup === true && rules.fixedAeroTuner === true;
+  return timeTrialRules(event.vehicle, {
+    eventId: event.id,
+    fixedSetup: fixed,
+    fixedAero: fixed,
+    ...(fixed ? { timeOfDay: weeklyTimeOfDay(circuitTimeOfDay) } : {}),
+  });
 }
 
 /**
- * What of a live tuner change a time trial lets through: all of it, or with the tuner held (`fixedAeroTuner`) only the
- * in-car drive-mode button's step. Null when nothing is left
+ * A lap under these rules runs the whole fixed setup (`LapConditions.fixedSetup`): the setup and aero package locked,
+ * and the week's time of day held when the rules have one (`weekTimeHeld`, with the session's weather `weather`)
  */
-export function tunerPatchAllowed(rules: TimeTrialRules | null, patch: LiveTunerPatch): LiveTunerPatch | null {
-  if (!rules?.fixedAeroTuner) return patch;
-  return patch.driveMode !== undefined ? { driveMode: patch.driveMode } : null;
+export function runsFixedSetup(
+  rules: TimeTrialRules | null | undefined,
+  weather: { conditions: Pick<SessionConditions, "timeOfDay" | "timeScale">; clockH: number }
+): boolean {
+  return rules?.fixedSetup === true && rules.fixedAero === true && weekTimeHeld(rules, weather);
 }
 
 /**
- * The dials a new car came with, to put back when a fixed-setup time trial starts: everything but traction control
- * and ABS, which the assist level sets (assigning the car's assist preset again puts those back)
+ * The session's sky is at the rules' time of day with its clock stood still (true for rules without one): the
+ * conditions name it, nothing moves the clock, and the clock is where that time puts it
+ */
+export function weekTimeHeld(
+  rules: Pick<TimeTrialRules, "timeOfDay"> | null | undefined,
+  weather: { conditions: Pick<SessionConditions, "timeOfDay" | "timeScale">; clockH: number }
+): boolean {
+  const time = rules?.timeOfDay;
+  if (!time) return true;
+  return weather.conditions.timeOfDay === time && weather.conditions.timeScale === 0 && weather.clockH === TIME_OF_DAY_HOURS[time];
+}
+
+/**
+ * The dials a new car came with, which a fixed-setup time trial starts on (the driver may change them from the car
+ * after that, on every trial): everything but traction control and ABS,
+ * which the assist level sets (assigning the car's assist preset again puts those back)
  */
 export function factoryTuner(state: LiveTunerState | null | undefined): LiveTunerPatch | null {
   if (!state) return null;
@@ -86,11 +120,18 @@ export function factoryTuner(state: LiveTunerState | null | undefined): LiveTune
 }
 
 /**
- * The whole fixed setup's aero package and electronics on the car (`fixedAeroTuner`): the default package, the assist
- * level's traction control and ABS, and the other dials as the car came (`factoryTuner`, read when it was made)
+ * The fixed setup's aero package on the car (`fixedAero`): put on as a trial starts and at every flying restart
  */
-export function putFixedAeroTuner(car: SimulatorCar, aero: AeroSetupPreset, dials: LiveTunerPatch | null): void {
+export function putFixedAero(car: SimulatorCar, aero: AeroSetupPreset): void {
   car.aeroPreset = aero;
+}
+
+/**
+ * The car's own electronics, which a fixed-setup trial starts on (`fixedAero`): the assist level's traction control and
+ * ABS, and the other dials as the car came (`factoryTuner`, read when it was made). Only when the trial starts afresh
+ * (entered, or after a car change or a new session): a flying restart keeps the dials the driver chose
+ */
+export function putFactoryTuner(car: SimulatorCar, dials: LiveTunerPatch | null): void {
   // Assigned again, the assist level puts its own traction control and ABS dials back
   const assists = car.assistPreset;
   car.assistPreset = assists;
