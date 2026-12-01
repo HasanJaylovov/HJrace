@@ -84,9 +84,9 @@ export const MTR_496R_SIM_PROFILE: CarSimProfile = {
   // [spec car.ini FUEL CONSUMPTION]
   fuelLPerS1000Rpm: 0.005659,
   // Levels index the electronics tables from the most intrusive (12); 6 is the mod's TC 9 %, and ABS 6 holds 12 % slip.
-  // No ABS on Pro: the car has none
+  // Pro starts on the car's own traction control, TC 6, which its data has on by default; no ABS: the car has none
   assistDials: {
-    pro: { tcLevel: 0, tc2Level: 6, absLevel: 0 },
+    pro: { tcLevel: 6, tc2Level: 6, absLevel: 0 },
     semi_pro: { tcLevel: 6, tc2Level: 6, absLevel: 6 },
     assisted: { tcLevel: 9, tc2Level: 9, absLevel: 9 },
   },

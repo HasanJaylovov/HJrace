@@ -254,7 +254,10 @@ export interface AidDials {
   tcSlipAngleLevel?: number;
 }
 
-/** The F1 cars' driver-assist presets on `F12026_ELECTRONICS`. Pro has no ABS: F1 has banned it since 1994 */
+/**
+ * The F1 cars' driver-assist presets on `F12026_ELECTRONICS`. Pro has no ABS, which F1 has banned since 1994, and no
+ * TC, banned since 2008
+ */
 export const F1_ASSIST_DIALS: Readonly<Record<DriverAssistPreset, AidDials>> = {
   pro: { tcLevel: 0, tc2Level: 6, absLevel: 0 },
   semi_pro: { tcLevel: 5, tc2Level: 6, absLevel: 5 },

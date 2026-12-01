@@ -43,6 +43,8 @@ const CARS: { name: string; make: () => F12026CarSim }[] = [
 function standing(make: () => F12026CarSim): F12026CarSim {
   const sim = make();
   sim.assistPreset = 'pro';
+  // Pro starts a car on its own TC (the GT3's): off, as a driver can switch it
+  sim.setLiveTuner({ tcLevel: 0 });
   sim.teleportToDistance(1000, 0);
   return sim;
 }
