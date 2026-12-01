@@ -34,6 +34,11 @@ function castSide(m: THREE.Material): THREE.Side {
   return m.side === THREE.FrontSide ? THREE.BackSide : m.side === THREE.BackSide ? THREE.FrontSide : THREE.DoubleSide;
 }
 
+/** Pure blended transparent surfaces (glass, lenses, decals): never cast a solid opaque shadow */
+function isNonShadowTransparent(m: THREE.Material): boolean {
+  return m.transparent && !(m.alphaTest > 0) && !m.alphaToCoverage;
+}
+
 /** Whether three's shadow pass draws this material with its shared depth material (no state of its own) */
 function plainDepth(m: THREE.Material): boolean {
   const s = m as THREE.MeshStandardMaterial;
@@ -80,6 +85,7 @@ export function installShadowTwin(body: THREE.Object3D, options: ShadowTwinOptio
   body.updateMatrixWorld(true);
   _inv.copy(body.matrixWorld).invert();
   const parts: Part[] = [];
+  const silenced: THREE.Mesh[] = [];
   const visit = (obj: THREE.Object3D) => {
     if (obj !== body && (!obj.visible || options.skip?.(obj) || obj.name === TWIN_NAME)) return;
     const mesh = obj as THREE.Mesh;
@@ -97,6 +103,7 @@ export function installShadowTwin(body: THREE.Object3D, options: ShadowTwinOptio
       const drawStart = Math.max(0, g.drawRange.start);
       const drawEnd = Math.min(total, g.drawRange.start + g.drawRange.count);
       const ranges: Part["ranges"] = [];
+      let skippedTransparent = false;
       if (Array.isArray(mesh.material)) {
         // Every group drawn (or none can be: a multi-material mesh without groups draws nothing)
         for (const group of g.groups) {
@@ -105,13 +112,22 @@ export function installShadowTwin(body: THREE.Object3D, options: ShadowTwinOptio
           const start = Math.max(drawStart, group.start);
           const end = Math.min(drawEnd, group.start + group.count);
           if (end <= start) continue;
+          if (isNonShadowTransparent(m)) {
+            skippedTransparent = true;
+            continue;
+          }
           if (!plainDepth(m)) return void visitChildren(obj);
           ranges.push({ side: castSide(m), start, count: end - start });
         }
-      } else if (mesh.material && plainDepth(mesh.material) && drawEnd > drawStart) {
-        ranges.push({ side: castSide(mesh.material), start: drawStart, count: drawEnd - drawStart });
+      } else if (mesh.material && drawEnd > drawStart) {
+        if (isNonShadowTransparent(mesh.material)) {
+          skippedTransparent = true;
+        } else if (plainDepth(mesh.material)) {
+          ranges.push({ side: castSide(mesh.material), start: drawStart, count: drawEnd - drawStart });
+        }
       }
       if (ranges.length) parts.push({ mesh, ranges });
+      else if (skippedTransparent) silenced.push(mesh);
     }
     visitChildren(obj);
   };
@@ -119,7 +135,7 @@ export function installShadowTwin(body: THREE.Object3D, options: ShadowTwinOptio
     for (const child of obj.children) visit(child);
   };
   visit(body);
-  if (!parts.length) return null;
+  if (!parts.length && !silenced.length) return null;
 
   // One geometry per side: each source mesh's positions in the body's frame (once), its ranges' triangles after them.
   // Typed arrays only: the welding (a hash per vertex) runs in the worker with the simplification
@@ -217,6 +233,7 @@ export function installShadowTwin(body: THREE.Object3D, options: ShadowTwinOptio
     }
   }
   for (const { mesh } of parts) mesh.castShadow = false;
+  for (const mesh of silenced) mesh.castShadow = false;
 
   return {
     sources: parts.length,
@@ -228,6 +245,7 @@ export function installShadowTwin(body: THREE.Object3D, options: ShadowTwinOptio
     dispose() {
       disposed = true;
       for (const { mesh } of parts) mesh.castShadow = true;
+      for (const mesh of silenced) mesh.castShadow = true;
       for (const twin of twins) {
         twin.removeFromParent();
         twin.geometry.dispose();

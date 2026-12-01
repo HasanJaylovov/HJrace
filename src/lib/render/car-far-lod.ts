@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { simplifyIndices } from "./car-lod";
-import { applyNodePatch } from "./node-patches";
+import { applyNodePatch, nodePatchesActive } from "./node-patches";
 import { poolLiveryOf, type LiveryTap } from "./pool-livery";
 import { patchShader, type ShaderPatch } from "./shader-patch";
 
@@ -233,29 +233,56 @@ float lcFarDither( vec2 p ) {
 	return fract( 52.9829189 * fract( dot( p, vec2( 0.06711056, 0.00583715 ) ) ) );
 }`,
   ],
-  ["#include <clipping_planes_fragment>", "if ( lcFarDither( gl_FragCoord.xy ) >= vLcFarPbr.z ) discard;\n#include <clipping_planes_fragment>"],
+  ["#include <clipping_planes_fragment>", "if ( vLcFarPbr.z < 0.999 && lcFarDither( gl_FragCoord.xy ) >= vLcFarPbr.z ) discard;\n#include <clipping_planes_fragment>"],
+  ["#include <color_fragment>", "diffuseColor.rgb *= vLcFarCol;\n#include <color_fragment>"],
+  ["#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += vLcFarGlow;"],
+  ["#include <roughnessmap_fragment>", "#define roughness ( vLcFarPbr.x )\n#include <roughnessmap_fragment>\n#undef roughness"],
+  ["#include <metalnessmap_fragment>", "#define metalness ( vLcFarPbr.y )\n#include <metalnessmap_fragment>\n#undef metalness"],
+];
+/** Opaque far-level fragment shader (fade >= 1.0 on WebGL): zero `discard` so hardware Early-Z / Hi-Z stays active */
+const FAR_FRAGMENT_OPAQUE: readonly ShaderPatch[] = [
+  [
+    "#include <common>",
+    `#include <common>
+varying vec3 vLcFarCol;
+varying vec3 vLcFarPbr;
+varying vec3 vLcFarGlow;`,
+  ],
   ["#include <color_fragment>", "diffuseColor.rgb *= vLcFarCol;\n#include <color_fragment>"],
   ["#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += vLcFarGlow;"],
   ["#include <roughnessmap_fragment>", "#define roughness ( vLcFarPbr.x )\n#include <roughnessmap_fragment>\n#undef roughness"],
   ["#include <metalnessmap_fragment>", "#define metalness ( vLcFarPbr.y )\n#include <metalnessmap_fragment>\n#undef metalness"],
 ];
 
-function makeMaterial(colors: THREE.DataTexture, glow: THREE.Vector4[], modelId: number): THREE.MeshStandardMaterial {
-  const m = new THREE.MeshStandardMaterial({ name: "CarFarLevel", color: 0xffffff, roughness: 0.5, metalness: 0 });
-  // A hair nearer than the parts it takes over from: covered by it as its dither fills in
-  m.polygonOffset = true;
-  m.polygonOffsetFactor = -1;
-  m.polygonOffsetUnits = -2;
+function makeMaterial(
+  colors: THREE.DataTexture,
+  glow: THREE.Vector4[],
+  modelId: number,
+  opaque = false
+): THREE.MeshStandardMaterial {
+  const m = new THREE.MeshStandardMaterial({
+    name: opaque ? "CarFarLevelOpaque" : "CarFarLevel",
+    color: 0xffffff,
+    roughness: 0.5,
+    metalness: 0,
+  });
+  if (!opaque) {
+    // A hair nearer than the parts it takes over from: covered by it as its dither fills in
+    m.polygonOffset = true;
+    m.polygonOffsetFactor = -1;
+    m.polygonOffsetUnits = -2;
+  }
   const uniform = { value: colors };
   const glowU = { value: glow };
+  const frag = opaque ? FAR_FRAGMENT_OPAQUE : FAR_FRAGMENT;
   m.onBeforeCompile = (shader) => {
     shader.uniforms.uLcFarColors = uniform;
     shader.uniforms.uLcFarGlow = glowU;
     shader.vertexShader = patchShader(shader.vertexShader, FAR_VERTEX, "car far level");
-    shader.fragmentShader = patchShader(shader.fragmentShader, FAR_FRAGMENT, "car far level");
+    shader.fragmentShader = patchShader(shader.fragmentShader, frag, "car far level");
   };
-  m.customProgramCacheKey = () => "lcpool-far-v2";
-  applyNodePatch("car-pool-far", m, colors, { width: TEX_W, rowsPerCar: ROWS_PER_CAR, glow }, modelId);
+  m.customProgramCacheKey = () => (opaque ? "lcpool-far-opaque-v2" : "lcpool-far-v2");
+  if (!opaque) applyNodePatch("car-pool-far", m, colors, { width: TEX_W, rowsPerCar: ROWS_PER_CAR, glow }, modelId);
   return m;
 }
 
@@ -290,6 +317,8 @@ export class FarModel {
   readonly id = nextModelId++;
   geometry: THREE.BufferGeometry = placeholder();
   readonly material: THREE.MeshStandardMaterial;
+  /** Discard-free opaque material used on WebGL once handover finishes (`fade >= 1`); aliases `material` on WebGPU */
+  readonly opaqueMaterial: THREE.MeshStandardMaterial;
   readonly colors: THREE.DataTexture;
   /** Baked and drawable (else the cars stay on their parts) */
   ready = false;
@@ -328,7 +357,8 @@ export class FarModel {
     this.colors.name = "CarFarLevelColours";
     this.colors.needsUpdate = true;
     for (let r = MAX_CARS - 1; r >= 0; r--) this.freeRows.push(r);
-    this.material = makeMaterial(this.colors, this.glow, this.id);
+    this.material = makeMaterial(this.colors, this.glow, this.id, false);
+    this.opaqueMaterial = nodePatchesActive() ? this.material : makeMaterial(this.colors, this.glow, this.id, true);
   }
 
   /**
@@ -585,6 +615,7 @@ export class FarModel {
   dispose(): void {
     this.geometry.dispose();
     this.material.dispose();
+    if (this.opaqueMaterial !== this.material) this.opaqueMaterial.dispose();
     this.colors.dispose();
   }
 

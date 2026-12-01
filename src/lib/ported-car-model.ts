@@ -24,6 +24,7 @@ import { singlePassTransparency } from "@/lib/render/static-scene";
 import { bodyFloorClearance, type StaticFloor } from "@/lib/render/body-floor";
 import { disableCarCastShadow } from "@/lib/render/car-shadow-proxy";
 import { installShadowTwin, type ShadowTwin } from "@/lib/render/car-shadow-twin";
+import { moveToDetailLayer } from "@/lib/render/layers";
 import { mergeStaticMeshesByMaterial } from "@/lib/render/merge-static-meshes";
 import { createOpponentLodController, type OpponentLodController } from "@/lib/render/car-lod";
 import {
@@ -166,6 +167,28 @@ export function portedCarRoot(model: THREE.Object3D): THREE.Object3D {
 
 /** Named body nodes/materials kept unmerged so headlight, taillight, mirror and dash hooks can find them cleanly */
 const PRESERVED_BODY_NODE_RE = /(?:^|[^a-z])(?:head|light|lamp|tail|brake|stop|rear_?led|mirror|dash|display|screen|glass|lens|beam|bulb|drl|fog)/i;
+
+/** Steering-wheel nodes/materials kept unmerged so live displays, shift LEDs and LCD overlays remain addressable */
+const PRESERVED_STEER_NODE_RE = /(?:^|[^a-z])(?:display|screen|lcd|led|light|lamp|dash|glass|lens)/i;
+
+/** Exact mirror-glass material names on ported cars (keeps exterior mirror housings out of micro-culling) */
+const OPPONENT_MIRROR_MAT_RE = /^mirror(?:_face|_glass|_\d+)?$/i;
+
+/** Close-range opponent micro-detail materials: kept off probe/mirrors on DETAIL_LAYER and hidden at LOD1 */
+const OPPONENT_MICRO_MAT_RE =
+  /(?:^|[^a-z])(?:int_|interior|cockpit|seat(?:_|s|\b)|headrest|(?:seat_?)?belt|harness|cintur|dash(?:board|_|\b)|display|screen|lcd|gauge|motec|calip|callip|exhaust|headliner)/i;
+
+/** Exterior glass, windows and lamps must stay on layer 0 and remain visible at LOD1 */
+const OPPONENT_MICRO_EXCLUDE_RE =
+  /(?:wind_?screen|wind_?shield|window|glass|head_?light|head_?lamp|tail_?light|tail_?lamp|brake_?light|brake_?lamp|rear_?led|stop_?light|stop_?lamp|lamp|drl|fog)/i;
+
+function isOpponentMicroMaterial(m: THREE.Material): boolean {
+  if (m.transparent) return false;
+  const name = m.name ?? "";
+  if (OPPONENT_MIRROR_MAT_RE.test(name)) return true;
+  if (OPPONENT_MICRO_EXCLUDE_RE.test(name)) return false;
+  return OPPONENT_MICRO_MAT_RE.test(name);
+}
 
 /**
  * LC-LMDH cockpit sightline anchor relative to the steering-wheel centre: moves the eye forward and slightly lower
@@ -347,16 +370,16 @@ export function loadTemplate(url: string): Promise<THREE.Group | null> {
           }
         });
         alignWheelAxles(scene);
-        // Merge static same-material meshes under BODY once on the template (e.g. bmw-m4-gt3 217 -> ~18 body draws)
+        // Merge static same-material meshes under BODY and STEER once on the template (e.g. bmw-m4-gt3 217 -> ~18 body draws)
         const car = portedCarRoot(scene);
         const extras = (car.userData ?? {}) as PortedExtras;
+        const variantNodes = new Set(Object.keys(extras.partVariants ?? {}));
+        // Shift lights on the body (a dash's) or wheel stay nodes of their own, for the dash to light
+        const ledNodes = new Set(((extras.revLeds as { leds?: { node: string }[] } | undefined)?.leds ?? []).map((l) => l.node));
         const body = scene.getObjectByName("BODY");
         if (body) {
           if (url.includes("lc-lmdh")) parkLcLmdhWiper(body);
           detachUnpaintedInteriorMeshes(body);
-          const variantNodes = new Set(Object.keys(extras.partVariants ?? {}));
-          // Shift lights on the body (a dash's) stay nodes of their own, for the dash to light
-          const ledNodes = new Set(((extras.revLeds as { leds?: { node: string }[] } | undefined)?.leds ?? []).map((l) => l.node));
           mergeStaticMeshesByMaterial(body, {
             namePrefix: "PORTED_BODY_Merged",
             disposeSources: true,
@@ -365,6 +388,20 @@ export function loadTemplate(url: string): Promise<THREE.Group | null> {
               if (PRESERVED_BODY_NODE_RE.test(obj.name)) return true;
               const m = (obj as THREE.Mesh).isMesh && !Array.isArray((obj as THREE.Mesh).material) ? ((obj as THREE.Mesh).material as THREE.Material) : null;
               if (m && PRESERVED_BODY_NODE_RE.test(m.name)) return true;
+              return false;
+            },
+          });
+        }
+        const steer = scene.getObjectByName("STEER");
+        if (steer) {
+          mergeStaticMeshesByMaterial(steer, {
+            namePrefix: "PORTED_STEER_Merged",
+            disposeSources: true,
+            skip: (obj) => {
+              if (variantNodes.has(obj.name) || ledNodes.has(obj.name) || obj.name.startsWith("PART_")) return true;
+              if (PRESERVED_STEER_NODE_RE.test(obj.name)) return true;
+              const m = (obj as THREE.Mesh).isMesh && !Array.isArray((obj as THREE.Mesh).material) ? ((obj as THREE.Mesh).material as THREE.Material) : null;
+              if (m && PRESERVED_STEER_NODE_RE.test(m.name)) return true;
               return false;
             },
           });
@@ -675,6 +712,7 @@ export function createPortedCarRig(options: PortedCarOptions): SimCarRig {
     const cameraFit: PortedCameraFit = { steerCentre, frontAxleZ: lf[2] + offset.z };
 
     const tyreMaterials = new Set<THREE.Material>();
+    const hubs: THREE.Object3D[] = [];
     WHEELS.forEach((wheelName, i) => {
       const wheel = find(wheelName);
       if (!wheel) return;
@@ -702,6 +740,7 @@ export function createPortedCarRig(options: PortedCarOptions): SimCarRig {
           .multiply(relativeMatrix(hub, car))
           .decompose(hub.position, hub.quaternion, hub.scale);
         steer.add(hub);
+        hubs.push(hub);
       }
       root.add(steer);
 
@@ -838,21 +877,34 @@ export function createPortedCarRig(options: PortedCarOptions): SimCarRig {
       new Set<THREE.Material>([...skinSlots.map((s) => s.mat), ...tyreMaterials]),
       bodyGroup
     );
-    // The player's rigid bodywork in the sun's shadow as one draw per face side; what the template's merge left alone
-    // (a variant part, a shift light, a lamp, glass, a mirror, the steering wheel) casts as before
+    // The player's rigid bodywork in the sun's shadow as one draw per face side; only parts that move (STEER) or swap
+    // visibility with liveries (partVariants / PART_*) are skipped, while rigid lamps, mirrors, dash and opaque lenses
+    // absorb into the shadow twin and transparent glass/decals are silenced inside installShadowTwin
     let shadowTwin: ShadowTwin | null = null;
     if (body && options.shadowTwin && !options.opponent) {
       const variantNodes = new Set(Object.keys(extras.partVariants ?? {}));
       const ledNodes = new Set(((extras.revLeds as { leds?: { node: string }[] } | undefined)?.leds ?? []).map((l) => l.node));
       const twinStartMs = performance.now();
       shadowTwin = installShadowTwin(body, {
-        skip: (obj) => {
-          if (obj.name === "STEER" || variantNodes.has(obj.name) || ledNodes.has(obj.name) || obj.name.startsWith("PART_")) return true;
-          if (PRESERVED_BODY_NODE_RE.test(obj.name)) return true;
-          const m = (obj as THREE.Mesh).isMesh && !Array.isArray((obj as THREE.Mesh).material) ? ((obj as THREE.Mesh).material as THREE.Material) : null;
-          return Boolean(m && PRESERVED_BODY_NODE_RE.test(m.name));
-        },
+        skip: (obj) => obj.name === "STEER" || variantNodes.has(obj.name) || obj.name.startsWith("PART_"),
       });
+      // STEER rotates so it casts outside the twin; keep its tiny shift LEDs and transparent lenses out of shadow passes
+      if (steerNode) {
+        for (const name of ledNodes) {
+          const led = steerNode.getObjectByName(name);
+          led?.traverse((o) => {
+            if ((o as THREE.Mesh).isMesh) o.castShadow = false;
+          });
+        }
+        steerNode.traverse((o) => {
+          const mesh = o as THREE.Mesh;
+          if (!mesh.isMesh || !mesh.castShadow) return;
+          const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+          if (mats.length > 0 && mats.every((m) => m.transparent && !(m.alphaTest > 0) && !m.alphaToCoverage)) {
+            mesh.castShadow = false;
+          }
+        });
+      }
       if (shadowTwin) {
         const twin = shadowTwin;
         const builtMs = performance.now() - twinStartMs;
@@ -866,8 +918,44 @@ export function createPortedCarRig(options: PortedCarOptions): SimCarRig {
     if (options.opponent) {
       disableCarCastShadow(bodyGroup);
       for (const c of corners) disableCarCastShadow(c.steer);
+      // Close-range opponent micro-details (hubs, posed driver, wheel, mirror glass, interior/dash/calipers/exhaust):
+      // kept off probe and mirror passes on DETAIL_LAYER and hidden completely at LOD1, matching LC26/LC25
+      const opponentCloseDetails: THREE.Object3D[] = [];
+      const seenClose = new Set<THREE.Object3D>();
+      const addCloseDetail = (obj: THREE.Object3D) => {
+        if (seenClose.has(obj)) return;
+        seenClose.add(obj);
+        opponentCloseDetails.push(obj);
+      };
+      for (const hub of hubs) addCloseDetail(hub);
+      if (driver) for (const m of driver.fullDetail) addCloseDetail(m);
+      if (opponentWheel) addCloseDetail(opponentWheel);
+      if (body) {
+        const variantNodeSet = new Set(parts.map((p) => p.node));
+        const ledNodes = new Set(((extras.revLeds as { leds?: { node: string }[] } | undefined)?.leds ?? []).map((l) => l.node));
+        const visitBody = (obj: THREE.Object3D) => {
+          if (
+            obj !== body &&
+            (obj === steerNode || obj === driverNode || variantNodeSet.has(obj) || obj.name.startsWith("PART_") || !obj.visible)
+          ) {
+            return;
+          }
+          if (ledNodes.has(obj.name) || obj.userData?.mirror || /^MIRROR_\d+$/i.test(obj.name)) {
+            addCloseDetail(obj);
+            return;
+          }
+          const mesh = obj as THREE.Mesh;
+          if (mesh.isMesh && !Array.isArray(mesh.material) && isOpponentMicroMaterial(mesh.material)) {
+            addCloseDetail(mesh);
+            return;
+          }
+          for (const child of obj.children) visitBody(child);
+        };
+        visitBody(body);
+      }
+      for (const obj of opponentCloseDetails) moveToDetailLayer(obj);
       opponentLod = createOpponentLodController([bodyGroup, ...corners.map((c) => c.steer)], {
-        microMeshes: driver?.fullDetail,
+        microMeshes: opponentCloseDetails,
       });
       opponentLod.setLod(lastLod);
       driver?.setLevel(lastLod);
