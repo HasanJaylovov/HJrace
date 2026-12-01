@@ -235,7 +235,7 @@ The physics is checked against data, not just tuned by feel, and the evidence is
 | `F7` | Free camera (`WASD` fly · `Q`/`E` height · drag look · scroll speed · `R` reset) |
 | `F8` | Trackside TV cameras |
 | `T` | Instant replay |
-| `O` · `I` / `Insert` | Multi-function display (MFD) toggle · cycle MFD page |
+| `O` · `I` / `Insert` | Multi-function display (MFD) toggle · next MFD tab |
 | `H` · `J` | Toggle HUD · toggle lap board |
 | `R` | Racing and braking line |
 | `P` | Racing-line autopilot |

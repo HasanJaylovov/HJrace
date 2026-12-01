@@ -590,196 +590,6 @@
     "lowered": "Grafis diturunkan",
     "floor": "FPS rendah · batas 30 fps tersedia di Pengaturan"
   },
-  "multiPageMfd": {
-    "pages": {
-      "elecTag": "ELEC",
-      "elecTitle": "Elektronik",
-      "relTag": "REL",
-      "relTitle": "Relatif",
-      "tyreTag": "BAN",
-      "tyreTitle": "Ban & rem",
-      "fuelTag": "BBM",
-      "fuelTitle": "Bahan bakar & energi",
-      "stndTag": "POS",
-      "stndTitle": "Klasemen",
-      "pitTag": "PIT",
-      "pitTitle": "Pit stop"
-    },
-    "panel": "MFD · {page}",
-    "pagesLabel": "Halaman MFD",
-    "pagesHint": "D-pad kiri/kanan, atau Ins: halaman berikutnya",
-    "open": "Buka MFD",
-    "fold": "Lipat MFD",
-    "relative": {
-      "label": "Relatif",
-      "noCars": "Tidak ada mobil di trek",
-      "lapsUp": "+{count}L",
-      "lapsDown": "−{count}L",
-      "ahead": "Di depan",
-      "behind": "Di belakang",
-      "clear": "Kosong",
-      "you": "Kamu"
-    },
-    "fuel": {
-      "battery": "Baterai",
-      "ersPerLap": "ERS / lap",
-      "rechargeLeft": "Sisa pengisian",
-      "deployLeft": "Sisa penyaluran",
-      "ofLimit": "dari {mj}",
-      "treadPerLap": "Tapak / lap",
-      "fuel": "Bahan bakar",
-      "lapsOfFuel": "{laps} lap",
-      "perLap": "Per lap",
-      "target": "target {kg}",
-      "lift": "Lepas gas · hemat {kg} kg",
-      "fuelOk": "Bahan bakar cukup"
-    },
-    "tyres": {
-      "label": "Ban dan rem"
-    },
-    "standings": {
-      "label": "Klasemen",
-      "fastestLap": "Lap tercepat",
-      "fastestLapShort": "FL",
-      "lead": "Pimpin",
-      "noLaps": "Belum ada lap",
-      "lapTimes": "Waktu Lap"
-    },
-    "pill": {
-      "position": "P{position}/{fieldSize}",
-      "laps": "{count, plural, other {# lap}}"
-    },
-    "pit": {
-      "tyres": "Ban berikutnya",
-      "repair": "Perbaiki kerusakan",
-      "repairTime": "Kerusakan {damage}% · +{seconds} s",
-      "noDamage": "Tanpa kerusakan",
-      "box": "Box di lap ini",
-      "limit": "Batas {limit} km/h · box {box}",
-      "on": "Ya",
-      "off": "Tidak",
-      "boxCalled": "Masuk pit",
-      "callBox": "Panggil",
-      "stops": "Pit stop",
-      "stopsOf": "{made} dari {required}",
-      "stopsShort": "{made, plural, =0 {Belum pit stop} other {# pit stop}}",
-      "pick": "Pilih",
-      "change": "Atur"
-    }
-  },
-  "tunerMfdPanel": {
-    "categories": {
-      "bias": "Bias",
-      "diff": "Diff",
-      "pwr": "Daya"
-    },
-    "dials": {
-      "tc1": {
-        "title": "Kontrol traksi",
-        "low": "Lebih selip",
-        "high": "Lebih aman"
-      },
-      "tc2": {
-        "title": "TC cut",
-        "low": "Potongan halus",
-        "high": "Potongan keras"
-      },
-      "abs": {
-        "title": "ABS",
-        "low": "Lebih lambat",
-        "high": "Lebih awal"
-      },
-      "bias": {
-        "label": "Bias",
-        "title": "Brake bias",
-        "low": "Ke belakang",
-        "high": "Ke depan"
-      },
-      "diffEntry": {
-        "label": "Masuk",
-        "title": "Diff masuk",
-        "low": "Lincah",
-        "high": "Stabil"
-      },
-      "diffMid": {
-        "label": "Tengah",
-        "title": "Diff tengah",
-        "low": "Berputar",
-        "high": "Terkunci"
-      },
-      "diffExit": {
-        "label": "Keluar",
-        "title": "Diff keluar",
-        "low": "Lebih jinak",
-        "high": "Lebih traksi"
-      },
-      "engineMap": {
-        "label": "Peta",
-        "title": "Peta mesin",
-        "low": "Lebih tajam",
-        "high": "Lebih halus"
-      },
-      "ersMode": {
-        "title": "Penyaluran ERS",
-        "low": "Pulihkan",
-        "high": "Serang"
-      }
-    },
-    "engineMaps": {
-      "quali": "Kuali",
-      "race": "Balap",
-      "smooth": "Halus",
-      "lean": "Irit",
-      "wet": "Basah"
-    },
-    "ersModes": {
-      "charge": "Isi",
-      "lowSpeed": "Lambat",
-      "balanced": "Seimbang",
-      "race": "Balap",
-      "attack": "Serang"
-    },
-    "phases": {
-      "entry": "Masuk",
-      "mid": "Tengah",
-      "exit": "Keluar"
-    },
-    "chips": {
-      "tc": "TC {level}/{cut}",
-      "tcOff": "TC Mati",
-      "abs": "ABS {level}",
-      "absOff": "ABS Mati",
-      "bias": "BB {bias}"
-    },
-    "hero": {
-      "off": "Mati",
-      "ofMax": "dari {max}",
-      "lock": "{pct}% kunci",
-      "front": "% depan",
-      "map": "M{map}"
-    },
-    "live": {
-      "cut": "Potong",
-      "wheelFl": "FL",
-      "wheelFr": "FR",
-      "wheelRl": "RL",
-      "wheelRr": "RR",
-      "front": "F {bias}",
-      "rear": "R {bias}",
-      "torque": "Torsi",
-      "battery": "Baterai"
-    },
-    "previousDial": "Dial sebelumnya",
-    "previousDialHint": "Dial sebelumnya (D-pad kiri atau ,)",
-    "nextDial": "Dial berikutnya",
-    "nextDialHint": "Dial berikutnya (D-pad kanan atau .)",
-    "lower": "Turunkan {dial}",
-    "lowerHint": "{hint} (D-pad bawah atau -)",
-    "raise": "Naikkan {dial}",
-    "raiseHint": "{hint} (D-pad atas atau =)",
-    "openTuner": "Buka tuner",
-    "foldTuner": "Lipat tuner"
-  },
   "f12026ChannelsPanel": {
     "region": "Telemetri suspensi dan aero",
     "title": "Suspensi & aero",
@@ -1497,5 +1307,246 @@
   "flagRow": {
     "retired": "Gagal finis",
     "disqualified": "Didiskualifikasi"
+  },
+  "mfd": {
+    "panel": "MFD · {page}",
+    "open": "Buka MFD",
+    "sheets": {
+      "rel": "Relatif",
+      "stnd": "Klasemen",
+      "tyre": "Ban",
+      "energy": "Energi"
+    },
+    "rel": {
+      "label": "Relatif",
+      "noCars": "Tidak ada mobil di trek",
+      "lapsUp": "+{count}L",
+      "lapsDown": "−{count}L",
+      "ahead": "Di depan",
+      "behind": "Di belakang",
+      "clear": "Kosong",
+      "you": "Kamu",
+      "perLap": "Per lap",
+      "onRoad": "Di trek",
+      "gap": "Gap",
+      "pit": "Pit",
+      "catching": "Mengejar {code} {seconds} s/lap",
+      "caught": "{code} mengejarmu {seconds}",
+      "aheadGap": "{code} di depan {gap}",
+      "behindGap": "{code} di belakang {gap}"
+    },
+    "energy": {
+      "battery": "Baterai",
+      "rechargeLeft": "Sisa pengisian",
+      "deployLeft": "Sisa penyaluran",
+      "ofLimit": "dari {mj}",
+      "perLap": "Per lap",
+      "fuel": "Bahan bakar",
+      "lapsOfFuel": "{laps} lap",
+      "target": "target {kg}",
+      "lift": "Lepas gas · hemat {kg} kg",
+      "fuelOk": "Bahan bakar cukup",
+      "mode": "Mode",
+      "setOnCar": "atur di tab Mobil",
+      "afterLap": "setelah satu lap penuh",
+      "atFlag": "≈{pct}% saat finis",
+      "flatAt": "habis ≈ lap {lap}",
+      "lasts": "Cukup sampai finis",
+      "runsFlat": "Habis ≈ lap {lap}",
+      "lowerMode": "Turunkan mode",
+      "lapsOfCharge": "Daya untuk {laps} lap",
+      "fuelPerLap": "Bahan bakar/lap"
+    },
+    "tyre": {
+      "label": "Ban dan rem",
+      "window": "Rentang {low}–{high}",
+      "wear": "aus {pct}%/lap",
+      "cold": "Dingin",
+      "in": "Ideal",
+      "hot": "Panas",
+      "tread": "Tapak {pct}%",
+      "brakes": "rem {temp}",
+      "corners": {
+        "fl": "Kiri depan",
+        "fr": "Kanan depan",
+        "rl": "Kiri belakang",
+        "rr": "Kanan belakang"
+      },
+      "hotCorner": "{corner} {over} terlalu panas",
+      "allIn": "Keempat ban dalam rentang",
+      "atFlag": "Tapak {pct}% saat finis",
+      "treadLeft": "Sisa tapak {pct}%"
+    },
+    "stnd": {
+      "label": "Klasemen",
+      "fastestLap": "Lap tercepat",
+      "lead": "Pimpin",
+      "noLaps": "Belum ada lap",
+      "lapTimes": "Waktu Lap",
+      "best": "Terbaik",
+      "interval": "Int",
+      "stops": "{count, plural, =0 {} other {# pit}}",
+      "fastest": "Tercepat",
+      "range": "{from}–{to} dari {total}",
+      "bestLap": "Terbaik {time}",
+      "lapsDone": "{count, plural, other {# lap}}"
+    },
+    "pill": {
+      "position": "P{position}/{fieldSize}",
+      "laps": "{count, plural, other {# lap}}"
+    },
+    "pit": {
+      "tyres": "Ban berikutnya",
+      "box": "Box di lap ini",
+      "on": "Ya",
+      "off": "Tidak",
+      "boxing": "Masuk pit",
+      "stopsShort": "{made, plural, =0 {Belum pit stop} other {# pit stop}}",
+      "plan": "Rencana",
+      "planName": "Rencana {letter}",
+      "custom": "Kustom",
+      "plans": "Daftar rencana",
+      "stayOut": "Tetap di trek",
+      "repair": "Perbaikan",
+      "withRepair": "+ perbaikan",
+      "noRepair": "tanpa perbaikan",
+      "damage": "Kerusakan {damage}% · perbaikan +{seconds} s",
+      "noDamage": "Tidak ada kerusakan untuk diperbaiki",
+      "stopTime": "Pit stop {seconds} s",
+      "stops": "{made} dari {required} pit stop",
+      "twoCompoundsTag": "2 kering",
+      "twoCompoundsDone": "Aturan dua kompon kering terpenuhi",
+      "twoCompoundsNeeded": "Aturan open-wheel: pakai dua kompon kering berbeda (tidak berlaku saat basah)"
+    },
+    "car": {
+      "off": "Mati",
+      "chips": {
+        "tcOff": "TC Mati",
+        "abs": "ABS {level}",
+        "absOff": "ABS Mati",
+        "bias": "BB {bias}",
+        "tc": "TC {level}"
+      },
+      "dials": {
+        "tc": {
+          "title": "Kontrol traksi",
+          "low": "Lebih selip",
+          "high": "Lebih aman",
+          "short": "TC"
+        },
+        "tcCut": {
+          "title": "TC cut",
+          "low": "Potongan halus",
+          "high": "Potongan keras",
+          "short": "TC cut"
+        },
+        "abs": {
+          "title": "ABS",
+          "low": "Lebih lambat",
+          "high": "Lebih awal",
+          "short": "ABS"
+        },
+        "bias": {
+          "title": "Brake bias",
+          "low": "Ke belakang",
+          "high": "Ke depan",
+          "short": "BB"
+        },
+        "diffEntry": {
+          "title": "Diff masuk",
+          "low": "Lincah",
+          "high": "Stabil",
+          "short": "Masuk"
+        },
+        "diffMid": {
+          "title": "Diff tengah",
+          "low": "Berputar",
+          "high": "Terkunci",
+          "short": "Tengah"
+        },
+        "diffExit": {
+          "title": "Diff keluar",
+          "low": "Lebih jinak",
+          "high": "Lebih traksi",
+          "short": "Keluar"
+        },
+        "map": {
+          "title": "Peta mesin",
+          "low": "Lebih tajam",
+          "high": "Lebih halus",
+          "short": "Peta"
+        },
+        "ers": {
+          "title": "Penyaluran ERS",
+          "low": "Pulihkan",
+          "high": "Serang",
+          "short": "ERS"
+        },
+        "drive": {
+          "title": "Mode berkendara",
+          "short": "Mode",
+          "low": "Sebelumnya",
+          "high": "Berikutnya"
+        },
+        "deploy": {
+          "title": "Penyaluran motor",
+          "short": "Salurkan",
+          "low": "Hemat",
+          "high": "Serang"
+        },
+        "tcSlip": {
+          "title": "Sudut slip TC",
+          "short": "Slip TC",
+          "low": "Lebih menyamping",
+          "high": "Kurang menyamping"
+        },
+        "regen": {
+          "title": "Regen pengereman",
+          "short": "Regen",
+          "low": "Kurang",
+          "high": "Lebih"
+        },
+        "mps": {
+          "title": "Preset (MPS)",
+          "low": "Sebelumnya",
+          "high": "Berikutnya",
+          "short": "MPS"
+        }
+      },
+      "engineMaps": {
+        "quali": "Kuali",
+        "race": "Balap",
+        "smooth": "Halus",
+        "lean": "Irit",
+        "wet": "Basah"
+      },
+      "ersModes": {
+        "charge": "Isi",
+        "lowSpeed": "Lambat",
+        "balanced": "Seimbang",
+        "race": "Balap",
+        "attack": "Serang"
+      },
+      "lessOften": "Jarang dipakai",
+      "map": "M{map} · {name}",
+      "custom": "Kustom",
+      "kw": "{kw} kW"
+    },
+    "tabsLabel": "Tab MFD",
+    "close": "Tutup MFD",
+    "tabs": {
+      "car": "Mobil",
+      "pit": "Pit",
+      "info": "Info"
+    },
+    "prompts": {
+      "select": "Pilih",
+      "adjust": "Atur",
+      "sheet": "Halaman",
+      "scroll": "Gulir",
+      "nextTab": "Tab berikut",
+      "holdClose": "Tahan: tutup",
+      "close": "Tutup"
+    }
   }
 }

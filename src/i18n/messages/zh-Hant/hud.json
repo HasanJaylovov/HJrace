@@ -590,196 +590,6 @@
     "lowered": "已自動調降畫質",
     "floor": "低 FPS · 可至「設定」啟用 30 fps 上限"
   },
-  "multiPageMfd": {
-    "pages": {
-      "elecTag": "電控",
-      "elecTitle": "電控系統",
-      "relTag": "相對",
-      "relTitle": "前後車距",
-      "tyreTag": "輪胎",
-      "tyreTitle": "輪胎與煞車",
-      "fuelTag": "燃油",
-      "fuelTitle": "燃油與電量",
-      "stndTag": "排名",
-      "stndTitle": "場上排名",
-      "pitTag": "進站",
-      "pitTitle": "進站維修"
-    },
-    "panel": "MFD · {page}",
-    "pagesLabel": "MFD 頁面",
-    "pagesHint": "方向鍵左／右或 Ins：切換頁面",
-    "open": "展開 MFD",
-    "fold": "收合 MFD",
-    "relative": {
-      "label": "前後車距",
-      "noCars": "賽道上無其他車輛",
-      "lapsUp": "+{count}圈",
-      "lapsDown": "−{count}圈",
-      "ahead": "前方",
-      "behind": "後方",
-      "clear": "淨空",
-      "you": "你"
-    },
-    "fuel": {
-      "battery": "電池",
-      "ersPerLap": "ERS／圈",
-      "rechargeLeft": "可回充",
-      "deployLeft": "可釋放",
-      "ofLimit": "／{mj}",
-      "treadPerLap": "胎耗／圈",
-      "fuel": "燃油",
-      "lapsOfFuel": "{laps} 圈",
-      "perLap": "每圈油耗",
-      "target": "目標 {kg}",
-      "lift": "提早收油 · 省 {kg} kg",
-      "fuelOk": "油量充足"
-    },
-    "tyres": {
-      "label": "輪胎與煞車"
-    },
-    "standings": {
-      "label": "場上排名",
-      "fastestLap": "最快單圈",
-      "fastestLapShort": "FL",
-      "lead": "領先",
-      "noLaps": "尚無單圈紀錄",
-      "lapTimes": "圈速紀錄"
-    },
-    "pill": {
-      "position": "P{position}/{fieldSize}",
-      "laps": "{count, plural, other {# 圈}}"
-    },
-    "pit": {
-      "tyres": "下次換胎",
-      "repair": "修復車損",
-      "repairTime": "車損 {damage}% · +{seconds} s",
-      "noDamage": "無車損",
-      "box": "本圈進站",
-      "limit": "限速 {limit} km/h · {box} 號維修位",
-      "on": "開啟",
-      "off": "關閉",
-      "boxCalled": "將進站",
-      "callBox": "呼叫",
-      "stops": "進站次數",
-      "stopsOf": "{made} / {required}",
-      "stopsShort": "{made, plural, =0 {未進站} other {已進站 # 次}}",
-      "pick": "選擇",
-      "change": "設定"
-    }
-  },
-  "tunerMfdPanel": {
-    "categories": {
-      "bias": "平衡",
-      "diff": "差速",
-      "pwr": "動力"
-    },
-    "dials": {
-      "tc1": {
-        "title": "循跡控制",
-        "low": "允許更多滑移",
-        "high": "較安全"
-      },
-      "tc2": {
-        "title": "TC 切斷",
-        "low": "切斷較柔和",
-        "high": "切斷較強硬"
-      },
-      "abs": {
-        "title": "ABS",
-        "low": "較晚介入",
-        "high": "較早介入"
-      },
-      "bias": {
-        "label": "平衡",
-        "title": "煞車平衡",
-        "low": "向後移",
-        "high": "向前移"
-      },
-      "diffEntry": {
-        "label": "入彎",
-        "title": "入彎差速",
-        "low": "靈活",
-        "high": "穩定"
-      },
-      "diffMid": {
-        "label": "彎中",
-        "title": "彎中差速",
-        "low": "利於轉向",
-        "high": "鎖定較高"
-      },
-      "diffExit": {
-        "label": "出彎",
-        "title": "出彎差速",
-        "low": "不易甩尾",
-        "high": "驅動力更強"
-      },
-      "engineMap": {
-        "label": "模式",
-        "title": "引擎模式",
-        "low": "反應更敏銳",
-        "high": "輸出更平順"
-      },
-      "ersMode": {
-        "title": "ERS 釋放",
-        "low": "回收",
-        "high": "進攻"
-      }
-    },
-    "engineMaps": {
-      "quali": "排位",
-      "race": "正賽",
-      "smooth": "平順",
-      "lean": "省油",
-      "wet": "濕地"
-    },
-    "ersModes": {
-      "charge": "充電",
-      "lowSpeed": "低速",
-      "balanced": "平衡",
-      "race": "正賽",
-      "attack": "進攻"
-    },
-    "phases": {
-      "entry": "入彎",
-      "mid": "彎中",
-      "exit": "出彎"
-    },
-    "chips": {
-      "tc": "TC {level}/{cut}",
-      "tcOff": "TC 關閉",
-      "abs": "ABS {level}",
-      "absOff": "ABS 關閉",
-      "bias": "BB {bias}"
-    },
-    "hero": {
-      "off": "關閉",
-      "ofMax": "／{max}",
-      "lock": "{pct}% 鎖定",
-      "front": "% 前輪",
-      "map": "M{map}"
-    },
-    "live": {
-      "cut": "切斷",
-      "wheelFl": "左前",
-      "wheelFr": "右前",
-      "wheelRl": "左後",
-      "wheelRr": "右後",
-      "front": "前 {bias}",
-      "rear": "後 {bias}",
-      "torque": "扭力",
-      "battery": "電池"
-    },
-    "previousDial": "上一個旋鈕",
-    "previousDialHint": "上一個旋鈕（方向鍵左或 ,）",
-    "nextDial": "下一個旋鈕",
-    "nextDialHint": "下一個旋鈕（方向鍵右或 .）",
-    "lower": "調低{dial}",
-    "lowerHint": "{hint}（方向鍵下或 -）",
-    "raise": "調高{dial}",
-    "raiseHint": "{hint}（方向鍵上或 =）",
-    "openTuner": "展開電控微調",
-    "foldTuner": "收合電控微調"
-  },
   "f12026ChannelsPanel": {
     "region": "懸吊與空力遙測",
     "title": "懸吊與空力",
@@ -1497,5 +1307,246 @@
   "flagRow": {
     "retired": "退賽",
     "disqualified": "已取消資格"
+  },
+  "mfd": {
+    "panel": "MFD · {page}",
+    "open": "展開 MFD",
+    "sheets": {
+      "rel": "前後車距",
+      "stnd": "場上排名",
+      "tyre": "輪胎",
+      "energy": "能量"
+    },
+    "rel": {
+      "label": "前後車距",
+      "noCars": "賽道上無其他車輛",
+      "lapsUp": "+{count}圈",
+      "lapsDown": "−{count}圈",
+      "ahead": "前方",
+      "behind": "後方",
+      "clear": "淨空",
+      "you": "你",
+      "perLap": "每圈",
+      "onRoad": "賽道上",
+      "gap": "差距",
+      "pit": "進站",
+      "catching": "追近 {code}：每圈 {seconds} s",
+      "caught": "{code} 正在逼近：{seconds}",
+      "aheadGap": "前車 {code} {gap}",
+      "behindGap": "後車 {code} {gap}"
+    },
+    "energy": {
+      "battery": "電池",
+      "rechargeLeft": "可回充",
+      "deployLeft": "可釋放",
+      "ofLimit": "／{mj}",
+      "perLap": "每圈",
+      "fuel": "燃油",
+      "lapsOfFuel": "{laps} 圈",
+      "target": "目標 {kg}",
+      "lift": "提早收油 · 省 {kg} kg",
+      "fuelOk": "油量充足",
+      "mode": "模式",
+      "setOnCar": "於車輛分頁設定",
+      "afterLap": "跑完一整圈後",
+      "atFlag": "完賽 ≈{pct}%",
+      "flatAt": "約第 {lap} 圈耗盡",
+      "lasts": "可撐到完賽",
+      "runsFlat": "約第 {lap} 圈耗盡",
+      "lowerMode": "改用較低模式",
+      "lapsOfCharge": "電量可撐 {laps} 圈",
+      "fuelPerLap": "每圈油耗"
+    },
+    "tyre": {
+      "label": "輪胎與煞車",
+      "window": "溫域 {low}–{high}",
+      "wear": "磨耗 {pct}%/圈",
+      "cold": "偏冷",
+      "in": "適溫",
+      "hot": "過熱",
+      "tread": "胎紋 {pct}%",
+      "brakes": "煞車 {temp}",
+      "corners": {
+        "fl": "左前",
+        "fr": "右前",
+        "rl": "左後",
+        "rr": "右後"
+      },
+      "hotCorner": "{corner}過熱 {over}",
+      "allIn": "四輪皆在溫域內",
+      "atFlag": "完賽時胎紋 {pct}%",
+      "treadLeft": "剩餘胎紋 {pct}%"
+    },
+    "stnd": {
+      "label": "場上排名",
+      "fastestLap": "最快單圈",
+      "lead": "領先",
+      "noLaps": "尚無單圈紀錄",
+      "lapTimes": "圈速紀錄",
+      "best": "最佳",
+      "interval": "間隔",
+      "stops": "{count, plural, =0 {} other {# 次}}",
+      "fastest": "最快單圈",
+      "range": "{from}–{to}／{total}",
+      "bestLap": "最佳 {time}",
+      "lapsDone": "{count, plural, other {# 圈}}"
+    },
+    "pill": {
+      "position": "P{position}/{fieldSize}",
+      "laps": "{count, plural, other {# 圈}}"
+    },
+    "pit": {
+      "tyres": "下次換胎",
+      "box": "本圈進站",
+      "on": "開啟",
+      "off": "關閉",
+      "boxing": "將進站",
+      "stopsShort": "{made, plural, =0 {未進站} other {已進站 # 次}}",
+      "plan": "方案",
+      "planName": "方案 {letter}",
+      "custom": "自訂",
+      "plans": "方案列表",
+      "stayOut": "不進站",
+      "repair": "修復",
+      "withRepair": "+ 修復",
+      "noRepair": "不修復",
+      "damage": "車損 {damage}% · 修復需加 {seconds} s",
+      "noDamage": "無車損需修復",
+      "stopTime": "停站 {seconds} s",
+      "stops": "進站 {made}/{required} 次",
+      "twoCompoundsTag": "2 乾胎",
+      "twoCompoundsDone": "已使用兩種乾地胎配方",
+      "twoCompoundsNeeded": "開輪式賽車規則：須使用兩種不同的乾地胎配方（濕地免除）"
+    },
+    "car": {
+      "off": "關閉",
+      "chips": {
+        "tcOff": "TC 關閉",
+        "abs": "ABS {level}",
+        "absOff": "ABS 關閉",
+        "bias": "BB {bias}",
+        "tc": "TC {level}"
+      },
+      "dials": {
+        "tc": {
+          "title": "循跡控制",
+          "low": "允許更多滑移",
+          "high": "較安全",
+          "short": "TC"
+        },
+        "tcCut": {
+          "title": "TC 切斷",
+          "low": "切斷較柔和",
+          "high": "切斷較強硬",
+          "short": "TC 切斷"
+        },
+        "abs": {
+          "title": "ABS",
+          "low": "較晚介入",
+          "high": "較早介入",
+          "short": "ABS"
+        },
+        "bias": {
+          "title": "煞車平衡",
+          "low": "向後移",
+          "high": "向前移",
+          "short": "BB"
+        },
+        "diffEntry": {
+          "title": "入彎差速",
+          "low": "靈活",
+          "high": "穩定",
+          "short": "入彎"
+        },
+        "diffMid": {
+          "title": "彎中差速",
+          "low": "利於轉向",
+          "high": "鎖定較高",
+          "short": "彎中"
+        },
+        "diffExit": {
+          "title": "出彎差速",
+          "low": "不易甩尾",
+          "high": "驅動力更強",
+          "short": "出彎"
+        },
+        "map": {
+          "title": "引擎模式",
+          "low": "反應更敏銳",
+          "high": "輸出更平順",
+          "short": "模式"
+        },
+        "ers": {
+          "title": "ERS 釋放",
+          "low": "回收",
+          "high": "進攻",
+          "short": "ERS"
+        },
+        "drive": {
+          "title": "駕駛模式",
+          "short": "駕駛模式",
+          "low": "上一個",
+          "high": "下一個"
+        },
+        "deploy": {
+          "title": "馬達釋放",
+          "short": "釋放",
+          "low": "節省",
+          "high": "全力"
+        },
+        "tcSlip": {
+          "title": "TC 側滑角",
+          "short": "TC 側滑",
+          "low": "更多側滑",
+          "high": "更少側滑"
+        },
+        "regen": {
+          "title": "煞車回充",
+          "short": "回充",
+          "low": "較少",
+          "high": "較多"
+        },
+        "mps": {
+          "title": "預設組合（MPS）",
+          "low": "上一個",
+          "high": "下一個",
+          "short": "MPS"
+        }
+      },
+      "engineMaps": {
+        "quali": "排位",
+        "race": "正賽",
+        "smooth": "平順",
+        "lean": "省油",
+        "wet": "濕地"
+      },
+      "ersModes": {
+        "charge": "充電",
+        "lowSpeed": "低速",
+        "balanced": "平衡",
+        "race": "正賽",
+        "attack": "進攻"
+      },
+      "lessOften": "較少調整",
+      "map": "M{map} · {name}",
+      "custom": "自訂",
+      "kw": "{kw} kW"
+    },
+    "tabsLabel": "MFD 分頁",
+    "close": "收合 MFD",
+    "tabs": {
+      "car": "車輛",
+      "pit": "進站",
+      "info": "資訊"
+    },
+    "prompts": {
+      "select": "選擇",
+      "adjust": "調整",
+      "sheet": "換頁",
+      "scroll": "捲動",
+      "nextTab": "下一分頁",
+      "holdClose": "長按：收合",
+      "close": "收合"
+    }
   }
 }
