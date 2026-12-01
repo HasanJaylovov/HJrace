@@ -110,9 +110,11 @@ export const AMG_GT3_SIM_PROFILE: CarSimProfile = {
   racingLine: 'gt3',
   // Flat-out fuel flow, ≈ 0.049 l/s
   fuelFlowKgS: 0.036,
-  // Default switch positions in semi-pro, the most intrusive TC and a tighter ABS in assisted, TC and ABS off in pro
+  // Default switch positions in semi-pro, the most intrusive TC and a tighter ABS in assisted. Pro takes the driver aids
+  // away, not the car's own ABS: it starts on ABS 3, the map the reference telemetry ran (`AMG_GT3_ELECTRONICS`), the
+  // last of the qualifying maps; its TC is off
   assistDials: {
-    pro: { tcLevel: 0, tc2Level: 5, absLevel: 0, tcSlipAngleLevel: 0 },
+    pro: { tcLevel: 0, tc2Level: 5, absLevel: 3, tcSlipAngleLevel: 0 },
     semi_pro: { tcLevel: 10, tc2Level: 6, absLevel: 9, tcSlipAngleLevel: 10 },
     assisted: { tcLevel: 12, tc2Level: 9, absLevel: 11, tcSlipAngleLevel: 12 },
   },

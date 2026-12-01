@@ -106,7 +106,8 @@ export const F12007_SIM_PROFILE: CarSimProfile = {
   // Fuel flow with the engine's speed: 0.0045 l/s per 1000 rpm flat out, ≈ 0.085 l/s at 19 000 rpm [spec car.ini FUEL
   // CONSUMPTION]
   fuelLPerS1000Rpm: 0.0045,
-  // Levels index the electronics tables from the most intrusive (12): TC 6 is the data's 8 %, ABS 6 its 10 %
+  // Levels index the electronics tables from the most intrusive (12): TC 6 is the data's 8 %, ABS 6 its 10 %. No ABS on
+  // Pro: the 2007 cars had none
   assistDials: {
     pro: { tcLevel: 0, tc2Level: 6, absLevel: 0 },
     semi_pro: { tcLevel: 6, tc2Level: 6, absLevel: 6 },
