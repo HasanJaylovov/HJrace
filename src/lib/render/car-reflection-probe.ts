@@ -9,10 +9,11 @@ import { guardPmremSource } from "./finite-guard";
  * circuit it drives through. This is what most real-time racing games do (a dynamic cube map around the player);
  * screen-space reflections would need the WebGPU renderer.
  *
- * Cost control: one cube face is drawn per update (the shadow map is reused, the player's own car hidden, far plane
- * clipped to 350 m while both sky shaders stay pinned to the far plane), and the PMREM prefilter runs on its own 7th
- * turn slot so the 42-draw prefilter never stacks on top of a cube face render in the same frame. The cube stays at
- * the sky bake's size (256), so the materials' shader variant does not change when the probe takes over from the sky.
+ * Cost control: one cube face is drawn per update, an update every second frame on High (the shadow map is reused, the
+ * player's own car hidden, far plane clipped to 350 m while both sky shaders stay pinned to the far plane), and the
+ * PMREM prefilter runs on its own 7th turn slot so the 42-draw prefilter never stacks on top of a cube face render in
+ * the same frame. The cube stays at the sky bake's size (256), so the materials' shader variant does not change when
+ * the probe takes over from the sky.
  */
 export type ReflectionQuality = "off" | "medium" | "high";
 
@@ -118,7 +119,9 @@ export class CarReflectionProbe {
   update(carPos: THREE.Vector3, hide: THREE.Object3D | null, envIntensity: number): void {
     if (this.quality === "off") return;
     this.frame++;
-    const stride = this.isMobile ? (this.quality === "medium" ? 4 : 2) : this.quality === "medium" ? 3 : 1;
+    // A face every second frame on High (every third on Medium): a full turn and a new map 4-5 times a second at 60 fps.
+    // Every frame cost 1-2 ms a frame on Las Vegas (M4 Max, 1 Dec 2026), each face a full scene render of its own
+    const stride = this.isMobile ? (this.quality === "medium" ? 4 : 2) : this.quality === "medium" ? 3 : 2;
     if (this.primed && this.frame % stride !== 0) return;
     this.cubeCamera.position.set(carPos.x, carPos.y + PROBE_HEIGHT_M, carPos.z);
     this.cubeCamera.updateMatrixWorld();
