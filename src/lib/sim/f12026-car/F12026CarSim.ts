@@ -95,7 +95,7 @@ import {
   type PerformanceModeName,
   type TyresCompoundData,
 } from './F12026CarConfig';
-import { createGroundHit, type GroundHit, type GroundQuery, type TrackSurfaceKind, type WallQuery } from './TrackColliderQuery';
+import { createGroundHit, type GroundHit, type GroundQuery, PIT_MARGIN_SOURCE, type TrackSurfaceKind, type WallQuery } from './TrackColliderQuery';
 import { trackColliders } from '../track-colliders';
 import { defaultColdPressurePsi, type VehicleEvent, type VehicleInputs, VehiclePhysics } from './VehiclePhysics';
 import type { ContactBox } from '../contact-box';
@@ -4102,10 +4102,14 @@ export class F12026CarSim implements SimulatorCar {
     const inPitLane = Boolean(this.pitTracker?.spot);
     if (inPitLane) this.pitVisit = true;
     else if (!offSurface) this.pitVisit = false;
-    // Out of the lane and still on its road (every wheel on the ground on the pit lane's surface), after a visit: coming
-    // out of the pits. A car that never went in (on to the pit exit road from the lap) is off the track there
+    // Out of the lane and still on its road (every wheel on the ground on the pit lane's surface, or the run-off between
+    // it and the lap's edge, its margin), after a visit: coming out of the pits. A car that never went in (on to the pit
+    // exit road from the lap) is off the track there
     let pitRoadOnly = anyGrounded;
-    for (let i = 0; i < 4 && pitRoadOnly; i++) if (W[i].grounded && W[i].ground.surface !== 'pitlane') pitRoadOnly = false;
+    for (let i = 0; i < 4 && pitRoadOnly; i++) {
+      const g = W[i].ground;
+      if (W[i].grounded && g.surface !== 'pitlane' && g.source !== PIT_MARGIN_SOURCE) pitRoadOnly = false;
+    }
     let offTrack = offSurface && !inPitLane && !(this.pitVisit && pitRoadOnly);
     if (this.pitEntryVerdictS > 0) {
       this.pitEntryVerdictS = Math.max(0, this.pitEntryVerdictS - Math.max(0, this.simTimeMs - this.telemetryAtMs) / 1000);
