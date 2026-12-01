@@ -4,7 +4,7 @@
  *
  *   npx tsx scripts/verify/verify-online-steward.ts
  */
-import { RaceSteward, type StewardConfig } from '../../src/lib/net/steward/race-steward';
+import { RaceSteward, RESTORE_NUMBER_GAP, type StewardConfig } from '../../src/lib/net/steward/race-steward';
 import { CarHistory, yawOf, type StatePacketLike } from '../../src/lib/net/steward/car-history';
 import { CarModeration } from '../../src/lib/net/steward/auto-moderation';
 import { StewardClient } from '../../src/lib/net/steward/steward-client';
@@ -457,7 +457,13 @@ function sideBySide(p: (t: number, tc: number) => Pose, k: (t: number, tc: numbe
   const snap = JSON.parse(JSON.stringify(steward.snapshot()));
   const again = new RaceSteward(RACE, ['A', 'B'], config(true), LIGHTS_OUT);
   again.restore(snap);
-  check('snapshot: penalties, ghost and counts survive a restart', again.penaltyS('A') === 5 && again.ghostUntilMs('A') === steward.ghostUntilMs('A') && JSON.stringify(again.snapshot()) === JSON.stringify(steward.snapshot()));
+  const back = again.snapshot();
+  check(
+    'snapshot: penalties, ghost and counts survive a restart',
+    again.penaltyS('A') === 5 && again.ghostUntilMs('A') === steward.ghostUntilMs('A') && JSON.stringify(back.cars) === JSON.stringify(steward.snapshot().cars) && back.second === snap.second,
+  );
+  // The keeper stores advice lazily: the numbers skip past whatever the cars may have heard after the snapshot
+  check('snapshot: a restored race control numbers its calls and incidents on past the snapshot\'s', back.callN === snap.callN + RESTORE_NUMBER_GAP && back.incidentN === snap.incidentN + RESTORE_NUMBER_GAP && RESTORE_NUMBER_GAP >= 1000);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
