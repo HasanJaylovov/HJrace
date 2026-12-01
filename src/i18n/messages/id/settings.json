@@ -359,7 +359,10 @@
         "high": "Efek penuh",
         "highTouch": "Efek penuh kecuali MSAA",
         "ultra": "Efek Tinggi dengan WebGPU"
-      }
+      },
+      "weakHigh": "Chip grafis ini menjalankan Tinggi dengan lambat: Sedang lebih cocok.",
+      "weakUltra": "Chip grafis ini menjalankan Ultra dengan lambat: Sedang lebih cocok.",
+      "softwareSlow": "Akselerasi grafis mati, jadi ini berjalan lambat: Rendah lebih cocok."
     },
     "sharpLow": {
       "label": "Rendah Tajam",

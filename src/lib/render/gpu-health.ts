@@ -299,6 +299,14 @@ export function pageStartRenderer(store: KeyValueStore | null = browserStore(), 
   return now ?? last;
 }
 
+/**
+ * What this device's GPU is, without a probe (a fresh context): the running session's renderer, else the one recorded
+ * last time; "unknown" before any session drew. For lines in the menus, which are drawn often
+ */
+export function deviceGpuClass(store: KeyValueStore | null = browserStore()): GpuClass {
+  return classifyRenderer(liveSessionRenderer() ?? tryGet(store, GPU_NAME_KEY));
+}
+
 /** A context was lost on this page, or a loss is remembered: a refused context then likely comes from that reset */
 export function lostRecently(store: KeyValueStore | null = browserStore()): boolean {
   return lostThisPage || hasRecentLoss(store);

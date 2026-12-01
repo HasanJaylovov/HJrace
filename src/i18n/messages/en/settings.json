@@ -359,7 +359,10 @@
         "high": "Full effects",
         "highTouch": "Full effects except MSAA",
         "ultra": "High's effects on WebGPU"
-      }
+      },
+      "weakHigh": "This graphics chip runs High slowly: Medium suits it.",
+      "weakUltra": "This graphics chip runs Ultra slowly: Medium suits it.",
+      "softwareSlow": "Graphics acceleration is off, so this runs slowly: Low suits it."
     },
     "sharpLow": {
       "label": "Sharp Low",

@@ -32,6 +32,7 @@ import {
   weakGpuStartOpen,
   weakGpuStartPreset,
   pageStartRenderer,
+  deviceGpuClass,
   type KeyValueStore,
 } from "../../src/lib/render/gpu-health";
 import { biggestFirst, gpuFinished, nextRunBytes, partsByNewKeys, runEnd, slicesByBytes, textureBytes, texturesOf } from "../../src/lib/render/gpu-pace";
@@ -191,6 +192,10 @@ const T0 = 1_800_000_000_000;
   check("page start: a CPU rasteriser last time probes again (acceleration may be on now)", pageStartRenderer(wasSoftware, probe(UHD)) === UHD && probes === 2);
   check("page start: …and keeps the last one when WebGL is refused now", pageStartRenderer(wasSoftware, probe(null)) === SWIFT);
   check("page start: a probe that throws reads as refused", pageStartRenderer(new MapStore(), () => { throw new Error("no"); }) === null);
+  resetGpuPageState();
+  check("menus: the GPU recorded last time, without a probe", deviceGpuClass(known) === "weak" && deviceGpuClass(new MapStore()) === "unknown");
+  noteRenderer(SWIFT, new MapStore());
+  check("menus: the running session's renderer first", deviceGpuClass(known) === "software");
   resetGpuPageState();
 }
 {
