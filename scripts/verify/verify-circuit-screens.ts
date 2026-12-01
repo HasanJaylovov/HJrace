@@ -6,7 +6,10 @@
  *    each video is a muted loop of a few MB at most (when this copy has the files; a checkout without the hosted
  *    circuit skips it);
  * 3. every screen material is in the circuit's model (and in its KTX2 model when this copy has it), with a picture on
- *    its colour map to replace.
+ *    its colour map to replace;
+ * 4. on a stand-in model (no browser: the video and image elements are stubs): every screen of a video shares one
+ *    source and one sampler (three puts a new frame on one GL texture per sampler only), Low and High switch the
+ *    video off and on, and dispose puts the model's own pictures back.
  *
  *   npx tsx scripts/verify/verify-circuit-screens.ts
  */
@@ -14,7 +17,8 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
-import { CIRCUIT_SCREENS, screenUvTransform } from '../../src/lib/render/circuit-screens';
+import * as THREE from 'three';
+import { attachCircuitScreens, CIRCUIT_SCREENS, screenUvTransform } from '../../src/lib/render/circuit-screens';
 import { ktx2ModelUrl } from '../../src/lib/ktx2-models';
 
 const ROOT = path.resolve(__dirname, '../..');
@@ -127,6 +131,86 @@ for (const [trackId, defs] of Object.entries(CIRCUIT_SCREENS)) {
         else ok(`${trackId} ${path.basename(url)}: ${screen.material}`);
       }
     }
+  }
+}
+
+// 4. A stand-in model, with stub video and image elements
+{
+  class StubVideo {
+    src = '';
+    muted = false; defaultMuted = false; loop = false; playsInline = false; preload = ''; crossOrigin = '';
+    paused = true;
+    listeners: Record<string, (() => void)[]> = {};
+    setAttribute() {}
+    removeAttribute(name: string) { if (name === 'src') this.src = ''; }
+    load() {}
+    pause() { this.paused = true; }
+    play() { this.paused = false; return Promise.resolve(); }
+    canPlayType(t: string) { return t.includes('webm') ? 'probably' : ''; }
+    addEventListener(type: string, fn: () => void) { (this.listeners[type] ||= []).push(fn); }
+    fire(type: string) { for (const fn of this.listeners[type] ?? []) fn(); }
+  }
+  const videos: StubVideo[] = [];
+  const g = globalThis as unknown as Record<string, unknown>;
+  const saved = { document: g.document, Image: g.Image };
+  g.document = {
+    hidden: false,
+    createElement: () => { const v = new StubVideo(); videos.push(v); return v; },
+    addEventListener() {},
+    removeEventListener() {},
+  };
+  g.Image = class { onload: (() => void) | null = null; src = ''; crossOrigin = ''; decoding = ''; };
+  try {
+    const root = new THREE.Group();
+    const originals = new Map<string, THREE.Texture>();
+    const add = (name: string, anisotropy: number, x: number) => {
+      const tex = new THREE.Texture();
+      tex.anisotropy = anisotropy;
+      originals.set(name, tex);
+      const mat = new THREE.MeshStandardMaterial({ name, map: tex, emissiveMap: tex });
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(4, 3), mat);
+      mesh.position.set(x, 10, 0);
+      root.add(mesh);
+      return mat;
+    };
+    const defs = CIRCUIT_SCREENS.las_vegas;
+    const names = defs.flatMap((d) => d.screens.map((s) => s.material)).filter((n) => n !== 'dp5');
+    const mats = names.map((n, i) => add(n, i % 2 ? 16 : 4, i * 30));
+    const other = add('not_a_screen', 4, -50);
+    const screens = attachCircuitScreens(root, 'las_vegas', { quality: 'high', stillsOnly: false });
+    if (!screens) fail('stand-in: no screens attached');
+    else {
+      if (videos.length !== defs.length) fail(`stand-in: ${videos.length} videos for ${defs.length} definitions`);
+      const sameSampler = (a: THREE.Texture, b: THREE.Texture) =>
+        a.source === b.source && a.wrapS === b.wrapS && a.wrapT === b.wrapT && a.anisotropy === b.anisotropy &&
+        a.minFilter === b.minFilter && a.magFilter === b.magFilter && a.flipY === b.flipY && a.colorSpace === b.colorSpace;
+      for (const def of defs) {
+        const texs = def.screens.map((s) => mats[names.indexOf(s.material)]?.map).filter((t): t is THREE.Texture => Boolean(t));
+        const bad = texs.filter((t) => !sameSampler(t, texs[0]));
+        if (!texs.every((t) => (t as THREE.VideoTexture).isVideoTexture)) fail(`stand-in ${def.webm}: a screen without the video texture`);
+        else if (bad.length) fail(`stand-in ${def.webm}: ${bad.map((t) => t.name).join(', ')} sampled unlike ${texs[0].name}`);
+        else ok(`stand-in ${path.basename(def.webm)}: ${texs.length} screen(s) share one source and sampler`);
+      }
+      if (mats.some((m) => m.emissiveMap !== m.map)) fail('stand-in: a screen whose glow map is not its picture');
+      if (other.map !== originals.get('not_a_screen')) fail('stand-in: a material that is not a screen was changed');
+      if (!videos.every((v) => v.src.endsWith('.webm'))) fail('stand-in: High did not load the WebM cuts');
+      screens.setQuality('low');
+      if (videos.some((v) => v.src !== '' || !v.paused)) fail('stand-in: Low left a video loaded or playing');
+      screens.setQuality('high');
+      if (!videos.every((v) => v.src.endsWith('.webm'))) fail('stand-in: back on High the videos did not load again');
+      else ok('stand-in: Low unloads the videos, High loads them again');
+      screens.dispose();
+      const restored = names.every((n, i) => mats[i].map === originals.get(n) && mats[i].emissiveMap === originals.get(n));
+      if (!restored) fail('stand-in: dispose left a screen without its own picture');
+      else ok('stand-in: dispose puts every screen\'s own picture back');
+    }
+    const phone = attachCircuitScreens(root, 'las_vegas', { quality: 'high', stillsOnly: true });
+    if (videos.slice(defs.length).some((v) => v.src !== '')) fail('stand-in: a phone loaded a video');
+    else ok('stand-in: phones keep the stills');
+    phone?.dispose();
+  } finally {
+    g.document = saved.document;
+    g.Image = saved.Image;
   }
 }
 
