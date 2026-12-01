@@ -199,6 +199,8 @@ import {
 } from "@/lib/render/gpu-health";
 import { adviceOpen, integratedGpu, laptopFromBattery, LOW_FPS, LowFpsWatch, markAdviceSaid, onWindows, readBattery, SLOW_SHADERS_MS } from "@/lib/render/browser-advice";
 import { biggestFirst, partsByNewKeys, slicesByBytes, textureBytes, texturesOf } from "@/lib/render/gpu-pace";
+import { setLiveryAtlasCap } from "@/lib/render/livery-atlas-size";
+import { releaseLiveryTileUploader, setLiveryTileCap, setLiveryTileUploader, type LiveryTileUploader } from "@/lib/render/livery-sheet";
 import { createGpuLayer } from "@/lib/render/gpu-layer";
 import { checkShaderErrorsWanted, countContext } from "@/lib/render/gpu-counters";
 import { retainWebGLPrograms } from "@/lib/render/program-retention";
@@ -1824,6 +1826,30 @@ export class DriveSession {
     console.info(`[gpu] ${gpuName ?? "renderer not named"} (${gpuClass})${gentle ? ": gentle start" : ""}`);
     // Drawn on the CPU (graphics acceleration off or blocked): the menus say so once, with where the switch is
     if (gpuClass === "software" && !mobileClassGpu() && adviceOpen(browserStore(), "software")) this.publish({ browserAdvice: { kind: "software" } });
+    // WebGL: the AI field's livery sheet (livery-sheet.ts) puts a new livery's tile on the GPU alone instead of the
+    // whole sheet again (50 MB with its mips on High, three times in a race's first seconds), and a weak GPU's sheet
+    // takes 512 px tiles (as Low's and phones'): a quarter of the memory, for cars the pool draws (not the near ones).
+    // WebGPU as it was
+    // A weak GPU's livery atlases are 1024 px (livery-atlas-size.ts), as a phone's: set before the cars are built, and
+    // kept for the page (the garage's cars on that GPU too)
+    let liveryTileUploader: LiveryTileUploader | null = null;
+    if (prepared) {
+      setLiveryTileUploader(null);
+      setLiveryTileCap(null);
+      setLiveryAtlasCap(null);
+    } else {
+      const gl = renderer as THREE.WebGLRenderer;
+      const at = new THREE.Vector2();
+      liveryTileUploader = (tile, sheet, x, y) => {
+        if (gpuLost || !gl.properties.has(sheet)) return false;
+        gl.copyTextureToTexture(tile, sheet, null, at.set(x, y));
+        return true;
+      };
+      setLiveryTileUploader(liveryTileUploader);
+      const weak = !mobileClassGpu() && (gpuClass === "weak" || gpuClass === "software");
+      setLiveryTileCap(weak ? 512 : null);
+      setLiveryAtlasCap(weak ? 1024 : null);
+    }
     /** Windows on an integrated GPU: its frame rate after the warm-up, for the "High performance" advice (once) */
     const lowFps = !mobileClassGpu() && integratedGpu(gpuName) && onWindows() && adviceOpen(browserStore(), "integrated") ? new LowFpsWatch() : null;
     /**
@@ -8222,6 +8248,8 @@ export class DriveSession {
     this.teardown = () => {
       endClipNow?.(false);
       disposed = true;
+      // The sheet's uploader holds this session's renderer
+      if (liveryTileUploader) releaseLiveryTileUploader(liveryTileUploader);
       // Its opponents' jobs waiting while the player drove go now (each skips: the session is gone); the renderer is
       // kept for the next session, whose loading waits for the queue
       if (prepared) setCompilePaused(renderer, false);

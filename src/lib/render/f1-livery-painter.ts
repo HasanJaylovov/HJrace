@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { liveryAtlasSize } from "@/lib/render/livery-atlas-size";
 import type { F1AtlasCarId, LiveryConfig, LiveryFinish, LiveryPatternId, LiveryVisualSpec } from "@/types/f1";
 import { withBasePath } from "@/lib/base-path";
 import { F1_LIVERY_SHADERS, F1_PROJECTION, f1LiveryTaps } from "@/lib/render/livery-projection";
@@ -3178,11 +3179,8 @@ export function atlasCacheKey(livery: LiveryConfig, carId: F1AtlasCarId = "lc26"
 }
 
 export function chooseAtlasResolution(): number {
-  if (typeof window === "undefined") return F1_ATLAS_SIZE;
-  // Crisp 2048px on desktop / tablets; 1024px on compact mobile viewports to stay GPU-memory friendly
-  return typeof window.innerWidth === "number" && window.innerWidth > 0 && window.innerWidth < 768
-    ? 1024
-    : F1_ATLAS_SIZE;
+  // Crisp 2048px on desktop / tablets; 1024px on compact mobile viewports and weak GPUs to stay GPU-memory friendly
+  return liveryAtlasSize(F1_ATLAS_SIZE);
 }
 
 function configureF1AtlasTexture(tex: THREE.Texture, name: string): void {
@@ -3302,7 +3300,8 @@ export function clearF1ImageAtlasCache(): void {
 /** Generates (or retrieves from cache) the high-DPI CanvasTexture livery atlas for an F1 livery */
 export function getF1LiveryAtlasTexture(livery: LiveryConfig): THREE.CanvasTexture | null {
   if (typeof document === "undefined" || typeof document.createElement !== "function") return null;
-  const key = atlasCacheKey(livery);
+  const size = chooseAtlasResolution();
+  const key = `${atlasCacheKey(livery)}@${size}`;
   const isCustom = livery.id === "custom";
   if (isCustom) {
     if (customAtlasSlot && customAtlasSlot.key === key) return customAtlasSlot.tex;
@@ -3311,7 +3310,6 @@ export function getF1LiveryAtlasTexture(livery: LiveryConfig): THREE.CanvasTextu
     if (hit) return hit;
   }
 
-  const size = chooseAtlasResolution();
   const canvas = document.createElement("canvas");
   if (!canvas || typeof canvas.getContext !== "function") return null;
   canvas.width = size;

@@ -33,6 +33,7 @@ import {
   type KeyValueStore,
 } from "../../src/lib/render/gpu-health";
 import { biggestFirst, gpuFinished, partsByNewKeys, slicesByBytes, textureBytes, texturesOf } from "../../src/lib/render/gpu-pace";
+import { liveryAtlasSize, setLiveryAtlasCap } from "../../src/lib/render/livery-atlas-size";
 import { MultiplayerSyncManager, type NetworkVehiclePacket } from "../../src/lib/sim/multiplayer-sync";
 import { adviceOpen, integratedGpu, laptopFromBattery, LOW_FPS, LOW_FPS_WINDOW_MS, LowFpsWatch, markAdviceSaid } from "../../src/lib/render/browser-advice";
 
@@ -296,6 +297,11 @@ const T0 = 1_800_000_000_000;
   check("a material's own, its uniforms' and its program's textures, once each", found.size === 6 && [map, atlas, sheet, mask, ...arr].every((t) => found.has(t)), `${found.size}`);
   check("no program uniforms: its own only", texturesOf({ map }, isTex, null).size === 1);
 
+  // The liveries' atlas: 2048 px, at most a weak GPU's cap
+  setLiveryAtlasCap(1024);
+  check("a weak GPU's atlas cap", liveryAtlasSize(2048) === 1024);
+  setLiveryAtlasCap(null);
+  check("no cap: the painter's size", liveryAtlasSize(2048) === 2048);
 
   // Objects by their materials: at most two first uses of a material per part
   const objs: [string, string[]][] = [

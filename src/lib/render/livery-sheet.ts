@@ -40,6 +40,31 @@ function drawableOf(tex: THREE.Texture): Drawable | null {
   return ok ? img : null;
 }
 
+/**
+ * How a new tile reaches the GPU once the sheet is there (WebGL: the session sets it): `tile` (a texture of the tile's
+ * image, never uploaded itself) put into `sheet`'s level 0 at (x, y) in GL's rows (from the bottom), its mips made
+ * again. False when the sheet is not on the GPU yet (its first upload takes the whole canvas). Without one (WebGPU) a
+ * new tile uploads the whole sheet again: 50 MB with its mips on High, measured three times in a race's first 15 s.
+ */
+export type LiveryTileUploader = (tile: THREE.Texture, sheet: THREE.Texture, x: number, y: number) => boolean;
+
+let tileUploader: LiveryTileUploader | null = null;
+let tileCap = Infinity;
+
+export function setLiveryTileUploader(uploader: LiveryTileUploader | null): void {
+  tileUploader = uploader;
+}
+
+/** Lets go of `uploader` if it is still the one in use (a session's teardown: the next one may have set its own) */
+export function releaseLiveryTileUploader(uploader: LiveryTileUploader): void {
+  if (tileUploader === uploader) tileUploader = null;
+}
+
+/** The largest tile a sheet made from now on takes (px; null: no cap): a weak GPU's, for its shared memory */
+export function setLiveryTileCap(px: number | null): void {
+  tileCap = px === null || !(px > 0) ? Infinity : px;
+}
+
 export class LiverySheet {
   texture: THREE.CanvasTexture;
   private canvas: HTMLCanvasElement;
@@ -48,8 +73,13 @@ export class LiverySheet {
   private readonly tiles = new Map<THREE.Texture, Tile>();
   private readonly byIndex: (Tile | null)[] = [];
   private frame = 0;
+  private readonly tileSize: number;
+  /** A tile's image at the tile's size, for its own upload (tileUploader) */
+  private tileCanvas: HTMLCanvasElement | null = null;
+  private tileTexture: THREE.CanvasTexture | null = null;
 
-  constructor(private tileSize = 1024) {
+  constructor(tileSize = 1024) {
+    this.tileSize = Math.min(tileSize, tileCap);
     this.canvas = document.createElement("canvas");
     this.ctx = this.canvas.getContext("2d")!;
     this.texture = this.makeTexture();
@@ -92,8 +122,10 @@ export class LiverySheet {
     this.byIndex[index] = tile;
     this.tiles.set(source, tile);
     this.place(tile);
-    this.draw(tile, img);
-    this.texture.needsUpdate = true;
+    if (!this.drawAndUpload(tile, img)) {
+      this.draw(tile, img);
+      this.texture.needsUpdate = true;
+    }
     return tile.rect;
   }
 
@@ -102,6 +134,7 @@ export class LiverySheet {
     this.tiles.clear();
     this.byIndex.length = 0;
     this.texture.dispose();
+    this.tileTexture?.dispose();
   }
 
   private makeTexture(): THREE.CanvasTexture {
@@ -138,6 +171,34 @@ export class LiverySheet {
     // The source's v runs up its image when it is flipped (three's default), down it when not (an ImageBitmap's)
     if (t.source.flipY) t.rect.set(col * su, 1 - (row + 1) * sv, su, sv);
     else t.rect.set(col * su, 1 - row * sv, su, -sv);
+  }
+
+  /**
+   * The tile drawn on its own canvas, copied into the sheet's canvas (kept whole for a later full upload: a context
+   * restored, a resize) and put on the GPU alone: 4 MB at 1024 px rather than the sheet's 50 MB. False when there is no
+   * uploader or the sheet is not on the GPU yet (nothing drawn)
+   */
+  private drawAndUpload(t: Tile, img: Drawable): boolean {
+    if (!tileUploader) return false;
+    const size = this.tileSize;
+    if (!this.tileCanvas) {
+      this.tileCanvas = document.createElement("canvas");
+      this.tileCanvas.width = size;
+      this.tileCanvas.height = size;
+    }
+    const ctx = this.tileCanvas.getContext("2d");
+    if (!ctx) return false;
+    ctx.clearRect(0, 0, size, size);
+    ctx.drawImage(img, 0, 0, size, size);
+    // One texture over the tile canvas, never bound for a draw (so its image is what the copy reads); its settings
+    // aren't used by the copy (the sheet's are: flipY, sRGB)
+    this.tileTexture ??= new THREE.CanvasTexture(this.tileCanvas);
+    const col = t.index % COLUMNS;
+    const row = Math.floor(t.index / COLUMNS);
+    // GL's rows run up from the canvas's bottom (the sheet is uploaded flipped)
+    if (!tileUploader(this.tileTexture, this.texture, col * size, this.canvas.height - (row + 1) * size)) return false;
+    this.ctx.drawImage(this.tileCanvas, col * size, row * size);
+    return true;
   }
 
   private draw(t: Tile, img: Drawable): void {
