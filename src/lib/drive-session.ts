@@ -4776,8 +4776,7 @@ export class DriveSession {
       const nowMs = performance.now();
       console.info(
         `[gpu] session ready after ${(nowMs - loadStartMs).toFixed(0)} ms` +
-          (shadersStartMs >= 0 ? ` (assets ${(shadersStartMs - loadStartMs).toFixed(0)} ms, shaders ${(nowMs - shadersStartMs).toFixed(0)} ms)` : "") +
-          (loadingFramesHeld ? `, ${loadingFramesHeld} loading frames held for linking programs` : "")
+          (shadersStartMs >= 0 ? ` (assets ${(shadersStartMs - loadStartMs).toFixed(0)} ms, shaders ${(nowMs - shadersStartMs).toFixed(0)} ms)` : "")
       );
       markLoad("ready", programCount());
       endPoolWarmUp();
@@ -4787,21 +4786,12 @@ export class DriveSession {
     };
     let loggedFirstFrame = false;
     /**
-     * WebGL with parallel compile, behind the loading screen: a frame is held (not drawn) while a program the renderer
-     * has made is still linking off the main thread. Drawn, its first use waits for the link on the main thread: the
-     * scene compile's ~120 programs made by compileForComposer were drawn by the next loading frames before they were
-     * done, one frame of seconds on Windows, where each link is an HLSL compile. Without parallel compile (Firefox)
-     * a program is always ready (three reads it as such) and nothing changes
+     * WebGL with parallel compile (Chrome, Edge): programs made ahead of a draw link off the main thread, and the
+     * warm-up and the graphics cover wait for them (linksDone) instead of letting the draw's first use wait on the main
+     * thread, where each link is an HLSL compile on Windows. Without it (Firefox) a program is ready as three reads it
      */
     const parallelLinks = !prepared && hasParallelCompile(renderer);
-    let loadingFramesHeld = 0;
-    /**
-     * The physical sky's state the loading frames last compiled for. Its precompute ends behind the loading screen and
-     * the sky, its clouds and their shadow and the post chain's sky stage show from the next frame: ten new programs,
-     * the clouds' the largest the game has, all linked and waited for in that frame's draw (seconds on Windows). That
-     * frame compiles them instead (compileDrawn) and the frames after wait for their links (programsLinking)
-     */
-    let loadingSkyKey = "";
+    /** The physical sky's state (its precompute ends on its own time, and what shows changes the frame's programs) */
     const skyKey = () => {
       const sky = env.physicalSky;
       return sky ? `${sky.ready}|${sky.showing}|${sky.cloudsActive}|${sky.aerialActive}` : "";
@@ -4809,11 +4799,6 @@ export class DriveSession {
     type LinkingProgram = { isReady?: () => boolean; getUniforms?: () => unknown };
     /** WebGL: the renderer's programs (none on WebGPU) */
     const programList = (): readonly LinkingProgram[] => (renderer.info as unknown as { programs?: readonly LinkingProgram[] | null }).programs ?? [];
-    const programsLinking = (): boolean => {
-      if (!parallelLinks) return false;
-      for (const p of programList()) if (p.isReady && !p.isReady()) return true;
-      return false;
-    };
     /**
      * `made` linked, waited for a frame at a time (parallel compile), for at most LINK_WAIT_MAX_MS: a link that never
      * reports itself done (a lost context) is left to its draw rather than holding the loading or a cover for ever
@@ -5426,7 +5411,6 @@ export class DriveSession {
         // Again when the physical sky changed while the links ran (its precompute ends on its own time)
         for (let round = 0; round < 3 && !stop(); round++) {
           const key = skyKey();
-          loadingSkyKey = key;
           // The sky's state as the frames set it (which sky shows), as the draw after will find it
           env.update(physics.worldPosition, camera);
           // Twice: a pass may change its material's defines in its first run (a post pass rebuilds its shader when an
@@ -8004,15 +7988,6 @@ export class DriveSession {
                     Boolean(track.pointToPoint)
                   );
           vr.render(scene, camera.position, camera.quaternion, hudModel, nowMs);
-        } else if (!warmupSettled && parallelLinks && (programsLinking() || loadingSkyKey !== skyKey())) {
-          // WebGL behind the loading screen: a program still linking off the main thread is left to finish rather than
-          // waited for by this frame's draw (parallelLinks); a sky that changed is compiled, not drawn (loadingSkyKey)
-          loadingFramesHeld++;
-          const key = skyKey();
-          if (key !== loadingSkyKey && !programsLinking()) {
-            loadingSkyKey = key;
-            compileDrawn(renderer, () => postFx.render(0));
-          }
         } else if (!warmupSettled && prepared) {
           // WebGPU: nothing is drawn behind the loading screen until the warm-up is done with it (settleWarmup): these
           // frames drew the whole scene before its patches and the warm-up's precompile, building every material on
