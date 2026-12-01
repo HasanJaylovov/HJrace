@@ -152,6 +152,11 @@ export interface SimulatorCar {
    * the limit, the weaker axle's (1 at best): what the field's drive plans take on a wet road besides the water
    */
   aiTyreGrip?(): number;
+  /**
+   * The braking the tow takes from the car right now (m/s²): the drag the wake of the car ahead saves it, over its mass
+   * (0 in clean air). Close behind another car the field brakes for it: it has that much less drag to stop on
+   */
+  towBrakeLossMs2?(): number;
   /** Traffic lateral offset bias from the racing line (m) */
   aiLineBiasM?: number;
   /** Traffic speed cap (m/s) */

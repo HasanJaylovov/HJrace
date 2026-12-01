@@ -452,9 +452,10 @@ const AERO: AeroData = {
       lutYaw_CL_mult: YAW_CL_REAR_WING,
     },
   ],
-  // A tow saves a GT3 less drag than an open-wheeler's wake model gives it: ≈ 6 km/h at the end of a long straight
-  // 12 m behind another car [est]
-  wakeSensitivity: { dragWakeMult: 0.18, frontLiftWakeMult: 1, diffuserDraftLiftMult: 1 },
+  wakeSensitivity: { damageDragMult: 0.18, frontLiftWakeMult: 1, diffuserDraftLiftMult: 1 },
+  // A closed body: a tow takes ≈ 25 % off its drag a car length behind another GT3, ≈ 14 % 30 m back (aero-wake.ts
+  // `TOW_DRAG_CUT`: a stock car's ≈ one third close up, a road car's 25 % at 5 m and 15 % at 31 m)
+  towDragMult: 1.15,
   // Each brake duct step and radiator step's drag and downforce [est]
   cooling: {
     brakeDuctFrontCdAPerStep: 0.0045,

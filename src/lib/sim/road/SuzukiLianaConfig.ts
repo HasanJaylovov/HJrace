@@ -295,6 +295,8 @@ const AERO: AeroData = {
   floorOffsetY: -(CG_HEIGHT - 0.5 * (FRONT_TARGET_HEIGHT + REAR_TARGET_HEIGHT)),
   drsTransitionS: 0.25,
   drsCloseThrottle: 0.5,
+  // A closed body loses more of its drag in a tow than an open-wheeler (aero-wake.ts `TOW_DRAG_CUT`)
+  towDragMult: 1.15,
   airDensity: 1.225,
 };
 
