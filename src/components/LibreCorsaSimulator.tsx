@@ -2540,9 +2540,23 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
   }, [settings.touch.mode]);
 
   useEffect(() => {
-    const xr = (navigator as Navigator & { xr?: { isSessionSupported?: (mode: string) => Promise<boolean> } }).xr;
-    if (!xr?.isSessionSupported) return;
-    xr.isSessionSupported("immersive-vr").then(setVrSupported, () => setVrSupported(false));
+    const xr = (navigator as Navigator & { xr?: Partial<Pick<XRSystem, "isSessionSupported" | "addEventListener" | "removeEventListener">> }).xr;
+    const supported = xr?.isSessionSupported?.bind(xr);
+    if (!supported) return;
+    let live = true;
+    const check = () => {
+      supported("immersive-vr").then(
+        (on) => live && setVrSupported(on),
+        () => live && setVrSupported(false)
+      );
+    };
+    check();
+    // A PC headset's runtime (SteamVR, the headset's PC app) started after the page: the browser says so here
+    xr?.addEventListener?.("devicechange", check);
+    return () => {
+      live = false;
+      xr?.removeEventListener?.("devicechange", check);
+    };
   }, []);
 
   // WebHID force feedback (HID PID wheels, listed Logitech wheels) instead of the bridge, while switched on. Only a

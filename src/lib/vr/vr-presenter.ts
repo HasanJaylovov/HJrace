@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import type { PadLike } from "@/lib/input/device-input";
+import { HeadsetShaderPrep } from "./headset-shaders";
 import { reverseXrDepth } from "./reversed-depth";
-import { VrHud, type VrHudModel } from "./vr-hud";
+import { preparingModel, VrHud, type VrHudModel } from "./vr-hud";
 import { HeadsetButtons, type VrPauseInput, XrPadMapper } from "./xr-pad";
 
 /**
@@ -15,6 +16,10 @@ import { HeadsetButtons, type VrPauseInput, XrPadMapper } from "./xr-pad";
  *   postprocessing has no XR support), so the headset gets the scene with three's CustomToneMapping (GT7).
  * - Rate and load on standalone headsets: 72 Hz where offered (Quest 2 starts at 90), medium foveation (three's
  *   default is the strongest), and the player's render resolution as the eye buffers' scale.
+ * - First frames: the scene's programs for the eye buffers compile in the background while the headset shows only the
+ *   HUD's "getting ready" panel (headset-shaders.ts); the headset's buttons do not drive on meanwhile.
+ * - Eye buffers on a PC: an XRWebGLLayer (see withoutProjectionLayers); a standalone headset's browser keeps three's
+ *   choice, a WebXR Layers projection layer.
  */
 
 export type VrUnavailable = "unsupported" | "refused";
@@ -38,6 +43,27 @@ const STANDALONE_RATE_HZ = 72;
 /** Foveation 0..1 on a standalone headset: Meta notes the strongest is visible, three defaults to it */
 const STANDALONE_FOVEATION = 0.5;
 
+/**
+ * Runs `setUp` with three seeing no WebXR Layers, so that it draws into an XRWebGLLayer.
+ *
+ * three r187 draws into a projection layer wherever XRWebGLBinding has createProjectionLayer, without asking the
+ * session for the "layers" feature. Chrome has had the method since 147 (and behind #webxr-projection-layers before),
+ * and its projection layers on the PC's OpenXR runtimes (SteamVR, the headsets' PC apps) are newer than its
+ * XRWebGLLayer, which every PC runtime has driven since WebXR shipped. The game uses nothing layers add. three decides
+ * once, in setSession, after makeXRCompatible: the method is hidden from the prototype for that call and put back after.
+ */
+export async function withoutProjectionLayers<T>(setUp: () => Promise<T>): Promise<T> {
+  const proto = (globalThis as { XRWebGLBinding?: { prototype: object } }).XRWebGLBinding?.prototype;
+  const method = proto ? Object.getOwnPropertyDescriptor(proto, "createProjectionLayer") : undefined;
+  if (!proto || !method?.configurable) return setUp();
+  delete (proto as { createProjectionLayer?: unknown }).createProjectionLayer;
+  try {
+    return await setUp();
+  } finally {
+    Object.defineProperty(proto, "createProjectionLayer", method);
+  }
+}
+
 export class VrPresenter {
   readonly rig = new THREE.Group();
   readonly camera = new THREE.PerspectiveCamera(70, 1, 0.05, 5500);
@@ -49,8 +75,17 @@ export class VrPresenter {
   private requesting = false;
   private pad: PadLike | null = null;
   private readonly buttons = new HeadsetButtons();
-  /** When the session started (performance.now()): the HUD says how to pause for a while after */
+  /** When the headset first showed the scene (performance.now()): the HUD says how to pause for a while after */
   private startedAtMs = -Infinity;
+  /**
+   * The scene's programs for the eye buffers while they compile (headset-shaders.ts), null once the scene shows. The
+   * first headset frame draws the panel alone ("first": its own program the only one compiled while the page waits)
+   */
+  private shaders: HeadsetShaderPrep | "first" | null = null;
+  /** When the session was set up (performance.now()), for the log */
+  private requestedAtMs = 0;
+  /** The layers the headset camera draws once the scene is ready (the panel's alone before) */
+  private readonly viewLayersMask: number;
   private readonly onReset = () => {
     this.recenterPending = true;
   };
@@ -63,6 +98,7 @@ export class VrPresenter {
     this.session = null;
     this.baseSpace = null;
     this.pad = null;
+    this.shaders = null;
     this.hud.visible = false;
     // After three's own handler of the same event, which gives the page its renderer state back
     setTimeout(() => {
@@ -77,6 +113,7 @@ export class VrPresenter {
   ) {
     for (const layer of options.viewLayers) this.camera.layers.enable(layer);
     this.camera.layers.enable(options.hudLayer);
+    this.viewLayersMask = this.camera.layers.mask;
     this.rig.add(this.camera);
     this.hud = new VrHud(options.hudLayer);
     this.hud.visible = false;
@@ -106,7 +143,16 @@ export class VrPresenter {
       this.renderer.xr.setReferenceSpaceType("local");
       this.renderer.xr.setFramebufferScaleFactor(THREE.MathUtils.clamp(renderScale, 0.5, 1));
       s.addEventListener("end", this.onEnd, { once: true });
-      await this.renderer.xr.setSession(s);
+      const setUp = () => this.renderer.xr.setSession(s);
+      try {
+        await (this.options.standalone ? setUp() : withoutProjectionLayers(setUp));
+      } catch (reason) {
+        // The eye buffers could not be set up (a projection layer refused, say): once more on an XRWebGLLayer, in the
+        // same session (three adds its listeners once, and makes the context XR compatible once)
+        if (!this.options.standalone || this.renderer.xr.getSession() !== s) throw reason;
+        console.warn("[vr] the headset's projection layer did not start: trying its WebGL layer", reason);
+        await withoutProjectionLayers(setUp);
+      }
       // Ended while it was being set up
       if (!this.renderer.xr.isPresenting) return "refused";
       this.session = s;
@@ -114,7 +160,9 @@ export class VrPresenter {
       this.baseSpace?.addEventListener("reset", this.onReset);
       s.addEventListener("visibilitychange", this.onVisibility);
       this.recenterPending = true;
-      this.startedAtMs = performance.now();
+      this.startedAtMs = Infinity;
+      this.shaders = "first";
+      this.requestedAtMs = performance.now();
       this.buttons.reset();
       if (this.options.standalone) {
         this.renderer.xr.setFoveation(STANDALONE_FOVEATION);
@@ -137,7 +185,12 @@ export class VrPresenter {
 
   /** The first seconds in the headset, when the HUD says how to pause */
   showingPauseHint(nowMs: number): boolean {
-    return nowMs - this.startedAtMs < PAUSE_HINT_MS;
+    return nowMs >= this.startedAtMs && nowMs - this.startedAtMs < PAUSE_HINT_MS;
+  }
+
+  /** The headset shows its "getting ready" panel while the scene's programs compile */
+  get preparing(): boolean {
+    return this.session !== null && this.shaders !== null;
   }
 
   exit(): void {
@@ -163,7 +216,9 @@ export class VrPresenter {
    * plugged in (`pads`, the controllers' own left out) can press too
    */
   pauseInput(nowMs: number, paused: boolean, pads: readonly PadLike[] = []): VrPauseInput {
-    return this.buttons.read(this.pad, nowMs, paused, pads);
+    const input = this.buttons.read(this.pad, nowMs, paused, pads);
+    // Nothing of the circuit shows yet: the car is not handed back until it does
+    return this.preparing ? { ...input, resume: false } : input;
   }
 
   /**
@@ -176,7 +231,11 @@ export class VrPresenter {
     this.rig.quaternion.copy(eyeQuaternion);
     this.rig.updateMatrixWorld(true);
     if (this.recenterPending) this.tryRecenter();
-    this.hud.update(hud, nowMs);
+    const preparing = this.prepareShaders(scene, nowMs);
+    const shaders = this.shaders;
+    this.hud.update(preparing ? preparingModel(shaders instanceof HeadsetShaderPrep ? shaders.progress : null) : hud, nowMs);
+    // Until the scene's programs are ready the eyes see the panel alone (and nothing that casts a shadow)
+    this.camera.layers.mask = preparing ? 1 << this.options.hudLayer : this.viewLayersMask;
     xr.updateCamera(this.camera);
     const eyes = xr.getCamera();
     // The eyes have no parent: three sets their world matrices from the rig itself, and anything that asks one for its
@@ -193,7 +252,31 @@ export class VrPresenter {
       this.renderer.render(scene, this.camera);
     } finally {
       this.renderer.autoClear = autoClear;
+      this.camera.layers.mask = this.viewLayersMask;
     }
+  }
+
+  /** The scene's programs for the eye buffers, a step a frame: true while the panel shows alone */
+  private prepareShaders(scene: THREE.Scene, nowMs: number): boolean {
+    const shaders = this.shaders;
+    if (shaders === null) return false;
+    if (shaders === "first") {
+      this.shaders = new HeadsetShaderPrep(this.renderer, scene);
+      return true;
+    }
+    // Inside the headset frame the eye buffers are the render target: compile() picks their variants. The camera draws
+    // the scene's layers here (the panel alone is set after), so the lights and shadows are the scene's
+    this.camera.layers.mask = this.viewLayersMask;
+    try {
+      if (!shaders.step(this.camera, nowMs)) return true;
+      const { made, ready } = shaders.programs;
+      console.info(`[vr] ${ready}/${made} programs ready for the headset in ${(nowMs - this.requestedAtMs).toFixed(0)} ms`);
+    } catch (reason) {
+      console.warn("[vr] the headset's programs could not be compiled ahead (the first frames compile them)", reason);
+    }
+    this.shaders = null;
+    this.startedAtMs = nowMs;
+    return false;
   }
 
   private tryRecenter(): void {
