@@ -780,7 +780,7 @@ export function clampSetupToSheet(
       out = param.set(out, safe);
     }
   }
-  // MFD-adjustable differential dials (usable in-car on both F1 and GT3-class cars via TunerMfdPanel)
+  // MFD-adjustable differential dials (usable in-car on both F1 and GT3-class cars on the MFD's Car tab)
   for (const diffKey of ["diffEntry", "diffMid", "diffExit"] as const) {
     if (out.tuner[diffKey] === undefined && input.tuner[diffKey] !== undefined && Number.isFinite(input.tuner[diffKey])) {
       out.tuner = { ...out.tuner, [diffKey]: Math.min(12, Math.max(1, Math.round(input.tuner[diffKey]!))) };

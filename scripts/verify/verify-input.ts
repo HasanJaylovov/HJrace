@@ -15,10 +15,8 @@ import {
   MFD_HOLD_MS,
   MfdPageButton,
   MfdRepeatController,
-  PIT_ITEMS,
-  pitDial,
-  pitPick,
 } from '../../src/lib/input/mfd-input';
+import { pitStep, type PitPlan } from '../../src/lib/input/mfd-tabs';
 import { PitStopManager } from '../../src/lib/sim/pit/pit-stop';
 import type { PitLaneModel } from '../../src/lib/sim/pit/pit-lane';
 import { HELD_KEYS, heldActionsOf, PhysicalKeys } from '../../src/lib/input/held-keys';
@@ -893,37 +891,37 @@ check('wheel shift paddles (e.g. Moza R3 buttons 12/13) never adjust TC / MFD di
   assert.equal(migrated.mfdUp, null, 'legacy save claiming button 12 does not collide with mfdUp');
   assert.equal(migrated.mfdDown, 13);
 
-  // 5. Regression guard: TunerMfdPanel must not poll raw connectedPads() buttons directly
-  const tunerSrc = readFileSync(join(process.cwd(), 'src/components/hud/TunerMfdPanel.tsx'), 'utf8');
-  assert.ok(!tunerSrc.includes('connectedPads'), 'TunerMfdPanel must not poll raw connectedPads directly');
+  // 5. Regression guard: the MFD must not poll raw connectedPads() buttons directly
+  const mfdSrc = readFileSync(join(process.cwd(), 'src/components/hud/MultiPageMfd.tsx'), 'utf8');
+  assert.ok(!mfdSrc.includes('connectedPads'), 'the MFD must not poll raw connectedPads directly');
 });
 
-check("the MFD's Pit page takes the D-pad as Electronics does: left / right pick a setting, up / down change it", () => {
-  assert.deepEqual(PIT_ITEMS, ['tyres', 'repair', 'box']);
-  assert.equal(pitPick('tyres', 1), 'repair');
-  assert.equal(pitPick('box', 1), 'tyres', 'right from the last setting wraps to the first, as the dials do');
-  assert.equal(pitPick('tyres', -1), 'box');
+check("the MFD's Pit tab: up / down pick a row, left / right change it, and a plan sets tyres and repair at once", () => {
+  const compounds = ['soft', 'medium', 'hard', 'intermediate', 'wet'] as const;
+  const plans: PitPlan[] = [
+    { compound: 'hard', repair: true },
+    { compound: 'medium', repair: true },
+    { compound: 'intermediate', repair: true },
+  ];
   const plan = { nextCompound: 'medium' as const, repairDamage: true, boxRequested: false };
-  assert.deepEqual(pitDial(plan, 'tyres', 1), { nextCompound: 'hard' }, 'up: the next compound to the right');
-  assert.deepEqual(pitDial(plan, 'tyres', -1), { nextCompound: 'soft' });
-  assert.equal(pitDial({ ...plan, nextCompound: 'soft' }, 'tyres', -1), null, 'no further than the softest');
-  assert.equal(pitDial({ ...plan, nextCompound: 'wet' }, 'tyres', 1), null, '…or the wets');
-  assert.deepEqual(pitDial(plan, 'repair', -1), { repairDamage: false }, 'down: no repairs');
-  assert.equal(pitDial(plan, 'repair', 1), null, 'up on repairs already on: nothing (a held button never flickers it)');
-  assert.deepEqual(pitDial(plan, 'box', 1), { boxRequested: true }, 'up: box this lap');
-  assert.deepEqual(pitDial({ ...plan, boxRequested: true }, 'box', -1), { boxRequested: false }, 'down: the call taken back');
-  // The tuner hands a page with settings its presses before stepping pages or going back to Electronics
-  const tunerSrc = readFileSync(join(process.cwd(), 'src/components/hud/TunerMfdPanel.tsx'), 'utf8');
-  assert.ok(tunerSrc.includes('if (!m.onPageDial?.("pick", delta)) m.onCyclePage?.(delta);'), 'left / right: the page first');
-  assert.ok(tunerSrc.includes('if (!m.onPageDial?.("change", dir)) interactRef.current?.();'), 'up / down: the page first');
-  // What the page sets is what the crew does at the next stop (pit-stop.ts), on a one-box lane
+  assert.deepEqual(pitStep('tyres', 1, plan, plans, compounds).patch, { nextCompound: 'hard' }, 'right: the next compound');
+  assert.deepEqual(pitStep('tyres', -1, plan, plans, compounds).patch, { nextCompound: 'soft' });
+  assert.equal(pitStep('tyres', -1, { ...plan, nextCompound: 'soft' }, plans, compounds).patch, null, 'no further than the softest');
+  assert.equal(pitStep('tyres', 1, { ...plan, nextCompound: 'wet' }, plans, compounds).patch, null, '…or the wets');
+  assert.deepEqual(pitStep('repair', -1, plan, plans, compounds).patch, { repairDamage: false }, 'left: no repairs');
+  assert.equal(pitStep('repair', 1, plan, plans, compounds).patch, null, 'right on repairs already on: nothing (a held button never flickers it)');
+  assert.deepEqual(pitStep('box', 1, plan, plans, compounds).patch, { boxRequested: true }, 'right: box this lap');
+  assert.deepEqual(pitStep('box', -1, { ...plan, boxRequested: true }, plans, compounds).patch, { boxRequested: false }, 'left: the call taken back');
+  assert.deepEqual(pitStep('plan', -1, plan, plans, compounds).patch, { nextCompound: 'hard', repairDamage: true }, 'left from plan B: plan A');
+  const edited = pitStep('tyres', -1, plan, plans, compounds);
+  assert.equal(edited.plans?.[1].compound, 'soft', 'changing the tyres of plan B changes plan B');
   const lane = { limitKmh: 80, boxes: [{ index: 0, laneM: 100, offsetM: 0 }], besideLap: () => false } as unknown as PitLaneModel;
   const stopWith = (repairDamage: boolean) => {
     const crew = new PitStopManager(lane, 'soft');
-    // Up twice on the tyres (soft, medium, hard), then repairs set with up or down
-    crew.setStrategy(pitDial({ ...plan, nextCompound: 'soft' }, 'tyres', 1)!);
-    crew.setStrategy(pitDial({ ...plan, nextCompound: 'medium' }, 'tyres', 1)!);
-    crew.setStrategy(pitDial({ ...plan, repairDamage: !repairDamage }, 'repair', repairDamage ? 1 : -1)!);
+    // Right twice on the tyres (soft, medium, hard), then repairs set with right or left
+    crew.setStrategy(pitStep('tyres', 1, { ...plan, nextCompound: 'soft' }, plans, compounds).patch!);
+    crew.setStrategy(pitStep('tyres', 1, { ...plan, nextCompound: 'medium' }, plans, compounds).patch!);
+    crew.setStrategy(pitStep('repair', repairDamage ? 1 : -1, { ...plan, repairDamage: !repairDamage }, plans, compounds).patch!);
     const inBox = { dtS: 0.5, lane: { laneM: 100, offsetM: 0, inLimitZone: true }, trackS: 0, speedMs: 0, damage: 0.2, punctures: 0, canService: true };
     for (let i = 0; i < 80; i++) {
       const step = crew.update(inBox);

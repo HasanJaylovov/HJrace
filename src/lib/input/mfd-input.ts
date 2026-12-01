@@ -5,9 +5,9 @@
  * Driven strictly by resolved PadAction bindings from DeviceInputReader (never raw button indices), so steering
  * wheel shift paddles on buttons 12–15 (such as Moza R3 ES/ES-X rims) cannot touch MFD dials unless explicitly bound.
  *
- * Also what the dials do on the MFD's Pit page (`pitDial`), and the MFD button's tap and hold (`MfdPageButton`).
+ * Also the MFD button's tap and hold (`MfdPageButton`); what the D-pad does on each tab is mfd-tabs.ts.
  */
-import type { PitStrategyState, TireCompound } from "@/types/f1";
+import type { TireCompound } from "@/types/f1";
 import type { PadAction } from "./bindings";
 
 export const MFD_DIAL_ACTIONS = ["mfdUp", "mfdDown", "mfdPrev", "mfdNext"] as const;
@@ -97,32 +97,4 @@ export class MfdPageButton {
     }
     return null;
   }
-}
-
-/** The Pit page's settings, top to bottom: where left / right move its cursor (wrapping round, as the dials do) */
-export type PitItem = "tyres" | "repair" | "box";
-export const PIT_ITEMS: readonly PitItem[] = ["tyres", "repair", "box"];
-
-/** Left (−1) or right (+1) from one Pit setting to the next */
-export function pitPick(item: PitItem, dir: -1 | 1): PitItem {
-  return PIT_ITEMS[(PIT_ITEMS.indexOf(item) + dir + PIT_ITEMS.length) % PIT_ITEMS.length];
-}
-
-/**
- * Up (+1) or down (−1) on a Pit setting: the next compound to the right or left (no further than the ends), repairs
- * and the box call on with up and off with down, so a held button repeating never flickers them. Null: no change.
- */
-export function pitDial(
-  s: PitStrategyState,
-  item: PitItem,
-  dir: -1 | 1,
-  compounds: readonly TireCompound[] = PIT_COMPOUNDS
-): Partial<PitStrategyState> | null {
-  if (item === "tyres") {
-    const at = Math.max(0, compounds.indexOf(s.nextCompound));
-    const next = compounds[Math.max(0, Math.min(compounds.length - 1, at + dir))];
-    return next === s.nextCompound ? null : { nextCompound: next };
-  }
-  if (item === "repair") return s.repairDamage === dir > 0 ? null : { repairDamage: dir > 0 };
-  return s.boxRequested === dir > 0 ? null : { boxRequested: dir > 0 };
 }
