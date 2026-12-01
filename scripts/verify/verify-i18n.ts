@@ -111,8 +111,8 @@ for (const locale of translatedLocales()) {
 }
 if (translatedLocales().includes('zh-Hant')) {
   check('zh-TW, zh-HK and zh-MO get Traditional Chinese', ['zh-TW', 'zh-HK', 'zh-MO'].every((b) => resolveLocale('auto', [b]) === 'zh-Hant'));
-  check('zh-CN, zh-SG and plain zh do not get Traditional Chinese', ['zh-CN', 'zh-SG', 'zh', 'zh-Hans'].every((b) => resolveLocale('auto', [b]) === 'en'));
 }
+check('zh-CN, zh-SG and plain zh get Simplified Chinese', ['zh-CN', 'zh-SG', 'zh', 'zh-Hans'].every((b) => resolveLocale('auto', [b]) === 'zh-Hans'));
 // Right to left, the values in every message are isolated (isolate.ts): that must keep each message's placeholders
 for (const locale of ['ar'].filter((l) => translatedLocales().includes(l))) {
   const bad = [...flatten(readLocale(locale))].filter(([, m]) => { try { return signature(isolateMessage(m)) !== signature(m); } catch { return true; } }).map(([k]) => k);

@@ -30,6 +30,7 @@ export const CATALOGS: Record<string, Catalog> = {
   "pt-BR": { name: "Português (Brasil)", load: () => import("./messages/pt-BR") },
   "id": { name: "Bahasa Indonesia", load: () => import("./messages/id") },
   "zh-Hant": { name: "繁體中文", load: () => import("./messages/zh-Hant") },
+  "zh-Hans": { name: "简体中文", load: () => import("./messages/zh-Hans") },
   "ko": { name: "한국어", load: () => import("./messages/ko") },
   "vi": { name: "Tiếng Việt", load: () => import("./messages/vi") },
   "ar": { name: "العربية", dir: "rtl", load: () => import("./messages/ar") },
@@ -75,7 +76,7 @@ const sameScript = (code: string, wanted: string) =>
 /**
  * The language to show for a saved choice: the choice itself when there is a catalogue for it, else (and for "auto")
  * the first of the browser's languages there is one for, matched exactly, then by its base ("pt-BR" → "pt", "de" →
- * "de-CH") in the same script (Traditional Chinese for zh-TW and zh-HK, not zh-CN), else English. The pseudo-language
+ * "de-CH") in the same script (Traditional Chinese for zh-TW and zh-HK, Simplified Chinese for zh-CN), else English. The pseudo-language
  * is never picked automatically.
  */
 export function resolveLocale(choice: string, browser: readonly string[]): string {
