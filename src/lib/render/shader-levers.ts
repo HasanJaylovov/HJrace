@@ -6,9 +6,11 @@
  *              sun (and an unlit or shadowless key light) skip the lookup
  *   shadowfar  High's soft shadow: a cascade whose penumbra can't pass ~1.5 texels (the far one) skips the blocker
  *              estimate and filters at the narrowest radius (sub-texel difference)
+ *   spot       the headlights' spot lights: the low beam's shape only inside the cone, the range and with the lamp on;
+ *              the shading skipped for a spot light that lands nowhere on the pixel
  */
 
-export type ShaderLever = "shadow" | "shadowfar";
+export type ShaderLever = "shadow" | "shadowfar" | "spot";
 
 const cache = new Map<ShaderLever, boolean>();
 
