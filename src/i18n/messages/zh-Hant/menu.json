@@ -520,6 +520,7 @@
     "lightsOut": "起跑燈熄滅：已就緒",
     "lights": "起跑燈：已亮起 {lit}／{total} 盞",
     "assetsFailed": "部分素材載入失敗，改以備用幾何模型顯示。",
+    "contentLocked": "此版本的 LibreCorsa 無法開啟託管在 librecorsa.org 上的賽車和賽道，因此顯示的是替代模型。請在 librecorsa.org 或桌面應用程式中遊玩。",
     "drawing": "正在載入並繪製 {circuit}",
     "trackLine": "{place} · {length} · {turns, plural, other {# 個彎道}}"
   },

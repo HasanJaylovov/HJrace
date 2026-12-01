@@ -520,6 +520,7 @@
     "lightsOut": "Đèn xuất phát đã tắt: sẵn sàng",
     "lights": "Đèn xuất phát: {lit} trên {total}",
     "assetsFailed": "Một số tài nguyên tải thất bại. Đang dùng mô hình dự phòng.",
+    "contentLocked": "Bản LibreCorsa này không mở được các xe và đường đua lưu trữ trên librecorsa.org nên đang hiển thị mô hình thay thế. Hãy chơi chúng trên librecorsa.org hoặc trong ứng dụng máy tính.",
     "drawing": "Bản đồ {circuit} đang được vẽ trong lúc tải",
     "trackLine": "{place} · {length} · {turns, plural, other {# khúc cua}}"
   },

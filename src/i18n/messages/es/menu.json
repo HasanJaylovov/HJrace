@@ -520,6 +520,7 @@
     "lightsOut": "Semáforo apagado: listo",
     "lights": "Luces de salida: {lit} de {total}",
     "assetsFailed": "Algunos recursos no se cargaron. Usando geometría de respaldo.",
+    "contentLocked": "Esta copia de LibreCorsa no puede abrir los coches y circuitos alojados en librecorsa.org, así que se muestran sustitutos. Juega con ellos en librecorsa.org o en la aplicación de escritorio.",
     "drawing": "{circuit} dibujándose mientras carga",
     "trackLine": "{place} · {length} · {turns, plural, one {# curva} other {# curvas}}"
   },

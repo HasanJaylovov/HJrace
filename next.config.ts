@@ -1,5 +1,6 @@
 import type { NextConfig } from "next";
 import { PHASE_DEVELOPMENT_SERVER } from "next/constants";
+import { maskContentKeys } from "./src/lib/content-key-mask";
 
 const basePath = (process.env.NEXT_PUBLIC_BASE_PATH || "").replace(/\/+$/, "");
 
@@ -21,11 +22,16 @@ const devFetched: NextConfig["rewrites"] = async () => ({
   fallback: DEV_FETCHED_FOLDERS.map((dir) => ({ source: `${dir}/:path*`, destination: `https://librecorsa.org${dir}/:path*` })),
 });
 
+// The key the hosted models are sealed with (docs/HOSTED-CONTENT.md; CI's secret, or .env.local): the bundle gets it
+// masked (src/lib/sealed-content.ts reads it), never as written. Without it the game can't open hosted models
+const contentSeal = maskContentKeys(process.env.LIBRECORSA_CONTENT_KEY);
+
 const nextConfig = (phase: string): NextConfig => ({
   reactStrictMode: true,
   ...(turbopackRoot ? { turbopack: { root: turbopackRoot } } : {}),
   ...(devOrigins.length ? { allowedDevOrigins: devOrigins } : {}),
   output: "export",
+  env: { LC_CONTENT_SEAL: contentSeal },
   images: {
     unoptimized: true,
   },

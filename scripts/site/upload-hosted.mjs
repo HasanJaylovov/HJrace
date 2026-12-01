@@ -5,10 +5,18 @@
  *
  *   node scripts/site/upload-hosted.mjs public/cars/bmw-m4-gt3 public/tracks/monaco/track_data.json [more files or folders ...]
  *   node scripts/site/upload-hosted.mjs --dry-run public/cars/bmw-m4-gt3
+ *   node scripts/site/upload-hosted.mjs --plain public/cars/bmw-m4-gt3     every GLB unsealed, as before sealing
  *
  * Car and cockpit GLBs (any .glb outside public/tracks) go up meshopt-compressed, the copy the site has always served
  * (scripts/cars/compress-car-glb.mjs, run on a temporary copy so the raw file the car tools edit stays as it is). Circuit
  * GLBs go up as they are: they are committed compressed (`npm run compress-tracks`).
+ *
+ * Every GLB (cars, cockpits, circuits, venue files, phone models) then goes up sealed: gzip-compressed and encrypted with
+ * the content key (scripts/lib/content-seal.mjs, docs/HOSTED-CONTENT.md), so a copied file doesn't open in a 3D tool.
+ * The key comes from LIBRECORSA_CONTENT_KEY, the file LIBRECORSA_CONTENT_KEY_FILE names, or `.content-key` at the
+ * repository's root; without one the script stops before uploading anything. The files in public/ stay plain. A GLB
+ * that is sealed already goes up as it is. Track data, sounds and images go up as they are. --dry-run needs no key: it
+ * lists what would be sealed and the sealed size.
  *
  * A venue's split model (src/lib/venue-models.ts) is one shared file and one file per layout. Uploading a layout file
  * brings its shared file along when it is here; each file goes up once however many targets name it, and shared files
@@ -19,10 +27,11 @@
  * so push to main (or re-run the deploy) after replacing a file the site already served.
  */
 import { spawnSync } from "node:child_process";
-import { closeSync, copyFileSync, existsSync, mkdtempSync, openSync, readSync, readdirSync, rmSync, statSync } from "node:fs";
+import { closeSync, copyFileSync, existsSync, mkdtempSync, openSync, readFileSync, readSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { isSealed, loadContentKeys, seal, sealedSize } from "../lib/content-seal.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const PUBLIC = path.join(ROOT, "public");
@@ -31,9 +40,10 @@ const TYPES = { ".glb": "model/gltf-binary", ".json": "application/json", ".ogg"
 
 const args = process.argv.slice(2);
 const dryRun = args.includes("--dry-run");
-const targets = args.filter((a) => a !== "--dry-run");
+const plain = args.includes("--plain");
+const targets = args.filter((a) => a !== "--dry-run" && a !== "--plain");
 if (!targets.length) {
-  console.error("Usage: node scripts/site/upload-hosted.mjs [--dry-run] <file or folder under public/> ...");
+  console.error("Usage: node scripts/site/upload-hosted.mjs [--dry-run] [--plain] <file or folder under public/> ...");
   process.exit(1);
 }
 
@@ -81,6 +91,40 @@ for (const file of [...found]) {
 const isShared = (f) => /\.shared\.[0-9a-f]{8}\.glb$/.test(f);
 const files = [...[...found].filter(isShared), ...[...found].filter((f) => !isShared(f))];
 
+const isGlb = (f) => path.extname(f).toLowerCase() === ".glb";
+/** Whether a file on disk is sealed already (by its first bytes) */
+function sealedOnDisk(file) {
+  const fd = openSync(file, "r");
+  try {
+    const head = Buffer.alloc(34);
+    return isSealed(head.subarray(0, readSync(fd, head, 0, head.length, 0)));
+  } finally {
+    closeSync(fd);
+  }
+}
+/** The key GLBs are sealed with (the first, when the environment names several) */
+let sealKey = null;
+if (!plain && files.some(isGlb)) {
+  let loaded;
+  try {
+    loaded = loadContentKeys();
+  } catch (err) {
+    console.error(`${err instanceof Error ? err.message : err}`);
+    process.exit(1);
+  }
+  if (loaded.keys.length) {
+    sealKey = loaded.keys[0];
+    console.log(`Sealing GLBs with the content key from ${loaded.from}`);
+  } else if (!dryRun) {
+    console.error(
+      "No content key: GLBs go up sealed (docs/HOSTED-CONTENT.md). Set LIBRECORSA_CONTENT_KEY (base64), point\n" +
+        "LIBRECORSA_CONTENT_KEY_FILE at a file holding it, or put it in .content-key at the repository's root.\n" +
+        "--plain uploads them unsealed, as before."
+    );
+    process.exit(1);
+  }
+}
+
 const work = mkdtempSync(path.join(tmpdir(), "lc-upload-"));
 const keyOf = (file) => path.relative(PUBLIC, file).split(path.sep).join("/");
 /** Files that failed to go up in this run */
@@ -101,7 +145,8 @@ try {
     const ext = path.extname(file).toLowerCase();
     const type = TYPES[ext] ?? "application/octet-stream";
     let source = file;
-    if (ext === ".glb" && !key.startsWith("tracks/")) {
+    // A sealed file can't be compressed (it is, inside): it goes up as it is
+    if (ext === ".glb" && !key.startsWith("tracks/") && !sealedOnDisk(file)) {
       source = path.join(work, path.basename(file));
       copyFileSync(file, source);
       const c = spawnSync(process.execPath, [path.join(ROOT, "scripts/cars/compress-car-glb.mjs"), source], { encoding: "utf8" });
@@ -112,7 +157,20 @@ try {
         continue;
       }
     }
-    const size = `${(statSync(source).size / 1048576).toFixed(1)} MB`;
+    let size = `${(statSync(source).size / 1048576).toFixed(1)} MB`;
+    if (ext === ".glb" && !plain) {
+      const bytes = readFileSync(source);
+      if (isSealed(bytes)) {
+        size += ", sealed already";
+      } else if (dryRun) {
+        size += `, would be sealed: ${(sealedSize(bytes) / 1048576).toFixed(1)} MB`;
+      } else {
+        const sealedFile = path.join(work, `sealed-${path.basename(file)}`);
+        writeFileSync(sealedFile, seal(bytes, sealKey));
+        source = sealedFile;
+        size = `${(bytes.length / 1048576).toFixed(1)} MB, sealed ${(statSync(source).size / 1048576).toFixed(1)} MB`;
+      }
+    }
     if (dryRun) {
       console.log(`would upload ${key} (${type}, ${size})`);
       continue;
@@ -127,6 +185,7 @@ try {
       ok = r.status === 0;
       if (!ok && attempt === 3) console.error(`FAIL ${key}: ${(r.stderr ?? "").trim().split("\n").slice(-2).join(" ")}`);
     }
+    if (source !== file && source.startsWith(work)) rmSync(source, { force: true });
     if (ok) console.log(`ok ${key} (${size})`);
     else {
       failedFiles.add(file);
