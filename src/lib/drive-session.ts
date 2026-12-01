@@ -85,7 +85,7 @@ import { portedMirrorMeshes } from "@/lib/render/mirror-reflection";
 import { VirtualMirror } from "@/lib/render/virtual-mirror";
 import { TripleViewRig } from "@/lib/render/triple-views";
 import { physicalVerticalFovDeg, screenRig, tripleFits, tripleRects, type ScreenRect } from "@/lib/display/screen-layout";
-import { MirrorClock } from "@/lib/render/mirror-clock";
+import { MIRROR_EVERY_FRAME_BELOW_42FPS, MirrorClock } from "@/lib/render/mirror-clock";
 import { type ChassisSetup, DEFAULT_CHASSIS_SETUP, loadChassisSetup } from "@/lib/sim/car-setup";
 import { clampChassisToCarSheet } from "@/lib/sim/setup-sheet";
 import { buildSharedSetup, garageTunerFrom } from "@/lib/sim/setup-share";
@@ -167,7 +167,7 @@ import {
   wetnessFromWater,
 } from "@/lib/sim/wet-tyres";
 import type { WeatherHudState } from "@/components/hud/WeatherBadge";
-import { CAMERA_MODES, DEFAULT_DRIVING_CAMERA, FALLBACK_COCKPIT_FOV_DEG } from "@/lib/render/camera-modes";
+import { CAMERA_MODES, DEFAULT_DRIVING_CAMERA, FALLBACK_COCKPIT_FOV_DEG, isChaseCameraMode, WEBGL_CHASE_OUTSIDE_MIRRORS } from "@/lib/render/camera-modes";
 import type { FreeCameraInput } from "@/lib/render/free-camera";
 import { createGroundHit } from "@/lib/sim/f12026-car/TrackColliderQuery";
 import { OnboardViews } from "@/lib/render/onboard-views";
@@ -2033,6 +2033,7 @@ export class DriveSession {
     // Live reflections of the world on the cars (High / Medium); Low keeps the sky's
     markLoad("session: reflection probe, circuit, HUD", programCount());
     const reflectionProbe = new CarReflectionProbe(renderer, scene, { mobile: touchGraphics, gpu: webgpuKit?.nodeSky });
+    let reflectionProbeActive = true;
     if (profiling) Object.assign(window, { __lcProbe: reflectionProbe });
     // `?perf=1`: a report of the first 30 s on track (startup-monitor.ts), and a line every 10 s for the whole session
     // (session-perf.ts) with the simulation worker's own timing in it
@@ -3232,7 +3233,9 @@ export class DriveSession {
       // Ultra's rain on the glass (WebGPU): the GPU's drops and the glass's extras
       const glassKit = webgpuKit;
       windscreenWater.setUltraGlass(glassKit && plan.glass === true && !touchGraphics ? (opts) => glassKit.createRainGlass(renderer, opts) : null);
-      reflectionProbe.setQuality(!offscreenBare && plan.reflections && drawn !== "low" ? drawn : "off");
+      const probeQuality = !offscreenBare && plan.reflections && drawn !== "low" ? drawn : "off";
+      reflectionProbeActive = probeQuality !== "off";
+      reflectionProbe.setQuality(probeQuality);
       if (!renderer.xr.isPresenting) postFx.setSize(container.clientWidth, container.clientHeight);
       const lowered = level > 0 ? loweredSummary(g.quality, g.renderScale, level, opts) : null;
       if (lowered !== this.snapshot.autoQualityLowered) this.publish({ autoQualityLowered: lowered });
@@ -4564,18 +4567,16 @@ export class DriveSession {
     };
     /** WebGPU: the target the main view draws the scene into, for the mirrors' pipeline precompile */
     const mirrorScreenTarget = prepared ? () => postFx.composer.inputBuffer as THREE.RenderTarget | null : undefined;
-    // WebGPU: the car's rear view leaves out the circuit meshes with nothing in its view, as the probe's faces do
+    // The car's rear view leaves out the circuit meshes with nothing in its view, as the probe's faces do
     // (`?profile`: window.__lcMirrorReach.enabled switches it alone, to compare)
     const mirrorReachSwitch = { enabled: true };
     if (profiling) Object.assign(window, { __lcMirrorReach: mirrorReachSwitch });
-    const mirrorReach = prepared
-      ? {
-          hideOutside: (camera: THREE.Camera) => {
-            if (mirrorReachSwitch.enabled) reflectionProbe.viewReach.hideOutside(camera);
-          },
-          restore: () => reflectionProbe.viewReach.restore(),
-        }
-      : null;
+    const mirrorReach = {
+      hideOutside: (camera: THREE.Camera) => {
+        if (mirrorReachSwitch.enabled) reflectionProbe.viewReach.hideOutside(camera);
+      },
+      restore: () => reflectionProbe.viewReach.restore(),
+    };
     // (the HUD's virtual mirror too)
     virtualMirror.setReach(mirrorReach);
     /** The LC26 body the wheel display and mirrors above were built for */
@@ -4645,7 +4646,7 @@ export class DriveSession {
     });
     this.podium = podium;
     // Which drawn frames render the live mirrors (every second one, every one at a low frame rate)
-    const mirrorClock = new MirrorClock();
+    const mirrorClock = new MirrorClock(prepared ? true : MIRROR_EVERY_FRAME_BELOW_42FPS);
     // How the full-screen podium's aerial is filmed (set each frame)
     const podiumView: PodiumView = { fogDensity: 0.00035, still: false };
     // The career's pre-race show takes the camera while it plays; the drive's cameras start over after it
@@ -8047,10 +8048,12 @@ export class DriveSession {
         startupMonitor?.begin();
         // Not in the aerial tour or while paused (once primed): reflections are static when the scene is frozen
         // WebGPU: not while a queued precompile yields either (three leaves its target and MRT outputs bound then)
+        let probeStepped = false;
         if ((warmupSettled || !prepared) && !cameraRig.aerialUp && (!frozen || showHold || reflectionProbe.texture === null) && !(prepared && compileHoldsPicture())) {
           setPassScope("probe");
           try {
             reflectionProbe.update(podium.focus ?? preRaceShow.focus ?? physics.worldPosition, carRig.root, scene.environmentIntensity, nowMs);
+            probeStepped = reflectionProbeActive;
           } finally {
             setPassScope(null);
           }
@@ -8067,7 +8070,11 @@ export class DriveSession {
         // of three screens, or the headset's view: not judged there). A cockpit whose mirrors are out of frame (F1 2007's
         // Ferrari, at 70 degrees) or only at its edge keeps the HUD mirror: it gives way to glass whose centre is in the
         // frame, that held a second so a glance to the frame's edge doesn't flash it
-        const outsideMirrorsLive = view.outsideMirrorsInShot && !inMenu && !preRaceShow.playing;
+        const outsideMirrorsLive =
+          view.outsideMirrorsInShot &&
+          (prepared || WEBGL_CHASE_OUTSIDE_MIRRORS || !isChaseCameraMode(mode)) &&
+          !inMenu &&
+          !preRaceShow.playing;
         const carMirrorsInShot = wingMirrors?.outside
           ? outsideMirrorsLive && (inVr || screensNow !== null || wingMirrors.inView(camera, container.clientHeight))
           : view.mirrorsInShot;
@@ -8095,9 +8102,15 @@ export class DriveSession {
         // draws under about 45 fps (the 30 fps cap included), so they never drop below about 25 Hz. Low's every fourth
         // frame showed a 7-10 Hz mirror on a 30-40 fps machine (#186)
         const mirrorRefresh = mirrorClock.tick(drawIntervalMs);
+        const vmActive = vmOn && !offscreenBare && (warmupSettled || !prepared);
+        const wingActive = !offscreenBare && carMirrorsInShot && !podium.playing && (warmupSettled || !prepared);
+        // On WebGL when the reflection probe is off (Low) or skipped, step ProbeReach once per frame so mirrors still cull
+        if (!prepared && !probeStepped && mirrorReachSwitch.enabled && (vmActive || wingActive)) {
+          reflectionProbe.viewReach.step();
+        }
         setPassScope("mirrors");
         try {
-          virtualMirror.update(mirrorRefresh, vmOn && !offscreenBare && (warmupSettled || !prepared), carRig.chassisGroup, carRig.root);
+          virtualMirror.update(mirrorRefresh, vmActive, carRig.chassisGroup, carRig.root);
         } finally {
           setPassScope(null);
         }
@@ -8109,7 +8122,7 @@ export class DriveSession {
         // too, where they are the only rear view
         setPassScope("mirrors");
         try {
-          wingMirrors?.update(mirrorRefresh, !offscreenBare && carMirrorsInShot && !podium.playing && (warmupSettled || !prepared), carRig.chassisGroup);
+          wingMirrors?.update(mirrorRefresh, wingActive, carRig.chassisGroup);
         } finally {
           setPassScope(null);
         }

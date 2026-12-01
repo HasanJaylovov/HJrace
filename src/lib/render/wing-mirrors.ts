@@ -169,8 +169,11 @@ function buildMirrorGeometry(src: THREE.BufferGeometry, upZ: boolean): THREE.Buf
   });
 }
 
-/** Smallest reflecting glass on screen (px across) that gets the rear-view pass */
-const MIN_GLASS_PX = 8;
+/**
+ * Smallest reflecting glass on screen (px across) that gets the rear-view pass.
+ * Defaults to 8 to preserve existing chase-cam exterior mirror glass; raising (e.g. to 24-32) skips tiny chase mirrors.
+ */
+export const MIN_GLASS_PX = 8;
 
 export class WingMirrors {
   readonly found: boolean;
@@ -426,6 +429,7 @@ export class WingMirrors {
 
     const prevTarget = r.getRenderTarget();
     const prevXr = r.xr.enabled;
+    const prevAutoMatrices = this.scene.matrixWorldAutoUpdate;
     const carVisible = this.hideRoot.visible;
 
     this.hideRoot.visible = false;
@@ -435,12 +439,15 @@ export class WingMirrors {
     r.xr.enabled = false;
     // Restored even if the render throws, or the player's car would stay hidden
     try {
+      // On WebGL, skip walking the scene graph a second time (main render updates matrices every frame, same as CarReflectionProbe)
+      if (!isWebGPURenderer(r)) this.scene.matrixWorldAutoUpdate = false;
       r.setRenderTarget(rt as THREE.WebGLRenderTarget);
       // The post-processing chain turns the renderer's autoClear off: without this the depth stays 0 and nothing draws
       r.clear();
       this.reach?.hideOutside(this.cam);
       r.render(this.scene, this.cam);
     } finally {
+      this.scene.matrixWorldAutoUpdate = prevAutoMatrices;
       this.reach?.restore();
       r.setRenderTarget(prevTarget);
       r.xr.enabled = prevXr;
