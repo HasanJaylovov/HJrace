@@ -105,6 +105,8 @@ jobs:
           # List every car and circuit, the ones not in the repository served from librecorsa.org
           NEXT_PUBLIC_HOSTED_CONTENT: "1"
           NEXT_PUBLIC_BUILD: ${{ github.sha }}
+          # The key the hosted models are sealed with (docs/HOSTED-CONTENT.md): the app opens them with it
+          LIBRECORSA_CONTENT_KEY: ${{ secrets.LIBRECORSA_CONTENT_KEY }}
         run: npm run build
 
       - name: Pack the export
