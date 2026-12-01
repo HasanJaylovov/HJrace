@@ -30,8 +30,9 @@ import {
   isRoomAiId,
   isVehicleAllowed,
   isVehicleRestricted,
+  isBundle,
+  MAX_BUNDLE_BYTES,
   MAX_ROOM_AI,
-  MAX_STATE_BYTES,
   MAX_STATE_PACKETS_PER_S,
   MIN_QUALIFYING_LAP_MS,
   MP_QUALIFYING_MINUTES,
@@ -50,6 +51,7 @@ import {
   normalizeDriverCode,
   startTypeForClass,
   stateInfoJson,
+  statePacketsOf,
   vehicleClassOf,
   withLobbyDefaults,
   type CarClassRule,
@@ -81,6 +83,8 @@ import { MP_HEAVY_JITTER_MS, MP_HEAVY_LOSS_PCT } from '@/lib/sim/mp-contact';
 import type { FinishMessage, ResultMessage } from '@/lib/net/official-result';
 import { RACE_SCHEDULE_VERSION, START_GRID_MS } from '@/lib/net/race-schedule';
 import { parseScheduledRace, type ScheduledRaceInfo } from '@/lib/net/race-results';
+import { StateRelay } from '@/lib/net/state-relay';
+import { maxCarsOn } from '@/lib/net/grid-slots';
 
 // What goes over the wire, and the checks on it, live in a module of their own (the race server reads them too)
 export { isVehicleAllowed, isVehicleRestricted, MP_QUALIFYING_MINUTES, sanitizePacket, vehicleClassOf, withLobbyDefaults };
@@ -347,7 +351,17 @@ interface WebRtcPeerEntry {
   rate?: { windowStartMs: number; state: number; control: number };
   /** Host: a guest on another version of the game, told so; nothing more from it is taken */
   refused?: boolean;
+  /**
+   * Host: when this guest's state last came over WebRTC (clock ms). In a room relayed by its server that means the
+   * guest's socket to the server is down for now: it gets every car over WebRTC until it is back
+   */
+  p2pStateMs?: number;
 }
+
+/** Who a car state the host passes on came from: a guest's connection, the host itself (its car, its AI cars), or the room server */
+type RelaySource = WebRtcPeerEntry | 'host' | 'server';
+/** Host of a server-relayed room: a guest whose state came over WebRTC this recently is sent every car that way */
+const P2P_FALLBACK_MS = 1000;
 
 /** Host: a guest sending more control messages than this per second is flooding (state: MAX_STATE_PACKETS_PER_S) */
 const MAX_CONTROL_MESSAGES_PER_S = 20;
@@ -494,11 +508,23 @@ export class MultiplayerSyncManager {
   private guestToken = '';
   private raceRetry: ReturnType<typeof setTimeout> | null = null;
   /**
-   * Car state from the race server waiting for the next frame, newest per car. Its socket delivers in order, so after
-   * a network stall a second of packets lands at once: ingesting them all would read the first as a clock jump and
-   * throw the car's history away. Only the newest matters to a car drawn where it is now.
+   * Car state from a server (the race server, or a big room's) waiting for the next frame, newest per car. Its socket
+   * delivers in order, so after a network stall a second of packets lands at once: ingesting them all would read the
+   * first as a clock jump and throw the car's history away. Only the newest matters to a car drawn where it is now.
    */
-  private raceInbox = new Map<string, { pkt: NetworkVehiclePacket; atMs: number }>();
+  private serverInbox = new Map<string, { pkt: NetworkVehiclePacket; atMs: number }>();
+  /**
+   * How this room's cars reach each other, as its room server says: 'direct' (each guest to the host over WebRTC, the
+   * host passing them on) or 'server' (a room past 8 cars: everyone to the room server at RACE_SERVER_STATE_SEND_HZ,
+   * which sends each one bundle a tick, as the race server does)
+   */
+  public roomRelay: 'direct' | 'server' = 'direct';
+  /** Host: the cars' states of this tick, sent to each guest over WebRTC in one bundle (state-relay.ts) */
+  private p2pRelay = new StateRelay<RelaySource>();
+  /** Host: when the next bundles are due (ms, the clock `update` is given) */
+  private nextRelayDueMs = -Infinity;
+  /** Host: the frame its AI cars were last published (publishBots sends the frame's bundles then) */
+  private lastBotPublishMs = -Infinity;
   public raceStatus: ScheduledRaceStatus = { state: 'idle', startsMs: null, text: '' };
   /** The scheduled race entered: its circuit, car, laps and week as its server said them in the welcome; null otherwise */
   public scheduledRace: ScheduledRaceInfo | null = null;
@@ -739,6 +765,7 @@ export class MultiplayerSyncManager {
       return '';
     }
     this.closeSignaling();
+    this.setRoomRelay('direct');
     this.becomeHost();
     const roomCode = (customCode || MultiplayerSyncManager.generateRoomCode())
       .trim()
@@ -813,6 +840,8 @@ export class MultiplayerSyncManager {
     const url = onlineSocketUrl(path);
     if (!url) throw new Error('No room server');
     const ws = new WebSocket(url);
+    // A big room's cars come through it, in binary
+    ws.binaryType = 'arraybuffer';
     this.signalingWs = ws;
     this.brokerHeartbeat = setInterval(() => {
       if (ws.readyState === WebSocket.OPEN) ws.send('ping');
@@ -827,7 +856,7 @@ export class MultiplayerSyncManager {
   private connectHostServer(roomCode: string, attempt: number): void {
     let ws: WebSocket;
     try {
-      ws = this.openRoomServer(`/rooms/${encodeURIComponent(roomCode)}?role=host&token=${this.hostToken()}`);
+      ws = this.openRoomServer(`/rooms/${encodeURIComponent(roomCode)}?role=host&token=${this.hostToken()}&v=${PROTOCOL_VERSION}`);
     } catch {
       this.emitStatus({ state: 'error', roomCode: '', statusText: BROKER_UNREACHABLE() });
       return;
@@ -837,9 +866,15 @@ export class MultiplayerSyncManager {
     const reconnect = (code: string, next: number) => this.connectHostServer(code, next);
 
     ws.onmessage = async (ev) => {
-      if (this.signalingWs !== ws || typeof ev.data !== 'string' || ev.data === 'pong') return;
+      if (this.signalingWs !== ws) return;
+      if (ev.data instanceof ArrayBuffer) {
+        this.takeServerStates(ev.data);
+        return;
+      }
+      if (typeof ev.data !== 'string' || ev.data === 'pong') return;
       try {
         const msg = JSON.parse(ev.data);
+        if (this.takeRoomServerRelay(msg)) return;
         if (msg.t === 'welcome') {
           opened = true;
           attempt = 0;
@@ -1028,8 +1063,12 @@ export class MultiplayerSyncManager {
     return pc.localDescription;
   }
 
-  /** Guest: joins a room through this site's room server, which says at once when nobody hosts the code */
-  private joinRoomServer(roomCode: string): void {
+  /**
+   * Guest: joins a room through this site's room server, which says at once when nobody hosts the code. The socket
+   * stays open once the host answered (a big room's cars go through it): lost, it is opened again (`attempt` > 0),
+   * and the connection to the host carries on meanwhile
+   */
+  private joinRoomServer(roomCode: string, attempt = 0): void {
     if (!this.guestToken) {
       // Kept for this tab (a reload is still the same guest, so a kick holds), not across tabs: two tabs are two guests
       try {
@@ -1050,13 +1089,24 @@ export class MultiplayerSyncManager {
     }
     let ws: WebSocket;
     try {
-      ws = this.openRoomServer(`/rooms/${encodeURIComponent(roomCode)}?role=guest&token=${this.guestToken}`);
+      ws = this.openRoomServer(`/rooms/${encodeURIComponent(roomCode)}?role=guest&token=${this.guestToken}&v=${PROTOCOL_VERSION}`);
     } catch {
       this.emitStatus({ state: 'error', roomCode: '', statusText: BROKER_UNREACHABLE() });
       return;
     }
-    /** The host answered: from here the connection is peer to peer, and losing the room server no longer matters */
+    /** The host answered: from here the connection is peer to peer, and losing the room server is only a pause */
     let answered = false;
+    /** This guest is linked to the host already (a socket opened again): no new offer */
+    const linked = () => this.rtcPeers.get(ROOM_HOST_ID)?.dc?.readyState === 'open';
+    /** Opened again while linked: a refusal now (the host's own socket being reopened) is retried, not the end */
+    const retryLater = () => {
+      if (this.signalingWs !== ws) return;
+      this.closeSignaling();
+      this.brokerRetry = setTimeout(() => {
+        this.brokerRetry = null;
+        if (linked()) this.joinRoomServer(roomCode, attempt + 1);
+      }, BROKER_RETRY_MS[Math.min(attempt, BROKER_RETRY_MS.length - 1)]);
+    };
     let joinRetried = false;
     const fail = (statusText: string) => {
       this.closeSignaling();
@@ -1066,9 +1116,15 @@ export class MultiplayerSyncManager {
     const notFound = () => fail(tx('game.connection.roomNotFound', { code: roomCode }));
 
     ws.onmessage = async (ev) => {
-      if (this.signalingWs !== ws || typeof ev.data !== 'string' || ev.data === 'pong') return;
+      if (this.signalingWs !== ws) return;
+      if (ev.data instanceof ArrayBuffer) {
+        this.takeServerStates(ev.data);
+        return;
+      }
+      if (typeof ev.data !== 'string' || ev.data === 'pong') return;
       try {
         const msg = JSON.parse(ev.data);
+        if (this.takeRoomServerRelay(msg)) return;
         if (msg.t === 'welcome') {
           joinRetried = false;
           this.roomIce = sanitizeIceServers(msg.iceServers);
@@ -1077,6 +1133,12 @@ export class MultiplayerSyncManager {
             if (isVehicleRestricted(s)) this.onRoomCarRule?.({ carClass: s.carClass, vehicle: s.vehicle }, s.trackId);
           }
           this.sendRoomServer({ t: 'join', peerId: this.localPeerId, ...(this.localVehicle ? { vehicle: this.localVehicle } : {}) });
+          if (linked()) {
+            // Back on the room server, still linked to the host: nothing to offer
+            answered = true;
+            attempt = 0;
+            return;
+          }
           const sdp = await this.offerToHost(ROOM_HOST_ID, ROOM_HOST_ID);
           if (this.signalingWs !== ws) return;
           ws.send(JSON.stringify({ t: 'signal', data: { sdp } }));
@@ -1101,6 +1163,8 @@ export class MultiplayerSyncManager {
           }
         } else if (msg.t === 'kicked') {
           this.leaveForKick();
+        } else if ((msg.t === 'nohost' || msg.t === 'full') && linked()) {
+          retryLater();
         } else if (msg.t === 'nohost') {
           notFound();
         } else if (msg.t === 'full') {
@@ -1124,6 +1188,10 @@ export class MultiplayerSyncManager {
 
     ws.onclose = () => {
       if (this.signalingWs !== ws) return; // Closed on purpose
+      if (answered && linked()) {
+        retryLater();
+        return;
+      }
       this.signalingWs = null;
       this.clearBrokerTimers();
       if (!answered) fail(BROKER_UNREACHABLE());
@@ -1476,40 +1544,148 @@ export class MultiplayerSyncManager {
     };
     dc.onmessage = (ev) => {
       // Binary only: text is an older version's state, and its sender was refused at its hello
-      if (!(ev.data instanceof ArrayBuffer) || ev.data.byteLength > MAX_STATE_BYTES) return;
-      const decoded = decodeState(ev.data, this.stateInfo);
-      if (!decoded.ok) return;
-      const pkt = sanitizePacket(decoded.packet);
-      if (!pkt || pkt.peerId === this.localPeerId || !this.acceptsRoomAiPacket(pkt)) return;
-      if (this.isHost) {
-        // A guest may only send its own car, and not too often
-        const entry = this.rtcPeers.get(remoteId);
-        if (!entry || entry.refused || !this.bindGuest(entry, pkt.peerId) || !this.withinRate(entry, 'state')) return;
-      }
-      // Enforce the lobby/race car-class or spec-vehicle lock on incoming state packets (and never relay mismatched cars)
-      if (!this.acceptsPeerPacketVehicle(pkt)) {
-        this.peers.delete(pkt.peerId);
-        return;
-      }
-      // Only now that the sender is known to speak for this car are its name and colour taken
-      if (decoded.info) this.stateInfo.set(pkt.peerId, decoded.info);
-      this.ingestPacket(pkt, false);
-      // The host relays every guest's state to the other guests (star topology: guests only connect to it). The
-      // cleaned packet goes on, never the raw bytes, with its slow fields when it carried them
-      if (this.isHost) this.relay(encodeState(pkt, decoded.info ? stateInfoJson(pkt) : undefined), remoteId, 'state');
+      if (!(ev.data instanceof ArrayBuffer) || ev.data.byteLength > MAX_BUNDLE_BYTES) return;
+      // A guest sends its own car, one packet at a time: a bundle is a relay's, which a guest never is
+      if (this.isHost && isBundle(ev.data)) return;
+      for (const bytes of statePacketsOf(ev.data)) this.takePeerState(remoteId, bytes);
     };
   }
 
-  /** Host: forwards a guest's message to every other guest (only to `toPeerId` when it is addressed) */
-  private relay(serialized: string | ArrayBuffer, fromRemoteId: string, channel: 'state' | 'control', toPeerId?: string): void {
+  /** A car state that came over WebRTC: the host's relay to a guest (in a bundle), or a guest's own to the host */
+  private takePeerState(remoteId: string, bytes: Uint8Array): void {
+    const decoded = decodeState(bytes, this.stateInfo);
+    if (!decoded.ok) return;
+    const pkt = sanitizePacket(decoded.packet);
+    if (!pkt || pkt.peerId === this.localPeerId || !this.acceptsRoomAiPacket(pkt)) return;
+    let from: WebRtcPeerEntry | undefined;
+    if (this.isHost) {
+      // A guest may only send its own car, and not too often
+      from = this.rtcPeers.get(remoteId);
+      if (!from || from.refused || !this.bindGuest(from, pkt.peerId) || !this.withinRate(from, 'state')) return;
+    }
+    // Enforce the lobby/race car-class or spec-vehicle lock on incoming state packets (and never relay mismatched cars)
+    if (!this.acceptsPeerPacketVehicle(pkt)) {
+      this.peers.delete(pkt.peerId);
+      return;
+    }
+    // Only now that the sender is known to speak for this car are its name and colour taken
+    if (decoded.info) this.stateInfo.set(pkt.peerId, decoded.info);
+    this.ingestPacket(pkt, false);
+    // The host passes every guest's state on to the other guests (star topology: guests only connect to it), in the
+    // tick's bundles. The cleaned packet goes on, never the raw bytes, with its slow fields when it carried them
+    if (from) {
+      from.p2pStateMs = this.clock();
+      this.p2pRelay.put(from, pkt, decoded.info !== undefined);
+    }
+  }
+
+  /**
+   * Car states a server passed on (the race server, or a big room's server): a bundle, each car checked as from a
+   * peer, then held for the next frame (`serverInbox`). A big room's host also hands them to guests whose socket is down
+   */
+  private takeServerStates(data: ArrayBuffer): void {
+    if (data.byteLength > MAX_BUNDLE_BYTES) return;
+    const passOn = this.isHost && this.p2pFallbackGuests();
+    for (const bytes of statePacketsOf(data)) {
+      const decoded = decodeState(bytes, this.stateInfo);
+      if (!decoded.ok) continue;
+      const pkt = sanitizePacket(decoded.packet);
+      if (!pkt || pkt.peerId === this.localPeerId || !this.acceptsRoomAiPacket(pkt)) continue;
+      if (!this.acceptsPeerPacketVehicle(pkt)) {
+        this.peers.delete(pkt.peerId);
+        continue;
+      }
+      if (decoded.info) this.stateInfo.set(pkt.peerId, decoded.info);
+      const waiting = this.serverInbox.get(pkt.peerId);
+      if (!waiting || pkt.timestampMs >= waiting.pkt.timestampMs) this.serverInbox.set(pkt.peerId, { pkt, atMs: this.clock() });
+      if (passOn) this.p2pRelay.put('server', pkt, decoded.info !== undefined);
+    }
+  }
+
+  /**
+   * A message of the room server's about how the cars go (true: it was one): the room went past 8 cars or back
+   * (`{ t: "relay", mode }`, also in its welcome), or a ping or pong it passed on in a server-relayed room
+   */
+  private takeRoomServerRelay(msg: Record<string, unknown> | null): boolean {
+    if (!msg || typeof msg !== 'object') return false;
+    if (msg.t === 'relay' || msg.t === 'welcome') {
+      if (msg.relay === 'server' || msg.relay === 'direct') this.setRoomRelay(msg.relay);
+      else if (msg.mode === 'server' || msg.mode === 'direct') this.setRoomRelay(msg.mode);
+      return msg.t === 'relay';
+    }
+    if (msg.ctl !== undefined && typeof msg.from === 'string') {
+      // Only the clock's pings and pongs come this way: the lobby, the start and race control stay on the host's link
+      const type = (msg.ctl as { type?: unknown } | null)?.type;
+      if (type === 'ping' || type === 'pong') this.handleEnvelope(msg as unknown as ControlEnvelope, null);
+      return true;
+    }
+    return false;
+  }
+
+  /** The room's state path changed: the send rate follows at once, and the delays are measured afresh on the new path */
+  private setRoomRelay(mode: 'direct' | 'server'): void {
+    if (mode === this.roomRelay) return;
+    this.roomRelay = mode;
+    this.rttSamples.clear();
+    this.nextSendDueMs = -Infinity;
+    this.nextBotSendDueMs = -Infinity;
+    this.nextRelayDueMs = -Infinity;
+  }
+
+  /** True while this player's car goes through a big room's server (its socket open), not over WebRTC */
+  private stateViaServer(): boolean {
+    return (
+      this.roomRelay === 'server' &&
+      this.signalVia === 'server' &&
+      !this.inScheduledRace &&
+      (this.status.mode === 'room_host' || this.status.mode === 'room_guest') &&
+      this.signalingWs?.readyState === WebSocket.OPEN
+    );
+  }
+
+  /** Host: a guest whose state came over WebRTC lately, in a server-relayed room (its socket is down for now) */
+  private isP2pFallback(entry: WebRtcPeerEntry, nowMs: number): boolean {
+    return this.roomRelay === 'server' && entry.p2pStateMs !== undefined && nowMs - entry.p2pStateMs < P2P_FALLBACK_MS;
+  }
+
+  /** Host: any guest on the WebRTC fallback just now */
+  private p2pFallbackGuests(): boolean {
+    if (this.roomRelay !== 'server') return false;
+    const now = this.clock();
+    for (const entry of this.rtcPeers.values()) if (!entry.refused && this.isP2pFallback(entry, now)) return true;
+    return false;
+  }
+
+  /**
+   * Host: the tick's bundles, one to each guest over WebRTC: every other car (its own and its AI cars, the guests').
+   * In a room relayed by its server only a guest on the fallback gets them all; the others get just the cars that
+   * came over WebRTC (the server has the rest)
+   */
+  private flushP2pRelay(): void {
+    const now = this.clock();
+    const server = this.roomRelay === 'server';
+    const receivers = [...this.rtcPeers.values()].filter((e) => !e.refused && e.dc?.readyState === 'open');
+    this.p2pRelay.flush<WebRtcPeerEntry>(
+      receivers,
+      (to, bundle) => {
+        try {
+          to.dc?.send(bundle);
+        } catch {
+          // Ignore DataChannel send failure
+        }
+      },
+      (to, from) => to !== from && (!server || this.isP2pFallback(to, now) || typeof from !== 'string'),
+    );
+  }
+
+  /** Host: forwards a guest's control message to every other guest (only to `toPeerId` when it is addressed) */
+  private relay(serialized: string, fromRemoteId: string, toPeerId?: string): void {
     for (const entry of this.rtcPeers.values()) {
       if (entry.remoteId === fromRemoteId || entry.refused) continue;
       if (toPeerId !== undefined && entry.gamePeerId !== toPeerId) continue;
-      const ch = channel === 'state' ? entry.dc : entry.ctl;
-      if (ch && ch.readyState === 'open') {
+      if (entry.ctl && entry.ctl.readyState === 'open') {
         try {
-          if (typeof serialized === 'string') ch.send(serialized);
-          else ch.send(serialized);
+          entry.ctl.send(serialized);
         } catch {
           // Ignore relay send failure
         }
@@ -1557,7 +1733,9 @@ export class MultiplayerSyncManager {
   /** Host: the AI drivers this room runs now (its setting, held to this device's cap; none in an open race) */
   private roomAiCount(): number {
     if (this.inScheduledRace) return 0;
-    return Math.max(0, Math.min(this.lobbySettings.aiDrivers ?? 0, this.roomAiCap, MAX_ROOM_AI));
+    // The players take the grid's places first: AI cars only fill what is left
+    const free = maxCarsOn(this.lobbySettings.trackId) - 1 - this.members.size;
+    return Math.max(0, Math.min(this.lobbySettings.aiDrivers ?? 0, this.roomAiCap, MAX_ROOM_AI, free));
   }
 
   /**
@@ -1624,6 +1802,8 @@ export class MultiplayerSyncManager {
       setTimeout(() => this.losePeer(entry), REFUSED_CLOSE_MS);
     }
     this.peers.delete(peerId);
+    // Off everyone's road at once: its state not yet passed on goes no further
+    this.p2pRelay.drop(peerId);
     this.dropMember(peerId);
     this.sendRoomServer({ t: 'kick', peerId });
     return true;
@@ -1745,6 +1925,7 @@ export class MultiplayerSyncManager {
   private becomeGuest(): void {
     // A guest has one connection, to its host: close any left from hosting or from an earlier room
     this.closePeers();
+    this.setRoomRelay('direct');
     // Whatever race ran here (our own as host, or an old host's) is not the new host's
     const dropped = this.activeRace;
     const droppedQuali = this.activeQualifying;
@@ -1984,13 +2165,19 @@ export class MultiplayerSyncManager {
     const qualifying = fromQualifying
       ? (forcedQualifying ?? sortQualifyingTimes(field, this.qualifyingLaps))
       : undefined;
-    const grid =
+    // Never more cars than the circuit's grid seats (the room server lets in no more players than that; a circuit
+    // picked since may seat fewer): the AI cars go first, then the back of the grid
+    const seats = maxCarsOn(this.lobbySettings.trackId);
+    const ordered =
       forcedGrid ??
       buildRaceGrid(field, {
         gridOrder: this.lobbySettings.gridOrder ?? 'qualifying',
         qualifyingTimes: qualifying,
         fromQualifying,
       });
+    const aiOver = Math.max(0, ordered.length - seats);
+    const droppedAi = new Set(ai.slice(ai.length - Math.min(aiOver, ai.length)).map((a) => a.id));
+    const grid = ordered.filter((id) => !droppedAi.has(id)).slice(0, seats);
     this.activeQualifying = null;
     this.qualifyingLaps.clear();
     this.lastSentQualiLap = null;
@@ -2018,7 +2205,8 @@ export class MultiplayerSyncManager {
       qualifying,
     };
     this.activeRace = start;
-    this.raceAi = ai.length > 0 ? ai.map((a) => ({ ...a })) : null;
+    const racingAi = ai.filter((a) => grid.includes(a.id));
+    this.raceAi = racingAi.length > 0 ? racingAi.map((a) => ({ ...a })) : null;
     this.sendControl({ type: 'start', start });
     this.broadcastLobby();
     if (endedQuali) this.onQualifyingEnd?.(endedQuali.id);
@@ -2197,17 +2385,28 @@ export class MultiplayerSyncManager {
       }
       return;
     }
-    if (this.channel) {
+    const serialized = JSON.stringify(env);
+    // A room relayed by its server: the clock's pings and pongs take the cars' path, so the delays they measure are
+    // the cars'. Over WebRTC they go only to guests on the fallback (their socket down)
+    const viaServer = (msg.type === 'ping' || msg.type === 'pong') && this.stateViaServer();
+    if (viaServer) {
+      try {
+        this.signalingWs?.send(serialized);
+      } catch {
+        // Ignore send failure
+      }
+    } else if (this.channel) {
       try {
         this.channel.postMessage(env);
       } catch {
         // Ignore postMessage failure
       }
     }
-    const serialized = JSON.stringify(env);
+    const now = this.clock();
     for (const entry of this.rtcPeers.values()) {
       // A refused guest hears nothing more (it was told why on its own channel)
       if (entry.refused) continue;
+      if (viaServer && !(this.isHost && this.isP2pFallback(entry, now))) continue;
       if (entry.ctl && entry.ctl.readyState === 'open') {
         try {
           entry.ctl.send(serialized);
@@ -2227,7 +2426,7 @@ export class MultiplayerSyncManager {
     const to = typeof env.to === 'string' ? env.to.slice(0, 64) : undefined;
     // The host passes guests' messages on to the other guests: never one only a host may send
     if (this.isHost && via && RELAYED_CONTROL.has(msg.type)) {
-      this.relay(JSON.stringify(to ? { ctl: msg, from, to } : { ctl: msg, from }), via.remoteId, 'control', to);
+      this.relay(JSON.stringify(to ? { ctl: msg, from, to } : { ctl: msg, from }), via.remoteId, to);
     }
     // Any message is a sign of life, also one passed on to another guest (a hello is taken in below)
     if (msg.type !== 'hello') this.memberHeard(from, this.clock());
@@ -2527,7 +2726,7 @@ export class MultiplayerSyncManager {
   private closeRaceServer(): void {
     if (this.raceRetry !== null) clearTimeout(this.raceRetry);
     this.raceRetry = null;
-    this.raceInbox.clear();
+    this.serverInbox.clear();
     const ws = this.raceWs;
     this.raceWs = null;
     this.raceIndex = null;
@@ -2585,19 +2784,8 @@ export class MultiplayerSyncManager {
       ws.onmessage = (ev) => {
         if (this.raceWs !== ws) return;
         if (ev.data instanceof ArrayBuffer) {
-          // Another car's state, as the server cleaned and passed it on
-          if (ev.data.byteLength > MAX_STATE_BYTES) return;
-          const decoded = decodeState(ev.data, this.stateInfo);
-          if (!decoded.ok) return;
-          const pkt = sanitizePacket(decoded.packet);
-          if (!pkt || pkt.peerId === this.localPeerId) return;
-          if (!this.acceptsPeerPacketVehicle(pkt)) {
-            this.peers.delete(pkt.peerId);
-            return;
-          }
-          if (decoded.info) this.stateInfo.set(pkt.peerId, decoded.info);
-          const waiting = this.raceInbox.get(pkt.peerId);
-          if (!waiting || pkt.timestampMs >= waiting.pkt.timestampMs) this.raceInbox.set(pkt.peerId, { pkt, atMs: this.clock() });
+          // The other cars' states, as the server cleaned and passed them on (a bundle a tick)
+          this.takeServerStates(ev.data);
           return;
         }
         if (typeof ev.data !== 'string' || ev.data === 'pong' || ev.data.length > 65536) return;
@@ -2993,9 +3181,12 @@ export class MultiplayerSyncManager {
     }
   }
 
-  /** Effective outbound car-state send rate (Hz): 20 Hz over TCP WebSocket in scheduled races, 60 Hz over WebRTC P2P */
+  /**
+   * Effective outbound car-state send rate (Hz): 20 Hz over a server's WebSocket (scheduled races, rooms past 8 cars),
+   * 60 Hz over WebRTC P2P
+   */
   private activeStateSendHz(): number {
-    return this.inScheduledRace ? Math.min(this.stateSendHz, this.raceServerStateSendHz) : this.stateSendHz;
+    return this.inScheduledRace || this.stateViaServer() ? Math.min(this.stateSendHz, this.raceServerStateSendHz) : this.stateSendHz;
   }
 
   /**
@@ -3043,6 +3234,7 @@ export class MultiplayerSyncManager {
         this.sentInfoMs = nowMs;
       }
       const binary = encodeState(fullPacket, withInfo ? infoJson : undefined);
+      const viaServer = this.stateViaServer();
 
       if (this.inScheduledRace) {
         // The race server passes cars on only once the race is made, so nothing is sent while waiting in its lobby
@@ -3067,21 +3259,38 @@ export class MultiplayerSyncManager {
           // Ignore send failure
         }
       }
-      for (const entry of this.rtcPeers.values()) {
-        if (entry.dc && entry.dc.readyState === 'open' && !entry.refused) {
-          try {
-            entry.dc.send(binary);
-          } catch {
-            // Ignore DataChannel send failure
+      if (viaServer) {
+        // A big room: to its server, which passes it on to everyone
+        try {
+          this.signalingWs?.send(binary);
+        } catch {
+          // Ignore send failure
+        }
+      }
+      if (this.isHost) {
+        // To every guest in the tick's bundle (in a server-relayed room only guests on the fallback take it)
+        if (!viaServer || this.p2pFallbackGuests()) this.p2pRelay.put('host', fullPacket, withInfo);
+      } else if (!viaServer) {
+        for (const entry of this.rtcPeers.values()) {
+          if (entry.dc && entry.dc.readyState === 'open' && !entry.refused) {
+            try {
+              entry.dc.send(binary);
+            } catch {
+              // Ignore DataChannel send failure
+            }
           }
         }
       }
     }
 
-    // The race server's cars: the newest packet of each since the last frame, at the time it arrived
-    if (this.raceInbox.size > 0) {
-      for (const { pkt, atMs } of this.raceInbox.values()) this.ingestPacket(pkt, false, atMs);
-      this.raceInbox.clear();
+    // Host: the tick's bundles to the guests, on the same schedule as its own state (whether or not it has a car). While
+    // its AI cars run they go out after them (publishBots comes later in the frame), so they ride in the same bundle
+    if (nowMs - this.lastBotPublishMs > 100) this.relayTick(nowMs, intervalMs);
+
+    // A server's cars: the newest packet of each since the last frame, at the time it arrived
+    if (this.serverInbox.size > 0) {
+      for (const { pkt, atMs } of this.serverInbox.values()) this.ingestPacket(pkt, false, atMs);
+      this.serverInbox.clear();
     }
 
     this.tickControl(nowMs);
@@ -3121,10 +3330,16 @@ export class MultiplayerSyncManager {
   public publishBots(nowMs: number, packets: readonly Omit<NetworkVehiclePacket, 'timestampMs' | 'seq' | 'sendDelayMs'>[]): void {
     if (!this.isHost || this.inScheduledRace || packets.length === 0) return;
     const intervalMs = 1000 / this.activeStateSendHz();
-    if (nowMs < this.nextBotSendDueMs - intervalMs / 4) return;
+    this.lastBotPublishMs = nowMs;
+    if (nowMs < this.nextBotSendDueMs - intervalMs / 4) {
+      this.relayTick(nowMs, intervalMs);
+      return;
+    }
     this.nextBotSendDueMs = nowMs - this.nextBotSendDueMs >= intervalMs ? nowMs + intervalMs : this.nextBotSendDueMs + intervalMs;
     const lateMs = this.clock() - nowMs;
     const listed = this.roomAiIds();
+    const viaServer = this.stateViaServer();
+    const fallback = viaServer && this.p2pFallbackGuests();
     for (const pkt of packets) {
       if (!listed.has(pkt.peerId)) continue;
       let sent = this.botSends.get(pkt.peerId);
@@ -3148,7 +3363,6 @@ export class MultiplayerSyncManager {
         sent.repeats = Math.max(0, sent.repeats - 1);
         sent.infoMs = nowMs;
       }
-      const binary = encodeState(full, withInfo ? infoJson : undefined);
       if (this.channel) {
         try {
           this.channel.postMessage(full);
@@ -3163,16 +3377,24 @@ export class MultiplayerSyncManager {
           // Ignore send failure
         }
       }
-      for (const entry of this.rtcPeers.values()) {
-        if (entry.dc && entry.dc.readyState === 'open' && !entry.refused) {
-          try {
-            entry.dc.send(binary);
-          } catch {
-            // Ignore DataChannel send failure
-          }
+      // As the host's own car: to a big room's server, and in the guests' bundles (the next tick's)
+      if (viaServer) {
+        try {
+          this.signalingWs?.send(encodeState(full, withInfo ? infoJson : undefined));
+        } catch {
+          // Ignore send failure
         }
       }
+      if (!viaServer || fallback) this.p2pRelay.put('host', full, withInfo);
     }
+    this.relayTick(nowMs, intervalMs);
+  }
+
+  /** Host: sends the tick's bundles when they are due (on the schedule of its own state) */
+  private relayTick(nowMs: number, intervalMs: number): void {
+    if (!this.isHost || this.p2pRelay.size === 0 || nowMs < this.nextRelayDueMs - intervalMs / 4) return;
+    this.nextRelayDueMs = nowMs - this.nextRelayDueMs >= intervalMs ? nowMs + intervalMs : this.nextRelayDueMs + intervalMs;
+    this.flushP2pRelay();
   }
 
   /**

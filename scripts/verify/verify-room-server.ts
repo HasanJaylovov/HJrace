@@ -16,6 +16,10 @@ import { join } from 'node:path';
 import { FakeSocket, fakeState } from '../lib/fake-cloudflare';
 import { loadStreamerMode, MASKED_ROOM_CODE, maskRoomCode, maskRoomCodesInText, parseInviteRoomCode, saveStreamerMode, STREAMER_MODE_KEY } from '../../src/lib/net/invite-room';
 import { classifyKey } from '../../src/lib/account/save-model';
+import { DEFAULT_GRID_SLOTS, gridSlotsOf, maxCarsOn, roomSeatsOn } from '../../src/lib/net/grid-slots';
+import { existsSync } from 'node:fs';
+import { encodeBundles, encodeState, MAX_STATE_PACKETS_PER_S, PROTOCOL_VERSION, stateInfoJson } from '../../src/lib/net/wire';
+import type { StatePacketFields } from '../../src/lib/net/state-codec';
 import { parseApiBase, parseOnlineConfig, parseSocketBase } from '../../src/lib/net/online-config';
 import { MultiplayerSyncManager, ROOM_GRID_MS, ROOM_ROLLING_COUNTDOWN_MS, sanitizeIceServers, type RaceStartInfo } from '../../src/lib/sim/multiplayer-sync';
 import { MultiplayerRace } from '../../src/lib/sim/race-session';
@@ -118,10 +122,129 @@ async function main() {
   const full = fakeState();
   const fullRoom = new RoomServer(full, env, async () => []);
   await fullRoom.connect('host', TOKEN_A, new FakeSocket());
-  for (let i = 0; i < MAX_GUESTS; i++) await fullRoom.connect('guest', '', new FakeSocket());
+  const roomSeats = roomSeatsOn((await fullRoom.getRoomState()).settings.trackId);
+  check('a hill climb\'s short grid doesn\'t shut a room (it races elsewhere), a race on it seats its grid', roomSeatsOn('goodwood') === roomSeatsOn(undefined) && maxCarsOn('goodwood') === 7);
+  check('a room takes 24 players (host + 23), or as many as its circuit\'s grid seats', MAX_GUESTS === 23 && roomSeats === Math.min(24, DEFAULT_GRID_SLOTS), String(roomSeats));
+  const seatedGuests: FakeSocket[] = [];
+  for (let i = 0; i < roomSeats - 1; i++) {
+    const g = new FakeSocket();
+    seatedGuests.push(g);
+    await fullRoom.connect('guest', '', g);
+  }
   const extra = new FakeSocket();
   await fullRoom.connect('guest', '', extra);
-  check(`guest ${MAX_GUESTS + 1} is told the room is full`, extra.last()?.t === 'full' && extra.closed !== null);
+  check(`guest ${roomSeats} (car ${roomSeats + 1}) is told the room is full`, extra.last()?.t === 'full' && extra.closed !== null && seatedGuests.every((g) => g.closed === null));
+
+  // The grid seats the servers know against the circuits' own track data, where this checkout has it
+  {
+    const index = JSON.parse(readFileSync(join(__dirname, '../../public/tracks/index.json'), 'utf8')) as { id: string }[];
+    const wrong: string[] = [];
+    let compared = 0;
+    for (const t of index) {
+      const file = join(__dirname, `../../public/tracks/${t.id}/track_data.json`);
+      if (!existsSync(file)) continue;
+      const slots = (JSON.parse(readFileSync(file, 'utf8')) as { spawnGrid?: unknown[] }).spawnGrid?.length ?? 0;
+      compared++;
+      if (slots !== gridSlotsOf(t.id)) wrong.push(`${t.id} ${slots} vs ${gridSlotsOf(t.id)}`);
+    }
+    check('grid seats: the list matches every circuit\'s track data in this checkout', wrong.length === 0, compared === 0 ? 'no track data in this checkout' : `${compared} compared ${wrong.join(', ')}`);
+  }
+
+  // A big room goes through the server: past 8 cars everyone is told, and the cars' states come back in bundles
+  {
+    const st = fakeState();
+    const ticks: (() => void)[] = [];
+    const big = new RoomServer(st, env, async () => [], Date.now, Math.random, (run) => ticks.push(run));
+    const V = PROTOCOL_VERSION;
+    const bh = new FakeSocket();
+    await big.connect('host', TOKEN_A, bh, 'private', V);
+    check('relay: a new room is direct, and its welcome says so', bh.last()?.t === 'welcome' && bh.last()?.relay === 'direct');
+    await big.webSocketMessage(bh, JSON.stringify({ t: 'join', peerId: 'peer_host' }));
+    const players: { ws: FakeSocket; id: string }[] = [{ ws: bh, id: 'peer_host' }];
+    for (let i = 1; i < 8; i++) {
+      const ws = new FakeSocket();
+      await big.connect('guest', `guesttoken${i}abcdef`, ws, 'private', V);
+      await big.webSocketMessage(ws, JSON.stringify({ t: 'join', peerId: `peer_g${i}` }));
+      players.push({ ws, id: `peer_g${i}` });
+    }
+    const told = (ws: FakeSocket) => ws.sent.filter((m) => m.t === 'relay').map((m) => m.mode);
+    check('relay: 8 players stay direct', players.every((p) => told(p.ws).length === 0));
+    const ninth = new FakeSocket();
+    await big.connect('guest', 'guesttoken9abcdef', ninth, 'private', V);
+    await big.webSocketMessage(ninth, JSON.stringify({ t: 'join', peerId: 'peer_g9' }));
+    players.push({ ws: ninth, id: 'peer_g9' });
+    check('relay: the 9th player switches the room to the server, everyone told at once', players.slice(0, 8).every((p) => told(p.ws).join() === 'server') && ninth.sent.find((m) => m.t === 'welcome')?.relay === 'server', players.map((p) => told(p.ws).join('+')).join());
+    for (const p of players) p.ws.sent.length = 0;
+    const carPacket = (id: string, over: Record<string, unknown> = {}) => ({
+      peerId: id, driverCode: 'ABC', teamColorHex: '#112233', timestampMs: 1000, pos: [1, 2, 3], quat: [0, 0, 0, 1], linVel: [10, 0, 0],
+      angVel: [0, 0, 0], steerAngle: 0, wheelRPMs: [100, 100, 100, 100], throttle: 1, brake: 0, trackS: 50, speedKmh: 36, ...over,
+    }) as unknown as StatePacketFields;
+    const carState = (id: string, over: Record<string, unknown> = {}) => encodeState(carPacket(id, over), stateInfoJson(carPacket(id, over)));
+    for (const p of players) await big.webSocketMessage(p.ws, carState(p.id));
+    check('relay: nothing goes out before the tick, one tick due', players.every((p) => p.ws.binaryMessages === 0) && ticks.length === 1);
+    ticks.shift()!();
+    const carsOf = (ws: FakeSocket) => ws.sent.filter((m) => m.binary).map((m) => m.peerId as string);
+    check('relay: each player gets ONE bundle with the 8 others\' cars, never its own', players.every((p) => p.ws.binaryMessages === 1 && carsOf(p.ws).length === 8 && !carsOf(p.ws).includes(p.id)), JSON.stringify(carsOf(players[1].ws)));
+    for (const p of players) p.ws.sent.length = 0;
+    // Who may send what: its own car (the host its AI cars too), nobody another's, nobody a bundle
+    await big.webSocketMessage(players[1].ws, carState('peer_g2'));
+    await big.webSocketMessage(players[1].ws, carState('bot_abc'));
+    await big.webSocketMessage(players[2].ws, encodeBundles([carState('peer_g2')])[0]);
+    await big.webSocketMessage(bh, carState('bot_abc'));
+    await big.webSocketMessage(bh, carState('peer_host', { pos: [NaN, 0, 0] }));
+    ticks.shift()?.();
+    check('relay: a guest can\'t send another\'s car or an AI car, nor a bundle; the host sends its AI cars', carsOf(players[3].ws).join() === 'bot_abc', carsOf(players[3].ws).join());
+    // The car rule: a class-locked room passes on no car it doesn't allow
+    await big.webSocketMessage(bh, JSON.stringify({ t: 'settings', settings: { carClass: 'gt3' } }));
+    for (const p of players) p.ws.sent.length = 0;
+    await big.webSocketMessage(players[4].ws, carState('peer_g4', { vehicle: 'lc26' }));
+    ticks.shift()?.();
+    check('relay: a car the room\'s class doesn\'t allow is not passed on', players.every((p) => carsOf(p.ws).length === 0));
+    await big.webSocketMessage(bh, JSON.stringify({ t: 'settings', settings: { carClass: 'any' } }));
+    // Flood
+    for (const p of players) p.ws.sent.length = 0;
+    let passed = 0;
+    for (let k = 0; k < 200; k++) {
+      await big.webSocketMessage(players[5].ws, carState('peer_g5', { seq: k }));
+      while (ticks.length > 0) ticks.shift()!();
+      passed = carsOf(players[6].ws).length;
+    }
+    check('relay: a flooding player is cut to the per-second budget', passed <= MAX_STATE_PACKETS_PER_S, `${passed} of 200`);
+    // Clock pings and pongs between players, through the server
+    for (const p of players) p.ws.sent.length = 0;
+    await big.webSocketMessage(players[1].ws, JSON.stringify({ ctl: { type: 'ping', t0: 5 }, from: 'peer_g1' }));
+    await big.webSocketMessage(players[2].ws, JSON.stringify({ ctl: { type: 'pong', t0: 5, now: 9 }, from: 'peer_g2', to: 'peer_g1' }));
+    await big.webSocketMessage(players[2].ws, JSON.stringify({ ctl: { type: 'pong', t0: 5, now: 9 }, from: 'peer_g3', to: 'peer_g1' }));
+    await big.webSocketMessage(players[2].ws, JSON.stringify({ ctl: { type: 'lobby', lobby: {} }, from: 'peer_g2' }));
+    const pings = (ws: FakeSocket) => ws.sent.filter((m) => m.ctl).map((m) => `${(m.ctl as { type: string }).type}:${m.from}`);
+    check('relay: a ping goes to every other player, a pong to the one it answers', pings(bh).join() === 'ping:peer_g1' && pings(players[1].ws).join() === 'pong:peer_g2' && pings(players[3].ws).join() === 'ping:peer_g1', `${pings(bh)} / ${pings(players[1].ws)}`);
+    check('relay: nobody pongs as another, and nothing but pings and pongs goes this way', !players.some((p) => pings(p.ws).some((x) => x.includes('peer_g3') || x.startsWith('lobby'))));
+    // Kicked: off the road at once, and the room recounts
+    for (const p of players) p.ws.sent.length = 0;
+    await big.webSocketMessage(players[7].ws, carState('peer_g7'));
+    await big.webSocketMessage(bh, JSON.stringify({ t: 'kick', peerId: 'peer_g7' }));
+    ticks.shift()?.();
+    check('relay: a kicked player\'s state not yet passed on is dropped', !players.some((p) => carsOf(p.ws).includes('peer_g7')));
+    // Back to direct at 6 cars
+    for (const p of players) p.ws.sent.length = 0;
+    await big.webSocketClose(players[8].ws, 1000);
+    check('relay: 8 cars after a leave stays on the server (no flapping)', players.slice(0, 7).every((p) => told(p.ws).length === 0));
+    await big.webSocketClose(players[6].ws, 1000);
+    await big.webSocketClose(players[5].ws, 1000);
+    check('relay: down to 6 cars the room goes direct again', players.slice(0, 5).every((p) => told(p.ws).join() === 'direct'), players.map((p) => told(p.ws).join('+')).join());
+    // An older game's room never goes through the server
+    const st2 = fakeState();
+    const old = new RoomServer(st2, env, async () => [], Date.now, Math.random, 'inline');
+    const oh = new FakeSocket();
+    await old.connect('host', TOKEN_A, oh, 'private');
+    const guests: FakeSocket[] = [];
+    for (let i = 0; i < 10; i++) {
+      const g = new FakeSocket();
+      guests.push(g);
+      await old.connect('guest', '', g, 'private', V);
+    }
+    check('relay: an older game\'s host (no version said) keeps its room direct', guests.every((g) => g.sent.every((m) => m.t !== 'relay' && (m.t !== 'welcome' || m.relay === 'direct'))));
+  }
 
   // Connection servers
   const cleaned = cleanIceServers([

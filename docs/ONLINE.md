@@ -21,7 +21,8 @@ In rooms and open races, other drivers see your **Name**, three-letter **Code**,
 A few ground rules for rooms:
 
 - **Host presence:** The host must keep the game tab open. If a room cannot be found, the client reminds guests to double-check the code and ensure the host still has the game open on screen.
-- **Capacity and reconnects:** On `librecorsa.org`, a room supports the host plus up to 15 guests (16 cars total). If the host briefly loses connectivity, their client re-opens the room automatically under the same code.
+- **Capacity and reconnects:** On `librecorsa.org`, a room takes the host plus up to 23 guests (24 cars), or as many as the circuit's starting grid has places: every circuit's grid has 20 today, so 20 is the most for now. AI cars only fill places the players leave free. If the host briefly loses connectivity, their client re-opens the room automatically under the same code.
+- **Big rooms go through the server:** Up to 8 cars, the cars go straight between the players (the host passes them on), which is the quickest. Once a 9th car joins, the room server tells everyone and the cars go through it instead, 20 times a second, as in the open races, so nobody's upload has to carry the whole room. It goes back to direct when the room is down to 6. The lobby, the start and race control stay with the host either way.
 - **Version matching:** Everyone in a room must run the same build. A mismatched client sees `"This room runs another version of LibreCorsa. Everyone in it needs to reload the page."`
 - **Hill climbs:** Multiplayer races are disabled on hill-climb venues, which are single-car timed runs.
 
@@ -79,7 +80,7 @@ How the track-limits rule sets score off-track strikes:
 - Lap counts aim at about 8 minutes of racing at a good pace, so a slower driver still finishes in time for the next race.
 - When the weekly challenge visits Dunsfold (a time-trial-only venue), its hourly race runs at **RISE Motordrome (Grand Prix layout)** in the **LC26 Prototype** instead.
 - Click **Join next race** to register; the card previews the number of waiting drivers and a sample of their names. Click **Leave race** to withdraw at any time before entry closes.
-- Registration locks **35 seconds before the start lights** (joining later places you in the following race), with a grid cap of 16 cars.
+- Registration locks **35 seconds before the start lights** (joining later places you in the following race), with a grid cap of 24 cars, or the circuit's grid places if it has fewer (20 on every circuit today).
 - Once you have joined, a **Race start** clock at the top of the screen counts down to the lights while you drive.
 
 ### Grid, start, and results

@@ -7,7 +7,19 @@
  * The WebRTC channels are stood in for by plain objects; the manager's channel handlers are driven directly.
  */
 import { MultiplayerSyncManager, sanitizePacket, type LobbyState, type NetworkVehiclePacket } from '../../src/lib/sim/multiplayer-sync';
-import { decodeState, encodeState, MAX_STATE_PACKETS_PER_S, PROTOCOL_VERSION, StateInfoMemory, stateInfoJson } from '../../src/lib/net/wire';
+import {
+  decodeBundle,
+  decodeState,
+  encodeBundles,
+  encodeState,
+  isBundle,
+  MAX_BUNDLE_BYTES,
+  MAX_STATE_PACKETS_PER_S,
+  PROTOCOL_VERSION,
+  StateInfoMemory,
+  stateInfoJson,
+  statePacketsOf,
+} from '../../src/lib/net/wire';
 import type { StatePacketFields } from '../../src/lib/net/state-codec';
 import { carPhysicsVersion } from '../../src/lib/sim/lap-types';
 
@@ -81,12 +93,23 @@ const sendCtl = (entry: Entry, from: string, ctl: unknown, to?: string) =>
 /** A car state as the game sends it: binary, with its slow fields */
 const sendState = (entry: Entry, pkt: Record<string, unknown>) =>
   entry.dc.onmessage?.({ data: encodeState(pkt as unknown as StatePacketFields, stateInfoJson(pkt as unknown as StatePacketFields)) });
-/** A state a guest was sent, decoded as the game would (null: not a car state) */
+/** A state a guest was sent (the first of its bundle), decoded as the game would (null: not a car state) */
 const stateSent = (data: string | ArrayBuffer | undefined) => {
   if (!(data instanceof ArrayBuffer)) return null;
-  const d = decodeState(data, new StateInfoMemory());
-  return d.ok ? d.packet : null;
+  const first = statePacketsOf(data)[0];
+  const d = first ? decodeState(first, new StateInfoMemory()) : null;
+  return d?.ok ? d.packet : null;
 };
+/** Every car state a guest was sent, bundles opened */
+const statesSent = (sent: (string | ArrayBuffer)[]) =>
+  sent.flatMap((m) => (m instanceof ArrayBuffer ? statePacketsOf(m) : [])).map((b) => {
+    const memory = new StateInfoMemory();
+    const d = decodeState(b, memory);
+    return d.ok ? d.packet : null;
+  });
+/** Runs the host's next frame, so its relay sends the tick's bundles (`update` is what the game calls every frame) */
+let frameMs = performance.now();
+const hostFrame = (m: MultiplayerSyncManager, own: Parameters<MultiplayerSyncManager['update']>[1] = null) => m.update((frameMs += 20), own);
 
 let clock = 1000;
 const packet = (peerId: string, over: Partial<Record<keyof NetworkVehiclePacket, unknown>> = {}) => ({
@@ -124,6 +147,36 @@ const startOf = (trackId: string) => ({
   trackId,
   grid: ['peer_host'],
 });
+
+// 0. Bundles: several cars' packets in one message --------------------------------------------------------------------
+{
+  const cars = Array.from({ length: 23 }, (_, i) => packet(`peer_${i}`, { seq: i, race: { id: 'race1', dist: 1000 + i, fin: null, best: null } }));
+  const lean = cars.map((p) => encodeState(p as unknown as StatePacketFields));
+  const full = cars.map((p) => encodeState(p as unknown as StatePacketFields, stateInfoJson(p as unknown as StatePacketFields)));
+  const one = encodeBundles(lean);
+  const decoded = one.length === 1 ? decodeBundle(one[0]) : null;
+  const memory = new StateInfoMemory();
+  for (const p of cars) memory.set(p.peerId as string, JSON.parse(stateInfoJson(p as unknown as StatePacketFields)));
+  const back = decoded?.ok ? decoded.packets.map((b) => decodeState(b, memory)) : [];
+  check('bundle: 23 cars in one message, and each comes back as it went', back.length === 23 && back.every((d, i) => d.ok && d.packet.peerId === `peer_${i}` && d.packet.seq === i && Math.abs((d.packet.pos as number[])[0] - 10) < 1e-6));
+  const singleBytes = lean.reduce((n, b) => n + b.byteLength, 0);
+  check('bundle: costs 3 bytes plus 2 a car over the packets alone', one[0].byteLength === singleBytes + 3 + 2 * 23, `${one[0].byteLength} vs ${singleBytes}`);
+  const fat = encodeBundles(full);
+  check('bundle: with every car\'s slow fields still one message under the WebRTC-safe size', fat.length === 1 && fat[0].byteLength <= MAX_BUNDLE_BYTES, `${fat.length} × ${fat[0]?.byteLength} bytes`);
+  const huge = encodeBundles(Array.from({ length: 40 }, (_, i) => encodeState(packet(`peer_${i}`) as unknown as StatePacketFields, stateInfoJson({ ...packet(`peer_${i}`), name: 'N'.repeat(300) } as unknown as StatePacketFields))));
+  const split = huge.map((b) => decodeBundle(b));
+  check('bundle: more than fits is split over several, none over the size, no car lost', huge.length > 1 && huge.every((b) => b.byteLength <= MAX_BUNDLE_BYTES) && split.reduce((n, d) => n + (d.ok ? d.packets.length : 0), 0) === 40, `${huge.length} bundles`);
+  const bytes = new Uint8Array(one[0]);
+  const older = bytes.slice();
+  older[1] = PROTOCOL_VERSION - 1;
+  const short = bytes.slice(0, bytes.length - 5);
+  const lying = bytes.slice();
+  lying[2] = 40;
+  check('bundle: another version is refused whole', (() => { const d = decodeBundle(older); return !d.ok && d.reason === 'version'; })());
+  check('bundle: a cut-off or miscounted one is refused whole', !decodeBundle(short).ok && !decodeBundle(lying).ok && statePacketsOf(short).length === 0);
+  check('bundle: a lone packet still reads as one', statePacketsOf(lean[0]).length === 1 && !isBundle(lean[0]) && isBundle(one[0]));
+  check('protocol 5: an older game\'s lone packet is refused (its first byte)', (() => { const b = new Uint8Array(lean[0]).slice(); b[0] = 4; const d = decodeState(b, memory); return !d.ok && d.reason === 'version'; })());
+}
 
 // 1. Packet validation ------------------------------------------------------------------------------------------------
 {
@@ -230,18 +283,111 @@ const startOf = (trackId: string) => ({
   const own = packet('peer_a') as unknown as StatePacketFields;
   const stray = 'x'.repeat(100);
   a.dc.onmessage?.({ data: encodeState(own, JSON.stringify({ ...JSON.parse(stateInfoJson(own)), extra: stray })) });
+  check('a guest\'s state waits for the host\'s tick', b.dc.sent.length === 0);
+  hostFrame(host);
   const raw = b.dc.sent.length === 1 ? b.dc.sent[0] : undefined;
   const relayed = stateSent(raw);
   const carried = raw instanceof ArrayBuffer && new TextDecoder().decode(raw).includes(stray);
   check('the relayed packet is the cleaned one', relayed !== null && !carried);
   b.dc.sent.length = 0;
   sendState(a, packet('peer_a', { pos: [NaN, 0, 0] }));
+  hostFrame(host);
   check('a bad packet is not relayed', b.dc.sent.length === 0);
+  // A guest never sends a bundle: one from a guest is dropped whole, its cars too
+  a.dc.onmessage?.({ data: encodeBundles([encodeState(packet('peer_a') as unknown as StatePacketFields)])[0] });
+  hostFrame(host);
+  check('a bundle from a guest is dropped (only a relay sends one)', b.dc.sent.length === 0);
 
   // Flooding: the excess is dropped
   b.dc.sent.length = 0;
+  let taken = 0;
+  const ingest = host.ingestPacket.bind(host);
+  host.ingestPacket = (pkt, ...rest) => {
+    if (pkt.peerId === 'peer_a') taken++;
+    ingest(pkt, ...rest);
+  };
   for (let k = 0; k < 200; k++) sendState(a, packet('peer_a'));
-  check('a flood is cut to the per-second budget', b.dc.sent.length <= MAX_STATE_PACKETS_PER_S, `${b.dc.sent.length} of 200 relayed`);
+  hostFrame(host);
+  check('a flood is cut to the per-second budget', taken <= MAX_STATE_PACKETS_PER_S && b.dc.sent.length === 1, `${taken} of 200 taken, ${b.dc.sent.length} relayed`);
+  host.ingestPacket = ingest;
+}
+
+// 2a. The host's relay: one bundle per guest per tick, with every car but the guest's own -------------------------------
+{
+  const host = new MultiplayerSyncManager();
+  host.hostLocal();
+  const guests = ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((g) => ({ id: `peer_${g}`, entry: connect(host, `remote_${g}`) }));
+  for (const g of guests) sendCtl(g.entry, g.id, { type: 'hello', name: g.id, code: 'GST', color: '#ff0000', ...VERSIONS });
+  for (const g of guests) g.entry.dc.sent.length = 0;
+  for (const g of guests) sendState(g.entry, packet(g.id));
+  const own = packet('ignored');
+  const { peerId: _p, timestampMs: _t, ...ownFields } = own;
+  hostFrame(host, ownFields as unknown as Parameters<MultiplayerSyncManager['update']>[1]);
+  const each = guests.map((g) => ({ messages: g.entry.dc.sent.length, cars: statesSent(g.entry.dc.sent).map((p) => p?.peerId) }));
+  check(
+    'host relay: 8 players, each guest gets ONE message a tick with the other 7 cars (the host\'s too), never its own',
+    each.every((e, k) => e.messages === 1 && e.cars.length === 7 && !e.cars.includes(guests[k].id) && e.cars.includes(host.localPeerId)),
+    JSON.stringify(each[0]),
+  );
+  for (const g of guests) g.entry.dc.sent.length = 0;
+  hostFrame(host);
+  check('host relay: nothing new, nothing sent', guests.every((g) => g.entry.dc.sent.length === 0));
+}
+
+// 2c. A big room through its server: the room server says so, the car goes to it at 20 Hz, its bundles come back ------
+{
+  let now = 50_000;
+  const guest = new MultiplayerSyncManager({ clock: () => now });
+  const g = guest as unknown as {
+    becomeGuest(): void;
+    signalVia: string;
+    signalingWs: unknown;
+    status: { mode: string };
+    takeRoomServerRelay(msg: unknown): boolean;
+    takeServerStates(data: ArrayBuffer): void;
+    peers: Map<string, unknown>;
+  };
+  g.becomeGuest();
+  const toHost = connect(guest, 'room_host');
+  const socket = { readyState: 1, sent: [] as (string | ArrayBuffer)[], send(d: string | ArrayBuffer) { this.sent.push(d); }, close() {} };
+  g.signalVia = 'server';
+  g.signalingWs = socket;
+  // Its host is known (its lobby came): the guest pings
+  (guest as unknown as { hostId: string }).hostId = 'peer_host';
+  g.status = { ...g.status, mode: 'room_guest' };
+  const own = packet('x');
+  const { peerId: _x, timestampMs: _y, ...ownFields } = own;
+  const drive = (frames: number) => {
+    for (let f = 0; f < frames; f++) {
+      now += 1000 / 60;
+      guest.update(now, ownFields as unknown as Parameters<MultiplayerSyncManager['update']>[1]);
+    }
+  };
+  drive(60);
+  const directDc = toHost.dc.sent.filter((d) => d instanceof ArrayBuffer).length;
+  check('big room: before the switch the car goes to the host over WebRTC at 60 Hz', directDc >= 58 && socket.sent.length === 0, `${directDc} on WebRTC`);
+  check('big room: the room server\'s word switches it', g.takeRoomServerRelay({ t: 'relay', mode: 'server' }) && guest.roomRelay === 'server');
+  toHost.dc.sent.length = 0;
+  toHost.ctl.sent.length = 0;
+  drive(60);
+  const viaServer = socket.sent.filter((d) => d instanceof ArrayBuffer).length;
+  check('big room: then to the room server at 20 Hz, nothing over WebRTC', viaServer >= 19 && viaServer <= 21 && toHost.dc.sent.filter((d) => d instanceof ArrayBuffer).length === 0, `${viaServer} to the server`);
+  const pings = socket.sent.filter((d) => typeof d === 'string' && d.includes('"ping"')).length;
+  check('big room: clock pings take the same path', pings >= 1 && !toHost.ctl.sent.some((d) => typeof d === 'string' && d.includes('"ping"')), `${pings} pings`);
+  const others = ['peer_s1', 'peer_s2', 'peer_s3'].map((id) => encodeState(packet(id, { timestampMs: now - 30 }) as unknown as StatePacketFields, stateInfoJson(packet(id) as unknown as StatePacketFields)));
+  g.takeServerStates(encodeBundles(others)[0]);
+  drive(1);
+  check('big room: a bundle from the room server puts its cars on the road', ['peer_s1', 'peer_s2', 'peer_s3'].every((id) => g.peers.has(id)));
+  g.takeServerStates(encodeBundles([encodeState(packet(guest.localPeerId) as unknown as StatePacketFields, stateInfoJson(packet(guest.localPeerId) as unknown as StatePacketFields))])[0]);
+  drive(1);
+  check('big room: its own car coming back is never drawn', !g.peers.has(guest.localPeerId));
+  // The socket drops: the car carries on over WebRTC, at the direct rate, until it is back
+  socket.readyState = 3;
+  socket.sent.length = 0;
+  drive(60);
+  const fallback = toHost.dc.sent.filter((d) => d instanceof ArrayBuffer).length;
+  check('big room: socket down, the car goes over WebRTC meanwhile', fallback >= 58 && socket.sent.length === 0, `${fallback} on WebRTC`);
+  check('big room: back to direct on the server\'s word', g.takeRoomServerRelay({ t: 'relay', mode: 'direct' }) && guest.roomRelay === 'direct');
 }
 
 // 2b. Versions: a guest on another version of the game is told so and not let in; a guest leaves a host on another --------

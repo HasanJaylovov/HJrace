@@ -21,7 +21,19 @@ import type { DamageLevel } from '../sim/car-damage';
 import type { CarClassId } from '../cars/car-registry';
 
 // The car state packet travels in binary (state-codec.ts); everything else is JSON
-export { decodeState, encodeState, MAX_STATE_BYTES, PROTOCOL_VERSION, stateInfoJson, StateInfoMemory } from './state-codec';
+export {
+  decodeBundle,
+  decodeState,
+  encodeBundles,
+  encodeState,
+  isBundle,
+  MAX_BUNDLE_BYTES,
+  MAX_STATE_BYTES,
+  PROTOCOL_VERSION,
+  stateInfoJson,
+  StateInfoMemory,
+  statePacketsOf,
+} from './state-codec';
 
 /** Minimum plausible qualifying lap time (ms): shared by RoomServer, wire sanitizers, host and client */
 export const MIN_QUALIFYING_LAP_MS = 10_000;

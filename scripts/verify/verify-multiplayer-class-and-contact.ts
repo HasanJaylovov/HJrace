@@ -28,6 +28,7 @@ import {
   sanitizeControl,
   stateInfoJson,
   StateInfoMemory,
+  statePacketsOf,
   VEHICLE_CLASS_BY_MODEL,
   vehicleClassOf,
   type LobbyState,
@@ -145,7 +146,7 @@ async function main() {
 
     let nowMs = lmdhSlot.startsMs - 5 * 60_000;
     const state = fakeState();
-    const server = new RaceServer(state, {} as Env, () => nowMs);
+    const server = new RaceServer(state, {} as Env, () => nowMs, 'inline');
 
     // Direct connect with ?vehicle=lc26 is refused immediately
     const f1Direct = new FakeSocket();
@@ -320,6 +321,7 @@ async function main() {
       onmessage: null,
     });
     const host = new MultiplayerSyncManager();
+    let frameMs = performance.now();
     host.hostLocal();
     check('MultiplayerSyncManager defaults collisions to "on"', host.lobby?.settings.collisions === 'on', host.lobby?.settings.collisions);
 
@@ -359,6 +361,7 @@ async function main() {
     // State packet from F1 guest is dropped and NOT relayed to gOk
     gOk.dc.sent.length = 0;
     gF1.dc.onmessage?.({ data: toBinary(makePacket('peer_f1', { vehicle: 'lc26' })) });
+    host.update((frameMs += 20), null);
     const relayedF1 = gOk.dc.sent.length;
     check('host drops and does not relay F1 state packets in LC-LMDH room', !hi.peers.has('peer_f1') && relayedF1 === 0);
 
@@ -376,7 +379,10 @@ async function main() {
     gF1.ctl.onmessage?.({ data: JSON.stringify({ ctl: { type: 'ready', ready: true }, from: 'peer_f1' }) });
     gOk.dc.sent.length = 0;
     gF1.dc.onmessage?.({ data: toBinary(makePacket('peer_f1', { vehicle: 'lc-lmdh' })) });
-    const decodedRelayed = gOk.dc.sent[0] instanceof ArrayBuffer ? decodeState(gOk.dc.sent[0], new StateInfoMemory()) : null;
+    // The host sends the guests' states on its next frame, in one bundle each
+    host.update((frameMs += 20), null);
+    const firstRelayed = gOk.dc.sent[0] instanceof ArrayBuffer ? statePacketsOf(gOk.dc.sent[0])[0] : undefined;
+    const decodedRelayed = firstRelayed ? decodeState(firstRelayed, new StateInfoMemory()) : null;
     check(
       'once guest switches to lc-lmdh, ready works and state packets are ingested & relayed',
       hi.members.get('peer_f1')?.ready === true &&
