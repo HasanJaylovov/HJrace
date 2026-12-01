@@ -279,6 +279,106 @@ export function coldTyrePlanShare(opts: {
   return Math.round(Math.max(0.5, 1 - cut) * 100) / 100;
 }
 
+/** Visible flavours of human driving error */
+export type AiMistakeKind = 'lockup' | 'missed_apex' | 'exit_snap';
+
+export interface AiMistakeEvent {
+  kind: AiMistakeKind;
+  startedAtS: number;
+  durationS: number;
+  /** 0..1 amplitude (already scaled for vehicle downforce class) */
+  severity: number;
+  /** Inside sign (+1 right, -1 left) of the corner where the error occurred */
+  cornerSide: number;
+}
+
+/**
+ * Pressure felt from a chasing rival on the same lap (0..1). Rises smoothly inside 24 m behind and increases slightly
+ * when the chaser is closing; returns 0 when clear or the car behind is dropping back rapidly.
+ */
+export function pressureFactor(rivalGapBehindM: number, closingMs: number): number {
+  if (!Number.isFinite(rivalGapBehindM) || rivalGapBehindM <= 0 || rivalGapBehindM >= 24) return 0;
+  if (closingMs < -2.5) return 0;
+  const prox = Math.max(0, Math.min(1, 1 - rivalGapBehindM / 24));
+  const rateBoost = Math.max(0.65, Math.min(1.25, 0.65 + 0.12 * Math.max(0, closingMs)));
+  return Math.max(0, Math.min(1, prox * rateBoost));
+}
+
+/**
+ * Rolls whether a driver commits a visible, recoverable mistake under close racing pressure this step.
+ * Scales with pressure × (1 − consistency) × skill headroom (vanishes for Alien-level drivers so high-skill runs stay
+ * crisp) and picks a contextually appropriate flavour (braking lockup, mid-corner missed apex, or exit snap-and-lift)
+ * with gentler amplitudes on high-downforce open-wheelers.
+ */
+export function rollPressureMistake(opts: {
+  dt: number;
+  nowS: number;
+  pressure: number;
+  consistency: number;
+  skill: number;
+  inCorner: boolean;
+  approachingCorner: boolean;
+  braking: boolean;
+  acceleratingExit: boolean;
+  speedMs: number;
+  highDownforce: boolean;
+  insideSign: number;
+  rng: () => number;
+}): AiMistakeEvent | null {
+  const { dt, nowS, pressure, consistency, skill, inCorner, approachingCorner, braking, acceleratingExit, speedMs, highDownforce, insideSign, rng } = opts;
+  if (dt <= 0 || pressure <= 0.15 || speedMs < 16) return null;
+  const skillFactor = Math.max(0, Math.min(1.4, (95 - skill) / 65));
+  if (skillFactor <= 0) return null;
+  const nerves = Math.max(0.05, 1 - Math.max(0, Math.min(1, consistency)));
+  const lambda = 0.045 * pressure * nerves * skillFactor;
+  const p = 1 - Math.exp(-lambda * dt);
+  if (rng() >= p) return null;
+
+  let kind: AiMistakeKind | null = null;
+  if (braking && approachingCorner && speedMs > 28 && insideSign !== 0) {
+    kind = 'lockup';
+  } else if (inCorner && insideSign !== 0) {
+    kind = 'missed_apex';
+  } else if (acceleratingExit && speedMs > 18) {
+    kind = 'exit_snap';
+  }
+  if (!kind) return null;
+
+  const classScale = highDownforce ? 0.65 : 1.0;
+  const severity = Math.max(0.25, Math.min(1.0, (0.45 + 0.55 * rng()) * classScale * (0.7 + 0.3 * pressure)));
+  const durationS =
+    kind === 'lockup' ? 1.1 + 0.6 * rng() : kind === 'missed_apex' ? 0.9 + 0.5 * rng() : 0.45 + 0.3 * rng();
+  const cornerSide = insideSign !== 0 ? Math.sign(insideSign) : rng() < 0.5 ? 1 : -1;
+  return { kind, startedAtS: nowS, durationS, severity, cornerSide };
+}
+
+/** Smooth lateral offset (m, + right) and pace multiplier for an active human driving mistake */
+export function mistakeModifiersAt(ev: AiMistakeEvent, nowS: number): { paceMult: number; latOffsetM: number; active: boolean } {
+  const u = (nowS - ev.startedAtS) / Math.max(0.1, ev.durationS);
+  if (u < 0 || u >= 1) return { paceMult: 1, latOffsetM: 0, active: false };
+  const env = Math.sin(Math.PI * u);
+  if (ev.kind === 'lockup') {
+    return {
+      paceMult: 1 - (0.03 + 0.04 * ev.severity) * env,
+      latOffsetM: -ev.cornerSide * (0.85 + 0.75 * ev.severity) * env,
+      active: true,
+    };
+  }
+  if (ev.kind === 'missed_apex') {
+    return {
+      paceMult: 1 - (0.02 + 0.03 * ev.severity) * env,
+      latOffsetM: -ev.cornerSide * (0.65 + 0.65 * ev.severity) * env,
+      active: true,
+    };
+  }
+  // exit_snap: brief counter-steer wiggle and throttle lift to gather the rear
+  return {
+    paceMult: 1 - (0.05 + 0.06 * ev.severity) * env,
+    latOffsetM: ev.cornerSide * (0.25 + 0.35 * ev.severity) * Math.sin(Math.PI * 2 * u) * (1 - u),
+    active: true,
+  };
+}
+
 /** Per AI car: what it remembers between frames for its racecraft */
 export class RacecraftMemory {
   /** Alongside, per other car's id */

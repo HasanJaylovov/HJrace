@@ -58,11 +58,16 @@ import {
   hazardLine,
   inYellowZone,
   isHazardSpeed,
+  mistakeModifiersAt,
   overlapNow,
   ownsCorner,
   passFeasible,
+  pressureFactor,
   RacecraftMemory,
+  rollPressureMistake,
   travelM,
+  type AiMistakeEvent,
+  type AiMistakeKind,
 } from '@/lib/sim/ai-racecraft';
 import { RaceIncidents } from '@/lib/sim/race-incidents';
 import { YellowPassJudge, type PassCar, type YellowLevel } from '@/lib/sim/yellow-passes';
@@ -665,6 +670,11 @@ interface FieldCar {
   /** This lap's braking-point error per corner (share of braking held back), and the corner of a mistake (-1: none) */
   cornerBrakeErr: Float32Array;
   mistakeCorner: number;
+  mistakeKind: AiMistakeKind;
+  /** Live pressure-driven driving mistake currently playing out (null when clean) */
+  activeMistake: AiMistakeEvent | null;
+  /** Earliest race time (s) this car may roll another live mistake */
+  nextMistakeAtS: number;
   stats: AiCarStats;
   wasOff: boolean;
   lastWallMs: number;
@@ -1330,11 +1340,15 @@ export class AiOpponentField implements AiRace {
     for (let k = 0; k < car.cornerBrakeErr.length; k++) {
       car.cornerBrakeErr[k] = Math.max(0, gaussian(car.rng) * m.cornerBrakeSigma * spread);
     }
-    // A proper mistake (into one corner too hot); its chance is rated at the default consistency 0.85. None on the
-    // in-lap after the flag, which would otherwise still count in the race's mistake stats
+    // A proper mistake (into one corner too hot, late lockup, or exit snap); its chance is rated at the default
+    // consistency 0.85. None on the in-lap after the flag, which would otherwise still count in the race's mistake stats
     const mistake = car.finishTimeS === null && car.rng() < m.mistakesPerLap * (spread / 0.15);
     car.mistakeCorner = mistake && this.corners.length ? Math.floor(car.rng() * this.corners.length) : -1;
-    if (car.mistakeCorner >= 0) car.stats.mistakes++;
+    if (car.mistakeCorner >= 0) {
+      const r = car.rng();
+      car.mistakeKind = r < 0.35 ? 'lockup' : r < 0.75 ? 'missed_apex' : 'exit_snap';
+      car.stats.mistakes++;
+    }
     this.rebuildTarget(car);
     this.refreshPlan(car);
     this.planStop(car);
@@ -1355,9 +1369,17 @@ export class AiOpponentField implements AiRace {
         const learnt = learner ? learner.offsetsAt(s) : null;
         // Empty until startRace sizes it (setSkill can rebuild the target before that): no error rather than NaN
         const err = k >= 0 ? (car.cornerBrakeErr[k] ?? 0) : 0;
-        const hot = k >= 0 && k === car.mistakeCorner ? MISTAKE_APEX_SCALE : 1;
+        const isMistakeCorner = k >= 0 && k === car.mistakeCorner;
+        const hot = isMistakeCorner
+          ? car.mistakeKind === 'exit_snap'
+            ? 0.96
+            : car.mistakeKind === 'lockup'
+              ? 1.04
+              : MISTAKE_APEX_SCALE
+          : 1;
+        const lockBrakeErr = isMistakeCorner && car.mistakeKind === 'lockup' ? -0.04 : 0;
         return {
-          brakeMargin: T.at('brakeMargin', s) + m.brakeMarginAdd + (learnt?.brakeMargin ?? 0) + err,
+          brakeMargin: Math.max(0, T.at('brakeMargin', s) + m.brakeMarginAdd + (learnt?.brakeMargin ?? 0) + err + lockBrakeErr),
           apexScale: T.at('apexSpeedScale', s) * m.apexMult * (1 + (learnt?.apex ?? 0)) * hot,
           bumpCaution: T.at('bumpCaution', s),
         };
@@ -1595,6 +1617,9 @@ export class AiOpponentField implements AiRace {
       car.rng = seededRng(this.seed ^ hashString(car.code));
       car.cornerBrakeErr = new Float32Array(this.corners.length);
       car.mistakeCorner = -1;
+      car.mistakeKind = 'missed_apex';
+      car.activeMistake = null;
+      car.nextMistakeAtS = 0;
       car.stats = emptyStats();
       car.wasOff = false;
       car.lastWallMs = sim.telemetry.f12026?.wallImpact?.atMs ?? 0;
@@ -1837,6 +1862,9 @@ export class AiOpponentField implements AiRace {
       rng: Math.random,
       cornerBrakeErr: new Float32Array(0),
       mistakeCorner: -1,
+      mistakeKind: 'missed_apex',
+      activeMistake: null,
+      nextMistakeAtS: 0,
       stats: emptyStats(),
       wasOff: false,
       lastWallMs: 0,
@@ -1960,6 +1988,9 @@ export class AiOpponentField implements AiRace {
         car.rng = seededRng(this.seed ^ hashString(car.code));
         car.cornerBrakeErr = new Float32Array(this.corners.length);
         car.mistakeCorner = -1;
+        car.mistakeKind = 'missed_apex';
+        car.activeMistake = null;
+        car.nextMistakeAtS = 0;
         car.stats = emptyStats();
         car.wasOff = false;
         car.lastWallMs = car.ai.telemetry.f12026?.wallImpact?.atMs ?? 0;
@@ -2571,6 +2602,8 @@ export class AiOpponentField implements AiRace {
       let aheadGap = Infinity;
       let attacker: FieldCar | null = null;
       let attackerGap = Infinity;
+      let rivalBehindGap = Infinity;
+      let rivalBehindClosing = -Infinity;
       let anyAlongside = false;
       let alongsideAhead: FieldCar | null = null;
       let squeezedBy: FieldCar | null = null;
@@ -2644,6 +2677,11 @@ export class AiOpponentField implements AiRace {
           attacker = other;
           attackerGap = -ds;
         }
+        // Same-lap rival right behind: feeds nerves-under-pressure error odds (excludes lapped cars)
+        if (ds < 0 && ds > -26 && -ds < rivalBehindGap && Math.abs(other.distM - car.distM) < 0.5 * L) {
+          rivalBehindGap = -ds;
+          rivalBehindClosing = closingOnMe;
+        }
         // Blue flag: a car a lap (or more) up, coming up behind (closest lapper within 110 m)
         if (ds < 0 && ds > -110 && -ds < lapperGap && other.distM > car.distM + 0.5 * L && !other.retired && other.finishTimeS === null) {
           lapper = other;
@@ -2716,8 +2754,9 @@ export class AiOpponentField implements AiRace {
       const insideSign = Math.sign(kNext);
       const defInsideSign = Math.sign(defKNext);
       const inCorner = Math.abs(kHere) > 0.004;
+      const exitedCorner = craft.wasInCorner && !inCorner;
       // A new straight after exiting a corner: the single-move defence count resets cleanly
-      if (craft.wasInCorner && !inCorner) craft.defendMoves = 0;
+      if (exitedCorner) craft.defendMoves = 0;
       craft.wasInCorner = inCorner;
       if (craft.commitSide !== 0 && wrapHalf(me.sMeters - craft.commitUntilS, L) > 0) craft.commitSide = 0;
 
@@ -3100,6 +3139,58 @@ export class AiOpponentField implements AiRace {
           speedCap = Math.min(speedCap, followCapMs(ahead.sim, aheadGap - CAR_LEN_M, this.rc, this.followStopDecelMs2, this.dryFollowStopDecelMs2));
         }
       }
+      // Pressure-driven visible mistakes (lockup / missed apex / exit snap): never on opening lap, under yellow,
+      // in pits, or when recovering; lateral drift is suppressed when alongside another car or avoiding a hazard.
+      if (
+        !pilot &&
+        !yellow &&
+        car.clock.lapsDone >= 1 &&
+        car.finishTimeS === null &&
+        car.control?.racing !== false &&
+        !car.activeMistake &&
+        this.raceTimeS >= car.nextMistakeAtS
+      ) {
+        const pressure = pressureFactor(rivalBehindGap, rivalBehindClosing);
+        if (pressure > 0.15) {
+          const ev = rollPressureMistake({
+            dt,
+            nowS: this.raceTimeS,
+            pressure,
+            consistency: clamp(T.params.consistency + car.consistencyBias, 0, 1),
+            skill: this.skillLevel,
+            inCorner,
+            approachingCorner: Number.isFinite(distToCorner) && distToCorner < 140,
+            braking: me.telemetry.brake > 0.25,
+            acceleratingExit: (exitedCorner || (inCorner && Math.abs(kHere) < 0.008)) && me.telemetry.throttle > 0.6 && me.telemetry.brake < 0.05,
+            speedMs: me.vxMs,
+            highDownforce: this.classId === 'f1-2026' || me.racingLineId === 'f1',
+            insideSign: insideSign || Math.sign(kHere),
+            rng: car.rng,
+          });
+          if (ev) {
+            car.activeMistake = ev;
+            car.nextMistakeAtS = this.raceTimeS + 14;
+            car.stats.mistakes++;
+          }
+        }
+      }
+      let mistakePaceMult = 1;
+      let mistakeLatM = 0;
+      if (car.activeMistake) {
+        const mm = mistakeModifiersAt(car.activeMistake, this.raceTimeS);
+        if (!mm.active) {
+          car.activeMistake = null;
+        } else {
+          mistakePaceMult = mm.paceMult;
+          if (!anyAlongside && !hazard && roomFor === null && !sandwiched) {
+            mistakeLatM = mm.latOffsetM;
+          }
+        }
+      }
+      if (mistakeLatM !== 0 && !pilot) {
+        const wantLat = clamp(line + biasTarget + mistakeLatM, -(half - 0.55), half - 0.55);
+        biasTarget = wantLat - line;
+      }
       // (an urgent move for a car whose moves are held to its tyres: room the path check asks for, a hazard, the player)
       const urgent = biasRate >= AVOID_RATE_MS || (roomFor !== null && (roomFor.isPlayer || roomFor.remote) && targetLat === roomLat);
       if (!pilot && this.localPlanner && me.aiPlan && car.control?.racing !== false && this.trafficNear(car)) {
@@ -3167,7 +3258,7 @@ export class AiOpponentField implements AiRace {
       const pastReach = this.rc.alongsideReachM > 0 ? Math.max(0, Math.abs(car.biasM) - cornerReach) : 0;
       const planOffLine = me.aiPlan && this.rc.planOffLinePace > 0 && tracksOwnPlanChecks(me.vehicleId ?? '') ? 1 - this.rc.planOffLinePace * Math.abs(car.biasM) : 1;
       const offLine = (me.aiPlan ? planOffLine : 1 - 0.012 * Math.abs(car.biasM)) * (1 - 0.015 * pastReach);
-      me.aiPaceScale = Math.min(me.aiPlan ? 1.03 : 1.035, planned * attackPush) * offLine * dirtyAirPenalty * yellowLift * blueLift;
+      me.aiPaceScale = Math.min(me.aiPlan ? 1.03 : 1.035, planned * attackPush) * offLine * dirtyAirPenalty * yellowLift * blueLift * mistakePaceMult;
       me.aiSpeedCapMs = speedCap;
       me.aiTopSpeedOpen = yellowLift === 1 && blueLift === 1;
       car.hooks?.setSteerGain(T.at('steerGain', me.sMeters));
