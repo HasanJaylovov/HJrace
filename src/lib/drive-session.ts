@@ -437,6 +437,8 @@ const WARMUP_UPLOAD_BYTES_GENTLE = 24 * 1024 * 1024;
 const BACKGROUND_LOSS_GRACE_MS = 5000;
 /** WebGL: how long the lights' compile for new conditions may hold the drive before the frames are left to do it (ms) */
 const RELIGHT_GIVE_UP_MS = 45_000;
+/** The longest the loading or a graphics cover waits for programs it made to link off the main thread (ms) */
+const LINK_WAIT_MAX_MS = 30_000;
 /** How long the warm-up waits for the physical sky's precompute after its own work is done (ms) */
 const SKY_WARMUP_WAIT_MS = 1000;
 /**
@@ -4804,12 +4806,24 @@ export class DriveSession {
       const sky = env.physicalSky;
       return sky ? `${sky.ready}|${sky.showing}|${sky.cloudsActive}|${sky.aerialActive}` : "";
     };
+    type LinkingProgram = { isReady?: () => boolean; getUniforms?: () => unknown };
+    /** WebGL: the renderer's programs (none on WebGPU) */
+    const programList = (): readonly LinkingProgram[] => (renderer.info as unknown as { programs?: readonly LinkingProgram[] | null }).programs ?? [];
     const programsLinking = (): boolean => {
       if (!parallelLinks) return false;
-      const programs = (renderer.info as unknown as { programs?: readonly { isReady?: () => boolean }[] | null }).programs;
-      if (!programs) return false;
-      for (const p of programs) if (p.isReady && !p.isReady()) return true;
+      for (const p of programList()) if (p.isReady && !p.isReady()) return true;
       return false;
+    };
+    /**
+     * `made` linked, waited for a frame at a time (parallel compile), for at most LINK_WAIT_MAX_MS: a link that never
+     * reports itself done (a lost context) is left to its draw rather than holding the loading or a cover for ever
+     */
+    const linksDone = async (made: readonly LinkingProgram[], stop: () => boolean, eachFrame?: () => void): Promise<void> => {
+      const until = performance.now() + LINK_WAIT_MAX_MS;
+      while (made.some((p) => p.isReady && !p.isReady()) && !stop() && performance.now() < until) {
+        eachFrame?.();
+        await afterPaint();
+      }
     };
     /** The shaders' row on the loading screen (0-1), never going back */
     let shaderBarAt = 0;
@@ -5344,6 +5358,26 @@ export class DriveSession {
         await compileView(renderer, scene, all, { target, stop, progress });
         await compileProbeView(stop, progress);
         await compileShadowViews(all, stop, progress);
+        // The post chain's and the sky's passes too (their programs follow the preset: the AO, the clouds, the merged
+        // effect pass): compiled as the next frame would draw them, then linked behind the cover, with parallel compile
+        // waited for a frame at a time, without it (Firefox) one program a frame (each read links it), rather than in
+        // the first frame after the cover (a 3.9 s frame there on a Medium to Low switch in Firefox)
+        if (!prepared && !stop()) {
+          const before = new Set(programList());
+          env.update(physics.worldPosition, camera);
+          compileDrawn(renderer, () => postFx.render(0));
+          compileDrawn(renderer, () => postFx.render(0));
+          const made = programList().filter((p) => !before.has(p));
+          if (parallelLinks) await linksDone(made, stop, progress);
+          else {
+            for (const p of made) {
+              if (stop()) break;
+              p.getUniforms?.();
+              progress();
+              await afterPaint();
+            }
+          }
+        }
       })();
       // A compile that stops getting anywhere (a context lost meanwhile polls for ever) is given up on: the frames do
       // the rest. The pieces' compile counts from its last piece, the whole one from its start
@@ -5397,9 +5431,10 @@ export class DriveSession {
           env.update(physics.worldPosition, camera);
           // Twice: a pass may change its material's defines in its first run (a post pass rebuilds its shader when an
           // effect's settings moved), which the second compiles
+          const before = new Set(programList());
           compileDrawn(renderer, draw);
           compileDrawn(renderer, draw);
-          while (programsLinking() && !stop()) await afterPaint();
+          await linksDone(programList().filter((p) => !before.has(p)), stop);
           if (skyKey() === key) break;
         }
       };
