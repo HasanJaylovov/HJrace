@@ -94,6 +94,8 @@ const patched = new Set<THREE.Material>();
 const PATCHED_FN = Symbol("lcCarSurface");
 
 const ZERO4 = new THREE.Vector4(0, 0, 0, 0);
+/** Pixels whose beads or flakes come to nothing skip working them out (shader-levers.ts `carpbr`) */
+const LEVER_CARPBR = leverOn("carpbr");
 
 const RESCAN_MS = 1500;
 
@@ -212,13 +214,17 @@ const WET_GLSL = /* glsl */ `
 		// Beads where a pixel still sees them (a few mm); further off only the gloss
 		vec3 lcFw = fwidth( vLcSurfObj );
 		float lcNear = 1.0 - smoothstep( 0.0025, 0.007, max( lcFw.x, max( lcFw.y, lcFw.z ) ) );
+		float lcH = 0.0;
+		${LEVER_CARPBR ? "if ( lcNear > 0.0 ) {" : "{"}
+		// (a pixel too far for beads has a height of 0 either way: the derivatives below stay out of the branch)
 		float lcCover = smoothstep( 0.15, 0.7, lcWet ) * ( 1.0 - 0.75 * lcAir );
 		float lcB = max( lcBead( vLcSurfObj, 0.014, lcCover * 0.75, 0.0 ), lcBead( vLcSurfObj + 0.0031, 0.0065, lcCover * 0.6, 17.0 ) );
 		float lcHt = dot( vLcGrimePlane.xyz, vLcSurfWorld ) + vLcGrimePlane.w;
 		float lcR = lcRivulet( vLcSurfObj.x + vLcSurfObj.y + vLcSurfObj.z, lcHt, lcCover * 0.7 );
-		float lcH = ( lcFlat * lcB + lcSide * max( lcR, lcB * 0.5 ) ) * lcNear;
+		lcH = ( lcFlat * lcB + lcSide * max( lcR, lcB * 0.5 ) ) * lcNear;
 		// At speed: a sheet the air ripples
 		lcH += lcAir * lcWet * lcFlat * lcValueNoise( vLcSurfObj * 45.0 ) * 0.00025 * lcNear;
+		}
 		vec2 lcDH = vec2( dFdx( lcH ), dFdy( lcH ) );
 		normal = lcWetPerturb( - vViewPosition, normal, lcDH, faceDirection );
 		#ifdef USE_CLEARCOAT
@@ -338,11 +344,14 @@ const PAINT_GLSL = /* glsl */ `#include <clearcoat_normal_fragment_maps>
 		#endif
 		// Flakes in cells about a pixel across (never under 0.25 mm), fixed to the body; about two cells in five hold
 		// a flake that catches the light, each tilted its own way off the surface
+		// (past 45 m, or with no flake in the paint, the amount is 0 and the glint reads none of it)
+		${LEVER_CARPBR ? "if ( uLcPaint.x > 0.0 && length( vViewPosition ) < 45.0 ) {" : "{"}
 		float lcCell = 0.00025 * exp2( ceil( log2( max( lcFoot * 1.5, 0.00025 ) / 0.00025 ) ) );
 		vec3 lcR = lcHash33( floor( vLcSurfObj / lcCell ) + 0.5 );
 		lcFlakeN = normalize( normal + ( lcHash33( lcR * 91.7 ) - 0.5 ) * 0.5 );
 		lcFlakeAmt = uLcPaint.x * ( 0.25 + 0.75 * metalnessFactor ) * step( 0.6, lcR.x ) * ( 1.0 - smoothstep( 12.0, 45.0, length( vViewPosition ) ) ) * ( 1.0 - lcDirt );
 		lcFlakeTint = mix( vec3( 1.0 ), diffuseColor.rgb / max( max( diffuseColor.r, max( diffuseColor.g, diffuseColor.b ) ), 1e-3 ), 0.5 );
+		}
 	}`;
 
 /** The flake's glint, in each direct light's own (shadowed) colour */

@@ -15,9 +15,11 @@
  *   uniforms   the cars' per-draw dirt / wetness and lamp light (car-surface.ts, car-lamp-light.ts) forced into the
  *              shared materials' programs only where the previous draw had the same material with other values, not
  *              by a program reset round every draw (CPU)
+ *   carpbr     the car paint: a pixel too far for rain beads (most of every car beyond a few metres) skips the beads,
+ *              rivulets and the air's ripple noise, and one past 45 m (or a paint without flakes) skips the flakes
  */
 
-export type ShaderLever = "shadow" | "shadowfar" | "spot" | "wetlamps" | "asphalt" | "uniforms";
+export type ShaderLever = "shadow" | "shadowfar" | "spot" | "wetlamps" | "asphalt" | "uniforms" | "carpbr";
 
 const cache = new Map<ShaderLever, boolean>();
 
