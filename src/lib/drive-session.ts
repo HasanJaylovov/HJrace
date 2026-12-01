@@ -51,6 +51,7 @@ import {
   nightShareOf,
 } from "@/lib/render/golden-hour-environment";
 import { createVenueNightLighting, type VenueNightLighting } from "@/lib/render/venue-night-lighting";
+import { attachCircuitScreens, type CircuitScreens } from "@/lib/render/circuit-screens";
 import { applyCircuitNightLights, circuitNightSpec } from "@/lib/render/circuit-night-lights";
 import { FlashTimer, HeadlightButton } from "@/lib/input/headlight-button";
 import { lightCarByLamps, prepareCarForLamps } from "@/lib/render/car-lamp-light";
@@ -1820,6 +1821,8 @@ export class DriveSession {
     // A circuit raced under lights: its floodlit night (masts, lit tunnels, the model's glowing light sources),
     // or one whose own model has lamps (street lamps, light poles): they glow and light the ground round them
     let venueNight: VenueNightLighting | null = null;
+    /** The circuit's video screens (circuit-screens.ts): set up once its model is in */
+    let circuitScreens: CircuitScreens | null = null;
     const lampSpec = track.nightLighting ? null : circuitNightSpec(trackId);
     /**
      * Sets the night lighting up once the circuit's model is in. A circuit with lamps of its own waits until its
@@ -1861,6 +1864,8 @@ export class DriveSession {
       trackRoot = root;
       ensureVenueNight(root);
       ensureOpponentBeams(root);
+      // before the shader warm-up: the screens' materials compile for their video texture
+      circuitScreens = attachCircuitScreens(root, trackId, { quality: settings.graphics.quality, stillsOnly: touchGraphics });
       physics.attachTrackRoot?.(root);
       aiFieldOf(raceNow())?.attachTrackRoot(root);
       aiFieldSpare?.field.attachTrackRoot(root);
@@ -2113,6 +2118,7 @@ export class DriveSession {
       const plan = level > 0 ? planAt(g.quality, g.renderScale, level, opts) : presetPlan(g.quality, g.renderScale, opts);
       applyGraphicsQuality(renderer, postFx, env, plan);
       venueNight?.setQuality(g.quality);
+      circuitScreens?.setQuality(g.quality);
       visualFx.setGraphicsQuality(g.quality);
       rainFx.setQuality(g.quality, plan.renderScale);
       headlightCones.setQuality(g.quality);
@@ -5820,6 +5826,7 @@ export class DriveSession {
           light: skyLight,
         });
         env.update(physics.worldPosition, camera);
+        circuitScreens?.update(camera, nowMs);
         startupMonitor?.begin();
         // Not in the aerial tour or while paused (once primed): reflections are static when the scene is frozen
         // The garage stands in for the circuit behind the menus (the title screen, its showroom and the first-run setup),
@@ -6094,6 +6101,7 @@ export class DriveSession {
       postFx.dispose();
       reflectionProbe.dispose();
       venueNight?.dispose();
+      circuitScreens?.dispose();
       opponentBeams?.dispose();
       env.dispose();
       rainFx.dispose();
