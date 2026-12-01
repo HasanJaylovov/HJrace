@@ -155,7 +155,8 @@ console.log('\n== 2. Aero package tooltips & i18n');
     'Segmented passes option title tooltips and EngineersGarage wires aero package tooltips + active hint',
     segSrc.includes('title?: string') &&
       segSrc.includes('title={o.title}') &&
-      garageSrc.includes('hint={tx(AERO_PRESET_HINT[p.aeroPreset])}') &&
+      // (a time trial's lock shows its own hint in place of the package's)
+      garageSrc.includes('tx(AERO_PRESET_HINT[p.aeroPreset])') &&
       garageSrc.includes('title: tx("lowDownforceHint")') &&
       garageSrc.includes('title: tx("balancedHint")') &&
       garageSrc.includes('title: tx("highDownforceHint")'),
