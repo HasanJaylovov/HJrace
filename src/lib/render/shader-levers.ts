@@ -18,9 +18,12 @@
  *              (texture-anisotropy.ts): no gain on the M4 Max, a softer distant road on Low; for timing on a weak GPU
  *   floodform  the floodlights on the cars (flood-lights.ts): a block per lamp slot behind the count, not a loop
  *   wetform    the wet road's lamp streaks and beam sheen (asphalt-sheen.ts): a block per slot, not a loop
+ *   prepass    (perf/webgl-perf-8) the circuit and the player's car drawn depth-only before the scene into High's MSAA
+ *              buffer on an Apple GPU (depth-prepass.ts); `?lever-prepass=on` turns it on elsewhere too (WebGL), for
+ *              timing on Windows
  */
 
-export type ShaderLever = "shadow" | "spot" | "asphalt" | "uniforms" | "carpbr" | "aniso" | "floodform" | "wetform";
+export type ShaderLever = "shadow" | "spot" | "asphalt" | "uniforms" | "carpbr" | "aniso" | "floodform" | "wetform" | "prepass";
 
 const cache = new Map<ShaderLever, boolean>();
 

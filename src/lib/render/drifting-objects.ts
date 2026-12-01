@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { markMovesVertices } from "./depth-prepass";
 import { applyNodePatch, carryNodePatches, widenAttributeForNodes } from "./node-patches";
 import { patchShader } from "./shader-patch";
 
@@ -135,6 +136,7 @@ export function attachDriftingObjects(root: THREE.Object3D): DriftingObjects | n
         shader.vertexShader = patchShader(shader.vertexShader, VERTEX_PATCHES, "drifting-objects");
       };
       m.customProgramCacheKey = () => `${prevKey}|drift-v1`;
+      markMovesVertices(m);
       m.needsUpdate = true;
       applyNodePatch("drifting-objects", m, offsets, DRIFT_SLOTS);
       return m;

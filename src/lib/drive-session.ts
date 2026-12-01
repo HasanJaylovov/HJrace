@@ -74,6 +74,8 @@ import { createCrowds, crowdsRequested, type CrowdTier, type Crowds } from "@/li
 import { createFlagPanels, flagPanelsRequested, type FlagCarPose, type FlagPanels } from "@/lib/render/flag-panels";
 import { FlashTimer, HeadlightButton } from "@/lib/input/headlight-button";
 import { lightCarByLamps, prepareCarForLamps } from "@/lib/render/car-lamp-light";
+import { leverOn, leverOptIn } from "@/lib/render/shader-levers";
+import { createDepthPrepass } from "@/lib/render/depth-prepass";
 import { createOpponentBeams, MAX_BEAMS, type OpponentBeams } from "@/lib/render/opponent-beams";
 import type { NightLightsGpu } from "@/lib/render/night-lights-gpu";
 import { sameConditions, type SessionConditions } from "@/lib/sim/weather";
@@ -183,7 +185,7 @@ import { compileBusy, compileIdle, compileProgress, compileRunning, compileWaiti
 import { opponentPoolsUnder } from "@/lib/render/opponent-instanced-pool";
 import { perCarCopiesMade } from "@/lib/render/car-pool-source";
 import { carFxPoolsUnder } from "@/lib/render/car-fx-pool";
-import { afterPaint, compileDrawn, compileShadowCasters, compileView, firstUsesAhead, hasParallelCompile } from "@/lib/render/compile-slices";
+import { afterPaint, compileDrawn, compileShadowCasters, compileView, compilingDrawn, firstUsesAhead, hasParallelCompile } from "@/lib/render/compile-slices";
 import { createBarePostFx } from "@/lib/render/bare-post";
 import { makeWetLamp, pickWetRoadBeams, pickWetRoadLamps, WET_BEAMS_BY_QUALITY, WET_LAMPS_BY_QUALITY, type WetLamp } from "@/lib/render/wet-road-lamps";
 import { StartupMonitor } from "@/lib/render/startup-monitor";
@@ -2014,12 +2016,18 @@ export class DriveSession {
     // HUD rate always agree (and phones never allocate a 4x MSAA renderbuffer at startup).
     const touchGraphics = mobileClassGpu();
     markLoad("session: post chain", programCount());
+    // The circuit and the player's car drawn depth-only first into High's multisampled scene buffer on an Apple GPU,
+    // where ANGLE's multisampled draws shade every hidden layer (depth-prepass.ts; `?lever-prepass=off|on`,
+    // shader-levers.ts). WebGL only
+    const depthPrepass =
+      !webgpuKit && !bare && !touchGraphics && (leverOptIn("prepass") || (leverOn("prepass") && /apple/i.test(gpuName ?? ""))) ? createDepthPrepass(compilingDrawn) : null;
     const postFx = webgpuKit
       ? webgpuKit.createPostFx(renderer, scene, camera, { look: POST_LOOK, touch: touchGraphics, multisampling: touchGraphics ? 0 : undefined })
       : bare
       ? createBarePostFx(renderer, scene, camera)
       : createPostFx(renderer, scene, camera, {
           multisampling: touchGraphics ? 0 : undefined,
+          depthPrepass,
         });
     // The colour grade's look for the weather, the time and the circuit (grade-lut.ts), baked as they change
     const gradeLut = createGradeLut();
@@ -2471,6 +2479,7 @@ export class DriveSession {
     void builtCircuit.trackRoot.then((root) => {
       if (disposed) return;
       trackRoot = root;
+      depthPrepass?.setRoot(root);
       // A circuit baked with occlusion (scripts/tracks/bake-ao.mjs) draws it; one without draws as before
       if (lightingOn("bakedao") && installVertexOcclusion([root], BAKED_AO.directShare)) console.info("[light] baked occlusion on the circuit");
       ensureVenueNight(root);
@@ -2607,6 +2616,7 @@ export class DriveSession {
       reflectionProbe.track(rig.root);
       addContactShadow(rig.root, def.physics);
       scene.add(rig.root);
+      depthPrepass?.setCar(rig.root);
       return rig;
     };
     let carRig = createCarRig(carIdNow);
@@ -3143,6 +3153,11 @@ export class DriveSession {
         planPatch = { ...patch };
         this.applyGraphics();
         return planNow;
+      };
+      // Switches for A/B frame times in one session: the depth pre-pass (depth-prepass.ts), with or without the car
+      (window as unknown as { __lcKnob?: unknown }).__lcKnob = {
+        prepass: (on: boolean) => (depthPrepass ? (depthPrepass.enabled = on) : null),
+        prepassCar: (on: boolean) => (depthPrepass ? (depthPrepass.withCar = on) : null),
       };
     }
     // Carried in from the last session: this one ending without a step leaves the next one rung better again
@@ -8461,6 +8476,7 @@ export class DriveSession {
       headlightCones.dispose();
       unsubscribeCarSkins();
       postFx.dispose();
+      depthPrepass?.dispose();
       gradeLut.dispose();
       // The wet road's probe uniform is shared module state: it must not hand this renderer's map to the next session
       setWetRoadProbe(null, scene.position, 0);

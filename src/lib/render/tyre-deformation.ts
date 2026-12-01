@@ -29,6 +29,7 @@
  * deflection is `axleDropM`: the rig puts the hub (R − d) from the road, so the flat patch lands on it.
  */
 import * as THREE from 'three';
+import { markMovesVertices } from './depth-prepass';
 import type { TireCompound } from '@/types/f1';
 import type { TyreVisualState } from '../sim/simulator-car';
 import { createPirelliSidewall, loadSidewallTexture } from './pirelli-sidewall';
@@ -339,6 +340,8 @@ export function installTyreDeformation(
   const poolLook = look ? createTyreLookUniforms(unloaded, halfWidth) : null;
   if (look) followFieldTyreLook(look);
   if (poolLook) followFieldTyreLook(poolLook);
+  // (its vertex stage deforms the tyre: the depth pre-pass leaves it out)
+  markMovesVertices(material);
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = injectDeform(shader.vertexShader, true);
@@ -493,6 +496,7 @@ export function tyrePoolMaterial(material: THREE.Material): THREE.Material | nul
     const m = spec.original.clone();
     m.map = map;
     m.onBeforeCompile = spec.patch;
+    markMovesVertices(m);
     const programKey = `${spec.key.split('|')[0]}-pool`;
     m.customProgramCacheKey = () => programKey;
     spec.nodePatches(m);
