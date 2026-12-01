@@ -151,6 +151,15 @@
       "challengeEnded": "Diese Wochenchallenge ist vorbei",
       "challengeRules": "Diese Runde wurde nicht nach den Regeln der Wochenchallenge gefahren",
       "permanentChallengeRules": "Diese Runde wurde nicht nach den Regeln dieser Challenge gefahren",
+      "challengeCircuit": "Diese Runde wurde auf einer anderen Strecke als der der Challenge gefahren",
+      "challengeCar": "Diese Runde wurde mit einem anderen Auto als dem der Challenge gefahren",
+      "challengeConditions": "Diese Runde gibt nicht an, womit sie gefahren wurde",
+      "challengePhysics": "Diese Runde stammt aus einer anderen Version der Physik oder der Strecke als die Challenge",
+      "challengeSurface": "Diese Runde wurde nicht auf trockener Strecke gefahren",
+      "challengeCompound": "Diese Runde wurde nicht auf dem Reifen der Challenge gefahren",
+      "challengeAssists": "Diese Runde wurde nicht mit den Fahrhilfen der Challenge gefahren",
+      "challengeRealism": "Diese Runde wurde nicht mit dem Realismus der Challenge gefahren",
+      "challengeFixedSetup": "Die Challenge dieser Woche wird mit festem Setup gefahren: Aktualisiere das Spiel, um Runden in ihre Bestenliste zu bringen",
       "tooFewSamples": "Die Aufzeichnung hat zu wenige Messpunkte",
       "lapNotClosed": "Die Runde endet nicht dort, wo sie begonnen hat",
       "standingStartRun": "Ein Punkt-zu-Punkt-Zeitlauf muss mit einem stehenden Start beginnen",
@@ -935,7 +944,11 @@
     "backToCareer": "Zurück zur Karriere",
     "restartMulligan": "{count, plural, one {Kostet einen Mulligan: # übrig} other {Kostet einen Mulligan: # übrig}}",
     "carAutoSwitched": "Zu {car} gewechselt: Lobby auf {rule} beschränkt",
-    "carBlockedByLobby": "Auto in dieser Lobby auf {rule} beschränkt"
+    "carBlockedByLobby": "Auto in dieser Lobby auf {rule} beschränkt",
+    "fixedWeekly": "Fest für die Wochenchallenge",
+    "fixedTrial": "Fest für dieses Zeitfahren",
+    "setupFixedWeekly": "Die Wochenchallenge fährt das eigene Setup des Autos. Übernimm dieses, sobald du sie verlässt",
+    "setupFixedTrial": "Dieses Zeitfahren fährt das eigene Setup des Autos. Übernimm dieses, sobald du es verlässt"
   },
   "telemetryHud": {
     "menu": "Menü",

@@ -243,8 +243,10 @@
     "weeklyTitle": "Hằng tuần",
     "timeLeft": "Còn {timeLeft}",
     "rules": "Quy tắc",
-    "about": "Xe và thiết lập cố định. Vòng chạy đà, giới hạn đường đua nghiêm ngặt.",
-    "aboutWithRaces": "Xe và thiết lập cố định. Vòng chạy đà, giới hạn đường đua nghiêm ngặt. Các cuộc đua tuần có trong mục Chơi mạng.",
+    "about": "Cùng xe và thiết lập cho mọi người: thiết lập gốc của xe, một loại lốp, hỗ trợ lái và độ chân thực cố định, mặt đường khô. Vòng chạy đà, giới hạn đường đua nghiêm ngặt.",
+    "aboutWithRaces": "Cùng xe và thiết lập cho mọi người: thiết lập gốc của xe, một loại lốp, hỗ trợ lái và độ chân thực cố định, mặt đường khô. Vòng chạy đà, giới hạn đường đua nghiêm ngặt. Các cuộc đua tuần có trong mục Chơi mạng.",
+    "aboutOwnSetup": "Cùng xe, lốp, hỗ trợ lái và độ chân thực cho mọi người, trên mặt đường khô. Thiết lập là của bạn. Vòng chạy đà, giới hạn đường đua nghiêm ngặt.",
+    "aboutMiddleGear": "Cùng xe cho mọi người với thiết lập khung gầm và áp suất lốp gốc, một loại lốp, hỗ trợ lái và độ chân thực cố định, mặt đường khô. Vòng chạy đà, giới hạn đường đua nghiêm ngặt.",
     "drive": "Lái thử thách",
     "driveShort": "Lái xe",
     "unavailable": "Đường đua hoặc xe không khả dụng trong bản dựng này. Hãy chơi trên librecorsa.org.",
@@ -398,7 +400,10 @@
     "changed": "{count, plural, other {Đã thay đổi # mục}}",
     "resetPage": "Đặt lại trang ({count})",
     "resetPageTitle": "Đưa trang này về thiết lập cơ bản của xe",
-    "tyresNow": "Lốp và phanh hiện tại"
+    "tyresNow": "Lốp và phanh hiện tại",
+    "trialFixedAll": "Mọi người đều dùng thiết lập, gói khí động học và hệ thống điện tử gốc của xe này, với lốp của thử thách. Màu sơn là của bạn, và thiết lập của bạn sẽ quay lại khi bạn rời đi.",
+    "trialFixedSetup": "Mọi người đều dùng thiết lập khung gầm và áp suất lốp gốc của xe này, với lốp của thử thách. Màu sơn, gói khí động học và hệ thống điện tử là của bạn.",
+    "trialFixedTyre": "Lốp, hỗ trợ lái và độ chân thực do thử thách quy định. Thiết lập và màu sơn là của bạn."
   },
   "wizard": {
     "keyboard": "Bàn phím",

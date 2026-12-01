@@ -151,6 +151,15 @@
       "challengeEnded": "O haftalık mücadele sona erdi",
       "challengeRules": "Bu tur bu haftaki mücadelenin kurallarına göre atılmadı",
       "permanentChallengeRules": "Bu tur bu mücadelenin kurallarına göre atılmadı",
+      "challengeCircuit": "Bu tur, mücadelenin pistinden başka bir pistte atıldı",
+      "challengeCar": "Bu tur, mücadelenin aracından başka bir araçla atıldı",
+      "challengeConditions": "Bu tur hangi ayarlarla sürüldüğünü belirtmiyor",
+      "challengePhysics": "Bu tur, fiziğin ya da pistin mücadeledekinden farklı bir sürümünden",
+      "challengeSurface": "Bu tur kuru pistte atılmadı",
+      "challengeCompound": "Bu tur mücadelenin lastiğiyle atılmadı",
+      "challengeAssists": "Bu tur mücadelenin sürüş yardımlarıyla atılmadı",
+      "challengeRealism": "Bu tur mücadelenin gerçekçilik seviyesinde atılmadı",
+      "challengeFixedSetup": "Bu haftanın mücadelesi sabit araç ayarıyla sürülüyor: tablosuna tur eklemek için oyunu güncelle",
       "tooFewSamples": "Kayıtta çok az örnek var",
       "lapNotClosed": "Tur başladığı yerde bitmiyor",
       "standingStartRun": "Noktadan noktaya zamanlı tırmanış durarak kalkışla başlamalı",
@@ -935,7 +944,11 @@
     "backToCareer": "Kariyere dön",
     "restartMulligan": "{count, plural, one {Bir tekrar hakkı kullanılır: # kaldı} other {Bir tekrar hakkı kullanılır: # kaldı}}",
     "carAutoSwitched": "Araç değişti: {car}. Lobi kilidi: {rule}",
-    "carBlockedByLobby": "Bu lobide araç kilitli: {rule}"
+    "carBlockedByLobby": "Bu lobide araç kilitli: {rule}",
+    "fixedWeekly": "Haftalık mücadele için sabit",
+    "fixedTrial": "Bu zamana karşı yarış için sabit",
+    "setupFixedWeekly": "Haftalık mücadele aracın kendi ayarıyla sürülür. Bunu mücadeleden çıkınca uygula",
+    "setupFixedTrial": "Bu zamana karşı yarış aracın kendi ayarıyla sürülür. Bunu çıkınca uygula"
   },
   "telemetryHud": {
     "menu": "Menü",

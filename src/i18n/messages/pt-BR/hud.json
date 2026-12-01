@@ -922,7 +922,20 @@
       "regionTrial": "Alvo do contra o relógio",
       "yourBest": "Seu melhor",
       "weekFastest": "Mais rápido da semana",
-      "boardFastest": "Mais rápido do ranking"
+      "boardFastest": "Mais rápido do ranking",
+      "uploadSending": "Enviando…",
+      "uploadPlace": "Enviada · P{place}",
+      "uploaded": "Enviada",
+      "notEligible": "Não elegível: {reason}",
+      "notFaster": "Não é mais rápida que sua melhor volta no ranking",
+      "autoOff": "O envio automático está desligado",
+      "uploadFailed": "Falha no envio: {reason}",
+      "uploadFailedPlain": "Falha no envio",
+      "retry": "Tentar de novo",
+      "post": "Publicar",
+      "flyingLap": "Volta lançada",
+      "flyingLapTitle": "Recomeçar com largada lançada",
+      "flyingLapTitleKey": "Recomeçar com largada lançada ({key})"
     }
   },
   "raceIncidentFeed": {

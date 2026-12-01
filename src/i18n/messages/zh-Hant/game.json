@@ -151,6 +151,15 @@
       "challengeEnded": "該每週挑戰已結束",
       "challengeRules": "這一圈未依照本週挑戰的規則駕駛",
       "permanentChallengeRules": "這一圈未依照此挑戰的規則駕駛",
+      "challengeCircuit": "這一圈不是在挑戰指定的賽道上跑的",
+      "challengeCar": "這一圈不是用挑戰指定的車款跑的",
+      "challengeConditions": "這一圈沒有註明使用的設定",
+      "challengePhysics": "這一圈來自與挑戰不同版本的物理或賽道",
+      "challengeSurface": "這一圈不是在乾燥路面上跑的",
+      "challengeCompound": "這一圈不是用挑戰指定的輪胎跑的",
+      "challengeAssists": "這一圈不是用挑戰指定的駕駛輔助跑的",
+      "challengeRealism": "這一圈不是用挑戰指定的擬真度跑的",
+      "challengeFixedSetup": "本週挑戰使用固定調校：請更新遊戲，才能將單圈登上圈速榜",
       "tooFewSamples": "紀錄的取樣點太少",
       "lapNotClosed": "這一圈的終點與起點不在同一處",
       "standingStartRun": "點對點單趟計時必須以靜態起跑開始",
@@ -935,7 +944,11 @@
     "backToCareer": "返回生涯模式",
     "restartMulligan": "{count, plural, other {將使用一次重賽機會：剩 # 次}}",
     "carAutoSwitched": "已切換至 {car}：大廳已鎖定為 {rule}",
-    "carBlockedByLobby": "在此大廳期間車輛已鎖定為 {rule}"
+    "carBlockedByLobby": "在此大廳期間車輛已鎖定為 {rule}",
+    "fixedWeekly": "每週挑戰固定",
+    "fixedTrial": "此計時賽固定",
+    "setupFixedWeekly": "每週挑戰使用車輛原廠調校。離開挑戰後再套用此調校",
+    "setupFixedTrial": "此計時賽使用車輛原廠調校。離開後再套用此調校"
   },
   "telemetryHud": {
     "menu": "選單",

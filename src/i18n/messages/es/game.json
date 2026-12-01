@@ -151,6 +151,15 @@
       "challengeEnded": "Ese desafío semanal ha terminado",
       "challengeRules": "Esta vuelta no se corrió según las reglas del desafío de esta semana",
       "permanentChallengeRules": "Esta vuelta no se corrió según las reglas de este desafío",
+      "challengeCircuit": "Esta vuelta se hizo en otro circuito que el del desafío",
+      "challengeCar": "Esta vuelta se hizo con otro auto que el del desafío",
+      "challengeConditions": "Esta vuelta no indica con qué se condujo",
+      "challengePhysics": "Esta vuelta es de otra versión de la física o del circuito que la del desafío",
+      "challengeSurface": "Esta vuelta no se hizo en pista seca",
+      "challengeCompound": "Esta vuelta no se hizo con el neumático del desafío",
+      "challengeAssists": "Esta vuelta no se hizo con las ayudas del desafío",
+      "challengeRealism": "Esta vuelta no se hizo con el realismo del desafío",
+      "challengeFixedSetup": "El desafío de esta semana se corre con el setup fijo: actualiza el juego para subir vueltas a su clasificación",
       "tooFewSamples": "La grabación tiene muy pocas muestras",
       "lapNotClosed": "La vuelta no termina donde empezó",
       "standingStartRun": "Un intento cronometrado de punto a punto debe empezar con salida parada",
@@ -935,7 +944,11 @@
     "backToCareer": "Volver a la trayectoria",
     "restartMulligan": "{count, plural, one {Usa un mulligan: queda #} other {Usa un mulligan: quedan #}}",
     "carAutoSwitched": "Cambiado a {car}: sala limitada a {rule}",
-    "carBlockedByLobby": "Auto limitado a {rule} mientras estés en esta sala"
+    "carBlockedByLobby": "Auto limitado a {rule} mientras estés en esta sala",
+    "fixedWeekly": "Fijo para el desafío semanal",
+    "fixedTrial": "Fijo para esta contrarreloj",
+    "setupFixedWeekly": "El desafío semanal usa el setup de fábrica del auto. Aplica este cuando salgas de él",
+    "setupFixedTrial": "Esta contrarreloj usa el setup de fábrica del auto. Aplica este cuando salgas de ella"
   },
   "telemetryHud": {
     "menu": "Menú",

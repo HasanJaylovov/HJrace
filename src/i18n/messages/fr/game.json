@@ -151,6 +151,15 @@
       "challengeEnded": "Ce défi hebdomadaire est terminé",
       "challengeRules": "Ce tour n’a pas été effectué selon les règles du défi de cette semaine",
       "permanentChallengeRules": "Ce tour n’a pas été effectué selon les règles de ce défi",
+      "challengeCircuit": "Ce tour a été fait sur un autre circuit que celui du défi",
+      "challengeCar": "Ce tour a été fait avec une autre voiture que celle du défi",
+      "challengeConditions": "Ce tour n’indique pas dans quelles conditions il a été fait",
+      "challengePhysics": "Ce tour vient d’une autre version de la physique ou du circuit que celle du défi",
+      "challengeSurface": "Ce tour n’a pas été fait sur piste sèche",
+      "challengeCompound": "Ce tour n’a pas été fait avec le pneu du défi",
+      "challengeAssists": "Ce tour n’a pas été fait avec les aides du défi",
+      "challengeRealism": "Ce tour n’a pas été fait au réalisme du défi",
+      "challengeFixedSetup": "Le défi de cette semaine se court avec les réglages imposés : mettez le jeu à jour pour inscrire des tours à son classement",
       "tooFewSamples": "L’enregistrement compte trop peu d’échantillons",
       "lapNotClosed": "Le tour ne se termine pas là où il a commencé",
       "standingStartRun": "Un contre-la-montre point à point doit commencer par un départ arrêté",
@@ -935,7 +944,11 @@
     "backToCareer": "Retour à la carrière",
     "restartMulligan": "{count, plural, one {Coûte un mulligan : # restant} other {Coûte un mulligan : # restants}}",
     "carAutoSwitched": "Passé à {car} : salon verrouillé sur {rule}",
-    "carBlockedByLobby": "Voiture verrouillée sur {rule} dans ce salon"
+    "carBlockedByLobby": "Voiture verrouillée sur {rule} dans ce salon",
+    "fixedWeekly": "Imposé pour le défi hebdomadaire",
+    "fixedTrial": "Imposé pour ce contre-la-montre",
+    "setupFixedWeekly": "Le défi hebdomadaire utilise les réglages d’origine de la voiture. Appliquez ceux-ci une fois sorti du défi",
+    "setupFixedTrial": "Ce contre-la-montre utilise les réglages d’origine de la voiture. Appliquez ceux-ci une fois sorti"
   },
   "telemetryHud": {
     "menu": "Menu",

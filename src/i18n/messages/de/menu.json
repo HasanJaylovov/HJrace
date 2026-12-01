@@ -243,8 +243,10 @@
     "weeklyTitle": "Wöchentlich",
     "timeLeft": "Noch {timeLeft}",
     "rules": "Regeln",
-    "about": "Festes Auto und Setup. Fliegende Runden, strenge Streckenlimits.",
-    "aboutWithRaces": "Festes Auto und Setup. Fliegende Runden, strenge Streckenlimits. Wochenrennen im Mehrspieler verfügbar.",
+    "about": "Gleiches Auto und Setup für alle: das eigene Setup des Autos, ein Reifen, feste Fahrhilfen und fester Realismus, trockene Strecke. Fliegende Runden, strenge Streckenlimits.",
+    "aboutWithRaces": "Gleiches Auto und Setup für alle: das eigene Setup des Autos, ein Reifen, feste Fahrhilfen und fester Realismus, trockene Strecke. Fliegende Runden, strenge Streckenlimits. Wochenrennen im Mehrspieler verfügbar.",
+    "aboutOwnSetup": "Gleiches Auto, gleicher Reifen, gleiche Fahrhilfen und gleicher Realismus für alle, auf trockener Strecke. Das Setup ist deins. Fliegende Runden, strenge Streckenlimits.",
+    "aboutMiddleGear": "Gleiches Auto für alle mit seinem eigenen Fahrwerks-Setup und Reifendruck, ein Reifen, feste Fahrhilfen und fester Realismus, trockene Strecke. Fliegende Runden, strenge Streckenlimits.",
     "drive": "Challenge fahren",
     "driveShort": "Fahren",
     "unavailable": "Strecke oder Auto in diesem Build nicht verfügbar. Spiele auf librecorsa.org.",
@@ -398,7 +400,10 @@
     "changed": "{count, plural, other {# geändert}}",
     "resetPage": "Seite zurücksetzen ({count})",
     "resetPageTitle": "Diese Seite auf den Basiswert des Autos",
-    "tyresNow": "Reifen und Bremsen aktuell"
+    "tyresNow": "Reifen und Bremsen aktuell",
+    "trialFixedAll": "Alle fahren das eigene Setup, Aeropaket und die Elektronik dieses Autos, auf dem Reifen der Challenge. Die Lackierung gehört dir, und dein eigenes Setup kommt zurück, wenn du die Challenge verlässt.",
+    "trialFixedSetup": "Alle fahren das eigene Fahrwerks-Setup und den Reifendruck dieses Autos, auf dem Reifen der Challenge. Lackierung, Aeropaket und Elektronik gehören dir.",
+    "trialFixedTyre": "Reifen, Fahrhilfen und Realismus legt die Challenge fest. Setup und Lackierung gehören dir."
   },
   "wizard": {
     "keyboard": "Tastatur",

@@ -243,8 +243,10 @@
     "weeklyTitle": "Mingguan",
     "timeLeft": "Tersisa {timeLeft}",
     "rules": "Aturan",
-    "about": "Mobil dan setup seragam. Flying lap, batas trek ketat.",
-    "aboutWithRaces": "Mobil dan setup seragam. Flying lap, batas trek ketat. Balapan mingguan tersedia di Multipemain.",
+    "about": "Mobil dan setup sama untuk semua: setup bawaan mobil, satu ban, bantuan dan realisme tetap, trek kering. Flying lap, batas trek ketat.",
+    "aboutWithRaces": "Mobil dan setup sama untuk semua: setup bawaan mobil, satu ban, bantuan dan realisme tetap, trek kering. Flying lap, batas trek ketat. Balapan mingguan tersedia di Multipemain.",
+    "aboutOwnSetup": "Mobil, ban, bantuan, dan realisme sama untuk semua, di trek kering. Setup milikmu sendiri. Flying lap, batas trek ketat.",
+    "aboutMiddleGear": "Mobil sama untuk semua dengan setup sasis dan tekanan ban bawaan, satu ban, bantuan dan realisme tetap, trek kering. Flying lap, batas trek ketat.",
     "drive": "Mulai tantangan",
     "driveShort": "Mengemudi",
     "unavailable": "Sirkuit atau mobil tidak tersedia di versi ini. Mainkan di librecorsa.org.",
@@ -398,7 +400,10 @@
     "changed": "{count, plural, other {# diubah}}",
     "resetPage": "Reset halaman ({count})",
     "resetPageTitle": "Halaman ini kembali ke setelan dasar mobil",
-    "tyresNow": "Ban dan rem saat ini"
+    "tyresNow": "Ban dan rem saat ini",
+    "trialFixedAll": "Semua orang memakai setup, paket aero, dan elektronik bawaan mobil ini, dengan ban tantangan. Livery milikmu, dan setup-mu kembali saat kamu keluar.",
+    "trialFixedSetup": "Semua orang memakai setup sasis dan tekanan ban bawaan mobil ini, dengan ban tantangan. Livery, paket aero, dan elektronik milikmu.",
+    "trialFixedTyre": "Ban, bantuan, dan realisme ditentukan tantangan. Setup dan livery milikmu."
   },
   "wizard": {
     "keyboard": "Keyboard",

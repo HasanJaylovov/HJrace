@@ -922,7 +922,20 @@
       "regionTrial": "Zeitfahren-Ziel",
       "yourBest": "Deine Bestzeit",
       "weekFastest": "Schnellste der Woche",
-      "boardFastest": "Listenbestzeit"
+      "boardFastest": "Listenbestzeit",
+      "uploadSending": "Wird gesendet…",
+      "uploadPlace": "Hochgeladen · P{place}",
+      "uploaded": "Hochgeladen",
+      "notEligible": "Nicht zulässig: {reason}",
+      "notFaster": "Nicht schneller als deine Bestzeit in der Bestenliste",
+      "autoOff": "Automatisches Senden ist aus",
+      "uploadFailed": "Hochladen fehlgeschlagen: {reason}",
+      "uploadFailedPlain": "Hochladen fehlgeschlagen",
+      "retry": "Wiederholen",
+      "post": "Senden",
+      "flyingLap": "Fliegende Runde",
+      "flyingLapTitle": "Neustart mit fliegendem Start",
+      "flyingLapTitleKey": "Neustart mit fliegendem Start ({key})"
     }
   },
   "raceIncidentFeed": {

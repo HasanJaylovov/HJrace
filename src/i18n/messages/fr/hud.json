@@ -922,7 +922,20 @@
       "regionTrial": "Objectif du contre-la-montre",
       "yourBest": "Votre meilleur",
       "weekFastest": "Meilleur de la semaine",
-      "boardFastest": "Meilleur du classement"
+      "boardFastest": "Meilleur du classement",
+      "uploadSending": "Envoi…",
+      "uploadPlace": "Envoyé · P{place}",
+      "uploaded": "Envoyé",
+      "notEligible": "Non éligible : {reason}",
+      "notFaster": "Pas plus rapide que votre meilleur tour au classement",
+      "autoOff": "L’envoi automatique est désactivé",
+      "uploadFailed": "Échec de l’envoi : {reason}",
+      "uploadFailedPlain": "Échec de l’envoi",
+      "retry": "Réessayer",
+      "post": "Publier",
+      "flyingLap": "Tour lancé",
+      "flyingLapTitle": "Recommencer en départ lancé",
+      "flyingLapTitleKey": "Recommencer en départ lancé ({key})"
     }
   },
   "raceIncidentFeed": {

@@ -151,6 +151,15 @@
       "challengeEnded": "Thử thách tuần đó đã kết thúc",
       "challengeRules": "Vòng này không được chạy theo luật thử thách của tuần này",
       "permanentChallengeRules": "Vòng này không được chạy theo luật của thử thách này",
+      "challengeCircuit": "Vòng này chạy trên đường đua khác với đường đua của thử thách",
+      "challengeCar": "Vòng này chạy bằng xe khác với xe của thử thách",
+      "challengeConditions": "Vòng này không ghi rõ được chạy với thiết lập nào",
+      "challengePhysics": "Vòng này thuộc phiên bản vật lý hoặc đường đua khác với thử thách",
+      "challengeSurface": "Vòng này không chạy trên mặt đường khô",
+      "challengeCompound": "Vòng này không chạy bằng lốp của thử thách",
+      "challengeAssists": "Vòng này không chạy với các hỗ trợ lái của thử thách",
+      "challengeRealism": "Vòng này không chạy ở mức chân thực của thử thách",
+      "challengeFixedSetup": "Thử thách tuần này chạy với thiết lập cố định: hãy cập nhật game để đưa vòng lên bảng của nó",
       "tooFewSamples": "Bản ghi có quá ít mẫu",
       "lapNotClosed": "Vòng đua không kết thúc tại điểm bắt đầu",
       "standingStartRun": "Lượt tính giờ điểm-đến-điểm phải bắt đầu bằng xuất phát đứng",
@@ -935,7 +944,11 @@
     "backToCareer": "Quay lại sự nghiệp",
     "restartMulligan": "{count, plural, other {Dùng một lượt đua lại: còn #}}",
     "carAutoSwitched": "Đã chuyển sang {car}: sảnh chờ khóa theo {rule}",
-    "carBlockedByLobby": "Xe bị khóa theo {rule} khi ở trong sảnh chờ này"
+    "carBlockedByLobby": "Xe bị khóa theo {rule} khi ở trong sảnh chờ này",
+    "fixedWeekly": "Cố định cho thử thách tuần",
+    "fixedTrial": "Cố định cho lượt chạy tính giờ này",
+    "setupFixedWeekly": "Thử thách tuần dùng thiết lập gốc của xe. Hãy áp dụng thiết lập này sau khi rời thử thách",
+    "setupFixedTrial": "Lượt chạy tính giờ này dùng thiết lập gốc của xe. Hãy áp dụng thiết lập này sau khi rời đi"
   },
   "telemetryHud": {
     "menu": "Menu",

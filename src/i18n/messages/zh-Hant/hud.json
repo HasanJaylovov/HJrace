@@ -922,7 +922,20 @@
       "regionTrial": "計時賽目標",
       "yourBest": "你的最佳",
       "weekFastest": "本週最快",
-      "boardFastest": "圈速榜最快"
+      "boardFastest": "圈速榜最快",
+      "uploadSending": "傳送中…",
+      "uploadPlace": "已上傳 · P{place}",
+      "uploaded": "已上傳",
+      "notEligible": "不符資格：{reason}",
+      "notFaster": "沒有比你在圈速榜上的最佳成績快",
+      "autoOff": "自動上傳已關閉",
+      "uploadFailed": "上傳失敗：{reason}",
+      "uploadFailedPlain": "上傳失敗",
+      "retry": "重試",
+      "post": "上傳",
+      "flyingLap": "飛行單圈",
+      "flyingLapTitle": "以飛行起跑重新開始",
+      "flyingLapTitleKey": "以飛行起跑重新開始（{key}）"
     }
   },
   "raceIncidentFeed": {

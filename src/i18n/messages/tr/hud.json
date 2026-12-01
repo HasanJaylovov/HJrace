@@ -922,7 +922,20 @@
       "regionTrial": "Zamana karşı hedefi",
       "yourBest": "En iyin",
       "weekFastest": "Bu haftanın en hızlısı",
-      "boardFastest": "Tablonun en hızlısı"
+      "boardFastest": "Tablonun en hızlısı",
+      "uploadSending": "Gönderiliyor…",
+      "uploadPlace": "Yüklendi · P{place}",
+      "uploaded": "Yüklendi",
+      "notEligible": "Uygun değil: {reason}",
+      "notFaster": "Tablodaki en iyi turundan hızlı değil",
+      "autoOff": "Otomatik gönderim kapalı",
+      "uploadFailed": "Yükleme başarısız: {reason}",
+      "uploadFailedPlain": "Yükleme başarısız",
+      "retry": "Tekrar dene",
+      "post": "Gönder",
+      "flyingLap": "Uçan tur",
+      "flyingLapTitle": "Uçan kalkışla yeniden başlat",
+      "flyingLapTitleKey": "Uçan kalkışla yeniden başlat ({key})"
     }
   },
   "raceIncidentFeed": {

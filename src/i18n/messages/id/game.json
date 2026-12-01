@@ -151,6 +151,15 @@
       "challengeEnded": "Tantangan mingguan itu sudah berakhir",
       "challengeRules": "Lap ini tidak ditempuh sesuai aturan tantangan minggu ini",
       "permanentChallengeRules": "Lap ini tidak ditempuh sesuai aturan tantangan ini",
+      "challengeCircuit": "Lap ini dikendarai di sirkuit lain, bukan sirkuit tantangan",
+      "challengeCar": "Lap ini dikendarai dengan mobil lain, bukan mobil tantangan",
+      "challengeConditions": "Lap ini tidak menyebutkan dengan apa dikendarai",
+      "challengePhysics": "Lap ini dari versi fisika atau sirkuit yang berbeda dari tantangan",
+      "challengeSurface": "Lap ini tidak dikendarai di trek kering",
+      "challengeCompound": "Lap ini tidak dikendarai dengan ban tantangan",
+      "challengeAssists": "Lap ini tidak dikendarai dengan bantuan berkendara tantangan",
+      "challengeRealism": "Lap ini tidak dikendarai dengan tingkat realisme tantangan",
+      "challengeFixedSetup": "Tantangan minggu ini memakai setup tetap: perbarui game untuk memasukkan lap ke papannya",
       "tooFewSamples": "Rekaman memiliki terlalu sedikit sampel",
       "lapNotClosed": "Lap tidak berakhir di tempat awalnya",
       "standingStartRun": "Run berwaktu titik-ke-titik harus dimulai dengan start diam",
@@ -935,7 +944,11 @@
     "backToCareer": "Kembali ke karier",
     "restartMulligan": "{count, plural, other {Memakai satu mulligan: sisa #}}",
     "carAutoSwitched": "Beralih ke {car}: lobi dikunci ke {rule}",
-    "carBlockedByLobby": "Mobil dikunci ke {rule} selama berada di lobi ini"
+    "carBlockedByLobby": "Mobil dikunci ke {rule} selama berada di lobi ini",
+    "fixedWeekly": "Tetap untuk Tantangan Mingguan",
+    "fixedTrial": "Tetap untuk time trial ini",
+    "setupFixedWeekly": "Tantangan Mingguan memakai setup bawaan mobil. Terapkan setup ini setelah kamu keluar",
+    "setupFixedTrial": "Time trial ini memakai setup bawaan mobil. Terapkan setup ini setelah kamu keluar"
   },
   "telemetryHud": {
     "menu": "Menu",

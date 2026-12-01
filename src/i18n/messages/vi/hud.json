@@ -922,7 +922,20 @@
       "regionTrial": "Mục tiêu đua tính giờ",
       "yourBest": "Kỷ lục của bạn",
       "weekFastest": "Nhanh nhất tuần này",
-      "boardFastest": "Nhanh nhất bảng"
+      "boardFastest": "Nhanh nhất bảng",
+      "uploadSending": "Đang gửi…",
+      "uploadPlace": "Đã tải lên · P{place}",
+      "uploaded": "Đã tải lên",
+      "notEligible": "Không hợp lệ: {reason}",
+      "notFaster": "Không nhanh hơn thành tích tốt nhất của bạn trên bảng",
+      "autoOff": "Tự động gửi đang tắt",
+      "uploadFailed": "Tải lên thất bại: {reason}",
+      "uploadFailedPlain": "Tải lên thất bại",
+      "retry": "Thử lại",
+      "post": "Gửi",
+      "flyingLap": "Vòng chạy đà",
+      "flyingLapTitle": "Bắt đầu lại với xuất phát chạy đà",
+      "flyingLapTitleKey": "Bắt đầu lại với xuất phát chạy đà ({key})"
     }
   },
   "raceIncidentFeed": {

@@ -151,6 +151,15 @@
       "challengeEnded": "Quella sfida settimanale è finita",
       "challengeRules": "Questo giro non è stato percorso secondo le regole della sfida di questa settimana",
       "permanentChallengeRules": "Questo giro non è stato percorso secondo le regole di questa sfida",
+      "challengeCircuit": "Questo giro è stato fatto su un circuito diverso da quello della sfida",
+      "challengeCar": "Questo giro è stato fatto con un’auto diversa da quella della sfida",
+      "challengeConditions": "Questo giro non dice con cosa è stato guidato",
+      "challengePhysics": "Questo giro è di una versione della fisica o del circuito diversa da quella della sfida",
+      "challengeSurface": "Questo giro non è stato fatto su pista asciutta",
+      "challengeCompound": "Questo giro non è stato fatto con la gomma della sfida",
+      "challengeAssists": "Questo giro non è stato fatto con gli aiuti della sfida",
+      "challengeRealism": "Questo giro non è stato fatto con il realismo della sfida",
+      "challengeFixedSetup": "La sfida di questa settimana si corre con il setup fisso: aggiorna il gioco per mettere giri nella sua classifica",
       "tooFewSamples": "La registrazione ha troppo pochi campioni",
       "lapNotClosed": "Il giro non finisce dove è iniziato",
       "standingStartRun": "Una salita a tempo punto a punto deve iniziare con una partenza da fermo",
@@ -935,7 +944,11 @@
     "backToCareer": "Torna alla carriera",
     "restartMulligan": "{count, plural, one {Usa un mulligan: ne resta #} other {Usa un mulligan: ne restano #}}",
     "carAutoSwitched": "Passaggio a {car}: lobby limitata a {rule}",
-    "carBlockedByLobby": "In questa lobby l’auto è limitata a {rule}"
+    "carBlockedByLobby": "In questa lobby l’auto è limitata a {rule}",
+    "fixedWeekly": "Fisso per la sfida settimanale",
+    "fixedTrial": "Fisso per questa prova a tempo",
+    "setupFixedWeekly": "La sfida settimanale usa il setup di serie dell’auto. Applica questo quando ne esci",
+    "setupFixedTrial": "Questa prova a tempo usa il setup di serie dell’auto. Applica questo quando ne esci"
   },
   "telemetryHud": {
     "menu": "Menu",

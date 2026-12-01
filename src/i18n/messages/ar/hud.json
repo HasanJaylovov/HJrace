@@ -922,7 +922,20 @@
       "regionTrial": "هدف تجربة الزمن",
       "yourBest": "أفضل زمن لك",
       "weekFastest": "الأسرع هذا الأسبوع",
-      "boardFastest": "الأسرع على اللوحة"
+      "boardFastest": "الأسرع على اللوحة",
+      "uploadSending": "جارٍ الإرسال…",
+      "uploadPlace": "تم الرفع · P{place}",
+      "uploaded": "تم الرفع",
+      "notEligible": "غير مؤهلة: {reason}",
+      "notFaster": "ليست أسرع من أفضل لفة لك على اللوحة",
+      "autoOff": "النشر التلقائي متوقف",
+      "uploadFailed": "فشل الرفع: {reason}",
+      "uploadFailedPlain": "فشل الرفع",
+      "retry": "إعادة المحاولة",
+      "post": "نشر",
+      "flyingLap": "لفة طائرة",
+      "flyingLapTitle": "إعادة البدء بانطلاقة طائرة",
+      "flyingLapTitleKey": "إعادة البدء بانطلاقة طائرة ({key})"
     }
   },
   "raceIncidentFeed": {

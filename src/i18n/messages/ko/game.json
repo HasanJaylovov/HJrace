@@ -151,6 +151,15 @@
       "challengeEnded": "해당 주간 챌린지가 종료되었습니다",
       "challengeRules": "이번 주 챌린지 규칙에 맞게 주행한 랩이 아닙니다",
       "permanentChallengeRules": "이 챌린지 규칙에 맞게 주행한 랩이 아닙니다",
+      "challengeCircuit": "이 랩은 챌린지와 다른 서킷에서 달렸습니다",
+      "challengeCar": "이 랩은 챌린지와 다른 차량으로 달렸습니다",
+      "challengeConditions": "이 랩에는 어떤 조건으로 달렸는지 정보가 없습니다",
+      "challengePhysics": "이 랩은 챌린지와 다른 버전의 물리 또는 서킷에서 달렸습니다",
+      "challengeSurface": "이 랩은 마른 노면에서 달리지 않았습니다",
+      "challengeCompound": "이 랩은 챌린지 지정 타이어로 달리지 않았습니다",
+      "challengeAssists": "이 랩은 챌린지 지정 어시스트로 달리지 않았습니다",
+      "challengeRealism": "이 랩은 챌린지 지정 리얼리즘으로 달리지 않았습니다",
+      "challengeFixedSetup": "이번 주 챌린지는 고정 셋업으로 진행됩니다. 보드에 랩을 올리려면 게임을 업데이트하세요",
       "tooFewSamples": "기록된 샘플이 너무 적습니다",
       "lapNotClosed": "랩이 시작한 지점에서 끝나지 않습니다",
       "standingStartRun": "구간 주행 타임 런은 스탠딩 스타트로 시작해야 합니다",
@@ -935,7 +944,11 @@
     "backToCareer": "커리어로 돌아가기",
     "restartMulligan": "{count, plural, other {멀리건 1회 사용: #회 남음}}",
     "carAutoSwitched": "{car} 차량으로 전환되었습니다(로비 제한: {rule})",
-    "carBlockedByLobby": "이 로비에서는 차량이 {rule} 규칙으로 제한됩니다"
+    "carBlockedByLobby": "이 로비에서는 차량이 {rule} 규칙으로 제한됩니다",
+    "fixedWeekly": "주간 챌린지 고정",
+    "fixedTrial": "이 타임 트라이얼 고정",
+    "setupFixedWeekly": "주간 챌린지는 차량 기본 셋업으로 달립니다. 이 셋업은 챌린지를 나간 뒤 적용하세요",
+    "setupFixedTrial": "이 타임 트라이얼은 차량 기본 셋업으로 달립니다. 이 셋업은 나간 뒤 적용하세요"
   },
   "telemetryHud": {
     "menu": "메뉴",

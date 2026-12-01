@@ -243,8 +243,10 @@
     "weeklyTitle": "Hebdomadaire",
     "timeLeft": "Reste {timeLeft}",
     "rules": "Règles",
-    "about": "Voiture et réglages imposés. Tours lancés, limites de piste strictes.",
-    "aboutWithRaces": "Voiture et réglages imposés. Tours lancés, limites de piste strictes. Courses hebdomadaires disponibles en Multijoueur.",
+    "about": "Même voiture et mêmes réglages pour tous : les réglages d’origine de la voiture, un seul pneu, aides et réalisme imposés, piste sèche. Tours lancés, limites de piste strictes.",
+    "aboutWithRaces": "Même voiture et mêmes réglages pour tous : les réglages d’origine de la voiture, un seul pneu, aides et réalisme imposés, piste sèche. Tours lancés, limites de piste strictes. Courses hebdomadaires disponibles en Multijoueur.",
+    "aboutOwnSetup": "Même voiture, même pneu, mêmes aides et même réalisme pour tous, sur piste sèche. Les réglages sont les vôtres. Tours lancés, limites de piste strictes.",
+    "aboutMiddleGear": "Même voiture pour tous, avec ses réglages de châssis et ses pressions d’origine, un seul pneu, aides et réalisme imposés, piste sèche. Tours lancés, limites de piste strictes.",
     "drive": "Lancer le défi",
     "driveShort": "Conduire",
     "unavailable": "Circuit ou voiture indisponible dans cette version. Jouez sur librecorsa.org.",
@@ -398,7 +400,10 @@
     "changed": "{count, plural, one {# modifié} other {# modifiés}}",
     "resetPage": "Réinitialiser la page ({count})",
     "resetPageTitle": "Cette page revient à la valeur de base de la voiture",
-    "tyresNow": "Pneus et freins actuels"
+    "tyresNow": "Pneus et freins actuels",
+    "trialFixedAll": "Tout le monde roule avec les réglages, le kit aéro et l’électronique d’origine de cette voiture, sur le pneu du défi. La livrée est à vous, et vos réglages reviennent quand vous quittez le défi.",
+    "trialFixedSetup": "Tout le monde roule avec les réglages de châssis et les pressions d’origine de cette voiture, sur le pneu du défi. La livrée, le kit aéro et l’électronique sont à vous.",
+    "trialFixedTyre": "Le pneu, les aides et le réalisme sont ceux du défi. Les réglages et la livrée sont à vous."
   },
   "wizard": {
     "keyboard": "Clavier",

@@ -922,7 +922,20 @@
       "regionTrial": "Target Time Trial",
       "yourBest": "Terbaikmu",
       "weekFastest": "Tercepat minggu ini",
-      "boardFastest": "Tercepat di papan"
+      "boardFastest": "Tercepat di papan",
+      "uploadSending": "Mengirim…",
+      "uploadPlace": "Terkirim · P{place}",
+      "uploaded": "Terkirim",
+      "notEligible": "Tidak memenuhi syarat: {reason}",
+      "notFaster": "Tidak lebih cepat dari waktu terbaikmu di papan",
+      "autoOff": "Kirim otomatis nonaktif",
+      "uploadFailed": "Gagal mengirim: {reason}",
+      "uploadFailedPlain": "Gagal mengirim",
+      "retry": "Coba lagi",
+      "post": "Kirim",
+      "flyingLap": "Flying lap",
+      "flyingLapTitle": "Mulai ulang dengan flying start",
+      "flyingLapTitleKey": "Mulai ulang dengan flying start ({key})"
     }
   },
   "raceIncidentFeed": {

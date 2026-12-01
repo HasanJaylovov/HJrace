@@ -922,7 +922,20 @@
       "regionTrial": "Obiettivo prova a tempo",
       "yourBest": "Il tuo migliore",
       "weekFastest": "Il più veloce della settimana",
-      "boardFastest": "Più veloce in classifica"
+      "boardFastest": "Più veloce in classifica",
+      "uploadSending": "Invio…",
+      "uploadPlace": "Inviato · P{place}",
+      "uploaded": "Inviato",
+      "notEligible": "Non valido: {reason}",
+      "notFaster": "Non più veloce del tuo miglior giro in classifica",
+      "autoOff": "L’invio automatico è disattivato",
+      "uploadFailed": "Invio non riuscito: {reason}",
+      "uploadFailedPlain": "Invio non riuscito",
+      "retry": "Riprova",
+      "post": "Pubblica",
+      "flyingLap": "Giro lanciato",
+      "flyingLapTitle": "Ricomincia con partenza lanciata",
+      "flyingLapTitleKey": "Ricomincia con partenza lanciata ({key})"
     }
   },
   "raceIncidentFeed": {

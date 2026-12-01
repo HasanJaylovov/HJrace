@@ -151,6 +151,15 @@
       "challengeEnded": "Esse desafio semanal terminou",
       "challengeRules": "Esta volta não foi feita com as regras do desafio desta semana",
       "permanentChallengeRules": "Esta volta não foi feita com as regras deste desafio",
+      "challengeCircuit": "Esta volta foi feita em outro circuito que não o do desafio",
+      "challengeCar": "Esta volta foi feita com outro carro que não o do desafio",
+      "challengeConditions": "Esta volta não informa com o que foi pilotada",
+      "challengePhysics": "Esta volta é de outra versão da física ou do circuito que não a do desafio",
+      "challengeSurface": "Esta volta não foi feita em pista seca",
+      "challengeCompound": "Esta volta não foi feita com o pneu do desafio",
+      "challengeAssists": "Esta volta não foi feita com as assistências do desafio",
+      "challengeRealism": "Esta volta não foi feita com o realismo do desafio",
+      "challengeFixedSetup": "O desafio desta semana é com setup fixo: atualize o jogo para colocar voltas no ranking dele",
       "tooFewSamples": "A gravação tem amostras de menos",
       "lapNotClosed": "A volta não termina onde começou",
       "standingStartRun": "Uma subida cronometrada ponto a ponto deve começar com largada parada",
@@ -935,7 +944,11 @@
     "backToCareer": "Voltar à carreira",
     "restartMulligan": "{count, plural, one {Usa um mulligan: resta #} other {Usa um mulligan: restam #}}",
     "carAutoSwitched": "Trocado para {car}: lobby limitado a {rule}",
-    "carBlockedByLobby": "Carro limitado a {rule} enquanto você estiver neste lobby"
+    "carBlockedByLobby": "Carro limitado a {rule} enquanto você estiver neste lobby",
+    "fixedWeekly": "Fixo no desafio semanal",
+    "fixedTrial": "Fixo neste contra o relógio",
+    "setupFixedWeekly": "O desafio semanal usa o setup original do carro. Aplique este quando sair dele",
+    "setupFixedTrial": "Este contra o relógio usa o setup original do carro. Aplique este quando sair dele"
   },
   "telemetryHud": {
     "menu": "Menu",

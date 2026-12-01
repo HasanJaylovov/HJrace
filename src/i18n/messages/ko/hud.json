@@ -922,7 +922,20 @@
       "regionTrial": "타임 트라이얼 목표",
       "yourBest": "내 최고 기록",
       "weekFastest": "이번 주 최고 기록",
-      "boardFastest": "보드 최고 기록"
+      "boardFastest": "보드 최고 기록",
+      "uploadSending": "전송 중…",
+      "uploadPlace": "업로드됨 · P{place}",
+      "uploaded": "업로드됨",
+      "notEligible": "대상 아님: {reason}",
+      "notFaster": "보드에 있는 내 최고 기록보다 빠르지 않음",
+      "autoOff": "자동 게시 꺼짐",
+      "uploadFailed": "업로드 실패: {reason}",
+      "uploadFailedPlain": "업로드 실패",
+      "retry": "다시 시도",
+      "post": "게시",
+      "flyingLap": "플라잉 랩",
+      "flyingLapTitle": "플라잉 스타트로 재시작",
+      "flyingLapTitleKey": "플라잉 스타트로 재시작 ({key})"
     }
   },
   "raceIncidentFeed": {

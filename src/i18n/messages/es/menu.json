@@ -243,8 +243,10 @@
     "weeklyTitle": "Semanal",
     "timeLeft": "Quedan {timeLeft}",
     "rules": "Reglas",
-    "about": "Auto y setup fijos. Vueltas lanzadas, límites de pista estrictos.",
-    "aboutWithRaces": "Auto y setup fijos. Vueltas lanzadas, límites de pista estrictos. Carreras semanales disponibles en Multijugador.",
+    "about": "Mismo auto y setup para todos: el setup de fábrica del auto, un neumático, ayudas y realismo fijos, pista seca. Vueltas lanzadas, límites de pista estrictos.",
+    "aboutWithRaces": "Mismo auto y setup para todos: el setup de fábrica del auto, un neumático, ayudas y realismo fijos, pista seca. Vueltas lanzadas, límites de pista estrictos. Carreras semanales disponibles en Multijugador.",
+    "aboutOwnSetup": "Mismo auto, neumático, ayudas y realismo para todos, en pista seca. El setup es tuyo. Vueltas lanzadas, límites de pista estrictos.",
+    "aboutMiddleGear": "Mismo auto para todos con su setup de chasis y presiones de fábrica, un neumático, ayudas y realismo fijos, pista seca. Vueltas lanzadas, límites de pista estrictos.",
     "drive": "Conducir el desafío",
     "driveShort": "Conducir",
     "unavailable": "Circuito o auto no disponible en esta versión. Juega en librecorsa.org.",
@@ -398,7 +400,10 @@
     "changed": "{count, plural, one {# cambiado} other {# cambiados}}",
     "resetPage": "Restablecer página ({count})",
     "resetPageTitle": "Esta página a la base del auto",
-    "tyresNow": "Neumáticos y frenos ahora"
+    "tyresNow": "Neumáticos y frenos ahora",
+    "trialFixedAll": "Todos conducen con el setup, el paquete aerodinámico y la electrónica de fábrica de este auto, con el neumático del desafío. La decoración es tuya, y tu setup vuelve cuando sales.",
+    "trialFixedSetup": "Todos conducen con el setup de chasis y las presiones de fábrica de este auto, con el neumático del desafío. La decoración, el paquete aerodinámico y la electrónica son tuyos.",
+    "trialFixedTyre": "El neumático, las ayudas y el realismo son los del desafío. El setup y la decoración son tuyos."
   },
   "wizard": {
     "keyboard": "Teclado",
