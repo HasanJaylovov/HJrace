@@ -174,10 +174,13 @@ export const EngineersGarage: React.FC<
   const group: SetupGroup = sheet.find((g) => g.id === tabId) ?? sheet[0];
   const chassis = p.chassisSetup ?? DEFAULT_CHASSIS_SETUP;
   const tuner = { ...FALLBACK_TUNER, ...(p.telemetry.liveTuner ?? {}) };
-  /** What a time trial on track holds: greyed out here (the game refuses the change too); the livery stays free */
+  /**
+   * What a time trial on track holds: greyed out here (the game refuses the change too); the livery and the
+   * electronics stay free
+   */
   const lock = p.trialLock ?? null;
   const setupHeld = Boolean(lock?.setup);
-  const canTune = Boolean(p.onChangeLiveTuner) && !lock?.aeroTuner;
+  const canTune = Boolean(p.onChangeLiveTuner);
   const canChassis = Boolean(p.onChangeChassisSetup) && !setupHeld;
 
   // Presets, per car
@@ -522,8 +525,8 @@ export const EngineersGarage: React.FC<
         <SettingRow
           key={x}
           label={tx("aeroPackage")}
-          hint={lock?.aeroTuner ? lock.hint : tx(AERO_PRESET_HINT[p.aeroPreset])}
-          disabled={Boolean(lock?.aeroTuner)}
+          hint={lock?.aero ? lock.hint : tx(AERO_PRESET_HINT[p.aeroPreset])}
+          disabled={Boolean(lock?.aero)}
           stacked
         >
           <Segmented<AeroSetupPreset>
@@ -687,7 +690,7 @@ export const EngineersGarage: React.FC<
             <Icon name="locked" className="mt-0.5 shrink-0" />
             <span>
               <span className="font-semibold text-lc-chalk">{lock.hint}.</span>{" "}
-              {lock.aeroTuner ? tx("trialFixedAll") : lock.setup ? tx("trialFixedSetup") : tx("trialFixedTyre")}
+              {lock.aero ? tx("trialFixedAll") : lock.setup ? tx("trialFixedSetup") : tx("trialFixedTyre")}
             </span>
           </p>
         ) : null}
