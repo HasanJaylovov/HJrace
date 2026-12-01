@@ -8,12 +8,13 @@
  *
  *   npx tsx scripts/verify/verify-ai-perf-smooth.ts
  */
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import * as THREE from "three";
 import { F12026CarSim } from "../../src/lib/sim/f12026-car/F12026CarSim";
 import { FIELD_POSE_STRIDE, FieldPeers } from "../../src/lib/sim/runtime/field-frame";
 import { getActiveTrackData, setActiveTrack, type RawTrackJson } from "../../src/lib/track-data";
 import { loadGlbGeometry } from "../lib/glb-geometry";
+import { missingCircuitFile } from "../lib/hosted-files";
 
 const failures: string[] = [];
 const check = (name: string, ok: boolean, detail = "") => {
@@ -99,7 +100,8 @@ const check = (name: string, ok: boolean, detail = "") => {
 {
   const trackId = "rwanda_official_short";
   const dataPath = `public/tracks/${trackId}/track_data.json`;
-  if (existsSync(dataPath)) {
+  const missing = missingCircuitFile(trackId);
+  if (!missing) {
     setActiveTrack(trackId, JSON.parse(readFileSync(dataPath, "utf8")) as RawTrackJson);
     const track = getActiveTrackData(1200);
     const root = loadGlbGeometry(`public${track.meshUrl}`);
@@ -130,14 +132,15 @@ const check = (name: string, ok: boolean, detail = "") => {
     check("AI-lite peer stays cleanly on track over 10 s on Rwanda grades", offTrack === 0 && maxSpeedPeer > 200, `offTrack=${offTrack}, vMax=${maxSpeedPeer.toFixed(1)} km/h`);
     check("AI-lite peer matches full-physics pace parity within 12 m over 10 s", deltaS < 12.0, `player=${player.sMeters.toFixed(1)} m, peer=${peer.sMeters.toFixed(1)} m, Δs=${deltaS.toFixed(2)} m`);
   } else {
-    console.log(`SKIP  AI-lite physics parity (${dataPath} missing)`);
+    console.log(`SKIP  AI-lite physics parity (${missing} missing)`);
   }
 }
 
 // ---- 3. Fast autopilotEdges probing on Sarthe 1982 (13.6 km)
 {
   const dataPath = "public/tracks/le_mans_82/track_data.json";
-  if (existsSync(dataPath)) {
+  const missing = missingCircuitFile("le_mans_82");
+  if (!missing) {
     setActiveTrack("le_mans_82", JSON.parse(readFileSync(dataPath, "utf8")) as RawTrackJson);
     const track = getActiveTrackData(1200);
     const root = loadGlbGeometry(`public${track.meshUrl}`);
@@ -156,7 +159,7 @@ const check = (name: string, ok: boolean, detail = "") => {
       `${ms.toFixed(1)} ms`
     );
   } else {
-    console.log(`SKIP  Sarthe 1982 autopilot probe (${dataPath} not present in clean checkout)`);
+    console.log(`SKIP  Sarthe 1982 autopilot probe (${missing} not present in this copy)`);
   }
 }
 

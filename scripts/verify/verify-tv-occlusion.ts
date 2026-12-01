@@ -17,14 +17,15 @@ import { TracksideBroadcastDirector } from '../../src/lib/render/camera-rig';
 import { SHADOW_PROXY_LAYER } from '../../src/lib/render/layers';
 import type { TrackSamplePoint } from '../../src/types/f1';
 import { loadGlbGeometry } from '../lib/glb-geometry';
-import { hasFile, noteSkip } from '../lib/hosted-files';
+import { missingCircuitFile, noteSkip } from '../lib/hosted-files';
 
 const SIDES = [THREE.FrontSide, THREE.DoubleSide, THREE.BackSide] as const;
 let failed = 0;
 
 for (const id of ['monaco', 'rwanda_official', 'rwanda_official_short']) {
-  if (!hasFile(`public/tracks/${id}/track_data.json`)) {
-    noteSkip(id, `public/tracks/${id}/track_data.json`);
+  const missing = missingCircuitFile(id);
+  if (missing) {
+    noteSkip(id, missing);
     continue;
   }
   const raw = JSON.parse(readFileSync(`public/tracks/${id}/track_data.json`, 'utf8'));

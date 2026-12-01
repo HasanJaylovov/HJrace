@@ -6,7 +6,7 @@
  *   npx tsx scripts/verify/verify-ai-hazard-memo.ts [trackId] [car]
  */
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { vehicleModelSpec } from '../../src/lib/cars/vehicle-models';
 import { AiOpponentField, aiDriversFor } from '../../src/lib/sim/ai-opponents';
 import { SIM_TICK_S } from '../../src/lib/sim/runtime/sim-protocol';
@@ -16,6 +16,7 @@ import { DEFAULT_SESSION_CONDITIONS } from '../../src/lib/sim/weather';
 import { getActiveTrackData, setActiveTrack, type RawTrackJson } from '../../src/lib/track-data';
 import type { VehicleModelId } from '../../src/types/f1';
 import { loadGlbGeometry } from '../lib/glb-geometry';
+import { missingCircuitFile } from '../lib/hosted-files';
 
 const failures: string[] = [];
 const check = (name: string, ok: boolean, detail = '') => {
@@ -26,8 +27,9 @@ const check = (name: string, ok: boolean, detail = '') => {
 const trackId = process.argv[2] ?? 'rwanda_official_short';
 const vehicle = (process.argv[3] ?? 'amg-gt3') as VehicleModelId;
 const dataPath = `public/tracks/${trackId}/track_data.json`;
-if (!existsSync(dataPath)) {
-  console.log(`SKIP  ${trackId}: no track data here (a hosted circuit not downloaded)`);
+const missing = missingCircuitFile(trackId);
+if (missing) {
+  console.log(`SKIP  ${trackId}: ${missing} isn't here (a hosted circuit not downloaded, or sealed with no content key)`);
   process.exit(0);
 }
 setActiveTrack(trackId, JSON.parse(readFileSync(dataPath, 'utf8')) as RawTrackJson);
