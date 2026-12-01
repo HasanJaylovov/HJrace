@@ -18,32 +18,15 @@ export function forgetOffscreen(light: THREE.Light): void {
   dark.delete(light);
 }
 
-/**
- * Counts held at 0 in the off-screen views (the wet road's lamp and beam picks, wet-road-lamps.ts): picked for the
- * main camera, what they add there is that camera's highlights, which a mirror looking back or the probe's faces
- * barely see, at a loop per wet road pixel
- */
-const zeroed = new Set<{ value: number }>();
-
-export function zeroOffscreen(count: { value: number }): void {
-  zeroed.add(count);
-}
-
 /** Darkens the registered lights for an off-screen render; returns their intensities back */
 export function darkenForOffscreen(): () => void {
-  if (dark.size === 0 && zeroed.size === 0) return () => {};
+  if (dark.size === 0) return () => {};
   const saved: [THREE.Light, number][] = [];
   for (const l of dark) {
     saved.push([l, l.intensity]);
     l.intensity = 0;
   }
-  const counts: [{ value: number }, number][] = [];
-  for (const u of zeroed) {
-    counts.push([u, u.value]);
-    u.value = 0;
-  }
   return () => {
     for (const [l, i] of saved) l.intensity = i;
-    for (const [u, v] of counts) u.value = v;
   };
 }

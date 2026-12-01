@@ -4,12 +4,8 @@
  * `?lever-<name>=off` keeps the shader as it was before it. Read once, at compile time (no recompile when it changes).
  *   shadow     the sun's shadow: lit pixels stop after the blocker search's first four taps; faces turned from the
  *              sun (and an unlit or shadowless key light) skip the lookup
- *   shadowfar  High's soft shadow: a cascade whose penumbra can't pass ~1.5 texels (the far one) skips the blocker
- *              estimate and filters at the narrowest radius (sub-texel difference)
  *   spot       the headlights' spot lights: the low beam's shape only inside the cone, the range and with the lamp on;
  *              the shading skipped for a spot light that lands nowhere on the pixel
- *   wetlamps   the wet road's lamp streaks and beam sheen (picked for the main camera) left out of the mirrors and
- *              the reflection probe
  *   asphalt    the circuit's shaders: the venue map not read by day, Low's tree bump and trackside detail
  *              derivatives skipped (uniform branches)
  *   uniforms   the cars' per-draw dirt / wetness and lamp light (car-surface.ts, car-lamp-light.ts) forced into the
@@ -17,14 +13,20 @@
  *              by a program reset round every draw (CPU)
  *   carpbr     the car paint: a pixel too far for rain beads (most of every car beyond a few metres) skips the beads,
  *              rivulets and the air's ripple noise, and one past 45 m (or a paint without flakes) skips the flakes
- *   aniso      the circuit's textures' anisotropic filtering capped by the quality (texture-anisotropy.ts)
+ *   aniso      OPT-IN (`?lever-aniso=on`): the circuit's textures' anisotropic filtering capped by the quality
+ *              (texture-anisotropy.ts): no gain on the M4 Max, a softer distant road on Low; for timing on a weak GPU
  *   floodform  the floodlights on the cars (flood-lights.ts): a block per lamp slot behind the count, not a loop
  *   wetform    the wet road's lamp streaks and beam sheen (asphalt-sheen.ts): a block per slot, not a loop
  */
 
-export type ShaderLever = "shadow" | "shadowfar" | "spot" | "wetlamps" | "asphalt" | "uniforms" | "carpbr" | "aniso" | "floodform" | "wetform";
+export type ShaderLever = "shadow" | "spot" | "asphalt" | "uniforms" | "carpbr" | "aniso" | "floodform" | "wetform";
 
 const cache = new Map<ShaderLever, boolean>();
+
+/** An opt-in lever's switch: off unless `?lever-<name>=on` */
+export function leverOptIn(name: ShaderLever): boolean {
+  return typeof window !== "undefined" && new URLSearchParams(window.location.search).get(`lever-${name}`) === "on";
+}
 
 /** A lever's address switch: on unless `?lever-<name>=off` */
 export function leverOn(name: ShaderLever): boolean {

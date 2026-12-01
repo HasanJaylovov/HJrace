@@ -1,6 +1,6 @@
 import type * as THREE from "three";
 import type { GraphicsQuality } from "@/lib/settings/player-settings";
-import { leverOn } from "./shader-levers";
+import { leverOptIn } from "./shader-levers";
 
 /*
  * Anisotropic filtering by graphics quality on the circuit's textures (the road, the kerbs and run-off, the ground's and
@@ -18,8 +18,11 @@ const tracked = new Set<WeakRef<THREE.Texture>>();
 let cap = Infinity;
 let renderer: THREE.WebGLRenderer | null = null;
 
-/** `?lever-aniso=off`: every texture keeps its own setting (A/B checks of the cost and the look) */
-const on = (): boolean => leverOn("aniso");
+/**
+ * Opt-in, `?lever-aniso=on` (owner decision): no measurable gain on the M4 Max (whose filtering is cheap) and a
+ * softer distant road on Low; kept to time on a weak GPU (Intel UHD 6xx), where it is meant to pay
+ */
+const on = (): boolean => leverOptIn("aniso");
 
 /** Sets a circuit texture's anisotropy: `ownAnisotropy` at High, capped by the quality below it */
 export function tieredAnisotropy(tex: THREE.Texture, ownAnisotropy: number): void {

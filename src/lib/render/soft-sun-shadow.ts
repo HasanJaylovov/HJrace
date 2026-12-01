@@ -23,12 +23,6 @@ export const SOFT_SHADOW_RADIUS = SOFT_SHADOW.maxTexels;
 /** `shadow.radius` of the fixed PCF edge (Medium, and High with soft shadows off) */
 export const PCF_SHADOW_RADIUS = 2.5;
 const SOFT_SHADOW_RADIUS_GATE = 6.0;
-/**
- * A cascade whose widest penumbra (the farthest blocker band's) stays under this many texels skips the blocker estimate
- * and filters at the narrowest radius: High's far cascade (~20 cm texels) spans 1.0-1.3 texels, a difference under a
- * texel's width at 65-250 m
- */
-const FAR_SKIP_TEXELS = 1.5;
 
 let installed = false;
 
@@ -42,7 +36,6 @@ export function installSoftSunShadows(): void {
   const [b0, b1, b2, b3] = SOFT_SHADOW.bandM;
   const tanSun = Math.tan(THREE.MathUtils.degToRad(SOFT_SHADOW.sunDiameterDeg * SOFT_SHADOW.softness));
   const early = leverOn("shadow");
-  const far = leverOn("shadowfar");
   const soft = /* glsl */ `
 		float lcSunShadowSoft( sampler2DShadow shadowMap, vec2 shadowMapSize, float shadowIntensity, float shadowBias, float maxRadius, mat4 m, vec4 worldPosition ) {
 			vec4 sc = m * worldPosition;
@@ -74,20 +67,15 @@ ${
 				occ.x += 1.0 - texture( shadowMap, vec3( at[ i ], sc.z ) );
 			}
 			if ( occ.x < 1e-3 ) return 1.0;
-			// the cascade's widest penumbra (the farthest blocker band) within about a texel: no blocker estimate needed
-			float widest = 0.5 * ${f(b3)} * ${f(tanSun)} * uvPerM * shadowMapSize.x;
-			float radius = ${f(SOFT_SHADOW.minTexels)};
-			if ( ${far ? `widest > ${f(FAR_SKIP_TEXELS)}` : "true"} ) {
-				for ( int i = 0; i < 4; i ++ ) {
-					occ.yzw += vec3( 1.0 ) - vec3(
-						texture( shadowMap, vec3( at[ i ], sc.z + d.x ) ),
-						texture( shadowMap, vec3( at[ i ], sc.z + d.y ) ),
-						texture( shadowMap, vec3( at[ i ], sc.z + d.z ) )
-					);
-				}
-				float blockerM = ( ${f(b0)} * ( occ.x - occ.y ) + ${f(b1)} * ( occ.y - occ.z ) + ${f(b2)} * ( occ.z - occ.w ) + ${f(b3)} * occ.w ) / occ.x;
-				radius = clamp( 0.5 * blockerM * ${f(tanSun)} * uvPerM * shadowMapSize.x, ${f(SOFT_SHADOW.minTexels)}, maxRadius );
-			}`
+			for ( int i = 0; i < 4; i ++ ) {
+				occ.yzw += vec3( 1.0 ) - vec3(
+					texture( shadowMap, vec3( at[ i ], sc.z + d.x ) ),
+					texture( shadowMap, vec3( at[ i ], sc.z + d.y ) ),
+					texture( shadowMap, vec3( at[ i ], sc.z + d.z ) )
+				);
+			}
+			float blockerM = ( ${f(b0)} * ( occ.x - occ.y ) + ${f(b1)} * ( occ.y - occ.z ) + ${f(b2)} * ( occ.z - occ.w ) + ${f(b3)} * occ.w ) / occ.x;
+			float radius = clamp( 0.5 * blockerM * ${f(tanSun)} * uvPerM * shadowMapSize.x, ${f(SOFT_SHADOW.minTexels)}, maxRadius );`
       : `			vec4 occ = vec4( 0.0 );
 			for ( int i = 0; i < 4; i ++ ) {
 				vec2 at = sc.xy + vogelDiskSample( i, 4, phi ) * search;
