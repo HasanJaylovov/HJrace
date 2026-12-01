@@ -257,6 +257,28 @@ export function canStartDefenseMove(opts: {
   return opts.attackerGapM > minClearM;
 }
 
+/**
+ * Effective grip share an AI driver plans on for cold tyres in the dry during a stint's opening laps (Lap 1 and pit
+ * out-laps). Bounded by both the car's real tyre grip deficit and a warmup-lap envelope so tyres that naturally run
+ * slightly below peak temperature never impose a permanent race-long penalty, while genuinely cold tyres off the grid
+ * or out of the pits brake and corner with appropriate margin. Quantised in 0.01 steps so minor temperature ticks do
+ * not churn drive plans.
+ */
+export function coldTyrePlanShare(opts: {
+  tyreGrip: number;
+  stintLaps: number;
+  warmupLaps?: number;
+  maxColdCut?: number;
+}): number {
+  const warmupLaps = opts.warmupLaps ?? 1.8;
+  if (!Number.isFinite(opts.stintLaps) || opts.stintLaps >= warmupLaps) return 1;
+  const lapRem = Math.max(0, Math.min(1, 1 - Math.max(0, opts.stintLaps) / Math.max(0.1, warmupLaps)));
+  const deficit = Math.max(0, Math.min(0.5, 1 - (Number.isFinite(opts.tyreGrip) ? opts.tyreGrip : 1)));
+  const maxCut = opts.maxColdCut ?? 0.14;
+  const cut = Math.min(deficit, maxCut * lapRem);
+  return Math.round(Math.max(0.5, 1 - cut) * 100) / 100;
+}
+
 /** Per AI car: what it remembers between frames for its racecraft */
 export class RacecraftMemory {
   /** Alongside, per other car's id */

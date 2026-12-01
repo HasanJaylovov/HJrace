@@ -53,6 +53,7 @@ import {
   canStartDefenseMove,
   chooseAttackSide,
   chooseDefenseTarget,
+  coldTyrePlanShare,
   hazardHalfWidthM,
   hazardLine,
   inYellowZone,
@@ -739,6 +740,8 @@ interface FieldCar {
   pitLaps: number[];
   /** Stops made this race */
   pitStops: number;
+  /** Completed laps when the current tyre stint began (0 at race start, updated on pit release for out-lap warmup) */
+  stintStartLap: number;
   /** Its pit box (index into the lane's boxes) */
   pitBox: number;
   /** The driver's full name for the results (AiDriverDef.name); absent: the label */
@@ -1401,6 +1404,13 @@ export class AiOpponentField implements AiRace {
     return 'aiPlan' in sim && planCheckFor(sim.vehicleId ?? '', sim.racingLineId ?? 'f1')?.ok === true;
   }
 
+  /** Laps covered on the current set of tyres (0 at grid / pit release) */
+  private stintLapsOf(car: FieldCar): number {
+    const L = Math.max(1, this.track.totalLengthM);
+    const lapFrac = clamp(car.sim.sMeters / L, 0, 1);
+    return Math.max(0, car.clock.lapsDone - car.stintStartLap + lapFrac);
+  }
+
   /**
    * A car's drive plan: its class's racing line with the speeds its own limits allow at its grip, which is the plan
    * grip times its pace² (skill, this lap's form) and the weather's grip. Rebuilt when that grip moves.
@@ -1420,9 +1430,14 @@ export class AiOpponentField implements AiRace {
     const weather = this.environment.weatherPaceScale(sim, PLAN_WET_OFF_LINE_M);
     // On a wet road or on rain tyres the weather's pace counts only the water: the tyres' own state takes more (cold
     // slicks the wet rubber's grip, rain tyres past their window their temperature grip), taken to the same 0.65 power
-    // (`aiTyreGrip`, in 0.01 steps so a degree of tyre temperature is no new plan). Planned on the water alone, the
-    // GT3 on 0.1-0.4 mm left RISE's esses every lap on either tyre, as often alone as in a field
-    const tyreShare = weather < 0.999 ? Math.round(clamp(sim.aiTyreGrip?.() ?? 1, 0.5, 1) * 100) / 100 : 1;
+    // (`aiTyreGrip`, in 0.01 steps so a degree of tyre temperature is no new plan). In the dry, respect genuinely cold
+    // rubber during opening laps and pit out-laps only, bounded by stint progress so slightly cool compounds are never
+    // penalised all race.
+    const rawTyreGrip = sim.aiTyreGrip?.() ?? 1;
+    const tyreShare =
+      weather < 0.999
+        ? Math.round(clamp(rawTyreGrip, 0.5, 1) * 100) / 100
+        : coldTyrePlanShare({ tyreGrip: rawTyreGrip, stintLaps: this.stintLapsOf(car) });
     const tyres = Math.pow(tyreShare, 0.65);
     // A damaged car (a broken wing, bent suspension) has less grip to plan with, and a puncture leaves its tyre under
     // half: the plan takes the weaker axle's grip too, as a car through a corner is held by its worse end, with the
@@ -1598,6 +1613,7 @@ export class AiOpponentField implements AiRace {
       car.removed = false;
       car.pitWant = null;
       car.pitStops = 0;
+      car.stintStartLap = 0;
       car.pitLaps = [];
       car.lastWallDamageMs = sim.telemetry.f12026?.wallImpact?.atMs ?? 0;
       car.craft.reset();
@@ -1838,6 +1854,7 @@ export class AiOpponentField implements AiRace {
       pitWant: null,
       pitLaps: [],
       pitStops: 0,
+      stintStartLap: 0,
       pitBox: 0,
       craft: new RacecraftMemory(),
       gridSlot: 0,
@@ -1968,6 +1985,7 @@ export class AiOpponentField implements AiRace {
       car.removed = false;
       car.pitWant = null;
       car.pitStops = 0;
+      car.stintStartLap = 0;
       car.pitLaps = car.ai && this.pitLane ? plannedStopLaps(this.raceLaps, this.pitStopsRequired, car.rng) : [];
       car.lastWallDamageMs = car.sim.telemetry.f12026?.wallImpact?.atMs ?? 0;
       car.craft.reset();
@@ -3137,9 +3155,12 @@ export class AiOpponentField implements AiRace {
       // A car on a drive plan has its pace and the weather in the plan's grip already
       this.refreshPlan(car);
       if ('aiAssistedAids' in me) me.aiAssistedAids = this.rc.planAids > 0 && !!me.aiPlan && tracksOwnPlanChecks(me.vehicleId ?? '');
-      // The own driver slows for damage as a plan does (its grip, in the plan): corner speed goes with √ grip. At full
-      // pace a car with a front tyre at 45 % of its grip left the road at every corner of Sachsenring for two laps
-      const planned = me.aiPlan ? 1 : car.pace * weatherPace * Math.sqrt(damagedGrip(car.damage));
+      // The own driver slows for damage and cold dry tyres on Lap 1 / out-laps as a plan does: corner speed goes with √ grip
+      const coldDryPace =
+        weatherPace >= 0.999
+          ? Math.sqrt(coldTyrePlanShare({ tyreGrip: me.aiTyreGrip?.() ?? 1, stintLaps: this.stintLapsOf(car) }))
+          : 1;
+      const planned = me.aiPlan ? 1 : car.pace * weatherPace * coldDryPace * Math.sqrt(damagedGrip(car.damage));
       // (a planned car's speed off the line is the planner's, from its path: no blanket slow-down per metre, but for a car
       // that tracks plans its own way, `planOffLinePace`)
       // Past the corner's reach for a car alongside: that line is tighter than the plan's, so a little slower
@@ -4270,6 +4291,7 @@ export class AiOpponentField implements AiRace {
     }
     if (r.release) {
       car.pitRun = null;
+      car.stintStartLap = car.clock.lapsDone;
       sim.leavePitLane?.(p.x, p.z, p.yawRad, p.speedMs);
       sim.aiSpeedCapMs = Infinity;
       car.control?.reset();
@@ -4279,6 +4301,7 @@ export class AiOpponentField implements AiRace {
       sim.aiLineBiasM = car.biasM;
       car.stuckS = 0;
       car.prevVx = sim.vxMs;
+      this.refreshPlan(car);
     }
   }
 
