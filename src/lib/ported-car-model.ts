@@ -398,8 +398,10 @@ export function loadTemplate(url: string): Promise<THREE.Group | null> {
             namePrefix: "PORTED_STEER_Merged",
             disposeSources: true,
             skip: (obj) => {
-              if (variantNodes.has(obj.name) || ledNodes.has(obj.name) || obj.name.startsWith("PART_")) return true;
-              if (PRESERVED_STEER_NODE_RE.test(obj.name)) return true;
+              // three's loader strips reserved characters ("ren_wheel.008" -> "ren_wheel008") and keeps the GLB's name
+              const glbName = (obj.userData?.name as string | undefined) ?? obj.name;
+              if (variantNodes.has(obj.name) || variantNodes.has(glbName) || ledNodes.has(obj.name) || ledNodes.has(glbName)) return true;
+              if (obj.name.startsWith("PART_") || PRESERVED_STEER_NODE_RE.test(obj.name)) return true;
               const m = (obj as THREE.Mesh).isMesh && !Array.isArray((obj as THREE.Mesh).material) ? ((obj as THREE.Mesh).material as THREE.Material) : null;
               if (m && PRESERVED_STEER_NODE_RE.test(m.name)) return true;
               return false;
