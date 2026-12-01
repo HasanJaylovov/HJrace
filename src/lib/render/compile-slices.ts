@@ -113,6 +113,33 @@ export async function linkedAhead(
   while (!stop() && made.some((p) => p.isReady && !p.isReady()) && performance.now() < until) await afterPaint();
 }
 
+/**
+ * WebGL: the first use of linked programs (three's getUniforms: the link's diagnostics and the uniforms' and
+ * attributes' lookup, ~10-20 ms a big program on ANGLE Metal), done ahead a frame-sized piece at a time, so the frame
+ * that first draws them doesn't do it for all of them at once. Only programs whose link is done (one still linking
+ * would be waited for here) and still in use (`live`: one let go meanwhile is deleted); those left are left to their
+ * first draw
+ */
+export async function firstUsesAhead(
+  programs: readonly { getUniforms(): unknown; isReady?: () => boolean }[],
+  live: () => ReadonlySet<unknown>,
+  stop: () => boolean,
+  progress?: () => void,
+  budgetMs = 12
+): Promise<void> {
+  let t0 = performance.now();
+  for (const p of programs) {
+    if (stop()) return;
+    if (!live().has(p) || (p.isReady && !p.isReady())) continue;
+    p.getUniforms();
+    if (performance.now() - t0 >= budgetMs) {
+      progress?.();
+      await afterPaint();
+      t0 = performance.now();
+    }
+  }
+}
+
 /** The next frame's start (paint in between), or a timer's where frames have stopped (a hidden page) */
 export function afterPaint(): Promise<void> {
   return new Promise((resolve) => {
