@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { bumpStaticShadows } from "@/lib/render/static-shadow-epoch";
-import { getActiveTrackMetadata, inDeadZone, type BuiltTrackData } from "@/lib/track-data";
+import { inDeadZone, type BuiltTrackData } from "@/lib/track-data";
 import { withBasePath } from "@/lib/base-path";
 import { aiLineOffsetM, type BrakingGuide } from "@/lib/sim/speed-profile";
 import { evaluateDynamicBrakingUrgency } from "@/lib/sim/track-occupancy";
@@ -29,32 +29,12 @@ import { createGroundHit, type GroundQuery } from "@/lib/sim/f12026-car/TrackCol
 import { OVERLAY_LAYER } from "@/lib/render/layers";
 import { cutSceneryBoxes, isCutMaterialMesh, type SceneryCutBox } from "@/lib/scenery-cuts";
 import { freezeStaticTransforms, singlePassTransparency } from "@/lib/render/static-scene";
-import { mergeStaticMeshesByMaterial } from "@/lib/render/merge-static-meshes";
 import { attachDriftingObjects, type DriftingObjects } from "@/lib/render/drifting-objects";
 import { loadVenueLayout } from "@/lib/render/venue-model";
 import { venueModelFiles, type VenueModelFiles, type VenuePair } from "@/lib/venue-models";
 
 /** Nodes of fences, nets and wire whose materials have generic names (a model's "Track_Fences_Safety_Mesh") */
 const THIN_NODE = /fence|wire|chain|cage|catch|(^|[^a-z])net([^a-z]|$)/i;
-
-/** Start-light semaphore and gantry nodes left separate from static circuit merging */
-const SEMAPHORE_NODE_RE = /^(?:AC_SEMAPHORE_RED0?[1-5]|KS_START_LIGHT_[0-4]|AC_SEMAPHORE_GREEN)/i;
-const START_GANTRY_NODES: ReadonlySet<string> = new Set([
-  "Prop_StartLights_0",
-  "startlight_SUB1",
-  "core_start_lights_a_chunk0",
-  "ist_start_gantry_a_chunk0",
-]);
-/** Spatial grid size (m) for static circuit merging: keeps localized props frustum-cullable */
-const CIRCUIT_MERGE_CELL_M = 250;
-/** Circuit-wide props spanning [750, 3000] m share one wide bucket; huge distant backdrops (>3000 m) stay unmerged */
-const CIRCUIT_MERGE_WIDE_MIN_M = 750;
-const CIRCUIT_MERGE_WIDE_MAX_M = 3000;
-/**
- * Source meshes above this many vertices stay unmerged: the draw-call win is in the many small meshes, while the big
- * ones would only grow memory (the merge rewrites quantized scans as float32) and lengthen the load's freeze
- */
-const CIRCUIT_MERGE_MAX_SOURCE_VERTS = 20_000;
 
 /** Height of a racing-line dash over the driving surface: clear of its ripple, low enough to read as paint */
 const DASH_SEAT_LIFT_M = 0.035;
@@ -103,64 +83,6 @@ const DECAL_NODES: Record<string, number> = {
   Track_Kerb_Blocks: -2,
   Track_Runoff_Paint: -1,
 };
-
-/** Physics collider and surface nodes excluded from static spatial merging */
-const PHYSICS_NODE_RE = /^Track_(?:Collider|Surface)_/;
-
-/** Top-level circuit nodes excluded from static spatial merging */
-const CIRCUIT_MERGE_SKIP_NODES: ReadonlySet<string> = new Set([
-  "Track_Asphalt_Road",
-  "Track_Kerbs_Visual",
-  ...Object.keys(DECAL_NODES),
-]);
-
-/**
- * Spatial-bucketed static mesh merge for a loaded circuit root (run after `attachSceneryInstances` and `onLoaded`,
- * before `freezeStaticTransforms`). Collapses same-material static meshes within 250 m cells (and circuit-wide props
- * in one shared wide bucket) while keeping colliders, surface/barrier physics meshes, driving road/kerbs,
- * semaphores/start gantries, decals, tyre grooves, drifting objects, water, and scenery-replaced nodes untouched.
- */
-export function mergeStaticCircuitMeshes(root: THREE.Object3D, barrierMeshes?: readonly string[]): number {
-  const hasBarriers = Boolean(barrierMeshes?.length);
-  const isBarrierNode = (name: string): boolean =>
-    hasBarriers &&
-    barrierMeshes!.some((b) => name === b || (name.startsWith(`${b}_chunk`) && /^\d+$/.test(name.slice(b.length + 6))));
-  return mergeStaticMeshesByMaterial(root, {
-    namePrefix: "CircuitMerged",
-    disposeSources: true,
-    spatialCellM: CIRCUIT_MERGE_CELL_M,
-    spatialWideSpanM: CIRCUIT_MERGE_WIDE_MIN_M,
-    spatialWideMaxSpanM: CIRCUIT_MERGE_WIDE_MAX_M,
-    maxSourceVertices: CIRCUIT_MERGE_MAX_SOURCE_VERTS,
-    skip: (obj) => {
-      const ud = obj.userData;
-      if (ud?.collider || ud?.hidden || ud?.surface || ud?.decal || ud?.groove || ud?.sceneryReplaced || Array.isArray(ud?.drift)) {
-        return true;
-      }
-      const origName = typeof ud?.name === "string" ? ud.name : "";
-      if (
-        CIRCUIT_MERGE_SKIP_NODES.has(obj.name) ||
-        CIRCUIT_MERGE_SKIP_NODES.has(origName) ||
-        PHYSICS_NODE_RE.test(obj.name) ||
-        (origName !== "" && PHYSICS_NODE_RE.test(origName)) ||
-        START_GANTRY_NODES.has(obj.name) ||
-        START_GANTRY_NODES.has(origName) ||
-        SEMAPHORE_NODE_RE.test(obj.name) ||
-        (origName !== "" && SEMAPHORE_NODE_RE.test(origName)) ||
-        isBarrierNode(obj.name) ||
-        (origName !== "" && isBarrierNode(origName))
-      ) {
-        return true;
-      }
-      const mesh = obj as THREE.Mesh;
-      if (mesh.isMesh) {
-        if (mesh.geometry?.getAttribute("_drift")) return true;
-        if (!Array.isArray(mesh.material) && mesh.material && isCircuitWater(mesh.material.name)) return true;
-      }
-      return false;
-    },
-  });
-}
 /**
  * Diffuse roughness (EON diffuse BRDF, three r187+) for the circuits' concrete by material name. Rough surfaces
  * back-scatter: with the low golden-hour sun behind the camera sunlit concrete reads brighter, and looking into the
@@ -353,9 +275,7 @@ function loadTrackGlb(
   /** Mesh/node names excluded from casting shadows (track data `noShadowMeshes`) */
   noShadowMeshes: readonly string[] = [],
   /** Material names excluded from casting shadows (track data `noShadowMaterials`) */
-  noShadowMaterials: readonly string[] = [],
-  /** Merge the circuit's small static meshes by material and 250 m cell (WebGL desktop only) */
-  mergeStatic = false
+  noShadowMaterials: readonly string[] = []
 ): void {
   const cutMaterialNames = new Set(cutMaterials);
   const roadMaterialNames = new Set(roadMaterials);
@@ -577,11 +497,6 @@ function loadTrackGlb(
       if (!current()) return;
       glbGroup.add(root);
       onLoaded(root);
-      if (mergeStatic) {
-        const t0 = performance.now();
-        const saved = mergeStaticCircuitMeshes(root, getActiveTrackMetadata().mesh?.barrierMeshes);
-        console.info(`[gpu] circuit merge: ${saved} draws saved in ${(performance.now() - t0).toFixed(0)} ms`);
-      }
       // The circuit never moves: its transforms are fixed from here (static-scene.ts)
       freezeStaticTransforms(glbGroup);
 
@@ -771,14 +686,7 @@ function brakingZoneColor(level: number): THREE.Color {
 
 /** Builds the scene of the active circuit: a procedural stand-in at once, the circuit's own model once it loads */
 export function buildCircuitScene(
-  track: BuiltTrackData,
-  options: {
-    /**
-     * Merge the circuit's small static meshes once loaded (mergeStaticCircuitMeshes): WebGL on desktop only. WebGPU
-     * keeps its own draw and culling granularity, and phones and tablets skip the extra memory and the load's freeze
-     */
-    mergeStatic?: boolean;
-  } = {}
+  track: BuiltTrackData
 ): BuiltCircuitScene {
   // The last circuit's water meshes (Ultra's moving water) go with it
   resetCircuitWater();
@@ -1447,8 +1355,7 @@ export function buildCircuitScene(
     // The road edges a driver sees: across the track and 15 m beyond its sides (the run-off's own asphalt, the pit exit)
     samples.map((p) => ({ x: p.position.x, z: p.position.z, reach: p.width / 2 + 15 })),
     track.noShadowMeshes ?? [],
-    track.noShadowMaterials ?? [],
-    options.mergeStatic ?? false
+    track.noShadowMaterials ?? []
   );
 
   // The procedural stand-in is placed once
