@@ -66,6 +66,13 @@ const CLOSE_S = 1;
 const SAMPLE_SPAN_MS = 3000;
 const SAMPLE_STEP_MS = 50;
 
+/**
+ * A restored race control numbers its calls and incidents on from this far past its snapshot's: its keeper (the race
+ * server) stores its advice and counts lazily, so calls the cars heard and incidents logged after the snapshot may be
+ * missing from it, and a number used again would be dropped as already heard (steward-client.ts) or already logged
+ */
+export const RESTORE_NUMBER_GAP = 1000;
+
 export interface IncidentCall {
   peer: string;
   kind: StewardCallKind;
@@ -591,8 +598,8 @@ export class RaceSteward {
   }
 
   restore(s: StewardSnapshot): void {
-    this.incidentN = s.incidentN;
-    this.callN = s.callN;
+    this.incidentN = s.incidentN + RESTORE_NUMBER_GAP;
+    this.callN = s.callN + RESTORE_NUMBER_GAP;
     this.second = s.second;
     for (const [peer, c] of Object.entries(s.cars)) {
       const car = this.cars.get(peer);

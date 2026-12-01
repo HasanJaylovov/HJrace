@@ -5,8 +5,12 @@
  * against its arrival is its trip), and the CPU the local runtime (workerd) used meanwhile.
  *
  *   npx wrangler dev --local --port 8799 --var RACE_SLOT_S:60      (in another shell; never --remote)
- *   npx tsx scripts/online/load-mp-relay.ts race 24 [seconds] [base]
+ *   npx tsx scripts/online/load-mp-relay.ts race 24 [seconds] [base] [--contacts]
  *   npx tsx scripts/online/load-mp-relay.ts room 24 [seconds] [base]
+ *
+ * --contacts: race control works hard. The cars drive in pairs a few metres apart and every car reports a contact with
+ * its pair's other car twice a second from lights out, so race control looks at an incident on every pair every few
+ * seconds and calls them (run wrangler with `--var STEWARD_MODE:enforce` too for its penalties and the result's tallies).
  *
  * race: the bots enter the next scheduled race (a 60 s slot: up to a minute's wait for its grid), then drive.
  * room: a host and guests on a room code, over its room server's sockets only (no WebRTC here): past 8 cars the room
@@ -16,8 +20,10 @@
 import { execSync } from 'node:child_process';
 import { decodeState, encodeState, PROTOCOL_VERSION, stateInfoJson, StateInfoMemory } from '../../src/lib/net/wire';
 import type { StatePacketFields } from '../../src/lib/net/state-codec';
+import { RACE_SCHEDULE_VERSION } from '../../src/lib/net/race-schedule';
 
-const [mode = 'race', carsArg = '24', secondsArg = '20', base = 'http://localhost:8799'] = process.argv.slice(2);
+const CONTACTS = process.argv.includes('--contacts');
+const [mode = 'race', carsArg = '24', secondsArg = '20', base = 'http://localhost:8799'] = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 const CARS = Number(carsArg);
 const SECONDS = Number(secondsArg);
 const HZ = 20;
@@ -71,6 +77,8 @@ interface Bot {
   vehicle?: string;
   trackId?: string;
   started: boolean;
+  /** Told the race is full: the circuit's grid seats fewer cars than the bots (grid-slots.ts `maxCarsOn`) */
+  full?: boolean;
   relay?: string;
   /** A race's lights out (this machine's clock is the local server's): held on the grid until then, as a car is */
   lightsOutMs?: number;
@@ -78,6 +86,8 @@ interface Bot {
 }
 
 let measuring = false;
+/** Race control's calls the bots heard while measuring, by kind */
+const callsHeard = new Map<string, number>();
 
 /** A bot's socket, tried again a few seconds later while the Worker's per-address limit (30 sockets a minute) says no */
 async function newBot(id: string, url: string, onText: (bot: Bot, msg: Record<string, unknown>) => void): Promise<Bot> {
@@ -133,12 +143,20 @@ function openBot(id: string, url: string, onText: (bot: Bot, msg: Record<string,
 function startDriving(bot: Bot): void {
   if (bot.timer) return;
   let lastInfo = -Infinity;
-  // Spread along the road, 40 m apart, as a field is once it has left the grid (race control sees no contact)
-  const gap = 40 * Number(bot.id.slice(-2));
+  // Spread along the road, 40 m apart, as a field is once it has left the grid (race control sees no contact); with
+  // --contacts in pairs 4 m apart, each car reporting a touch with the other twice a second
+  const n = Number(bot.id.slice(-2));
+  const gap = CONTACTS ? 40 * Math.floor(n / 2) + 4 * (n % 2) : 40 * n;
+  const other = `${bot.id.slice(0, -2)}${String(n ^ 1).padStart(2, '0')}`;
   let moved = 0;
+  let lastContact = -Infinity;
   const tick = () => {
     const now = Date.now();
     bot.seq++;
+    if (CONTACTS && bot.raceId && bot.lightsOutMs !== undefined && now >= bot.lightsOutMs && now - lastContact >= 500 && bot.ws.readyState === WebSocket.OPEN) {
+      lastContact = now;
+      bot.ws.send(JSON.stringify({ ctl: { type: 'contact', id: bot.raceId, other, t: now, closing: 6 }, from: bot.id }));
+    }
     // Still on the grid before the lights: the same spot, at a standstill
     const rolling = bot.lightsOutMs === undefined || now >= bot.lightsOutMs;
     const s = rolling ? moved++ : 0;
@@ -190,13 +208,19 @@ async function measure(bots: Bot[], label: string): Promise<void> {
   console.log(`  per client         up ${(sum((b) => b.sentBytes) / dt / bots.length / 1000).toFixed(2)} kB/s (${(sum((b) => b.sentMsgs) / dt / bots.length).toFixed(1)} msg/s), down ${(sum((b) => b.gotBytes) / dt / bots.length / 1000).toFixed(2)} kB/s (${(sum((b) => b.gotMsgs) / dt / bots.length).toFixed(1)} msg/s)`);
   console.log(`  end to end delay   p50 ${pct(delays, 0.5)} ms, p95 ${pct(delays, 0.95)} ms, p99 ${pct(delays, 0.99)} ms, max ${pct(delays, 1)} ms`);
   console.log(`  workerd CPU        ${Number.isFinite(cpu1 - cpu0) ? ((cpu1 - cpu0) / dt).toFixed(3) : '?'} s per second (every workerd process: the runtime's sockets and HTTP too)`);
+  if (callsHeard.size > 0) console.log(`  race control       ${[...callsHeard].map(([k, v]) => `${k} ${(v / bots.length).toFixed(0)}`).join(', ')} calls (as each car heard them)`);
 }
 
 async function race(): Promise<void> {
   const bots: Bot[] = [];
   const onText = (bot: Bot, msg: Record<string, unknown>) => {
     const ctl = msg.ctl as Record<string, unknown> | undefined;
-    if (msg.t && msg.t !== 'welcome') console.log(`${bot.id}: ${JSON.stringify(msg).slice(0, 160)}`);
+    if (msg.t === 'full') bot.full = true;
+    else if (msg.t && msg.t !== 'welcome') console.log(`${bot.id}: ${JSON.stringify(msg).slice(0, 160)}`);
+    if (ctl?.type === 'steward' && measuring) {
+      const kind = (ctl.call as { kind?: string } | undefined)?.kind ?? '?';
+      callsHeard.set(kind, (callsHeard.get(kind) ?? 0) + 1);
+    }
     if (ctl?.type === 'lobby') {
       const settings = (ctl.lobby as { settings: { vehicle?: string; trackId?: string } }).settings;
       if (!bot.vehicle) {
@@ -222,7 +246,7 @@ async function race(): Promise<void> {
   }
   for (let i = 0; i < CARS; i++) {
     const id = `peer_load${String(i).padStart(2, '0')}`;
-    bots.push(await newBot(id, `${wsBase}/api/races/next?peer=${id}&token=${token()}&v=${PROTOCOL_VERSION}&vehicle=`, onText));
+    bots.push(await newBot(id, `${wsBase}/api/races/next?peer=${id}&token=${token()}&v=${PROTOCOL_VERSION}&sched=${RACE_SCHEDULE_VERSION}&vehicle=`, onText));
   }
   // As the game: a clock ping every 2 s (a car silent at the grid's making has gone)
   const pinger = setInterval(() => {
@@ -230,14 +254,16 @@ async function race(): Promise<void> {
   }, 2000);
   console.log(`${bots.length} bots in the next race; waiting for its grid…`);
   const t0 = Date.now();
-  while (!bots.every((b) => b.started)) {
+  while (!bots.every((b) => b.started || b.full)) {
     if (Date.now() - t0 > 120_000) throw new Error(`no start: ${bots.filter((b) => b.started).length} started`);
     await new Promise((r) => setTimeout(r, 200));
   }
+  const seated = bots.filter((b) => b.started);
+  if (seated.length < bots.length) console.log(`${bots.length - seated.length} bots told the race is full (${bots[0].trackId}): ${seated.length} race`);
   const lightsOut = bots[0].lightsOutMs ?? Date.now();
   console.log(`grid made; lights out in ${((lightsOut - Date.now()) / 1000).toFixed(0)} s`);
   while (Date.now() < lightsOut + 1000) await new Promise((r) => setTimeout(r, 200));
-  await measure(bots, `scheduled race, ${CARS} cars`);
+  await measure(seated, `scheduled race, ${seated.length} cars on ${seated[0].trackId}${CONTACTS ? ', contacts reported' : ''}`);
   clearInterval(pinger);
   for (const b of bots) {
     clearInterval(b.timer);

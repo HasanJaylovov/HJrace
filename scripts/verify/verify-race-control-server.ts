@@ -278,6 +278,103 @@ async function main() {
     const snap = s.state.store.get('steward') as { cars: Record<string, { km: number }> } | undefined;
     check('race control’s counts are kept every few seconds with no call to send', (snap?.cars.peer_bea?.km ?? 0) > 0.4, JSON.stringify(snap?.cars.peer_bea));
   }
+  {
+    // A binding call is stored, confirmed, before any car hears it; advice and counts are stored lazily
+    const s = await setup({ STEWARD_MODE: 'enforce' });
+    const confirmed = new Map<string, unknown>();
+    const writes: { key: string; confirmed: boolean; at: number }[] = [];
+    const put = s.state.storage.put.bind(s.state.storage);
+    s.state.storage.put = async <T,>(key: string, value: T, options?: { allowUnconfirmed?: boolean }) => {
+      const sure = options?.allowUnconfirmed !== true;
+      writes.push({ key, confirmed: sure, at: s.now() });
+      if (sure) confirmed.set(key, JSON.parse(JSON.stringify(value)));
+      return put(key, value);
+    };
+    const unsure: string[] = [];
+    const send = s.bea.send.bind(s.bea);
+    let heardS = 0;
+    s.bea.send = (msg: string | ArrayBuffer) => {
+      const call = typeof msg === 'string' ? (JSON.parse(msg) as { ctl?: { type?: string; call?: StewardCall } }).ctl : undefined;
+      if (call?.type === 'steward' && call.call) {
+        const c = call.call;
+        const stored = (confirmed.get('steward') as { cars: Record<string, { penaltyS: number; dq: boolean }> } | undefined)?.cars[c.peer];
+        if (c.kind === 'time_penalty') heardS += c.seconds ?? 0;
+        if ((c.kind === 'time_penalty' && (stored?.penaltyS ?? 0) < heardS) || (c.kind === 'dq' && !stored?.dq)) unsure.push(`${c.kind} n${c.n} before its write`);
+      }
+      send(msg);
+    };
+    const p1 = s.lightsOut + 40_000;
+    await race(s, s.lightsOut + 1000, p1 + 46_000, [p1, p1 + 20_000, p1 + 40_000]);
+    const calls = stewardCalls(s.bea);
+    check('writes: every penalty and the disqualification reach storage, confirmed, before a car hears them', unsure.length === 0 && calls.filter((c) => c.kind === 'time_penalty').length === 3 && calls.some((c) => c.kind === 'dq'), unsure.join('; '));
+    const lazy = writes.filter((w) => w.key === 'steward' && !w.confirmed);
+    const sure = writes.filter((w) => w.key === 'steward' && w.confirmed);
+    const spanS = (p1 + 46_000 - s.lightsOut) / 1000;
+    check(
+      'writes: the counts and the investigations go to storage unconfirmed, every 2 s at most',
+      lazy.length > 0 && lazy.length <= spanS / 2 + 1 && lazy.every((w, i) => i === 0 || w.at - lazy[i - 1].at >= 2000) && calls.filter((c) => c.kind === 'investigation').length === 3,
+      `${lazy.length} unconfirmed and ${sure.length} confirmed writes of race control in ${spanS.toFixed(0)} s`,
+    );
+    check('writes: a confirmed write only for binding calls (3 penalties, the dq with the third)', sure.length >= 1 && sure.length <= 4, String(sure.length));
+  }
+  {
+    // Race control on many cars at once: 20 cars in pairs 4 m apart, the one behind closing, each car reporting its pair's
+    // other car twice a second
+    const n = 20;
+    const at = slot;
+    let nowMs = at.startsMs - 60_000;
+    const state = fakeState();
+    const db = fakeD1(SCHEMA);
+    let d1Batches = 0;
+    const batch = db.batch.bind(db);
+    db.batch = (st) => {
+      d1Batches++;
+      return batch(st);
+    };
+    const writes: { key: string; confirmed: boolean }[] = [];
+    const put = state.storage.put.bind(state.storage);
+    state.storage.put = async <T,>(key: string, value: T, options?: { allowUnconfirmed?: boolean }) => {
+      writes.push({ key, confirmed: options?.allowUnconfirmed !== true });
+      return put(key, value);
+    };
+    const server = new RaceServer(state, { BOARD_DB: db, STEWARD_MODE: 'enforce' } as unknown as Env, () => nowMs, () => {});
+    const cars: FakeSocket[] = [];
+    for (let i = 0; i < n; i++) {
+      const ws = new FakeSocket();
+      cars.push(ws);
+      await server.connect(ws, `peer_s${i}`, token(String.fromCharCode(97 + i)), at, V);
+      await server.webSocketMessage(ws, JSON.stringify({ ctl: { type: 'hello', name: `Car ${i}`, code: 'CAR', color: '#00FF00', vehicle: rules.race.vehicle }, from: `peer_s${i}` }));
+    }
+    nowMs = at.startsMs - RACE_COUNTDOWN_MS;
+    for (let i = 0; i < n; i++) await server.webSocketMessage(cars[i], JSON.stringify({ ctl: { type: 'ping', t0: 1 }, from: `peer_s${i}` }));
+    await server.alarm();
+    const start = startOf(cars[0])!;
+    const lightsOut = start.startType === 'rolling' ? start.lightsStartHostMs : start.lightsStartHostMs + 5000 + start.holdMs;
+    writes.length = 0;
+    d1Batches = 0;
+    const STORM_S = 20;
+    let k = 0;
+    for (let t = lightsOut + 1000; t <= lightsOut + 1000 + STORM_S * 1000; t += 50) {
+      nowMs = t;
+      for (let i = 0; i < n; i++) {
+        const z = 2000 + 40 * Math.floor(i / 2) + 4 * (i % 2) + 40 * ((t - lightsOut) / 1000);
+        const p = { peerId: `peer_s${i}`, driverCode: 'CAR', teamColorHex: '#112233', name: `Car ${i}`, vehicle: start.vehicle, timestampMs: t, seq: k++, pos: [0, 0, z], quat: [0, 0, 0, 1], linVel: [0, 0, i % 2 === 0 ? 46 : 40], angVel: [0, 0, 0], steerAngle: 0, wheelRPMs: [1, 1, 1, 1], throttle: 1, brake: 0, trackS: z % 3000, speedKmh: 144, race: { id: start.id, dist: z, fin: null, best: null } };
+        await server.webSocketMessage(cars[i], encodeState(p as unknown as StatePacketFields, stateInfoJson(p as unknown as StatePacketFields)));
+        // Each car on a phase of its own, as real players are: a report in most ticks
+        if ((t - lightsOut + 50 * i) % 500 === 0) await server.webSocketMessage(cars[i], JSON.stringify({ ctl: { type: 'contact', id: start.id, other: `peer_s${i ^ 1}`, t, closing: 6 }, from: `peer_s${i}` }));
+      }
+      await server.flushRelay();
+    }
+    const heard = stewardCalls(cars[0]);
+    const steward = writes.filter((w) => w.key === 'steward' || w.key === 'book');
+    const sure = steward.filter((w) => w.confirmed).length;
+    const lazy = steward.filter((w) => !w.confirmed).length;
+    check(
+      `storm: race control on ${n} cars at once holds the relay for at most 4 confirmed writes a second, logs every 2 s`,
+      heard.length > 50 && sure <= STORM_S * 4 + 1 && d1Batches <= STORM_S / 2 + 1,
+      `${heard.length} calls heard by a car; race control's writes ${(sure / STORM_S).toFixed(1)}/s confirmed + ${(lazy / STORM_S).toFixed(1)}/s unconfirmed, ${(d1Batches / STORM_S).toFixed(1)} log batches/s`,
+    );
+  }
   // -------------------------------------------------------------------------------------------------------------------
   // A rolling start (#289): a GT3 week's race goes at the first light, and race control's race time starts there too
   // -------------------------------------------------------------------------------------------------------------------

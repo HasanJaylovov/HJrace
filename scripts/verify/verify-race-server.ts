@@ -350,6 +350,29 @@ async function main() {
   const extra = new FakeSocket();
   await busy.connect(extra, 'peer_extra', token('p'), slot, V);
   check(`entrant ${seats + 1} is told the race is full`, extra.last()?.t === 'full' && seated.every((ws) => ws.last()?.t !== 'full'));
+  // The hour's race at Chang (1 Mar 2027, the 2026 car's week): the grid's 13th slot is in the final hairpin, so 12 seats
+  {
+    const changSlot = raceSlot(Math.ceil(Date.UTC(2027, 2, 3, 18) / (SLOT_S * 1000)), SLOT_S);
+    const changRace = scheduledRace(changSlot.index, SLOT_S);
+    const st = fakeState();
+    let t = changSlot.startsMs - 40_000;
+    const chang = new RaceServer(st, {} as Env, () => t, 'inline');
+    const in12: FakeSocket[] = [];
+    for (let i = 0; i < 13; i++) {
+      const ws = new FakeSocket();
+      in12.push(ws);
+      await chang.connect(ws, `peer_c${i}`, token('c'), changSlot, V);
+      await chang.webSocketMessage(ws, JSON.stringify({ ctl: { type: 'hello', name: `Driver ${i}`, code: 'DRV', color: '#123456', vehicle: changRace.vehicle }, from: `peer_c${i}` }));
+    }
+    check(
+      'the weekly race at Chang seats 12: the 13th entrant is told the race is full',
+      changRace.weekly && changRace.trackId === 'chang' && maxCarsOn('chang') === 12 && in12[12].last()?.t === 'full' && in12.slice(0, 12).every((ws) => ws.last()?.t !== 'full'),
+      `${changRace.trackId} ${changRace.vehicle} weekly=${changRace.weekly}`,
+    );
+    t = changSlot.startsMs - RACE_COUNTDOWN_MS;
+    await chang.alarm();
+    check('and its grid is those 12 cars', startOf(in12[0])?.grid.length === 12, String(startOf(in12[0])?.grid.length));
+  }
   // Another version of the game: told to reload, before anything else is looked at
   const older = new FakeSocket();
   await busy.connect(older, 'peer_older', token('o'), slot, null);
