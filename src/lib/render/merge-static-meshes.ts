@@ -39,6 +39,8 @@ export interface MergeStaticOptions {
    * backdrops) stay unmerged so far-plane / ProbeReach culling can still drop them independently.
    */
   spatialWideMaxSpanM?: number;
+  /** Source meshes with more vertices than this stay unmerged (their subtree is still visited); omit for no limit */
+  maxSourceVertices?: number;
 }
 
 const _invRoot = new THREE.Matrix4();
@@ -169,6 +171,7 @@ export function mergeStaticMeshesByMaterial(root: THREE.Object3D, options: Merge
   const cellM = options.spatialCellM && options.spatialCellM > 0 ? options.spatialCellM : 0;
   const wideMinM = options.spatialWideSpanM && options.spatialWideSpanM > 0 ? options.spatialWideSpanM : 0;
   const wideMaxM = options.spatialWideMaxSpanM && options.spatialWideMaxSpanM > 0 ? options.spatialWideMaxSpanM : 0;
+  const maxVerts = options.maxSourceVertices ?? Infinity;
   const defaultBeforeRender = THREE.Object3D.prototype.onBeforeRender;
   const defaultAfterRender = THREE.Object3D.prototype.onAfterRender;
   root.updateMatrixWorld(true);
@@ -195,7 +198,8 @@ export function mergeStaticMeshesByMaterial(root: THREE.Object3D, options: Merge
       !mesh.customDistanceMaterial &&
       Object.keys(mesh.geometry.morphAttributes).length === 0 &&
       mesh.geometry.groups.length === 0 &&
-      hasFullDrawRange(mesh.geometry)
+      hasFullDrawRange(mesh.geometry) &&
+      (mesh.geometry.attributes.position?.count ?? 0) <= maxVerts
     ) {
       const sig = attributeSignature(mesh.geometry);
       if (sig) {

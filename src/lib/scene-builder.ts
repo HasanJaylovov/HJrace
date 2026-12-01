@@ -50,6 +50,11 @@ const CIRCUIT_MERGE_CELL_M = 250;
 /** Circuit-wide props spanning [750, 3000] m share one wide bucket; huge distant backdrops (>3000 m) stay unmerged */
 const CIRCUIT_MERGE_WIDE_MIN_M = 750;
 const CIRCUIT_MERGE_WIDE_MAX_M = 3000;
+/**
+ * Source meshes above this many vertices stay unmerged: the draw-call win is in the many small meshes, while the big
+ * ones would only grow memory (the merge rewrites quantized scans as float32) and lengthen the load's freeze
+ */
+const CIRCUIT_MERGE_MAX_SOURCE_VERTS = 20_000;
 
 /** Height of a racing-line dash over the driving surface: clear of its ripple, low enough to read as paint */
 const DASH_SEAT_LIFT_M = 0.035;
@@ -126,6 +131,7 @@ export function mergeStaticCircuitMeshes(root: THREE.Object3D, barrierMeshes?: r
     spatialCellM: CIRCUIT_MERGE_CELL_M,
     spatialWideSpanM: CIRCUIT_MERGE_WIDE_MIN_M,
     spatialWideMaxSpanM: CIRCUIT_MERGE_WIDE_MAX_M,
+    maxSourceVertices: CIRCUIT_MERGE_MAX_SOURCE_VERTS,
     skip: (obj) => {
       const ud = obj.userData;
       if (ud?.collider || ud?.hidden || ud?.surface || ud?.decal || ud?.groove || ud?.sceneryReplaced || Array.isArray(ud?.drift)) {
@@ -347,7 +353,9 @@ function loadTrackGlb(
   /** Mesh/node names excluded from casting shadows (track data `noShadowMeshes`) */
   noShadowMeshes: readonly string[] = [],
   /** Material names excluded from casting shadows (track data `noShadowMaterials`) */
-  noShadowMaterials: readonly string[] = []
+  noShadowMaterials: readonly string[] = [],
+  /** Merge the circuit's small static meshes by material and 250 m cell (WebGL desktop only) */
+  mergeStatic = false
 ): void {
   const cutMaterialNames = new Set(cutMaterials);
   const roadMaterialNames = new Set(roadMaterials);
@@ -569,7 +577,11 @@ function loadTrackGlb(
       if (!current()) return;
       glbGroup.add(root);
       onLoaded(root);
-      mergeStaticCircuitMeshes(root, getActiveTrackMetadata().mesh?.barrierMeshes);
+      if (mergeStatic) {
+        const t0 = performance.now();
+        const saved = mergeStaticCircuitMeshes(root, getActiveTrackMetadata().mesh?.barrierMeshes);
+        console.info(`[gpu] circuit merge: ${saved} draws saved in ${(performance.now() - t0).toFixed(0)} ms`);
+      }
       // The circuit never moves: its transforms are fixed from here (static-scene.ts)
       freezeStaticTransforms(glbGroup);
 
@@ -759,7 +771,14 @@ function brakingZoneColor(level: number): THREE.Color {
 
 /** Builds the scene of the active circuit: a procedural stand-in at once, the circuit's own model once it loads */
 export function buildCircuitScene(
-  track: BuiltTrackData
+  track: BuiltTrackData,
+  options: {
+    /**
+     * Merge the circuit's small static meshes once loaded (mergeStaticCircuitMeshes): WebGL on desktop only. WebGPU
+     * keeps its own draw and culling granularity, and phones and tablets skip the extra memory and the load's freeze
+     */
+    mergeStatic?: boolean;
+  } = {}
 ): BuiltCircuitScene {
   // The last circuit's water meshes (Ultra's moving water) go with it
   resetCircuitWater();
@@ -1413,7 +1432,8 @@ export function buildCircuitScene(
     // The road edges a driver sees: across the track and 15 m beyond its sides (the run-off's own asphalt, the pit exit)
     samples.map((p) => ({ x: p.position.x, z: p.position.z, reach: p.width / 2 + 15 })),
     track.noShadowMeshes ?? [],
-    track.noShadowMaterials ?? []
+    track.noShadowMaterials ?? [],
+    options.mergeStatic ?? false
   );
 
   // The procedural stand-in is placed once

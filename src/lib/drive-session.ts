@@ -2153,7 +2153,7 @@ export class DriveSession {
     /** The physical rig for this frame's screens (the settings' sizes, distance and angles), while there are three */
     const screenRigNow = () => (screensNow ? screenRig(settings.screens, screensNow.aspect) : null);
 
-    const builtCircuit = buildCircuitScene(track);
+    const builtCircuit = buildCircuitScene(track, { mergeStatic: !prepared && !touchGraphics });
     scene.add(builtCircuit.sceneGroup);
     staticShadowRoots.add(builtCircuit.sceneGroup);
     /**
