@@ -520,6 +520,7 @@
     "lightsOut": "Semafori spenti: pronto",
     "lights": "Semafori di partenza: {lit} su {total}",
     "assetsFailed": "Alcuni asset non sono stati caricati. In uso la geometria di riserva.",
+    "contentLocked": "Questa copia di LibreCorsa non può aprire le auto e i circuiti ospitati su librecorsa.org, quindi vengono mostrati dei sostituti. Usali su librecorsa.org o nell’app desktop.",
     "drawing": "{circuit} si disegna mentre carica",
     "trackLine": "{place} · {length} · {turns, plural, one {# curva} other {# curve}}"
   },

@@ -520,6 +520,7 @@
     "lightsOut": "스타트 라이트 소등: 준비 완료",
     "lights": "스타트 라이트: {total}개 중 {lit}개",
     "assetsFailed": "일부 에셋을 불러오지 못했습니다. 대체 지오메트리를 사용합니다.",
+    "contentLocked": "이 LibreCorsa 사본은 librecorsa.org에 호스팅된 차량과 서킷을 열 수 없어 대체 모델을 표시합니다. librecorsa.org 또는 데스크톱 앱에서 플레이하세요.",
     "drawing": "불러오는 동안 {circuit} 지도를 그리는 중",
     "trackLine": "{place} · {length} · {turns, plural, other {코너 #개}}"
   },

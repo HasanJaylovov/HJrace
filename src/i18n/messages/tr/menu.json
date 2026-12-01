@@ -520,6 +520,7 @@
     "lightsOut": "Kalkış ışıkları söndü: hazır",
     "lights": "Kalkış ışıkları: {lit} / {total}",
     "assetsFailed": "Bazı öğeler yüklenemedi. Yedek geometri kullanılıyor.",
+    "contentLocked": "LibreCorsa’nın bu kopyası librecorsa.org üzerinde barındırılan araçları ve pistleri açamıyor, bu yüzden yerlerine yedek modeller gösteriliyor. Onları librecorsa.org üzerinden veya masaüstü uygulamasında sürün.",
     "drawing": "{circuit} yüklenirken çiziliyor",
     "trackLine": "{place} · {length} · {turns, plural, one {# viraj} other {# viraj}}"
   },
