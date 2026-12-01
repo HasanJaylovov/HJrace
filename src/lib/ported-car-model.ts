@@ -24,7 +24,7 @@ import { singlePassTransparency } from "@/lib/render/static-scene";
 import { bodyFloorClearance, type StaticFloor } from "@/lib/render/body-floor";
 import { disableCarCastShadow } from "@/lib/render/car-shadow-proxy";
 import { installShadowTwin, type ShadowTwin } from "@/lib/render/car-shadow-twin";
-import { moveToDetailLayer } from "@/lib/render/layers";
+import { moveToDetailLayer, PORTED_OPPONENT_MICRO } from "@/lib/render/layers";
 import { mergeStaticMeshesByMaterial } from "@/lib/render/merge-static-meshes";
 import { createOpponentLodController, type OpponentLodController } from "@/lib/render/car-lod";
 import {
@@ -911,10 +911,12 @@ export function createPortedCarRig(options: PortedCarOptions): SimCarRig {
         seenClose.add(obj);
         opponentCloseDetails.push(obj);
       };
-      for (const hub of hubs) addCloseDetail(hub);
-      if (driver) for (const m of driver.fullDetail) addCloseDetail(m);
-      if (opponentWheel) addCloseDetail(opponentWheel);
-      if (body) {
+      if (PORTED_OPPONENT_MICRO) {
+        for (const hub of hubs) addCloseDetail(hub);
+        if (driver) for (const m of driver.fullDetail) addCloseDetail(m);
+        if (opponentWheel) addCloseDetail(opponentWheel);
+      }
+      if (PORTED_OPPONENT_MICRO && body) {
         const variantNodeSet = new Set(parts.map((p) => p.node));
         const ledNodes = new Set(((extras.revLeds as { leds?: { node: string }[] } | undefined)?.leds ?? []).map((l) => l.node));
         const visitBody = (obj: THREE.Object3D) => {
@@ -937,9 +939,9 @@ export function createPortedCarRig(options: PortedCarOptions): SimCarRig {
         };
         visitBody(body);
       }
-      for (const obj of opponentCloseDetails) moveToDetailLayer(obj);
+      if (PORTED_OPPONENT_MICRO) for (const obj of opponentCloseDetails) moveToDetailLayer(obj);
       opponentLod = createOpponentLodController([bodyGroup, ...corners.map((c) => c.steer)], {
-        microMeshes: opponentCloseDetails,
+        microMeshes: PORTED_OPPONENT_MICRO ? opponentCloseDetails : driver?.fullDetail,
       });
       opponentLod.setLod(lastLod);
       driver?.setLevel(lastLod);

@@ -4,6 +4,7 @@ import { perCarCopyOf } from "./car-pool-source";
 import { prepareCarSurfaceMaterial } from "./car-surface";
 import { carLampsInUse, prepareLampMaterial } from "./car-lamp-light";
 import { applyNodePatch, nodePatchesActive } from "./node-patches";
+import { PORTED_OPPONENT_MICRO } from "./layers";
 import { patchShader, type ShaderPatch } from "./shader-patch";
 import { tyrePoolMaterial } from "./tyre-deformation";
 import { poolLiveryFrameKey, poolLiveryOf } from "./pool-livery";
@@ -607,7 +608,8 @@ export class OpponentCarPool {
         this.restore(p);
         continue;
       }
-      if (parts.count === 0 || ((p.mask & 1) !== 0 && (parts.layers & 1) === 0)) parts.layers = p.mask;
+      // (with PORTED_OPPONENT_MICRO, a car's first part can be on the view-only layer: layer 0 wins for the far level)
+      if (parts.count === 0 || (PORTED_OPPONENT_MICRO && (p.mask & 1) !== 0 && (parts.layers & 1) === 0)) parts.layers = p.mask;
       const n = parts.count++;
       if (parts.matrices.length < (n + 1) * 16) {
         const grown = new Float32Array(parts.matrices.length * 2);
