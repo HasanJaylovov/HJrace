@@ -18,6 +18,8 @@ import { HeadsetButtons, type VrPauseInput, XrPadMapper } from "./xr-pad";
  *   default is the strongest), and the player's render resolution as the eye buffers' scale.
  * - First frames: the scene's programs for the eye buffers compile in the background while the headset shows only the
  *   HUD's "getting ready" panel (headset-shaders.ts); the headset's buttons do not drive on meanwhile.
+ * - Eye buffers on a PC: an XRWebGLLayer (see withoutProjectionLayers); a standalone headset's browser keeps three's
+ *   choice, a WebXR Layers projection layer.
  */
 
 export type VrUnavailable = "unsupported" | "refused";
@@ -40,6 +42,27 @@ const PAUSE_HINT_MS = 10_000;
 const STANDALONE_RATE_HZ = 72;
 /** Foveation 0..1 on a standalone headset: Meta notes the strongest is visible, three defaults to it */
 const STANDALONE_FOVEATION = 0.5;
+
+/**
+ * Runs `setUp` with three seeing no WebXR Layers, so that it draws into an XRWebGLLayer.
+ *
+ * three r187 draws into a projection layer wherever XRWebGLBinding has createProjectionLayer, without asking the
+ * session for the "layers" feature. Chrome has had the method since 147 (and behind #webxr-projection-layers before),
+ * and its projection layers on the PC's OpenXR runtimes (SteamVR, the headsets' PC apps) are newer than its
+ * XRWebGLLayer, which every PC runtime has driven since WebXR shipped. The game uses nothing layers add. three decides
+ * once, in setSession, after makeXRCompatible: the method is hidden from the prototype for that call and put back after.
+ */
+export async function withoutProjectionLayers<T>(setUp: () => Promise<T>): Promise<T> {
+  const proto = (globalThis as { XRWebGLBinding?: { prototype: object } }).XRWebGLBinding?.prototype;
+  const method = proto ? Object.getOwnPropertyDescriptor(proto, "createProjectionLayer") : undefined;
+  if (!proto || !method?.configurable) return setUp();
+  delete (proto as { createProjectionLayer?: unknown }).createProjectionLayer;
+  try {
+    return await setUp();
+  } finally {
+    Object.defineProperty(proto, "createProjectionLayer", method);
+  }
+}
 
 export class VrPresenter {
   readonly rig = new THREE.Group();
@@ -120,7 +143,16 @@ export class VrPresenter {
       this.renderer.xr.setReferenceSpaceType("local");
       this.renderer.xr.setFramebufferScaleFactor(THREE.MathUtils.clamp(renderScale, 0.5, 1));
       s.addEventListener("end", this.onEnd, { once: true });
-      await this.renderer.xr.setSession(s);
+      const setUp = () => this.renderer.xr.setSession(s);
+      try {
+        await (this.options.standalone ? setUp() : withoutProjectionLayers(setUp));
+      } catch (reason) {
+        // The eye buffers could not be set up (a projection layer refused, say): once more on an XRWebGLLayer, in the
+        // same session (three adds its listeners once, and makes the context XR compatible once)
+        if (!this.options.standalone || this.renderer.xr.getSession() !== s) throw reason;
+        console.warn("[vr] the headset's projection layer did not start: trying its WebGL layer", reason);
+        await withoutProjectionLayers(setUp);
+      }
       // Ended while it was being set up
       if (!this.renderer.xr.isPresenting) return "refused";
       this.session = s;

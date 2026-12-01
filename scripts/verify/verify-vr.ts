@@ -7,8 +7,8 @@
  * the headset detection that gives a Quest the phone graphics; and the HUD's start lights and lap text.
  *
  * A PC headset showed Chrome's "This page isn't responding" (1 Dec 2026): the scene's programs for the eye buffers
- * compiled in the first headset frame. Also checked: the wait on programs compiling in the background, and the panel
- * shown meanwhile.
+ * compiled in the first headset frame. Also checked: the wait on programs compiling in the background, the panel shown
+ * meanwhile, and three kept off the projection-layer path on a PC.
  *
  *   npx tsx scripts/verify/verify-vr.ts
  */
@@ -18,6 +18,7 @@ import { HeadsetButtons, PAUSE_HOLD_MS, XR_PAD_ID, XrPadMapper, headsetTookPress
 import { isStandaloneHeadset } from "../../src/lib/vr/headset";
 import { driveModel, formatLapTime, headsetPanel, preparingModel } from "../../src/lib/vr/vr-hud";
 import { compileOrder, HEADSET_SHADERS_MAX_WAIT_MS, HeadsetShaderPrep, IN_FLIGHT, type PendingProgram } from "../../src/lib/vr/headset-shaders";
+import { withoutProjectionLayers } from "../../src/lib/vr/vr-presenter";
 import type { CarTelemetry, RaceStatus } from "../../src/types/f1";
 
 let failed = 0;
@@ -302,5 +303,39 @@ const maxDiff = (a: THREE.Matrix4, b: THREE.Matrix4) => Math.max(...a.elements.m
   check("the panel before the programs are counted: no count", early.kind === "preparing" && early.lines.length === 1);
 }
 
-console.log(failed === 0 ? "\nAll VR checks pass" : `\n${failed} VR check(s) FAILED`);
-process.exit(failed === 0 ? 0 : 1);
+// --- Eye buffers on a PC: three kept off the projection layer (async: the last section, which ends the run) ----------
+void (async () => {
+  const g = globalThis as { XRWebGLBinding?: unknown };
+  const had = g.XRWebGLBinding;
+  class FakeBinding {
+    createProjectionLayer() {
+      return "layer";
+    }
+  }
+  g.XRWebGLBinding = FakeBinding;
+  const method = FakeBinding.prototype.createProjectionLayer;
+  // three's own test (WebXRManager.setSession)
+  const threeWouldUseLayers = () => "createProjectionLayer" in (g.XRWebGLBinding as typeof FakeBinding).prototype;
+  let seen: boolean | null = null;
+  await withoutProjectionLayers(async () => {
+    await Promise.resolve();
+    seen = threeWouldUseLayers();
+  });
+  check("while three sets the session up it sees no projection layers", seen === false);
+  check("the method is back after", threeWouldUseLayers() && FakeBinding.prototype.createProjectionLayer === method);
+  let threw = false;
+  try {
+    await withoutProjectionLayers(async () => {
+      throw new Error("refused");
+    });
+  } catch {
+    threw = true;
+  }
+  check("put back when the set-up throws, and the error passed on", threw && threeWouldUseLayers());
+  g.XRWebGLBinding = undefined;
+  check("a browser without XRWebGLBinding: set up as is", (await withoutProjectionLayers(async () => 7)) === 7);
+  g.XRWebGLBinding = had;
+
+  console.log(failed === 0 ? "\nAll VR checks pass" : `\n${failed} VR check(s) FAILED`);
+  process.exit(failed === 0 ? 0 : 1);
+})();
