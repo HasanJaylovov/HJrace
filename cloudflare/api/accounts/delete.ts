@@ -1,12 +1,13 @@
 /**
  * POST /api/account/delete { removeLaps, confirm: "delete" }: the account, its sign-ins, passkeys, sessions, cloud
- * save and cloud ghosts go. Its names leave it:
+ * save, cloud ghosts and account safety-rating history go. Its names leave it:
  *   removeLaps  their laps (and ghosts), race results (kept as an anonymous "Driver" row, so the other cars' places
- *               still add up) and badges come off the boards, and the names are free for anyone
+ *               still add up), badges, driver-key safety ratings and supporter badge links/codes come off the boards,
+ *               and the names are free for anyone
  *   otherwise   they stay with the driver keys that hold them and lapse after six months without a lap, as any
  *               other name; a name only the account held (its key was removed) goes to this device's key
- * The boards go first, then the accounts database: a failure between them leaves the account in place, and deleting
- * again finishes the job.
+ * Active bans (driver_bans) stay for moderation. The boards go first, then the accounts database: a failure between
+ * them leaves the account in place, and deleting again finishes the job.
  */
 import { deleteDriverLaps } from "../board";
 import { accountSentinel, missingAccountsSchema } from "../name-proof";
@@ -34,14 +35,28 @@ export async function deleteAccount(ctx: Ctx, session: Session): Promise<Respons
 
   // The boards
   const names = (await board.prepare("SELECT name_key FROM drivers WHERE account_id = ?").bind(accountId).all<{ name_key: string }>()).results.map((r) => r.name_key);
+  const accountIdentity = accountSentinel(accountId);
+  await ifTable(board.prepare("DELETE FROM safety_ratings WHERE identity = ?").bind(accountIdentity));
+  await ifTable(board.prepare("DELETE FROM safety_races WHERE identity = ?").bind(accountIdentity));
   let removedLaps = 0;
   if (removeLaps) {
+    const keys = (await board.prepare("SELECT key_hash FROM account_keys WHERE account_id = ?").bind(accountId).all<{ key_hash: string }>()).results.map((r) => r.key_hash);
     for (const nameKey of names) removedLaps += await deleteDriverLaps({ db: board, ghosts }, nameKey);
     for (let i = 0; i < names.length; i += 50) {
       const chunk = names.slice(i, i + 50);
       const marks = chunk.map(() => "?").join(",");
       await ifTable(board.prepare(`UPDATE race_cars SET name_key = NULL, name = 'Driver', code = 'DRV' WHERE name_key IN (${marks})`).bind(...chunk));
       await ifTable(board.prepare(`DELETE FROM driver_awards WHERE name_key IN (${marks})`).bind(...chunk));
+      await ifTable(board.prepare(`DELETE FROM supporter_links WHERE supporter IN (${marks})`).bind(...chunk.map((n) => `admin:${n}`)));
+    }
+    for (let i = 0; i < keys.length; i += 50) {
+      const chunk = keys.slice(i, i + 50);
+      const marks = chunk.map(() => "?").join(",");
+      const keyIds = chunk.map((k) => `key:${k}`);
+      await ifTable(board.prepare(`DELETE FROM safety_ratings WHERE identity IN (${marks})`).bind(...keyIds));
+      await ifTable(board.prepare(`DELETE FROM safety_races WHERE identity IN (${marks})`).bind(...keyIds));
+      await ifTable(board.prepare(`DELETE FROM supporter_links WHERE key_hash IN (${marks})`).bind(...chunk));
+      await ifTable(board.prepare(`DELETE FROM supporter_codes WHERE key_hash IN (${marks})`).bind(...chunk));
     }
     await board.batch([
       board.prepare("DELETE FROM drivers WHERE account_id = ?").bind(accountId),

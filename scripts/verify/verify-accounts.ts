@@ -899,9 +899,14 @@ async function main() {
     const gd = await hex(ghostText(40));
     await dev.call('PUT', `/api/account/ghosts/${gd}`, { raw: ghostText(40) });
     const gdKey = (await one<{ r2_key: string }>(d.accounts, 'SELECT r2_key FROM cloud_ghosts WHERE sha256 = ?', gd))!.r2_key;
+    await d.board.prepare("INSERT INTO safety_ratings (identity, sr, races, updated_ms) VALUES (?, 72, 4, ?)").bind(`account:${dId}`, clock).run();
+    await d.board.prepare("INSERT INTO safety_races (race_id, identity, sr_before, sr_after, km, close_km, points, finished_ms) VALUES ('race-d', ?, 70, 72, 20, 5, 0, ?)").bind(`account:${dId}`, clock).run();
+    await d.board.prepare("INSERT INTO supporter_links (supporter, key_hash, via, linked_at) VALUES ('bmc:101', ?, 'code', ?)").bind(await hex(KD1), clock).run();
     check('delete: needs confirm "delete"', (await dev.post('/api/account/delete', { removeLaps: false })).status === 400);
     const gone = (await (await dev.post('/api/account/delete', { removeLaps: false, confirm: 'delete' })).json()) as { ok: boolean; removedLaps: number };
     check('delete (keep laps): ok, no laps removed', gone.ok && gone.removedLaps === 0);
+    check('delete (keep laps): account safety rating & history go', (await rows(d.board, 'SELECT * FROM safety_ratings WHERE identity = ?', `account:${dId}`)).length === 0 && (await rows(d.board, 'SELECT * FROM safety_races WHERE identity = ?', `account:${dId}`)).length === 0);
+    check('delete (keep laps): device supporter link stays', (await rows(d.board, "SELECT * FROM supporter_links WHERE supporter = 'bmc:101'")).length === 1);
     const one1 = await one<{ key_hash: string; account_id: string | null }>(d.board, "SELECT key_hash, account_id FROM drivers WHERE name_key = 'dee one'");
     const two2 = await one<{ key_hash: string; account_id: string | null }>(d.board, "SELECT key_hash, account_id FROM drivers WHERE name_key = 'dee two'");
     check('delete (keep laps): names leave the account, each with its key', one1?.account_id === null && one1.key_hash === (await hex(KD1)) && two2?.account_id === null);
@@ -938,7 +943,14 @@ async function main() {
     await r.board.prepare("INSERT INTO driver_awards (name_key, badge_type, note, awarded_at, awarded_by, driver_name) VALUES ('arr', 'bulb', 'idea', ?, 'admin', 'Arr')").bind(clock).run();
     await r.board.prepare("INSERT INTO driver_awards (name_key, badge_type, note, awarded_at, awarded_by, driver_name) VALUES ('someone', 'bulb', 'idea', ?, 'admin', 'Someone')").bind(clock).run();
     await viaSteam(r, rb, '76561197960283333');
+    const rId = (await rb.account()).body.account.id;
+    const krHash = await hex(KR);
+    const otherHash = await hex(keyNo(42));
     await rb.post('/api/account/device', { driverKey: KR, label: 'x' });
+    await r.board.prepare("INSERT INTO safety_ratings (identity, sr, races, updated_ms) VALUES (?, 80, 5, ?), (?, 65, 2, ?), (?, 90, 8, ?)").bind(`account:${rId}`, clock, `key:${krHash}`, clock, `key:${otherHash}`, clock).run();
+    await r.board.prepare("INSERT INTO safety_races (race_id, identity, sr_before, sr_after, km, close_km, points, finished_ms) VALUES ('race-1', ?, 78, 80, 15, 2, 0, ?), ('race-1', ?, 64, 65, 10, 1, 0, ?), ('race-1', ?, 89, 90, 15, 3, 0, ?)").bind(`account:${rId}`, clock, `key:${krHash}`, clock, `key:${otherHash}`, clock).run();
+    await r.board.prepare("INSERT INTO supporter_codes (code, key_hash, created_at) VALUES ('LC-AAAAAA', ?, ?), ('LC-BBBBBB', ?, ?)").bind(krHash, clock, otherHash, clock).run();
+    await r.board.prepare("INSERT INTO supporter_links (supporter, key_hash, via, linked_at) VALUES ('bmc:202', ?, 'code', ?), ('admin:arr', ?, 'admin', ?), ('bmc:303', ?, 'code', ?)").bind(krHash, clock, krHash, clock, otherHash, clock).run();
     const removed = (await (await rb.post('/api/account/delete', { removeLaps: true, confirm: 'delete' })).json()) as { ok: boolean; removedLaps: number };
     check('delete (remove laps): its laps and their ghosts go, counted', removed.ok && removed.removedLaps === 2 && lapIds.every((id) => !r.ghosts.objects.has(`laps/${id}.json`)) && (await rows(r.board, "SELECT * FROM laps WHERE name_key = 'arr'")).length === 0);
     check('delete (remove laps): another driver\'s lap stays', r.ghosts.objects.has(`laps/${keepLap}.json`) && (await rows(r.board, "SELECT * FROM laps WHERE name_key = 'someone'")).length === 1);
@@ -946,6 +958,8 @@ async function main() {
     check('delete (remove laps): its race results stay as an anonymous Driver', carRow?.name_key === null && carRow.name === 'Driver' && carRow.code === 'DRV');
     check('delete (remove laps): other cars of the race are untouched', (await one<{ name_key: string }>(r.board, "SELECT name_key FROM race_cars WHERE position = 2"))?.name_key === 'someone');
     check('delete (remove laps): its badges go, others stay', (await rows(r.board, "SELECT * FROM driver_awards WHERE name_key = 'arr'")).length === 0 && (await rows(r.board, "SELECT * FROM driver_awards WHERE name_key = 'someone'")).length === 1);
+    check('delete (remove laps): its safety ratings go, others stay', (await rows(r.board, 'SELECT identity FROM safety_ratings')).map((x) => x.identity).join(',') === `key:${otherHash}` && (await rows(r.board, 'SELECT identity FROM safety_races')).map((x) => x.identity).join(',') === `key:${otherHash}`);
+    check('delete (remove laps): its supporter links and codes go, others stay', (await rows(r.board, 'SELECT supporter FROM supporter_links')).map((x) => x.supporter).join(',') === 'bmc:303' && (await rows(r.board, 'SELECT code FROM supporter_codes')).map((x) => x.code).join(',') === 'LC-BBBBBB');
     check('delete (remove laps): the name is free', !(await one(r.board, "SELECT 1 FROM drivers WHERE name_key = 'arr'")));
   }
 
