@@ -198,7 +198,7 @@ import {
   safeStartPlan,
 } from "@/lib/render/gpu-health";
 import { adviceOpen, integratedGpu, laptopFromBattery, LOW_FPS, LowFpsWatch, markAdviceSaid, onWindows, readBattery, SLOW_SHADERS_MS } from "@/lib/render/browser-advice";
-import { partsByNewKeys, slicesByBytes, textureBytes } from "@/lib/render/gpu-pace";
+import { biggestFirst, partsByNewKeys, slicesByBytes, textureBytes, texturesOf } from "@/lib/render/gpu-pace";
 import { createGpuLayer } from "@/lib/render/gpu-layer";
 import { checkShaderErrorsWanted, countContext } from "@/lib/render/gpu-counters";
 import { retainWebGLPrograms } from "@/lib/render/program-retention";
@@ -428,11 +428,16 @@ const MP_CLOCK_UNSYNCED_FRAME: MultiplayerRaceFrame = { phase: "countdown", ligh
 /** A loading task with no progress for this long is given up on (the procedural stand-in stays) */
 const ASSET_STALL_MS = 25_000;
 /**
- * The loading warm-up's texture uploads go to the GPU in runs of about this many bytes, each finished before the next:
- * a few runs for a circuit on a fast GPU, smaller ones on a gentle start
+ * The loading warm-up's texture uploads go to the GPU in runs of about this many bytes (with their mips), each finished
+ * before the next, biggest first: a texture bigger than that goes alone. One run of every texture (~80 MB on RISE with
+ * the GT3) was the owner's "textures 2730 ms" on Windows (D3D11), in one task; a few MB a run keeps each task short on
+ * an integrated GPU's shared memory, for a few dozen fence waits more on a fast one
  */
-const WARMUP_UPLOAD_BYTES = 96 * 1024 * 1024;
-const WARMUP_UPLOAD_BYTES_GENTLE = 24 * 1024 * 1024;
+const WARMUP_UPLOAD_BYTES = 16 * 1024 * 1024;
+const WARMUP_UPLOAD_BYTES_GENTLE = 8 * 1024 * 1024;
+/** WebGPU (Ultra) keeps its runs as they were */
+const WARMUP_UPLOAD_BYTES_WEBGPU = 96 * 1024 * 1024;
+const WARMUP_UPLOAD_BYTES_WEBGPU_GENTLE = 24 * 1024 * 1024;
 /** A context loss heard of this soon after the page came back into view counts as one in the background (ms) */
 const BACKGROUND_LOSS_GRACE_MS = 5000;
 /** WebGL: how long the lights' compile for new conditions may hold the drive before the frames are left to do it (ms) */
@@ -5423,12 +5428,18 @@ export class DriveSession {
         }
       };
       const textures = new Set<THREE.Texture>();
+      const isTexture = (v: unknown): v is THREE.Texture => v instanceof THREE.Texture;
+      // WebGL: the programs' own uniforms too (the scene is compiled by now), where the textures a shader patch adds
+      // live (the liveries' atlases, the AI field's livery sheet, the rubber mask: ~170 MB the probe's first draw
+      // uploaded in one task otherwise)
+      const props = prepared ? null : (renderer as THREE.WebGLRenderer).properties;
       // What this frame draws: a hidden object (or one under a hidden parent) is left for the frame that shows it,
       // rather than putting its textures on the GPU for nothing
       scene.traverseVisible((o) => {
         const mat = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
         for (const m of Array.isArray(mat) ? mat : mat ? [mat] : []) {
-          for (const v of Object.values(m)) if (v instanceof THREE.Texture) textures.add(v);
+          const programUniforms = props?.has(m) ? (props.get(m) as { uniforms?: Parameters<typeof texturesOf>[2] }).uniforms : null;
+          for (const t of texturesOf(m, isTexture, programUniforms)) textures.add(t);
         }
       });
       /** Runs `draw` with every shown object's frustum culling off (not on a gentle start) */
@@ -5447,7 +5458,18 @@ export class DriveSession {
           for (const o of objects) o.frustumCulled = true;
         }
       };
-      const slices = slicesByBytes([...textures], textureBytes, gentle ? WARMUP_UPLOAD_BYTES_GENTLE : WARMUP_UPLOAD_BYTES);
+      // Render targets' textures are made by their target (and have no image to put up)
+      const uploads = prepared
+        ? [...textures]
+        : biggestFirst(
+            [...textures].filter((t) => !(t as THREE.Texture & { isRenderTargetTexture?: boolean }).isRenderTargetTexture),
+            textureBytes
+          );
+      const runBytes = prepared
+        ? gentle ? WARMUP_UPLOAD_BYTES_WEBGPU_GENTLE : WARMUP_UPLOAD_BYTES_WEBGPU
+        : gentle ? WARMUP_UPLOAD_BYTES_GENTLE : WARMUP_UPLOAD_BYTES;
+      const slices = slicesByBytes(uploads, textureBytes, runBytes);
+      const biggestRunMB = Math.max(0, ...slices.map((run) => run.reduce((sum, t) => sum + textureBytes(t), 0))) / 1e6;
       let step = "textures";
       /** Each step's time (ms), for the line at the end: where a slow PC's warm-up went */
       const stepMs: string[] = [];
@@ -5461,10 +5483,12 @@ export class DriveSession {
       };
       markLoad("warm-up: textures", programCount());
       try {
-        for (const slice of slices) {
+        for (let i = 0; i < slices.length; i++) {
           if (stop()) return;
-          for (const tex of slice) renderer.initTexture(tex);
+          for (const tex of slices[i]) renderer.initTexture(tex);
           await gpuDone();
+          // WebGL: the bar moves with the runs (85 % was where the warm-up started)
+          if (!prepared) shaderBar(0.85 + (0.05 * (i + 1)) / slices.length);
         }
         if (stop()) return;
         // The reflection probe's first full turn and prefilter: their programs differ from the main view's (another
@@ -5644,7 +5668,7 @@ export class DriveSession {
       }
       stepMs.push(`${step} ${(performance.now() - stepAt).toFixed(0)}`);
       console.info(
-        `[gpu] warm-up: ${(performance.now() - t0).toFixed(0)} ms (${stepMs.join(", ")} ms), ${textures.size} textures in ${slices.length} run(s)${gentle ? ", camera's view only" : ""}`
+        `[gpu] warm-up: ${(performance.now() - t0).toFixed(0)} ms (${stepMs.join(", ")} ms), ${uploads.length} textures in ${slices.length} run(s) (the biggest ${biggestRunMB.toFixed(0)} MB)${gentle ? ", camera's view only" : ""}`
       );
     };
     const unsubscribeAssets = assetProgress.subscribe(checkAssets);
