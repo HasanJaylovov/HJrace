@@ -31,7 +31,8 @@
  * - Barbagallo and Dunsfold: where the lap's track data reaches past the road the circuit draws (drawn-road-edges.ts,
  *   the edge the AI keeps to), the physics followed the track data. Past the drawn edge is off the track: the side
  *   lane past the raised divider on Barbagallo's Novus Corner exit (run-off; the divider a sausage), the grass beside
- *   Dunsfold's runway from Bentley to Bacharach (grass).
+ *   Dunsfold's runway from Bentley to Bacharach, beside the taxiway into Bentley and in the corner of Bacharach's exit
+ *   (grass).
  *
  * Each rule takes the circuit's physics faces lying under the drawn meshes of its materials, where it applies, and
  * moves them to a `Track_Surface_<Kind>` node at their own heights: the ground the car drives on is unchanged, only
@@ -275,8 +276,10 @@ export const DRAWN_SURFACE_RULES: Readonly<Record<string, readonly DrawnSurfaceR
     },
   ],
   // Dunsfold: on the runway from Bentley to Bacharach (s 2318-2620) the track data runs off the runway onto the grass
-  // beside it, its width up to 12 m past the runway's edge, and the converted physics called that grass road. Past the
-  // drawn runway edge (drawn-road-edges.ts) it is grass, off the track
+  // beside it, its width up to 12 m past the runway's edge, and the converted physics called that grass road; so does
+  // its width past the taxiway's edge into Bentley (s 2040-2140, up to 5 m, on the left) and in the corner of
+  // Bacharach's exit (s 2702-2716, up to 1.4 m, on the right). Past the drawn edge (drawn-road-edges.ts) it is grass, off
+  // the track, as it is at the airfield
   dunsfold: [
     {
       materials: null,
@@ -284,7 +287,7 @@ export const DRAWN_SURFACE_RULES: Readonly<Record<string, readonly DrawnSurfaceR
       from: ON_TRACK,
       overRoadCollider: true,
       within: { pastDrawnEdge: { beyondM: 3 } },
-      note: "the grass beside the runway from Bentley to Bacharach",
+      note: "the grass past the runway's and taxiways' drawn edges (Bentley to Bacharach, the taxiway into Bentley, Bacharach's exit)",
     },
   ],
   // Las Vegas Strip Circuit: fast_lane.ai ran narrower than the concrete walls on four walled straights (T12 Treasure
