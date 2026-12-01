@@ -92,8 +92,12 @@ check(
 lit!.dispose();
 check("No lamps, no lights", createFloodLights({ mode: "lamps", lampLights: [], setPoolHandoff: () => {} } as unknown as VenueNightLighting, 4) === null);
 check(
-  "The car shader's loop: three's own direct light, a uniform count, the cone and the range",
+  "The car shader's lamps: three's own direct light, a uniform count, the cone and the range",
   CAR_FLOOD_GLSL.includes("RE_Direct( lcFlood") && CAR_FLOOD_GLSL.includes("uLcFloodCount") && CAR_FLOOD_GLSL.includes("getSpotAttenuation") && CAR_FLOOD_GLSL.includes("getDistanceAttenuation")
+);
+check(
+  "Each lamp slot its own block behind the count, no loop (ANGLE over Metal drew the loop slowly)",
+  !CAR_FLOOD_GLSL.includes("for (") && CAR_FLOOD_GLSL.includes(`uLcFloodCount > ${CAR_FLOOD_SLOTS - 1}.5`) && CAR_FLOOD_GLSL.includes(`uLcFloodPos[ ${CAR_FLOOD_SLOTS - 1} ]`)
 );
 
 if (failures.length) {

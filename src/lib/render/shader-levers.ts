@@ -18,9 +18,11 @@
  *   carpbr     the car paint: a pixel too far for rain beads (most of every car beyond a few metres) skips the beads,
  *              rivulets and the air's ripple noise, and one past 45 m (or a paint without flakes) skips the flakes
  *   aniso      the circuit's textures' anisotropic filtering capped by the quality (texture-anisotropy.ts)
+ *   floodform  the floodlights on the cars (flood-lights.ts): a block per lamp slot behind the count, not a loop
+ *   wetform    the wet road's lamp streaks and beam sheen (asphalt-sheen.ts): a block per slot, not a loop
  */
 
-export type ShaderLever = "shadow" | "shadowfar" | "spot" | "wetlamps" | "asphalt" | "uniforms" | "carpbr" | "aniso";
+export type ShaderLever = "shadow" | "shadowfar" | "spot" | "wetlamps" | "asphalt" | "uniforms" | "carpbr" | "aniso" | "floodform" | "wetform";
 
 const cache = new Map<ShaderLever, boolean>();
 
