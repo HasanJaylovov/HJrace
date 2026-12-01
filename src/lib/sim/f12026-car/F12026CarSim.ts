@@ -109,6 +109,7 @@ import { lockShareOf } from '../tyre-slide-fx';
 import { filterChassisG } from '../chassis-g';
 import { beyondLayoutEdge, CourseCutWatch, inLapStretch, isCourseHop } from '../course-limits';
 import { coneLaneRangeAt } from '../cone-lanes';
+import { drawnRoadRangeAt } from '../drawn-road-edges';
 import { applySpeedLimiter, keptOnGrid } from '../race-start';
 import { Lut, type LutPoints } from '../lut';
 
@@ -825,6 +826,12 @@ function autopilotLateralRange(
     const i = Math.round((wrap(s, track.totalLengthM) / track.totalLengthM) * n) % n;
     neg = Math.min(neg, edges.neg[i]);
     pos = Math.min(pos, edges.pos[i]);
+  }
+  // Where the track data reaches past the road the circuit draws (onto grass, past a divider): its drawn edge
+  const drawn = drawnRoadRangeAt(track.id, s, track.totalLengthM, sample.width / 2);
+  if (drawn) {
+    neg = Math.min(neg, -drawn[0]);
+    pos = Math.min(pos, drawn[1]);
   }
   const lo = -(neg - margin);
   const hi = pos - margin;
@@ -3408,6 +3415,14 @@ export class F12026CarSim implements SimulatorCar {
       lo = Math.max(lo, cones[0] + margin);
       hi = Math.min(hi, cones[1] - margin);
       if (lo > hi) lo = hi = 0.5 * (cones[0] + cones[1]);
+    }
+    // … and the drawn road's edge where the track data reaches past it: no kerb allowance takes the car beyond it
+    const drawn = drawnRoadRangeAt(this.track.id, s, this.track.totalLengthM, half);
+    if (drawn) {
+      const margin = autopilotEdgeMarginM(this.profile);
+      lo = Math.max(lo, drawn[0] + margin);
+      hi = Math.min(hi, drawn[1] - margin);
+      if (lo > hi) lo = hi = 0.5 * (lo + hi);
     }
     return [lo, hi];
   }
