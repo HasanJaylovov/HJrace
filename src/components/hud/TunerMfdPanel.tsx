@@ -181,11 +181,6 @@ const LiveBar: React.FC<{ frac: number; color?: string; skinned?: boolean; fillC
 export interface TunerMfdPanelProps {
   telemetry: CarTelemetry;
   onChangeTuner?: (patch: LiveTunerPatch) => void;
-  /**
-   * A time trial holds the dials (time-trial-lock.ts): why, in words ("Fixed for the Weekly Challenge"), shown in
-   * place of the dial's live line. Only a car's drive mode still moves
-   */
-  fixedHint?: string | null;
   className?: string;
   /** Start as the status pill only; any D-Pad dial / value press still expands it */
   defaultCollapsed?: boolean;
@@ -262,7 +257,6 @@ export const MfdStatusChips: React.FC<{ telemetry: CarTelemetry }> = ({ telemetr
 export const TunerMfdPanel: React.FC<TunerMfdPanelProps> = ({
   telemetry,
   onChangeTuner,
-  fixedHint = null,
   className = "",
   defaultCollapsed = false,
   embedded = false,
@@ -313,14 +307,7 @@ export const TunerMfdPanel: React.FC<TunerMfdPanelProps> = ({
 
   const tcActive = aidsActive(telemetry).tc;
 
-  const emit = useCallback(
-    (patch: LiveTunerPatch) => {
-      // Held: the drive mode is an in-car button, the rest is the fixed setup's (the session refuses it too)
-      if (fixedHint && patch.driveMode === undefined) return;
-      onChangeTuner?.(patch);
-    },
-    [onChangeTuner, fixedHint]
-  );
+  const emit = useCallback((patch: LiveTunerPatch) => onChangeTuner?.(patch), [onChangeTuner]);
 
   const triggerFlash = useCallback((dir: "up" | "down" | "left" | "right") => {
     setFlashDir(dir);
@@ -537,15 +524,6 @@ export const TunerMfdPanel: React.FC<TunerMfdPanelProps> = ({
 
   // One live line under the dial: what that dial is doing right now
   const live = (skinned = false): React.ReactNode => {
-    // A dial a time trial holds says so instead (a car's drive modes still move)
-    if (fixedHint && !(activeDial.id === "ers_mode" && hasDriveModes)) {
-      return (
-        <span className={`flex min-w-0 items-center gap-1.5 text-[11px] ${skinned ? skinCss.inkSoft : "text-lc-fog"}`}>
-          <Icon name="locked" size="sm" />
-          <span className="truncate">{fixedHint}</span>
-        </span>
-      );
-    }
     switch (activeDial.category) {
       case "tc":
         return (

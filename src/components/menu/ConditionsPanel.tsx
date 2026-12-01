@@ -57,9 +57,11 @@ export interface ConditionsPanelProps {
   roundControlled?: boolean;
   /**
    * A time trial on track: its dry weather, grip and realism are read-only, and this says so ("Fixed for the Weekly
-   * Challenge"). The time of day stays the player's
+   * Challenge"). The time of day stays the player's unless `trialTimeControlled`
    */
   trialControlled?: string;
+  /** A fixed-setup week's time trial: its time of day and time progression are the week's, read-only too */
+  trialTimeControlled?: boolean;
   readout?: ConditionsReadout | null;
   /**
    * Opens Settings at a category. Simulation realism lives in Settings > Driving: with this the panel shows its value
@@ -118,6 +120,7 @@ export const ConditionsPanel: React.FC<ConditionsPanelProps> = ({
   hostControlled,
   roundControlled,
   trialControlled,
+  trialTimeControlled,
   readout,
   onOpenSettings,
   session = false,
@@ -126,8 +129,9 @@ export const ConditionsPanel: React.FC<ConditionsPanelProps> = ({
   const tx = useTranslations("menu.conditions");
   const set = (patch: Partial<SessionConditions>) => onChangeConditions({ ...conditions, ...patch });
   const locked = Boolean(hostControlled || roundControlled);
-  /** The weather, the grip and the realism: a time trial holds these, not the time of day */
+  /** The weather, the grip and the realism: a time trial holds these, and a fixed-setup week's the time of day too */
   const held = locked || Boolean(trialControlled);
+  const timeHeld = locked || Boolean(trialControlled && trialTimeControlled);
   // A row of steps changes value on every left / right. With a session on track each change restarts the weather, so
   // there the same choices are a list that changes once
   const steps = (p: { value: string; onChange: (v: string) => void; options: { id: string; label: string }[] }) =>
@@ -216,14 +220,14 @@ export const ConditionsPanel: React.FC<ConditionsPanelProps> = ({
       </div>
 
       <div className="flex min-w-0 flex-col gap-3">
-        <Card title={tx("timeOfDay")} action={hostBadge}>
+        <Card title={tx("timeOfDay")} action={hostBadge ?? (timeHeld ? weatherBadge : undefined)}>
           <OptionTileGroup aria-label={tx("timeOfDayGroup")} columns={3}>
             {TIME_OF_DAY_PRESETS.map((id) => (
               <OptionTile
                 key={id}
                 checked={conditions.timeOfDay === id}
                 navDefault={conditions.timeOfDay === id}
-                disabled={locked}
+                disabled={timeHeld}
                 // Seven presets in a 3-column grid: span Night across the bottom row so it never sits orphaned
                 // below Dusk and down-navigation from any second-row tile lands directly on it
                 className={id === "night" ? "sm:col-span-3" : undefined}
@@ -244,7 +248,7 @@ export const ConditionsPanel: React.FC<ConditionsPanelProps> = ({
               />
             ))}
           </OptionTileGroup>
-          <SettingRow label={tx("timeProgression")} disabled={locked}>
+          <SettingRow label={tx("timeProgression")} disabled={timeHeld}>
             {steps({
               value: String(conditions.timeScale),
               onChange: (v) => set({ timeScale: Number(v) }),

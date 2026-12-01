@@ -290,7 +290,6 @@ function Harness({ query, onChange }: { query: HarnessQuery; onChange: (q: Parti
         compound={fixture.compound}
         defaultFolded={Boolean(style.options.mfdFolded)}
         onChangePitStrategy={onChangePitStrategy}
-        tunerFixed={query.trial ? "Fixed for the Weekly Challenge" : null}
       />
     </div>
   ) : undefined;

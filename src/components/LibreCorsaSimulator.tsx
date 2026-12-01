@@ -79,8 +79,8 @@ import {
   type TimeTrialEvent,
 } from "@/lib/net/weekly-challenge";
 import { countUsageLap, useUsageCounter } from "@/lib/net/use-usage-counter"; // polish:E
-import { timeTrialRulesFor } from "@/lib/sim/time-trial";
-import { holdTimeTrialSettings, timeTrialLockOf } from "@/lib/sim/time-trial-lock";
+import { timeTrialRulesFor, type TimeTrialRules } from "@/lib/sim/time-trial";
+import { holdTimeTrialSettings, timeTrialConditions, timeTrialLockOf } from "@/lib/sim/time-trial-lock";
 import { challengeTarget, type ChallengeTarget } from "@/lib/net/challenge-target";
 import { targetAfterUpload, trialLapMiss, trialUploadOf, type TrialUploadState } from "@/lib/net/challenge-upload";
 import { flyingLapKeyLabel } from "@/lib/input/flying-lap-key";
@@ -768,7 +768,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
 
 
   const handleAeroPresetChange = useCallback((preset: AeroSetupPreset) => {
-    if (trialLockRef.current?.aeroTuner) return;
+    if (trialLockRef.current?.aero) return;
     setAeroPreset(preset);
     if (session) session.car.aeroPreset = preset;
   }, [session]);
@@ -1089,7 +1089,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
   const handleChangeSettings = useCallback((update: (prev: PlayerSettings) => PlayerSettings) => {
     setSettings((prev) => {
       const next = update(prev);
-      return trialLockRef.current ? holdTimeTrialSettings(prev, next) : next;
+      return trialLockRef.current ? holdTimeTrialSettings(prev, next, trialLockRef.current) : next;
     });
   }, []);
 
@@ -1133,7 +1133,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
         ),
       };
       // A time trial keeps its dry track
-      return trialLockRef.current ? holdTimeTrialSettings(prev, next) : next;
+      return trialLockRef.current ? holdTimeTrialSettings(prev, next, trialLockRef.current) : next;
     });
     // If currently hosting a private room, propagate updated own conditions to the lobby so start.weather stays in sync
     const mp = getMultiplayerManager();
@@ -1239,14 +1239,17 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     session?.prepareAiField();
   }, [session, phase, assetsReady, loadingVisible]);
 
-  /** A time trial's or scheduled race's rules: assists, realism, and a dry track (car and circuit are the caller's to set) */
-  const applyTrialRules = useCallback((trial: Pick<TimeTrialEvent, "assists" | "realism">) => {
+  /**
+   * A time trial's or scheduled race's rules: assists, realism, and a dry track (car and circuit are the caller's to set).
+   * `trialRules`: a time trial's own, whose fixed-setup week puts its time of day on too (`timeTrialConditions`)
+   */
+  const applyTrialRules = useCallback((trial: Pick<TimeTrialEvent, "assists" | "realism">, trialRules?: TimeTrialRules | null) => {
     keepOwnRules(settingsRef.current);
     setSettings((prev) => ({
       ...prev,
       assistPreset: trial.assists,
       realism: trial.realism,
-      conditions: { ...prev.conditions, weather: "clear", weatherNodes: undefined },
+      conditions: timeTrialConditions(prev.conditions, trialRules),
     }));
   }, []);
   // The week the scheduled race is in, as its server said it (a device whose clock is off still drives its rules)
@@ -2356,10 +2359,12 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
    */
   const driveChallenge = useCallback(
     (trial: TimeTrialEvent, race: RaceSpec | null) => {
-      applyTrialRules(trial);
+      const weeklyRace = race && !isPermanentChallenge(trial) ? race : null;
+      // The time trial's own rules (a fixed-setup week's time of day among them): none for the week's race
+      const trialRules = weeklyRace ? null : timeTrialRulesFor(trial, trackDefaultTimeOfDay(trial.trackId));
+      applyTrialRules(trial, trialRules);
       startSession({ kind: "practice" });
       // After the session reset, so the swap finds no replay or AI field to carry over (as a multiplayer race's)
-      const weeklyRace = race && !isPermanentChallenge(trial) ? race : null;
       const rules = weeklyRace ?? trial;
       // A mod car is never a challenge car, whatever its vehicle model
       if (vehicleModelRef.current !== rules.vehicle || rules.car !== undefined || carById(carIdRef.current).mod) changeCar(weekCar(rules).id);
@@ -2372,7 +2377,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
         startAiRace(field, session.raceSetup(), settingsRef.current.profile, undefined, settingsRef.current.autoGearbox);
       } else {
         // polish:A — the time trial: its fixed tyre, fuel (and the fixed setup where it has one) and road, from a flying start
-        session?.setTimeTrial(timeTrialRulesFor(trial));
+        if (trialRules) session?.setTimeTrial(trialRules);
         session?.restartFlyingLap();
         return;
       }
@@ -2810,7 +2815,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     steerLockDeg,
     pauseNotice,
     // A fixed-setup time trial's garage shows what is on the car: the car's own setup
-    aeroPreset: trialLock?.aeroTuner ? DEFAULT_AERO_PRESET : aeroPreset,
+    aeroPreset: trialLock?.aero ? DEFAULT_AERO_PRESET : aeroPreset,
     trialLock: trialLock && trialLockHint ? { ...trialLock, hint: trialLockHint } : null,
     assistPreset,
     cameraMode: activeCameraMode,
@@ -2935,8 +2940,9 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       hostControlled: roomLobby !== null && !isMpHost,
       // A career round's weather, time of day and grip are the round's own (its seed), not changed mid-round
       roundControlled: career.racing,
-      // A time trial's dry track, grip and realism are its own
+      // A time trial's dry track, grip and realism are its own, and a fixed-setup week's time of day
       trialControlled: trialLockHint ?? undefined,
+      trialTimeControlled: Boolean(trialLock?.timeOfDay),
       readout: weatherHud,
     },
     library,
