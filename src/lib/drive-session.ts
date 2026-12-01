@@ -5465,7 +5465,12 @@ export class DriveSession {
       scene.traverseVisible((o) => {
         const mat = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
         for (const m of Array.isArray(mat) ? mat : mat ? [mat] : []) {
-          const programUniforms = props?.has(m) ? (props.get(m) as { uniforms?: Parameters<typeof texturesOf>[2] }).uniforms : null;
+          // WebGPU: its own texture properties only, as before
+          if (!props) {
+            for (const v of Object.values(m)) if (isTexture(v)) textures.add(v);
+            continue;
+          }
+          const programUniforms = props.has(m) ? (props.get(m) as { uniforms?: Parameters<typeof texturesOf>[2] }).uniforms : null;
           for (const t of texturesOf(m, isTexture, programUniforms)) textures.add(t);
         }
       });
