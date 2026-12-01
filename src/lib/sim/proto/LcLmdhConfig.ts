@@ -547,6 +547,9 @@ const AERO: AeroData = {
   ],
   // Its underfloor loses more in another car's wake than a wing does [bop, est]
   wakeSensitivity: { damageDragMult: 0.1, frontLiftWakeMult: 1, diffuserDraftLiftMult: 1.28 },
+  // A closed body: a tow takes ≈ 25 % off its drag a car length behind another prototype, ≈ 14 % 30 m back (aero-wake.ts
+  // `TOW_DRAG_CUT`: a stock car's ≈ one third close up, a road car's 25 % at 5 m and 15 % at 31 m)
+  towDragMult: 1.15,
   // Each brake duct and radiator step's drag and downforce [bop, est]
   cooling: {
     brakeDuctFrontCdAPerStep: 0.0048,
