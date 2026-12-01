@@ -749,6 +749,9 @@ interface FieldCar {
   biasVelMs: number;
   /** Race time until which it stays a hazard (earlyHazard) */
   hazardUntilS: number;
+  /** The planning pass `hazardMemo` was worked out in (`AiOpponentField.isHazard`) */
+  hazardPass: number;
+  hazardMemo: boolean;
   /** Off the start the car has got going (`hasLaunched`): until then being slow is no hazard */
   launched: boolean;
   stuckS: number;
@@ -1932,6 +1935,8 @@ export class AiOpponentField implements AiRace {
       biasRateMs: 0,
       biasVelMs: 0,
       hazardUntilS: 0,
+      hazardPass: 0,
+      hazardMemo: false,
       launched: false,
       stuckS: 0,
       peer: {
@@ -2230,7 +2235,14 @@ export class AiOpponentField implements AiRace {
     if (!this.room) this.updateVsc(dt);
     if (!this.room) this.updateWetDrs();
     this.sessionCalm.update(dt);
-    this.planTraffic(dt);
+    // Every car asks about every other whether it is a hazard: in the planning pass, where no car moves, the answer is
+    // worked out once per car (`isHazard`)
+    this.hazardMemoPass = ++this.hazardPasses;
+    try {
+      this.planTraffic(dt);
+    } finally {
+      this.hazardMemoPass = 0;
+    }
     for (const car of this.cars) {
       car.contact = false;
       const sim = car.ai;
@@ -3824,8 +3836,26 @@ export class AiOpponentField implements AiRace {
     return Math.abs(loc.endD) > 0.4 || loc.speedScale < 1 || loc.boxedIn ? aim : Infinity;
   }
 
-  /** A car the others treat as an obstacle: spinning, stopped or crawling, or retired and not yet taken away */
+  /**
+   * A car the others treat as an obstacle (`hazardNow`). In the planning pass (`hazardMemoPass`) each car's answer is
+   * worked out once: nothing there moves a car or changes what makes one a hazard, and asking again only marks the
+   * same `launched` and `hazardUntilS` it already did
+   */
   private isHazard(car: FieldCar): boolean {
+    const pass = this.hazardMemoPass;
+    if (pass === 0) return this.hazardNow(car);
+    if (car.hazardPass !== pass) {
+      car.hazardMemo = this.hazardNow(car);
+      car.hazardPass = pass;
+    }
+    return car.hazardMemo;
+  }
+  /** The planning pass under way (0: none) and the passes so far */
+  private hazardMemoPass = 0;
+  private hazardPasses = 0;
+
+  /** A car the others treat as an obstacle: spinning, stopped or crawling, or retired and not yet taken away */
+  private hazardNow(car: FieldCar): boolean {
     // A car in the pit lane is slow by rule, behind the pit wall: no hazard (the player's own stop either)
     if (this.offRoad(car) || car.sim.telemetry.pitLane) return false;
     if (this.rollingFormation) return car.retired;
