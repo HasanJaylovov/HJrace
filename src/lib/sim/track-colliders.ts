@@ -1176,8 +1176,25 @@ function anchorPitRoad(Y: Float64Array, gap: Uint8Array, groundY: Float64Array, 
   const rj = Math.ceil(PIT_ROAD_ANCHOR_BLEND_M / PIT_ROAD_COL_M);
   const inv2s2 = 1 / (2 * PIT_ROAD_ANCHOR_SIGMA_M * PIT_ROAD_ANCHOR_SIGMA_M);
   const blend2 = PIT_ROAD_ANCHOR_BLEND_M * PIT_ROAD_ANCHOR_BLEND_M;
+  // Each neighbour offset's squared distance and weight, once (NaN past the blend)
+  const span = 2 * rj + 1;
+  const offD2 = new Float64Array((2 * rk + 1) * span);
+  const offW = new Float64Array((2 * rk + 1) * span);
+  for (let dk = -rk; dk <= rk; dk++) {
+    for (let dj = -rj; dj <= rj; dj++) {
+      const d2 = (dk * PIT_ROAD_ROW_M) ** 2 + (dj * PIT_ROAD_COL_M) ** 2;
+      offD2[(dk + rk) * span + dj + rj] = d2 > blend2 ? NaN : d2;
+      offW[(dk + rk) * span + dj + rj] = Math.exp(-d2 * inv2s2);
+    }
+  }
+  // Rows with an edge point within reach: the rest of the grid is left as it is
+  const anchorRow = new Uint8Array(rows);
+  for (let k = 0; k < rows; k++) for (let j = 0; j < cols && !anchorRow[k]; j++) if (corr[k * cols + j] === corr[k * cols + j]) anchorRow[k] = 1;
   const add = new Float64Array(rows * cols);
   for (let k = 0; k < rows; k++) {
+    let any = false;
+    for (let kk = Math.max(0, k - rk); kk <= Math.min(rows - 1, k + rk) && !any; kk++) any = anchorRow[kk] === 1;
+    if (!any) continue;
     for (let j = 0; j < cols; j++) {
       const idx = k * cols + j;
       if (!Number.isFinite(Y[idx])) continue;
@@ -1185,12 +1202,14 @@ function anchorPitRoad(Y: Float64Array, gap: Uint8Array, groundY: Float64Array, 
       let swc = 0;
       let dmin2 = Infinity;
       for (let kk = Math.max(0, k - rk); kk <= Math.min(rows - 1, k + rk); kk++) {
+        if (!anchorRow[kk]) continue;
+        const ob = (kk - k + rk) * span + rj - j;
         for (let jj = Math.max(0, j - rj); jj <= Math.min(cols - 1, j + rj); jj++) {
           const c = corr[kk * cols + jj];
           if (!(c === c)) continue;
-          const d2 = ((kk - k) * PIT_ROAD_ROW_M) ** 2 + ((jj - j) * PIT_ROAD_COL_M) ** 2;
-          if (d2 > blend2) continue;
-          const w = Math.exp(-d2 * inv2s2);
+          const d2 = offD2[ob + jj];
+          if (!(d2 === d2)) continue;
+          const w = offW[ob + jj];
           sw += w;
           swc += w * c;
           if (d2 < dmin2) dmin2 = d2;
