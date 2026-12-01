@@ -72,8 +72,15 @@ in the maintainer's own copy (an environment variable, or a file), and in nothin
 npm run upload-hosted -- public/cars/<id> public/tracks/<id>     # GLBs go up sealed
 npm run upload-hosted -- --dry-run public/tracks/<id>            # what would be sealed, and the sealed sizes (no key needed)
 npm run upload-hosted -- --plain public/cars/<id>                # unsealed, as before sealing
+npm run seal-hosted -- --dry-run public/cars public/tracks      # which models on the site are still plain
+npm run seal-hosted -- public/cars public/tracks                # seal the site's own copies in place
 npm run content-seal -- check https://librecorsa.org/tracks/<id>/<id>.glb   # is the live file sealed, and does it open
 ```
+
+`upload-hosted` sends the files in `public/` as they are on this machine, track data and sounds included: a local copy
+older than R2's would replace it. To seal what is already hosted, use `seal-hosted`: it fetches each model from the
+site, seals those bytes and puts them back at the same path, and touches nothing but GLBs. The folders only name the
+models (a hosted model with no local file isn't seen), and models committed to the repository are left out.
 
 The key comes from `LIBRECORSA_CONTENT_KEY`, else from the file `LIBRECORSA_CONTENT_KEY_FILE` names, else from
 `.content-key` at the repository's root (gitignored). Without one, an upload stops before sending anything. Files in
@@ -109,9 +116,9 @@ support goes live first and the files are sealed after. Nothing here is automati
 4. **Wait a day or two.** Web players get the new game with their next page load, and the service worker's offline
    copy follows. The desktop app 0.3.0 plays the live site when online (`launcher/mirror.go`), so it runs the new game
    too, without an update. A tab left open since before step 3 runs the old game until it is reloaded.
-5. **Re-upload the hosted GLBs sealed**: `npm run upload-hosted -- public/cars public/tracks` (a dry run first), then
-   push to `main` (or re-run the deploy) so Cloudflare's edge serves the new files. Check a few URLs with
-   `npm run content-seal -- check <url>`.
+5. **Seal the hosted GLBs in place**: `npm run seal-hosted -- public/cars public/tracks` (`--dry-run` first). It seals
+   the site's own copies, so nothing older from this machine replaces them. Then re-run the deploy so Cloudflare's edge
+   serves the new files, and check a few URLs with `npm run content-seal -- check <url>`.
 6. **Release desktop 0.4.0** (tag `launcher-v0.4.0`). Its export job checks every model it bundles is sealed and
    opens with the build's key, so this comes after step 5 once RISE Motordrome and the LC26 are hosted-only
    (`scripts/site/dev-content.json`). Installed 0.3.0 apps update themselves to it (the signed `launcher-latest.json`).
