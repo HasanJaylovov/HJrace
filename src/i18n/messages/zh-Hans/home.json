@@ -53,8 +53,8 @@
     },
     "press": {
       "title": "媒体与报导",
-      "label": "媒体与报导：{count, plural, other {{n} 篇报导与影片}}，以及媒体素材包",
-      "count": "{count, plural, other {{n} 篇报导与影片}}",
+      "label": "媒体与报导：{count, plural, other {{n} 篇报导与视频}}，以及媒体素材包",
+      "count": "{count, plural, other {{n} 篇报导与视频}}",
       "onPlatform": "{outlet}（{platform}）",
       "more": "相关报导与媒体素材包"
     },
@@ -138,7 +138,7 @@
       },
       "racing": {
         "label": "赛事模式",
-        "text": "单圈计时、AI 赛事、多人连接房间与线上圈速榜"
+        "text": "单圈计时、AI 赛事、多人联机房间与线上圈速榜"
       },
       "controls": {
         "label": "控制方式",
@@ -154,7 +154,7 @@
       },
       "price": {
         "label": "价格",
-        "text": "完全免费。免注册帐号、无广告；赞助纯属自愿，不解锁任何内容"
+        "text": "完全免费。免注册账号、无广告；赞助纯属自愿，不解锁任何内容"
       }
     }
   },

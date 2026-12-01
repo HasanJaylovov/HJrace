@@ -19,7 +19,7 @@
     "outLap": "出场圈",
     "raceLap": "第 {lap} 圈",
     "raceLapOfTotal": "第 {lap}<dim>/{total}</dim> 圈",
-    "finalLap": "最後一圈",
+    "finalLap": "最后一圈",
     "sessionLap": "{session} <dim>· {kind, select, run {第 {lap} 趟} other {第 {lap} 圈}}</dim>",
     "best": "最佳",
     "last": "上圈",
@@ -100,7 +100,7 @@
     "finished": "完赛",
     "invalid": "无效",
     "invalidShort": "无效",
-    "relative": "前後车距",
+    "relative": "前后车距",
     "strikes": "赛道边界违规次数",
     "fuelLaps": "剩余约 {laps} 圈",
     "raceLaps": "第 {lap} 圈",
@@ -132,7 +132,7 @@
     "gap": "差距",
     "deltaLap": "单圈差",
     "raceLeader": "全场领先",
-    "lastPlace": "最後一名",
+    "lastPlace": "最后一名",
     "you": "你",
     "lapPlace": "第 {lap} 圈",
     "runningLap": "本圈",
@@ -163,7 +163,7 @@
     "liveDelta": "即时时间差",
     "barInvalid": "无效",
     "barDelta": "时间差",
-    "headToHead": "前後对决",
+    "headToHead": "前后对决",
     "lapCard": "单圈"
   },
   "blocks": {
@@ -236,8 +236,8 @@
     "corners": {
       "fl": "左前",
       "fr": "右前",
-      "rl": "左後",
-      "rr": "右後"
+      "rl": "左后",
+      "rr": "右后"
     },
     "open": "开启",
     "armed": "待命",
@@ -323,7 +323,7 @@
     "positionOf": "第 {position} 名，共 {total} 辆",
     "lap": "圈",
     "lapOf": "第 {lap}/{total} 圈",
-    "finalLap": "最後一圈",
+    "finalLap": "最后一圈",
     "outLap": "出场圈",
     "sessionLap": "{session} · {kind, select, run {第 {lap} 趟} other {第 {lap} 圈}}",
     "lapTimer": "单圈计时器",
@@ -333,7 +333,7 @@
     "lapShort": "圈",
     "leader": "领先",
     "toAhead": "与前车差距",
-    "toBehind": "与後车差距",
+    "toBehind": "与后车差距",
     "gapToLeader": "与领先者差距",
     "fastestLap": "最快单圈",
     "fastestLapShort": "FL",
@@ -347,13 +347,13 @@
     "tyre": "{corner}：胎纹 {tread} %，{temp} °C",
     "cornerFL": "左前",
     "cornerFR": "右前",
-    "cornerRL": "左後",
-    "cornerRR": "右後",
+    "cornerRL": "左后",
+    "cornerRR": "右后",
     "brake": "刹车",
     "throttle": "油门",
     "suggestedGear": "此弯建议 {gear} 档",
     "ahead": "前车",
-    "behind": "後车",
+    "behind": "后车",
     "fuel": "燃油",
     "boost": "助推",
     "battery": "电池",
@@ -373,7 +373,7 @@
     "lap": "第 {lap} 圈",
     "sessionLap": "{session} · {kind, select, run {第 {lap} 趟} other {第 {lap} 圈}}",
     "outLap": "出场圈",
-    "finalLap": "最後一圈",
+    "finalLap": "最后一圈",
     "chequered": "方格旗",
     "vsc": "虚拟安全车",
     "vscEnding": "VSC 即将结束",
@@ -417,8 +417,8 @@
     "tyre": "{corner}：胎纹 {tread} %，{temp} °C",
     "cornerFL": "左前",
     "cornerFR": "右前",
-    "cornerRL": "左後",
-    "cornerRR": "右後",
+    "cornerRL": "左后",
+    "cornerRR": "右后",
     "damage": "损坏 {pct} %",
     "noDamage": "无损坏"
   },
@@ -440,7 +440,7 @@
       "blue": "蓝旗",
       "vsc": "VSC",
       "vscEnding": "VSC 结束",
-      "finalLap": "最後一圈",
+      "finalLap": "最后一圈",
       "finished": "完赛"
     },
     "closing": "对你有利",
@@ -520,8 +520,8 @@
       "corner": "{corner}：胎面 {temp}，胎压 {pressure}，刹车 {brake}",
       "fl": "左前",
       "fr": "右前",
-      "rl": "左後",
-      "rr": "右後"
+      "rl": "左后",
+      "rr": "右后"
     },
     "fuelPage": {
       "onBoard": "剩余油量",
@@ -558,7 +558,7 @@
       "lapTiming": "单圈计时",
       "delta": "与最佳单圈的时间差",
       "spotter": "观察员",
-      "relative": "前後车距",
+      "relative": "前后车距",
       "driver": "车速、档位与踏板",
       "detail": "详细页面",
       "pages": "页面",
@@ -578,7 +578,7 @@
       "vsc": "VSC",
       "vscEnding": "VSC 结束",
       "blue": "蓝旗",
-      "finalLap": "最後一圈",
+      "finalLap": "最后一圈",
       "finished": "完赛",
       "grid": "发车位"
     },
@@ -597,7 +597,7 @@
     "markPb": "PB",
     "live": "计时中",
     "ahead": "前车",
-    "behind": "後车",
+    "behind": "后车",
     "limits": "边界",
     "penalty": "+{seconds} s",
     "trend": {
@@ -608,7 +608,7 @@
     "carLeft": "左侧有车",
     "carRight": "右侧有车",
     "carBoth": "两侧有车",
-    "relative": "前後车距",
+    "relative": "前后车距",
     "gapToYou": "与你的差距",
     "lapsUp": "+{laps} 圈",
     "lapsDown": "−{laps} 圈",
@@ -667,8 +667,8 @@
     "tyre": {
       "frontLeft": "左前",
       "frontRight": "右前",
-      "rearLeft": "左後",
-      "rearRight": "右後",
+      "rearLeft": "左后",
+      "rearRight": "右后",
       "tread": "剩余胎纹",
       "hot": "过热",
       "cold": "偏冷",
@@ -728,8 +728,8 @@
       "terminal": "退赛",
       "cornerFL": "左前",
       "cornerFR": "右前",
-      "cornerRL": "左後",
-      "cornerRR": "右後"
+      "cornerRL": "左后",
+      "cornerRR": "右后"
     }
   },
   "endurance": {
@@ -747,7 +747,7 @@
       "blue": "蓝旗",
       "vsc": "VSC",
       "vscEnding": "VSC 结束",
-      "finalLap": "最後一圈",
+      "finalLap": "最后一圈",
       "finished": "完赛",
       "grid": "发车位"
     },
@@ -787,15 +787,15 @@
     "pages": {
       "label": "页面",
       "tyres": "轮胎",
-      "relative": "前後车距",
+      "relative": "前后车距",
       "laps": "单圈"
     },
     "window": "温域 {low}–{high}",
     "corner": {
       "fl": "左前",
       "fr": "右前",
-      "rl": "左後",
-      "rr": "右後"
+      "rl": "左后",
+      "rr": "右后"
     },
     "tyre": "{corner}：胎纹 {tread} %，{temp}，{pressure}，刹车 {brake}",
     "brake": "刹车",
@@ -874,7 +874,7 @@
     "doubleYellow": "双黄旗",
     "vsc": "VSC",
     "vscEnding": "VSC 结束",
-    "finalLap": "最後一圈",
+    "finalLap": "最后一圈",
     "finished": "完赛",
     "conditions": "赛道边界与天气",
     "trackLimits": "赛道边界",
@@ -948,12 +948,12 @@
       "vsc": "VSC",
       "vscEnding": "VSC 结束",
       "blue": "蓝旗",
-      "finalLap": "最後一圈",
+      "finalLap": "最后一圈",
       "finish": "完赛"
     },
     "invalid": "无效",
     "out": "退赛",
-    "gapToYou": "与你的差距：正值在你前方，负值在你後方",
+    "gapToYou": "与你的差距：正值在你前方，负值在你后方",
     "gapToLeader": "与领先者差距",
     "closing": "对你有利",
     "dropping": "对你不利",
@@ -981,14 +981,14 @@
     "corners": {
       "fl": "左前",
       "fr": "右前",
-      "rl": "左後",
-      "rr": "右後"
+      "rl": "左后",
+      "rr": "右后"
     },
     "punctured": "爆胎",
     "fuel": "燃油",
     "kg": "kg",
     "fuelLaps": "{laps} 圈",
-    "fuelMargin": "完赛後剩余油量圈数",
+    "fuelMargin": "完赛后剩余油量圈数",
     "gear": "{gear} 档",
     "speed": "车速",
     "deltaBest": "Δ 最佳单圈",

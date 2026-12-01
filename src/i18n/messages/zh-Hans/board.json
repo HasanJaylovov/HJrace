@@ -33,12 +33,12 @@
   "online": {
     "drivers": "{count, plural, other {{drivers} 位车手}}",
     "totals": "{lapCount, plural, other {{laps} 笔单圈}} · {driverCount, plural, other {{drivers} 位车手}}",
-    "behind": "落後 {driver} {gap} s",
+    "behind": "落后 {driver} {gap} s",
     "raceGhost": "挑战幽灵车",
     "raceGhostOf": "挑战 {driver} 的单圈幽灵车",
     "raceGhostAhead": "挑战前一名幽灵车",
-    "applySetup": "套用调校",
-    "applySetupFrom": "套用来自 {driver} 单圈的车辆调校",
+    "applySetup": "应用调校",
+    "applySetupFrom": "应用来自 {driver} 单圈的车辆调校",
     "circuit": "赛道",
     "board": "圈速榜范围",
     "myCar": "我的车辆",
@@ -170,9 +170,9 @@
     "aria": "车手文件",
     "refreshLabel": "重新整理车手文件",
     "refresh": "重新整理",
-    "report": "检举圈速",
-    "reportLabel": "检举 {name} 在 {circuit}（{car}）的圈速",
-    "colReport": "检举",
+    "report": "举报圈速",
+    "reportLabel": "举报 {name} 在 {circuit}（{car}）的圈速",
+    "colReport": "举报",
     "safety": "安全评分 {grade} · {rating} 分（满分 100），统计自 {count, plural, other {# 场赛事}}",
     "safetyTitle": "干净驾驶可提升评分，尤其是在与其他车辆近距离缠斗时；发生碰撞或受到赛事管制判罚则会下降"
   }

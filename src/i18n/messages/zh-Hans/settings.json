@@ -47,7 +47,7 @@
       },
       "profile": {
         "driver": "车手",
-        "account": "帐号",
+        "account": "账号",
         "data": "数据"
       }
     },
@@ -146,7 +146,7 @@
     },
     "exitAssist": {
       "label": "油门辅助",
-      "hint": "後轮打滑时自动调节油门（键盘、关闭 TC 时生效）"
+      "hint": "后轮打滑时自动调节油门（键盘、关闭 TC 时生效）"
     },
     "brakeAssist": {
       "label": "刹车辅助",
@@ -386,7 +386,7 @@
         "high": "高"
       },
       "details": {
-        "low": "无阴影与泛光，较低解析度",
+        "low": "无阴影与泛光，较低分辨率",
         "medium": "有阴影，无泛光",
         "mediumTouch": "有阴影，无泛光与 MSAA",
         "high": "完整特效",
@@ -395,16 +395,16 @@
     },
     "sharpLow": {
       "label": "高清晰低画质",
-      "hint": "以「中」解析度绘制「低」画质",
-      "hintAuto": "以「中」解析度绘制「低」画质；自动画质可能会关闭此项",
+      "hint": "以「中」分辨率绘制「低」画质",
+      "hintAuto": "以「中」分辨率绘制「低」画质；自动画质可能会关闭此项",
       "off": "需要将「画质」设为「低」"
     },
     "renderScale": {
-      "label": "渲染解析度"
+      "label": "渲染分辨率"
     },
     "sharpen": {
       "label": "锐利化",
-      "hint": "缩放後强化边缘与柏油路面清晰度"
+      "hint": "缩放后强化边缘与柏油路面清晰度"
     },
     "fpsCap": {
       "label": "帧率",
@@ -420,10 +420,10 @@
       "hintLowered": "已自动调降：{what}"
     },
     "autoQualityMinScale": {
-      "label": "最低解析度",
-      "hint": "自动画质不会将「渲染解析度」降至此值以下",
-      "hintLow": "维持目前解析度；「低」画质已无可关闭的特效",
-      "hintEffects": "维持目前解析度；仅调降画面特效",
+      "label": "最低分辨率",
+      "hint": "自动画质不会将「渲染分辨率」降至此值以下",
+      "hintLow": "维持目前分辨率；「低」画质已无可关闭的特效",
+      "hintEffects": "维持目前分辨率；仅调降画面特效",
       "off": "需要开启「自动画质」"
     },
     "driverBody": {
@@ -439,7 +439,7 @@
       "label": "单圈摘要"
     },
     "virtualMirror": {
-      "label": "後视镜",
+      "label": "后视镜",
       "options": {
         "auto": "自动",
         "always": "永远显示",
@@ -458,7 +458,7 @@
     },
     "fullPodium": {
       "label": "全屏幕颁奖台",
-      "hint": "AI 赛事结束後、显示成绩前：颁奖台前三名、前十名与最快单圈。按任意键关闭。"
+      "hint": "AI 赛事结束后、显示成绩前：颁奖台前三名、前十名与最快单圈。按任意键关闭。"
     },
     "raceEventCards": {
       "label": "赛事事件卡",
@@ -620,8 +620,8 @@
       "label": "练习车损",
       "hints": {
         "off": "练习赛与计时赛中无车损",
-        "reduced": "车损减半；车辆全毁後会修复并以飞行单圈重新开始",
-        "full": "正赛车损；车辆全毁後会修复并以飞行单圈重新开始"
+        "reduced": "车损减半；车辆全毁后会修复并以飞行单圈重新开始",
+        "full": "正赛车损；车辆全毁后会修复并以飞行单圈重新开始"
       }
     },
     "screensMode": {
@@ -659,7 +659,7 @@
       "hint": "驾驶视角会准确呈现从你坐姿通过屏幕所见的范围。关闭时使用「视角」中的「视野角度（FOV）」"
     },
     "sideScale": {
-      "label": "侧边屏幕解析度",
+      "label": "侧边屏幕分辨率",
       "hint": "降低余光所见侧边屏幕的画质细节，以换取更高帧率"
     },
     "screens": {
@@ -756,7 +756,7 @@
       "picture": "单一屏幕：{width} × {height} cm",
       "trueFov": "真实视野角度：{degrees}°",
       "total": "三屏幕总视野：{degrees}°",
-      "useFov": "套用 {degrees}°",
+      "useFov": "应用 {degrees}°",
       "useFovHint": "将「视野角度（FOV）」设为从你坐姿通过屏幕所见的范围",
       "fovNow": "目前视野角度（FOV）：{degrees}°",
       "notWide": "此视窗宽度不足三个屏幕。请先使用 NVIDIA Surround 或 AMD Eyefinity 将画面横跨三屏幕并切换为全屏幕，让各屏幕显示独立画面。",
@@ -809,8 +809,8 @@
       "km": "{km} km"
     },
     "data": {
-      "driverKey": "车手金钥",
-      "identityKey": "身分金钥",
+      "driverKey": "车手密钥",
+      "identityKey": "身分密钥",
       "identityKeyHint": "用于签署线上单圈。可备份以供其他浏览器使用",
       "save": "储存",
       "load": "加载",
@@ -827,11 +827,11 @@
       "resetAllConfirm": "全部重设",
       "resetAllBody": "这会将所有设置、按键绑定与校准恢复为默认值。车手文件、车辆调校与圈速纪录将保留。",
       "clear": "清除已储存数据",
-      "clearHint": "删除本机设置、车手金钥、单圈、幽灵车与车辆调校",
+      "clearHint": "删除本机设置、车手密钥、单圈、幽灵车与车辆调校",
       "clearButton": "清除",
       "clearTitle": "要清除所有已储存数据吗？",
       "clearConfirm": "全部清除",
-      "clearBody": "这会永久移除此浏览器中的所有设置、车手金钥、单圈、幽灵车与调校，并重新加载页面。已登入的设备会先登出帐号；帐号及其云端存档会保留。",
+      "clearBody": "这会永久移除此浏览器中的所有设置、车手密钥、单圈、幽灵车与调校，并重新加载页面。已登录的设备会先退出账号；账号及其云端存档会保留。",
       "steam": "Steam",
       "steamLibrary": "Steam 库",
       "steamHint": "将 LibreCorsa 作为非 Steam 游戏添加到你的 Steam 库，并附带封面、背景、徽标与图标。",
@@ -858,36 +858,36 @@
     "siteLink": "{site}，{author} 的网站（于新分页开启）"
   },
   "account": {
-    "checking": "正在检查你的帐号",
-    "unavailable": "帐号功能目前无法使用，请稍後再试。",
-    "deleted": "帐号已删除。",
-    "deletedLaps": "帐号及其单圈已删除。",
+    "checking": "正在检查你的账号",
+    "unavailable": "账号功能目前无法使用，请稍后再试。",
+    "deleted": "账号已删除。",
+    "deletedLaps": "账号及其单圈已删除。",
     "page": {
-      "intro": "帐号为选用功能。帐号会在每部设备上保留你的车手名称与存档，且不会收集电子邮件。在此登入即可查看帐号内容，或删除帐号。",
-      "privacy": "帐号储存的内容请见<link>隐私权页面</link>。"
+      "intro": "账号为选用功能。账号会在每部设备上保留你的车手名称与存档，且不会收集电子邮件。在此登录即可查看账号内容，或删除账号。",
+      "privacy": "账号储存的内容请见<link>隐私权页面</link>。"
     },
     "signedOut": {
-      "titlePage": "登入",
-      "title": "帐号",
-      "description": "登入後，即可在每部设备上保留你的车手名称与存档。不会收集电子邮件。",
+      "titlePage": "登录",
+      "title": "账号",
+      "description": "登录后，即可在每部设备上保留你的车手名称与存档。不会收集电子邮件。",
       "codeLabel": "使用另一部设备的代码",
-      "codeHint": "在已登入的设备上选择「显示代码」，再于此输入",
+      "codeHint": "在已登录的设备上选择「显示代码」，再于此输入",
       "enterCode": "输入代码",
-      "signInWith": "登入方式",
-      "oauthHint": "会开启对方的登入页面，完成後返回此处",
-      "passkeyHint": "可使用此设备、手机或安全金钥上的通行密钥",
+      "signInWith": "登录方式",
+      "oauthHint": "会开启对方的登录页面，完成后返回此处",
+      "passkeyHint": "可使用此设备、手机或安全密钥上的通行密钥",
       "passkey": "通行密钥",
-      "createLabel": "以通行密钥建立帐号",
-      "createHint": "不需要其他登入方式",
+      "createLabel": "以通行密钥建立账号",
+      "createHint": "不需要其他登录方式",
       "create": "建立",
-      "needsBrowserCode": "{providers} 登入需要使用浏览器。请前往 librecorsa.org/account 登入，选择「显示代码」，再于此输入。",
-      "needsBrowser": "{providers} 登入需要使用浏览器。"
+      "needsBrowserCode": "{providers} 登录需要使用浏览器。请前往 librecorsa.org/account 登录，选择「显示代码」，再于此输入。",
+      "needsBrowser": "{providers} 登录需要使用浏览器。"
     },
     "signedIn": {
-      "yourAccount": "你的帐号",
-      "signedInWith": "已通过 {ways} 登入",
+      "yourAccount": "你的账号",
+      "signedInWith": "已通过 {ways} 登录",
       "combineLabel": "待合并的存档",
-      "combineHint": "此设备与帐号都已有存档",
+      "combineHint": "此设备与账号都已有存档",
       "choose": "选择",
       "save": "存档",
       "syncing": "正在同步",
@@ -895,21 +895,21 @@
       "cloudWritten": "云端存档于{ago}写入",
       "notSynced": "尚未同步",
       "syncNow": "立即同步",
-      "signOut": "登出",
-      "signOutHint": "此设备会保留自己的存档。再次登入後，会继续以你的名称发布单圈",
-      "lastWay": "无法移除最後一种登入方式。如要移除，请改为删除帐号。"
+      "signOut": "退出登录",
+      "signOutHint": "此设备会保留自己的存档。再次登录后，会继续以你的名称发布单圈",
+      "lastWay": "无法移除最后一种登录方式。如要移除，请改为删除账号。"
     },
     "names": {
       "title": "车手名称",
-      "description": "此帐号下的每部设备都能以这些名称发布单圈。只要帐号存在，名称就一直属于你。",
+      "description": "此账号下的每部设备都能以这些名称发布单圈。只要账号存在，名称就一直属于你。",
       "lastLap": "上次单圈：{ago}",
       "noLaps": "尚无单圈纪录",
-      "none": "尚无车手名称。你首次发布单圈所用的名称会加入此帐号。",
-      "elsewhere": "{count, plural, other {{names} 属于另一个帐号。}}如要合并两者，请在下方新增该帐号的登入方式。"
+      "none": "尚无车手名称。你首次发布单圈所用的名称会加入此账号。",
+      "elsewhere": "{count, plural, other {{names} 属于另一个账号。}}如要合并两者，请在下方新增该账号的登录方式。"
     },
     "ways": {
-      "title": "登入方式",
-      "description": "只会保存帐号在各平台的 ID，不含电子邮件、使用者名称或头像。",
+      "title": "登录方式",
+      "description": "只会保存账号在各平台的 ID，不含电子邮件、使用者名称或头像。",
       "added": "新增于 {date}",
       "addedUsed": "新增于 {date}，{ago}使用",
       "notAdded": "未新增",
@@ -918,64 +918,64 @@
       "passkeyName": "通行密钥（新增于 {date}）",
       "used": "{ago}使用",
       "addPasskey": "新增通行密钥",
-      "addPasskeyHint": "以此设备的屏幕锁定、手机或安全金钥登入",
-      "combinePasskey": "与已有通行密钥的帐号合并",
-      "combinePasskeyHint": "其车手名称、设备与存档会并入此帐号",
+      "addPasskeyHint": "以此设备的屏幕锁定、手机或安全密钥登录",
+      "combinePasskey": "与已有通行密钥的账号合并",
+      "combinePasskeyHint": "其车手名称、设备与存档会并入此账号",
       "usePasskey": "使用通行密钥",
-      "desktopOthers": "其他登入方式可在浏览器前往 librecorsa.org/account 新增。"
+      "desktopOthers": "其他登录方式可在浏览器前往 librecorsa.org/account 新增。"
     },
     "devices": {
       "title": "设备",
-      "description": "已登入此帐号的浏览器与应用程序。",
+      "description": "已登录此账号的浏览器与应用程序。",
       "thisBrowser": "此浏览器",
       "notJoined": "尚未加入的设备",
       "thisDevice": "此设备",
-      "seen": "登入于 {date}，最後上线：{ago}",
-      "signOut": "登出"
+      "seen": "登录于 {date}，最后上线：{ago}",
+      "signOut": "退出登录"
     },
     "keys": {
-      "title": "车手金钥",
-      "description": "每部设备都以自己的车手金钥签署单圈。此处的每把金钥都能以帐号的名称发布单圈。",
-      "fallback": "车手金钥 {id}",
+      "title": "车手密钥",
+      "description": "每部设备都以自己的车手密钥签署单圈。此处的每把密钥都能以账号的名称发布单圈。",
+      "fallback": "车手密钥 {id}",
       "added": "新增于 {date}",
       "addedLap": "新增于 {date}，上次单圈：{ago}",
-      "none": "尚无车手金钥。设备加入帐号时会一并加入其金钥。"
+      "none": "尚无车手密钥。设备加入账号时会一并加入其密钥。"
     },
     "remove": {
-      "identityTitle": "要移除 {provider} 登入吗？",
-      "identityBody": "{provider} 将无法再登入此帐号，之後可以重新新增。",
+      "identityTitle": "要移除 {provider} 登录吗？",
+      "identityBody": "{provider} 将无法再登录此账号，之后可以重新新增。",
       "passkeyTitle": "要移除此通行密钥吗？",
-      "passkeyBody": "它将无法再登入此帐号。你也可以从保存它的设备或密码管理器中删除。",
-      "keyTitle": "要移除此车手金钥吗？",
-      "keyBody": "来自 {label} 的单圈将不再以帐号的名称发布。已在圈速榜上的单圈会保留。",
+      "passkeyBody": "它将无法再登录此账号。你也可以从保存它的设备或密码管理器中删除。",
+      "keyTitle": "要移除此车手密钥吗？",
+      "keyBody": "来自 {label} 的单圈将不再以账号的名称发布。已在圈速榜上的单圈会保留。",
       "confirm": "移除"
     },
     "delete": {
-      "title": "删除帐号",
-      "label": "删除此帐号",
-      "hint": "会删除其登入方式与云端存档，你可选择是否保留单圈",
+      "title": "删除账号",
+      "label": "删除此账号",
+      "hint": "会删除其登录方式与云端存档，你可选择是否保留单圈",
       "button": "删除",
-      "question": "要删除此帐号吗？",
-      "confirm": "删除帐号",
-      "body": "这会删除帐号、其登入方式与云端存档。此设备上储存的内容会保留。",
+      "question": "要删除此账号吗？",
+      "confirm": "删除账号",
+      "body": "这会删除账号、其登录方式与云端存档。此设备上储存的内容会保留。",
       "lapsGo": "你的车手名称会连同单圈、赛事结果与徽章一并从圈速榜移除，任何人都可以取用。",
-      "lapsStay": "你的车手名称与单圈会保留在圈速榜上。没有帐号的名称，在六个月没有新单圈後便会释出。",
+      "lapsStay": "你的车手名称与单圈会保留在圈速榜上。没有账号的名称，在六个月没有新单圈后便会释出。",
       "tick": "同时从圈速榜移除我的单圈与赛事结果"
     },
     "join": {
-      "notNow": "稍後再说",
+      "notNow": "稍后再说",
       "join": "加入",
-      "joining": "正在加入…此设备的存档正与帐号同步，可能需要一点时间。",
-      "body": "此设备的车手名称与存档会成为该帐号的一部分。选择「稍後再说」会登出此设备。",
-      "codeBody": "此设备的车手名称与存档会成为该帐号的一部分。"
+      "joining": "正在加入…此设备的存档正与账号同步，可能需要一点时间。",
+      "body": "此设备的车手名称与存档会成为该账号的一部分。选择「稍后再说」会退出登录此设备。",
+      "codeBody": "此设备的车手名称与存档会成为该账号的一部分。"
     },
     "firstSync": {
       "title": "要合并两份存档吗？",
       "combine": "合并",
       "useCloud": "使用云端存档",
       "keepLocal": "保留此设备的存档",
-      "notNow": "稍後再说",
-      "intro": "此设备与帐号都已有存档。",
+      "notNow": "稍后再说",
+      "intro": "此设备与账号都已有存档。",
       "thisDevice": "此设备",
       "cloud": "云端存档",
       "bestLaps": "{count, plural, other {<n>#</n> 笔最佳单圈}}",
@@ -985,27 +985,27 @@
       "savedAgo": "{ago}储存",
       "savedOn": "储存于 {device}",
       "combineExplain": "<b>合并。</b>两份都保留。同一项目两边都有变更时，以较新的为准。",
-      "cloudExplain": "<b>使用云端存档。</b>此设备改用帐号的设置、调校与赛事纪录，原有内容会被取代。",
-      "localExplain": "<b>保留此设备的存档。</b>帐号改用此设备的设置、调校与赛事纪录，其他设备会在下次启动时取得。",
+      "cloudExplain": "<b>使用云端存档。</b>此设备改用账号的设置、调校与赛事纪录，原有内容会被取代。",
+      "localExplain": "<b>保留此设备的存档。</b>账号改用此设备的设置、调校与赛事纪录，其他设备会在下次启动时取得。",
       "bestLapsKept": "两边的最佳单圈一律保留。"
     },
     "code": {
       "title": "使用另一部设备的代码",
-      "how": "在已登入的设备上，开启「设置」，再选「个人数据与数据」，然後选「帐号」，并选择「显示代码」。",
+      "how": "在已登录的设备上，开启「设置」，再选「个人数据与数据」，然后选「账号」，并选择「显示代码」。",
       "label": "代码",
       "continue": "继续",
       "format": "代码由 8 个字母和数字组成，例如 ABCD-EFGH"
     },
     "showCode": {
       "label": "为另一部设备显示代码",
-      "hint": "让另一部设备（例如桌面应用程序）登入此帐号",
+      "hint": "让另一部设备（例如桌面应用程序）登录此账号",
       "hide": "隐藏",
       "new": "新代码",
       "show": "显示代码",
       "aria": "代码 {code}",
       "left": "{minutes, plural, =0 {剩不到一分钟，仅能使用一次。} other {剩 # 分钟，仅能使用一次。}}",
       "expired": "此代码已失效。请选择「新代码」重新取得。",
-      "how": "在另一部设备上，开启「设置」，再选「个人数据与数据」，然後选「帐号」。选择「使用另一部设备的代码」并输入此代码。"
+      "how": "在另一部设备上，开启「设置」，再选「个人数据与数据」，然后选「账号」。选择「使用另一部设备的代码」并输入此代码。"
     }
   }
 }

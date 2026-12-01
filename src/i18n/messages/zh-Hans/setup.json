@@ -32,7 +32,7 @@
   },
   "inputCheck": {
     "title": "输入测试",
-    "noController": "找不到控制器，请连接後按下任意按钮",
+    "noController": "找不到控制器，请连接后按下任意按钮",
     "connected": "已连接",
     "steer": "转向",
     "throttle": "油门",
@@ -79,7 +79,7 @@
     "remove": "移除",
     "refused": "{button} 已用于{pedal, select, throttle {油门} brake {刹车} other {离合器}}，请按其他按钮",
     "refusedTriggers": "{button} 已用于{pedal, select, throttle {油门} brake {刹车} other {离合器}}，请按其他按钮，或将踏板移至右摇杆",
-    "capturing": "请按下控制器按钮。按 Esc 取消；{seconds} s 後自动停止",
+    "capturing": "请按下控制器按钮。按 Esc 取消；{seconds} s 后自动停止",
     "hint": "点选任一栏位再按下想绑定的按钮。同时按下升档与降档可切入空档。",
     "buttonMap": "按键配置图",
     "hideMap": "隐藏配置图"
@@ -127,7 +127,7 @@
     "unbind": "解除 {key} 与「{action}」的绑定",
     "addFor": "为「{action}」新增按键",
     "add": "新增",
-    "capturing": "请按下按键。按 Esc 取消；{seconds} s 後自动停止",
+    "capturing": "请按下按键。按 Esc 取消；{seconds} s 后自动停止",
     "escPauses": "Esc 键固定用于开启暂停菜单。"
   },
   "fixedKeys": {
@@ -152,7 +152,7 @@
     },
     "feelDetail": {
       "soft": "轻刹车阻力，油门几乎无阻力",
-      "medium": "紮实刹车阻力，轻微油门阻力",
+      "medium": "扎实刹车阻力，轻微油门阻力",
       "hard": "硬朗刹车阻力，较强油门阻力"
     },
     "needsAdaptiveTriggers": "需要开启「自适应扳机」",
@@ -184,7 +184,7 @@
     "testTriggersHint": "L2 与 R2 会先变硬，再产生震动",
     "testHaptics": "测试触觉反馈",
     "testRumble": "测试震动",
-    "testGripsHint": "依序震动左侧握把、右侧握把，最後两侧同时震动",
+    "testGripsHint": "依序震动左侧握把、右侧握把，最后两侧同时震动",
     "test": "测试"
   },
   "gyro": {
@@ -213,20 +213,20 @@
   },
   "calibration": {
     "steer": {
-      "rest": "请将方向盘保持正中央，然後按「继续」。",
+      "rest": "请将方向盘保持正中央，然后按「继续」。",
       "act": "现在请将方向盘向左转约 90° 并保持不动。"
     },
     "throttle": {
-      "rest": "请将脚移开油门踏板，然後按「继续」。",
-      "act": "请将油门踩到底，然後完全放开。"
+      "rest": "请将脚移开油门踏板，然后按「继续」。",
+      "act": "请将油门踩到底，然后完全放开。"
     },
     "brake": {
-      "rest": "请将脚移开刹车踏板，然後按「继续」。",
-      "act": "请将刹车踩到底，然後完全放开。"
+      "rest": "请将脚移开刹车踏板，然后按「继续」。",
+      "act": "请将刹车踩到底，然后完全放开。"
     },
     "clutch": {
-      "rest": "请将脚移开离合器踏板，然後按「继续」。",
-      "act": "请将离合器踩到底，然後完全放开。"
+      "rest": "请将脚移开离合器踏板，然后按「继续」。",
+      "act": "请将离合器踩到底，然后完全放开。"
     },
     "continue": "继续",
     "save": "储存",
@@ -293,7 +293,7 @@
     "boundHatAria": "{action}：方向键 {dir}。变更",
     "unbindHat": "解除方向键 {dir} 与「{action}」的绑定",
     "add": "新增",
-    "capturing": "请按下任一设备上的按钮。按 Esc 取消；{seconds} s 後自动停止",
+    "capturing": "请按下任一设备上的按钮。按 Esc 取消；{seconds} s 后自动停止",
     "moved": "按键 {button} 已从「{action}」移至此处",
     "movedHat": "方向键 {dir} 已从「{action}」移至此处"
   },

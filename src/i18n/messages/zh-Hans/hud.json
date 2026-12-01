@@ -3,8 +3,8 @@
     "region": "排程赛事",
     "description": "{car} · {laps, plural, other {# 圈}} · 每 {interval} 一场",
     "racing": "<big>开跑</big> <small>进行中</small>",
-    "toStart": "<big>{time}</big> <small>後起跑</small>",
-    "toNextRace": "<big>{time}</big> <small>後开赛</small>",
+    "toStart": "<big>{time}</big> <small>后起跑</small>",
+    "toNextRace": "<big>{time}</big> <small>后开赛</small>",
     "entrants": "本场参赛车手",
     "entered": "已报名，时间到自动开赛。",
     "enteredAlone": "已报名，时间到自动开赛（若无人加入将由 AI 补位）。",
@@ -31,8 +31,8 @@
       "view": "视角",
       "viewLess": "驾驶舱视角",
       "viewMore": "仪表板视角",
-      "fwd": "前後",
-      "fwdLess": "向後移",
+      "fwd": "前后",
+      "fwdLess": "向后移",
       "fwdMore": "向前移",
       "up": "高度",
       "upLess": "向下移",
@@ -63,8 +63,8 @@
     "raceGhost": "挑战你驾驶 {car} 的单圈幽灵车",
     "raceGhostTitle": "挑战幽灵车",
     "postUnreachable": "无法连接至圈速榜",
-    "applySetup": "套用你驾驶 {car} 单圈的车辆调校",
-    "applySetupTitle": "套用调校",
+    "applySetup": "应用你驾驶 {car} 单圈的车辆调校",
+    "applySetupTitle": "应用调校",
     "retry": "重试",
     "post": "发布",
     "retryAria": "重新尝试将此单圈发布至线上",
@@ -73,12 +73,12 @@
     "postTitle": "发布至线上",
     "notPosted": "尚未发布至线上圈速榜：{error}",
     "notPostedYet": "尚未发布至线上圈速榜",
-    "driverKey": "车手金钥",
-    "driverKeyIntro": "用于在圈速榜上认证你的车手名称。汇出後即可在其他设备沿用同一个名称；请妥善保管此文件。",
-    "exportKey": "汇出金钥",
-    "importKey": "汇入金钥",
-    "signIn": "登入",
-    "signInHint": "或者登入，即可在每部设备上保留你的最佳单圈与车手名称，不必搬移文件。",
+    "driverKey": "车手密钥",
+    "driverKeyIntro": "用于在圈速榜上认证你的车手名称。汇出后即可在其他设备沿用同一个名称；请妥善保管此文件。",
+    "exportKey": "汇出密钥",
+    "importKey": "汇入密钥",
+    "signIn": "登录",
+    "signInHint": "或者登录，即可在每部设备上保留你的最佳单圈与车手名称，不必搬移文件。",
     "importGhost": "汇入幽灵车文件",
     "exportBest": "汇出我的最佳单圈",
     "undo": "复原",
@@ -138,7 +138,7 @@
       "on": "完整碰撞（重生、维修区、暂离或严重延迟时会自动幽灵化）",
       "ghostLap1": "起跑第一圈无碰撞",
       "off": "车辆可互相穿透",
-      "protected": "起跑後开启碰撞；危险车辆、维修区与蓄意冲撞车辆会直接穿透"
+      "protected": "起跑后开启碰撞；危险车辆、维修区与蓄意冲撞车辆会直接穿透"
     },
     "anyCar": "不限车款",
     "startType": {
@@ -156,7 +156,7 @@
       "random": "开赛时随机决定"
     },
     "presetClassic": "经典",
-    "presetClassicHint": "依违规次数计算赛道边界：每 3 次先加罚 +3 s，之後 +5 s",
+    "presetClassicHint": "依违规次数计算赛道边界：每 3 次先加罚 +3 s，之后 +5 s",
     "timeScaleFixed": "固定",
     "qualifyingOff": "关闭",
     "settings": {
@@ -324,7 +324,7 @@
       "conditions": "赛道条件",
       "garage": "车库",
       "corners": "弯道",
-      "multiplayer": "多人连接",
+      "multiplayer": "多人联机",
       "lapTimes": "圈速纪录",
       "feedback": "意见反馈"
     },
@@ -437,8 +437,8 @@
     "queued": "已排入伫列",
     "close": "关闭",
     "saveGhost": "储存幽灵车文件",
-    "signInHint": "登入後，即可在每部设备上保留你的最佳单圈与车手名称。",
-    "signIn": "登入",
+    "signInHint": "登录后，即可在每部设备上保留你的最佳单圈与车手名称。",
+    "signIn": "登录",
     "driver": "车手 <b>{name}</b>",
     "rename": "重新命名",
     "driverName": "车手名称",
@@ -471,7 +471,7 @@
     "raceInProgress": "赛事仍在进行",
     "table": "完整排名",
     "colPos": "名次",
-    "colGainedTitle": "相较发车顺位前进或落後的名次",
+    "colGainedTitle": "相较发车顺位前进或落后的名次",
     "colGained": "名次变化",
     "colDriver": "车手",
     "colLaps": "圈数",
@@ -600,7 +600,7 @@
       "elecTag": "电控",
       "elecTitle": "电控系统",
       "relTag": "相对",
-      "relTitle": "前後车距",
+      "relTitle": "前后车距",
       "tyreTag": "轮胎",
       "tyreTitle": "轮胎与刹车",
       "fuelTag": "燃油",
@@ -616,12 +616,12 @@
     "open": "展开 MFD",
     "fold": "收合 MFD",
     "relative": {
-      "label": "前後车距",
+      "label": "前后车距",
       "noCars": "赛道上无其他车辆",
       "lapsUp": "+{count}圈",
       "lapsDown": "−{count}圈",
       "ahead": "前方",
-      "behind": "後方",
+      "behind": "后方",
       "clear": "净空",
       "you": "你"
     },
@@ -697,7 +697,7 @@
       "bias": {
         "label": "平衡",
         "title": "刹车平衡",
-        "low": "向後移",
+        "low": "向后移",
         "high": "向前移"
       },
       "diffEntry": {
@@ -767,10 +767,10 @@
       "cut": "切断",
       "wheelFl": "左前",
       "wheelFr": "右前",
-      "wheelRl": "左後",
-      "wheelRr": "右後",
+      "wheelRl": "左后",
+      "wheelRr": "右后",
       "front": "前 {bias}",
-      "rear": "後 {bias}",
+      "rear": "后 {bias}",
       "torque": "扭力",
       "battery": "电池"
     },
@@ -797,8 +797,8 @@
     "wheels": {
       "lf": "左前",
       "rf": "右前",
-      "lr": "左後",
-      "rr": "右後"
+      "lr": "左后",
+      "rr": "右后"
     },
     "wheelTitle": "{wheel}：滑移率、距缓冲块剩余行程、抓地力使用率",
     "slipRatio": "%SR",
@@ -847,7 +847,7 @@
     "allowMotion": "允许动态感测",
     "tapForTilt": "点击启用倾斜转向",
     "tiltBlocked": "倾斜感测已封锁 · 重试",
-    "noTiltSensor": "无倾斜感测器"
+    "noTiltSensor": "无倾斜传感器"
   },
   "replayBar": {
     "region": "重播控制",
@@ -891,7 +891,7 @@
       "region": "即时排名栏",
       "lap": "第 {lap} 圈",
       "lapOf": "第 {lap}<dim>/{total}</dim> 圈",
-      "finalLap": "最後一圈",
+      "finalLap": "最后一圈",
       "driver": "车手",
       "gap": "差距",
       "interval": "间隔",
@@ -1029,7 +1029,7 @@
     }
   },
   "finalLapNotice": {
-    "title": "最後一圈"
+    "title": "最后一圈"
   },
   "startCountdown": {
     "clock": "起跑倒计时",
@@ -1104,15 +1104,15 @@
     "shiftLights": "换档指示灯：{lit}／{total}",
     "gearLabel": "{gear} 档",
     "aeroToggle": "{label}：切换",
-    "drsTitle": "DRS（{key}）：于 DRS 区开启尾翼；正赛自第 3 圈起须于侦测点落後前车 1 秒内方可使用",
-    "straightModeTitle": "直线模式（{key}）：于直线同时开启前後翼片；进直线前预按会在进入时自动开启",
-    "overtakeLockedTitle": "超车模式（{keys}）：于侦测点落後前车 1 秒内即可于下一圈获得",
+    "drsTitle": "DRS（{key}）：于 DRS 区开启尾翼；正赛自第 3 圈起须于侦测点落后前车 1 秒内方可使用",
+    "straightModeTitle": "直线模式（{key}）：于直线同时开启前后翼片；进直线前预按会在进入时自动开启",
+    "overtakeLockedTitle": "超车模式（{keys}）：于侦测点落后前车 1 秒内即可于下一圈获得",
     "overtakeTitle": "超车模式（{keys}）",
     "boostTitle": "手动超控加速（{keys}）",
     "boost2026Title": "助推（{keys}）：维持或提高电动马达功率；正赛中最多回到按下时的功率，或 150 kW",
     "boostLowGripTitle": "助推（{keys}）：低抓地力状况，只能防止电动马达功率下降",
     "overtake2026Title": "超车（{key}）：本圈剩余路段，电动马达全功率维持到 337 km/h",
-    "overtake2026LockedTitle": "超车（{key}）：于侦测线落後前车 1 秒内即可获得，从启动线起用于该圈",
+    "overtake2026LockedTitle": "超车（{key}）：于侦测线落后前车 1 秒内即可获得，从启动线起用于该圈",
     "overtake2026AutoTitle": "超车：自动超车正在使用；按 {key} 可用全功率",
     "overtakeLowGripTitle": "低抓地力状况：赛事管制已停用超车，直线模式只开启前翼片",
     "overtake": "超车",
@@ -1153,7 +1153,7 @@
       "off": "关闭"
     },
     "surface": {
-      "dry": "乾地",
+      "dry": "干地",
       "damp": "微湿",
       "wet": "湿地",
       "flooded": "积水"
@@ -1186,8 +1186,8 @@
     "corner": {
       "fl": "左前",
       "fr": "右前",
-      "rl": "左後",
-      "rr": "右後"
+      "rl": "左后",
+      "rr": "右后"
     },
     "tread": {
       "inner": "内",
@@ -1203,7 +1203,7 @@
       "flat": "平斑",
       "flatTitle": "刹车锁死造成平斑：产生震动并降低抓地力",
       "dirt": "脏污",
-      "dirtTitle": "偏离赛车线沾附砂石与胶屑：过几个弯後会逐渐清除"
+      "dirtTitle": "偏离赛车线沾附砂石与胶屑：过几个弯后会逐渐清除"
     },
     "conditionTitle": "{title}（{level}%）",
     "brakeTitle": "刹车碟盘 {disc}{hasCore, select, yes { · 核心 {core}} other {}}{hasBite, select, yes { · 来令片制动力 {bite}%} other {}}",
@@ -1282,11 +1282,11 @@
     "steering": "转向"
   },
   "splitGaps": {
-    "region": "前後车距",
+    "region": "前后车距",
     "ahead": "前车",
-    "behind": "後车",
+    "behind": "后车",
     "carAhead": "前车 {driver}：{gap} 秒",
-    "carBehind": "後车 {driver}：{gap} 秒",
+    "carBehind": "后车 {driver}：{gap} 秒",
     "goingYourWay": "对你有利",
     "goingAgainstYou": "对你不利",
     "steady": "持平"
@@ -1409,7 +1409,7 @@
     "wind": "风速 {value} {direction}",
     "humidity": "湿度 {value}%",
     "wetTrack": "湿地赛道",
-    "dryTrack": "乾地赛道",
+    "dryTrack": "干地赛道",
     "championship": "锦标赛",
     "points": "{count, plural, other {# 分}}",
     "tyres": "轮胎",
@@ -1427,7 +1427,7 @@
     "weightLb": "{value} lb",
     "frontWeight": "前轴 {value}%",
     "drivetrain": {
-      "rwd": "後轮驱动",
+      "rwd": "后轮驱动",
       "fwd": "前轮驱动",
       "awd": "四轮驱动"
     },
@@ -1449,7 +1449,7 @@
     "battleFor": "争夺 P{position}",
     "attacking": "发动攻势",
     "closing": "每圈追近 {rate} 秒",
-    "closingCatch": "每圈追近 {rate} 秒 · {laps, plural, other {# 圈}}後追上",
+    "closingCatch": "每圈追近 {rate} 秒 · {laps, plural, other {# 圈}}后追上",
     "pullingAway": "逐渐拉开",
     "stable": "差距稳定"
   },
@@ -1501,14 +1501,14 @@
       "brakeTitle": "第 {turn} 弯刹车点",
       "brakeNamedTitle": "第 {turn} 弯（{name}）刹车点",
       "brakeEarlierDetail": "进第 {turn} 弯时提早约 {distance} {unit} 刹车。",
-      "brakeLaterDetail": "进第 {turn} 弯时延後约 {distance} {unit} 刹车。"
+      "brakeLaterDetail": "进第 {turn} 弯时延后约 {distance} {unit} 刹车。"
     }
   },
   "tripleScreenPrompt": {
     "label": "三屏幕",
     "text": "<b>三屏幕？</b> · 为每个屏幕设置独立视角",
     "setUp": "设置",
-    "dismiss": "稍後再说"
+    "dismiss": "稍后再说"
   },
   "flagRow": {
     "retired": "退赛",
