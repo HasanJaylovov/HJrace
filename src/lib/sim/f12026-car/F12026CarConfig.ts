@@ -111,6 +111,12 @@ export interface ChassisData {
   /** Caster (mechanical) trail used for the steering-wheel torque only (m); default 12 mm */
   ffbMechanicalTrailM?: number;
   /**
+   * Rack torque (Nm, the kingpin sum after power steering) the wheel's full force stands for; default 600. Force
+   * feedback only (the wheel, the HUD's force meter, the pad's rack rumble, telemetry out): a light car's rack is
+   * played on the same share of the wheel's range as the others'
+   */
+  ffbReferenceNm?: number;
+  /**
    * Steering compliance: road-wheel angle each front wheel gives up per kN of its own lateral force (deg/kN, rack /
    * tie-rod / bush flex). Adds understeer gradient roughly linearly in lateral g; default 0 (rigid)
    */

@@ -313,7 +313,7 @@ export function flatSpotThumpNm(severity: number, rotationRad: number, omega: nu
 }
 /**
  * Rack torque that maps to full FFB output: the sum of both front tyres' moments about their kingpin axes (Nm). The
- * column sees it divided by the steering ratio (≈ 48 Nm on 12.6:1)
+ * column sees it divided by the steering ratio (≈ 48 Nm on 12.6:1). A car may set its own (chassis `ffbReferenceNm`)
  */
 const FFB_REFERENCE_NM = 600;
 /**
@@ -1396,6 +1396,8 @@ export class VehiclePhysics {
   /** Elastokinematic bushing compliance coefficients per axle [front, rear] */
   private readonly axleCompliance: readonly [AxleComplianceCoefficients, AxleComplianceCoefficients];
   private readonly ffbMechanicalTrailM: number;
+  /** Rack torque the wheel's full force stands for (chassis `ffbReferenceNm`) */
+  private readonly ffbReferenceNm: number;
   private readonly powerSteering: PowerSteeringData | undefined;
   /** Sum / count of the per-step FFB torque since the last takeFfbAverage() */
   private ffbSum = 0;
@@ -1792,6 +1794,7 @@ export class VehiclePhysics {
     this.steerComplianceRadPerN = ((ch.steerComplianceDegPerKN ?? 0) * DEG2RAD) / 1000;
     this.powerSteering = ch.powerSteering;
     this.ffbMechanicalTrailM = ch.ffbMechanicalTrailM ?? DEFAULT_FFB_MECHANICAL_TRAIL_M;
+    this.ffbReferenceNm = ch.ffbReferenceNm ?? FFB_REFERENCE_NM;
     this.brakeCompound = cfg.brakes.discMaterial ?? 'carbon-ceramic';
     this.brakePadCurve = cfg.brakes.padMuCurve;
     this.brakeStartTempC = cfg.brakes.discStartTempC ?? 380;
@@ -4072,7 +4075,7 @@ export class VehiclePhysics {
     if (twisting) this.stepChassisTwist(h);
     // The rim feels the driver's share of the rack torque, the power steering's assist taking the rest
     const driverNm = driverRackTorqueNm(ffbMz, this.velocity.dot(_ez), this.powerSteering);
-    this.telemetry.ffbTorqueNorm = clamp(driverNm / FFB_REFERENCE_NM, -1, 1);
+    this.telemetry.ffbTorqueNorm = clamp(driverNm / this.ffbReferenceNm, -1, 1);
     this.ffbSum += this.telemetry.ffbTorqueNorm;
     this.ffbSamples++;
     this.ffbStepSum += this.telemetry.ffbTorqueNorm;
