@@ -4,7 +4,7 @@
  */
 import { lapPlausibilityProblem } from "../../src/lib/sim/lap-plausibility";
 import { isPointToPointTrack } from "../../src/lib/track-kinds";
-import { LAP_SAMPLE_STRIDE, parseLapConditions, type LapConditions, type LapRecording } from "../../src/lib/sim/lap-types";
+import { LAP_SAMPLE_STRIDE, OFF_BOARD_VEHICLES, parseLapConditions, type LapConditions, type LapRecording } from "../../src/lib/sim/lap-types";
 import { parseSharedSetup, type SharedCarSetup } from "../../src/lib/sim/setup-share";
 import { isVehicleModelId } from "../../src/types/f1";
 import trackIndex from "../../public/tracks/index.json";
@@ -44,6 +44,8 @@ export function checkLap(raw: unknown): LapCheck {
   if (raw.mod === true) return bad("Laps with mod cars or mod circuits stay off the online boards");
   const vehicle = raw.vehicle;
   if (!isVehicleModelId(vehicle)) return bad("Invalid vehicle");
+  // A preview car, driven by its link while it is being built: no board yet
+  if (OFF_BOARD_VEHICLES.has(vehicle)) return bad("This car has no online board yet");
 
   const driverName = typeof raw.driverName === "string" ? raw.driverName.trim() : "";
   if (driverName.length === 0 || driverName.length > 64) return bad("Invalid driverName");
