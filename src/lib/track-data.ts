@@ -11,44 +11,68 @@ import {
   TrackSamplePoint,
   TurnMetadata,
 } from "@/types/f1";
-import rawTrackJson from "../../public/tracks/rwanda_official_short/track_data.json";
 import { AI_LINE_WIDTH_SCALE, brakingZoneLevel, computeSpeedProfile, createLc26ProfileCarModel } from "./sim/speed-profile";
 import { resolveSurfaceTable, type SurfaceTable, type SurfaceTableOverrides } from "./sim/track-surfaces";
 import type { SceneryCutBox } from "./scenery-cuts";
 import type { LapStretches } from "./sim/course-limits";
 import { correctedDrsZones } from "./drs-zone-fixes";
 import { tracksOwnPlanChecks } from "./sim/ai/plan-tracking";
+import type { RawTrackJson } from "./track-json";
 
-type BundledTrackJson = typeof rawTrackJson;
-/**
- * Raw `track_data.json` layout shared by every circuit (the bundled circuit's file is the reference schema), less the
- * bundled file's own plan checks for this build (`aiPlansByLine`, typed in `TrackMetaExtras`): read as the schema, its
- * entries would be keys every circuit must have
- */
-export type RawTrackJson = Omit<BundledTrackJson, "metadata"> & { metadata: Omit<BundledTrackJson["metadata"], "aiPlansByLine"> };
+export type { RawTrackJson };
 
 /**
- * The circuit that ships inside the bundle and loads first: RISE Motordrome's short lap. The other circuits (its
- * Grand Prix lap among them) are fetched when the player picks one (track-registry.ts).
+ * The circuit the game opens first: RISE Motordrome's short lap. Hosted on librecorsa.org like every other circuit, so
+ * it is fetched as they are (track-registry.ts `activateTrack`).
  */
 export const DEFAULT_TRACK_ID = "rwanda_official_short";
 
-/** The bundled circuit's track data (its outline in the circuit browser while another circuit is loaded) */
-export const DEFAULT_TRACK_JSON: RawTrackJson = rawTrackJson;
+/** Where the default circuit's track data sits on disk, from the repository root: hosted, so only where it was put */
+export const DEFAULT_TRACK_FILE = `public/tracks/${DEFAULT_TRACK_ID}/track_data.json`;
 
 /**
- * The circuit everything below describes. The bundled one by default; `setActiveTrack` swaps in another layout
- * before the simulator mounts. The exported constants are live bindings / arrays refilled in place, so modules that
- * imported them (menus, F12026CarSim's DRS zones) follow the switch without changes.
+ * No circuit, until `setActiveTrack` gives one: only the fields read below to set up the module, which nothing reads
+ * through before a circuit is active (`getActiveTrackData` says so)
  */
-let activeRaw: RawTrackJson = rawTrackJson;
-export let ACTIVE_TRACK_ID = DEFAULT_TRACK_ID;
+const NO_TRACK = {
+  metadata: { lengthMeters: 0, baseAltitudeM: 0 },
+  drsZones: [],
+  cameras: [],
+  turns: [],
+  spawnGrid: [],
+  samples: [],
+} as unknown as RawTrackJson;
+
+/**
+ * The circuit a Node script (a verify suite, a headless race) starts on: the default one read from `public/`, as the
+ * game opens it, when the file is there (a copy with the hosted files, or `npm run fetch-dev-content`). In the
+ * browser and the Next.js server there is none until a circuit is activated.
+ */
+function scriptStartTrack(): { id: string; raw: RawTrackJson } | null {
+  // Node has `getBuiltinModule` (a browser has no `process` at all), and the Next.js server names its runtime
+  const node = (globalThis as { process?: { getBuiltinModule?: (id: string) => unknown } }).process;
+  if (typeof node?.getBuiltinModule !== "function" || process.env.NEXT_RUNTIME) return null;
+  const fs = node.getBuiltinModule("node:fs") as typeof import("node:fs");
+  if (!fs.existsSync(DEFAULT_TRACK_FILE)) return null;
+  return { id: DEFAULT_TRACK_ID, raw: JSON.parse(fs.readFileSync(DEFAULT_TRACK_FILE, "utf8")) as RawTrackJson };
+}
+const startTrack = scriptStartTrack();
+const startRaw = startTrack?.raw ?? NO_TRACK;
+
+/**
+ * The circuit everything below describes: none until `setActiveTrack` gives one before the simulator mounts. The
+ * exported constants are live bindings / arrays refilled in place, so modules that imported them (menus,
+ * F12026CarSim's DRS zones) follow the switch without changes.
+ */
+let activeRaw: RawTrackJson = startRaw;
+/** The active circuit's id; "" while there is none */
+export let ACTIVE_TRACK_ID = startTrack?.id ?? "";
 
 /** Altitude (m ASL) of world y = 0 on the active circuit (air density) */
-export let BASE_ALTITUDE_M: number = rawTrackJson.metadata.baseAltitudeM;
+export let BASE_ALTITUDE_M: number = startRaw.metadata.baseAltitudeM;
 
 /** Lap length of the active circuit (m) */
-export let TRACK_TOTAL_LENGTH_M = rawTrackJson.metadata.lengthMeters;
+export let TRACK_TOTAL_LENGTH_M = startRaw.metadata.lengthMeters;
 
 export interface DrsZoneDef {
   id: string;
@@ -208,12 +232,12 @@ export function createTrackSampleBuffer(): TrackSamplePoint {
 
 /** DRS zones of the active circuit (the name predates other circuits), with their corrections (`drs-zone-fixes.ts`) */
 export const RWANDA_DRS_ZONES: DrsZoneDef[] = correctedDrsZones(
-  DEFAULT_TRACK_ID,
-  rawTrackJson.metadata.lengthMeters,
-  rawTrackJson.drsZones as DrsZoneDef[]
+  ACTIVE_TRACK_ID,
+  startRaw.metadata.lengthMeters,
+  startRaw.drsZones as DrsZoneDef[]
 );
 /** Broadcast cameras of the active circuit */
-export const RWANDA_TV_CAMERAS: TracksideTvCameraDef[] = [...(rawTrackJson.cameras as TracksideTvCameraDef[])];
+export const RWANDA_TV_CAMERAS: TracksideTvCameraDef[] = [...(startRaw.cameras as TracksideTvCameraDef[])];
 
 export interface GridSlotDef {
   slot: number;
@@ -226,7 +250,7 @@ export interface GridSlotDef {
   forward: [number, number, number];
 }
 /** Grid slots of the active circuit */
-export const RWANDA_SPAWN_GRID: GridSlotDef[] = [...(rawTrackJson.spawnGrid as GridSlotDef[])];
+export const RWANDA_SPAWN_GRID: GridSlotDef[] = [...(startRaw.spawnGrid as GridSlotDef[])];
 
 /**
  * The F1 liveries:
@@ -1135,7 +1159,7 @@ function turnsOf(raw: RawTrackJson): TurnMetadata[] {
 }
 
 /** Corners of the active circuit, detected from the centreline curvature and exported with the track */
-export const TURN_METADATA: TurnMetadata[] = turnsOf(rawTrackJson);
+export const TURN_METADATA: TurnMetadata[] = turnsOf(startRaw);
 
 function isInDrsZone(t: number): boolean {
   const normT = ((t % 1) + 1) % 1;
@@ -1153,9 +1177,9 @@ let LEFT_HAND_TURNS = new Set(
   TURN_METADATA.filter((t) => t.direction === "left").map((t) => t.number)
 );
 let TURN_NAMES = new Map(TURN_METADATA.map((t) => [t.number, t.name]));
-let RAW_DS = rawTrackJson.metadata.lengthMeters / rawTrackJson.samples.length;
+let RAW_DS = startRaw.samples.length ? startRaw.metadata.lengthMeters / startRaw.samples.length : 1;
 
-type RawTrackSample = (typeof rawTrackJson.samples)[number];
+type RawTrackSample = RawTrackJson["samples"][number];
 
 function rawSampleAtS(s: number): RawTrackSample {
   const n = activeRaw.samples.length;
@@ -1302,7 +1326,7 @@ function refill<T>(target: T[], items: T[]): void {
  * Makes `raw` (a `public/tracks/<id>/track_data.json`) the circuit every track query, menu and car uses.
  * Call before the simulator mounts: built track data, physics and scenes made earlier keep the old layout.
  */
-export function setActiveTrack(id: string, raw: RawTrackJson = rawTrackJson): void {
+export function setActiveTrack(id: string, raw: RawTrackJson): void {
   // Everything is read from `raw` before anything changes: malformed data throws with the previous circuit whole
   const meta = raw.metadata as RawTrackJson["metadata"] & TrackMetaExtras;
   const rawDs = meta.lengthMeters / raw.samples.length;
@@ -1563,10 +1587,15 @@ export function trackSampleCount(lengthM: number, numSamples = GAME_TRACK_SAMPLE
 }
 
 /**
- * Built data of the active circuit (the bundled one unless `setActiveTrack` chose another), at `trackSampleCount`
- * samples: every caller asking for the game's 1200 gets the same build, longer on a circuit over 6 km
+ * Built data of the active circuit (`setActiveTrack`), at `trackSampleCount` samples: every caller asking for the
+ * game's 1200 gets the same build, longer on a circuit over 6 km
  */
 export function getActiveTrackData(numSamples = GAME_TRACK_SAMPLES): BuiltTrackData {
+  if (!ACTIVE_TRACK_ID) {
+    throw new Error(
+      `No circuit is active: activate one first. The default, ${DEFAULT_TRACK_ID}, is hosted on librecorsa.org (npm run fetch-dev-content puts it in public/ for scripts)`
+    );
+  }
   const count = trackSampleCount(activeRaw.metadata.lengthMeters, numSamples);
   if (cachedBuiltTrack && cachedBuiltTrack.samples.length === count && cachedBuiltTrack.id === ACTIVE_TRACK_ID) {
     return cachedBuiltTrack;

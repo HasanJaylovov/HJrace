@@ -980,7 +980,13 @@
     "graphicsLow": "Grafik nach GPU-Reset auf Niedrig gesetzt.",
     "weakGpu": "Grafik für diese Grafikkarte auf Mittel mit Automatischer Qualität gesetzt. Du kannst das in den Einstellungen ändern.",
     "loadFailedStaying": "Laden der Strecke fehlgeschlagen. {circuit} bleibt geladen.",
-    "loadFailedDefault": "Laden der Strecke fehlgeschlagen. {circuit} geladen."
+    "loadFailedDefault": "Laden der Strecke fehlgeschlagen. {circuit} geladen.",
+    "noCircuitsTitle": "Keine Strecken in dieser Kopie",
+    "noCircuits": "Die Strecken des Spiels liegen auf librecorsa.org, und diese Kopie enthält sie nicht. Spiel stattdessen auf der Website.",
+    "playOnSite": "Auf librecorsa.org spielen",
+    "firstLoadFailedTitle": "Die Strecke wurde nicht geladen",
+    "firstLoadFailed": "Prüfe deine Internetverbindung und versuche es dann erneut.",
+    "retry": "Erneut versuchen"
   },
   "source": {
     "sourceOf": "Quelle von {title}",

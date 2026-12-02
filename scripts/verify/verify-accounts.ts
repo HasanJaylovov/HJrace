@@ -12,7 +12,7 @@
  *
  *   npx tsx scripts/verify/verify-accounts.ts
  */
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { isoCBOR } from '@simplewebauthn/server/helpers';
 import { handleApi, onlineConfig } from '../../cloudflare/api/index';
@@ -24,7 +24,8 @@ import { normaliseLinkCode, LINK_CODE_ALPHABET, MAX_GHOSTS_PER_ACCOUNT, type Sav
 import type { AccountsDeps, WebAuthnLib } from '../../cloudflare/api/accounts/deps';
 import type { D1Database, Env, RateLimit } from '../../cloudflare/api/types';
 import { fakeD1, fakeR2 } from '../lib/fake-cloudflare';
-import { getActiveTrackData } from '../../src/lib/track-data';
+import { DEFAULT_TRACK_FILE, getActiveTrackData } from '../../src/lib/track-data';
+import { noteSkip } from '../lib/hosted-files';
 import { F1Physics2026 } from '../../src/lib/f1-physics-2026';
 import { LapRecorder } from '../../src/lib/sim/lap-recorder';
 import { lapPhysicsVersion, type LapRecording } from '../../src/lib/sim/lap-types';
@@ -568,7 +569,14 @@ async function main() {
     check('device: a key with no names joins with none', second.attached.length === 0 && (await a.account()).body.account.keys.length === 2);
   }
 
-  // The lap the uploads send: the LC26 on autopilot round RISE Motordrome, as the game records it
+  // The lap the uploads send: the LC26 on autopilot round RISE Motordrome, as the game records it. The circuit is hosted
+  // on librecorsa.org (npm run fetch-dev-content fetches it): without it, the uploads and the checks after them skip
+  if (!existsSync(DEFAULT_TRACK_FILE)) {
+    noteSkip('the lap uploads and the checks after them', DEFAULT_TRACK_FILE);
+    console.log(failures.length === 0 ? '\nAll account checks passed.' : `\n${failures.length} check(s) failed:\n  ${failures.join('\n  ')}`);
+    if (failures.length > 0) process.exit(1);
+    return;
+  }
   const track = getActiveTrackData();
   const car = new F1Physics2026(track);
   car.aiAutopilot = true;

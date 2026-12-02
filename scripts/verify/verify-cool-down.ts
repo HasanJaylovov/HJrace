@@ -4,6 +4,7 @@
  * engine's car round at the slow pace on the Rwanda colliders.
  * Run: npx tsx scripts/verify/verify-cool-down.ts
  */
+import '../lib/needs-rise';
 import { getActiveTrackData } from '../../src/lib/track-data';
 import { F1Physics2026 } from '../../src/lib/f1-physics-2026';
 import { F12026CarSim } from '../../src/lib/sim/f12026-car/F12026CarSim';

@@ -457,6 +457,7 @@
   "retiredApp.getApp": "Button that opens the download page of the new desktop app.",
   "retiredApp.dismiss": "Button that hides the notice for a week.",
   "loading.compilingShaders": "Loading status: preparing the graphics programs (shaders).",
+  "loading.contentLocked": "Shown on the loading screen in place of \"assetsFailed\" when this copy of the game can't open the hosted cars and circuits (a build made from the source code, without the key the hosted files need). librecorsa.org is the site's address: keep it as it is. \"Stand-ins\" are the simple placeholder shapes shown instead of the real models.",
   "raceRules.laps": "Setting: race length in laps.",
   "raceRules.qualifying": "Setting: a timed session before the race that sets the starting order.",
   "raceRules.trackLimits": "Setting: penalties for driving outside the white lines.",

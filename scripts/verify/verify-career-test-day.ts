@@ -13,6 +13,7 @@
  *
  *   npx tsx scripts/verify/verify-career-test-day.ts
  */
+import "../lib/needs-rise";
 import { readFileSync } from "node:fs";
 import * as THREE from "three";
 import { anyCarById } from "../../src/lib/cars/car-registry";

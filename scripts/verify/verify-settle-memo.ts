@@ -14,6 +14,7 @@
  *     differs in one setting
  *  5. Building a car on the track settles it once
  */
+import '../lib/needs-rise';
 import { readFileSync } from 'node:fs';
 import { performance } from 'node:perf_hooks';
 import { getActiveTrackData, setActiveTrack, type RawTrackJson } from '../../src/lib/track-data';

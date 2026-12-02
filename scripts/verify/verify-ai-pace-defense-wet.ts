@@ -10,6 +10,7 @@
  *   spin-off or a retirement.
  * Hosted circuits (spielberg) are checked too when this copy has them, and skipped otherwise.
  */
+import '../lib/needs-rise';
 import { existsSync, readFileSync } from 'node:fs';
 import { vehicleModelSpec } from '../../src/lib/cars/vehicle-models';
 import { AI_SKILL_LEVELS, aiSkillModifiers } from '../../src/lib/sim/ai-tuning';

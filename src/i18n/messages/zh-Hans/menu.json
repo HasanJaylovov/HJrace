@@ -520,6 +520,7 @@
     "lightsOut": "起跑灯熄灭：已就绪",
     "lights": "起跑灯：已亮起 {lit}／{total} 盏",
     "assetsFailed": "部分素材加载失败，改以备用几何模型显示。",
+    "contentLocked": "此版本的 LibreCorsa 无法打开托管在 librecorsa.org 上的赛车和赛道，因此显示的是替代模型。请在 librecorsa.org 或桌面应用程序中游玩。",
     "drawing": "正在加载并绘制 {circuit}",
     "trackLine": "{place} · {length} · {turns, plural, other {# 个弯道}}",
     "slowShaders": "这个浏览器会逐个准备图形。游戏在 Chrome 或 Edge 中加载更快。"

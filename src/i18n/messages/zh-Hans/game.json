@@ -980,7 +980,13 @@
     "graphicsLow": "侦测到 GPU 重设，画质已自动调整为「低」。",
     "weakGpu": "已根据这张显卡将画质设为「中」并开启自动画质，可在设置中更改。",
     "loadFailedStaying": "赛道加载失败，维持在 {circuit}。",
-    "loadFailedDefault": "赛道加载失败，已加载默认赛道 {circuit}。"
+    "loadFailedDefault": "赛道加载失败，已加载默认赛道 {circuit}。",
+    "noCircuitsTitle": "此副本中没有赛道",
+    "noCircuits": "游戏的赛道托管在 librecorsa.org 上，此副本不包含它们。请在网站上游玩。",
+    "playOnSite": "在 librecorsa.org 上游玩",
+    "firstLoadFailedTitle": "赛道未能加载",
+    "firstLoadFailed": "请检查网络连接，然后重试。",
+    "retry": "重试"
   },
   "source": {
     "sourceOf": "{title} 的模型来源",

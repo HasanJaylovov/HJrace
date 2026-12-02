@@ -980,7 +980,13 @@
     "graphicsLow": "Grafis diatur ke Rendah setelah reset GPU.",
     "weakGpu": "Grafis diatur ke Sedang dengan Kualitas otomatis untuk kartu grafis ini. Kamu bisa mengubahnya di Pengaturan.",
     "loadFailedStaying": "Gagal memuat sirkuit. Tetap di {circuit}.",
-    "loadFailedDefault": "Gagal memuat sirkuit. Memuat {circuit}."
+    "loadFailedDefault": "Gagal memuat sirkuit. Memuat {circuit}.",
+    "noCircuitsTitle": "Tidak ada sirkuit di salinan ini",
+    "noCircuits": "Sirkuit game ini di-hosting di librecorsa.org, dan salinan ini tidak menyertakannya. Mainkan di situsnya saja.",
+    "playOnSite": "Main di librecorsa.org",
+    "firstLoadFailedTitle": "Sirkuit gagal dimuat",
+    "firstLoadFailed": "Periksa koneksi internet kamu, lalu coba lagi.",
+    "retry": "Coba lagi"
   },
   "source": {
     "sourceOf": "Sumber dari {title}",

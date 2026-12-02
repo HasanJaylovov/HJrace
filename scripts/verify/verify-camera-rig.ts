@@ -2,6 +2,7 @@
  * The view camera (camera-rig.ts CameraRig) places every view sensibly around the car:
  *   npx tsx scripts/verify/verify-camera-rig.ts
  */
+import '../lib/needs-rise';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { readFileSync } from 'node:fs';

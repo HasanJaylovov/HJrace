@@ -20,6 +20,7 @@ import { carById, type CarId } from "@/lib/cars/car-registry";
 import { supportLabel } from "@/lib/modder-support";
 import { carMaker, circuitMaker, GAME_MAKER } from "@/lib/modders";
 import { useStoreBuild } from "@/lib/use-store-build";
+import { sealedContentProblem } from "@/lib/sealed-content";
 
 type LoadingTranslator = ReturnType<typeof useTranslations<"menu.loading">>;
 
@@ -364,7 +365,8 @@ export const LoadingScreen: React.FC<{
               {progress.anyFailed ? (
                 <p className="m-0 flex items-start gap-2 text-[13px] leading-snug text-lc-caution">
                   <Icon name="warning" className="mt-px" />
-                  {tx("assetsFailed")}
+                  {/* A build that can't open the sealed hosted models at all (no key, an older build) says so; one damaged file doesn't */}
+                  {sealedContentProblem() && sealedContentProblem() !== "damaged" ? tx("contentLocked") : tx("assetsFailed")}
                 </p>
               ) : null}
               {/* The shaders step running long without parallel compile (Firefox): said once, quietly */}

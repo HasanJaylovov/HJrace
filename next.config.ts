@@ -1,4 +1,6 @@
 import type { NextConfig } from "next";
+import { PHASE_DEVELOPMENT_SERVER } from "next/constants";
+import { maskContentKeys } from "./src/lib/content-key-mask";
 
 const basePath = (process.env.NEXT_PUBLIC_BASE_PATH || "").replace(/\/+$/, "");
 
@@ -9,11 +11,27 @@ const devOrigins = (process.env.NEXT_DEV_ORIGINS || "").split(",").map((o) => o.
 // main checkout here (NEXT_TURBOPACK_ROOT=/path/to/librecorsa) to build or run a worktree with Turbopack
 const turbopackRoot = process.env.NEXT_TURBOPACK_ROOT;
 
-const nextConfig: NextConfig = {
+// `npm run dev` lists RISE Motordrome and the LC26 (src/lib/hosted-content.ts), which a clone doesn't carry: a file of
+// theirs that isn't in public/ is fetched from librecorsa.org, where they are hosted. Only the dev server: a static
+// export has no rewrites, and the deployed site serves these from the R2 bucket itself.
+const DEV_FETCHED_FOLDERS = ["/tracks/rwanda_official", "/tracks/rwanda_official_short", "/cars/f12026", "/lc26"];
+const devFetched: NextConfig["rewrites"] = async () => ({
+  beforeFiles: [],
+  afterFiles: [],
+  // After public/: a contributor's own copy of a file wins
+  fallback: DEV_FETCHED_FOLDERS.map((dir) => ({ source: `${dir}/:path*`, destination: `https://librecorsa.org${dir}/:path*` })),
+});
+
+// The key the hosted models are sealed with (docs/HOSTED-CONTENT.md; CI's secret, or .env.local): the bundle gets it
+// masked (src/lib/sealed-content.ts reads it), never as written. Without it the game can't open hosted models
+const contentSeal = maskContentKeys(process.env.LIBRECORSA_CONTENT_KEY);
+
+const nextConfig = (phase: string): NextConfig => ({
   reactStrictMode: true,
   ...(turbopackRoot ? { turbopack: { root: turbopackRoot } } : {}),
   ...(devOrigins.length ? { allowedDevOrigins: devOrigins } : {}),
   output: "export",
+  env: { LC_CONTENT_SEAL: contentSeal },
   images: {
     unoptimized: true,
   },
@@ -23,7 +41,8 @@ const nextConfig: NextConfig = {
         assetPrefix: `${basePath}/`,
       }
     : {}),
-};
+  ...(phase === PHASE_DEVELOPMENT_SERVER ? { rewrites: devFetched } : {}),
+});
 
 export default nextConfig;
 

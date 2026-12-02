@@ -66,6 +66,14 @@ import {
   rasterizeTemplateMasks,
 } from "../cars/build-livery-templates";
 import type { LiveryConfig } from "../../src/types/f1";
+import { noteSkip, REPO_CAR_IDS } from "../lib/hosted-files";
+
+/** Whether a GLB is meshopt-compressed (its JSON chunk names EXT_meshopt_compression) */
+function glbMeshoptCompressed(file: string): boolean {
+  const buf = readFileSync(file);
+  const json = JSON.parse(buf.subarray(20, 20 + buf.readUInt32LE(12)).toString("utf8")) as { extensionsUsed?: string[] };
+  return json.extensionsUsed?.includes("EXT_meshopt_compression") ?? false;
+}
 
 let passed = 0;
 async function check(name: string, fn: () => void | Promise<void>): Promise<void> {
@@ -1092,7 +1100,7 @@ async function main(): Promise<void> {
     const SIZE = F1_PROJECTION.atlasSize;
     const JARGON_RE = /\([+-][XYZ]\)|\bX\s*=\s*0\b|\|X\|\s*>/;
 
-    // 1. Exact GLB-mask pixel check for every target whose GLB exists locally (always lc26 & lc25, plus hosted if present)
+    // 1. Exact GLB-mask pixel check for every target whose GLB exists locally (always lc25, plus hosted ones if present)
     const localModelsDir = join(root, "public/cars");
     let glbChecked = 0;
     for (const target of LIVERY_TEMPLATE_TARGETS) {
@@ -1149,7 +1157,7 @@ async function main(): Promise<void> {
         );
       }
     }
-    assert.ok(glbChecked >= 2, `expected at least lc26 and lc25 GLBs locally, checked ${glbChecked}`);
+    assert.ok(glbChecked >= 1, `expected at least the lc25 GLB locally, checked ${glbChecked}`);
 
     // 2. Pixel check across all 5 committed template PNGs: find every filled dark pill (#0f172a box) and verify the
     //    perimeter 4 px outside its white border sits in unpainted background (#cbd5e1), never on painted bodywork
@@ -1259,6 +1267,11 @@ async function main(): Promise<void> {
     }
     for (const carId of ["lc26", "lc25"] as const) {
       const file = join(process.cwd(), "public", F1_UNFOLD_ENVELOPE_FILES[carId]);
+      // A hosted car's envelope goes up to R2 with its model: a copy without it skips it
+      if (!REPO_CAR_IDS.has(carId) && !existsSync(file)) {
+        noteSkip(`${carId}: the livery envelope`, file);
+        continue;
+      }
       assert.ok(existsSync(file), `${carId}: envelope file ${file} is missing (npx tsx scripts/cars/build-livery-envelopes.ts)`);
       const bytes = readFileSync(file);
       const env = decodeF1UnfoldEnvelope(bytes);
@@ -1268,6 +1281,12 @@ async function main(): Promise<void> {
       const target = LIVERY_TEMPLATE_TARGETS.find((t) => t.id === carId)!;
       const glb = join(process.cwd(), "public/cars", target.glbRelPath);
       if (!existsSync(glb)) continue;
+      // A hosted car's envelope is built from the raw model its owner keeps; the copy the site serves (and
+      // npm run fetch-dev-content fetches) is meshopt-compressed, its vertices reordered, so it rebuilds other bytes
+      if (!REPO_CAR_IDS.has(carId) && glbMeshoptCompressed(glb)) {
+        noteSkip(`${carId}: the envelope against its raw model (this copy has the site's compressed one)`, glb);
+        continue;
+      }
       const { triangles } = await loadPaintGeometry(target, glb);
       const rebuilt = encodeF1UnfoldEnvelope(buildF1UnfoldHeights(triangles.map((t) => [t.v0, t.v1, t.v2] as const), F1_UNFOLD_PROFILES[carId]), F1_UNFOLD_PROFILES[carId]);
       assert.ok(Buffer.from(rebuilt).equals(bytes), `${carId}: envelope file is stale; rebuild it with scripts/cars/build-livery-envelopes.ts`);
@@ -1275,7 +1294,13 @@ async function main(): Promise<void> {
   });
 
   await check("unfolded layout: TS projection matches a literal port of its GLSL, and the body area stretches little along the car's own edges", async () => {
-    const env = decodeF1UnfoldEnvelope(readFileSync(join(process.cwd(), "public", F1_UNFOLD_ENVELOPE_FILES.lc26)));
+    const lc26Envelope = join(process.cwd(), "public", F1_UNFOLD_ENVELOPE_FILES.lc26);
+    // The LC26's envelope is hosted with its model
+    if (!existsSync(lc26Envelope)) {
+      noteSkip("lc26: the unfolded projection against its envelope", lc26Envelope);
+      return;
+    }
+    const env = decodeF1UnfoldEnvelope(readFileSync(lc26Envelope));
     const syntheticAtlas = (u: number, v: number): [number, number, number] => [u, v, u * 0.7 + v * 0.3];
     const samples: { name: string; pos: [number, number, number]; nrm: [number, number, number]; expectDominant: string }[] = [
       { name: "nose deck", pos: [0.0, 0.47, 1.32], nrm: [0.0, 0.96, 0.28], expectDominant: "body" },
@@ -1315,7 +1340,9 @@ async function main(): Promise<void> {
     // seam under the car, where the halves meet). What's left stretched sits where parts kept out of the envelope
     // (wings, halo, mirrors) meet the body: about 1.4-1.7 % of edges when this was written; this guards against more
     for (const carId of ["lc26", "lc25"] as const) {
-    const env = decodeF1UnfoldEnvelope(readFileSync(join(process.cwd(), "public", F1_UNFOLD_ENVELOPE_FILES[carId])));
+    const envFile = join(process.cwd(), "public", F1_UNFOLD_ENVELOPE_FILES[carId]);
+    if (!REPO_CAR_IDS.has(carId) && !existsSync(envFile)) continue;
+    const env = decodeF1UnfoldEnvelope(readFileSync(envFile));
     const target = LIVERY_TEMPLATE_TARGETS.find((t) => t.id === carId)!;
     const glb = join(process.cwd(), "public/cars", target.glbRelPath);
     if (existsSync(glb)) {

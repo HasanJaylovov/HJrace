@@ -5,6 +5,7 @@
  *
  *   npx tsx scripts/verify/verify-collider-buffers.ts
  */
+import '../lib/needs-rise';
 import { readFileSync } from 'node:fs';
 import { getActiveTrackData, setActiveTrack, type RawTrackJson } from '../../src/lib/track-data';
 import { createGroundHit, TrackColliderQuery, TrackWallQuery } from '../../src/lib/sim/f12026-car/TrackColliderQuery';
