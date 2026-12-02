@@ -21,7 +21,7 @@ import {
 } from '../../src/lib/sim/overtaking-rules';
 import { FlatGroundQuery } from '../../src/lib/sim/f12026-car/TrackColliderQuery';
 import { VehiclePhysics, type VehicleInputs } from '../../src/lib/sim/f12026-car/VehiclePhysics';
-import { CARS, carOvertakingRules } from '../../src/lib/cars/car-registry';
+import { anyCarById, BUILT_IN_CAR_IDS, carOvertakingRules, type CarId } from '../../src/lib/cars/car-registry';
 import { getActiveTrackData, RWANDA_DRS_ZONES } from '../../src/lib/track-data';
 import { inLapWindow, STRAIGHT_KINK_MIN_RADIUS_M, STRAIGHT_MAX_CURVATURE, STRAIGHT_MIN_M, straightModeWindows } from '../../src/lib/sim/straight-mode-zones';
 import { F12026CarSim } from '../../src/lib/sim/f12026-car/F12026CarSim';
@@ -39,12 +39,15 @@ console.log('== Rules by season');
 check('2026 cars: Straight Mode + Overtake', overtakingRulesForSeason(2026) === 'straight-mode-2026');
 check('2011 to 2025: rear-flap DRS', overtakingRulesForSeason(2025) === 'drs-rear' && overtakingRulesForSeason(2011) === 'drs-rear');
 check('Before 2011: no DRS', overtakingRulesForSeason(2010) === 'none' && overtakingRulesForSeason(2004) === 'none');
-const f1Cars = CARS.filter((c) => c.classId === 'f1');
-const otherCars = CARS.filter((c) => c.classId !== 'f1');
+// Every car the game has, listed or not: a copy without the hosted files lists none, and these are the registry's own
+// data, so they hold whatever this copy lists
+const GAME_CARS = [...BUILT_IN_CAR_IDS].map((id) => anyCarById(id as CarId)!).filter((c) => !c.preview);
+const f1Cars = GAME_CARS.filter((c) => c.classId === 'f1');
+const otherCars = GAME_CARS.filter((c) => c.classId !== 'f1');
 check(
   'Every car has a year',
-  CARS.every((c) => Number.isInteger(c.year) && c.year >= 1950 && c.year <= 2100),
-  CARS.map((c) => `${c.id}:${c.year}`).join(' ')
+  GAME_CARS.every((c) => Number.isInteger(c.year) && c.year >= 1950 && c.year <= 2100),
+  GAME_CARS.map((c) => `${c.id}:${c.year}`).join(' ')
 );
 check(
   'F1 cars race with their year\'s aids',
