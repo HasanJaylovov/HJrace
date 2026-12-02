@@ -360,6 +360,26 @@ func TestFfbRelayOrigins(t *testing.T) {
 	}
 }
 
+// The app's relay takes the website with no FFB_ALLOW_ORIGIN, and an FFB_ALLOW_ORIGIN adds to it
+func TestAppAllowedOrigins(t *testing.T) {
+	allowed, rejected := parseAllowedOrigins(appAllowedOrigins + ",")
+	if len(rejected) != 0 {
+		t.Fatalf("rejected %v", rejected)
+	}
+	for _, origin := range []string{"https://librecorsa.org", "https://www.librecorsa.org", "http://127.0.0.1:47826"} {
+		if !originAllowed(origin, allowed) {
+			t.Errorf("%s refused", origin)
+		}
+	}
+	if originAllowed("https://librecorsa.com", allowed) {
+		t.Error("a look-alike site taken")
+	}
+	more, _ := parseAllowedOrigins(appAllowedOrigins + "," + "https://example.org/")
+	if !originAllowed("https://example.org", more) || !originAllowed("https://librecorsa.org", more) {
+		t.Errorf("FFB_ALLOW_ORIGIN should add to the website: %v", more)
+	}
+}
+
 // A Simagic Alpha EVO refuses its autocentre property with ERROR_BUSY and still takes force: the page sees it driven,
 // never busy, and ABS reaches the helper
 func TestFfbRelayDrivesWheel(t *testing.T) {

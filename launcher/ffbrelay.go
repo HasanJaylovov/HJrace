@@ -669,12 +669,17 @@ func (c *wsConn) writeFrame(op byte, payload []byte) error {
 
 // ---- In the app
 
+// appAllowedOrigins are the pages the app's relay takes on top of this PC's own: the website, so someone playing on
+// librecorsa.org in their usual browser gets force feedback from the app running beside it, with no setting
+const appAllowedOrigins = "https://librecorsa.org,https://www.librecorsa.org"
+
 // startFfbRelay runs the relay for the app: force feedback on Windows (helper from ffbhelper.go), telemetry
-// elsewhere. FFB_ALLOW_ORIGIN and FFB_TELEMETRY_HOST work as they do for `npm run ffb`.
+// elsewhere. FFB_ALLOW_ORIGIN and FFB_TELEMETRY_HOST work as they do for `npm run ffb`; FFB_ALLOW_ORIGIN adds to
+// appAllowedOrigins.
 func startFfbRelay(exeDir string, clone bool) *ffbRelay {
 	logf := func(format string, args ...any) { fmt.Printf("ffb: "+format+"\n", args...) }
 	helperCmd, noHelper := ffbHelperFor(exeDir, clone, logf)
-	r := newFfbRelay(os.Getenv("FFB_ALLOW_ORIGIN"), os.Getenv("FFB_TELEMETRY_HOST"), helperCmd, noHelper, logf)
+	r := newFfbRelay(appAllowedOrigins+","+os.Getenv("FFB_ALLOW_ORIGIN"), os.Getenv("FFB_TELEMETRY_HOST"), helperCmd, noHelper, logf)
 	go r.listen(fmt.Sprintf("127.0.0.1:%d", ffbPort), 10, time.Second)
 	return r
 }

@@ -226,7 +226,7 @@ program. A release built on Windows carries the exe; without it the app builds `
 repository's) once with the C# compiler Windows ships, into `ffb/` in its config folder, named by the source's hash.
 Elsewhere the relay passes telemetry only.
 
-Pages from this PC always connect; `FFB_ALLOW_ORIGIN` and `FFB_TELEMETRY_HOST` work as they do for `npm run ffb`.
+Pages from this PC and librecorsa.org always connect, so the website in your usual browser gets force feedback while the app runs; `FFB_ALLOW_ORIGIN` adds more sites, and it and `FFB_TELEMETRY_HOST` work as they do for `npm run ffb`.
 When another program has the port (`npm run ffb` started first), the app's bridge stays off and says so in the log,
 and the game talks to that one. `GET /__launcher` says `"ffb": true` while the app's bridge has the port, so the
 game's wheel setup tells a player whose bridge is off to restart the app rather than to start one by hand.
