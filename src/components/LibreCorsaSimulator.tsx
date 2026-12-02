@@ -102,6 +102,9 @@ import { CAMERA_MODES, DEFAULT_DRIVING_CAMERA, nextCameraMode } from "@/lib/rend
 import { clampTyreSetup, saveTyreSetup } from "@/lib/sim/tyre-setup";
 import { garageTunerFrom, resolveSetupForCar, summarizeSharedSetup } from "@/lib/sim/setup-share";
 import { LoadingScreen } from "@/components/menu/LoadingScreen";
+import { padPressTracker } from "@/components/menu/useMenuNav";
+import { enterFullscreenOnTouch } from "@/lib/install-app";
+import { Icon } from "@/components/ui/icons";
 import { TitleMenu } from "@/components/menu/TitleMenu";
 import type { ShowroomState } from "@/lib/render/showroom-camera";
 import { useUpdateAutoReload } from "@/components/menu/UpdateReady";
@@ -113,6 +116,7 @@ import { applyInterfaceSettings } from "@/lib/settings/ui-prefs";
 import { keyLabel, padButtonLabel, pressPedalText } from "@/lib/input/bindings";
 import { useKeyLayout } from "@/lib/input/use-key-layout";
 import { autoConfigureWheel, connectedPads, inputWithWheel } from "@/lib/input/device-input";
+import { armFirstInputUnlock, canUnlockNow, pageActivation } from "@/lib/audio/first-input-unlock";
 import { dualSenseHid } from "@/lib/input/webhid-dualsense";
 import { dualShock4Hid } from "@/lib/input/webhid-dualshock4";
 import { webHidFfb, wheelFfb } from "@/lib/input/wheel-ffb";
@@ -1995,9 +1999,15 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
   const handleShowroomCamera = useCallback((state: ShowroomState | null) => sessionRef.current?.setShowroom(state), []);
   const handleShowroomNudge = useCallback((yaw: number, pitch: number, zoom: number) => sessionRef.current?.nudgeShowroom(yaw, pitch, zoom), []);
 
-  /** "Press any key" on the loading screen: the user gesture that unlocks audio */
+  /**
+   * The loading screen going on by itself, loaded (no key to press): the sound starts at once where the page has had a
+   * user gesture already, else with the first key, click, tap or controller button anywhere (the effect below); then the
+   * title, and an invite's room joined, as the press did
+   */
   const handleLoadingStart = useCallback(() => {
-    session?.unlockAudio();
+    const now = canUnlockNow(pageActivation());
+    if (now) session?.unlockAudio();
+    setSoundOnInput({ session, hint: !now, done: false });
     // A race taken up from the loading screen has already left it: never send that session to the title
     if (phaseRef.current !== "loading") return;
     // Opened by the home page's Drive, the picks made there: out on track (a first run sets up the controls first)
@@ -2014,6 +2024,29 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     }
   }, [session, setPhase, inviteRoom, driveLink, handleTitleStart]);
   const handleLoadingDone = useCallback(() => setLoadingVisible(false), []);
+  /**
+   * After the loading screen went on by itself: the session whose sound the first input starts (inside that input, the
+   * gesture a browser asks for), and whether the title says so meanwhile (the page had no gesture yet)
+   */
+  const [soundOnInput, setSoundOnInput] = useState<{ session: DriveSession | null; hint: boolean; done: boolean } | null>(null);
+  const gpuNoticeRef = useRef<string | null>(null);
+  const soundArmedFor = soundOnInput && !soundOnInput.done ? soundOnInput.session : null;
+  useEffect(() => {
+    const armedFor = soundArmedFor;
+    if (!armedFor || armedFor !== session) return;
+    return armFirstInputUnlock({
+      target: window,
+      unlock: () => armedFor.unlockAudio(),
+      // A phone or tablet tab goes full screen on its first tap, after the sound (a fullscreen request uses up the
+      // tap's user activation, starting the sound does not), as the loading screen's "Tap to continue" did
+      onTap: enterFullscreenOnTouch,
+      // Not on the GPU notice: that session is about to go, and a sound bank loading then lands on its closed context
+      ignore: () => gpuNoticeRef.current !== null,
+      pads: connectedPads,
+      padPressed: padPressTracker(),
+      onUnlocked: () => setSoundOnInput((s) => (s && s.session === armedFor ? { ...s, hint: false, done: true } : s)),
+    });
+  }, [soundArmedFor, session]);
 
   // The title opens on the lobby by itself once (back to the lobby, or a ?room= invite): used up when the title is left
   const prevPhaseRef = useRef(phase);
@@ -2107,6 +2140,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
         ? "background"
         : "lost"
       : null;
+  gpuNoticeRef.current = gpuNoticeKind;
 
   /**
    * The renderer the session runs on. WebGL for everyone, as before; WebGPU for the Ultra preset (beta) on a desktop,
@@ -3638,6 +3672,17 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
         wanted={phase === "title" && !settingsOpen && settings.screens.mode === "single" && vrState !== "on"}
         onSetUp={() => openSettings("title", "display", "screens")}
       />
+      {/* The loading screen went on by itself before the page had a user gesture: the sound waits for the first input */}
+      {soundOnInput?.hint && soundOnInput.session === session && phase === "title" && !settingsOpen && !loadingVisible ? (
+        <p
+          role="status"
+          // Bottom centre, over the footer's row and clear of the pairing prompts under it
+          className="lc-ui-zoom pointer-events-none fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom,0px)+4.5rem)] z-40 mx-auto my-0 flex w-fit max-w-[calc(100vw-2rem)] items-center gap-2 border border-lc-line bg-lc-carbon/95 px-3 py-1.5 text-[13px] leading-snug text-lc-fog"
+        >
+          <Icon name="volume" className="shrink-0 text-lc-volt" />
+          {tx("soundOnFirstInput")}
+        </p>
+      ) : null}
 
       {loadingVisible ? (
         // Under the GPU notice it takes no press: the notice's own buttons would start it too

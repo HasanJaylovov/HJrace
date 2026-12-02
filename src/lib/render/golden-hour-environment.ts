@@ -19,8 +19,8 @@ import {
 } from "postprocessing";
 import { patchShader } from "./shader-patch";
 import { guardBloomInput, guardPmremSource } from "./finite-guard";
-import { Gt7ToneMappingEffect, installGt7ThreeToneMapping } from "./gt7-tone-mapping";
 import { loopPmremGgx } from "./pmrem-loops";
+import { Gt7ToneMappingEffect, installGt7ThreeToneMapping } from "./gt7-tone-mapping";
 import { PhysicalSky } from "./physical-sky";
 import { compileDrawn, hasParallelCompile, linkedAhead } from "./compile-slices";
 import type { PhysicalSkyConditions, SkyQuality } from "./physical-sky-look";
@@ -143,7 +143,7 @@ const EXPOSURE = 1.15;
 /**
  * Post-tonemap contrast & saturation grade (DisplayGradeEffect): zeroed under GT7 tone mapping
  * because GT7's toe and ICtCp chroma preservation already supply crisp contrast and saturation
- * without the grey midtone wash AgX needed a display-referred boost to counteract.
+ * without the grey midtone wash the earlier tone mapper needed a display-referred boost to counteract.
  */
 const GRADE_CONTRAST = 0;
 const GRADE_CONTRAST_NIGHT = 0;
@@ -533,6 +533,13 @@ export function applyGraphicsQuality(renderer: THREE.WebGLRenderer, postFx: Post
   setSceneryDensity(quality);
 }
 
+/**
+ * WebGL: the largest drawing buffer and viewport side, read once per context. Each getParameter waits for the GPU
+ * process to catch up, and the graphics were applied mid-load with it busy building pipelines (0.45 s in one task on a
+ * first visit)
+ */
+const glMaxDim = new WeakMap<object, number>();
+
 /** The largest pixel ratio at which the canvas still fits the GPU's largest drawing buffer and viewport */
 function maxCanvasPixelRatio(renderer: THREE.WebGLRenderer): number {
   let maxDim: number;
@@ -542,8 +549,13 @@ function maxCanvasPixelRatio(renderer: THREE.WebGLRenderer): number {
     maxDim = backend.device?.limits.maxTextureDimension2D ?? 8192;
   } else {
     const gl = renderer.getContext();
-    const dims = gl.getParameter(gl.MAX_VIEWPORT_DIMS) as Int32Array | null;
-    maxDim = Math.min(Number(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE)) || 16384, dims?.[0] ?? 16384, dims?.[1] ?? 16384);
+    let known = glMaxDim.get(gl);
+    if (known === undefined) {
+      const dims = gl.getParameter(gl.MAX_VIEWPORT_DIMS) as Int32Array | null;
+      known = Math.min(Number(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE)) || 16384, dims?.[0] ?? 16384, dims?.[1] ?? 16384);
+      glMaxDim.set(gl, known);
+    }
+    maxDim = known;
   }
   const el = renderer.domElement;
   const w = el.clientWidth || (typeof window !== "undefined" ? window.innerWidth : 0);
@@ -1388,19 +1400,22 @@ class RcasEffect extends Effect {
       "RcasEffect",
       /* glsl */ `
 uniform float uSharpness;
+// Non-finite by the exponent bits (finite-guard.ts): isnan/isinf make ANGLE compile the whole merged pass without Metal's
+// fast maths
+bool lcRcasBad(const in vec3 c) { return any(equal(floatBitsToUint(c) & 0x7f800000u, uvec3(0x7f800000u))); }
 float lcRcasLuma(const in vec3 c) {
-  vec3 safe = (any(isnan(c)) || any(isinf(c))) ? vec3(0.0) : max(c, vec3(0.0));
+  vec3 safe = lcRcasBad(c) ? vec3(0.0) : max(c, vec3(0.0));
   float y = max(dot(safe, vec3(0.2126, 0.7152, 0.0722)), 0.0);
   return sqrt(y / (1.0 + y));
 }
 void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
-  vec3 curSafe = (any(isnan(inputColor.rgb)) || any(isinf(inputColor.rgb))) ? vec3(0.0) : max(inputColor.rgb, vec3(0.0));
+  vec3 curSafe = lcRcasBad(inputColor.rgb) ? vec3(0.0) : max(inputColor.rgb, vec3(0.0));
   if (uSharpness <= 0.001) {
     outputColor = vec4(curSafe, inputColor.a);
     return;
   }
   vec3 rawSample = texture2D(inputBuffer, uv).rgb;
-  vec3 rawE = (any(isnan(rawSample)) || any(isinf(rawSample))) ? vec3(0.0) : max(rawSample, vec3(0.0));
+  vec3 rawE = lcRcasBad(rawSample) ? vec3(0.0) : max(rawSample, vec3(0.0));
   vec3 curE = curSafe;
   float rawY = dot(rawE, vec3(0.2126, 0.7152, 0.0722));
   if (rawY <= 1e-4) {
@@ -1631,7 +1646,7 @@ const SPEED_VIGNETTE = { inner: 0.35, depth: 0.6 } as const;
  * FXAA on the scene's linear HDR image, merged as the first effect into the terminal EffectPass where the scene buffer
  * has no MSAA (Low, touch screens): no pass, buffer or full-screen write of its own. postprocessing's FXAA expects a
  * display-referred image, so two things change: edges are found on a compressed luma (the RCAS one, sqrt(y/(1+y)),
- * close to how bright AgX shows them) so dark edges under trees and in shadow are caught, and the final blend mixes
+ * close to how bright the tone mapping shows them) so dark edges under trees and in shadow are caught, and the final blend mixes
  * the two texels across the edge in a compressed space (x/(1+y), undone after) rather than one bilinear tap in linear
  * HDR, where a sky texel would outweigh a pole and the edge would stay stepped after tone mapping. A uniform turns it
  * on and off, so a change of quality never recompiles the pass.
@@ -1721,9 +1736,11 @@ uniform highp sampler3D uGradeLut;
 uniform float uGradeLutMix;
 uniform float uSpeedVignette;
 void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
-  // Reject non-finite HDR samples before gamma/grade (clamp(NaN) is undefined in GLSL and draws black blocks)
-  vec3 safeIn = (any(isnan(inputColor.rgb)) || any(isinf(inputColor.rgb))) ? vec3(0.0) : clamp(inputColor.rgb, 0.0, 1.0);
-  // No grade, look, vignette or glow: the tone-mapped image as it is (GT7 needs no display grade of its own)
+  // Reject non-finite HDR samples before gamma/grade (clamp(NaN) is undefined in GLSL and draws black blocks), by the
+  // exponent bits (finite-guard.ts): isnan/isinf make ANGLE compile the whole merged pass without Metal's fast maths
+  vec3 safeIn = any(equal(floatBitsToUint(inputColor.rgb) & 0x7f800000u, uvec3(0x7f800000u))) ? vec3(0.0) : clamp(inputColor.rgb, 0.0, 1.0);
+  // Nothing to grade (GT7's own contrast and chroma, no weather/circuit look, no speed vignette, no edge glow): skip
+  // the gamma round trip
   if (abs(uContrast) < 1e-4 && abs(uSaturation) < 1e-4 && uGradeLutMix <= 0.0 && uSpeedVignette <= 0.0 && uEdgeGlow <= 0.0) {
     outputColor = vec4(safeIn, 1.0);
     return;
@@ -1995,7 +2012,8 @@ export function createPostFx(
 
   // One merged pass to the screen: bloom runs on linear HDR, then RCAS, then GT7 Color Volume tone mapping,
   // then DisplayGradeEffect (which forces opaque alpha, clamps non-finite pixels, and draws the off-track edge glow;
-  // when grade contrast/saturation are 0 and edge glow is off it bypasses the gamma round-trip).
+  // when grade contrast/saturation are 0 and the grade LUT, speed vignette and edge glow are off it bypasses the gamma
+  // round-trip).
   // The RCAS & grade effects of each terminal pass: sharpness and edge glow are synced across all of them
   const toneMapAndGrade = (chain: Pick<Chain, "rcas" | "grades">) => {
     const rcas = new RcasEffect(sharpnessNow);

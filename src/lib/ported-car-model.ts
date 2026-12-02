@@ -398,7 +398,10 @@ export function loadTemplate(url: string): Promise<THREE.Group | null> {
             namePrefix: "PORTED_BODY_Merged",
             disposeSources: true,
             skip: (obj) => {
-              if (obj.name === "STEER" || variantNodes.has(obj.name) || ledNodes.has(obj.name) || obj.name.startsWith("PART_")) return true;
+              // (the GLB's own name too: three's loader strips reserved characters, as on STEER below)
+              const glbName = (obj.userData?.name as string | undefined) ?? obj.name;
+              if (obj.name === "STEER" || variantNodes.has(obj.name) || variantNodes.has(glbName) || ledNodes.has(obj.name) || ledNodes.has(glbName)) return true;
+              if (obj.name.startsWith("PART_")) return true;
               if (PRESERVED_BODY_NODE_RE.test(obj.name)) return true;
               const m = (obj as THREE.Mesh).isMesh && !Array.isArray((obj as THREE.Mesh).material) ? ((obj as THREE.Mesh).material as THREE.Material) : null;
               if (m && PRESERVED_BODY_NODE_RE.test(m.name)) return true;

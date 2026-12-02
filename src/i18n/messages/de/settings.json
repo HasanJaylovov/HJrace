@@ -376,7 +376,10 @@
         "high": "Alle Effekte",
         "highTouch": "Alle Effekte außer MSAA",
         "ultra": "Die Effekte von Hoch über WebGPU"
-      }
+      },
+      "weakHigh": "Dieser Grafikchip schafft Hoch nur langsam: Niedrig passt zu ihm.",
+      "weakUltra": "Dieser Grafikchip schafft Ultra nur langsam: Niedrig passt zu ihm.",
+      "softwareSlow": "Die Grafikbeschleunigung ist aus, daher läuft das langsam: Niedrig passt."
     },
     "sharpLow": {
       "label": "Scharf Niedrig",

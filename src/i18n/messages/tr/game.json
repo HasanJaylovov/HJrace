@@ -958,7 +958,8 @@
     "fixedWeekly": "Haftalık mücadele için sabit",
     "fixedTrial": "Bu zamana karşı yarış için sabit",
     "setupFixedWeekly": "Haftalık mücadele aracın kendi ayarıyla sürülür. Bunu mücadeleden çıkınca uygula",
-    "setupFixedTrial": "Bu zamana karşı yarış aracın kendi ayarıyla sürülür. Bunu çıkınca uygula"
+    "setupFixedTrial": "Bu zamana karşı yarış aracın kendi ayarıyla sürülür. Bunu çıkınca uygula",
+    "soundOnFirstInput": "Ses ilk tuşa basışında, tıklamanda, dokunuşunda ya da kontrolcü tuşunda başlar."
   },
   "telemetryHud": {
     "menu": "Menü",
@@ -978,7 +979,7 @@
   "trackGate": {
     "safeStart": "GPU sıfırlaması sonrası güvenli başlangıç etkin.",
     "graphicsLow": "GPU sıfırlaması sonrası grafikler Düşük olarak ayarlandı.",
-    "weakGpu": "Bu ekran kartı için grafikler Orta olarak ayarlandı ve Otomatik kalite açıldı. Ayarlar'dan değiştirebilirsin.",
+    "weakGpu": "Bu ekran kartı için grafikler Düşük olarak ayarlandı ve Otomatik kalite açıldı. Ayarlar'dan değiştirebilirsin.",
     "loadFailedStaying": "Pist yüklenemedi. {circuit} pistinde kalınıyor.",
     "loadFailedDefault": "Pist yüklenemedi. {circuit} yüklendi.",
     "noCircuitsTitle": "Bu kopyada pist yok",

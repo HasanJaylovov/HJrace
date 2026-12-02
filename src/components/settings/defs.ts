@@ -8,6 +8,7 @@ import { mobileClassGpu } from "@/lib/vr/headset";
 import { CAMERA_MODES, DEFAULT_DRIVING_CAMERA, DRIVING_CAMERA_MODES } from "@/lib/render/camera-modes";
 import { RENDER_SCALE_FLOOR, UPSCALE_MODES, sharpLowStepAllowed } from "@/lib/render/adaptive-quality";
 import { CAMERA_FEEL_FOV_MAX_DEG } from "@/lib/render/camera-feel";
+import { deviceGpuClass } from "@/lib/render/gpu-health";
 import {
   AUTO_QUALITY_MIN_SCALES,
   COCKPIT_FOV_MAX_DEG,
@@ -818,6 +819,16 @@ export const quality = choice("tiles", {
     ];
   },
   columns: (env) => (env.ultraAvailable ? 4 : 3),
+  // A desktop whose GPU can't carry the preset chosen (gpu-health.ts: an older Intel chip on High or Ultra, a CPU
+  // rasteriser above Low) is told so, with the preset that suits it. Phones have their own defaults
+  hint: (env) => {
+    const q = env.settings.graphics.quality;
+    if (q === "low" || mobileClassGpu()) return undefined;
+    const gpu = deviceGpuClass();
+    if (gpu === "software") return rt("quality.softwareSlow");
+    if (gpu === "weak" && (q === "high" || q === "ultra")) return rt(q === "ultra" ? "quality.weakUltra" : "quality.weakHigh");
+    return undefined;
+  },
   // (the renderer a switch to or from Ultra waits on, and Ultra drawn on WebGL, have a row of their own: GraphicsTab)
   ...graphics("quality"),
   // A saved Ultra where it isn't offered (WebGPU gone, or failed lately) draws High: the row says so

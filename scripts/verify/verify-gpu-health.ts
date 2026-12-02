@@ -30,12 +30,25 @@ import {
   takeWeakGpuStart,
   WEAK_GPU_START_KEY,
   weakGpuStartOpen,
+  weakGpuStartPreset,
+  pageStartRenderer,
+  deviceGpuClass,
   type KeyValueStore,
 } from "../../src/lib/render/gpu-health";
 import { biggestFirst, gpuFinished, nextRunBytes, partsByNewKeys, runEnd, slicesByBytes, textureBytes, texturesOf } from "../../src/lib/render/gpu-pace";
 import { liveryAtlasSize, setLiveryAtlasCap } from "../../src/lib/render/livery-atlas-size";
 import { MultiplayerSyncManager, type NetworkVehiclePacket } from "../../src/lib/sim/multiplayer-sync";
-import { adviceOpen, integratedGpu, laptopFromBattery, LOW_FPS, LOW_FPS_WINDOW_MS, LowFpsWatch, markAdviceSaid } from "../../src/lib/render/browser-advice";
+import {
+  adviceOpen,
+  browserFamily,
+  integratedGpu,
+  laptopFromBattery,
+  LOW_FPS,
+  LOW_FPS_WINDOW_MS,
+  LowFpsWatch,
+  markAdviceSaid,
+  preferredBrowserNote,
+} from "../../src/lib/render/browser-advice";
 
 let failed = 0;
 function check(name: string, ok: boolean, detail = ""): void {
@@ -140,7 +153,7 @@ const T0 = 1_800_000_000_000;
   store.setItem(GPU_LOSS_KEY, JSON.stringify({ atMs: T0 + 3600_000, count: 1, settled: false }));
   check("an entry from the future (clock set back) is dropped", readLossMemory(store, T0) === null && !store.map.has(GPU_LOSS_KEY));
 }
-// --- A weak GPU's first start (#278): Medium with automatic quality, once, only over the desktop defaults ---
+// --- A weak GPU's first start (#278): Low with automatic quality, once, only over the desktop defaults ---
 {
   const desktopDefault = { quality: "high" as const, renderScale: 1, autoQuality: false };
   const store = new MapStore();
@@ -159,6 +172,31 @@ const T0 = 1_800_000_000_000;
   // Automatic quality is on by default since 30 Nov 2026: it no longer tells a default save from a chosen one
   check("weak start: automatic quality on (the new default) still switches", takeWeakGpuStart(new MapStore(), "weak", { ...desktopDefault, autoQuality: true }, false));
   check("weak start: no storage, no switch (it could not be kept)", !takeWeakGpuStart(null, "weak", desktopDefault, false) && !weakGpuStartOpen(null));
+  check("weak start: an older Intel chip and a CPU rasteriser go to Low", weakGpuStartPreset("weak") === "low" && weakGpuStartPreset("software") === "low");
+}
+// --- The renderer at the page's start (before the circuit loads) and in the menus ---
+{
+  const UHD = "Intel, Intel(R) UHD Graphics 620 (0x00005917) Direct3D11 vs_5_0 ps_5_0, D3D11";
+  const SWIFT = "Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver";
+  let probes = 0;
+  const probe = (name: string | null) => () => {
+    probes++;
+    return name;
+  };
+  const known = new MapStore();
+  known.setItem(GPU_NAME_KEY, UHD);
+  check("page start: the GPU drawn with last time, no probe", pageStartRenderer(known, probe(SWIFT)) === UHD && probes === 0);
+  check("page start: a first visit probes", pageStartRenderer(new MapStore(), probe(SWIFT)) === SWIFT && probes === 1);
+  const wasSoftware = new MapStore();
+  wasSoftware.setItem(GPU_NAME_KEY, SWIFT);
+  check("page start: a CPU rasteriser last time probes again (acceleration may be on now)", pageStartRenderer(wasSoftware, probe(UHD)) === UHD && probes === 2);
+  check("page start: …and keeps the last one when WebGL is refused now", pageStartRenderer(wasSoftware, probe(null)) === SWIFT);
+  check("page start: a probe that throws reads as refused", pageStartRenderer(new MapStore(), () => { throw new Error("no"); }) === null);
+  resetGpuPageState();
+  check("menus: the GPU recorded last time, without a probe", deviceGpuClass(known) === "weak" && deviceGpuClass(new MapStore()) === "unknown");
+  noteRenderer(SWIFT, new MapStore());
+  check("menus: the running session's renderer first", deviceGpuClass(known) === "software");
+  resetGpuPageState();
 }
 {
   // Blocked storage never throws out of the module
@@ -428,6 +466,30 @@ async function fenceChecks(): Promise<void> {
   check("advice: said once, then never again, each kind on its own", !adviceOpen(store, "software") && adviceOpen(store, "integrated"));
   check("advice: blocked or missing storage says nothing (it couldn't be kept to once)", !adviceOpen(brokenStore, "software") && !adviceOpen(null, "shaders"));
   markAdviceSaid(brokenStore, "software", T0);
+
+  check("advice: the browser note is a kind of its own", adviceOpen(store, "browser"));
+
+  const UA = {
+    chrome: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36",
+    edge: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36 Edg/142.0.0.0",
+    opera: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36 OPR/126.0.0.0",
+    firefox: "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:145.0) Gecko/20100101 Firefox/145.0",
+    firefoxLinux: "Mozilla/5.0 (X11; Linux x86_64; rv:145.0) Gecko/20100101 Firefox/145.0",
+    safari: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Safari/605.1.15",
+    // A WebKit view in an app (the App Store app's window) names no Safari
+    webView: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)",
+    // Brave and others send Chrome's user agent; the brands say Chromium
+    unknown: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Safari/605.1.15",
+  };
+  check("browser: Chrome, Edge and Opera are Chromium", ["chrome", "edge", "opera"].every((k) => browserFamily(UA[k as keyof typeof UA]) === "chromium"));
+  check("browser: Firefox and Safari by name", browserFamily(UA.firefox) === "firefox" && browserFamily(UA.firefoxLinux) === "firefox" && browserFamily(UA.safari) === "safari");
+  check("browser: a WebKit view names no Safari", browserFamily(UA.webView) === "other");
+  check("browser: Chromium's brands win over a Safari-looking agent", browserFamily(UA.unknown, [{ brand: "Not_A Brand" }, { brand: "Chromium" }]) === "chromium");
+  const note = (userAgent: string, o: { touch?: boolean; shell?: boolean } = {}) =>
+    preferredBrowserNote({ userAgent, touch: o.touch ?? false, shell: o.shell ?? false });
+  check("browser note: Firefox and Safari on a computer", note(UA.firefox) === "firefox" && note(UA.safari) === "safari");
+  check("browser note: none in Chrome, Edge or a WebKit view", note(UA.chrome) === null && note(UA.edge) === null && note(UA.webView) === null);
+  check("browser note: none on touch screens or in an app's window", note(UA.safari, { touch: true }) === null && note(UA.firefox, { shell: true }) === null);
 
   const fps = (rate: number, opts: { cap?: number; displayMs?: number } = {}) => {
     const w = new LowFpsWatch();

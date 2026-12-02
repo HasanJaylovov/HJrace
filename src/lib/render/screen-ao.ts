@@ -144,7 +144,7 @@ void main() {
   });
 }
 
-/** Multiplies the blurred occlusion into the scene's light (a terminal pass's effect, ahead of bloom and AgX) */
+/** Multiplies the blurred occlusion into the scene's light (a terminal pass's effect, ahead of bloom and the tone mapping) */
 export class AoCompositeEffect extends Effect {
   constructor() {
     super(

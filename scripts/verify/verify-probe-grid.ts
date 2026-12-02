@@ -9,7 +9,6 @@ import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { PROBES } from '../../src/lib/render/lighting-look';
 import {
-  ProbeGrid,
   bounceFor,
   evalL1,
   runProbeBake,
@@ -21,6 +20,7 @@ import {
   sampleProbeGrid,
   type CorridorLine,
 } from '../../src/lib/render/probe-grid';
+import { ProbeGrid } from '../../src/lib/render/probe-grid-host';
 import { getActiveTrackData, setActiveTrack } from '../../src/lib/track-data';
 import { loadTrackGeometry } from '../lib/glb-geometry';
 import { hasFile, noteSkip } from '../lib/hosted-files';
@@ -324,6 +324,14 @@ if (!hasFile('public/tracks/monaco/track_data.json') || !hasFile('public/tracks/
     }
     check(grid.timing.resuns === 1 && baking > 10, `the bounce re-bake on this thread: ${baking} frames, ${grid.timing.resunWorkerMs.toFixed(0)} ms in all (longest frame ${worstMs.toFixed(1)} ms)`);
   }
+}
+
+// The bake worker must not import the file that starts it: a worker whose own imports start it again is a cycle that
+// Turbopack's production build (what CI and the deploy run) waits on forever
+{
+  const worker = readFileSync('src/lib/render/probe-bake-worker.ts', 'utf8');
+  const grid = readFileSync('src/lib/render/probe-grid.ts', 'utf8');
+  check(!/probe-grid-host/.test(worker) && !/probe-grid-host/.test(grid) && !/new Worker\(/.test(grid), 'the bake worker imports nothing that starts it (no worker cycle)');
 }
 
 if (failed) {

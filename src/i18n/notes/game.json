@@ -463,7 +463,7 @@
   "telemetryHud.replay": "Badge while an instant replay plays.",
   "trackGate.safeStart": "Notice at start-up after the graphics card stopped the game last time (a lost WebGL context): the game starts in a safer mode. GPU = graphics card.",
   "trackGate.graphicsLow": "Notice at start-up after the graphics card stopped the game last time: the graphics preset was set to Low (the preset's name in Settings).",
-  "trackGate.weakGpu": "Notice at the first start on an older or slow graphics card: the graphics preset was set to Medium and Automatic quality turned on, so the game runs smoother. Medium and Automatic quality are the names in Settings > Graphics; Settings is the menu's name.",
+  "trackGate.weakGpu": "Notice at the first start on an older or slow graphics card: the graphics preset was set to Low and Automatic quality turned on, so the game runs smoother. Low and Automatic quality are the names in Settings > Graphics; Settings is the menu's name.",
   "trackGate.loadFailedStaying": "Notice: the chosen circuit could not load, so the current one stays. {circuit}: circuit name, not translated.",
   "trackGate.loadFailedDefault": "Notice: the circuit could not load, so the default one loaded. {circuit}: circuit name, not translated.",
   "trackGate.noCircuitsTitle": "Heading of a full screen shown instead of the game when this copy of it has no circuit at all (a copy of the source code built without the circuits, which are hosted on the website). Copy = copy of the game.",
@@ -549,5 +549,6 @@
   "simulator.fixedWeekly": "Why a setting is greyed out while the Weekly Challenge is driven (setup, tyre, assists, weather). Short, shown beside the control.",
   "simulator.fixedTrial": "Same as fixedWeekly, for a permanent time trial such as the Middle Gear Lap Board.",
   "simulator.setupFixedWeekly": "Notice when the player tries to apply another driver's setup from the lap board while driving the Weekly Challenge.",
-  "simulator.setupFixedTrial": "Same as setupFixedWeekly, for a permanent time trial."
+  "simulator.setupFixedTrial": "Same as setupFixedWeekly, for a permanent time trial.",
+  "simulator.soundOnFirstInput": "Small plate on the title menu when the game opened without any click or key press yet: browsers start sound only after one, so the sound comes on with the player's first input. Short, informative."
 }

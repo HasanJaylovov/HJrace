@@ -246,13 +246,24 @@ export interface StartGraphics {
 }
 
 /**
- * Whether this start moves the graphics to Medium with automatic quality on (#278: an Intel UHD 620 laptop drove at
- * 16 fps on the desktop default, High at 100 %). Only on a desktop whose GPU is an older Intel chip or a CPU rasteriser
- * and whose preset is still the desktop default (High at 100 %): phones already start on Medium, and a preset the
- * player changed is theirs. Automatic quality is on by default now (30 Nov 2026), so it no longer tells a default save
- * from a chosen one; the preset does. Medium is where its ladder starts: one move, then automatic quality's own steps,
- * never both for the same frames. It happens once per device: a player who goes back to High keeps it. The caller saves
- * the graphics and says so.
+ * The preset a weak GPU's first start moves to (takeWeakGpuStart): Low, on an older Intel chip and on a CPU rasteriser.
+ * Emulated UHD 620 (perf/webgl-perf-10, 2 Dec 2026, automatic quality's floor): by day Medium and Low both hold 47-54
+ * fps at 4x CPU, but in a night race with 11 AI Medium ran 19-27 fps on the CPU side (Low 24-35) and an estimated 29-56
+ * fps on the GPU side (Low 54-60): Medium can't hold 40 there. A CPU rasteriser draws every pixel on the CPU (graphics
+ * acceleration off: the page says so at once, browser-advice.ts)
+ */
+export function weakGpuStartPreset(_gpu: GpuClass): "low" {
+  return "low";
+}
+
+/**
+ * Whether this start moves the graphics down to Low with automatic quality on (#278: an Intel UHD 620 laptop drove at
+ * 16 fps on the desktop default, High at 100 %; weakGpuStartPreset). Only on a desktop whose GPU is an older Intel chip
+ * or a CPU rasteriser and whose preset is still the desktop default (High at 100 %): phones keep their own default, and
+ * a preset the player changed is theirs. Automatic quality is on by default now (30 Nov 2026), so it no longer tells a
+ * default save from a chosen one; the preset does. One move, then automatic quality's own steps, never both for the
+ * same frames. It happens once per device: a player who goes back to High keeps it. The caller saves the graphics and
+ * says so.
  */
 export function takeWeakGpuStart(store: KeyValueStore | null, gpu: GpuClass, graphics: StartGraphics, touch: boolean): boolean {
   if (touch || (gpu !== "weak" && gpu !== "software") || !weakGpuStartOpen(store)) return false;
@@ -271,6 +282,31 @@ export function weakGpuStartOpen(store: KeyValueStore | null): boolean {
 /** The renderer this device drew with last time, or a fresh probe's on a first visit (null where WebGL is refused) */
 export function knownRenderer(store: KeyValueStore | null = browserStore()): string | null {
   return tryGet(store, GPU_NAME_KEY) ?? probeRenderer();
+}
+
+/**
+ * The renderer at the page's start, before the circuit loads: the one this device drew with last time, unless that was
+ * a CPU rasteriser (graphics acceleration may be back on since: a fresh probe says), or a fresh probe's on a first
+ * visit. Null where WebGL is refused. `probe` stands in for probeRenderer in checks
+ */
+export function pageStartRenderer(store: KeyValueStore | null = browserStore(), probe: () => string | null = probeRenderer): string | null {
+  const last = tryGet(store, GPU_NAME_KEY);
+  if (last !== null && classifyRenderer(last) !== "software") return last;
+  let now: string | null = null;
+  try {
+    now = probe();
+  } catch {
+    now = null;
+  }
+  return now ?? last;
+}
+
+/**
+ * What this device's GPU is, without a probe (a fresh context): the running session's renderer, else the one recorded
+ * last time; "unknown" before any session drew. For lines in the menus, which are drawn often
+ */
+export function deviceGpuClass(store: KeyValueStore | null = browserStore()): GpuClass {
+  return classifyRenderer(liveSessionRenderer() ?? tryGet(store, GPU_NAME_KEY));
 }
 
 /** A context was lost on this page, or a loss is remembered: a refused context then likely comes from that reset */

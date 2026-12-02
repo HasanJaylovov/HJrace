@@ -376,7 +376,10 @@
         "high": "Effetti completi",
         "highTouch": "Effetti completi tranne MSAA",
         "ultra": "Gli effetti di Alta con WebGPU"
-      }
+      },
+      "weakHigh": "Questo chip grafico fa girare Alta lentamente: Bassa è più adatta.",
+      "weakUltra": "Questo chip grafico fa girare Ultra lentamente: Bassa è più adatta.",
+      "softwareSlow": "L’accelerazione grafica è disattivata, quindi gira lentamente: Bassa è più adatta."
     },
     "sharpLow": {
       "label": "Bassa nitida",

@@ -35,6 +35,24 @@ export interface CarReflectionProbeOptions {
    * PMREMGenerator, which films and prefilters with node materials). Without it, WebGL's
    */
   gpu?: Pick<NodeSkyKit, "createCubeTarget" | "createPmrem">;
+  /**
+   * WebGL, the owner's look option `?lever-probe4x=on` (shader-levers.ts): on High each face is filmed into a 4x
+   * multisampled target with the view's formats and copied into the cube, so the probe's GPU pipelines are the view's
+   * own (built once on a first visit, not once per sample count); the faces come out antialiased
+   */
+  msaaFaces?: boolean;
+}
+
+/** Copies a filmed face (the 4x target's resolved texture) into the cube's face, texel for texel */
+function faceCopyMaterial(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: { map: { value: null } },
+    vertexShader: "varying vec2 vUv;\nvoid main() {\n  vUv = uv;\n  gl_Position = vec4(position.xy, 0.0, 1.0);\n}",
+    fragmentShader: "uniform sampler2D map;\nvarying vec2 vUv;\nvoid main() {\n  gl_FragColor = texture2D(map, vUv);\n}",
+    depthTest: false,
+    depthWrite: false,
+    toneMapped: false,
+  });
 }
 
 const CUBE_SIZE = 256;
@@ -104,6 +122,9 @@ export class CarReflectionProbe {
   private readonly reach = new ProbeReach();
   /** High's frames per step: 2 on WebGL (main's bc4226bf); Ultra (WebGPU, which draws High's probe) keeps every frame */
   private readonly highStride: number;
+  /** `msaaFaces`: the 4x target a face is filmed into, and the copy into the cube (made at the first face) */
+  private readonly msaaFaces: boolean;
+  private msaa: { target: THREE.WebGLRenderTarget; copy: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>; scene: THREE.Scene; camera: THREE.Camera } | null = null;
 
   /** Its cull of the circuit's merged meshes, built as it runs: other small views of the circuit can use it too */
   get viewReach(): ProbeReach {
@@ -117,6 +138,7 @@ export class CarReflectionProbe {
   ) {
     this.isMobile = options?.mobile ?? mobileClassGpu();
     this.highStride = options?.gpu ? 1 : 2;
+    this.msaaFaces = !options?.gpu && options?.msaaFaces === true;
     this.faceSize = this.isMobile ? CUBE_SIZE_MOBILE : CUBE_SIZE;
     this.farDistanceM = this.isMobile ? PROBE_FAR_MOBILE_M : PROBE_FAR_M;
     const gpu = options?.gpu;
@@ -146,10 +168,42 @@ export class CarReflectionProbe {
     this.sunDisc = (sky.material.uniforms.showSunDisc as { value: number } | undefined) ?? null;
   }
 
-  /** What the probe films with (a face's camera, the cube target), to compile its programs ahead; null while off */
-  filmingView(): { camera: THREE.Camera; target: THREE.WebGLCubeRenderTarget } | null {
+  /** What the probe films with (a face's camera, the target it draws into), to compile its programs ahead; null while off */
+  filmingView(): { camera: THREE.Camera; target: THREE.WebGLRenderTarget } | null {
     if (this.quality === "off") return null;
-    return { camera: this.cubeCamera.children[0] as THREE.Camera, target: this.cubeTarget };
+    return { camera: this.cubeCamera.children[0] as THREE.Camera, target: this.faceTarget() };
+  }
+
+  /** The target a face is drawn into: the cube's, or on High with `msaaFaces` the 4x one copied into it */
+  private faceTarget(): THREE.WebGLRenderTarget {
+    if (!this.msaaFaces || this.quality !== "high") return this.cubeTarget;
+    if (!this.msaa) {
+      const target = new THREE.WebGLRenderTarget(this.faceSize, this.faceSize, { type: THREE.HalfFloatType, samples: 4, generateMipmaps: false });
+      const copy = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), faceCopyMaterial());
+      copy.frustumCulled = false;
+      copy.material.uniforms.map.value = target.texture;
+      const scene = new THREE.Scene();
+      scene.add(copy);
+      this.msaa = { target, copy, scene, camera: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1) };
+    }
+    return this.msaa.target;
+  }
+
+  /** Films face `i` (its camera's view) into the cube, through the 4x target where it is on */
+  private filmFace(i: number): void {
+    const r = this.renderer;
+    const cams = this.cubeCamera.children as THREE.Camera[];
+    const target = this.faceTarget();
+    if (target === this.cubeTarget) {
+      r.setRenderTarget(this.cubeTarget, i);
+      r.render(this.scene, cams[i]);
+      return;
+    }
+    const msaa = this.msaa!;
+    r.setRenderTarget(target);
+    r.render(this.scene, cams[i]);
+    r.setRenderTarget(this.cubeTarget, i);
+    r.render(msaa.scene, msaa.camera);
   }
 
   /** The prefiltered reflection map (null until the first full turn after it was switched on, or when off) */
@@ -196,6 +250,39 @@ export class CarReflectionProbe {
    * after a full turn, re-filters the map. `envIntensity` matches the sky's environment intensity. `nowMs` (the frame's
    * time) paces the turn; without it each call is a step (the tests).
    */
+  /**
+   * WebGL, the loading's draws ahead while the programs link (compile-slices.ts pipelinesBesideLinks): a face filmed as
+   * a turn films it (`hide` hidden, the off-screen lights dark, the shadow maps held, the sun disc off) into `target`, a
+   * stand-in with the cube's formats. Nothing of the probe's own changes
+   */
+  filmInto(target: THREE.WebGLRenderTarget, hide: THREE.Object3D | null): void {
+    if (this.quality === "off") return;
+    const r = this.renderer;
+    const cam = this.cubeCamera;
+    if (cam.coordinateSystem !== r.coordinateSystem) {
+      cam.coordinateSystem = r.coordinateSystem;
+      cam.updateCoordinateSystem();
+    }
+    const prevAutoClear = r.autoClear;
+    const hidden = hide?.visible ?? false;
+    if (hide) hide.visible = false;
+    const undark = hide ? darkenForOffscreen() : null;
+    this.shadows.hold(r, this.scene);
+    r.autoClear = true;
+    const disc = this.sunDisc?.value ?? 0;
+    if (this.sunDisc) this.sunDisc.value = 0;
+    try {
+      r.setRenderTarget(target);
+      r.render(this.scene, cam.children[0] as THREE.Camera);
+    } finally {
+      this.shadows.release(r);
+      r.autoClear = prevAutoClear;
+      if (this.sunDisc) this.sunDisc.value = disc;
+      if (hide) hide.visible = hidden;
+      undark?.();
+    }
+  }
+
   update(carPos: THREE.Vector3, hide: THREE.Object3D | null, envIntensity: number, nowMs?: number): void {
     if (this.quality === "off") return;
     this.frame++;
@@ -252,7 +339,19 @@ export class CarReflectionProbe {
     }
     let filtered = false;
     try {
-      if (!this.primed) {
+      if (!this.primed && this.faceTarget() !== this.cubeTarget) {
+        // The first time, through the 4x target: every face at once
+        if (this.cubeCamera.coordinateSystem !== r.coordinateSystem) {
+          this.cubeCamera.coordinateSystem = r.coordinateSystem;
+          this.cubeCamera.updateCoordinateSystem();
+        }
+        for (let i = 0; i < 6; i++) this.filmFace(i);
+        this.cubeTarget.texture.needsPMREMUpdate = true;
+        this.primed = true;
+        this.face = 0;
+        this.filter();
+        filtered = true;
+      } else if (!this.primed) {
         // The first time: every face at once (also sets the cube cameras up for this renderer's coordinate system)
         this.cubeCamera.update(r, this.scene);
         this.primed = true;
@@ -267,14 +366,14 @@ export class CarReflectionProbe {
           this.turnFrom.copy(p);
         }
         const cams = this.cubeCamera.children as THREE.PerspectiveCamera[];
-        r.setRenderTarget(this.cubeTarget, this.face);
         // The main render updates the scene's matrices this frame anyway: the face films last frame's poses rather
         // than walking the whole scene graph a second time
         const autoMatrices = this.scene.matrixWorldAutoUpdate;
         this.scene.matrixWorldAutoUpdate = false;
         this.reach.hideOutside(cams[this.face]);
         try {
-          r.render(this.scene, cams[this.face]);
+          this.filmFace(this.face);
+          if (this.faceTarget() !== this.cubeTarget) this.cubeTarget.texture.needsPMREMUpdate = true;
         } finally {
           this.reach.restore();
           this.scene.matrixWorldAutoUpdate = autoMatrices;
@@ -341,5 +440,10 @@ export class CarReflectionProbe {
     this.cubeTarget.dispose();
     this.envTarget?.dispose();
     this.pmrem.dispose();
+    if (this.msaa) {
+      this.msaa.target.dispose();
+      this.msaa.copy.geometry.dispose();
+      this.msaa.copy.material.dispose();
+    }
   }
 }

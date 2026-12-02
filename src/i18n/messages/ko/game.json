@@ -958,7 +958,8 @@
     "fixedWeekly": "주간 챌린지 고정",
     "fixedTrial": "이 타임 트라이얼 고정",
     "setupFixedWeekly": "주간 챌린지는 차량 기본 셋업으로 달립니다. 이 셋업은 챌린지를 나간 뒤 적용하세요",
-    "setupFixedTrial": "이 타임 트라이얼은 차량 기본 셋업으로 달립니다. 이 셋업은 나간 뒤 적용하세요"
+    "setupFixedTrial": "이 타임 트라이얼은 차량 기본 셋업으로 달립니다. 이 셋업은 나간 뒤 적용하세요",
+    "soundOnFirstInput": "첫 키 입력, 클릭, 탭 또는 컨트롤러 버튼을 누르면 소리가 켜집니다."
   },
   "telemetryHud": {
     "menu": "메뉴",
@@ -978,7 +979,7 @@
   "trackGate": {
     "safeStart": "GPU 재설정 후 안전 시작 모드가 활성화되었습니다.",
     "graphicsLow": "GPU 재설정 후 그래픽 품질이 낮음으로 설정되었습니다.",
-    "weakGpu": "이 그래픽 카드에 맞춰 그래픽 품질을 보통으로, 자동 품질을 켜짐으로 설정했습니다. 설정에서 바꿀 수 있습니다.",
+    "weakGpu": "이 그래픽 카드에 맞춰 그래픽 품질을 낮음으로, 자동 품질을 켜짐으로 설정했습니다. 설정에서 바꿀 수 있습니다.",
     "loadFailedStaying": "서킷을 불러오지 못했습니다. 현재 서킷({circuit})을 유지합니다.",
     "loadFailedDefault": "서킷을 불러오지 못했습니다. 대신 {circuit}을 불러왔습니다.",
     "noCircuitsTitle": "이 사본에는 서킷이 없습니다",

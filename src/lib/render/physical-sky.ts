@@ -182,7 +182,9 @@ uniform float cloudsBaseAltitude;`,
   ],
   [
     "outputColor.rgb = inputColor.rgb * (1.0 - clouds.a) + clouds.rgb;",
-    /* glsl */ `if (any(isnan(clouds)) || any(isinf(clouds))) clouds = vec4(0.0);
+    // Non-finite by the exponent bits (finite-guard.ts): on Medium this composite shares the screen pass with the tone
+    // mapping, and isnan/isinf make ANGLE compile that whole pass without Metal's fast maths
+    /* glsl */ `if (any(equal(floatBitsToUint(clouds) & 0x7f800000u, uvec4(0x7f800000u)))) clouds = vec4(0.0);
   vec3 cloudsColor = clouds.rgb * cloudsRadianceScale;
   cloudsColor = mix(cloudsColor, vec3(dot(cloudsColor, vec3(0.2126, 0.7152, 0.0722))) * cloudsGreyTint, cloudsGrey);
   // At night the clouds' undersides take the glow of the ground (towns, the haze), instead of going black

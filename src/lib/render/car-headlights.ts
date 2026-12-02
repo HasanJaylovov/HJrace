@@ -192,7 +192,7 @@ export interface HeadlightProfile {
   rearHeightM: number;
   /** Beam and lens colour (hex) */
   color: number;
-  /** SpotLight peak intensity per lamp (cd-scaled for AgX with decay = 1.4) */
+  /** SpotLight peak intensity per lamp (cd-scaled with decay = 1.4; set under the earlier tone mapper, kept under GT7) */
   intensity: number;
   /** Maximum illumination distance (m) */
   distanceM: number;
@@ -722,7 +722,7 @@ export class CarHeadlights {
       this.spotIntensity = p.intensity * LOW_BEAM_GAIN;
       const makeSpot = (side: 1 | -1): THREE.SpotLight => {
         // Decay 0.80 + raised virtual beam origin avoids grazing-angle Lambertian collapse on flat asphalt past 30 m
-        // so corners, kerbs and braking markers stay readable to 100..140 m while near-nose stays balanced under AgX.
+        // so corners, kerbs and braking markers stay readable to 100..140 m while near-nose stays balanced after tone mapping.
         const spot = new THREE.SpotLight(
           p.color,
           0,

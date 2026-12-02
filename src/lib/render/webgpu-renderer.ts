@@ -342,6 +342,8 @@ export async function prepareWebGPURenderer(
     // (`?pipelines=release` lets them go at once, as three does, to measure the difference)
     if (new URLSearchParams(window.location.search).get("pipelines") !== "release") kit.retainPipelines(renderer);
     kit.retryFailedPipelines(renderer);
+    // configureRenderer sets THREE.CustomToneMapping on either renderer: here it is GT7's TSL, as WebGL's is its GLSL
+    kit.installGt7ToneMapping(renderer);
     // Uniform buffers go up in one write each, not one per changed range (`?uploads=ranges` keeps three's)
     if (new URLSearchParams(window.location.search).get("uploads") !== "ranges") {
       kit.mergeUniformUploads(renderer);

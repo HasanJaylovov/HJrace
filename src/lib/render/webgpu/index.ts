@@ -70,6 +70,8 @@ import { pointsAsSprites } from "./points-sprites";
 import { retainPipelines, type PipelineRetention } from "./pipeline-retention";
 // A pipeline whose creation failed is made again at its next draw (pipeline-retry.ts)
 import { retryFailedPipelines } from "./pipeline-retry";
+// GT7 tone mapping as the renderer's CustomToneMapping (the post chain and the HUD mirror use it directly)
+import { installGt7ToneMapping } from "./gt7-tone-mapping-node";
 import { dedupeDynamicUploads, mergeUniformUploads, type DynamicUploadStats } from "./upload-merge";
 import { installStaticDraws, type StaticDrawStats } from "./static-draws";
 import { installRenderObjectCache, type RenderObjectCacheStats } from "./render-object-cache";
@@ -80,7 +82,7 @@ export type { HdrStage, WebGPUPostFx } from "./post";
 
 export interface WebGPUKit {
   readonly ready: true;
-  /** The post-processing chain (createPostFx's twin): MSAA, bloom, RCAS, AgX, the display grade, three screens */
+  /** The post-processing chain (createPostFx's twin): MSAA, bloom, RCAS, GT7 tone mapping, the display grade, three screens */
   createPostFx(
     renderer: THREE.WebGLRenderer,
     scene: THREE.Scene,
@@ -146,6 +148,8 @@ export interface WebGPUKit {
   retainPipelines(renderer: unknown): PipelineRetention | null;
   /** A failed render pipeline is made again at its next draw instead of leaving its object undrawn (call once, after init) */
   retryFailedPipelines(renderer: unknown): boolean;
+  /** GT7 tone mapping as the renderer's THREE.CustomToneMapping (configureRenderer picks it on both renderers) */
+  installGt7ToneMapping(renderer: unknown): void;
   /** One upload per uniform buffer update instead of one per changed range (call once, after init) */
   mergeUniformUploads(renderer: unknown): boolean;
   /** A dynamic-usage vertex buffer goes up once a frame or when its version moves, not on every render (once, after init) */
@@ -190,6 +194,7 @@ export function loadWebGPUKit(): WebGPUKit {
     pointsAsSprites: (root) => pointsAsSprites(root as unknown as Parameters<typeof pointsAsSprites>[0]),
     retainPipelines: (renderer) => retainPipelines(renderer),
     retryFailedPipelines,
+    installGt7ToneMapping,
     mergeUniformUploads: (renderer) => mergeUniformUploads(renderer),
     dedupeDynamicUploads: (renderer) => dedupeDynamicUploads(renderer),
     installStaticDraws: (renderer) => installStaticDraws(renderer),

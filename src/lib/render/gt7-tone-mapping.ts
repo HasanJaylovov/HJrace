@@ -23,240 +23,57 @@
  *   - `installGt7ThreeToneMapping`: registers GT7 as `THREE.CustomToneMapping` so direct-to-screen
  *     draws (virtual rear-view mirror, WebXR) match the composer output identically.
  *   - `gt7ToneMapSdr` / `gt7ToneMap`: CPU reference implementation sharing identical constants for
- *     headless verification and lighting calibration.
+ *     headless verification and lighting calibration (re-exported from gt7-curve.ts, where the numbers live: the
+ *     WebGPU renderer's TSL twin, webgpu/gt7-tone-mapping-node.ts, is built from the same ones).
  */
 
 import * as THREE from "three";
 import { Effect } from "postprocessing";
+import { GT7_MATRICES, GT7_PQ, GT7_REFERENCE_LUMINANCE, GT7_SDR_SHADER, type Gt7Mat3 } from "./gt7-curve";
+
+export {
+  GT7_BLEND_RATIO,
+  GT7_CURVE_ALPHA,
+  GT7_CURVE_LINEAR_SECTION,
+  GT7_CURVE_MID_POINT,
+  GT7_CURVE_TOE_STRENGTH,
+  GT7_FADE_END,
+  GT7_FADE_START,
+  GT7_MATRICES,
+  GT7_PQ,
+  GT7_REFERENCE_LUMINANCE,
+  GT7_SDR_CORRECTION_FACTOR,
+  GT7_SDR_DEFAULTS,
+  GT7_SDR_INPUT_SCALE,
+  GT7_SDR_PAPER_WHITE,
+  GT7_SDR_SHADER,
+  GT7_SDR_TARGET_FB,
+  computeGt7Curve,
+  evaluateGt7Curve,
+  gt7ShaderConstants,
+  gt7ToneMap,
+  gt7ToneMapSdr,
+  ictcpToRec2020,
+  rec2020ToICtCp,
+  rec2020ToRec709,
+  rec709ToRec2020,
+} from "./gt7-curve";
+export type { Gt7CurveCoefficients, Gt7Mat3, Gt7ShaderConstants, Gt7ToneMappingParams } from "./gt7-curve";
 
 // ---------------------------------------------------------------------------
-// Reference constants (Polyphony Digital SIGGRAPH 2025 GT7 Tone Mapping v1.0)
+// GLSL, written from gt7-curve.ts's numbers (the WebGPU TSL reads the same ones)
 // ---------------------------------------------------------------------------
 
-/** Physical luminance (cd/m²) represented by framebuffer value 1.0 */
-export const GT7_REFERENCE_LUMINANCE = 100.0;
-/** Standard GT7 SDR paper-white target luminance (cd/m²) */
-export const GT7_SDR_PAPER_WHITE = 250.0;
-/** Target framebuffer luminance for SDR output (`250 / 100 = 2.5`) */
-export const GT7_SDR_TARGET_FB = GT7_SDR_PAPER_WHITE / GT7_REFERENCE_LUMINANCE;
-/** Maps SDR output back to `[0, 1]` linear sRGB (`100 / 250 = 0.4`) */
-export const GT7_SDR_CORRECTION_FACTOR = 1.0 / GT7_SDR_TARGET_FB;
-
-/**
- * Scales LibreCorsa's exposed PBR Linear sRGB scene values into GT7 framebuffer units
- * (`1.0 = 100 cd/m²`). At `1.75`, a `1.0` linear surface maps to `175 cd/m²` (~0.826 sRGB output,
- * matching our existing golden-hour exposure calibration) while preserving highlight roll-off up to
- * ~2.1x linear (direct noon white paint and clouds) before full white convergence.
- */
-export const GT7_SDR_INPUT_SCALE = 1.75;
-
-/** Default `GTToneMappingCurveV2` and Color Volume Mapping parameters */
-export const GT7_CURVE_ALPHA = 0.25;
-export const GT7_CURVE_MID_POINT = 0.538;
-export const GT7_CURVE_LINEAR_SECTION = 0.444;
-export const GT7_CURVE_TOE_STRENGTH = 1.280;
-export const GT7_BLEND_RATIO = 0.6;
-export const GT7_FADE_START = 0.98;
-export const GT7_FADE_END = 1.16;
-
-// SMPTE ST 2084 (PQ) constants
-const PQ_M1 = 2610.0 / 16384.0;
-const PQ_M2 = (2523.0 / 4096.0) * 128.0;
-const PQ_C1 = 3424.0 / 4096.0;
-const PQ_C2 = (2413.0 / 4096.0) * 32.0;
-const PQ_C3 = (2392.0 / 4096.0) * 32.0;
-const PQ_PEAK_NITS = 10000.0;
-
-export interface Gt7ToneMappingParams {
-  /** Target peak luminance of the display in cd/m² (`250` for SDR, e.g. `1000` for HDR) */
-  targetPeakNits: number;
-  /** True for SDR `[0, 1]` output (applies `1 / targetFb` normalization); false for extended HDR */
-  isSdr: boolean;
-  /** Multiplier from exposed PBR linear values into GT7 framebuffer units (`1.0 = 100 cd/m²`) */
-  inputScale: number;
-  alpha: number;
-  midPoint: number;
-  linearSection: number;
-  toeStrength: number;
-  blendRatio: number;
-  fadeStart: number;
-  fadeEnd: number;
-}
-
-export const GT7_SDR_DEFAULTS: Readonly<Gt7ToneMappingParams> = {
-  targetPeakNits: GT7_SDR_PAPER_WHITE,
-  isSdr: true,
-  inputScale: GT7_SDR_INPUT_SCALE,
-  alpha: GT7_CURVE_ALPHA,
-  midPoint: GT7_CURVE_MID_POINT,
-  linearSection: GT7_CURVE_LINEAR_SECTION,
-  toeStrength: GT7_CURVE_TOE_STRENGTH,
-  blendRatio: GT7_BLEND_RATIO,
-  fadeStart: GT7_FADE_START,
-  fadeEnd: GT7_FADE_END,
+/** A GLSL float literal at full single precision */
+const f = (x: number): string => {
+  const s = x.toPrecision(9);
+  return /[.e]/.test(s) ? s : `${s}.0`;
 };
+/** A row-by-row matrix as a GLSL mat3 (whose constructor takes columns) */
+const glslMat3 = (m: Gt7Mat3): string =>
+  `mat3(${[m[0], m[3], m[6], m[1], m[4], m[7], m[2], m[5], m[8]].map(f).join(", ")})`;
 
-export interface Gt7CurveCoefficients {
-  peakIntensity: number;
-  alpha: number;
-  midPoint: number;
-  linearSection: number;
-  toeStrength: number;
-  kA: number;
-  kB: number;
-  kC: number;
-}
-
-/** Pre-computes `GTToneMappingCurveV2` shoulder coefficients for a target framebuffer peak */
-export function computeGt7Curve(
-  peakIntensity: number,
-  alpha = GT7_CURVE_ALPHA,
-  midPoint = GT7_CURVE_MID_POINT,
-  linearSection = GT7_CURVE_LINEAR_SECTION,
-  toeStrength = GT7_CURVE_TOE_STRENGTH
-): Gt7CurveCoefficients {
-  const k = (linearSection - 1.0) / (alpha - 1.0);
-  const kA = peakIntensity * linearSection + peakIntensity * k;
-  const kB = -peakIntensity * k * Math.exp(linearSection / k);
-  const kC = -1.0 / (k * peakIntensity);
-  return { peakIntensity, alpha, midPoint, linearSection, toeStrength, kA, kB, kC };
-}
-
-const clamp = (x: number, lo: number, hi: number): number => (x < lo ? lo : x > hi ? hi : x);
-
-const smoothstep = (e0: number, e1: number, x: number): number => {
-  const t = clamp((x - e0) / (e1 - e0), 0.0, 1.0);
-  return t * t * (3.0 - 2.0 * t);
-};
-
-/** Evaluates `GTToneMappingCurveV2` for a single linear framebuffer channel `x` */
-export function evaluateGt7Curve(x: number, c: Gt7CurveCoefficients): number {
-  if (!Number.isFinite(x) || x <= 0.0) return 0.0;
-  if (x < c.linearSection * c.peakIntensity) {
-    const wLinear = smoothstep(0.0, c.midPoint, x);
-    const toeMapped = c.midPoint * Math.pow(x / c.midPoint, c.toeStrength);
-    return (1.0 - wLinear) * toeMapped + wLinear * x;
-  }
-  return c.kA + c.kB * Math.exp(x * c.kC);
-}
-
-/** SMPTE ST 2084 inverse EOTF (linear framebuffer units, `1.0 = 100 nits`, to PQ `[0, 1]`) */
-function pqEncodeFb(fb: number): number {
-  const y = Math.max(0.0, fb) * (GT7_REFERENCE_LUMINANCE / PQ_PEAK_NITS);
-  if (y <= 0.0) return 0.0;
-  const ym = Math.pow(y, PQ_M1);
-  return Math.pow((PQ_C1 + PQ_C2 * ym) / (1.0 + PQ_C3 * ym), PQ_M2);
-}
-
-/** SMPTE ST 2084 EOTF (PQ `[0, 1]` to linear framebuffer units, `1.0 = 100 nits`) */
-function pqDecodeFb(n: number): number {
-  if (n <= 0.0) return 0.0;
-  const nm = Math.pow(Math.max(0.0, n), 1.0 / PQ_M2);
-  const num = Math.max(0.0, nm - PQ_C1);
-  const den = Math.max(1e-7, PQ_C2 - PQ_C3 * nm);
-  return Math.pow(num / den, 1.0 / PQ_M1) * (PQ_PEAK_NITS / GT7_REFERENCE_LUMINANCE);
-}
-
-/** Linear Rec.709 (sRGB) -> Linear Rec.2020 (ITU-R BT.2087, D65) */
-export function rec709ToRec2020(r: number, g: number, b: number): [number, number, number] {
-  return [
-    0.6274040 * r + 0.3292820 * g + 0.0433136 * b,
-    0.0690970 * r + 0.9195400 * g + 0.0113612 * b,
-    0.0163916 * r + 0.0880132 * g + 0.8955950 * b,
-  ];
-}
-
-/** Linear Rec.2020 -> Linear Rec.709 (sRGB) (ITU-R BT.2087, D65) */
-export function rec2020ToRec709(r: number, g: number, b: number): [number, number, number] {
-  return [
-     1.6604910 * r - 0.5876411 * g - 0.0728499 * b,
-    -0.1245505 * r + 1.1328999 * g - 0.0083494 * b,
-    -0.0181508 * r - 0.1005789 * g + 1.1187297 * b,
-  ];
-}
-
-/** Linear Rec.2020 framebuffer units -> ITU-R BT.2100 `ICtCp` */
-export function rec2020ToICtCp(r: number, g: number, b: number): [number, number, number] {
-  const l = (1688.0 * r + 2146.0 * g + 262.0 * b) / 4096.0;
-  const m = (683.0 * r + 2951.0 * g + 462.0 * b) / 4096.0;
-  const s = (99.0 * r + 309.0 * g + 3688.0 * b) / 4096.0;
-  const lp = pqEncodeFb(l);
-  const mp = pqEncodeFb(m);
-  const sp = pqEncodeFb(s);
-  return [
-    0.5 * (lp + mp),
-    (6610.0 * lp - 13613.0 * mp + 7003.0 * sp) / 4096.0,
-    (17933.0 * lp - 17390.0 * mp - 543.0 * sp) / 4096.0,
-  ];
-}
-
-/** ITU-R BT.2100 `ICtCp` -> Linear Rec.2020 framebuffer units */
-export function ictcpToRec2020(i: number, ct: number, cp: number): [number, number, number] {
-  const lp = i + 0.00860903703793281 * ct + 0.11102962500302593 * cp;
-  const mp = i - 0.00860903703793281 * ct - 0.11102962500302593 * cp;
-  const sp = i + 0.56003133571067909 * ct - 0.32062717498731880 * cp;
-  const l = pqDecodeFb(lp);
-  const m = pqDecodeFb(mp);
-  const s = pqDecodeFb(sp);
-  return [
-     3.4366066943330793 * l - 2.5064521186562705 * m + 0.0698454243231915 * s,
-    -0.7913295555989289 * l + 1.9836004517922909 * m - 0.1922708961933620 * s,
-    -0.0259498996905927 * l - 0.0989137147117265 * m + 1.1248636144023192 * s,
-  ];
-}
-
-/**
- * CPU reference GT7 tone mapper: Linear Rec.709 (already multiplied by `exposure`) ->
- * Linear Rec.709 output (`[0, 1]` in SDR mode, or `[0, targetFb]` in HDR mode).
- */
-export function gt7ToneMap(
-  r: number,
-  g: number,
-  b: number,
-  params: Readonly<Gt7ToneMappingParams> = GT7_SDR_DEFAULTS
-): [number, number, number] {
-  if (!Number.isFinite(r) || !Number.isFinite(g) || !Number.isFinite(b)) return [0.0, 0.0, 0.0];
-  const targetFb = params.targetPeakNits / GT7_REFERENCE_LUMINANCE;
-  const curve = computeGt7Curve(targetFb, params.alpha, params.midPoint, params.linearSection, params.toeStrength);
-  const targetUcs = rec2020ToICtCp(targetFb, targetFb, targetFb)[0];
-  const correction = params.isSdr ? 1.0 / targetFb : 1.0;
-
-  const [r20, g20, b20] = rec709ToRec2020(
-    Math.max(0.0, r) * params.inputScale,
-    Math.max(0.0, g) * params.inputScale,
-    Math.max(0.0, b) * params.inputScale
-  );
-
-  const ucs = rec2020ToICtCp(r20, g20, b20);
-  const skR = evaluateGt7Curve(r20, curve);
-  const skG = evaluateGt7Curve(g20, curve);
-  const skB = evaluateGt7Curve(b20, curve);
-  const skUcs = rec2020ToICtCp(skR, skG, skB);
-
-  const chromaScale = 1.0 - smoothstep(params.fadeStart, params.fadeEnd, ucs[0] / targetUcs);
-  const [scR, scG, scB] = ictcpToRec2020(skUcs[0], ucs[1] * chromaScale, ucs[2] * chromaScale);
-
-  const w = params.blendRatio;
-  const outR20 = correction * Math.min(targetFb, (1.0 - w) * skR + w * scR);
-  const outG20 = correction * Math.min(targetFb, (1.0 - w) * skG + w * scG);
-  const outB20 = correction * Math.min(targetFb, (1.0 - w) * skB + w * scB);
-
-  const [oR, oG, oB] = rec2020ToRec709(outR20, outG20, outB20);
-  const hi = params.isSdr ? 1.0 : targetFb;
-  return [clamp(oR, 0.0, hi), clamp(oG, 0.0, hi), clamp(oB, 0.0, hi)];
-}
-
-/** Convenience SDR GT7 tone mapper with LibreCorsa's calibrated defaults */
-export function gt7ToneMapSdr(r: number, g: number, b: number): [number, number, number] {
-  return gt7ToneMap(r, g, b, GT7_SDR_DEFAULTS);
-}
-
-// ---------------------------------------------------------------------------
-// Pre-computed SDR constants for the GLSL shader (exact match with CPU path)
-// ---------------------------------------------------------------------------
-
-const SDR_CURVE = computeGt7Curve(GT7_SDR_TARGET_FB);
-const SDR_TARGET_UCS = rec2020ToICtCp(GT7_SDR_TARGET_FB, GT7_SDR_TARGET_FB, GT7_SDR_TARGET_FB)[0];
+const SDR = GT7_SDR_SHADER;
 
 /**
  * Self-contained GLSL implementation of Polyphony Digital's GT7 SDR Color Volume Mapping operator.
@@ -266,59 +83,34 @@ const SDR_TARGET_UCS = rec2020ToICtCp(GT7_SDR_TARGET_FB, GT7_SDR_TARGET_FB, GT7_
 export const GT7_TONE_MAPPING_GLSL = /* glsl */ `
 #ifndef GT7_TONE_MAPPING_INCLUDED
 #define GT7_TONE_MAPPING_INCLUDED
-const float GT7_PEAK_FB = ${GT7_SDR_TARGET_FB.toFixed(6)};
-const float GT7_SDR_CORRECTION = ${GT7_SDR_CORRECTION_FACTOR.toFixed(6)};
-const float GT7_INPUT_SCALE = ${GT7_SDR_INPUT_SCALE.toFixed(6)};
-const float GT7_MID_POINT = ${GT7_CURVE_MID_POINT.toFixed(6)};
-const float GT7_LINEAR_LIMIT = ${(GT7_CURVE_LINEAR_SECTION * GT7_SDR_TARGET_FB).toFixed(6)};
-const float GT7_TOE_STRENGTH = ${GT7_CURVE_TOE_STRENGTH.toFixed(6)};
-const float GT7_KA = ${SDR_CURVE.kA.toFixed(7)};
-const float GT7_KB = ${SDR_CURVE.kB.toFixed(7)};
-const float GT7_KC = ${SDR_CURVE.kC.toFixed(7)};
-const float GT7_TARGET_UCS = ${SDR_TARGET_UCS.toFixed(7)};
-const float GT7_BLEND_RATIO = ${GT7_BLEND_RATIO.toFixed(6)};
-const float GT7_FADE_START = ${GT7_FADE_START.toFixed(6)};
-const float GT7_FADE_END = ${GT7_FADE_END.toFixed(6)};
+const float GT7_PEAK_FB = ${f(SDR.peakFb)};
+const float GT7_SDR_CORRECTION = ${f(SDR.correction)};
+const float GT7_INPUT_SCALE = ${f(SDR.inputScale)};
+const float GT7_MID_POINT = ${f(SDR.midPoint)};
+const float GT7_LINEAR_LIMIT = ${f(SDR.linearLimit)};
+const float GT7_TOE_STRENGTH = ${f(SDR.toeStrength)};
+const float GT7_KA = ${f(SDR.kA)};
+const float GT7_KB = ${f(SDR.kB)};
+const float GT7_KC = ${f(SDR.kC)};
+const float GT7_TARGET_UCS = ${f(SDR.targetUcs)};
+const float GT7_BLEND_RATIO = ${f(SDR.blendRatio)};
+const float GT7_FADE_START = ${f(SDR.fadeStart)};
+const float GT7_FADE_END = ${f(SDR.fadeEnd)};
 
-const float GT7_PQ_M1 = ${PQ_M1.toFixed(9)};
-const float GT7_PQ_M2 = ${PQ_M2.toFixed(7)};
-const float GT7_PQ_INV_M1 = ${(1.0 / PQ_M1).toFixed(7)};
-const float GT7_PQ_INV_M2 = ${(1.0 / PQ_M2).toFixed(9)};
-const float GT7_PQ_C1 = ${PQ_C1.toFixed(8)};
-const float GT7_PQ_C2 = ${PQ_C2.toFixed(8)};
-const float GT7_PQ_C3 = ${PQ_C3.toFixed(8)};
+const float GT7_PQ_M1 = ${f(GT7_PQ.m1)};
+const float GT7_PQ_M2 = ${f(GT7_PQ.m2)};
+const float GT7_PQ_INV_M1 = ${f(1.0 / GT7_PQ.m1)};
+const float GT7_PQ_INV_M2 = ${f(1.0 / GT7_PQ.m2)};
+const float GT7_PQ_C1 = ${f(GT7_PQ.c1)};
+const float GT7_PQ_C2 = ${f(GT7_PQ.c2)};
+const float GT7_PQ_C3 = ${f(GT7_PQ.c3)};
+const float GT7_FB_TO_PQ = ${f(GT7_REFERENCE_LUMINANCE / GT7_PQ.peakNits)};
+const float GT7_PQ_TO_FB = ${f(GT7_PQ.peakNits / GT7_REFERENCE_LUMINANCE)};
 
-// Column-major GLSL mat3s (entries listed column-by-column)
-const mat3 GT7_REC709_TO_REC2020 = mat3(
-  0.6274040, 0.0690970, 0.0163916,
-  0.3292820, 0.9195400, 0.0880132,
-  0.0433136, 0.0113612, 0.8955950
-);
-const mat3 GT7_REC2020_TO_REC709 = mat3(
-   1.6604910, -0.1245505, -0.0181508,
-  -0.5876411,  1.1328999, -0.1005789,
-  -0.0728499, -0.0083494,  1.1187297
-);
-const mat3 GT7_REC2020_TO_LMS = mat3(
-  1688.0 / 4096.0,  683.0 / 4096.0,   99.0 / 4096.0,
-  2146.0 / 4096.0, 2951.0 / 4096.0,  309.0 / 4096.0,
-   262.0 / 4096.0,  462.0 / 4096.0, 3688.0 / 4096.0
-);
-const mat3 GT7_LMS_TO_REC2020 = mat3(
-   3.4366067, -0.7913296, -0.0259499,
-  -2.5064521,  1.9836005, -0.0989137,
-   0.0698454, -0.1922709,  1.1248636
-);
-const mat3 GT7_LMSP_TO_ICTCP = mat3(
-  0.5,  6610.0 / 4096.0,  17933.0 / 4096.0,
-  0.5, -13613.0 / 4096.0, -17390.0 / 4096.0,
-  0.0,  7003.0 / 4096.0,   -543.0 / 4096.0
-);
-const mat3 GT7_ICTCP_TO_LMSP = mat3(
-  1.0,  1.0,  1.0,
-   0.00860904, -0.00860904,  0.56003134,
-   0.11102963, -0.11102963, -0.32062717
-);
+const mat3 GT7_REC709_TO_REC2020 = ${glslMat3(GT7_MATRICES.rec709ToRec2020)};
+const mat3 GT7_REC2020_TO_REC709 = ${glslMat3(GT7_MATRICES.rec2020ToRec709)};
+const mat3 GT7_REC2020_TO_LMS = ${glslMat3(GT7_MATRICES.rec2020ToLms)};
+const mat3 GT7_LMS_TO_REC2020 = ${glslMat3(GT7_MATRICES.lmsToRec2020)};
 
 // Guarded pow so zero/negative inputs never yield NaN on mobile drivers
 vec3 gt7SafePow(vec3 v, float p) {
@@ -326,30 +118,30 @@ vec3 gt7SafePow(vec3 v, float p) {
 }
 
 vec3 gt7PqEncode(vec3 fb) {
-  vec3 y = max(fb, vec3(0.0)) * 0.01;
+  vec3 y = max(fb, vec3(0.0)) * GT7_FB_TO_PQ;
   vec3 ym = gt7SafePow(y, GT7_PQ_M1);
-  return gt7SafePow((GT7_PQ_C1 + GT7_PQ_C2 * ym) / (1.0 + GT7_PQ_C3 * ym), GT7_PQ_M2) * step(vec3(1e-10), y);
+  // (c1 + c2 ym) / (1 + c3 ym) is at least c1: no guard needed on the second pow
+  return pow((GT7_PQ_C1 + GT7_PQ_C2 * ym) / (1.0 + GT7_PQ_C3 * ym), vec3(GT7_PQ_M2)) * step(vec3(1e-10), y);
 }
 
 vec3 gt7PqDecode(vec3 n) {
   vec3 nm = gt7SafePow(n, GT7_PQ_INV_M2);
   vec3 num = max(nm - GT7_PQ_C1, vec3(0.0));
   vec3 den = max(GT7_PQ_C2 - GT7_PQ_C3 * nm, vec3(1e-7));
-  return gt7SafePow(num / den, GT7_PQ_INV_M1) * 100.0;
+  return gt7SafePow(num / den, GT7_PQ_INV_M1) * GT7_PQ_TO_FB;
 }
 
-vec3 gt7Rec2020ToICtCp(vec3 rgb2020) {
-  vec3 lms = GT7_REC2020_TO_LMS * rgb2020;
-  return GT7_LMSP_TO_ICTCP * gt7PqEncode(lms);
-}
-
-vec3 gt7ICtCpToRec2020(vec3 ucs) {
-  vec3 lms = gt7PqDecode(GT7_ICTCP_TO_LMSP * ucs);
-  return GT7_LMS_TO_REC2020 * lms;
+vec2 gt7PqEncode(vec2 fb) {
+  vec2 y = max(fb, vec2(0.0)) * GT7_FB_TO_PQ;
+  vec2 ym = pow(max(y, vec2(1e-10)), vec2(GT7_PQ_M1)) * step(vec2(1e-10), y);
+  // (c1 + c2 ym) / (1 + c3 ym) is at least c1: no guard needed on the second pow
+  return pow((GT7_PQ_C1 + GT7_PQ_C2 * ym) / (1.0 + GT7_PQ_C3 * ym), vec2(GT7_PQ_M2)) * step(vec2(1e-10), y);
 }
 
 float gt7EvaluateCurve(float x) {
   if (x <= 0.0) return 0.0;
+  // The linear section: past the mid point the toe's weight is 0 (smoothstep is 1), so no pow
+  if (x >= GT7_MID_POINT && x < GT7_LINEAR_LIMIT) return x;
   if (x < GT7_LINEAR_LIMIT) {
     float wLinear = smoothstep(0.0, GT7_MID_POINT, x);
     float toeMapped = (x > 1e-10) ? (GT7_MID_POINT * pow(x / GT7_MID_POINT, GT7_TOE_STRENGTH)) : 0.0;
@@ -358,18 +150,28 @@ float gt7EvaluateCurve(float x) {
   return GT7_KA + GT7_KB * exp(x * GT7_KC);
 }
 
+/*
+ * The reference's steps with the ICtCp matrices folded away (the same result, fewer pows): ICtCp's intensity is
+ * (L' + M') / 2, so the skewed colour needs only L' and M' encoded; and the colour with the skewed intensity and the
+ * original's chroma times chromaScale is, in L'M'S', the original's L'M'S' about its own intensity, scaled by
+ * chromaScale, around the skewed intensity (ICtCp -> L'M'S' adds the intensity to every channel)
+ */
 vec3 gt7ToneMapSdr(vec3 linearRec709) {
-  vec3 safeIn = (any(isnan(linearRec709)) || any(isinf(linearRec709))) ? vec3(0.0) : max(linearRec709, vec3(0.0));
+  // Non-finite input to black by its exponent bits (finite-guard.ts): isnan/isinf would make ANGLE compile the whole
+  // pass without Metal's fast maths (the terminal pass ~15x dearer on Apple GPUs)
+  vec3 safeIn = any(equal(floatBitsToUint(linearRec709) & 0x7f800000u, uvec3(0x7f800000u))) ? vec3(0.0) : max(linearRec709, vec3(0.0));
   vec3 rgb2020 = GT7_REC709_TO_REC2020 * (safeIn * GT7_INPUT_SCALE);
-  vec3 ucs = gt7Rec2020ToICtCp(rgb2020);
+  vec3 lmsP = gt7PqEncode(GT7_REC2020_TO_LMS * rgb2020);
+  float intensity = 0.5 * (lmsP.x + lmsP.y);
   vec3 skewed = vec3(
     gt7EvaluateCurve(rgb2020.r),
     gt7EvaluateCurve(rgb2020.g),
     gt7EvaluateCurve(rgb2020.b)
   );
-  vec3 skewedUcs = gt7Rec2020ToICtCp(skewed);
-  float chromaScale = 1.0 - smoothstep(GT7_FADE_START, GT7_FADE_END, ucs.x / GT7_TARGET_UCS);
-  vec3 scaled = gt7ICtCpToRec2020(vec3(skewedUcs.x, ucs.yz * chromaScale));
+  vec2 skewedLmP = gt7PqEncode((GT7_REC2020_TO_LMS * skewed).xy);
+  float skewedIntensity = 0.5 * (skewedLmP.x + skewedLmP.y);
+  float chromaScale = 1.0 - smoothstep(GT7_FADE_START, GT7_FADE_END, intensity / GT7_TARGET_UCS);
+  vec3 scaled = GT7_LMS_TO_REC2020 * gt7PqDecode(vec3(skewedIntensity) + chromaScale * (lmsP - vec3(intensity)));
   vec3 blended = mix(skewed, scaled, GT7_BLEND_RATIO);
   vec3 out2020 = GT7_SDR_CORRECTION * min(blended, vec3(GT7_PEAK_FB));
   return clamp(GT7_REC2020_TO_REC709 * out2020, 0.0, 1.0);

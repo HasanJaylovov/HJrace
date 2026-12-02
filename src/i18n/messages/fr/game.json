@@ -958,7 +958,8 @@
     "fixedWeekly": "Imposé pour le défi hebdomadaire",
     "fixedTrial": "Imposé pour ce contre-la-montre",
     "setupFixedWeekly": "Le défi hebdomadaire utilise les réglages d’origine de la voiture. Appliquez ceux-ci une fois sorti du défi",
-    "setupFixedTrial": "Ce contre-la-montre utilise les réglages d’origine de la voiture. Appliquez ceux-ci une fois sorti"
+    "setupFixedTrial": "Ce contre-la-montre utilise les réglages d’origine de la voiture. Appliquez ceux-ci une fois sorti",
+    "soundOnFirstInput": "Le son démarre à votre première touche, clic, toucher ou bouton de manette."
   },
   "telemetryHud": {
     "menu": "Menu",
@@ -978,7 +979,7 @@
   "trackGate": {
     "safeStart": "Démarrage sécurisé actif après une réinitialisation du GPU.",
     "graphicsLow": "Qualité graphique réglée sur Basse après une réinitialisation du GPU.",
-    "weakGpu": "Qualité graphique réglée sur Moyenne avec la Qualité automatique pour cette carte graphique. Vous pouvez la changer dans les Paramètres.",
+    "weakGpu": "Qualité graphique réglée sur Basse avec la Qualité automatique pour cette carte graphique. Vous pouvez la changer dans les Paramètres.",
     "loadFailedStaying": "Échec du chargement du circuit. Reste sur {circuit}.",
     "loadFailedDefault": "Échec du chargement du circuit. {circuit} chargé.",
     "noCircuitsTitle": "Aucun circuit dans cette copie",

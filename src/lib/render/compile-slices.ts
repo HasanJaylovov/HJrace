@@ -40,6 +40,11 @@ export interface SlicedCompileOptions {
   leaveOut?: THREE.Object3D | null;
   /** Only this subtree's materials (a car come in), lit by the whole scene */
   only?: THREE.Object3D | null;
+  /**
+   * With parallel compile: false returns once the programs are made and their links started, without waiting for them
+   * (the loading's pipelinesBesideLinks waits for them all at once, drawing what is linked meanwhile)
+   */
+  wait?: boolean;
 }
 
 type Drawable = THREE.Mesh | THREE.Points | THREE.Line | THREE.Sprite;
@@ -149,6 +154,254 @@ export async function firstUsesAhead(
   }
 }
 
+/** A program as three keeps it, as far as its link and first use go */
+export interface LinkingProgram {
+  isReady?: () => boolean;
+  getUniforms?: () => unknown;
+}
+
+export interface BesideLinksOptions {
+  /** The programs whose links are waited for (those the compile just made) */
+  programs: readonly LinkingProgram[];
+  /** The materials drawn ahead as their programs link: what is under this root (hidden objects' too) */
+  root: THREE.Object3D;
+  /**
+   * The views each round draws, each through `renderer.render` into a small stand-in target with the real one's
+   * formats and samples (standInTarget): only the round's materials draw, every other draw is skipped
+   */
+  views: readonly (() => void)[];
+  /** Resolves once the GPU has finished what it was given (a fence polled between tasks: no wait on the page) */
+  gpuDone: () => Promise<void>;
+  stop: () => boolean;
+  /** After each poll: the programs linked of the total, the materials drawn ahead so far of those compiled */
+  progress?: (linked: number, total: number, drawn: number, materials: number) => void;
+  /**
+   * Once every program is linked, the drawing ahead goes on to every material if a round drawn while they linked took
+   * longer than this per material (ms): the GPU's pipelines are being built (a first visit). The probe's first turn and
+   * the warm-up's frame then find them built, instead of queueing them all in one submission that the page waits
+   * behind (a full command buffer, a first use). Without it, or on a warm load, it returns once they are linked
+   */
+  drainSlowerThanMs?: number;
+  /** Gives up waiting after this long (a lost context's links never report done) */
+  maxMs?: number;
+  /** A round's time (ms, its draws and the GPU finishing them) the number of materials per round is sized to */
+  roundMs?: number;
+  /** Texture bytes a round may upload for the materials it draws */
+  uploadBytes?: number;
+  textureBytes?: (texture: THREE.Texture) => number;
+}
+
+export interface BesideLinksResult {
+  rounds: number;
+  /** How long the links took from the call (ms), -1 if they never finished */
+  linkedMs: number;
+  /** Materials drawn ahead after the links were done (drainSlowerThanMs) */
+  drawnAfterLinks: number;
+  /** Materials drawn ahead */
+  drawn: number;
+  /** Programs a round's draws made (none expected: each one's link is waited for on the page) */
+  madeByDraws: number;
+  /** Texture bytes uploaded for the rounds' materials */
+  uploadedBytes: number;
+}
+
+/**
+ * WebGL with parallel compile, while the loading's programs link: the materials whose programs are all linked are
+ * drawn ahead into small stand-in targets, a few per round, each round finished on the GPU (a fence) before the next.
+ *
+ * On ANGLE Metal a program's first draw into a target builds a GPU pipeline for it (for the target's formats and
+ * sample count, its blend and its vertex layout), one at a time on the GPU process's main thread: 100-150 ms each on a
+ * first visit (an empty shader cache) for the heavier car and road materials. The links run on ANGLE's workers while
+ * that thread idles, and the warm-up's draws, which waited for every link, built all the pipelines after them. Drawn
+ * here, the linked ones' pipelines are built while the rest link. Nothing waits on the page: each program's first use
+ * (its uniforms' lookup, which waits for the GPU process to catch up) is done at a round's start, after the last
+ * round's fence, before any draw; a material is drawn only once all its programs report linked and it has not changed
+ * since its compile (so its draw makes no program); its textures go up in the round, within a byte budget. The draws'
+ * results are thrown away: the views' own frames draw everything again.
+ *
+ * Returns once every program is linked (or stopped, or after `maxMs`): the warm-up's draws build what is left; with
+ * `drainSlowerThanMs` on a first visit, once every material is drawn ahead. A warm load (the links come from the
+ * browser's cache) draws nothing here.
+ */
+export async function pipelinesBesideLinks(renderer: THREE.WebGLRenderer, opts: BesideLinksOptions): Promise<BesideLinksResult> {
+  const result: BesideLinksResult = { rounds: 0, linkedMs: -1, drawn: 0, drawnAfterLinks: 0, madeByDraws: 0, uploadedBytes: 0 };
+  const start = performance.now();
+  const total = opts.programs.length;
+  let pending = opts.programs.filter((p) => p.isReady && !p.isReady());
+  if (pending.length === 0) {
+    result.linkedMs = 0;
+    opts.progress?.(total, total, 0, 0);
+    return result;
+  }
+  type MaterialProps = { currentProgram?: LinkingProgram; programs?: Map<string, LinkingProgram>; __version?: number; uniforms?: Parameters<typeof texturesOfMaterial>[1] };
+  const props = renderer.properties as unknown as { get(o: object): MaterialProps & { __version?: number } };
+  const materials = new Set<THREE.Material>();
+  opts.root.traverse((o) => {
+    const mat = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
+    if (!((o as THREE.Mesh).isMesh || (o as THREE.Points).isPoints || (o as THREE.Line).isLine || (o as THREE.Sprite).isSprite)) return;
+    for (const m of Array.isArray(mat) ? mat : mat ? [mat] : []) materials.add(m);
+  });
+  // Each material's version as the compile just left it; those compiled are the ones counted
+  const compiledAt = new Map<THREE.Material, number>();
+  let compiled = 0;
+  for (const m of materials) {
+    compiledAt.set(m, m.version);
+    if (props.get(m).currentProgram) compiled++;
+  }
+  const done = new Set<THREE.Material>();
+  const linked = new WeakSet<LinkingProgram>();
+  const isLinked = (p: LinkingProgram) => {
+    if (linked.has(p)) return true;
+    if (p.isReady && !p.isReady()) return false;
+    linked.add(p);
+    return true;
+  };
+  /**
+   * A material whose every program is linked and which has not changed since its compile (its draw finds its program
+   * among them, and makes none): three sets `__version` at a material's first draw; one only compiled has none yet,
+   * and its version is compared with the one it had here
+   */
+  const drawable = (m: THREE.Material) => {
+    const mp = props.get(m);
+    if (!mp.currentProgram || !mp.programs || (mp.__version ?? compiledAt.get(m)) !== m.version) return false;
+    for (const p of mp.programs.values()) if (!isLinked(p)) return false;
+    return true;
+  };
+  const isTexture = (v: unknown): v is THREE.Texture => v instanceof THREE.Texture;
+  const notUp = (t: THREE.Texture) =>
+    !(t as THREE.Texture & { isRenderTargetTexture?: boolean }).isRenderTargetTexture && t.version > 0 && props.get(t).__version !== t.version;
+  const bytesOf = opts.textureBytes ?? (() => 0);
+  const roundMs = opts.roundMs ?? 150;
+  const uploadBudget = opts.uploadBytes ?? 32 * 1024 * 1024;
+  const programCount = () => (renderer.info as unknown as { programs?: readonly unknown[] | null }).programs?.length ?? 0;
+  let perRound = 6;
+  /** A round drawn while the programs linked took longer than drainSlowerThanMs per material */
+  let slow = false;
+  const until = performance.now() + (opts.maxMs ?? 30_000);
+  while (!opts.stop() && performance.now() < until) {
+    pending = pending.filter((p) => !isLinked(p));
+    opts.progress?.(total - pending.length, total, result.drawn, compiled);
+    if (pending.length === 0) {
+      if (result.linkedMs < 0) result.linkedMs = performance.now() - start;
+      if (opts.drainSlowerThanMs === undefined || !slow) break;
+    }
+    // This round's materials: linked, not drawn yet, their textures within the round's budget
+    const round = new Set<THREE.Material>();
+    let bytes = 0;
+    for (const m of materials) {
+      if (round.size >= perRound) break;
+      if (done.has(m) || !drawable(m)) continue;
+      const ups = [...texturesOfMaterial(m, props.get(m).uniforms, isTexture)].filter(notUp);
+      const b = ups.reduce((s, t) => s + bytesOf(t), 0);
+      if (round.size > 0 && bytes + b > uploadBudget) continue;
+      bytes += b;
+      round.add(m);
+    }
+    if (round.size === 0) {
+      // Linked and all drawn (those that can be): done
+      if (pending.length === 0) break;
+      await afterPaint();
+      continue;
+    }
+    const t0 = performance.now();
+    // First uses first (each waits for the GPU process: idle now, past the last round's fence)
+    for (const m of round) for (const p of props.get(m).programs?.values() ?? []) p.getUniforms?.();
+    for (const m of round) for (const t of texturesOfMaterial(m, props.get(m).uniforms, isTexture)) if (notUp(t)) renderer.initTexture(t);
+    result.uploadedBytes += bytes;
+    const before = programCount();
+    drawOnly(renderer, materials, round, opts.views);
+    result.madeByDraws += Math.max(0, programCount() - before);
+    for (const m of round) done.add(m);
+    result.drawn += round.size;
+    if (pending.length === 0) result.drawnAfterLinks += round.size;
+    result.rounds++;
+    await opts.gpuDone();
+    const took = performance.now() - t0;
+    if (pending.length > 0 && opts.drainSlowerThanMs !== undefined && took / round.size > opts.drainSlowerThanMs) slow = true;
+    perRound = took > roundMs ? Math.max(2, perRound >> 1) : took < roundMs / 2 ? Math.min(64, perRound * 2) : perRound;
+  }
+  return result;
+}
+
+/** A material's textures, its program's uniforms' included (gpu-pace.ts texturesOf, without the import cycle) */
+function texturesOfMaterial(
+  m: THREE.Material,
+  programUniforms: Record<string, { value?: unknown } | null | undefined> | undefined,
+  isTexture: (v: unknown) => v is THREE.Texture
+): Set<THREE.Texture> {
+  const out = new Set<THREE.Texture>();
+  for (const v of Object.values(m)) if (isTexture(v)) out.add(v);
+  for (const u of [(m as { uniforms?: Record<string, { value?: unknown } | null | undefined> }).uniforms, programUniforms]) {
+    if (!u || typeof u !== "object") continue;
+    for (const entry of Object.values(u)) {
+      const v = entry?.value;
+      if (isTexture(v)) out.add(v);
+      else if (Array.isArray(v)) for (const x of v) if (isTexture(x)) out.add(x);
+    }
+  }
+  return out;
+}
+
+/**
+ * Runs each view with only `only`'s materials drawn: the others hidden (`visible` off, so their objects' hooks don't
+ * run either), and any other draw on the way (a background, a hook's own render) skipped. The shadow maps are left as
+ * they are (their casters' programs are another set, drawn by the warm-up's frame).
+ */
+function drawOnly(renderer: THREE.WebGLRenderer, all: ReadonlySet<THREE.Material>, only: ReadonlySet<THREE.Material>, views: readonly (() => void)[]): void {
+  const hidden: THREE.Material[] = [];
+  for (const m of all) {
+    if (only.has(m) || !m.visible) continue;
+    m.visible = false;
+    hidden.push(m);
+  }
+  const r = renderer as THREE.WebGLRenderer & { renderBufferDirect: (...a: unknown[]) => void };
+  const own = Object.prototype.hasOwnProperty.call(r, "renderBufferDirect");
+  const direct = r.renderBufferDirect;
+  r.renderBufferDirect = function (this: unknown, ...a: unknown[]) {
+    if (only.has(a[3] as THREE.Material)) direct.apply(this, a);
+  };
+  const autoUpdate = renderer.shadowMap.autoUpdate;
+  const needsUpdate = renderer.shadowMap.needsUpdate;
+  renderer.shadowMap.autoUpdate = false;
+  renderer.shadowMap.needsUpdate = false;
+  const prevTarget = renderer.getRenderTarget();
+  try {
+    for (const view of views) view();
+  } finally {
+    renderer.setRenderTarget(prevTarget);
+    renderer.shadowMap.autoUpdate = autoUpdate;
+    renderer.shadowMap.needsUpdate = needsUpdate;
+    if (own) r.renderBufferDirect = direct;
+    else delete (r as { renderBufferDirect?: unknown }).renderBufferDirect;
+    for (const m of hidden) m.visible = true;
+  }
+}
+
+/**
+ * A small render target with `like`'s formats, sample count and depth (a GPU pipeline is built for those, not the
+ * size): `height` the real one's (some hooks size what they draw by the target's height: the AI cars' far level)
+ */
+export function standInTarget(like: THREE.RenderTarget | THREE.WebGLRenderTarget, height = like.height): THREE.WebGLRenderTarget {
+  const tex = like.texture;
+  const t = new THREE.WebGLRenderTarget(4, Math.max(1, height), {
+    type: tex.type,
+    format: tex.format as THREE.PixelFormat,
+    colorSpace: tex.colorSpace as THREE.ColorSpace,
+    samples: like.samples,
+    depthBuffer: like.depthBuffer,
+    stencilBuffer: like.stencilBuffer,
+    generateMipmaps: false,
+    minFilter: tex.minFilter,
+    magFilter: tex.magFilter,
+  });
+  const depth = like.depthTexture;
+  if (depth) {
+    t.depthTexture = new THREE.DepthTexture(4, Math.max(1, height), depth.type);
+    t.depthTexture.format = depth.format;
+  }
+  return t;
+}
+
 /** The next frame's start (paint in between), or a timer's where frames have stopped (a hidden page) */
 export function afterPaint(): Promise<void> {
   return new Promise((resolve) => {
@@ -252,6 +505,7 @@ async function compileUnits(
     // Linked off the main thread: all at once, then waited for (as compileAsync does)
     objs = units.filter(current).map((u) => u.obj);
     compileNow();
+    if (opts.wait === false) return;
     const programs = new Set<Program>();
     for (const u of units) {
       const p = props.get(u.material).currentProgram;

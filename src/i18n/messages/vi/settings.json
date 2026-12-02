@@ -376,7 +376,10 @@
         "high": "Đầy đủ hiệu ứng",
         "highTouch": "Đầy đủ hiệu ứng trừ MSAA",
         "ultra": "Hiệu ứng của mức Cao trên WebGPU"
-      }
+      },
+      "weakHigh": "Chip đồ họa này chạy mức Cao chậm: mức Thấp hợp hơn.",
+      "weakUltra": "Chip đồ họa này chạy mức Siêu cao chậm: mức Thấp hợp hơn.",
+      "softwareSlow": "Tăng tốc đồ họa đang tắt nên mức này chạy chậm: mức Thấp hợp hơn."
     },
     "sharpLow": {
       "label": "Thấp sắc nét",

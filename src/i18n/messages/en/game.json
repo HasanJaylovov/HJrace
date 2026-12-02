@@ -968,7 +968,8 @@
     "fixedWeekly": "Fixed for the Weekly Challenge",
     "fixedTrial": "Fixed for this time trial",
     "setupFixedWeekly": "The Weekly Challenge runs the car's own setup. Apply this one once you leave it",
-    "setupFixedTrial": "This time trial runs the car's own setup. Apply this one once you leave it"
+    "setupFixedTrial": "This time trial runs the car's own setup. Apply this one once you leave it",
+    "soundOnFirstInput": "Sound starts with your first key press, click, tap or controller button."
   },
   "telemetryHud": {
     "menu": "Menu",
@@ -988,7 +989,7 @@
   "trackGate": {
     "safeStart": "Safe start active after GPU reset.",
     "graphicsLow": "Graphics set to Low after GPU reset.",
-    "weakGpu": "Graphics set to Medium with Automatic quality for this graphics card. You can change it in Settings.",
+    "weakGpu": "Graphics set to Low with Automatic quality for this graphics card. You can change it in Settings.",
     "loadFailedStaying": "Track load failed. Staying on {circuit}.",
     "loadFailedDefault": "Track load failed. Loaded {circuit}.",
     "noCircuitsTitle": "No circuits in this copy",

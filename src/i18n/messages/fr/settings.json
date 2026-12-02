@@ -376,7 +376,10 @@
         "high": "Effets complets",
         "highTouch": "Effets complets sauf MSAA",
         "ultra": "Les effets d'Élevée avec WebGPU"
-      }
+      },
+      "weakHigh": "Cette puce graphique fait tourner Élevée lentement : Basse lui convient.",
+      "weakUltra": "Cette puce graphique fait tourner Ultra lentement : Basse lui convient.",
+      "softwareSlow": "L’accélération graphique est désactivée, cela tourne donc lentement : Basse convient."
     },
     "sharpLow": {
       "label": "Basse nette",

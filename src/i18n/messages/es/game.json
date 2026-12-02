@@ -958,7 +958,8 @@
     "fixedWeekly": "Fijo para el desafío semanal",
     "fixedTrial": "Fijo para esta contrarreloj",
     "setupFixedWeekly": "El desafío semanal usa el setup de fábrica del auto. Aplica este cuando salgas de él",
-    "setupFixedTrial": "Esta contrarreloj usa el setup de fábrica del auto. Aplica este cuando salgas de ella"
+    "setupFixedTrial": "Esta contrarreloj usa el setup de fábrica del auto. Aplica este cuando salgas de ella",
+    "soundOnFirstInput": "El sonido empieza con tu primera tecla, clic, toque o botón del gamepad."
   },
   "telemetryHud": {
     "menu": "Menú",
@@ -978,7 +979,7 @@
   "trackGate": {
     "safeStart": "Inicio seguro activo tras reiniciar la GPU.",
     "graphicsLow": "Gráficos en Baja tras reiniciar la GPU.",
-    "weakGpu": "Gráficos en Media con Calidad automática para esta tarjeta gráfica. Puedes cambiarlo en Ajustes.",
+    "weakGpu": "Gráficos en Baja con Calidad automática para esta tarjeta gráfica. Puedes cambiarlo en Ajustes.",
     "loadFailedStaying": "Falló la carga de la pista. Se mantiene {circuit}.",
     "loadFailedDefault": "Falló la carga de la pista. Se cargó {circuit}.",
     "noCircuitsTitle": "No hay pistas en esta copia",

@@ -376,7 +376,10 @@
         "high": "Tam efektler",
         "highTouch": "MSAA hariç tam efektler",
         "ultra": "Yüksek ayarın efektleri, WebGPU ile"
-      }
+      },
+      "weakHigh": "Bu grafik çipi Yüksek ayarı yavaş çalıştırır: ona Düşük uygun.",
+      "weakUltra": "Bu grafik çipi Ultra ayarı yavaş çalıştırır: ona Düşük uygun.",
+      "softwareSlow": "Grafik hızlandırma kapalı, bu yüzden yavaş çalışır: Düşük uygun."
     },
     "sharpLow": {
       "label": "Keskin Düşük",

@@ -958,7 +958,8 @@
     "fixedWeekly": "Tetap untuk Tantangan Mingguan",
     "fixedTrial": "Tetap untuk time trial ini",
     "setupFixedWeekly": "Tantangan Mingguan memakai setup bawaan mobil. Terapkan setup ini setelah kamu keluar",
-    "setupFixedTrial": "Time trial ini memakai setup bawaan mobil. Terapkan setup ini setelah kamu keluar"
+    "setupFixedTrial": "Time trial ini memakai setup bawaan mobil. Terapkan setup ini setelah kamu keluar",
+    "soundOnFirstInput": "Suara mulai saat kamu pertama kali menekan tombol, mengeklik, mengetuk, atau menekan tombol kontroler."
   },
   "telemetryHud": {
     "menu": "Menu",
@@ -978,7 +979,7 @@
   "trackGate": {
     "safeStart": "Mode aman aktif setelah reset GPU.",
     "graphicsLow": "Grafis diatur ke Rendah setelah reset GPU.",
-    "weakGpu": "Grafis diatur ke Sedang dengan Kualitas otomatis untuk kartu grafis ini. Kamu bisa mengubahnya di Pengaturan.",
+    "weakGpu": "Grafis diatur ke Rendah dengan Kualitas otomatis untuk kartu grafis ini. Kamu bisa mengubahnya di Pengaturan.",
     "loadFailedStaying": "Gagal memuat sirkuit. Tetap di {circuit}.",
     "loadFailedDefault": "Gagal memuat sirkuit. Memuat {circuit}.",
     "noCircuitsTitle": "Tidak ada sirkuit di salinan ini",

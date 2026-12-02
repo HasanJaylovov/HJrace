@@ -958,7 +958,8 @@
     "fixedWeekly": "Cố định cho thử thách tuần",
     "fixedTrial": "Cố định cho lượt chạy tính giờ này",
     "setupFixedWeekly": "Thử thách tuần dùng thiết lập gốc của xe. Hãy áp dụng thiết lập này sau khi rời thử thách",
-    "setupFixedTrial": "Lượt chạy tính giờ này dùng thiết lập gốc của xe. Hãy áp dụng thiết lập này sau khi rời đi"
+    "setupFixedTrial": "Lượt chạy tính giờ này dùng thiết lập gốc của xe. Hãy áp dụng thiết lập này sau khi rời đi",
+    "soundOnFirstInput": "Âm thanh bật khi bạn nhấn phím, nhấp chuột, chạm hoặc nhấn nút tay cầm lần đầu."
   },
   "telemetryHud": {
     "menu": "Menu",
@@ -978,7 +979,7 @@
   "trackGate": {
     "safeStart": "Đang khởi động chế độ an toàn sau sự cố GPU.",
     "graphicsLow": "Đồ họa đã chuyển về Thấp sau sự cố GPU.",
-    "weakGpu": "Đồ họa đã chuyển về Trung bình và bật Chất lượng tự động cho card đồ họa này. Bạn có thể đổi lại trong Cài đặt.",
+    "weakGpu": "Đồ họa đã chuyển về Thấp và bật Chất lượng tự động cho card đồ họa này. Bạn có thể đổi lại trong Cài đặt.",
     "loadFailedStaying": "Tải đường đua thất bại. Tiếp tục ở {circuit}.",
     "loadFailedDefault": "Tải đường đua thất bại. Đã tải {circuit}.",
     "noCircuitsTitle": "Bản này không có đường đua",

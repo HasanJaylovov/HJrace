@@ -3,7 +3,6 @@ import {
   Discard,
   Fn,
   abs,
-  agxToneMapping,
   attribute,
   clamp,
   dot,
@@ -27,6 +26,7 @@ import {
   vec4,
 } from "three/tsl";
 import { registerNodePatch } from "../node-patches";
+import { gt7ToneMapping } from "./gt7-tone-mapping-node";
 // Types only: the shared values come in as arguments, so this chunk shares no module with WebGL's at run time
 import type { VirtualMirrorGpu, VirtualMirrorUniforms } from "../virtual-mirror";
 import type { LiveMirrorUniforms } from "../mirror-reflection";
@@ -49,8 +49,8 @@ type V4 = THREE.Node<"vec4">;
 const fromBottomLeft = (at: V2): V2 => vec2(at.x, float(1.0).sub(at.y)) as unknown as V2;
 
 /**
- * The rear view in a rounded rectangle, mirrored left to right, with a thin bezel, through AgX at the renderer's
- * exposure and the sRGB transfer (the GLSL's tonemapping and colorspace chunks): drawn with the renderer's own output
+ * The rear view in a rounded rectangle, mirrored left to right, with a thin bezel, through GT7 tone mapping at the
+ * renderer's exposure and the sRGB transfer (the GLSL's tonemapping and colorspace chunks): drawn with the renderer's own output
  * transform off, like the post chain's last pass
  */
 function createComposite(map: THREE.Texture, u: VirtualMirrorUniforms): THREE.Material {
@@ -75,7 +75,7 @@ function createComposite(map: THREE.Texture, u: VirtualMirrorUniforms): THREE.Ma
     const edge = smoothstep(-4.5, -3.0, d).mul(float(1.0).sub(rim));
     const bezel = mix(scene, vec3(0.006), rim);
     const col = mix(bezel, vec3(0.6), edge.mul(0.25));
-    const toned = sRGBTransferOETF(agxToneMapping(col, toneMappingExposure) as unknown as V3) as unknown as V3;
+    const toned = sRGBTransferOETF(gt7ToneMapping(col as unknown as V3, toneMappingExposure as unknown as F)) as unknown as V3;
     return vec4(toned, float(1.0).sub(smoothstep(-0.5, 0.5, d) as unknown as F));
   })() as unknown as V4;
   return material;

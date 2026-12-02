@@ -376,7 +376,10 @@
         "high": "Efeitos completos",
         "highTouch": "Efeitos completos, exceto MSAA",
         "ultra": "Os efeitos de Alta com WebGPU"
-      }
+      },
+      "weakHigh": "Este chip gráfico roda Alta devagar: Baixa combina melhor com ele.",
+      "weakUltra": "Este chip gráfico roda Ultra devagar: Baixa combina melhor com ele.",
+      "softwareSlow": "A aceleração gráfica está desligada, então isto roda devagar: Baixa combina melhor."
     },
     "sharpLow": {
       "label": "Baixa nítida",
