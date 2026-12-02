@@ -1022,7 +1022,12 @@
     "sourceOf": "Source of {title}",
     "source": "Source",
     "reportIssue": "Report issue",
-    "noLicence": "No licence stated"
+    "noLicence": "No licence stated",
+    "titleBy": "“<t>{title}</t>” by <a>{author}</a>",
+    "modelBy": "Model: “<t>{title}</t>” by {author}",
+    "soundTitledBy": "Sound: {title} by <a>{author}</a>",
+    "soundBy": "Sound by <a>{author}</a>",
+    "usedWithPermission": "used with permission"
   },
   "playError": {
     "title": "The simulator stopped",

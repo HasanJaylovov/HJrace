@@ -986,7 +986,13 @@
   "source": {
     "sourceOf": "Fuente de {title}",
     "source": "Fuente",
-    "reportIssue": "Reportar problema"
+    "reportIssue": "Reportar problema",
+    "noLicence": "Sin licencia indicada",
+    "titleBy": "«<t>{title}</t>» por <a>{author}</a>",
+    "modelBy": "Modelo: «<t>{title}</t>» por {author}",
+    "soundTitledBy": "Sonido: {title} por <a>{author}</a>",
+    "soundBy": "Sonido por <a>{author}</a>",
+    "usedWithPermission": "usado con permiso"
   },
   "playError": {
     "title": "El simulador se detuvo",

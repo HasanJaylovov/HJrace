@@ -121,7 +121,7 @@
       "addMod": "Ajoutez votre mod",
       "addModText": "Vous avez créé un mod de voiture ou de circuit et vous voulez le voir dans LibreCorsa ? Écrivez-moi à <mail>{email}</mail> avec un lien. Chaque moddeur est crédité par son nom dans le jeu.",
       "modders": "Les moddeurs",
-      "moddersText": "Les circuits et les voitures sont leur travail, utilisés avec leur autorisation. Si l’un d’eux vous plaît, vous pouvez remercier directement son auteur.",
+      "moddersText": "Les circuits et les voitures sont leur travail. Les crédits indiquent comment chacun est inclus : avec l’autorisation de son auteur, sous la licence avec laquelle il a été publié, ou sans licence indiquée. Si l’un d’eux vous plaît, vous pouvez remercier directement son auteur.",
       "contributors": "Contributeurs au code",
       "contributorsText": "Leur code fait partie du jeu. Merci.",
       "links": {

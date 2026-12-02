@@ -986,7 +986,13 @@
   "source": {
     "sourceOf": "Source de {title}",
     "source": "Source",
-    "reportIssue": "Signaler un problème"
+    "reportIssue": "Signaler un problème",
+    "noLicence": "Aucune licence indiquée",
+    "titleBy": "« <t>{title}</t> » par <a>{author}</a>",
+    "modelBy": "Modèle : « <t>{title}</t> » par {author}",
+    "soundTitledBy": "Son : {title} par <a>{author}</a>",
+    "soundBy": "Son par <a>{author}</a>",
+    "usedWithPermission": "utilisé avec autorisation"
   },
   "playError": {
     "title": "Le simulateur s’est arrêté",

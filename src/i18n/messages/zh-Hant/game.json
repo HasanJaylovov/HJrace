@@ -986,7 +986,13 @@
   "source": {
     "sourceOf": "{title} 的模型來源",
     "source": "來源",
-    "reportIssue": "回報問題"
+    "reportIssue": "回報問題",
+    "noLicence": "未註明授權",
+    "titleBy": "「<t>{title}</t>」，作者 <a>{author}</a>",
+    "modelBy": "模型：「<t>{title}</t>」，作者 {author}",
+    "soundTitledBy": "聲音：{title}，作者 <a>{author}</a>",
+    "soundBy": "聲音作者：<a>{author}</a>",
+    "usedWithPermission": "經許可使用"
   },
   "playError": {
     "title": "模擬器已停止運作",

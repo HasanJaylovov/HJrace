@@ -190,9 +190,9 @@ async function main() {
     const game = JSON.parse(read('src/i18n/messages/en/game.json'));
     assert.equal(menu.credits.noLicence, 'no licence stated');
     assert.equal(game.source.noLicence, 'No licence stated');
-    assert.match(read('src/components/SourceChip.tsx'), /source\.license \|\| tx\("noLicence"\)/);
-    assert.match(read('src/components/SourceChip.tsx'), /source\.url \?/);
-    assert.match(read('src/components/menu/TitleMenu.tsx'), /credit!?\.license \|\| tx\("noLicence"\)/);
+    assert.match(read('src/components/SourceChip.tsx'), /source\.license \? <bdi>\{source\.license\}<\/bdi> : tx\("noLicence"\)/);
+    assert.match(read('src/components/SourceChip.tsx'), /t: source\.url \? link\(source\.url\) : chalk/);
+    assert.match(read('src/components/menu/TitleMenu.tsx'), /c\.license \|\| tx\("noLicence"\)/);
     assert.match(read('src/components/home/CatalogueCredit.tsx'), /source\.license \|\| NO_LICENCE/);
     assert.match(read('src/components/home/CatalogueCredit.tsx'), /source\.url \? <Out/);
     assert.match(read('src/components/home/HomeHub.tsx'), /\|\| !m\.url \?/);
@@ -209,6 +209,39 @@ async function main() {
       assert.doesNotMatch(text, /used with their permission|included with their permission or under/);
       assert.doesNotMatch(text, /\u2014/);
     }
+  });
+
+  await check('Credits and Source panels: the wording around names comes from the catalogue, in every language', () => {
+    const LOCALES = ['ar', 'de', 'es', 'fr', 'id', 'it', 'ko', 'pt-BR', 'tr', 'vi', 'zh-Hans', 'zh-Hant'];
+    const en = { menu: JSON.parse(read('src/i18n/messages/en/menu.json')).credits, game: JSON.parse(read('src/i18n/messages/en/game.json')).source };
+    const menuKeys = ['noLicence', 'workBy', 'workFromBy', 'usedWithPermission', 'withPermissionThen', 'lc26Model', 'lc25Model', 'amgModel', 'f1CarsTyres', 'nuzziTyres', 'gtmPack', 'gtmUse', 'engineSound', 'allRightsReserved', 'mtrWork', 'nissansWork', 'nissansMore', 'pfalzWork', 'pfalzMore', 'chaparralWork', 'teamPaypal', 'chaparralMore', 'f12007Work', 'm6Work', 'madeWith', 'lianaWork', 'supportModdersBody'];
+    const sourceKeys = ['noLicence', 'titleBy', 'modelBy', 'soundTitledBy', 'soundBy', 'usedWithPermission'];
+    const notes = { menu: JSON.parse(read('src/i18n/notes/menu.json')), game: JSON.parse(read('src/i18n/notes/game.json')) };
+    for (const k of menuKeys) assert.ok(en.menu[k] && notes.menu[`credits.${k}`], `menu.credits.${k}`);
+    for (const k of sourceKeys) assert.ok(en.game[k] && notes.game[`source.${k}`], `game.source.${k}`);
+    // The same placeholders and tags as the English, and something other than the English (the names stay as written)
+    const shape = (text: string) => JSON.stringify([[...new Set(text.match(/\{\w+\}/g) ?? [])].sort(), (text.match(/<\/?\w+>/g) ?? []).sort()]);
+    for (const lang of LOCALES) {
+      const menu = JSON.parse(read(`src/i18n/messages/${lang}/menu.json`)).credits;
+      const game = JSON.parse(read(`src/i18n/messages/${lang}/game.json`)).source;
+      const about = JSON.parse(read(`src/i18n/messages/${lang}/home.json`)).hub.about.moddersText;
+      for (const k of menuKeys) {
+        assert.ok(menu[k] && menu[k] !== en.menu[k], `${lang} menu.credits.${k}`);
+        assert.equal(shape(menu[k]), shape(en.menu[k]), `${lang} menu.credits.${k}`);
+      }
+      for (const k of sourceKeys) {
+        assert.ok(game[k] && game[k] !== en.game[k], `${lang} game.source.${k}`);
+        assert.equal(shape(game[k]), shape(en.game[k]), `${lang} game.source.${k}`);
+      }
+      assert.equal(about, menu.supportModdersBody, `${lang} About and Credits say the same`);
+    }
+    // No English wording left between the names in the panels' lines
+    const credits = read('src/components/menu/TitleMenu.tsx');
+    const block = credits.slice(credits.indexOf('const Credits: React.FC'), credits.indexOf('const PanelFrame'));
+    assert.doesNotMatch(block, /used with permission|\) by |&ldquo;|steering wheel from|Models, liveries|Engine sound:|Physics from/);
+    const chip = read('src/components/SourceChip.tsx');
+    assert.doesNotMatch(chip, /&rdquo; by|Model: &ldquo;|Sound: \{|used with permission/);
+    assert.doesNotMatch(read('docs/TRANSLATING.md'), /^- Credit and licence lines$/m);
   });
 
   await check('#21: the Home tab has a Career tile that opens /play?career, and the game opens its career screen for it', () => {

@@ -986,7 +986,13 @@
   "source": {
     "sourceOf": "{title} 的模型来源",
     "source": "来源",
-    "reportIssue": "回报问题"
+    "reportIssue": "回报问题",
+    "noLicence": "未注明许可证",
+    "titleBy": "“<t>{title}</t>”，作者 <a>{author}</a>",
+    "modelBy": "模型：“<t>{title}</t>”，作者 {author}",
+    "soundTitledBy": "声音：{title}，作者 <a>{author}</a>",
+    "soundBy": "声音作者：<a>{author}</a>",
+    "usedWithPermission": "经许可使用"
   },
   "playError": {
     "title": "模拟器已停止运作",
