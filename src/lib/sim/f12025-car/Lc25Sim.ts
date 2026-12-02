@@ -13,8 +13,9 @@ import { LC25_CAR_CONFIG, LC25_FUEL_FLOW_CURVE_KGS, LC25_STEERING, LC25_TYRE_SET
 
 /**
  * hahmad's Red Bull RB21 (Honda RBPT) sound (an Assetto Corsa bank, `scripts/audio/car_configs.json` "lc25-v6", used
- * with permission) where the hosted files are listed, on librecorsa.org; a plain copy of the repository plays the
- * synthesised 2025 1.6L V6 turbo-hybrid + MGU-H bank (`scripts/audio/synth_f1_2025_bank.py`) that ships with it
+ * with permission) where all the hosted files are listed, on librecorsa.org and in the desktop app; elsewhere (`npm run
+ * dev`, the App Store app) the synthesised 2025 1.6L V6 turbo-hybrid + MGU-H bank
+ * (`scripts/audio/synth_f1_2025_bank.py`), hosted with the car's model
  */
 export const LC25_SOUND: CarSoundSource = {
   id: 'lc25',

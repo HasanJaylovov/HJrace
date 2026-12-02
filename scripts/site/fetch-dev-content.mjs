@@ -1,9 +1,9 @@
 /**
- * Fetches RISE Motordrome and the LC26 Prototype from librecorsa.org into public/ (gitignored there), for the scripts
- * that read them from disk: the verify suites and headless races start on RISE's short lap (src/lib/track-data.ts),
- * and some suites check the LC26's model and sounds. `npm run dev` doesn't need it: the dev server fetches the files it
- * is missing itself (next.config.ts). Only these two, the ones `npm run dev` lists: the other hosted cars and circuits
- * stay on librecorsa.org.
+ * Fetches RISE Motordrome and the LC26 and LC25 Prototypes from librecorsa.org into public/ (gitignored there), for the
+ * scripts that read them from disk: the verify suites and headless races start on RISE's short lap
+ * (src/lib/track-data.ts), and some suites check the two cars' models and sounds. `npm run dev` doesn't need it: the dev
+ * server fetches the files it is missing itself (next.config.ts). Only these, the ones `npm run dev` lists: the other
+ * hosted cars and circuits stay on librecorsa.org.
  *
  *   npm run fetch-dev-content                fetches the files public/ doesn't have yet
  *   npm run fetch-dev-content -- --force     fetches them all again (after they changed on the site)
