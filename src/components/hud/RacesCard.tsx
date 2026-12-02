@@ -20,6 +20,8 @@ import { Button, Card } from "@/components/ui";
 import { Badge, StatusDot } from "@/components/ui/Badge";
 import { PositionBadge } from "@/components/ui/badges";
 import { Icon } from "@/components/ui/icons";
+import type { RaceRulesSummary } from "@/lib/sim/race-entry";
+import { RaceRulesBadges } from "./RaceRulesBadges";
 
 export interface RacesCardProps {
   /** A circuit's name, and the name of a race's car (its `car`, else its vehicle's) */
@@ -38,6 +40,8 @@ export interface RacesCardProps {
   /** The split of the race this player is in, and how many it seats (its lobby's; absent from an older server) */
   split?: number;
   seats?: number;
+  /** What the race holds every car to (its week's assists and realism, the setup, the track): said before the grid */
+  rules?: RaceRulesSummary;
   /** The name the player races under: their record is shown by it */
   driverName?: string;
   /** Enters the next race: the one named, its car taken before the entry goes in (null before the schedule is read) */
@@ -64,7 +68,7 @@ const WAITING_POLL_MS = 15_000;
  * The scheduled races: the next one (or the one entered), when it starts, who is waiting for it, and the button to join;
  * then the next three as the server will run them, so a player can choose one and practise for it
  */
-export const RacesCard: React.FC<RacesCardProps> = ({ trackName, carTitle, available, slotS, entry, joined, entrants, split, seats, driverName, onJoin, onLeave }) => {
+export const RacesCard: React.FC<RacesCardProps> = ({ trackName, carTitle, available, slotS, entry, joined, entrants, split, seats, rules, driverName, onJoin, onLeave }) => {
   const tx = useTranslations("hud.racesCard");
   const format = useFormatter();
   // The countdown ticks every second
@@ -114,6 +118,7 @@ export const RacesCard: React.FC<RacesCardProps> = ({ trackName, carTitle, avail
           ? tx.rich("racing", countdown)
           : tx.rich(entered ? "toStart" : "toNextRace", { ...countdown, time: countdownLabel(startsMs, now) })}
       </div>
+      {rules ? <RaceRulesBadges rules={rules} /> : null}
 
       {entered ? (
         <>

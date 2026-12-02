@@ -27,6 +27,14 @@
     "inSplit": "<b>Split {split}</b> · {count} / {seats} places taken",
     "splitOpen": "{full, plural, one {Split 1 full} other {Splits 1 to # full}} · <b>Split {split}</b> {count} / {seats}"
   },
+  "raceRules": {
+    "region": "Race rules",
+    "aids": "{assists, select, pro {TC and ABS off} assisted {Full TC and ABS} other {TC and ABS on}}",
+    "realism": "{realism, select, casual {Casual realism} full {Full realism} other {Standard realism}}",
+    "ownSetup": "Your own setup",
+    "fixedSetup": "Fixed setup",
+    "dry": "Dry track"
+  },
   "seatPanel": {
     "dialog": "Seat and camera, {car}",
     "title": "Seat and camera",

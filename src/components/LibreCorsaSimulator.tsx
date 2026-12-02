@@ -42,7 +42,8 @@ import {
 } from "@/lib/sim/multiplayer-sync";
 import { boardStateOf, watchOnlineConfig, type BoardState } from "@/lib/net/online-config";
 import type { ScheduledRaceInfo } from "@/lib/net/race-results";
-import { DEFAULT_RACE_SLOT_S } from "@/lib/net/race-schedule";
+import { DEFAULT_RACE_SLOT_S, RACE_COUNTDOWN_MS } from "@/lib/net/race-schedule";
+import { RaceRulesBanner } from "@/components/hud/RaceRulesBadges";
 import { weeklyRaceTerms } from "@/lib/sim/session-race-setup";
 import { MultiplayerRace } from "@/lib/sim/race-session";
 import { GhostPlayer } from "@/lib/sim/lap-recorder";
@@ -82,7 +83,7 @@ import {
 import { countUsageLap, useUsageCounter } from "@/lib/net/use-usage-counter"; // polish:E
 import { timeTrialRulesFor, type TimeTrialRules } from "@/lib/sim/time-trial";
 import { holdTimeTrialSettings, timeTrialLockOf } from "@/lib/sim/time-trial-lock";
-import { enterRaceConditions, withTrialRules } from "@/lib/sim/race-entry";
+import { enterRaceConditions, scheduledRaceRules, withTrialRules, type RaceRulesSummary } from "@/lib/sim/race-entry";
 import { challengeTarget, type ChallengeTarget } from "@/lib/net/challenge-target";
 import { targetAfterUpload, trialLapMiss, trialUploadOf, type TrialUploadState } from "@/lib/net/challenge-upload";
 import { flyingLapKeyLabel } from "@/lib/input/flying-lap-key";
@@ -231,6 +232,8 @@ let pendingQualifying: { id: string; trackId: string } | null = null;
  * whether as a race against the AI (a scheduled race nobody else entered) rather than practice
  */
 let pendingChallenge: { id: string; race: RaceSpec | null } | null = null;
+/** The grid's rules banner stays at least this long (ms), however late the car got to the grid */
+const GRID_RULES_MIN_MS = 6000;
 /**
  * The player's own assists, realism and weather while a challenge, a scheduled race or a career round has its own in
  * their place: put back when they leave the car for the menus. (Outside the component: going to the week's circuit
@@ -483,6 +486,16 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     const timer = window.setTimeout(() => setMpCarNotice(null), 4500);
     return () => window.clearTimeout(timer);
   }, [mpCarNotice]);
+  /** A scheduled race's rules, in a banner from the grid until its lights (playtest #7) */
+  const [gridRules, setGridRules] = useState<{ seq: number; rules: RaceRulesSummary; untilMs: number } | null>(null);
+  useEffect(() => {
+    if (!gridRules) return;
+    const timer = window.setTimeout(() => setGridRules(null), Math.max(0, gridRules.untilMs - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [gridRules]);
+  useEffect(() => {
+    if (raceKind !== "mp") setGridRules(null);
+  }, [raceKind]);
   // A time trial ends when a multiplayer race or its car takes over: its fuel and the trial's own dials go with it, and
   // the player's garage setup comes back. Said plainly, so the 22 kg of a race's fuel is no surprise (playtest #7)
   const trialBeforeRef = useRef(timeTrial);
@@ -1287,6 +1300,13 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       // now, before the car switch and the grid (race-entry.ts): React's render would bring them only after the
       // placement, with practice's rain, tyres and TC/ABS still on the car held on the grid
       if (mp.inScheduledRace) {
+        // Said on the grid too, until the lights (the clock not yet measured: the grid's usual half minute)
+        const toLightsMs = mp.clockSynced ? start.lightsStartHostMs - mp.hostNowMs() : RACE_COUNTDOWN_MS;
+        setGridRules((prev) => ({
+          seq: (prev?.seq ?? 0) + 1,
+          rules: scheduledRaceRules(mp.scheduledRace?.week),
+          untilMs: Date.now() + Math.min(RACE_COUNTDOWN_MS, Math.max(GRID_RULES_MIN_MS, toLightsMs)),
+        }));
         const next = applyWeekRules();
         // No room's weather carries into the race server's race: a room's host or guest left for it
         guestWeatherSyncedRef.current = false;
@@ -3351,6 +3371,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
                   entrants: inScheduledRace ? (lobby?.players ?? []).map((p) => ({ id: p.peerId, name: p.name, code: p.code, me: p.peerId === localPeerId })) : [],
                   split: inScheduledRace ? lobby?.split : undefined,
                   seats: inScheduledRace ? lobby?.seats : undefined,
+                  rules: scheduledRaceRules(inScheduledRace ? getMultiplayerManager().scheduledRace?.week : null),
                   driverName: settings.profile.name,
                   onJoin: handleJoinRace,
                   onLeave: handleLeaveRace,
@@ -3453,19 +3474,22 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
 
       <NowPlayingToast nowPlaying={nowPlaying} />
 
-      {mpCarNotice ? (
+      {mpCarNotice || (gridRules && phase === "driving") ? (
         <div
           role="status"
           aria-live="polite"
-          className="pointer-events-none fixed top-[max(1rem,env(safe-area-inset-top))] left-1/2 z-(--z-lc-results) -translate-x-1/2 max-w-[min(480px,calc(100%-2rem))]"
+          className="pointer-events-none fixed top-[max(1rem,env(safe-area-inset-top))] left-1/2 z-(--z-lc-results) flex -translate-x-1/2 flex-col items-center gap-2 w-max max-w-[min(480px,calc(100%-2rem))]"
         >
-          <div
-            key={mpCarNotice.seq}
-            className="lc-toast-in flex items-center gap-2.5 rounded-lc-tile border border-lc-caution/40 bg-lc-carbon/95 px-4 py-2.5 text-[13px] leading-snug font-semibold text-lc-chalk shadow-lc-pop"
-          >
-            <span aria-hidden className="size-2 shrink-0 rounded-full bg-lc-caution" />
-            <span>{mpCarNotice.text}</span>
-          </div>
+          {mpCarNotice ? (
+            <div
+              key={mpCarNotice.seq}
+              className="lc-toast-in flex items-center gap-2.5 rounded-lc-tile border border-lc-caution/40 bg-lc-carbon/95 px-4 py-2.5 text-[13px] leading-snug font-semibold text-lc-chalk shadow-lc-pop"
+            >
+              <span aria-hidden className="size-2 shrink-0 rounded-full bg-lc-caution" />
+              <span>{mpCarNotice.text}</span>
+            </div>
+          ) : null}
+          {gridRules && phase === "driving" ? <RaceRulesBanner key={gridRules.seq} rules={gridRules.rules} /> : null}
         </div>
       ) : null}
 
