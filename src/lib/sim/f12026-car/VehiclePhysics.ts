@@ -191,6 +191,11 @@ import {
   type BrushForces,
   type BrushTyre,
 } from './brush-tyre';
+import {
+  computeContactBandLoadShares,
+  computeOverturningMomentNm,
+  STRIP_CAMBER_SHIFT,
+} from './contact-patch-load';
 import { roadTextureHeightM } from '../road-texture';
 import {
   FLAP_PRESS_MAX_WAIT_S,
@@ -848,21 +853,6 @@ export function stripLoadGrip(sh: ArrayLike<number>, g0: number, g1: number, g2:
   return sum / thermalRaw;
 }
 
-/** Shift of the contact pressure onto the inner strip per radian of camber leaning toward the car, and its limit */
-const STRIP_CAMBER_SHIFT = 6.5;
-const STRIP_CAMBER_SHIFT_MAX = 0.26;
-/** Shift onto the middle strip per metre of the belt's centrifugal growth, and its limits (− unloads the middle) */
-const STRIP_CENTRIFUGAL_CROWN_PER_M = 12;
-const STRIP_CROWN_MIN = -0.2;
-const STRIP_CROWN_MAX = 0.22;
-
-/**
- * The inner / middle / outer strips' shares of a contact patch's load (summing to 1) into `out`. Camber leaning toward
- * the car (`camberInRad` > 0, negative camber) moves load onto the inner strip; inflation over the optimum, by the
- * compound's `crownGain`, and the belt's centrifugal growth crown the tread onto the middle strip, under-inflation
- * moves it onto the shoulders. Cornering moves the load only through the camber the roll and the uprights give the
- * wheel
- */
 const clamp = (x: number, lo: number, hi: number): number => (x < lo ? lo : x > hi ? hi : x);
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
 const smoothstep = (x: number, min: number, max: number): number => {
@@ -874,6 +864,10 @@ const smoothstep = (x: number, min: number, max: number): number => {
 const ENGINE_MAP_TORQUE_SCALE = [1.0, 0.985, 0.96, 0.925, 0.87] as const;
 const DEFAULT_BRAKE_MIGRATION: Readonly<NonNullable<BrakesData['migration']>> = { amount: 0.015, rampStart: 0 };
 
+/**
+ * The inner / middle / outer strips' shares of a contact patch's load (summing to 1) into `out`.
+ * Delegates to `computeContactBandLoadShares` (`contact-patch-load.ts`).
+ */
 export function computeBandLoadShares(
   out: [number, number, number],
   camberInRad: number,
@@ -881,18 +875,10 @@ export function computeBandLoadShares(
   optimalPsi: number,
   crownGain: number,
   growthM: number,
-  camberShift = STRIP_CAMBER_SHIFT
+  camberShift = STRIP_CAMBER_SHIFT,
+  fyInOverFz = 0
 ): void {
-  const dCam = clamp(camberInRad * camberShift, -STRIP_CAMBER_SHIFT_MAX, STRIP_CAMBER_SHIFT_MAX);
-  const pRel = optimalPsi > 0 ? (pressurePsi - optimalPsi) / optimalPsi : 0;
-  const dCrown = clamp(crownGain * pRel + STRIP_CENTRIFUGAL_CROWN_PER_M * growthM, STRIP_CROWN_MIN, STRIP_CROWN_MAX);
-  const s1 = clamp(1 / 3 + dCrown, 0.14, 0.62);
-  const s0 = clamp((1 - s1) / 2 + dCam, 0.06, 0.8);
-  const s2 = Math.max(0.06, 1 - s0 - s1);
-  const sum = s0 + s1 + s2;
-  out[0] = s0 / sum;
-  out[1] = s1 / sum;
-  out[2] = s2 / sum;
+  computeContactBandLoadShares(out, camberInRad, pressurePsi, optimalPsi, crownGain, growthM, camberShift, fyInOverFz);
 }
 
 /** cot of a diff ramp angle (deg), the ramp held to 5° at least */
@@ -3673,14 +3659,16 @@ export class VehiclePhysics {
         // brush tyre's grip curve is drawn against the temperature of its tread as a whole: mostly the tread's bulk,
         // under a third the surface, so a flash of surface heat or a cool straight moves it little
         const sh = w.bandLoadShares;
+        const inward = w.isLeft ? -1 : 1;
         computeBandLoadShares(
           sh,
-          (w.isLeft ? -1 : 1) * w.camberLeftRad,
+          inward * w.camberLeftRad,
           w.pressurePsi,
           td.pressureData.optimalPsi,
           td.thermalData.pressureHeat?.crownGain ?? 0,
           tyreCentrifugalGrowthM(w.omega),
-          td.thermalData.stripCamberShift
+          td.thermalData.stripCamberShift,
+          (inward * w.fy) / Math.max(500, fz)
         );
         const k = tyre.brush ? GRIP_TEMP_SURFACE_SHARE : 1;
         const g0 = tyre.thermal.evaluate(w.bandCarcassTempsC[0] + k * (w.bandTempsC[0] - w.bandCarcassTempsC[0]));
@@ -3734,12 +3722,8 @@ export class VehiclePhysics {
         // carries: load piled on a shoulder (too much camber, the wrong pressure) costs grip; an even patch costs nothing
         const strip = stripLoadGrip(sh, g0, g1, g2, thermalRaw);
         const brakeMod = w.slipRatio < 0 ? 1 + tyre.brakeDxMod : 1;
-        // A brush tyre loses grip with its sliding speed
-        const speedGrip = tyre.brush ? brushSpeedGrip(tyre.brush, Math.hypot(vsx, vy)) : 1;
-        const muY = dY * base * camberGrip * speedGrip * strip;
-        const muX = dX * brakeMod * base * camberGripX * speedGrip * strip;
-        w.muY = muY;
-        w.muX = muX;
+        let muY = dY * base * camberGrip * strip;
+        let muX = dX * brakeMod * base * camberGripX * strip;
 
         let tanPeak: number;
         let s: number;
@@ -3755,9 +3739,13 @@ export class VehiclePhysics {
           const camberShift = Math.sin(w.camberLeftRad) * cam.camberGain * Math.min(1, absVx / CAMBER_THRUST_FULL_MS);
           const tanEff = Math.tan(Math.atan(w.tanSlipAngle) - camberShift);
           brushForces(bt, w.slipRatio, tanEff, tanPeak, _brush);
+          s = _brush.slipNorm;
+          // A brush tyre loses grip with its sliding speed (with extra post-peak sensitivity once fully sliding)
+          const speedGrip = brushSpeedGrip(bt, Math.hypot(vsx, vy), s);
+          muY *= speedGrip;
+          muX *= speedGrip;
           fx = muX * fz * _brush.fx;
           fy = -muY * fz * _brush.fy;
-          s = _brush.slipNorm;
           cfa = muY * fz * brushSlipStiffness(bt, tanPeak);
           cfk = muX * fz * brushSlipStiffness(bt, tanPeak / bt.longStiffnessMult);
         } else {
@@ -3781,6 +3769,8 @@ export class VehiclePhysics {
           w.corneringStiffness = (muY * fz * BC) / tanPeak;
         }
         if (tyre.brush) w.corneringStiffness = cfa;
+        w.muY = muY;
+        w.muX = muX;
         w.peakSlipAngleRad = Math.atan(tanPeak);
         w.combinedSlip = s;
 
@@ -3813,12 +3803,10 @@ export class VehiclePhysics {
         w.patchHalfLengthM = contactHalfLengthM(R0, w.deflection);
         const trail0 = model.trailShare === undefined ? w.patchHalfLengthM / 3 : w.patchHalfLengthM * model.trailShare;
         w.mz = -fy * trail0 * wetTrailMult * Math.max(0, 1 - s);
-        const yCpShift = clamp(
-          -0.35 * geo.width * Math.sin(w.camberLeftRad) + (fy / Math.max(500, fz)) * 0.018,
-          -0.45 * geo.width,
-          0.45 * geo.width
-        );
-        w.mx = fz * yCpShift;
+        const sigmaY0 = tyre.brush
+          ? brushRelaxationLength(tyre.brush, fz, 0)
+          : model.relaxationLengthY * tyreCorneringStiffnessLoadFactor(tyre, fz);
+        w.mx = computeOverturningMomentNm(fz, fy, geo.width, inward, sh, cfa, sigmaY0);
 
         // Patch twist (parking torque): the wheel's yaw over the road (steering and the body's yaw) winds the rubber
         // held in the patch up against the tyre's twist stiffness; rolling lets it out, and past the spin friction
@@ -3904,8 +3892,9 @@ export class VehiclePhysics {
       this.addForceAt(_f, _p);
       const mzBody = w.mz + w.mzTwist;
       if (mzBody !== 0) this.torque.addScaledVector(_n, mzBody);
+      if (w.mx !== 0) this.torque.addScaledVector(_fw, w.mx);
       if (twisting) {
-        const tz = this.rollMomentOf(_f, _p) + mzBody * _n.dot(_ez);
+        const tz = this.rollMomentOf(_f, _p) + mzBody * _n.dot(_ez) + w.mx * _fw.dot(_ez);
         if (w.isFront) this.rollTorqueFront += tz;
         else this.rollTorqueRear += tz;
       }
