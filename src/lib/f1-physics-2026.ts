@@ -140,15 +140,13 @@ import {
 import { surfaceRippleM, type TrackSurfaceKind } from './sim/track-surfaces';
 import { BRAKE_DUCT_STEP, type ChassisSetup, clampChassisSetup, DEFAULT_CHASSIS_SETUP, pctScale, startingFuelKg, WING_CLICK_DEG } from './sim/car-setup';
 import {
-  boardFlyingStartPoint,
-  boardFlyingStartSpeedMs,
-  fairFlyingStartSpeedMs,
-  flyingStartIsFair,
   FLYING_SLOT_SPACING_M,
   flyingStartPoint,
+  hotLapStartPoint,
+  hotLapStartSpeedMs,
   rollingStartSlots,
   rollingStartSpeedMs,
-  START_HANDS_OFF_S,
+  startHandsOffRunM,
   startPose,
   clearLapTimes,
   type TyreVisualState,
@@ -1062,7 +1060,7 @@ export class F1Physics2026 {
    * of the main straight for a flying lap (further slots queue up 28 m apart, alternating sides). With `fieldSize`
    * (a race's rolling start) every car of the field takes the one speed `rollingStartSpeedMs` gives.
    */
-  public resetToStartGrid(flyingStart = false, gridSlot = 0, fieldSize?: number, raceStart = false, fairStart = false): void {
+  public resetToStartGrid(flyingStart = false, gridSlot = 0, fieldSize?: number, raceStart = false, _fairStart = false): void {
     // A point-to-point course is driven from a standing start: its road ends behind the start line
     const pointToPoint = !!this.track.pointToPoint;
     if (pointToPoint) flyingStart = false;
@@ -1072,16 +1070,15 @@ export class F1Physics2026 {
     const lapLen = this.track.totalLengthM;
     let flyingGear = 7;
     if (flyingStart) {
-      // Run-up from the final straight (`flyingStartPoint`) on the racing line; timing starts at the line. It starts
-      // no faster than 90 % of the speed the circuit's braking profile allows there, nor than it carries out of the
-      // last corner, in the gear for that speed
-      // A solo flying lap starts where and as fast as the boards' laps did (`boardFlyingStartPoint`); a race's
-      // rolling start from `flyingStartPoint`
-      const start = fieldSize !== undefined ? flyingStartPoint(this.track) : boardFlyingStartPoint(this.track);
+      // A race's rolling start from the final straight (`flyingStartPoint`); a hot lap before the last corners
+      // (`hotLapStartPoint`, as `F12026CarSim`), at no more than the car carries there itself. On the racing line, in
+      // the gear for that speed; timing starts at the line
+      const start = flyingStartPoint(this.track);
+      const hot = hotLapStartPoint(this.track);
       const s =
         fieldSize !== undefined
           ? rollingStartSlots(this.track, start, gridSlot + 1)[gridSlot]
-          : (((start.s - gridSlot * FLYING_SLOT_SPACING_M) % lapLen) + lapLen) % lapLen;
+          : (((hot.s - gridSlot * FLYING_SLOT_SPACING_M) % lapLen) + lapLen) % lapLen;
       const stagger = gridSlot === 0 ? 0 : gridSlot % 2 === 1 ? -2.6 : 2.6;
       const lineAt = (at: number) => {
         const smp = this.track.getSampleAtDistance(at);
@@ -1094,19 +1091,14 @@ export class F1Physics2026 {
         return Math.min(75, (0.9 * (sample.brakeLimitKmh ?? sample.optimalSpeedKmh)) / 3.6);
       };
       const cornerExit = start.cornerS === null ? 0 : (0.9 * this.track.getSampleAtDistance(start.cornerS).optimalSpeedKmh) / 3.6;
-      const boardSpeed =
+      const speed =
         fieldSize !== undefined
           ? rollingStartSpeedMs(this.track, start, fieldSize, spotSpeed, cornerExit)
-          : boardFlyingStartSpeedMs(lapLen, start, s, spotSpeed, cornerExit);
-      // A fair flying lap (`flyingStartIsFair`) at no more than the car carries there on a flying lap of its own
-      const speed =
-        fieldSize === undefined && flyingStartIsFair(this.vehicleId, fairStart)
-          ? fairFlyingStartSpeedMs(this.track, this.vehicleId, this.racingLineId, s, boardSpeed)
-          : boardSpeed;
+          : hotLapStartSpeedMs(this.track, this.vehicleId, this.racingLineId, s, Math.min(spotSpeed(s), hot.maxSpeedMs ?? Infinity));
       if (fieldSize === undefined) {
-        // A flying lap hands the car over at speed: pointed so that, hands-off, its tyres stay on the asphalt for its
-        // first second (`startPose`, checked as the boards' laps were: `F12026CarSim`); a race's rolling start is left
-        // on its line along the road, as `F12026CarSim` does
+        // A hot lap hands the car over at speed: pointed so that, hands-off, its tyres stay on the asphalt and clear of
+        // the barriers for its first second at full throttle (`startPose`, as `F12026CarSim`); a race's rolling start is
+        // left on its line along the road, as `F12026CarSim` does
         const footprint = {
           halfWidthM: Math.max(...this.wheels.map((w) => Math.abs(w.staticPos.y) + 0.5 * w.tyre.spec.width)),
           frontM: this.cgToFrontAxleM,
@@ -1121,8 +1113,8 @@ export class F1Physics2026 {
           -edge,
           edge,
           footprint,
-          speed * START_HANDS_OFF_S,
-          null
+          startHandsOffRunM(speed),
+          this.walls ?? null
         );
         this.placeCar(s, speed, pose.lateral);
         // + = nose right of the road's tangent
