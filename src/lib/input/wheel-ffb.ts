@@ -261,6 +261,11 @@ export class WheelFfbClient {
   private hidTest: { timer: ReturnType<typeof setInterval> } | null = null;
   /** `hidFfb` as the last update() saw it (the default until the first): with {@link hidSink}, decides the route */
   private hidFfbOn = DEFAULT_WHEEL_SETTINGS.hidFfb;
+  /**
+   * Whether the last update() sent its force to the bridge: only then does {@link stop} send it a zero (a force opens
+   * the wheel there, which must not happen while WebHID drives it and the bridge only carries telemetry)
+   */
+  private bridgeDrives = false;
 
   /** The open (or opening) bridge socket; null while off, unreachable between retries, and once replaced */
   private ws: WebSocket | null = null;
@@ -284,6 +289,7 @@ export class WheelFfbClient {
   ): void {
     this.hidFfbOn = wheelSettings.hidFfb;
     const useHid = this.usesHid();
+    this.bridgeDrives = !useHid && wheelSettings.ffbEnabled;
     // The bridge also carries telemetry out; with WebHID force feedback it is only needed for that
     this.keepConnection((wheelSettings.ffbEnabled && !useHid) || wheelSettings.telemetryOut, nowMs);
     const wheel: WheelSettings = { ...wheelSettings, ...ffbStrengthFor(wheelSettings, vehicle) };
@@ -579,7 +585,7 @@ export class WheelFfbClient {
     this.hidSink?.(0);
     // Straight to the wheel, past the writer's 2 ms spacing and any older queued value
     this.hidDriver?.stop();
-    this.send({ t: "f", f: 0, k: 0, a: 0 });
+    if (this.bridgeDrives) this.send({ t: "f", f: 0, k: 0, a: 0 });
   }
 
   /** Forwards a telemetry packet to the bridge, which sends it as one UDP datagram to 127.0.0.1:<port> */

@@ -8,6 +8,8 @@
  *  - the page's messages become the helper's lines, ABS and kerb levels included
  *  - the setup screen's terminal lines for PowerShell, Command Prompt and macOS/Linux, and Test direction offered
  *    whenever a bridge that can drive a wheel is connected
+ *  - ABS reaches the bridge while it works (#17); a car held still (a grid before the lights, an online session's wait)
+ *    and a stop (session change, reset, teleport, pause) leave no force on the wheel, on either path (#5)
  *  - the bridge itself, started with a trailing-slash FFB_ALLOW_ORIGIN, takes that page and refuses another (on a Mac or
  *    Linux it runs telemetry only, which is what it reports)
  */
@@ -34,7 +36,9 @@ import {
   WHEEL_BUSY_MESSAGE,
 } from "../ffb-bridge/bridge-core";
 import { bridgeCommands, defaultBridgeShell } from "../../src/lib/input/bridge-commands";
-import { canTestDirection, type FfbStatus } from "../../src/lib/input/wheel-ffb";
+import { canTestDirection, type FfbStatus, WheelFfbClient } from "../../src/lib/input/wheel-ffb";
+import { DEFAULT_WHEEL_SETTINGS } from "../../src/lib/input/device-input";
+import type { CarTelemetry } from "../../src/types/f1";
 
 let passed = 0;
 async function check(name: string, fn: () => void | Promise<void>) {
@@ -233,6 +237,102 @@ await check("Test direction: offered whenever a bridge that can drive a wheel is
   assert.ok(!canTestDirection(bridge({ code: "telemetryOnly" }), false), "a telemetry-only bridge moves no wheel");
   assert.ok(!canTestDirection({ connection: "unreachable", device: null, error: null }, false));
   assert.ok(canTestDirection({ connection: "unreachable", device: null, error: null }, true), "the browser's own wheel");
+});
+
+/** A car in a corner (or braking in a straight line) with this physics torque, ABS working or not */
+function carAt(o: { torque: number; abs?: boolean; speedKmh?: number }): CarTelemetry {
+  return {
+    speedKmh: o.speedKmh ?? 197,
+    steering: 0.3,
+    rpm: 6000,
+    gear: 4,
+    throttle: 0,
+    brake: o.abs ? 1 : 0,
+    lateralG: 2,
+    longitudinalG: 0,
+    ffbTorqueNorm: o.torque,
+    tireSlipRatio: [0.8, 0.8, 0.7, 0.7],
+    wheelSlipRatios: [0, 0, 0, 0],
+    wheelSlipAnglesDeg: [3, 3, 3, 3],
+    wheelLoadsN: [5000, 5000, 6000, 6000],
+    wheelSurfaces: ["asphalt", "asphalt", "asphalt", "asphalt"],
+    suspensionTravelMm: [20, 20, 25, 25],
+    onKerbLeft: false,
+    onKerbRight: false,
+    surface: "asphalt",
+    f12026: { absActive: o.abs === true, tcActive: false, carId: "nissan-r33-jgtc" },
+  } as unknown as CarTelemetry;
+}
+
+/** The page's force feedback client, with what it would send the bridge (or the WebHID wheel) kept */
+function client(hid = false) {
+  const c = new WheelFfbClient();
+  const sent: { t: string; f: number; k: number; a: number; s?: number[] }[] = [];
+  const hidOut: number[] = [];
+  const inner = c as unknown as { send(m: object): boolean; keepConnection(): void };
+  inner.send = (m) => {
+    sent.push(m as (typeof sent)[number]);
+    return true;
+  };
+  inner.keepConnection = () => {};
+  if (hid) c.hidSink = (f) => hidOut.push(f);
+  return { c, sent, hidOut };
+}
+const ffbWheel = { ...DEFAULT_WHEEL_SETTINGS, ffbEnabled: true, hidFfb: false, ffbFilterS: 0.05 };
+
+await check("ABS reaches the bridge while it works, at the ABS effect's level, and the helper line carries it (#17)", () => {
+  const { c, sent } = client();
+  let ms = 1000;
+  for (let i = 0; i < 5; i++, ms += 16) c.update(carAt({ torque: 0.1, abs: true, speedKmh: 120 }), ffbWheel, [], ms, true, "nissan-r33-jgtc");
+  const braking = sent.at(-1)!;
+  assert.equal(braking.a, ffbWheel.ffbAbs);
+  assert.ok(ffbWheel.ffbAbs > 0, "on by default");
+  assert.equal(helperLineOf(braking)?.split(" ")[3], ffbWheel.ffbAbs.toFixed(3));
+  c.update(carAt({ torque: 0.1, speedKmh: 120 }), ffbWheel, [], ms, true, "nissan-r33-jgtc");
+  assert.equal(sent.at(-1)!.a, 0, "none once it lets go");
+  c.dispose();
+});
+
+await check("a car held still keeps no corner's torque on the wheel: qualifying ends mid-corner, the grid waits (#5)", () => {
+  const { c, sent } = client();
+  let ms = 1000;
+  for (let i = 0; i < 30; i++, ms += 16) c.update(carAt({ torque: -0.7 }), ffbWheel, [], ms, true);
+  assert.ok(sent.at(-1)!.f < -0.3, `turning: ${sent.at(-1)!.f}`);
+  // On the grid the car isn't stepped: its telemetry is still the corner's, and the session says it isn't driving
+  for (let i = 0; i < 30; i++, ms += 16) {
+    c.update(carAt({ torque: -0.7, speedKmh: 0 }), ffbWheel, [], ms, false);
+    const p = sent.at(-1)!;
+    assert.ok(p.f === 0 && p.k === 0 && p.a === 0 && !p.s?.length, JSON.stringify(p));
+  }
+  c.dispose();
+});
+
+await check("a stop (session change, reset, teleport, pause) zeroes the wheel at once and forgets the filters (#5)", () => {
+  const { c, sent } = client();
+  let ms = 1000;
+  for (let i = 0; i < 30; i++, ms += 16) c.update(carAt({ torque: -0.7, abs: true }), ffbWheel, [], ms, true);
+  c.stop();
+  assert.deepEqual(sent.at(-1), { t: "f", f: 0, k: 0, a: 0 });
+  assert.equal(c.force, 0);
+  // The car is placed elsewhere, straight and still: its first frame's force is its own, with no filter tail
+  c.update(carAt({ torque: 0, speedKmh: 0 }), ffbWheel, [], ms + 16, true);
+  assert.equal(sent.at(-1)!.f, 0);
+  c.dispose();
+});
+
+await check("on the WebHID wheel a stop zeroes it there and opens nothing on the bridge (#5)", () => {
+  const { c, sent, hidOut } = client(true);
+  const hidWheel = { ...ffbWheel, hidFfb: true };
+  let ms = 1000;
+  for (let i = 0; i < 10; i++, ms += 16) c.update(carAt({ torque: 0.6 }), hidWheel, [], ms, true);
+  assert.ok(hidOut.some((f) => Math.abs(f) > 0.2), "the wheel was driven");
+  const before = sent.length;
+  c.stop();
+  assert.equal(hidOut.at(-1), 0);
+  assert.equal(sent.length, before, "a zero force to the bridge would open the wheel there");
+  c.update(carAt({ torque: 0.6, speedKmh: 0 }), hidWheel, [], ms, false);
+  assert.equal(hidOut.at(-1), 0, "held still");
+  c.dispose();
 });
 
 if (process.platform === "win32") {

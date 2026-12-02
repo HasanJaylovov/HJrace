@@ -1309,6 +1309,8 @@ export class DriveSession {
     /** Driving time since a hit put the car out in practice (s): the car starts a flying lap, repaired, after a moment */
     let practiceWreckS = 0;
     this.setRace = (next) => {
+      // A new session puts the car somewhere else: no force from the old one stays on the wheel (#5)
+      wheelFfb.stop();
       endQualifying();
       endTimeTrial();
       const prev = this.currentRace;
@@ -3177,6 +3179,7 @@ export class DriveSession {
       const playerPose = poseFromReplayCar(car);
       if (physics.restorePose) physics.restorePose(playerPose);
       else physics.teleportToDistance(targetS, playerPose.speedMs);
+      wheelFfb.stop();
       physics.invalidateLap?.();
       // Invalidate the current lap in LapRecorder & reconcile TrackLimitsMonitor watches for the rewound window
       lapRecorder.invalidateCurrentLap();
@@ -3238,6 +3241,7 @@ export class DriveSession {
     this.resetRun = (reason) => {
       if (disposed) return;
       runId++;
+      wheelFfb.stop();
       // The crew's tyres were for the run just ended: the car starts the next on the ones it had before its first stop
       if (preStopCompound !== null) {
         const own = preStopCompound;
@@ -4181,6 +4185,8 @@ export class DriveSession {
           : MP_CLOCK_UNSYNCED_FRAME
         : null;
       const mpFrozen = mpFrame !== null && mpFrame.phase !== "racing";
+      /** Whether the car is stepped this frame: one held still (a grid before the lights, an online session's wait) keeps its last telemetry */
+      let carStepped = true;
       const roomAi = roomAiHost.sync(mpRace, mpFrame, {
         mp: multiplayerSync,
         track,
@@ -4306,7 +4312,9 @@ export class DriveSession {
             : undefined;
         if (!coolDown.active) pitStop.filterInputs(inputs, Math.abs(physics.vxMs), effectiveLimiterMs);
         physics.speedLimiterMs = effectiveLimiterMs;
-        if (raceInWorker || (!aiField?.playerFrozen && !mpFrozen) || gridHeld) physics.step(dtSeconds, coolDown.active ? coolDown.inputs() : inputs);
+        // (the worker steps a frozen car no more than the page does)
+        carStepped = (!aiField?.playerFrozen && !mpFrozen) || gridHeld;
+        if (raceInWorker || carStepped) physics.step(dtSeconds, coolDown.active ? coolDown.inputs() : inputs);
         aiField?.update(dtSeconds);
         if (sessionPerf) frameSimMs = performance.now() - simStartMs;
         startupMonitor?.end("sim");
@@ -4356,13 +4364,14 @@ export class DriveSession {
         driverColor: settingsNow.profile.color,
         vehicle: vehicleNow,
       });
-      // Forces only while driving with the wheel: on a pad or the keyboard a plugged-in wheel stays limp
+      // Forces only while driving with the wheel: on a pad or the keyboard a plugged-in wheel stays limp, and so does it
+      // while the car is held still (its telemetry is the last frame it moved: a corner's torque at 0 km/h, #5)
       wheelFfb.update(
         physics.telemetry,
         settingsNow.wheel,
         pads,
         nowMs,
-        driving && settingsNow.device === "wheel",
+        driving && carStepped && settingsNow.device === "wheel",
         vehicleNow
       );
       // An AI race's standing, with the player's own pit stops on their line (the crew is the page's)
@@ -4615,6 +4624,7 @@ export class DriveSession {
               // No pit lane here: back on the road where it is, facing the right way, stopped
               physics.teleportToDistance(physics.sMeters, 0, 0);
             }
+            wheelFfb.stop();
             mpRace.lapClock.invalidateCurrentLap();
             localContactSafety.armSpawnProtection(nowMs);
           }
