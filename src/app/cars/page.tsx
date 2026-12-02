@@ -11,7 +11,6 @@ import { REPO_CAR_IDS } from "@/lib/hosted-content";
 import { homeQualityText } from "@/lib/home/quality";
 import { carModelSource } from "@/lib/model-source";
 import { DOCS_CONTROLS_URL, SITE_NAME } from "@/lib/site";
-import { text } from "@/lib/text";
 
 // Every listed car as a page that reads without any script, for search engines and anyone without the game running:
 // the home page's Cars section says the same only once the page runs. Built from the same list as the game's menus
@@ -39,7 +38,7 @@ function thumbOf(c: CarDefinition): string | null {
 
 export default function CarsPage() {
   // A copy that lists no car (a clone without the hosted content) says where they are
-  if (CARS.length === 0) return <HostedOnlyPage title={text("game.trackGate.noCarsTitle")} />;
+  if (CARS.length === 0) return <HostedOnlyPage missing="cars" />;
   const grade = homeQualityText().cars;
   return (
     <SitePage>

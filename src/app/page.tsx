@@ -20,7 +20,6 @@ import { carBoardTag } from "@/lib/cars/board-tag";
 import { LIVERY_CATEGORY_LABELS, liveriesForCar } from "@/lib/track-data";
 import { VEHICLE_MODEL_IDS, type LiveryConfig, type VehicleModelId } from "@/types/f1";
 import { REPO_CAR_IDS, REPO_TRACK_IDS } from "@/lib/hosted-content";
-import { text } from "@/lib/text";
 import outlines from "@/lib/home/circuit-outlines.json";
 import whatsNewJson from "@/lib/home/whats-new.json";
 import type { LapOutline } from "@/lib/home/lap-outline";
@@ -113,8 +112,8 @@ function boardCarsByVehicle(): Map<VehicleModelId, CarDefinition[]> {
 /** The home page: the game's circuits, cars and press, with Drive into the game at /play */
 export default function HomePage() {
   // A copy with nothing to drive (a clone without the hosted content) says where the game is played
-  if (CIRCUIT_VENUES.length === 0) return <HostedOnlyPage title={text("game.trackGate.noCircuitsTitle")} />;
-  if (CARS.length === 0) return <HostedOnlyPage title={text("game.trackGate.noCarsTitle")} />;
+  if (CIRCUIT_VENUES.length === 0) return <HostedOnlyPage missing="circuits" />;
+  if (CARS.length === 0) return <HostedOnlyPage missing="cars" />;
   const missing = CIRCUIT_VENUES.flatMap((v) => v.layouts.filter((t) => !OUTLINES[t.id]).map((t) => t.id));
   if (missing.length) console.warn(`Home page: no outline for ${missing.join(", ")} (npm run home-outlines)`);
   const articles = coverage();
