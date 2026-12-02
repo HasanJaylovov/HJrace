@@ -55,6 +55,8 @@ export const MAX_SUSTAINED_ACCEL_G: Readonly<Record<VehicleModelId, number>> = {
   "f1-2007": 1.9,
   "lc-lmdh": 1.9,
   "amg-gt3": 1.1,
+  // No board laps yet: the GT3's limit, with its ≈ 7 % more power for its weight
+  "bmw-m6-gt3": 1.2,
   "mtr-496r": 1.3,
   "nissan-r33-jgtc": 1.2,
   "nissan-r32-jtcc": 1.0,

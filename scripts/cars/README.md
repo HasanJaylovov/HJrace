@@ -62,7 +62,7 @@ node --max-old-space-size=12288 scripts/cars/port_qvist_f1.mjs path/to/f1_2026_c
 
 # Assetto Corsa Car Porter (`port_ac_car.py`)
 
-`scripts/cars/port_ac_car.py` converts an Assetto Corsa car (its main `.kn5` plus one skin) into the same `CAR` / `BODY` / `STEER` / `WHEEL_xx` layout. Each car has a preset in `PRESETS`: its material table, the nodes and materials it leaves out, the skin files that override the kn5's, how its tyre meshes and spinning parts are named, and its windscreen. The Suzuki Liana 1.6 (`liana`) and the MTRacing 496R (`mtr-496r`) have hand-written material tables; gregsediting's Nissans (`nissan-r33-jgtc`, `nissan-r32-jtcc`) and Pfalzdriver's BMW M1 Procar (`bmw-m1-procar`), Volkswagen Scirocco GTX 16V (`vw-scirocco-gtx`) and Porsche 934 Turbo RSR (`porsche-934-rsr`) are `auto` presets (below). The kn5 reader, the hierarchy split and the paint bake are generic AC.
+`scripts/cars/port_ac_car.py` converts an Assetto Corsa car (its main `.kn5` plus one skin) into the same `CAR` / `BODY` / `STEER` / `WHEEL_xx` layout. Each car has a preset in `PRESETS`: its material table, the nodes and materials it leaves out, the skin files that override the kn5's, how its tyre meshes and spinning parts are named, and its windscreen. The Suzuki Liana 1.6 (`liana`) and the MTRacing 496R (`mtr-496r`) have hand-written material tables; gregsediting's Nissans (`nissan-r33-jgtc`, `nissan-r32-jtcc`) and Pfalzdriver's BMW M1 Procar (`bmw-m1-procar`), Volkswagen Scirocco GTX 16V (`vw-scirocco-gtx`) and Porsche 934 Turbo RSR (`porsche-934-rsr`) are `auto` presets (below); vityaz's BMW M6 GT3 (`bmw-m6-gt3`) has no preset at all and takes the automatic one the porter works out from the car (`auto_preset`), plus its `AUTO_EXTRAS` (shift lights a script drives, which `digital_instruments.ini` doesn't list). The kn5 reader, the hierarchy split and the paint bake are generic AC.
 
 ```bash
 uv run --python 3.14 --no-project --with numpy --with pillow \
@@ -116,7 +116,12 @@ the kn5's regardless of case, as AC does.
 ## Livery parts and animation poses
 
 Some mods change parts as well as paint per skin (a skin's `ext_config.ini` `[MODEL_REPLACEMENT_*]` hides kn5 nodes and
-inserts `extension/*.kn5` files), or keep parts that the setup's wing animations scale out of sight. A preset can say:
+inserts `extension/*.kn5` files), or keep parts that the setup's wing animations scale out of sight. A skin's ACTIVE
+sections count together (one may only hide nodes, another only insert a model); a node filter's `?` stands for any run of
+characters (`lumirank?`); an inserted kn5 is looked for in the skin's folder, then the car's `extension/`, and goes in
+the node `INSERT_IN` names or beside the one `INSERT_AFTER` names. The M6 GT3's two skins each swap their own set of
+dash and lighting parts this way, so neither is the `base` set (the kn5 as it is, which a car with no livery shows). A
+preset can say:
 
 - `parts`: kn5 node → part name; the node's subtree becomes a node of its own, `PART_<name>` under `BODY` (one mesh per
   material), instead of joining the body's per-material meshes;
@@ -135,6 +140,12 @@ uv run ... port_ac_car.py <...>/wsc_legends_chaparral_2d_66 public/cars/chaparra
   --kn5 chaparral_2d.kn5 --skins-out public/cars/chaparral-2d/skins
 uv run ... port_ac_car.py <...>/wsc_legends_chaparral_2d_67 public/cars/chaparral-2d-67/model/chaparral-2d-67.glb \
   --kn5 chaparral_2d_67.kn5 --skins-out public/cars/chaparral-2d-67/skins
+```
+
+```bash
+# the M6 GT3: no preset; its kn5 isn't named after its folder
+uv run ... port_ac_car.py <...>/bm_bmw_m6_gt3 public/cars/bmw-m6-gt3/model/bmw-m6-gt3.glb \
+  --kn5 m6_gt3.kn5 --skins-out public/cars/bmw-m6-gt3/skins
 ```
 
 ```bash

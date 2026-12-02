@@ -58,6 +58,13 @@ check(
     )
 );
 check(
+  "vityaz's M6 GT3: the Boosty first and as the link, the mod's co-maker named in the note",
+  !hosted("bmw-m6-gt3") ||
+    ((s) => s.author === "vityaz" && s.support?.url === "https://boosty.to/9nepe/donate" && s.url === "https://boosty.to/9nepe/donate" && s.note?.includes("Bonny") === true)(
+      carModelSource(carById("bmw-m6-gt3"))
+    )
+);
+check(
   "NPanic's Chaparrals: the team's PayPal (Pasta's) first, the name to the OverTake profile, the title to the mod, every creator named",
   !hosted("chaparral-2d", "chaparral-2d-67") ||
     (["chaparral-2d", "chaparral-2d-67"] as const).every((id) => {

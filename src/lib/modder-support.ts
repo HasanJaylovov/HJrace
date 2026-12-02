@@ -29,6 +29,8 @@ export const MODDER_SUPPORT: Readonly<Record<string, SupportLink>> = {
   // The Chaparral 2D team's donations go to Pasta, their finances (NPanic's word)
   NPanic: { url: "https://www.paypal.com/paypalme/williampasta", via: "PayPal" },
   sagatron918: { url: "https://www.paypal.me/SagarNaikB", via: "PayPal" },
+  // The link vityaz asked the credit to carry
+  vityaz: { url: "https://boosty.to/9nepe/donate", via: "Boosty" },
   // The link in the credit their LC-LMDH engine sound asks for
   bimbalanch: { url: "https://ko-fi.com/bimbalanch", via: "Ko-fi" },
 };

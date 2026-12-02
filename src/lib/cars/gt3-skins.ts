@@ -111,3 +111,24 @@ export const BMW_M4_GT3_SKINS: readonly CarSkin[] = [
     useModelPaint: true,
   },
 ];
+
+/**
+ * BMW M6 GT3 liveries, from vityaz's mod's own skins (scripts/cars/port_ac_car.py --skins-out writes
+ * public/cars/bmw-m6-gt3/skins/skins.json): its test car, and the same car with its endurance lights and dash
+ */
+export const BMW_M6_GT3_SKINS: readonly CarSkin[] = [
+  {
+    id: "m6",
+    name: "Test car",
+    swatch: ["#383838", "#989898"],
+    files: [],
+    variant: "m6",
+  },
+  {
+    id: "m6_endu",
+    name: "Test car · endurance",
+    swatch: ["#383838", "#989898"],
+    files: ["int_decal_dash.png"],
+    variant: "endu",
+  },
+];

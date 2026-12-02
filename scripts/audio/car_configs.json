@@ -854,5 +854,37 @@
         "sourceDescription": "Cimmerian Iter's F1 2007 mod for Assetto Corsa, Spyker F8-VII sound (content/cars/cim_2007_spyker/sfx/cim_2007_spyker.bank), used with permission"
       }
     }
+  },
+  "bmw-m6-gt3": {
+    "outDir": "public/cars/bmw-m6-gt3/audio",
+    "limiterRpm": 7000,
+    "idleRpm": 2100,
+    "sourceDescription": "vityaz's BMW M6 GT3 mod for Assetto Corsa (content/cars/bm_bmw_m6_gt3/sfx/bm_bmw_m6_gt3.bank), used with permission",
+    "intBank": "librecorsa-src/bm_bmw_m6_gt3/sfx/bm_bmw_m6_gt3.bank",
+    "rawPcm16": true,
+    "engineFromBank": {
+      "int": { "event": "engine_int", "auto": true, "fixed": { "Event Cone Angle": 0, "Distance": 1.5 } },
+      "ext": { "event": "engine_ext", "auto": true, "fixed": { "Event Cone Angle": 0, "Distance": 3.25 } },
+      "foldStereo": true,
+      "trackEffects": true,
+      "busPitch": true,
+      "levelDb": 2.5
+    },
+    "eventsFromBank": {
+      "transmission": { "event": "transmission", "speedParam": "drivetrain_speed" },
+      "gear": { "int": "gear_int", "ext": "gear_ext" },
+      "backfire": { "int": "backfire_int", "ext": "backfire_ext" },
+      "trackEffects": true,
+      "deriveLimiter": true,
+      "spatialDb": { "transmission": -6.27, "gear_int": -4.45, "gear_ext": -0.95, "backfire_int": 4.4, "backfire_ext": -1.04 }
+    },
+    "soundsIni": {
+      "backfire": { "maxGas": 0.4, "minRpm": 4750, "maxRpm": 12000, "triggerGas": 0.8, "volumeIn": 1.0, "volumeOut": 0.8 }
+    },
+    "skid": { "int": "Skid#16", "ext": "skid_ext_mono#12" },
+    "tractionControl": "traction_control_1#1",
+    "manifestExtras": {
+      "shift": { "style": "sequential", "cutS": 0.063, "throttleCut": true, "blip": { "level": 0.6, "riseS": 0.02, "holdS": 0.035, "endS": 0.09 } }
+    }
   }
 }

@@ -397,6 +397,17 @@ const CAR_PROFILE_OVERRIDES: Partial<Record<CarId, Partial<HeadlightProfile>>> =
     ]),
     measured: true,
   },
+  "bmw-m6-gt3": {
+    halfWidthM: 0.64,
+    heightM: 0.53,
+    frontZM: 2.15,
+    rearHalfWidthM: 0.68,
+    rearHeightM: 0.72,
+    rearZM: -2.31,
+    flareSizeM: 0.26,
+    rearFlareSizeM: 0.18,
+    measured: true,
+  },
   "porsche-934-rsr": {
     halfWidthM: 0.63,
     heightM: 0.63,

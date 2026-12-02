@@ -3283,8 +3283,12 @@ export class VehiclePhysics {
           if (this.mguHPowerW <= 0) this.mguHPowerW = -motorW;
         }
       } else {
-        const tau = baseTarget > this.turboBoost ? (turbo.spoolUpS * turbo.spoolRefRpm) / Math.max(this.rpm, this.config.engine.idleRpm) : turbo.spoolDownS;
-        this.turboBoost += (baseTarget - this.turboBoost) * Math.min(1, dt / tau);
+        // Anti-lag holds the rotor at its floor while the throttle is shut in gear
+        const al = turbo.antiLag;
+        const plate = Math.max(this.icePlate, this.iceArbPlate);
+        const target = al && !this.electricOnly && this.gear > 0 && this.rpm > al.minRpm && plate < al.belowPlate ? Math.max(baseTarget, al.boost) : baseTarget;
+        const tau = target > this.turboBoost ? (turbo.spoolUpS * turbo.spoolRefRpm) / Math.max(this.rpm, this.config.engine.idleRpm) : turbo.spoolDownS;
+        this.turboBoost += (target - this.turboBoost) * Math.min(1, dt / tau);
       }
       this.turboBoostBar = 1 + (turbo.displayMaxBoostBar * this.turboBoost) / turbo.maxBoost;
     } else {

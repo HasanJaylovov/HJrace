@@ -564,6 +564,21 @@ const Credits: React.FC = () => {
               · used with permission
             </CreditRow>
           ) : null}
+          {carListed("bmw-m6-gt3") ? (
+            <CreditRow title="BMW M6 GT3">
+              Model, liveries, sound and physics of the BMW M6 GT3 by vityaz{" "}
+              {store ? null : (
+                <>
+                  (
+                  <a href="https://boosty.to/9nepe/donate" target="_blank" rel="noreferrer" className={linkClass}>
+                    Boosty
+                  </a>
+                  ){" "}
+                </>
+              )}
+              · used with permission. Made with Bonny
+            </CreditRow>
+          ) : null}
           {carListed("liana") ? (
             <CreditRow title="Suzuki Liana">
               Physics from &ldquo;Physics reworked for Top Gear Liana 1.6 GLX&rdquo; (
