@@ -2073,7 +2073,10 @@ export class DriveSession {
       const lobbyPlayers = multiplayerSync.lobby?.players;
       if (lobbyPlayers && lobbyPlayers.length > 0) {
         const localId = multiplayerSync.localPeerId;
-        void nameplateBadges.syncNames(lobbyPlayers.filter((p) => p.peerId !== localId).map((p) => p.name));
+        const others = lobbyPlayers.filter((p) => p.peerId !== localId);
+        void nameplateBadges.syncNames(others.map((p) => p.name));
+        // Their cars' models before the grid, not on it (each fetched once)
+        visualFx.preloadOpponents(others);
       }
     };
     const nameplateBadgeTimer = window.setInterval(syncNameplateBadges, 1000);
