@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import Link from "next/link";
 import { CatalogueCredit } from "@/components/home/CatalogueCredit";
+import { HostedOnlyPage } from "@/components/home/HostedOnlyPage";
 import { LEAD, READ, SiteIntro, SitePage, SiteSection, TEXT_LINK } from "@/components/home/SitePage";
 import { withBasePath } from "@/lib/base-path";
 import { CAR_CLASSES, CARS, carThumbUrl, type CarDefinition } from "@/lib/cars/car-registry";
@@ -28,7 +29,7 @@ export const metadata: Metadata = {
   twitter: { card: "summary_large_image", title: `Cars | ${SITE_NAME}`, description: DESCRIPTION },
 };
 
-/** The car's picture, or null when this copy has none (the repository's own cars keep theirs in git; hosted cars' come from the asset bucket) */
+/** The car's picture, or null when this copy has none (a repository car would keep its own in git, and there are none now; hosted cars' come from the asset bucket) */
 function thumbOf(c: CarDefinition): string | null {
   const url = carThumbUrl(c.id);
   if (REPO_CAR_IDS.has(c.id) && !existsSync(join(process.cwd(), "public", url))) return null;
@@ -36,6 +37,8 @@ function thumbOf(c: CarDefinition): string | null {
 }
 
 export default function CarsPage() {
+  // A copy that lists no car (a clone without the hosted content) says where they are
+  if (CARS.length === 0) return <HostedOnlyPage missing="cars" />;
   const grade = homeQualityText().cars;
   return (
     <SitePage>

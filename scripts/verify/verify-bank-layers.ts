@@ -444,7 +444,7 @@ async function bankOwnMix(): Promise<void> {
 async function main() {
   mixingMaths();
   await bankWithoutSections();
-  await bankWithSections("the LC25 Prototype's, in the repository", "/cars/lc25/audio/", { required: true, viewTone: true });
+  await bankWithSections("the LC25 Prototype's", "/cars/lc25/audio/", { required: false, viewTone: true });
   // Its Engine Lab engine renders the cockpit and the outside itself, with no tone stage on top
   await bankWithSections("the LC-LMDH's", "/cars/lc-lmdh/audio/", { required: false, viewTone: false });
   wakingLoops();

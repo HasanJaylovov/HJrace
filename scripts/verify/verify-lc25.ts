@@ -5,7 +5,8 @@
  *  3. Rest stability, gearbox shift plateau, 3-phase diff, rear-only DRS, aero packages, braking, ride heights, FFB headroom & cornering stability
  *  4. Multi-lap thermal/brake/pressure/wear balance & Nuzzi rain-tyre water-clearing + thermal windows
  *  5. AI flying laps on RISE Motordrome (repo) + 2025 OpenF1 Spielberg / Monaco telemetry checks (when track files exist locally)
- *  6. 3D model (`public/cars/lc25/model/lc25.glb`) rig, DRS hinge, tyre, steering wheel and size invariants
+ *  6. 3D model (`public/cars/lc25/model/lc25.glb`) rig, DRS hinge, tyre, steering wheel and size invariants (the model is
+ *     hosted on librecorsa.org with the car's sound: `npm run fetch-dev-content` fetches it, and a copy without it skips this)
  *
  * Run: npx tsx scripts/verify/verify-lc25.ts
  */
@@ -13,7 +14,7 @@ import '../lib/needs-rise';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import * as THREE from 'three';
-import { carById, carOvertakingRules, carTakesLivery } from '../../src/lib/cars/car-registry';
+import { anyCarById, carOvertakingRules, carTakesLivery } from '../../src/lib/cars/car-registry';
 import { VEHICLE_MODELS } from '../../src/lib/cars/vehicle-models';
 import { LC25_CAR_CONFIG, LC25_FUEL_FLOW_CURVE_KGS } from '../../src/lib/sim/f12025-car/Lc25Config';
 import { createLc25Sim } from '../../src/lib/sim/f12025-car/Lc25Sim';
@@ -28,6 +29,7 @@ import { aiTrackFor } from '../../src/lib/sim/ai/ai-track';
 import { carLimitsFor } from '../../src/lib/sim/ai/ggv';
 import { makeDrivePlan } from '../../src/lib/sim/ai/drive-plan';
 import { stepSteer, steadyRamp } from '../lib/handling-tests';
+import { noteSkip } from '../lib/hosted-files';
 
 let passed = 0;
 let failed = 0;
@@ -43,7 +45,8 @@ const flat = new FlatGroundQuery(0);
 console.log('1. FIA 2025 Regulations, Registry & Config Invariants');
 {
   const cfg = LC25_CAR_CONFIG;
-  const def = carById('lc25');
+  // The registry's entry, listed in this copy or not (it is hosted: NEXT_PUBLIC_HOSTED_CONTENT=1 or npm run dev lists it)
+  const def = anyCarById('lc25')!;
   const model = VEHICLE_MODELS.lc25;
   check('Registry entry is LC25 Prototype (2025, F1, own physics)', def.id === 'lc25' && def.year === 2025 && def.classId === 'f1' && def.quality === 'own', def.title);
   check('LC25 uses LibreCorsa procedural F1 liveries', carTakesLivery('lc25'));
@@ -590,8 +593,10 @@ console.log('\n5. AI Flying Laps & 2025 OpenF1 Circuit Benchmarks');
 }
 
 console.log('\n6. 3D Model Rig & Compression Invariants (public/cars/lc25/model/lc25.glb)');
-{
-  const glbPath = path.join('public', 'cars', 'lc25', 'model', 'lc25.glb');
+const LC25_GLB = path.join('public', 'cars', 'lc25', 'model', 'lc25.glb');
+if (!existsSync(LC25_GLB)) noteSkip('the LC25 model checks', LC25_GLB);
+else {
+  const glbPath = LC25_GLB;
   check('lc25.glb exists and is <= 2.5 MB', existsSync(glbPath) && statSync(glbPath).size <= 2.5 * 1024 * 1024, `${(statSync(glbPath).size / (1024 * 1024)).toFixed(2)} MB`);
   const buf = readFileSync(glbPath);
   const json = JSON.parse(buf.subarray(20, 20 + buf.readUInt32LE(12)).toString('utf8')) as {

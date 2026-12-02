@@ -1,7 +1,7 @@
 # The checks a pull request has to pass: the same typecheck and verify suites a push to main runs before it deploys
 # (deploy-pages.yml), plus the static build. A pull request from a fork gets no secrets, and none are needed: a
-# checkout has only the LC25 Prototype, the suites drive on RISE Motordrome and the LC26 fetched from librecorsa.org,
-# and they skip what needs the other hosted cars and circuits.
+# checkout has no car and no circuit, the suites drive on RISE Motordrome, the LC26 and the LC25 fetched from
+# librecorsa.org, and they skip what needs the other hosted cars and circuits.
 name: Checks
 
 on:
@@ -37,7 +37,7 @@ jobs:
 
       # Hosted on librecorsa.org, not in the checkout: most suites drive on RISE Motordrome. If the site can't be
       # reached, those suites skip and the step's warning says why
-      - name: Fetch RISE Motordrome and the LC26
+      - name: Fetch RISE Motordrome, the LC26 and the LC25
         run: npm run fetch-dev-content
         continue-on-error: true
         env:

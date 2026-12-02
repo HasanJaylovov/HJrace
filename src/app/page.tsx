@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { HomeHub } from "@/components/home/HomeHub";
-import { LEAD, READ, SiteIntro, SitePage, TEXT_LINK } from "@/components/home/SitePage";
+import { HostedOnlyPage } from "@/components/home/HostedOnlyPage";
 import type { HomeData, HomeLivery, HomeVenueHero, WhatsNewDay } from "@/components/home/home-data";
 import { withBasePath } from "@/lib/base-path";
 import {
@@ -19,7 +19,7 @@ import {
 import { carBoardTag } from "@/lib/cars/board-tag";
 import { LIVERY_CATEGORY_LABELS, liveriesForCar } from "@/lib/track-data";
 import { VEHICLE_MODEL_IDS, type LiveryConfig, type VehicleModelId } from "@/types/f1";
-import { HOSTED_ORIGIN, REPO_CAR_IDS, REPO_TRACK_IDS } from "@/lib/hosted-content";
+import { REPO_CAR_IDS, REPO_TRACK_IDS } from "@/lib/hosted-content";
 import outlines from "@/lib/home/circuit-outlines.json";
 import whatsNewJson from "@/lib/home/whats-new.json";
 import type { LapOutline } from "@/lib/home/lap-outline";
@@ -34,8 +34,9 @@ import { CIRCUIT_TYPE_LABELS, CIRCUIT_VENUES, DEFAULT_TRACK_ID, VENUE_HERO_WIDTH
 const OUTLINES = outlines as unknown as Record<string, LapOutline>;
 
 /**
- * A car's picture, or null when this copy has none. The repository's own cars keep theirs in the repository, so a
- * missing file means there is no picture; a hosted car's is served from the asset bucket, not from this folder.
+ * A car's picture, or null when this copy has none. A repository car would keep its own in the repository, so a
+ * missing file would mean there is no picture (there are none now); a hosted car's is served from the asset bucket, not
+ * from this folder.
  */
 function variantThumbOf(id: CarId, url: string): string | null {
   if (REPO_CAR_IDS.has(id) && !existsSync(join(process.cwd(), "public", url))) return null;
@@ -108,34 +109,11 @@ function boardCarsByVehicle(): Map<VehicleModelId, CarDefinition[]> {
   return byVehicle;
 }
 
-/**
- * A copy that lists no circuit: a static export of a clone, without the hosted files (`hosted-content.ts`). It has
- * nothing to drive, so it says where the game is played.
- */
-function NoCircuitsHome() {
-  return (
-    <SitePage action={null}>
-      <SiteIntro title="No circuits in this copy">
-        <p className={LEAD}>
-          LibreCorsa&apos;s circuits, RISE Motordrome among them, and most of its cars are served on librecorsa.org only:
-          a copy of the repository doesn&apos;t carry them.
-        </p>
-        <p className={READ}>
-          Play the game at{" "}
-          <a href={`${HOSTED_ORIGIN}/play`} className={TEXT_LINK}>
-            librecorsa.org
-          </a>
-          . To work on it, <code>npm run dev</code> drives RISE Motordrome and the LC26 with their files fetched from
-          there; the README says more.
-        </p>
-      </SiteIntro>
-    </SitePage>
-  );
-}
-
 /** The home page: the game's circuits, cars and press, with Drive into the game at /play */
 export default function HomePage() {
-  if (CIRCUIT_VENUES.length === 0) return <NoCircuitsHome />;
+  // A copy with nothing to drive (a clone without the hosted content) says where the game is played
+  if (CIRCUIT_VENUES.length === 0) return <HostedOnlyPage missing="circuits" />;
+  if (CARS.length === 0) return <HostedOnlyPage missing="cars" />;
   const missing = CIRCUIT_VENUES.flatMap((v) => v.layouts.filter((t) => !OUTLINES[t.id]).map((t) => t.id));
   if (missing.length) console.warn(`Home page: no outline for ${missing.join(", ")} (npm run home-outlines)`);
   const articles = coverage();

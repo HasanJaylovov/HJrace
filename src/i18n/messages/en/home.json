@@ -1,4 +1,8 @@
 {
+  "hostedOnly": {
+    "lead": "LibreCorsa's circuits and cars, RISE Motordrome and the LC26 and LC25 Prototypes among them, are served on librecorsa.org only: a copy of the repository doesn't carry them.",
+    "read": "Play the game at <site>librecorsa.org</site>. To work on it, <code>npm run dev</code> drives RISE Motordrome, the LC26 and the LC25 with their files fetched from there; the README says more."
+  },
   "notice": {
     "back": "Back to home",
     "notFound": {

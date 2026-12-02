@@ -1,8 +1,8 @@
 /**
- * What a copy of the game can list. The repository carries one car, the LC25 Prototype (its body, liveries and sound
- * in `public/cars/lc25/`), and no circuit: every other car and every circuit, RISE Motordrome and the LC26 Prototype
- * among them, lives on librecorsa.org only, in the librecorsa-assets R2 bucket, which `cloudflare/worker.js` serves from
- * the same paths. So a clone lists just what it has, and the deploy (`.github/workflows/deploy-pages.yml`) sets
+ * What a copy of the game can list. The repository carries no car and no circuit: every one, RISE Motordrome and the
+ * LC26 and LC25 Prototypes among them, lives on librecorsa.org only, in the librecorsa-assets R2 bucket, which
+ * `cloudflare/worker.js` serves from the same paths. So a build of a clone lists nothing (its pages say where the game
+ * is played), `npm run dev` lists the few below, and the deploy (`.github/workflows/deploy-pages.yml`) sets
  * `NEXT_PUBLIC_HOSTED_CONTENT=1` to list everything. Set it in `.env.local` too if you have the hosted files in
  * `public/` (they are gitignored).
  */
@@ -28,19 +28,19 @@ export const HOSTED_ORIGIN = "https://librecorsa.org";
 
 const hostedListed = (id: string): boolean => HOSTED_LISTED && (HOSTED_ALLOW === null || HOSTED_ALLOW.has(id));
 
-/** The cars in the repository */
-export const REPO_CAR_IDS: ReadonlySet<string> = new Set(["lc25"]);
+/** The cars in the repository: none, every one is hosted */
+export const REPO_CAR_IDS: ReadonlySet<string> = new Set([]);
 
 /** The circuits in the repository: none, every one is hosted */
 export const REPO_TRACK_IDS: ReadonlySet<string> = new Set([]);
 
 /**
- * What `npm run dev` lists beyond the repository's own: RISE Motordrome and the LC26, so a contributor can drive the
- * game from a clone. The dev server fetches their files from librecorsa.org when they aren't in `public/`
+ * What `npm run dev` lists beyond the repository's own: RISE Motordrome, the LC26 and the LC25, so a contributor can
+ * drive the game from a clone. The dev server fetches their files from librecorsa.org when they aren't in `public/`
  * (`next.config.ts`, which names their folders). Never in a build, nor in a script (no NODE_ENV of "development").
  */
 const DEV_LISTED_IDS: ReadonlySet<string> = new Set(
-  process.env.NODE_ENV === "development" ? ["rwanda_official_short", "rwanda_official", "lc26"] : []
+  process.env.NODE_ENV === "development" ? ["rwanda_official_short", "rwanda_official", "lc26", "lc25"] : []
 );
 
 /** Whether this copy lists a car */

@@ -469,6 +469,8 @@
   "trackGate.noCircuitsTitle": "Heading of a full screen shown instead of the game when this copy of it has no circuit at all (a copy of the source code built without the circuits, which are hosted on the website). Copy = copy of the game.",
   "trackGate.noCircuits": "Text under trackGate.noCircuitsTitle: the circuits are served from the website librecorsa.org only (keep the address as it is), so the player should play there.",
   "trackGate.playOnSite": "Button under trackGate.noCircuits: opens the game on the website. Keep librecorsa.org as it is.",
+  "trackGate.noCarsTitle": "Heading of a full screen shown instead of the game when this copy of it has no car at all (a copy of the source code built without the cars, which are hosted on the website). Copy = copy of the game.",
+  "trackGate.noCars": "Text under trackGate.noCarsTitle: the cars are served from the website librecorsa.org only (keep the address as it is), so the player should play there. The button under it is trackGate.playOnSite.",
   "trackGate.firstLoadFailedTitle": "Heading of a full screen shown when the first circuit could not be downloaded (no internet connection), so the game cannot start.",
   "trackGate.firstLoadFailed": "Text under trackGate.firstLoadFailedTitle, above the Try again button (trackGate.retry).",
   "trackGate.retry": "Button: downloads the circuit again after it failed to load.",

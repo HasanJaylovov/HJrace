@@ -59,7 +59,7 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      # As the site ships them (deploy-pages.yml): the cars' GLBs meshopt-compressed
+      # As the site ships them (deploy-pages.yml): any car GLB in public/ meshopt-compressed (a checkout carries none)
       - name: Compress models
         run: node scripts/cars/compress-car-glb.mjs --all
 

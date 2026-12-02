@@ -4,27 +4,26 @@
  * here as Node has them) to the same bytes, and the game's GLTFLoader (render/gltf-loader.ts) must load a sealed model
  * as it loads the plain one.
  *
- * 1. Round trip: random bytes, an empty file, a 5 MB file (several decompression slices) and the LC25's GLB, sealed
+ * 1. Round trip: random bytes, an empty file, a 5 MB file (several decompression slices) and a GLB (MODEL), sealed
  *    by the Node side and opened by the game's side, byte for byte; and the Node side opens its own.
  * 2. Plain passthrough: a file without the seal's magic comes back as the same buffer, untouched.
  * 3. Wrong key, no key, damaged files (a flipped ciphertext byte, a flipped IV byte, a flipped key id, a cut-off end) and a
  *    newer format each fail with their SealedContentError, never with a wrong result.
  * 4. The key's mask (next.config.ts to the bundle) gives the keys back and doesn't carry them as written; a key of the
  *    wrong size stops the build.
- * 5. The loader: the LC25 sealed and plain load to the same scene (nodes, vertices); a sealed model in a build without
+ * 5. The loader: the GLB sealed and plain load to the same scene (nodes, vertices); a sealed model in a build without
  *    the key fails its load with the reason.
  * 6. Browsers without DecompressionStream (three's fflate) open it the same.
  *
  *   npx tsx scripts/verify/verify-sealed-content.ts
  */
 import { randomBytes } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import * as THREE from "three";
 import type { GLTFParser } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { CARS } from "../../src/lib/cars/car-registry";
+import { anyCarById, BUILT_IN_CAR_IDS, type CarDefinition, type CarId } from "../../src/lib/cars/car-registry";
 import { maskContentKeys, unmaskContentKeys } from "../../src/lib/content-key-mask";
-import { REPO_CAR_IDS } from "../../src/lib/hosted-content";
 import { importContentKeys, isSealed, openSealed, SealedContentError, type SealedProblem } from "../../src/lib/sealed-content";
 // The Node side, as upload-hosted.mjs uses it
 import * as node from "../lib/content-seal.mjs";
@@ -36,7 +35,12 @@ function check(name: string, ok: boolean, detail = ""): void {
 }
 
 const ROOT = path.join(__dirname, "..", "..");
+/**
+ * The model the checks seal and load: the LC25's, a meshopt-compressed car as the site serves it, where this copy has it
+ * (it is hosted on librecorsa.org, with the car), else the AM26 steering wheel's source model, in the repository
+ */
 const LC25 = path.join(ROOT, "public/cars/lc25/model/lc25.glb");
+const MODEL = existsSync(LC25) ? { file: LC25, what: "the LC25's GLB" } : { file: path.join(ROOT, "scripts/cars/sources/am26-steering-wheel.glb"), what: "the AM26 wheel's GLB" };
 
 /** A fresh ArrayBuffer holding just these bytes, as a download arrives (a Buffer's own slice() shares its pool) */
 const arrayBufferOf = (b: Uint8Array): ArrayBuffer => {
@@ -109,14 +113,15 @@ async function main(): Promise<void> {
   const ring = await importContentKeys([new Uint8Array(key)]);
 
   // 1. Round trip
-  const glb = readFileSync(LC25);
+  console.log(`The model: ${path.relative(ROOT, MODEL.file)}`);
+  const glb = readFileSync(MODEL.file);
   const compressible = Buffer.alloc(5 * 1024 * 1024);
   for (let i = 0; i < compressible.length; i++) compressible[i] = (i * 7 + (i >> 9)) & 0xff;
   const samples: [string, Buffer][] = [
     ["random bytes (64 KB)", randomBytes(64 * 1024)],
     ["an empty file", Buffer.alloc(0)],
     ["5 MB, several decompression slices", compressible],
-    ["the LC25's GLB", glb],
+    [MODEL.what, glb],
   ];
   for (const [what, plain] of samples) {
     const sealed = node.seal(plain, key);
@@ -197,7 +202,7 @@ async function main(): Promise<void> {
   const sealedScene = (await createGltfLoader().register(standInImages).parseAsync(arrayBufferOf(sealedGlb), "")).scene;
   const a = shape(plainScene);
   const b = shape(sealedScene);
-  check("The loader loads the sealed LC25 to the same scene as the plain one", a.names === b.names && a.vertices === b.vertices && a.vertices > 0, `${a.vertices} vertices`);
+  check(`The loader loads ${MODEL.what} sealed to the same scene as the plain one`, a.names === b.names && a.vertices === b.vertices && a.vertices > 0, `${a.vertices} vertices`);
   const foreign = node.seal(glb, keyApartFrom(key, otherKey));
   const foreignLoad = await reason(createGltfLoader().register(standInImages).parseAsync(arrayBufferOf(foreign), ""));
   check("A model sealed with a key the build doesn't have fails its load with the reason", foreignLoad === "wrong-key");
@@ -215,11 +220,11 @@ async function main(): Promise<void> {
 
   // 7. Models made from Creative Commons models stay plain: a CC 4.0 licence doesn't allow sealing them
   // A car without its own model wears the LC26's body, or the LC25's (as drive-session.ts picks it)
-  const modelOf = (car: (typeof CARS)[number]): string =>
+  const modelOf = (car: CarDefinition): string =>
     (car.modelUrl ?? (car.physics === "lc25" ? "/cars/lc25/model/lc25.glb" : "/cars/f12026/model/f12026.glb")).replace(/^\//, "");
   const ccFolders = new Set<string>();
-  for (const car of CARS) {
-    if (car.mod || REPO_CAR_IDS.has(car.id)) continue;
+  // Every car of the game's own, listed in this copy or not: each is hosted
+  for (const car of [...BUILT_IN_CAR_IDS].map((id) => anyCarById(id as CarId)!)) {
     const model = modelOf(car);
     const cc = [car.credit.license, car.modelSource?.license].some((l) => l?.startsWith("CC BY"));
     if (cc) ccFolders.add(`${model.split("/").slice(0, 2).join("/")}/`);
