@@ -1264,6 +1264,7 @@ const _apLookSample: TrackSamplePoint = createTrackSampleBuffer();
 /** Where the physics is on the lap (`locateProgress`): only its distance is read */
 const _progressProj: TrackProjectionResult = { sample: createTrackSampleBuffer(), s: 0, lateralOffset: 0, distSq: 0 };
 const _offTrackProbeHit = createGroundHit();
+const _treadEdges = new Float64Array(4);
 const _planSpeedOut = { v: 0, pedalFF: 0 };
 
 /**
@@ -4146,6 +4147,25 @@ export class F12026CarSim implements SimulatorCar {
         if (surfaceValidAt(hit, wx, wz)) {
           allOff = false;
           break;
+        }
+      }
+    }
+    // A tyre is off only once its whole tread is past the edge (the standard rule: no part of the car touching the
+    // track). Judged at the centre alone, half a tyre over the white line counted as off, and so did a tyre across
+    // the narrow strip some circuits' colliders leave between the road and the kerb
+    if (anyGrounded && allOff) {
+      const activeGround = this.vehicle.getGround();
+      for (let i = 0; i < 4 && allOff; i++) {
+        const w = W[i];
+        if (!w.grounded) continue;
+        this.vehicle.treadEdgesXZ(i, _treadEdges);
+        for (let e = 0; e < 4; e += 2) {
+          const ex = _treadEdges[e];
+          const ez = _treadEdges[e + 1];
+          if (activeGround.query(ex, ez, w.hardpointWorld.y + 2.0, _offTrackProbeHit) && surfaceValidAt(_offTrackProbeHit, ex, ez)) {
+            allOff = false;
+            break;
+          }
         }
       }
     }

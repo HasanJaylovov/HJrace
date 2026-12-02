@@ -1212,6 +1212,8 @@ const _brakeImpulse = new Float64Array(4);
 const _ex = new THREE.Vector3();
 const _ey = new THREE.Vector3();
 const _ez = new THREE.Vector3();
+const _treadX = new THREE.Vector3();
+const _treadZ = new THREE.Vector3();
 const _r = new THREE.Vector3();
 const _v = new THREE.Vector3();
 const _f = new THREE.Vector3();
@@ -1998,6 +2000,36 @@ export class VehiclePhysics {
 
   public getGround(): GroundQuery {
     return this.ground;
+  }
+
+  /**
+   * World x, z of wheel `i`'s two tread edges, where its contact patch samples them (`queryContactPatch`), into `out`
+   * as [leftX, leftZ, rightX, rightZ]: track limits judge a tyre by its whole tread, not by its centre.
+   */
+  public treadEdgesXZ(i: number, out: Float64Array): void {
+    const w = this.wheels[i];
+    const geo = w.isFront ? this.tyres[0].data.front : this.tyres[1].data.rear;
+    const half = TREAD_HALF_WIDTH_SHARE * geo.width;
+    _treadX.set(1, 0, 0).applyQuaternion(this.quaternion);
+    _treadZ.set(0, 0, 1).applyQuaternion(this.quaternion);
+    const c = Math.cos(w.steerRad);
+    const s = Math.sin(w.steerRad);
+    let fx = _treadZ.x * c + _treadX.x * s;
+    let fz = _treadZ.z * c + _treadX.z * s;
+    const fl = Math.sqrt(fx * fx + fz * fz);
+    if (fl < 1e-3) {
+      // On its side or nose-down: across the car's own width
+      fx = -_treadX.z;
+      fz = _treadX.x;
+    } else {
+      fx /= fl;
+      fz /= fl;
+    }
+    const p = w.hardpointWorld;
+    out[0] = p.x + fz * half;
+    out[1] = p.z - fx * half;
+    out[2] = p.x - fz * half;
+    out[3] = p.z + fx * half;
   }
 
   public setWalls(walls: WallQuery | undefined): void {
