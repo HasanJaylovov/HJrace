@@ -175,10 +175,13 @@ function ClipExportDialog({
   const dropRef = useRef<(() => void) | null>(null);
   /** The finished file's link and storage (kept a while after the dialog closes) */
   const keepRef = useRef<{ url: string; discard: () => void } | null>(null);
+  /** The dialog is gone: a clip still setting up (loading, measuring, opening its file) never starts */
+  const goneRef = useRef(false);
 
   // Closed or gone mid-clip: the drive and the encoders stop and the file goes; a finished file goes a little later
   useEffect(
     () => () => {
+      goneRef.current = true;
       stopRef.current?.();
       dropRef.current?.();
       const keep = keepRef.current;
@@ -206,7 +209,12 @@ function ClipExportDialog({
       if (audio) soundDelay = await mod.measureEncoderDelay(audio);
       output = await mod.openClipOutput(mod.clipFileName(trackId, format.ext), diskRoom !== null && diskRoom !== undefined);
     } catch {
-      setStage({ kind: "failed" });
+      if (!goneRef.current) setStage({ kind: "failed" });
+      return;
+    }
+    // Closed while it set up: the file goes, nothing starts
+    if (goneRef.current) {
+      void mod.discardClipOutput(output);
       return;
     }
     // The storage couldn't be written after all and the clip is too long to build in memory

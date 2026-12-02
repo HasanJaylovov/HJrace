@@ -4381,6 +4381,9 @@ export class DriveSession {
         shownAtMs = performance.now();
         return;
       }
+      // A clip's sound pass: no frames run while hidden but the mix goes on (the tap's runs still come), so the
+      // pass holds now and starts over when the page is back
+      if (clipRun?.sound) holdClipSoundNow?.(clipRun);
       wheelFfb.stop();
       releaseHeldKeys();
       physicalKeys.clear();
@@ -4422,6 +4425,8 @@ export class DriveSession {
     let clipDrawnMs = -1;
     /** Stops the clip under way (set once recordClip's helpers exist) */
     let endClipNow: ((finished: boolean) => void) | null = null;
+    /** Holds a clip's sound pass (set with recordClip's helpers) */
+    let holdClipSoundNow: ((run: ClipRun) => void) | null = null;
     /** `?perf=1`: the page's own simulation in this frame (ms) */
     let frameSimMs = 0;
     let lastHudSyncMs = 0;
@@ -4751,7 +4756,7 @@ export class DriveSession {
       this.unlockAudio();
       void startMixTap(ctx, mix, (first, left, right) => {
         const w = pass.window;
-        if (clipRun !== run || run.sound !== pass || !w) return;
+        if (clipRun !== run || run.sound !== pass || pass.held || !w) return;
         w.take(first, left, right, (l, r) => run.sink.sound?.pcm(l, r));
         // (the sink may have stopped the clip: its encoder failed)
         if (clipRun !== run || !w.complete) return;
@@ -4764,7 +4769,7 @@ export class DriveSession {
         if (clipRun === run) startClipPicture(run);
       }).then(
         (tap) => {
-          if (clipRun !== run || run.sound !== pass) return tap?.stop();
+          if (clipRun !== run || run.sound !== pass || pass.held) return tap?.stop();
           if (!tap) return endClip(false);
           pass.tap = tap;
           run.sink.sound?.begin(tap.sampleRate);
@@ -4788,6 +4793,7 @@ export class DriveSession {
       replay.timeS = run.startS - pass.prerollS;
       replay.prevTimeS = replay.timeS;
     };
+    holdClipSoundNow = holdClipSound;
     this.clipSoundRate = () => (audio?.context && audio.mix && mixTapAvailable() ? audio.context.sampleRate : null);
     this.recordClip = (sink) => {
       const rp = replay;

@@ -211,10 +211,18 @@ export class ClipSoundEncoder {
   }
 }
 
-/** Where a clip's file is written: the page's private storage, or memory */
+/**
+ * Where a clip's file is written: the page's private storage (under a name of its own, `storageName`), or memory.
+ * `name` is the file's name as saved or shared.
+ */
 export type ClipOutput =
-  | { kind: "disk"; folder: FileSystemDirectoryHandle; handle: FileSystemFileHandle; writable: FileSystemWritableFileStream; name: string }
+  | { kind: "disk"; folder: FileSystemDirectoryHandle; handle: FileSystemFileHandle; writable: FileSystemWritableFileStream; name: string; storageName: string }
   | { kind: "memory"; name: string };
+
+/** Clips of this page in the private storage, being made or kept for a save (never cleared) */
+const inUse = new Set<string>();
+/** A clip file older than this that isn't this page's was left by a closed tab or a crash (ms) */
+const STALE_CLIP_MS = 45 * 60 * 1000;
 
 /** The clips' folder of the page's private storage, or null where the browser has none */
 async function clipFolder(): Promise<FileSystemDirectoryHandle | null> {
@@ -227,14 +235,23 @@ async function clipFolder(): Promise<FileSystemDirectoryHandle | null> {
   }
 }
 
-/** Clips left in the page's private storage (from a closed tab, a crash): deleted */
+/**
+ * Clips left in the page's private storage by a closed tab or a crash: deleted. Never this page's own, nor a file
+ * written in the last `STALE_CLIP_MS` (another tab may be making it: a long clip's sound pass writes nothing)
+ */
 export async function clearClipFiles(): Promise<void> {
+  const folder = await clipFolder();
+  if (!folder) return;
   try {
-    if (typeof navigator === "undefined" || typeof navigator.storage?.getDirectory !== "function") return;
-    const root = await navigator.storage.getDirectory();
-    await root.removeEntry(CLIP_FOLDER, { recursive: true });
+    const now = Date.now();
+    const entries = (folder as unknown as { entries(): AsyncIterable<[string, FileSystemHandle]> }).entries();
+    for await (const [name, handle] of entries) {
+      if (inUse.has(name) || handle.kind !== "file") continue;
+      const file = await (handle as FileSystemFileHandle).getFile();
+      if (now - file.lastModified > STALE_CLIP_MS) await folder.removeEntry(name).catch(() => {});
+    }
   } catch {
-    // None there, or the browser has no private storage
+    // The browser can't list the folder: left as it is
   }
 }
 
@@ -259,11 +276,16 @@ export async function openClipOutput(name: string, preferDisk: boolean): Promise
   if (preferDisk) {
     const folder = await clipFolder();
     if (folder) {
+      // Unique, so a second clip in the same minute never shares (or deletes) the first one's file
+      const storageName = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}-${name}`;
       try {
-        const handle = await folder.getFileHandle(name, { create: true });
+        const handle = await folder.getFileHandle(storageName, { create: true });
+        inUse.add(storageName);
         const writable = await handle.createWritable();
-        return { kind: "disk", folder, handle, writable, name };
+        return { kind: "disk", folder, handle, writable, name, storageName };
       } catch {
+        inUse.delete(storageName);
+        await folder.removeEntry(storageName).catch(() => {});
         // No writable stream here: memory
       }
     }
@@ -280,10 +302,11 @@ export async function discardClipOutput(output: ClipOutput): Promise<void> {
     // Closed already
   }
   try {
-    await output.folder.removeEntry(output.name);
+    await output.folder.removeEntry(output.storageName);
   } catch {
     // Gone already
   }
+  inUse.delete(output.storageName);
 }
 
 interface MuxWriter {
@@ -435,9 +458,8 @@ export class ClipEncoder {
     await this.writes;
     if (this.failure) throw this.failure;
     await output.writable.close();
-    const file = await output.handle.getFile();
-    // The private storage keeps no type: the file is handed on with its own
-    return file.type === format.mime ? file : new File([file], output.name, { type: format.mime });
+    // Handed on under its own name and type (the storage keeps neither); still read from the storage, not memory
+    return new File([await output.handle.getFile()], output.name, { type: format.mime });
   }
 
   /** Stopped: the encoder's work is dropped (the file is deleted with `discardClipOutput`) */
