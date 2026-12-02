@@ -6,6 +6,7 @@ import { BASE_ALTITUDE_M } from "@/lib/track-data";
 import {
   CIRCUIT_QUALITY_META,
   CIRCUIT_REGIONS,
+  circuitRegionLabel,
   CIRCUIT_TYPE_LABELS,
   CIRCUIT_TYPES,
   CIRCUIT_VENUES,
@@ -38,7 +39,7 @@ import { selectDetailPbs, useCircuitBoardRanks, type DetailPbEntry } from "./cir
 import { carBoardTag, TrackQualityBadge } from "./menu-content-ui";
 import { LayoutChoice } from "@/components/LayoutChoice";
 import { SourceChip } from "@/components/SourceChip";
-import { trackModelSource } from "@/lib/model-source";
+import { trackModelSource, trackPermissionBy } from "@/lib/model-source";
 
 const lengthOf = (t: TrackInfo, units: UnitSettings) => `\u2066${distanceIn(t.lengthM / 1000, units.speed).toFixed(2)} ${DISTANCE_LABEL[units.speed]}\u2069`;
 /** The registry's direction as a word: anticlockwise, clockwise, or its own text */
@@ -240,7 +241,7 @@ export const CircuitBrowser: React.FC<{
   }, [venues, favs, recent, qualities, tx]);
 
   const sorts: BrowserSort<CircuitVenue>[] = [
-    { id: "region", label: tx("sortRegion"), groupBy: (v) => v.region, groupOrder: CIRCUIT_REGIONS, compare: byName },
+    { id: "region", label: tx("sortRegion"), groupBy: (v) => circuitRegionLabel(v.region), groupOrder: CIRCUIT_REGIONS.map(circuitRegionLabel), compare: byName },
     {
       id: "quality",
       label: tx("sortQuality"),
@@ -355,6 +356,7 @@ export const CircuitBrowser: React.FC<{
         const t = shownLayout(v);
         const active = t.id === trackId;
         const source = trackModelSource(t);
+        const permissionBy = trackPermissionBy(t);
         const hill = circuitType(t) === "hillclimb";
         const layoutOptions = v.layouts.map((l) => ({ id: l.id, label: l.layout }));
         const circuitPbs = selectDetailPbs(bestLapsByVehicleForCircuit(bestLaps, t.id), vehicleModel);
@@ -405,8 +407,12 @@ export const CircuitBrowser: React.FC<{
                 when the pane has room */}
             {source ? (
               <div className="mt-auto flex items-center justify-between gap-2">
-                <span className="lc-hint min-w-0">
-                  {tx.rich("circuitBy", { author: source.author, name: (chunks) => <span className="text-lc-fog">{chunks}</span> })}
+                <span className="flex min-w-0 flex-col gap-0.5">
+                  <span className="lc-hint">
+                    {tx.rich("circuitBy", { author: source.author, name: (chunks) => <span className="text-lc-fog">{chunks}</span> })}
+                  </span>
+                  {/* Said where it's true (CREDITS.md): the modder let the game include the circuit (#22) */}
+                  {permissionBy ? <span className="lc-hint">{tx("includedWithPermission", { author: permissionBy })}</span> : null}
                 </span>
                 <SourceChip source={source} />
               </div>

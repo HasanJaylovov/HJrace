@@ -88,6 +88,7 @@ const TIME_OF_DAY_ICONS: Record<TimeOfDayId, IconName> = {
   dawn: "dawn",
   morning: "day",
   noon: "day",
+  midday: "day",
   afternoon: "day",
   golden_hour: "goldenHour",
   dusk: "dusk",
@@ -228,9 +229,9 @@ export const ConditionsPanel: React.FC<ConditionsPanelProps> = ({
                 checked={conditions.timeOfDay === id}
                 navDefault={conditions.timeOfDay === id}
                 disabled={timeHeld}
-                // Seven presets in a 3-column grid: span Night across the bottom row so it never sits orphaned
-                // below Dusk and down-navigation from any second-row tile lands directly on it
-                className={id === "night" ? "sm:col-span-3" : undefined}
+                // Eight presets in a 3-column grid: Night spans the rest of the bottom row beside Dusk, so it never
+                // sits orphaned and down-navigation from any second-row tile lands on a tile
+                className={id === "night" ? "sm:col-span-2" : undefined}
                 onSelect={() => set({ timeOfDay: id })}
                 title={
                   <span className="flex items-center gap-2">

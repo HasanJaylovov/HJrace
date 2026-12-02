@@ -4,7 +4,7 @@
  */
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { createDriverFigure, setDriverBodyShown, type DriverFigure } from '../../src/lib/render/driver-figure';
+import { createDriverFigure, governDriverBody, setDriverBodyOutsideView, setDriverBodyShown, type DriverFigure } from '../../src/lib/render/driver-figure';
 import { LC26_CHASSIS } from '../../src/lib/sim/lc26-data';
 
 // The Display setting is off until the player turns it on: a hidden figure is not posed
@@ -210,6 +210,35 @@ check('the dash view leaves out an arm it would cut open, and only then', () => 
   frame.updateMatrixWorld(true);
   assert.ok(!draws(view, limbs[1]), 'the top hand\'s forearm at full lock');
   assert.ok(draws(view, limbs[3]), 'the other forearm at full lock');
+});
+
+check('outside the car every figure shows; onboard the "Driver body" setting decides (#22)', () => {
+  setDriverBodyShown(false);
+  const { figure } = build();
+  assert.equal(figure.group.visible, false, 'setting off, onboard: hidden');
+  setDriverBodyOutsideView(true);
+  assert.equal(figure.group.visible, true, 'setting off, outside view (chase, Trackside TV, replay): shown');
+  const late = build().figure;
+  assert.equal(late.group.visible, true, 'a figure built while the camera is outside is shown');
+  setDriverBodyOutsideView(false);
+  assert.equal(figure.group.visible, false, 'back onboard: hidden again');
+  assert.equal(late.group.visible, false);
+  setDriverBodyShown(true);
+  assert.equal(figure.group.visible, true, 'setting on, onboard: shown');
+});
+
+check("the player's ported driver's suit and gloves follow the same rule (#16), until released", () => {
+  setDriverBodyShown(false);
+  setDriverBodyOutsideView(false);
+  const suit = new THREE.Mesh();
+  const release = governDriverBody(suit);
+  assert.equal(suit.visible, false, 'onboard, setting off: the arms leave the view');
+  setDriverBodyOutsideView(true);
+  assert.equal(suit.visible, true, 'outside: shown');
+  release();
+  setDriverBodyOutsideView(false);
+  assert.equal(suit.visible, true, 'released: no longer governed');
+  setDriverBodyShown(true);
 });
 
 console.log(`\n${passed} checks passed`);

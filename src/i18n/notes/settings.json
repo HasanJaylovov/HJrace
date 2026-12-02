@@ -163,7 +163,7 @@
   "rows.autoQualityMinScale.hint": "'Render resolution' is the name of another setting.",
   "rows.autoQualityMinScale.hintLow": "'Low' is a quality level; it has no effects to turn off.",
   "rows.autoQualityMinScale.off": "'Automatic quality' is the name of another setting.",
-  "rows.driverBody.label": "Whether the driver's body and arms are drawn in the cockpit view.",
+  "rows.driverBody.label": "Whether the driver's body and arms are drawn in the views from inside the car (the helmet always shows).",
   "rows.hudScale.label": "Size of the HUD (the driving overlay).",
   "rows.deltaBar.label": "Bar showing time gained or lost against the best lap.",
   "rows.lapSummary.label": "Card shown at the end of each lap.",
@@ -443,5 +443,7 @@
   "profile.data.loadAllConfirm": "Confirm button of that dialog: loads the file and starts the game again on it.",
   "profile.data.loadAllBody": "Body of the dialog before loading a Save all file. \"Starts the game again\" = the page reloads.",
   "rows.showFps.label": "Settings > Display > HUD: toggle for a small frames-per-second number shown while driving. Off by default.",
-  "rows.showFps.hint": "Hint under the Frame rate counter toggle: where the number appears."
+  "rows.showFps.hint": "Hint under the Frame rate counter toggle: where the number appears.",
+  "audio.musicSource": "Under the Music card in Settings > Audio, for players who stream or record. CC0 is a public-domain licence; keep 'CC0' as written. 'Automated copyright checks' are the systems video sites run on uploads and streams (Content ID and the like).",
+  "rows.driverBody.hint": "Under the Driver body switch: it only covers the onboard views (cockpit, dash, shoulder, roof camera); outside views (chase, replays, Trackside TV) always show the driver. Trackside TV is the name of the game's TV camera view."
 }

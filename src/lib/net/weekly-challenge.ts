@@ -49,8 +49,8 @@ export const WEEKLY_FIXED_SETUP_FROM_MS = Date.UTC(2026, 11, 7);
 
 /**
  * The time of day a fixed-setup week is driven at on a circuit without a time of its own (a night race keeps its own):
- * golden hour, the game's default. Written out rather than read from the settings' default, so changing that never
- * moves a week's sky
+ * golden hour, the game's default when it was written. Written out rather than read from the settings' default, so
+ * changing that (to midday, December 2026) never moves a week's sky
  */
 export const WEEKLY_TIME_OF_DAY: TimeOfDayId = "golden_hour";
 

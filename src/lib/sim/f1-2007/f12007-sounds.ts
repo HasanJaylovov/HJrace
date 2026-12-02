@@ -21,6 +21,14 @@ export type F12007Team =
   | 'super-aguri';
 
 const DIR = '/cars/f1-2007/audio/';
+/**
+ * The banks' own wind, scaled (#16: harsh enough to quit in 30 s). Its curves put it level with the engine at 300 km/h
+ * in the cockpit (1.22 × the cockpit's 1.04 on a loop as loud as the engine loops: about -12 dBFS against the engine's
+ * -13), where the LC25's bank wind, the one other car with its own, sits about 13 dB under its engine, and the
+ * procedural wind of the rest some 40 dB under. At 0.3 it is 10 dB under the engine at 300 km/h and 14 dB under at 200:
+ * still the loudest wind of any car, as an open cockpit's should be.
+ */
+export const F12007_WIND_GAIN = 0.3;
 /** The outside loops ten teams share (the Ferrari's bank holds them) */
 const SHARED_OUTSIDE = `${DIR}ferrari/`;
 
@@ -32,6 +40,7 @@ const sound = (team: F12007Team): CarSoundSource => ({
   ...(team === 'ferrari' || team === 'honda' ? {} : { outsideAssetDir: SHARED_OUTSIDE }),
   // A 2007 V8 never sounds as the bundled V6 loops and their turbo and axle whine: silent until its bank is in
   noFallback: true,
+  windGain: F12007_WIND_GAIN,
 });
 
 const TEAM_SOUNDS: Record<F12007Team, CarSoundSource> = {

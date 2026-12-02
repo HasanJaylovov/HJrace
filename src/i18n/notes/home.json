@@ -50,7 +50,7 @@
   "hub.circuits.carOldPhysics": "Your best lap here was in another car ({car}, not translated) on an older physics version. Old = old physics; keep it short.",
   "hub.cars.shown": "{shown} of {total}: numbers of cars after filtering.",
   "hub.about.addModText": "{email}: the developer's email address. Keep the <mail></mail> tags around it; they make it a link.",
-  "hub.about.moddersText": "About the people who made the circuits' and cars' 3D models.",
+  "hub.about.moddersText": "About the people who made the circuits' and cars' 3D models. Some gave permission; others released their model under an open licence (such as CC BY), so both are named.",
   "hub.about.contributors": "Heading over the people who sent in code (pull requests) that is now in the game. Not the modders: they made the 3D models.",
   "hub.about.contributorsText": "One line under that heading, thanking the people listed.",
   "hub.about.links.support": "Link to the developer's tip page (Buy Me a Coffee). Translate the meaning ('support the developer') if the phrase doesn't work in your language.",
@@ -97,5 +97,9 @@
   "hub.facts.controls.label": "Label in the list of game facts: what it can be played with.",
   "hub.facts.conditions.label": "Label in the list of game facts: weather and time of day.",
   "hub.facts.price.label": "Label in the list of game facts: what it costs.",
-  "downloads.comingSoon": "Shown instead of the download buttons while that app's release isn't out yet."
+  "downloads.comingSoon": "Shown instead of the download buttons while that app's release isn't out yet.",
+  "hub.includedWithPermission": "On the Home tab's circuit and car tiles, only when the modder gave permission for the game to include that circuit or car. {author} is the modder's name as credited.",
+  "hub.careerTile.title": "Title of the Home tab's small tile that opens the game on its career mode. Use the same word as menu.career (the title menu's entry).",
+  "hub.careerTile.hint": "Under the Career tile's title: what the career is (a ladder of series from club racing to Formula-style Grand Prix). Same meaning as menu.careerDetail.",
+  "hub.careerTile.label": "Screen-reader name of the Career tile, which opens the game on its career screen."
 }

@@ -1,4 +1,4 @@
-import { setDriverBodyShown } from "@/lib/render/driver-figure";
+import { setDriverBodyOutsideView, setDriverBodyShown } from "@/lib/render/driver-figure";
 import * as THREE from "three";
 import { SpotterEngine } from "@/lib/sim/spotter";
 import { text as tx } from "@/lib/text";
@@ -5257,6 +5257,7 @@ export class DriveSession {
       // sun's shadow camera keeps it so the head still shadows the cockpit
       if (view.driverEye) camera.layers.disable(DRIVER_HEAD_LAYER);
       else camera.layers.enable(DRIVER_HEAD_LAYER);
+      setDriverBodyOutsideView(view.anchor === null);
 
       // A race times its own laps: the car's best lap went at its start (`clearLapTimes`), and the delta's reference
       // lap with it (in practice a new run keeps it: the same car, the same session)

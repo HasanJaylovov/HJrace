@@ -19,7 +19,7 @@ import {
 } from './track-evolution';
 
 export type WeatherPresetId = 'clear' | 'overcast' | 'light_rain' | 'heavy_rain' | 'drying' | 'dynamic';
-export type TimeOfDayId = 'dawn' | 'morning' | 'noon' | 'afternoon' | 'golden_hour' | 'dusk' | 'night';
+export type TimeOfDayId = 'dawn' | 'morning' | 'noon' | 'midday' | 'afternoon' | 'golden_hour' | 'dusk' | 'night';
 
 /** 11-level sky cover classification (indices 0..10) */
 export type SkyCoverId =
@@ -98,7 +98,7 @@ export interface WeatherNode {
 }
 
 export const WEATHER_PRESETS: readonly WeatherPresetId[] = ['clear', 'overcast', 'light_rain', 'heavy_rain', 'drying', 'dynamic'];
-export const TIME_OF_DAY_PRESETS: readonly TimeOfDayId[] = ['dawn', 'morning', 'noon', 'afternoon', 'golden_hour', 'dusk', 'night'];
+export const TIME_OF_DAY_PRESETS: readonly TimeOfDayId[] = ['dawn', 'morning', 'noon', 'midday', 'afternoon', 'golden_hour', 'dusk', 'night'];
 /** Time progression multipliers offered in the menu (0 = the clock stands still) */
 export const TIME_SCALES: readonly number[] = [0, 1, 5, 15, 60];
 
@@ -119,9 +119,13 @@ export interface SessionConditions {
   surfaceTimeScale?: number;
 }
 
+/**
+ * The time of day a session starts at until the player picks one: midday (14:00), a high sun every circuit reads well
+ * in. It was golden hour until December 2026, which left VIR too dark to read (playtest #22); golden hour stays a pick
+ */
 export const DEFAULT_SESSION_CONDITIONS: Readonly<SessionConditions> = {
   weather: 'clear',
-  timeOfDay: 'golden_hour',
+  timeOfDay: 'midday',
   timeScale: 0,
   seed: 1,
 };
@@ -223,6 +227,7 @@ export const TIME_OF_DAY_LABELS: Record<TimeOfDayId, string> = {
   get dawn() { return t('game.timeOfDay.dawn'); },
   get morning() { return t('game.timeOfDay.morning'); },
   get noon() { return t('game.timeOfDay.noon'); },
+  get midday() { return t('game.timeOfDay.midday'); },
   get afternoon() { return t('game.timeOfDay.afternoon'); },
   get golden_hour() { return t('game.timeOfDay.goldenHour'); },
   get dusk() { return t('game.timeOfDay.dusk'); },
@@ -273,6 +278,7 @@ export const TIME_OF_DAY_HOURS: Record<TimeOfDayId, number> = {
   dawn: 6.3,
   morning: 9,
   noon: 12,
+  midday: 14,
   afternoon: 15,
   golden_hour: GOLDEN_HOUR_CLOCK_H,
   dusk: 17.95,
@@ -378,7 +384,7 @@ export const TRACK_WEATHER_NODE_SIZE_M = 600;
 /** Builds a default 5-node weather timeline (`Start`, `25%`, `50%`, `75%`, `Finish`) for a preset */
 export function defaultWeatherNodesForPreset(
   preset: WeatherPresetId,
-  timeOfDay: TimeOfDayId = 'golden_hour',
+  timeOfDay: TimeOfDayId = DEFAULT_SESSION_CONDITIONS.timeOfDay,
   seed = 1
 ): WeatherNode[] {
   const clockH = TIME_OF_DAY_HOURS[timeOfDay] ?? GOLDEN_HOUR_CLOCK_H;

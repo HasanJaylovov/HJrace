@@ -414,6 +414,11 @@
     "pending": {
       "title": "Restart to apply your changes",
       "body": "The race settings you changed apply from the next start. Resume keeps the race as it is."
+    },
+    "madeBy": {
+      "circuit": "Circuit by <name>{author}</name>",
+      "model": "Model by <name>{author}</name>",
+      "physics": "Physics by <name>{author}</name>"
     }
   },
   "lapSummary": {

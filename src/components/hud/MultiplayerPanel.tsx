@@ -22,6 +22,7 @@ import {
   type PeerNetStats,
 } from "@/lib/sim/multiplayer-sync";
 import {
+  DEFAULT_SESSION_CONDITIONS,
   TIME_OF_DAY_LABELS,
   TIME_OF_DAY_PRESETS,
   TIME_SCALES,
@@ -346,7 +347,7 @@ function LobbySettingsCards({
   const updateRules = (patch: Partial<MpRaceRules>) => set({ rules: { ...rules, ...patch } });
   const isPrivate = state.roomKind !== "public";
   const weather = settings.weather ?? state.weather?.conditions.weather ?? "clear";
-  const timeOfDay = settings.timeOfDay ?? state.weather?.conditions.timeOfDay ?? "golden_hour";
+  const timeOfDay = settings.timeOfDay ?? state.weather?.conditions.timeOfDay ?? DEFAULT_SESSION_CONDITIONS.timeOfDay;
   const timeScale = settings.timeScale ?? state.weather?.conditions.timeScale ?? 0;
   const known = TRACKS.some((t) => t.id === settings.trackId);
   const track = getTrackInfo(settings.trackId);

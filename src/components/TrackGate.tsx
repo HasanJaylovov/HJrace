@@ -15,6 +15,7 @@ import { Button, Toast } from "@/components/ui";
 import { browserStore, classifyRenderer, knownRenderer, takeSafeStart, takeWeakGpuStart, weakGpuStartOpen } from "@/lib/render/gpu-health";
 import { mobileClassGpu } from "@/lib/vr/headset";
 import { loadPlayerSettings, savePlayerSettings } from "@/lib/settings/player-settings";
+import { assessBrowser, readBrowserEnv, type BrowserFeature, type BrowserSupport } from "@/lib/browser-support";
 
 /** How long the "couldn't load" notice stays up (ms) */
 const ERROR_NOTICE_MS = 6000;
@@ -23,11 +24,12 @@ const SAFE_START_NOTICE_MS = 9000;
 
 /**
  * The first start after a WebGL context loss the player did not answer (they closed the page on the notice): the
- * saved preset goes to Low once, and the line says why. Null when there is nothing to say.
+ * saved preset goes to Low once, and the line says why. Null when there is nothing to say. `xbox`: an Xbox's Edge,
+ * which gets the weak GPU's first start for its memory (browser-support.ts).
  */
-function applySafeStart(): string | null {
+function applySafeStart(xbox: boolean): string | null {
   const store = browserStore();
-  if (!takeSafeStart(store, Date.now()).switchToLow) return applyWeakGpuStart(store);
+  if (!takeSafeStart(store, Date.now()).switchToLow) return applyWeakGpuStart(store, xbox);
   const saved = loadPlayerSettings();
   if (saved.graphics.quality === "low") return tr("game.trackGate.safeStart");
   savePlayerSettings({ ...saved, graphics: { ...saved.graphics, quality: "low" } });
@@ -38,15 +40,50 @@ function applySafeStart(): string | null {
  * The first start on an older Intel chip or a CPU rasteriser with the desktop default graphics (#278): Medium with
  * automatic quality on, once per device, and the line says so. Null when nothing changes.
  */
-function applyWeakGpuStart(store: ReturnType<typeof browserStore>): string | null {
+function applyWeakGpuStart(store: ReturnType<typeof browserStore>, xbox: boolean): string | null {
   const touch = mobileClassGpu();
   // A phone or a device that already had its look skips the probe (a fresh WebGL context)
   if (touch || !weakGpuStartOpen(store)) return null;
   const saved = loadPlayerSettings();
-  if (!takeWeakGpuStart(store, classifyRenderer(knownRenderer(store)), saved.graphics, touch)) return null;
+  if (!takeWeakGpuStart(store, xbox ? "weak" : classifyRenderer(knownRenderer(store)), saved.graphics, touch)) return null;
   savePlayerSettings({ ...saved, graphics: { ...saved.graphics, quality: "medium", autoQuality: true } });
-  return tr("game.trackGate.weakGpu");
+  return tr(xbox ? "game.browserSupport.xboxGraphics" : "game.trackGate.weakGpu");
 }
+
+/** The line for a feature the game starts without */
+const DEGRADED_LINE: Record<Exclude<BrowserFeature, "webgl2" | "wasm">, () => string> = {
+  worker: () => tr("game.browserSupport.worker"),
+  audio: () => tr("game.browserSupport.audio"),
+  storage: () => tr("game.browserSupport.storage"),
+  gamepad: () => tr("game.browserSupport.gamepad"),
+};
+
+/** The lines a browser that starts the game gets: what it does without, and the Xbox controller hint */
+function browserNotices(support: BrowserSupport): string[] {
+  const lines = support.degraded.flatMap((f) => (f in DEGRADED_LINE ? [DEGRADED_LINE[f as keyof typeof DEGRADED_LINE]()] : []));
+  if (support.xbox && !support.degraded.includes("gamepad")) lines.push(tr("game.browserSupport.xboxController"));
+  return lines;
+}
+
+/** What shows instead of the game when this browser lacks what it can't start without (WebGL 2, WebAssembly) */
+const Unsupported: React.FC<{ missing: readonly BrowserFeature[] }> = ({ missing }) => (
+  <main className="lc-ui-zoom flex min-h-dvh flex-col items-center justify-center gap-4 bg-lc-void px-6 text-center">
+    <h1 className="lc-h2 m-0 text-lc-chalk">{tr("game.browserSupport.title")}</h1>
+    <p className="lc-body m-0 max-w-[52ch] text-balance text-lc-fog">{tr("game.browserSupport.missing")}</p>
+    <ul className="lc-body m-0 flex max-w-[52ch] list-none flex-col gap-1 p-0 text-lc-chalk">
+      {missing.map((f) => (
+        <li key={f}>{f === "webgl2" ? tr("game.browserSupport.webgl2") : tr("game.browserSupport.wasm")}</li>
+      ))}
+    </ul>
+    <p className="lc-body m-0 max-w-[52ch] text-balance text-lc-fog">
+      {missing.includes("wasm") ? `${tr("game.browserSupport.edgeWasm")} ` : null}
+      {tr("game.browserSupport.tryBrowser")}
+    </p>
+    <Button onClick={() => window.location.reload()} variant="primary">
+      {tr("game.browserSupport.reload")}
+    </Button>
+  </main>
+);
 
 /**
  * What shows instead of the game when it has nothing to drive: no circuit or no car in this copy, or the first circuit
@@ -76,7 +113,10 @@ export const TrackGate: React.FC = () => {
    * circuit to open didn't load
    */
   const [noCircuit, setNoCircuit] = useState<"none" | "noCars" | "failed" | null>(null);
-  const [safeStartNotice, setSafeStartNotice] = useState<string | null>(null);
+  /** The start-up lines: a safe or Medium start, and what this browser does without */
+  const [startNotices, setStartNotices] = useState<readonly string[]>([]);
+  /** What this browser lacks that the game can't start without; the game is never mounted then */
+  const [unsupported, setUnsupported] = useState<readonly BrowserFeature[] | null>(null);
   /** Bumped to mount the circuit again from scratch (a new canvas and WebGL context, after the old one was lost) */
   const [mount, setMount] = useState(0);
   const restart = useCallback(() => setMount((m) => m + 1), []);
@@ -128,10 +168,19 @@ export const TrackGate: React.FC = () => {
   }, [select]);
 
   useEffect(() => {
+    // Before anything loads: a browser without WebGL 2 or WebAssembly is told what's missing (#12)
+    const support = assessBrowser(readBrowserEnv());
+    if (support.degraded.length || support.blocking.length) console.warn("[browser] missing:", [...support.blocking, ...support.degraded].join(", "));
+    if (support.blocking.length) {
+      setUnsupported(support.blocking);
+      return;
+    }
     registerAssetCache();
     // Before the simulator reads the settings
-    const notice = applySafeStart();
-    if (notice) setSafeStartNotice(notice);
+    const notice = applySafeStart(support.xbox);
+    const notices = [...(notice ? [notice] : []), ...browserNotices(support)];
+    // Added to, not replaced: a second run of this effect (React's dev double run) finds the one-time start already taken
+    if (notices.length) setStartNotices((prev) => [...new Set([...prev, ...notices])]);
     // The installed mod packages' circuits and cars join the lists first: a stored choice may name one of them
     void loadMods()
       .catch((err) => console.error("Mod loading failed:", err))
@@ -144,10 +193,10 @@ export const TrackGate: React.FC = () => {
   }, [select]);
 
   useEffect(() => {
-    if (!safeStartNotice) return;
-    const id = window.setTimeout(() => setSafeStartNotice(null), SAFE_START_NOTICE_MS);
+    if (!startNotices.length) return;
+    const id = window.setTimeout(() => setStartNotices([]), SAFE_START_NOTICE_MS);
     return () => window.clearTimeout(id);
-  }, [safeStartNotice]);
+  }, [startNotices]);
 
   // A newer build deployed while the game is open: the menus offer the reload (build-update.ts)
   useEffect(() => watchForUpdates(), []);
@@ -158,6 +207,7 @@ export const TrackGate: React.FC = () => {
     return () => window.clearTimeout(id);
   }, [error]);
 
+  if (unsupported) return <Unsupported missing={unsupported} />;
   if (noCircuit === "none") {
     return (
       <NoCircuit
@@ -216,9 +266,13 @@ export const TrackGate: React.FC = () => {
       {/* At the top: the loading screen's own prompt sits along the bottom */}
       <div
         role="status"
-        className="lc-ui-zoom pointer-events-none fixed top-[calc(env(safe-area-inset-top,0px)+1rem)] right-[max(1rem,env(safe-area-inset-right))] left-[max(1rem,env(safe-area-inset-left))] z-(--z-lc-notice) mx-auto flex w-fit max-w-[calc(100%-2rem)] justify-center"
+        className="lc-ui-zoom pointer-events-none fixed top-[calc(env(safe-area-inset-top,0px)+1rem)] right-[max(1rem,env(safe-area-inset-right))] left-[max(1rem,env(safe-area-inset-left))] z-(--z-lc-notice) mx-auto flex w-fit max-w-[calc(100%-2rem)] flex-col items-center gap-2"
       >
-        {safeStartNotice ? <Toast tone="info">{safeStartNotice}</Toast> : null}
+        {startNotices.map((line) => (
+          <Toast key={line} tone="info">
+            {line}
+          </Toast>
+        ))}
       </div>
     </>
   );

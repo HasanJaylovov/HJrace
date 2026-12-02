@@ -35,9 +35,10 @@ import { RELEASE_LINKS } from "@/lib/downloads";
 import { HomeLapTimes } from "./HomeLapTimes";
 import { bestLapForCircuit } from "@/lib/sim/ghost-store";
 import { useBestLapSummaries } from "@/lib/sim/use-best-laps";
+import { workText } from "@/lib/modder-work";
 import { formatLapTime } from "@/components/hud/hud-format";
 import type { CustomLiveryColors } from "@/types/f1";
-import { DRIVE_HREF, rememberCarSkin, rememberF1Livery, rememberPicks, storedPicks } from "./play";
+import { CAREER_HREF, DRIVE_HREF, rememberCarSkin, rememberF1Livery, rememberPicks, storedPicks } from "./play";
 import { TEXT_LINK } from "./SitePage";
 
 /*
@@ -449,6 +450,8 @@ export const HomeHub: React.FC<{ data: HomeData }> = ({ data: built }) => {
                       <span className="lc-mono text-[13px] text-lc-slate">{lengthOf(layout)}</span>
                       <CircuitQualityTag layout={layout} text={data.qualityText} size="sm" />
                     </span>
+                    {/* Clear of the map's speed readout, which starts at the tile's middle (a two-name credit wraps on a phone) */}
+                    {venue.permissionBy ? <span className="lc-hint pe-4 text-[12px] leading-snug">{tx("includedWithPermission", { author: venue.permissionBy })}</span> : null}
                     <span className={`${MORE} mt-auto pt-3`}>
                       {tx("circuitTile.more")}
                       <Icon name="next" />
@@ -495,6 +498,7 @@ export const HomeHub: React.FC<{ data: HomeData }> = ({ data: built }) => {
                     <span className={TILE_TITLE}>{car.title}</span>
                     <span className="lc-body text-lc-slate">{tx("classYear", { class: car.classTitle, year: String(car.year) })}</span>
                     <CarQualityTag car={car} text={data.qualityText} size="sm" className="mt-0.5" />
+                    {car.permissionBy ? <span className="lc-hint text-[12px] leading-snug">{tx("includedWithPermission", { author: car.permissionBy })}</span> : null}
                     <span className={`${MORE} pt-2`}>
                       {tx("carTile.more")}
                       <Icon name="next" />
@@ -502,8 +506,8 @@ export const HomeHub: React.FC<{ data: HomeData }> = ({ data: built }) => {
                   </span>
                 </button>
 
-                {/* Press & media over Donate: the press card gives up about a quarter of its height to the support page's tile
-                    (not in the Android app, which leaves payment links out) */}
+                {/* Press & media over Career and Donate: the press card gives up about a quarter of its height to each small
+                    tile (Donate not in the Android app, which leaves payment links out) */}
                 <div className="flex min-h-0 flex-col gap-3 lg:col-span-2">
                 {/* The whole card opens /press: a link stretched under the words is the cursor's one stop, and the card
                     wears its cursor. A piece posted on several platforms is one row with a link to each, which Tab
@@ -552,12 +556,25 @@ export const HomeHub: React.FC<{ data: HomeData }> = ({ data: built }) => {
                     <Icon name="next" />
                   </span>
                 </div>
+                {/* Career, which players didn't find from the title menu alone (#21): opens the game on its career screen */}
+                <a
+                  href={CAREER_HREF}
+                  onPointerEnter={focusOnHover}
+                  aria-label={tx("careerTile.label")}
+                  className={cx(TILE, "flex shrink-0 flex-col justify-center gap-1.5 p-5 lg:basis-[24%]")}
+                >
+                  <span className="flex items-center gap-2">
+                    <Icon name="podium" className="shrink-0 text-lc-volt" />
+                    <span className={TILE_TITLE}>{tx("careerTile.title")}</span>
+                  </span>
+                  <span className="lc-hint text-[13px] leading-snug">{tx("careerTile.hint")}</span>
+                </a>
                 {storeBuild ? null : (
                   <a
                     href={data.supportUrl}
                     onPointerEnter={focusOnHover}
                     aria-label={tx("donateTile.label")}
-                    className={cx(TILE, "flex shrink-0 flex-col justify-center gap-1.5 p-5 lg:basis-[26%]")}
+                    className={cx(TILE, "flex shrink-0 flex-col justify-center gap-1.5 p-5 lg:basis-[24%]")}
                   >
                     <span className="flex items-center gap-2">
                       <Icon name="support" className="shrink-0 text-lc-volt" />
@@ -957,7 +974,7 @@ export const HomeHub: React.FC<{ data: HomeData }> = ({ data: built }) => {
                                   ) : null}
                                 </span>
                               )}
-                              <span className="lc-hint text-[13px]">{m.works.join(", ")}</span>
+                              <span className="lc-hint text-[13px]">{m.works.map((w) => workText(w, (part, title) => tc(`modderWork.${part}`, { title }))).join(", ")}</span>
                             </span>
                             <SupportButton support={m.support} maker={m.name} variant="secondary" />
                           </li>

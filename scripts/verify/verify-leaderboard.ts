@@ -1414,8 +1414,8 @@ async function main(): Promise<void> {
       JSON.stringify({ r49, r50, rMg })
     );
     check(
-      'time of day: a fixed-setup week is driven at the circuit\'s own time, else at golden hour (the settings default when written)',
-      r50.timeOfDay === WEEKLY_TIME_OF_DAY && WEEKLY_TIME_OF_DAY === 'golden_hour' && WEEKLY_TIME_OF_DAY === DEFAULT_SESSION_CONDITIONS.timeOfDay &&
+      'time of day: a fixed-setup week is driven at the circuit\'s own time, else at golden hour, apart from the settings default (midday)',
+      r50.timeOfDay === WEEKLY_TIME_OF_DAY && WEEKLY_TIME_OF_DAY === 'golden_hour' && DEFAULT_SESSION_CONDITIONS.timeOfDay === 'midday' &&
         r50Night.timeOfDay === 'night' && weeklyTimeOfDay(undefined) === 'golden_hour' && weeklyTimeOfDay('dusk') === 'dusk',
       JSON.stringify({ r50: r50.timeOfDay, r50Night: r50Night.timeOfDay })
     );

@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { HomeHub } from "@/components/home/HomeHub";
 import { HostedOnlyPage } from "@/components/home/HostedOnlyPage";
+import { NoBrowserTranslate } from "@/components/NoBrowserTranslate";
 import type { HomeData, HomeLivery, HomeVenueHero, WhatsNewDay } from "@/components/home/home-data";
 import { withBasePath } from "@/lib/base-path";
 import {
@@ -23,7 +24,7 @@ import { REPO_CAR_IDS, REPO_TRACK_IDS } from "@/lib/hosted-content";
 import outlines from "@/lib/home/circuit-outlines.json";
 import whatsNewJson from "@/lib/home/whats-new.json";
 import type { LapOutline } from "@/lib/home/lap-outline";
-import { carModelSource, trackModelSource } from "@/lib/model-source";
+import { carModelSource, carPermissionBy, trackModelSource, trackPermissionBy } from "@/lib/model-source";
 import { moddersList } from "@/lib/modders";
 import { coverage } from "@/lib/press";
 import { homeQualityText } from "@/lib/home/quality";
@@ -139,6 +140,7 @@ export default function HomePage() {
       })),
       hero: venueHeroOf(v.id),
       source: trackModelSource(v.layouts[0]),
+      permissionBy: trackPermissionBy(v.layouts[0]),
     })),
     cars: CARS.map((c) => {
       const { liveryStore, liveries } = liveriesOf(c);
@@ -154,6 +156,7 @@ export default function HomePage() {
         liveryStore,
         liveries,
         source: carModelSource(c),
+        permissionBy: carPermissionBy(c),
       };
     }),
     qualityText: homeQualityText(),
@@ -176,5 +179,10 @@ export default function HomePage() {
   };
 
   // Old links to "/" that belong to the game go on to /play from the root layout (forward-to-game.ts)
-  return <HomeHub data={data} />;
+  return (
+    <>
+      <NoBrowserTranslate />
+      <HomeHub data={data} />
+    </>
+  );
 }

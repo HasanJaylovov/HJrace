@@ -886,6 +886,7 @@ export const autoQualityMinScale = choice("select", {
 export const driverBody = toggle({
   id: "driverBody",
   get label() { return rt("driverBody.label"); },
+  hint: () => rt("driverBody.hint"),
   ...graphics("driverBody"),
 });
 

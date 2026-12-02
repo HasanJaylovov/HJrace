@@ -1175,6 +1175,20 @@ export function pushLibraryRecent(lib: ContentLibrary, kind: LibraryKind, id: st
   return { ...lib, recent: { ...lib.recent, [kind]: next } };
 }
 
+/** The default time of day before midday (DEFAULT_SESSION_CONDITIONS): saves from then hold it when it wasn't picked */
+const LEGACY_DEFAULT_TIME_OF_DAY = "golden_hour";
+
+/**
+ * The saved conditions and whether their time of day was the player's pick. A time not picked follows the game's
+ * default, so a save made under the old default (golden hour) starts at the new one (midday); a picked golden hour
+ * stays. A save from before the flag: a time other than the default of that time was the player's pick.
+ */
+function savedConditions(raw: Record<string, unknown>, defaults: SessionConditions): { conditions: SessionConditions; timeOfDayChosen: boolean } {
+  const conditions = sanitizeConditions(raw.conditions);
+  const chosen = bool(raw.timeOfDayChosen, conditions.timeOfDay !== LEGACY_DEFAULT_TIME_OF_DAY);
+  return { conditions: chosen ? conditions : { ...conditions, timeOfDay: defaults.timeOfDay }, timeOfDayChosen: chosen };
+}
+
 /** Validates a parsed save; unknown or invalid fields take their defaults */
 export function parsePlayerSettings(raw: unknown): PlayerSettings {
   const d = DEFAULT_PLAYER_SETTINGS;
@@ -1223,9 +1237,7 @@ export function parsePlayerSettings(raw: unknown): PlayerSettings {
     realism: oneOf(raw.realism, SIM_REALISM_LEVELS, d.realism),
     // A save from before this setting has none: off, as practice always was
     practiceDamage: oneOf(raw.practiceDamage, DAMAGE_LEVELS, d.practiceDamage),
-    conditions: sanitizeConditions(raw.conditions),
-    // A save from before this flag: a time of day other than the default was the player's pick
-    timeOfDayChosen: bool(raw.timeOfDayChosen, sanitizeConditions(raw.conditions).timeOfDay !== d.conditions.timeOfDay),
+    ...savedConditions(raw, d.conditions),
     library: parseLibrary(raw.library),
     audio: parseAudio(raw.audio),
     ui: parseInterface(raw.ui),

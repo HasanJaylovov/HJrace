@@ -1,5 +1,5 @@
 import { withBasePath } from "@/lib/base-path";
-import { driveHref } from "@/lib/home/drive-link";
+import { careerHref, driveHref } from "@/lib/home/drive-link";
 import { loadPlayerSettings, savePlayerSettings } from "@/lib/settings/player-settings";
 import type { CustomLiveryColors } from "@/types/f1";
 
@@ -14,6 +14,8 @@ const CAR_SKINS_KEY = "librecorsa.carSkins";
 export const PLAY_HREF = withBasePath("/play");
 /** Drive: out on track in the picks made here once the circuit has loaded, past the title menu */
 export const DRIVE_HREF = driveHref(PLAY_HREF);
+/** Career: the game opens on its career screen */
+export const CAREER_HREF = careerHref(PLAY_HREF);
 
 const isId = (v: unknown, max: number): v is string => typeof v === "string" && new RegExp(`^[\\w-]{1,${max}}$`).test(v);
 

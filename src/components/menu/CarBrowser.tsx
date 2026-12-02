@@ -30,7 +30,7 @@ import { CarPhysicsSwitch } from "./CarPicker";
 import { withBasePath } from "@/lib/base-path";
 import { CarClassTag, CarQualityBadge, CarSkinPicker, LiveryPicker } from "./menu-content-ui";
 import { SourceChip } from "@/components/SourceChip";
-import { carModelSource } from "@/lib/model-source";
+import { carModelSource, carPermissionBy } from "@/lib/model-source";
 import { supportOf } from "@/lib/modder-support";
 import { useStoreBuild } from "@/lib/use-store-build";
 import { popularRank, usePopularRanks } from "@/lib/net/use-popular";
@@ -391,6 +391,11 @@ export const CarBrowser: React.FC<{
                           })}
                     </span>
                   );
+                })()}
+                {/* Said where it's true (CREDITS.md): the modder let the game include the whole car (#22) */}
+                {(() => {
+                  const by = carPermissionBy(c);
+                  return by ? <span className="lc-hint">{tx("includedWithPermission", { author: by })}</span> : null;
                 })()}
               </span>
               <SourceChip source={carModelSource(c)} />

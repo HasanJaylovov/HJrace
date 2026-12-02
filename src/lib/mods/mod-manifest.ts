@@ -52,7 +52,7 @@ const LIVERY_FINISHES: readonly ModLiveryFinish[] = ["gloss", "satin", "matte", 
 /** How an F1 car's painted atlas is laid out (docs/LIVERIES.md): six flat views, or the body unfolded into one area */
 export type ModAtlasLayout = "views" | "unfolded";
 const ATLAS_LAYOUTS: readonly ModAtlasLayout[] = ["views", "unfolded"];
-const TIMES_OF_DAY = ["dawn", "morning", "noon", "afternoon", "golden_hour", "dusk", "night"] as const;
+const TIMES_OF_DAY = ["dawn", "morning", "noon", "midday", "afternoon", "golden_hour", "dusk", "night"] as const;
 
 export interface ModCredit {
   author: string;
