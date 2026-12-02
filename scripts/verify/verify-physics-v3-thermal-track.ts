@@ -23,6 +23,7 @@ import {
   projectWheelsToTrackSLat,
 } from '../../src/lib/sim/track-evolution';
 import { TrackEnvironment } from '../../src/lib/sim/track-environment';
+import { DEFAULT_SESSION_CONDITIONS } from '../../src/lib/sim/weather';
 import { createFlatTestTrack } from '../lib/flat-track';
 
 const failures: string[] = [];
@@ -275,6 +276,7 @@ console.log('\n== Rank 5: Per-wheel track evolution grid & per-wheel water cooli
   // 2f. Split-mu straddling marble edge on straight flat track (AMG GT3 + TrackEnvironment)
   const flatTrack = createFlatTestTrack(5000, 30, 1000);
   const env = new TrackEnvironment(flatTrack, {
+    ...DEFAULT_SESSION_CONDITIONS,
     weather: 'clear',
     timeOfDay: 'afternoon',
     surfacePreset: 'saturated',
@@ -314,6 +316,7 @@ console.log('\n== Rank 5: Per-wheel track evolution grid & per-wheel water cooli
 
   // 2g. Wet-line split-mu on saturated wet track (straddling wet line edge)
   const wetEnv = new TrackEnvironment(flatTrack, {
+    ...DEFAULT_SESSION_CONDITIONS,
     weather: 'heavy_rain',
     timeOfDay: 'afternoon',
     surfacePreset: 'saturated',
