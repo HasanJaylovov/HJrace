@@ -8,8 +8,10 @@
  * Commons Attribution-NonCommercial-ShareAlike 4.0 (https://creativecommons.org/licenses/by-nc-sa/4.0/). This file, as
  * an adaptation of it, is under the same licence, not the code's. Changes: the values mapped onto this sim's model and
  * units, the frame's flex taken as one torsion spring between the front and rear structures at the author's
- * whole-frame rate, the kingpins' steering lift handed to `steerJacking`, a little vertical damping in the tyres, and
- * the estimates this model needs that the data doesn't state, each marked [est].
+ * whole-frame rate, the kingpins' steering lift handed to `steerJacking`, a little vertical damping in the tyres, the
+ * hubs' and axle's mass placed at their wheels (the 43 % front weight is the whole kart's, the hubs' yaw inertia added,
+ * the wheels hanging no lower than the frame holds them), and the estimates this model needs that the data doesn't
+ * state, each marked [est].
  *  - [spec]     taken from the mod's data (car / engine / drivetrain / suspensions / tyres / aero / brakes); the file
  *               and key are named where it helps
  *  - [derived]  computed from other values in this file
@@ -202,11 +204,17 @@ const MASS = 161;
 /** [spec suspensions.ini HUB_MASS]: the front spindle and hub; the rear's share of the axle, hubs and sprocket */
 const HUB_FRONT_KG = 5;
 const HUB_REAR_KG = 20;
-/** [spec CG_LOCATION] */
-const FRONT_WEIGHT = 0.43;
 const G = 9.81;
-/** Sprung load on a front / rear corner at static ride (N) [derived] */
+/** The body: the kart and driver less the hubs [derived] */
 const SPRUNG_KG = MASS - 2 * HUB_FRONT_KG - 2 * HUB_REAR_KG;
+/** The kart's weight on its front axle [spec CG_LOCATION 0.43; 43/57 is a sprint kart's usual split, KartBalance] */
+const KART_FRONT_WEIGHT = 0.43;
+/**
+ * The body's own CG, which this sim's `frontWeightFraction` places: the hubs (5 kg a side at the front, 20 at the rear)
+ * ride at their axles, so the body sits further forward than the whole kart's 43 % [derived]
+ */
+const FRONT_WEIGHT = (KART_FRONT_WEIGHT * MASS - 2 * HUB_FRONT_KG) / SPRUNG_KG;
+/** Sprung load on a front / rear corner at static ride (N) [derived] */
 const FRONT_STATIC_LOAD_N = (SPRUNG_KG * G * FRONT_WEIGHT) / 2;
 const REAR_STATIC_LOAD_N = (SPRUNG_KG * G * (1 - FRONT_WEIGHT)) / 2;
 
@@ -216,9 +224,12 @@ const REAR_STATIC_LOAD_N = (SPRUNG_KG * G * (1 - FRONT_WEIGHT)) / 2;
  * can't hold on a 5 kg hub
  */
 const FRAME_RATE = 300_000;
-/** The frame bottoms on its floor pan this far up [est]; and the wheels hang no lower than the frame lets them */
-const FRONT_STOPS = modCornerStops({ staticLoadN: FRONT_STATIC_LOAD_N, springRate: FRAME_RATE, rodLength: 0, packerRange: 0, bumpStopUp: 0.02, bumpStopDn: 0.004 });
-const REAR_STOPS = modCornerStops({ staticLoadN: REAR_STATIC_LOAD_N, springRate: FRAME_RATE, rodLength: 0, packerRange: 0, bumpStopUp: 0.02, bumpStopDn: 0.004 });
+/**
+ * The frame bottoms on its floor pan this far up [est]. The spindles and the axle's bearings are bolted to the frame, so
+ * a wheel hangs no lower than the frame holds it: once the frame lifts off a corner its hub goes up with it [derived]
+ */
+const FRONT_STOPS = modCornerStops({ staticLoadN: FRONT_STATIC_LOAD_N, springRate: FRAME_RATE, rodLength: 0, packerRange: 0, bumpStopUp: 0.02, bumpStopDn: 0 });
+const REAR_STOPS = modCornerStops({ staticLoadN: REAR_STATIC_LOAD_N, springRate: FRAME_RATE, rodLength: 0, packerRange: 0, bumpStopUp: 0.02, bumpStopDn: 0 });
 const mm = (m: number) => Number(m.toFixed(4));
 
 /**
@@ -324,8 +335,8 @@ const FLOOR_CLEARANCE = 0.03;
  * which the author tuned to an onboard top speed) and a little lift, CL·A −0.16, 0.1 m above the CG
  */
 const AERO: AeroData = {
-  front_lift: -0.16 * FRONT_WEIGHT,
-  rear_lift: -0.16 * (1 - FRONT_WEIGHT),
+  front_lift: -0.16 * KART_FRONT_WEIGHT,
+  rear_lift: -0.16 * (1 - KART_FRONT_WEIGHT),
   drag: 0.413,
   wings: [],
   front_target_height: FLOOR_CLEARANCE,
@@ -528,8 +539,15 @@ const KART_SLICK: TyresCompoundData = {
   },
 };
 
-/** Equivalent box 0.65 × 0.3 × 0.8 m [spec car.ini INERTIA, derived] */
-const box = (a: number, b: number) => (MASS / 12) * (a * a + b * b);
+/** The body's equivalent box, 0.65 × 0.3 × 0.8 m, of its own mass [spec car.ini INERTIA, derived] */
+const box = (a: number, b: number) => (SPRUNG_KG / 12) * (a * a + b * b);
+/**
+ * The hubs' own m·r² in yaw about the body's CG, at their axles and half the track out [derived]: they ride at their
+ * wheels (`unsprungInertiaAtHubs`), and with them the kart's yaw inertia comes to ≈ 40 kg·m²
+ */
+const HUB_YAW =
+  2 * HUB_FRONT_KG * ((0.98 / 2) ** 2 + (WHEELBASE * (1 - FRONT_WEIGHT)) ** 2) +
+  2 * HUB_REAR_KG * ((1.157 / 2) ** 2 + (WHEELBASE * FRONT_WEIGHT) ** 2);
 
 export const KA100_KART_CONFIG = {
   screenName: 'KA100 Kart',
@@ -542,9 +560,12 @@ export const KA100_KART_CONFIG = {
     trackWidthFront: 0.98,
     trackWidthRear: 1.157,
     cgHeight: CG_HEIGHT,
-    inertia: { pitch: box(0.3, 0.8), roll: box(0.65, 0.3), yaw: box(0.65, 0.8) },
+    inertia: { pitch: box(0.3, 0.8), roll: box(0.65, 0.3), yaw: box(0.65, 0.8) + HUB_YAW },
     unsprungMassFront: HUB_FRONT_KG,
     unsprungMassRear: HUB_REAR_KG,
+    // The hubs and axle, a third of the kart, ride at their wheels: their inertia acts there, below and fore and aft of
+    // the body's CG, not at it
+    unsprungInertiaAtHubs: true,
     // [spec car.ini FUELTANK POSITION]
     fuelTank: { y: -0.147, z: 0.28 },
     // [spec ANGULAR_INERTIA]

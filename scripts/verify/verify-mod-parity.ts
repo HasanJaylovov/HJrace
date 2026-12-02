@@ -1021,14 +1021,23 @@ section('KA100 kart', 'ohyeah_modular_kart_ka100', (mod) => {
   const s = (sec: string, key: string) => mod.num('suspensions.ini', sec, key);
   const mass = mod.num('car.ini', 'BASIC', 'TOTALMASS');
   eq('KA100 TOTALMASS', ch.totalMassKg, mass);
+  // The body here is the kart less its hubs (they ride at their wheels): the INERTIA box of the body's own mass, its yaw
+  // with the hubs' m·r² about the body's CG, and the whole kart's front weight (hubs included) the data's CG_LOCATION
+  const hubF = s('FRONT', 'HUB_MASS');
+  const hubR = s('REAR', 'HUB_MASS');
+  const body = mass - 2 * hubF - 2 * hubR;
   const [w, h, l] = mod.vec('car.ini', 'BASIC', 'INERTIA');
-  const box = (a: number, b: number) => (mass / 12) * (a * a + b * b);
+  const box = (a: number, b: number) => (body / 12) * (a * a + b * b);
+  const wb = s('BASIC', 'WHEELBASE');
+  const fw = ch.frontWeightFraction;
+  const hubYaw =
+    2 * hubF * ((ch.trackWidthFront / 2) ** 2 + (wb * (1 - fw)) ** 2) + 2 * hubR * ((ch.trackWidthRear / 2) ** 2 + (wb * fw) ** 2);
   eq('KA100 INERTIA pitch', ch.inertia.pitch, box(h, l));
   eq('KA100 INERTIA roll', ch.inertia.roll, box(w, h));
-  eq('KA100 INERTIA yaw', ch.inertia.yaw, box(w, l));
+  eq('KA100 INERTIA yaw (+ hubs)', ch.inertia.yaw, box(w, l) + hubYaw);
   eq('KA100 STEER_LOCK / STEER_RATIO', ch.maxRoadWheelDeg, mod.num('car.ini', 'CONTROLS', 'STEER_LOCK') / mod.num('car.ini', 'CONTROLS', 'STEER_RATIO'));
-  eq('KA100 WHEELBASE', ch.wheelbase, s('BASIC', 'WHEELBASE'));
-  eq('KA100 CG_LOCATION', ch.frontWeightFraction, s('BASIC', 'CG_LOCATION'));
+  eq('KA100 WHEELBASE', ch.wheelbase, wb);
+  eq('KA100 CG_LOCATION (whole kart)', (fw * body + 2 * hubF) / mass, s('BASIC', 'CG_LOCATION'));
   // The track at the wheels: TRACK less the rims' offset each side
   eq('KA100 TRACK front', ch.trackWidthFront, s('FRONT', 'TRACK') - 2 * s('FRONT', 'RIM_OFFSET'));
   eq('KA100 TRACK rear', ch.trackWidthRear, s('REAR', 'TRACK') - 2 * s('REAR', 'RIM_OFFSET'));
