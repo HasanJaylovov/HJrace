@@ -211,6 +211,8 @@
   "garage.balanced": "Aero package between low and high downforce.",
   "garage.balancedHint": "Tooltip and hint explaining the Balanced aero package trade-off.",
   "garage.highDownforceHint": "Tooltip and hint explaining the High downforce aero package trade-off (cornering grip vs top speed).",
+  "garage.aeroPackageVsBalanced": "Follows the package's hint in the garage: what the chosen aero package changes against the Balanced one. {downforce} and {drag} are signed forces such as “+19 kg” or “−16 kg”; {speed} is a speed such as “200 km/h”.",
+  "garage.aeroPackageRange": "Follows the Balanced package's hint in the garage: how much downforce the Low and High packages change. {low} and {high} are signed forces such as “−19 kg”; {speed} is a speed such as “200 km/h”.",
   "garage.assists": "Setting row: traction control and anti-lock brakes (set in Settings).",
   "garage.tcOnly": "Assist level: traction control only, no ABS.",
   "garage.noFactoryAbs": "{assists}: the assist level, already translated. The car was built without anti-lock brakes.",
