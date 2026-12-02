@@ -985,6 +985,8 @@
     "noCircuitsTitle": "Aucun circuit dans cette copie",
     "noCircuits": "Les circuits du jeu sont hébergés sur librecorsa.org et cette copie ne les contient pas. Jouez plutôt sur le site.",
     "playOnSite": "Jouer sur librecorsa.org",
+    "noCarsTitle": "Aucune voiture dans cette copie",
+    "noCars": "Les voitures du jeu sont hébergées sur librecorsa.org et cette copie ne les contient pas. Jouez plutôt sur le site.",
     "firstLoadFailedTitle": "Le circuit ne s’est pas chargé",
     "firstLoadFailed": "Vérifiez votre connexion Internet, puis réessayez.",
     "retry": "Réessayer"

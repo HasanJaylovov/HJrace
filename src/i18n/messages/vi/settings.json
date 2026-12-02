@@ -515,6 +515,16 @@
         "static": "Khóa cố định"
       }
     },
+    "wheelScreen": {
+      "label": "Màn hình vô lăng",
+      "hint": "Trang hiển thị trên vô lăng của LC26 và LC25",
+      "options": {
+        "standard": "Tiêu chuẩn",
+        "blue": "Xanh dương"
+      },
+      "offCar": "Chỉ LC26 và LC25",
+      "offCopy": "Chỉ có trên librecorsa.org và trong ứng dụng"
+    },
     "helmetCam": {
       "label": "Camera mũ bảo hiểm",
       "hint": "Đầu chuyển động khi phanh, vào cua và qua chỗ xóc; xe buồng lái mở còn rung khi chạy nhanh. Có thể gây say xe",

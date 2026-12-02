@@ -810,7 +810,7 @@ export const CHAPARRAL_2D_67_CONFIG = config('67');
 
 /**
  * The car has no traction control or ABS (PRESENT=0), but the data sets both up: TC at 12 % wheelspin cycling at
- * 200 Hz, off under 60 km/h; ABS at 13 % cycling at 220 Hz [spec electronics.ini]. They serve the assisted presets (and
+ * 200 Hz, an off-switch under 60 km/h (not carried); ABS at 13 % cycling at 220 Hz [spec electronics.ini]. They serve the assisted presets (and
  * the semi-pro ABS, which the AI brakes on); the other positions step 0.5 % (ABS) and 1 % (TC) either side [est]. The
  * lateral and rear slide terms are the M1's [est]
  */

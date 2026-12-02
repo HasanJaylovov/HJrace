@@ -37,7 +37,7 @@ jobs:
 
       # Hosted on librecorsa.org, not in the checkout: most suites drive on RISE Motordrome. If the site can't be
       # reached (a deploy that would fix it must still go out), those suites skip and the step's warning says why
-      - name: Fetch RISE Motordrome and the LC26
+      - name: Fetch RISE Motordrome, the LC26 and the LC25
         run: npm run fetch-dev-content
         continue-on-error: true
         env:
@@ -76,8 +76,8 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      # A car GLB the repository keeps raw, for the authoring scripts to edit, ships meshopt-compressed (the LC25's
-      # is committed compressed already, and the hosted cars go up to R2 compressed: npm run upload-hosted).
+      # A car GLB in public/ ships meshopt-compressed. A checkout carries none (every car is hosted, and goes up to R2
+      # compressed: npm run upload-hosted), so this has nothing to do unless one is added.
       - name: Compress models for the download
         run: |
           node scripts/cars/compress-car-glb.mjs --all

@@ -311,6 +311,12 @@
     "driving": "正透過 bridge 驅動 {device}。",
     "waiting": "已連線，正在等待方向盤。"
   },
+  "ffbBrowser": {
+    "state": "無力回饋",
+    "noWebHid": "力回饋需要電腦上的 Chrome 或 Edge。此瀏覽器無法向方向盤傳送力，但轉向和踏板仍可使用。",
+    "noWebHidNamed": "力回饋需要電腦上的 Chrome 或 Edge。{browser} 無法向方向盤傳送力，但轉向和踏板仍可使用。",
+    "insecure": "力回饋需要安全頁面：請在 Chrome 或 Edge 中透過 https 或 localhost 開啟遊戲。轉向和踏板仍可使用。"
+  },
   "browserFfb": {
     "connected": "已連線",
     "driving": "正由瀏覽器直接驅動 {device}。",

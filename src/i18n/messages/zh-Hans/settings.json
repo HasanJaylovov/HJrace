@@ -532,6 +532,16 @@
         "static": "锁定"
       }
     },
+    "wheelScreen": {
+      "label": "方向盘屏幕",
+      "hint": "LC26 和 LC25 方向盘上的页面",
+      "options": {
+        "standard": "标准",
+        "blue": "蓝色"
+      },
+      "offCar": "仅限 LC26 和 LC25",
+      "offCopy": "仅在 librecorsa.org 和应用中提供"
+    },
     "helmetCam": {
       "label": "头盔视角",
       "hint": "头部会随刹车、过弯与颠簸晃动；开放式座舱在高速时还会震动。可能引起晕眩",

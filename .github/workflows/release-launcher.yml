@@ -93,7 +93,7 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      # As the site ships it (deploy-pages.yml): the default car's GLB meshopt-compressed
+      # As the site ships them (deploy-pages.yml): any car GLB in public/ meshopt-compressed (a checkout carries none)
       - name: Compress models
         run: node scripts/cars/compress-car-glb.mjs --all
 
@@ -109,9 +109,10 @@ jobs:
           LIBRECORSA_CONTENT_KEY: ${{ secrets.LIBRECORSA_CONTENT_KEY }}
         run: npm run build
 
-      # RISE Motordrome and the LC26 as librecorsa.org serves them, sealed, so a fresh install drives offline on its first
-      # start. Fails if a model isn't sealed on the site or doesn't open with this build's key
-      - name: Put RISE Motordrome and the LC26 in the export
+      # RISE Motordrome, the LC26 and the LC25 as librecorsa.org serves them, so a fresh install drives offline on its
+      # first start. Fails if a model isn't sealed on the site (or, made from a Creative Commons model, isn't plain) or
+      # doesn't open with this build's key
+      - name: Put RISE Motordrome, the LC26 and the LC25 in the export
         env:
           LIBRECORSA_CONTENT_KEY: ${{ secrets.LIBRECORSA_CONTENT_KEY }}
         run: node scripts/site/fetch-launcher-seed.mjs out

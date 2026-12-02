@@ -315,6 +315,12 @@
     "driving": "Driving {device} through the bridge.",
     "waiting": "Connected, waiting for the wheel."
   },
+  "ffbBrowser": {
+    "state": "No force feedback",
+    "noWebHid": "Force feedback needs Chrome or Edge on a computer. This browser can't send forces to a wheel, but steering and pedals still work.",
+    "noWebHidNamed": "Force feedback needs Chrome or Edge on a computer. {browser} can't send forces to a wheel, but steering and pedals still work.",
+    "insecure": "Force feedback needs a secure page: open the game over https or on localhost, in Chrome or Edge. Steering and pedals still work."
+  },
   "browserFfb": {
     "connected": "Connected",
     "driving": "Driving {device} from the browser.",

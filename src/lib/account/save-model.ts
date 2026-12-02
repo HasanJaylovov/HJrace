@@ -77,6 +77,8 @@ export const KEY_CLASSES: Readonly<Record<string, KeyClass>> = {
   "librecorsa.update-reload": "device",
   "librecorsa.dualsense-prompt": "device",
   "librecorsa.triple-prompt": "device",
+  // A wheel in a browser with no force feedback (hud/FfbBrowserNotice.tsx): dismissed on this device
+  "librecorsa.ffb-browser-notice": "device",
   // The retired Electron app's notice (menu/RetiredAppNotice.tsx): when each place's was dismissed
   "librecorsa.retired-app-notice": "device",
   "librecorsa.supportPrompt": "device",

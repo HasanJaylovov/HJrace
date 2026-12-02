@@ -94,7 +94,7 @@ export const F12026ChannelsPanel: React.FC<{
           <span className={`${HUD_LBL} truncate text-lc-chalk`}>{lbl.title}</span>
           <ClassTag
             carClass={
-              c.carId === "amg-gt3"
+              c.carId === "amg-gt3" || c.carId === "bmw-m6-gt3"
                 ? "gt3"
                 : ROAD_CAR_IDS.has(c.carId)
                   ? "road"

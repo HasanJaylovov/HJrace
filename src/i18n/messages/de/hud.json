@@ -1167,6 +1167,13 @@
     "pair": "Koppeln",
     "dismiss": "Schließen"
   },
+  "ffbBrowserNotice": {
+    "label": "Force Feedback",
+    "text": "<b>Kein Force Feedback in diesem Browser</b> · Dein Lenkrad lenkt, aber Kräfte brauchen Chrome oder Edge auf einem Computer.",
+    "textNamed": "<b>Kein Force Feedback in {browser}</b> · Dein Lenkrad lenkt, aber Kräfte brauchen Chrome oder Edge auf einem Computer.",
+    "textInsecure": "<b>Kein Force Feedback auf dieser Seite</b> · Dein Lenkrad lenkt, aber Kräfte brauchen eine sichere Seite (https oder localhost) in Chrome oder Edge.",
+    "dismiss": "Verstanden"
+  },
   "overheadNameplates": {
     "fastestLap": "SR",
     "rank": "P{rank}"

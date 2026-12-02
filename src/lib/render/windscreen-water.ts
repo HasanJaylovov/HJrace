@@ -1512,6 +1512,8 @@ export interface WindscreenWaterFrame {
   wiperPhase: number;
   /** Sky brightness 0..1 */
   light: number;
+  /** True when the car carries its own 3D animated wiper clip (suppresses the duplicate 2D drawn blade) */
+  has3dWiper?: boolean;
 }
 
 interface GlassProxy {
@@ -2157,12 +2159,12 @@ export class WindscreenWaterPass extends Pass {
       this.visorMesh.visible = false;
       for (const p of this.proxies) p.mesh.visible = p.source.visible !== false;
       for (const p of this.sideProxies) p.mesh.visible = p.source.visible !== false && this.sideWet > 0.01;
-      // The drawn blade is on the glass: the model's own wiper makes way for it
-      this.showModelWipers(false);
+      // The drawn blade is on the glass: the model's own wiper makes way for it unless the car drives a 3D wiper clip
+      this.showModelWipers(Boolean(f.has3dWiper));
     }
     this.chassis = f.chassis;
     this.viewCamera = f.camera;
-    if (mode === "windscreen" && this.glass) this.syncProxies(f.camera, f.chassis);
+    if (mode === "windscreen" && this.glass) this.syncProxies(f.camera, f.chassis, Boolean(f.has3dWiper));
     if (this.mapDirty) this.renderMap();
     this.enabled = true;
   }
@@ -2391,7 +2393,7 @@ export class WindscreenWaterPass extends Pass {
    * The proxies' poses and the view-dependent uniforms. Runs in render(), after the scene pass has brought the world
    * matrices up to this frame: in update() they are last frame's, a car's length behind at racing speed
    */
-  private syncProxies(camera: THREE.Camera, chassis: THREE.Object3D): void {
+  private syncProxies(camera: THREE.Camera, chassis: THREE.Object3D, has3dWiper = false): void {
     const g = this.glass!;
     const chassisInv = _m1.copy(chassis.matrixWorld).invert();
     // Screen directions of the glass's own axes (for the refraction's offset)
@@ -2436,7 +2438,7 @@ export class WindscreenWaterPass extends Pass {
       }
       const spec = this.wiper;
       const setBlade = (v: THREE.Vector4, i: number) => {
-        if (!spec || i >= blades.length) return v.set(0, 0, 0, 0);
+        if (has3dWiper || !spec || i >= blades.length) return v.set(0, 0, 0, 0);
         return v.set(blades[i][0] * field.width, blades[i][1] * field.height, rad, 1);
       };
       setBlade(u.uBladeA.value as THREE.Vector4, 0);

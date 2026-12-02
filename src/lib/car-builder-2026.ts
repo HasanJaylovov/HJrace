@@ -14,6 +14,7 @@ import { moveToDriverHeadLayer } from "@/lib/render/layers";
 import { PIRELLI_COMPOUND_COLORS } from "@/lib/render/pirelli-sidewall";
 import { ersButtons } from "@/components/hud/ers-buttons";
 import { brakeGlowIntensity, BRAKE_GLOW_COLOR } from "@/lib/render/brake-glow";
+import type { CarExtFxController } from "@/lib/render/car-ext-fx";
 
 /** What the simulator drives on any car rig (the F1 rig below, or the GT3's in gt3-car-model) */
 /**
@@ -47,6 +48,8 @@ export interface SimCarRig {
   getCameraAnchors: () => Lc26ModelInstance["cameraAnchors"] | null;
   /** The LC26 body / cockpit group once the model has replaced the procedural car (null until then) */
   getLc26Body: () => THREE.Group | null;
+  /** Extension effects controller when the ported GLB carries `CAR.extras.extFx` (null until loaded or absent) */
+  getExtFx?: () => CarExtFxController | null;
   updateFromTelemetry: (
     telemetry: CarTelemetry,
     pitchRad: number,

@@ -6,8 +6,11 @@ import { CARS, isCarId, resolveCarId, type CarId } from "@/lib/cars/car-registry
  */
 const CAR_STORAGE_KEY = "bugesera.vehicle";
 
-/** The car a first start drives: the LC26, else (a copy that doesn't list it, a clone) the first car listed */
-const defaultCarId = (): CarId => (isCarId("lc26") ? "lc26" : CARS[0].id);
+/**
+ * The car a first start drives: the LC26, else (a copy that doesn't list it) the first car listed. A copy that lists no
+ * car at all (a clone without the hosted content) never starts the game (TrackGate), so the LC26's id stands in
+ */
+const defaultCarId = (): CarId => (isCarId("lc26") ? "lc26" : (CARS[0]?.id ?? "lc26"));
 
 /** The car to drive: `?car=` in the URL, else the last choice, else the default */
 export function loadCarChoice(): CarId {

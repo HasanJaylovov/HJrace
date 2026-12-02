@@ -6,6 +6,7 @@ import { LibreCorsaSimulator } from "@/components/LibreCorsaSimulator";
 import { RenderProfiler } from "@/components/dev/RenderProfiler";
 import { activateTrack, getTrackInfo, loadStoredTrackId, startTrackId, TRACKS } from "@/lib/track-registry";
 import { HOSTED_ORIGIN } from "@/lib/hosted-content";
+import { CARS } from "@/lib/cars/car-registry";
 import { registerAssetCache } from "@/lib/service-worker";
 import { loadMods } from "@/lib/mods/mod-loader";
 import { watchForUpdates } from "@/lib/build-update";
@@ -70,7 +71,10 @@ function applyWeakGpuStart(store: Store, gpu: GpuClass, touch: boolean): string 
   return gpu === "software" ? null : tr("game.trackGate.weakGpu");
 }
 
-/** What shows instead of the game when it has no circuit to open: none in this copy, or the first one wouldn't load */
+/**
+ * What shows instead of the game when it has nothing to drive: no circuit or no car in this copy, or the first circuit
+ * wouldn't load
+ */
 const NoCircuit: React.FC<{ title: string; children: React.ReactNode; action: React.ReactNode }> = ({ title, children, action }) => (
   <main className="lc-ui-zoom flex min-h-dvh flex-col items-center justify-center gap-4 bg-lc-void px-6 text-center">
     <h1 className="lc-h2 m-0 text-lc-chalk">{title}</h1>
@@ -104,8 +108,11 @@ export const TrackGate: React.FC = () => {
   /** The circuit the simulator is mounted on (null before the first load lands) */
   const trackIdRef = useRef<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  /** Nothing to drive: "none" when this copy lists no circuit, "failed" when the first one to open didn't load */
-  const [noCircuit, setNoCircuit] = useState<"none" | "failed" | null>(null);
+  /**
+   * Nothing to drive: "none" when this copy lists no circuit, "noCars" when it lists no car, "failed" when the first
+   * circuit to open didn't load
+   */
+  const [noCircuit, setNoCircuit] = useState<"none" | "noCars" | "failed" | null>(null);
   const [safeStartNotice, setSafeStartNotice] = useState<string | null>(null);
   /** Said at the page's start, over the title and loading screens, until the player closes it */
   const [startAdvice, setStartAdvice] = useState<PageStartAdvice | null>(null);
@@ -178,8 +185,9 @@ export const TrackGate: React.FC = () => {
     void loadMods()
       .catch((err) => console.error("Mod loading failed:", err))
       .then(() => {
-        // A copy of the repository without the hosted circuits, and no mod package with one of its own
+        // A copy of the repository without the hosted circuits and cars, and no mod package with one of its own
         if (TRACKS.length === 0) setNoCircuit("none");
+        else if (CARS.length === 0) setNoCircuit("noCars");
         else return select(loadStoredTrackId());
       });
   }, [select]);
@@ -210,6 +218,20 @@ export const TrackGate: React.FC = () => {
         }
       >
         {tr("game.trackGate.noCircuits")}
+      </NoCircuit>
+    );
+  }
+  if (noCircuit === "noCars") {
+    return (
+      <NoCircuit
+        title={tr("game.trackGate.noCarsTitle")}
+        action={
+          <Button href={`${HOSTED_ORIGIN}/play`} variant="primary">
+            {tr("game.trackGate.playOnSite")}
+          </Button>
+        }
+      >
+        {tr("game.trackGate.noCars")}
       </NoCircuit>
     );
   }

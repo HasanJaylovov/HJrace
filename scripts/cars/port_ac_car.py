@@ -63,6 +63,7 @@ ImageFile.MAXBLOCK = max(ImageFile.MAXBLOCK, 64 << 20)
 HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
+import ac_ext_config  # noqa: E402
 from port_sketchfab_gt3 import GlbWriter, make_steer_frame  # noqa: E402
 
 CORNERS = ('RF', 'LF', 'RR', 'LR')
@@ -755,6 +756,19 @@ PRESETS = {
         skin_variants={'5_sebring_1967': 'sebring'},
     ),
 }
+# What an automatic preset can't find in a car's data, by car folder: shift lights a script drives rather than
+# digital_instruments.ini (`rev_leds`, as read_rev_leds gives them, on the body nodes `led_nodes`)
+AUTO_EXTRAS = {
+    # vityaz's BMW M6 GT3: the dash's eight lights as its extension/Display/leds.lua lights them, all flashing at 4 Hz
+    # from 6500 rpm
+    'bm_bmw_m6_gt3': dict(
+        led_nodes=tuple(f'LED_RPM_{i}' for i in range(8)),
+        rev_leds={'leds': [{'node': f'LED_RPM_{i}', 'rpm': 4900 + 200 * i,
+                            'color': [0.0, 1.0, 0.0] if i < 4 else [1.0, 1.0, 0.0] if i < 6 else [1.0, 0.0, 0.0]}
+                           for i in range(8)],
+                  'blinkRpm': 6500, 'blinkHz': 4},
+    ),
+}
 # The car folders the presets were written for
 PRESET_BY_FOLDER = {'suzuki_liana': 'liana', 'mt_mtr_496r': 'mtr-496r',
                     'nissan_skyline_bcnr33_jgtc': 'nissan-r33-jgtc', 'nissan_r32_jtcc': 'nissan-r32-jtcc',
@@ -1407,30 +1421,21 @@ def skin_shader_replacements(car_dir, skin):
     path = os.path.join(car_dir or '', 'skins', skin or '', 'ext_config.ini')
     if not car_dir or not skin or not os.path.isfile(path):
         return {}
-    sections, section = [], None
-    for line in open(path, 'rb').read().decode('latin1').splitlines():
-        line = line.split(';', 1)[0].split('//', 1)[0].strip()
-        if line.startswith('[') and line.endswith(']'):
-            section = None
-            if line[1:-1].strip().upper().startswith('SHADER_REPLACEMENT'):
-                section = {'materials': [], 'props': {}}
-                sections.append(section)
-            continue
-        if section is None or '=' not in line:
-            continue
-        k, v = (s.strip() for s in line.split('=', 1))
-        if k.upper() == 'MATERIALS':
-            section['materials'] = [s.strip() for s in v.split(',') if s.strip()]
-        elif k.upper().startswith('PROP_'):
-            name, _, value = (s.strip() for s in v.partition(','))
-            try:
-                section['props'][name] = float(value.split(',')[0])
-            except ValueError:
-                pass
+    cfg = ac_ext_config.load_ext_config_files([(path, True)], car_dir)
     out = {}
-    for sec in sections:
-        for mat in sec['materials']:
-            out.setdefault(mat, {}).update(sec['props'])
+    for sec in cfg.sections:
+        if not sec.upper.startswith(('SHADER_REPLACEMENT', 'MATERIAL_ADJUSTMENT')):
+            continue
+        mats = [m for v in sec.get_all('MATERIALS') for m in ac_ext_config._split_list(v) if m]
+        props = {}
+        for k, v in sec.items:
+            if k.upper().startswith('PROP_'):
+                parsed = ac_ext_config._parse_prop_line(v)
+                if parsed:
+                    props[parsed[0]] = float(parsed[1][0])
+        if mats and props:
+            for mat in mats:
+                out.setdefault(mat, {}).update(props)
     return out
 
 
@@ -1438,8 +1443,9 @@ def apply_skin_shader_replacements(car_dir, skin, materials):
     """Sets a skin's material properties (`skin_shader_replacements`) on `materials`; returns what it set"""
     rep = skin_shader_replacements(car_dir, skin)
     for m in materials:
-        if m['name'] in rep:
-            m['props'] = {**m['props'], **rep[m['name']]}
+        for pat, props in rep.items():
+            if ac_ext_config.match_filter(pat, m['name'], mat_name=m['name'], shader=m.get('shader')):
+                m['props'] = {**m['props'], **props}
     return rep
 
 
@@ -1482,25 +1488,28 @@ def ac_finish(m, cls, spec):
 
 def ext_car_paint(car_dir):
     """The metallic car paint the mod's extension config gives some of its materials, or None: the materials its
-    [INCLUDE: common/materials_carpaint.ini] section names (CarPaintMaterial) and its [Material_CarPaint] values
+    [INCLUDE: common/materials_carpaint.ini] section names (CarPaintMaterial) and its [Material_CarPaint*] values
     {materials, fresnel_c, fresnel_max, brightness, base_exp, colored}"""
-    sections = ext_config_sections(car_dir)
-    names = []
-    for name, kv in sections:
-        if name.upper().startswith('INCLUDE') and 'materials_carpaint' in name.lower() and kv.get('CARPAINTMATERIAL'):
-            names = [s.strip() for s in kv['CARPAINTMATERIAL'].split(',') if s.strip()]
-    block = next((kv for name, kv in sections if name.upper() == 'MATERIAL_CARPAINT'), None)
-    if not names or block is None:
+    if not car_dir:
         return None
-
-    def num(key, default, i=0):
-        try:
-            return float(block.get(key, '').split(',')[i])
-        except (ValueError, IndexError):
-            return default
-    return dict(materials=names, fresnel_c=num('FRESNELC', 0.04), fresnel_max=num('FRESNELMAX', 1.0),
-                brightness=num('BRIGHTNESSADJUSTMENT', 1.0), base_exp=num('SPECULARBASE', 70.0, 1),
-                colored='COLORED' in block.get('CLEARCOATSPECULAR', '').upper())
+    cfg = ac_ext_config.load_car_ext_config(car_dir)
+    default_names = [s.strip() for s in cfg.defaults.get('CarPaintMaterial', '').split(',') if s.strip()]
+    block = next((s for s in cfg.sections if s.kv.get('_FX_KIND', '').startswith('carpaint')), None)
+    if block is None:
+        return None
+    names = [s.strip() for s in ac_ext_config._split_list(block.get('MATERIALS')) if s.strip()] or default_names
+    if not names:
+        return None
+    spec_base = ac_ext_config._floats(block.get('SPECULARBASE', '0.8, 70'))
+    base_exp = spec_base[1] if len(spec_base) >= 2 else 70.0
+    return dict(
+        materials=names,
+        fresnel_c=ac_ext_config._float(block.get('FRESNELC'), 0.04),
+        fresnel_max=ac_ext_config._float(block.get('FRESNELMAX'), 1.0),
+        brightness=ac_ext_config._float(block.get('BRIGHTNESSADJUSTMENT'), 1.0),
+        base_exp=base_exp,
+        colored='COLORED' in block.get('CLEARCOATSPECULAR', '').upper(),
+    )
 
 
 def stores_alpha(raw):
@@ -2032,34 +2041,16 @@ def add_extension_parts(car_dir, preset, textures, materials, nodes):
 # liveries that keep its body; an inserted model's own mirror glass is part of that model.
 # ---------------------------------------------------------------------------------------------------------------------
 
+def node_name_matches(pattern, name, mat_name=None, shader=None):
+    """A node name against an ext_config.ini filter: exact match, `?` / `*` wildcards, `material:<pat>`, or
+    filter groups `{ a, b }` / `&` / `!`."""
+    return ac_ext_config.match_filter(pattern, name, mat_name=mat_name, shader=shader)
+
+
 def skin_model_replacements(car_dir, kn5_name):
-    """{skin folder: (hidden node names, inserted kn5 path, INSERT_IN, OFFSET)} for the skins whose ext_config.ini
-    swaps part of the main model (`kn5_name`), ACTIVE ones only"""
-    out = {}
-    for skin in skin_folders(car_dir):
-        path = os.path.join(car_dir, 'skins', skin, 'ext_config.ini')
-        if not os.path.isfile(path):
-            continue
-        sections, cur = [], None
-        for line in open(path, 'rb').read().decode('latin1').splitlines():
-            line = line.split(';', 1)[0].strip()
-            if line.startswith('[') and line.endswith(']'):
-                cur = {} if line[1:-1].strip().upper().startswith('MODEL_REPLACEMENT') else None
-                if cur is not None:
-                    sections.append(cur)
-            elif cur is not None and '=' in line:
-                k, v = (s.strip() for s in line.split('=', 1))
-                cur[k.upper()] = v
-        for sec in sections:
-            if sec.get('FILE', '').lower() != kn5_name.lower() or sec.get('ACTIVE', '1').strip() == '0':
-                continue
-            insert = os.path.join(car_dir, 'skins', skin, sec.get('INSERT', ''))
-            if not sec.get('INSERT') or not os.path.isfile(insert):
-                continue
-            hide = tuple(sorted(s.strip() for s in sec.get('HIDE', '').split(',') if s.strip()))
-            offset = tuple(float(re.sub(r'[^0-9.eE+-]', '', v) or 0) for v in sec.get('OFFSET', '0,0,0').split(',')[:3])
-            out[skin] = (hide, insert, sec.get('INSERT_IN', '').strip(), offset)
-    return out
+    """{skin folder: (hidden node patterns, ((inserted kn5 path, (where, node name), OFFSET, SCALE, ROTATION), ...),
+    remove_children_patterns)} for the skins whose ext_config.ini swaps part of the main model (`kn5_name`)."""
+    return ac_ext_config.skin_model_replacements(car_dir, kn5_name, skin_folders)
 
 
 def add_model_replacements(car_dir, kn5_name, textures, materials, nodes, mirror_names=()):
@@ -2070,24 +2061,32 @@ def add_model_replacements(car_dir, kn5_name, textures, materials, nodes, mirror
     if not swaps:
         return {}
     groups = {}
-    for skin, (hide, insert, insert_in, offset) in sorted(swaps.items()):
-        digest = hashlib.sha1(open(insert, 'rb').read()).hexdigest()
-        groups.setdefault((hide, digest, insert_in, offset), []).append((skin, insert))
+    for skin, (hide, inserts, rem_children) in sorted(swaps.items()):
+        key = tuple(
+            (hashlib.sha1(open(ins[0], 'rb').read()).hexdigest(), ins[1], ins[2], ins[3], ins[4])
+            for ins in inserts
+        )
+        groups.setdefault((hide, rem_children, key), []).append((skin, inserts))
     by_name = {m['name']: i for i, m in enumerate(materials)}
+    main_nodes = len(nodes)
     part_nodes, part_variants, skin_variants = {}, {}, {}
-    hidden_by = {}  # hidden node name -> variants hiding it
+    hidden_by = {}  # hidden node/material pattern -> variants hiding it
+    removed_parent_by = {}  # REMOVE_CHILDREN parent pattern -> variants hiding its children
     used_names = {'base'}
-    for (hide, _, insert_in, offset), members in groups.items():
+    for (hide, rem_children, _), members in groups.items():
+        inserts, loaded = members[0][1], []
         try:
-            tex, mats, ext_nodes = read_kn5(members[0][1])
+            loaded = [read_kn5(ins[0]) for ins in inserts]
         except EncryptedKn5 as err:
             # Its model can't be read: those liveries wear the main model, as the rest do
-            print(f"  {', '.join(s for s, _ in members)}: the model its ext_config.ini puts in "
-                  f"({os.path.basename(members[0][1])}) is encrypted by an extension, so the main model's is kept",
-                  file=sys.stderr)
+            print(f"  {', '.join(s for s, _ in members)}: a model its ext_config.ini puts in "
+                  f"({', '.join(os.path.basename(ins[0]) for ins in inserts)}) is encrypted by an extension, so the "
+                  f"main model's is kept", file=sys.stderr)
             continue
         words = {re.split(r'[_\s-]+', s.lower())[-1] for s, _ in members}
-        variant = words.pop() if len(words) == 1 else os.path.splitext(os.path.basename(members[0][1]))[0].lower()
+        variant = (words.pop() if len(words) == 1 else
+                   os.path.splitext(os.path.basename(inserts[0][0]))[0].lower() if inserts else
+                   re.split(r'[_\s-]+', members[0][0].lower())[-1])
         base_name, n = variant, 2
         while variant in used_names:
             variant, n = f'{base_name}_{n}', n + 1
@@ -2096,36 +2095,41 @@ def add_model_replacements(car_dir, kn5_name, textures, materials, nodes, mirror
             skin_variants[skin] = variant
         for h in hide:
             hidden_by.setdefault(h, []).append(variant)
-        parent = next((i for i, nd in enumerate(nodes) if nd['name'] == insert_in), None)
-        ptx = (nodes[parent]['world'] if parent is not None else np.eye(4)).copy()
-        ptx[:3, 3] += offset
-        rename = {}
-        for k, v in tex.items():
-            if k in textures and textures[k] != v:
-                rename[k] = f'{k}~{variant}'
-            textures.setdefault(rename.get(k, k), v)
-        remap = {}
-        for i, m in enumerate(mats):
-            m = {**m, 'maps': {s: rename.get(t, t) for s, t in m['maps'].items()}}
-            own = by_name.get(m['name'])
-            if own is not None and materials[own]['maps'] == m['maps'] and materials[own]['shader'] == m['shader']:
-                remap[i] = own
-                continue
-            if own is not None:
-                m['name'] = f"{m['name']}~{variant}"
-            materials.append(m)
-            by_name[m['name']] = len(materials) - 1
-            remap[i] = len(materials) - 1
+        for rc in rem_children:
+            removed_parent_by.setdefault(rc, []).append(variant)
         part = f'{variant}_model'
-        part_variants[part] = (variant,)
-        first = len(nodes)
-        for nd in ext_nodes:
-            nd = dict(nd, world=ptx @ nd['world'])
-            nd['parent'] = parent if nd['parent'] is None else nd['parent'] + first
-            if nd['mesh'] is not None:
-                nd['mesh'] = {**nd['mesh'], 'mat': remap[nd['mesh']['mat']]}
-                part_nodes[len(nodes)] = part
-            nodes.append(nd)
+        if inserts:
+            part_variants[part] = (variant,)
+        for (path, (where, at), offset, scale, rotation), (tex, mats, ext_nodes) in zip(inserts, loaded):
+            anchor = next((i for i in range(main_nodes) if nodes[i]['name'] == at), None) if at else None
+            parent = nodes[anchor]['parent'] if anchor is not None and where == 'after' else anchor
+            base_tx = (nodes[parent]['world'] if parent is not None else np.eye(4)).copy()
+            ptx = base_tx @ ac_ext_config._replacement_transform(offset, scale, rotation)
+            rename = {}
+            for k, v in tex.items():
+                if k in textures and textures[k] != v:
+                    rename[k] = f'{k}~{variant}'
+                textures.setdefault(rename.get(k, k), v)
+            remap = {}
+            for i, m in enumerate(mats):
+                m = {**m, 'maps': {s: rename.get(t, t) for s, t in m['maps'].items()}}
+                own = by_name.get(m['name'])
+                if own is not None and materials[own]['maps'] == m['maps'] and materials[own]['shader'] == m['shader']:
+                    remap[i] = own
+                    continue
+                if own is not None:
+                    m['name'] = f"{m['name']}~{variant}"
+                materials.append(m)
+                by_name[m['name']] = len(materials) - 1
+                remap[i] = len(materials) - 1
+            first = len(nodes)
+            for nd in ext_nodes:
+                nd = dict(nd, world=ptx @ nd['world'])
+                nd['parent'] = parent if nd['parent'] is None else nd['parent'] + first
+                if nd['mesh'] is not None:
+                    nd['mesh'] = {**nd['mesh'], 'mat': remap[nd['mesh']['mat']]}
+                    part_nodes[len(nodes)] = part
+                nodes.append(nd)
     # The main model's hidden nodes: a part for the liveries that keep them; a hidden mirror stays the live mirror,
     # shown for those liveries alone (`mirror_variants`)
     variants = sorted(set(skin_variants.values()))
@@ -2133,15 +2137,28 @@ def add_model_replacements(car_dir, kn5_name, textures, materials, nodes, mirror
     for i, nd in enumerate(nodes):
         if nd['mesh'] is None or i in part_nodes:
             continue
-        names = [nd['name'], *ancestors(nodes, i)]
-        h = next((h for h in names if h in hidden_by), None)
-        if h is None:
-            continue
-        keep = ('base', *[v for v in variants if v not in hidden_by[h]])
+        anc = ancestors(nodes, i)
+        names = [nd['name'], *anc]
+        mi = nd['mesh']['mat']
+        mat_name = materials[mi]['name'] if 0 <= mi < len(materials) else None
+        shader = materials[mi].get('shader') if 0 <= mi < len(materials) else None
+        h = next((h for name in names for h in hidden_by
+                  if node_name_matches(h, name, mat_name=mat_name, shader=shader)), None)
+        if h is not None:
+            hiding_vars = hidden_by[h]
+            part_key = h
+        else:
+            rc = next((rc for name in anc for rc in removed_parent_by if node_name_matches(rc, name)), None)
+            if rc is None:
+                continue
+            hiding_vars = removed_parent_by[rc]
+            part_key = rc
+        keep = ('base', *[v for v in variants if v not in hiding_vars])
         if nd['name'] in mirror_names or (len(names) > 1 and names[1] in mirror_names):
             mirror_variants[nd['name'] if nd['name'] in mirror_names else names[1]] = keep
             continue
-        part = f'{h.lower()}_main'
+        slug = re.sub(r'[^a-z0-9_]+', '_', part_key.lower()).strip('_') or 'part'
+        part = f'{slug}_main'
         part_nodes[i] = part
         part_variants[part] = keep
     return {'part_nodes': part_nodes, 'part_variants': part_variants, 'skin_variants': skin_variants,
@@ -2200,45 +2217,38 @@ def extension_texture(car_dir, ref):
         return z.read(name) if name else None
 
 
-def apply_extension_tyres(car_dir, data, textures, materials, nodes):
+def apply_extension_tyres(car_dir, data, textures, materials, nodes, cfg=None):
     """Hide the tyre meshes the extension config shows only for compounds other than the default one, and give the default compound's
-    tyre materials the config's textures for it. Returns what it did, for the report"""
-    sections = ext_config_sections(car_dir)
-    short = default_compound(data)
-    done = {'compound': short, 'hidden': [], 'textures': {}}
-    if not sections or not short:
-        return done
-    sets = []
-    for name, kv in sections:
-        if not name.upper().startswith('TYRES_FX_CUSTOM_MESHES'):
-            continue
-        for k, v in kv.items():
-            m = re.fullmatch(r'TYRES_(\d+)', k)
-            if m and f'TYRES_{m[1]}_MESHES' in kv:
-                sets.append(({c.strip() for c in v.split(',')}, {s.strip() for s in kv[f'TYRES_{m[1]}_MESHES'].split(',')}))
-    keep = next((meshes for comps, meshes in sets if short in comps), None)
-    if keep is not None:
-        # Names matched loosely, as a mod may misspell them (F1 2007's config lists SSide_RF for SSideRF)
-        loose = lambda name: name.replace('_', '').lower()  # noqa: E731
-        hide = {loose(m) for m in set().union(*(meshes for _, meshes in sets)) - keep} - {loose(m) for m in keep}
-        for i, n in enumerate(nodes):
-            if n['mesh'] is not None and hide.intersection(map(loose, [n['name'], *ancestors(nodes, i)])):
-                n['mesh']['visible'] = False
-                done['hidden'].append(n['name'])
+    tyre materials the config's textures for it. Returns what it did (including `tyresFx` and `altCompoundIndices`)"""
+    ext_cfg = cfg if cfg is not None else ac_ext_config.load_car_ext_config(car_dir)
+    info = ac_ext_config.parse_tyres_fx(ext_cfg, data, nodes, materials)
+    done = {
+        'compound': info['compound'],
+        'hidden': [],
+        'textures': {},
+        'tyresFx': info['tyresFx'],
+        'altCompoundIndices': info['altCompoundIndices'],
+    }
+    for i in sorted(info['hiddenIndices']):
+        if nodes[i]['mesh'] is not None:
+            nodes[i]['mesh']['visible'] = False
+            done['hidden'].append(nodes[i]['name'])
     by_name = {m['name']: m for m in materials}
-    pattern = re.compile(rf'TYRES_FX_CUSTOMTEXTURE_{re.escape(short)}(_\d+)?', re.I)
-    for name, kv in sections:
-        if not pattern.fullmatch(name) or kv.get('MATERIAL') not in by_name:
+    for item in info['customTextures']:
+        mat = by_name.get(item['material'])
+        if mat is None:
             continue
-        mat = by_name[kv['MATERIAL']]
-        for key, slot in (('TXDIFFUSE', 'txDiffuse'), ('TXNORMAL', 'txNormal')):
-            raw = extension_texture(car_dir, kv[key]) if kv.get(key) else None
+        for slot in ('txDiffuse', 'txNormal'):
+            ref = item.get(slot)
+            if not ref:
+                continue
+            raw = ac_ext_config._load_ext_texture(car_dir, item.get('source_dir', ''), ref, extension_texture)
             if raw is None:
                 continue
-            tex_name = 'ext:' + kv[key].replace('\\', '/').rsplit(':', 1)[-1]
+            tex_name = 'ext:' + ref.replace('\\', '/').rsplit(':', 1)[-1]
             textures[tex_name] = raw
             mat['maps'] = {**mat['maps'], slot: tex_name}
-            done['textures'][f"{kv['MATERIAL']}.{slot}"] = tex_name
+            done['textures'][f"{item['material']}.{slot}"] = tex_name
     return done
 
 
@@ -2942,22 +2952,41 @@ def synthetic_model(spec):
     return materials, nodes
 
 
-def port(car_dir, out_path, preset, skin, kn5_name, max_tex, small_tex, normal_tex, jpeg_quality, loaded=None):
+def port(car_dir, out_path, preset, skin, kn5_name, max_tex, small_tex, normal_tex, jpeg_quality, loaded=None,
+         ext_state=None):
     MATERIALS = preset['materials']
     kn5_path = os.path.join(car_dir, kn5_name or preset.get('kn5') or f'{os.path.basename(os.path.normpath(car_dir))}.kn5')
     textures, materials, nodes = loaded if loaded is not None else read_kn5(kn5_path)
+    data = read_car_data(car_dir)
     pose_nodes(car_dir, preset, nodes)
     part_of = add_extension_parts(car_dir, preset, textures, materials, nodes)
     # A livery's own body (`add_model_replacements`, by node index)
     part_of.update(preset.get('part_nodes', {}))
     part_variants = preset.get('part_variants', {})
-    by_name = {m['name']: m for m in materials}
     auto = bool(preset.get('auto'))
+    if ext_state is None:
+        ext_cfg = ac_ext_config.load_car_ext_config(car_dir, skin)
+        if car_dir and ext_cfg.sections:
+            ac_ext_config.apply_base_model_replacements(
+                ext_cfg, car_dir, os.path.basename(kn5_path), textures, materials, nodes, read_kn5, EncryptedKn5
+            )
+            ac_ext_config.synthesize_extra_shapes(ext_cfg, car_dir, textures, materials, nodes, extension_texture)
+        ext_tyres_info = apply_extension_tyres(car_dir, data, textures, materials, nodes, cfg=ext_cfg) if car_dir else {
+            'compound': None, 'hidden': [], 'textures': {}, 'tyresFx': None, 'altCompoundIndices': set()
+        }
+        ext_material_fx = ac_ext_config.apply_shader_replacements(
+            ext_cfg, car_dir, textures, materials, nodes, extension_texture
+        ) if ext_cfg.sections else []
+    else:
+        ext_cfg = ext_state['cfg']
+        ext_material_fx = ext_state['material_fx']
+        ext_tyres_info = ext_state['tyres_info']
+    by_name = {m['name']: m for m in materials}
     if auto and preset.get('generated'):
         # The metallic paint the mod's extension config gives its paints (`ext_car_paint`), read by `ac_finish`
         car_paint = ext_car_paint(car_dir) if car_dir else None
         for m in materials:
-            if car_paint and m['name'] in car_paint['materials']:
+            if car_paint and 'car_paint' not in m and m['name'] in car_paint['materials']:
                 m['car_paint'] = car_paint
     skin_tex = {}
     if auto:
@@ -2967,7 +2996,6 @@ def port(car_dir, out_path, preset, skin, kn5_name, max_tex, small_tex, normal_t
             p = os.path.join(car_dir, 'skins', skin, f)
             if os.path.isfile(p):
                 skin_tex[f] = open(p, 'rb').read()
-    data = read_car_data(car_dir)
     stats = TexStats({**textures, **skin_tex})
     specs = {}
     # The meshes mirrors.ini names (`mirror_meshes`): MIRROR_n nodes of their own in a material of their own
@@ -3013,8 +3041,11 @@ def port(car_dir, out_path, preset, skin, kn5_name, max_tex, small_tex, normal_t
         return tex.lower() in skin_names
 
     # Visible meshes, by part
-    parts = []  # (kind, corner, kn5 material, pos, nrm, uv, tris)
+    parts = []  # (kind, corner, kn5 material, pos, nrm, uv, tris, kn5 node name, livery part)
     rim_swap = {}  # corner -> kn5 materials of the rim parts under its RIM_xx node
+    part_kn5_idx = {}  # id(part) -> index in `nodes`
+    alt_compound_indices = set(ext_tyres_info.get('altCompoundIndices') or ())
+    alt_compound_parts = []  # alternate tyre compound meshes kept as switchable child nodes under WHEEL_xx
     dropped = {}
     for i, n in enumerate(nodes):
         me = n['mesh']
@@ -3022,6 +3053,11 @@ def port(car_dir, out_path, preset, skin, kn5_name, max_tex, small_tex, normal_t
             continue
         mat = materials[me['mat']]['name']
         kind, corner = classify(nodes, i, preset, mat)
+        if i in alt_compound_indices and n['active'] and me['renderable'] and mat not in preset['skip_materials']:
+            alt_corner = corner or wheel_corner(nodes, i)
+            if alt_corner in CORNERS:
+                alt_compound_parts.append(['alt_tyre', alt_corner, mat, *world_mesh(n), n['name'], None])
+                continue
         # (a blurred rim is inactive in the kn5, hidden until the car is at speed, and its materials may be on the
         # preset's skip list from before they were kept)
         if kind == 'blur':
@@ -3033,14 +3069,16 @@ def port(car_dir, out_path, preset, skin, kn5_name, max_tex, small_tex, normal_t
             dropped[mat] = dropped.get(mat, 0) + 1
             continue
         part = part_of.get(i) if kind == 'body' else None
-        parts.append([kind, corner, mat, *world_mesh(n), n['name'], part])
+        entry_part = [kind, corner, mat, *world_mesh(n), n['name'], part]
+        parts.append(entry_part)
+        part_kn5_idx[id(entry_part)] = i
         if kind == 'rim' and f'RIM_{corner}' in [n['name'], *ancestors(nodes, i)]:
             # The mod swaps this rim (its RIM_xx node) for the blurred one at speed; the wheel's other parts stay
             rim_swap.setdefault(corner, set()).add(mat)
         if kind == 'body' and i in mirror_at:
             # A livery's own body's mirror (`add_model_replacements`: the mesh of the NAME mirrors.ini gives, in that
             # body): a MIRROR node of its own, shown for that body's liveries
-            mirror_section[id(parts[-1])] = mirror_at[i] if part is None else f'{mirror_at[i]}_{part}'
+            mirror_section[id(entry_part)] = mirror_at[i] if part is None else f'{mirror_at[i]}_{part}'
             if part is not None:
                 mirror_part[f'{mirror_at[i]}_{part}'] = part
 
@@ -3056,6 +3094,8 @@ def port(car_dir, out_path, preset, skin, kn5_name, max_tex, small_tex, normal_t
     centres0 = {c: np.mean([0.5 * (p[3].min(0) + p[3].max(0)) for p in tyres if p[1] == c], 0) for c in CORNERS}
     shift = np.array([-np.mean([centres0[c][0] for c in CORNERS]), -min(p[3][:, 1].min() for p in tyres), 0.0])
     for p in parts:
+        p[3] = p[3] + shift
+    for p in alt_compound_parts:
         p[3] = p[3] + shift
 
     # Wheel centres: tyre bounding-box centres, mirrored exactly per axle
@@ -3095,7 +3135,27 @@ def port(car_dir, out_path, preset, skin, kn5_name, max_tex, small_tex, normal_t
         pivot = eyes0 + shift + [0, -0.27, 0.47]
         column = np.array([0.0, -math.sin(math.radians(20)), math.cos(math.radians(20))])
     M_steer = make_steer_frame(pivot, column)
-    steer_parts = [p for p in parts if p[0] == 'steer']
+    to_steer = np.linalg.inv(M_steer)
+
+    # Extension FX manifest & `.ksanim` clip plan (wipers, active wings, extra animations)
+    ext_fx, ext_clip_paths = ac_ext_config.build_ext_fx(
+        ext_cfg, data, nodes, materials, shift, to_steer=to_steer, car_dir=car_dir,
+        material_fx=ext_material_fx, tyres_fx=ext_tyres_info.get('tyresFx'),
+    )
+    ext_anim_plan = ac_ext_config.plan_ksanim_clips(ext_clip_paths, nodes)
+    ext_anim_meshes = ext_anim_plan['animatedMeshes']
+    ext_preserved_nodes = ac_ext_config.preserved_node_names(ext_fx)
+    ext_preserved_mats = ac_ext_config.preserved_material_names(ext_fx)
+    ext_pivot_nodes = set()
+    if ext_fx:
+        for a in ext_fx.get('animations', ()):
+            if a.get('procedural') and a['procedural'].get('node'):
+                ext_pivot_nodes.add(a['procedural']['node'])
+        for nd_cfg in (ext_fx.get('instruments') or {}).get('needles', ()):
+            if nd_cfg.get('node'):
+                ext_pivot_nodes.add(nd_cfg['node'])
+    static_parts = [p for p in parts if part_kn5_idx.get(id(p)) not in ext_anim_meshes]
+    steer_parts = [p for p in static_parts if p[0] == 'steer']
     steer_tilt_err = 0.0
     if steer_parts:
         rim_pts = np.vstack([p[3] for p in steer_parts])
@@ -3105,7 +3165,7 @@ def port(car_dir, out_path, preset, skin, kn5_name, max_tex, small_tex, normal_t
     writer = GlbWriter(use_quantization=False)
     writer.j['asset']['generator'] = 'scripts/cars/port_ac_car.py'
     # A mirror's kn5 material is drawn only as the mirror's own (`spec_of`)
-    used = {p[2] for p in parts if id(p) not in mirror_section}
+    used = {p[2] for p in parts if id(p) not in mirror_section} | {p[2] for p in alt_compound_parts}
     alpha_keys = {s['tex'] for s in MATERIALS.values() if s.get('mode', 'OPAQUE') != 'OPAQUE' and s.get('tex')}
     alpha_keys |= {spec_of(k)['tex'] for k in used if spec_of(k).get('tex') and spec_of(k).get('mode', 'OPAQUE') != 'OPAQUE'}
     pool = TexturePool(writer, textures, skin_tex, materials, max_tex, small_tex, normal_tex, jpeg_quality, alpha_keys)
@@ -3181,12 +3241,13 @@ def port(car_dir, out_path, preset, skin, kn5_name, max_tex, small_tex, normal_t
             gm['emissiveFactor'] = [float(spec['emissive'])] * 3
         if mode != 'OPAQUE':
             gm['alphaMode'] = mode
-        if spec.get('double'):
+        if spec.get('double') or src.get('double_sided'):
             gm['doubleSided'] = True
         if acf:
             # The finish from the AC material's own values (`apply_ac_finish`)
             apply_ac_finish(gm, src, cls, spec, pool, writer)
-        if spec.get('palette'):
+        ext_keep_mat = kn5_name in ext_preserved_mats or kn5_name.split('@')[0] in ext_preserved_mats
+        if spec.get('palette') and not ext_keep_mat:
             # One material per class and finish; its colour comes from the palette (UVs at the colour's cell)
             pkey = (cls, float(spec.get('metal', 0.0)), float(spec['rough']))
             linear = np.array(colour[:3])
@@ -3207,7 +3268,8 @@ def port(car_dir, out_path, preset, skin, kn5_name, max_tex, small_tex, normal_t
             mat_index[kn5_name] = palettes[pkey]
             return palettes[pkey]
         if cls is not None:
-            key = json.dumps([cls, {k: v for k, v in gm.items() if k != 'name'}], sort_keys=True)
+            key = json.dumps([cls, kn5_name if ext_keep_mat else '', {k: v for k, v in gm.items() if k != 'name'}],
+                             sort_keys=True)
             if key in shared:
                 mi = shared[key]
                 writer.j['materials'][mi]['extras']['kn5'].append(kn5_name)
@@ -3279,9 +3341,12 @@ def port(car_dir, out_path, preset, skin, kn5_name, max_tex, small_tex, normal_t
     # materials (`tyre_materials`: tread and sidewall) is one primitive in the first's
     wheel_nodes = []
     hub_nodes = []
+    kn5_tyre_to_glb = {}
     for c in CORNERS:
         centre = np.array(wheel_centres[f'WHEEL_{c}'])
         corner_tyres = [p for p in tyres if p[1] == c]
+        for p in corner_tyres:
+            kn5_tyre_to_glb[p[7]] = f'WHEEL_{c}_TYRE'
         tyre_mats = {p[2] for p in corner_tyres}
         if preset.get('tyre_materials'):
             first = next(m for m in preset['tyre_materials'] if m in tyre_mats)
@@ -3290,28 +3355,50 @@ def port(car_dir, out_path, preset, skin, kn5_name, max_tex, small_tex, normal_t
             assert len(tyre_mats) == 1, f'{c} tyre uses several materials: {tyre_mats}'
         (_, tyre_prim), = prims(corner_tyres, origin=centre)
         tyre_node = writer.add_mesh_node(f'WHEEL_{c}_TYRE', [tyre_prim])
-        rim_prims = [pi for _, pi in prims([p for p in parts if p[0] == 'rim' and p[1] == c], origin=centre)]
-        rim_node = writer.add_mesh_node(f'WHEEL_{c}_RIM', rim_prims)
-        kids = [rim_node, tyre_node]
+        corner_rims = [p for p in static_parts if p[0] == 'rim' and p[1] == c]
+        merged_rims = [p for p in corner_rims if p[7] not in ext_preserved_nodes]
+        own_rims = sorted({p[7] for p in corner_rims if p[7] in ext_preserved_nodes})
+        rim_prims = [pi for _, pi in prims(merged_rims, origin=centre)]
+        rim_node = writer.add_mesh_node(f'WHEEL_{c}_RIM', rim_prims) if rim_prims else writer.add_node(f'WHEEL_{c}_RIM')
+        w_kids = [rim_node, tyre_node]
+        for rname in own_rims:
+            r_out = prims([p for p in corner_rims if p[7] == rname], origin=centre)
+            w_kids.append(writer.add_mesh_node(rname, [pi for _, pi in r_out]))
         # The blurred rim, spinning with the wheel (the game shows it at speed)
-        blur_prims = [pi for _, pi in prims([p for p in parts if p[0] == 'blur' and p[1] == c], origin=centre)]
+        blur_prims = [pi for _, pi in prims([p for p in static_parts if p[0] == 'blur' and p[1] == c], origin=centre)]
         if blur_prims:
             blur_node = writer.add_mesh_node(f'WHEEL_{c}_RIMBLUR', blur_prims)
             # The rim materials it stands in for (the parts under the mod's RIM_xx): the game hides those at speed
             hides = sorted({node_label(material_for(m)) for m in rim_swap.get(c, ())})
             if hides:
                 writer.j['nodes'][blur_node]['extras'] = {'hides': hides}
-            kids.append(blur_node)
-        wheel_nodes.append(writer.add_node(f'WHEEL_{c}', children=kids, translation=centre))
+            w_kids.append(blur_node)
+        # Alternate compound tyre meshes (`[TYRES_FX_CUSTOM_MESHES*]`) exported as switchable child nodes
+        corner_alt = [p for p in alt_compound_parts if p[1] == c]
+        for aname in sorted({p[7] for p in corner_alt}):
+            a_out = prims([p for p in corner_alt if p[7] == aname], origin=centre)
+            w_kids.append(writer.add_mesh_node(aname, [pi for _, pi in a_out]))
+        wheel_nodes.append(writer.add_node(f'WHEEL_{c}', children=w_kids, translation=centre))
         # The corner's hub parts (under SUSP_xx): steered and sprung with the wheel, not spinning
-        hub_prims = [pi for _, pi in prims([p for p in parts if p[0] == 'hub' and p[1] == c], origin=centre)]
-        if hub_prims:
-            hub_nodes.append(writer.add_mesh_node(f'HUB_{c}', hub_prims, translation=centre))
+        corner_hubs = [p for p in static_parts if p[0] == 'hub' and p[1] == c]
+        own_hubs = sorted({p[7] for p in corner_hubs if p[7] in ext_preserved_nodes})
+        if own_hubs:
+            hub_kids = []
+            merged_hub_prims = [pi for _, pi in prims([p for p in corner_hubs if p[7] not in ext_preserved_nodes], origin=centre)]
+            if merged_hub_prims:
+                hub_kids.append(writer.add_mesh_node(f'HUB_{c}_MAIN', merged_hub_prims))
+            for hname in own_hubs:
+                h_out = prims([p for p in corner_hubs if p[7] == hname], origin=centre)
+                hub_kids.append(writer.add_mesh_node(hname, [pi for _, pi in h_out]))
+            hub_nodes.append(writer.add_node(f'HUB_{c}', children=hub_kids, translation=centre))
+        else:
+            hub_prims = [pi for _, pi in prims(corner_hubs, origin=centre)]
+            if hub_prims:
+                hub_nodes.append(writer.add_mesh_node(f'HUB_{c}', hub_prims, translation=centre))
 
     # Steering wheel, in the STEER frame
-    to_steer = np.linalg.inv(M_steer)
     steer_kids = []
-    own_node = lambda p: p[7].startswith(preset['steer_nodes']) if preset['steer_nodes'] else False  # noqa: E731
+    own_node = lambda p: (bool(preset['steer_nodes']) and p[7].startswith(preset['steer_nodes'])) or (p[7] in ext_preserved_nodes)  # noqa: E731
     for mi, pi in prims([p for p in steer_parts if not own_node(p)], to_local=to_steer):
         steer_kids.append(writer.add_mesh_node(f'STEER_{node_label(mi)}', [pi]))
     own_steer = sorted({p[7] for p in steer_parts if own_node(p)})
@@ -3321,19 +3408,27 @@ def port(car_dir, out_path, preset, skin, kn5_name, max_tex, small_tex, normal_t
         steer_kids.append(writer.add_mesh_node(name, [pi for _, pi in out]))
 
     # Body: one mesh per material (a wheel's callipers and uprights are its HUB_xx)
-    body_parts = [p for p in parts if p[0] == 'body']
+    body_parts = [p for p in static_parts if p[0] == 'body']
     order = {m['name']: i for i, m in enumerate(materials)}
     body_parts.sort(key=lambda p: order[p[2]])
     led_nodes = set(preset.get('led_nodes', ()))
+    body_own_nodes = led_nodes | ext_preserved_nodes
     is_mirror = lambda p: id(p) in mirror_section  # noqa: E731
     body_kids = [writer.add_mesh_node(f'BODY_{node_label(mi)}', [pi])
-                 for mi, pi in prims([p for p in body_parts if p[8] is None and p[7] not in led_nodes and not is_mirror(p)],
+                 for mi, pi in prims([p for p in body_parts if p[8] is None and p[7] not in body_own_nodes and not is_mirror(p)],
                                      order=lambda k: order[k])]
-    # Shift lights on the body (digital_instruments.ini's, on a dash rather than the wheel): nodes of their own
+    # Shift lights and extension-FX targeted nodes on the body: preserved as named child nodes
     body_leds = sorted({p[7] for p in body_parts if p[8] is None and p[7] in led_nodes and not is_mirror(p)})
-    for name in body_leds:
-        out = prims([p for p in body_parts if p[7] == name and not is_mirror(p)], order=lambda k: order[k])
-        body_kids.append(writer.add_mesh_node(name, [pi for _, pi in out]))
+    body_own = sorted({p[7] for p in body_parts if p[8] is None and p[7] in body_own_nodes and not is_mirror(p)})
+    for name in body_own:
+        grp = [p for p in body_parts if p[8] is None and p[7] == name and not is_mirror(p)]
+        piv = None
+        if name in ext_pivot_nodes and grp:
+            kn5_i = part_kn5_idx.get(id(grp[0]))
+            if kn5_i is not None:
+                piv = nodes[kn5_i]['world'][:3, 3] + shift
+        out = prims(grp, origin=piv, order=lambda k: order[k])
+        body_kids.append(writer.add_mesh_node(name, [pi for _, pi in out], translation=piv))
     # The mirrors (mirrors.ini): MIRROR_n, the glass of every mesh its NAME gives in one material of its own, the
     # section in the node's extras, for the game's live mirrors to find
     mirrors = []
@@ -3348,10 +3443,19 @@ def port(car_dir, out_path, preset, skin, kn5_name, max_tex, small_tex, normal_t
     # A livery's parts (`parts`, `extra_kn5`): PART_<name>, one mesh per material, shown for its variants' liveries
     variant_nodes = {}
     for part in sorted({p[8] for p in body_parts if p[8] is not None}):
-        out = prims([p for p in body_parts if p[8] == part and not is_mirror(p)], order=lambda k: order[k])
+        part_grp = [p for p in body_parts if p[8] == part and not is_mirror(p)]
+        out = prims([p for p in part_grp if p[7] not in ext_preserved_nodes], order=lambda k: order[k])
         kids = [writer.add_mesh_node(f'PART_{part}_{node_label(mi)}', [pi]) for mi, pi in out]
+        for pname in sorted({p[7] for p in part_grp if p[7] in ext_preserved_nodes}):
+            p_out = prims([p for p in part_grp if p[7] == pname], order=lambda k: order[k])
+            kids.append(writer.add_mesh_node(pname, [pi for _, pi in p_out]))
         body_kids.append(writer.add_node(f'PART_{part}', children=kids))
         variant_nodes[f'PART_{part}'] = list(part_variants.get(part, ('base',)))
+    # `.ksanim` animated subtrees (wipers, active wings, extra animations) and their glTF AnimationClips
+    ext_exported_clips = ac_ext_config.export_ksanim_clips(
+        writer, nodes, materials, ext_anim_plan, ext_fx, material_for, uv_of,
+        shift, to_steer, body_kids, steer_kids, skip_materials=preset['skip_materials'],
+    )
     # A live mirror a livery's own body replaces (`add_model_replacements`): shown for the liveries that keep it
     for entry in mirrors:
         if entry['node'] in mirror_part:
@@ -3458,7 +3562,7 @@ def port(car_dir, out_path, preset, skin, kn5_name, max_tex, small_tex, normal_t
         'farChase': {'pos': [0.0, 2.6, -7.3], 'pitchDeg': -10, 'fov': 60},
     }
 
-    rev_leds = read_rev_leds(data, set(own_steer) | set(body_leds))
+    rev_leds = preset.get('rev_leds') or read_rev_leds(data, set(own_steer) | set(body_leds))
     # digital_instruments.ini's texts, on the nodes they are drawn on: the wheel's (STEER) or the body's
     item_parents = set()
     if 'digital_instruments.ini' in data:
@@ -3472,6 +3576,11 @@ def port(car_dir, out_path, preset, skin, kn5_name, max_tex, small_tex, normal_t
             world = to_model @ n['world']
             item_frames[n['name']] = ('STEER', to_steer @ world) if 'STEER_HR' in ancestors(nodes, i) else ('BODY', world)
     digital_items = read_digital_items(data, nodes, item_frames, materials)
+
+    if ext_fx is not None:
+        kn5_to_gltf = {k: writer.j['materials'][mi]['name'] for k, mi in mat_index.items()}
+        ac_ext_config.remap_material_names(ext_fx, kn5_to_gltf)
+        ac_ext_config.remap_tyre_node_names(ext_fx, kn5_tyre_to_glb)
 
     lf, rf, lr, rr = (wheel_centres[f'WHEEL_{c}'] for c in ('LF', 'RF', 'LR', 'RR'))
     extras = {
@@ -3490,6 +3599,7 @@ def port(car_dir, out_path, preset, skin, kn5_name, max_tex, small_tex, normal_t
         **({'skinMaps': {name: f for name, (f, _) in sorted(skin_files.items())}} if skin_files else {}),
         # PART_<name> -> the variants whose liveries show it (CarSkin.variant, 'base' when a livery names none)
         **({'partVariants': variant_nodes} if variant_nodes else {}),
+        **({'extFx': ext_fx} if ext_fx else {}),
         'source': {
             'title': preset['title'],
             'kn5': os.path.basename(kn5_path),
@@ -3528,6 +3638,9 @@ def port(car_dir, out_path, preset, skin, kn5_name, max_tex, small_tex, normal_t
         print(f'    {key:44s} {size[0]:5d}x{size[1]:<5d} {mime:10s} {nbytes / 1e3:8.1f} kB')
     if skin_files:
         print('  livery files:', {n: f for n, (f, _) in skin_files.items()})
+    if ext_fx:
+        fx_keys = [k for k in ext_fx if k != 'version']
+        print(f'  extFx: {fx_keys}; clips: {ext_exported_clips}')
     return extras, skin_files
 
 
@@ -3587,12 +3700,22 @@ def main():
         ap.error('name the car folder and the output .glb')
     car = a.car or PRESET_BY_FOLDER.get(os.path.basename(os.path.normpath(a.car_dir)))
     loaded = None
+    ext_state = None
     if car is None or car == 'auto':
         data = read_car_data(a.car_dir)
         kn5_name = a.kn5 or find_kn5(a.car_dir, data)
         loaded = read_kn5(os.path.join(a.car_dir, kn5_name))
+        base_cfg = ac_ext_config.load_car_ext_config(a.car_dir, skin=None)
+        if base_cfg.sections:
+            base_rep = ac_ext_config.apply_base_model_replacements(
+                base_cfg, a.car_dir, os.path.basename(kn5_name), *loaded, read_kn5, EncryptedKn5
+            )
+            extra_shapes = ac_ext_config.synthesize_extra_shapes(base_cfg, a.car_dir, *loaded, extension_texture)
+            if base_rep['hidden'] or base_rep['inserted'] or extra_shapes:
+                print(f"  extension model replacements: {base_rep['hidden']} hidden, inserted {base_rep['inserted']}, "
+                      f"extra shapes {extra_shapes}")
         # The tyres as the mod's extension config draws them on the default compound, in one material
-        ext = apply_extension_tyres(a.car_dir, data, *loaded)
+        ext = apply_extension_tyres(a.car_dir, data, *loaded, cfg=base_cfg)
         merged = merge_tyre_textures(*loaded)
         if ext['hidden'] or ext['textures'] or merged:
             print(f"  extension tyres ({ext['compound']}): {len(ext['hidden'])} meshes hidden, textures {ext['textures']}, "
@@ -3600,10 +3723,16 @@ def main():
         ui = read_loose_json(os.path.join(a.car_dir, 'ui', 'ui_car.json'))
         title = str(ui.get('name') or '').strip() or None
         preset = auto_preset(a.car_dir, loaded, data, kn5_name, title=title)
-        # The material values the painted skin's ext_config.ini sets (its paint's gloss and reflection)
-        replaced = apply_skin_shader_replacements(a.car_dir, a.skin or preset['default_skin'], loaded[1])
-        if replaced:
-            print(f'  skin material values: {replaced}')
+        preset.update(AUTO_EXTRAS.get(os.path.basename(os.path.normpath(a.car_dir)), {}))
+        # Material/shader replacements from both extension/ext_config.ini and the selected skin's ext_config.ini
+        target_skin = a.skin or preset['default_skin']
+        full_cfg = ac_ext_config.load_car_ext_config(a.car_dir, target_skin)
+        ext_material_fx = ac_ext_config.apply_shader_replacements(
+            full_cfg, a.car_dir, *loaded, extension_texture
+        ) if full_cfg.sections else []
+        if ext_material_fx:
+            print(f'  extension material FX: {len(ext_material_fx)} materials')
+        ext_state = {'cfg': full_cfg, 'material_fx': ext_material_fx, 'tyres_info': ext}
         # The skins that bring a body of their own
         mirror_names = {n for _, n in read_mirrors(data)}
         # (the model by its file name, as the skins' configs name it and the skins' pass below gives it: a model in a
@@ -3628,7 +3757,7 @@ def main():
     skins_left_out = []
     with np.errstate(all='ignore'):
         extras, skin_files = port(a.car_dir, a.out, preset, a.skin or preset['default_skin'], a.kn5, a.max_tex,
-                                  a.small_tex, a.normal_tex, a.jpeg_quality, loaded=loaded)
+                                  a.small_tex, a.normal_tex, a.jpeg_quality, loaded=loaded, ext_state=ext_state)
         if a.skins_out:
             kn5 = os.path.join(a.car_dir, a.kn5 or preset.get('kn5') or
                                f'{os.path.basename(os.path.normpath(a.car_dir))}.kn5')

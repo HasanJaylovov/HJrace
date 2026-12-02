@@ -311,6 +311,12 @@
     "driving": "브리지를 통해 {device}을(를) 구동 중입니다.",
     "waiting": "연결되었습니다. 휠 대기 중입니다."
   },
+  "ffbBrowser": {
+    "state": "포스 피드백 없음",
+    "noWebHid": "포스 피드백은 컴퓨터의 Chrome이나 Edge가 필요합니다. 이 브라우저는 휠에 힘을 보낼 수 없지만 조향과 페달은 작동합니다.",
+    "noWebHidNamed": "포스 피드백은 컴퓨터의 Chrome이나 Edge가 필요합니다. {browser}은(는) 휠에 힘을 보낼 수 없지만 조향과 페달은 작동합니다.",
+    "insecure": "포스 피드백은 보안 페이지가 필요합니다. Chrome이나 Edge에서 https 또는 localhost로 게임을 여세요. 조향과 페달은 작동합니다."
+  },
   "browserFfb": {
     "connected": "연결됨",
     "driving": "브라우저에서 {device}을(를) 구동 중입니다.",

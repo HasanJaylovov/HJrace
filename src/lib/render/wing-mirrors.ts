@@ -7,6 +7,8 @@ import { applyNodePatch } from "./node-patches";
 import { aimMirrorCamera, fitMirrorView, reflectingGeometry, reflectingMirrorMaterial, type MirrorIsland } from "./mirror-reflection";
 import { darkenForOffscreen } from "./offscreen-lights";
 import { hasParallelCompile } from "./compile-slices";
+import type { ExtMirrorConfigEntry } from "./car-ext-fx-types";
+import { resolveMirrorOverride } from "./car-ext-displays";
 
 /**
  * Wing mirrors for the LC26 GLB (`mirror_1` = left, +X; `mirror_2` = right, -X).
@@ -79,6 +81,8 @@ export interface WingMirrorOptions {
    * all of them: ~190 draws a rear view at RISE). The GPU would have clipped them, so the picture is the same
    */
   reach?: { hideOutside(camera: THREE.Camera): void; restore(): void } | null;
+  /** Optional car extension mirror config overrides (FOV / aspect / monitor hints) */
+  extMirrorOverrides?: readonly ExtMirrorConfigEntry[];
 }
 
 export interface GlassPatch {
@@ -249,6 +253,14 @@ export class WingMirrors {
     if (view) {
       this.camInModel = view.camera.clone();
       aimMirrorCamera(this.cam, view, CAMERA_NEAR, CAMERA_FAR);
+      if (options.extMirrorOverrides?.length) {
+        const firstMesh = options.reflecting?.[0];
+        const ov = resolveMirrorOverride(options.extMirrorOverrides, 0, firstMesh?.name);
+        if (ov?.fovDeg && Number.isFinite(ov.fovDeg) && ov.fovDeg >= 10 && ov.fovDeg <= 120) {
+          this.cam.fov = ov.fovDeg;
+          this.cam.updateProjectionMatrix();
+        }
+      }
       for (const r of reflecting) this.islands.push(...r.islands.filter((i) => i.normal));
       // Wing mirrors when any glass is off the centre line, else a cockpit's interior mirror alone
       this.coversSides = options.coversSides ?? this.islands.some((i) => Math.abs(i.centre.x) > 0.25);

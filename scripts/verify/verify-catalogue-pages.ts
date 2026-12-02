@@ -20,12 +20,16 @@ async function main() {
   const carsPage = await import('../../src/app/cars/page');
   const circuitsPage = await import('../../src/app/circuits/page');
   const sitemap = (await import('../../src/app/sitemap')).default;
+  const { I18nProvider } = await import('../../src/i18n/I18nProvider');
 
-  const carsHtml = renderToStaticMarkup(React.createElement(carsPage.default));
-  const circuitsHtml = renderToStaticMarkup(React.createElement(circuitsPage.default));
+  // Inside the provider the root layout puts every page in, which gives components their messages
+  const draw = (page: React.ComponentType) => renderToStaticMarkup(React.createElement(I18nProvider, null, React.createElement(page)));
+  const carsHtml = draw(carsPage.default);
+  const circuitsHtml = draw(circuitsPage.default);
   const linkTo = (q: string) => `href="/play?${q}"`;
 
   // Cars
+  if (CARS.length === 0) check('a copy that lists no car says where the game is', carsHtml.includes('No cars in this copy'));
   const missingCars = CARS.filter((c) => !carsHtml.includes(`id="${c.id}"`) || !carsHtml.includes(linkTo(`car=${encodeURIComponent(c.id)}`)));
   check('every listed car has its entry and a link into the game', missingCars.length === 0, missingCars.map((c) => c.id).join(', '));
   const listedCars = new Set<string>(CARS.map((c) => c.id));

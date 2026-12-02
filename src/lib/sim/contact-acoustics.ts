@@ -13,6 +13,7 @@ import type { TelemetryData, VehicleModelId } from '@/types/f1';
  */
 const GT_MODELS: ReadonlySet<string> = new Set<VehicleModelId>([
   'amg-gt3',
+  'bmw-m6-gt3',
   'liana',
   'mtr-496r',
   'lc-lmdh',

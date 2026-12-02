@@ -248,6 +248,12 @@ export interface TurboData {
    * boost, and the torque the plate's share of the boosted curve
    */
   throttleInBoostLaw?: boolean;
+  /**
+   * Anti-lag: with a forward gear in, the engine over `minRpm` and the throttle plate under `belowPlate`, the rotor is held
+   * at no less than `boost` (in `maxBoost`'s units), so it has that much made when the throttle opens again. It adds no
+   * torque while the throttle stays shut (the torque follows the boost the plate asks for). Unset: no anti-lag
+   */
+  antiLag?: { boost: number; belowPlate: number; minRpm: number };
 }
 
 /** Full-load steady-state boost of `turbo` at `rpm` */

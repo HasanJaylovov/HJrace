@@ -7,6 +7,7 @@ import { carFxSlotsOf, type CarFxFlares } from "./car-fx-slots";
 import { markPerCarCopy } from "./car-pool-source";
 import { LOW_BEAM_GLSL } from "./headlight-profile";
 import { leverOn } from "./shader-levers";
+import type { CarExtFx, ExtEmissiveEntry, ExtLightEntry, RGB3 } from "./car-ext-fx-types";
 
 export type HeadlightMode = "auto" | "on" | "off";
 export type HeadlightSpotCount = 0 | 1 | 2;
@@ -69,6 +70,10 @@ export interface CarHeadlightsOptions {
    * rig marked pooled (`car-fx-slots.ts`). Placed, scaled, shown and hidden exactly as the sprites would be.
    */
   pooledFlares?: boolean;
+  /** Optional car extension FX payload to position lamps from explicit headlight/brake entries */
+  extFx?: CarExtFx | null;
+  /** Optional bodyGroup offset in chassisGroup space when `extFx` is passed via constructor options */
+  extFxBodyOffset?: THREE.Vector3;
 }
 
 /** High beam (a flash) against the low beam: SpotLight intensity and reach, front flare size */
@@ -498,6 +503,17 @@ const CAR_PROFILE_OVERRIDES: Partial<Record<CarId, Partial<HeadlightProfile>>> =
     ]),
     measured: true,
   },
+  "bmw-m6-gt3": {
+    halfWidthM: 0.64,
+    heightM: 0.53,
+    frontZM: 2.15,
+    rearHalfWidthM: 0.68,
+    rearHeightM: 0.72,
+    rearZM: -2.31,
+    flareSizeM: 0.26,
+    rearFlareSizeM: 0.18,
+    measured: true,
+  },
   "porsche-934-rsr": {
     halfWidthM: 0.63,
     heightM: 0.63,
@@ -640,6 +656,72 @@ const _toCam = new THREE.Vector3();
 const _box = new THREE.Box3();
 const _invRoot = new THREE.Matrix4();
 const _relMat = new THREE.Matrix4();
+const _extColor = new THREE.Color();
+
+function rgb3ToHex(rgb: RGB3 | undefined): number | null {
+  if (!rgb) return null;
+  const r = Math.max(0, rgb[0]);
+  const g = Math.max(0, rgb[1]);
+  const b = Math.max(0, rgb[2]);
+  const peak = Math.max(r, g, b);
+  if (peak <= 1e-5) return null;
+  const scale = peak > 1 ? 1 / peak : 1;
+  return _extColor.setRGB(r * scale, g * scale, b * scale).getHex();
+}
+
+function expandExtLightPlacements(
+  entries: readonly ExtLightEntry[],
+  bodyOffset: THREE.Vector3 | undefined,
+  defaultSize: number,
+): LampPlacement[] {
+  const ox = bodyOffset?.x ?? 0;
+  const oy = bodyOffset?.y ?? 0;
+  const oz = bodyOffset?.z ?? 0;
+  const out: LampPlacement[] = [];
+  for (let i = 0; i < entries.length; i++) {
+    const e = entries[i];
+    const [px, py, pz] = e.position;
+    const size = e.flareSizeM && e.flareSizeM > 0 ? e.flareSizeM : defaultSize;
+    if (e.mirrorX && Math.abs(px) > 1e-3) {
+      const ax = Math.abs(px);
+      out.push({ x: ax + ox, y: py + oy, z: pz + oz, size });
+      out.push({ x: -ax + ox, y: py + oy, z: pz + oz, size });
+    } else {
+      out.push({ x: px + ox, y: py + oy, z: pz + oz, size });
+    }
+  }
+  return out;
+}
+
+function meshMatchesExtEmissive(
+  mesh: THREE.Mesh,
+  root: THREE.Object3D,
+  mats: readonly THREE.Material[],
+  entries: readonly ExtEmissiveEntry[],
+): boolean {
+  for (let i = 0; i < entries.length; i++) {
+    const e = entries[i];
+    if (e.nodes.length > 0) {
+      for (let p: THREE.Object3D | null = mesh; p && p !== root; p = p.parent) {
+        if (!p.name) continue;
+        const pn = p.name.toLowerCase();
+        for (let k = 0; k < e.nodes.length; k++) {
+          if (e.nodes[k].toLowerCase() === pn) return true;
+        }
+      }
+    }
+    if (e.materials.length > 0) {
+      for (let mIdx = 0; mIdx < mats.length; mIdx++) {
+        const mn = (mats[mIdx]?.name ?? "").toLowerCase();
+        if (!mn) continue;
+        for (let k = 0; k < e.materials.length; k++) {
+          if (e.materials[k].toLowerCase() === mn) return true;
+        }
+      }
+    }
+  }
+  return false;
+}
 
 interface BoostedMaterial {
   mat: THREE.MeshStandardMaterial;
@@ -683,8 +765,9 @@ export class CarHeadlights {
   private readonly hostsAll: boolean;
   private readonly spotIntensity: number;
   private readonly frontFlares: THREE.Object3D[] = [];
+  private readonly frontFlareBaseSizes: number[] = [];
   private readonly rearFlares: THREE.Object3D[] = [];
-  /** The flares as the shared pool reads them, when it draws them */
+  /** The flares as the shared pool reads them, when it draws them (it reads these same arrays, so re-placed flares follow) */
   private readonly pooled: CarFxFlares | null;
   private readonly rearFlareBaseSizes: number[] = [];
   private readonly frontMat: THREE.SpriteMaterial;
@@ -695,6 +778,9 @@ export class CarHeadlights {
   private readonly frontCloneByOriginal = new Map<THREE.MeshStandardMaterial, THREE.MeshStandardMaterial>();
   private readonly rearCloneByOriginal = new Map<THREE.MeshStandardMaterial, THREE.MeshStandardMaterial>();
   private readonly replacedSlots: ReplacedMaterialSlot[] = [];
+  private extFx: CarExtFx | null = null;
+  private extFxFrontFromLights = false;
+  private extFxRearFromLights = false;
   private scannedRoot: THREE.Object3D | null = null;
   private scannedChildren: THREE.Object3D[] = [];
   private enabled = false;
@@ -711,7 +797,7 @@ export class CarHeadlights {
 
   constructor(carId: CarId, options?: CarHeadlightsOptions) {
     this.group.name = "CarHeadlights";
-    this.profile = headlightProfileFor(carId);
+    this.profile = { ...headlightProfileFor(carId) };
     const p = this.profile;
     this.hasFront = p.frontLamps !== false;
     this.spotCount = options?.lightsOnly || !this.hasFront ? 0 : (options?.spotCount ?? 2);
@@ -802,6 +888,7 @@ export class CarHeadlights {
       flare.scale.setScalar(p.flareSizeM);
       flare.visible = false;
       this.frontFlares.push(flare);
+      this.frontFlareBaseSizes.push(p.flareSizeM);
       this.group.add(flare);
     }
 
@@ -827,6 +914,209 @@ export class CarHeadlights {
     this.pooled = pooledFlares
       ? { front: this.frontFlares, rear: this.rearFlares, frontMat: this.frontMat, rearMat: this.rearMat }
       : null;
+
+    if (options?.extFx) {
+      this.applyExtFx(options.extFx, options.extFxBodyOffset);
+    }
+  }
+
+  /**
+   * Applies declarative car extension lighting metadata (`extFx.lights` / `extFx.emissives`) to reposition
+   * front SpotLights & flares and rear brake/tail flares to the ported GLB's actual lamp placements.
+   * When `extFx` is null or has no headlight/brake entries, existing profile placements remain untouched.
+   */
+  applyExtFx(extFx: CarExtFx | null, bodyOffset?: THREE.Vector3): void {
+    this.extFx = extFx;
+    this.extFxFrontFromLights = false;
+    this.extFxRearFromLights = false;
+    if (!extFx) return;
+
+    const lights = extFx.lights;
+    if (lights && lights.length > 0) {
+      const frontEntries: ExtLightEntry[] = [];
+      const rearEntries: ExtLightEntry[] = [];
+      for (let i = 0; i < lights.length; i++) {
+        const l = lights[i];
+        if (l.kind === "headlight") frontEntries.push(l);
+        else if (l.kind === "brake") rearEntries.push(l);
+      }
+
+      if (this.hasFront && frontEntries.length > 0) {
+        const placements = expandExtLightPlacements(frontEntries, bodyOffset, this.profile.flareSizeM);
+        const primary = frontEntries[0];
+        this.applyFrontPlacements(placements, {
+          colorHex: rgb3ToHex(primary.color),
+          rangeM: primary.rangeM,
+          spotDeg: primary.spotDeg,
+          spotSharpness: primary.spotSharpness,
+        });
+        this.extFxFrontFromLights = true;
+      }
+
+      if (rearEntries.length > 0) {
+        const defaultRearSize = this.profile.rearFlareSizeM ?? (this.profile.rearHalfWidthM > 0.01 ? 0.22 : 0.18);
+        const placements = expandExtLightPlacements(rearEntries, bodyOffset, defaultRearSize);
+        this.applyRearPlacements(placements, rgb3ToHex(rearEntries[0].color));
+        this.extFxRearFromLights = true;
+      }
+    }
+
+    // If emissive roles are present and not already positioned by explicit extFx.lights, trigger a rescan
+    // so front/rear lamps can align to the actual emissive meshes in the attached chassisGroup.
+    if (
+      extFx.emissives &&
+      extFx.emissives.some((e) => e.role === "front" || e.role === "rear" || e.role === "brake")
+    ) {
+      this.scannedChildren = [];
+      if (this.scannedRoot) this.scanMaterials();
+    }
+  }
+
+  private applyFrontPlacements(
+    lamps: readonly LampPlacement[],
+    opts?: { colorHex?: number | null; rangeM?: number; spotDeg?: number; spotSharpness?: number },
+  ): void {
+    if (!this.hasFront || lamps.length === 0) return;
+    const p = this.profile;
+
+    let sumY = 0;
+    let sumZ = 0;
+    let sumAbsX = 0;
+    let countAbsX = 0;
+    let leftLamp: LampPlacement | null = null;
+    let rightLamp: LampPlacement | null = null;
+
+    for (let i = 0; i < lamps.length; i++) {
+      const l = lamps[i];
+      sumY += l.y;
+      sumZ += l.z;
+      if (Math.abs(l.x) > 0.05) {
+        sumAbsX += Math.abs(l.x);
+        countAbsX++;
+      }
+      if (l.x > 0.01 && (!leftLamp || l.x > leftLamp.x)) leftLamp = l;
+      if (l.x < -0.01 && (!rightLamp || l.x < rightLamp.x)) rightLamp = l;
+    }
+
+    p.heightM = sumY / lamps.length;
+    p.frontZM = sumZ / lamps.length;
+    if (countAbsX > 0) p.halfWidthM = sumAbsX / countAbsX;
+    if (opts?.colorHex != null) p.color = opts.colorHex;
+    if (opts?.rangeM && opts.rangeM > 0) {
+      p.distanceM = THREE.MathUtils.clamp(opts.rangeM, 40, 500);
+    }
+    if (opts?.spotDeg && opts.spotDeg > 5) {
+      p.angleRad = THREE.MathUtils.clamp(THREE.MathUtils.degToRad(opts.spotDeg * 0.5), 0.2, Math.PI * 0.45);
+    }
+    if (opts?.spotSharpness !== undefined) {
+      p.penumbra = THREE.MathUtils.clamp(1 - opts.spotSharpness, 0.3, 0.85);
+    }
+    if (lamps[0].size && lamps[0].size > 0) p.flareSizeM = lamps[0].size;
+    p.measured = true;
+
+    const high = this.frontLevel === 2;
+    if (this.spots.length === 2) {
+      const lx = leftLamp ? leftLamp.x : p.halfWidthM;
+      const ly = leftLamp ? leftLamp.y : p.heightM;
+      const lz = leftLamp ? leftLamp.z : p.frontZM;
+      const rx = rightLamp ? rightLamp.x : -p.halfWidthM;
+      const ry = rightLamp ? rightLamp.y : p.heightM;
+      const rz = rightLamp ? rightLamp.z : p.frontZM;
+
+      const coords: readonly [number, number, number, 1 | -1][] = [
+        [lx, ly, lz, 1],
+        [rx, ry, rz, -1],
+      ];
+      for (let i = 0; i < 2; i++) {
+        const [x, y, z, side] = coords[i];
+        const spot = this.spots[i];
+        spot.color.setHex(p.color);
+        spot.distance = p.distanceM * (high ? HIGH_BEAM_REACH : 1);
+        spot.angle = p.angleRad * BEAM_ANGLE;
+        spot.penumbra = Math.max(p.penumbra, BEAM_PENUMBRA);
+        spot.position.set(x, y + HEADLIGHT_SPOT_HEIGHT_LIFT_M, z);
+        this.lowAims[i].set(x + side * p.aimSpreadM, LOW_BEAM_AIM_Y_M, z + LOW_BEAM_AIM_M);
+        this.highAims[i].set(x + side * 0.6 * p.aimSpreadM, y + 0.75, z + HIGH_BEAM_AIM_M);
+        spot.target.position.copy(high ? this.highAims[i] : this.lowAims[i]);
+      }
+    } else if (this.spots.length === 1) {
+      const spot = this.spots[0];
+      spot.color.setHex(p.color);
+      spot.distance = p.distanceM * (high ? HIGH_BEAM_REACH : 1);
+      spot.angle = Math.min(Math.PI * 0.46, p.angleRad * 1.18 * BEAM_ANGLE);
+      spot.penumbra = Math.max(p.penumbra, BEAM_PENUMBRA);
+      spot.position.set(0, p.heightM + HEADLIGHT_SPOT_HEIGHT_LIFT_M, p.frontZM);
+      this.lowAims[0].set(0, LOW_BEAM_AIM_Y_M, p.frontZM + LOW_BEAM_AIM_M);
+      this.highAims[0].set(0, p.heightM + 0.75, p.frontZM + HIGH_BEAM_AIM_M);
+      spot.target.position.copy(high ? this.highAims[0] : this.lowAims[0]);
+    }
+
+    this.frontMat.color.setHex(p.color).multiplyScalar(high ? HIGH_BEAM_FLARE_GAIN : 1);
+
+    for (let i = 0; i < this.frontFlares.length; i++) {
+      this.group.remove(this.frontFlares[i]);
+    }
+    this.frontFlares.length = 0;
+    this.frontFlareBaseSizes.length = 0;
+
+    const scaleMult = high ? HIGH_BEAM_FLARE : 1;
+    for (let i = 0; i < lamps.length; i++) {
+      const lamp = lamps[i];
+      const size = lamp.size && lamp.size > 0 ? lamp.size : p.flareSizeM;
+      const flare = this.pooled ? new THREE.Object3D() : new THREE.Sprite(this.frontMat);
+      flare.position.set(lamp.x, lamp.y, lamp.z);
+      flare.scale.setScalar(size * scaleMult);
+      flare.visible = this.frontLevel > 0;
+      this.frontFlares.push(flare);
+      this.frontFlareBaseSizes.push(size);
+      this.group.add(flare);
+    }
+  }
+
+  private applyRearPlacements(lamps: readonly LampPlacement[], colorHex?: number | null): void {
+    if (lamps.length === 0) return;
+    const p = this.profile;
+
+    let sumY = 0;
+    let sumZ = 0;
+    let sumAbsX = 0;
+    let countAbsX = 0;
+    for (let i = 0; i < lamps.length; i++) {
+      sumY += lamps[i].y;
+      sumZ += lamps[i].z;
+      if (Math.abs(lamps[i].x) > 0.05) {
+        sumAbsX += Math.abs(lamps[i].x);
+        countAbsX++;
+      }
+    }
+    p.rearHeightM = sumY / lamps.length;
+    p.rearZM = sumZ / lamps.length;
+    p.rearHalfWidthM = countAbsX > 0 ? sumAbsX / countAbsX : 0;
+    p.measured = true;
+
+    if (colorHex != null) {
+      this.rearMat.color.setHex(colorHex);
+    }
+
+    for (let i = 0; i < this.rearFlares.length; i++) {
+      this.group.remove(this.rearFlares[i]);
+    }
+    this.rearFlares.length = 0;
+    this.rearFlareBaseSizes.length = 0;
+
+    const defaultRearSize = p.rearFlareSizeM ?? (p.rearHalfWidthM > 0.01 ? 0.22 : 0.18);
+    const scaleMult = this.braking ? 1.32 : 1.0;
+    for (let i = 0; i < lamps.length; i++) {
+      const lamp = lamps[i];
+      const size = lamp.size && lamp.size > 0 ? lamp.size : defaultRearSize;
+      const rear = this.pooled ? new THREE.Object3D() : new THREE.Sprite(this.rearMat);
+      rear.position.set(lamp.x, lamp.y, lamp.z);
+      rear.scale.setScalar(size * scaleMult);
+      rear.visible = this.rearActive;
+      this.rearFlares.push(rear);
+      this.rearFlareBaseSizes.push(size);
+      this.group.add(rear);
+    }
   }
 
   /** The spot lights (none without beams) */
@@ -874,6 +1164,18 @@ export class CarHeadlights {
     const rearBandMaxY = this.profile.rearHeightM + 0.16;
     let bodyMaxZ = -Infinity;
     let bodyMinZ = Infinity;
+
+    const extEmissives = this.extFx?.emissives;
+    const extFrontEmissives =
+      !this.extFxFrontFromLights && this.hasFront && extEmissives
+        ? extEmissives.filter((e) => e.role === "front")
+        : null;
+    const extRearEmissives =
+      !this.extFxRearFromLights && extEmissives
+        ? extEmissives.filter((e) => e.role === "brake" || e.role === "rear")
+        : null;
+    const derivedFrontLamps: LampPlacement[] = [];
+    const derivedRearLamps: LampPlacement[] = [];
 
     const acquireClone = (
       m: THREE.MeshStandardMaterial,
@@ -939,10 +1241,38 @@ export class CarHeadlights {
 
         const isArr = Array.isArray(obj.material);
         const mats = isArr ? obj.material : [obj.material];
+
+        // When extFx provides role-tagged front/rear/brake emissives without explicit extFx.lights coordinates,
+        // derive lamp flare & beam placements directly from the matching meshes' chassis-space bounding boxes.
+        if (hasBox) {
+          if (extFrontEmissives && extFrontEmissives.length > 0 && meshMatchesExtEmissive(obj, root, mats, extFrontEmissives)) {
+            const cy = (_box.min.y + _box.max.y) * 0.5;
+            const cz = _box.max.z;
+            if (_box.min.x < -0.15 && _box.max.x > 0.15 && _box.max.x - _box.min.x > 0.45) {
+              const hx = Math.max(Math.abs(_box.min.x), Math.abs(_box.max.x)) * 0.85;
+              derivedFrontLamps.push({ x: hx, y: cy, z: cz }, { x: -hx, y: cy, z: cz });
+            } else {
+              derivedFrontLamps.push({ x: (_box.min.x + _box.max.x) * 0.5, y: cy, z: cz });
+            }
+          }
+          if (extRearEmissives && extRearEmissives.length > 0 && meshMatchesExtEmissive(obj, root, mats, extRearEmissives)) {
+            const cy = (_box.min.y + _box.max.y) * 0.5;
+            const cz = _box.min.z;
+            if (_box.min.x < -0.15 && _box.max.x > 0.15 && _box.max.x - _box.min.x > 0.45) {
+              const hx = Math.max(Math.abs(_box.min.x), Math.abs(_box.max.x)) * 0.85;
+              derivedRearLamps.push({ x: hx, y: cy, z: cz }, { x: -hx, y: cy, z: cz });
+            } else {
+              derivedRearLamps.push({ x: (_box.min.x + _box.max.x) * 0.5, y: cy, z: cz });
+            }
+          }
+        }
+
         let nextArr: THREE.Material[] | null = null;
         for (let i = 0; i < mats.length; i++) {
           const m = mats[i];
-          if (!(m instanceof THREE.MeshStandardMaterial) || m.userData.__headlightClone) continue;
+          if (!(m instanceof THREE.MeshStandardMaterial) || m.userData.__headlightClone || m.userData.__extLightsClone) {
+            continue;
+          }
 
           const explicitFront = !isStrictlyRear && (HEADLIGHT_MAT_RE.test(m.name) || HEADLIGHT_MAT_RE.test(obj.name));
           const genericFront =
@@ -984,6 +1314,15 @@ export class CarHeadlights {
         }
         if (nextArr) obj.material = nextArr;
       });
+    }
+
+    if (derivedFrontLamps.length > 0) {
+      const frontColor = extFrontEmissives && extFrontEmissives.length > 0 ? rgb3ToHex(extFrontEmissives[0].color) : null;
+      this.applyFrontPlacements(derivedFrontLamps, { colorHex: frontColor });
+    }
+    if (derivedRearLamps.length > 0) {
+      const brakeEntry = extRearEmissives?.find((e) => e.role === "brake") ?? extRearEmissives?.[0];
+      this.applyRearPlacements(derivedRearLamps, rgb3ToHex(brakeEntry?.color));
     }
 
     // For unmeasured fallback profiles only, keep flares outside lamp-height body geometry (ignoring wings/splitters).
@@ -1046,10 +1385,11 @@ export class CarHeadlights {
         s.distance = this.profile.distanceM * (high ? HIGH_BEAM_REACH : 1);
         s.target.position.copy(high ? this.highAims[i] : this.lowAims[i]);
       }
-      const flareSize = this.profile.flareSizeM * (high ? HIGH_BEAM_FLARE : 1);
+      const flareScale = high ? HIGH_BEAM_FLARE : 1;
       this.frontMat.color.setHex(this.profile.color).multiplyScalar(high ? HIGH_BEAM_FLARE_GAIN : 1);
-      for (const f of this.frontFlares) {
-        f.scale.setScalar(flareSize);
+      for (let i = 0; i < this.frontFlares.length; i++) {
+        const f = this.frontFlares[i];
+        f.scale.setScalar((this.frontFlareBaseSizes[i] ?? this.profile.flareSizeM) * flareScale);
         f.visible = level > 0 && !hideFrontFlares;
       }
       this.applyFrontBoost(level);

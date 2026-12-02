@@ -985,6 +985,8 @@
     "noCircuitsTitle": "Bu kopyada pist yok",
     "noCircuits": "Oyunun pistleri librecorsa.org'da barındırılıyor ve bu kopya onları içermiyor. Bunun yerine sitede oyna.",
     "playOnSite": "librecorsa.org'da oyna",
+    "noCarsTitle": "Bu kopyada araç yok",
+    "noCars": "Oyunun araçları librecorsa.org'da barındırılıyor ve bu kopya onları içermiyor. Bunun yerine sitede oyna.",
     "firstLoadFailedTitle": "Pist yüklenemedi",
     "firstLoadFailed": "İnternet bağlantını kontrol et, sonra tekrar dene.",
     "retry": "Tekrar dene"

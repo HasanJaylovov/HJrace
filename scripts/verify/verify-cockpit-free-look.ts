@@ -345,7 +345,7 @@ check('the buffet: only in an open cockpit, growing with speed, small, and the s
 
 check('open-wheelers buffet; closed cars only get the g-force motion', () => {
   for (const id of ['lc26', 'lc25', 'f1-2007'] as const) assert.equal(carHasClosedCockpit(id), false, `${id} is open`);
-  for (const id of ['amg-gt3', 'lc-lmdh', 'mtr-496r', 'porsche-934-rsr', 'chaparral-2d', 'liana'] as const) {
+  for (const id of ['amg-gt3', 'lc-lmdh', 'mtr-496r', 'porsche-934-rsr', 'bmw-m6-gt3', 'chaparral-2d', 'liana'] as const) {
     assert.equal(carHasClosedCockpit(id), true, `${id} is closed`);
   }
 });

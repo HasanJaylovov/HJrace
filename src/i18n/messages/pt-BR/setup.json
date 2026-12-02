@@ -311,6 +311,12 @@
     "driving": "Controlando {device} pelo bridge.",
     "waiting": "Conectado, aguardando o volante."
   },
+  "ffbBrowser": {
+    "state": "Sem force feedback",
+    "noWebHid": "O force feedback precisa do Chrome ou do Edge em um computador. Este navegador não consegue enviar forças ao volante, mas a direção e os pedais funcionam.",
+    "noWebHidNamed": "O force feedback precisa do Chrome ou do Edge em um computador. O {browser} não consegue enviar forças ao volante, mas a direção e os pedais funcionam.",
+    "insecure": "O force feedback precisa de uma página segura: abra o jogo por https ou em localhost, no Chrome ou no Edge. A direção e os pedais funcionam."
+  },
   "browserFfb": {
     "connected": "Conectado",
     "driving": "Controlando {device} pelo navegador.",

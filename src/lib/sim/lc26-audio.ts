@@ -49,6 +49,11 @@ interface TransmissionEntry extends LoopEntry {
    * its event's level, with `Lc26AudioManifest.transmissionMix` for the throttle and the view
    */
   gain?: [number, number][];
+  /**
+   * Its playback rate over road speed, [km/h, rate], in place of speed / `drivetrainSpeed` (an event that picks among
+   * several recordings by speed: each at its own root and pitch, silent off its range by its `gain`)
+   */
+  rate?: [number, number][];
 }
 /** A raw bank sample looped as is (tyre skid, traction control) */
 interface RawLoopEntry {
@@ -719,7 +724,8 @@ export class Lc26SoundBank {
       ctx,
       this.bus,
       transOn.map((e) => e.drivetrainSpeed),
-      transOn.map((e) => e.gain)
+      transOn.map((e) => e.gain),
+      transOn.map((e) => (e.rate ? { rate: e.rate } : undefined))
     );
     this.transOff = new LoopGrid(
       ctx,
@@ -1111,8 +1117,8 @@ export class Lc26SoundBank {
       : dsFade;
     const transMix = m.transmissionMix;
     if (transMix && m.transmission.some((e) => e.gain)) {
-      // The source's one transmission recording: its gain table over road speed, its event's throttle curve and its
-      // level against the view's engine; pitched by speed up to the event parameter's top
+      // The source's transmission recording(s): each one's gain table over road speed, its event's throttle curve and
+      // its level against the view's engine; pitched by speed (or by its own `rate` table) up to the event parameter's top
       const speed = Math.min(transMix.maxSpeed ?? 350, Math.max(0, inp.speedKmh));
       this.transOn?.update(speed, lerpTable(transMix.throttleGain, effThrottle) * this.perView(transMix.view), true, now, dt, tau);
     } else {

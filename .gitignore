@@ -65,12 +65,11 @@ UI-RESEARCH-*.md
 /scripts/__*
 
 # Hosted-only cars and circuits: served on librecorsa.org from the librecorsa-assets R2 bucket
-# (npm run upload-hosted), never committed. The repository carries the LC25 Prototype and no circuit
-# (src/lib/hosted-content.ts); `npm run fetch-dev-content` puts RISE Motordrome and the LC26 here for the scripts
+# (npm run upload-hosted), never committed. The repository carries no car and no circuit
+# (src/lib/hosted-content.ts); `npm run fetch-dev-content` puts RISE Motordrome, the LC26 and the LC25 here for the scripts
 /public/tracks/*
 !/public/tracks/index.json
 /public/cars/*
-!/public/cars/lc25/
 /public/gt3/
 # The LC26's first engine bank (src/lib/sim/lc26-audio.ts) and its car pictures, hosted with the car
 /public/lc26/
@@ -80,6 +79,8 @@ UI-RESEARCH-*.md
 /public/mods/
 # Sources the mod importers download (npm run mod -- import <name> --fetch …)
 /scripts/mods/.cache/
+# Free fonts the dash bake fetches (scripts/dash/bake-simhub-dash.ts)
+/scripts/dash/.cache/
 
 # F1 2026 local reference datasets & headless Blender audit outputs
 /reference_data/

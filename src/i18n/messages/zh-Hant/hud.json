@@ -1167,6 +1167,13 @@
     "pair": "配對",
     "dismiss": "關閉"
   },
+  "ffbBrowserNotice": {
+    "label": "力回饋",
+    "text": "<b>此瀏覽器沒有力回饋</b> · 方向盤仍可轉向，但力回饋需要電腦上的 Chrome 或 Edge。",
+    "textNamed": "<b>{browser} 中沒有力回饋</b> · 方向盤仍可轉向，但力回饋需要電腦上的 Chrome 或 Edge。",
+    "textInsecure": "<b>此頁面沒有力回饋</b> · 方向盤仍可轉向，但力回饋需要 Chrome 或 Edge 中的安全頁面（https 或 localhost）。",
+    "dismiss": "知道了"
+  },
   "overheadNameplates": {
     "fastestLap": "FL",
     "rank": "P{rank}"

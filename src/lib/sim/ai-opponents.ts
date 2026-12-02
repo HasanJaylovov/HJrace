@@ -97,6 +97,7 @@ import type { AiGridOrder, PlayerGridSlot } from '@/lib/sim/race-setup';
 import type { AiRace, FieldCarRestorePose, RaceDriverLabel } from '@/lib/sim/ai-race';
 import { F12026_CAR_CONFIG } from '@/lib/sim/f12026-car/F12026CarConfig';
 import { AMG_GT3_CONFIG } from '@/lib/sim/gt3/AmgGt3Config';
+import { BMW_M6_GT3_CONFIG } from '@/lib/sim/gt3/BmwM6Gt3Config';
 import { SUZUKI_LIANA_CONFIG } from '@/lib/sim/road/SuzukiLianaConfig';
 import { MTR_496R_CONFIG } from '@/lib/sim/proto/Mtr496rConfig';
 import { LC_LMDH_CONFIG } from '@/lib/sim/proto/LcLmdhConfig';
@@ -1012,6 +1013,7 @@ const REMOTE_RESTITUTION = 0.1;
 /** Contact mass and yaw inertia of another player's car, from the model it drives */
 function remoteContactMass(vehicle: VehicleModelId | undefined): [number, number] {
   if (vehicle === 'amg-gt3') return [AMG_GT3_CONFIG.chassis.totalMassKg, AMG_GT3_CONFIG.chassis.inertia.yaw];
+  if (vehicle === 'bmw-m6-gt3') return [BMW_M6_GT3_CONFIG.chassis.totalMassKg, BMW_M6_GT3_CONFIG.chassis.inertia.yaw];
   if (vehicle === 'liana') return [SUZUKI_LIANA_CONFIG.chassis.totalMassKg, SUZUKI_LIANA_CONFIG.chassis.inertia.yaw];
   if (vehicle === 'mtr-496r') return [MTR_496R_CONFIG.chassis.totalMassKg, MTR_496R_CONFIG.chassis.inertia.yaw];
   if (vehicle === 'lc-lmdh') return [LC_LMDH_CONFIG.chassis.totalMassKg, LC_LMDH_CONFIG.chassis.inertia.yaw];
@@ -1033,6 +1035,7 @@ const MODEL_CONFIGS: Readonly<Record<VehicleModelId, CarPhysicsConfig>> = {
   lc26: LC26_TUNED_CONFIG,
   'f12026-car': F12026_CAR_CONFIG,
   'amg-gt3': AMG_GT3_CONFIG,
+  'bmw-m6-gt3': BMW_M6_GT3_CONFIG,
   liana: SUZUKI_LIANA_CONFIG,
   'mtr-496r': MTR_496R_CONFIG,
   'lc-lmdh': LC_LMDH_CONFIG,

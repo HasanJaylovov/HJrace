@@ -1,6 +1,6 @@
 # Porting cars
 
-A fresh clone of LibreCorsa ships with one car, the LC25 Prototype (`public/cars/lc25/`), and no circuit; `npm run dev` adds RISE Motordrome and the LC26 Prototype, fetched from librecorsa.org. This guide walks through porting additional cars into a local clone from two common sources:
+A fresh clone of LibreCorsa ships with no car and no circuit; `npm run dev` lists RISE Motordrome and the LC26 and LC25 Prototypes, fetched from librecorsa.org. This guide walks through porting additional cars into a local clone from two common sources:
 
 - **Car mods from other racing sims:** Folders containing `.kn5` geometry, skins, and FMOD `.bank` audio.
 - **Sketchfab-style 3D models:** Standalone `.glb` / `.gltf` downloads.
@@ -166,7 +166,7 @@ Once the model (and optional audio) are in `public/cars/<id>/`:
    - Metadata: `id`, `classId` (`"f1"`, `"gt3"`, `"proto"`, `"classic"`, or `"road"`), `title`, `sub`, `badge`, `year`.
    - Physics: `quality` (`"own"`, `"shared"`, or `"era"`) and `physics` (a `VehicleModelId` from `src/types/f1.ts`, such as `"lc26"`, `"f12026-car"`, `"amg-gt3"`, or `"liana"`).
    - Assets and attribution: `modelUrl: "/cars/<id>/model/<id>.glb"`, `sound` (a `CarSoundSource`), and `credit: { title, author, url, license, licenseUrl }`.
-2. **`src/lib/hosted-content.ts`:** Add your ID to `REPO_CAR_IDS` so local clones display it in the car selector. (Setting `NEXT_PUBLIC_HOSTED_CONTENT=1` instead exposes all hosted cars, even those whose files you don't have locally.)
+2. **`src/lib/hosted-content.ts`:** While you test, add your ID to `REPO_CAR_IDS` in your clone so it shows in the car selector, and leave that line out of a pull request: the repository lists no car of its own. (Setting `NEXT_PUBLIC_HOSTED_CONTENT=1` instead exposes all hosted cars, even those whose files you don't have locally.)
 3. **Exhaustive maps:** Add an entry to `EXPECTED_SOUNDS` (including `maxIdleRpm`) in `scripts/verify/verify-car-sounds.ts` and a dash camera entry to `OVER_WHEEL` in `src/lib/render/onboard-views.ts`. Both use `Record<CarId, ...>`, so TypeScript will flag missing entries.
 
 Cars with `classId: "f1"` automatically respect the menu's open-wheel physics toggle (`physics` determines which chassis the body fits). Cars using `amg-gt3` physics inherit the AMG GT3's camera rig framed around their own steering wheel.
@@ -204,5 +204,5 @@ During deployment, car GLBs are meshopt-compressed (LibreCorsa loads both raw an
 - Only port models and sounds you have the right to use. A model's licence and a mod's terms come with it, and a game's own assets usually can't be redistributed at all.
 - **Unlicensed or unauthorised mods are for local use only.** If a mod has no licence, or its author hasn't said you can use it, keep it on your own machine: don't commit it, upload it, host it or share it in any form.
 - **Releasing a ported car needs permission.** Before you publish one on your fork, your own site or anywhere else, get the author's permission, or check that its licence allows redistribution, and keep a record of it.
-- Keep ported content local by default. `public/cars/` is gitignored apart from the LC26 and LC25 Prototypes (`f12026/` and `lc25/`), so never commit a car's models or sounds. To get a car you have permission for into the game, open a pull request with its code and a download link to the files, as [Get involved](GET-INVOLVED.md#bring-a-circuit-or-a-car) describes.
+- Keep ported content local by default. `public/cars/` is gitignored, so never commit a car's models or sounds. To get a car you have permission for into the game, open a pull request with its code and a download link to the files, as [Get involved](GET-INVOLVED.md#bring-a-circuit-or-a-car) describes.
 - If you share a ported car anywhere, credit its author the way `CREDITS.md` does: title, author, link, licence, and what you changed.

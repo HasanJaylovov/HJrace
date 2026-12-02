@@ -1167,6 +1167,13 @@
     "pair": "Abbina",
     "dismiss": "Chiudi"
   },
+  "ffbBrowserNotice": {
+    "label": "Force feedback",
+    "text": "<b>Niente force feedback in questo browser</b> · Il volante sterza, ma le forze richiedono Chrome o Edge su un computer.",
+    "textNamed": "<b>Niente force feedback in {browser}</b> · Il volante sterza, ma le forze richiedono Chrome o Edge su un computer.",
+    "textInsecure": "<b>Niente force feedback su questa pagina</b> · Il volante sterza, ma le forze richiedono una pagina sicura (https o localhost) in Chrome o Edge.",
+    "dismiss": "Ho capito"
+  },
   "overheadNameplates": {
     "fastestLap": "GV",
     "rank": "P{rank}"

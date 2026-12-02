@@ -702,7 +702,7 @@ export const VW_SCIROCCO_CONFIG = {
 
 /**
  * The car has no traction control or ABS (PRESENT=0), but the data sets both up: each at 12 % slip, the ABS cycling at
- * 250 Hz, the TC at 100 Hz and off under 40 km/h [spec electronics.ini]. They serve the assisted presets (and the
+ * 250 Hz, the TC at 100 Hz and an off-switch under 40 km/h (not carried) [spec electronics.ini]. They serve the assisted presets (and the
  * semi-pro ABS, which the AI brakes on); the other switch positions step 0.5 % either side, the lateral term is the
  * Liana's [est]
  */
@@ -715,4 +715,6 @@ export const VW_SCIROCCO_ELECTRONICS = {
   tcRateHz: 100,
   tcMinSpeedKmh: 40,
   tcLateralTightening: { gain: 0.05, exponent: 1.3, floor: 0.6 },
+  /** A road car's traction control: it closes the throttle and gives the torque back slowly (`ROAD_TC`) */
+  tcStyle: 'road' as const,
 };

@@ -985,6 +985,8 @@
     "noCircuitsTitle": "Keine Strecken in dieser Kopie",
     "noCircuits": "Die Strecken des Spiels liegen auf librecorsa.org, und diese Kopie enthält sie nicht. Spiel stattdessen auf der Website.",
     "playOnSite": "Auf librecorsa.org spielen",
+    "noCarsTitle": "Keine Autos in dieser Kopie",
+    "noCars": "Die Autos des Spiels liegen auf librecorsa.org, und diese Kopie enthält sie nicht. Spiel stattdessen auf der Website.",
     "firstLoadFailedTitle": "Die Strecke wurde nicht geladen",
     "firstLoadFailed": "Prüfe deine Internetverbindung und versuche es dann erneut.",
     "retry": "Erneut versuchen"

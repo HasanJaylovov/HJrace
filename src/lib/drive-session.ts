@@ -81,7 +81,7 @@ import { createDepthPrepass } from "@/lib/render/depth-prepass";
 import { createOpponentBeams, MAX_BEAMS, type OpponentBeams } from "@/lib/render/opponent-beams";
 import type { NightLightsGpu } from "@/lib/render/night-lights-gpu";
 import { sameConditions, type SessionConditions } from "@/lib/sim/weather";
-import { SteeringWheelDisplay } from "@/lib/render/steering-display";
+import { F1WheelScreen } from "@/lib/render/simhub-dash/lazy-screen";
 import { PortedWheelDash } from "@/lib/render/ported-wheel-dash";
 import {
   matchingLiveTunerPresetIndex,
@@ -2965,12 +2965,15 @@ export class DriveSession {
     };
     fillDarkSpots(initialHeadlightConditions);
     carHeadlights.attach(carRig.chassisGroup);
+    let extFxHeadlightsFor: object | null = null;
     const syncHeadlightSpots = () => {
       const wanted = desiredHeadlightSpots();
       if (wanted !== carHeadlights.spotCount || (wanted === 1 && carHeadlights.shaped !== shapedBeams())) {
         dropHeadlights(carHeadlights);
         carHeadlights = makeHeadlights(carRigCar, wanted);
         carHeadlights.attach(carRig.chassisGroup);
+        // The new lamps take the car's extension lamp placements on the next frame
+        extFxHeadlightsFor = null;
       }
       fillDarkSpots(getTrackEnv().weather.conditions);
     };
@@ -3015,6 +3018,7 @@ export class DriveSession {
       carHeadlights = makeHeadlights(car, desiredHeadlightSpots());
       carHeadlights.attach(carRig.chassisGroup);
       fillDarkSpots(getTrackEnv().weather.conditions);
+      extFxHeadlightsFor = null;
       // A different model for the opponents and the ghost: build and compile them now, not at the next race start
       const builtMs = performance.now() - switchT0;
       void visualFx.prewarm(carPhysics(car)).then(() => {
@@ -4975,7 +4979,7 @@ export class DriveSession {
     const playerTyreLooks: TyreLook[] = [];
     const fieldLookScratch: TyreLook = { wear: 0, heat: 0, grain: 0, blister: 0, pickup: 0 };
     // Cockpit extras, created once the LC26 model has loaded: the wheel's LCD and the live wing mirrors
-    let wheelDisplay: SteeringWheelDisplay | null = null;
+    let wheelDisplay: F1WheelScreen | null = null;
     let wingMirrors: WingMirrors | null = null;
     /**
      * WebGPU, a car switched to mid-session: its mirrors' first drawn frame shows their live glass (as the loading's
@@ -8061,7 +8065,10 @@ export class DriveSession {
         if (lc26Body && lc26ExtrasFor !== lc26Body) {
           lc26ExtrasFor = lc26Body;
           const steerBase = lc26Body.getObjectByName("STEER_BASE");
-          if (steerBase) wheelDisplay = new SteeringWheelDisplay(steerBase);
+          if (steerBase) {
+            const model = carById(carRigCar).physics;
+            wheelDisplay = new F1WheelScreen(steerBase, { revRange: revRangeFor(model), maxRpm: vehicleModelSpec(model).telemetryMaxRpm });
+          }
           wingMirrors = new WingMirrors(renderer, scene, lc26Body, { screenTarget: mirrorScreenTarget, reach: mirrorReach });
           armLiveMirrorsFrame();
         }
@@ -8070,7 +8077,8 @@ export class DriveSession {
         if (!lc26Body && carById(carRigCar).modelUrl) {
           const anchors = carRig.getCameraAnchors();
           if (!portedDash && (anchors || portedProbeFrame++ % 30 === 0)) {
-            portedDash = PortedWheelDash.from(carRig.chassisGroup, revRangeFor(carById(carRigCar).physics), carRigCar);
+            const model = carById(carRigCar).physics;
+            portedDash = PortedWheelDash.from(carRig.chassisGroup, revRangeFor(model), carRigCar, vehicleModelSpec(model).telemetryMaxRpm);
           }
           if (!gt3Dash && anchors) {
             gt3Dash = new Gt3DashDisplay(carRig.chassisGroup, revRangeFor(carById(carRigCar).physics));
@@ -8099,6 +8107,7 @@ export class DriveSession {
             const glass = portedMirrorMeshes(portedBody);
             if (glass.length) {
               wingMirrors?.dispose();
+              const extMirrorOverrides = carRig.getExtFx?.()?.getMirrorOverrides();
               wingMirrors = new WingMirrors(renderer, scene, carRig.chassisGroup, {
                 materials: [],
                 eyeInModel: anchors.cockpit.pos,
@@ -8107,6 +8116,7 @@ export class DriveSession {
                 outside: true,
                 screenTarget: mirrorScreenTarget,
                 reach: mirrorReach,
+                extMirrorOverrides,
               });
               armLiveMirrorsFrame();
             }
@@ -8117,6 +8127,7 @@ export class DriveSession {
           const delta = lapDelta.delta(physics.telemetry);
           const deltaMs = delta === null ? null : delta * 1000;
           if (wheelDisplay) {
+            wheelDisplay.setChoice(settings.hud.wheelScreen);
             displayExtra.deltaMs = deltaMs;
             wheelDisplay.update(physics.telemetry, nowMs, displayExtra);
           }
@@ -8718,6 +8729,21 @@ export class DriveSession {
           lightCarByLamps(carRig.root, noLampLight, nowMs);
           visualFx.forEachOpponentRoot(darkOpponentForLamps);
         }
+        const playerExtFx = carRig.getExtFx?.() ?? null;
+        if (playerExtFx) {
+          if (extFxHeadlightsFor !== playerExtFx) {
+            carHeadlights.applyExtFx(playerExtFx.extFx, playerExtFx.bodyOffset);
+            extFxHeadlightsFor = playerExtFx;
+          }
+          playerExtFx.setEnvironment({
+            headlightsOn: headlights.player,
+            highBeamOn: playerFlashing && !replaying,
+            sunElevationDeg: skyConditions.elevationDeg,
+            rainIntensity: wx.rainIntensity,
+            wiperPhase: rainFx.windscreenState.wiperPhase,
+            wiperActive: rainFx.windscreenState.wiperMode !== "off",
+          });
+        }
         carHeadlights.setFlash(playerFlashing && !replaying);
         carHeadlights.setEnabled(headlights.player, playerBrakingNow, camera, view.anchor !== null && (!replaying || rp.focusedCarId === "player"));
         // Ultra's shaped headlight draws its shadow only while it shines, and not once the rung took it
@@ -8730,7 +8756,7 @@ export class DriveSession {
         }
         // Its rear lamps light its spray red: dim tail lamps by day, brighter with the lights on and braking
         visualFx.setPlayerLamps((headlights.player ? 1 : 0.3) + (playerBrakingNow ? 0.7 : 0));
-        visualFx.setHeadlights(headlights.opponents, camera);
+        visualFx.setHeadlights(headlights.opponents, camera, skyConditions.elevationDeg, wx.rainIntensity);
         // Lamps in the wet road (wet-road-lamps.ts): the cars' rear lamps and headlights, the circuit's lamps at night
         const wetRoadNow = wetnessFromWater(wx.waterMm) > 0.05;
         // Ultra's wet reflections: traced once the road is wet, or from the start where the circuit has water
@@ -8894,6 +8920,7 @@ export class DriveSession {
           camera: rigNow ? tripleRig.cameras[1] : camera,
           wiperPhase: rainFx.windscreenState.wiperPhase,
           light: skyLight,
+          has3dWiper: playerExtFx?.has3dWipers ?? false,
         });
         env.update(physics.worldPosition, camera);
         offscreenPosesFresh = false;

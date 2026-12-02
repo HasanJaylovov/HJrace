@@ -916,6 +916,7 @@ export class F1Physics2026 {
       tc2Level: this.tc2Level,
       tcSlipAngleLevel: 0,
       hasTcSlipAngle: false,
+      hasCockpitDiff: true,
       motorDeployKw: null,
       regenKw: null,
       motorDeployStepsKw: [],

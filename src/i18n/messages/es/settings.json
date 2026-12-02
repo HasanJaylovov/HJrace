@@ -515,6 +515,16 @@
         "static": "Fijo"
       }
     },
+    "wheelScreen": {
+      "label": "Pantalla del volante",
+      "hint": "La página del volante del LC26 y el LC25",
+      "options": {
+        "standard": "Estándar",
+        "blue": "Azul"
+      },
+      "offCar": "Solo LC26 y LC25",
+      "offCopy": "Solo en librecorsa.org y en la app"
+    },
     "helmetCam": {
       "label": "Cámara de casco",
       "hint": "La cabeza se mueve al frenar, en curvas y con baches; en cabinas abiertas también vibra a alta velocidad. Puede causar mareo",

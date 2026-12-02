@@ -102,7 +102,7 @@ No plans right now.
 
 ### Can I use the code or host my own copy?
 
-Yes. The code is under the [GNU Affero General Public License v3.0](../LICENSE), so you can run it, change it and host it. If you run a changed version for other people, you share its source under the same licence. A clone carries the LC25 Prototype and no circuit. Every circuit and every other car, RISE Motordrome and the LC26 Prototype among them, stays on librecorsa.org.
+Yes. The code is under the [GNU Affero General Public License v3.0](../LICENSE), so you can run it, change it and host it. If you run a changed version for other people, you share its source under the same licence. A clone carries no car and no circuit. Every circuit and every car, RISE Motordrome and the LC26 and LC25 Prototypes among them, stays on librecorsa.org.
 
 ### Can I use the cars and circuits in my own game or mod?
 

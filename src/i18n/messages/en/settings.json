@@ -532,6 +532,16 @@
         "static": "Locked"
       }
     },
+    "wheelScreen": {
+      "label": "Wheel screen",
+      "hint": "The page on the LC26's and LC25's steering wheel",
+      "options": {
+        "standard": "Standard",
+        "blue": "Blue"
+      },
+      "offCar": "The LC26 and LC25 only",
+      "offCopy": "Only on librecorsa.org and in the app"
+    },
     "helmetCam": {
       "label": "Helmet cam",
       "hint": "Head moves with braking, cornering and bumps; open cockpits also shake at speed. Can cause motion sickness",

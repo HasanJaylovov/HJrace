@@ -10,6 +10,7 @@ import type { ReportProps } from "@/components/hud/ReportDriverDialog";
 import { ACTIVE_TRACK_ID, DEFAULT_TRACK_ID, TURN_METADATA, getActivePointToPoint, getActiveTrackData, resolveLivery } from "@/lib/track-data";
 import { FfbPairPrompt } from "@/components/hud/FfbPairPrompt";
 import { DualSensePairPrompt } from "@/components/hud/DualSensePairPrompt";
+import { FfbBrowserNotice } from "@/components/hud/FfbBrowserNotice";
 import { OverheadNameplates } from "@/components/hud/OverheadNameplates";
 import type { OverheadNameplatesSink } from "@/lib/render/overhead-nameplates";
 import { carTyreCompounds, isVehicleModelId, vehicleModelsFor } from "@/lib/cars/vehicle-models";
@@ -3691,6 +3692,8 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
         driving={hidFfbWanted && settings.wheel.steer !== null && !settingsOpen && phase === "driving" && !paused}
       />
       <DualSensePairPrompt wanted={phase === "title" && !settingsOpen && !(hidFfbWanted && settings.wheel.steer !== null)} />
+      {/* A wheel in a browser that can't give it force feedback: once per device, on the title screen */}
+      <FfbBrowserNotice wanted={phase === "title" && !settingsOpen} />
       <TripleScreenPrompt
         wanted={phase === "title" && !settingsOpen && settings.screens.mode === "single" && vrState !== "on"}
         onSetUp={() => openSettings("title", "display", "screens")}

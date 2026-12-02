@@ -153,6 +153,10 @@ export interface CarElectronicsProfile {
   tcLevels: readonly number[];
   tcDefault: number;
   tcRateHz: number;
+  /**
+   * The data's own speed under which its TC switches off (Assetto Corsa's stock template sets 40 km/h). Kept so the
+   * configs match their data; the TC here does not switch off with it: under `TC_BLEND_MS` it reads slip speed
+   */
   tcMinSpeedKmh: number;
   /**
    * TC1 slip target tightening with lateral g: target × max(`floor`, 1 − `gain`·(|a_y|/g)^`exponent` − driven-axle
@@ -179,6 +183,11 @@ export interface CarElectronicsProfile {
   absRearSlipAngleGuard?: { gain: number; deadbandRad: number; floor: number };
   /** The TC and ABS controllers' own gains, each defaulting to `DEFAULT_AID_CONTROL` (the F1 calibration) */
   control?: Partial<AidControlProfile>;
+  /**
+   * 'road': a road car's traction control (`ROAD_TC`), which closes the throttle rather than cutting spark and
+   * cylinders, and gives the torque back slowly. Absent: 'race', the motorsport ECU's two stages
+   */
+  tcStyle?: 'race' | 'road';
 }
 
 /** Gains of the TC and ABS controllers (`electronicAids`) */
@@ -226,6 +235,29 @@ export const DEFAULT_AID_CONTROL: Readonly<AidControlProfile> = {
   absReleaseShare: 0.16,
   absAnticipationS: 0.016,
 };
+
+/**
+ * Under this speed (m/s) the TC reads the driven wheels' slip speed (rim speed less the road's, m/s) rather than their
+ * slip ratio, which grows without bound as the car's speed goes to zero: a motorsport ECU's minimum slip speed, so the
+ * control holds wheelspin from a standstill. Its error is the slip speed past the slip target × this speed (the slip
+ * the target allows here), over this speed: the slip-ratio law's own error at this speed, so the two meet there
+ */
+export const TC_BLEND_MS = 40 / 3.6;
+
+/**
+ * A road car's traction control (ASR), as Bosch describes its engine intervention: the electronic throttle closes in
+ * proportion to the wheelspin past the slip target, over about a tenth of a second, with no spark or cylinder cut, and
+ * the torque comes back over about half a second once the wheels grip, so the car pulls away gently rather than in the
+ * race ECU's bursts. Fully closed (to `floor`) at `fullCloseSlip` of slip past the target; `applyHz` and `releaseHz` are
+ * the rates it closes and opens at
+ */
+export const ROAD_TC = { fullCloseSlip: 0.12, floor: 0.1, applyHz: 10, releaseHz: 2 } as const;
+
+/**
+ * The ABS works down to this speed (m/s, about walking pace): a Bosch ABS lets the wheels lock only in the last few
+ * km/h of a stop
+ */
+export const ABS_MIN_SPEED_MS = 1.5;
 
 const DEFAULT_TC_LATERAL_TIGHTENING = { gain: 0.14, exponent: 1.3, floor: 0.42 } as const;
 /** Fastest a driver turns the steering wheel (deg/s at the rim) */
@@ -283,7 +315,10 @@ export interface CarSimProfile {
   coldPsiRange: [number, number];
   frontCamberRange: [number, number];
   rearCamberRange: [number, number];
-  /** Traction control works above this speed (m/s) */
+  /**
+   * The data's TC off-switch speed (m/s), kept for mod patches that set it. Not used: the TC works from a standstill
+   * (`TC_BLEND_MS`)
+   */
   tcMinSpeedMs: number;
   /** Optional 12-stage TC / 4-channel ABS electronics calibration */
   electronics?: CarElectronicsProfile;
@@ -375,6 +410,11 @@ export interface CarSimProfile {
    * before the cut, apart from the slip ratio (TC1) and the cut's depth (TC2). Absent: the slide term is the car's own
    */
   tcSlipAngleDial?: boolean;
+  /**
+   * The driver sets the differential from the cockpit (entry, mid and exit dials), as on a modern or a 2001–2007 F1
+   * car. Absent: the differential is the garage's mechanical setting only, and the dials stay at the car's defaults
+   */
+  cockpitDiff?: boolean;
   /** The car's own static toe (deg, + = toe-in), on which the garage's toe offsets sit. Default 0 */
   staticToeDeg?: { front: number; rear: number };
   /**
@@ -390,6 +430,7 @@ export const F12026_SIM_PROFILE: CarSimProfile = {
   config: F12026_CAR_CONFIG,
   hasErs: true,
   hasDrs: true,
+  cockpitDiff: true,
   turbo: true,
   // 2026 open-wheel setup ranges
   coldPsiRange: [15, 25],
@@ -1632,6 +1673,8 @@ export class F12026CarSim implements SimulatorCar {
   private apLaunch = false;
   /** Smoothed launch clutch engagement (0..1) while the autopilot launches from rest in first gear */
   private apLaunchEngage = 0;
+  /** The TC has cut during this launch: the launch clutch stays home */
+  private apLaunchTcHome = false;
   /** Autopilot steer trim (rad) integrated from the yaw-rate shortfall, i.e. the car's understeer */
   private apYawI = 0;
   private lastAxMs2 = 0;
@@ -1963,6 +2006,7 @@ export class F12026CarSim implements SimulatorCar {
     const id = this.vehicleId;
     return id === 'lc25' ||
       id === 'amg-gt3' ||
+      id === 'bmw-m6-gt3' ||
       id === 'liana' ||
       id === 'mtr-496r' ||
       id === 'lc-lmdh' ||
@@ -2140,6 +2184,7 @@ export class F12026CarSim implements SimulatorCar {
       tc2Level: this.tc2Level,
       tcSlipAngleLevel: this.tcSlipAngleLevel,
       hasTcSlipAngle: this.profile.tcSlipAngleDial === true,
+      hasCockpitDiff: this.profile.cockpitDiff === true,
       absLevel: this.absLevel,
       absAllowed: this.profile.absAllowed !== false,
       motorDeployKw: v.motorDeployKw,
@@ -2210,13 +2255,15 @@ export class F12026CarSim implements SimulatorCar {
     if (patch.brakeMigrationPct !== undefined) {
       v.liveBrakeMigrationAmount = clamp(patch.brakeMigrationPct / 100, 0, 0.06);
     }
-    if (patch.diffEntry !== undefined) {
+    // Only a car with the dials in the cockpit: any other keeps its own, whatever a saved setup or preset holds
+    const diff = this.profile.cockpitDiff === true;
+    if (diff && patch.diffEntry !== undefined) {
       v.diffEntryLevel = clamp(Math.round(patch.diffEntry), 1, 12);
     }
-    if (patch.diffMid !== undefined) {
+    if (diff && patch.diffMid !== undefined) {
       v.diffMidLevel = clamp(Math.round(patch.diffMid), 1, 12);
     }
-    if (patch.diffExit !== undefined) {
+    if (diff && patch.diffExit !== undefined) {
       v.diffExitLevel = clamp(Math.round(patch.diffExit), 1, 12);
     }
     if (patch.engineMap !== undefined) {
@@ -2979,12 +3026,11 @@ export class F12026CarSim implements SimulatorCar {
     const elec = this.profile.electronics ?? F12026_ELECTRONICS;
 
     // 130 Hz 2-Stage Traction Control (TC1 slip target + Lateral-G compensation + TC2 spark/cylinder cut)
-    const throttle = throttleIn;
+    let throttle = throttleIn;
     let ignitionCut = 1;
     const tcLv = clamp(Math.round(dials.tcLevel), 0, 12);
     const tcBaseTarget = tcLv > 0 ? elec.tcLevels[clamp(12 - tcLv, 0, elec.tcLevels.length - 1)] : 0;
-    const tcMinSpeedMs = elec.tcMinSpeedKmh / 3.6;
-    if (tcBaseTarget > 0 && speed > Math.max(this.profile.tcMinSpeedMs, tcMinSpeedMs)) {
+    if (tcBaseTarget > 0) {
       // Lateral-G slip target tightening: kappa_target(ay) = kappa_TC1 * max(floor, 1.0 - gain * (|ay|/g)^exponent)
       const tight = elec.tcLateralTightening ?? DEFAULT_TC_LATERAL_TIGHTENING;
       const gLat = Math.abs(this.lastAyMs2) / G;
@@ -3013,10 +3059,14 @@ export class F12026CarSim implements SimulatorCar {
       const steerFactor = steerTight ? 1 - (1 - steerTight.floor) * Math.min(1, rimDeg / steerTight.fullAtRimDeg) : 1;
       const tcEffTarget = tcBaseTarget * Math.max(tight.floor, latFactor * steerFactor);
       // Weighted driven axle slip (default 0.65 * max(k_L, k_R) + 0.35 * mean(k_L, k_R)); on a four-wheel-drive car the
-      // axle that spins the more (the slide term above stays with the axle the engine drives directly)
+      // axle that spins the more (the slide term above stays with the axle the engine drives directly). Under
+      // `TC_BLEND_MS` each wheel's slip speed over that speed stands in for its slip ratio
+      const lowSpeed = speed < TC_BLEND_MS;
+      const wheelSlip = (i: number) =>
+        lowSpeed ? Math.max(0, W[i].omega * W[i].rollingRadius - W[i].vx) / TC_BLEND_MS : Math.max(0, W[i].slipRatio);
       const axleSlip = (l: number, r: number) => {
-        const kL = Math.max(0, W[l].slipRatio);
-        const kR = Math.max(0, W[r].slipRatio);
+        const kL = wheelSlip(l);
+        const kR = wheelSlip(r);
         return ctl.tcSlipMaxWeight * Math.max(kL, kR) + ctl.tcSlipMeanWeight * (0.5 * (kL + kR));
       };
       let kDriven = axleSlip(dl, dr);
@@ -3030,10 +3080,17 @@ export class F12026CarSim implements SimulatorCar {
       const peak = Math.max(0.05, this.compoundData.modelData.slip_ratio_limit);
       const stageBCut = eTc > ctl.tcStageASlip ? ((eTc - ctl.tcStageASlip) / peak) * (ctl.tcStageBSlope + ctl.tcStageBSlopeTc2 * tc2Norm) : 0;
       const minThrottleShare = Math.max(0.05, ctl.tcFloor - ctl.tcFloorPerTc2 * tc2);
-      const want = eTc > 0 ? Math.max(minThrottleShare, 1 - stageACut - stageBCut) : 1;
-      const tcRate = elec.tcRateHz;
-      this.tcCut += (want - this.tcCut) * Math.min(1, (want < this.tcCut ? tcRate : tcRate * ctl.tcReleaseShare) * h);
-      ignitionCut = this.tcCut;
+      if (elec.tcStyle === 'road') {
+        // A road car's: the throttle closes in proportion to the excess, and opens again slowly (`ROAD_TC`)
+        const want = eTc > 0 ? Math.max(ROAD_TC.floor, 1 - eTc / ROAD_TC.fullCloseSlip) : 1;
+        this.tcCut += (want - this.tcCut) * Math.min(1, (want < this.tcCut ? ROAD_TC.applyHz : ROAD_TC.releaseHz) * h);
+        throttle = throttleIn * this.tcCut;
+      } else {
+        const want = eTc > 0 ? Math.max(minThrottleShare, 1 - stageACut - stageBCut) : 1;
+        const tcRate = elec.tcRateHz;
+        this.tcCut += (want - this.tcCut) * Math.min(1, (want < this.tcCut ? tcRate : tcRate * ctl.tcReleaseShare) * h);
+        ignitionCut = this.tcCut;
+      }
     } else {
       this.tcCut = 1;
     }
@@ -3051,7 +3108,7 @@ export class F12026CarSim implements SimulatorCar {
         : 0;
     const cut = this.absWheelCut;
     if (this.absCut === 1) cut.fill(1);
-    if (absBaseTarget > 0 && speed > 3 && brake > 0.01) {
+    if (absBaseTarget > 0 && speed > ABS_MIN_SPEED_MS && brake > 0.01) {
       const absRate = elec.absRateHz;
       const guard = elec.absRearSlipAngleGuard ?? DEFAULT_ABS_REAR_GUARD;
       const ctl = this.aidControl;
@@ -3310,11 +3367,15 @@ export class F12026CarSim implements SimulatorCar {
     // down at once in the dry, the traction control & launch clutch metering the wheelspin; in wet conditions, feed power
     // progressively and trim low-speed rear wheelspin even below the car's TC min speed so GT3/F1 never spin up on a flooded grid
     if (speed < 1) {
-      if (!this.apLaunch) this.apLaunchEngage = 0;
+      if (!this.apLaunch) {
+        this.apLaunchEngage = 0;
+        this.apLaunchTcHome = false;
+      }
       this.apLaunch = true;
     } else if (speed > 20 || v.gear > 1) {
       this.apLaunch = false;
       this.apLaunchEngage = 0;
+      this.apLaunchTcHome = false;
     }
     const dryExitSqueeze = 2.5 + 0.8 * alienShare;
     const squeeze = this.apLaunch ? Math.max(2.2, 12 - 9.5 * wet) : Math.max(1.2, dryExitSqueeze * (1 - 0.55 * wet));
@@ -3336,7 +3397,10 @@ export class F12026CarSim implements SimulatorCar {
       const axleOmega = 0.5 * (W[dl].omega + W[dr].omega);
       const wheelRpm = Math.max(0, axleOmega * ratio1 * (30 / Math.PI));
       const targetRpm = this.aiLaunchTargetRpm();
-      if (wheelRpm < targetRpm * 0.92) {
+      // Once the TC cuts, the wheels are at their grip and the engine has the torque it can use: the clutch goes home
+      // (held slipping until the wheels reach the launch rpm, it fought the cut to near 70 km/h on a GT3)
+      if (this.tcCut < 0.95) this.apLaunchTcHome = true;
+      if (wheelRpm < targetRpm * 0.92 && !this.apLaunchTcHome) {
         const wantEngage = clamp((v.rpm - targetRpm * 0.78) / Math.max(400, targetRpm * 0.2), 0.12, 1);
         this.apLaunchEngage += (wantEngage - this.apLaunchEngage) * Math.min(1, h / 0.025);
         launchClutch = clamp(1 - this.apLaunchEngage, 0, 1);
@@ -3764,6 +3828,7 @@ export class F12026CarSim implements SimulatorCar {
     this.apPedal = this.apYawI = this.apThrottle = this.trackI = 0;
     this.apLaunch = false;
     this.apLaunchEngage = 0;
+    this.apLaunchTcHome = false;
     this.drsPressPending = false;
     this.boostRemainingS = 0;
     this.pushActive = this.overtakeInUse = this.overtakeAutoNow = this.ersBoostNow = false;

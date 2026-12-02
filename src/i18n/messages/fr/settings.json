@@ -515,6 +515,16 @@
         "static": "Verrouillé"
       }
     },
+    "wheelScreen": {
+      "label": "Écran du volant",
+      "hint": "La page affichée sur le volant de la LC26 et de la LC25",
+      "options": {
+        "standard": "Standard",
+        "blue": "Bleu"
+      },
+      "offCar": "LC26 et LC25 uniquement",
+      "offCopy": "Uniquement sur librecorsa.org et dans l'application"
+    },
     "helmetCam": {
       "label": "Caméra casque",
       "hint": "La tête bouge au freinage, en virage et sur les bosses. Dans un cockpit ouvert, elle tremble aussi à haute vitesse. Peut donner le mal des transports",

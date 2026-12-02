@@ -985,6 +985,8 @@
     "noCircuitsTitle": "Bản này không có đường đua",
     "noCircuits": "Các đường đua của trò chơi được lưu trữ trên librecorsa.org và bản này không kèm theo. Hãy chơi trên trang web.",
     "playOnSite": "Chơi trên librecorsa.org",
+    "noCarsTitle": "Bản này không có xe",
+    "noCars": "Các xe của trò chơi được lưu trữ trên librecorsa.org và bản này không kèm theo. Hãy chơi trên trang web.",
     "firstLoadFailedTitle": "Không tải được đường đua",
     "firstLoadFailed": "Bạn hãy kiểm tra kết nối internet rồi thử lại.",
     "retry": "Thử lại"

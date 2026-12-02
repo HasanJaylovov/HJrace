@@ -11,6 +11,7 @@ import {
 } from "@/lib/sim/live-tuner-presets";
 import { MUSIC_TRACK_IDS } from "@/lib/audio/music-catalog";
 import { RENDER_SCALE_FLOOR, UPSCALE_DEFAULT, UPSCALE_MODES, type UpscaleMode } from "@/lib/render/adaptive-quality";
+import { F1_WHEEL_SCREENS, type F1WheelScreenChoice } from "@/lib/render/simhub-dash/choices";
 import type { AssistPreset, CameraMode, CustomLiveryColors } from "@/types/f1";
 import {
   DEFAULT_KEY_BINDINGS,
@@ -346,6 +347,8 @@ export interface HudSettings {
    * does, and turns it a little toward the corner; "static" bolts it to the car with no head motion or shake.
    */
   headMovement: "natural" | "static";
+  /** The LC26's and LC25's wheel screen: the game's own page, or the blue F1 dash (simhub-dash/lazy-screen.ts) */
+  wheelScreen: F1WheelScreenChoice;
   /**
    * Helmet cam: the driver's head moves with the g-forces (forward under braking, back under power, out in corners,
    * down over bumps) and, in an open cockpit, shakes in the wind with speed. Off by default: some players find it
@@ -613,6 +616,7 @@ export const DEFAULT_HUD_SETTINGS: HudSettings = {
   drsCloseBeep: false,
   shiftBeep: false,
   headMovement: "natural",
+  wheelScreen: "blue",
   helmetCam: false,
   helmetCamStrength: 1,
   boardWidget: "lapEnd",
@@ -1092,6 +1096,7 @@ function parseHud(v: unknown): HudSettings {
     parts: parseHudParts(v.parts),
     // Older saves: Neck FX switched off asked for a still camera
     headMovement: oneOf(v.headMovement, ["natural", "static"] as const, v.neckFx === false ? "static" : d.headMovement),
+    wheelScreen: oneOf(v.wheelScreen, F1_WHEEL_SCREENS, d.wheelScreen),
     helmetCam: bool(v.helmetCam, d.helmetCam),
     helmetCamStrength: num(v.helmetCamStrength, HELMET_CAM_STRENGTH_MIN, HELMET_CAM_STRENGTH_MAX, d.helmetCamStrength),
     boardWidget: oneOf(v.boardWidget, BOARD_WIDGET_MODES, d.boardWidget),

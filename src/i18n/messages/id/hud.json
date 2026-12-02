@@ -1167,6 +1167,13 @@
     "pair": "Pasangkan",
     "dismiss": "Tutup"
   },
+  "ffbBrowserNotice": {
+    "label": "Force feedback",
+    "text": "<b>Tanpa force feedback di browser ini</b> · Setir tetap bisa mengemudi, tetapi gaya butuh Chrome atau Edge di komputer.",
+    "textNamed": "<b>Tanpa force feedback di {browser}</b> · Setir tetap bisa mengemudi, tetapi gaya butuh Chrome atau Edge di komputer.",
+    "textInsecure": "<b>Tanpa force feedback di halaman ini</b> · Setir tetap bisa mengemudi, tetapi gaya butuh halaman aman (https atau localhost) di Chrome atau Edge.",
+    "dismiss": "Mengerti"
+  },
   "overheadNameplates": {
     "fastestLap": "FL",
     "rank": "P{rank}"

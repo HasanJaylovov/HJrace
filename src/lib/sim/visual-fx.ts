@@ -33,6 +33,7 @@ import { F12007_CONFIG } from './f1-2007/F12007Config';
 import { f12007BodyUrl } from '@/lib/cars/f1-2007-skins';
 import { VW_SCIROCCO_CONFIG } from './road/VwSciroccoConfig';
 import { AMG_GT3_CONFIG } from './gt3/AmgGt3Config';
+import { BMW_M6_GT3_CONFIG } from './gt3/BmwM6Gt3Config';
 import { LC25_MODEL_URL, LC26_MODEL_URL, loadLc26Template } from '@/lib/lc26-car-model';
 import { LC25_CAR_CONFIG } from '@/lib/sim/f12025-car/Lc25Config';
 import { assetProgress } from '@/lib/loading/asset-progress';
@@ -319,6 +320,8 @@ export class SimVisualFxManager {
   >();
   /** Lights-only CarHeadlights (front/rear flares + cloned emissive lenses, zero SpotLights) attached to solid opponent rigs */
   private readonly rigHeadlights = new Map<SimCarRig, CarHeadlights>();
+  /** Tracks which CarExtFxController was last applied to each opponent rig's CarHeadlights */
+  private readonly rigExtHeadlightsApplied = new WeakMap<SimCarRig, object>();
   /** The player's car (mean of its wheels) while it is driven; null in replays and menus (the ghost is not faded) */
   private readonly playerPos = new THREE.Vector3();
   private playerPosValid = false;
@@ -629,13 +632,27 @@ export class SimVisualFxManager {
    * Drives every active non-ghost opponent's lights-only headlights (front/rear flares + cloned emissive lenses)
    * from the session's headlight state and active camera, so AI and online cars are visible ahead and in mirrors at night.
    */
-  public setHeadlights(on: boolean, camera?: THREE.Camera): void {
+  public setHeadlights(on: boolean, camera?: THREE.Camera, sunElevationDeg = 35, rainIntensity = 0): void {
     this.opponentLampsOn = on;
     for (const entry of this.opponentCars.values()) {
+      const extFx = !entry.ghost ? entry.rig.getExtFx?.() ?? null : null;
       const hl = this.rigHeadlights.get(entry.rig);
       if (hl) {
+        if (extFx && this.rigExtHeadlightsApplied.get(entry.rig) !== extFx) {
+          hl.applyExtFx(extFx.extFx, extFx.bodyOffset);
+          this.rigExtHeadlightsApplied.set(entry.rig, extFx);
+        }
         hl.setFlash(!entry.ghost && entry.flash === true);
         hl.setEnabled(!entry.ghost && on, !entry.ghost && entry.braking === true, camera, false);
+      }
+      if (extFx) {
+        extFx.setEnvironment({
+          headlightsOn: on,
+          highBeamOn: entry.flash === true,
+          sunElevationDeg,
+          rainIntensity,
+          wiperActive: rainIntensity > 0.15,
+        });
       }
       if (entry.spare) {
         const spareHl = this.rigHeadlights.get(entry.spare);
@@ -1669,10 +1686,11 @@ interface PrewarmBuild {
 const PREWARM_DRIVERS = ['KIG', 'MUS', 'NYA', 'RUB', 'HUY'] as const;
 /**
  * The models with no body of their own: their opponents wear the car's ported GLB (car-registry's `modelUrl`), on the
- * model's chassis and wheel lock. The GT3s race as the Mercedes-AMG GT3 Evo, the model's own car.
+ * model's chassis and wheel lock. The AMG's GT3s race as the Mercedes-AMG GT3 Evo, the model's own car.
  */
 const PORTED_ONLY = {
   'amg-gt3': { url: '/cars/amg-gt3-evo/model/amg-gt3-evo.glb', config: AMG_GT3_CONFIG, lockDeg: CAR_WHEEL_LOCKS_DEG['amg-gt3'] },
+  'bmw-m6-gt3': { url: '/cars/bmw-m6-gt3/model/bmw-m6-gt3.glb', config: BMW_M6_GT3_CONFIG, lockDeg: CAR_WHEEL_LOCKS_DEG['bmw-m6-gt3'] },
   liana: { url: '/cars/liana/model/liana.glb', config: SUZUKI_LIANA_CONFIG, lockDeg: CAR_WHEEL_LOCKS_DEG.liana },
   'mtr-496r': { url: '/cars/mtr-496r/model/mtr-496r.glb', config: MTR_496R_CONFIG, lockDeg: CAR_WHEEL_LOCKS_DEG['mtr-496r'] },
   'lc-lmdh': { url: '/cars/lc-lmdh/model/lc-lmdh.glb', config: LC_LMDH_CONFIG, lockDeg: CAR_WHEEL_LOCKS_DEG['lc-lmdh'] },

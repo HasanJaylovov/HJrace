@@ -985,6 +985,8 @@
     "noCircuitsTitle": "Tidak ada sirkuit di salinan ini",
     "noCircuits": "Sirkuit game ini di-hosting di librecorsa.org, dan salinan ini tidak menyertakannya. Mainkan di situsnya saja.",
     "playOnSite": "Main di librecorsa.org",
+    "noCarsTitle": "Tidak ada mobil di salinan ini",
+    "noCars": "Mobil game ini di-hosting di librecorsa.org, dan salinan ini tidak menyertakannya. Mainkan di situsnya saja.",
     "firstLoadFailedTitle": "Sirkuit gagal dimuat",
     "firstLoadFailed": "Periksa koneksi internet kamu, lalu coba lagi.",
     "retry": "Coba lagi"

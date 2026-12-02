@@ -86,7 +86,13 @@ function restoreTextureTable(glb, json0) {
   return Buffer.concat([header, text, bin]);
 }
 
-const files = carFiles(process.argv.slice(2));
+const argv = process.argv.slice(2);
+const files = carFiles(argv);
+if (files.length === 0 && argv.includes("--all")) {
+  // A checkout of the repository has none: every car is hosted (src/lib/hosted-content.ts) and goes up compressed
+  console.log("No car or cockpit GLB under public/: nothing to compress");
+  process.exit(0);
+}
 if (files.length === 0) {
   console.error("usage: node scripts/cars/compress-car-glb.mjs <file.glb ...> | --all");
   process.exit(1);

@@ -985,6 +985,8 @@
     "noCircuitsTitle": "이 사본에는 서킷이 없습니다",
     "noCircuits": "게임의 서킷은 librecorsa.org에서 제공되며 이 사본에는 포함되어 있지 않습니다. 사이트에서 플레이하세요.",
     "playOnSite": "librecorsa.org에서 플레이",
+    "noCarsTitle": "이 사본에는 차량이 없습니다",
+    "noCars": "게임의 차량은 librecorsa.org에서 제공되며 이 사본에는 포함되어 있지 않습니다. 사이트에서 플레이하세요.",
     "firstLoadFailedTitle": "서킷을 불러오지 못했습니다",
     "firstLoadFailed": "인터넷 연결을 확인한 다음 다시 시도하세요.",
     "retry": "다시 시도"

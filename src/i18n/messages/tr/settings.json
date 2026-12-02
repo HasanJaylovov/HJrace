@@ -515,6 +515,16 @@
         "static": "Sabit"
       }
     },
+    "wheelScreen": {
+      "label": "Direksiyon ekranı",
+      "hint": "LC26 ve LC25'in direksiyonundaki sayfa",
+      "options": {
+        "standard": "Standart",
+        "blue": "Mavi"
+      },
+      "offCar": "Yalnızca LC26 ve LC25",
+      "offCopy": "Yalnızca librecorsa.org'da ve uygulamada"
+    },
     "helmetCam": {
       "label": "Kask kamerası",
       "hint": "Baş frenleme, viraj ve tümseklerle hareket eder; açık kokpitlerde yüksek hızda titrer de. Hareket tutmasına yol açabilir",

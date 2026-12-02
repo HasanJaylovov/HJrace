@@ -515,6 +515,16 @@
         "static": "Fixo"
       }
     },
+    "wheelScreen": {
+      "label": "Tela do volante",
+      "hint": "A página no volante do LC26 e do LC25",
+      "options": {
+        "standard": "Padrão",
+        "blue": "Azul"
+      },
+      "offCar": "Só LC26 e LC25",
+      "offCopy": "Só em librecorsa.org e no app"
+    },
     "helmetCam": {
       "label": "Câmera de capacete",
       "hint": "A cabeça se move nas frenagens, curvas e ondulações; em cockpits abertos também treme em alta velocidade. Pode causar enjoo",

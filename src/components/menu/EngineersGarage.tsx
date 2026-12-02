@@ -213,9 +213,8 @@ export const EngineersGarage: React.FC<
     absLevel: tuner.absLevel,
     brakeBiasPct: tuner.brakeBiasPct,
     brakeMigrationPct: tuner.brakeMigrationPct,
-    diffEntry: tuner.diffEntry,
-    diffMid: tuner.diffMid,
-    diffExit: tuner.diffExit,
+    // The differential dials, on a car that has them in the cockpit (the others keep their own)
+    ...(p.telemetry.liveTuner?.hasCockpitDiff !== false ? { diffEntry: tuner.diffEntry, diffMid: tuner.diffMid, diffExit: tuner.diffExit } : {}),
     engineMap: tuner.engineMap,
     // The hybrid's kW dials, on a car with them (null: none)
     ...(tuner.motorDeployKw != null ? { motorDeployKw: tuner.motorDeployKw } : {}),
