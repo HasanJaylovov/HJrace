@@ -23,6 +23,7 @@ import { HallOfFame } from "@/components/board/HallOfFame";
 import { DriverProfileModal } from "@/components/board/DriverProfileModal";
 import { LapConditionBadges } from "@/components/board/LapConditionBadges";
 import { BoardError, BoardSkeleton, BoardTable, MyPlace, type BoardRow } from "@/components/hud/LeaderboardPanel";
+import { BoardKindNote } from "@/components/board/BoardKindNote";
 import { Button, EmptyState, Modal, Select, TextField } from "@/components/ui";
 import { Badge } from "@/components/ui/Badge";
 import { Segmented } from "@/components/ui/Segmented";
@@ -462,6 +463,8 @@ export const ChallengePanel: React.FC<ChallengePanelProps> = ({
           </div>
         ) : null}
       </div>
+
+      <BoardKindNote kind={tab === "hof" ? "hallOfFame" : "timeTrials"} />
 
       {tab === "hof" ? (
         <HallOfFame
