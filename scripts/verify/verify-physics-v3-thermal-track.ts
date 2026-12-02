@@ -53,7 +53,7 @@ console.log('== Rank 2: Dry surface flash heating & overheating grip loss');
 {
   const dt = 1 / 120;
 
-  // 1a. Normal operating window stays strictly 1.000
+  // 1a. Normal operating window and clean peak-slip limit cornering hold flash = 0 and thermalGrip = 1.000
   const cleanCar = new VehiclePhysics({
     ground: new FlatGroundQuery(0),
     config: AMG_GT3_CONFIG as never,
@@ -68,6 +68,36 @@ console.log('== Rank 2: Dry surface flash heating & overheating grip loss');
     'Clean cornering inside operating window holds thermalGrip = 1.000',
     cleanOuter.thermalGrip >= 0.999 && cleanOuter.flashTempC < 0.05,
     `surf=${fmt(cleanOuter.surfaceTempC, 1)} C, flash=${fmt(cleanOuter.flashTempC, 2)} C, thermalGrip=${fmt(cleanOuter.thermalGrip, 4)}`
+  );
+
+  // Sustained steady limit cornering at peak slip (u ≈ 1.0) must not trigger flash overheating
+  const limitCar = new VehiclePhysics({
+    ground: new FlatGroundQuery(0),
+    config: AMG_GT3_CONFIG as never,
+    compound: AMG_GT3_CONFIG.compoundSlots.soft,
+    airDensity: 1.2,
+  });
+  limitCar.reset(0, 0, 0, 45);
+  warmCarTo(limitCar, 78);
+  for (let i = 0; i < 480; i++) {
+    const err = (162 - limitCar.telemetry.speedKmh) * 0.08;
+    const throttle = Math.max(0, Math.min(1, 0.45 + err));
+    limitCar.step(dt, { throttle, brake: 0, steer: -0.40 * Math.min(1, (i * dt) / 1.0) });
+  }
+  const limitOuter = limitCar.wheels[1];
+  const gt3Soft = compoundData(AMG_GT3_CONFIG as never, AMG_GT3_CONFIG.compoundSlots.soft);
+  const limitDryOH = evaluateDryOverheatGrip(
+    limitOuter.bandTempsC,
+    limitOuter.bandFlashC,
+    limitOuter.bandCarcassTempsC,
+    limitOuter.bandLoadShares,
+    gt3Soft.thermalData.optimalTempC[1],
+    dryOverheatSensitivityForCompound(gt3Soft)
+  );
+  check(
+    'Steady peak-slip limit cornering (u ≈ 1.0) incurs zero flash overheat loss',
+    limitOuter.combinedSlip >= 0.90 && limitOuter.combinedSlip <= 1.05 && limitOuter.flashTempC < 0.05 && limitDryOH >= 0.9999,
+    `u=${fmt(limitOuter.combinedSlip, 2)}, surf=${fmt(limitOuter.surfaceTempC, 1)} C, flash=+${fmt(limitOuter.flashTempC, 2)} C, dryOH=${fmt(limitDryOH, 4)}`
   );
 
   // 1b. 3 s heavy dry slide (~14 deg) on AMG GT3 costs 8-18% grip and recovers over 5 s
@@ -89,10 +119,13 @@ console.log('== Rank 2: Dry surface flash heating & overheating grip loss');
   const slideGrip = endOuter.thermalGrip;
   const slideFlash = endOuter.flashTempC;
   const slideSurf = endOuter.surfaceTempC;
+  // With Rank 4 lateral contact-patch load shift spreading cornering heat evenly across I/M/O and Rank 3 post-peak
+  // falloff lowering sliding force, the 1-2 mm bulk-surface mean sits ~115-120 C while the contact skin (surf+flash)
+  // spikes past 155 C.
   check(
     '3 s heavy dry slide on GT3 spikes flash skin and cuts grip 8-18%',
-    maxSlipDeg >= 12 && slideFlash > 20 && slideSurf > 120 && slideGrip >= 0.82 && slideGrip <= 0.91,
-    `maxSlip=${fmt(maxSlipDeg, 1)} deg, surf=${fmt(slideSurf, 1)} C, flash=+${fmt(slideFlash, 1)} C, thermalGrip=${fmt(slideGrip, 4)}`
+    maxSlipDeg >= 12 && slideFlash > 25 && slideSurf > 110 && slideSurf + slideFlash > 150 && slideGrip >= 0.82 && slideGrip <= 0.91,
+    `maxSlip=${fmt(maxSlipDeg, 1)} deg, surf=${fmt(slideSurf, 1)} C, flash=+${fmt(slideFlash, 1)} C, skin=${fmt(slideSurf + slideFlash, 1)} C, thermalGrip=${fmt(slideGrip, 4)}`
   );
 
   const gripAtS: number[] = [];

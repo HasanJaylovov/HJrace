@@ -198,15 +198,22 @@ console.log('\n== 3. Contact-patch lateral load shift & AMG GT3 camber sweep');
     }
     let pedal = 0.4;
     const DT = 1 / 120;
+    let latGSum = 0;
+    let latGCount = 0;
     for (let t = 0; t < 5; t += DT) {
       pedal = THREE.MathUtils.clamp(pedal + (car.telemetry.speedKmh < 162 ? 0.02 : -0.02), 0, 1);
       car.step(DT, { throttle: pedal, brake: 0, steer: -0.34 * Math.min(1, t / 1.5) });
+      // Average over the settled final second so ISO 8608 road-texture & speed-loop ripple don't alias a single frame
+      if (t >= 4) {
+        latGSum += Math.abs(car.telemetry.latG);
+        latGCount++;
+      }
     }
     const fr = car.wheels[1];
     const ey = new THREE.Vector3(0, 1, 0).applyQuaternion(car.quaternion);
     const ex = new THREE.Vector3(1, 0, 0).applyQuaternion(car.quaternion);
     return {
-      latG: Math.abs(car.telemetry.latG),
+      latG: latGCount > 0 ? latGSum / latGCount : Math.abs(car.telemetry.latG),
       rollDeg: Math.abs(Math.atan2(ex.y, ey.y) * RAD2DEG),
       bands: [...fr.bandLoadShares] as [number, number, number],
       temps: [...fr.bandTempsC] as [number, number, number],
