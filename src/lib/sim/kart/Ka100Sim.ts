@@ -4,7 +4,7 @@
  * light ABS for the AI (which brakes on the semi-pro aids) and assisted adds both, so a keyboard or pad driver can stop
  * a kart whose locked axle swaps ends.
  *
- * Its steering ratio, tyre pressures and fuel use come from ohyeah2389's Modular Kart
+ * Its steering ratio, tyre pressures and fuel use come from ohyeah2389's kart mod
  * (https://github.com/ohyeah2389/Modular-Kart, commit 70189a03), licensed under Creative Commons
  * Attribution-NonCommercial-ShareAlike 4.0 (https://creativecommons.org/licenses/by-nc-sa/4.0/); this file is under the
  * same licence. Changes: those values mapped onto this sim's profile, the rest this sim's own measurements of the kart.

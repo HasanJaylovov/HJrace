@@ -1011,7 +1011,7 @@ section('f12026 tyres', 'f1_2026_tyres', (mod) => {
   });
 });
 
-// ohyeah2389's Modular Kart, KA100 Senior (the base data with the KA100's car.addon.ini on top): no springs, a solid
+// ohyeah2389's kart mod, KA100 Senior (the base data with the KA100's car.addon.ini on top): no springs, a solid
 // axle and a frame that flexes. Its suspension is the extension's multibody layout, which this model carries as the
 // kingpin and tie-rod points on a stiff corner and one twist spring (the reasons in the config), so the generic
 // suspension and driveline checks don't apply; these are the values the config takes as they are

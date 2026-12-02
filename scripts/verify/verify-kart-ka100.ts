@@ -1,6 +1,6 @@
 /**
  * Headless checks for the KA100 Senior kart (`src/lib/sim/kart`): the f12026-car vehicle model on the physics of
- * ohyeah2389's Modular Kart, with no springs, a solid rear axle and the kingpins lifting the body as they turn.
+ * ohyeah2389's kart mod, with no springs, a solid rear axle and the kingpins lifting the body as they turn.
  *
  *   npx tsx scripts/verify/verify-kart-ka100.ts
  *

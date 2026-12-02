@@ -3,7 +3,7 @@
  * a 1050 mm wheelbase sprint kart on an air-cooled 100 cc two-stroke, a centrifugal clutch and a solid rear axle, with
  * no springs, no differential and a brake on the rear axle only.
  *
- * Its physics are ported from ohyeah2389's Modular Kart (https://github.com/ohyeah2389/Modular-Kart, commit 70189a03,
+ * Its physics are ported from ohyeah2389's kart mod (https://github.com/ohyeah2389/Modular-Kart, commit 70189a03,
  * `Source/base/data` with the KA100 Senior's `car.addon.ini`), whose physics configuration is licensed under Creative
  * Commons Attribution-NonCommercial-ShareAlike 4.0 (https://creativecommons.org/licenses/by-nc-sa/4.0/). This file, as
  * an adaptation of it, is under the same licence, not the code's. Changes: the values mapped onto this sim's model and
