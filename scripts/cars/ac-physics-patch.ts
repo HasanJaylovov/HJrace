@@ -257,6 +257,21 @@ export interface AcCarFacts {
 /** Whether an AC controller input name is an extension script channel (`SCRIPT_0`, `SCRIPT_1`, …) */
 const isScriptInput = (input: string): boolean => /^SCRIPT_\d+$/.test(input);
 
+/**
+ * Whether `SCRIPT_n` stages in a controller chain can be safely bypassed without leaving a zero base feeding a `MULT`
+ * stage: safe only when at least one non-script `ADD` stage precedes every non-script `MULT` stage. If a `SCRIPT_n`
+ * `ADD` stage is the sole provider before a `MULT`, dropping it would evaluate `0 × MULT = 0`, so callers fall back
+ */
+function canBypassScriptSteps(allSteps: readonly { input: string; add: boolean }[]): boolean {
+  let sawNonScriptAdd = false;
+  for (const c of allSteps) {
+    if (isScriptInput(c.input)) continue;
+    if (c.add) sawNonScriptAdd = true;
+    else if (!sawNonScriptAdd) return false;
+  }
+  return sawNonScriptAdd;
+}
+
 /** Nominal value for a charge / battery LUT (1 on 0..1 tables, 100 on 0..100 percentage tables) */
 const nominalChargeFor = (lut: Lut): number => (lut.length && lut[lut.length - 1][0] > 2 ? Math.min(100, lut[lut.length - 1][0]) : 1);
 
@@ -323,7 +338,9 @@ function acBoostControl(mod: ModData, n: number): ((rpm: number, gear: number) =
       lo: Number.isFinite(mod.num(file, s, 'DOWN_LIMIT')) ? mod.num(file, s, 'DOWN_LIMIT') : -Infinity,
       hi: Number.isFinite(mod.num(file, s, 'UP_LIMIT')) ? mod.num(file, s, 'UP_LIMIT') : Infinity,
     }));
-  const steps = allSteps.filter((c) => !isScriptInput(c.input));
+  const hasScript = allSteps.some((c) => isScriptInput(c.input));
+  if (hasScript && !canBypassScriptSteps(allSteps)) return null;
+  const steps = hasScript ? allSteps.filter((c) => !isScriptInput(c.input)) : allSteps;
   if (!steps.length || steps.some((c) => !CONTROL_INPUTS.has(c.input) || (c.input !== 'CONST' && !c.lut.length))) return null;
   const gearing = steps.some((c) => c.input === 'SPEED_KMH' || c.input === 'SPEEDKMH' || c.input === 'SPEED') ? acGearing(mod) : null;
   return (rpm, gear) => {
@@ -407,7 +424,9 @@ function acAwd2Control(mod: ModData, gears: number): [number, number][] | null |
       hi: Number.isFinite(mod.num(file, s, 'UP_LIMIT')) ? mod.num(file, s, 'UP_LIMIT') : Infinity,
     }));
   if (!allSteps.length) return undefined;
-  const steps = allSteps.filter((c) => !isScriptInput(c.input));
+  const hasScript = allSteps.some((c) => isScriptInput(c.input));
+  if (hasScript && !canBypassScriptSteps(allSteps)) return null;
+  const steps = hasScript ? allSteps.filter((c) => !isScriptInput(c.input)) : allSteps;
   if (!steps.length || steps.some((c) => c.input !== 'CONST' && (!AWD2_INPUTS[c.input] || !c.lut.length))) return null;
   return Array.from({ length: Math.max(1, gears) }, (_, i) => {
     let v = 0;
@@ -664,6 +683,10 @@ export interface AcAeroMap {
 /** Bilinear look-up in a two-way table, held at its edges */
 function table2dAt(t: Pick<Table2d, 'cols' | 'rows' | 'values'>, col: number, row: number): number {
   const at = (keys: number[], x: number): [number, number, number] => {
+    if (!Number.isFinite(x)) {
+      const mid = Math.floor(keys.length / 2);
+      return [mid, mid, 0];
+    }
     if (x <= keys[0]) return [0, 0, 0];
     const last = keys.length - 1;
     if (x >= keys[last]) return [last, last, 0];
@@ -758,7 +781,7 @@ export function acAeroMap(mod: ModData): AcAeroMap | null {
       if (isBal) {
         speedBalOffset += refVal;
         folded = true;
-      } else if (refVal >= 0) {
+      } else if (refVal > 0) {
         if (k.endsWith('_CL')) speedClMult *= refVal;
         else speedCdMult *= refVal;
         folded = true;
@@ -811,9 +834,9 @@ function aeroMapAt(map: AcAeroMap, frontRh: number, rearRh: number): { cl: numbe
 
 export interface AcCosmicAxle {
   axle: 'FRONT' | 'REAR';
-  /** Equivalent corner wheel rate (N/m); 0 only when a heave spring carries the axle */
-  springRate: number;
-  springFrom: string;
+  /** Equivalent corner wheel rate (N/m) when explicitly declared; undefined when omitted so the base's rate stands */
+  springRate?: number;
+  springFrom?: string;
   /** Progressive spring rate at the wheel (N/m², >= 0) */
   progressiveRate: number;
   progressiveFrom?: string;
@@ -821,35 +844,35 @@ export interface AcCosmicAxle {
   motionRatio: number;
   /** Rod length / static spring preload (m) */
   rodLength: number;
-  /** Wheel centre height in body frame (m, negative = below CG) */
-  baseY: number;
-  baseYFrom: string;
-  /** Track width (m, > 0) */
-  track: number;
-  trackFrom: string;
-  /** Unsprung hub mass per corner (kg, > 0) */
-  hubMass: number;
-  hubMassFrom: string;
-  /** Static camber (deg) */
-  staticCamber: number;
-  camberFrom: string;
-  /** Anti-roll bar wheel rate (N/m, >= 0) */
-  arb: number;
-  arbFrom: string;
-  /** Wheel-rate dampers (Ns/m, >= 0) and slow/fast knee thresholds (m/s, > 0) */
-  dampBump: number;
-  dampFastBump: number;
-  dampRebound: number;
-  dampFastRebound: number;
-  dampFastBumpThreshold: number;
-  dampFastReboundThreshold: number;
-  dampFrom: string;
-  /** Bumpstop / packer travel (m) and rate (N/m, > 0) */
-  bumpStopUp: number;
-  bumpStopDn: number;
-  packerRange: number;
-  bumpStopRate: number;
-  bumpStopFrom: string;
+  /** Wheel centre height in body frame (m, negative = below CG) when explicitly declared */
+  baseY?: number;
+  baseYFrom?: string;
+  /** Track width (m, > 0) when explicitly declared */
+  track?: number;
+  trackFrom?: string;
+  /** Unsprung hub mass per corner (kg, > 0) when explicitly declared */
+  hubMass?: number;
+  hubMassFrom?: string;
+  /** Static camber (deg) when explicitly declared */
+  staticCamber?: number;
+  camberFrom?: string;
+  /** Anti-roll bar wheel rate (N/m, >= 0) when explicitly declared */
+  arb?: number;
+  arbFrom?: string;
+  /** Wheel-rate dampers (Ns/m, >= 0) and slow/fast knee thresholds (m/s, > 0) when explicitly declared */
+  dampBump?: number;
+  dampFastBump?: number;
+  dampRebound?: number;
+  dampFastRebound?: number;
+  dampFastBumpThreshold?: number;
+  dampFastReboundThreshold?: number;
+  dampFrom?: string;
+  /** Bumpstop / packer travel (m) and rate (N/m, > 0) when explicitly declared */
+  bumpStopUp?: number;
+  bumpStopDn?: number;
+  packerRange?: number;
+  bumpStopRate?: number;
+  bumpStopFrom?: string;
   /** Optional heave (third) element */
   heave?: {
     springRate: number;
@@ -866,9 +889,15 @@ export interface AcCosmicAxle {
     dampFastReboundThreshold: number;
     from: string;
   };
-  /** Notes describing derived fallbacks or motion-ratio conversions */
+  /** Major COSMIC suspension channels omitted from the file (kept from the base model) */
+  omitted: string[];
+  /** Notes describing motion-ratio conversions or partial derivations */
   notes: string[];
 }
+
+/** Non-suspension COSMIC body/mount springs (driver seat/hip, engine mounts, exhaust, wings, etc.) */
+const COSMIC_NON_SUSPENSION =
+  /(?:^|[^A-Z0-9])(DRIVER|SEAT|HIP|NECK|HEAD|HELMET|BODY_MOUNT|ENGINE|MOTOR|EXHAUST|STEER_COLUMN|PEDAL|GEARBOX|DIFF_MOUNT|WING|FLAP|CHASSIS_FLEX)(?:$|[^A-Z0-9])/i;
 
 /** Whether `suspensions.ini` defines a COSMIC extended suspension for `axle` */
 function isCosmicAxle(mod: ModData, axle: 'FRONT' | 'REAR'): boolean {
@@ -886,35 +915,40 @@ function isCosmicAxle(mod: ModData, axle: 'FRONT' | 'REAR'): boolean {
 /** Matching COSMIC sections of a given kind (`SPRING`, `DAMPER`, `ARB`, `HEAVE`, `COILOVER`, `BUMPSTOP`, …) for `axle` */
 function cosmicSections(mod: ModData, axle: 'FRONT' | 'REAR', kinds: readonly string[]): string[] {
   const other = axle === 'FRONT' ? 'REAR' : 'FRONT';
-  const axleRe = axle === 'FRONT' ? /FRONT|\b[LR]F\b|\bF[LR]\b/ : /REAR|\b[LR]R\b|\bR[LR]\b/;
-  const otherRe = other === 'FRONT' ? /FRONT|\b[LR]F\b|\bF[LR]\b/ : /REAR|\b[LR]R\b|\bR[LR]\b/;
+  const axleRe = axle === 'FRONT' ? /(?:^|[^A-Z0-9])(?:FRONT|[LR]F|F[LR])(?:$|[^A-Z0-9])/ : /(?:^|[^A-Z0-9])(?:REAR|[LR]R|R[LR])(?:$|[^A-Z0-9])/;
+  const otherRe = other === 'FRONT' ? /(?:^|[^A-Z0-9])(?:FRONT|[LR]F|F[LR])(?:$|[^A-Z0-9])/ : /(?:^|[^A-Z0-9])(?:REAR|[LR]R|R[LR])(?:$|[^A-Z0-9])/;
   const all = mod.sections('suspensions.ini');
   const out: string[] = [];
   for (const sec of all) {
+    const metaTag = [
+      sec,
+      mod.text('suspensions.ini', sec, 'NAME'),
+      mod.text('suspensions.ini', sec, 'BODY_A'),
+      mod.text('suspensions.ini', sec, 'BODY_B'),
+      mod.text('suspensions.ini', sec, 'TARGET'),
+      mod.text('suspensions.ini', sec, 'LOCATION'),
+      mod.text('suspensions.ini', sec, 'AXLE'),
+      mod.text('suspensions.ini', sec, 'SIDE'),
+    ]
+      .filter(Boolean)
+      .join(' ')
+      .toUpperCase();
+    // Skip non-suspension springs/dampers (e.g. driver hip/seat springs on karts, engine mounts, aero linkages)
+    if (COSMIC_NON_SUSPENSION.test(metaTag)) continue;
     for (const kind of kinds) {
       if (new RegExp(`^(${kind}_${axle}|${axle}_${kind})(_\\d+)?$`).test(sec)) {
         if (!out.includes(sec)) out.push(sec);
       } else if (new RegExp(`^${kind}(_\\d+)?$`).test(sec)) {
-        const tag = [
-          mod.text('suspensions.ini', sec, 'AXLE'),
-          mod.text('suspensions.ini', sec, 'LOCATION'),
-          mod.text('suspensions.ini', sec, 'SIDE'),
-          mod.text('suspensions.ini', sec, 'TARGET'),
-          mod.text('suspensions.ini', sec, 'NAME'),
-        ]
-          .filter(Boolean)
-          .join(' ')
-          .toUpperCase();
-        if (axleRe.test(tag) && !otherRe.test(tag) && !out.includes(sec)) out.push(sec);
+        if (axleRe.test(metaTag) && !otherRe.test(metaTag) && !out.includes(sec)) out.push(sec);
       }
     }
   }
   return out;
 }
 
-/** Motion ratio declared in a COSMIC section (`MOTION_RATIO`, `MR`, `LEVER_RATIO`, `INSTALLATION_RATIO`), default 1 */
+/** Motion ratio declared in a COSMIC section (`MOTION_RATIO`, `INSTALL_RATE`, `INSTALLATION_RATIO`, `MR`, `LEVER_RATIO`), default 1 */
 function cosmicMotionRatio(mod: ModData, sec: string): number {
-  for (const k of ['MOTION_RATIO', 'MR', 'LEVER_RATIO', 'INSTALLATION_RATIO']) {
+  for (const k of ['MOTION_RATIO', 'INSTALL_RATE', 'INSTALLATION_RATIO', 'MR', 'LEVER_RATIO']) {
     const v = mod.num('suspensions.ini', sec, k);
     if (Number.isFinite(v) && v > 0.1 && v <= 3) return v;
   }
@@ -923,15 +957,17 @@ function cosmicMotionRatio(mod: ModData, sec: string): number {
 
 /**
  * Reads a COSMIC extended suspension axle (`TYPE=COSMIC` or `[COSMIC_*]` / `[SPRING_*]` / `[DAMPER_*]` / `[ARB_*]`):
- * extracts equivalent wheel rates (applying `MOTION_RATIO²` when coilover/spring-axis rates are given), progressive
- * rates, dampers, ARB stiffness, bumpstops/packers, heave element, track, hub mass, camber, and static ride height
- * fallback. Never returns NaN, zero (without a heave spring), or negative stiffness/travel; derives sensible fallbacks
- * with clear notes when keys are omitted. Returns null for standard non-COSMIC axles.
+ * extracts explicitly stated equivalent wheel rates (applying `MOTION_RATIO²` / `INSTALL_RATE²` when coilover/spring-axis
+ * rates are given), progressive rates, dampers, ARB stiffness, bumpstops/packers, heave element, track, hub mass, camber,
+ * and static ride height. When a COSMIC file only describes multi-body linkages (`BODY_A`/`BODY_B`/`POS_A`/`POS_B`) and
+ * omits explicit wheel-rate parameters, leaves those fields undefined and lists them in `omitted` so the caller keeps the
+ * base model's values and warns clearly rather than inventing fallback rates. Returns null for standard non-COSMIC axles.
  */
 export function acCosmicAxle(mod: ModData, axle: 'FRONT' | 'REAR'): AcCosmicAxle | null {
   if (!isCosmicAxle(mod, axle)) return null;
   const sus = (s: string, k: string) => mod.num('suspensions.ini', s, k);
   const notes: string[] = [];
+  const omitted: string[] = [];
   const cosmicSec = `COSMIC_${axle}`;
   const hasCosmicSec = mod.sections('suspensions.ini').includes(cosmicSec);
   const baseMr = hasCosmicSec ? cosmicMotionRatio(mod, cosmicSec) : cosmicMotionRatio(mod, axle);
@@ -957,45 +993,40 @@ export function acCosmicAxle(mod: ModData, axle: 'FRONT' | 'REAR'): AcCosmicAxle
     return local !== 1 ? local : baseMr;
   };
 
-  // Car mass and weight distribution (for fallback derivations)
+  // Car mass and weight distribution (used only to calculate static deflection when explicit rates/stops exist)
   const rawMass = mod.num('car.ini', 'BASIC', 'TOTALMASS');
   const mass = Number.isFinite(rawMass) && rawMass > 100 ? rawMass : 1200;
   const rawCgLoc = sus('BASIC', 'CG_LOCATION');
   const cgLoc = Number.isFinite(rawCgLoc) && rawCgLoc > 0.1 && rawCgLoc < 0.9 ? rawCgLoc : 0.48;
   const share = axle === 'FRONT' ? cgLoc : 1 - cgLoc;
 
-  // Hub mass (per corner, > 0, never exceeding half the car's total mass across all four corners)
+  // Hub mass (per corner, > 0) — only when explicitly stated
   const readHub = (ax: 'FRONT' | 'REAR') => {
     const secs = [ax, `COSMIC_${ax}`, ...cosmicSections(mod, ax, ['HUB', 'UPRIGHT'])];
     return firstFinite(secs, ['HUB_MASS', 'UNSPRUNG_MASS', 'MASS'], (v) => v > 0 && v < 0.2 * mass);
   };
   const hubHit = readHub(axle);
   const otherHubHit = readHub(axle === 'FRONT' ? 'REAR' : 'FRONT');
-  const fallbackHub = Math.round(Math.min(45, Math.max(15, 0.03 * mass)));
-  const hubMass = hubHit ? hubHit.value : fallbackHub;
-  const otherHub = otherHubHit ? otherHubHit.value : fallbackHub;
-  const hubMassFrom = hubHit ? `suspensions.ini [${hubHit.sec}] ${hubHit.key} (COSMIC)` : `COSMIC fallback (~3 % of mass: ${hubMass} kg)`;
-  if (!hubHit) notes.push(`HUB_MASS omitted: derived ${hubMass} kg`);
-  const sprungKg = Math.max(100, mass - 2 * hubMass - 2 * otherHub);
+  const hubMass = hubHit ? hubHit.value : undefined;
+  const hubMassFrom = hubHit ? `suspensions.ini [${hubHit.sec}] ${hubHit.key} (COSMIC)` : undefined;
+  const estHub = hubMass ?? Math.round(Math.min(45, Math.max(15, 0.03 * mass)));
+  const estOtherHub = otherHubHit ? otherHubHit.value : estHub;
+  const sprungKg = Math.max(100, mass - 2 * estHub - 2 * estOtherHub);
   const staticLoadN = (sprungKg * G * share) / 2;
   const cornerSprungKg = staticLoadN / G;
 
-  // Track width (> 0)
+  // Track width (> 0) — only when explicitly stated
   const trackHit =
     firstFinite([axle, ...(hasCosmicSec ? [cosmicSec] : []), 'BASIC'], ['TRACK', `TRACK_${axle}`], (v) => v > 0.4 && v < 4) ?? null;
-  const boxW = mod.vec('car.ini', 'BASIC', 'INERTIA')[0];
-  const fallbackTrack = Number.isFinite(boxW) && boxW > 0.8 && boxW < 3.5 ? Number((0.85 * boxW).toFixed(3)) : 1.6;
-  const track = trackHit ? trackHit.value : fallbackTrack;
-  const trackFrom = trackHit ? `suspensions.ini [${trackHit.sec}] ${trackHit.key} (COSMIC)` : `COSMIC fallback (${track} m)`;
-  if (!trackHit) notes.push(`TRACK omitted: derived ${track} m`);
+  const track = trackHit ? trackHit.value : undefined;
+  const trackFrom = trackHit ? `suspensions.ini [${trackHit.sec}] ${trackHit.key} (COSMIC)` : undefined;
 
-  // Static camber (deg)
+  // Static camber (deg) — only when explicitly stated
   const camberHit = firstFinite([axle, ...(hasCosmicSec ? [cosmicSec] : [])], ['STATIC_CAMBER', 'CAMBER'], (v) => Math.abs(v) <= 15);
-  const staticCamber = camberHit ? camberHit.value : axle === 'FRONT' ? -1.5 : -1.0;
-  const camberFrom = camberHit ? `suspensions.ini [${camberHit.sec}] ${camberHit.key} (COSMIC)` : `COSMIC fallback (${staticCamber}°)`;
-  if (!camberHit) notes.push(`STATIC_CAMBER omitted: defaulted to ${staticCamber}°`);
+  const staticCamber = camberHit ? camberHit.value : undefined;
+  const camberFrom = camberHit ? `suspensions.ini [${camberHit.sec}] ${camberHit.key} (COSMIC)` : undefined;
 
-  // Optional heave (third) element
+  // Optional heave (third) element — only when explicitly stated
   let heave: AcCosmicAxle['heave'];
   const heaveRateHit =
     firstFinite(heaveSecs, ['WHEEL_RATE', 'SPRING_RATE', 'RATE', 'K', 'STIFFNESS'], (v) => v > 0) ??
@@ -1037,10 +1068,11 @@ export function acCosmicAxle(mod: ModData, axle: 'FRONT' | 'REAR'): AcCosmicAxle
   }
 
   // Corner spring wheel rate (N/m): WHEEL_RATE directly, else SPRING_RATE/RATE/K/STIFFNESS × MR²
+  // Never invent a fallback spring rate when omitted — leave undefined so the base model's rate stands.
   const wheelRateHit = firstFinite(springSecs, ['WHEEL_RATE'], (v) => v >= 0);
   const springRateHit = wheelRateHit ?? firstFinite(springSecs, ['SPRING_RATE', 'RATE', 'K', 'STIFFNESS'], (v) => v >= 0);
-  let springRate: number;
-  let springFrom: string;
+  let springRate: number | undefined;
+  let springFrom: string | undefined;
   let motionRatio = baseMr;
   if (springRateHit && (springRateHit.value > 0 || (springRateHit.value === 0 && heave))) {
     const mr = springRateHit.key === 'WHEEL_RATE' ? 1 : mrFor(springRateHit.sec);
@@ -1049,12 +1081,9 @@ export function acCosmicAxle(mod: ModData, axle: 'FRONT' | 'REAR'): AcCosmicAxle
     springFrom = `suspensions.ini [${springRateHit.sec}] ${springRateHit.key}${mr !== 1 ? ` × MR² (${mr})` : ''} (COSMIC)`;
     if (mr !== 1) notes.push(`spring wheel rate converted via MR=${mr}`);
   } else {
-    // Sensible derived wheel rate (~2.0 Hz natural frequency on corner sprung mass, >= 15 kN/m)
-    springRate = Math.round(Math.max(15_000, (2 * Math.PI * 2.0) ** 2 * cornerSprungKg));
-    springFrom = `COSMIC fallback (~2.0 Hz on ${Math.round(cornerSprungKg)} kg corner: ${springRate} N/m)`;
-    notes.push(`SPRING_RATE omitted: derived ${springRate} N/m`);
+    omitted.push('spring rate');
   }
-  const kEff = Math.max(15_000, springRate + 0.5 * (heave?.springRate ?? 0));
+  const kEff = springRate !== undefined ? Math.max(15_000, springRate + 0.5 * (heave?.springRate ?? 0)) : undefined;
 
   // Progressive rate (N/m² at the wheel)
   const progHit = firstFinite(springSecs, ['PROGRESSIVE_SPRING_RATE', 'PROGRESSIVE_RATE', 'K_PROGRESSIVE', 'PROGRESSIVE_K'], (v) => v >= 0);
@@ -1068,49 +1097,56 @@ export function acCosmicAxle(mod: ModData, axle: 'FRONT' | 'REAR'): AcCosmicAxle
   const rodHit = firstFinite(springSecs, ['ROD_LENGTH', 'PRELOAD_LENGTH', 'SPRING_PRELOAD']);
   const rodLength = rodHit ? rodHit.value : 0;
 
-  // Static suspension offset from design position (for travel fallbacks and derived BASEY)
+  // Static suspension offset from design position (only when spring rate is known)
   const kHeave = heave ? 0.5 * heave.springRate : 0;
-  const dStatic = (staticLoadN - springRate * rodLength - kHeave * (heave?.rodLength ?? 0)) / Math.max(1, springRate + kHeave);
+  const dStatic =
+    springRate !== undefined
+      ? (staticLoadN - springRate * rodLength - kHeave * (heave?.rodLength ?? 0)) / Math.max(1, springRate + kHeave)
+      : 0;
 
-  // Bumpstop / packer / droop travel (m) and rate (N/m)
+  // Bumpstop / packer / droop travel (m) and rate (N/m) — only when explicitly stated
   const upHit = firstFinite(stopSecs, ['BUMPSTOP_UP', 'BUMP_TRAVEL', 'UP_TRAVEL', 'MAX_COMPRESSION', 'STROKE'], (v) => v > 0);
   const dnHit = firstFinite(stopSecs, ['BUMPSTOP_DN', 'DROOP_TRAVEL', 'DN_TRAVEL', 'MAX_EXTENSION', 'REBOUND_TRAVEL'], (v) => v !== 0);
   const packerHit = firstFinite(stopSecs, ['PACKER_RANGE', 'PACKER_TRAVEL'], (v) => v >= 0);
   const stopRateHit = firstFinite(stopSecs, ['BUMP_STOP_RATE', 'BUMPSTOP_RATE', 'STOP_RATE', 'PACKER_RATE'], (v) => v > 0);
-  const shockTravelKey = (k: string) => k === 'MAX_COMPRESSION' || k === 'MAX_EXTENSION' || k === 'STROKE';
-  const upMr = upHit && shockTravelKey(upHit.key) ? mrFor(upHit.sec) : 1;
-  const dnMr = dnHit && shockTravelKey(dnHit.key) ? mrFor(dnHit.sec) : 1;
-  let bumpStopUp = upHit ? upHit.value / upMr : dStatic + 0.05;
-  let bumpStopDn = dnHit ? Math.abs(dnHit.value) / dnMr : Math.max(0.05, 0.07 - dStatic);
-  if (bumpStopUp - dStatic < 0.002) bumpStopUp = dStatic + 0.04;
-  if (bumpStopDn + dStatic < 0.005) bumpStopDn = Math.max(0.05, 0.05 - dStatic);
-  const packerRange = packerHit && packerHit.value - rodLength - dStatic >= 0 ? packerHit.value : bumpStopUp + rodLength + 0.02;
-  const stopRateMr = stopRateHit ? mrFor(stopRateHit.sec) : 1;
-  const bumpStopRate = stopRateHit ? stopRateHit.value * stopRateMr * stopRateMr : Math.round(Math.max(80_000, 3 * kEff));
-  const bumpStopFrom =
-    upHit || dnHit || stopRateHit
-      ? `suspensions.ini [${(upHit ?? dnHit ?? stopRateHit)!.sec}] COSMIC stops${!upHit || !dnHit || !stopRateHit ? ' (with derived defaults for omitted keys)' : ''}`
-      : `COSMIC fallback (50 mm bump / 70 mm droop, ${bumpStopRate} N/m)`;
-  if (!upHit || !dnHit || !stopRateHit) notes.push('omitted bumpstop/droop keys derived from static travel & stiffness');
+  let bumpStopUp: number | undefined;
+  let bumpStopDn: number | undefined;
+  let packerRange: number | undefined;
+  let bumpStopRate: number | undefined;
+  let bumpStopFrom: string | undefined;
+  if (upHit || dnHit || packerHit || stopRateHit) {
+    const shockTravelKey = (k: string) => k === 'MAX_COMPRESSION' || k === 'MAX_EXTENSION' || k === 'STROKE';
+    const upMr = upHit && shockTravelKey(upHit.key) ? mrFor(upHit.sec) : 1;
+    const dnMr = dnHit && shockTravelKey(dnHit.key) ? mrFor(dnHit.sec) : 1;
+    bumpStopUp = upHit ? upHit.value / upMr : dStatic + 0.05;
+    bumpStopDn = dnHit ? Math.abs(dnHit.value) / dnMr : Math.max(0.05, 0.07 - dStatic);
+    if (bumpStopUp - dStatic < 0.002) bumpStopUp = dStatic + 0.04;
+    if (bumpStopDn + dStatic < 0.005) bumpStopDn = Math.max(0.05, 0.05 - dStatic);
+    packerRange = packerHit && packerHit.value - rodLength - dStatic >= 0 ? packerHit.value : bumpStopUp + rodLength + 0.02;
+    const stopRateMr = stopRateHit ? mrFor(stopRateHit.sec) : 1;
+    bumpStopRate = stopRateHit ? stopRateHit.value * stopRateMr * stopRateMr : Math.round(Math.max(80_000, 3 * (kEff ?? 40_000)));
+    bumpStopFrom = `suspensions.ini [${(upHit ?? dnHit ?? packerHit ?? stopRateHit)!.sec}] COSMIC stops`;
+  } else {
+    omitted.push('bump stops');
+  }
 
-  // Anti-roll bar (N/m at the wheel)
+  // Anti-roll bar (N/m at the wheel) — only when explicitly stated
   const arbHit =
     firstFinite(['ARB'], [axle], (v) => v >= 0) ??
     firstFinite(arbSecs.filter((s) => s !== 'ARB'), ['ARB', 'ARB_RATE', 'ARB_STIFFNESS', 'STIFFNESS', 'RATE', 'K', 'SPRING_RATE'], (v) => v >= 0);
   const arbMr = arbHit && arbHit.sec !== 'ARB' ? cosmicMotionRatio(mod, arbHit.sec) : 1;
-  const arb = arbHit ? arbHit.value * arbMr * arbMr : Math.round(0.35 * kEff);
+  const arb = arbHit ? arbHit.value * arbMr * arbMr : undefined;
   const arbFrom = arbHit
     ? `suspensions.ini [${arbHit.sec}] ${arbHit.key}${arbMr !== 1 ? ` × MR² (${arbMr})` : ''} (COSMIC)`
-    : `COSMIC fallback (~35 % of wheel rate: ${arb} N/m)`;
-  if (!arbHit) notes.push(`ARB omitted: derived ${arb} N/m`);
+    : undefined;
+  if (!arbHit) omitted.push('ARB');
 
-  // Dampers (Ns/m at the wheel) and slow/fast thresholds (m/s)
-  const cCrit = 2 * Math.sqrt(kEff * cornerSprungKg);
-  const readDamp = (keys: readonly string[], def: number) => {
+  // Dampers (Ns/m at the wheel) — only when at least one explicit damper channel is declared
+  const readDampHit = (keys: readonly string[]) => {
     const hit = firstFinite(damperSecs, keys, (v) => v >= 0);
-    if (!hit) return { val: Math.round(def), derived: true, sec: '' };
+    if (!hit) return null;
     const mr = mrFor(hit.sec);
-    return { val: hit.value * mr * mr, derived: false, sec: hit.sec };
+    return { val: hit.value * mr * mr, sec: hit.sec };
   };
   const readThr = (keys: readonly string[], def: number) => {
     const hit = firstFinite(damperSecs, keys, (v) => v > 0);
@@ -1118,20 +1154,32 @@ export function acCosmicAxle(mod: ModData, axle: 'FRONT' | 'REAR'): AcCosmicAxle
     const mr = hit.key.startsWith('DAMP_') ? 1 : mrFor(hit.sec);
     return hit.value / mr;
   };
-  const dBump = readDamp(['DAMP_BUMP', 'BUMP', 'SLOW_BUMP', 'C_BUMP', 'DAMPING_BUMP', 'DAMPING'], 0.45 * cCrit);
-  const dReb = readDamp(['DAMP_REBOUND', 'REBOUND', 'SLOW_REBOUND', 'C_REBOUND', 'DAMPING_REBOUND'], 0.65 * cCrit);
-  const dFastBump = readDamp(['DAMP_FAST_BUMP', 'FAST_BUMP'], 0.25 * cCrit);
-  const dFastReb = readDamp(['DAMP_FAST_REBOUND', 'FAST_REBOUND'], 0.35 * cCrit);
-  const dampFastBumpThreshold = readThr(['DAMP_FAST_BUMPTHRESHOLD', 'FAST_BUMP_THRESHOLD', 'BUMP_THRESHOLD'], 0.08);
-  const dampFastReboundThreshold = readThr(['DAMP_FAST_REBOUNDTHRESHOLD', 'FAST_REBOUND_THRESHOLD', 'REBOUND_THRESHOLD'], 0.1);
-  const anyDerivedDamp = dBump.derived || dReb.derived || dFastBump.derived || dFastReb.derived;
-  const dampSec = dBump.sec || dReb.sec || dFastBump.sec || dFastReb.sec;
-  const dampFrom = dampSec
-    ? `suspensions.ini [${dampSec}] COSMIC dampers${anyDerivedDamp ? ' (omitted channels derived from critical damping)' : ''}`
-    : `COSMIC fallback (critical-damping ratios on ${Math.round(kEff)} N/m)`;
-  if (anyDerivedDamp) notes.push('omitted damper channels derived from critical damping');
+  const dBumpHit = readDampHit(['DAMP_BUMP', 'BUMP', 'SLOW_BUMP', 'C_BUMP', 'DAMPING_BUMP', 'DAMPING']);
+  const dRebHit = readDampHit(['DAMP_REBOUND', 'REBOUND', 'SLOW_REBOUND', 'C_REBOUND', 'DAMPING_REBOUND']);
+  const dFastBumpHit = readDampHit(['DAMP_FAST_BUMP', 'FAST_BUMP']);
+  const dFastRebHit = readDampHit(['DAMP_FAST_REBOUND', 'FAST_REBOUND']);
+  let dampBump: number | undefined;
+  let dampRebound: number | undefined;
+  let dampFastBump: number | undefined;
+  let dampFastRebound: number | undefined;
+  let dampFastBumpThreshold: number | undefined;
+  let dampFastReboundThreshold: number | undefined;
+  let dampFrom: string | undefined;
+  const anyDampHit = dBumpHit ?? dRebHit ?? dFastBumpHit ?? dFastRebHit;
+  if (anyDampHit) {
+    const cCrit = kEff !== undefined ? 2 * Math.sqrt(kEff * cornerSprungKg) : undefined;
+    dampBump = dBumpHit?.val ?? (dRebHit ? Math.round(dRebHit.val * 0.7) : cCrit ? Math.round(0.45 * cCrit) : anyDampHit.val);
+    dampRebound = dRebHit?.val ?? (dBumpHit ? Math.round(dBumpHit.val * 1.4) : cCrit ? Math.round(0.65 * cCrit) : anyDampHit.val);
+    dampFastBump = dFastBumpHit?.val ?? Math.round(dampBump * 0.55);
+    dampFastRebound = dFastRebHit?.val ?? Math.round(dampRebound * 0.55);
+    dampFastBumpThreshold = readThr(['DAMP_FAST_BUMPTHRESHOLD', 'FAST_BUMP_THRESHOLD', 'BUMP_THRESHOLD'], 0.08);
+    dampFastReboundThreshold = readThr(['DAMP_FAST_REBOUNDTHRESHOLD', 'FAST_REBOUND_THRESHOLD', 'REBOUND_THRESHOLD'], 0.1);
+    dampFrom = `suspensions.ini [${anyDampHit.sec}] COSMIC dampers`;
+  } else {
+    omitted.push('dampers');
+  }
 
-  // Static ride height / BASEY fallback (guaranteed positive CG height > 0.15 m)
+  // Static ride height / BASEY — only when BASEY, ride height, or CG_HEIGHT is explicitly stated
   const tyreR = (() => {
     const r = mod.num('tyres.ini', axle, 'RADIUS');
     return Number.isFinite(r) && r > 0.15 ? r : 0.32;
@@ -1142,36 +1190,29 @@ export function acCosmicAxle(mod: ModData, axle: 'FRONT' | 'REAR'): AcCosmicAxle
     const pStatic = mod.num('tyres.ini', axle, 'PRESSURE_STATIC');
     const pIdeal = mod.num('tyres.ini', axle, 'PRESSURE_IDEAL') || pStatic;
     const rate = Number.isFinite(baseRate) && baseRate > 10_000 ? baseRate + (Number.isFinite(pStatic) ? gain * (pIdeal - pStatic) : 0) : NaN;
-    const cornerN = staticLoadN + hubMass * G;
+    const cornerN = staticLoadN + estHub * G;
     return Number.isFinite(rate) && rate > 10_000 ? Math.min(0.08, Math.max(0.002, cornerN / rate)) : 0.012;
   })();
   const pickupY = mod.num('car.ini', 'RIDE', `PICKUP_${axle}_HEIGHT`);
   const baseYHit = firstFinite([axle, ...(hasCosmicSec ? [cosmicSec] : [])], ['BASEY']);
-  let baseY: number;
-  let baseYFrom: string;
+  let baseY: number | undefined;
+  let baseYFrom: string | undefined;
   if (baseYHit && modBodyHeightM(tyreR, tyreDefl, baseYHit.value, dStatic) > 0.12) {
     baseY = baseYHit.value;
     baseYFrom = `suspensions.ini [${baseYHit.sec}] BASEY (COSMIC)`;
   } else {
     const rhHit = firstFinite([axle, ...(hasCosmicSec ? [cosmicSec] : []), 'BASIC'], ['DESIGN_RIDE_HEIGHT', 'RIDE_HEIGHT', 'STATIC_RIDE_HEIGHT'], (v) => v > 0 && v < 0.8);
     const cgHit = firstFinite([axle, ...(hasCosmicSec ? [cosmicSec] : []), 'COSMIC', 'BASIC'], ['CG_HEIGHT'], (v) => v > 0.15 && v < 1.5);
-    let targetBodyH: number;
     if (rhHit) {
-      targetBodyH = Number.isFinite(pickupY) && pickupY < 0 ? Math.max(0.18, rhHit.value - pickupY) : Math.max(0.25, rhHit.value + 0.25);
+      const targetBodyH = Number.isFinite(pickupY) && pickupY < 0 ? Math.max(0.18, rhHit.value - pickupY) : Math.max(0.25, rhHit.value + 0.25);
+      baseY = tyreR - tyreDefl - dStatic - targetBodyH;
       baseYFrom = `suspensions.ini [${rhHit.sec}] ${rhHit.key} (COSMIC static ride)`;
     } else if (cgHit) {
-      targetBodyH = cgHit.value;
+      baseY = tyreR - tyreDefl - dStatic - cgHit.value;
       baseYFrom = `suspensions.ini [${cgHit.sec}] ${cgHit.key} (COSMIC CG height)`;
-    } else if (Number.isFinite(pickupY) && pickupY < -0.05) {
-      targetBodyH = Math.max(0.25, -pickupY + 0.06);
-      baseYFrom = `COSMIC fallback from car.ini [RIDE] PICKUP_${axle}_HEIGHT (${(targetBodyH * 100).toFixed(0)} cm CG)`;
-      notes.push(`BASEY omitted: derived from PICKUP_${axle}_HEIGHT`);
     } else {
-      targetBodyH = Math.max(0.25, tyreR + 0.12);
-      baseYFrom = `COSMIC fallback from tyre radius (${(targetBodyH * 100).toFixed(0)} cm CG)`;
-      notes.push('BASEY omitted: derived from tyre radius');
+      omitted.push('ride height (BASEY)');
     }
-    baseY = tyreR - tyreDefl - dStatic - targetBodyH;
   }
 
   return {
@@ -1192,10 +1233,10 @@ export function acCosmicAxle(mod: ModData, axle: 'FRONT' | 'REAR'): AcCosmicAxle
     camberFrom,
     arb,
     arbFrom,
-    dampBump: dBump.val,
-    dampFastBump: dFastBump.val,
-    dampRebound: dReb.val,
-    dampFastRebound: dFastReb.val,
+    dampBump,
+    dampFastBump,
+    dampRebound,
+    dampFastRebound,
     dampFastBumpThreshold,
     dampFastReboundThreshold,
     dampFrom,
@@ -1205,6 +1246,7 @@ export function acCosmicAxle(mod: ModData, axle: 'FRONT' | 'REAR'): AcCosmicAxle
     bumpStopRate,
     bumpStopFrom,
     heave,
+    omitted,
     notes,
   };
 }
@@ -1217,13 +1259,11 @@ function staticRide(mod: ModData) {
   const sus = (s: string, k: string) => mod.num('suspensions.ini', s, k);
   const cosmicF = acCosmicAxle(mod, 'FRONT');
   const cosmicR = acCosmicAxle(mod, 'REAR');
-  const anyCosmic = !!(cosmicF || cosmicR);
   const c = '';
   const mass = mod.num('car.ini', 'BASIC', 'TOTALMASS');
-  const rawFront = sus('BASIC', 'CG_LOCATION');
-  const front = Number.isFinite(rawFront) && rawFront > 0 && rawFront < 1 ? rawFront : anyCosmic ? 0.48 : rawFront;
-  const hubF = cosmicF ? cosmicF.hubMass : sus('FRONT', 'HUB_MASS');
-  const hubR = cosmicR ? cosmicR.hubMass : sus('REAR', 'HUB_MASS');
+  const front = sus('BASIC', 'CG_LOCATION');
+  const hubF = cosmicF ? (cosmicF.hubMass ?? sus('FRONT', 'HUB_MASS')) : sus('FRONT', 'HUB_MASS');
+  const hubR = cosmicR ? (cosmicR.hubMass ?? sus('REAR', 'HUB_MASS')) : sus('REAR', 'HUB_MASS');
   const sprungKg = mass - 2 * hubF - 2 * hubR;
   const axle = (name: 'FRONT' | 'REAR') => {
     const cosmic = name === 'FRONT' ? cosmicF : cosmicR;
@@ -1232,11 +1272,11 @@ function staticRide(mod: ModData) {
     const staticLoadN = (sprungKg * G * share) / 2;
     const stops = modCornerStops({
       staticLoadN,
-      springRate: cosmic ? cosmic.springRate : sus(name, 'SPRING_RATE'),
+      springRate: cosmic ? (cosmic.springRate ?? sus(name, 'SPRING_RATE')) : sus(name, 'SPRING_RATE'),
       rodLength: cosmic ? cosmic.rodLength : sus(name, 'ROD_LENGTH'),
-      packerRange: cosmic ? cosmic.packerRange : sus(name, 'PACKER_RANGE'),
-      bumpStopUp: cosmic ? cosmic.bumpStopUp : sus(name, 'BUMPSTOP_UP'),
-      bumpStopDn: cosmic ? cosmic.bumpStopDn : sus(name, 'BUMPSTOP_DN'),
+      packerRange: cosmic ? (cosmic.packerRange ?? sus(name, 'PACKER_RANGE')) : sus(name, 'PACKER_RANGE'),
+      bumpStopUp: cosmic ? (cosmic.bumpStopUp ?? sus(name, 'BUMPSTOP_UP')) : sus(name, 'BUMPSTOP_UP'),
+      bumpStopDn: cosmic ? (cosmic.bumpStopDn ?? sus(name, 'BUMPSTOP_DN')) : sus(name, 'BUMPSTOP_DN'),
       heave: cosmic
         ? cosmic.heave
           ? { springRate: cosmic.heave.springRate, rodLength: cosmic.heave.rodLength, packerRange: cosmic.heave.packerRange, bumpStopUp: cosmic.heave.bumpStopUp }
@@ -1249,15 +1289,15 @@ function staticRide(mod: ModData) {
     const rate = t('RATE') + (t('PRESSURE_SPRING_GAIN') || 0) * ((t('PRESSURE_IDEAL') || t('PRESSURE_STATIC')) - t('PRESSURE_STATIC'));
     const hub = name === 'FRONT' ? hubF : hubR;
     const cornerN = staticLoadN + hub * G;
-    const radius = Number.isFinite(t('RADIUS')) && t('RADIUS') > 0 ? t('RADIUS') : cosmic ? 0.32 : t('RADIUS');
-    const defl = Number.isFinite(rate) && rate > 0 ? cornerN / rate : cosmic ? 0.012 : cornerN / rate;
-    const baseY = cosmic ? cosmic.baseY : sus(name, 'BASEY');
-    return { stops, staticLoadN, bodyHeight: modBodyHeightM(radius, defl, baseY, stops.staticOffsetM), cosmic };
+    const radius = t('RADIUS');
+    const defl = cornerN / rate;
+    const baseY = cosmic ? (cosmic.baseY ?? sus(name, 'BASEY')) : sus(name, 'BASEY');
+    const staticOffset = Number.isFinite(stops.staticOffsetM) ? stops.staticOffsetM : 0;
+    return { stops, staticLoadN, bodyHeight: modBodyHeightM(radius, defl, baseY, staticOffset), cosmic };
   };
   const f = axle('FRONT');
   const r = axle('REAR');
-  const rawWb = sus('BASIC', 'WHEELBASE');
-  const wheelbase = Number.isFinite(rawWb) && rawWb > 0 ? rawWb : anyCosmic ? 2.6 : rawWb;
+  const wheelbase = sus('BASIC', 'WHEELBASE');
   return {
     front: f,
     rear: r,
@@ -1310,7 +1350,11 @@ function aeroElements(mod: ModData): AeroElement[] {
   if (map) {
     const pickupF = mod.num('car.ini', 'RIDE', 'PICKUP_FRONT_HEIGHT');
     const pickupR = mod.num('car.ini', 'RIDE', 'PICKUP_REAR_HEIGHT');
-    const at = aeroMapAt(map, ride.front.bodyHeight + (pickupF || 0), ride.rear.bodyHeight + (pickupR || 0));
+    const frontRhRaw = ride.front.bodyHeight + (pickupF || 0);
+    const rearRhRaw = ride.rear.bodyHeight + (pickupR || 0);
+    const frontRh = Number.isFinite(frontRhRaw) ? frontRhRaw : 0.5 * (map.front[0] + map.front[map.front.length - 1]);
+    const rearRh = Number.isFinite(rearRhRaw) ? rearRhRaw : 0.5 * (map.rear[0] + map.rear[map.rear.length - 1]);
+    const at = aeroMapAt(map, frontRh, rearRh);
     const clA = map.clA * at.cl;
     const cdA = map.cdA * at.cd;
     elements.push({
@@ -1425,7 +1469,9 @@ function acErsControl(mod: ModData, front: boolean): { file: string; at: (s: Ers
       hi: Number.isFinite(mod.num(file, sec, 'UP_LIMIT')) ? mod.num(file, sec, 'UP_LIMIT') : Infinity,
     }));
   if (!allSteps.length) return undefined;
-  const steps = allSteps.filter((c) => !isScriptInput(c.input));
+  const hasScript = allSteps.some((c) => isScriptInput(c.input));
+  if (hasScript && !canBypassScriptSteps(allSteps)) return null;
+  const steps = hasScript ? allSteps.filter((c) => !isScriptInput(c.input)) : allSteps;
   const known = (inp: string) => Boolean(ERS_INPUTS[inp]) || inp === 'CONST' || isChargeInput(inp) || isTurboInput(inp);
   if (!steps.length || steps.some((c) => !known(c.input) || (c.input !== 'CONST' && !c.lut.length))) return null;
   const turbos = steps.some((c) => isTurboInput(c.input)) ? acTurbos(mod) : [];
@@ -1643,12 +1689,15 @@ function acDeliveryControl(mod: ModData, file: string): { control: DeliveryStage
   const readsZero: string[] = [];
   const secs: string[] = [];
   for (let n = 0; mod.sections(file).includes(`CONTROLLER_${n}`); n++) secs.push(`CONTROLLER_${n}`);
-  const hasOtherValid = secs.some((sec) => {
+  const parsedMeta = secs.map((sec) => {
     const raw = (mod.text(file, sec, 'INPUT') ?? '').toUpperCase().trim();
     const comb = (mod.text(file, sec, 'COMBINATOR') ?? '').toUpperCase().trim();
-    if (comb !== 'ADD' && comb !== 'MULT') return false;
-    return !isScriptInput(raw) && (Boolean(AC_DELIVERY_INPUTS[raw]) || raw === 'CONST' || isChargeInput(raw) || isTurboInput(raw));
+    const knownValid = !isScriptInput(raw) && (Boolean(AC_DELIVERY_INPUTS[raw]) || raw === 'CONST' || isChargeInput(raw) || isTurboInput(raw));
+    return { input: raw, add: comb === 'ADD', knownValid, comb };
   });
+  const canBypassScript = canBypassScriptSteps(
+    parsedMeta.filter((s) => isScriptInput(s.input) || (s.knownValid && (s.comb === 'ADD' || s.comb === 'MULT'))),
+  );
   let maxTurboBoost: number | null = null;
   for (const sec of secs) {
     if (control.length >= 16) {
@@ -1657,8 +1706,8 @@ function acDeliveryControl(mod: ModData, file: string): { control: DeliveryStage
     }
     const raw = (mod.text(file, sec, 'INPUT') ?? '').toUpperCase().trim();
     const comb = (mod.text(file, sec, 'COMBINATOR') ?? '').toUpperCase().trim();
-    // Script-driven stages alongside valid controllers are bypassed so an unscripted MULT never zeroes the motor
-    if (isScriptInput(raw) && hasOtherValid) {
+    // Script-driven stages alongside valid controllers are bypassed only when a non-script ADD establishes the base
+    if (isScriptInput(raw) && canBypassScript) {
       dropped.push(`${sec} (${raw}: script-driven stage bypassed so remaining controllers stay active)`);
       continue;
     }
@@ -2206,9 +2255,13 @@ const LUA_SKIP_NAMES = new Set([
   'state', 'active', 'enabled', 'flag', 'count', 'index', 'timer', 'time', 'dir', 'pos', 'vel', 'acc',
 ]);
 
-/** Filename or code hints indicating a Lua script interacts with car physics */
-const LUA_PHYSICS_FILENAME = /script\.lua$|phys|engine|turbo|boost|ers|kers|aero|drs|susp|brake|tyre|tire|diff|awd|gear|clutch|tc|abs|ecu|power|hybrid|anti.?lag/i;
-const LUA_PHYSICS_API = /\b(?:ac\.addForce|ac\.addTorque|ac\.setCar|ac\.overrideCarControls|ac\.setExtraSwitch|physics\.|script\.update|setTurbo|setBoost|setMgu|setErs|setBrake|setAero|setWing|setSuspension|setTyre|ext_physics|baseBoost|minRpmForBoost)\b/i;
+/** Filename or code hints indicating a Lua script interacts with car physics (excluding visual/render/display scripts) */
+const LUA_VISUAL_FILENAME =
+  /(?:^|\/)(?:script_render|render|display|dash|dashboard|navigator|android_auto|carplay|wiper|wipers|light|lights|camera|mirror|mirrors|audio|sound|rain|paint|interior|cockpit|hud|screen|radio|clock|odometer|livery|skin|driver)[^/]*\.lua$/i;
+const LUA_PHYSICS_FILENAME =
+  /(?:^|\/)(?:script\.lua$|.*(?:phys|engine|turbo|boost|ers|kers|aero|drs|susp|brake|tyre|tire|diff|awd|gear|clutch|tc|abs|ecu|power|hybrid|anti.?lag).*\.lua$)/i;
+const LUA_PHYSICS_API =
+  /\b(?:ac\.addForce|ac\.addTorque|ac\.setCar|ac\.overrideCarControls|physics\.|setTurbo|setBoost|setMgu|setErs|setBrake|setAero|setWing|setSuspension|setTyre|ext_physics)\b/i;
 
 const LUA_SUBSYSTEMS: readonly [string, RegExp][] = [
   ['boost / anti-lag', /\b(?:turbo|boost|wastegate|anti.?lag|baseBoost)\b/i],
@@ -2274,7 +2327,9 @@ export function detectAcPhysicsScripts(dir: string, mod: ModData): AcPhysicsScri
     if (seen.has(norm)) return;
     seen.add(norm);
     files.push(norm);
-    const isPhys = alwaysPhysics || LUA_PHYSICS_FILENAME.test(norm) || LUA_PHYSICS_API.test(text);
+    const hasPhysApi = LUA_PHYSICS_API.test(text);
+    const isVisualOnly = !alwaysPhysics && LUA_VISUAL_FILENAME.test(norm) && !hasPhysApi;
+    const isPhys = !isVisualOnly && (alwaysPhysics || LUA_PHYSICS_FILENAME.test(norm) || hasPhysApi);
     if (!isPhys) return;
     physicsFiles.push(norm);
     scanLuaConstants(text, constants);
@@ -2368,14 +2423,12 @@ export function acPhysicsValues(mod: ModData, base: CarSimProfile): Mapper {
   m.set('config.chassis.inertia.pitch', box(bh, bl), 'car.ini [BASIC] INERTIA (height, length)');
   m.set('config.chassis.inertia.roll', box(bw, bh), 'car.ini [BASIC] INERTIA (width, height)');
   m.set('config.chassis.inertia.yaw', box(bw, bl), 'car.ini [BASIC] INERTIA (width, length)');
-  m.set('config.chassis.wheelbase', anyCosmic ? ride.wheelbase : sus('BASIC', 'WHEELBASE'), anyCosmic && !(sus('BASIC', 'WHEELBASE') > 0) ? 'COSMIC fallback wheelbase' : 'suspensions.ini [BASIC] WHEELBASE');
-  const rawCgLoc = sus('BASIC', 'CG_LOCATION');
-  const cgLoc = Number.isFinite(rawCgLoc) && rawCgLoc > 0 && rawCgLoc < 1 ? rawCgLoc : anyCosmic ? 0.48 : rawCgLoc;
-  m.set('config.chassis.frontWeightFraction', cgLoc, Number.isFinite(rawCgLoc) && rawCgLoc > 0 && rawCgLoc < 1 ? 'suspensions.ini [BASIC] CG_LOCATION' : 'COSMIC fallback CG_LOCATION (0.48)');
-  m.set('config.chassis.trackWidthFront', cosmicF ? cosmicF.track : sus('FRONT', 'TRACK'), cosmicF ? cosmicF.trackFrom : 'suspensions.ini [FRONT] TRACK');
-  m.set('config.chassis.trackWidthRear', cosmicR ? cosmicR.track : sus('REAR', 'TRACK'), cosmicR ? cosmicR.trackFrom : 'suspensions.ini [REAR] TRACK');
-  m.set('config.chassis.unsprungMassFront', cosmicF ? cosmicF.hubMass : sus('FRONT', 'HUB_MASS'), cosmicF ? cosmicF.hubMassFrom : 'suspensions.ini [FRONT] HUB_MASS');
-  m.set('config.chassis.unsprungMassRear', cosmicR ? cosmicR.hubMass : sus('REAR', 'HUB_MASS'), cosmicR ? cosmicR.hubMassFrom : 'suspensions.ini [REAR] HUB_MASS');
+  m.set('config.chassis.wheelbase', sus('BASIC', 'WHEELBASE'), 'suspensions.ini [BASIC] WHEELBASE');
+  m.set('config.chassis.frontWeightFraction', sus('BASIC', 'CG_LOCATION'), 'suspensions.ini [BASIC] CG_LOCATION');
+  m.set('config.chassis.trackWidthFront', cosmicF?.track ?? sus('FRONT', 'TRACK'), cosmicF?.trackFrom ?? 'suspensions.ini [FRONT] TRACK');
+  m.set('config.chassis.trackWidthRear', cosmicR?.track ?? sus('REAR', 'TRACK'), cosmicR?.trackFrom ?? 'suspensions.ini [REAR] TRACK');
+  m.set('config.chassis.unsprungMassFront', cosmicF?.hubMass ?? sus('FRONT', 'HUB_MASS'), cosmicF?.hubMassFrom ?? 'suspensions.ini [FRONT] HUB_MASS');
+  m.set('config.chassis.unsprungMassRear', cosmicR?.hubMass ?? sus('REAR', 'HUB_MASS'), cosmicR?.hubMassFrom ?? 'suspensions.ini [REAR] HUB_MASS');
   m.set(
     'config.chassis.cgHeight',
     ride.cgHeight,
@@ -2658,35 +2711,43 @@ export function acPhysicsValues(mod: ModData, base: CarSimProfile): Mapper {
     const st = ride[ax].stops;
     const cosmic = ride[ax].cosmic;
     if (cosmic) {
-      m.set(`${p}.staticCamber`, cosmic.staticCamber, cosmic.camberFrom);
+      if (cosmic.staticCamber !== undefined && cosmic.camberFrom) {
+        m.set(`${p}.staticCamber`, cosmic.staticCamber, cosmic.camberFrom);
+      }
       const cornerRate = cosmic.springRate;
       const heaveRate = cosmic.heave?.springRate ?? NaN;
-      if (cornerRate > 0) m.set(`${p}.springs.wheel_rate`, cornerRate, cosmic.springFrom);
-      else if (heaveRate > 0) m.set(`${p}.springs.wheel_rate`, heaveRate / 100, `${cosmic.springFrom} is 0, the heave spring carrying the axle: a hundredth of its heave rate`);
-      if (valueAt(base, `${p}.springs.helper_rate`)) {
-        m.set(`${p}.springs.helper_rate`, 0, `suspensions.ini [${AX}] (COSMIC: no helper spring)`);
-        m.set(`${p}.springs.helper_range`, 0, `suspensions.ini [${AX}] (COSMIC: no helper spring)`);
+      if (cornerRate !== undefined && cosmic.springFrom) {
+        if (cornerRate > 0) m.set(`${p}.springs.wheel_rate`, cornerRate, cosmic.springFrom);
+        else if (heaveRate > 0) m.set(`${p}.springs.wheel_rate`, heaveRate / 100, `${cosmic.springFrom} is 0, the heave spring carrying the axle: a hundredth of its heave rate`);
+        if (valueAt(base, `${p}.springs.helper_rate`)) {
+          m.set(`${p}.springs.helper_rate`, 0, `suspensions.ini [${AX}] (COSMIC: no helper spring)`);
+          m.set(`${p}.springs.helper_range`, 0, `suspensions.ini [${AX}] (COSMIC: no helper spring)`);
+        }
+        if (cosmic.progressiveRate > 0 && cornerRate > 0) {
+          m.set(`${p}.rockerProgressivityPerM`, Math.min(20, cosmic.progressiveRate / (2 * cornerRate)), `${cosmic.progressiveFrom ?? `suspensions.ini [${AX}]`} / (2 × wheel rate) (COSMIC progressive spring)`);
+        } else {
+          m.set(`${p}.rockerProgressivityPerM`, 0, `suspensions.ini [${AX}] (COSMIC: linear equivalent wheel rate)`);
+        }
       }
-      if (cosmic.progressiveRate > 0 && cornerRate > 0) {
-        m.set(`${p}.rockerProgressivityPerM`, Math.min(20, cosmic.progressiveRate / (2 * cornerRate)), `${cosmic.progressiveFrom ?? `suspensions.ini [${AX}]`} / (2 × wheel rate) (COSMIC progressive spring)`);
-      } else {
-        m.set(`${p}.rockerProgressivityPerM`, 0, `suspensions.ini [${AX}] (COSMIC: linear equivalent wheel rate)`);
+      if (cosmic.arb !== undefined && cosmic.arbFrom) {
+        m.set(`${p}.arb`, cosmic.arb, cosmic.arbFrom);
       }
-      m.set(`${p}.arb`, cosmic.arb, cosmic.arbFrom);
-      const packerRate = cosmic.bumpStopRate;
-      const together = Math.abs(st.packerGapM - st.bumpStopGapM) < 1e-4;
-      const packerFirst = st.packerGapM <= st.bumpStopGapM;
-      m.set(`${p}.bumpStop.range`, Math.max(0, Math.min(st.packerGapM, st.bumpStopGapM)), cosmic.bumpStopFrom);
-      m.set(`${p}.bumpStop.rate`, together ? 2 * packerRate : packerRate, cosmic.bumpStopFrom);
-      m.quiet(`${p}.bumpStop.progression`, 0, `suspensions.ini [${AX}] (COSMIC linear stops)`);
-      m.quiet(`${p}.bumpStop.packerGap`, 0, `suspensions.ini [${AX}] (COSMIC: packers as first stop)`);
-      if (!together) {
-        if (m.has(`${p}.bumpStop.hardStop`)) {
-          m.set(`${p}.bumpStop.hardStop.range`, Math.max(0, st.packerGapM, st.bumpStopGapM), `${cosmic.bumpStopFrom} (the farther stop)`);
-          m.set(`${p}.bumpStop.hardStop.rate`, packerFirst ? packerRate : packerRate, `${cosmic.bumpStopFrom} (the farther stop)`);
-        } else m.skip(`suspensions.ini [${AX}] BUMPSTOP_UP / PACKER_RANGE (the farther stop)`, 'the base model has one stop: the nearer is used');
+      if (cosmic.bumpStopRate !== undefined && cosmic.bumpStopFrom && Number.isFinite(st.packerGapM) && Number.isFinite(st.bumpStopGapM)) {
+        const packerRate = cosmic.bumpStopRate;
+        const together = Math.abs(st.packerGapM - st.bumpStopGapM) < 1e-4;
+        const packerFirst = st.packerGapM <= st.bumpStopGapM;
+        m.set(`${p}.bumpStop.range`, Math.max(0, Math.min(st.packerGapM, st.bumpStopGapM)), cosmic.bumpStopFrom);
+        m.set(`${p}.bumpStop.rate`, together ? 2 * packerRate : packerRate, cosmic.bumpStopFrom);
+        m.quiet(`${p}.bumpStop.progression`, 0, `suspensions.ini [${AX}] (COSMIC linear stops)`);
+        m.quiet(`${p}.bumpStop.packerGap`, 0, `suspensions.ini [${AX}] (COSMIC: packers as first stop)`);
+        if (!together) {
+          if (m.has(`${p}.bumpStop.hardStop`)) {
+            m.set(`${p}.bumpStop.hardStop.range`, Math.max(0, st.packerGapM, st.bumpStopGapM), `${cosmic.bumpStopFrom} (the farther stop)`);
+            m.set(`${p}.bumpStop.hardStop.rate`, packerFirst ? packerRate : packerRate, `${cosmic.bumpStopFrom} (the farther stop)`);
+          } else m.skip(`suspensions.ini [${AX}] BUMPSTOP_UP / PACKER_RANGE (the farther stop)`, 'the base model has one stop: the nearer is used');
+        }
+        if (Number.isFinite(st.droopM)) m.set(`${p}.droopTravel`, Math.max(0.005, st.droopM), cosmic.bumpStopFrom);
       }
-      m.set(`${p}.droopTravel`, Math.max(0.005, st.droopM), cosmic.bumpStopFrom);
       if (cosmic.heave) {
         const ch = cosmic.heave;
         m.set(`${p}.heave.rate`, ch.springRate, ch.from);
@@ -2697,7 +2758,7 @@ export function acPhysicsValues(mod: ModData, base: CarSimProfile): Mapper {
         m.set(`${d}.heave`, { slow_bump: ch.dampBump, fast_bump: ch.dampFastBump, slow_rebound: ch.dampRebound, fast_rebound: ch.dampFastRebound }, `${ch.from} dampers`);
         if (m.has(`${d}.heaveFastThresholdMs`)) m.set(`${d}.heaveFastThresholdMs`, ch.dampFastBumpThreshold, `${ch.from} fast bump threshold`);
         if (m.has(`${d}.heaveFastReboundThresholdMs`)) m.set(`${d}.heaveFastReboundThresholdMs`, ch.dampFastReboundThreshold, `${ch.from} fast rebound threshold`);
-      } else {
+      } else if (cornerRate !== undefined) {
         if (valueAt(base, `${p}.heave.rate`)) {
           m.set(`${p}.heave.rate`, 0, `suspensions.ini [${AX}] (COSMIC: no third spring)`);
           m.set(`${p}.heave.packerRate`, 0, `suspensions.ini [${AX}] (COSMIC: no third spring)`);
@@ -2705,12 +2766,30 @@ export function acPhysicsValues(mod: ModData, base: CarSimProfile): Mapper {
         if (!same(valueAt(base, `${d}.heave`), NO_DAMPER)) m.quiet(`${d}.heave`, NO_DAMPER, `suspensions.ini [${AX}] (COSMIC: no heave damper)`);
       }
       for (const mode of ['roll', 'pitch']) if (!same(valueAt(base, `${d}.${mode}`), NO_DAMPER)) m.quiet(`${d}.${mode}`, NO_DAMPER, `suspensions.ini (no ${mode} damper)`);
-      m.set(`${d}.base`, { slow_bump: cosmic.dampBump, fast_bump: cosmic.dampFastBump, slow_rebound: cosmic.dampRebound, fast_rebound: cosmic.dampFastRebound }, cosmic.dampFrom);
-      m.set(`${d}.fastThresholdMs`, cosmic.dampFastBumpThreshold, cosmic.dampFrom);
-      if (m.has(`${d}.fastReboundThresholdMs`)) m.set(`${d}.fastReboundThresholdMs`, cosmic.dampFastReboundThreshold, cosmic.dampFrom);
+      if (
+        cosmic.dampFrom &&
+        cosmic.dampBump !== undefined &&
+        cosmic.dampFastBump !== undefined &&
+        cosmic.dampRebound !== undefined &&
+        cosmic.dampFastRebound !== undefined
+      ) {
+        m.set(`${d}.base`, { slow_bump: cosmic.dampBump, fast_bump: cosmic.dampFastBump, slow_rebound: cosmic.dampRebound, fast_rebound: cosmic.dampFastRebound }, cosmic.dampFrom);
+        if (cosmic.dampFastBumpThreshold !== undefined) m.set(`${d}.fastThresholdMs`, cosmic.dampFastBumpThreshold, cosmic.dampFrom);
+        if (cosmic.dampFastReboundThreshold !== undefined && m.has(`${d}.fastReboundThresholdMs`)) m.set(`${d}.fastReboundThresholdMs`, cosmic.dampFastReboundThreshold, cosmic.dampFrom);
+      }
       const baseType = valueAt(base, `${p}.type`);
       const noteText = cosmic.notes.length ? ` (${cosmic.notes.join('; ')})` : '';
-      m.skip(`suspensions.ini [${AX}] TYPE=COSMIC hardpoints`, `COSMIC multi-link geometry stays the base's ${String(baseType).replace('SuspensionType_', '')}; equivalent wheel rates, dampers, ARB and stops are carried${noteText}`);
+      if (cosmic.omitted.length) {
+        const omitList = cosmic.omitted.join(', ');
+        m.skip(
+          `suspensions.ini [${AX}] TYPE=COSMIC (${omitList})`,
+          `COSMIC multi-body linkage omits explicit ${omitList}: the base model's values stand in`,
+        );
+        m.warn(
+          `Its suspensions.ini uses a COSMIC multi-body linkage for the ${ax} axle whose ${omitList} could not be read as equivalent wheel rates, so the base model's values stand in for those channels.`,
+        );
+      }
+      m.skip(`suspensions.ini [${AX}] TYPE=COSMIC hardpoints`, `COSMIC multi-link geometry stays the base's ${String(baseType).replace('SuspensionType_', '')}${noteText}`);
       continue;
     }
     m.set(`${p}.staticCamber`, s('STATIC_CAMBER'), `suspensions.ini [${AX}] STATIC_CAMBER`);
@@ -2865,7 +2944,7 @@ export function acPhysicsValues(mod: ModData, base: CarSimProfile): Mapper {
   for (const [sec, key, ax] of [['CAMBER_LF', 'frontCamberRange', 'FRONT'], ['CAMBER_LR', 'rearCamberRange', 'REAR']] as const) {
     const r = setupRange(sec);
     const cosmicAx = ax === 'FRONT' ? cosmicF : cosmicR;
-    const own = cosmicAx ? cosmicAx.staticCamber : sus(ax, 'STATIC_CAMBER');
+    const own = cosmicAx?.staticCamber ?? sus(ax, 'STATIC_CAMBER');
     if (r && own >= r[0] - 1e-9 && own <= r[1] + 1e-9) m.set(key, r, `setup.ini [${sec}] MIN, MAX`);
     else if (Number.isFinite(own)) {
       const [lo, hi] = base[key];
@@ -2896,18 +2975,11 @@ export function acPhysicsValues(mod: ModData, base: CarSimProfile): Mapper {
   const scripts = detectAcPhysicsScripts(mod.dir, mod);
   if (scripts.physicsFiles.length) {
     const subText = scripts.subsystems.length ? ` (${scripts.subsystems.join(', ')})` : '';
-    const constEntries = Object.entries(scripts.constants);
-    const constPreview = constEntries.length
-      ? `; detected constants: ${constEntries
-          .slice(0, 6)
-          .map(([k, v]) => `${k}=${JSON.stringify(v)}`)
-          .join(', ')}${constEntries.length > 6 ? `, … (${constEntries.length} total)` : ''}`
-      : '';
     for (const f of scripts.physicsFiles) {
-      m.skip(f, `a custom physics Lua script${subText}: not executed${constPreview}`);
+      m.skip(f, `a custom physics Lua script${subText}: not executed`);
     }
     m.warn(
-      `Its data includes physics Lua script${scripts.physicsFiles.length > 1 ? 's' : ''} (${scripts.physicsFiles.join(', ')})${subText}. Custom Lua scripts are not executed, so its INI physics values are used instead${constPreview}.`,
+      `Its data includes physics Lua script${scripts.physicsFiles.length > 1 ? 's' : ''} (${scripts.physicsFiles.join(', ')})${subText}. Custom Lua scripts are not executed, so its INI physics values are used instead.`,
     );
   }
   mapPlanning(mod, m, base, ride);
@@ -2978,7 +3050,7 @@ const INTER_COMPOUND_WORD = /\binter(mediate)?s?\b|\bint\b|\(i\)|^i\b|\bi$|\bdam
 const WET_COMPOUND_WORD = /\b(full\s*)?wet(s)?\b|\brain\b|\bmonsoon\b|\bheavy\s*wet\b|\(w\)|^w\b|\bw$/;
 
 /** The data's compounds by index, with their names and extended rain/wet metadata */
-function acCompounds(mod: ModData): AcCompound[] {
+function acCompounds(mod: ModData, extendedTyres: boolean): AcCompound[] {
   const frontSecs = mod.sections('tyres.ini').filter((s) => /^FRONT(_\d+)?$/.test(s));
   const single = frontSecs.length === 1;
   return frontSecs.map((s) => {
@@ -3012,13 +3084,17 @@ function acCompounds(mod: ModData): AcCompound[] {
           : NaN;
     const trimmed = name.trim();
     const hasRainMeta = rainFlag || (Number.isFinite(wetGrip) && wetGrip > 0) || (Number.isFinite(treadDepthMm) && treadDepthMm > 0) || Number.isFinite(waterClearanceMm);
-    const rainKind: AcCompound['rainKind'] = INTER_COMPOUND_WORD.test(trimmed)
-      ? 'intermediate'
-      : WET_COMPOUND_WORD.test(trimmed)
-        ? 'wet'
-        : hasRainMeta
-          ? 'rain'
-          : null;
+    // Only classify rain/wet compounds when extended tyres are active or explicit extended rain keys are present,
+    // keeping standard non-extended AC cars' wet/intermediate slots unchanged
+    const rainKind: AcCompound['rainKind'] = !(hasRainMeta || extendedTyres)
+      ? null
+      : INTER_COMPOUND_WORD.test(trimmed)
+        ? 'intermediate'
+        : WET_COMPOUND_WORD.test(trimmed)
+          ? 'wet'
+          : hasRainMeta
+            ? 'rain'
+            : null;
     const dyRef = mod.num('tyres.ini', s, 'DY_REF');
     const dy0 = mod.num('tyres.ini', s, 'DY0');
     const dryMuHint = Number.isFinite(dyRef) && dyRef > 0 ? dyRef : Number.isFinite(dy0) && dy0 > 0 ? dy0 : 1;
@@ -3230,21 +3306,24 @@ function mapOneCompound(
     m.set(`${c}.thermalData.tread.blisterGain`, tread('BLISTER_GAIN'), `tyres.ini [${thermalF}] BLISTER_GAIN`);
     m.set(`${c}.thermalData.tread.blisterGamma`, tread('BLISTER_GAMMA'), `tyres.ini [${thermalF}] BLISTER_GAMMA`);
   }
-  // Extended tread surface rolling heat (`SURFACE_ROLLING_K` → `surfaceHysteresis`, matching F12007Config)
-  const surfHyst = (thSec: string, tyreSec: string) => {
-    const k = mod.num('tyres.ini', thSec, 'SURFACE_ROLLING_K');
-    const val = Number.isFinite(k) ? k : mod.num('tyres.ini', tyreSec, 'SURFACE_ROLLING_K');
-    if (!(Number.isFinite(val) && val >= 0)) return NaN;
-    const baseComp = base.config.tyreCompounds[key as keyof typeof base.config.tyreCompounds];
-    const treadJ = baseComp?.thermalData.surfaceHeatCapacity ?? 120;
-    const st = mod.num('tyres.ini', thSec, 'SURFACE_TRANSFER');
-    const transfer = Number.isFinite(st) && st > 0 ? st : 0.015;
-    const r = mod.num('tyres.ini', tyreSec, 'RADIUS');
-    return r > 0 ? (treadJ * transfer * val) / (12 * 1000 * r) : NaN;
-  };
-  const shF = surfHyst(thermalF, F);
-  const shR = surfHyst(thermalR, R);
-  if (Number.isFinite(shF)) axle('thermalData.surfaceHysteresis', shF, Number.isFinite(shR) ? shR : shF, `tyres.ini [${thermalF}/${thermalR}] SURFACE_ROLLING_K`);
+  // Extended tread surface rolling heat (`SURFACE_ROLLING_K` → `surfaceHysteresis`) — gated to extended tyre files
+  // so standard non-extended AC cars retain identical physics parity
+  if (extendedTyres) {
+    const surfHyst = (thSec: string, tyreSec: string) => {
+      const k = mod.num('tyres.ini', thSec, 'SURFACE_ROLLING_K');
+      const val = Number.isFinite(k) ? k : mod.num('tyres.ini', tyreSec, 'SURFACE_ROLLING_K');
+      if (!(Number.isFinite(val) && val >= 0)) return NaN;
+      const baseComp = base.config.tyreCompounds[key as keyof typeof base.config.tyreCompounds];
+      const treadJ = baseComp?.thermalData.surfaceHeatCapacity ?? 120;
+      const st = mod.num('tyres.ini', thSec, 'SURFACE_TRANSFER');
+      const transfer = Number.isFinite(st) && st > 0 ? st : 0.015;
+      const r = mod.num('tyres.ini', tyreSec, 'RADIUS');
+      return r > 0 ? (treadJ * transfer * val) / (12 * 1000 * r) : NaN;
+    };
+    const shF = surfHyst(thermalF, F);
+    const shR = surfHyst(thermalR, R);
+    if (Number.isFinite(shF)) axle('thermalData.surfaceHysteresis', shF, Number.isFinite(shR) ? shR : shF, `tyres.ini [${thermalF}/${thermalR}] SURFACE_ROLLING_K`);
+  }
   // Wear: WEAR_CURVE or extended EXT_WEAR table/flag
   const wearRaw = rising(mod.lutOf('tyres.ini', F, 'WEAR_CURVE'));
   const extWearLut = rising(mod.lutOf('tyres.ini', F, 'EXT_WEAR'));
@@ -3264,10 +3343,10 @@ function mapOneCompound(
 
 function mapTyres(mod: ModData, m: Mapper, base: CarSimProfile, fallback: string): void {
   const { dry, wet } = baseCompounds(base);
-  const compounds = acCompounds(mod);
   const rawVersion = (mod.text('tyres.ini', 'HEADER', 'VERSION') ?? '').trim();
   const version = mod.num('tyres.ini', 'HEADER', 'VERSION');
-  const extendedTyres = /^extended/i.test(rawVersion);
+  const extendedTyres = /^extended/i.test(rawVersion) || mod.sections('tyres.ini').includes('_EXTENSION');
+  const compounds = acCompounds(mod, extendedTyres);
   const v10 = extendedTyres || version >= 10;
   const usedSuffixes = new Set<string>();
 

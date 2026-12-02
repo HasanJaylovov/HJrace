@@ -37,6 +37,24 @@ export function isDiscMaterialName(name: string): boolean {
 }
 
 /**
+ * Whether installBrakeGlow would find a disc under `roots` (a standard material named as a disc), asked before it runs:
+ * a car's extension effects are built ahead of the livery slots installBrakeGlow skips, and leave the discs to it
+ */
+export function hasBrakeDisc(roots: readonly (THREE.Object3D | null | undefined)[]): boolean {
+  let found = false;
+  for (const root of roots) {
+    root?.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (found || !mesh.isMesh || Array.isArray(mesh.material)) return;
+      const m = mesh.material as THREE.MeshStandardMaterial;
+      if (m.isMeshStandardMaterial && isDiscMaterialName(m.name ?? "")) found = true;
+    });
+    if (found) return true;
+  }
+  return false;
+}
+
+/**
  * A copy of `src` for one car's corner, with its shader hooks: `clone()` keeps neither `onBeforeCompile` nor
  * `customProgramCacheKey`, nor the WebGPU node patches
  */

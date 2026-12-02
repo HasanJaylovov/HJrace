@@ -19,7 +19,7 @@ import type {
   ExtRefractingHeadlightEntry,
   RGB3,
 } from "./car-ext-fx-types";
-import { evalBlinkGate, evaluateExtSignal, stepLagValue, type SignalEvalOptions } from "./car-ext-signals";
+import { evalBlinkGate, evaluateExtSignal, extNodeNameKeys, stepLagValue, type SignalEvalOptions } from "./car-ext-signals";
 import { toPhysical } from "./to-physical";
 
 /** Maximum emissive intensity written to MeshStandardMaterial to avoid tone-mapping blowouts */
@@ -133,6 +133,11 @@ interface ReplacedMaterialSlot {
 
 interface ManagedEmissiveMat {
   mat: THREE.MeshStandardMaterial;
+  /** False when mutating an existing per-rig clone (e.g. from CarExtMaterials) in place */
+  owned: boolean;
+  origEmissive: THREE.Color;
+  origEmissiveIntensity: number;
+  origEmissiveMap: THREE.Texture | null;
   accR: number;
   accG: number;
   accB: number;
@@ -199,6 +204,17 @@ interface SelfLightingState {
   current: number;
 }
 
+function collectNodeKeySet(names: readonly string[] | undefined): Set<string> | null {
+  if (!names || names.length === 0) return null;
+  const set = new Set<string>();
+  for (let i = 0; i < names.length; i++) {
+    const trimmed = names[i].trim();
+    if (!trimmed) continue;
+    for (const k of extNodeNameKeys(trimmed)) set.add(k);
+  }
+  return set.size > 0 ? set : null;
+}
+
 function collectLowerSet(names: readonly string[] | undefined): Set<string> | null {
   if (!names || names.length === 0) return null;
   const set = new Set<string>();
@@ -226,7 +242,7 @@ function matchSlots(
   nodes: readonly string[] | undefined,
   materials: readonly string[] | undefined,
 ): ScannedSlot[] {
-  const nodeSet = collectLowerSet(nodes);
+  const nodeSet = collectNodeKeySet(nodes);
   const matSet = collectLowerSet(materials);
   if (!nodeSet && !matSet) return [];
 
@@ -271,6 +287,8 @@ function enhanceRefractingLensMaterial(phys: THREE.MeshPhysicalMaterial): void {
 export interface CarExtLightsOptions {
   /** Opponent cars skip extra PointLights to keep scene light counts tight */
   opponent?: boolean;
+  /** Skip headlight/brake flare sprites when CarHeadlights already renders them at extFx positions (default true) */
+  skipPrimaryFlares?: boolean;
 }
 
 /**
@@ -303,7 +321,13 @@ export class CarExtLights {
       if (!(obj instanceof THREE.Mesh)) return;
       const nodeNamesLower = new Set<string>();
       for (let p: THREE.Object3D | null = obj; p; p = p.parent) {
-        if (p.name) nodeNamesLower.add(p.name.toLowerCase());
+        if (p.name) {
+          for (const k of extNodeNameKeys(p.name)) nodeNamesLower.add(k);
+        }
+        const rawName = (p.userData as { rawName?: unknown } | undefined)?.rawName;
+        if (typeof rawName === "string" && rawName) {
+          for (const k of extNodeNameKeys(rawName)) nodeNamesLower.add(k);
+        }
         if (p === root) break;
       }
       const isArr = Array.isArray(obj.material);
@@ -385,18 +409,45 @@ export class CarExtLights {
         clonePool.set(slot.original, bySig);
       }
       let managed = bySig.get(sig);
+      const alreadyOwnedRigClone = Boolean(
+        (slot.original.userData as { __extMaterialsClone?: unknown } | undefined)?.__extMaterialsClone,
+      );
       if (!managed) {
+        const origEmissive = slot.original.emissive.clone();
+        const origEmissiveIntensity = slot.original.emissiveIntensity;
+        const origEmissiveMap = slot.original.emissiveMap;
         let clone: THREE.MeshStandardMaterial;
-        if (slot.needsPhysicalLens) {
+        let owned = true;
+        if (alreadyOwnedRigClone && !slot.needsPhysicalLens) {
+          // Mutate CarExtMaterials' per-rig clone in place so shader hooks (flakes/iridescence/exhaust heat) stay intact
+          clone = slot.original;
+          owned = false;
+        } else if (slot.needsPhysicalLens) {
           const phys = toPhysical(slot.original);
           enhanceRefractingLensMaterial(phys);
           clone = phys;
         } else {
           clone = slot.original.clone();
         }
-        clone.userData = { ...slot.original.userData, __extLightsClone: true };
+        // Preserve dark bezels on textured lamp housings when starting unlit with no explicit emissiveMap
+        if (
+          !slot.needsPhysicalLens &&
+          !clone.emissiveMap &&
+          clone.map &&
+          clone.emissiveIntensity === 0 &&
+          clone.emissive.r === 0 &&
+          clone.emissive.g === 0 &&
+          clone.emissive.b === 0
+        ) {
+          clone.emissiveMap = clone.map;
+        }
+        clone.userData = { ...clone.userData, __extLightsClone: true };
         managed = {
           mat: clone,
+          owned,
+          origEmissive,
+          origEmissiveIntensity,
+          origEmissiveMap,
           accR: 0,
           accG: 0,
           accB: 0,
@@ -407,22 +458,24 @@ export class CarExtLights {
       }
 
       slotManaged.set(slot, managed);
-      if (slot.index === null) {
-        slot.mesh.material = managed.mat;
-      } else {
-        let arr = pendingArrayReplacements.get(slot.mesh);
-        if (!arr) {
-          arr = (slot.mesh.material as THREE.Material[]).slice();
-          pendingArrayReplacements.set(slot.mesh, arr);
+      if (managed.owned) {
+        if (slot.index === null) {
+          slot.mesh.material = managed.mat;
+        } else {
+          let arr = pendingArrayReplacements.get(slot.mesh);
+          if (!arr) {
+            arr = (slot.mesh.material as THREE.Material[]).slice();
+            pendingArrayReplacements.set(slot.mesh, arr);
+          }
+          arr[slot.index] = managed.mat;
         }
-        arr[slot.index] = managed.mat;
+        this.replacedSlots.push({
+          mesh: slot.mesh,
+          index: slot.index,
+          original: slot.original,
+          clone: managed.mat,
+        });
       }
-      this.replacedSlots.push({
-        mesh: slot.mesh,
-        index: slot.index,
-        original: slot.original,
-        clone: managed.mat,
-      });
     }
     for (const [mesh, arr] of pendingArrayReplacements) {
       mesh.material = arr;
@@ -527,7 +580,8 @@ export class CarExtLights {
       const pos = cfg.position ?? [0, 0.85, 0.1];
       light.position.set(pos[0], pos[1], pos[2]);
       light.castShadow = false;
-      light.visible = false;
+      // Keep PointLight permanently visible and modulate intensity to 0 so Three.js never recompiles shaders
+      light.visible = true;
       this.group.add(light);
       this.allocatedPointLights.push(light);
       this.selfLighting = {
@@ -538,11 +592,14 @@ export class CarExtLights {
     }
 
     // Build dynamic lights & additive radial flare sprites
+    const skipPrimaryFlares = opts?.skipPrimaryFlares !== false;
     if (extFx.lights && extFx.lights.length > 0) {
       const flareTex = getExtFlareTexture();
       for (let i = 0; i < extFx.lights.length; i++) {
         const entry = extFx.lights[i];
-        const flareSize = entry.flareSizeM ?? defaultFlareSizeForKind(entry.kind);
+        const isPrimaryFlare = entry.kind === "headlight" || entry.kind === "brake";
+        const flareSize =
+          skipPrimaryFlares && isPrimaryFlare ? 0 : (entry.flareSizeM ?? defaultFlareSizeForKind(entry.kind));
         const sprites: THREE.Sprite[] = [];
         let mat: THREE.SpriteMaterial | null = null;
 
@@ -592,7 +649,8 @@ export class CarExtLights {
           // For a mirrored interior/extra light, place the single shared bounce light on the centreline
           pointLight.position.set(entry.mirrorX ? 0 : px, py, pz);
           pointLight.castShadow = false;
-          pointLight.visible = false;
+          // Keep PointLight permanently visible (intensity 0 when off) to avoid shader recompile hitches
+          pointLight.visible = true;
           this.group.add(pointLight);
           this.allocatedPointLights.push(pointLight);
           basePointIntensity = clamp(entry.intensity > 0 ? entry.intensity : 1.0, 0.1, 6.0) * 0.75;
@@ -831,8 +889,7 @@ export class CarExtLights {
         dl.sprites[k].visible = visible;
       }
       if (dl.pointLight) {
-        dl.pointLight.intensity = dl.basePointIntensity * level;
-        dl.pointLight.visible = visible;
+        dl.pointLight.intensity = visible ? dl.basePointIntensity * level : 0;
       }
     }
 
@@ -841,9 +898,17 @@ export class CarExtLights {
       const target = ctx.headlightsOn ? 1 : 0;
       this.selfLighting.current = stepLagValue(this.selfLighting.current, target, dtS, 0.12, 0.18);
       const lvl = this.selfLighting.current;
-      this.selfLighting.light.intensity = this.selfLighting.baseIntensity * lvl * adaptiveScale;
-      this.selfLighting.light.visible = lvl > 0.01;
+      this.selfLighting.light.intensity = lvl > 0.01 ? this.selfLighting.baseIntensity * lvl * adaptiveScale : 0;
     }
+  }
+
+  /** Returns all per-rig cloned materials owned by this controller (so skin slots preserve them in place) */
+  getOwnedMaterials(): ReadonlySet<THREE.Material> {
+    const out = new Set<THREE.Material>();
+    for (let i = 0; i < this.managedMats.length; i++) {
+      if (this.managedMats[i].owned) out.add(this.managedMats[i].mat);
+    }
+    return out;
   }
 
   /** Restore all original template materials and dispose cloned materials, sprites, and lights */
@@ -861,7 +926,14 @@ export class CarExtLights {
     this.replacedSlots.length = 0;
 
     for (let i = 0; i < this.managedMats.length; i++) {
-      this.managedMats[i].mat.dispose();
+      const m = this.managedMats[i];
+      if (m.owned) {
+        m.mat.dispose();
+      } else {
+        m.mat.emissive.copy(m.origEmissive);
+        m.mat.emissiveIntensity = m.origEmissiveIntensity;
+        m.mat.emissiveMap = m.origEmissiveMap;
+      }
     }
     this.managedMats.length = 0;
 

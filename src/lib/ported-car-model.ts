@@ -13,7 +13,7 @@ import type { Lc26ModelInstance } from "@/lib/lc26-car-model";
 import { installTyreDeformation, type TyreDeformationHandle } from "@/lib/render/tyre-deformation";
 import type { GtTyreBrand } from "@/lib/render/gt-tyre-sidewall";
 import { cleanPortedCarMaterial, sharpenCarMaps } from "@/lib/render/ported-car-materials";
-import { installBrakeGlow, type BrakeGlow } from "@/lib/render/brake-glow";
+import { hasBrakeDisc, installBrakeGlow, type BrakeGlow } from "@/lib/render/brake-glow";
 import { markPerCarCopy } from "@/lib/render/car-pool-source";
 import {
   relativeMatrix,
@@ -48,6 +48,7 @@ import {
   collectExtFxPreservedNodes,
   parseCarExtFx,
 } from "@/lib/render/car-ext-fx";
+import { extNodeNameKeys } from "@/lib/render/car-ext-signals";
 
 /**
  * Cars ported to one GLB each (a registry car's `modelUrl`), on any vehicle model. Node layout:
@@ -421,7 +422,7 @@ export function loadTemplate(url: string): Promise<THREE.Group | null> {
               // (the GLB's own name too: three's loader strips reserved characters, as on STEER below)
               const glbName = (obj.userData?.name as string | undefined) ?? obj.name;
               if (obj.name === "STEER" || variantNodes.has(obj.name) || variantNodes.has(glbName) || ledNodes.has(obj.name) || ledNodes.has(glbName)) return true;
-              if (extFxNodes.has(obj.name) || extFxNodes.has(glbName)) return true;
+              if (extFxNodes.has(obj.name) || extFxNodes.has(glbName) || extNodeNameKeys(obj.name).some((k) => extFxNodes.has(k))) return true;
               if (obj.name.startsWith("PART_")) return true;
               if (PRESERVED_BODY_NODE_RE.test(obj.name)) return true;
               const m = (obj as THREE.Mesh).isMesh && !Array.isArray((obj as THREE.Mesh).material) ? ((obj as THREE.Mesh).material as THREE.Material) : null;
@@ -842,13 +843,46 @@ export function createPortedCarRig(options: PortedCarOptions): SimCarRig {
       const node = bodyGroup.getObjectByName(name) ?? find(name);
       if (node) parts.push({ node, variants });
     }
+    // Attach bodyGroup to chassisGroup BEFORE building CarExtFxController so `root` contains both body and wheels,
+    // and build CarExtFxController BEFORE collectSkinSlots so livery slots bind directly to any upgraded/cloned
+    // extension materials without orphaning slots or dropping shader hooks.
+    if (placeholder.parent) {
+      placeholder.removeFromParent();
+      // (its material is every placeholder's: placeholder-material.ts)
+      placeholder.geometry.dispose();
+    }
+    chassisGroup.add(bodyGroup);
+    // The player's car only: an AI car's extension effects copy its materials per car, and a rig made at a race's start
+    // (a car near the player draws its own meshes) took the session's patches in the race's order, not the warm-up's,
+    // so each copy built its program again after Drive (WebGL) or its pipeline (WebGPU). The AI cars keep the lamps,
+    // brake glow and dashes every car has (car-headlights.ts, brake-glow.ts) until the copies are warmed that way too
+    const parsedExtFx = options.opponent ? null : parseCarExtFx(extras.extFx);
+    if (parsedExtFx) {
+      // The discs glow by temperature through installBrakeGlow below (one copy per corner, drawn by the AI field's pool
+      // as a per-instance emissive): the extension's own disc glow is left out wherever that will find a disc, so no
+      // disc has two owners writing its emissive
+      const extFxHere = parsedExtFx.brakeDiscs && hasBrakeDisc([...corners.map((c) => c.steer), bodyGroup])
+        ? { ...parsedExtFx, brakeDiscs: undefined }
+        : parsedExtFx;
+      extFxCtrl = new CarExtFxController(root, bodyGroup, model.animations, extFxHere, {
+        opponent: !!options.opponent,
+        bodyOffset,
+      });
+      extFxCtrl.setCompound(compound);
+      bodyGroup.userData.extFx = parsedExtFx;
+      bodyGroup.userData.extFxOffset = bodyOffset.clone();
+    }
     // The materials a livery repaints, copied for this car (the template's are every car's): the body's and the
-    // wheels' (a livery can recolour the rims). Tyre deformation materials are already private clones with shader
-    // hooks, so keep them in place instead of cloning over them.
+    // wheels' (a livery can recolour the rims). Tyre deformation and extension FX materials are already private clones
+    // with shader hooks, so keep them in place instead of cloning over them.
     const skinMaps = extras.skinMaps;
     if (skinMaps) {
+      const preservedMaterials = new Set<THREE.Material>(tyreMaterials);
+      if (extFxCtrl) {
+        for (const m of extFxCtrl.getOwnedMaterials()) preservedMaterials.add(m);
+      }
       // The corners' steer groups: the spinning wheel and any hub parts beside it
-      skinSlots.push(...collectSkinSlots([bodyGroup, ...corners.map((c) => c.steer)], skinMaps, tyreMaterials));
+      skinSlots.push(...collectSkinSlots([bodyGroup, ...corners.map((c) => c.steer)], skinMaps, preservedMaterials));
     }
     // Procedural bodywork livery controller (AMG GT3 Evo, BMW M4 GT3 Evo, LC-LMDH, Suzuki Liana)
     if (body) {
@@ -917,7 +951,7 @@ export function createPortedCarRig(options: PortedCarOptions): SimCarRig {
     // Each corner's own disc material, glowing by its temperature (a livery's slots and the tyres stay as they are)
     brakeGlow = installBrakeGlow(
       corners.map((c) => c.steer),
-      new Set<THREE.Material>([...skinSlots.map((s) => s.mat), ...tyreMaterials]),
+      new Set<THREE.Material>([...skinSlots.map((s) => s.mat), ...tyreMaterials, ...(extFxCtrl?.getOwnedMaterials() ?? [])]),
       bodyGroup
     );
     // The player's rigid bodywork in the sun's shadow as one draw per face side; only parts that move (STEER) or swap
@@ -943,24 +977,6 @@ export function createPortedCarRig(options: PortedCarOptions): SimCarRig {
           )
         );
       }
-    }
-    // The player's car only: an AI car's extension effects copy its materials per car, and a rig made at a race's start
-    // (a car near the player draws its own meshes) took the session's patches in the race's order, not the warm-up's,
-    // so each copy built its program again after Drive (WebGL) or its pipeline (WebGPU). The AI cars keep the lamps,
-    // brake glow and dashes every car has (car-headlights.ts, brake-glow.ts) until the copies are warmed that way too
-    const parsedExtFx = options.opponent ? null : parseCarExtFx(extras.extFx);
-    if (parsedExtFx) {
-      // The discs glow by temperature through installBrakeGlow above (one copy per corner, drawn by the AI field's pool
-      // as a per-instance emissive): the extension's own disc glow is left out wherever that found a disc, so no disc
-      // has two owners writing its emissive
-      const extFxHere = brakeGlow && parsedExtFx.brakeDiscs ? { ...parsedExtFx, brakeDiscs: undefined } : parsedExtFx;
-      extFxCtrl = new CarExtFxController(root, bodyGroup, model.animations, extFxHere, {
-        opponent: !!options.opponent,
-        bodyOffset,
-      });
-      extFxCtrl.setCompound(compound);
-      bodyGroup.userData.extFx = parsedExtFx;
-      bodyGroup.userData.extFxOffset = bodyOffset.clone();
     }
     if (options.opponent) {
       disableCarCastShadow(bodyGroup);
@@ -1009,12 +1025,6 @@ export function createPortedCarRig(options: PortedCarOptions): SimCarRig {
       opponentLod.setLod(lastLod);
       driver?.setLevel(lastLod);
     }
-    if (placeholder.parent) {
-      placeholder.removeFromParent();
-      // (its material is every placeholder's: placeholder-material.ts)
-      placeholder.geometry.dispose();
-    }
-    chassisGroup.add(bodyGroup);
     // What this body put on the rig, for a livery that brings another (the template's own geometry and materials stay
     // with the template, for every car still wearing it)
     clearBody = () => {

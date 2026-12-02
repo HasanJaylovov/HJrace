@@ -255,8 +255,13 @@ export class WingMirrors {
       aimMirrorCamera(this.cam, view, CAMERA_NEAR, CAMERA_FAR);
       if (options.extMirrorOverrides?.length) {
         const firstMesh = options.reflecting?.[0];
-        const ov = resolveMirrorOverride(options.extMirrorOverrides, 0, firstMesh?.name);
-        if (ov?.fovDeg && Number.isFinite(ov.fovDeg) && ov.fovDeg >= 10 && ov.fovDeg <= 120) {
+        const mirrorMeta = (firstMesh?.userData?.mirror ?? firstMesh?.parent?.userData?.mirror) as
+          | { node?: string }
+          | undefined;
+        const matchName = mirrorMeta?.node ?? firstMesh?.parent?.name ?? firstMesh?.name;
+        const ov = resolveMirrorOverride(options.extMirrorOverrides, 0, matchName);
+        // Only override the fitted reflective frustum FOV for explicit camera-monitor mirrors
+        if (ov?.isMonitor && ov.fovDeg && Number.isFinite(ov.fovDeg) && ov.fovDeg >= 10 && ov.fovDeg <= 120) {
           this.cam.fov = ov.fovDeg;
           this.cam.updateProjectionMatrix();
         }
