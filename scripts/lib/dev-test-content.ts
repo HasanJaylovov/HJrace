@@ -55,6 +55,26 @@ function discoverPackages(root: string, maxDepth = 3): Map<string, string> {
   return packages;
 }
 
+const CIRCUIT_ID = /^[a-z0-9][a-z0-9_-]{0,31}$/;
+
+/**
+ * Circuit folders under `root/tracks/` that are not mod packages: a `track_data.json` and no `mod.json` (the Test Pad,
+ * which has no model, as a mod circuit must). Served at `/tracks/<id>/...`, where the game's own circuits live.
+ */
+function discoverCircuits(root: string): Map<string, string> {
+  const circuits = new Map<string, string>();
+  const dir = path.join(root, "tracks");
+  if (!existsSync(dir)) return circuits;
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const folder = path.join(dir, entry.name);
+    if (!entry.isDirectory() || !CIRCUIT_ID.test(entry.name)) continue;
+    if (existsSync(path.join(folder, "track_data.json")) && !existsSync(path.join(folder, "mod.json"))) {
+      circuits.set(entry.name, realpathSync(folder));
+    }
+  }
+  return circuits;
+}
+
 const SERVER_KEY = "__lcDevTestContentServer" as const;
 
 type DevServerSlot = { [SERVER_KEY]?: Promise<{ server: Server; port: number }> };
@@ -80,13 +100,14 @@ function ensureServer(root: string): Promise<{ server: Server; port: number }> {
         res.end(req.method === "HEAD" ? undefined : body);
         return;
       }
-      const match = /^\/([^/]+)\/(.+)$/.exec(urlPath);
+      const circuit = /^\/_tracks\/([^/]+)\/(.+)$/.exec(urlPath);
+      const match = circuit ?? /^\/([^/]+)\/(.+)$/.exec(urlPath);
       if (!match) {
         res.writeHead(404).end();
         return;
       }
       const [, pkgId, rawRel] = match;
-      const pkgRoot = packages.get(pkgId);
+      const pkgRoot = circuit ? discoverCircuits(root).get(pkgId) : packages.get(pkgId);
       if (!pkgRoot) {
         res.writeHead(404).end();
         return;
@@ -150,17 +171,25 @@ function ensureServer(root: string): Promise<{ server: Server; port: number }> {
   return slot[SERVER_KEY];
 }
 
-/** Fallback rewrites that expose `test-content/` mod packages at `/mods/_dev.json` and `/mods/<id>/...` in dev */
+/**
+ * Fallback rewrites that expose `test-content/` in dev: mod packages at `/mods/_dev.json` and `/mods/<id>/...`, plain
+ * circuit folders at `/tracks/<id>/...`
+ */
 export async function devTestContentRewrites(): Promise<{ source: string; destination: string }[]> {
   const root = path.resolve(process.cwd(), "test-content");
   const packages = discoverPackages(root);
-  if (packages.size === 0) return [];
+  const circuits = discoverCircuits(root);
+  if (packages.size === 0 && circuits.size === 0) return [];
   const { port } = await ensureServer(root);
   return [
     { source: "/mods/_dev.json", destination: `http://127.0.0.1:${port}/_dev.json` },
     ...[...packages.keys()].sort().map((id) => ({
       source: `/mods/${id}/:path*`,
       destination: `http://127.0.0.1:${port}/${id}/:path*`,
+    })),
+    ...[...circuits.keys()].sort().map((id) => ({
+      source: `/tracks/${id}/:path*`,
+      destination: `http://127.0.0.1:${port}/_tracks/${id}/:path*`,
     })),
   ];
 }
