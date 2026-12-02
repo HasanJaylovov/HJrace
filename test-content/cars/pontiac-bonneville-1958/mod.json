@@ -34,11 +34,28 @@
       ],
       "skins": [
         {
+          "id": "librecorsa",
+          "name": "LibreCorsa.org",
+          "swatch": [
+            "#ccff00",
+            "#11131a",
+            "#f5f7fa"
+          ]
+        },
+        {
           "id": "01_graystone_whi",
           "name": "#1 Graystone White",
           "swatch": [
             "#e8e8d8",
             "#b8b8a8"
+          ],
+          "files": [
+            "b_paint.webp",
+            "b_paint2.webp",
+            "b_trim.webp",
+            "b_glass.png",
+            "b_plate.webp",
+            "b_plate_front.webp"
           ]
         }
       ],
