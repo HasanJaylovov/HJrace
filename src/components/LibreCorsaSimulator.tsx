@@ -3218,6 +3218,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
           onOpenSettings={(category?: SettingsCategory, tab?: string) => openSettings("pause", category, tab)}
           hud={settings.hud}
           virtualMirror={virtualMirrorOn}
+          gridRulesBanner={gridRules ? <RaceRulesBanner key={gridRules.seq} rules={gridRules.rules} /> : null}
           ffbMeter={
             ffbMeterOn
               ? {
@@ -3539,22 +3540,19 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
 
       <NowPlayingToast nowPlaying={nowPlaying} />
 
-      {mpCarNotice || (gridRules && phase === "driving") ? (
+      {mpCarNotice ? (
         <div
           role="status"
           aria-live="polite"
           className="pointer-events-none fixed top-[max(1rem,env(safe-area-inset-top))] left-1/2 z-(--z-lc-results) flex -translate-x-1/2 flex-col items-center gap-2 w-max max-w-[min(480px,calc(100%-2rem))]"
         >
-          {mpCarNotice ? (
-            <div
-              key={mpCarNotice.seq}
-              className="lc-toast-in flex items-center gap-2.5 rounded-lc-tile border border-lc-caution/40 bg-lc-carbon/95 px-4 py-2.5 text-[13px] leading-snug font-semibold text-lc-chalk shadow-lc-pop"
-            >
-              <span aria-hidden className="size-2 shrink-0 rounded-full bg-lc-caution" />
-              <span>{mpCarNotice.text}</span>
-            </div>
-          ) : null}
-          {gridRules && phase === "driving" ? <RaceRulesBanner key={gridRules.seq} rules={gridRules.rules} /> : null}
+          <div
+            key={mpCarNotice.seq}
+            className="lc-toast-in flex items-center gap-2.5 rounded-lc-tile border border-lc-caution/40 bg-lc-carbon/95 px-4 py-2.5 text-[13px] leading-snug font-semibold text-lc-chalk shadow-lc-pop"
+          >
+            <span aria-hidden className="size-2 shrink-0 rounded-full bg-lc-caution" />
+            <span>{mpCarNotice.text}</span>
+          </div>
         </div>
       ) : null}
 

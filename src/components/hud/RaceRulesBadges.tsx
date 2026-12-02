@@ -41,11 +41,11 @@ export const RaceRulesBadges: React.FC<{ rules: RaceRulesSummary; className?: st
 };
 
 /**
- * On the grid until the lights: the race's rules in one banner at the top. The badges say it all; no label line over
- * them (the list is named for screen readers)
+ * On the grid until the lights: the race's rules in one banner in the HUD's top-centre column, under the start lights
+ * and the mirror. The badges say it all; no label line over them (the list is named for screen readers)
  */
 export const RaceRulesBanner: React.FC<{ rules: RaceRulesSummary }> = ({ rules }) => (
-  <div className="lc-toast-in rounded-lc-tile border border-lc-line bg-lc-carbon/95 px-3 py-2 shadow-lc-pop">
+  <div role="status" aria-live="polite" className="lc-toast-in rounded-lc-tile border border-lc-line bg-lc-carbon/95 px-3 py-2 shadow-lc-pop">
     <RaceRulesBadges rules={rules} className="justify-center" />
   </div>
 );

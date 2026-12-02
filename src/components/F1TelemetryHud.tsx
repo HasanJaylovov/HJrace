@@ -269,6 +269,11 @@ interface F1TelemetryHudProps extends MultiplayerPanelProps {
   hud?: HudSettings;
   /** The sim draws the virtual rear-view mirror at the top centre: the notifications there move under it */
   virtualMirror?: boolean;
+  /**
+   * A scheduled race's rules on the grid until its lights (RaceRulesBanner): in the top-centre column under the start
+   * lights, so it stacks below the mirror and the "Race starts in" line instead of covering them
+   */
+  gridRulesBanner?: React.ReactNode;
   /** Wheel force meter (wheel with force feedback only) */
   ffbMeter?: React.ComponentProps<typeof FfbMeter> | null;
   /** Card after a completed lap */
@@ -838,6 +843,7 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
         {/* The touch controls carry their own pause button */}
         {style && !touch ? menuButton : null}
         <StartLights race={race} speedKmh={telemetry.speedKmh} reactionMs={telemetry.startReactionMs} />
+        {props.gridRulesBanner ?? null}
         {telemetry.qualifying ? <QualifyingClock q={telemetry.qualifying} /> : null}
         {/* The clock to a scheduled race's lights while the player waits for its grid (cleared with the other panels) */}
         {startCue.clock && startNotice && !hudHidden ? <StartClock notice={startNotice} /> : null}
