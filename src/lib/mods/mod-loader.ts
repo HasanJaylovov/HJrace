@@ -60,12 +60,15 @@ export const modsSwitchedOff = (): boolean => {
   }
 };
 
-async function readFolderIndex(): Promise<FolderEntry[]> {
+/** Dev-only index of repository test fixtures served outside `public/` (`next.config.ts` in `next dev` only) */
+const DEV_FOLDER_INDEX_PATH = "/mods/_dev.json";
+
+async function readFolderIndex(indexPath = FOLDER_INDEX_PATH): Promise<FolderEntry[]> {
   if (!modsAvailable()) return [];
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), FOLDER_INDEX_TIMEOUT_MS);
   try {
-    const res = await fetch(withBasePath(FOLDER_INDEX_PATH), { cache: "no-cache", signal: abort.signal });
+    const res = await fetch(withBasePath(indexPath), { cache: "no-cache", signal: abort.signal });
     if (!res.ok) return [];
     const index = (await res.json()) as { packages?: unknown };
     if (!Array.isArray(index.packages)) return [];
@@ -155,7 +158,11 @@ export async function readPackages(): Promise<LoadedPackage[]> {
 }
 
 async function readAll(): Promise<ReadPackage[]> {
-  const [local, folder] = await Promise.all([modsStorageAvailable() ? readInstalled() : Promise.resolve([]), readFolderIndex()]);
+  const [local, folder, devFolder] = await Promise.all([
+    modsStorageAvailable() ? readInstalled() : Promise.resolve([]),
+    readFolderIndex(),
+    process.env.NODE_ENV === "development" ? readFolderIndex(DEV_FOLDER_INDEX_PATH) : Promise.resolve([]),
+  ]);
   const off = disabledPackages();
   const known = modDefinitions();
   const packages: ReadPackage[] = [];
@@ -163,6 +170,7 @@ async function readAll(): Promise<ReadPackage[]> {
   const entries = [
     ...local.map((p) => ({ id: p.id, hash: p.hash, bytes: p.bytes, name: p.name, version: p.version, source: "browser" as const })),
     ...folder.map((p) => ({ id: p.id, hash: p.hash, bytes: undefined, name: p.id, version: "", source: "folder" as const })),
+    ...devFolder.map((p) => ({ id: p.id, hash: p.hash, bytes: undefined, name: p.id, version: "", source: "folder" as const })),
   ];
   for (const e of entries) {
     if (seen.has(e.id)) continue;
