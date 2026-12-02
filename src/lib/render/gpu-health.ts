@@ -246,23 +246,25 @@ export interface StartGraphics {
 }
 
 /**
- * Whether this start moves the graphics down with automatic quality on (#278: an Intel UHD 620 laptop drove at 16 fps
- * on the desktop default, High at 100 %): to Medium on an older Intel chip, to Low on a CPU rasteriser
- * (weakGpuStartPreset). Only on a desktop whose GPU is one of those and whose preset is still the desktop default (High
- * at 100 %): phones already start on Medium, and a preset the player changed is theirs. Automatic quality is on by default now (30 Nov 2026), so it no longer tells a default save
- * from a chosen one; the preset does. Medium is where its ladder starts: one move, then automatic quality's own steps,
- * never both for the same frames. It happens once per device: a player who goes back to High keeps it. The caller saves
- * the graphics and says so.
+ * The preset a weak GPU's first start moves to (takeWeakGpuStart): Low, on an older Intel chip and on a CPU rasteriser.
+ * Emulated UHD 620 (perf/webgl-perf-10, 2 Dec 2026, automatic quality's floor): by day Medium and Low both hold 47-54
+ * fps at 4x CPU, but in a night race with 11 AI Medium ran 19-27 fps on the CPU side (Low 24-35) and an estimated 29-56
+ * fps on the GPU side (Low 54-60): Medium can't hold 40 there. A CPU rasteriser draws every pixel on the CPU (graphics
+ * acceleration off: the page says so at once, browser-advice.ts)
  */
-/**
- * The preset a weak GPU's first start moves to (takeWeakGpuStart): Medium on an older Intel chip (its floor holds 40 fps
- * and more on the emulated UHD 620, perf/webgl-perf-10), Low on a CPU rasteriser, which draws every pixel on the CPU
- * (graphics acceleration off: the page says so at once, browser-advice.ts)
- */
-export function weakGpuStartPreset(gpu: GpuClass): "medium" | "low" {
-  return gpu === "software" ? "low" : "medium";
+export function weakGpuStartPreset(_gpu: GpuClass): "low" {
+  return "low";
 }
 
+/**
+ * Whether this start moves the graphics down to Low with automatic quality on (#278: an Intel UHD 620 laptop drove at
+ * 16 fps on the desktop default, High at 100 %; weakGpuStartPreset). Only on a desktop whose GPU is an older Intel chip
+ * or a CPU rasteriser and whose preset is still the desktop default (High at 100 %): phones keep their own default, and
+ * a preset the player changed is theirs. Automatic quality is on by default now (30 Nov 2026), so it no longer tells a
+ * default save from a chosen one; the preset does. One move, then automatic quality's own steps, never both for the
+ * same frames. It happens once per device: a player who goes back to High keeps it. The caller saves the graphics and
+ * says so.
+ */
 export function takeWeakGpuStart(store: KeyValueStore | null, gpu: GpuClass, graphics: StartGraphics, touch: boolean): boolean {
   if (touch || (gpu !== "weak" && gpu !== "software") || !weakGpuStartOpen(store)) return false;
   trySet(store, WEAK_GPU_START_KEY, "1");

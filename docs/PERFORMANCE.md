@@ -77,6 +77,8 @@ A blank viewport usually indicates a lost WebGL context (the browser disconnecte
 
 After a visible GPU driver reset, LibreCorsa enters a gentle-start mode for two weeks: using a simpler sky and compiling only shaders currently in view at startup. Software renderers and older Intel HD / UHD GPUs always use this mode automatically. If you closed the tab on the GPU reset dialog, your next launch drops to **Low** once with the notice `"Graphics set to Low after GPU reset."`
 
+On the first start on an older Intel HD / UHD / Iris chip (or with graphics acceleration off), LibreCorsa sets **Quality** to **Low** with **Automatic quality** on, once per device, unless you already changed the preset. Choosing High or Ultra on such a chip shows a line under **Quality** saying which preset suits it. With graphics acceleration off (the browser draws on the CPU), a card on the title and loading screens says where to turn it on; in Firefox and Safari a one-time card says the game runs and loads best in Chrome or Edge.
+
 If you encounter `"The simulator stopped"`, update your browser or GPU driver, ensure hardware acceleration is active, and click **Restart simulator**.
 
 ### Low frame rate or stutter

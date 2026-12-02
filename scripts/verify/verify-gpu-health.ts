@@ -153,7 +153,7 @@ const T0 = 1_800_000_000_000;
   store.setItem(GPU_LOSS_KEY, JSON.stringify({ atMs: T0 + 3600_000, count: 1, settled: false }));
   check("an entry from the future (clock set back) is dropped", readLossMemory(store, T0) === null && !store.map.has(GPU_LOSS_KEY));
 }
-// --- A weak GPU's first start (#278): Medium with automatic quality, once, only over the desktop defaults ---
+// --- A weak GPU's first start (#278): Low with automatic quality, once, only over the desktop defaults ---
 {
   const desktopDefault = { quality: "high" as const, renderScale: 1, autoQuality: false };
   const store = new MapStore();
@@ -172,7 +172,7 @@ const T0 = 1_800_000_000_000;
   // Automatic quality is on by default since 30 Nov 2026: it no longer tells a default save from a chosen one
   check("weak start: automatic quality on (the new default) still switches", takeWeakGpuStart(new MapStore(), "weak", { ...desktopDefault, autoQuality: true }, false));
   check("weak start: no storage, no switch (it could not be kept)", !takeWeakGpuStart(null, "weak", desktopDefault, false) && !weakGpuStartOpen(null));
-  check("weak start: an older Intel chip goes to Medium, a CPU rasteriser to Low", weakGpuStartPreset("weak") === "medium" && weakGpuStartPreset("software") === "low");
+  check("weak start: an older Intel chip and a CPU rasteriser go to Low", weakGpuStartPreset("weak") === "low" && weakGpuStartPreset("software") === "low");
 }
 // --- The renderer at the page's start (before the circuit loads) and in the menus ---
 {

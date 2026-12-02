@@ -431,7 +431,7 @@
   "telemetryHud.replay": "Badge while an instant replay plays.",
   "trackGate.safeStart": "Notice at start-up after the graphics card stopped the game last time (a lost WebGL context): the game starts in a safer mode. GPU = graphics card.",
   "trackGate.graphicsLow": "Notice at start-up after the graphics card stopped the game last time: the graphics preset was set to Low (the preset's name in Settings).",
-  "trackGate.weakGpu": "Notice at the first start on an older or slow graphics card: the graphics preset was set to Medium and Automatic quality turned on, so the game runs smoother. Medium and Automatic quality are the names in Settings > Graphics; Settings is the menu's name.",
+  "trackGate.weakGpu": "Notice at the first start on an older or slow graphics card: the graphics preset was set to Low and Automatic quality turned on, so the game runs smoother. Low and Automatic quality are the names in Settings > Graphics; Settings is the menu's name.",
   "trackGate.loadFailedStaying": "Notice: the chosen circuit could not load, so the current one stays. {circuit}: circuit name, not translated.",
   "trackGate.loadFailedDefault": "Notice: the circuit could not load, so the default one loaded. {circuit}: circuit name, not translated.",
   "source.sourceOf": "Screen-reader name of the small button that shows where a car's or circuit's 3D model comes from. {title}: the model's title, not translated.",

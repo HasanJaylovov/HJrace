@@ -930,7 +930,7 @@
   "trackGate": {
     "safeStart": "Démarrage sécurisé actif après une réinitialisation du GPU.",
     "graphicsLow": "Qualité graphique réglée sur Basse après une réinitialisation du GPU.",
-    "weakGpu": "Qualité graphique réglée sur Moyenne avec la Qualité automatique pour cette carte graphique. Vous pouvez la changer dans les Paramètres.",
+    "weakGpu": "Qualité graphique réglée sur Basse avec la Qualité automatique pour cette carte graphique. Vous pouvez la changer dans les Paramètres.",
     "loadFailedStaying": "Échec du chargement du circuit. Reste sur {circuit}.",
     "loadFailedDefault": "Échec du chargement du circuit. {circuit} chargé."
   },

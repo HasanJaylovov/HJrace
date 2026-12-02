@@ -57,7 +57,7 @@ function applySafeStart(store: Store, gpu: GpuClass, touch: boolean): string | n
 }
 
 /**
- * The first start on an older Intel chip (Medium) or a CPU rasteriser (Low) with the desktop default graphics (#278),
+ * The first start on an older Intel chip or a CPU rasteriser with the desktop default graphics (#278): Low (weakGpuStartPreset),
  * with automatic quality on, once per device, and the line says so. Null when nothing changes.
  */
 function applyWeakGpuStart(store: Store, gpu: GpuClass, touch: boolean): string | null {
