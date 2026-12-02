@@ -528,6 +528,11 @@ const WARMUP_UPLOAD_BYTES_MIN = 4 * 1024 * 1024;
 const WARMUP_RUN_MS = 50;
 /** WebGPU (Ultra) keeps its runs as they were */
 const WARMUP_UPLOAD_BYTES_WEBGPU = 96 * 1024 * 1024;
+/**
+ * WebGPU: how long after the warm-up the loading screen waits for the first frame to be drawn before going anyway (a
+ * hidden tab draws none); once drawn, it waits for the GPU to finish that frame however long it takes
+ */
+const READY_FRAME_WAIT_MS = 4000;
 const WARMUP_UPLOAD_BYTES_WEBGPU_GENTLE = 24 * 1024 * 1024;
 /** A context loss heard of this soon after the page came back into view counts as one in the background (ms) */
 const BACKGROUND_LOSS_GRACE_MS = 5000;
@@ -4986,8 +4991,8 @@ export class DriveSession {
       mirrorsAfterSwitch = false;
       liveMirrorsFrame = wingMirrors;
     };
-    /** WebGPU: the target the main view draws the scene into, for the mirrors' pipeline precompile */
-    const mirrorScreenTarget = prepared ? () => postFx.composer.inputBuffer as THREE.RenderTarget | null : undefined;
+    /** The target the main view draws the scene into, for the mirrors' glass precompile (both renderers) */
+    const mirrorScreenTarget = () => postFx.composer.inputBuffer as THREE.RenderTarget | null;
     // The car's rear view leaves out the circuit meshes with nothing in its view, as the probe's faces do
     // (`?profile`: window.__lcMirrorReach.enabled switches it alone, to compare)
     const mirrorReachSwitch = { enabled: true };
@@ -5266,9 +5271,33 @@ export class DriveSession {
       );
       markLoad("ready", programCount());
       endPoolWarmUp();
-      setAssetsReady(true);
+      // WebGPU: ready once the first frame drawn after the warm-up is on screen (readyAfterFrame), not before it. That
+      // frame is the first the loading screen leaves to show; drawn while it fades, any pipeline the warm-up missed
+      // compiled behind a picture already gone (a renderer swap to Ultra on Windows: an empty page for seconds, then the
+      // half-built frames). A frame that never comes (a hidden tab) lets it go after READY_FRAME_WAIT_MS
+      if (prepared) {
+        readyAfterFrame = true;
+        readyFrameTimer = window.setTimeout(publishReady, READY_FRAME_WAIT_MS);
+      } else setAssetsReady(true);
       // A warm-up given up on before it began: the sky starts now
       startSkyForWarmUp();
+    };
+    /** WebGPU: the next drawn frame lets the loading screen go once the GPU has finished it (settleWarmup) */
+    let readyAfterFrame = false;
+    let readyFrameTimer: number | undefined;
+    const publishReady = () => {
+      if (readyFrameTimer !== undefined) window.clearTimeout(readyFrameTimer);
+      readyFrameTimer = undefined;
+      readyAfterFrame = false;
+      if (!disposed && !this.snapshot.assetsReady) setAssetsReady(true);
+    };
+    const readyOnFrameDone = () => {
+      if (!readyAfterFrame) return;
+      readyAfterFrame = false;
+      // Drawn: the wait is the GPU's now, however long its pipelines take
+      if (readyFrameTimer !== undefined) window.clearTimeout(readyFrameTimer);
+      readyFrameTimer = undefined;
+      void gpuLayer.finished().then(publishReady, publishReady);
     };
     let loggedFirstFrame = false;
     /**
@@ -5775,8 +5804,9 @@ export class DriveSession {
      */
     function showHiddenParts(): () => void {
       const shown: THREE.Object3D[] = [];
-      // WebGPU: the mirrors' live glass too (as the cockpit view has it)
-      const unlive = prepared ? (wingMirrors?.showLiveForWarmUp() ?? (() => {})) : () => {};
+      // The mirrors' live glass too (as the cockpit view has it). WebGL as well: its compile takes hidden meshes, but the
+      // glass's material is on no mesh until the cockpit view swaps it in, and a mirror in view then linked its program
+      const unlive = wingMirrors?.showLiveForWarmUp() ?? (() => {});
       if (prepared) {
         // (the parked opponents' too: their blur discs, as the cars near the player draw their own meshes; and the
         // physical sky's dome, hidden until its precompute is done)
@@ -8997,6 +9027,7 @@ export class DriveSession {
             showroomGarage.end();
             unlive?.();
           }
+          readyOnFrameDone();
           setPassScope("mirrors");
           try {
             virtualMirror.draw(screensNow ? screensNow.rects[1] : undefined);

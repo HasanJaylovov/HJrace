@@ -39,6 +39,7 @@ import {
   type ProceduralLiverySurface,
 } from "@/lib/render/ported-procedural-livery";
 import { installPortedDriver, type PortedDriver } from "@/lib/render/ported-driver";
+import { whenNodePatchesStart } from "@/lib/render/node-patches";
 
 /**
  * Cars ported to one GLB each (a registry car's `modelUrl`), on any vehicle model. Node layout:
@@ -162,6 +163,12 @@ const SIDE = WHEEL_SIDES;
 const CAMERA_KEYS = ["cockpit", "tcam", "dash", "bumper", "nearChase", "farChase"] as const;
 
 const templates = new Map<string, Promise<THREE.Group | null>>();
+/** Templates loaded before a WebGPU session started: made again for it (whenNodePatchesStart) */
+const settledTemplates = new Set<string>();
+whenNodePatchesStart(() => {
+  for (const url of settledTemplates) templates.delete(url);
+  settledTemplates.clear();
+});
 
 /**
  * The `CAR` root a ported GLB's extras sit on. Found by its `wheelCentres`, not its name: three's GLTFLoader names the
@@ -435,6 +442,7 @@ export function loadTemplate(url: string): Promise<THREE.Group | null> {
       }
     })();
     templates.set(url, template);
+    void template.then(() => settledTemplates.add(url));
   }
   return template;
 }

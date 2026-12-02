@@ -17,6 +17,7 @@ import { PAINT_ZONE_MATERIALS, setLc26LiveryColours, upgradeLc26Materials } from
 import { brakeGlowIntensity, BRAKE_GLOW_COLOR, PHYSICS_TO_TELEMETRY } from "@/lib/render/brake-glow";
 import { markPerCarCopy } from "@/lib/render/car-pool-source";
 import { installVertexOcclusion } from "@/lib/render/vertex-occlusion";
+import { whenNodePatchesStart } from "@/lib/render/node-patches";
 import { createDriverFigure } from "@/lib/render/driver-figure";
 import { createDriverHelmet } from "@/lib/render/driver-helmet";
 import { installShadowTwin, type ShadowTwin } from "@/lib/render/car-shadow-twin";
@@ -89,6 +90,12 @@ interface TemplateAssets {
 }
 
 const templatePromises = new Map<string, Promise<THREE.Group | null>>();
+/** Templates loaded before a WebGPU session started: made again for it (whenNodePatchesStart) */
+const settledTemplates = new Set<string>();
+whenNodePatchesStart(() => {
+  for (const url of settledTemplates) templatePromises.delete(url);
+  settledTemplates.clear();
+});
 // Kept out of userData: Object3D.clone() JSON-serialises userData, which would encode every texture per car
 const templateAssets = new WeakMap<THREE.Object3D, TemplateAssets>();
 /** Shared merged static BODY BufferGeometries per template so every opponent reuses one GPU buffer & one LOD1 build */
@@ -147,6 +154,7 @@ export function loadLc26Template(modelUrl: string = LC26_MODEL_URL, task: AssetT
       }
     })();
     templatePromises.set(modelUrl, promise);
+    void promise.then(() => settledTemplates.add(modelUrl));
   }
   return promise;
 }

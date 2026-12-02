@@ -69,8 +69,8 @@ export interface WingMirrorOptions {
   /** The mirrors are on the car's outside (sidepods, doors), in shot from the chase and T-cam views too */
   outside?: boolean;
   /**
-   * WebGPU: the target the main view draws the scene into (the post chain's scene pass), so the glass's on-screen
-   * pipelines are compiled for its formats and sample count
+   * The target the main view draws the scene into (the post chain's scene pass), so the glass's on-screen programs /
+   * pipelines are compiled for it: WebGPU's formats and sample count, WebGL's linear output with no tone mapping
    */
   screenTarget?: () => THREE.RenderTarget | null;
   /**
@@ -460,7 +460,10 @@ export class WingMirrors {
   /**
    * Compiles the rear-view shader variants (render target output) and the surface material's on-screen variant
    * up front. Runs once from the constructor; the car is hidden so only the rest of the scene is compiled for
-   * the target pass.
+   * the target pass. WebGL keys a program on the scene it draws in (its fog, its lights and their shadows) and on the
+   * bound target: the glass is compiled as the main view draws it, lit by `scene` into `screenTarget`'s target (with a
+   * bare scene and the canvas, its program had no fog, no lights and the canvas's output, and the first cockpit frame
+   * with a mirror in view linked the one it draws with)
    */
   private prewarm(): void {
     const r = this.renderer;
@@ -497,7 +500,8 @@ export class WingMirrors {
         r.setRenderTarget(prevTarget);
       }
 
-      r.compile(proxy, this.cam);
+      r.setRenderTarget((this.screenTarget?.() ?? null) as THREE.WebGLRenderTarget | null);
+      r.compile(proxy, this.cam, this.scene);
     } catch {
       // Compilation is an optimisation only; a failure here just moves the cost to the first cockpit frame
     } finally {
