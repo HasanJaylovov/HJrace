@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 import { PHASE_DEVELOPMENT_SERVER } from "next/constants";
 import { maskContentKeys } from "./src/lib/content-key-mask";
+import { devTestContentRewrites } from "./scripts/lib/dev-test-content";
 
 const basePath = (process.env.NEXT_PUBLIC_BASE_PATH || "").replace(/\/+$/, "");
 
@@ -19,7 +20,10 @@ const devFetched: NextConfig["rewrites"] = async () => ({
   beforeFiles: [],
   afterFiles: [],
   // After public/: a contributor's own copy of a file wins
-  fallback: DEV_FETCHED_FOLDERS.map((dir) => ({ source: `${dir}/:path*`, destination: `https://librecorsa.org${dir}/:path*` })),
+  fallback: [
+    ...DEV_FETCHED_FOLDERS.map((dir) => ({ source: `${dir}/:path*`, destination: `https://librecorsa.org${dir}/:path*` })),
+    ...(await devTestContentRewrites()),
+  ],
 });
 
 // The key the hosted models are sealed with (docs/HOSTED-CONTENT.md; CI's secret, or .env.local): the bundle gets it
