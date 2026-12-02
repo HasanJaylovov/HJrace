@@ -462,11 +462,17 @@ const KART_SLICK: TyresCompoundData = {
     // A 1.15 kg kart tyre against a racing car's: its heat capacities a seventh of the Liana's road tyre's [est]
     surfaceHeatCapacity: 160,
     coreHeatCapacity: 950,
-    slipHeatShare: 0.35,
-    hysteresis: 0.0028,
+    slipHeatShare: 0.6,
+    // Its rolling loss: the rolling resistance's 0.014 [spec ROLLING_RESISTANCE_0], the soft kart compound's hysteresis
+    hysteresis: 0.014,
     surfaceToCore: 40,
-    surfaceCooling: [5, 0.6],
-    coreCooling: [4, 0.1],
+    // Its air and road cooling scaled to its size [est]: a front kart tyre's tread is about a quarter of a road car's
+    // (0.86 m round, 0.11 m across) and its patch about a sixth (300 N at 16 psi). On a road tyre's cooling it sat near
+    // 35 °C; with this, three minutes of hard laps bring the fronts to ≈ 58 °C and the rears to ≈ 38 °C, still short of
+    // the 75 to 85 °C kart tyres run at
+    surfaceCooling: [0.8, 0.1],
+    coreCooling: [0.6, 0.02],
+    roadConductance: 3,
     thermalVerticalK: -0.001,
     thermalVerticalRefC: 80,
     // A 5" magnesium wheel in the open, with no brake inside it [est]
