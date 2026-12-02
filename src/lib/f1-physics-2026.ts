@@ -2095,7 +2095,7 @@ export class F1Physics2026 {
         w.brakeTempC,
         rollSpeed,
         w.surfaceType,
-        this.trackEvolutionSample.marbleLevel
+        this.trackEvolutionSample.wheelMarbleLevel?.[w.index] ?? this.trackEvolutionSample.marbleLevel
       );
     }
     if (this.realism.fuelUse && throttle > 0.01 && drv.fuelKg > 0) {
@@ -2442,7 +2442,10 @@ export class F1Physics2026 {
           ? surfaceWetMultiplier(getActiveSurfaceTable()[SURFACE_KIND[contact.surfaceType] ?? 'road'].wetFriction, wet, this.realism.wetSeverity)
           : 1;
       w.surfaceFrictionMult =
-        contact.frictionMult * (sample.gripMultiplier ?? 1) * this.trackEvolutionSample.gripMultiplier * wetSurface;
+        contact.frictionMult *
+        (sample.gripMultiplier ?? 1) *
+        (this.trackEvolutionSample.wheelGripMultiplier?.[w.index] ?? this.trackEvolutionSample.gripMultiplier) *
+        wetSurface;
       w.roadOffsetPrev = reset ? contact.zRoad + contact.bumpM - w.worldPos.y : w.roadOffset;
       w.roadOffset = contact.zRoad + contact.bumpM - w.worldPos.y;
     }

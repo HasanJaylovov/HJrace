@@ -117,6 +117,11 @@ import { FULL_REALISM, realismThermalGrip, type SimRealismFlags } from '../sim-r
 import { surfaceDragN } from '../track-surfaces';
 import { createKerbHitState, kerbHitLevel, stepKerbHit, type KerbHitState } from '../kerb-hits';
 import {
+  dryOverheatSensitivityForCompound,
+  evaluateDryOverheatGrip,
+  stepBandFlashTemps,
+} from './tyre-flash-thermal';
+import {
   type AeroRideHeightMap,
   type AxleSuspensionData,
   type BrakesData,
@@ -589,10 +594,14 @@ export interface WheelState {
   slipVelX: number;
   /** Tread surface temperature (°C): the bands' surfaces weighted by contact pressure (derived, see `bandTempsC`) */
   surfaceTempC: number;
+  /** Contact-skin flash temperature excess above `surfaceTempC` (°C, weighted by `bandLoadShares`) */
+  flashTempC: number;
   /** Carcass (core) temperature (°C): the bands' mean core; inflation gas, carcass stiffness (derived) */
   coreTempC: number;
   /** Inner, Middle, Outer surface band temperatures (°C): the tread surface nodes (flash heat, the road's touch) */
   bandTempsC: [number, number, number];
+  /** Inner, Middle, Outer contact-skin flash temperature excess (°C above `bandTempsC`) */
+  bandFlashC: [number, number, number];
   /** Inner, Middle, Outer tread-bulk temperatures (°C): the layer under the surface, where most of the grip lives */
   bandCarcassTempsC: [number, number, number];
   /** Inner, Middle, Outer carcass-liner temperatures (°C): the layer the inflation gas touches */
@@ -760,6 +769,8 @@ export interface TyreRuntime {
   brush: BrushTyre | null;
   /** Core temperatures (°C) between which the grip curve is at its peak: a brush tyre grains below, blisters above */
   peakWindowC: [number, number];
+  /** Dry-road WLF viscoelastic overheating sensitivity (0 = off, ~1 = slick, ~0.5 = street) */
+  dryOverheatSensitivity: number;
   /**
    * Size of this axle's tyre over the front's (tread width × radius): the compound's heat capacities and cooling are
    * stated for the front tyre, and a wider rear holds and sheds heat in proportion
@@ -1040,6 +1051,7 @@ export function createTyreRuntime(compound: TyresCompoundData, rear = false): Ty
     grain: tyreGrainThresholdsC(data.thermalData.optimalTempC),
     brush: model.curve === 'brush' ? createBrushTyre(model, Math.tan(fla * DEG2RAD), fz0) : null,
     peakWindowC: gripCurvePeakWindowC(data.thermalData.thermalPerformanceCurve),
+    dryOverheatSensitivity: dryOverheatSensitivityForCompound(data),
     thermalSize: rear ? (compound.rear.width * compound.rear.radius) / (compound.front.width * compound.front.radius) : 1,
     wearCurve: data.wear ? new Lut(data.wear.curve.map(([km, pct]) => [km, pct / 100] as const)) : null,
     wearOutKm: data.wear ? data.wear.curve[data.wear.curve.length - 1][0] : 0,
@@ -1528,6 +1540,9 @@ export class VehiclePhysics {
   public readonly damageToeRad = new Float64Array(4);
   public damagePowerMult = 1;
   public trackEvolution: TrackEvolutionSample = { ...DEFAULT_TRACK_EVOLUTION_SAMPLE };
+  /** Per-wheel track-evolution grip multiplier and marble density in wheel order [LF, RF, LR, RR] */
+  public readonly wheelEvoGrip: [number, number, number, number] = [1, 1, 1, 1];
+  public readonly wheelMarbleLevel: [number, number, number, number] = [0, 0, 0, 0];
   /** Water film under the car (mm), per-wheel water film [LF, RF, LR, RR] (mm), and how wet the road acts (0..1) */
   public waterMm = 0;
   public wheelWaterMm: [number, number, number, number] = [0, 0, 0, 0];
@@ -1947,8 +1962,10 @@ export class VehiclePhysics {
         vy: 0,
         slipVelX: 0,
         surfaceTempC: 70,
+        flashTempC: 0,
         coreTempC: 70,
         bandTempsC: [70, 70, 70],
+        bandFlashC: [0, 0, 0],
         bandCarcassTempsC: [70, 70, 70],
         bandCoreTempsC: [70, 70, 70],
         bandLoadShares: [1 / 3, 1 / 3, 1 / 3],
@@ -2027,10 +2044,47 @@ export class VehiclePhysics {
   }
 
   public setTrackEvolutionSample(sample: TrackEvolutionSample | null): void {
+    const s = sample ?? DEFAULT_TRACK_EVOLUTION_SAMPLE;
     this.trackEvolution = sample ?? { ...DEFAULT_TRACK_EVOLUTION_SAMPLE };
+    const scalarGrip = Number.isFinite(s.gripMultiplier) ? s.gripMultiplier : 1;
+    const scalarMarble = Number.isFinite(s.marbleLevel) ? s.marbleLevel : 0;
+    const wg = s.wheelGripMultiplier;
+    const wm = s.wheelMarbleLevel;
+    // TrackEvolutionSample wheel arrays follow SimulatorWheel order [FR, FL, RR, RL]; ours are [LF, RF, LR, RR]
+    if (wg) {
+      this.wheelEvoGrip[0] = Number.isFinite(wg[1]) ? wg[1] : scalarGrip;
+      this.wheelEvoGrip[1] = Number.isFinite(wg[0]) ? wg[0] : scalarGrip;
+      this.wheelEvoGrip[2] = Number.isFinite(wg[3]) ? wg[3] : scalarGrip;
+      this.wheelEvoGrip[3] = Number.isFinite(wg[2]) ? wg[2] : scalarGrip;
+    } else {
+      this.wheelEvoGrip[0] = this.wheelEvoGrip[1] = this.wheelEvoGrip[2] = this.wheelEvoGrip[3] = scalarGrip;
+    }
+    if (wm) {
+      this.wheelMarbleLevel[0] = Number.isFinite(wm[1]) ? wm[1] : scalarMarble;
+      this.wheelMarbleLevel[1] = Number.isFinite(wm[0]) ? wm[0] : scalarMarble;
+      this.wheelMarbleLevel[2] = Number.isFinite(wm[3]) ? wm[3] : scalarMarble;
+      this.wheelMarbleLevel[3] = Number.isFinite(wm[2]) ? wm[2] : scalarMarble;
+    } else {
+      this.wheelMarbleLevel[0] = this.wheelMarbleLevel[1] = this.wheelMarbleLevel[2] = this.wheelMarbleLevel[3] = scalarMarble;
+    }
     // The sample's temperature is the track evolution base (the same 41 °C default) plus the local frictional heating
     const t = this.trackEvolution.trackTempC;
     this.trackTempC = Number.isFinite(t) ? t : this.baseTrackTempC;
+  }
+
+  /** Per-wheel water depth (mm) for wheel index `i` ([LF, RF, LR, RR]), falling back to car-wide `waterMm` when unset */
+  private wheelWaterDepthMm(i: number): number {
+    const w = this.wheelWaterMm;
+    return w[0] > 0 || w[1] > 0 || w[2] > 0 || w[3] > 0 ? w[i] : this.waterMm;
+  }
+
+  /** Per-wheel surface wetness (0..1) for wheel index `i` ([LF, RF, LR, RR]) */
+  private wheelWetness(i: number): number {
+    const w = this.wheelWaterMm;
+    if (w[0] > 0 || w[1] > 0 || w[2] > 0 || w[3] > 0) {
+      return w[i] > 0 ? wetnessFromWater(w[i]) : 0;
+    }
+    return this.waterMm > 0 ? wetnessFromWater(this.waterMm) : this.wetness;
   }
 
   /**
@@ -2618,8 +2672,10 @@ export class VehiclePhysics {
     return this.wheels.every(
       (w) =>
         fin(w.surfaceTempC) &&
+        fin(w.flashTempC) &&
         fin(w.coreTempC) &&
         w.bandTempsC.every(fin) &&
+        w.bandFlashC.every(fin) &&
         w.bandCarcassTempsC.every(fin) &&
         w.bandCoreTempsC.every(fin) &&
         w.circumferentialTempsC.every(fin) &&
@@ -2755,8 +2811,10 @@ export class VehiclePhysics {
       const startC = this.tyreStartTempC(t);
       w.coldPressurePsi = defaultColdPressurePsi(t);
       w.surfaceTempC = startC;
+      w.flashTempC = 0;
       w.coreTempC = startC;
       w.bandTempsC = [startC, startC, startC];
+      w.bandFlashC = [0, 0, 0];
       w.bandCarcassTempsC = [startC, startC, startC];
       w.bandCoreTempsC = [startC, startC, startC];
       // A blanket warms the tyre, and its rim and air with it; a cold tyre's are the air's
@@ -3621,8 +3679,8 @@ export class VehiclePhysics {
       const rim = w.omega * w.rollingRadius;
       const vsx = rim - vx;
       w.slipVelX = vsx;
-      const wWaterMm = this.wheelWaterMm[i] > 0 ? this.wheelWaterMm[i] : this.waterMm;
-      const wWetness = wWaterMm > 0 ? wetnessFromWater(wWaterMm) : this.wetness;
+      const wWaterMm = this.wheelWaterDepthMm(i);
+      const wWetness = this.wheelWetness(i);
       if (fz > 0) {
         let rx: number;
         let ry: number;
@@ -3675,7 +3733,15 @@ export class VehiclePhysics {
         const g1 = tyre.thermal.evaluate(w.bandCarcassTempsC[1] + k * (w.bandTempsC[1] - w.bandCarcassTempsC[1]));
         const g2 = tyre.thermal.evaluate(w.bandCarcassTempsC[2] + k * (w.bandTempsC[2] - w.bandCarcassTempsC[2]));
         const thermalRaw = sh[0] * g0 + sh[1] * g1 + sh[2] * g2;
-        const thermal = realismThermalGrip(thermalRaw, this.realism);
+        const dryOverheatRaw = evaluateDryOverheatGrip(
+          w.bandTempsC,
+          w.bandFlashC,
+          w.bandCarcassTempsC,
+          sh,
+          tyre.peakWindowC[1],
+          tyre.dryOverheatSensitivity
+        );
+        const thermal = realismThermalGrip(thermalRaw * dryOverheatRaw, this.realism);
         const pressureGrip = tyrePressureGrip(td.pressureData, w.pressurePsi);
         w.thermalGrip = thermal;
         // Wear, graining, blistering, dirt and flat-spots, as the LC26's tyre model (ac-tyre computeTyreForces)
@@ -3702,7 +3768,7 @@ export class VehiclePhysics {
           pressureGrip *
           degradation *
           g.grip *
-          this.trackEvolution.gripMultiplier *
+          this.wheelEvoGrip[i] *
           wet *
           this.damageGrip[i];
 
@@ -5574,15 +5640,17 @@ export class VehiclePhysics {
   /** 6-node I/M/O + 16-sector tyre temperatures, wear, flat-spots, graining, blistering, dirt, and 2-node brake discs */
   private updateThermal(dt: number): void {
     const carSpeedMs = this.velocity.length();
-    for (const w of this.wheels) {
+    for (let i = 0; i < 4; i++) {
+      const w = this.wheels[i];
       const td = this.tyres[w.isFront ? 0 : 1].data;
       const th = td.thermalData;
       const v = Math.abs(w.vx);
-      // A rain tyre on a dry road squirms and runs hot; water on the road cools every tread
+      // A rain tyre on a dry road squirms and runs hot; water under this wheel cools its tread and rim
       const traits = td.wetTraits ?? SLICK_TRAITS;
-      const heatScale = wetHeatScale(traits, this.wetness);
-      const roadG = (th.roadConductance ?? ROAD_CONDUCTANCE) + wetRoadCoolingWK(this.wetness, v);
-      const extWetCool = wetExternalGasCoolingWK(this.wetness, v);
+      const wWetness = this.wheelWetness(i);
+      const heatScale = wetHeatScale(traits, wWetness);
+      const roadG = (th.roadConductance ?? ROAD_CONDUCTANCE) + wetRoadCoolingWK(wWetness, v);
+      const extWetCool = wetExternalGasCoolingWK(wWetness, v);
       const slipPower = (Math.abs(w.fx * w.slipVelX) + Math.abs(w.fy * w.vy)) * heatScale;
       // The sliding heat: what the tyre's force does against its slide, or (`slipHeatAtPeak`) the force it could give
       const slideHeatPower = th.slipHeatAtPeak
@@ -5667,6 +5735,7 @@ export class VehiclePhysics {
       // temperature, graining); its carcass temperature the bulk and the liner by their heat capacity, the bands
       // averaged (the rubber behind the carcass's vertical and cornering stiffness, and the working-window checks)
       w.surfaceTempC = shares[0] * w.bandTempsC[0] + shares[1] * w.bandTempsC[1] + shares[2] * w.bandTempsC[2];
+      w.flashTempC = stepBandFlashTemps(w.bandFlashC, shares, fricIn, w.combinedSlip, v, wWetness, size, dt);
       const linerMeanC = (w.bandCoreTempsC[0] + w.bandCoreTempsC[1] + w.bandCoreTempsC[2]) / 3;
       w.coreTempC =
         (subCap * (w.bandCarcassTempsC[0] + w.bandCarcassTempsC[1] + w.bandCarcassTempsC[2]) / 3 + coreCap * linerMeanC) /
@@ -5680,8 +5749,8 @@ export class VehiclePhysics {
         ? ((Math.hypot(w.slipVelX, w.vy) * dt * (td.wear?.loadScaled ? w.fz / (td.wear.loadRefN ?? wearRt.fz0) : 1)) / (1000 * wearRt.wearOutKm)) *
           (w.fz > 0 ? 1 : 0) *
           this.realism.tyreWearScale *
-          wetWearScale(traits, this.wetness)
-        : (slipPower * 1.4e-8 + w.fz * v * 2.5e-10) * dt * this.realism.tyreWearScale * wetWearScale(traits, this.wetness);
+          wetWearScale(traits, wWetness)
+        : (slipPower * 1.4e-8 + w.fz * v * 2.5e-10) * dt * this.realism.tyreWearScale * wetWearScale(traits, wWetness);
       w.wear = Math.min(1, w.wear + wearDelta);
       const numSec = w.circumferentialWear.length;
       const rimSpeed = Math.abs(w.omega * w.rollingRadius);
@@ -5743,7 +5812,7 @@ export class VehiclePhysics {
         }
       }
 
-      w.dirtyLevel = advanceTreadDirt(w.dirtyLevel, w.ground.surface, v, dt, this.trackEvolution.marbleLevel);
+      w.dirtyLevel = advanceTreadDirt(w.dirtyLevel, w.ground.surface, v, dt, this.wheelMarbleLevel[i]);
 
       // Brake disc (2 nodes), then the rim it heats by radiation and through the barrel's air, then the gas the rim and
       // the carcass liner heat (implicit: its heat capacity is small next to its conductances), then the pressure
@@ -5758,7 +5827,7 @@ export class VehiclePhysics {
         dt,
         this.brakeCompound,
         this.brakeDuctShare * (w.isFront ? this.brakeDuctScale.front : this.brakeDuctScale.rear * this.brakeRearDuctShare),
-        Math.min(1, this.wetness + 0.5 * sprayBoost),
+        Math.min(1, wWetness + 0.5 * sprayBoost),
         this.brakePadCurve
       );
       {
@@ -5769,7 +5838,7 @@ export class VehiclePhysics {
           STEFAN_BOLTZMANN * rg.discToRimEmissivity * rg.rimBrakeOverlapAreaM2 * (tDiscK * tDiscK * tDiscK * tDiscK - tRimK * tRimK * tRimK * tRimK) +
           (rg.discToRimConvectionWK[0] + rg.discToRimConvectionWK[1] * carSpeedMs) * (disc.coreTempC - w.rimTempC);
         const rimAmbG =
-          rg.rimToAmbientConvectionWK[0] + rg.rimToAmbientConvectionWK[1] * carSpeedMs + RIM_WET_SPRAY_SCALE * rimWetEnvironmentCoolingWK(this.wetness, v);
+          rg.rimToAmbientConvectionWK[0] + rg.rimToAmbientConvectionWK[1] * carSpeedMs + RIM_WET_SPRAY_SCALE * rimWetEnvironmentCoolingWK(wWetness, v);
         const rimGasG = rg.rimToGasConductanceWK;
         w.rimTempC += ((qDiscRim - rimAmbG * (w.rimTempC - this.ambientC) - rimGasG * (w.rimTempC - w.gasTempC)) / rg.rimHeatCapacityJK) * dt;
         const k = dt / rg.gasHeatCapacityJK;
