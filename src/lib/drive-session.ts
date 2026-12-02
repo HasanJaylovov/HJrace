@@ -76,6 +76,7 @@ import { createCrowds, crowdsRequested, type CrowdTier, type Crowds } from "@/li
 import { createFlagPanels, flagPanelsRequested, type FlagCarPose, type FlagPanels } from "@/lib/render/flag-panels";
 import { FlashTimer, HeadlightButton } from "@/lib/input/headlight-button";
 import { floodPlayerOnly, lightCarByLamps, prepareCarForLamps } from "@/lib/render/car-lamp-light";
+import { extFxOfRig } from "@/lib/render/car-ext-fx";
 import { leverOn, leverOptIn } from "@/lib/render/shader-levers";
 import { createDepthPrepass } from "@/lib/render/depth-prepass";
 import { createOpponentBeams, MAX_BEAMS, type OpponentBeams } from "@/lib/render/opponent-beams";
@@ -5827,10 +5828,14 @@ export class DriveSession {
           });
         }
       }
+      // The car extension effects' flames, particle pools and flares (each ported rig with an `extFx`), whatever the
+      // renderer: WebGL's compile skips a mesh under a hidden group
+      const hideExtFx = [carRig.root, ...parkedRigRoots()].map((root) => extFxOfRig(root)?.showForWarmUp() ?? null);
       const glassMode = carHasClosedCockpit(carIdNow) ? "windscreen" : "visor";
       const hideWater = windscreenWater.showForWarmUp(carRig.chassisGroup, carIdNow, carRig.getCameraAnchors()?.cockpit.pos ?? null, camera, glassMode);
       return () => {
         for (const o of shown) o.visible = false;
+        for (const hide of hideExtFx) hide?.();
         hideWater();
         unlive();
       };
