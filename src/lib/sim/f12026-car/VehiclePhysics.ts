@@ -82,6 +82,11 @@ import {
   evaluateRollAeroFactor,
 } from '../aero-wake';
 import {
+  axleRoadClearance,
+  roadNormalStrutScale,
+  roadRelativeRollRad,
+} from './aero-road-frame';
+import {
   DEFAULT_TRACK_EVOLUTION_SAMPLE,
   type TrackEvolutionSample,
 } from '../track-evolution';
@@ -1236,6 +1241,8 @@ const _qi = new THREE.Quaternion();
 const _w2 = new THREE.Vector3();
 const _rxd = new THREE.Vector3();
 const _air = new THREE.Vector3();
+const _nFront = new THREE.Vector3();
+const _nRear = new THREE.Vector3();
 
 /**
  * The barrier outline's corners relative to the CG, in order round it (x, z pairs), and its edges
@@ -2389,7 +2396,8 @@ export class VehiclePhysics {
       const tyre = this.tyres[w.isFront ? 0 : 1];
       const R0 = (w.isFront ? tyre.data.front : tyre.data.rear).radius;
       const fz0 = this.staticCornerLoad(w.isFront);
-      w.hubY = gy + R0 - fz0 / this.tyreVerticalRate(w);
+      const ny = Math.max(0.3, w.ground.ny);
+      w.hubY = gy + (R0 - fz0 / this.tyreVerticalRate(w)) / ny;
       w.hubVy = 0;
       w.contactY = gy;
       w.slipRatio = 0;
@@ -2400,10 +2408,12 @@ export class VehiclePhysics {
       w.twistSteerRad = Number.NaN;
     }
     // Lift the body so the hardpoints sit at their static distance above the hubs
+    const resetUpY = Math.max(0.3, _ey.y);
     let dy = 0;
     for (const w of this.wheels) {
       _p.copy(w.hardpoint).applyQuaternion(this.quaternion).add(this.position);
-      dy += w.hubY + w.staticHubDist * _ey.y - _p.y;
+      const strutScale = roadNormalStrutScale(true, w.ground, _ey, resetUpY);
+      dy += w.hubY + w.staticHubDist / strutScale - _p.y;
     }
     this.position.y += dy / 4;
 
@@ -2481,6 +2491,7 @@ export class VehiclePhysics {
       this.angularVelocity.set(0, 0, 0);
       for (const w of this.wheels) {
         w.omega = speedMs / Math.max(0.2, w.rollingRadius || 0.35);
+        w.hubVy = this.velocity.y;
         w.slipRatio = 0;
         w.tanSlipAngle = 0;
       }
@@ -3455,8 +3466,9 @@ export class VehiclePhysics {
         g.height = planeY;
         w.contactY = planeY;
       }
-      w.compression = w.staticHubDist - (w.hardpointWorld.y - w.hubY) / upY;
-      w.compressionVel = (w.hubVy - w.hardpointVel.y) / upY;
+      const strutScale = roadNormalStrutScale(w.grounded, w.ground, _ey, upY);
+      w.compression = w.staticHubDist - (w.hardpointWorld.y - w.hubY) * strutScale;
+      w.compressionVel = (w.hubVy - w.hardpointVel.y) * strutScale;
     }
 
     // ---- 3D double-wishbone + steering tie-rod kinematics
@@ -3872,9 +3884,9 @@ export class VehiclePhysics {
       // anti-dive / anti-lift), as a multibody suspension transmits it (AC's DWB, rFactor 2). The brake caliper sits on
       // the upright, so braking acts along the patch's path; a driveshaft's drive force acts along the hub's, its torque
       // going into the chassis (anti-squat, Milliken RCVD §17.4). The normal's horizontal part holds the car on slopes.
+      // Tangent tyre forces act at the contact patch; the road normal's horizontal part acts with the strut's vertical
+      // force at the hardpoint so banked turns and grades do not inject a spurious cgHeight·Fz·tan(θ) roll/pitch couple.
       _f.copy(_fw).multiplyScalar(fx + dragX).addScaledVector(_lw, fy + dragY);
-      _f.x += fz * g.nx;
-      _f.z += fz * g.nz;
       this.addForceAt(_f, _p);
       const mzBody = w.mz + w.mzTwist;
       if (mzBody !== 0) this.torque.addScaledVector(_n, mzBody);
@@ -3885,8 +3897,8 @@ export class VehiclePhysics {
       }
       // Contact force in the body frame, inboard (body +X is inboard on the right) and forward
       const inX = w.isLeft ? -1 : 1;
-      const fIn = inX * (_f.dot(_ex) + fz * g.ny * _ex.y);
-      const fFwd = _f.dot(_ez) + fz * g.ny * _ez.y;
+      const fIn = inX * (_f.dot(_ex) + fz * _n.dot(_ex));
+      const fFwd = _f.dot(_ez) + fz * _n.dot(_ez);
       const tDrive = Math.abs(w.driveTorqueNm);
       const fDrive = tDrive > 0 ? (tDrive / (tDrive + w.brakeTorqueNm)) * (fx + hydroDrag) * _fw.dot(_ez) : 0;
       // The unsprung mass's own inertia (with its weight) acts at the hub: its lateral / longitudinal part loads the
@@ -3904,7 +3916,7 @@ export class VehiclePhysics {
       const hubAcc = (fz * g.ny - link * _ey.y) / axle.unsprungMass - G;
       w.hubVy += hubAcc * h;
       w.hubY += w.hubVy * h;
-      _f.set(0, link * _ey.y, 0);
+      _f.set(fz * g.nx, link * _ey.y, fz * g.nz);
       this.addForceAt(_f, w.hardpointWorld);
       if (twisting) {
         const tz = this.rollMomentOf(_f, w.hardpointWorld);
@@ -5288,15 +5300,11 @@ export class VehiclePhysics {
     const b = this.cgToRearM;
     const L = this.wheelbaseM;
 
-    // Floor heights at the axles above the local ground
+    // Floor clearances at the axles perpendicular to the local road plane
     _p.set(0, this.floorOffsetY, a).applyQuaternion(this.quaternion).add(this.position);
-    const fy = _p.y;
+    this.rideFront = axleRoadClearance(_p, W[0], W[1], this.groundYUnder(W[0]), this.groundYUnder(W[1]), _nFront);
     _p.set(0, this.floorOffsetY, -b).applyQuaternion(this.quaternion).add(this.position);
-    const ry = _p.y;
-    const gF = 0.5 * (this.groundYUnder(W[0]) + this.groundYUnder(W[1]));
-    const gR = 0.5 * (this.groundYUnder(W[2]) + this.groundYUnder(W[3]));
-    this.rideFront = fy - gF;
-    this.rideRear = ry - gR;
+    this.rideRear = axleRoadClearance(_p, W[2], W[3], this.groundYUnder(W[2]), this.groundYUnder(W[3]), _nRear);
     const hMean = 0.5 * (this.rideFront + this.rideRear);
     const rakeDeg = Math.atan2(this.rideRear - this.rideFront, L) * RAD2DEG;
     const pitchDelta = rakeDeg - this.staticRakeDeg;
@@ -5380,11 +5388,9 @@ export class VehiclePhysics {
     const b = this.cgToRearM;
     const L = this.wheelbaseM;
     _p.set(0, map.frontPickupY, a).applyQuaternion(this.quaternion).add(this.position);
-    const fy = _p.y;
+    this.rideFront = axleRoadClearance(_p, W[0], W[1], this.groundYUnder(W[0]), this.groundYUnder(W[1]), _nFront);
     _p.set(0, map.rearPickupY, -b).applyQuaternion(this.quaternion).add(this.position);
-    const ry = _p.y;
-    this.rideFront = fy - 0.5 * (this.groundYUnder(W[0]) + this.groundYUnder(W[1]));
-    this.rideRear = ry - 0.5 * (this.groundYUnder(W[2]) + this.groundYUnder(W[3]));
+    this.rideRear = axleRoadClearance(_p, W[2], W[3], this.groundYUnder(W[2]), this.groundYUnder(W[3]), _nRear);
     const rakeDeg = Math.atan2(this.rideRear - this.rideFront, L) * RAD2DEG;
     const pitchDelta = rakeDeg - this.staticRakeDeg;
     const wake = this.carWake();
@@ -5393,7 +5399,7 @@ export class VehiclePhysics {
     const air = _air.copy(this.velocity).sub(this.windWorld);
     const vF = air.dot(_ez);
     const q = 0.5 * this.airDensity * vF * vF;
-    const rollDeg = Math.asin(clamp(_ex.y, -1, 1)) * RAD2DEG;
+    const rollDeg = roadRelativeRollRad(_ex, _nFront, _nRear) * RAD2DEG;
     // Signed here (the map's yaw tables span ±, and its balance shift may be odd in yaw); the wing path above reads
     // the magnitude, its per-wing yaw tables being one-sided
     const yawDeg = Math.abs(vF) > 1 ? Math.atan2(air.dot(_ex), Math.abs(vF)) * RAD2DEG : 0;
