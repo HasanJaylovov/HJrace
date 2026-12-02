@@ -689,5 +689,9 @@
   "showroom.cameraMode": "Screen-reader label of the Free / Filmed switch.",
   "garage.trialFixedAll": "Garage note while the Weekly Challenge is driven. Follows the bold line 'Fixed for the Weekly Challenge.' Electronics = traction control, ABS, brake bias and the other tuner dials: they start at the car's own and stay changeable from the car (keys, wheel buttons, the in-car tuner).",
   "garage.trialFixedSetup": "Garage note while a permanent time trial with a fixed chassis setup (Middle Gear Lap Board) is driven.",
-  "garage.trialFixedTyre": "Garage note while a Weekly Challenge from before the fixed setup is driven."
+  "garage.trialFixedTyre": "Garage note while a Weekly Challenge from before the fixed setup is driven.",
+  "raceRules.pickToSetUp": "Pause menu, practice: hint under the AI opponents list. Picking a number of AI cars no longer starts the race at once; a Start race button does.",
+  "raceRules.startWhenReady": "Pause menu, practice, after picking a field: the AI race starts only when the player presses Start race, which ends the practice session.",
+  "raceRules.readyToRace": "Pause menu, practice: label of the row holding the Start race button, once a field of AI cars is picked.",
+  "raceRules.startRace": "Pause menu, practice: button that starts the AI race set up above. Same words as the title menu's Start race."
 }
