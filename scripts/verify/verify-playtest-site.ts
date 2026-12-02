@@ -4,7 +4,8 @@
  *   already), and the English-only pages leave it on; `<html lang/dir>` follow the shown language (src/i18n/runtime.ts).
  * - #12: what a browser lacks of what the game uses (src/lib/browser-support.ts): WebGL 2 and WebAssembly stop it
  *   with their names said, the rest only cost a line; an Xbox's Edge is told about the controller cursor.
- * - #22: the Audio settings' note on the music holds only while every piece is CC0 or public domain.
+ * - #22: the Audio settings' note on the music holds only while every piece is CC0 or public domain; the
+ *   "Included with the permission of" line names a modder only where the credit says they gave permission.
  *   npx tsx scripts/verify/verify-playtest-site.ts
  */
 import assert from 'node:assert/strict';
@@ -12,6 +13,9 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { assessBrowser, isXboxAgent, readBrowserEnv, type BrowserEnv } from '../../src/lib/browser-support';
 import { MUSIC_TRACKS } from '../../src/lib/audio/music-catalog';
+import { carById } from '../../src/lib/cars/car-registry';
+import { carPermissionBy, trackPermissionBy } from '../../src/lib/model-source';
+import { getTrackInfo, LISTED_TRACKS } from '../../src/lib/track-registry';
 
 const ROOT = join(__dirname, '..', '..');
 const read = (path: string) => readFileSync(join(ROOT, path), 'utf8');
@@ -124,6 +128,38 @@ async function main() {
     assert.match(note, /CC0/);
     assert.doesNotMatch(note, /\u2014/);
     assert.match(read('src/components/settings/panes/AudioPane.tsx'), /description=\{tx\("musicSource"\)\}/);
+  });
+
+  await check('#22: "Included with the permission of" names the modder only where the credit says permission', () => {
+    assert.equal(carPermissionBy(carById('f1-2007')), 'Cimmerian Iter');
+    assert.equal(carPermissionBy(carById('bmw-m6-gt3')), 'vityaz');
+    assert.equal(trackPermissionBy(getTrackInfo('spielberg')), 'Mitja Bonca');
+    assert.equal(trackPermissionBy(getTrackInfo('istanbul_park')), getTrackInfo('istanbul_park').credit?.author);
+  });
+  await check('#22: no permission line on CC-licensed models, the Liana (physics credit only), Dunsfold or RISE', () => {
+    for (const id of ['lc26', 'lc25', 'amg-gt3', 'bmw-m4-gt3', 'lc-lmdh', 'liana'] as const) assert.equal(carPermissionBy(carById(id)), null, id);
+    for (const id of ['dunsfold', 'rwanda_official', 'rwanda_official_short']) assert.equal(trackPermissionBy(getTrackInfo(id)), null, id);
+    // Every circuit that gets the line says permission in its own credit
+    for (const t of LISTED_TRACKS) {
+      const by = trackPermissionBy(t);
+      if (by) assert.match(t.credit?.license ?? '', /permission/i, t.id);
+    }
+  });
+  await check('#22: the permission line is in the car and circuit browsers and on the Home tab, with notes', () => {
+    const menu = JSON.parse(read('src/i18n/messages/en/menu.json'));
+    const home = JSON.parse(read('src/i18n/messages/en/home.json'));
+    for (const text of [menu.carBrowser.includedWithPermission, menu.circuitBrowser.includedWithPermission, home.hub.includedWithPermission]) {
+      assert.equal(text, 'Included with the permission of {author}');
+    }
+    const menuNotes = JSON.parse(read('src/i18n/notes/menu.json'));
+    assert.ok(menuNotes['carBrowser.includedWithPermission'] && menuNotes['circuitBrowser.includedWithPermission']);
+    assert.ok(JSON.parse(read('src/i18n/notes/home.json'))['hub.includedWithPermission']);
+    assert.match(read('src/components/menu/CarBrowser.tsx'), /carPermissionBy\(c\)/);
+    assert.match(read('src/components/menu/CircuitBrowser.tsx'), /trackPermissionBy\(t\)/);
+    assert.match(read('src/components/home/HomeHub.tsx'), /venue\.permissionBy/);
+    assert.match(read('src/components/home/HomeHub.tsx'), /car\.permissionBy/);
+    // The About line no longer says every circuit and car came with permission (some are under an open licence)
+    assert.match(home.hub.about.moddersText, /licence/);
   });
 
   if (failures.length) {

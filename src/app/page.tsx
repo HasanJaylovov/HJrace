@@ -24,7 +24,7 @@ import { REPO_CAR_IDS, REPO_TRACK_IDS } from "@/lib/hosted-content";
 import outlines from "@/lib/home/circuit-outlines.json";
 import whatsNewJson from "@/lib/home/whats-new.json";
 import type { LapOutline } from "@/lib/home/lap-outline";
-import { carModelSource, trackModelSource } from "@/lib/model-source";
+import { carModelSource, carPermissionBy, trackModelSource, trackPermissionBy } from "@/lib/model-source";
 import { moddersList } from "@/lib/modders";
 import { coverage } from "@/lib/press";
 import { homeQualityText } from "@/lib/home/quality";
@@ -140,6 +140,7 @@ export default function HomePage() {
       })),
       hero: venueHeroOf(v.id),
       source: trackModelSource(v.layouts[0]),
+      permissionBy: trackPermissionBy(v.layouts[0]),
     })),
     cars: CARS.map((c) => {
       const { liveryStore, liveries } = liveriesOf(c);
@@ -155,6 +156,7 @@ export default function HomePage() {
         liveryStore,
         liveries,
         source: carModelSource(c),
+        permissionBy: carPermissionBy(c),
       };
     }),
     qualityText: homeQualityText(),

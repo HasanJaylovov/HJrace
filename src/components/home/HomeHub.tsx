@@ -449,6 +449,7 @@ export const HomeHub: React.FC<{ data: HomeData }> = ({ data: built }) => {
                       <span className="lc-mono text-[13px] text-lc-slate">{lengthOf(layout)}</span>
                       <CircuitQualityTag layout={layout} text={data.qualityText} size="sm" />
                     </span>
+                    {venue.permissionBy ? <span className="lc-hint text-[12px] leading-snug">{tx("includedWithPermission", { author: venue.permissionBy })}</span> : null}
                     <span className={`${MORE} mt-auto pt-3`}>
                       {tx("circuitTile.more")}
                       <Icon name="next" />
@@ -495,6 +496,7 @@ export const HomeHub: React.FC<{ data: HomeData }> = ({ data: built }) => {
                     <span className={TILE_TITLE}>{car.title}</span>
                     <span className="lc-body text-lc-slate">{tx("classYear", { class: car.classTitle, year: String(car.year) })}</span>
                     <CarQualityTag car={car} text={data.qualityText} size="sm" className="mt-0.5" />
+                    {car.permissionBy ? <span className="lc-hint text-[12px] leading-snug">{tx("includedWithPermission", { author: car.permissionBy })}</span> : null}
                     <span className={`${MORE} pt-2`}>
                       {tx("carTile.more")}
                       <Icon name="next" />

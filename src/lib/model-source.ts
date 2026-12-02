@@ -57,6 +57,29 @@ export const carModelSource = (car: Pick<CarDefinition, "credit" | "modelSource"
   };
 };
 
+/** A credit's own licence words say its modder gave permission ("Used with permission", "…the author's permission") */
+const SAYS_PERMISSION = /\bpermission\b/i;
+
+/**
+ * Who let the game include this car, for the "Included with … permission" line: the credited modder when the credit
+ * says they gave permission (CREDITS.md) and covers the whole car. Null for a model under a licence (CC BY…), for a
+ * credit that covers only part of it (the Liana's: alekabul's physics, a model that isn't his) and for a mod package
+ * the player installed.
+ */
+export function carPermissionBy(car: Pick<CarDefinition, "credit" | "modelSource" | "mod">): string | null {
+  if (car.mod || car.modelSource || car.credit.label !== undefined) return null;
+  return SAYS_PERMISSION.test(car.credit.license) ? car.credit.author : null;
+}
+
+/**
+ * Who let the game include this circuit, as carPermissionBy: null for the project's own (RISE Motordrome), a
+ * conversion with no permission on record (Dunsfold) and a mod package's circuit
+ */
+export function trackPermissionBy(track: Pick<TrackInfo, "credit" | "mod">): string | null {
+  if (track.mod || !track.credit) return null;
+  return SAYS_PERMISSION.test(track.credit.license) ? track.credit.author : null;
+}
+
 /** A circuit's model source; null for one with no credit that isn't the project's own */
 export const trackModelSource = (track: Pick<TrackInfo, "credit" | "quality">): ModelSource | null => {
   if (!track.credit) return track.quality === "original" ? RISE_SOURCE : null;

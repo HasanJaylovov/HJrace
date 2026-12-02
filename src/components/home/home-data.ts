@@ -61,6 +61,8 @@ export interface HomeVenue {
   hero: HomeVenueHero | null;
   /** Where its model comes from (its layouts share one); null when there is no source to show */
   source: ModelSource | null;
+  /** The modder who gave permission for it to be included (CREDITS.md), shown on the Home tab; null otherwise */
+  permissionBy: string | null;
 }
 
 export interface HomeLivery {
@@ -95,6 +97,8 @@ export interface HomeCar {
   liveries: HomeLivery[];
   /** Where its 3D body comes from */
   source: ModelSource;
+  /** The modder who gave permission for it to be included (CREDITS.md), shown on the Home tab; null otherwise */
+  permissionBy: string | null;
 }
 
 export interface HomeCoverage {

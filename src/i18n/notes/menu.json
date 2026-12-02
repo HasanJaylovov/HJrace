@@ -689,5 +689,7 @@
   "showroom.cameraMode": "Screen-reader label of the Free / Filmed switch.",
   "garage.trialFixedAll": "Garage note while the Weekly Challenge is driven. Follows the bold line 'Fixed for the Weekly Challenge.' Electronics = traction control, ABS, brake bias and the other tuner dials: they start at the car's own and stay changeable from the car (keys, wheel buttons, the in-car tuner).",
   "garage.trialFixedSetup": "Garage note while a permanent time trial with a fixed chassis setup (Middle Gear Lap Board) is driven.",
-  "garage.trialFixedTyre": "Garage note while a Weekly Challenge from before the fixed setup is driven."
+  "garage.trialFixedTyre": "Garage note while a Weekly Challenge from before the fixed setup is driven.",
+  "carBrowser.includedWithPermission": "Under a car's credit in the car browser, only for cars whose modder gave permission for the game to include them. {author} is the modder's name as credited; players had assumed the cars were ripped, so keep it plain and factual.",
+  "circuitBrowser.includedWithPermission": "Under 'Circuit by …' in the circuit browser, only for circuits whose modder gave permission. {author} is the modder's name as credited (it can be two names, e.g. 'LilSki and Johnr777')."
 }
