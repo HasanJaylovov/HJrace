@@ -168,7 +168,15 @@
       "gainsTooFast": "The car gains speed faster than it can",
       "banned": "This driver can't post to the online boards",
       "impliedSpeed": "Positions imply a speed above 420 km/h",
-      "nameTakenApp": "This name is taken. If it's yours from librecorsa.org, save your driver key there and load it here under Lap times, or sign in to the account that holds it. Or race under another name"
+      "nameTakenApp": "This name is taken. If it's yours from librecorsa.org, save your driver key there and load it here under Lap times, or sign in to the account that holds it. Or race under another name",
+      "serverProblem": "The lap board had a problem. Try again in a moment",
+      "tooManyRequests": "Too many requests, try again later",
+      "originRefused": "The online boards don't take laps from this copy of the game. Play on librecorsa.org or update the app",
+      "notFaster": "Not faster than your best lap",
+      "refused": "The online board refused this lap",
+      "trialLimits": "This lap broke the track limits",
+      "trialWall": "This lap was deleted for hitting the wall",
+      "trialAutopilot": "The autopilot drove part of this lap"
     }
   },
   "badges": {

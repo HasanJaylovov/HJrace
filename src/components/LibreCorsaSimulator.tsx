@@ -85,7 +85,7 @@ import { timeTrialRulesFor, type TimeTrialRules } from "@/lib/sim/time-trial";
 import { holdTimeTrialSettings, timeTrialLockOf } from "@/lib/sim/time-trial-lock";
 import { enterRaceConditions, scheduledRaceRules, withTrialRules, type RaceRulesSummary } from "@/lib/sim/race-entry";
 import { challengeTarget, type ChallengeTarget } from "@/lib/net/challenge-target";
-import { targetAfterUpload, trialLapMiss, trialUploadOf, type TrialUploadState } from "@/lib/net/challenge-upload";
+import { TRIAL_BOARD_OFF, targetAfterUpload, trialLapMiss, trialLapSkipped, trialOfLap, trialUploadOf, type TrialUploadState } from "@/lib/net/challenge-upload";
 import { flyingLapKeyLabel } from "@/lib/input/flying-lap-key";
 import { isTouchDevice, resetTouchInput } from "@/lib/input/touch-input";
 import { parseTiltZero } from "@/lib/input/tilt-steer";
@@ -137,7 +137,8 @@ import { isNudgeView, markSeatHintSeen, nudgeOf, seatHintSeen, stepNudge, type C
 import { dashViewFovDeg } from "@/lib/render/onboard-views";
 import { SeatPanel } from "@/components/hud/SeatPanel";
 import { TripleScreenPrompt } from "@/components/hud/TripleScreenPrompt";
-import { centreFrame, setUiFrame, UI_FRAME_ID, type UiFrame } from "@/lib/display/ui-frame";
+import { markSeatPromptSeen, SeatPrompt, seatKeyLabel } from "@/components/hud/SeatPrompt";
+import { centreFrame, setUiFrame, UI_FRAME_ID, ultrawideFrame, type UiFrame } from "@/lib/display/ui-frame";
 import { physicalVerticalFovDeg, screenRig, tripleFits } from "@/lib/display/screen-layout";
 import { accountActions, getAccountState, useAccountState } from "@/lib/account/account-store";
 
@@ -1521,6 +1522,10 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       }
       // A new lap of the time trial: the last one's upload line has said its piece (a faster lap brings its own)
       if (activeTrialRef.current) setTrialUpload(null);
+      // A lap of the time trial that is never sent says why on its panel (#9)
+      const lapTrial = trialOfLap(activeTrialRef.current, recording);
+      const skipped = lapTrial ? trialLapSkipped(summary, Boolean(carById(carIdRef.current).mod) || !lapGoesOnBoards(recording)) : null;
+      if (lapTrial && skipped) showTrialUpload(lapTrial.id, recording, skipped);
       // Every lap the player drove counts towards the circuit's laps driven, a cut one too
       if (!summary.autopilot) countUsageLap();
       if (!summary.valid || summary.autopilot) return;
@@ -1555,8 +1560,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
           const preferredEvent = session?.getSnapshot().timeTrial?.eventId;
           // A lap of the time trial being driven: the time trial panel says what became of it. One that missed the
           // trial's rules says which (the board's own check), and still goes up on the open board as any lap does
-          const trial = activeTrialRef.current;
-          const forTrial = trial !== null && recording.trackId === trial.trackId && recording.vehicle === trial.vehicle ? trial : null;
+          const forTrial = lapTrial;
           const trialMiss = forTrial ? trialLapMiss(recording, forTrial, Date.now()) : null;
           const tell = forTrial && !trialMiss ? (upload: TrialUploadState) => showTrialUpload(forTrial.id, recording, upload) : null;
           if (forTrial && trialMiss) showTrialUpload(forTrial.id, recording, { state: "notEligible", reason: trialMiss });
@@ -1565,10 +1569,10 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
           const board = boardKeyOf(recording);
           const boardBest = board ? loadBoardBest(board) : null;
           const beatsBoard = board !== null && (boardBest === null || recording.lapTimeMs < boardBest);
-          if (!beatsBoard && !(week && (weekBest === null || recording.lapTimeMs < weekBest))) return;
+          if (!beatsBoard && !(week && (weekBest === null || recording.lapTimeMs < weekBest))) return tell?.({ state: "notFaster" });
           const profile = settingsRef.current.profile;
           // Only a board that said it is off keeps a lap here; one that hasn't answered yet is tried
-          if (boardStateRef.current === "off") return;
+          if (boardStateRef.current === "off") return tell?.({ state: "failed", reason: TRIAL_BOARD_OFF, waiting: false });
           // Automatic posting off is the player's choice, not a rule the lap missed: the panel offers Post
           if (!profile.autoUpload) return tell?.({ state: "autoOff" });
           const shown = () => submitReq === submitReqRef.current;
@@ -1599,7 +1603,9 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
             waitingCardRef.current = res.unreachable ? { req: submitReq, recordedAt: recording.recordedAt } : null;
           });
         })
-        .catch(() => {});
+        .catch(() => {
+          if (lapTrial && !skipped) showTrialUpload(lapTrial.id, recording, { state: "failed", reason: null, waiting: false });
+        });
     },
     [session, refreshLeaderboard, postLapAs, showTrialUpload, noteTrialAnswer]
   );
@@ -2089,6 +2095,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
   useEffect(() => {
     if (!seatPanel) return;
     markSeatHintSeen(carId);
+    markSeatPromptSeen();
     setSeatHintOn(false);
   }, [seatPanel, carId]);
 
@@ -2564,7 +2571,8 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
   // driver's inputs)
   const ffbBridge = useSyncExternalStore(wheelFfb.subscribe, wheelFfb.getStatus, wheelFfb.getStatus);
 
-  // Three screens: the menus and the HUD keep to the centre one (the 3D view spans all three); a headset has its own
+  // Three screens: the menus and the HUD keep to the centre one (the 3D view spans all three); a 32:9 screen keeps
+  // them to a centred 2.4:1 frame; a headset has its own
   const [windowSize, setWindowSize] = useState<{ w: number; h: number } | null>(null);
   useEffect(() => {
     const read = () => setWindowSize({ w: window.innerWidth, h: window.innerHeight });
@@ -2572,12 +2580,16 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     window.addEventListener("resize", read);
     return () => window.removeEventListener("resize", read);
   }, []);
-  const uiFrameRect: UiFrame | null = useMemo(
+  const tripleFrameRect: UiFrame | null = useMemo(
     () =>
       settings.screens.mode === "triple" && vrState !== "on" && windowSize && tripleFits(windowSize.w, windowSize.h)
         ? centreFrame(windowSize.w, windowSize.h)
         : null,
     [settings.screens.mode, vrState, windowSize]
+  );
+  const uiFrameRect: UiFrame | null = useMemo(
+    () => tripleFrameRect ?? (vrState !== "on" && windowSize ? ultrawideFrame(windowSize.w, windowSize.h) : null),
+    [tripleFrameRect, vrState, windowSize]
   );
   useEffect(() => {
     setUiFrame(uiFrameRect);
@@ -2586,10 +2598,10 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
   /** On three screens with the true field of view: the driver's-eye field of view the screens give (degrees) */
   const trueFovDeg = useMemo(
     () =>
-      uiFrameRect && windowSize && settings.screens.physicalFov
-        ? physicalVerticalFovDeg(screenRig(settings.screens, uiFrameRect.w / Math.max(1, windowSize.h)))
+      tripleFrameRect && windowSize && settings.screens.physicalFov
+        ? physicalVerticalFovDeg(screenRig(settings.screens, tripleFrameRect.w / Math.max(1, windowSize.h)))
         : null,
-    [uiFrameRect, windowSize, settings.screens]
+    [tripleFrameRect, windowSize, settings.screens]
   );
   /** The driver's-eye field of view in use: the screens' true one, the player's own, or null for the car's own */
   const cockpitFovInUse = trueFovDeg !== null ? Math.round(clampFov(trueFovDeg)) : settings.cockpitFovDeg;
@@ -3126,7 +3138,23 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       <div
         id={UI_FRAME_ID}
         className={uiFrameRect ? "absolute inset-y-0" : "contents"}
-        style={uiFrameRect ? { left: uiFrameRect.x, width: uiFrameRect.w, containerType: "size", contain: "layout paint" } : undefined}
+        style={
+          uiFrameRect
+            ? {
+                left: uiFrameRect.x,
+                width: uiFrameRect.w,
+                containerType: "size",
+                contain: "layout paint",
+                // On a 32:9 screen a menu's scrim stops at the frame: the sides go dark with it (the frame's own shadow,
+                // which its paint containment doesn't clip), and the scene comes back full width on track and in a
+                // replay (whose controls are the pause menu's)
+                boxShadow:
+                  !tripleFrameRect && (phase !== "driving" || settingsOpen || (paused && !replayUi.active))
+                    ? "0 0 0 100vmax color-mix(in srgb, var(--color-lc-void) 95%, transparent)"
+                    : undefined,
+              }
+            : undefined
+        }
       >
 
       {phase === "driving" && seatPanel ? (
@@ -3478,6 +3506,13 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       <DualSensePairPrompt wanted={phase === "title" && !settingsOpen && !(hidFfbWanted && settings.wheel.steer !== null)} />
       {/* A wheel in a browser that can't give it force feedback: once per device, on the title screen */}
       <FfbBrowserNotice wanted={phase === "title" && !settingsOpen} />
+      {/* The first drive in a cockpit view: where the seat and the field of view are set (#21). Not in a race, where it
+          would sit on the start lights and then show in traffic */}
+      <SeatPrompt
+        wanted={phase === "driving" && raceKind === "practice" && !paused && !settingsOpen && !seatPanel && !seatHintOn && vrState !== "on" && isNudgeView(activeCameraMode)}
+        holdLabel={seatKeyLabel(settings)}
+        onAdjust={() => session?.openSeatPanel()}
+      />
       <TripleScreenPrompt
         wanted={phase === "title" && !settingsOpen && settings.screens.mode === "single" && vrState !== "on"}
         onSetUp={() => openSettings("title", "display", "screens")}

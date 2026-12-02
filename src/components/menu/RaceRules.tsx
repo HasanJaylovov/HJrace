@@ -1,8 +1,8 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import { useTranslations } from "use-intl/react";
-import { Card, Disclosure, Segmented, Select, SettingRow, Slider, Stepper } from "@/components/ui";
+import { Button, Card, Disclosure, Segmented, Select, SettingRow, Slider, Stepper } from "@/components/ui";
 import { AI_SKILL_DEFAULT, aiSkillLabel } from "@/lib/sim/ai-tuning";
 import { DAMAGE_LEVEL_LABELS, DAMAGE_LEVELS, type DamageLevel } from "@/lib/sim/car-damage";
 import {
@@ -103,8 +103,15 @@ export const RaceRules: React.FC<RaceRulesProps> = ({
   const canSwitch = pause && onToggleAiOpponents !== undefined;
   const racing = aiOpponents === true;
   const fieldOff = canSwitch && !racing;
-  // In practice the race and its rules are for an AI race that is not running: they wait behind a fold
-  const folded = fieldOff;
+  /**
+   * In practice, a field picked for a race not started yet: the race waits for Start race, so the player can set it
+   * up first (#21: picking a field used to restart the session into the race at once)
+   */
+  const [picked, setPicked] = useState(false);
+  const waiting = fieldOff && picked;
+  // In practice the race and its rules are for an AI race that is not running: they wait behind a fold, until a field
+  // is picked for one
+  const folded = fieldOff && !picked;
   const heavy = !fieldOff && setup.opponents > HEAVY_FIELD;
   // Any change of field restarts: the shell rebuilds a running AI race from the lights, and the switch restarts the
   // session either way
@@ -113,13 +120,16 @@ export const RaceRules: React.FC<RaceRulesProps> = ({
       ? heavy
         ? tx("restartRaceHeavy")
         : tx("restartRace")
-      : tx("restartSession")
+      : waiting
+        ? tx("startWhenReady")
+        : tx("pickToSetUp")
     : heavy
       ? tx("heavyField")
       : undefined;
 
   const pickField = (id: string) => {
     if (id === OFF) {
+      setPicked(false);
       if (racing) onToggleAiOpponents?.();
       return;
     }
@@ -129,15 +139,14 @@ export const RaceRules: React.FC<RaceRulesProps> = ({
       onChange({ opponents });
       return;
     }
-    if (opponents === setup.opponents) {
-      onToggleAiOpponents?.();
-      return;
-    }
-    // From practice to a field of another size. The switch builds the field from the settings the session holds, which
-    // take the new size in the shell's effect after this render: switched at once, the race would start at the old
-    // size and then again at the new one. A task later the session has it, and the race starts once
-    onChange({ opponents });
-    window.setTimeout(() => onToggleAiOpponents?.(), 0);
+    // From practice: the field is kept, and the race waits for Start race
+    if (opponents !== setup.opponents) onChange({ opponents });
+    setPicked(true);
+  };
+  /** Start race from practice: the session switches to the AI race with the field and rules set here */
+  const startRace = () => {
+    setPicked(false);
+    onToggleAiOpponents?.();
   };
 
   const raceRows = (
@@ -254,11 +263,18 @@ export const RaceRules: React.FC<RaceRulesProps> = ({
           <SettingRow label={tx("aiOpponents")} hint={fieldHint}>
             <Select
               options={canSwitch ? [{ id: OFF, label: tx("fieldOff") }, ...opponentOptions] : opponentOptions}
-              value={fieldOff ? OFF : String(setup.opponents)}
+              value={fieldOff && !picked ? OFF : String(setup.opponents)}
               onChange={pickField}
               className="w-32"
             />
           </SettingRow>
+          {waiting ? (
+            <SettingRow label={tx("readyToRace")}>
+              <Button size="sm" variant="primary" onClick={startRace}>
+                {tx("startRace")}
+              </Button>
+            </SettingRow>
+          ) : null}
           {onChangeAiSkill ? (
             <SettingRow label={tx("aiLevel")}>
               <Slider

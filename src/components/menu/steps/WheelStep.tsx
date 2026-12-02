@@ -18,13 +18,10 @@ import {
   pedalLockStep,
   pedalReleased,
   pedalValue,
-  rebindWheelButton,
-  sameButtonBinding,
   snapshotAxes,
   STEER_LOCK_MIN_DEG,
   strongestAxisChange,
   WHEEL_ROTATION_PRESETS,
-  WHEEL_TYPE_DEFAULTS,
   wheelSteerValue,
   type AxisBinding,
   type AxisSnapshot,
@@ -37,12 +34,13 @@ import {
 import { canTestDirection, type FfbStatus, webHidFfb, wheelFfb } from "@/lib/input/wheel-ffb";
 import { BRIDGE_SHELLS, bridgeCommands, type BridgeShell, defaultBridgeShell, NODE_DOWNLOAD_URL, PROJECT_ZIP_URL } from "@/lib/input/bridge-commands";
 import { launcherRunsFfb } from "@/lib/mods/launcher-imports";
+import { captureWheelButton, parseRotation, ROTATION_MAX_DEG, ROTATION_MIN_DEG, wheelTypePatch } from "@/lib/input/wheel-setup";
 import { DISCONNECTED_MESSAGE, isFatalHidStatus, NONE_SELECTED_MESSAGE, PAIR_MESSAGE, type WebHidFfbStatus } from "@/lib/input/webhid-ffb";
 import { hidPlatform, isHidOpenRefusal, udevCommands, type HidPlatform } from "@/lib/input/hid-platform";
 import { SUPPORT_LABEL, type SupportLevel, WHEEL_SUPPORT, WHEEL_SUPPORT_SUMMARY } from "@/lib/input/wheel-support";
 import { DEFAULT_PLAYER_SETTINGS } from "@/lib/settings/player-settings";
 import { Badge, type BadgeTone } from "@/components/ui/Badge";
-import { Button, IconButton, Segmented, SettingRow, Slider, useSettingsDetail } from "@/components/ui";
+import { Button, IconButton, Segmented, SettingRow, Slider, TextField, useSettingsDetail } from "@/components/ui";
 import { Icon } from "@/components/ui/icons";
 import { useSettingsEnv, type SettingsEnv } from "@/components/settings/env";
 import { choice, pct, SettingField, SettingsCard, slider, toggle, wheel, type RowDef } from "@/components/settings/fields";
@@ -616,8 +614,8 @@ const wheelTypeRow = (tx: WheelText) => choice("tiles", {
     { id: "belt_gear", label: tx("beltGear"), detail: tx("beltGearDetail") },
   ],
   read: (env) => env.settings.wheel.type,
-  // A type brings its own rotation, filter and dead zone
-  write: (env, id) => env.update((s) => ({ ...s, wheel: { ...s.wheel, type: id as WheelType, ...WHEEL_TYPE_DEFAULTS[id as WheelType] } })),
+  // A type brings its own filter and dead zone, and its rotation unless the player set one (#11)
+  write: (env, id) => env.update((s) => ({ ...s, wheel: { ...s.wheel, ...wheelTypePatch(s.wheel, id as WheelType) } })),
   initial: () => DEFAULT_PLAYER_SETTINGS.wheel.type,
 });
 
@@ -663,6 +661,8 @@ export function WheelSetup({ first }: { first?: boolean }) {
   const [mode, setModeState] = useState<WheelMode>(IDLE);
   // "Btn 3 moved from Pause menu" / "D-pad ↑ moved from MFD value +": a button taken from another action says so
   const [buttonNotice, setButtonNotice] = useState<{ binding: ButtonBinding; from: PadAction } | null>(null);
+  // A gear paddle pressed while binding Neutral: it stays on its gear, and the capture says so and keeps listening
+  const [paddleRefused, setPaddleRefused] = useState(false);
   // Read by the calibrator and capture callbacks, which a late frame can still call after the mode has moved on
   const modeRef = useRef(mode);
   const setMode = useCallback((next: WheelMode) => {
@@ -726,19 +726,35 @@ export function WheelSetup({ first }: { first?: boolean }) {
     (b: ButtonBinding) => {
       const m = modeRef.current;
       if (m.kind !== "capturing") return;
-      const taken = PAD_ACTIONS.find(
-        ({ id }) => id !== m.action && sameButtonBinding(w.buttons[id], b),
-      );
-      setButtonNotice(taken ? { binding: b, from: taken.id } : null);
-      update((s) => ({ ...s, wheel: { ...s.wheel, buttons: rebindWheelButton(s.wheel.buttons, m.action, b) } }));
+      const result = captureWheelButton(w.buttons, m.action, b);
+      if (result.kind === "paddleForNeutral") {
+        setPaddleRefused(true);
+        return;
+      }
+      setPaddleRefused(false);
+      setButtonNotice(result.movedFrom ? { binding: b, from: result.movedFrom } : null);
+      update((s) => {
+        const again = captureWheelButton(s.wheel.buttons, m.action, b);
+        return again.kind === "bound" ? { ...s, wheel: { ...s.wheel, buttons: again.buttons } } : s;
+      });
       setMode(IDLE);
     },
     [update, setMode, w.buttons],
   );
   const onCancelCapture = useCallback(() => {
     if (modeRef.current.kind === "capturing") setMode(IDLE);
+    setPaddleRefused(false);
   }, [setMode]);
-  useButtonCapture(capturing, onButton, onCancelCapture);
+  // A button box's D-pad or joystick the browser reports as an axis binds too; the steering and the pedals never do
+  const boundAxes = useMemo(
+    () => [w.steer, w.throttle, w.brake, w.clutch].filter((b): b is AxisBinding | PedalBinding => Boolean(b)),
+    [w.steer, w.throttle, w.brake, w.clutch],
+  );
+  const captureAxes = useMemo(
+    () => ({ exclude: (padId: string, axis: number) => boundAxes.some((b) => b.padId === padId && b.axis === axis) }),
+    [boundAxes],
+  );
+  useButtonCapture(capturing, onButton, onCancelCapture, { axes: captureAxes });
 
   // Axes already taken, so the next calibration ignores them
   const excludeFor = useCallback(
@@ -854,8 +870,20 @@ export function WheelSetup({ first }: { first?: boolean }) {
           />
         </SettingRow>
         {customActive ? (
-          <SettingRow label={tx("customRotation")}>
-            <Slider value={w.rotationDeg} min={180} max={2520} step={10} format={(v) => `${Math.round(v)}°`} onChange={(v) => setWheel({ rotationDeg: v })} />
+          <SettingRow label={tx("customRotation")} hint={tx("customRotationHint")} stacked>
+            <div className="flex w-full flex-wrap items-end gap-3">
+              {/* One degree a step (held: ten); the field takes the exact number from the wheel's own software */}
+              <Slider
+                value={w.rotationDeg}
+                min={ROTATION_MIN_DEG}
+                max={ROTATION_MAX_DEG}
+                step={1}
+                bigStep={10}
+                format={(v) => `${Math.round(v)}°`}
+                onChange={(v) => setWheel({ rotationDeg: v })}
+              />
+              <RotationField value={w.rotationDeg} onCommit={(v) => setWheel({ rotationDeg: v })} />
+            </div>
           </SettingRow>
         ) : null}
       </SettingsCard>
@@ -897,6 +925,7 @@ export function WheelSetup({ first }: { first?: boolean }) {
             <SettingRow
               key={id}
               label={label}
+              hint={id === "neutral" && !b ? tb("neutralPaddles") : undefined}
               className={listening ? "bg-lc-volt/6" : undefined}
               disabled={noWheel !== null && !b}
               disabledReason={noWheel !== null && !b ? noWheel : undefined}
@@ -912,7 +941,9 @@ export function WheelSetup({ first }: { first?: boolean }) {
                     : b
                       ? b.hat
                         ? tb("boundHatAria", { action: label, dir: HAT_ARROW[b.hat.dir] })
-                        : tb("boundAria", { action: label, button: b.button })
+                        : b.axisPress
+                          ? tb("boundAxisAria", { action: label, axis: b.axisPress.axis, value: axisPressValue(b.axisPress.value) })
+                          : tb("boundAria", { action: label, button: b.button })
                       : tb("unboundAria", { action: label })
                 }
                 onClick={() => setMode(listening ? IDLE : { kind: "capturing", action: id })}
@@ -922,7 +953,9 @@ export function WheelSetup({ first }: { first?: boolean }) {
                   : b
                     ? b.hat
                       ? tb("boundHat", { dir: HAT_ARROW[b.hat.dir] })
-                      : tb("bound", { button: b.button })
+                      : b.axisPress
+                        ? tb("boundAxis", { axis: b.axisPress.axis, value: axisPressValue(b.axisPress.value) })
+                        : tb("bound", { button: b.button })
                     : tb("add")}
               </Button>
               {b && !listening ? (
@@ -933,7 +966,9 @@ export function WheelSetup({ first }: { first?: boolean }) {
                   aria-label={
                     b.hat
                       ? tb("unbindHat", { dir: HAT_ARROW[b.hat.dir], action: label })
-                      : tb("unbind", { button: b.button, action: label })
+                      : b.axisPress
+                        ? tb("unbindAxis", { axis: b.axisPress.axis, value: axisPressValue(b.axisPress.value), action: label })
+                        : tb("unbind", { button: b.button, action: label })
                   }
                   icon={<Icon name="close" />}
                   onClick={() => {
@@ -948,7 +983,9 @@ export function WheelSetup({ first }: { first?: boolean }) {
         </div>
         {capturing ? (
           <div className="pt-2">
-            <StatusPill tone="live">{tb("capturing", { seconds: CAPTURE_TIMEOUT_S })}</StatusPill>
+            <StatusPill tone="live">
+              {capturing === "neutral" && paddleRefused ? tb("paddleForNeutral") : tb("capturing", { seconds: CAPTURE_TIMEOUT_S })}
+            </StatusPill>
           </div>
         ) : buttonNotice ? (
           <div className="pt-2">
@@ -958,7 +995,13 @@ export function WheelSetup({ first }: { first?: boolean }) {
                     dir: HAT_ARROW[buttonNotice.binding.hat.dir],
                     action: PAD_ACTIONS.find((a) => a.id === buttonNotice.from)?.label ?? buttonNotice.from,
                   })
-                : tb("moved", {
+                : buttonNotice.binding.axisPress
+                  ? tb("movedAxis", {
+                      axis: buttonNotice.binding.axisPress.axis,
+                      value: axisPressValue(buttonNotice.binding.axisPress.value),
+                      action: PAD_ACTIONS.find((a) => a.id === buttonNotice.from)?.label ?? buttonNotice.from,
+                    })
+                  : tb("moved", {
                     button: buttonNotice.binding.button,
                     action: PAD_ACTIONS.find((a) => a.id === buttonNotice.from)?.label ?? buttonNotice.from,
                   })}
@@ -967,6 +1010,35 @@ export function WheelSetup({ first }: { first?: boolean }) {
         ) : null}
       </SettingsCard>
     </>
+  );
+}
+
+/** An axis position as the button reads it: "+0.43", "−1.00" */
+const axisPressValue = (v: number) => `${v < 0 ? "−" : "+"}${Math.abs(v).toFixed(2)}`;
+
+/** The exact rotation, typed in: kept on Enter or on leaving the field, whole degrees in range (#11) */
+function RotationField({ value, onCommit }: { value: number; onCommit: (deg: number) => void }) {
+  const tx = useTranslations("setup.wheel");
+  const [draft, setDraft] = useState<string | null>(null);
+  const commit = () => {
+    if (draft === null) return;
+    const deg = parseRotation(draft);
+    if (deg !== null && deg !== value) onCommit(deg);
+    setDraft(null);
+  };
+  return (
+    <TextField
+      label={tx("rotationExact")}
+      className="w-32"
+      inputMode="numeric"
+      value={draft ?? String(value)}
+      onChange={setDraft}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") commit();
+      }}
+      trailing={<span className="lc-data text-[13px] text-lc-slate">°</span>}
+    />
   );
 }
 

@@ -31,6 +31,7 @@ import { HUD_LICENSE_URL, THIRD_PARTY_HUD_LAYOUTS, hudLayout, type HudLayoutCred
 import { useUnits } from "@/lib/settings/ui-prefs";
 import { DISTANCE_LABEL, distanceIn } from "@/lib/settings/units";
 import { useGamepads, type PadState } from "./useMenuNav";
+import { usePlayerPad } from "./usePlayerPad";
 import { focusInZone, focusZone, useFocusNav } from "./useFocusNav";
 import { useInputMode } from "./input-mode";
 import { Button, IconButton, Sheet } from "@/components/ui";
@@ -768,6 +769,7 @@ export const TitleMenu: React.FC<TitleMenuProps> = (props) => {
   const tp = useTranslations("menu.prompts");
   const tn = useTranslations("menu.upNext");
   const th = useTranslations("home.hub");
+  const tk = useTranslations("board.kinds");
   const tcommon = useTranslations("common");
   const tstate = useTranslations("common.state");
   const storeBuild = useStoreBuild();
@@ -839,7 +841,7 @@ export const TitleMenu: React.FC<TitleMenuProps> = (props) => {
   };
 
   const pads = useGamepads();
-  const pad = pads[0];
+  const pad = usePlayerPad(pads);
   const lobbyPlayers = props.lobby?.players.length ?? 0;
 
   // Outline of the active circuit (the scene's): only once its data is the loaded track
@@ -1061,6 +1063,15 @@ export const TitleMenu: React.FC<TitleMenuProps> = (props) => {
   useEffect(() => {
     if (chosenPanel && !panel) setPanel(null);
   }, [chosenPanel, panel]);
+  // <html data-title-panel> while a panel is open: its footer (Race AI's Start race) is where the title's bottom
+  // prompts sit on a wide screen, so they wait until it closes
+  const panelOpen = panel !== null;
+  useEffect(() => {
+    if (!panelOpen) return;
+    const root = document.documentElement;
+    root.setAttribute("data-title-panel", "");
+    return () => root.removeAttribute("data-title-panel");
+  }, [panelOpen]);
   // Opening the notes marks them read, here and on the home page
   const { markSeen: markWhatsNewSeen } = whatsNew;
   useEffect(() => {
@@ -1144,6 +1155,8 @@ export const TitleMenu: React.FC<TitleMenuProps> = (props) => {
   // The heading speaks for itself; the race setup says which circuit it is on, under it (Lap times picks its own)
   const panelSubtitle: Partial<Record<TitlePanel, string>> = {
     race: `${track.name}${track.layout ? ` · ${track.layout}` : ""}`,
+    // What Time trials hold, beside Lap times and the Hall of Fame (#9)
+    challenge: tk("timeTrials"),
   };
 
   const vehicleColor = carClass(vehicle.classId).color;

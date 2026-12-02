@@ -693,5 +693,9 @@
   "garage.trialFixedSetup": "Garage note while a permanent time trial with a fixed chassis setup (Middle Gear Lap Board) is driven.",
   "garage.trialFixedTyre": "Garage note while a Weekly Challenge from before the fixed setup is driven.",
   "wizard.fromWebsite.body": "First setup step, desktop app only, whose saved data starts empty. \"Settings\", \"Profile and data\", \"Data\", \"Account\" are screen and tab names, and \"Save all\" is a button (settings.profile.data.saveAll): use the same words as there. librecorsa.org is the website's address: keep it as is.",
-  "wizard.fromWebsite.load": "Button: pick the Save all file saved on the website."
+  "wizard.fromWebsite.load": "Button: pick the Save all file saved on the website.",
+  "raceRules.pickToSetUp": "Pause menu, practice: hint under the AI opponents list. Picking a number of AI cars no longer starts the race at once; a Start race button does.",
+  "raceRules.startWhenReady": "Pause menu, practice, after picking a field: the AI race starts only when the player presses Start race, which ends the practice session.",
+  "raceRules.readyToRace": "Pause menu, practice: label of the row holding the Start race button, once a field of AI cars is picked.",
+  "raceRules.startRace": "Pause menu, practice: button that starts the AI race set up above. Same words as the title menu's Start race."
 }

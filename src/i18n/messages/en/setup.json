@@ -82,7 +82,8 @@
     "capturing": "Press a controller button. Esc cancels; it stops after {seconds} s",
     "hint": "Press a slot, then the button you want. Gear up and gear down together select neutral.",
     "buttonMap": "Button map",
-    "hideMap": "Hide map"
+    "hideMap": "Hide map",
+    "gearForNeutral": "{button} stays on its gear: gear up and gear down together already select neutral. Press another button, or Esc"
   },
   "freeLook": {
     "title": "Look around"
@@ -270,7 +271,9 @@
       "lmdh": "LMDh prototype",
       "groupA": "Group A touring",
       "group4": "Group 4 Procar"
-    }
+    },
+    "customRotationHint": "Type the exact number from your wheel's own software, so the wheel on screen turns with yours",
+    "rotationExact": "Degrees"
   },
   "pedals": {
     "title": "Pedals",
@@ -299,7 +302,13 @@
     "add": "Add",
     "capturing": "Press a button on any device. Esc cancels; it stops after {seconds} s",
     "moved": "Btn {button} moved from {action}",
-    "movedHat": "D-pad {dir} moved from {action}"
+    "movedHat": "D-pad {dir} moved from {action}",
+    "boundAxis": "Axis {axis} {value}",
+    "boundAxisAria": "{action}: axis {axis} at {value}. Change",
+    "unbindAxis": "Unbind axis {axis} at {value} from {action}",
+    "movedAxis": "Axis {axis} {value} moved from {action}",
+    "neutralPaddles": "Both gear paddles together already select it. Bind a button here only if your rim has one for neutral",
+    "paddleForNeutral": "That paddle stays on its gear: both paddles together already select neutral. Press another button, or Esc"
   },
   "bridge": {
     "takenOver": "Taken over",

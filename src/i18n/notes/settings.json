@@ -441,5 +441,7 @@
   "profile.data.saveAll": "Button: download the file with the player's settings, progress and driver key. Short, it sits beside other small buttons.",
   "profile.data.loadAllTitle": "Title of the dialog shown after the player picks a Save all file to load.",
   "profile.data.loadAllConfirm": "Confirm button of that dialog: loads the file and starts the game again on it.",
-  "profile.data.loadAllBody": "Body of the dialog before loading a Save all file. \"Starts the game again\" = the page reloads."
+  "profile.data.loadAllBody": "Body of the dialog before loading a Save all file. \"Starts the game again\" = the page reloads.",
+  "rows.showFps.label": "Settings > Display > HUD: toggle for a small frames-per-second number shown while driving. Off by default.",
+  "rows.showFps.hint": "Hint under the Frame rate counter toggle: where the number appears."
 }

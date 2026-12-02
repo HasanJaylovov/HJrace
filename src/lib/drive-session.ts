@@ -100,6 +100,7 @@ import { CoolDown } from "@/lib/sim/cool-down";
 import { PodiumDirector, type PodiumView } from "@/lib/render/podium-shot";
 import { PreRaceShowDirector, type ShowGridRow } from "@/lib/render/pre-race-show";
 import { NameplateBadgeCache, OverheadNameplateProjector, type OverheadNameplatesSink } from "@/lib/render/overhead-nameplates";
+import { uiFrame } from "@/lib/display/ui-frame";
 import type { BadgeContext } from "@/lib/net/awards";
 import { isVehicleModelId } from "@/types/f1";
 import { GhostPlayer, LapRecorder } from "@/lib/sim/lap-recorder";
@@ -6067,7 +6068,8 @@ export class DriveSession {
           if (garageUp) showroomGarage.begin(carRig.root);
           postFx.render(drawDtS);
           showroomGarage.end();
-          virtualMirror.draw(screensNow ? screensNow.rects[1] : undefined);
+          // Top centre of the centre screen of three, or of the 32:9 frame the HUD sizes its bezel by
+          virtualMirror.draw(screensNow ? screensNow.rects[1] : (uiFrame() ?? undefined));
           startupMonitor?.end("render");
           if (captureWaiting) {
             const take = captureWaiting;

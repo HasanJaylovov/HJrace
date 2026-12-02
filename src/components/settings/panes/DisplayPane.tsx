@@ -17,6 +17,7 @@ import {
   driverBody,
   engineeringTelemetry,
   fieldOfView,
+  fpsCounter,
   frameRate,
   fullPodium,
   headMovement,
@@ -143,7 +144,7 @@ export function HudTab() {
     <>
       <HudLayoutCard />
       <HudPlacementCard />
-      <SettingsCard title={tx("title")} rows={[deltaBar, lapSummary, mirror, radar, playerNames, preRaceShow, fullPodium, raceEventCards, boardWidget, engineeringTelemetry, ...hudAdvanced]} />
+      <SettingsCard title={tx("title")} rows={[deltaBar, lapSummary, mirror, radar, playerNames, preRaceShow, fullPodium, raceEventCards, boardWidget, engineeringTelemetry, fpsCounter, ...hudAdvanced]} />
     </>
   );
 }

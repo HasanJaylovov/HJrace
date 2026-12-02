@@ -570,7 +570,11 @@
     "rulesApplies": "Applies from next start",
     "pitStops": "Pit stops",
     "pitStopsNone": "None",
-    "pitStopsHint": "Every car stops for new tyres. Worn tyres and damage can bring a car in anyway"
+    "pitStopsHint": "Every car stops for new tyres. Worn tyres and damage can bring a car in anyway",
+    "pickToSetUp": "Pick a field to set up an AI race. It starts when you press Start race",
+    "startWhenReady": "Set the race up, then press Start race. Practice ends then",
+    "readyToRace": "AI race",
+    "startRace": "Start race"
   },
   "raceSetup": {
     "change": "Change",

@@ -1,13 +1,13 @@
 "use client";
 
 import React, { useEffect, useRef, type MutableRefObject } from "react";
-import type { OverheadNameplateEntry, OverheadNameplatesSink } from "@/lib/render/overhead-nameplates";
+import { NAMEPLATE_ANCHOR_LIFT_PX, type OverheadNameplateEntry, type OverheadNameplatesSink } from "@/lib/render/overhead-nameplates";
 import { t as tr } from "@/i18n/runtime";
 import { perLanguage } from "./hud-format";
 
 const INITIAL_POOL_SIZE = 24;
 const MAX_POOL_SIZE = 64;
-const ANCHOR_LIFT_PX = 6;
+const ANCHOR_LIFT_PX = NAMEPLATE_ANCHOR_LIFT_PX;
 
 /** The fastest-lap chip and each place's "P3", built once per language: the pool writes them every frame */
 const words = perLanguage(() => ({ fastestLap: tr("hud.overheadNameplates.fastestLap"), ai: tr("common.badges.ai"), ranks: new Map<number, string>() }));

@@ -60,6 +60,7 @@ import { SplitGaps } from "./hud/SplitGaps";
 import { WeatherBadge, type WeatherHudState } from "./hud/WeatherBadge";
 import { FfbMeter } from "./hud/FfbMeter";
 import { LapSummary } from "./hud/LapSummary";
+import { FpsCounter } from "./hud/FpsCounter";
 import { RaceResults } from "./hud/RaceResults";
 import { RaceControlBanner } from "./hud/RaceControlBanner";
 import { FinalLapNotice } from "./hud/FinalLapNotice";
@@ -1145,6 +1146,9 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
 
       {/* Portalled to the page: places itself bottom right over the MFD and dash, top centre on touch */}
       {props.lapSummary ? <LapSummary {...props.lapSummary} /> : null}
+
+      {/* Settings > Display > HUD: the frame rate, top right */}
+      {hud?.showFps ? <FpsCounter /> : null}
 
       {props.touchControls && touchCar ? (
         <div className="pointer-events-auto">

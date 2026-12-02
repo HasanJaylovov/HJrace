@@ -1486,7 +1486,8 @@
         "tcOff": "TC Off",
         "abs": "ABS {level}",
         "absOff": "ABS Off",
-        "bias": "BB {bias}"
+        "bias": "BB {bias}",
+        "tcDials": "TC1 {level} · TC2 {cut}"
       }
     },
     "pit": {
@@ -1590,5 +1591,14 @@
       "position": "P{position}/{fieldSize}",
       "laps": "{count, plural, one {# lap} other {# laps}}"
     }
+  },
+  "fps": {
+    "value": "{fps} FPS",
+    "label": "Frame rate"
+  },
+  "seatPrompt": {
+    "text": "Seat too high, too far, or the view too wide? Hold <b>{key}</b> to move the seat and set the field of view.",
+    "adjust": "Adjust seat",
+    "dismiss": "Not now"
   }
 }

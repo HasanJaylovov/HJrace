@@ -8,8 +8,15 @@ import {
   NAMEPLATE_FADE_START_M,
   NAMEPLATE_MAX_DISTANCE_M,
   NAMEPLATE_ROOF_OFFSET_M,
+  NAMEPLATE_ANCHOR_LIFT_PX,
+  NAMEPLATE_MAX_LIFTS,
+  NAMEPLATE_MAX_SHOWN,
+  NAMEPLATE_ROW_PX,
   NameplateBadgeCache,
   OverheadNameplateProjector,
+  declutterNameplates,
+  nameplateWidthPx,
+  type OverheadNameplateEntry,
   formatNameplateBadges,
   nameplateLabel,
   nameplateOpacity,
@@ -310,6 +317,123 @@ check("formatNameplateBadges orders badges canonically with concise codes and co
   assert.deepEqual(formatNameplateBadges(classBadges, { scope: "vehicle", vehicle: "lc26" }), ["FL×2", "OG"]);
   assert.deepEqual(formatNameplateBadges(classBadges, { scope: "class", classId: "gt3" }), ["OG"]);
 });
+
+// ---- De-overlap (#21): names piled up on the grid and in packs
+function cockpitCamera(w = VIEW_W, h = VIEW_H): THREE.PerspectiveCamera {
+  const cam = new THREE.PerspectiveCamera(55, w / h, 0.12, 5000);
+  cam.position.set(1.25, 1.05, 0);
+  cam.lookAt(1.25, 1.05, -100);
+  cam.updateProjectionMatrix();
+  cam.updateMatrixWorld();
+  return cam;
+}
+/** The player at the back of a 20-car grid: 19 cars ahead, two by two, 8 m apart and 2.5 m either side */
+function gridAhead(): NameplatePeerInput[] {
+  const out: NameplatePeerInput[] = [];
+  for (let slot = 1; slot <= 19; slot++) {
+    out.push(peer({ peerId: `car${String(slot).padStart(2, "0")}`, name: `Driver ${String(slot).padStart(2, "0")}`, position: { x: slot % 2 ? -1.25 : 1.25, y: 0, z: -8 * (20 - slot) } }));
+  }
+  return out;
+}
+function overlaps(list: readonly OverheadNameplateEntry[]): string[] {
+  const bad: string[] = [];
+  for (let i = 0; i < list.length; i++) {
+    for (let j = i + 1; j < list.length; j++) {
+      const a = list[i];
+      const b = list[j];
+      const ax = nameplateWidthPx(a) / 2;
+      const bx = nameplateWidthPx(b) / 2;
+      const aBottom = a.y - NAMEPLATE_ANCHOR_LIFT_PX;
+      const bBottom = b.y - NAMEPLATE_ANCHOR_LIFT_PX;
+      const sideBySide = a.x + ax <= b.x - bx || b.x + bx <= a.x - ax;
+      const stacked = aBottom <= bBottom - NAMEPLATE_ROW_PX || bBottom <= aBottom - NAMEPLATE_ROW_PX;
+      if (!sideBySide && !stacked) bad.push(`${a.peerId}/${b.peerId}`);
+    }
+  }
+  return bad;
+}
+
+check("a 20-car grid from the back: no two names cover each other, at most the cap, nearest kept", () => {
+  for (const [w, h] of [[1280, 720], [1920, 1080], [5120, 1440], [3840, 1080], [390, 844]] as const) {
+    const cam = cockpitCamera(w, h);
+    const res = new OverheadNameplateProjector().project(gridAhead(), cam, w, h);
+    assert.deepEqual(overlaps(res), [], `${w}x${h}`);
+    assert.ok(res.length > 0 && res.length <= NAMEPLATE_MAX_SHOWN, `${w}x${h}: ${res.length}`);
+    // The two nearest cars on screen keep their names, the nearest on its own spot
+    const plain = projectNameplatesRaw(gridAhead(), cam, w, h);
+    const nearest = [...plain.values()].sort((a, b) => a.distanceM - b.distanceM).slice(0, 2);
+    assert.equal(nearest.length, 2, `${w}x${h}: two cars on screen`);
+    for (const { peerId: id } of nearest) assert.ok(res.some((e) => e.peerId === id), `${w}x${h}: ${id} named`);
+    assert.equal(res.find((e) => e.peerId === nearest[0].peerId)!.y, nearest[0].y, `${w}x${h}: the nearest is not lifted`);
+  }
+});
+
+check("a pack ahead: covered names lift a row or two, never past the limit, and the nearest stays on its car", () => {
+  const cam = makeCamera();
+  const pack = [0, 1, 2, 3, 4, 5].map((i) => peer({ peerId: `p${i}`, name: `Driver 0${i}`, position: { x: (i % 3) - 1, y: 2 - NAMEPLATE_ROOF_OFFSET_M, z: -40 - i * 1.5 } }));
+  const plain = projectNameplatesRaw(pack, cam, VIEW_W, VIEW_H);
+  const res = new OverheadNameplateProjector().project(pack, cam, VIEW_W, VIEW_H);
+  assert.deepEqual(overlaps(res), []);
+  assert.equal(res[0].peerId, "p0");
+  assert.equal(res[0].y, plain.get("p0")!.y);
+  for (const e of res) {
+    const lift = (plain.get(e.peerId)!.y - e.y) / NAMEPLATE_ROW_PX;
+    assert.ok(Number.isInteger(Math.round(lift * 1e6) / 1e6) && lift >= 0 && lift <= NAMEPLATE_MAX_LIFTS, `${e.peerId} lift ${lift}`);
+  }
+  assert.ok(res.length < pack.length, "a pack too tight for every name drops the farthest");
+  assert.ok(res.every((e) => e.opacity > 0));
+});
+
+check("a lone car and cars far apart are left exactly where they were", () => {
+  const cam = makeCamera();
+  const spread = [peer({ peerId: "a", position: { x: -12, y: 0.45, z: -30 } }), peer({ peerId: "b", position: { x: 12, y: 0.45, z: -30 } }), peer({ peerId: "c", position: { x: 0, y: 0.45, z: -60 } })];
+  const plain = projectNameplatesRaw(spread, cam, VIEW_W, VIEW_H);
+  const res = new OverheadNameplateProjector().project(spread, cam, VIEW_W, VIEW_H);
+  assert.equal(res.length, 3);
+  for (const e of res) assert.equal(e.y, plain.get(e.peerId)!.y);
+});
+
+check("two cars side by side trading a metre don't swap which name is lifted every frame", () => {
+  const cam = makeCamera();
+  const projector = new OverheadNameplateProjector();
+  const at = (aZ: number, bZ: number) => [
+    peer({ peerId: "a", name: "Driver 01", position: { x: -0.3, y: 0.45, z: aZ } }),
+    peer({ peerId: "b", name: "Driver 02", position: { x: 0.3, y: 0.45, z: bZ } }),
+  ];
+  const first = projector.project(at(-50, -51), cam, VIEW_W, VIEW_H);
+  const onCar = first[0].peerId;
+  assert.equal(onCar, "a");
+  // b edges ahead by a metre: a keeps its spot (within the sticky margin), then b takes it once clearly nearer
+  const second = projector.project(at(-50, -49), cam, VIEW_W, VIEW_H);
+  assert.equal(second[0].peerId, "a");
+  const third = projector.project(at(-50, -45), cam, VIEW_W, VIEW_H);
+  assert.equal(third[0].peerId, "b");
+});
+
+check("past the cap only the nearest names show", () => {
+  const cam = makeCamera();
+  const wide = Array.from({ length: 30 }, (_, i) => peer({ peerId: `w${String(i).padStart(2, "0")}`, driverCode: "W", position: { x: (i - 15) * 5, y: 0.45, z: -60 - i } }));
+  const res = new OverheadNameplateProjector().project(wide, cam, VIEW_W, VIEW_H);
+  assert.ok(res.length <= NAMEPLATE_MAX_SHOWN);
+  const farthestShown = Math.max(...res.map((e) => e.distanceM));
+  const raw = projectNameplatesRaw(wide, cam, VIEW_W, VIEW_H);
+  const nearerHidden = [...raw.values()].filter((e) => e.distanceM < farthestShown && !res.some((r) => r.peerId === e.peerId));
+  assert.deepEqual(nearerHidden.map((e) => e.peerId), [], "a nearer name is never dropped for a farther one unless it was covered");
+});
+
+check("de-overlap works on any list and leaves an empty one alone", () => {
+  assert.deepEqual(declutterNameplates([]), []);
+  const one: OverheadNameplateEntry = { peerId: "x", label: "X", driverCode: "X", isAiPeer: false, x: 10, y: 10, distanceM: 5, opacity: 1, podium: null, fastestLap: false, rank: null };
+  assert.equal(declutterNameplates([one])[0].y, 10);
+  assert.ok(nameplateWidthPx({ ...one, label: "A very long driver name indeed, past the cap", rank: 12, podium: null, fastestLap: true, badges: ["G×2"] }) > nameplateWidthPx(one));
+});
+
+/** The projection before de-overlap, by peer id: each car's own spot */
+function projectNameplatesRaw(peers: readonly NameplatePeerInput[], cam: THREE.Camera, w: number, h: number): Map<string, OverheadNameplateEntry> {
+  const out = new Map<string, OverheadNameplateEntry>();
+  for (const p of peers) for (const e of projectNameplates([p], cam, w, h)) out.set(e.peerId, e);
+  return out;
+}
 
 async function runAsyncChecks() {
   // NameplateBadgeCache batch-fetches unseen human peers once, skips AI/ghost, and serves cached codes to projector

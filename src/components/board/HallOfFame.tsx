@@ -49,6 +49,8 @@ export interface HallOfFameProps {
   refreshKey?: number;
   /** Opens a track & car board when a driver's record is tapped inside the FL popover */
   onOpenBoard?: (trackId: string, vehicle: VehicleModelId) => void;
+  /** A heading over the cards with this line under it, saying what the Hall of Fame holds (BoardKindNote) */
+  description?: React.ReactNode;
 }
 
 const humanize = (id: string): string => id.replace(/[_-]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
@@ -236,7 +238,7 @@ const RecordHoldersCard: React.FC<{
   );
 };
 
-export const HallOfFame: React.FC<HallOfFameProps> = ({ circuitName, carName, driverName = "", refreshKey = 0, onOpenBoard }) => {
+export const HallOfFame: React.FC<HallOfFameProps> = ({ circuitName, carName, driverName = "", refreshKey = 0, onOpenBoard, description }) => {
   const tx = useTranslations("board.hallOfFame");
   const [reload, setReload] = useState(0);
   const [state, setState] = useState<{ data: HallOfFameAnswer | null; loading: boolean; error: boolean }>({
@@ -264,7 +266,7 @@ export const HallOfFame: React.FC<HallOfFameProps> = ({ circuitName, carName, dr
 
   if (state.loading && !state.data) {
     return (
-      <Card title={tx("title")} bodyClassName="gap-3">
+      <Card title={tx("title")} description={description} bodyClassName="gap-3">
         <BoardSkeleton rows={4} label={tx("loading")} />
       </Card>
     );
@@ -272,7 +274,7 @@ export const HallOfFame: React.FC<HallOfFameProps> = ({ circuitName, carName, dr
 
   if (state.error && !state.data) {
     return (
-      <Card title={tx("title")} bodyClassName="gap-3">
+      <Card title={tx("title")} description={description} bodyClassName="gap-3">
         <BoardError onRetry={() => setReload((n) => n + 1)}>{tx("loadFailed")}</BoardError>
       </Card>
     );
@@ -283,7 +285,7 @@ export const HallOfFame: React.FC<HallOfFameProps> = ({ circuitName, carName, dr
   const hasEvents = Boolean(data && data.events.length > 0);
   if (!data || (!hasEvents && !hasRecords)) {
     return (
-      <Card title={tx("title")} bodyClassName="gap-3">
+      <Card title={tx("title")} description={description} bodyClassName="gap-3">
         <EmptyState icon={<Icon name="challenge" size="lg" />}>{tx("empty")}</EmptyState>
       </Card>
     );
@@ -297,6 +299,12 @@ export const HallOfFame: React.FC<HallOfFameProps> = ({ circuitName, carName, dr
 
   return (
     <div className="flex flex-col gap-3">
+      {description ? (
+        <div className="flex min-w-0 flex-col gap-1">
+          <h3 className="lc-h3 m-0">{tx("title")}</h3>
+          {description}
+        </div>
+      ) : null}
       {hasRecords ? (
         <RecordHoldersCard
           recordHolders={data.recordHolders}

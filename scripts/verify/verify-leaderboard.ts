@@ -41,12 +41,13 @@ import {
   parseBoardFilterPrefs,
   saveBoardFilterPrefs,
 } from '../../src/lib/net/board-client';
-import { VEHICLE_MODEL_IDS } from '../../src/types/f1';
+import { VEHICLE_MODEL_IDS, type VehicleModelId } from '../../src/types/f1';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { handleApi } from '../../cloudflare/api/index';
-import { BOARD_UNREACHABLE, BOARD_UNREACHABLE_GAVE_UP, boardKeyOf, loadBoardBest, loadChallengeBest, MOD_LAP, OLDER_PHYSICS_LAP, parseRemoteBoard, saveBoardBest, saveChallengeBest } from '../../src/lib/net/leaderboard';
+import { BOARD_UNREACHABLE, BOARD_UNREACHABLE_GAVE_UP, LAP_REFUSED, lapRefusal, boardKeyOf, loadBoardBest, loadChallengeBest, MOD_LAP, OLDER_PHYSICS_LAP, parseRemoteBoard, saveBoardBest, saveChallengeBest } from '../../src/lib/net/leaderboard';
 import { BOARD_SENTENCES, boardWords } from '../../src/lib/net/board-words';
+import { pinOwnRow } from '../../src/lib/net/board-client';
 import { bindText } from '../../src/lib/text';
 import { challengePlaceLabel, challengeTarget } from '../../src/lib/net/challenge-target';
 import { BANNED, boardDeps, driverNameKey, isBanned, listLaps, lookupDriver, OLDER_PHYSICS, renameDriver, sha256Hex, submitLap, type BoardDeps } from '../../cloudflare/api/board';
@@ -63,7 +64,7 @@ import { challengeOf } from '../../src/lib/net/board-queue';
 import { factoryTuner, putFactoryTuner, putFixedAero, runsFixedSetup, timeTrialRulesFor, weeklyTimeOfDay, weekTimeHeld } from '../../src/lib/sim/time-trial';
 import { holdTimeTrialSettings, timeTrialConditions, timeTrialLockOf } from '../../src/lib/sim/time-trial-lock';
 import { DEFAULT_SESSION_CONDITIONS, TIME_OF_DAY_HOURS, WeatherState } from '../../src/lib/sim/weather';
-import { targetAfterUpload, trialLapMiss, trialUploadOf } from '../../src/lib/net/challenge-upload';
+import { targetAfterUpload, trialLapMiss, trialUploadOf, TRIAL_BOARD_OFF, TRIAL_LAP_AUTOPILOT, TRIAL_LAP_LIMITS, TRIAL_LAP_WALL, trialLapSkipped, trialOfLap } from '../../src/lib/net/challenge-upload';
 import { DEFAULT_PLAYER_SETTINGS } from '../../src/lib/settings/player-settings';
 import type { LiveTunerPatch, LiveTunerState } from '../../src/types/f1';
 import type { SimulatorCar } from '../../src/lib/sim/simulator-car';
@@ -1332,7 +1333,7 @@ async function main(): Promise<void> {
     const rec = lap as LapRecording;
     const unknown = checkLap({ ...rec, trackId: 'made_up_circuit' });
     const marked = checkLap({ ...rec, mod: true });
-    const sent = [BOARD_UNREACHABLE, BOARD_UNREACHABLE_GAVE_UP, OLDER_PHYSICS_LAP, MOD_LAP, OLDER_PHYSICS, BANNED, unknown.ok ? '' : unknown.error, marked.ok ? '' : marked.error];
+    const sent = [BOARD_UNREACHABLE, BOARD_UNREACHABLE_GAVE_UP, OLDER_PHYSICS_LAP, MOD_LAP, LAP_REFUSED, OLDER_PHYSICS, BANNED, unknown.ok ? '' : unknown.error, marked.ok ? '' : marked.error];
     const missing = sent.filter((s) => !Object.hasOwn(BOARD_SENTENCES, s));
     check('board words: the game\'s and the Worker\'s lap answers each have a message', missing.length === 0, missing.join(' | '));
     // A recording whose samples don't agree: every reason the game gives before uploading (lap-plausibility.ts, read from
@@ -1346,7 +1347,7 @@ async function main(): Promise<void> {
       plausibility.length >= 5 && untranslated.length === 0,
       `${plausibility.length} reasons; ${untranslated.join(' | ')}`,
     );
-    const sources = ['src/lib/net/leaderboard.ts', 'cloudflare/api/board.ts', 'cloudflare/api/lap-check.ts', 'src/lib/net/name-filter.ts', 'src/lib/net/weekly-challenge.ts', 'src/lib/sim/lap-plausibility.ts']
+    const sources = ['src/lib/net/leaderboard.ts', 'src/lib/net/challenge-upload.ts', 'cloudflare/api/board.ts', 'cloudflare/api/index.ts', 'cloudflare/api/lap-check.ts', 'src/lib/net/name-filter.ts', 'src/lib/net/weekly-challenge.ts', 'src/lib/sim/lap-plausibility.ts']
       .map((f) => readFileSync(join(process.cwd(), f), 'utf8'))
       .join('\n');
     const stale = Object.keys(BOARD_SENTENCES).filter((s) => !sources.includes(s));
@@ -1358,6 +1359,21 @@ async function main(): Promise<void> {
         boardWords('Missing driver key. Reload the game and try again') === '[game.account.server.missingKey]' &&
         boardWords('Body is not valid JSON') === 'Body is not valid JSON' &&
         boardWords(null) === null,
+    );
+    // #9: a German lap card said "The lap board had a problem, try again in a moment". Every answer the Worker gives on
+    // the boards' routes has a message, and any refusal the game has no words for reaches the card as its own sentence
+    const workerSource = readFileSync(join(process.cwd(), 'cloudflare/api/index.ts'), 'utf8');
+    const boardRoutes = ['The lap board had a problem. Try again in a moment', 'The lap boards are off', 'Too many requests, try again later', 'Too many requests', 'Origin not allowed', 'Not faster than your best lap'];
+    const warn = console.warn;
+    console.warn = () => {};
+    const refusals = [lapRefusal('Invalid setup', 400), lapRefusal('Lap time does not match the samples', 400), lapRefusal(null, 502), lapRefusal('The lap board had a problem. Try again in a moment', 500), lapRefusal('Missing driver key. Reload the game and try again', 401)];
+    console.warn = warn;
+    check(
+      'board words: the Worker\'s answers on the boards\' routes each have a message; an unknown refusal becomes one the card can say',
+      boardRoutes.every((s) => Object.hasOwn(BOARD_SENTENCES, s) && (workerSource.includes(s) || s === 'Not faster than your best lap')) &&
+        refusals[0] === LAP_REFUSED && refusals[1] === LAP_REFUSED && refusals[2] === LAP_REFUSED &&
+        refusals[3] === 'The lap board had a problem. Try again in a moment' && refusals[4] === 'Missing driver key. Reload the game and try again',
+      JSON.stringify(refusals)
     );
     // The board picker's names go through the game's words too (they were built in English in code once)
     check(
@@ -1640,6 +1656,59 @@ async function main(): Promise<void> {
         t2.bestMs === 59_900 && t2.leaderMs === 59_900 && t2.rank === 1 && t2.permanent === true &&
         t3.gapAboveMs === 120,
       JSON.stringify({ t0, t1, t2, t3 })
+    );
+  }
+
+  {
+    // #9: a clean-looking lap of the weekly left the time trial panel at "no time" without a word. Each lap that is
+    // never sent now says why, in words the panel has in every language
+    const clean = { valid: true, wallContact: false, autopilot: false };
+    const said = [
+      trialLapSkipped({ ...clean, valid: false }, false),
+      trialLapSkipped({ ...clean, valid: false, wallContact: true }, false),
+      trialLapSkipped({ ...clean, autopilot: true }, false),
+      trialLapSkipped(clean, true),
+    ];
+    const reasons = said.map((u) => (u && u.state === 'notEligible' ? u.reason : ''));
+    const chang = { trackId: 'chang', vehicle: 'mtr-496r' as VehicleModelId };
+    check(
+      'time trial: a lap that is never sent says why (track limits, the wall, the autopilot, mod content), a clean one goes on',
+      reasons[0] === TRIAL_LAP_LIMITS && reasons[1] === TRIAL_LAP_WALL && reasons[2] === TRIAL_LAP_AUTOPILOT && reasons[3] === MOD_LAP &&
+        trialLapSkipped(clean, false) === null &&
+        [...reasons, TRIAL_BOARD_OFF].every((r) => Object.hasOwn(BOARD_SENTENCES, r)),
+      JSON.stringify(said)
+    );
+    check(
+      'time trial: a lap belongs to the trial driven on its circuit in its car only',
+      trialOfLap(chang, { trackId: 'chang', vehicle: 'mtr-496r' as VehicleModelId }) === chang &&
+        trialOfLap(chang, { trackId: 'chang', vehicle: 'lc26' as VehicleModelId }) === null &&
+        trialOfLap(chang, { trackId: 'vir', vehicle: 'mtr-496r' as VehicleModelId }) === null &&
+        trialOfLap(null, { trackId: 'chang', vehicle: 'mtr-496r' as VehicleModelId }) === null
+    );
+    // The silent returns in the lap's path each tell the panel now (LibreCorsaSimulator.tsx onLapCompleted)
+    const sim = readFileSync(join(process.cwd(), 'src/components/LibreCorsaSimulator.tsx'), 'utf8');
+    check(
+      'time trial: not faster, a board that is off and a failed save each reach the panel',
+      sim.includes('return tell?.({ state: "notFaster" })') &&
+        sim.includes('return tell?.({ state: "failed", reason: TRIAL_BOARD_OFF, waiting: false })') &&
+        sim.includes('if (lapTrial && skipped) showTrialUpload(lapTrial.id, recording, skipped)') &&
+        sim.includes('if (lapTrial && !skipped) showTrialUpload(lapTrial.id, recording, { state: "failed", reason: null, waiting: false })')
+    );
+  }
+
+  {
+    // #9: a board shows its top 20; a player further down gets their own place and best pinned under it, after a gap
+    const top = Array.from({ length: 20 }, (_, i) => ({ rank: i + 1, mine: false as boolean | undefined, gapBefore: undefined as boolean | undefined }));
+    const pinned = pinOwnRow(top, { rank: 412, mine: undefined, gapBefore: undefined });
+    const next = pinOwnRow(top, { rank: 21, mine: undefined, gapBefore: undefined });
+    const inTop = pinOwnRow(top.map((r) => (r.rank === 7 ? { ...r, mine: true } : r)), { rank: 7, mine: undefined, gapBefore: undefined });
+    const above = pinOwnRow(top.map((r) => ({ ...r, rank: r.rank + 40 })), { rank: 12, mine: undefined, gapBefore: undefined });
+    check(
+      'board: the player below the rows shown is pinned at the bottom after a gap; in the rows, above them or without a place they are not',
+      pinned.length === 21 && pinned[20].rank === 412 && pinned[20].mine === true && pinned[20].gapBefore === true &&
+        next.length === 21 && next[20].gapBefore === false &&
+        inTop.length === 20 && above.length === 20 && pinOwnRow(top, null).length === 20,
+      JSON.stringify(pinned[20])
     );
   }
 
