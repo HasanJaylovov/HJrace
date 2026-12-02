@@ -360,6 +360,7 @@ function suspensions(v: ChassisVariant, r: ReturnType<typeof ride>): Suspensions
       rollCentreHeight: 0.0535,
       // [spec ARB FRONT]
       arb: 10_000,
+      camberComplianceDegPerKN: 0.07,
       hardpoints: [
         [0.42, 0.1013, 0.055],
         [0.29, 0.0618, -0.201],
@@ -385,6 +386,9 @@ function suspensions(v: ChassisVariant, r: ReturnType<typeof ride>): Suspensions
       rollCentreHeight: v.rearRollCentre,
       // [spec ARB REAR]
       arb: 6000,
+      camberComplianceDegPerKN: 0.07,
+      latToeComplianceDegPerKN: 0.035,
+      longToeComplianceDegPerKN: 0.04,
       hardpoints: [
         [0.40341, 0.1748, 0.8879],
         [0.45321, 0.1584, 0.0524],

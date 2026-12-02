@@ -470,6 +470,7 @@ const SUSPENSIONS: SuspensionsData = {
     droopTravel: 0.015,
     rollCentreHeight: FRONT_KIN.rollCentreHeight,
     arb: ARB_RATE.front,
+    camberComplianceDegPerKN: 0.025,
     hardpoints: FRONT_HARDPOINTS,
   },
   rear: {
@@ -490,6 +491,9 @@ const SUSPENSIONS: SuspensionsData = {
     droopTravel: 0.024,
     rollCentreHeight: REAR_KIN.rollCentreHeight,
     arb: ARB_RATE.rear,
+    camberComplianceDegPerKN: 0.025,
+    latToeComplianceDegPerKN: 0.015,
+    longToeComplianceDegPerKN: 0.01,
     hardpoints: REAR_HARDPOINTS,
   },
   dampers_controller: {

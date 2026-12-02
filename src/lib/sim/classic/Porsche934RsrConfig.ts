@@ -306,6 +306,7 @@ const SUSPENSIONS: SuspensionsData = {
     rollCentreHeight: 0.0443,
     // [spec ARB FRONT]
     arb: 28_000,
+    camberComplianceDegPerKN: 0.09,
     hardpoints: [
       [VIRTUAL_ARM[0], VIRTUAL_ARM[1], Number((STRUT_CAR[2] + 0.15).toFixed(4))],
       [VIRTUAL_ARM[0], VIRTUAL_ARM[1], Number((STRUT_CAR[2] - 0.15).toFixed(4))],
@@ -335,6 +336,9 @@ const SUSPENSIONS: SuspensionsData = {
     rollCentreHeight: 0.0438,
     // [spec ARB REAR]
     arb: 13_500,
+    camberComplianceDegPerKN: 0.08,
+    latToeComplianceDegPerKN: 0.04,
+    longToeComplianceDegPerKN: 0.05,
     hardpoints: [
       [0.32221, 0.11247, 0.12655],
       [0.32221, 0.10666, -0.20708],

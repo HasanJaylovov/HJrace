@@ -263,7 +263,7 @@ const NO_DAMPER = damper(0, 0, 0, 0);
  * wishbone points [data] plus a tie rod (front) or toe link (rear) that this engine's solver needs and the data does
  * not have, laid beside the upper wishbone so it adds next to no bump steer [est]
  */
-function axle(a: Lc26AxleSuspension, tyreRadius: number, link: [[number, number, number], [number, number, number]]): SuspensionsData['front'] {
+function axle(a: Lc26AxleSuspension, tyreRadius: number, link: [[number, number, number], [number, number, number]], isRear = false): SuspensionsData['front'] {
   return {
     type: 'SuspensionType_DoubleWishbone',
     actuation: 'push_rod',
@@ -275,6 +275,8 @@ function axle(a: Lc26AxleSuspension, tyreRadius: number, link: [[number, number,
     droopTravel: a.droopTravel,
     rollCentreHeight: Number(computeRollCentreHeight(a, tyreRadius).toFixed(4)),
     arb: a.arbRate,
+    camberComplianceDegPerKN: 0.025,
+    ...(isRear ? { latToeComplianceDegPerKN: 0.015, longToeComplianceDegPerKN: 0.01 } : {}),
     hardpoints: [...a.hardpoints.map((p) => [p[0], p[1], p[2]] as [number, number, number]), ...link],
   };
 }
@@ -284,11 +286,11 @@ function suspensionData(F: Lc26AxleSuspension, R: Lc26AxleSuspension, frontRadiu
     front: axle(F, frontRadius, [
       [F.hardpoints[0][0], F.hardpoints[0][1], 0.08],
       [F.hardpoints[4][0], F.hardpoints[4][1], 0.08],
-    ]),
+    ], false),
     rear: axle(R, rearRadius, [
       [R.hardpoints[1][0], R.hardpoints[1][1], -0.06],
       [R.hardpoints[4][0], R.hardpoints[4][1], -0.06],
-    ]),
+    ], true),
     dampers_controller: {
       front: {
         base: damper(F.damper.bumpSlow, F.damper.bumpFast, F.damper.reboundSlow, F.damper.reboundFast),
