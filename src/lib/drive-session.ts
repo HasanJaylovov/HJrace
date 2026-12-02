@@ -461,6 +461,8 @@ const LINK_WAIT_MAX_MS = 30_000;
  * that failed or is crawling) the frames take the sky's programs as before
  */
 const SKY_ARRIVAL_WAIT_MS = 15_000;
+/** The warm-up's programs' first uses ahead of its draws: one piece's time before the page gets a frame (ms) */
+const FIRST_USES_BUDGET_MS = 24;
 /** How long the warm-up waits for the physical sky's precompute after its own work is done (ms) */
 const SKY_WARMUP_WAIT_MS = 1000;
 /**
@@ -5536,6 +5538,18 @@ export class DriveSession {
         });
     };
     /**
+     * WebGL: the programs' first uses (three's uniforms' lookup) before the draws that need them, a frame-sized piece
+     * at a time (compile-slices.ts firstUsesAhead), once their links are done (a program the frames made meanwhile, the
+     * sky's, may still be linking). A first use waits for the GPU process to catch up: done in a draw, it waited there
+     * for the GPU pipelines of the draws queued before it (2 s in one task on a first visit's probe turn)
+     */
+    const firstUsesBeforeDraws = async (programs: readonly LinkingProgram[], stop: () => boolean): Promise<void> => {
+      if (prepared || !parallelLinks || !leverOn("firstuse")) return;
+      await linksDone(programs, stop);
+      const live = () => new Set<unknown>(programList());
+      await firstUsesAhead(programs.filter((p): p is LinkingProgram & { getUniforms(): unknown } => typeof p.getUniforms === "function"), live, stop, undefined, FIRST_USES_BUDGET_MS);
+    };
+    /**
      * Behind the opaque loading screen: upload the textures of everything shown, give the reflection probe its first
      * turn, then draw one full frame through the composer, so the shadow-map and post-processing programs and every
      * vertex buffer are ready before the first visible frame instead of stalling it. Handed to the GPU in pieces, each
@@ -5568,7 +5582,9 @@ export class DriveSession {
           const before = new Set(programList());
           compileDrawn(renderer, draw);
           compileDrawn(renderer, draw);
-          await linksDone(programList().filter((p) => !before.has(p)), stop);
+          const made = programList().filter((p) => !before.has(p));
+          await linksDone(made, stop);
+          await firstUsesBeforeDraws(made, stop);
           if (skyKey() === key) break;
         }
       };
@@ -5662,6 +5678,8 @@ export class DriveSession {
         // target), so they compile here, not on lap one
         enter("probe");
         await compilesDone();
+        if (stop()) return;
+        await firstUsesBeforeDraws(programList(), stop);
         if (stop()) return;
         // WebGPU: with the hidden parts shown (the parked opponents' blur discs: a car near the player's at speed
         // draws its own, and the probe's view built them in the race otherwise)
