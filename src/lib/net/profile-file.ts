@@ -21,11 +21,13 @@ export const MAX_PROFILE_FILE_BYTES = 4 * 1024 * 1024;
 
 /**
  * This device's keys that belong with the settings: the settings' migration marks (without them the next load would
- * migrate the moved settings a second time and flip the wheel's force), the first-run mark (a player bringing their
- * settings has been through setup), and the player's own rules kept while a challenge or a career round had its own
+ * migrate the moved settings a second time and flip the wheel's force), the player's own rules kept while a challenge
+ * or a career round had its own (put back over the settings at the next start), the first-run mark (a player bringing
+ * their settings has been through setup) and the controller's vibration. A file with the settings and without one of
+ * the first three takes it off here too: the settings it brings stand on their own.
  */
-const PAIRED_WITH_SETTINGS: readonly string[] = [FFB_POLARITY_V2_KEY, SPOTTER_DEFAULT_OFF_V2_KEY];
-const PAIRED: readonly string[] = [...PAIRED_WITH_SETTINGS, ONBOARDED_STORAGE_KEY, "librecorsa.ownRules", "bugesera.rumble"];
+const PAIRED_WITH_SETTINGS: readonly string[] = [FFB_POLARITY_V2_KEY, SPOTTER_DEFAULT_OFF_V2_KEY, "librecorsa.ownRules"];
+const PAIRED: readonly string[] = [...PAIRED_WITH_SETTINGS, ONBOARDED_STORAGE_KEY, "bugesera.rumble"];
 
 /** Whether a file may carry (and write) this key */
 export const profileKeyAllowed = (key: string): boolean => classifyKey(key) === "synced" || PAIRED.includes(key);
@@ -66,7 +68,8 @@ export function profileFileBody(entries: Record<string, string>, name: string, c
 /**
  * The entries a file's `entries` field may write, or null when it isn't one: string values only, keys the file may
  * carry only. A file with the settings and without a migration mark is a save from before that migration: the mark
- * is taken off here too (null), so this device migrates the settings as the other would have.
+ * is taken off here too (null), so this device migrates the settings as the other would have. The same for the
+ * player's own rules: without them in the file, this device's would be put back over the settings the file brings.
  */
 export function readProfileEntries(raw: unknown): Record<string, string | null> | null {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;

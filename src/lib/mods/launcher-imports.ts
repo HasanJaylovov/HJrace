@@ -208,8 +208,11 @@ function launcherIdentity(): Promise<LauncherIdentity | null> {
 /** Whether the game runs in the desktop app (any release of it), whose storage is its own and starts empty */
 export const desktopApp = (): Promise<boolean> => launcherIdentity().then((id) => id !== null);
 
-/** desktopApp() for code that can't wait: false until the launcher has been asked and has answered */
-export const inDesktopApp = (): boolean => knownInApp;
+/** desktopApp() for code that can't wait: false until the launcher has answered (the first call asks it) */
+export const inDesktopApp = (): boolean => {
+  void launcherIdentity();
+  return knownInApp;
+};
 
 export function launcherPresence(): Promise<LauncherPresence> {
   return launcherIdentity().then((id) => (id?.imports !== true ? "none" : id.session === true ? "session" : "no-session"));

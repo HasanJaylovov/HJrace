@@ -184,7 +184,7 @@ Steering, pedals and buttons come through the browser's Gamepad API, so any whee
   - cmd: `set "FFB_ALLOW_ORIGIN=https://librecorsa.org"`, then `npm run ffb`
   - macOS / Linux (telemetry only): `FFB_ALLOW_ORIGIN=https://librecorsa.org npm run ffb`
 
-  The bridge reads the origin the way a browser sends it, so a trailing slash, a path or upper case are fine, and it logs the origins it allows. If it says the wheel is busy, another program holds the wheel's force feedback: another sim, the wheel's own software, or a browser tab driving it under **Force feedback → Connection → Browser connection**. Close it and the bridge tries again by itself. If **Test direction** pulls left first, turn on **Invert**: some direct-drive bases take DirectInput's direction the other way round.
+  The bridge reads the origin the way a browser sends it, so a trailing slash, a path or upper case are fine, and it logs the origins it allows. If it says the wheel is busy, another program holds the wheel's force feedback: another sim, the wheel's own software, or a browser tab driving it under **Force feedback → Connection → Browser connection**. Close it and the bridge tries again by itself. If **Test direction** pulls left first, turn on **Invert**.
 
 Tested means force feedback is confirmed on the wheel, by the maintainer or a player's report. Everything else is what the code should do, not a promise:
 

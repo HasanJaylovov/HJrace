@@ -2,10 +2,12 @@
  * Checks the Save all file (src/lib/net/profile-file.ts) and its import (driver-key.ts importDriverKeyFile): which keys
  * it carries and which stay on the device, that a file can write nothing else, that a refused write puts everything
  * back, that a save made before the settings' migrations takes their marks off, a round trip from one storage to
- * another, and the import of key files and Save all files (key only, no key, an unknown version, a bad key, a key file
- * larger than older builds read).
+ * another, the import of key files and Save all files (key only, no key, an unknown version, a bad key, a key file
+ * larger than older builds read), and the name-taken sentence in the desktop app.
  * Run: node scripts/verify/run-verify.mjs profile-file
  */
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import type { StorageLike } from "../../src/lib/account/save-model";
 import { SETTINGS_KEY } from "../../src/lib/account/save-model";
 import { FFB_POLARITY_V2_KEY, SPOTTER_DEFAULT_OFF_V2_KEY } from "../../src/lib/settings/player-settings";
@@ -119,8 +121,9 @@ function reading(): void {
 
   const old = readProfileEntries({ [SETTINGS_KEY]: "{}", [SPOTTER_DEFAULT_OFF_V2_KEY]: "1" }) ?? {};
   check("read: settings saved before the force migration take its mark off", FFB_POLARITY_V2_KEY in old && old[FFB_POLARITY_V2_KEY] === null && old[SPOTTER_DEFAULT_OFF_V2_KEY] === "1");
+  check("read: settings without own rules take this device's off", "librecorsa.ownRules" in old && old["librecorsa.ownRules"] === null);
   const noSettings = readProfileEntries({ "bugesera.vehicle": "lc25" }) ?? {};
-  check("read: no settings, no marks touched", !(FFB_POLARITY_V2_KEY in noSettings));
+  check("read: no settings, no marks touched", !(FFB_POLARITY_V2_KEY in noSettings) && !("librecorsa.ownRules" in noSettings));
 }
 
 function applying(): void {
@@ -197,12 +200,42 @@ async function importing(): Promise<void> {
   check("sniff: not JSON", !(await isProfileFile(new File(["nope"], "x.json"))));
 }
 
+/**
+ * The lap board's name-taken sentence: as the board words it in a browser, and in the desktop app (its storage starts
+ * empty) the sentence that says how to bring the key over. Last: it fakes a production page on 127.0.0.1 whose
+ * GET /__launcher answers, and the answer is kept for the page's life.
+ */
+async function appWording(): Promise<void> {
+  const { boardWords } = await import("../../src/lib/net/board-words");
+  const { desktopApp } = await import("../../src/lib/mods/launcher-imports");
+  const en = JSON.parse(readFileSync(resolve("src/i18n/messages/en/game.json"), "utf8")) as { board: { errors: Record<string, string> } };
+  const taken = "This name is taken. Sign in to the account that holds it, import your driver key under Lap Times, or race under another name";
+  const env = process.env as Record<string, string | undefined>;
+  const nodeEnv = env.NODE_ENV;
+  env.NODE_ENV = "production";
+  const g = globalThis as { window?: unknown; fetch: typeof fetch };
+  g.window = { location: { hostname: "127.0.0.1" } };
+  const realFetch = g.fetch;
+  g.fetch = (async () => new Response(JSON.stringify({ app: "librecorsa-launcher", imports: true, session: true }), { status: 200 })) as typeof fetch;
+  try {
+    check("words: name taken before the launcher answered", boardWords(taken) === en.board.errors.nameTaken, boardWords(taken));
+    check("words: the launcher answers", await desktopApp());
+    check("words: name taken in the desktop app says how to bring the key", boardWords(taken) === en.board.errors.nameTakenApp, boardWords(taken));
+    check("words: other sentences unchanged in the app", boardWords("Pick another name") === en.board.errors.pickName);
+  } finally {
+    g.fetch = realFetch;
+    delete g.window;
+    env.NODE_ENV = nodeEnv;
+  }
+}
+
 async function main(): Promise<void> {
   collecting();
   reading();
   applying();
   roundTrip();
   await importing();
+  await appWording();
   console.log(`\n${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);
 }
