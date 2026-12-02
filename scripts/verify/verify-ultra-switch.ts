@@ -4,8 +4,9 @@
  *    templates (lc26-car-model.ts, ported-car-model.ts) drop what they loaded before it, so the session after the
  *    switch makes its cars' materials again with the patches (the LC26 carbon's sheen, unpatched, has no tangent frame
  *    and filled the scene with blown-out white for seconds after the switch).
- *  - LibreCorsaSimulator.tsx: a renderer swap in the menus raises the loading screen before the session goes, and the
- *    screen is ready only once the new session is (the old one's `assetsReady` is still true when it is raised).
+ *  - LibreCorsaSimulator.tsx: a renderer swap (in the menus, or Switch now from the car) raises the loading screen
+ *    before the session goes, and the screen is ready only once the new session is (the old one's `assetsReady` is
+ *    still true when it is raised: Switch now's screen went at once and the drive never restarted).
  *  - drive-session.ts: on WebGPU, ready once the first frame after the warm-up is drawn and the GPU has finished it
  *    (with a timer for a tab that draws none); WebGL is ready at the warm-up's end as before.
  *
@@ -58,7 +59,10 @@ for (const [file, cache] of [
   const sim = read("src/components/LibreCorsaSimulator.tsx");
   const effect = sim.slice(sim.indexOf("console.info(`[gpu] renderer swap:"), sim.indexOf("console.info(`[gpu] renderer swap:") + 800);
   check("the menus' renderer swap raises the loading screen before the session is built again", /coverRendererSwap\(\);\s*(\/\/.*\s*)*setRendererChoice\(want\);/.test(effect));
-  check("...which remembers the outgoing session and shows the screen", /setSwapCover\(\{ from \}\);\s*setLoadingVisible\(true\);/.test(sim));
+  check("...which remembers the outgoing session and shows the screen", /setSwapCover\(\{ from: sessionRef\.current \}\);\s*setLoadingVisible\(true\);/.test(sim));
+  const now = sim.slice(sim.indexOf("const switchRendererNow = useCallback("), sim.indexOf("const switchRendererNow = useCallback(") + 1600);
+  check("Switch now (from the car) raises it the same way, not over the outgoing session's readiness", /coverRendererSwap\(\);\s*setPhase\("loading"\);/.test(now) && !/setLoadingVisible\(true\)/.test(now));
+  check("...and the drive's restart on the new session clears it", /setLoadingVisible\(false\);\s*setSwapCover\(null\);\s*startDriving\(false\);/.test(sim));
   check(
     "the loading screen is ready over a swap only once a session other than the outgoing one is",
     /ready=\{assetsReady && !gpuNoticeKind && \(swapCover === null \|\| \(session !== null && session !== swapCover\.from\)\)\}/.test(sim)
