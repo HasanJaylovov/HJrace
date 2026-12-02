@@ -5831,11 +5831,17 @@ export class DriveSession {
       // The car extension effects' flames, particle pools and flares (each ported rig with an `extFx`), whatever the
       // renderer: WebGL's compile skips a mesh under a hidden group
       const hideExtFx = [carRig.root, ...parkedRigRoots()].map((root) => extFxOfRig(root)?.showForWarmUp() ?? null);
+      // A car's placeholder box as a rig drawn with its own meshes shows it: a rig made at a race's start (a car near
+      // the player) draws it for a frame before its model attaches, and only the AI pool's instanced one was compiled
+      const standIn = placeholderBody();
+      carRig.chassisGroup.add(standIn);
       const glassMode = carHasClosedCockpit(carIdNow) ? "windscreen" : "visor";
       const hideWater = windscreenWater.showForWarmUp(carRig.chassisGroup, carIdNow, carRig.getCameraAnchors()?.cockpit.pos ?? null, camera, glassMode);
       return () => {
         for (const o of shown) o.visible = false;
         for (const hide of hideExtFx) hide?.();
+        standIn.removeFromParent();
+        standIn.geometry.dispose();
         hideWater();
         unlive();
       };
