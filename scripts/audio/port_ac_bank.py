@@ -1808,6 +1808,10 @@ def port_engine_from_bank(
         grid = np.arange(idle, limiter + 1.0, 250.0)
         power = [sum((native * _table_at(rec["gain"], r) * at) ** 2 for rec, native, at in full) for r in grid]
         scale = BANK_MIX_RMS / max(1e-9, float(np.sqrt(np.mean(power))))
+        # `levelDb`: the whole bank (engine and, through `scales`, its other events) moved by this much, its balance kept:
+        # a bank whose class plays louder than the common level
+        if spec.get("levelDb"):
+            scale *= 10.0 ** (float(spec["levelDb"]) / 20.0)
         scales[view] = scale
         specs[view] = {}
         files: set[str] = set()
@@ -2111,9 +2115,16 @@ def port_events_from_bank(
     with the runtime: the engine loses nothing there). The car's sounds.ini values come in `soundsIni`.
 
     - transmission: its one recording, pitched by road speed (`drivetrainSpeed` its root), a `gain` table over speed and
-      `transmissionMix` (the throttle's gain on it, the view's scale)
+      `transmissionMix` (the throttle's gain on it, the view's scale). An event that picks among several recordings by
+      speed (each on its own range of the speed sheet), or one ported with `trackEffects`: a loop per recording, each
+      with its `gain` table over speed (silent off its range) and its playback `rate` over speed (speed / root)
     - gear: per view an up-shift and a down-shift one-shot (the event's `state` parameter: 1 up, 0 down) at their own
-      pitch (`rate`) and level (`gain`)
+      pitch (`rate`) and level (`gain`); a multi instrument's recordings each a one-shot of the role
+    - trackEffects: the transmission's, gears' and backfires' recordings through their tracks' effect chains (EQ, reverb;
+      apply_track_effects) as the recordings are, unpitched: the runtime's level through a transmission's chains does not
+      follow the rate it plays the recording at (measured on the BMW M6 GT3's five, at every speed)
+    - deriveLimiter: the limiter one-shot is still derived from the engine (the source's game fires its limiter event
+      once per cut, not as an event this port plays)
     - backfire: the multi instruments' recordings per view, with `backfire` (the sounds.ini trigger, the throttle's gain
       on the event, the chance it plays, the random pitch)
     - skid, tractionControl: loops per view at their pitch and level (sounds.ini MIX_VOLUME on the skid), the cut's
@@ -2159,15 +2170,26 @@ def port_events_from_bank(
         loop = level_signal(make_seamless_loop(x, LOOP_S, XFADE_S, RATE), BANK_MIX_FILE_RMS)
         return loop, encode_ogg(ffmpeg, loop, out_dir / fn, quality=4)
 
-    def oneshot(role: str, idx: int, gain_at_raw: float, rate: float, n: int | None = None, attack: tuple[float, float] | None = None) -> dict[str, Any]:
+    # `trackEffects`: the effect chains of an instrument's tracks, up to the event's master
+    track_fx = bool(spec.get("trackEffects"))
+
+    def fx_of(inst: dict[str, Any], values: dict[str, float]) -> list[dict[str, Any]]:
+        return chain_effects(tables, inst["chain"], values) if track_fx else []
+
+    def oneshot(role: str, idx: int, gain_at_raw: float, rate: float, n: int | None = None, attack: tuple[float, float] | None = None,
+                stages: list[dict[str, Any]] | None = None) -> dict[str, Any]:
         """A one-shot cut from recording `idx`, its `gain` what plays the recording at `gain_at_raw` of its own level;
-        `attack` (instrument_attack) shapes its start as the event does, from the recording's first sample"""
+        `attack` (instrument_attack) shapes its start as the event does, from the recording's first sample; `stages`:
+        its tracks' effects, run over the recording as it is (with a second of silence after it for a reverb's tail)"""
         sname, raw = bank.get(idx)
         used_samples.add(f"oneshot:{sname}")
         if attack:
             start_db, attack_s = attack
             t = np.arange(len(raw), dtype=np.float32) / RATE
             raw = raw * (10.0 ** (np.minimum(0.0, start_db * (1.0 - t / attack_s)) / 20.0)).astype(np.float32)[:, None]
+        if stages:
+            padded = np.concatenate([ensure_2d(raw), np.zeros((RATE, ensure_2d(raw).shape[1]), np.float32)])
+            raw = apply_track_effects(padded, [(1.0, [(1.0, stages)])], 1.0)
         clip = prepare_oneshot(raw)
         # prepare_oneshot trims and scales to its peak: playing the clip at `gain` is the raw recording at gain_at_raw
         c = float(np.abs(clip).max()) / max(1e-9, float(np.abs(ensure_2d(raw)).max()))
@@ -2178,11 +2200,69 @@ def port_events_from_bank(
             "peak": round(float(np.abs(clip).max()), 3), "gain": round(gain_at_raw / c, 6), "rate": round(rate, 5),
         }
 
+    def port_transmission_recordings(tr: dict[str, Any], insts: list[dict[str, Any]]) -> None:
+        """The transmission as an event that picks its recording by speed: a loop per recording, each silent off its
+        range of the speed sheet, at its gain over speed there and its playback rate (speed / its root, its pitch
+        counted in); with `trackEffects` each through its tracks' chains. The throttle's curve, the same on every
+        recording, is `transmissionMix.throttleGain`"""
+        speed = tr.get("speedParam", "drivetrain_speed")
+        speed_max = next(p["max"] for p in tables.params.values() if p["name"] == speed)
+        full = {"throttle": 1.0}
+        entries: list[dict[str, Any]] = []
+        throttle_gain: list[list[float]] | None = None
+        for n, inst in enumerate(sorted(insts, key=lambda i: (i["sheet"] or ("", 0.0))[1]), start=1):
+            if not inst["sheet"] or inst["sheet"][0] != speed or tables.param_name(inst["autopitchParam"]) != speed:
+                raise ValueError(f"{tr['event']}: a recording not on the {speed!r} sheet, pitched by it")
+            _p, lo, hi = inst["sheet"]
+            hi = min(hi, speed_max)
+            # The speed at which it plays at its own pitch (its autopitch root, its pitch counted in)
+            root = float(inst["root"]) * 2.0 ** (-instrument_pitch_st(tables, inst, {speed: max(lo, 1.0), **full}) / 12.0)
+            inside = 0.5 * (lo + hi)
+            ts = _curve_grid(0.0, 1.0, _curve_points(tables, inst, "throttle") or [(0.0, 0, 0), (1.0, 0, 0)])
+            tg = [[round(t, 4), round(lin(instrument_level_db(tables, inst, {speed: inside, "throttle": t}) - instrument_level_db(tables, inst, {speed: inside, **full})), 5)] for t in ts]
+            if throttle_gain is not None and tg != throttle_gain:
+                raise ValueError(f"{tr['event']}: its recordings' throttle curves differ")
+            throttle_gain = tg
+            # Its gain over speed: its curves inside its range, nothing outside (a range's end is its first speed out)
+            xs = sorted({x for x in _curve_grid(lo, hi, _curve_points(tables, inst, speed) or [(lo, 0, 0), (hi, 0, 0)]) if lo <= x < hi}
+                        | {float(x) for x in np.linspace(lo, hi, 17)[:-1]} | {lo, max(lo, hi - 0.01)} | ({lo - 0.01} if lo > 0 else set()) | ({hi} if hi < speed_max else set()))
+            level = {x: lin(instrument_level_db(tables, inst, {speed: x, **full})) if lo <= x < hi else 0.0 for x in xs}
+            sname, raw = bank.get(wav_of(inst))
+            used_samples.add(f"trans:{sname}")
+            loop = make_seamless_loop(raw, LOOP_S, XFADE_S, RATE)
+            native = rms(raw)
+            stages = fx_of(inst, {speed: inside, **full})
+            if stages:
+                # Its tracks' chains on the recording as it is: the runtime's level through them does not follow the
+                # rate it plays at (measured on this event: every recording at every speed within 0.6 dB of one offset)
+                baked = apply_track_effects(loop, [(1.0, [(1.0, stages)])], 1.0)
+                native *= rms(baked) / max(1e-9, rms(loop))
+                loop = baked
+            fn = f"transmission_{n}.ogg"
+            loop = level_signal(loop, BANK_MIX_FILE_RMS)
+            ch = encode_ogg(ffmpeg, loop, out_dir / fn, quality=4)
+            k = native / max(1e-9, rms(loop))
+            entries.append({
+                "file": fn, "fsbName": sname, "layer": "on", "drivetrainSpeed": round(inside, 1), "channels": ch,
+                "rms": round(rms(loop), 4),
+                "gain": [[round(x, 2), round(level[x] * k, 6)] for x in xs],
+                "rate": [[1.0, round(1.0 / root, 6)], [round(speed_max, 1), round(speed_max / root, 5)]],
+            })
+        manifest["transmission"] = entries
+        manifest["transmissionMix"] = {
+            "throttleGain": throttle_gain,
+            "view": {v: round(at_view(v, tr["event"], 0.0), 6) for v in ("int", "ext")},
+            "maxSpeed": speed_max,
+        }
+
     # Transmission: one recording on the speed sheet, pitched by it; the throttle's curve on its track
     tr = spec.get("transmission")
-    if tr:
+    tr_insts = [i for i in event_instruments(tables, tr["event"]) if i["wav"] is not None] if tr else []
+    if tr and (len(tr_insts) > 1 or track_fx):
+        port_transmission_recordings(tr, tr_insts)
+    elif tr:
         speed = tr.get("speedParam", "drivetrain_speed")
-        insts = [i for i in event_instruments(tables, tr["event"]) if i["wav"] is not None]
+        insts = tr_insts
         if len(insts) != 1 or not insts[0]["sheet"] or insts[0]["sheet"][0] != speed or tables.param_name(insts[0]["autopitchParam"]) != speed:
             raise ValueError(f"{tr['event']}: not one recording on the {speed!r} sheet, pitched by it")
         inst = insts[0]
@@ -2217,11 +2297,24 @@ def port_events_from_bank(
             for role, state in (("gear_up", 1.0), ("gear_down", 0.0)):
                 values = {"state": state, "Distance": float(spec.get("distanceM", 1.0))}
                 active = [i for i in sounding(insts, values) if i["wav"] is not None]
-                if len(active) != 1:
-                    raise ValueError(f"{gear[view]}: {len(active)} recordings at state {state}")
+                # (A multi instrument: its recordings, one picked per change)
+                multis = [i for i in sounding(insts, values) if i["wav"] is None and i["playlist"]]
+                if len(active) + len(multis) != 1:
+                    raise ValueError(f"{gear[view]}: {len(active)} recordings and {len(multis)} multi instruments at state {state}")
+                if multis:
+                    mu = multis[0]
+                    db = instrument_level_db(tables, mu, values)
+                    for n, g in enumerate(mu["playlist"], start=1):
+                        sub = tables.insts[g]
+                        rate = 2.0 ** ((instrument_pitch_st(tables, mu, values) + sub["pitch"]) / 12.0)
+                        manifest["oneshots"].append(oneshot(f"{role}_{view}", int(tables.wav_index[sub["wav"]]),
+                                                            at_view(view, gear[view], db + FMOD_INST_VOLUME_TIMES * sub["volumeDb"]), rate, n,
+                                                            stages=fx_of(mu, values)))
+                    continue
                 inst = active[0]
                 db = instrument_level_db(tables, inst, values)
-                manifest["oneshots"].append(oneshot(f"{role}_{view}", wav_of(inst), at_view(view, gear[view], db), 2.0 ** (instrument_pitch_st(tables, inst, values) / 12.0)))
+                rate = 2.0 ** (instrument_pitch_st(tables, inst, values) / 12.0)
+                manifest["oneshots"].append(oneshot(f"{role}_{view}", wav_of(inst), at_view(view, gear[view], db), rate, stages=fx_of(inst, values)))
 
     # Backfires: one multi instrument per view, played on a lift (sounds.ini [BACKFIRE]); its level at a shut throttle,
     # the throttle's curve on it kept for while it plays
@@ -2250,7 +2343,8 @@ def port_events_from_bank(
                 sub = tables.insts[g]
                 sub_db = db0 + FMOD_INST_VOLUME_TIMES * sub["volumeDb"]
                 rate = 2.0 ** ((mu["pitch"] + sub["pitch"]) / 12.0)
-                manifest["oneshots"].append(oneshot(f"backfire_{view}", int(tables.wav_index[sub["wav"]]), at_view(view, bf[view], sub_db) * volume, rate, n, instrument_attack(tables, mu)))
+                manifest["oneshots"].append(oneshot(f"backfire_{view}", int(tables.wav_index[sub["wav"]]), at_view(view, bf[view], sub_db) * volume, rate, n,
+                                                    instrument_attack(tables, mu), stages=fx_of(mu, values)))
         manifest["backfire"] = section
 
     # Skids: a recording per view on the event's timeline, at the sounds.ini mix volume
@@ -2585,6 +2679,9 @@ def port_car(
     # A bank ported from its events makes no one-shot of its own: its gear, backfire and limiter events are what they are
     if events_port:
         existing_roles |= {"gear_up", "gear_down", "shift_cut", "limiter", "backfire_int", "backfire_ext", "blowoff"}
+        # (`deriveLimiter`: the limiter derived from the engine all the same)
+        if cfg["eventsFromBank"].get("deriveLimiter") and "limiter" not in {o["role"] for o in manifest["oneshots"]}:
+            existing_roles.discard("limiter")
     # The highest recordings (the bank's own, by root, with `engineFromBank`): sources of the derived one-shots
     specs = from_bank["specs"] if from_bank else {v: {lay: [e["sample"] for e in cfg["engine"][v][lay]] for lay in ("on", "off")} for v in ("int", "ext")}
     # (A layer an automatic port's engine event hasn't got: the other's)
