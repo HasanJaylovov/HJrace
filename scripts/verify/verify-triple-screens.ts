@@ -248,16 +248,22 @@ check("A 16:9 window with Three chosen draws one view", !tripleFits(1920, 1080))
 
 // One 32:9 screen (#21): the menus and the HUD keep to a centred 2.4:1 frame; 21:9 screens and phones stay whole
 {
-  for (const [w, h] of [[5120, 1440], [3840, 1080], [3840, 1200]] as const) {
+  // 5120x1300 and 3840x950: 32:9 in a browser window; 2194x617: 3840x1080 at 175 % display scaling
+  for (const [w, h] of [[5120, 1440], [3840, 1080], [3840, 1200], [5120, 1300], [3840, 950], [2194, 617]] as const) {
     const f = ultrawideFrame(w, h);
     check(`${w}x${h}: a centred frame 2.4 times as wide as tall`, f !== null && Math.abs(f.w - h * ULTRAWIDE_FRAME_ASPECT) <= 1 && Math.abs(f.x * 2 + f.w - w) <= 1, JSON.stringify(f));
   }
-  for (const [w, h] of [[3440, 1440], [2560, 1080], [3840, 1600], [1920, 1080], [932, 430], [844, 390], [1080, 1920], [0, 0]] as const) {
+  // 2560x910 and 3440x1300: 21:9 screens in a window under the taskbar and browser bars; 1007x356: a 22:9 phone on its
+  // side under the address bar; 1920x540: half an ordinary screen
+  for (const [w, h] of [[3440, 1440], [2560, 1080], [3840, 1600], [2560, 910], [3440, 1300], [1920, 1080], [1007, 356], [1920, 540], [932, 430], [844, 390], [1080, 1920], [0, 0]] as const) {
     check(`${w}x${h}: the whole window`, ultrawideFrame(w, h) === null);
   }
   check("A 48:9 window left on one screen in Settings gets the centred frame too", tripleFits(5760, 1080) && ultrawideFrame(5760, 1080) !== null);
   const sim = readFileSync(resolve(__dirname, "../../src/components/LibreCorsaSimulator.tsx"), "utf8");
   check("Three screens win over the 32:9 frame", /tripleFrameRect \?\? \(vrState !== "on" && windowSize \? ultrawideFrame\(/.test(sim));
+  const session = readFileSync(resolve(__dirname, "../../src/lib/drive-session.ts"), "utf8");
+  check("The drawn mirror keeps to the frame the HUD sizes its bezel by", /virtualMirror\.draw\(screensNow \? screensNow\.rects\[1\] : \(uiFrame\(\) \?\? undefined\)\)/.test(session));
+  check("The sides go dark only with a menu up, not on track or in a replay", /!tripleFrameRect && \(phase !== "driving" \|\| settingsOpen \|\| \(paused && !replayUi\.active\)\)/.test(sim));
   check("The true field of view reads the triple's frame, never the 32:9 one", /tripleFrameRect && windowSize && settings\.screens\.physicalFov/.test(sim));
 }
 

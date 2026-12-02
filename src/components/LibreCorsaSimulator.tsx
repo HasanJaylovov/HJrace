@@ -3074,9 +3074,10 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
                 containerType: "size",
                 contain: "layout paint",
                 // On a 32:9 screen a menu's scrim stops at the frame: the sides go dark with it (the frame's own shadow,
-                // which its paint containment doesn't clip), and the scene comes back full width on track
+                // which its paint containment doesn't clip), and the scene comes back full width on track and in a
+                // replay (whose controls are the pause menu's)
                 boxShadow:
-                  !tripleFrameRect && !(phase === "driving" && !paused && !settingsOpen)
+                  !tripleFrameRect && (phase !== "driving" || settingsOpen || (paused && !replayUi.active))
                     ? "0 0 0 100vmax color-mix(in srgb, var(--color-lc-void) 95%, transparent)"
                     : undefined,
               }
