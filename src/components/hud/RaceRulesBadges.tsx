@@ -40,13 +40,12 @@ export const RaceRulesBadges: React.FC<{ rules: RaceRulesSummary; className?: st
   );
 };
 
-/** On the grid until the lights: the race's rules in one banner at the top */
-export const RaceRulesBanner: React.FC<{ rules: RaceRulesSummary }> = ({ rules }) => {
-  const tx = useTranslations("hud.raceRules");
-  return (
-    <div className="lc-toast-in flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lc-tile border border-lc-line bg-lc-carbon/95 px-4 py-2.5 text-[13px] leading-snug font-semibold text-lc-chalk shadow-lc-pop">
-      <span>{tx("region")}</span>
-      <RaceRulesBadges rules={rules} />
-    </div>
-  );
-};
+/**
+ * On the grid until the lights: the race's rules in one banner at the top. The badges say it all; no label line over
+ * them (the list is named for screen readers)
+ */
+export const RaceRulesBanner: React.FC<{ rules: RaceRulesSummary }> = ({ rules }) => (
+  <div className="lc-toast-in rounded-lc-tile border border-lc-line bg-lc-carbon/95 px-3 py-2 shadow-lc-pop">
+    <RaceRulesBadges rules={rules} className="justify-center" />
+  </div>
+);
