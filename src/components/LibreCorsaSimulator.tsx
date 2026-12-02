@@ -357,6 +357,11 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
   }, [session]);
   /** The loading screen stays mounted while it fades out over the title menu */
   const [loadingVisible, setLoadingVisible] = useState(true);
+  /**
+   * The loading screen raised for a renderer swap: ready only once a session other than the one going reports ready
+   * (the outgoing one's `assetsReady` is still true in the commit that raises it, and let it go at once)
+   */
+  const [swapCover, setSwapCover] = useState<{ from: DriveSession | null } | null>(null);
   const [settings, setSettings] = useState<PlayerSettings>(DEFAULT_PLAYER_SETTINGS);
   // Key names in hints follow the keyboard layout (AZERTY's KeyW is "Z"): re-render once it is read
   useKeyLayout();
@@ -1761,7 +1766,10 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     setPhase("title");
     if (inviteRoom) getMultiplayerManager().joinRoom(inviteRoom);
   }, [session, setPhase, inviteRoom]);
-  const handleLoadingDone = useCallback(() => setLoadingVisible(false), []);
+  const handleLoadingDone = useCallback(() => {
+    setLoadingVisible(false);
+    setSwapCover(null);
+  }, []);
   /**
    * After the loading screen went on by itself: the session whose sound the first input starts (inside that input, the
    * gesture a browser asks for), and whether the title says so meanwhile (the page had no gesture yet)
@@ -1928,6 +1936,15 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     if (before !== null && before !== "ultra" && quality === "ultra") clearWebGPUFailure(browserStore());
   }, [settingsHydrated, quality]);
   const ultraAvailable = webgpuAdapter && (quality === "ultra" || readWebGPUFailure(browserStore(), Date.now()) === null);
+  /**
+   * A renderer swap (Ultra picked or left in the menus, a switch that waited for the player to leave the car, a WebGPU
+   * device lost outside the car, Switch now from the car) builds the session again behind the loading screen
+   * (swapCover)
+   */
+  const coverRendererSwap = useCallback(() => {
+    setSwapCover({ from: sessionRef.current });
+    setLoadingVisible(true);
+  }, []);
   // Moving to or from Ultra swaps the renderer: the session is built again on the other one, in place, so the player
   // stays where they are in the menus. A car on track (or an online room) keeps its session until the player leaves
   // it, as the race would be lost with it; the Quality row says so meanwhile. A WebGPU device lost outside the car
@@ -1947,6 +1964,9 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     }
     setRendererSwapPending(false);
     console.info(`[gpu] renderer swap: ${rendererChoice} -> ${want} (graphics ${quality})`);
+    // The session is built again behind the loading screen, as a first load is: its canvas goes at once and the new
+    // one shows nothing until its warm-up is done (seconds of empty page on Windows, then the warm-up's own frames)
+    coverRendererSwap();
     setRendererChoice(want);
     // rendererWanted reads the address and the failure memory: the effect follows the choices that move them
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -2688,13 +2708,15 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     switchResumeRef.current = activeTrial ? null : { from: session };
     clearSessionState();
     setSettingsOpen(null);
-    setLoadingVisible(true);
+    // Ready once the new session is: the outgoing one's assetsReady let the screen go at once, over the title menu,
+    // and the drive never restarted
+    coverRendererSwap();
     setPhase("loading");
     setRendererSwapPending(false);
     setRendererChoice(want);
     // rendererWanted reads the address and the failure memory, not state
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rendererChoice, activeTrial, session, clearSessionState, setPhase]);
+  }, [rendererChoice, activeTrial, session, clearSessionState, setPhase, coverRendererSwap]);
   // The drive Switch now restarts: on the new session (a WebGPU one that wouldn't start falls back to WebGL and is
   // still a new session), once its circuit is in
   useEffect(() => {
@@ -2704,6 +2726,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     if (phaseRef.current !== "loading") return;
     session.unlockAudio();
     setLoadingVisible(false);
+    setSwapCover(null);
     startDriving(false);
   }, [session, assetsReady, startDriving]);
   const rendererSwitch = canSwitchRendererNow ? { toUltra: rendererWanted(quality) !== "webgl", run: switchRendererNow } : undefined;
@@ -3277,7 +3300,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
         <LoadingScreen
           track={track}
           carId={carId}
-          ready={assetsReady && !gpuNoticeKind}
+          ready={assetsReady && !gpuNoticeKind && (swapCover === null || (session !== null && session !== swapCover.from))}
           cameraKey={settings.keys.camera[0]}
           freeCameraKey={settings.keys.freeCamera[0]}
           tvCameraKey={settings.keys.tvCamera[0]}

@@ -33,8 +33,24 @@ const patches = new Map<string, NodePatch>();
 /** The patches applied to each material, in order, for `carryNodePatches` */
 const applied = new WeakMap<THREE.Material, { name: string; args: unknown[] }[]>();
 
+/** Run when the first patch registers (whenNodePatchesStart) */
+const onStart: (() => void)[] = [];
+
 export function registerNodePatch(name: string, patch: NodePatch): void {
+  const first = patches.size === 0;
   patches.set(name, patch);
+  if (first) for (const run of onStart.splice(0)) run();
+}
+
+/**
+ * Runs `run` when the first WebGPU patch registers (at once never: if one already is, nothing to do). A cache that
+ * outlives a session (a car model's template, its materials shared by every car made from it) and was filled on a
+ * WebGL session holds materials no patch reached: a switch to Ultra rebuilds the session in place, and the new one
+ * would draw them unpatched (the LC26 carbon's sheen with no tangent frame filled the scene with blown-out white for
+ * seconds). The cache drops what it made before, and the session builds it again with the patches.
+ */
+export function whenNodePatchesStart(run: () => void): void {
+  if (patches.size === 0) onStart.push(run);
 }
 
 /** Applies the named WebGPU patch to `material` if one is registered (only after a WebGPU renderer was prepared) */
