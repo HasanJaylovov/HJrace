@@ -31,6 +31,7 @@ import { HUD_LICENSE_URL, THIRD_PARTY_HUD_LAYOUTS, hudLayout, type HudLayoutCred
 import { useUnits } from "@/lib/settings/ui-prefs";
 import { DISTANCE_LABEL, distanceIn } from "@/lib/settings/units";
 import { useGamepads, type PadState } from "./useMenuNav";
+import { usePlayerPad } from "./usePlayerPad";
 import { focusInZone, focusZone, useFocusNav } from "./useFocusNav";
 import { useInputMode } from "./input-mode";
 import { Button, IconButton, Sheet } from "@/components/ui";
@@ -839,7 +840,7 @@ export const TitleMenu: React.FC<TitleMenuProps> = (props) => {
   };
 
   const pads = useGamepads();
-  const pad = pads[0];
+  const pad = usePlayerPad(pads);
   const lobbyPlayers = props.lobby?.players.length ?? 0;
 
   // Outline of the active circuit (the scene's): only once its data is the loaded track
