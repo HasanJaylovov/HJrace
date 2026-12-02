@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { CarTelemetry } from "@/types/f1";
+import { governDriverBody } from "./driver-figure";
 import { moveToDriverHeadLayer } from "./layers";
 
 /**
@@ -93,11 +94,18 @@ export function installPortedDriver(
     }
   });
   if (lod) lod.visible = false;
+  const released: (() => void)[] = [];
   if (!options.opponent) {
+    const head = new Set<THREE.Object3D>();
     for (const name of extras.hide) {
       const hidden = node.getObjectByName(name);
-      if (hidden) moveToDriverHeadLayer(hidden);
+      if (!hidden) continue;
+      moveToDriverHeadLayer(hidden);
+      hidden.traverse((o) => head.add(o));
     }
+    // The rest (the suit and gloves) is the driver's body: the Display setting "Driver body" decides whether the
+    // onboard views draw it, as it does the 2026 car's figure (#16: on the F1 2007 the arms hid the view into a turn)
+    for (const mesh of fullDetail) if (!head.has(mesh)) released.push(governDriverBody(mesh));
   }
 
   const mixer = new THREE.AnimationMixer(node);
@@ -214,6 +222,7 @@ export function installPortedDriver(
     setLevel,
     fullDetail,
     dispose: () => {
+      for (const release of released) release();
       mixer.stopAllAction();
       mixer.uncacheRoot(node);
       for (const s of skeletons) s.dispose();

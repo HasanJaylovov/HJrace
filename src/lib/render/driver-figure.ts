@@ -30,8 +30,8 @@ export interface DriverFigure {
   dispose: () => void;
 }
 
-/** Every figure alive, so the setting reaches the cars already built */
-const figures = new Set<THREE.Group>();
+/** Every figure alive, and the player's own ported driver's body, so the setting reaches the cars already built */
+const figures = new Set<THREE.Object3D>();
 /** The Display setting "Driver body" */
 let bodySetting = false;
 /** The camera is outside the car */
@@ -58,6 +58,18 @@ export function setDriverBodyShown(shown: boolean): void {
 export function setDriverBodyOutsideView(outside: boolean): void {
   outsideView = outside;
   applyBodyShown();
+}
+
+/**
+ * Puts a driver's body that isn't a figure (the player's ported driver's suit and gloves: render/ported-driver.ts)
+ * under the same rule; returns the call that takes it out again
+ */
+export function governDriverBody(body: THREE.Object3D): () => void {
+  body.visible = bodyShown;
+  figures.add(body);
+  return () => {
+    figures.delete(body);
+  };
 }
 
 export interface DriverFigureOptions {
