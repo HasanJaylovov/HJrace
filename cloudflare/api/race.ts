@@ -36,6 +36,13 @@
  * Sockets come through the Worker (GET /api/races/next, or /api/races/<n> to get back into a race under way), which
  * works out the slot from its own clock and passes it on in the query; nobody reaches this object directly.
  *
+ * Splits (src/lib/net/race-splits.ts): a race whose room is full opens Split 2, 3… of itself, each in an object of its
+ * own (`split` in the query). Asked with `spill` (the Worker does), a full split takes no socket: it answers
+ * SPILL_STATUS, marks itself as spilled, and the Worker asks the next split. A car getting back into a race under way
+ * that a spilled split doesn't know is sent on the same way. Without `spill` (the last split) a full race refuses as
+ * it always did. The welcome and the lobby say which split a car is in and how many it seats (`split`, `seats`): a
+ * game that reads neither still races in its split.
+ *
  * Which circuit and car the race is on is this server's word (race-rotation.ts): worked out once, when the race is
  * first asked for, and kept with it, so the welcome, the lobby, a look at the next race and the grid all say the same.
  * A race kept by a server from before that (no pair stored: the 20-minute slots) takes nobody and closes at its alarm.
@@ -50,6 +57,7 @@ import { RaceSteward, type StewardConfig, type StewardIncident, type StewardSnap
 import type { StewardCall, StewardCallKind } from "../../src/lib/net/wire";
 import { nextSafetyRating, SR_GHOST_LINE, SR_START } from "../../src/lib/net/safety-rating";
 import { accountsOfKeys } from "./name-proof";
+import { PAIR_HEADER, SPILL_HEADER, SPILL_STATUS, splitOf, splitRaceId, storedSplitRaceId } from "../../src/lib/net/race-splits";
 import {
   MAX_STATE_BYTES,
   MAX_STATE_PACKETS_PER_S,
@@ -150,6 +158,45 @@ interface Meta {
   startsMs: number;
   /** The race's circuit, car and laps, fixed when it was first asked for; absent in a race kept from before (legacy) */
   pair?: ScheduledRace;
+  /** Which split of the race this object runs (absent: 1, the race's first room) */
+  split?: number;
+}
+
+/** Where a socket is asked to go: its split, and whether a full split may send it on (`spill`) rather than refuse it */
+export interface SplitPlace {
+  split?: number;
+  spill?: boolean;
+}
+
+/** What `connect` did: took the socket (or refused it), or sends it on to the next split without taking it */
+export type ConnectOutcome = "taken" | "next";
+
+/** A race's pair handed on from the split before (PAIR_HEADER), when it is one for this slot */
+function pairFromHeader(raw: string | null, index: number): ScheduledRace | undefined {
+  if (!raw || raw.length > 2048) return undefined;
+  try {
+    const p = JSON.parse(raw) as Partial<ScheduledRace>;
+    if (
+      p &&
+      p.index === index &&
+      typeof p.startsMs === "number" &&
+      typeof p.trackId === "string" &&
+      typeof p.vehicle === "string" &&
+      isVehicleModelId(p.vehicle) &&
+      typeof p.laps === "number" &&
+      Number.isInteger(p.laps) &&
+      p.laps >= 1 &&
+      typeof p.lapS === "number" &&
+      typeof p.weekly === "boolean" &&
+      typeof p.week === "string" &&
+      (p.car === undefined || typeof p.car === "string")
+    ) {
+      return p as ScheduledRace;
+    }
+  } catch {
+    // Not JSON: this split works the pair out itself
+  }
+  return undefined;
 }
 
 function entrantOf(ws: ServerSocket): Entrant | null {
@@ -240,15 +287,32 @@ export class RaceServer {
     const index = Number(q.get("slot"));
     const slotS = Number(q.get("slotS"));
     if (!Number.isInteger(index) || index < 1 || !Number.isFinite(slotS) || slotS < 10) return new Response("Bad slot", { status: 400 });
+    const split = splitOf(q.get("split"));
+    const slot: Meta = { ...raceSlot(index, slotS), split, ...(split > 1 ? { pair: pairFromHeader(request.headers.get(PAIR_HEADER), index) } : {}) };
     const pair = new workers.WebSocketPair();
-    await this.connect(pair[1], q.get("peer") ?? "", q.get("token") ?? "", raceSlot(index, slotS), q.get("v"), q.get("vehicle"), q.get("sched"));
+    const outcome = await this.connect(pair[1], q.get("peer") ?? "", q.get("token") ?? "", slot, q.get("v"), q.get("vehicle"), q.get("sched"), {
+      split,
+      spill: q.get("spill") === "1",
+    });
+    if (outcome === "next") {
+      // Not here: the Worker asks the next split, with this race's pair
+      const meta = await this.getMeta();
+      const headers: Record<string, string> = { [SPILL_HEADER]: "1" };
+      if (meta?.pair) headers[PAIR_HEADER] = JSON.stringify(meta.pair);
+      return new Response(null, { status: SPILL_STATUS, headers });
+    }
     return new Response(null, { status: 101, webSocket: pair[0] } as ResponseInit);
   }
 
   private async getMeta(slot?: Meta): Promise<Meta | null> {
     if (this.meta === undefined) this.meta = (await this.state.storage.get<Meta>("meta")) ?? null;
     if (!this.meta && slot) {
-      this.meta = { index: slot.index, startsMs: slot.startsMs, pair: slot.pair ?? scheduledRace(slot.index, slotSecondsOf(slot)) };
+      this.meta = {
+        index: slot.index,
+        startsMs: slot.startsMs,
+        pair: slot.pair ?? scheduledRace(slot.index, slotSecondsOf(slot)),
+        ...((slot.split ?? 1) > 1 ? { split: slot.split } : {}),
+      };
       await this.state.storage.put("meta", this.meta);
       // The grid is made a little before the lights
       await this.state.storage.setAlarm(slot.startsMs - RACE_COUNTDOWN_MS);
@@ -285,7 +349,11 @@ export class RaceServer {
     return [...byCar.values()];
   }
 
-  /** Takes a new socket into the race, or tells it why not (the game closes it then). `proto`: the game's PROTOCOL_VERSION */
+  /**
+   * Takes a new socket into the race, or tells it why not (the game closes it then). `proto`: the game's
+   * PROTOCOL_VERSION. `place.spill`: a full split (or a spilled one that doesn't know a car back in a race under way)
+   * takes no socket and answers "next", for the Worker to ask the next split
+   */
   async connect(
     ws: ServerSocket,
     peer: string,
@@ -294,11 +362,13 @@ export class RaceServer {
     proto: string | null,
     requestedVehicleRaw: string | null = null,
     schedule: string | null = String(RACE_SCHEDULE_VERSION),
-  ): Promise<void> {
-    const refuse = (t: string, extra?: Record<string, unknown>) => {
+    place: SplitPlace = {},
+  ): Promise<ConnectOutcome> {
+    const refuse = (t: string, extra?: Record<string, unknown>): ConnectOutcome => {
       this.state.acceptWebSocket(ws, ["refused"]);
       send(ws, JSON.stringify({ t, ...extra }));
       close(ws, 4000, t);
+      return "taken";
     };
     // Another version of the game (an older one says none), or one on the old schedule, can't race this one: it is
     // told to reload
@@ -316,10 +386,11 @@ export class RaceServer {
         vehicle: requestedVehicle,
       });
     }
-    const meta = await this.getMeta(slot);
+    const meta = await this.getMeta({ ...slot, split: place.split ?? slot.split });
     if (!meta?.pair) return refuse("bad");
     const race = await this.getRace();
     const nowMs = this.now();
+    const spill = place.spill === true;
 
     const same = this.state.getWebSockets("car").filter((s) => entrantOf(s)?.peer === peer);
     let joinedMs = nowMs;
@@ -329,12 +400,18 @@ export class RaceServer {
       joinedMs = entrantOf(same[0])?.joinedMs ?? nowMs;
     }
     if (race) {
-      // Under way: only a car on the grid gets back in
+      // Under way: only a car on the grid gets back in. One this split never had may be in a later one
       const tokens = (await this.state.storage.get<Record<string, string>>("tokens")) ?? {};
-      if (!race.grid.includes(peer) || tokens[peer] !== token) return refuse("started");
+      if (!race.grid.includes(peer)) return spill && (await this.hasSpilled()) ? "next" : refuse("started");
+      if (tokens[peer] !== token) return refuse("started");
     } else if (same.length === 0) {
       if (nowMs > meta.startsMs - RACE_JOIN_CUTOFF_MS) return refuse("closed");
-      if (this.sockets().length >= this.seats(meta)) return refuse("full");
+      if (this.sockets().length >= this.seats(meta)) {
+        if (!spill) return refuse("full");
+        // Full: the next split takes the car, in the order the cars came
+        await this.markSpilled();
+        return "next";
+      }
     }
     let previous: Partial<Entrant> | null = same.length > 0 ? entrantOf(same[0]) : null;
     // Back in the race after its old socket closed: the car is in the lobby again under the name it raced with (the
@@ -351,13 +428,27 @@ export class RaceServer {
     ws.serializeAttachment({ ...(previous ?? {}), peer, token, joinedMs } satisfies Entrant);
     this.heard.set(ws, nowMs);
     // With the race's circuit, car and laps: the game loads them from this, never from its own clock
-    send(ws, JSON.stringify({ t: "welcome", now: nowMs, startsMs: meta.startsMs, index: meta.index, race: publicPair(meta.pair) }));
+    // (`split` and `seats`: which room of the race this is, and how many it seats; a game from before reads neither)
+    send(
+      ws,
+      JSON.stringify({ t: "welcome", now: nowMs, startsMs: meta.startsMs, index: meta.index, race: publicPair(meta.pair), split: meta.split ?? 1, seats: this.seats(meta) }),
+    );
     // The lobby first: it names this server as the host, which the game needs before it trusts the clock pongs
     if (restored) await this.broadcastLobby();
     else send(ws, this.lobbyMessage({ ...meta, pair: meta.pair }, race));
     // Back in a race that has finishers: the result as it stands
     const book = race ? await this.getBook() : null;
     if (book && book.firstFinishMs !== null) send(ws, this.resultText(book));
+    return "taken";
+  }
+
+  /** This split has sent a car on to the next: a car it doesn't know may be in a later one */
+  private async hasSpilled(): Promise<boolean> {
+    return (await this.state.storage.get<boolean>("spilled")) === true;
+  }
+
+  private async markSpilled(): Promise<void> {
+    if (!(await this.hasSpilled())) await this.state.storage.put("spilled", true);
   }
 
   /** The cars this race seats: its circuit's grid up to its first corner (`raceSeatsOn`), MAX_RACERS at most (a legacy race, with no pair, takes nobody anyway) */
@@ -369,10 +460,17 @@ export class RaceServer {
    * Who is waiting for this race: how many, the names of the first to join, and its pair once it has one (the Worker's
    * own reckoning stands until then). Read only, so a look never sets a race up
    */
-  async peek(): Promise<{ waiting: number; names: string[]; race?: ScheduledRace }> {
+  async peek(): Promise<{ waiting: number; names: string[]; race?: ScheduledRace; seats?: number; spilled?: boolean }> {
     const players = this.players();
-    const pair = (await this.getMeta())?.pair;
-    return { waiting: players.length, names: players.slice(0, MAX_PEEK_NAMES).map((p) => p.name), ...(pair ? { race: pair } : {}) };
+    const meta = await this.getMeta();
+    const pair = meta?.pair;
+    return {
+      waiting: players.length,
+      names: players.slice(0, MAX_PEEK_NAMES).map((p) => p.name),
+      ...(pair ? { race: pair } : {}),
+      ...(meta?.pair ? { seats: this.seats(meta) } : {}),
+      ...((await this.hasSpilled()) ? { spilled: true } : {}),
+    };
   }
 
   private players(gone?: ServerSocket): LobbyPlayer[] {
@@ -413,6 +511,8 @@ export class RaceServer {
       race,
       // The game checks it runs the same version (the physics revision is the game's own, not this server's)
       proto: PROTOCOL_VERSION,
+      split: meta.split ?? 1,
+      seats: this.seats(meta),
     };
     return JSON.stringify({ ctl: { type: "lobby", lobby }, from: RACE_SERVER_ID });
   }
@@ -736,7 +836,7 @@ export class RaceServer {
   /** The race's id on D1 (the races table's) */
   private async storedRaceId(): Promise<string | null> {
     const meta = await this.getMeta();
-    return meta ? `open-${meta.startsMs}-${meta.index}` : null;
+    return meta ? storedSplitRaceId(meta.startsMs, meta.index, meta.split ?? 1) : null;
   }
 
   /** Race control's incidents into the log the owner reviews (/admin), with the names the cars raced under */
@@ -904,7 +1004,7 @@ export class RaceServer {
     const entrants: Record<string, RaceEntrant> = {};
     for (const peer of race.grid) entrants[peer] = { name: names[peer]?.name ?? "Driver", code: names[peer]?.code ?? "DRV", keyHash: keys[peer] };
     if (!meta.pair) return;
-    const stored = { id: `open-${meta.startsMs}-${meta.index}`, week: meta.pair.week, kind: "open" as const, trackId: race.trackId, vehicle: race.vehicle ?? meta.pair.vehicle, laps: race.laps, finishedMs: nowMs };
+    const stored = { id: storedSplitRaceId(meta.startsMs, meta.index, meta.split ?? 1), week: meta.pair.week, kind: "open" as const, trackId: race.trackId, vehicle: race.vehicle ?? meta.pair.vehicle, laps: race.laps, finishedMs: nowMs };
     try {
       await storeRaceResult(db, stored, rows, entrants, this.env.GHOSTS);
     } catch (err) {
@@ -1016,7 +1116,7 @@ export class RaceServer {
     // so it has no hold, as a room's
     const startType = startTypeForClass(vehicleClassOf(pair.vehicle));
     const race: RaceStartInfo = {
-      id: `race${meta.index}`,
+      id: splitRaceId(meta.index, meta.split ?? 1),
       lightsStartHostMs: meta.startsMs,
       holdMs: startType === "rolling" ? 0 : 200 + Math.random() * 2800,
       laps: pair.laps,
