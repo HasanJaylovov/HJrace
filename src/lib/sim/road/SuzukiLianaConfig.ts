@@ -204,6 +204,7 @@ const SUSPENSIONS: SuspensionsData = {
     rollCentreHeight: 0.054,
     // [spec ARB FRONT]
     arb: 12_000,
+    camberComplianceDegPerKN: 0.13,
     hardpoints: [
       [1.1157, 0.2083, 0.1395],
       [1.1157, 0.2083, -0.1605],
@@ -231,6 +232,9 @@ const SUSPENSIONS: SuspensionsData = {
     rollCentreHeight: 0.098,
     // No rear bar [spec ARB REAR]
     arb: 0,
+    camberComplianceDegPerKN: 0.11,
+    latToeComplianceDegPerKN: 0.07,
+    longToeComplianceDegPerKN: 0.06,
     hardpoints: [
       [0.34842, 0.0737, 0.2214],
       [0.418, 0.0654, 0.0308],

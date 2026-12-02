@@ -211,6 +211,7 @@ const SUSPENSIONS: SuspensionsData = {
     rollCentreHeight: 0.049,
     arb: 73_000, // [tuned] slightly firmer front roll share (~63 %, the reference's 68 400 gives 60 %) for progressive turn-in
     allowNoArb: true,
+    camberComplianceDegPerKN: 0.012,
     // Inner pickup heights and pivot-axis tilts, rack height and steering-arm offset set so the solved geometry matches
     // the reference car's: RC and camber gain above, ≈ 33 % anti-dive, near-parallel steering (−10 % Ackermann),
     // ≈ 3 °/m toe-out in bump [derived, ref]
@@ -240,6 +241,9 @@ const SUSPENSIONS: SuspensionsData = {
     rollCentreHeight: 0.06,
     arb: 36_000, // [tuned] the reference's 40 200 softened with the front's change
     allowNoArb: true,
+    camberComplianceDegPerKN: 0.012,
+    latToeComplianceDegPerKN: 0.002,
+    longToeComplianceDegPerKN: 0.015,
     // As the front: RC and camber gain above, no anti-squat, ≈ 32 % anti-lift, ≈ 7 °/m toe-in in bump [derived, ref]
     hardpoints: [
       [0.440, 0.0838, 0.251],
