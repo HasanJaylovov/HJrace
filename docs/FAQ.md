@@ -108,7 +108,8 @@ Yes. The code is under the [GNU Affero General Public License v3.0](../LICENSE),
 
 It depends on each one, and [CREDITS.md](../CREDITS.md) lists every maker and licence.
 
-- **Under a Creative Commons licence**, you can use it on that licence's terms. That includes the LC26 Prototype's, the LC25 Prototype's and the LC-LMDH's bodies (CC BY 4.0) and RISE Motordrome, which is mine ([CC BY-NC-SA 4.0](licenses/rise-motordrome.md): with credit, non-commercially, under the same licence).
+- **Under a Creative Commons licence**, you can use it on that licence's terms. That includes the LC26 Prototype's, the LC25 Prototype's and the LC-LMDH's bodies (CC BY 4.0).
+- **RISE Motordrome** is mine and [all rights reserved](licenses/rise-motordrome.md): play it in LibreCorsa, or in Assetto Corsa from its [OverTake release](https://www.overtake.gg/downloads/rise-motordrome-bugesera-rwanda.88890/). Anything else needs my permission.
 - **Used with permission**, as most modders' cars and circuits are, means the permission is for LibreCorsa only. Ask the maker yourself.
 
 ### How can I support LibreCorsa?

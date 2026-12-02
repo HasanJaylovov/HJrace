@@ -1,29 +1,26 @@
 # RISE Motordrome: licence
 
-RISE Motordrome © 2026 Alp Yalay, made for [LibreCorsa](https://librecorsa.org), is licensed under
-[Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International (CC BY-NC-SA 4.0)](https://creativecommons.org/licenses/by-nc-sa/4.0/)
-([full text](https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode)).
+RISE Motordrome © 2026 Alp Yalay. All rights reserved.
+
+It is made to be played in two places, and you may play it in both:
+
+- in **LibreCorsa**, at [librecorsa.org](https://librecorsa.org) and in LibreCorsa's own apps;
+- in **Assetto Corsa**, from [its release on OverTake](https://www.overtake.gg/downloads/rise-motordrome-bugesera-rwanda.88890/).
+
+Anything else needs my written permission first. That includes copying, rehosting or sharing its files, porting or
+converting it to another game or simulator, changing it, and putting it in a website, a mod pack or any other product,
+free or paid. To ask, write in [GitHub Discussions](https://github.com/librecorsa/librecorsa/discussions).
 
 The circuit is served on librecorsa.org only, at `/tracks/rwanda_official/` and `/tracks/rwanda_official_short/`, each
-folder with a copy of this licence. Its files and its source were in this repository until December 2026; what was
-published there stays under this licence.
-
-You may copy, share and adapt it (port it to another simulator, rebuild it, change it) as long as you:
-
-- **credit it**: "RISE Motordrome by Alp Yalay (LibreCorsa), https://librecorsa.org", with a link to this licence, and say
-  what you changed;
-- **do not use it commercially**: no selling it, and no putting it in a paid pack or a paid product;
-- **share alike**: what you make from it carries this same licence.
+folder with a copy of this licence.
 
 ## What it covers
 
 - The circuit in `/tracks/rwanda_official/` and `/tracks/rwanda_official_short/` (the short lap's data over the same
-  model): `rwanda_official.glb`, both `track_data.json` files, and the scenery's layout.
-- The circuit's source, the Blender build scripts that made it: its design data, its textures and whatever the scripts
-  build.
-- The scenery of its [Assetto Corsa release](https://www.overtake.gg/downloads/rise-motordrome-bugesera-rwanda.88890/)
-  that the model carries (lakeside, village, facades, dressing, lights and more): the release is under this same
-  licence.
+  model): its model, both `track_data.json` files and the scenery's layout.
+- Its source: the Blender build scripts that make it, its design data and the textures drawn for it. They are not in
+  the repository.
+- Its Assetto Corsa release on OverTake, every version.
 
 ## What it does not cover
 
@@ -34,3 +31,10 @@ You may copy, share and adapt it (port it to another simulator, rebuild it, chan
 - The real circuit: this is my reading of the design planned at Bugesera, traced from its published renders. The
   design, the venue's name and any marks belong to their owners, and this licence gives no rights to them.
 - The game's code, which is under the GNU AGPL v3.0 or later ([`LICENSE`](../../LICENSE) at the repository's root).
+
+## Copies published before December 2026
+
+Until December 2026 the circuit's files and build scripts were in the LibreCorsa repository under
+[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). A Creative Commons licence can't be withdrawn,
+so copies taken from the repository keep it, on its terms. It covers those copies only: not what has changed or been
+added since, and not the Assetto Corsa releases.
