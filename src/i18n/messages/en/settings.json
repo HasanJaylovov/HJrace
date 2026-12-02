@@ -681,6 +681,10 @@
     },
     "screens": {
       "tripleOnly": "Only with three screens"
+    },
+    "showFps": {
+      "label": "Frame rate counter",
+      "hint": "Frames per second in the top-right corner while driving"
     }
   },
   "driving": {

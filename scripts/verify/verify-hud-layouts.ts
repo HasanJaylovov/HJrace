@@ -21,6 +21,7 @@ import {
 import { DEFAULT_PLAYER_SETTINGS, parsePlayerSettings } from '../../src/lib/settings/player-settings';
 import { HUD_PART_IDS, hudPartHidden, hudPartOfOrigin, hudPartsKey, layoutMoved, parseHudParts, withLayoutParts } from '../../src/lib/settings/hud-parts';
 import { cornerBeside } from '../../src/components/hud/styles/corner-beside';
+import { fpsOf } from '../../src/components/hud/FpsCounter';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
@@ -139,6 +140,12 @@ console.log(`\n${HUD_LAYOUTS.length} layouts (${THIRD_PARTY_HUD_LAYOUTS.length} 
   check('advanced suspension/aero telemetry widget is hidden by default', DEFAULT_PLAYER_SETTINGS.hud.engineeringTelemetry === false);
   check('a save without engineeringTelemetry defaults it to false', parsePlayerSettings({}).hud.engineeringTelemetry === false);
   check('enabling engineeringTelemetry survives a save and reload', parsePlayerSettings({ hud: { engineeringTelemetry: true } }).hud.engineeringTelemetry === true);
+  // #21: the frame rate counter is off unless turned on, and a turned-on counter survives a reload
+  check('the frame rate counter is off by default, also for a save without it', DEFAULT_PLAYER_SETTINGS.hud.showFps === false && parsePlayerSettings({}).hud.showFps === false);
+  check('turning the frame rate counter on survives a save and reload', parsePlayerSettings({ hud: { showFps: true } }).hud.showFps === true && parsePlayerSettings({ hud: { showFps: 'yes' } }).hud.showFps === false);
+  check('the counter reads frames over the time they took', fpsOf(30, 500) === 60 && fpsOf(72, 501) === 144 && fpsOf(0, 0) === 0);
+  const hudSource = readFileSync(join(process.cwd(), 'src/components/F1TelemetryHud.tsx'), 'utf8');
+  check('the HUD draws the counter only when the setting is on', hudSource.includes('{hud?.showFps ? <FpsCounter /> : null}'));
 }
 
 // ---- Blade's bottom corners: beside the bar or above it, whatever width the panel had before the fonts loaded

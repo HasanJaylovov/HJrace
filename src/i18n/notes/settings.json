@@ -434,5 +434,7 @@
   "display.screens.fovNow": "{degrees}: the Field of view setting's current value.",
   "display.screens.notWide": "Shown when Three is chosen but the window is the shape of one screen.",
   "display.screens.looksTriple": "Shown when One is chosen but the window is the shape of three screens.",
-  "rows.cockpitFovDeg.offTrueFov": "Why Field of view is greyed out with three screens: the True field of view setting on the Screens tab sets it. Use the same names as those settings and that tab."
+  "rows.cockpitFovDeg.offTrueFov": "Why Field of view is greyed out with three screens: the True field of view setting on the Screens tab sets it. Use the same names as those settings and that tab.",
+  "rows.showFps.label": "Settings > Display > HUD: toggle for a small frames-per-second number shown while driving. Off by default.",
+  "rows.showFps.hint": "Hint under the Frame rate counter toggle: where the number appears."
 }

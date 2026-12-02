@@ -948,6 +948,13 @@ export const engineeringTelemetry = toggle({
   ...hud("engineeringTelemetry"),
 });
 
+export const fpsCounter = toggle({
+  id: "showFps",
+  get label() { return rt("showFps.label"); },
+  hint: () => rt("showFps.hint"),
+  ...hud("showFps"),
+});
+
 export const hudAdvanced: RowDef[] = [
   toggle({
     id: "inputTrace",
