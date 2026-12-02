@@ -506,8 +506,9 @@ export const HomeHub: React.FC<{ data: HomeData }> = ({ data: built }) => {
                   </span>
                 </button>
 
-                {/* Press & media over Career and Donate: the press card gives up about a quarter of its height to each small
-                    tile (Donate not in the Android app, which leaves payment links out) */}
+                {/* Press & media over Career and Donate: the small tiles take their own height and the press card the rest
+                    (Donate not in the Android app, which leaves payment links out). On a short desktop window the small
+                    tiles keep to their titles (their labels still say the rest), so the card keeps a whole row */}
                 <div className="flex min-h-0 flex-col gap-3 lg:col-span-2">
                 {/* The whole card opens /press: a link stretched under the words is the cursor's one stop, and the card
                     wears its cursor. A piece posted on several platforms is one row with a link to each, which Tab
@@ -524,11 +525,14 @@ export const HomeHub: React.FC<{ data: HomeData }> = ({ data: built }) => {
                     <span className={TILE_TITLE}>{tx("press.title")}</span>
                     <span className="lc-hint text-[13px]">{tx("press.count", { count: data.coverageCount, n: String(data.coverageCount) })}</span>
                   </span>
-                  <span className="pointer-events-none flex min-h-0 flex-1 flex-col overflow-hidden [mask-image:linear-gradient(to_bottom,#000_calc(100%-1rem),transparent)]">
+                  {/* Whole rows only: a row that doesn't fit the card's height wraps into a second column, which the card
+                      clips out of sight, instead of showing cut in half (a short desktop window, with Career and Donate
+                      under the card, has room for one or two) */}
+                  <span className="pointer-events-none flex min-h-0 flex-1 flex-col flex-wrap content-start overflow-hidden">
                     {pressRows.map((row) => (
-                      <span key={row.key} className="flex min-w-0 flex-col gap-0.5 border-t border-lc-line py-2.5">
+                      <span key={row.key} className="flex w-full min-w-0 flex-col gap-0.5 border-t border-lc-line py-2.5 lg:py-2">
                         <span className="truncate text-[13px] font-semibold text-lc-chalk">{row.outlet}</span>
-                        <span className="lc-hint line-clamp-2">{row.title}</span>
+                        <span className="lc-hint line-clamp-2 lg:line-clamp-1">{row.title}</span>
                         {row.platforms.length ? (
                           <span data-nav-skip="" className="flex flex-wrap gap-x-3 pt-0.5">
                             {row.platforms.map((p) => (
@@ -561,26 +565,26 @@ export const HomeHub: React.FC<{ data: HomeData }> = ({ data: built }) => {
                   href={CAREER_HREF}
                   onPointerEnter={focusOnHover}
                   aria-label={tx("careerTile.label")}
-                  className={cx(TILE, "flex shrink-0 flex-col justify-center gap-1.5 p-5 lg:basis-[24%]")}
+                  className={cx(TILE, "flex shrink-0 flex-col justify-center gap-1.5 p-5 lg:gap-1 lg:py-4")}
                 >
                   <span className="flex items-center gap-2">
                     <Icon name="podium" className="shrink-0 text-lc-volt" />
                     <span className={TILE_TITLE}>{tx("careerTile.title")}</span>
                   </span>
-                  <span className="lc-hint text-[13px] leading-snug">{tx("careerTile.hint")}</span>
+                  <span className="lc-hint text-[13px] leading-snug lg:[@media(max-height:60rem)]:hidden">{tx("careerTile.hint")}</span>
                 </a>
                 {storeBuild ? null : (
                   <a
                     href={data.supportUrl}
                     onPointerEnter={focusOnHover}
                     aria-label={tx("donateTile.label")}
-                    className={cx(TILE, "flex shrink-0 flex-col justify-center gap-1.5 p-5 lg:basis-[24%]")}
+                    className={cx(TILE, "flex shrink-0 flex-col justify-center gap-1.5 p-5 lg:gap-1 lg:py-4")}
                   >
                     <span className="flex items-center gap-2">
                       <Icon name="support" className="shrink-0 text-lc-volt" />
                       <span className={TILE_TITLE}>{tx("donateTile.title")}</span>
                     </span>
-                    <span className="lc-hint text-[13px] leading-snug">{tx("donateTile.hint")}</span>
+                    <span className="lc-hint text-[13px] leading-snug lg:[@media(max-height:60rem)]:hidden">{tx("donateTile.hint")}</span>
                   </a>
                 )}
                 </div>
