@@ -867,24 +867,22 @@
       "ext": { "event": "engine_ext", "auto": true, "fixed": { "Event Cone Angle": 0, "Distance": 3.25 } },
       "foldStereo": true,
       "trackEffects": true,
-      "busPitch": true
+      "busPitch": true,
+      "levelDb": 2.5
     },
-    "lift": { "popMinRpm": 4750, "crackleMinRpm": 5500, "downshiftPopChance": 0.3 },
-    "deriveTransmission": false,
-    "deriveBackfires": false,
-    "transmission": [
-      { "layer": "on", "drivetrainSpeed": 350.0, "sample": "Glickenhaus_scg03_tranny_high#54", "rms": 0.03 },
-      { "layer": "off", "drivetrainSpeed": 350.0, "sample": "Glickenhaus_scg03_tranny_high#54", "rms": 0.022 }
-    ],
+    "eventsFromBank": {
+      "transmission": { "event": "transmission", "speedParam": "drivetrain_speed" },
+      "gear": { "int": "gear_int", "ext": "gear_ext" },
+      "backfire": { "int": "backfire_int", "ext": "backfire_ext" },
+      "trackEffects": true,
+      "deriveLimiter": true,
+      "spatialDb": { "transmission": -6.27, "gear_int": -4.45, "gear_ext": -0.95, "backfire_int": 4.4, "backfire_ext": -1.04 }
+    },
+    "soundsIni": {
+      "backfire": { "maxGas": 0.4, "minRpm": 4750, "maxRpm": 12000, "triggerGas": 0.8, "volumeIn": 1.0, "volumeOut": 0.8 }
+    },
     "skid": { "int": "Skid#16", "ext": "skid_ext_mono#12" },
     "tractionControl": "traction_control_1#1",
-    "oneshots": {
-      "gear_up": ["upshift_ex#52"],
-      "gear_down": ["m6_gt3_bov3#33", "m6_gt3_bov1#6", "m6_gt3_bov2#22", "m6_gt3_bov_int3#11", "m6_gt3_bov_int4#8", "m6_gt3_bov_int1#35", "m6_gt3_bov_int2#67"],
-      "backfire_int": ["backfire7_ext#24", "backfire8_ext#31", "backfire1_ext#38", "backfire2_ext#36", "backfire3_ext#21", "backfire4_ext#37", "backfire5_ext#13", "backfire6_ext#43", "Glickenhaus_scg03_ext_backfire1#45", "Glickenhaus_scg03_ext_backfire2#55", "Glickenhaus_scg03_ext_backfire3#14", "Glickenhaus_scg03_ext_backfire3_2#40", "Glickenhaus_scg03_ext_backfire4#41", "Glickenhaus_scg03_ext_backfire5#57"],
-      "backfire_ext": ["backfire7_ext#24", "backfire8_ext#31", "backfire1_ext#38", "backfire2_ext#36", "backfire3_ext#21", "backfire4_ext#37", "backfire5_ext#13", "backfire6_ext#43", "Glickenhaus_scg03_ext_backfire1#45", "Glickenhaus_scg03_ext_backfire2#55", "Glickenhaus_scg03_ext_backfire3#14", "Glickenhaus_scg03_ext_backfire3_2#40", "Glickenhaus_scg03_ext_backfire4#41", "Glickenhaus_scg03_ext_backfire5#57"]
-    },
-    "shiftFallbackSample": "backfire7_ext#24",
     "manifestExtras": {
       "shift": { "style": "sequential", "cutS": 0.063, "throttleCut": true, "blip": { "level": 0.6, "riseS": 0.02, "holdS": 0.035, "endS": 0.09 } }
     }
