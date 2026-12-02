@@ -260,5 +260,14 @@
   "perCar.hint": "{strength}, {minForce}: percentages. Strength and Minimum force are the names of two settings above; use the same words.",
   "perCar.hintThisCar": "{strength}, {minForce}: percentages. Strength and Minimum force are the names of two settings above; use the same words.",
   "perCar.clear": "Button: removes this car's own strength.",
-  "perCar.clearAll": "Button: removes every car's own strength."
+  "perCar.clearAll": "Button: removes every car's own strength.",
+  "wheelButtons.boundAxis": "On a binding button: a button made of an axis position (a D-pad or joystick the browser reports as an axis). {axis}: the axis number. {value}: its position, like +0.43. Keep it short.",
+  "wheelButtons.boundAxisAria": "Screen-reader label. {action}: already translated. {axis}: axis number. {value}: its position, like +0.43.",
+  "wheelButtons.unbindAxis": "Screen-reader label of the small × button next to an axis binding. {axis}: axis number. {value}: position like +0.43. {action}: already translated.",
+  "wheelButtons.movedAxis": "Status after binding: that axis position was taken from another action. {axis}: number, {value}: position like +0.43, {action}: already translated.",
+  "wheelButtons.neutralPaddles": "Hint under the Neutral row of the wheel buttons. Gear paddles = the shift paddles behind the wheel.",
+  "wheelButtons.paddleForNeutral": "Status while binding Neutral, after the player pressed a gear paddle. Esc = the Escape key.",
+  "wheel.customRotationHint": "Hint under the custom rotation slider. Rotation = how far the steering wheel turns lock to lock, in degrees.",
+  "wheel.rotationExact": "Label of the number field beside the custom rotation slider: the rotation typed in degrees.",
+  "padButtons.gearForNeutral": "Status while binding Neutral on a controller, after the player pressed a gear button. {button}: the button's name, like A or RB. Esc = the Escape key."
 }
