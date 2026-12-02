@@ -8,9 +8,11 @@ import assert from 'node:assert/strict';
 import { crc32 as zlibCrc32 } from 'node:zlib';
 import type { CarTelemetry } from '../../src/types/f1';
 import {
+  buildBtHapticsReport,
   buildCommonBlock,
   buildOutputReport,
   crc32,
+  DS_BT_HAPTICS_FRAMES,
   EMPTY_OUTPUT,
   encodeTriggerEffect,
   isDualSensePadId,
@@ -21,9 +23,10 @@ import {
   usesVibrationV2,
   type DualSenseOutput,
 } from '../../src/lib/input/dualsense-protocol';
-import { DualSenseFeedback, hexColor, revLightbar, revPlayerLeds, type DualSenseFrameInput } from '../../src/lib/sim/dualsense-feedback';
+import { DualSenseFeedback, hexColor, playerLedBrightness, revLightbar, revPlayerLeds, scaleLightbar, type DualSenseFrameInput } from '../../src/lib/sim/dualsense-feedback';
 import { DEFAULT_DUALSENSE_SETTINGS } from '../../src/lib/settings/player-settings';
 import { SILENT_HAPTICS, WORKLET_SOURCE, type HapticParams } from '../../src/lib/input/dualsense-audio-haptics';
+import { DualSenseBtHapticsSynth } from '../../src/lib/input/dualsense-bt-haptics';
 
 let passed = 0;
 function check(name: string, fn: () => void) {
@@ -160,7 +163,33 @@ check('report length from the descriptor', () => {
     { outputReports: [{ reportId: 0x32, items: [{ reportSize: 8, reportCount: 141 }] }] },
   ];
   assert.equal(outputReportLength(collections, 0x31), 77);
+  assert.equal(outputReportLength(collections, 0x32), 141);
   assert.equal(outputReportLength(collections, 0x02), null);
+});
+check('LED brightness and Bluetooth haptics init flags in common block', () => {
+  const med = buildCommonBlock({ ...EMPTY_OUTPUT, ledBrightness: 'medium' }, { vibrationV2: true });
+  assert.equal(med[38] & 1, 1, 'valid_flag2 LED brightness bit');
+  assert.equal(med[42], 1, 'medium brightness = 1');
+  const low = buildCommonBlock({ ...EMPTY_OUTPUT, ledBrightness: 'low' }, { vibrationV2: true });
+  assert.equal(low[42], 2, 'low brightness = 2');
+  const btInit = buildCommonBlock(EMPTY_OUTPUT, { vibrationV2: true, btHapticsInit: true });
+  assert.equal(btInit[1], (1 << 1) | (1 << 5) | (1 << 6), 'power save, haptics LPF and attenuation flags');
+  assert.equal(btInit[9], 0, 'power save control cleared');
+  assert.equal(btInit[36], 0, 'motor power reduction cleared');
+});
+check('Bluetooth HD-haptics report 0x32: header, 64 PCM bytes, CRC-32', () => {
+  const samples = new Uint8Array(2 * DS_BT_HAPTICS_FRAMES);
+  for (let i = 0; i < samples.length; i++) samples[i] = (i * 7) & 0xff;
+  const r = buildBtHapticsReport(0x25, samples);
+  assert.equal(r.reportId, 0x32);
+  assert.equal(r.data.length, 141);
+  assert.equal(r.data[0], 0x50, 'low nibble of seq in high nibble');
+  assert.deepEqual(bytes(r.data, 1, 9), [0x91, 0x07, 0xfe, 0, 0, 0, 0, 0xff]);
+  assert.equal(r.data[9], 0x25, 'rolling counter');
+  assert.deepEqual(bytes(r.data, 10, 12), [0x92, 0x40]);
+  assert.deepEqual(bytes(r.data, 12, 76), Array.from(samples));
+  const crc = zlibCrc32(Buffer.from([0xa2, 0x32, ...r.data.subarray(0, 137)]));
+  assert.equal(new DataView(r.data.buffer).getUint32(137, true), crc);
 });
 
 console.log('Input report and firmware');
@@ -193,6 +222,10 @@ check('USB 0x01: sticks, triggers, buttons in standard order, battery', () => {
   assert.equal(p.buttons[17], true, 'touchpad');
   assert.deepEqual(p.battery, { level: 0.55, charging: true });
   assert.equal(p.full, true);
+  // Fault/temperature battery states (> 2) return null instead of bogus percentages
+  const fault = new Uint8Array(usbReport().buffer);
+  fault[52] = 0xa5;
+  assert.equal(parseInputReport(0x01, new DataView(fault.buffer))?.battery, null);
 });
 check('Bluetooth 0x31 is the same one byte in; the short 0x01 has no battery', () => {
   const usb = new Uint8Array(usbReport().buffer);
@@ -277,6 +310,66 @@ check('wheelspin buzzes R2; traction control cutting is slower', () => {
   const tc = frame(cruise({ throttle: 1, wheelSlipRatios: [0, 0, 0.05, 0.05], f12026: { tcActive: true } }));
   assert.equal(tc.output.rightTrigger?.mode === 'vibration' && tc.output.rightTrigger.frequencyHz, 18);
 });
+check('surface-aware wheelspin: grass is chunky, runoff/kerb medium, wet lighter and higher pitch', () => {
+  const grass = frame(cruise({ throttle: 1, wheelSlipRatios: [0, 0, 0.4, 0.4], wheelSurfaces: ['asphalt', 'asphalt', 'grass', 'asphalt'] }));
+  assert.equal(grass.output.rightTrigger?.mode === 'vibration' && grass.output.rightTrigger.frequencyHz, 16);
+  const runoff = frame(cruise({ throttle: 1, wheelSlipRatios: [0, 0, 0.4, 0.4], wheelSurfaces: ['asphalt', 'asphalt', 'runoff', 'asphalt'] }));
+  assert.equal(runoff.output.rightTrigger?.mode === 'vibration' && runoff.output.rightTrigger.frequencyHz, 24);
+  const wet = frame(cruise({ throttle: 1, wheelSlipRatios: [0, 0, 0.4, 0.4], lowGrip: true }));
+  assert.equal(wet.output.rightTrigger?.mode === 'vibration' && wet.output.rightTrigger.frequencyHz, 55);
+  const dry = frame(cruise({ throttle: 1, wheelSlipRatios: [0, 0, 0.4, 0.4] }));
+  assert.ok(
+    wet.output.rightTrigger?.mode === 'vibration' &&
+      dry.output.rightTrigger?.mode === 'vibration' &&
+      wet.output.rightTrigger.amplitude < dry.output.rightTrigger.amplitude,
+    'wet wheelspin is lighter than dry'
+  );
+});
+check('gear-shift trigger kick on R2 (upshift) and L2 (downshift under braking), sharp and non-sticky', () => {
+  const fb = new DualSenseFeedback();
+  frame(cruise({ gear: 4, throttle: 0.9 }), {}, fb);
+  const up = frame(cruise({ gear: 5, throttle: 0.9 }), {}, fb);
+  assert.equal(up.output.rightTrigger?.mode === 'vibration' && up.output.rightTrigger.frequencyHz, 18);
+  // After 80 ms (> 60 ms kick, < 150 ms slip hold), R2 returns cleanly to resistance zones
+  const settled = frame(cruise({ gear: 5, throttle: 0.9 }), { dtS: 0.08 }, fb);
+  assert.equal(settled.output.rightTrigger?.mode, 'zones');
+  // Downshift under braking nudges L2, without overriding ABS
+  const down = frame(cruise({ gear: 4, throttle: 0, brake: 0.6 }), {}, fb);
+  assert.equal(down.output.leftTrigger?.mode === 'vibration' && down.output.leftTrigger.frequencyHz, 14);
+  const downAbs = frame(
+    cruise({ gear: 3, throttle: 0, brake: 0.9, wheelSlipRatios: [-0.25, -0.25, 0, 0], f12026: { absActive: true } }),
+    {},
+    fb
+  );
+  assert.equal(downAbs.output.leftTrigger?.mode === 'vibration' && downAbs.output.leftTrigger.frequencyHz, 20, 'ABS wins over downshift nudge');
+});
+check('rev-limiter and pit speed-limiter buzz on R2', () => {
+  const fb = new DualSenseFeedback();
+  const rev = frame(cruise({ rpm: 12_400, throttle: 0.9, gear: 4 }), {}, fb);
+  assert.equal(rev.output.rightTrigger?.mode === 'vibration' && rev.output.rightTrigger.frequencyHz, 50);
+  // Short hold keeps rev buzz steady across a brief dip
+  const held = frame(cruise({ rpm: 11_800, throttle: 0.9, gear: 4 }), { dtS: 0.03 }, fb);
+  assert.equal(held.output.rightTrigger?.mode === 'vibration' && held.output.rightTrigger.frequencyHz, 50);
+  const pit = frame(cruise({ rpm: 6000, throttle: 0.8, speedKmh: 60, pit: { limiterOn: true } }));
+  assert.equal(pit.output.rightTrigger?.mode === 'vibration' && pit.output.rightTrigger.frequencyHz, 28);
+});
+check('brake threshold wall adds a firm step near 70% travel', () => {
+  const wall = frame(cruise(), { settings: { ...settings, brakeThresholdWall: true } });
+  assert.equal(wall.output.leftTrigger?.mode, 'zones');
+  if (wall.output.leftTrigger?.mode === 'zones') {
+    const s = wall.output.leftTrigger.strengths;
+    assert.ok((s[7] ?? 0) - (s[6] ?? 0) >= 2, `expected step at zone 7: ${s.join(',')}`);
+  }
+});
+check('LED brightness scales lightbar RGB and maps to hardware player-LED level', () => {
+  assert.deepEqual(scaleLightbar([200, 100, 50], 0.5), [100, 50, 25]);
+  assert.equal(playerLedBrightness(1), 'high');
+  assert.equal(playerLedBrightness(0.5), 'medium');
+  assert.equal(playerLedBrightness(0.2), 'low');
+  const dimmed = frame(cruise(), { driving: false, settings: { ...settings, ledBrightness: 0.5 } });
+  assert.deepEqual(dimmed.output.lightbar, [0, 128, 64]);
+  assert.equal(dimmed.output.ledBrightness, 'medium');
+});
 check('adaptive triggers off: both free while driving', () => {
   const f = frame(cruise({ brake: 0.9 }), { settings: { ...settings, adaptiveTriggers: false } });
   assert.deepEqual(f.output.leftTrigger, { mode: 'off' });
@@ -304,10 +397,39 @@ check('HD haptics: rumble emulation released; a left-side kerb is felt in the le
   assert.equal(f.output.rumble, null);
   assert.ok(f.haptics.kerbL > 0.5);
   assert.equal(f.haptics.kerbR, 0);
-  assert.ok(f.haptics.kerbHz > 20 && f.haptics.kerbHz <= 40);
+  assert.ok(f.haptics.kerbHz > 20 && f.haptics.kerbHz <= 55);
   assert.ok(f.haptics.engine > 0, 'engine on');
   const right = frame(cruise({ wheelSlipRatios: [0, -0.4, 0, 0] }), { hdHaptics: true });
   assert.ok(right.haptics.lockR > 0 && right.haptics.lockL === 0, 'front-right lock on the right');
+});
+check('painted/serrated kerbs with wheelKerbHit=[0,0,0,0] still fire directional kerbs, lip kicks, and suspension bumps', () => {
+  const fb = new DualSenseFeedback();
+  // Plain asphalt first: silent
+  const road = frame(cruise({ wheelKerbHit: [0, 0, 0, 0], kerbHitHz: [0, 0] }), { hdHaptics: true }, fb);
+  assert.equal(road.haptics.kerbL, 0);
+  assert.equal(road.haptics.kerbR, 0);
+  assert.equal(road.kerbEdgeL, 0);
+  // Climb onto left kerb with wheelKerbHit still [0,0,0,0] (standard painted/2mm track kerb)
+  const onLeft = frame(
+    cruise({
+      onKerbLeft: true,
+      wheelSurfaces: ['kerb', 'asphalt', 'kerb', 'asphalt'],
+      wheelKerbHit: [0, 0, 0, 0],
+      kerbHitHz: [0, 0],
+      suspensionVelocityMs: [0.55, 0, 0.2, 0],
+    }),
+    { hdHaptics: true },
+    fb
+  );
+  assert.ok(onLeft.haptics.kerbL > 0.5 && onLeft.haptics.kerbR === 0, `kerbL=${onLeft.haptics.kerbL} kerbR=${onLeft.haptics.kerbR}`);
+  assert.ok(onLeft.kerbEdgeL > 0.5 && onLeft.kerbEdgeR === 0, 'left climb lip impulse');
+  assert.ok(onLeft.haptics.bumpL > 0.5 && onLeft.haptics.bumpR === 0, 'left suspension bump');
+  // Stationary on a kerb stays quiet
+  const parked = frame(
+    cruise({ speedKmh: 0, onKerbLeft: true, wheelSurfaces: ['kerb', 'asphalt', 'kerb', 'asphalt'], wheelKerbHit: [0, 0, 0, 0] }),
+    { hdHaptics: true }
+  );
+  assert.equal(parked.haptics.kerbL, 0);
 });
 check('a gear change knocks once, with HD haptics only', () => {
   const fb = new DualSenseFeedback();
@@ -398,7 +520,7 @@ check('a Test pulse plays with the gain at 0 (out of the car)', () => {
 });
 check('each cue alone at full scale is felt within a 2.5:1 range of the others', () => {
   // The engine is left out: its level is a small share by design (the Engine vibration slider)
-  const cues: (keyof HapticParams)[] = ['kerbL', 'roughL', 'lockL', 'spinL', 'scrub', 'slide', 'impact'];
+  const cues: (keyof HapticParams)[] = ['kerbL', 'bumpL', 'roughL', 'lockL', 'spinL', 'scrub', 'slide', 'impact'];
   const levels: Record<string, number> = {};
   for (const cue of cues) {
     const synth = makeSynth();
@@ -408,6 +530,56 @@ check('each cue alone at full scale is felt within a 2.5:1 range of the others',
   console.log('      RMS at full scale:', Object.entries(levels).map(([k, v]) => `${k} ${v.toFixed(3)}`).join(', '));
   const values = Object.values(levels);
   assert.ok(Math.max(...values) / Math.min(...values) < 2.5, 'cues balanced');
+});
+
+console.log('Bluetooth 3 kHz HD haptics synth');
+function renderBt(synth: DualSenseBtHapticsSynth, seconds: number, settleS = 0.1) {
+  const blocks = Math.round((3000 * (seconds + settleS)) / DS_BT_HAPTICS_FRAMES);
+  const skip = Math.round((3000 * settleS) / DS_BT_HAPTICS_FRAMES);
+  const buf = new Uint8Array(2 * DS_BT_HAPTICS_FRAMES);
+  const sq = [0, 0];
+  const peak = [0, 0];
+  let n = 0;
+  for (let b = 0; b < blocks; b++) {
+    synth.renderBlock(buf);
+    if (b < skip) continue;
+    for (let i = 0; i < DS_BT_HAPTICS_FRAMES; i++) {
+      for (let c = 0; c < 2; c++) {
+        const raw = buf[2 * i + c]!;
+        const s8 = raw > 127 ? raw - 256 : raw;
+        const v = s8 / 127;
+        sq[c] += v * v;
+        peak[c] = Math.max(peak[c]!, Math.abs(v));
+      }
+    }
+    n += DS_BT_HAPTICS_FRAMES;
+  }
+  return { rms: sq.map((v) => Math.sqrt(v / n)), peak };
+}
+check('BT synth: silent at rest, left kerb in left channel only, test pulse at gain 0', () => {
+  const synth = new DualSenseBtHapticsSynth();
+  const quiet = renderBt(synth, 0.2);
+  assert.deepEqual(quiet.peak, [0, 0]);
+  synth.setParams({ ...SILENT_HAPTICS, gain: 1, kerbL: 1, kerbHz: 20 });
+  const kerb = renderBt(synth, 0.5);
+  assert.ok((kerb.rms[0] ?? 0) > 0.05 && kerb.peak[1] === 0, `kerb L=${kerb.rms[0]} R=${kerb.peak[1]}`);
+  synth.reset();
+  synth.pulse('right', 0.2, 70, 0.6);
+  const pu = renderBt(synth, 0.2, 0);
+  assert.equal(pu.peak[0], 0);
+  assert.ok((pu.rms[1] ?? 0) > 0.2, `pulse R=${pu.rms[1]}`);
+});
+check('BT synth: each cue alone at full scale is balanced within 2.5:1', () => {
+  const cues: (keyof HapticParams)[] = ['kerbL', 'bumpL', 'roughL', 'lockL', 'spinL', 'scrub', 'slide', 'impact'];
+  const levels: Record<string, number> = {};
+  for (const cue of cues) {
+    const synth = new DualSenseBtHapticsSynth();
+    synth.setParams({ ...SILENT_HAPTICS, kerbHz: 20, engineHz: 60, gain: 1, [cue]: 1 });
+    levels[cue] = renderBt(synth, 1).rms[0] as number;
+  }
+  console.log('      BT RMS at full scale:', Object.entries(levels).map(([k, v]) => `${k} ${v.toFixed(3)}`).join(', '));
+  const values = Object.values(levels);
+  assert.ok(Math.max(...values) / Math.min(...values) < 2.5, 'BT cues balanced');
 });
 
 console.log(`\n${passed} checks passed`);

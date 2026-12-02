@@ -10,14 +10,19 @@ import assert from "node:assert/strict";
 import type { CarTelemetry } from "../../src/types/f1";
 import { DEFAULT_DUALSENSE_SETTINGS } from "../../src/lib/settings/player-settings";
 import { dualSenseAudioHaptics } from "../../src/lib/input/dualsense-audio-haptics";
+import { dualSenseBtHaptics } from "../../src/lib/input/dualsense-bt-haptics";
 import { dualSenseHid } from "../../src/lib/input/webhid-dualsense";
 import { DualSenseDriver, type DualSenseDriveOptions } from "../../src/lib/input/dualsense-driver";
 
 type HapticsState = ReturnType<typeof dualSenseAudioHaptics.getStatus>["state"];
 
-/** The stand-in pad: its USB link, the haptics state, and the starts the driver asked for */
+/** The stand-in pad: its link, the haptics state, and the starts the driver asked for */
 const pad = {
   usb: true,
+  btHaptics: false,
+  btRunning: false,
+  btStarts: 0,
+  btStops: 0,
   state: "off" as HapticsState,
   starts: [] as { ask: boolean; settle: (ok: boolean, state: HapticsState) => void }[],
 };
@@ -43,8 +48,23 @@ haptics.stop = async () => {
 haptics.update = () => {};
 haptics.pulse = () => {};
 haptics.silence = () => {};
+const bt = dualSenseBtHaptics as unknown as Record<string, unknown>;
+bt.running = () => pad.btRunning;
+bt.start = () => {
+  pad.btStarts++;
+  pad.btRunning = true;
+  return true;
+};
+bt.stop = () => {
+  pad.btStops++;
+  pad.btRunning = false;
+};
+bt.update = () => {};
+bt.pulse = () => {};
+bt.silence = () => {};
 const hid = dualSenseHid as unknown as Record<string, unknown>;
 hid.transportNow = () => (pad.usb ? "usb" : "bluetooth");
+hid.supportsBtHaptics = () => !pad.usb && pad.btHaptics;
 hid.connected = () => false;
 hid.quiet = () => {};
 
@@ -62,6 +82,10 @@ const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 let failed = 0;
 async function check(name: string, fn: () => Promise<void>) {
   pad.usb = true;
+  pad.btHaptics = false;
+  pad.btRunning = false;
+  pad.btStarts = 0;
+  pad.btStops = 0;
   pad.state = "off";
   pad.starts = [];
   try {
@@ -142,6 +166,19 @@ async function main() {
     driver.update(telemetry, 1 / 60, options(false));
     driver.update(telemetry, 1 / 60, options(true));
     assert.equal(pad.starts.length, 2);
+  });
+
+  await check("Bluetooth with report 0x32 starts BT HD haptics without probing USB audio", async () => {
+    pad.usb = false;
+    pad.btHaptics = true;
+    const driver = new DualSenseDriver();
+    driver.update(telemetry, 1 / 60, options(true));
+    assert.equal(pad.starts.length, 0, "USB audio not probed on Bluetooth");
+    assert.equal(pad.btStarts, 1);
+    assert.equal(pad.btRunning, true);
+    driver.update(telemetry, 1 / 60, options(false));
+    assert.equal(pad.btStops, 1);
+    assert.equal(pad.btRunning, false);
   });
 
   if (failed) {
