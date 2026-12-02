@@ -293,7 +293,8 @@ import { sharedMusic, type NowPlaying } from "@/lib/audio/bgm-controller";
 import { MusicDirector } from "@/lib/audio/music-director";
 import { noteDrivingFrame, noteDrivingInput, noteFrameGraphics } from "@/lib/render/frame-stats";
 import { noteUsageQuality, noteUsageRender } from "@/lib/net/usage-render";
-import { clipFrameCount, type ClipSink } from "@/lib/replay-clip/clip-sink";
+import { CLIP_SOUND_PREROLL_S, clipFrameCount, clipSampleCount, type ClipSink } from "@/lib/replay-clip/clip-sink";
+import { ClipSampleWindow, mixTapAvailable, startMixTap, type MixTap } from "@/lib/replay-clip/clip-tap";
 import { PitStopManager } from "@/lib/sim/pit/pit-stop";
 import { withPlayerPit } from "@/lib/broadcast/player-pit";
 import { pitBoxIndex } from "@/lib/sim/pit/ai-pit";
@@ -380,6 +381,46 @@ export interface ReportMoment {
 const CONTACT_REPORT_GAP_MS = 1500;
 /** A replay opens this far before the present, paused (s) */
 const REPLAY_OPEN_BACK_S = 3;
+/** A frame this late in a clip's sound pass left the mix running ahead of the replay: the pass starts over (ms) */
+const CLIP_SOUND_STALL_MS = 250;
+/** ...at most this many times, then it goes on through the stalls */
+const CLIP_SOUND_RESTARTS = 3;
+/** A clip's sound that hasn't started by now never will (a suspended context, a worklet that never loaded) (ms) */
+const CLIP_SOUND_START_TIMEOUT_MS = 5000;
+
+/**
+ * A replay clip being recorded (drive-session recordClip): its sink and stretch, the camera it keeps, its sound pass
+ * (until the sound is in), the frames given and due, and the replay as it was
+ */
+interface ClipRun {
+  sink: ClipSink;
+  startS: number;
+  endS: number;
+  /** The camera both passes film from (the car followed can't change while a clip runs either) */
+  cameraMode: CameraMode;
+  sound: ClipSoundPass | null;
+  index: number;
+  total: number;
+  saved: { timeS: number; speed: number };
+}
+
+/** A replay clip's sound pass (drive-session recordClip): the mix's tap and where the clip sits on the sound's clock */
+interface ClipSoundPass {
+  /** Played before the clip's start (s) */
+  prerollS: number;
+  tap: MixTap | null;
+  /** The sound's clock as the replay set off from the pre-roll (s), null until then */
+  g0: number | null;
+  /** The clip's samples, cut from the tap's runs */
+  window: ClipSampleWindow | null;
+  /** The last frame's time, for the stall check (ms) */
+  lastFrameMs: number;
+  restarts: number;
+  /** Stopped by a pause, a hidden page or a stall: starts over when the frames run again */
+  held: boolean;
+  /** When this try started (ms) */
+  sinceMs: number;
+}
 const KB_THROTTLE_RISE_S = DEFAULT_KEYBOARD_TUNING.throttleRiseS;
 const KB_BRAKE_RISE_S = DEFAULT_KEYBOARD_TUNING.brakeRiseS;
 /** A clutch key presses the pedal at once and lets it out over this long: a launch on it slips, it doesn't dump */
@@ -996,14 +1037,17 @@ export class DriveSession {
   /** Resumes driving from the scrubbed replay timestamp (Practice & regular AI races only; invalidates current lap) */
   readonly flashbackReplay: () => boolean;
   /**
-   * Plays a stretch of the open replay frame by frame, off the clock, handing each drawn frame to `sink` (replay clip
-   * export, replay-clip/). The replay's transport waits meanwhile and the car's sound is muted; afterwards the replay
-   * is back where it was, paused. Returns the way to stop it, or null when it can't start (no replay open, a headset,
-   * one already running)
+   * Records a stretch of the open replay for a clip (replay-clip/): with `sink.sound`, first plays it at its own pace
+   * taking the mix's sound; then plays it frame by frame, off the clock and muted, handing each drawn frame to `sink`.
+   * The replay's transport, the camera and the car followed wait meanwhile; afterwards the replay is back where it
+   * was, paused. Returns the way to stop it, or null when it can't start (no replay open, a headset, one already
+   * running, sound asked for with no sound running)
    */
   readonly recordClip: (sink: ClipSink) => (() => void) | null;
   /** The drawing buffer's height (px): a clip is encoded no taller */
   readonly drawHeight: () => number;
+  /** The sample rate a clip's sound would be taken at, or null when it can't be (no sound running, no AudioWorklet) */
+  readonly clipSoundRate: () => number | null;
   /** Sets or clears a transient camera override (e.g. Free camera) without persisting to settings */
   readonly setCameraOverride: (mode: CameraMode | null) => void;
   /** Toggles Free camera on/off without altering the player's saved driving view */
@@ -4372,8 +4416,8 @@ export class DriveSession {
     /** The frame-rate cap: when the scene was last drawn, and the time since that the next drawn frame shows */
     let lastDrawMs = lastTimeMs;
     let pendingDrawS = 0;
-    /** A replay clip being recorded (recordClip): its sink, the frames given and due, and the replay as it was */
-    let clipRun: { sink: ClipSink; index: number; total: number; saved: { timeS: number; speed: number } } | null = null;
+    /** A replay clip being recorded (recordClip) */
+    let clipRun: ClipRun | null = null;
     /** The last frame that drew the scene (a frame can give up drawing after it began: a relight) */
     let clipDrawnMs = -1;
     /** Stops the clip under way (set once recordClip's helpers exist) */
@@ -4652,6 +4696,7 @@ export class DriveSession {
       const run = clipRun;
       if (!run) return;
       clipRun = null;
+      run.sound?.tap?.stop();
       const rp = replay;
       rp.timeS = THREE.MathUtils.clamp(run.saved.timeS, rp.buffer.startS, rp.buffer.endS);
       rp.prevTimeS = rp.timeS;
@@ -4666,23 +4711,106 @@ export class DriveSession {
     };
     endClipNow = endClip;
     this.drawHeight = () => renderer.domElement.height;
+    // The picture pass: the replay steps one frame of the clip per drawn frame, muted (its sound would run fast or slow)
+    const startClipPicture = (run: ClipRun) => {
+      const rp = replay;
+      run.sound = null;
+      // One step before the start: the first drawn frame steps onto it
+      rp.timeS = run.startS - 1 / run.sink.fps;
+      rp.prevTimeS = rp.timeS;
+      rp.speed = 1;
+      rp.playing = true;
+      pendingDrawS = 0;
+      audio?.setMuted(true);
+      audio?.resync();
+    };
+    // The sound pass: the replay waits at the pre-roll until the mix is being taken, then keeps to the sound's clock
+    // (the frame loop); the tap's runs are cut to the clip as they come
+    const startClipSound = (run: ClipRun, restarts: number) => {
+      const rp = replay;
+      const ctx = audio?.context;
+      const mix = audio?.mix;
+      if (!ctx || !mix) return endClip(false);
+      const pass: ClipSoundPass = {
+        prerollS: Math.min(CLIP_SOUND_PREROLL_S, Math.max(0, run.startS - rp.buffer.startS)),
+        tap: null,
+        g0: null,
+        window: null,
+        lastFrameMs: -1,
+        restarts,
+        held: false,
+        sinceMs: performance.now(),
+      };
+      run.sound = pass;
+      rp.timeS = run.startS - pass.prerollS;
+      rp.prevTimeS = rp.timeS;
+      rp.speed = 1;
+      rp.playing = false;
+      audio?.setMuted(settings.audio.muted);
+      audio?.resync();
+      this.unlockAudio();
+      void startMixTap(ctx, mix, (first, left, right) => {
+        const w = pass.window;
+        if (clipRun !== run || run.sound !== pass || !w) return;
+        w.take(first, left, right, (l, r) => run.sink.sound?.pcm(l, r));
+        // (the sink may have stopped the clip: its encoder failed)
+        if (clipRun !== run || !w.complete) return;
+        pass.tap?.stop();
+        try {
+          run.sink.sound?.done();
+        } catch {
+          return endClip(false);
+        }
+        if (clipRun === run) startClipPicture(run);
+      }).then(
+        (tap) => {
+          if (clipRun !== run || run.sound !== pass) return tap?.stop();
+          if (!tap) return endClip(false);
+          pass.tap = tap;
+          run.sink.sound?.begin(tap.sampleRate);
+        },
+        () => {
+          if (clipRun === run && run.sound === pass) endClip(false);
+        }
+      );
+    };
+    // Paused, hidden or stalled under the sound pass: the mix went on without the replay. The tap stops and the pass
+    // waits; it starts over once the frames run again
+    const holdClipSound = (run: ClipRun) => {
+      const pass = run.sound;
+      if (!pass || pass.held) return;
+      pass.tap?.stop();
+      pass.tap = null;
+      pass.g0 = null;
+      pass.window = null;
+      pass.held = true;
+      replay.playing = false;
+      replay.timeS = run.startS - pass.prerollS;
+      replay.prevTimeS = replay.timeS;
+    };
+    this.clipSoundRate = () => (audio?.context && audio.mix && mixTapAvailable() ? audio.context.sampleRate : null);
     this.recordClip = (sink) => {
       const rp = replay;
       if (disposed || !rp.active || clipRun || renderer.xr.isPresenting || !(sink.fps > 0)) return null;
       const startS = Math.max(rp.buffer.startS, Math.min(sink.startS, rp.buffer.endS));
       const endS = Math.min(rp.buffer.endS, Math.max(sink.endS, startS));
       if (endS - startS < 1 / sink.fps) return null;
-      clipRun = { sink, index: 0, total: clipFrameCount(startS, endS, sink.fps), saved: { timeS: rp.timeS, speed: rp.speed } };
-      // One step before the start: the first drawn frame steps onto it
-      rp.timeS = startS - 1 / sink.fps;
-      rp.prevTimeS = rp.timeS;
-      rp.speed = 1;
-      rp.playing = true;
-      pendingDrawS = 0;
-      // The replay plays faster or slower than the clock here: its sound would too
-      audio?.setMuted(true);
+      if (sink.sound && this.clipSoundRate() === null) return null;
+      const run: ClipRun = {
+        sink,
+        startS,
+        endS,
+        // Both passes see the replay from the same camera and car: the sound's voices and panning follow them
+        cameraMode: cameraOverride ?? settings.camera ?? DEFAULT_DRIVING_CAMERA,
+        sound: null,
+        index: 0,
+        total: clipFrameCount(startS, endS, sink.fps),
+        saved: { timeS: rp.timeS, speed: rp.speed },
+      };
+      clipRun = run;
+      if (sink.sound) startClipSound(run, 0);
+      else startClipPicture(run);
       publishReplayUi();
-      const run = clipRun;
       return () => {
         if (clipRun === run) endClip(false);
       };
@@ -4786,7 +4914,7 @@ export class DriveSession {
       publishReplayUi();
     };
     this.replayFocusCar = (carId) => {
-      if (!replay.active || replay.focusedCarId === carId) return;
+      if (clipRun || !replay.active || replay.focusedCarId === carId) return;
       if (!replay.cars.some((c) => c.id === carId)) return;
       replay.focusedCarId = carId;
       audio?.resync();
@@ -6137,13 +6265,14 @@ export class DriveSession {
       // the GPU context lost nothing is drawn at all.
       // On WebGPU nothing is drawn while a pipeline precompile runs either (compile-queue.ts): three r187 can't draw
       // during one. The picture holds for it, the rest of the frame goes on
-      // A replay clip being recorded draws every frame it can, whatever the cap, and none while its encoder is behind
-      const clip = clipRun;
+      // A replay clip's picture pass draws every frame it can, whatever the cap, and none while its encoder is behind
+      // or the game is paused (the clip holds there). Its sound pass draws as the replay always does
+      const clip = clipRun && !clipRun.sound ? clipRun : null;
       let draw =
         !gpuLost &&
         relighting === null &&
         !(prepared ? compileHoldsPicture() || precompileCarModel(nowMs) : precompileCarModel(nowMs)) &&
-        (clip ? !clip.sink.busy() : renderer.xr.isPresenting || pacer.shouldDraw(nowMs));
+        (clip ? !clip.sink.busy() && !this.snapshot.paused && !this.snapshot.seatPanel : renderer.xr.isPresenting || pacer.shouldDraw(nowMs));
       // A precompile that lets the frames draw (a car switch's opponents) leaves its MRT outputs bound between turns
       if (draw && prepared) frameDrawsBeside(renderer);
       // ...and steps the replay and the drawing (cameras, effects) by exactly one of its frames per drawn frame, none
@@ -7597,7 +7726,21 @@ export class DriveSession {
           }
         }
       } else if (replaying) {
-        if (rp.playing && !frozen) {
+        const soundPass = clipRun?.sound ?? null;
+        const soundCtx = audio?.context ?? null;
+        if (clipRun && soundPass) {
+          // A clip's sound pass: once the mix is being taken (and the sound runs), the replay keeps to the sound's
+          // clock, from the pre-roll on; the clip's first sample is the one rendered as the replay reaches its start
+          if (soundPass.tap && soundCtx && soundCtx.state === "running" && !frozen && !soundPass.held) {
+            if (soundPass.g0 === null) {
+              soundPass.g0 = soundCtx.currentTime;
+              const rate = soundPass.tap.sampleRate;
+              soundPass.window = new ClipSampleWindow(Math.round((soundPass.g0 + soundPass.prerollS) * rate), clipSampleCount(clipRun.startS, clipRun.endS, rate));
+              rp.playing = true;
+            }
+            rp.timeS = THREE.MathUtils.clamp(clipRun.startS - soundPass.prerollS + (soundCtx.currentTime - soundPass.g0), rp.buffer.startS, rp.buffer.endS);
+          }
+        } else if (rp.playing && !frozen) {
           rp.timeS = THREE.MathUtils.clamp(rp.timeS + (clipStepS ?? dtSeconds) * rp.speed, rp.buffer.startS, rp.buffer.endS);
           if ((rp.speed > 0 && rp.timeS >= rp.buffer.endS) || (rp.speed < 0 && rp.timeS <= rp.buffer.startS)) {
             rp.playing = false;
@@ -7668,7 +7811,7 @@ export class DriveSession {
       const inVr = renderer.xr.isPresenting;
       // In a headset always the driver's seat: a camera that moves the head for the player makes them sick
       const mode: CameraMode =
-        inVr ? "cockpit" : inMenu || podium.playing || preRaceShow.playing ? "chase" : (cameraOverride ?? settings.camera ?? DEFAULT_DRIVING_CAMERA);
+        inVr ? "cockpit" : inMenu || podium.playing || preRaceShow.playing ? "chase" : (clipRun?.cameraMode ?? cameraOverride ?? settings.camera ?? DEFAULT_DRIVING_CAMERA);
       const view = CAMERA_MODES[mode];
       const lc26Cams = carRig.getCameraAnchors();
       const carFovDeg = lc26Cams ? lc26Cams.cockpit.fovDeg : FALLBACK_COCKPIT_FOV_DEG;
@@ -8869,7 +9012,22 @@ export class DriveSession {
     const clipFrame = (nowMs: number) => {
       const run = clipRun;
       if (!run) return;
-      if (disposed || !replay.active || this.snapshot.paused || appPhaseNow !== "driving" || gpuLost) return endClip(false);
+      if (disposed || !replay.active || appPhaseNow !== "driving") return endClip(false);
+      const pass = run.sound;
+      if (pass) {
+        // The sound pass: a pause, a hidden page or a stalled frame (the replay stood while the mix went on) holds it
+        // and it starts over when the frames run again; after a few stalls it goes on through them
+        const stalled = pass.g0 !== null && pass.lastFrameMs >= 0 && nowMs - pass.lastFrameMs > CLIP_SOUND_STALL_MS && pass.restarts < CLIP_SOUND_RESTARTS;
+        pass.lastFrameMs = nowMs;
+        if (this.snapshot.paused || this.snapshot.seatPanel || document.hidden || stalled) {
+          holdClipSound(run);
+          return;
+        }
+        if (pass.held) return startClipSound(run, pass.restarts + 1);
+        // The sound never started (the context stays suspended, the worklet never answered)
+        if (pass.g0 === null && performance.now() - pass.sinceMs > CLIP_SOUND_START_TIMEOUT_MS) return endClip(false);
+        return;
+      }
       if (clipDrawnMs !== nowMs) {
         // Stepped but not drawn (a relight gave the frame up): the replay steps back, the frame comes again
         if (lastDrawMs === nowMs) replay.timeS -= 1 / run.sink.fps;
