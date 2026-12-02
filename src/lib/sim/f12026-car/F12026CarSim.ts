@@ -4281,7 +4281,6 @@ export class F12026CarSim implements SimulatorCar {
     const hits = (t.wheelKerbHit ??= [0, 0, 0, 0]);
     const hitHz = (t.kerbHitHz ??= [0, 0]);
     v.readKerbHits(hits, hitHz);
-    const evoGrip = v.trackEvolution.gripMultiplier;
     const frontRhMm = Math.round(vt.aeroHeightFront * 1000);
     const rearRhMm = Math.round(vt.aeroHeightRear * 1000);
     const flatSpots = (t.tireFlatSpotSeverity ??= [0, 0, 0, 0]);
@@ -4331,7 +4330,7 @@ export class F12026CarSim implements SimulatorCar {
       blisters[i] = Math.round(w.blisterLevel * 1000) / 1000;
       dirts[i] = Math.round(w.dirtyLevel * 1000) / 1000;
       pressuresPsi[i] = Math.round(w.pressurePsi * 10) / 10;
-      t.tireGripFactor[i] = Math.round(w.thermalGrip * w.ground.grip * evoGrip * 100) / 100;
+      t.tireGripFactor[i] = Math.round(w.thermalGrip * w.ground.grip * v.wheelEvoGrip[i] * 100) / 100;
       t.brakeTempsC[i] = Math.round(w.brakeDisc.surfaceTempC);
       brakeCores[i] = Math.round(w.brakeDisc.coreTempC);
       padMus[i] = Math.round(w.brakeDisc.muFactor * 1000) / 1000;

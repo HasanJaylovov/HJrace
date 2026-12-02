@@ -1540,6 +1540,9 @@ export class VehiclePhysics {
   public readonly damageToeRad = new Float64Array(4);
   public damagePowerMult = 1;
   public trackEvolution: TrackEvolutionSample = { ...DEFAULT_TRACK_EVOLUTION_SAMPLE };
+  /** Per-wheel track-evolution grip multiplier and marble density in wheel order [LF, RF, LR, RR] */
+  public readonly wheelEvoGrip: [number, number, number, number] = [1, 1, 1, 1];
+  public readonly wheelMarbleLevel: [number, number, number, number] = [0, 0, 0, 0];
   /** Water film under the car (mm), per-wheel water film [LF, RF, LR, RR] (mm), and how wet the road acts (0..1) */
   public waterMm = 0;
   public wheelWaterMm: [number, number, number, number] = [0, 0, 0, 0];
@@ -2035,10 +2038,47 @@ export class VehiclePhysics {
   }
 
   public setTrackEvolutionSample(sample: TrackEvolutionSample | null): void {
+    const s = sample ?? DEFAULT_TRACK_EVOLUTION_SAMPLE;
     this.trackEvolution = sample ?? { ...DEFAULT_TRACK_EVOLUTION_SAMPLE };
+    const scalarGrip = Number.isFinite(s.gripMultiplier) ? s.gripMultiplier : 1;
+    const scalarMarble = Number.isFinite(s.marbleLevel) ? s.marbleLevel : 0;
+    const wg = s.wheelGripMultiplier;
+    const wm = s.wheelMarbleLevel;
+    // TrackEvolutionSample wheel arrays follow SimulatorWheel order [FR, FL, RR, RL]; ours are [LF, RF, LR, RR]
+    if (wg) {
+      this.wheelEvoGrip[0] = Number.isFinite(wg[1]) ? wg[1] : scalarGrip;
+      this.wheelEvoGrip[1] = Number.isFinite(wg[0]) ? wg[0] : scalarGrip;
+      this.wheelEvoGrip[2] = Number.isFinite(wg[3]) ? wg[3] : scalarGrip;
+      this.wheelEvoGrip[3] = Number.isFinite(wg[2]) ? wg[2] : scalarGrip;
+    } else {
+      this.wheelEvoGrip[0] = this.wheelEvoGrip[1] = this.wheelEvoGrip[2] = this.wheelEvoGrip[3] = scalarGrip;
+    }
+    if (wm) {
+      this.wheelMarbleLevel[0] = Number.isFinite(wm[1]) ? wm[1] : scalarMarble;
+      this.wheelMarbleLevel[1] = Number.isFinite(wm[0]) ? wm[0] : scalarMarble;
+      this.wheelMarbleLevel[2] = Number.isFinite(wm[3]) ? wm[3] : scalarMarble;
+      this.wheelMarbleLevel[3] = Number.isFinite(wm[2]) ? wm[2] : scalarMarble;
+    } else {
+      this.wheelMarbleLevel[0] = this.wheelMarbleLevel[1] = this.wheelMarbleLevel[2] = this.wheelMarbleLevel[3] = scalarMarble;
+    }
     // The sample's temperature is the track evolution base (the same 41 °C default) plus the local frictional heating
     const t = this.trackEvolution.trackTempC;
     this.trackTempC = Number.isFinite(t) ? t : this.baseTrackTempC;
+  }
+
+  /** Per-wheel water depth (mm) for wheel index `i` ([LF, RF, LR, RR]), falling back to car-wide `waterMm` when unset */
+  private wheelWaterDepthMm(i: number): number {
+    const w = this.wheelWaterMm;
+    return w[0] > 0 || w[1] > 0 || w[2] > 0 || w[3] > 0 ? w[i] : this.waterMm;
+  }
+
+  /** Per-wheel surface wetness (0..1) for wheel index `i` ([LF, RF, LR, RR]) */
+  private wheelWetness(i: number): number {
+    const w = this.wheelWaterMm;
+    if (w[0] > 0 || w[1] > 0 || w[2] > 0 || w[3] > 0) {
+      return w[i] > 0 ? wetnessFromWater(w[i]) : 0;
+    }
+    return this.waterMm > 0 ? wetnessFromWater(this.waterMm) : this.wetness;
   }
 
   /**
@@ -3627,8 +3667,8 @@ export class VehiclePhysics {
       const rim = w.omega * w.rollingRadius;
       const vsx = rim - vx;
       w.slipVelX = vsx;
-      const wWaterMm = this.wheelWaterMm[i] > 0 ? this.wheelWaterMm[i] : this.waterMm;
-      const wWetness = wWaterMm > 0 ? wetnessFromWater(wWaterMm) : this.wetness;
+      const wWaterMm = this.wheelWaterDepthMm(i);
+      const wWetness = this.wheelWetness(i);
       if (fz > 0) {
         let rx: number;
         let ry: number;
@@ -3714,7 +3754,7 @@ export class VehiclePhysics {
           pressureGrip *
           degradation *
           g.grip *
-          this.trackEvolution.gripMultiplier *
+          this.wheelEvoGrip[i] *
           wet *
           this.damageGrip[i];
 
@@ -5565,15 +5605,17 @@ export class VehiclePhysics {
   /** 6-node I/M/O + 16-sector tyre temperatures, wear, flat-spots, graining, blistering, dirt, and 2-node brake discs */
   private updateThermal(dt: number): void {
     const carSpeedMs = this.velocity.length();
-    for (const w of this.wheels) {
+    for (let i = 0; i < 4; i++) {
+      const w = this.wheels[i];
       const td = this.tyres[w.isFront ? 0 : 1].data;
       const th = td.thermalData;
       const v = Math.abs(w.vx);
-      // A rain tyre on a dry road squirms and runs hot; water on the road cools every tread
+      // A rain tyre on a dry road squirms and runs hot; water under this wheel cools its tread and rim
       const traits = td.wetTraits ?? SLICK_TRAITS;
-      const heatScale = wetHeatScale(traits, this.wetness);
-      const roadG = (th.roadConductance ?? ROAD_CONDUCTANCE) + wetRoadCoolingWK(this.wetness, v);
-      const extWetCool = wetExternalGasCoolingWK(this.wetness, v);
+      const wWetness = this.wheelWetness(i);
+      const heatScale = wetHeatScale(traits, wWetness);
+      const roadG = (th.roadConductance ?? ROAD_CONDUCTANCE) + wetRoadCoolingWK(wWetness, v);
+      const extWetCool = wetExternalGasCoolingWK(wWetness, v);
       const slipPower = (Math.abs(w.fx * w.slipVelX) + Math.abs(w.fy * w.vy)) * heatScale;
       // The sliding heat: what the tyre's force does against its slide, or (`slipHeatAtPeak`) the force it could give
       const slideHeatPower = th.slipHeatAtPeak
@@ -5658,7 +5700,7 @@ export class VehiclePhysics {
       // temperature, graining); its carcass temperature the bulk and the liner by their heat capacity, the bands
       // averaged (the rubber behind the carcass's vertical and cornering stiffness, and the working-window checks)
       w.surfaceTempC = shares[0] * w.bandTempsC[0] + shares[1] * w.bandTempsC[1] + shares[2] * w.bandTempsC[2];
-      w.flashTempC = stepBandFlashTemps(w.bandFlashC, shares, fricIn, w.combinedSlip, v, this.wetness, size, dt);
+      w.flashTempC = stepBandFlashTemps(w.bandFlashC, shares, fricIn, w.combinedSlip, v, wWetness, size, dt);
       const linerMeanC = (w.bandCoreTempsC[0] + w.bandCoreTempsC[1] + w.bandCoreTempsC[2]) / 3;
       w.coreTempC =
         (subCap * (w.bandCarcassTempsC[0] + w.bandCarcassTempsC[1] + w.bandCarcassTempsC[2]) / 3 + coreCap * linerMeanC) /
@@ -5672,8 +5714,8 @@ export class VehiclePhysics {
         ? ((Math.hypot(w.slipVelX, w.vy) * dt * (td.wear?.loadScaled ? w.fz / (td.wear.loadRefN ?? wearRt.fz0) : 1)) / (1000 * wearRt.wearOutKm)) *
           (w.fz > 0 ? 1 : 0) *
           this.realism.tyreWearScale *
-          wetWearScale(traits, this.wetness)
-        : (slipPower * 1.4e-8 + w.fz * v * 2.5e-10) * dt * this.realism.tyreWearScale * wetWearScale(traits, this.wetness);
+          wetWearScale(traits, wWetness)
+        : (slipPower * 1.4e-8 + w.fz * v * 2.5e-10) * dt * this.realism.tyreWearScale * wetWearScale(traits, wWetness);
       w.wear = Math.min(1, w.wear + wearDelta);
       const numSec = w.circumferentialWear.length;
       const rimSpeed = Math.abs(w.omega * w.rollingRadius);
@@ -5735,7 +5777,7 @@ export class VehiclePhysics {
         }
       }
 
-      w.dirtyLevel = advanceTreadDirt(w.dirtyLevel, w.ground.surface, v, dt, this.trackEvolution.marbleLevel);
+      w.dirtyLevel = advanceTreadDirt(w.dirtyLevel, w.ground.surface, v, dt, this.wheelMarbleLevel[i]);
 
       // Brake disc (2 nodes), then the rim it heats by radiation and through the barrel's air, then the gas the rim and
       // the carcass liner heat (implicit: its heat capacity is small next to its conductances), then the pressure
@@ -5750,7 +5792,7 @@ export class VehiclePhysics {
         dt,
         this.brakeCompound,
         this.brakeDuctShare * (w.isFront ? this.brakeDuctScale.front : this.brakeDuctScale.rear * this.brakeRearDuctShare),
-        Math.min(1, this.wetness + 0.5 * sprayBoost),
+        Math.min(1, wWetness + 0.5 * sprayBoost),
         this.brakePadCurve
       );
       {
@@ -5761,7 +5803,7 @@ export class VehiclePhysics {
           STEFAN_BOLTZMANN * rg.discToRimEmissivity * rg.rimBrakeOverlapAreaM2 * (tDiscK * tDiscK * tDiscK * tDiscK - tRimK * tRimK * tRimK * tRimK) +
           (rg.discToRimConvectionWK[0] + rg.discToRimConvectionWK[1] * carSpeedMs) * (disc.coreTempC - w.rimTempC);
         const rimAmbG =
-          rg.rimToAmbientConvectionWK[0] + rg.rimToAmbientConvectionWK[1] * carSpeedMs + RIM_WET_SPRAY_SCALE * rimWetEnvironmentCoolingWK(this.wetness, v);
+          rg.rimToAmbientConvectionWK[0] + rg.rimToAmbientConvectionWK[1] * carSpeedMs + RIM_WET_SPRAY_SCALE * rimWetEnvironmentCoolingWK(wWetness, v);
         const rimGasG = rg.rimToGasConductanceWK;
         w.rimTempC += ((qDiscRim - rimAmbG * (w.rimTempC - this.ambientC) - rimGasG * (w.rimTempC - w.gasTempC)) / rg.rimHeatCapacityJK) * dt;
         const k = dt / rg.gasHeatCapacityJK;
