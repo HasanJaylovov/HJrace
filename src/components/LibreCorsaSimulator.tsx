@@ -483,6 +483,15 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     const timer = window.setTimeout(() => setMpCarNotice(null), 4500);
     return () => window.clearTimeout(timer);
   }, [mpCarNotice]);
+  // A time trial ends when a multiplayer race or its car takes over: its fuel and the trial's own dials go with it, and
+  // the player's garage setup comes back. Said plainly, so the 22 kg of a race's fuel is no surprise (playtest #7)
+  const trialBeforeRef = useRef(timeTrial);
+  useEffect(() => {
+    const was = trialBeforeRef.current;
+    trialBeforeRef.current = timeTrial;
+    const mp = getMultiplayerManager();
+    if (was && !timeTrial && (mp.inScheduledRace || mp.lobby)) showMpCarNotice(tr("game.simulator.trialEndedForRace"));
+  }, [timeTrial, showMpCarNotice]);
   /** The results card was closed for this race */
   const [resultsClosed, setResultsClosed] = useState(false);
   /** Incremented whenever a fresh session or race begins so HUD lap counters reset cleanly to Lap 1 */
