@@ -944,7 +944,11 @@ export function createPortedCarRig(options: PortedCarOptions): SimCarRig {
         );
       }
     }
-    const parsedExtFx = parseCarExtFx(extras.extFx);
+    // The player's car only: an AI car's extension effects copy its materials per car, and a rig made at a race's start
+    // (a car near the player draws its own meshes) took the session's patches in the race's order, not the warm-up's,
+    // so each copy built its program again after Drive (WebGL) or its pipeline (WebGPU). The AI cars keep the lamps,
+    // brake glow and dashes every car has (car-headlights.ts, brake-glow.ts) until the copies are warmed that way too
+    const parsedExtFx = options.opponent ? null : parseCarExtFx(extras.extFx);
     if (parsedExtFx) {
       // The discs glow by temperature through installBrakeGlow above (one copy per corner, drawn by the AI field's pool
       // as a per-instance emissive): the extension's own disc glow is left out wherever that found a disc, so no disc
