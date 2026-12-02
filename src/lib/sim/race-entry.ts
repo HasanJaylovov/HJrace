@@ -15,6 +15,7 @@
  */
 import type { PlayerSettings } from "@/lib/settings/player-settings";
 import type { AssistPreset, TireCompound } from "@/types/f1";
+import type { ScheduledRaceInfo } from "@/lib/net/race-results";
 import { challengeAt, challengeById } from "@/lib/net/weekly-challenge";
 import type { SimRealism, SimRealismFlags } from "./sim-realism";
 import type { TimeTrialRules } from "./time-trial";
@@ -25,7 +26,7 @@ import type { SessionConditions } from "./weather";
 export interface RaceRulesSummary {
   assists: AssistPreset;
   realism: SimRealism;
-  /** Every car on its own garage setup (true for every scheduled race so far: none enforces a fixed setup) */
+  /** Every car on its own garage setup; false: on the car's own setup (a scheduled race's `fixedSetup`) */
   ownSetup: boolean;
   /** A dry track */
   dry: boolean;
@@ -33,11 +34,15 @@ export interface RaceRulesSummary {
 
 /**
  * The rules a scheduled race runs: its week's assists and realism (the week its server named, else this one), each car
- * on its own setup, a dry track. The same week the game applies at the grid (LibreCorsaSimulator's `applyWeekRules`)
+ * on its own setup unless the server said the race runs the car's own (`fixedSetup`), a dry track. The same week the
+ * game applies at the grid (LibreCorsaSimulator's `applyWeekRules`)
  */
-export function scheduledRaceRules(week: string | null | undefined, nowMs: number = Date.now()): RaceRulesSummary {
-  const rules = (week ? challengeById(week) : null) ?? challengeAt(nowMs);
-  return { assists: rules.assists, realism: rules.realism, ownSetup: true, dry: true };
+export function scheduledRaceRules(
+  race: Pick<ScheduledRaceInfo, "week" | "fixedSetup"> | null | undefined,
+  nowMs: number = Date.now()
+): RaceRulesSummary {
+  const rules = (race?.week ? challengeById(race.week) : null) ?? challengeAt(nowMs);
+  return { assists: rules.assists, realism: rules.realism, ownSetup: race?.fixedSetup !== true, dry: true };
 }
 
 /**

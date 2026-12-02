@@ -154,6 +154,11 @@ export interface ScheduledRaceInfo {
   weekly: boolean;
   /** The challenge week it is in ("2026-W49"): its assists and realism are the race's */
   week: string;
+  /**
+   * Every car races the car's own setup, put on before the grid (race-rotation.ts `fixedSetupSlot`); absent: each on
+   * its own garage setup, as from a server older than the rule
+   */
+  fixedSetup?: true;
 }
 
 const TRACK_ID_RE = /^[a-z0-9_]{1,48}$/;
@@ -163,7 +168,7 @@ const WEEK_RE = /^\d{4}-W\d{2}$/;
 /** A race of the server's answer, its start moved onto this device's clock by `offsetMs` (device minus server); null if malformed */
 export function parseScheduledRace(v: unknown, offsetMs = 0): ScheduledRaceInfo | null {
   if (!isRecord(v)) return null;
-  const { trackId, vehicle, car, laps, weekly, week, startsMs, index } = v;
+  const { trackId, vehicle, car, laps, weekly, week, startsMs, index, fixedSetup } = v;
   if (typeof trackId !== "string" || !TRACK_ID_RE.test(trackId) || typeof vehicle !== "string" || !isVehicleModelId(vehicle)) return null;
   if (typeof laps !== "number" || !Number.isInteger(laps) || laps < 1 || laps > 200 || typeof week !== "string" || !WEEK_RE.test(week)) return null;
   return {
@@ -175,6 +180,7 @@ export function parseScheduledRace(v: unknown, offsetMs = 0): ScheduledRaceInfo 
     laps,
     weekly: weekly === true,
     week,
+    ...(fixedSetup === true ? { fixedSetup: true as const } : {}),
   };
 }
 

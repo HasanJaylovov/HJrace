@@ -962,7 +962,10 @@
     "fixedTrial": "Fixed for this time trial",
     "setupFixedWeekly": "The Weekly Challenge runs the car's own setup. Apply this one once you leave it",
     "setupFixedTrial": "This time trial runs the car's own setup. Apply this one once you leave it",
-    "trialEndedForRace": "Time trial over: your own setup and fuel are back on the car for multiplayer"
+    "fixedRace": "Fixed for this race",
+    "setupFixedRace": "This race runs the car's own setup. Apply this one after the race",
+    "trialEndedForRace": "Time trial over: your own setup and fuel are back on the car for multiplayer",
+    "trialEndedForFixedRace": "Time trial over: this race puts the car's own setup and race fuel on for multiplayer"
   },
   "telemetryHud": {
     "menu": "Menu",

@@ -437,6 +437,7 @@
   "simulator.setupLoadFailed": "Notice after trying another driver's car setup from the lap board. {driver}: the driver's name.",
   "simulator.setupMissing": "Notice: that driver's lap has no car setup saved with it. {driver}: the driver's name.",
   "simulator.trialEndedForRace": "Notice when the player joins a multiplayer race or room during a time trial: the trial's low fuel and its fixed dials end, and the car goes back to the player's own garage setup.",
+  "simulator.trialEndedForFixedRace": "Same as trialEndedForRace, when the scheduled online race runs every car on the car's own (default) setup: the trial's low fuel ends, and the race's setup goes on instead of the player's garage setup.",
   "simulator.setupApplied": "Notice: another driver's car setup is now on your car. {driver}: their name. {summary}: a short summary such as 'Low drag · Soft · 3 chassis changes', already translated.",
   "simulator.keySaved": "Notice after exporting the driver key file. Post = upload lap times under your name.",
   "simulator.noKeyYet": "Notice: there is no driver key to export yet; the first lap upload makes one.",
@@ -550,5 +551,7 @@
   "simulator.fixedWeekly": "Why a setting is greyed out while the Weekly Challenge is driven (setup, tyre, assists, weather). Short, shown beside the control.",
   "simulator.fixedTrial": "Same as fixedWeekly, for a permanent time trial such as the Middle Gear Lap Board.",
   "simulator.setupFixedWeekly": "Notice when the player tries to apply another driver's setup from the lap board while driving the Weekly Challenge.",
-  "simulator.setupFixedTrial": "Same as setupFixedWeekly, for a permanent time trial."
+  "simulator.setupFixedTrial": "Same as setupFixedWeekly, for a permanent time trial.",
+  "simulator.fixedRace": "Why a garage setup control is greyed out during a scheduled online race that runs every car on the car's own (default) setup. Short, shown beside the control and in bold before the garage note.",
+  "simulator.setupFixedRace": "Notice when the player tries to apply another driver's setup from the lap board during a scheduled online race that runs the car's own setup."
 }
