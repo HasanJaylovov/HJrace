@@ -146,3 +146,23 @@ export function helperLineOf(msg: unknown): string | null {
 
 /** After the helper failed, the next force from the page opens the wheel again once this long has passed (ms) */
 export const HELPER_RETRY_MS = 10_000;
+/**
+ * No force from the page for this long (ms) and the helper is stopped, which lets go of the wheel: the page switched to
+ * WebHID force feedback, switched force feedback off, or closed. The next force opens the wheel again
+ */
+export const HELPER_IDLE_MS = 3000;
+/**
+ * A direction test keeps the wheel open this long (ms) after the press, with no force from the page: the helper opens
+ * the wheel first (it reads the test once the wheel is open), then pulls for 2.3 s
+ */
+export const TEST_HOLD_MS = 8000;
+
+/**
+ * Whether the helper may start now: a force waits HELPER_RETRY_MS after a failure, so a busy wheel isn't hammered, but
+ * a press of Test direction tries at once (the player has just closed the other program)
+ */
+export const mayStartHelper = (nowMs: number, failedAtMs: number, test: boolean): boolean => test || nowMs - failedAtMs >= HELPER_RETRY_MS;
+
+/** Whether a running helper should let go of the wheel: no force for HELPER_IDLE_MS and no direction test in hand */
+export const shouldRelease = (nowMs: number, lastForceMs: number, testHoldUntilMs: number): boolean =>
+  nowMs - lastForceMs >= HELPER_IDLE_MS && nowMs >= testHoldUntilMs;

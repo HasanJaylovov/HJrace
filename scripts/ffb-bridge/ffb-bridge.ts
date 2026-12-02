@@ -43,10 +43,13 @@ import {
   HELPER_RETRY_MS,
   helperLineOf,
   isOptionalPropertyNote,
+  mayStartHelper,
   normaliseOrigin,
   originAllowed,
   parseAllowedOrigins,
+  shouldRelease,
   TELEMETRY_ONLY_MESSAGE,
+  TEST_HOLD_MS,
   type BridgeStatus,
   type HelperStatus,
 } from "./bridge-core";
@@ -158,12 +161,6 @@ if (!telemetryOnly) ensureHelper();
 
 /** Before the page sends force (or after the wheel was let go): the browser shows "waiting for the wheel" */
 const WAITING: HelperStatus = { ok: false, device: null, axes: 0, error: null };
-/**
- * No force from the page for this long and the helper is stopped, which lets go of the wheel: the page switched to
- * WebHID force feedback, switched force feedback off, or closed. The next force opens the wheel again
- */
-const HELPER_IDLE_MS = 3000;
-
 let status: BridgeStatus = bridgeStatus(telemetryOnly ? { ok: false, device: null, axes: 0, error: TELEMETRY_ONLY_MESSAGE } : WAITING);
 let client: Duplex | null = null;
 let shuttingDown = false;
@@ -176,6 +173,10 @@ let helper: ChildProcessWithoutNullStreams | null = null;
 /** The helper being stopped because the page stopped sending force: its exit lets go of the wheel, it is not a failure */
 let releasing: ChildProcessWithoutNullStreams | null = null;
 let lastForceMs = 0;
+/** A direction test holds the wheel until then, though the page sends no force on the setup screen */
+let testHoldUntilMs = 0;
+/** A direction test pressed while the helper was letting go of the wheel: played once it has, by a new helper */
+let testAfterRelease: string | null = null;
 
 function setStatus(next: HelperStatus) {
   status = bridgeStatus(next);
@@ -191,6 +192,12 @@ function helperExited(h: ChildProcessWithoutNullStreams, why: string) {
     releasing = null;
     setStatus(WAITING);
     console.log("Let go of the wheel: no force from the page. It opens again with the next one.");
+    if (testAfterRelease !== null) {
+      const line = testAfterRelease;
+      testAfterRelease = null;
+      startHelper(true);
+      toHelper(line);
+    }
     return;
   }
   helperFailedAtMs = Date.now();
@@ -204,9 +211,9 @@ function helperExited(h: ChildProcessWithoutNullStreams, why: string) {
   );
 }
 
-/** Opens the wheel: the helper starts on the first force the page sends, never before */
-function startHelper() {
-  if (helper || telemetryOnly || shuttingDown || Date.now() - helperFailedAtMs < HELPER_RETRY_MS) return;
+/** Opens the wheel: the helper starts on the first force (or direction test) the page sends, never before */
+function startHelper(test: boolean) {
+  if (helper || telemetryOnly || shuttingDown || !mayStartHelper(Date.now(), helperFailedAtMs, test)) return;
   const h = spawn(HELPER_EXE, args, { windowsHide: true });
   helper = h;
   setStatus({ ok: false, device: null, axes: 0, error: "Opening the wheel" });
@@ -252,7 +259,7 @@ const toHelper = (line: string) => {
 // Lets go of the wheel once the page has sent no force for HELPER_IDLE_MS
 if (!telemetryOnly) {
   setInterval(() => {
-    if (!helper || releasing === helper || Date.now() - lastForceMs < HELPER_IDLE_MS) return;
+    if (!helper || releasing === helper || !shouldRelease(Date.now(), lastForceMs, testHoldUntilMs)) return;
     const h = helper;
     releasing = h;
     toHelper("Q");
@@ -312,12 +319,16 @@ function onMessage(text: string) {
   } catch {
     return;
   }
-  if (msg.t === "f" || msg.t === "test") {
+  if (msg.t === "f") {
     lastForceMs = Date.now();
-    startHelper();
+    startHelper(false);
+  } else if (msg.t === "test") {
+    testHoldUntilMs = Date.now() + TEST_HOLD_MS;
+    startHelper(true);
   }
   const line = helperLineOf(msg);
-  if (line !== null) toHelper(line);
+  if (line !== null && msg.t === "test" && helper !== null && releasing === helper) testAfterRelease = line;
+  else if (line !== null) toHelper(line);
   else if (msg.t === "tel") sendTelemetry(msg.port, msg.d);
 }
 

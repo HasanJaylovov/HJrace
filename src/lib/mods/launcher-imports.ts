@@ -182,24 +182,42 @@ async function call<T>(method: "GET" | "POST", path: string, body?: unknown): Pr
  */
 export type LauncherPresence = "none" | "session" | "no-session";
 
-/** Asked once per page: the answer can't change while it is open, and a dev server would log a 404 at each ask */
-let presence: Promise<LauncherPresence> | null = null;
-
-export function launcherPresence(): Promise<LauncherPresence> {
-  presence ??= askLauncher();
-  return presence;
+/** What `GET /__launcher` says about the launcher (launcher/server.go serveIdentity) */
+interface LauncherIdentity {
+  app?: string;
+  imports?: boolean;
+  session?: boolean;
+  /** It runs the force feedback bridge itself (launcher/ffbrelay.go) and has the bridge's port */
+  ffb?: boolean;
 }
 
-async function askLauncher(): Promise<LauncherPresence> {
-  if (!onLoopback()) return "none";
+/** Asked once per page: the answer can't change while it is open, and a dev server would log a 404 at each ask */
+let identity: Promise<LauncherIdentity | null> | null = null;
+
+function launcherIdentity(): Promise<LauncherIdentity | null> {
+  identity ??= askLauncher();
+  return identity;
+}
+
+export function launcherPresence(): Promise<LauncherPresence> {
+  return launcherIdentity().then((id) => (id?.imports !== true ? "none" : id.session === true ? "session" : "no-session"));
+}
+
+/**
+ * Whether the game runs in a desktop app that drives the wheel's force feedback itself, so a player never starts the
+ * bridge by hand: false in a browser, and in an app released before it did, or whose bridge port another program has
+ */
+export const launcherRunsFfb = (): Promise<boolean> => launcherIdentity().then((id) => id?.ffb === true);
+
+async function askLauncher(): Promise<LauncherIdentity | null> {
+  if (!onLoopback()) return null;
   try {
     const res = await fetch("/__launcher", { cache: "no-store" });
-    if (!res.ok) return "none";
-    const id = (await res.json()) as { app?: string; imports?: boolean; session?: boolean };
-    if (id.app !== "librecorsa-launcher" || id.imports !== true) return "none";
-    return id.session === true ? "session" : "no-session";
+    if (!res.ok) return null;
+    const id = (await res.json()) as LauncherIdentity;
+    return id.app === "librecorsa-launcher" ? id : null;
   } catch {
-    return "none";
+    return null;
   }
 }
 

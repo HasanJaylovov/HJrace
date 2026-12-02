@@ -19,11 +19,16 @@ import { resolve } from "node:path";
 import {
   bridgeStatus,
   codeOfStatus,
+  HELPER_IDLE_MS,
+  HELPER_RETRY_MS,
   helperLineOf,
   isOptionalPropertyNote,
+  mayStartHelper,
   normaliseOrigin,
   originAllowed,
   parseAllowedOrigins,
+  shouldRelease,
+  TEST_HOLD_MS,
   WHEEL_BUSY_HR,
   WHEEL_BUSY_MESSAGE,
 } from "../ffb-bridge/bridge-core";
@@ -56,13 +61,23 @@ const handshake = (port: number, origin: string) =>
       port,
       headers: { Connection: "Upgrade", Upgrade: "websocket", Origin: origin, "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==", "Sec-WebSocket-Version": "13" },
     });
-    req.on("upgrade", (_res, socket) => {
-      socket.once("data", (buf: Buffer) => {
+    req.on("upgrade", (_res, socket, head: Buffer) => {
+      // The first frame may come in the same packet as the 101 answer: Node hands it over as `head` then
+      let buf = head;
+      const frame = () => {
+        if (buf.length < 2) return false;
         const len = buf[1] & 0x7f;
         const off = len === 126 ? 4 : 2;
-        const n = len === 126 ? buf.readUInt16BE(2) : len;
+        const n = len === 126 ? (buf.length >= 4 ? buf.readUInt16BE(2) : Infinity) : len;
+        if (buf.length < off + n) return false;
         socket.destroy();
         done({ status: 101, first: JSON.parse(buf.subarray(off, off + n).toString("utf8")) });
+        return true;
+      };
+      if (frame()) return;
+      socket.on("data", (chunk: Buffer) => {
+        buf = Buffer.concat([buf, chunk]);
+        frame();
       });
     });
     req.on("response", (res) => {
@@ -147,6 +162,21 @@ await check("the page's messages become the helper's lines: force, kerb, ABS, th
   assert.equal(helperLineOf({ t: "test" }), "T 1");
   assert.equal(helperLineOf({ t: "tel", port: 20777, d: {} }), null);
   assert.equal(helperLineOf("F 1"), null);
+});
+
+await check("a direction test opens the wheel at once and holds it through the pulls; force waits out a failure", () => {
+  const failedAt = 50_000;
+  assert.ok(!mayStartHelper(failedAt + 2000, failedAt, false), "force right after a busy wheel waits");
+  assert.ok(mayStartHelper(failedAt + HELPER_RETRY_MS, failedAt, false));
+  assert.ok(mayStartHelper(failedAt + 2000, failedAt, true), "Test direction tries at once");
+  // The setup screen sends no force: the test alone keeps the wheel open while it opens (up to a few s) and pulls 2.3 s
+  const press = 100_000;
+  const hold = press + TEST_HOLD_MS;
+  assert.ok(TEST_HOLD_MS >= HELPER_IDLE_MS + 2300, "longer than the idle release plus the pulls");
+  assert.ok(!shouldRelease(press + HELPER_IDLE_MS + 500, 0, hold), "not let go mid-test");
+  assert.ok(shouldRelease(hold, 0, hold), "let go after it");
+  assert.ok(!shouldRelease(hold + 10, hold, hold), "while driving, force keeps it");
+  assert.ok(shouldRelease(hold + HELPER_IDLE_MS, hold, hold));
 });
 
 await check("the setup screen's lines start the bridge in each shell, with the site's origin when the page is not on this PC", () => {

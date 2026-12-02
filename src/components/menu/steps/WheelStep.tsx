@@ -36,7 +36,7 @@ import {
 } from "@/lib/input/device-input";
 import { canTestDirection, type FfbStatus, webHidFfb, wheelFfb } from "@/lib/input/wheel-ffb";
 import { BRIDGE_SHELLS, bridgeCommands, type BridgeShell, defaultBridgeShell, NODE_DOWNLOAD_URL, PROJECT_ZIP_URL } from "@/lib/input/bridge-commands";
-import { launcherPresence } from "@/lib/mods/launcher-imports";
+import { launcherRunsFfb } from "@/lib/mods/launcher-imports";
 import { DISCONNECTED_MESSAGE, isFatalHidStatus, NONE_SELECTED_MESSAGE, PAIR_MESSAGE, type WebHidFfbStatus } from "@/lib/input/webhid-ffb";
 import { hidPlatform, isHidOpenRefusal, udevCommands, type HidPlatform } from "@/lib/input/hid-platform";
 import { SUPPORT_LABEL, type SupportLevel, WHEEL_SUPPORT, WHEEL_SUPPORT_SUMMARY } from "@/lib/input/wheel-support";
@@ -290,13 +290,13 @@ function useHidPlatform(): HidPlatform | null {
   return platform;
 }
 
-/** Whether this page runs in the desktop app, which runs the bridge itself (false until it has answered) */
-function useInDesktopApp(): boolean {
+/** Whether this page runs in a desktop app that runs the bridge itself (false until it has answered) */
+function useAppRunsBridge(): boolean {
   const [inApp, setInApp] = useState(false);
   useEffect(() => {
     let live = true;
-    void launcherPresence().then((p) => {
-      if (live) setInApp(p !== "none");
+    void launcherRunsFfb().then((yes) => {
+      if (live) setInApp(yes);
     });
     return () => {
       live = false;
@@ -358,7 +358,7 @@ function FfbBridgeStatus({ status }: { status: FfbStatus }) {
   const tc = useTranslations("settings.screen.categories");
   const remoteOrigin = useRemoteOrigin();
   const platform = useHidPlatform();
-  const inApp = useInDesktopApp();
+  const inApp = useAppRunsBridge();
   const cmd = (chunks: React.ReactNode) => <code className="lc-mono break-all text-lc-chalk">{chunks}</code>;
   if (status.connection === "replaced") {
     return <StatusLine tone="warn" state={tx("takenOver")}>{tx("takenOverLine")}</StatusLine>;
@@ -371,15 +371,8 @@ function FfbBridgeStatus({ status }: { status: FfbStatus }) {
     if (inApp) return <StatusLine tone="warn" state={tx("off")}>{tx("appOff")}</StatusLine>;
     return (
       <div className="flex flex-col gap-2">
-        <StatusLine tone="warn" state={tx("off")}>
-          {tx.rich("offLine", { command: "npm run ffb", cmd })}
-          {remoteOrigin ? (
-            <>
-              {" "}
-              {tx.rich("remoteOrigin", { command: `FFB_ALLOW_ORIGIN=${remoteOrigin}`, cmd })}
-            </>
-          ) : null}
-        </StatusLine>
+        {/* The page's origin goes in the lines to copy below, written for the player's shell */}
+        <StatusLine tone="warn" state={tx("off")}>{tx.rich("offLine", { command: "npm run ffb", cmd })}</StatusLine>
         <BridgeSteps origin={remoteOrigin} />
       </div>
     );
