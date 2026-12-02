@@ -1,10 +1,13 @@
 /**
  * The Source chip's data (`src/lib/model-source.ts`): every listed car and circuit says where its 3D model comes from,
  * with a title, an author, a link and a licence or permission, and the converted models name the game they come from.
+ * And each vehicle model's physics note (car-registry.ts `physicsCheckNote`): a ported car's credits its modder's
+ * original release, never another game.
  *
  *   npx tsx scripts/verify/verify-model-sources.ts
  */
-import { CARS, carById } from "../../src/lib/cars/car-registry";
+import { CARS, carById, physicsCheckNote } from "../../src/lib/cars/car-registry";
+import { VEHICLE_MODEL_IDS } from "../../src/types/f1";
 import { carModelSource, trackModelSource } from "../../src/lib/model-source";
 import { TRACKS } from "../../src/lib/track-registry";
 import { MODDER_SUPPORT } from "../../src/lib/modder-support";
@@ -100,6 +103,21 @@ check(
   !HOSTED_CONTENT || (sagatron?.support?.via === "PayPal" && sagatron.works.length >= 10),
   HOSTED_CONTENT ? `${sagatron?.works.length ?? 0} cars` : "skipped without hosted content"
 );
+
+// The physics notes shown with a car's grade (English here: no language is bound in a script)
+const notes = VEHICLE_MODEL_IDS.map((id) => [id, physicsCheckNote(id)] as const);
+const unread = notes.filter(([, note]) => note.startsWith("game.")).map(([id]) => id);
+check("Every vehicle model's physics note is in the catalogue", unread.length === 0, unread.join(", "));
+const naming = notes.filter(([, note]) => /assetto|kunos/i.test(note)).map(([id]) => id);
+check("No physics note names another game", naming.length === 0, naming.join(", "));
+const modRelease = ["bmw-m6-gt3", "mtr-496r", "nissan-r33-jgtc", "nissan-r32-jtcc", "bmw-m1-procar", "vw-scirocco-gtx", "chaparral-2d", "chaparral-2d-67", "porsche-934-rsr", "f1-2007"] as const;
+check(
+  "A ported car's note credits the modder's original release",
+  modRelease.every((id) => physicsCheckNote(id).startsWith("Its physics come from the modder's original release")),
+  physicsCheckNote("f1-2007")
+);
+check("The Liana's note credits alekabul's release and its laps of Dunsfold", /alekabul's .*Dunsfold/.test(physicsCheckNote("liana")), physicsCheckNote("liana"));
+check("No car's credit names another game as where it comes from", !CARS.some((c) => /assetto|kunos/i.test(c.credit.note ?? "")), carById("liana").credit.note ?? "");
 
 console.log(failed ? `\n${failed} model source check(s) failed.` : "\nAll model source checks passed.");
 if (failed) process.exit(1);
