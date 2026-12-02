@@ -32,6 +32,10 @@ npm install
 npm run dev            # http://localhost:3000
 ```
 
+The cars and circuits hosted on librecorsa.org are sealed ([Sealed hosted models](docs/HOSTED-CONTENT.md)): a dev
+server opens them only with the content key in `.env.local`, which I hand to trusted contributors privately. Without
+it, the repository's own content and plain files in `public/` work as usual.
+
 Before opening a pull request, run what CI runs:
 
 ```bash

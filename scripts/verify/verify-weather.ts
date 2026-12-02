@@ -11,6 +11,7 @@
  *  5. Realism levels: casual has no wear / fuel use, full is the default
  *  6. AI: weather pace and tyre call
  */
+import '../lib/needs-rise';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import * as THREE from 'three';

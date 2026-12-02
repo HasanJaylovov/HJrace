@@ -38,13 +38,14 @@ check("No car takes the F1 physics switch (no ported F1 car is listed)", switche
 
 // The Mercedes-AMG GT3 took the GT3 Evo's body: the Evo's old id opens it, and its picture is the Evo's
 check("A saved or linked amg-gt3-evo opens the amg-gt3", resolveCarId("amg-gt3-evo") === "amg-gt3" && resolveCarId("amg-gt3") === "amg-gt3" && resolveCarId("nope") === null);
-check("A saved or linked vf26 opens the lc26", resolveCarId("vf26") === "lc26" && resolveCarId("lc26") === "lc26"); // keep-old-id
+if (carListed("lc26")) check("A saved or linked vf26 opens the lc26", resolveCarId("vf26") === "lc26" && resolveCarId("lc26") === "lc26"); // keep-old-id
+else console.log("  SKIP  lc26: hosted on librecorsa.org only, not listed in this copy");
 check("The amg-gt3's picture is beside its model", carThumbUrl("amg-gt3") === "/cars/amg-gt3-evo/thumb.webp", carThumbUrl("amg-gt3"));
 
 const f1Cars = carsInClass("f1").map((c) => c.id);
 check(
-  "F1 class has the 2026 and 2025 Prototypes, and F1 2007 where hosted content is on",
-  f1Cars.join(",") === (carListed("f1-2007") ? "lc26,lc25,f1-2007" : "lc26,lc25"),
+  "F1 class has the 2026 Prototype and F1 2007 where hosted content is on, and the 2025 Prototype everywhere",
+  f1Cars.join(",") === ["lc26", "lc25", "f1-2007"].filter((id) => id === "lc25" || carListed(id)).join(","),
   f1Cars.join(", ")
 );
 

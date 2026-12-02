@@ -590,196 +590,6 @@
     "lowered": "تم خفض جودة الرسوميات",
     "floor": "معدل إطارات منخفض · يتوفر حد 30 fps في الإعدادات"
   },
-  "multiPageMfd": {
-    "pages": {
-      "elecTag": "ELEC",
-      "elecTitle": "الإلكترونيات",
-      "relTag": "نسبي",
-      "relTitle": "النسبي",
-      "tyreTag": "إطارات",
-      "tyreTitle": "الإطارات والمكابح",
-      "fuelTag": "وقود",
-      "fuelTitle": "الوقود والطاقة",
-      "stndTag": "ترتيب",
-      "stndTitle": "الترتيب",
-      "pitTag": "صيانة",
-      "pitTitle": "توقف الصيانة"
-    },
-    "panel": "MFD · {page}",
-    "pagesLabel": "صفحات MFD",
-    "pagesHint": "أزرار الاتجاهات يمينًا أو يسارًا، أو Ins: الصفحة التالية",
-    "open": "فتح MFD",
-    "fold": "طيّ MFD",
-    "relative": {
-      "label": "النسبي",
-      "noCars": "لا توجد سيارات على الحلبة",
-      "lapsUp": "+{count}L",
-      "lapsDown": "−{count}L",
-      "ahead": "أمامك",
-      "behind": "خلفك",
-      "clear": "خالٍ",
-      "you": "أنت"
-    },
-    "fuel": {
-      "battery": "البطارية",
-      "ersPerLap": "ERS / لفة",
-      "rechargeLeft": "المتبقي للشحن",
-      "deployLeft": "المتبقي للإطلاق",
-      "ofLimit": "من {mj}",
-      "treadPerLap": "تآكل / لفة",
-      "fuel": "الوقود",
-      "lapsOfFuel": "{laps} لفة",
-      "perLap": "لكل لفة",
-      "target": "الهدف {kg}",
-      "lift": "ارفع القدم · وفّر {kg} kg",
-      "fuelOk": "الوقود كافٍ"
-    },
-    "tyres": {
-      "label": "الإطارات والمكابح"
-    },
-    "standings": {
-      "label": "الترتيب",
-      "fastestLap": "أسرع لفة",
-      "fastestLapShort": "FL",
-      "lead": "المتصدر",
-      "noLaps": "لا توجد لفات بعد",
-      "lapTimes": "أزمنة اللفات"
-    },
-    "pill": {
-      "position": "P{position}/{fieldSize}",
-      "laps": "{count, plural, zero {0 لفات} one {لفة واحدة} two {لفتان} few {# لفات} many {# لفة} other {# لفة}}"
-    },
-    "pit": {
-      "tyres": "الإطارات التالية",
-      "repair": "إصلاح الأضرار",
-      "repairTime": "الضرر {damage}% · +{seconds} s",
-      "noDamage": "لا ضرر",
-      "box": "التوقف في هذه اللفة",
-      "limit": "الحد {limit} km/h · المرآب {box}",
-      "on": "مفعّل",
-      "off": "معطّل",
-      "boxCalled": "توقف مطلوب",
-      "callBox": "استدعاء",
-      "stops": "التوقفات",
-      "stopsOf": "{made} من {required}",
-      "stopsShort": "{made, plural, =0 {لا توقفات} one {توقف واحد} two {توقفان} few {# توقفات} many {# توقفًا} other {# توقف}}",
-      "pick": "اختيار",
-      "change": "ضبط"
-    }
-  },
-  "tunerMfdPanel": {
-    "categories": {
-      "bias": "BIAS",
-      "diff": "DIFF",
-      "pwr": "PWR"
-    },
-    "dials": {
-      "tc1": {
-        "title": "التحكم بالجر",
-        "low": "انزلاق أكبر",
-        "high": "أكثر أمانًا"
-      },
-      "tc2": {
-        "title": "قطع TC",
-        "low": "قطع أنعم",
-        "high": "قطع أقوى"
-      },
-      "abs": {
-        "title": "ABS",
-        "low": "متأخر",
-        "high": "مبكر"
-      },
-      "bias": {
-        "label": "توزيع",
-        "title": "توزيع المكابح",
-        "low": "للخلف",
-        "high": "للأمام"
-      },
-      "diffEntry": {
-        "label": "دخول",
-        "title": "التفاضلي عند الدخول",
-        "low": "رشيق",
-        "high": "مستقر"
-      },
-      "diffMid": {
-        "label": "وسط",
-        "title": "التفاضلي في المنتصف",
-        "low": "يلتف أكثر",
-        "high": "مقفل"
-      },
-      "diffExit": {
-        "label": "خروج",
-        "title": "التفاضلي عند الخروج",
-        "low": "انزلاق مفاجئ أقل",
-        "high": "دفع أقوى"
-      },
-      "engineMap": {
-        "label": "خريطة",
-        "title": "خريطة المحرك",
-        "low": "أحدّ",
-        "high": "أنعم"
-      },
-      "ersMode": {
-        "title": "إطلاق ERS",
-        "low": "استعادة",
-        "high": "هجوم"
-      }
-    },
-    "engineMaps": {
-      "quali": "تصفيات",
-      "race": "سباق",
-      "smooth": "سلس",
-      "lean": "اقتصادي",
-      "wet": "مبلل"
-    },
-    "ersModes": {
-      "charge": "شحن",
-      "lowSpeed": "سرعة منخفضة",
-      "balanced": "متوازن",
-      "race": "سباق",
-      "attack": "هجوم"
-    },
-    "phases": {
-      "entry": "دخول",
-      "mid": "منتصف",
-      "exit": "خروج"
-    },
-    "chips": {
-      "tc": "TC {level}/{cut}",
-      "tcOff": "TC معطّل",
-      "abs": "ABS {level}",
-      "absOff": "ABS معطّل",
-      "bias": "BB {bias}"
-    },
-    "hero": {
-      "off": "OFF",
-      "ofMax": "من {max}",
-      "lock": "قفل {pct}%",
-      "front": "% أمامي",
-      "map": "M{map}"
-    },
-    "live": {
-      "cut": "قطع",
-      "wheelFl": "FL",
-      "wheelFr": "FR",
-      "wheelRl": "RL",
-      "wheelRr": "RR",
-      "front": "F {bias}",
-      "rear": "R {bias}",
-      "torque": "العزم",
-      "battery": "البطارية"
-    },
-    "previousDial": "القرص السابق",
-    "previousDialHint": "القرص السابق (أزرار الاتجاهات يسارًا أو ,)",
-    "nextDial": "القرص التالي",
-    "nextDialHint": "القرص التالي (أزرار الاتجاهات يمينًا أو .)",
-    "lower": "خفض {dial}",
-    "lowerHint": "{hint} (أزرار الاتجاهات للأسفل أو -)",
-    "raise": "رفع {dial}",
-    "raiseHint": "{hint} (أزرار الاتجاهات للأعلى أو =)",
-    "openTuner": "فتح أداة الضبط",
-    "foldTuner": "طيّ أداة الضبط"
-  },
   "f12026ChannelsPanel": {
     "region": "قياسات التعليق والانسيابية",
     "title": "التعليق والانسيابية",
@@ -1497,5 +1307,246 @@
   "flagRow": {
     "retired": "انسحب",
     "disqualified": "مستبعد"
+  },
+  "mfd": {
+    "panel": "MFD · {page}",
+    "open": "فتح MFD",
+    "sheets": {
+      "rel": "النسبي",
+      "stnd": "الترتيب",
+      "tyre": "الإطارات",
+      "energy": "الطاقة"
+    },
+    "rel": {
+      "label": "النسبي",
+      "noCars": "لا توجد سيارات على الحلبة",
+      "lapsUp": "+{count}L",
+      "lapsDown": "−{count}L",
+      "ahead": "أمامك",
+      "behind": "خلفك",
+      "clear": "خالٍ",
+      "you": "أنت",
+      "perLap": "لكل لفة",
+      "onRoad": "على الحلبة",
+      "gap": "الفارق",
+      "pit": "صيانة",
+      "catching": "تقترب من {code} {seconds} s في اللفة",
+      "caught": "{code} يقترب منك {seconds}",
+      "aheadGap": "{code} أمامك {gap}",
+      "behindGap": "{code} خلفك {gap}"
+    },
+    "energy": {
+      "battery": "البطارية",
+      "rechargeLeft": "المتبقي للشحن",
+      "deployLeft": "المتبقي للإطلاق",
+      "ofLimit": "من {mj}",
+      "perLap": "لكل لفة",
+      "fuel": "الوقود",
+      "lapsOfFuel": "{laps} لفة",
+      "target": "الهدف {kg}",
+      "lift": "ارفع القدم · وفّر {kg} kg",
+      "fuelOk": "الوقود كافٍ",
+      "mode": "الوضع",
+      "setOnCar": "يُضبط من تبويب السيارة",
+      "afterLap": "بعد لفة كاملة",
+      "atFlag": "≈{pct}% عند العلم",
+      "flatAt": "تنفد ≈ اللفة {lap}",
+      "lasts": "تكفي حتى العلم",
+      "runsFlat": "تنفد ≈ اللفة {lap}",
+      "lowerMode": "اختر وضعًا أدنى",
+      "lapsOfCharge": "شحن يكفي {laps} لفة",
+      "fuelPerLap": "الوقود لكل لفة"
+    },
+    "tyre": {
+      "label": "الإطارات والمكابح",
+      "window": "النطاق {low}–{high}",
+      "wear": "تآكل {pct}%/لفة",
+      "cold": "بارد",
+      "in": "مثالي",
+      "hot": "ساخن",
+      "tread": "النقشة {pct}%",
+      "brakes": "المكبح {temp}",
+      "corners": {
+        "fl": "الأمامي الأيسر",
+        "fr": "الأمامي الأيمن",
+        "rl": "الخلفي الأيسر",
+        "rr": "الخلفي الأيمن"
+      },
+      "hotCorner": "{corner}: {over} فوق النطاق",
+      "allIn": "الأربعة ضمن النطاق",
+      "atFlag": "النقشة {pct}% عند العلم",
+      "treadLeft": "النقشة المتبقية {pct}%"
+    },
+    "stnd": {
+      "label": "الترتيب",
+      "fastestLap": "أسرع لفة",
+      "lead": "المتصدر",
+      "noLaps": "لا توجد لفات بعد",
+      "lapTimes": "أزمنة اللفات",
+      "best": "الأفضل",
+      "interval": "الفاصل",
+      "stops": "{count, plural, =0 {} one {توقف واحد} two {توقفان} few {# توقفات} many {# توقفًا} other {# توقف}}",
+      "fastest": "أسرع لفة",
+      "range": "{from}–{to} من {total}",
+      "bestLap": "الأفضل {time}",
+      "lapsDone": "{count, plural, zero {0 لفات} one {لفة واحدة} two {لفتان} few {# لفات} many {# لفة} other {# لفة}}"
+    },
+    "pill": {
+      "position": "P{position}/{fieldSize}",
+      "laps": "{count, plural, zero {0 لفات} one {لفة واحدة} two {لفتان} few {# لفات} many {# لفة} other {# لفة}}"
+    },
+    "pit": {
+      "tyres": "الإطارات التالية",
+      "box": "التوقف في هذه اللفة",
+      "on": "مفعّل",
+      "off": "معطّل",
+      "boxing": "توقف مطلوب",
+      "stopsShort": "{made, plural, =0 {لا توقفات} one {توقف واحد} two {توقفان} few {# توقفات} many {# توقفًا} other {# توقف}}",
+      "plan": "الخطة",
+      "planName": "الخطة {letter}",
+      "custom": "مخصصة",
+      "plans": "الخطط",
+      "stayOut": "البقاء على الحلبة",
+      "repair": "الإصلاح",
+      "withRepair": "+ إصلاح",
+      "noRepair": "دون إصلاح",
+      "damage": "أضرار {damage}% · الإصلاح يضيف {seconds} s",
+      "noDamage": "لا أضرار لإصلاحها",
+      "stopTime": "التوقف {seconds} s",
+      "stops": "التوقفات {made}/{required}",
+      "twoCompoundsTag": "2 جاف",
+      "twoCompoundsDone": "تم استخدام مركّبين جافين",
+      "twoCompoundsNeeded": "قاعدة السيارات ذات العجلات المكشوفة: استخدم مركّبين جافين مختلفين (لا تُطبَّق في المطر)"
+    },
+    "car": {
+      "off": "OFF",
+      "chips": {
+        "tcOff": "TC معطّل",
+        "abs": "ABS {level}",
+        "absOff": "ABS معطّل",
+        "bias": "BB {bias}",
+        "tc": "TC {level}"
+      },
+      "dials": {
+        "tc": {
+          "title": "التحكم بالجر",
+          "low": "انزلاق أكبر",
+          "high": "أكثر أمانًا",
+          "short": "TC"
+        },
+        "tcCut": {
+          "title": "قطع TC",
+          "low": "قطع أنعم",
+          "high": "قطع أقوى",
+          "short": "قطع TC"
+        },
+        "abs": {
+          "title": "ABS",
+          "low": "متأخر",
+          "high": "مبكر",
+          "short": "ABS"
+        },
+        "bias": {
+          "title": "توزيع المكابح",
+          "low": "للخلف",
+          "high": "للأمام",
+          "short": "BB"
+        },
+        "diffEntry": {
+          "title": "التفاضلي عند الدخول",
+          "low": "رشيق",
+          "high": "مستقر",
+          "short": "دخول"
+        },
+        "diffMid": {
+          "title": "التفاضلي في المنتصف",
+          "low": "يلتف أكثر",
+          "high": "مقفل",
+          "short": "وسط"
+        },
+        "diffExit": {
+          "title": "التفاضلي عند الخروج",
+          "low": "انزلاق مفاجئ أقل",
+          "high": "دفع أقوى",
+          "short": "خروج"
+        },
+        "map": {
+          "title": "خريطة المحرك",
+          "low": "أحدّ",
+          "high": "أنعم",
+          "short": "خريطة"
+        },
+        "ers": {
+          "title": "إطلاق ERS",
+          "low": "استعادة",
+          "high": "هجوم",
+          "short": "ERS"
+        },
+        "drive": {
+          "title": "وضع القيادة",
+          "short": "الوضع",
+          "low": "السابق",
+          "high": "التالي"
+        },
+        "deploy": {
+          "title": "إطلاق المحرك الكهربائي",
+          "short": "إطلاق",
+          "low": "توفير",
+          "high": "هجوم"
+        },
+        "tcSlip": {
+          "title": "زاوية انزلاق TC",
+          "short": "انزلاق TC",
+          "low": "انزلاق جانبي أكبر",
+          "high": "انزلاق جانبي أقل"
+        },
+        "regen": {
+          "title": "الاستعادة عند الكبح",
+          "short": "استعادة",
+          "low": "أقل",
+          "high": "أكثر"
+        },
+        "mps": {
+          "title": "الإعداد الجاهز (MPS)",
+          "low": "السابق",
+          "high": "التالي",
+          "short": "MPS"
+        }
+      },
+      "engineMaps": {
+        "quali": "تصفيات",
+        "race": "سباق",
+        "smooth": "سلس",
+        "lean": "اقتصادي",
+        "wet": "مبلل"
+      },
+      "ersModes": {
+        "charge": "شحن",
+        "lowSpeed": "سرعة منخفضة",
+        "balanced": "متوازن",
+        "race": "سباق",
+        "attack": "هجوم"
+      },
+      "lessOften": "الأقل استخدامًا",
+      "map": "M{map} · {name}",
+      "custom": "مخصص",
+      "kw": "{kw} kW"
+    },
+    "tabsLabel": "تبويبات MFD",
+    "close": "إغلاق MFD",
+    "tabs": {
+      "car": "السيارة",
+      "pit": "الصيانة",
+      "info": "معلومات"
+    },
+    "prompts": {
+      "select": "اختيار",
+      "adjust": "ضبط",
+      "sheet": "الصفحة",
+      "scroll": "تمرير",
+      "nextTab": "التبويب التالي",
+      "holdClose": "مطوّلًا: إغلاق",
+      "close": "إغلاق"
+    }
   }
 }

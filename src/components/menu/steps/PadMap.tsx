@@ -86,8 +86,8 @@ const rows = (sources: PadPedalSources): { left: Row[]; right: Row[] } => {
       ...axisRow(0),
       ...axisRow(1),
       button(10),
-      { key: "dpad-x", buttons: [14, 15], glyph: "dpad-horizontal", action: dpadPair(14, 15, "mfdPrev", "mfdNext", () => t("setup.padMap.mfdDial")) },
-      { key: "dpad-y", buttons: [12, 13], glyph: "dpad-vertical", action: dpadPair(12, 13, "mfdUp", "mfdDown", () => t("setup.padMap.mfdValue")) },
+      { key: "dpad-x", buttons: [14, 15], glyph: "dpad-horizontal", action: dpadPair(14, 15, "mfdPrev", "mfdNext", () => t("setup.padMap.mfdValue")) },
+      { key: "dpad-y", buttons: [12, 13], glyph: "dpad-vertical", action: dpadPair(12, 13, "mfdUp", "mfdDown", () => t("setup.padMap.mfdDial")) },
     ],
     right: [
       button(PAD_THROTTLE_BUTTON),

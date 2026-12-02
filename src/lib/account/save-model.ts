@@ -85,7 +85,9 @@ export const KEY_CLASSES: Readonly<Record<string, KeyClass>> = {
   // The player's own rules while a challenge or a career round has its own (LibreCorsaSimulator.tsx): put back on this device
   "librecorsa.ownRules": "device",
   // UI state
-  "lc.mfdPage": "device",
+  "lc.mfd": "device",
+  // The MFD's three pit stop plans (tyres and repair each)
+  "lc.mfdPitPlans": "device",
   // Streamer mode (invite-room.ts): hides private room codes on this device's screen
   "lc.streamerMode": "device",
   // The page the Endurance and Racing line HUD layouts' paged boxes were left on

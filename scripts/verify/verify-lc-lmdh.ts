@@ -12,6 +12,7 @@
  * published speed-trap figures, not lap times of a real car: none of the circuits with a published benchmark lap is in
  * the track registry.
  */
+import '../lib/needs-rise';
 import * as THREE from 'three';
 import { existsSync, readFileSync } from 'node:fs';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';

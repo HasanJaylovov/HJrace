@@ -102,13 +102,14 @@ No plans right now.
 
 ### Can I use the code or host my own copy?
 
-Yes. The code is under the [GNU Affero General Public License v3.0](../LICENSE), so you can run it, change it and host it. If you run a changed version for other people, you share its source under the same licence. A clone carries RISE Motordrome with the LC26 and LC25 Prototypes. Every other car and circuit stays on librecorsa.org.
+Yes. The code is under the [GNU Affero General Public License v3.0](../LICENSE), so you can run it, change it and host it. If you run a changed version for other people, you share its source under the same licence. A clone carries the LC25 Prototype and no circuit. Every circuit and every other car, RISE Motordrome and the LC26 Prototype among them, stays on librecorsa.org.
 
 ### Can I use the cars and circuits in my own game or mod?
 
 It depends on each one, and [CREDITS.md](../CREDITS.md) lists every maker and licence.
 
-- **Under a Creative Commons licence**, you can use it on that licence's terms. That includes the LC26 Prototype's, the LC25 Prototype's and the LC-LMDH's bodies (CC BY 4.0) and RISE Motordrome, which is mine ([CC BY-NC-SA 4.0](../public/tracks/rwanda_official/LICENSE.md): with credit, non-commercially, under the same licence).
+- **Under a Creative Commons licence**, you can use it on that licence's terms. That includes the LC26 Prototype's, the LC25 Prototype's and the LC-LMDH's bodies (CC BY 4.0).
+- **RISE Motordrome** is mine and [all rights reserved](licenses/rise-motordrome.md): play it in LibreCorsa, or in Assetto Corsa from its [OverTake release](https://www.overtake.gg/downloads/rise-motordrome-bugesera-rwanda.88890/). Anything else needs my permission.
 - **Used with permission**, as most modders' cars and circuits are, means the permission is for LibreCorsa only. Ask the maker yourself.
 
 ### How can I support LibreCorsa?

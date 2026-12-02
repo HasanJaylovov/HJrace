@@ -1,6 +1,8 @@
 package main
 
 import (
+	"bytes"
+	"compress/gzip"
 	"errors"
 	"fmt"
 	"io"
@@ -197,6 +199,57 @@ func TestMirrorKeepsAndChecksOncePerRun(t *testing.T) {
 	expect(t, w, "offline after the new version", 200, "ring-v2!")
 	if w.Header().Get("ETag") != `"v2"` {
 		t.Errorf("kept ETag %q, want \"v2\"", w.Header().Get("ETag"))
+	}
+}
+
+// The hosted models are sealed (docs/HOSTED-CONTENT.md): the cache must hold them as fetched, and the browser must get
+// those bytes, never anything opened or changed here. The edge sends them gzip-encoded to a client that asks (Go's
+// transport does), with X-File-Size the stored size, as cloudflare/worker.js sets it.
+func TestMirrorKeepsSealedModelsAsSent(t *testing.T) {
+	const p = "/cars/sealed/model/sealed.glb"
+	sealed := []byte("LCE1\x01\x2a")
+	for i := 0; i < 70000; i++ {
+		sealed = append(sealed, byte(i*31+i>>8))
+	}
+	site := newFakeSite(t)
+	site.handle(p, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "model/gltf-binary")
+		w.Header().Set("ETag", `"s1"`)
+		w.Header().Set("X-File-Size", strconv.Itoa(len(sealed)))
+		if r.Header.Get("If-None-Match") == `"s1"` {
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+		if !strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
+			w.Write(sealed)
+			return
+		}
+		w.Header().Set("Content-Encoding", "gzip")
+		zw := gzip.NewWriter(w)
+		zw.Write(sealed)
+		zw.Close()
+	})
+	s, cacheDir := mirrorFixture(t, site)
+
+	w := get(s, p)
+	if w.Code != 200 || !bytes.Equal(w.Body.Bytes(), sealed) {
+		t.Fatalf("first: got %d, %d bytes (want the %d sealed bytes as sent)", w.Code, w.Body.Len(), len(sealed))
+	}
+	if w.Header().Get("Content-Encoding") != "" || w.Header().Get("X-File-Size") != strconv.Itoa(len(sealed)) {
+		t.Errorf("first: headers %v", w.Header())
+	}
+	if !kept(cacheDir, "cars/sealed/model/sealed.glb") {
+		t.Fatal("not kept")
+	}
+	onDisk, err := os.ReadFile(filepath.Join(cacheDir, "files", "cars", "sealed", "model", "sealed.glb"))
+	if err != nil || !bytes.Equal(onDisk, sealed) {
+		t.Fatalf("the cache holds %d bytes that differ from the sealed file (%v)", len(onDisk), err)
+	}
+
+	newRun(t, s, cacheDir, site.srv.URL, true)
+	w = get(s, p)
+	if w.Code != 200 || !bytes.Equal(w.Body.Bytes(), sealed) || w.Header().Get("X-File-Size") != strconv.Itoa(len(sealed)) {
+		t.Fatalf("offline: got %d, %d bytes, X-File-Size %q", w.Code, w.Body.Len(), w.Header().Get("X-File-Size"))
 	}
 }
 

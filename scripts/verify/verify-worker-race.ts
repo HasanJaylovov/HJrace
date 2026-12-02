@@ -11,7 +11,7 @@
  * the standing, and the race ending when the session leaves it. Last, a race with no seed as the game starts one: the
  * field built ahead in the menus, a standing start, and a rolling restart on the same field.
  */
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { vehicleModelSpec } from '../../src/lib/cars/vehicle-models';
 import { AiOpponentField, aiDriversFor } from '../../src/lib/sim/ai-opponents';
 import { DEFAULT_RACE_SETUP, startAiRace } from '../../src/lib/sim/race-setup';
@@ -24,6 +24,7 @@ import { DEFAULT_SESSION_CONDITIONS, WEATHER_PRESETS, type WeatherPresetId } fro
 import { getActiveTrackData, getActiveTrackMetadata, setActiveTrack, type RawTrackJson } from '../../src/lib/track-data';
 import type { VehicleModelId } from '../../src/types/f1';
 import { loadGlbGeometry } from '../lib/glb-geometry';
+import { missingCircuitFile } from '../lib/hosted-files';
 
 const failures: string[] = [];
 const check = (name: string, ok: boolean, detail = '') => {
@@ -43,8 +44,9 @@ const SEED = 4242;
 const RACE_S = 45;
 
 const dataPath = `public/tracks/${trackId}/track_data.json`;
-if (!existsSync(dataPath)) {
-  console.log(`SKIP  ${trackId}: no track data here (a hosted circuit not downloaded)`);
+const missing = missingCircuitFile(trackId);
+if (missing) {
+  console.log(`SKIP  ${trackId}: ${missing} isn't here (a hosted circuit not downloaded, or sealed with no content key)`);
   process.exit(0);
 }
 setActiveTrack(trackId, JSON.parse(readFileSync(dataPath, 'utf8')) as RawTrackJson);

@@ -519,6 +519,7 @@
     "lightsOut": "Start lights out: ready",
     "lights": "Start lights: {lit} of {total}",
     "assetsFailed": "Some assets failed to load. Using fallback geometry.",
+    "contentLocked": "This copy of LibreCorsa can't open the cars and circuits hosted on librecorsa.org, so stand-ins are shown. Play them on librecorsa.org or in the desktop app.",
     "drawing": "{circuit} drawing itself as it loads",
     "trackLine": "{place} · {length} · {turns, plural, one {# turn} other {# turns}}"
   },

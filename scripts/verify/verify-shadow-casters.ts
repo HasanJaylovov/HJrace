@@ -10,12 +10,13 @@
  *
  *   npx tsx scripts/verify/verify-shadow-casters.ts
  */
+import "../lib/needs-rise";
 import * as THREE from "three";
 import { readFileSync } from "node:fs";
 import { castShadowExtra, isShadowExcluded, SHADOW_RECEIVE_ONLY, shouldMeshCastShadow } from "../../src/lib/scene-builder";
 import {
-  DEFAULT_TRACK_JSON,
   getActiveTrackData,
+  getActiveTrackSource,
   setActiveTrack,
   trackNoShadowMaterials,
   type RawTrackJson,
@@ -24,6 +25,9 @@ import { fitVisualRoad, inheritedTag } from "../../src/lib/render/fit-visual-roa
 import { trackColliders } from "../../src/lib/sim/track-colliders";
 import { loadGlbGeometry, loadTrackGeometry, trackModelFiles } from "../lib/glb-geometry";
 import { hasFile, noteSkip } from "../lib/hosted-files";
+
+/** The default circuit's track data, which a script starts on: the stand-in data under every id below */
+const DEFAULT_TRACK_JSON = getActiveTrackSource().raw;
 
 let failed = 0;
 function check(name: string, cond: boolean, detail = ""): void {

@@ -9,6 +9,7 @@
  *
  * Run: npx tsx scripts/verify/verify-lc25.ts
  */
+import '../lib/needs-rise';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import * as THREE from 'three';

@@ -1,4 +1,4 @@
-import { resolveCarId, type CarId } from "@/lib/cars/car-registry";
+import { CARS, isCarId, resolveCarId, type CarId } from "@/lib/cars/car-registry";
 
 /**
  * The car the player drives, kept in the browser. Apart from player-settings.ts, which every page loads (the language
@@ -6,15 +6,18 @@ import { resolveCarId, type CarId } from "@/lib/cars/car-registry";
  */
 const CAR_STORAGE_KEY = "bugesera.vehicle";
 
-/** The car to drive: `?car=` in the URL, else the last choice, else the LC26 */
+/** The car a first start drives: the LC26, else (a copy that doesn't list it, a clone) the first car listed */
+const defaultCarId = (): CarId => (isCarId("lc26") ? "lc26" : CARS[0].id);
+
+/** The car to drive: `?car=` in the URL, else the last choice, else the default */
 export function loadCarChoice(): CarId {
   try {
     const fromUrl = new URLSearchParams(window.location.search).get("car");
     const linked = resolveCarId(fromUrl);
     if (linked) return linked;
-    return resolveCarId(localStorage.getItem(CAR_STORAGE_KEY)) ?? "lc26";
+    return resolveCarId(localStorage.getItem(CAR_STORAGE_KEY)) ?? defaultCarId();
   } catch {
-    return "lc26";
+    return defaultCarId();
   }
 }
 

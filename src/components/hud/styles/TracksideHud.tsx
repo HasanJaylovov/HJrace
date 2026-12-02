@@ -99,7 +99,7 @@ const SCRIM_BL = `${SCRIM} before:-bottom-[420px] before:-left-[740px] before:h-
 const SCRIM_MID = `${SCRIM} before:-inset-x-[110px] before:-inset-y-[80px] before:bg-[radial-gradient(ellipse_closest-side,color-mix(in_srgb,var(--color-lc-void)_60%,transparent),color-mix(in_srgb,var(--color-lc-void)_44%,transparent)_62%,transparent)]`;
 const SCRIM_BR = `${SCRIM} before:-right-[940px] before:-bottom-[500px] before:h-[920px] before:w-[1800px] before:bg-[radial-gradient(ellipse_closest-side,color-mix(in_srgb,var(--color-lc-void)_58%,transparent),transparent_70%)]`;
 
-/** The dials of the live tuner (TunerMfdPanel) stop here on every car: TC and ABS at 12, the engine map at 5 */
+/** The dials of the live tuner (the MFD's Car tab) stop here on every car: TC and ABS at 12, the engine map at 5 */
 const TC_STEPS = 12;
 const ABS_STEPS = 12;
 const ENGINE_MAPS = 5;

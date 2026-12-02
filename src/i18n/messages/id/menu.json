@@ -519,6 +519,7 @@
     "lightsOut": "Lampu start padam: siap",
     "lights": "Lampu start: {lit} dari {total}",
     "assetsFailed": "Sebagian aset gagal dimuat. Menggunakan geometri cadangan.",
+    "contentLocked": "Salinan LibreCorsa ini tidak dapat membuka mobil dan sirkuit yang di-hosting di librecorsa.org, jadi model pengganti yang ditampilkan. Mainkan di librecorsa.org atau di aplikasi desktop.",
     "drawing": "Peta {circuit} sedang digambar saat memuat",
     "trackLine": "{place} · {length} · {turns, plural, other {# tikungan}}"
   },

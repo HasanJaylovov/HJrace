@@ -37,7 +37,7 @@ Before you publish or host your version for players:
 2. **Replace the name and logos.** Replace the logos and icons in [`public/branding/`](public/branding/), and the name in [`src/lib/site.ts`](src/lib/site.ts) (`SITE_NAME`), the web manifest, the desktop app and the Android app ([`android/app/build.gradle`](android/app/build.gradle): `applicationId` and the app names).
 3. **Keep the notices.** Keep the copyright notices, licences and credits. The AGPL and the asset licences require them, and renaming doesn't remove them.
 
-The cars, circuits and sounds served only from librecorsa.org are not in the repository and are not covered by its licence; see [CREDITS.md](CREDITS.md).
+The cars, circuits and sounds served only from librecorsa.org, RISE Motordrome and the LC26 Prototype among them, are not in the repository and are not covered by its licence; see [CREDITS.md](CREDITS.md). A copy of the repository has no circuit of its own: bring your own, under your own name.
 
 ## Asking and reporting
 

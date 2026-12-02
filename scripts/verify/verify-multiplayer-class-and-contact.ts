@@ -12,6 +12,7 @@
  *  5. Car-to-car collisions ON by default (practice + race + protected after 3s launch) + Ghost toggle + safety guards
  *     (spawn protection with overlap latch, pitlane, paused/AFK, heavy lag/desync) + live physical OBB impulse test
  */
+import '../lib/needs-rise';
 import * as THREE from 'three';
 import { RaceServer, RACE_SERVER_ID } from '../../cloudflare/api/race';
 import { RoomServer } from '../../cloudflare/api/room';

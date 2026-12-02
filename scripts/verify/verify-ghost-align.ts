@@ -5,6 +5,7 @@
  *
  *   npx tsx scripts/verify/verify-ghost-align.ts
  */
+import '../lib/needs-rise';
 import * as THREE from 'three';
 import { getActiveTrackData } from '../../src/lib/track-data';
 import {

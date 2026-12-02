@@ -9,6 +9,7 @@
  * ranges are what the mod's data gives in Assetto Corsa terms (its wing tables, its gearing, the GT3's grip below it),
  * not tuned to these numbers.
  */
+import '../lib/needs-rise';
 import { SIM_REALISM_FLAGS } from '../../src/lib/sim/sim-realism';
 import * as THREE from 'three';
 import { getActiveTrackData } from '../../src/lib/track-data';

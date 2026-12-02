@@ -12,6 +12,7 @@
  *
  *   npx tsx scripts/verify/verify-straight-mode.ts
  */
+import '../lib/needs-rise';
 import fs from 'node:fs';
 import path from 'node:path';
 import { aeroNotice, aeroReadout, latestAeroEvent } from '../../src/components/hud/aero-label';

@@ -192,7 +192,7 @@ import {
   type LookAngles,
 } from "@/lib/input/free-look";
 import type { CameraRigHelmetCam } from "@/lib/render/camera-rig";
-import { isMfdDialAction, MfdRepeatController } from "@/lib/input/mfd-input";
+import { isMfdDialAction, MfdPageButton, MfdRepeatController } from "@/lib/input/mfd-input";
 import { AERIAL_IDLE_MS } from "@/lib/render/menu-aerial";
 import { ShowroomDirector, type ShowroomState } from "@/lib/render/showroom-camera";
 import { ShowroomGarage } from "@/lib/render/showroom-garage";
@@ -2455,6 +2455,8 @@ export class DriveSession {
     const headlightButton = new HeadlightButton();
     const flashTimer = new FlashTimer();
     const mfdRepeat = new MfdRepeatController();
+    // The pad's MFD button as in the F1 games: a tap walks the tabs, a hold opens or closes the MFD
+    const mfdPageButton = new MfdPageButton();
     let playerFlashing = false;
     const clearCameraOverride = () => {
       if (cameraOverride === null) return;
@@ -3874,6 +3876,7 @@ export class DriveSession {
       const gamepadBoost = driving && !freeCamControl && device.boostHeld;
       // With the GPU lost the notice over the game has the buttons: the pad's Menu must not open the pause menu under it
       let lightsPressed = false;
+      let mfdPagePressed = false;
       if (!inMenu && !gpuLost) {
         for (const action of device.pressed) {
           // polish:B any pad button skips the podium shot
@@ -3900,6 +3903,11 @@ export class DriveSession {
           // The camera button, like the key: a tap changes the view on release, held it opens the seat panel
           if (action === "camera") {
             padCameraHeldSinceMs = nowMs;
+            continue;
+          }
+          // The MFD button, like the F1 games': a tap walks the tabs on release, held it opens or closes the MFD
+          if (action === "mfdPage") {
+            mfdPagePressed = true;
             continue;
           }
           // The headlight button carries both jobs (headlight-button.ts): a tap flashes, a hold switches the lights
@@ -3929,6 +3937,9 @@ export class DriveSession {
       for (const mfdAction of mfdRepeat.update(device.pressed, device.held, nowMs, buttonsLive)) {
         window.dispatchEvent(new Event(HUD_TOGGLE_EVENT[mfdAction]));
       }
+      const mfdButton = mfdPageButton.update(mfdPagePressed, device.held?.has("mfdPage") === true, nowMs, buttonsLive);
+      if (mfdButton === "page") runAction("mfdPage");
+      else if (mfdButton === "toggle") runAction("mfd");
       const lightsButton = headlightButton.update(lightsPressed, device.held?.has("headlights") === true, nowMs, buttonsLive);
       if (lightsButton.toggle) runAction("headlights");
       // (an F1 car has no headlights to flash)

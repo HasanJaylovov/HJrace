@@ -35,8 +35,8 @@ Default bindings are mapped by physical key position, so an AZERTY keyboard auto
 | Headlights on / off, flash headlights (hold) | `U`, `Y` |
 | Pit speed limiter | `\` |
 | Show / hide HUD, open / close lap board | `H`, `J` |
-| Open / close MFD, next MFD page | `O`, `Insert` or `I` |
-| MFD: pick a setting, change it (Electronics and Pit pages) | `,` `.`, `-` `=` |
+| Open / close MFD, next MFD tab (Car, Pit, Info) | `O`, `I` or `Insert` |
+| MFD: pick a row (`-` `=`), change it (`,` `.`); on Info, `,` `.` switch the sheet | `-` `=`, `,` `.` |
 | Mute, next music track | `M`, `K` |
 | Pause menu | `Esc` |
 
@@ -71,8 +71,8 @@ Xbox and PlayStation controllers work out of the box through the browser's Gamep
 | Active aero | `Y` | `△` |
 | Camera | `RB` | `R1` |
 | Headlights (tap: flash, hold: on / off) | Left stick click | `L3` |
-| Next MFD page, show / hide HUD | `B`, `LB` | `○`, `L1` |
-| MFD: pick a setting, change it (Electronics and Pit pages) | D-pad left / right, up / down | D-pad left / right, up / down |
+| MFD: tap for the next tab, hold to open / close (as in the F1 games); show / hide HUD | `B`, `LB` | `○`, `L1` |
+| MFD: pick a row, change it (on Info, left / right switch the sheet) | D-pad up / down, left / right | D-pad up / down, left / right |
 | Restart, pause menu | `View`, `Menu` | `Create`, `Options` |
 
 Pressing gear up and gear down simultaneously shifts into neutral. All controller options live under **Controls > Controller**:

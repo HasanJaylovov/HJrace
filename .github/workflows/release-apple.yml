@@ -66,6 +66,8 @@ jobs:
       - name: Build the App Store export
         env:
           NEXT_PUBLIC_BUILD: ${{ github.sha }}
+          # The key the hosted models are sealed with (docs/HOSTED-CONTENT.md): the app opens the hosted ones it fetches
+          LIBRECORSA_CONTENT_KEY: ${{ secrets.LIBRECORSA_CONTENT_KEY }}
         run: npm run apple:web
 
       - name: Pack the export

@@ -519,6 +519,7 @@
     "lightsOut": "Extinction des feux : prêt",
     "lights": "Feux de départ : {lit} sur {total}",
     "assetsFailed": "Certains éléments n’ont pas pu être chargés. Utilisation d’une géométrie de secours.",
+    "contentLocked": "Cette copie de LibreCorsa ne peut pas ouvrir les voitures et circuits hébergés sur librecorsa.org, des substituts sont donc affichés. Jouez-y sur librecorsa.org ou dans l’application de bureau.",
     "drawing": "{circuit} se dessine pendant le chargement",
     "trackLine": "{place} · {length} · {turns, plural, one {# virage} other {# virages}}"
   },

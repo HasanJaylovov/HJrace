@@ -460,9 +460,10 @@ launcher, and notarises the macOS app, in between. The bundle leaves out source 
 `out/mods/`.
 
 `.github/workflows/release-launcher.yml` makes a release from a `launcher-v<version>` tag: the export once, each
-platform on its own runner (macOS for the app and the dmg), `LibreCorsa.exe` signed through SignPath (artifact
-configuration `launcher`, the `test-signing` policy on a manual run, `release-signing` once `SIGNPATH_SIGN_RELEASES` is
-`true`), the macOS app and dmg signed with a Developer ID, notarised and stapled once the `APPLE_*` secrets are set
+platform on its own runner (macOS for the app and the dmg), `LibreCorsa.exe` signed through SignPath in a job of its
+own after the builds (artifact configuration `launcher`, the `test-signing` policy on a manual run, `release-signing`
+once `SIGNPATH_SIGN_RELEASES` is `true`; a `release-signing` request waits up to 5 hours for an approver to approve it
+in SignPath's web app, and "Re-run failed jobs" sends a new one without building again), the macOS app and dmg signed with a Developer ID, notarised and stapled once the `APPLE_*` secrets are set
 ([below](#signing-and-notarising-the-macos-app)), then the manifest written and signed (`go run ./tools/release manifest`, which checks the secret is the
 committed key's other half), and the release published and marked latest. A manual run builds and signs, and publishes
 nothing.

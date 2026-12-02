@@ -57,10 +57,13 @@ and payment links come out of them in every store build.
 
 ## Content: what the app may carry
 
-By default the app lists only the repository's own content: the LC26 and LC25 prototypes and both RISE Motordrome
-layouts. Everything else on librecorsa.org is used with its authors' permission for the website, or carries
-non-commercial terms, or has third-party trademarks and liveries, or has no redistribution licence at all (see
-`CREDITS.md`). A hosted car or circuit goes in `store-content.json` ("hosted": `["lc-lmdh", "okayama"]`) only when
+The app lists the repository's own content, the LC25 prototype, and the project's own hosted content named in
+`store-content.json`: the LC26 prototype and both RISE Motordrome layouts, fetched from the site like any listed hosted
+content (the LC26's files sit in `cars/f12026/`, which `build-web.mjs` lets through with it). Everything else on
+librecorsa.org is used with its authors' permission for the website, or carries non-commercial terms, or has
+third-party trademarks and liveries, or has no redistribution licence at all (see `CREDITS.md`). Naming hosted content
+lists only those cars and circuits: the hosted sounds and tyre art beyond their own files (another modder's engine
+sound, the Pirelli sidewalls) stay off (`HOSTED_CONTENT` in `src/lib/hosted-content.ts`). A hosted car or circuit goes in `store-content.json` ("hosted": `["lc-lmdh", "okayama"]`) only when
 both of these hold:
 
 1. its authors have agreed, in writing, to it being in the App Store apps (the stores are a distribution of their own);

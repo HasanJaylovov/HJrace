@@ -11,6 +11,7 @@
  *  - Downhill braking zones start earlier than flat/uphill ones of equal geometry.
  *  - Wet-track conditions shift a car's brakingGuide earlier automatically.
  */
+import '../lib/needs-rise';
 import fs from 'node:fs';
 import { setActiveTrack, getActiveTrackData, type BuiltTrackData } from '../../src/lib/track-data';
 import { F12026CarSim } from '../../src/lib/sim/f12026-car/F12026CarSim';

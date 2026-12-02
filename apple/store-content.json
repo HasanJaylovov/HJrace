@@ -1,6 +1,6 @@
 {
   "site": "https://librecorsa.org",
   "socketBase": "wss://librecorsa.org/api",
-  "hosted": [],
+  "hosted": ["rwanda_official_short", "rwanda_official", "lc26"],
   "deny": ["/gt3/", "/press/"]
 }

@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { getActiveTrackData } from "@/lib/track-data";
+import { activateTrack, DEFAULT_TRACK_ID } from "@/lib/track-registry";
 import { useUiZoom } from "@/lib/ui-zoom";
 import { MultiPageMfd } from "@/components/hud/MultiPageMfd";
 import { SplitGaps } from "@/components/hud/SplitGaps";
@@ -236,8 +237,17 @@ export function HudHarness() {
   const [query, setQuery] = useState<HarnessQuery | null>(null);
   const [previews, setPreviews] = useState(false);
   useEffect(() => {
-    setQuery(readQuery());
     setPreviews(new URLSearchParams(window.location.search).get("previews") === "1");
+    // The HUD stands on the default circuit, fetched as the game fetches it. Development runs this twice: the first
+    // load is overtaken by the second, and only the one still wanted answers
+    let wanted = true;
+    void activateTrack(DEFAULT_TRACK_ID, { remember: false }).then(
+      () => wanted && setQuery(readQuery()),
+      (err) => wanted && console.error("HUD test: the default circuit didn't load:", err)
+    );
+    return () => {
+      wanted = false;
+    };
   }, []);
   if (previews) return <Previews />;
   if (!query) return null;

@@ -590,196 +590,6 @@
     "lowered": "Đã tự động hạ đồ họa",
     "floor": "FPS thấp · Có thể giới hạn 30 fps trong Cài đặt"
   },
-  "multiPageMfd": {
-    "pages": {
-      "elecTag": "ELEC",
-      "elecTitle": "Điện tử",
-      "relTag": "REL",
-      "relTitle": "Xe lân cận",
-      "tyreTag": "TYRE",
-      "tyreTitle": "Lốp & phanh",
-      "fuelTag": "FUEL",
-      "fuelTitle": "Nhiên liệu & năng lượng",
-      "stndTag": "STND",
-      "stndTitle": "Bảng xếp hạng",
-      "pitTag": "PIT",
-      "pitTitle": "Dừng pit"
-    },
-    "panel": "MFD · {page}",
-    "pagesLabel": "Các trang MFD",
-    "pagesHint": "D-pad trái hoặc phải, hay phím Ins: trang tiếp theo",
-    "open": "Mở MFD",
-    "fold": "Thu gọn MFD",
-    "relative": {
-      "label": "Xe lân cận",
-      "noCars": "Không có xe trên đường đua",
-      "lapsUp": "+{count}L",
-      "lapsDown": "−{count}L",
-      "ahead": "Phía trước",
-      "behind": "Phía sau",
-      "clear": "Trống",
-      "you": "BẠN"
-    },
-    "fuel": {
-      "battery": "Pin",
-      "ersPerLap": "ERS / vòng",
-      "rechargeLeft": "Còn được sạc",
-      "deployLeft": "Còn được xả",
-      "ofLimit": "/ {mj}",
-      "treadPerLap": "Mòn lốp / vòng",
-      "fuel": "Nhiên liệu",
-      "lapsOfFuel": "{laps} vòng",
-      "perLap": "Mỗi vòng",
-      "target": "mục tiêu {kg}",
-      "lift": "Nhả ga · tiết kiệm {kg} kg",
-      "fuelOk": "Đủ nhiên liệu"
-    },
-    "tyres": {
-      "label": "Lốp và phanh"
-    },
-    "standings": {
-      "label": "Bảng xếp hạng",
-      "fastestLap": "Vòng nhanh nhất",
-      "fastestLapShort": "FL",
-      "lead": "Dẫn đầu",
-      "noLaps": "Chưa có vòng nào",
-      "lapTimes": "Thành tích vòng"
-    },
-    "pill": {
-      "position": "P{position}/{fieldSize}",
-      "laps": "{count, plural, other {# vòng}}"
-    },
-    "pit": {
-      "tyres": "Lốp kế tiếp",
-      "repair": "Sửa hư hại",
-      "repairTime": "Hư hại {damage}% · +{seconds} s",
-      "noDamage": "Không hư hại",
-      "box": "Vào pit vòng này",
-      "limit": "Giới hạn {limit} km/h · ô pit {box}",
-      "on": "Bật",
-      "off": "Tắt",
-      "boxCalled": "Vào pit",
-      "callBox": "Gọi",
-      "stops": "Lần dừng pit",
-      "stopsOf": "{made} / {required}",
-      "stopsShort": "{made, plural, =0 {Chưa dừng pit} other {# lần dừng}}",
-      "pick": "Chọn",
-      "change": "Chỉnh"
-    }
-  },
-  "tunerMfdPanel": {
-    "categories": {
-      "bias": "BIAS",
-      "diff": "DIFF",
-      "pwr": "PWR"
-    },
-    "dials": {
-      "tc1": {
-        "title": "Kiểm soát lực kéo",
-        "low": "Trượt nhiều hơn",
-        "high": "An toàn hơn"
-      },
-      "tc2": {
-        "title": "Cắt lực TC",
-        "low": "Cắt êm hơn",
-        "high": "Cắt gắt hơn"
-      },
-      "abs": {
-        "title": "ABS",
-        "low": "Can thiệp muộn hơn",
-        "high": "Can thiệp sớm hơn"
-      },
-      "bias": {
-        "label": "BIAS",
-        "title": "Phân bổ lực phanh",
-        "low": "Dồn về sau",
-        "high": "Dồn lên trước"
-      },
-      "diffEntry": {
-        "label": "Vào",
-        "title": "Vi sai vào cua",
-        "low": "Linh hoạt",
-        "high": "Ổn định"
-      },
-      "diffMid": {
-        "label": "Giữa",
-        "title": "Vi sai giữa cua",
-        "low": "Xoay tốt hơn",
-        "high": "Khóa chặt"
-      },
-      "diffExit": {
-        "label": "Ra",
-        "title": "Vi sai thoát cua",
-        "low": "Ít văng đuôi",
-        "high": "Tăng sức kéo"
-      },
-      "engineMap": {
-        "label": "MAP",
-        "title": "Bản đồ động cơ",
-        "low": "Nhạy hơn",
-        "high": "Êm hơn"
-      },
-      "ersMode": {
-        "title": "Xả ERS",
-        "low": "Thu hồi",
-        "high": "Tấn công"
-      }
-    },
-    "engineMaps": {
-      "quali": "Phân hạng",
-      "race": "Đua",
-      "smooth": "Êm",
-      "lean": "Tiết kiệm",
-      "wet": "Ướt"
-    },
-    "ersModes": {
-      "charge": "Sạc",
-      "lowSpeed": "Tốc thấp",
-      "balanced": "Cân bằng",
-      "race": "Đua",
-      "attack": "Tấn công"
-    },
-    "phases": {
-      "entry": "Vào cua",
-      "mid": "Giữa cua",
-      "exit": "Thoát cua"
-    },
-    "chips": {
-      "tc": "TC {level}/{cut}",
-      "tcOff": "TC Tắt",
-      "abs": "ABS {level}",
-      "absOff": "ABS Tắt",
-      "bias": "BB {bias}"
-    },
-    "hero": {
-      "off": "Tắt",
-      "ofMax": "trên {max}",
-      "lock": "Khóa {pct}%",
-      "front": "% trước",
-      "map": "M{map}"
-    },
-    "live": {
-      "cut": "Cắt",
-      "wheelFl": "FL",
-      "wheelFr": "FR",
-      "wheelRl": "RL",
-      "wheelRr": "RR",
-      "front": "F {bias}",
-      "rear": "R {bias}",
-      "torque": "Mô-men",
-      "battery": "Pin"
-    },
-    "previousDial": "Núm xoay trước",
-    "previousDialHint": "Núm xoay trước (D-pad trái hoặc ,)",
-    "nextDial": "Núm xoay tiếp theo",
-    "nextDialHint": "Núm xoay tiếp theo (D-pad phải hoặc .)",
-    "lower": "Giảm {dial}",
-    "lowerHint": "{hint} (D-pad xuống hoặc -)",
-    "raise": "Tăng {dial}",
-    "raiseHint": "{hint} (D-pad lên hoặc =)",
-    "openTuner": "Mở bộ chỉnh",
-    "foldTuner": "Thu gọn bộ chỉnh"
-  },
   "f12026ChannelsPanel": {
     "region": "Dữ liệu đo từ xa hệ thống treo và khí động",
     "title": "Treo & khí động",
@@ -1497,5 +1307,246 @@
   "flagRow": {
     "retired": "Bỏ cuộc",
     "disqualified": "Bị truất quyền"
+  },
+  "mfd": {
+    "panel": "MFD · {page}",
+    "open": "Mở MFD",
+    "sheets": {
+      "rel": "Xe lân cận",
+      "stnd": "Bảng xếp hạng",
+      "tyre": "Lốp",
+      "energy": "Năng lượng"
+    },
+    "rel": {
+      "label": "Xe lân cận",
+      "noCars": "Không có xe trên đường đua",
+      "lapsUp": "+{count}L",
+      "lapsDown": "−{count}L",
+      "ahead": "Phía trước",
+      "behind": "Phía sau",
+      "clear": "Trống",
+      "you": "BẠN",
+      "perLap": "Mỗi vòng",
+      "onRoad": "Trên đường đua",
+      "gap": "GAP",
+      "pit": "Pit",
+      "catching": "Bắt kịp {code} {seconds} s/vòng",
+      "caught": "{code} bắt kịp bạn {seconds}",
+      "aheadGap": "{code} phía trước {gap}",
+      "behindGap": "{code} phía sau {gap}"
+    },
+    "energy": {
+      "battery": "Pin",
+      "rechargeLeft": "Còn được sạc",
+      "deployLeft": "Còn được xả",
+      "ofLimit": "/ {mj}",
+      "perLap": "Mỗi vòng",
+      "fuel": "Nhiên liệu",
+      "lapsOfFuel": "{laps} vòng",
+      "target": "mục tiêu {kg}",
+      "lift": "Nhả ga · tiết kiệm {kg} kg",
+      "fuelOk": "Đủ nhiên liệu",
+      "mode": "Chế độ",
+      "setOnCar": "chỉnh ở tab Xe",
+      "afterLap": "sau một vòng trọn",
+      "atFlag": "≈{pct}% khi về đích",
+      "flatAt": "hết ≈ vòng {lap}",
+      "lasts": "Đủ tới đích",
+      "runsFlat": "Hết pin ≈ vòng {lap}",
+      "lowerMode": "Hạ chế độ",
+      "lapsOfCharge": "Đủ pin {laps} vòng",
+      "fuelPerLap": "Nhiên liệu/vòng"
+    },
+    "tyre": {
+      "label": "Lốp và phanh",
+      "window": "Ngưỡng {low}–{high}",
+      "wear": "mòn {pct}%/vòng",
+      "cold": "Nguội",
+      "in": "Chuẩn",
+      "hot": "Nóng",
+      "tread": "Gai lốp {pct}%",
+      "brakes": "phanh {temp}",
+      "corners": {
+        "fl": "Trước trái",
+        "fr": "Trước phải",
+        "rl": "Sau trái",
+        "rr": "Sau phải"
+      },
+      "hotCorner": "{corner} nóng quá {over}",
+      "allIn": "Cả bốn lốp trong ngưỡng",
+      "atFlag": "Gai lốp {pct}% khi về đích",
+      "treadLeft": "Gai lốp còn {pct}%"
+    },
+    "stnd": {
+      "label": "Bảng xếp hạng",
+      "fastestLap": "Vòng nhanh nhất",
+      "lead": "Dẫn đầu",
+      "noLaps": "Chưa có vòng nào",
+      "lapTimes": "Thành tích vòng",
+      "best": "Tốt nhất",
+      "interval": "INT",
+      "stops": "{count, plural, =0 {} other {# lần}}",
+      "fastest": "Nhanh nhất",
+      "range": "{from}–{to} / {total}",
+      "bestLap": "Tốt nhất {time}",
+      "lapsDone": "{count, plural, other {# vòng}}"
+    },
+    "pill": {
+      "position": "P{position}/{fieldSize}",
+      "laps": "{count, plural, other {# vòng}}"
+    },
+    "pit": {
+      "tyres": "Lốp kế tiếp",
+      "box": "Vào pit vòng này",
+      "on": "Bật",
+      "off": "Tắt",
+      "boxing": "Vào pit",
+      "stopsShort": "{made, plural, =0 {Chưa dừng pit} other {# lần dừng}}",
+      "plan": "Phương án",
+      "planName": "Phương án {letter}",
+      "custom": "Tùy chỉnh",
+      "plans": "Các phương án",
+      "stayOut": "Ở lại đường đua",
+      "repair": "Sửa xe",
+      "withRepair": "+ sửa xe",
+      "noRepair": "không sửa",
+      "damage": "Hư hại {damage}% · sửa thêm {seconds} s",
+      "noDamage": "Không có hư hại cần sửa",
+      "stopTime": "Dừng {seconds} s",
+      "stops": "{made}/{required} lần dừng",
+      "twoCompoundsTag": "2 lốp khô",
+      "twoCompoundsDone": "Đã dùng đủ hai loại lốp khô",
+      "twoCompoundsNeeded": "Luật xe bánh hở: dùng hai loại lốp khô khác nhau (miễn khi trời mưa)"
+    },
+    "car": {
+      "off": "Tắt",
+      "chips": {
+        "tcOff": "TC Tắt",
+        "abs": "ABS {level}",
+        "absOff": "ABS Tắt",
+        "bias": "BB {bias}",
+        "tc": "TC {level}"
+      },
+      "dials": {
+        "tc": {
+          "title": "Kiểm soát lực kéo",
+          "low": "Trượt nhiều hơn",
+          "high": "An toàn hơn",
+          "short": "TC"
+        },
+        "tcCut": {
+          "title": "Cắt lực TC",
+          "low": "Cắt êm hơn",
+          "high": "Cắt gắt hơn",
+          "short": "Cắt TC"
+        },
+        "abs": {
+          "title": "ABS",
+          "low": "Can thiệp muộn hơn",
+          "high": "Can thiệp sớm hơn",
+          "short": "ABS"
+        },
+        "bias": {
+          "title": "Phân bổ lực phanh",
+          "low": "Dồn về sau",
+          "high": "Dồn lên trước",
+          "short": "BB"
+        },
+        "diffEntry": {
+          "title": "Vi sai vào cua",
+          "low": "Linh hoạt",
+          "high": "Ổn định",
+          "short": "Vào"
+        },
+        "diffMid": {
+          "title": "Vi sai giữa cua",
+          "low": "Xoay tốt hơn",
+          "high": "Khóa chặt",
+          "short": "Giữa"
+        },
+        "diffExit": {
+          "title": "Vi sai thoát cua",
+          "low": "Ít văng đuôi",
+          "high": "Tăng sức kéo",
+          "short": "Ra"
+        },
+        "map": {
+          "title": "Bản đồ động cơ",
+          "low": "Nhạy hơn",
+          "high": "Êm hơn",
+          "short": "MAP"
+        },
+        "ers": {
+          "title": "Xả ERS",
+          "low": "Thu hồi",
+          "high": "Tấn công",
+          "short": "ERS"
+        },
+        "drive": {
+          "title": "Chế độ lái",
+          "short": "Chế độ",
+          "low": "Trước đó",
+          "high": "Tiếp theo"
+        },
+        "deploy": {
+          "title": "Xả mô-tơ điện",
+          "short": "Xả",
+          "low": "Tiết kiệm",
+          "high": "Tấn công"
+        },
+        "tcSlip": {
+          "title": "Góc trượt TC",
+          "short": "Trượt TC",
+          "low": "Trượt ngang nhiều hơn",
+          "high": "Trượt ngang ít hơn"
+        },
+        "regen": {
+          "title": "Thu hồi khi phanh",
+          "short": "Thu hồi",
+          "low": "Ít hơn",
+          "high": "Nhiều hơn"
+        },
+        "mps": {
+          "title": "Cấu hình sẵn (MPS)",
+          "low": "Trước đó",
+          "high": "Tiếp theo",
+          "short": "MPS"
+        }
+      },
+      "engineMaps": {
+        "quali": "Phân hạng",
+        "race": "Đua",
+        "smooth": "Êm",
+        "lean": "Tiết kiệm",
+        "wet": "Ướt"
+      },
+      "ersModes": {
+        "charge": "Sạc",
+        "lowSpeed": "Tốc thấp",
+        "balanced": "Cân bằng",
+        "race": "Đua",
+        "attack": "Tấn công"
+      },
+      "lessOften": "Ít dùng hơn",
+      "map": "M{map} · {name}",
+      "custom": "Tùy chỉnh",
+      "kw": "{kw} kW"
+    },
+    "tabsLabel": "Các tab MFD",
+    "close": "Đóng MFD",
+    "tabs": {
+      "car": "Xe",
+      "pit": "Pit",
+      "info": "Thông tin"
+    },
+    "prompts": {
+      "select": "Chọn",
+      "adjust": "Chỉnh",
+      "sheet": "Trang",
+      "scroll": "Cuộn",
+      "nextTab": "Tab tiếp",
+      "holdClose": "Giữ: đóng",
+      "close": "Đóng"
+    }
   }
 }
