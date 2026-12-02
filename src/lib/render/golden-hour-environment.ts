@@ -143,7 +143,7 @@ const EXPOSURE = 1.15;
 /**
  * Post-tonemap contrast & saturation grade (DisplayGradeEffect): zeroed under GT7 tone mapping
  * because GT7's toe and ICtCp chroma preservation already supply crisp contrast and saturation
- * without the grey midtone wash AgX needed a display-referred boost to counteract.
+ * without the grey midtone wash the earlier tone mapper needed a display-referred boost to counteract.
  */
 const GRADE_CONTRAST = 0;
 const GRADE_CONTRAST_NIGHT = 0;
@@ -1631,7 +1631,7 @@ const SPEED_VIGNETTE = { inner: 0.35, depth: 0.6 } as const;
  * FXAA on the scene's linear HDR image, merged as the first effect into the terminal EffectPass where the scene buffer
  * has no MSAA (Low, touch screens): no pass, buffer or full-screen write of its own. postprocessing's FXAA expects a
  * display-referred image, so two things change: edges are found on a compressed luma (the RCAS one, sqrt(y/(1+y)),
- * close to how bright AgX shows them) so dark edges under trees and in shadow are caught, and the final blend mixes
+ * close to how bright the tone mapping shows them) so dark edges under trees and in shadow are caught, and the final blend mixes
  * the two texels across the edge in a compressed space (x/(1+y), undone after) rather than one bilinear tap in linear
  * HDR, where a sky texel would outweigh a pole and the edge would stay stepped after tone mapping. A uniform turns it
  * on and off, so a change of quality never recompiles the pass.
