@@ -28,7 +28,8 @@ const oneThree: Record<string, string> = {
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
-  ...(turbopackRoot ? { turbopack: { root: turbopackRoot } } : {}),
+  // Always set: with a `webpack` config and no `turbopack` one, Next 16 stops a default (Turbopack) `next dev` / `next build`
+  turbopack: turbopackRoot ? { root: turbopackRoot } : {},
   ...(devOrigins.length ? { allowedDevOrigins: devOrigins } : {}),
   output: "export",
   webpack: (config: { resolve: { alias: Record<string, unknown> } }) => {
