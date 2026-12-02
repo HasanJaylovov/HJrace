@@ -46,6 +46,8 @@ export interface BoardRow {
   bestSectors?: readonly boolean[];
   /** The player's own row */
   mine?: boolean;
+  /** Places left out above this row: the player's own row pinned under a page of the board */
+  gapBefore?: boolean;
   /** Pre-fetched badges for this driver (when omitted on a driver board, fetched in a batch automatically) */
   badges?: readonly DriverBadge[];
   /** An action at the end of the row (race this lap's ghost) */
@@ -170,6 +172,16 @@ export const BoardTable: React.FC<{
         <tbody>
           {rows.map((r) => (
             <React.Fragment key={r.key}>
+              {r.gapBefore ? (
+                <tr className="border-b border-white/5">
+                  <td colSpan={3 + (sectors ? 3 : 0) + (actions ? 1 : 0)} className="px-2 py-1 text-center">
+                    <span className="lc-mono text-[13px] tracking-[0.3em] text-lc-slate" aria-hidden>
+                      ···
+                    </span>
+                    <span className="sr-only">{tx("placesBetween")}</span>
+                  </td>
+                </tr>
+              ) : null}
               <tr
                 aria-current={r.mine ? "true" : undefined}
                 className={`h-13 ${r.note ? "" : "border-b border-white/5 last:border-b-0"} ${r.mine ? "bg-lc-volt/8 shadow-[inset_2px_0_0_var(--color-lc-volt)]" : ""}`}

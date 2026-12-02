@@ -9,7 +9,8 @@
     "fastest": "(fastest)",
     "tryAgain": "Try again",
     "myPlace": "You are P{rank} of {total}",
-    "viewProfile": "View {name}''s profile"
+    "viewProfile": "View {name}''s profile",
+    "placesBetween": "Places left out"
   },
   "input": {
     "drivenWith": "Driven with: {input, select, keyboard {Keyboard} controller {Controller} wheel {Wheel} other {Touch screen}}"

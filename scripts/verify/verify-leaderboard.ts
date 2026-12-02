@@ -47,6 +47,7 @@ import { join } from 'node:path';
 import { handleApi } from '../../cloudflare/api/index';
 import { BOARD_UNREACHABLE, BOARD_UNREACHABLE_GAVE_UP, boardKeyOf, loadBoardBest, loadChallengeBest, MOD_LAP, OLDER_PHYSICS_LAP, parseRemoteBoard, saveBoardBest, saveChallengeBest } from '../../src/lib/net/leaderboard';
 import { BOARD_SENTENCES, boardWords } from '../../src/lib/net/board-words';
+import { pinOwnRow } from '../../src/lib/net/board-client';
 import { bindText } from '../../src/lib/text';
 import { challengePlaceLabel, challengeTarget } from '../../src/lib/net/challenge-target';
 import { BANNED, boardDeps, driverNameKey, isBanned, listLaps, lookupDriver, OLDER_PHYSICS, renameDriver, sha256Hex, submitLap, type BoardDeps } from '../../cloudflare/api/board';
@@ -1640,6 +1641,22 @@ async function main(): Promise<void> {
         t2.bestMs === 59_900 && t2.leaderMs === 59_900 && t2.rank === 1 && t2.permanent === true &&
         t3.gapAboveMs === 120,
       JSON.stringify({ t0, t1, t2, t3 })
+    );
+  }
+
+  {
+    // #9: a board shows its top 20; a player further down gets their own place and best pinned under it, after a gap
+    const top = Array.from({ length: 20 }, (_, i) => ({ rank: i + 1, mine: false as boolean | undefined, gapBefore: undefined as boolean | undefined }));
+    const pinned = pinOwnRow(top, { rank: 412, mine: undefined, gapBefore: undefined });
+    const next = pinOwnRow(top, { rank: 21, mine: undefined, gapBefore: undefined });
+    const inTop = pinOwnRow(top.map((r) => (r.rank === 7 ? { ...r, mine: true } : r)), { rank: 7, mine: undefined, gapBefore: undefined });
+    const above = pinOwnRow(top.map((r) => ({ ...r, rank: r.rank + 40 })), { rank: 12, mine: undefined, gapBefore: undefined });
+    check(
+      'board: the player below the rows shown is pinned at the bottom after a gap; in the rows, above them or without a place they are not',
+      pinned.length === 21 && pinned[20].rank === 412 && pinned[20].mine === true && pinned[20].gapBefore === true &&
+        next.length === 21 && next[20].gapBefore === false &&
+        inTop.length === 20 && above.length === 20 && pinOwnRow(top, null).length === 20,
+      JSON.stringify(pinned[20])
     );
   }
 

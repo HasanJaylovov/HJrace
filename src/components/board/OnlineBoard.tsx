@@ -24,6 +24,7 @@ import {
   fetchCircuitTotals,
   formatCount,
   loadBoardFilterPrefs,
+  pinOwnRow,
   saveBoardFilterPrefs,
   type BoardCar,
   type BoardFilter,
@@ -591,7 +592,23 @@ export const OnlineBoard: React.FC<OnlineBoardProps> = ({
           ) : null}
           <BoardTable
             label={tx("tableLabel", { board: boardName, page: String(page), pages: String(pages) })}
-            rows={rows}
+            rows={pinOwnRow(
+              rows,
+              // A page above the player's place: their own place and best pinned at the bottom (#9)
+              me
+                ? {
+                    key: "me",
+                    rank: me.pos,
+                    code: me.entry.code,
+                    title: me.entry.name,
+                    input: me.entry.conditions?.input,
+                    badges: badgesFor(fetchedBadges, me.entry.name),
+                    detail: new Date(me.entry.recordedAt).toLocaleDateString(),
+                    lapMs: me.entry.lapTimeMs,
+                    fastest: me.pos === 1,
+                  }
+                : null
+            )}
             stale={stale}
             badgeContext={badgeContext}
             circuitName={circuitNameOf}

@@ -609,6 +609,18 @@ export function driverNameKey(name: string): string {
   return name.replace(/^ +| +$/g, "").replace(/[ \t\n\r\f\v]+/g, " ").toLowerCase();
 }
 
+/**
+ * A board's rows with the player's own row pinned at the bottom when their place is below the rows shown (P412 under a
+ * top 20, #9), marked as after a gap. Left as it is when the player is already a row, has no place, or sits above the
+ * rows shown (an older page: their place card says where they are).
+ */
+export function pinOwnRow<R extends { rank: number; mine?: boolean; gapBefore?: boolean }>(rows: readonly R[], own: R | null): R[] {
+  if (!own || rows.some((r) => r.mine)) return [...rows];
+  const last = rows.length > 0 ? rows[rows.length - 1].rank : 0;
+  if (own.rank <= last) return [...rows];
+  return [...rows, { ...own, mine: true, gapBefore: own.rank > last + 1 }];
+}
+
 /** Browser storage key for the player's saved online leaderboard filter toggles */
 export const BOARD_FILTER_PREFS_KEY = "librecorsa.boardFilters";
 
