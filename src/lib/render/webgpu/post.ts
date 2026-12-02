@@ -298,11 +298,11 @@ export interface UltraPost {
  *   saturation: added to the display grade's saturation
  * `?ultragrade=<exposure>,<red>,<green>,<blue>,<saturation>` overrides it for tuning.
  *
- * Re-fitted for GT7 tone mapping (2 Dec; set under AgX at exposure 1.1, white 1.04/1.0/0.95): GT7's shoulder takes more
- * of a gain before it, and its warm whites read warmer, so Ultra keeps the lead it had over High (measured on the
- * ground in same-frame stills, Ultra/High under AgX vs under GT7, RISE day, golden hour and night rain, Monaco, Qiddiya
- * at night) with a little more exposure and a little less blue cut. ULTRA_TONE keeps its values: under GT7, Ultra's
- * contrast and colour lead over High measured the same as under AgX with them.
+ * Re-fitted for GT7 tone mapping (2 Dec; set under the previous tone mapper at exposure 1.1, white 1.04/1.0/0.95):
+ * GT7's shoulder takes more of a gain before it, and its warm whites read warmer, so Ultra keeps the lead it had over
+ * High (measured on the ground in same-frame stills, Ultra/High before and after the switch, RISE day, golden hour and
+ * night rain, Monaco, Qiddiya at night) with a little more exposure and a little less blue cut. ULTRA_TONE keeps its
+ * values: under GT7, Ultra's contrast and colour lead over High measured the same as before with them.
  */
 const ULTRA_GRADE = { exposure: 1.18, white: [1.04, 1.0, 0.97], saturation: 0.03 } as const;
 
