@@ -4,12 +4,14 @@
  *   already), and the English-only pages leave it on; `<html lang/dir>` follow the shown language (src/i18n/runtime.ts).
  * - #12: what a browser lacks of what the game uses (src/lib/browser-support.ts): WebGL 2 and WebAssembly stop it
  *   with their names said, the rest only cost a line; an Xbox's Edge is told about the controller cursor.
+ * - #22: the Audio settings' note on the music holds only while every piece is CC0 or public domain.
  *   npx tsx scripts/verify/verify-playtest-site.ts
  */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { assessBrowser, isXboxAgent, readBrowserEnv, type BrowserEnv } from '../../src/lib/browser-support';
+import { MUSIC_TRACKS } from '../../src/lib/audio/music-catalog';
 
 const ROOT = join(__dirname, '..', '..');
 const read = (path: string) => readFileSync(join(ROOT, path), 'utf8');
@@ -111,6 +113,17 @@ async function main() {
       assert.ok(notes[`browserSupport.${key}`], `note for browserSupport.${key}`);
       assert.doesNotMatch(en[key], /\u2014/, `no em dash in ${key}`);
     }
+  });
+
+  await check('#22: every music piece is CC0 or public domain, as the Audio settings note says', () => {
+    assert.ok(MUSIC_TRACKS.length > 10);
+    const other = MUSIC_TRACKS.filter((t) => t.licence !== 'CC0' && t.licence !== 'Public domain').map((t) => t.id);
+    assert.deepEqual(other, []);
+    const note = JSON.parse(read('src/i18n/messages/en/settings.json')).audio.musicSource as string;
+    assert.match(note, /public-domain/);
+    assert.match(note, /CC0/);
+    assert.doesNotMatch(note, /\u2014/);
+    assert.match(read('src/components/settings/panes/AudioPane.tsx'), /description=\{tx\("musicSource"\)\}/);
   });
 
   if (failures.length) {

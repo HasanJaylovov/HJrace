@@ -783,6 +783,7 @@
   "audio": {
     "sound": "Sound",
     "music": "Music",
+    "musicSource": "All the music is public-domain classical recordings (CC0 or US government works), so you can keep it on in streams and videos. Automated copyright checks can still mistake a piece for another recording of the same work.",
     "menuTracks": "Menu tracks",
     "raceTracks": "Race tracks",
     "resultsTracks": "Results and replay tracks",
