@@ -186,6 +186,16 @@ console.log(`\n${HUD_LAYOUTS.length} layouts (${THIRD_PARTY_HUD_LAYOUTS.length} 
   check('opening the seat panel marks the note seen', /markSeatPromptSeen\(\)/.test(sim));
 }
 
+// ---- The title's bottom prompts wait while a panel is open: its footer (Race AI's Start race) is where they sit on a
+// wide screen (21:9 and the 32:9 frame)
+{
+  const src = (f: string) => readFileSync(resolve(__dirname, '../../src/components', f), 'utf8');
+  for (const f of ['hud/FfbPairPrompt.tsx', 'hud/DualSensePairPrompt.tsx', 'hud/TripleScreenPrompt.tsx', 'hud/FfbBrowserNotice.tsx']) {
+    check(`${f}: hidden while a title panel is open`, /in-data-\[title-panel\]:hidden/.test(src(f)));
+  }
+  check('the title menu marks <html data-title-panel> while a panel is open, and clears it', /setAttribute\("data-title-panel"/.test(src('menu/TitleMenu.tsx')) && /removeAttribute\("data-title-panel"\)/.test(src('menu/TitleMenu.tsx')));
+}
+
 if (failures.length) {
   console.error(`\n${failures.length} check(s) failed:\n  ${failures.join('\n  ')}`);
   process.exit(1);

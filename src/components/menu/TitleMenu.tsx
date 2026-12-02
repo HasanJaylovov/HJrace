@@ -1063,6 +1063,15 @@ export const TitleMenu: React.FC<TitleMenuProps> = (props) => {
   useEffect(() => {
     if (chosenPanel && !panel) setPanel(null);
   }, [chosenPanel, panel]);
+  // <html data-title-panel> while a panel is open: its footer (Race AI's Start race) is where the title's bottom
+  // prompts sit on a wide screen, so they wait until it closes
+  const panelOpen = panel !== null;
+  useEffect(() => {
+    if (!panelOpen) return;
+    const root = document.documentElement;
+    root.setAttribute("data-title-panel", "");
+    return () => root.removeAttribute("data-title-panel");
+  }, [panelOpen]);
   // Opening the notes marks them read, here and on the home page
   const { markSeen: markWhatsNewSeen } = whatsNew;
   useEffect(() => {
