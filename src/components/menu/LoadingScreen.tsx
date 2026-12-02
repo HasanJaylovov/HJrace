@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useTranslations } from "use-intl/react";
 import { BASE_ALTITUDE_M, type BuiltTrackData, DEFAULT_TRACK_ID, TURN_METADATA } from "@/lib/track-data";
 import { getTrackInfo } from "@/lib/track-registry";
-import { formatMegabytes, useAssetProgress, type AssetTask } from "@/lib/loading/asset-progress";
+import { formatMegabytes, useAssetProgress, type AssetTask, type ShaderWork } from "@/lib/loading/asset-progress";
 import { connectedPads } from "@/lib/input/device-input";
 import { keyLabel } from "@/lib/input/bindings";
 import { useKeyLayout } from "@/lib/input/use-key-layout";
@@ -39,16 +39,26 @@ const altitudeTip = (tx: LoadingTranslator, m: number) =>
 
 const LIGHTS = 5;
 
+/** What is being waited for now: the task loading, or the next one */
+const currentTask = (tasks: readonly AssetTask[]) => tasks.find((t) => t.status === "loading") ?? tasks.find((t) => t.status === "pending");
+
 /** One line of status: what is arriving now, with its size where it is known */
 function statusLine(tx: LoadingTranslator, tasks: readonly AssetTask[]): string {
-  const now = tasks.find((t) => t.status === "loading") ?? tasks.find((t) => t.status === "pending");
+  const now = currentTask(tasks);
   if (!now) return tx("ready");
-  if (now.id === "shaders") return now.status === "loading" ? tx("compilingShaders") : tx("shadersQueued");
+  if (now.id === "shaders") return now.status === "loading" ? tx("preparingGraphics") : tx("shadersQueued");
   if (now.status === "pending") return tx("assetQueued", { asset: now.label });
   return now.totalBytes > 0
     ? tx("assetProgress", { asset: now.label, loaded: formatMegabytes(now.loadedBytes), total: formatMegabytes(now.totalBytes) })
     : `${now.label}`;
 }
+
+/** The meter's figure while the graphics are prepared: the programs ready of those made, where they are counted */
+const shaderDetail = (tx: LoadingTranslator, work: ShaderWork | null) =>
+  work && work.total > 0 ? tx("preparingGraphicsCount", { done: String(work.done), total: String(work.total) }) : undefined;
+
+/** How long the graphics step runs before the screen says what it is and that the next visit is quicker (ms) */
+const GRAPHICS_NOTE_AFTER_MS = 1500;
 
 /** Shown once loaded; touch screens are told to tap */
 const ContinuePrompt: React.FC = () => {
@@ -142,6 +152,8 @@ const LightColumn: React.FC<{ lit: boolean; ready: boolean }> = ({ lit, ready })
 /**
  * Full-screen LibreCorsa loading screen: the circuit draws itself in Corsa Volt as the assets arrive and the
  * five start lights fill; once everything is ready the lights go out and any key / click / controller button continues.
+ * While the graphics are prepared for this GPU (the shaders step), it says so, with the count of what is ready, and
+ * that a later visit is quicker.
  */
 export const LoadingScreen: React.FC<{
   track: BuiltTrackData;
@@ -185,6 +197,18 @@ export const LoadingScreen: React.FC<{
     []
   );
   const shown = ready ? 1 : progress.progress;
+  // The graphics step, once it has run a moment (a warm load's is over before then): said plainly, with the note
+  const now = currentTask(progress.tasks);
+  const preparing = !ready && now?.id === "shaders" && now.status === "loading";
+  const [graphicsNote, setGraphicsNote] = useState(false);
+  useEffect(() => {
+    if (!preparing) {
+      setGraphicsNote(false);
+      return;
+    }
+    const id = window.setTimeout(() => setGraphicsNote(true), GRAPHICS_NOTE_AFTER_MS);
+    return () => window.clearTimeout(id);
+  }, [preparing]);
   const trackInfo = getTrackInfo(track.id ?? DEFAULT_TRACK_ID);
 
   const circuit = useMemo(() => {
@@ -358,15 +382,25 @@ export const LoadingScreen: React.FC<{
               </div>
             </div>
 
-            {/* What is arriving now: the overall progress and one line of status; once all of it is in, compact screens drop it for the pinned prompt */}
+            {/* What is arriving now: the overall progress and one line of status (once all of it is in, compact screens
+                drop it for the pinned prompt); while the graphics are prepared, that step's own progress and its count of
+                what is ready */}
             <div className={`flex flex-col gap-2.5 ${ready ? "compact:hidden" : ""}`}>
-              <Meter label={ready ? tx("ready") : statusLine(tx, progress.tasks)} value={shown} tone={ready ? "good" : "info"} stacked />
+              <Meter
+                label={ready ? tx("ready") : statusLine(tx, progress.tasks)}
+                value={preparing && now.totalBytes > 0 ? now.loadedBytes / now.totalBytes : shown}
+                tone={ready ? "good" : "info"}
+                detail={preparing ? shaderDetail(tx, progress.shaderWork) : undefined}
+                stacked
+              />
               {progress.anyFailed ? (
                 <p className="m-0 flex items-start gap-2 text-[13px] leading-snug text-lc-caution">
                   <Icon name="warning" className="mt-px" />
                   {tx("assetsFailed")}
                 </p>
               ) : null}
+              {/* The graphics being prepared for this GPU, past a moment: what the wait is, and that it is shorter next time */}
+              {graphicsNote && preparing ? <p className="m-0 text-[13px] leading-snug text-lc-fog">{tx("preparingGraphicsNote")}</p> : null}
               {/* The shaders step running long without parallel compile (Firefox): said once, quietly */}
               {progress.hint === "slowShaders" && !ready ? <p className="m-0 text-[13px] leading-snug text-lc-fog">{tx("slowShaders")}</p> : null}
             </div>

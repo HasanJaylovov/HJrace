@@ -462,6 +462,14 @@ const LINK_WAIT_MAX_MS = 30_000;
  */
 const SKY_ARRIVAL_WAIT_MS = 15_000;
 /**
+ * The share of the loading screen's shaders row that the programs' links take (with parallel compile, where they are
+ * counted) or the sliced compile's pieces (without); the warm-up's steps (its uploads, the probe's first turn, the
+ * frame, the sky) move it the rest of the way
+ */
+const SHADER_LINK_SHARE = 0.6;
+/** Where each warm-up step starts on the shaders row (its uploads run from SHADER_LINK_SHARE to the probe's) */
+const WARMUP_STEP_AT: Record<string, number> = { probe: 0.7, "probe's map": 0.75, parts: 0.75, frame: 0.78, upscale: 0.9, ladder: 0.92, sky: 0.96 };
+/**
  * The loading's draws ahead (compile-slices.ts pipelinesBesideLinks) go on past the links to every material when a
  * round drawn while they linked took longer than this per material: the GPU was building pipelines (a first visit;
  * a warm cache's draws take a fraction of it)
@@ -4928,6 +4936,16 @@ export class DriveSession {
       shaderBarAt = f;
       assetProgress.progress("shaders", { loaded: Math.round(f * 1000), total: 1000 });
     };
+    /**
+     * Parallel compile: the programs linked of those the loading's compile made, and the materials drawn ahead of those
+     * compiled: the first SHADER_LINK_SHARE of the shaders' row, and the count the loading screen shows meanwhile (the
+     * warm-up's steps are the rest)
+     */
+    const shaderLinks = (linked: number, total: number) => {
+      if (total <= 0) return;
+      shaderBar((SHADER_LINK_SHARE * linked) / total);
+      assetProgress.shaderWork(linked < total ? { done: linked, total } : null);
+    };
     /** A stage of the sliced compile as a span of the shaders' row (its materials done of its total) */
     const shaderSpan = (from: number, to: number) => (done: number, total: number) => {
       if (total > 0) shaderBar(from + ((to - from) * done) / total);
@@ -4965,7 +4983,7 @@ export class DriveSession {
           }
           const p = compileProgress(renderer);
           const total = p.total - doneBefore;
-          if (total > 0) shaderBar((0.85 * (p.done - doneBefore)) / total);
+          if (total > 0) shaderBar((SHADER_LINK_SHARE * (p.done - doneBefore)) / total);
         }, 200);
       }
       // One frame later the car model has been swapped in by its own (earlier) listener
@@ -5002,7 +5020,8 @@ export class DriveSession {
             async () => {
               // Given up on already: the first frames compile what is left
               if (disposed || warmupSettled || gpuLost) return;
-              shaderBar(0.85);
+              shaderBar(SHADER_LINK_SHARE);
+              assetProgress.shaderWork(null);
               await warmUpGpu();
               if (disposed) return;
               visualFx.hidePrewarmed();
@@ -5280,9 +5299,9 @@ export class DriveSession {
         // way: linked there, each piece is a hitch; what is left is linked where it first draws)
         const stop = scope ? () => disposed || gpuLost || drivingNow() : () => disposed || gpuLost || warmupSettled;
         // Each material is a step of the shaders' row (the loading screen moves with the compile, a program at a time)
-        return compileView(renderer, scene, camera, { target: postFx.composer.inputBuffer, stop, progress: shaderSpan(0, 0.55) })
-          .then(() => compileProbeView(stop, shaderSpan(0.55, 0.7)))
-          .then(() => compileShadowViews(camera, stop, shaderSpan(0.7, 0.85)))
+        return compileView(renderer, scene, camera, { target: postFx.composer.inputBuffer, stop, progress: shaderSpan(0, SHADER_LINK_SHARE * 0.65) })
+          .then(() => compileProbeView(stop, shaderSpan(SHADER_LINK_SHARE * 0.65, SHADER_LINK_SHARE * 0.82)))
+          .then(() => compileShadowViews(camera, stop, shaderSpan(SHADER_LINK_SHARE * 0.82, SHADER_LINK_SHARE)))
           .then(() => compileTrackMaps());
       }
       const prevTarget = renderer.getRenderTarget();
@@ -5475,6 +5494,7 @@ export class DriveSession {
           views,
           gpuDone: () => gpuLayer.finished(),
           stop: () => disposed || gpuLost || warmupSettled,
+          progress: (linked, total, drawn, materials) => shaderLinks(linked + drawn, total + materials),
           maxMs: LINK_WAIT_MAX_MS,
           drainSlowerThanMs: AHEAD_DRAIN_SLOWER_THAN_MS,
           uploadBytes: WARMUP_UPLOAD_BYTES,
@@ -5725,6 +5745,8 @@ export class DriveSession {
         stepMs.push(`${step} ${(now - stepAt).toFixed(0)}`);
         stepAt = now;
         step = next;
+        // The shaders' row: where this step starts
+        shaderBar(WARMUP_STEP_AT[next] ?? shaderBarAt);
         markLoad(`warm-up: ${next}`, programCount());
       };
       markLoad("warm-up: textures", programCount());
@@ -5746,8 +5768,8 @@ export class DriveSession {
           doneBytes += bytes;
           if (!prepared) {
             runBytes = nextRunBytes(runBytes, performance.now() - runStart, WARMUP_RUN_MS, WARMUP_UPLOAD_BYTES_MIN, maxRunBytes);
-            // The bar moves with the bytes (85 % was where the warm-up started)
-            shaderBar(0.85 + (0.05 * doneBytes) / Math.max(1, uploadBytes));
+            // The bar moves with the bytes (SHADER_LINK_SHARE was where the warm-up started)
+            shaderBar(SHADER_LINK_SHARE + (WARMUP_STEP_AT.probe - SHADER_LINK_SHARE) * (doneBytes / Math.max(1, uploadBytes)));
           }
         }
         if (stop()) return;
