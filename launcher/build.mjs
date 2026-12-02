@@ -216,6 +216,21 @@ const windowsResources = () => {
   return syso;
 };
 
+/** The force feedback helper's version information, compiled in beside FfbHelper.cs: the app's name and version */
+const ffbHelperAssemblyInfo = () => {
+  const four = `${numericVersion}.0`;
+  return [
+    "using System.Reflection;",
+    '[assembly: AssemblyProduct("LibreCorsa")]',
+    '[assembly: AssemblyTitle("LibreCorsa force feedback helper")]',
+    '[assembly: AssemblyCopyright("LibreCorsa contributors, AGPL-3.0")]',
+    `[assembly: AssemblyVersion("${four}")]`,
+    `[assembly: AssemblyFileVersion("${four}")]`,
+    `[assembly: AssemblyInformationalVersion("${four}")]`,
+    "",
+  ].join("\n");
+};
+
 /** codesign's arguments for signIdentity: a secure timestamp, which notarisation needs (none for ad hoc, which can't) */
 const signArgs = () => ["--force", "--sign", signIdentity, signIdentity === "-" ? "--timestamp=none" : "--timestamp"];
 
@@ -342,8 +357,17 @@ for (const t of targets) {
     const csc = process.platform !== "win32" ? undefined : ["Framework64", "Framework"]
       .map((fw) => join(windir, "Microsoft.NET", fw, "v4.0.30319", "csc.exe"))
       .find((p) => existsSync(p));
-    if (csc) run(csc, ["-nologo", "-optimize+", "-target:exe", `-out:${join(ffbDir, "FfbHelper.exe")}`, helperSrc]);
-    else console.warn(`${relative(repoDir, ffbDir)}: FfbHelper.exe not built (csc.exe is on Windows only); the app builds it from FfbHelper.cs`);
+    if (csc) {
+      // The helper carries the app's product name and version, as LibreCorsa.exe does (windowsResources): SignPath
+      // signs both and checks the product version on each
+      const info = join(launcherDir, "FfbHelperInfo.cs");
+      writeFileSync(info, ffbHelperAssemblyInfo());
+      try {
+        run(csc, ["-nologo", "-optimize+", "-target:exe", `-out:${join(ffbDir, "FfbHelper.exe")}`, helperSrc, info]);
+      } finally {
+        rmSync(info, { force: true });
+      }
+    } else console.warn(`${relative(repoDir, ffbDir)}: FfbHelper.exe not built (csc.exe is on Windows only); the app builds it from FfbHelper.cs`);
   }
   if (t.os === "darwin") {
     cpSync(join(iconsDir, "icon.icns"), join(l.resources, "icon.icns"));
