@@ -902,10 +902,20 @@ export function createPortedCarRig(options: PortedCarOptions): SimCarRig {
         }
         return copy;
       };
+      // Each surface's frame from the local matrices inside bodyGroup, not the world's: bodyGroup hangs on the placed rig
+      // by now (the extension effects' order above), and the world's rounding differs with where a rig stands, so a
+      // raced car's frame (the AI field's pool shares paint by its digits: pool-livery.ts poolLiveryFrameKey) missed
+      // the parked warm-up rigs' by a "-0.0000", and the pool made and built another paint material after Drive
+      const inBodyGroup = (o: THREE.Object3D): THREE.Matrix4 => {
+        const m = new THREE.Matrix4();
+        for (let q: THREE.Object3D | null = o; q && q !== bodyGroup; q = q.parent) m.premultiply(q.matrix);
+        return m;
+      };
+      const bodyInverse = inBodyGroup(body).invert();
       bodyGroup.traverse((o) => {
         const mesh = o as THREE.Mesh;
         if (!mesh.isMesh) return;
-        const frameMatrix = relativeMatrix(mesh, body);
+        const frameMatrix = bodyInverse.clone().multiply(inBodyGroup(mesh));
         if (Array.isArray(mesh.material)) {
           let changed = false;
           const next = mesh.material.map((m) => {
