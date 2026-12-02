@@ -11,7 +11,7 @@ What is sealed: car, cockpit and circuit GLBs, venue files (`<venue>.shared.<bui
 scenery GLBs and the phone models (`.ktx2.<build>.glb`, whose KTX2 textures are inside the GLB). What isn't: track
 data (`track_data.json`), sounds, livery and thumbnail images, music. Sounds are the next candidate.
 
-Models made from Creative Commons models aren't sealed either: the LC26's and the LC-LMDH's bodies (CC BY 4.0), the
+Models made from Creative Commons models aren't sealed either: the LC26's, the LC25's and the LC-LMDH's bodies (CC BY 4.0), the
 Mercedes-AMG GT3 Evo and the BMW M4 GT3 Evo (CC BY-NC-SA 4.0), and RISE Motordrome's trees (`scenery/foliage.glb`,
 CC BY 4.0). A CC 4.0 licence doesn't allow technological measures that keep people from what it lets them do (its
 section 2(a)(5)(C)), so `PLAIN_MODELS` in `scripts/lib/content-seal.mjs` keeps them plain: `upload-hosted` sends them
@@ -19,8 +19,9 @@ unsealed, `seal-hosted` leaves them alone, and the desktop app's seed (`fetch-la
 `verify-sealed-content` checks the list against the cars' licences, so a new car made from a CC model fails it until
 its folder is on the list.
 
-What still loads plain: the repository's own models, plain files a developer puts in `public/`, and players' mod
-packages. A file without the seal's magic bytes is used as it is.
+What still loads plain: the unsealed models above, plain files a developer puts in `public/`, and players' mod
+packages. A file without the seal's magic bytes is used as it is. The repository itself carries no car or circuit
+model.
 
 ## How it works
 
@@ -136,6 +137,10 @@ RISE Motordrome and the LC26 moving to R2 (the hosted-only change) follow the sa
 the deploy that drops them from the repository is live, and RISE is the circuit every new player starts on. Upload them
 sealed only if that deploy comes with or after step 3, after the wait; before that, upload them with `--plain` and
 seal them in step 5.
+
+The LC25 followed later, the same way: its folder (`public/cars/lc25/`) goes up to R2 before the deploy that drops it
+from the repository, from a copy that still has the files (`npm run upload-hosted -- public/cars/lc25`). Its model is
+made from a CC BY 4.0 model, so it goes up plain whatever the step, and needs no key.
 
 What an installed desktop app 0.3.0 does meanwhile: online, it serves the live site's pages and scripts, so after step
 3 it opens sealed files like the website. Offline, it serves what it kept from its last online run: pages and models
