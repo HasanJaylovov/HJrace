@@ -35,6 +35,7 @@ import {
 import {
   DEFAULT_WHEEL_SETTINGS,
   HAT_DIRECTIONS,
+  MAX_PAD_BUTTONS,
   PAD_SENSITIVITY,
   STEER_LOCK_MIN_DEG,
   type AxisBinding,
@@ -837,12 +838,19 @@ function parsePedal(v: unknown): PedalBinding | null {
   return { padId: v.padId, axis: v.axis as number, idle: num(v.idle, -1, 1, 0), full: num(v.full, -1, 1, 1) };
 }
 
+/** A wheel or button box button: up to the browser's own cap (a rim's 70th button was dropped on load at 64, #11) */
+const buttonIndex = (v: unknown) => isNum(v) && Number.isInteger(v) && v >= 0 && v < MAX_PAD_BUTTONS;
+
 function parseButton(v: unknown): ButtonBinding | null {
   if (!isObj(v) || !isStr(v.padId)) return null;
   if (isObj(v.hat) && index(v.hat.axis) && typeof v.hat.dir === "string" && (HAT_DIRECTIONS as readonly string[]).includes(v.hat.dir)) {
     return { padId: v.padId, button: -1, hat: { axis: v.hat.axis as number, dir: v.hat.dir as HatDirection } };
   }
-  if (!index(v.button)) return null;
+  const a = v.axisPress;
+  if (isObj(a) && index(a.axis) && isNum(a.value) && isNum(a.rest) && Math.abs(a.value) <= 1.05 && Math.abs(a.rest) <= 5) {
+    return { padId: v.padId, button: -1, axisPress: { axis: a.axis as number, value: a.value as number, rest: a.rest as number } };
+  }
+  if (!buttonIndex(v.button)) return null;
   return { padId: v.padId, button: v.button as number };
 }
 
