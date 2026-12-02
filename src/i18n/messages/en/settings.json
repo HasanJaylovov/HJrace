@@ -427,7 +427,8 @@
       "off": "Needs Automatic quality on"
     },
     "driverBody": {
-      "label": "Driver body"
+      "label": "Driver body",
+      "hint": "In the views from inside the car. From outside, in replays and on Trackside TV the driver always shows."
     },
     "hudScale": {
       "label": "Size"

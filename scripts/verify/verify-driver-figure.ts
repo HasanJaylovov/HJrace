@@ -4,7 +4,7 @@
  */
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { createDriverFigure, setDriverBodyShown, type DriverFigure } from '../../src/lib/render/driver-figure';
+import { createDriverFigure, setDriverBodyOutsideView, setDriverBodyShown, type DriverFigure } from '../../src/lib/render/driver-figure';
 import { LC26_CHASSIS } from '../../src/lib/sim/lc26-data';
 
 // The Display setting is off until the player turns it on: a hidden figure is not posed
@@ -210,6 +210,21 @@ check('the dash view leaves out an arm it would cut open, and only then', () => 
   frame.updateMatrixWorld(true);
   assert.ok(!draws(view, limbs[1]), 'the top hand\'s forearm at full lock');
   assert.ok(draws(view, limbs[3]), 'the other forearm at full lock');
+});
+
+check('outside the car every figure shows; onboard the "Driver body" setting decides (#22)', () => {
+  setDriverBodyShown(false);
+  const { figure } = build();
+  assert.equal(figure.group.visible, false, 'setting off, onboard: hidden');
+  setDriverBodyOutsideView(true);
+  assert.equal(figure.group.visible, true, 'setting off, outside view (chase, Trackside TV, replay): shown');
+  const late = build().figure;
+  assert.equal(late.group.visible, true, 'a figure built while the camera is outside is shown');
+  setDriverBodyOutsideView(false);
+  assert.equal(figure.group.visible, false, 'back onboard: hidden again');
+  assert.equal(late.group.visible, false);
+  setDriverBodyShown(true);
+  assert.equal(figure.group.visible, true, 'setting on, onboard: shown');
 });
 
 console.log(`\n${passed} checks passed`);

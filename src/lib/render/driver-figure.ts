@@ -32,12 +32,32 @@ export interface DriverFigure {
 
 /** Every figure alive, so the setting reaches the cars already built */
 const figures = new Set<THREE.Group>();
+/** The Display setting "Driver body" */
+let bodySetting = false;
+/** The camera is outside the car */
+let outsideView = false;
 let bodyShown = false;
 
-/** The Display setting "Driver body": shows or hides every car's figure (the helmet is not part of it) */
-export function setDriverBodyShown(shown: boolean): void {
+const applyBodyShown = () => {
+  const shown = bodySetting || outsideView;
+  if (shown === bodyShown) return;
   bodyShown = shown;
   for (const g of figures) g.visible = shown;
+};
+
+/** The Display setting "Driver body": shows or hides every car's figure in the onboard views (the helmet always shows) */
+export function setDriverBodyShown(shown: boolean): void {
+  bodySetting = shown;
+  applyBodyShown();
+}
+
+/**
+ * Whether the camera is outside the car (the chase views, Trackside TV, a replay's outside views, the menus): there
+ * every figure shows whatever the setting, so no car is seen with an empty seat (#22). Onboard, the setting decides.
+ */
+export function setDriverBodyOutsideView(outside: boolean): void {
+  outsideView = outside;
+  applyBodyShown();
 }
 
 export interface DriverFigureOptions {
