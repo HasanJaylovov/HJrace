@@ -23,6 +23,7 @@
   "verify-cool-down.ts": 28,
   "verify-liana.ts": 22.3,
   "verify-weather.ts": 20.2,
+  "verify-tc-abs.ts": 18.0,
   "verify-powertrain.ts": 17.6,
   "verify-step-convergence.ts": 14.4,
   "verify-rwanda-official.ts": 13.5,
