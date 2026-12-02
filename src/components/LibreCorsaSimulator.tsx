@@ -1279,6 +1279,29 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     return applyTrialRules((week !== undefined ? challengeById(week) : null) ?? challengeAt(Date.now()));
   }, [applyTrialRules]);
 
+  /**
+   * A race on rules of its own (a scheduled race, or the week's race against the AI it becomes when nobody else
+   * entered): `next`'s assists and realism on the car, and the road and tyre its dry track calls for, now, before the
+   * car switch and the grid (race-entry.ts)
+   */
+  const enterRaceNow = useCallback(
+    (next: PlayerSettings) => {
+      session?.applySettings(next);
+      enterRaceConditions(
+        {
+          env: getTrackEnv(),
+          car: session?.car,
+          // The session's own change (the menu's is refused while the time trial driven a moment ago still shows)
+          setCompound: (c) => session?.setTireCompound(c),
+          compoundFor: autoCompoundFor,
+        },
+        resolveTimeOfDay(next.conditions, next.timeOfDayChosen, trackTimeOfDay),
+        SIM_REALISM_FLAGS[next.realism]
+      );
+    },
+    [session, getTrackEnv, trackTimeOfDay]
+  );
+
   /** A multiplayer race was started (by us as host, or by the host): line up in our grid slot behind the lights */
   const startMpRace = useCallback(
     (start: RaceStartInfo) => {
@@ -1311,18 +1334,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
         // No room's weather carries into the race server's race: a room's host or guest left for it
         guestWeatherSyncedRef.current = false;
         setRoomConditions(null);
-        session?.applySettings(next);
-        enterRaceConditions(
-          {
-            env: getTrackEnv(),
-            car: session?.car,
-            // The session's own change (the menu's is refused while the time trial driven a moment ago still shows)
-            setCompound: (c) => session?.setTireCompound(c),
-            compoundFor: autoCompoundFor,
-          },
-          resolveTimeOfDay(next.conditions, next.timeOfDayChosen, trackTimeOfDay),
-          SIM_REALISM_FLAGS[next.realism]
-        );
+        enterRaceNow(next);
       }
       // The class may rule out the current car, or the race names one car for everyone (a scheduled race): take it,
       // or the first allowed one (after the session reset, so the swap finds no replay or AI field to carry over)
@@ -1352,7 +1364,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
         if (rolling) race.startRollingFormation(physics.vxMs);
       }
     },
-    [session, track, changeCar, startSession, applyWeekRules, getTrackEnv, trackTimeOfDay]
+    [session, track, changeCar, startSession, applyWeekRules, enterRaceNow]
   );
   const startMpRaceRef = useRef(startMpRace);
   startMpRaceRef.current = startMpRace;
@@ -2409,8 +2421,11 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       const weeklyRace = race && !isPermanentChallenge(trial) ? race : null;
       // The time trial's own rules (a fixed-setup week's time of day among them): none for the week's race
       const trialRules = weeklyRace ? null : timeTrialRulesFor(trial, trackDefaultTimeOfDay(trial.trackId));
-      applyTrialRules(trial, trialRules);
+      const next = applyTrialRules(trial, trialRules);
       startSession({ kind: "practice" });
+      // The week's race: its rules, road and tyre on before the grid, as a scheduled race's (it is one when nobody else
+      // entered); React's render would bring them after the placement, practice's rain tyres and TC/ABS still on
+      if (weeklyRace) enterRaceNow(next);
       // After the session reset, so the swap finds no replay or AI field to carry over (as a multiplayer race's)
       const rules = weeklyRace ?? trial;
       // A mod car is never a challenge car, whatever its vehicle model
@@ -2430,7 +2445,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       }
       setLaunchHint(true);
     },
-    [session, startSession, changeCar, applyTrialRules]
+    [session, startSession, changeCar, applyTrialRules, enterRaceNow]
   );
   /**
    * A time trial (`race`: the week's race) from any circuit: on another one the scene loads the right one first,
