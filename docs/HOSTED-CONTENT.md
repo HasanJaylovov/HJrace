@@ -12,8 +12,8 @@ scenery GLBs and the phone models (`.ktx2.<build>.glb`, whose KTX2 textures are 
 data (`track_data.json`), sounds, livery and thumbnail images, music. Sounds are the next candidate.
 
 Models made from Creative Commons models aren't sealed either: the LC26's and the LC-LMDH's bodies (CC BY 4.0), the
-Mercedes-AMG GT3 Evo and the BMW M4 GT3 Evo (CC BY-NC-SA 4.0), and RISE Motordrome's trees (`scenery/foliage.glb`,
-CC BY 4.0). A CC 4.0 licence doesn't allow technological measures that keep people from what it lets them do (its
+Mercedes-AMG GT3 Evo and the BMW M4 GT3 Evo (CC BY-NC-SA 4.0), the KA100 Kart's body (CC BY-NC-ND 4.0), and RISE
+Motordrome's trees (`scenery/foliage.glb`, CC BY 4.0). A CC 4.0 licence doesn't allow technological measures that keep people from what it lets them do (its
 section 2(a)(5)(C)), so `PLAIN_MODELS` in `scripts/lib/content-seal.mjs` keeps them plain: `upload-hosted` sends them
 unsealed, `seal-hosted` leaves them alone, and the desktop app's seed (`fetch-launcher-seed.mjs`) wants them plain.
 `verify-sealed-content` checks the list against the cars' licences, so a new car made from a CC model fails it until
