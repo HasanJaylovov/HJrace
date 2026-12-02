@@ -180,10 +180,15 @@ export function parseScheduledRace(v: unknown, offsetMs = 0): ScheduledRaceInfo 
 
 /** Who is waiting for the next scheduled race (how many, the first few names), and the next races as the server will run them */
 export interface RaceWaiting {
+  /** Everyone entered in the next race, every split counted */
   waiting: number;
   names: string[];
   /** The next race and the ones after it, soonest first, their starts on this device's clock; empty from an older server */
   races: ScheduledRaceInfo[];
+  /** How many cars one split of the next race seats (absent from an older server) */
+  seats?: number;
+  /** How many are in each of its splits, Split 1 first (race-splits.ts; absent from an older server) */
+  splits?: number[];
 }
 
 /** `deviceNowMs`: this device's clock when the answer came, to put the server's starts on it (the answer's `now`) */
@@ -199,7 +204,15 @@ export function parseRaceWaiting(body: unknown, deviceNowMs: number = Date.now()
         .map((r) => parseScheduledRace(r, offsetMs))
         .filter((r): r is ScheduledRaceInfo => r !== null && r.startsMs !== null)
     : [];
-  return { waiting, names, races };
+  const seats = count(body.seats);
+  const splits = Array.isArray(body.splits) ? body.splits.slice(0, 16).map(count) : [];
+  return {
+    waiting,
+    names,
+    races,
+    ...(seats !== null && seats > 0 ? { seats } : {}),
+    ...(splits.length > 0 && splits.every((n): n is number => n !== null) ? { splits: splits as number[] } : {}),
+  };
 }
 
 /** GET /api/races/waiting: for the Races card of a player not in the next race yet. Null without races or on a failed read */

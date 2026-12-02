@@ -35,6 +35,9 @@ export interface RacesCardProps {
   joined: ScheduledRaceInfo | null;
   /** Who is in the race this player entered */
   entrants: { id: string; name: string; code: string; me: boolean }[];
+  /** The split of the race this player is in, and how many it seats (its lobby's; absent from an older server) */
+  split?: number;
+  seats?: number;
   /** The name the player races under: their record is shown by it */
   driverName?: string;
   /** Enters the next race: the one named, its car taken before the entry goes in (null before the schedule is read) */
@@ -61,7 +64,7 @@ const WAITING_POLL_MS = 15_000;
  * The scheduled races: the next one (or the one entered), when it starts, who is waiting for it, and the button to join;
  * then the next three as the server will run them, so a player can choose one and practise for it
  */
-export const RacesCard: React.FC<RacesCardProps> = ({ trackName, carTitle, available, slotS, entry, joined, entrants, driverName, onJoin, onLeave }) => {
+export const RacesCard: React.FC<RacesCardProps> = ({ trackName, carTitle, available, slotS, entry, joined, entrants, split, seats, driverName, onJoin, onLeave }) => {
   const tx = useTranslations("hud.racesCard");
   const format = useFormatter();
   // The countdown ticks every second
@@ -123,6 +126,7 @@ export const RacesCard: React.FC<RacesCardProps> = ({ trackName, carTitle, avail
               </li>
             ))}
           </ul>
+          {seats !== undefined ? <SeatsLine split={split ?? 1} count={entrants.length} seats={seats} /> : null}
           <p className="lc-hint m-0">{tx(alone ? "enteredAlone" : "entered")}</p>
           <Button variant="secondary" className="self-start" onClick={onLeave}>
             {tx("leave")}
@@ -131,6 +135,7 @@ export const RacesCard: React.FC<RacesCardProps> = ({ trackName, carTitle, avail
       ) : (
         <>
           {waiting ? <WaitingLine waiting={waiting} /> : null}
+          {waiting?.seats !== undefined ? <OpenSplitLine waiting={waiting} seats={waiting.seats} /> : null}
           <Button variant="primary" block loading={entry.state === "joining"} disabled={!canJoin} onClick={() => onJoin(shown)}>
             {tx("join")}
           </Button>
@@ -174,6 +179,32 @@ export const RacesCard: React.FC<RacesCardProps> = ({ trackName, carTitle, avail
         <RaceResultsLines standings={results.standings} record={results.record} />
       ) : null}
     </Card>
+  );
+};
+
+const bold = (chunks: React.ReactNode) => <span className="font-semibold text-lc-chalk">{chunks}</span>;
+
+/** The places taken in the player's split: "14 / 20 places taken", or "Split 2 · 3 / 20" in a split past the first */
+const SeatsLine: React.FC<{ split: number; count: number; seats: number }> = ({ split, count, seats }) => {
+  const tx = useTranslations("hud.racesCard");
+  return (
+    <p className="lc-mono m-0 text-[13px] leading-snug text-lc-fog" aria-live="polite">
+      {split > 1 ? tx.rich("inSplit", { split, count, seats, b: bold }) : tx.rich("seatsTaken", { count, seats, b: bold })}
+    </p>
+  );
+};
+
+/** Before joining: "14 / 20 places taken", or with splits open "Split 1 full · Split 2 3 / 20", where a new entry goes */
+const OpenSplitLine: React.FC<{ waiting: RaceWaiting; seats: number }> = ({ waiting: w, seats }) => {
+  const tx = useTranslations("hud.racesCard");
+  const splits = w.splits && w.splits.length > 0 ? w.splits : [w.waiting];
+  const open = splits.length;
+  return (
+    <p className="lc-mono m-0 text-[13px] leading-snug text-lc-fog">
+      {open > 1
+        ? tx.rich("splitOpen", { full: open - 1, split: open, count: splits[open - 1], seats, b: bold })
+        : tx.rich("seatsTaken", { count: splits[0], seats, b: bold })}
+    </p>
   );
 };
 

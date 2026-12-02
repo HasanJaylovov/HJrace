@@ -22,7 +22,10 @@
     "recordBest": "You: {starts, plural, one {{starts} race} other {{starts} races}} · {wins, plural, one {{wins} win} other {{wins} wins}} · {podiums, plural, one {{podiums} podium} other {{podiums} podiums}} · best P{best}",
     "nextRaces": "Next races",
     "raceCar": "{car} · {laps, plural, one {# lap} other {# laps}}",
-    "weekly": "Weekly"
+    "weekly": "Weekly",
+    "seatsTaken": "<b>{count} / {seats}</b> places taken",
+    "inSplit": "<b>Split {split}</b> · {count} / {seats} places taken",
+    "splitOpen": "{full, plural, one {Split 1 full} other {Splits 1 to # full}} · <b>Split {split}</b> {count} / {seats}"
   },
   "seatPanel": {
     "dialog": "Seat and camera, {car}",

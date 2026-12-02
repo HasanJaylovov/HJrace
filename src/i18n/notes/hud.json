@@ -1044,5 +1044,8 @@
   "mfd.tyre.hotCorner": "{corner} is a tyre (Front left), {over} how far it is above its window (+4°).",
   "mfd.energy.setOnCar": "Small note under the deploy mode: it is changed on the MFD's Car tab.",
   "mfd.energy.flatAt": "The battery runs empty around race lap {lap}.",
-  "mfd.energy.runsFlat": "The battery runs empty around race lap {lap}."
+  "mfd.energy.runsFlat": "The battery runs empty around race lap {lap}.",
+  "racesCard.seatsTaken": "Scheduled online race card: how many drivers have entered the race (or the player's split of it) out of how many places it has, e.g. \"14 / 20 places taken\". <b> marks the numbers.",
+  "racesCard.inSplit": "Scheduled online race card, once entered: the race was full, so the player is in an extra room of the same race (Split 2, 3...), same circuit, car and start time. \"Split\" is the sim-racing term for one of several parallel rooms of a race; keep it short. Then places taken out of places, e.g. \"Split 2 · 3 / 20 places taken\".",
+  "racesCard.splitOpen": "Scheduled online race card, before joining: the first room(s) of the next race are full and a new entry goes into the next split. {full} is how many splits are full; {split} is the one still open, then its places taken out of places, e.g. \"Split 1 full · Split 2 3 / 20\"."
 }
