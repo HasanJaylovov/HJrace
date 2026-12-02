@@ -2427,6 +2427,12 @@ export class DriveSession {
      * floodlights are real lights, a cost on every lit pixel all day
      */
     const nightPatchesAtLoad = webgpuKit !== null;
+    /**
+     * The cars loaded with the circuit took the lamps' light before the probe grid's patch (ensureVenueNight runs
+     * before buildProbeGrid): a car material made later (a per-car copy, a dash swapped in) takes the two in that same
+     * order (patchCarsInOrder), or its program is not the one the warm-up built
+     */
+    let carLampsBeforeGrid = false;
     const nightPossible = () => nightPatchesAtLoad || canSessionGetDark(getTrackEnv().weather.conditions);
     /**
      * Sets the night lighting up once the circuit's model is in. A circuit with lamps of its own waits until its
@@ -2461,6 +2467,7 @@ export class DriveSession {
       if (mode === "floodlit") env.setFloodlitNight(venueNight.look);
       // the cars take the lamps' light too (car-lamp-light.ts): their materials compile for it now, not under a lamp
       if (mode === "lamps" || floodLights) {
+        if (!probeGrid) carLampsBeforeGrid = true;
         prepareCarForLamps(carRig.root);
         visualFx.forEachRigRoot(prepareCarForLamps);
       }
@@ -2540,10 +2547,17 @@ export class DriveSession {
     };
     /** The cars take the circuit lamps' light (their materials are patched for it): set up as the warm-up does */
     const carsTakeLamps = () => nightPatchesAtLoad || venueNight?.mode === "lamps" || floodLights !== null;
+    /** The grid's patch and the lamps' light on the cars under `roots`, in the order the circuit's own cars took them */
+    const patchCarsInOrder = (why: string, roots: readonly THREE.Object3D[]) => {
+      const lamps = carsTakeLamps();
+      if (lamps && carLampsBeforeGrid) for (const r of roots) prepareCarForLamps(r);
+      patchCarsForProbes(why);
+      if (lamps && !carLampsBeforeGrid) for (const r of roots) prepareCarForLamps(r);
+    };
     /**
      * A car raced from the grid (a rig built or handed out, a model attached, a per-car copy of a material made) takes
-     * its patches in the frame it changes, before it draws, in the warm-up's order: its lamps' copies, the dirt, the
-     * grid, the lamps' light. Left to the frames, each came with its own scan (the dirt's each second, the lamps' each
+     * its patches in the frame it changes, before it draws, in the warm-up's order: its lamps' copies, the dirt, then
+     * the grid and the lamps' light in the order the circuit's own cars took them (patchCarsInOrder). Left to the frames, each came with its own scan (the dirt's each second, the lamps' each
      * second, the grid's every 30 frames) in whatever order they fell, and each order is a program of its own: the
      * warm-up's were not the race's, and the cars built theirs in the first laps. The parked rigs (the warm-up's, a
      * car's spare look) too: the grid's sweep below reaches them as well, and before their dirt it put its patch first
@@ -2562,8 +2576,9 @@ export class DriveSession {
       }
       for (const r of roots) prepareHeadlightMaterialsUnder(r);
       for (const r of roots) prepareCarSurfaceNow(r);
-      patchCarsForProbes(why);
-      if (carsTakeLamps()) for (const r of roots) prepareCarForLamps(r);
+      // the player's car too: its lamps' copies made in the race (a car extension's headlights remade) took the grid's
+      // patch here and the lamps' light a frame later, an order the warm-up never built
+      patchCarsInOrder(why, [carRig.root, ...roots]);
     };
     const buildProbeGrid = (root: THREE.Object3D) => {
       const q = settings.graphics.quality;
@@ -3173,8 +3188,7 @@ export class DriveSession {
       reflectionProbe.applyNow(scene.environmentIntensity);
       // Its lamps' lens copies made now (made by the first switch of its headlights otherwise, and compiled there)
       prepareHeadlightMaterialsUnder(carRig.root);
-      patchCarsForProbes("car model");
-      if (nightPatchesAtLoad || venueNight?.mode === "lamps" || floodLights) prepareCarForLamps(carRig.root);
+      patchCarsInOrder("car model", [carRig.root]);
       if (!prepared) {
         compileCarModelGl(carRig.root);
         return true;
@@ -5696,8 +5710,8 @@ export class DriveSession {
         warmPlaceholder = placeholderBody();
         warmRigs[0].add(warmPlaceholder);
       }
-      // The cars' patches in the order a raced car takes them (settleCars): its lamps' copies, the dirt, the grid, the
-      // lamps' light. Each patch changes a material's program: taken in another order, or after the warm-up, the
+      // The cars' patches in the order a raced car takes them (settleCars): its lamps' copies, the dirt, then the grid
+      // and the lamps' light in the circuit's order (patchCarsInOrder). Each patch changes a material's program: taken in another order, or after the warm-up, the
       // material built again in the race
       for (const root of warmRigs) prepareHeadlightMaterialsUnder(root);
       for (const root of [carRig.root, ...warmRigs]) prepareCarSurfaceNow(root);
@@ -5705,11 +5719,9 @@ export class DriveSession {
       // circuit lights them (a car switched to was otherwise patched by the next frame's walk, after this compile). On
       // WebGPU every car takes the lamps' patch, lamps or not (a per-draw colour added: nothing by day), so a car's
       // shaders are the same text on every circuit and Dawn's disk cache has them from the last one
-      patchCarsForProbes("warm-up");
-      if (nightPatchesAtLoad || venueNight?.mode === "lamps" || floodLights) {
-        prepareCarForLamps(carRig.root);
-        visualFx.forEachRigRoot(prepareCarForLamps);
-      }
+      const allRigs: THREE.Object3D[] = [carRig.root];
+      visualFx.forEachRigRoot((r) => allRigs.push(r));
+      patchCarsInOrder("warm-up", allRigs);
       // three's compile skips hidden meshes: the pools are shown once they hold the parked opponents' extras. Filled
       // after the patches above, so the pool's shared materials compile with the lamps' patch the race will want
       // (filled before them, the pool took the lamps on with the first race frame and rebuilt every part)
