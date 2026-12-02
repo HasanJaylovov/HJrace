@@ -4,6 +4,8 @@ A local clone of LibreCorsa includes one circuit, RISE Motordrome; all other hos
 
 To extract a track mod from an F1 25 `.erp` archive instead, see [Porting a circuit from an F1 25 mod](PORTING-F1-MODS.md).
 
+To convert an rFactor 1 circuit mod instead, see [Porting a circuit from an rFactor mod](PORTING-RFACTOR.md).
+
 Most Assetto Corsa mods convert with no settings at all: of the 260 circuit folders in one player's library, nearly nine in ten did, and most of the rest weren't whole circuits ([Converter coverage](converter-coverage.md)). The hand-written entries and override keys below are for the circuits the game hosts and for the mods that need a fix. If you make circuit mods, [Making a mod that converts cleanly](#making-a-mod-that-converts-cleanly) lists what helps.
 
 ## Prerequisites
