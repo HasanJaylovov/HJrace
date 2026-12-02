@@ -2,14 +2,15 @@
  * Headless checks of standing spawns in Neutral (src/lib/sim/neutral-spawn.ts, playtest 2 Dec 2026 #6): a player on a
  * manual clutch or a manual launch has the car put down at rest in Neutral with the engine running, so it no longer
  * stalls before they touch a pedal (loading into practice, a restart at rest, the grid). A manual start's grid hold puts
- * first in under the held clutch once the driver has the clutch in or is off the throttle, and the launch is the one it
- * was. Assisted players, flying and rolling placements and the AI keep first gear.
+ * first in under the held clutch, and the launch is the one it was. The hold keeps a car that is already on the
+ * throttle with the clutch out as it arms on its spot until a release (race-start.ts `readyOnGrid`, #8). Assisted players, flying and rolling placements and the AI keep first gear.
  *
  *   npx tsx scripts/verify/verify-neutral-spawn.ts
  */
 import { createFlatTestTrack } from '../lib/flat-track';
 import { vehicleModelSpec } from '../../src/lib/cars/vehicle-models';
-import { heldGridGear, restsInNeutral, spawnGear } from '../../src/lib/sim/neutral-spawn';
+import { heldGridGear, restsInNeutral, spawnsInNeutral } from '../../src/lib/sim/neutral-spawn';
+import { readyOnGrid } from '../../src/lib/sim/race-start';
 import { DEFAULT_PLAYER_SETTINGS } from '../../src/lib/settings/player-settings';
 import type { SimulatorCar } from '../../src/lib/sim/simulator-car';
 import type { ControlInputs, VehicleModelId } from '../../src/types/f1';
@@ -48,10 +49,11 @@ function main(): void {
   check('automatic clutch, assisted launch: first (unchanged)', !rule(false, true, 'assisted'));
   check('automatic gearbox: first, whatever the clutch and launch (unchanged)', !rule(true, false, 'manual') && !rule(true, true, 'manual') && !rule(true, false, 'assisted'));
   check('the default settings: first (unchanged)', !restsInNeutral(DEFAULT_PLAYER_SETTINGS));
-  check('a moving placement keeps first, the AI keeps first', spawnGear(true, false, 30) === 1 && spawnGear(true, true, 0) === 1 && spawnGear(true, false, 0) === 0 && spawnGear(false, false, 0) === 1);
-  check('the hold puts first in with the clutch in, or off the throttle', heldGridGear(true, true, false, 0, 1, 0.8) === 1 && heldGridGear(true, true, false, 0, 0, 0) === 1);
-  check('the hold leaves Neutral while the driver revs with the clutch out', heldGridGear(true, true, false, 0, 0, 0.6) === undefined);
-  check('no hold, already in gear, or the AI: no gear selected', heldGridGear(false, true, false, 0, 1, 0) === undefined && heldGridGear(true, true, false, 1, 1, 0) === undefined && heldGridGear(true, true, true, 0, 1, 0) === undefined);
+  check('Neutral only for a standing placement of a car that rests in it, never the AI', spawnsInNeutral(true, false, 0) && !spawnsInNeutral(true, false, 30) && !spawnsInNeutral(true, true, 0) && !spawnsInNeutral(false, false, 0));
+  check('the hold puts first in for a car in Neutral', heldGridGear(true, true, false, 0) === 1);
+  check('no hold, already in gear, a car that keeps first, or the AI: no gear selected', heldGridGear(false, true, false, 0) === undefined && heldGridGear(true, true, false, 1) === undefined && heldGridGear(true, false, false, 0) === undefined && heldGridGear(true, true, true, 0) === undefined);
+  check('the hold is ready once the clutch is in or the throttle off, and stays so', readyOnGrid(false, 1, 0.8) && readyOnGrid(false, 0, 0) && readyOnGrid(true, 0, 0.9));
+  check('on the throttle with the clutch out as the hold arms: not ready', !readyOnGrid(false, 0, 0.6));
 
   for (const id of ['f12026-car', 'amg-gt3', 'liana'] as VehicleModelId[]) {
     console.log(`\n== ${id}`);
@@ -105,19 +107,33 @@ function main(): void {
       sim.resetToStartGrid(false, 0, undefined, true);
       check(`grid (${label}): in Neutral before the lights`, sim.telemetry.gear === 0, `gear ${sim.telemetry.gear}`);
       const p0 = sim.worldPosition.clone();
-      // Revving in Neutral with the clutch out while the hold arms: no gear, no jump
+      // Revving in Neutral with the clutch out while the hold arms: first goes in, the car stays (no jump)
       sim.gridHold = true;
       drive(sim, 0.8, { throttle: 0.6, clutch: 0, clutchBound: bound });
-      check(`grid (${label}): revving in Neutral with the clutch out, no gear and no move`, sim.telemetry.gear === 0 && sim.worldPosition.distanceTo(p0) < 0.02, `gear ${sim.telemetry.gear}`);
+      check(`grid (${label}): revving with the clutch out as the hold arms, first in, no move`, sim.telemetry.gear === 1 && sim.worldPosition.distanceTo(p0) < 0.02, `gear ${sim.telemetry.gear}, ${(sim.worldPosition.distanceTo(p0) * 100).toFixed(1)} cm`);
       drive(sim, 1, { throttle: 0.6, clutch: 1, clutchBound: bound });
       const moved = sim.worldPosition.distanceTo(p0);
-      check(`grid (${label}): clutch in on the hold, first goes in, the car stays`, sim.telemetry.gear === 1 && moved < 0.02, `gear ${sim.telemetry.gear}, ${(moved * 100).toFixed(1)} cm`);
+      check(`grid (${label}): clutch in on the hold, the car stays`, sim.telemetry.gear === 1 && moved < 0.02, `gear ${sim.telemetry.gear}, ${(moved * 100).toFixed(1)} cm`);
       check(`grid (${label}): no stall on the hold`, sim.telemetry.engineStalled !== true, `${Math.round(sim.telemetry.rpm)} rpm`);
       // Lights out: the clutch let out on the throttle, the car goes
       sim.gridHold = false;
       for (let t = 0; t < 0.6; t += DT) sim.step(DT, { throttle: 0.8, clutch: 1 - t / 0.6, clutchBound: bound });
       drive(sim, 1.5, { throttle: 0.9, clutch: 0, clutchBound: bound });
       check(`grid (${label}): lights out, away without a stall`, sim.telemetry.engineStalled !== true && sim.worldPosition.distanceTo(p0) > 3, `${sim.worldPosition.distanceTo(p0).toFixed(1)} m`);
+    }
+
+    // A car in first as the hold arms (a room's manual start, the automatic clutch): already on the throttle with the
+    // clutch out, it waits for a release instead of leaving with the first light; let out after one, it goes
+    {
+      const sim = playerCar(id, true, 'assisted');
+      sim.resetToStartGrid(false, 0, undefined, true);
+      const p0 = sim.worldPosition.clone();
+      sim.gridHold = true;
+      drive(sim, 1.5, { throttle: 0.7, clutch: 0 });
+      check('first gear, throttle and clutch out as the hold arms: the car stays (no jump)', sim.worldPosition.distanceTo(p0) < 0.02 && sim.telemetry.gear === 1, `${(sim.worldPosition.distanceTo(p0) * 100).toFixed(1)} cm`);
+      drive(sim, 0.3, { throttle: 0.7, clutch: 1 });
+      drive(sim, 1.2, { throttle: 0.7, clutch: 0 });
+      check('a release on the hold after the clutch went in: the car goes (a real jump start)', sim.worldPosition.distanceTo(p0) > 1, `${sim.worldPosition.distanceTo(p0).toFixed(1)} m`);
     }
 
     // Assisted: the automatic gearbox, and the automatic clutch on an assisted launch, keep first
