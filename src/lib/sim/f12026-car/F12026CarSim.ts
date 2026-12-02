@@ -1669,6 +1669,8 @@ export class F12026CarSim implements SimulatorCar {
   private apLaunch = false;
   /** Smoothed launch clutch engagement (0..1) while the autopilot launches from rest in first gear */
   private apLaunchEngage = 0;
+  /** The TC has cut during this launch: the launch clutch stays home */
+  private apLaunchTcHome = false;
   /** Autopilot steer trim (rad) integrated from the yaw-rate shortfall, i.e. the car's understeer */
   private apYawI = 0;
   private lastAxMs2 = 0;
@@ -3359,11 +3361,15 @@ export class F12026CarSim implements SimulatorCar {
     // down at once in the dry, the traction control & launch clutch metering the wheelspin; in wet conditions, feed power
     // progressively and trim low-speed rear wheelspin even below the car's TC min speed so GT3/F1 never spin up on a flooded grid
     if (speed < 1) {
-      if (!this.apLaunch) this.apLaunchEngage = 0;
+      if (!this.apLaunch) {
+        this.apLaunchEngage = 0;
+        this.apLaunchTcHome = false;
+      }
       this.apLaunch = true;
     } else if (speed > 20 || v.gear > 1) {
       this.apLaunch = false;
       this.apLaunchEngage = 0;
+      this.apLaunchTcHome = false;
     }
     const dryExitSqueeze = 2.5 + 0.8 * alienShare;
     const squeeze = this.apLaunch ? Math.max(2.2, 12 - 9.5 * wet) : Math.max(1.2, dryExitSqueeze * (1 - 0.55 * wet));
@@ -3385,7 +3391,10 @@ export class F12026CarSim implements SimulatorCar {
       const axleOmega = 0.5 * (W[dl].omega + W[dr].omega);
       const wheelRpm = Math.max(0, axleOmega * ratio1 * (30 / Math.PI));
       const targetRpm = this.aiLaunchTargetRpm();
-      if (wheelRpm < targetRpm * 0.92) {
+      // Once the TC cuts, the wheels are at their grip and the engine has the torque it can use: the clutch goes home
+      // (held slipping until the wheels reach the launch rpm, it fought the cut to near 70 km/h on a GT3)
+      if (this.tcCut < 0.95) this.apLaunchTcHome = true;
+      if (wheelRpm < targetRpm * 0.92 && !this.apLaunchTcHome) {
         const wantEngage = clamp((v.rpm - targetRpm * 0.78) / Math.max(400, targetRpm * 0.2), 0.12, 1);
         this.apLaunchEngage += (wantEngage - this.apLaunchEngage) * Math.min(1, h / 0.025);
         launchClutch = clamp(1 - this.apLaunchEngage, 0, 1);
@@ -3813,6 +3822,7 @@ export class F12026CarSim implements SimulatorCar {
     this.apPedal = this.apYawI = this.apThrottle = this.trackI = 0;
     this.apLaunch = false;
     this.apLaunchEngage = 0;
+    this.apLaunchTcHome = false;
     this.drsPressPending = false;
     this.boostRemainingS = 0;
     this.pushActive = this.overtakeInUse = this.overtakeAutoNow = this.ersBoostNow = false;
