@@ -354,8 +354,6 @@ def _parse_color(val: Any, default: tuple[float, float, float] = (1.0, 1.0, 1.0)
         if max(r, g, b) > 1.0:
             return _r3([(r / 255.0) * mult, (g / 255.0) * mult, (b / 255.0) * mult])
         return _r3([r * mult, g * mult, b * mult])
-    if not is_lights_ini and max(r, g, b) > 50.0 and max(r, g, b) <= 255.0:
-        return _r3([r / 255.0, g / 255.0, b / 255.0])
     return _r3([r, g, b])
 
 
@@ -763,10 +761,12 @@ def _resolve_template_props(tname: str, templates: dict[str, dict[str, Any]],
                             seen: set[str] | None = None) -> dict[str, Any]:
     if seen is None:
         seen = set()
-    if tname in seen or tname not in templates:
+    by_low = {k.lower(): k for k in templates}
+    canon = by_low.get(tname.lower())
+    if not canon or canon in seen:
         return {}
-    seen.add(tname)
-    tpl = templates[tname]
+    seen.add(canon)
+    tpl = templates[canon]
     base: dict[str, Any] = {}
     parent = tpl.get('_extends')
     if parent:
@@ -824,9 +824,15 @@ def load_ext_config_files(paths: list[tuple[str, bool]], car_dir: str) -> ExtCon
                 else:
                     tname = spec
                     tdict = {}
+                # Preserve private built-in metadata (`_material_kind`, `_display_kind`, etc.) when overriding a built-in
+                existing_key = next((k for k in templates if k.lower() == tname.lower()), None)
+                if existing_key is not None:
+                    for pk, pv in templates[existing_key].items():
+                        if pk.startswith('_') and pk != '_extends':
+                            tdict[pk] = pv
                 for k, v in raw_items:
                     tdict[k] = v
-                templates[tname] = tdict
+                templates[existing_key or tname] = tdict
                 continue
             # 4. [MIXIN: Name]
             if h_up.startswith('MIXIN:'):
@@ -963,7 +969,7 @@ def _replacement_transform(offset: tuple[float, float, float],
 def _file_matches_kn5(file_spec: str, kn5_name: str) -> bool:
     base = os.path.basename(kn5_name)
     if not file_spec or not file_spec.strip():
-        return True
+        return False
     specs = _split_list(file_spec)
     for sp in specs:
         sp_clean = os.path.basename(sp.strip().replace('\\', '/'))
@@ -990,6 +996,9 @@ def _parse_model_replacement_section(sec: ExtSection, car_dir: str, kn5_name: st
         search.append(os.path.join(car_dir, 'extension', ins_rel))
         search.append(os.path.join(car_dir, ins_rel))
         insert_path = next((p for p in search if os.path.isfile(p)), None)
+        # Never hide original meshes when the replacement KN5 they depend on is missing
+        if insert_path is None:
+            return None
     offset_v = _vec3(sec.get('OFFSET', '0,0,0'), (0.0, 0.0, 0.0))
     scale_raw = sec.get('SCALE', '')
     scale_v = _vec3(scale_raw, (1.0, 1.0, 1.0)) if scale_raw else [1.0, 1.0, 1.0]
@@ -1443,9 +1452,9 @@ def apply_shader_replacements(cfg: ExtConfig, car_dir: str | None, textures: dic
                 ccr = _float(sec.get('CLEARCOATROUGHNESS'), -1.0)
                 if ccr >= 0:
                     entry['clearcoatRoughness'] = round(min(1.0, ccr), 3)
-                cspec = _float(sec.get('COLOREDSPECULAR'), 1.0 if colored else 0.0)
-                if cspec > 0:
-                    entry['coloredSpecular'] = round(min(1.0, cspec), 3)
+                colored_spec = _float(sec.get('COLOREDSPECULAR'), 1.0 if colored else 0.0)
+                if colored_spec > 0:
+                    entry['coloredSpecular'] = round(min(1.0, colored_spec), 3)
                 irid = _float(sec.get('IRIDESCENCE'), 0.0)
                 if irid > 0:
                     entry['iridescence'] = round(min(1.0, irid), 3)
@@ -1572,74 +1581,101 @@ def map_signal_source(raw: str, default: str = 'headlights') -> str:
     m_ex = re.search(r'(?:^|_)extra_?([a-h])(?:_|$|\d)', s)
     if m_ex:
         return f'extra_{m_ex.group(1)}'
-    if 'highbeam' in s or 'high_beam' in s:
+    # Tokenize on non-alphanumerics so substrings like SPOILER (oil), COCKPIT (pit),
+    # HANDBRAKE (brake), or NUMBERS (ers) never false-match unrelated signals.
+    toks = set(re.findall(r'[a-z0-9]+', s))
+    toks_alpha = set(re.findall(r'[a-z]+', s))
+    has = lambda *ws: bool(toks.intersection(ws) or toks_alpha.intersection(ws))  # noqa: E731
+
+    if has('highbeam') or {'high', 'beam'}.issubset(toks_alpha):
         return 'high_beam'
-    if 'lowbeam' in s or 'low_beam' in s:
+    if has('lowbeam') or {'low', 'beam'}.issubset(toks_alpha):
         return 'low_beam'
-    if 'headlight' in s or s in ('lights', 'light', 'front_light', 'front_lights', 'tail', 'taillight', 'taillights'):
+    if has('headlight', 'headlights') or s in ('lights', 'light', 'front_light', 'front_lights', 'tail', 'taillight', 'taillights'):
         return 'headlights'
-    if 'parking' in s or 'position' in s or 'sidelight' in s:
+    if has('parking', 'parkinglight', 'parkinglights', 'sidelight', 'sidelights'):
         return 'parking'
-    if 'drl' in s or 'daytime' in s or 'always' in s or 'running' in s or s == '1':
+    if has('drl', 'daytime', 'always', 'running') or s == '1':
         return 'always'
-    if 'brake' in s or 'braking' in s or 'stop' in s:
+    if has('handbrake'):
+        return 'other' if default == '' else default
+    if has('brake', 'brakes', 'braking', 'brakelight', 'brakelights', 'stoplight', 'stoplights', 'stop'):
         return 'brake'
-    if 'reverse' in s or 'backup' in s:
+    if has('reverse', 'reversing', 'backup'):
         return 'reverse'
-    if 'hazard' in s:
+    if has('hazard', 'hazards'):
         return 'hazard'
-    if ('turn' in s or 'blinker' in s or 'indicator' in s) and ('left' in s or s.endswith('_l')):
+    if has('turn', 'turnsignal', 'turnsignals', 'turning', 'blinker', 'blinkers', 'indicator', 'indicators') and (
+        has('left', 'l') or s.endswith('_l')
+    ):
         return 'turn_left'
-    if ('turn' in s or 'blinker' in s or 'indicator' in s) and ('right' in s or s.endswith('_r')):
+    if has('turn', 'turnsignal', 'turnsignals', 'turning', 'blinker', 'blinkers', 'indicator', 'indicators') and (
+        has('right', 'r') or s.endswith('_r')
+    ):
         return 'turn_right'
-    if 'turn' in s or 'blinker' in s:
+    if has('turn', 'turnsignal', 'turnsignals', 'blinker', 'blinkers'):
         return 'hazard'
-    if 'fog' in s:
-        return 'fog_rear' if 'rear' in s or 'back' in s else 'fog_front'
-    if 'rain' in s or 'wet' in s or 'wiper' in s:
+    if has('fog', 'foglight', 'foglights'):
+        return 'fog_rear' if has('rear', 'back') else 'fog_front'
+    if has('rain', 'rainlight', 'wet', 'wiper', 'wipers'):
         return 'rain_light'
-    if 'license' in s or 'plate' in s:
+    if has('license', 'licenseplate', 'licence', 'plate'):
         return 'license_plate'
-    if 'door' in s or 'open_door' in s or 'opendoor' in s:
+    if has('door', 'doors', 'opendoor', 'opendoors'):
         return 'open_door'
-    if 'dash' in s or 'instrument' in s or 'gauge' in s or 'cluster' in s:
+    if has('dash', 'dashboard', 'instrument', 'instruments', 'gauge', 'gauges', 'cluster'):
         return 'dash'
-    if 'interior' in s or 'cabin' in s or 'dome' in s or 'ambient' in s:
+    if has('interior', 'cabin', 'dome', 'ambient'):
         return 'interior'
-    if 'pit' in s or 'limiter' in s:
+    if has('pit', 'pitlimiter', 'limiter'):
         return 'pit_limiter'
-    if 'abs' in s:
+    if has('abs'):
         return 'abs'
-    if re.search(r'(?:^|_)tc(?:_|$)|traction', s):
+    if has('tc', 'traction'):
         return 'tc'
-    if 'drs' in s:
+    if has('drs'):
         return 'drs'
-    if 'kers' in s:
+    if has('kers'):
         return 'kers'
-    if 'ers' in s or 'mgu' in s or 'hybrid' in s:
+    if has('ers', 'mgu', 'mguk', 'hybrid'):
         return 'ers'
-    if 'rpm' in s or 'rev' in s or 'shift' in s:
+    if has('rpm', 'rpms', 'rev', 'revs', 'shift', 'shiftlight'):
         return 'rpm'
-    if 'speed' in s or 'kmh' in s or 'mph' in s:
+    if has('speed', 'speedkmh', 'kmh', 'mph'):
         return 'speed'
-    if 'throttle' in s or 'gas' in s or 'pedal' in s:
+    if has('throttle', 'gas', 'pedal'):
         return 'throttle'
-    if 'steer' in s:
+    if has('steer', 'steering'):
         return 'steer'
-    if 'turbo' in s or 'boost' in s:
+    if has('turbo', 'boost'):
         return 'turbo'
-    if 'fuel' in s:
+    if has('fuel'):
         return 'fuel_low'
-    if 'water' in s or 'coolant' in s:
+    if has('water', 'watertemp', 'coolant'):
         return 'water_temp'
-    if 'oil' in s:
+    if has('oil', 'oiltemp'):
         return 'oil_temp'
-    if 'stall' in s or 'engine_off' in s or 'battery' in s or 'check_engine' in s:
+    if has('stall', 'stalled', 'battery') or 'engine_off' in s or 'check_engine' in s:
         return 'engine_stalled'
     return default
 
 
-def _infer_emissive_role(source: str, name_hint: str = '') -> str:
+def _mean_node_z(node_indices: list[int], nodes: list[dict[str, Any]], shift: np.ndarray | None = None) -> float | None:
+    zs = []
+    sz = float(shift[2]) if shift is not None else 0.0
+    for idx in node_indices:
+        if 0 <= idx < len(nodes):
+            me = nodes[idx].get('mesh')
+            if me is not None and len(me['pos']):
+                w = nodes[idx]['world']
+                pts = me['pos'] @ w[:3, :3].T + w[:3, 3]
+                zs.append(float(pts[:, 2].mean()) + sz)
+            else:
+                zs.append(float(nodes[idx]['world'][2, 3]) + sz)
+    return float(np.mean(zs)) if zs else None
+
+
+def _infer_emissive_role(source: str, name_hint: str = '', mean_z: float | None = None) -> str:
     if source == 'brake':
         return 'brake'
     if source == 'reverse':
@@ -1654,13 +1690,18 @@ def _infer_emissive_role(source: str, name_hint: str = '') -> str:
         return 'rear'
     if source in ('high_beam', 'low_beam', 'fog_front'):
         return 'front'
-    nl = name_hint.lower()
-    if any(w in nl for w in ('rear', 'tail', 'stop', 'brake', 'back')):
+    toks = set(re.findall(r'[a-z]+', name_hint.lower()))
+    if toks.intersection(('rear', 'tail', 'taillight', 'taillights', 'stop', 'brake', 'back')):
         return 'rear'
-    if any(w in nl for w in ('front', 'head', 'beam', 'drl')):
+    if toks.intersection(('front', 'head', 'headlight', 'headlights', 'beam', 'drl')):
         return 'front'
-    if any(w in nl for w in ('int', 'dash', 'cockpit', 'cabin', 'gauge')):
+    if toks.intersection(('int', 'interior', 'dash', 'cockpit', 'cabin', 'gauge')):
         return 'interior'
+    if mean_z is not None:
+        if mean_z < -0.25:
+            return 'rear'
+        if mean_z > 0.25:
+            return 'front'
     return 'front' if source in ('headlights', 'parking') else 'other'
 
 
@@ -1741,10 +1782,6 @@ def parse_tyres_fx(cfg: ExtConfig, data: dict[str, str], nodes: list[dict[str, A
     if sets:
         all_loose = {loose(m) for _, ms in sets for m in ms}
         keep_raw = next((ms for comps, ms in sets if short and short in comps), None)
-        if keep_raw is None:
-            keep_raw = sets[0][1]
-        keep_loose = {loose(m) for m in keep_raw}
-        hide_loose = all_loose - keep_loose
 
         # Map each declared compound key -> concrete KN5 mesh names
         for comps, ms in sets:
@@ -1762,12 +1799,16 @@ def parse_tyres_fx(cfg: ExtConfig, data: dict[str, str], nodes: list[dict[str, A
                     key = re.sub(r'[^a-z0-9_]+', '_', c.lower()).strip('_') or c.lower()
                     compound_meshes[key] = resolved_names
 
-        for i, n in enumerate(nodes):
-            if n.get('mesh') is None:
-                continue
-            if hide_loose.intersection(map(loose, [n['name'], *_ancestors(nodes, i)])):
-                hidden_indices.add(i)
-                alt_compound_indices.add(i)
+        # Only hide non-default compound meshes when the default compound actually matches a declared set
+        if keep_raw is not None:
+            keep_loose = {loose(m) for m in keep_raw}
+            hide_loose = all_loose - keep_loose
+            for i, n in enumerate(nodes):
+                if n.get('mesh') is None:
+                    continue
+                if hide_loose.intersection(map(loose, [n['name'], *_ancestors(nodes, i)])):
+                    hidden_indices.add(i)
+                    alt_compound_indices.add(i)
 
     if compound_meshes:
         tyres_fx['compoundMeshes'] = compound_meshes
@@ -1800,7 +1841,8 @@ def _read_ini_sections(text: str) -> list[tuple[str, dict[str, str]]]:
 
 
 def _parse_stock_lights_ini(data_lower: dict[str, str], nodes: list[dict[str, Any]],
-                            materials: list[dict[str, Any]]) -> list[dict[str, Any]]:
+                            materials: list[dict[str, Any]],
+                            shift: np.ndarray | None = None) -> list[dict[str, Any]]:
     raw = data_lower.get('lights.ini', '')
     if not raw:
         return []
@@ -1824,7 +1866,7 @@ def _parse_stock_lights_ini(data_lower: dict[str, str], nodes: list[dict[str, An
         else:
             role_raw = kv.get('ROLE') or kv.get('FUNCTION') or ''
             src = map_signal_source(role_raw, default='headlights') if role_raw else 'headlights'
-            role = _infer_emissive_role(src, name)
+            role = _infer_emissive_role(src, name, mean_z=_mean_node_z(matched, nodes, shift))
         entry: dict[str, Any] = {
             'id': f'stock_{up.lower()}_{idx}',
             'source': src,
@@ -1864,10 +1906,64 @@ def _parse_stock_flames_ini(data_lower: dict[str, str], shift: np.ndarray) -> li
     return out
 
 
+def _parse_aero_dynamic_controllers(data_lower: dict[str, str]) -> dict[int, dict[str, Any]]:
+    """Map wing index -> aero.ini `[DYNAMIC_CONTROLLER_n]` input signal and input range."""
+    raw = data_lower.get('aero.ini', '')
+    if not raw:
+        return {}
+    by_wing: dict[int, dict[str, Any]] = {}
+    for sec_name, kv in _read_ini_sections(raw):
+        if not sec_name.upper().startswith('DYNAMIC_CONTROLLER_'):
+            continue
+        wing_i = _int(kv.get('WING'), -1)
+        if wing_i < 0:
+            continue
+        inp = (kv.get('INPUT') or '').strip().upper()
+        if inp == 'BRAKE':
+            src = 'brake'
+            lo, hi = 0.05, 0.85
+        elif inp in ('GAS', 'THROTTLE'):
+            src = 'throttle'
+            lo, hi = 0.05, 1.0
+        elif inp == 'DRS':
+            src = 'drs'
+            lo, hi = 0.0, 1.0
+        elif inp in ('SPEED_KMH', 'SPEED'):
+            src = 'speed'
+            lo, hi = 80.0, 220.0
+        else:
+            continue
+        # Extract input domain from inline LUT `(|x0=y0|x1=y1|)` or referenced `.lut` file when available
+        lut_raw = (kv.get('LUT') or '').strip()
+        xs: list[float] = []
+        if lut_raw.startswith('(') and '=' in lut_raw:
+            for pair in lut_raw.strip('()|').split('|'):
+                if '=' in pair:
+                    xs.append(_float(pair.split('=', 1)[0], math.nan))
+        elif lut_raw and lut_raw.lower() in data_lower:
+            for line in data_lower[lut_raw.lower()].splitlines():
+                line = line.split(';', 1)[0].strip()
+                if '|' in line:
+                    xs.append(_float(line.split('|', 1)[0], math.nan))
+        xs = [x for x in xs if math.isfinite(x)]
+        if len(xs) >= 2 and max(xs) > min(xs):
+            lo, hi = min(xs), max(xs)
+        by_wing.setdefault(wing_i, {'source': src, 'minInput': lo, 'maxInput': hi})
+    return by_wing
+
+
 def _parse_stock_wing_animations(data_lower: dict[str, str], car_dir: str | None) -> list[tuple[dict[str, Any], str | None]]:
     raw = data_lower.get('wing_animations.ini', '')
     if not raw:
         return []
+    dyn_by_wing = _parse_aero_dynamic_controllers(data_lower)
+    drs_wings: set[int] = set()
+    if data_lower.get('drs.ini'):
+        for sec_name, kv in _read_ini_sections(data_lower['drs.ini']):
+            if sec_name.upper().startswith('WING_'):
+                wi = _int(kv.get('WING'), -1)
+                if wi >= 0:
+                    drs_wings.add(wi)
     out: list[tuple[dict[str, Any], str | None]] = []
     for idx, (sec_name, kv) in enumerate(_read_ini_sections(raw)):
         if not sec_name.upper().startswith('ANIMATION_'):
@@ -1875,15 +1971,35 @@ def _parse_stock_wing_animations(data_lower: dict[str, str], car_dir: str | None
         fname = kv.get('FILE', '').strip()
         ksanim_path = _find_ksanim(car_dir, fname) if fname else None
         clip_name = f'ext_wing_{idx}' if ksanim_path else None
-        inp = (kv.get('INPUT') or kv.get('TYPE') or 'SPEED').upper()
-        if 'DRS' in inp:
+        wing_i = _int(kv.get('WING'), -1)
+        explicit_inp = (kv.get('INPUT') or kv.get('TYPE') or '').strip().upper()
+        if wing_i >= 0 and wing_i in dyn_by_wing:
+            ctrl = dyn_by_wing[wing_i]
+            src = ctrl['source']
+            min_v = ctrl['minInput']
+            max_v = ctrl['maxInput']
+        elif wing_i >= 0 and wing_i in drs_wings:
             src = 'drs'
-        elif 'BRAKE' in inp:
-            src = 'brake'
+            min_v, max_v = 0.0, 1.0
+        elif explicit_inp:
+            if 'DRS' in explicit_inp:
+                src = 'drs'
+            elif 'BRAKE' in explicit_inp:
+                src = 'brake'
+            elif 'GAS' in explicit_inp or 'THROTTLE' in explicit_inp:
+                src = 'throttle'
+            else:
+                src = 'speed'
+            min_v = _float(kv.get('MIN'), 80.0 if src == 'speed' else 0.0)
+            max_v = _float(kv.get('MAX'), 200.0 if src == 'speed' else 1.0)
+        elif wing_i >= 0:
+            # WING=<n> with no dynamic controller or DRS entry is a static setup-angle animation, not speed-driven
+            continue
         else:
+            # Direct MIN/MAX without a WING index (explicit speed-driven wing animation)
             src = 'speed'
-        min_v = _float(kv.get('MIN'), 80.0 if src == 'speed' else 0.0)
-        max_v = _float(kv.get('MAX'), 200.0 if src == 'speed' else 1.0)
+            min_v = _float(kv.get('MIN'), 80.0)
+            max_v = _float(kv.get('MAX'), 200.0)
         speed_rate = _float(kv.get('SPEED'), 2.0)
         dur = round(1.0 / max(0.2, speed_rate), 3) if speed_rate > 0 else 0.5
         entry: dict[str, Any] = {
@@ -1894,6 +2010,8 @@ def _parse_stock_wing_animations(data_lower: dict[str, str], car_dir: str | None
             'minInput': round(min_v, 3),
             'maxInput': round(max_v, 3),
         }
+        if _bool(kv.get('INVERTED'), False):
+            entry['invert'] = True
         if clip_name:
             entry['clipName'] = clip_name
         out.append((entry, ksanim_path))
@@ -2014,9 +2132,10 @@ def build_ext_fx(
     for sec_i, sec in enumerate(cfg.sections):
         up = sec.upper
 
-        # ---- Emissives: [EMISSIVE_*] & [CUSTOM_EMISSIVE] ----
-        if up.startswith('EMISSIVE_') or up == 'CUSTOM_EMISSIVE' or up.startswith('CUSTOM_EMISSIVE_'):
-            _collect_emissive_section(sec, sec_i, nodes, materials, emissives)
+        # ---- Emissives: [EMISSIVE_*], [CUSTOM_EMISSIVE*], & [CustomEmissive*] ----
+        if (up.startswith('EMISSIVE_') or up in ('CUSTOM_EMISSIVE', 'CUSTOMEMISSIVE')
+                or up.startswith(('CUSTOM_EMISSIVE_', 'CUSTOMEMISSIVE_'))):
+            _collect_emissive_section(sec, sec_i, nodes, materials, emissives, shift=shift)
             continue
 
         # ---- LED Panels: [LIGHT_LED_PANEL_*] ----
@@ -2152,7 +2271,7 @@ def build_ext_fx(
 
     # 3. Stock data/lights.ini (merge without duplicating nodes already driven for the same source)
     existing_em = {(e['source'], tuple(e['nodes'])) for e in emissives}
-    for st in _parse_stock_lights_ini(data_lower, nodes, materials):
+    for st in _parse_stock_lights_ini(data_lower, nodes, materials, shift=shift):
         if (st['source'], tuple(st['nodes'])) not in existing_em:
             emissives.append(st)
 
@@ -2285,22 +2404,21 @@ def _resolve_mat_names(sec: ExtSection, keys: tuple[str, ...], materials: list[d
 
 
 def _collect_emissive_section(sec: ExtSection, sec_i: int, nodes: list[dict[str, Any]],
-                              materials: list[dict[str, Any]], out: list[dict[str, Any]]) -> None:
+                              materials: list[dict[str, Any]], out: list[dict[str, Any]],
+                              shift: np.ndarray | None = None) -> None:
     base_nodes = _resolve_node_names(sec, ('NAME', 'MESHES', 'MESH'), nodes, materials)
     base_mats = _resolve_mat_names(sec, ('MATERIALS', 'MATERIAL'), materials)
+    node_idx_by_name = {n['name']: i for i, n in enumerate(nodes) if n.get('mesh') is not None}
+
+    def z_of(nlist: list[str]) -> float | None:
+        idxs = [node_idx_by_name[nm] for nm in nlist if nm in node_idx_by_name]
+        return _mean_node_z(idxs, nodes, shift)
 
     # Expand custom emissive mixins (`@ = Headlights, ...`, `@ = BrakingLights, ...`, etc.)
     if sec.mixins:
         for mi, (mname, margs) in enumerate(sec.mixins):
             m_info = BUILTIN_EMISSIVE_MIXINS.get(re.sub(r'[^a-z0-9]+', '', mname.lower()))
-            if m_info is None:
-                src = map_signal_source(margs.get('Input') or margs.get('INPUT') or mname, default='headlights')
-                m_info = {'source': src, 'role': _infer_emissive_role(src, mname), 'color': [1.0, 1.0, 1.0]}
             m_ci = {k.lower(): v for k, v in margs.items()}
-            overridden_src = m_ci.get('input') or m_ci.get('role') or ''
-            src = map_signal_source(overridden_src, default=m_info['source']) if overridden_src else m_info['source']
-            role = _infer_emissive_role(src, mname) if overridden_src else m_info.get('role', _infer_emissive_role(src, sec.name))
-            color = _parse_color(m_ci.get('color') or sec.get('COLOR') or '', default=tuple(m_info['color']))
             n_list = list(base_nodes)
             if m_ci.get('meshes') or m_ci.get('name'):
                 for ni in match_nodes(m_ci.get('meshes') or m_ci.get('name', ''), nodes, materials):
@@ -2308,6 +2426,14 @@ def _collect_emissive_section(sec: ExtSection, sec_i: int, nodes: list[dict[str,
                         n_list.append(nodes[ni]['name'])
             if not n_list and not base_mats:
                 continue
+            mz = z_of(n_list)
+            if m_info is None:
+                src = map_signal_source(margs.get('Input') or margs.get('INPUT') or mname, default='headlights')
+                m_info = {'source': src, 'role': _infer_emissive_role(src, mname, mean_z=mz), 'color': [1.0, 1.0, 1.0]}
+            overridden_src = m_ci.get('input') or m_ci.get('role') or ''
+            src = map_signal_source(overridden_src, default=m_info['source']) if overridden_src else m_info['source']
+            role = _infer_emissive_role(src, mname, mean_z=mz) if overridden_src else m_info.get('role', _infer_emissive_role(src, sec.name, mean_z=mz))
+            color = _parse_color(m_ci.get('color') or sec.get('COLOR') or '', default=tuple(m_info['color']))
             entry: dict[str, Any] = {
                 'id': f'{sec.name.lower()}_{sec_i}_{mi}',
                 'source': src,
@@ -2337,7 +2463,7 @@ def _collect_emissive_section(sec: ExtSection, sec_i: int, nodes: list[dict[str,
     src = map_signal_source(explicit_inp, default='') if explicit_inp else ''
     if not src:
         src = map_signal_source(sec.upper, default='headlights')
-    role = _infer_emissive_role(src, f'{sec.name} {" ".join(base_nodes)}')
+    role = _infer_emissive_role(src, f'{sec.name} {" ".join(base_nodes)}', mean_z=z_of(base_nodes))
     color = _parse_color(sec.get('COLOR', ''), default=(1.0, 0.96, 0.88))
     entry = {
         'id': f'{sec.name.lower()}_{sec_i}',
@@ -2744,7 +2870,8 @@ def _collect_particle_section(sec: ExtSection, shift: np.ndarray, out: list[dict
         if sec.get('SIZE'):
             entry['sizeM'] = round(_float(sec.get('SIZE'), 0.12), 4)
         if kind in ('brake_dust', 'brake_sparks'):
-            corner = _int(sec.get('CORNER'), idx_k % 4)
+            inferred_corner = (0 if pos[0] >= 0 else 1) if pos[2] >= 0 else (2 if pos[0] >= 0 else 3)
+            corner = _int(sec.get('CORNER'), inferred_corner)
             if corner in (0, 1, 2, 3):
                 entry['corner'] = corner
         out.append(entry)

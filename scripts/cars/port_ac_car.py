@@ -3105,12 +3105,19 @@ def port(car_dir, out_path, preset, skin, kn5_name, max_tex, small_tex, normal_t
     M_steer = make_steer_frame(pivot, column)
     to_steer = np.linalg.inv(M_steer)
 
-    # Extension FX manifest & `.ksanim` clip plan (wipers, active wings, extra animations)
-    ext_fx, ext_clip_paths = ac_ext_config.build_ext_fx(
-        ext_cfg, data, nodes, materials, shift, to_steer=to_steer, car_dir=car_dir,
-        material_fx=ext_material_fx, tyres_fx=ext_tyres_info.get('tyresFx'),
-    )
-    ext_anim_plan = ac_ext_config.plan_ksanim_clips(ext_clip_paths, nodes)
+    # Extension FX manifest & `.ksanim` clip plan (wipers, active wings, extra animations):
+    # only built for automatic ports (or presets that explicitly opt in) so hand-authored presets keep their own rigs.
+    if auto or preset.get('ext_fx'):
+        ext_fx, ext_clip_paths = ac_ext_config.build_ext_fx(
+            ext_cfg, data, nodes, materials, shift, to_steer=to_steer, car_dir=car_dir,
+            material_fx=ext_material_fx, tyres_fx=ext_tyres_info.get('tyresFx'),
+        )
+        ext_anim_plan = ac_ext_config.plan_ksanim_clips(ext_clip_paths, nodes)
+        if ext_fx is not None and ext_anim_plan.get('animatedNodes'):
+            ext_fx['animatedNodes'] = sorted(ext_anim_plan['animatedNodes'])
+    else:
+        ext_fx, ext_clip_paths = None, {}
+        ext_anim_plan = {'clips': {}, 'roots': [], 'animatedNodes': set(), 'animatedMeshes': set()}
     ext_anim_meshes = ext_anim_plan['animatedMeshes']
     ext_preserved_nodes = ac_ext_config.preserved_node_names(ext_fx)
     ext_preserved_mats = ac_ext_config.preserved_material_names(ext_fx)
@@ -3332,11 +3339,16 @@ def port(car_dir, out_path, preset, skin, kn5_name, max_tex, small_tex, normal_t
         for rname in own_rims:
             r_out = prims([p for p in corner_rims if p[7] == rname], origin=centre)
             w_kids.append(writer.add_mesh_node(rname, [pi for _, pi in r_out]))
-        # Alternate compound tyre meshes (`[TYRES_FX_CUSTOM_MESHES*]`) exported as switchable child nodes
+        # Alternate compound tyre meshes (`[TYRES_FX_CUSTOM_MESHES*]`) exported as switchable child nodes (hidden initially)
         corner_alt = [p for p in alt_compound_parts if p[1] == c]
         for aname in sorted({p[7] for p in corner_alt}):
             a_out = prims([p for p in corner_alt if p[7] == aname], origin=centre)
-            w_kids.append(writer.add_mesh_node(aname, [pi for _, pi in a_out]))
+            anode = writer.add_mesh_node(aname, [pi for _, pi in a_out])
+            a_extras = {'extHidden': True}
+            if re.search(r'[\s.:[\]/\\]', aname):
+                a_extras['rawName'] = aname
+            writer.j['nodes'][anode]['extras'] = a_extras
+            w_kids.append(anode)
         wheel_nodes.append(writer.add_node(f'WHEEL_{c}', children=w_kids, translation=centre))
         # The corner's hub parts (under SUSP_xx): steered and sprung with the wheel, not spinning
         corner_hubs = [p for p in static_parts if p[0] == 'hub' and p[1] == c]
@@ -3387,7 +3399,10 @@ def port(car_dir, out_path, preset, skin, kn5_name, max_tex, small_tex, normal_t
             if kn5_i is not None:
                 piv = nodes[kn5_i]['world'][:3, 3] + shift
         out = prims(grp, origin=piv, order=lambda k: order[k])
-        body_kids.append(writer.add_mesh_node(name, [pi for _, pi in out], translation=piv))
+        bnode = writer.add_mesh_node(name, [pi for _, pi in out], translation=piv)
+        if re.search(r'[\s.:[\]/\\]', name):
+            writer.j['nodes'][bnode]['extras'] = {'rawName': name}
+        body_kids.append(bnode)
     # The mirrors (mirrors.ini): MIRROR_n, the glass of every mesh its NAME gives in one material of its own, the
     # section in the node's extras, for the game's live mirrors to find
     mirrors = []
