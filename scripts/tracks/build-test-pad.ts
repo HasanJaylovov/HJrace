@@ -1,9 +1,9 @@
 /**
- * Deterministically generates the repository's own flat synthetic circuit (`public/tracks/test_pad/track_data.json`)
- * and its CC0 1.0 licence file (`public/tracks/test_pad/LICENSE.md`).
+ * Deterministically generates the dev-only flat synthetic circuit (`test-content/tracks/test_pad/track_data.json`)
+ * and its CC0 1.0 licence file (`test-content/tracks/test_pad/LICENSE.md`).
  *
  * The layout is built entirely from code: a closed 1.80 km clockwise loop on the plane y = 0, 14 m wide, with a
- * ~540 m start/finish straight (24 staggered grid slots behind the line) and seven corners of varied radius:
+ * ~540 m start/finish straight (20 staggered grid slots behind the line, the game's default grid) and seven corners of varied radius:
  * a medium-fast sweeper, a tight hairpin, a left-right S-chicane, a fast flat-out kink, and two medium corners back
  * onto the straight. No 3D mesh URL is emitted; the simulator renders it with the procedural stand-in.
  *
@@ -13,14 +13,15 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 const ROOT = path.resolve(__dirname, "../..");
-const OUT_DIR = path.join(ROOT, "public/tracks/test_pad");
+const OUT_DIR = path.join(ROOT, "test-content/tracks/test_pad");
 const TARGET_LENGTH_M = 1800;
 const SAMPLE_SPACING_M = 5;
 const NUM_SAMPLES = TARGET_LENGTH_M / SAMPLE_SPACING_M; // 360
 const ROAD_WIDTH_M = 14;
 const HALF_WIDTH_M = ROAD_WIDTH_M / 2;
 const LAT_PROFILE_OFFSETS = [-12, -8, -5, -2.5, 0, 2.5, 5, 8, 12];
-const GRID_SLOTS = 24;
+/** The game's default grid (`DEFAULT_GRID_SLOTS` in src/lib/net/grid-slots.ts), so the circuit needs no entry there */
+const GRID_SLOTS = 20;
 const GRID_SPACING_M = 8;
 const GRID_POLE_BACK_M = 6;
 const GRID_LATERAL_M = 2.8;
@@ -253,8 +254,8 @@ function buildClosedLoop() {
   const scaledMainLen = mainLen * scale;
   const scaledWestLen = westLen * scale;
 
-  // Place s = 0 (start/finish line) on the main straight, 225 m after Final Corner exit so all 24 grid slots
-  // (spanning 6 + 23*8 = 190 m) sit cleanly on the dead-straight main straight with 35 m to spare.
+  // Place s = 0 (start/finish line) on the main straight, 225 m after Final Corner exit so all 20 grid slots
+  // (spanning 6 + 19*8 = 158 m) sit cleanly on the dead-straight main straight.
   const startOffsetM = 225;
   if (scaledMainLen - startOffsetM < 250) {
     throw new Error(`Main straight (${scaledMainLen.toFixed(1)} m) too short for grid and run to Turn 1`);
@@ -545,7 +546,7 @@ function buildTrackJson() {
     checkpoints.push({ id, s: g.s, left: g.left, right: g.right, normal: g.normal });
   }
 
-  // 24 staggered grid slots behind the start/finish line on the main straight
+  // 20 staggered grid slots behind the start/finish line on the main straight
   const spawnGrid = [];
   for (let i = 0; i < GRID_SLOTS; i++) {
     const slot = i + 1;
@@ -782,7 +783,7 @@ function buildTrackJson() {
 
 const LICENSE_TEXT = `# Test Pad licence
 
-The Test Pad circuit (\`public/tracks/test_pad/track_data.json\`) was created for LibreCorsa and generated from code by \`scripts/tracks/build-test-pad.ts\`.
+The Test Pad circuit (\`test-content/tracks/test_pad/track_data.json\`) was created for LibreCorsa and generated from code by \`scripts/tracks/build-test-pad.ts\`.
 
 It is dedicated to the public domain under **CC0 1.0 Universal (CC0 1.0) Public Domain Dedication**:
 https://creativecommons.org/publicdomain/zero/1.0/
