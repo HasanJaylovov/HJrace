@@ -5,6 +5,7 @@ Because LibreCorsa runs directly in your browser, frame pacing and visual qualit
 ## System requirements
 
 - **WebGL2 with hardware acceleration:** Required by every browser. If disabled, the game displays `"3D graphics are off in your browser"`.
+- **WebAssembly:** Also required: the cars and circuits are compressed and unpack in it. Microsoft Edge's enhanced security mode can turn it off on sites it doesn't know; add `librecorsa.org` to its exceptions. A browser without WebGL2 or WebAssembly gets a screen that names what's missing instead of a failed load.
 - **No installation required:** Play directly at `librecorsa.org`, or use the optional desktop and Android apps (see [Verifying downloads](DOWNLOADS.md)). The desktop app runs the game in Chrome, Edge, Brave or Chromium, so the browser's GPU and background settings apply to it too.
 - **Chrome or Edge for WebHID:** Required for direct browser wheel force feedback, DualSense adaptive triggers/haptics/lightbar, and gyro steering. See [Controls, controllers, and wheels](CONTROLS.md).
 - **Mobile devices and standalone VR headsets:** Touch-primary phones and tablets (and standalone WebXR headsets) default to **Medium** graphics with **Automatic quality** and **Sharpen** enabled, disable MSAA anti-aliasing, and load GPU-compressed KTX2 circuit textures to stay within mobile memory budgets.

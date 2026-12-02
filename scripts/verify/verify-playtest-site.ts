@@ -2,11 +2,14 @@
  * The 2 Dec 2026 playtest's site and visuals fixes:
  * - #20: the home page and the game keep the browser's translation offer off (the game is in the player's language
  *   already), and the English-only pages leave it on; `<html lang/dir>` follow the shown language (src/i18n/runtime.ts).
+ * - #12: what a browser lacks of what the game uses (src/lib/browser-support.ts): WebGL 2 and WebAssembly stop it
+ *   with their names said, the rest only cost a line; an Xbox's Edge is told about the controller cursor.
  *   npx tsx scripts/verify/verify-playtest-site.ts
  */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { assessBrowser, isXboxAgent, readBrowserEnv, type BrowserEnv } from '../../src/lib/browser-support';
 
 const ROOT = join(__dirname, '..', '..');
 const read = (path: string) => readFileSync(join(ROOT, path), 'utf8');
@@ -41,6 +44,73 @@ async function main() {
     const runtime = read('src/i18n/runtime.ts');
     assert.match(runtime, /document\.documentElement\.lang = next\.locale/);
     assert.match(runtime, /document\.documentElement\.dir = next\.dir/);
+  });
+
+  // Edge on an Xbox Series X: the old Edge's documented form; Chromium Edge keeps the "Xbox" token (untested on a console)
+  const XBOX_UA =
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64; Xbox; Xbox Series X) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0';
+  const CHROME_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+  const full: BrowserEnv = { webgl2: true, wasm: true, worker: true, audio: true, storage: true, gamepad: true, userAgent: CHROME_UA };
+
+  await check('#12: a full browser: nothing missing, not an Xbox', () => {
+    assert.deepEqual(assessBrowser(full), { blocking: [], degraded: [], xbox: false });
+  });
+  await check('#12: no WebGL 2 or no WebAssembly stops the game, named in that order', () => {
+    assert.deepEqual(assessBrowser({ ...full, wasm: false }).blocking, ['wasm']);
+    assert.deepEqual(assessBrowser({ ...full, wasm: false, webgl2: false }).blocking, ['webgl2', 'wasm']);
+  });
+  await check('#12: workers, audio, storage and the Gamepad API only degrade', () => {
+    const s = assessBrowser({ ...full, worker: false, audio: false, storage: false, gamepad: false });
+    assert.deepEqual(s.blocking, []);
+    assert.deepEqual(s.degraded, ['worker', 'audio', 'storage', 'gamepad']);
+  });
+  await check('#12: the Xbox is told apart by its user agent only', () => {
+    assert.equal(isXboxAgent(XBOX_UA), true);
+    assert.equal(isXboxAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64; Xbox; Xbox One) AppleWebKit/537.36 Edge/18.19041'), true);
+    assert.equal(isXboxAgent(CHROME_UA), false);
+    assert.equal(assessBrowser({ ...full, userAgent: XBOX_UA }).xbox, true);
+  });
+
+  const fakeGlobal = (over: Record<string, unknown>) => {
+    const store = new Map<string, string>();
+    return {
+      WebGL2RenderingContext: function WebGL2RenderingContext() {},
+      WebAssembly,
+      Worker: function Worker() {},
+      AudioContext: function AudioContext() {},
+      localStorage: { setItem: (k: string, v: string) => store.set(k, v), removeItem: (k: string) => store.delete(k) },
+      navigator: { userAgent: XBOX_UA, getGamepads: () => [] },
+      ...over,
+    } as unknown as typeof globalThis;
+  };
+  await check('#12: readBrowserEnv finds every feature in a full browser (Xbox agent)', () => {
+    assert.deepEqual(readBrowserEnv(fakeGlobal({})), { webgl2: true, wasm: true, worker: true, audio: true, storage: true, gamepad: true, userAgent: XBOX_UA });
+  });
+  await check('#12: readBrowserEnv: WebAssembly absent, or present with compiling switched off, is missing', () => {
+    assert.equal(readBrowserEnv(fakeGlobal({ WebAssembly: undefined })).wasm, false);
+    const off = { ...WebAssembly, instantiate: WebAssembly.instantiate, Module: function Module() { throw new Error('jitless'); } };
+    assert.equal(readBrowserEnv(fakeGlobal({ WebAssembly: off })).wasm, false);
+  });
+  await check('#12: readBrowserEnv: storage that throws, webkitAudioContext, no Gamepad API, no WebGL 2', () => {
+    const env = readBrowserEnv(
+      fakeGlobal({
+        localStorage: { setItem: () => { throw new Error('QuotaExceededError'); }, removeItem: () => {} },
+        AudioContext: undefined,
+        webkitAudioContext: function webkitAudioContext() {},
+        navigator: { userAgent: CHROME_UA },
+        WebGL2RenderingContext: undefined,
+      }),
+    );
+    assert.deepEqual(env, { webgl2: false, wasm: true, worker: true, audio: true, storage: false, gamepad: false, userAgent: CHROME_UA });
+  });
+  await check('#12: every browser-support line is in the English catalogue', () => {
+    const en = JSON.parse(read('src/i18n/messages/en/game.json')).browserSupport as Record<string, string>;
+    const notes = JSON.parse(read('src/i18n/notes/game.json')) as Record<string, string>;
+    for (const key of ['title', 'missing', 'webgl2', 'wasm', 'tryBrowser', 'edgeWasm', 'reload', 'worker', 'audio', 'storage', 'gamepad', 'xboxController', 'xboxGraphics']) {
+      assert.ok(en[key], `game.browserSupport.${key}`);
+      assert.ok(notes[`browserSupport.${key}`], `note for browserSupport.${key}`);
+      assert.doesNotMatch(en[key], /\u2014/, `no em dash in ${key}`);
+    }
   });
 
   if (failures.length) {

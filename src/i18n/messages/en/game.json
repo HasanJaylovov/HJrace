@@ -993,6 +993,21 @@
     "firstLoadFailed": "Check your internet connection, then try again.",
     "retry": "Try again"
   },
+  "browserSupport": {
+    "title": "This browser can't run LibreCorsa",
+    "missing": "It's missing what the game needs to start:",
+    "webgl2": "WebGL 2, for the 3D graphics",
+    "wasm": "WebAssembly, which unpacks the cars and circuits",
+    "tryBrowser": "An up-to-date Chrome, Edge, Firefox or Safari has both.",
+    "edgeWasm": "In Microsoft Edge, enhanced security turns WebAssembly off on sites it doesn't know: add librecorsa.org to its exceptions in Edge's privacy settings, then reload.",
+    "reload": "Reload",
+    "worker": "This browser can't run the physics in the background, so the game may run slower.",
+    "audio": "This browser has no Web Audio, so the game runs without sound.",
+    "storage": "This browser won't let the game save, so your settings and laps last only until you close the page.",
+    "gamepad": "This browser doesn't report controllers: drive with the keyboard, mouse or touch.",
+    "xboxController": "On Xbox, Edge can use the controller as a cursor. If the car doesn't respond to it, switch Edge's controller to game controls.",
+    "xboxGraphics": "Graphics set to Medium with Automatic quality on Xbox, where Edge has less memory. You can change it in Settings."
+  },
   "source": {
     "sourceOf": "Source of {title}",
     "source": "Source",
