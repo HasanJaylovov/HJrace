@@ -110,6 +110,7 @@ import { filterChassisG } from '../chassis-g';
 import { beyondLayoutEdge, CourseCutWatch, inLapStretch, isCourseHop } from '../course-limits';
 import { coneLaneRangeAt } from '../cone-lanes';
 import { applySpeedLimiter, keptOnGrid } from '../race-start';
+import { heldGridGear, spawnGear } from '../neutral-spawn';
 import { Lut, type LutPoints } from '../lut';
 
 const G = 9.81;
@@ -1511,6 +1512,8 @@ export class F12026CarSim implements SimulatorCar {
   public autoGearbox = true;
   /** Automatic clutch and anti-stall (default true); false with manual gears enables bite point, slip and stalls */
   public autoClutch = true;
+  /** Put down at rest, the car stands in Neutral with its engine running (a manual clutch or launch: neutral-spawn.ts) */
+  public restInNeutral = false;
   /**
    * Held on the grid through the lights of a manual start: the gear left where it is, and while the driver holds the
    * clutch (or keeps off the throttle) the brakes on and the clutch open, the throttle revving a free engine. Let out in
@@ -2839,7 +2842,12 @@ export class F12026CarSim implements SimulatorCar {
         shiftDown: !held && shiftDown,
         // The autopilot keeps its gear and drives on the car's own clutch (or its launch slip clutch off the line)
         neutral: !held && neutral && !this.aiAutopilot,
-        selectGear: held || this.aiAutopilot || selectGear === 0 ? undefined : selectGear,
+        // Held on the grid, a car standing in Neutral takes first under the held clutch (neutral-spawn.ts)
+        selectGear: held
+          ? heldGridGear(held, this.restInNeutral, this.aiAutopilot, v.gear, inputs.clutch ?? 0, inputs.throttle ?? 0)
+          : this.aiAutopilot || selectGear === 0
+            ? undefined
+            : selectGear,
         clutch: pinned ? 1 : this.aiAutopilot ? cmd.clutch : this.vehicle.autoClutch ? inputs.clutch : (inputs.clutch ?? 0),
       };
       // A car whose state has blown up hands back a non-finite command: the rack must not keep it past the rescue
@@ -3808,6 +3816,9 @@ export class F12026CarSim implements SimulatorCar {
    */
   private resetVehicle(x: number, z: number, yawRad: number, speedMs = 0, keepTyres = false): void {
     this.vehicle.reset(x, z, yawRad, speedMs, keepTyres);
+    // A manual clutch's car put down at rest: in Neutral, so the engine keeps running until the driver moves off
+    // (its outputs were written by the reset: the gauge says Neutral from the first frame)
+    this.vehicle.gear = this.vehicle.telemetry.gear = spawnGear(this.restInNeutral, this.aiAutopilot, speedMs);
     if (!keepTyres) this.applyColdPressures();
   }
 

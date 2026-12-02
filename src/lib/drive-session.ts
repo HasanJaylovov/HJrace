@@ -121,6 +121,7 @@ import { MIN_QUALIFYING_LAP_MS } from "@/lib/net/wire";
 import { buildTelemetryPacket } from "@/lib/input/telemetry-out";
 import { touchInput } from "@/lib/input/touch-input";
 import { ScreenWakeLock } from "@/lib/screen-wake-lock";
+import { restsInNeutral } from "@/lib/sim/neutral-spawn";
 import { carHasClosedCockpit, cockpitRainVolumeFor, createRainFx, dryWindscreen, RAIN_BEAMS, type CockpitRainVolume, type RainLight } from "@/lib/render/rain-fx";
 import { WindscreenWaterPass, type WaterMode } from "@/lib/render/windscreen-water";
 import { HeadlightCones } from "@/lib/render/headlight-cones";
@@ -1400,6 +1401,7 @@ export class DriveSession {
       car.autoGearbox = prefs.autoGearbox;
       car.autoOvertake = prefs.autoOvertake;
       car.autoClutch = prefs.autoClutch;
+      car.restInNeutral = restsInNeutral(prefs);
       car.aeroPreset = prev?.aeroPreset ?? DEFAULT_AERO_PRESET;
       if (prev) {
         car.tireCompound = switchedCarCompound(prev.tireCompound, prev.tyreCompounds, car.tyreCompounds);
@@ -2210,6 +2212,7 @@ export class DriveSession {
       if (next.autoGearbox !== prev.autoGearbox) physics.autoGearbox = next.autoGearbox;
       if (next.autoOvertake !== prev.autoOvertake) physics.autoOvertake = next.autoOvertake;
       if (next.autoClutch !== prev.autoClutch) physics.autoClutch = next.autoClutch;
+      physics.restInNeutral = restsInNeutral(next);
       builtCircuit.racingLineMesh.visible = racingLineShown(next.racingLine);
       if (prev.mouseSteer && !next.mouseSteer) mouseSteerValue = 0;
       // Switched on with the pointer anywhere, the mouse pedals wait for it to come back to the middle
