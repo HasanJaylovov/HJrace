@@ -66,15 +66,20 @@ export function dryOverheatSensitivityForCompound(td: TyresCompoundData): number
     return Math.max(0, Math.min(1.5, td.thermalData.dryOverheatSensitivity));
   }
   const wetTraits = td.wetTraits;
-  if (wetTraits && ((wetTraits.treadDepthMm ?? 0) > 0 || wetTraits.tempShiftC < 0)) {
+  // Dedicated rain compounds (inters / full wets) carry a strongly shifted cold silica window and cook rapidly when dry
+  if (wetTraits && wetTraits.tempShiftC < -5) {
     return 1.0;
   }
   const dy = td.modelData.Dy0;
   const hotWin = td.thermalData.optimalTempC[1];
   const cSurf = td.thermalData.surfaceHeatCapacity;
-  if (dy >= 1.82 || hotWin >= 100) return 1.05;
+  // Road / street tyres: lower grip, smaller thermal mass, and treaded street blocks resist sudden glassy reversion
+  if (cSurf <= 1200 && dy <= 1.30) return 0.50;
+  // F1 slicks operate in a high, narrow thermal window (>= 100 C upper edge)
+  if (hotWin >= 100) return 1.05;
+  // GT3 / prototype / LMDh / JGTC slicks
   if (dy >= 1.50 && cSurf >= 1400) return 0.95;
-  if (dy <= 1.25 && cSurf <= 1200) return 0.50;
+  // Classic / vintage racing tyres
   return 0.65;
 }
 
