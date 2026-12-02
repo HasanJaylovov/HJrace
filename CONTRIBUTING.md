@@ -32,6 +32,10 @@ npm install
 npm run dev            # http://localhost:3000
 ```
 
+A fresh clone carries the LC25 Prototype and the Test Pad (`public/tracks/test_pad/`, a flat CC0 1.0 circuit generated
+by `scripts/tracks/build-test-pad.ts`), so you can drive and run checks locally with no network or content key. All
+other cars and circuits are hosted on librecorsa.org.
+
 The cars and circuits hosted on librecorsa.org are sealed ([Sealed hosted models](docs/HOSTED-CONTENT.md)): a dev
 server opens them only with the content key in `.env.local`, which I hand to trusted contributors privately. Without
 it, the repository's own content and plain files in `public/` work as usual.
