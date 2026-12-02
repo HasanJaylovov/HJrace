@@ -1584,5 +1584,10 @@
   "fps": {
     "value": "{fps} FPS",
     "label": "Frame rate"
+  },
+  "seatPrompt": {
+    "text": "Seat too high, too far, or the view too wide? Hold <b>{key}</b> to move the seat and set the field of view.",
+    "adjust": "Adjust seat",
+    "dismiss": "Not now"
   }
 }

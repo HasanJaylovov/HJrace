@@ -135,6 +135,7 @@ import { isNudgeView, markSeatHintSeen, nudgeOf, seatHintSeen, stepNudge, type C
 import { dashViewFovDeg } from "@/lib/render/onboard-views";
 import { SeatPanel } from "@/components/hud/SeatPanel";
 import { TripleScreenPrompt } from "@/components/hud/TripleScreenPrompt";
+import { markSeatPromptSeen, SeatPrompt, seatKeyLabel } from "@/components/hud/SeatPrompt";
 import { centreFrame, setUiFrame, UI_FRAME_ID, type UiFrame } from "@/lib/display/ui-frame";
 import { physicalVerticalFovDeg, screenRig, tripleFits } from "@/lib/display/screen-layout";
 import { accountActions, getAccountState, useAccountState } from "@/lib/account/account-store";
@@ -2026,6 +2027,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
   useEffect(() => {
     if (!seatPanel) return;
     markSeatHintSeen(carId);
+    markSeatPromptSeen();
     setSeatHintOn(false);
   }, [seatPanel, carId]);
 
@@ -3406,6 +3408,12 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       <DualSensePairPrompt wanted={phase === "title" && !settingsOpen && !(hidFfbWanted && settings.wheel.steer !== null)} />
       {/* A wheel in a browser that can't give it force feedback: once per device, on the title screen */}
       <FfbBrowserNotice wanted={phase === "title" && !settingsOpen} />
+      {/* The first drive in a cockpit view: where the seat and the field of view are set (#21) */}
+      <SeatPrompt
+        wanted={phase === "driving" && !paused && !settingsOpen && !seatPanel && !seatHintOn && vrState !== "on" && isNudgeView(activeCameraMode)}
+        holdLabel={seatKeyLabel(settings)}
+        onAdjust={() => session?.openSeatPanel()}
+      />
       <TripleScreenPrompt
         wanted={phase === "title" && !settingsOpen && settings.screens.mode === "single" && vrState !== "on"}
         onSetUp={() => openSettings("title", "display", "screens")}

@@ -22,6 +22,8 @@ import { DEFAULT_PLAYER_SETTINGS, parsePlayerSettings } from '../../src/lib/sett
 import { HUD_PART_IDS, hudPartHidden, hudPartOfOrigin, hudPartsKey, layoutMoved, parseHudParts, withLayoutParts } from '../../src/lib/settings/hud-parts';
 import { cornerBeside } from '../../src/components/hud/styles/corner-beside';
 import { fpsOf } from '../../src/components/hud/FpsCounter';
+import { seatKeyLabel } from '../../src/components/hud/SeatPrompt';
+import { keyLabel } from '../../src/lib/input/bindings';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
@@ -168,6 +170,20 @@ console.log(`\n${HUD_LAYOUTS.length} layouts (${THIRD_PARTY_HUD_LAYOUTS.length} 
   check('a pill far wider than the room goes above the bar', !settle([[334, true], [420, true]]));
   check('the diff phase breathing (Centro / Ingresso) never brings it back down', !settle([[360, true], [340, true]]));
   check('a few pixels of breathing never lift it (beside stays beside)', settle([[345, true], [351, true]]));
+}
+
+// ---- The first-cockpit seat note (#21): names the camera binding on the player's device, waits for the launch hint
+{
+  const s = DEFAULT_PLAYER_SETTINGS;
+  const wheelButton = { padId: 'w', button: 7 };
+  check('the seat note names the keyboard camera key', seatKeyLabel({ ...s, device: 'keyboard' }) === keyLabel(s.keys.camera[0]));
+  check('a wheel player sees their wheel button', seatKeyLabel({ ...s, device: 'wheel', wheel: { ...s.wheel, buttons: { ...s.wheel.buttons, camera: wheelButton } } }) === 'Button 7');
+  check('a wheel with no camera button falls back to the key', seatKeyLabel({ ...s, device: 'wheel', wheel: { ...s.wheel, buttons: { ...s.wheel.buttons, camera: null } } }) === keyLabel(s.keys.camera[0]));
+  const sim = readFileSync(resolve(__dirname, '../../src/components/LibreCorsaSimulator.tsx'), 'utf8');
+  const mount = sim.slice(sim.indexOf('<SeatPrompt'), sim.indexOf('/>', sim.indexOf('<SeatPrompt')));
+  check('the seat note shows only in a cockpit view while driving', /phase === "driving"/.test(mount) && /isNudgeView\(activeCameraMode\)/.test(mount) && /!paused/.test(mount));
+  check('the seat note waits for the launch hint\'s seat line and the seat panel', /!seatHintOn/.test(mount) && /!seatPanel/.test(mount));
+  check('opening the seat panel marks the note seen', /markSeatPromptSeen\(\)/.test(sim));
 }
 
 if (failures.length) {
