@@ -753,6 +753,19 @@ PRESETS = {
         skin_variants={'5_sebring_1967': 'sebring'},
     ),
 }
+# What an automatic preset can't find in a car's data, by car folder: shift lights a script drives rather than
+# digital_instruments.ini (`rev_leds`, as read_rev_leds gives them, on the body nodes `led_nodes`)
+AUTO_EXTRAS = {
+    # vityaz's BMW M6 GT3: the dash's eight lights as its extension/Display/leds.lua lights them, all flashing at 4 Hz
+    # from 6500 rpm
+    'bm_bmw_m6_gt3': dict(
+        led_nodes=tuple(f'LED_RPM_{i}' for i in range(8)),
+        rev_leds={'leds': [{'node': f'LED_RPM_{i}', 'rpm': 4900 + 200 * i,
+                            'color': [0.0, 1.0, 0.0] if i < 4 else [1.0, 1.0, 0.0] if i < 6 else [1.0, 0.0, 0.0]}
+                           for i in range(8)],
+                  'blinkRpm': 6500, 'blinkHz': 4},
+    ),
+}
 # The car folders the presets were written for
 PRESET_BY_FOLDER = {'suzuki_liana': 'liana', 'mt_mtr_496r': 'mtr-496r',
                     'nissan_skyline_bcnr33_jgtc': 'nissan-r33-jgtc', 'nissan_r32_jtcc': 'nissan-r32-jtcc',
@@ -2022,9 +2035,20 @@ def add_extension_parts(car_dir, preset, textures, materials, nodes):
 # liveries that keep its body; an inserted model's own mirror glass is part of that model.
 # ---------------------------------------------------------------------------------------------------------------------
 
+def node_name_matches(pattern, name):
+    """A node name against an ext_config.ini node filter: the name itself, or a pattern whose `?` stands for any run of
+    characters (`lumirank?`, `?racelogic`)"""
+    if '?' not in pattern:
+        return pattern == name
+    return re.fullmatch('.*'.join(re.escape(p) for p in pattern.split('?')), name) is not None
+
+
 def skin_model_replacements(car_dir, kn5_name):
-    """{skin folder: (hidden node names, inserted kn5 path, INSERT_IN, OFFSET)} for the skins whose ext_config.ini
-    swaps part of the main model (`kn5_name`), ACTIVE ones only"""
+    """{skin folder: (hidden node names or patterns, ((inserted kn5 path, (where, node name), OFFSET), ...))} for the
+    skins whose ext_config.ini swaps part of the main model (`kn5_name`): its ACTIVE sections together (one may only
+    hide nodes, another only insert a model). An inserted model is looked for in the skin's folder, then in the car's
+    extension/ folder; it goes in the node INSERT_IN names (`('in', name)`) or beside the one INSERT_AFTER names
+    (`('after', name)`), else at the model's root"""
     out = {}
     for skin in skin_folders(car_dir):
         path = os.path.join(car_dir, 'skins', skin, 'ext_config.ini')
@@ -2040,15 +2064,23 @@ def skin_model_replacements(car_dir, kn5_name):
             elif cur is not None and '=' in line:
                 k, v = (s.strip() for s in line.split('=', 1))
                 cur[k.upper()] = v
+        hide, inserts = set(), []
         for sec in sections:
             if sec.get('FILE', '').lower() != kn5_name.lower() or sec.get('ACTIVE', '1').strip() == '0':
                 continue
-            insert = os.path.join(car_dir, 'skins', skin, sec.get('INSERT', ''))
-            if not sec.get('INSERT') or not os.path.isfile(insert):
-                continue
-            hide = tuple(sorted(s.strip() for s in sec.get('HIDE', '').split(',') if s.strip()))
-            offset = tuple(float(re.sub(r'[^0-9.eE+-]', '', v) or 0) for v in sec.get('OFFSET', '0,0,0').split(',')[:3])
-            out[skin] = (hide, insert, sec.get('INSERT_IN', '').strip(), offset)
+            if sec.get('INSERT'):
+                insert = next((p for p in (os.path.join(car_dir, 'skins', skin, sec['INSERT']),
+                                           os.path.join(car_dir, 'extension', sec['INSERT'])) if os.path.isfile(p)), None)
+                if insert is None:
+                    continue
+                offset = tuple(float(re.sub(r'[^0-9.eE+-]', '', v) or 0)
+                               for v in sec.get('OFFSET', '0,0,0').split(',')[:3])
+                where = (('in', sec['INSERT_IN'].strip()) if sec.get('INSERT_IN', '').strip() else
+                         ('after', sec['INSERT_AFTER'].strip()) if sec.get('INSERT_AFTER', '').strip() else ('in', ''))
+                inserts.append((insert, where, offset))
+            hide.update(s.strip() for s in sec.get('HIDE', '').split(',') if s.strip())
+        if hide or inserts:
+            out[skin] = (tuple(sorted(hide)), tuple(inserts))
     return out
 
 
@@ -2060,24 +2092,28 @@ def add_model_replacements(car_dir, kn5_name, textures, materials, nodes, mirror
     if not swaps:
         return {}
     groups = {}
-    for skin, (hide, insert, insert_in, offset) in sorted(swaps.items()):
-        digest = hashlib.sha1(open(insert, 'rb').read()).hexdigest()
-        groups.setdefault((hide, digest, insert_in, offset), []).append((skin, insert))
+    for skin, (hide, inserts) in sorted(swaps.items()):
+        key = tuple((hashlib.sha1(open(path, 'rb').read()).hexdigest(), where, offset) for path, where, offset in inserts)
+        groups.setdefault((hide, key), []).append((skin, inserts))
     by_name = {m['name']: i for i, m in enumerate(materials)}
+    main_nodes = len(nodes)
     part_nodes, part_variants, skin_variants = {}, {}, {}
-    hidden_by = {}  # hidden node name -> variants hiding it
+    hidden_by = {}  # hidden node name or pattern -> variants hiding it
     used_names = {'base'}
-    for (hide, _, insert_in, offset), members in groups.items():
+    for (hide, _), members in groups.items():
+        inserts, loaded = members[0][1], []
         try:
-            tex, mats, ext_nodes = read_kn5(members[0][1])
+            loaded = [read_kn5(path) for path, _, _ in inserts]
         except EncryptedKn5 as err:
             # Its model can't be read: those liveries wear the main model, as the rest do
-            print(f"  {', '.join(s for s, _ in members)}: the model its ext_config.ini puts in "
-                  f"({os.path.basename(members[0][1])}) is encrypted by an extension, so the main model's is kept",
-                  file=sys.stderr)
+            print(f"  {', '.join(s for s, _ in members)}: a model its ext_config.ini puts in "
+                  f"({', '.join(os.path.basename(p) for p, _, _ in inserts)}) is encrypted by an extension, so the "
+                  f"main model's is kept", file=sys.stderr)
             continue
         words = {re.split(r'[_\s-]+', s.lower())[-1] for s, _ in members}
-        variant = words.pop() if len(words) == 1 else os.path.splitext(os.path.basename(members[0][1]))[0].lower()
+        variant = (words.pop() if len(words) == 1 else
+                   os.path.splitext(os.path.basename(inserts[0][0]))[0].lower() if inserts else
+                   re.split(r'[_\s-]+', members[0][0].lower())[-1])
         base_name, n = variant, 2
         while variant in used_names:
             variant, n = f'{base_name}_{n}', n + 1
@@ -2086,36 +2122,39 @@ def add_model_replacements(car_dir, kn5_name, textures, materials, nodes, mirror
             skin_variants[skin] = variant
         for h in hide:
             hidden_by.setdefault(h, []).append(variant)
-        parent = next((i for i, nd in enumerate(nodes) if nd['name'] == insert_in), None)
-        ptx = (nodes[parent]['world'] if parent is not None else np.eye(4)).copy()
-        ptx[:3, 3] += offset
-        rename = {}
-        for k, v in tex.items():
-            if k in textures and textures[k] != v:
-                rename[k] = f'{k}~{variant}'
-            textures.setdefault(rename.get(k, k), v)
-        remap = {}
-        for i, m in enumerate(mats):
-            m = {**m, 'maps': {s: rename.get(t, t) for s, t in m['maps'].items()}}
-            own = by_name.get(m['name'])
-            if own is not None and materials[own]['maps'] == m['maps'] and materials[own]['shader'] == m['shader']:
-                remap[i] = own
-                continue
-            if own is not None:
-                m['name'] = f"{m['name']}~{variant}"
-            materials.append(m)
-            by_name[m['name']] = len(materials) - 1
-            remap[i] = len(materials) - 1
         part = f'{variant}_model'
-        part_variants[part] = (variant,)
-        first = len(nodes)
-        for nd in ext_nodes:
-            nd = dict(nd, world=ptx @ nd['world'])
-            nd['parent'] = parent if nd['parent'] is None else nd['parent'] + first
-            if nd['mesh'] is not None:
-                nd['mesh'] = {**nd['mesh'], 'mat': remap[nd['mesh']['mat']]}
-                part_nodes[len(nodes)] = part
-            nodes.append(nd)
+        if inserts:
+            part_variants[part] = (variant,)
+        for (path, (where, at), offset), (tex, mats, ext_nodes) in zip(inserts, loaded):
+            anchor = next((i for i in range(main_nodes) if nodes[i]['name'] == at), None) if at else None
+            parent = nodes[anchor]['parent'] if anchor is not None and where == 'after' else anchor
+            ptx = (nodes[parent]['world'] if parent is not None else np.eye(4)).copy()
+            ptx[:3, 3] += offset
+            rename = {}
+            for k, v in tex.items():
+                if k in textures and textures[k] != v:
+                    rename[k] = f'{k}~{variant}'
+                textures.setdefault(rename.get(k, k), v)
+            remap = {}
+            for i, m in enumerate(mats):
+                m = {**m, 'maps': {s: rename.get(t, t) for s, t in m['maps'].items()}}
+                own = by_name.get(m['name'])
+                if own is not None and materials[own]['maps'] == m['maps'] and materials[own]['shader'] == m['shader']:
+                    remap[i] = own
+                    continue
+                if own is not None:
+                    m['name'] = f"{m['name']}~{variant}"
+                materials.append(m)
+                by_name[m['name']] = len(materials) - 1
+                remap[i] = len(materials) - 1
+            first = len(nodes)
+            for nd in ext_nodes:
+                nd = dict(nd, world=ptx @ nd['world'])
+                nd['parent'] = parent if nd['parent'] is None else nd['parent'] + first
+                if nd['mesh'] is not None:
+                    nd['mesh'] = {**nd['mesh'], 'mat': remap[nd['mesh']['mat']]}
+                    part_nodes[len(nodes)] = part
+                nodes.append(nd)
     # The main model's hidden nodes: a part for the liveries that keep them; a hidden mirror stays the live mirror,
     # shown for those liveries alone (`mirror_variants`)
     variants = sorted(set(skin_variants.values()))
@@ -2124,14 +2163,14 @@ def add_model_replacements(car_dir, kn5_name, textures, materials, nodes, mirror
         if nd['mesh'] is None or i in part_nodes:
             continue
         names = [nd['name'], *ancestors(nodes, i)]
-        h = next((h for h in names if h in hidden_by), None)
+        h = next((h for name in names for h in hidden_by if node_name_matches(h, name)), None)
         if h is None:
             continue
         keep = ('base', *[v for v in variants if v not in hidden_by[h]])
         if nd['name'] in mirror_names or (len(names) > 1 and names[1] in mirror_names):
             mirror_variants[nd['name'] if nd['name'] in mirror_names else names[1]] = keep
             continue
-        part = f'{h.lower()}_main'
+        part = f"{h.lower().replace('?', '')}_main"
         part_nodes[i] = part
         part_variants[part] = keep
     return {'part_nodes': part_nodes, 'part_variants': part_variants, 'skin_variants': skin_variants,
@@ -3416,7 +3455,7 @@ def port(car_dir, out_path, preset, skin, kn5_name, max_tex, small_tex, normal_t
         'farChase': {'pos': [0.0, 2.6, -7.3], 'pitchDeg': -10, 'fov': 60},
     }
 
-    rev_leds = read_rev_leds(data, set(own_steer) | set(body_leds))
+    rev_leds = preset.get('rev_leds') or read_rev_leds(data, set(own_steer) | set(body_leds))
     # digital_instruments.ini's texts, on the nodes they are drawn on: the wheel's (STEER) or the body's
     item_parents = set()
     if 'digital_instruments.ini' in data:
@@ -3556,6 +3595,7 @@ def main():
         ui = read_loose_json(os.path.join(a.car_dir, 'ui', 'ui_car.json'))
         title = str(ui.get('name') or '').strip() or None
         preset = auto_preset(a.car_dir, loaded, data, kn5_name, title=title)
+        preset.update(AUTO_EXTRAS.get(os.path.basename(os.path.normpath(a.car_dir)), {}))
         # The material values the painted skin's ext_config.ini sets (its paint's gloss and reflection)
         replaced = apply_skin_shader_replacements(a.car_dir, a.skin or preset['default_skin'], loaded[1])
         if replaced:
