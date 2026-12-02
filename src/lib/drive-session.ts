@@ -4642,8 +4642,8 @@ export class DriveSession {
       mirrorsAfterSwitch = false;
       liveMirrorsFrame = wingMirrors;
     };
-    /** WebGPU: the target the main view draws the scene into, for the mirrors' pipeline precompile */
-    const mirrorScreenTarget = prepared ? () => postFx.composer.inputBuffer as THREE.RenderTarget | null : undefined;
+    /** The target the main view draws the scene into, for the mirrors' glass precompile (both renderers) */
+    const mirrorScreenTarget = () => postFx.composer.inputBuffer as THREE.RenderTarget | null;
     // The car's rear view leaves out the circuit meshes with nothing in its view, as the probe's faces do
     // (`?profile`: window.__lcMirrorReach.enabled switches it alone, to compare)
     const mirrorReachSwitch = { enabled: true };
@@ -5384,8 +5384,9 @@ export class DriveSession {
      */
     function showHiddenParts(): () => void {
       const shown: THREE.Object3D[] = [];
-      // WebGPU: the mirrors' live glass too (as the cockpit view has it)
-      const unlive = prepared ? (wingMirrors?.showLiveForWarmUp() ?? (() => {})) : () => {};
+      // The mirrors' live glass too (as the cockpit view has it). WebGL as well: its compile takes hidden meshes, but the
+      // glass's material is on no mesh until the cockpit view swaps it in, and a mirror in view then linked its program
+      const unlive = wingMirrors?.showLiveForWarmUp() ?? (() => {});
       if (prepared) {
         // (the parked opponents' too: their blur discs, as the cars near the player draw their own meshes; and the
         // physical sky's dome, hidden until its precompute is done)
