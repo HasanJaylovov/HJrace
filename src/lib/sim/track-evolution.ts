@@ -15,7 +15,18 @@
 import { text as t } from '@/lib/text';
 import { wetGrooveGripEffect } from './wet-tyres';
 
-export const TRACK_EVOLUTION_SECTORS = 64;
+export const TRACK_EVOLUTION_SECTORS = 256;
+/** Lateral lanes per sector, centred on the racing line at [-5.0, -2.5, 0.0, +2.5, +5.0] m */
+export const TRACK_EVOLUTION_LANES = 5;
+export const TRACK_EVOLUTION_LANE_SPACING_M = 2.5;
+const CENTER_LANE = 2;
+const LANE_GROOVE_WEIGHT: readonly number[] = [
+  Math.exp(-(5.0 * 5.0) / (2 * 2.1 * 2.1)),
+  Math.exp(-(2.5 * 2.5) / (2 * 2.1 * 2.1)),
+  1,
+  Math.exp(-(2.5 * 2.5) / (2 * 2.1 * 2.1)),
+  Math.exp(-(5.0 * 5.0) / (2 * 2.1 * 2.1)),
+];
 const BASELINE_RUBBER = 0.65;
 
 export type SurfaceGripPresetId = 'green' | 'light' | 'medium' | 'natural' | 'heavy' | 'saturated';
@@ -75,6 +86,10 @@ export interface TrackEvolutionSample {
   trackSurfaceTempC?: number;
   /** Signed wet-groove grip penalty on the polished racing line when wet (<= 0) */
   grooveWetPenalty?: number;
+  /** Optional per-wheel grip multipliers in SimulatorWheel order [FR, FL, RR, RL] */
+  wheelGripMultiplier?: [number, number, number, number];
+  /** Optional per-wheel marble densities in SimulatorWheel order [FR, FL, RR, RL] */
+  wheelMarbleLevel?: [number, number, number, number];
 }
 
 export const DEFAULT_TRACK_EVOLUTION_SAMPLE: TrackEvolutionSample = {
@@ -94,13 +109,23 @@ export interface SurfaceStateSnapshot {
   marbles: number[];
   waterDepthMm: number[];
   tempDeltaC: number[];
+  /** Optional lateral lane resolution and flattened [sector * lanes + lane] grids */
+  lanes?: number;
+  laneRubber?: number[];
+  laneMarbles?: number[];
 }
 
 export class TrackEvolutionState {
   public readonly trackLengthM: number;
+  /** Racing-line (centre lane) rubber per sector, mirrored from `laneRubber` */
   public readonly racingLineRubber = new Float64Array(TRACK_EVOLUTION_SECTORS);
+  /** Outer off-line marble peak per sector, mirrored from `laneMarbles` */
   public readonly offLineMarbles = new Float64Array(TRACK_EVOLUTION_SECTORS);
   public readonly sectorTempDeltaC = new Float64Array(TRACK_EVOLUTION_SECTORS);
+  /** Per-sector × per-lane rubber saturation grid (length = TRACK_EVOLUTION_SECTORS * TRACK_EVOLUTION_LANES) */
+  public readonly laneRubber = new Float32Array(TRACK_EVOLUTION_SECTORS * TRACK_EVOLUTION_LANES);
+  /** Per-sector × per-lane loose marble density grid (length = TRACK_EVOLUTION_SECTORS * TRACK_EVOLUTION_LANES) */
+  public readonly laneMarbles = new Float32Array(TRACK_EVOLUTION_SECTORS * TRACK_EVOLUTION_LANES);
   public baseTrackTempC: number;
   /** Dynamic road evolution rate scale (1 = normal, 0 = static) */
   public timeScale = 1;
@@ -117,14 +142,24 @@ export class TrackEvolutionState {
   }
 
   public reset(initialRubber: number | SurfaceGripPresetId = BASELINE_RUBBER): void {
-    const r = this.fullGripHeld
+    const raw = this.fullGripHeld
       ? 1
       : typeof initialRubber === 'string'
         ? (SURFACE_GRIP_PRESET_RUBBER[initialRubber] ?? BASELINE_RUBBER)
         : initialRubber;
-    this.racingLineRubber.fill(Math.min(1, Math.max(0, r)));
+    const r = Math.min(1, Math.max(0, raw));
+    this.racingLineRubber.fill(r);
     this.offLineMarbles.fill(0);
     this.sectorTempDeltaC.fill(0);
+    this.laneMarbles.fill(0);
+    for (let l = 0; l < TRACK_EVOLUTION_LANES; l++) {
+      // Above baseline (rubbered-in presets & Time Trial), rubber concentrates in the groove and tapers off-line;
+      // below baseline (green / light tracks), the entire track width starts equally un-rubbered.
+      const laneR = r >= BASELINE_RUBBER ? BASELINE_RUBBER + (r - BASELINE_RUBBER) * LANE_GROOVE_WEIGHT[l] : r;
+      for (let s = 0; s < TRACK_EVOLUTION_SECTORS; s++) {
+        this.laneRubber[s * TRACK_EVOLUTION_LANES + l] = laneR;
+      }
+    }
   }
 
   /**
@@ -146,8 +181,75 @@ export class TrackEvolutionState {
     return Math.min(TRACK_EVOLUTION_SECTORS - 1, Math.floor(u * TRACK_EVOLUTION_SECTORS));
   }
 
+  private depositAt(
+    sMeters: number,
+    lateralOffsetM: number,
+    racingLineLatM: number,
+    slipPowerW: number,
+    dt: number,
+    isSingleWheel: boolean
+  ): void {
+    // A non-finite input (a car mid-reset) must not poison a sector for the rest of the session
+    if (![sMeters, lateralOffsetM, racingLineLatM, slipPowerW, dt].every(Number.isFinite) || dt <= 0) return;
+    if (this.timeScale <= 0 || this.fullGripHeld) return;
+    const scaledDt = dt * this.timeScale;
+    const idx = this.sectorIndex(sMeters);
+    const base = idx * TRACK_EVOLUTION_LANES;
+    const dLat = lateralOffsetM - racingLineLatM;
+    const uLaneRaw = dLat / TRACK_EVOLUTION_LANE_SPACING_M + CENTER_LANE;
+    const uLane = uLaneRaw < 0 ? 0 : uLaneRaw > TRACK_EVOLUTION_LANES - 1 ? TRACK_EVOLUTION_LANES - 1 : uLaneRaw;
+    const l0 = Math.floor(uLane);
+    const l1 = l0 < TRACK_EVOLUTION_LANES - 1 ? l0 + 1 : l0;
+    const tl = uLane - l0;
+    const energyJ = Math.max(0, slipPowerW) * scaledDt;
+    const baseRate = isSingleWheel ? RUBBER_BASE_RATE_PER_S * 0.25 : RUBBER_BASE_RATE_PER_S;
+    const sweepRate = isSingleWheel ? 3.0e-5 : 1.2e-4;
+
+    // Lay rubber into the lane(s) actually driven over and sweep loose marbles away from the path
+    const depositLane = (l: number, w: number) => {
+      if (!(w > 0)) return;
+      const cell = base + l;
+      const dustDamp = 1 - GROOVE_DUST_DAMPING * this.laneMarbles[cell];
+      const curR = this.laneRubber[cell];
+      const rubberInc = (baseRate * scaledDt + energyJ * 2.2e-9) * w * dustDamp * (1 - curR);
+      this.laneRubber[cell] = Math.min(1, curR + rubberInc);
+      this.laneMarbles[cell] = Math.max(0, this.laneMarbles[cell] - sweepRate * scaledDt * w);
+    };
+    if (l0 === l1) {
+      depositLane(l0, 1);
+    } else {
+      depositLane(l0, 1 - tl);
+      depositLane(l1, tl);
+    }
+
+    // High sliding power sheds rubber marbles outward into neighbouring off-path lanes
+    const shedThreshold = isSingleWheel ? 3_000 : 12_000;
+    if (slipPowerW > shedThreshold) {
+      const marbleShed = (slipPowerW - shedThreshold) * scaledDt * 1.4e-8;
+      for (let m = 0; m < TRACK_EVOLUTION_LANES; m++) {
+        const distLanes = Math.abs(m - uLane);
+        if (distLanes >= 0.75) {
+          const share = distLanes >= 1.5 ? 1.0 : 0.45;
+          const cell = base + m;
+          this.laneMarbles[cell] = Math.min(1, this.laneMarbles[cell] + marbleShed * share);
+        }
+      }
+    }
+
+    // Mirror centre-lane rubber and outer-lane marble peaks onto the 1D sector views
+    this.racingLineRubber[idx] = this.laneRubber[base + CENTER_LANE];
+    this.offLineMarbles[idx] = Math.max(this.laneMarbles[base], this.laneMarbles[base + TRACK_EVOLUTION_LANES - 1]);
+
+    // Local asphalt frictional heating
+    const coolDt = isSingleWheel ? scaledDt * 0.25 : scaledDt;
+    this.sectorTempDeltaC[idx] = Math.min(
+      4.5,
+      Math.max(0, this.sectorTempDeltaC[idx] + energyJ * 4.0e-9 - 0.008 * coolDt * this.sectorTempDeltaC[idx])
+    );
+  }
+
   /**
-   * Deposits tire rubber along the racing line and sheds marbles off-line as a car drives over a sector.
+   * Deposits tire rubber and sheds marbles as a car drives over a sector.
    */
   public depositCarPass(
     sMeters: number,
@@ -156,39 +258,20 @@ export class TrackEvolutionState {
     slipPowerW: number,
     dt: number
   ): void {
-    // A non-finite input (a car mid-reset) must not poison a sector for the rest of the session
-    if (![sMeters, lateralOffsetM, racingLineLatM, slipPowerW, dt].every(Number.isFinite) || dt <= 0) return;
-    if (this.timeScale <= 0 || this.fullGripHeld) return;
-    const scaledDt = dt * this.timeScale;
-    const idx = this.sectorIndex(sMeters);
-    const distFromLine = Math.abs(lateralOffsetM - racingLineLatM);
-    const energyJ = Math.max(0, slipPowerW) * scaledDt;
+    this.depositAt(sMeters, lateralOffsetM, racingLineLatM, slipPowerW, dt, false);
+  }
 
-    if (distFromLine <= 2.4) {
-      // On the racing line: lay down warm rubber (dampened by existing dust/marbles) and sweep away loose marbles
-      const dustDamp = 1 - GROOVE_DUST_DAMPING * this.offLineMarbles[idx];
-      const rubberInc =
-        (RUBBER_BASE_RATE_PER_S * scaledDt + energyJ * 2.2e-9) *
-        dustDamp *
-        (1 - this.racingLineRubber[idx]);
-      this.racingLineRubber[idx] = Math.min(1, this.racingLineRubber[idx] + rubberInc);
-      this.offLineMarbles[idx] = Math.max(0, this.offLineMarbles[idx] - 2.0e-5 * scaledDt);
-    } else {
-      // Driving off-line sweeps a small fraction of marbles off the line
-      this.offLineMarbles[idx] = Math.max(0, this.offLineMarbles[idx] - 1.2e-4 * scaledDt);
-    }
-
-    // High sliding power in corners sheds rubber marbles outward onto the off-line surface
-    if (slipPowerW > 12_000) {
-      const marbleShed = (slipPowerW - 12_000) * scaledDt * 1.4e-8;
-      this.offLineMarbles[idx] = Math.min(1, this.offLineMarbles[idx] + marbleShed);
-    }
-
-    // Local asphalt frictional heating
-    this.sectorTempDeltaC[idx] = Math.min(
-      4.5,
-      Math.max(0, this.sectorTempDeltaC[idx] + energyJ * 4.0e-9 - 0.008 * scaledDt * this.sectorTempDeltaC[idx])
-    );
+  /**
+   * Deposits tire rubber and sheds marbles for a single wheel at its actual `(sMeters, lateralOffsetM)`.
+   */
+  public depositWheelPass(
+    sMeters: number,
+    lateralOffsetM: number,
+    racingLineLatM: number,
+    slipPowerW: number,
+    dt: number
+  ): void {
+    this.depositAt(sMeters, lateralOffsetM, racingLineLatM, slipPowerW, dt, true);
   }
 
   /**
@@ -199,17 +282,98 @@ export class TrackEvolutionState {
     if (!(rainIntensity > 0) || !(dt > 0) || !Number.isFinite(rainIntensity + dt)) return;
     if (this.timeScale <= 0 || this.fullGripHeld) return;
     const k = 1 - Math.exp(-WASH_RATE_PER_S * Math.min(1, rainIntensity) * dt * this.timeScale);
+    const keepMarbles = Math.max(0, 1 - 3 * k);
     for (let i = 0; i < TRACK_EVOLUTION_SECTORS; i++) {
-      this.racingLineRubber[i] += (WASHED_RUBBER - this.racingLineRubber[i]) * k;
-      this.offLineMarbles[i] *= Math.max(0, 1 - 3 * k);
-      this.sectorTempDeltaC[i] *= Math.max(0, 1 - 3 * k);
+      const base = i * TRACK_EVOLUTION_LANES;
+      for (let l = 0; l < TRACK_EVOLUTION_LANES; l++) {
+        const cell = base + l;
+        this.laneRubber[cell] += (WASHED_RUBBER - this.laneRubber[cell]) * k;
+        this.laneMarbles[cell] *= keepMarbles;
+      }
+      this.racingLineRubber[i] = this.laneRubber[base + CENTER_LANE];
+      this.offLineMarbles[i] = Math.max(this.laneMarbles[base], this.laneMarbles[base + TRACK_EVOLUTION_LANES - 1]);
+      this.sectorTempDeltaC[i] *= keepMarbles;
     }
+  }
+
+  /**
+   * Allocation-free evaluation of surface grip, marble density, rubber level, and track temperature into `out`
+   * using bilinear interpolation across the 256-sector × 5-lane grid.
+   */
+  public sampleInto(
+    sMeters: number,
+    lateralOffsetM: number,
+    racingLineLatM: number,
+    wetness: number,
+    wetSeverity: number,
+    out: TrackEvolutionSample
+  ): TrackEvolutionSample {
+    if (!Number.isFinite(sMeters) || !Number.isFinite(lateralOffsetM) || !Number.isFinite(racingLineLatM)) {
+      out.gripMultiplier = 1;
+      out.marbleLevel = 0;
+      out.rubberLevel = BASELINE_RUBBER;
+      out.trackTempC = this.baseTrackTempC;
+      out.trackSurfaceTempC = this.baseTrackTempC;
+      out.grooveWetPenalty = 0;
+      return out;
+    }
+
+    const N = TRACK_EVOLUTION_SECTORS;
+    const uNorm = (((sMeters / this.trackLengthM) % 1) + 1) % 1;
+    const fS = uNorm * N - 0.5;
+    const i0 = Math.floor(fS);
+    const s0 = ((i0 % N) + N) % N;
+    const s1 = s0 + 1 < N ? s0 + 1 : 0;
+    const ts = fS - i0;
+    const ws0 = 1 - ts;
+
+    const dLat = lateralOffsetM - racingLineLatM;
+    const uLaneRaw = dLat / TRACK_EVOLUTION_LANE_SPACING_M + CENTER_LANE;
+    const uLane = uLaneRaw < 0 ? 0 : uLaneRaw > TRACK_EVOLUTION_LANES - 1 ? TRACK_EVOLUTION_LANES - 1 : uLaneRaw;
+    const l0 = Math.floor(uLane);
+    const l1 = l0 < TRACK_EVOLUTION_LANES - 1 ? l0 + 1 : l0;
+    const tl = uLane - l0;
+    const wl0 = 1 - tl;
+
+    const b0 = s0 * TRACK_EVOLUTION_LANES;
+    const b1 = s1 * TRACK_EVOLUTION_LANES;
+    const r0 = this.laneRubber[b0 + l0] * wl0 + this.laneRubber[b0 + l1] * tl;
+    const r1 = this.laneRubber[b1 + l0] * wl0 + this.laneRubber[b1 + l1] * tl;
+    const rubber = r0 * ws0 + r1 * ts;
+
+    const m0 = this.laneMarbles[b0 + l0] * wl0 + this.laneMarbles[b0 + l1] * tl;
+    const m1 = this.laneMarbles[b1 + l0] * wl0 + this.laneMarbles[b1 + l1] * tl;
+    const marbleLevel = m0 * ws0 + m1 * ts;
+
+    // Linear + quadratic groove grip curve: zero at BASELINE_RUBBER (0.65), +2.3% at 1.0, -4.3% on green (0.0)
+    const dr = rubber - BASELINE_RUBBER;
+    const dryGrooveDelta = 0.072 * dr - 0.015 * dr * Math.abs(dr);
+    const wet = Number.isFinite(wetness) ? (wetness < 0 ? 0 : wetness > 1 ? 1 : wetness) : 0;
+    const dryGrooveContribution = dryGrooveDelta * (1 - 0.75 * wet);
+    // Polished rubber laid in a lane seals asphalt pores and turns slicker than un-rubbered asphalt when wet
+    const polishRaw = (rubber - 0.5) / 0.45;
+    const polishWeight = polishRaw < 0 ? 0 : polishRaw > 1 ? 1 : polishRaw;
+    const grooveWetPenalty = wetGrooveGripEffect(rubber, wet, polishWeight, wetSeverity);
+
+    // Loose off-line marble penalty (up to -7.5% grip when marbles accumulate)
+    const marblePenalty = marbleLevel * 0.075;
+    const rawGrip = 1 + dryGrooveContribution + grooveWetPenalty - marblePenalty;
+    const gripMultiplier = rawGrip < 0.82 ? 0.82 : rawGrip > 1.03 ? 1.03 : rawGrip;
+    const trackTempC = this.baseTrackTempC + this.sectorTempDeltaC[s0] * ws0 + this.sectorTempDeltaC[s1] * ts;
+
+    out.gripMultiplier = gripMultiplier;
+    out.marbleLevel = marbleLevel;
+    out.rubberLevel = rubber;
+    out.trackTempC = trackTempC;
+    out.trackSurfaceTempC = trackTempC;
+    out.grooveWetPenalty = grooveWetPenalty;
+    return out;
   }
 
   /**
    * Evaluates the surface grip multiplier, marble level, and local track temperature at `(sMeters, lateralOffsetM)`.
    * At baseline (`racingLineRubber = 0.65`, `offLineMarbles = 0`, `wetness = 0`), `gripMultiplier` is `1.00`.
-   * When `wetness > 0.18`, the rubbered-in dry racing line becomes slicker than unrubbered off-line tarmac.
+   * When `wetness > 0.18`, a rubbered-in lane becomes slicker than un-rubbered off-line tarmac.
    */
   public sample(
     sMeters: number,
@@ -218,45 +382,15 @@ export class TrackEvolutionState {
     wetness = 0,
     wetSeverity = 1
   ): TrackEvolutionSample {
-    if (![sMeters, lateralOffsetM, racingLineLatM].every(Number.isFinite)) {
-      return { ...DEFAULT_TRACK_EVOLUTION_SAMPLE, trackTempC: this.baseTrackTempC, trackSurfaceTempC: this.baseTrackTempC };
-    }
-    const idx = this.sectorIndex(sMeters);
-    const rubber = this.racingLineRubber[idx];
-    const marbles = this.offLineMarbles[idx];
-    const distFromLine = Math.abs(lateralOffsetM - racingLineLatM);
-
-    // Gaussian groove width around the racing line (~2.1 m half-width)
-    const onLineWeight = Math.exp(-(distFromLine * distFromLine) / (2 * 2.1 * 2.1));
-    const offLineWeight = 1 - onLineWeight;
-
-    // Linear + quadratic groove grip curve (`RoadGrooveGripEffect` + `RoadGrooveSqrdGripEffect`):
-    // Zero at BASELINE_RUBBER (0.65), +2.3% at 1.0 saturation, -4.3% on green track (0.0)
-    const dr = rubber - BASELINE_RUBBER;
-    const dryGrooveDelta = 0.072 * dr - 0.015 * dr * Math.abs(dr);
-    // Fade the dry groove grip bonus as water fills the pores, then apply the wet-groove inversion penalty
-    const wet = Math.min(1, Math.max(0, Number.isFinite(wetness) ? wetness : 0));
-    const dryGrooveContribution = onLineWeight * dryGrooveDelta * (1 - 0.75 * wet);
-    const grooveWetPenalty = wetGrooveGripEffect(rubber, wet, onLineWeight, wetSeverity);
-
-    // Off-line marble penalty (up to -7.5% grip when marbles accumulate outside the groove)
-    const marbleLevel = offLineWeight * marbles;
-    const marblePenalty = marbleLevel * 0.075;
-
-    const gripMultiplier = Math.max(
-      0.82,
-      Math.min(1.03, 1 + dryGrooveContribution + grooveWetPenalty - marblePenalty)
-    );
-
-    const trackTempC = this.baseTrackTempC + this.sectorTempDeltaC[idx];
-    return {
-      gripMultiplier,
-      marbleLevel,
-      rubberLevel: rubber,
-      trackTempC,
-      trackSurfaceTempC: trackTempC,
-      grooveWetPenalty,
+    const out: TrackEvolutionSample = {
+      gripMultiplier: 1,
+      marbleLevel: 0,
+      rubberLevel: BASELINE_RUBBER,
+      trackTempC: this.baseTrackTempC,
+      trackSurfaceTempC: this.baseTrackTempC,
+      grooveWetPenalty: 0,
     };
+    return this.sampleInto(sMeters, lateralOffsetM, racingLineLatM, wetness, wetSeverity, out);
   }
 
   /** Rubber on the racing line averaged over the lap (0..1) */
@@ -266,7 +400,7 @@ export class TrackEvolutionState {
     return sum / TRACK_EVOLUTION_SECTORS;
   }
 
-  /** Exports the 4-property per-sector surface state (groove, marbles, water depth, temperature delta) */
+  /** Exports the 4-property per-sector surface state (plus lateral lane grids) */
   public exportSurfaceState(lineWaterMm?: ArrayLike<number>): SurfaceStateSnapshot {
     const water: number[] = [];
     for (let i = 0; i < TRACK_EVOLUTION_SECTORS; i++) {
@@ -279,23 +413,108 @@ export class TrackEvolutionState {
       marbles: Array.from(this.offLineMarbles),
       waterDepthMm: water,
       tempDeltaC: Array.from(this.sectorTempDeltaC),
+      lanes: TRACK_EVOLUTION_LANES,
+      laneRubber: Array.from(this.laneRubber),
+      laneMarbles: Array.from(this.laneMarbles),
     };
   }
 
   /** Imports a previously saved 4-property per-sector surface state */
   public importSurfaceState(snapshot: SurfaceStateSnapshot): void {
     if (!snapshot || snapshot.sectors !== TRACK_EVOLUTION_SECTORS || this.fullGripHeld) return;
+    const hasLanes =
+      snapshot.lanes === TRACK_EVOLUTION_LANES &&
+      Array.isArray(snapshot.laneRubber) &&
+      snapshot.laneRubber.length === this.laneRubber.length &&
+      Array.isArray(snapshot.laneMarbles) &&
+      snapshot.laneMarbles.length === this.laneMarbles.length;
+
     for (let i = 0; i < TRACK_EVOLUTION_SECTORS; i++) {
-      if (Number.isFinite(snapshot.groove[i])) {
-        this.racingLineRubber[i] = Math.min(1, Math.max(0, snapshot.groove[i]));
-      }
-      if (Number.isFinite(snapshot.marbles[i])) {
-        this.offLineMarbles[i] = Math.min(1, Math.max(0, snapshot.marbles[i]));
+      const base = i * TRACK_EVOLUTION_LANES;
+      if (hasLanes) {
+        for (let l = 0; l < TRACK_EVOLUTION_LANES; l++) {
+          const cell = base + l;
+          const lr = snapshot.laneRubber![cell];
+          const lm = snapshot.laneMarbles![cell];
+          if (Number.isFinite(lr)) this.laneRubber[cell] = Math.min(1, Math.max(0, lr));
+          if (Number.isFinite(lm)) this.laneMarbles[cell] = Math.min(1, Math.max(0, lm));
+        }
+        this.racingLineRubber[i] = this.laneRubber[base + CENTER_LANE];
+        this.offLineMarbles[i] = Math.max(this.laneMarbles[base], this.laneMarbles[base + TRACK_EVOLUTION_LANES - 1]);
+      } else {
+        if (Number.isFinite(snapshot.groove[i])) {
+          const g = Math.min(1, Math.max(0, snapshot.groove[i]));
+          this.racingLineRubber[i] = g;
+          for (let l = 0; l < TRACK_EVOLUTION_LANES; l++) {
+            this.laneRubber[base + l] = g >= BASELINE_RUBBER ? BASELINE_RUBBER + (g - BASELINE_RUBBER) * LANE_GROOVE_WEIGHT[l] : g;
+          }
+        }
+        if (Number.isFinite(snapshot.marbles[i])) {
+          const m = Math.min(1, Math.max(0, snapshot.marbles[i]));
+          this.offLineMarbles[i] = m;
+          this.laneMarbles[base] = m;
+          this.laneMarbles[base + 1] = m * 0.45;
+          this.laneMarbles[base + 2] = 0;
+          this.laneMarbles[base + 3] = m * 0.45;
+          this.laneMarbles[base + 4] = m;
+        }
       }
       if (Number.isFinite(snapshot.tempDeltaC[i])) {
         this.sectorTempDeltaC[i] = Math.min(10, Math.max(-10, snapshot.tempDeltaC[i]));
       }
     }
+  }
+}
+
+/**
+ * Projects a car's four wheel world positions (`[FR, FL, RR, RL]`) onto the track's local `(s, lat)` frame around
+ * `(carS, carLat)` using the track sample's unit `tangent` and `binormal`. Falls back to the car's `wheelbaseM` and
+ * track half-width when a stubbed/unstepped car has no valid world wheel positions. Allocation-free.
+ */
+export function projectWheelsToTrackSLat(
+  carS: number,
+  carLat: number,
+  trackLengthM: number,
+  carPos: { readonly x: number; readonly z: number },
+  tangent: { readonly x: number; readonly z: number },
+  binormal: { readonly x: number; readonly z: number },
+  wheels: readonly { readonly worldPos: { readonly x: number; readonly z: number } }[],
+  wheelbaseM: number,
+  fallbackHalfTrackM: number,
+  outS: [number, number, number, number],
+  outLat: [number, number, number, number]
+): void {
+  const L = trackLengthM > 1 ? trackLengthM : 1000;
+  const halfWb = (Number.isFinite(wheelbaseM) && wheelbaseM > 0.5 ? wheelbaseM : 3.3) * 0.5;
+  const halfTrk = Number.isFinite(fallbackHalfTrackM) && fallbackHalfTrackM > 0.3 ? fallbackHalfTrackM : 0.78;
+  const tx = tangent.x;
+  const tz = tangent.z;
+  const bx = binormal.x;
+  const bz = binormal.z;
+  const cx = carPos.x;
+  const cz = carPos.z;
+  for (let w = 0; w < 4; w++) {
+    const wp = wheels[w]?.worldPos;
+    let ds: number;
+    let dLat: number;
+    if (wp && Number.isFinite(wp.x + wp.z) && Number.isFinite(cx + cz)) {
+      const dx = wp.x - cx;
+      const dz = wp.z - cz;
+      const dSq = dx * dx + dz * dz;
+      if (dSq > 0.1 && dSq < 25) {
+        ds = dx * tx + dz * tz;
+        dLat = dx * bx + dz * bz;
+      } else {
+        ds = w < 2 ? halfWb : -halfWb;
+        dLat = w % 2 === 0 ? halfTrk : -halfTrk;
+      }
+    } else {
+      ds = w < 2 ? halfWb : -halfWb;
+      dLat = w % 2 === 0 ? halfTrk : -halfTrk;
+    }
+    const rawS = carS + ds;
+    outS[w] = ((rawS % L) + L) % L;
+    outLat[w] = carLat + dLat;
   }
 }
 
