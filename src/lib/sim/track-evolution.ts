@@ -16,6 +16,8 @@ import { text as t } from '@/lib/text';
 import { wetGrooveGripEffect } from './wet-tyres';
 
 export const TRACK_EVOLUTION_SECTORS = 256;
+/** Sector-area scale relative to the original 64-sector grid so per-lap rubber/marble rates stay resolution-invariant */
+const SECTOR_DENSITY_SCALE = TRACK_EVOLUTION_SECTORS / 64;
 /** Lateral lanes per sector, centred on the racing line at [-5.0, -2.5, 0.0, +2.5, +5.0] m */
 export const TRACK_EVOLUTION_LANES = 5;
 export const TRACK_EVOLUTION_LANE_SPACING_M = 2.5;
@@ -201,9 +203,9 @@ export class TrackEvolutionState {
     const l0 = Math.floor(uLane);
     const l1 = l0 < TRACK_EVOLUTION_LANES - 1 ? l0 + 1 : l0;
     const tl = uLane - l0;
-    const energyJ = Math.max(0, slipPowerW) * scaledDt;
-    const baseRate = isSingleWheel ? RUBBER_BASE_RATE_PER_S * 0.25 : RUBBER_BASE_RATE_PER_S;
-    const sweepRate = isSingleWheel ? 3.0e-5 : 1.2e-4;
+    const energyJ = Math.max(0, slipPowerW) * scaledDt * SECTOR_DENSITY_SCALE;
+    const baseRate = (isSingleWheel ? RUBBER_BASE_RATE_PER_S * 0.25 : RUBBER_BASE_RATE_PER_S) * SECTOR_DENSITY_SCALE;
+    const sweepRate = (isSingleWheel ? 3.0e-5 : 1.2e-4) * SECTOR_DENSITY_SCALE;
 
     // Lay rubber into the lane(s) actually driven over and sweep loose marbles away from the path
     const depositLane = (l: number, w: number) => {
@@ -225,7 +227,7 @@ export class TrackEvolutionState {
     // High sliding power sheds rubber marbles outward into neighbouring off-path lanes
     const shedThreshold = isSingleWheel ? 3_000 : 12_000;
     if (slipPowerW > shedThreshold) {
-      const marbleShed = (slipPowerW - shedThreshold) * scaledDt * 1.4e-8;
+      const marbleShed = (slipPowerW - shedThreshold) * scaledDt * 1.4e-8 * SECTOR_DENSITY_SCALE;
       for (let m = 0; m < TRACK_EVOLUTION_LANES; m++) {
         const distLanes = Math.abs(m - uLane);
         if (distLanes >= 0.75) {
