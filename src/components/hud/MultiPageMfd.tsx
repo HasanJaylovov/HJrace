@@ -606,7 +606,8 @@ const PillSummary: React.FC<{
   if (nav.tab === "car") {
     return (
       <span className={cls}>
-        <span>{tuner.tcLevel > 0 ? text.tx("car.chips.tc", { level: tuner.tcLevel }) : text.tcOff}</span>
+        {/* Both TC dials named: "TC 10/6" read as 10 out of 6 (#21) */}
+        <span>{tuner.tcLevel > 0 ? text.tx("car.chips.tcDials", { level: tuner.tcLevel, cut: tuner.tc2Level }) : text.tcOff}</span>
         {tuner.absAllowed || tuner.absLevel > 0 ? <span>{tuner.absLevel > 0 ? text.tx("car.chips.abs", { level: tuner.absLevel }) : text.absOff}</span> : null}
         <span>{text.tx("car.chips.bias", { bias: tuner.brakeBiasPct.toFixed(1) })}</span>
       </span>

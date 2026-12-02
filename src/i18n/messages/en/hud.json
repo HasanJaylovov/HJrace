@@ -1475,7 +1475,8 @@
         "tcOff": "TC Off",
         "abs": "ABS {level}",
         "absOff": "ABS Off",
-        "bias": "BB {bias}"
+        "bias": "BB {bias}",
+        "tcDials": "TC1 {level} · TC2 {cut}"
       }
     },
     "pit": {

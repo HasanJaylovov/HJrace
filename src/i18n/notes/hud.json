@@ -1044,5 +1044,6 @@
   "mfd.tyre.hotCorner": "{corner} is a tyre (Front left), {over} how far it is above its window (+4°).",
   "mfd.energy.setOnCar": "Small note under the deploy mode: it is changed on the MFD's Car tab.",
   "mfd.energy.flatAt": "The battery runs empty around race lap {lap}.",
-  "mfd.energy.runsFlat": "The battery runs empty around race lap {lap}."
+  "mfd.energy.runsFlat": "The battery runs empty around race lap {lap}.",
+  "mfd.car.chips.tcDials": "MFD summary line on cars with two traction control dials: each dial named with its level (TC1 = traction control, TC2 = how much power TC cuts). Not a fraction: '10/6' was read as 10 out of 6. Keep the two labels short."
 }
