@@ -549,5 +549,10 @@
   "simulator.fixedWeekly": "Why a setting is greyed out while the Weekly Challenge is driven (setup, tyre, assists, weather). Short, shown beside the control.",
   "simulator.fixedTrial": "Same as fixedWeekly, for a permanent time trial such as the Middle Gear Lap Board.",
   "simulator.setupFixedWeekly": "Notice when the player tries to apply another driver's setup from the lap board while driving the Weekly Challenge.",
-  "simulator.setupFixedTrial": "Same as setupFixedWeekly, for a permanent time trial."
+  "simulator.setupFixedTrial": "Same as setupFixedWeekly, for a permanent time trial.",
+  "board.errors.serverProblem": "On the lap card and the time trial box: the server hit an error while taking or reading the lap. Asks the player to try again shortly.",
+  "board.errors.tooManyRequests": "The server's answer when one player asks the boards for too much in a short time.",
+  "board.errors.originRefused": "On the lap card: the server refused a lap sent from a page or app it doesn't know (an old desktop app, a copy of the site). librecorsa.org is the site's address, keep it as is.",
+  "board.errors.notFaster": "On the lap card: the lap wasn't sent because the player's best on this board is already faster.",
+  "board.errors.refused": "On the lap card: the server refused the lap for a reason the game has no words for (a rare technical check). Short."
 }

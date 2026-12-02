@@ -15,6 +15,8 @@ import { validateLapRecording } from "@/lib/sim/lap-recorder";
 import { isCurrentLapPhysics, lapBoardClass, lapGoesOnBoards, lapPhysicsVersion, type LapConditions, type LapRecording, type LeaderboardEntry } from "@/lib/sim/lap-types";
 import { getOrCreateDriverKey, loadDriverKey, type ImportedDriverIdentity } from "./driver-key";
 import { getOnlineConfig, markOnlineAnswered, markOnlineUnreachable, onlineUrl, readOnlineConfig } from "./online-config";
+import { isBoardSentence } from "./board-words";
+import { isAccountMessage } from "@/lib/account/account-words";
 import { cappedString, clampLimit, fetchBoardPage, finiteNumber, parseBoardPage, requestJson, type BoardFilter } from "./board-client";
 
 export { boardLabel, driverNameKey, type BoardFilter } from "./board-client";
@@ -68,6 +70,18 @@ export const BOARD_UNREACHABLE_GAVE_UP = "Couldn't reach the online board";
 export const OLDER_PHYSICS_LAP = "This lap is from an older version of the physics or the circuit, and that board is read only";
 /** A lap with a mod package's car or circuit in it */
 export const MOD_LAP = "Laps with mod cars or mod circuits stay off the online boards";
+/** Any refusal of a lap the game has no words for (a check its own should have caught, an answer with no reason) */
+export const LAP_REFUSED = "The online board refused this lap";
+
+/**
+ * A refusal as the lap card can say it in the player's language: a sentence the game knows, else LAP_REFUSED, with the
+ * server's own words and status in the console for a bug report (#9: no English inside another language)
+ */
+export function lapRefusal(message: string | null, status: number): string {
+  if (message && (isBoardSentence(message) || isAccountMessage(message))) return message;
+  console.warn(`[board] lap refused (HTTP ${status}): ${message ?? "no reason given"}`);
+  return LAP_REFUSED;
+}
 
 export interface RenameResult {
   ok: boolean;
@@ -410,11 +424,10 @@ export async function submitLap(rec: LapRecording, opts: { event?: string } = {}
       if (value !== null && value >= 1) result[field] = Math.floor(value);
     }
     const eventError = cappedString(answer.eventError, MAX_ERROR_LENGTH);
-    if (eventError) result.eventError = eventError;
+    if (eventError) result.eventError = lapRefusal(eventError, res.status);
     return result;
   }
-  const message = cappedString(answer.error, MAX_ERROR_LENGTH);
-  const result: SubmitResult = { ok: false, error: message ?? `Leaderboard rejected the lap (HTTP ${res.status})` };
+  const result: SubmitResult = { ok: false, error: lapRefusal(cappedString(answer.error, MAX_ERROR_LENGTH), res.status) };
   if (answer.notFaster === true) result.notFaster = true;
   if (answer.taken === true) result.taken = true;
   if (res.status === 429) result.limited = true;

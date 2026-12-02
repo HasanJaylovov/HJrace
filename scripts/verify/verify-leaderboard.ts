@@ -45,7 +45,7 @@ import { VEHICLE_MODEL_IDS } from '../../src/types/f1';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { handleApi } from '../../cloudflare/api/index';
-import { BOARD_UNREACHABLE, BOARD_UNREACHABLE_GAVE_UP, boardKeyOf, loadBoardBest, loadChallengeBest, MOD_LAP, OLDER_PHYSICS_LAP, parseRemoteBoard, saveBoardBest, saveChallengeBest } from '../../src/lib/net/leaderboard';
+import { BOARD_UNREACHABLE, BOARD_UNREACHABLE_GAVE_UP, LAP_REFUSED, lapRefusal, boardKeyOf, loadBoardBest, loadChallengeBest, MOD_LAP, OLDER_PHYSICS_LAP, parseRemoteBoard, saveBoardBest, saveChallengeBest } from '../../src/lib/net/leaderboard';
 import { BOARD_SENTENCES, boardWords } from '../../src/lib/net/board-words';
 import { pinOwnRow } from '../../src/lib/net/board-client';
 import { bindText } from '../../src/lib/text';
@@ -1333,7 +1333,7 @@ async function main(): Promise<void> {
     const rec = lap as LapRecording;
     const unknown = checkLap({ ...rec, trackId: 'made_up_circuit' });
     const marked = checkLap({ ...rec, mod: true });
-    const sent = [BOARD_UNREACHABLE, BOARD_UNREACHABLE_GAVE_UP, OLDER_PHYSICS_LAP, MOD_LAP, OLDER_PHYSICS, BANNED, unknown.ok ? '' : unknown.error, marked.ok ? '' : marked.error];
+    const sent = [BOARD_UNREACHABLE, BOARD_UNREACHABLE_GAVE_UP, OLDER_PHYSICS_LAP, MOD_LAP, LAP_REFUSED, OLDER_PHYSICS, BANNED, unknown.ok ? '' : unknown.error, marked.ok ? '' : marked.error];
     const missing = sent.filter((s) => !Object.hasOwn(BOARD_SENTENCES, s));
     check('board words: the game\'s and the Worker\'s lap answers each have a message', missing.length === 0, missing.join(' | '));
     // A recording whose samples don't agree: every reason the game gives before uploading (lap-plausibility.ts, read from
@@ -1347,7 +1347,7 @@ async function main(): Promise<void> {
       plausibility.length >= 5 && untranslated.length === 0,
       `${plausibility.length} reasons; ${untranslated.join(' | ')}`,
     );
-    const sources = ['src/lib/net/leaderboard.ts', 'cloudflare/api/board.ts', 'cloudflare/api/lap-check.ts', 'src/lib/net/name-filter.ts', 'src/lib/net/weekly-challenge.ts', 'src/lib/sim/lap-plausibility.ts']
+    const sources = ['src/lib/net/leaderboard.ts', 'cloudflare/api/board.ts', 'cloudflare/api/index.ts', 'cloudflare/api/lap-check.ts', 'src/lib/net/name-filter.ts', 'src/lib/net/weekly-challenge.ts', 'src/lib/sim/lap-plausibility.ts']
       .map((f) => readFileSync(join(process.cwd(), f), 'utf8'))
       .join('\n');
     const stale = Object.keys(BOARD_SENTENCES).filter((s) => !sources.includes(s));
@@ -1359,6 +1359,21 @@ async function main(): Promise<void> {
         boardWords('Missing driver key. Reload the game and try again') === '[game.account.server.missingKey]' &&
         boardWords('Body is not valid JSON') === 'Body is not valid JSON' &&
         boardWords(null) === null,
+    );
+    // #9: a German lap card said "The lap board had a problem, try again in a moment". Every answer the Worker gives on
+    // the boards' routes has a message, and any refusal the game has no words for reaches the card as its own sentence
+    const workerSource = readFileSync(join(process.cwd(), 'cloudflare/api/index.ts'), 'utf8');
+    const boardRoutes = ['The lap board had a problem. Try again in a moment', 'The lap boards are off', 'Too many requests, try again later', 'Too many requests', 'Origin not allowed', 'Not faster than your best lap'];
+    const warn = console.warn;
+    console.warn = () => {};
+    const refusals = [lapRefusal('Invalid setup', 400), lapRefusal('Lap time does not match the samples', 400), lapRefusal(null, 502), lapRefusal('The lap board had a problem. Try again in a moment', 500), lapRefusal('Missing driver key. Reload the game and try again', 401)];
+    console.warn = warn;
+    check(
+      'board words: the Worker\'s answers on the boards\' routes each have a message; an unknown refusal becomes one the card can say',
+      boardRoutes.every((s) => Object.hasOwn(BOARD_SENTENCES, s) && (workerSource.includes(s) || s === 'Not faster than your best lap')) &&
+        refusals[0] === LAP_REFUSED && refusals[1] === LAP_REFUSED && refusals[2] === LAP_REFUSED &&
+        refusals[3] === 'The lap board had a problem. Try again in a moment' && refusals[4] === 'Missing driver key. Reload the game and try again',
+      JSON.stringify(refusals)
     );
     // The board picker's names go through the game's words too (they were built in English in code once)
     check(

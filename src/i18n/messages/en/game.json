@@ -167,7 +167,12 @@
       "distanceVsLength": "Distance driven does not match the lap length",
       "gainsTooFast": "The car gains speed faster than it can",
       "banned": "This driver can't post to the online boards",
-      "impliedSpeed": "Positions imply a speed above 420 km/h"
+      "impliedSpeed": "Positions imply a speed above 420 km/h",
+      "serverProblem": "The lap board had a problem. Try again in a moment",
+      "tooManyRequests": "Too many requests, try again later",
+      "originRefused": "The online boards don't take laps from this copy of the game. Play on librecorsa.org or update the app",
+      "notFaster": "Not faster than your best lap",
+      "refused": "The online board refused this lap"
     }
   },
   "badges": {
