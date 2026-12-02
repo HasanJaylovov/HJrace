@@ -153,6 +153,10 @@ export interface CarElectronicsProfile {
   tcLevels: readonly number[];
   tcDefault: number;
   tcRateHz: number;
+  /**
+   * The data's own speed under which its TC switches off (Assetto Corsa's stock template sets 40 km/h). Kept so the
+   * configs match their data; the TC here does not switch off with it: under `TC_BLEND_MS` it reads slip speed
+   */
   tcMinSpeedKmh: number;
   /**
    * TC1 slip target tightening with lateral g: target × max(`floor`, 1 − `gain`·(|a_y|/g)^`exponent` − driven-axle
@@ -227,6 +231,14 @@ export const DEFAULT_AID_CONTROL: Readonly<AidControlProfile> = {
   absAnticipationS: 0.016,
 };
 
+/**
+ * Under this speed (m/s) the TC reads the driven wheels' slip speed (rim speed less the road's, m/s) rather than their
+ * slip ratio, which grows without bound as the car's speed goes to zero: a motorsport ECU's minimum slip speed, so the
+ * control holds wheelspin from a standstill. Its error is the slip speed past the slip target × this speed (the slip
+ * the target allows here), over this speed: the slip-ratio law's own error at this speed, so the two meet there
+ */
+export const TC_BLEND_MS = 40 / 3.6;
+
 const DEFAULT_TC_LATERAL_TIGHTENING = { gain: 0.14, exponent: 1.3, floor: 0.42 } as const;
 /** Fastest a driver turns the steering wheel (deg/s at the rim) */
 const DRIVER_RIM_SPEED_DEG_S = 900;
@@ -283,7 +295,10 @@ export interface CarSimProfile {
   coldPsiRange: [number, number];
   frontCamberRange: [number, number];
   rearCamberRange: [number, number];
-  /** Traction control works above this speed (m/s) */
+  /**
+   * The data's TC off-switch speed (m/s), kept for mod patches that set it. Not used: the TC works from a standstill
+   * (`TC_BLEND_MS`)
+   */
   tcMinSpeedMs: number;
   /** Optional 12-stage TC / 4-channel ABS electronics calibration */
   electronics?: CarElectronicsProfile;
@@ -2978,8 +2993,7 @@ export class F12026CarSim implements SimulatorCar {
     let ignitionCut = 1;
     const tcLv = clamp(Math.round(dials.tcLevel), 0, 12);
     const tcBaseTarget = tcLv > 0 ? elec.tcLevels[clamp(12 - tcLv, 0, elec.tcLevels.length - 1)] : 0;
-    const tcMinSpeedMs = elec.tcMinSpeedKmh / 3.6;
-    if (tcBaseTarget > 0 && speed > Math.max(this.profile.tcMinSpeedMs, tcMinSpeedMs)) {
+    if (tcBaseTarget > 0) {
       // Lateral-G slip target tightening: kappa_target(ay) = kappa_TC1 * max(floor, 1.0 - gain * (|ay|/g)^exponent)
       const tight = elec.tcLateralTightening ?? DEFAULT_TC_LATERAL_TIGHTENING;
       const gLat = Math.abs(this.lastAyMs2) / G;
@@ -3008,10 +3022,14 @@ export class F12026CarSim implements SimulatorCar {
       const steerFactor = steerTight ? 1 - (1 - steerTight.floor) * Math.min(1, rimDeg / steerTight.fullAtRimDeg) : 1;
       const tcEffTarget = tcBaseTarget * Math.max(tight.floor, latFactor * steerFactor);
       // Weighted driven axle slip (default 0.65 * max(k_L, k_R) + 0.35 * mean(k_L, k_R)); on a four-wheel-drive car the
-      // axle that spins the more (the slide term above stays with the axle the engine drives directly)
+      // axle that spins the more (the slide term above stays with the axle the engine drives directly). Under
+      // `TC_BLEND_MS` each wheel's slip speed over that speed stands in for its slip ratio
+      const lowSpeed = speed < TC_BLEND_MS;
+      const wheelSlip = (i: number) =>
+        lowSpeed ? Math.max(0, W[i].omega * W[i].rollingRadius - W[i].vx) / TC_BLEND_MS : Math.max(0, W[i].slipRatio);
       const axleSlip = (l: number, r: number) => {
-        const kL = Math.max(0, W[l].slipRatio);
-        const kR = Math.max(0, W[r].slipRatio);
+        const kL = wheelSlip(l);
+        const kR = wheelSlip(r);
         return ctl.tcSlipMaxWeight * Math.max(kL, kR) + ctl.tcSlipMeanWeight * (0.5 * (kL + kR));
       };
       let kDriven = axleSlip(dl, dr);

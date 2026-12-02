@@ -565,7 +565,7 @@ export const SUZUKI_LIANA_CONFIG = {
 
 /**
  * ABS at 8 % lock slip and TC at 12 % wheelspin by default, cycling at 18 Hz and 15 Hz (an early-2000s ABS pump),
- * and no traction control under 20 km/h [spec electronics.ini]. The other switch positions step 1 % either side [est].
+ * and a TC off-switch under 20 km/h (not carried) [spec electronics.ini]. The other switch positions step 1 % either side [est].
  */
 export const SUZUKI_LIANA_ELECTRONICS = {
   absLevels: [0.05, 0.06, 0.07, 0.08, 0.09, 0.1, 0.11, 0.12, 0.13, 0.14, 0.15, 0.16],

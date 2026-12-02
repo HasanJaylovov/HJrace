@@ -1011,7 +1011,7 @@ export const PORSCHE_934_RSR_CONFIG = {
 
 /**
  * The car has no traction control or ABS (PRESENT=0), but the data sets both up: TC at 20 % wheelspin cycling at
- * 100 Hz, off under 30 km/h; ABS at 20 % cycling at 200 Hz [spec electronics.ini; no CURVE]. They serve the assisted
+ * 100 Hz, an off-switch under 30 km/h (not carried); ABS at 20 % cycling at 200 Hz [spec electronics.ini; no CURVE]. They serve the assisted
  * presets (and the semi-pro ABS, which the AI brakes on); the ABS's other positions step 0.5 % either side [est]. The
  * data's 20 % is the slicks' grip peak (22.75 %), so the TC's looser positions run up to 25 % and its tighter ones down
  * to 6 %, where it holds the car on the power out of a corner as the other cars' top positions do [est]. The lateral

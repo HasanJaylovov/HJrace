@@ -1209,7 +1209,7 @@ export const F12007_CONFIG = {
 } satisfies CarPhysicsConfig;
 
 /**
- * Traction control, as the 2007 cars had it: 8 % wheelspin, cycling at 80 Hz, off under 40 km/h [spec electronics.ini
+ * Traction control, as the 2007 cars had it: 8 % wheelspin, cycling at 80 Hz, an off-switch under 40 km/h (not carried) [spec electronics.ini
  * TRACTION_CONTROL]; its switch positions (traction_control.lut) are 15, 16 and 17 %, past the tyres' 10–11 % peak, and
  * sit at the loose end of the table here; the other positions step 0.5–1 % either side of the 8 % [est]. No ABS
  * (PRESENT=0), but the data sets one up at 10 % cycling at 200 Hz [spec]: it serves the assisted presets (and the
