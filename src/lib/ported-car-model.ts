@@ -34,6 +34,13 @@ import {
   type ProceduralLiverySurface,
 } from "@/lib/render/ported-procedural-livery";
 import { installPortedDriver, type PortedDriver } from "@/lib/render/ported-driver";
+import type { CarExtFx } from "@/lib/render/car-ext-fx-types";
+import {
+  CarExtFxController,
+  collectExtFxPreservedMaterials,
+  collectExtFxPreservedNodes,
+  parseCarExtFx,
+} from "@/lib/render/car-ext-fx";
 
 /**
  * Cars ported to one GLB each (a registry car's `modelUrl`), on any vehicle model. Node layout:
@@ -97,6 +104,8 @@ interface PortedExtras {
   skinMaps?: Record<string, string>;
   /** PART_ node -> the livery variants that show it (`CarSkin.variant`, "base" for a livery that names none) */
   partVariants?: Record<string, string[]>;
+  /** Car extension effects manifest (scripts/cars/ac_ext_config.py -> render/car-ext-fx.ts) */
+  extFx?: CarExtFx;
 }
 
 /** Livery textures, loaded once each and shared by every car wearing them */
@@ -362,14 +371,24 @@ export function loadTemplate(url: string): Promise<THREE.Group | null> {
           const variantNodes = new Set(Object.keys(extras.partVariants ?? {}));
           // Shift lights on the body (a dash's) stay nodes of their own, for the dash to light
           const ledNodes = new Set(((extras.revLeds as { leds?: { node: string }[] } | undefined)?.leds ?? []).map((l) => l.node));
+          const extFxNodes = collectExtFxPreservedNodes(extras.extFx);
+          const extFxMats = collectExtFxPreservedMaterials(extras.extFx);
           mergeStaticMeshesByMaterial(body, {
             namePrefix: "PORTED_BODY_Merged",
             disposeSources: true,
             skip: (obj) => {
-              if (obj.name === "STEER" || variantNodes.has(obj.name) || ledNodes.has(obj.name) || obj.name.startsWith("PART_")) return true;
+              if (
+                obj.name === "STEER" ||
+                variantNodes.has(obj.name) ||
+                ledNodes.has(obj.name) ||
+                extFxNodes.has(obj.name) ||
+                obj.name.startsWith("PART_")
+              ) {
+                return true;
+              }
               if (PRESERVED_BODY_NODE_RE.test(obj.name)) return true;
               const m = (obj as THREE.Mesh).isMesh && !Array.isArray((obj as THREE.Mesh).material) ? ((obj as THREE.Mesh).material as THREE.Material) : null;
-              if (m && PRESERVED_BODY_NODE_RE.test(m.name)) return true;
+              if (m && (PRESERVED_BODY_NODE_RE.test(m.name) || extFxMats.has(m.name))) return true;
               return false;
             },
           });
@@ -583,6 +602,7 @@ export function createPortedCarRig(options: PortedCarOptions): SimCarRig {
   let lastLod: 0 | 1 = 0;
   // The mod's driver, when the model has one, and an opponent's steering wheel it holds
   let driver: PortedDriver | null = null;
+  let extFxCtrl: CarExtFxController | null = null;
   let opponentWheel: THREE.Object3D | null = null;
   let disposed = false;
   // The compound the sidewalls show; the tyres are built when the model loads
@@ -829,6 +849,16 @@ export function createPortedCarRig(options: PortedCarOptions): SimCarRig {
       }
     }
     const skinned = applySkin();
+    const parsedExtFx = parseCarExtFx(extras.extFx);
+    if (parsedExtFx) {
+      extFxCtrl = new CarExtFxController(root, bodyGroup, model.animations, parsedExtFx, {
+        opponent: !!options.opponent,
+        bodyOffset,
+      });
+      extFxCtrl.setCompound(compound);
+      bodyGroup.userData.extFx = parsedExtFx;
+      bodyGroup.userData.extFxOffset = bodyOffset.clone();
+    }
     if (options.opponent) {
       disableCarCastShadow(bodyGroup);
       for (const c of corners) disableCarCastShadow(c.steer);
@@ -847,6 +877,8 @@ export function createPortedCarRig(options: PortedCarOptions): SimCarRig {
     // What this body put on the rig, for a livery that brings another (the template's own geometry and materials stay
     // with the template, for every car still wearing it)
     clearBody = () => {
+      extFxCtrl?.dispose();
+      extFxCtrl = null;
       opponentLod?.dispose();
       opponentLod = null;
       driver?.dispose();
@@ -913,6 +945,7 @@ export function createPortedCarRig(options: PortedCarOptions): SimCarRig {
       if (opponentWheel) opponentWheel.visible = lod === 0;
     }
     driver?.update(t.steering * options.steerLockDeg, t, _dtSeconds ?? 1 / 60);
+    extFxCtrl?.update(t, _dtSeconds ?? 1 / 60);
   };
 
   return {
@@ -945,12 +978,16 @@ export function createPortedCarRig(options: PortedCarOptions): SimCarRig {
     setTireCompound: (c) => {
       compound = c;
       for (const corner of corners) corner.tyre?.setCompound(c);
+      extFxCtrl?.setCompound(c);
     },
     getCameraAnchors: () => cameraAnchors,
     getLc26Body: () => null,
+    getExtFx: () => extFxCtrl,
     updateFromTelemetry,
     dispose: () => {
       disposed = true;
+      extFxCtrl?.dispose();
+      extFxCtrl = null;
       opponentLod?.dispose();
       driver?.dispose();
       proceduralLivery?.dispose();

@@ -226,6 +226,8 @@ export class SimVisualFxManager {
   >();
   /** Lights-only CarHeadlights (front/rear flares + cloned emissive lenses, zero SpotLights) attached to solid opponent rigs */
   private readonly rigHeadlights = new Map<SimCarRig, CarHeadlights>();
+  /** Tracks which CarExtFxController was last applied to each opponent rig's CarHeadlights */
+  private readonly rigExtHeadlightsApplied = new WeakMap<SimCarRig, object>();
   /** The player's car (mean of its wheels) while it is driven; null in replays and menus (the ghost is not faded) */
   private readonly playerPos = new THREE.Vector3();
   private playerPosValid = false;
@@ -428,13 +430,27 @@ export class SimVisualFxManager {
    * Drives every active non-ghost opponent's lights-only headlights (front/rear flares + cloned emissive lenses)
    * from the session's headlight state and active camera, so AI and online cars are visible ahead and in mirrors at night.
    */
-  public setHeadlights(on: boolean, camera?: THREE.Camera): void {
+  public setHeadlights(on: boolean, camera?: THREE.Camera, sunElevationDeg = 35, rainIntensity = 0): void {
     this.opponentLampsOn = on;
     for (const entry of this.opponentCars.values()) {
+      const extFx = !entry.ghost ? entry.rig.getExtFx?.() ?? null : null;
       const hl = this.rigHeadlights.get(entry.rig);
       if (hl) {
+        if (extFx && this.rigExtHeadlightsApplied.get(entry.rig) !== extFx) {
+          hl.applyExtFx(extFx.extFx, extFx.bodyOffset);
+          this.rigExtHeadlightsApplied.set(entry.rig, extFx);
+        }
         hl.setFlash(!entry.ghost && entry.flash === true);
         hl.setEnabled(!entry.ghost && on, !entry.ghost && entry.braking === true, camera, false);
+      }
+      if (extFx) {
+        extFx.setEnvironment({
+          headlightsOn: on,
+          highBeamOn: entry.flash === true,
+          sunElevationDeg,
+          rainIntensity,
+          wiperActive: rainIntensity > 0.15,
+        });
       }
       if (entry.spare) {
         const spareHl = this.rigHeadlights.get(entry.spare);

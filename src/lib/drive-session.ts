@@ -1994,12 +1994,14 @@ export class DriveSession {
       spotCount: headlightSpotCountFor(initialHeadlightConditions, settings.graphics.quality),
     });
     carHeadlights.attach(carRig.chassisGroup);
+    let extFxHeadlightsFor: object | null = null;
     const syncHeadlightSpots = () => {
       const wanted = desiredHeadlightSpots();
       if (wanted === carHeadlights.spotCount) return;
       carHeadlights.dispose();
       carHeadlights = new CarHeadlights(carRigCar, { spotCount: wanted });
       carHeadlights.attach(carRig.chassisGroup);
+      extFxHeadlightsFor = null;
     };
     // A livery with an engine of its own (an F1 2007 team's) is heard at once
     let liverySound = soundFor(carIdNow);
@@ -2039,6 +2041,7 @@ export class DriveSession {
       carRigCar = car;
       carHeadlights = new CarHeadlights(car, { spotCount: desiredHeadlightSpots() });
       carHeadlights.attach(carRig.chassisGroup);
+      extFxHeadlightsFor = null;
       // A different model for the opponents and the ghost: build and compile them now, not at the next race start
       void visualFx.prewarm(carPhysics(car)).then(() => {
         if (disposed) return;
@@ -5324,12 +5327,14 @@ export class DriveSession {
             const glass = portedMirrorMeshes(portedBody);
             if (glass.length) {
               wingMirrors?.dispose();
+              const extMirrorOverrides = carRig.getExtFx?.()?.getMirrorOverrides();
               wingMirrors = new WingMirrors(renderer, scene, carRig.chassisGroup, {
                 materials: [],
                 eyeInModel: anchors.cockpit.pos,
                 reflecting: glass,
                 hide: carRig.root,
                 outside: true,
+                extMirrorOverrides,
               });
             }
           }
@@ -5818,11 +5823,26 @@ export class DriveSession {
           lightCarByLamps(carRig.root, venueNight.lightAt(p.x, p.z, lampLight), nowMs);
           visualFx.forEachOpponentRoot(lightOpponentByLamps);
         }
+        const playerExtFx = carRig.getExtFx?.() ?? null;
+        if (playerExtFx) {
+          if (extFxHeadlightsFor !== playerExtFx) {
+            carHeadlights.applyExtFx(playerExtFx.extFx, playerExtFx.bodyOffset);
+            extFxHeadlightsFor = playerExtFx;
+          }
+          playerExtFx.setEnvironment({
+            headlightsOn: headlights.player,
+            highBeamOn: playerFlashing && !replaying,
+            sunElevationDeg: skyConditions.elevationDeg,
+            rainIntensity: wx.rainIntensity,
+            wiperPhase: rainFx.windscreenState.wiperPhase,
+            wiperActive: rainFx.windscreenState.wiperMode !== "off",
+          });
+        }
         carHeadlights.setFlash(playerFlashing && !replaying);
         carHeadlights.setEnabled(headlights.player, playerBrakingNow, camera, view.anchor !== null && (!replaying || rp.focusedCarId === "player"));
         // Its rear lamps light its spray red: dim tail lamps by day, brighter with the lights on and braking
         visualFx.setPlayerLamps((headlights.player ? 1 : 0.3) + (playerBrakingNow ? 0.7 : 0));
-        visualFx.setHeadlights(headlights.opponents, camera);
+        visualFx.setHeadlights(headlights.opponents, camera, skyConditions.elevationDeg, wx.rainIntensity);
         // Lamps in the wet road (wet-road-lamps.ts): the cars' rear lamps and headlights, the circuit's lamps at night
         const wetRoadNow = wetnessFromWater(wx.waterMm) > 0.05;
         // Every car's beams: the opponent beams, the rain they light (rain-fx.ts) and their lamps in the wet road
@@ -5937,6 +5957,7 @@ export class DriveSession {
           camera: rigNow ? tripleRig.cameras[1] : camera,
           wiperPhase: rainFx.windscreenState.wiperPhase,
           light: skyLight,
+          has3dWiper: playerExtFx?.has3dWipers ?? false,
         });
         env.update(physics.worldPosition, camera);
         startupMonitor?.begin();

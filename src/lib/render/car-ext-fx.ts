@@ -1,0 +1,234 @@
+/**
+ * Unified runtime controller for imported car extension effects (`CAR.extras.extFx`), composing:
+ * - `CarExtLights` (emissives, flares, cornering/extra lights, LED panels, refracting headlights, self-lighting)
+ * - `CarExtMaterials` (paint flakes/pearl/chameleon/glass shaders, thermal brake discs, exhaust heating, tyre FX)
+ * - `CarExtAnimations` (3D wipers, active wings, pop-ups/doors/hood/boot, extra switches, shaking/deforming meshes)
+ * - `CarExtParticles` (exhaust flames/backfires, exhaust smoke, brake dust/sparks)
+ * - `CarExtDisplays` (odometers, dashboard warning indicators, analog needles, cockpit navigator/telemetry screens,
+ *   mirror overrides, audio tweaks)
+ */
+import * as THREE from "three";
+import type { CarTelemetry, TireCompound } from "@/types/f1";
+import type {
+  CarExtFx,
+  CarExtFxFrameContext,
+  ExtAudioConfig,
+  ExtExtraSwitchDef,
+  ExtMirrorConfigEntry,
+} from "./car-ext-fx-types";
+import { CarExtLights } from "./car-ext-lights";
+import { CarExtMaterials } from "./car-ext-materials";
+import { CarExtAnimations } from "./car-ext-animations";
+import { CarExtParticles } from "./car-ext-particles";
+import { CarExtDisplays } from "./car-ext-displays";
+
+export interface CarExtFxControllerOptions {
+  /** Opponent cars skip expensive interior displays, micro-vibrations, and extra point lights */
+  opponent?: boolean;
+  /** Offset from rig root to `bodyGroup` (used when forwarding positions to `CarHeadlights`) */
+  bodyOffset?: THREE.Vector3;
+}
+
+/** Runtime state supplied from the driving session (lighting, weather, wipers, turn signals) */
+export interface CarExtFxEnvState {
+  headlightsOn?: boolean;
+  highBeamOn?: boolean;
+  sunElevationDeg?: number;
+  rainIntensity?: number;
+  wiperPhase?: number;
+  wiperActive?: boolean;
+  turnLeft?: boolean;
+  turnRight?: boolean;
+  hazard?: boolean;
+}
+
+/** Validates a raw `CAR.userData.extFx` object before constructing runtime controllers */
+export function parseCarExtFx(raw: unknown): CarExtFx | null {
+  if (!raw || typeof raw !== "object") return null;
+  const obj = raw as Partial<CarExtFx>;
+  if (obj.version !== 1) return null;
+  return obj as CarExtFx;
+}
+
+/** Collects all GLB node names targeted by `extFx` so template static-mesh merging keeps them unmerged */
+export function collectExtFxPreservedNodes(extFx: CarExtFx | null | undefined): Set<string> {
+  const out = new Set<string>();
+  if (!extFx) return out;
+  const add = (name: string | undefined) => {
+    if (name) out.add(name);
+  };
+  for (const e of extFx.emissives ?? []) for (const n of e.nodes) add(n);
+  for (const p of extFx.ledPanels ?? []) for (const n of p.nodes) add(n);
+  for (const r of extFx.refractingHeadlights ?? []) {
+    for (const n of r.surfaceNodes) add(n);
+    for (const n of r.insideNodes) add(n);
+  }
+  for (const n of extFx.brakeDiscs?.front?.nodes ?? []) add(n);
+  for (const n of extFx.brakeDiscs?.rear?.nodes ?? []) add(n);
+  for (const n of extFx.tyresFx?.allCompoundMeshes ?? []) add(n);
+  for (const n of extFx.tyresFx?.spikeNodes ?? []) add(n);
+  for (const a of extFx.animations ?? []) add(a.procedural?.node);
+  for (const n of extFx.windscreen?.glassNodes ?? []) add(n);
+  for (const n of extFx.windscreen?.wiperNodes ?? []) add(n);
+  for (const p of extFx.physicsMeshFx ?? []) for (const n of p.nodes) add(n);
+  for (const o of extFx.odometers ?? []) add(o.node);
+  for (const n of extFx.instruments?.needles ?? []) add(n.node);
+  for (const ind of extFx.instruments?.indicators ?? []) add(ind.node);
+  for (const d of extFx.displays ?? []) for (const n of d.nodes) add(n);
+  for (const m of extFx.mirrors ?? []) add(m.node);
+  return out;
+}
+
+/** Collects all GLB material names targeted by `extFx` so static-mesh merging keeps distinct channels intact */
+export function collectExtFxPreservedMaterials(extFx: CarExtFx | null | undefined): Set<string> {
+  const out = new Set<string>();
+  if (!extFx) return out;
+  const add = (name: string | undefined) => {
+    if (name) out.add(name);
+  };
+  for (const e of extFx.emissives ?? []) for (const m of e.materials) add(m);
+  for (const p of extFx.ledPanels ?? []) for (const m of p.materials) add(m);
+  for (const r of extFx.refractingHeadlights ?? []) {
+    for (const m of r.surfaceMaterials) add(m);
+    for (const m of r.insideMaterials) add(m);
+  }
+  for (const m of extFx.materialFx ?? []) add(m.material);
+  for (const m of extFx.brakeDiscs?.front?.materials ?? []) add(m);
+  for (const m of extFx.brakeDiscs?.rear?.materials ?? []) add(m);
+  for (const m of extFx.windscreen?.glassMaterials ?? []) add(m);
+  for (const ind of extFx.instruments?.indicators ?? []) add(ind.material);
+  for (const d of extFx.displays ?? []) for (const m of d.materials) add(m);
+  return out;
+}
+
+export class CarExtFxController {
+  readonly extFx: CarExtFx;
+  readonly bodyOffset: THREE.Vector3;
+  readonly found: boolean;
+  readonly lights: CarExtLights;
+  readonly materials: CarExtMaterials;
+  readonly animations: CarExtAnimations;
+  readonly particles: CarExtParticles;
+  readonly displays: CarExtDisplays;
+
+  private readonly opponent: boolean;
+  private elapsedS = 0;
+  private readonly ctx: CarExtFxFrameContext;
+
+  constructor(
+    rigRoot: THREE.Object3D,
+    bodyGroup: THREE.Group,
+    clips: readonly THREE.AnimationClip[],
+    extFx: CarExtFx,
+    opts?: CarExtFxControllerOptions,
+  ) {
+    this.extFx = extFx;
+    this.opponent = Boolean(opts?.opponent);
+    this.bodyOffset = opts?.bodyOffset ? opts.bodyOffset.clone() : new THREE.Vector3();
+
+    // Order matters: materials first (upgrades paint/glass/brakes/tyres), then lights (emissives/flares),
+    // then animations, particles, and cockpit displays.
+    this.materials = new CarExtMaterials(rigRoot, extFx, { opponent: this.opponent });
+    this.lights = new CarExtLights(bodyGroup, extFx, { opponent: this.opponent });
+    this.animations = new CarExtAnimations(rigRoot, clips, extFx, { opponent: this.opponent });
+    this.particles = new CarExtParticles(bodyGroup, extFx, { opponent: this.opponent });
+    this.displays = new CarExtDisplays(bodyGroup, extFx, { opponent: this.opponent });
+
+    this.ctx = {
+      dtS: 1 / 60,
+      nowS: 0,
+      headlightsOn: false,
+      highBeamOn: false,
+      sunElevationDeg: 35,
+      rainIntensity: 0,
+      wiperPhase: 0,
+      wiperActive: false,
+      turnLeft: false,
+      turnRight: false,
+      hazard: false,
+      extraSwitches: { ...this.animations.getExtraSwitches() },
+      opponent: this.opponent,
+    };
+
+    this.found =
+      this.lights.found ||
+      this.materials.found ||
+      this.animations.found ||
+      this.particles.found ||
+      this.displays.found ||
+      (extFx.mirrors?.length ?? 0) > 0 ||
+      Boolean(extFx.audio);
+  }
+
+  setEnvironment(env: CarExtFxEnvState): void {
+    if (env.headlightsOn !== undefined) this.ctx.headlightsOn = env.headlightsOn;
+    if (env.highBeamOn !== undefined) this.ctx.highBeamOn = env.highBeamOn;
+    if (env.sunElevationDeg !== undefined) this.ctx.sunElevationDeg = env.sunElevationDeg;
+    if (env.rainIntensity !== undefined) this.ctx.rainIntensity = env.rainIntensity;
+    if (env.wiperPhase !== undefined) this.ctx.wiperPhase = env.wiperPhase;
+    if (env.wiperActive !== undefined) this.ctx.wiperActive = env.wiperActive;
+    if (env.turnLeft !== undefined) this.ctx.turnLeft = env.turnLeft;
+    if (env.turnRight !== undefined) this.ctx.turnRight = env.turnRight;
+    if (env.hazard !== undefined) this.ctx.hazard = env.hazard;
+  }
+
+  setCompound(compound: TireCompound): void {
+    this.materials.setCompound(compound);
+  }
+
+  setExtraSwitch(slot: ExtExtraSwitchDef["slot"], on: boolean): void {
+    this.animations.setExtraSwitch(slot, on);
+    this.ctx.extraSwitches[slot] = on;
+  }
+
+  toggleExtraSwitch(slot: ExtExtraSwitchDef["slot"]): boolean {
+    const next = this.animations.toggleExtraSwitch(slot);
+    this.ctx.extraSwitches[slot] = next;
+    return next;
+  }
+
+  getExtraSwitches(): Record<ExtExtraSwitchDef["slot"], boolean> {
+    return this.animations.getExtraSwitches();
+  }
+
+  get has3dWipers(): boolean {
+    return this.animations.has3dWipers || Boolean(this.extFx.windscreen?.has3dWiperClip);
+  }
+
+  getMirrorOverrides(): readonly ExtMirrorConfigEntry[] {
+    return this.displays.getMirrorOverrides();
+  }
+
+  getAudioTweaks(): ExtAudioConfig | null {
+    return this.displays.getAudioTweaks();
+  }
+
+  getOdometerKm(): { mainKm: number; tripKm: number } {
+    return this.displays.getOdometerKm();
+  }
+
+  resetTripOdometer(): void {
+    this.displays.resetTripOdometer();
+  }
+
+  update(telemetry: CarTelemetry, dtSeconds: number): void {
+    const dt = Number.isFinite(dtSeconds) && dtSeconds > 0 ? Math.min(dtSeconds, 0.25) : 1 / 60;
+    this.elapsedS += dt;
+    this.ctx.dtS = dt;
+    this.ctx.nowS = this.elapsedS;
+
+    this.materials.update(telemetry, this.ctx);
+    this.lights.update(telemetry, this.ctx);
+    this.animations.update(telemetry, this.ctx);
+    this.particles.update(telemetry, this.ctx);
+    this.displays.update(telemetry, this.ctx);
+  }
+
+  dispose(): void {
+    this.displays.dispose();
+    this.particles.dispose();
+    this.animations.dispose();
+    this.lights.dispose();
+    this.materials.dispose();
+  }
+}
