@@ -1480,6 +1480,55 @@ def _table_at(table: list[tuple[float, float]] | list[list[float]], x: float) ->
     return float(np.interp(x, [p[0] for p in table], [p[1] for p in table]))
 
 
+def _rate_at(rec: dict[str, Any], x: float) -> float:
+    """A loop's playback rate at `x` rpm: its rate table, or rpm over its root"""
+    return _table_at(rec["rate"], x) if "rate" in rec else x / max(1e-9, float(rec["root"]))
+
+
+def merge_one_pitch_voices(mix: dict[str, Any]) -> dict[str, Any]:
+    """An automatic view (`auto_engine_view`) with the voices of one recording at one pitch made one loop. The event
+    starts them as voices of their own where their sheet ranges differ, so in FMOD their phases fall where they may and
+    their powers add; here every loop plays from the start together, and copies of one recording at one pitch would add
+    as amplitudes (or comb-filter, from different offsets). One loop at their powers' sum (as gain over rpm times gain
+    over throttle, the sum's first singular pair) gives FMOD's level without the copies. The loudest voice keeps its
+    root, rate and offset"""
+    for layer in mix["layers"].values():
+        groups: list[list[dict[str, Any]]] = []
+        for rec in sorted(layer["recordings"], key=lambda r: -r["energy"]):
+            heard = [x for x, g in rec["gain"] if g > 1e-6 and x >= 100.0]
+            for group in groups:
+                lead = group[0]
+                if lead["sample"] == rec["sample"] and heard and all(
+                    abs(_rate_at(rec, x) / max(1e-9, _rate_at(lead, x)) - 1.0) < 0.005 for x in heard
+                ):
+                    group.append(rec)
+                    break
+            else:
+                groups.append([rec])
+        recordings = []
+        for group in groups:
+            if len(group) == 1:
+                recordings.append(group[0])
+                continue
+            xs = sorted({float(x) for r in group for x, _g in r["gain"]})
+            ts = sorted({float(t) for r in group for t, _v in r["throttle"]})
+            power = sum(np.outer([_table_at(r["gain"], x) for x in xs], [_table_at(r["throttle"], t) for t in ts]) ** 2 for r in group)
+            u, sv, vt = np.linalg.svd(np.sqrt(power))
+            gp, sp = np.abs(u[:, 0]) * sv[0], np.abs(vt[0])
+            gx, st = gp * sp.max(), sp / max(1e-12, sp.max())
+            recordings.append({
+                **group[0], "gain": [(x, float(v)) for x, v in zip(xs, gx)], "throttle": _thin([(t, float(v)) for t, v in zip(ts, st)]),
+                "instances": sum(r["instances"] for r in group), "energy": float(np.sum(gx ** 2)),
+            })
+        layer["recordings"] = sorted(recordings, key=lambda r: (r["root"], r["sample"]))
+        total = sum(r["energy"] for r in recordings)
+        layer["blend"] = [
+            (t, float(np.sqrt(sum(r["energy"] * _table_at(r["throttle"], t) ** 2 for r in recordings) / total)) if total > 0 else 0.0)
+            for t, _b in layer["blend"]
+        ]
+    return mix
+
+
 def port_engine_from_bank(
     cfg: dict[str, Any], out_dir: Path, int_bank: LazyBank, ext_bank: LazyBank, ffmpeg: str, manifest: dict[str, Any],
     used_samples: set[str],
@@ -1511,8 +1560,16 @@ def port_engine_from_bank(
     floor: float | None = None
     for view, bank in (("int", int_bank), ("ext", ext_bank)):
         vs = spec[view]
-        # `mix`: the view's mix made already (an automatic port's, auto_engine_view)
-        mix = vs["mix"] if "mix" in vs else bank_engine_view(FmodEventTables(bank.bank_path), vs["event"], vs.get("fixed", {}))
+        # `mix`: the view's mix made already (an automatic port's, auto_engine_view); `auto`: made here as the automatic
+        # port reads the event (tracks that also fade over rpm or distance, loops at their own pitch), at `fixed`, with
+        # one loop for the voices of one recording at one pitch
+        if "mix" in vs:
+            mix = vs["mix"]
+        elif vs.get("auto"):
+            tables = FmodEventTables(bank.bank_path)
+            mix = merge_one_pitch_voices(auto_engine_view(tables, tables.event(vs["event"]), vs.get("fixed", {})))
+        else:
+            mix = bank_engine_view(FmodEventTables(bank.bank_path), vs["event"], vs.get("fixed", {}))
         made: dict[str, list[tuple[dict[str, Any], str, np.ndarray, float]]] = {}
         for layer in ("on", "off"):
             made[layer] = []
