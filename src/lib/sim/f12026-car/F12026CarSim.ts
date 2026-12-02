@@ -1968,7 +1968,8 @@ export class F12026CarSim implements SimulatorCar {
       id === 'chaparral-2d' ||
       id === 'chaparral-2d-67' ||
       id === 'porsche-934-rsr' ||
-      id === 'f1-2007'
+      id === 'f1-2007' ||
+      id === 'ka100'
       ? id
       : 'f12026-car';
   }
@@ -2199,7 +2200,8 @@ export class F12026CarSim implements SimulatorCar {
         v.setPerformanceMode(m);
       }
     }
-    if (patch.brakeBiasPct !== undefined) {
+    // A car braking on its rear axle alone (a kart) has no bias to dial: its own stays
+    if (patch.brakeBiasPct !== undefined && this.config.brakes.front_bias >= 0.05) {
       v.brakeBias = clamp(patch.brakeBiasPct / 100, 0.45, 0.78);
     }
     if (patch.brakeMigrationPct !== undefined) {
