@@ -2,6 +2,7 @@ import type { CarTelemetry } from "@/types/f1";
 import type { DualSenseSettings } from "@/lib/settings/player-settings";
 import { DualSenseFeedback } from "@/lib/sim/dualsense-feedback";
 import { dualSenseAudioHaptics } from "./dualsense-audio-haptics";
+import { dualSenseBtHaptics } from "./dualsense-bt-haptics";
 import { dualSenseHid } from "./webhid-dualsense";
 
 /** How often a wanted but stopped HD haptics synth is tried again without a prompt (ms) */
@@ -35,10 +36,12 @@ export class DualSenseDriver {
   private cycledDuringStart = false;
 
   update(telemetry: CarTelemetry, dtS: number, options: DualSenseDriveOptions): void {
-    const usb = dualSenseHid.transportNow() === "usb";
-    const wantHaptics = options.settings.hdHaptics && usb;
+    const transport = dualSenseHid.transportNow();
+    const usb = transport === "usb";
+    const wantAudioHaptics = options.settings.hdHaptics && usb;
+    const wantBtHaptics = options.settings.hdHaptics && transport === "bluetooth" && dualSenseHid.supportsBtHaptics();
     const state = dualSenseAudioHaptics.getStatus().state;
-    if (!wantHaptics) {
+    if (!wantAudioHaptics) {
       this.gaveUp = false;
       this.wanted = false;
       this.startGen++;
@@ -69,13 +72,29 @@ export class DualSenseDriver {
       // Running: the start in flight through the cycle answered, so nothing is owed a fresh try any more
       if (state !== "starting") this.cycledDuringStart = false;
     }
+
+    if (wantBtHaptics) {
+      if (!dualSenseBtHaptics.running()) dualSenseBtHaptics.start();
+    } else if (dualSenseBtHaptics.running()) {
+      dualSenseBtHaptics.stop();
+    }
+
     if (!dualSenseHid.connected()) return;
-    const hdHaptics = wantHaptics && dualSenseAudioHaptics.running();
+    const usbHd = wantAudioHaptics && dualSenseAudioHaptics.running();
+    const btHd = wantBtHaptics && dualSenseBtHaptics.running();
+    const hdHaptics = usbHd || btHd;
     const frame = this.feedback.frame({ telemetry, dtS, hdHaptics, ...options });
     dualSenseHid.setOutput(frame.output);
-    if (hdHaptics) {
+    if (usbHd) {
       dualSenseAudioHaptics.update(frame.haptics);
       if (frame.shift) dualSenseAudioHaptics.pulse("both", 0.035, 110, 0.5 * options.settings.hapticStrength);
+      if (frame.kerbEdgeL > 0) dualSenseAudioHaptics.pulse("left", 0.032, 62, frame.kerbEdgeL * 0.65 * options.settings.hapticStrength);
+      if (frame.kerbEdgeR > 0) dualSenseAudioHaptics.pulse("right", 0.032, 62, frame.kerbEdgeR * 0.65 * options.settings.hapticStrength);
+    } else if (btHd) {
+      dualSenseBtHaptics.update(frame.haptics);
+      if (frame.shift) dualSenseBtHaptics.pulse("both", 0.035, 110, 0.5 * options.settings.hapticStrength);
+      if (frame.kerbEdgeL > 0) dualSenseBtHaptics.pulse("left", 0.032, 62, frame.kerbEdgeL * 0.65 * options.settings.hapticStrength);
+      if (frame.kerbEdgeR > 0) dualSenseBtHaptics.pulse("right", 0.032, 62, frame.kerbEdgeR * 0.65 * options.settings.hapticStrength);
     }
   }
 
@@ -84,5 +103,6 @@ export class DualSenseDriver {
     this.feedback.reset();
     dualSenseHid.quiet();
     dualSenseAudioHaptics.silence();
+    dualSenseBtHaptics.silence();
   }
 }

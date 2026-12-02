@@ -17,6 +17,9 @@ export interface HapticParams {
   kerbL: number;
   kerbR: number;
   kerbHz: number;
+  /** Directional suspension shock bumps per side (kerb edges, sausage kerbs, road steps) */
+  bumpL: number;
+  bumpR: number;
   /** Rough ground and surface texture per side */
   roughL: number;
   roughR: number;
@@ -41,6 +44,8 @@ export const SILENT_HAPTICS: HapticParams = {
   kerbL: 0,
   kerbR: 0,
   kerbHz: 10,
+  bumpL: 0,
+  bumpR: 0,
   roughL: 0,
   roughR: 0,
   lockL: 0,
@@ -60,13 +65,15 @@ export interface AudioHapticsStatus {
 }
 
 /**
- * The synth, run on the audio thread. Each side mixes: kerb strikes (a short decaying 95 Hz knock per stripe), rough
- * ground (low-passed noise), lock-up judder (a 55 Hz square), wheelspin buzz (an 85 Hz saw), scrub and slide (band
- * noise), the impact thump (40 Hz) and the engine (a sine and its octave). Parameters glide over ~15 ms so a 60 Hz
- * update never steps. Output goes to channels 3 and 4 of the pad; 1 and 2 (its speaker / headset) stay silent.
+ * The synth, run on the audio thread. Each side mixes: phase-locked broadband kerb strikes (a pitch-dropping
+ * 115 → 52 Hz tyre body thump layered with a 215 Hz concrete-edge click, with adaptive decay per strike rate),
+ * directional suspension bumps (58 Hz), rough ground (low-passed noise), lock-up judder (a 55 Hz square), wheelspin
+ * buzz (an 85 Hz saw), scrub and slide (band noise), the impact thump (40 Hz) and the engine (a sine and its octave).
+ * Parameters glide over ~15 ms so a 60 Hz update never steps. Output goes to channels 3 and 4 of the pad; 1 and 2
+ * (its speaker / headset) stay silent.
  */
 export const WORKLET_SOURCE = String.raw`
-const KEYS = ["gain","kerbL","kerbR","kerbHz","roughL","roughR","lockL","lockR","spinL","spinR","scrub","slide","impact","engine","engineHz"];
+const KEYS = ["gain","kerbL","kerbR","kerbHz","bumpL","bumpR","roughL","roughR","lockL","lockR","spinL","spinR","scrub","slide","impact","engine","engineHz"];
 class DualSenseHaptics extends AudioWorkletProcessor {
   constructor() {
     super();
@@ -75,8 +82,10 @@ class DualSenseHaptics extends AudioWorkletProcessor {
     for (const k of KEYS) { this.target[k] = 0; this.cur[k] = 0; }
     this.target.kerbHz = this.cur.kerbHz = 10;
     this.target.engineHz = this.cur.engineHz = 40;
-    this.ph = { kerbL: 0, kerbR: 0.37, knock: 0, lock: 0, spin: 0, thump: 0, eng: 0 };
+    this.ph = { kerbL: 0, kerbR: 0.37, strikeL: 0, strikeR: 0, clickL: 0, clickR: 0, bump: 0, lock: 0, spin: 0, thump: 0, eng: 0 };
     this.knockL = 0; this.knockR = 0;
+    this.clickL = 0; this.clickR = 0;
+    this.kerbWasL = false; this.kerbWasR = false;
     this.lp = [0, 0, 0, 0, 0, 0];
     this.pulses = [];
     this.seed = 22222;
@@ -100,14 +109,37 @@ class DualSenseHaptics extends AudioWorkletProcessor {
     const TAU = Math.PI * 2;
     for (let i = 0; i < n; i++) {
       for (const k of KEYS) c[k] += (t[k] - c[k]) * glide;
-      // Kerb stripes: each wrap of the stripe phase starts a decaying knock on that side
-      const kr = Math.max(1, c.kerbHz) * dt;
-      ph.kerbL += kr; if (ph.kerbL >= 1) { ph.kerbL -= 1; if (c.kerbL > 0.01) this.knockL = 1; }
-      ph.kerbR += kr; if (ph.kerbR >= 1) { ph.kerbR -= 1; if (c.kerbR > 0.01) this.knockR = 1; }
-      const knockDecay = Math.exp(-dt / 0.024);
-      this.knockL *= knockDecay; this.knockR *= knockDecay;
-      ph.knock = (ph.knock + 95 * dt) % 1;
-      const knock = Math.sin(TAU * ph.knock) * 2.2;
+      // Broadband phase-locked kerb ridges: immediate onset strike + adaptive decay so fast kerbs stay crisp
+      const kHz = Math.max(6, c.kerbHz);
+      const kr = kHz * dt;
+      const onL = c.kerbL > 0.01, onR = c.kerbR > 0.01;
+      ph.kerbL += kr;
+      if ((onL && !this.kerbWasL) || ph.kerbL >= 1) {
+        if (ph.kerbL >= 1) ph.kerbL -= 1;
+        if (onL) { this.knockL = 1; this.clickL = 1; ph.strikeL = 0; ph.clickL = 0; }
+      }
+      ph.kerbR += kr;
+      if ((onR && !this.kerbWasR) || ph.kerbR >= 1) {
+        if (ph.kerbR >= 1) ph.kerbR -= 1;
+        if (onR) { this.knockR = 1; this.clickR = 1; ph.strikeR = 0; ph.clickR = 0; }
+      }
+      this.kerbWasL = onL; this.kerbWasR = onR;
+      const periodS = 1 / kHz;
+      const bodyDecay = Math.exp(-dt / Math.min(0.026, Math.max(0.009, periodS * 0.42)));
+      const clickDecay = Math.exp(-dt / Math.min(0.007, Math.max(0.003, periodS * 0.14)));
+      this.knockL *= bodyDecay; this.knockR *= bodyDecay;
+      this.clickL *= clickDecay; this.clickR *= clickDecay;
+      ph.strikeL = (ph.strikeL + (52 + 63 * this.knockL) * dt) % 1;
+      ph.strikeR = (ph.strikeR + (52 + 63 * this.knockR) * dt) % 1;
+      ph.clickL = (ph.clickL + 215 * dt) % 1;
+      ph.clickR = (ph.clickR + 215 * dt) % 1;
+      const kerbSigL = this.knockL * Math.sin(TAU * ph.strikeL) * 2.35
+        + this.clickL * (Math.sin(TAU * ph.clickL) + 0.35 * Math.sin(TAU * 2 * ph.clickL)) * 1.35;
+      const kerbSigR = this.knockR * Math.sin(TAU * ph.strikeR) * 2.35
+        + this.clickR * (Math.sin(TAU * ph.clickR) + 0.35 * Math.sin(TAU * 2 * ph.clickR)) * 1.35;
+      // Directional suspension bumps (58 Hz)
+      ph.bump = (ph.bump + 58 * dt) % 1;
+      const bumpW = Math.sin(TAU * ph.bump) * 0.95;
       // Noise bands: rough ground (~60 Hz), scrub / slide (~180 Hz), one pole pair per side
       const wn1 = this.noise(), wn2 = this.noise();
       const aLow = 1 - Math.exp(-TAU * 60 * dt), aMid = 1 - Math.exp(-TAU * 180 * dt);
@@ -126,9 +158,9 @@ class DualSenseHaptics extends AudioWorkletProcessor {
       const eng = Math.sin(TAU * ph.eng) * 0.7 + Math.sin(TAU * 2 * ph.eng) * 0.3;
       const common = c.impact * thump + c.engine * eng;
       const g = c.gain;
-      let l = g * (common + c.kerbL * this.knockL * knock + c.roughL * roughNL + c.lockL * lockW + c.spinL * spinW
+      let l = g * (common + c.kerbL * kerbSigL + c.bumpL * bumpW + c.roughL * roughNL + c.lockL * lockW + c.spinL * spinW
         + (c.scrub * 0.6 + c.slide) * bandL);
-      let r = g * (common + c.kerbR * this.knockR * knock + c.roughR * roughNR + c.lockR * lockW + c.spinR * spinW
+      let r = g * (common + c.kerbR * kerbSigR + c.bumpR * bumpW + c.roughR * roughNR + c.lockR * lockW + c.spinR * spinW
         + (c.scrub * 0.6 + c.slide) * bandR);
       // One-off pulses carry their own level, so a Test plays out of the car too (where the gain is 0)
       for (let p = this.pulses.length - 1; p >= 0; p--) {

@@ -221,19 +221,23 @@ export interface PadTuning extends DeviceAssistTuning, PadPedalTuning {
 export type DualSenseLightbar = "revs" | "driver" | "off";
 
 export interface DualSenseSettings {
-  /** Brake and throttle resistance, with ABS, lock-up, wheelspin and traction control felt in L2 / R2 */
+  /** Brake and throttle resistance, with ABS, lock-up, wheelspin, shifts and limiter felt in L2 / R2 */
   adaptiveTriggers: boolean;
   /** Trigger resistance and vibration 0..1 */
   triggerStrength: number;
-  /** Rumble emulation strength 0..1.5 (Bluetooth, or USB with HD haptics off) */
+  /** Optional firm threshold-braking step near upper L2 travel (useful with ABS off) */
+  brakeThresholdWall: boolean;
+  /** Rumble emulation strength 0..1.5 (Bluetooth without 0x32 haptics, or USB with HD haptics off) */
   rumbleStrength: number;
-  /** HD haptics through the pad's USB audio (asks the browser to list audio devices once) */
+  /** HD haptics through USB audio or Bluetooth 0x32 (USB asks the browser to list audio devices once) */
   hdHaptics: boolean;
   /** HD haptics level 0..1.5 */
   hapticStrength: number;
   /** Engine vibration in the HD haptics 0..1 */
   engineHaptics: number;
   lightbar: DualSenseLightbar;
+  /** Lightbar and player-LED brightness 0.2..1 */
+  ledBrightness: number;
   /** The five player LEDs as rev lights */
   revLeds: boolean;
   /** Gyro steering: tilt the pad like a steering wheel, alongside the stick (WebHID only; the DualShock 4's too) */
@@ -249,11 +253,13 @@ export const DUALSENSE_LIGHTBAR_MODES = ["revs", "driver", "off"] as const satis
 export const DEFAULT_DUALSENSE_SETTINGS: DualSenseSettings = {
   adaptiveTriggers: true,
   triggerStrength: 0.6,
+  brakeThresholdWall: false,
   rumbleStrength: 1,
   hdHaptics: false,
   hapticStrength: 1,
   engineHaptics: 0.3,
   lightbar: "revs",
+  ledBrightness: 1,
   revLeds: true,
   gyroSteer: false,
   gyroLockDeg: 35,
@@ -952,11 +958,13 @@ function parseDualSense(v: unknown): DualSenseSettings {
   return {
     adaptiveTriggers: bool(v.adaptiveTriggers, d.adaptiveTriggers),
     triggerStrength: num(v.triggerStrength, 0, 1, d.triggerStrength),
+    brakeThresholdWall: bool(v.brakeThresholdWall, d.brakeThresholdWall),
     rumbleStrength: num(v.rumbleStrength, 0, 1.5, d.rumbleStrength),
     hdHaptics: bool(v.hdHaptics, d.hdHaptics),
     hapticStrength: num(v.hapticStrength, 0, 1.5, d.hapticStrength),
     engineHaptics: num(v.engineHaptics, 0, 1, d.engineHaptics),
     lightbar: oneOf(v.lightbar, DUALSENSE_LIGHTBAR_MODES, d.lightbar),
+    ledBrightness: num(v.ledBrightness, 0.2, 1, d.ledBrightness),
     revLeds: bool(v.revLeds, d.revLeds),
     gyroSteer: bool(v.gyroSteer, d.gyroSteer),
     gyroLockDeg: num(v.gyroLockDeg, GYRO_LOCK_MIN_DEG, GYRO_LOCK_MAX_DEG, d.gyroLockDeg),
