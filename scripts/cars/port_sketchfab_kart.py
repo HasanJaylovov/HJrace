@@ -238,7 +238,8 @@ def port(src_path, dst_path, driver_path=None):
     # 1.8 m kart
     cameras = {
         'cockpit': {'pos': [0.0, round(sy + 0.43, 3), round(sz - 0.37, 3)], 'pitchDeg': -9, 'fov': 64},
-        'tcam': {'pos': [0.0, round(sy + 0.72, 3), round(sz - 0.6, 3)], 'pitchDeg': -12, 'fov': 60},
+        # High over the driver's helmet (its top about 1.07 m up), looking down the track past it
+        'tcam': {'pos': [0.0, round(sy + 1.03, 3), round(sz - 1.0, 3)], 'pitchDeg': -14, 'fov': 62},
         'dash': {'pos': [0.0, round(sy + 0.12, 3), round(sz + 0.12, 3)], 'pitchDeg': -4, 'fov': 62},
         'bumper': {'pos': [0.0, 0.22, round(lf[2] + 0.42, 3)], 'pitchDeg': -2, 'fov': 64},
         'nearChase': {'pos': [0.0, 1.15, round(lr[2] - 2.6, 3)], 'pitchDeg': -11, 'fov': 60},
@@ -267,7 +268,11 @@ def port(src_path, dst_path, driver_path=None):
         kids.append(driver)
         # The cockpit view from the driver's eyes, as the F1 car had it from the same head
         eye = posed['eye']
-        cameras['cockpit'] = {'pos': [0.0, round(float(eye[1]), 3), round(float(eye[2]), 3)], 'pitchDeg': -8, 'fov': 64}
+        # Looking well down: the wheel is 0.5 m under a kart driver's eyes, and the nose and wheel top only come into
+        # view past 20 degrees down
+        cameras['cockpit'] = {'pos': [0.0, round(float(eye[1]), 3), round(float(eye[2]), 3)], 'pitchDeg': -22, 'fov': 72}
+        # Beside the helmet over the right shoulder (the rig's own, behind the eye, is inside the upright head)
+        cameras['shoulder'] = {'pos': [-0.22, round(float(eye[1]) + 0.07, 3), round(float(eye[2]) - 0.15, 3)], 'pitchDeg': -8, 'fov': 66}
         source['driver'] = 'F1 2007 by Cimmerian Iter (https://www.gtplanet.net/forum/members/kakauiyt.314068/), used with permission'
     car = writer.add_node('CAR', children=kids, extras=extras)
     writer.j['scenes'][0]['nodes'] = [car]
