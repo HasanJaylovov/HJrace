@@ -136,9 +136,15 @@ const LUMA = vec3(0.2126, 0.7152, 0.0722);
 /**
  * postprocessing's mipmap bloom (threshold 1.1, smoothing 0.1, intensity 0.4, radius 0.7) as BloomNode values: fitted
  * to the WebGL glow's falloff round small red, white and very bright emitters (within a few 8-bit levels out to 80 px
- * at 1080p). BloomNode's radius weights its wider mips, unlike postprocessing's, hence 0 here
+ * at 1080p). BloomNode's radius weights its wider mips, unlike postprocessing's, hence 0 here.
+ *
+ * `inputCap`: the luminance a pixel brings into the bloom at most. The sun's disk (up to ~360 in the scene, the same
+ * on both renderers) spread far wider through BloomNode's mips than through WebGL's: into a low sun the glow and the
+ * lens dirt it lights covered the car's halo, wheels and wings in white (the car region's mean 85 on Ultra, 52 on
+ * High). Capped at 12 they come to High's, the blown share at or under it; the small lights the glow is fitted to stay
+ * under the cap (the rear rain light ~2, the circuit lamps at night 5-6) and keep their glow.
  */
-const BLOOM = { strength: 0.13, radius: 0, threshold: 1.1, smoothWidth: 0.1 } as const;
+const BLOOM = { strength: 0.13, radius: 0, threshold: 1.1, smoothWidth: 0.1, inputCap: 12 } as const;
 
 /**
  * A stage on the scene's HDR image before bloom and tone mapping: scene colour and depth in, an image out (the
@@ -407,6 +413,14 @@ const SSGI = { scale: 0.5, slices: 2, steps: 8, radiusM: 4, thicknessM: 0.8, int
 const ULTRA_AO = { radiusM: 2.4, power: 3.2 } as const;
 /** The scene pass's albedo output, for the bounce light */
 const ALBEDO_MRT = "lcAlbedo";
+
+/**
+ * postprocessing's screen blend (BlendFunction.SCREEN, which WebGL's bloom is composited with): dst + src -
+ * min(dst x src, 1), next to nothing added over a pixel already bright. Ultra's bloom and the lens light drawn from it
+ * go on the image so; added, they lifted sunlit bodywork and sky over WebGL's
+ */
+const screenBlend = (dst: THREE.Node<"vec3">, src: THREE.Node<"vec3">): THREE.Node<"vec3"> =>
+  dst.add(src).sub(min(dst.mul(src), vec3(1.0))) as unknown as THREE.Node<"vec3">;
 
 /** A procedural lens dirt (soft smudges and specks, denser at the edges), made once */
 let dirtTexture: THREE.CanvasTexture | null = null;
@@ -1507,11 +1521,14 @@ export function createWebGPUPostFx(
     let color: N = seen;
     if (quality.bloom) {
       // A NaN or infinite pixel gives no bloom: the blur spread one into black blocks round the car (#161, #244)
-      const b = bloom(vec4(finiteRgb(hdr.rgb as unknown as THREE.Node<"vec3">), 1.0), bloomValues.strength, bloomValues.radius, bloomValues.threshold);
+      // The sun's disk held to BLOOM.inputCap: its glow no wider than WebGL's
+      const bloomIn = finiteRgb(hdr.rgb as unknown as THREE.Node<"vec3">).toVar();
+      const capped = bloomIn.mul(min(float(BLOOM.inputCap).div(max(dot(bloomIn, LUMA), 1e-4)), 1.0));
+      const b = bloom(vec4(capped, 1.0), bloomValues.strength, bloomValues.radius, bloomValues.threshold);
       b.smoothWidth = bloomValues.smoothWidth;
       pinSize(b, chain);
       chain.bloom = b;
-      color = vec4(seen.rgb.add(b.rgb), 1.0);
+      color = vec4(screenBlend(seen.rgb as unknown as THREE.Node<"vec3">, b.rgb as unknown as THREE.Node<"vec3">), 1.0);
       if (has.has("lens")) {
         // Ghosts of the lights through the middle, softened; dirt on the lens lit by the bloom; a sideways streak. Each
         // reads the texture its input already draws (the bloom's, the ghosts'): handed the node, three took a full-size
@@ -1544,7 +1561,8 @@ export function createWebGPUPostFx(
           .mul(LENS.flare)
           .add(dirt.rgb)
           .add((streak as unknown as N).rgb.mul(vec3(0.75, 0.85, 1.0)).mul(LENS.streak));
-        color = vec4(color.rgb.add(lensGate.greaterThan(0.5).select(flare, vec3(0))), 1.0);
+        const lensLight = lensGate.greaterThan(0.5).select(flare, vec3(0)) as unknown as THREE.Node<"vec3">;
+        color = vec4(screenBlend(color.rgb as unknown as THREE.Node<"vec3">, lensLight), 1.0);
       }
     }
     let exposure = toneMappingExposure as unknown as N;
