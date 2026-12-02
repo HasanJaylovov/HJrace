@@ -41,7 +41,7 @@ import {
   parseBoardFilterPrefs,
   saveBoardFilterPrefs,
 } from '../../src/lib/net/board-client';
-import { VEHICLE_MODEL_IDS } from '../../src/types/f1';
+import { VEHICLE_MODEL_IDS, type VehicleModelId } from '../../src/types/f1';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { handleApi } from '../../cloudflare/api/index';
@@ -64,7 +64,7 @@ import { challengeOf } from '../../src/lib/net/board-queue';
 import { factoryTuner, putFactoryTuner, putFixedAero, runsFixedSetup, timeTrialRulesFor, weeklyTimeOfDay, weekTimeHeld } from '../../src/lib/sim/time-trial';
 import { holdTimeTrialSettings, timeTrialConditions, timeTrialLockOf } from '../../src/lib/sim/time-trial-lock';
 import { DEFAULT_SESSION_CONDITIONS, TIME_OF_DAY_HOURS, WeatherState } from '../../src/lib/sim/weather';
-import { targetAfterUpload, trialLapMiss, trialUploadOf } from '../../src/lib/net/challenge-upload';
+import { targetAfterUpload, trialLapMiss, trialUploadOf, TRIAL_BOARD_OFF, TRIAL_LAP_AUTOPILOT, TRIAL_LAP_LIMITS, TRIAL_LAP_WALL, trialLapSkipped, trialOfLap } from '../../src/lib/net/challenge-upload';
 import { DEFAULT_PLAYER_SETTINGS } from '../../src/lib/settings/player-settings';
 import type { LiveTunerPatch, LiveTunerState } from '../../src/types/f1';
 import type { SimulatorCar } from '../../src/lib/sim/simulator-car';
@@ -1347,7 +1347,7 @@ async function main(): Promise<void> {
       plausibility.length >= 5 && untranslated.length === 0,
       `${plausibility.length} reasons; ${untranslated.join(' | ')}`,
     );
-    const sources = ['src/lib/net/leaderboard.ts', 'cloudflare/api/board.ts', 'cloudflare/api/index.ts', 'cloudflare/api/lap-check.ts', 'src/lib/net/name-filter.ts', 'src/lib/net/weekly-challenge.ts', 'src/lib/sim/lap-plausibility.ts']
+    const sources = ['src/lib/net/leaderboard.ts', 'src/lib/net/challenge-upload.ts', 'cloudflare/api/board.ts', 'cloudflare/api/index.ts', 'cloudflare/api/lap-check.ts', 'src/lib/net/name-filter.ts', 'src/lib/net/weekly-challenge.ts', 'src/lib/sim/lap-plausibility.ts']
       .map((f) => readFileSync(join(process.cwd(), f), 'utf8'))
       .join('\n');
     const stale = Object.keys(BOARD_SENTENCES).filter((s) => !sources.includes(s));
@@ -1656,6 +1656,43 @@ async function main(): Promise<void> {
         t2.bestMs === 59_900 && t2.leaderMs === 59_900 && t2.rank === 1 && t2.permanent === true &&
         t3.gapAboveMs === 120,
       JSON.stringify({ t0, t1, t2, t3 })
+    );
+  }
+
+  {
+    // #9: a clean-looking lap of the weekly left the time trial panel at "no time" without a word. Each lap that is
+    // never sent now says why, in words the panel has in every language
+    const clean = { valid: true, wallContact: false, autopilot: false };
+    const said = [
+      trialLapSkipped({ ...clean, valid: false }, false),
+      trialLapSkipped({ ...clean, valid: false, wallContact: true }, false),
+      trialLapSkipped({ ...clean, autopilot: true }, false),
+      trialLapSkipped(clean, true),
+    ];
+    const reasons = said.map((u) => (u && u.state === 'notEligible' ? u.reason : ''));
+    const chang = { trackId: 'chang', vehicle: 'mtr-496r' as VehicleModelId };
+    check(
+      'time trial: a lap that is never sent says why (track limits, the wall, the autopilot, mod content), a clean one goes on',
+      reasons[0] === TRIAL_LAP_LIMITS && reasons[1] === TRIAL_LAP_WALL && reasons[2] === TRIAL_LAP_AUTOPILOT && reasons[3] === MOD_LAP &&
+        trialLapSkipped(clean, false) === null &&
+        [...reasons, TRIAL_BOARD_OFF].every((r) => Object.hasOwn(BOARD_SENTENCES, r)),
+      JSON.stringify(said)
+    );
+    check(
+      'time trial: a lap belongs to the trial driven on its circuit in its car only',
+      trialOfLap(chang, { trackId: 'chang', vehicle: 'mtr-496r' as VehicleModelId }) === chang &&
+        trialOfLap(chang, { trackId: 'chang', vehicle: 'lc26' as VehicleModelId }) === null &&
+        trialOfLap(chang, { trackId: 'vir', vehicle: 'mtr-496r' as VehicleModelId }) === null &&
+        trialOfLap(null, { trackId: 'chang', vehicle: 'mtr-496r' as VehicleModelId }) === null
+    );
+    // The silent returns in the lap's path each tell the panel now (LibreCorsaSimulator.tsx onLapCompleted)
+    const sim = readFileSync(join(process.cwd(), 'src/components/LibreCorsaSimulator.tsx'), 'utf8');
+    check(
+      'time trial: not faster, a board that is off and a failed save each reach the panel',
+      sim.includes('return tell?.({ state: "notFaster" })') &&
+        sim.includes('return tell?.({ state: "failed", reason: TRIAL_BOARD_OFF, waiting: false })') &&
+        sim.includes('if (lapTrial && skipped) showTrialUpload(lapTrial.id, recording, skipped)') &&
+        sim.includes('if (lapTrial && !skipped) showTrialUpload(lapTrial.id, recording, { state: "failed", reason: null, waiting: false })')
     );
   }
 

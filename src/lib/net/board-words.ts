@@ -54,6 +54,10 @@ export const BOARD_SENTENCES: Readonly<Record<string, MessageKey>> = {
   "Too many requests": "game.board.errors.tooManyRequests",
   "Origin not allowed": "game.board.errors.originRefused",
   "Not faster than your best lap": "game.board.errors.notFaster",
+  // A time trial lap that never went to the board (challenge-upload.ts): the time trial panel says why
+  "This lap broke the track limits": "game.board.errors.trialLimits",
+  "This lap was deleted for hitting the wall": "game.board.errors.trialWall",
+  "The autopilot drove part of this lap": "game.board.errors.trialAutopilot",
   // Any other refusal of a lap (a check the game's own should have caught): leaderboard.ts LAP_REFUSED
   "The online board refused this lap": "game.board.errors.refused",
 };

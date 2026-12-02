@@ -172,7 +172,10 @@
       "tooManyRequests": "Too many requests, try again later",
       "originRefused": "The online boards don't take laps from this copy of the game. Play on librecorsa.org or update the app",
       "notFaster": "Not faster than your best lap",
-      "refused": "The online board refused this lap"
+      "refused": "The online board refused this lap",
+      "trialLimits": "This lap broke the track limits",
+      "trialWall": "This lap was deleted for hitting the wall",
+      "trialAutopilot": "The autopilot drove part of this lap"
     }
   },
   "badges": {

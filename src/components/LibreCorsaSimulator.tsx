@@ -83,7 +83,7 @@ import { countUsageLap, useUsageCounter } from "@/lib/net/use-usage-counter"; //
 import { timeTrialRulesFor, type TimeTrialRules } from "@/lib/sim/time-trial";
 import { holdTimeTrialSettings, timeTrialConditions, timeTrialLockOf } from "@/lib/sim/time-trial-lock";
 import { challengeTarget, type ChallengeTarget } from "@/lib/net/challenge-target";
-import { targetAfterUpload, trialLapMiss, trialUploadOf, type TrialUploadState } from "@/lib/net/challenge-upload";
+import { TRIAL_BOARD_OFF, targetAfterUpload, trialLapMiss, trialLapSkipped, trialOfLap, trialUploadOf, type TrialUploadState } from "@/lib/net/challenge-upload";
 import { flyingLapKeyLabel } from "@/lib/input/flying-lap-key";
 import { isTouchDevice, resetTouchInput } from "@/lib/input/touch-input";
 import { parseTiltZero } from "@/lib/input/tilt-steer";
@@ -1463,6 +1463,10 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       }
       // A new lap of the time trial: the last one's upload line has said its piece (a faster lap brings its own)
       if (activeTrialRef.current) setTrialUpload(null);
+      // A lap of the time trial that is never sent says why on its panel (#9)
+      const lapTrial = trialOfLap(activeTrialRef.current, recording);
+      const skipped = lapTrial ? trialLapSkipped(summary, Boolean(carById(carIdRef.current).mod) || !lapGoesOnBoards(recording)) : null;
+      if (lapTrial && skipped) showTrialUpload(lapTrial.id, recording, skipped);
       // Every lap the player drove counts towards the circuit's laps driven, a cut one too
       if (!summary.autopilot) countUsageLap();
       if (!summary.valid || summary.autopilot) return;
@@ -1497,8 +1501,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
           const preferredEvent = session?.getSnapshot().timeTrial?.eventId;
           // A lap of the time trial being driven: the time trial panel says what became of it. One that missed the
           // trial's rules says which (the board's own check), and still goes up on the open board as any lap does
-          const trial = activeTrialRef.current;
-          const forTrial = trial !== null && recording.trackId === trial.trackId && recording.vehicle === trial.vehicle ? trial : null;
+          const forTrial = lapTrial;
           const trialMiss = forTrial ? trialLapMiss(recording, forTrial, Date.now()) : null;
           const tell = forTrial && !trialMiss ? (upload: TrialUploadState) => showTrialUpload(forTrial.id, recording, upload) : null;
           if (forTrial && trialMiss) showTrialUpload(forTrial.id, recording, { state: "notEligible", reason: trialMiss });
@@ -1507,10 +1510,10 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
           const board = boardKeyOf(recording);
           const boardBest = board ? loadBoardBest(board) : null;
           const beatsBoard = board !== null && (boardBest === null || recording.lapTimeMs < boardBest);
-          if (!beatsBoard && !(week && (weekBest === null || recording.lapTimeMs < weekBest))) return;
+          if (!beatsBoard && !(week && (weekBest === null || recording.lapTimeMs < weekBest))) return tell?.({ state: "notFaster" });
           const profile = settingsRef.current.profile;
           // Only a board that said it is off keeps a lap here; one that hasn't answered yet is tried
-          if (boardStateRef.current === "off") return;
+          if (boardStateRef.current === "off") return tell?.({ state: "failed", reason: TRIAL_BOARD_OFF, waiting: false });
           // Automatic posting off is the player's choice, not a rule the lap missed: the panel offers Post
           if (!profile.autoUpload) return tell?.({ state: "autoOff" });
           const shown = () => submitReq === submitReqRef.current;
@@ -1541,7 +1544,9 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
             waitingCardRef.current = res.unreachable ? { req: submitReq, recordedAt: recording.recordedAt } : null;
           });
         })
-        .catch(() => {});
+        .catch(() => {
+          if (lapTrial && !skipped) showTrialUpload(lapTrial.id, recording, { state: "failed", reason: null, waiting: false });
+        });
     },
     [session, refreshLeaderboard, postLapAs, showTrialUpload, noteTrialAnswer]
   );

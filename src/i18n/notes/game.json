@@ -554,5 +554,8 @@
   "board.errors.tooManyRequests": "The server's answer when one player asks the boards for too much in a short time.",
   "board.errors.originRefused": "On the lap card: the server refused a lap sent from a page or app it doesn't know (an old desktop app, a copy of the site). librecorsa.org is the site's address, keep it as is.",
   "board.errors.notFaster": "On the lap card: the lap wasn't sent because the player's best on this board is already faster.",
-  "board.errors.refused": "On the lap card: the server refused the lap for a reason the game has no words for (a rare technical check). Short."
+  "board.errors.refused": "On the lap card: the server refused the lap for a reason the game has no words for (a rare technical check). Short.",
+  "board.errors.trialLimits": "On the time trial panel after \"Not eligible:\": the lap went off the track limits, so it doesn't count for the time trial.",
+  "board.errors.trialWall": "On the time trial panel after \"Not eligible:\": the lap was deleted because the car touched a barrier.",
+  "board.errors.trialAutopilot": "On the time trial panel after \"Not eligible:\": the racing-line autopilot drove some of the lap, so it can't count."
 }
