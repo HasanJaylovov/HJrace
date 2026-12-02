@@ -36,6 +36,7 @@ import { createBmwM1ProcarSim } from "../../src/lib/sim/classic/BmwM1ProcarSim";
 import { createChaparral2d67Sim, createChaparral2dSim } from "../../src/lib/sim/classic/Chaparral2dSim";
 import { createPorsche934RsrSim } from "../../src/lib/sim/classic/Porsche934RsrSim";
 import { createF12007Sim } from "../../src/lib/sim/f1-2007/F12007Sim";
+import { createBmwM6Gt3Sim } from "../../src/lib/sim/gt3/BmwM6Gt3Sim";
 import { createVwSciroccoSim } from "../../src/lib/sim/road/VwSciroccoSim";
 
 const RECORD = process.env.VERIFY_TC_RECORD === "1";
@@ -65,6 +66,7 @@ const MAKERS: Record<VehicleModelId, (t: BuiltTrackData) => F12026CarSim> = {
   "chaparral-2d-67": (t) => createChaparral2d67Sim(t),
   "porsche-934-rsr": (t) => createPorsche934RsrSim(t),
   "f1-2007": (t) => createF12007Sim(t),
+  "bmw-m6-gt3": (t) => createBmwM6Gt3Sim(t),
 };
 const MODELS = Object.keys(MAKERS) as VehicleModelId[];
 
@@ -176,6 +178,8 @@ const BASELINE: Record<VehicleModelId, { hiSum: number; t100: number }> = {
   "chaparral-2d-67": { hiSum: NaN, t100: NaN },
   "porsche-934-rsr": { hiSum: NaN, t100: 5.083333333333376 },
   "f1-2007": { hiSum: 126.03341810994762, t100: 2.774999999999993 },
+  // Not on bbf3d84c: recorded with TC from standstill, whose law above 40 km/h is the one the trace checks
+  "bmw-m6-gt3": { hiSum: 207.30537512404769, t100: 3.4999999999999902 },
 };
 
 if (RECORD) {
