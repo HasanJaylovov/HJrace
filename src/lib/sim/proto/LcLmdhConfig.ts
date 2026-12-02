@@ -566,6 +566,9 @@ const AERO: AeroData = {
   drsTransitionS: 0.25,
   drsCloseThrottle: 0.5,
   airDensity: 1.225,
+  // Mandatory dorsal shark fin + tall rear endplates give strong rear-biased weathercock stability [est]
+  sideForceSlopeArea: 3.4,
+  sideForcePosZ: -0.68,
 };
 
 /** 29/71-18 front and 34/71-18 rear on 18 in rims (Art. 12.3.3, 12.5.2) [spec], at the size the body's own are */

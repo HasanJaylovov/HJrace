@@ -528,6 +528,9 @@ const AERO: AeroData = {
   drsTransitionS: 0.25,
   drsCloseThrottle: 0.5,
   airDensity: 1.225,
+  // Prototype dorsal fin + rear endplates provide rear-biased aerodynamic yaw stability [est]
+  sideForceSlopeArea: 3.2,
+  sideForcePosZ: -0.62,
 };
 
 /**

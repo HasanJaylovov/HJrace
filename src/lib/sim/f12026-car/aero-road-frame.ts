@@ -1,11 +1,17 @@
 /**
- * Road-frame aerodynamic clearance, road-relative roll, and road-normal strut projection helpers
+ * Road-frame aerodynamic clearance, road-relative roll, road-normal strut projection,
+ * aerodynamic side force / weathercock yaw moment, and convective unsteady flow lag helpers
  * for `VehiclePhysics`.
  *
  * Kept out of `VehiclePhysics.ts` so the core vehicle loop stays thin and modular. All hot-path functions
  * are zero-allocation and reduce bit-identically to flat-ground expressions when the road normal is (0, 1, 0).
+ *
+ * References:
+ * - Milliken & Milliken, *Race Car Vehicle Dynamics* (Ch. 11–12, aerodynamic forces & yaw stability)
+ * - Katz, *Race Car Aerodynamics* (ground effect, crosswind side force & fin stability)
  */
 import * as THREE from 'three';
+import type { AeroData, ChassisData } from './F12026CarConfig';
 
 export interface Vec3Like {
   readonly x: number;
@@ -17,6 +23,30 @@ export interface WheelRoadContact {
   readonly grounded: boolean;
   readonly hardpointWorld: Vec3Like;
   readonly ground: { readonly nx: number; readonly ny: number; readonly nz: number };
+}
+
+export interface AeroSideForceParams {
+  /** d(Cy·A)/dβ at small aerodynamic sideslip (m²/rad) */
+  readonly slopeArea: number;
+  /** Longitudinal centre of pressure of side force from CG in body frame (m, + forward, − rearward) */
+  readonly posZ: number;
+  /** Vertical centre of pressure of side force above CG in body frame (m) */
+  readonly posY: number;
+}
+
+export interface WingAeroLagState {
+  /** Whether coefficients have been seeded from the first evaluation after reset */
+  initialized: boolean;
+  /** First-order lagged downforce area CL·A per wing element (m²) */
+  readonly wingClA: Float64Array;
+  /** First-order lagged bodywork front-axle lift area CL·A (m²) */
+  bodyFrontClA: number;
+  /** First-order lagged bodywork rear-axle lift area CL·A (m²) */
+  bodyRearClA: number;
+  /** First-order lagged total drag area CD·A (m²) */
+  dragCdA: number;
+  /** First-order lagged drag-area vertical moment Σ(CD·A·y) (m³) */
+  dragMomentCdAY: number;
 }
 
 const clamp = (v: number, lo: number, hi: number): number => (v < lo ? lo : v > hi ? hi : v);
@@ -119,4 +149,96 @@ export function roadNormalStrutScale(
   if (!grounded || (g.nx === 0 && g.nz === 0 && g.ny === 1)) return 1 / upY;
   const eyDotG = Math.max(0.3, ey.x * g.nx + ey.y * g.ny + ey.z * g.nz);
   return g.ny / eyDotG;
+}
+
+/**
+ * Resolves aerodynamic side-force slope area `d(Cy·A)/dβ` and centre-of-pressure position from `AeroData`
+ * and `ChassisData`. Explicit config fields win; otherwise derives physically scaled defaults from wheelbase,
+ * bodywork drag area, and wing/floor layout so every vehicle responds realistically to crosswinds and yaw.
+ */
+export function resolveAeroSideForceParams(aero: AeroData, chassis: ChassisData): AeroSideForceParams {
+  const L = chassis.wheelbase;
+  const hasRearWing = aero.wings.some((w) => w.name === 'REAR_WING');
+  const hasFloor = Boolean(aero.rhMap) || aero.wings.some((w) => w.name === 'VENTURI_FLOOR');
+  const dragRef = aero.rhMap ? aero.rhMap.cdA : aero.drag > 0 ? aero.drag : 0.85;
+  const defaultSlopeArea = clamp(0.75 * L + 0.45 * dragRef, 1.8, 3.6);
+  // Cars with a rear wing + underfloor (GT3, open-wheel, prototypes) carry a rear-biased side CoP (weathercock stability);
+  // wingless road cars sit closer to the CG.
+  const defaultPosZ = hasRearWing && hasFloor ? -0.15 * L : hasRearWing ? -0.11 * L : -0.06 * L;
+  const slopeArea = aero.sideForceSlopeArea !== undefined ? Math.max(0, aero.sideForceSlopeArea) : defaultSlopeArea;
+  const posZ = aero.sideForcePosZ !== undefined ? aero.sideForcePosZ : defaultPosZ;
+  const posY = aero.dragCentreY !== undefined ? Math.min(0.25, Math.max(-0.1, aero.dragCentreY * 0.5)) : 0;
+  return { slopeArea, posZ, posY };
+}
+
+/**
+ * Computes aerodynamic side force along body `_ex` from crosswind / sideslip and local yaw rate at the side
+ * centre of pressure `(0, posY, posZ)` (Milliken RCVD Ch. 11–12).
+ *
+ * Returns the signed side-force magnitude along body `_ex` (N), and writes the world-space force vector into
+ * `outForce`. Applying `outForce` at `(0, posY, posZ)` simultaneously produces lateral crosswind/sideslip
+ * force and weathercock yaw moment `τ_y = posZ · F_side` (restoring & yaw-damping when `posZ < 0`).
+ */
+export function evaluateAeroSideForce(
+  air: Vec3Like,
+  omega: Vec3Like,
+  ex: Vec3Like,
+  ey: Vec3Like,
+  ez: Vec3Like,
+  airDensity: number,
+  params: AeroSideForceParams,
+  outForce: THREE.Vector3
+): number {
+  if (params.slopeArea <= 0) {
+    outForce.set(0, 0, 0);
+    return 0;
+  }
+  const vF = air.x * ez.x + air.y * ez.y + air.z * ez.z;
+  const vSideBody = air.x * ex.x + air.y * ex.y + air.z * ex.z;
+  // Kinematic air velocity at the side CoP (0, 0, posZ): ω × (posZ · ez) has +ex component rYaw · posZ
+  const rYaw = omega.x * ey.x + omega.y * ey.y + omega.z * ey.z;
+  const vSideLocal = vSideBody + rYaw * params.posZ;
+  const vPlaneSq = vF * vF + vSideLocal * vSideLocal;
+  if (vPlaneSq < 1) {
+    outForce.set(0, 0, 0);
+    return 0;
+  }
+  const vPlane = Math.sqrt(vPlaneSq);
+  const sinBeta = vSideLocal / vPlane;
+  const q = 0.5 * airDensity * vPlaneSq;
+  const sideN = -q * params.slopeArea * sinBeta;
+  outForce.set(ex.x * sideN, ex.y * sideN, ex.z * sideN);
+  return sideN;
+}
+
+/** Allocates fixed-size lag state for the wing-element aero path (compatible with `settle-memo.ts`) */
+export function createWingAeroLagState(wingCount: number): WingAeroLagState {
+  return {
+    initialized: false,
+    wingClA: new Float64Array(wingCount),
+    bodyFrontClA: 0,
+    bodyRearClA: 0,
+    dragCdA: 0,
+    dragMomentCdAY: 0,
+  };
+}
+
+/** Resets wing-element lag state so the next evaluation seeds coefficients cleanly (called in `VehiclePhysics.reset`) */
+export function resetWingAeroLagState(state: WingAeroLagState): void {
+  state.initialized = false;
+  state.wingClA.fill(0);
+  state.bodyFrontClA = 0;
+  state.bodyRearClA = 0;
+  state.dragCdA = 0;
+  state.dragMomentCdAY = 0;
+}
+
+/**
+ * First-order convective aero lag blend factor `min(1, h / τ)` for the wing-element path.
+ * Models unsteady circulation / underbody wake response `τ = min(0.035, 0.35 · wheelbase / max(20, airspeed))`
+ * (~15–35 ms at racing speeds) applied to aerodynamic coefficients CL·A / CD·A rather than dynamic pressure q.
+ */
+export function convectiveAeroLagAlpha(h: number, wheelbaseM: number, airspeedMs: number): number {
+  const tau = Math.min(0.035, (0.35 * wheelbaseM) / Math.max(20, airspeedMs));
+  return tau > 0 ? Math.min(1, h / tau) : 1;
 }

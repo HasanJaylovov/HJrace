@@ -1013,6 +1013,17 @@ export interface AeroData {
    * balance come from it, and `wings` only add their angle-dependent offsets on top
    */
   rhMap?: AeroRideHeightMap;
+  /**
+   * Aerodynamic side-force slope × reference area d(Cy·A)/dβ at small sideslip (m²/rad). Drives lateral crosswind
+   * push and high-speed sideslip resistance. Absent: derived from wheelbase and bodywork drag area.
+   */
+  sideForceSlopeArea?: number;
+  /**
+   * Longitudinal centre of pressure of aerodynamic side force from the CG (m, + forward, − rearward).
+   * Rear-biased (< 0) on cars with rear wing endplates, engine covers, or dorsal shark fins for weathercock
+   * yaw stability. Absent: derived from wheelbase and aero layout.
+   */
+  sideForcePosZ?: number;
 }
 
 /**
@@ -2176,6 +2187,9 @@ const F12026_AERO: AeroData = {
   drsTransitionS: 0.25,
   drsCloseThrottle: 0.5,
   airDensity: 1.225,
+  // Open-wheel engine cover + rear-wing endplates give rear-biased side CoP (weathercock yaw stability) [est]
+  sideForceSlopeArea: 2.5,
+  sideForcePosZ: -0.52,
 };
 
 /** 2026 Pirelli: front 280 / rear 375 mm on 0.3625 m [ref_tyres.ini] */

@@ -82,9 +82,16 @@ import {
   evaluateRollAeroFactor,
 } from '../aero-wake';
 import {
+  type AeroSideForceParams,
   axleRoadClearance,
+  convectiveAeroLagAlpha,
+  createWingAeroLagState,
+  evaluateAeroSideForce,
+  resetWingAeroLagState,
+  resolveAeroSideForceParams,
   roadNormalStrutScale,
   roadRelativeRollRad,
+  type WingAeroLagState,
 } from './aero-road-frame';
 import {
   DEFAULT_TRACK_EVOLUTION_SAMPLE,
@@ -1704,6 +1711,10 @@ export class VehiclePhysics {
   private mapAeroFrontN = 0;
   private mapAeroRearN = 0;
   private mapAeroDragN = 0;
+  /** Convective flow-lag state for the wing-element aero path */
+  private readonly wingAeroLag: WingAeroLagState;
+  /** Aerodynamic side-force slope area and centre of pressure */
+  private readonly aeroSideParams: AeroSideForceParams;
   /** The wing elements carry their own drag heights (`WingData.dragY`): the drag acts where its parts put it */
   private readonly dragAtElements: boolean;
   private readonly prevVelocity = new THREE.Vector3();
@@ -1817,6 +1828,8 @@ export class VehiclePhysics {
       yawCd: spec.lutYaw_CD_mult ? new Lut(spec.lutYaw_CD_mult) : null,
     }));
     this.dragAtElements = cfg.aero.wings.some((w) => w.dragY !== undefined);
+    this.wingAeroLag = createWingAeroLagState(this.wings.length);
+    this.aeroSideParams = resolveAeroSideForceParams(cfg.aero, ch);
 
     const modes = cfg.performanceModes;
     this.luts = {
@@ -2383,6 +2396,7 @@ export class VehiclePhysics {
     this.mapAeroFrontN = 0;
     this.mapAeroRearN = 0;
     this.mapAeroDragN = 0;
+    resetWingAeroLagState(this.wingAeroLag);
     this.wallPrevCg.copy(this.position);
     this.wallPrevQuat.copy(this.quaternion);
     // Tyres kept through a placement are only worth keeping while their state is a number
@@ -3938,7 +3952,7 @@ export class VehiclePhysics {
 
     // ---- aero, then the plank if the floor reaches the road
     if (this.config.aero.rhMap) this.applyMapAero(h, this.config.aero.rhMap);
-    else this.applyAero();
+    else this.applyAero(h);
     this.applyPlankContact(h);
 
     // ---- gravity and integration
@@ -5292,8 +5306,16 @@ export class VehiclePhysics {
     return out;
   }
 
-  /** Front wing, venturi floor and rear wing on the current ride heights, with wake and body-yaw sensitivity */
-  private applyAero(): void {
+  /** Aerodynamic side force and weathercock yaw moment at the side centre of pressure */
+  private applyAeroSideForce(air: THREE.Vector3): void {
+    const sideN = evaluateAeroSideForce(air, this.angularVelocity, _ex, _ey, _ez, this.airDensity, this.aeroSideParams, _f);
+    if (sideN === 0) return;
+    _p.set(0, this.aeroSideParams.posY, this.aeroSideParams.posZ).applyQuaternion(this.quaternion).add(this.position);
+    this.addForceAt(_f, _p);
+  }
+
+  /** Front wing, venturi floor and rear wing on the current ride heights, with wake, roll, yaw and convective lag */
+  private applyAero(h: number): void {
     const aero = this.config.aero;
     const W = this.wheels;
     const a = this.cgToFrontM;
@@ -5313,6 +5335,9 @@ export class VehiclePhysics {
     const air = _air.copy(this.velocity).sub(this.windWorld);
     const vF = air.dot(_ez);
     const q = 0.5 * this.airDensity * vF * vF;
+    const speed = air.length();
+    const alpha = convectiveAeroLagAlpha(h, L, speed);
+    const floorRollMult = evaluateRollAeroFactor(roadRelativeRollRad(_ex, _nFront, _nRear));
     // Air slip angle in the body frame, as the map-aero path reads it
     const yawDeg = Math.abs(vF) > 1 ? Math.abs(Math.atan2(air.dot(_ex), Math.abs(vF))) * RAD2DEG : 0;
     this.aeroYawDeg = yawDeg;
@@ -5324,13 +5349,17 @@ export class VehiclePhysics {
     const bodyY = aero.dragCentreY ?? 0;
     let dragMoment = perElement ? drag * bodyY : 0;
 
+    const lag = this.wingAeroLag;
+    const blend = lag.initialized ? alpha : 1;
     const flaps = this.openFlaps;
-    for (const wing of this.wings) {
+    for (let i = 0; i < this.wings.length; i++) {
+      const wing = this.wings[i];
       const s = wing.spec;
-      const h = s.heightRef === 'front' ? this.rideFront : s.heightRef === 'rear' ? this.rideRear : hMean;
+      const rh = s.heightRef === 'front' ? this.rideFront : s.heightRef === 'rear' ? this.rideRear : hMean;
       const aoa = s.name === 'VENTURI_FLOOR' ? rakeDeg : s.angleDeg + pitchDelta;
-      let cl = wing.aoaCl.evaluate(aoa) * wing.ghCl.evaluate(h);
-      let cd = wing.aoaCd.evaluate(aoa) * wing.ghCd.evaluate(h);
+      let cl = wing.aoaCl.evaluate(aoa) * wing.ghCl.evaluate(rh);
+      let cd = wing.aoaCd.evaluate(aoa) * wing.ghCd.evaluate(rh);
+      if (s.name === 'VENTURI_FLOOR') cl *= floorRollMult;
       if (wing.yawCl) cl *= wing.yawCl.evaluate(yawDeg);
       if (wing.yawCd) cd *= wing.yawCd.evaluate(yawDeg);
       if (s.drs && !(flaps === 'rear' && s.name === 'FRONT_WING') && !(flaps === 'front' && s.name === 'REAR_WING')) {
@@ -5343,7 +5372,10 @@ export class VehiclePhysics {
           : s.name === 'REAR_WING'
             ? wake.rearDownforceMultiplier
             : 0.5 * (wake.frontDownforceMultiplier + wake.rearDownforceMultiplier);
-      const fd = q * cl * s.area * wakeClMult;
+      const clATarget = cl * s.area * wakeClMult;
+      const clA = lag.wingClA[i] + (clATarget - lag.wingClA[i]) * blend;
+      lag.wingClA[i] = clA;
+      const fd = q * clA;
       const dragArea = cd * s.area * wake.dragMultiplier;
       drag += dragArea;
       if (perElement) dragMoment += dragArea * (s.dragY ?? bodyY);
@@ -5354,10 +5386,13 @@ export class VehiclePhysics {
       this.addForceAt(_f, _p);
     }
     // Bodywork lift at the axles, with what the cooling openings add or spill
+    const bodyFrontTarget = aero.front_lift + _coolAero.clAFront;
+    const bodyRearTarget = aero.rear_lift + _coolAero.clARear;
+    lag.bodyFrontClA += (bodyFrontTarget - lag.bodyFrontClA) * blend;
+    lag.bodyRearClA += (bodyRearTarget - lag.bodyRearClA) * blend;
     for (let axle = 0; axle < 2; axle++) {
-      const cl = axle === 0 ? aero.front_lift + _coolAero.clAFront : aero.rear_lift + _coolAero.clARear;
+      const fd = q * (axle === 0 ? lag.bodyFrontClA : lag.bodyRearClA);
       const z = axle === 0 ? a : -b;
-      const fd = q * cl;
       down += fd;
       if (axle === 0) front += fd;
       _f.copy(_ey).multiplyScalar(-fd);
@@ -5365,12 +5400,16 @@ export class VehiclePhysics {
       this.addForceAt(_f, _p);
     }
 
-    const speed = air.length();
-    const dragN = 0.5 * this.airDensity * speed * speed * drag;
+    const dragMomentTarget = perElement ? dragMoment : drag * bodyY;
+    lag.dragCdA += (drag - lag.dragCdA) * blend;
+    lag.dragMomentCdAY += (dragMomentTarget - lag.dragMomentCdAY) * blend;
+    lag.initialized = true;
+    const dragN = 0.5 * this.airDensity * speed * speed * lag.dragCdA;
     if (speed > 1e-3) {
-      if (perElement && drag > 0) this.addDragAtCentre(air, dragN / speed, dragMoment / drag);
+      if (perElement && lag.dragCdA > 1e-6) this.addDragAtCentre(air, dragN / speed, lag.dragMomentCdAY / lag.dragCdA);
       else this.addDragAtCentre(air, dragN / speed);
     }
+    this.applyAeroSideForce(air);
 
     this.aeroDownN = down;
     this.aeroFrontN = front;
@@ -5446,6 +5485,7 @@ export class VehiclePhysics {
       this.addForceAt(_f, _p);
     }
     if (speed > 1e-3) this.addDragAtCentre(air, this.mapAeroDragN / speed);
+    this.applyAeroSideForce(air);
     this.aeroDownN = this.mapAeroFrontN + this.mapAeroRearN;
     this.aeroFrontN = this.mapAeroFrontN;
     this.aeroDragN = this.mapAeroDragN;

@@ -457,6 +457,9 @@ function aeroData(F: Lc26AxleSuspension, R: Lc26AxleSuspension, dragAtElements =
     drsTransitionS: 0.2,
     drsCloseThrottle: 0.5,
     airDensity: 1.225,
+    // Engine cover + rear-wing endplates place the lateral CoP behind the CG [est]
+    sideForceSlopeArea: 2.5,
+    sideForcePosZ: -0.52,
   };
 }
 
