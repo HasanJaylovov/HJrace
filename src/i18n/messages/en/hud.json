@@ -1144,6 +1144,13 @@
     "pair": "Pair",
     "dismiss": "Dismiss"
   },
+  "ffbBrowserNotice": {
+    "label": "Force feedback",
+    "text": "<b>No force feedback in this browser</b> · Your wheel still steers, but forces need Chrome or Edge on a computer.",
+    "textNamed": "<b>No force feedback in {browser}</b> · Your wheel still steers, but forces need Chrome or Edge on a computer.",
+    "textInsecure": "<b>No force feedback on this page</b> · Your wheel still steers, but forces need a secure page (https or localhost) in Chrome or Edge.",
+    "dismiss": "Got it"
+  },
   "overheadNameplates": {
     "fastestLap": "FL",
     "rank": "P{rank}"

@@ -58,6 +58,7 @@ import {
 } from "@/components/settings/defs";
 import { padPressTracker, suspendMenuNav, useGamepads, type PadState } from "../useMenuNav";
 import { RetiredAppNotice } from "../RetiredAppNotice";
+import { useFfbBrowserBlock } from "../useFfbBrowserBlock";
 import { CAPTURE_TIMEOUT_S, useButtonCapture } from "./button-capture";
 import { Hint, StatusPill, TrackMeter } from "./setup-ui";
 
@@ -996,6 +997,29 @@ function PairWheelCard() {
 }
 
 /**
+ * At the top of Forces when this browser can't give force feedback (no WebHID, or an insecure page, and no bridge):
+ * the one thing to do, before any bridge help. Steering and pedals still work, so it says that too.
+ */
+function FfbBrowserBlockLine() {
+  const tx = useTranslations("setup.ffbBrowser");
+  const info = useFfbBrowserBlock();
+  if (!info) return null;
+  const line =
+    info.block === "insecure"
+      ? tx("insecure")
+      : info.browser
+        ? tx("noWebHidNamed", { browser: info.browser })
+        : tx("noWebHid");
+  return (
+    <div data-ffb-browser-block={info.block}>
+      <StatusLine tone="warn" state={tx("state")}>
+        {line}
+      </StatusLine>
+    </div>
+  );
+}
+
+/**
  * Settings > Force feedback, and the force feedback half of the wheel step in first-run setup. `pairedAbove`: the step
  * shows the pairing above (PairWheelCard), so this card doesn't repeat it.
  */
@@ -1018,6 +1042,10 @@ export function ForceFeedbackSetup({ first, pairedAbove = false }: { first?: boo
   ];
   // Off, the card's description already says why (an empty reason keeps the row's own hint)
   const testOff = !w.ffbEnabled ? "" : ffbReady ? null : tx("needsWheel");
+  const browserBlock = useFfbBrowserBlock();
+  const platform = useHidPlatform();
+  // Blocked off Windows, the bridge can't help either: the line at the top of Forces says all there is
+  const bridgeHelps = !browserBlock || platform === "windows";
   return (
     <>
       {/* The retired Electron app only, in Simple and Advanced and with force feedback off: its WebHID doesn't work */}
@@ -1026,6 +1054,7 @@ export function ForceFeedbackSetup({ first, pairedAbove = false }: { first?: boo
         title={tx("title")}
         rows={[ffbOn, inForces(ffbStrength)]}
         first={first}
+        before={<FfbBrowserBlockLine />}
       >
         {/* Pairing needs one click: offered here too, so Simple and first-run setup can connect the wheel */}
         {!pairedAbove && detail === "simple" && w.ffbEnabled && w.hidFfb && !hidBrowserUnsupported && hid.state !== "ready" ? (
@@ -1044,7 +1073,7 @@ export function ForceFeedbackSetup({ first, pairedAbove = false }: { first?: boo
         <>
       <SettingsCard title={tx("connection")} rows={[hidRow, ...(hidActive && webHidFfb.hasRevLeds() ? [withFfb(revLights)] : [])]}>
         {hidBrowserUnsupported ? null : <HidFfbStatusLine status={hid} on={w.hidFfb} />}
-        {!w.hidFfb || hidBrowserUnsupported || ffb.connection === "connected" ? <FfbBridgeStatus status={ffb} /> : null}
+        {bridgeHelps && (!w.hidFfb || hidBrowserUnsupported || ffb.connection === "connected") ? <FfbBridgeStatus status={ffb} /> : null}
       </SettingsCard>
       <SettingsCard
         title={tx("effects")}
