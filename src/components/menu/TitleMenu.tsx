@@ -66,6 +66,7 @@ import { HOSTED_CONTENT, carListed } from "@/lib/hosted-content";
 import { useStoreBuild } from "@/lib/use-store-build";
 import { APPLE_APP } from "@/lib/store-mode";
 import { moddersList } from "@/lib/modders";
+import { workText, type ModderWorkItem } from "@/lib/modder-work";
 import type { PromptItem } from "@/lib/support-prompt";
 import { SupportButton } from "@/components/SupportButton";
 import { cx } from "@/components/ui/styles";
@@ -214,7 +215,9 @@ const worksLine = (works: readonly string[], more: (works: string, count: number
 const ModderSupport: React.FC = () => {
   const store = useStoreBuild();
   const tx = useTranslations("menu.credits");
+  const tw = useTranslations("common.modderWork");
   const modders = useMemo(() => moddersList().filter((m) => m.support), []);
+  const said = (works: readonly ModderWorkItem[]) => works.map((w) => workText(w, (part, title) => tw(part, { title })));
   if (store || !modders.length) return null;
   return (
     <section aria-labelledby="support-modders" className="flex flex-col gap-1.5 border-t border-lc-line py-4">
@@ -235,8 +238,8 @@ const ModderSupport: React.FC = () => {
               <a href={m.url} target="_blank" rel="noreferrer" className={cx(linkClass, "self-start font-semibold")}>
                 {m.name}
               </a>
-              <span className="lc-hint truncate" title={m.works.join(", ")}>
-                {worksLine(m.works, (works, count) => tx("moreWorks", { works, count }))}
+              <span className="lc-hint truncate" title={said(m.works).join(", ")}>
+                {worksLine(said(m.works), (works, count) => tx("moreWorks", { works, count }))}
               </span>
             </span>
             <SupportButton support={m.support} maker={m.name} variant="secondary" className="shrink-0 sm:min-w-60" />

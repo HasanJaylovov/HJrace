@@ -140,5 +140,11 @@
   },
   "dialog": {
     "close": "Close"
+  },
+  "modderWork": {
+    "physics": "{title} (physics)",
+    "tyres": "{title} (tyres)",
+    "engineSound": "{title} (engine sound)",
+    "sound": "{title} (sound)"
   }
 }

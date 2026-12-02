@@ -35,6 +35,7 @@ import { RELEASE_LINKS } from "@/lib/downloads";
 import { HomeLapTimes } from "./HomeLapTimes";
 import { bestLapForCircuit } from "@/lib/sim/ghost-store";
 import { useBestLapSummaries } from "@/lib/sim/use-best-laps";
+import { workText } from "@/lib/modder-work";
 import { formatLapTime } from "@/components/hud/hud-format";
 import type { CustomLiveryColors } from "@/types/f1";
 import { CAREER_HREF, DRIVE_HREF, rememberCarSkin, rememberF1Livery, rememberPicks, storedPicks } from "./play";
@@ -973,7 +974,7 @@ export const HomeHub: React.FC<{ data: HomeData }> = ({ data: built }) => {
                                   ) : null}
                                 </span>
                               )}
-                              <span className="lc-hint text-[13px]">{m.works.join(", ")}</span>
+                              <span className="lc-hint text-[13px]">{m.works.map((w) => workText(w, (part, title) => tc(`modderWork.${part}`, { title }))).join(", ")}</span>
                             </span>
                             <SupportButton support={m.support} maker={m.name} variant="secondary" />
                           </li>

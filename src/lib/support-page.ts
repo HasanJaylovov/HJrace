@@ -4,6 +4,7 @@ import { withBasePath } from "@/lib/base-path";
 import { CARS, carThumbUrl } from "@/lib/cars/car-registry";
 import { REPO_CAR_IDS, REPO_TRACK_IDS } from "@/lib/hosted-content";
 import { moddersList, type ModderWork } from "@/lib/modders";
+import { workInEnglish, type ModderWorkItem } from "@/lib/modder-work";
 import { LISTED_TRACKS, venueHeroUrl, venueOf } from "@/lib/track-registry";
 import type { IconName } from "@/components/ui/icons";
 
@@ -55,5 +56,7 @@ export function supportModders(): SupportModder[] {
 }
 
 /** "Barbagallo Raceway, Virginia International Raceway and 2 more" */
-export const worksLine = (works: readonly string[], max = 3): string =>
-  works.length <= max ? works.join(", ") : `${works.slice(0, max).join(", ")} and ${works.length - max} more`;
+export const worksLine = (items: readonly ModderWorkItem[], max = 3): string => {
+  const works = items.map(workInEnglish);
+  return works.length <= max ? works.join(", ") : `${works.slice(0, max).join(", ")} and ${works.length - max} more`;
+};
