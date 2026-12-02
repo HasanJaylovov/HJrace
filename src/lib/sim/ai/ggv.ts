@@ -162,9 +162,9 @@ export const GGV_TABLES: Record<VehicleModelId, GgvTable> = {
   // ABS on the rear brake). It tops out near 99 km/h, so its columns stop at 26 m/s
   ka100: {
     speedsMs: [5, 8, 11, 14, 17, 20, 23, 26],
-    latG: [1.16, 0.97, 0.93, 1.0, 1.1, 1.15, 1.19, 1.19],
-    brakeG: [0.68, 0.69, 0.67, 0.68, 0.69, 0.7, 0.72, 0.74],
-    accelG: [0.22, 0.21, 0.24, 0.27, 0.25, 0.19, 0.14, 0.09],
+    latG: [1.14, 1.56, 1.61, 1.58, 1.58, 1.58, 1.57, 1.56],
+    brakeG: [0.78, 0.78, 0.75, 0.77, 0.79, 0.81, 0.84, 0.87],
+    accelG: [0.26, 0.24, 0.28, 0.32, 0.29, 0.22, 0.16, 0.11],
     // 70° of rim lock on a 2.41:1 steering, 1.05 m between the axles
     lockKappa: Math.tan((70 / 2.41) * (Math.PI / 180)) / 1.05,
   },

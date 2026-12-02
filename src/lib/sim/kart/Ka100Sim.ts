@@ -33,17 +33,19 @@ export const KA100_KART_SOUND: CarSoundSource = {
 /**
  * The kart's planning model for its lap-time line, braking zones, braking urgency and HUD target speed. The speed
  * profile's traction limit reads the driven axle, the rear. The body lifts a little (CL·A −0.16) and drags CD·A
- * 0.41 m². Grip as this sim measures it: a driver holding a yaw rate keeps 1.1 to 1.35 g on three wheels at 30 to
- * 60 km/h before the rears let go near 1.5 g, so the plan corners on 1.0; a full pedal stops it from 80 km/h in 33 m
- * (0.75 g on average, 0.87 at the peak), so the plan brakes on 0.7
+ * 0.41 m². Grip as this sim measures it: ≈ 1.1 g on four wheels, its inside rear dragging, and 1.55 to 1.6 g on three
+ * from 30 to 95 km/h (`scripts/ai/measure-ggv.ts`), so the plan corners on 1.4, a driver's margin under it; a full pedal
+ * stops it from 80 km/h in 33 m (0.75 g on average), so the plan brakes on 0.7
  */
 export const KA100_KART_PROFILE_CAR: SpeedProfileCarModel = {
   massKg: C.chassis.totalMassKg,
   downforceCoef: AIR * (C.aero.front_lift + C.aero.rear_lift),
   dragCoef: AIR * C.aero.drag,
   rearDownforceShare: C.aero.rear_lift / (C.aero.front_lift + C.aero.rear_lift),
-  rearWeightFraction: 1 - C.chassis.frontWeightFraction,
-  muLat: 1,
+  // The whole kart's: the body's CG with the hubs at their axles
+  rearWeightFraction:
+    1 - (C.chassis.frontWeightFraction * (C.chassis.totalMassKg - 2 * C.chassis.unsprungMassFront - 2 * C.chassis.unsprungMassRear) + 2 * C.chassis.unsprungMassFront) / C.chassis.totalMassKg,
+  muLat: 1.4,
   muLong: 0.7,
   // Two rear discs, no front brakes
   maxBrakeForceN: (2 * C.brakes.maxTorqueNm * (1 - C.brakes.front_bias)) / TYRE.rear.radius,
@@ -68,7 +70,9 @@ export const KA100_KART_SIM_PROFILE: CarSimProfile = {
   electronics: E,
   // No wings to trim
   aeroPackagesDeg: { low_downforce: [0, 0], balanced: [0, 0], high_downforce: [0, 0] },
-  padLateralMu: 1.1,
+  // The grip the keyboard and pad assist steers for: the kart's on three wheels (≈ 1.6 g). At 1.1 its yaw guard pulled
+  // the steering back as soon as the inside rear lifted, and a held key cycled the kart on and off three wheels
+  padLateralMu: 1.55,
   // 70° of rim lock each way on a 2.41:1 steering [spec car.ini STEER_LOCK, STEER_RATIO]
   steerRatio: 2.41,
   // 0.75 g on the brakes on average from 80 km/h; drag and the little lift about cancel
