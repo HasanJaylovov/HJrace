@@ -31,6 +31,7 @@ import {
   type Lc26AudioManifest,
 } from "../../src/lib/sim/lc26-audio";
 import { noteSkip } from "../lib/hosted-files";
+import { F12007_WIND_GAIN } from "../../src/lib/sim/f1-2007/f12007-sounds";
 
 let passed = 0;
 let failed = 0;
@@ -437,6 +438,19 @@ async function bankOwnMix(): Promise<void> {
     !!inside.transOn && tr.transX === 200 && near(tr.transOn, lerp(mix.throttleGain, 1) * mix.view.int, 1e-6) &&
       inside.transOn.voices.length === 1 && near(voiceState(inside.transOn, inside.transOn.voices[0].key).gain, lerp(m.transmission[0].gain!, 200) * tr.transOn, 1e-4),
     `${tr.transOn.toFixed(3)} x ${lerp(m.transmission[0].gain!, 200).toFixed(3)} at 200 km/h`
+  );
+  // #16: the car scales its bank's own wind (f12007-sounds.ts F12007_WIND_GAIN)
+  const windOf = () => (inside as unknown as { windVoice: { gain: Node } | null }).windVoice?.gain.gain.value ?? NaN;
+  const atSpeed: Lc26AudioInputs = { ...flat, speedKmh: 300 };
+  settle(bank, inside, atSpeed, 0.6);
+  const fullWind = windOf();
+  bank.setWindGain(F12007_WIND_GAIN);
+  settle(bank, inside, atSpeed, 0.6);
+  const wantWind = lerp(m.wind!.gain!, 300) * (m.wind!.view?.int ?? 1);
+  check(
+    "the wind: its event's curve at road speed and the view's level, scaled by the car's wind gain",
+    near(fullWind, wantWind, 1e-4) && near(windOf(), F12007_WIND_GAIN * wantWind, 1e-4),
+    `${fullWind.toFixed(3)} -> ${windOf().toFixed(3)} at 300 km/h`
   );
   (Lc26SoundBank.prototype as unknown as { playOneshot: unknown }).playOneshot = play;
 }

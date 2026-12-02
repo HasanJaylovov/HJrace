@@ -600,6 +600,8 @@ export class Lc26SoundBank {
   private skidVoices: Partial<Record<Lc26View, LoopVoice>> = {};
   private tcVoice: LoopVoice | null = null;
   private windVoice: LoopVoice | null = null;
+  /** The car's scale on the bank's own wind (`setWindGain`) */
+  private windGain = 1;
   private rollingVoice: LoopVoice | null = null;
   private bodyworkVoice: LoopVoice | null = null;
   private tcLevel = 0;
@@ -1198,14 +1200,14 @@ export class Lc26SoundBank {
     const rollShare = clamp01(inp.speedKmh / 200);
     // A loop with its event's own curves (`AmbientLoopEntry.gain`): its gain and pitch over its parameter, its level per
     // view
-    const ambient = (entry: AmbientLoopEntry, voice: LoopVoice | null, tau: number): boolean => {
+    const ambient = (entry: AmbientLoopEntry, voice: LoopVoice | null, tau: number, scale = 1): boolean => {
       if (!entry.gain || !voice) return false;
       const x = entry.param === 'bodywork' ? clamp01(inp.bodywork ?? 0) : Math.max(0, inp.speedKmh);
-      voice.set(lerpTable(entry.gain, x) * this.perView(entry.view ?? { ext: 1, int: 1 }), entry.rate ? lerpTable(entry.rate, x) : 1, now, dt, tau);
+      voice.set(scale * lerpTable(entry.gain, x) * this.perView(entry.view ?? { ext: 1, int: 1 }), entry.rate ? lerpTable(entry.rate, x) : 1, now, dt, tau);
       return true;
     };
-    if (!(m.wind && ambient(m.wind, this.windVoice, 0.08))) {
-      this.windVoice?.set(0.45 * speedShare * speedShare * (0.6 + 0.4 * this.viewMix), 0.8 + 0.35 * speedShare, now, dt, 0.08);
+    if (!(m.wind && ambient(m.wind, this.windVoice, 0.08, this.windGain))) {
+      this.windVoice?.set(this.windGain * 0.45 * speedShare * speedShare * (0.6 + 0.4 * this.viewMix), 0.8 + 0.35 * speedShare, now, dt, 0.08);
     }
     if (!(m.tyreRolling && ambient(m.tyreRolling, this.rollingVoice, 0.08))) {
       this.rollingVoice?.set(
@@ -1244,6 +1246,11 @@ export class Lc26SoundBank {
 
   public setLevel(level: number): void {
     this.bus.gain.setTargetAtTime(level, this.ctx.currentTime, 0.04);
+  }
+
+  /** Scales the bank's own wind loop (`CarSoundSource.windGain`) */
+  public setWindGain(gain: number): void {
+    this.windGain = gain;
   }
 
   public dispose(): void {

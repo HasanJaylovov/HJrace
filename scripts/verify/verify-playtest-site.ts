@@ -17,6 +17,8 @@ import { MUSIC_TRACKS } from '../../src/lib/audio/music-catalog';
 import { carById } from '../../src/lib/cars/car-registry';
 import { carPermissionBy, trackPermissionBy } from '../../src/lib/model-source';
 import { getTrackInfo, LISTED_TRACKS } from '../../src/lib/track-registry';
+import { CARS } from '../../src/lib/cars/car-registry';
+import { F12007_WIND_GAIN, f12007Sound } from '../../src/lib/sim/f1-2007/f12007-sounds';
 
 const ROOT = join(__dirname, '..', '..');
 const read = (path: string) => readFileSync(join(ROOT, path), 'utf8');
@@ -177,6 +179,16 @@ async function main() {
       assert.ok(tile[key] && notes[`hub.careerTile.${key}`], key);
       assert.doesNotMatch(tile[key], /\u2014/);
     }
+  });
+
+  await check("#16: the F1 2007's own wind plays at 0.3 for every team; no other car's sound scales its wind", () => {
+    assert.equal(F12007_WIND_GAIN, 0.3);
+    for (const team of ['ferrari', 'mclaren', 'honda', 'williams'] as const) assert.equal(f12007Sound(team).windGain, 0.3, team);
+    const others = CARS.filter((c) => c.id !== 'f1-2007' && c.sound?.windGain !== undefined).map((c) => c.id);
+    assert.deepEqual(others, []);
+    const bank = read('src/lib/sim/lc26-audio.ts');
+    assert.match(bank, /ambient\(m\.wind, this\.windVoice, 0\.08, this\.windGain\)/);
+    assert.match(read('src/lib/sim/CarAudio.ts'), /bank\.setWindGain\(this\.sound\.windGain\)/);
   });
 
   if (failures.length) {
