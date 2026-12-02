@@ -533,6 +533,13 @@ export function applyGraphicsQuality(renderer: THREE.WebGLRenderer, postFx: Post
   setSceneryDensity(quality);
 }
 
+/**
+ * WebGL: the largest drawing buffer and viewport side, read once per context. Each getParameter waits for the GPU
+ * process to catch up, and the graphics were applied mid-load with it busy building pipelines (0.45 s in one task on a
+ * first visit)
+ */
+const glMaxDim = new WeakMap<object, number>();
+
 /** The largest pixel ratio at which the canvas still fits the GPU's largest drawing buffer and viewport */
 function maxCanvasPixelRatio(renderer: THREE.WebGLRenderer): number {
   let maxDim: number;
@@ -542,8 +549,13 @@ function maxCanvasPixelRatio(renderer: THREE.WebGLRenderer): number {
     maxDim = backend.device?.limits.maxTextureDimension2D ?? 8192;
   } else {
     const gl = renderer.getContext();
-    const dims = gl.getParameter(gl.MAX_VIEWPORT_DIMS) as Int32Array | null;
-    maxDim = Math.min(Number(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE)) || 16384, dims?.[0] ?? 16384, dims?.[1] ?? 16384);
+    let known = glMaxDim.get(gl);
+    if (known === undefined) {
+      const dims = gl.getParameter(gl.MAX_VIEWPORT_DIMS) as Int32Array | null;
+      known = Math.min(Number(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE)) || 16384, dims?.[0] ?? 16384, dims?.[1] ?? 16384);
+      glMaxDim.set(gl, known);
+    }
+    maxDim = known;
   }
   const el = renderer.domElement;
   const w = el.clientWidth || (typeof window !== "undefined" ? window.innerWidth : 0);

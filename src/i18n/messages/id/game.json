@@ -910,7 +910,8 @@
     "webgpuFirefox": "WebGPU untuk Ultra belum berjalan di Firefox, jadi Tinggi dipakai",
     "preparingLights": "Menyiapkan pencahayaan untuk kondisi baru…",
     "preparingCar": "Menyiapkan mobil…",
-    "preparingGraphics": "Menyiapkan grafis baru…"
+    "preparingGraphics": "Menyiapkan grafis baru…",
+    "soundOnFirstInput": "Suara mulai saat kamu pertama kali menekan tombol, mengeklik, mengetuk, atau menekan tombol kontroler."
   },
   "telemetryHud": {
     "menu": "Menu",

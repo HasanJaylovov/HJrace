@@ -910,7 +910,8 @@
     "webgpuFirefox": "WebGPU của mức Siêu cao chưa chạy được trên Firefox, nên đang dùng mức Cao",
     "preparingLights": "Đang chuẩn bị ánh sáng cho điều kiện mới…",
     "preparingCar": "Đang chuẩn bị xe…",
-    "preparingGraphics": "Đang chuẩn bị đồ họa mới…"
+    "preparingGraphics": "Đang chuẩn bị đồ họa mới…",
+    "soundOnFirstInput": "Âm thanh bật khi bạn nhấn phím, nhấp chuột, chạm hoặc nhấn nút tay cầm lần đầu."
   },
   "telemetryHud": {
     "menu": "Menu",

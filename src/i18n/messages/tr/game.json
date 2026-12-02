@@ -910,7 +910,8 @@
     "webgpuFirefox": "Ultra'nın WebGPU'su henüz Firefox'ta çalışmıyor, bu yüzden Yüksek kullanılıyor",
     "preparingLights": "Işıklar yeni koşullar için hazırlanıyor…",
     "preparingCar": "Araç hazırlanıyor…",
-    "preparingGraphics": "Yeni grafikler hazırlanıyor…"
+    "preparingGraphics": "Yeni grafikler hazırlanıyor…",
+    "soundOnFirstInput": "Ses ilk tuşa basışında, tıklamanda, dokunuşunda ya da kontrolcü tuşunda başlar."
   },
   "telemetryHud": {
     "menu": "Menü",
