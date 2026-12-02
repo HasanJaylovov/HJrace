@@ -24,6 +24,7 @@ Everything here is maintained alongside the source code and published at [docs.l
 - **[Porting cars](PORTING-CARS.md)**: Converting car mods or Sketchfab-style GLB models and FMOD audio banks for a local build.
 - **[Porting circuits](PORTING-TRACKS.md)**: Converting Assetto Corsa track mods or modelling and exporting an original circuit in Blender.
 - **[Porting a circuit from an F1 25 mod](PORTING-F1-MODS.md)**: Extracting `.erp` track archives for personal, local use.
+- **[Porting a circuit from an rFactor mod](PORTING-RFACTOR.md)**: Converting an rFactor 1 circuit (`.scn`, `.gmt`, `.aiw`) through the Blender circuit builder.
 - **[Porting wheels](PORTING-WHEELS.md)**: Debugging and adding WebHID force feedback support for steering wheel bases.
 
 ## Contributing

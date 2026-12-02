@@ -38,6 +38,7 @@ People whose pull requests are in the game (the list the home page's About secti
   | Barbagallo Raceway and Virginia International Raceway circuits | By **dazzyb2k3** (Used with permission) |
   | Sachsenring, Norisring and Circuit de la Sarthe (1982) circuits, and the Goodwood and Borgloh hill climbs | By **gunnar333** (Used with permission) |
   | Istanbul Park circuit (`public/tracks/istanbul_park/`) | Intercity İstanbul Park by **[Enver Bozkaya](https://www.enverbozkaya.com/) (SRTR)** (Used with the author's permission; the mod's other contributors are listed under *Istanbul Park*) |
+  | Valencia Street Circuit (`public/tracks/valencia/`) | Valencia Street Circuit Revival by **gonzaluigi** (Used with permission) |
   | 2025 Pirelli tyre textures of the F1 cars (`public/cars/shared/tyres/pirelli-2025-ps-*.webp`) | By **Purple Sector** ([https://www.overtake.gg/members/purple-sector.3636642/](https://www.overtake.gg/members/purple-sector.3636642/), [https://www.patreon.com/cw/PurpleSector](https://www.patreon.com/cw/PurpleSector)) (Used with permission) |
   | Full-wet Pirelli tyre tread (`public/cars/shared/tyres/pirelli-2025-wet-nuzzi.webp`) and LC25 rain-tyre water-clearing / thermal ratios (`NUZZI_RAIN_TYRE_DESIGN` in `src/lib/sim/wet-tyres.ts`) | By **Nuzzi**, from an F1 tyre pack with wet physics on OverTake (Used with permission) |
   | 2026 Pirelli tyre sidewall texture (`public/cars/shared/tyres/pirelli-2026-sidewall-cx.webp`) and F1 rain-tyre temperature / wear curves | By **Cxjovich** ([https://www.overtake.gg/members/cxjovich.4261212/](https://www.overtake.gg/members/cxjovich.4261212/)), CC BY-NC-SA 4.0 (used with permission; non-commercial, share-alike) |
@@ -223,6 +224,10 @@ Each circuit below is created by **Nukedrop** ([https://www.patreon.com/cw/nuked
 #### Istanbul Park (`public/tracks/istanbul_park/`)
 
 * `"Intercity İstanbul Park"` v1.8.5 ([http://www.simracerstr.net/forum/viewtopic.php?t=903](http://www.simracerstr.net/forum/viewtopic.php?t=903)) by **[Enver Bozkaya](https://www.enverbozkaya.com/) (SRTR)** (main mod), with **AssettoCorsaUnderground (ACU)** and **OSRW** (export), **TibuszHun** (import, testing and add-ons), **Ale_Calabro** (track AI), **Safi Hellie** (cameras), **Blackcelica** (Formula 1 2020 track skin) and **Carricudizilla** (UI and repack), as the mod's readme credits them (`istanbul_park`). Used with Enver Bozkaya's permission. Converted the same way as the Mitja Bonca circuits (`scripts/tracks/port_ac_track.py`), plus the mod's active track skin applied over its textures, the old brake boards it hides left out, its own surface names mapped (asphalt run-off and concrete penalty strips as run-off, penalty grass as grass, the astroturf behind the kerbs as run-off rather than kerb), and Turn 8's four apexes counted as one corner so the 14 turns keep their official numbers.
+
+#### Valencia Street Circuit (`public/tracks/valencia/`)
+
+* `"Valencia Street Circuit Revival"` ([https://www.overtake.gg/downloads/valencia-street-circuit-revival.60374/](https://www.overtake.gg/downloads/valencia-street-circuit-revival.60374/)) by **gonzaluigi** (`valencia`), used with permission. Made for rFactor: read from the mod's own scene, meshes and AI waypoints (`scripts/tracks/extract_rf1_track.py`) and built with `scripts/tracks/build_blender_track.py`. Its racing surface, grid and start-line pieces drive as road, the painted asphalt beside the lap as run-off and its rumble strips as kerbs; its walls, tyre barriers and fences are the barriers, and the cars line up on the mod's own grid.
 
 #### Dunsfold Aerodrome (`public/tracks/dunsfold/`)
 

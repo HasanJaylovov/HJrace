@@ -84,13 +84,28 @@ const kerbPulseHz = (hitHz: number) => (hitHz > 0 ? Math.min(KERB_PULSE_MAX_HZ, 
 export const kerbPulseOn = (timeS: number, hitHz = 0) => (timeS * kerbPulseHz(hitHz)) % 1 < 0.5;
 
 /**
- * How hard a kerb hits the car's left and right tyres, 0..1: from the physics (`wheelKerbHit`, each tyre's load hits),
- * or, from telemetry without it, 1 on a kerb by the surface flags
+ * How hard a kerb hits the car's left and right tyres, 0..1: combines the physics' vertical load hits
+ * (`wheelKerbHit`, which peak on deep slotted/block kerbs) with surface-table kerb contact (`wheelSurfaces` /
+ * `onKerbLeft` / `onKerbRight`, so painted and 2 mm serrated kerbs whose load delta sits below the physics spike
+ * threshold are still clearly felt once rolling).
  */
 export function kerbSides(t: CarTelemetry): [number, number] {
   const h = t.wheelKerbHit;
-  if (h) return [Math.max(h[0], h[2]), Math.max(h[1], h[3])];
-  return [t.onKerbLeft ? 1 : 0, t.onKerbRight ? 1 : 0];
+  const s = t.wheelSurfaces;
+  const fl = s ? s[0] === "kerb" : false;
+  const fr = s ? s[1] === "kerb" : false;
+  const rl = s ? s[2] === "kerb" : false;
+  const rr = s ? s[3] === "kerb" : false;
+  const leftSurface = fl || rl || t.onKerbLeft;
+  const rightSurface = fr || rr || t.onKerbRight;
+  if (!h) return [leftSurface ? 1 : 0, rightSurface ? 1 : 0];
+  const speedScale = smoothstep(5, 25, t.speedKmh);
+  const leftFloor = leftSurface ? (fl && rl ? 0.8 : 0.65) * speedScale : 0;
+  const rightFloor = rightSurface ? (fr && rr ? 0.8 : 0.65) * speedScale : 0;
+  return [
+    Math.min(1, Math.max(h[0] ?? 0, h[2] ?? 0, leftFloor)),
+    Math.min(1, Math.max(h[1] ?? 0, h[3] ?? 0, rightFloor)),
+  ];
 }
 
 /** The rate the tyres are being hit (Hz, the busier side), 0 without it */
@@ -283,7 +298,7 @@ function pulseState(t: CarTelemetry, timeS: number, triggers: boolean, kerbPhase
     const h = 0.5 / hz;
     halfS = halfS === 0 ? h : Math.min(halfS, h);
   };
-  if (t.onKerbLeft || t.onKerbRight) add(0, kerbPulseHz(kerbHitRateHz(t)), kerbPhase);
+  if (t.onKerbLeft || t.onKerbRight || t.wheelSurfaces?.includes("kerb")) add(0, kerbPulseHz(kerbHitRateHz(t)), kerbPhase);
   if (triggers) {
     const minSlip = Math.min(...t.wheelSlipRatios);
     if (t.brake > 0.05 && (t.f12026?.absActive === true || (t.speedKmh > 30 && minSlip < -0.12))) add(1, ABS_PULSE_HZ);

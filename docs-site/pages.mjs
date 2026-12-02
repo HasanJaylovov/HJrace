@@ -18,6 +18,7 @@ export const PAGES = [
   { source: "docs/PORTING-CARS.md", slug: "porting/cars", group: "Porting" },
   { source: "docs/PORTING-TRACKS.md", slug: "porting/circuits", group: "Porting" },
   { source: "docs/PORTING-F1-MODS.md", slug: "porting/f1-mods", group: "Porting" },
+  { source: "docs/PORTING-RFACTOR.md", slug: "porting/rfactor", group: "Porting" },
   { source: "docs/PORTING-WHEELS.md", slug: "porting/wheels", group: "Porting" },
   { source: "docs/GET-INVOLVED.md", slug: "contributing/get-involved", group: "Contributing" },
   { source: "docs/TRANSLATING.md", slug: "contributing/translating", group: "Contributing" },

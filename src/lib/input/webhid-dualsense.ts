@@ -10,8 +10,10 @@
 import type { HidApiLike, HidDeviceLike, HidInputReportEventLike } from "./webhid-ffb";
 import type { PadLike } from "./device-input";
 import {
+  buildBtHapticsReport,
   buildCommonBlock,
   buildOutputReport,
+  DS_BT_HAPTICS_REPORT_ID,
   DS_BT_OUTPUT_REPORT_ID,
   DS_CALIBRATION_FEATURE_REPORT_ID,
   DS_FIRMWARE_FEATURE_REPORT_ID,
@@ -41,6 +43,8 @@ import { PadTilt, SensorClock } from "./gyro-steer";
 export interface DualSenseStatus {
   state: "unsupported" | "idle" | "connecting" | "connected" | "error";
   transport: DualSenseTransport | null;
+  /** True when connected over Bluetooth and the pad's HID descriptor exposes report 0x32 (3 kHz HD haptics) */
+  btHapticsSupported?: boolean;
   /** "DualSense" or "DualSense Edge" while one is open */
   name: string | null;
   battery: { level: number; charging: boolean } | null;
@@ -101,11 +105,12 @@ export class DualSenseHid {
   /** `hidApi` is the browser's WebHID by default; the verify suite hands it a fake */
   constructor(private readonly hidApi: () => HidApiLike | null = browserHid) {}
 
-  private status: DualSenseStatus = { state: "idle", transport: null, name: null, battery: null, message: null };
+  private status: DualSenseStatus = { state: "idle", transport: null, btHapticsSupported: false, name: null, battery: null, message: null };
   private readonly listeners = new Set<() => void>();
   private device: HidDeviceLike | null = null;
   private transport: DualSenseTransport | null = null;
   private reportLength: number | undefined = undefined;
+  private btHapticsLength: number | null = null;
   private vibrationV2 = true;
   private seq = 0;
   private desired: DualSenseOutput = { ...EMPTY_OUTPUT };
@@ -113,6 +118,7 @@ export class DualSenseHid {
   /** The rumble emulation was last sent running: the next report without it stops the motors first */
   private sentRumble = false;
   private lightbarSetupPending = false;
+  private btHapticsInitPending = false;
   private writing = false;
   private dirty = false;
   private lastWriteMs = -Infinity;
@@ -166,6 +172,39 @@ export class DualSenseHid {
 
   transportNow(): DualSenseTransport | null {
     return this.connected() ? this.transport : null;
+  }
+
+  /** True when the paired Bluetooth DualSense exposes output report 0x32 for 3 kHz HD haptics */
+  supportsBtHaptics(): boolean {
+    return this.connected() && this.transport === "bluetooth" && this.btHapticsLength !== null;
+  }
+
+  /** Queues the 0x31 actuator configuration needed before streaming Bluetooth 0x32 HD haptics */
+  initBtHaptics(): void {
+    if (!this.supportsBtHaptics()) return;
+    this.btHapticsInitPending = true;
+    this.flush(true);
+  }
+
+  /**
+   * Sends one 32-frame Bluetooth HD-haptics block (report 0x32). Drops the frame cleanly if another HID transfer is
+   * already in flight so trigger / LED reports stay prioritized and latency never queues up.
+   */
+  sendBtHaptics(seq: number, samples: Uint8Array): boolean {
+    const device = this.device;
+    if (!device || this.transport !== "bluetooth" || this.btHapticsLength === null || this.writing) return false;
+    const { reportId, data } = buildBtHapticsReport(seq, samples, this.btHapticsLength);
+    this.writing = true;
+    device
+      .sendReport(reportId, data)
+      .catch(() => {
+        // Transient BT haptics drop: the 0x31 path owns device error reporting
+      })
+      .finally(() => {
+        this.writing = false;
+        if (this.dirty) this.flush();
+      });
+    return true;
   }
 
   /**
@@ -223,7 +262,7 @@ export class DualSenseHid {
     hid.addEventListener("disconnect", ({ device }) => {
       if (device !== this.device) return;
       this.drop();
-      this.setStatus({ state: "idle", transport: null, name: null, battery: null, message: "DualSense disconnected" });
+      this.setStatus({ state: "idle", transport: null, btHapticsSupported: false, name: null, battery: null, message: "DualSense disconnected" });
     });
     if (typeof window !== "undefined") {
       // Best effort: leave the triggers free and the motors still when the tab goes away
@@ -252,6 +291,7 @@ export class DualSenseHid {
     const usbLength = outputReportLength(device.collections, DS_USB_OUTPUT_REPORT_ID);
     this.transport = btLength !== null ? "bluetooth" : "usb";
     this.reportLength = (btLength ?? usbLength) ?? undefined;
+    this.btHapticsLength = this.transport === "bluetooth" ? outputReportLength(device.collections, DS_BT_HAPTICS_REPORT_ID) : null;
     let featureVersion: number | null = null;
     try {
       featureVersion = parseFeatureVersion(await withTimeout(device.receiveFeatureReport(DS_FIRMWARE_FEATURE_REPORT_ID), FEATURE_READ_TIMEOUT_MS));
@@ -275,11 +315,12 @@ export class DualSenseHid {
     this.sentBlock = null;
     this.sentRumble = false;
     this.lightbarSetupPending = true;
+    this.btHapticsInitPending = false;
     this.input = null;
     this.padCache = null;
     device.addEventListener?.("inputreport", this.onInput);
     if (this.keepaliveTimer === null) this.keepaliveTimer = setInterval(() => this.flush(), KEEPALIVE_MS);
-    this.setStatus({ state: "connected", transport: this.transport, name, message: null });
+    this.setStatus({ state: "connected", transport: this.transport, btHapticsSupported: this.btHapticsLength !== null, name, message: null });
     this.flush();
   }
 
@@ -287,6 +328,8 @@ export class DualSenseHid {
     this.device?.removeEventListener?.("inputreport", this.onInput);
     this.device = null;
     this.transport = null;
+    this.btHapticsLength = null;
+    this.btHapticsInitPending = false;
     this.input = null;
     this.padCache = null;
     this.tilt.reset();
@@ -468,8 +511,13 @@ export class DualSenseHid {
     // otherwise hold the actuators for it, ahead of the audio haptics
     const motors = base.rumble !== null && (base.rumble.low > 0 || base.rumble.high > 0);
     const out = motors ? base : { ...base, rumble: this.sentRumble ? { low: 0, high: 0 } : null };
-    const block = buildCommonBlock(out, { vibrationV2: this.vibrationV2, lightbarSetup: this.lightbarSetupPending });
-    if (!force && sameBytes(this.sentBlock, block) && t - this.lastWriteMs < KEEPALIVE_MS * 0.9) return;
+    const hadBtHapticsInit = this.btHapticsInitPending;
+    const block = buildCommonBlock(out, {
+      vibrationV2: this.vibrationV2,
+      lightbarSetup: this.lightbarSetupPending,
+      btHapticsInit: hadBtHapticsInit,
+    });
+    if (!force && !hadBtHapticsInit && sameBytes(this.sentBlock, block) && t - this.lastWriteMs < KEEPALIVE_MS * 0.9) return;
     const { reportId, data } = buildOutputReport(block, this.transport, this.seq, this.reportLength);
     this.seq = (this.seq + 1) & 0x0f;
     this.writing = true;
@@ -480,10 +528,12 @@ export class DualSenseHid {
     this.sentRumble = motors;
     const hadSetup = this.lightbarSetupPending;
     this.lightbarSetupPending = false;
+    this.btHapticsInitPending = false;
     device
       .sendReport(reportId, data)
       .catch((e: unknown) => {
         if (hadSetup) this.lightbarSetupPending = true;
+        if (hadBtHapticsInit) this.btHapticsInitPending = true;
         this.sentRumble = rumbleBefore;
         this.sentBlock = null;
         if (this.status.state === "connected") this.setStatus({ message: `Write failed: ${errorMessage(e)}` });

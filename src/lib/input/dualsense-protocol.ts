@@ -37,15 +37,23 @@ export function isDualSensePadId(id: string): boolean {
 
 export const DS_USB_OUTPUT_REPORT_ID = 0x02;
 export const DS_BT_OUTPUT_REPORT_ID = 0x31;
+export const DS_BT_HAPTICS_REPORT_ID = 0x32;
 /** Data bytes of each output report as the pad's report descriptor gives them (report id not counted) */
 export const DS_USB_OUTPUT_BYTES = 47;
 export const DS_BT_OUTPUT_BYTES = 77;
+/** Bluetooth HD-haptics output report 0x32: 141 data bytes (142 with report id), carrying 32 stereo s8 frames at 3 kHz */
+export const DS_BT_HAPTICS_BYTES = 141;
+export const DS_BT_HAPTICS_RATE_HZ = 3000;
+export const DS_BT_HAPTICS_FRAMES = 32;
 /** The block both transports share: flags, motors, audio, triggers, LEDs */
 export const DS_COMMON_BYTES = 47;
 /** Where the common block starts in the Bluetooth report (after the sequence and tag bytes) */
 const BT_COMMON_OFFSET = 2;
 const BT_TAG = 0x10;
 const BT_OUTPUT_CRC_SEED = 0xa2;
+/** Sub-packet 0x11 header (sized 7 bytes) + sub-packet 0x12 header (64 bytes of 3 kHz stereo s8 samples) */
+const BT_HAPTICS_CTRL_HEADER = [0x91, 0x07, 0xfe, 0, 0, 0, 0, 0xff] as const;
+const BT_HAPTICS_SAMPLE_HEADER = [0x92, 0x40] as const;
 
 // valid_flag0
 const FLAG0_COMPATIBLE_VIBRATION = 1 << 0;
@@ -54,9 +62,13 @@ const FLAG0_RIGHT_TRIGGER = 1 << 2;
 const FLAG0_LEFT_TRIGGER = 1 << 3;
 // valid_flag1
 const FLAG1_MIC_MUTE_LED = 1 << 0;
+const FLAG1_POWER_SAVE = 1 << 1;
 const FLAG1_LIGHTBAR = 1 << 2;
 const FLAG1_PLAYER_LEDS = 1 << 4;
+const FLAG1_HAPTICS_LPF = 1 << 5;
+const FLAG1_VIBRATION_ATTENUATION = 1 << 6;
 // valid_flag2
+const FLAG2_LED_BRIGHTNESS = 1 << 0;
 const FLAG2_LIGHTBAR_SETUP = 1 << 1;
 const FLAG2_COMPATIBLE_VIBRATION2 = 1 << 2;
 /** lightbar_setup: fade the start-up light out, so the lightbar takes the colours sent after it */
@@ -68,10 +80,13 @@ const C_FLAG1 = 1;
 const C_MOTOR_RIGHT = 2;
 const C_MOTOR_LEFT = 3;
 const C_MUTE_LED = 8;
+const C_POWER_SAVE = 9;
 const C_RIGHT_TRIGGER = 10;
 const C_LEFT_TRIGGER = 21;
+const C_REDUCE_MOTOR_POWER = 36;
 const C_FLAG2 = 38;
 const C_LIGHTBAR_SETUP = 41;
+const C_LED_BRIGHTNESS = 42;
 const C_PLAYER_LEDS = 43;
 const C_RGB = 44;
 
@@ -181,12 +196,14 @@ export function sameTriggerEffect(a: TriggerEffect, b: TriggerEffect): boolean {
 
 /** Mic-mute LED: off, lit, or slowly pulsing */
 export type MicLed = "off" | "on" | "pulse";
+/** Player-indicator LED brightness (0 = high, 1 = medium, 2 = low in the pad's output report) */
+export type LedBrightness = "high" | "medium" | "low";
 
 /** Everything the output report sets. Fields left null are not touched on the pad (their valid flag stays clear) */
 export interface DualSenseOutput {
   /**
    * Rumble emulation, 0..1: `low` is the heavy left motor of a classic pad, `high` the light right one. Null leaves
-   * the actuators to the audio haptics (USB), which the rumble emulation would otherwise take over.
+   * the actuators to the HD haptics (USB audio or Bluetooth 0x32), which the rumble emulation would otherwise take over.
    */
   rumble: { low: number; high: number } | null;
   rightTrigger: TriggerEffect | null;
@@ -195,6 +212,8 @@ export interface DualSenseOutput {
   lightbar: readonly [number, number, number] | null;
   /** Player-indicator LEDs, bit 0 the leftmost of five */
   playerLeds: number | null;
+  /** Player-indicator LED brightness; null / omitted leaves the pad's current level untouched */
+  ledBrightness?: LedBrightness | null;
   micLed: MicLed | null;
 }
 
@@ -204,6 +223,7 @@ export const EMPTY_OUTPUT: DualSenseOutput = {
   leftTrigger: null,
   lightbar: null,
   playerLeds: null,
+  ledBrightness: null,
   micLed: null,
 };
 
@@ -215,6 +235,8 @@ export interface CommonBlockOptions {
   vibrationV2: boolean;
   /** Also release the start-up lightbar animation (sent once after opening, before the first colour) */
   lightbarSetup?: boolean;
+  /** Configure the actuators for unattenuated Bluetooth 0x32 haptics (clears motor power reduction and enables LPF) */
+  btHapticsInit?: boolean;
 }
 
 const byte01 = (v: number) => clampInt((Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0) * 255, 0, 255);
@@ -254,9 +276,18 @@ export function buildCommonBlock(output: DualSenseOutput, options: CommonBlockOp
     f1 |= FLAG1_PLAYER_LEDS;
     c[C_PLAYER_LEDS] = output.playerLeds & 0x1f;
   }
+  if (output.ledBrightness) {
+    f2 |= FLAG2_LED_BRIGHTNESS;
+    c[C_LED_BRIGHTNESS] = output.ledBrightness === "high" ? 0 : output.ledBrightness === "medium" ? 1 : 2;
+  }
   if (options.lightbarSetup) {
     f2 |= FLAG2_LIGHTBAR_SETUP;
     c[C_LIGHTBAR_SETUP] = LIGHTBAR_SETUP_LIGHT_OUT;
+  }
+  if (options.btHapticsInit) {
+    f1 |= FLAG1_POWER_SAVE | FLAG1_HAPTICS_LPF | FLAG1_VIBRATION_ATTENUATION;
+    c[C_POWER_SAVE] = 0;
+    c[C_REDUCE_MOTOR_POWER] = 0;
   }
   c[C_FLAG0] = f0;
   c[C_FLAG1] = f1;
@@ -310,6 +341,33 @@ export function buildOutputReport(
   data[data.length - 2] = (crc >>> 16) & 0xff;
   data[data.length - 1] = (crc >>> 24) & 0xff;
   return { reportId: DS_BT_OUTPUT_REPORT_ID, data };
+}
+
+/**
+ * Bluetooth HD-haptics output report (0x32): carries 32 interleaved stereo frames (64 bytes, signed 8-bit PCM stored
+ * as 0..255) for the pad's two voice-coil actuators at 3 kHz, followed by its IEEE CRC-32.
+ */
+export function buildBtHapticsReport(
+  seq: number,
+  samples: Uint8Array,
+  length?: number
+): { reportId: number; data: Uint8Array } {
+  const data = new Uint8Array(Math.max(DS_BT_HAPTICS_BYTES, length ?? DS_BT_HAPTICS_BYTES));
+  data[0] = (seq & 0x0f) << 4;
+  data.set(BT_HAPTICS_CTRL_HEADER, 1);
+  data[9] = seq & 0xff;
+  data.set(BT_HAPTICS_SAMPLE_HEADER, 10);
+  const sampleBytes = Math.min(2 * DS_BT_HAPTICS_FRAMES, samples.length);
+  data.set(samples.subarray(0, sampleBytes), 12);
+  const body = data.subarray(0, data.length - 4);
+  let c = crc32([BT_OUTPUT_CRC_SEED, DS_BT_HAPTICS_REPORT_ID]);
+  c = crc32(body, c);
+  const crc = ~c >>> 0;
+  data[data.length - 4] = crc & 0xff;
+  data[data.length - 3] = (crc >>> 8) & 0xff;
+  data[data.length - 2] = (crc >>> 16) & 0xff;
+  data[data.length - 1] = (crc >>> 24) & 0xff;
+  return { reportId: DS_BT_HAPTICS_REPORT_ID, data };
 }
 
 /* ------------------------------------------------------------------------------------------------------------ */
@@ -367,9 +425,13 @@ export function buttonsFrom(b0: number, b1: number, b2: number, l2: number, r2: 
   ];
 }
 
-/** Battery from the status byte: capacity in tenths (low nibble), charging state (high nibble: 1 charging, 2 full) */
-function batteryFrom(status: number): { level: number; charging: boolean } {
+/**
+ * Battery from the status byte: capacity in tenths (low nibble), charging state (high nibble: 0 discharging,
+ * 1 charging, 2 full). Higher states (0xA/0xB) report charging/temperature faults and return null.
+ */
+function batteryFrom(status: number): { level: number; charging: boolean } | null {
   const state = status >> 4;
+  if (state > 2) return null;
   const level = state === 2 ? 1 : Math.min(1, ((status & 0x0f) * 10 + 5) / 100);
   return { level, charging: state === 1 };
 }

@@ -19,7 +19,9 @@ The circuit's settings (name, layout, country, city, baseAltitudeM, pitboxes, de
 port_ac_track.py reads, such as minWidthM or wallCapM) are a JSON file, by default the GLB's name with .json.
 Two more are for a circuit raced at night: "defaultTimeOfDay" ("night": sessions start at night until the player picks
 a time) and "nightLighting" (floodlight masts and tunnel light, see night_lighting.py). "gridBoxes" (the corner points
-of each painted grid box, in the model's coordinates) stands the start grid on the paint (painted_grid.py).
+of each painted grid box, in the model's coordinates) stands the start grid on the paint (painted_grid.py), and
+"pitBoxes" (where a car stops in each pit box, in garage order, in the model's coordinates) are the real pit boxes,
+facing down the pit lane (else the game lays boxes out along the lane).
 Closed circuits only. scripts/tracks/example_circuit.py builds a small circuit this way; see docs/PORTING-TRACKS.md.
 """
 import argparse
@@ -308,13 +310,13 @@ def main():
     if not args.no_glb and not args.no_line_opt:
         log(f'  optimising F1 and GT3 racing lines for {args.id}...')
         bt.optimise_lines(args.id, cfg.get('lineMarginM'), light=args.light_lines)
-    if cfg.get('gridBoxes') or cfg.get('nightLighting') is not None:
+    if cfg.get('gridBoxes') or cfg.get('pitBoxes') or cfg.get('nightLighting') is not None:
         finish_track_data(args.id, cfg, args.glb)
 
 
 def finish_track_data(tid, cfg, glb_path):
     """What the written track data takes from the circuit's settings after the racing lines (which rewrite the file):
-    the start grid on the painted grid boxes, and the floodlight masts and tunnels of a night circuit"""
+    the start grid on the painted grid boxes, the pit boxes, and the floodlight masts and tunnels of a night circuit"""
     path = os.path.join(ROOT, 'public', 'tracks', tid, 'track_data.json')
     with open(path, encoding='utf-8') as f:
         text = f.read()
@@ -323,12 +325,31 @@ def finish_track_data(tid, cfg, glb_path):
         grid = painted_grid.slots(data, cfg['gridBoxes'], log)
         if grid:
             data['spawnGrid'] = grid
+    if cfg.get('pitBoxes') and data.get('pitLane', {}).get('centerline'):
+        data['pitLane']['boxes'] = pit_boxes(data, cfg['pitBoxes'])
+        log(f"  pit boxes: {len(data['pitLane']['boxes'])} from the settings")
     if cfg.get('nightLighting') is not None:
         j, b = glbio.load(glb_path)
         data['metadata']['nightLighting'] = night_lighting.place(data, cfg['nightLighting'], glbio.prims(j, b), log)
     with open(path, 'w', encoding='utf-8') as f:
         # as the file was written: compact when it has no line breaks
         json.dump(data, f, ensure_ascii=False, **({'indent': 2} if text.count('\n') > 10 else {'separators': (',', ':')}))
+
+
+def pit_boxes(data, points):
+    """The pit boxes [x, y, z, heading] in the track frame from points in the model's: each faces the way the pit lane
+    runs past it (heading atan2(dx, dz), as src/lib/sim/pit/pit-lane.ts reads it)"""
+    offset = np.array(data['metadata'].get('modelOffset', [0, 0, 0]), dtype=np.float64)
+    lane = np.array(data['pitLane']['centerline'], dtype=np.float64)[:, [0, 2]]
+    boxes = []
+    for p in points:
+        q = np.asarray(p, dtype=np.float64) + offset
+        seg = lane[1:] - lane[:-1]
+        u = np.clip(np.einsum('ij,ij->i', q[[0, 2]] - lane[:-1], seg) / np.einsum('ij,ij->i', seg, seg), 0, 1)
+        i = int(np.argmin(np.linalg.norm(lane[:-1] + seg * u[:, None] - q[[0, 2]], axis=1)))
+        heading = float(np.arctan2(seg[i][0], seg[i][1]))
+        boxes.append([round(float(q[0]), 2), round(float(q[1]), 2), round(float(q[2]), 2), round(heading, 4)])
+    return boxes
 
 
 if __name__ == '__main__':

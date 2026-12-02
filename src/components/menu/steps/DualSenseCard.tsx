@@ -10,6 +10,7 @@ import { needsTriggerPedals } from "@/components/settings/defs";
 import { pedalsOnTriggers } from "@/lib/input/bindings";
 import { dualSenseHid } from "@/lib/input/webhid-dualsense";
 import { dualSenseAudioHaptics } from "@/lib/input/dualsense-audio-haptics";
+import { dualSenseBtHaptics } from "@/lib/input/dualsense-bt-haptics";
 import { isDualSensePadId, slopeZones, TRIGGER_OFF } from "@/lib/input/dualsense-protocol";
 import type { DualSenseSettings } from "@/lib/settings/player-settings";
 import { useGamepads } from "../useMenuNav";
@@ -55,6 +56,14 @@ function useDualSenseRows() {
       },
       initial: () => "medium",
       off: (env) => needsTriggers(env.settings.dualSense.adaptiveTriggers),
+    });
+
+    const brakeThresholdWall = toggle({
+      id: "dualSenseBrakeWall",
+      label: tx("brakeThresholdWall"),
+      hint: tx("brakeThresholdWallHint"),
+      off: (env) => needsTriggers(env.settings.dualSense.adaptiveTriggers),
+      ...ds("brakeThresholdWall"),
     });
 
     const rumbleStrength = slider({
@@ -106,7 +115,17 @@ function useDualSenseRows() {
       ...ds("revLeds"),
     });
 
-    return { adaptiveTriggers, triggerFeel, rumbleStrength, hapticStrength, engineHaptics, lightbar, revLeds };
+    const ledBrightness = slider({
+      id: "dualSenseLedBrightness",
+      label: tx("ledBrightness"),
+      min: 0.2,
+      max: 1,
+      step: 0.1,
+      format: pct,
+      ...ds("ledBrightness"),
+    });
+
+    return { adaptiveTriggers, triggerFeel, brakeThresholdWall, rumbleStrength, hapticStrength, engineHaptics, lightbar, revLeds, ledBrightness };
   }, [tx]);
 }
 
@@ -141,6 +160,13 @@ export function testDualSenseRumble(settings: DualSenseSettings) {
     setTimeout(() => dualSenseAudioHaptics.pulse("both", 0.25, 160, amp), 900);
     return;
   }
+  if (dualSenseBtHaptics.running()) {
+    const amp = 0.6 * settings.hapticStrength;
+    dualSenseBtHaptics.pulse("left", 0.3, 70, amp);
+    setTimeout(() => dualSenseBtHaptics.pulse("right", 0.3, 70, amp), 450);
+    setTimeout(() => dualSenseBtHaptics.pulse("both", 0.25, 160, amp), 900);
+    return;
+  }
   const g = Math.max(0.3, settings.rumbleStrength);
   dualSenseHid.playTest([
     { ms: 350, output: { rumble: { low: Math.min(1, 0.8 * g), high: 0 } } },
@@ -157,7 +183,8 @@ export function testDualSenseRumble(settings: DualSenseSettings) {
 export function DualSenseCard() {
   const { settings } = useSettingsEnv();
   const tx = useTranslations("setup.dualSense");
-  const { adaptiveTriggers, triggerFeel, rumbleStrength, hapticStrength, engineHaptics, lightbar, revLeds } = useDualSenseRows();
+  const { adaptiveTriggers, triggerFeel, brakeThresholdWall, rumbleStrength, hapticStrength, engineHaptics, lightbar, revLeds, ledBrightness } =
+    useDualSenseRows();
   const d = settings.dualSense;
   /** The triggers firm up and buzz: switched on, and the pedals are on them */
   const triggerFeedback = d.adaptiveTriggers && pedalsOnTriggers(settings.padTuning.pedalSources);
@@ -191,7 +218,9 @@ export function DualSenseCard() {
   }
 
   const usb = status.transport === "usb";
-  const hd = d.hdHaptics && usb;
+  const btHdAvail = !usb && Boolean(status.btHapticsSupported);
+  const hdAvail = usb || btHdAvail;
+  const hd = d.hdHaptics && hdAvail;
   const padName = status.name ?? "DualSense";
   const transport = usb ? "USB" : "Bluetooth";
   const padLine = status.battery
@@ -205,14 +234,19 @@ export function DualSenseCard() {
   const hdHaptics = toggle({
     id: "dualSenseHaptics",
     label: tx("hdHaptics"),
-    hint: usb ? tx("hdHapticsHint") : undefined,
-    off: () => (usb ? null : tx("needsUsb")),
-    read: (env) => env.settings.dualSense.hdHaptics && usb,
+    hint: usb ? tx("hdHapticsHint") : btHdAvail ? tx("hdHapticsBtHint") : undefined,
+    off: () => (hdAvail ? null : tx("needsUsb")),
+    read: (env) => env.settings.dualSense.hdHaptics && hdAvail,
     write: (env, on) => {
       const set = (v: boolean) => env.update((s) => ({ ...s, dualSense: { ...s.dualSense, hdHaptics: v } }));
       if (!on) {
         set(false);
         void dualSenseAudioHaptics.stop();
+        dualSenseBtHaptics.stop();
+        return;
+      }
+      if (btHdAvail) {
+        if (dualSenseBtHaptics.start()) set(true);
         return;
       }
       // From the click: the browser may ask once to list audio devices, and the audio starts on this gesture
@@ -223,13 +257,15 @@ export function DualSenseCard() {
     initial: () => false,
   });
 
+  const anyLights = d.lightbar !== "off" || d.revLeds;
   const rows: RowDef[] = [
     adaptiveTriggers,
-    ...(triggerFeedback ? [triggerFeel] : []),
+    ...(triggerFeedback ? [triggerFeel, brakeThresholdWall] : []),
     hdHaptics,
     ...(hd ? [hapticStrength, engineHaptics] : [rumbleStrength]),
     lightbar,
     revLeds,
+    ...(anyLights ? [ledBrightness] : []),
   ];
 
   return (

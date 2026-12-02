@@ -2491,14 +2491,44 @@ def build_pit_lane(layout_path, xz, off, L, ds):
     return pit_lane_from_points(p3, xz, off, L, ds)
 
 
+def thin_line(V, tol=0.05, gap=3.0):
+    """The points of an open line (N, 3) that keep it within `tol` metres, at most `gap` metres apart (Douglas-Peucker
+    with a cap on the gap, as export_pit_lanes.py thins a lane)"""
+    V = np.asarray(V, dtype=np.float64)
+    n = len(V)
+    if n < 3:
+        return V
+    keep = np.zeros(n, bool)
+    keep[0] = keep[-1] = True
+    cum = np.r_[0.0, np.cumsum(np.linalg.norm(np.diff(V, axis=0), axis=1))]
+    stack = [(0, n - 1)]
+    while stack:
+        i, j = stack.pop()
+        if j - i < 2:
+            continue
+        A, B, P = V[i], V[j], V[i + 1:j]
+        AB = B - A
+        t = np.clip((P - A) @ AB / max(float(AB @ AB), 1e-12), 0, 1)
+        d = np.linalg.norm(P - (A + t[:, None] * AB), axis=1)
+        k = int(np.argmax(d))
+        if d[k] <= tol:
+            if np.linalg.norm(AB) <= gap:
+                continue
+            k = int(np.argmin(np.abs(cum[i + 1:j] - (cum[i] + cum[j]) / 2)))
+        mid = i + 1 + k
+        keep[mid] = True
+        stack += [(i, mid), (mid, j)]
+    return V[keep]
+
+
 def pit_lane_from_points(p3, xz, off, L, ds):
-    """The pit lane from its centreline points (N, 3), entry first"""
+    """The pit lane from its centreline points (N, 3), entry first: the line at its own resolution, thinned to points at
+    most 3 m apart that keep it within 5 cm (an 80-point copy cut the corners of a lane round a hairpin)"""
     tree = cKDTree(xz)
     _, i_entry = tree.query(p3[0, [0, 2]])
     _, i_exit = tree.query(p3[-1, [0, 2]])
-    step = max(1, int(round(len(p3) / 80)))
     cl_pts = [[round(float(v[0] - off[0]), 2), round(float(v[1] - off[1]), 2), round(float(v[2] - off[2]), 2)]
-              for v in p3[::step]]
+              for v in thin_line(p3)]
     return {
         'entryS': round(float(i_entry * ds), 1),
         'exitS': round(float(i_exit * ds), 1),
