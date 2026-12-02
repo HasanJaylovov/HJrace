@@ -182,6 +182,7 @@ console.log(`\n${HUD_LAYOUTS.length} layouts (${THIRD_PARTY_HUD_LAYOUTS.length} 
   const sim = readFileSync(resolve(__dirname, '../../src/components/LibreCorsaSimulator.tsx'), 'utf8');
   const mount = sim.slice(sim.indexOf('<SeatPrompt'), sim.indexOf('/>', sim.indexOf('<SeatPrompt')));
   check('the seat note shows only in a cockpit view while driving', /phase === "driving"/.test(mount) && /isNudgeView\(activeCameraMode\)/.test(mount) && /!paused/.test(mount));
+  check('the seat note waits for a practice session: in a race it would cover the start lights', /raceKind === "practice"/.test(mount));
   check('the seat note waits for the launch hint\'s seat line and the seat panel', /!seatHintOn/.test(mount) && /!seatPanel/.test(mount));
   check('opening the seat panel marks the note seen', /markSeatPromptSeen\(\)/.test(sim));
 }

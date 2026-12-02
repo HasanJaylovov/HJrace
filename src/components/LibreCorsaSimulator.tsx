@@ -3429,9 +3429,10 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       <DualSensePairPrompt wanted={phase === "title" && !settingsOpen && !(hidFfbWanted && settings.wheel.steer !== null)} />
       {/* A wheel in a browser that can't give it force feedback: once per device, on the title screen */}
       <FfbBrowserNotice wanted={phase === "title" && !settingsOpen} />
-      {/* The first drive in a cockpit view: where the seat and the field of view are set (#21) */}
+      {/* The first drive in a cockpit view: where the seat and the field of view are set (#21). Not in a race, where it
+          would sit on the start lights and then show in traffic */}
       <SeatPrompt
-        wanted={phase === "driving" && !paused && !settingsOpen && !seatPanel && !seatHintOn && vrState !== "on" && isNudgeView(activeCameraMode)}
+        wanted={phase === "driving" && raceKind === "practice" && !paused && !settingsOpen && !seatPanel && !seatHintOn && vrState !== "on" && isNudgeView(activeCameraMode)}
         holdLabel={seatKeyLabel(settings)}
         onAdjust={() => session?.openSeatPanel()}
       />
