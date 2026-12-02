@@ -1936,7 +1936,7 @@ export class DriveSession {
     const firstFrameLog: Array<[number, number, number]> | null = profiling ? [] : null;
     if (firstFrameLog) (window as unknown as { __lcFirstFrames?: unknown }).__lcFirstFrames = firstFrameLog;
     let lastDrawnAtMs = 0;
-    // AgX exposure, pixel ratio clamp and shadow type; set before the composer is created
+    // GT7 tone mapping, exposure, pixel ratio clamp and shadow type; set before the composer is created
     configureRenderer(renderer);
     // The GPU formats the circuit's KTX2 textures transcode to (render/ktx2.ts); High and Ultra take a 4K set where a
     // desktop circuit has one, Medium the standard one
@@ -2014,7 +2014,7 @@ export class DriveSession {
     // Headlight beams caught by the rain at night (one draw, hidden by day and in the dry)
     const headlightCones = new HeadlightCones({ gpu: effectsGpu });
     scene.add(headlightCones.mesh);
-    // Scene render + one merged effect pass (mipmap bloom on High, then AgX tone mapping and the grade);
+    // Scene render + one merged effect pass (mipmap bloom on High, then RCAS, GT7 tone mapping and edge glow);
     // applyGraphicsQuality puts the physical sky's clouds in front of it.
     // Read the phone profile once per session so MSAA, the reflection probe, the step-down order and the
     // HUD rate always agree (and phones never allocate a 4x MSAA renderbuffer at startup).

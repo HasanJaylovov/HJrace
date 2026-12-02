@@ -3,14 +3,15 @@
  *
  * A metal sphere (a car's paint, lit by its environment map alone) with the game's own reflection probe round it, and a
  * box beside the probe whose shader writes a chosen value: NaN, +Inf, or 0 for the reference picture. Drawn through
- * the bloom and AgX as the game's High preset draws, it reports how many pixels differ from the reference. The
+ * the bloom and GT7 tone mapping as the game's High preset draws, it reports how many pixels differ from the reference. The
  * controls run the same pictures without one guard each (three's own prefilter of the probe's cube, a bloom without
  * the guard) to show that the injected value does black out the car or the screen.
  */
 import * as THREE from "three";
-import { BloomEffect, EffectComposer, EffectPass, RenderPass, ToneMappingEffect, ToneMappingMode } from "postprocessing";
+import { BloomEffect, EffectComposer, EffectPass, RenderPass } from "postprocessing";
 import { CarReflectionProbe } from "../../../src/lib/render/car-reflection-probe";
 import { guardBloomInput } from "../../../src/lib/render/finite-guard";
+import { Gt7ToneMappingEffect } from "../../../src/lib/render/gt7-tone-mapping";
 
 export interface FiniteGuardReport {
   /** NaN / Inf texels the injected box left in the probe's filmed cube, per injected value */
@@ -112,12 +113,12 @@ window.runFiniteGuard = (): FiniteGuardReport => {
     return { nan, inf };
   };
 
-  // The game's High chain: a half-float scene buffer, the bloom (as golden-hour-environment.ts sets it) and AgX
+  // The game's High chain: a half-float scene buffer, the bloom (as golden-hour-environment.ts sets it) and GT7 tone mapping
   const makeChain = (guarded: boolean) => {
     const composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType, multisampling: 0 });
     const bloom = new BloomEffect({ mipmapBlur: true, luminanceThreshold: 1.1, luminanceSmoothing: 0.1, intensity: 0.4, radius: 0.7, levels: 5 });
     if (guarded) guardBloomInput(bloom);
-    const pass = new EffectPass(camera, bloom, new ToneMappingEffect({ mode: ToneMappingMode.AGX }));
+    const pass = new EffectPass(camera, bloom, new Gt7ToneMappingEffect(renderer.toneMappingExposure));
     pass.renderToScreen = true;
     composer.addPass(new RenderPass(scene, camera));
     composer.addPass(pass);

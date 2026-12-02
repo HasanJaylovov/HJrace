@@ -9,7 +9,7 @@ import { darkenForOffscreen } from "./offscreen-lights";
  *
  * A rear-facing camera on the chassis (roof height, the car's own model hidden) renders into a 640x160 half-float
  * target (every second frame, or every frame at a low frame rate: `MirrorClock`). After the main post-processed frame, one screen quad draws that image into a rounded
- * rectangle through renderer.toneMapping (AgX) and the sRGB output transform, so it matches the main image. The quad
+ * rectangle through renderer.toneMapping (GT7 via CustomToneMapping) and the sRGB output transform, so it matches the main image. The quad
  * mirrors the image horizontally: a camera looking backwards has screen-right = the car's left, a mirror shows the
  * car's left on the left.
  */
@@ -76,7 +76,7 @@ export interface VirtualMirrorUniforms {
 
 /**
  * The WebGPU side (the session's WebGPU kit, webgpu/mirrors.ts): the on-screen composite as a node material that does its
- * own AgX and sRGB, drawn with the renderer's output transform off
+ * own GT7 tone mapping and sRGB, drawn with the renderer's output transform off
  */
 export interface VirtualMirrorGpu {
   createComposite(map: THREE.Texture, uniforms: VirtualMirrorUniforms): THREE.Material;
@@ -213,7 +213,7 @@ export class VirtualMirror {
     r.setViewport(rect.x, y, rect.w, rect.h);
     r.setScissor(rect.x, y, rect.w, rect.h);
     r.setScissorTest(true);
-    // WebGPU: the composite does its own AgX and sRGB. With the renderer's output transform on, three would draw it
+    // WebGPU: the composite does its own GT7 tone mapping and sRGB. With the renderer's output transform on, three would draw it
     // through a target of its own and an output pass over the whole canvas
     const toneMapping = r.toneMapping;
     const outputColorSpace = r.outputColorSpace;

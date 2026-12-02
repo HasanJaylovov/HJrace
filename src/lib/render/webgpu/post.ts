@@ -3,7 +3,6 @@ import {
   Fn,
   If,
   Loop,
-  agxToneMapping,
   exp,
   exp2,
   abs,
@@ -80,6 +79,8 @@ import { createAtmosphere } from "./atmosphere";
 import { StageSwitch, gateUpdates, sampleAt } from "./stage-switch";
 import { LIGHTNING } from "../lightning-schedule";
 import { MIP_BIAS_TAA, mipBias } from "./mip-bias";
+import { GT7_SDR_CORRECTION_FACTOR, GT7_SDR_DEFAULTS, gt7ShaderConstants } from "../gt7-curve";
+import { gt7ToneMapping } from "./gt7-tone-mapping-node";
 
 /*
  * The post-processing chain on WebGPU: the WebGL chain (golden-hour-environment.ts createPostFx) rebuilt as one three
@@ -87,11 +88,12 @@ import { MIP_BIAS_TAA, mipBias } from "./mip-bias";
  *   scene pass (half float, 4x MSAA on High, none on Medium, Low and touch screens: FXAA there)
  *   -> [the physical sky's clouds and haze on every screen, setClouds] -> [an HDR stage, setHdrStage]
  *   -> bloom on High (three's BloomNode, its input guarded against non-finite pixels)
- *   -> RCAS sharpening (reading the pre-bloom image, as on WebGL) -> AgX at the renderer's exposure
+ *   -> RCAS sharpening (reading the pre-bloom image, as on WebGL) -> GT7 tone mapping at the renderer's exposure
+ *      (gt7-tone-mapping-node.ts: the same operator and numbers as WebGL's Gt7ToneMappingEffect)
  *   -> the display grade (contrast and saturation in display space, the off-track edge glow) -> sRGB
  *   -> FXAA where the scene has no MSAA (Low, touch screens; the rules are WebGL's, `look.postAntiAlias`): three's
  *      FXAA wants the display image, so the graded image goes through a texture of its own first
- * three's own output transform is off: AgX has to come after bloom and before the grade, as on WebGL.
+ * three's own output transform is off: the tone mapping has to come after bloom and before the grade, as on WebGL.
  *
  * Ultra (setUltra; one screen only, the three-screen chains keep High's): TRAA (three's TRAANode) in place of MSAA.
  * The scene pass draws a velocity target beside its colour (MRT), the camera is jittered sub-pixel each frame, and the
@@ -295,8 +297,14 @@ export interface UltraPost {
  *   white: a white balance, also before tone mapping (red, green, blue; green is the reference)
  *   saturation: added to the display grade's saturation
  * `?ultragrade=<exposure>,<red>,<green>,<blue>,<saturation>` overrides it for tuning.
+ *
+ * Re-fitted for GT7 tone mapping (2 Dec; set under the previous tone mapper at exposure 1.1, white 1.04/1.0/0.95):
+ * GT7's shoulder takes more of a gain before it, and its warm whites read warmer, so Ultra keeps the lead it had over
+ * High (measured on the ground in same-frame stills, Ultra/High before and after the switch, RISE day, golden hour and
+ * night rain, Monaco, Qiddiya at night) with a little more exposure and a little less blue cut. ULTRA_TONE keeps its
+ * values: under GT7, Ultra's contrast and colour lead over High measured the same as before with them.
  */
-const ULTRA_GRADE = { exposure: 1.1, white: [1.04, 1.0, 0.95], saturation: 0.03 } as const;
+const ULTRA_GRADE = { exposure: 1.18, white: [1.04, 1.0, 0.97], saturation: 0.03 } as const;
 
 /**
  * Ultra's tone separation, on top of ULTRA_GRADE and after the weather's and circuit's LUT (so each keeps its own
@@ -441,11 +449,14 @@ function lensDirtTexture(): THREE.CanvasTexture {
 }
 
 /**
- * HDR canvas (webgpu-renderer.ts wantsHdrOutput): the SDR image stays as it is, and only what was brighter than white
- * before tone mapping (the sun, its glints, lamps) is lifted past SDR white, up to 1 + gain times it, from `knee` to
- * `full` times white
+ * HDR canvas (webgpu-renderer.ts wantsHdrOutput): GT7's own HDR mode, its curve and chroma fade worked out for a
+ * display peak of `peakNits`, with GT7's SDR paper white (250 nits) at the canvas's SDR white (1.0). The midtones are
+ * the SDR image's (both curves share the toe and the linear section up to SDR's shoulder); what SDR rolls off into
+ * white keeps going, to peakNits / 250 times SDR white. The display grade works on the part up to SDR white and what
+ * is past it is added back after
  */
-const HDR = { knee: 1, full: 8, gain: 1.5 } as const;
+const HDR = { peakNits: 1000 } as const;
+const GT7_HDR = gt7ShaderConstants({ ...GT7_SDR_DEFAULTS, targetPeakNits: HDR.peakNits, isSdr: false });
 
 /** A camera that moves further than this in one drawn frame (metres) or turns more than this (radians) has cut */
 /**
@@ -1542,17 +1553,19 @@ export function createWebGPUPostFx(
       // Switched off, the metering isn't dispatched and the exposure is the hand-tuned one
       exposure = (toneMappingExposure as unknown as N).mul(mix(float(1), meterScale() as unknown as THREE.Node<"float">, meterGate)) as unknown as N;
     }
-    const toned = agxToneMapping(vec4(rcas(hdr, color)).rgb.mul(ultraGain), exposure as never) as unknown as N;
+    const toneIn = vec4(rcas(hdr, color)).rgb.mul(ultraGain) as unknown as THREE.Node<"vec3">;
+    const toneExposure = exposure as unknown as THREE.Node<"float">;
     chain.pipeline.outputColorTransform = false;
-    const graded = grade(toned, useFringe, useSpeed);
-    const display = hdrOut
-      ? vec4(
-          (sRGBTransferOETF(
-            vec4(graded.rgb.mul(float(1).add(smoothstep(HDR.knee, HDR.full, dot(color.rgb, LUMA).mul(exposure as unknown as THREE.Node<"float">)).mul(HDR.gain))), 1.0)
-          ) as unknown as N).rgb,
-          1.0
-        )
-      : vec4((sRGBTransferOETF(graded) as unknown as N).rgb, 1.0);
+    let display: N;
+    if (hdrOut) {
+      // GT7's HDR mode in canvas units (SDR white 1): the grade takes the part up to white, the rest is added after
+      const canvas = gt7ToneMapping(toneIn, toneExposure, GT7_HDR).mul(GT7_SDR_CORRECTION_FACTOR);
+      const graded = grade(vec4(min(canvas, vec3(1.0)), 1.0) as unknown as N, useFringe, useSpeed);
+      display = vec4((sRGBTransferOETF(vec4(graded.rgb.add(max(canvas.sub(1.0), vec3(0.0))), 1.0)) as unknown as N).rgb, 1.0) as unknown as N;
+    } else {
+      const graded = grade(vec4(gt7ToneMapping(toneIn, toneExposure), 1.0) as unknown as N, useFringe, useSpeed);
+      display = vec4((sRGBTransferOETF(graded) as unknown as N).rgb, 1.0) as unknown as N;
+    }
     // `?velocity-debug` (with the TRAA): the scene's motion vectors in place of the image (red/green: screen x/y,
     // 0.5 still; brighter: faster), to check that everything moving writes its movement
     if (useTraa && velocityDebug) {
