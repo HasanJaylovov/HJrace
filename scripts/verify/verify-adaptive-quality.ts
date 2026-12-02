@@ -28,6 +28,7 @@ import {
   ladderFor,
   loweredSummary,
   orderForBound,
+  resolutionLast,
   percentile,
   pixelRatioCap,
   planAt,
@@ -376,10 +377,21 @@ check("Budget: the system's 30 Hz (iOS Low Power Mode) when it holds every page 
   check("...then it judges again", later.length === 1, later.map((e) => e.atS.toFixed(1)).join(","));
 }
 {
-  // A second with fewer than 5 drawn frames (a stall): not judged
+  // The start's resolution grace: the other rungs first, the ones already taken in place
+  const order = ["res85", "res70", "reflections", "msaa", "shadows", "sharp"] as const;
+  check("Resolution grace: anti-aliasing, reflections and shadows before the resolution steps", resolutionLast(order, 0).join() === "reflections,msaa,shadows,sharp,res85,res70");
+  check("Resolution grace: rungs taken stay first and in place", resolutionLast(order, 1).join() === "res85,reflections,msaa,shadows,sharp,res70");
+}
+{
+  // Under 5 fps for good (a weak GPU at 3 fps): the frame rate, judged like any slow second
   const g = new QualityGovernor(5);
   const events = drive(g, 60, () => 300);
-  check("Seconds with under 5 drawn frames (3 fps stalls) are not judged", events.length === 0);
+  const steps = events.filter((e) => e.event.kind === "step");
+  check("3 fps for good: it steps down (2-4 frames a second are the frame rate, not a stall)", steps.length >= 3, `${steps.length} steps, first at ${steps[0]?.atS.toFixed(1)} s`);
+  // A second with one frame or none (a stall: a hidden tab, a debugger; intervals over a second are dropped): not judged
+  const g2 = new QualityGovernor(5);
+  const stalls = drive(g2, 60, () => 1100);
+  check("Stalls of a second and more (no frame a second): not judged", stalls.length === 0);
 }
 {
   // The 30 fps cap: drawn every other vsync is on budget; dropping under 30 is not
