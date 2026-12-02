@@ -144,6 +144,17 @@ export { AI_DRIVERS, AI_RESERVE_DRIVERS, aiDriversFor, aiRaceCodes, type AiDrive
 const PLAYER_CODE = 'YOU';
 const PLAYER_COLOR = '#E10600';
 /**
+ * Cars on a drive plan that defend within `planDefendReachM` of their line all the way to the corner, besides those that
+ * track plans their own way. With the tow their attackers come up to them at the end of every long straight, and a GT3
+ * covering the inside 4-6 m off its line held there to the braking zone, swept back across through the corner, apexed
+ * early and ran off the exit (Istanbul T9: 6 of 9 offs, the same cars lap after lap; none in 16 races without the tow).
+ * 16 races each at Spielberg and Istanbul Park, with the tow: GT3 offs 77 -> 38 (42 before the tow), LC26 offs 164 -> 20
+ * and AI-v-AI contacts 87 -> 23. Other planned cars were not measured with it, so they keep the old rule.
+ */
+const PLAN_DEFEND_IDS = new Set(['amg-gt3', 'lc26']);
+const defendsOnPlanLine = (vehicleId: string): boolean => tracksOwnPlanChecks(vehicleId) || PLAN_DEFEND_IDS.has(vehicleId);
+
+/**
  * Car footprint the racecraft keeps its spacing by (m): length, width. Contact itself uses each car's own box
  * (`SimulatorCar.contactBox`)
  */
@@ -3143,7 +3154,7 @@ export class AiOpponentField implements AiRace {
         }
         targetLat = clamp(craft.defendTargetLatM, -half, half);
         // (`planDefendReachM`: against the line here, all the way in, as the line swings across for the turn-in)
-        if (this.rc.planDefendReachM > 0 && !onStartLane && me.aiPlan && tracksOwnPlanChecks(me.vehicleId ?? '')) {
+        if (this.rc.planDefendReachM > 0 && !onStartLane && me.aiPlan && defendsOnPlanLine(me.vehicleId ?? '')) {
           targetLat = clamp(targetLat, line - this.rc.planDefendReachM, line + this.rc.planDefendReachM);
         }
         biasRate = Math.max(biasRate, 3.2 * wetBiasScale);
