@@ -26,9 +26,14 @@ import { CHAPARRAL_2D_67_SIM_PROFILE, CHAPARRAL_2D_SIM_PROFILE } from '../../src
 import { PORSCHE_934_RSR_CONFIG, PORSCHE_934_RSR_ELECTRONICS } from '../../src/lib/sim/classic/Porsche934RsrConfig';
 import { PORSCHE_934_RSR_SIM_PROFILE } from '../../src/lib/sim/classic/Porsche934RsrSim';
 import { F12007_CONFIG, F12007_ELECTRONICS } from '../../src/lib/sim/f1-2007/F12007Config';
+import { BMW_M6_GT3_CONFIG, BMW_M6_GT3_ELECTRONICS } from '../../src/lib/sim/gt3/BmwM6Gt3Config';
+import { BMW_M6_GT3_SIM_PROFILE } from '../../src/lib/sim/gt3/BmwM6Gt3Sim';
 import { F12007_SIM_PROFILE } from '../../src/lib/sim/f1-2007/F12007Sim';
 import type { CarSimProfile } from '../../src/lib/sim/f12026-car/F12026CarSim';
 import { lutAt, lutGap, modDir, ModData, type Lut } from '../lib/mod-data';
+import { acBrakes } from '../cars/ac-physics-patch';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { tyreGaugePressureOfGas } from '../../src/lib/sim/tyre-pressure';
 
 const failures: string[] = [];
@@ -119,6 +124,13 @@ const NOT_CARRIED: [RegExp, string][] = [
   [/^tyres\.ini \[(FRONT|REAR)\] (TREAD_COVER|TREAD_DEPTH)$/, "a wet tyre's tread on a copy of a dry compound: the rain tyres are derived (F1 2007)"],
   [/^car\.ini \[FUEL_EXT\] KG_PER_LITER$/, "fuel density: the sim's own"],
   [/^engine\.ini \[OVERLAP\] /, 'valve overlap (FREQUENCY 0, GAIN 0 in the F1 2007): not modelled'],
+  [/^suspensions\.ini \[(FRONT|REAR)\] MOTION_RATIO$/, "a motion-ratio table (the M6): SPRING_RATE is taken as the wheel rate its own comment names; the table's effect on it is not documented, so it is left out"],
+  [/^tyres\.ini \[(FRONT|REAR)\] CAMBER_GAIN$/, 'a key no documented tyre data version reads (the M6): not carried'],
+  [/^engine\.ini \[MAP\] /, 'engine maps: the default one (MAP_4 on the M6) is a flat 1.0, so the power curve stands as it is; the others are not offered'],
+  [/^engine\.ini \[FUEL_CONSUMPTION\] /, 'fuel use from thermal efficiency: the profile\'s flow per 1000 rpm stands in'],
+  [/^brakes\.ini \[TEMPS_(FRONT|REAR)\] (COOL_SPEED_FACTOR_0|CORE_TRANSFER_IN|CORE_TRANSFER_OUT|CORE_TRANSFER_AIR|RADIATION_CONSTANT)$/, "an extension's brake core heat: this sim's own disc model by material"],
+  [/^aero\.ini \[FIN_1\] (LUT_AOA_CL|LUT_GH_CL|LUT_GH_CD|ANGLE|YAW_CL_GAIN|ZONE_)/, 'a side fin with no lift (CL_GAIN 0) on a flat height table: only its drag against yaw is carried'],
+  [/^electronics\.ini \[(ABS_EXT|ABS_TARGET_CONTROLLER_\d|ABS_GAIN_CONTROLLER_\d)\] /, "an extension's ABS controllers (slip window and gain loops): the ABS here is one slip target a level"],
 ];
 
 /** With `--unread`: the source's physics keys this suite never read, grouped by why they are not carried */
@@ -292,7 +304,8 @@ function sourceStops(mod: ModData, axle: 'FRONT' | 'REAR'): ModCornerStops {
 }
 
 /** Springs, bars, dampers, hardpoints, stops (from static ride) and the CG height they put the body at */
-function checkSuspension(label: string, mod: ModData, config: CarPhysicsConfig, opts: { hardpoints: { front: number[]; rear: number[] }; strutFront?: boolean }): void {
+/** `slightProgression`: a spring progression the config leaves out, held to under 1 % of the rate by the farthest stop */
+function checkSuspension(label: string, mod: ModData, config: CarPhysicsConfig, opts: { hardpoints: { front: number[]; rear: number[] }; strutFront?: boolean; slightProgression?: boolean }): void {
   const s = (sec: string, key: string) => mod.num('suspensions.ini', sec, key);
   const stops = { FRONT: sourceStops(mod, 'FRONT'), REAR: sourceStops(mod, 'REAR') };
   for (const axle of ['FRONT', 'REAR'] as const) {
@@ -326,7 +339,10 @@ function checkSuspension(label: string, mod: ModData, config: CarPhysicsConfig, 
     eq(`${name} BUMP_STOP_RATE at the first stop`, sus.bumpStop.rate, together ? packerRate + stopRate : packerFirst ? packerRate : stopRate);
     if (sus.bumpStop.hardStop) eq(`${name} BUMP_STOP_RATE at the second stop`, sus.bumpStop.hardStop.rate, packerFirst ? stopRate : packerRate);
     // This model's corner springs are linear
-    eq(`${name} PROGRESSIVE_SPRING_RATE`, 0, s(axle, 'PROGRESSIVE_SPRING_RATE'));
+    if (opts.slightProgression) {
+      const added = (s(axle, 'PROGRESSIVE_SPRING_RATE') * far) / s(axle, 'SPRING_RATE');
+      eq(`${name} PROGRESSIVE_SPRING_RATE under 1 % by the farthest stop`, added < 0.01 ? 0 : added, 0);
+    } else eq(`${name} PROGRESSIVE_SPRING_RATE`, 0, s(axle, 'PROGRESSIVE_SPRING_RATE'));
 
     const heave = `HEAVE_${axle}`;
     if (Number.isFinite(s(heave, 'SPRING_RATE'))) {
@@ -371,8 +387,12 @@ function checkSuspension(label: string, mod: ModData, config: CarPhysicsConfig, 
 }
 
 /** Engine, gearbox, clutch, differential, brakes */
-/** `dataFrontShare`: a car whose default tune moves the brake bias off the data's checks the data's own share instead */
-function checkDriveline(label: string, mod: ModData, config: CarPhysicsConfig, opts: { dataFrontShare?: number } = {}): void {
+/**
+ * `dataFrontShare`: a car whose default tune moves the brake bias off the data's checks the data's own share instead.
+ * `advancedBrakes`: the torque and its front share from the line pressure and calipers (`acBrakes`), MAX_TORQUE the AI's
+ * copy of it
+ */
+function checkDriveline(label: string, mod: ModData, config: CarPhysicsConfig, opts: { dataFrontShare?: number; advancedBrakes?: boolean } = {}): void {
   const e = (sec: string, key: string) => mod.num('engine.ini', sec, key);
   const d = (sec: string, key: string) => mod.num('drivetrain.ini', sec, key);
   // power.lut is torque at the wheels' side of the driveline: the config's crank power × its efficiency, as torque. A
@@ -410,6 +430,13 @@ function checkDriveline(label: string, mod: ModData, config: CarPhysicsConfig, o
   eq(`${label} autoclutch MIN_RPM`, config.clutch.biteRpm, d('AUTOCLUTCH', 'MIN_RPM'));
   eq(`${label} autoclutch MAX_RPM`, config.clutch.lockRpm, d('AUTOCLUTCH', 'MAX_RPM'));
   shiftData(label, config, mod);
+  if (opts.advancedBrakes) {
+    const adv = acBrakes(mod);
+    eq(`${label} brake torque from the calipers`, config.brakes.maxTorqueNm, adv.maxTorqueNm, 1e-4);
+    eq(`${label} brake front share by torque`, config.brakes.front_bias, adv.frontShare, 1e-4);
+    eq(`${label} brake MAX_TORQUE (the AI's copy) within 2 %`, Math.abs(mod.num('brakes.ini', 'DATA', 'MAX_TORQUE') / adv.maxTorqueNm - 1) < 0.02 ? 0 : 1, 0);
+    return;
+  }
   eq(`${label} brake MAX_TORQUE`, config.brakes.maxTorqueNm, mod.num('brakes.ini', 'DATA', 'MAX_TORQUE'));
   eq(`${label} brake FRONT_SHARE`, opts.dataFrontShare ?? config.brakes.front_bias, mod.num('brakes.ini', 'DATA', 'FRONT_SHARE'));
 }
@@ -762,6 +789,114 @@ section('Porsche 934 Turbo RSR', 'pfa_porsche_934t_rsr_rr', (mod) => {
     if (ghCl.length) sameCurve(`934 ${sec} LUT_GH_CL`, wing.lutGH_CL_mult, shift(ghCl), 1e-3);
     if (ghCd.length) sameCurve(`934 ${sec} LUT_GH_CD`, wing.lutGH_CD_mult, shift(ghCd), 1e-3);
   }
+});
+
+// vityaz's BMW M6 GT3: two turbos as one, the one dry tyre from its load tables, nine aero elements and two fins
+section('BMW M6 GT3', 'bm_bmw_m6_gt3', (mod) => {
+  const config = BMW_M6_GT3_CONFIG as unknown as CarPhysicsConfig;
+  checkChassis('M6', mod, config);
+  checkProfile('M6', mod, config, BMW_M6_GT3_SIM_PROFILE);
+  checkSuspension('M6', mod, config, { hardpoints: { front: ALL, rear: ALL }, slightProgression: true });
+  checkDriveline('M6', mod, config, { advancedBrakes: true });
+  eq('M6 ALTITUDE_SENSITIVITY', config.engine.airDensitySensitivity ?? NaN, mod.num('engine.ini', 'ENGINE_DATA', 'ALTITUDE_SENSITIVITY'));
+  eq('M6 CHANGE_DN_TIME', config.gearbox.downshiftTimeS ?? NaN, mod.num('drivetrain.ini', 'GEARBOX', 'CHANGE_DN_TIME') / 1000);
+  eq('M6 AUTO_SHIFTER UP', config.gearbox.gears.upshift_rpm, mod.num('drivetrain.ini', 'AUTO_SHIFTER', 'UP'));
+  eq('M6 AUTO_SHIFTER DOWN', config.gearbox.gears.downshift_rpm, mod.num('drivetrain.ini', 'AUTO_SHIFTER', 'DOWN'));
+  eq('M6 HANDBRAKE_TORQUE', config.brakes.handbrakeTorqueNm ?? NaN, mod.num('brakes.ini', 'DATA', 'HANDBRAKE_TORQUE'));
+  eq('M6 brake ADJUST_STEP', config.brakes.ebbStep, mod.num('brakes.ini', 'DATA', 'ADJUST_STEP') / 100);
+  const el = (sec: string, key: string) => mod.num('electronics.ini', sec, key);
+  const E = BMW_M6_GT3_ELECTRONICS;
+  eq('M6 ABS SLIP_RATIO_LIMIT', E.absDefault, el('ABS', 'SLIP_RATIO_LIMIT'));
+  eq('M6 ABS RATE_HZ', E.absRateHz, el('ABS', 'RATE_HZ'));
+  eq('M6 TC SLIP_RATIO_LIMIT', E.tcDefault, el('TRACTION_CONTROL', 'SLIP_RATIO_LIMIT'));
+  eq('M6 TC RATE_HZ', E.tcRateHz, el('TRACTION_CONTROL', 'RATE_HZ'));
+  eq('M6 TC MIN_SPEED_KMH', E.tcMinSpeedKmh, el('TRACTION_CONTROL', 'MIN_SPEED_KMH'));
+  // Every switch position the data lists is on the config's table
+  const onTable = (table: readonly number[], v: number) => (table.some((x) => Math.abs(x - v) < 1e-9) ? v : NaN);
+  for (const [, v] of mod.lutOf('electronics.ini', 'ABS', 'CURVE')) eq(`M6 ABS CURVE position ${v}`, onTable(E.absLevels, v), v);
+  for (const [, v] of mod.lutOf('electronics.ini', 'TRACTION_CONTROL', 'CURVE')) eq(`M6 TC CURVE position ${v}`, onTable(E.tcLevels, v), v);
+
+  // The two turbos as one: their boosts add, so the cap and the gauge are the two's sum; the law and the lags are each's
+  const turbo = config.engine.turbo!;
+  const t = (n: number, key: string) => mod.num('engine.ini', `TURBO_${n}`, key);
+  for (const key of ['MAX_BOOST', 'WASTEGATE', 'DISPLAY_MAX_BOOST', 'REFERENCE_RPM', 'GAMMA', 'LAG_UP', 'LAG_DN']) eq(`M6 TURBO_1 ${key} as TURBO_0's`, t(1, key), t(0, key));
+  eq('M6 TURBO MAX_BOOST (both)', turbo.maxBoost, Math.min(t(0, 'MAX_BOOST'), t(0, 'WASTEGATE')) + Math.min(t(1, 'MAX_BOOST'), t(1, 'WASTEGATE')));
+  eq('M6 TURBO DISPLAY_MAX_BOOST (both)', turbo.displayMaxBoostBar, t(0, 'DISPLAY_MAX_BOOST') + t(1, 'DISPLAY_MAX_BOOST'));
+  eq('M6 TURBO REFERENCE_RPM', turbo.referenceRpm, t(0, 'REFERENCE_RPM'));
+  eq('M6 TURBO GAMMA', turbo.gamma, t(0, 'GAMMA'));
+  eq('M6 TURBO LAG_UP', turbo.spoolUpS, 1 / ((1 - t(0, 'LAG_UP')) * 444), 1e-3);
+  eq('M6 TURBO LAG_DN', turbo.spoolDownS, 1 / ((1 - t(0, 'LAG_DN')) * 444), 1e-3);
+  eq('M6 TURBO the throttle inside the boost law', turbo.throttleInBoostLaw ? 1 : 0, 1);
+  // The anti-lag in the car's script: each turbo held at its base boost under 20 % pedal, in gear, over 500 rpm
+  const scriptPath = join(mod.dir, 'script.lua');
+  const script = existsSync(scriptPath) ? readFileSync(scriptPath, 'utf8') : '';
+  const luaNum = (key: string) => {
+    const m = script.match(new RegExp(`${key}\\s*=\\s*([0-9.]+)(?:\\s*/\\s*([0-9.]+))?`));
+    return m ? Number(m[1]) / (m[2] ? Number(m[2]) : 1) : NaN;
+  };
+  eq('M6 script anti-lag baseBoost (both turbos)', turbo.antiLag?.boost ?? NaN, 2 * luaNum('baseBoost'));
+  eq('M6 script anti-lag minRpmForBoost', turbo.antiLag?.minRpm ?? NaN, luaNum('minRpmForBoost'));
+  eq('M6 script anti-lag under gas 0.2', turbo.antiLag?.belowPlate ?? NaN, /gas < 0\.2/.test(script) ? 0.2 : NaN);
+
+  // The one dry tyre (FRONT / REAR): grip from its load tables
+  const dry = compoundData(config, config.compoundSlots.soft);
+  const keys = [...V10_SHAPE, 'WIDTH', 'RADIUS', 'RIM_RADIUS', 'RADIUS_ANGULAR_K', 'DAMP', 'XMU', 'RELAXATION_LENGTH', 'ROLLING_RESISTANCE_0', 'ROLLING_RESISTANCE_1', 'ROLLING_RESISTANCE_SLIP', 'PRESSURE_RR_GAIN', 'DCAMBER_0', 'DCAMBER_1', 'PRESSURE_IDEAL', 'PRESSURE_STATIC', 'PRESSURE_D_GAIN', 'FZ0', 'LS_EXPY', 'LS_EXPX', 'BRAKE_DX_MOD'];
+  for (const axle of ['front', 'rear'] as const) {
+    const AX = axle.toUpperCase();
+    const tyre = axleTyre(dry, axle);
+    checkTyre(`M6 dry ${axle}`, mod, tyre, { sectionName: AX, thermalName: `THERMAL_${AX}`, keys, loadCurvesToN: 20_000, rate: true, wear: true, thermalCurve: true, tread: false });
+    // No graining or blistering in the data's heat section
+    eq(`M6 dry ${axle} no GRAIN_GAIN`, tyre.thermal.tread?.grainGain ?? 0, Number.isFinite(mod.num('tyres.ini', `THERMAL_${AX}`, 'GRAIN_GAIN')) ? NaN : 0);
+    eq(`M6 dry ${axle} no BLISTER_GAIN`, tyre.thermal.tread?.blisterGain ?? 0, Number.isFinite(mod.num('tyres.ini', `THERMAL_${AX}`, 'BLISTER_GAIN')) ? NaN : 0);
+    sameCurve(`M6 dry ${axle} DCAMBER_LUT`, dry.camberData.dcamberLut ?? [], mod.lutOf('tyres.ini', AX, 'DCAMBER_LUT'), 1e-9);
+    // The peak μ at FZ0 is the load table's there
+    eq(`M6 dry ${axle} μ at FZ0 from DY_CURVE`, tyre.model.Dy0, lutAt(mod.lutOf('tyres.ini', AX, 'DY_CURVE'), mod.num('tyres.ini', AX, 'FZ0')), 1e-4);
+    eq(`M6 dry ${axle} μ at FZ0 from DX_CURVE`, tyre.model.Dx0, lutAt(mod.lutOf('tyres.ini', AX, 'DX_CURVE'), mod.num('tyres.ini', AX, 'FZ0')), 1e-4);
+  }
+  eq('M6 VIRTUALKM USE_LOAD', dry.wear?.loadScaled ? 1 : 0, mod.num('tyres.ini', 'VIRTUALKM', 'USE_LOAD'));
+
+  // Aero, element by element in the data's order. The pitch-reading ones (the body, floor and diffuser) have their angle
+  // tables moved along by the static rake, so only their values are compared; their ground-height tables are moved by
+  // the element's height under the floor plane the config reads
+  const order = ['WING_0', 'WING_1', 'WING_2', 'WING_3', 'WING_4', 'WING_5', 'WING_6', 'WING_7', 'WING_8', 'FIN_0', 'FIN_1'];
+  eq('M6 aero element count', config.aero.wings.length, order.length);
+  order.forEach((sec, i) => {
+    const wing = config.aero.wings[i];
+    if (!wing) return;
+    const a = (key: string) => mod.num('aero.ini', sec, key);
+    const pos = mod.vec('aero.ini', sec, 'POSITION');
+    eq(`M6 ${sec} CHORD × SPAN`, wing.area, a('CHORD') * a('SPAN'), 1e-4);
+    eq(`M6 ${sec} POSITION z`, wing.positionZ, pos[2]);
+    eq(`M6 ${sec} POSITION y`, wing.dragY ?? NaN, pos[1], 1e-3);
+    if (sec.startsWith('FIN')) {
+      // No side force (CL_GAIN 0); the drag as the body slides, from the side table × CD_GAIN
+      eq(`M6 ${sec} CL_GAIN (no side force)`, lutAt(wing.lutAOA_CL, 0), a('CL_GAIN'));
+      sameCurve(`M6 ${sec} LUT_AOA_CD × CD_GAIN (by yaw)`, (wing.lutYaw_CD_mult ?? []).map(([x, y]) => [x, y * lutAt(wing.lutAOA_CD, 0)] as [number, number]), upTo(scale(mod.lutOf('aero.ini', sec, 'LUT_AOA_CD'), a('CD_GAIN')), 90).filter(([x]) => x >= 0), 1e-3);
+      return;
+    }
+    eq(`M6 ${sec} ANGLE`, wing.angleDeg, a('ANGLE'));
+    const cl = scale(mod.lutOf('aero.ini', sec, 'LUT_AOA_CL'), a('CL_GAIN'));
+    const cd = scale(mod.lutOf('aero.ini', sec, 'LUT_AOA_CD'), a('CD_GAIN'));
+    if (wing.name === 'VENTURI_FLOOR') {
+      eq(`M6 ${sec} CL points`, wing.lutAOA_CL.length, cl.length);
+      wing.lutAOA_CL.forEach(([, y], k) => eq(`M6 ${sec} LUT_AOA_CL[${k}] × CL_GAIN`, y, cl[k]?.[1] ?? NaN, 1e-4));
+      wing.lutAOA_CD.forEach(([, y], k) => eq(`M6 ${sec} LUT_AOA_CD[${k}] × CD_GAIN`, y, cd[k]?.[1] ?? NaN, 1e-4));
+    } else {
+      sameCurve(`M6 ${sec} LUT_AOA_CL × CL_GAIN`, wing.lutAOA_CL, cl, 1e-3);
+      sameCurve(`M6 ${sec} LUT_AOA_CD × CD_GAIN`, wing.lutAOA_CD, cd, 1e-3);
+    }
+    eq(`M6 ${sec} YAW_CL_GAIN`, lutAt(wing.lutYaw_CL_mult ?? [], 10), 1 + (a('YAW_CL_GAIN') * 10 * Math.PI) / 180, 1e-3);
+    const drop = wing.name === 'VENTURI_FLOOR' ? config.aero.floorOffsetY - pos[1] : 0;
+    const shift = (lut: Lut): Lut => lut.map(([x, y]) => [x + drop, y]);
+    const ghCl = mod.lutOf('aero.ini', sec, 'LUT_GH_CL');
+    const ghCd = mod.lutOf('aero.ini', sec, 'LUT_GH_CD');
+    // A table that is 1 at every height is no table (wing_0.lut)
+    const flat = (lut: Lut) => lut.every(([, y]) => y === 1);
+    if (ghCl.length && !flat(ghCl)) sameCurve(`M6 ${sec} LUT_GH_CL`, wing.lutGH_CL_mult, shift(ghCl), 1e-3);
+    else eq(`M6 ${sec} no LUT_GH_CL`, lutAt(wing.lutGH_CL_mult, 0.05), 1);
+    if (ghCd.length && !flat(ghCd)) sameCurve(`M6 ${sec} LUT_GH_CD`, wing.lutGH_CD_mult, shift(ghCd), 1e-3);
+    else eq(`M6 ${sec} no LUT_GH_CD`, lutAt(wing.lutGH_CD_mult, 0.05), 1);
+  });
 });
 
 // Cimmerian Iter's F1 2007, from the Ferrari F2007's data (the eleven teams share all but their wheelbases, tracks and

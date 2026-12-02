@@ -1309,6 +1309,7 @@ print(json.dumps({'byNames': by_names, 'engine': {f'{v} {l}': [[a['rpm'], a['sam
       ['pddw_bmw_procar_m1', 'bmw-m1-procar', []],
       ['pfa_vw_scirocco_53b', 'vw-scirocco-gtx', []],
       ['pfa_porsche_934t_rsr_rr', 'porsche-934-rsr', []],
+      ['bm_bmw_m6_gt3', 'bmw-m6-gt3', []],
       ['mt_mtr_496r', 'mtr-496r', []],
       ['cim_2007_ferrari', 'f1-2007', []],
     ];
@@ -1328,7 +1329,9 @@ print(json.dumps({'byNames': by_names, 'engine': {f'{v} {l}': [[a['rpm'], a['sam
       const p = acPhysicsPatch(dir, { base: model });
       const base = VEHICLE_MODELS[model].simProfile!;
       const off = PATHS.filter((path) => !near(valueAt(p.file.profile, path), valueAt(base, path) as number, 2e-3));
-      const ratios = JSON.stringify(valueAt(p.file.profile, 'config.gearbox.ratios')) === JSON.stringify(base.config.gearbox.ratios);
+      // The patch writes the ratios to 5 places; a config may keep the data's 6
+      const patched = valueAt(p.file.profile, 'config.gearbox.ratios') as number[];
+      const ratios = patched.length === base.config.gearbox.ratios.length && patched.every((r, i) => Math.abs(r - base.config.gearbox.ratios[i]) < 1e-5);
       // At the data's own points, where both curves are exact (a config may add points between them)
       const curve = p.profile.config.engine.powerCurve.filter(([rpm]) => rpm > 0 && rpm <= base.config.gearbox.gears.redline_rpm);
       const worst = Math.max(...curve.map(([rpm, kw]) => Math.abs(kw / lutAt(base.config.engine.powerCurve, rpm) - 1)));

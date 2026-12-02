@@ -81,8 +81,9 @@ console.log("\n=== 1. Car Registry & Credits ===");
 {
   const gt3Cars = carsInClass("gt3");
   check(
-    "GT3 class is the amg-gt3 followed by the bmw-m4-gt3",
-    gt3Cars.length === 2 && gt3Cars[0].id === "amg-gt3" && gt3Cars[1].id === "bmw-m4-gt3",
+    "GT3 class is the amg-gt3, the bmw-m4-gt3, then (where it is listed) the bmw-m6-gt3",
+    gt3Cars[0]?.id === "amg-gt3" && gt3Cars[1]?.id === "bmw-m4-gt3" &&
+      (gt3Cars.length === 2 || (gt3Cars.length === 3 && gt3Cars[2].id === "bmw-m6-gt3")),
     gt3Cars.map((c) => c.id).join(", ")
   );
 

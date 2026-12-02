@@ -178,9 +178,17 @@ for (const [bankId, { sound, maxIdleRpm, authorLevels }] of seenBanks) {
         for (let r = maxIdleRpm; r <= sound.limiterRpm; r += 50) {
           if (tables.reduce((sum, t) => sum + lerpTable(t, r), 0) < 0.05) holes.push(r);
         }
+        // One recording at two pitches is the source's own layering (a detune it beats with); within 1 % of one pitch
+        // the copies comb-filter
+        type Entry = (typeof layerEntries)[number] & { fsbName?: string; rate?: [number, number][] };
+        const rateAt = (e: Entry, x: number) => (e.rate ? lerpTable(e.rate, x) : x / e.rpm);
+        const unison = (layerEntries as Entry[]).some((a, i) =>
+          (layerEntries as Entry[]).some((b, j) => j > i && a.fsbName && a.fsbName === b.fsbName &&
+            [maxIdleRpm, 0.5 * (maxIdleRpm + sound.limiterRpm), sound.limiterRpm].some((x) => Math.abs(rateAt(a, x) / rateAt(b, x) - 1) < 0.01))
+        );
         check(
-          `${bankId} engine.${view}.${layer}: loops with their own gains sound from idle (${maxIdleRpm}) to the limiter (${sound.limiterRpm}), one recording each`,
-          layerEntries.length >= 2 && strictlyIncreasing && valid && holes.length === 0 && new Set(sources).size === sources.length,
+          `${bankId} engine.${view}.${layer}: loops with their own gains sound from idle (${maxIdleRpm}) to the limiter (${sound.limiterRpm}), no recording twice at one pitch`,
+          layerEntries.length >= 2 && strictlyIncreasing && valid && holes.length === 0 && !unison,
           `roots=[${rpms.join(", ")}]${holes.length ? `, silent at ${holes.slice(0, 5).join(", ")}` : ""}`
         );
       } else {
@@ -216,7 +224,18 @@ for (const [bankId, { sound, maxIdleRpm, authorLevels }] of seenBanks) {
         curve.every((pt, i) => i === 0 || (pt[0] > curve[i - 1][0] && pt[1] >= curve[i - 1][1]))
     );
     const tg = m.throttleGain?.[view];
-    if (tg) {
+    // An automatic port's loops each carry their own gain over the throttle, the layers' gains flat: each loop is in
+    // the layer of the pedal's end it is louder at
+    const own = (m.engine?.[view] ?? []) as (Lc26AudioManifest["engine"]["ext"][number] & { throttle?: [number, number][] })[];
+    if (tg && own.length > 0 && own.every((e) => e.throttle)) {
+      const at = (t: [number, number][], x: number) => lerpTable(t, x);
+      const wrong = own.filter((e) => (e.layer === "on" ? at(e.throttle!, 1) < at(e.throttle!, 0) : at(e.throttle!, 0) < at(e.throttle!, 1)));
+      check(
+        `${bankId} throttleGain.${view}: flat layers, every loop louder at its own layer's end of the pedal`,
+        [tg.on, tg.off].every((t) => at(t, 0) === 1 && at(t, 1) === 1) && wrong.length === 0,
+        wrong.length ? `${wrong.map((e) => e.file).join(", ")} the wrong way` : `${own.length} loops`
+      );
+    } else if (tg) {
       const at = (t: [number, number][], x: number) => lerpTable(t, x);
       check(
         `${bankId} throttleGain.${view}: the throttle opens the on-load layer and closes the overrun`,
