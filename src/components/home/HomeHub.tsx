@@ -449,7 +449,8 @@ export const HomeHub: React.FC<{ data: HomeData }> = ({ data: built }) => {
                       <span className="lc-mono text-[13px] text-lc-slate">{lengthOf(layout)}</span>
                       <CircuitQualityTag layout={layout} text={data.qualityText} size="sm" />
                     </span>
-                    {venue.permissionBy ? <span className="lc-hint text-[12px] leading-snug">{tx("includedWithPermission", { author: venue.permissionBy })}</span> : null}
+                    {/* Clear of the map's speed readout, which starts at the tile's middle (a two-name credit wraps on a phone) */}
+                    {venue.permissionBy ? <span className="lc-hint pe-4 text-[12px] leading-snug">{tx("includedWithPermission", { author: venue.permissionBy })}</span> : null}
                     <span className={`${MORE} mt-auto pt-3`}>
                       {tx("circuitTile.more")}
                       <Icon name="next" />
