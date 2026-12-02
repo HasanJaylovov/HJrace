@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import Link from "next/link";
 import { CatalogueCredit } from "@/components/home/CatalogueCredit";
+import { HostedOnlyPage } from "@/components/home/HostedOnlyPage";
 import { LEAD, READ, SiteIntro, SitePage, SiteSection, TEXT_LINK } from "@/components/home/SitePage";
 import { withBasePath } from "@/lib/base-path";
 import { CAR_CLASSES, CARS, carThumbUrl, type CarDefinition } from "@/lib/cars/car-registry";
@@ -10,6 +11,7 @@ import { REPO_CAR_IDS } from "@/lib/hosted-content";
 import { homeQualityText } from "@/lib/home/quality";
 import { carModelSource } from "@/lib/model-source";
 import { DOCS_CONTROLS_URL, SITE_NAME } from "@/lib/site";
+import { text } from "@/lib/text";
 
 // Every listed car as a page that reads without any script, for search engines and anyone without the game running:
 // the home page's Cars section says the same only once the page runs. Built from the same list as the game's menus
@@ -28,7 +30,7 @@ export const metadata: Metadata = {
   twitter: { card: "summary_large_image", title: `Cars | ${SITE_NAME}`, description: DESCRIPTION },
 };
 
-/** The car's picture, or null when this copy has none (the repository's own cars keep theirs in git; hosted cars' come from the asset bucket) */
+/** The car's picture, or null when this copy has none (a repository car would keep its own in git, and there are none now; hosted cars' come from the asset bucket) */
 function thumbOf(c: CarDefinition): string | null {
   const url = carThumbUrl(c.id);
   if (REPO_CAR_IDS.has(c.id) && !existsSync(join(process.cwd(), "public", url))) return null;
@@ -36,6 +38,8 @@ function thumbOf(c: CarDefinition): string | null {
 }
 
 export default function CarsPage() {
+  // A copy that lists no car (a clone without the hosted content) says where they are
+  if (CARS.length === 0) return <HostedOnlyPage title={text("game.trackGate.noCarsTitle")} />;
   const grade = homeQualityText().cars;
   return (
     <SitePage>
