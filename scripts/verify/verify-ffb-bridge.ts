@@ -6,6 +6,8 @@
  *  - a wheel that refuses an optional property with ERROR_BUSY (a Simagic Alpha EVO's autocentre) is no busy wheel; a
  *    helper that fails on ERROR_BUSY is, worded without --telemetry-only and with the real menu path
  *  - the page's messages become the helper's lines, ABS and kerb levels included
+ *  - the setup screen's terminal lines for PowerShell, Command Prompt and macOS/Linux, and Test direction offered
+ *    whenever a bridge that can drive a wheel is connected
  *  - the bridge itself, started with a trailing-slash FFB_ALLOW_ORIGIN, takes that page and refuses another (on a Mac or
  *    Linux it runs telemetry only, which is what it reports)
  */
@@ -25,6 +27,8 @@ import {
   WHEEL_BUSY_HR,
   WHEEL_BUSY_MESSAGE,
 } from "../ffb-bridge/bridge-core";
+import { bridgeCommands, defaultBridgeShell } from "../../src/lib/input/bridge-commands";
+import { canTestDirection, type FfbStatus } from "../../src/lib/input/wheel-ffb";
 
 let passed = 0;
 async function check(name: string, fn: () => void | Promise<void>) {
@@ -66,6 +70,7 @@ const handshake = (port: number, origin: string) =>
       done({ status: res.statusCode ?? 0, first: null });
     });
     req.on("error", fail);
+    req.setTimeout(10_000, () => req.destroy(new Error(`no answer from the bridge to ${origin} in 10 s`)));
     req.end();
   });
 
@@ -144,6 +149,39 @@ await check("the page's messages become the helper's lines: force, kerb, ABS, th
   assert.equal(helperLineOf("F 1"), null);
 });
 
+await check("the setup screen's lines start the bridge in each shell, with the site's origin when the page is not on this PC", () => {
+  assert.equal(defaultBridgeShell(true), "powershell");
+  assert.equal(defaultBridgeShell(false), "unix");
+  const site = "https://librecorsa.org";
+  assert.equal(bridgeCommands("powershell", site), 'npm install\n$env:FFB_ALLOW_ORIGIN="https://librecorsa.org"; npm run ffb');
+  assert.equal(bridgeCommands("cmd", site), 'npm install\nset "FFB_ALLOW_ORIGIN=https://librecorsa.org"\nnpm run ffb');
+  assert.equal(bridgeCommands("unix", site), "npm install\nFFB_ALLOW_ORIGIN=https://librecorsa.org npm run ffb");
+  for (const shell of ["powershell", "cmd", "unix"] as const) {
+    assert.equal(bridgeCommands(shell, null), "npm install\nnpm run ffb", shell);
+    assert.ok(!bridgeCommands(shell, site).includes("--telemetry-only"), shell);
+  }
+  // What each shell hands the bridge is read as the page's origin
+  const handed = { powershell: /FFB_ALLOW_ORIGIN="([^"]+)"/, cmd: /"FFB_ALLOW_ORIGIN=([^"]+)"/, unix: /FFB_ALLOW_ORIGIN=(\S+)/ };
+  for (const [shell, re] of Object.entries(handed)) {
+    const value = re.exec(bridgeCommands(shell as "powershell", site))?.[1] ?? "";
+    assert.ok(originAllowed(site, parseAllowedOrigins(value).origins), shell);
+  }
+});
+
+await check("Test direction: offered whenever a bridge that can drive a wheel is connected, before any drive", () => {
+  const bridge = (over: Partial<FfbStatus>): FfbStatus => ({ connection: "connected", device: null, error: null, code: null, host: null, ...over });
+  // Connected and waiting (the wheel isn't open until force arrives): the test opens it
+  assert.ok(canTestDirection(bridge({ code: "waiting" }), false));
+  assert.ok(canTestDirection(bridge({ code: "driving", device: "SIMAGIC Alpha EVO" }), false));
+  // The autocentre note never blocks it, and neither does a wheel that was busy a moment ago (the test retries it)
+  assert.ok(canTestDirection(bridge({ code: "busy", error: WHEEL_BUSY_MESSAGE }), false));
+  assert.ok(canTestDirection(bridge({ code: null, error: "Wheel not ready" }), false), "an older bridge");
+  assert.ok(canTestDirection(bridge({ code: "driving", host: "launcher", device: "X" }), false), "the desktop app's relay");
+  assert.ok(!canTestDirection(bridge({ code: "telemetryOnly" }), false), "a telemetry-only bridge moves no wheel");
+  assert.ok(!canTestDirection({ connection: "unreachable", device: null, error: null }, false));
+  assert.ok(canTestDirection({ connection: "unreachable", device: null, error: null }, true), "the browser's own wheel");
+});
+
 if (process.platform === "win32") {
   console.log("  --  the running bridge is checked on macOS and Linux (telemetry only there); on Windows it would open the wheel");
 } else {
@@ -179,7 +217,10 @@ if (process.platform === "win32") {
 console.log(`\nverify-ffb-bridge: ${passed} checks passed`);
 }
 
-main().catch((e) => {
-  console.error(e);
-  process.exit(1);
-});
+main().then(
+  () => process.exit(0),
+  (e) => {
+    console.error(e);
+    process.exit(1);
+  }
+);

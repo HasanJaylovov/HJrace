@@ -34,7 +34,9 @@ import {
   type WheelSettings,
   type WheelType,
 } from "@/lib/input/device-input";
-import { type FfbStatus, webHidFfb, wheelFfb } from "@/lib/input/wheel-ffb";
+import { canTestDirection, type FfbStatus, webHidFfb, wheelFfb } from "@/lib/input/wheel-ffb";
+import { BRIDGE_SHELLS, bridgeCommands, type BridgeShell, defaultBridgeShell, NODE_DOWNLOAD_URL, PROJECT_ZIP_URL } from "@/lib/input/bridge-commands";
+import { launcherPresence } from "@/lib/mods/launcher-imports";
 import { DISCONNECTED_MESSAGE, isFatalHidStatus, NONE_SELECTED_MESSAGE, PAIR_MESSAGE, type WebHidFfbStatus } from "@/lib/input/webhid-ffb";
 import { hidPlatform, isHidOpenRefusal, udevCommands, type HidPlatform } from "@/lib/input/hid-platform";
 import { SUPPORT_LABEL, type SupportLevel, WHEEL_SUPPORT, WHEEL_SUPPORT_SUMMARY } from "@/lib/input/wheel-support";
@@ -56,6 +58,7 @@ import {
   wheelBrakeCurve,
   wheelSteerFilters,
 } from "@/components/settings/defs";
+import { focusOnHover } from "../useFocusNav";
 import { padPressTracker, suspendMenuNav, useGamepads, type PadState } from "../useMenuNav";
 import { RetiredAppNotice } from "../RetiredAppNotice";
 import { useFfbBrowserBlock } from "../useFfbBrowserBlock";
@@ -287,40 +290,130 @@ function useHidPlatform(): HidPlatform | null {
   return platform;
 }
 
+/** Whether this page runs in the desktop app, which runs the bridge itself (false until it has answered) */
+function useInDesktopApp(): boolean {
+  const [inApp, setInApp] = useState(false);
+  useEffect(() => {
+    let live = true;
+    void launcherPresence().then((p) => {
+      if (live) setInApp(p !== "none");
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
+  return inApp;
+}
+
+const LINK = "text-lc-chalk underline decoration-lc-keyline underline-offset-2 hover:decoration-lc-chalk";
+const linkTo = (href: string) => {
+  const LinkChunks = (chunks: React.ReactNode) => (
+    <a href={href} target="_blank" rel="noopener" onPointerEnter={focusOnHover} className={LINK}>
+      {chunks}
+    </a>
+  );
+  return LinkChunks;
+};
+
+/** How to start the bridge on Windows: the desktop app, or Node.js, the project and the lines for the player's terminal */
+function BridgeSteps({ origin }: { origin: string | null }) {
+  const tx = useTranslations("setup.bridge");
+  const [open, setOpen] = useState(false);
+  const [shell, setShell] = useState<BridgeShell>(() => defaultBridgeShell(true));
+  const shells: Record<BridgeShell, string> = { powershell: tx("shellPowerShell"), cmd: tx("shellCmd"), unix: tx("shellUnix") };
+  return (
+    <div className="flex flex-col items-start gap-2">
+      <p className="lc-hint m-0 text-lc-fog">{tx.rich("desktopApp", { link: linkTo("/download") })}</p>
+      <Button size="sm" variant="ghost" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+        {open ? tx("stepsHide") : tx("stepsShow")}
+      </Button>
+      {open ? (
+        <ol className="lc-hint m-0 flex w-full list-decimal flex-col gap-1.5 ps-5 text-lc-fog">
+          <li>{tx.rich("stepNode", { link: linkTo(NODE_DOWNLOAD_URL) })}</li>
+          <li>{tx.rich("stepProject", { link: linkTo(PROJECT_ZIP_URL) })}</li>
+          <li>{tx("stepTerminal")}</li>
+          <li>
+            <div className="flex flex-col items-start gap-1.5">
+              {tx("stepRun")}
+              <Segmented
+                size="sm"
+                aria-label={tx("shell")}
+                options={BRIDGE_SHELLS.map((id) => ({ id, label: shells[id] }))}
+                value={shell}
+                onChange={setShell}
+              />
+              <CopyCommands commands={bridgeCommands(shell, origin)} />
+            </div>
+          </li>
+        </ol>
+      ) : null}
+    </div>
+  );
+}
+
 /** Where the force feedback bridge stands, and how to start it when it is not running */
 function FfbBridgeStatus({ status }: { status: FfbStatus }) {
   const tx = useTranslations("setup.bridge");
+  const tf = useTranslations("setup.forces");
+  const tc = useTranslations("settings.screen.categories");
   const remoteOrigin = useRemoteOrigin();
   const platform = useHidPlatform();
+  const inApp = useInDesktopApp();
+  const cmd = (chunks: React.ReactNode) => <code className="lc-mono break-all text-lc-chalk">{chunks}</code>;
   if (status.connection === "replaced") {
     return <StatusLine tone="warn" state={tx("takenOver")}>{tx("takenOverLine")}</StatusLine>;
   }
-  // The bridge needs Windows (#280): elsewhere, how to start it is no help
-  if (status.connection === "unreachable" && platform !== null && platform !== "windows") {
+  // The bridge drives a wheel on Windows only (#280): elsewhere, how to start it is no help
+  if (platform !== null && platform !== "windows" && (status.connection === "unreachable" || status.code === "telemetryOnly")) {
     return <StatusLine tone="warn" state={tx("off")}>{tx("offLineNotWindows")}</StatusLine>;
   }
   if (status.connection === "unreachable") {
+    if (inApp) return <StatusLine tone="warn" state={tx("off")}>{tx("appOff")}</StatusLine>;
     return (
-      <StatusLine tone="warn" state={tx("off")}>
-        {tx.rich("offLine", {
-          command: "npm run ffb",
-          cmd: (chunks) => <code className="lc-mono text-lc-chalk">{chunks}</code>,
-        })}
-        {remoteOrigin ? (
-          <>
-            {" "}
-            {tx.rich("remoteOrigin", {
-              command: `FFB_ALLOW_ORIGIN=${remoteOrigin}`,
-              cmd: (chunks) => <code className="lc-mono break-all text-lc-chalk">{chunks}</code>,
-            })}
-          </>
-        ) : null}
-      </StatusLine>
+      <div className="flex flex-col gap-2">
+        <StatusLine tone="warn" state={tx("off")}>
+          {tx.rich("offLine", { command: "npm run ffb", cmd })}
+          {remoteOrigin ? (
+            <>
+              {" "}
+              {tx.rich("remoteOrigin", { command: `FFB_ALLOW_ORIGIN=${remoteOrigin}`, cmd })}
+            </>
+          ) : null}
+        </StatusLine>
+        <BridgeSteps origin={remoteOrigin} />
+      </div>
     );
   }
   if (status.connection !== "connected") return <StatusLine tone="neutral" state={tx("looking")}>{tx("lookingLine")}</StatusLine>;
+  const driving = (device: string) =>
+    status.host === "launcher" ? tx("drivingApp", { device }) : tx("driving", { device });
+  switch (status.code) {
+    case "driving":
+      return status.device ? <StatusLine tone="good" state={tx("connected")}>{driving(status.device)}</StatusLine> : null;
+    case "waiting":
+      return <StatusLine tone="neutral" state={tx("bridge")}>{tx("waiting")}</StatusLine>;
+    case "opening":
+      return <StatusLine tone="neutral" state={tx("bridge")}>{tx("opening")}</StatusLine>;
+    case "busy":
+      return (
+        <StatusLine tone="warn" state={tx("busy")}>
+          {tx("busyLine", { path: `${tc("ffb")} → ${tf("connection")} → ${tf("browserConnection")}` })}
+        </StatusLine>
+      );
+    case "noWheel":
+    case "refused":
+    case "lost":
+      return <StatusLine tone="warn" state={tx("bridge")}>{tx(status.code)}</StatusLine>;
+    case "telemetryOnly":
+      return <StatusLine tone="warn" state={tx("bridge")}>{tx.rich("telemetryOnly", { flag: "--telemetry-only", cmd })}</StatusLine>;
+    case "stopped":
+      return <StatusLine tone="warn" state={tx("bridge")}>{tx("stopped", { reason: status.error ?? "" })}</StatusLine>;
+    default:
+      break;
+  }
+  // A bridge too old to send a code: its own English words
   if (status.error) return <StatusLine tone="warn" state={tx("bridge")}>{status.error}</StatusLine>;
-  if (status.device) return <StatusLine tone="good" state={tx("connected")}>{tx("driving", { device: status.device })}</StatusLine>;
+  if (status.device) return <StatusLine tone="good" state={tx("connected")}>{driving(status.device)}</StatusLine>;
   return <StatusLine tone="neutral" state={tx("bridge")}>{tx("waiting")}</StatusLine>;
 }
 
@@ -1037,13 +1130,13 @@ export function ForceFeedbackSetup({ first, pairedAbove = false }: { first?: boo
   const hidBrowserUnsupported = hid.state === "unsupported" && hid.device === null;
   // The browser drives the wheel only while it is switched on and ready; otherwise the bridge does
   const hidActive = w.hidFfb && hid.state === "ready";
-  const ffbReady = hidActive || (ffb.connection === "connected" && ffb.device !== null && ffb.error === null);
   const extras: RowDef[] = [
     ...(w.hidFfb && webHidFfb.offersCondition("friction") ? [ffbFriction] : []),
     ...(w.hidFfb && webHidFfb.offersCondition("inertia") ? [ffbInertia] : []),
   ];
   // Off, the card's description already says why (an empty reason keeps the row's own hint)
-  const testOff = !w.ffbEnabled ? "" : ffbReady ? null : tx("needsWheel");
+  // The bridge opens the wheel for the test itself: any bridge that can drive one will do, no drive needed first
+  const testOff = !w.ffbEnabled ? "" : canTestDirection(ffb, hidActive) ? null : tx("needsWheel");
   const browserBlock = useFfbBrowserBlock();
   const platform = useHidPlatform();
   // Blocked off Windows, the bridge can't help either: the line at the top of Forces says all there is

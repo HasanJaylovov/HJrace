@@ -39,12 +39,31 @@ const MIN_FORCE_EASE = 0.02;
 /** "replaced": another tab took the bridge over; this one stays off it until FFB is switched off and on again */
 export type FfbConnection = "off" | "connecting" | "connected" | "unreachable" | "replaced";
 
+/**
+ * The bridge's own word for the wheel's state (scripts/ffb-bridge/bridge-core.ts BridgeCode), which the setup screen
+ * puts in the player's language; null from a bridge too old to send one (its English `error` is shown then)
+ */
+export type FfbBridgeCode = "driving" | "waiting" | "opening" | "telemetryOnly" | "busy" | "noWheel" | "refused" | "lost" | "stopped";
+const BRIDGE_CODES: readonly FfbBridgeCode[] = ["driving", "waiting", "opening", "telemetryOnly", "busy", "noWheel", "refused", "lost", "stopped"];
+
 export interface FfbStatus {
   connection: FfbConnection;
   /** Wheel the bridge drives, once it reports one */
   device: string | null;
-  /** Bridge-side problem (no force-feedback wheel, another program owns it, …) */
+  /** Bridge-side problem (no force-feedback wheel, another program owns it, …), in English as the bridge sent it */
   error: string | null;
+  /** The bridge's code for the state, when it sends one */
+  code?: FfbBridgeCode | null;
+  /** Which bridge answered: `npm run ffb` ("node") or the desktop app's own relay ("launcher") */
+  host?: "node" | "launcher" | null;
+}
+
+/**
+ * Whether the direction test can be sent: the browser's own driver is the force output, or a bridge is connected that
+ * can drive a wheel (it opens the wheel for the test itself, so no force from a drive is needed first)
+ */
+export function canTestDirection(status: FfbStatus, hidActive: boolean): boolean {
+  return hidActive || (status.connection === "connected" && status.code !== "telemetryOnly");
 }
 
 /**
@@ -657,7 +676,7 @@ export class WheelFfbClient {
 
   private setStatus(next: FfbStatus) {
     const s = this.status;
-    if (s.connection === next.connection && s.device === next.device && s.error === next.error) return;
+    if (s.connection === next.connection && s.device === next.device && s.error === next.error && s.code === next.code && s.host === next.host) return;
     this.status = next;
     for (const l of this.listeners) l();
   }
@@ -693,18 +712,26 @@ export class WheelFfbClient {
     this.ws = ws;
     if (this.status.connection === "off") this.setStatus({ connection: "connecting", device: null, error: null });
     ws.onopen = () => {
-      if (this.ws === ws) this.setStatus({ connection: "connected", device: null, error: null });
+      if (this.ws === ws) this.setStatus({ connection: "connected", device: null, error: null, code: null, host: null });
     };
     ws.onmessage = (e) => {
       if (this.ws !== ws || typeof e.data !== "string") return;
       try {
-        const m = JSON.parse(e.data) as { type?: string; ok?: boolean; device?: string | null; error?: string | null };
+        const m = JSON.parse(e.data) as { type?: string; ok?: boolean; device?: string | null; error?: string | null; code?: unknown; host?: unknown };
         if (m.type === "replaced") {
           this.ws = null;
           ws.close();
           this.setStatus({ connection: "replaced", device: null, error: null });
         } else if (m.type === "status") {
-          this.setStatus({ connection: "connected", device: m.device ?? null, error: m.ok ? null : (m.error ?? "Wheel not ready") });
+          const code = BRIDGE_CODES.includes(m.code as FfbBridgeCode) ? (m.code as FfbBridgeCode) : null;
+          const host = m.host === "node" || m.host === "launcher" ? m.host : null;
+          this.setStatus({
+            connection: "connected",
+            device: m.device ?? null,
+            error: m.ok ? null : (m.error ?? (code === "waiting" ? null : "Wheel not ready")),
+            code,
+            host,
+          });
         }
       } catch {
         // not ours
