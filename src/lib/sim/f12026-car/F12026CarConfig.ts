@@ -130,6 +130,13 @@ export interface ChassisData {
    * body, the axles' roll stiffnesses alone sharing the load transfer
    */
   chassisTorsion?: ChassisTorsionData;
+  /**
+   * The hubs' horizontal inertia acts at the wheel centres rather than at the CG: below it, so it rolls and pitches the
+   * body less (a kart's hubs and axle are a third of its mass, and at the CG they would add a fifth to its load
+   * transfer), and fore and aft of it, so a yaw acceleration loads them across. Absent: the hubs' horizontal inertia
+   * acts at the CG (their share is small on a car)
+   */
+  unsprungInertiaAtHubs?: boolean;
 }
 
 /**

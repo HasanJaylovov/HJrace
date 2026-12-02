@@ -1233,6 +1233,9 @@ const _fw = new THREE.Vector3();
 const _lw = new THREE.Vector3();
 const _w = new THREE.Vector3();
 const _tmp = new THREE.Vector3();
+const _hubAcc = new THREE.Vector3();
+const _hubS = new THREE.Vector3();
+const _hubAlpha = new THREE.Vector3();
 const _qd = new THREE.Quaternion();
 const _qi = new THREE.Quaternion();
 const _w2 = new THREE.Vector3();
@@ -1688,6 +1691,9 @@ export class VehiclePhysics {
   private readonly torsionMaxRad: number;
   /** Roll moments about the CG (body +Z) the front and rear corners put on the body this sub-step (Nm) */
   private rollTorqueFront = 0;
+  /** `unsprungInertiaAtHubs`: the body's angular velocity at the last sub-step, for its angular acceleration */
+  private readonly hubPrevAngVel = new THREE.Vector3();
+  private hubPrevAngVelSet = false;
   private rollTorqueRear = 0;
   private mgukTorque = 0;
   private aeroFrontN = 0;
@@ -2591,6 +2597,7 @@ export class VehiclePhysics {
     this.stepShaftPowerSumW = 0;
     this.stepPowerSamples = 0;
     if (!Number.isFinite(this.coolantTempC)) this.coolantTempC = 90;
+    this.hubPrevAngVelSet = false;
     this.rollTorqueFront = 0;
     this.rollTorqueRear = 0;
     this.mgukTorque = 0;
@@ -3384,6 +3391,42 @@ export class VehiclePhysics {
     return (front ? 1 - this.torsionFrontShare : -this.torsionFrontShare) * this.chassisTwistRad;
   }
 
+  /**
+   * `unsprungInertiaAtHubs`: each hub (its axle's unsprung mass m) moves with the body in the horizontal at its own wheel
+   * centre r from the CG (the wheel's plan position, the tyre's radius off the ground) rather than at the CG. With S the
+   * hubs' first moment Σ m·r, the body's equations about its CG gain the coupling terms: the moment −S × a (a the body's
+   * horizontal acceleration) and the force −α × S − ω × (ω × S) (α, ω its angular acceleration and rate), both from the
+   * last sub-step. In roll and pitch the moment is the hubs' inertia acting below the CG, in yaw the inertia of the axle
+   * each sits on; each axle's roll share goes to its own structure for the frame's twist. The hubs' m·r² in yaw is the
+   * config's (in its inertia)
+   */
+  private addHubInertiaMoments(h: number, twisting: boolean): void {
+    const cgY = this.config.chassis.cgHeight + this.rideHeightOffsetM;
+    _hubAcc.copy(this.bodySpecificForce).addScaledVector(_ey, -this.bodySpecificForce.dot(_ey));
+    _hubS.set(0, 0, 0);
+    for (const w of this.wheels) {
+      const ai = w.isFront ? 0 : 1;
+      const tyre = this.tyres[ai];
+      const radius = (w.isFront ? tyre.data.front : tyre.data.rear).radius;
+      const m = this.axles[ai].unsprungMass;
+      _r.set(w.hardpoint.x, radius - cgY, w.hardpoint.z).applyQuaternion(this.quaternion);
+      _hubS.addScaledVector(_r, m);
+      _tmp.crossVectors(_hubAcc, _r).multiplyScalar(m);
+      this.torque.add(_tmp);
+      if (!twisting) continue;
+      if (w.isFront) this.rollTorqueFront += _tmp.dot(_ez);
+      else this.rollTorqueRear += _tmp.dot(_ez);
+    }
+    const w = this.angularVelocity;
+    if (this.hubPrevAngVelSet) {
+      _hubAlpha.subVectors(w, this.hubPrevAngVel).divideScalar(h);
+      this.force.sub(_tmp.crossVectors(_hubAlpha, _hubS));
+    }
+    this.force.sub(_tmp.crossVectors(w, _r.crossVectors(w, _hubS)));
+    this.hubPrevAngVel.copy(w);
+    this.hubPrevAngVelSet = true;
+  }
+
   /** Moment about body +Z through the CG of a world force at a world point (Nm) */
   private rollMomentOf(f: THREE.Vector3, point: THREE.Vector3): number {
     const rx = point.x - this.position.x;
@@ -3919,6 +3962,7 @@ export class VehiclePhysics {
         else this.rollTorqueRear += tz;
       }
     }
+    if (this.config.chassis.unsprungInertiaAtHubs) this.addHubInertiaMoments(h, twisting);
     if (twisting) this.stepChassisTwist(h);
     // The rim feels the driver's share of the rack torque, the power steering's assist taking the rest
     const driverNm = driverRackTorqueNm(ffbMz, this.velocity.dot(_ez), this.powerSteering);
