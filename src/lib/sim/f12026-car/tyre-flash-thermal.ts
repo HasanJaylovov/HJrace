@@ -143,21 +143,39 @@ export function evaluateDryOverheatGrip(
   if (!(sensitivity > 0)) return 1;
   const surfOnset = hotWindowC + SURFACE_OVERHEAT_MARGIN_C;
   const bulkOnset = hotWindowC + BULK_OVERHEAT_MARGIN_C;
+  const d0s = bandTempsC[0] + bandFlashC[0] - surfOnset;
+  const d1s = bandTempsC[1] + bandFlashC[1] - surfOnset;
+  const d2s = bandTempsC[2] + bandFlashC[2] - surfOnset;
+  const d0b = bandCarcassTempsC[0] - bulkOnset;
+  const d1b = bandCarcassTempsC[1] - bulkOnset;
+  const d2b = bandCarcassTempsC[2] - bulkOnset;
+  const d0 = d0s > d0b ? d0s : d0b;
+  const d1 = d1s > d1b ? d1s : d1b;
+  const d2 = d2s > d2b ? d2s : d2b;
+  // Fast path: all three bands inside normal operating window (most of every clean lap)
+  if (!(d0 > 0) && !(d1 > 0) && !(d2 > 0)) return 1;
 
-  let weighted = 0;
-  for (let b = 0; b < 3; b++) {
-    const skinExcess = bandTempsC[b] + bandFlashC[b] - surfOnset;
-    const bulkExcess = bandCarcassTempsC[b] - bulkOnset;
-    const dT = skinExcess > bulkExcess ? skinExcess : bulkExcess;
-    let g = 1;
-    if (dT > 0) {
-      const clampedDT = dT > 160 ? 160 : dT;
-      const logAt = (-WLF_C1 * clampedDT) / (WLF_C2 + clampedDT);
-      const loss = sensitivity * (1 - Math.exp(-WLF_HOT_DECAY_K * logAt * logAt));
-      g = 1 - loss;
-      if (g < DRY_OVERHEAT_FLOOR) g = DRY_OVERHEAT_FLOOR;
-    }
-    weighted += bandLoadShares[b] * g;
+  let g0 = 1;
+  if (d0 > 0) {
+    const c = d0 > 160 ? 160 : d0;
+    const logAt = (-WLF_C1 * c) / (WLF_C2 + c);
+    g0 = 1 - sensitivity * (1 - Math.exp(-WLF_HOT_DECAY_K * logAt * logAt));
+    if (g0 < DRY_OVERHEAT_FLOOR) g0 = DRY_OVERHEAT_FLOOR;
   }
+  let g1 = 1;
+  if (d1 > 0) {
+    const c = d1 > 160 ? 160 : d1;
+    const logAt = (-WLF_C1 * c) / (WLF_C2 + c);
+    g1 = 1 - sensitivity * (1 - Math.exp(-WLF_HOT_DECAY_K * logAt * logAt));
+    if (g1 < DRY_OVERHEAT_FLOOR) g1 = DRY_OVERHEAT_FLOOR;
+  }
+  let g2 = 1;
+  if (d2 > 0) {
+    const c = d2 > 160 ? 160 : d2;
+    const logAt = (-WLF_C1 * c) / (WLF_C2 + c);
+    g2 = 1 - sensitivity * (1 - Math.exp(-WLF_HOT_DECAY_K * logAt * logAt));
+    if (g2 < DRY_OVERHEAT_FLOOR) g2 = DRY_OVERHEAT_FLOOR;
+  }
+  const weighted = bandLoadShares[0] * g0 + bandLoadShares[1] * g1 + bandLoadShares[2] * g2;
   return weighted < DRY_OVERHEAT_FLOOR ? DRY_OVERHEAT_FLOOR : weighted > 1 ? 1 : weighted;
 }

@@ -192,7 +192,7 @@ export class TrackEvolutionState {
     isSingleWheel: boolean
   ): void {
     // A non-finite input (a car mid-reset) must not poison a sector for the rest of the session
-    if (![sMeters, lateralOffsetM, racingLineLatM, slipPowerW, dt].every(Number.isFinite) || dt <= 0) return;
+    if (!Number.isFinite(sMeters + lateralOffsetM + racingLineLatM + slipPowerW + dt) || dt <= 0) return;
     if (this.timeScale <= 0 || this.fullGripHeld) return;
     const scaledDt = dt * this.timeScale;
     const idx = this.sectorIndex(sMeters);
@@ -206,22 +206,24 @@ export class TrackEvolutionState {
     const energyJ = Math.max(0, slipPowerW) * scaledDt * SECTOR_DENSITY_SCALE;
     const baseRate = (isSingleWheel ? RUBBER_BASE_RATE_PER_S * 0.25 : RUBBER_BASE_RATE_PER_S) * SECTOR_DENSITY_SCALE;
     const sweepRate = (isSingleWheel ? 3.0e-5 : 1.2e-4) * SECTOR_DENSITY_SCALE;
+    const baseDelta = baseRate * scaledDt + energyJ * 2.2e-9;
+    const sweepDelta = sweepRate * scaledDt;
 
-    // Lay rubber into the lane(s) actually driven over and sweep loose marbles away from the path
-    const depositLane = (l: number, w: number) => {
-      if (!(w > 0)) return;
-      const cell = base + l;
-      const dustDamp = 1 - GROOVE_DUST_DAMPING * this.laneMarbles[cell];
-      const curR = this.laneRubber[cell];
-      const rubberInc = (baseRate * scaledDt + energyJ * 2.2e-9) * w * dustDamp * (1 - curR);
-      this.laneRubber[cell] = Math.min(1, curR + rubberInc);
-      this.laneMarbles[cell] = Math.max(0, this.laneMarbles[cell] - sweepRate * scaledDt * w);
-    };
-    if (l0 === l1) {
-      depositLane(l0, 1);
-    } else {
-      depositLane(l0, 1 - tl);
-      depositLane(l1, tl);
+    // Lay rubber into the lane(s) actually driven over and sweep loose marbles away from the path (allocation-free)
+    const w0 = l0 === l1 ? 1 : 1 - tl;
+    const cell0 = base + l0;
+    const curR0 = this.laneRubber[cell0];
+    const nextR0 = curR0 + baseDelta * w0 * (1 - GROOVE_DUST_DAMPING * this.laneMarbles[cell0]) * (1 - curR0);
+    this.laneRubber[cell0] = nextR0 < 1 ? nextR0 : 1;
+    const nextM0 = this.laneMarbles[cell0] - sweepDelta * w0;
+    this.laneMarbles[cell0] = nextM0 > 0 ? nextM0 : 0;
+    if (l1 !== l0 && tl > 0) {
+      const cell1 = base + l1;
+      const curR1 = this.laneRubber[cell1];
+      const nextR1 = curR1 + baseDelta * tl * (1 - GROOVE_DUST_DAMPING * this.laneMarbles[cell1]) * (1 - curR1);
+      this.laneRubber[cell1] = nextR1 < 1 ? nextR1 : 1;
+      const nextM1 = this.laneMarbles[cell1] - sweepDelta * tl;
+      this.laneMarbles[cell1] = nextM1 > 0 ? nextM1 : 0;
     }
 
     // High sliding power sheds rubber marbles outward into neighbouring off-path lanes
