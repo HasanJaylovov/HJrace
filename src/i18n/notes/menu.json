@@ -456,7 +456,6 @@
   "retiredApp.body": "The developer speaks in the first person ('I'). The new LibreCorsa app is the launcher that runs the game in the player's own Chrome or Edge. Keep Chrome and Edge as they are.",
   "retiredApp.getApp": "Button that opens the download page of the new desktop app.",
   "retiredApp.dismiss": "Button that hides the notice for a week.",
-  "loading.compilingShaders": "Loading status: preparing the graphics programs (shaders).",
   "loading.contentLocked": "Shown on the loading screen in place of \"assetsFailed\" when this copy of the game can't open the hosted cars and circuits (a build made from the source code, without the key the hosted files need). librecorsa.org is the site's address: keep it as it is. \"Stand-ins\" are the simple placeholder shapes shown instead of the real models.",
   "loading.preparingGraphics": "Loading status while the browser builds the game's graphics programs (shaders) for this player's GPU: the step that is longest on a first visit. Plain words, no jargon.",
   "loading.preparingGraphicsCount": "Small figure beside that status: how many graphics programs are ready, of all of them. {done}, {total}: numbers.",
