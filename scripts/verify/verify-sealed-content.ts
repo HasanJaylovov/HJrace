@@ -22,7 +22,9 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import * as THREE from "three";
 import type { GLTFParser } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { CARS } from "../../src/lib/cars/car-registry";
 import { maskContentKeys, unmaskContentKeys } from "../../src/lib/content-key-mask";
+import { REPO_CAR_IDS } from "../../src/lib/hosted-content";
 import { importContentKeys, isSealed, openSealed, SealedContentError, type SealedProblem } from "../../src/lib/sealed-content";
 // The Node side, as upload-hosted.mjs uses it
 import * as node from "../lib/content-seal.mjs";
@@ -210,6 +212,28 @@ async function main(): Promise<void> {
   } finally {
     g.DecompressionStream = saved;
   }
+
+  // 7. Models made from Creative Commons models stay plain: a CC 4.0 licence doesn't allow sealing them
+  // A car without its own model wears the LC26's body, or the LC25's (as drive-session.ts picks it)
+  const modelOf = (car: (typeof CARS)[number]): string =>
+    (car.modelUrl ?? (car.physics === "lc25" ? "/cars/lc25/model/lc25.glb" : "/cars/f12026/model/f12026.glb")).replace(/^\//, "");
+  const ccFolders = new Set<string>();
+  for (const car of CARS) {
+    if (car.mod || REPO_CAR_IDS.has(car.id)) continue;
+    const model = modelOf(car);
+    const cc = [car.credit.license, car.modelSource?.license].some((l) => l?.startsWith("CC BY"));
+    if (cc) ccFolders.add(`${model.split("/").slice(0, 2).join("/")}/`);
+    check(
+      `${car.id}: its model ${cc ? "stays plain (Creative Commons)" : "is sealed"}`,
+      node.staysPlain(model) === cc,
+      `${model}, ${car.modelSource?.license ?? car.credit.license}`
+    );
+  }
+  for (const entry of node.PLAIN_MODELS.filter((p) => p.startsWith("cars/"))) {
+    check(`${entry} in PLAIN_MODELS is a Creative Commons car's folder`, ccFolders.has(entry));
+  }
+  check("RISE Motordrome's trees (CC BY 4.0) stay plain", node.staysPlain("tracks/rwanda_official/scenery/foliage.glb"));
+  check("RISE Motordrome itself (all rights reserved) is sealed", !node.staysPlain("tracks/rwanda_official/rwanda_official.glb"));
 
   if (failed) {
     console.error(`\n${failed} check(s) failed`);
