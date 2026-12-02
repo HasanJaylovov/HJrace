@@ -98,5 +98,8 @@
   "hub.facts.conditions.label": "Label in the list of game facts: weather and time of day.",
   "hub.facts.price.label": "Label in the list of game facts: what it costs.",
   "downloads.comingSoon": "Shown instead of the download buttons while that app's release isn't out yet.",
-  "hub.includedWithPermission": "On the Home tab's circuit and car tiles, only when the modder gave permission for the game to include that circuit or car. {author} is the modder's name as credited."
+  "hub.includedWithPermission": "On the Home tab's circuit and car tiles, only when the modder gave permission for the game to include that circuit or car. {author} is the modder's name as credited.",
+  "hub.careerTile.title": "Title of the Home tab's small tile that opens the game on its career mode. Use the same word as menu.career (the title menu's entry).",
+  "hub.careerTile.hint": "Under the Career tile's title: what the career is (a ladder of series from club racing to Formula-style Grand Prix). Same meaning as menu.careerDetail.",
+  "hub.careerTile.label": "Screen-reader name of the Career tile, which opens the game on its career screen."
 }

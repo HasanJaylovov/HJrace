@@ -63,6 +63,11 @@
       "onPlatform": "{outlet} on {platform}",
       "more": "Coverage and press kit"
     },
+    "careerTile": {
+      "title": "Career",
+      "hint": "Climb from club racing to Grand Prix",
+      "label": "Career: open the game on its career mode, from club racing to Grand Prix"
+    },
     "donateTile": {
       "title": "Donate",
       "hint": "Keep LibreCorsa free and its servers running",

@@ -99,7 +99,7 @@ import { mobileClassGpu } from "@/lib/vr/headset";
 import { requestShellSync } from "@/lib/service-worker";
 import { F1TelemetryHud } from "@/components/F1TelemetryHud";
 import { loadStreamerMode, roomFromUrl, stripInviteRoomFromUrl } from "@/lib/net/invite-room";
-import { takeDriveLink } from "@/lib/home/drive-link";
+import { takeCareerLink, takeDriveLink } from "@/lib/home/drive-link";
 import { CAMERA_MODES, DEFAULT_DRIVING_CAMERA, nextCameraMode } from "@/lib/render/camera-modes";
 import { clampTyreSetup, saveTyreSetup } from "@/lib/sim/tyre-setup";
 import { garageTunerFrom, resolveSetupForCar, summarizeSharedSetup } from "@/lib/sim/setup-share";
@@ -2120,6 +2120,8 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     setInviteRoom(roomFromUrl());
     // Only ever set here: a second run of this effect finds the mark already taken off the address
     if (takeDriveLink()) setDriveLink(true);
+    // The home page's Career tile: the career screen is up when the title menu shows (it renders over the title only)
+    if (takeCareerLink()) career.openScreen();
     setSettingsHydrated(true);
   }, []);
 

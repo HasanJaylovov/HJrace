@@ -6,6 +6,7 @@
  *   with their names said, the rest only cost a line; an Xbox's Edge is told about the controller cursor.
  * - #22: the Audio settings' note on the music holds only while every piece is CC0 or public domain; the
  *   "Included with the permission of" line names a modder only where the credit says they gave permission.
+ * - #21: the Home tab links into the career.
  *   npx tsx scripts/verify/verify-playtest-site.ts
  */
 import assert from 'node:assert/strict';
@@ -160,6 +161,19 @@ async function main() {
     assert.match(read('src/components/home/HomeHub.tsx'), /car\.permissionBy/);
     // The About line no longer says every circuit and car came with permission (some are under an open licence)
     assert.match(home.hub.about.moddersText, /licence/);
+  });
+
+  await check('#21: the Home tab has a Career tile that opens /play?career, and the game opens its career screen for it', () => {
+    assert.match(read('src/lib/home/drive-link.ts'), /CAREER_PARAM = "career"/);
+    assert.match(read('src/components/home/play.ts'), /CAREER_HREF = careerHref\(PLAY_HREF\)/);
+    assert.match(read('src/components/home/HomeHub.tsx'), /href=\{CAREER_HREF\}/);
+    assert.match(read('src/components/LibreCorsaSimulator.tsx'), /if \(takeCareerLink\(\)\) career\.openScreen\(\)/);
+    const tile = JSON.parse(read('src/i18n/messages/en/home.json')).hub.careerTile;
+    const notes = JSON.parse(read('src/i18n/notes/home.json'));
+    for (const key of ['title', 'hint', 'label']) {
+      assert.ok(tile[key] && notes[`hub.careerTile.${key}`], key);
+      assert.doesNotMatch(tile[key], /\u2014/);
+    }
   });
 
   if (failures.length) {
