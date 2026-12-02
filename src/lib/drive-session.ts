@@ -2062,7 +2062,8 @@ export class DriveSession {
     postFx.setSpeedFx?.(0, 0, settings.cameraFeel.vignette > 0 || settings.cameraFeel.radialBlur > 0);
     // Live reflections of the world on the cars (High / Medium); Low keeps the sky's
     markLoad("session: reflection probe, circuit, HUD", programCount());
-    const reflectionProbe = new CarReflectionProbe(renderer, scene, { mobile: touchGraphics, gpu: webgpuKit?.nodeSky });
+    // (the owner's look option `?lever-probe4x=on`: High's faces filmed at 4x, as the view draws: shader-levers.ts)
+    const reflectionProbe = new CarReflectionProbe(renderer, scene, { mobile: touchGraphics, gpu: webgpuKit?.nodeSky, msaaFaces: leverOptIn("probe4x") });
     let reflectionProbeActive = true;
     if (profiling) Object.assign(window, { __lcProbe: reflectionProbe });
     // `?perf=1`: a report of the first 30 s on track (startup-monitor.ts), and a line every 10 s for the whole session

@@ -33,9 +33,11 @@
  *   msaa2        High's scene buffer takes 2x MSAA instead of 4x on an Apple GPU (WebGL)
  *   flood2       High's floodlights on the cars: the 2 nearest lamps instead of 4
  *   floodplayer  the floodlights light the player's car alone; the other cars keep the lamps' pools
+ *   probe4x      (perf/webgl-perf-9) the reflection probe films at 4x MSAA on High (WebGL), as the view draws: its GPU
+ *              pipelines are the view's (built once, not twice, on a first visit); its faces come out antialiased
  */
 
-export type ShaderLever = "shadow" | "spot" | "asphalt" | "uniforms" | "carpbr" | "aniso" | "floodform" | "wetform" | "prepass" | "ahead" | "firstuse" | "msaa2" | "flood2" | "floodplayer";
+export type ShaderLever = "shadow" | "spot" | "asphalt" | "uniforms" | "carpbr" | "aniso" | "floodform" | "wetform" | "prepass" | "ahead" | "firstuse" | "msaa2" | "flood2" | "floodplayer" | "probe4x";
 
 const cache = new Map<ShaderLever, boolean>();
 
