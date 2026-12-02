@@ -196,6 +196,39 @@ export class CarReflectionProbe {
    * after a full turn, re-filters the map. `envIntensity` matches the sky's environment intensity. `nowMs` (the frame's
    * time) paces the turn; without it each call is a step (the tests).
    */
+  /**
+   * WebGL, the loading's draws ahead while the programs link (compile-slices.ts pipelinesBesideLinks): a face filmed as
+   * a turn films it (`hide` hidden, the off-screen lights dark, the shadow maps held, the sun disc off) into `target`, a
+   * stand-in with the cube's formats. Nothing of the probe's own changes
+   */
+  filmInto(target: THREE.WebGLRenderTarget, hide: THREE.Object3D | null): void {
+    if (this.quality === "off") return;
+    const r = this.renderer;
+    const cam = this.cubeCamera;
+    if (cam.coordinateSystem !== r.coordinateSystem) {
+      cam.coordinateSystem = r.coordinateSystem;
+      cam.updateCoordinateSystem();
+    }
+    const prevAutoClear = r.autoClear;
+    const hidden = hide?.visible ?? false;
+    if (hide) hide.visible = false;
+    const undark = hide ? darkenForOffscreen() : null;
+    this.shadows.hold(r, this.scene);
+    r.autoClear = true;
+    const disc = this.sunDisc?.value ?? 0;
+    if (this.sunDisc) this.sunDisc.value = 0;
+    try {
+      r.setRenderTarget(target);
+      r.render(this.scene, cam.children[0] as THREE.Camera);
+    } finally {
+      this.shadows.release(r);
+      r.autoClear = prevAutoClear;
+      if (this.sunDisc) this.sunDisc.value = disc;
+      if (hide) hide.visible = hidden;
+      undark?.();
+    }
+  }
+
   update(carPos: THREE.Vector3, hide: THREE.Object3D | null, envIntensity: number, nowMs?: number): void {
     if (this.quality === "off") return;
     this.frame++;

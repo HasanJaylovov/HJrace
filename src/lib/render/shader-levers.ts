@@ -21,6 +21,10 @@
  *   prepass    (perf/webgl-perf-8) the circuit and the player's car drawn depth-only before the scene into High's MSAA
  *              buffer on an Apple GPU (depth-prepass.ts); `?lever-prepass=on` turns it on elsewhere too (WebGL), for
  *              timing on Windows
+ *   ahead      (perf/webgl-perf-9) the loading draws each material whose programs have linked into small stand-ins of
+ *              the view's and the probe's targets while the rest link (compile-slices.ts pipelinesBesideLinks), so the
+ *              GPU's pipelines for them are built beside the links rather than after them, and on a first visit on to
+ *              every material once they have (WebGL, parallel compile)
  *   firstuse   (perf/webgl-perf-9) the warm-up does its programs' first uses ahead of the probe's and the frame's draws,
  *              each before any draw is queued (a first use waits for the GPU process: behind a draw, for its pipelines)
  *
@@ -31,7 +35,7 @@
  *   floodplayer  the floodlights light the player's car alone; the other cars keep the lamps' pools
  */
 
-export type ShaderLever = "shadow" | "spot" | "asphalt" | "uniforms" | "carpbr" | "aniso" | "floodform" | "wetform" | "prepass" | "firstuse" | "msaa2" | "flood2" | "floodplayer";
+export type ShaderLever = "shadow" | "spot" | "asphalt" | "uniforms" | "carpbr" | "aniso" | "floodform" | "wetform" | "prepass" | "ahead" | "firstuse" | "msaa2" | "flood2" | "floodplayer";
 
 const cache = new Map<ShaderLever, boolean>();
 

@@ -186,7 +186,7 @@ import { compileBusy, compileIdle, compileProgress, compileRunning, compileWaiti
 import { opponentPoolsUnder } from "@/lib/render/opponent-instanced-pool";
 import { perCarCopiesMade } from "@/lib/render/car-pool-source";
 import { carFxPoolsUnder } from "@/lib/render/car-fx-pool";
-import { afterPaint, compileDrawn, compileShadowCasters, compileView, compilingDrawn, firstUsesAhead, hasParallelCompile } from "@/lib/render/compile-slices";
+import { afterPaint, compileDrawn, compileShadowCasters, compileView, compilingDrawn, firstUsesAhead, hasParallelCompile, pipelinesBesideLinks, standInTarget, type LinkingProgram } from "@/lib/render/compile-slices";
 import { createBarePostFx } from "@/lib/render/bare-post";
 import { makeWetLamp, pickWetRoadBeams, pickWetRoadLamps, WET_BEAMS_BY_QUALITY, WET_LAMPS_BY_QUALITY, type WetLamp } from "@/lib/render/wet-road-lamps";
 import { StartupMonitor } from "@/lib/render/startup-monitor";
@@ -461,6 +461,12 @@ const LINK_WAIT_MAX_MS = 30_000;
  * that failed or is crawling) the frames take the sky's programs as before
  */
 const SKY_ARRIVAL_WAIT_MS = 15_000;
+/**
+ * The loading's draws ahead (compile-slices.ts pipelinesBesideLinks) go on past the links to every material when a
+ * round drawn while they linked took longer than this per material: the GPU was building pipelines (a first visit;
+ * a warm cache's draws take a fraction of it)
+ */
+const AHEAD_DRAIN_SLOWER_THAN_MS = 12;
 /** The warm-up's programs' first uses ahead of its draws: one piece's time before the page gets a frame (ms) */
 const FIRST_USES_BUDGET_MS = 24;
 /** How long the warm-up waits for the physical sky's precompute after its own work is done (ms) */
@@ -4901,7 +4907,6 @@ export class DriveSession {
       const sky = env.physicalSky;
       return sky ? `${sky.ready}|${sky.showing}|${sky.cloudsActive}|${sky.aerialActive}` : "";
     };
-    type LinkingProgram = { isReady?: () => boolean; getUniforms?: () => unknown };
     /** WebGL: the renderer's programs (none on WebGPU) */
     const programList = (): readonly LinkingProgram[] => (renderer.info as unknown as { programs?: readonly LinkingProgram[] | null }).programs ?? [];
     /**
@@ -5278,9 +5283,25 @@ export class DriveSession {
         return compileView(renderer, scene, camera, { target: postFx.composer.inputBuffer, stop, progress: shaderSpan(0, 0.55) })
           .then(() => compileProbeView(stop, shaderSpan(0.55, 0.7)))
           .then(() => compileShadowViews(camera, stop, shaderSpan(0.7, 0.85)))
-          .then(compileTrackMaps);
+          .then(() => compileTrackMaps());
       }
       const prevTarget = renderer.getRenderTarget();
+      // The loading's compile (not a gentle start's, which draws the camera's view only): every view's programs made
+      // and their links started at once, then the linked ones' materials drawn ahead while the rest link
+      // (compile-slices.ts pipelinesBesideLinks)
+      if (!scope && !gentle && !warmupSettled && leverOn("ahead")) {
+        const before = new Set(programList());
+        const stop = () => disposed || gpuLost;
+        renderer.setRenderTarget(postFx.composer.inputBuffer);
+        try {
+          renderer.compile(scene, camera);
+        } finally {
+          renderer.setRenderTarget(prevTarget);
+        }
+        return Promise.all([compileProbeView(stop, undefined, false), compileTrackMaps(false), compileShadowViews(camera, stop, undefined, false)]).then(() =>
+          drawAheadOfLinks(programList().filter((p) => !before.has(p)))
+        );
+      }
       renderer.setRenderTarget(postFx.composer.inputBuffer);
       try {
         // and the reflection probe's view, which films without the player's car (its spots): the parked rigs' own
@@ -5363,7 +5384,7 @@ export class DriveSession {
      * The track-state maps' programs (the rubber and marks atlas, Ultra's off-road one): drawn into only once marks are
      * laid, their stamp compiled a couple of seconds into the drive
      */
-    function compileTrackMaps(): Promise<unknown> {
+    function compileTrackMaps(wait = true): Promise<unknown> {
       const jobs: Promise<unknown>[] = [];
       for (const map of [trackState, offroadMap]) {
         const v = map?.forCompile();
@@ -5373,7 +5394,7 @@ export class DriveSession {
           const hooks = { prepare: () => void (restore = v.showAll()), restore: () => restore() };
           jobs.push(precompile(renderer, v.scene, v.camera, v.target, hooks, "precompile track maps"));
         } else {
-          jobs.push(compileView(renderer, v.scene, v.camera, { target: v.target, stop: () => disposed || gpuLost }));
+          jobs.push(compileView(renderer, v.scene, v.camera, { target: v.target, stop: () => disposed || gpuLost, wait }));
         }
       }
       return Promise.all(jobs);
@@ -5401,17 +5422,73 @@ export class DriveSession {
      * with the main view's lights, once as the views without the player's car see them
      */
     const shadowDepthKeep = new Map<string, THREE.MeshDepthMaterial>();
-    const compileShadowViews = (view: THREE.Camera, stop: () => boolean, progress?: (done: number, total: number) => void): Promise<void> => {
+    const compileShadowViews = (view: THREE.Camera, stop: () => boolean, progress?: (done: number, total: number) => void, wait = true): Promise<void> => {
       if (prepared) return Promise.resolve();
       const target = postFx.composer.inputBuffer;
-      return compileShadowCasters(renderer, scene, view, { target, stop, progress }, shadowDepthKeep).then(() =>
-        compileShadowCasters(renderer, scene, view, { target, stop, progress, leaveOut: carRig.root }, shadowDepthKeep)
+      return compileShadowCasters(renderer, scene, view, { target, stop, progress, wait }, shadowDepthKeep).then(() =>
+        compileShadowCasters(renderer, scene, view, { target, stop, progress, leaveOut: carRig.root, wait }, shadowDepthKeep)
       );
     };
-    const compileProbeView = (stop: () => boolean, progress?: (done: number, total: number) => void): Promise<void> => {
+    const compileProbeView = (stop: () => boolean, progress?: (done: number, total: number) => void, wait = true): Promise<void> => {
       const view = reflectionProbe.filmingView();
       if (!view || prepared) return Promise.resolve();
-      return compileView(renderer, scene, view.camera, { target: view.target, leaveOut: carRig.root, stop, progress });
+      return compileView(renderer, scene, view.camera, { target: view.target, leaveOut: carRig.root, stop, progress, wait });
+    };
+    /**
+     * WebGL with parallel compile, the loading's compile: waits for `made` to link while drawing the materials linked
+     * so far into stand-ins of the view's and the probe's targets (compile-slices.ts pipelinesBesideLinks), so their
+     * GPU pipelines are built beside the links. The views as the warm-up's frame and probe turn draw them: everything
+     * shown, frustum culling off
+     */
+    const drawAheadOfLinks = async (made: readonly LinkingProgram[]): Promise<void> => {
+      const t0 = performance.now();
+      const viewTarget = standInTarget(postFx.composer.inputBuffer);
+      const probe = reflectionProbe.filmingView();
+      const probeTarget = probe ? standInTarget(probe.target) : null;
+      const unculledShown = (draw: () => void) => {
+        const restore = showHiddenParts();
+        const objects: THREE.Object3D[] = [];
+        scene.traverseVisible((o) => {
+          if (!o.frustumCulled) return;
+          o.frustumCulled = false;
+          objects.push(o);
+        });
+        try {
+          draw();
+        } finally {
+          for (const o of objects) o.frustumCulled = true;
+          restore();
+        }
+      };
+      const views = [
+        () =>
+          unculledShown(() => {
+            renderer.setRenderTarget(viewTarget);
+            renderer.render(scene, camera);
+          }),
+        ...(probeTarget ? [() => unculledShown(() => reflectionProbe.filmInto(probeTarget, carRig.root))] : []),
+      ];
+      try {
+        const res = await pipelinesBesideLinks(renderer, {
+          programs: made,
+          root: scene,
+          views,
+          gpuDone: () => gpuLayer.finished(),
+          stop: () => disposed || gpuLost || warmupSettled,
+          maxMs: LINK_WAIT_MAX_MS,
+          drainSlowerThanMs: AHEAD_DRAIN_SLOWER_THAN_MS,
+          uploadBytes: WARMUP_UPLOAD_BYTES,
+          textureBytes,
+        });
+        markLoad("shaders: linked, drawn ahead", programCount());
+        console.info(
+          `[gpu] linked ${made.length} programs in ${res.linkedMs.toFixed(0)} ms; drawn ahead: ${res.drawn} materials (${res.drawnAfterLinks} after the links) in ${res.rounds} round(s), ` +
+            `${(performance.now() - t0).toFixed(0)} ms, ${(res.uploadedBytes / 1e6).toFixed(0)} MB of textures${res.madeByDraws ? `, ${res.madeByDraws} programs made by those draws` : ""}`
+        );
+      } finally {
+        viewTarget.dispose();
+        probeTarget?.dispose();
+      }
     };
     const lightingKey = () => `${carHeadlights.spotCount + darkSpots.length}|${venueNight ? 1 : 0}|${opponentBeams ? 1 : 0}|${floodLights ? 1 : 0}`;
     /** The headlights' spots, the circuit's lamps and the other cars' beams as the conditions want them */
