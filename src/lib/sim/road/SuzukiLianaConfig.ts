@@ -576,4 +576,6 @@ export const SUZUKI_LIANA_ELECTRONICS = {
   tcRateHz: 15,
   tcMinSpeedKmh: 20,
   tcLateralTightening: { gain: 0.05, exponent: 1.3, floor: 0.6 },
+  /** A road car's traction control: it closes the throttle and gives the torque back slowly (`ROAD_TC`) */
+  tcStyle: 'road' as const,
 };

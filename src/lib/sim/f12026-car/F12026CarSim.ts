@@ -183,6 +183,11 @@ export interface CarElectronicsProfile {
   absRearSlipAngleGuard?: { gain: number; deadbandRad: number; floor: number };
   /** The TC and ABS controllers' own gains, each defaulting to `DEFAULT_AID_CONTROL` (the F1 calibration) */
   control?: Partial<AidControlProfile>;
+  /**
+   * 'road': a road car's traction control (`ROAD_TC`), which closes the throttle rather than cutting spark and
+   * cylinders, and gives the torque back slowly. Absent: 'race', the motorsport ECU's two stages
+   */
+  tcStyle?: 'race' | 'road';
 }
 
 /** Gains of the TC and ABS controllers (`electronicAids`) */
@@ -238,6 +243,15 @@ export const DEFAULT_AID_CONTROL: Readonly<AidControlProfile> = {
  * the target allows here), over this speed: the slip-ratio law's own error at this speed, so the two meet there
  */
 export const TC_BLEND_MS = 40 / 3.6;
+
+/**
+ * A road car's traction control (ASR), as Bosch describes its engine intervention: the electronic throttle closes in
+ * proportion to the wheelspin past the slip target, over about a tenth of a second, with no spark or cylinder cut, and
+ * the torque comes back over about half a second once the wheels grip, so the car pulls away gently rather than in the
+ * race ECU's bursts. Fully closed (to `floor`) at `fullCloseSlip` of slip past the target; `applyHz` and `releaseHz` are
+ * the rates it closes and opens at
+ */
+export const ROAD_TC = { fullCloseSlip: 0.12, floor: 0.1, applyHz: 10, releaseHz: 2 } as const;
 
 const DEFAULT_TC_LATERAL_TIGHTENING = { gain: 0.14, exponent: 1.3, floor: 0.42 } as const;
 /** Fastest a driver turns the steering wheel (deg/s at the rim) */
@@ -2989,7 +3003,7 @@ export class F12026CarSim implements SimulatorCar {
     const elec = this.profile.electronics ?? F12026_ELECTRONICS;
 
     // 130 Hz 2-Stage Traction Control (TC1 slip target + Lateral-G compensation + TC2 spark/cylinder cut)
-    const throttle = throttleIn;
+    let throttle = throttleIn;
     let ignitionCut = 1;
     const tcLv = clamp(Math.round(dials.tcLevel), 0, 12);
     const tcBaseTarget = tcLv > 0 ? elec.tcLevels[clamp(12 - tcLv, 0, elec.tcLevels.length - 1)] : 0;
@@ -3043,10 +3057,17 @@ export class F12026CarSim implements SimulatorCar {
       const peak = Math.max(0.05, this.compoundData.modelData.slip_ratio_limit);
       const stageBCut = eTc > ctl.tcStageASlip ? ((eTc - ctl.tcStageASlip) / peak) * (ctl.tcStageBSlope + ctl.tcStageBSlopeTc2 * tc2Norm) : 0;
       const minThrottleShare = Math.max(0.05, ctl.tcFloor - ctl.tcFloorPerTc2 * tc2);
-      const want = eTc > 0 ? Math.max(minThrottleShare, 1 - stageACut - stageBCut) : 1;
-      const tcRate = elec.tcRateHz;
-      this.tcCut += (want - this.tcCut) * Math.min(1, (want < this.tcCut ? tcRate : tcRate * ctl.tcReleaseShare) * h);
-      ignitionCut = this.tcCut;
+      if (elec.tcStyle === 'road') {
+        // A road car's: the throttle closes in proportion to the excess, and opens again slowly (`ROAD_TC`)
+        const want = eTc > 0 ? Math.max(ROAD_TC.floor, 1 - eTc / ROAD_TC.fullCloseSlip) : 1;
+        this.tcCut += (want - this.tcCut) * Math.min(1, (want < this.tcCut ? ROAD_TC.applyHz : ROAD_TC.releaseHz) * h);
+        throttle = throttleIn * this.tcCut;
+      } else {
+        const want = eTc > 0 ? Math.max(minThrottleShare, 1 - stageACut - stageBCut) : 1;
+        const tcRate = elec.tcRateHz;
+        this.tcCut += (want - this.tcCut) * Math.min(1, (want < this.tcCut ? tcRate : tcRate * ctl.tcReleaseShare) * h);
+        ignitionCut = this.tcCut;
+      }
     } else {
       this.tcCut = 1;
     }
