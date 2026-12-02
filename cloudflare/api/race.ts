@@ -141,9 +141,29 @@ function ruleForPair(pair: Pick<ScheduledRace, "vehicle">): VehicleRule {
 /** The slot length (s) a slot's numbers stand for */
 const slotSecondsOf = (slot: { index: number; startsMs: number }): number => Math.round(slot.startsMs / slot.index / 1000);
 
-/** What the game is told of the race's pair: the welcome's `race`, and a look at the next race's */
-export function publicPair(pair: ScheduledRace): { trackId: string; vehicle: VehicleModelId; car?: string; laps: number; weekly: boolean; week: string } {
-  return { trackId: pair.trackId, vehicle: pair.vehicle, ...(pair.car !== undefined ? { car: pair.car } : {}), laps: pair.laps, weekly: pair.weekly, week: pair.week };
+/**
+ * What the game is told of the race's pair: the welcome's `race`, and a look at the next race's. `fixedSetup` only when
+ * the race runs the car's own setup, so a race on the drivers' own setups reads as before; a game older than the rule
+ * ignores it and still races (on its own setup: nothing here checks a car's setup)
+ */
+export function publicPair(pair: ScheduledRace): {
+  trackId: string;
+  vehicle: VehicleModelId;
+  car?: string;
+  laps: number;
+  weekly: boolean;
+  week: string;
+  fixedSetup?: true;
+} {
+  return {
+    trackId: pair.trackId,
+    vehicle: pair.vehicle,
+    ...(pair.car !== undefined ? { car: pair.car } : {}),
+    laps: pair.laps,
+    weekly: pair.weekly,
+    week: pair.week,
+    ...(pair.fixedSetup === true ? { fixedSetup: true as const } : {}),
+  };
 }
 
 /** A car on the grid as it raced: kept at the start, for the results and for a car back on a new socket */
@@ -189,7 +209,8 @@ function pairFromHeader(raw: string | null, index: number): ScheduledRace | unde
       typeof p.lapS === "number" &&
       typeof p.weekly === "boolean" &&
       typeof p.week === "string" &&
-      (p.car === undefined || typeof p.car === "string")
+      (p.car === undefined || typeof p.car === "string") &&
+      (p.fixedSetup === undefined || p.fixedSetup === true)
     ) {
       return p as ScheduledRace;
     }
