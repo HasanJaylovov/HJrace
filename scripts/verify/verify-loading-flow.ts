@@ -25,9 +25,15 @@ const check = (name: string, ok: boolean, detail = "") => {
   if (!ok) failures.push(name);
 };
 
-// Node has no frames: a timer stands in
+// Node has no frames: a timer stands in. The fake links' clock is counted in frames and fences, not milliseconds, so a
+// busy machine's timers change nothing
+let clock = 0;
 const g = globalThis as unknown as { requestAnimationFrame?: (cb: () => void) => number };
-g.requestAnimationFrame ??= (cb: () => void) => setTimeout(cb, 0) as unknown as number;
+g.requestAnimationFrame = (cb: () => void) =>
+  setTimeout(() => {
+    clock++;
+    cb();
+  }, 0) as unknown as number;
 
 // ---- first-input-unlock ------------------------------------------------------------------------------------------
 
@@ -148,8 +154,8 @@ check("...and by a reset (a circuit switch)", assetProgress.get().shaderWork ===
 
 interface FakeProgram {
   id: string;
-  /** Linked this long (ms) after the world was made */
-  linkedAfterMs: number;
+  /** Linked this many frames and fences after the world was made */
+  linkedAfter: number;
   firstUsed: boolean;
   isReady(): boolean;
   getUniforms(): unknown;
@@ -157,15 +163,15 @@ interface FakeProgram {
 
 function fakeWorld(linkPolls: Record<string, number>, opts: { changed?: string[]; drawMakesProgram?: boolean } = {}) {
   const events: string[] = [];
-  const t0 = performance.now();
+  const t0 = clock;
   const programs = new Map<string, FakeProgram>();
   for (const [id, at] of Object.entries(linkPolls)) {
     programs.set(id, {
       id,
-      linkedAfterMs: at,
+      linkedAfter: at,
       firstUsed: false,
       isReady() {
-        return performance.now() - t0 >= this.linkedAfterMs;
+        return clock - t0 >= this.linkedAfter;
       },
       getUniforms() {
         if (!this.firstUsed) events.push(`use:${this.id}`);
@@ -226,6 +232,7 @@ function fakeWorld(linkPolls: Record<string, number>, opts: { changed?: string[]
   const gpuDone = () => {
     for (const id of opts.changed ?? []) materials[id].needsUpdate = true;
     events.push("fence");
+    clock++;
     return new Promise<void>((resolve) => setTimeout(resolve, 5));
   };
   return { renderer, scene, programs: [...programs.values()], materials, events, view, gpuDone, hidden };
@@ -245,7 +252,7 @@ async function run() {
   }
   {
     // a links at once, b and d a little later, c last
-    const w = fakeWorld({ a: 0, b: 30, c: 120, d: 60 }, { changed: ["d"] });
+    const w = fakeWorld({ a: 0, b: 1, c: 4, d: 2 }, { changed: ["d"] });
     const orig = w.renderer.renderBufferDirect;
     const progress: string[] = [];
     const res = await pipelinesBesideLinks(w.renderer as unknown as THREE.WebGLRenderer, {
@@ -274,7 +281,7 @@ async function run() {
   }
   {
     // A first visit: rounds slower than the threshold per material while linking, so it goes on to every material
-    const w = fakeWorld({ a: 0, b: 40, c: 0, d: 0, e: 0 });
+    const w = fakeWorld({ a: 0, b: 2, c: 0, d: 0, e: 0 });
     let linkedEarly = false;
     const res = await pipelinesBesideLinks(w.renderer as unknown as THREE.WebGLRenderer, {
       programs: w.programs,
@@ -293,19 +300,19 @@ async function run() {
     check("...its progress counts the materials drawn after the links", linkedEarly);
   }
   {
-    const w = fakeWorld({ a: 0, b: 40, c: 0, d: 0, e: 0 });
+    const w = fakeWorld({ a: 0, b: 2, c: 0, d: 0, e: 0 });
     const res = await pipelinesBesideLinks(w.renderer as unknown as THREE.WebGLRenderer, {
       programs: w.programs,
       root: w.scene,
       views: [w.view],
       gpuDone: w.gpuDone,
       stop: () => false,
-      drainSlowerThanMs: 1000,
+      drainSlowerThanMs: 60_000,
     });
     check("fast rounds (pipelines cached): returns once linked, the rest left to the warm-up", res.drawnAfterLinks === 0 && res.linkedMs >= 0, `after links ${res.drawnAfterLinks}`);
   }
   {
-    const w = fakeWorld({ a: 0, b: 100_000 }, { drawMakesProgram: true });
+    const w = fakeWorld({ a: 0, b: 1e9 }, { drawMakesProgram: true });
     let stopAfter = 3;
     const res = await pipelinesBesideLinks(w.renderer as unknown as THREE.WebGLRenderer, {
       programs: w.programs,
