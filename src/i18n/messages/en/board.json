@@ -180,6 +180,6 @@
   "kinds": {
     "lapTimes": "Every lap posted on this circuit, in any car with any setup. Your fastest one stays on the board.",
     "timeTrials": "A set circuit and car on the same rules for everyone: a new one each week, plus the Middle Gear board that stays. The week's fastest get medals.",
-    "hallOfFame": "The medals from every finished week of Time trials, and the drivers who hold the most."
+    "hallOfFame": "Who holds the fastest lap on each busy board, and the medals from every finished week of Time trials."
   }
 }

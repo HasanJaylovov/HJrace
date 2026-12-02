@@ -123,5 +123,5 @@
   "table.placesBetween": "Read by screen readers only, at the dotted line between a page of the board and the player's own place pinned under it.",
   "kinds.lapTimes": "One line under the Lap times board: what it holds, so it isn't mixed up with Time trials or the Hall of Fame. 'Lap times' is the open board for every circuit.",
   "kinds.timeTrials": "One line under the Time trials board: weekly events (set circuit, car and rules, ending with medals) plus the permanent Middle Gear Lap Board. Keep 'Time trials' distinct from 'Lap times'; 'Middle Gear' is a name, keep it.",
-  "kinds.hallOfFame": "One line at the top of the Hall of Fame: it lists past Time trials weeks' medal winners. Use the same word for Time trials as its tab."
+  "kinds.hallOfFame": "One line under the Hall of Fame heading: it lists the current fastest-lap holders and past Time trials weeks' medal winners. Use the same word for Time trials as its tab."
 }

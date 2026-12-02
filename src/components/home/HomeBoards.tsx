@@ -102,9 +102,9 @@ export const HomeBoards: React.FC<HomeBoardsProps> = ({ circuits, circuit, onCir
     return (
       <div className="flex flex-col gap-3">
         {switcher}
-        <BoardKindNote kind="lapTimes" />
         <OnlineBoard
           title={tx("lapTimesTitle")}
+          description={<BoardKindNote kind="lapTimes" />}
           headingAs="h2"
           circuits={circuits}
           circuit={circuit}
@@ -120,8 +120,8 @@ export const HomeBoards: React.FC<HomeBoardsProps> = ({ circuits, circuit, onCir
     return (
       <div className="flex flex-col gap-3">
         {switcher}
-        <BoardKindNote kind="hallOfFame" />
         <HallOfFame
+          description={<BoardKindNote kind="hallOfFame" />}
           circuitName={circuitName}
           carName={(v, eventId) => {
             const namedCar = eventId ? challengeById(eventId)?.car : undefined;
@@ -137,9 +137,9 @@ export const HomeBoards: React.FC<HomeBoardsProps> = ({ circuits, circuit, onCir
   return (
     <div className="flex flex-col gap-3">
       {switcher}
-      <BoardKindNote kind="timeTrials" />
       <OnlineBoard
         title={tx("timeTrialsTitle")}
+        description={<BoardKindNote kind="timeTrials" />}
         headingAs="h2"
         circuits={circuits}
         circuit={activeEvent.trackId}

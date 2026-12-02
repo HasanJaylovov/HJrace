@@ -769,6 +769,7 @@ export const TitleMenu: React.FC<TitleMenuProps> = (props) => {
   const tp = useTranslations("menu.prompts");
   const tn = useTranslations("menu.upNext");
   const th = useTranslations("home.hub");
+  const tk = useTranslations("board.kinds");
   const tcommon = useTranslations("common");
   const tstate = useTranslations("common.state");
   const storeBuild = useStoreBuild();
@@ -1145,6 +1146,8 @@ export const TitleMenu: React.FC<TitleMenuProps> = (props) => {
   // The heading speaks for itself; the race setup says which circuit it is on, under it (Lap times picks its own)
   const panelSubtitle: Partial<Record<TitlePanel, string>> = {
     race: `${track.name}${track.layout ? ` · ${track.layout}` : ""}`,
+    // What Time trials hold, beside Lap times and the Hall of Fame (#9)
+    challenge: tk("timeTrials"),
   };
 
   const vehicleColor = carClass(vehicle.classId).color;

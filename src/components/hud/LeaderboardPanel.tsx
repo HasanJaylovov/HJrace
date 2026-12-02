@@ -454,10 +454,10 @@ export const LeaderboardPanel: React.FC<LeaderboardPanelProps> = ({
       ) : null}
 
       {/* The online board: its circuit picker sets the circuit for the whole panel */}
-      {remoteEnabled ? <BoardKindNote kind="lapTimes" /> : null}
       {remoteEnabled ? (
         <OnlineBoard
           title={tx("onlineTimes")}
+          description={<BoardKindNote kind="lapTimes" />}
           circuits={boardCircuits}
           circuit={circuit}
           onCircuitChange={setCircuit}

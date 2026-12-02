@@ -464,10 +464,9 @@ export const ChallengePanel: React.FC<ChallengePanelProps> = ({
         ) : null}
       </div>
 
-      <BoardKindNote kind={tab === "hof" ? "hallOfFame" : "timeTrials"} />
-
       {tab === "hof" ? (
         <HallOfFame
+          description={<BoardKindNote kind="hallOfFame" />}
           circuitName={formatCircuitName}
           carName={formatCarName}
           driverName={driverName}
