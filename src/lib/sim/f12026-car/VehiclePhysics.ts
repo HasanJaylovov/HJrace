@@ -60,6 +60,17 @@ import {
   wearGripMultiplier,
 } from '../ac-tyre';
 import {
+  createFlatSpotSample,
+  evaluateFlatSpotGeometry,
+  FLAT_SPOT_ACTIVE_SEVERITY,
+  FLAT_SPOT_SYNTHETIC_FFB_SHARE,
+} from './flat-spot';
+import {
+  type AxleComplianceCoefficients,
+  resolveAxleCompliance,
+  stepWheelCompliance,
+} from './suspension-compliance';
+import {
   buildDoubleWishboneHardpoints,
   createAxleKinematicsState,
   type DoubleWishboneHardpoints,
@@ -545,6 +556,10 @@ export interface WheelState {
   toeRad: number;
   /** Steering-compliance angle given up to the lateral force (rad, filtered) */
   complianceRad: number;
+  /** Filtered camber deflection under lateral load Fy, in +left road-relative camber coordinates (rad) */
+  camberComplianceRad: number;
+  /** Filtered rear toe deflection under Fy / Fx, in +left steer coordinates (rad; 0 on front wheels) */
+  rearToeComplianceRad: number;
   /** Kinematic caster trail (m) */
   casterTrailM: number;
   /** Kinematic kingpin scrub radius (m) */
@@ -593,6 +608,8 @@ export interface WheelState {
   wear: number;
   /** Localized flat-spot severity (0..1) */
   flatSpotSeverity: number;
+  /** Enveloped local radius drop at the current wheel angle from flat-spot wear (m, >= 0) */
+  flatSpotRadiusDropM: number;
   /** Surface graining level (0..1) */
   grainLevel: number;
   /** Carcass blistering level (0..1) */
@@ -1217,6 +1234,7 @@ const _v = new THREE.Vector3();
 const _f = new THREE.Vector3();
 /** Kingpin geometry handed to the rack-torque sum (geometric scrub and trail) */
 const _kpGeo = { kpiRad: 0, casterRad: 0, scrubRadiusM: 0, casterTrailM: 0 };
+const _flatSpot = createFlatSpotSample();
 const _p = new THREE.Vector3();
 const _plankHit = createGroundHit();
 const _plankXs = new Float64Array(4);
@@ -1361,6 +1379,8 @@ export class VehiclePhysics {
   public readonly plankWearMm: [number, number, number, number] = [0, 0, 0, 0];
   /** Steering compliance (rad of road-wheel angle per N of lateral force) */
   private readonly steerComplianceRadPerN: number;
+  /** Elastokinematic bushing compliance coefficients per axle [front, rear] */
+  private readonly axleCompliance: readonly [AxleComplianceCoefficients, AxleComplianceCoefficients];
   private readonly ffbMechanicalTrailM: number;
   private readonly powerSteering: PowerSteeringData | undefined;
   /** Sum / count of the per-step FFB torque since the last takeFfbAverage() */
@@ -1867,11 +1887,14 @@ export class VehiclePhysics {
     this.frontSuspHardpoints = buildDoubleWishboneHardpoints(susp.front.hardpoints, true, susp.front.actuation, {
       ...kinOptions,
       rockerProgressivityPerM: susp.front.rockerProgressivityPerM,
+      isStrut: susp.front.type === 'SuspensionType_Strut',
     });
     this.rearSuspHardpoints = buildDoubleWishboneHardpoints(susp.rear.hardpoints, false, susp.rear.actuation, {
       ...kinOptions,
       rockerProgressivityPerM: susp.rear.rockerProgressivityPerM,
+      isStrut: susp.rear.type === 'SuspensionType_Strut',
     });
+    this.axleCompliance = [resolveAxleCompliance(susp.front, true), resolveAxleCompliance(susp.rear, false)];
 
     const a = this.cgToFrontM;
     const b = this.cgToRearM;
@@ -1924,6 +1947,8 @@ export class VehiclePhysics {
         steerRad: 0,
         toeRad: 0,
         complianceRad: 0,
+        camberComplianceRad: 0,
+        rearToeComplianceRad: 0,
         casterTrailM: this.ffbMechanicalTrailM,
         scrubRadiusM: isFront ? 0.014 : 0.01,
         slipRatio: 0,
@@ -1952,6 +1977,7 @@ export class VehiclePhysics {
         circumferentialWear: new Float32Array(16),
         wear: 0,
         flatSpotSeverity: 0,
+        flatSpotRadiusDropM: 0,
         grainLevel: 0,
         blisterLevel: 0,
         dirtyLevel: 0,
@@ -2396,6 +2422,8 @@ export class VehiclePhysics {
       w.tanSlipAngle = 0;
       w.omega = 0;
       w.complianceRad = 0;
+      w.camberComplianceRad = 0;
+      w.rearToeComplianceRad = 0;
       w.twistRad = 0;
       w.twistSteerRad = Number.NaN;
     }
@@ -2640,7 +2668,7 @@ export class VehiclePhysics {
     if (!Number.isFinite(p.x + p.y + p.z + v.x + v.y + v.z + w.x + w.y + w.z + q.x + q.y + q.z + q.w + this.engineOmega + this.chassisTwistRad)) return false;
     if (v.lengthSq() > BLOWN_UP_SPEED_MS * BLOWN_UP_SPEED_MS || w.lengthSq() > BLOWN_UP_SPIN_RADS * BLOWN_UP_SPIN_RADS) return false;
     for (const wh of this.wheels) {
-      if (!Number.isFinite(wh.omega + wh.hubY + wh.hubVy + wh.slipRatio + wh.tanSlipAngle + wh.complianceRad + wh.twistRad)) return false;
+      if (!Number.isFinite(wh.omega + wh.hubY + wh.hubVy + wh.slipRatio + wh.tanSlipAngle + wh.complianceRad + wh.camberComplianceRad + wh.rearToeComplianceRad + wh.twistRad)) return false;
     }
     return true;
   }
@@ -2757,6 +2785,7 @@ export class VehiclePhysics {
       w.circumferentialWear.fill(0);
       w.wear = 0;
       w.flatSpotSeverity = 0;
+      w.flatSpotRadiusDropM = 0;
       w.grainLevel = 0;
       w.blisterLevel = 0;
       w.dirtyLevel = 0;
@@ -3548,6 +3577,13 @@ export class VehiclePhysics {
       // A tyre whose data states its growth with spin runs on the grown radius: contact, rolling radius and all
       const R0 = geo.radius + (geo.radiusGrowthPerRadS ?? 0) * Math.min(Math.abs(w.omega), MAX_GROWTH_SPIN_RADS);
       const dR = geo.radiusGrowthPerRadS !== undefined ? 0 : tyreCentrifugalGrowthM(w.omega);
+      const flat =
+        w.flatSpotSeverity > FLAT_SPOT_ACTIVE_SEVERITY
+          ? evaluateFlatSpotGeometry(w.flatSpotSeverity, w.rotationRad, w.omega, w.circumferentialWear, R0, w.patchHalfLengthM, _flatSpot)
+          : null;
+      const flatDropM = flat ? flat.radiusDropM : 0;
+      w.flatSpotRadiusDropM = flatDropM;
+      const rEff = R0 - flatDropM;
       w.verticalRate = this.tyreVerticalRate(w);
 
       const kin = w.isFront
@@ -3565,15 +3601,16 @@ export class VehiclePhysics {
         // Road micro-texture under the patch (position-based, so the tyre and through it the rack feel the same bumps)
         const roadDz = roadTextureHeightM(w.hardpointWorld.x, w.hardpointWorld.z, w.patchHalfLengthM, _roadSlope);
         const roadVy = _roadSlope.dhdx * w.hardpointVel.x + _roadSlope.dhdz * w.hardpointVel.z;
-        delta = R0 - (w.hubY - g.height - roadDz) * g.ny;
-        const vRelN = w.hardpointVel.x * g.nx + (w.hubVy - roadVy) * g.ny + w.hardpointVel.z * g.nz;
+        delta = rEff - (w.hubY - g.height - roadDz) * g.ny;
+        const vRelN =
+          w.hardpointVel.x * g.nx + (w.hubVy - roadVy) * g.ny + w.hardpointVel.z * g.nz + (flat ? flat.radiusDropRateMs : 0);
         if (delta > 0) fz = Math.max(0, w.verticalRate * delta - model.verticalDamping * vRelN);
       }
       w.fz = fz;
       stepKerbHit(w.kerbHit, fz, w.grounded, this.staticCornerLoad(w.isFront), h);
       w.deflection = Math.max(0, delta);
-      w.loadedRadius = R0 - w.deflection + dR * 0.25;
-      w.rollingRadius = Math.max(0.2, R0 - w.deflection / 3);
+      w.loadedRadius = rEff - w.deflection + dR * 0.25;
+      w.rollingRadius = Math.max(0.2, rEff - w.deflection / 3);
 
       // Wheel frame on the contact plane: the solved upright's road-wheel angle (rack, Ackermann, bump steer), the
       // setup's static toe and any damage toe
@@ -3585,6 +3622,11 @@ export class VehiclePhysics {
         const target = -this.steerComplianceRadPerN * w.fy;
         w.complianceRad += (target - w.complianceRad) * Math.min(1, h / STEER_COMPLIANCE_TAU_S);
         w.steerRad += w.complianceRad;
+      }
+      const axleComp = this.axleCompliance[w.isFront ? 0 : 1];
+      if (axleComp.active) {
+        stepWheelCompliance(w, axleComp, w.isLeft, w.fx, w.fy, h);
+        if (!w.isFront) w.steerRad += w.rearToeComplianceRad;
       }
       _n.set(g.nx, g.ny, g.nz);
       _fw.copy(_ez).multiplyScalar(Math.cos(w.steerRad)).addScaledVector(_ex, Math.sin(w.steerRad));
@@ -3600,10 +3642,10 @@ export class VehiclePhysics {
       w.vy = vy;
 
       // Camber relative to the road, leaning toward +left (rad): the setup's static camber plus the solved upright's
-      // camber (wishbone travel, and the caster / KPI camber of the steer angle), plus the body's lean
-      // (the axle structure's twist rolls its top toward −X, the right, as it lifts the left)
+      // camber (wishbone travel, and the caster / KPI camber of the steer angle), plus the body's lean and lateral
+      // bushing camber compliance (the axle structure's twist rolls its top toward −X, the right, as it lifts the left)
       const leanBody = Math.asin(clamp(_ey.dot(_lw), -1, 1)) - (twisting ? this.axleTwistRad(w.isFront) : 0);
-      w.camberLeftRad = (w.isLeft ? 1 : -1) * (axle.spec.staticCamber * DEG2RAD + kin.uprightCamberRad) + leanBody;
+      w.camberLeftRad = (w.isLeft ? 1 : -1) * (axle.spec.staticCamber * DEG2RAD + kin.uprightCamberRad) + leanBody + w.camberComplianceRad;
 
       // Relaxation-length carcass: slip ratio and tan(slip angle), implicit in |vx|
       const rim = w.omega * w.rollingRadius;
@@ -3846,13 +3888,15 @@ export class VehiclePhysics {
               )
             : 0;
         // Each wheel's moment about its kingpin reaches the rack through its own tie rod's leverage now (lock and bump
-        // change the steering arm's angle to the rod), against the straight-ahead ratio the steering ratio is quoted at
-        ffbMz +=
-          (tyreKingpinNm +
-            flatSpotThumpNm(w.flatSpotSeverity, w.rotationRad, w.omega, fz, w.circumferentialWear) +
-            w.gyroSteerNm +
-            kerbStrikeNm) *
-          kin.tieRodLeverageNorm;
+        // change the steering arm's angle to the rod), against the straight-ahead ratio the steering ratio is quoted at.
+        // Residual flat-spot thump uses the static corner load (constant over a revolution) so it adds zero-mean
+        // vibration alongside the physical Fz kingpin oscillation without rectifying into a DC pull.
+        const flatShakeNm =
+          w.flatSpotSeverity > FLAT_SPOT_ACTIVE_SEVERITY && w.grounded && fz > 0
+            ? FLAT_SPOT_SYNTHETIC_FFB_SHARE *
+              flatSpotThumpNm(w.flatSpotSeverity, w.rotationRad, w.omega, this.staticCornerLoad(w.isFront), w.circumferentialWear)
+            : 0;
+        ffbMz += (tyreKingpinNm + flatShakeNm + w.gyroSteerNm + kerbStrikeNm) * kin.tieRodLeverageNorm;
       }
 
       // Loose ground (gravel, grass) ploughs against the contact patch's motion, sliding or rolling, outside the

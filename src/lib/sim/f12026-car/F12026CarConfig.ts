@@ -911,6 +911,21 @@ export interface AxleSuspensionData {
    * `[WBCAR_TOP_FRONT, WBCAR_TOP_REAR, WBCAR_BOTTOM_FRONT, WBCAR_BOTTOM_REAR, WBTYRE_TOP, WBTYRE_BOTTOM, WBCAR_STEER?, WBTYRE_STEER?]`
    */
   hardpoints?: ReadonlyArray<readonly [number, number, number]>;
+  /**
+   * Elastokinematic camber compliance under lateral force Fy (deg/kN, + = loaded outer wheel loses negative camber
+   * as upright and bushings deflect; filtered at 15 ms). Absent: 0 (rigid).
+   */
+  camberComplianceDegPerKN?: number;
+  /**
+   * Rear lateral toe compliance under cornering force Fy (deg/kN, + = rear wheels steer into the turn / outer wheel
+   * toes in for stabilizing compliance understeer; filtered at 15 ms). Ignored on front axles. Absent: 0 (rigid).
+   */
+  latToeComplianceDegPerKN?: number;
+  /**
+   * Rear longitudinal toe compliance under braking / traction Fx (deg/kN, + = toes out under braking Fx < 0 and toes
+   * in under drive Fx > 0; filtered at 15 ms). Ignored on front axles. Absent: 0 (rigid).
+   */
+  longToeComplianceDegPerKN?: number;
 }
 
 export interface SuspensionsData {
@@ -1959,6 +1974,7 @@ const F12026_SUSPENSIONS: SuspensionsData = {
     droopTravel: 0.03,
     rollCentreHeight: 0.045,
     arb: 120_000,
+    camberComplianceDegPerKN: 0.025,
     // Inner pickup heights (each wishbone and the rack moved as a whole) set so the solved geometry gives the RC and
     // camber gain above; the side view (≈ 22 % anti-dive) and the uprights are as before [derived]
     hardpoints: [
@@ -1983,6 +1999,9 @@ const F12026_SUSPENSIONS: SuspensionsData = {
     droopTravel: 0.04,
     rollCentreHeight: 0.08,
     arb: 45_000,
+    camberComplianceDegPerKN: 0.025,
+    latToeComplianceDegPerKN: 0.015,
+    longToeComplianceDegPerKN: 0.01,
     // As the front: inner pickup heights for the RC and camber gain above, side view and uprights as before [derived]
     hardpoints: [
       [0.6847, 0.1729, 0.42],
