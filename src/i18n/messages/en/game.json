@@ -241,6 +241,16 @@
     "mod": "Installed mods",
     "modDetail": "From a mod package you installed, on one of the game's vehicle models. LibreCorsa hasn't checked it, and its laps stay off the online boards."
   },
+  "physicsCheck": {
+    "amgGt3": "Its physics are checked against a real GT3 Evo's telemetry.",
+    "lc26": "Its physics are checked against the reference data they were built from.",
+    "lc25": "Its physics follow the 2025 FIA Formula 1 regulations and are checked against 2025 qualifying telemetry.",
+    "f12026": "Its physics are checked against the range a 2026 open-wheeler should fall in.",
+    "lmdh": "Its physics follow the LMDh regulations' published limits, with estimates where a car's data is not public.",
+    "modRelease": "Its physics come from the modder's original release of this car.",
+    "modReleaseTeams": "Its physics come from the modder's original release of these cars, one set for every team.",
+    "liana": "Its physics come from alekabul's original physics release for this car and are checked against that release's own laps of Dunsfold."
+  },
   "carClass": {
     "f1": "Formula Open-Wheel",
     "f1Detail": "Single-seaters · DRS / active aero",

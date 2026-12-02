@@ -9,7 +9,7 @@ import {
   carById,
   carQualityMeta,
   carSkinSwatchBackground,
-  PHYSICS_CHECK,
+  physicsCheckNote,
   type CarClassId,
   type CarDefinition,
   type CarId,
@@ -72,7 +72,7 @@ export const CarQualityBadge: React.FC<{
     <QualityBadge
       label={q.badge}
       tone={CAR_TONE[car.quality]}
-      description={`${q.description} ${PHYSICS_CHECK[physics]}`}
+      description={`${q.description} ${physicsCheckNote(physics)}`}
       size={BADGE_SIZE[size]}
       className={className}
     />

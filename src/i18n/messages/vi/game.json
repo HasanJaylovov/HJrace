@@ -241,6 +241,16 @@
     "mod": "Mod đã cài",
     "modDetail": "Từ gói mod bạn đã cài, dùng một trong các mô hình xe của trò chơi. LibreCorsa chưa kiểm tra gói này và thành tích vòng sẽ không xuất hiện trên bảng xếp hạng trực tuyến."
   },
+  "physicsCheck": {
+    "amgGt3": "Mô hình vật lý được đối chiếu với dữ liệu đo từ xa của một chiếc GT3 Evo thật.",
+    "lc26": "Mô hình vật lý được đối chiếu với dữ liệu tham chiếu dùng để xây dựng nó.",
+    "lc25": "Mô hình vật lý tuân theo quy định Formula 1 năm 2025 của FIA và được đối chiếu với dữ liệu đo từ xa của vòng phân hạng năm 2025.",
+    "f12026": "Mô hình vật lý được đối chiếu với khoảng mà một chiếc xe bánh hở năm 2026 cần nằm trong.",
+    "lmdh": "Mô hình vật lý tuân theo các giới hạn đã công bố trong quy định LMDh, kèm ước tính ở những chỗ dữ liệu của xe không được công khai.",
+    "modRelease": "Mô hình vật lý lấy từ bản phát hành gốc của tác giả mod cho chiếc xe này.",
+    "modReleaseTeams": "Mô hình vật lý lấy từ bản phát hành gốc của tác giả mod cho các xe này, mỗi đội một bộ riêng.",
+    "liana": "Mô hình vật lý lấy từ bản phát hành vật lý gốc của alekabul cho chiếc xe này và được đối chiếu với chính các vòng chạy tại Dunsfold của bản phát hành đó."
+  },
   "carClass": {
     "f1": "Xe công thức bánh hở",
     "f1Detail": "Xe một chỗ ngồi · DRS / khí động học chủ động",

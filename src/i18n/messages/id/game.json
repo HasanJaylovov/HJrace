@@ -241,6 +241,16 @@
     "mod": "Mod terpasang",
     "modDetail": "Dari paket mod yang kamu pasang, berbasis salah satu model kendaraan game. LibreCorsa belum memeriksanya, dan lap-nya tidak masuk ke papan waktu lap daring."
   },
+  "physicsCheck": {
+    "amgGt3": "Fisikanya diperiksa terhadap telemetri GT3 Evo sungguhan.",
+    "lc26": "Fisikanya diperiksa terhadap data referensi yang menjadi dasar pembuatannya.",
+    "lc25": "Fisikanya mengikuti regulasi Formula 1 FIA 2025 dan diperiksa terhadap telemetri kualifikasi 2025.",
+    "f12026": "Fisikanya diperiksa terhadap rentang yang seharusnya dicapai mobil formula 2026.",
+    "lmdh": "Fisikanya mengikuti batas yang dipublikasikan dalam regulasi LMDh, dengan perkiraan jika data sebuah mobil tidak tersedia untuk publik.",
+    "modRelease": "Fisikanya berasal dari rilis asli modder untuk mobil ini.",
+    "modReleaseTeams": "Fisikanya berasal dari rilis asli modder untuk mobil-mobil ini, satu set untuk setiap tim.",
+    "liana": "Fisikanya berasal dari rilis fisika asli alekabul untuk mobil ini dan diperiksa terhadap lap Dunsfold milik rilis tersebut."
+  },
   "carClass": {
     "f1": "Formula Open-Wheel",
     "f1Detail": "Single-seater · DRS / aero aktif",

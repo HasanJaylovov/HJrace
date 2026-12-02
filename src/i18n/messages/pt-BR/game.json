@@ -241,6 +241,16 @@
     "mod": "Mods instalados",
     "modDetail": "Vem de um pacote de mods que você instalou e usa um dos modelos de veículo do jogo. O LibreCorsa não o verificou, e as voltas com ele ficam fora dos rankings online."
   },
+  "physicsCheck": {
+    "amgGt3": "Sua física é comparada à telemetria de um GT3 Evo real.",
+    "lc26": "Sua física é comparada aos dados de referência a partir dos quais foi construída.",
+    "lc25": "Sua física segue o regulamento de Fórmula 1 da FIA de 2025 e é comparada à telemetria de classificação de 2025.",
+    "f12026": "Sua física é comparada à faixa em que um monoposto de 2026 deveria ficar.",
+    "lmdh": "Sua física segue os limites publicados do regulamento LMDh, com estimativas onde os dados de um carro não são públicos.",
+    "modRelease": "Sua física vem da versão original que o modder lançou deste carro.",
+    "modReleaseTeams": "Sua física vem da versão original que o modder lançou destes carros, com um conjunto para cada equipe.",
+    "liana": "Sua física vem da versão original de física que alekabul lançou para este carro e é comparada às voltas em Dunsfold dessa mesma versão."
+  },
   "carClass": {
     "f1": "Monopostos de fórmula",
     "f1Detail": "Monopostos · DRS / aerodinâmica ativa",
