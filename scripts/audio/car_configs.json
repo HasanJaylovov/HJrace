@@ -879,8 +879,8 @@
     "skid": { "int": "Skid#16", "ext": "skid_ext_mono#12" },
     "tractionControl": "traction_control_1#1",
     "oneshots": {
-      "gear_up": ["upshift_ex#52", "m6_gt3_bov3#33", "m6_gt3_bov1#6", "m6_gt3_bov2#22"],
-      "gear_down": ["m6_gt3_bov3#33", "m6_gt3_bov1#6", "m6_gt3_bov2#22", "m6_gt3_bov_int3#11"],
+      "gear_up": ["upshift_ex#52"],
+      "gear_down": ["m6_gt3_bov3#33", "m6_gt3_bov1#6", "m6_gt3_bov2#22", "m6_gt3_bov_int3#11", "m6_gt3_bov_int4#8", "m6_gt3_bov_int1#35", "m6_gt3_bov_int2#67"],
       "backfire_int": ["backfire7_ext#24", "backfire8_ext#31", "backfire1_ext#38", "backfire2_ext#36", "backfire3_ext#21", "backfire4_ext#37", "backfire5_ext#13", "backfire6_ext#43"],
       "backfire_ext": ["backfire7_ext#24", "backfire8_ext#31", "backfire1_ext#38", "backfire2_ext#36", "backfire3_ext#21", "backfire4_ext#37", "backfire5_ext#13", "backfire6_ext#43"]
     },
