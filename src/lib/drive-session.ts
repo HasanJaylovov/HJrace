@@ -5824,7 +5824,9 @@ export class DriveSession {
         }
         for (const root of [carRig.root, gpuParticlesRoot, ...parkedRigRoots()]) {
           root?.traverse((o) => {
-            if (o.visible || !((o as THREE.Mesh).isMesh || (o as THREE.Sprite).isSprite)) return;
+            // (and a ported model's own blurred rim, `WHEEL_xx_RIMBLUR`: a hidden group over visible meshes, which three
+            // never reaches; on Ultra its pipelines were built at speed, half a minute in)
+            if (o.visible || !((o as THREE.Mesh).isMesh || (o as THREE.Sprite).isSprite || o.name.endsWith("_RIMBLUR"))) return;
             o.visible = true;
             shown.push(o);
           });
