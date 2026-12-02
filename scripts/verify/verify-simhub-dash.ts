@@ -320,6 +320,11 @@ const FRAMES: { name: string; t: CarTelemetry }[] = [
   const levels = Object.entries(ERS_MODE_LEVEL).map(([mode, level]) => readDashProp(frameOf(makeTelemetry({ liveTuner: { ...makeTelemetry().liveTuner!, ersMode: mode as never } })), P.ers) === level);
   check("2026 ERS modes on the dash's levels (CHR 0 .. RAC 6)", levels.every(Boolean), JSON.stringify(levels));
   check("Boost or Overtake in use reads as the top level", readDashProp(frameOf(FRAMES[3].t), P.ers) === ERS_OVERRIDE_LEVEL && readDashProp(frameOf(makeTelemetry({ overtakeInUse: true } as Partial<CarTelemetry>)), P.ers) === ERS_OVERRIDE_LEVEL);
+  const standing = frameOf(makeTelemetry({ speedKmh: 0, gear: 1, clutch: 0 } as Partial<CarTelemetry>));
+  check(
+    "clutch: the automatic clutch open at a standstill reads 0, a stalled engine 100 (the anti-stall warning)",
+    readDashProp(standing, `${NEW}Clutch`) === 0 && readDashProp(frameOf(makeTelemetry({ speedKmh: 0, engineStalled: true } as Partial<CarTelemetry>)), `${NEW}Clutch`) === 100
+  );
   check("the ERS store as 0..1", Math.abs((readDashProp(f, P.kers) as number) - 0.68) < 0.01, String(readDashProp(f, P.kers)));
 }
 

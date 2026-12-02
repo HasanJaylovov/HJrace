@@ -4,7 +4,7 @@
  * `buildTelemetryPacket`, the same mapping the UDP telemetry output sends to dashboards) or a documented constant.
  *
  * SimHub's own conventions are kept where a dash depends on them: times are TimeSpans (`DashTime`), the gear a string
- * ("R", "N", "1".."8"), the clutch the pedal travel in % (100 = pressed in), fuel in litres, AC's `KersCharge` 0..1 and
+ * ("R", "N", "1".."8"), the clutch in % (100 = pressed in), fuel in litres, AC's `KersCharge` 0..1 and
  * `ErsPowerLevel` an index of the ERS deployment levels.
  */
 import type { CarTelemetry } from "@/types/f1";
@@ -101,7 +101,13 @@ const DEFS: Record<string, PropDef> = {
   },
   [`${NEW}SpeedKmh`]: { get: (f) => f.packet.speedKmh, doc: "speed (km/h)" },
   [`${NEW}SpeedLocal`]: { get: (f) => f.packet.speedKmh, doc: "speed (km/h)" },
-  [`${NEW}Clutch`]: { get: (f) => Math.round((1 - f.packet.clutch) * 100), doc: "clutch pedal travel (%, 100 = pressed in)" },
+  [`${NEW}Clutch`]: {
+    get: (f) => (f.t.engineStalled ? 100 : 0),
+    doc:
+      "the clutch as the dashes read it for their anti-stall warning (%, 100 = pressed in): 100 while the engine has " +
+      "stalled, where the game's stall cue asks for the clutch; the automatic clutch opening at a standstill reads 0, " +
+      "or the warning would show whenever the car stands in gear",
+  },
   [`${NEW}Fuel`]: { get: (f) => f.packet.fuelKg / FUEL_KG_PER_L, doc: "fuel on board (L, from kg at 0.74 kg/L)" },
   [`${NEW}CurrentLap`]: {
     get: (f) => (f.t.race ? Math.max(1, f.t.race.lap) : Math.max(1, f.t.lapCount)),
