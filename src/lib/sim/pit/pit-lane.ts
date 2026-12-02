@@ -143,12 +143,12 @@ const PIT_BOX_STRIP_OVERRIDES: Readonly<Record<string, PitBoxStripOverride>> = {
  *   runs to the end of the box apron, short of the start-finish line. Istanbul's ends at its pit-exit light.
  *   Qiddiya's runs between its two white lines across the lane, 35 m before its PIT gantry and 23 m before its PIT OUT
  *   gantry. Road America's runs between the wide yellow lines across its lane, 260 m before the first box and 29 m
- *   after the last.
+ *   after the last. Valencia's runs between the mod's own pit-in and pit-out gates, which take in its ten stalls.
  * - `kmh`: the number on the circuit's own pit signs or road markings (Barbagallo, Grobnik, Okayama, Qiddiya,
- *   Sachsenring, the Red Bull Ring), else the limit its main series races to there today (F1 80 at Istanbul, Las Vegas
- *   and Jeddah, 60 at Monaco; DTM 40 at the Norisring and 50 at Oschersleben; SRO 50 at Chang; IMSA 60 at VIR,
- *   Watkins Glen and Road America; WEC 60 at Le Mans; the clubs' 40 at Willow Springs), and 60 where there is none
- *   (a closed or private venue).
+ *   Sachsenring, the Red Bull Ring), else the mod's own pit limit (Valencia), else the limit its main series races to
+ *   there today (F1 80 at Istanbul, Las Vegas and Jeddah, 60 at Monaco; DTM 40 at the Norisring and 50 at
+ *   Oschersleben; SRO 50 at Chang; IMSA 60 at VIR, Watkins Glen and Road America; WEC 60 at Le Mans; the clubs' 40 at
+ *   Willow Springs), and 60 where there is none (a closed or private venue).
  */
 export interface PitLimitLines {
   readonly kmh: number;
@@ -184,6 +184,7 @@ export const PIT_LIMIT_LINES: Readonly<Record<string, PitLimitLines>> = {
   speedvegas: { kmh: 60, start: [151, -351.7], end: [48, -186.7] },
   spielberg: { kmh: 80, start: [377.6, 244.1], end: [95.7, 326] },
   spielberg_south: { kmh: 80, start: [214.8, 76.8], end: [-67.1, 158.7] },
+  valencia: { kmh: 80, start: [-70.7, 216.1], end: [-184.7, 16.3] },
   vir: { kmh: 60, start: [-270.6, -770], end: [64.3, -916.9] },
   vir_grand_east: { kmh: 60, start: [-270.4, -770.1], end: [64.3, -916.8] },
   vir_grand_west: { kmh: 60, start: [-270.5, -770], end: [64.3, -916.8] },
