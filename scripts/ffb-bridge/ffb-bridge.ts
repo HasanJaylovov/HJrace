@@ -13,6 +13,7 @@
  *   npm run ffb -- --max 0.6        cap the output at 60 % of the strength set in the wheel's own software
  *   npm run ffb -- --dry-run        no wheel: log what would be sent (checks the sim → bridge → helper pipeline)
  *   npm run ffb -- --direction 0    if Test direction moves nothing: the other DirectInput direction convention
+ *                                   (if it pulls left first, turn on Invert in the game instead: see FfbHelper.cs)
  *   npm run ffb -- --telemetry-only no force feedback: relay telemetry only
  *
  * Force feedback needs Windows. The bridge opens the wheel only while the game sends force through it, and lets it go
@@ -20,8 +21,11 @@
  * WebHID. Without a usable wheel (none found, or it refused the effect) the bridge keeps running and relays telemetry
  * only; on macOS and Linux it always runs that way.
  *
- * Then turn on Force feedback in Controls → Wheel. Only pages served from localhost may connect (any other page
- * could otherwise move your wheel); allow a deployed copy with FFB_ALLOW_ORIGIN=https://your.site (comma-separated).
+ * Then turn on Force feedback in the game's Settings → Force feedback (the bridge takes over whenever Force feedback →
+ * Connection → Browser connection is off, or can't drive the wheel). Only pages served from this PC may connect (any
+ * other page could otherwise move your wheel); allow a deployed copy with FFB_ALLOW_ORIGIN=https://your.site
+ * (comma-separated; a trailing slash, quotes or upper case are fine). The desktop app runs this same relay itself
+ * (launcher/ffbrelay.go), so its players need neither Node nor a terminal.
  * Telemetry: the sim's dashboard packets ({ t: "tel", port, d }) are relayed as UDP to 127.0.0.1:port; FFB_TELEMETRY_HOST
  * set to a LAN address (10.x, 172.16-31.x, 192.168.x) sends them to a tablet or PC on the same network instead.
  */
@@ -32,14 +36,26 @@ import { createHash } from "node:crypto";
 import { createSocket, type Socket } from "node:dgram";
 import { dirname, join, resolve } from "node:path";
 import type { Duplex } from "node:stream";
+import {
+  BRIDGE_PORT,
+  bridgeStatus,
+  describeAllowed,
+  HELPER_RETRY_MS,
+  helperLineOf,
+  isOptionalPropertyNote,
+  normaliseOrigin,
+  originAllowed,
+  parseAllowedOrigins,
+  TELEMETRY_ONLY_MESSAGE,
+  type BridgeStatus,
+  type HelperStatus,
+} from "./bridge-core";
 
-const PORT = Number(process.env.FFB_PORT ?? 18500);
+const PORT = Number(process.env.FFB_PORT ?? BRIDGE_PORT);
 const HELPER_SRC = resolve(process.cwd(), "scripts/ffb-bridge/FfbHelper.cs");
 const HELPER_EXE = resolve(process.cwd(), "scripts/ffb-bridge/bin/FfbHelper.exe");
-const EXTRA_ORIGINS = (process.env.FFB_ALLOW_ORIGIN ?? "")
-  .split(",")
-  .map((s) => s.trim())
-  .filter(Boolean);
+const ALLOW = parseAllowedOrigins(process.env.FFB_ALLOW_ORIGIN);
+for (const bad of ALLOW.rejected) console.warn(`FFB_ALLOW_ORIGIN: "${bad}" is not a web address (such as https://librecorsa.org); left out.`);
 
 /** Telemetry UDP destination: 127.0.0.1, or a private LAN IPv4 from FFB_TELEMETRY_HOST (anything else is ignored) */
 function telemetryHost(): string {
@@ -55,13 +71,6 @@ function telemetryHost(): string {
   return "127.0.0.1";
 }
 const TELEMETRY_HOST = telemetryHost();
-
-interface HelperStatus {
-  ok: boolean;
-  device: string | null;
-  axes: number;
-  error: string | null;
-}
 
 function fail(message: string): never {
   console.error(message);
@@ -87,17 +96,6 @@ function ensureHelper(): void {
       return;
     }
     fail(`Building the force-feedback helper failed:\n${out}`);
-  }
-}
-
-function originAllowed(origin: string | undefined): boolean {
-  if (!origin) return false;
-  if (EXTRA_ORIGINS.includes(origin)) return true;
-  try {
-    const host = new URL(origin).hostname;
-    return host === "localhost" || host === "127.0.0.1" || host === "[::1]";
-  } catch {
-    return false;
   }
 }
 
@@ -153,7 +151,6 @@ if (args.includes("--list") || args.includes("--info")) {
   process.exit(r.status ?? 0);
 }
 
-const TELEMETRY_ONLY = "Telemetry only: no force feedback through the bridge";
 const telemetryOnly = args.includes("--telemetry-only") || !isWindows;
 if (!isWindows) console.log("Force feedback through the bridge needs Windows; relaying telemetry only.");
 // Built now, so a build error shows at start rather than at the first force
@@ -166,55 +163,53 @@ const WAITING: HelperStatus = { ok: false, device: null, axes: 0, error: null };
  * WebHID force feedback, switched force feedback off, or closed. The next force opens the wheel again
  */
 const HELPER_IDLE_MS = 3000;
-/** HRESULT_FROM_WIN32(ERROR_BUSY): DirectInput's answer when another program holds the wheel */
-const WHEEL_BUSY = "0x800700AA";
-const WHEEL_BUSY_MESSAGE =
-  "The wheel is busy: another program holds it, most often this page's WebHID force feedback. Switch WebHID off in " +
-  "Controls → Wheel, or start the bridge with --telemetry-only";
 
-let status: HelperStatus = telemetryOnly ? { ok: false, device: null, axes: 0, error: TELEMETRY_ONLY } : WAITING;
+let status: BridgeStatus = bridgeStatus(telemetryOnly ? { ok: false, device: null, axes: 0, error: TELEMETRY_ONLY_MESSAGE } : WAITING);
 let client: Duplex | null = null;
 let shuttingDown = false;
-/** The helper could not drive the wheel (none found, it refused the effect, it crashed): telemetry only from then on */
-let helperFailed = telemetryOnly;
+/**
+ * When the helper last failed to drive the wheel (none found, another program holds it, it refused the effect, it
+ * crashed): the next force tries again once HELPER_RETRY_MS has passed, so closing the other program is enough
+ */
+let helperFailedAtMs = -Infinity;
 let helper: ChildProcessWithoutNullStreams | null = null;
 /** The helper being stopped because the page stopped sending force: its exit lets go of the wheel, it is not a failure */
 let releasing: ChildProcessWithoutNullStreams | null = null;
 let lastForceMs = 0;
-/** DirectInput said another program holds the wheel: the warning stays up until this helper lets go */
-let wheelBusy = false;
 
-function broadcastStatus() {
-  client?.write(wsFrame(JSON.stringify({ type: "status", ...status })));
+function setStatus(next: HelperStatus) {
+  status = bridgeStatus(next);
+  client?.write(wsFrame(JSON.stringify({ type: "status", host: "node", ...status })));
 }
 
-/** The helper exited: let go of the wheel after an idle stop, or carry on with telemetry only after a failure */
+/** The helper exited: let go of the wheel after an idle stop, or wait to try again after a failure */
 function helperExited(h: ChildProcessWithoutNullStreams, why: string) {
   if (helper !== h) return;
   helper = null;
-  wheelBusy = false;
   if (shuttingDown) process.exit(0);
   if (releasing === h) {
     releasing = null;
-    status = WAITING;
-    broadcastStatus();
+    setStatus(WAITING);
     console.log("Let go of the wheel: no force from the page. It opens again with the next one.");
     return;
   }
-  helperFailed = true;
-  const reason = !status.ok && status.error ? status.error : "The bridge's wheel helper stopped";
-  status = { ok: false, device: null, axes: 0, error: `${reason.replace(/[.\s]+$/, "")}. Telemetry is still relayed.` };
-  broadcastStatus();
-  console.log(`Force-feedback helper ${why}: no force feedback. Still relaying telemetry; Ctrl+C to stop.`);
+  helperFailedAtMs = Date.now();
+  // The helper's own reason when it gave one (busy, no wheel, refused): the game words it from its code
+  if (status.ok || !status.error || status.code === "opening") {
+    setStatus({ ok: false, device: null, axes: 0, error: "The bridge's wheel helper stopped" });
+  }
+  console.log(
+    `Force-feedback helper ${why}: no force feedback for now. Telemetry still goes out; the wheel is tried again ` +
+      `${HELPER_RETRY_MS / 1000} s from now if the game still sends force. Ctrl+C to stop.`
+  );
 }
 
 /** Opens the wheel: the helper starts on the first force the page sends, never before */
 function startHelper() {
-  if (helper || helperFailed || shuttingDown) return;
+  if (helper || telemetryOnly || shuttingDown || Date.now() - helperFailedAtMs < HELPER_RETRY_MS) return;
   const h = spawn(HELPER_EXE, args, { windowsHide: true });
   helper = h;
-  status = { ok: false, device: null, axes: 0, error: "Opening the wheel" };
-  broadcastStatus();
+  setStatus({ ok: false, device: null, axes: 0, error: "Opening the wheel" });
   // A force write that lands after the helper died but before its "exit" raises EPIPE here; "exit" handles the rest
   h.stdin.on("error", () => {});
   let helperOut = "";
@@ -226,25 +221,20 @@ function startHelper() {
       const line = helperOut.slice(0, nl).trim();
       helperOut = helperOut.slice(nl + 1);
       if (line.startsWith("STATUS ")) {
+        let next: HelperStatus;
         try {
-          status = JSON.parse(line.slice(7)) as HelperStatus;
+          next = JSON.parse(line.slice(7)) as HelperStatus;
         } catch {
           continue;
         }
+        setStatus(next);
         console.log(status.ok ? `Wheel: ${status.device}` : `Wheel: ${status.error}`);
-        // The helper knows nothing of the conflict: its later status lines must not hide it
-        if (wheelBusy) status = { ...status, ok: false, error: WHEEL_BUSY_MESSAGE };
-        broadcastStatus();
       } else if (line.startsWith("LOG ")) {
         const msg = line.slice(4);
-        console.log(msg);
-        // Some drivers reject the optional autocentre property even when Acquire and constant force succeed.
-        if (msg.includes(WHEEL_BUSY) && !msg.startsWith("The wheel refused SetProperty(autocentre)") && !wheelBusy) {
-          wheelBusy = true;
-          status = { ...status, ok: false, error: WHEEL_BUSY_MESSAGE };
-          console.log(WHEEL_BUSY_MESSAGE.replace("Controls → Wheel", "the game's Controls → Wheel") + ".");
-          broadcastStatus();
-        }
+        // An optional property the wheel refused (its centring spring, its gain): the wheel still takes force. A note
+        // here only; the game shows the wheel as driven (some Simagic drivers answer the autocentre property with
+        // ERROR_BUSY although nothing else holds the wheel)
+        console.log(isOptionalPropertyNote(msg) ? `Note: ${msg}` : msg);
       } else if (line) {
         console.log(line);
       }
@@ -314,26 +304,20 @@ function sendTelemetry(port: unknown, d: unknown) {
   telemetrySocket().send(body, port, TELEMETRY_HOST);
 }
 
-/** One browser message → one helper line */
+/** One browser message → one helper line, or one telemetry datagram */
 function onMessage(text: string) {
-  let msg: { t?: string; f?: number; k?: number; a?: number; s?: number[]; inv?: boolean; port?: number; d?: unknown };
+  let msg: { t?: string; port?: number; d?: unknown };
   try {
     msg = JSON.parse(text);
   } catch {
     return;
   }
-  const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
   if (msg.t === "f" || msg.t === "test") {
     lastForceMs = Date.now();
     startHelper();
   }
-  if (msg.t === "f") {
-    const sub =
-      Array.isArray(msg.s) && msg.s.length > 0
-        ? " " + msg.s.slice(0, 16).map((v) => num(v).toFixed(4)).join(" ")
-        : "";
-    toHelper(`F ${num(msg.f).toFixed(4)} ${num(msg.k).toFixed(3)} ${num(msg.a).toFixed(3)}${sub}`);
-  } else if (msg.t === "test") toHelper(msg.inv === true ? "T -1" : "T 1");
+  const line = helperLineOf(msg);
+  if (line !== null) toHelper(line);
   else if (msg.t === "tel") sendTelemetry(msg.port, msg.d);
 }
 
@@ -344,8 +328,12 @@ const server = createServer((_req, res) => {
 
 server.on("upgrade", (req: IncomingMessage, socket: Duplex) => {
   const key = req.headers["sec-websocket-key"];
-  if (!key || !originAllowed(req.headers.origin)) {
-    console.log(`Refused a connection from ${req.headers.origin ?? "an unknown origin"} (set FFB_ALLOW_ORIGIN to allow it).`);
+  if (!key || !originAllowed(req.headers.origin, ALLOW.origins)) {
+    const asked = req.headers.origin ? normaliseOrigin(req.headers.origin) : null;
+    console.log(
+      `Refused a connection from ${req.headers.origin ?? "a page that gave no origin"}: the bridge takes ${describeAllowed(ALLOW.origins)}.` +
+        (asked ? ` To allow it, start the bridge with FFB_ALLOW_ORIGIN=${asked} (the game's Settings → Force feedback shows the command for your terminal).` : "")
+    );
     socket.end("HTTP/1.1 403 Forbidden\r\n\r\n");
     return;
   }
@@ -359,7 +347,7 @@ server.on("upgrade", (req: IncomingMessage, socket: Duplex) => {
   }
   client = socket;
   console.log(`Sim connected (${req.headers.origin}).`);
-  socket.write(wsFrame(JSON.stringify({ type: "status", ...status })));
+  socket.write(wsFrame(JSON.stringify({ type: "status", host: "node", ...status })));
 
   let pending: Buffer = Buffer.alloc(0);
   socket.on("data", (chunk: Buffer) => {
@@ -380,15 +368,21 @@ server.on("upgrade", (req: IncomingMessage, socket: Duplex) => {
 });
 
 server.on("error", (e: NodeJS.ErrnoException) => {
-  fail(e.code === "EADDRINUSE" ? `Port ${PORT} is in use: is the bridge already running?` : String(e));
+  fail(
+    e.code === "EADDRINUSE"
+      ? `Port ${PORT} is in use: is the bridge already running? The LibreCorsa desktop app runs it too, so with the app open there is no need for this one.`
+      : String(e)
+  );
 });
 server.listen(PORT, "127.0.0.1", () => {
   console.log(
     telemetryOnly
-      ? `Telemetry bridge on ws://127.0.0.1:${PORT}. Turn on Telemetry out in Controls → Wheel. Ctrl+C to stop.`
-      : `Force-feedback bridge on ws://127.0.0.1:${PORT}. Turn on Force feedback in Controls → Wheel; the bridge opens the wheel ` +
-          `when the game sends force through it, and lets it go when that stops. Ctrl+C to stop.`
+      ? `Telemetry bridge on ws://127.0.0.1:${PORT}. Turn on Telemetry out in the game's Settings → Profile and data → Data. Ctrl+C to stop.`
+      : `Force-feedback bridge on ws://127.0.0.1:${PORT}. Turn on Force feedback in the game's Settings → Force feedback; with ` +
+          `Force feedback → Connection → Browser connection off (or unable to drive your wheel) the force comes here. The ` +
+          `bridge opens the wheel when the game sends force through it, and lets it go when that stops. Ctrl+C to stop.`
   );
+  console.log(`Pages it takes: ${describeAllowed(ALLOW.origins)}.`);
 });
 
 const shutdown = () => {

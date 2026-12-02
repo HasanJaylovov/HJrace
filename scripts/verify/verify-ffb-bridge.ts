@@ -1,0 +1,185 @@
+/**
+ * The force-feedback bridge's rules (scripts/ffb-bridge/bridge-core.ts), which `npm run ffb` and the desktop app's relay
+ * (launcher/ffbrelay.go, checked by its Go tests) follow alike:
+ *   npx tsx scripts/verify/verify-ffb-bridge.ts
+ *  - FFB_ALLOW_ORIGIN as players type it (a trailing slash, quotes, upper case, no scheme) still matches the page
+ *  - a wheel that refuses an optional property with ERROR_BUSY (a Simagic Alpha EVO's autocentre) is no busy wheel; a
+ *    helper that fails on ERROR_BUSY is, worded without --telemetry-only and with the real menu path
+ *  - the page's messages become the helper's lines, ABS and kerb levels included
+ *  - the bridge itself, started with a trailing-slash FFB_ALLOW_ORIGIN, takes that page and refuses another (on a Mac or
+ *    Linux it runs telemetry only, which is what it reports)
+ */
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { request } from "node:http";
+import { createServer } from "node:net";
+import { resolve } from "node:path";
+import {
+  bridgeStatus,
+  codeOfStatus,
+  helperLineOf,
+  isOptionalPropertyNote,
+  normaliseOrigin,
+  originAllowed,
+  parseAllowedOrigins,
+  WHEEL_BUSY_HR,
+  WHEEL_BUSY_MESSAGE,
+} from "../ffb-bridge/bridge-core";
+
+let passed = 0;
+async function check(name: string, fn: () => void | Promise<void>) {
+  await fn();
+  passed++;
+  console.log(`  ok  ${name}`);
+}
+
+/** A free TCP port on 127.0.0.1 */
+const freePort = () =>
+  new Promise<number>((done, fail) => {
+    const s = createServer();
+    s.once("error", fail);
+    s.listen(0, "127.0.0.1", () => {
+      const port = (s.address() as { port: number }).port;
+      s.close(() => done(port));
+    });
+  });
+
+/** A WebSocket handshake from `origin`: the status code, and the first text frame's JSON when it upgraded */
+const handshake = (port: number, origin: string) =>
+  new Promise<{ status: number; first: Record<string, unknown> | null }>((done, fail) => {
+    const req = request({
+      host: "127.0.0.1",
+      port,
+      headers: { Connection: "Upgrade", Upgrade: "websocket", Origin: origin, "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==", "Sec-WebSocket-Version": "13" },
+    });
+    req.on("upgrade", (_res, socket) => {
+      socket.once("data", (buf: Buffer) => {
+        const len = buf[1] & 0x7f;
+        const off = len === 126 ? 4 : 2;
+        const n = len === 126 ? buf.readUInt16BE(2) : len;
+        socket.destroy();
+        done({ status: 101, first: JSON.parse(buf.subarray(off, off + n).toString("utf8")) });
+      });
+    });
+    req.on("response", (res) => {
+      res.resume();
+      done({ status: res.statusCode ?? 0, first: null });
+    });
+    req.on("error", fail);
+    req.end();
+  });
+
+async function main() {
+await check("origins: trailing slash, case, quotes, spaces and a bare host all read as the browser's Origin", () => {
+  for (const raw of ["https://librecorsa.org/", " HTTPS://LibreCorsa.org ", '"https://librecorsa.org"', "'https://librecorsa.org/'", "librecorsa.org", "https://librecorsa.org/play?x=1", "https://librecorsa.org:443"]) {
+    assert.equal(normaliseOrigin(raw), "https://librecorsa.org", raw);
+  }
+  assert.equal(normaliseOrigin("http://192.168.1.20:3000/"), "http://192.168.1.20:3000");
+  assert.equal(normaliseOrigin(""), null);
+  assert.equal(normaliseOrigin("ftp://librecorsa.org"), null);
+  assert.equal(normaliseOrigin("https://"), null);
+});
+
+await check("FFB_ALLOW_ORIGIN: commas, semicolons or spaces between origins; unreadable ones reported, duplicates once", () => {
+  const { origins, rejected } = parseAllowedOrigins('https://librecorsa.org/, https://LIBRECORSA.org;http://10.0.0.5:3000/ "ftp://x"');
+  assert.deepEqual(origins, ["https://librecorsa.org", "http://10.0.0.5:3000"]);
+  assert.deepEqual(rejected, ['"ftp://x"']);
+  assert.deepEqual(parseAllowedOrigins(undefined), { origins: [], rejected: [] });
+});
+
+await check("pages on this PC always connect; others only when allowed", () => {
+  const allowed = parseAllowedOrigins("https://librecorsa.org/").origins;
+  assert.ok(originAllowed("https://librecorsa.org", allowed), "the site, set with a trailing slash");
+  assert.ok(originAllowed("http://127.0.0.1:47826", []), "the desktop app");
+  assert.ok(originAllowed("http://localhost:3000", []), "a dev server");
+  assert.ok(!originAllowed("https://librecorsa.org", []), "the site without FFB_ALLOW_ORIGIN");
+  assert.ok(!originAllowed("https://evil.example", allowed));
+  assert.ok(!originAllowed("https://librecorsa.org.evil.example", allowed));
+  assert.ok(!originAllowed(undefined, allowed));
+  assert.ok(!originAllowed("null", allowed), "an opaque origin");
+});
+
+await check("an optional property refused with ERROR_BUSY is a note, not a busy wheel (Simagic Alpha EVO)", () => {
+  const autocentre = `The wheel refused SetProperty(autocentre) (${WHEEL_BUSY_HR}); carrying on. If the rim pulls to the centre by itself, turn the centring spring off in the wheel's own software`;
+  const gain = `The wheel refused SetProperty(gain) (${WHEEL_BUSY_HR}); carrying on`;
+  assert.ok(isOptionalPropertyNote(autocentre));
+  assert.ok(isOptionalPropertyNote(gain));
+  assert.ok(!isOptionalPropertyNote("Driving SIMAGIC Alpha EVO Wheelbase at 500 Hz, output cap 100%. Ctrl+C to stop."));
+  // The helper then reports the wheel as driven: the page is told so
+  const driving = bridgeStatus({ ok: true, device: "SIMAGIC Alpha EVO Wheelbase", axes: 1, error: null });
+  assert.equal(driving.code, "driving");
+  assert.equal(driving.error, null);
+});
+
+await check("a helper that fails on ERROR_BUSY or another program's priority is busy, worded without --telemetry-only", () => {
+  const busy = bridgeStatus({ ok: false, device: "X", axes: 0, error: `No device took a force-feedback effect (X: Acquire failed (${WHEEL_BUSY_HR})).` });
+  assert.equal(busy.code, "busy");
+  assert.equal(busy.error, WHEEL_BUSY_MESSAGE);
+  assert.ok(!WHEEL_BUSY_MESSAGE.includes("--telemetry-only"));
+  assert.ok(!WHEEL_BUSY_MESSAGE.includes("Controls → Wheel"));
+  assert.ok(WHEEL_BUSY_MESSAGE.includes("Force feedback → Connection → Browser connection"));
+  assert.equal(codeOfStatus({ ok: false, device: null, axes: 0, error: "another program has the wheel's force feedback (close the other sim, then restart the bridge)" }), "busy");
+});
+
+await check("the helper's other states have codes the game words", () => {
+  const code = (error: string | null) => codeOfStatus({ ok: false, device: null, axes: 0, error });
+  assert.equal(code(null), "waiting");
+  assert.equal(code("Opening the wheel"), "opening");
+  assert.equal(code("No force-feedback wheel found (is it switched on and plugged in?)"), "noWheel");
+  assert.equal(code('No force-feedback device matches "R9" (run with --list)'), "noWheel");
+  assert.equal(code("No device took a force-feedback effect (X: CreateEffect (constant force) failed (0x80040201))."), "refused");
+  assert.equal(code("Lost the wheel (unplugged, or another program took its force feedback); retrying"), "lost");
+  assert.equal(code("Telemetry only: no force feedback through the bridge"), "telemetryOnly");
+  assert.equal(code("The bridge's wheel helper stopped"), "stopped");
+});
+
+await check("the page's messages become the helper's lines: force, kerb, ABS, the 500 Hz samples, the direction test", () => {
+  assert.equal(helperLineOf({ t: "f", f: 0.5, k: 0, a: 0.2 }), "F 0.5000 0.000 0.200");
+  assert.equal(helperLineOf({ t: "f", f: -0.25, k: 0.35, a: 0.2, s: [0.1, -0.2] }), "F -0.2500 0.350 0.200 0.1000 -0.2000");
+  assert.equal(helperLineOf({ t: "f", f: Number.NaN, k: "x", a: null }), "F 0.0000 0.000 0.000");
+  assert.equal(helperLineOf({ t: "f", f: 0, s: Array.from({ length: 40 }, () => 0.1) })?.split(" ").length, 4 + 16, "16 samples at most");
+  assert.equal(helperLineOf({ t: "test", inv: true }), "T -1");
+  assert.equal(helperLineOf({ t: "test" }), "T 1");
+  assert.equal(helperLineOf({ t: "tel", port: 20777, d: {} }), null);
+  assert.equal(helperLineOf("F 1"), null);
+});
+
+if (process.platform === "win32") {
+  console.log("  --  the running bridge is checked on macOS and Linux (telemetry only there); on Windows it would open the wheel");
+} else {
+  await check("the bridge takes a page allowed with a trailing slash, refuses another, and says it relays telemetry only", async () => {
+    const port = await freePort();
+    const bridge = spawn(process.execPath, ["--import", "tsx", resolve("scripts/ffb-bridge/ffb-bridge.ts")], {
+      env: { ...process.env, FFB_PORT: String(port), FFB_ALLOW_ORIGIN: "https://librecorsa.org/" },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    let log = "";
+    bridge.stdout.on("data", (c: Buffer) => (log += c.toString()));
+    bridge.stderr.on("data", (c: Buffer) => (log += c.toString()));
+    try {
+      const started = Date.now();
+      while (!log.includes("Pages it takes") && Date.now() - started < 20_000) await new Promise((r) => setTimeout(r, 50));
+      assert.ok(log.includes("Pages it takes: pages on this PC (localhost, 127.0.0.1), https://librecorsa.org."), log);
+      const site = await handshake(port, "https://librecorsa.org");
+      assert.equal(site.status, 101);
+      assert.equal(site.first?.type, "status");
+      assert.equal(site.first?.code, "telemetryOnly");
+      assert.equal(site.first?.host, "node");
+      const other = await handshake(port, "https://evil.example");
+      assert.equal(other.status, 403);
+      await new Promise((r) => setTimeout(r, 100));
+      assert.ok(log.includes("Refused a connection from https://evil.example"), log);
+      assert.ok(log.includes("FFB_ALLOW_ORIGIN=https://evil.example"), "the refusal says what to set");
+    } finally {
+      bridge.kill();
+    }
+  });
+}
+
+console.log(`\nverify-ffb-bridge: ${passed} checks passed`);
+}
+
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});
