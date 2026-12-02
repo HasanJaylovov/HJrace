@@ -5297,7 +5297,8 @@ export class DriveSession {
         if (!lc26Body && carById(carRigCar).modelUrl) {
           const anchors = carRig.getCameraAnchors();
           if (!portedDash && (anchors || portedProbeFrame++ % 30 === 0)) {
-            portedDash = PortedWheelDash.from(carRig.chassisGroup, revRangeFor(carById(carRigCar).physics), carRigCar);
+            const model = carById(carRigCar).physics;
+            portedDash = PortedWheelDash.from(carRig.chassisGroup, revRangeFor(model), carRigCar, vehicleModelSpec(model).telemetryMaxRpm);
           }
           if (!gt3Dash && anchors) {
             gt3Dash = new Gt3DashDisplay(carRig.chassisGroup, revRangeFor(carById(carRigCar).physics));
