@@ -98,6 +98,7 @@
   "verify-build-update.ts": 0.2,
   "verify-ffb-cues.ts": 0.2,
   "verify-ffb-toolbox.ts": 0.2,
+  "verify-ffb-browser-notice.ts": 0.2,
   "verify-gamepad-rumble.ts": 0.2,
   "verify-lap-tools.ts": 0.2,
   "verify-mp-flags.ts": 0.2,

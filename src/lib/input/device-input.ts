@@ -479,7 +479,8 @@ function isThrustmasterBridgeOnlyPad(id: string): boolean {
   return ids !== null && isThrustmasterBridgeOnly(ids.vendorId, ids.productId);
 }
 
-const isWheelId = (id: string) =>
+/** A wheel by its name or USB ids alone (the mapping left out) */
+export const isWheelId = (id: string) =>
   WHEEL_ID.test(id) || isLogitechClassicPad(id) || isLogitechHidppPad(id) || isThrustmasterWheelPad(id);
 
 /** Sim wheels rarely report the standard mapping; names (or a listed Logitech's USB ids) give the rest away */
