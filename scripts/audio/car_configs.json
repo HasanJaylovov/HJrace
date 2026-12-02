@@ -865,7 +865,9 @@
     "engineFromBank": {
       "int": { "event": "engine_int", "auto": true, "fixed": { "Event Cone Angle": 0, "Distance": 1.5 } },
       "ext": { "event": "engine_ext", "auto": true, "fixed": { "Event Cone Angle": 0, "Distance": 3.25 } },
-      "foldStereo": true
+      "foldStereo": true,
+      "trackEffects": true,
+      "busPitch": true
     },
     "lift": { "popMinRpm": 4750, "crackleMinRpm": 5500, "downshiftPopChance": 0.3 },
     "deriveTransmission": false,
