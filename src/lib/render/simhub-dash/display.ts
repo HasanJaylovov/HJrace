@@ -11,6 +11,7 @@
 import * as THREE from "three";
 import type { CarTelemetry } from "@/types/f1";
 import { withBasePath } from "@/lib/base-path";
+import { HOSTED_CONTENT } from "@/lib/hosted-content";
 import { planarUvGeometry } from "../planar-uv";
 import { DashEvaluator } from "./evaluate";
 import { dashFrame, readDashProp, FUEL_KG_PER_L, type DashFrame } from "./props";
@@ -26,9 +27,12 @@ const loads = new Map<string, Promise<LoadedDash | null>>();
 
 /**
  * Loads a baked dash (its dash.json URL, site path), its fonts and its images, once per URL. Null when the dash is not
- * on this copy of the site (hosted content missing): the caller keeps the car's own screen
+ * on this copy of the site (hosted content missing): the caller keeps the car's own screen. The dashes are other
+ * authors' add-ons to a car, so they follow `HOSTED_CONTENT` (hosted-content.ts), not the car list: a build that lists
+ * only some hosted cars (the App Store's) never loads one
  */
 export function loadBakedDash(url: string): Promise<LoadedDash | null> {
+  if (!HOSTED_CONTENT) return Promise.resolve(null);
   let p = loads.get(url);
   if (!p) {
     p = loadOnce(url).catch((e: unknown) => {
