@@ -5449,7 +5449,9 @@ export class DriveSession {
             if (disposed || gpuLost) return;
             markLoad("shaders: physical sky started, scene compiled", programCount());
             startSkyForWarmUp();
-            return compileForComposer();
+            // The wheel's picked dash on its screen first (lazy-screen.ts): swapped in after this compile, its
+            // material was built by its first draw after Drive
+            return (wheelDisplay?.ready() ?? Promise.resolve()).then(() => (disposed || gpuLost ? undefined : compileForComposer()));
           });
         compiled
           .then(
@@ -8079,6 +8081,9 @@ export class DriveSession {
           if (steerBase) {
             const model = carById(carRigCar).physics;
             wheelDisplay = new F1WheelScreen(steerBase, { revRange: revRangeFor(model), maxRpm: vehicleModelSpec(model).telemetryMaxRpm });
+            // The picked page now, not when the wheel is first in shot: the warm-up waits for a baked dash to be on the
+            // screen (compileForComposer below), so its material is compiled with the loading
+            wheelDisplay.setChoice(settings.hud.wheelScreen);
           }
           wingMirrors = new WingMirrors(renderer, scene, lc26Body, { screenTarget: mirrorScreenTarget, reach: mirrorReach });
           armLiveMirrorsFrame();

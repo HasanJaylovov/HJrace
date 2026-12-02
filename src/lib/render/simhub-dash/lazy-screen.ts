@@ -65,6 +65,8 @@ export class F1WheelScreen {
   private dash: SimhubDashScreen | null = null;
   private choice: F1WheelScreenChoice = "standard";
   private disposed = false;
+  /** The last picked page's swap (a baked dash's load), for `ready` */
+  private pending: Promise<void> = Promise.resolve();
 
   constructor(
     private readonly steerBase: THREE.Object3D,
@@ -83,6 +85,15 @@ export class F1WheelScreen {
     return this.dash;
   }
 
+  /**
+   * Resolves once the picked page is on the screen (a baked dash loaded and swapped in, or given up on), at most
+   * `timeoutMs` later: the loading's warm-up waits for it, so the dash's screen material is compiled with the rest
+   * rather than by its first draw after Drive
+   */
+  ready(timeoutMs = 4000): Promise<void> {
+    return Promise.race([this.pending, new Promise<void>((resolve) => window.setTimeout(resolve, timeoutMs))]);
+  }
+
   /** Shows the page the player picked; a baked dash takes over once it has loaded (the game's page until then) */
   setChoice(choice: F1WheelScreenChoice): void {
     if (choice === this.choice || this.disposed) return;
@@ -91,9 +102,10 @@ export class F1WheelScreen {
       this.dash?.dispose();
       this.dash = null;
       this.standard ??= new SteeringWheelDisplay(this.steerBase);
+      this.pending = Promise.resolve();
       return;
     }
-    void loadBakedDash(F1_WHEEL_DASH_URLS[choice]).then((loaded) => {
+    this.pending = loadBakedDash(F1_WHEEL_DASH_URLS[choice]).then((loaded) => {
       if (this.disposed || this.choice !== choice || !loaded || this.dash) return;
       // The game's page lets go of the screen (its own material and geometry back) before the dash takes it
       this.standard?.dispose();
@@ -103,7 +115,7 @@ export class F1WheelScreen {
         ? SimhubDashScreen.create(mesh, loaded, { revRange: this.opts.revRange, maxRpm: this.opts.maxRpm, phone: isTouchDevice() })
         : null;
       if (!this.dash) this.standard = new SteeringWheelDisplay(this.steerBase);
-    });
+    }, () => {});
   }
 
   update(t: CarTelemetry, nowMs: number, extra?: { deltaMs?: number | null; presetNotice?: { name: string; seq: number } | null }): void {
