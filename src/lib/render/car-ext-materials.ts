@@ -17,7 +17,7 @@ import type {
   ExtSignalSource,
   RGB3,
 } from "./car-ext-fx-types";
-import { evaluateExtSignal, stepLagValue } from "./car-ext-signals";
+import { evaluateExtSignal, extNodeNameKeys, stepLagValue } from "./car-ext-signals";
 import { patchShader, type ShaderPatch } from "./shader-patch";
 import { toPhysical } from "./to-physical";
 
@@ -372,14 +372,14 @@ export class CarExtMaterials {
   private readonly spikeObjects: THREE.Object3D[] = [];
   private readonly spikesForWinterWet: boolean;
 
-  constructor(root: THREE.Object3D, extFx: CarExtFx, opts?: { opponent?: boolean }) {
+  constructor(root: THREE.Object3D, extFx: CarExtFx, opts?: { opponent?: boolean; bodyRoot?: THREE.Object3D }) {
     this.opponent = !!opts?.opponent;
     this.tyreDirtGain = clamp01(extFx.tyresFx?.dirtGain ?? 0.65);
     this.tyreWearGain = clamp01(extFx.tyresFx?.wearGain ?? 0.5);
     this.tyreWetSheen = clamp01(extFx.tyresFx?.wetSheen ?? 0.7);
     this.spikesForWinterWet = /ice|snow|spike|winter/i.test(extFx.tyresFx?.patternStyle ?? "");
 
-    // Single pass index of the hierarchy for fast exact + case-insensitive lookups
+    // Single pass index of the hierarchy for fast exact + sanitized/case-insensitive lookups
     const allMeshes: THREE.Mesh[] = [];
     const nodesByName = new Map<string, THREE.Object3D[]>();
     const nodesByLower = new Map<string, THREE.Object3D[]>();
@@ -396,12 +396,23 @@ export class CarExtMaterials {
     };
 
     root.updateMatrixWorld(true);
-    const rootInvWorld = new THREE.Matrix4().copy(root.matrixWorld).invert();
+    const frameRoot = opts?.bodyRoot ?? root;
+    frameRoot.updateMatrixWorld(true);
+    const rootInvWorld = new THREE.Matrix4().copy(frameRoot.matrixWorld).invert();
 
     root.traverse((obj) => {
       if (obj.name) {
         pushMap(nodesByName, obj.name, obj);
-        pushMap(nodesByLower, obj.name.toLowerCase(), obj);
+        for (const k of extNodeNameKeys(obj.name)) pushMap(nodesByLower, k, obj);
+      }
+      const ud = obj.userData as { rawName?: unknown; extHidden?: unknown } | undefined;
+      if (ud?.extHidden === true) {
+        if (!this.origVisibility.has(obj)) this.origVisibility.set(obj, obj.visible);
+        obj.visible = false;
+      }
+      if (typeof ud?.rawName === "string" && ud.rawName) {
+        pushMap(nodesByName, ud.rawName, obj);
+        for (const k of extNodeNameKeys(ud.rawName)) pushMap(nodesByLower, k, obj);
       }
       const mesh = obj as THREE.Mesh;
       if (!mesh.isMesh) return;
@@ -427,7 +438,11 @@ export class CarExtMaterials {
     const findNodes = (name: string): THREE.Object3D[] => {
       const exact = nodesByName.get(name);
       if (exact && exact.length > 0) return exact;
-      return nodesByLower.get(name.toLowerCase()) ?? [];
+      for (const k of extNodeNameKeys(name)) {
+        const hit = nodesByLower.get(k);
+        if (hit && hit.length > 0) return hit;
+      }
+      return [];
     };
 
     const findMaterialSlots = (name: string): { mesh: THREE.Mesh; slot: number; mat: THREE.Material }[] => {
@@ -535,6 +550,7 @@ export class CarExtMaterials {
     const existing = this.fxCloneByOrig.get(origMat);
     if (existing) return existing;
     const cloned = upgradePhysical ? toPhysical(origMat) : origMat.clone();
+    cloned.userData = { ...origMat.userData, __extMaterialsClone: true };
     this.ownedClones.add(cloned);
     this.fxCloneByOrig.set(origMat, cloned);
     return cloned;
@@ -542,8 +558,14 @@ export class CarExtMaterials {
 
   private createUniqueClone(mat: THREE.MeshStandardMaterial, upgradePhysical = false): THREE.MeshStandardMaterial {
     const cloned = upgradePhysical ? toPhysical(mat) : mat.clone();
+    cloned.userData = { ...mat.userData, __extMaterialsClone: true };
     this.ownedClones.add(cloned);
     return cloned;
+  }
+
+  /** Returns all per-rig cloned/upgraded materials owned by this controller (so skin slots preserve them in place) */
+  getOwnedMaterials(): ReadonlySet<THREE.Material> {
+    return this.ownedClones;
   }
 
   // -------------------------------------------------------------------------
@@ -1250,12 +1272,16 @@ export class CarExtMaterials {
           break;
         }
       }
-      if (visibleList) {
+      if (visibleList && visibleList.length > 0) {
+        const visibleSet = new Set(visibleList);
+        // Never hide a deformable WHEEL_xx_TYRE mesh unless a replacement tyre mesh is becoming visible
+        const hasReplacementMesh = visibleList.some((o) => !/^WHEEL_(LF|RF|LR|RR)_TYRE$/i.test(o.name));
         for (let i = 0; i < this.allCompoundObjects.length; i++) {
-          this.allCompoundObjects[i].visible = false;
-        }
-        for (let i = 0; i < visibleList.length; i++) {
-          visibleList[i].visible = true;
+          const obj = this.allCompoundObjects[i];
+          if (/^WHEEL_(LF|RF|LR|RR)_TYRE$/i.test(obj.name) && !hasReplacementMesh && !visibleSet.has(obj)) {
+            continue;
+          }
+          obj.visible = visibleSet.has(obj);
         }
       }
     }

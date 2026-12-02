@@ -289,6 +289,8 @@ export interface ExtAnimationEntry {
     angleDeg: number;
     translate?: Vec3;
   };
+  /** Invert animation progress (1 - progress) */
+  invert?: boolean;
   /** Bending wiper flex factor (0..1) */
   wiperBend?: number;
 }
@@ -465,6 +467,8 @@ export interface CarExtFx {
   brakeDiscs?: ExtBrakeDiscConfig;
   tyresFx?: ExtTyresFxConfig;
   animations?: ExtAnimationEntry[];
+  /** All GLB node names targeted by exported `.ksanim` animation clips (kept unmerged) */
+  animatedNodes?: string[];
   windscreen?: ExtWindscreenConfig;
   physicsMeshFx?: ExtPhysicsMeshFxEntry[];
   exhaustFlames?: ExtExhaustFlameEntry[];

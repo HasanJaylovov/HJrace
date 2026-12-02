@@ -21,6 +21,7 @@ import { CarExtMaterials } from "./car-ext-materials";
 import { CarExtAnimations } from "./car-ext-animations";
 import { CarExtParticles } from "./car-ext-particles";
 import { CarExtDisplays } from "./car-ext-displays";
+import { extNodeNameKeys } from "./car-ext-signals";
 
 export interface CarExtFxControllerOptions {
   /** Opponent cars skip expensive interior displays, micro-vibrations, and extra point lights */
@@ -55,7 +56,9 @@ export function collectExtFxPreservedNodes(extFx: CarExtFx | null | undefined): 
   const out = new Set<string>();
   if (!extFx) return out;
   const add = (name: string | undefined) => {
-    if (name) out.add(name);
+    if (!name) return;
+    out.add(name);
+    for (const k of extNodeNameKeys(name)) out.add(k);
   };
   for (const e of extFx.emissives ?? []) for (const n of e.nodes) add(n);
   for (const p of extFx.ledPanels ?? []) for (const n of p.nodes) add(n);
@@ -68,6 +71,7 @@ export function collectExtFxPreservedNodes(extFx: CarExtFx | null | undefined): 
   for (const n of extFx.tyresFx?.allCompoundMeshes ?? []) add(n);
   for (const n of extFx.tyresFx?.spikeNodes ?? []) add(n);
   for (const a of extFx.animations ?? []) add(a.procedural?.node);
+  for (const n of extFx.animatedNodes ?? []) add(n);
   for (const n of extFx.windscreen?.glassNodes ?? []) add(n);
   for (const n of extFx.windscreen?.wiperNodes ?? []) add(n);
   for (const p of extFx.physicsMeshFx ?? []) for (const n of p.nodes) add(n);
@@ -128,8 +132,8 @@ export class CarExtFxController {
 
     // Order matters: materials first (upgrades paint/glass/brakes/tyres), then lights (emissives/flares),
     // then animations, particles, and cockpit displays.
-    this.materials = new CarExtMaterials(rigRoot, extFx, { opponent: this.opponent });
-    this.lights = new CarExtLights(bodyGroup, extFx, { opponent: this.opponent });
+    this.materials = new CarExtMaterials(rigRoot, extFx, { opponent: this.opponent, bodyRoot: bodyGroup });
+    this.lights = new CarExtLights(bodyGroup, extFx, { opponent: this.opponent, skipPrimaryFlares: true });
     this.animations = new CarExtAnimations(rigRoot, clips, extFx, { opponent: this.opponent });
     this.particles = new CarExtParticles(bodyGroup, extFx, { opponent: this.opponent });
     this.displays = new CarExtDisplays(bodyGroup, extFx, { opponent: this.opponent });
@@ -191,8 +195,17 @@ export class CarExtFxController {
     return this.animations.getExtraSwitches();
   }
 
+  /** Returns every per-rig cloned/upgraded material owned by the controller so skin slots preserve them in place */
+  getOwnedMaterials(): Set<THREE.Material> {
+    const out = new Set<THREE.Material>();
+    for (const m of this.materials.getOwnedMaterials()) out.add(m);
+    for (const m of this.lights.getOwnedMaterials()) out.add(m);
+    for (const m of this.displays.getOwnedMaterials()) out.add(m);
+    return out;
+  }
+
   get has3dWipers(): boolean {
-    return this.animations.has3dWipers || Boolean(this.extFx.windscreen?.has3dWiperClip);
+    return this.animations.has3dWipers;
   }
 
   getMirrorOverrides(): readonly ExtMirrorConfigEntry[] {

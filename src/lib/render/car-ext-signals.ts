@@ -70,7 +70,7 @@ export function evaluateExtSignal(
         raw = ctx.headlightsOn && ctx.rainIntensity > 0.25 ? 1 : 0;
         break;
       case "rain_light":
-        raw = ctx.rainIntensity > 0.2 || ctx.headlightsOn ? 1 : 0;
+        raw = ctx.rainIntensity > 0.2 || Boolean(t.pit?.limiterOn) ? 1 : 0;
         break;
       case "brake":
         raw = t.brake > 0.05 ? 1 : 0;
@@ -163,3 +163,27 @@ export function evalBlinkGate(nowS: number, blinkHz = 0, duty = 0.5, offsetS = 0
   const phase = (((nowS + offsetS) * blinkHz) % 1 + 1) % 1;
   return phase < duty ? 1 : 0;
 }
+
+/** Matches Three.js `PropertyBinding.sanitizeNodeName` so GLTFLoader-rewritten names stay lookup-compatible */
+export function sanitizeExtNodeName(name: string): string {
+  return name.replace(/\s+/g, "_").replace(/[.:[\]/\\]/g, "");
+}
+
+/**
+ * Returns lowercased lookup keys for a node name (raw, sanitized, and without GLTFLoader's duplicate `_N` suffix)
+ * so runtime modules match nodes regardless of GLTFLoader sanitization or deduplication.
+ */
+export function extNodeNameKeys(name: string): string[] {
+  const keys: string[] = [];
+  const push = (k: string) => {
+    const low = k.toLowerCase();
+    if (low && !keys.includes(low)) keys.push(low);
+  };
+  push(name);
+  const san = sanitizeExtNodeName(name);
+  push(san);
+  const dedup = san.replace(/_\d+$/, "");
+  if (dedup && dedup !== san) push(dedup);
+  return keys;
+}
+

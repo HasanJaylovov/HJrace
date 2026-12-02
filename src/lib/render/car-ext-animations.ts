@@ -17,7 +17,7 @@ import type {
   ExtSignalSource,
   Vec3,
 } from "./car-ext-fx-types";
-import { evaluateExtSignal, stepLagValue } from "./car-ext-signals";
+import { evaluateExtSignal, extNodeNameKeys, stepLagValue } from "./car-ext-signals";
 
 type ExtraSlot = ExtExtraSwitchDef["slot"];
 
@@ -47,6 +47,7 @@ interface ClipAnimationTrack {
   progress: number;
   prevProgress: number;
   wiperBend: number;
+  prevBendRad: number;
   wiperNodes: THREE.Object3D[];
 }
 
@@ -195,19 +196,34 @@ export class CarExtAnimations {
       }
     }
 
-    // 2. Index scene graph nodes once for O(1) lookup
+    // 2. Index scene graph nodes once for O(1) lookup (exact, sanitized, and rawName)
     const nodesByName = new Map<string, THREE.Object3D>();
     const nodesByLower = new Map<string, THREE.Object3D>();
     root.traverse((obj) => {
-      if (!obj.name) return;
-      if (!nodesByName.has(obj.name)) nodesByName.set(obj.name, obj);
-      const lower = obj.name.toLowerCase();
-      if (!nodesByLower.has(lower)) nodesByLower.set(lower, obj);
+      if (obj.name) {
+        if (!nodesByName.has(obj.name)) nodesByName.set(obj.name, obj);
+        for (const k of extNodeNameKeys(obj.name)) {
+          if (!nodesByLower.has(k)) nodesByLower.set(k, obj);
+        }
+      }
+      const rawName = (obj.userData as { rawName?: unknown } | undefined)?.rawName;
+      if (typeof rawName === "string" && rawName) {
+        if (!nodesByName.has(rawName)) nodesByName.set(rawName, obj);
+        for (const k of extNodeNameKeys(rawName)) {
+          if (!nodesByLower.has(k)) nodesByLower.set(k, obj);
+        }
+      }
     });
 
     const findNode = (name: string | undefined): THREE.Object3D | null => {
       if (!name) return null;
-      return nodesByName.get(name) ?? nodesByLower.get(name.toLowerCase()) ?? null;
+      const exact = nodesByName.get(name);
+      if (exact) return exact;
+      for (const k of extNodeNameKeys(name)) {
+        const hit = nodesByLower.get(k);
+        if (hit) return hit;
+      }
+      return null;
     };
 
     const resolveNodes = (names: readonly string[] | undefined): THREE.Object3D[] => {
@@ -281,6 +297,7 @@ export class CarExtAnimations {
           progress: 0,
           prevProgress: 0,
           wiperBend,
+          prevBendRad: 0,
           wiperNodes,
         });
 
@@ -352,6 +369,7 @@ export class CarExtAnimations {
           progress: 0,
           prevProgress: 0,
           wiperBend: defaultWiperBend,
+          prevBendRad: 0,
           wiperNodes: defaultWiperBend > 0 ? windscreenWiperNodes : [],
         });
         bound3dWipers = true;
@@ -457,16 +475,21 @@ export class CarExtAnimations {
     entry: ExtAnimationEntry,
     telemetry: CarTelemetry,
     ctx: CarExtFxFrameContext,
+    isProcedural = false,
   ): number {
+    let value = 0;
     if (entry.kind === "wiper") {
-      return ctx.wiperActive ? clamp01(ctx.wiperPhase) : 0;
-    }
-
-    if (entry.kind === "wing") {
-      if (entry.source === "drs") {
-        return telemetry.activeAeroMode === "X_MODE" || telemetry.f12026?.CHANGED_DRS_OPEN ? 1 : 0;
+      if (!ctx.wiperActive) {
+        value = 0;
+      } else {
+        const phase = clamp01(ctx.wiperPhase);
+        // Procedural wipers sweep smoothly out (0..0.5) and back (0.5..1) via triangle wave instead of snapping
+        value = isProcedural ? 1 - Math.abs(2 * phase - 1) : phase;
       }
-      if (entry.source === "brake") {
+    } else if (entry.kind === "wing") {
+      if (entry.source === "drs") {
+        value = telemetry.activeAeroMode === "X_MODE" || telemetry.f12026?.CHANGED_DRS_OPEN ? 1 : 0;
+      } else if (entry.source === "brake") {
         // Airbrake deployment: supports either speed-gated threshold (minInput > 1.5 km/h) or direct pedal ramp
         if (entry.minInput !== undefined && entry.minInput > 1.5) {
           const speedFactor = remap01(
@@ -474,19 +497,25 @@ export class CarExtAnimations {
             entry.minInput,
             entry.maxInput ?? Math.max(entry.minInput + 40, 140),
           );
-          return telemetry.brake > 0.2 ? clamp01(telemetry.brake) * speedFactor : 0;
+          value = telemetry.brake > 0.2 ? clamp01(telemetry.brake) * speedFactor : 0;
+        } else {
+          value = remap01(telemetry.brake, entry.minInput ?? 0.1, entry.maxInput ?? 0.85);
         }
-        return remap01(telemetry.brake, entry.minInput ?? 0.1, entry.maxInput ?? 0.85);
+      } else if (entry.source === "speed") {
+        value = remap01(telemetry.speedKmh, entry.minInput ?? 80, entry.maxInput ?? 220);
+      } else {
+        value = evaluateExtSignal(entry.source, telemetry, ctx, {
+          inputThreshold: entry.minInput,
+          inputMax: entry.maxInput,
+        });
       }
-      if (entry.source === "speed") {
-        return remap01(telemetry.speedKmh, entry.minInput ?? 80, entry.maxInput ?? 220);
-      }
+    } else {
+      value = evaluateExtSignal(entry.source, telemetry, ctx, {
+        inputThreshold: entry.minInput,
+        inputMax: entry.maxInput,
+      });
     }
-
-    return evaluateExtSignal(entry.source, telemetry, ctx, {
-      inputThreshold: entry.minInput,
-      inputMax: entry.maxInput,
-    });
+    return entry.invert ? 1 - clamp01(value) : value;
   }
 
   private advanceTrackProgress(
@@ -577,10 +606,21 @@ export class CarExtAnimations {
 
     // 1. Scrub clip-backed animations and evaluate AnimationMixer once
     if (this.mixer && this.clipTracks.length > 0) {
+      // Remove previous frame's elastic wiper bend before mixer evaluation so bend never accumulates
+      for (let i = 0; i < this.clipTracks.length; i++) {
+        const track = this.clipTracks[i];
+        if (Math.abs(track.prevBendRad) > 1e-6 && track.wiperNodes.length > 0) {
+          _quatA.setFromAxisAngle(_sideRef, -track.prevBendRad);
+          for (let j = 0; j < track.wiperNodes.length; j++) {
+            track.wiperNodes[j].quaternion.multiply(_quatA);
+          }
+          track.prevBendRad = 0;
+        }
+      }
       for (let i = 0; i < this.clipTracks.length; i++) {
         const track = this.clipTracks[i];
         track.prevProgress = track.progress;
-        const target = this.evaluateAnimationTarget(track.entry, telemetry, mergedCtx);
+        const target = this.evaluateAnimationTarget(track.entry, telemetry, mergedCtx, false);
         track.progress = this.advanceTrackProgress(
           track.entry,
           track.progress,
@@ -611,6 +651,7 @@ export class CarExtAnimations {
           for (let j = 0; j < track.wiperNodes.length; j++) {
             track.wiperNodes[j].quaternion.multiply(_quatA);
           }
+          track.prevBendRad = bendRad;
         }
       }
     }
@@ -627,7 +668,7 @@ export class CarExtAnimations {
     for (let i = 0; i < this.proceduralTracks.length; i++) {
       const track = this.proceduralTracks[i];
       track.prevProgress = track.progress;
-      const target = this.evaluateAnimationTarget(track.entry, telemetry, mergedCtx);
+      const target = this.evaluateAnimationTarget(track.entry, telemetry, mergedCtx, true);
       track.progress = this.advanceTrackProgress(
         track.entry,
         track.progress,
@@ -808,6 +849,16 @@ export class CarExtAnimations {
   }
 
   dispose(): void {
+    for (let i = 0; i < this.clipTracks.length; i++) {
+      const track = this.clipTracks[i];
+      if (Math.abs(track.prevBendRad) > 1e-6 && track.wiperNodes.length > 0) {
+        _quatA.setFromAxisAngle(_sideRef, -track.prevBendRad);
+        for (let j = 0; j < track.wiperNodes.length; j++) {
+          track.wiperNodes[j].quaternion.multiply(_quatA);
+        }
+        track.prevBendRad = 0;
+      }
+    }
     if (this.mixer) {
       this.mixer.stopAllAction();
       this.mixer.uncacheRoot(this.root);

@@ -361,7 +361,8 @@ export class CarExtParticles {
           sumY / count + avgDir.y * 0.25 + 0.08,
           sumZ / count + avgDir.z * 0.25,
         );
-        light.visible = false;
+        // Keep PointLight permanently visible (intensity 0 when off) to avoid shader recompile hitches
+        light.visible = true;
         this.root.add(light);
         this.flameLight = light;
         this.flameLightPeakIntensity = Math.min(8, maxLight);
@@ -474,7 +475,6 @@ export class CarExtParticles {
     }
     if (this.flameLight) {
       this.flameLight.intensity = 0;
-      this.flameLight.visible = false;
     }
     if (this.smokePool) {
       this.smokePool.life.fill(0);
@@ -655,13 +655,11 @@ export class CarExtParticles {
 
     if (this.flameLight) {
       if (activeFlames > 0 && peakLightFactor > 0.02) {
-        this.flameLight.visible = true;
         this.flameLight.intensity = this.flameLightPeakIntensity * Math.min(1.5, peakLightFactor);
         const blueWeight = clamp01((avgCoreMix / activeFlames) * 0.6);
         this.flameLight.color.copy(_tailAmber).lerp(_coreBlue, blueWeight);
       } else {
         this.flameLight.intensity = 0;
-        this.flameLight.visible = false;
       }
     }
   }

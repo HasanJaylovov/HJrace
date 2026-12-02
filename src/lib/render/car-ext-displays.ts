@@ -25,7 +25,7 @@ import type {
   ExtScriptableDisplayEntry,
   RGB3,
 } from "./car-ext-fx-types";
-import { evalBlinkGate, evaluateExtSignal } from "./car-ext-signals";
+import { evalBlinkGate, evaluateExtSignal, extNodeNameKeys } from "./car-ext-signals";
 import { tyreTempColour } from "./steering-display-state";
 
 const KM_TO_MILES = 0.621371;
@@ -372,11 +372,27 @@ interface SavedMeshMaterial {
 function findObjectByNameInsensitive(root: THREE.Object3D, name: string): THREE.Object3D | null {
   const exact = root.getObjectByName(name);
   if (exact) return exact;
-  const targetLower = name.toLowerCase();
+  const wanted = new Set(extNodeNameKeys(name));
   let found: THREE.Object3D | null = null;
   root.traverse((obj) => {
     if (found) return;
-    if (obj.name && obj.name.toLowerCase() === targetLower) found = obj;
+    if (obj.name) {
+      for (const k of extNodeNameKeys(obj.name)) {
+        if (wanted.has(k)) {
+          found = obj;
+          return;
+        }
+      }
+    }
+    const rawName = (obj.userData as { rawName?: unknown } | undefined)?.rawName;
+    if (typeof rawName === "string" && rawName) {
+      for (const k of extNodeNameKeys(rawName)) {
+        if (wanted.has(k)) {
+          found = obj;
+          return;
+        }
+      }
+    }
   });
   return found;
 }
@@ -389,7 +405,8 @@ function collectMeshesMatching(
   const results: { mesh: THREE.Mesh; slot: number }[] = [];
   const seen = new Set<string>();
 
-  const nodeLower = new Set(nodeNames.map((n) => n.toLowerCase()));
+  const nodeLower = new Set<string>();
+  for (const n of nodeNames) for (const k of extNodeNameKeys(n)) nodeLower.add(k);
   const matLower = new Set(materialNames.map((m) => m.toLowerCase()));
 
   const add = (mesh: THREE.Mesh, slot: number) => {
@@ -402,7 +419,27 @@ function collectMeshesMatching(
   // Match explicitly named nodes (including child meshes under a named group)
   if (nodeLower.size > 0) {
     root.traverse((obj) => {
-      if (!obj.name || !nodeLower.has(obj.name.toLowerCase())) return;
+      let hit = false;
+      if (obj.name) {
+        for (const k of extNodeNameKeys(obj.name)) {
+          if (nodeLower.has(k)) {
+            hit = true;
+            break;
+          }
+        }
+      }
+      if (!hit) {
+        const rawName = (obj.userData as { rawName?: unknown } | undefined)?.rawName;
+        if (typeof rawName === "string" && rawName) {
+          for (const k of extNodeNameKeys(rawName)) {
+            if (nodeLower.has(k)) {
+              hit = true;
+              break;
+            }
+          }
+        }
+      }
+      if (!hit) return;
       obj.traverse((child) => {
         const m = child as THREE.Mesh;
         if (!m.isMesh) return;
@@ -1427,7 +1464,13 @@ export class CarExtDisplays {
       Math.abs(telemetry.speedMs) > 6
     ) {
       const slips = telemetry.wheelSlipRatios;
-      const maxSlip = slips ? Math.max(...slips.map((s) => Math.abs(s))) : 0;
+      let maxSlip = 0;
+      if (slips) {
+        for (let i = 0; i < slips.length; i++) {
+          const a = Math.abs(slips[i]);
+          if (a > maxSlip) maxSlip = a;
+        }
+      }
       if (maxSlip < 0.03) {
         const measuredR = Math.abs(telemetry.speedMs) / Math.abs(telemetry.driveshaftRadS);
         if (measuredR >= 0.24 && measuredR <= 0.42) {
@@ -1525,6 +1568,11 @@ export class CarExtDisplays {
   /* ------------------------------------------------------------------------ */
   /* Initialization helpers                                                   */
   /* ------------------------------------------------------------------------ */
+
+  /** Returns all per-rig cloned materials owned by this controller (so skin slots preserve them in place) */
+  getOwnedMaterials(): ReadonlySet<THREE.Material> {
+    return new Set(this.clonedMaterials);
+  }
 
   private cloneMeshMaterial(mesh: THREE.Mesh, slot: number): THREE.MeshStandardMaterial {
     if (!this.savedMaterials.has(mesh.uuid)) {
@@ -1624,6 +1672,7 @@ export class CarExtDisplays {
       if (!ctx) continue;
 
       const texture = new THREE.CanvasTexture(canvas);
+      texture.flipY = false;
       texture.colorSpace = THREE.NoColorSpace;
       texture.generateMipmaps = false;
       texture.minFilter = THREE.LinearFilter;
@@ -1722,6 +1771,7 @@ export class CarExtDisplays {
       if (!ctx) continue;
 
       const texture = new THREE.CanvasTexture(canvas);
+      texture.flipY = false;
       texture.colorSpace = THREE.NoColorSpace;
       texture.generateMipmaps = false;
       texture.minFilter = THREE.LinearFilter;
