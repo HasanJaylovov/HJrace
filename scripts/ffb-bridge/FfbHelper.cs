@@ -13,6 +13,11 @@
 // --direction: the effect's Cartesian direction on the steering axis. 1 (default) is the explicit +X vector, which
 // every driver resolves (Moza's own driver puts no force on the wheel for Microsoft's FFConst-sample 0); 0 is that
 // sample's convention, for a wheel whose driver only accepts it.
+// Polarity: DirectInput's direction is where a force comes from, so + magnitude along +X pushes the rim left and the
+// sim's + = right is sent negated (Drive). Drivers don't all read a one-axis effect's vector that way: a Simagic Alpha
+// EVO's pulled the other way round in a player's test (Dec 2026). No default is flipped by wheel name without a base
+// to test on; the game's Invert (Settings > Force feedback) turns it round, and Test direction there shows which way
+// it pulls before driving.
 //         FfbHelper --dry-run    no wheel: run the pipeline and log what would be sent
 //
 // stdin (one line per sim frame, from the bridge):
@@ -853,7 +858,10 @@ static class FfbHelper
         d.dwHow = 0; // DIPH_DEVICE
         d.dwData = value;
         int hr = Method<SetPropertyFn>(dev, DEV_SetProperty)(dev, new IntPtr(prop), ref d);
-        if (hr < 0) Log(string.Format("The wheel refused SetProperty({0}) (0x{1:X8}); carrying on", prop == DIPROP_AUTOCENTER ? "autocentre" : "gain", hr));
+        // Optional: the bridge logs this as a note, never as the wheel being busy (some drivers, a Simagic Alpha EVO's
+        // among them, answer the autocentre property with ERROR_BUSY and then take force as usual)
+        if (hr < 0) Log(string.Format("The wheel refused SetProperty({0}) (0x{1:X8}); carrying on{2}", prop == DIPROP_AUTOCENTER ? "autocentre" : "gain", hr,
+            prop == DIPROP_AUTOCENTER ? ". If the rim pulls to the centre by itself, turn the centring spring off in the wheel's own software" : ""));
     }
 
     static void PumpMessages(IntPtr hwnd)

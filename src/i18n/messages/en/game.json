@@ -167,7 +167,8 @@
       "distanceVsLength": "Distance driven does not match the lap length",
       "gainsTooFast": "The car gains speed faster than it can",
       "banned": "This driver can't post to the online boards",
-      "impliedSpeed": "Positions imply a speed above 420 km/h"
+      "impliedSpeed": "Positions imply a speed above 420 km/h",
+      "nameTakenApp": "This name is taken. If it's yours from librecorsa.org, save your driver key there and load it here under Lap times, or sign in to the account that holds it. Or race under another name"
     }
   },
   "badges": {
@@ -961,7 +962,9 @@
     "fixedWeekly": "Fixed for the Weekly Challenge",
     "fixedTrial": "Fixed for this time trial",
     "setupFixedWeekly": "The Weekly Challenge runs the car's own setup. Apply this one once you leave it",
-    "setupFixedTrial": "This time trial runs the car's own setup. Apply this one once you leave it"
+    "setupFixedTrial": "This time trial runs the car's own setup. Apply this one once you leave it",
+    "saveAllSaved": "Saved. The file has your driver key: anyone with it can post as you.",
+    "saveAllBlocked": "This browser blocks saving the file"
   },
   "telemetryHud": {
     "menu": "Menu",

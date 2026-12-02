@@ -7,6 +7,7 @@
  */
 import type { MessageKey } from "@/i18n/types";
 import { accountWords } from "@/lib/account/account-words";
+import { inDesktopApp } from "@/lib/mods/launcher-imports";
 import { text } from "@/lib/text";
 
 /** Each English sentence as the game or the Worker sends it, and its message */
@@ -55,5 +56,8 @@ export function boardWords(sentence: string | null): string | null;
 export function boardWords(sentence: string | null): string | null {
   if (!sentence) return sentence;
   const key = Object.hasOwn(BOARD_SENTENCES, sentence.trim()) ? BOARD_SENTENCES[sentence.trim()] : undefined;
+  // The desktop app's storage starts empty, so a name the player holds on librecorsa.org reads as taken here until
+  // they bring its key over: the app says how
+  if (key === "game.board.errors.nameTaken" && inDesktopApp()) return text("game.board.errors.nameTakenApp");
   return key ? text(key) : accountWords(sentence);
 }

@@ -1153,6 +1153,11 @@ export const F12007_CONFIG = {
     // The kingpin (WBTYRE_BOTTOM → WBTYRE_TOP) leans back 6.0° and meets the ground 19.9 mm ahead of the contact patch
     // [derived]
     ffbMechanicalTrailM: 0.0199,
+    // The wheel's full force at 400 Nm of rack torque, not 600: at 600 kg on 19.9 mm of trail the rack carries a third
+    // of the AMG GT3's torque per g, and an autopilot lap of RISE used 43 % of the wheel's range at the most (98th
+    // percentile) and 17 % typically, against 51-66 % and 20-39 % for the LMDh and the LC25. At 400 Nm its torque
+    // per g matches the LC25's (0.26 of full force). Force feedback only: the car drives the same [est, playtest Dec 2026]
+    ffbReferenceNm: 400,
     // The Ferrari's plan at barrier height, measured from f1-2007-ferrari.glb (`scripts/cars/measure-car-plans.ts`), the
     // one outline for every team's body
     bodyPlan: [[0.00, 2.46], [0.67, 2.41], [0.90, 1.59], [0.85, -1.59], [0.47, -2.11], [0.00, -2.11]],
