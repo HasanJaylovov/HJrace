@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { placeholderMaterial } from "@/lib/render/placeholder-material";
 import { attachWheelBlur } from "@/lib/render/wheel-blur";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { createGltfLoader } from "@/lib/render/gltf-loader";
@@ -548,7 +549,7 @@ function alignWheelAxles(scene: THREE.Object3D): void {
 export function placeholderBody(): THREE.Mesh {
   const mesh = new THREE.Mesh(
     new THREE.BoxGeometry(1.9, 0.8, 4.8),
-    new THREE.MeshStandardMaterial({ color: 0x9aa3ad, metalness: 0.6, roughness: 0.4 })
+    placeholderMaterial()
   );
   mesh.position.y = 0.55;
   mesh.castShadow = true;
@@ -1006,8 +1007,8 @@ export function createPortedCarRig(options: PortedCarOptions): SimCarRig {
     }
     if (placeholder.parent) {
       placeholder.removeFromParent();
+      // (its material is every placeholder's: placeholder-material.ts)
       placeholder.geometry.dispose();
-      (placeholder.material as THREE.Material).dispose();
     }
     chassisGroup.add(bodyGroup);
     // What this body put on the rig, for a livery that brings another (the template's own geometry and materials stay

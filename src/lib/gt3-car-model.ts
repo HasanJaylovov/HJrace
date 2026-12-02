@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { placeholderMaterial } from "@/lib/render/placeholder-material";
 import { attachWheelBlur } from "@/lib/render/wheel-blur";
 import { createGltfLoader } from "@/lib/render/gltf-loader";
 import { cleanGt3Material, sharpenCarMaps } from "@/lib/render/ported-car-materials";
@@ -282,7 +283,7 @@ export function gt3RigCameraAnchors(fit?: Gt3CameraFit): Lc26ModelInstance["came
 function placeholderBody(): THREE.Mesh {
   const mesh = new THREE.Mesh(
     new THREE.BoxGeometry(1.95, 0.9, 4.6),
-    new THREE.MeshStandardMaterial({ color: 0x9aa3ad, metalness: 0.6, roughness: 0.4 })
+    placeholderMaterial()
   );
   mesh.position.y = 0.6;
   mesh.castShadow = true;
@@ -433,8 +434,8 @@ export function createGt3CarRig(): SimCarRig {
       }
     }
     placeholder.removeFromParent();
+    // (its material is every placeholder's: placeholder-material.ts)
     placeholder.geometry.dispose();
-    (placeholder.material as THREE.Material).dispose();
     chassisGroup.add(bodyGroup);
 
     cameraAnchors = cameraAnchorsAt(offset);

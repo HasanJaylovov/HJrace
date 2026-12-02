@@ -18,6 +18,8 @@ export function disposeTree(root: THREE.Object3D): void {
   });
   const textures = new Set<THREE.Texture>();
   for (const m of materials) {
+    // A material shared for good (placeholder-material.ts): disposing it would drop its program for the next user
+    if (m.userData?.lcKeep) continue;
     for (const value of Object.values(m)) if ((value as THREE.Texture | null)?.isTexture) textures.add(value as THREE.Texture);
     m.dispose();
   }
