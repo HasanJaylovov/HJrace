@@ -22,14 +22,15 @@ export interface BrowserAdviceNoticeProps {
   advice: { kind: "software" | "integrated"; laptop?: boolean } | PageStartAdvice;
   onDismiss: () => void;
   /**
-   * Along the bottom over the menus (the session's notices), or along the top at the page's start, where the loading
-   * screen's own prompt holds the bottom ("topBelowToast": under the start's one-line toast)
+   * Along the bottom over the menus (the session's notices), or in the top right corner at the page's start, where the
+   * loading screen's own prompt holds the bottom ("topBelowToast": under the start's one-line toast)
    */
   placement?: "bottom" | "top" | "topBelowToast";
 }
 
+// Bottom: centred. Top: in the top right corner, clear of the loading screen's logo and the title menu's
 const PLACEMENT = {
-  bottom: "bottom-[calc(env(safe-area-inset-bottom,0px)+4.5rem)]",
+  bottom: "bottom-[calc(env(safe-area-inset-bottom,0px)+4.5rem)] left-[max(1rem,env(safe-area-inset-left))] mx-auto",
   top: "top-[calc(env(safe-area-inset-top,0px)+1rem)]",
   topBelowToast: "top-[calc(env(safe-area-inset-top,0px)+4.5rem)]",
 } as const;
@@ -63,7 +64,7 @@ export function BrowserAdviceNotice({ advice, onDismiss, placement = "bottom" }:
   return createPortal(
     // Along the bottom, above the menus' key hints: the top holds the menus' titles and tabs
     <div
-      className={`lc-ui-zoom pointer-events-none fixed right-[max(1rem,env(safe-area-inset-right))] ${PLACEMENT[placement]} left-[max(1rem,env(safe-area-inset-left))] z-(--z-lc-notice) mx-auto flex w-fit max-w-[min(34rem,calc(100%-2rem))] justify-center`}
+      className={`lc-ui-zoom pointer-events-none fixed right-[max(1rem,env(safe-area-inset-right))] ${PLACEMENT[placement]} z-(--z-lc-notice) flex w-fit max-w-[min(34rem,calc(100%-2rem))] justify-center`}
     >
       <Sheet
         role="dialog"
