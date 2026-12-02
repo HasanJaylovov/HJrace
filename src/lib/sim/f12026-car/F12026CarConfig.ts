@@ -47,7 +47,8 @@ export type PhysicsTyreCompound =
   | 'PhysicsTyreCompound_Proto_Hard'
   | 'PhysicsTyreCompound_Proto_Intermediate'
   | 'PhysicsTyreCompound_Proto_Wet'
-  | 'PhysicsTyreCompound_Road_Street';
+  | 'PhysicsTyreCompound_Road_Street'
+  | 'PhysicsTyreCompound_Kart_Slick';
 
 /**
  * The simulator's compound choice: soft / medium / hard slicks, intermediate and full wet, and a super soft slick for a
