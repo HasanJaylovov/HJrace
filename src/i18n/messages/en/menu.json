@@ -426,7 +426,11 @@
     "promptStep": "Step",
     "lightsOut": "Lights out",
     "done": "Done",
-    "next": "Next"
+    "next": "Next",
+    "fromWebsite": {
+      "body": "Drove on librecorsa.org? There, open Settings, then Profile and data, then Data, and choose Save all. Load that file here to bring your settings, progress and driver key. Signed in there? You can sign in here later under Profile and data, then Account.",
+      "load": "Load file"
+    }
   },
   "gpuLost": {
     "lostTitle": "Your graphics driver stopped responding",

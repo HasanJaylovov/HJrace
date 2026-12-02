@@ -434,5 +434,12 @@
   "display.screens.fovNow": "{degrees}: the Field of view setting's current value.",
   "display.screens.notWide": "Shown when Three is chosen but the window is the shape of one screen.",
   "display.screens.looksTriple": "Shown when One is chosen but the window is the shape of three screens.",
-  "rows.cockpitFovDeg.offTrueFov": "Why Field of view is greyed out with three screens: the True field of view setting on the Screens tab sets it. Use the same names as those settings and that tab."
+  "rows.cockpitFovDeg.offTrueFov": "Why Field of view is greyed out with three screens: the True field of view setting on the Screens tab sets it. Use the same names as those settings and that tab.",
+  "profile.data.identityKeyHintApp": "Hint under the driver key row, shown only in the desktop app, whose saved data starts empty. \"Save all\" and \"Load\" are the buttons of the same name on this screen (profile.data.saveAll, profile.data.load): use the same words. librecorsa.org is the website's address: keep it as is.",
+  "profile.data.saveAllLabel": "Row label for saving everything the player has in one file: settings, setups, liveries, careers and race history.",
+  "profile.data.saveAllHint": "Hint under the Settings and progress row. \"Load\" is the button on the driver key row above (profile.data.load): use the same word. Laps and ghosts are not in the file.",
+  "profile.data.saveAll": "Button: download the file with the player's settings, progress and driver key. Short, it sits beside other small buttons.",
+  "profile.data.loadAllTitle": "Title of the dialog shown after the player picks a Save all file to load.",
+  "profile.data.loadAllConfirm": "Confirm button of that dialog: loads the file and starts the game again on it.",
+  "profile.data.loadAllBody": "Body of the dialog before loading a Save all file. \"Starts the game again\" = the page reloads."
 }

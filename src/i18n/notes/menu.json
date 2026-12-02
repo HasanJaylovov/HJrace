@@ -689,5 +689,7 @@
   "showroom.cameraMode": "Screen-reader label of the Free / Filmed switch.",
   "garage.trialFixedAll": "Garage note while the Weekly Challenge is driven. Follows the bold line 'Fixed for the Weekly Challenge.' Electronics = traction control, ABS, brake bias and the other tuner dials: they start at the car's own and stay changeable from the car (keys, wheel buttons, the in-car tuner).",
   "garage.trialFixedSetup": "Garage note while a permanent time trial with a fixed chassis setup (Middle Gear Lap Board) is driven.",
-  "garage.trialFixedTyre": "Garage note while a Weekly Challenge from before the fixed setup is driven."
+  "garage.trialFixedTyre": "Garage note while a Weekly Challenge from before the fixed setup is driven.",
+  "wizard.fromWebsite.body": "First setup step, desktop app only, whose saved data starts empty. \"Settings\", \"Profile and data\", \"Data\", \"Account\" are screen and tab names, and \"Save all\" is a button (settings.profile.data.saveAll): use the same words as there. librecorsa.org is the website's address: keep it as is.",
+  "wizard.fromWebsite.load": "Button: pick the Save all file saved on the website."
 }

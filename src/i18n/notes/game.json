@@ -549,5 +549,8 @@
   "simulator.fixedWeekly": "Why a setting is greyed out while the Weekly Challenge is driven (setup, tyre, assists, weather). Short, shown beside the control.",
   "simulator.fixedTrial": "Same as fixedWeekly, for a permanent time trial such as the Middle Gear Lap Board.",
   "simulator.setupFixedWeekly": "Notice when the player tries to apply another driver's setup from the lap board while driving the Weekly Challenge.",
-  "simulator.setupFixedTrial": "Same as setupFixedWeekly, for a permanent time trial."
+  "simulator.setupFixedTrial": "Same as setupFixedWeekly, for a permanent time trial.",
+  "simulator.saveAllSaved": "Notice after the Save all file (settings, progress and driver key) was downloaded. Post = upload lap times under your name.",
+  "simulator.saveAllBlocked": "Notice when the Save all file could not be made or downloaded.",
+  "board.errors.nameTakenApp": "Desktop app only: the server's answer when the driver name belongs to someone else, which in the app usually means the player's own name from the website, since the app keeps its own data. \"Lap times\" is the screen where the driver key is imported: use that screen's title. librecorsa.org is the website's address: keep it as is."
 }

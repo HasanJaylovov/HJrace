@@ -45,8 +45,8 @@ export interface SettingsEnv {
   onEditHudLayout?: (back?: { category: SettingsCategory; tab: string }) => void;
   /** Opens first-run setup again */
   onRunSetup?: () => void;
-  /** The driver key: save it to a file, load it from one, and what the last try said */
-  driverKey?: { onExport: () => void; onImport: (file: File) => void; notice: string | null };
+  /** The driver key file, and the Save all file (settings and progress with the key, profile-file.ts), which Load reads too, and what the last try said */
+  driverKey?: { onExport: () => void; onExportAll?: () => void; onImport: (file: File) => void; notice: string | null };
 }
 
 const EnvContext = createContext<SettingsEnv | null>(null);

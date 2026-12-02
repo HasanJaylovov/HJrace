@@ -12,6 +12,8 @@ import { CARS } from "@/lib/cars/car-registry";
 import { averageFinish, loadDriverStats, mostDriven, type DriverStats } from "@/lib/sim/driver-stats";
 import { TRACKS } from "@/lib/track-registry";
 import { SteamShortcut } from "@/components/launcher/SteamShortcut";
+import { useDesktopApp } from "@/components/launcher/FromWebsite";
+import { isProfileFile } from "@/lib/net/profile-file";
 import { anonymousUsage, autoUpload, telemetryOut } from "../defs";
 import { useSettingsEnv } from "../env";
 import { SettingsCard } from "../fields";
@@ -354,13 +356,16 @@ export function DataTab() {
   const [asking, setAsking] = useState<"reset" | "clear" | null>(null);
   const [busy, setBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement | null>(null);
+  // A Save all file waiting for the player's yes: it replaces this browser's settings and progress
+  const [saveFile, setSaveFile] = useState<File | null>(null);
+  const inApp = useDesktopApp();
   return (
     <>
       {env.driverKey ? (
         <SettingsCard title={tx("driverKey")}>
           <SettingRow
             label={tx("identityKey")}
-            hint={env.driverKey.notice ?? tx("identityKeyHint")}
+            hint={env.driverKey.notice ?? (inApp ? tx("identityKeyHintApp") : tx("identityKeyHint"))}
             navDefault
           >
             <Button size="sm" variant="secondary" icon={<Icon name="download" />} onClick={env.driverKey.onExport} data-nav-default="">
@@ -376,11 +381,19 @@ export function DataTab() {
               hidden
               onChange={(e) => {
                 const f = e.target.files?.[0];
-                if (f) env.driverKey?.onImport(f);
                 e.target.value = "";
+                if (!f) return;
+                void isProfileFile(f).then((all) => (all ? setSaveFile(f) : env.driverKey?.onImport(f)));
               }}
             />
           </SettingRow>
+          {env.driverKey.onExportAll ? (
+            <SettingRow label={tx("saveAllLabel")} hint={tx("saveAllHint")}>
+              <Button size="sm" variant="secondary" icon={<Icon name="download" />} onClick={env.driverKey.onExportAll}>
+                {tx("saveAll")}
+              </Button>
+            </SettingRow>
+          ) : null}
         </SettingsCard>
       ) : null}
       <SettingsCard title={tx("privacy")} rows={[anonymousUsage]} first={!env.driverKey} />
@@ -425,6 +438,18 @@ export function DataTab() {
         }}
       >
         {tx("clearBody")}
+      </ConfirmDialog>
+      <ConfirmDialog
+        open={saveFile !== null}
+        title={tx("loadAllTitle")}
+        confirmLabel={tx("loadAllConfirm")}
+        onCancel={() => setSaveFile(null)}
+        onConfirm={() => {
+          if (saveFile) env.driverKey?.onImport(saveFile);
+          setSaveFile(null);
+        }}
+      >
+        {tx("loadAllBody")}
       </ConfirmDialog>
     </>
   );

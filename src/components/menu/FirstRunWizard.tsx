@@ -21,6 +21,7 @@ import { Icon } from "@/components/ui/icons";
 import { KeyCap, PadGlyph, PromptBar } from "@/components/ui/prompts";
 import { cx } from "@/components/ui/styles";
 import { SettingsEnvProvider, type SettingsEnv } from "@/components/settings/env";
+import { FromWebsite } from "@/components/launcher/FromWebsite";
 
 export type WizardStepId = "device" | "setup" | "assists" | "hud" | "driver";
 /** The first visit, or the same setup run again from Settings > Controls > Device */
@@ -46,6 +47,10 @@ export interface FirstRunWizardProps extends SetupStepProps {
   /** Skip the rest with defaults (first run only) */
   onSkip?: () => void;
   onStepChange?: (step: WizardStepId) => void;
+  /** First run in the desktop app: loads the Save all file from librecorsa.org (the page then starts again on it) */
+  onLoadSave?: (file: File) => void;
+  /** What the last load said */
+  loadSaveNotice?: string | null;
 }
 
 /**
@@ -249,6 +254,9 @@ export const FirstRunWizard: React.FC<FirstRunWizardProps> = (props) => {
                     ref={bodyRef}
                     className="-mx-1.5 mt-4 min-h-0 flex-1 overflow-y-auto px-1.5 pt-1 pb-2 not-compact:mt-6 short:mt-2"
                   >
+                    {step === "device" && props.onLoadSave ? (
+                      <FromWebsite onLoad={props.onLoadSave} notice={props.loadSaveNotice ?? null} />
+                    ) : null}
                     {step === "device" ? (
                       <DeviceStep pickedRef={devicePickedRef} touch={touchFirst ? { picked: touchPicked, onPick: setTouchPicked } : null} />
                     ) : null}

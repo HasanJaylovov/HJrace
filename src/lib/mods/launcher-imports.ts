@@ -194,10 +194,22 @@ interface LauncherIdentity {
 /** Asked once per page: the answer can't change while it is open, and a dev server would log a 404 at each ask */
 let identity: Promise<LauncherIdentity | null> | null = null;
 
+/** Known once `GET /__launcher` has answered (the title menu asks at start-up, LauncherUpdate.tsx) */
+let knownInApp = false;
+
 function launcherIdentity(): Promise<LauncherIdentity | null> {
-  identity ??= askLauncher();
+  identity ??= askLauncher().then((id) => {
+    knownInApp = id !== null;
+    return id;
+  });
   return identity;
 }
+
+/** Whether the game runs in the desktop app (any release of it), whose storage is its own and starts empty */
+export const desktopApp = (): Promise<boolean> => launcherIdentity().then((id) => id !== null);
+
+/** desktopApp() for code that can't wait: false until the launcher has been asked and has answered */
+export const inDesktopApp = (): boolean => knownInApp;
 
 export function launcherPresence(): Promise<LauncherPresence> {
   return launcherIdentity().then((id) => (id?.imports !== true ? "none" : id.session === true ? "session" : "no-session"));

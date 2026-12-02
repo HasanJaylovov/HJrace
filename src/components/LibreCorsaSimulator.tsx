@@ -69,7 +69,7 @@ import {
 import { boardWords } from "@/lib/net/board-words";
 import { challengeOf, flushQueuedLaps, postLap, type PostedBy } from "@/lib/net/board-queue";
 import { takeNewMadeUpName } from "@/lib/net/made-up-name";
-import { applyImportedDriverIdentity, exportDriverKeyFile, importDriverKeyFile, resolveImportedDriverName } from "@/lib/net/driver-key";
+import { applyImportedDriverIdentity, exportDriverKeyFile, exportProfileFile, importDriverKeyFile, resolveImportedDriverName } from "@/lib/net/driver-key";
 import {
   MIDDLE_GEAR_CHALLENGE,
   challengeAt,
@@ -1805,12 +1805,22 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     );
   }, [tx]);
 
-  const handleImportDriverKey = useCallback(async (file: File) => {
+  const handleExportProfile = useCallback(() => {
+    const { name, code } = settingsRef.current.profile;
+    setDriverKeyNotice(exportProfileFile(name, code) ? tx("saveAllSaved") : tx("saveAllBlocked"));
+  }, [tx]);
+
+  const handleImportDriverKey = useCallback(async (file: File, keyOnly = false) => {
     const req = ++keyImportReqRef.current;
-    const res = await importDriverKeyFile(file);
+    const res = await importDriverKeyFile(file, keyOnly);
     if (req !== keyImportReqRef.current) return;
     if (!res.ok) {
       setDriverKeyNotice(res.error);
+      return;
+    }
+    // A Save all file wrote the settings and progress: the page starts again on them, before anything here saves over
+    if (res.restored) {
+      window.location.reload();
       return;
     }
     // A previous "this name is taken" refusal was for the old key: clear it now that this browser holds the imported one
@@ -2990,7 +3000,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       onImportGhost: (file: File) => void handleImportGhost(file),
       onExportBest: () => void handleExportBest(),
       onExportDriverKey: handleExportDriverKey,
-      onImportDriverKey: (file: File) => void handleImportDriverKey(file),
+      onImportDriverKey: (file: File) => void handleImportDriverKey(file, true),
       driverKeyNotice,
       onSignIn: signedOut ? () => openSettings(phase === "title" ? "title" : "pause", "profile", "account") : undefined,
     },
@@ -3031,6 +3041,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     onRunSetup: runSetupAgain,
     driverKey: {
       onExport: handleExportDriverKey,
+      onExportAll: handleExportProfile,
       onImport: (file: File) => void handleImportDriverKey(file),
       notice: driverKeyNotice,
     },
@@ -3362,6 +3373,8 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
           onFinish={finishWizard}
           onExit={leaveWizard}
           onSkip={wizardMode === "first-run" ? finishWizard : undefined}
+          onLoadSave={wizardMode === "first-run" ? (file: File) => void handleImportDriverKey(file) : undefined}
+          loadSaveNotice={driverKeyNotice}
           onStepChange={handleWizardStep}
         />
       ) : null}
