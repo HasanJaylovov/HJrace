@@ -27,14 +27,20 @@ type WebpackHook = (config: { resolve: { alias: Record<string, unknown> } }) => 
 const repo = process.cwd();
 const configPath = join(repo, 'next.config.ts');
 
+/** next.config.ts's config as `next build` sees it (the export is the config, or a function of the phase) */
+function loadConfig(): { webpack?: WebpackHook; turbopack?: unknown } {
+  delete require.cache[require.resolve(configPath)];
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const exported = require(configPath).default as unknown;
+  return typeof exported === 'function' ? exported('phase-production-build', { defaultConfig: {} }) : (exported as { webpack?: WebpackHook });
+}
+
 /** next.config.ts's webpack aliases, read with `cwd` as the project folder (the config finds three from there) */
 function aliasesFrom(cwd: string): Alias {
   const before = process.cwd();
   process.chdir(cwd);
   try {
-    delete require.cache[require.resolve(configPath)];
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const config = require(configPath).default as { webpack?: WebpackHook };
+    const config = loadConfig();
     if (typeof config.webpack !== 'function') return {};
     return config.webpack({ resolve: { alias: {} } }).resolve.alias as Alias;
   } finally {
@@ -105,9 +111,7 @@ try {
 // 2. This checkout: the aliases point at files that exist, and the game and the libraries that import three get the
 //    same files through them. The config also names a `turbopack` config: with a `webpack` one alone, Next 16 stops a
 //    default (Turbopack) `next build`, which is what CI and the deploy run
-delete require.cache[require.resolve(configPath)];
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const rawConfig = require(configPath).default as { webpack?: unknown; turbopack?: unknown };
+const rawConfig = loadConfig();
 check('a webpack config comes with a turbopack config (CI builds with Turbopack)', !rawConfig.webpack || Boolean(rawConfig.turbopack));
 const aliases = aliasesFrom(repo);
 for (const [key, target] of Object.entries(aliases)) {
