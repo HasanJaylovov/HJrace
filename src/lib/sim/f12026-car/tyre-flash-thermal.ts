@@ -23,10 +23,14 @@ import type { TyresCompoundData } from './F12026CarConfig';
 /** Heat capacity of the thin contact skin across the whole tread (J/K at front-tyre reference size) */
 export const FLASH_HEAT_CAPACITY_JK = 300;
 /** Share of frictional heat entering the surface that briefly concentrates in the thin contact skin */
-const FLASH_POWER_SHARE = 0.28;
-/** Normalised combined slip (`combinedSlip`, 1 = peak) where excess macro-sliding flash heating begins and saturates */
-const FLASH_SLIP_ONSET = 0.98;
-const FLASH_SLIP_FULL = 1.45;
+const FLASH_POWER_SHARE = 0.36;
+/**
+ * Normalised combined slip (`combinedSlip`, 1 = peak) where excess macro-sliding flash heating begins and saturates.
+ * Starting just past the C¹-flat peak crest (`1.05`) ensures steady limit cornering at/near peak grip never builds
+ * flash heat while true over-slipping, sustained slides and lock-ups heat the thin contact skin rapidly.
+ */
+const FLASH_SLIP_ONSET = 1.05;
+const FLASH_SLIP_FULL = 1.55;
 /** Cooling time constant of the thin contact skin back to the tread surface node at rest (s) */
 const FLASH_COOL_TAU_BASE_S = 3.4;
 /** Soft saturation ceiling on skin-to-surface temperature excess (°C) */
@@ -35,14 +39,14 @@ const FLASH_DELTA_CAP_C = 72;
 const FLASH_WET_QUENCH = 0.65;
 
 /** Headroom above the compound's peak thermal window (°C) before viscoelastic overheating loss begins */
-const SURFACE_OVERHEAT_MARGIN_C = 14;
+const SURFACE_OVERHEAT_MARGIN_C = 16;
 /** Headroom above the compound's peak thermal window (°C) for bulk/carcass overheating */
 const BULK_OVERHEAT_MARGIN_C = 10;
 /** Standard elastomer WLF shift constants (C1 = 8.86, C2 = 101.6 K) */
 const WLF_C1 = 8.86;
 const WLF_C2 = 101.6;
 /** Viscoelastic hot-side decay rate in (log10 a_T)^2 */
-const WLF_HOT_DECAY_K = 0.0088;
+const WLF_HOT_DECAY_K = 0.0102;
 /** Minimum dry viscoelastic overheat multiplier (prevents ice-like collapse under extreme abuse) */
 const DRY_OVERHEAT_FLOOR = 0.78;
 
