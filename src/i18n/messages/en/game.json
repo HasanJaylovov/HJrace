@@ -242,6 +242,15 @@
     "mod": "Installed mods",
     "modDetail": "From a mod package you installed, on one of the game's vehicle models. LibreCorsa hasn't checked it, and its laps stay off the online boards."
   },
+  "circuitRegion": {
+    "africa": "Africa",
+    "americas": "Americas",
+    "asia": "Asia",
+    "europe": "Europe",
+    "middleEast": "Middle East",
+    "oceania": "Oceania",
+    "other": "Other"
+  },
   "carClass": {
     "f1": "Formula Open-Wheel",
     "f1Detail": "Single-seaters · DRS / active aero",

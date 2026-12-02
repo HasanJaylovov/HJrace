@@ -6,6 +6,7 @@ import { BASE_ALTITUDE_M } from "@/lib/track-data";
 import {
   CIRCUIT_QUALITY_META,
   CIRCUIT_REGIONS,
+  circuitRegionLabel,
   CIRCUIT_TYPE_LABELS,
   CIRCUIT_TYPES,
   CIRCUIT_VENUES,
@@ -240,7 +241,7 @@ export const CircuitBrowser: React.FC<{
   }, [venues, favs, recent, qualities, tx]);
 
   const sorts: BrowserSort<CircuitVenue>[] = [
-    { id: "region", label: tx("sortRegion"), groupBy: (v) => v.region, groupOrder: CIRCUIT_REGIONS, compare: byName },
+    { id: "region", label: tx("sortRegion"), groupBy: (v) => circuitRegionLabel(v.region), groupOrder: CIRCUIT_REGIONS.map(circuitRegionLabel), compare: byName },
     {
       id: "quality",
       label: tx("sortQuality"),
