@@ -16,7 +16,8 @@
  * The key comes from LIBRECORSA_CONTENT_KEY, the file LIBRECORSA_CONTENT_KEY_FILE names, or `.content-key` at the
  * repository's root; without one the script stops before uploading anything. The files in public/ stay plain. A GLB
  * that is sealed already goes up as it is. Track data, sounds and images go up as they are. --dry-run needs no key: it
- * lists what would be sealed and the sealed size.
+ * lists what would be sealed and the sealed size. Models made from Creative Commons models go up plain, never sealed
+ * (PLAIN_MODELS in scripts/lib/content-seal.mjs): their licences don't allow it.
  *
  * A venue's split model (src/lib/venue-models.ts) is one shared file and one file per layout. Uploading a layout file
  * brings its shared file along when it is here; each file goes up once however many targets name it, and shared files
@@ -31,7 +32,7 @@ import { closeSync, copyFileSync, existsSync, mkdtempSync, openSync, readFileSyn
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { isSealed, loadContentKeys, seal, sealedSize } from "../lib/content-seal.mjs";
+import { isSealed, loadContentKeys, seal, sealedSize, staysPlain } from "../lib/content-seal.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const PUBLIC = path.join(ROOT, "public");
@@ -92,6 +93,7 @@ const isShared = (f) => /\.shared\.[0-9a-f]{8}\.glb$/.test(f);
 const files = [...[...found].filter(isShared), ...[...found].filter((f) => !isShared(f))];
 
 const isGlb = (f) => path.extname(f).toLowerCase() === ".glb";
+const keyOf = (file) => path.relative(PUBLIC, file).split(path.sep).join("/");
 /** Whether a file on disk is sealed already (by its first bytes) */
 function sealedOnDisk(file) {
   const fd = openSync(file, "r");
@@ -104,7 +106,7 @@ function sealedOnDisk(file) {
 }
 /** The key GLBs are sealed with (the first, when the environment names several) */
 let sealKey = null;
-if (!plain && files.some(isGlb)) {
+if (!plain && files.some((f) => isGlb(f) && !staysPlain(keyOf(f)))) {
   let loaded;
   try {
     loaded = loadContentKeys();
@@ -126,7 +128,6 @@ if (!plain && files.some(isGlb)) {
 }
 
 const work = mkdtempSync(path.join(tmpdir(), "lc-upload-"));
-const keyOf = (file) => path.relative(PUBLIC, file).split(path.sep).join("/");
 /** Files that failed to go up in this run */
 const failedFiles = new Set();
 /** Layout files kept off R2 because their shared file failed */
@@ -158,7 +159,16 @@ try {
       }
     }
     let size = `${(statSync(source).size / 1048576).toFixed(1)} MB`;
-    if (ext === ".glb" && !plain) {
+    if (ext === ".glb" && !plain && staysPlain(key)) {
+      // Made from a Creative Commons model: it goes up plain, and a sealed copy must not replace it
+      if (sealedOnDisk(source)) {
+        console.error(`FAIL ${key}: made from a Creative Commons model, so it goes up plain, but this copy is sealed (open it with npm run content-seal)`);
+        failedFiles.add(file);
+        failed++;
+        continue;
+      }
+      size += ", plain (made from a Creative Commons model)";
+    } else if (ext === ".glb" && !plain) {
       const bytes = readFileSync(source);
       if (isSealed(bytes)) {
         size += ", sealed already";

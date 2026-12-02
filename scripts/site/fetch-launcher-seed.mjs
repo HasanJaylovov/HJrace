@@ -6,8 +6,10 @@
  * The files are the ones scripts/site/dev-content.json lists (the hosted-only RISE and LC26, which `npm run
  * fetch-dev-content` fetches for the scripts); each is fetched again into out/, over any copy the build put there. Every
  * GLB must arrive sealed (docs/HOSTED-CONTENT.md), or this fails: a plain model in the app would be as easy to copy as
- * one from the site. With the content key at hand (LIBRECORSA_CONTENT_KEY, as the export's build has it) each GLB must
- * also open with it, so the app never ships models its own build can't open.
+ * one from the site. The exception is a model made from a Creative Commons model (the LC26's body, RISE Motordrome's
+ * trees), which must arrive plain: its licence doesn't allow sealing it (PLAIN_MODELS in scripts/lib/content-seal.mjs).
+ * With the content key at hand (LIBRECORSA_CONTENT_KEY, as the export's build has it) each sealed GLB must also open
+ * with it, so the app never ships models its own build can't open.
  *
  * With no dev-content.json the repository still carries RISE and the LC26 itself, and the export already has them.
  *
@@ -16,7 +18,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { isSealed, loadContentKeys, open } from "../lib/content-seal.mjs";
+import { isSealed, loadContentKeys, open, staysPlain } from "../lib/content-seal.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const argv = process.argv.slice(2);
@@ -73,7 +75,10 @@ async function fetchOne(rel) {
       await new Promise((r) => setTimeout(r, 1000 * attempt));
     }
   }
-  if (rel.toLowerCase().endsWith(".glb")) {
+  if (rel.toLowerCase().endsWith(".glb") && staysPlain(rel)) {
+    if (isSealed(body)) throw new Error(`${rel}: made from a Creative Commons model, so it must be plain, but ${origin} serves it sealed. Upload it again (npm run upload-hosted)`);
+    if (body.subarray(0, 4).toString("latin1") !== "glTF") throw new Error(`${rel}: not a GLB`);
+  } else if (rel.toLowerCase().endsWith(".glb")) {
     if (!isSealed(body)) throw new Error(`${rel}: not sealed on ${origin}. Upload it sealed first (npm run upload-hosted, docs/HOSTED-CONTENT.md)`);
     if (keys.length) {
       let opened;
@@ -103,7 +108,7 @@ await Promise.all(
         // Awaited first: `bytes += await` would add to the total read before the wait, losing the other workers' bytes
         const n = await fetchOne(rel);
         bytes += n;
-        if (rel.toLowerCase().endsWith(".glb")) models++;
+        if (rel.toLowerCase().endsWith(".glb") && !staysPlain(rel)) models++;
       } catch (err) {
         rmSync(path.join(OUT, `${rel}.part`), { force: true });
         failed.push(err instanceof Error ? err.message : String(err));

@@ -34,6 +34,25 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
 /** The key file a maintainer may keep at the repository's root instead of the environment variable (gitignored) */
 export const DEFAULT_KEY_FILE = path.join(ROOT, ".content-key");
 
+/**
+ * Hosted models that stay plain: the ones made from Creative Commons models. A CC 4.0 licence forbids putting
+ * technological measures on the licensed material when they keep people from what the licence lets them do (its
+ * section 2(a)(5)(C)), so these go up unsealed. Paths under public/: a folder (ending in "/") or one file.
+ * scripts/verify/verify-sealed-content.ts checks the list against the cars' licences (src/lib/cars/car-registry.ts).
+ */
+export const PLAIN_MODELS = [
+  "cars/f12026/", // LC26 Prototype: Qvist Designs' body and DeX's steering wheel, CC BY 4.0
+  "cars/lc-lmdh/", // LC-LMDH: kilianhoffmann13's body, CC BY 4.0
+  "cars/amg-gt3-evo/", // Mercedes-AMG GT3 Evo: Vecarz, CC BY-NC-SA 4.0
+  "cars/bmw-m4-gt3/", // BMW M4 GT3 Evo: Ddiaz Design, CC BY-NC-SA 4.0
+  "tracks/rwanda_official/scenery/foliage.glb", // RISE Motordrome's trees: evolveduk and Natural_Disbuster, CC BY 4.0
+];
+
+/** Whether a hosted model (its path under public/, with forward slashes) goes up plain: see PLAIN_MODELS */
+export function staysPlain(key) {
+  return PLAIN_MODELS.some((p) => (p.endsWith("/") ? key.startsWith(p) : key === p));
+}
+
 /** Whether these bytes are a sealed container (by its magic) */
 export function isSealed(bytes) {
   return bytes.length >= SEAL_HEADER_BYTES + SEAL_TAG_BYTES && SEAL_MAGIC.equals(bytes.subarray(0, 4));

@@ -10,6 +10,7 @@
  *
  * The folders only name the models: every *.glb under them is looked up at the same path on the site. One the site
  * doesn't have is skipped, and one that is sealed already is left as it is, so a cut-off run can simply be run again.
+ * Models made from Creative Commons models are never sealed (PLAIN_MODELS in scripts/lib/content-seal.mjs).
  * The key comes from LIBRECORSA_CONTENT_KEY, the file LIBRECORSA_CONTENT_KEY_FILE names, or `.content-key` at the
  * repository's root (scripts/lib/content-seal.mjs). Needs `wrangler login` (or CLOUDFLARE_API_TOKEN).
  *
@@ -20,7 +21,7 @@ import { mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from "node:
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { isSealed, loadContentKeys, open, seal } from "../lib/content-seal.mjs";
+import { isSealed, loadContentKeys, open, seal, staysPlain } from "../lib/content-seal.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const PUBLIC = path.join(ROOT, "public");
@@ -64,10 +65,14 @@ if (tracked.status !== 0) {
 }
 const inRepo = new Set(tracked.stdout.split("\0").filter(Boolean).map((f) => f.replace(/^public\//, "")));
 const named = [...found].map((f) => path.relative(PUBLIC, f).split(path.sep).join("/")).sort();
-const keysToSeal = named.filter((k) => !inRepo.has(k));
+const hosted = named.filter((k) => !inRepo.has(k));
+// Made from Creative Commons models: their licences don't allow sealing them
+const keysToSeal = hosted.filter((k) => !staysPlain(k));
+const leftPlain = hosted.length - keysToSeal.length;
 console.log(
   `${keysToSeal.length} hosted model(s) named` +
-    (named.length > keysToSeal.length ? ` (${named.length - keysToSeal.length} in the repository left out)` : "") +
+    (named.length > hosted.length ? ` (${named.length - hosted.length} in the repository left out)` : "") +
+    (leftPlain ? ` (${leftPlain} made from Creative Commons models left plain)` : "") +
     `; fetching each from ${ORIGIN}${dryRun ? " (dry run: nothing is sealed or uploaded)" : ""}`
 );
 
