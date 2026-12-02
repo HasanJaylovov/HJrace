@@ -21,6 +21,11 @@ export interface TimeTrialLock {
   aero: boolean;
   /** The time of day is the week's, its clock stood still (`TimeTrialRules.timeOfDay`) */
   timeOfDay: boolean;
+  /**
+   * Held by a race run on the car's own setup rather than by a time trial (race-fixed-setup.ts `raceSetupLock`): the
+   * setup and aero package only, the tyre choice free
+   */
+  race?: true;
 }
 
 /**
