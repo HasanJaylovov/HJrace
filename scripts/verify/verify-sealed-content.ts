@@ -22,9 +22,9 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import * as THREE from "three";
 import type { GLTFParser } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { CARS } from "../../src/lib/cars/car-registry";
+import { anyCarById, BUILT_IN_CAR_IDS, type CarDefinition, type CarId } from "../../src/lib/cars/car-registry";
 import { maskContentKeys, unmaskContentKeys } from "../../src/lib/content-key-mask";
-import { REPO_CAR_IDS } from "../../src/lib/hosted-content";
+import { carListed, REPO_CAR_IDS } from "../../src/lib/hosted-content";
 import { importContentKeys, isSealed, openSealed, SealedContentError, type SealedProblem } from "../../src/lib/sealed-content";
 // The Node side, as upload-hosted.mjs uses it
 import * as node from "../lib/content-seal.mjs";
@@ -215,10 +215,12 @@ async function main(): Promise<void> {
 
   // 7. Models made from Creative Commons models stay plain: a CC 4.0 licence doesn't allow sealing them
   // A car without its own model wears the LC26's body, or the LC25's (as drive-session.ts picks it)
-  const modelOf = (car: (typeof CARS)[number]): string =>
+  const modelOf = (car: CarDefinition): string =>
     (car.modelUrl ?? (car.physics === "lc25" ? "/cars/lc25/model/lc25.glb" : "/cars/f12026/model/f12026.glb")).replace(/^\//, "");
   const ccFolders = new Set<string>();
-  for (const car of CARS) {
+  // Every car this copy lists, the previews the menus leave out among them: a preview's model goes up like any other
+  const cars = [...BUILT_IN_CAR_IDS].map((id) => anyCarById(id as CarId)).filter((c): c is CarDefinition => !!c && carListed(c.id));
+  for (const car of cars) {
     if (car.mod || REPO_CAR_IDS.has(car.id)) continue;
     const model = modelOf(car);
     const cc = [car.credit.license, car.modelSource?.license].some((l) => l?.startsWith("CC BY"));
