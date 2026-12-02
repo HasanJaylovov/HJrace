@@ -24,7 +24,8 @@ What the files hold, as read here (every offset inside a GMT counts from its byt
   texture) has its name at 0, its flags at 64 (bit 0x20: alpha tested) and its texture count at 968; the first
   texture is the diffuse map.
 - the waypoints: `wp_pos`, `wp_perp` (the road's sideways direction) and `wp_width` (left, right) per waypoint,
-  `wp_branchID` (0 the lap, 1 the pit lane) and `WP_PTRS` (previous, next); the `[GRID]` section's car positions.
+  `wp_branchID` (0 the lap, 1 the pit lane) and `WP_PTRS` (previous, next); the `[GRID]` section's car positions and
+  the `[PITS]` section's stalls (`PitPos`, one a team; `GarPos` are the garage spots behind them).
 
 rFactor is left-handed (x right, y up, z forward, front faces wound clockwise); glTF is right-handed, so every
 position, normal and waypoint is mirrored in z and the triangles keep their order, which then faces the right way.
@@ -47,6 +48,7 @@ import sys
 
 import numpy as np
 from PIL import Image
+from scipy import ndimage
 from scipy.spatial import cKDTree
 
 Image.MAX_IMAGE_PIXELS = None
@@ -110,6 +112,10 @@ PIT_HALF_M = 7.0
 # Paint within this distance of the lap's middle (m) lies on the road
 PAINT_ON_LAP_M = 5.5
 PIT_MARGIN_M = 2.0
+# The pit lane's waypoints are smoothed over this many either side (a Gaussian's sigma) before the path through them:
+# at Valencia it keeps the lane within 1.6 m of them, and the path into the pit box takes the pit entry's hairpin
+# without an elbow
+PIT_SMOOTH_WAYPOINTS = 1.5
 # Textures this small, or this even, are flat colours (rFactor's BLANK_r_g_b maps)
 FLAT_MAX_PX = 16
 FLAT_MAX_STD = 3.0
@@ -187,17 +193,50 @@ def vec(s):
 
 
 def read_aiw(path):
-    """The waypoints [{pos, perp, width, branch, prev, next}] (rFactor's frame) and the grid's car positions"""
+    """The waypoints [{pos, perp, width, branch, prev, next}] (rFactor's frame), the grid's car positions and the
+    teams' pit stalls (where a car stops for service, in team order)"""
     text = open(path, 'rb').read().decode('latin-1')
     m = re.search(r'^\[GRID\](.*?)^\[', text, re.M | re.S)
     grid = [vec(p) for p in re.findall(r'GridIndex=\d+\s*Pos=\(([^)]*)\)', m.group(1))] if m else []
+    m = re.search(r'^\[PITS\](.*?)^\[', text, re.M | re.S)
+    stalls = [vec(p) for p in re.findall(r'PitPos=\(([^)]*)\)', m.group(1))] if m else []
     wps = []
     for chunk in text.split('wp_pos=')[1:]:
         f = dict(re.findall(r'^(\w+)=\(([^)]*)\)', 'wp_pos=' + chunk, re.M))
         ptrs = [int(float(x)) for x in f['WP_PTRS'].split(',')]
         wps.append({'pos': vec(f['wp_pos']), 'perp': vec(f['wp_perp']), 'width': vec(f['wp_width']),
                     'branch': int(f['wp_branchID']), 'prev': ptrs[0], 'next': ptrs[1]})
-    return wps, grid
+    return wps, grid, stalls
+
+
+def spline(P, step=1.0):
+    """A smooth path through the points (centripetal Catmull-Rom, ends kept), a point about every `step` metres: the
+    pit lane's waypoints are 5 m apart, a corner of the lane round a hairpin otherwise"""
+    P = np.asarray(P, dtype=np.float64)
+    Q = np.vstack([2 * P[0] - P[1], P, 2 * P[-1] - P[-2]])
+    out = [P[0]]
+    for i in range(1, len(Q) - 2):
+        p0, p1, p2, p3 = Q[i - 1], Q[i], Q[i + 1], Q[i + 2]
+        t1 = np.linalg.norm(p1 - p0) ** 0.5
+        t2 = t1 + np.linalg.norm(p2 - p1) ** 0.5
+        t3 = t2 + np.linalg.norm(p3 - p2) ** 0.5
+        n = max(1, int(np.ceil(np.linalg.norm(p2 - p1) / step)))
+        for t in np.linspace(t1, t2, n + 1)[1:]:
+            a1 = ((t1 - t) * p0 + t * p1) / t1
+            a2 = ((t2 - t) * p1 + (t - t1) * p2) / (t2 - t1)
+            a3 = ((t3 - t) * p2 + (t - t2) * p3) / (t3 - t2)
+            b1 = ((t2 - t) * a1 + t * a2) / t2
+            b2 = ((t3 - t) * a2 + (t - t1) * a3) / (t3 - t1)
+            out.append(((t2 - t) * b1 + (t - t1) * b2) / (t2 - t1))
+    return np.array(out)
+
+
+def pit_path(P, sigma=PIT_SMOOTH_WAYPOINTS):
+    """The pit lane's middle for the game: a smooth path through its waypoints smoothed a little first, the ends kept
+    (the AI's waypoints jog by a metre or so, which the path into a pit box would show as an elbow)"""
+    Q = ndimage.gaussian_filter1d(np.asarray(P, dtype=np.float64), sigma, axis=0, mode='nearest')
+    Q[0], Q[-1] = P[0], P[-1]
+    return spline(Q)
 
 
 def chain(wps, branch):
@@ -452,7 +491,7 @@ def build(tid, src, out_dir):
         return False
 
     # the lap and the pit lane from the waypoints
-    wps, grid = read_aiw(os.path.join(folder, cfg['layout'] + '.aiw'))
+    wps, grid, stalls = read_aiw(os.path.join(folder, cfg['layout'] + '.aiw'))
     lap, closed = chain(wps, 0)
     if not closed:
         raise SystemExit('the waypoints of branch 0 do not close into a lap')
@@ -592,7 +631,7 @@ def build(tid, src, out_dir):
     # the lap, the pit lane and the start
     glb.line('Track_Centreline', C, True)
     if PP is not None:
-        glb.line('Track_PitLane', PP, False)
+        glb.line('Track_PitLane', pit_path(PP), False)
 
     # the start line: the painted line (`startLineTexture`) on the lap, else the first waypoint
     start = C[0]
@@ -633,11 +672,14 @@ def build(tid, src, out_dir):
         boxes.append([[round(float(v), 3) for v in pt] for pt in (front - r, front + r, back + r, back - r)])
     if boxes:
         settings['gridBoxes'] = boxes
+    # the pit boxes: the teams' stalls, which team-mates share
+    if stalls:
+        settings['pitBoxes'] = [[round(float(v), 3) for v in p * (1, 1, -1)] for p in stalls]
     out_json = os.path.join(out_dir, f'{tid}.json')
     with open(out_json, 'w', encoding='utf-8') as f:
         json.dump(settings, f, indent=2, ensure_ascii=False)
         f.write('\n')
-    log(f'  wrote {out_json} ({len(boxes)} grid boxes)')
+    log(f'  wrote {out_json} ({len(boxes)} grid boxes, {len(stalls)} pit boxes)')
 
 
 def main():
