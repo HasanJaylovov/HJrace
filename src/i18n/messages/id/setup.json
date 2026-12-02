@@ -311,6 +311,12 @@
     "driving": "Menggerakkan {device} melalui bridge.",
     "waiting": "Terhubung, menunggu setir."
   },
+  "ffbBrowser": {
+    "state": "Tanpa force feedback",
+    "noWebHid": "Force feedback butuh Chrome atau Edge di komputer. Browser ini tidak bisa mengirim gaya ke setir, tetapi kemudi dan pedal tetap berfungsi.",
+    "noWebHidNamed": "Force feedback butuh Chrome atau Edge di komputer. {browser} tidak bisa mengirim gaya ke setir, tetapi kemudi dan pedal tetap berfungsi.",
+    "insecure": "Force feedback butuh halaman aman: buka game lewat https atau di localhost, di Chrome atau Edge. Kemudi dan pedal tetap berfungsi."
+  },
   "browserFfb": {
     "connected": "Terhubung",
     "driving": "Menggerakkan {device} dari browser.",

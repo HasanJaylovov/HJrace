@@ -1131,6 +1131,13 @@
     "pair": "اقتران",
     "dismiss": "إغلاق"
   },
+  "ffbBrowserNotice": {
+    "label": "ردود فعل القوة",
+    "text": "<b>لا توجد ردود فعل قوة في هذا المتصفح</b> · المقود يوجّه السيارة، لكن القوى تحتاج إلى Chrome أو Edge على حاسوب.",
+    "textNamed": "<b>لا توجد ردود فعل قوة في {browser}</b> · المقود يوجّه السيارة، لكن القوى تحتاج إلى Chrome أو Edge على حاسوب.",
+    "textInsecure": "<b>لا توجد ردود فعل قوة في هذه الصفحة</b> · المقود يوجّه السيارة، لكن القوى تحتاج إلى صفحة آمنة (https أو localhost) في Chrome أو Edge.",
+    "dismiss": "حسنًا"
+  },
   "overheadNameplates": {
     "fastestLap": "FL",
     "rank": "P{rank}"

@@ -311,6 +311,12 @@
     "driving": "正通过 bridge 驱动 {device}。",
     "waiting": "已连接，正在等待方向盘。"
   },
+  "ffbBrowser": {
+    "state": "无力反馈",
+    "noWebHid": "力反馈需要电脑上的 Chrome 或 Edge。此浏览器无法向方向盘发送力，但转向和踏板仍可使用。",
+    "noWebHidNamed": "力反馈需要电脑上的 Chrome 或 Edge。{browser} 无法向方向盘发送力，但转向和踏板仍可使用。",
+    "insecure": "力反馈需要安全页面：请在 Chrome 或 Edge 中通过 https 或 localhost 打开游戏。转向和踏板仍可使用。"
+  },
   "browserFfb": {
     "connected": "已连接",
     "driving": "正由浏览器直接驱动 {device}。",
