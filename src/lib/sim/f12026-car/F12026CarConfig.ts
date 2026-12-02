@@ -1311,6 +1311,11 @@ export interface TyresThermalPatchData {
   /** Share of the rolling (hysteresis) heat made in the bulk rather than the liner; default 0.6 */
   rollingHeatToSubsurface?: number;
   /**
+   * Optional override for dry-road viscoelastic overheating sensitivity (0 = off, ~1.0 = racing slick, ~0.5 = street).
+   * Absent: derived from the compound's grip level, thermal mass, and rain traits (`dryOverheatSensitivityForCompound`)
+   */
+  dryOverheatSensitivity?: number;
+  /**
    * The wheel rim and the inflation gas (`RimGasCavityThermalData`): the gas warmed by the carcass liner and by the rim
    * the brake disc heats. Absent (or any value absent): typical 18" racing-wheel values
    */

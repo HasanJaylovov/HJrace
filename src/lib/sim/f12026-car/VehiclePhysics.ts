@@ -105,6 +105,11 @@ import { FULL_REALISM, realismThermalGrip, type SimRealismFlags } from '../sim-r
 import { surfaceDragN } from '../track-surfaces';
 import { createKerbHitState, kerbHitLevel, stepKerbHit, type KerbHitState } from '../kerb-hits';
 import {
+  dryOverheatSensitivityForCompound,
+  evaluateDryOverheatGrip,
+  stepBandFlashTemps,
+} from './tyre-flash-thermal';
+import {
   type AeroRideHeightMap,
   type AxleSuspensionData,
   type BrakesData,
@@ -572,10 +577,14 @@ export interface WheelState {
   slipVelX: number;
   /** Tread surface temperature (°C): the bands' surfaces weighted by contact pressure (derived, see `bandTempsC`) */
   surfaceTempC: number;
+  /** Contact-skin flash temperature excess above `surfaceTempC` (°C, weighted by `bandLoadShares`) */
+  flashTempC: number;
   /** Carcass (core) temperature (°C): the bands' mean core; inflation gas, carcass stiffness (derived) */
   coreTempC: number;
   /** Inner, Middle, Outer surface band temperatures (°C): the tread surface nodes (flash heat, the road's touch) */
   bandTempsC: [number, number, number];
+  /** Inner, Middle, Outer contact-skin flash temperature excess (°C above `bandTempsC`) */
+  bandFlashC: [number, number, number];
   /** Inner, Middle, Outer tread-bulk temperatures (°C): the layer under the surface, where most of the grip lives */
   bandCarcassTempsC: [number, number, number];
   /** Inner, Middle, Outer carcass-liner temperatures (°C): the layer the inflation gas touches */
@@ -743,6 +752,8 @@ export interface TyreRuntime {
   brush: BrushTyre | null;
   /** Core temperatures (°C) between which the grip curve is at its peak: a brush tyre grains below, blisters above */
   peakWindowC: [number, number];
+  /** Dry-road WLF viscoelastic overheating sensitivity (0 = off, ~1 = slick, ~0.5 = street) */
+  dryOverheatSensitivity: number;
   /**
    * Size of this axle's tyre over the front's (tread width × radius): the compound's heat capacities and cooling are
    * stated for the front tyre, and a wider rear holds and sheds heat in proportion
@@ -1042,6 +1053,7 @@ export function createTyreRuntime(compound: TyresCompoundData, rear = false): Ty
     grain: tyreGrainThresholdsC(data.thermalData.optimalTempC),
     brush: model.curve === 'brush' ? createBrushTyre(model, Math.tan(fla * DEG2RAD), fz0) : null,
     peakWindowC: gripCurvePeakWindowC(data.thermalData.thermalPerformanceCurve),
+    dryOverheatSensitivity: dryOverheatSensitivityForCompound(data),
     thermalSize: rear ? (compound.rear.width * compound.rear.radius) / (compound.front.width * compound.front.radius) : 1,
     wearCurve: data.wear ? new Lut(data.wear.curve.map(([km, pct]) => [km, pct / 100] as const)) : null,
     wearOutKm: data.wear ? data.wear.curve[data.wear.curve.length - 1][0] : 0,
@@ -1941,8 +1953,10 @@ export class VehiclePhysics {
         vy: 0,
         slipVelX: 0,
         surfaceTempC: 70,
+        flashTempC: 0,
         coreTempC: 70,
         bandTempsC: [70, 70, 70],
+        bandFlashC: [0, 0, 0],
         bandCarcassTempsC: [70, 70, 70],
         bandCoreTempsC: [70, 70, 70],
         bandLoadShares: [1 / 3, 1 / 3, 1 / 3],
@@ -2607,8 +2621,10 @@ export class VehiclePhysics {
     return this.wheels.every(
       (w) =>
         fin(w.surfaceTempC) &&
+        fin(w.flashTempC) &&
         fin(w.coreTempC) &&
         w.bandTempsC.every(fin) &&
+        w.bandFlashC.every(fin) &&
         w.bandCarcassTempsC.every(fin) &&
         w.bandCoreTempsC.every(fin) &&
         w.circumferentialTempsC.every(fin) &&
@@ -2744,8 +2760,10 @@ export class VehiclePhysics {
       const startC = this.tyreStartTempC(t);
       w.coldPressurePsi = defaultColdPressurePsi(t);
       w.surfaceTempC = startC;
+      w.flashTempC = 0;
       w.coreTempC = startC;
       w.bandTempsC = [startC, startC, startC];
+      w.bandFlashC = [0, 0, 0];
       w.bandCarcassTempsC = [startC, startC, startC];
       w.bandCoreTempsC = [startC, startC, startC];
       // A blanket warms the tyre, and its rim and air with it; a cold tyre's are the air's
@@ -3661,7 +3679,15 @@ export class VehiclePhysics {
         const g1 = tyre.thermal.evaluate(w.bandCarcassTempsC[1] + k * (w.bandTempsC[1] - w.bandCarcassTempsC[1]));
         const g2 = tyre.thermal.evaluate(w.bandCarcassTempsC[2] + k * (w.bandTempsC[2] - w.bandCarcassTempsC[2]));
         const thermalRaw = sh[0] * g0 + sh[1] * g1 + sh[2] * g2;
-        const thermal = realismThermalGrip(thermalRaw, this.realism);
+        const dryOverheatRaw = evaluateDryOverheatGrip(
+          w.bandTempsC,
+          w.bandFlashC,
+          w.bandCarcassTempsC,
+          sh,
+          tyre.peakWindowC[1],
+          tyre.dryOverheatSensitivity
+        );
+        const thermal = realismThermalGrip(thermalRaw * dryOverheatRaw, this.realism);
         const pressureGrip = tyrePressureGrip(td.pressureData, w.pressurePsi);
         w.thermalGrip = thermal;
         // Wear, graining, blistering, dirt and flat-spots, as the LC26's tyre model (ac-tyre computeTyreForces)
@@ -5632,6 +5658,7 @@ export class VehiclePhysics {
       // temperature, graining); its carcass temperature the bulk and the liner by their heat capacity, the bands
       // averaged (the rubber behind the carcass's vertical and cornering stiffness, and the working-window checks)
       w.surfaceTempC = shares[0] * w.bandTempsC[0] + shares[1] * w.bandTempsC[1] + shares[2] * w.bandTempsC[2];
+      w.flashTempC = stepBandFlashTemps(w.bandFlashC, shares, fricIn, w.combinedSlip, v, this.wetness, size, dt);
       const linerMeanC = (w.bandCoreTempsC[0] + w.bandCoreTempsC[1] + w.bandCoreTempsC[2]) / 3;
       w.coreTempC =
         (subCap * (w.bandCarcassTempsC[0] + w.bandCarcassTempsC[1] + w.bandCarcassTempsC[2]) / 3 + coreCap * linerMeanC) /
