@@ -11,5 +11,6 @@ export type BoardKind = "lapTimes" | "timeTrials" | "hallOfFame";
 
 export const BoardKindNote: React.FC<{ kind: BoardKind; className?: string }> = ({ kind, className = "" }) => {
   const tx = useTranslations("board.kinds");
-  return <p className={`lc-hint m-0 ${className}`}>{tx(kind)}</p>;
+  // A span, so it can sit in a card's own description line (a <p>) as well as under a heading
+  return <span className={`lc-hint block ${className}`}>{tx(kind)}</span>;
 };

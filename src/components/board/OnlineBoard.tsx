@@ -609,6 +609,7 @@ export const OnlineBoard: React.FC<OnlineBoardProps> = ({
                     badges: badgesFor(fetchedBadges, me.entry.name),
                     detail: new Date(me.entry.recordedAt).toLocaleDateString(),
                     lapMs: me.entry.lapTimeMs,
+                    sectorsMs: me.entry.sectorTimesMs,
                     fastest: me.pos === 1,
                   }
                 : null
