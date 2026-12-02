@@ -1096,7 +1096,10 @@ section('KA100 kart', 'ohyeah_modular_kart_ka100', (mod) => {
     eq(`KA100 ${axle} RADIUS`, tyre.geometry.radius, t('RADIUS'));
     eq(`KA100 ${axle} RIM_RADIUS`, tyre.geometry.rimRadius, t('RIM_RADIUS'));
     eq(`KA100 ${axle} RADIUS_ANGULAR_K`, tyre.geometry.radiusGrowthPerRadS ?? NaN, t('RADIUS_ANGULAR_K') / 1000);
-    eq(`KA100 ${axle} FRICTION_LIMIT_ANGLE`, tyre.model.friction_limit_angle ?? NaN, t('FRICTION_LIMIT_ANGLE'));
+    // The data's peak slip angle sets the drive and braking peak (its slip ratio); the cornering peak is this port's
+    // own estimate (a kart slick's 7° / 6° at every load, Ka100Config)
+    const fla = Math.tan((t('FRICTION_LIMIT_ANGLE') * Math.PI) / 180);
+    eq(`KA100 ${axle} FRICTION_LIMIT_ANGLE (slip ratio)`, tyre.model.slip_ratio_limit ?? NaN, Number((fla / (1 + fla)).toFixed(3)));
     eq(`KA100 ${axle} FALLOFF_LEVEL`, tyre.model.falloff_level ?? NaN, t('FALLOFF_LEVEL'));
     eq(`KA100 ${axle} FALLOFF_SPEED`, tyre.model.falloff_slope ?? NaN, t('FALLOFF_SPEED'));
     eq(`KA100 ${axle} RELAXATION_LENGTH`, tyre.model.relaxationLengthY ?? NaN, t('RELAXATION_LENGTH'));

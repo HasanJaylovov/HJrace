@@ -7,11 +7,13 @@
  * `Source/base/data` with the KA100 Senior's `car.addon.ini`), whose physics configuration is licensed under Creative
  * Commons Attribution-NonCommercial-ShareAlike 4.0 (https://creativecommons.org/licenses/by-nc-sa/4.0/). This file, as
  * an adaptation of it, is under the same licence, not the code's. Changes: the values mapped onto this sim's model and
- * units, the frame's flex taken as one torsion spring between the front and rear structures at the author's
- * whole-frame rate, the kingpins' steering lift handed to `steerJacking`, a little vertical damping in the tyres, the
- * hubs' and axle's mass placed at their wheels (the 43 % front weight is the whole kart's, the hubs' yaw inertia added,
- * the wheels hanging no lower than the frame holds them), and the estimates this model needs that the data doesn't
- * state, each marked [est].
+ * units, the frame's flex taken as one torsion spring between the front and rear structures, stiffer than the
+ * author's whole-frame rate so the inside rear lifts at a kart's 1 g, the kingpins' steering lift handed to
+ * `steerJacking`, a little vertical damping in the tyres, the hubs' and axle's mass placed at their wheels (the 43 %
+ * front weight is the whole kart's, the hubs' yaw inertia added, the wheels hanging no lower than the frame holds
+ * them), the tyres' cornering peak set to a kart slick's 7° / 6° at every load with their grip held below 300 N, the
+ * tyres' heat and warm start set to a kart tyre's temperatures, and the estimates this model needs that the data
+ * doesn't state, each marked [est].
  *  - [spec]     taken from the mod's data (car / engine / drivetrain / suspensions / tyres / aero / brakes); the file
  *               and key are named where it helps
  *  - [derived]  computed from other values in this file
@@ -357,7 +359,19 @@ const geometry = (width: number, radius: number): TyreGeometry => ({
   radiusGrowthPerRadS: 2.5e-5,
 });
 
-/** Peak μ against load (N) [spec DY_CURVE / DX_CURVE tire_R70_*.lut]: a kart tyre's grip is high at its light loads */
+/**
+ * Peak μ against load (N) [spec DY_CURVE / DX_CURVE tire_R70_*.lut]: a kart tyre's grip is high at its light loads. Below
+ * 300 N the grip is held at its 300 N value [est]: the tables climb to μ 4 and 5 as the load goes to nothing, and a
+ * lifting inside rear kept scrubbing on a few newtons at that grip, so the axle let go of the corner in a step
+ */
+const holdBelow = (lut: LutPoints, n: number): LutPoints => {
+  const i = lut.findIndex(([x]) => x >= n);
+  const [x0, y0] = lut[i - 1];
+  const [x1, y1] = lut[i];
+  const mu = y0 + ((y1 - y0) * (n - x0)) / (x1 - x0);
+  return [[0, mu], [n, mu], ...lut.slice(lut[i][0] === n ? i + 1 : i)];
+};
+const LIGHT_LOAD_N = 300;
 const FRONT_Y: LutPoints = [[0, 4], [60, 4], [100, 3.259], [200, 2.261], [300, 1.923], [400, 1.75], [500, 1.643], [600, 1.57], [800, 1.471], [1000, 1.406], [1500, 1.301], [2000, 1.228], [3000, 1.118], [5000, 0.944], [10000, 0.61]];
 const FRONT_X: LutPoints = [[0, 4], [60, 4], [100, 3.364], [200, 2.369], [300, 2.033], [400, 1.863], [500, 1.758], [600, 1.687], [800, 1.593], [1000, 1.533], [1500, 1.439], [2000, 1.379], [3000, 1.292], [5000, 1.162], [10000, 0.922]];
 const REAR_Y: LutPoints = [[0, 5], [80, 5], [100, 4.593], [200, 3.086], [300, 2.579], [400, 2.322], [500, 2.165], [600, 2.058], [800, 1.919], [1000, 1.83], [1500, 1.695], [2000, 1.61], [3000, 1.492], [5000, 1.317], [10000, 0.983]];
@@ -374,7 +388,7 @@ const peakSlipRatio = (deg: number) => {
 
 /**
  * The kart's slicks [spec tyres.ini FRONT / REAR, "Hoosier R70"; MG SM2 sizes, 130 / 200 mm wide]: grip from the load
- * tables, ≈ 1.95 on the fronts and 2.25 on the rears at the static loads, peaking at 10° (front) and 8° (rear) of slip
+ * tables, ≈ 1.85 on the fronts and 2.25 on the rears at the static loads, peaking at 7° (front) and 6° (rear) of slip
  * and falling to 74 % past it
  */
 const KART_SLICK: TyresCompoundData = {
@@ -408,20 +422,22 @@ const KART_SLICK: TyresCompoundData = {
     lsExpY: 1,
     lsExpX: 1,
     Fz0: 3000,
-    dyCurve: FRONT_Y,
-    dxCurve: FRONT_X,
-    // A brush tyre on the data's shape: the peak slip angle [spec FRICTION_LIMIT_ANGLE], its growth with load (the data's
-    // FLEX_GAIN shrinks it under load) and with a soft tyre [spec FLEX_GAIN, PRESSURE_FLEX_GAIN], the combined slip's
-    // exponent [spec COMBINED_FACTOR]
+    dyCurve: holdBelow(FRONT_Y, LIGHT_LOAD_N),
+    dxCurve: holdBelow(FRONT_X, LIGHT_LOAD_N),
+    // A brush tyre on the data's shape. The peak slip angle: 7° at any load [est]. The data's 10° (8° at the rear)
+    // shrinks under load by its FLEX_GAIN about the 3000 N reference load, which at a kart's 300 to 900 N puts the peak
+    // at 15° (12°): a car tyre's, where kart slicks peak at 4 to 7° [Racecar Engineering]. Its growth with a soft tyre
+    // [spec PRESSURE_FLEX_GAIN] and the combined slip's exponent [spec COMBINED_FACTOR]
     curve: 'brush',
-    friction_limit_angle: 10,
-    peakSlipLoadGain: -0.6,
+    friction_limit_angle: 7,
+    peakSlipLoadGain: 0,
     peakSlipPressureGain: -0.15,
     combinedExponent: 2.05,
     longStiffnessMult: 1,
     speedSensitivity: 0,
     // Unused by a brush tyre (the magic-formula family's stiffness law)
     pKy2: 4,
+    // The drive and braking peak: the slip ratio of the data's 10° (8° at the rear) [spec FRICTION_LIMIT_ANGLE]
     slip_ratio_limit: peakSlipRatio(10),
     new_combined: false,
     fx_shift_SA: 0,
@@ -470,20 +486,20 @@ const KART_SLICK: TyresCompoundData = {
     optimalTempC: [85, 95],
     tread: { grainGain: 0, grainGamma: 1, blisterGain: 0, blisterGamma: 1, wearOffWithSlip: true },
     pressureHeat: { slipGain: 0.5, crownGain: 0.05 },
-    // A 1.15 kg kart tyre against a racing car's: its heat capacities a seventh of the Liana's road tyre's [est]
-    surfaceHeatCapacity: 160,
-    coreHeatCapacity: 950,
-    slipHeatShare: 0.6,
+    // The tyre's heat [est], set to what kart tyres do: from the air's temperature to ≈ 70 °C in two or three hard laps,
+    // then 75 to 85 °C (TKart, tyre makers' window). A front kart tyre's thin tread warms through quickly: its heat
+    // capacities a fourteenth of the Liana's road tyre's, most of the sliding heat kept in the rubber, and its air and
+    // road cooling scaled to its tread (about a quarter of a road car's, 0.86 m round and 0.11 m across) and its patch
+    // (about a sixth, 300 N at 16 psi)
+    surfaceHeatCapacity: 80,
+    coreHeatCapacity: 475,
+    slipHeatShare: 0.8,
     // Its rolling loss: the rolling resistance's 0.014 [spec ROLLING_RESISTANCE_0], the soft kart compound's hysteresis
     hysteresis: 0.014,
     surfaceToCore: 40,
-    // Its air and road cooling scaled to its size [est]: a front kart tyre's tread is about a quarter of a road car's
-    // (0.86 m round, 0.11 m across) and its patch about a sixth (300 N at 16 psi). On a road tyre's cooling it sat near
-    // 35 °C; with this, three minutes of hard laps bring the fronts to ≈ 58 °C and the rears to ≈ 38 °C, still short of
-    // the 75 to 85 °C kart tyres run at
-    surfaceCooling: [0.8, 0.1],
-    coreCooling: [0.6, 0.02],
-    roadConductance: 3,
+    surfaceCooling: [0.72, 0.09],
+    coreCooling: [0.54, 0.018],
+    roadConductance: 2.7,
     thermalVerticalK: -0.001,
     thermalVerticalRefC: 80,
     // A 5" magnesium wheel in the open, with no brake inside it [est]
@@ -510,6 +526,9 @@ const KART_SLICK: TyresCompoundData = {
     // 0.3 % of grip per psi off the ideal [spec PRESSURE_D_GAIN]
     pressureGripLossPerPsi: 0.003,
     coldRefC: 20,
+    // Raced without blankets: a kart's tyres reach the grid after an out lap at ≈ 60 °C [est], and on a cold start from
+    // the garage (full realism) at the air's
+    blanketC: 60,
   },
   camberData: {
     // [spec CAMBER_GAIN, DCAMBER_0, DCAMBER_1]
@@ -526,16 +545,26 @@ const KART_SLICK: TyresCompoundData = {
     modelData: {
       Dy0: 1.492,
       Dx0: 1.703,
-      dyCurve: REAR_Y,
-      dxCurve: REAR_X,
-      friction_limit_angle: 8,
-      peakSlipLoadGain: -0.5,
+      dyCurve: holdBelow(REAR_Y, LIGHT_LOAD_N),
+      dxCurve: holdBelow(REAR_X, LIGHT_LOAD_N),
+      friction_limit_angle: 6,
+      peakSlipLoadGain: 0,
       slip_ratio_limit: peakSlipRatio(8),
       relaxationLengthX: 0.08,
       relaxationLengthY: 0.08,
       rollingResistanceSpeedSq: 2e-7,
     },
     pressureData: { pressureSpringCurve: pressureSpring(REAR_TYRE_RATE, 3200) },
+    // The rear's heat [est], set to its temperature rather than its size: kart rears run ≈ 10 °C over the fronts
+    // (TKart), from the drive, the rear-only brake and the solid axle's scrub. The rear tyre here does less of that work
+    // than a real one, and on the front's values it ran 15 to 20 °C under them; with these it runs 5 to 10 °C over
+    thermalData: {
+      surfaceHeatCapacity: 24,
+      coreHeatCapacity: 142.5,
+      surfaceCooling: [0.18, 0.0225],
+      coreCooling: [0.135, 0.0045],
+      roadConductance: 0.675,
+    },
   },
 };
 
@@ -575,14 +604,16 @@ export const KA100_KART_CONFIG = {
     maxRoadWheelDeg: 70 / 2.41,
     // 12.5° of caster on a 0.13 m tyre [derived]
     ffbMechanicalTrailM: 0.029,
-    // The frame twists between its front and rear: 350 Nm/deg, the author's own figure for the whole frame
-    // [spec suspensions.ini _EXTENSION_FLEX TORSIONAL_STIFFNESS, left in the file commented out]. The hinges the data
-    // uses instead (FRONT_TORSION_0's 250 in series with FRONT_TORSION_1's 450 at each side) come to 196, and on this
-    // one-spring frame that is too soft to carry the kingpins' lift to the inside rear: the kart stays on four wheels and
-    // ploughs at 0.5 g through a 30 km/h hairpin even at full lock. At 350 it lifts the wheel and holds 1.1 to 1.5 g.
-    // The twist's damping [spec FRONT_DAMPER_0 150 N·s/m at 0.5 m]. The front structure's share of the roll inertia:
-    // its 35 kg of 161 [spec BODY_1_MASS, BODY_3_MASS], at the solver's floor [est]
-    chassisTorsion: { torsionalStiffnessNmPerDeg: 350, torsionalDampingNmsPerDeg: 0.65, frontRollInertiaShare: 0.2, maxTwistDeg: 6 },
+    // The frame twists between its front and rear. The author's own figure for the whole frame is 350 Nm/deg
+    // [spec suspensions.ini _EXTENSION_FLEX TORSIONAL_STIFFNESS, left in the file commented out]; the hinges the data
+    // uses instead (FRONT_TORSION_0's 250 in series with FRONT_TORSION_1's 450 at each side) come to 196. On this
+    // one-spring frame both are too soft to carry the kingpins' lift to the inside rear in time: at 196 the kart ploughs
+    // at 0.5 g through a 30 km/h hairpin at full lock, and at 350 it lifts only past ≈ 1.2 g, with its fronts already at
+    // their peak, so a driver who keeps them there never gets it off four wheels. At 500 [est] it lifts at ≈ 1 g, where
+    // a sprint kart does (0.8 to 1.2 g), and holds 1.6 g on three wheels. The twist's damping [spec FRONT_DAMPER_0
+    // 150 N·s/m at 0.5 m]. The front structure's share of the roll inertia: its 35 kg of 161 [spec BODY_1_MASS,
+    // BODY_3_MASS], at the solver's floor [est]
+    chassisTorsion: { torsionalStiffnessNmPerDeg: 500, torsionalDampingNmsPerDeg: 0.65, frontRollInertiaShare: 0.2, maxTwistDeg: 6 },
   },
   engine: ENGINE,
   ers: ERS,

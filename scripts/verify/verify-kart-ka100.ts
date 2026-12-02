@@ -95,34 +95,30 @@ console.log('\n== Launch and top speed');
 }
 
 console.log('\n== Braking on the rear axle');
-// No ABS on a kart: at the threshold (0.9) it stops straight; a full pedal locks the axle, and a locked rear axle has
-// no grip left to hold the kart straight (the realism levels below pro add ABS)
-for (const pedal of [0.6, 0.9, 1]) {
+// No ABS on a kart. On tyres at their 60 °C start the brake can't lock the rears, and it stops straight at any pedal (on
+// cold tyres a full pedal locks the axle, and a locked solid axle swaps ends)
+for (const pedal of [0.6, 1]) {
   const car = makeCar();
   car.reset(0, 0, 0, 80 / 3.6);
   run(car, 0.5, () => ({ throttle: 0.6, brake: 0, steer: 0 }));
   const z0 = car.position.z;
   let t = 0;
   let maxYaw = 0;
-  let lockedS = 0;
   for (; t < 10 && car.velocity.length() > 0.5; t += DT) {
     car.step(DT, { throttle: 0, brake: pedal, steer: 0 });
     maxYaw = Math.max(maxYaw, Math.abs(car.angularVelocity.y));
-    if (car.velocity.length() > 2 && car.wheels[2].slipRatio < -0.9) lockedS += DT;
   }
   const dist = car.position.z - z0;
-  if (pedal === 1) {
-    check('Full pedal: locks the rear axle', lockedS > 0.3, `locked ${fmt(lockedS)} s`);
-    continue;
-  }
   check(`Pedal ${pedal}: stops straight from 80 km/h`, maxYaw < 0.2, `${fmt(dist, 1)} m in ${fmt(t)} s, yaw rate ≤ ${fmt(maxYaw, 3)} rad/s`);
-  if (pedal === 0.9) check('Threshold braking: 80 → 0 in 28–40 m', dist > 28 && dist < 40, `${fmt(dist, 1)} m`);
+  if (pedal === 1) check('Full pedal: 80 → 0 in 28–40 m', dist > 28 && dist < 40, `${fmt(dist, 1)} m`);
 }
 
 console.log('\n== A driver holding a corner');
-// A yaw-rate loop on the steering (the way a driver or the autopilot holds a radius) at a steady speed, asking for
-// 1.1 g; the kart has to lift its inside rear to give it
-for (const kmh of [30, 60]) {
+// A yaw-rate loop on the steering (the way a driver or the autopilot holds a radius) at a steady speed. On four wheels
+// the solid axle scrubs and the kart pushes; past ≈ 1.2 g the frame's twist lifts the inside rear and it holds a sprint
+// kart's 1.5 g and more on three wheels. At 60 km/h, 1.1 g takes ≈ 7° of lock, short of the 10–20° that lifts a kart by
+// its steering, so the load transfer alone leaves the inside rear light there
+for (const [kmh, g, rear] of [[30, 1.4, 'up'], [60, 1.1, 'light']] as const) {
   const car = makeCar();
   const vs = kmh / 3.6;
   car.reset(0, 0, 0, vs);
@@ -134,7 +130,7 @@ for (const kmh of [30, 60]) {
   let insideRearN = 0;
   for (let t = 0; t < 8; t += DT) {
     const v = car.velocity.length();
-    const target = Math.min(1.1, 0.3 + t * 0.3);
+    const target = Math.min(g, 0.3 + t * 0.3);
     const e = (target * 9.81) / Math.max(1, v) + car.angularVelocity.y;
     integ = Math.max(-1, Math.min(1, integ + e * DT * 1.5));
     car.step(DT, { throttle: hold(car, vs), brake: 0, steer: Math.max(-1, Math.min(1, 0.6 * e + integ)) });
@@ -149,11 +145,38 @@ for (const kmh of [30, 60]) {
     }
   }
   const ay = ays.length ? ays.reduce((a, b) => a + b, 0) / ays.length : 0;
-  check(`${kmh} km/h: holds ≥ 1.0 g without spinning`, !spun && ay >= 1, `${fmt(ay)} g${spun ? ', spun' : ''}`);
-  // Slow and tight (≈ 15° of lock), the kingpins lift the inside rear; at 60 km/h the same 1.1 g takes ≈ 7°, short of
-  // the 10–20° that lifts a kart by its steering, so the load transfer alone leaves the inside rear light
-  if (kmh === 60) check('60 km/h: the inside rear light (≤ 40 % of its static load)', insideRearN / Math.max(1, ays.length) < 0.4 * 450, `${fmt(insideRearN / Math.max(1, ays.length), 0)} N on it, up ${fmt((100 * lifted) / Math.max(1, ays.length), 0)} % of the time`);
-  else check(`${kmh} km/h: on three wheels, the inside rear up`, lifted > ays.length * 0.5, `inside rear up ${fmt((100 * lifted) / Math.max(1, ays.length), 0)} % of the time, ${fmt(insideRearN / Math.max(1, ays.length), 0)} N on it`);
+  check(`${kmh} km/h at ${g} g: holds it without spinning`, !spun && ay >= g - 0.1, `${fmt(ay)} g${spun ? ', spun' : ''}`);
+  const rearN = insideRearN / Math.max(1, ays.length);
+  const detail = `${fmt(rearN, 0)} N on it, up ${fmt((100 * lifted) / Math.max(1, ays.length), 0)} % of the time`;
+  if (rear === 'light') check(`${kmh} km/h at ${g} g: the inside rear light (≤ 40 % of its static load)`, rearN < 0.4 * 450, detail);
+  else check(`${kmh} km/h at ${g} g: on three wheels, the inside rear up`, lifted > ays.length * 0.5, detail);
+}
+
+console.log('\n== On three wheels at a fixed lock');
+// 60 km/h at 7.5° of lock, the throttle holding the speed: the inside rear stays up and the kart holds a sprint kart's
+// 1.5 g and more, steadily (a kart that hops or chatters swings its lateral g by a tenth of a g or more)
+{
+  const car = makeCar();
+  const vs = 60 / 3.6;
+  car.reset(0, 0, 0, vs);
+  const max = C.chassis.maxRoadWheelDeg;
+  const ays: number[] = [];
+  let lifted = 0;
+  let spun = false;
+  for (let t = 0; t < 5.5; t += DT) {
+    car.step(DT, { throttle: hold(car, vs), brake: 0, steer: (Math.min(1, t) * 7.5) / max });
+    if (Math.abs(sideslipDeg(car)) > 15) {
+      spun = true;
+      break;
+    }
+    if (t > 2.5) {
+      ays.push(Math.abs(car.angularVelocity.y * car.velocity.length()) / 9.81);
+      if (car.wheels[3].fz < 20) lifted++;
+    }
+  }
+  const ay = ays.length ? ays.reduce((a, b) => a + b, 0) / ays.length : 0;
+  const sd = ays.length ? Math.sqrt(ays.reduce((a, b) => a + (b - ay) ** 2, 0) / ays.length) : 0;
+  check('60 km/h, 7.5° of lock: ≥ 1.5 g on three wheels, steady', !spun && ay >= 1.5 && lifted > ays.length * 0.9 && sd < 0.1, `${fmt(ay)} ± ${fmt(sd)} g, inside rear up ${fmt((100 * lifted) / Math.max(1, ays.length), 0)} %${spun ? ', spun' : ''}`);
 }
 
 console.log(failures.length ? `\n${failures.length} FAILED: ${failures.join('; ')}` : '\nAll KA100 checks passed');
