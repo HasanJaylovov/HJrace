@@ -61,6 +61,8 @@ export interface BrowserSort<T> {
 
 export interface BrowserAction {
   label: string;
+  /** A sentence above the button saying why it is off (wraps in full: a button's label is cut to one line) */
+  note?: string;
   disabled?: boolean;
   /** Already the one in use (the loaded circuit, the car driven): shown as a status with a check, not a button */
   current?: boolean;
@@ -659,7 +661,13 @@ export function ContentBrowser<T>(props: ContentBrowserProps<T>) {
                 {props.renderDetail(selected)}
               </div>
               <div className="flex shrink-0 items-center gap-2 border-t border-lc-line p-3">
-                <div data-browser-primary className="flex min-w-0 flex-1 flex-col">
+                <div data-browser-primary className="flex min-w-0 flex-1 flex-col gap-2">
+                  {action.note ? (
+                    <p dir="auto" className="lc-hint m-0 flex items-start gap-2 break-words">
+                      <Icon name="locked" size="xs" className="mt-0.5 shrink-0" />
+                      {action.note}
+                    </p>
+                  ) : null}
                   {action.current ? (
                     <div className="inline-flex h-13 items-center justify-center gap-2.5 rounded-lc-row bg-lc-titanium text-lc-fog phone:h-11">
                       <Icon name="check" className="text-lc-chalk" />

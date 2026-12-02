@@ -117,7 +117,8 @@ export const RailRow: React.FC<RailRowProps> = ({
         <Icon name={icon} size={s.icon} />
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="flex min-w-0 items-center gap-2.5">
+        {/* A badge that leaves the label no room goes under it ("Multiplayer" beside "Entered" in a long language) */}
+        <span className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
           <span className={cx("min-w-0 truncate", s.label)} title={label}>
             {label}
           </span>
