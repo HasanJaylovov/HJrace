@@ -475,6 +475,11 @@ const WARMUP_STEP_AT: Record<string, number> = { probe: 0.7, "probe's map": 0.75
  * a warm cache's draws take a fraction of it)
  */
 const AHEAD_DRAIN_SLOWER_THAN_MS = 12;
+/**
+ * How long the loading draws ahead at most (ms); links still running then are waited for without drawing. A starved
+ * machine took over 30 s to link (load average 75)
+ */
+const AHEAD_MAX_MS = 120_000;
 /** The warm-up's programs' first uses ahead of its draws: one piece's time before the page gets a frame (ms) */
 const FIRST_USES_BUDGET_MS = 24;
 /** How long the warm-up waits for the physical sky's precompute after its own work is done (ms) */
@@ -5496,11 +5501,14 @@ export class DriveSession {
           gpuDone: () => gpuLayer.finished(),
           stop: () => disposed || gpuLost || warmupSettled,
           progress: (linked, total, drawn, materials) => shaderLinks(linked + drawn, total + materials),
-          maxMs: LINK_WAIT_MAX_MS,
+          maxMs: AHEAD_MAX_MS,
           drainSlowerThanMs: AHEAD_DRAIN_SLOWER_THAN_MS,
           uploadBytes: WARMUP_UPLOAD_BYTES,
           textureBytes,
         });
+        // Still linking past that (a starved machine): waited for without drawing, as three's compileAsync did here, so
+        // the warm-up's draws never wait on a link
+        while (made.some((p) => p.isReady && !p.isReady()) && !disposed && !gpuLost && !warmupSettled) await afterPaint();
         markLoad("shaders: linked, drawn ahead", programCount());
         console.info(
           `[gpu] linked ${made.length} programs in ${res.linkedMs.toFixed(0)} ms; drawn ahead: ${res.drawn} materials (${res.drawnAfterLinks} after the links) in ${res.rounds} round(s), ` +
