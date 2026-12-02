@@ -1261,14 +1261,19 @@ const managementLuts = (m: PerformanceModeData): ManagementLuts | null => {
  * CPU levers of the AI-lite tier (`VehiclePhysics.aiLitePhysics`; the player's car never reads them). The race A/B
  * (`scripts/ai/race-ab.ts --a-levers / --b-levers`) turns them off to race the old tier against the new in one tree,
  * and `scripts/ai/ai-physics-cost.ts` times each.
+ *
+ * Off with main's AI racecraft (switchback, corridor discipline, mistakes): `kinematicsOncePerStep` and
+ * `skipRoadTexture`. With them on, LC26 Monaco races (11 AI, 12 seeds) went from 0 to 19 wall hits and 4 spins, AI laps
+ * 0.49 s slower, and race-craft's duel had a hard contact in 13 of 24 seeds against 5; with both off, 2 walls, 0 spins
+ * and 5 of 24, as without any lever.
  */
 export const AI_LITE_LEVERS = {
   /** The suspension kinematics (wishbone LUT) solved on an outer step's first substep only, the others reusing it */
-  kinematicsOncePerStep: true,
+  kinematicsOncePerStep: false,
   /** The rear axle's solve (no steer: compression and loaded radius alone) reused while those stay within 0.5 mm */
   rearKinematicsCache: true,
   /** No road micro-texture (`roadTextureHeightM`) under an AI car's tyres: the collider's own surface alone */
-  skipRoadTexture: true,
+  skipRoadTexture: false,
   /**
    * The plank's ground probed on an outer step's first substep only; the others take the height of the plane found
    * there (as an AI car's wheels already do), halving an AI car's collider queries
