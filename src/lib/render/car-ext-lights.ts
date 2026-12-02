@@ -1,7 +1,7 @@
 /**
  * Runtime controller for declarative car extension lighting:
  * - Emissive material channels (`extFx.emissives`) with per-rig material cloning, smooth lag,
- *   blink gating, adaptive ambient/headlight dimming, and AgX-safe HDR emissive scaling
+ *   blink gating, adaptive ambient/headlight dimming, and tone-mapping-safe HDR emissive scaling
  * - Dynamic lens flare sprites & strictly budgeted extra PointLights (`extFx.lights`) including
  *   mirrorX symmetry and steering-driven cornering lamps
  * - Endurance LED race-position / class / flag / flash panels (`extFx.ledPanels`)
