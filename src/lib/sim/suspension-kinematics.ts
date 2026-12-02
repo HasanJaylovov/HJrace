@@ -121,6 +121,13 @@ export interface CornerKinematicsState {
    */
   hubInboardPerBump: number;
   hubForwardPerBump: number;
+  /**
+   * How far turning the upright about its kingpin has lowered the wheel centre against the body, compared with the same
+   * travel and the wheel straight (m, + = down). Kingpin inclination lowers both front wheels as they turn; caster
+   * lowers the inside one and raises the outside one. On the road the tyre can't sink, so the body rises at that corner
+   * instead, and a stiff chassis carries the weight across its diagonal (`AxleSuspensionData.steerJacking`)
+   */
+  steerHubDropM: number;
   /** Front-view instant centre [u_inboard, v_up] from wheel center (m) */
   fvic: [number, number];
   /** Side-view pitch slope tan(theta_svic) for anti-dive / anti-squat */
@@ -648,6 +655,7 @@ export function createCornerKinematicsState(): CornerKinematicsState {
     contactForwardPerBump: 0,
     hubInboardPerBump: 0,
     hubForwardPerBump: 0,
+    steerHubDropM: 0,
     fvic: [1.6, 0.05],
     svicPitchSlope: 0,
   };
@@ -764,6 +772,7 @@ export function solveCornerKinematics3D(
   let contactForwardPerBump: number;
   let hubInboardPerBump: number;
   let hubForwardPerBump: number;
+  let steerHubDropM = 0;
 
   const levScale = hp.tieRodLeverageScale ?? hp.rackTravelPerSteerRad;
 
@@ -858,6 +867,8 @@ export function solveCornerKinematics3D(
     const wX = botX + _hub[0];
     const wY = botY + _hub[1];
     const wZ = botZ + _hub[2];
+    // The straight wheel's centre at this travel (the zero-steer closure in the LUT) against the turned one's
+    steerHubDropM = d[o0 + 29] + (d[o1 + 29] - d[o0 + 29]) * t - wY;
     const aX = _spin[0];
     const aY = _spin[1];
     const aZ = _spin[2];
@@ -935,6 +946,7 @@ export function solveCornerKinematics3D(
   out.contactForwardPerBump = contactForwardPerBump;
   out.hubInboardPerBump = hubInboardPerBump;
   out.hubForwardPerBump = hubForwardPerBump;
+  out.steerHubDropM = steerHubDropM;
   out.fvic[0] = icU;
   out.fvic[1] = icV;
   out.svicPitchSlope = lut.svicPitchSlope;

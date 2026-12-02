@@ -901,6 +901,14 @@ export interface AxleSuspensionData {
    */
   rockerProgressivityPerM?: number;
   /**
+   * Steering lifts the body (front axle only): as each upright turns about its kingpin, the wheel centre's drop that
+   * the kingpin's inclination and caster give it (`CornerKinematicsState.steerHubDropM`) goes into that corner's travel,
+   * so the corner rises on the road and the chassis carries the weight across its diagonal. A kart turns on it: with
+   * its long spindles the inside front pushes down and the inside rear wheel lifts, letting the solid axle turn.
+   * Absent: the wheel centre keeps its height as the wheel turns (every other car, whose short spindles make it small)
+   */
+  steerJacking?: boolean;
+  /**
    * 3D wishbone + steering link pickup coordinates `[x_inboard, y_up, z_fwd]` from the wheel center (m):
    * `[WBCAR_TOP_FRONT, WBCAR_TOP_REAR, WBCAR_BOTTOM_FRONT, WBCAR_BOTTOM_REAR, WBTYRE_TOP, WBTYRE_BOTTOM, WBCAR_STEER?, WBTYRE_STEER?]`
    */

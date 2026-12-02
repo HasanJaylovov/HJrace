@@ -1679,6 +1679,8 @@ export class VehiclePhysics {
    */
   public tyreBlankets: boolean | null = null;
   private chassisTwistVelRadS = 0;
+  /** The front axle's steering lifts the body (`AxleSuspensionData.steerJacking`) */
+  private readonly frontSteerJacking: boolean;
   /** Torsion stiffness (Nm/rad), damping (Nms/rad), front roll-inertia share and twist limit (rad); stiffness 0 = rigid */
   private readonly torsionK: number;
   private readonly torsionC: number;
@@ -1775,6 +1777,7 @@ export class VehiclePhysics {
     // Body axes: X = left (pitch), Y = up (yaw), Z = forward (roll)
     this.dryInertiaBody = new THREE.Vector3(ch.inertia.pitch, ch.inertia.yaw, ch.inertia.roll);
     this.inertiaBody = this.dryInertiaBody.clone();
+    this.frontSteerJacking = cfg.suspensions.front.steerJacking === true;
     const tor = ch.chassisTorsion;
     this.torsionK = tor ? tor.torsionalStiffnessNmPerDeg * RAD2DEG : 0;
     this.torsionC = tor ? tor.torsionalDampingNmsPerDeg * RAD2DEG : 0;
@@ -3454,6 +3457,9 @@ export class VehiclePhysics {
         w.contactY = planeY;
       }
       w.compression = w.staticHubDist - (w.hardpointWorld.y - w.hubY) / upY;
+      // The upright turned about its kingpin holds the wheel centre lower (or higher) against the body: that much more
+      // travel at this corner, from the last sub-step's solve
+      if (this.frontSteerJacking && w.isFront) w.compression += (w.isLeft ? this.frontKin.left : this.frontKin.right).steerHubDropM;
       w.compressionVel = (w.hubVy - w.hardpointVel.y) / upY;
     }
 
