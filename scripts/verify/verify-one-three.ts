@@ -103,7 +103,12 @@ try {
 }
 
 // 2. This checkout: the aliases point at files that exist, and the game and the libraries that import three get the
-//    same files through them
+//    same files through them. The config also names a `turbopack` config: with a `webpack` one alone, Next 16 stops a
+//    default (Turbopack) `next build`, which is what CI and the deploy run
+delete require.cache[require.resolve(configPath)];
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const rawConfig = require(configPath).default as { webpack?: unknown; turbopack?: unknown };
+check('a webpack config comes with a turbopack config (CI builds with Turbopack)', !rawConfig.webpack || Boolean(rawConfig.turbopack));
 const aliases = aliasesFrom(repo);
 for (const [key, target] of Object.entries(aliases)) {
   if (!key.startsWith('three')) continue;
