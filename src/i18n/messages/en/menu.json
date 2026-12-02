@@ -152,6 +152,8 @@
     "label": "Cars",
     "searchPlaceholder": "Cars, classes, years",
     "lobbyLockedTo": "Lobby locked to {rule}",
+    "locked": "Locked",
+    "leaveRaceForCar": "Your scheduled race runs the {car}. Leave the race to drive another car",
     "lobbyRestrictedBanner": "Lobby restricted to {rule}",
     "show": "Show",
     "showAll": "All cars",

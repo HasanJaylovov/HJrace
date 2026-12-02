@@ -179,6 +179,8 @@ export interface SimulatorCar {
   autoGearbox: boolean;
   /** Automatic clutch & anti-stall (default true); false with manual gears enables bite point, clutch slip and stalls */
   autoClutch: boolean;
+  /** Put down at rest, the car stands in Neutral with its engine running (neutral-spawn.ts); absent: always first */
+  restInNeutral?: boolean;
   /** Keyboard and controller steering assist (its settings follow the player's tuning) and what steered last */
   readonly steeringAssist: { settings: SteeringAssistSettings; readonly source: SteeringSource | null };
   autoXMode: boolean;

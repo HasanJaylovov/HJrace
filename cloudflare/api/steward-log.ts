@@ -13,7 +13,7 @@ import type { D1Database } from "./types";
 type Answer = { status: number; body: unknown };
 const fail = (error: string, status = 400): Answer => ({ status, body: { ok: false, error } });
 
-export const RACE_ID_RE = /^open-\d{10,16}-\d{1,9}$/;
+export const RACE_ID_RE = /^open-\d{10,16}-\d{1,9}(?:-s\d{1,2})?$/;
 const KINDS = ["contact", "wrong_way", "blocking", "weaving"] as const;
 const REVIEWS = ["agree", "disagree"] as const;
 const DAY_MS = 86_400_000;

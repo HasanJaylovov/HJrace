@@ -1375,6 +1375,7 @@ export const TitleMenu: React.FC<TitleMenuProps> = (props) => {
                       library={props.library}
                       lockedReason={carLocked ? t("carFixed") : undefined}
                       lobbyRestriction={lobbyCarRestriction}
+                      raceEntered={props.races?.entry.state === "joined"}
                     />
                   ) : null}
                   {panel === "garage" ? (

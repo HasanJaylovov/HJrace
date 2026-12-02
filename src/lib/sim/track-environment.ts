@@ -52,6 +52,8 @@ export class TrackEnvironment {
   private lowGripDeclared = false;
   /** True until the first update of a session: the AI cars start on the right tyres */
   private freshSession = true;
+  /** Restarts of the weather so far (`weatherRestarts`) */
+  private restarts = 0;
   /** Simulation realism for every car on the track (the player's choice applies to the AI field too) */
   private realism: Readonly<SimRealismFlags> = FULL_REALISM;
   private readonly realismApplied = new WeakMap<SimulatorCar, Readonly<SimRealismFlags>>();
@@ -81,6 +83,15 @@ export class TrackEnvironment {
     this.trackEvolution.baseTrackTempC = this.weather.trackTempC;
     this.freshSession = true;
     this.lowGripDeclared = false;
+    this.restarts++;
+  }
+
+  /**
+   * Counts the weather's restarts (a new session, new conditions, a host's other conditions): what follows the weather
+   * on its own clock (the water on the windscreen, the wipers) starts over when it changes
+   */
+  public get weatherRestarts(): number {
+    return this.restarts;
   }
 
   /** Race control's Low Grip Conditions now (FIA 2026 F1 Section B1.5.11) */

@@ -76,6 +76,16 @@ export function pullsAway(inGear: boolean, clutch: number, throttle: number): bo
 }
 
 /**
+ * Whether a car held on the grid may go: since the hold armed, its driver has had the clutch in or been off the
+ * throttle at least once (`wasReady`: the step before's answer, false as the hold arms). Until then the car is kept on
+ * its spot whatever the pedals say, so a driver already on the throttle with the clutch out as the lights' sequence
+ * arms does not leave with the first light (playtest 2 Dec 2026, #8): going takes a release
+ */
+export function readyOnGrid(wasReady: boolean, clutch: number, throttle: number): boolean {
+  return wasReady || !pullsAway(true, clutch, throttle);
+}
+
+/**
  * Whether a car held on the grid is kept on its spot this step: standing, and not being driven away. A car that has
  * gone early is the driver's from then on: a lift does not stop it dead
  */

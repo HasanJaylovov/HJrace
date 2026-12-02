@@ -42,7 +42,8 @@ import {
 } from "@/lib/sim/multiplayer-sync";
 import { boardStateOf, watchOnlineConfig, type BoardState } from "@/lib/net/online-config";
 import type { ScheduledRaceInfo } from "@/lib/net/race-results";
-import { DEFAULT_RACE_SLOT_S } from "@/lib/net/race-schedule";
+import { DEFAULT_RACE_SLOT_S, RACE_COUNTDOWN_MS } from "@/lib/net/race-schedule";
+import { RaceRulesBanner } from "@/components/hud/RaceRulesBadges";
 import { weeklyRaceTerms } from "@/lib/sim/session-race-setup";
 import { MultiplayerRace } from "@/lib/sim/race-session";
 import { GhostPlayer } from "@/lib/sim/lap-recorder";
@@ -81,7 +82,8 @@ import {
 } from "@/lib/net/weekly-challenge";
 import { countUsageLap, useUsageCounter } from "@/lib/net/use-usage-counter"; // polish:E
 import { timeTrialRulesFor, type TimeTrialRules } from "@/lib/sim/time-trial";
-import { holdTimeTrialSettings, timeTrialConditions, timeTrialLockOf } from "@/lib/sim/time-trial-lock";
+import { holdTimeTrialSettings, timeTrialLockOf } from "@/lib/sim/time-trial-lock";
+import { enterRaceConditions, scheduledRaceRules, withTrialRules, type RaceRulesSummary } from "@/lib/sim/race-entry";
 import { challengeTarget, type ChallengeTarget } from "@/lib/net/challenge-target";
 import { targetAfterUpload, trialLapMiss, trialUploadOf, type TrialUploadState } from "@/lib/net/challenge-upload";
 import { flyingLapKeyLabel } from "@/lib/input/flying-lap-key";
@@ -230,6 +232,8 @@ let pendingQualifying: { id: string; trackId: string } | null = null;
  * whether as a race against the AI (a scheduled race nobody else entered) rather than practice
  */
 let pendingChallenge: { id: string; race: RaceSpec | null } | null = null;
+/** The grid's rules banner stays at least this long (ms), however late the car got to the grid */
+const GRID_RULES_MIN_MS = 6000;
 /**
  * The player's own assists, realism and weather while a challenge, a scheduled race or a career round has its own in
  * their place: put back when they leave the car for the menus. (Outside the component: going to the week's circuit
@@ -482,6 +486,25 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     const timer = window.setTimeout(() => setMpCarNotice(null), 4500);
     return () => window.clearTimeout(timer);
   }, [mpCarNotice]);
+  /** A scheduled race's rules, in a banner from the grid until its lights (playtest #7) */
+  const [gridRules, setGridRules] = useState<{ seq: number; rules: RaceRulesSummary; untilMs: number } | null>(null);
+  useEffect(() => {
+    if (!gridRules) return;
+    const timer = window.setTimeout(() => setGridRules(null), Math.max(0, gridRules.untilMs - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [gridRules]);
+  useEffect(() => {
+    if (raceKind !== "mp") setGridRules(null);
+  }, [raceKind]);
+  // A time trial ends when a multiplayer race or its car takes over: its fuel and the trial's own dials go with it, and
+  // the player's garage setup comes back. Said plainly, so the 22 kg of a race's fuel is no surprise (playtest #7)
+  const trialBeforeRef = useRef(timeTrial);
+  useEffect(() => {
+    const was = trialBeforeRef.current;
+    trialBeforeRef.current = timeTrial;
+    const mp = getMultiplayerManager();
+    if (was && !timeTrial && (mp.inScheduledRace || mp.lobby)) showMpCarNotice(tr("game.simulator.trialEndedForRace"));
+  }, [timeTrial, showMpCarNotice]);
   /** The results card was closed for this race */
   const [resultsClosed, setResultsClosed] = useState(false);
   /** Incremented whenever a fresh session or race begins so HUD lap counters reset cleanly to Lap 1 */
@@ -1246,18 +1269,38 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
    */
   const applyTrialRules = useCallback((trial: Pick<TimeTrialEvent, "assists" | "realism">, trialRules?: TimeTrialRules | null) => {
     keepOwnRules(settingsRef.current);
-    setSettings((prev) => ({
-      ...prev,
-      assistPreset: trial.assists,
-      realism: trial.realism,
-      conditions: timeTrialConditions(prev.conditions, trialRules),
-    }));
+    setSettings((prev) => withTrialRules(prev, trial, trialRules));
+    // The settings they make now, for a caller that puts them on the car before React's next render (a race's grid)
+    return withTrialRules(settingsRef.current, trial, trialRules);
   }, []);
   // The week the scheduled race is in, as its server said it (a device whose clock is off still drives its rules)
   const applyWeekRules = useCallback(() => {
     const week = getMultiplayerManager().scheduledRace?.week;
-    applyTrialRules((week !== undefined ? challengeById(week) : null) ?? challengeAt(Date.now()));
+    return applyTrialRules((week !== undefined ? challengeById(week) : null) ?? challengeAt(Date.now()));
   }, [applyTrialRules]);
+
+  /**
+   * A race on rules of its own (a scheduled race, or the week's race against the AI it becomes when nobody else
+   * entered): `next`'s assists and realism on the car, and the road and tyre its dry track calls for, now, before the
+   * car switch and the grid (race-entry.ts)
+   */
+  const enterRaceNow = useCallback(
+    (next: PlayerSettings) => {
+      session?.applySettings(next);
+      enterRaceConditions(
+        {
+          env: getTrackEnv(),
+          car: session?.car,
+          // The session's own change (the menu's is refused while the time trial driven a moment ago still shows)
+          setCompound: (c) => session?.setTireCompound(c),
+          compoundFor: autoCompoundFor,
+        },
+        resolveTimeOfDay(next.conditions, next.timeOfDayChosen, trackTimeOfDay),
+        SIM_REALISM_FLAGS[next.realism]
+      );
+    },
+    [session, getTrackEnv, trackTimeOfDay]
+  );
 
   /** A multiplayer race was started (by us as host, or by the host): line up in our grid slot behind the lights */
   const startMpRace = useCallback(
@@ -1276,15 +1319,30 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
         if (start.rules?.stewards) race.runStewards((call) => mp.sendSteward({ type: "steward", id: start.id, call }), start.grid.filter(isRoomAiId));
       }
       startSession({ kind: "mp", race });
+      // A scheduled race is driven to the week's rules: its assists and realism, a dry track. On the car and the road
+      // now, before the car switch and the grid (race-entry.ts): React's render would bring them only after the
+      // placement, with practice's rain, tyres and TC/ABS still on the car held on the grid
+      if (mp.inScheduledRace) {
+        // Said on the grid too, until the lights (the clock not yet measured: the grid's usual half minute)
+        const toLightsMs = mp.clockSynced ? start.lightsStartHostMs - mp.hostNowMs() : RACE_COUNTDOWN_MS;
+        setGridRules((prev) => ({
+          seq: (prev?.seq ?? 0) + 1,
+          rules: scheduledRaceRules(mp.scheduledRace?.week),
+          untilMs: Date.now() + Math.min(RACE_COUNTDOWN_MS, Math.max(GRID_RULES_MIN_MS, toLightsMs)),
+        }));
+        const next = applyWeekRules();
+        // No room's weather carries into the race server's race: a room's host or guest left for it
+        guestWeatherSyncedRef.current = false;
+        setRoomConditions(null);
+        enterRaceNow(next);
+      }
       // The class may rule out the current car, or the race names one car for everyone (a scheduled race): take it,
       // or the first allowed one (after the session reset, so the swap finds no replay or AI field to carry over)
       const switchTo = roomCarSwitch(start, vehicleModelRef.current);
       const modSwap = switchTo ? null : modCarSwap(carIdRef.current, mp.inScheduledRace);
       if (switchTo) changeCar(raceCarFor(switchTo, mp.inScheduledRace).id);
       else if (modSwap) changeCar(modSwap);
-      // A scheduled race is driven to the week's rules: its assists and realism, a dry track
-      if (mp.inScheduledRace) applyWeekRules();
-      else if (!mp.isHost && !guestWeatherSyncedRef.current && (start.weather || start.timeOfDay || start.timeScale !== undefined)) {
+      if (!mp.inScheduledRace && !mp.isHost && !guestWeatherSyncedRef.current && (start.weather || start.timeOfDay || start.timeScale !== undefined)) {
         // Fallback for guests if the host did not send a live WeatherSyncState snapshot before race start
         const env = getTrackEnv();
         const cur = env.weather.conditions;
@@ -1306,7 +1364,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
         if (rolling) race.startRollingFormation(physics.vxMs);
       }
     },
-    [session, track, changeCar, startSession, applyWeekRules, getTrackEnv]
+    [session, track, changeCar, startSession, applyWeekRules, enterRaceNow]
   );
   const startMpRaceRef = useRef(startMpRace);
   startMpRaceRef.current = startMpRace;
@@ -2373,8 +2431,11 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       const weeklyRace = race && !isPermanentChallenge(trial) ? race : null;
       // The time trial's own rules (a fixed-setup week's time of day among them): none for the week's race
       const trialRules = weeklyRace ? null : timeTrialRulesFor(trial, trackDefaultTimeOfDay(trial.trackId));
-      applyTrialRules(trial, trialRules);
+      const next = applyTrialRules(trial, trialRules);
       startSession({ kind: "practice" });
+      // The week's race: its rules, road and tyre on before the grid, as a scheduled race's (it is one when nobody else
+      // entered); React's render would bring them after the placement, practice's rain tyres and TC/ABS still on
+      if (weeklyRace) enterRaceNow(next);
       // After the session reset, so the swap finds no replay or AI field to carry over (as a multiplayer race's)
       const rules = weeklyRace ?? trial;
       // A mod car is never a challenge car, whatever its vehicle model
@@ -2394,7 +2455,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       }
       setLaunchHint(true);
     },
-    [session, startSession, changeCar, applyTrialRules]
+    [session, startSession, changeCar, applyTrialRules, enterRaceNow]
   );
   /**
    * A time trial (`race`: the week's race) from any circuit: on another one the scene loads the right one first,
@@ -3334,6 +3395,9 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
                   entry: raceEntry,
                   joined: inScheduledRace ? getMultiplayerManager().scheduledRace : null,
                   entrants: inScheduledRace ? (lobby?.players ?? []).map((p) => ({ id: p.peerId, name: p.name, code: p.code, me: p.peerId === localPeerId })) : [],
+                  split: inScheduledRace ? lobby?.split : undefined,
+                  seats: inScheduledRace ? lobby?.seats : undefined,
+                  rules: scheduledRaceRules(inScheduledRace ? getMultiplayerManager().scheduledRace?.week : null),
                   driverName: settings.profile.name,
                   onJoin: handleJoinRace,
                   onLeave: handleLeaveRace,
@@ -3438,19 +3502,22 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
 
       <NowPlayingToast nowPlaying={nowPlaying} />
 
-      {mpCarNotice ? (
+      {mpCarNotice || (gridRules && phase === "driving") ? (
         <div
           role="status"
           aria-live="polite"
-          className="pointer-events-none fixed top-[max(1rem,env(safe-area-inset-top))] left-1/2 z-(--z-lc-results) -translate-x-1/2 max-w-[min(480px,calc(100%-2rem))]"
+          className="pointer-events-none fixed top-[max(1rem,env(safe-area-inset-top))] left-1/2 z-(--z-lc-results) flex -translate-x-1/2 flex-col items-center gap-2 w-max max-w-[min(480px,calc(100%-2rem))]"
         >
-          <div
-            key={mpCarNotice.seq}
-            className="lc-toast-in flex items-center gap-2.5 rounded-lc-tile border border-lc-caution/40 bg-lc-carbon/95 px-4 py-2.5 text-[13px] leading-snug font-semibold text-lc-chalk shadow-lc-pop"
-          >
-            <span aria-hidden className="size-2 shrink-0 rounded-full bg-lc-caution" />
-            <span>{mpCarNotice.text}</span>
-          </div>
+          {mpCarNotice ? (
+            <div
+              key={mpCarNotice.seq}
+              className="lc-toast-in flex items-center gap-2.5 rounded-lc-tile border border-lc-caution/40 bg-lc-carbon/95 px-4 py-2.5 text-[13px] leading-snug font-semibold text-lc-chalk shadow-lc-pop"
+            >
+              <span aria-hidden className="size-2 shrink-0 rounded-full bg-lc-caution" />
+              <span>{mpCarNotice.text}</span>
+            </div>
+          ) : null}
+          {gridRules && phase === "driving" ? <RaceRulesBanner key={gridRules.seq} rules={gridRules.rules} /> : null}
         </div>
       ) : null}
 

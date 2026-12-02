@@ -20,6 +20,12 @@
   "racesCard.nextRaces": "Heading of the list of the next scheduled races, each with its start time, circuit and car.",
   "racesCard.raceCar": "Line under a circuit name in the next races list. {car}: car name, not translated. {laps}: the race's lap count; give your language's plural forms.",
   "racesCard.weekly": "Small tag on a race in the next races list that is on the weekly challenge's circuit and car (one race an hour).",
+  "raceRules.region": "Label of the list of rules a scheduled online race holds every car to (shown on the Races card and in a banner on the grid).",
+  "raceRules.aids": "Race rule badge: traction control (TC) and ABS. pro: both switched off for everyone; assisted: both at full strength; other: both on and adjustable.",
+  "raceRules.realism": "Race rule badge: the simulation realism level the race runs (Casual, Standard or Full, as in the settings).",
+  "raceRules.ownSetup": "Race rule badge: every driver races their own garage car setup (no fixed setup).",
+  "raceRules.fixedSetup": "Race rule badge: everyone races the car's one fixed setup; garage changes don't apply.",
+  "raceRules.dry": "Race rule badge: the race is on a dry track whatever weather the player practised in.",
   "seatPanel.dialog": "Screen-reader name of the seat and camera panel. {car}: the car's name, not translated.",
   "seatPanel.title": "Panel title: move the driver's view inside the car and set its field of view.",
   "seatPanel.rows.view": "Row label: which in-car camera (cockpit or dash) the panel adjusts.",
@@ -1044,5 +1050,8 @@
   "mfd.tyre.hotCorner": "{corner} is a tyre (Front left), {over} how far it is above its window (+4°).",
   "mfd.energy.setOnCar": "Small note under the deploy mode: it is changed on the MFD's Car tab.",
   "mfd.energy.flatAt": "The battery runs empty around race lap {lap}.",
-  "mfd.energy.runsFlat": "The battery runs empty around race lap {lap}."
+  "mfd.energy.runsFlat": "The battery runs empty around race lap {lap}.",
+  "racesCard.seatsTaken": "Scheduled online race card: how many drivers have entered the race (or the player's split of it) out of how many places it has, e.g. \"14 / 20 places taken\". <b> marks the numbers.",
+  "racesCard.inSplit": "Scheduled online race card, once entered: the race was full, so the player is in an extra room of the same race (Split 2, 3...), same circuit, car and start time. \"Split\" is the sim-racing term for one of several parallel rooms of a race; keep it short. Then places taken out of places, e.g. \"Split 2 · 3 / 20 places taken\".",
+  "racesCard.splitOpen": "Scheduled online race card, before joining: the first room(s) of the next race are full and a new entry goes into the next split. {full} is how many splits are full; {split} is the one still open, then its places taken out of places, e.g. \"Split 1 full · Split 2 3 / 20\"."
 }

@@ -964,7 +964,8 @@
     "setupFixedWeekly": "The Weekly Challenge runs the car's own setup. Apply this one once you leave it",
     "setupFixedTrial": "This time trial runs the car's own setup. Apply this one once you leave it",
     "saveAllSaved": "Saved. The file has your driver key: anyone with it can post as you.",
-    "saveAllBlocked": "This browser blocks saving the file"
+    "saveAllBlocked": "This browser blocks saving the file",
+    "trialEndedForRace": "Time trial over: your own setup and fuel are back on the car for multiplayer"
   },
   "telemetryHud": {
     "menu": "Menu",

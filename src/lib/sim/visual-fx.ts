@@ -944,6 +944,25 @@ export class SimVisualFxManager {
       });
   }
 
+  /**
+   * The models of the cars about to share the grid (a race's lobby), fetched ahead of their rigs: a car put on the grid
+   * before its model came was drawn as the grey stand-in box (playtest 2 Dec 2026, #8). Each model is fetched once
+   * (the loaders keep it); nothing is built here, the rig takes the loaded model on its first frame
+   */
+  public preloadOpponents(cars: readonly { vehicle?: VehicleModelId; code: string }[]): void {
+    for (const car of cars) {
+      const kind = rigKind(car.vehicle);
+      if (kind === 'f1') void loadLc26Template(LC26_MODEL_URL, 'opponents');
+      else if (kind === 'lc25') void loadLc26Template(LC25_MODEL_URL, 'opponents');
+      else {
+        // The car's own body, and the one its driver's livery brings (a team's body)
+        void loadPortedTemplate(PORTED_ONLY[kind].url);
+        const body = opponentSkin(car.vehicle, car.code)?.modelUrl;
+        if (body) void loadPortedTemplate(body);
+      }
+    }
+  }
+
   /** Parks the pooled rigs out of the render once the warm-up has compiled them */
   public hidePrewarmed(): void {
     for (const rigs of this.pool.values()) for (const rig of rigs) rig.root.visible = false;

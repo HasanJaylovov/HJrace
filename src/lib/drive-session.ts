@@ -121,7 +121,8 @@ import { MIN_QUALIFYING_LAP_MS } from "@/lib/net/wire";
 import { buildTelemetryPacket } from "@/lib/input/telemetry-out";
 import { touchInput } from "@/lib/input/touch-input";
 import { ScreenWakeLock } from "@/lib/screen-wake-lock";
-import { carHasClosedCockpit, cockpitRainVolumeFor, createRainFx, RAIN_BEAMS, type CockpitRainVolume, type RainLight } from "@/lib/render/rain-fx";
+import { restsInNeutral } from "@/lib/sim/neutral-spawn";
+import { carHasClosedCockpit, cockpitRainVolumeFor, createRainFx, dryWindscreen, RAIN_BEAMS, type CockpitRainVolume, type RainLight } from "@/lib/render/rain-fx";
 import { WindscreenWaterPass, type WaterMode } from "@/lib/render/windscreen-water";
 import { HeadlightCones } from "@/lib/render/headlight-cones";
 import { DETAIL_LAYER, DRIVER_HEAD_LAYER, OVERLAY_LAYER, VR_HUD_LAYER } from "@/lib/render/layers";
@@ -1402,6 +1403,7 @@ export class DriveSession {
       car.autoGearbox = prefs.autoGearbox;
       car.autoOvertake = prefs.autoOvertake;
       car.autoClutch = prefs.autoClutch;
+      car.restInNeutral = restsInNeutral(prefs);
       car.aeroPreset = prev?.aeroPreset ?? DEFAULT_AERO_PRESET;
       if (prev) {
         car.tireCompound = switchedCarCompound(prev.tireCompound, prev.tyreCompounds, car.tyreCompounds);
@@ -2073,7 +2075,10 @@ export class DriveSession {
       const lobbyPlayers = multiplayerSync.lobby?.players;
       if (lobbyPlayers && lobbyPlayers.length > 0) {
         const localId = multiplayerSync.localPeerId;
-        void nameplateBadges.syncNames(lobbyPlayers.filter((p) => p.peerId !== localId).map((p) => p.name));
+        const others = lobbyPlayers.filter((p) => p.peerId !== localId);
+        void nameplateBadges.syncNames(others.map((p) => p.name));
+        // Their cars' models before the grid, not on it (each fetched once)
+        visualFx.preloadOpponents(others);
       }
     };
     const nameplateBadgeTimer = window.setInterval(syncNameplateBadges, 1000);
@@ -2212,6 +2217,7 @@ export class DriveSession {
       if (next.autoGearbox !== prev.autoGearbox) physics.autoGearbox = next.autoGearbox;
       if (next.autoOvertake !== prev.autoOvertake) physics.autoOvertake = next.autoOvertake;
       if (next.autoClutch !== prev.autoClutch) physics.autoClutch = next.autoClutch;
+      physics.restInNeutral = restsInNeutral(next);
       builtCircuit.racingLineMesh.visible = racingLineShown(next.racingLine);
       if (prev.mouseSteer && !next.mouseSteer) mouseSteerValue = 0;
       // Switched on with the pointer anywhere, the mouse pedals wait for it to come back to the middle
@@ -3448,6 +3454,8 @@ export class DriveSession {
     // Time of day / weather look: the sky follows the session's WeatherState at 10 Hz, the HUD badge at 2 Hz
     let lastSkyMs = -Infinity;
     let lastWeatherHudMs = -Infinity;
+    /** The weather restart the windscreen's water belongs to (`TrackEnvironment.weatherRestarts`) */
+    let glassRestarts = trackEnv.weatherRestarts;
     let weatherHudKey = "";
     const skyConditions = { elevationDeg: 14, azimuthDeg: 127, cloud: 0, rain: 0, windVxMs: 0, windVzMs: 0 };
     // Each session's clouds come from a seed of their own, new whenever the weather's conditions change. Only the look
@@ -5753,6 +5761,13 @@ export class DriveSession {
 
       // Weather: sun, sky, fill and fog, the wet look of the road, spray, and rain around the camera
       const wx = trackEnv.weather;
+      // The weather started over (a new session, a race's own conditions): the glass and the wipers start over with it,
+      // so no practice rain is left on the windscreen of a dry grid
+      if (trackEnv.weatherRestarts !== glassRestarts) {
+        glassRestarts = trackEnv.weatherRestarts;
+        dryWindscreen(rainFx.windscreenState);
+        windscreenWater.clearWater();
+      }
       // The sky updates at 10 Hz; the ripples' clock and the rain around the camera with each drawn frame, below
       if (nowMs - lastSkyMs > 100) {
         lastSkyMs = nowMs;

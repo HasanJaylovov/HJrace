@@ -436,6 +436,7 @@
   "simulator.nameNotChanged": "Changing the driver name failed (no reason given by the server).",
   "simulator.setupLoadFailed": "Notice after trying another driver's car setup from the lap board. {driver}: the driver's name.",
   "simulator.setupMissing": "Notice: that driver's lap has no car setup saved with it. {driver}: the driver's name.",
+  "simulator.trialEndedForRace": "Notice when the player joins a multiplayer race or room during a time trial: the trial's low fuel and its fixed dials end, and the car goes back to the player's own garage setup.",
   "simulator.setupApplied": "Notice: another driver's car setup is now on your car. {driver}: their name. {summary}: a short summary such as 'Low drag · Soft · 3 chassis changes', already translated.",
   "simulator.keySaved": "Notice after exporting the driver key file. Post = upload lap times under your name.",
   "simulator.noKeyYet": "Notice: there is no driver key to export yet; the first lap upload makes one.",
