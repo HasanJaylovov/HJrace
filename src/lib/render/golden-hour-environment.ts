@@ -1388,19 +1388,22 @@ class RcasEffect extends Effect {
       "RcasEffect",
       /* glsl */ `
 uniform float uSharpness;
+// Non-finite by the exponent bits (finite-guard.ts): isnan/isinf make ANGLE compile the whole merged pass without Metal's
+// fast maths
+bool lcRcasBad(const in vec3 c) { return any(equal(floatBitsToUint(c) & 0x7f800000u, uvec3(0x7f800000u))); }
 float lcRcasLuma(const in vec3 c) {
-  vec3 safe = (any(isnan(c)) || any(isinf(c))) ? vec3(0.0) : max(c, vec3(0.0));
+  vec3 safe = lcRcasBad(c) ? vec3(0.0) : max(c, vec3(0.0));
   float y = max(dot(safe, vec3(0.2126, 0.7152, 0.0722)), 0.0);
   return sqrt(y / (1.0 + y));
 }
 void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
-  vec3 curSafe = (any(isnan(inputColor.rgb)) || any(isinf(inputColor.rgb))) ? vec3(0.0) : max(inputColor.rgb, vec3(0.0));
+  vec3 curSafe = lcRcasBad(inputColor.rgb) ? vec3(0.0) : max(inputColor.rgb, vec3(0.0));
   if (uSharpness <= 0.001) {
     outputColor = vec4(curSafe, inputColor.a);
     return;
   }
   vec3 rawSample = texture2D(inputBuffer, uv).rgb;
-  vec3 rawE = (any(isnan(rawSample)) || any(isinf(rawSample))) ? vec3(0.0) : max(rawSample, vec3(0.0));
+  vec3 rawE = lcRcasBad(rawSample) ? vec3(0.0) : max(rawSample, vec3(0.0));
   vec3 curE = curSafe;
   float rawY = dot(rawE, vec3(0.2126, 0.7152, 0.0722));
   if (rawY <= 1e-4) {
@@ -1721,8 +1724,9 @@ uniform highp sampler3D uGradeLut;
 uniform float uGradeLutMix;
 uniform float uSpeedVignette;
 void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
-  // Reject non-finite HDR samples before gamma/grade (clamp(NaN) is undefined in GLSL and draws black blocks)
-  vec3 safeIn = (any(isnan(inputColor.rgb)) || any(isinf(inputColor.rgb))) ? vec3(0.0) : clamp(inputColor.rgb, 0.0, 1.0);
+  // Reject non-finite HDR samples before gamma/grade (clamp(NaN) is undefined in GLSL and draws black blocks), by the
+  // exponent bits (finite-guard.ts): isnan/isinf make ANGLE compile the whole merged pass without Metal's fast maths
+  vec3 safeIn = any(equal(floatBitsToUint(inputColor.rgb) & 0x7f800000u, uvec3(0x7f800000u))) ? vec3(0.0) : clamp(inputColor.rgb, 0.0, 1.0);
   // Nothing to grade (GT7's own contrast and chroma, no weather/circuit look, no speed vignette, no edge glow): skip
   // the gamma round trip
   if (abs(uContrast) < 1e-4 && abs(uSaturation) < 1e-4 && uGradeLutMix <= 0.0 && uSpeedVignette <= 0.0 && uEdgeGlow <= 0.0) {

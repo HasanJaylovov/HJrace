@@ -153,7 +153,9 @@ float gt7EvaluateCurve(float x) {
 }
 
 vec3 gt7ToneMapSdr(vec3 linearRec709) {
-  vec3 safeIn = (any(isnan(linearRec709)) || any(isinf(linearRec709))) ? vec3(0.0) : max(linearRec709, vec3(0.0));
+  // Non-finite input to black by its exponent bits (finite-guard.ts): isnan/isinf would make ANGLE compile the whole
+  // pass without Metal's fast maths (the terminal pass ~15x dearer on Apple GPUs)
+  vec3 safeIn = any(equal(floatBitsToUint(linearRec709) & 0x7f800000u, uvec3(0x7f800000u))) ? vec3(0.0) : max(linearRec709, vec3(0.0));
   vec3 rgb2020 = GT7_REC709_TO_REC2020 * (safeIn * GT7_INPUT_SCALE);
   vec3 ucs = gt7Rec2020ToICtCp(rgb2020);
   vec3 skewed = vec3(

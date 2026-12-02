@@ -204,6 +204,19 @@ const read = (rel: string) => readFileSync(join(root, rel), "utf8");
   check("the WebGPU HUD mirror tone maps with GT7", /gt7ToneMapping\(col/.test(mirrors));
   check("WebGPU registers GT7 as the renderer's CustomToneMapping", /kit\.installGt7ToneMapping\(renderer\)/.test(read("src/lib/render/webgpu-renderer.ts")));
   check("WebGL's chain and configureRenderer use GT7", /new Gt7ToneMappingEffect\(/.test(read("src/lib/render/golden-hour-environment.ts")) && /renderer\.toneMapping = THREE\.CustomToneMapping/.test(read("src/lib/render/golden-hour-environment.ts")));
+  // isnan/isinf anywhere in a pass make ANGLE compile it without Metal's fast maths (GT7's terminal pass ~15x dearer on
+  // Apple GPUs): the screen pass's effects test the exponent bits instead
+  const env = read("src/lib/render/golden-hour-environment.ts");
+  const effectSrc = (name: string) => env.slice(env.indexOf(`class ${name} extends`), env.indexOf("\n}\n", env.indexOf(`class ${name} extends`)));
+  const screenPass = {
+    GT7: GT7_TONE_MAPPING_GLSL,
+    RcasEffect: effectSrc("RcasEffect"),
+    DisplayGradeEffect: effectSrc("DisplayGradeEffect"),
+    HdrFxaaEffect: effectSrc("HdrFxaaEffect"),
+    "clouds composite (physical-sky.ts)": read("src/lib/render/physical-sky.ts").split("CLOUDS_COMPOSITE_REVERSED_DEPTH_PATCHES")[0],
+  };
+  const slow = Object.entries(screenPass).filter(([, src]) => src.length < 200 || /\bisnan\s*\(|\bisinf\s*\(/.test(src.replace(/\/\/.*$/gm, "").replace(/\* .*$/gm, "")));
+  check("the screen pass's effects guard non-finite pixels without isnan/isinf (Metal's fast maths stays on)", slow.length === 0, slow.map(([n]) => n).join(", "));
   const agx: string[] = [];
   const walk = (dir: string) => {
     for (const entry of readdirSync(join(root, dir), { withFileTypes: true })) {
