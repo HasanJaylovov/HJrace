@@ -945,7 +945,11 @@ export function createPortedCarRig(options: PortedCarOptions): SimCarRig {
     }
     const parsedExtFx = parseCarExtFx(extras.extFx);
     if (parsedExtFx) {
-      extFxCtrl = new CarExtFxController(root, bodyGroup, model.animations, parsedExtFx, {
+      // The discs glow by temperature through installBrakeGlow above (one copy per corner, drawn by the AI field's pool
+      // as a per-instance emissive): the extension's own disc glow is left out wherever that found a disc, so no disc
+      // has two owners writing its emissive
+      const extFxHere = brakeGlow && parsedExtFx.brakeDiscs ? { ...parsedExtFx, brakeDiscs: undefined } : parsedExtFx;
+      extFxCtrl = new CarExtFxController(root, bodyGroup, model.animations, extFxHere, {
         opponent: !!options.opponent,
         bodyOffset,
       });
