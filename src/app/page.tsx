@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { HomeHub } from "@/components/home/HomeHub";
 import { HostedOnlyPage } from "@/components/home/HostedOnlyPage";
+import { NoBrowserTranslate } from "@/components/NoBrowserTranslate";
 import type { HomeData, HomeLivery, HomeVenueHero, WhatsNewDay } from "@/components/home/home-data";
 import { withBasePath } from "@/lib/base-path";
 import {
@@ -176,5 +177,10 @@ export default function HomePage() {
   };
 
   // Old links to "/" that belong to the game go on to /play from the root layout (forward-to-game.ts)
-  return <HomeHub data={data} />;
+  return (
+    <>
+      <NoBrowserTranslate />
+      <HomeHub data={data} />
+    </>
+  );
 }
