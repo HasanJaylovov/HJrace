@@ -143,6 +143,25 @@ const OPTIONAL_PATHS: ReadonlyMap<string, { ok: (v: unknown) => boolean; what: s
   ["profile.config.tyreCompounds.*.rear.radiusGrowthPerRadS", { ok: atLeast0, what: "a growth of 0 or more (m per rad/s)" }],
   ["profile.config.tyreCompounds.*.modelData.rollingResistanceSlipGain", { ok: atLeast0, what: "a gain of 0 or more" }],
   ["profile.config.tyreCompounds.*.pressureData.pressureRollingGain", { ok: atLeast0, what: "a gain of 0 or more" }],
+  ["profile.config.tyreCompounds.*.thermalData.surfaceHysteresis", { ok: atLeast0, what: "a surface rolling hysteresis of 0 or more (W per N per m/s)" }],
+  [
+    "profile.config.tyreCompounds.*.wetTraits",
+    {
+      ok: shaped(
+        {
+          dryGrip: positive,
+          wetGrip: positive,
+          clearMm: atLeast0,
+          tempShiftC: finiteNumber,
+          dryWearScale: positive,
+          dryHeatScale: positive,
+          wetWearScale: positive,
+        },
+        { treadDepthMm: atLeast0 },
+      ),
+      what: "{ dryGrip, wetGrip, clearMm, tempShiftC, dryWearScale, dryHeatScale, wetWearScale (rates and grips above 0, clearMm 0 or more), and treadDepthMm (0 or more, mm) if it has one }",
+    },
+  ],
   [
     "profile.config.tyreCompounds.*.wear",
     {

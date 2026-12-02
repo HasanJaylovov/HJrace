@@ -13,8 +13,8 @@
  * the base's. `--drive` runs the result on a flat pad (`driveCheck`): straight-line acceleration, top speed, braking,
  * and an autopilot lap of RISE when its files are here.
  */
-import { existsSync, writeFileSync } from 'node:fs';
-import { basename, join, resolve } from 'node:path';
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { VEHICLE_MODELS } from '../../src/lib/cars/vehicle-models';
 import { MOD_PHYSICS_FORMAT, modSimProfile } from '../../src/lib/mods/mod-physics';
@@ -31,6 +31,7 @@ import {
 import { createLc26ProfileCarModel } from '../../src/lib/sim/speed-profile';
 import type { CarSimProfile } from '../../src/lib/sim/f12026-car/F12026CarSim';
 import { modBodyHeightM, modCornerStops } from '../../src/lib/sim/mod-suspension';
+import { WET_TYRE_TRAITS, type WetTyreTraits } from '../../src/lib/sim/wet-tyres';
 import type { VehicleModelId } from '../../src/types/f1';
 import { lutAt, ModData, type Lut, type Table2d } from '../lib/mod-data';
 import { readUiCar, type UiCar } from './ac-car-info';
@@ -116,6 +117,8 @@ const OPTIONAL_NESTED = [
   'config.tyreCompounds.*.rear.radiusGrowthPerRadS',
   'config.tyreCompounds.*.modelData.rollingResistanceSlipGain',
   'config.tyreCompounds.*.pressureData.pressureRollingGain',
+  'config.tyreCompounds.*.thermalData.surfaceHysteresis',
+  'config.tyreCompounds.*.wetTraits',
   'config.tyreCompounds.*.wear',
   'config.brakes.handbrakeTorqueNm',
   'config.awd.centre.maxTorqueByGear',
@@ -251,36 +254,96 @@ export interface AcCarFacts {
   clA: number;
 }
 
-/** The inputs a boost controller may read that a full-throttle curve can stand at: the engine's rpm, the gear, the pedal */
-const CONTROL_INPUTS = new Set(['RPMS', 'GEAR', 'GAS']);
+/** Whether an AC controller input name is an extension script channel (`SCRIPT_0`, `SCRIPT_1`, …) */
+const isScriptInput = (input: string): boolean => /^SCRIPT_\d+$/.test(input);
+
+/** Nominal value for a charge / battery LUT (1 on 0..1 tables, 100 on 0..100 percentage tables) */
+const nominalChargeFor = (lut: Lut): number => (lut.length && lut[lut.length - 1][0] > 2 ? Math.min(100, lut[lut.length - 1][0]) : 1);
+
+/** The inputs a boost controller may read that a full-throttle straight-line curve can stand at */
+const CONTROL_INPUTS = new Set([
+  'RPMS',
+  'RPM',
+  'GEAR',
+  'GAS',
+  'THROTTLE',
+  'BRAKE',
+  'STEER',
+  'STEER_ANGLE',
+  'STEERING',
+  'SPEED_KMH',
+  'SPEEDKMH',
+  'SPEED',
+  'SLIP',
+  'WHEEL_SLIP',
+  'SLIPRATIO_MAX',
+  'SLIP_RATIO_MAX',
+  'SLIPRATIO_AVG',
+  'SLIP_RATIO_AVG',
+  'SLIPRATIO_AVERAGE',
+  'LATG',
+  'LAT_G',
+  'G_LAT',
+  'OVERSTEER_FACTOR',
+  'OVERSTEER',
+  'SLIPANGLE_FRONT_AVERAGE',
+  'SLIPANGLE_FRONT_AVG',
+  'SLIPANGLE_FRONT_MAX',
+  'SLIPANGLE_REAR_AVERAGE',
+  'SLIPANGLE_REAR_AVG',
+  'SLIPANGLE_REAR_MAX',
+  'REAR_SPEED_RATIO',
+  'TURBO',
+  'BOOST',
+  'ERS_CHARGE',
+  'BATTERY',
+  'KERS_CHARGE',
+  'SOC',
+  'CONST',
+]);
 
 /**
  * A turbo's boost controller (ctrl_turboN.ini for [TURBO_N]): AC sets the turbo's wastegate from its controllers in
- * turn, each a table of one input (the engine's rpm, the gear, the pedal) added to (ADD) or multiplying (MULT) the
- * value so far, which its DOWN_LIMIT and UP_LIMIT then hold. Read at full throttle; undefined when there is none, null
- * when one reads an input a full-throttle curve can't stand at
+ * turn, each a table of one input added to (ADD) or multiplying (MULT) the value so far, which its DOWN_LIMIT and
+ * UP_LIMIT then hold. Read at full throttle; undefined when there is none, null when one reads an unsupported input
+ * (or only SCRIPT_n inputs). SCRIPT_n stages alongside valid stages are bypassed rather than zeroing the boost
  */
 function acBoostControl(mod: ModData, n: number): ((rpm: number, gear: number) => number) | null | undefined {
   const file = `ctrl_turbo${n}.ini`;
   if (!mod.has(file)) return undefined;
-  const steps = mod
+  const allSteps = mod
     .sections(file)
     .filter((s) => /^CONTROLLER_\d+$/.test(s))
     .sort((a, b) => Number(a.slice(11)) - Number(b.slice(11)))
     .map((s) => ({
-      input: (mod.text(file, s, 'INPUT') ?? '').toUpperCase(),
-      add: (mod.text(file, s, 'COMBINATOR') ?? 'ADD').toUpperCase() !== 'MULT',
+      input: (mod.text(file, s, 'INPUT') ?? '').toUpperCase().trim(),
+      add: (mod.text(file, s, 'COMBINATOR') ?? 'ADD').toUpperCase().trim() !== 'MULT',
       lut: mod.lutOf(file, s, 'LUT'),
+      constVal: mod.num(file, s, 'CONST_VALUE'),
       lo: Number.isFinite(mod.num(file, s, 'DOWN_LIMIT')) ? mod.num(file, s, 'DOWN_LIMIT') : -Infinity,
       hi: Number.isFinite(mod.num(file, s, 'UP_LIMIT')) ? mod.num(file, s, 'UP_LIMIT') : Infinity,
     }));
-  if (!steps.length || steps.some((c) => !CONTROL_INPUTS.has(c.input) || !c.lut.length)) return null;
+  const steps = allSteps.filter((c) => !isScriptInput(c.input));
+  if (!steps.length || steps.some((c) => !CONTROL_INPUTS.has(c.input) || (c.input !== 'CONST' && !c.lut.length))) return null;
+  const gearing = steps.some((c) => c.input === 'SPEED_KMH' || c.input === 'SPEEDKMH' || c.input === 'SPEED') ? acGearing(mod) : null;
   return (rpm, gear) => {
     let v = 0;
     // The limits hold the value so far, not the table's: a pedal table of 0.86–1 under an UP_LIMIT of 0.7 caps the
     // wastegate at 0.7 bar (Kunos's 991 Turbo S), where holding the table would make the pedal table moot
     for (const c of steps) {
-      const x = lutAt(c.lut, c.input === 'RPMS' ? rpm : c.input === 'GEAR' ? gear : 1);
+      let x: number;
+      if (c.input === 'CONST') {
+        x = Number.isFinite(c.constVal) ? c.constVal : 0;
+      } else {
+        let arg = 0;
+        if (c.input === 'RPMS' || c.input === 'RPM') arg = rpm;
+        else if (c.input === 'GEAR') arg = gear;
+        else if (c.input === 'GAS' || c.input === 'THROTTLE' || c.input === 'REAR_SPEED_RATIO') arg = 1;
+        else if (c.input === 'SPEED_KMH' || c.input === 'SPEEDKMH' || c.input === 'SPEED') arg = gearing ? gearing.kmh(rpm, gear) : 120;
+        else if (c.input === 'TURBO' || c.input === 'BOOST') arg = Math.max(0, v);
+        else if (c.input === 'ERS_CHARGE' || c.input === 'BATTERY' || c.input === 'KERS_CHARGE' || c.input === 'SOC') arg = nominalChargeFor(c.lut);
+        x = lutAt(c.lut, arg);
+      }
       v = Math.min(c.hi, Math.max(c.lo, c.add ? v + x : v * x));
     }
     return Math.max(0, v);
@@ -296,41 +359,60 @@ const AWD2_INPUTS: Record<string, (gear: number) => number> = {
   GEAR: (g) => g,
   REAR_SPEED_RATIO: () => 1,
   OVERSTEER_FACTOR: () => 0,
+  OVERSTEER: () => 0,
   SLIPANGLE_FRONT_AVERAGE: () => 0,
+  SLIPANGLE_FRONT_AVG: () => 0,
   SLIPANGLE_FRONT_MAX: () => 0,
   SLIPANGLE_REAR_AVERAGE: () => 0,
+  SLIPANGLE_REAR_AVG: () => 0,
   SLIPANGLE_REAR_MAX: () => 0,
+  SLIP: () => 0,
+  WHEEL_SLIP: () => 0,
+  SLIPRATIO_MAX: () => 0,
+  SLIP_RATIO_MAX: () => 0,
+  SLIPRATIO_AVG: () => 0,
+  SLIP_RATIO_AVG: () => 0,
+  LATG: () => 0,
+  LAT_G: () => 0,
+  STEER: () => 0,
+  STEER_ANGLE: () => 0,
+  STEERING: () => 0,
   SPEED_KMH: () => 60,
+  SPEEDKMH: () => 60,
+  SPEED: () => 60,
   BRAKE: () => 0,
   GAS: () => 1,
+  THROTTLE: () => 1,
 };
 
 /**
  * An AWD2 car's centre coupling as its controllers set it (ctrl_awd2.ini): AC replaces CENTRE_MAX_TORQUE with their
  * value, each a table of one input added to (ADD) or multiplying (MULT) the value so far, held by its DOWN_LIMIT and
  * UP_LIMIT. Read in each forward gear (`AWD2_INPUTS`): [gear, Nm] points. Undefined without controllers, null when one
- * reads an input a straight-line run can't stand at (the rpm, the g-forces, a constant)
+ * reads an input a straight-line run can't stand at (or only SCRIPT_n inputs)
  */
 function acAwd2Control(mod: ModData, gears: number): [number, number][] | null | undefined {
   const file = 'ctrl_awd2.ini';
   if (!mod.has(file)) return undefined;
-  const steps = mod
+  const allSteps = mod
     .sections(file)
     .filter((s) => /^CONTROLLER_\d+$/.test(s))
     .sort((a, b) => Number(a.slice(11)) - Number(b.slice(11)))
     .map((s) => ({
-      input: (mod.text(file, s, 'INPUT') ?? '').toUpperCase(),
-      add: (mod.text(file, s, 'COMBINATOR') ?? 'ADD').toUpperCase() !== 'MULT',
+      input: (mod.text(file, s, 'INPUT') ?? '').toUpperCase().trim(),
+      add: (mod.text(file, s, 'COMBINATOR') ?? 'ADD').toUpperCase().trim() !== 'MULT',
       lut: mod.lutOf(file, s, 'LUT'),
+      constVal: mod.num(file, s, 'CONST_VALUE'),
       lo: Number.isFinite(mod.num(file, s, 'DOWN_LIMIT')) ? mod.num(file, s, 'DOWN_LIMIT') : -Infinity,
       hi: Number.isFinite(mod.num(file, s, 'UP_LIMIT')) ? mod.num(file, s, 'UP_LIMIT') : Infinity,
     }));
-  if (!steps.length) return undefined;
-  if (steps.some((c) => !AWD2_INPUTS[c.input] || !c.lut.length)) return null;
+  if (!allSteps.length) return undefined;
+  const steps = allSteps.filter((c) => !isScriptInput(c.input));
+  if (!steps.length || steps.some((c) => c.input !== 'CONST' && (!AWD2_INPUTS[c.input] || !c.lut.length))) return null;
   return Array.from({ length: Math.max(1, gears) }, (_, i) => {
     let v = 0;
     for (const c of steps) {
-      const x = lutAt(c.lut, AWD2_INPUTS[c.input](i + 1));
+      const x = c.input === 'CONST' ? (Number.isFinite(c.constVal) ? c.constVal : 0) : lutAt(c.lut, AWD2_INPUTS[c.input](i + 1));
       v = Math.min(c.hi, Math.max(c.lo, c.add ? v + x : v * x));
     }
     return [i + 1, Math.max(0, v)] as [number, number];
@@ -542,12 +624,15 @@ interface AeroElement {
   map?: AcAeroMap;
 }
 
+/** Reference road speed (km/h) at which speed-dependent aero map trims are evaluated */
+const AERO_REF_SPEED_KMH = 200;
+
 /**
  * An aero map (an extension's `aero.ini [MAP_n]`): the body's CL·A and CD·A (`CL_MULT`, `CD_MULT`) times
  * two-way tables over the ride heights at the pickups (columns the front's, rows the rear's), the front's share of the
- * downforce (its table plus `BALANCE_OFFSET`), and tables of yaw, roll and speed: multipliers on CL and CD, additions
- * to the share. The cars that have one (some studios' formula cars, the ACC GT3 ports) carry the most of their
- * downforce in it, their WING_n elements the wings alone. The tables are put on the CL table's heights
+ * downforce (its table plus `BALANCE_OFFSET`), and tables of yaw, roll, speed and steer: multipliers on CL and CD,
+ * additions to the share. The cars that have one carry most of their downforce in it, their WING_n elements the wings
+ * alone. The tables are put on the CL table's heights
  */
 export interface AcAeroMap {
   section: string;
@@ -567,8 +652,12 @@ export interface AcAeroMap {
   rollCl: Lut;
   rollCd: Lut;
   rollBalance: Lut;
-  /** Speed tables that change anything (km/h → multiplier or addition): not modelled, named */
+  /** Speed or steering tables that vary across speed/lock (not dynamically modelled, named) */
   speed: string[];
+  /** Details for each varying speed/steer table: what operating point was folded and what stays unmodelled */
+  speedNotes: Record<string, string>;
+  /** Speed or steering trims folded into clA / cdA / balance at the operating point (200 km/h or 0°) */
+  speedFolded: string[];
   delays: { front: number; rear: number; drag: number };
 }
 
@@ -620,32 +709,82 @@ export function acAeroMap(mod: ModData): AcAeroMap | null {
   };
   const table = (k: string) => mod.table2dOf('aero.ini', section, k);
   const cl = table('MAP_CL_RH');
-  if (!cl) return null;
+  const cd = table('MAP_CD_RH');
+  const grid = cl ?? cd;
+  if (!grid) return null;
   // An offset adds to the ride height the tables read: the table's heights less it
-  const front = cl.cols.map((x) => x - n('FRONT_RH_OFFSET', 0));
-  const rear = cl.rows.map((x) => x - n('REAR_RH_OFFSET', 0));
-  // Another table on other heights: read at the CL table's
+  const front = grid.cols.map((x) => x - n('FRONT_RH_OFFSET', 0));
+  const rear = grid.rows.map((x) => x - n('REAR_RH_OFFSET', 0));
+  // Another table on other heights: read at the base table's
   const onGrid = (t: Table2d | null, or: number, add = 0) =>
-    cl.rows.map((r, i) => cl.cols.map((c, j) => (t ? (t.cols.length === cl.cols.length && t.rows.length === cl.rows.length && t.cols.every((x, k) => x === cl.cols[k]) && t.rows.every((x, k) => x === cl.rows[k]) ? t.values[i][j] : table2dAt(t, c, r)) : or) + add));
+    grid.rows.map((r, i) =>
+      grid.cols.map(
+        (c, j) =>
+          (t
+            ? t.cols.length === grid.cols.length &&
+              t.rows.length === grid.rows.length &&
+              t.cols.every((x, k) => x === grid.cols[k]) &&
+              t.rows.every((x, k) => x === grid.rows[k])
+              ? t.values[i][j]
+              : table2dAt(t, c, r)
+            : or) + add,
+      ),
+    );
   const lut = (k: string, flat: number): Lut => {
     const l = rising(mod.lutOf('aero.ini', section, k));
     return l.length >= 2 ? l : [[-30, flat], [30, flat]];
   };
-  const speed = ['MAP_SPEED_CL', 'MAP_SPEED_CD', 'MAP_SPEED_BALANCE', 'MAP_STEER_CL', 'MAP_STEER_CD', 'MAP_STEER_BALANCE'].filter((k) => {
-    const l = mod.lutOf('aero.ini', section, k);
-    const flat = /BALANCE/.test(k) ? 0 : 1;
-    return l.some(([, y]) => Math.abs(y - flat) > 1e-3);
-  });
-  const balance = onGrid(table('MAP_BALANCE_RH'), 0.5, n('BALANCE_OFFSET', 0)).map((r) => r.map((v) => Math.min(1, Math.max(0, v))));
+  // Speed & steer tables: fold constant trims completely, and fold the operating point (200 km/h for speed, 0° for
+  // steer) of varying tables while accurately documenting the unmodelled variation
+  let speedClMult = 1;
+  let speedCdMult = 1;
+  let speedBalOffset = 0;
+  const speed: string[] = [];
+  const speedNotes: Record<string, string> = {};
+  const speedFolded: string[] = [];
+  for (const k of ['MAP_SPEED_CL', 'MAP_SPEED_CD', 'MAP_SPEED_BALANCE', 'MAP_STEER_CL', 'MAP_STEER_CD', 'MAP_STEER_BALANCE'] as const) {
+    const l = rising(mod.lutOf('aero.ini', section, k));
+    if (!l.length) continue;
+    const isBal = /BALANCE/.test(k);
+    const flat = isBal ? 0 : 1;
+    if (!l.some(([, y]) => Math.abs(y - flat) > 1e-3)) continue;
+    const isSpeed = /SPEED/.test(k);
+    const refX = isSpeed ? AERO_REF_SPEED_KMH : 0;
+    const refVal = lutAt(l, refX);
+    const varies = l.some(([, y]) => Math.abs(y - refVal) > 1e-3);
+    const refLabel = isSpeed ? `${AERO_REF_SPEED_KMH} km/h` : '0°';
+    let folded = false;
+    if (Number.isFinite(refVal) && Math.abs(refVal - flat) > 1e-3) {
+      if (isBal) {
+        speedBalOffset += refVal;
+        folded = true;
+      } else if (refVal >= 0) {
+        if (k.endsWith('_CL')) speedClMult *= refVal;
+        else speedCdMult *= refVal;
+        folded = true;
+      }
+    }
+    const fmtVal = isBal ? `${refVal >= 0 ? '+' : ''}${Number(refVal.toPrecision(4))}` : `×${Number(refVal.toPrecision(4))}`;
+    if (folded) speedFolded.push(`${k} (${varies ? `${refLabel} ` : ''}${fmtVal})`);
+    if (varies) {
+      speed.push(k);
+      speedNotes[k] = folded
+        ? `a ${isSpeed ? 'speed' : 'steering'}-varying table on the map: its ${refLabel} operating point (${fmtVal}) is folded into the map, while dynamic variation with ${isSpeed ? 'speed' : 'steering lock'} is not modelled`
+        : `a ${isSpeed ? 'speed' : 'steering'}-varying table on the map (flat at ${refLabel}): dynamic variation with ${isSpeed ? 'speed' : 'steering lock'} is not modelled`;
+    }
+  }
+  const balance = onGrid(table('MAP_BALANCE_RH'), 0.5, n('BALANCE_OFFSET', 0) + speedBalOffset).map((r) => r.map((v) => Math.min(1, Math.max(0, v))));
+  const clA = n('CL_MULT', 1) * speedClMult;
+  const cdA = Math.max(0, n('CD_MULT', 1)) * speedCdMult;
   return {
     section,
     picked,
-    clA: n('CL_MULT', 1),
-    cdA: n('CD_MULT', 1),
+    clA,
+    cdA,
     front,
     rear,
     cl: onGrid(cl, 1),
-    cd: onGrid(table('MAP_CD_RH'), 1),
+    cd: onGrid(cd, 1),
     balance,
     yawCl: lut('MAP_YAW_CL', 1),
     yawCd: lut('MAP_YAW_CD', 1),
@@ -654,6 +793,8 @@ export function acAeroMap(mod: ModData): AcAeroMap | null {
     rollCd: lut('MAP_ROLL_CD', 1),
     rollBalance: lut('MAP_ROLL_BALANCE', 0),
     speed,
+    speedNotes,
+    speedFolded,
     delays: { front: n('FRONT_FORCE_DELAY', NaN), rear: n('REAR_FORCE_DELAY', NaN), drag: n('DRAG_FORCE_DELAY', NaN) },
   };
 }
@@ -664,39 +805,459 @@ function aeroMapAt(map: AcAeroMap, frontRh: number, rearRh: number): { cl: numbe
   return { cl: at(map.cl), cd: at(map.cd), balance: at(map.balance) };
 }
 
+// ---------------------------------------------------------------------------------------------------------------------
+// COSMIC extended suspension (`TYPE=COSMIC` / `[COSMIC_*]` / `[SPRING_*]` / `[DAMPER_*]` / `[ARB_*]`)
+// ---------------------------------------------------------------------------------------------------------------------
+
+export interface AcCosmicAxle {
+  axle: 'FRONT' | 'REAR';
+  /** Equivalent corner wheel rate (N/m); 0 only when a heave spring carries the axle */
+  springRate: number;
+  springFrom: string;
+  /** Progressive spring rate at the wheel (N/m², >= 0) */
+  progressiveRate: number;
+  progressiveFrom?: string;
+  /** Motion ratio used for coilover/shock-axis conversions (1 = already at the wheel) */
+  motionRatio: number;
+  /** Rod length / static spring preload (m) */
+  rodLength: number;
+  /** Wheel centre height in body frame (m, negative = below CG) */
+  baseY: number;
+  baseYFrom: string;
+  /** Track width (m, > 0) */
+  track: number;
+  trackFrom: string;
+  /** Unsprung hub mass per corner (kg, > 0) */
+  hubMass: number;
+  hubMassFrom: string;
+  /** Static camber (deg) */
+  staticCamber: number;
+  camberFrom: string;
+  /** Anti-roll bar wheel rate (N/m, >= 0) */
+  arb: number;
+  arbFrom: string;
+  /** Wheel-rate dampers (Ns/m, >= 0) and slow/fast knee thresholds (m/s, > 0) */
+  dampBump: number;
+  dampFastBump: number;
+  dampRebound: number;
+  dampFastRebound: number;
+  dampFastBumpThreshold: number;
+  dampFastReboundThreshold: number;
+  dampFrom: string;
+  /** Bumpstop / packer travel (m) and rate (N/m, > 0) */
+  bumpStopUp: number;
+  bumpStopDn: number;
+  packerRange: number;
+  bumpStopRate: number;
+  bumpStopFrom: string;
+  /** Optional heave (third) element */
+  heave?: {
+    springRate: number;
+    progressiveRate: number;
+    rodLength: number;
+    packerRange: number;
+    bumpStopUp: number;
+    bumpStopRate: number;
+    dampBump: number;
+    dampFastBump: number;
+    dampRebound: number;
+    dampFastRebound: number;
+    dampFastBumpThreshold: number;
+    dampFastReboundThreshold: number;
+    from: string;
+  };
+  /** Notes describing derived fallbacks or motion-ratio conversions */
+  notes: string[];
+}
+
+/** Whether `suspensions.ini` defines a COSMIC extended suspension for `axle` */
+function isCosmicAxle(mod: ModData, axle: 'FRONT' | 'REAR'): boolean {
+  const type = (mod.text('suspensions.ini', axle, 'TYPE') ?? '').trim().toUpperCase();
+  if (type === 'COSMIC') return true;
+  const sections = mod.sections('suspensions.ini');
+  const axlePat = new RegExp(`^(COSMIC_${axle}|SPRING_${axle}|${axle}_SPRING|COILOVER_${axle}|${axle}_COILOVER|DAMPER_${axle}|${axle}_DAMPER|ARB_${axle}|${axle}_ARB)(_\\d+)?$`);
+  if (sections.some((s) => axlePat.test(s))) return true;
+  const extUse = (mod.text('suspensions.ini', '_EXTENSION', 'USE_COSMIC') ?? mod.text('suspensions.ini', '_EXTENSION', 'COSMIC') ?? '').trim().toUpperCase();
+  if (extUse === '1' || extUse === 'TRUE') return true;
+  if ((mod.text('suspensions.ini', '_EXTENSION', 'SUSPENSION_TYPE') ?? '').trim().toUpperCase() === 'COSMIC') return true;
+  return false;
+}
+
+/** Matching COSMIC sections of a given kind (`SPRING`, `DAMPER`, `ARB`, `HEAVE`, `COILOVER`, `BUMPSTOP`, …) for `axle` */
+function cosmicSections(mod: ModData, axle: 'FRONT' | 'REAR', kinds: readonly string[]): string[] {
+  const other = axle === 'FRONT' ? 'REAR' : 'FRONT';
+  const axleRe = axle === 'FRONT' ? /FRONT|\b[LR]F\b|\bF[LR]\b/ : /REAR|\b[LR]R\b|\bR[LR]\b/;
+  const otherRe = other === 'FRONT' ? /FRONT|\b[LR]F\b|\bF[LR]\b/ : /REAR|\b[LR]R\b|\bR[LR]\b/;
+  const all = mod.sections('suspensions.ini');
+  const out: string[] = [];
+  for (const sec of all) {
+    for (const kind of kinds) {
+      if (new RegExp(`^(${kind}_${axle}|${axle}_${kind})(_\\d+)?$`).test(sec)) {
+        if (!out.includes(sec)) out.push(sec);
+      } else if (new RegExp(`^${kind}(_\\d+)?$`).test(sec)) {
+        const tag = [
+          mod.text('suspensions.ini', sec, 'AXLE'),
+          mod.text('suspensions.ini', sec, 'LOCATION'),
+          mod.text('suspensions.ini', sec, 'SIDE'),
+          mod.text('suspensions.ini', sec, 'TARGET'),
+          mod.text('suspensions.ini', sec, 'NAME'),
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .toUpperCase();
+        if (axleRe.test(tag) && !otherRe.test(tag) && !out.includes(sec)) out.push(sec);
+      }
+    }
+  }
+  return out;
+}
+
+/** Motion ratio declared in a COSMIC section (`MOTION_RATIO`, `MR`, `LEVER_RATIO`, `INSTALLATION_RATIO`), default 1 */
+function cosmicMotionRatio(mod: ModData, sec: string): number {
+  for (const k of ['MOTION_RATIO', 'MR', 'LEVER_RATIO', 'INSTALLATION_RATIO']) {
+    const v = mod.num('suspensions.ini', sec, k);
+    if (Number.isFinite(v) && v > 0.1 && v <= 3) return v;
+  }
+  return 1;
+}
+
+/**
+ * Reads a COSMIC extended suspension axle (`TYPE=COSMIC` or `[COSMIC_*]` / `[SPRING_*]` / `[DAMPER_*]` / `[ARB_*]`):
+ * extracts equivalent wheel rates (applying `MOTION_RATIO²` when coilover/spring-axis rates are given), progressive
+ * rates, dampers, ARB stiffness, bumpstops/packers, heave element, track, hub mass, camber, and static ride height
+ * fallback. Never returns NaN, zero (without a heave spring), or negative stiffness/travel; derives sensible fallbacks
+ * with clear notes when keys are omitted. Returns null for standard non-COSMIC axles.
+ */
+export function acCosmicAxle(mod: ModData, axle: 'FRONT' | 'REAR'): AcCosmicAxle | null {
+  if (!isCosmicAxle(mod, axle)) return null;
+  const sus = (s: string, k: string) => mod.num('suspensions.ini', s, k);
+  const notes: string[] = [];
+  const cosmicSec = `COSMIC_${axle}`;
+  const hasCosmicSec = mod.sections('suspensions.ini').includes(cosmicSec);
+  const baseMr = hasCosmicSec ? cosmicMotionRatio(mod, cosmicSec) : cosmicMotionRatio(mod, axle);
+
+  const springSecs = [...(hasCosmicSec ? [cosmicSec] : []), ...cosmicSections(mod, axle, ['SPRING', 'COILOVER']), axle];
+  const damperSecs = [...(hasCosmicSec ? [cosmicSec] : []), ...cosmicSections(mod, axle, ['DAMPER', 'COILOVER']), axle];
+  const arbSecs = [...(hasCosmicSec ? [cosmicSec] : []), ...cosmicSections(mod, axle, ['ARB']), 'ARB'];
+  const stopSecs = [...(hasCosmicSec ? [cosmicSec] : []), ...cosmicSections(mod, axle, ['BUMPSTOP', 'PACKER', 'STOP', 'SPRING', 'COILOVER']), axle];
+  const heaveSecs = [...cosmicSections(mod, axle, ['HEAVE', 'THIRD'])];
+
+  const firstFinite = (secs: readonly string[], keys: readonly string[], accept: (v: number) => boolean = Number.isFinite): { value: number; sec: string; key: string } | null => {
+    for (const sec of secs) {
+      for (const key of keys) {
+        const v = sus(sec, key);
+        if (Number.isFinite(v) && accept(v)) return { value: v, sec, key };
+      }
+    }
+    return null;
+  };
+  const mrFor = (sec: string): number => {
+    if (sec === axle) return cosmicMotionRatio(mod, sec);
+    const local = cosmicMotionRatio(mod, sec);
+    return local !== 1 ? local : baseMr;
+  };
+
+  // Car mass and weight distribution (for fallback derivations)
+  const rawMass = mod.num('car.ini', 'BASIC', 'TOTALMASS');
+  const mass = Number.isFinite(rawMass) && rawMass > 100 ? rawMass : 1200;
+  const rawCgLoc = sus('BASIC', 'CG_LOCATION');
+  const cgLoc = Number.isFinite(rawCgLoc) && rawCgLoc > 0.1 && rawCgLoc < 0.9 ? rawCgLoc : 0.48;
+  const share = axle === 'FRONT' ? cgLoc : 1 - cgLoc;
+
+  // Hub mass (per corner, > 0, never exceeding half the car's total mass across all four corners)
+  const readHub = (ax: 'FRONT' | 'REAR') => {
+    const secs = [ax, `COSMIC_${ax}`, ...cosmicSections(mod, ax, ['HUB', 'UPRIGHT'])];
+    return firstFinite(secs, ['HUB_MASS', 'UNSPRUNG_MASS', 'MASS'], (v) => v > 0 && v < 0.2 * mass);
+  };
+  const hubHit = readHub(axle);
+  const otherHubHit = readHub(axle === 'FRONT' ? 'REAR' : 'FRONT');
+  const fallbackHub = Math.round(Math.min(45, Math.max(15, 0.03 * mass)));
+  const hubMass = hubHit ? hubHit.value : fallbackHub;
+  const otherHub = otherHubHit ? otherHubHit.value : fallbackHub;
+  const hubMassFrom = hubHit ? `suspensions.ini [${hubHit.sec}] ${hubHit.key} (COSMIC)` : `COSMIC fallback (~3 % of mass: ${hubMass} kg)`;
+  if (!hubHit) notes.push(`HUB_MASS omitted: derived ${hubMass} kg`);
+  const sprungKg = Math.max(100, mass - 2 * hubMass - 2 * otherHub);
+  const staticLoadN = (sprungKg * G * share) / 2;
+  const cornerSprungKg = staticLoadN / G;
+
+  // Track width (> 0)
+  const trackHit =
+    firstFinite([axle, ...(hasCosmicSec ? [cosmicSec] : []), 'BASIC'], ['TRACK', `TRACK_${axle}`], (v) => v > 0.4 && v < 4) ?? null;
+  const boxW = mod.vec('car.ini', 'BASIC', 'INERTIA')[0];
+  const fallbackTrack = Number.isFinite(boxW) && boxW > 0.8 && boxW < 3.5 ? Number((0.85 * boxW).toFixed(3)) : 1.6;
+  const track = trackHit ? trackHit.value : fallbackTrack;
+  const trackFrom = trackHit ? `suspensions.ini [${trackHit.sec}] ${trackHit.key} (COSMIC)` : `COSMIC fallback (${track} m)`;
+  if (!trackHit) notes.push(`TRACK omitted: derived ${track} m`);
+
+  // Static camber (deg)
+  const camberHit = firstFinite([axle, ...(hasCosmicSec ? [cosmicSec] : [])], ['STATIC_CAMBER', 'CAMBER'], (v) => Math.abs(v) <= 15);
+  const staticCamber = camberHit ? camberHit.value : axle === 'FRONT' ? -1.5 : -1.0;
+  const camberFrom = camberHit ? `suspensions.ini [${camberHit.sec}] ${camberHit.key} (COSMIC)` : `COSMIC fallback (${staticCamber}°)`;
+  if (!camberHit) notes.push(`STATIC_CAMBER omitted: defaulted to ${staticCamber}°`);
+
+  // Optional heave (third) element
+  let heave: AcCosmicAxle['heave'];
+  const heaveRateHit =
+    firstFinite(heaveSecs, ['WHEEL_RATE', 'SPRING_RATE', 'RATE', 'K', 'STIFFNESS'], (v) => v > 0) ??
+    (hasCosmicSec ? firstFinite([cosmicSec], ['HEAVE_SPRING_RATE', 'HEAVE_RATE'], (v) => v > 0) : null);
+  if (heaveRateHit) {
+    const hMr = heaveRateHit.key === 'WHEEL_RATE' ? 1 : cosmicMotionRatio(mod, heaveRateHit.sec);
+    const hRate = heaveRateHit.value * hMr * hMr;
+    const hProgHit = firstFinite(heaveSecs, ['PROGRESSIVE_SPRING_RATE', 'PROGRESSIVE_RATE', 'K_PROGRESSIVE'], (v) => v >= 0);
+    const hProg = hProgHit ? hProgHit.value * hMr ** 3 : 0;
+    const hRodHit = firstFinite(heaveSecs, ['ROD_LENGTH', 'PRELOAD_LENGTH']);
+    const hRod = hRodHit ? hRodHit.value : 0;
+    const hPackHit = firstFinite(heaveSecs, ['PACKER_RANGE', 'PACKER_TRAVEL'], (v) => v >= 0);
+    const hUpHit = firstFinite(heaveSecs, ['BUMPSTOP_UP', 'MAX_COMPRESSION', 'BUMP_TRAVEL'], (v) => v >= 0);
+    const hStopRateHit = firstFinite(heaveSecs, ['BUMP_STOP_RATE', 'BUMPSTOP_RATE', 'STOP_RATE'], (v) => v > 0);
+    const hCrit = 2 * Math.sqrt(Math.max(15_000, hRate) * (2 * cornerSprungKg));
+    const hDamp = (keys: readonly string[], def: number) => {
+      const hit = firstFinite(heaveSecs, keys, (v) => v >= 0);
+      return hit ? hit.value * hMr * hMr : Math.round(def);
+    };
+    const hThr = (keys: readonly string[], def: number) => {
+      const hit = firstFinite(heaveSecs, keys, (v) => v > 0);
+      return hit ? hit.value : def;
+    };
+    heave = {
+      springRate: hRate,
+      progressiveRate: hProg,
+      rodLength: hRod,
+      packerRange: hPackHit ? hPackHit.value : (hUpHit ? hUpHit.value : 0.05) + hRod + 0.02,
+      bumpStopUp: hUpHit ? hUpHit.value : 0.05,
+      bumpStopRate: hStopRateHit ? hStopRateHit.value * hMr * hMr : Math.round(Math.max(80_000, 3 * hRate)),
+      dampBump: hDamp(['DAMP_BUMP', 'BUMP', 'SLOW_BUMP'], 0.35 * hCrit),
+      dampFastBump: hDamp(['DAMP_FAST_BUMP', 'FAST_BUMP'], 0.2 * hCrit),
+      dampRebound: hDamp(['DAMP_REBOUND', 'REBOUND', 'SLOW_REBOUND'], 0.5 * hCrit),
+      dampFastRebound: hDamp(['DAMP_FAST_REBOUND', 'FAST_REBOUND'], 0.25 * hCrit),
+      dampFastBumpThreshold: hThr(['DAMP_FAST_BUMPTHRESHOLD', 'FAST_BUMP_THRESHOLD'], 0.08),
+      dampFastReboundThreshold: hThr(['DAMP_FAST_REBOUNDTHRESHOLD', 'FAST_REBOUND_THRESHOLD'], 0.1),
+      from: `suspensions.ini [${heaveRateHit.sec}] ${heaveRateHit.key}${hMr !== 1 ? ` × MR² (${hMr})` : ''} (COSMIC heave)`,
+    };
+  }
+
+  // Corner spring wheel rate (N/m): WHEEL_RATE directly, else SPRING_RATE/RATE/K/STIFFNESS × MR²
+  const wheelRateHit = firstFinite(springSecs, ['WHEEL_RATE'], (v) => v >= 0);
+  const springRateHit = wheelRateHit ?? firstFinite(springSecs, ['SPRING_RATE', 'RATE', 'K', 'STIFFNESS'], (v) => v >= 0);
+  let springRate: number;
+  let springFrom: string;
+  let motionRatio = baseMr;
+  if (springRateHit && (springRateHit.value > 0 || (springRateHit.value === 0 && heave))) {
+    const mr = springRateHit.key === 'WHEEL_RATE' ? 1 : mrFor(springRateHit.sec);
+    motionRatio = mr;
+    springRate = springRateHit.value * mr * mr;
+    springFrom = `suspensions.ini [${springRateHit.sec}] ${springRateHit.key}${mr !== 1 ? ` × MR² (${mr})` : ''} (COSMIC)`;
+    if (mr !== 1) notes.push(`spring wheel rate converted via MR=${mr}`);
+  } else {
+    // Sensible derived wheel rate (~2.0 Hz natural frequency on corner sprung mass, >= 15 kN/m)
+    springRate = Math.round(Math.max(15_000, (2 * Math.PI * 2.0) ** 2 * cornerSprungKg));
+    springFrom = `COSMIC fallback (~2.0 Hz on ${Math.round(cornerSprungKg)} kg corner: ${springRate} N/m)`;
+    notes.push(`SPRING_RATE omitted: derived ${springRate} N/m`);
+  }
+  const kEff = Math.max(15_000, springRate + 0.5 * (heave?.springRate ?? 0));
+
+  // Progressive rate (N/m² at the wheel)
+  const progHit = firstFinite(springSecs, ['PROGRESSIVE_SPRING_RATE', 'PROGRESSIVE_RATE', 'K_PROGRESSIVE', 'PROGRESSIVE_K'], (v) => v >= 0);
+  const progMr = progHit ? mrFor(progHit.sec) : 1;
+  const progressiveRate = progHit ? progHit.value * progMr ** 3 : 0;
+  const progressiveFrom = progHit
+    ? `suspensions.ini [${progHit.sec}] ${progHit.key}${progMr !== 1 ? ` × MR³ (${progMr})` : ''} (COSMIC)`
+    : undefined;
+
+  // Rod length / static spring preload (m)
+  const rodHit = firstFinite(springSecs, ['ROD_LENGTH', 'PRELOAD_LENGTH', 'SPRING_PRELOAD']);
+  const rodLength = rodHit ? rodHit.value : 0;
+
+  // Static suspension offset from design position (for travel fallbacks and derived BASEY)
+  const kHeave = heave ? 0.5 * heave.springRate : 0;
+  const dStatic = (staticLoadN - springRate * rodLength - kHeave * (heave?.rodLength ?? 0)) / Math.max(1, springRate + kHeave);
+
+  // Bumpstop / packer / droop travel (m) and rate (N/m)
+  const upHit = firstFinite(stopSecs, ['BUMPSTOP_UP', 'BUMP_TRAVEL', 'UP_TRAVEL', 'MAX_COMPRESSION', 'STROKE'], (v) => v > 0);
+  const dnHit = firstFinite(stopSecs, ['BUMPSTOP_DN', 'DROOP_TRAVEL', 'DN_TRAVEL', 'MAX_EXTENSION', 'REBOUND_TRAVEL'], (v) => v !== 0);
+  const packerHit = firstFinite(stopSecs, ['PACKER_RANGE', 'PACKER_TRAVEL'], (v) => v >= 0);
+  const stopRateHit = firstFinite(stopSecs, ['BUMP_STOP_RATE', 'BUMPSTOP_RATE', 'STOP_RATE', 'PACKER_RATE'], (v) => v > 0);
+  const shockTravelKey = (k: string) => k === 'MAX_COMPRESSION' || k === 'MAX_EXTENSION' || k === 'STROKE';
+  const upMr = upHit && shockTravelKey(upHit.key) ? mrFor(upHit.sec) : 1;
+  const dnMr = dnHit && shockTravelKey(dnHit.key) ? mrFor(dnHit.sec) : 1;
+  let bumpStopUp = upHit ? upHit.value / upMr : dStatic + 0.05;
+  let bumpStopDn = dnHit ? Math.abs(dnHit.value) / dnMr : Math.max(0.05, 0.07 - dStatic);
+  if (bumpStopUp - dStatic < 0.002) bumpStopUp = dStatic + 0.04;
+  if (bumpStopDn + dStatic < 0.005) bumpStopDn = Math.max(0.05, 0.05 - dStatic);
+  const packerRange = packerHit && packerHit.value - rodLength - dStatic >= 0 ? packerHit.value : bumpStopUp + rodLength + 0.02;
+  const stopRateMr = stopRateHit ? mrFor(stopRateHit.sec) : 1;
+  const bumpStopRate = stopRateHit ? stopRateHit.value * stopRateMr * stopRateMr : Math.round(Math.max(80_000, 3 * kEff));
+  const bumpStopFrom =
+    upHit || dnHit || stopRateHit
+      ? `suspensions.ini [${(upHit ?? dnHit ?? stopRateHit)!.sec}] COSMIC stops${!upHit || !dnHit || !stopRateHit ? ' (with derived defaults for omitted keys)' : ''}`
+      : `COSMIC fallback (50 mm bump / 70 mm droop, ${bumpStopRate} N/m)`;
+  if (!upHit || !dnHit || !stopRateHit) notes.push('omitted bumpstop/droop keys derived from static travel & stiffness');
+
+  // Anti-roll bar (N/m at the wheel)
+  const arbHit =
+    firstFinite(['ARB'], [axle], (v) => v >= 0) ??
+    firstFinite(arbSecs.filter((s) => s !== 'ARB'), ['ARB', 'ARB_RATE', 'ARB_STIFFNESS', 'STIFFNESS', 'RATE', 'K', 'SPRING_RATE'], (v) => v >= 0);
+  const arbMr = arbHit && arbHit.sec !== 'ARB' ? cosmicMotionRatio(mod, arbHit.sec) : 1;
+  const arb = arbHit ? arbHit.value * arbMr * arbMr : Math.round(0.35 * kEff);
+  const arbFrom = arbHit
+    ? `suspensions.ini [${arbHit.sec}] ${arbHit.key}${arbMr !== 1 ? ` × MR² (${arbMr})` : ''} (COSMIC)`
+    : `COSMIC fallback (~35 % of wheel rate: ${arb} N/m)`;
+  if (!arbHit) notes.push(`ARB omitted: derived ${arb} N/m`);
+
+  // Dampers (Ns/m at the wheel) and slow/fast thresholds (m/s)
+  const cCrit = 2 * Math.sqrt(kEff * cornerSprungKg);
+  const readDamp = (keys: readonly string[], def: number) => {
+    const hit = firstFinite(damperSecs, keys, (v) => v >= 0);
+    if (!hit) return { val: Math.round(def), derived: true, sec: '' };
+    const mr = mrFor(hit.sec);
+    return { val: hit.value * mr * mr, derived: false, sec: hit.sec };
+  };
+  const readThr = (keys: readonly string[], def: number) => {
+    const hit = firstFinite(damperSecs, keys, (v) => v > 0);
+    if (!hit) return def;
+    const mr = hit.key.startsWith('DAMP_') ? 1 : mrFor(hit.sec);
+    return hit.value / mr;
+  };
+  const dBump = readDamp(['DAMP_BUMP', 'BUMP', 'SLOW_BUMP', 'C_BUMP', 'DAMPING_BUMP', 'DAMPING'], 0.45 * cCrit);
+  const dReb = readDamp(['DAMP_REBOUND', 'REBOUND', 'SLOW_REBOUND', 'C_REBOUND', 'DAMPING_REBOUND'], 0.65 * cCrit);
+  const dFastBump = readDamp(['DAMP_FAST_BUMP', 'FAST_BUMP'], 0.25 * cCrit);
+  const dFastReb = readDamp(['DAMP_FAST_REBOUND', 'FAST_REBOUND'], 0.35 * cCrit);
+  const dampFastBumpThreshold = readThr(['DAMP_FAST_BUMPTHRESHOLD', 'FAST_BUMP_THRESHOLD', 'BUMP_THRESHOLD'], 0.08);
+  const dampFastReboundThreshold = readThr(['DAMP_FAST_REBOUNDTHRESHOLD', 'FAST_REBOUND_THRESHOLD', 'REBOUND_THRESHOLD'], 0.1);
+  const anyDerivedDamp = dBump.derived || dReb.derived || dFastBump.derived || dFastReb.derived;
+  const dampSec = dBump.sec || dReb.sec || dFastBump.sec || dFastReb.sec;
+  const dampFrom = dampSec
+    ? `suspensions.ini [${dampSec}] COSMIC dampers${anyDerivedDamp ? ' (omitted channels derived from critical damping)' : ''}`
+    : `COSMIC fallback (critical-damping ratios on ${Math.round(kEff)} N/m)`;
+  if (anyDerivedDamp) notes.push('omitted damper channels derived from critical damping');
+
+  // Static ride height / BASEY fallback (guaranteed positive CG height > 0.15 m)
+  const tyreR = (() => {
+    const r = mod.num('tyres.ini', axle, 'RADIUS');
+    return Number.isFinite(r) && r > 0.15 ? r : 0.32;
+  })();
+  const tyreDefl = (() => {
+    const baseRate = mod.num('tyres.ini', axle, 'RATE');
+    const gain = mod.num('tyres.ini', axle, 'PRESSURE_SPRING_GAIN') || 0;
+    const pStatic = mod.num('tyres.ini', axle, 'PRESSURE_STATIC');
+    const pIdeal = mod.num('tyres.ini', axle, 'PRESSURE_IDEAL') || pStatic;
+    const rate = Number.isFinite(baseRate) && baseRate > 10_000 ? baseRate + (Number.isFinite(pStatic) ? gain * (pIdeal - pStatic) : 0) : NaN;
+    const cornerN = staticLoadN + hubMass * G;
+    return Number.isFinite(rate) && rate > 10_000 ? Math.min(0.08, Math.max(0.002, cornerN / rate)) : 0.012;
+  })();
+  const pickupY = mod.num('car.ini', 'RIDE', `PICKUP_${axle}_HEIGHT`);
+  const baseYHit = firstFinite([axle, ...(hasCosmicSec ? [cosmicSec] : [])], ['BASEY']);
+  let baseY: number;
+  let baseYFrom: string;
+  if (baseYHit && modBodyHeightM(tyreR, tyreDefl, baseYHit.value, dStatic) > 0.12) {
+    baseY = baseYHit.value;
+    baseYFrom = `suspensions.ini [${baseYHit.sec}] BASEY (COSMIC)`;
+  } else {
+    const rhHit = firstFinite([axle, ...(hasCosmicSec ? [cosmicSec] : []), 'BASIC'], ['DESIGN_RIDE_HEIGHT', 'RIDE_HEIGHT', 'STATIC_RIDE_HEIGHT'], (v) => v > 0 && v < 0.8);
+    const cgHit = firstFinite([axle, ...(hasCosmicSec ? [cosmicSec] : []), 'COSMIC', 'BASIC'], ['CG_HEIGHT'], (v) => v > 0.15 && v < 1.5);
+    let targetBodyH: number;
+    if (rhHit) {
+      targetBodyH = Number.isFinite(pickupY) && pickupY < 0 ? Math.max(0.18, rhHit.value - pickupY) : Math.max(0.25, rhHit.value + 0.25);
+      baseYFrom = `suspensions.ini [${rhHit.sec}] ${rhHit.key} (COSMIC static ride)`;
+    } else if (cgHit) {
+      targetBodyH = cgHit.value;
+      baseYFrom = `suspensions.ini [${cgHit.sec}] ${cgHit.key} (COSMIC CG height)`;
+    } else if (Number.isFinite(pickupY) && pickupY < -0.05) {
+      targetBodyH = Math.max(0.25, -pickupY + 0.06);
+      baseYFrom = `COSMIC fallback from car.ini [RIDE] PICKUP_${axle}_HEIGHT (${(targetBodyH * 100).toFixed(0)} cm CG)`;
+      notes.push(`BASEY omitted: derived from PICKUP_${axle}_HEIGHT`);
+    } else {
+      targetBodyH = Math.max(0.25, tyreR + 0.12);
+      baseYFrom = `COSMIC fallback from tyre radius (${(targetBodyH * 100).toFixed(0)} cm CG)`;
+      notes.push('BASEY omitted: derived from tyre radius');
+    }
+    baseY = tyreR - tyreDefl - dStatic - targetBodyH;
+  }
+
+  return {
+    axle,
+    springRate,
+    springFrom,
+    progressiveRate,
+    progressiveFrom,
+    motionRatio,
+    rodLength,
+    baseY,
+    baseYFrom,
+    track,
+    trackFrom,
+    hubMass,
+    hubMassFrom,
+    staticCamber,
+    camberFrom,
+    arb,
+    arbFrom,
+    dampBump: dBump.val,
+    dampFastBump: dFastBump.val,
+    dampRebound: dReb.val,
+    dampFastRebound: dFastReb.val,
+    dampFastBumpThreshold,
+    dampFastReboundThreshold,
+    dampFrom,
+    bumpStopUp,
+    bumpStopDn,
+    packerRange,
+    bumpStopRate,
+    bumpStopFrom,
+    heave,
+    notes,
+  };
+}
+
 /**
  * Static ride: the CG's height and the body's height at each axle, on the first compound's tyres (mod-physics-import's
- * and the parity suite's rule, so a car's own data gives its config's heights back)
+ * and the parity suite's rule, so a car's own data gives its config's heights back). Supports COSMIC axles cleanly
  */
 function staticRide(mod: ModData) {
   const sus = (s: string, k: string) => mod.num('suspensions.ini', s, k);
+  const cosmicF = acCosmicAxle(mod, 'FRONT');
+  const cosmicR = acCosmicAxle(mod, 'REAR');
+  const anyCosmic = !!(cosmicF || cosmicR);
   const c = '';
   const mass = mod.num('car.ini', 'BASIC', 'TOTALMASS');
-  const front = sus('BASIC', 'CG_LOCATION');
-  const sprungKg = mass - 2 * sus('FRONT', 'HUB_MASS') - 2 * sus('REAR', 'HUB_MASS');
+  const rawFront = sus('BASIC', 'CG_LOCATION');
+  const front = Number.isFinite(rawFront) && rawFront > 0 && rawFront < 1 ? rawFront : anyCosmic ? 0.48 : rawFront;
+  const hubF = cosmicF ? cosmicF.hubMass : sus('FRONT', 'HUB_MASS');
+  const hubR = cosmicR ? cosmicR.hubMass : sus('REAR', 'HUB_MASS');
+  const sprungKg = mass - 2 * hubF - 2 * hubR;
   const axle = (name: 'FRONT' | 'REAR') => {
+    const cosmic = name === 'FRONT' ? cosmicF : cosmicR;
     const share = name === 'FRONT' ? front : 1 - front;
     const heave = `HEAVE_${name}`;
     const staticLoadN = (sprungKg * G * share) / 2;
     const stops = modCornerStops({
       staticLoadN,
-      springRate: sus(name, 'SPRING_RATE'),
-      rodLength: sus(name, 'ROD_LENGTH'),
-      packerRange: sus(name, 'PACKER_RANGE'),
-      bumpStopUp: sus(name, 'BUMPSTOP_UP'),
-      bumpStopDn: sus(name, 'BUMPSTOP_DN'),
-      heave: Number.isFinite(sus(heave, 'SPRING_RATE'))
-        ? { springRate: sus(heave, 'SPRING_RATE'), rodLength: sus(heave, 'ROD_LENGTH'), packerRange: sus(heave, 'PACKER_RANGE'), bumpStopUp: sus(heave, 'BUMPSTOP_UP') }
-        : undefined,
+      springRate: cosmic ? cosmic.springRate : sus(name, 'SPRING_RATE'),
+      rodLength: cosmic ? cosmic.rodLength : sus(name, 'ROD_LENGTH'),
+      packerRange: cosmic ? cosmic.packerRange : sus(name, 'PACKER_RANGE'),
+      bumpStopUp: cosmic ? cosmic.bumpStopUp : sus(name, 'BUMPSTOP_UP'),
+      bumpStopDn: cosmic ? cosmic.bumpStopDn : sus(name, 'BUMPSTOP_DN'),
+      heave: cosmic
+        ? cosmic.heave
+          ? { springRate: cosmic.heave.springRate, rodLength: cosmic.heave.rodLength, packerRange: cosmic.heave.packerRange, bumpStopUp: cosmic.heave.bumpStopUp }
+          : undefined
+        : Number.isFinite(sus(heave, 'SPRING_RATE'))
+          ? { springRate: sus(heave, 'SPRING_RATE'), rodLength: sus(heave, 'ROD_LENGTH'), packerRange: sus(heave, 'PACKER_RANGE'), bumpStopUp: sus(heave, 'BUMPSTOP_UP') }
+          : undefined,
     });
     const t = (k: string) => mod.num('tyres.ini', `${name}${c}`, k);
     const rate = t('RATE') + (t('PRESSURE_SPRING_GAIN') || 0) * ((t('PRESSURE_IDEAL') || t('PRESSURE_STATIC')) - t('PRESSURE_STATIC'));
-    const cornerN = staticLoadN + sus(name, 'HUB_MASS') * G;
-    return { stops, staticLoadN, bodyHeight: modBodyHeightM(t('RADIUS'), cornerN / rate, sus(name, 'BASEY'), stops.staticOffsetM) };
+    const hub = name === 'FRONT' ? hubF : hubR;
+    const cornerN = staticLoadN + hub * G;
+    const radius = Number.isFinite(t('RADIUS')) && t('RADIUS') > 0 ? t('RADIUS') : cosmic ? 0.32 : t('RADIUS');
+    const defl = Number.isFinite(rate) && rate > 0 ? cornerN / rate : cosmic ? 0.012 : cornerN / rate;
+    const baseY = cosmic ? cosmic.baseY : sus(name, 'BASEY');
+    return { stops, staticLoadN, bodyHeight: modBodyHeightM(radius, defl, baseY, stops.staticOffsetM), cosmic };
   };
   const f = axle('FRONT');
   const r = axle('REAR');
-  const wheelbase = sus('BASIC', 'WHEELBASE');
+  const rawWb = sus('BASIC', 'WHEELBASE');
+  const wheelbase = Number.isFinite(rawWb) && rawWb > 0 ? rawWb : anyCosmic ? 2.6 : rawWb;
   return {
     front: f,
     rear: r,
@@ -797,54 +1358,87 @@ interface ErsState {
 /** An ERS controller's inputs on a straight at full throttle: no slip, no brake, no steering, no g sideways */
 const ERS_INPUTS: Record<string, (s: ErsState) => number> = {
   GAS: () => 1,
+  THROTTLE: () => 1,
   BRAKE: () => 0,
   GEAR: (s) => s.gear,
   SPEED_KMH: (s) => s.kmh,
   SPEEDKMH: (s) => s.kmh,
+  SPEED: (s) => s.kmh,
   RPMS: (s) => s.rpm,
   RPM: (s) => s.rpm,
+  SLIP: () => 0,
+  WHEEL_SLIP: () => 0,
   SLIPRATIO_MAX: () => 0,
+  SLIP_RATIO_MAX: () => 0,
   SLIPRATIO_AVG: () => 0,
+  SLIP_RATIO_AVG: () => 0,
+  SLIPRATIO_AVERAGE: () => 0,
   OVERSTEER_FACTOR: () => 0,
+  OVERSTEER: () => 0,
   LATG: () => 0,
+  LAT_G: () => 0,
+  G_LAT: () => 0,
   STEER: () => 0,
+  STEER_ANGLE: () => 0,
+  STEERING: () => 0,
   SLIPANGLE_FRONT_AVERAGE: () => 0,
+  SLIPANGLE_FRONT_AVG: () => 0,
   SLIPANGLE_FRONT_MAX: () => 0,
+  SLIP_ANGLE_FRONT_AVERAGE: () => 0,
+  SLIP_ANGLE_FRONT_AVG: () => 0,
+  SLIP_ANGLE_FRONT_MAX: () => 0,
   SLIPANGLE_REAR_AVERAGE: () => 0,
+  SLIPANGLE_REAR_AVG: () => 0,
   SLIPANGLE_REAR_MAX: () => 0,
+  SLIP_ANGLE_REAR_AVERAGE: () => 0,
+  SLIP_ANGLE_REAR_AVG: () => 0,
+  SLIP_ANGLE_REAR_MAX: () => 0,
   REAR_SPEED_RATIO: () => 1,
 };
+
+/** Whether an AC controller input reads the battery / ERS state of charge */
+const isChargeInput = (raw: string): boolean => raw === 'ERS_CHARGE' || raw === 'BATTERY' || raw === 'KERS_CHARGE' || raw === 'SOC';
+/** Whether an AC controller input reads turbo boost pressure */
+const isTurboInput = (raw: string): boolean => raw === 'TURBO' || raw === 'BOOST';
 
 /**
  * The share of a hybrid's motor its delivery controllers let out (AC's `ctrl_ers_<n>.ini` for the rear motor,
  * `ctrl_ers_front_<n>.ini` for the front motors, n the ers.ini [KINETIC] DEFAULT_CONTROLLER the car starts with): each a
  * table of one input added to (ADD) or multiplying (MULT) the share so far, held by its DOWN_LIMIT and UP_LIMIT, read on
  * a straight at full throttle (`ERS_INPUTS`). Undefined without the file, null when a controller reads an input not
- * known here
+ * known here (or only SCRIPT_n inputs)
  */
 function acErsControl(mod: ModData, front: boolean): { file: string; at: (s: ErsState) => number } | null | undefined {
   const n = Math.max(0, Math.round(mod.num('ers.ini', 'KINETIC', 'DEFAULT_CONTROLLER') || 0));
   const file = front ? `ctrl_ers_front_${n}.ini` : `ctrl_ers_${n}.ini`;
   if (!mod.has(file)) return undefined;
-  const steps = mod
+  const allSteps = mod
     .sections(file)
     .filter((sec) => /^CONTROLLER_\d+$/.test(sec))
     .sort((a, b) => Number(a.slice(11)) - Number(b.slice(11)))
     .map((sec) => ({
-      input: (mod.text(file, sec, 'INPUT') ?? '').toUpperCase(),
-      add: (mod.text(file, sec, 'COMBINATOR') ?? 'ADD').toUpperCase() !== 'MULT',
+      input: (mod.text(file, sec, 'INPUT') ?? '').toUpperCase().trim(),
+      add: (mod.text(file, sec, 'COMBINATOR') ?? 'ADD').toUpperCase().trim() !== 'MULT',
       lut: mod.lutOf(file, sec, 'LUT'),
+      constVal: mod.num(file, sec, 'CONST_VALUE'),
       lo: Number.isFinite(mod.num(file, sec, 'DOWN_LIMIT')) ? mod.num(file, sec, 'DOWN_LIMIT') : -Infinity,
       hi: Number.isFinite(mod.num(file, sec, 'UP_LIMIT')) ? mod.num(file, sec, 'UP_LIMIT') : Infinity,
     }));
-  if (!steps.length) return undefined;
-  if (steps.some((c) => !ERS_INPUTS[c.input] || !c.lut.length)) return null;
+  if (!allSteps.length) return undefined;
+  const steps = allSteps.filter((c) => !isScriptInput(c.input));
+  const known = (inp: string) => Boolean(ERS_INPUTS[inp]) || inp === 'CONST' || isChargeInput(inp) || isTurboInput(inp);
+  if (!steps.length || steps.some((c) => !known(c.input) || (c.input !== 'CONST' && !c.lut.length))) return null;
+  const turbos = steps.some((c) => isTurboInput(c.input)) ? acTurbos(mod) : [];
   return {
     file,
     at: (st) => {
       let v = 0;
       for (const c of steps) {
-        const x = lutAt(c.lut, ERS_INPUTS[c.input](st));
+        let x: number;
+        if (c.input === 'CONST') x = Number.isFinite(c.constVal) ? c.constVal : 0;
+        else if (isChargeInput(c.input)) x = lutAt(c.lut, nominalChargeFor(c.lut));
+        else if (isTurboInput(c.input)) x = lutAt(c.lut, turbos.length ? acBoost(turbos, st.rpm) : 0);
+        else x = lutAt(c.lut, ERS_INPUTS[c.input](st));
         v = Math.min(c.hi, Math.max(c.lo, c.add ? v + x : v * x));
       }
       return Math.max(0, v);
@@ -977,23 +1571,41 @@ function frontMotorPeakW(mod: ModData, table?: Lut | null): number {
 /** AC's ERS controller inputs, as the simulation's delivery controls read them (`DeliveryInput`) */
 const AC_DELIVERY_INPUTS: Record<string, DeliveryInput> = {
   GAS: 'throttle',
+  THROTTLE: 'throttle',
   BRAKE: 'brake',
   GEAR: 'gear',
   SPEED_KMH: 'speedKmh',
   SPEEDKMH: 'speedKmh',
+  SPEED: 'speedKmh',
   RPMS: 'rpm',
   RPM: 'rpm',
+  SLIP: 'slipRatioMax',
+  WHEEL_SLIP: 'slipRatioMax',
   SLIPRATIO_MAX: 'slipRatioMax',
+  SLIP_RATIO_MAX: 'slipRatioMax',
   SLIPRATIO_AVG: 'slipRatioAvg',
+  SLIP_RATIO_AVG: 'slipRatioAvg',
+  SLIPRATIO_AVERAGE: 'slipRatioAvg',
   LATG: 'latG',
+  LAT_G: 'latG',
+  G_LAT: 'latG',
   STEER: 'steer',
+  STEER_ANGLE: 'steer',
+  STEERING: 'steer',
   OVERSTEER_FACTOR: 'oversteer',
+  OVERSTEER: 'oversteer',
   SLIPANGLE_FRONT_MAX: 'frontSlipAngleMax',
+  SLIP_ANGLE_FRONT_MAX: 'frontSlipAngleMax',
   SLIPANGLE_FRONT_AVG: 'frontSlipAngleAvg',
   SLIPANGLE_FRONT_AVERAGE: 'frontSlipAngleAvg',
+  SLIP_ANGLE_FRONT_AVG: 'frontSlipAngleAvg',
+  SLIP_ANGLE_FRONT_AVERAGE: 'frontSlipAngleAvg',
   SLIPANGLE_REAR_MAX: 'rearSlipAngleMax',
+  SLIP_ANGLE_REAR_MAX: 'rearSlipAngleMax',
   SLIPANGLE_REAR_AVG: 'rearSlipAngleAvg',
   SLIPANGLE_REAR_AVERAGE: 'rearSlipAngleAvg',
+  SLIP_ANGLE_REAR_AVG: 'rearSlipAngleAvg',
+  SLIP_ANGLE_REAR_AVERAGE: 'rearSlipAngleAvg',
   REAR_SPEED_RATIO: 'rearSpeedRatio',
 };
 
@@ -1021,34 +1633,69 @@ const UNLIMITED_BATTERY_J = 1e12;
  * read as the game reads it: CONTROLLER_0, CONTROLLER_1… up to the first missing, each INPUT's table (LUT) added to
  * (ADD) or multiplying (MULT) the value so far (any other COMBINATOR zeroes it), held by DOWN_LIMIT and UP_LIMIT (a
  * missing one 0; both 0, not held), its FILTER moving its value (1 − FILTER) × 4/3 of the way to its table's each 3 ms
- * step, as a time constant. INPUT=CONST is its CONST_VALUE; an input the game doesn't know, or that only an
- * extension's script feeds (SCRIPT_n), reads 0 there and here: its table at 0 (`readsZero`)
+ * step, as a time constant. INPUT=CONST is its CONST_VALUE; ERS_CHARGE/BATTERY is evaluated at nominal full charge (the
+ * simulation already stops delivery when empty); TURBO/BOOST maps boost pressure onto throttle on turbo cars; SCRIPT_n
+ * stages alongside valid controllers are bypassed so they never zero out the motor, while other unknown inputs read 0
  */
 function acDeliveryControl(mod: ModData, file: string): { control: DeliveryStage[]; dropped: string[]; readsZero: string[] } {
   const control: DeliveryStage[] = [];
   const dropped: string[] = [];
   const readsZero: string[] = [];
-  for (let n = 0; mod.sections(file).includes(`CONTROLLER_${n}`); n++) {
-    const sec = `CONTROLLER_${n}`;
+  const secs: string[] = [];
+  for (let n = 0; mod.sections(file).includes(`CONTROLLER_${n}`); n++) secs.push(`CONTROLLER_${n}`);
+  const hasOtherValid = secs.some((sec) => {
+    const raw = (mod.text(file, sec, 'INPUT') ?? '').toUpperCase().trim();
+    const comb = (mod.text(file, sec, 'COMBINATOR') ?? '').toUpperCase().trim();
+    if (comb !== 'ADD' && comb !== 'MULT') return false;
+    return !isScriptInput(raw) && (Boolean(AC_DELIVERY_INPUTS[raw]) || raw === 'CONST' || isChargeInput(raw) || isTurboInput(raw));
+  });
+  let maxTurboBoost: number | null = null;
+  for (const sec of secs) {
     if (control.length >= 16) {
       dropped.push(`${sec} (past 16 controllers)`);
       continue;
     }
     const raw = (mod.text(file, sec, 'INPUT') ?? '').toUpperCase().trim();
-    const known = AC_DELIVERY_INPUTS[raw];
+    const comb = (mod.text(file, sec, 'COMBINATOR') ?? '').toUpperCase().trim();
+    // Script-driven stages alongside valid controllers are bypassed so an unscripted MULT never zeroes the motor
+    if (isScriptInput(raw) && hasOtherValid) {
+      dropped.push(`${sec} (${raw}: script-driven stage bypassed so remaining controllers stay active)`);
+      continue;
+    }
+    let input: DeliveryInput = AC_DELIVERY_INPUTS[raw] ?? 'none';
     let lut: [number, number][];
     if (raw === 'CONST') {
       const c = mod.num(file, sec, 'CONST_VALUE');
       const v = Number.isFinite(c) ? c : 0;
       lut = [[0, v], [1, v]];
+      input = 'none';
+    } else if (isChargeInput(raw)) {
+      const rawLut = rising(mod.lutOf(file, sec, 'LUT'));
+      const v = rawLut.length ? lutAt(rawLut, nominalChargeFor(rawLut)) : 1;
+      lut = [[0, v], [1, v]];
+      input = 'none';
+    } else if (isTurboInput(raw)) {
+      const rawLut = rising(mod.lutOf(file, sec, 'LUT'));
+      if (maxTurboBoost === null) {
+        const turbos = acTurbos(mod);
+        maxTurboBoost = turbos.length ? Math.max(...turbos.map((t) => t.turbo.maxBoost)) : 0;
+      }
+      if (maxTurboBoost > 0 && rawLut.length >= 2) {
+        lut = rising(rawLut.map(([x, y]) => [x / maxTurboBoost!, y]));
+        if (lut.length === 1) lut = [lut[0], [lut[0][0] + 1, lut[0][1]]];
+        input = 'throttle';
+      } else {
+        const v = rawLut.length ? lutAt(rawLut, 0) : 0;
+        lut = [[0, v], [1, v]];
+        input = 'none';
+      }
     } else {
       lut = rising(mod.lutOf(file, sec, 'LUT'));
       // An empty table is 0 everywhere, a one-point table that point's value
       if (lut.length === 0) lut = [[0, 0], [1, 0]];
       else if (lut.length === 1) lut = [lut[0], [lut[0][0] + 1, lut[0][1]]];
-      if (!known) readsZero.push(`${sec} (${raw || 'no input'})`);
+      if (!AC_DELIVERY_INPUTS[raw]) readsZero.push(`${sec} (${raw || 'no input'})`);
     }
-    const comb = (mod.text(file, sec, 'COMBINATOR') ?? '').toUpperCase().trim();
     const lo = mod.num(file, sec, 'DOWN_LIMIT');
     const hi = mod.num(file, sec, 'UP_LIMIT');
     const down = Number.isFinite(lo) ? lo : 0;
@@ -1061,7 +1708,7 @@ function acDeliveryControl(mod: ModData, file: string): { control: DeliveryStage
     const zeroes = comb !== 'ADD' && comb !== 'MULT';
     if (zeroes) dropped.push(`${sec} (COMBINATOR ${comb || 'missing'}: it zeroes the delivery so far, as in the game)`);
     control.push({
-      input: known && raw !== 'CONST' && !zeroes ? known : 'none',
+      input: zeroes ? 'none' : input,
       combine: comb === 'ADD' ? 'add' : 'mult',
       lut: zeroes ? [[0, 0], [1, 0]] : lut.slice(0, 64),
       min: held ? down : -NO_LIMIT,
@@ -1550,6 +2197,154 @@ const FLAT: Lut = [
 /** AC's YAW_CL_GAIN as the configs' table: CL × (1 + gain · |yaw| in radians) */
 const yawTable = (gain: number): Lut => [0, 2, 5, 10, 20, 30].map((deg) => [deg, Math.max(0, 1 + (gain * deg * Math.PI) / 180)]);
 
+/** Maximum bytes read per Lua file when scanning for metadata / declarative constants */
+const LUA_SCAN_LIMIT_BYTES = 65_536;
+
+/** Trivial local variable names skipped when extracting declarative constants from Lua scripts */
+const LUA_SKIP_NAMES = new Set([
+  'i', 'j', 'k', 'n', 'dt', 't', 'x', 'y', 'z', 'v', 'w', 'val', 'res', 'out', 'tmp', 'ret', 'self', 'car', 'sim',
+  'state', 'active', 'enabled', 'flag', 'count', 'index', 'timer', 'time', 'dir', 'pos', 'vel', 'acc',
+]);
+
+/** Filename or code hints indicating a Lua script interacts with car physics */
+const LUA_PHYSICS_FILENAME = /script\.lua$|phys|engine|turbo|boost|ers|kers|aero|drs|susp|brake|tyre|tire|diff|awd|gear|clutch|tc|abs|ecu|power|hybrid|anti.?lag/i;
+const LUA_PHYSICS_API = /\b(?:ac\.addForce|ac\.addTorque|ac\.setCar|ac\.overrideCarControls|ac\.setExtraSwitch|physics\.|script\.update|setTurbo|setBoost|setMgu|setErs|setBrake|setAero|setWing|setSuspension|setTyre|ext_physics|baseBoost|minRpmForBoost)\b/i;
+
+const LUA_SUBSYSTEMS: readonly [string, RegExp][] = [
+  ['boost / anti-lag', /\b(?:turbo|boost|wastegate|anti.?lag|baseBoost)\b/i],
+  ['ERS / hybrid', /\b(?:ers|kers|mgu|battery|hybrid|discharge|regen)\b/i],
+  ['active aero / DRS', /\b(?:aero|drs|wing|flap|downforce|drag)\b/i],
+  ['brakes', /\b(?:brake|bbw|migration|bias|caliper)\b/i],
+  ['suspension', /\b(?:susp|damper|heave|ride.?height|cosmic|arb)\b/i],
+  ['drivetrain / diff', /\b(?:diff|clutch|gear|shift|awd|torque.?vector)\b/i],
+  ['electronics', /\b(?:traction|tc|abs|esc|launch|pit.?limit)\b/i],
+  ['tyres', /\b(?:tyre|tire|compound|tread|wet|rain)\b/i],
+];
+
+export interface AcPhysicsScriptInfo {
+  /** Relative paths of all detected Lua scripts (e.g. `data/script.lua`, `extension/physics.lua`) */
+  files: string[];
+  /** Subset that are `data/*.lua` or reference physics APIs/filenames */
+  physicsFiles: string[];
+  /** Simple top-level declarative constants extracted via static regex scan (never executed) */
+  constants: Record<string, number | boolean | string>;
+  /** Physics subsystems referenced across detected physics scripts */
+  subsystems: string[];
+}
+
+/** Extracts simple top-level declarative constants from Lua source text without executing any code */
+function scanLuaConstants(text: string, out: Record<string, number | boolean | string>): void {
+  // Strip Lua block comments (--[[ ... ]]) and single-line comments (-- ...)
+  const cleaned = text.replace(/--\[\[[\s\S]*?\]\]/g, '').replace(/--[^\r\n]*/g, '');
+  const re =
+    /^[ \t]*(?:local[ \t]+)?([A-Za-z_][A-Za-z0-9_]{1,40})[ \t]*=[ \t]*([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?(?:\s*\/\s*[+-]?(?:\d+\.?\d*|\.\d+))?|true|false|"[^"\r\n]{0,40}"|'[^'\r\n]{0,40}')[ \t]*;?$/gm;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(cleaned)) !== null) {
+    if (Object.keys(out).length >= 24) break;
+    const name = m[1];
+    if (LUA_SKIP_NAMES.has(name.toLowerCase()) || Object.hasOwn(out, name)) continue;
+    const raw = m[2].trim();
+    if (raw === 'true' || raw === 'false') {
+      out[name] = raw === 'true';
+    } else if ((raw.startsWith('"') && raw.endsWith('"')) || (raw.startsWith("'") && raw.endsWith("'"))) {
+      out[name] = raw.slice(1, -1);
+    } else if (raw.includes('/')) {
+      const [num, den] = raw.split('/').map((s) => Number(s.trim()));
+      if (Number.isFinite(num) && Number.isFinite(den) && den !== 0) out[name] = Number((num / den).toPrecision(6));
+    } else {
+      const v = Number(raw);
+      if (Number.isFinite(v)) out[name] = v;
+    }
+  }
+}
+
+/**
+ * Safely detects `data/script.lua` (unpacked or inside `data.acd`) and `extension/*.lua` physics scripts for a car
+ * directory, scanning for referenced physics subsystems and simple declarative constants without executing any Lua
+ */
+export function detectAcPhysicsScripts(dir: string, mod: ModData): AcPhysicsScriptInfo {
+  const files: string[] = [];
+  const physicsFiles: string[] = [];
+  const constants: Record<string, number | boolean | string> = {};
+  const subsystems = new Set<string>();
+  const seen = new Set<string>();
+
+  const inspect = (relPath: string, text: string, alwaysPhysics: boolean) => {
+    const norm = relPath.replace(/\\/g, '/');
+    if (seen.has(norm)) return;
+    seen.add(norm);
+    files.push(norm);
+    const isPhys = alwaysPhysics || LUA_PHYSICS_FILENAME.test(norm) || LUA_PHYSICS_API.test(text);
+    if (!isPhys) return;
+    physicsFiles.push(norm);
+    scanLuaConstants(text, constants);
+    for (const [label, pat] of LUA_SUBSYSTEMS) if (pat.test(text)) subsystems.add(label);
+  };
+
+  const readBounded = (fullPath: string): string | null => {
+    try {
+      const st = statSync(fullPath);
+      if (!st.isFile()) return null;
+      return readFileSync(fullPath, 'utf8').slice(0, LUA_SCAN_LIMIT_BYTES);
+    } catch {
+      return null;
+    }
+  };
+
+  // 1. Packed script.lua inside data.acd (if present)
+  const packedLua = mod.fileText('script.lua');
+  if (packedLua !== undefined) inspect('data/script.lua', packedLua.slice(0, LUA_SCAN_LIMIT_BYTES), true);
+
+  // 2. Unpacked data/*.lua on disk
+  const absDir = resolve(dir);
+  const isDataDir = basename(absDir).toLowerCase() === 'data';
+  const carRoot = isDataDir ? dirname(absDir) : absDir;
+  const dataDir = isDataDir ? absDir : existsSync(join(absDir, 'data')) ? join(absDir, 'data') : absDir;
+  try {
+    if (existsSync(dataDir) && statSync(dataDir).isDirectory()) {
+      for (const entry of readdirSync(dataDir).sort()) {
+        if (!/\.lua$/i.test(entry)) continue;
+        const text = readBounded(join(dataDir, entry));
+        if (text !== null) inspect(`data/${entry}`, text, true);
+      }
+    }
+  } catch {
+    // Directory unreadable: ignore cleanly
+  }
+
+  // 3. extension/*.lua (and one level of subdirectories under extension/)
+  const extDir = join(carRoot, 'extension');
+  try {
+    if (existsSync(extDir) && statSync(extDir).isDirectory()) {
+      let scanned = 0;
+      const scanExtDir = (d: string, prefix: string, depth: number) => {
+        for (const entry of readdirSync(d).sort()) {
+          if (scanned >= 32 || entry.startsWith('.')) continue;
+          const full = join(d, entry);
+          let st;
+          try {
+            st = statSync(full);
+          } catch {
+            continue;
+          }
+          if (st.isFile() && /\.lua$/i.test(entry)) {
+            scanned++;
+            const text = readBounded(full);
+            if (text !== null) inspect(`${prefix}/${entry}`, text, false);
+          } else if (st.isDirectory() && depth < 1) {
+            scanExtDir(full, `${prefix}/${entry}`, depth + 1);
+          }
+        }
+      };
+      scanExtDir(extDir, 'extension', 0);
+    }
+  } catch {
+    // Extension folder unreadable: ignore cleanly
+  }
+
+  return { files, physicsFiles, constants, subsystems: [...subsystems] };
+}
+
 /** Every value of the base's profile the car's data states, converted, against the base (`Mapper`) */
 export function acPhysicsValues(mod: ModData, base: CarSimProfile): Mapper {
   const m = new Mapper(base);
@@ -1561,6 +2356,9 @@ export function acPhysicsValues(mod: ModData, base: CarSimProfile): Mapper {
   const bc = base.config;
   const ride = staticRide(mod);
   const compound = defaultCompound(mod);
+  const cosmicF = ride.front.cosmic;
+  const cosmicR = ride.rear.cosmic;
+  const anyCosmic = !!(cosmicF || cosmicR);
 
   // ---- chassis
   const mass = car('BASIC', 'TOTALMASS');
@@ -1570,13 +2368,21 @@ export function acPhysicsValues(mod: ModData, base: CarSimProfile): Mapper {
   m.set('config.chassis.inertia.pitch', box(bh, bl), 'car.ini [BASIC] INERTIA (height, length)');
   m.set('config.chassis.inertia.roll', box(bw, bh), 'car.ini [BASIC] INERTIA (width, height)');
   m.set('config.chassis.inertia.yaw', box(bw, bl), 'car.ini [BASIC] INERTIA (width, length)');
-  m.set('config.chassis.wheelbase', sus('BASIC', 'WHEELBASE'), 'suspensions.ini [BASIC] WHEELBASE');
-  m.set('config.chassis.frontWeightFraction', sus('BASIC', 'CG_LOCATION'), 'suspensions.ini [BASIC] CG_LOCATION');
-  m.set('config.chassis.trackWidthFront', sus('FRONT', 'TRACK'), 'suspensions.ini [FRONT] TRACK');
-  m.set('config.chassis.trackWidthRear', sus('REAR', 'TRACK'), 'suspensions.ini [REAR] TRACK');
-  m.set('config.chassis.unsprungMassFront', sus('FRONT', 'HUB_MASS'), 'suspensions.ini [FRONT] HUB_MASS');
-  m.set('config.chassis.unsprungMassRear', sus('REAR', 'HUB_MASS'), 'suspensions.ini [REAR] HUB_MASS');
-  m.set('config.chassis.cgHeight', ride.cgHeight, 'suspensions.ini BASEY, ROD_LENGTH, SPRING_RATE + tyres.ini RADIUS, RATE (static ride)');
+  m.set('config.chassis.wheelbase', anyCosmic ? ride.wheelbase : sus('BASIC', 'WHEELBASE'), anyCosmic && !(sus('BASIC', 'WHEELBASE') > 0) ? 'COSMIC fallback wheelbase' : 'suspensions.ini [BASIC] WHEELBASE');
+  const rawCgLoc = sus('BASIC', 'CG_LOCATION');
+  const cgLoc = Number.isFinite(rawCgLoc) && rawCgLoc > 0 && rawCgLoc < 1 ? rawCgLoc : anyCosmic ? 0.48 : rawCgLoc;
+  m.set('config.chassis.frontWeightFraction', cgLoc, Number.isFinite(rawCgLoc) && rawCgLoc > 0 && rawCgLoc < 1 ? 'suspensions.ini [BASIC] CG_LOCATION' : 'COSMIC fallback CG_LOCATION (0.48)');
+  m.set('config.chassis.trackWidthFront', cosmicF ? cosmicF.track : sus('FRONT', 'TRACK'), cosmicF ? cosmicF.trackFrom : 'suspensions.ini [FRONT] TRACK');
+  m.set('config.chassis.trackWidthRear', cosmicR ? cosmicR.track : sus('REAR', 'TRACK'), cosmicR ? cosmicR.trackFrom : 'suspensions.ini [REAR] TRACK');
+  m.set('config.chassis.unsprungMassFront', cosmicF ? cosmicF.hubMass : sus('FRONT', 'HUB_MASS'), cosmicF ? cosmicF.hubMassFrom : 'suspensions.ini [FRONT] HUB_MASS');
+  m.set('config.chassis.unsprungMassRear', cosmicR ? cosmicR.hubMass : sus('REAR', 'HUB_MASS'), cosmicR ? cosmicR.hubMassFrom : 'suspensions.ini [REAR] HUB_MASS');
+  m.set(
+    'config.chassis.cgHeight',
+    ride.cgHeight,
+    anyCosmic
+      ? `${cosmicF?.baseYFrom ?? 'suspensions.ini [FRONT] BASEY'} / ${cosmicR?.baseYFrom ?? 'suspensions.ini [REAR] BASEY'} (COSMIC static ride)`
+      : 'suspensions.ini BASEY, ROD_LENGTH, SPRING_RATE + tyres.ini RADIUS, RATE (static ride)',
+  );
   const tank = mod.vec('car.ini', 'FUELTANK', 'POSITION');
   if (tank.length === 3 && tank.every(Number.isFinite)) {
     m.set('config.chassis.fuelTank.y', tank[1], 'car.ini [FUELTANK] POSITION y');
@@ -1850,6 +2656,63 @@ export function acPhysicsValues(mod: ModData, base: CarSimProfile): Mapper {
     const p = `config.suspensions.${ax}`;
     const d = `config.suspensions.dampers_controller.${ax}`;
     const st = ride[ax].stops;
+    const cosmic = ride[ax].cosmic;
+    if (cosmic) {
+      m.set(`${p}.staticCamber`, cosmic.staticCamber, cosmic.camberFrom);
+      const cornerRate = cosmic.springRate;
+      const heaveRate = cosmic.heave?.springRate ?? NaN;
+      if (cornerRate > 0) m.set(`${p}.springs.wheel_rate`, cornerRate, cosmic.springFrom);
+      else if (heaveRate > 0) m.set(`${p}.springs.wheel_rate`, heaveRate / 100, `${cosmic.springFrom} is 0, the heave spring carrying the axle: a hundredth of its heave rate`);
+      if (valueAt(base, `${p}.springs.helper_rate`)) {
+        m.set(`${p}.springs.helper_rate`, 0, `suspensions.ini [${AX}] (COSMIC: no helper spring)`);
+        m.set(`${p}.springs.helper_range`, 0, `suspensions.ini [${AX}] (COSMIC: no helper spring)`);
+      }
+      if (cosmic.progressiveRate > 0 && cornerRate > 0) {
+        m.set(`${p}.rockerProgressivityPerM`, Math.min(20, cosmic.progressiveRate / (2 * cornerRate)), `${cosmic.progressiveFrom ?? `suspensions.ini [${AX}]`} / (2 × wheel rate) (COSMIC progressive spring)`);
+      } else {
+        m.set(`${p}.rockerProgressivityPerM`, 0, `suspensions.ini [${AX}] (COSMIC: linear equivalent wheel rate)`);
+      }
+      m.set(`${p}.arb`, cosmic.arb, cosmic.arbFrom);
+      const packerRate = cosmic.bumpStopRate;
+      const together = Math.abs(st.packerGapM - st.bumpStopGapM) < 1e-4;
+      const packerFirst = st.packerGapM <= st.bumpStopGapM;
+      m.set(`${p}.bumpStop.range`, Math.max(0, Math.min(st.packerGapM, st.bumpStopGapM)), cosmic.bumpStopFrom);
+      m.set(`${p}.bumpStop.rate`, together ? 2 * packerRate : packerRate, cosmic.bumpStopFrom);
+      m.quiet(`${p}.bumpStop.progression`, 0, `suspensions.ini [${AX}] (COSMIC linear stops)`);
+      m.quiet(`${p}.bumpStop.packerGap`, 0, `suspensions.ini [${AX}] (COSMIC: packers as first stop)`);
+      if (!together) {
+        if (m.has(`${p}.bumpStop.hardStop`)) {
+          m.set(`${p}.bumpStop.hardStop.range`, Math.max(0, st.packerGapM, st.bumpStopGapM), `${cosmic.bumpStopFrom} (the farther stop)`);
+          m.set(`${p}.bumpStop.hardStop.rate`, packerFirst ? packerRate : packerRate, `${cosmic.bumpStopFrom} (the farther stop)`);
+        } else m.skip(`suspensions.ini [${AX}] BUMPSTOP_UP / PACKER_RANGE (the farther stop)`, 'the base model has one stop: the nearer is used');
+      }
+      m.set(`${p}.droopTravel`, Math.max(0.005, st.droopM), cosmic.bumpStopFrom);
+      if (cosmic.heave) {
+        const ch = cosmic.heave;
+        m.set(`${p}.heave.rate`, ch.springRate, ch.from);
+        m.set(`${p}.heave.gap`, 0, `${ch.from} (in contact at static ride)`);
+        m.set(`${p}.heave.packerGap`, Math.max(0, Math.min(st.heavePackerGapM, st.heaveBumpStopGapM)), `${ch.from} stops`);
+        m.set(`${p}.heave.packerRate`, ch.bumpStopRate, `${ch.from} bump stop rate`);
+        if (ch.progressiveRate > 0) m.set(`${p}.heave.progressiveRate`, ch.progressiveRate, `${ch.from} progressive rate`);
+        m.set(`${d}.heave`, { slow_bump: ch.dampBump, fast_bump: ch.dampFastBump, slow_rebound: ch.dampRebound, fast_rebound: ch.dampFastRebound }, `${ch.from} dampers`);
+        if (m.has(`${d}.heaveFastThresholdMs`)) m.set(`${d}.heaveFastThresholdMs`, ch.dampFastBumpThreshold, `${ch.from} fast bump threshold`);
+        if (m.has(`${d}.heaveFastReboundThresholdMs`)) m.set(`${d}.heaveFastReboundThresholdMs`, ch.dampFastReboundThreshold, `${ch.from} fast rebound threshold`);
+      } else {
+        if (valueAt(base, `${p}.heave.rate`)) {
+          m.set(`${p}.heave.rate`, 0, `suspensions.ini [${AX}] (COSMIC: no third spring)`);
+          m.set(`${p}.heave.packerRate`, 0, `suspensions.ini [${AX}] (COSMIC: no third spring)`);
+        }
+        if (!same(valueAt(base, `${d}.heave`), NO_DAMPER)) m.quiet(`${d}.heave`, NO_DAMPER, `suspensions.ini [${AX}] (COSMIC: no heave damper)`);
+      }
+      for (const mode of ['roll', 'pitch']) if (!same(valueAt(base, `${d}.${mode}`), NO_DAMPER)) m.quiet(`${d}.${mode}`, NO_DAMPER, `suspensions.ini (no ${mode} damper)`);
+      m.set(`${d}.base`, { slow_bump: cosmic.dampBump, fast_bump: cosmic.dampFastBump, slow_rebound: cosmic.dampRebound, fast_rebound: cosmic.dampFastRebound }, cosmic.dampFrom);
+      m.set(`${d}.fastThresholdMs`, cosmic.dampFastBumpThreshold, cosmic.dampFrom);
+      if (m.has(`${d}.fastReboundThresholdMs`)) m.set(`${d}.fastReboundThresholdMs`, cosmic.dampFastReboundThreshold, cosmic.dampFrom);
+      const baseType = valueAt(base, `${p}.type`);
+      const noteText = cosmic.notes.length ? ` (${cosmic.notes.join('; ')})` : '';
+      m.skip(`suspensions.ini [${AX}] TYPE=COSMIC hardpoints`, `COSMIC multi-link geometry stays the base's ${String(baseType).replace('SuspensionType_', '')}; equivalent wheel rates, dampers, ARB and stops are carried${noteText}`);
+      continue;
+    }
     m.set(`${p}.staticCamber`, s('STATIC_CAMBER'), `suspensions.ini [${AX}] STATIC_CAMBER`);
     // An axle held up by its heave spring alone (corner springs of 0) is one this model can't settle on a corner spring
     // of nothing: the corners get a hundredth of the heave rate, which carries the axle as before
@@ -2001,7 +2864,8 @@ export function acPhysicsValues(mod: ModData, base: CarSimProfile): Mapper {
   }
   for (const [sec, key, ax] of [['CAMBER_LF', 'frontCamberRange', 'FRONT'], ['CAMBER_LR', 'rearCamberRange', 'REAR']] as const) {
     const r = setupRange(sec);
-    const own = sus(ax, 'STATIC_CAMBER');
+    const cosmicAx = ax === 'FRONT' ? cosmicF : cosmicR;
+    const own = cosmicAx ? cosmicAx.staticCamber : sus(ax, 'STATIC_CAMBER');
     if (r && own >= r[0] - 1e-9 && own <= r[1] + 1e-9) m.set(key, r, `setup.ini [${sec}] MIN, MAX`);
     else if (Number.isFinite(own)) {
       const [lo, hi] = base[key];
@@ -2027,6 +2891,24 @@ export function acPhysicsValues(mod: ModData, base: CarSimProfile): Mapper {
     const drsWings = mod.sections('drs.ini').filter((sec) => /^WING_\d+$/.test(sec) && mod.sections('aero.ini').includes(sec));
     m.set('hasDrs', false, drsWings.length ? 'drs.ini (its DRS isn\'t carried)' : 'drs.ini (no DRS)');
     if (drsWings.length) m.skip(`drs.ini [${drsWings.join(', ')}]`, 'its DRS: not modelled, the flap stays shut (the base\'s DRS would open its own flaps)');
+  }
+  // Extended Lua physics scripts (`data/script.lua`, `extension/*.lua`): detected statically without executing Lua
+  const scripts = detectAcPhysicsScripts(mod.dir, mod);
+  if (scripts.physicsFiles.length) {
+    const subText = scripts.subsystems.length ? ` (${scripts.subsystems.join(', ')})` : '';
+    const constEntries = Object.entries(scripts.constants);
+    const constPreview = constEntries.length
+      ? `; detected constants: ${constEntries
+          .slice(0, 6)
+          .map(([k, v]) => `${k}=${JSON.stringify(v)}`)
+          .join(', ')}${constEntries.length > 6 ? `, … (${constEntries.length} total)` : ''}`
+      : '';
+    for (const f of scripts.physicsFiles) {
+      m.skip(f, `a custom physics Lua script${subText}: not executed${constPreview}`);
+    }
+    m.warn(
+      `Its data includes physics Lua script${scripts.physicsFiles.length > 1 ? 's' : ''} (${scripts.physicsFiles.join(', ')})${subText}. Custom Lua scripts are not executed, so its INI physics values are used instead${constPreview}.`,
+    );
   }
   mapPlanning(mod, m, base, ride);
   return m;
@@ -2069,28 +2951,110 @@ function mapErs(mod: ModData, m: Mapper, base: CarSimProfile): void {
   if (mod.sections('ers.ini').includes('FRONT_MOTORS')) m.skip('ers.ini [FRONT_MOTORS]', "the base's rules have no motor on the front axle");
 }
 
-/** The base's dry compounds (by slot, each once) and its wet ones: the dry take the data's tyres, the wet its sizes */
-function baseCompounds(base: CarSimProfile): { dry: { slot: string; key: string }[]; wet: string[] } {
+/** The base's dry compounds (by slot, each once) and its wet ones (intermediate / wet) */
+function baseCompounds(base: CarSimProfile): { dry: { slot: string; key: string }[]; wet: { slot: 'intermediate' | 'wet'; key: string }[] } {
   const slots = base.config.compoundSlots;
   const dry: { slot: string; key: string }[] = [];
   for (const slot of ['soft', 'medium', 'hard'] as const) if (!dry.some((d) => d.key === slots[slot])) dry.push({ slot, key: slots[slot] });
-  const wet = [slots.intermediate, slots.wet].filter((k, i, a) => a.indexOf(k) === i && !dry.some((d) => d.key === k));
+  const wet: { slot: 'intermediate' | 'wet'; key: string }[] = [];
+  for (const slot of ['intermediate', 'wet'] as const) {
+    if (!dry.some((d) => d.key === slots[slot]) && !wet.some((w) => w.key === slots[slot])) wet.push({ slot, key: slots[slot] });
+  }
   return { dry, wet };
 }
 
-/** The data's compounds by index, with their names */
-function acCompounds(mod: ModData): { suffix: string; name: string }[] {
-  return mod
-    .sections('tyres.ini')
-    .filter((s) => /^FRONT(_\d+)?$/.test(s))
-    .map((s) => ({ suffix: s.slice(5), name: `${mod.text('tyres.ini', s, 'NAME') ?? ''} ${mod.text('tyres.ini', s, 'SHORT_NAME') ?? ''}`.toLowerCase() }));
+interface AcCompound {
+  suffix: string;
+  name: string;
+  rainKind: 'intermediate' | 'wet' | 'rain' | null;
+  wetGrip: number;
+  treadDepthMm: number;
+  treadCover: number;
+  waterClearanceMm: number;
+  dryMuHint: number;
 }
 
-/** Which of the data's compounds goes in a base slot: one named for it, else the data's default */
-function compoundFor(slot: string, compounds: { suffix: string; name: string }[], fallback: string): string {
+const INTER_COMPOUND_WORD = /\binter(mediate)?s?\b|\bint\b|\(i\)|^i\b|\bi$|\bdamp\b/;
+const WET_COMPOUND_WORD = /\b(full\s*)?wet(s)?\b|\brain\b|\bmonsoon\b|\bheavy\s*wet\b|\(w\)|^w\b|\bw$/;
+
+/** The data's compounds by index, with their names and extended rain/wet metadata */
+function acCompounds(mod: ModData): AcCompound[] {
+  const frontSecs = mod.sections('tyres.ini').filter((s) => /^FRONT(_\d+)?$/.test(s));
+  const single = frontSecs.length === 1;
+  return frontSecs.map((s) => {
+    const suffix = s.slice(5);
+    const rearSec = `REAR${suffix}`;
+    const name = `${mod.text('tyres.ini', s, 'NAME') ?? ''} ${mod.text('tyres.ini', s, 'SHORT_NAME') ?? ''}`.toLowerCase();
+    const numOf = (k: string) => {
+      const f = mod.num('tyres.ini', s, k);
+      if (Number.isFinite(f)) return f;
+      const r = mod.num('tyres.ini', rearSec, k);
+      if (Number.isFinite(r)) return r;
+      return single ? mod.num('tyres.ini', '_EXTENSION', k) : NaN;
+    };
+    const rainText = (mod.text('tyres.ini', s, 'RAIN_TYRE') ?? mod.text('tyres.ini', rearSec, 'RAIN_TYRE') ?? (single ? mod.text('tyres.ini', '_EXTENSION', 'RAIN_TYRE') : undefined) ?? '').trim().toUpperCase();
+    const rainFlag = rainText === 'TRUE' || rainText === 'YES' || numOf('RAIN_TYRE') > 0;
+    const wetGrip = numOf('WET_GRIP');
+    const rawDepth = numOf('TREAD_DEPTH');
+    const treadDepthMm = Number.isFinite(rawDepth) && rawDepth > 0 ? (rawDepth <= 0.1 ? rawDepth * 1000 : rawDepth) : NaN;
+    const treadCover = numOf('TREAD_COVER');
+    const rawClear = numOf('WATER_CLEARANCE');
+    const rawDiss = numOf('WATER_DISSIPATION');
+    const waterClearanceMm =
+      Number.isFinite(rawClear) && rawClear > 0
+        ? rawClear <= 0.1
+          ? rawClear * 1000
+          : rawClear
+        : Number.isFinite(rawDiss) && rawDiss > 0
+          ? rawDiss <= 0.1
+            ? rawDiss * 1000
+            : rawDiss
+          : NaN;
+    const trimmed = name.trim();
+    const hasRainMeta = rainFlag || (Number.isFinite(wetGrip) && wetGrip > 0) || (Number.isFinite(treadDepthMm) && treadDepthMm > 0) || Number.isFinite(waterClearanceMm);
+    const rainKind: AcCompound['rainKind'] = INTER_COMPOUND_WORD.test(trimmed)
+      ? 'intermediate'
+      : WET_COMPOUND_WORD.test(trimmed)
+        ? 'wet'
+        : hasRainMeta
+          ? 'rain'
+          : null;
+    const dyRef = mod.num('tyres.ini', s, 'DY_REF');
+    const dy0 = mod.num('tyres.ini', s, 'DY0');
+    const dryMuHint = Number.isFinite(dyRef) && dyRef > 0 ? dyRef : Number.isFinite(dy0) && dy0 > 0 ? dy0 : 1;
+    return { suffix, name, rainKind, wetGrip, treadDepthMm, treadCover, waterClearanceMm, dryMuHint };
+  });
+}
+
+/** Which of the data's compounds goes in a dry base slot: one named for it, else the data's default */
+function compoundFor(slot: string, compounds: AcCompound[], fallback: string): string {
+  const dryPool = compounds.filter((c) => c.rainKind === null);
+  const pool = dryPool.length ? dryPool : compounds;
   const word = { soft: /\bsoft\b|\(s\)|^s\b|\bs$/, medium: /\bmedium\b|\bmed\b|\(m\)|\bm$/, hard: /\bhard\b|\(h\)|\bh$/ }[slot];
-  const hit = word && compounds.find((c) => word.test(c.name.trim()));
-  return hit ? hit.suffix : fallback;
+  const hit = word && pool.find((c) => word.test(c.name.trim()));
+  if (hit) return hit.suffix;
+  if (dryPool.length && !dryPool.some((c) => c.suffix === fallback)) return dryPool[0].suffix;
+  return fallback;
+}
+
+/** Which of the data's rain/wet compounds goes in a wet base slot (`intermediate` or `wet`), or null when none does */
+function wetCompoundFor(slot: 'intermediate' | 'wet', compounds: AcCompound[]): AcCompound | null {
+  const named = compounds.find((c) => c.rainKind === slot);
+  if (named) return named;
+  const unnamed = compounds.filter((c) => c.rainKind === 'rain');
+  if (!unnamed.length) return null;
+  if (unnamed.length >= 2) {
+    const sorted = [...unnamed].sort((a, b) => {
+      const da = Number.isFinite(a.treadDepthMm) ? a.treadDepthMm : NaN;
+      const db = Number.isFinite(b.treadDepthMm) ? b.treadDepthMm : NaN;
+      if (Number.isFinite(da) && Number.isFinite(db) && da !== db) return da - db;
+      return b.dryMuHint - a.dryMuHint;
+    });
+    return slot === 'intermediate' ? sorted[0] : sorted[sorted.length - 1];
+  }
+  const only = unnamed[0];
+  const shallow = Number.isFinite(only.treadDepthMm) && only.treadDepthMm < 4;
+  return (slot === 'intermediate' && shallow) || (slot === 'wet' && !shallow) ? only : null;
 }
 
 /**
@@ -2112,154 +3076,280 @@ function statesRefLaw(mod: ModData, section: string): boolean {
   return ['DX_REF', 'DY_REF', 'LS_EXPX', 'LS_EXPY', 'FZ0'].every((k) => mod.num('tyres.ini', section, k) > 0);
 }
 
+/** Maps one AC compound (`FRONT<suffix>` / `REAR<suffix>`) onto a base compound slot (`key`) */
+function mapOneCompound(
+  mod: ModData,
+  m: Mapper,
+  base: CarSimProfile,
+  key: string,
+  suffix: string,
+  version: number,
+  v10: boolean,
+  extendedTyres: boolean,
+): { frontDy0: number; peakTempC: number } {
+  const F = `FRONT${suffix}`;
+  const R = `REAR${suffix}`;
+  const c = `config.tyreCompounds.${key}`;
+  const readNum = (sec: string, k: string) => {
+    const v = mod.num('tyres.ini', sec, k);
+    return Number.isFinite(v) || !extendedTyres ? v : mod.num('tyres.ini', '_EXTENSION', k);
+  };
+  const tf = (k: string) => readNum(F, k);
+  const tr = (k: string) => readNum(R, k);
+  const label = (k: string) => `tyres.ini [${F}/${R}] ${k}`;
+  // A value with a front and a rear: the rear's where the base keeps its own, else the front's for both
+  const axle = (path: string, front: unknown, rear: unknown, from: string) => {
+    if (!m.set(`${c}.${path}`, front, from)) return;
+    if (m.has(`${c}.rearOverride.${path}`)) m.set(`${c}.rearOverride.${path}`, rear, `${from} (rear)`);
+    else if (finite(rear) && !same(round(front), round(rear))) m.skip(`${from} (rear: ${JSON.stringify(round(rear))})`, "the base model's tyre has one value for both axles: the front's is used");
+  };
+  for (const [ax, t] of [['front', tf], ['rear', tr]] as const) {
+    const g = `${c}.${ax}`;
+    m.set(`${g}.width`, t('WIDTH'), `tyres.ini [${ax === 'front' ? F : R}] WIDTH`);
+    m.set(`${g}.radius`, t('RADIUS'), `tyres.ini [${ax === 'front' ? F : R}] RADIUS`);
+    m.set(`${g}.rimRadius`, t('RIM_RADIUS'), `tyres.ini [${ax === 'front' ? F : R}] RIM_RADIUS`);
+    m.quiet(`${g}.verticalRateScale`, 1, 'tyres.ini RATE (the pressure curve is the axle\'s own)');
+    if (Number.isFinite(t('RADIUS_ANGULAR_K'))) m.set(`${g}.radiusGrowthPerRadS`, t('RADIUS_ANGULAR_K') / 1000, `tyres.ini [${ax === 'front' ? F : R}] RADIUS_ANGULAR_K (mm per rad/s)`);
+  }
+  m.quiet(`${c}.modelData.curve`, 'brush', 'tyres.ini (the brush tyre AC uses)');
+  axle('modelData.friction_limit_angle', tf('FRICTION_LIMIT_ANGLE'), tr('FRICTION_LIMIT_ANGLE'), label('FRICTION_LIMIT_ANGLE'));
+  // Peak grip against load
+  // The loads a law is tabled at, with half, once and twice the reference load among them (the power law's fit)
+  const loadsFor = (fz0: number) => [...new Set([500, 1000, 2000, 3000, 4000, 5000, 6000, 8000, 10000, 12000, 15000, 20000, fz0 / 2, fz0, 2 * fz0])].filter(Number.isFinite).sort((a, b) => a - b);
+  const loadCurve = (t: (k: string) => number, sec: string, axis: 'Y' | 'X'): Lut => {
+    const loads = loadsFor(statesRefLaw(mod, sec) ? t('FZ0') : ride0Load(mod, sec.startsWith('FRONT') ? 'FRONT' : 'REAR'));
+    const table = mod.lutOf('tyres.ini', sec, `D${axis}_CURVE`);
+    if (table.length >= 2) return rising(table);
+    if (statesRefLaw(mod, sec)) return loads.map((fz) => [fz, t(`D${axis}_REF`) * Math.pow(fz / t('FZ0'), t(`LS_EXP${axis}`) - 1)]);
+    // An older version: a line, μ = D0 + D1 per 2000 N
+    return loads.map((fz) => [fz, Math.max(0.5, t(`D${axis}0`) + (t(`D${axis}1`) * fz) / 2000)]);
+  };
+  // The power law through a table: μ at the reference load, and its exponent from μ at half and double the load
+  const powerLaw = (lut: Lut, fz0: number) => {
+    const mu0 = lutAt(lut, fz0);
+    const exp = 1 + Math.log(lutAt(lut, 2 * fz0) / lutAt(lut, fz0 / 2)) / Math.log(4);
+    return { mu0, exp };
+  };
+  const fz0F = statesRefLaw(mod, F) ? tf('FZ0') : ride0Load(mod, 'FRONT');
+  const fz0R = statesRefLaw(mod, R) ? tr('FZ0') : ride0Load(mod, 'REAR');
+  let frontDy0 = NaN;
+  for (const axis of ['Y', 'X'] as const) {
+    const lf = loadCurve(tf, F, axis);
+    const lr = loadCurve(tr, R, axis);
+    const fromCurve = mod.lutOf('tyres.ini', F, `D${axis}_CURVE`).length ? `D${axis}_CURVE` : statesRefLaw(mod, F) ? `D${axis}_REF, LS_EXP${axis}, FZ0` : `D${axis}0, D${axis}1`;
+    // The table where the base reads one; μ at FZ0 and the load exponent either way (the power law through the
+    // table: exactly the data's own where it gives a power law)
+    if (m.has(`${c}.modelData.d${axis.toLowerCase()}Curve`)) axle(`modelData.d${axis.toLowerCase()}Curve`, lf, lr, label(fromCurve));
+    const pf = powerLaw(lf, fz0F);
+    const pr = powerLaw(lr, fz0R);
+    if (axis === 'Y') frontDy0 = pf.mu0;
+    axle(`modelData.D${axis.toLowerCase()}0`, pf.mu0, pr.mu0, label(`${fromCurve} at FZ0`));
+    axle(`modelData.lsExp${axis}`, pf.exp, pr.exp, label(`${fromCurve} (a power law through it)`));
+  }
+  axle('modelData.Fz0', fz0F, fz0R, label(statesRefLaw(mod, F) ? 'FZ0' : 'the static corner load (no FZ0 in this data version)'));
+  if (v10) {
+    axle('modelData.peakSlipLoadGain', tf('FLEX_GAIN'), tr('FLEX_GAIN'), label('FLEX_GAIN'));
+    axle('modelData.peakSlipPressureGain', tf('PRESSURE_FLEX_GAIN'), tr('PRESSURE_FLEX_GAIN'), label('PRESSURE_FLEX_GAIN'));
+    axle('modelData.combinedExponent', tf('COMBINED_FACTOR') || 2, tr('COMBINED_FACTOR') || 2, label('COMBINED_FACTOR'));
+    axle('modelData.longStiffnessMult', tf('CX_MULT') || 1, tr('CX_MULT') || 1, label('CX_MULT'));
+    m.quiet(`${c}.modelData.use_slip_falloff`, true, label('FALLOFF_LEVEL'));
+    axle('modelData.falloff_level', tf('FALLOFF_LEVEL'), tr('FALLOFF_LEVEL'), label('FALLOFF_LEVEL'));
+    axle('modelData.falloff_slope', tf('FALLOFF_SPEED'), tr('FALLOFF_SPEED'), label('FALLOFF_SPEED'));
+    axle('modelData.slip_ratio_limit', peakSlip(tf('FRICTION_LIMIT_ANGLE'), tf('CX_MULT')), peakSlip(tr('FRICTION_LIMIT_ANGLE'), tr('CX_MULT')), label('FRICTION_LIMIT_ANGLE, CX_MULT (the drive force\'s peak slip)'));
+    axle('modelData.brakeDxMod', tf('BRAKE_DX_MOD') || 0, tr('BRAKE_DX_MOD') || 0, label('BRAKE_DX_MOD'));
+  } else {
+    axle('modelData.curveFullness', tf('XMU'), tr('XMU'), label('XMU'));
+    m.quiet(`${c}.modelData.use_slip_falloff`, false, 'tyres.ini (no falloff in this data version)');
+    m.skip(label('FLEX'), 'the peak angle\'s growth with load in this data version: not carried');
+    // What only version 10 states, at what an older tyre has instead (none of it), not the base's own
+    const old = (path: string, front: unknown, rear: unknown, why: string) => {
+      m.quiet(`${c}.modelData.${path}`, front, label(why));
+      m.quiet(`${c}.rearOverride.modelData.${path}`, rear, label(why));
+    };
+    old('peakSlipLoadGain', 0, 0, `(version ${version}'s tyre model: no FLEX_GAIN term)`);
+    old('peakSlipPressureGain', 0, 0, `(version ${version}'s tyre model: no PRESSURE_FLEX_GAIN term)`);
+    old('longStiffnessMult', 1, 1, `(version ${version}'s tyre model: no CX_MULT term)`);
+    old('brakeDxMod', 0, 0, `(version ${version}'s tyre model: no BRAKE_DX_MOD term)`);
+    // Some older data states version 10's terms anyway (a later file's keys under an older header): listed, not read
+    for (const k of ['FLEX_GAIN', 'PRESSURE_FLEX_GAIN', 'CX_MULT', 'BRAKE_DX_MOD', 'COMBINED_FACTOR', 'FALLOFF_LEVEL', 'FALLOFF_SPEED']) {
+      if (Number.isFinite(tf(k)) || Number.isFinite(tr(k))) m.skip(label(k), `a version 10 term, under a version ${version} header: read as that version's tyre model reads it, without`);
+    }
+    old('slip_ratio_limit', peakSlip(tf('FRICTION_LIMIT_ANGLE'), 1), peakSlip(tr('FRICTION_LIMIT_ANGLE'), 1), 'FRICTION_LIMIT_ANGLE (the drive force\'s peak slip)');
+  }
+  axle('modelData.speedSensitivity', tf('SPEED_SENSITIVITY'), tr('SPEED_SENSITIVITY'), label('SPEED_SENSITIVITY'));
+  axle('modelData.relaxationLengthX', tf('RELAXATION_LENGTH'), tr('RELAXATION_LENGTH'), label('RELAXATION_LENGTH'));
+  axle('modelData.relaxationLengthY', tf('RELAXATION_LENGTH'), tr('RELAXATION_LENGTH'), label('RELAXATION_LENGTH'));
+  axle('modelData.rollingResistance', tf('ROLLING_RESISTANCE_0') / 1000, tr('ROLLING_RESISTANCE_0') / 1000, label('ROLLING_RESISTANCE_0 (N per kN)'));
+  if (Number.isFinite(tf('ROLLING_RESISTANCE_1'))) axle('modelData.rollingResistanceSpeedSq', tf('ROLLING_RESISTANCE_1') / 1000, tr('ROLLING_RESISTANCE_1') / 1000, label('ROLLING_RESISTANCE_1'));
+  if (Number.isFinite(tf('ROLLING_RESISTANCE_SLIP'))) axle('modelData.rollingResistanceSlipGain', tf('ROLLING_RESISTANCE_SLIP') / 1000, tr('ROLLING_RESISTANCE_SLIP') / 1000, label('ROLLING_RESISTANCE_SLIP'));
+  axle('modelData.verticalDamping', tf('DAMP'), tr('DAMP'), label('DAMP'));
+  // Pressure: the radial rate at the static pressure, growing per psi; never under a tenth of it, however steep the gain
+  const springCurve = (t: (k: string) => number): Lut => {
+    const st = t('PRESSURE_STATIC');
+    const ideal = t('PRESSURE_IDEAL');
+    const xs = ideal > st + 0.5 ? [st - 10, st, ideal, ideal + 10] : [st - 10, st, st + 10];
+    return xs.map((psi) => [psi, Math.max(0.1 * t('RATE'), t('RATE') + (t('PRESSURE_SPRING_GAIN') || 0) * (psi - st))]);
+  };
+  axle('pressureData.optimalPsi', tf('PRESSURE_IDEAL'), tr('PRESSURE_IDEAL'), label('PRESSURE_IDEAL'));
+  if (m.has(`${c}.pressureData.setPsi`)) axle('pressureData.setPsi', tf('PRESSURE_STATIC'), tr('PRESSURE_STATIC'), label('PRESSURE_STATIC'));
+  axle('pressureData.pressureSpringCurve', springCurve(tf), springCurve(tr), label('RATE, PRESSURE_STATIC, PRESSURE_SPRING_GAIN'));
+  if (Number.isFinite(tf('PRESSURE_RR_GAIN'))) axle('pressureData.pressureRollingGain', tf('PRESSURE_RR_GAIN'), tr('PRESSURE_RR_GAIN'), label('PRESSURE_RR_GAIN'));
+  axle('pressureData.pressureGripLossPerPsi', tf('PRESSURE_D_GAIN'), tr('PRESSURE_D_GAIN'), label('PRESSURE_D_GAIN'));
+  axle('camberData.camberGain', tf('CAMBER_GAIN'), tr('CAMBER_GAIN'), label('CAMBER_GAIN'));
+  axle('camberData.dcamber0', tf('DCAMBER_0'), tr('DCAMBER_0'), label('DCAMBER_0'));
+  axle('camberData.dcamber1', tf('DCAMBER_1'), tr('DCAMBER_1'), label('DCAMBER_1'));
+  const camberLut = rising(mod.lutOf('tyres.ini', F, 'DCAMBER_LUT'));
+  if (camberLut.length >= 2) m.set(`${c}.camberData.dcamberLut`, camberLut, label('DCAMBER_LUT'));
+  const thermalF = `THERMAL_${F}`;
+  const thermalR = `THERMAL_${R}`;
+  const perf = rising(mod.lutOf('tyres.ini', thermalF, 'PERFORMANCE_CURVE'));
+  const perfR = rising(mod.lutOf('tyres.ini', thermalR, 'PERFORMANCE_CURVE'));
+  let peakTempC = NaN;
+  if (perf.length >= 2) {
+    if (perfR.length >= 2 && !same(round(perf), round(perfR))) {
+      axle('thermalData.thermalPerformanceCurve', perf, perfR, `tyres.ini [${thermalF}/${thermalR}] PERFORMANCE_CURVE`);
+    } else {
+      m.set(`${c}.thermalData.thermalPerformanceCurve`, perf, `tyres.ini [${thermalF}] PERFORMANCE_CURVE`);
+    }
+    const top = Math.max(...perf.map(([, y]) => y));
+    const window = perf.filter(([, y]) => y >= 0.99 * top).map(([x]) => x);
+    peakTempC = 0.5 * (window[0] + window[window.length - 1]);
+    m.set(`${c}.thermalData.optimalTempC`, [window[0], window[window.length - 1] > window[0] ? window[window.length - 1] : window[0] + 10], `tyres.ini [${thermalF}] PERFORMANCE_CURVE (its peak)`);
+  } else {
+    const optT = mod.num('tyres.ini', thermalF, 'OPTIMAL_TEMPERATURE');
+    const optAlt = Number.isFinite(optT) ? optT : mod.num('tyres.ini', thermalF, 'TEMP_OPT');
+    if (Number.isFinite(optAlt) && optAlt > 0) {
+      peakTempC = optAlt;
+      m.set(`${c}.thermalData.optimalTempC`, [Math.max(10, optAlt - 10), optAlt + 10], `tyres.ini [${thermalF}] optimal temperature`);
+    }
+  }
+  const tread = (k: string) => mod.num('tyres.ini', thermalF, k);
+  if (Number.isFinite(tread('GRAIN_GAIN'))) {
+    m.set(`${c}.thermalData.tread.grainGain`, tread('GRAIN_GAIN'), `tyres.ini [${thermalF}] GRAIN_GAIN`);
+    m.set(`${c}.thermalData.tread.grainGamma`, tread('GRAIN_GAMMA'), `tyres.ini [${thermalF}] GRAIN_GAMMA`);
+    m.set(`${c}.thermalData.tread.blisterGain`, tread('BLISTER_GAIN'), `tyres.ini [${thermalF}] BLISTER_GAIN`);
+    m.set(`${c}.thermalData.tread.blisterGamma`, tread('BLISTER_GAMMA'), `tyres.ini [${thermalF}] BLISTER_GAMMA`);
+  }
+  // Extended tread surface rolling heat (`SURFACE_ROLLING_K` → `surfaceHysteresis`, matching F12007Config)
+  const surfHyst = (thSec: string, tyreSec: string) => {
+    const k = mod.num('tyres.ini', thSec, 'SURFACE_ROLLING_K');
+    const val = Number.isFinite(k) ? k : mod.num('tyres.ini', tyreSec, 'SURFACE_ROLLING_K');
+    if (!(Number.isFinite(val) && val >= 0)) return NaN;
+    const baseComp = base.config.tyreCompounds[key as keyof typeof base.config.tyreCompounds];
+    const treadJ = baseComp?.thermalData.surfaceHeatCapacity ?? 120;
+    const st = mod.num('tyres.ini', thSec, 'SURFACE_TRANSFER');
+    const transfer = Number.isFinite(st) && st > 0 ? st : 0.015;
+    const r = mod.num('tyres.ini', tyreSec, 'RADIUS');
+    return r > 0 ? (treadJ * transfer * val) / (12 * 1000 * r) : NaN;
+  };
+  const shF = surfHyst(thermalF, F);
+  const shR = surfHyst(thermalR, R);
+  if (Number.isFinite(shF)) axle('thermalData.surfaceHysteresis', shF, Number.isFinite(shR) ? shR : shF, `tyres.ini [${thermalF}/${thermalR}] SURFACE_ROLLING_K`);
+  // Wear: WEAR_CURVE or extended EXT_WEAR table/flag
+  const wearRaw = rising(mod.lutOf('tyres.ini', F, 'WEAR_CURVE'));
+  const extWearLut = rising(mod.lutOf('tyres.ini', F, 'EXT_WEAR'));
+  const extWearGlobalLut = extendedTyres ? rising(mod.lutOf('tyres.ini', '_EXTENSION', 'EXT_WEAR')) : [];
+  const wear = extendedTyres && extWearLut.length >= 2 ? extWearLut : wearRaw.length >= 2 ? wearRaw : extWearLut.length >= 2 ? extWearLut : extWearGlobalLut;
+  const wearFrom = wear === wearRaw ? label('WEAR_CURVE') : label('EXT_WEAR');
+  if (wear.length >= 2) m.set(`${c}.wear.curve`, wear, wearFrom);
+  // Load wear on a wear curve: the compound's own, or the base's (a compound with neither wears as the base's tyres)
+  const extWearFlag = mod.num('tyres.ini', F, 'EXT_WEAR') === 1 || (extendedTyres && mod.num('tyres.ini', '_EXTENSION', 'EXT_WEAR') === 1);
+  const useLoad = mod.num('tyres.ini', 'VIRTUALKM', 'USE_LOAD');
+  if (m.has(`${c}.wear.loadScaled`) && (wear.length >= 2 || m.owns(`${c}.wear.curve`))) {
+    const loadScaled = useLoad === 1 || (useLoad !== 0 && extWearFlag);
+    m.set(`${c}.wear.loadScaled`, loadScaled, useLoad === 1 ? 'tyres.ini [VIRTUALKM] USE_LOAD' : extWearFlag ? label('EXT_WEAR') : 'tyres.ini [VIRTUALKM] USE_LOAD');
+  }
+  return { frontDy0, peakTempC };
+}
+
 function mapTyres(mod: ModData, m: Mapper, base: CarSimProfile, fallback: string): void {
   const { dry, wet } = baseCompounds(base);
   const compounds = acCompounds(mod);
+  const rawVersion = (mod.text('tyres.ini', 'HEADER', 'VERSION') ?? '').trim();
   const version = mod.num('tyres.ini', 'HEADER', 'VERSION');
+  const extendedTyres = /^extended/i.test(rawVersion);
+  const v10 = extendedTyres || version >= 10;
+  const usedSuffixes = new Set<string>();
+
+  let dryRefMu = NaN;
+  let dryRefTempC = NaN;
   for (const { slot, key } of dry) {
     const suffix = compoundFor(slot, compounds, fallback);
-    const F = `FRONT${suffix}`;
-    const R = `REAR${suffix}`;
+    usedSuffixes.add(suffix);
+    const mapped = mapOneCompound(mod, m, base, key, suffix, version, v10, extendedTyres);
+    if (!Number.isFinite(dryRefMu) && Number.isFinite(mapped.frontDy0)) dryRefMu = mapped.frontDy0;
+    if (!Number.isFinite(dryRefTempC) && Number.isFinite(mapped.peakTempC)) dryRefTempC = mapped.peakTempC;
+    // Apply extended wet traits on a street/all-season single-compound base if present on the compound itself
+    const ac = compounds.find((x) => x.suffix === suffix);
     const c = `config.tyreCompounds.${key}`;
-    const tf = (k: string) => mod.num('tyres.ini', F, k);
-    const tr = (k: string) => mod.num('tyres.ini', R, k);
-    const label = (k: string) => `tyres.ini [${F}/${R}] ${k}`;
-    // A value with a front and a rear: the rear's where the base keeps its own, else the front's for both
-    const axle = (path: string, front: unknown, rear: unknown, from: string) => {
-      if (!m.set(`${c}.${path}`, front, from)) return;
-      if (m.has(`${c}.rearOverride.${path}`)) m.set(`${c}.rearOverride.${path}`, rear, `${from} (rear)`);
-      else if (finite(rear) && !same(round(front), round(rear))) m.skip(`${from} (rear: ${JSON.stringify(round(rear))})`, "the base model's tyre has one value for both axles: the front's is used");
-    };
-    for (const [ax, t] of [['front', tf], ['rear', tr]] as const) {
-      const g = `${c}.${ax}`;
-      m.set(`${g}.width`, t('WIDTH'), `tyres.ini [${ax === 'front' ? F : R}] WIDTH`);
-      m.set(`${g}.radius`, t('RADIUS'), `tyres.ini [${ax === 'front' ? F : R}] RADIUS`);
-      m.set(`${g}.rimRadius`, t('RIM_RADIUS'), `tyres.ini [${ax === 'front' ? F : R}] RIM_RADIUS`);
-      m.quiet(`${g}.verticalRateScale`, 1, 'tyres.ini RATE (the pressure curve is the axle\'s own)');
-      if (Number.isFinite(t('RADIUS_ANGULAR_K'))) m.set(`${g}.radiusGrowthPerRadS`, t('RADIUS_ANGULAR_K') / 1000, `tyres.ini [${ax === 'front' ? F : R}] RADIUS_ANGULAR_K (mm per rad/s)`);
+    if (ac && m.owns(`${c}.wetTraits`)) {
+      if (Number.isFinite(ac.wetGrip) && ac.wetGrip > 0) m.set(`${c}.wetTraits.wetGrip`, Math.min(1, Math.max(0.2, ac.wetGrip)), `tyres.ini [FRONT${suffix}] WET_GRIP`);
+      if (Number.isFinite(ac.treadDepthMm) && ac.treadDepthMm > 0) m.set(`${c}.wetTraits.treadDepthMm`, Math.min(20, Math.max(0.2, ac.treadDepthMm)), `tyres.ini [FRONT${suffix}] TREAD_DEPTH`);
     }
-    m.quiet(`${c}.modelData.curve`, 'brush', 'tyres.ini (the brush tyre AC uses)');
-    axle('modelData.friction_limit_angle', tf('FRICTION_LIMIT_ANGLE'), tr('FRICTION_LIMIT_ANGLE'), label('FRICTION_LIMIT_ANGLE'));
-    // Peak grip against load
-    // The loads a law is tabled at, with half, once and twice the reference load among them (the power law's fit)
-    const loadsFor = (fz0: number) => [...new Set([500, 1000, 2000, 3000, 4000, 5000, 6000, 8000, 10000, 12000, 15000, 20000, fz0 / 2, fz0, 2 * fz0])].filter(Number.isFinite).sort((a, b) => a - b);
-    const loadCurve = (t: (k: string) => number, sec: string, axis: 'Y' | 'X'): Lut => {
-      const loads = loadsFor(statesRefLaw(mod, sec) ? t('FZ0') : ride0Load(mod, sec.startsWith('FRONT') ? 'FRONT' : 'REAR'));
-      const table = mod.lutOf('tyres.ini', sec, `D${axis}_CURVE`);
-      if (table.length >= 2) return rising(table);
-      if (statesRefLaw(mod, sec)) return loads.map((fz) => [fz, t(`D${axis}_REF`) * Math.pow(fz / t('FZ0'), t(`LS_EXP${axis}`) - 1)]);
-      // An older version: a line, μ = D0 + D1 per 2000 N
-      return loads.map((fz) => [fz, Math.max(0.5, t(`D${axis}0`) + (t(`D${axis}1`) * fz) / 2000)]);
-    };
-    // The power law through a table: μ at the reference load, and its exponent from μ at half and double the load
-    const powerLaw = (lut: Lut, fz0: number) => {
-      const mu0 = lutAt(lut, fz0);
-      const exp = 1 + Math.log(lutAt(lut, 2 * fz0) / lutAt(lut, fz0 / 2)) / Math.log(4);
-      return { mu0, exp };
-    };
-    const fz0F = statesRefLaw(mod, F) ? tf('FZ0') : ride0Load(mod, 'FRONT');
-    const fz0R = statesRefLaw(mod, R) ? tr('FZ0') : ride0Load(mod, 'REAR');
-    for (const axis of ['Y', 'X'] as const) {
-      const lf = loadCurve(tf, F, axis);
-      const lr = loadCurve(tr, R, axis);
-      const fromCurve = mod.lutOf('tyres.ini', F, `D${axis}_CURVE`).length ? `D${axis}_CURVE` : statesRefLaw(mod, F) ? `D${axis}_REF, LS_EXP${axis}, FZ0` : `D${axis}0, D${axis}1`;
-      // The table where the base reads one; μ at FZ0 and the load exponent either way (the power law through the
-      // table: exactly the data's own where it gives a power law)
-      if (m.has(`${c}.modelData.d${axis.toLowerCase()}Curve`)) axle(`modelData.d${axis.toLowerCase()}Curve`, lf, lr, label(fromCurve));
-      const pf = powerLaw(lf, fz0F);
-      const pr = powerLaw(lr, fz0R);
-      axle(`modelData.D${axis.toLowerCase()}0`, pf.mu0, pr.mu0, label(`${fromCurve} at FZ0`));
-      axle(`modelData.lsExp${axis}`, pf.exp, pr.exp, label(`${fromCurve} (a power law through it)`));
-    }
-    axle('modelData.Fz0', fz0F, fz0R, label(statesRefLaw(mod, F) ? 'FZ0' : 'the static corner load (no FZ0 in this data version)'));
-    if (version >= 10) {
-      axle('modelData.peakSlipLoadGain', tf('FLEX_GAIN'), tr('FLEX_GAIN'), label('FLEX_GAIN'));
-      axle('modelData.peakSlipPressureGain', tf('PRESSURE_FLEX_GAIN'), tr('PRESSURE_FLEX_GAIN'), label('PRESSURE_FLEX_GAIN'));
-      axle('modelData.combinedExponent', tf('COMBINED_FACTOR') || 2, tr('COMBINED_FACTOR') || 2, label('COMBINED_FACTOR'));
-      axle('modelData.longStiffnessMult', tf('CX_MULT') || 1, tr('CX_MULT') || 1, label('CX_MULT'));
-      m.quiet(`${c}.modelData.use_slip_falloff`, true, label('FALLOFF_LEVEL'));
-      axle('modelData.falloff_level', tf('FALLOFF_LEVEL'), tr('FALLOFF_LEVEL'), label('FALLOFF_LEVEL'));
-      axle('modelData.falloff_slope', tf('FALLOFF_SPEED'), tr('FALLOFF_SPEED'), label('FALLOFF_SPEED'));
-      axle('modelData.slip_ratio_limit', peakSlip(tf('FRICTION_LIMIT_ANGLE'), tf('CX_MULT')), peakSlip(tr('FRICTION_LIMIT_ANGLE'), tr('CX_MULT')), label('FRICTION_LIMIT_ANGLE, CX_MULT (the drive force\'s peak slip)'));
-      axle('modelData.brakeDxMod', tf('BRAKE_DX_MOD') || 0, tr('BRAKE_DX_MOD') || 0, label('BRAKE_DX_MOD'));
-    } else {
-      axle('modelData.curveFullness', tf('XMU'), tr('XMU'), label('XMU'));
-      m.quiet(`${c}.modelData.use_slip_falloff`, false, 'tyres.ini (no falloff in this data version)');
-      m.skip(label('FLEX'), 'the peak angle\'s growth with load in this data version: not carried');
-      // What only version 10 states, at what an older tyre has instead (none of it), not the base's own
-      const old = (path: string, front: unknown, rear: unknown, why: string) => {
-        m.quiet(`${c}.modelData.${path}`, front, label(why));
-        m.quiet(`${c}.rearOverride.modelData.${path}`, rear, label(why));
-      };
-      old('peakSlipLoadGain', 0, 0, `(version ${version}'s tyre model: no FLEX_GAIN term)`);
-      old('peakSlipPressureGain', 0, 0, `(version ${version}'s tyre model: no PRESSURE_FLEX_GAIN term)`);
-      old('longStiffnessMult', 1, 1, `(version ${version}'s tyre model: no CX_MULT term)`);
-      old('brakeDxMod', 0, 0, `(version ${version}'s tyre model: no BRAKE_DX_MOD term)`);
-      // Some older data states version 10's terms anyway (a later file's keys under an older header): listed, not read
-      for (const k of ['FLEX_GAIN', 'PRESSURE_FLEX_GAIN', 'CX_MULT', 'BRAKE_DX_MOD', 'COMBINED_FACTOR', 'FALLOFF_LEVEL', 'FALLOFF_SPEED']) {
-        if (Number.isFinite(tf(k)) || Number.isFinite(tr(k))) m.skip(label(k), `a version 10 term, under a version ${version} header: read as that version's tyre model reads it, without`);
-      }
-      old('slip_ratio_limit', peakSlip(tf('FRICTION_LIMIT_ANGLE'), 1), peakSlip(tr('FRICTION_LIMIT_ANGLE'), 1), 'FRICTION_LIMIT_ANGLE (the drive force\'s peak slip)');
-    }
-    axle('modelData.speedSensitivity', tf('SPEED_SENSITIVITY'), tr('SPEED_SENSITIVITY'), label('SPEED_SENSITIVITY'));
-    axle('modelData.relaxationLengthX', tf('RELAXATION_LENGTH'), tr('RELAXATION_LENGTH'), label('RELAXATION_LENGTH'));
-    axle('modelData.relaxationLengthY', tf('RELAXATION_LENGTH'), tr('RELAXATION_LENGTH'), label('RELAXATION_LENGTH'));
-    axle('modelData.rollingResistance', tf('ROLLING_RESISTANCE_0') / 1000, tr('ROLLING_RESISTANCE_0') / 1000, label('ROLLING_RESISTANCE_0 (N per kN)'));
-    if (Number.isFinite(tf('ROLLING_RESISTANCE_1'))) axle('modelData.rollingResistanceSpeedSq', tf('ROLLING_RESISTANCE_1') / 1000, tr('ROLLING_RESISTANCE_1') / 1000, label('ROLLING_RESISTANCE_1'));
-    if (Number.isFinite(tf('ROLLING_RESISTANCE_SLIP'))) axle('modelData.rollingResistanceSlipGain', tf('ROLLING_RESISTANCE_SLIP') / 1000, tr('ROLLING_RESISTANCE_SLIP') / 1000, label('ROLLING_RESISTANCE_SLIP'));
-    axle('modelData.verticalDamping', tf('DAMP'), tr('DAMP'), label('DAMP'));
-    // Pressure: the radial rate at the static pressure, growing per psi; never under a tenth of it, however steep the gain
-    const springCurve = (t: (k: string) => number): Lut => {
-      const st = t('PRESSURE_STATIC');
-      const ideal = t('PRESSURE_IDEAL');
-      const xs = ideal > st + 0.5 ? [st - 10, st, ideal, ideal + 10] : [st - 10, st, st + 10];
-      return xs.map((psi) => [psi, Math.max(0.1 * t('RATE'), t('RATE') + (t('PRESSURE_SPRING_GAIN') || 0) * (psi - st))]);
-    };
-    axle('pressureData.optimalPsi', tf('PRESSURE_IDEAL'), tr('PRESSURE_IDEAL'), label('PRESSURE_IDEAL'));
-    if (m.has(`${c}.pressureData.setPsi`)) axle('pressureData.setPsi', tf('PRESSURE_STATIC'), tr('PRESSURE_STATIC'), label('PRESSURE_STATIC'));
-    axle('pressureData.pressureSpringCurve', springCurve(tf), springCurve(tr), label('RATE, PRESSURE_STATIC, PRESSURE_SPRING_GAIN'));
-    if (Number.isFinite(tf('PRESSURE_RR_GAIN'))) axle('pressureData.pressureRollingGain', tf('PRESSURE_RR_GAIN'), tr('PRESSURE_RR_GAIN'), label('PRESSURE_RR_GAIN'));
-    axle('pressureData.pressureGripLossPerPsi', tf('PRESSURE_D_GAIN'), tr('PRESSURE_D_GAIN'), label('PRESSURE_D_GAIN'));
-    axle('camberData.camberGain', tf('CAMBER_GAIN'), tr('CAMBER_GAIN'), label('CAMBER_GAIN'));
-    axle('camberData.dcamber0', tf('DCAMBER_0'), tr('DCAMBER_0'), label('DCAMBER_0'));
-    axle('camberData.dcamber1', tf('DCAMBER_1'), tr('DCAMBER_1'), label('DCAMBER_1'));
-    const camberLut = rising(mod.lutOf('tyres.ini', F, 'DCAMBER_LUT'));
-    if (camberLut.length >= 2) m.set(`${c}.camberData.dcamberLut`, camberLut, label('DCAMBER_LUT'));
-    const thermal = `THERMAL_${F}`;
-    const perf = rising(mod.lutOf('tyres.ini', thermal, 'PERFORMANCE_CURVE'));
-    if (perf.length >= 2) {
-      m.set(`${c}.thermalData.thermalPerformanceCurve`, perf, `tyres.ini [${thermal}] PERFORMANCE_CURVE`);
-      const top = Math.max(...perf.map(([, y]) => y));
-      const window = perf.filter(([, y]) => y >= 0.99 * top).map(([x]) => x);
-      m.set(`${c}.thermalData.optimalTempC`, [window[0], window[window.length - 1] > window[0] ? window[window.length - 1] : window[0] + 10], `tyres.ini [${thermal}] PERFORMANCE_CURVE (its peak)`);
-    }
-    const tread = (k: string) => mod.num('tyres.ini', thermal, k);
-    if (Number.isFinite(tread('GRAIN_GAIN'))) {
-      m.set(`${c}.thermalData.tread.grainGain`, tread('GRAIN_GAIN'), `tyres.ini [${thermal}] GRAIN_GAIN`);
-      m.set(`${c}.thermalData.tread.grainGamma`, tread('GRAIN_GAMMA'), `tyres.ini [${thermal}] GRAIN_GAMMA`);
-      m.set(`${c}.thermalData.tread.blisterGain`, tread('BLISTER_GAIN'), `tyres.ini [${thermal}] BLISTER_GAIN`);
-      m.set(`${c}.thermalData.tread.blisterGamma`, tread('BLISTER_GAMMA'), `tyres.ini [${thermal}] BLISTER_GAMMA`);
-    }
-    const wear = rising(mod.lutOf('tyres.ini', F, 'WEAR_CURVE'));
-    if (wear.length >= 2) m.set(`${c}.wear.curve`, wear, label('WEAR_CURVE'));
-    // Load wear on a wear curve: the compound's own, or the base's (a compound with neither wears as the base's tyres)
-    if (m.has(`${c}.wear.loadScaled`) && (wear.length >= 2 || m.owns(`${c}.wear.curve`))) m.set(`${c}.wear.loadScaled`, mod.num('tyres.ini', 'VIRTUALKM', 'USE_LOAD') === 1, 'tyres.ini [VIRTUALKM] USE_LOAD');
   }
-  // The wet compounds keep their own grip, on the car's tyre sizes
-  for (const key of wet) {
+
+  // Wet / intermediate compounds: map dedicated extended rain compounds when present, else keep the base's wet tyre at
+  // the car's sizes
+  for (const { slot, key } of wet) {
+    const hit = wetCompoundFor(slot, compounds);
+    if (hit) {
+      usedSuffixes.add(hit.suffix);
+      const mapped = mapOneCompound(mod, m, base, key, hit.suffix, version, v10, extendedTyres);
+      const c = `config.tyreCompounds.${key}`;
+      const existing = valueAt(base, `${c}.wetTraits`) as WetTyreTraits | undefined;
+      const baseTraits = existing ?? WET_TYRE_TRAITS[slot];
+      const wetGrip = Number.isFinite(hit.wetGrip) && hit.wetGrip > 0 ? Math.min(1, Math.max(0.2, hit.wetGrip)) : baseTraits.wetGrip;
+      const treadDepthMm = Number.isFinite(hit.treadDepthMm) && hit.treadDepthMm > 0 ? Math.min(20, Math.max(0.2, hit.treadDepthMm)) : baseTraits.treadDepthMm;
+      const clearMm = Number.isFinite(hit.waterClearanceMm)
+        ? Math.min(8, Math.max(0.4, hit.waterClearanceMm))
+        : Number.isFinite(hit.treadDepthMm) && hit.treadDepthMm > 0
+          ? Math.min(
+              8,
+              Math.max(
+                0.4,
+                0.48 * hit.treadDepthMm * (Number.isFinite(hit.treadCover) && hit.treadCover > 0 && hit.treadCover <= 1 ? hit.treadCover / 0.3 : 1),
+              ),
+            )
+          : baseTraits.clearMm;
+      const dryGrip =
+        Number.isFinite(mapped.frontDy0) && Number.isFinite(dryRefMu) && dryRefMu > 0
+          ? Math.min(1, Math.max(0.5, mapped.frontDy0 / dryRefMu))
+          : baseTraits.dryGrip;
+      const tempShiftC =
+        Number.isFinite(mapped.peakTempC) && Number.isFinite(dryRefTempC)
+          ? Math.min(0, Math.max(-60, mapped.peakTempC - dryRefTempC))
+          : baseTraits.tempShiftC;
+      const wetFrom = `tyres.ini [FRONT${hit.suffix}/REAR${hit.suffix}] (${slot} rain compound)`;
+      if (m.owns(`${c}.wetTraits`)) {
+        m.set(`${c}.wetTraits.dryGrip`, dryGrip, `${wetFrom}: dry grip ratio vs slick`);
+        m.set(`${c}.wetTraits.wetGrip`, wetGrip, Number.isFinite(hit.wetGrip) ? `tyres.ini [FRONT${hit.suffix}] WET_GRIP` : `${wetFrom}: wet grip`);
+        m.set(`${c}.wetTraits.clearMm`, clearMm, Number.isFinite(hit.treadDepthMm) || Number.isFinite(hit.waterClearanceMm) ? `tyres.ini [FRONT${hit.suffix}] TREAD_DEPTH / water clearance` : `${wetFrom}: water clearance`);
+        if (treadDepthMm !== undefined) m.set(`${c}.wetTraits.treadDepthMm`, treadDepthMm, Number.isFinite(hit.treadDepthMm) ? `tyres.ini [FRONT${hit.suffix}] TREAD_DEPTH` : `${wetFrom}: tread depth`);
+        m.set(`${c}.wetTraits.tempShiftC`, tempShiftC, `${wetFrom}: thermal window vs slick`);
+      } else {
+        m.set(
+          `${c}.wetTraits`,
+          { ...baseTraits, dryGrip, wetGrip, clearMm, ...(treadDepthMm !== undefined ? { treadDepthMm } : {}), tempShiftC },
+          wetFrom,
+        );
+      }
+      continue;
+    }
     for (const [ax, sec] of [['front', `FRONT${fallback}`], ['rear', `REAR${fallback}`]] as const) {
       for (const [k, path] of [['WIDTH', 'width'], ['RADIUS', 'radius'], ['RIM_RADIUS', 'rimRadius']] as const) {
         m.quiet(`config.tyreCompounds.${key}.${ax}.${path}`, mod.num('tyres.ini', sec, k), `tyres.ini [${sec}] ${k} (the base's wet tyre, at the car's size)`);
       }
     }
   }
-  for (const c of compounds) if (!dry.some(({ slot }) => compoundFor(slot, compounds, fallback) === c.suffix)) m.skip(`tyres.ini [FRONT${c.suffix}/REAR${c.suffix}] (${c.name.trim()})`, 'a compound no slot of the base takes');
+  for (const c of compounds) if (!usedSuffixes.has(c.suffix)) m.skip(`tyres.ini [FRONT${c.suffix}/REAR${c.suffix}] (${c.name.trim()})`, 'a compound no slot of the base takes');
 }
 
 /** An axle's static corner load (N): an older tyre data version's reference load */
 function ride0Load(mod: ModData, axle: 'FRONT' | 'REAR'): number {
   const sus = (s: string, k: string) => mod.num('suspensions.ini', s, k);
-  const share = axle === 'FRONT' ? sus('BASIC', 'CG_LOCATION') : 1 - sus('BASIC', 'CG_LOCATION');
+  const rawCg = sus('BASIC', 'CG_LOCATION');
+  const cg = Number.isFinite(rawCg) && rawCg > 0 && rawCg < 1 ? rawCg : isCosmicAxle(mod, axle) ? 0.48 : rawCg;
+  const share = axle === 'FRONT' ? cg : 1 - cg;
   return (mod.num('car.ini', 'BASIC', 'TOTALMASS') * G * share) / 2;
 }
 
@@ -2340,16 +3430,19 @@ function mapAero(mod: ModData, m: Mapper, base: CarSimProfile, ride: ReturnType<
       oR += e.clA * (1 - share);
       oCd += e.cdA;
     }
-    const fromMap = `aero.ini [${acMap.section}] (${acMap.picked === 'the first' ? 'its first map' : `the map ${acMap.picked} picks`})${oF || oR || oCd ? ` + the elements' constants at the static ride` : ''}`;
-    const clA = acMap.clA + oF + oR;
-    const cdAll = acMap.cdA + oCd;
+    const foldedTrims = acMap.speedFolded.length ? `; folded ${acMap.speedFolded.join(', ')}` : '';
+    const fromMap = `aero.ini [${acMap.section}] (${acMap.picked === 'the first' ? 'its first map' : `the map ${acMap.picked} picks`}${foldedTrims})${oF || oR || oCd ? ` + the elements' constants at the static ride` : ''}`;
+    const rawClA = acMap.clA + oF + oR;
+    const clA = Math.abs(rawClA) <= 1e-3 && Math.abs(acMap.clA) > 1e-3 ? acMap.clA : rawClA;
+    const rawCdAll = Math.max(0, acMap.cdA + oCd);
+    const cdAll = rawCdAll <= 1e-3 && acMap.cdA > 1e-3 ? acMap.cdA : rawCdAll;
     const cell = (i: number, j: number) => acMap.clA * acMap.cl[i][j];
     m.set('config.aero.rhMap.clA', clA, `${fromMap}: CL_MULT (CL·A)`);
     m.set('config.aero.rhMap.cdA', cdAll, `${fromMap}: CD_MULT (CD·A)`);
     m.set('config.aero.rhMap.frontRh', acMap.front, `${fromMap}: MAP_CL_RH's front ride heights`);
     m.set('config.aero.rhMap.rearRh', acMap.rear, `${fromMap}: MAP_CL_RH's rear ride heights`);
     m.set('config.aero.rhMap.cl', acMap.cl.map((row, i) => row.map((_, j) => (Math.abs(clA) > 1e-6 ? (cell(i, j) + oF + oR) / clA : 1))), `${fromMap}: MAP_CL_RH`);
-    m.set('config.aero.rhMap.cd', acMap.cd.map((row) => row.map((v) => (cdAll > 1e-6 ? (acMap.cdA * v + oCd) / cdAll : 1))), `${fromMap}: MAP_CD_RH`);
+    m.set('config.aero.rhMap.cd', acMap.cd.map((row) => row.map((v) => (cdAll > 1e-6 ? Math.max(0, (acMap.cdA * v + oCd) / cdAll) : 1))), `${fromMap}: MAP_CD_RH`);
     m.set(
       'config.aero.rhMap.balance',
       acMap.balance.map((row, i) =>
@@ -2367,7 +3460,7 @@ function mapAero(mod: ModData, m: Mapper, base: CarSimProfile, ride: ReturnType<
       if (acMap.delays[k] > 0) m.set(`config.aero.rhMap.${k}DelayS`, acMap.delays[k], `aero.ini [${acMap.section}] ${key}`);
     }
     m.quiet('config.aero.rhMap.activeAero', { dClAFront: 0, dClARear: 0, dCdA: 0 }, 'aero.ini (no active aero)');
-    for (const k of acMap.speed) m.skip(`aero.ini [${acMap.section}] ${k}`, 'a speed or steering table on the map: not modelled (the map stays as it is at every speed and lock)');
+    for (const k of acMap.speed) m.skip(`aero.ini [${acMap.section}] ${k}`, acMap.speedNotes[k] ?? 'a speed or steering table on the map: not modelled (the map stays as it is at every speed and lock)');
   } else if (map) {
     const total = front + rear;
     m.set('config.aero.rhMap.clA', total, `${from}: CL·A`);
@@ -2442,9 +3535,11 @@ function mapPlanning(mod: ModData, m: Mapper, base: CarSimProfile, ride: ReturnT
   const from = `car.ini, aero.ini, brakes.ini, ${own ? table.name : "the base's engine"} (the AI's and HUD's plan of the car)`;
   m.set('speedProfile.massKg', mass, `${from}: TOTALMASS`);
   m.set('speedProfile.downforceCoef', Math.max(0, 0.5 * RHO * clA), `${from}: Σ CL·A`);
-  m.set('speedProfile.dragCoef', 0.5 * RHO * cdA, `${from}: Σ CD·A`);
+  m.set('speedProfile.dragCoef', Math.max(1e-4, 0.5 * RHO * cdA), `${from}: Σ CD·A`);
   m.set('speedProfile.rearDownforceShare', clA > 1e-6 ? Math.min(1, Math.max(0, 1 - frontCl / clA)) : 0.5, `${from}: the elements' positions`);
-  m.set('speedProfile.rearWeightFraction', 1 - mod.num('suspensions.ini', 'BASIC', 'CG_LOCATION'), `${from}: CG_LOCATION`);
+  const rawCgLoc = mod.num('suspensions.ini', 'BASIC', 'CG_LOCATION');
+  const cgLoc = Number.isFinite(rawCgLoc) && rawCgLoc > 0 && rawCgLoc < 1 ? rawCgLoc : ride.front.cosmic || ride.rear.cosmic ? 0.48 : rawCgLoc;
+  m.set('speedProfile.rearWeightFraction', 1 - cgLoc, `${from}: CG_LOCATION`);
   m.set('speedProfile.maxBrakeForceN', (2 * acBrakes(mod).maxTorqueNm) / radius, `${from}: the brakes' torque (MAX_TORQUE, or the advanced brakes') ÷ RADIUS`);
   m.set('speedProfile.maxDrivePowerW', peakW, `${from}: its peak`);
   m.set('speedProfile.vMaxMs', Number.isFinite(top) ? Math.min(top, vDrag) : vDrag, `${from}: the limiter in top gear, or power against drag`);
@@ -2529,7 +3624,8 @@ export function groupNotCarried(unmapped: readonly Unmapped[]): NotCarriedGroup[
     if (!here.length) continue;
     const files = new Map<string, number>();
     for (const u of here) {
-      const file = /^[\w.-]+\.(ini|lut|2dlut)\b/i.exec(u.from)?.[0] ?? 'its data';
+      const mFile = /^(?:[\w.-]+\/)*([\w.-]+\.(?:ini|lut|2dlut|lua))\b/i.exec(u.from);
+      const file = mFile ? mFile[1] : 'its data';
       files.set(file, (files.get(file) ?? 0) + 1);
     }
     groups.push({ kind, count: here.length, files: [...files].map(([file, count]) => ({ file, count })).sort((a, b) => b.count - a.count) });
