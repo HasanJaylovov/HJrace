@@ -1,6 +1,6 @@
 /**
  * Wheel setup rules kept out of the screens (#11), so the checks can run them without a browser
- * (scripts/verify/verify-playtest-input.ts): what a captured button does to the wheel's bindings, which device the
+ * (scripts/verify/verify-button-box-input.ts): what a captured button does to the wheel's bindings, which device the
  * menus name as the player's, and what a wheel type change keeps.
  */
 import type { PadAction } from "./bindings";

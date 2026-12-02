@@ -455,9 +455,13 @@ export async function renameOnBoard(from: string, to: string, code?: string): Pr
   markOnlineAnswered();
   const answer: Record<string, unknown> = isRecord(res.body) ? res.body : {};
   if (res.status >= 200 && res.status < 300 && answer.ok === true) return { ok: true };
+  // A refusal the game has words for, else the plain one with the status (#9: no English inside another language)
+  const said = cappedString(answer.error, MAX_ERROR_LENGTH);
+  const known = said !== null && (isBoardSentence(said) || isAccountMessage(said));
+  if (said && !known) console.warn(`[board] rename refused (HTTP ${res.status}): ${said}`);
   return {
     ok: false,
-    error: cappedString(answer.error, MAX_ERROR_LENGTH) ?? t("game.board.renameFailed", { status: String(res.status) }),
+    error: known ? said : t("game.board.renameFailed", { status: String(res.status) }),
     taken: answer.taken === true,
   };
 }
