@@ -136,7 +136,7 @@ import { dashViewFovDeg } from "@/lib/render/onboard-views";
 import { SeatPanel } from "@/components/hud/SeatPanel";
 import { TripleScreenPrompt } from "@/components/hud/TripleScreenPrompt";
 import { markSeatPromptSeen, SeatPrompt, seatKeyLabel } from "@/components/hud/SeatPrompt";
-import { centreFrame, setUiFrame, UI_FRAME_ID, type UiFrame } from "@/lib/display/ui-frame";
+import { centreFrame, setUiFrame, UI_FRAME_ID, ultrawideFrame, type UiFrame } from "@/lib/display/ui-frame";
 import { physicalVerticalFovDeg, screenRig, tripleFits } from "@/lib/display/screen-layout";
 import { accountActions, getAccountState, useAccountState } from "@/lib/account/account-store";
 
@@ -2500,7 +2500,8 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
   // driver's inputs)
   const ffbBridge = useSyncExternalStore(wheelFfb.subscribe, wheelFfb.getStatus, wheelFfb.getStatus);
 
-  // Three screens: the menus and the HUD keep to the centre one (the 3D view spans all three); a headset has its own
+  // Three screens: the menus and the HUD keep to the centre one (the 3D view spans all three); a 32:9 screen keeps
+  // them to a centred 2.4:1 frame; a headset has its own
   const [windowSize, setWindowSize] = useState<{ w: number; h: number } | null>(null);
   useEffect(() => {
     const read = () => setWindowSize({ w: window.innerWidth, h: window.innerHeight });
@@ -2508,12 +2509,16 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     window.addEventListener("resize", read);
     return () => window.removeEventListener("resize", read);
   }, []);
-  const uiFrameRect: UiFrame | null = useMemo(
+  const tripleFrameRect: UiFrame | null = useMemo(
     () =>
       settings.screens.mode === "triple" && vrState !== "on" && windowSize && tripleFits(windowSize.w, windowSize.h)
         ? centreFrame(windowSize.w, windowSize.h)
         : null,
     [settings.screens.mode, vrState, windowSize]
+  );
+  const uiFrameRect: UiFrame | null = useMemo(
+    () => tripleFrameRect ?? (vrState !== "on" && windowSize ? ultrawideFrame(windowSize.w, windowSize.h) : null),
+    [tripleFrameRect, vrState, windowSize]
   );
   useEffect(() => {
     setUiFrame(uiFrameRect);
@@ -2522,10 +2527,10 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
   /** On three screens with the true field of view: the driver's-eye field of view the screens give (degrees) */
   const trueFovDeg = useMemo(
     () =>
-      uiFrameRect && windowSize && settings.screens.physicalFov
-        ? physicalVerticalFovDeg(screenRig(settings.screens, uiFrameRect.w / Math.max(1, windowSize.h)))
+      tripleFrameRect && windowSize && settings.screens.physicalFov
+        ? physicalVerticalFovDeg(screenRig(settings.screens, tripleFrameRect.w / Math.max(1, windowSize.h)))
         : null,
-    [uiFrameRect, windowSize, settings.screens]
+    [tripleFrameRect, windowSize, settings.screens]
   );
   /** The driver's-eye field of view in use: the screens' true one, the player's own, or null for the car's own */
   const cockpitFovInUse = trueFovDeg !== null ? Math.round(clampFov(trueFovDeg)) : settings.cockpitFovDeg;
@@ -3061,7 +3066,22 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       <div
         id={UI_FRAME_ID}
         className={uiFrameRect ? "absolute inset-y-0" : "contents"}
-        style={uiFrameRect ? { left: uiFrameRect.x, width: uiFrameRect.w, containerType: "size", contain: "layout paint" } : undefined}
+        style={
+          uiFrameRect
+            ? {
+                left: uiFrameRect.x,
+                width: uiFrameRect.w,
+                containerType: "size",
+                contain: "layout paint",
+                // On a 32:9 screen a menu's scrim stops at the frame: the sides go dark with it (the frame's own shadow,
+                // which its paint containment doesn't clip), and the scene comes back full width on track
+                boxShadow:
+                  !tripleFrameRect && !(phase === "driving" && !paused && !settingsOpen)
+                    ? "0 0 0 100vmax color-mix(in srgb, var(--color-lc-void) 95%, transparent)"
+                    : undefined,
+              }
+            : undefined
+        }
       >
 
       {phase === "driving" && seatPanel ? (

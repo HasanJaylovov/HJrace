@@ -24,13 +24,29 @@ export function centreFrame(width: number, height: number): UiFrame {
   return { x: centre.x, w: centre.w };
 }
 
+/**
+ * A single screen wider than this (width / height) keeps its menus and HUD to a centred frame, so a 32:9 or 32:10
+ * player doesn't turn their head to read the menu at one edge and the track card at the other (#21). Every 21:9
+ * screen and every phone stays whole
+ */
+export const ULTRAWIDE_MIN_ASPECT = 2.8;
+/** That frame's shape: as wide as a 21:9 picture, the limit the HUD layouts already keep to */
+export const ULTRAWIDE_FRAME_ASPECT = 2.4;
+
+/** The centred frame on a single screen this size (CSS px), or null when the screen is not that wide */
+export function ultrawideFrame(width: number, height: number): UiFrame | null {
+  if (!(width > 0) || !(height > 0) || width / height <= ULTRAWIDE_MIN_ASPECT) return null;
+  const w = Math.round(height * ULTRAWIDE_FRAME_ASPECT);
+  return { x: Math.round((width - w) / 2), w };
+}
+
 export function setUiFrame(next: UiFrame | null): void {
   if (next === frame || (next && frame && next.x === frame.x && next.w === frame.w)) return;
   frame = next;
   for (const l of listeners) l();
 }
 
-/** The centre screen while there are three, else null (the whole window) */
+/** The centre screen while there are three, the centred frame on a 32:9 screen, else null (the whole window) */
 export const uiFrame = (): UiFrame | null => frame;
 
 /** The width the UI lays out in (CSS px): the centre screen of three, else the window */

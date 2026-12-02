@@ -26,6 +26,9 @@ import {
   type ScreenRig,
 } from "../../src/lib/display/screen-layout";
 import { OffAxisCamera, TripleViewRig, windowOf } from "../../src/lib/render/triple-views";
+import { ULTRAWIDE_FRAME_ASPECT, ultrawideFrame } from "../../src/lib/display/ui-frame";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 
 let failed = 0;
 function check(name: string, ok: boolean, detail = ""): void {
@@ -241,6 +244,21 @@ check("A 16:9 window with Three chosen draws one view", !tripleFits(1920, 1080))
   check("Junk falls back to the defaults", bad.mode === "single" && bad.sideAngleDeg === null && bad.sideScale === 1 && bad.distanceCm === 70);
   const rig = screenRig({ ...DEFAULT_SCREEN_SETTINGS, mode: "triple" }, 16 / 9);
   check("A rig facing the eye by default", near(rig.angle, facingAngleRad(rig.w, rig.bezel, rig.distance), 1e-12), `${(rig.angle / DEG).toFixed(1)}°`);
+}
+
+// One 32:9 screen (#21): the menus and the HUD keep to a centred 2.4:1 frame; 21:9 screens and phones stay whole
+{
+  for (const [w, h] of [[5120, 1440], [3840, 1080], [3840, 1200]] as const) {
+    const f = ultrawideFrame(w, h);
+    check(`${w}x${h}: a centred frame 2.4 times as wide as tall`, f !== null && Math.abs(f.w - h * ULTRAWIDE_FRAME_ASPECT) <= 1 && Math.abs(f.x * 2 + f.w - w) <= 1, JSON.stringify(f));
+  }
+  for (const [w, h] of [[3440, 1440], [2560, 1080], [3840, 1600], [1920, 1080], [932, 430], [844, 390], [1080, 1920], [0, 0]] as const) {
+    check(`${w}x${h}: the whole window`, ultrawideFrame(w, h) === null);
+  }
+  check("A 48:9 window left on one screen in Settings gets the centred frame too", tripleFits(5760, 1080) && ultrawideFrame(5760, 1080) !== null);
+  const sim = readFileSync(resolve(__dirname, "../../src/components/LibreCorsaSimulator.tsx"), "utf8");
+  check("Three screens win over the 32:9 frame", /tripleFrameRect \?\? \(vrState !== "on" && windowSize \? ultrawideFrame\(/.test(sim));
+  check("The true field of view reads the triple's frame, never the 32:9 one", /tripleFrameRect && windowSize && settings\.screens\.physicalFov/.test(sim));
 }
 
 console.log(failed === 0 ? "\nAll triple-screen checks passed." : `\n${failed} triple-screen check(s) FAILED.`);
