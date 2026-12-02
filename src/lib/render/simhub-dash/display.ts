@@ -137,8 +137,8 @@ export class SimhubDashScreen {
   private lastTickMs = -Infinity;
   private shownHash = -1;
   private run = -1;
-  /** Redraws, texture uploads and the time spent evaluating + drawing, for the perf check */
-  readonly stats = { ticks: 0, uploads: 0, evalMs: 0, drawMs: 0 };
+  /** Redraws, texture uploads, the time spent evaluating + drawing and the canvas width (px), for the perf check */
+  readonly stats = { ticks: 0, uploads: 0, evalMs: 0, drawMs: 0, width: 0 };
 
   /** A dash on `mesh`; null when the mesh has no usable surface or there is no 2D canvas */
   static create(mesh: THREE.Mesh, loaded: LoadedDash, opts: SimhubDashOptions): SimhubDashScreen | null {
@@ -179,6 +179,7 @@ export class SimhubDashScreen {
     private readonly scale: number
   ) {
     this.canvas = canvas;
+    this.stats.width = canvas.width;
     this.ctx = ctx;
     this.geometry = geometry;
     this.intervalMs = 1000 / (opts.phone ? PHONE_HZ : DESKTOP_HZ);
