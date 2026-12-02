@@ -691,5 +691,7 @@
   "garage.trialFixedSetup": "Garage note while a permanent time trial with a fixed chassis setup (Middle Gear Lap Board) is driven.",
   "garage.trialFixedTyre": "Garage note while a Weekly Challenge from before the fixed setup is driven.",
   "carBrowser.includedWithPermission": "Under a car's credit in the car browser, only for cars whose modder gave permission for the game to include them. {author} is the modder's name as credited; players had assumed the cars were ripped, so keep it plain and factual.",
-  "circuitBrowser.includedWithPermission": "Under 'Circuit by …' in the circuit browser, only for circuits whose modder gave permission. {author} is the modder's name as credited (it can be two names, e.g. 'LilSki and Johnr777')."
+  "circuitBrowser.includedWithPermission": "Under 'Circuit by …' in the circuit browser, only for circuits whose modder gave permission. {author} is the modder's name as credited (it can be two names, e.g. 'LilSki and Johnr777').",
+  "credits.supportModdersBody": "Under 'Support the modders' in the Credits. Same sentence as the home page's About: it lists the three ways a model is included (permission, an open licence, no licence stated) and must not say every model came with permission.",
+  "credits.noLicence": "In the Credits' list of circuits, in place of a licence name, for a circuit whose maker released it with no licence (Dunsfold). Lowercase: it follows a ' · ' separator."
 }

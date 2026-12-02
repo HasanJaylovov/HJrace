@@ -50,7 +50,7 @@
   "hub.circuits.carOldPhysics": "Your best lap here was in another car ({car}, not translated) on an older physics version. Old = old physics; keep it short.",
   "hub.cars.shown": "{shown} of {total}: numbers of cars after filtering.",
   "hub.about.addModText": "{email}: the developer's email address. Keep the <mail></mail> tags around it; they make it a link.",
-  "hub.about.moddersText": "About the people who made the circuits' and cars' 3D models. Some gave permission; others released their model under an open licence (such as CC BY), so both are named.",
+  "hub.about.moddersText": "About the people who made the circuits' and cars' 3D models. Not every model came with the same terms: some with the maker's permission, some under an open licence (such as CC BY), one with no licence stated, so the sentence lists all three and claims none of them for every model.",
   "hub.about.contributors": "Heading over the people who sent in code (pull requests) that is now in the game. Not the modders: they made the 3D models.",
   "hub.about.contributorsText": "One line under that heading, thanking the people listed.",
   "hub.about.links.support": "Link to the developer's tip page (Buy Me a Coffee). Translate the meaning ('support the developer') if the phrase doesn't work in your language.",

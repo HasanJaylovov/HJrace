@@ -24,9 +24,17 @@ for (const car of CARS) {
   const s = carModelSource(car);
   check(`${car.id}: model source is complete`, complete(s), `"${s.title}" by ${s.author} · ${s.license}`);
 }
+/**
+ * Circuits released with no licence and no permission on record (CREDITS.md): credited by name only, with no licence or
+ * source link to show (the game says "no licence stated"). Any other circuit needs both
+ */
+const NO_LICENCE_STATED = new Set(["dunsfold"]);
+const creditedByName = (s: { title: string; author: string; url: string; license: string } | null) =>
+  !!s && [s.title, s.author].every((v) => v.trim().length > 0) && s.license === "" && s.url === "";
 for (const t of TRACKS) {
   const s = trackModelSource(t);
-  check(`${t.id}: model source is complete`, complete(s), s ? `"${s.title}" by ${s.author} · ${s.license}` : "none");
+  if (NO_LICENCE_STATED.has(t.id)) check(`${t.id}: credited by name, no licence stated`, creditedByName(s), s ? `"${s.title}" by ${s.author}` : "none");
+  else check(`${t.id}: model source is complete`, complete(s), s ? `"${s.title}" by ${s.author} · ${s.license}` : "none");
 }
 
 // A copy without the hosted content lists only the repository's own car: carById falls back to it for the others

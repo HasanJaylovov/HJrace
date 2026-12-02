@@ -160,9 +160,13 @@ export const SourceChip: React.FC<{
               <SupportButton support={source.support} maker={source.author} className="mb-1 max-w-full self-start" />
               <span className="min-w-0 [overflow-wrap:anywhere]">
                 &ldquo;
-                <a href={source.url} target="_blank" rel="noreferrer" className={linkClass}>
-                  {source.title}
-                </a>
+                {source.url ? (
+                  <a href={source.url} target="_blank" rel="noreferrer" className={linkClass}>
+                    {source.title}
+                  </a>
+                ) : (
+                  <span className="text-lc-chalk">{source.title}</span>
+                )}
                 &rdquo; by{" "}
                 {source.authorUrl ? (
                   <a href={source.authorUrl} target="_blank" rel="noreferrer" className={linkClass}>
@@ -178,7 +182,7 @@ export const SourceChip: React.FC<{
                     {source.license}
                   </a>
                 ) : (
-                  source.license
+                  source.license || tx("noLicence")
                 )}
               </span>
               {source.model ? (

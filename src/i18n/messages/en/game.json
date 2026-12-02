@@ -1021,7 +1021,8 @@
   "source": {
     "sourceOf": "Source of {title}",
     "source": "Source",
-    "reportIssue": "Report issue"
+    "reportIssue": "Report issue",
+    "noLicence": "No licence stated"
   },
   "playError": {
     "title": "The simulator stopped",

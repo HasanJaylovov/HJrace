@@ -174,7 +174,7 @@ export function PlayLink() {
 
 /**
  * A modder's name, linked to their page. In the Android app a name whose page is their donation page stays plain
- * text, as on the home page's About.
+ * text, as on the home page's About, and so does a name with no page (Dunsfold's ACU).
  */
 export function ModderName({
   name,
@@ -192,7 +192,7 @@ export function ModderName({
   plainClassName?: string;
 }) {
   const store = useStoreBuild();
-  if (store && support && url === support.url) return <span className={plainClassName}>{name}</span>;
+  if ((store && support && url === support.url) || !url) return <span className={plainClassName}>{name}</span>;
   return (
     <a href={url} target="_blank" rel="noopener" className={className}>
       {name}

@@ -342,10 +342,12 @@ AC_TRACKS = {
         'credit': {
             'title': 'Dunsfold Aerodrome',
             'author': 'ACU',
-            'url': 'https://assettocorsa.club/',
+            # Version 1.01 (2015), released with no licence and no permission on record (CREDITS.md): no licence or
+            # source link to show, so the game says "no licence stated" and credits ACU by name only
+            'url': '',
             'short': None,
-            'license': 'AC conversion v1.01, 2015',
-            'licenseUrl': 'https://assettocorsa.club/',
+            'license': '',
+            'licenseUrl': '',
         },
         # No sections.ini: the named corners in lap order (Wikipedia's list), on the detected turns. Turn 2 (the
         # left kink before the crossover) and Crooner Curves (kinks too gentle to count as turns) stay unnamed

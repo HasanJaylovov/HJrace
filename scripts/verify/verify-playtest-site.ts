@@ -168,6 +168,49 @@ async function main() {
     assert.match(home.hub.about.moddersText, /licence/);
   });
 
+  await check('Dunsfold: no permission line, no licence or source link that names where the conversion came from', () => {
+    // index.json is bundled, so the credit reads the same with or without hosted content
+    const index = JSON.parse(read('public/tracks/index.json')) as { id: string; credit?: Record<string, unknown> }[];
+    const fromScript = JSON.parse(read('scripts/tracks/tracks.json')) as Record<string, { credit?: Record<string, unknown> }> | { id: string; credit?: Record<string, unknown> }[];
+    const scriptEntry = Array.isArray(fromScript) ? fromScript.find((t) => t.id === 'dunsfold') : fromScript.dunsfold;
+    for (const [where, credit] of [['index.json', index.find((t) => t.id === 'dunsfold')?.credit], ['tracks.json', scriptEntry?.credit]] as const) {
+      assert.ok(credit, where);
+      assert.equal(credit.author, 'ACU', where);
+      assert.equal(credit.license, '', where);
+      assert.equal(credit.url, '', where);
+      assert.equal(credit.licenseUrl, '', where);
+      assert.doesNotMatch(JSON.stringify(credit), /\bAC\b|assetto/i, where);
+    }
+    const dunsfold = getTrackInfo('dunsfold');
+    if (dunsfold.id === 'dunsfold') assert.equal(trackPermissionBy(dunsfold), null);
+    assert.doesNotMatch(read('scripts/tracks/port_ac_track.py'), /'license': 'AC conversion/);
+  });
+  await check('Dunsfold: a credit with no licence says so, and one with no link is plain text, in every place a credit shows', () => {
+    const menu = JSON.parse(read('src/i18n/messages/en/menu.json'));
+    const game = JSON.parse(read('src/i18n/messages/en/game.json'));
+    assert.equal(menu.credits.noLicence, 'no licence stated');
+    assert.equal(game.source.noLicence, 'No licence stated');
+    assert.match(read('src/components/SourceChip.tsx'), /source\.license \|\| tx\("noLicence"\)/);
+    assert.match(read('src/components/SourceChip.tsx'), /source\.url \?/);
+    assert.match(read('src/components/menu/TitleMenu.tsx'), /credit!?\.license \|\| tx\("noLicence"\)/);
+    assert.match(read('src/components/home/CatalogueCredit.tsx'), /source\.license \|\| NO_LICENCE/);
+    assert.match(read('src/components/home/CatalogueCredit.tsx'), /source\.url \? <Out/);
+    assert.match(read('src/components/home/HomeHub.tsx'), /\|\| !m\.url \?/);
+    assert.match(read('src/components/support/support-parts.tsx'), /\|\| !url\) return <span/);
+  });
+  await check('About and Credits: the modders sentence names all three ways a model is included, claiming none for every one', () => {
+    const about = JSON.parse(read('src/i18n/messages/en/home.json')).hub.about.moddersText as string;
+    const credits = JSON.parse(read('src/i18n/messages/en/menu.json')).credits.supportModdersBody as string;
+    assert.equal(about, credits);
+    for (const text of [about, credits]) {
+      assert.match(text, /permission/);
+      assert.match(text, /licence it was released with/);
+      assert.match(text, /no licence stated/);
+      assert.doesNotMatch(text, /used with their permission|included with their permission or under/);
+      assert.doesNotMatch(text, /\u2014/);
+    }
+  });
+
   await check('#21: the Home tab has a Career tile that opens /play?career, and the game opens its career screen for it', () => {
     assert.match(read('src/lib/home/drive-link.ts'), /CAREER_PARAM = "career"/);
     assert.match(read('src/components/home/play.ts'), /CAREER_HREF = careerHref\(PLAY_HREF\)/);

@@ -96,7 +96,7 @@
   "credits": {
     "intro": "LibreCorsa is an open-source racing sim that runs in the browser. Drive open-wheelers, GT3 cars, LMDh and other prototypes, road cars, and classics like the Chaparral 2D, Porsche 934 and BMW M1 Procar, on circuits and hill climbs.",
     "supportModders": "Support the modders",
-    "supportModdersBody": "The circuits and cars are their work, used with their permission. If you enjoy one, you can thank its maker directly.",
+    "supportModdersBody": "The circuits and cars are their work. The credits say how each one is included: with its maker's permission, under the licence it was released with, or with no licence stated. If you enjoy one, you can thank its maker directly.",
     "moreWorks": "{works} and {count} more",
     "physicsTitle": "Physics & dynamics",
     "physicsBody": "500 Hz 6-DOF rigid-body solver, Pacejka Magic Formula & normalized-slip tyre models with 9-node thermal dynamics, active aerodynamics, and hybrid ERS.",
@@ -111,6 +111,7 @@
     "pfalzdriverTitle": "BMW M1 Procar, VW Scirocco and Porsche 934",
     "circuitsTitle": "Circuits",
     "circuitsConverted": "Converted for the simulator (rescaled, recentred, textures re-encoded, physics colliders added).",
+    "noLicence": "no licence stated",
     "sceneryTitle": "Trackside scenery (RISE Motordrome)",
     "sceneryNote": "Simplified, textures re-encoded, placed at the circuit's tree, bush and helicopter spots. The stands and other props are the project's own.",
     "rightsTitle": "Rights holders and takedown",

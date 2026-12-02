@@ -629,7 +629,7 @@ const Credits: React.FC = () => {
                       {t.credit!.license}
                     </a>
                   ) : (
-                    t.credit!.license
+                    t.credit!.license || tx("noLicence")
                   )}
                   <br />
                 </React.Fragment>

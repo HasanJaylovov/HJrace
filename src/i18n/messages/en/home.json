@@ -127,7 +127,7 @@
       "addMod": "Add your mod",
       "addModText": "Made a car or track mod and want to see it in LibreCorsa? Email me at <mail>{email}</mail> with a link to it. Every modder gets credited by name in the game.",
       "modders": "The modders",
-      "moddersText": "The circuits and cars are their work, included with their permission or under the licence they released it with. If you enjoy one, you can thank its maker directly.",
+      "moddersText": "The circuits and cars are their work. The credits say how each one is included: with its maker's permission, under the licence it was released with, or with no licence stated. If you enjoy one, you can thank its maker directly.",
       "contributors": "Code contributors",
       "contributorsText": "Their code is part of the game. Thank you.",
       "links": {
