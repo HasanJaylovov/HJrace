@@ -50,6 +50,7 @@
   "verify-input.ts": 1.7,
   "verify-ai-tuning.ts": 1.5,
   "verify-tyre-pressure.ts": 1.4,
+  "verify-simhub-dash.ts": 1.0,
   "verify-collider-buffers.ts": 0.9,
   "verify-dualsense.ts": 0.9,
   "verify-ac-track-fixes.ts": 0.8,

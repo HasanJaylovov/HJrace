@@ -56,7 +56,7 @@ import { FlashTimer, HeadlightButton } from "@/lib/input/headlight-button";
 import { lightCarByLamps, prepareCarForLamps } from "@/lib/render/car-lamp-light";
 import { createOpponentBeams, MAX_BEAMS, type OpponentBeams } from "@/lib/render/opponent-beams";
 import { sameConditions, type SessionConditions } from "@/lib/sim/weather";
-import { SteeringWheelDisplay } from "@/lib/render/steering-display";
+import { F1WheelScreen } from "@/lib/render/simhub-dash/lazy-screen";
 import { PortedWheelDash } from "@/lib/render/ported-wheel-dash";
 import {
   matchingLiveTunerPresetIndex,
@@ -3345,7 +3345,7 @@ export class DriveSession {
     /** The player car's tyres on its ground, at the pose it is drawn at (refreshed in place every frame) */
     const playerWheels: WheelSeating = { ground: null, position: renderCarPos, quaternion: new THREE.Quaternion() };
     // Cockpit extras, created once the LC26 model has loaded: the wheel's LCD and the live wing mirrors
-    let wheelDisplay: SteeringWheelDisplay | null = null;
+    let wheelDisplay: F1WheelScreen | null = null;
     let wingMirrors: WingMirrors | null = null;
     /** The LC26 body the wheel display and mirrors above were built for */
     let lc26ExtrasFor: THREE.Object3D | null = null;
@@ -5286,7 +5286,10 @@ export class DriveSession {
         if (lc26Body && lc26ExtrasFor !== lc26Body) {
           lc26ExtrasFor = lc26Body;
           const steerBase = lc26Body.getObjectByName("STEER_BASE");
-          if (steerBase) wheelDisplay = new SteeringWheelDisplay(steerBase);
+          if (steerBase) {
+            const model = carById(carRigCar).physics;
+            wheelDisplay = new F1WheelScreen(steerBase, { revRange: revRangeFor(model), maxRpm: vehicleModelSpec(model).telemetryMaxRpm });
+          }
           wingMirrors = new WingMirrors(renderer, scene, lc26Body);
         }
         // Probe ported wheel and GT3 cockpit dashes as soon as the GLB attaches (anchors become non-null on load),
@@ -5294,7 +5297,8 @@ export class DriveSession {
         if (!lc26Body && carById(carRigCar).modelUrl) {
           const anchors = carRig.getCameraAnchors();
           if (!portedDash && (anchors || portedProbeFrame++ % 30 === 0)) {
-            portedDash = PortedWheelDash.from(carRig.chassisGroup, revRangeFor(carById(carRigCar).physics), carRigCar);
+            const model = carById(carRigCar).physics;
+            portedDash = PortedWheelDash.from(carRig.chassisGroup, revRangeFor(model), carRigCar, vehicleModelSpec(model).telemetryMaxRpm);
           }
           if (!gt3Dash && anchors) {
             gt3Dash = new Gt3DashDisplay(carRig.chassisGroup, revRangeFor(carById(carRigCar).physics));
@@ -5335,6 +5339,7 @@ export class DriveSession {
           const delta = lapDelta.delta(physics.telemetry);
           const deltaMs = delta === null ? null : delta * 1000;
           if (wheelDisplay) {
+            wheelDisplay.setChoice(settings.hud.wheelScreen);
             displayExtra.deltaMs = deltaMs;
             wheelDisplay.update(physics.telemetry, nowMs, displayExtra);
           }

@@ -500,6 +500,16 @@
         "static": "鎖定"
       }
     },
+    "wheelScreen": {
+      "label": "方向盤螢幕",
+      "hint": "LC26 與 LC25 方向盤上的頁面",
+      "options": {
+        "standard": "標準",
+        "blue": "藍色"
+      },
+      "offCar": "僅限 LC26 與 LC25",
+      "offCopy": "僅在 librecorsa.org 與應用程式中提供"
+    },
     "helmetCam": {
       "label": "頭盔視角",
       "hint": "頭部會隨煞車、過彎與顛簸晃動；開放式座艙在高速時還會震動。可能引起暈眩",

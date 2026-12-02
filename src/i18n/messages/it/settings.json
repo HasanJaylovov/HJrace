@@ -500,6 +500,16 @@
         "static": "Bloccato"
       }
     },
+    "wheelScreen": {
+      "label": "Schermo del volante",
+      "hint": "La pagina sul volante della LC26 e della LC25",
+      "options": {
+        "standard": "Standard",
+        "blue": "Blu"
+      },
+      "offCar": "Solo LC26 e LC25",
+      "offCopy": "Solo su librecorsa.org e nell'app"
+    },
     "helmetCam": {
       "label": "Camera casco",
       "hint": "La testa si muove in frenata, in curva e sui dossi; negli abitacoli aperti vibra anche ad alta velocità. Può dare nausea",

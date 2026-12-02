@@ -2,6 +2,8 @@ import { keyLabel, PAD_PEDALS, pedalsOnTriggers } from "@/lib/input/bindings";
 import { PAD_SENSITIVITY } from "@/lib/input/device-input";
 import { FREE_LOOK_RANGE_MAX, FREE_LOOK_RANGE_MIN, rightStickBusy } from "@/lib/input/free-look";
 import { HELMET_CAM_STRENGTH_MAX, HELMET_CAM_STRENGTH_MIN } from "@/lib/render/head-motion";
+import { F1_WHEEL_CARS } from "@/lib/render/simhub-dash/choices";
+import { HOSTED_CONTENT } from "@/lib/hosted-content";
 import { MOUSE_PEDAL_DEADZONE_MAX, MOUSE_PEDAL_TRAVEL_MAX, MOUSE_PEDAL_TRAVEL_MIN } from "@/lib/input/mouse-pedals";
 import { TILT_DEAD_ZONE_MAX_DEG, isTouchDevice, requestTiltPermission } from "@/lib/input/touch-input";
 import { mobileClassGpu } from "@/lib/vr/headset";
@@ -1022,6 +1024,19 @@ export const headMovement = choice("segmented", {
     { id: "static", label: rt("headMovement.options.static") },
   ],
   ...hud("headMovement"),
+});
+
+/** The LC26's and LC25's wheel page: the game's own or the blue dash (hosted, so not in a clone of the repository) */
+export const wheelScreen = choice("segmented", {
+  id: "wheelScreen",
+  get label() { return rt("wheelScreen.label"); },
+  hint: () => rt("wheelScreen.hint"),
+  options: () => [
+    { id: "standard", label: rt("wheelScreen.options.standard") },
+    { id: "blue", label: rt("wheelScreen.options.blue") },
+  ],
+  off: (env) => (!HOSTED_CONTENT ? rt("wheelScreen.offCopy") : F1_WHEEL_CARS.includes(env.carId) ? null : rt("wheelScreen.offCar")),
+  ...hud("wheelScreen"),
 });
 
 /** The helmet cam moves the head on top of the natural neck: with the head locked to the car it does nothing */
