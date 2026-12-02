@@ -141,8 +141,9 @@ const LUMA = vec3(0.2126, 0.7152, 0.0722);
  * `inputCap`: the luminance a pixel brings into the bloom at most. The sun's disk (up to ~360 in the scene, the same
  * on both renderers) spread far wider through BloomNode's mips than through WebGL's: into a low sun the glow and the
  * lens dirt it lights covered the car's halo, wheels and wings in white (the car region's mean 85 on Ultra, 52 on
- * High). Capped at 12 they come to High's, the blown share at or under it; the small lights the glow is fitted to stay
- * under the cap (the rear rain light ~2, the circuit lamps at night 5-6) and keep their glow.
+ * High). Capped at 12 they come to High's, the blown share at or under it. The small lights keep their glow: the rear
+ * rain light (~2) and the lit ground under the lamps (5-6) are under the cap, and the brightest points at night (the
+ * crowd's camera flashes, ~38) glowed within a level of uncapped round the grandstand lamps.
  */
 const BLOOM = { strength: 0.13, radius: 0, threshold: 1.1, smoothWidth: 0.1, inputCap: 12 } as const;
 

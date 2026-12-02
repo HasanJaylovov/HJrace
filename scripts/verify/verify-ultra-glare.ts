@@ -2,7 +2,8 @@
  * Ultra's glare held to High's (webgpu/post.ts):
  *  - the bloom's input capped at BLOOM.inputCap in luminance: the sun's disk (~360 in the scene on both renderers)
  *    spread far wider through BloomNode's mips than through WebGL's mipmap bloom, and with the lens dirt it lit covered
- *    the car in white into a low sun; the small lights the glow is fitted to stay under the cap;
+ *    the car in white into a low sun; the rain light and the lit ground under the lamps stay under the cap (the crowd's
+ *    camera flashes, ~38, glowed within a level of uncapped);
  *  - the bloom and the lens light composited with WebGL's blend (postprocessing's BloomEffect default, SCREEN:
  *    dst + src - min(dst x src, 1)), not added.
  *
@@ -23,8 +24,9 @@ const post = read("src/lib/render/webgpu/post.ts");
 const bloomConst = /const BLOOM = \{ strength: ([\d.]+), radius: ([\d.]+), threshold: ([\d.]+), smoothWidth: ([\d.]+), inputCap: ([\d.]+) \} as const;/.exec(post);
 check("BLOOM keeps the values fitted to WebGL's glow (strength 0.13, radius 0, threshold 1.1, smoothing 0.1)", bloomConst !== null && bloomConst.slice(1, 5).join(",") === "0.13,0,1.1,0.1", bloomConst?.slice(1, 5).join(",") ?? "missing");
 const cap = Number(bloomConst?.[5]);
-// The circuit lamps at night peak at 5-6 in the scene and the rear rain light at ~2 (0xff1100 x 10); the sun's disk ~360
-check("the cap sits over the small lights the glow is fitted to (lamps 5-6) and far under the sun (~360)", cap >= 8 && cap <= 32, String(cap));
+// At night the lit ground under the lamps peaks at 5-6 in the scene and the rear rain light at ~2 (0xff1100 x 10); the
+// crowd's camera flashes reach ~38 and the sun's disk ~360
+check("the cap sits over the lit ground at night (5-6) and far under the sun (~360)", cap >= 8 && cap <= 32, String(cap));
 const rain = /const REAR_RAIN_EMISSIVE_INTENSITY = ([\d.]+);/.exec(read("src/lib/render/golden-hour-environment.ts"));
 check("...the rear rain light's emissive (red, its luminance ~0.22 of its intensity) under it", rain !== null && Number(rain[1]) * 0.2126 < cap, rain?.[1] ?? "missing");
 check(
