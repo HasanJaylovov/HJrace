@@ -253,6 +253,12 @@ export const TC_BLEND_MS = 40 / 3.6;
  */
 export const ROAD_TC = { fullCloseSlip: 0.12, floor: 0.1, applyHz: 10, releaseHz: 2 } as const;
 
+/**
+ * The ABS works down to this speed (m/s, about walking pace): a Bosch ABS lets the wheels lock only in the last few
+ * km/h of a stop
+ */
+export const ABS_MIN_SPEED_MS = 1.5;
+
 const DEFAULT_TC_LATERAL_TIGHTENING = { gain: 0.14, exponent: 1.3, floor: 0.42 } as const;
 /** Fastest a driver turns the steering wheel (deg/s at the rim) */
 const DRIVER_RIM_SPEED_DEG_S = 900;
@@ -3085,7 +3091,7 @@ export class F12026CarSim implements SimulatorCar {
         : 0;
     const cut = this.absWheelCut;
     if (this.absCut === 1) cut.fill(1);
-    if (absBaseTarget > 0 && speed > 3 && brake > 0.01) {
+    if (absBaseTarget > 0 && speed > ABS_MIN_SPEED_MS && brake > 0.01) {
       const absRate = elec.absRateHz;
       const guard = elec.absRearSlipAngleGuard ?? DEFAULT_ABS_REAR_GUARD;
       const ctl = this.aidControl;
