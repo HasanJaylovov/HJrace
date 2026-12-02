@@ -7,7 +7,7 @@
 import trackIndex from "../../public/tracks/index.json";
 import { text as tx } from "@/lib/text";
 import { withBasePath } from "@/lib/base-path";
-import { trackListed } from "@/lib/hosted-content";
+import { HOSTED_LISTED, trackListed } from "@/lib/hosted-content";
 import { DEFAULT_TRACK_ID, setActiveTrack, type RawTrackJson } from "@/lib/track-data";
 import { TIME_OF_DAY_PRESETS, type TimeOfDayId } from "@/lib/sim/weather";
 import { resolveModTrackUrls } from "@/lib/mods/mod-urls";
@@ -117,6 +117,8 @@ export interface TrackInfo {
    * everywhere: a stored choice, a room's circuit, a board.
    */
   unlisted?: boolean;
+  /** Unlisted in hosted builds (`NEXT_PUBLIC_HOSTED_CONTENT=1`), listed in clones and dev */
+  unlistedWhenHosted?: boolean;
   /** The mod package it comes from; absent for the game's own circuits */
   mod?: ModOrigin;
 }
@@ -205,7 +207,9 @@ export interface CircuitVenue {
  * On librecorsa.org every circuit; in a clone of the repository only the ones it carries (`hosted-content.ts`).
  * Unlisted ones included: an id resolves wherever it comes from, and only the lists leave them out (`LISTED_TRACKS`).
  */
-export const TRACKS: TrackInfo[] = (trackIndex as TrackInfo[]).filter((t) => trackListed(t.id));
+export const TRACKS: TrackInfo[] = (trackIndex as TrackInfo[])
+  .filter((t) => trackListed(t.id))
+  .map((t) => (t.unlistedWhenHosted && HOSTED_LISTED ? { ...t, unlisted: true } : t));
 
 /** `?track=<id>`: the circuit a link opens. Read in the browser only, so the static pages (home) list without it */
 export const LINKED_TRACK_ID: string | null = (() => {

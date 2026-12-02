@@ -8,6 +8,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import trackIndex from "../../public/tracks/index.json";
+import { HOSTED_LISTED } from "../../src/lib/hosted-content";
 import {
   CIRCUIT_VENUES,
   LINKED_TRACK_ID,
@@ -29,7 +30,7 @@ function check(name: string, ok: boolean, detail = ""): void {
 
 const ROOT = path.resolve(__dirname, "../..");
 const index = trackIndex as TrackInfo[];
-const unlisted = index.filter((t) => t.unlisted);
+const unlisted = index.filter((t) => t.unlisted || (t.unlistedWhenHosted && HOSTED_LISTED));
 
 // The rule itself, on a made-up list
 const a = { id: "a" } as TrackInfo;

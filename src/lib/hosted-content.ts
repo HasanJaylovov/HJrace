@@ -1,12 +1,12 @@
 /**
  * What a copy of the game can list. The repository carries one car, the LC25 Prototype (its body, liveries and sound
- * in `public/cars/lc25/`), and no circuit: every other car and every circuit, RISE Motordrome and the LC26 Prototype
- * among them, lives on librecorsa.org only, in the librecorsa-assets R2 bucket, which `cloudflare/worker.js` serves from
- * the same paths. So a clone lists just what it has, and the deploy (`.github/workflows/deploy-pages.yml`) sets
- * `NEXT_PUBLIC_HOSTED_CONTENT=1` to list everything. Set it in `.env.local` too if you have the hosted files in
- * `public/` (they are gitignored).
+ * in `public/cars/lc25/`), and one synthetic circuit, the Test Pad (`public/tracks/test_pad/`): every other car and
+ * circuit, RISE Motordrome and the LC26 Prototype among them, lives on librecorsa.org only, in the librecorsa-assets
+ * R2 bucket, which `cloudflare/worker.js` serves from the same paths. So a clone lists just what it has, and the deploy
+ * (`.github/workflows/deploy-pages.yml`) sets `NEXT_PUBLIC_HOSTED_CONTENT=1` to list everything. Set it in `.env.local`
+ * too if you have the hosted files in `public/` (they are gitignored).
  */
-const HOSTED_LISTED = process.env.NEXT_PUBLIC_HOSTED_CONTENT === "1";
+export const HOSTED_LISTED = process.env.NEXT_PUBLIC_HOSTED_CONTENT === "1";
 
 /**
  * With `NEXT_PUBLIC_HOSTED_CONTENT=1`, `NEXT_PUBLIC_HOSTED_ALLOW` (car and circuit ids, comma-separated) lists only those
@@ -31,8 +31,8 @@ const hostedListed = (id: string): boolean => HOSTED_LISTED && (HOSTED_ALLOW ===
 /** The cars in the repository */
 export const REPO_CAR_IDS: ReadonlySet<string> = new Set(["lc25"]);
 
-/** The circuits in the repository: none, every one is hosted */
-export const REPO_TRACK_IDS: ReadonlySet<string> = new Set([]);
+/** The circuits in the repository */
+export const REPO_TRACK_IDS: ReadonlySet<string> = new Set(["test_pad"]);
 
 /**
  * What `npm run dev` lists beyond the repository's own: RISE Motordrome and the LC26, so a contributor can drive the
