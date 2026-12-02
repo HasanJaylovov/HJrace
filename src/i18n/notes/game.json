@@ -562,5 +562,6 @@
   "browserSupport.storage": "Short notice at start-up: the browser blocks site storage (for example a strict private window).",
   "browserSupport.gamepad": "Short notice at start-up: the browser has no Gamepad API, so game controllers and wheels can't be used.",
   "browserSupport.xboxController": "Short notice on an Xbox console: Microsoft Edge there can move a mouse cursor with the controller instead of giving the controller to the game. 'Game controls' is Edge's own mode name; use Edge's wording in your language if you know it.",
-  "browserSupport.xboxGraphics": "Short notice on an Xbox console at the first start: the graphics preset was lowered once. Settings is the game's Settings screen."
+  "browserSupport.xboxGraphics": "Short notice on an Xbox console at the first start: the graphics preset was lowered once. Settings is the game's Settings screen.",
+  "timeOfDay.midday": "Time of day: 14:00, the default, a high sun in the early afternoon. Shown beside Noon (12:00) and Afternoon (15:00), each with its clock time, so it needs a word distinct from both."
 }

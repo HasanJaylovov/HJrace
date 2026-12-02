@@ -4,7 +4,7 @@
  *   npx tsx scripts/verify/verify-weather.ts
  *
  *  1. Wet tyre model (`wet-tyres.ts`): slick / intermediate / full-wet grip vs water depth and speed
- *  2. Weather state (`weather.ts`): golden-hour default unchanged, rain wets / drying dries, cars dry the line,
+ *  2. Weather state (`weather.ts`): clear midday (14:00) default, rain wets / drying dries, cars dry the line,
  *     dynamic weather is deterministic, host sync round-trips
  *  3. f12026-car (`VehiclePhysics`): peak lateral g and braking dry vs wet per compound, rain tyres overheat in the dry
  *  4. LC26 tyre (`ac-tyre.ts`): peak lateral force per compound dry vs wet, rain tyres overheat in the dry
@@ -106,10 +106,17 @@ console.log('\n== Weather & time of day');
 {
   const sun = sunPosition(GOLDEN_HOUR_CLOCK_H);
   const w = new WeatherState(5300);
-  check('Default is clear golden hour', DEFAULT_SESSION_CONDITIONS.weather === 'clear' && DEFAULT_SESSION_CONDITIONS.timeOfDay === 'golden_hour', `${DEFAULT_SESSION_CONDITIONS.weather}, ${DEFAULT_SESSION_CONDITIONS.timeOfDay}`);
+  check(
+    'Default is clear midday (14:00), golden hour still a pick',
+    DEFAULT_SESSION_CONDITIONS.weather === 'clear' && DEFAULT_SESSION_CONDITIONS.timeOfDay === 'midday' && TIME_OF_DAY_HOURS.midday === 14 && TIME_OF_DAY_PRESETS.includes('golden_hour'),
+    `${DEFAULT_SESSION_CONDITIONS.weather}, ${DEFAULT_SESSION_CONDITIONS.timeOfDay}`
+  );
   check('Golden hour keeps the 14° / 127° sun', Math.abs(sun.elevationDeg - 14) < 1e-6 && Math.abs(sun.azimuthDeg - 127) < 1e-6, `${fmt(sun.elevationDeg, 3)}° / ${fmt(sun.azimuthDeg, 3)}°`);
   for (let i = 0; i < 600; i++) w.step(1);
-  check('Default stays 27 °C air / 41 °C track, dry', Math.abs(w.ambientC - 27) < 1e-6 && Math.abs(w.trackTempC - 41) < 1e-6 && w.waterMm === 0, `${fmt(w.ambientC, 3)} / ${fmt(w.trackTempC, 3)} °C, ${w.waterMm} mm`);
+  check('Default (midday) is 27.5 °C air / 50.3 °C track, dry', Math.abs(w.ambientC - 27.51) < 0.01 && Math.abs(w.trackTempC - 50.35) < 0.01 && w.waterMm === 0, `${fmt(w.ambientC, 3)} / ${fmt(w.trackTempC, 3)} °C, ${w.waterMm} mm`);
+  const golden = new WeatherState(5300, { ...DEFAULT_SESSION_CONDITIONS, timeOfDay: 'golden_hour' });
+  for (let i = 0; i < 600; i++) golden.step(1);
+  check('Golden hour stays 27 °C air / 41 °C track, dry', Math.abs(golden.ambientC - 27) < 1e-6 && Math.abs(golden.trackTempC - 41) < 1e-6 && golden.waterMm === 0, `${fmt(golden.ambientC, 3)} / ${fmt(golden.trackTempC, 3)} °C, ${golden.waterMm} mm`);
   check('Noon sun is high', sunPosition(TIME_OF_DAY_HOURS.noon).elevationDeg > 70, `${fmt(sunPosition(TIME_OF_DAY_HOURS.noon).elevationDeg, 1)}°`);
 
   const rain = new WeatherState(5300, { ...DEFAULT_SESSION_CONDITIONS, weather: 'heavy_rain' });
@@ -928,11 +935,11 @@ console.log('\nCircuit default time of day');
 {
   const saved: SessionConditions = { ...DEFAULT_SESSION_CONDITIONS };
   const NIGHT = 'night' as const;
-  // A first visit: the night circuit starts at night, the others at golden hour, and the save is not touched
+  // A first visit: the night circuit starts at night, the others at midday, and the save is not touched
   const atNight = resolveTimeOfDay(saved, false, NIGHT);
   check(
-    'Night circuit starts at night until the player picks a time; other circuits keep golden hour',
-    atNight.timeOfDay === 'night' && saved.timeOfDay === 'golden_hour' && resolveTimeOfDay(saved, false, undefined) === saved,
+    'Night circuit starts at night until the player picks a time; other circuits keep midday',
+    atNight.timeOfDay === 'night' && saved.timeOfDay === 'midday' && resolveTimeOfDay(saved, false, undefined) === saved,
     `${atNight.timeOfDay} / ${resolveTimeOfDay(saved, false, undefined).timeOfDay}`
   );
   // A weather change on the night circuit (the panel hands back what it showed, night included) saves no time of day
@@ -940,9 +947,9 @@ console.log('\nCircuit default time of day');
   check(
     'A weather change at the night circuit does not save night for the other circuits',
     rainAtNight.conditions.weather === 'light_rain' &&
-      rainAtNight.conditions.timeOfDay === 'golden_hour' &&
+      rainAtNight.conditions.timeOfDay === 'midday' &&
       !rainAtNight.timeOfDayChosen &&
-      resolveTimeOfDay(rainAtNight.conditions, rainAtNight.timeOfDayChosen, undefined).timeOfDay === 'golden_hour' &&
+      resolveTimeOfDay(rainAtNight.conditions, rainAtNight.timeOfDayChosen, undefined).timeOfDay === 'midday' &&
       resolveTimeOfDay(rainAtNight.conditions, rainAtNight.timeOfDayChosen, NIGHT).timeOfDay === 'night',
     `${rainAtNight.conditions.timeOfDay}, chosen=${rainAtNight.timeOfDayChosen}`
   );
@@ -965,17 +972,22 @@ console.log('\nCircuit default time of day');
   // Picking the time the circuit starts at anyway goes back to following the circuits
   const shownNoon = resolveTimeOfDay(noon.conditions, noon.timeOfDayChosen, NIGHT);
   const backToNight = applyConditionsChoice(noon.conditions, noon.timeOfDayChosen, shownNoon, { ...shownNoon, timeOfDay: 'night' }, NIGHT);
-  const backToGolden = applyConditionsChoice(noon.conditions, noon.timeOfDayChosen, noon.conditions, { ...noon.conditions, timeOfDay: 'golden_hour' }, undefined);
+  const backToMidday = applyConditionsChoice(noon.conditions, noon.timeOfDayChosen, noon.conditions, { ...noon.conditions, timeOfDay: 'midday' }, undefined);
+  // Golden hour is no longer the default: picking it on a day circuit is the player's own pick
+  const goldenPick = applyConditionsChoice(saved, false, saved, { ...saved, timeOfDay: 'golden_hour' }, undefined);
   check(
-    'Picking the circuit\'s own time follows the circuits again',
+    'Picking the circuit\'s own time follows the circuits again; golden hour is now a pick',
     !backToNight.timeOfDayChosen &&
-      resolveTimeOfDay(backToNight.conditions, false, undefined).timeOfDay === 'golden_hour' &&
+      resolveTimeOfDay(backToNight.conditions, false, undefined).timeOfDay === 'midday' &&
       resolveTimeOfDay(backToNight.conditions, false, NIGHT).timeOfDay === 'night' &&
-      !backToGolden.timeOfDayChosen &&
-      resolveTimeOfDay(backToGolden.conditions, false, NIGHT).timeOfDay === 'night',
-    `night: chosen=${backToNight.timeOfDayChosen}, golden: chosen=${backToGolden.timeOfDayChosen}`
+      !backToMidday.timeOfDayChosen &&
+      resolveTimeOfDay(backToMidday.conditions, false, NIGHT).timeOfDay === 'night' &&
+      goldenPick.timeOfDayChosen &&
+      resolveTimeOfDay(goldenPick.conditions, true, undefined).timeOfDay === 'golden_hour',
+    `night: chosen=${backToNight.timeOfDayChosen}, midday: chosen=${backToMidday.timeOfDayChosen}, golden: chosen=${goldenPick.timeOfDayChosen}`
   );
-  // Saves from before the flag: another time than the default was the player's pick; the default was not
+  // Saves from before the flag: another time than the default of then (golden hour) was the player's pick; that
+  // default was not, and now follows the new one (midday)
   const oldNoon = parsePlayerSettings({ conditions: { weather: 'clear', timeOfDay: 'noon', timeScale: 0, seed: 1 } });
   const oldDefault = parsePlayerSettings({ conditions: { weather: 'clear', timeOfDay: 'golden_hour', timeScale: 0, seed: 1 } });
   const kept = parsePlayerSettings({ conditions: { weather: 'clear', timeOfDay: 'golden_hour', timeScale: 0, seed: 1 }, timeOfDayChosen: true });
@@ -987,6 +999,19 @@ console.log('\nCircuit default time of day');
       resolveTimeOfDay(oldDefault.conditions, oldDefault.timeOfDayChosen, NIGHT).timeOfDay === 'night' &&
       resolveTimeOfDay(kept.conditions, kept.timeOfDayChosen, NIGHT).timeOfDay === 'golden_hour',
     `noon=${oldNoon.timeOfDayChosen}, default=${oldDefault.timeOfDayChosen}, kept=${kept.timeOfDayChosen}`
+  );
+  // A save under the old default (golden hour, not picked) starts at midday; a picked golden hour stays
+  const notPicked = parsePlayerSettings({ conditions: { weather: 'overcast', timeOfDay: 'golden_hour', timeScale: 5, seed: 3 }, timeOfDayChosen: false });
+  check(
+    'The old default not picked moves to midday (its weather and clock kept); picked golden hour and a legacy save follow suit',
+    notPicked.conditions.timeOfDay === 'midday' &&
+      notPicked.conditions.weather === 'overcast' &&
+      notPicked.conditions.timeScale === 5 &&
+      !notPicked.timeOfDayChosen &&
+      oldDefault.conditions.timeOfDay === 'midday' &&
+      kept.conditions.timeOfDay === 'golden_hour' &&
+      oldNoon.conditions.timeOfDay === 'noon',
+    `not picked=${notPicked.conditions.timeOfDay}, legacy=${oldDefault.conditions.timeOfDay}, kept=${kept.conditions.timeOfDay}`
   );
   // A room's override sits on top of the resolved conditions, as before
   const inRoom = effectiveConditions(atNight, { timeOfDay: 'dusk' });
