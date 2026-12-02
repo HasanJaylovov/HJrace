@@ -910,7 +910,8 @@
     "webgpuFirefox": "Le WebGPU d'Ultra ne fonctionne pas encore sur Firefox : Élevée est utilisé",
     "preparingLights": "Préparation de l'éclairage pour les nouvelles conditions…",
     "preparingCar": "Préparation de la voiture…",
-    "preparingGraphics": "Préparation des nouveaux graphismes…"
+    "preparingGraphics": "Préparation des nouveaux graphismes…",
+    "soundOnFirstInput": "Le son démarre à votre première touche, clic, toucher ou bouton de manette."
   },
   "telemetryHud": {
     "menu": "Menu",

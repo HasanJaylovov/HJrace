@@ -283,7 +283,7 @@
   "loading.carRoleBy": "{car}: car name. {role}: what the maker made, in English lower case. Keep the <name></name> tags.",
   "loading.gameBy": "{maker}: the game's developer. Keep the <name></name> tags.",
   "loading.donateHint": "Source is the name of a button beside each circuit and car in the menus.",
-  "loading.readyAnnouncement": "Read by screen readers once loading has finished.",
+  "loading.readyAnnouncement": "Read by screen readers once loading has finished (the game then goes on to the menu by itself).",
   "loading.lightsOut": "Screen-reader name of the start lights (a progress indicator) when loading is done.",
   "loading.lights": "Screen-reader name of the start lights (a progress indicator). {lit}: lights on; {total}: 5.",
   "loading.drawing": "Screen-reader name of the circuit map that draws itself while loading. {circuit}: circuit name.",

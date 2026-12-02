@@ -5,12 +5,8 @@ import { useTranslations } from "use-intl/react";
 import { BASE_ALTITUDE_M, type BuiltTrackData, DEFAULT_TRACK_ID, TURN_METADATA } from "@/lib/track-data";
 import { getTrackInfo } from "@/lib/track-registry";
 import { formatMegabytes, useAssetProgress, type AssetTask, type ShaderWork } from "@/lib/loading/asset-progress";
-import { connectedPads } from "@/lib/input/device-input";
 import { keyLabel } from "@/lib/input/bindings";
 import { useKeyLayout } from "@/lib/input/use-key-layout";
-import { enterFullscreenOnTouch } from "@/lib/install-app";
-import { notePadInput } from "./input-mode";
-import { padPressTracker } from "./useMenuNav";
 import { LibreCorsaLogo } from "@/components/ui/LibreCorsaLogo";
 import { Meter } from "@/components/ui";
 import { Icon } from "@/components/ui/icons";
@@ -59,17 +55,6 @@ const shaderDetail = (tx: LoadingTranslator, work: ShaderWork | null) =>
 
 /** How long the graphics step runs before the screen says what it is and that the next visit is quicker (ms) */
 const GRAPHICS_NOTE_AFTER_MS = 1500;
-
-/** Shown once loaded; touch screens are told to tap */
-const ContinuePrompt: React.FC = () => {
-  const tx = useTranslations("menu.loading");
-  return (
-    <span className="lc-disp text-[24px] text-lc-volt sm:text-[28px] phone:text-[22px]">
-      <span className="pointer-coarse:hidden">{tx("pressAnyKey")}</span>
-      <span className="hidden pointer-coarse:inline">{tx("tapToContinue")}</span>
-    </span>
-  );
-};
 
 /**
  * Who made what is about to load: the circuit's modder, the car's (in its credit's words: the Liana's is its
@@ -151,9 +136,9 @@ const LightColumn: React.FC<{ lit: boolean; ready: boolean }> = ({ lit, ready })
 
 /**
  * Full-screen LibreCorsa loading screen: the circuit draws itself in Corsa Volt as the assets arrive and the
- * five start lights fill; once everything is ready the lights go out and any key / click / controller button continues.
- * While the graphics are prepared for this GPU (the shaders step), it says so, with the count of what is ready, and
- * that a later visit is quicker.
+ * five start lights fill; once everything is ready the lights go out and it goes on by itself (no key to press: the
+ * sound unlocks on the player's first input instead, first-input-unlock.ts). While the graphics are prepared for this
+ * GPU (the shaders step), it says so, with the count of what is ready, and that a later visit is quicker.
  */
 export const LoadingScreen: React.FC<{
   track: BuiltTrackData;
@@ -165,7 +150,7 @@ export const LoadingScreen: React.FC<{
   freeCameraKey?: string;
   tvCameraKey?: string;
   lineKey?: string;
-  /** Called synchronously inside the user gesture (audio unlock) */
+  /** Called once, as it goes on by itself (loaded): not inside a user gesture */
   onStart: () => void;
   /** Called once the fade-out has finished */
   onDone: () => void;
@@ -256,7 +241,7 @@ export const LoadingScreen: React.FC<{
     return () => window.clearInterval(id);
   }, [tips]);
 
-  // The press that leaves: one only, and the screen always goes, whatever the start (audio unlock) does
+  // Leaving: once only, and the screen always goes, whatever the start does
   const start = useCallback(() => {
     if (!ready || leavingRef.current) return;
     leavingRef.current = true;
@@ -265,61 +250,17 @@ export const LoadingScreen: React.FC<{
     } catch (err) {
       console.warn("Loading screen start failed; leaving it anyway", err);
     }
-    // A phone or tablet tab goes full screen on this tap, after the audio unlock: a fullscreen request uses up the
-    // tap's user activation, and starting the sound does not, so both get it in this order. From the pad poll there
-    // is no activation, and the browser just says no (it never throws)
-    enterFullscreenOnTouch();
     setLeaving(true);
     doneTimer.current = window.setTimeout(onDone, 520);
   }, [ready, onStart, onDone]);
 
+  // Loaded: on by itself. A task after the commit that made it ready, so whatever takes the loading screen over in
+  // that commit (a race the host started, a career round, a challenge, a renderer switch's drive) goes first; the
+  // start then finds the phase moved on and only lets the screen go
   useEffect(() => {
     if (!ready) return;
-    const onKey = (e: KeyboardEvent) => {
-      // Only the key that starts is used up: during the fade the menu underneath already takes keys.
-      // Ignore pure modifier keys and browser shortcuts (Cmd+Tab, Cmd+R, Alt+Tab).
-      if (
-        e.repeat ||
-        leavingRef.current ||
-        e.metaKey ||
-        e.ctrlKey ||
-        e.altKey ||
-        e.key === "Shift" ||
-        e.key === "Control" ||
-        e.key === "Alt" ||
-        e.key === "Meta" ||
-        e.key === "CapsLock"
-      )
-        return;
-      e.preventDefault();
-      start();
-    };
-    const onPointer = (e: PointerEvent) => {
-      if (e.target instanceof Element && e.target.closest("a")) return;
-      if ((e.type === "pointerdown") === (e.pointerType === "mouse")) start();
-    };
-    window.addEventListener("keydown", onKey);
-    window.addEventListener("pointerdown", onPointer);
-    window.addEventListener("pointerup", onPointer);
-    // A real press on some pad: not a release while another pad holds a button, nor a pad connecting with one held
-    let raf = 0;
-    const pressed = padPressTracker();
-    const poll = () => {
-      raf = requestAnimationFrame(poll);
-      const pads = connectedPads();
-      if (pressed(pads)) {
-        const standard = pads.find((p) => p.mapping === "standard");
-        if (standard) notePadInput(standard.id);
-        start();
-      }
-    };
-    raf = requestAnimationFrame(poll);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      window.removeEventListener("pointerdown", onPointer);
-      window.removeEventListener("pointerup", onPointer);
-      cancelAnimationFrame(raf);
-    };
+    const id = window.setTimeout(start, 0);
+    return () => window.clearTimeout(id);
   }, [ready, start]);
 
   const litLights = ready ? 0 : Math.min(LIGHTS, Math.floor(shown * LIGHTS + 0.001));
@@ -327,14 +268,15 @@ export const LoadingScreen: React.FC<{
 
   return (
     <div
-      // The account side may reload the page for a newer cloud save while this is up and not yet pressed through
+      // The account side may reload the page for a newer cloud save while this is up and not yet gone on to the menus
       // (src/lib/account/account-store.ts)
       data-loading-screen={leaving ? undefined : ""}
       className={`lc-ui-zoom pointer-events-auto fixed inset-0 z-50 flex flex-col overflow-y-auto bg-lc-void text-lc-chalk transition-opacity duration-500 ${
         leaving ? "opacity-0" : "opacity-100"
       }`}
     >
-      {/* The one thing a player waits for here, read out once: the track is ready (not the percentage, which climbs) */}
+      {/* The one thing a player waits for here, read out once: the track is ready (not the percentage, which climbs); the
+          screen goes on by itself from there */}
       <span className="sr-only" aria-live="polite">
         {ready ? tx("readyAnnouncement") : ""}
       </span>
@@ -382,10 +324,9 @@ export const LoadingScreen: React.FC<{
               </div>
             </div>
 
-            {/* What is arriving now: the overall progress and one line of status (once all of it is in, compact screens
-                drop it for the pinned prompt); while the graphics are prepared, that step's own progress and its count of
-                what is ready */}
-            <div className={`flex flex-col gap-2.5 ${ready ? "compact:hidden" : ""}`}>
+            {/* What is arriving now: the overall progress and one line of status; while the graphics are prepared, that
+                step's own progress and its count of what is ready */}
+            <div className="flex flex-col gap-2.5">
               <Meter
                 label={ready ? tx("ready") : statusLine(tx, progress.tasks)}
                 value={preparing && now.totalBytes > 0 ? now.loadedBytes / now.totalBytes : shown}
@@ -405,14 +346,10 @@ export const LoadingScreen: React.FC<{
               {progress.hint === "slowShaders" && !ready ? <p className="m-0 text-[13px] leading-snug text-lc-fog">{tx("slowShaders")}</p> : null}
             </div>
 
-            <div className={`min-h-[60px] ${ready ? "compact:hidden" : ""}`}>
-              {ready ? (
-                <ContinuePrompt />
-              ) : (
-                <p key={tip} className="lc-body m-0 max-w-[60ch] text-[15px] sm:text-base">
-                  {tips[tip % tips.length]}
-                </p>
-              )}
+            <div className="min-h-[60px]">
+              <p key={tip} className="lc-body m-0 max-w-[60ch] text-[15px] sm:text-base">
+                {tips[tip % tips.length]}
+              </p>
             </div>
 
             <MakersLines trackId={trackInfo.id} trackName={trackInfo.name} carId={carId} />
@@ -475,14 +412,6 @@ export const LoadingScreen: React.FC<{
         </div>
       </div>
 
-      {/* Compact screens: the prompt stays pinned to the bottom instead of falling below the fold */}
-      {ready ? (
-        <div className="sticky bottom-0 hidden border-t border-lc-line bg-lc-void/92 pl-[max(1.25rem,env(safe-area-inset-left))] pr-[max(1.25rem,env(safe-area-inset-right))] pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-md compact:block sm:pl-[max(2.5rem,env(safe-area-inset-left))] sm:pr-[max(2.5rem,env(safe-area-inset-right))]">
-          <div className="mx-auto max-w-[1440px]">
-            <ContinuePrompt />
-          </div>
-        </div>
-      ) : null}
     </div>
   );
 };

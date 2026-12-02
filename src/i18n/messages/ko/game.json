@@ -910,7 +910,8 @@
     "webgpuFirefox": "울트라의 WebGPU는 아직 Firefox에서 동작하지 않아 높음으로 실행됩니다",
     "preparingLights": "새 조건에 맞게 조명을 준비하는 중…",
     "preparingCar": "차량을 준비하는 중…",
-    "preparingGraphics": "새 그래픽을 준비하는 중…"
+    "preparingGraphics": "새 그래픽을 준비하는 중…",
+    "soundOnFirstInput": "첫 키 입력, 클릭, 탭 또는 컨트롤러 버튼을 누르면 소리가 켜집니다."
   },
   "telemetryHud": {
     "menu": "메뉴",

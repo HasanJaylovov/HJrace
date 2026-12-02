@@ -47,7 +47,7 @@ Phones and thin laptops often throttle after a few minutes as heat builds up. **
 
 ## Asset caching and updates
 
-- **On-demand downloads:** Circuits and cars download only when you select them. The loading screen reports each file name and size, followed by `"Preparing the graphics for this graphics card"` with a count of what is ready.
+- **On-demand downloads:** Circuits and cars download only when you select them. The loading screen reports each file name and size, followed by `"Preparing the graphics for this graphics card"` with a count of what is ready; once everything is in it goes on to the menu by itself.
 - **Offline cache:** A service worker caches downloaded assets in your browser so repeat visits load instantly without re-downloading.
 - **Background freshness checks:** The first time a session requests a cached file, LibreCorsa asks the server if a newer copy exists, reusing your cached copy if unchanged or updating it in place if modified. When offline, or if the server doesn't respond within 6 seconds, it falls back seamlessly to the cached copy.
 - **Incremental game updates:** New releases keep your cached circuits and cars intact and only download files that actually changed.
@@ -101,7 +101,7 @@ If you encounter `"The simulator stopped"`, update your browser or GPU driver, e
 
 ### No audio
 
-- Browsers require a user gesture before unlocking Web Audio: clicking or pressing a key on `"Press any key to continue"` (or `"Tap to continue"`) at the end of loading satisfies this requirement.
+- Browsers start sound only after a user gesture. The loading screen goes on to the menu by itself; if you have not clicked or pressed anything on the page yet, the menu shows `"Sound starts with your first key press, click, tap or controller button."` and the sound starts with that first input.
 - Verify **Mute** (default `M` key) and **Master volume** under **Settings > Audio**. Your mute state persists across visits.
 - On-track music and the voice spotter are turned off by default; enable either under **Settings > Audio**.
 

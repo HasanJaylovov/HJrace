@@ -910,7 +910,8 @@
     "webgpuFirefox": "لا يعمل WebGPU للإعداد الفائق في Firefox بعد، لذا تم تفعيل العالية",
     "preparingLights": "جارٍ تجهيز الإضاءة للظروف الجديدة…",
     "preparingCar": "جارٍ تجهيز السيارة…",
-    "preparingGraphics": "جارٍ تجهيز الرسومات الجديدة…"
+    "preparingGraphics": "جارٍ تجهيز الرسومات الجديدة…",
+    "soundOnFirstInput": "يبدأ الصوت مع أول ضغطة مفتاح أو نقرة أو لمسة أو زر في وحدة التحكم."
   },
   "telemetryHud": {
     "menu": "القائمة",

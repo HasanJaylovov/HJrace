@@ -910,7 +910,8 @@
     "webgpuFirefox": "Ultra's WebGPU doesn't run on Firefox yet, so High is on",
     "preparingLights": "Preparing the lights for the new conditions…",
     "preparingCar": "Preparing the car…",
-    "preparingGraphics": "Preparing the new graphics…"
+    "preparingGraphics": "Preparing the new graphics…",
+    "soundOnFirstInput": "Sound starts with your first key press, click, tap or controller button."
   },
   "telemetryHud": {
     "menu": "Menu",

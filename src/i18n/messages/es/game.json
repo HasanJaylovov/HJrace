@@ -910,7 +910,8 @@
     "webgpuFirefox": "El WebGPU de Ultra aún no funciona en Firefox, así que se usa Alta",
     "preparingLights": "Preparando la iluminación para las nuevas condiciones…",
     "preparingCar": "Preparando el coche…",
-    "preparingGraphics": "Preparando los nuevos gráficos…"
+    "preparingGraphics": "Preparando los nuevos gráficos…",
+    "soundOnFirstInput": "El sonido empieza con tu primera tecla, clic, toque o botón del gamepad."
   },
   "telemetryHud": {
     "menu": "Menú",

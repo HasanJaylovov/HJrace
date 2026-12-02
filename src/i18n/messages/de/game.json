@@ -910,7 +910,8 @@
     "webgpuFirefox": "Ultras WebGPU läuft in Firefox noch nicht, daher ist Hoch aktiv",
     "preparingLights": "Die Beleuchtung wird für die neuen Bedingungen vorbereitet …",
     "preparingCar": "Das Auto wird vorbereitet…",
-    "preparingGraphics": "Die neue Grafik wird vorbereitet…"
+    "preparingGraphics": "Die neue Grafik wird vorbereitet…",
+    "soundOnFirstInput": "Der Ton startet mit deinem ersten Tastendruck, Klick, Tippen oder Controller-Button."
   },
   "telemetryHud": {
     "menu": "Menü",
