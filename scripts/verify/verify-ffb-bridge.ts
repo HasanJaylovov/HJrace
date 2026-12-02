@@ -14,6 +14,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { request } from "node:http";
+import { readFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { resolve } from "node:path";
 import {
@@ -90,6 +91,28 @@ const handshake = (port: number, origin: string) =>
   });
 
 async function main() {
+await check("the cases the desktop app's relay is tested on too (scripts/ffb-bridge/bridge-cases.json)", () => {
+  type Status = { ok: boolean; device: string | null; axes: number; error: string | null };
+  const cases = JSON.parse(readFileSync(resolve("scripts/ffb-bridge/bridge-cases.json"), "utf8")) as {
+    origins: { raw: string; want: string | null }[];
+    allowList: { raw: string; origins: string[]; rejected: string[] }[];
+    allowed: { allow: string; origin: string; want: boolean }[];
+    codes: { status: Status; code: string; busyWording?: boolean }[];
+    notes: { line: string; optional: boolean }[];
+    lines: { msg: unknown; line: string | null }[];
+  };
+  for (const c of cases.origins) assert.equal(normaliseOrigin(c.raw), c.want, `origin ${c.raw}`);
+  for (const c of cases.allowList) assert.deepEqual(parseAllowedOrigins(c.raw), { origins: c.origins, rejected: c.rejected }, c.raw);
+  for (const c of cases.allowed) assert.equal(originAllowed(c.origin || undefined, parseAllowedOrigins(c.allow).origins), c.want, `${c.origin} with ${c.allow}`);
+  for (const c of cases.codes) {
+    const sent = bridgeStatus(c.status);
+    assert.equal(sent.code, c.code, String(c.status.error));
+    assert.equal(sent.error, c.busyWording ? WHEEL_BUSY_MESSAGE : c.status.error);
+  }
+  for (const c of cases.notes) assert.equal(isOptionalPropertyNote(c.line), c.optional, c.line);
+  for (const c of cases.lines) assert.equal(helperLineOf(c.msg), c.line, JSON.stringify(c.msg));
+});
+
 await check("origins: trailing slash, case, quotes, spaces and a bare host all read as the browser's Origin", () => {
   for (const raw of ["https://librecorsa.org/", " HTTPS://LibreCorsa.org ", '"https://librecorsa.org"', "'https://librecorsa.org/'", "librecorsa.org", "https://librecorsa.org/play?x=1", "https://librecorsa.org:443"]) {
     assert.equal(normaliseOrigin(raw), "https://librecorsa.org", raw);

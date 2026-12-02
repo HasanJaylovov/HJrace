@@ -6,7 +6,8 @@
 //             Info.plist (no Dock icon: the game's window is the app); signed when built on a Mac (codesign): ad hoc,
 //             or with --sign's Developer ID for notarisation (signApp)
 //             → dist/LibreCorsa-<version>-mac-<arch>.zip, and .dmg when hdiutil is there (signed too with --sign)
-//   Windows   dist/windows-amd64/LibreCorsa/      LibreCorsa.exe (a window app with its icon and version), game, converter, art
+//   Windows   dist/windows-amd64/LibreCorsa/      LibreCorsa.exe (a window app with its icon and version), game, converter, art,
+//             ffb (the force feedback helper: FfbHelper.cs, and FfbHelper.exe when built on Windows)
 //             → dist/LibreCorsa-<version>-win-x64.zip
 //   Linux     dist/linux-amd64/LibreCorsa/        librecorsa, game, converter, art, librecorsa.desktop, librecorsa.png
 //             → dist/LibreCorsa-<version>-linux-x64.tar.gz
@@ -330,6 +331,20 @@ for (const t of targets) {
   cpSync(converterDir, join(l.resources, "converter"), { recursive: true, filter: (src) => !src.split(/[\\/]/).includes("__pycache__") });
   mkdirSync(join(l.resources, "art"));
   for (const f of artFiles()) cpSync(join(artDir, f), join(l.resources, "art", f));
+  if (t.os === "windows") {
+    // The wheel helper the app's force feedback bridge runs (ffbrelay.go), built as `npm run ffb` builds it: with the
+    // C# compiler Windows ships. Off Windows only its source goes in, which the app builds on the player's PC
+    const ffbDir = join(l.resources, "ffb");
+    const helperSrc = join(repoDir, "scripts", "ffb-bridge", "FfbHelper.cs");
+    mkdirSync(ffbDir);
+    cpSync(helperSrc, join(ffbDir, "FfbHelper.cs"));
+    const windir = process.env.WINDIR ?? "C:\\Windows";
+    const csc = process.platform !== "win32" ? undefined : ["Framework64", "Framework"]
+      .map((fw) => join(windir, "Microsoft.NET", fw, "v4.0.30319", "csc.exe"))
+      .find((p) => existsSync(p));
+    if (csc) run(csc, ["-nologo", "-optimize+", "-target:exe", `-out:${join(ffbDir, "FfbHelper.exe")}`, helperSrc]);
+    else console.warn(`${relative(repoDir, ffbDir)}: FfbHelper.exe not built (csc.exe is on Windows only); the app builds it from FfbHelper.cs`);
+  }
   if (t.os === "darwin") {
     cpSync(join(iconsDir, "icon.icns"), join(l.resources, "icon.icns"));
     writeFileSync(join(l.root, "Contents", "Info.plist"), infoPlist());

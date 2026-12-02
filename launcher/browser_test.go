@@ -39,7 +39,7 @@ func TestBrowserCandidates(t *testing.T) {
 
 func TestChromiumArgs(t *testing.T) {
 	got := chromiumArgs("http://127.0.0.1:47826/play", "/cfg/LibreCorsa/browser", false)
-	want := []string{"--app=http://127.0.0.1:47826/play", "--user-data-dir=/cfg/LibreCorsa/browser", "--no-first-run", "--no-default-browser-check"}
+	want := []string{"--app=http://127.0.0.1:47826/play", "--user-data-dir=/cfg/LibreCorsa/browser", "--no-first-run", "--no-default-browser-check", "--disable-features=Translate"}
 	if !slices.Equal(got, want) {
 		t.Errorf("chromiumArgs = %v", got)
 	}

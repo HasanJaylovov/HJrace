@@ -154,6 +154,9 @@ func chromiumArgs(url, profile string, fullscreen bool) []string {
 		"--user-data-dir=" + profile,
 		"--no-first-run",
 		"--no-default-browser-check",
+		// The game is in the player's language already (src/i18n): Chrome's offer to translate it covers the menus and
+		// translates names and numbers that mustn't change
+		"--disable-features=Translate",
 	}
 	if fullscreen {
 		args = append(args, "--start-fullscreen")

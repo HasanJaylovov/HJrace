@@ -197,6 +197,26 @@ on `PATH`, and opens the first with `--app` (a window without tabs or address ba
 the player's own. One that won't start, or quits with an error at once, leaves the next. With none that opens it opens
 the default browser and says that controllers need one of those; the game still runs.
 
+The window opens with `--disable-features=Translate`: the game is in the player's language already, and Chrome's offer
+to translate it would also change names and numbers that mustn't change.
+
+## Force feedback and telemetry
+
+The app runs the bridge `npm run ffb` runs (`scripts/ffb-bridge/ffb-bridge.ts`) itself, in `ffbrelay.go`, so a
+player needs neither Node.js nor a terminal: the game connects to `ws://127.0.0.1:18500` as it does to the Node
+bridge, with the same messages, and its status says `"host":"launcher"`. On Windows the force goes to
+`ffb/FfbHelper.exe` beside the app (DirectInput, `scripts/ffb-bridge/FfbHelper.cs`), started with the first force or
+Test direction and stopped 3 s after the force stops, so the wheel is free for the browser's own connection or another
+program. A release built on Windows carries the exe; without it the app builds `ffb/FfbHelper.cs` (in a clone, the
+repository's) once with the C# compiler Windows ships, into `ffb/` in its config folder, named by the source's hash.
+Elsewhere the relay passes telemetry only.
+
+Pages from this PC always connect; `FFB_ALLOW_ORIGIN` and `FFB_TELEMETRY_HOST` work as they do for `npm run ffb`.
+When another program has the port (`npm run ffb` started first), the app's bridge stays off and says so in the log,
+and the game talks to that one. `GET /__launcher` says `"ffb": true` while the app's bridge has the port, so the
+game's wheel setup tells a player whose bridge is off to restart the app rather than to start one by hand.
+`ffbcore.go` holds the rules both bridges share; both are tested on `scripts/ffb-bridge/bridge-cases.json`.
+
 ## Mods
 
 Drop a package into `mods/` as a folder named by its id, with its `mod.json` inside:
