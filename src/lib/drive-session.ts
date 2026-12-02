@@ -226,6 +226,7 @@ import {
   ladderFor,
   loweredSummary,
   orderForBound,
+  resolutionLast,
   planAt,
   pixelRatioCap,
   presetPlan,
@@ -2174,7 +2175,7 @@ export class DriveSession {
      * What the cars do to the road (skid marks, laid rubber, dirt, marbles, the drying line), drawn into a map the asphalt
      * reads, on both renderers; its size follows the preset (applyGraphics), off on Low and phones and with `?bare`
      */
-    const trackState = new TrackStateMap(track);
+    const trackState = new TrackStateMap(track, prepared !== null);
     /** Ultra on WebGPU: ruts in the gravel and flattened grass (offroad-map.ts), fed by the state map; built on first use */
     let offroadMap: OffroadMap | null = null;
     /** Ultra on WebGPU: grass blades along the road's edges that the cars flatten (grass-edge.ts) */
@@ -3333,7 +3334,10 @@ export class DriveSession {
       // GPU-bound or CPU-bound (desktop: the GPU timer, else the page's own work per frame): the next rung is one that
       // helps that side
       const { gpuMs, workMs, bound, measured } = readBound(nowMs, event.budgetMs, event.p90Ms);
-      rungOrder = orderForBound(g.quality, g.renderScale, event.level - 1, bound, planOpts(g), measured);
+      const ordered = orderForBound(g.quality, g.renderScale, event.level - 1, bound, planOpts(g), measured);
+      // While the start's grace holds the resolution rungs, a slow start takes the others first (resolutionLast; not
+      // Ultra, whose upscaling steps keep their place among its extras)
+      rungOrder = g.quality !== "ultra" && inResolutionGrace(nowMs) ? resolutionLast(ordered, event.level - 1) : ordered;
       // A resolution rung is not taken on a CPU-bound reading (desktop), nor in the first seconds of driving or after a
       // change of graphics: the ladder stops short of those rungs until a reading isn't CPU-bound and the grace is over
       const nextRung = ladderFor(g.quality, g.renderScale, planOpts(g))[event.level - 1]?.id;

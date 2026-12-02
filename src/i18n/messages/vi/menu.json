@@ -1171,6 +1171,9 @@
     "integratedTitle": "Đang chạy bằng đồ họa tích hợp",
     "integratedBodyLaptop": "Trò chơi chạy dưới {fps} fps trên đồ họa tích hợp của laptop. Nếu máy có card đồ họa thứ hai, hãy đặt trình duyệt ở chế độ Hiệu suất cao trong Cài đặt Windows > Hệ thống > Màn hình > Đồ họa rồi khởi động lại trình duyệt.",
     "integratedBody": "Trò chơi chạy dưới {fps} fps trên đồ họa tích hợp. Nếu laptop của bạn có card đồ họa thứ hai, hãy đặt trình duyệt ở chế độ Hiệu suất cao trong Cài đặt Windows > Hệ thống > Màn hình > Đồ họa rồi khởi động lại trình duyệt.",
+    "browserTitle": "Chạy tốt nhất trên Chrome hoặc Edge",
+    "browserBodyFirefox": "Trò chơi chơi được trên Firefox, nhưng chạy và tải tốt nhất trên Chrome hoặc Edge.",
+    "browserBodySafari": "Trò chơi chơi được trên Safari, nhưng chạy và tải tốt nhất trên Chrome hoặc Edge.",
     "gotIt": "Đã hiểu"
   }
 }

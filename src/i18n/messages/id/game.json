@@ -930,7 +930,7 @@
   "trackGate": {
     "safeStart": "Mode aman aktif setelah reset GPU.",
     "graphicsLow": "Grafis diatur ke Rendah setelah reset GPU.",
-    "weakGpu": "Grafis diatur ke Sedang dengan Kualitas otomatis untuk kartu grafis ini. Kamu bisa mengubahnya di Pengaturan.",
+    "weakGpu": "Grafis diatur ke Rendah dengan Kualitas otomatis untuk kartu grafis ini. Kamu bisa mengubahnya di Pengaturan.",
     "loadFailedStaying": "Gagal memuat sirkuit. Tetap di {circuit}.",
     "loadFailedDefault": "Gagal memuat sirkuit. Memuat {circuit}."
   },

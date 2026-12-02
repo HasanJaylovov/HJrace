@@ -1171,6 +1171,9 @@
     "integratedTitle": "正在使用內建顯示晶片",
     "integratedBodyLaptop": "遊戲在筆電的內建顯示晶片上低於 {fps} fps。若筆電有第二張顯示卡，請在 Windows 設定 > 系統 > 顯示器 > 圖形中將瀏覽器設為「高效能」，再重新啟動瀏覽器。",
     "integratedBody": "遊戲在內建顯示晶片上低於 {fps} fps。若你的筆電有第二張顯示卡，請在 Windows 設定 > 系統 > 顯示器 > 圖形中將瀏覽器設為「高效能」，再重新啟動瀏覽器。",
+    "browserTitle": "在 Chrome 或 Edge 中執行效果最好",
+    "browserBodyFirefox": "遊戲可以在 Firefox 中玩，但在 Chrome 或 Edge 中執行與載入效果最好。",
+    "browserBodySafari": "遊戲可以在 Safari 中玩，但在 Chrome 或 Edge 中執行與載入效果最好。",
     "gotIt": "知道了"
   }
 }

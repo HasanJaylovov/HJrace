@@ -1239,6 +1239,9 @@
     "integratedTitle": "Running on built-in graphics",
     "integratedBodyLaptop": "The game runs under {fps} fps on your laptop's built-in graphics. If it has a second graphics card, set your browser to High performance in Windows Settings > System > Display > Graphics, then restart the browser.",
     "integratedBody": "The game runs under {fps} fps on built-in graphics. If your laptop has a second graphics card, set your browser to High performance in Windows Settings > System > Display > Graphics, then restart the browser.",
+    "browserTitle": "Runs best in Chrome or Edge",
+    "browserBodyFirefox": "The game plays in Firefox, but it runs and loads best in Chrome or Edge.",
+    "browserBodySafari": "The game plays in Safari, but it runs and loads best in Chrome or Edge.",
     "gotIt": "Got it"
   }
 }

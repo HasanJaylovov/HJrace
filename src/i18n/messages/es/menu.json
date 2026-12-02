@@ -1171,6 +1171,9 @@
     "integratedTitle": "Funcionando con la gráfica integrada",
     "integratedBodyLaptop": "El juego va a menos de {fps} fps con la gráfica integrada de tu portátil. Si tiene una segunda tarjeta gráfica, pon tu navegador en Alto rendimiento en Configuración de Windows > Sistema > Pantalla > Gráficos y reinícialo.",
     "integratedBody": "El juego va a menos de {fps} fps con una gráfica integrada. Si tu portátil tiene una segunda tarjeta gráfica, pon tu navegador en Alto rendimiento en Configuración de Windows > Sistema > Pantalla > Gráficos y reinícialo.",
+    "browserTitle": "Funciona mejor en Chrome o Edge",
+    "browserBodyFirefox": "El juego funciona en Firefox, pero va y carga mejor en Chrome o Edge.",
+    "browserBodySafari": "El juego funciona en Safari, pero va y carga mejor en Chrome o Edge.",
     "gotIt": "Entendido"
   }
 }

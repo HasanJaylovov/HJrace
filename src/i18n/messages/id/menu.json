@@ -1171,6 +1171,9 @@
     "integratedTitle": "Berjalan dengan grafis terintegrasi",
     "integratedBodyLaptop": "Game berjalan di bawah {fps} fps dengan grafis terintegrasi laptop. Jika laptop punya kartu grafis kedua, setel browser ke Performa tinggi di Pengaturan Windows > Sistem > Layar > Grafis, lalu mulai ulang browser.",
     "integratedBody": "Game berjalan di bawah {fps} fps dengan grafis terintegrasi. Jika laptop punya kartu grafis kedua, setel browser ke Performa tinggi di Pengaturan Windows > Sistem > Layar > Grafis, lalu mulai ulang browser.",
+    "browserTitle": "Paling lancar di Chrome atau Edge",
+    "browserBodyFirefox": "Game ini bisa dimainkan di Firefox, tetapi paling lancar dan paling cepat dimuat di Chrome atau Edge.",
+    "browserBodySafari": "Game ini bisa dimainkan di Safari, tetapi paling lancar dan paling cepat dimuat di Chrome atau Edge.",
     "gotIt": "Mengerti"
   }
 }

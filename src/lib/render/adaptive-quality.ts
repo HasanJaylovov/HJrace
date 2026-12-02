@@ -887,6 +887,17 @@ export const isResolutionRung = (id: RungId) => RESOLUTION_RUNGS.includes(id);
  * Whether a step onto `next` must not be taken: a resolution rung on a frame the GPU timer reads as CPU-bound (desktop
  * with a timer). An unclear reading, no timer, or touch: the ladder's order stands as before
  */
+/**
+ * `order` with the resolution rungs not yet taken moved after the rest: while the start's resolution grace holds them
+ * (STEP_DOWN.resolutionGraceMs), a slow start takes the other rungs (anti-aliasing, car reflections, shadows) instead
+ * of waiting the grace out on the preset's full cost. The `taken` rungs stay first and in place
+ */
+export function resolutionLast(order: readonly RungId[], taken: number): readonly RungId[] {
+  const done = order.slice(0, Math.max(0, taken));
+  const later = order.slice(Math.max(0, taken));
+  return [...done, ...later.filter((id) => !isResolutionRung(id)), ...later.filter(isResolutionRung)];
+}
+
 export function resolutionStepRefused(next: RungId | undefined, bound: FrameBound, gpuTimed: boolean, touch: boolean): boolean {
   return next !== undefined && !touch && gpuTimed && bound === "cpu" && isResolutionRung(next);
 }
@@ -1000,8 +1011,12 @@ export const STEP_DOWN = {
   overBudget: 1.3,
   /** Slow windows in a row that step down once */
   slowWindows: 3,
-  /** A window with fewer drawn frames is not judged (a stall, the tab hidden) */
-  minFrames: 5,
+  /**
+   * A window with fewer drawn frames is not judged: none or one is a stall (a hidden tab, a debugger; an interval over a
+   * second is dropped). Two to four are the frame rate itself, a GPU drawing under 5 fps, and are judged (it was 5:
+   * the slowest machines then never stepped down at all; perf/webgl-perf-10)
+   */
+  minFrames: 2,
   /** Nothing is judged this long after driving first starts in a session (ms): shaders and textures still warming */
   startGraceMs: 20_000,
   /** ...after a step (ms): the step's own hitch, and time for the frames to settle */

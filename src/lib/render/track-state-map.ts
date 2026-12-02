@@ -38,13 +38,13 @@ export const MEDIUM_TRACK_STATE_QUALITY: TrackStateQuality = "high";
 /**
  * Render cadence (Hz) of TrackStateMap's fade-only frames on WebGL ("high" / "medium"): frames with no new mark and
  * nothing to clear draw the fade at most this often (whole 1/255 steps over long periods: not visible). Frames with new
- * marks always draw. Ultra/WebGPU draws every frame
+ * marks always draw. WebGPU (Ultra) draws every frame
  */
 export const TRACK_STATE_WEBGL_HZ = 30;
 /**
  * Update cadence (Hz) of TrackStateMap's mark laying on WebGL; 0 lays new segments every frame (today). 30 halves the
  * CPU polygon clipping at 60 fps, but the front of a skid or rubber mark then trails the tyre by 0.5-1 m on alternate
- * frames (a 30 Hz flicker of the gap, steps at 144 Hz): the A/B variant. Ultra/WebGPU always updates every frame
+ * frames (a 30 Hz flicker of the gap, steps at 144 Hz): the A/B variant. WebGPU (Ultra) always updates every frame
  */
 export const TRACK_STATE_UPDATE_WEBGL_HZ = 0;
 
@@ -297,7 +297,14 @@ export class TrackStateMap {
   private readonly polyA = new Float64Array(12 * 6);
   private readonly polyB = new Float64Array(12 * 6);
 
-  constructor(private readonly track: BuiltTrackData) {
+  /**
+   * `onWebGPU`: the session draws with three's WebGPU renderer, where the map lays and draws every frame; on WebGL the
+   * fade-only frames (and, at a non-zero TRACK_STATE_UPDATE_WEBGL_HZ, the laying) are throttled, whatever the quality
+   */
+  constructor(
+    private readonly track: BuiltTrackData,
+    private readonly onWebGPU = false
+  ) {
     this.stampGeom.setAttribute("position", new THREE.BufferAttribute(this.positions, 3).setUsage(THREE.DynamicDrawUsage));
     this.stampGeom.setAttribute("color", new THREE.BufferAttribute(this.colors, 4).setUsage(THREE.DynamicDrawUsage));
     this.stampGeom.setDrawRange(0, 0);
@@ -429,7 +436,7 @@ export class TrackStateMap {
     if (!this.enabled) return;
     const rawDt = Math.min(0.1, Math.max(0, dt));
     let d = rawDt;
-    if (this.quality !== "ultra" && TRACK_STATE_UPDATE_WEBGL_HZ > 0) {
+    if (!this.onWebGPU && TRACK_STATE_UPDATE_WEBGL_HZ > 0) {
       const intervalS = 1 / TRACK_STATE_UPDATE_WEBGL_HZ;
       this.updateAccumS += rawDt;
       if (this.updateAccumS < intervalS * 0.9) return;
@@ -752,7 +759,7 @@ export class TrackStateMap {
     if (!this.enabled || !this.target) return;
     const rawDt = Math.min(0.25, Math.max(0, dt));
     let d = rawDt;
-    if (this.quality !== "ultra" && TRACK_STATE_WEBGL_HZ > 0) {
+    if (!this.onWebGPU && TRACK_STATE_WEBGL_HZ > 0) {
       const intervalS = 1 / TRACK_STATE_WEBGL_HZ;
       this.renderAccumS += rawDt;
       if (this.verts === 0 && !this.clearPending && !this.clearAlpha && this.renderAccumS < intervalS * 0.9) return;

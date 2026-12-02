@@ -930,7 +930,7 @@
   "trackGate": {
     "safeStart": "Đang khởi động chế độ an toàn sau sự cố GPU.",
     "graphicsLow": "Đồ họa đã chuyển về Thấp sau sự cố GPU.",
-    "weakGpu": "Đồ họa đã chuyển về Trung bình và bật Chất lượng tự động cho card đồ họa này. Bạn có thể đổi lại trong Cài đặt.",
+    "weakGpu": "Đồ họa đã chuyển về Thấp và bật Chất lượng tự động cho card đồ họa này. Bạn có thể đổi lại trong Cài đặt.",
     "loadFailedStaying": "Tải đường đua thất bại. Tiếp tục ở {circuit}.",
     "loadFailedDefault": "Tải đường đua thất bại. Đã tải {circuit}."
   },

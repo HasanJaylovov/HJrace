@@ -6,6 +6,8 @@ import { fxTest } from "./fx-test";
 
 const SPARK_COUNT = 48;
 const SPARKS_PER_S = 120;
+/** The cull bound's centre while no spark is alive: below every circuit, past any camera's far plane */
+const UNSEEN = new THREE.Vector3(0, -1e7, 0);
 /** Where the plank scrapes: this far behind the car's centre (m) */
 const EMIT_BEHIND_M = 1.9;
 
@@ -34,6 +36,8 @@ export class FloorSparks {
   private owed = 0;
   private readonly fwd = new THREE.Vector3();
   private readonly right = new THREE.Vector3();
+  private readonly boxMin = new THREE.Vector3();
+  private readonly boxMax = new THREE.Vector3();
   /**
    * Ultra's GPU particles (gpu-particles-gpu.ts), or null: the sparks go there instead (more of them, bouncing off the
    * road, glowing), and this pool runs dry
@@ -50,6 +54,7 @@ export class FloorSparks {
       this.geometry,
       scalePointsWithRender(new THREE.PointsMaterial({ color: 0xfbbf24, size: 0.22, transparent: true, opacity: 0.9 }))
     );
+    this.geometry.boundingSphere = new THREE.Sphere(UNSEEN, 0);
   }
 
   /** Emits from `car` when it is scraping (null: nothing emits) and moves the sparks already in the air */
@@ -84,18 +89,33 @@ export class FloorSparks {
       this.owed = 0;
     }
 
+    // The live sparks' box: the points' cull bound (three computes a geometry's sphere once, at its first frustum test,
+    // and never again, so the bound follows the sparks here); none alive, a point no camera reaches (the points stay
+    // visible for the loading's shader compile, which skips hidden objects, but nothing is drawn)
+    const min = this.boxMin.set(Infinity, Infinity, Infinity);
+    const max = this.boxMax.set(-Infinity, -Infinity, -Infinity);
+    let alive = 0;
     for (let i = 0; i < SPARK_COUNT; i++) {
       if (this.lives[i] > 0) {
         this.lives[i] -= dt;
-        this.positions[i * 3] += this.velocities[i].x * dt;
-        this.positions[i * 3 + 1] += this.velocities[i].y * dt;
-        this.positions[i * 3 + 2] += this.velocities[i].z * dt;
+        const x = (this.positions[i * 3] += this.velocities[i].x * dt);
+        const y = (this.positions[i * 3 + 1] += this.velocities[i].y * dt);
+        const z = (this.positions[i * 3 + 2] += this.velocities[i].z * dt);
         this.velocities[i].y -= 9.81 * dt;
+        min.set(Math.min(min.x, x), Math.min(min.y, y), Math.min(min.z, z));
+        max.set(Math.max(max.x, x), Math.max(max.y, y), Math.max(max.z, z));
+        alive++;
       } else {
         this.positions[i * 3 + 1] = -999;
       }
     }
     this.geometry.attributes.position.needsUpdate = true;
+    const sphere = (this.geometry.boundingSphere ??= new THREE.Sphere());
+    if (alive > 0) {
+      sphere.center.addVectors(min, max).multiplyScalar(0.5);
+      // (and the point's own size: half a spark either side)
+      sphere.radius = 0.5 * min.distanceTo(max) + 0.2;
+    } else sphere.set(UNSEEN, 0);
   }
 
   private gpuOwed = 0;

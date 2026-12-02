@@ -11,6 +11,12 @@
  *   - "shaders": the loading's shaders step running past SLOW_SHADERS_MS on a browser that links shader programs on the
  *     main thread (no KHR_parallel_shader_compile: Firefox): one quiet line on the loading screen that Chrome or Edge
  *     load it faster.
+ *   - "browser": Firefox or Safari on a desktop (preferredBrowserNote): one quiet card at the page's start that the game
+ *     runs and loads best in Chrome or Edge (Chromium's parallel shader compile and its WebGPU). Never on touch screens,
+ *     nor in the desktop app's or a store app's window, which choose their own engine. Play is never held.
+ *
+ * "software" is also looked for at the page's start (gpu-health.ts pageStartRenderer, before the circuit loads) and
+ * then said over the title and loading screens at once, so a player isn't left on a slow loading screen to find out.
  *
  * Nothing is said where storage is blocked (it could not be kept to once). Storage goes through gpu-health's
  * KeyValueStore so scripts/verify can run it on a Map.
@@ -18,7 +24,7 @@
 
 import type { KeyValueStore } from "./gpu-health";
 
-export type BrowserAdviceKind = "software" | "integrated" | "shaders";
+export type BrowserAdviceKind = "software" | "integrated" | "shaders" | "browser";
 
 /** The kinds already said on this device (JSON: { kind: wall-clock ms }) */
 export const BROWSER_ADVICE_KEY = "librecorsa.browserAdvice";
@@ -147,4 +153,34 @@ export class LowFpsWatch {
   interrupt(): void {
     if (!this.decided) this.fromMs = -1;
   }
+}
+
+/** The browser's engine family: every Blink browser (Chrome, Edge, Brave, Opera, Vivaldi, Samsung Internet) is "chromium" */
+export type BrowserFamily = "chromium" | "firefox" | "safari" | "other";
+
+/**
+ * The family from the user agent, and the client hints' brands where the browser has them (only Chromium does). Safari
+ * is WebKit's own browser: a WebKit view in an app names no "Safari/" (and iOS's other browsers are left to touch)
+ */
+export function browserFamily(userAgent: string, brands?: readonly { brand: string }[] | null): BrowserFamily {
+  if (brands?.some((b) => /chromium/i.test(b.brand))) return "chromium";
+  if (/\b(Firefox|FxiOS)\//.test(userAgent)) return "firefox";
+  if (/\b(Chrome|Chromium|CriOS|Edg|EdgA|EdgiOS|OPR|SamsungBrowser)\//.test(userAgent)) return "chromium";
+  if (/\bAppleWebKit\//.test(userAgent) && /\bSafari\//.test(userAgent)) return "safari";
+  return "other";
+}
+
+/**
+ * Which browser the "browser" note names (Firefox or Safari), or null where none is due: a Chromium browser, an unknown
+ * one, a touch screen, or the window of the desktop app or a store app (`shell`)
+ */
+export function preferredBrowserNote(o: {
+  userAgent: string;
+  brands?: readonly { brand: string }[] | null;
+  touch: boolean;
+  shell: boolean;
+}): "firefox" | "safari" | null {
+  if (o.touch || o.shell) return null;
+  const family = browserFamily(o.userAgent, o.brands);
+  return family === "firefox" || family === "safari" ? family : null;
 }
