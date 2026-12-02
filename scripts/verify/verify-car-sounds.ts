@@ -16,6 +16,7 @@ import {
   type CarSoundSource,
 } from "../../src/lib/sim/CarAudio";
 import { AMG_GT3_SOUND } from "../../src/lib/sim/gt3/AmgGt3Sim";
+import { BMW_M6_GT3_SOUND } from "../../src/lib/sim/gt3/BmwM6Gt3Sim";
 import { LC25_SOUND } from "../../src/lib/sim/f12025-car/Lc25Sim";
 import { SUZUKI_LIANA_SOUND } from "../../src/lib/sim/road/SuzukiLianaSim";
 import { MTR_496R_SOUND } from "../../src/lib/sim/proto/Mtr496rSim";
@@ -58,6 +59,8 @@ const EXPECTED_SOUNDS: Record<CarId, ExpectedSound> = {
   lc25: { sound: LC25_SOUND, maxIdleRpm: 4200 },
   "amg-gt3": { sound: AMG_GT3_SOUND, maxIdleRpm: 1600 },
   "bmw-m4-gt3": { sound: BMW_M4_GT3_SOUND, maxIdleRpm: 1600 },
+  // Its idle at 2100 rpm [spec engine.ini MINIMUM]
+  "bmw-m6-gt3": { sound: BMW_M6_GT3_SOUND, maxIdleRpm: 2200 },
   liana: { sound: SUZUKI_LIANA_SOUND, maxIdleRpm: 1000 },
   "mtr-496r": { sound: MTR_496R_SOUND, maxIdleRpm: 2200 },
   "lc-lmdh": { sound: LC_LMDH_SOUND, maxIdleRpm: 2200, authorLevels: true },

@@ -4,6 +4,7 @@ import type { CarClassRule } from "@/lib/net/wire";
 import { BMW_M4_GT3_SOUND, F1_2026_SOUND, type CarSoundSource } from "@/lib/sim/CarAudio";
 import { LC25_SOUND } from "@/lib/sim/f12025-car/Lc25Sim";
 import { AMG_GT3_SOUND } from "@/lib/sim/gt3/AmgGt3Sim";
+import { BMW_M6_GT3_SOUND } from "@/lib/sim/gt3/BmwM6Gt3Sim";
 import { SUZUKI_LIANA_SOUND } from "@/lib/sim/road/SuzukiLianaSim";
 import { MTR_496R_SOUND } from "@/lib/sim/proto/Mtr496rSim";
 import { LC_LMDH_SOUND } from "@/lib/sim/proto/LcLmdhSim";
@@ -18,7 +19,7 @@ import { NISSAN_R32_SKINS, NISSAN_R33_SKINS } from "./classic-skins";
 import { BMW_M1_PROCAR_SKINS, PORSCHE_934_RSR_SKINS, VW_SCIROCCO_SKINS } from "./pfalzdriver-skins";
 import { CHAPARRAL_2D_67_SKINS, CHAPARRAL_2D_SKINS } from "./chaparral-skins";
 import { F1_2007_SKINS, f12007BodyUrl } from "./f1-2007-skins";
-import { AMG_GT3_SKINS, BMW_M4_GT3_SKINS } from "./gt3-skins";
+import { AMG_GT3_SKINS, BMW_M4_GT3_SKINS, BMW_M6_GT3_SKINS } from "./gt3-skins";
 import { LC_LMDH_SKINS } from "./lmdh-skins";
 import { LIANA_SKINS } from "./liana-skins";
 import type { PortedSkin } from "@/lib/car-builder-2026";
@@ -44,6 +45,7 @@ export type BuiltInCarId =
   | "lc25"
   | "amg-gt3"
   | "bmw-m4-gt3"
+  | "bmw-m6-gt3"
   | "mtr-496r"
   | "lc-lmdh"
   | "liana"
@@ -73,7 +75,7 @@ export interface CarClass {
  * Whether a car's physics belong to the car you see, the car-side counterpart of a circuit's `CircuitQuality`:
  * - "own": its vehicle model was built for this car (the F1 2026 Prototype, the Mercedes-AMG GT3 Evo,
  *   the MTRacing 496R, the LC-LMDH, the Suzuki Liana, the classic Nissans, the BMW M1 Procar, the VW Scirocco, the
- *   Chaparral 2Ds)
+ *   Chaparral 2Ds, the BMW M6 GT3)
  * - "shared": a ported body on another car's model of the same class and era (the BMW)
  * - "era": a ported body from an earlier season on the 2026 model
  * - "mod": from a mod package the player installed, a body on one of the game's vehicle models
@@ -129,6 +131,7 @@ export const CAR_QUALITY_META: Record<CarQuality, CarQualityMeta> = {
  */
 export const PHYSICS_CHECK: Record<VehicleModelId, string> = {
   "amg-gt3": "Its physics are checked against a real GT3 Evo's telemetry.",
+  "bmw-m6-gt3": "Its physics come from the Assetto Corsa mod this car was made for.",
   lc26: "Its physics are checked against the reference data they were built from.",
   lc25: "Its physics follow the 2025 FIA Formula 1 regulations and are checked against 2025 qualifying telemetry.",
   "f12026-car": "Its physics are checked against the range a 2026 open-wheeler should fall in.",
@@ -467,6 +470,29 @@ const BUILT_IN_CARS: readonly CarDefinition[] = [
     // 28 cm longer than the AMG's, its tail 18 cm further back
     bodyPlan: [[0.0, 2.32], [0.61, 2.24], [0.94, 2.01], [1.02, 1.84], [1.02, 0.8], [1.02, -1.83], [0.87, -2.27], [0.61, -2.46], [0.48, -2.52], [0.0, -2.52]],
     sound: BMW_M4_GT3_SOUND,
+  },
+  {
+    id: "bmw-m6-gt3",
+    classId: "gt3",
+    title: "BMW M6 GT3",
+    sub: "2016 · 4.4 L twin-turbo V8 · ABS / TC",
+    badge: "M6 GT3",
+    quality: "own",
+    // vityaz's Assetto Corsa car (GTPlanet, "BMW M6 GT3 2016"), model, liveries, sound and physics, used with the
+    // author's permission; the credit links vityaz's Boosty, as asked (CREDITS.md)
+    credit: {
+      title: "BMW M6 GT3 2016",
+      author: "vityaz",
+      url: "https://boosty.to/9nepe/donate",
+      note: "Made by Bonny and vityaz, as the mod credits them.",
+      license: "Used with the author's permission",
+      licenseUrl: "https://boosty.to/9nepe/donate",
+    },
+    physics: "bmw-m6-gt3",
+    year: 2016,
+    modelUrl: "/cars/bmw-m6-gt3/model/bmw-m6-gt3.glb",
+    skins: BMW_M6_GT3_SKINS,
+    sound: BMW_M6_GT3_SOUND,
   },
   {
     id: "mtr-496r",

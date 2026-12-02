@@ -41,6 +41,16 @@ export const GGV_TABLES: Record<VehicleModelId, GgvTable> = {
     accelG: [0.805, 0.718, 0.551, 0.403, 0.272, 0.157, 0.046, -0.397],
     lockKappa: Math.tan((320 / 12.6) * (Math.PI / 180)) / 2.65,
   },
+  // Measured 2026-12-02 on the mod's own tyre tables: it corners 15-20 % under the AMG and brakes 8-20 % under it, held
+  // by its front axle
+  'bmw-m6-gt3': {
+    speedsMs: [15, 25, 35, 45, 55, 65, 75, 85],
+    latG: [1.366, 1.422, 1.498, 1.593, 1.697, 1.807, 1.918, 2.034],
+    brakeG: [1.539, 1.57, 1.643, 1.685, 1.735, 1.798, 1.869, 1.967],
+    accelG: [0.845, 0.767, 0.561, 0.399, 0.263, 0.139, 0.02, -0.085],
+    // 283° of rim lock on its 15:1 rack, on a 2.9 m wheelbase
+    lockKappa: Math.tan((283 / 15) * (Math.PI / 180)) / 2.9,
+  },
   // Measured 2026-11-12 on the rigid-body engine the LC26 ships on (`lc26-engine.ts`); traction again 2026-11-23 under
   // the 2026 F1 rules' energy (`ers-2026.ts`: the FIA's power curve, Overtake's in practice)
   lc26: {

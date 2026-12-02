@@ -16,6 +16,7 @@ import { LC26_CHASSIS } from "./lc26-data";
 import { F12026_CAR_CONFIG } from "./f12026-car/F12026CarConfig";
 import { LC25_CAR_CONFIG } from "./f12025-car/Lc25Config";
 import { AMG_GT3_CONFIG } from "./gt3/AmgGt3Config";
+import { BMW_M6_GT3_CONFIG } from "./gt3/BmwM6Gt3Config";
 import { SUZUKI_LIANA_CONFIG } from "./road/SuzukiLianaConfig";
 import { MTR_496R_CONFIG } from "./proto/Mtr496rConfig";
 import { LC_LMDH_CONFIG } from "./proto/LcLmdhConfig";
@@ -35,6 +36,7 @@ export const SETUP_CLASS: Record<VehicleModelId, SetupClassId> = {
   lc25: "f1",
   "f12026-car": "f1",
   "amg-gt3": "gt3",
+  "bmw-m6-gt3": "gt3",
   // A closed road car: the GT3 sheet (tyres, electronics, mechanical grip, dampers, fuel)
   liana: "gt3",
   // A closed-wheel car on a rear wing: the GT3 sheet
@@ -169,6 +171,10 @@ const BASELINES: Record<VehicleModelId, CarBaseline> = {
   "f12026-car": rigidBaseline(F12026_CAR_CONFIG, "f12026-car"),
   lc25: rigidBaseline(LC25_CAR_CONFIG, "lc25"),
   "amg-gt3": { ...rigidBaseline(AMG_GT3_CONFIG, "amg-gt3"), brakeBiasRangePct: [56, 70] },
+  // Its adjuster [spec setup.ini FRONT_BIAS]
+  // The setup's 52-80 % is of the line pressure: on the bigger front calipers 63.3-86.4 % of the torque, here on the
+  // 0.3 % clicks through the default 66.1
+  "bmw-m6-gt3": { ...rigidBaseline(BMW_M6_GT3_CONFIG, "bmw-m6-gt3"), brakeBiasRangePct: [63.4, 86.2] },
   liana: rigidBaseline(SUZUKI_LIANA_CONFIG, "liana"),
   // Its 58 % sits below a GT3's bias range: the mod's adjuster runs from 52 % [spec setup.ini FRONT_BIAS] to the 78 %
   // every car stops at
@@ -199,6 +205,7 @@ const CONFIGS: Record<VehicleModelId, CarPhysicsConfig | null> = {
   lc25: LC25_CAR_CONFIG as unknown as CarPhysicsConfig,
   "f12026-car": F12026_CAR_CONFIG as unknown as CarPhysicsConfig,
   "amg-gt3": AMG_GT3_CONFIG as unknown as CarPhysicsConfig,
+  "bmw-m6-gt3": BMW_M6_GT3_CONFIG as unknown as CarPhysicsConfig,
   liana: SUZUKI_LIANA_CONFIG as unknown as CarPhysicsConfig,
   "mtr-496r": MTR_496R_CONFIG as unknown as CarPhysicsConfig,
   "lc-lmdh": LC_LMDH_CONFIG as unknown as CarPhysicsConfig,

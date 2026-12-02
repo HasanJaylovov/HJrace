@@ -156,6 +156,8 @@ export const CAR_WHEEL_LOCKS_DEG: Readonly<Record<string, number>> = {
   lc25: 360,
   "f12026-car": 360,
   "amg-gt3": 640,
+  // 283° each way [spec car.ini STEER_LOCK]
+  "bmw-m6-gt3": 566,
   liana: 1080,
   "mtr-496r": 480,
   // 195° each way (390° lock-to-lock, prototype-authentic 360-420° range matching 10.5:1 rack × 18.5° road wheel)
