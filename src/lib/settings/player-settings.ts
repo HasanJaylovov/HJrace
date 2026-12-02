@@ -555,7 +555,7 @@ export const DEFAULT_HUD_SETTINGS: HudSettings = {
   drsCloseBeep: false,
   shiftBeep: false,
   headMovement: "natural",
-  wheelScreen: "standard",
+  wheelScreen: "blue",
   helmetCam: false,
   helmetCamStrength: 1,
   boardWidget: "lapEnd",
