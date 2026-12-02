@@ -81,7 +81,8 @@ import {
 } from "@/lib/net/weekly-challenge";
 import { countUsageLap, useUsageCounter } from "@/lib/net/use-usage-counter"; // polish:E
 import { timeTrialRulesFor, type TimeTrialRules } from "@/lib/sim/time-trial";
-import { holdTimeTrialSettings, timeTrialConditions, timeTrialLockOf } from "@/lib/sim/time-trial-lock";
+import { holdTimeTrialSettings, timeTrialLockOf } from "@/lib/sim/time-trial-lock";
+import { enterRaceConditions, withTrialRules } from "@/lib/sim/race-entry";
 import { challengeTarget, type ChallengeTarget } from "@/lib/net/challenge-target";
 import { targetAfterUpload, trialLapMiss, trialUploadOf, type TrialUploadState } from "@/lib/net/challenge-upload";
 import { flyingLapKeyLabel } from "@/lib/input/flying-lap-key";
@@ -1246,17 +1247,14 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
    */
   const applyTrialRules = useCallback((trial: Pick<TimeTrialEvent, "assists" | "realism">, trialRules?: TimeTrialRules | null) => {
     keepOwnRules(settingsRef.current);
-    setSettings((prev) => ({
-      ...prev,
-      assistPreset: trial.assists,
-      realism: trial.realism,
-      conditions: timeTrialConditions(prev.conditions, trialRules),
-    }));
+    setSettings((prev) => withTrialRules(prev, trial, trialRules));
+    // The settings they make now, for a caller that puts them on the car before React's next render (a race's grid)
+    return withTrialRules(settingsRef.current, trial, trialRules);
   }, []);
   // The week the scheduled race is in, as its server said it (a device whose clock is off still drives its rules)
   const applyWeekRules = useCallback(() => {
     const week = getMultiplayerManager().scheduledRace?.week;
-    applyTrialRules((week !== undefined ? challengeById(week) : null) ?? challengeAt(Date.now()));
+    return applyTrialRules((week !== undefined ? challengeById(week) : null) ?? challengeAt(Date.now()));
   }, [applyTrialRules]);
 
   /** A multiplayer race was started (by us as host, or by the host): line up in our grid slot behind the lights */
@@ -1276,15 +1274,34 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
         if (start.rules?.stewards) race.runStewards((call) => mp.sendSteward({ type: "steward", id: start.id, call }), start.grid.filter(isRoomAiId));
       }
       startSession({ kind: "mp", race });
+      // A scheduled race is driven to the week's rules: its assists and realism, a dry track. On the car and the road
+      // now, before the car switch and the grid (race-entry.ts): React's render would bring them only after the
+      // placement, with practice's rain, tyres and TC/ABS still on the car held on the grid
+      if (mp.inScheduledRace) {
+        const next = applyWeekRules();
+        // No room's weather carries into the race server's race: a room's host or guest left for it
+        guestWeatherSyncedRef.current = false;
+        setRoomConditions(null);
+        session?.applySettings(next);
+        enterRaceConditions(
+          {
+            env: getTrackEnv(),
+            car: session?.car,
+            // The session's own change (the menu's is refused while the time trial driven a moment ago still shows)
+            setCompound: (c) => session?.setTireCompound(c),
+            compoundFor: autoCompoundFor,
+          },
+          resolveTimeOfDay(next.conditions, next.timeOfDayChosen, trackTimeOfDay),
+          SIM_REALISM_FLAGS[next.realism]
+        );
+      }
       // The class may rule out the current car, or the race names one car for everyone (a scheduled race): take it,
       // or the first allowed one (after the session reset, so the swap finds no replay or AI field to carry over)
       const switchTo = roomCarSwitch(start, vehicleModelRef.current);
       const modSwap = switchTo ? null : modCarSwap(carIdRef.current, mp.inScheduledRace);
       if (switchTo) changeCar(raceCarFor(switchTo, mp.inScheduledRace).id);
       else if (modSwap) changeCar(modSwap);
-      // A scheduled race is driven to the week's rules: its assists and realism, a dry track
-      if (mp.inScheduledRace) applyWeekRules();
-      else if (!mp.isHost && !guestWeatherSyncedRef.current && (start.weather || start.timeOfDay || start.timeScale !== undefined)) {
+      if (!mp.inScheduledRace && !mp.isHost && !guestWeatherSyncedRef.current && (start.weather || start.timeOfDay || start.timeScale !== undefined)) {
         // Fallback for guests if the host did not send a live WeatherSyncState snapshot before race start
         const env = getTrackEnv();
         const cur = env.weather.conditions;
@@ -1306,7 +1323,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
         if (rolling) race.startRollingFormation(physics.vxMs);
       }
     },
-    [session, track, changeCar, startSession, applyWeekRules, getTrackEnv]
+    [session, track, changeCar, startSession, applyWeekRules, getTrackEnv, trackTimeOfDay]
   );
   const startMpRaceRef = useRef(startMpRace);
   startMpRaceRef.current = startMpRace;
