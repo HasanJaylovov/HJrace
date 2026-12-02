@@ -1131,6 +1131,13 @@
     "pair": "Parear",
     "dismiss": "Dispensar"
   },
+  "ffbBrowserNotice": {
+    "label": "Force feedback",
+    "text": "<b>Sem force feedback neste navegador</b> · Seu volante esterça, mas as forças precisam do Chrome ou do Edge em um computador.",
+    "textNamed": "<b>Sem force feedback no {browser}</b> · Seu volante esterça, mas as forças precisam do Chrome ou do Edge em um computador.",
+    "textInsecure": "<b>Sem force feedback nesta página</b> · Seu volante esterça, mas as forças precisam de uma página segura (https ou localhost) no Chrome ou no Edge.",
+    "dismiss": "Entendi"
+  },
   "overheadNameplates": {
     "fastestLap": "VR",
     "rank": "P{rank}"

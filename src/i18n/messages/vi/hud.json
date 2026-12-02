@@ -1131,6 +1131,13 @@
     "pair": "Ghép nối",
     "dismiss": "Đóng"
   },
+  "ffbBrowserNotice": {
+    "label": "Force feedback",
+    "text": "<b>Không có force feedback trong trình duyệt này</b> · Vô lăng vẫn lái được, nhưng lực cần Chrome hoặc Edge trên máy tính.",
+    "textNamed": "<b>Không có force feedback trong {browser}</b> · Vô lăng vẫn lái được, nhưng lực cần Chrome hoặc Edge trên máy tính.",
+    "textInsecure": "<b>Không có force feedback trên trang này</b> · Vô lăng vẫn lái được, nhưng lực cần một trang bảo mật (https hoặc localhost) trong Chrome hoặc Edge.",
+    "dismiss": "Đã hiểu"
+  },
   "overheadNameplates": {
     "fastestLap": "FL",
     "rank": "P{rank}"

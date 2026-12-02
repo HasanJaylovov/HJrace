@@ -1131,6 +1131,13 @@
     "pair": "Vincular",
     "dismiss": "Descartar"
   },
+  "ffbBrowserNotice": {
+    "label": "Force feedback",
+    "text": "<b>Sin force feedback en este navegador</b> · Tu volante gira, pero las fuerzas necesitan Chrome o Edge en un ordenador.",
+    "textNamed": "<b>Sin force feedback en {browser}</b> · Tu volante gira, pero las fuerzas necesitan Chrome o Edge en un ordenador.",
+    "textInsecure": "<b>Sin force feedback en esta página</b> · Tu volante gira, pero las fuerzas necesitan una página segura (https o localhost) en Chrome o Edge.",
+    "dismiss": "Entendido"
+  },
   "overheadNameplates": {
     "fastestLap": "VR",
     "rank": "P{rank}"

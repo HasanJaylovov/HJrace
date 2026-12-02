@@ -1131,6 +1131,13 @@
     "pair": "Associer",
     "dismiss": "Ignorer"
   },
+  "ffbBrowserNotice": {
+    "label": "Retour de force",
+    "text": "<b>Pas de retour de force dans ce navigateur</b> · Votre volant dirige, mais les forces demandent Chrome ou Edge sur un ordinateur.",
+    "textNamed": "<b>Pas de retour de force dans {browser}</b> · Votre volant dirige, mais les forces demandent Chrome ou Edge sur un ordinateur.",
+    "textInsecure": "<b>Pas de retour de force sur cette page</b> · Votre volant dirige, mais les forces demandent une page sécurisée (https ou localhost) dans Chrome ou Edge.",
+    "dismiss": "Compris"
+  },
   "overheadNameplates": {
     "fastestLap": "MT",
     "rank": "P{rank}"

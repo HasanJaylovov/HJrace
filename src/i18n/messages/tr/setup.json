@@ -311,6 +311,12 @@
     "driving": "{device}, bridge üzerinden kontrol ediliyor.",
     "waiting": "Bağlandı, direksiyon bekleniyor."
   },
+  "ffbBrowser": {
+    "state": "Force feedback yok",
+    "noWebHid": "Force feedback için bilgisayarda Chrome ya da Edge gerekir. Bu tarayıcı direksiyona kuvvet gönderemez, ama direksiyon ve pedallar çalışır.",
+    "noWebHidNamed": "Force feedback için bilgisayarda Chrome ya da Edge gerekir. {browser} direksiyona kuvvet gönderemez, ama direksiyon ve pedallar çalışır.",
+    "insecure": "Force feedback için güvenli bir sayfa gerekir: oyunu Chrome ya da Edge'de https üzerinden veya localhost'ta açın. Direksiyon ve pedallar çalışır."
+  },
   "browserFfb": {
     "connected": "Bağlı",
     "driving": "{device} tarayıcıdan kontrol ediliyor.",

@@ -311,6 +311,12 @@
     "driving": "Pilotage de {device} par le pont.",
     "waiting": "Connecté, en attente du volant."
   },
+  "ffbBrowser": {
+    "state": "Pas de retour de force",
+    "noWebHid": "Le retour de force demande Chrome ou Edge sur un ordinateur. Ce navigateur ne peut pas envoyer de forces à un volant, mais la direction et les pédales fonctionnent.",
+    "noWebHidNamed": "Le retour de force demande Chrome ou Edge sur un ordinateur. {browser} ne peut pas envoyer de forces à un volant, mais la direction et les pédales fonctionnent.",
+    "insecure": "Le retour de force demande une page sécurisée : ouvrez le jeu en https ou sur localhost, dans Chrome ou Edge. La direction et les pédales fonctionnent."
+  },
   "browserFfb": {
     "connected": "Connecté",
     "driving": "Pilotage de {device} depuis le navigateur.",

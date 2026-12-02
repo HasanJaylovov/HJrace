@@ -1136,6 +1136,13 @@
     "pair": "配对",
     "dismiss": "关闭"
   },
+  "ffbBrowserNotice": {
+    "label": "力反馈",
+    "text": "<b>此浏览器没有力反馈</b> · 方向盘仍可转向，但力反馈需要电脑上的 Chrome 或 Edge。",
+    "textNamed": "<b>{browser} 中没有力反馈</b> · 方向盘仍可转向，但力反馈需要电脑上的 Chrome 或 Edge。",
+    "textInsecure": "<b>此页面没有力反馈</b> · 方向盘仍可转向，但力反馈需要 Chrome 或 Edge 中的安全页面（https 或 localhost）。",
+    "dismiss": "知道了"
+  },
   "overheadNameplates": {
     "fastestLap": "FL",
     "rank": "P{rank}"

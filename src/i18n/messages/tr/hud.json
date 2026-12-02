@@ -1131,6 +1131,13 @@
     "pair": "Eşleştir",
     "dismiss": "Kapat"
   },
+  "ffbBrowserNotice": {
+    "label": "Force feedback",
+    "text": "<b>Bu tarayıcıda force feedback yok</b> · Direksiyonunuz aracı yönlendirir, ama kuvvetler için bilgisayarda Chrome ya da Edge gerekir.",
+    "textNamed": "<b>{browser} ile force feedback yok</b> · Direksiyonunuz aracı yönlendirir, ama kuvvetler için bilgisayarda Chrome ya da Edge gerekir.",
+    "textInsecure": "<b>Bu sayfada force feedback yok</b> · Direksiyonunuz aracı yönlendirir, ama kuvvetler için Chrome ya da Edge'de güvenli bir sayfa (https veya localhost) gerekir.",
+    "dismiss": "Anladım"
+  },
   "overheadNameplates": {
     "fastestLap": "FL",
     "rank": "P{rank}"

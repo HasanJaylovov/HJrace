@@ -311,6 +311,12 @@
     "driving": "{device} läuft über die Bridge.",
     "waiting": "Verbunden, Warten auf das Lenkrad."
   },
+  "ffbBrowser": {
+    "state": "Kein Force Feedback",
+    "noWebHid": "Force Feedback braucht Chrome oder Edge auf einem Computer. Dieser Browser kann keine Kräfte an ein Lenkrad senden, Lenkung und Pedale funktionieren aber.",
+    "noWebHidNamed": "Force Feedback braucht Chrome oder Edge auf einem Computer. {browser} kann keine Kräfte an ein Lenkrad senden, Lenkung und Pedale funktionieren aber.",
+    "insecure": "Force Feedback braucht eine sichere Seite: Öffne das Spiel über https oder auf localhost, in Chrome oder Edge. Lenkung und Pedale funktionieren."
+  },
   "browserFfb": {
     "connected": "Verbunden",
     "driving": "{device} läuft über den Browser.",

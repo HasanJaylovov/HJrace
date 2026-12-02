@@ -311,6 +311,12 @@
     "driving": "Đang điều khiển {device} qua bridge.",
     "waiting": "Đã kết nối, đang chờ vô lăng."
   },
+  "ffbBrowser": {
+    "state": "Không có force feedback",
+    "noWebHid": "Force feedback cần Chrome hoặc Edge trên máy tính. Trình duyệt này không gửi lực tới vô lăng được, nhưng lái và bàn đạp vẫn hoạt động.",
+    "noWebHidNamed": "Force feedback cần Chrome hoặc Edge trên máy tính. {browser} không gửi lực tới vô lăng được, nhưng lái và bàn đạp vẫn hoạt động.",
+    "insecure": "Force feedback cần một trang bảo mật: hãy mở game qua https hoặc trên localhost, trong Chrome hoặc Edge. Lái và bàn đạp vẫn hoạt động."
+  },
   "browserFfb": {
     "connected": "Đã kết nối",
     "driving": "Đang điều khiển {device} từ trình duyệt.",

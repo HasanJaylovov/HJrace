@@ -1131,6 +1131,13 @@
     "pair": "페어링",
     "dismiss": "닫기"
   },
+  "ffbBrowserNotice": {
+    "label": "포스 피드백",
+    "text": "<b>이 브라우저에서는 포스 피드백 없음</b> · 휠로 조향은 되지만, 힘을 느끼려면 컴퓨터의 Chrome이나 Edge가 필요합니다.",
+    "textNamed": "<b>{browser}에서는 포스 피드백 없음</b> · 휠로 조향은 되지만, 힘을 느끼려면 컴퓨터의 Chrome이나 Edge가 필요합니다.",
+    "textInsecure": "<b>이 페이지에서는 포스 피드백 없음</b> · 휠로 조향은 되지만, 힘을 느끼려면 Chrome이나 Edge의 보안 페이지(https 또는 localhost)가 필요합니다.",
+    "dismiss": "확인"
+  },
   "overheadNameplates": {
     "fastestLap": "FL",
     "rank": "P{rank}"
