@@ -200,6 +200,21 @@ the default browser and says that controllers need one of those; the game still 
 The window opens with `--disable-features=Translate`: the game is in the player's language already, and Chrome's offer
 to translate it would also change names and numbers that mustn't change.
 
+## Settings and the driver key
+
+The game in the app is served from `127.0.0.1`, another origin than librecorsa.org, so it can't read what the website
+kept in the player's browser: the app starts with default settings, no progress and a new driver key, and a name the
+player holds on the website reads as taken. Two ways bring it over, both the game's own:
+
+- **Save all** under Settings → Profile and data → Data on the website writes one file with the settings, setups,
+  liveries, careers, race history and the driver key (`src/lib/net/profile-file.ts`). The app's first setup step
+  offers to load it, as does **Load** on the same Data tab; the game then starts again on it, with setup done. Laps,
+  ghosts and mods stay where they are.
+- **Signing in** to the player's account (Profile and data → Account, Use a code from another device) brings the
+  account's settings and progress, and the names the account holds take this device's key too.
+
+In the app, the name-taken message on the lap board says both.
+
 ## Force feedback and telemetry
 
 The app runs the bridge `npm run ffb` runs (`scripts/ffb-bridge/ffb-bridge.ts`) itself, in `ffbrelay.go`, so a

@@ -140,8 +140,10 @@ All wheel settings live under **Controls > Wheel**:
 Force feedback can be driven directly by the browser (experimental), in the desktop app, or via a local DirectInput bridge on Windows.
 
 - **Browser (WebHID):** Requires Chrome or Edge over HTTPS (which `librecorsa.org` uses). Nothing to install.
-- **Desktop app:** Opens the game in Chrome, Edge, Brave or Chromium, so it uses the same WebHID engine as the browser, device picker included. See [Verifying downloads](DOWNLOADS.md).
-- **Local Windows bridge:** A lightweight helper that talks DirectInput to any FFB wheel on Windows. Clone the repository with Node.js installed, run `npm install` once, and keep `npm run ffb` running in the background. When playing on `librecorsa.org`, start it with `FFB_ALLOW_ORIGIN=https://librecorsa.org` (see [UDP telemetry and the local bridge](TELEMETRY.md) for all CLI flags and PowerShell / `cmd` examples, or the [README](../README.md#wheels-and-force-feedback)).
+- **Desktop app:** Opens the game in Chrome, Edge, Brave or Chromium, so it uses the same WebHID engine as the browser, device picker included. On Windows it also runs the DirectInput bridge below by itself, so a wheel WebHID can't drive gets force feedback with nothing to start. See [Verifying downloads](DOWNLOADS.md).
+- **Local Windows bridge:** A lightweight helper that talks DirectInput to any FFB wheel on Windows, for the game in a browser. Get the repository (`git clone`, or the ZIP from GitHub) and [Node.js](https://nodejs.org/en/download), run `npm install` once in its folder, and keep `npm run ffb` running in the background. When playing on `librecorsa.org`, start it with `FFB_ALLOW_ORIGIN=https://librecorsa.org`. **Settings → Force feedback** shows the lines to copy for PowerShell, `cmd` or a macOS / Linux shell (see [UDP telemetry and the local bridge](TELEMETRY.md) for all CLI flags, or the [README](../README.md#wheels-and-force-feedback)).
+
+If **Test direction** pulls left first over the bridge, enable **Invert**: some direct-drive bases take DirectInput's direction the other way round, and the bridge can't tell which ones without the wheel.
 
 ### Setting up WebHID force feedback
 
