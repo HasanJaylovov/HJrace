@@ -958,7 +958,8 @@
     "fixedWeekly": "每周挑战固定",
     "fixedTrial": "此计时赛固定",
     "setupFixedWeekly": "每周挑战使用车辆原厂调校。离开挑战后再应用此调校",
-    "setupFixedTrial": "此计时赛使用车辆原厂调校。离开后再应用此调校"
+    "setupFixedTrial": "此计时赛使用车辆原厂调校。离开后再应用此调校",
+    "soundOnFirstInput": "按下第一个按键、点击、触碰或手柄按钮后就会开始播放声音。"
   },
   "telemetryHud": {
     "menu": "菜单",
@@ -978,7 +979,7 @@
   "trackGate": {
     "safeStart": "侦测到 GPU 重设，已启用安全启动模式。",
     "graphicsLow": "侦测到 GPU 重设，画质已自动调整为「低」。",
-    "weakGpu": "已根据这张显卡将画质设为「中」并开启自动画质，可在设置中更改。",
+    "weakGpu": "已根据这张显卡将画质设为「低」并开启自动画质，可在设置中更改。",
     "loadFailedStaying": "赛道加载失败，维持在 {circuit}。",
     "loadFailedDefault": "赛道加载失败，已加载默认赛道 {circuit}。",
     "noCircuitsTitle": "此副本中没有赛道",

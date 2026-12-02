@@ -504,6 +504,9 @@
     "tipBoost": "在直线释放加速助推；刹车时电池会自动充电。",
     "tipAltitude": "海拔 {altitude} m：空气较稀薄，下压力与风阻皆会降低。",
     "ready": "就绪",
+    "preparingGraphics": "正在为这块显卡准备画面",
+    "preparingGraphicsCount": "已完成 {done}/{total}",
+    "preparingGraphicsNote": "第一次访问最久。浏览器会保留准备好的内容，下次访问会更快。",
     "compilingShaders": "正在编译着色器",
     "shadersQueued": "排队中：着色器",
     "assetQueued": "{asset}：排队中",
@@ -1254,6 +1257,9 @@
     "integratedTitle": "正在使用集成显卡",
     "integratedBodyLaptop": "游戏在你笔记本电脑的集成显卡上运行不到 {fps} fps。如果它还有一块独立显卡，请在 Windows 设置 > 系统 > 屏幕 > 显示卡中将浏览器设为“高性能”，然后重启浏览器。",
     "integratedBody": "游戏在集成显卡上运行不到 {fps} fps。如果你的笔记本电脑还有一块独立显卡，请在 Windows 设置 > 系统 > 屏幕 > 显示卡中将浏览器设为“高性能”，然后重启浏览器。",
+    "browserTitle": "在 Chrome 或 Edge 中运行效果最好",
+    "browserBodyFirefox": "游戏可以在 Firefox 中玩，但在 Chrome 或 Edge 中运行和加载效果最好。",
+    "browserBodySafari": "游戏可以在 Safari 中玩，但在 Chrome 或 Edge 中运行和加载效果最好。",
     "gotIt": "知道了"
   },
   "showroom": {
