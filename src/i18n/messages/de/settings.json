@@ -500,6 +500,16 @@
         "static": "Fixiert"
       }
     },
+    "wheelScreen": {
+      "label": "Lenkradbildschirm",
+      "hint": "Die Seite auf dem Lenkrad des LC26 und LC25",
+      "options": {
+        "standard": "Standard",
+        "blue": "Blau"
+      },
+      "offCar": "Nur LC26 und LC25",
+      "offCopy": "Nur auf librecorsa.org und in der App"
+    },
     "helmetCam": {
       "label": "Helmkamera",
       "hint": "Der Kopf bewegt sich beim Bremsen, in Kurven und über Bodenwellen; in offenen Cockpits wackelt er bei Tempo zusätzlich. Kann Übelkeit auslösen",

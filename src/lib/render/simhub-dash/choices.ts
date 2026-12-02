@@ -9,3 +9,6 @@ export type F1WheelScreenChoice = (typeof F1_WHEEL_SCREENS)[number];
 export const F1_WHEEL_DASH_URLS: Readonly<Record<Exclude<F1WheelScreenChoice, "standard">, string>> = {
   blue: "/cars/shared/dashes/formula-blue/dash.json",
 };
+
+/** The cars whose wheel has this screen (the LC26 body's `INT_DISPLAY`) */
+export const F1_WHEEL_CARS: readonly string[] = ["lc26", "lc25"];

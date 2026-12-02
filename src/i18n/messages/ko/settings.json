@@ -500,6 +500,16 @@
         "static": "고정"
       }
     },
+    "wheelScreen": {
+      "label": "휠 화면",
+      "hint": "LC26과 LC25 휠에 표시되는 페이지",
+      "options": {
+        "standard": "기본",
+        "blue": "블루"
+      },
+      "offCar": "LC26과 LC25 전용",
+      "offCopy": "librecorsa.org와 앱에서만"
+    },
     "helmetCam": {
       "label": "헬멧 캠",
       "hint": "제동, 코너링, 요철에 따라 머리가 움직이고, 오픈 콕핏 차량은 고속에서 흔들림도 더해집니다. 멀미를 유발할 수 있습니다",

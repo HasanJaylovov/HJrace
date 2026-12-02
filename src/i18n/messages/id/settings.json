@@ -500,6 +500,16 @@
         "static": "Terkunci"
       }
     },
+    "wheelScreen": {
+      "label": "Layar setir",
+      "hint": "Halaman di setir LC26 dan LC25",
+      "options": {
+        "standard": "Standar",
+        "blue": "Biru"
+      },
+      "offCar": "Hanya LC26 dan LC25",
+      "offCopy": "Hanya di librecorsa.org dan di aplikasi"
+    },
     "helmetCam": {
       "label": "Kamera helm",
       "hint": "Kepala bergerak saat mengerem, menikung, dan melewati gundukan; di kokpit terbuka juga bergetar di kecepatan tinggi. Bisa membuat mual",
