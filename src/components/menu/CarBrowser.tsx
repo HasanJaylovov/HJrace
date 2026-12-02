@@ -406,8 +406,8 @@ export const CarBrowser: React.FC<{
             : lobbyRestriction && !lobbyRestriction.allowedVehicles.includes(c.physics)
               ? // A short button, and the reason in full above it (a long car name cut the button's sentence short)
                 raceEntered
-                ? { label: tx("lockedForRace"), note: tx("leaveRaceForCar", { car: lobbyRestriction.label }), disabled: true, run: () => {} }
-                : { label: tx("lockedByLobby"), note: tx("lobbyLockedTo", { rule: lobbyRestriction.label }), disabled: true, run: () => {} }
+                ? { label: tx("locked"), note: tx("leaveRaceForCar", { car: lobbyRestriction.label }), disabled: true, run: () => {} }
+                : { label: tx("locked"), note: tx("lobbyLockedTo", { rule: lobbyRestriction.label }), disabled: true, run: () => {} }
               : {
                 label: tx("choose"),
                 run: () => {
