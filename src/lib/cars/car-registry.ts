@@ -24,7 +24,7 @@ import { LC_LMDH_SKINS } from "./lmdh-skins";
 import { LIANA_SKINS } from "./liana-skins";
 import type { PortedSkin } from "@/lib/car-builder-2026";
 import { overtakingRulesForSeason, type OvertakingRules } from "@/lib/sim/overtaking-rules";
-import { carListed, HOSTED_CONTENT, REPO_CAR_IDS } from "@/lib/hosted-content";
+import { carListed, HOSTED_CONTENT } from "@/lib/hosted-content";
 import type { ModOrigin } from "@/lib/track-registry";
 import type { CarSimProfile } from "@/lib/sim/f12026-car/F12026CarSim";
 
@@ -679,7 +679,7 @@ export const BUILT_IN_CAR_IDS: ReadonlySet<string> = new Set(BUILT_IN_CARS.map((
 /** Every car the game knows: its own, then those of the installed mod packages (refilled by `registerModCars`) */
 const ALL_CARS: CarDefinition[] = [...BUILT_IN_CARS];
 
-/** The cars this copy can drive: all of them on librecorsa.org, the LC25 in a clone of the repository, and mod cars */
+/** The cars this copy can drive: all of them on librecorsa.org, the LC26 and LC25 in `npm run dev`, and mod cars */
 const KNOWN_CARS: CarDefinition[] = ALL_CARS.filter((c) => c.mod || carListed(c.id));
 
 /** The cars this copy lists: the ones it can drive, less the previews (`CarDefinition.preview`) */
@@ -735,9 +735,11 @@ export const anyCarById = (id: CarId): CarDefinition | undefined => ALL_CARS.fin
 export const carById = (id: CarId): CarDefinition => {
   const car = BY_ID.get(id);
   if (car) return car;
-  // Typed ids make this a stale save or a removed car; say so rather than quietly driving another one
-  console.warn(`Unknown car "${id}", using ${CARS[0].id}`);
-  return CARS[0];
+  // Typed ids make this a stale save or a removed car; say so rather than quietly driving another one. A copy that lists
+  // no car (a clone without the hosted content) has none to offer: the registry's own entry, data only
+  const fallback = CARS[0] ?? ALL_CARS.find((c) => c.id === id) ?? ALL_CARS[0];
+  console.warn(`Unknown car "${id}", using ${fallback.id}`);
+  return fallback;
 };
 
 export const carQualityMeta = (car: Pick<CarDefinition, "quality">): CarQualityMeta => CAR_QUALITY_META[car.quality];
@@ -783,8 +785,8 @@ const carThumbDir = (id: CarId): string => {
 
 /**
  * The car browser's picture of a car (`npm run car-thumbs` renders them): beside a hosted car's files, so it goes up to
- * R2 with them (`npm run upload-hosted`), in the folder of the car's model; the repository's car (the LC25) has its
- * pictures in the repository. A copy without the file shows the card without a picture.
+ * R2 with them (`npm run upload-hosted`), in the folder of the car's model. A copy without the file shows the card
+ * without a picture.
  */
 export const carThumbUrl = (id: CarId): string => carById(id).thumbUrl ?? `${carThumbDir(id)}/thumb.webp`;
 
@@ -881,4 +883,4 @@ export const anyCarForVehicle = (vehicle: VehicleModelId): CarDefinition | undef
  * does: a race or a board that names the model gets one of the game's own cars
  */
 export const carForVehicle = (vehicle: VehicleModelId): CarDefinition =>
-  KNOWN_CARS.find((c) => c.physics === vehicle && !c.mod) ?? CARS[0];
+  KNOWN_CARS.find((c) => c.physics === vehicle && !c.mod) ?? CARS[0] ?? anyCarForVehicle(vehicle) ?? ALL_CARS[0];

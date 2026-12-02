@@ -987,6 +987,8 @@
     "noCircuitsTitle": "No circuits in this copy",
     "noCircuits": "The game's circuits are hosted on librecorsa.org, and this copy doesn't carry them. Play on the site instead.",
     "playOnSite": "Play on librecorsa.org",
+    "noCarsTitle": "No cars in this copy",
+    "noCars": "The game's cars are hosted on librecorsa.org, and this copy doesn't carry them. Play on the site instead.",
     "firstLoadFailedTitle": "The circuit didn't load",
     "firstLoadFailed": "Check your internet connection, then try again.",
     "retry": "Try again"

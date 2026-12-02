@@ -977,6 +977,8 @@
     "noCircuitsTitle": "Nenhuma pista nesta cópia",
     "noCircuits": "As pistas do jogo ficam hospedadas em librecorsa.org, e esta cópia não as inclui. Jogue no site.",
     "playOnSite": "Jogar em librecorsa.org",
+    "noCarsTitle": "Nenhum carro nesta cópia",
+    "noCars": "Os carros do jogo ficam hospedados em librecorsa.org, e esta cópia não os inclui. Jogue no site.",
     "firstLoadFailedTitle": "A pista não carregou",
     "firstLoadFailed": "Verifique sua conexão com a internet e tente de novo.",
     "retry": "Tentar de novo"

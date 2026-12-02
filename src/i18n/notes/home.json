@@ -1,4 +1,6 @@
 {
+  "hostedOnly.lead": "Home page and car list of a copy of the repository built without the hosted circuits and cars (developers see it, players don't). The title above it is the game's own (game.trackGate). Keep the circuit and car names.",
+  "hostedOnly.read": "Second line of that page. <site> links to librecorsa.org; <code> wraps the command npm run dev, which stays as written. README is the repository's readme file.",
   "notice.back": "Button on the page-not-found and error pages: back to the home page.",
   "hub.tabs.home": "Home page section: the overview with Drive and the current picks.",
   "hub.tabs.laps": "Home page section: online lap time boards.",

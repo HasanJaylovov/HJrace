@@ -44,8 +44,8 @@ check("The amg-gt3's picture is beside its model", carThumbUrl("amg-gt3") === "/
 
 const f1Cars = carsInClass("f1").map((c) => c.id);
 check(
-  "F1 class has the 2026 Prototype and F1 2007 where hosted content is on, and the 2025 Prototype everywhere",
-  f1Cars.join(",") === ["lc26", "lc25", "f1-2007"].filter((id) => id === "lc25" || carListed(id)).join(","),
+  "F1 class has the 2026 and 2025 Prototypes and F1 2007, where this copy lists them",
+  f1Cars.join(",") === ["lc26", "lc25", "f1-2007"].filter(carListed).join(","),
   f1Cars.join(", ")
 );
 

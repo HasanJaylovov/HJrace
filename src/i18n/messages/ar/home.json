@@ -1,4 +1,8 @@
 {
+  "hostedOnly": {
+    "lead": "حلبات LibreCorsa وسياراتها، ومنها RISE Motordrome ونموذجا LC26 وLC25، متاحة على librecorsa.org فقط: نسخة المستودع لا تتضمنها.",
+    "read": "العب اللعبة على <site>librecorsa.org</site>. وللعمل عليها، يشغّل <code>npm run dev</code> حلبة RISE Motordrome وسيارتي LC26 وLC25 مع جلب ملفاتها من هناك؛ وفي ملف README المزيد."
+  },
   "notice": {
     "back": "العودة إلى الرئيسية",
     "notFound": {

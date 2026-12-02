@@ -1,13 +1,14 @@
 /**
- * Puts RISE Motordrome and the LC26 Prototype, as librecorsa.org serves them, into the export the desktop app carries
- * (release-launcher.yml, before the export is packed), so a fresh install drives offline on its first start. The
- * launcher serves that export when it has no copy of its own (launcher/mirror.go), byte for byte.
+ * Puts RISE Motordrome and the LC26 and LC25 Prototypes, as librecorsa.org serves them, into the export the desktop app
+ * carries (release-launcher.yml, before the export is packed), so a fresh install drives offline on its first start.
+ * The launcher serves that export when it has no copy of its own (launcher/mirror.go), byte for byte.
  *
- * The files are the ones scripts/site/dev-content.json lists (the hosted-only RISE and LC26, which `npm run
+ * The files are the ones scripts/site/dev-content.json lists (the hosted-only RISE, LC26 and LC25, which `npm run
  * fetch-dev-content` fetches for the scripts); each is fetched again into out/, over any copy the build put there. Every
  * GLB must arrive sealed (docs/HOSTED-CONTENT.md), or this fails: a plain model in the app would be as easy to copy as
- * one from the site. The exception is a model made from a Creative Commons model (the LC26's body, RISE Motordrome's
- * trees), which must arrive plain: its licence doesn't allow sealing it (PLAIN_MODELS in scripts/lib/content-seal.mjs).
+ * one from the site. The exception is a model made from a Creative Commons model (the LC26's and LC25's bodies, RISE
+ * Motordrome's trees), which must arrive plain: its licence doesn't allow sealing it (PLAIN_MODELS in
+ * scripts/lib/content-seal.mjs).
  * With the content key at hand (LIBRECORSA_CONTENT_KEY, as the export's build has it) each sealed GLB must also open
  * with it, so the app never ships models its own build can't open.
  *

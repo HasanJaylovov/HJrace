@@ -8,7 +8,7 @@ import {
   createRacingLineMask,
   type RacingLineMask,
 } from "@/lib/render/asphalt-sheen";
-import type { RacingLineId, RunoffStyle } from "@/types/f1";
+import type { RacingLineId, RunoffStyle, TrackSamplePoint } from "@/types/f1";
 import { createGltfLoader } from "@/lib/render/gltf-loader";
 import { acquireKtx2Loader, ktx2Ready, releaseKtx2Loader } from "@/lib/render/ktx2";
 import { ktx2ModelUrl } from "@/lib/ktx2-models";
@@ -275,6 +275,8 @@ function loadTrackGlb(
   const noShadowMeshNames = new Set(noShadowMeshes);
   const noShadowMaterialNames = new Set(noShadowMaterials);
   if (!url || typeof window === "undefined" || typeof fetch === "undefined") {
+    // A circuit with no 3D model uses the procedural stand-in permanently: mark its track task ready at once
+    if (!url && typeof window !== "undefined") assetProgress.done("track");
     return;
   }
   // A newer circuit load (the simulator remounted on another track) supersedes this one: its late result must not
@@ -616,6 +618,174 @@ function createRunoffPatternTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+function createProceduralRunoffTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement("canvas");
+  canvas.width = 1024;
+  canvas.height = 1024;
+  const ctx = canvas.getContext("2d");
+  if (ctx) {
+    // Band 0 (u in [0, 0.5], left side with u swapped so texture is unmirrored): inner verge at x=512, outer border at x=0
+    // Band 1 (u in [0.5, 1], right side): inner verge at x=512, outer border at x=1024
+    for (let band = 0; band < 2; band++) {
+      const bx = band * 512;
+      ctx.fillStyle = "#353b45";
+      ctx.fillRect(bx, 0, 512, 1024);
+
+      // Subtle tarmac aggregate noise
+      for (let i = 0; i < 6000; i++) {
+        const x = bx + ((i * 7919) % 512);
+        const y = (i * 104729) % 1024;
+        const v = 46 + ((i * 31) % 24);
+        ctx.fillStyle = `rgb(${v},${v + 4},${v + 9})`;
+        ctx.fillRect(x, y, 2, 2);
+      }
+
+      if (band === 0) {
+        // Left side (u=0.496 inner -> u=0.004 outer)
+        ctx.fillStyle = "#e2e8f0";
+        ctx.fillRect(bx + 498, 0, 14, 1024);
+        ctx.fillStyle = "#262b33";
+        ctx.fillRect(bx + 460, 0, 38, 1024);
+        ctx.fillStyle = "#ccff00";
+        ctx.fillRect(bx + 450, 0, 10, 1024);
+        ctx.fillStyle = "#181c24";
+        ctx.fillRect(bx, 0, 62, 1024);
+        ctx.fillStyle = "#ff2a3c";
+        ctx.fillRect(bx + 52, 0, 10, 1024);
+      } else {
+        // Right side (u=0.504 inner -> u=0.996 outer)
+        ctx.fillStyle = "#e2e8f0";
+        ctx.fillRect(bx, 0, 14, 1024);
+        ctx.fillStyle = "#262b33";
+        ctx.fillRect(bx + 14, 0, 38, 1024);
+        ctx.fillStyle = "#ccff00";
+        ctx.fillRect(bx + 52, 0, 10, 1024);
+        ctx.fillStyle = "#181c24";
+        ctx.fillRect(bx + 450, 0, 62, 1024);
+        ctx.fillStyle = "#ff2a3c";
+        ctx.fillRect(bx + 450, 0, 10, 1024);
+      }
+
+      // Baked "LIBRECORSA.ORG" lettering painted directly into the runoff surface (unmirrored on both sides)
+      ctx.save();
+      ctx.translate(bx + 256, 512);
+      ctx.rotate(band === 0 ? Math.PI * 0.5 : -Math.PI * 0.5);
+      ctx.font = "900 84px system-ui, -apple-system, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = "rgba(248, 250, 252, 0.82)";
+      ctx.fillText("LIBRECORSA.ORG", 0, -28);
+      ctx.fillStyle = "rgba(204, 255, 0, 0.9)";
+      ctx.fillRect(-390, 24, 780, 10);
+      ctx.font = "700 32px system-ui, -apple-system, sans-serif";
+      ctx.fillStyle = "rgba(204, 255, 0, 0.85)";
+      ctx.fillText("FREE BROWSER RACING SIM  •  LIBRECORSA.ORG", 0, 62);
+      ctx.restore();
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 16;
+  return tex;
+}
+
+function createProceduralBoardTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement("canvas");
+  canvas.width = 2048;
+  canvas.height = 256;
+  const ctx = canvas.getContext("2d");
+  if (ctx) {
+    // Two contrasting panels tiled seamlessly along every perimeter barrier, ad-board and gantry
+    // Panel 1 (0..1024): charcoal + electric lime LIBRECORSA.ORG
+    ctx.fillStyle = "#11151d";
+    ctx.fillRect(0, 0, 1024, 256);
+    ctx.fillStyle = "#ccff00";
+    ctx.fillRect(0, 0, 1024, 18);
+    ctx.fillRect(0, 238, 1024, 18);
+    ctx.fillStyle = "#ff2a3c";
+    ctx.beginPath();
+    ctx.moveTo(0, 18);
+    ctx.lineTo(54, 18);
+    ctx.lineTo(26, 238);
+    ctx.lineTo(0, 238);
+    ctx.closePath();
+    ctx.fill();
+    const drawWordmark = (panelX: number, mainColor: string, orgColor: string) => {
+      ctx.font = "900 96px system-ui, -apple-system, sans-serif";
+      ctx.textBaseline = "middle";
+      const wMain = ctx.measureText("LIBRECORSA").width;
+      const wOrg = ctx.measureText(".ORG").width;
+      const startX = panelX + 540 - (wMain + wOrg) * 0.5;
+      ctx.textAlign = "left";
+      ctx.fillStyle = mainColor;
+      ctx.fillText("LIBRECORSA", startX, 132);
+      ctx.fillStyle = orgColor;
+      ctx.fillText(".ORG", startX + wMain, 132);
+    };
+    drawWordmark(0, "#f8fafc", "#ccff00");
+
+    // Panel 2 (1024..2048): crisp white + dark LIBRECORSA.ORG with red accent
+    ctx.fillStyle = "#f4f7fb";
+    ctx.fillRect(1024, 0, 1024, 256);
+    ctx.fillStyle = "#11151d";
+    ctx.fillRect(1024, 0, 1024, 18);
+    ctx.fillRect(1024, 238, 1024, 18);
+    ctx.fillStyle = "#ccff00";
+    ctx.beginPath();
+    ctx.moveTo(1024, 18);
+    ctx.lineTo(1078, 18);
+    ctx.lineTo(1050, 238);
+    ctx.lineTo(1024, 238);
+    ctx.closePath();
+    ctx.fill();
+    drawWordmark(1024, "#11151d", "#dc2626");
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.anisotropy = 16;
+  return tex;
+}
+
+function createProceduralGroundTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement("canvas");
+  canvas.width = 1024;
+  canvas.height = 1024;
+  const ctx = canvas.getContext("2d");
+  if (ctx) {
+    ctx.fillStyle = "#3a5232";
+    ctx.fillRect(0, 0, 1024, 1024);
+    // Mowed turf stripes
+    ctx.fillStyle = "rgba(255, 255, 255, 0.035)";
+    for (let x = 0; x < 1024; x += 64) ctx.fillRect(x, 0, 32, 1024);
+    // Fine turf grain
+    for (let i = 0; i < 16000; i++) {
+      const x = (i * 7919) % 1024;
+      const y = (i * 104729) % 1024;
+      const d = (i * 17) % 18;
+      ctx.fillStyle = `rgb(${50 + d},${74 + d},${42 + d})`;
+      ctx.fillRect(x, y, 2, 2);
+    }
+    // Baked proving-ground lawn stencil visible from aerial/helicopter views
+    ctx.font = "900 88px system-ui, -apple-system, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "rgba(236, 245, 228, 0.22)";
+    ctx.fillText("LIBRECORSA.ORG", 512, 340);
+    ctx.fillText("LIBRECORSA.ORG", 512, 720);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(14, 14);
+  tex.anisotropy = 8;
+  return tex;
+}
+
 function getRunoffAtlasUVRange(style: RunoffStyle): [number, number] {
   switch (style) {
     case "qatar_maroon":
@@ -682,6 +852,8 @@ export function buildCircuitScene(
 
   const samples = track.samples;
   const n = samples.length;
+  const proceduralOnly = !track.meshUrl;
+  const asphaltVRepeat = Math.max(30, Math.round(track.totalLengthM / 30));
 
   // ============================================================================
   // 1. FALLBACK ASPHALT TRACK RIBBON MESH (Active before the circuit GLB finishes loading)
@@ -708,7 +880,7 @@ export function buildCircuitScene(
     trackNormals.push(sample.normal.x, sample.normal.y, sample.normal.z);
     trackNormals.push(sample.normal.x, sample.normal.y, sample.normal.z);
 
-    const vCoord = (i / n) * 180;
+    const vCoord = (i / n) * asphaltVRepeat;
     trackUVs.push(0, vCoord);
     trackUVs.push(1, vCoord);
 
@@ -744,6 +916,63 @@ export function buildCircuitScene(
   trackMesh.receiveShadow = true;
   fallbackGroup.add(trackMesh);
 
+  // Chequered start/finish line painted across s = 0 on the stand-in road
+  if (n > 0) {
+    const sf = samples[0];
+    const sfCols = 14;
+    const sfRows = 2;
+    const sfLenM = 2.4;
+    const sfWidth = sf.width - 0.5;
+    const sfPositions: number[] = [];
+    const sfNormals: number[] = [];
+    const sfColors: number[] = [];
+    const sfIndices: number[] = [];
+    let sfVert = 0;
+    for (let r = 0; r < sfRows; r++) {
+      const l0 = -sfLenM * 0.5 + (r / sfRows) * sfLenM;
+      const l1 = -sfLenM * 0.5 + ((r + 1) / sfRows) * sfLenM;
+      for (let c = 0; c < sfCols; c++) {
+        const w0 = -sfWidth * 0.5 + (c / sfCols) * sfWidth;
+        const w1 = -sfWidth * 0.5 + ((c + 1) / sfCols) * sfWidth;
+        const shade = (r + c) % 2 === 0 ? 0.96 : 0.08;
+        const pt = (along: number, across: number) =>
+          sf.position
+            .clone()
+            .addScaledVector(sf.tangent, along)
+            .addScaledVector(sf.binormal, across)
+            .addScaledVector(sf.normal, 0.016);
+        const a = pt(l0, w0);
+        const b = pt(l0, w1);
+        const d = pt(l1, w0);
+        const e = pt(l1, w1);
+        sfPositions.push(a.x, a.y, a.z, b.x, b.y, b.z, d.x, d.y, d.z, e.x, e.y, e.z);
+        for (let k = 0; k < 4; k++) {
+          sfNormals.push(sf.normal.x, sf.normal.y, sf.normal.z);
+          sfColors.push(shade, shade, shade);
+        }
+        sfIndices.push(sfVert, sfVert + 1, sfVert + 2, sfVert + 1, sfVert + 3, sfVert + 2);
+        sfVert += 4;
+      }
+    }
+    const sfGeom = new THREE.BufferGeometry();
+    sfGeom.setAttribute("position", new THREE.Float32BufferAttribute(sfPositions, 3));
+    sfGeom.setAttribute("normal", new THREE.Float32BufferAttribute(sfNormals, 3));
+    sfGeom.setAttribute("color", new THREE.Float32BufferAttribute(sfColors, 3));
+    sfGeom.setIndex(sfIndices);
+    const sfMesh = new THREE.Mesh(
+      sfGeom,
+      new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        roughness: 0.55,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2,
+      })
+    );
+    sfMesh.receiveShadow = true;
+    fallbackGroup.add(sfMesh);
+  }
+
   // ============================================================================
   // 2. FALLBACK RUNOFF APRONS & KERBS
   // ============================================================================
@@ -763,19 +992,32 @@ export function buildCircuitScene(
 
   const runoffWidth = 12.5;
   const kerbWidth = 1.45;
+  const runoffVRepeat = proceduralOnly ? Math.max(20, Math.round(track.totalLengthM / 36)) : 160;
+  const wallOuterAt = (s: TrackSamplePoint, side: number): number => {
+    const hw = s.width * 0.5;
+    if (!proceduralOnly) return hw + runoffWidth;
+    const w = side === -1 ? s.wallLeftM : s.wallRightM;
+    return w !== undefined && Number.isFinite(w) && w > hw + 1 ? w : hw + runoffWidth;
+  };
 
   for (let i = 0; i < n; i++) {
     const s0 = samples[i];
     const s1 = samples[(i + 1) % n];
 
-    const [uIn, uOut] = getRunoffAtlasUVRange(s0.runoffStyle);
-
-    const v0 = (i / n) * 160;
-    const v1 = ((i + 1) / n) * 160;
+    const v0 = (i / n) * runoffVRepeat;
+    const v1 = ((i + 1) / n) * runoffVRepeat;
 
     for (const side of [-1, 1]) {
       const hw0 = s0.width * 0.5;
       const hw1 = s1.width * 0.5;
+      const out0 = wallOuterAt(s0, side);
+      const out1 = wallOuterAt(s1, side);
+
+      const [uIn, uOut] = proceduralOnly
+        ? side === -1
+          ? ([0.496, 0.004] as const)
+          : ([0.504, 0.996] as const)
+        : getRunoffAtlasUVRange(s0.runoffStyle);
 
       const p0Inner = s0.position
         .clone()
@@ -783,7 +1025,7 @@ export function buildCircuitScene(
         .addScaledVector(s0.normal, -0.01);
       const p0Outer = s0.position
         .clone()
-        .addScaledVector(s0.binormal, side * (hw0 + runoffWidth))
+        .addScaledVector(s0.binormal, side * out0)
         .addScaledVector(s0.normal, -0.04);
       const p1Inner = s1.position
         .clone()
@@ -791,7 +1033,7 @@ export function buildCircuitScene(
         .addScaledVector(s1.normal, -0.01);
       const p1Outer = s1.position
         .clone()
-        .addScaledVector(s1.binormal, side * (hw1 + runoffWidth))
+        .addScaledVector(s1.binormal, side * out1)
         .addScaledVector(s1.normal, -0.04);
 
       runoffPositions.push(
@@ -819,11 +1061,13 @@ export function buildCircuitScene(
 
       const hasKerb = side === -1 ? s0.kerbLeft : s0.kerbRight;
       if (hasKerb) {
-        const mod3 = i % 3;
-        const kCol =
-          mod3 === 0
+        const kCol = proceduralOnly
+          ? Math.floor(i / 2) % 2 === 0
+            ? new THREE.Color(0xdc2626)
+            : new THREE.Color(0xf8fafc)
+          : i % 3 === 0
             ? new THREE.Color(0x00a3e0)
-            : mod3 === 1
+            : i % 3 === 1
               ? new THREE.Color(0xfad201)
               : new THREE.Color(0x16a34a);
 
@@ -887,7 +1131,7 @@ export function buildCircuitScene(
   const runoffMesh = new THREE.Mesh(
     runoffGeom,
     new THREE.MeshStandardMaterial({
-      map: createRunoffPatternTexture(),
+      map: proceduralOnly ? createProceduralRunoffTexture() : createRunoffPatternTexture(),
       vertexColors: false,
       roughness: 0.62,
       metalness: 0.04,
@@ -920,6 +1164,184 @@ export function buildCircuitScene(
   );
   applyTracksideWetness(kerbMesh.material, false, "paint");
   fallbackGroup.add(kerbMesh);
+
+  // For circuits that have no 3D model, build the proving-ground turf and a single merged mesh of baked
+  // librecorsa.org perimeter barriers, trackside hoarding boards and overhead gantries.
+  if (proceduralOnly && n > 0) {
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minZ = Infinity;
+    let maxZ = -Infinity;
+    let minY = Infinity;
+    for (const s of samples) {
+      if (s.position.x < minX) minX = s.position.x;
+      if (s.position.x > maxX) maxX = s.position.x;
+      if (s.position.z < minZ) minZ = s.position.z;
+      if (s.position.z > maxZ) maxZ = s.position.z;
+      if (s.position.y < minY) minY = s.position.y;
+    }
+    const groundSpan = Math.max(maxX - minX, maxZ - minZ) + 1600;
+    const groundGeom = new THREE.PlaneGeometry(groundSpan, groundSpan);
+    groundGeom.rotateX(-Math.PI * 0.5);
+    const groundMesh = new THREE.Mesh(
+      groundGeom,
+      new THREE.MeshStandardMaterial({
+        map: createProceduralGroundTexture(),
+        roughness: 0.95,
+        metalness: 0,
+      })
+    );
+    groundMesh.position.set((minX + maxX) * 0.5, minY - 0.14, (minZ + maxZ) * 0.5);
+    groundMesh.receiveShadow = true;
+    fallbackGroup.add(groundMesh);
+
+    const bPositions: number[] = [];
+    const bNormals: number[] = [];
+    const bUVs: number[] = [];
+    const bIndices: number[] = [];
+    let bVert = 0;
+
+    const pushQuad = (
+      a: THREE.Vector3,
+      b: THREE.Vector3,
+      c: THREE.Vector3,
+      d: THREE.Vector3,
+      norm: THREE.Vector3,
+      u0: number,
+      u1: number,
+      v0: number,
+      v1: number
+    ) => {
+      bPositions.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z, d.x, d.y, d.z);
+      for (let k = 0; k < 4; k++) bNormals.push(norm.x, norm.y, norm.z);
+      bUVs.push(u0, v0, u1, v0, u0, v1, u1, v1);
+      bIndices.push(bVert, bVert + 1, bVert + 2, bVert + 1, bVert + 3, bVert + 2);
+      bVert += 4;
+    };
+
+    // Continuous perimeter barriers + taller integrated ad-boards on straights and outer bends
+    const panelCycleM = 28;
+    for (let i = 0; i < n; i++) {
+      const s0 = samples[i];
+      const s1 = samples[(i + 1) % n];
+      const dist0 = s0.s;
+      const dist1 = i + 1 < n ? s1.s : track.totalLengthM;
+      for (const side of [-1, 1]) {
+        const out0 = wallOuterAt(s0, side);
+        const out1 = wallOuterAt(s1, side);
+        const isOutsideCorner = (side === -1 && s0.curvature > 0.004) || (side === 1 && s0.curvature < -0.004);
+        const isStraightBoard = Math.abs(s0.curvature) < 0.002 && Math.floor(dist0 / 35) % 2 === 0;
+        const h = isOutsideCorner || isStraightBoard ? 2.1 : 1.35;
+
+        const bot0 = s0.position.clone().addScaledVector(s0.binormal, side * out0).addScaledVector(s0.normal, -0.05);
+        const bot1 = s1.position.clone().addScaledVector(s1.binormal, side * out1).addScaledVector(s1.normal, -0.05);
+        const top0 = bot0.clone().addScaledVector(s0.normal, h);
+        const top1 = bot1.clone().addScaledVector(s1.normal, h);
+        const inward = s0.binormal.clone().multiplyScalar(-side);
+
+        // Left wall (side = -1): +s reads left-to-right; right wall (side = +1): -s reads left-to-right
+        if (side === -1) {
+          pushQuad(bot0, bot1, top0, top1, inward, dist0 / panelCycleM, dist1 / panelCycleM, 0, 1);
+        } else {
+          pushQuad(bot1, bot0, top1, top0, inward, -dist1 / panelCycleM, -dist0 / panelCycleM, 0, 1);
+        }
+      }
+    }
+
+    // Overhead gantries / ad-bridges merged into the same baked board mesh (start gantry + two mid-lap bridges)
+    const poleSlot = track.spawnGrid[0];
+    const startGantryS =
+      poleSlot && Number.isFinite(poleSlot.s) && poleSlot.s > 0 && poleSlot.s < track.totalLengthM * 0.5
+        ? (poleSlot.s + 26) % track.totalLengthM
+        : 14;
+    const bridgeDistances = [startGantryS + 0.85, track.totalLengthM * 0.42, track.totalLengthM * 0.72];
+    for (const bs of bridgeDistances) {
+      const sp = track.getSampleAtDistance(bs);
+      const spanHalf = sp.width * 0.5 + 4.2;
+      const yBot = 5.4;
+      const yTop = 7.2;
+      const depth = 1.2;
+      const fwd = sp.tangent.clone().normalize();
+      const right = sp.binormal.clone().normalize();
+      const up = sp.normal.clone().normalize();
+      const basePt = (across: number, along: number, height: number) =>
+        sp.position
+          .clone()
+          .addScaledVector(right, across)
+          .addScaledVector(fwd, along)
+          .addScaledVector(up, height);
+
+      // Front face (facing oncoming traffic: -fwd) reads left-to-right from -spanHalf to +spanHalf
+      pushQuad(
+        basePt(-spanHalf, -depth * 0.5, yBot),
+        basePt(spanHalf, -depth * 0.5, yBot),
+        basePt(-spanHalf, -depth * 0.5, yTop),
+        basePt(spanHalf, -depth * 0.5, yTop),
+        fwd.clone().negate(),
+        0,
+        1,
+        0,
+        1
+      );
+      // Back face (+fwd) reads left-to-right from +spanHalf to -spanHalf
+      pushQuad(
+        basePt(spanHalf, depth * 0.5, yBot),
+        basePt(-spanHalf, depth * 0.5, yBot),
+        basePt(spanHalf, depth * 0.5, yTop),
+        basePt(-spanHalf, depth * 0.5, yTop),
+        fwd,
+        0,
+        1,
+        0,
+        1
+      );
+      // Support pillars outside the track edges
+      const pillarW = 0.7;
+      for (const side of [-1, 1]) {
+        const px = side * (spanHalf - pillarW * 0.5);
+        pushQuad(
+          basePt(px - side * pillarW * 0.5, -depth * 0.5, -0.1),
+          basePt(px - side * pillarW * 0.5, depth * 0.5, -0.1),
+          basePt(px - side * pillarW * 0.5, -depth * 0.5, yTop),
+          basePt(px - side * pillarW * 0.5, depth * 0.5, yTop),
+          right.clone().multiplyScalar(-side),
+          0,
+          0.08,
+          0,
+          1
+        );
+        pushQuad(
+          basePt(px - pillarW * 0.5, -depth * 0.5, -0.1),
+          basePt(px + pillarW * 0.5, -depth * 0.5, -0.1),
+          basePt(px - pillarW * 0.5, -depth * 0.5, yTop),
+          basePt(px + pillarW * 0.5, -depth * 0.5, yTop),
+          fwd.clone().negate(),
+          0,
+          0.08,
+          0,
+          1
+        );
+      }
+    }
+
+    const boardGeom = new THREE.BufferGeometry();
+    boardGeom.setAttribute("position", new THREE.Float32BufferAttribute(bPositions, 3));
+    boardGeom.setAttribute("normal", new THREE.Float32BufferAttribute(bNormals, 3));
+    boardGeom.setAttribute("uv", new THREE.Float32BufferAttribute(bUVs, 2));
+    boardGeom.setIndex(bIndices);
+    const boardMesh = new THREE.Mesh(
+      boardGeom,
+      new THREE.MeshStandardMaterial({
+        map: createProceduralBoardTexture(),
+        roughness: 0.48,
+        metalness: 0.06,
+        side: THREE.DoubleSide,
+      })
+    );
+    boardMesh.name = "ProceduralBoards";
+    boardMesh.receiveShadow = true;
+    fallbackGroup.add(boardMesh);
+  }
 
   // ============================================================================
   // 3. DYNAMIC 3D DASHED RACING & BRAKING LINE (Along exact fast_lane.ai coordinates)

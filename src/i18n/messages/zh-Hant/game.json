@@ -977,6 +977,8 @@
     "noCircuitsTitle": "此副本中沒有賽道",
     "noCircuits": "遊戲的賽道託管在 librecorsa.org 上，此副本並未包含。請在網站上遊玩。",
     "playOnSite": "在 librecorsa.org 上遊玩",
+    "noCarsTitle": "此副本中沒有車輛",
+    "noCars": "遊戲的車輛託管在 librecorsa.org 上，此副本並未包含。請在網站上遊玩。",
     "firstLoadFailedTitle": "賽道未能載入",
     "firstLoadFailed": "請檢查網路連線，然後重試。",
     "retry": "重試"
