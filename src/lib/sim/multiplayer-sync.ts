@@ -172,6 +172,12 @@ export interface InterpolatedPeerState {
    * the road). Absent (remote players, the ghost): the wheels stay on the car frame's origin plane.
    */
   wheels?: { tyres?: readonly TyreVisualState[]; ground: GroundQuery | null };
+  /**
+   * From the AI field, per wheel (FR, FL, RR, RL), for the track's state map (render/track-state-map.ts): the skid
+   * mark the tyre lays (0..1, `tyreMarkLevel`) and what it stands on (`wheelSurfaceCode`, -1 off the ground). Visual
+   * only. Absent (remote players, replays): the map works it out from the pose.
+   */
+  wheelFx?: { mark: [number, number, number, number]; surface: [number, number, number, number] };
 }
 
 export interface PeerNetStats {

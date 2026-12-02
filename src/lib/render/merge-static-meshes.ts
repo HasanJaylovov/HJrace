@@ -233,3 +233,79 @@ export function mergeStaticMeshesByMaterial(root: THREE.Object3D, options: Merge
 
   return saved;
 }
+
+/**
+ * Draws meshes that share one material but move apart (the player's suspension arms, each turned every frame) as one
+ * skinned mesh under `parent`: one bone per part follows the part (whatever moves the parts keeps moving them), and the
+ * parts stay in the scene drawn by no camera (their layers cleared). One draw instead of one per part, in the view and the
+ * mirrors; three's skinning carries each part's motion into the velocity pass. Null (nothing changed) when the parts
+ * don't share a material and attribute layout, or there are fewer than two.
+ */
+export function skinMovingParts(parent: THREE.Object3D, parts: THREE.Mesh[], name: string, createdGeometries?: THREE.BufferGeometry[]): THREE.SkinnedMesh | null {
+  if (parts.length < 2) return null;
+  const material = parts[0].material;
+  if (Array.isArray(material)) return null;
+  const signature = attributeSignature(parts[0].geometry);
+  const indexed = parts[0].geometry.index !== null;
+  for (const p of parts) {
+    const m = p as THREE.Mesh & { isSkinnedMesh?: boolean; isInstancedMesh?: boolean };
+    if (m.isSkinnedMesh || m.isInstancedMesh || p.material !== material || Object.keys(p.geometry.morphAttributes).length) return null;
+    if (attributeSignature(p.geometry) !== signature || (p.geometry.index !== null) !== indexed || !hasFullDrawRange(p.geometry)) return null;
+  }
+  if (signature === null) return null;
+  parent.updateWorldMatrix(true, true);
+  const parentInverse = parent.matrixWorld.clone().invert();
+  const baked = parts.map((p, bone) => {
+    const g = bakeGeometry(p.geometry, parentInverse.clone().multiply(p.matrixWorld), false);
+    const n = g.attributes.position.count;
+    const skinIndex = new Uint16Array(n * 4);
+    const skinWeight = new Float32Array(n * 4);
+    for (let i = 0; i < n; i++) {
+      skinIndex[i * 4] = bone;
+      skinWeight[i * 4] = 1;
+    }
+    g.setAttribute("skinIndex", new THREE.Uint16BufferAttribute(skinIndex, 4));
+    g.setAttribute("skinWeight", new THREE.Float32BufferAttribute(skinWeight, 4));
+    return g;
+  });
+  const merged = mergeGeometries(baked, false);
+  for (const g of baked) g.dispose();
+  if (!merged) return null;
+  const mesh = new THREE.SkinnedMesh(merged, material);
+  mesh.name = name;
+  mesh.castShadow = parts[0].castShadow;
+  mesh.receiveShadow = parts[0].receiveShadow;
+  mesh.layers.mask = parts[0].layers.mask;
+  parent.add(mesh);
+  // The bones hold each part's pose in the mesh's own space (detached bind, identity bind matrix), not the world's:
+  // three's velocity pass skins the previous position with the previous bones and the current bind matrices, then
+  // applies the previous model matrix, so world-space bones would put the previous position a frame of the car's
+  // travel off. Posed after the scene's matrix update reaches the mesh (added last under `parent`: after its parts)
+  const bones = parts.map(() => {
+    const bone = new THREE.Bone();
+    bone.matrixAutoUpdate = false;
+    bone.matrixWorldAutoUpdate = false;
+    return bone;
+  });
+  const inverses = parts.map((p) => parentInverse.clone().multiply(p.matrixWorld).invert());
+  mesh.bindMode = THREE.DetachedBindMode;
+  mesh.bind(new THREE.Skeleton(bones, inverses), new THREE.Matrix4());
+  const meshInverse = new THREE.Matrix4();
+  const pose = (): void => {
+    meshInverse.copy(mesh.matrixWorld).invert();
+    for (let i = 0; i < parts.length; i++) bones[i].matrixWorld.multiplyMatrices(meshInverse, parts[i].matrixWorld);
+  };
+  const ownUpdate = mesh.updateMatrixWorld.bind(mesh);
+  mesh.updateMatrixWorld = (force?: boolean): void => {
+    ownUpdate(force);
+    pose();
+  };
+  mesh.updateMatrixWorld(true);
+  // In the mesh's own space, with room for the parts' travel
+  merged.computeBoundingSphere();
+  mesh.boundingSphere = merged.boundingSphere!.clone();
+  mesh.boundingSphere.radius += 0.3;
+  for (const p of parts) p.layers.disableAll();
+  createdGeometries?.push(merged);
+  return mesh;
+}

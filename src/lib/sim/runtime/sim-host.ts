@@ -13,7 +13,7 @@ import type { SimulatorCar } from "../simulator-car";
 import type { CarSimProfile } from "../f12026-car/F12026CarSim";
 import { trackColliderData } from "../track-colliders";
 import { createRemoteCar, type RemoteCar } from "./remote-car";
-import type { RaceCommand, SimCommand, SimEvent } from "./sim-protocol";
+import { commandTransfer, eventTransfer, type RaceCommand, type SimCommand, type SimEvent } from "./sim-protocol";
 import { SimRuntime } from "./sim-runtime";
 
 export interface SimTransport {
@@ -66,6 +66,8 @@ export interface SimRaceLink {
 }
 
 const pageWallNowMs = () => performance.timeOrigin + performance.now();
+/** AI pose arrays go back to the simulation this many at a time: one small message every few field steps */
+const RECYCLE_BATCH = 4;
 
 /**
  * `wallNowMs`: the time the frame is drawn for, on the clock the transport's simulation stamps its states with (the
@@ -77,11 +79,22 @@ export function createSimHost(transport: SimTransport, wallNowMs: () => number =
   let trackSent = false;
   const sentRoots = new WeakSet<THREE.Object3D>();
   const raceListeners = new Set<(event: SimEvent) => void>();
+  /** AI pose arrays read since the last went back to the simulation: they go back a few at a time (`recycle`) */
+  let readPoses: Float64Array[] = [];
   const unlisten = transport.listen((event) => {
     // An event about a car that has since been replaced is dropped
     if ((event.type === "ready" || event.type === "state" || event.type === "race") && event.car !== carNumber) return;
     if (event.type !== "race") current?.receive(event);
     if (event.type === "state" || event.type === "race" || event.type === "error") for (const listener of raceListeners) listener(event);
+    // Every listener has copied what it keeps of the poses (`FieldPeers.apply`): the array goes back to be packed again
+    if (event.type === "state" && event.field) {
+      readPoses.push(event.field.poses);
+      if (readPoses.length >= RECYCLE_BATCH) {
+        const poses = readPoses;
+        readPoses = [];
+        transport.post({ type: "recycle", poses });
+      }
+    }
   });
   return {
     adopt(twin, vehicle, trackRoot, bodyPlan, profile) {
@@ -161,19 +174,24 @@ export function createSimHost(transport: SimTransport, wallNowMs: () => number =
 
 /**
  * A simulation in this thread behind the same messages as the worker's: every command and event is cloned as
- * `postMessage` clones it, so anything that would not cross to a worker fails here too. `advance` is its clock.
+ * `postMessage` clones it, transfer list included (what is transferred is unusable on the sending side after, as it
+ * is across a worker), so anything that would not cross to a worker fails here too. `advance` is its clock.
  */
 export function loopbackTransport(): { transport: SimTransport; runtime: SimRuntime; advance(dtS: number): void; wallNowMs(): number } {
   const listeners = new Set<(event: SimEvent) => void>();
   let wallMs = 0;
   const runtime = new SimRuntime((event) => {
     if (event.type === "state") event.wallMs = wallMs;
-    const sent = structuredClone(event);
+    const transfer = eventTransfer(event);
+    const sent = transfer ? structuredClone(event, { transfer }) : structuredClone(event);
     for (const listener of listeners) listener(sent);
   });
   return {
     transport: {
-      post: (command) => runtime.handle(structuredClone(command)),
+      post: (command) => {
+        const transfer = commandTransfer(command);
+        runtime.handle(transfer ? structuredClone(command, { transfer }) : structuredClone(command));
+      },
       listen: (listener) => {
         listeners.add(listener);
         return () => listeners.delete(listener);

@@ -340,12 +340,18 @@
       "skipTrack": "Saltar tema",
       "nowPlaying": "{title}, {composer}",
       "enterVr": "Entrar en VR",
+      "fullScreen": "Pantalla completa",
+      "leaveFullScreen": "Salir de pantalla completa",
+      "fullScreenEsc": "Esc sigue pausando; mantén Esc para salir de la pantalla completa",
       "recentreTilt": "Recentrar inclinación",
       "recentreTiltHint": "Sujeta la pantalla como al conducir y toca",
       "recentred": "Guardada como posición recta",
       "noTilt": "Sin lectura de inclinación. Revisa el acceso al movimiento",
       "settings": "Ajustes",
-      "mainMenu": "Menú principal"
+      "mainMenu": "Menú principal",
+      "switchToUltra": "Cambiar a Ultra ahora",
+      "leaveUltra": "Salir de Ultra ahora",
+      "switchRestarts": "La sesión se reinicia"
     },
     "prompts": {
       "move": "Mover",
@@ -689,6 +695,27 @@
       "switchCar": "Cambiar auto",
       "freeCamKey": "Cámara libre",
       "flashback": "Flashback"
+    },
+    "clip": {
+      "button": "Exportar clip",
+      "buttonTitle": "Guardar la repetición hasta aquí como video",
+      "title": "Exportar clip",
+      "intro": "Un video de la repetición hasta donde está en pausa, desde la cámara que estás viendo. Solo la imagen, sin sonido.",
+      "length": "Duración del clip",
+      "seconds": "{seconds} s",
+      "quality": "{height}p · {fps} fps · {container}",
+      "export": "Exportar",
+      "recording": "Grabando",
+      "finishing": "Terminando el archivo",
+      "recordingNote": "La repetición avanza fotograma a fotograma mientras graba, así que puede tardar más que el clip.",
+      "ready": "El clip está listo ({size} MB).",
+      "share": "Compartir",
+      "shareTitle": "Repetición de LibreCorsa",
+      "save": "Guardar",
+      "stopped": "La grabación se detuvo antes del final: se cerró la repetición o se pausó el juego. No se guardó nada.",
+      "failed": "Este navegador no pudo grabar el clip. No se guardó nada.",
+      "cancel": "Cancelar",
+      "close": "Cerrar"
     }
   },
   "timingPanels": {

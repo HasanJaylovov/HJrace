@@ -321,6 +321,7 @@
     "headlights": "開啟／關閉頭燈",
     "headlightFlash": "閃爍頭燈（按住）",
     "pitLimiter": "維修區限速器",
+    "tearOff": "撕下護目鏡保護膜",
     "driveMode": "下一個駕駛模式（油電 / 電動）"
   },
   "padActions": {
@@ -348,6 +349,7 @@
     "headlights": "頭燈（輕按：閃燈，長按：開／關）",
     "headlightFlash": "閃爍頭燈（按住）",
     "pitLimiter": "維修區限速器",
+    "tearOff": "撕下護目鏡保護膜",
     "driveMode": "下一個駕駛模式（油電 / 電動）"
   },
   "pedals": {
@@ -948,6 +950,11 @@
     "restartMulligan": "{count, plural, other {將使用一次重賽機會：剩 # 次}}",
     "carAutoSwitched": "已切換至 {car}：大廳已鎖定為 {rule}",
     "carBlockedByLobby": "在此大廳期間車輛已鎖定為 {rule}",
+    "webgpuFallback": "極致無法在此啟動 WebGPU，暫時改用高畫質",
+    "webgpuFirefox": "極致的 WebGPU 尚無法在 Firefox 上執行，因此改用高畫質",
+    "preparingLights": "正在為新的天候準備燈光…",
+    "preparingCar": "正在準備賽車…",
+    "preparingGraphics": "正在準備新的畫面設定…",
     "fixedWeekly": "每週挑戰固定",
     "fixedTrial": "此計時賽固定",
     "setupFixedWeekly": "每週挑戰使用車輛原廠調校。離開挑戰後再套用此調校",

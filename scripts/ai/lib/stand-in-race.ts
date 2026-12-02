@@ -24,6 +24,7 @@ import { getActiveTrackData, setActiveTrack, type AiPlanCheck, type BuiltTrackDa
 import { vehicleModelSpec } from '../../../src/lib/cars/vehicle-models';
 import type { VehicleModelId } from '../../../src/types/f1';
 import { F12026CarSim } from '../../../src/lib/sim/f12026-car/F12026CarSim';
+import { AI_LITE_LEVERS } from '../../../src/lib/sim/f12026-car/VehiclePhysics';
 import { createAmgGt3Sim } from '../../../src/lib/sim/gt3/AmgGt3Sim';
 import { AiOpponentField, aiDriversFor, type FieldIncident, type RacecraftParams } from '../../../src/lib/sim/ai-opponents';
 import { judgeContact } from '../../../src/lib/sim/race-incidents';
@@ -56,6 +57,8 @@ export interface StandInRaceOptions {
    * in one tree, e.g. `{ gt3: { liana: { ok: true, maxGrip: 1.08, ... } } }`
    */
   plans?: Record<string, Record<string, AiPlanCheck>>;
+  /** The AI-lite physics levers to race with over the defaults (`AI_LITE_LEVERS`): a physics A/B in one tree */
+  levers?: Partial<typeof AI_LITE_LEVERS>;
 }
 
 /** One kind of contact, counted once per pair per second */
@@ -207,6 +210,7 @@ export function runStandInRace(
   onStep?: (field: AiOpponentField, timeS: number) => void
 ): StandInRaceResult {
   const raw = JSON.parse(readFileSync(`public/tracks/${o.trackId}/track_data.json`, 'utf8')) as RawTrackJson;
+  if (o.levers) Object.assign(AI_LITE_LEVERS, o.levers);
   if (o.plans) {
     const meta = raw.metadata as RawTrackJson['metadata'] & TrackMetaExtras;
     const byLine = (meta.aiPlansByLine ??= {}) as Record<string, Record<string, AiPlanCheck>>;

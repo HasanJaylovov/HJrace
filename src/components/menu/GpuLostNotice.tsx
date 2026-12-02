@@ -36,6 +36,7 @@ export function GpuLostNotice({ kind, canLower, onLower, onRetry, onReloadPage }
   const titleId = useId();
   const bodyId = useId();
   const tx = useTranslations("menu.gpuLost");
+  const ta = useTranslations("menu.browserAdvice");
   const copy = {
     lost: { title: tx("lostTitle"), body: canLower ? tx("lostBodyLower") : tx("lostBody") },
     background: { title: tx("backgroundTitle"), body: tx("backgroundBody") },
@@ -84,6 +85,13 @@ export function GpuLostNotice({ kind, canLower, onLower, onRetry, onReloadPage }
               <p id={bodyId} className="lc-body m-0">
                 {copy.body}
               </p>
+              {kind === "unavailable" ? (
+                // Where the switch is (Chrome 137 and later give a page no WebGL at all with graphics acceleration off)
+                <ul className="m-0 flex list-none flex-col gap-1.5 p-0 text-[13px] leading-snug text-lc-fog">
+                  <li>{ta("softwareChromium", { chrome: "chrome://settings/system", edge: "edge://settings/system" })}</li>
+                  <li>{ta("softwareFirefox", { firefox: "about:preferences", support: "about:support" })}</li>
+                </ul>
+              ) : null}
             </div>
           </div>
           <div className="flex flex-wrap items-center justify-end gap-2.5">

@@ -130,6 +130,7 @@ const MEMBERS: Record<keyof SimulatorCar, MemberKind> = {
   getLiveTunerState: "localCall",
   aiPlanGrip: "localCall",
   aiTyreGrip: "localCall",
+  aiPlayerGap: "localCall",
   aiBaseSpeedProfile: "localCall",
   createAiPeerCar: "localCall",
 

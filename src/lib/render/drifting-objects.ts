@@ -1,4 +1,6 @@
 import * as THREE from "three";
+import { markMovesVertices } from "./depth-prepass";
+import { applyNodePatch, carryNodePatches, widenAttributeForNodes } from "./node-patches";
 import { patchShader } from "./shader-patch";
 
 /**
@@ -126,6 +128,7 @@ export function attachDriftingObjects(root: THREE.Object3D): DriftingObjects | n
         const defines = (mat as THREE.MeshStandardMaterial).defines;
         if (defines) (m as THREE.MeshStandardMaterial).defines = { ...defines };
         m.userData = { ...mat.userData };
+        carryNodePatches(mat, m);
       }
       m.onBeforeCompile = (shader, renderer) => {
         prev.call(m, shader, renderer);
@@ -133,11 +136,14 @@ export function attachDriftingObjects(root: THREE.Object3D): DriftingObjects | n
         shader.vertexShader = patchShader(shader.vertexShader, VERTEX_PATCHES, "drifting-objects");
       };
       m.customProgramCacheKey = () => `${prevKey}|drift-v1`;
+      markMovesVertices(m);
       m.needsUpdate = true;
+      applyNodePatch("drifting-objects", m, offsets, DRIFT_SLOTS);
       return m;
     };
     mesh.material = Array.isArray(mesh.material) ? mesh.material.map(own) : own(mesh.material);
     mesh.frustumCulled = false;
+    widenAttributeForNodes(mesh.geometry, "_drift");
     mesh.castShadow = false;
   }
 

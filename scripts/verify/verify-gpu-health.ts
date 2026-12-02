@@ -8,6 +8,12 @@
  *   npx tsx scripts/verify/verify-gpu-health.ts
  */
 import {
+  clearWebGPUFailure,
+  readWebGPUFailure,
+  recordWebGPUFailure,
+  takeWebGPUFailureNotice,
+  WEBGPU_FAIL_KEY,
+  WEBGPU_FAIL_MEMORY_MS,
   classifyRenderer,
   GPU_LOSS_KEY,
   GPU_NAME_KEY,
@@ -26,8 +32,10 @@ import {
   weakGpuStartOpen,
   type KeyValueStore,
 } from "../../src/lib/render/gpu-health";
-import { gpuFinished, partsByNewKeys, slicesByBytes, textureBytes } from "../../src/lib/render/gpu-pace";
+import { biggestFirst, gpuFinished, nextRunBytes, partsByNewKeys, runEnd, slicesByBytes, textureBytes, texturesOf } from "../../src/lib/render/gpu-pace";
+import { liveryAtlasSize, setLiveryAtlasCap } from "../../src/lib/render/livery-atlas-size";
 import { MultiplayerSyncManager, type NetworkVehiclePacket } from "../../src/lib/sim/multiplayer-sync";
+import { adviceOpen, integratedGpu, laptopFromBattery, LOW_FPS, LOW_FPS_WINDOW_MS, LowFpsWatch, markAdviceSaid } from "../../src/lib/render/browser-advice";
 
 let failed = 0;
 function check(name: string, ok: boolean, detail = ""): void {
@@ -148,7 +156,8 @@ const T0 = 1_800_000_000_000;
   check("weak start: a preset the player changed is kept", !takeWeakGpuStart(picked, "weak", { ...desktopDefault, quality: "low" }, false));
   check("weak start: …and the look is spent", !weakGpuStartOpen(picked));
   check("weak start: a changed resolution is kept", !takeWeakGpuStart(new MapStore(), "weak", { ...desktopDefault, renderScale: 0.75 }, false));
-  check("weak start: automatic quality already on is kept", !takeWeakGpuStart(new MapStore(), "weak", { ...desktopDefault, autoQuality: true }, false));
+  // Automatic quality is on by default since 30 Nov 2026: it no longer tells a default save from a chosen one
+  check("weak start: automatic quality on (the new default) still switches", takeWeakGpuStart(new MapStore(), "weak", { ...desktopDefault, autoQuality: true }, false));
   check("weak start: no storage, no switch (it could not be kept)", !takeWeakGpuStart(null, "weak", desktopDefault, false) && !weakGpuStartOpen(null));
 }
 {
@@ -276,6 +285,40 @@ const T0 = 1_800_000_000_000;
   check("runs stay within the budget", JSON.stringify(runs) === JSON.stringify([[40, 40], [40], [200], [10, 10]]), JSON.stringify(runs));
   check("every item once, in order", runs.flat().join() === sizes.join());
   check("nothing to cut: no runs", slicesByBytes([], (b: number) => b, 100).length === 0);
+  check("biggest first, equal ones in their order", JSON.stringify(biggestFirst(["a", "bb", "c", "ddd", "e"], (x) => x.length)) === JSON.stringify(["ddd", "bb", "a", "c", "e"]));
+  check("…cut into runs, the big one alone", JSON.stringify(slicesByBytes(biggestFirst(sizes, (b) => b), (b) => b, 100)) === JSON.stringify([[200], [40, 40], [40, 10, 10]]));
+  // A run at a time (the warm-up's runs sized by time): the same cut as slicesByBytes at a fixed budget
+  {
+    const cut: number[][] = [];
+    for (let i = 0; i < sizes.length; ) {
+      const end = runEnd(sizes, i, (b) => b, 100);
+      cut.push(sizes.slice(i, end));
+      i = end;
+    }
+    check("a run at a time cuts as slicesByBytes does", JSON.stringify(cut) === JSON.stringify(slicesByBytes(sizes, (b) => b, 100)), JSON.stringify(cut));
+    check("…an item over the budget alone, and every run takes one at least", runEnd([200, 10], 0, (b) => b, 100) === 1 && runEnd([200], 0, (b) => b, 0) === 1 && runEnd([], 0, (b: number) => b, 100) === 0);
+  }
+  const MB = 1024 * 1024;
+  check("a run done well inside the time doubles the next", nextRunBytes(32 * MB, 10, 50, 4 * MB, 128 * MB) === 64 * MB);
+  check("…up to the cap (the biggest texture's size)", nextRunBytes(64 * MB, 10, 50, 4 * MB, 67 * MB) === 67 * MB);
+  check("a run over the time halves the next, down to the floor", nextRunBytes(32 * MB, 80, 50, 4 * MB, 67 * MB) === 16 * MB && nextRunBytes(6 * MB, 500, 50, 4 * MB, 67 * MB) === 4 * MB);
+  check("a run in between keeps it", nextRunBytes(32 * MB, 40, 50, 4 * MB, 67 * MB) === 32 * MB);
+  check("a cap below the floor gives the floor", nextRunBytes(8 * MB, 1, 50, 4 * MB, 2 * MB) === 4 * MB);
+
+  // A material's textures: its own, its shader uniforms', and its compiled program's (a patch's onBeforeCompile)
+  class Tex {}
+  const isTex = (v: unknown): v is Tex => v instanceof Tex;
+  const map = new Tex(), atlas = new Tex(), sheet = new Tex(), mask = new Tex(), arr = [new Tex(), new Tex()];
+  const mat = { map, normalMap: null, color: 1, uniforms: { uMask: { value: mask } } };
+  const found = texturesOf(mat, isTex, { map: { value: map }, uAtlas: { value: atlas }, uSheet: { value: sheet }, uArr: { value: arr }, uNum: { value: 2 }, uNone: null });
+  check("a material's own, its uniforms' and its program's textures, once each", found.size === 6 && [map, atlas, sheet, mask, ...arr].every((t) => found.has(t)), `${found.size}`);
+  check("no program uniforms: its own only", texturesOf({ map }, isTex, null).size === 1);
+
+  // The liveries' atlas: 2048 px, at most a weak GPU's cap
+  setLiveryAtlasCap(1024);
+  check("a weak GPU's atlas cap", liveryAtlasSize(2048) === 1024);
+  setLiveryAtlasCap(null);
+  check("no cap: the painter's size", liveryAtlasSize(2048) === 2048);
 
   // Objects by their materials: at most two first uses of a material per part
   const objs: [string, string[]][] = [
@@ -332,6 +375,71 @@ async function fenceChecks(): Promise<void> {
   const hiddenPage = fakeGl(Infinity);
   await gpuFinished(hiddenPage.gl, 4000, () => true);
   check("no wait in a hidden page (its timers run once a second)", hiddenPage.polls() === 0);
+}
+
+// WebGPU failures (Ultra): remembered for a while, told once, apart from the WebGL losses, forgotten on a new pick
+{
+  const store = new MapStore();
+  check("no WebGPU failure remembered at first", readWebGPUFailure(store, T0) === null);
+  recordWebGPUFailure(store, T0, "init");
+  check("a WebGPU failure is remembered", readWebGPUFailure(store, T0 + 1000)?.kind === "init");
+  check("it leaves the WebGL loss memory alone", store.map.get(GPU_LOSS_KEY) === undefined && readLossMemory(store, T0 + 1000) === null);
+  check("its notice shows once", takeWebGPUFailureNotice(store, T0 + 1000) && !takeWebGPUFailureNotice(store, T0 + 2000));
+  check("still remembered after the notice", readWebGPUFailure(store, T0 + 3000)?.told === true);
+  check("forgotten after the memory runs out", readWebGPUFailure(store, T0 + WEBGPU_FAIL_MEMORY_MS + 1) === null);
+  recordWebGPUFailure(store, T0 + 5000, "lost");
+  check("a new failure is told again", readWebGPUFailure(store, T0 + 5000)?.kind === "lost" && takeWebGPUFailureNotice(store, T0 + 6000));
+  clearWebGPUFailure(store);
+  check("picking Ultra again forgets it", readWebGPUFailure(store, T0 + 7000) === null && !store.map.has(WEBGPU_FAIL_KEY));
+  store.map.set(WEBGPU_FAIL_KEY, "{not json");
+  check("a damaged record reads as none", readWebGPUFailure(store, T0) === null);
+  recordWebGPUFailure(brokenStore, T0, "init");
+  check("blocked storage: no memory, no throw", readWebGPUFailure(brokenStore, T0) === null && !takeWebGPUFailureNotice(brokenStore, T0));
+}
+
+// --- The browser is why it runs slowly (browser-advice.ts) ---
+{
+  const integrated: [string, boolean][] = [
+    ["Intel, Intel(R) UHD Graphics 620 (0x00005917) Direct3D11 vs_5_0 ps_5_0, D3D11", true],
+    ["Intel, Intel(R) Iris(R) Xe Graphics (0x00009A49) Direct3D11 vs_5_0 ps_5_0, D3D11", true],
+    ["Intel, Intel(R) Arc(TM) Graphics (0x00007D55) Direct3D11 vs_5_0 ps_5_0, D3D11", true],
+    ["Intel, Intel(R) Graphics (0x00007D67) Direct3D11 vs_5_0 ps_5_0, D3D11", true],
+    ["Intel, Intel(R) Arc(TM) A770 Graphics (0x000056A0) Direct3D11 vs_5_0 ps_5_0, D3D11", false],
+    ["AMD, AMD Radeon(TM) Graphics (0x00001638) Direct3D11 vs_5_0 ps_5_0, D3D11", true],
+    ["AMD, AMD Radeon(TM) 780M (0x000015BF) Direct3D11 vs_5_0 ps_5_0, D3D11", true],
+    ["AMD, AMD Radeon(TM) Vega 8 Graphics (0x000015D8) Direct3D11 vs_5_0 ps_5_0, D3D11", true],
+    ["AMD, AMD Radeon RX 6800 XT (0x000073BF) Direct3D11 vs_5_0 ps_5_0, D3D11", false],
+    ["AMD, AMD Radeon RX 7600M XT (0x00007480) Direct3D11 vs_5_0 ps_5_0, D3D11", false],
+    ["NVIDIA, NVIDIA GeForce RTX 4060 Laptop GPU (0x000028E0) Direct3D11 vs_5_0 ps_5_0, D3D11", false],
+    ["Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver", false],
+    ["Microsoft, Microsoft Basic Render Driver (0x0000008C) Direct3D11 vs_5_0 ps_5_0, D3D11", false],
+    ["Apple M4 Max", false],
+  ];
+  for (const [name, want] of integrated) check(`integrated GPU: ${name.slice(0, 60)}`, integratedGpu(name) === want);
+  check("software renderers are software, not integrated", classifyRenderer("Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver") === "software" && classifyRenderer("Microsoft, Microsoft Basic Render Driver (0x0000008C) Direct3D11 vs_5_0 ps_5_0, D3D11") === "software");
+
+  check("battery: running down is a laptop", laptopFromBattery({ charging: false, level: 1 }) === true);
+  check("battery: charging below full is a laptop", laptopFromBattery({ charging: true, level: 0.6 }) === true);
+  check("battery: charging at 100% (a desktop reads so) is no signal", laptopFromBattery({ charging: true, level: 1 }) === null && laptopFromBattery(null) === null);
+
+  const store = new MapStore();
+  check("advice: open on a fresh device", adviceOpen(store, "software") && adviceOpen(store, "integrated") && adviceOpen(store, "shaders"));
+  markAdviceSaid(store, "software", T0);
+  check("advice: said once, then never again, each kind on its own", !adviceOpen(store, "software") && adviceOpen(store, "integrated"));
+  check("advice: blocked or missing storage says nothing (it couldn't be kept to once)", !adviceOpen(brokenStore, "software") && !adviceOpen(null, "shaders"));
+  markAdviceSaid(brokenStore, "software", T0);
+
+  const fps = (rate: number, opts: { cap?: number; displayMs?: number } = {}) => {
+    const w = new LowFpsWatch();
+    const dt = 1000 / rate;
+    for (let t = 0; t < 20_000 + LOW_FPS_WINDOW_MS + 2000; t += dt) if (w.frame(t, t, 20_000, opts.cap ?? 0, opts.displayMs ?? 1000 / 60)) return true;
+    return false;
+  };
+  check(`low fps: ${LOW_FPS - 8} fps after the warm-up is said`, fps(LOW_FPS - 8));
+  check(`low fps: ${LOW_FPS + 15} fps is not`, !fps(LOW_FPS + 15));
+  check("low fps: not under the 30 fps cap, nor on a screen held at 30 Hz", !fps(29, { cap: 30 }) && !fps(29, { displayMs: 1000 / 30 }));
+  const w = new LowFpsWatch();
+  check("low fps: nothing judged in the warm-up", !Array.from({ length: 600 }, (_, i) => w.frame(i * 33, i * 33, 20_000, 0, 16.7)).some(Boolean));
 }
 
 // The fence wait runs on timers

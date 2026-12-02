@@ -105,6 +105,21 @@ export class FreeCameraController {
     this._initialised = true;
   }
 
+  /** Puts the camera at `pos` looking at `target` (`?profile` screenshots of a chosen spot) */
+  place(pos: THREE.Vector3, target: THREE.Vector3): void {
+    this.position.copy(pos);
+    this.velocity.set(0, 0, 0);
+    this.lookDir.subVectors(target, pos);
+    const len = this.lookDir.length();
+    if (len > 1e-4) {
+      this.lookDir.divideScalar(len);
+      this.yawRad = Math.atan2(-this.lookDir.x, -this.lookDir.z);
+      this.pitchRad = THREE.MathUtils.clamp(Math.asin(THREE.MathUtils.clamp(this.lookDir.y, -1, 1)), -PITCH_LIMIT_RAD, PITCH_LIMIT_RAD);
+    }
+    this.syncQuaternion();
+    this._initialised = true;
+  }
+
   /** Applies mouse drag deltas in radians (`dYawRad` + = turn left, `dPitchRad` + = look up) */
   lookDelta(dYawRad: number, dPitchRad: number): void {
     if (!Number.isFinite(dYawRad) || !Number.isFinite(dPitchRad)) return;

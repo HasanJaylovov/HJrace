@@ -321,6 +321,7 @@
     "headlights": "Farlar açık / kapalı",
     "headlightFlash": "Selektör (basılı tut)",
     "pitLimiter": "Pit hız sınırlayıcı",
+    "tearOff": "Vizör koruma filmini çıkar",
     "driveMode": "Sonraki sürüş modu (hibrit / elektrikli)"
   },
   "padActions": {
@@ -348,6 +349,7 @@
     "headlights": "Farlar (bas: selektör, basılı tut: aç / kapa)",
     "headlightFlash": "Selektör (basılı tut)",
     "pitLimiter": "Pit hız sınırlayıcı",
+    "tearOff": "Vizör koruma filmini çıkar",
     "driveMode": "Sonraki sürüş modu (hibrit / elektrikli)"
   },
   "pedals": {
@@ -948,6 +950,11 @@
     "restartMulligan": "{count, plural, one {Bir tekrar hakkı kullanılır: # kaldı} other {Bir tekrar hakkı kullanılır: # kaldı}}",
     "carAutoSwitched": "Araç değişti: {car}. Lobi kilidi: {rule}",
     "carBlockedByLobby": "Bu lobide araç kilitli: {rule}",
+    "webgpuFallback": "Ultra burada WebGPU'yu başlatamadı, şimdilik Yüksek kullanılıyor",
+    "webgpuFirefox": "Ultra'nın WebGPU'su henüz Firefox'ta çalışmıyor, bu yüzden Yüksek kullanılıyor",
+    "preparingLights": "Işıklar yeni koşullar için hazırlanıyor…",
+    "preparingCar": "Araç hazırlanıyor…",
+    "preparingGraphics": "Yeni grafikler hazırlanıyor…",
     "fixedWeekly": "Haftalık mücadele için sabit",
     "fixedTrial": "Bu zamana karşı yarış için sabit",
     "setupFixedWeekly": "Haftalık mücadele aracın kendi ayarıyla sürülür. Bunu mücadeleden çıkınca uygula",

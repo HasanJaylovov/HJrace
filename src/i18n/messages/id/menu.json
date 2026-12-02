@@ -521,7 +521,8 @@
     "lights": "Lampu start: {lit} dari {total}",
     "assetsFailed": "Sebagian aset gagal dimuat. Menggunakan geometri cadangan.",
     "drawing": "Peta {circuit} sedang digambar saat memuat",
-    "trackLine": "{place} · {length} · {turns, plural, other {# tikungan}}"
+    "trackLine": "{place} · {length} · {turns, plural, other {# tikungan}}",
+    "slowShaders": "Browser ini menyiapkan grafis satu per satu. Game dimuat lebih cepat di Chrome atau Edge."
   },
   "raceRules": {
     "aggressionClean": "Lebih banyak ruang, lebih jarang menyodok",
@@ -1243,6 +1244,16 @@
     "errorNoItem": "Sirkuit atau mobil itu sudah tidak ada di sana: segarkan daftarnya.",
     "errorScanning": "Peluncur masih memeriksa isinya: coba lagi sebentar lagi.",
     "noSession": "Konversi hanya berfungsi di jendela game yang dibuka oleh peluncur. Buka game dari peluncur: jalankan ulang peluncur, atau gunakan alamat yang ditampilkan saat peluncur dimulai."
+  },
+  "browserAdvice": {
+    "softwareTitle": "Game digambar oleh CPU",
+    "softwareBody": "Browser menggambar game di CPU, jadi game akan berjalan lambat. Aktifkan akselerasi grafis, lalu mulai ulang browser.",
+    "softwareChromium": "Chrome atau Edge: buka {chrome} atau {edge}, lalu aktifkan akselerasi grafis.",
+    "softwareFirefox": "Firefox: buka {firefox}, masuk ke Performa, hapus centang pengaturan yang disarankan, lalu centang akselerasi perangkat keras. Jika tidak ada, {support} menjelaskan sebabnya.",
+    "integratedTitle": "Berjalan dengan grafis terintegrasi",
+    "integratedBodyLaptop": "Game berjalan di bawah {fps} fps dengan grafis terintegrasi laptop. Jika laptop punya kartu grafis kedua, setel browser ke Performa tinggi di Pengaturan Windows > Sistem > Layar > Grafis, lalu mulai ulang browser.",
+    "integratedBody": "Game berjalan di bawah {fps} fps dengan grafis terintegrasi. Jika laptop punya kartu grafis kedua, setel browser ke Performa tinggi di Pengaturan Windows > Sistem > Layar > Grafis, lalu mulai ulang browser.",
+    "gotIt": "Mengerti"
   },
   "showroom": {
     "back": "Kembali",

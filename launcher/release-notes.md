@@ -9,6 +9,7 @@ LibreCorsa as a desktop app: the game runs from this computer, with no network n
 - **Add to Steam** (Settings > Profile and data > Data) puts LibreCorsa in your Steam library as a non-Steam game, art and all. Quit Steam first: it rewrites its library when it closes.
 - On Windows, LibreCorsa puts itself in the Start menu, so Windows search finds it and Playnite's scan for installed programs lists it with its icon.
 - `--fullscreen` opens the game full screen, for Playnite's full-screen mode or Steam Big Picture. In Steam, add it under the game's Properties > Launch options.
+- The new Ultra graphics preset runs on WebGPU. Windows and macOS have it in Chrome already. On Linux, start the app with `--webgpu` to switch it on. It's off by default there, because Chrome leaves WebGPU off on Linux for some GPUs and drivers that misbehave with it.
 
 ## Downloads
 - **macOS (Apple Silicon):** `LibreCorsa-*-mac-arm64.dmg` (or the `.zip`)

@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import type { VehicleModelId } from "@/types/f1";
-import { seatCorner, type WheelSeating } from "./corner-rig";
+import { isCornerRigWebGPU, seatCorner, WEBGL_FAR_OPPONENT_CONTACT_SHORTCUT, type WheelSeating } from "./corner-rig";
 import { bodyKindOf, type BodyKind } from "@/lib/cars/body-kind";
+import { carFxSlotsOf } from "./car-fx-slots";
 
 /**
  * A soft dark footprint under a car, on every graphics preset: the sun's shadow map is too coarse to darken the road
@@ -60,42 +61,78 @@ const FOOTPRINT: Record<ShadowKind, [number, number]> = {
 /** The shadow sits this far above the road under the car (m), clear of its z-fighting */
 const LIFT_M = 0.012;
 
+/** The footprint's darkness on every preset but Ultra */
+const OPACITY = 0.75;
 /**
- * Adds the contact shadow under a car rig, facing along its +Z, on the rig root's origin plane until
- * `seatContactShadow` puts it on the road. Returns the shadow mesh (removed with the rig).
+ * Ultra's: its sky lights the road in the car's own shadow more than the other presets do (the sun shadow's core under
+ * the car about a quarter lighter, measured with the car drawn invisibly), so the footprint is darker there to ground
+ * the car as WebGL's High does
  */
-export function addContactShadow(root: THREE.Object3D, vehicle: VehicleModelId | undefined): THREE.Mesh | null {
+const ULTRA_OPACITY = 0.83;
+let ultraFootprint = false;
+
+/** Ultra's darker footprint on or off (the session's plan; every car's contact shadow shares the material) */
+export function setContactShadowUltra(on: boolean): void {
+  ultraFootprint = on;
+  if (material) material.opacity = on ? ULTRA_OPACITY : OPACITY;
+}
+
+/** The material every contact shadow shares (and the AI field's pool); null without a document */
+export function contactShadowMaterial(): THREE.MeshBasicMaterial | null {
   const map = shadowTexture();
   if (!map) return null;
-  const kind: ShadowKind = bodyKindOf(vehicle);
-  // One quad per car model and one material for all of them, rather than a fresh pair per rig
-  let geometry = geometries.get(kind);
-  if (!geometry) {
-    const [len, wid] = FOOTPRINT[kind];
-    geometry = new THREE.PlaneGeometry(wid, len);
-    geometries.set(kind, geometry);
-  }
   material ??= new THREE.MeshBasicMaterial({
     map,
     color: 0x000000,
     transparent: true,
-    opacity: 0.75,
+    opacity: ultraFootprint ? ULTRA_OPACITY : OPACITY,
     depthWrite: false,
     polygonOffset: true,
     polygonOffsetFactor: -4,
     polygonOffsetUnits: -4,
     fog: false,
   });
-  const mesh = new THREE.Mesh(geometry, material);
-  mesh.name = "ContactShadow";
-  mesh.rotation.x = -Math.PI / 2;
-  mesh.position.y = LIFT_M;
-  mesh.renderOrder = -1;
-  mesh.castShadow = false;
-  mesh.receiveShadow = false;
-  root.add(mesh);
-  root.userData.contactShadow = mesh;
-  return mesh;
+  return material;
+}
+
+/** Draw order of the contact shadows: before the other transparent objects */
+export const CONTACT_SHADOW_RENDER_ORDER = -1;
+
+/**
+ * Adds the contact shadow under a car rig, facing along its +Z, on the rig root's origin plane until
+ * `seatContactShadow` puts it on the road. Returns the shadow (removed with the rig): its own mesh, or for a rig
+ * drawing through the AI field's pool (`car-fx-slots.ts`) a stand-in scaled to the footprint of a 1 m quad.
+ */
+export function addContactShadow(root: THREE.Object3D, vehicle: VehicleModelId | undefined): THREE.Object3D | null {
+  const mat = contactShadowMaterial();
+  if (!mat) return null;
+  const kind: ShadowKind = bodyKindOf(vehicle);
+  const [len, wid] = FOOTPRINT[kind];
+  const slots = carFxSlotsOf(root);
+  let shadow: THREE.Object3D;
+  if (slots) {
+    shadow = new THREE.Object3D();
+    shadow.scale.set(wid, len, 1);
+    slots.contact = shadow;
+  } else {
+    // One quad per car model and one material for all of them, rather than a fresh pair per rig
+    let geometry = geometries.get(kind);
+    if (!geometry) {
+      geometry = new THREE.PlaneGeometry(wid, len);
+      geometries.set(kind, geometry);
+    }
+    const mesh = new THREE.Mesh(geometry, mat);
+    mesh.renderOrder = CONTACT_SHADOW_RENDER_ORDER;
+    mesh.castShadow = false;
+    mesh.receiveShadow = false;
+    shadow = mesh;
+  }
+  shadow.name = "ContactShadow";
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.position.y = LIFT_M;
+  root.add(shadow);
+  root.userData.contactShadow = shadow;
+  return shadow;
 }
 
 /**
@@ -107,9 +144,10 @@ export function addContactShadow(root: THREE.Object3D, vehicle: VehicleModelId |
  * shadow stays on the root's origin plane.
  */
 export function seatContactShadow(root: THREE.Object3D, wheels?: WheelSeating): void {
-  const mesh = root.userData.contactShadow as THREE.Mesh | undefined;
+  const mesh = root.userData.contactShadow as THREE.Object3D | undefined;
   if (!mesh) return;
   let contactY = 0;
+  let hasContacts = false;
   const tyres = wheels?.tyres;
   if (tyres?.length) {
     let n = 0;
@@ -118,8 +156,13 @@ export function seatContactShadow(root: THREE.Object3D, wheels?: WheelSeating): 
       contactY += t.contactInCar.y;
       n++;
     }
-    if (n) contactY /= n;
+    if (n) {
+      contactY /= n;
+      hasContacts = true;
+    }
   }
-  const roadY = wheels ? seatCorner(wheels.ground, wheels.position, wheels.quaternion, 0, 0, contactY, true) : 0;
+  // (WEBGL_FAR_OPPONENT_CONTACT_SHORTCUT: distant opponents sit on their mean physics contact, no ground probe)
+  const skipGround = WEBGL_FAR_OPPONENT_CONTACT_SHORTCUT && wheels?.detail === 0 && hasContacts && !isCornerRigWebGPU();
+  const roadY = wheels ? (skipGround ? contactY : seatCorner(wheels.ground, wheels.position, wheels.quaternion, 0, 0, contactY, true)) : 0;
   mesh.position.y = roadY + LIFT_M;
 }

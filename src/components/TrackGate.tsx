@@ -41,9 +41,11 @@ function applyWeakGpuStart(store: ReturnType<typeof browserStore>): string | nul
   // A phone or a device that already had its look skips the probe (a fresh WebGL context)
   if (touch || !weakGpuStartOpen(store)) return null;
   const saved = loadPlayerSettings();
-  if (!takeWeakGpuStart(store, classifyRenderer(knownRenderer(store)), saved.graphics, touch)) return null;
+  const gpu = classifyRenderer(knownRenderer(store));
+  if (!takeWeakGpuStart(store, gpu, saved.graphics, touch)) return null;
   savePlayerSettings({ ...saved, graphics: { ...saved.graphics, quality: "medium", autoQuality: true } });
-  return tr("game.trackGate.weakGpu");
+  // A CPU rasteriser gets its own notice once the circuit is in (graphics acceleration off): one message, not two
+  return gpu === "software" ? null : tr("game.trackGate.weakGpu");
 }
 
 /**

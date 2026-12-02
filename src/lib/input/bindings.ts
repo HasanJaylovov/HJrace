@@ -41,6 +41,7 @@ export type KeyAction =
   | "headlights"
   | "headlightFlash"
   | "pitLimiter"
+  | "tearOff"
   | "driveMode"
   | "mpsPresetCycle"
   | "mpsPreset1"
@@ -74,6 +75,7 @@ export type PadAction =
   | "headlights"
   | "headlightFlash"
   | "pitLimiter"
+  | "tearOff"
   | "driveMode"
   | "mpsPresetCycle"
   | "mpsPreset1"
@@ -119,6 +121,7 @@ export const KEY_ACTIONS: readonly { id: KeyAction; label: string }[] = [
   { id: "headlights", get label() { return t("game.keyActions.headlights"); } },
   { id: "headlightFlash", get label() { return t("game.keyActions.headlightFlash"); } },
   { id: "pitLimiter", get label() { return t("game.keyActions.pitLimiter"); } },
+  { id: "tearOff", get label() { return t("game.keyActions.tearOff"); } },
   { id: "driveMode", get label() { return t("game.keyActions.driveMode"); } },
   { id: "mpsPresetCycle", get label() { return t("game.keyActions.mpsPresetCycle"); } },
   { id: "mpsPreset1", get label() { return t("game.keyActions.mpsPreset1"); } },
@@ -154,6 +157,7 @@ export const PAD_ACTIONS: readonly { id: PadAction; label: string }[] = [
   { id: "headlights", get label() { return t("game.padActions.headlights"); } },
   { id: "headlightFlash", get label() { return t("game.padActions.headlightFlash"); } },
   { id: "pitLimiter", get label() { return t("game.padActions.pitLimiter"); } },
+  { id: "tearOff", get label() { return t("game.padActions.tearOff"); } },
   // A hybrid's or an electric car's modes (its own, as its maker named them), in turn
   { id: "driveMode", get label() { return t("game.padActions.driveMode"); } },
   { id: "mpsPresetCycle", get label() { return t("game.padActions.mpsPresetCycle"); } },
@@ -204,6 +208,8 @@ export const DEFAULT_KEY_BINDINGS: KeyBindings = {
   headlightFlash: ["KeyY"],
   // iRacing's pit limiter key is A; here A steers, so the key beside the brackets
   pitLimiter: ["Backslash"],
+  // A visor tear-off (open cars, from the driver's eye): the dot, free while driving
+  tearOff: ["Period"],
   // A hybrid's or an electric car's next mode: every letter has a job, so the key beside L
   driveMode: ["Semicolon"],
   // Unbound by default: ready for custom hotkeys, button boxes or rotary MPS switches
@@ -249,6 +255,7 @@ export const BUMPER_SHIFT_BUTTONS: PadButtonBindings = {
   headlights: null,
   headlightFlash: null,
   pitLimiter: null,
+  tearOff: null,
   driveMode: null,
   mpsPresetCycle: null,
   mpsPreset1: null,
@@ -289,6 +296,7 @@ export const GT_STYLE_BUTTONS: PadButtonBindings = {
   board: null,
   headlightFlash: null,
   pitLimiter: null,
+  tearOff: null,
   driveMode: null,
   mpsPresetCycle: null,
   mpsPreset1: null,
@@ -495,6 +503,7 @@ export const PAD_LAYOUTS: Record<PadLayout, { label: string; pedals: PadPedalSet
       headlights: null,
       headlightFlash: null,
       pitLimiter: null,
+      tearOff: null,
       driveMode: null,
       mpsPresetCycle: null,
       mpsPreset1: null,
@@ -534,6 +543,7 @@ export const PAD_LAYOUTS: Record<PadLayout, { label: string; pedals: PadPedalSet
       headlights: null,
       headlightFlash: null,
       pitLimiter: null,
+      tearOff: null,
       driveMode: null,
       mpsPresetCycle: null,
       mpsPreset1: null,
@@ -572,6 +582,7 @@ export const PAD_LAYOUTS: Record<PadLayout, { label: string; pedals: PadPedalSet
       headlights: null,
       headlightFlash: null,
       pitLimiter: null,
+      tearOff: null,
       driveMode: null,
       mpsPresetCycle: null,
       mpsPreset1: null,

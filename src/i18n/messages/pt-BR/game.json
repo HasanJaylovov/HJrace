@@ -321,6 +321,7 @@
     "headlights": "Faróis ligados / desligados",
     "headlightFlash": "Piscar faróis (segurar)",
     "pitLimiter": "Limitador de velocidade do pit",
+    "tearOff": "Película destacável da viseira",
     "driveMode": "Próximo modo de condução (híbrido / elétrico)"
   },
   "padActions": {
@@ -348,6 +349,7 @@
     "headlights": "Faróis (toque: piscar, segurar: ligar / desligar)",
     "headlightFlash": "Piscar faróis (segurar)",
     "pitLimiter": "Limitador de velocidade do pit",
+    "tearOff": "Película destacável da viseira",
     "driveMode": "Próximo modo de condução (híbrido / elétrico)"
   },
   "pedals": {
@@ -948,6 +950,11 @@
     "restartMulligan": "{count, plural, one {Usa um mulligan: resta #} other {Usa um mulligan: restam #}}",
     "carAutoSwitched": "Trocado para {car}: lobby limitado a {rule}",
     "carBlockedByLobby": "Carro limitado a {rule} enquanto você estiver neste lobby",
+    "webgpuFallback": "O Ultra não conseguiu iniciar o WebGPU aqui, então Alta está ativa por enquanto",
+    "webgpuFirefox": "O WebGPU do Ultra ainda não funciona no Firefox, então Alta está ativa",
+    "preparingLights": "Preparando a iluminação para as novas condições…",
+    "preparingCar": "Preparando o carro…",
+    "preparingGraphics": "Preparando os novos gráficos…",
     "fixedWeekly": "Fixo no desafio semanal",
     "fixedTrial": "Fixo neste contra o relógio",
     "setupFixedWeekly": "O desafio semanal usa o setup original do carro. Aplique este quando sair dele",

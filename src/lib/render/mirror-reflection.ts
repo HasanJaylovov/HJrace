@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { applyNodePatch } from "./node-patches";
 
 /**
  * Mirrors that reflect: each fragment of a mirror's glass shows what it reflects from the driver's eye, for the
@@ -282,6 +283,14 @@ export function reflectingGeometry(
   return { geometry, model, islands };
 }
 
+/** The live glass's values, shared by its GLSL and its WebGPU twin (webgpu/mirrors.ts) */
+export interface LiveMirrorUniforms {
+  mirrorEye: { value: THREE.Vector3 };
+  mirrorCamera: { value: THREE.Vector3 };
+  mirrorWindow: { value: THREE.Vector4 };
+  mirrorFocus: { value: number };
+}
+
 /**
  * The live glass: the rear view (`map`) looked up per fragment as `mirrorLookup` does; glass with no reflection
  * draws near black
@@ -294,7 +303,7 @@ export function reflectingMirrorMaterial(
 ): THREE.MeshBasicMaterial {
   const material = new THREE.MeshBasicMaterial({ map, color: 0xffffff, side });
   material.name = "LIVE_MIRROR_REFLECTION";
-  const uniforms = {
+  const uniforms: LiveMirrorUniforms = {
     mirrorEye: { value: eye.clone() },
     mirrorCamera: { value: view.camera.clone() },
     mirrorWindow: { value: new THREE.Vector4(view.left, view.bottom, view.right, view.top) },
@@ -328,6 +337,7 @@ export function reflectingMirrorMaterial(
       );
   };
   material.customProgramCacheKey = () => "live-mirror-reflection";
+  applyNodePatch("live-mirror-reflection", material, uniforms);
   return material;
 }
 

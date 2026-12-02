@@ -521,7 +521,8 @@
     "lights": "Start lights: {lit} of {total}",
     "assetsFailed": "Some assets failed to load. Using fallback geometry.",
     "drawing": "{circuit} drawing itself as it loads",
-    "trackLine": "{place} · {length} · {turns, plural, one {# turn} other {# turns}}"
+    "trackLine": "{place} · {length} · {turns, plural, one {# turn} other {# turns}}",
+    "slowShaders": "This browser prepares the graphics one at a time. The game loads faster in Chrome or Edge."
   },
   "raceRules": {
     "aggressionClean": "More room, fewer lunges",
@@ -1243,6 +1244,16 @@
     "errorNoItem": "That circuit or car isn't there any more: refresh the list.",
     "errorScanning": "The launcher is still looking inside it: try again in a moment.",
     "noSession": "Converting works only in the game window the launcher opened. Open the game from the launcher: start it again, or use the address it printed when it started."
+  },
+  "browserAdvice": {
+    "softwareTitle": "The game is drawn on the CPU",
+    "softwareBody": "Your browser is drawing the game on the CPU, so it will run slowly. Turn on graphics acceleration, then restart the browser.",
+    "softwareChromium": "Chrome or Edge: open {chrome} or {edge} and turn on graphics acceleration.",
+    "softwareFirefox": "Firefox: open {firefox}, go to Performance, untick the recommended settings and tick hardware acceleration. If it isn't there, {support} says why.",
+    "integratedTitle": "Running on built-in graphics",
+    "integratedBodyLaptop": "The game runs under {fps} fps on your laptop's built-in graphics. If it has a second graphics card, set your browser to High performance in Windows Settings > System > Display > Graphics, then restart the browser.",
+    "integratedBody": "The game runs under {fps} fps on built-in graphics. If your laptop has a second graphics card, set your browser to High performance in Windows Settings > System > Display > Graphics, then restart the browser.",
+    "gotIt": "Got it"
   },
   "showroom": {
     "back": "Back",

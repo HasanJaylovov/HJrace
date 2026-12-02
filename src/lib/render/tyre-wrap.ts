@@ -53,6 +53,14 @@ const ART_V1 = 192 / 1024;
 /** The inner sidewall's strip rows onto the outer's: its bead to its tread edge on theirs */
 const INNER_TO_OUTER = V_TREAD_OUTER / (1 - V_TREAD_INNER);
 
+/** The strip's layout for the WebGPU twin of the shader below (webgpu/car-tyres.ts) */
+export const TYRE_WRAP_LAYOUT = {
+  treadOuter: V_TREAD_OUTER,
+  treadInner: V_TREAD_INNER,
+  artV0: ART_V0,
+  artV1: ART_V1,
+  innerToOuter: INNER_TO_OUTER,
+} as const;
 /** A tyre's surface counts as tread where its normal leans this far from the axle, or further */
 const TREAD_EDGE_AXLE_N = 0.6;
 

@@ -6,7 +6,7 @@ import type * as THREE from "three";
  *
  * The page draws every frame through the post-processing composer, into a linear half-float target, and the loading
  * screen compiles the programs for that. The headset is drawn straight into its eye buffers, so three needs another
- * variant of every material there (AgX tone mapping and the sRGB output in the shader). Compiled in the first headset
+ * variant of every material there (GT7 tone mapping and the sRGB output in the shader). Compiled in the first headset
  * frame, they held the page for seconds (36 programs, 3.5 s on an M4 Max in an emulated headset with the browser's
  * shader cache empty; longer under Windows' shader compiler), and a PC headset showed Chrome's "This page isn't
  * responding" instead of the circuit.

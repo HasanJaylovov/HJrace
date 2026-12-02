@@ -2,7 +2,9 @@
  * The anonymous usage counter: POST /api/usage adds one stretch of driving (circuit, car, mode, minutes) to the day's
  * totals (migrations/0003_usage.sql). Anyone can call it, so every field is checked and the minutes are capped; the
  * address only feeds the rate limit (USAGE_LIMIT) and is never stored, and nothing ties one report to another.
- * Optional extras (input, device, weather, assists, build) are added up each on their own (migrations/0004). The laps
+ * Optional extras (input, device, weather, assists, build, and how the game ran: renderer, quality, fps, hitches, gpu;
+ * USAGE_EXTRAS) are added up each on their own (migrations/0004: one table for any name, so a new extra needs no
+ * migration, only a Worker that knows its values). The laps
  * the stretch completed go with its minutes (migrations/0006), capped at six a minute (usage-modes.ts).
  */
 import { isVehicleModelId } from "../../src/types/f1";

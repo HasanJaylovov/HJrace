@@ -36,7 +36,7 @@ import type { ContactBox } from './contact-box';
 /** Per-wheel state used by the skid marks / smoke, multiplayer and AI peers. Order FR, FL, RR, RL. */
 export type SimulatorWheel = Pick<
   VehicleWheelState,
-  'worldPos' | 'zRoad' | 'fzN' | 'combinedSlipNorm' | 'slideSpeedMs' | 'lockShare' | 'surfaceType' | 'spinVel'
+  'worldPos' | 'zRoad' | 'fzN' | 'combinedSlipNorm' | 'slideSpeedMs' | 'lockShare' | 'surfaceType' | 'surfaceKind' | 'spinVel'
 >;
 
 /** Per-corner tyre state for the GPU tyre deformation (order FR, FL, RR, RL). Updated in place each step. */
@@ -156,6 +156,11 @@ export interface SimulatorCar {
   aiLineBiasM?: number;
   /** Traffic speed cap (m/s) */
   aiSpeedCapMs?: number;
+  /**
+   * An AI car's distance from the player along the lap (m), told each tick: a car on the lighter physics tier steps
+   * at less detail far from the player (`AI_LITE_LEVERS.farSubsteps`)
+   */
+  aiPlayerGap?(gapM: number): void;
   /**
    * A plan's level-ground top speed is no limit to this car: in a tow it runs past it, held by its own drag (the race
    * field sets it unless the driver is told to lift, under a yellow or a blue flag)

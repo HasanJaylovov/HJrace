@@ -50,6 +50,22 @@ func TestChromiumArgs(t *testing.T) {
 	}
 }
 
+func TestWebGPUArgs(t *testing.T) {
+	if got := webgpuArgs("linux", false); got != nil {
+		t.Errorf("off: webgpuArgs = %v, want none", got)
+	}
+	for _, goos := range []string{"windows", "darwin"} {
+		if got := webgpuArgs(goos, true); got != nil {
+			t.Errorf("%s: webgpuArgs = %v, want none (WebGPU is on there already)", goos, got)
+		}
+	}
+	got := chromiumArgs("http://127.0.0.1:47826/play", "/p", false, webgpuArgs("linux", true)...)
+	want := []string{"--app=http://127.0.0.1:47826/play", "--user-data-dir=/p", "--no-first-run", "--no-default-browser-check", "--enable-unsafe-webgpu", "--enable-features=Vulkan"}
+	if !slices.Equal(got, want) {
+		t.Errorf("linux on: chromiumArgs = %v", got)
+	}
+}
+
 func TestDefaultBrowserCommand(t *testing.T) {
 	for goos, want := range map[string]string{"darwin": "open", "windows": "rundll32", "linux": "xdg-open"} {
 		if name, args := defaultBrowserCommand(goos, "u"); name != want || args[len(args)-1] != "u" {

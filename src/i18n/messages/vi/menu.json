@@ -521,7 +521,8 @@
     "lights": "Đèn xuất phát: {lit} trên {total}",
     "assetsFailed": "Một số tài nguyên tải thất bại. Đang dùng mô hình dự phòng.",
     "drawing": "Bản đồ {circuit} đang được vẽ trong lúc tải",
-    "trackLine": "{place} · {length} · {turns, plural, other {# khúc cua}}"
+    "trackLine": "{place} · {length} · {turns, plural, other {# khúc cua}}",
+    "slowShaders": "Trình duyệt này chuẩn bị đồ họa từng phần một. Trò chơi tải nhanh hơn trên Chrome hoặc Edge."
   },
   "raceRules": {
     "aggressionClean": "Chừa nhiều khoảng trống hơn, ít lao vượt mạo hiểm",
@@ -1243,6 +1244,16 @@
     "errorNoItem": "Đường đua hoặc xe đó không còn ở đó nữa: hãy làm mới danh sách.",
     "errorScanning": "Trình khởi chạy vẫn đang kiểm tra bên trong: hãy thử lại sau ít phút.",
     "noSession": "Tính năng chuyển đổi chỉ hoạt động trong cửa sổ trò chơi do trình khởi chạy mở. Hãy mở trò chơi từ trình khởi chạy: khởi động lại trình khởi chạy hoặc dùng địa chỉ nó hiển thị khi khởi chạy."
+  },
+  "browserAdvice": {
+    "softwareTitle": "Trò chơi đang được vẽ bằng CPU",
+    "softwareBody": "Trình duyệt của bạn đang vẽ trò chơi bằng CPU nên sẽ chạy chậm. Hãy bật tăng tốc đồ họa rồi khởi động lại trình duyệt.",
+    "softwareChromium": "Chrome hoặc Edge: mở {chrome} hoặc {edge} và bật tăng tốc đồ họa.",
+    "softwareFirefox": "Firefox: mở {firefox}, vào phần Hiệu suất, bỏ chọn cài đặt được đề xuất rồi chọn tăng tốc phần cứng. Nếu không có mục này, {support} sẽ cho biết lý do.",
+    "integratedTitle": "Đang chạy bằng đồ họa tích hợp",
+    "integratedBodyLaptop": "Trò chơi chạy dưới {fps} fps trên đồ họa tích hợp của laptop. Nếu máy có card đồ họa thứ hai, hãy đặt trình duyệt ở chế độ Hiệu suất cao trong Cài đặt Windows > Hệ thống > Màn hình > Đồ họa rồi khởi động lại trình duyệt.",
+    "integratedBody": "Trò chơi chạy dưới {fps} fps trên đồ họa tích hợp. Nếu laptop của bạn có card đồ họa thứ hai, hãy đặt trình duyệt ở chế độ Hiệu suất cao trong Cài đặt Windows > Hệ thống > Màn hình > Đồ họa rồi khởi động lại trình duyệt.",
+    "gotIt": "Đã hiểu"
   },
   "showroom": {
     "back": "Quay lại",

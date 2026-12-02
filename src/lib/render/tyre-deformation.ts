@@ -29,12 +29,25 @@
  * deflection is `axleDropM`: the rig puts the hub (R − d) from the road, so the flat patch lands on it.
  */
 import * as THREE from 'three';
+import { markMovesVertices } from './depth-prepass';
 import type { TireCompound } from '@/types/f1';
 import type { TyreVisualState } from '../sim/simulator-car';
 import { createPirelliSidewall, loadSidewallTexture } from './pirelli-sidewall';
 import { createGtTyreSidewall, type GtTyreBrand } from './gt-tyre-sidewall';
-import { createTyreWrap } from './tyre-wrap';
+import { createTyreWrap, TYRE_WRAP_LAYOUT } from './tyre-wrap';
+import { applyNodePatch } from './node-patches';
+import { markPerCarCopy } from './car-pool-source';
 import { subdivideTyreTread } from './tyre-subdivide';
+import { leverOn } from './shader-levers';
+import {
+  createTyreLookUniforms,
+  followFieldTyreLook,
+  patchTyreLook,
+  tyreLookRequested,
+  unfollowFieldTyreLook,
+  writeTyreLook,
+  type TyreLook,
+} from './tyre-look';
 
 /** Default visual exaggeration of the radial deflection and the carcass shear */
 const DEFAULT_GAIN = 1.4;
@@ -90,6 +103,11 @@ export interface TyreDeformationHandle {
    * bulge takes its side from the vertex's own x, so the corner's side is not needed.
    */
   update(state: TyreVisualState, spinAngleRad: number): void;
+  /**
+   * The tyre's wear and heat as it looks (tyre-look.ts), from its car's own state. Until a car sets one, the tyre
+   * shows the field's estimate
+   */
+  setLook(look: TyreLook): void;
   /** Recolours the Pirelli branding, and with a tyre wrap swaps the rubber too (no-op on a tyre with neither) */
   setCompound(compound: TireCompound): void;
   /** How much closer to the road (m) the hub sits than the unloaded radius: the visual deflection */
@@ -236,6 +254,8 @@ function injectDeform(vertexShader: string, withNormal: boolean): string {
       '#include <beginnormal_vertex>\n\tvec3 tyrePosN;\n\ttyreDeform(position, normal, tyrePosN, objectNormal);'
     );
   }
+  // With the normal path the position deformed there is the same: taken, not worked out twice per vertex
+  if (withNormal && leverOn("carpbr")) return out.replace('#include <begin_vertex>', '#include <begin_vertex>\n\ttransformed = tyrePosN;');
   return out.replace(
     '#include <begin_vertex>',
     '#include <begin_vertex>\n\tvec3 tyreNrm;\n\ttyreDeform(position, normal, transformed, tyreNrm);'
@@ -315,6 +335,13 @@ export function installTyreDeformation(
   const wrap = wrapped
     ? createTyreWrap(mesh.geometry, opts.tyreWrapOuterSide!, opts.pirelliSidewall, sidewall ? loadSidewallTexture : undefined)
     : null;
+  // The wear and heat (tyre-look.ts): this wheel's own, and the pool's copy shows the field's estimate
+  const look = tyreLookRequested() ? createTyreLookUniforms(unloaded, halfWidth) : null;
+  const poolLook = look ? createTyreLookUniforms(unloaded, halfWidth) : null;
+  if (look) followFieldTyreLook(look);
+  if (poolLook) followFieldTyreLook(poolLook);
+  // (its vertex stage deforms the tyre: the depth pre-pass leaves it out)
+  markMovesVertices(material);
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = injectDeform(shader.vertexShader, true);
@@ -322,10 +349,38 @@ export function installTyreDeformation(
     wrap?.patch(shader);
     sidewall?.patch(shader);
     gtSidewall?.patch(shader);
+    if (look) patchTyreLook(shader, look);
   };
   // Tyres with and without the sidewall and the wrap compile to different programs
-  const programKey = `lc26-tyre-deform${sidewall ? '-sidewall' : ''}${gtSidewall ? '-gt-sidewall' : ''}${wrap ? '-wrap' : ''}`;
+  const programKey = `lc26-tyre-deform${sidewall ? '-sidewall' : ''}${gtSidewall ? '-gt-sidewall' : ''}${wrap ? '-wrap' : ''}${look ? '-look' : ''}`;
   material.customProgramCacheKey = () => programKey;
+  // The AI field's instanced pool draws this tyre undeformed, with its printed surfaces (tyrePoolMaterial)
+  markPerCarCopy(material, original, 'tyre');
+  const spec: TyrePoolSpec = {
+    original,
+    key: `${programKey}|${opts.tyreWrapOuterSide ?? 0}|${unloaded.toFixed(4)}|${halfWidth.toFixed(4)}`,
+    compound: opts.pirelliSidewall ?? opts.gtSidewall?.compound ?? 'medium',
+    patch: (shader) => {
+      wrap?.patch(shader);
+      sidewall?.patch(shader);
+      gtSidewall?.patch(shader);
+      if (poolLook) patchTyreLook(shader, poolLook);
+    },
+    nodePatches: (m) => {
+      if (gtSidewall) applyNodePatch('gt-tyre-sidewall', m, gtSidewall.uniforms);
+      if (sidewall) applyNodePatch('pirelli-sidewall', m, sidewall.uniforms);
+      if (wrap) applyNodePatch('tyre-wrap', m, wrap.uniforms, TYRE_WRAP_LAYOUT);
+      if (poolLook) applyNodePatch('tyre-look', m, poolLook);
+    },
+  };
+  poolSpecs.set(material, spec);
+  // WebGPU (node-patches.ts): the same, in the order the GLSL above runs them (the sidewall's colour before the wrap's).
+  // The deformation is the material's position, which three's shadow pass takes too (no depth / distance materials)
+  applyNodePatch('tyre-deform', material, uniforms);
+  if (gtSidewall) applyNodePatch('gt-tyre-sidewall', material, gtSidewall.uniforms);
+  if (sidewall) applyNodePatch('pirelli-sidewall', material, sidewall.uniforms);
+  if (wrap) applyNodePatch('tyre-wrap', material, wrap.uniforms, TYRE_WRAP_LAYOUT);
+  if (look) applyNodePatch('tyre-look', material, look);
   mesh.material = material;
 
   const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
@@ -377,7 +432,13 @@ export function installTyreDeformation(
       shear.copy(road.left).multiplyScalar(leftM).addScaledVector(road.forward, forwardM);
       handle.axleDropM = visual;
     },
+    setLook(l) {
+      if (!look) return;
+      unfollowFieldTyreLook(look);
+      writeTyreLook(look, l);
+    },
     setCompound(compound) {
+      spec.compound = compound;
       sidewall?.setCompound(compound);
       gtSidewall?.setCompound(compound);
       wrap?.setCompound(compound);
@@ -385,6 +446,8 @@ export function installTyreDeformation(
     dispose() {
       // The mesh keeps the (shared, cached) subdivided tread: it draws the same undeformed
       gtSidewall?.dispose();
+      if (look) unfollowFieldTyreLook(look);
+      if (poolLook) unfollowFieldTyreLook(poolLook);
       mesh.material = original;
       mesh.customDepthMaterial = undefined;
       mesh.customDistanceMaterial = undefined;
@@ -394,6 +457,65 @@ export function installTyreDeformation(
     },
   };
   return handle;
+}
+
+/** What the instanced pool needs to draw one corner's tyre undeformed (installTyreDeformation) */
+interface TyrePoolSpec {
+  original: THREE.MeshPhysicalMaterial | THREE.MeshStandardMaterial;
+  /** The corner's kind of tyre: its patches, the side its wrap faces, its size */
+  key: string;
+  /** The compound its printed surfaces show now */
+  compound: string;
+  /** The printed surfaces' GLSL (the corner's own uniforms) and their WebGPU node patches */
+  patch: (shader: THREE.WebGLProgramParametersWithUniforms) => void;
+  nodePatches: (material: THREE.Material) => void;
+}
+
+const poolSpecs = new WeakMap<THREE.Material, TyrePoolSpec>();
+const poolMaterials = new Map<string, { material: THREE.Material; owner: TyrePoolSpec; compound: string }>();
+
+/**
+ * The material the AI field's instanced pool draws a deforming tyre (`material`, a corner's) with: the tyre at rest
+ * with its compound's printed surfaces, one for every car's tyres of a kind, compound and side. Its surfaces read the
+ * uniforms of the first corner that asked; once that corner's car changes compound, the next ask makes a new one.
+ * Null for a material that is no deforming tyre.
+ */
+export function tyrePoolMaterial(material: THREE.Material): THREE.Material | null {
+  const spec = poolSpecs.get(material);
+  if (!spec) return null;
+  const map = (material as THREE.MeshStandardMaterial).map;
+  // Asked every frame for every pooled tyre: the last answer while nothing it depends on changed
+  const last = lastAnswer.get(material);
+  if (last && last.compound === spec.compound && last.map === map && last.entry.owner.compound === last.entry.compound) {
+    return last.entry.material;
+  }
+  const key = `${spec.key}|${spec.compound}|${map?.id ?? -1}`;
+  let entry = poolMaterials.get(key);
+  if (entry && entry.owner.compound !== entry.compound) entry = undefined;
+  if (!entry) {
+    const m = spec.original.clone();
+    m.map = map;
+    m.onBeforeCompile = spec.patch;
+    markMovesVertices(m);
+    const programKey = `${spec.key.split('|')[0]}-pool`;
+    m.customProgramCacheKey = () => programKey;
+    spec.nodePatches(m);
+    entry = { material: m, owner: spec, compound: spec.compound };
+    poolMaterials.set(key, entry);
+  }
+  lastAnswer.set(material, { compound: spec.compound, map, entry });
+  return entry.material;
+}
+
+const lastAnswer = new WeakMap<
+  THREE.Material,
+  { compound: string; map: THREE.Texture | null; entry: { material: THREE.Material; owner: TyrePoolSpec; compound: string } }
+>();
+
+/** Frees the pool's tyre materials (a session's teardown) */
+export function disposeTyrePoolMaterials(): void {
+  for (const e of poolMaterials.values()) e.material.dispose();
+  poolMaterials.clear();
 }
 
 /**

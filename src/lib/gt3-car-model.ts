@@ -1,6 +1,8 @@
 import * as THREE from "three";
+import { attachWheelBlur } from "@/lib/render/wheel-blur";
 import { createGltfLoader } from "@/lib/render/gltf-loader";
 import { cleanGt3Material, sharpenCarMaps } from "@/lib/render/ported-car-materials";
+import { installBrakeGlow, type BrakeGlow } from "@/lib/render/brake-glow";
 import { assetProgress, type AssetTaskId } from "@/lib/loading/asset-progress";
 import { withBasePath } from "@/lib/base-path";
 import { AMG_GT3_CONFIG } from "@/lib/sim/gt3/AmgGt3Config";
@@ -321,6 +323,7 @@ export function createGt3CarRig(): SimCarRig {
   // Livery: asked for before the model loads, applied once it is in
   let currentLivery: LiveryConfig | null = null;
   let paintSlots: PaintSlot[] = [];
+  let brakeGlow: BrakeGlow | null = null;
 
   void Promise.all([loadGt3Template(), loadGt3Cockpit()]).then(([template, cockpitTemplate]) => {
     if (!template || disposed) return;
@@ -370,13 +373,19 @@ export function createGt3CarRig(): SimCarRig {
             gtSidewall: { brand: "pirelli", compound },
           })
         : null;
-      corners.push({ steer, spin, isFront: i < 2, isLeft, restY: steer.position.y, tyre });
+      const blur = attachWheelBlur(spin, wheelName, { isLeft, tyreRadiusM: extras.tyreRadius?.[SIDE[i]] ?? 0.34, ownMaterials: true });
+      corners.push({ steer, spin, isFront: i < 2, isLeft, restY: steer.position.y, tyre, blur });
     });
 
     const body = find("BODY");
     if (body) bodyGroup.add(body);
     paintSlots = collectPaintSlots(bodyGroup, (m) => m.name === GT3_PAINT_MATERIAL);
     if (currentLivery) applyLivery(paintSlots, GT3_PAINT_KEYS, currentLivery);
+    brakeGlow = installBrakeGlow(
+      corners.map((c) => c.steer),
+      new Set<THREE.Material>(paintSlots.map((s) => s.base)),
+      bodyGroup
+    );
 
     if (cockpitTemplate) {
       const cockpit = cockpitTemplate.clone(true);
@@ -456,7 +465,8 @@ export function createGt3CarRig(): SimCarRig {
     if (indicators.tc) indicators.tc.visible = aids?.tcActive ?? false;
     if (indicators.tcLed) indicators.tcLed.visible = aids?.tcActive ?? false;
     if (indicators.limiter) indicators.limiter.visible = t.rpm >= ledBlinkRpm;
-    updateCorners(corners, roadWheel, wheelRotationRad, wheels);
+    updateCorners(corners, roadWheel, wheelRotationRad, wheels, t.speedMs);
+    brakeGlow?.update(t.brakeTempsC);
   };
 
   return {
@@ -477,6 +487,7 @@ export function createGt3CarRig(): SimCarRig {
     dispose: () => {
       disposed = true;
       for (const c of corners) c.tyre?.dispose();
+      brakeGlow?.dispose();
       root.removeFromParent();
     },
   };

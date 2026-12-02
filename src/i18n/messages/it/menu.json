@@ -521,7 +521,8 @@
     "lights": "Semafori di partenza: {lit} su {total}",
     "assetsFailed": "Alcuni asset non sono stati caricati. In uso la geometria di riserva.",
     "drawing": "{circuit} si disegna mentre carica",
-    "trackLine": "{place} · {length} · {turns, plural, one {# curva} other {# curve}}"
+    "trackLine": "{place} · {length} · {turns, plural, one {# curva} other {# curve}}",
+    "slowShaders": "Questo browser prepara la grafica un pezzo alla volta. Il gioco si carica più in fretta in Chrome o Edge."
   },
   "raceRules": {
     "aggressionClean": "Più spazio, meno attacchi",
@@ -1243,6 +1244,16 @@
     "errorNoItem": "Quel circuito o quell’auto non c’è più: aggiorna l’elenco.",
     "errorScanning": "Il launcher sta ancora controllando il contenuto: riprova tra un momento.",
     "noSession": "La conversione funziona solo nella finestra di gioco aperta dal launcher. Apri il gioco dal launcher: avvialo di nuovo, oppure usa l’indirizzo che ha mostrato all’avvio."
+  },
+  "browserAdvice": {
+    "softwareTitle": "Il gioco viene disegnato dalla CPU",
+    "softwareBody": "Il browser sta disegnando il gioco sulla CPU, quindi andrà lento. Attiva l’accelerazione grafica, poi riavvia il browser.",
+    "softwareChromium": "Chrome o Edge: apri {chrome} o {edge} e attiva l’accelerazione grafica.",
+    "softwareFirefox": "Firefox: apri {firefox}, vai a Prestazioni, togli la spunta alle impostazioni consigliate e mettila all’accelerazione hardware. Se non c’è, {support} spiega perché.",
+    "integratedTitle": "In esecuzione sulla grafica integrata",
+    "integratedBodyLaptop": "Il gioco gira sotto i {fps} fps sulla grafica integrata del portatile. Se ha una seconda scheda grafica, imposta il browser su Prestazioni elevate in Impostazioni di Windows > Sistema > Schermo > Grafica, poi riavvialo.",
+    "integratedBody": "Il gioco gira sotto i {fps} fps su una grafica integrata. Se il portatile ha una seconda scheda grafica, imposta il browser su Prestazioni elevate in Impostazioni di Windows > Sistema > Schermo > Grafica, poi riavvialo.",
+    "gotIt": "Ho capito"
   },
   "showroom": {
     "back": "Indietro",

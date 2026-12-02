@@ -57,6 +57,7 @@ command prompt it prints there, started from Explorer only to the log.
 | `--no-browser` | off                                             | Don't open a browser, and serve until stopped     |
 | `--fullscreen` | off                                             | Open the game's window full screen (Chrome, Edge, Brave or Chromium; F11, or ⌃⌘F on a Mac, leaves it): for Playnite's full-screen mode and Steam Big Picture |
 | `--no-update`  | off                                             | Don't check for updates, nor install one           |
+| `--webgpu`    | off                                             | Linux: start Chrome with WebGPU on (`--enable-unsafe-webgpu`, Vulkan) for the Ultra graphics preset. Off by default: it lifts Chrome's blocklist of drivers that misbehave |
 | `--version`    |                                                 | Print the version and exit                         |
 
 In a clone, after `npm run build`: `cd launcher && go run . --no-browser` serves `../out` and nothing else (no site,

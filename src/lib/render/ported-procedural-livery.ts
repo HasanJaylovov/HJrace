@@ -1,7 +1,9 @@
 import * as THREE from "three";
 import { withBasePath } from "@/lib/base-path";
 import { chooseAtlasResolution, LIVERY_FINISH_PROFILES } from "@/lib/render/f1-livery-painter";
-import { PORTED_LIVERY_SHADERS } from "@/lib/render/livery-projection";
+import { PORTED_LIVERY_SHADERS, PORTED_PROJECTION, portedLiveryTaps } from "@/lib/render/livery-projection";
+import { applyNodePatch } from "@/lib/render/node-patches";
+import { POOL_LIVERY_VERTEX, poolLiveryFragment, registerPoolLivery } from "@/lib/render/pool-livery";
 import {
   clearGt3LiveryCache,
   getGt3LiveryAtlasTexture,
@@ -287,6 +289,56 @@ export interface ProceduralLiverySurface {
   frameMatrix?: THREE.Matrix4;
 }
 
+const PORTED_NODE_VARIANT = {
+  prefix: "uProc",
+  hoodMinY: null,
+  wingMinY: null,
+  hoodWyMul: PORTED_PROJECTION.weights.hoodWyMul,
+  flipBackfacing: true,
+};
+
+/**
+ * The AI field's instanced pool's material for a painted surface like `own` (same model, zone, frame and coat),
+ * sampling `sheet` (pool-livery.ts): the model's profile as `own`'s car has it, the sheet's tile, the livery's switch,
+ * carbon and finish per instance, and the base colour per instance (instanceColor)
+ */
+function portedPoolMaterial(
+  own: THREE.MeshStandardMaterial,
+  profileUniforms: Record<string, { value: unknown }>,
+  frame: THREE.Matrix4,
+  sheet: { value: THREE.Texture }
+): THREE.Material {
+  const m = own.clone();
+  m.color.setRGB(1, 1, 1);
+  const shared: Record<string, { value: unknown }> = {};
+  for (const [k, u] of Object.entries(profileUniforms)) {
+    const v = u.value as { clone?: () => unknown };
+    shared[k] = { value: typeof v?.clone === "function" ? v.clone() : u.value };
+  }
+  shared.uProcAtlas = sheet;
+  shared.uProcEnabled = { value: 1 };
+  shared.uProcCarbonStrength = { value: 1 };
+  const frameUniform = { value: frame.clone() };
+  m.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, shared, { uProcFrame: frameUniform });
+    let vert = shader.vertexShader.replace("#include <common>", PORTED_VERTEX_PATCH).replace("#include <begin_vertex>", PORTED_VERTEX_BODY);
+    for (const [anchor, rep] of POOL_LIVERY_VERTEX) vert = vert.replace(anchor, rep);
+    shader.vertexShader = vert;
+    shader.fragmentShader = poolLiveryFragment(
+      shader.fragmentShader
+        .replace("#include <common>", PORTED_FRAGMENT_PATCH)
+        .replace("#include <map_fragment>", PORTED_FRAGMENT_MAP)
+        .replace("#include <roughnessmap_fragment>", PORTED_FRAGMENT_ROUGHNESS),
+      { atlas: "uProcAtlas", enabled: "uProcEnabled", carbon: "uProcCarbonStrength", clamp: "procAtlasClamp" }
+    );
+  };
+  m.customProgramCacheKey = () => "ported-procedural-livery-v1|lcpool-paint";
+  // WebGPU: the finish per instance first (the livery's carbon and the dirt then adjust it), then the projection
+  applyNodePatch("car-pool-finish", m);
+  applyNodePatch("ported-livery", m, shared, frameUniform, PORTED_PROJECTION, PORTED_NODE_VARIANT);
+  return m;
+}
+
 export interface ProceduralLiveryController {
   set: (liveryId: string | null) => boolean;
   setAtlas: (url: string | null, finish?: LiveryFinish) => Promise<boolean>;
@@ -343,6 +395,17 @@ export function installPortedProceduralLivery(
     };
     const prevKey = m.customProgramCacheKey.bind(m);
     m.customProgramCacheKey = () => `${prevKey()}|ported-procedural-livery-v1`;
+    applyNodePatch("ported-livery", m, sharedUniforms, frameUniform, PORTED_PROJECTION, PORTED_NODE_VARIANT);
+    registerPoolLivery(m, {
+      atlas: sharedUniforms.uProcAtlas,
+      enabled: sharedUniforms.uProcEnabled,
+      carbon: sharedUniforms.uProcCarbonStrength,
+      frame: frameUniform,
+      // The model's profile shapes the projection: only its own cars share
+      family: `ported:${profile.min.join(",")}:${profile.max.join(",")}:${profile.wingRearZ}:${profile.hoodStartZ}`,
+      make: (sheet) => portedPoolMaterial(m, sharedUniforms, frameUniform.value, sheet),
+      project: (pos, nrm) => portedLiveryTaps(pos, nrm, profile),
+    });
     m.needsUpdate = true;
   }
 

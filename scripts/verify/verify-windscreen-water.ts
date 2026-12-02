@@ -7,6 +7,7 @@
  */
 import * as THREE from "three";
 import {
+  ChassisMotion,
   DropletField,
   findModelWiper,
   findSideGlass,
@@ -131,6 +132,41 @@ console.log("\n== Wiper");
     `${inBand} drops left in the arc, ${beyond} at the end (${beyondBig} grown beads)`
   );
   check("the blade moves water, it does not make it (volume never grows)", volume(f) <= v0 * 1.0001, `${((volume(f) / v0) * 100).toFixed(1)}% kept`);
+
+  // The same stroke at 144 fps: frames between the 60 Hz steps sweep as steps of no time (the drawn blade's place), so
+  // the arc is as clear and the pile as big, and the fine traces it leaves are about as many
+  const fast = new DropletField(3000, W, H);
+  const slow = new DropletField(3000, W, H);
+  for (let i = 0; i < 2500; i++) {
+    const x = Math.random() * W;
+    const y = Math.random() * H;
+    const r = 0.0007 + Math.random() * 0.0008;
+    fast.add(x, y, r);
+    slow.add(x, y, r);
+  }
+  const frames = 96;
+  for (let k = 0; k < frames; k++) fast.step(k % 12 < 5 ? 1 / 60 : 0, 0, 1, { ax: 0, ay: 0, airMs: 0 }, sweep(10 + (150 * k) / frames, 10 + (150 * (k + 1)) / frames));
+  for (let s = 0; s < steps; s++) slow.step(1 / 60, 0, 1, { ax: 0, ay: 0, airMs: 0 }, sweep(10 + (150 * s) / steps, 10 + (150 * (s + 1)) / steps));
+  const tally = (field: DropletField) => {
+    let left = 0;
+    let traces = 0;
+    for (let i = 0; i < field.count; i++) {
+      const rho = Math.hypot(field.x[i] - pivot[0], field.y[i] - pivot[1]);
+      const deg = THREE.MathUtils.radToDeg(Math.atan2(field.y[i] - pivot[1], field.x[i] - pivot[0]));
+      if (rho > 0.2 && rho < 0.74 && deg > 20 && deg < 150) {
+        if (field.r[i] > 0.0005) left++;
+        else traces++;
+      }
+    }
+    return { left, traces };
+  };
+  const a = tally(fast);
+  const b = tally(slow);
+  check(
+    "a stroke swept at 144 fps clears its arc as one at 60 does, with as many fine traces",
+    a.left < 25 && b.left < 25 && Math.abs(a.traces - b.traces) <= Math.max(12, 0.5 * b.traces),
+    `144 fps: ${a.left} left, ${a.traces} traces; 60: ${b.left} left, ${b.traces} traces`
+  );
 }
 
 console.log("\n== Fine-bead wetness");
@@ -288,6 +324,43 @@ console.log("\n== Cost");
     "a frame of High's drops, blade and wetness costs well under a millisecond",
     ms < budgetMs,
     `${ms.toFixed(3)} ms per frame (fastest of ${BATCHES} batches, budget ${budgetMs} ms), ${f.count} drops`
+  );
+}
+
+// The acceleration the drops feel is the car's real one at any frame rate, cornering included
+{
+  const felt = (hz: number, pose: (t: number, m: THREE.Matrix4) => void): THREE.Vector3 => {
+    const cm = new ChassisMotion();
+    const m = new THREE.Matrix4();
+    const dt = 1 / hz;
+    for (let t = 0; t <= 3; t += dt) {
+      pose(t, m);
+      cm.update(m, dt);
+    }
+    return cm.acceleration.clone();
+  };
+  // Straight ahead (+z, the chassis' forward), braking from 60 m/s at 12 m/s²
+  const braking = (t: number, m: THREE.Matrix4) => m.makeTranslation(0, 0, 60 * t - 6 * t * t);
+  const brake = [30, 60, 144].map((hz) => felt(hz, braking).z);
+  check(
+    "braking feels the same at 30, 60 and 144 fps (the real deceleration)",
+    brake.every((a) => Math.abs(a + 12) < 1.2),
+    brake.map((a) => a.toFixed(2)).join(" / ") + " m/s²"
+  );
+  // A steady left-hand corner (turning about +y from +z towards +x), 30 m/s on a 100 m radius: 9 m/s² towards the centre
+  const R = 100;
+  const V = 30;
+  const q = new THREE.Quaternion();
+  const corner = (t: number, m: THREE.Matrix4) => {
+    const th = (V / R) * t;
+    q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), th);
+    m.compose(new THREE.Vector3(R - R * Math.cos(th), 0, R * Math.sin(th)), q, new THREE.Vector3(1, 1, 1));
+  };
+  const lat = [30, 60, 144].map((hz) => felt(hz, corner));
+  check(
+    "a steady corner is felt sideways, towards the corner's centre, at any frame rate",
+    lat.every((a) => Math.abs(a.x - (V * V) / R) < 1 && Math.abs(a.z) < 1),
+    lat.map((a) => `x ${a.x.toFixed(2)} z ${a.z.toFixed(2)}`).join(" / ")
   );
 }
 

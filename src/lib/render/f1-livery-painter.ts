@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { liveryAtlasSize } from "@/lib/render/livery-atlas-size";
 import type { F1AtlasCarId, F1AtlasLayout, LiveryConfig, LiveryFinish, LiveryPatternId, LiveryVisualSpec } from "@/types/f1";
 import { withBasePath } from "@/lib/base-path";
 import { F1_UNFOLD_ENVELOPE_FILES } from "@/lib/render/livery-envelope-files";
@@ -7,8 +8,17 @@ import {
   F1_LIVERY_SHADERS,
   F1_PROJECTION,
   F1_UNFOLD_LIVERY_SHADERS,
+  f1LiveryTaps,
   type F1LiveryShaderChunks,
 } from "@/lib/render/livery-projection";
+import { applyNodePatch } from "@/lib/render/node-patches";
+import {
+  POOL_LIVERY_VERTEX,
+  poolLiveryFragment,
+  registerPoolLivery,
+  unregisterPoolLivery,
+  type PoolLiverySurface,
+} from "@/lib/render/pool-livery";
 
 /**
  * Broadcast-grade procedural 2048px F1 livery generator + object-space tri-orthographic projection shader.
@@ -3183,11 +3193,8 @@ export function atlasCacheKey(livery: LiveryConfig, carId: F1AtlasCarId = "lc26"
 }
 
 export function chooseAtlasResolution(): number {
-  if (typeof window === "undefined") return F1_ATLAS_SIZE;
-  // Crisp 2048px on desktop / tablets; 1024px on compact mobile viewports to stay GPU-memory friendly
-  return typeof window.innerWidth === "number" && window.innerWidth > 0 && window.innerWidth < 768
-    ? 1024
-    : F1_ATLAS_SIZE;
+  // Crisp 2048px on desktop / tablets; 1024px on compact mobile viewports and weak GPUs to stay GPU-memory friendly
+  return liveryAtlasSize(F1_ATLAS_SIZE);
 }
 
 function configureF1AtlasTexture(tex: THREE.Texture, name: string): void {
@@ -3307,7 +3314,8 @@ export function clearF1ImageAtlasCache(): void {
 /** Generates (or retrieves from cache) the high-DPI CanvasTexture livery atlas for an F1 livery */
 export function getF1LiveryAtlasTexture(livery: LiveryConfig): THREE.CanvasTexture | null {
   if (typeof document === "undefined" || typeof document.createElement !== "function") return null;
-  const key = atlasCacheKey(livery);
+  const size = chooseAtlasResolution();
+  const key = `${atlasCacheKey(livery)}@${size}`;
   const isCustom = livery.id === "custom";
   if (isCustom) {
     if (customAtlasSlot && customAtlasSlot.key === key) return customAtlasSlot.tex;
@@ -3316,7 +3324,6 @@ export function getF1LiveryAtlasTexture(livery: LiveryConfig): THREE.CanvasTextu
     if (hit) return hit;
   }
 
-  const size = chooseAtlasResolution();
   const canvas = document.createElement("canvas");
   if (!canvas || typeof canvas.getContext !== "function") return null;
   canvas.width = size;
@@ -3352,6 +3359,15 @@ export function getF1LiveryAtlasTexture(livery: LiveryConfig): THREE.CanvasTextu
 const BLANK_ATLAS = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
 BLANK_ATLAS.colorSpace = THREE.SRGBColorSpace;
 BLANK_ATLAS.needsUpdate = true;
+
+/** The six-view program's chunks (the AI field's pooled paint draws that layout only) */
+const {
+  vertexPatch: LIV_VERTEX_PATCH,
+  vertexBody: LIV_VERTEX_BODY,
+  fragmentPatch: LIV_FRAGMENT_PATCH,
+  fragmentMap: LIV_FRAGMENT_MAP,
+  fragmentRoughness: LIV_FRAGMENT_ROUGHNESS,
+} = F1_LIVERY_SHADERS;
 
 /** Each layout's shader chunks and program cache key (the six-view key is the one it always had) */
 const LIVERY_PROGRAMS: Readonly<Record<F1AtlasLayout, { chunks: F1LiveryShaderChunks; key: string }>> = {
@@ -3425,6 +3441,37 @@ export interface F1LiveryPaintController {
   dispose?: () => void;
 }
 
+/**
+ * The AI field's instanced pool's material for a painted surface like `own` (same zone, frame and coat), sampling
+ * `sheet` (pool-livery.ts): the sheet's tile, the livery's switch, carbon and finish come per instance, and the base
+ * colour per instance (instanceColor)
+ */
+function f1LiveryPoolMaterial(own: THREE.MeshPhysicalMaterial, frame: THREE.Matrix4, sheet: { value: THREE.Texture }): THREE.Material {
+  const m = own.clone();
+  m.color.setRGB(1, 1, 1);
+  const shared = { uLiveryAtlas: sheet, uLiveryEnabled: { value: 1 }, uLiveryCarbonStrength: { value: 1 } };
+  const frameUniform = { value: frame.clone() };
+  m.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, { uLiveryAtlas: sheet, uLiveryFrame: frameUniform });
+    let vert = shader.vertexShader.replace("#include <common>", LIV_VERTEX_PATCH).replace("#include <begin_vertex>", LIV_VERTEX_BODY);
+    for (const [anchor, rep] of POOL_LIVERY_VERTEX) vert = vert.replace(anchor, rep);
+    shader.vertexShader = vert;
+    shader.fragmentShader = poolLiveryFragment(
+      shader.fragmentShader
+        .replace("#include <common>", LIV_FRAGMENT_PATCH)
+        .replace("#include <map_fragment>", LIV_FRAGMENT_MAP)
+        .replace("#include <roughnessmap_fragment>", LIV_FRAGMENT_ROUGHNESS),
+      { atlas: "uLiveryAtlas", enabled: "uLiveryEnabled", carbon: "uLiveryCarbonStrength", clamp: "f1AtlasClamp" }
+    );
+  };
+  m.customProgramCacheKey = () => "f1-procedural-livery-v1|lcpool-paint";
+  // WebGPU: the finish per instance first (the livery's carbon and the dirt then adjust it), then the same projection,
+  // whose node patch reads the tile and the switches per instance on the pool's draws
+  applyNodePatch("car-pool-finish", m);
+  applyNodePatch("f1-livery", m, shared, frameUniform, F1_PROJECTION);
+  return m;
+}
+
 export interface InstallF1LiveryPaintOptions {
   /** Which F1 car body this controller paints (`"lc26"` or `"lc25"`), used to pick the matching image atlas */
   carId?: F1AtlasCarId;
@@ -3461,6 +3508,8 @@ export function installF1LiveryPaint(
   };
   // Which program the paint materials compile: switching recompiles them (three keeps both programs once built)
   let layout: F1AtlasLayout = "views";
+  // The AI field's pool and far level draw the six-view projection only: a car on the unfolded layout leaves them
+  const poolSurfaces: { material: THREE.Material; surface: PoolLiverySurface }[] = [];
   const identity = new THREE.Matrix4();
   const baseFinishes = surfaces.map(({ material: m }) => ({
     roughness: m.roughness,
@@ -3488,6 +3537,21 @@ export function installF1LiveryPaint(
     };
     const prevKey = m.customProgramCacheKey.bind(m);
     m.customProgramCacheKey = () => `${prevKey()}|${LIVERY_PROGRAMS[layout].key}`;
+    // WebGPU draws the six-view projection (node-patches.ts has no unfolded program yet)
+    applyNodePatch("f1-livery", m, sharedUniforms, frameUniform, F1_PROJECTION);
+    poolSurfaces.push({
+      material: m,
+      surface: {
+        atlas: sharedUniforms.uLiveryAtlas,
+        enabled: sharedUniforms.uLiveryEnabled,
+        carbon: sharedUniforms.uLiveryCarbonStrength,
+        frame: frameUniform,
+        family: "f1",
+        make: (sheet) => f1LiveryPoolMaterial(m, frameUniform.value, sheet),
+        project: f1LiveryTaps,
+      },
+    });
+    registerPoolLivery(m, poolSurfaces[poolSurfaces.length - 1].surface);
     m.needsUpdate = true;
   }
 
@@ -3518,6 +3582,10 @@ export function installF1LiveryPaint(
     if (next === layout) return;
     layout = next;
     for (const { material: m } of surfaces) m.needsUpdate = true;
+    for (const p of poolSurfaces) {
+      if (layout === "views") registerPoolLivery(p.material, p.surface);
+      else unregisterPoolLivery(p.material);
+    }
   };
 
   const applyAtlasTexture = (

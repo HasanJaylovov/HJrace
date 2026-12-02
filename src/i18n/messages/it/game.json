@@ -321,6 +321,7 @@
     "headlights": "Fari accesi / spenti",
     "headlightFlash": "Lampeggia fari (tieni premuto)",
     "pitLimiter": "Limitatore box",
+    "tearOff": "Pellicola a strappo della visiera",
     "driveMode": "Modalità di guida successiva (ibrida / elettrica)"
   },
   "padActions": {
@@ -348,6 +349,7 @@
     "headlights": "Fari (tocco: lampeggio, pressione lunga: accesi / spenti)",
     "headlightFlash": "Lampeggia fari (tieni premuto)",
     "pitLimiter": "Limitatore box",
+    "tearOff": "Pellicola a strappo della visiera",
     "driveMode": "Modalità di guida successiva (ibrida / elettrica)"
   },
   "pedals": {
@@ -948,6 +950,11 @@
     "restartMulligan": "{count, plural, one {Usa un mulligan: ne resta #} other {Usa un mulligan: ne restano #}}",
     "carAutoSwitched": "Passaggio a {car}: lobby limitata a {rule}",
     "carBlockedByLobby": "In questa lobby l’auto è limitata a {rule}",
+    "webgpuFallback": "Ultra non è riuscito ad avviare WebGPU qui, quindi per ora è attiva Alta",
+    "webgpuFirefox": "Il WebGPU di Ultra non funziona ancora su Firefox, quindi è attiva Alta",
+    "preparingLights": "Preparazione delle luci per le nuove condizioni…",
+    "preparingCar": "Preparazione dell'auto…",
+    "preparingGraphics": "Preparazione della nuova grafica…",
     "fixedWeekly": "Fisso per la sfida settimanale",
     "fixedTrial": "Fisso per questa prova a tempo",
     "setupFixedWeekly": "La sfida settimanale usa il setup di serie dell’auto. Applica questo quando ne esci",
