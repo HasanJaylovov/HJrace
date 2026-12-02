@@ -709,9 +709,11 @@ export const anyCarById = (id: CarId): CarDefinition | undefined => ALL_CARS.fin
 export const carById = (id: CarId): CarDefinition => {
   const car = BY_ID.get(id);
   if (car) return car;
-  // Typed ids make this a stale save or a removed car; say so rather than quietly driving another one
-  console.warn(`Unknown car "${id}", using ${CARS[0].id}`);
-  return CARS[0];
+  // Typed ids make this a stale save or a removed car; say so rather than quietly driving another one. A copy that lists
+  // no car (a clone without the hosted content) has none to offer: the registry's own entry, data only
+  const fallback = CARS[0] ?? ALL_CARS.find((c) => c.id === id) ?? ALL_CARS[0];
+  console.warn(`Unknown car "${id}", using ${fallback.id}`);
+  return fallback;
 };
 
 export const carQualityMeta = (car: Pick<CarDefinition, "quality">): CarQualityMeta => CAR_QUALITY_META[car.quality];
@@ -855,4 +857,4 @@ export const anyCarForVehicle = (vehicle: VehicleModelId): CarDefinition | undef
  * does: a race or a board that names the model gets one of the game's own cars
  */
 export const carForVehicle = (vehicle: VehicleModelId): CarDefinition =>
-  KNOWN_CARS.find((c) => c.physics === vehicle && !c.mod) ?? CARS[0];
+  KNOWN_CARS.find((c) => c.physics === vehicle && !c.mod) ?? CARS[0] ?? anyCarForVehicle(vehicle) ?? ALL_CARS[0];
