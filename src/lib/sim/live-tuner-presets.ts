@@ -146,7 +146,7 @@ export function sanitizeLiveTunerPresets(raw: unknown): LiveTunerPreset[] {
 
 /**
  * Resolves a preset's partial patch for the current car's capabilities: drops ERS on non-ERS cars, ABS where banned,
- * slip-angle TC where absent, and clamps driveMode to the car's available modes.
+ * slip-angle TC and the differential dials where absent, and clamps driveMode to the car's available modes.
  */
 export function resolveLiveTunerPresetPatch(
   preset: LiveTunerPreset,
@@ -158,6 +158,11 @@ export function resolveLiveTunerPresetPatch(
   if (!current.hasErs) delete out.ersMode;
   if (!current.absAllowed) delete out.absLevel;
   if (!current.hasTcSlipAngle) delete out.tcSlipAngleLevel;
+  if (!current.hasCockpitDiff) {
+    delete out.diffEntry;
+    delete out.diffMid;
+    delete out.diffExit;
+  }
   if (out.driveMode !== undefined) {
     const count = current.driveModes?.length ?? 0;
     if (count < 2) delete out.driveMode;
@@ -173,13 +178,11 @@ export function captureLiveTunerPreset(current: LiveTunerState, base: LiveTunerP
   const patch: LiveTunerPatch = {
     brakeBiasPct: Math.round(current.brakeBiasPct * 10) / 10,
     brakeMigrationPct: Math.round(current.brakeMigrationPct * 10) / 10,
-    diffEntry: current.diffEntry,
-    diffMid: current.diffMid,
-    diffExit: current.diffExit,
     engineMap: current.engineMap,
     tcLevel: current.tcLevel,
     tc2Level: current.tc2Level,
   };
+  if (current.hasCockpitDiff) Object.assign(patch, { diffEntry: current.diffEntry, diffMid: current.diffMid, diffExit: current.diffExit });
   if (current.hasErs && VALID_ERS_MODES.has(current.ersMode)) patch.ersMode = current.ersMode;
   if (current.absAllowed) patch.absLevel = current.absLevel;
   if (current.hasTcSlipAngle) patch.tcSlipAngleLevel = current.tcSlipAngleLevel;

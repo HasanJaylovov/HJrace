@@ -852,6 +852,8 @@ export interface LiveTunerState {
    */
   tcSlipAngleLevel: number;
   hasTcSlipAngle: boolean;
+  /** The car has the differential dials in the cockpit (an F1 car); otherwise `diffEntry`..`diffExit` are fixed */
+  hasCockpitDiff: boolean;
   /** 4-Channel ABS dial (0 = OFF, 1 = min intervention, 12 = max stability) */
   absLevel: number;
   /** Front static brake balance (% front, e.g. 56.0 for F1, 61.0 for GT3) */

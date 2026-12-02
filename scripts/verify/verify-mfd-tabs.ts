@@ -40,6 +40,7 @@ const tuner = (over: Partial<LiveTunerState> = {}): LiveTunerState => ({
   tc2Level: 6,
   tcSlipAngleLevel: 0,
   hasTcSlipAngle: false,
+  hasCockpitDiff: true,
   motorDeployKw: null,
   regenKw: null,
   motorDeployStepsKw: [],

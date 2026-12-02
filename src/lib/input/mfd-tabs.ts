@@ -48,7 +48,8 @@ export const BIAS_STEP = 0.5;
 /**
  * The dials this car has, in the order the Car tab lists them: brake bias, traction control, ABS where the class
  * allows it (or the Assisted preset keeps it on), the car's power dial (F1 deploy modes, a hybrid's or an electric
- * car's own drive modes, a prototype's motor deploy), the engine map; then the rare ones. `presets`: MPS presets exist
+ * car's own drive modes, a prototype's motor deploy), the engine map; then the rare ones (the differential dials only
+ * where the car has them in the cockpit). `presets`: MPS presets exist
  */
 export function carDials(tuner: LiveTunerState, presets = 0): CarDial[] {
   const driveModes = tuner.driveModes?.length ?? 0;
@@ -61,7 +62,7 @@ export function carDials(tuner: LiveTunerState, presets = 0): CarDial[] {
   list.push({ id: "tcCut", rare: true });
   if (tuner.hasTcSlipAngle) list.push({ id: "tcSlip", rare: true });
   if (tuner.regenKw !== null && tuner.regenStepsKw.length > 1) list.push({ id: "regen", rare: true });
-  list.push({ id: "diffEntry", rare: true }, { id: "diffMid", rare: true }, { id: "diffExit", rare: true });
+  if (tuner.hasCockpitDiff) list.push({ id: "diffEntry", rare: true }, { id: "diffMid", rare: true }, { id: "diffExit", rare: true });
   if (presets > 0) list.push({ id: "mps", rare: true });
   return list;
 }

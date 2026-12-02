@@ -194,8 +194,8 @@ check("resolveSetupForCar clamps tyre pressures/camber/chassis to target car she
   assert.ok(summarizeSharedSetup(gt3Setup).includes("High downforce"));
 });
 
-check("Hardening: preserves receiver fuel/tyres, keeps GT3 MFD diff dials, snaps slider steps, strips bidi chars", () => {
-  // 1. GT3 MFD diff dials survive round-trip & sheet clamp
+check("Hardening: preserves receiver fuel/tyres, drops diff dials a GT3 has no cockpit dial for, snaps slider steps, strips bidi chars", () => {
+  // 1. A GT3 sets its differential in the garage only: entry / mid / exit dials in a shared setup are dropped
   const gt3 = buildSharedSetup({
     vehicle: "amg-gt3",
     name: "Fast\u202Egt3",
@@ -205,9 +205,10 @@ check("Hardening: preserves receiver fuel/tyres, keeps GT3 MFD diff dials, snaps
   assert.equal(gt3.name, "Fast gt3", "bidi override character stripped");
   assert.equal(gt3.chassis?.rearWingClicks, 2, "between-step rear wing snapped to integer click");
   assert.equal(gt3.chassis?.gearRatioSet, 1, "between-step gearRatioSet snapped to integer");
-  assert.equal(gt3.tuner?.diffEntry, 9, "GT3 MFD diffEntry preserved");
-  assert.equal(gt3.tuner?.diffMid, 5, "GT3 MFD diffMid preserved");
-  assert.equal(gt3.tuner?.diffExit, 2, "GT3 MFD diffExit preserved");
+  assert.equal(gt3.tuner?.diffEntry, undefined, "GT3 diffEntry dropped");
+  assert.equal(gt3.tuner?.diffMid, undefined, "GT3 diffMid dropped");
+  assert.equal(gt3.tuner?.diffExit, undefined, "GT3 diffExit dropped");
+  assert.equal(gt3.tuner?.brakeBiasPct, 68, "GT3 brake bias kept");
 
   // 2. Resolving onto receiver preserves receiver's fuel load and current tyres (when setup omits tyres)
   const myTyres = { coldPressurePsi: { fl: 25.5, fr: 25.5, rl: 25.0, rr: 25.0 }, camberDeg: { front: -3.4, rear: -2.6 } };

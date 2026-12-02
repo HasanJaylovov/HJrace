@@ -410,6 +410,11 @@ export interface CarSimProfile {
    * before the cut, apart from the slip ratio (TC1) and the cut's depth (TC2). Absent: the slide term is the car's own
    */
   tcSlipAngleDial?: boolean;
+  /**
+   * The driver sets the differential from the cockpit (entry, mid and exit dials), as on a modern or a 2001–2007 F1
+   * car. Absent: the differential is the garage's mechanical setting only, and the dials stay at the car's defaults
+   */
+  cockpitDiff?: boolean;
   /** The car's own static toe (deg, + = toe-in), on which the garage's toe offsets sit. Default 0 */
   staticToeDeg?: { front: number; rear: number };
   /**
@@ -425,6 +430,7 @@ export const F12026_SIM_PROFILE: CarSimProfile = {
   config: F12026_CAR_CONFIG,
   hasErs: true,
   hasDrs: true,
+  cockpitDiff: true,
   turbo: true,
   // 2026 open-wheel setup ranges
   coldPsiRange: [15, 25],
@@ -2170,6 +2176,7 @@ export class F12026CarSim implements SimulatorCar {
       tc2Level: this.tc2Level,
       tcSlipAngleLevel: this.tcSlipAngleLevel,
       hasTcSlipAngle: this.profile.tcSlipAngleDial === true,
+      hasCockpitDiff: this.profile.cockpitDiff === true,
       absLevel: this.absLevel,
       absAllowed: this.profile.absAllowed !== false,
       motorDeployKw: v.motorDeployKw,
@@ -2240,13 +2247,15 @@ export class F12026CarSim implements SimulatorCar {
     if (patch.brakeMigrationPct !== undefined) {
       v.liveBrakeMigrationAmount = clamp(patch.brakeMigrationPct / 100, 0, 0.06);
     }
-    if (patch.diffEntry !== undefined) {
+    // Only a car with the dials in the cockpit: any other keeps its own, whatever a saved setup or preset holds
+    const diff = this.profile.cockpitDiff === true;
+    if (diff && patch.diffEntry !== undefined) {
       v.diffEntryLevel = clamp(Math.round(patch.diffEntry), 1, 12);
     }
-    if (patch.diffMid !== undefined) {
+    if (diff && patch.diffMid !== undefined) {
       v.diffMidLevel = clamp(Math.round(patch.diffMid), 1, 12);
     }
-    if (patch.diffExit !== undefined) {
+    if (diff && patch.diffExit !== undefined) {
       v.diffExitLevel = clamp(Math.round(patch.diffExit), 1, 12);
     }
     if (patch.engineMap !== undefined) {

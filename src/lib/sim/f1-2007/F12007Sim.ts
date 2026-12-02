@@ -70,6 +70,7 @@ export const F12007_SIM_PROFILE: CarSimProfile = {
   config: F12007_CONFIG,
   hasErs: false,
   hasDrs: false,
+  cockpitDiff: true,
   turbo: false,
   // No DRS or push-to-pass in 2007
   defaultOvertakingRules: 'none',

@@ -334,7 +334,8 @@ const CarPage: React.FC<{ t: CarTelemetry; w: PitWallWords }> = ({ t, w }) => {
   const flaps = (t.f12026?.hasDrs ?? false) && t.overtakingRules !== "none";
   const right: React.ReactNode[] = [];
   if (tuner) {
-    (["ENTRY", "MID", "EXIT"] as const).forEach((phase, i) => {
+    // The differential dials, on a car that has them in the cockpit
+    if (tuner.hasCockpitDiff) (["ENTRY", "MID", "EXIT"] as const).forEach((phase, i) => {
       const lit = tuner.diffActivePhase === phase;
       right.push(
         <Row key={phase} label={[w.car.diffEntry, w.car.diffMid, w.car.diffExit][i]} lit={lit}>

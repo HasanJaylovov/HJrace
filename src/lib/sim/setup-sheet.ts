@@ -780,9 +780,15 @@ export function clampSetupToSheet(
       out = param.set(out, safe);
     }
   }
-  // MFD-adjustable differential dials (usable in-car on both F1 and GT3-class cars on the MFD's Car tab)
+  // The differential dials the MFD's Car tab turns, on the F1 sheet's cars (the ones with them in the cockpit); any
+  // other car's differential is the garage's mechanical setting, and a dial saved for one is dropped
   for (const diffKey of ["diffEntry", "diffMid", "diffExit"] as const) {
-    if (out.tuner[diffKey] === undefined && input.tuner[diffKey] !== undefined && Number.isFinite(input.tuner[diffKey])) {
+    if (SETUP_CLASS[vehicle] !== "f1") {
+      if (out.tuner[diffKey] !== undefined) {
+        out.tuner = { ...out.tuner };
+        delete out.tuner[diffKey];
+      }
+    } else if (out.tuner[diffKey] === undefined && input.tuner[diffKey] !== undefined && Number.isFinite(input.tuner[diffKey])) {
       out.tuner = { ...out.tuner, [diffKey]: Math.min(12, Math.max(1, Math.round(input.tuner[diffKey]!))) };
     }
   }

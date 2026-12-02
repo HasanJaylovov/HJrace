@@ -52,6 +52,7 @@ export const LC25_SIM_PROFILE: CarSimProfile = {
   config: LC25_CAR_CONFIG,
   hasErs: true,
   hasDrs: true,
+  cockpitDiff: true,
   turbo: true,
   defaultOvertakingRules: 'drs-rear',
   coldPsiRange: LC25_TYRE_SETUP_RANGES.coldPsiRange,

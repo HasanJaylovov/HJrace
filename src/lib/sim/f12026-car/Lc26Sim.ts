@@ -34,6 +34,7 @@ export const LC26_SIM_PROFILE: CarSimProfile = {
   config: LC26_TUNED_CONFIG,
   hasErs: true,
   hasDrs: true,
+  cockpitDiff: true,
   turbo: true,
   coldPsiRange: LC26_TYRE_SETUP_RANGES.coldPsiRange,
   // The car's setup sheet gives cold pressures at 20 °C, as its other engine reads them
