@@ -2261,11 +2261,14 @@ export class VehiclePhysics {
     return Math.max(0, limit - this.lapHarvestJ - reserve);
   }
 
-  /** Front brake bias including the performance mode's and the driver's EBB offsets */
+  /**
+   * Front brake bias including the performance mode's and the driver's EBB offsets, within 30–80 % front or the car's
+   * own bias where that lies outside it (a kart's brake is on its rear axle alone)
+   */
   public get brakeBias(): number {
     const br = this.config.brakes;
     const steps = this.config.performanceModes[this.performanceMode].ebbOffset + this.ebbUser;
-    return clamp(br.front_bias + br.ebbStep * steps, 0.3, 0.8);
+    return clamp(br.front_bias + br.ebbStep * steps, Math.min(0.3, br.front_bias), Math.max(0.8, br.front_bias));
   }
 
   /**
@@ -2274,7 +2277,7 @@ export class VehiclePhysics {
    */
   public set brakeBias(val: number) {
     const br = this.config.brakes;
-    const want = clamp(val, 0.3, 0.8);
+    const want = clamp(val, Math.min(0.3, br.front_bias), Math.max(0.8, br.front_bias));
     this.ebbUser = (want - br.front_bias) / br.ebbStep - this.config.performanceModes[this.performanceMode].ebbOffset;
   }
 
