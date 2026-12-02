@@ -961,7 +961,10 @@
     "fixedWeekly": "Fijo para el desafío semanal",
     "fixedTrial": "Fijo para esta contrarreloj",
     "setupFixedWeekly": "El desafío semanal usa el setup de fábrica del auto. Aplica este cuando salgas de él",
-    "setupFixedTrial": "Esta contrarreloj usa el setup de fábrica del auto. Aplica este cuando salgas de ella"
+    "setupFixedTrial": "Esta contrarreloj usa el setup de fábrica del auto. Aplica este cuando salgas de ella",
+    "fixedRace": "Fijo para esta carrera",
+    "setupFixedRace": "Esta carrera usa el setup de fábrica del auto. Aplica este después de la carrera",
+    "trialEndedForFixedRace": "Contrarreloj terminada: esta carrera pone el setup de fábrica del auto y el combustible de carrera para el multijugador"
   },
   "telemetryHud": {
     "menu": "Menú",

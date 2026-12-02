@@ -961,7 +961,10 @@
     "fixedWeekly": "Haftalık mücadele için sabit",
     "fixedTrial": "Bu zamana karşı yarış için sabit",
     "setupFixedWeekly": "Haftalık mücadele aracın kendi ayarıyla sürülür. Bunu mücadeleden çıkınca uygula",
-    "setupFixedTrial": "Bu zamana karşı yarış aracın kendi ayarıyla sürülür. Bunu çıkınca uygula"
+    "setupFixedTrial": "Bu zamana karşı yarış aracın kendi ayarıyla sürülür. Bunu çıkınca uygula",
+    "fixedRace": "Bu yarış için sabit",
+    "setupFixedRace": "Bu yarış aracın kendi ayarıyla sürülür. Bunu yarıştan sonra uygula",
+    "trialEndedForFixedRace": "Zamana karşı yarış bitti: bu yarış çok oyunculu için aracın kendi ayarını ve yarış yakıtını takar"
   },
   "telemetryHud": {
     "menu": "Menü",

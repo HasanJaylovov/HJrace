@@ -961,7 +961,10 @@
     "fixedWeekly": "Cố định cho thử thách tuần",
     "fixedTrial": "Cố định cho lượt chạy tính giờ này",
     "setupFixedWeekly": "Thử thách tuần dùng thiết lập gốc của xe. Hãy áp dụng thiết lập này sau khi rời thử thách",
-    "setupFixedTrial": "Lượt chạy tính giờ này dùng thiết lập gốc của xe. Hãy áp dụng thiết lập này sau khi rời đi"
+    "setupFixedTrial": "Lượt chạy tính giờ này dùng thiết lập gốc của xe. Hãy áp dụng thiết lập này sau khi rời đi",
+    "fixedRace": "Cố định cho cuộc đua này",
+    "setupFixedRace": "Cuộc đua này dùng thiết lập gốc của xe. Hãy áp dụng thiết lập này sau cuộc đua",
+    "trialEndedForFixedRace": "Lượt chạy tính giờ đã kết thúc: cuộc đua này dùng thiết lập gốc của xe và nhiên liệu đua cho chế độ chơi mạng"
   },
   "telemetryHud": {
     "menu": "Menu",

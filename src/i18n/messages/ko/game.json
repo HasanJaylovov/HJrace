@@ -961,7 +961,10 @@
     "fixedWeekly": "주간 챌린지 고정",
     "fixedTrial": "이 타임 트라이얼 고정",
     "setupFixedWeekly": "주간 챌린지는 차량 기본 셋업으로 달립니다. 이 셋업은 챌린지를 나간 뒤 적용하세요",
-    "setupFixedTrial": "이 타임 트라이얼은 차량 기본 셋업으로 달립니다. 이 셋업은 나간 뒤 적용하세요"
+    "setupFixedTrial": "이 타임 트라이얼은 차량 기본 셋업으로 달립니다. 이 셋업은 나간 뒤 적용하세요",
+    "fixedRace": "이 레이스 고정",
+    "setupFixedRace": "이 레이스는 차량 기본 셋업으로 달립니다. 이 셋업은 레이스가 끝난 뒤 적용하세요",
+    "trialEndedForFixedRace": "타임 트라이얼 종료: 이 레이스는 멀티플레이어용으로 차량 기본 셋업과 레이스 연료를 적용합니다"
   },
   "telemetryHud": {
     "menu": "메뉴",

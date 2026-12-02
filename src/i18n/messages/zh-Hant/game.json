@@ -961,7 +961,10 @@
     "fixedWeekly": "每週挑戰固定",
     "fixedTrial": "此計時賽固定",
     "setupFixedWeekly": "每週挑戰使用車輛原廠調校。離開挑戰後再套用此調校",
-    "setupFixedTrial": "此計時賽使用車輛原廠調校。離開後再套用此調校"
+    "setupFixedTrial": "此計時賽使用車輛原廠調校。離開後再套用此調校",
+    "fixedRace": "本場比賽固定",
+    "setupFixedRace": "本場比賽使用車輛原廠調校。比賽結束後再套用此調校",
+    "trialEndedForFixedRace": "計時賽結束：本場連線比賽會換上車輛原廠調校與比賽燃油"
   },
   "telemetryHud": {
     "menu": "選單",

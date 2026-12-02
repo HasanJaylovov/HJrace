@@ -961,7 +961,10 @@
     "fixedWeekly": "Fisso per la sfida settimanale",
     "fixedTrial": "Fisso per questa prova a tempo",
     "setupFixedWeekly": "La sfida settimanale usa il setup di serie dell’auto. Applica questo quando ne esci",
-    "setupFixedTrial": "Questa prova a tempo usa il setup di serie dell’auto. Applica questo quando ne esci"
+    "setupFixedTrial": "Questa prova a tempo usa il setup di serie dell’auto. Applica questo quando ne esci",
+    "fixedRace": "Fisso per questa gara",
+    "setupFixedRace": "Questa gara usa il setup di serie dell’auto. Applica questo dopo la gara",
+    "trialEndedForFixedRace": "Prova a tempo finita: questa gara monta il setup di serie dell’auto e il carburante di gara per il multiplayer"
   },
   "telemetryHud": {
     "menu": "Menu",

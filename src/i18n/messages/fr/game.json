@@ -961,7 +961,10 @@
     "fixedWeekly": "Imposé pour le défi hebdomadaire",
     "fixedTrial": "Imposé pour ce contre-la-montre",
     "setupFixedWeekly": "Le défi hebdomadaire utilise les réglages d’origine de la voiture. Appliquez ceux-ci une fois sorti du défi",
-    "setupFixedTrial": "Ce contre-la-montre utilise les réglages d’origine de la voiture. Appliquez ceux-ci une fois sorti"
+    "setupFixedTrial": "Ce contre-la-montre utilise les réglages d’origine de la voiture. Appliquez ceux-ci une fois sorti",
+    "fixedRace": "Imposé pour cette course",
+    "setupFixedRace": "Cette course utilise les réglages d’origine de la voiture. Appliquez ceux-ci après la course",
+    "trialEndedForFixedRace": "Contre-la-montre terminé : cette course met les réglages d’origine de la voiture et le carburant de course pour le multijoueur"
   },
   "telemetryHud": {
     "menu": "Menu",
