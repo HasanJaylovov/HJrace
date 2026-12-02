@@ -872,7 +872,7 @@ export const NISSAN_R32_CONFIG = {
 
 /**
  * The car has no traction control or ABS (PRESENT=0), but the data sets both up: TC at 10 % wheelspin cycling at 120 Hz,
- * off under 40 km/h, ABS at 12.5 % cycling at 200 Hz [spec electronics.ini]. They serve the assisted presets (and the
+ * an off-switch under 40 km/h (not carried), ABS at 12.5 % cycling at 200 Hz [spec electronics.ini]. They serve the assisted presets (and the
  * semi-pro ABS, which the AI brakes on); the other switch positions step 0.5 % either side [est]. The lateral and rear
  * slide terms are the 496R's [est]
  */

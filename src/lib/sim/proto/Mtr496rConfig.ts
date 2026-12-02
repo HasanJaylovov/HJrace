@@ -845,7 +845,7 @@ export const MTR_496R_CONFIG = {
 } satisfies CarPhysicsConfig;
 
 /**
- * Traction control at 9 % wheelspin by default, cycling at 360 Hz, off under 50 km/h [spec electronics.ini]; its other
+ * Traction control at 9 % wheelspin by default, cycling at 360 Hz, an off-switch under 50 km/h (not carried) [spec electronics.ini]; its other
  * positions step 0.5 % from 12 % to 6 % [spec traction_control.lut]. The car has no ABS: the ABS table is the GT3's, for
  * the assisted preset only [est].
  */

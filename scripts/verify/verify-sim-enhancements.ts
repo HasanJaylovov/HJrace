@@ -39,6 +39,7 @@ const baseTuner: LiveTunerState = {
   tc2Level: 4,
   tcSlipAngleLevel: 0,
   hasTcSlipAngle: false,
+  hasCockpitDiff: true,
   absLevel: 0,
   brakeBiasPct: 56.0,
   brakeMigrationPct: 2.0,

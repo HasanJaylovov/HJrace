@@ -715,7 +715,7 @@ export const BMW_M1_PROCAR_CONFIG = {
 
 /**
  * The car has no traction control or ABS (PRESENT=0), but the data sets both up: TC at 10 % wheelspin cycling at
- * 370 Hz, off under 50 km/h, its switch positions 10–14 % [spec electronics.ini, traction_control.lut]; ABS at 12 %
+ * 370 Hz, an off-switch under 50 km/h (not carried), its switch positions 10–14 % [spec electronics.ini, traction_control.lut]; ABS at 12 %
  * cycling at 150 Hz. They serve the assisted presets (and the semi-pro ABS, which the AI brakes on); the ABS's other
  * positions step 0.5 % either side, the TC's 1 % below the data's five [est]. The lateral and rear slide terms are the
  * Nissans' [est]
