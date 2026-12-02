@@ -3458,7 +3458,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
                   onExit: () => session?.exitReplay(),
                   onFlashback: replayUi.canFlashback ? () => { session?.flashbackReplay(); } : undefined,
                   exitKeyLabel: settings.keys.replay[0] ? keyLabel(settings.keys.replay[0]) : "T",
-                  clip: session ? { record: session.recordClip, drawHeight: session.drawHeight, trackId: ACTIVE_TRACK_ID } : undefined,
+                  clip: session ? { record: session.recordClip, drawHeight: session.drawHeight, soundRate: session.clipSoundRate, trackId: ACTIVE_TRACK_ID } : undefined,
                 }
               : null
           }

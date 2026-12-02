@@ -54,7 +54,7 @@ export interface ReplayBarProps {
   /** Label of the key that toggles Free camera (e.g. "F7") */
   freeCameraKeyLabel?: string;
   /** Exporting a clip of the replay (ClipExport.tsx); the button shows only where the browser encodes video */
-  clip?: Pick<ClipExportProps, "record" | "drawHeight" | "trackId">;
+  clip?: Pick<ClipExportProps, "record" | "drawHeight" | "soundRate" | "trackId">;
 }
 
 /**
@@ -390,7 +390,7 @@ export const ReplayBar: React.FC<ReplayBarProps> = ({
               </Button>
             ) : null}
 
-            {clip ? <ClipExportButton startS={startS} timeS={shown} record={clip.record} drawHeight={clip.drawHeight} trackId={clip.trackId} onOpenChange={setClipOpen} /> : null}
+            {clip ? <ClipExportButton startS={startS} timeS={shown} record={clip.record} drawHeight={clip.drawHeight} soundRate={clip.soundRate} trackId={clip.trackId} onOpenChange={setClipOpen} /> : null}
 
             <Button variant="secondary" size="sm" prompt={<KeyCap>{exitKeyLabel}</KeyCap>} onClick={onExit}>
               {L.exit}
