@@ -195,6 +195,8 @@ import { beginSettle } from './settle-memo';
 const G = 9.81;
 const DEG2RAD = Math.PI / 180;
 const RAD2DEG = 180 / Math.PI;
+/** The smallest rolling radius a wheel is taken to have (m): under a kart's 0.13 m tyres, over any tyre squashed flat */
+export const MIN_ROLLING_RADIUS_M = 0.1;
 const RPM2RADS = Math.PI / 30;
 const RADS2RPM = 30 / Math.PI;
 const SOLVER_ITERATIONS = 8;
@@ -2313,7 +2315,7 @@ export class VehiclePhysics {
     this.prevVelocity.copy(this.velocity);
     this.angularVelocity.set(0, 0, 0);
     for (const w of this.wheels) {
-      w.omega = v / Math.max(0.2, w.rollingRadius || 0.35);
+      w.omega = v / Math.max(MIN_ROLLING_RADIUS_M, w.rollingRadius || 0.35);
       w.hubY += dy;
       w.contactY += dy;
       w.hubVy = 0;
@@ -2446,7 +2448,7 @@ export class VehiclePhysics {
             this.velocity.z = speedMs * _ez.z;
             // Free-rolling at the road speed under each tyre: held at speed / r, the tyres would drive (or brake) the
             // pinned car through the whole settle, and on a grade that thrust pitches it up
-            for (const w of this.wheels) w.omega = (k === 0 ? speedMs : Math.max(0, w.vx)) / Math.max(0.2, w.rollingRadius || 0.35);
+            for (const w of this.wheels) w.omega = (k === 0 ? speedMs : Math.max(0, w.vx)) / Math.max(MIN_ROLLING_RADIUS_M, w.rollingRadius || 0.35);
             if (rolling) this.engineOmega = this.drivenOmega() * this.totalRatio();
             this.substep(h, hold, true);
             this.position.x = x;
@@ -2480,7 +2482,7 @@ export class VehiclePhysics {
       this.velocity.set((speedMs * hx) / hl / n, (speedMs * slope) / n, (speedMs * hz) / hl / n);
       this.angularVelocity.set(0, 0, 0);
       for (const w of this.wheels) {
-        w.omega = speedMs / Math.max(0.2, w.rollingRadius || 0.35);
+        w.omega = speedMs / Math.max(MIN_ROLLING_RADIUS_M, w.rollingRadius || 0.35);
         w.slipRatio = 0;
         w.tanSlipAngle = 0;
       }
@@ -2879,7 +2881,7 @@ export class VehiclePhysics {
     const gb = this.config.gearbox;
     if (gear < 1) return 0;
     const [dl, dr] = this.drivenWheels;
-    const r = Math.max(0.2, 0.5 * (this.wheels[dl].rollingRadius + this.wheels[dr].rollingRadius) || 0.35);
+    const r = Math.max(MIN_ROLLING_RADIUS_M, 0.5 * (this.wheels[dl].rollingRadius + this.wheels[dr].rollingRadius) || 0.35);
     return (speedMs / r) * gb.ratios[gear - 1] * gb.finalDrive * RADS2RPM;
   }
 
@@ -3569,7 +3571,7 @@ export class VehiclePhysics {
       stepKerbHit(w.kerbHit, fz, w.grounded, this.staticCornerLoad(w.isFront), h);
       w.deflection = Math.max(0, delta);
       w.loadedRadius = R0 - w.deflection + dR * 0.25;
-      w.rollingRadius = Math.max(0.2, R0 - w.deflection / 3);
+      w.rollingRadius = Math.max(MIN_ROLLING_RADIUS_M, R0 - w.deflection / 3);
 
       // Wheel frame on the contact plane: the solved upright's road-wheel angle (rack, Ackermann, bump steer), the
       // setup's static toe and any damage toe

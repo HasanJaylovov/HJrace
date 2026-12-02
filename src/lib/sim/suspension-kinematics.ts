@@ -683,7 +683,7 @@ export function solveCornerKinematics3D(
   out: CornerKinematicsState = createCornerKinematicsState()
 ): CornerKinematicsState {
   const z = Math.max(LUT_MIN_Z, Math.min(LUT_MAX_Z, Number.isFinite(zBumpM) ? zBumpM : 0));
-  const radius = Math.max(0.2, Number.isFinite(loadedRadiusM) ? loadedRadiusM : 0.33);
+  const radius = Math.max(0.1, Number.isFinite(loadedRadiusM) ? loadedRadiusM : 0.33);
 
   const lut = getWishboneBumpLut(hp);
   const d = lut.data;

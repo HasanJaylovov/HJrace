@@ -97,7 +97,7 @@ import {
 } from './F12026CarConfig';
 import { createGroundHit, type GroundHit, type GroundQuery, type TrackSurfaceKind, type WallQuery } from './TrackColliderQuery';
 import { trackColliders } from '../track-colliders';
-import { defaultColdPressurePsi, type VehicleEvent, type VehicleInputs, VehiclePhysics } from './VehiclePhysics';
+import { defaultColdPressurePsi, MIN_ROLLING_RADIUS_M, type VehicleEvent, type VehicleInputs, VehiclePhysics } from './VehiclePhysics';
 import type { ContactBox } from '../contact-box';
 import { contactBoxOfBody } from './body-outline';
 import { KERB_PROFILE_L, kerbProfileM, surfaceRippleM } from '../track-surfaces';
@@ -1925,7 +1925,7 @@ export class F12026CarSim implements SimulatorCar {
         const scale = value / vx;
         for (const w of v.wheels) w.omega *= scale;
       } else {
-        for (const w of v.wheels) w.omega = value / Math.max(0.2, w.rollingRadius || 0.35);
+        for (const w of v.wheels) w.omega = value / Math.max(MIN_ROLLING_RADIUS_M, w.rollingRadius || 0.35);
       }
     }
     this.syncPose();

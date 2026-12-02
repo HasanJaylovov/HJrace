@@ -513,7 +513,7 @@ export function computeTyreForces(t: TyreRuntime, inp: TyreForceInput, out?: Tyr
   const slipVelY = inp.vy;
 
   // Update wheel spin angular velocity and angular phase for centrifugal growth & flat-spot sector tracking
-  t.angularVelRadS = inp.rimSpeed / Math.max(0.2, spec.radius);
+  t.angularVelRadS = inp.rimSpeed / Math.max(0.1, spec.radius);
   t.wheelAngleRad = (((t.wheelAngleRad + t.angularVelRadS * inp.dt) % TWO_PI) + TWO_PI) % TWO_PI;
 
   const secIdx = Math.floor((t.wheelAngleRad / TWO_PI) * TYRE_CIRCUMFERENTIAL_SECTORS) % TYRE_CIRCUMFERENTIAL_SECTORS;
