@@ -80,6 +80,8 @@ UI-RESEARCH-*.md
 /public/mods/
 # Sources the mod importers download (npm run mod -- import <name> --fetch …)
 /scripts/mods/.cache/
+# Free fonts the dash bake fetches (scripts/dash/bake-simhub-dash.ts)
+/scripts/dash/.cache/
 
 # F1 2026 local reference datasets & headless Blender audit outputs
 /reference_data/
