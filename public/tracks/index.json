@@ -825,5 +825,26 @@
       "note": "Circuit by LilSki, buildings and objects by Johnr777, TV cameras by Leonardo Ratafiá. Used with permission."
     },
     "quality": "sim"
+  },
+  {
+    "id": "valencia",
+    "name": "Valencia Street Circuit",
+    "layout": "Grand Prix layout",
+    "country": "Spain",
+    "city": "Valencia",
+    "lengthM": 5405.44,
+    "turns": 22,
+    "direction": "clockwise",
+    "dataUrl": "/tracks/valencia/track_data.json",
+    "credit": {
+      "title": "Valencia Street Circuit Revival",
+      "author": "gonzaluigi",
+      "url": "https://www.overtake.gg/downloads/valencia-street-circuit-revival.60374/",
+      "short": null,
+      "license": "Used with permission",
+      "licenseUrl": "https://www.overtake.gg/downloads/valencia-street-circuit-revival.60374/"
+    },
+    "type": "street",
+    "quality": "sim"
   }
 ]
