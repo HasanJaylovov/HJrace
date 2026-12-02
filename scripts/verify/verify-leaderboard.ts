@@ -58,7 +58,7 @@ import type { Env } from '../../cloudflare/api/types';
 import { fakeD1, fakeR2 } from '../lib/fake-cloudflare';
 import { planImport, type SupabaseDriver, type SupabaseLap } from '../online/migrate-supabase-board';
 import { anyCarById, type CarId } from '../../src/lib/cars/car-registry';
-import { activeChallenges, CHALLENGE_MISS_TEXT, challengeMiss, challengeMissOf, CHALLENGE_ROTATION, challengeAt, challengeById, WEEKLY_FIXED_SETUP_FROM_MS, WEEKLY_TIME_OF_DAY, challengeCompound, challengeConditionsLabel, challengeProblem, challengesSoFar, fitsChallenge, isPermanentChallenge, isoWeekId, MIDDLE_GEAR_CHALLENGE, MIDDLE_GEAR_CHALLENGE_ID, permanentChallengeById, timeLeftLabel } from '../../src/lib/net/weekly-challenge';
+import { activeChallenges, CHALLENGE_MISS_TEXT, challengeMiss, challengeMissOf, CHALLENGE_ROTATION, challengeAt, challengeById, WEEKLY_FIXED_SETUP_FROM_MS, WEEKLY_MIDDAY_FROM_MS, weekTimeOfDayAt, challengeCompound, challengeConditionsLabel, challengeProblem, challengesSoFar, fitsChallenge, isPermanentChallenge, isoWeekId, MIDDLE_GEAR_CHALLENGE, MIDDLE_GEAR_CHALLENGE_ID, permanentChallengeById, timeLeftLabel } from '../../src/lib/net/weekly-challenge';
 import { challengeOf } from '../../src/lib/net/board-queue';
 import { factoryTuner, putFactoryTuner, putFixedAero, runsFixedSetup, timeTrialRulesFor, weeklyTimeOfDay, weekTimeHeld } from '../../src/lib/sim/time-trial';
 import { holdTimeTrialSettings, timeTrialConditions, timeTrialLockOf } from '../../src/lib/sim/time-trial-lock';
@@ -1389,7 +1389,8 @@ async function main(): Promise<void> {
     const rMg = timeTrialRulesFor(MIDDLE_GEAR_CHALLENGE, 'night');
     /** A session's sky at a time of day, its clock where that time puts it (or `clockH`) */
     const sky = (timeOfDay: keyof typeof TIME_OF_DAY_HOURS, timeScale = 0, clockH = TIME_OF_DAY_HOURS[timeOfDay]) => ({ conditions: { timeOfDay, timeScale }, clockH });
-    const weekSky = sky(WEEKLY_TIME_OF_DAY);
+    const WEEK_TIME = 'midday' as const;
+    const weekSky = sky(WEEK_TIME);
     check(
       'fixed setup: W49 runs the player\'s setup, W50 the car\'s own with its aero package and time of day, Middle Gear its chassis and tyres only',
       !r49.fixedSetup && !r49.fixedAero && r49.timeOfDay === undefined && r50.fixedSetup === true && r50.fixedAero === true &&
@@ -1398,15 +1399,30 @@ async function main(): Promise<void> {
       JSON.stringify({ r49, r50, rMg })
     );
     check(
-      'time of day: a fixed-setup week is driven at the circuit\'s own time, else at golden hour, apart from the settings default (midday)',
-      r50.timeOfDay === WEEKLY_TIME_OF_DAY && WEEKLY_TIME_OF_DAY === 'golden_hour' && DEFAULT_SESSION_CONDITIONS.timeOfDay === 'midday' &&
-        r50Night.timeOfDay === 'night' && weeklyTimeOfDay(undefined) === 'golden_hour' && weeklyTimeOfDay('dusk') === 'dusk',
-      JSON.stringify({ r50: r50.timeOfDay, r50Night: r50Night.timeOfDay })
+      'time of day: a fixed-setup week is driven at the circuit\'s own time, else at the week\'s: midday (14:00) from W50, written by date, not read from the settings default',
+      r50.timeOfDay === WEEK_TIME && w50.timeOfDay === WEEK_TIME && w49.timeOfDay === undefined && WEEKLY_MIDDAY_FROM_MS === WEEKLY_FIXED_SETUP_FROM_MS &&
+        weekTimeOfDayAt(WEEKLY_MIDDAY_FROM_MS) === 'midday' && weekTimeOfDayAt(WEEKLY_MIDDAY_FROM_MS - 1) === 'golden_hour' &&
+        r50Night.timeOfDay === 'night' && weeklyTimeOfDay(undefined, 'midday') === 'midday' && weeklyTimeOfDay('dusk', 'midday') === 'dusk',
+      JSON.stringify({ r50: r50.timeOfDay, r50Night: r50Night.timeOfDay, w49: w49.timeOfDay })
     );
+    {
+      // No week's board mixes two times of day: before W50 no week has a time (any lap's sky, as since W46), and every
+      // week from W50 has one time for the whole week, which a lap must hold to say it ran the fixed setup
+      const weeks = challengesSoFar(WEEKLY_FIXED_SETUP_FROM_MS + 400 * DAY, 200);
+      const before = weeks.filter((c) => c.startsMs < WEEKLY_FIXED_SETUP_FROM_MS);
+      const after = weeks.filter((c) => c.startsMs >= WEEKLY_FIXED_SETUP_FROM_MS);
+      const atMidday = after.every((c) => c.timeOfDay === 'midday' && challengeAt(c.startsMs).timeOfDay === challengeAt(c.endsMs - 1).timeOfDay);
+      const goldenLap = runsFixedSetup(r50, sky('golden_hour'));
+      check(
+        'time of day: W46-W49 keep no time of their own, every week from W50 is midday for the whole week, and a golden-hour lap of W50 is not a fixed-setup lap',
+        before.length === 4 && before.every((c) => c.timeOfDay === undefined && !c.fixedSetup) && after.length > 50 && atMidday && !goldenLap && runsFixedSetup(r50, sky('midday')),
+        `${before.map((c) => c.id).join(',')} | ${after.length} weeks from W50`
+      );
+    }
     check(
       'time of day: a W50 lap is fixed only at the week\'s time with the clock stood still; W49 and Middle Gear never ask',
-      weekTimeHeld(r50, weekSky) && !weekTimeHeld(r50, sky('noon')) && !weekTimeHeld(r50, sky(WEEKLY_TIME_OF_DAY, 1)) &&
-        !weekTimeHeld(r50, sky(WEEKLY_TIME_OF_DAY, 0, TIME_OF_DAY_HOURS[WEEKLY_TIME_OF_DAY] + 0.01)) &&
+      weekTimeHeld(r50, weekSky) && !weekTimeHeld(r50, sky('noon')) && !weekTimeHeld(r50, sky(WEEK_TIME, 1)) &&
+        !weekTimeHeld(r50, sky(WEEK_TIME, 0, TIME_OF_DAY_HOURS[WEEK_TIME] + 0.01)) &&
         !runsFixedSetup(r50, sky('noon')) && !runsFixedSetup(r50Night, weekSky) && runsFixedSetup(r50Night, sky('night')) &&
         weekTimeHeld(r49, sky('noon', 60)) && weekTimeHeld(rMg, sky('dusk', 5)) && weekTimeHeld(null, sky('noon', 60))
     );
@@ -1414,7 +1430,7 @@ async function main(): Promise<void> {
       // The sky itself: the week's time put on stands still however long the trial runs; a moving clock is caught
       const wx = new WeatherState(5000, timeTrialConditions({ ...DEFAULT_SESSION_CONDITIONS, timeOfDay: 'noon', timeScale: 60, weather: 'heavy_rain' }, r50));
       for (let i = 0; i < 600; i++) wx.step(1);
-      const still = weekTimeHeld(r50, wx) && wx.conditions.weather === 'clear' && wx.clockH === TIME_OF_DAY_HOURS[WEEKLY_TIME_OF_DAY];
+      const still = weekTimeHeld(r50, wx) && wx.conditions.weather === 'clear' && wx.clockH === TIME_OF_DAY_HOURS[WEEK_TIME];
       const moving = new WeatherState(5000, { ...timeTrialConditions(DEFAULT_SESSION_CONDITIONS, r50), timeScale: 60 });
       moving.step(1);
       check('time of day: put on with the clock stood still, ten minutes on the week\'s sky has not moved; a running clock is not the week\'s', still && !weekTimeHeld(r50, moving), `clock ${wx.clockH}`);
