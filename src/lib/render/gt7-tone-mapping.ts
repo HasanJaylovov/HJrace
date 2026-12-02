@@ -111,8 +111,6 @@ const mat3 GT7_REC709_TO_REC2020 = ${glslMat3(GT7_MATRICES.rec709ToRec2020)};
 const mat3 GT7_REC2020_TO_REC709 = ${glslMat3(GT7_MATRICES.rec2020ToRec709)};
 const mat3 GT7_REC2020_TO_LMS = ${glslMat3(GT7_MATRICES.rec2020ToLms)};
 const mat3 GT7_LMS_TO_REC2020 = ${glslMat3(GT7_MATRICES.lmsToRec2020)};
-const mat3 GT7_LMSP_TO_ICTCP = ${glslMat3(GT7_MATRICES.lmspToIctcp)};
-const mat3 GT7_ICTCP_TO_LMSP = ${glslMat3(GT7_MATRICES.ictcpToLmsp)};
 
 // Guarded pow so zero/negative inputs never yield NaN on mobile drivers
 vec3 gt7SafePow(vec3 v, float p) {
@@ -122,7 +120,8 @@ vec3 gt7SafePow(vec3 v, float p) {
 vec3 gt7PqEncode(vec3 fb) {
   vec3 y = max(fb, vec3(0.0)) * GT7_FB_TO_PQ;
   vec3 ym = gt7SafePow(y, GT7_PQ_M1);
-  return gt7SafePow((GT7_PQ_C1 + GT7_PQ_C2 * ym) / (1.0 + GT7_PQ_C3 * ym), GT7_PQ_M2) * step(vec3(1e-10), y);
+  // (c1 + c2 ym) / (1 + c3 ym) is at least c1: no guard needed on the second pow
+  return pow((GT7_PQ_C1 + GT7_PQ_C2 * ym) / (1.0 + GT7_PQ_C3 * ym), vec3(GT7_PQ_M2)) * step(vec3(1e-10), y);
 }
 
 vec3 gt7PqDecode(vec3 n) {
@@ -132,18 +131,17 @@ vec3 gt7PqDecode(vec3 n) {
   return gt7SafePow(num / den, GT7_PQ_INV_M1) * GT7_PQ_TO_FB;
 }
 
-vec3 gt7Rec2020ToICtCp(vec3 rgb2020) {
-  vec3 lms = GT7_REC2020_TO_LMS * rgb2020;
-  return GT7_LMSP_TO_ICTCP * gt7PqEncode(lms);
-}
-
-vec3 gt7ICtCpToRec2020(vec3 ucs) {
-  vec3 lms = gt7PqDecode(GT7_ICTCP_TO_LMSP * ucs);
-  return GT7_LMS_TO_REC2020 * lms;
+vec2 gt7PqEncode(vec2 fb) {
+  vec2 y = max(fb, vec2(0.0)) * GT7_FB_TO_PQ;
+  vec2 ym = pow(max(y, vec2(1e-10)), vec2(GT7_PQ_M1)) * step(vec2(1e-10), y);
+  // (c1 + c2 ym) / (1 + c3 ym) is at least c1: no guard needed on the second pow
+  return pow((GT7_PQ_C1 + GT7_PQ_C2 * ym) / (1.0 + GT7_PQ_C3 * ym), vec2(GT7_PQ_M2)) * step(vec2(1e-10), y);
 }
 
 float gt7EvaluateCurve(float x) {
   if (x <= 0.0) return 0.0;
+  // The linear section: past the mid point the toe's weight is 0 (smoothstep is 1), so no pow
+  if (x >= GT7_MID_POINT && x < GT7_LINEAR_LIMIT) return x;
   if (x < GT7_LINEAR_LIMIT) {
     float wLinear = smoothstep(0.0, GT7_MID_POINT, x);
     float toeMapped = (x > 1e-10) ? (GT7_MID_POINT * pow(x / GT7_MID_POINT, GT7_TOE_STRENGTH)) : 0.0;
@@ -152,20 +150,28 @@ float gt7EvaluateCurve(float x) {
   return GT7_KA + GT7_KB * exp(x * GT7_KC);
 }
 
+/*
+ * The reference's steps with the ICtCp matrices folded away (the same result, fewer pows): ICtCp's intensity is
+ * (L' + M') / 2, so the skewed colour needs only L' and M' encoded; and the colour with the skewed intensity and the
+ * original's chroma times chromaScale is, in L'M'S', the original's L'M'S' about its own intensity, scaled by
+ * chromaScale, around the skewed intensity (ICtCp -> L'M'S' adds the intensity to every channel)
+ */
 vec3 gt7ToneMapSdr(vec3 linearRec709) {
   // Non-finite input to black by its exponent bits (finite-guard.ts): isnan/isinf would make ANGLE compile the whole
   // pass without Metal's fast maths (the terminal pass ~15x dearer on Apple GPUs)
   vec3 safeIn = any(equal(floatBitsToUint(linearRec709) & 0x7f800000u, uvec3(0x7f800000u))) ? vec3(0.0) : max(linearRec709, vec3(0.0));
   vec3 rgb2020 = GT7_REC709_TO_REC2020 * (safeIn * GT7_INPUT_SCALE);
-  vec3 ucs = gt7Rec2020ToICtCp(rgb2020);
+  vec3 lmsP = gt7PqEncode(GT7_REC2020_TO_LMS * rgb2020);
+  float intensity = 0.5 * (lmsP.x + lmsP.y);
   vec3 skewed = vec3(
     gt7EvaluateCurve(rgb2020.r),
     gt7EvaluateCurve(rgb2020.g),
     gt7EvaluateCurve(rgb2020.b)
   );
-  vec3 skewedUcs = gt7Rec2020ToICtCp(skewed);
-  float chromaScale = 1.0 - smoothstep(GT7_FADE_START, GT7_FADE_END, ucs.x / GT7_TARGET_UCS);
-  vec3 scaled = gt7ICtCpToRec2020(vec3(skewedUcs.x, ucs.yz * chromaScale));
+  vec2 skewedLmP = gt7PqEncode((GT7_REC2020_TO_LMS * skewed).xy);
+  float skewedIntensity = 0.5 * (skewedLmP.x + skewedLmP.y);
+  float chromaScale = 1.0 - smoothstep(GT7_FADE_START, GT7_FADE_END, intensity / GT7_TARGET_UCS);
+  vec3 scaled = GT7_LMS_TO_REC2020 * gt7PqDecode(vec3(skewedIntensity) + chromaScale * (lmsP - vec3(intensity)));
   vec3 blended = mix(skewed, scaled, GT7_BLEND_RATIO);
   vec3 out2020 = GT7_SDR_CORRECTION * min(blended, vec3(GT7_PEAK_FB));
   return clamp(GT7_REC2020_TO_REC709 * out2020, 0.0, 1.0);

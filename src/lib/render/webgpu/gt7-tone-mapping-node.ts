@@ -1,5 +1,5 @@
 import * as THREE from "three/webgpu";
-import { clamp, dot, exp, max, min, mix, pow, smoothstep, step, vec3 } from "three/tsl";
+import { clamp, dot, exp, max, min, mix, pow, smoothstep, step, vec2, vec3 } from "three/tsl";
 import { GT7_MATRICES, GT7_PQ, GT7_REFERENCE_LUMINANCE, GT7_SDR_SHADER, type Gt7Mat3, type Gt7ShaderConstants } from "../gt7-curve";
 import { finiteRgb } from "./sky";
 
@@ -12,6 +12,7 @@ import { finiteRgb } from "./sky";
  */
 
 type F = THREE.Node<"float">;
+type V2 = THREE.Node<"vec2">;
 type V3 = THREE.Node<"vec3">;
 
 /** out[i] = row i . v (gt7-curve.ts keeps its matrices row by row) */
@@ -21,12 +22,16 @@ const mulRows = (m: Gt7Mat3, v: V3): V3 =>
 /** pow that is 0 for zero or negative input (never NaN), as the GLSL's gt7SafePow */
 const safePow = (v: V3, p: number): V3 => pow(max(v, vec3(1e-10)), vec3(p)).mul(step(vec3(1e-10), v)) as unknown as V3;
 
-/** SMPTE ST 2084 inverse EOTF: framebuffer units (1 = 100 nits) to PQ */
-const pqEncode = (fb: V3): V3 => {
-  const y = max(fb, vec3(0.0)).mul(GT7_REFERENCE_LUMINANCE / GT7_PQ.peakNits) as unknown as V3;
-  const ym = safePow(y, GT7_PQ.m1);
-  const ratio = ym.mul(GT7_PQ.c2).add(GT7_PQ.c1).div(ym.mul(GT7_PQ.c3).add(1.0)) as unknown as V3;
-  return safePow(ratio, GT7_PQ.m2).mul(step(vec3(1e-10), y)) as unknown as V3;
+/**
+ * SMPTE ST 2084 inverse EOTF: framebuffer units (1 = 100 nits) to PQ, on three or two channels ((c1 + c2 ym) /
+ * (1 + c3 ym) is at least c1, so its pow needs no guard)
+ */
+const pqEncode = <T extends V3 | V2>(fb: T, n: 2 | 3): T => {
+  // (typed as vec3 for TSL's overloads; the same nodes build either width)
+  const v = (x: number) => (n === 3 ? vec3(x) : vec2(x)) as unknown as V3;
+  const y = max(fb as unknown as V3, v(0.0)).mul(GT7_REFERENCE_LUMINANCE / GT7_PQ.peakNits) as unknown as V3;
+  const ym = pow(max(y, v(1e-10)), v(GT7_PQ.m1)).mul(step(v(1e-10), y)) as unknown as V3;
+  return pow(ym.mul(GT7_PQ.c2).add(GT7_PQ.c1).div(ym.mul(GT7_PQ.c3).add(1.0)), v(GT7_PQ.m2)).mul(step(v(1e-10), y)) as unknown as T;
 };
 
 /** SMPTE ST 2084 EOTF: PQ to framebuffer units */
@@ -37,8 +42,6 @@ const pqDecode = (n: V3): V3 => {
   return safePow(num.div(den) as unknown as V3, 1.0 / GT7_PQ.m1).mul(GT7_PQ.peakNits / GT7_REFERENCE_LUMINANCE) as unknown as V3;
 };
 
-const toIctcp = (rgb2020: V3): V3 => mulRows(GT7_MATRICES.lmspToIctcp, pqEncode(mulRows(GT7_MATRICES.rec2020ToLms, rgb2020)));
-const fromIctcp = (ucs: V3): V3 => mulRows(GT7_MATRICES.lmsToRec2020, pqDecode(mulRows(GT7_MATRICES.ictcpToLmsp, ucs)));
 
 /**
  * GTToneMappingCurveV2 on three channels at once: the toe blended into the linear section, then the shoulder (the
@@ -53,16 +56,27 @@ const curve = (x: V3, k: Gt7ShaderConstants): V3 => {
 
 /**
  * GT7 tone mapping of a linear Rec.709 colour at `exposure`: linear Rec.709 out, 0..1 for SDR (the default), 0..peak
- * (framebuffer units, 1 = 100 nits) for an HDR target's constants (gt7ShaderConstants with isSdr false)
+ * (framebuffer units, 1 = 100 nits) for an HDR target's constants (gt7ShaderConstants with isSdr false).
+ *
+ * The reference's steps with the ICtCp matrices folded away, as the GLSL: ICtCp's intensity is (L' + M') / 2, so the
+ * skewed colour needs only L' and M' encoded; the colour with the skewed intensity and the original's chroma times
+ * chromaScale is, in L'M'S', the original's L'M'S' about its own intensity, scaled by chromaScale, around the skewed
+ * intensity
  */
 export function gt7ToneMapping(color: V3, exposure: F | number, k: Readonly<Gt7ShaderConstants> = GT7_SDR_SHADER): V3 {
   const safeIn = max(finiteRgb(color.mul(exposure) as unknown as V3), vec3(0.0)) as unknown as V3;
   const rgb2020 = mulRows(GT7_MATRICES.rec709ToRec2020, safeIn.mul(k.inputScale) as unknown as V3);
-  const ucs = toIctcp(rgb2020);
+  const lmsP = pqEncode(mulRows(GT7_MATRICES.rec2020ToLms, rgb2020), 3);
+  const intensity = lmsP.x.add(lmsP.y).mul(0.5);
   const skewed = curve(rgb2020, k);
-  const skewedUcs = toIctcp(skewed);
-  const chromaScale = smoothstep(k.fadeStart, k.fadeEnd, ucs.x.div(k.targetUcs)).oneMinus();
-  const scaled = fromIctcp(vec3(skewedUcs.x, ucs.yz.mul(chromaScale)) as unknown as V3);
+  const skewedLms = mulRows(GT7_MATRICES.rec2020ToLms, skewed);
+  const skewedLmP = pqEncode(vec2(skewedLms.x, skewedLms.y) as unknown as V2, 2);
+  const skewedIntensity = skewedLmP.x.add(skewedLmP.y).mul(0.5);
+  const chromaScale = smoothstep(k.fadeStart, k.fadeEnd, intensity.div(k.targetUcs)).oneMinus();
+  const scaled = mulRows(
+    GT7_MATRICES.lmsToRec2020,
+    pqDecode(vec3(skewedIntensity).add(lmsP.sub(vec3(intensity)).mul(chromaScale)) as unknown as V3)
+  );
   const blended = mix(skewed, scaled, k.blendRatio);
   const out2020 = min(blended, vec3(k.peakFb)).mul(k.correction) as unknown as V3;
   return clamp(mulRows(GT7_MATRICES.rec2020ToRec709, out2020), 0.0, k.outMax) as unknown as V3;
