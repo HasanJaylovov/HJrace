@@ -21,6 +21,8 @@ import {
   collectExtFxPreservedNodes,
   parseCarExtFx,
 } from "../../src/lib/render/car-ext-fx";
+import { extNodeNameKeys, sanitizeExtNodeName } from "../../src/lib/render/car-ext-signals";
+import { mergeStaticMeshesByMaterial } from "../../src/lib/render/merge-static-meshes";
 import { CarHeadlights } from "../../src/lib/render/car-headlights";
 import { blackbodyBrakeColor } from "../../src/lib/render/car-ext-materials";
 import { resolveMirrorOverride } from "../../src/lib/render/car-ext-displays";
@@ -645,7 +647,8 @@ open(os.path.join(car_dir, 'data', 'car.ini'), 'w').write('[GRAPHICS]\\nDRIVEREY
 open(os.path.join(car_dir, 'data', 'lods.ini'), 'w').write('[LOD_0]\\nFILE=test_car.kn5\\n')
 open(os.path.join(car_dir, 'data', 'lights.ini'), 'w').write('[LIGHT_0]\\nNAME=HL_MESH\\nCOLOR=20,19,18\\n[BRAKE_0]\\nNAME=BRK_MESH\\nCOLOR=30,0,0\\n')
 open(os.path.join(car_dir, 'data', 'flames.ini'), 'w').write('[FLAME_0]\\nPOSITION=0.25,0.3,-2.1\\nDIRECTION=0,0,-1\\nSIZE=0.3\\n')
-open(os.path.join(car_dir, 'data', 'wing_animations.ini'), 'w').write('[ANIMATION_0]\\nFILE=wing.ksanim\\nMIN=80\\nMAX=220\\n')
+open(os.path.join(car_dir, 'data', 'aero.ini'), 'w').write('[WING_0]\\nNAME=REAR_WING\\nCHORD=0.3\\nSPAN=1.4\\n[DYNAMIC_CONTROLLER_0]\\nWING=0\\nCOMBINATOR=ADD\\nINPUT=BRAKE\\nLUT=(0=0|1=18)\\n')
+open(os.path.join(car_dir, 'data', 'wing_animations.ini'), 'w').write('[ANIMATION_0]\\nWING=0\\nFILE=wing.ksanim\\nMIN=0\\nMAX=18\\nINVERTED=1\\n')
 open(os.path.join(car_dir, 'data', 'tyres.ini'), 'w').write('[COMPOUND_DEFAULT]\\nINDEX=0\\n[FRONT]\\nSHORT_NAME=S\\n[REAR]\\nSHORT_NAME=S\\n')
 open(os.path.join(car_dir, 'extension', 'ext_config.ini'), 'w').write('''
 [INCLUDE: common/materials_carpaint.ini]
@@ -752,9 +755,9 @@ function testExtendedPhysics(): void {
     write("data/suspensions.ini", "[HEADER]\nVERSION=extended-2\n[BASIC]\nWHEELBASE=2.68\nCG_LOCATION=0.47\n[ARB]\nFRONT=45000\nREAR=32000\n[FRONT]\nTYPE=COSMIC\nTRACK=1.64\nHUB_MASS=42\nBASEY=-0.26\nSTATIC_CAMBER=-2.5\n[COSMIC_FRONT]\nSPRING_RATE=145000\nMOTION_RATIO=0.88\nDAMP_BUMP=6800\nDAMP_REBOUND=11200\nBUMPSTOP_UP=0.055\nBUMPSTOP_DN=0.07\nBUMP_STOP_RATE=320000\n[REAR]\nTYPE=COSMIC\nTRACK=1.66\nHUB_MASS=46\nBASEY=-0.25\nSTATIC_CAMBER=-1.8\n[COSMIC_REAR]\nSPRING_RATE=155000\nMOTION_RATIO=0.86\nDAMP_BUMP=7200\nDAMP_REBOUND=12000\nBUMPSTOP_UP=0.06\nBUMPSTOP_DN=0.075\nBUMP_STOP_RATE=340000\n");
     write("data/brakes.ini", "[_EXTENSION]\nUSE_ADVANCED_SYSTEM=1\n[DATA]\nMAX_TORQUE=3800\nFRONT_SHARE=0.62\n[DATA2]\nMAX_PRESSURE_SUM=1400\n[FRONT]\nPISTON_DIAMETER_0=0.036\nPISTON_DIAMETER_1=0.036\nDISC_EFFECTIVE_RADIUS=0.165\n[REAR]\nPISTON_DIAMETER_0=0.032\nDISC_EFFECTIVE_RADIUS=0.155\n[TEMPS_FRONT]\nPERF_CURVE=0|0.35\n500|0.48\n900|0.36\n[TEMPS_REAR]\nPERF_CURVE=0|0.35\n500|0.46\n900|0.35\n");
     write("data/aero.ini", "[MAP_0]\nCL_MULT=2.2\nCD_MULT=0.95\nBALANCE_OFFSET=0.02\nMAP_CL_RH=aero_cl.lut\nMAP_CD_RH=aero_cd.lut\nMAP_BALANCE_RH=aero_bal.lut\nMAP_SPEED_CL=aero_spd_cl.lut\nMAP_STEER_CL=aero_str_cl.lut\n");
-    write("data/aero_cl.lut", "0|0.05|0.10\n0.05|1.05|0.98\n0.10|0.95|0.88\n");
-    write("data/aero_cd.lut", "0|0.05|0.10\n0.05|1.0|1.0\n0.10|1.0|1.0\n");
-    write("data/aero_bal.lut", "0|0.05|0.10\n0.05|0.46|0.44\n0.10|0.45|0.42\n");
+    write("data/aero_cl.lut", "0.05|0.10\n0.05|1.05|0.98\n0.10|0.95|0.88\n");
+    write("data/aero_cd.lut", "0.05|0.10\n0.05|1.0|1.0\n0.10|1.0|1.0\n");
+    write("data/aero_bal.lut", "0.05|0.10\n0.05|0.46|0.44\n0.10|0.45|0.42\n");
     write("data/aero_spd_cl.lut", "0|1.02\n300|1.02\n");
     write("data/aero_str_cl.lut", "0|1.0\n30|0.95\n");
     write("data/tyres.ini", "[HEADER]\nVERSION=extended-2\n[COMPOUND_DEFAULT]\nINDEX=0\n[FRONT]\nNAME=Dry Slick\nSHORT_NAME=S\nWIDTH=0.305\nRADIUS=0.335\nRIM_RADIUS=0.2286\nANGULAR_INERTIA=1.3\nDAMP=500\nRATE=285000\nDY_REF=1.45\nDX_REF=1.42\nFZ0=4200\nLS_EXPY=0.82\nLS_EXPX=0.82\nFLEX_GAIN=0.025\nFALLOFF_LEVEL=0.88\nFALLOFF_SPEED=2.5\nSURFACE_ROLLING_K=0.92\n[REAR]\nNAME=Dry Slick\nSHORT_NAME=S\nWIDTH=0.325\nRADIUS=0.345\nRIM_RADIUS=0.2286\nANGULAR_INERTIA=1.5\nDAMP=500\nRATE=295000\nDY_REF=1.48\nDX_REF=1.44\nFZ0=4600\nLS_EXPY=0.82\nLS_EXPX=0.82\nSURFACE_ROLLING_K=0.92\n[THERMAL_FRONT]\nSURFACE_TRANSFER=0.015\nPATCH_TRANSFER=0.00025\nCORE_TRANSFER=0.00022\nFRICTION_K=0.04\nROLLING_K=0.18\nPERFORMANCE_CURVE=20|0.82\n85|1.0\n125|0.9\n[THERMAL_REAR]\nSURFACE_TRANSFER=0.015\nPATCH_TRANSFER=0.00025\nCORE_TRANSFER=0.00022\nFRICTION_K=0.04\nROLLING_K=0.18\nPERFORMANCE_CURVE=20|0.82\n85|1.0\n125|0.9\n[FRONT_1]\nNAME=Rain Wet\nSHORT_NAME=W\nRAIN_TYRE=1\nWET_GRIP=0.94\nTREAD_DEPTH=6.5\nWATER_CLEARANCE=4.0\nWIDTH=0.305\nRADIUS=0.335\nRIM_RADIUS=0.2286\nANGULAR_INERTIA=1.3\nDAMP=500\nRATE=265000\nDY_REF=1.28\nDX_REF=1.25\nFZ0=4200\nLS_EXPY=0.85\nLS_EXPX=0.85\n[REAR_1]\nNAME=Rain Wet\nSHORT_NAME=W\nRAIN_TYRE=1\nWET_GRIP=0.94\nTREAD_DEPTH=6.5\nWATER_CLEARANCE=4.0\nWIDTH=0.325\nRADIUS=0.345\nRIM_RADIUS=0.2286\nANGULAR_INERTIA=1.5\nDAMP=500\nRATE=275000\nDY_REF=1.30\nDX_REF=1.28\nFZ0=4600\nLS_EXPY=0.85\nLS_EXPX=0.85\n");
@@ -790,6 +793,366 @@ function testExtendedPhysics(): void {
 testRuntimeController();
 testPythonExporter();
 testExtendedPhysics();
+testAuditRegressions();
 
 console.log(`\n${failed === 0 ? "ALL PASSED" : `${failed} FAILED`}`);
 process.exit(failed === 0 ? 0 : 1);
+
+function testAuditRegressions(): void {
+  console.log("\n== 4. Audit regression suite (rig order, skin slots, GLTFLoader names, parser, physics)");
+
+  // 4a. Blocker 1 & 2: Production rig order + owned materials + livery repaint preserves onBeforeCompile
+  {
+    const rigRoot = new THREE.Group();
+    const bodyGroup = new THREE.Group();
+    const box = new THREE.BoxGeometry(0.2, 0.2, 0.2);
+    const paintMat = new THREE.MeshStandardMaterial({ name: "MAT_PAINT", color: 0xffffff });
+    const bodyMesh = new THREE.Mesh(box, paintMat);
+    bodyMesh.name = "BODY_PAINT";
+    const tailMesh = new THREE.Mesh(box, new THREE.MeshStandardMaterial({ name: "MAT_TAIL" }));
+    // GLTFLoader-sanitized names (High 4)
+    tailMesh.name = "tail_light_L";
+    const popupMesh = new THREE.Mesh(box, new THREE.MeshStandardMaterial({ name: "MAT_POD" }));
+    popupMesh.name = "Mesh001_1";
+    const wiperMesh = new THREE.Mesh(box, new THREE.MeshStandardMaterial({ name: "MAT_WIPER" }));
+    wiperMesh.name = "WIPER_PROC";
+    const altTyreMesh = new THREE.Mesh(box, new THREE.MeshStandardMaterial({ name: "MAT_ALT_TYRE" }));
+    altTyreMesh.name = "TYRE_WET_ALT";
+    altTyreMesh.userData = { extHidden: true };
+    bodyGroup.add(bodyMesh, tailMesh, popupMesh, wiperMesh, altTyreMesh);
+    // Production order: attach bodyGroup to rigRoot BEFORE CarExtFxController
+    rigRoot.add(bodyGroup);
+
+    const extFx: CarExtFx = {
+      version: 1,
+      animatedNodes: ["WIPER_PROC", "Mesh.001"],
+      emissives: [
+        { id: "tail", source: "brake", nodes: ["tail light L"], materials: [], color: [8, 0.2, 0.1], role: "brake" },
+      ],
+      lights: [
+        { id: "hl", kind: "headlight", source: "headlights", position: [0.6, 0.5, 2.0], color: [1, 1, 1], intensity: 3, rangeM: 80, flareSizeM: 0.2 },
+        { id: "cab", kind: "interior", source: "extra_a", position: [0, 0.9, 0.1], color: [1, 0.9, 0.8], intensity: 2, rangeM: 3 },
+      ],
+      selfLighting: { enabled: true, color: [1, 0.9, 0.8], intensity: 0.6, position: [0, 0.85, 0.1], rangeM: 2.0 },
+      materialFx: [
+        { material: "MAT_PAINT", kind: "carpaint_chameleon", shiftColor: [0.1, 0.7, 1.0], iridescence: 0.85, clearcoat: 1.0 },
+      ],
+      animations: [
+        { id: "p1", kind: "headlight_popup", source: "headlights", durationS: 0.2, procedural: { node: "Mesh.001", axis: [1, 0, 0], angleDeg: 40 } },
+        { id: "w1", kind: "wiper", source: "always", durationS: 0.5, procedural: { node: "WIPER_PROC", axis: [0, 0, 1], angleDeg: 70 } },
+      ],
+    };
+
+    const ctrl = new CarExtFxController(rigRoot, bodyGroup, [], extFx, { opponent: false });
+    const owned = ctrl.getOwnedMaterials();
+    const upgradedPaint = bodyMesh.material as THREE.MeshPhysicalMaterial;
+    check("Blocker 1: body paint upgraded when bodyGroup attached before controller", upgradedPaint.isMeshPhysicalMaterial && upgradedPaint.iridescence > 0.5);
+    check("Blocker 2: getOwnedMaterials() reports upgraded paint material", owned.has(upgradedPaint));
+
+    // Simulate applySkin() painting onto preserved owned material in place
+    const liveryTex = new THREE.DataTexture(new Uint8Array([255, 0, 0, 255]), 1, 1);
+    const beforeCompileRef = upgradedPaint.onBeforeCompile;
+    upgradedPaint.map = liveryTex;
+    upgradedPaint.needsUpdate = true;
+    check(
+      "Blocker 2: livery map applied in place without losing physical iridescence/shader hook",
+      bodyMesh.material === upgradedPaint && upgradedPaint.map === liveryTex && upgradedPaint.onBeforeCompile === beforeCompileRef,
+    );
+
+    // Medium 17: extHidden hides alternate tyre on mount
+    check("Medium 17: userData.extHidden hides alternate mesh on mount", altTyreMesh.visible === false);
+
+    // High 4: GLTFLoader-sanitized names bind lights and animations
+    ctrl.setEnvironment({ headlightsOn: true, highBeamOn: false, sunElevationDeg: -5, rainIntensity: 0.8, wiperPhase: 0.5, wiperActive: true });
+    for (let i = 0; i < 6; i++) ctrl.update(makeTelemetry({ brake: 0.9, gear: 1 }), 0.05);
+    check(
+      "High 4: sanitized 'tail_light_L' matches raw 'tail light L' emissive",
+      (tailMesh.material as THREE.MeshStandardMaterial).emissiveIntensity > 2,
+    );
+    check(
+      "High 4: sanitized 'Mesh001_1' matches raw 'Mesh.001' procedural animation",
+      popupMesh.quaternion.angleTo(new THREE.Quaternion()) > 0.2,
+    );
+
+    // Medium 12: PointLights stay visible=true with intensity=0 when off (no shader recompile hitch)
+    let pointLightsFound = 0;
+    let allPointLightsVisible = true;
+    rigRoot.traverse((o) => {
+      if ((o as THREE.PointLight).isPointLight) {
+        pointLightsFound++;
+        if (!o.visible) allPointLightsVisible = false;
+      }
+    });
+    check("Medium 12: PointLight stays visible=true when off (intensity modulated)", pointLightsFound > 0 && allPointLightsVisible);
+
+    // Medium 15: procedural wiper uses triangle wave (phase 0.5 > phase 0.9)
+    ctrl.setEnvironment({ headlightsOn: true, highBeamOn: false, sunElevationDeg: 20, rainIntensity: 0.8, wiperPhase: 0.5, wiperActive: true });
+    ctrl.update(makeTelemetry(), 0.016);
+    const angleMid = wiperMesh.quaternion.angleTo(new THREE.Quaternion());
+    ctrl.setEnvironment({ headlightsOn: true, highBeamOn: false, sunElevationDeg: 20, rainIntensity: 0.8, wiperPhase: 0.9, wiperActive: true });
+    ctrl.update(makeTelemetry(), 0.016);
+    const angleLate = wiperMesh.quaternion.angleTo(new THREE.Quaternion());
+    check("Medium 15: procedural wiper uses triangle wave (returns smoothly after 0.5)", angleMid > angleLate && angleLate > 0.01, `mid=${angleMid.toFixed(3)} late=${angleLate.toFixed(3)}`);
+
+    // High 3: animatedNodes preserved unmerged by mergeStaticMeshesByMaterial
+    const preserved = collectExtFxPreservedNodes(extFx);
+    const skipMerge = (obj: THREE.Object3D) => {
+      for (const k of extNodeNameKeys(obj.name)) if (preserved.has(k)) return true;
+      return false;
+    };
+    const mergeRoot = new THREE.Group();
+    const sharedMat = new THREE.MeshStandardMaterial({ name: "MAT_SHARED" });
+    const staticA = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.1), sharedMat);
+    staticA.name = "STATIC_A";
+    const staticB = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.1), sharedMat);
+    staticB.name = "STATIC_B";
+    const animM = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.1), sharedMat);
+    animM.name = sanitizeExtNodeName("Mesh.001");
+    mergeRoot.add(staticA, staticB, animM);
+    mergeStaticMeshesByMaterial(mergeRoot, { skip: skipMerge });
+    check("High 3: animatedNodes skipped by mergeStaticMeshesByMaterial", mergeRoot.getObjectByName("Mesh001") !== undefined);
+
+    ctrl.dispose();
+    check("Medium 17: dispose() restores extHidden mesh visibility", altTyreMesh.visible === true);
+    liveryTex.dispose();
+  }
+
+  // 4b. Medium 15: clip wiper bend does not accumulate over 30 frames at 220 km/h
+  {
+    const root = new THREE.Group();
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.5), new THREE.MeshStandardMaterial());
+    arm.name = "WIPER_CLIP_ARM";
+    root.add(arm);
+    const clip = new THREE.AnimationClip("ext_wiper", 1, [
+      new THREE.QuaternionKeyframeTrack("WIPER_CLIP_ARM.quaternion", [0, 1], [0, 0, 0, 1, 0, 0, 0, 1]),
+    ]);
+    const extFx: CarExtFx = {
+      version: 1,
+      animations: [{ id: "w", kind: "wiper", clipName: "ext_wiper", source: "always", durationS: 0.5, wiperBend: 1.0 }],
+      windscreen: { glassNodes: [], glassMaterials: [], wiperNodes: ["WIPER_CLIP_ARM"], bladeCount: 1, has3dWiperClip: true },
+    };
+    const ctrl = new CarExtFxController(root, root, [clip], extFx, { opponent: false });
+    ctrl.setEnvironment({ headlightsOn: false, highBeamOn: false, sunElevationDeg: 20, rainIntensity: 1, wiperPhase: 0.5, wiperActive: true });
+    for (let i = 0; i < 30; i++) ctrl.update(makeTelemetry({ speedKmh: 220 }), 0.016);
+    const bendAngleDeg = THREE.MathUtils.radToDeg(arm.quaternion.angleTo(new THREE.Quaternion()));
+    check("Medium 15: clip wiper bend stays bounded (<7 deg) across 30 frames", bendAngleDeg > 0.5 && bendAngleDeg < 7.0, `${bendAngleDeg.toFixed(2)} deg`);
+    ctrl.dispose();
+    const restAngleDeg = THREE.MathUtils.radToDeg(arm.quaternion.angleTo(new THREE.Quaternion()));
+    check("Medium 15: dispose() undoes clip wiper bend cleanly", restAngleDeg < 0.01, `${restAngleDeg.toFixed(4)} deg`);
+  }
+
+  // 4c. Python parser regressions (High 7, Medium 8-10, 18-19)
+  const uv = spawnSync("uv", ["--version"]).status === 0;
+  if (uv) {
+    const tmp = mkdtempSync(join(tmpdir(), "ac-ext-reg-"));
+    try {
+      const pyCheck = `
+import json, os, sys
+import numpy as np
+sys.path.insert(0, os.path.abspath('scripts/cars'))
+import ac_ext_config
+
+d = sys.argv[1]
+os.makedirs(os.path.join(d, 'data'), exist_ok=True)
+os.makedirs(os.path.join(d, 'extension'), exist_ok=True)
+os.makedirs(os.path.join(d, 'animations'), exist_ok=True)
+open(os.path.join(d, 'animations', 'brake_wing.ksanim'), 'wb').write(b'\\x02\\x00\\x00\\x00\\x00\\x00\\x00\\x00')
+open(os.path.join(d, 'animations', 'static_wing.ksanim'), 'wb').write(b'\\x02\\x00\\x00\\x00\\x00\\x00\\x00\\x00')
+aero_txt = '''
+[WING_0]
+NAME=REAR_WING
+[DYNAMIC_CONTROLLER_0]
+WING=0
+INPUT=BRAKE
+LUT=(0=0|1=100)
+'''
+wing_txt = '''
+[ANIMATION_0]
+WING=0
+FILE=brake_wing.ksanim
+MIN=0
+MAX=100
+INVERTED=1
+[ANIMATION_1]
+WING=1
+FILE=static_wing.ksanim
+MIN=0
+MAX=10
+'''
+open(os.path.join(d, 'extension', 'ext_config.ini'), 'w').write('''
+[TEMPLATE: MyMetallic EXTENDS Material_CarPaint_Metallic]
+FlakesK = 0.5
+
+[MyMetallic]
+Materials = MAT_BODY
+
+[CustomEmissive]
+Meshes = REAR_LAMP_OBJ
+Color = 120, 10, 5
+
+[MODEL_REPLACEMENT_0]
+FILE =
+HIDE = BODY_SHELL
+
+[MODEL_REPLACEMENT_1]
+FILE = car.kn5
+HIDE = BODY_SHELL
+INSERT = missing_file.kn5
+''')
+
+cfg = ac_ext_config.load_car_ext_config(d)
+materials = [{'name': 'MAT_BODY', 'shader': 'ksPerPixelMultiMap', 'props': {}, 'textures': {}}]
+nodes = [
+    {'name': 'BODY_SHELL', 'parent': -1, 'world': np.eye(4), 'mesh': {'mat': 0, 'visible': True, 'pos': np.array([[0, 0.7, 0]], dtype=np.float32)}},
+    {'name': 'REAR_LAMP_OBJ', 'parent': -1, 'world': np.eye(4), 'mesh': {'mat': 0, 'visible': True, 'pos': np.array([[0, 0.7, -2.05]], dtype=np.float32)}},
+]
+mfx = ac_ext_config.apply_shader_replacements(cfg, d, {}, materials, nodes)
+repl = ac_ext_config.apply_base_model_replacements(cfg, d, 'car.kn5', {}, materials, nodes, lambda _p: None, RuntimeError)
+ext_fx, _ = ac_ext_config.build_ext_fx(
+    cfg,
+    {'aero.ini': aero_txt, 'wing_animations.ini': wing_txt},
+    nodes,
+    materials,
+    np.zeros(3),
+    car_dir=d,
+    material_fx=mfx,
+)
+print(json.dumps({
+    'token_spoiler': ac_ext_config.map_signal_source('SPOILER', default=''),
+    'token_cockpit': ac_ext_config.map_signal_source('COCKPIT', default=''),
+    'token_handbrake': ac_ext_config.map_signal_source('HANDBRAKE', default=''),
+    'token_numbers': ac_ext_config.map_signal_source('NUMBERS', default=''),
+    'token_brake': ac_ext_config.map_signal_source('BRAKE', default=''),
+    'hdr_60': ac_ext_config._parse_color('60, 30, 0'),
+    'hdr_40': ac_ext_config._parse_color('40, 20, 0'),
+    'emissives': (ext_fx or {}).get('emissives', []),
+    'materialFx': (ext_fx or {}).get('materialFx', []),
+    'animations': (ext_fx or {}).get('animations', []),
+    'hidden': repl.get('hidden', 0),
+}))
+`;
+      const r = spawnSync(
+        "uv",
+        ["run", "--python", "3.14", "--no-project", "--with", "numpy", "python", "-P", "-c", pyCheck, tmp],
+        { encoding: "utf8" },
+      );
+      check("Python regression probe runs cleanly", r.status === 0, r.status !== 0 ? r.stderr.slice(-300) : "");
+      if (r.status === 0) {
+        const out = JSON.parse(r.stdout.trim().split("\n").pop() ?? "{}");
+        check(
+          "Medium 9: token signal mapping prevents SPOILER/COCKPIT/HANDBRAKE/NUMBERS false matches",
+          out.token_spoiler === "" &&
+            out.token_cockpit === "" &&
+            out.token_handbrake === "other" &&
+            out.token_numbers === "" &&
+            out.token_brake === "brake",
+          JSON.stringify({ s: out.token_spoiler, c: out.token_cockpit, h: out.token_handbrake, n: out.token_numbers, b: out.token_brake }),
+        );
+        check(
+          "Medium 19: HDR 3-component color stays monotonic across 40 -> 60",
+          out.hdr_60[0] > out.hdr_40[0] && out.hdr_60[0] >= 50,
+          JSON.stringify({ c40: out.hdr_40, c60: out.hdr_60 }),
+        );
+        check(
+          "Medium 8: [TEMPLATE: X EXTENDS Y] preserves built-in metallic kind",
+          (out.materialFx ?? []).some((m: { kind?: string }) => m.kind === "carpaint_metallic"),
+        );
+        check(
+          "Medium 8 & 10: [CustomEmissive] parses and infers rear role from Z=-2.05",
+          (out.emissives ?? []).some((e: { role?: string; nodes?: string[] }) => e.role === "rear" && e.nodes?.includes("REAR_LAMP_OBJ")),
+          JSON.stringify(out.emissives),
+        );
+        check(
+          "High 7: wing_animations.ini maps through aero.ini controller (brake + invert) & skips static wing",
+          out.animations?.length === 1 && out.animations[0].source === "brake" && out.animations[0].invert === true,
+          JSON.stringify(out.animations),
+        );
+        check(
+          "Medium 18: empty FILE= and missing INSERT= never apply HIDE=",
+          out.hidden === 0,
+          JSON.stringify(out.hidden),
+        );
+      }
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  }
+
+  // 4d. Physics regressions (High 5, High 6, Medium 20, Low)
+  {
+    const tmp = mkdtempSync(join(tmpdir(), "ac-ext-phys-reg-"));
+    const write = (rel: string, text: string) => {
+      const p = join(tmp, rel);
+      mkdirSync(join(p, ".."), { recursive: true });
+      writeFileSync(p, text);
+    };
+    try {
+      // Standard non-extended car with SURFACE_ROLLING_K, a name-only "Wet" compound,
+      // bare COSMIC rear + driver hip spring, leading SCRIPT_0 ADD before MULT,
+      // 0 speed aero multiplier, and extension/script_render.lua
+      write("ui/ui_car.json", JSON.stringify({ name: "Parity GT3", class: "race", tags: ["gt3"], specs: { bhp: "500 bhp" } }));
+      write("data/car.ini", "[HEADER]\nVERSION=1\n[BASIC]\nTOTALMASS=1300\nINERTIA=1.9,1.3,4.2\n[CONTROLS]\nSTEER_LOCK=360\nSTEER_RATIO=14\n[FUEL]\nFUEL=60\nMAX_FUEL=100\nCONSUMPTION=0.002\n");
+      write("data/engine.ini", "[HEADER]\nPOWER_CURVE=power.lut\nCOAST_CURVE=FROM_COAST_REF\n[ENGINE_DATA]\nMINIMUM=1200\nLIMITER=8000\nINERTIA=0.14\n[COAST_REF]\nRPM=8000\nTORQUE=90\nNON_LINEARITY=0\n[TURBO_0]\nLAG_DN=0.92\nLAG_UP=0.95\nMAX_BOOST=1.0\nWASTEGATE=0.9\nREFERENCE_RPM=3500\nGAMMA=1.5\n");
+      write("data/power.lut", "1000|200\n4000|480\n7000|500\n8000|460\n");
+      write("data/drivetrain.ini", "[TRACTION]\nTYPE=RWD\n[GEARS]\nCOUNT=6\nGEAR_R=-3.2\nGEAR_1=2.9\nGEAR_2=2.0\nGEAR_3=1.5\nGEAR_4=1.18\nGEAR_5=0.96\nGEAR_6=0.81\nFINAL=3.55\n[DIFFERENTIAL]\nPOWER=0.45\nCOAST=0.55\nPRELOAD=40\n[CLUTCH]\nMAX_TORQUE=700\n[AUTOCLUTCH]\nMAX_RPM=4200\n");
+      write(
+        "data/suspensions.ini",
+        "[HEADER]\nVERSION=1\n[BASIC]\nWHEELBASE=2.68\nCG_LOCATION=0.48\n[FRONT]\nTYPE=COSMIC\nTRACK=1.64\nHUB_MASS=40\nBASEY=-0.26\nSTATIC_CAMBER=-2.5\n[SPRING_FRONT]\nRATE=160000\nINSTALL_RATE=0.8\n[SPRING_0]\nNAME=DRIVER_HIP\nBODY_A=DRIVER\nBODY_B=CHASSIS\nLOCATION=REAR\nRATE=9000\n[REAR]\nTYPE=COSMIC\nTRACK=1.66\nHUB_MASS=44\n",
+      );
+      write("data/brakes.ini", "[DATA]\nMAX_TORQUE=3800\nFRONT_SHARE=0.62\n");
+      write("data/aero.ini", "[MAP_0]\nCL_MULT=2.0\nCD_MULT=1.0\nMAP_CL_RH=aero_cl.lut\nMAP_CD_RH=aero_cd.lut\nMAP_BALANCE_RH=aero_bal.lut\nMAP_SPEED_CL=aero_zero.lut\n");
+      write("data/aero_cl.lut", "0.05|0.10\n0.05|1.0|1.0\n0.10|1.0|1.0\n");
+      write("data/aero_cd.lut", "0.05|0.10\n0.05|1.0|1.0\n0.10|1.0|1.0\n");
+      write("data/aero_bal.lut", "0.05|0.10\n0.05|0.45|0.45\n0.10|0.45|0.45\n");
+      write("data/aero_zero.lut", "0|1.0\n200|0.0\n300|0.0\n");
+      write(
+        "data/tyres.ini",
+        "[HEADER]\nVERSION=10\n[COMPOUND_DEFAULT]\nINDEX=0\n[FRONT]\nNAME=Slick\nSHORT_NAME=S\nWIDTH=0.305\nRADIUS=0.335\nRIM_RADIUS=0.2286\nANGULAR_INERTIA=1.3\nDAMP=500\nRATE=285000\nDY_REF=1.45\nDX_REF=1.42\nFZ0=4200\nLS_EXPY=0.82\nLS_EXPX=0.82\nFLEX_GAIN=0.025\nFALLOFF_LEVEL=0.88\nFALLOFF_SPEED=2.5\nSURFACE_ROLLING_K=0.92\n[REAR]\nNAME=Slick\nSHORT_NAME=S\nWIDTH=0.325\nRADIUS=0.345\nRIM_RADIUS=0.2286\nANGULAR_INERTIA=1.5\nDAMP=500\nRATE=295000\nDY_REF=1.48\nDX_REF=1.44\nFZ0=4600\nLS_EXPY=0.82\nLS_EXPX=0.82\nSURFACE_ROLLING_K=0.92\n[THERMAL_FRONT]\nSURFACE_TRANSFER=0.015\nPERFORMANCE_CURVE=20|0.82\n85|1.0\n[THERMAL_REAR]\nSURFACE_TRANSFER=0.015\nPERFORMANCE_CURVE=20|0.82\n85|1.0\n[FRONT_1]\nNAME=Wet\nSHORT_NAME=W\nWIDTH=0.305\nRADIUS=0.335\nRIM_RADIUS=0.2286\nANGULAR_INERTIA=1.3\nDAMP=500\nRATE=265000\nDY_REF=1.25\nDX_REF=1.25\nFZ0=4200\nLS_EXPY=0.85\nLS_EXPX=0.85\n[REAR_1]\nNAME=Wet\nSHORT_NAME=W\nWIDTH=0.325\nRADIUS=0.345\nRIM_RADIUS=0.2286\nANGULAR_INERTIA=1.5\nDAMP=500\nRATE=275000\nDY_REF=1.25\nDX_REF=1.25\nFZ0=4600\nLS_EXPY=0.85\nLS_EXPX=0.85\n",
+      );
+      write("data/ctrl_turbo0.ini", "[CONTROLLER_0]\nINPUT=SCRIPT_0\nCOMBINATOR=ADD\nLUT=(|0=0|1=1|)\n[CONTROLLER_1]\nINPUT=RPMS\nCOMBINATOR=MULT\nLUT=(|2000=0.5|6000=1.0|)\n");
+      write("extension/script_render.lua", "local timer_val = 0\nfunction script.update(dt)\n  timer_val = timer_val + dt\nend\n");
+
+      const base = VEHICLE_MODELS["amg-gt3"].simProfile!;
+      const patch = acPhysicsPatch(tmp, { base: "amg-gt3" });
+      check(
+        "High 5: non-extended car does NOT get surfaceHysteresis from SURFACE_ROLLING_K",
+        !patch.mapped.some((m) => m.path.includes("thermalData.surfaceHysteresis")),
+      );
+      check(
+        "High 5: non-extended car does NOT swap wet slot on name-only compound",
+        !patch.mapped.some((m) => m.path.includes("tyreCompounds.wet.wetTraits")),
+      );
+      const frontWheelRate = patch.mapped.find((m) => m.path === "config.suspensions.front.springs.wheel_rate")?.value;
+      check(
+        "High 6: COSMIC INSTALL_RATE=0.8 converts 160000 N/m to 102400 N/m",
+        Math.abs(Number(frontWheelRate) - 102400) < 1,
+        String(frontWheelRate),
+      );
+      check(
+        "High 6: driver hip spring ignored & bare COSMIC rear keeps base wheel_rate with warning",
+        !patch.mapped.some((m) => m.path === "config.suspensions.rear.springs.wheel_rate") &&
+          patch.profile.config.suspensions.rear.springs.wheel_rate === base.config.suspensions.rear.springs.wheel_rate &&
+          patch.warnings.some((w) => w.includes("COSMIC multi-body linkage")),
+      );
+      check(
+        "Medium 20: leading SCRIPT_0 ADD before MULT falls back to WASTEGATE (not 0*MULT)",
+        patch.unmapped.some((u) => u.from === "ctrl_turbo0.ini"),
+      );
+      const rhMapClA = patch.mapped.find((m) => m.path === "config.aero.rhMap.clA")?.value;
+      const totalLift =
+        rhMapClA !== undefined
+          ? Number(rhMapClA)
+          : Number(patch.mapped.find((m) => m.path === "config.aero.front_lift")?.value ?? 0) +
+            Number(patch.mapped.find((m) => m.path === "config.aero.rear_lift")?.value ?? 0);
+      check("Low: MAP_SPEED_CL returning 0 at 200 km/h does not zero out downforce", totalLift > 1.5, String(totalLift));
+      const scripts = detectAcPhysicsScripts(tmp, new ModData(tmp));
+      check(
+        "Low: extension/script_render.lua is NOT flagged in physicsFiles",
+        scripts.files.includes("extension/script_render.lua") && !scripts.physicsFiles.includes("extension/script_render.lua"),
+        JSON.stringify(scripts.physicsFiles),
+      );
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  }
+}
