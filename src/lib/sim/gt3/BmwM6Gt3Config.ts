@@ -638,8 +638,10 @@ const AERO: AeroData = {
     sideFin(0.3),
     sideFin(-0.9),
   ],
-  // A tow saves a GT3 less drag than an open-wheeler's wake model gives it, as the AMG's [est]
   wakeSensitivity: { damageDragMult: 0.18, frontLiftWakeMult: 1, diffuserDraftLiftMult: 1 },
+  // A closed body, as the AMG: a tow takes ≈ 25 % off its drag a car length behind another GT3, ≈ 14 % 30 m back
+  // (aero-wake.ts `TOW_DRAG_CUT`)
+  towDragMult: 1.15,
   front_target_height: FRONT_TARGET_HEIGHT,
   rear_target_height: REAR_TARGET_HEIGHT,
   floorOffsetY: FLOOR_Y,
