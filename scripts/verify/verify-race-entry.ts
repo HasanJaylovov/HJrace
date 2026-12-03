@@ -13,13 +13,16 @@
 import { challengeAt, challengeById } from '../../src/lib/net/weekly-challenge';
 import { dryWindscreen, stepWindscreenWipers, type WindscreenWetState } from '../../src/lib/render/rain-fx';
 import { enterRaceConditions, scheduledRaceRules, withTrialRules, type RaceEntryTarget } from '../../src/lib/sim/race-entry';
+import { presetAidLevels, withRaceAids } from '../../src/lib/sim/race-aids';
+import { VEHICLE_MODELS } from '../../src/lib/cars/vehicle-models';
+import { createFlatTestTrack } from '../lib/flat-track';
 import { DEFAULT_PLAYER_SETTINGS, type PlayerSettings } from '../../src/lib/settings/player-settings';
 import { SIM_REALISM_FLAGS } from '../../src/lib/sim/sim-realism';
 import { TrackEnvironment } from '../../src/lib/sim/track-environment';
 import { DEFAULT_SESSION_CONDITIONS, type SessionConditions } from '../../src/lib/sim/weather';
 import { isRainCompound, recommendedCompound } from '../../src/lib/sim/wet-tyres';
 import type { BuiltTrackData } from '../../src/lib/track-data';
-import type { TireCompound } from '../../src/types/f1';
+import type { TireCompound, VehicleModelId } from '../../src/types/f1';
 
 const failures: string[] = [];
 const check = (name: string, ok: boolean, detail = '') => {
@@ -150,6 +153,31 @@ function main(): void {
     check('race rules: a race the server says runs the car\'s own setup shows it', !scheduledRaceRules({ week: '2026-W51', fixedSetup: true }).ownSetup);
     const weeks = ['2026-W48', '2026-W49', '2026-W50', '2026-W51'].map((w) => scheduledRaceRules({ week: w }).assists);
     check('race rules: every fourth week has no assists', weeks.includes('pro') && weeks.includes('semi_pro'), weeks.join(', '));
+  }
+
+  // Playtest 4 Dec 2026 #4: Pro keeps the car's own TC and ABS, and the badge says the levels the race car starts on
+  {
+    const flat = createFlatTestTrack();
+    const said = (v: VehicleModelId) => presetAidLevels(v, 'pro');
+    const amg = said('amg-gt3');
+    const proto = said('mtr-496r');
+    check('Pro aids: the AMG GT3 keeps TC 3 and its ABS', amg?.tc === 3 && amg.abs > 0, JSON.stringify(amg));
+    check('Pro aids: the 496R keeps TC 3, no ABS', proto?.tc === 3 && proto.abs === 0, JSON.stringify(proto));
+    check('Pro aids: the M1 Procar and the LC26 have neither', said('bmw-m1-procar')?.tc === 0 && said('bmw-m1-procar')?.abs === 0 && said('lc26')?.tc === 0 && said('lc26')?.abs === 0);
+    // Every car: what the badge says is what the car itself starts on under Pro
+    const off: string[] = [];
+    for (const id of Object.keys(VEHICLE_MODELS) as VehicleModelId[]) {
+      const sim = VEHICLE_MODELS[id].createSim(flat, null) as unknown as { assistPreset: string; tcLevel?: number; absLevel?: number };
+      sim.assistPreset = 'pro';
+      const aids = said(id);
+      if (!aids || aids.tc !== (sim.tcLevel ?? 0) || aids.abs !== (sim.absLevel ?? 0)) off.push(`${id}: said ${JSON.stringify(aids)}, car TC ${sim.tcLevel} ABS ${sim.absLevel}`);
+    }
+    check('Pro aids: on every car, the levels said are the ones the car starts on', off.length === 0, off.slice(0, 3).join('; '));
+    const pro = scheduledRaceRules({ week: '2026-W51' });
+    const asPro = { ...pro, assists: 'pro' as const };
+    check('Pro aids: a Pro race\'s rules carry its car\'s levels', withRaceAids(asPro, 'amg-gt3').aids?.tc === amg?.tc && withRaceAids(asPro, 'amg-gt3').aids?.abs === amg?.abs);
+    const semi = { ...pro, assists: 'semi_pro' as const };
+    check('Pro aids: another preset, or no car known, says no levels', withRaceAids(semi, 'amg-gt3').aids === undefined && withRaceAids(asPro, null).aids === undefined);
   }
 
   console.log(failures.length === 0 ? '\nAll race entry checks passed' : `\n${failures.length} failed:\n  ${failures.join('\n  ')}`);

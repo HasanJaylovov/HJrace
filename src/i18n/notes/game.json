@@ -603,5 +603,16 @@
   "source.modelBy": "Source panel: where the 3D model comes from when it is someone else's than the credited modder's: {title} the model's title, {author} its maker. Keep <t></t> around {title}.",
   "source.soundTitledBy": "Source panel: the car's sound, {title} (a sound mod's own title) by {author}. Keep <a></a> around {author}.",
   "source.soundBy": "Source panel: the car's sound is by {author}. Keep <a></a> around {author}.",
-  "source.usedWithPermission": "Source panel: after ' · ' at the end of the sound line: its maker gave permission for the game to use it. Lowercase."
+  "source.usedWithPermission": "Source panel: after ' · ' at the end of the sound line: its maker gave permission for the game to use it. Lowercase.",
+  "raceQueue.title": "Question in a dialog: the player is entered in the next scheduled online race and has just started something that takes them out of it (a career drive, a race against the AI, a time trial, another car or circuit).",
+  "raceQueue.bodyCareer": "Body of the 'Leave the race queue?' dialog when starting a career round or test day. 'Drive' is the title menu's button for free practice.",
+  "raceQueue.bodyRaceAi": "Body of the 'Leave the race queue?' dialog when starting a race against the AI. 'Drive' is the title menu's button for free practice.",
+  "raceQueue.bodyTimeTrial": "Body of the 'Leave the race queue?' dialog when starting a time trial (the weekly one or a permanent one). 'Drive' is the title menu's button for free practice.",
+  "raceQueue.bodyCar": "Body of the 'Leave the race queue?' dialog when picking a car the scheduled online race doesn't allow.",
+  "raceQueue.bodyCircuit": "Body of the 'Leave the race queue?' dialog when picking a circuit other than the scheduled race's. 'Drive' is the title menu's button for free practice.",
+  "raceQueue.leave": "Dialog button: leaves the scheduled online race and goes on with what the player started (career, AI race, time trial, car or circuit).",
+  "raceQueue.stay": "Dialog button: keeps the player entered in the scheduled online race and cancels what they started.",
+  "raceQueue.leftForAi": "Short notice at the top of the screen: a race against the AI started while the player was entered in a scheduled online race, so the game took them out of the online race.",
+  "raceQueue.leftForCareer": "Short notice at the top of the screen: a career round or test day started while the player was entered in a scheduled online race, so the game took them out of the online race.",
+  "raceQueue.gridSoon": "Short notice while the player practises before a scheduled online race they entered: in 30 seconds the game moves their car to its starting slot on the grid, ready for the lights."
 }

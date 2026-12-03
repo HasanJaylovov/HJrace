@@ -50,6 +50,11 @@ export interface RacesCardProps {
   /** Enters the next race: the one named, its car taken before the entry goes in (null before the schedule is read) */
   onJoin: (race: ScheduledRaceInfo | null) => void;
   onLeave: () => void;
+  /**
+   * Out on track to practise on the race's circuit and car until its start, which puts the car on the grid (absent while
+   * the race's circuit is still loading)
+   */
+  onPractise?: () => void;
 }
 
 /** The device's own time zone: a race's start is said in the player's time (the app's formats default to UTC) */
@@ -71,7 +76,22 @@ const WAITING_POLL_MS = 15_000;
  * The scheduled races: the next one (or the one entered), when it starts, who is waiting for it, and the button to join;
  * then the next three as the server will run them, so a player can choose one and practise for it
  */
-export const RacesCard: React.FC<RacesCardProps> = ({ trackName, carTitle, available, slotS, entry, joined, entrants, split, seats, rulesOf, driverName, onJoin, onLeave }) => {
+export const RacesCard: React.FC<RacesCardProps> = ({
+  trackName,
+  carTitle,
+  available,
+  slotS,
+  entry,
+  joined,
+  entrants,
+  split,
+  seats,
+  rulesOf,
+  driverName,
+  onJoin,
+  onLeave,
+  onPractise,
+}) => {
   const tx = useTranslations("hud.racesCard");
   const rx = useTranslations("hud.raceRules");
   const format = useFormatter();
@@ -82,6 +102,13 @@ export const RacesCard: React.FC<RacesCardProps> = ({ trackName, carTitle, avail
     return () => window.clearInterval(id);
   }, []);
   const entered = entry.state === "joined" && entry.startsMs !== null;
+  const joining = entry.state === "joining" || (entry.state === "joined" && entry.startsMs === null);
+  // The race clicked, held while its entry goes in: the card never rolls on to the next race meanwhile, even once this
+  // one's entries close (playtest 4 Dec 2026 #2); the server's welcome says which race it is
+  const [clicked, setClicked] = useState<{ race: ScheduledRaceInfo | null; startsMs: number } | null>(null);
+  useEffect(() => {
+    if (!joining) setClicked(null);
+  }, [joining]);
   // In the race, its lobby lists everyone; outside it, the race server is asked (and says the next races)
   const [waiting, refresh] = useRaceWaiting(!entered);
   // The races still open to join, on the server's word: a race whose entries have closed drops off, and the list is
@@ -91,9 +118,15 @@ export const RacesCard: React.FC<RacesCardProps> = ({ trackName, carTitle, avail
   useEffect(() => {
     if (stale && !entered) refresh();
   }, [stale, entered, refresh]);
-  const shown = entered ? joined : (upcoming[0] ?? null);
+  const held = joining ? clicked : null;
+  const shown = entered ? joined : held ? held.race : (upcoming[0] ?? null);
   const rules = rulesOf?.(shown);
-  const startsMs = entered && entry.startsMs !== null ? entry.startsMs : (shown?.startsMs ?? nextRaceSlot(now, slotS).startsMs);
+  const startsMs =
+    entered && entry.startsMs !== null ? entry.startsMs : held ? held.startsMs : (shown?.startsMs ?? nextRaceSlot(now, slotS).startsMs);
+  const join = () => {
+    setClicked({ race: shown, startsMs });
+    onJoin(shown);
+  };
   const every = slotS % 60 === 0 ? `${slotS / 60} min` : `${slotS} s`;
   const racing = entered && now >= startsMs;
   const results = useRaceResults(driverName, entry.state);
@@ -138,18 +171,40 @@ export const RacesCard: React.FC<RacesCardProps> = ({ trackName, carTitle, avail
           </ul>
           {seats !== undefined ? <SeatsLine split={split ?? 1} count={entrants.length} seats={seats} /> : null}
           <p className="lc-hint m-0">{tx(alone ? "enteredAlone" : "entered")}</p>
-          <Button variant="secondary" className="self-start" onClick={onLeave}>
-            {tx("leave")}
-          </Button>
+          {/* Waiting is time on track: the race takes the car to its grid half a minute before the lights (#13) */}
+          {onPractise && !racing ? <p className="lc-hint m-0">{tx("practiseHint")}</p> : null}
+          <div className="flex flex-wrap items-center gap-2.5">
+            {onPractise && !racing ? (
+              <Button variant="primary" icon={<Icon name="drive" />} onClick={onPractise}>
+                {tx("practise")}
+              </Button>
+            ) : null}
+            <Button variant="secondary" onClick={onLeave}>
+              {tx("leave")}
+            </Button>
+          </div>
         </>
       ) : (
         <>
           {waiting ? <WaitingLine waiting={waiting} /> : null}
           {waiting?.seats !== undefined ? <OpenSplitLine waiting={waiting} seats={waiting.seats} /> : null}
-          <Button variant="primary" block loading={entry.state === "joining"} disabled={!canJoin} onClick={() => onJoin(shown)}>
+          <Button variant="primary" block loading={joining} disabled={!canJoin} onClick={join}>
             {tx("join")}
           </Button>
-          <p className="lc-hint m-0">{tx(canJoin ? "gridRule" : "unavailable")}</p>
+          {joining ? (
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p role="status" className="lc-hint m-0">
+                {tx("joiningRace", {
+                  time: format.dateTime(new Date(startsMs), { hour: "2-digit", minute: "2-digit", timeZone: localTimeZone }),
+                })}
+              </p>
+              <Button variant="secondary" onClick={onLeave}>
+                {tx("cancelJoin")}
+              </Button>
+            </div>
+          ) : (
+            <p className="lc-hint m-0">{tx(canJoin ? "gridRule" : "unavailable")}</p>
+          )}
           {entry.state === "error" && entry.text ? (
             <p role="alert" className="m-0 flex items-start gap-2 text-[13px] leading-snug font-medium text-lc-loss">
               <Icon name="error" size="xs" className="mt-0.5" />

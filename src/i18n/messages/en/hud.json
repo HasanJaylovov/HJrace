@@ -25,15 +25,23 @@
     "weekly": "Weekly",
     "seatsTaken": "<b>{count} / {seats}</b> places taken",
     "inSplit": "<b>Split {split}</b> · {count} / {seats} places taken",
-    "splitOpen": "{full, plural, one {Split 1 full} other {Splits 1 to # full}} · <b>Split {split}</b> {count} / {seats}"
+    "splitOpen": "{full, plural, one {Split 1 full} other {Splits 1 to # full}} · <b>Split {split}</b> {count} / {seats}",
+    "joiningRace": "Joining the {time} race…",
+    "cancelJoin": "Cancel",
+    "practise": "Practise until the start",
+    "practiseHint": "Drive the race's circuit and car while you wait. You're put on the grid 30 s before the lights."
   },
   "raceRules": {
     "region": "Race rules",
-    "aids": "{assists, select, pro {TC and ABS off} assisted {Full TC and ABS} other {TC and ABS on}}",
+    "aids": "{assists, select, pro {Car’s own TC and ABS} assisted {Full TC and ABS} other {TC and ABS on}}",
     "realism": "{realism, select, casual {Casual realism} full {Full realism} other {Standard realism}}",
     "ownSetup": "Your own setup",
     "fixedSetup": "Fixed setup",
-    "dry": "Dry track"
+    "dry": "Dry track",
+    "aidsOwnBoth": "Car’s own TC {tc} and ABS {abs}",
+    "aidsOwnTc": "Car’s own TC {tc}, no ABS",
+    "aidsOwnAbs": "Car’s own ABS {abs}, no TC",
+    "aidsNone": "No TC or ABS on this car"
   },
   "seatPanel": {
     "dialog": "Seat and camera, {car}",

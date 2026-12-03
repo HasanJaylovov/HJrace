@@ -204,6 +204,34 @@ async function main(): Promise<void> {
     check('no online side: off at once, nothing ever sent', none.calls.length === 0 && seen.length === 1 && seen[0].reach === 'none' && boardStateOf(seen[0]) === 'off');
     check('the schedule never waits past its cap (with the spread)', configRetryDelayMs(1000, () => 1) <= CONFIG_RETRY_MAX_MS * 1.2);
   }
+  {
+    // Playtest 4 Dec 2026 #2: a watcher that throws keeps neither the read's answer nor the other watchers from coming
+    // (a race entry waiting on that read stayed on "joining" for good)
+    const w = world(ok(CONFIG_ON));
+    const realError = console.error;
+    console.error = () => {};
+    const heard: State[] = [];
+    const stopBad = w.source.watch(() => {
+      throw new Error('a broken watcher');
+    });
+    const stopGood = w.source.watch((s) => heard.push(s));
+    let answer: State | null = null;
+    let failed = false;
+    try {
+      answer = await w.source.read({ fresh: true });
+    } catch {
+      failed = true;
+    }
+    await w.advance(0);
+    console.error = realError;
+    check(
+      'a watcher that throws: the read still answers, the other watchers still hear',
+      !failed && answer?.reach === 'ok' && heard.length >= 1 && heard[heard.length - 1].reach === 'ok',
+      `${failed ? 'the read threw' : `read ${answer?.reach}`}, ${heard.length} heard`
+    );
+    stopBad();
+    stopGood();
+  }
 
   // 3. Through the game's own code and the Worker's API ------------------------------------------------------------------
   const { handleApi } = await import('../../cloudflare/api/index');
