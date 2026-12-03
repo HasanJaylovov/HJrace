@@ -6,7 +6,7 @@ import { Badge } from "@/components/ui/Badge";
 import type { RaceRulesSummary } from "@/lib/sim/race-entry";
 
 /**
- * What a race holds every car to, as badges: TC and ABS, realism, the setup, the track (playtest 2 Dec 2026, #7). The
+ * What a race holds every car to, as badges: TC and ABS, realism, the setup, the track, the time of day and the grip (playtest 2 Dec 2026, #7). The
  * Races card shows them before and after entering; the banner on the grid shows them again while the lights wait, so
  * the race's TC and ABS are never a surprise. On Pro each car keeps its own electronics: the race car's levels are said
  * (playtest 4 Dec 2026 #4), in the same plain tone as the rest, since nothing is taken off the car
@@ -44,6 +44,20 @@ export const RaceRulesBadges: React.FC<{ rules: RaceRulesSummary; className?: st
         <li>
           <Badge tone="neutral" variant="soft">
             {tx("dry")}
+          </Badge>
+        </li>
+      ) : null}
+      {rules.timeOfDay ? (
+        <li>
+          <Badge tone="neutral" variant="soft">
+            {tx("timeOfDay", { time: rules.timeOfDay })}
+          </Badge>
+        </li>
+      ) : null}
+      {rules.grip ? (
+        <li>
+          <Badge tone="neutral" variant="soft">
+            {tx("grip", { grip: rules.grip })}
           </Badge>
         </li>
       ) : null}

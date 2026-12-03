@@ -41,7 +41,9 @@
     "aidsOwnBoth": "Car’s own TC {tc} and ABS {abs}",
     "aidsOwnTc": "Car’s own TC {tc}, no ABS",
     "aidsOwnAbs": "Car’s own ABS {abs}, no TC",
-    "aidsNone": "No TC or ABS on this car"
+    "aidsNone": "No TC or ABS on this car",
+    "timeOfDay": "{time, select, midday {Midday, 14:00} night {Night, 21:30} other {Time of day fixed}}",
+    "grip": "{grip, select, natural {Natural grip} other {Track grip fixed}}"
   },
   "seatPanel": {
     "dialog": "Seat and camera, {car}",
@@ -1256,6 +1258,11 @@
     "resetAll": "Reset layout",
     "cancel": "Cancel",
     "done": "Done"
+  },
+  "tyreCall": {
+    "tyres": "Tyres",
+    "recommended": "{kind, select, intermediate {Intermediates} wet {Full wets} other {Slicks}} recommended",
+    "box": "Box for {kind, select, intermediate {intermediates} wet {full wets} other {slicks}}"
   },
   "pit": {
     "boxBox": "Box",
