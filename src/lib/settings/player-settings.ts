@@ -5,6 +5,7 @@
 import { DEFAULT_SCREEN_SETTINGS, parseScreenSettings, type ScreenSettings } from "@/lib/display/screen-layout";
 import { DEFAULT_RACE_SETUP, parseRaceSetup, type RaceSetup } from "@/lib/sim/race-setup";
 import { TC_SCALE } from "@/lib/sim/tc-levels";
+import { ABS_SCALE } from "@/lib/sim/abs-levels";
 import {
   DEFAULT_LIVE_TUNER_PRESETS,
   sanitizeLiveTunerPresets,
@@ -838,8 +839,8 @@ export const DEFAULT_PLAYER_SETTINGS: PlayerSettings = {
   audio: DEFAULT_AUDIO_SETTINGS,
   ui: DEFAULT_INTERFACE_SETTINGS,
   screens: DEFAULT_SCREEN_SETTINGS,
-  // On the TC scale, as a loaded preset is stamped (`sanitizeLiveTunerPresets`): the defaults read back as they are
-  tunerPresets: DEFAULT_LIVE_TUNER_PRESETS.map((p) => ({ ...p, patch: { ...p.patch }, tcScale: TC_SCALE })),
+  // On the TC and ABS scales, as a loaded preset is stamped (`sanitizeLiveTunerPresets`): the defaults read back as they are
+  tunerPresets: DEFAULT_LIVE_TUNER_PRESETS.map((p) => ({ ...p, patch: { ...p.patch }, tcScale: TC_SCALE, absScale: ABS_SCALE })),
 };
 
 /**
