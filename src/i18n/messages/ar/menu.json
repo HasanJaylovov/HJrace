@@ -152,6 +152,8 @@
     "label": "السيارات",
     "searchPlaceholder": "السيارات، الفئات، السنوات",
     "lobbyLockedTo": "الغرفة مقيّدة بـ {rule}",
+    "locked": "مقفلة",
+    "leaveRaceForCar": "سباقك المجدول يُقام بسيارة {car}. غادر السباق لقيادة سيارة أخرى",
     "lobbyRestrictedBanner": "الغرفة مقصورة على {rule}",
     "show": "عرض",
     "showAll": "كل السيارات",
@@ -173,6 +175,7 @@
     "creditModelTyres": "النموذج من تصميم <link>{author}</link>، والإطارات من <tyres>{tyreAuthor}</tyres>",
     "creditPhysics": "الفيزياء من إعداد <link>{author}</link>",
     "creditPhysicsTyres": "الفيزياء من إعداد <link>{author}</link>، والإطارات من <tyres>{tyreAuthor}</tyres>",
+    "includedWithPermission": "مُضمّنة بإذن من {author}",
     "creditOther": "{label} <link>{author}</link>",
     "creditOtherTyres": "{label} <link>{author}</link>، والإطارات من <tyres>{tyreAuthor}</tyres>",
     "creditEngineSound": "صوت المحرك: {work} من تصميم {author}، <link>{url}</link>",
@@ -221,6 +224,7 @@
     "layout": "المسار",
     "pointToPoint": "محاولة موقوتة من نقطة إلى نقطة. فردي فقط.",
     "circuitBy": "الحلبة من تصميم <name>{author}</name>",
+    "includedWithPermission": "مُضمّنة بإذن من {author}",
     "active": "الحلبة النشطة",
     "loading": "جارٍ تحميل {circuit}",
     "load": "تحميل الحلبة",
@@ -426,7 +430,11 @@
     "promptStep": "خطوة",
     "lightsOut": "انطفاء الأضواء",
     "done": "تم",
-    "next": "التالي"
+    "next": "التالي",
+    "fromWebsite": {
+      "body": "هل قُدت على librecorsa.org؟ هناك، افتح الإعدادات، ثم الملف الشخصي والبيانات، ثم البيانات، واختر حفظ الكل. حمّل ذلك الملف هنا لتنقل إعداداتك وتقدّمك ومفتاح السائق. هل سجّلت الدخول هناك؟ يمكنك تسجيل الدخول هنا لاحقًا من الملف الشخصي والبيانات، ثم الحساب.",
+      "load": "تحميل ملف"
+    }
   },
   "gpuLost": {
     "lostTitle": "توقف تعريف البطاقة الرسومية عن الاستجابة",
@@ -564,7 +572,11 @@
     "rulesApplies": "يُطبّق من البداية التالية",
     "pitStops": "توقفات الصيانة",
     "pitStopsNone": "لا يوجد",
-    "pitStopsHint": "تتوقف كل سيارة لتركيب إطارات جديدة. وقد يدفع تآكل الإطارات أو الأضرار أي سيارة إلى المرآب على أي حال"
+    "pitStopsHint": "تتوقف كل سيارة لتركيب إطارات جديدة. وقد يدفع تآكل الإطارات أو الأضرار أي سيارة إلى المرآب على أي حال",
+    "pickToSetUp": "اختر عدد السيارات لإعداد سباق ضد الذكاء الاصطناعي. يبدأ عندما تضغط ابدأ السباق",
+    "startWhenReady": "أعدّ السباق، ثم اضغط ابدأ السباق. ينتهي التمرين عندها",
+    "readyToRace": "سباق ضد الذكاء الاصطناعي",
+    "startRace": "ابدأ السباق"
   },
   "raceSetup": {
     "change": "تغيير",

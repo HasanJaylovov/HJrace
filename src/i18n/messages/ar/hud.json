@@ -22,7 +22,18 @@
     "recordBest": "أنت: {starts, plural, zero {0 سباقات} one {سباق واحد} two {سباقان} few {{starts} سباقات} many {{starts} سباقًا} other {{starts} سباق}} · {wins, plural, zero {0 انتصارات} one {فوز واحد} two {فوزان} few {{wins} انتصارات} many {{wins} فوزًا} other {{wins} فوز}} · {podiums, plural, zero {0 منصات} one {منصة واحدة} two {منصتان} few {{podiums} منصات} many {{podiums} منصة} other {{podiums} منصة}} · الأفضل P{best}",
     "nextRaces": "السباقات التالية",
     "raceCar": "{car} · {laps, plural, zero {0 لفات} one {لفة واحدة} two {لفتان} few {# لفات} many {# لفة} other {# لفة}}",
-    "weekly": "أسبوعي"
+    "weekly": "أسبوعي",
+    "seatsTaken": "<b>{count} / {seats}</b> مقاعد محجوزة",
+    "inSplit": "<b>المجموعة {split}</b> · {count} / {seats} مقاعد محجوزة",
+    "splitOpen": "{full, plural, zero {لا مجموعة ممتلئة} one {المجموعة 1 ممتلئة} two {المجموعتان 1 و2 ممتلئتان} few {المجموعات 1 إلى # ممتلئة} many {المجموعات 1 إلى # ممتلئة} other {المجموعات 1 إلى # ممتلئة}} · <b>المجموعة {split}</b> {count} / {seats}"
+  },
+  "raceRules": {
+    "region": "قواعد السباق",
+    "aids": "{assists, select, pro {TC وABS متوقفان} assisted {TC وABS بالكامل} other {TC وABS مفعّلان}}",
+    "realism": "{realism, select, casual {واقعية مبسطة} full {الواقعية الكاملة} other {واقعية قياسية}}",
+    "ownSetup": "إعداد سيارتك",
+    "fixedSetup": "إعداد ثابت",
+    "dry": "حلبة جافة"
   },
   "seatPanel": {
     "dialog": "المقعد والكاميرا، {car}",
@@ -398,6 +409,11 @@
     "pending": {
       "title": "أعد البدء لتطبيق تغييراتك",
       "body": "إعدادات السباق التي غيّرتها تُطبَّق من الانطلاقة التالية. الاستئناف يُبقي السباق كما هو."
+    },
+    "madeBy": {
+      "circuit": "الحلبة من <name>{author}</name>",
+      "model": "النموذج من <name>{author}</name>",
+      "physics": "الفيزياء من <name>{author}</name>"
     }
   },
   "lapSummary": {
@@ -1317,123 +1333,35 @@
   },
   "mfd": {
     "panel": "MFD · {page}",
+    "tabsLabel": "تبويبات MFD",
     "open": "فتح MFD",
+    "close": "إغلاق MFD",
+    "tabs": {
+      "car": "السيارة",
+      "pit": "الصيانة",
+      "info": "معلومات"
+    },
     "sheets": {
       "rel": "النسبي",
       "stnd": "الترتيب",
       "tyre": "الإطارات",
       "energy": "الطاقة"
     },
-    "rel": {
-      "label": "النسبي",
-      "noCars": "لا توجد سيارات على الحلبة",
-      "lapsUp": "+{count}L",
-      "lapsDown": "−{count}L",
-      "ahead": "أمامك",
-      "behind": "خلفك",
-      "clear": "خالٍ",
-      "you": "أنت",
-      "perLap": "لكل لفة",
-      "onRoad": "على الحلبة",
-      "gap": "الفارق",
-      "pit": "صيانة",
-      "catching": "تقترب من {code} {seconds} s في اللفة",
-      "caught": "{code} يقترب منك {seconds}",
-      "aheadGap": "{code} أمامك {gap}",
-      "behindGap": "{code} خلفك {gap}"
-    },
-    "energy": {
-      "battery": "البطارية",
-      "rechargeLeft": "المتبقي للشحن",
-      "deployLeft": "المتبقي للإطلاق",
-      "ofLimit": "من {mj}",
-      "perLap": "لكل لفة",
-      "fuel": "الوقود",
-      "lapsOfFuel": "{laps} لفة",
-      "target": "الهدف {kg}",
-      "lift": "ارفع القدم · وفّر {kg} kg",
-      "fuelOk": "الوقود كافٍ",
-      "mode": "الوضع",
-      "setOnCar": "يُضبط من تبويب السيارة",
-      "afterLap": "بعد لفة كاملة",
-      "atFlag": "≈{pct}% عند العلم",
-      "flatAt": "تنفد ≈ اللفة {lap}",
-      "lasts": "تكفي حتى العلم",
-      "runsFlat": "تنفد ≈ اللفة {lap}",
-      "lowerMode": "اختر وضعًا أدنى",
-      "lapsOfCharge": "شحن يكفي {laps} لفة",
-      "fuelPerLap": "الوقود لكل لفة"
-    },
-    "tyre": {
-      "label": "الإطارات والمكابح",
-      "window": "النطاق {low}–{high}",
-      "wear": "تآكل {pct}%/لفة",
-      "cold": "بارد",
-      "in": "مثالي",
-      "hot": "ساخن",
-      "tread": "النقشة {pct}%",
-      "brakes": "المكبح {temp}",
-      "corners": {
-        "fl": "الأمامي الأيسر",
-        "fr": "الأمامي الأيمن",
-        "rl": "الخلفي الأيسر",
-        "rr": "الخلفي الأيمن"
-      },
-      "hotCorner": "{corner}: {over} فوق النطاق",
-      "allIn": "الأربعة ضمن النطاق",
-      "atFlag": "النقشة {pct}% عند العلم",
-      "treadLeft": "النقشة المتبقية {pct}%"
-    },
-    "stnd": {
-      "label": "الترتيب",
-      "fastestLap": "أسرع لفة",
-      "lead": "المتصدر",
-      "noLaps": "لا توجد لفات بعد",
-      "lapTimes": "أزمنة اللفات",
-      "best": "الأفضل",
-      "interval": "الفاصل",
-      "stops": "{count, plural, =0 {} one {توقف واحد} two {توقفان} few {# توقفات} many {# توقفًا} other {# توقف}}",
-      "fastest": "أسرع لفة",
-      "range": "{from}–{to} من {total}",
-      "bestLap": "الأفضل {time}",
-      "lapsDone": "{count, plural, zero {0 لفات} one {لفة واحدة} two {لفتان} few {# لفات} many {# لفة} other {# لفة}}"
-    },
-    "pill": {
-      "position": "P{position}/{fieldSize}",
-      "laps": "{count, plural, zero {0 لفات} one {لفة واحدة} two {لفتان} few {# لفات} many {# لفة} other {# لفة}}"
-    },
-    "pit": {
-      "tyres": "الإطارات التالية",
-      "box": "التوقف في هذه اللفة",
-      "on": "مفعّل",
-      "off": "معطّل",
-      "boxing": "توقف مطلوب",
-      "stopsShort": "{made, plural, =0 {لا توقفات} one {توقف واحد} two {توقفان} few {# توقفات} many {# توقفًا} other {# توقف}}",
-      "plan": "الخطة",
-      "planName": "الخطة {letter}",
-      "custom": "مخصصة",
-      "plans": "الخطط",
-      "stayOut": "البقاء على الحلبة",
-      "repair": "الإصلاح",
-      "withRepair": "+ إصلاح",
-      "noRepair": "دون إصلاح",
-      "damage": "أضرار {damage}% · الإصلاح يضيف {seconds} s",
-      "noDamage": "لا أضرار لإصلاحها",
-      "stopTime": "التوقف {seconds} s",
-      "stops": "التوقفات {made}/{required}",
-      "twoCompoundsTag": "2 جاف",
-      "twoCompoundsDone": "تم استخدام مركّبين جافين",
-      "twoCompoundsNeeded": "قاعدة السيارات ذات العجلات المكشوفة: استخدم مركّبين جافين مختلفين (لا تُطبَّق في المطر)"
+    "prompts": {
+      "select": "اختيار",
+      "adjust": "ضبط",
+      "sheet": "الصفحة",
+      "scroll": "تمرير",
+      "nextTab": "التبويب التالي",
+      "holdClose": "مطوّلًا: إغلاق",
+      "close": "إغلاق"
     },
     "car": {
+      "lessOften": "الأقل استخدامًا",
       "off": "OFF",
-      "chips": {
-        "tcOff": "TC معطّل",
-        "abs": "ABS {level}",
-        "absOff": "ABS معطّل",
-        "bias": "BB {bias}",
-        "tc": "TC {level}"
-      },
+      "map": "M{map} · {name}",
+      "kw": "{kw} kW",
+      "custom": "مخصص",
       "dials": {
         "tc": {
           "title": "التحكم بالجر",
@@ -1534,26 +1462,124 @@
         "race": "سباق",
         "attack": "هجوم"
       },
-      "lessOften": "الأقل استخدامًا",
-      "map": "M{map} · {name}",
-      "custom": "مخصص",
-      "kw": "{kw} kW"
+      "chips": {
+        "tc": "TC {level}",
+        "tcOff": "TC معطّل",
+        "abs": "ABS {level}",
+        "absOff": "ABS معطّل",
+        "bias": "BB {bias}",
+        "tcDials": "TC1 {level} · TC2 {cut}"
+      }
     },
-    "tabsLabel": "تبويبات MFD",
-    "close": "إغلاق MFD",
-    "tabs": {
-      "car": "السيارة",
-      "pit": "الصيانة",
-      "info": "معلومات"
+    "pit": {
+      "tyres": "الإطارات التالية",
+      "box": "التوقف في هذه اللفة",
+      "on": "مفعّل",
+      "off": "معطّل",
+      "boxing": "توقف مطلوب",
+      "stopsShort": "{made, plural, =0 {لا توقفات} one {توقف واحد} two {توقفان} few {# توقفات} many {# توقفًا} other {# توقف}}",
+      "plan": "الخطة",
+      "planName": "الخطة {letter}",
+      "custom": "مخصصة",
+      "plans": "الخطط",
+      "stayOut": "البقاء على الحلبة",
+      "repair": "الإصلاح",
+      "withRepair": "+ إصلاح",
+      "noRepair": "دون إصلاح",
+      "damage": "أضرار {damage}% · الإصلاح يضيف {seconds} s",
+      "noDamage": "لا أضرار لإصلاحها",
+      "stopTime": "التوقف {seconds} s",
+      "stops": "التوقفات {made}/{required}",
+      "twoCompoundsTag": "2 جاف",
+      "twoCompoundsDone": "تم استخدام مركّبين جافين",
+      "twoCompoundsNeeded": "قاعدة السيارات ذات العجلات المكشوفة: استخدم مركّبين جافين مختلفين (لا تُطبَّق في المطر)"
     },
-    "prompts": {
-      "select": "اختيار",
-      "adjust": "ضبط",
-      "sheet": "الصفحة",
-      "scroll": "تمرير",
-      "nextTab": "التبويب التالي",
-      "holdClose": "مطوّلًا: إغلاق",
-      "close": "إغلاق"
+    "rel": {
+      "label": "النسبي",
+      "noCars": "لا توجد سيارات على الحلبة",
+      "lapsUp": "+{count}L",
+      "lapsDown": "−{count}L",
+      "ahead": "أمامك",
+      "behind": "خلفك",
+      "clear": "خالٍ",
+      "you": "أنت",
+      "perLap": "لكل لفة",
+      "onRoad": "على الحلبة",
+      "gap": "الفارق",
+      "pit": "صيانة",
+      "catching": "تقترب من {code} {seconds} s في اللفة",
+      "caught": "{code} يقترب منك {seconds}",
+      "aheadGap": "{code} أمامك {gap}",
+      "behindGap": "{code} خلفك {gap}"
+    },
+    "stnd": {
+      "label": "الترتيب",
+      "fastestLap": "أسرع لفة",
+      "lead": "المتصدر",
+      "noLaps": "لا توجد لفات بعد",
+      "lapTimes": "أزمنة اللفات",
+      "best": "الأفضل",
+      "interval": "الفاصل",
+      "stops": "{count, plural, =0 {} one {توقف واحد} two {توقفان} few {# توقفات} many {# توقفًا} other {# توقف}}",
+      "fastest": "أسرع لفة",
+      "range": "{from}–{to} من {total}",
+      "bestLap": "الأفضل {time}",
+      "lapsDone": "{count, plural, zero {0 لفات} one {لفة واحدة} two {لفتان} few {# لفات} many {# لفة} other {# لفة}}"
+    },
+    "tyre": {
+      "label": "الإطارات والمكابح",
+      "window": "النطاق {low}–{high}",
+      "wear": "تآكل {pct}%/لفة",
+      "cold": "بارد",
+      "in": "مثالي",
+      "hot": "ساخن",
+      "tread": "النقشة {pct}%",
+      "brakes": "المكبح {temp}",
+      "corners": {
+        "fl": "الأمامي الأيسر",
+        "fr": "الأمامي الأيمن",
+        "rl": "الخلفي الأيسر",
+        "rr": "الخلفي الأيمن"
+      },
+      "hotCorner": "{corner}: {over} فوق النطاق",
+      "allIn": "الأربعة ضمن النطاق",
+      "atFlag": "النقشة {pct}% عند العلم",
+      "treadLeft": "النقشة المتبقية {pct}%"
+    },
+    "energy": {
+      "battery": "البطارية",
+      "rechargeLeft": "المتبقي للشحن",
+      "deployLeft": "المتبقي للإطلاق",
+      "ofLimit": "من {mj}",
+      "perLap": "لكل لفة",
+      "fuel": "الوقود",
+      "lapsOfFuel": "{laps} لفة",
+      "target": "الهدف {kg}",
+      "lift": "ارفع القدم · وفّر {kg} kg",
+      "fuelOk": "الوقود كافٍ",
+      "mode": "الوضع",
+      "setOnCar": "يُضبط من تبويب السيارة",
+      "afterLap": "بعد لفة كاملة",
+      "atFlag": "≈{pct}% عند العلم",
+      "flatAt": "تنفد ≈ اللفة {lap}",
+      "lasts": "تكفي حتى العلم",
+      "runsFlat": "تنفد ≈ اللفة {lap}",
+      "lowerMode": "اختر وضعًا أدنى",
+      "lapsOfCharge": "شحن يكفي {laps} لفة",
+      "fuelPerLap": "الوقود لكل لفة"
+    },
+    "pill": {
+      "position": "P{position}/{fieldSize}",
+      "laps": "{count, plural, zero {0 لفات} one {لفة واحدة} two {لفتان} few {# لفات} many {# لفة} other {# لفة}}"
     }
+  },
+  "fps": {
+    "value": "{fps} FPS",
+    "label": "معدل الإطارات"
+  },
+  "seatPrompt": {
+    "text": "المقعد مرتفع جدًا أو بعيد جدًا، أو مجال الرؤية واسع جدًا؟ اضغط مطولًا على <b>{key}</b> لتحريك المقعد وضبط مجال الرؤية.",
+    "adjust": "ضبط المقعد",
+    "dismiss": "ليس الآن"
   }
 }
