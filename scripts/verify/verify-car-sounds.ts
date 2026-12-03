@@ -45,8 +45,10 @@ function check(name: string, cond: boolean, detail = ""): void {
 /**
  * `authorLevels`: a bank its author levelled and mixed to their own design instead of the repository's level curve
  * (port_ac_bank.py's): the LC-LMDH's Engine Lab engine gets much quieter towards idle, in the cockpit most, and its
- * shift and lift-off one-shots sit far under the loops, as its README says. Its loops and one-shots are only checked
- * to be within full scale; the files themselves are left as their author made them
+ * shift and lift-off one-shots sit far under the loops, as its README says; the LC26's hosted Red Bull Ford engine
+ * keeps its recordings' own rise and fall with the revs, its overrun far under its on-load sweep at low revs
+ * (port_ego_bdl.py). Its loops and one-shots are only checked to be within full scale; the files themselves are left
+ * as their author made them
  */
 interface ExpectedSound {
   sound: CarSoundSource;
@@ -55,7 +57,7 @@ interface ExpectedSound {
 }
 
 const EXPECTED_SOUNDS: Record<CarId, ExpectedSound> = {
-  lc26: { sound: F1_2026_SOUND, maxIdleRpm: 4200 },
+  lc26: { sound: F1_2026_SOUND, maxIdleRpm: 4200, ...(HOSTED_CONTENT ? { authorLevels: true as const } : {}) },
   lc25: { sound: LC25_SOUND, maxIdleRpm: 4200 },
   "amg-gt3": { sound: AMG_GT3_SOUND, maxIdleRpm: 1600 },
   "bmw-m4-gt3": { sound: BMW_M4_GT3_SOUND, maxIdleRpm: 1600 },
@@ -326,6 +328,9 @@ for (const [bankId, { sound, maxIdleRpm, authorLevels }] of seenBanks) {
     `present=[${[...roles].join(", ")}]`
   );
 
+  // A granular engine's recorded sweeps (the player's car plays its engine from these)
+  for (const t of m.granular?.tracks ?? []) referencedFiles.add(t.file);
+
   // Verify every referenced file exists and has OggS header
   for (const fn of referencedFiles) {
     const fpath = join(relDir, fn);
@@ -376,11 +381,22 @@ check(
     credits.includes("https://www.overtake.gg/members/hahmad.2388716/") &&
     credits.includes("not covered by AGPL-3.0 or any other licence")
 );
+// The LC26's hosted Red Bull Ford [F1 26] sound is used with gallagheri's permission: credited by name with their
+// OverTake link in the game, on the site, and in CREDITS.md, and explicitly excluded from AGPL-3.0
+const FORD_26_SOUND_CREDIT =
+  "Engine sound: Red Bull Ford [F1 26] by gallagheri, https://www.overtake.gg/downloads/red-bull-ford-engine-sound-mod-f1-26.88478/";
+check(
+  "CREDITS.md credits gallagheri with their OverTake link and excludes the Red Bull Ford sound from AGPL-3.0",
+  credits.includes("gallagheri") &&
+    credits.includes("https://www.overtake.gg/downloads/red-bull-ford-engine-sound-mod-f1-26.88478/") &&
+    credits.includes("public/cars/f12026-ford/audio/")
+);
 if (HOSTED_CONTENT) {
   const card = (JSON.parse(readFileSync("src/i18n/messages/en/menu.json", "utf8")) as { carBrowser: Record<string, string> })
     .carBrowser.creditEngineSound;
   for (const [id, expected] of [
     ["lc-lmdh", ENGINE_LAB_CREDIT],
+    ["lc26", FORD_26_SOUND_CREDIT],
     ["lc25", RB21_SOUND_CREDIT],
   ] as const) {
     const s = carById(id).soundCredit;
@@ -392,7 +408,7 @@ if (HOSTED_CONTENT) {
     check(`The ${id} car card shows the required sound credit, its address a link`, shown === expected && card.includes("<link>{url}</link>"), shown);
   }
 } else {
-  noteSkip("the LC-LMDH and LC25 engine sound credits on their car cards", "NEXT_PUBLIC_HOSTED_CONTENT=1");
+  noteSkip("the LC-LMDH, LC26 and LC25 engine sound credits on their car cards", "NEXT_PUBLIC_HOSTED_CONTENT=1");
 }
 
 // F1 2007's eleven banks, every layer from the team's own FMOD events (scripts/audio/car_configs.json "f1-2007"
@@ -503,6 +519,25 @@ if (existsSync(RB21_MANIFEST)) {
   }
 } else {
   noteSkip("the LC25's hosted RB21 bank", RB21_MANIFEST);
+}
+
+console.log("\n6. The LC26's hosted Red Bull Ford [F1 26] bank");
+const FORD26_MANIFEST = join("public", "cars", "f12026-ford", "audio", "manifest.json");
+if (existsSync(FORD26_MANIFEST)) {
+  const m = JSON.parse(readFileSync(FORD26_MANIFEST, "utf8")) as Lc26AudioManifest;
+  check(
+    "covers 4000..13000 RPM across 10 anchors per layer/view",
+    (["int", "ext"] as const).every((v) =>
+      (["on", "off"] as const).every((l) => {
+        const rpms = m.engine[v].filter((e) => e.layer === l).map((e) => e.rpm);
+        return rpms.length === 10 && rpms[0] === 4000 && rpms[rpms.length - 1] === 13000;
+      })
+    )
+  );
+  check("2026 350 kW MGU-K layer configured", m.mgu?.fullKw === 350 && m.mgu.file === "mgu.ogg");
+  check("seamless sequential shift cut (25 ms) and open load filter", m.shift?.cutS === 0.025 && (m.loadFilter?.loadHz ?? 0) >= 16000);
+} else {
+  noteSkip("the LC26's hosted Red Bull Ford bank", FORD26_MANIFEST);
 }
 
 console.log(`\nCar sounds verification: all ${passed} checks passed.`);

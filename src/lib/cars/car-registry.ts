@@ -380,6 +380,17 @@ const BUILT_IN_CARS: readonly CarDefinition[] = [
     quality: "own",
     credit: QVIST_F1_2026,
     tyreCredit: { author: "Purple Sector", url: "https://www.patreon.com/cw/PurpleSector" },
+    // gallagheri's Red Bull Ford F1 26 engine sound plays where the hosted files are listed (F1_2026_SOUND); a plain
+    // copy plays the bank in public/cars/f12026/audio/ (CREDITS.md)
+    ...(HOSTED_CONTENT
+      ? {
+          soundCredit: {
+            author: "gallagheri",
+            url: "https://www.overtake.gg/downloads/red-bull-ford-engine-sound-mod-f1-26.88478/",
+            engineSound: "Red Bull Ford [F1 26]",
+          },
+        }
+      : {}),
     physics: "lc26",
     year: 2026,
     sound: F1_2026_SOUND,

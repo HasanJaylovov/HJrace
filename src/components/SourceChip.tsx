@@ -198,21 +198,29 @@ export const SourceChip: React.FC<{
                 </span>
               ) : null}
               {source.sound ? (
-                <span className="min-w-0 text-lc-slate [overflow-wrap:anywhere]">
-                  Sound: {source.sound.title ? `${source.sound.title} by ` : "by "}
-                  <span className="text-lc-chalk">{source.sound.author}</span>
-                  {!(storeBuild && supportOf(source.sound.author)?.url === source.sound.url) ? (
-                    <>
-                      {" "}
-                      (
-                      <a href={source.sound.url} target="_blank" rel="noreferrer" className={linkClass}>
-                        {source.sound.url.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "")}
-                      </a>
-                      )
-                    </>
-                  ) : null}
-                  {" · "}used with permission
-                </span>
+                <>
+                  <span className="min-w-0 text-lc-slate [overflow-wrap:anywhere]">
+                    Sound: {source.sound.title ? `${source.sound.title} by ` : "by "}
+                    <span className="text-lc-chalk">{source.sound.author}</span>
+                    {!(storeBuild && supportOf(source.sound.author)?.url === source.sound.url) ? (
+                      <>
+                        {" "}
+                        (
+                        <a href={source.sound.url} target="_blank" rel="noreferrer" className={linkClass}>
+                          {source.sound.url.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "")}
+                        </a>
+                        )
+                      </>
+                    ) : null}
+                    {" · "}used with permission
+                  </span>
+                  <SupportButton
+                    support={supportOf(source.sound.author)}
+                    maker={source.sound.author}
+                    named
+                    className="max-w-full self-start"
+                  />
+                </>
               ) : null}
               {source.note ? <span className="min-w-0 text-lc-slate [overflow-wrap:anywhere]">{source.note}</span> : null}
               <a

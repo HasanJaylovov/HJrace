@@ -243,7 +243,13 @@ async function bankWithSections(label: string, dir: string, { required, viewTone
   const legacy = settle(bank, inside, base);
   check("without driveshaft inputs the loops follow the road speed", legacy.transX === 220);
   check("without machine power the machine is silent", legacy.mguGain === 0);
-  check("full load opens the engine filter to its load cutoff", near(legacy.filterHz, m.loadFilter.loadHz, 1), `${legacy.filterHz.toFixed(0)} Hz`);
+  // A bank heard as its author mixed it (`flatEngine`) has the filter wide open whatever the load
+  const flatHz = ctx.sampleRate / 2;
+  check(
+    m.flatEngine ? "a flat engine: the filter wide open at full load" : "full load opens the engine filter to its load cutoff",
+    near(legacy.filterHz, m.flatEngine ? flatHz : m.loadFilter.loadHz, 1),
+    `${legacy.filterHz.toFixed(0)} Hz`
+  );
 
   // Drive: wheelspin at 220 km/h road speed, the shafts turning as at 300 km/h
   const spin = 300 / d.kmhPerRadS;
@@ -259,7 +265,11 @@ async function bankWithSections(label: string, dir: string, { required, viewTone
   check("overrun torque: the off-load loop carries the whine", regen.transOff > 0.9 * intGain && regen.transOn < 0.01, `${regen.transOn.toFixed(3)} / ${regen.transOff.toFixed(3)}`);
   check("full regeneration: the machine at its cockpit gain, louder than at 50 kW", near(regen.mguGain, m.mgu.gain?.int ?? 1, 0.01) && regen.mguGain > driving.mguGain, regen.mguGain.toFixed(3));
   check("the machine's own speed sets its pitch when given", near(regen.mguRate, 1.2, 0.01), regen.mguRate.toFixed(3));
-  check("lifting closes the engine filter to its coast cutoff", near(regen.filterHz, m.loadFilter.coastHz, 1), `${regen.filterHz.toFixed(0)} Hz`);
+  check(
+    m.flatEngine ? "a flat engine: the filter still wide open on the overrun" : "lifting closes the engine filter to its coast cutoff",
+    near(regen.filterHz, m.flatEngine ? flatHz : m.loadFilter.coastHz, 1),
+    `${regen.filterHz.toFixed(0)} Hz`
+  );
 
   // Coasting with nothing on the shafts, heard from outside
   const outside = settle(bank, inside, { ...base, view: "ext", throttle: 0, pedal: 0, driveshaftRadS: spin, driveshaftTorqueNm: 0, mguPowerKw: 0 }, 1.2);
@@ -445,6 +455,7 @@ async function main() {
   mixingMaths();
   await bankWithoutSections();
   await bankWithSections("the LC25 Prototype's", "/cars/lc25/audio/", { required: false, viewTone: true });
+  await bankWithSections("the LC26 Prototype's hosted Red Bull Ford bank", "/cars/f12026-ford/audio/", { required: false, viewTone: false });
   // Its Engine Lab engine renders the cockpit and the outside itself, with no tone stage on top
   await bankWithSections("the LC-LMDH's", "/cars/lc-lmdh/audio/", { required: false, viewTone: false });
   wakingLoops();

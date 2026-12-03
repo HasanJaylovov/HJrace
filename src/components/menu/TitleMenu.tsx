@@ -477,6 +477,38 @@ const Credits: React.FC = () => {
             <SagatronDonateLink /> · GT, prototype and classic racing tyres · used with permission
           </CreditRow>
           {HOSTED_CONTENT ? (
+            <CreditRow title="LC26 Prototype">
+              Engine sound: &ldquo;Red Bull Ford Engine Sound Mod [F1 26]&rdquo; by{" "}
+              <a
+                href="https://www.overtake.gg/downloads/red-bull-ford-engine-sound-mod-f1-26.88478/"
+                target="_blank"
+                rel="noreferrer"
+                className={linkClass}
+              >
+                gallagheri
+              </a>{" "}
+              {store ? null : (
+                <>
+                  (
+                  <a href="https://ko-fi.com/gallagheri" target="_blank" rel="noreferrer" className={linkClass}>
+                    Ko-fi
+                  </a>
+                  {" · "}
+                  <a
+                    href="https://www.patreon.com/posts/f1-26-broadcast-175114397"
+                    target="_blank"
+                    rel="noreferrer"
+                    className={linkClass}
+                  >
+                    Patreon
+                  </a>
+                  ){" "}
+                </>
+              )}
+              · used with permission · all rights reserved (not under AGPL-3.0)
+            </CreditRow>
+          ) : null}
+          {HOSTED_CONTENT ? (
             <CreditRow title="LC25 Prototype">
               Engine sound: &ldquo;Red Bull RB21 (Honda RBPT)&rdquo; by{" "}
               <a href="https://www.overtake.gg/members/hahmad.2388716/" target="_blank" rel="noreferrer" className={linkClass}>
