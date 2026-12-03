@@ -4,6 +4,7 @@ import { staticShadowFrame, staticShadowRoots } from "@/lib/render/static-shadow
 import { setDriverBodyOutsideView, setDriverBodyShown } from "@/lib/render/driver-figure";
 import * as THREE from "three";
 import { SpotterEngine } from "@/lib/sim/spotter";
+import { FlagCues } from "@/lib/sim/flag-cues";
 import { text as tx } from "@/lib/text";
 import { perLanguage } from "@/lib/per-language";
 import { TURN_METADATA, inDeadZone, planCheckFor, resolveLivery, type BuiltTrackData } from "@/lib/track-data";
@@ -5338,6 +5339,7 @@ export class DriveSession {
     const radarInvQ = new THREE.Quaternion();
     // Audio cue edges: DRS available / open last frame, shift beep armed for this gear, rolling-start 3-2-1-GREEN
     const spotter = new SpotterEngine();
+    const flagCues = new FlagCues();
     let cueDrsAvail = false;
     let cueDrsOpen = false;
     let cueShiftArmed = true;
@@ -7793,6 +7795,8 @@ export class DriveSession {
         }
         if (mpRace && mpFrame) {
           mpRace.ingestPeers(tailPeers, mpFrame.phase === "racing" ? mpFrame.raceTimeS : 0);
+          // (no blue flag in the pit lane)
+          mpRace.playerInPit = inPitlane;
         }
         // Car-to-car contact with remote multiplayer players — active both in races AND in lobby practice/qualifying,
         // gated by ghost-mode lobbies, spawn protection, pitlane, paused/AFK, heavy lag/desync, and open-race ContactGuard
@@ -8709,6 +8713,13 @@ export class DriveSession {
       if (!spotterLive) spotter.reset();
       if (driving) {
         // The spotter speaks through the car audio's output: the master volume, mute and pause apply to it
+        const spotterConfig = {
+          enabled: true,
+          volume: settingsNow.audio.spotterVolume,
+          voice: settingsNow.audio.spotterVoice,
+          radioFilter: settingsNow.audio.spotterRadio,
+        };
+        const spotterOut = { context: audio?.context ?? null, output: audio?.output ?? null };
         if (spotterLive) {
           spotter.update(
             nowMs,
@@ -8717,13 +8728,8 @@ export class DriveSession {
             physics.vxMs,
             // Beside the car's own (not led) position: the cars as simulated, not led to the display time
             shownPeers,
-            {
-              enabled: true,
-              volume: settingsNow.audio.spotterVolume,
-              voice: settingsNow.audio.spotterVoice,
-              radioFilter: settingsNow.audio.spotterRadio,
-            },
-            { context: audio?.context ?? null, output: audio?.output ?? null },
+            spotterConfig,
+            spotterOut,
           );
         }
         audio?.update(physics.telemetry, dtSeconds);
@@ -8769,6 +8775,10 @@ export class DriveSession {
           cueRollingActive = Boolean(rolling);
           cueRollingCountdown = rolling?.countdown;
         }
+        // A blue flag: a chime, and the spotter's call after it (flag-cues.ts)
+        const blueCue = flagCues.update(nowMs / 1000, raceStatus?.phase === "racing" ? raceStatus.blueFlag : null, raceStatus?.blueFlagWarn);
+        if (blueCue.chime) audio?.cue("blue_flag");
+        if (blueCue.voice && spotterLive) spotter.say("blue_flag", spotterConfig, spotterOut, 0.4);
       }
 
       // Nothing to draw behind the opaque loading screen (the shaders are compiled separately), or with no GPU context

@@ -8,7 +8,7 @@ import { CONTACT_EMAIL, REPO_URL, SITE_NAME } from "@/lib/site";
 // the desktop app's own requests (launcher/update.go, launcher/toolchain.go).
 // Change this page in the same commit as anything that changes what is stored or sent.
 const DESCRIPTION = "What LibreCorsa keeps in your browser, what it sends online and when, and how to have it removed.";
-const UPDATED = "1 December 2026";
+const UPDATED = "4 December 2026";
 
 export const metadata: Metadata = {
   title: "Privacy",
@@ -58,8 +58,8 @@ export default function PrivacyPage() {
             others while a race runs, and stores the result: the name you raced under, your place, times and best lap.
             The week’s standings list a name only when its driver key proved it. For proven drivers, the server also
             keeps a safety rating and per-race rating history under your account id (or a scrambled form of your driver
-            key if you have no account). Automated race control logs incidents (contact, wrong-way driving, blocking
-            and weaving) with the drivers’ names, codes and car states for review and tuning; those incident logs are
+            key if you have no account). Automated race control logs incidents (contact, wrong-way driving, blocking,
+            weaving and ignored blue flags) with the drivers’ names, codes and car states for review and tuning; those incident logs are
             deleted after 60 days.
           </li>
           <li>

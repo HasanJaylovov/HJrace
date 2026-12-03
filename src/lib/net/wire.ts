@@ -399,9 +399,13 @@ export type StewardCallKind =
   | 'removed'
   /** Raced as a ghost for a while (the car at fault after a collision) */
   | 'ghost';
-export type StewardReason = 'collision' | 'punt' | 'contact' | 'wrong_way' | 'blocking' | 'weaving' | 'brake_test' | 'incident_limit';
+/**
+ * Why race control called. `blue_flag`: holding up a car lapping it (blue-flag-rule.ts); a build from before it drops
+ * such a call (`sanitizeControl`), and its penalty still reaches it in the result
+ */
+export type StewardReason = 'collision' | 'punt' | 'contact' | 'wrong_way' | 'blocking' | 'weaving' | 'brake_test' | 'incident_limit' | 'blue_flag';
 export const STEWARD_CALL_KINDS: readonly StewardCallKind[] = ['investigation', 'nfa', 'warning', 'time_penalty', 'dq', 'pits', 'removed', 'ghost'];
-export const STEWARD_REASONS: readonly StewardReason[] = ['collision', 'punt', 'contact', 'wrong_way', 'blocking', 'weaving', 'brake_test', 'incident_limit'];
+export const STEWARD_REASONS: readonly StewardReason[] = ['collision', 'punt', 'contact', 'wrong_way', 'blocking', 'weaving', 'brake_test', 'incident_limit', 'blue_flag'];
 
 /** One race control call, about one car */
 export interface StewardCall {

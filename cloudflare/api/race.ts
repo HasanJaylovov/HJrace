@@ -28,7 +28,9 @@
  * action) are stored every STEWARD_SAVE_MS without holding anything back, and lost for at most that long to an eviction
  * (the numbering skips ahead on a restore, race-steward.ts). A binding call (a penalty, disqualification, the pits,
  * removal, the ghost) is stored with the result's tallies before any car hears it, at most once per
- * STEWARD_CALL_WRITE_MS for all the calls of that time. Incidents go to the log in batches (INCIDENT_WRITE_MS).
+ * STEWARD_CALL_WRITE_MS for all the calls of that time. Its blue flags (blue-flag-rule.ts: a lapped car holding up the
+ * car lapping it is warned, then given 5 s) are applied in "log" as in "enforce"; BLUE_FLAGS "off" turns them off. A
+ * game from before them drops their calls, and still gets their penalty in the result. Incidents go to the log in batches (INCIDENT_WRITE_MS).
  * The safety rating (src/lib/net/safety-rating.ts) is counted at the final result, once per race and driver, for the
  * drivers who proved their key (`identify`); with SAFETY_GHOSTS "on" and race control enforcing, a driver under the
  * ghost line races as a ghost.
@@ -770,11 +772,11 @@ export class RaceServer {
     }
   }
 
-  /** Race control's mode (STEWARD_MODE): null when it is off */
+  /** Race control's mode (STEWARD_MODE): null when it is off. Its blue flags apply in either mode (BLUE_FLAGS) */
   private stewardConfig(): StewardConfig | null {
     const mode = this.env.STEWARD_MODE ?? "log";
     if (mode === "off") return null;
-    return { enforce: mode === "enforce", judgeContact: true, autoModeration: true };
+    return { enforce: mode === "enforce", judgeContact: true, autoModeration: true, blueFlags: this.env.BLUE_FLAGS !== "off" };
   }
 
   /** The race's steward (null before the race or with race control off), with its calls and counts from storage */

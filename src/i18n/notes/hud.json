@@ -525,6 +525,7 @@
   "raceIncidentFeed.vsc.noOvertaking": "Under the Virtual Safety Car: overtaking is not allowed.",
   "raceIncidentFeed.flag.yieldNow": "Blue flag, after a warning: a faster car is lapping you. {code}: its three-letter driver code.",
   "raceIncidentFeed.flag.letThrough": "Blue flag: a faster car is lapping you, let it pass. {code}: its three-letter driver code.",
+  "raceIncidentFeed.flag.lappedAhead": "Chip for the faster car: the car just ahead on the road is a lap or more down (it is shown the blue flag and should let you by). Its three-letter code is shown beside it.",
   "raceIncidentFeed.flag.doubleYellowCue": "Under double yellow flags (serious danger ahead).",
   "raceIncidentFeed.flag.yellowCue": "Under a yellow flag (danger ahead): overtaking is not allowed.",
   "raceIncidentFeed.flag.blue": "Flag tag: blue flag (a faster car is lapping you).",

@@ -435,6 +435,8 @@ export interface RaceStatus {
   blueFlag?: string;
   /** True once race control has warned the player for ignoring an active blue flag */
   blueFlagWarn?: boolean;
+  /** The player is catching a car a lap or more down, close ahead on the road (its code): it is under the blue flag */
+  lappedAhead?: string;
   /** Virtual Safety Car state when deployed or ending */
   vsc?: { phase: 'deployed' | 'ending'; deltaS: number; graceS: number; speedKmh: number };
   /** A place the player owes back after passing under yellow: to whom, and the time left to give it back */

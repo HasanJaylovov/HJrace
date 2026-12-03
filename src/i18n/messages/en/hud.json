@@ -834,6 +834,7 @@
     },
     "flag": {
       "yieldNow": "Yield now · Let {code} through",
+      "lappedAhead": "Lapped car ahead",
       "letThrough": "Let {code} through",
       "doubleYellowCue": "Slow down · no overtaking",
       "yellowCue": "No overtaking",

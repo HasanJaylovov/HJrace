@@ -191,6 +191,7 @@
     "lapDeleted": "Lap deleted",
     "blueFlagYield": "Blue flag · Yield now to {driver}",
     "blueFlagLetThrough": "Blue flag · Let {driver} through",
+    "lappedAhead": "Lapped car ahead · {driver}",
     "lastLap": "Last lap",
     "deltaAria": "Delta to your best lap",
     "deltaBest": "Delta Best",

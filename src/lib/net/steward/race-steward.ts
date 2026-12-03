@@ -13,11 +13,14 @@
  *  - driving standards (driving-standards.ts): a car that runs into the back of a car that just brake-tested it is
  *    not at fault (the car ahead is not penalised for it); weaving in front of a close car on a straight is a warning,
  *    and the second such warning 5 s;
- *  - the safety rating's inputs (safety-rating.ts): distance, distance close to another car, incident points.
+ *  - the safety rating's inputs (safety-rating.ts): distance, distance close to another car, incident points;
+ *  - blue flags (blue-flag-rule.ts, with `blueFlags`): a lapped car that holds up the car lapping it is warned, then
+ *    given 5 s, as the player is in an AI race.
  *
  * With `enforce` off, race control only logs: every verdict is kept with what it would have called, for the owner to
  * review (/admin), and nobody is penalised, ghosted, sent to the pits or taken out. The auto-moderation warnings
- * still go out, without their countdown. The rating's points are no-fault while it logs (both cars of a contact
+ * still go out, without their countdown. The blue-flag rule is the exception: with `blueFlags` on, its warnings and
+ * penalties are applied whatever `enforce` says. The rating's points are no-fault while it logs (both cars of a contact
  * score them); with calls applied the car at fault scores more and the car it hit half.
  *
  * No three.js and no DOM: the race server imports this file.
@@ -28,6 +31,7 @@ import { CarModeration, BLOCKING_ROAD_RULE, WRONG_WAY_RULE, type ModerationActio
 import { CarHistory, type CarSample, type StatePacketLike } from './car-history';
 import { consequenceOf, judgeOnlineContact, type Consequence, type ContactVerdict } from './contact-judge';
 import { BrakeMap, weaving } from './driving-standards';
+import { BLUE_FLAG_LAG_MS, BLUE_FLAG_STEP_MS, BlueFlagRule, type BlueFlagCarState } from './blue-flag-rule';
 
 export interface StewardConfig {
   /** Race control's calls are applied (penalties, the ghost, disqualification, the pits, removal); false: logged */
@@ -36,6 +40,10 @@ export interface StewardConfig {
   judgeContact: boolean;
   /** The wrong way and parking on the road are watched */
   autoModeration: boolean;
+  /** Blue flags are judged, and their calls applied even while `enforce` is off (blue-flag-rule.ts) */
+  blueFlags?: boolean;
+  /** The lap's length (m) when it is known (a room's host); the blue-flag rule works it out otherwise */
+  lapLengthM?: number;
 }
 
 /** A contact's consequences are looked at for this long after it (ms), and a report may come this late (ms) */
@@ -84,7 +92,7 @@ export interface IncidentCall {
 /** One incident race control looked at, with its inputs: what the owner reviews */
 export interface StewardIncident {
   n: number;
-  kind: 'contact' | 'wrong_way' | 'blocking' | 'weaving';
+  kind: 'contact' | 'wrong_way' | 'blocking' | 'weaving' | 'blue_flag';
   /** Race clock (ms) and race time (s) */
   t: number;
   atS: number;
@@ -173,6 +181,9 @@ export class RaceSteward {
   private nowMs = -Infinity;
   /** Where each car brakes hard along the lap, for brake tests */
   private readonly brakeMap = new BrakeMap();
+  /** The blue-flag rule (null with `blueFlags` off) and the race clock it last judged at (ms) */
+  private readonly blueFlagRule: BlueFlagRule | null;
+  private blueFlagAtMs = -Infinity;
   /** When each pair (ahead|behind) was last called for weaving (race clock ms) */
   private readonly weavedAt = new Map<string, number>();
   /**
@@ -194,6 +205,7 @@ export class RaceSteward {
     readonly lightsOutMs: number,
   ) {
     for (const peer of grid) this.cars.set(peer, this.newEntry());
+    this.blueFlagRule = config.blueFlags ? new BlueFlagRule(config.lapLengthM) : null;
   }
 
   private newEntry(): CarEntry {
@@ -223,6 +235,7 @@ export class RaceSteward {
     if (!car) return;
     const s = car.history.push(pkt, arrivalMs, this.raceId);
     if (s) this.brakeMap.record(peer, s);
+    if (s?.dist !== undefined) this.blueFlagRule?.observe(s.dist, s.trackS);
   }
 
   /** A car's contact report: `from` touched `other` at `t` (race clock), closing at `closingMs` */
@@ -289,7 +302,52 @@ export class RaceSteward {
       this.second = Math.max(this.second + 1, second - 3);
       this.countSecond(nowMs, calls);
     }
+    if (this.blueFlagRule && nowMs - this.blueFlagAtMs >= BLUE_FLAG_STEP_MS) {
+      this.blueFlagAtMs = nowMs;
+      this.judgeBlueFlags(this.blueFlagRule, nowMs - BLUE_FLAG_LAG_MS, calls);
+    }
     return calls;
+  }
+
+  /** The car lapping `peer` that its blue flag is up for now; null when none is (or blue flags are off) */
+  blueFlagOf(peer: string): string | null {
+    return this.blueFlagRule?.flagOf(peer) ?? null;
+  }
+
+  /**
+   * Blue flags, on every car's state at race clock `t` (by then each car's has come in): a warning or a penalty for a
+   * car holding up the car lapping it, applied whatever `enforce` says, and logged as an incident with both cars'
+   * states over the time it was held up
+   */
+  private judgeBlueFlags(rule: BlueFlagRule, t: number, calls: StewardCall[]): void {
+    if (t < this.lightsOutMs) return;
+    const cars: BlueFlagCarState[] = [];
+    for (const [peer, car] of this.cars) {
+      if (car.gone || this.isOut(peer)) continue;
+      const s = car.history.at(t, 400);
+      if (!s || s.dist === undefined) continue;
+      cars.push({ peer, dist: s.dist, speedMs: s.speedMs, pit: s.pit, off: s.off, hz: s.hz, finished: car.finished, exempt: this.exempt.has(peer) });
+    }
+    for (const e of rule.update(t, cars)) {
+      const lapped = this.cars.get(e.peer);
+      const lapper = this.cars.get(e.lapper);
+      if (!lapped || !lapper) continue;
+      const call: IncidentCall =
+        e.kind === 'warning' ? { peer: e.peer, kind: 'warning', reason: 'blue_flag' } : { peer: e.peer, kind: 'time_penalty', reason: 'blue_flag', seconds: e.seconds };
+      this.incidents.push({
+        n: ++this.incidentN,
+        kind: 'blue_flag',
+        t,
+        atS: this.raceS(t),
+        a: e.peer,
+        b: e.lapper,
+        points: {},
+        calls: [call],
+        applied: true,
+        samples: { [e.peer]: this.samplesOf(lapped.history, t - 5000, 5000, 250), [e.lapper]: this.samplesOf(lapper.history, t - 5000, 5000, 250) },
+      });
+      this.apply(call, t, calls, e.lapper, true);
+    }
   }
 
   /** Contacts still being looked at are decided now (the result is about to turn final) */
@@ -397,15 +455,16 @@ export class RaceSteward {
 
   /**
    * A call: counted toward the car's warnings and collisions either way (so a log shows the calls enforcing would
-   * have made, the third one included), and applied to the car and sent only while race control enforces
+   * have made, the third one included), and applied to the car and sent only while race control enforces, or when
+   * `always` (the blue-flag rule's)
    */
-  private apply(c: IncidentCall, t: number, calls: StewardCall[], other: string | undefined): void {
+  private apply(c: IncidentCall, t: number, calls: StewardCall[], other: string | undefined, always = false): void {
     const car = this.cars.get(c.peer);
     if (!car) return;
     if (c.kind === 'time_penalty' && (c.reason === 'collision' || c.reason === 'punt')) car.collisionPenalties++;
     if (c.kind === 'warning' && c.reason === 'contact') car.warnings++;
     if (c.kind === 'warning' && c.reason === 'weaving') car.weavingWarnings++;
-    if (!this.config.enforce) return;
+    if (!this.config.enforce && !always) return;
     if (c.kind === 'time_penalty' && c.seconds) car.penaltyS += c.seconds;
     // A ghost runs from when race control decides (a contact is decided seconds after it), never from the moment itself
     if (c.ghostS) car.ghostUntilMs = Math.max(car.ghostUntilMs, Math.max(t, this.nowMs) + c.ghostS * 1000);

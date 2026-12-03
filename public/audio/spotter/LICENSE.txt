@@ -22,3 +22,8 @@ names are the setting ids kept from an earlier voice set, so saved settings stil
 
 Changes: on 26 Nov 2026 LibreCorsa levelled the loudness of every clip (a gentle
 compressor, gain and a -1 dBFS limiter) so they play as loud as the earlier set.
+
+On 4 Dec 2026 LibreCorsa added `blue_flag.wav` ("Blue flag") to each voice, generated
+the same way (Kokoro-82M v1.0 through kokoro-onnx 0.6.1, voices bm_george, bf_emma and
+am_adam, speed 1.0), trimmed to the voice with 30 ms either side, and levelled like
+the others.

@@ -1,6 +1,6 @@
 /**
  * The spotter: a recorded voice that calls the cars alongside the player ("car left", "three wide", "clear"), as a
- * spotter does on the radio. Cars are placed in the player's car frame, with hysteresis and a gap between calls so a
+ * spotter does on the radio, and a blue flag when the race calls one (`say`). Cars are placed in the player's car frame, with hysteresis and a gap between calls so a
  * car hovering at the edge doesn't chatter. The clips are Kokoro-82M spotter voices (Apache-2.0, public/audio/spotter); they
  * play through the car audio's master output, so the master volume, mute and pause apply, and can go through a team
  * radio filter (band-pass, presence peak and a squelch click).
@@ -11,9 +11,9 @@ import type { InterpolatedPeerState } from "./multiplayer-sync";
 
 export type SpotterSideState = "clear" | "left" | "right" | "both";
 export type SpotterVoiceId = "jim" | "clare" | "geoffrey";
-export type SpotterClipKey = "car_left" | "car_right" | "three_wide" | "clear_left" | "clear_right" | "clear" | "still_there";
+export type SpotterClipKey = "car_left" | "car_right" | "three_wide" | "clear_left" | "clear_right" | "clear" | "still_there" | "blue_flag";
 
-const CLIPS: readonly SpotterClipKey[] = ["car_left", "car_right", "three_wide", "clear_left", "clear_right", "clear", "still_there"];
+const CLIPS: readonly SpotterClipKey[] = ["car_left", "car_right", "three_wide", "clear_left", "clear_right", "clear", "still_there", "blue_flag"];
 
 export interface SpotterConfig {
   enabled: boolean;
@@ -125,6 +125,16 @@ export class SpotterEngine {
     return this.state;
   }
 
+  /**
+   * Says a call that is not about the cars alongside (a blue flag), `delayS` from now, cutting the call in progress;
+   * the side calls go on from where they were. Nothing is said with the spotter off, or before its clips have loaded
+   */
+  say(key: SpotterClipKey, config: SpotterConfig, out: SpotterOutput, delayS = 0): void {
+    if (!config.enabled) return;
+    this.attach(out, config.voice);
+    this.play(key, config, delayS);
+  }
+
   /** Back to clear, the call in progress cut (a restart, a pause) */
   reset(): void {
     this.state = "clear";
@@ -182,7 +192,7 @@ export class SpotterEngine {
   }
 
   /** Says the clip, cutting the one before; a clip still loading is skipped (the next change of side is called) */
-  private play(key: SpotterClipKey, config: SpotterConfig): void {
+  private play(key: SpotterClipKey, config: SpotterConfig, delayS = 0): void {
     const ctx = this.ctx;
     const radio = this.radio;
     const vol = Math.max(0, Math.min(1, config.volume));
@@ -194,9 +204,10 @@ export class SpotterEngine {
     const gain = ctx.createGain();
     gain.gain.value = vol;
     src.connect(gain);
+    const at = ctx.currentTime + Math.max(0, delayS);
     if (config.radioFilter) {
       gain.connect(radio.input);
-      playSquelch(ctx, radio.gain, vol);
+      playSquelch(ctx, radio.gain, vol, at);
     } else {
       gain.connect(radio.gain);
     }
@@ -205,7 +216,7 @@ export class SpotterEngine {
       if (this.activeSource === src) this.activeSource = null;
     };
     this.activeSource = src;
-    src.start();
+    src.start(at);
   }
 }
 
@@ -232,8 +243,8 @@ function buildRadioChain(ctx: AudioContext, output: AudioNode): { input: AudioNo
   return { input: hp, gain };
 }
 
-/** The click of the radio opening: 32 ms of fading noise */
-function playSquelch(ctx: AudioContext, dest: AudioNode, volume: number): void {
+/** The click of the radio opening: 32 ms of fading noise, at context time `at` */
+function playSquelch(ctx: AudioContext, dest: AudioNode, volume: number, at: number): void {
   const len = Math.floor(ctx.sampleRate * 0.032);
   const buf = ctx.createBuffer(1, len, ctx.sampleRate);
   const ch = buf.getChannelData(0);
@@ -245,5 +256,5 @@ function playSquelch(ctx: AudioContext, dest: AudioNode, volume: number): void {
   src.connect(g);
   g.connect(dest);
   src.onended = () => g.disconnect();
-  src.start();
+  src.start(at);
 }

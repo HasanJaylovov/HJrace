@@ -1,10 +1,12 @@
 /**
  * Checks the spotter's calls without a browser (src/lib/sim/spotter.ts): which side a car alongside is called on, in
  * the player's car frame; three wide and the clears; "still there" once; nothing below walking pace, with the spotter
- * off or for a ghost; and that time away (a pause, a hidden tab) never counts as time alongside:
+ * off or for a ghost; that time away (a pause, a hidden tab) never counts as time alongside; a blue flag said between
+ * the side calls without upsetting them; and every voice has every clip:
  *   npx tsx scripts/verify/verify-spotter.ts
  */
 import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
 import * as THREE from "three";
 import { SpotterEngine, type SpotterClipKey, type SpotterConfig } from "../../src/lib/sim/spotter";
 import type { InterpolatedPeerState } from "../../src/lib/sim/multiplayer-sync";
@@ -124,6 +126,31 @@ check("reset() (the drive loop's pause, replay, menus, show and podium) starts f
   a.s.reset();
   a.run(1000, [peer(2, 0)]);
   assert.deepEqual(a.calls, ["car_left", "car_left"]);
+});
+
+check("a blue flag is said between the side calls, which go on as before; nothing with the spotter off", () => {
+  const a = spotter();
+  a.run(1000, [peer(2, 0)]);
+  a.s.say("blue_flag", ON, NO_OUTPUT);
+  a.s.say("blue_flag", { ...ON, enabled: false }, NO_OUTPUT);
+  a.run(1000, [peer(2, 0)]);
+  a.run(500, []);
+  assert.deepEqual(a.calls, ["car_left", "blue_flag", "clear_left"]);
+});
+
+check("every voice has every clip, 24 kHz mono 16-bit", () => {
+  const keys: SpotterClipKey[] = ["car_left", "car_right", "three_wide", "clear_left", "clear_right", "clear", "still_there", "blue_flag"];
+  for (const dir of ["", "clare/", "geoffrey/"]) {
+    for (const key of keys) {
+      const path = `public/audio/spotter/${dir}${key}.wav`;
+      assert.ok(existsSync(path), `${path} is there`);
+      const wav = readFileSync(path);
+      assert.equal(wav.toString("ascii", 0, 4), "RIFF", path);
+      assert.equal(wav.readUInt16LE(22), 1, `${path} is mono`);
+      assert.equal(wav.readUInt32LE(24), 24_000, `${path} is 24 kHz`);
+      assert.equal(wav.readUInt16LE(34), 16, `${path} is 16-bit`);
+    }
+  }
 });
 
 check("disabling spotter mid-callout resets alongside state cleanly", () => {

@@ -7,6 +7,7 @@
 import { RaceSteward, RESTORE_NUMBER_GAP, type StewardConfig } from '../../src/lib/net/steward/race-steward';
 import { CarHistory, yawOf, type StatePacketLike } from '../../src/lib/net/steward/car-history';
 import { CarModeration } from '../../src/lib/net/steward/auto-moderation';
+import { BlueFlagRule } from '../../src/lib/net/steward/blue-flag-rule';
 import { StewardClient } from '../../src/lib/net/steward/steward-client';
 import { nextSafetyRating, safetyGrade, contactPoints, SR_START } from '../../src/lib/net/safety-rating';
 import { decodeState, encodeState, sanitizeControl, sanitizePacket, StateInfoMemory, stateInfoJson, PROTOCOL_VERSION } from '../../src/lib/net/wire';
@@ -569,6 +570,78 @@ function sideBySide(p: (t: number, tc: number) => Pose, k: (t: number, tc: numbe
   check('weaving: the second time is 5 s', w.calls.filter((c) => c.reason === 'weaving' && c.kind === 'time_penalty').length <= 1);
   check('one move to defend is allowed', weave('one').incidents.length === 0);
   check('driving straight is nothing', weave('none').incidents.length === 0);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Blue flags (blue-flag-rule.ts): a lapped car holding up the car lapping it, judged as the player offline (the lap is
+// 4000 m: packetOf's lap position is the race distance mod 4000)
+// ---------------------------------------------------------------------------------------------------------------------
+{
+  const LAP = 4000;
+  const T0 = LIGHTS_OUT + 30_000;
+  /**
+   * L, a lap down at 40 m/s; P a lap up, `gap0` m behind it on the road at T0 and closing at `closeMs`, passing it
+   * (`yields`) or held up behind it at `holdM` until `toMs`
+   */
+  const lapping = (o: { cfg: StewardConfig; gap0: number; closeMs: number; holdM?: number; toS: number; exempt?: string[]; lapperPit?: boolean; lappedPit?: boolean }) => {
+    const steward = new RaceSteward(RACE, ['L', 'P'], o.cfg, LIGHTS_OUT);
+    steward.setExempt(o.exempt ?? []);
+    const zl = (t: number) => 1000 + 40 * ((t - LIGHTS_OUT) / 1000);
+    const behind = (t: number) => {
+      const g = o.gap0 - o.closeMs * Math.max(0, (t - T0) / 1000);
+      return o.holdM !== undefined ? Math.max(o.holdM, g) : g;
+    };
+    const L: Driver = { id: 'L', clockMs: 2000, tripMs: steady(40), pose: (t) => ({ x: 0, z: zl(t), vx: 0, vz: 40, pit: o.lappedPit }) };
+    const P: Driver = {
+      id: 'P',
+      clockMs: -1500,
+      tripMs: steady(60),
+      pose: (t) => ({ x: 1, z: zl(t) + LAP - behind(t), vx: 0, vz: 40 + (o.holdM !== undefined && behind(t) <= o.holdM ? 0 : o.closeMs), pit: o.lapperPit }),
+    };
+    const calls = drive(steward, [L, P], T0, T0 + o.toS * 1000);
+    return { steward, calls, incidents: steward.drainIncidents().filter((i) => i.kind === 'blue_flag') };
+  };
+  const logOnly: StewardConfig = { ...config(false), blueFlags: true };
+  const held = lapping({ cfg: logOnly, gap0: 30, closeMs: 0, toS: 26 });
+  const warn = held.calls.find((c) => c.reason === 'blue_flag' && c.kind === 'warning');
+  const pens = held.calls.filter((c) => c.reason === 'blue_flag' && c.kind === 'time_penalty');
+  check('blue flag: held up 6 s, a warning for the lapped car, naming the lapper', warn?.peer === 'L' && warn.other === 'P' && warn.atS > 35 && warn.atS < 37.5, JSON.stringify(warn));
+  check('blue flag: held up 14 s, 5 s; again 10 s later', pens.length === 2 && pens.every((c) => c.peer === 'L' && c.seconds === 5) && pens[0].atS > 43 && pens[0].atS < 45.5, JSON.stringify(pens));
+  check('blue flag: applied while the rest of race control only logs (the penalty counts)', held.steward.penaltyS('L') === 10 && held.steward.penaltyS('P') === 0, `${held.steward.penaltyS('L')} s`);
+  check('blue flag: never a call on the car lapping', !held.calls.some((c) => c.peer === 'P'));
+  check('blue flag: each call is an incident in the log, applied, with both cars’ states', held.incidents.length === 3 && held.incidents.every((i) => i.applied && i.a === 'L' && i.b === 'P' && (i.samples?.L?.length ?? 0) > 20 && (i.samples?.P?.length ?? 0) > 20), `${held.incidents.length}`);
+  check('blue flag: the flag is up for the lapped car while it holds the lapper up', held.steward.blueFlagOf('L') === 'P' && held.steward.blueFlagOf('P') === null);
+  const quick = lapping({ cfg: logOnly, gap0: 80, closeMs: 15, toS: 12 });
+  check('blue flag: a lapped car that lets the lapper through at once gets nothing', !quick.calls.some((c) => c.reason === 'blue_flag') && quick.incidents.length === 0 && quick.steward.blueFlagOf('L') === null);
+  const slowPass = lapping({ cfg: logOnly, gap0: 60, closeMs: 6, holdM: 20, toS: 9 });
+  check('blue flag: kept 20 m behind for longer than 6 s is a warning, not yet a penalty', slowPass.calls.some((c) => c.reason === 'blue_flag' && c.kind === 'warning') && !slowPass.calls.some((c) => c.kind === 'time_penalty'));
+  check('blue flag: off, nothing', lapping({ cfg: config(false), gap0: 30, closeMs: 0, toS: 20 }).calls.length === 0);
+  check('blue flag: a lapper in the pit lane holds nobody up', !lapping({ cfg: logOnly, gap0: 30, closeMs: 0, toS: 20, lapperPit: true }).calls.some((c) => c.reason === 'blue_flag'));
+  check('blue flag: a lapped car in the pit lane is not judged', !lapping({ cfg: logOnly, gap0: 30, closeMs: 0, toS: 20, lappedPit: true }).calls.some((c) => c.reason === 'blue_flag'));
+  check('blue flag: a car never called (a room’s AI car) is not judged…', !lapping({ cfg: logOnly, gap0: 30, closeMs: 0, toS: 20, exempt: ['L'] }).calls.some((c) => c.reason === 'blue_flag'));
+  check('blue flag: …but laps the others as any car', lapping({ cfg: logOnly, gap0: 30, closeMs: 0, toS: 20, exempt: ['P'] }).calls.some((c) => c.reason === 'blue_flag' && c.peer === 'L'));
+  const given = lapping({ cfg: { ...logOnly, lapLengthM: LAP }, gap0: 30, closeMs: 0, toS: 15 });
+  check('blue flag: a lap length given (a room’s host) judges the same', given.calls.filter((c) => c.reason === 'blue_flag').length === 2);
+  check('blue flag: a call survives the wire', sanitizeControl({ type: 'steward', id: RACE, call: pens[0] }) !== null);
+
+  const rule = new BlueFlagRule();
+  rule.observe(150, 150);
+  const unknown = rule.lapLengthM;
+  rule.observe(-37.5, LAP - 37.5);
+  rule.observe(LAP + 2 * LAP + 10, 10);
+  check('blue flag: the lap is worked out from race distance against lap position', unknown === null && rule.lapLengthM === LAP, `${rule.lapLengthM}`);
+  check('blue flag: nothing is judged before the lap is known', new BlueFlagRule().update(LIGHTS_OUT, []).length === 0);
+
+  const me = new StewardClient('L');
+  me.apply({ n: 1, kind: 'warning', reason: 'blue_flag', peer: 'L', other: 'P', atS: 36 }, 36);
+  const w = me.feed(37, (p) => (p === 'P' ? 'PPP' : 'LLL'))[0];
+  check('blue flag: the lapped car is told to let the lapper through', w?.kind === 'warning' && w.text === 'Blue flag warning' && w.detail === 'Let PPP through', JSON.stringify(w));
+  me.apply({ n: 2, kind: 'time_penalty', reason: 'blue_flag', peer: 'L', other: 'P', seconds: 5, atS: 44 }, 44);
+  const pen = me.feed(45, (p) => p)[0];
+  check('blue flag: then its penalty, and why', pen?.kind === 'penalty' && pen.text.includes('5') && pen.detail === 'Ignoring the blue flag', JSON.stringify(pen));
+  const lapper = new StewardClient('P');
+  lapper.apply({ n: 1, kind: 'warning', reason: 'blue_flag', peer: 'L', other: 'P', atS: 36 }, 36);
+  check('blue flag: the lapper is not shown the other car’s warning', lapper.feed(37, (p) => p).length === 0);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

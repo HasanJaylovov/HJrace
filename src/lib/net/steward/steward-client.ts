@@ -112,6 +112,8 @@ export class StewardClient {
           return tx('game.raceControl.reasonBlocking');
         case 'weaving':
           return tx('game.raceControl.reasonWeaving');
+        case 'blue_flag':
+          return tx('game.raceControl.reasonBlueFlag');
         default:
           return '';
       }
@@ -124,6 +126,7 @@ export class StewardClient {
       case 'warning': {
         if (call.reason === 'contact') return { kind: 'warning', text: tx('game.raceControl.warning'), detail: tx('game.raceControl.contactWith', { car: other }) };
         if (!me) return null;
+        if (call.reason === 'blue_flag') return { kind: 'warning', text: tx('game.raceControl.blueFlagWarning'), detail: tx('game.raceControl.letThrough', { car: other }) };
         if (call.reason === 'weaving') return { kind: 'warning', text: tx('game.raceControl.warning'), detail: tx('game.raceControl.reasonWeaving') };
         const wrongWay = call.reason === 'wrong_way';
         const advice = tx(wrongWay ? 'game.raceControl.wrongWayDetail' : 'game.raceControl.blockingDetail');

@@ -845,10 +845,10 @@ export class CarAudioEngine {
 
   /**
    * Short cockpit tones over the engine, through the master gain (so mute and pause apply): a rising two-tone
-   * when DRS becomes available, a bright chime when the flap opens, a short shift beep, and the rolling-start
-   * 3-2-1 countdown & green-flag go cues.
+   * when DRS becomes available, a bright chime when the flap opens, a short shift beep, the rolling-start
+   * 3-2-1 countdown & green-flag go cues, and a soft falling chime for a blue flag.
    */
-  public cue(kind: 'drs_available' | 'drs_open' | 'drs_close' | 'shift' | 'rolling_countdown' | 'rolling_green'): void {
+  public cue(kind: 'drs_available' | 'drs_open' | 'drs_close' | 'shift' | 'rolling_countdown' | 'rolling_green' | 'blue_flag'): void {
     const ctx = this.ctx;
     const out = this.masterGain;
     if (!ctx || !out || this.isMuted || this.isPaused || ctx.state !== 'running') return;
@@ -898,6 +898,11 @@ export class CarAudioEngine {
         // Bright octave-up go tone (A6 + subtle E6 fifth) when leader crosses Start/Finish
         tone(1760, 0, 0.28, 0.44, 'triangle');
         tone(1319, 0, 0.2, 0.22, 'sine');
+        break;
+      case 'blue_flag':
+        // A soft falling pair (D6, A5), a notice rather than an alarm
+        tone(1175, 0, 0.16, 0.3, 'sine');
+        tone(880, 0.15, 0.26, 0.3, 'sine');
         break;
     }
   }

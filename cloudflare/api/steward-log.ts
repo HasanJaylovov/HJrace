@@ -1,6 +1,6 @@
 /**
  * The owner's review of online race control (src/lib/net/steward), on the admin key (index.ts):
- *   GET  /api/admin/incidents?days=7&review=open|agree|disagree|all&kind=contact|wrong_way|blocking|weaving
+ *   GET  /api/admin/incidents?days=7&review=open|agree|disagree|all&kind=contact|wrong_way|blocking|weaving|blue_flag
  *        -> { ready, incidents: [...newest first, 100 at most], summary }
  *   GET  /api/admin/incidents/<race>/<n>   -> { incident: { ...row, data } }   with both cars' states around it
  *   POST /api/admin/incidents/<race>/<n>   { review: "agree" | "disagree" | null }   the owner's mark
@@ -14,7 +14,7 @@ type Answer = { status: number; body: unknown };
 const fail = (error: string, status = 400): Answer => ({ status, body: { ok: false, error } });
 
 export const RACE_ID_RE = /^open-\d{10,16}-\d{1,9}(?:-s\d{1,2})?$/;
-const KINDS = ["contact", "wrong_way", "blocking", "weaving"] as const;
+const KINDS = ["contact", "wrong_way", "blocking", "weaving", "blue_flag"] as const;
 const REVIEWS = ["agree", "disagree"] as const;
 const DAY_MS = 86_400_000;
 const MAX_DAYS = 60;
