@@ -441,6 +441,7 @@
     },
     "virtualMirror": {
       "label": "Specchietto",
+      "hint": "Auto: compare quando ci sono altre auto in pista (gare, stanze online), nelle visuali in cui gli specchietti della tua auto non si vedono e nelle visuali esterne durante una gara.",
       "options": {
         "auto": "Auto",
         "always": "Sempre",

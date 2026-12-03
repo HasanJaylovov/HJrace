@@ -1254,6 +1254,9 @@
     "boxIn": "Pit alanı {box}: {metres} m kaldı",
     "boxPassed": "Pit alanı {box} geçildi",
     "approach": "Pit girişi · sınır {limit} km/h",
+    "approachIn": "Pit girişi {side, select, left {solda} other {sağda}} · {distance}",
+    "approachSide": "Pit girişi {side, select, left {solda} other {sağda}}",
+    "approachLimit": "Sınır {limit} {unit}",
     "limiterKey": "Sınırlayıcı: {key}",
     "stopsPill": "Pit {made}/{required}",
     "stopRequired": "{remaining, plural, one {Pite gir · # zorunlu pit stop} other {Pite gir · # zorunlu pit stop}}"

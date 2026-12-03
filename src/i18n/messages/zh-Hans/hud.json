@@ -1270,6 +1270,9 @@
     "boxIn": "距 {box} 号维修位 {metres} m",
     "boxPassed": "已驶过 {box} 号维修位",
     "approach": "维修区入口 · 限速 {limit} km/h",
+    "approachIn": "维修区入口在{side, select, left {左侧} other {右侧}} · {distance}",
+    "approachSide": "维修区入口在{side, select, left {左侧} other {右侧}}",
+    "approachLimit": "限速 {limit} {unit}",
     "limiterKey": "限速器：{key}",
     "stopsPill": "进站 {made}/{required}",
     "stopRequired": "{remaining, plural, other {进站 · 尚需 # 次强制进站}}"

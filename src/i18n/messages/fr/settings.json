@@ -441,6 +441,7 @@
     },
     "virtualMirror": {
       "label": "Rétroviseur",
+      "hint": "Auto : affiché quand d’autres voitures sont en piste (courses, salons en ligne), dans les vues où les rétroviseurs de votre voiture ne sont pas visibles, et dans les vues poursuite pendant une course.",
       "options": {
         "auto": "Auto",
         "always": "Toujours",

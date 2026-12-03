@@ -441,6 +441,7 @@
     },
     "virtualMirror": {
       "label": "Ayna",
+      "hint": "Otomatik: pistte başka araçlar varken (yarışlar, çevrimiçi odalar), aracının kendi aynalarının görünmediği görünümlerde ve yarış sırasında takip görünümlerinde gösterilir.",
       "options": {
         "auto": "Otomatik",
         "always": "Her zaman",

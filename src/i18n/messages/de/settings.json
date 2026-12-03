@@ -441,6 +441,7 @@
     },
     "virtualMirror": {
       "label": "Spiegel",
+      "hint": "Auto: wird angezeigt, wenn andere Autos unterwegs sind (Rennen, Online-Räume), in den Ansichten, in denen die Spiegel deines Autos nicht zu sehen sind, und während eines Rennens in den Verfolgeransichten.",
       "options": {
         "auto": "Auto",
         "always": "Immer",

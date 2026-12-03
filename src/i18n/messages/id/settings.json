@@ -441,6 +441,7 @@
     },
     "virtualMirror": {
       "label": "Spion",
+      "hint": "Otomatis: muncul saat ada mobil lain di trek (balapan, ruang daring), di tampilan yang tidak memperlihatkan spion mobilmu, dan di tampilan chase selama balapan.",
       "options": {
         "auto": "Otomatis",
         "always": "Selalu",

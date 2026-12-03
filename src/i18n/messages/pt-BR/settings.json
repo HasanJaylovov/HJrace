@@ -441,6 +441,7 @@
     },
     "virtualMirror": {
       "label": "Retrovisor",
+      "hint": "Auto: aparece quando há outros carros na pista (corridas, salas online), nas câmeras em que os retrovisores do seu carro ficam fora de vista e nas câmeras de perseguição durante uma corrida.",
       "options": {
         "auto": "Auto",
         "always": "Sempre",

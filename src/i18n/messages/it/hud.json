@@ -1254,6 +1254,9 @@
     "boxIn": "Box {box} tra {metres} m",
     "boxPassed": "Box {box} superato",
     "approach": "Ingresso box · limite {limit} km/h",
+    "approachIn": "Ingresso box a {side, select, left {sinistra} other {destra}} · {distance}",
+    "approachSide": "Ingresso box a {side, select, left {sinistra} other {destra}}",
+    "approachLimit": "Limite {limit} {unit}",
     "limiterKey": "Limitatore: {key}",
     "stopsPill": "Soste {made}/{required}",
     "stopRequired": "{remaining, plural, one {Box · # sosta obbligatoria} other {Box · # soste obbligatorie}}"

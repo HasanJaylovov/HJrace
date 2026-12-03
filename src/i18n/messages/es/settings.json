@@ -441,6 +441,7 @@
     },
     "virtualMirror": {
       "label": "Retrovisor",
+      "hint": "Automático: se muestra cuando hay otros autos en pista (carreras, salas en línea), en las vistas donde no se ven los retrovisores de tu auto y en las vistas de persecución durante una carrera.",
       "options": {
         "auto": "Automático",
         "always": "Siempre",

@@ -1254,6 +1254,9 @@
     "boxIn": "Ô pit {box} còn {metres} m",
     "boxPassed": "Đã qua ô pit {box}",
     "approach": "Lối vào pit · giới hạn {limit} km/h",
+    "approachIn": "Lối vào pit bên {side, select, left {trái} other {phải}} · {distance}",
+    "approachSide": "Lối vào pit bên {side, select, left {trái} other {phải}}",
+    "approachLimit": "Giới hạn {limit} {unit}",
     "limiterKey": "Giới hạn pit: {key}",
     "stopsPill": "Pit {made}/{required}",
     "stopRequired": "{remaining, plural, other {Vào pit · bắt buộc dừng # lần}}"

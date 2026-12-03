@@ -441,6 +441,7 @@
     },
     "virtualMirror": {
       "label": "Gương chiếu hậu",
+      "hint": "Tự động: hiện khi có xe khác trên đường đua (cuộc đua, phòng trực tuyến), ở các góc nhìn không thấy gương của xe bạn, và ở các góc nhìn sau xe trong cuộc đua.",
       "options": {
         "auto": "Tự động",
         "always": "Luôn bật",
