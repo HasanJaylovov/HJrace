@@ -65,6 +65,7 @@ import { RaceResults } from "./hud/RaceResults";
 import { RaceControlBanner } from "./hud/RaceControlBanner";
 import { FinalLapNotice } from "./hud/FinalLapNotice";
 import { PitStopOverlay } from "./hud/PitStopOverlay";
+import { TyreCallChip } from "./hud/TyreCallChip";
 import { QualityNotice } from "./hud/QualityNotice";
 import { RaceIncidentFeed } from "./hud/RaceIncidentFeed";
 import { DamageWidget } from "./hud/DamageWidget";
@@ -864,6 +865,8 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
           />
         ) : null}
         {!lightsPhase && telemetry.pit ? <PitStopOverlay telemetry={telemetry} limiterKey={props.keyNames?.pitLimiter} /> : null}
+        {/* The player's tyre call when the road asks for another tyre (playtest 4 Dec 2026, #5) */}
+        {!lightsPhase ? <TyreCallChip telemetry={telemetry} compound={tireCompound} waterMm={props.weather?.waterMm} compounds={props.tyreCompounds} /> : null}
         {!lightsPhase && race ? (
           <RaceIncidentFeed
             messages={race.raceControl}

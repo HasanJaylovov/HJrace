@@ -1245,6 +1245,11 @@
     "cancel": "Cancel",
     "done": "Done"
   },
+  "tyreCall": {
+    "tyres": "Tyres",
+    "recommended": "{kind, select, intermediate {Intermediates} wet {Full wets} other {Slicks}} recommended",
+    "box": "Box for {kind, select, intermediate {intermediates} wet {full wets} other {slicks}}"
+  },
   "pit": {
     "boxBox": "Box",
     "limiter": "Limiter",
