@@ -1096,5 +1096,7 @@
   "fps.label": "Screen reader name of the frame rate counter in the corner while driving.",
   "seatPrompt.text": "Shown once, the first time the player drives in the cockpit view. {key} is the camera key (C by default); holding it opens the seat panel. <b> marks the key.",
   "seatPrompt.adjust": "Button on the first-cockpit note: opens the seat and field of view panel.",
-  "seatPrompt.dismiss": "Button on the first-cockpit note: closes it for good."
+  "seatPrompt.dismiss": "Button on the first-cockpit note: closes it for good.",
+  "racesCard.joiningRace": "Scheduled online race card, while the entry goes in (it can take a few seconds). {time}: the race's start time, already formatted, e.g. '20:15'.",
+  "racesCard.cancelJoin": "Button on the scheduled online race card while joining: stops joining the race."
 }

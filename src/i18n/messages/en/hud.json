@@ -25,7 +25,9 @@
     "weekly": "Weekly",
     "seatsTaken": "<b>{count} / {seats}</b> places taken",
     "inSplit": "<b>Split {split}</b> · {count} / {seats} places taken",
-    "splitOpen": "{full, plural, one {Split 1 full} other {Splits 1 to # full}} · <b>Split {split}</b> {count} / {seats}"
+    "splitOpen": "{full, plural, one {Split 1 full} other {Splits 1 to # full}} · <b>Split {split}</b> {count} / {seats}",
+    "joiningRace": "Joining the {time} race…",
+    "cancelJoin": "Cancel"
   },
   "raceRules": {
     "region": "Race rules",
