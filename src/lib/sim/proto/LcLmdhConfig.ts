@@ -584,11 +584,12 @@ const LMDH_REAR: TyreGeometry = { width: LC_LMDH_HARDPOINTS.tyreWidthRear, radiu
 const FZ0 = 3500;
 /**
  * Lateral grip over longitudinal [derived]: what this engine's brush tyre needs to give a slick's real cornering grip,
- * as the GT3's slick fitted to its logs needs 1.131. At 1.05 the class's slick held 9 % less μ across the car than the
- * GT3's at the same load, and the car's planned laps of Watkins Glen came out 3 % behind the GT3's against the 2024
- * qualifying times (1:32.3 and 1:44.2, a ratio of 0.886); at 1.12 they are 0.894
+ * as the GT3's slick fitted to its logs needs 1.131. Originally derived at 1.12 when the contact-patch strip load model
+ * lacked lateral-force load shift (leaving the loaded outside front tyre at −3° camber on an inner-biased patch with a
+ * −1.8 % strip-load penalty); with V3 lateral contact-patch shift flattening the loaded patch (stripLoadGrip ≈ 1.00),
+ * 1.10 (1.12 × 0.982) holds the same physical cornering grip (≈ 2.13 g at 115 km/h, ≈ 2.29 g at 142 km/h)
  */
-const LATERAL_GRIP = 1.12;
+const LATERAL_GRIP = 1.10;
 
 /**
  * Peak grip against load (N → μ) [est]: μ0 · (Fz / Fz0)^(n − 1), held below a fifth of the reference load, with the
@@ -639,7 +640,7 @@ const pressureSpring = (rate: number): LutPoints => [18, 22, 26, 30, 34].map((p)
 
 /**
  * The class's spec slick [est]: nothing of the supplier's data is public. A brush tyre of μ 1.68 front and 1.72 rear at
- * 3.5 kN along the car and 12 % more across it, peaking near 10 % of slip ratio; the thermal and pressure terms are the
+ * 3.5 kN along the car and 10 % more across it, peaking near 10 % of slip ratio; the thermal and pressure terms are the
  * simulator's closed-wheel slick estimates. The lateral grip was raised with the downforce (see the aero map's note):
  * braking read off the same footage, about 3.2 g from 280 km/h, already matched, so the longitudinal grip stayed.
  * `grip` scales a compound. Its character is the 963 reference's [963]: a gentle loss of grip with load (≈ 11–12 % less
