@@ -4,7 +4,8 @@
  *   npx tsx scripts/verify/verify-tc-levels.ts
  *
  * - Each car's levels are its tyre's peak drive slip × `TC_LEVEL_PEAK_SHARE`, the peak read off the tyre the car starts
- *   on: a tyre change that moves the peak fails here until the car's figure follows it.
+ *   on: a tyre change that moves the peak fails here until the car's figure follows it. TC 1 is the car's own where its
+ *   real car races on TC (its data's loosest position, at least 1.4 ×), and 2 × on the others.
  * - Each car's old levels convert to the level nearest their slip target (`OLD_TC_LEVEL_ON_SCALE`), from the old table
  *   the autopilot keeps (`autopilotTcLevels`).
  * - The autopilot reads that old table at the presets' old levels (`autopilotTc`), dry and in the wet, so the AI
@@ -20,7 +21,7 @@
 import { createFlatTestTrack } from "../lib/flat-track";
 import { VEHICLE_MODEL_IDS, type VehicleModelId } from "../../src/types/f1";
 import type { AidDials, CarSimProfile } from "../../src/lib/sim/f12026-car/F12026CarSim";
-import { OLD_TC_LEVEL_ON_SCALE, TC_LEVEL_PEAK_SHARE, TC_SCALE, tcLevelOnScale, tcLevelsForPeak } from "../../src/lib/sim/tc-levels";
+import { OLD_TC_LEVEL_ON_SCALE, TC1_MIN_PEAK_SHARE, TC_LEVEL_PEAK_SHARE, TC_SCALE, tcLevelOnScale, tcLevelsForPeak } from "../../src/lib/sim/tc-levels";
 import { buildSharedSetup, decodeSetupShareCode, encodeSetupShareCode, parseSharedSetup, resolveSetupForCar } from "../../src/lib/sim/setup-share";
 import { loadGaragePresets, saveGaragePresets, type GaragePreset, DEFAULT_CHASSIS_SETUP } from "../../src/lib/sim/car-setup";
 import { captureLiveTunerPreset, DEFAULT_LIVE_TUNER_PRESETS, sanitizeLiveTunerPresets } from "../../src/lib/sim/live-tuner-presets";
@@ -55,6 +56,8 @@ check("TC 1 lets twice the peak through; TC 3 is under the peak", TC_LEVEL_PEAK_
 
 console.log("\n== Each car's tables, conversion and autopilot");
 const RACES_ON_TC = new Set<VehicleModelId>(["amg-gt3", "bmw-m6-gt3", "lc-lmdh", "mtr-496r", "f1-2007"]);
+/** Each TC 1 as a share of the peak, from the real car's loosest switch position in its data; 2 × where it had no TC */
+const TC1_SHARE: Partial<Record<VehicleModelId, number>> = { "amg-gt3": 0.19 / 0.1136, "bmw-m6-gt3": 0.2 / 0.0994, "f1-2007": 0.17 / 0.1001, "lc-lmdh": TC1_MIN_PEAK_SHARE, "mtr-496r": TC1_MIN_PEAK_SHARE };
 for (const id of VEHICLE_MODEL_IDS) {
   const sim = TC_CARS[id](flat);
   const c = sim as unknown as Inside;
@@ -65,9 +68,14 @@ for (const id of VEHICLE_MODEL_IDS) {
   }
   const [dl] = c.vehicle.drivenWheels;
   const peak = c.vehicle.wheels[dl].nominalPeakDriveSlip;
-  const want = tcLevelsForPeak(peak);
+  const want = tcLevelsForPeak(peak, elec.tc1PeakShare);
   const worst = Math.max(...want.map((w, i) => Math.abs(w - elec.tcLevels[i])));
   check(`${id}: levels are ${(peak * 100).toFixed(2)} % peak × the shares`, elec.tcLevels.length === 12 && worst <= 0.0011, `worst ${worst.toFixed(4)}`);
+  const tc1 = elec.tc1PeakShare ?? TC_LEVEL_PEAK_SHARE[0];
+  check(
+    `${id}: TC 1 is ${tc1.toFixed(2)} × the peak, ${!RACES_ON_TC.has(id) ? "2 ×: the real car had no TC" : tc1 === TC1_MIN_PEAK_SHARE ? "held over TC 2" : "its switch's loosest"}`,
+    Math.abs(tc1 - (TC1_SHARE[id] ?? TC_LEVEL_PEAK_SHARE[0])) < 1e-9 && tc1 >= TC1_MIN_PEAK_SHARE && elec.tcLevels[11] > elec.tcLevels[10],
+  );
 
   const old = elec.autopilotTcLevels;
   const ap = c.profile.autopilotTc;

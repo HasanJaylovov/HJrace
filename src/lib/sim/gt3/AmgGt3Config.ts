@@ -29,7 +29,7 @@ import type {
   TyresCompoundData,
 } from '../f12026-car/F12026CarConfig';
 import { deriveRainCompound } from '../f12026-car/F12026CarConfig';
-import { tcLevelsForPeak } from '../tc-levels';
+import { tcLevelsForPeak, tcOneShare } from '../tc-levels';
 
 /** Gearbox efficiency of this model; the wheel torque curve is divided by this for crank torque */
 const DRIVELINE_EFFICIENCY = 0.92;
@@ -899,8 +899,10 @@ export const AMG_GT3_ELECTRONICS = {
   absDefault: 0.09,
   absRateHz: 240,
   // The driver's levels on the one TC scale every car shares (tc-levels.ts), on the soft tyre's 11.4 % peak drive
-  // slip. The switch positions above are the autopilot's, which the AI races on as before
-  tcLevels: tcLevelsForPeak(0.1136),
+  // slip, TC 1 the switch's loosest position, 19 % (1.67 × the peak). The switch positions below are the autopilot's,
+  // which the AI races on as before
+  tc1PeakShare: tcOneShare(0.19, 0.1136),
+  tcLevels: tcLevelsForPeak(0.1136, tcOneShare(0.19, 0.1136)),
   autopilotTcLevels: [0.08, 0.09, 0.1, 0.11, 0.12, 0.13, 0.14, 0.15, 0.16, 0.17, 0.18, 0.19],
   tcDefault: 0.1,
   tcRateHz: 130,

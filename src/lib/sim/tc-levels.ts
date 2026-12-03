@@ -2,7 +2,10 @@
  * One traction-control scale for every car: a TC level asks for the same wheelspin on each car, as a share of its own
  * tyre's peak drive slip, so TC 3 on a GT3 and TC 3 on a road car or an F1 car intervene alike. As on a GT3's switch:
  *
- * - TC 1 (2 × the peak): barely there, it catches big wheelspin only
+ * - TC 1: barely there, it catches big wheelspin only. As each real car's switch does: on a car that races on TC, its
+ *   data's loosest position (the AMG GT3's 19 %, 1.67 × its peak; the M6's 20 %, 2 ×; the 2007 F1 car's 17 %, 1.7 ×),
+ *   but never under 1.4 ×, so it stays looser than TC 2 (the LMDh's and the 496R's loosest are 1.17 × and 1.25 ×). A
+ *   car whose real car had no TC takes 2 × (`tcOneShare`, `CarElectronicsProfile.tc1PeakShare`)
  * - TC 2–4 (1.3–0.81 ×): dry race settings, TC 3 (0.88 ×) the AMG GT3's 10 % that holds the rears at the reference
  *   telemetry's slip (`AMG_GT3_ELECTRONICS`)
  * - TC 5–7 (0.75–0.63 ×): a damp or a greasy track
@@ -16,15 +19,27 @@
  */
 import type { VehicleModelId } from "@/types/f1";
 
-/** Each level's slip target as a share of the tyre's peak drive slip, levels 1 to 12 */
+/** Each level's slip target as a share of the tyre's peak drive slip, levels 1 to 12 (TC 1: a car without its own) */
 export const TC_LEVEL_PEAK_SHARE: readonly number[] = [2.0, 1.3, 0.88, 0.81, 0.75, 0.69, 0.63, 0.58, 0.53, 0.49, 0.45, 0.42];
+
+/** TC 1 asks for at least this share of the peak, a step looser than TC 2 */
+export const TC1_MIN_PEAK_SHARE = 1.4;
+
+/**
+ * TC 1 on a car whose real switch's loosest position is `loosestSlip`: that position as a share of the tyre's peak
+ * drive slip, but never under `TC1_MIN_PEAK_SHARE`, so TC 1 stays the loosest level
+ */
+export function tcOneShare(loosestSlip: number, peakDriveSlip: number): number {
+  return Math.max(TC1_MIN_PEAK_SHARE, loosestSlip / peakDriveSlip);
+}
 
 /**
  * A car's twelve TC1 slip targets from its dry tyre's peak drive slip (`WheelState.nominalPeakDriveSlip` on the tyre
- * the car starts on), in `CarElectronicsProfile.tcLevels` order: the most intrusive first (level 12), to 0.001
+ * the car starts on), in `CarElectronicsProfile.tcLevels` order: the most intrusive first (level 12), to 0.001. TC 1 is
+ * `tc1Share` of the peak (`tcOneShare`; the scale's 2 × on a car without its own)
  */
-export function tcLevelsForPeak(peakDriveSlip: number): readonly number[] {
-  return TC_LEVEL_PEAK_SHARE.map((share) => Math.round(share * peakDriveSlip * 1000) / 1000).reverse();
+export function tcLevelsForPeak(peakDriveSlip: number, tc1Share = TC_LEVEL_PEAK_SHARE[0]): readonly number[] {
+  return TC_LEVEL_PEAK_SHARE.map((share, i) => Math.round((i === 0 ? tc1Share : share) * peakDriveSlip * 1000) / 1000).reverse();
 }
 
 /**
@@ -61,7 +76,7 @@ export const OLD_TC_LEVEL_ON_SCALE: Readonly<Record<VehicleModelId, readonly num
   lc26: [0, 2, 2, 3, 3, 3, 3, 4, 5, 6, 6, 7, 8],
   lc25: [0, 2, 2, 3, 3, 3, 3, 4, 5, 6, 6, 7, 8],
   "f12026-car": [0, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 5, 5],
-  "amg-gt3": [0, 1, 2, 2, 2, 2, 2, 2, 3, 3, 3, 4, 6],
+  "amg-gt3": [0, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 4, 6],
   liana: [0, 7, 7, 8, 9, 9, 10, 11, 12, 12, 12, 12, 12],
   "mtr-496r": [0, 2, 2, 3, 3, 3, 3, 3, 4, 5, 5, 6, 7],
   "lc-lmdh": [0, 2, 3, 3, 3, 4, 5, 5, 6, 7, 8, 9, 10],
@@ -72,7 +87,7 @@ export const OLD_TC_LEVEL_ON_SCALE: Readonly<Record<VehicleModelId, readonly num
   "chaparral-2d": [0, 3, 3, 4, 5, 6, 7, 8, 9, 10, 12, 12, 12],
   "chaparral-2d-67": [0, 3, 3, 4, 5, 6, 7, 8, 9, 10, 12, 12, 12],
   "porsche-934-rsr": [0, 2, 2, 3, 3, 3, 3, 4, 7, 8, 11, 12, 12],
-  "f1-2007": [0, 1, 2, 2, 3, 3, 4, 5, 6, 7, 8, 9, 10],
+  "f1-2007": [0, 1, 1, 2, 3, 3, 4, 5, 6, 7, 8, 9, 10],
   "bmw-m6-gt3": [0, 1, 1, 2, 2, 2, 3, 3, 3, 3, 4, 6, 8],
   ka100: [0, 2, 2, 2, 2, 3, 3, 3, 5, 6, 8, 10, 12],
 };

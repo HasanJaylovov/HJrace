@@ -173,6 +173,11 @@ export interface CarElectronicsProfile {
    * Absent: `tcLevels`
    */
   autopilotTcLevels?: readonly number[];
+  /**
+   * TC 1 as a share of the tyre's peak drive slip: the real car's loosest switch position (`tcOneShare`, tc-levels.ts),
+   * which `tcLevels` is built with. Absent: the scale's 2 ×, on a car whose real car had no TC
+   */
+  tc1PeakShare?: number;
   /** The data's own TC slip ratio (its SLIP_RATIO_LIMIT) */
   tcDefault: number;
   tcRateHz: number;
@@ -3217,7 +3222,7 @@ export class F12026CarSim implements SimulatorCar {
       // autopilot's TC (its own table, `dials.tcLevels`) keeps the old law, so the AI drives as it did
       const driverWet = dials.tcLevels === undefined ? clamp(v.wetness, 0, 1) : 0;
       if (driverWet > 0) {
-        const share = TC_LEVEL_PEAK_SHARE[tcLv - 1];
+        const share = tcLv === 1 ? (elec.tc1PeakShare ?? TC_LEVEL_PEAK_SHARE[0]) : TC_LEVEL_PEAK_SHARE[tcLv - 1];
         const live = _tcPeakOut.peakDriveSlip;
         const lowGrip = lowGripSlipScale(Math.min(W[dl].gripState, W[dr].gripState));
         const combined = 1 - lightTc * (1 - tcCombinedShare(share, saDriven));
