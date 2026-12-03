@@ -33,6 +33,8 @@ export const MODDER_SUPPORT: Readonly<Record<string, SupportLink>> = {
   vityaz: { url: "https://boosty.to/9nepe/donate", via: "Boosty" },
   // The link in the credit their LC-LMDH engine sound asks for
   bimbalanch: { url: "https://ko-fi.com/bimbalanch", via: "Ko-fi" },
+  // From their DM granting permission for the Red Bull Ford F1 26 engine sound (Ko-fi Shop & Patreon)
+  gallagheri: { url: "https://ko-fi.com/gallagheri", via: "Ko-fi" },
 };
 
 /** The support button's words: a donation on PayPal, support on a membership site */
