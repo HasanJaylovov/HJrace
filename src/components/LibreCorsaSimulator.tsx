@@ -19,6 +19,7 @@ import { alignGhostToTrack } from "@/lib/sim/ghost-align";
 import { carPhysics, carTakesPhysicsSwitch, subscribeF1ModPhysics } from "@/lib/cars/f1-mod-physics";
 import { type ChassisSetup, DEFAULT_CHASSIS_SETUP, saveChassisSetup } from "@/lib/sim/car-setup";
 import { TrackEnvironment } from "@/lib/sim/track-environment";
+import { presetChosen } from "@/lib/sim/player-aids";
 import { installErrorLog } from "@/lib/diagnostics/error-log";
 import { collectReportFacts } from "@/lib/diagnostics/report-facts";
 import type { ReportFacts } from "@/lib/diagnostics/report-details";
@@ -846,7 +847,10 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
 
   // The preferences only change the settings: the session applies them to the car and the scene
   const handleAssistPresetChange = useCallback((preset: AssistPreset) => {
-    if (!trialLockRef.current) setPreference("assistPreset", preset);
+    if (trialLockRef.current) return;
+    // A new preset puts its own TC and ABS on the car, also the next time it is made (player-aids.ts)
+    presetChosen(vehicleModelRef.current, settingsRef.current.assistPreset, preset);
+    setPreference("assistPreset", preset);
   }, [setPreference]);
 
   const handleToggleGamepadAssist = useCallback(() => {

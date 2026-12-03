@@ -292,6 +292,7 @@ import type { AiRace, FieldCarRestorePose } from "@/lib/sim/ai-race";
 import { startSimWorker } from "@/lib/sim/runtime/worker-sim-host";
 import { steeringAssistSettings } from "@/lib/sim/steering-assist";
 import { applyTimeTrial, factoryTuner, lowestFuelSetup, putFactoryTuner, putFixedAero, runsFixedSetup, timeTrialRealism, weekTimeHeld, type TimeTrialRules } from "@/lib/sim/time-trial";
+import { PlayerAidLevels } from "@/lib/sim/player-aids";
 import { timeTrialConditions } from "@/lib/sim/time-trial-lock";
 import { putOwnSetupBack, putRaceFixedSetup, raceHoldsFixedSetup } from "@/lib/sim/race-fixed-setup";
 import { axleSlipFromTelemetry, createAxleSlipSample } from "@/lib/sim/tyre-slip";
@@ -1709,6 +1710,8 @@ export class DriveSession {
       (ms) => console.info(`[sim] worker round trip ${ms.toFixed(1)} ms`),
       (reason) => console.warn("[sim] worker unavailable, simulating on the page:", reason)
     );
+    /** The player's TC and ABS levels kept per car and preset, and the Intermediate preset's wet TC (player-aids.ts) */
+    const playerAids = new PlayerAidLevels();
     const createCar = (vehicle: VehicleModelId, prev: SimulatorCar | null, carId: CarId = carIdNow): SimulatorCar => {
       // A body that is not its vehicle model's own brings its own outline for the barriers
       const bodyPlan = carById(carId).bodyPlan;
@@ -1740,6 +1743,7 @@ export class DriveSession {
       // The player's preferences from their settings; the aero package and the tyre on from the car before
       const prefs = settings;
       car.assistPreset = prefs.assistPreset;
+      playerAids.onCar(car, vehicle);
       car.gamepadAssistEnabled = prefs.gamepadAssist;
       car.autoGearbox = prefs.autoGearbox;
       car.autoOvertake = prefs.autoOvertake;
@@ -3649,7 +3653,10 @@ export class DriveSession {
         assistSettings = steeringAssistSettings(next.padTuning, next.keyboardTuning);
       }
       // The preferences the game applies to the car (a new car takes them in createCar)
-      if (next.assistPreset !== prev.assistPreset) physics.assistPreset = next.assistPreset;
+      if (next.assistPreset !== prev.assistPreset) {
+        physics.assistPreset = next.assistPreset;
+        playerAids.onPreset(physics);
+      }
       if (next.gamepadAssist !== prev.gamepadAssist) physics.gamepadAssistEnabled = next.gamepadAssist;
       if (next.autoGearbox !== prev.autoGearbox) physics.autoGearbox = next.autoGearbox;
       if (next.autoOvertake !== prev.autoOvertake) physics.autoOvertake = next.autoOvertake;
@@ -3806,6 +3813,7 @@ export class DriveSession {
       // Every time trial leaves the electronics to the driver (a fixed-setup week only starts them at the car's own)
       if (disposed) return;
       physics.setLiveTuner?.(asked);
+      playerAids.onPlayer(physics, asked);
       const updated = physics.getLiveTunerState?.() ?? physics.telemetry.liveTuner;
       if (updated) this.publish({ telemetry: { ...this.snapshot.telemetry, liveTuner: { ...updated } } });
     };
@@ -7396,6 +7404,7 @@ export class DriveSession {
             }
           : undefined;
       physics.telemetry.runId = runId;
+      playerAids.tick(physics, getTrackEnv().weather.lineWaterMm, nowMs);
       physics.telemetry.clutchControl = boundClutchControl;
       // The manual start's cue: what to hold as the clutch, and a jump start once there is one
       physics.telemetry.start =

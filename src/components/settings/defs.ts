@@ -2,6 +2,7 @@ import { keyLabel, PAD_PEDALS, pedalsOnTriggers } from "@/lib/input/bindings";
 import { PAD_SENSITIVITY } from "@/lib/input/device-input";
 import { FREE_LOOK_RANGE_MAX, FREE_LOOK_RANGE_MIN, rightStickBusy } from "@/lib/input/free-look";
 import { ffbCurveFromSlider, ffbCurveSliderValue } from "@/lib/input/ffb-shaper";
+import { presetChosen } from "@/lib/sim/player-aids";
 import { HELMET_CAM_STRENGTH_MAX, HELMET_CAM_STRENGTH_MIN } from "@/lib/render/head-motion";
 import { F1_WHEEL_CARS } from "@/lib/render/simhub-dash/choices";
 import { HOSTED_CONTENT } from "@/lib/hosted-content";
@@ -117,6 +118,8 @@ export const assistLevel = choice("tiles", {
   off: (env) => env.rulesFixed,
   write: (env, id) => {
     const level = ASSIST_LEVELS.find((l) => l.id === id) ?? ASSIST_LEVELS[1];
+    // A new preset puts its own TC and ABS on the car, also the next time it is made
+    presetChosen(env.vehicleModel, env.settings.assistPreset, level.preset);
     env.update((s) => ({
       ...s,
       assistPreset: level.preset,
@@ -130,6 +133,8 @@ export const assistLevel = choice("tiles", {
   initial: () => levelOf(DEFAULT_PLAYER_SETTINGS.assistPreset),
 });
 
+const presetLens = top("assistPreset");
+
 export const tcAbs = choice("segmented", {
   id: "assistPreset",
   get label() { return rt("assistPreset.label"); },
@@ -139,7 +144,12 @@ export const tcAbs = choice("segmented", {
     { id: "assisted", label: rt("assistPreset.options.assisted") },
   ],
   off: (env) => env.rulesFixed,
-  ...top("assistPreset"),
+  ...presetLens,
+  // A new preset puts its own TC and ABS on the car, also the next time it is made
+  write: (env, id) => {
+    presetChosen(env.vehicleModel, env.settings.assistPreset, id as AssistPreset);
+    presetLens.write(env, id as AssistPreset);
+  },
 });
 
 export const racingLine = toggle({
