@@ -9136,6 +9136,7 @@ export class DriveSession {
           has3dWiper: playerExtFx?.has3dWipers ?? false,
         });
         env.update(physics.worldPosition, camera);
+        postFx.setSunGlare(env.sunGlare);
         offscreenPosesFresh = false;
         startupMonitor?.begin();
         // Not in the aerial tour or while paused (once primed): reflections are static when the scene is frozen

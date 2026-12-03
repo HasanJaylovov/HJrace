@@ -30,6 +30,7 @@ export function createBarePostFx(renderer: THREE.WebGLRenderer, scene: THREE.Sce
     setSharpness() {},
     setEdgeGlow() {},
     setNightShare() {},
+    setSunGlare() {},
     setGradeLut() {},
     dispose() {},
   };
