@@ -428,11 +428,15 @@ export class SimRuntime {
     return this.race !== null;
   }
 
-  /** Stops the clock without a command: the page has gone quiet (a hidden tab, a stalled frame loop) */
-  hold(): void {
+  /**
+   * Stops the clock: the page's `hold` (a pause), or `quiet`: the page has gone quiet (a hidden tab, a stalled frame
+   * loop). Quiet in lockstep, the time the car already ran on by the worker's clock is kept, so the late frame steps only
+   * what is left of its time when it comes (the page caps a frame's time): a long stall is not stepped twice
+   */
+  hold(quiet = false): void {
     this.driving = false;
     this.accumulatorS = 0;
-    this.coastS = 0;
+    if (!(quiet && this.lockstep)) this.coastS = 0;
     this.coasting = false;
     this.wheelFfb.hold();
   }

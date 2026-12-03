@@ -46,7 +46,7 @@ let perf: { sinceMs: number; ticks: number; busyMs: number; maxWakeMs: number } 
 function wake(): void {
   timer = null;
   const now = performance.now();
-  if (now - lastInputsMs > QUIET_PAGE_MS) runtime.hold();
+  if (now - lastInputsMs > QUIET_PAGE_MS) runtime.hold(true);
   if (!runtime.running) return;
   let ticks: number;
   if (runtime.inLockstep) {
