@@ -366,6 +366,12 @@ const FFB_SUBFRAME_MAX = 8;
 const DEFAULT_FFB_MECHANICAL_TRAIL_M = 0.012;
 /** Time constant of the steering-compliance angle (s) */
 const STEER_COMPLIANCE_TAU_S = 0.015;
+/**
+ * Time constant for unloaded / airborne tyre carcass slip relaxation (s): matches the original 500 Hz `0.9` per
+ * 0.002 s step (`−0.002 / ln 0.9 ≈ 19 ms`) while staying step-size invariant across 500 Hz, 1 kHz, 2 kHz and 4 kHz
+ * so brief road-texture micro-hops do not wipe out carcass slip 4× faster at 2 kHz.
+ */
+const AIR_SLIP_DECAY_TAU_S = 0.019;
 /** Plank / skid-block contact: stiffness (N/m), damping (Ns/m), sliding friction */
 const PLANK_RATE = 2_000_000;
 const PLANK_DAMP = 20_000;
@@ -2706,6 +2712,7 @@ export class VehiclePhysics {
       this.turboBoost = turbo ? turboSteadyBoost(turbo, this.rpm) : 0;
     }
     this.prevVelocity.copy(this.velocity);
+    this.rearKinKey.fill(NaN);
     this.ffbSubframeSamples.length = 0;
     this.ffbStepSum = 0;
     this.ffbStepSamples = 0;
@@ -3895,8 +3902,9 @@ export class VehiclePhysics {
         w.slipRatio = clamp(w.slipRatio, -5, 5);
         w.tanSlipAngle = clamp(w.tanSlipAngle, -5, 5);
       } else {
-        w.slipRatio *= 0.9;
-        w.tanSlipAngle *= 0.9;
+        const airDecay = Math.exp(-h / AIR_SLIP_DECAY_TAU_S);
+        w.slipRatio *= airDecay;
+        w.tanSlipAngle *= airDecay;
       }
       w.slipAngleRad = Math.atan(w.tanSlipAngle);
 
