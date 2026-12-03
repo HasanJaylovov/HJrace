@@ -59,8 +59,8 @@ check("ABS 1 lets the wheel past its peak; ABS 3 is the AMG's map 3 at the front
 console.log("\n== Each car's conversion, autopilot and presets");
 /** A car's own ABS, which Pro keeps (the real car has it fitted) */
 const OWN_ABS: Partial<Record<VehicleModelId, number>> = { "amg-gt3": 3, "bmw-m6-gt3": 3, "nissan-r33-jgtc": 2, liana: 10 };
-/** Where a car's own ABS works earlier than the presets' */
-const OWN_ABS_EARLIER: Partial<Record<VehicleModelId, number>> = { liana: 12 };
+/** Where a car's own ABS works earlier than the presets', or 0 where the car has none on any preset (the KA100) */
+const OWN_ABS_EARLIER: Partial<Record<VehicleModelId, number>> = { liana: 12, ka100: 0 };
 for (const id of VEHICLE_MODEL_IDS) {
   const sim = TC_CARS[id](flat);
   const c = sim as unknown as Inside;

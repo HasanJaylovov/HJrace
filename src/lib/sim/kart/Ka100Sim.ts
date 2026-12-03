@@ -86,12 +86,12 @@ export const KA100_KART_SIM_PROFILE: CarSimProfile = {
   aiOwnKerbShare: 0,
   // Fuel flow with the engine's speed: 0.0022 l/s per 1000 rpm flat out [spec car.ini FUEL CONSUMPTION, marked a guess]
   fuelLPerS1000Rpm: 0.0022,
-  // Levels index the electronics tables from the most intrusive (12). TC + ABS takes ABS 3 and Full ABS 6
-  // (abs-levels.ts)
+  // Levels index the electronics tables from the most intrusive (12). No ABS on any preset: a KA100 has none, and in
+  // the wet ours stopped longer with it than locked (abs-levels report). The autopilot keeps its own below
   assistDials: {
     pro: { tcLevel: 0, tc2Level: 6, absLevel: 0 },
-    semi_pro: { tcLevel: 0, tc2Level: 6, absLevel: 3 },
-    assisted: { tcLevel: 6, tc2Level: 9, absLevel: 6 },
+    semi_pro: { tcLevel: 0, tc2Level: 6, absLevel: 0 },
+    assisted: { tcLevel: 6, tc2Level: 9, absLevel: 0 },
   },
   autopilotTc: { semi_pro: 0, assisted: 9 },
   autopilotAbs: { semi_pro: 6, assisted: 9 },
