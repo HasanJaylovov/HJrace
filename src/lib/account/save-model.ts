@@ -48,6 +48,8 @@ export const KEY_CLASSES: Readonly<Record<string, KeyClass>> = {
   "bugesera.tyreSetup.<car>": "synced",
   "lc.garage.chassis.<car>": "synced",
   "lc.garage.presets.<car>": "synced",
+  // The player's TC and ABS levels per car and assist preset (sim/player-aids.ts)
+  "lc.garage.aids.<car>": "synced",
   "librecorsa.carSkins": "synced",
   "librecorsa.raceHistory": "synced",
   "librecorsa.driverStats": "synced",

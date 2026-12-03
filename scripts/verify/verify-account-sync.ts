@@ -144,6 +144,7 @@ function main1(): void {
         "bugesera.tyreSetup.<car>",
         "lc.garage.chassis.<car>",
         "lc.garage.presets.<car>",
+        "lc.garage.aids.<car>",
         "librecorsa.carSkins",
         "librecorsa.raceHistory",
         "librecorsa.driverStats",
