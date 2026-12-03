@@ -141,6 +141,7 @@ export function measureGt3(cfg = AMG_GT3_CONFIG, conditions: Gt3Conditions = GT3
     const v = kmh / 3.6;
     const car = makeCar(v + 8);
     let pedal = 1;
+    let prevSr = 0;
     let tAbove = NaN;
     let g = NaN;
     let prevSpeed = v + 8;
@@ -149,7 +150,11 @@ export function measureGt3(cfg = AMG_GT3_CONFIG, conditions: Gt3Conditions = GT3
     const crossed = (at: number, speed: number, t: number) => prevT + ((prevSpeed - at) / Math.max(1e-9, prevSpeed - speed)) * (t - prevT);
     run(car, 4, (c) => {
       const sr = Math.min(...c.wheels.map((w) => w.slipRatio));
-      pedal = THREE.MathUtils.clamp(pedal + (sr < -GT3_REF.absFrontSlip ? -0.08 : 0.04), 0.2, 1);
+      // Predict slip ~17 ms (2 steps at 120 Hz) ahead across the hydraulic pressure lag so the synthetic threshold
+      // driver stays damped instead of entering a bang-bang limit cycle
+      const srLead = sr + (sr - prevSr) * 2;
+      prevSr = sr;
+      pedal = THREE.MathUtils.clamp(pedal + (srLead < -GT3_REF.absFrontSlip ? -0.06 : 0.03), 0.2, 1);
       return { throttle: 0, brake: pedal, steer: 0 };
     }, (c, t) => {
       const speed = c.telemetry.speedKmh / 3.6;
