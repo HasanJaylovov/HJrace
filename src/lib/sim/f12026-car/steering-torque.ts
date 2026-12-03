@@ -48,6 +48,51 @@ export function contactHalfLengthM(radiusM: number, deflectionM: number): number
 }
 
 /**
+ * The brush model's pneumatic trail over its zero-slip value a/3 (parabolic pressure, rigid carcass) at normalised slip
+ * `u` (1 = the whole patch sliding): Mz = μFz·a·u(1 − u)³ over Fy = μFz·(1 − (1 − u)³) (Pacejka, Tire and Vehicle
+ * Dynamics §3.2), so t/t0 = (1 − u)³ / (1 − u + u²/3). Sliding starts at the patch's trailing edge, where the trail's
+ * lever is, so the trail falls away well before the force peaks.
+ */
+export function brushTrailShare(u: number): number {
+  if (u <= 0) return 1;
+  if (u >= 1) return 0;
+  const free = 1 - u;
+  return (free * free * free) / (free + (u * u) / 3);
+}
+
+/** `?ffbtrail=linear` in the address: the rack feels the tyre's linear trail again (`rackTrailShare`) */
+let linearRackTrail =
+  typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('ffbtrail') === 'linear';
+
+/** Puts the linear trail on the rack (true) or the brush-shaped one (false, the default) */
+export function setLinearRackTrail(on: boolean): void {
+  linearRackTrail = on;
+}
+
+/**
+ * The pneumatic trail the rack feels, over its zero-slip value, at normalised slip `u`: the linear fall the tyre's
+ * moment on the car keeps, 1 − u, handing over to the brush's (`brushTrailShare`) in proportion to the slip,
+ *
+ *   t/t0 = (1 − u)·(1 − u) + u·brush(u).
+ *
+ * At small slip it is the linear trail in value and slope, so the torque of everyday cornering, that a player has set
+ * their wheel's strength by, stays as it was. Toward the limit it is the brush's: the aligning moment peaks at about
+ * 0.3 of the peak slip rather than 0.35-0.37 and has nearly gone by 0.75, so the wheel goes light before the tyre lets
+ * go. A real tyre's carcass keeps its trail above the rigid brush's at small slip; Magic Formula fits of measured FSAE
+ * racing slicks peak their aligning moment at 0.21-0.27 of the peak slip and sit within 0.09 of t0 of this curve at
+ * their nominal load (the linear trail runs up to 0.21 above them, the bare brush up to 0.22 below).
+ *
+ * The steering's only: the tyre's moment on the car keeps the linear trail, so the car's motion and lap times are
+ * untouched. `?ffbtrail=linear` puts the linear trail back on the rack, for an A/B on a wheel (whose car runs on the
+ * page; on a pad or the keyboard add `?sim=main`).
+ */
+export function rackTrailShare(u: number): number {
+  const linear = Math.max(0, 1 - u);
+  if (linearRackTrail) return linear;
+  return linear * linear + u * brushTrailShare(u);
+}
+
+/**
  * Mean distance (m) of a uniformly loaded 2a × 2b rectangle from its centre: the lever arm of Coulomb friction when
  * the patch spins about its centre (the exact integral of √(x² + y²) over the rectangle)
  */

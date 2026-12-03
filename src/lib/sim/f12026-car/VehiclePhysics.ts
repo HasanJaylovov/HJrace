@@ -195,6 +195,7 @@ import {
   PATCH_HALF_WIDTH_SHARE,
   PATCH_TWIST_DAMPING_S,
   patchTwistStiffness,
+  rackTrailShare,
   spinFrictionArmM,
   stepPatchTwist,
 } from './steering-torque';
@@ -569,8 +570,13 @@ export interface WheelState {
   kerbHit: KerbHitState;
   fx: number;
   fy: number;
-  /** Self-aligning moment about the contact normal (Nm) */
+  /** Self-aligning moment about the contact normal (Nm), as it acts on the car */
   mz: number;
+  /**
+   * The self-aligning moment the steering feels (Nm): its trail falls away earlier toward the limit than `mz`'s
+   * (`rackTrailShare`). It reaches the rack only, never the car
+   */
+  mzRack: number;
   /** Moment of the patch twisted against the road about the contact normal (Nm): the parking torque */
   mzTwist: number;
   /** Front wheel's gyroscopic torque about its steering axis (N·m), added to the rack (0 on the rears) */
@@ -2051,6 +2057,7 @@ export class VehiclePhysics {
         fx: 0,
         fy: 0,
         mz: 0,
+        mzRack: 0,
         mzTwist: 0,
         gyroSteerNm: 0,
         twistRad: 0,
@@ -2766,6 +2773,7 @@ export class VehiclePhysics {
       w.fx = 0;
       w.fy = 0;
       w.mz = 0;
+      w.mzRack = 0;
       w.mzTwist = 0;
       w.gyroSteerNm = 0;
       w.twistRad = 0;
@@ -4082,6 +4090,9 @@ export class VehiclePhysics {
         w.patchHalfLengthM = contactHalfLengthM(R0, w.deflection);
         const trail0 = model.trailShare === undefined ? w.patchHalfLengthM / 3 : w.patchHalfLengthM * model.trailShare;
         w.mz = -fy * trail0 * wetTrailMult * Math.max(0, 1 - s);
+        // The rack's: the same trail, falling away earlier toward the limit (the brush's), for the wheel to go light
+        // before the tyre lets go. The car moves on `mz` alone
+        w.mzRack = -fy * trail0 * wetTrailMult * rackTrailShare(s);
         const sigmaY0 = tyre.brush
           ? brushRelaxationLength(tyre.brush, fz, 0)
           : model.relaxationLengthY * tyreCorneringStiffnessLoadFactor(tyre, fz);
@@ -4107,6 +4118,7 @@ export class VehiclePhysics {
         w.patchHalfLengthM = 0;
         w.corneringStiffness = 0;
         w.mz = 0;
+        w.mzRack = 0;
         w.mzTwist = 0;
         w.twistRad = 0;
         w.mx = 0;
@@ -4128,7 +4140,7 @@ export class VehiclePhysics {
         _kpGeo.scrubRadiusM = kin.kingpinScrubM;
         _kpGeo.casterTrailM = kin.kingpinTrailM;
         const tyreKingpinNm = kingpinMomentNm(
-          _ex, _ey, _ez, _n, _fw, _lw, w.isLeft ? -1 : 1, w.steerRad, w.loadedRadius, _kpGeo, fx, fy, fz, w.mz + w.mzTwist, w.mx
+          _ex, _ey, _ez, _n, _fw, _lw, w.isLeft ? -1 : 1, w.steerRad, w.loadedRadius, _kpGeo, fx, fy, fz, w.mzRack + w.mzTwist, w.mx
         );
         w.gyroSteerNm = this.wheelGyroSteerNm(w, _fw);
         // A kerb's hit pushes the patch back at the scrub radius (KERB_STRIKE_FX_PER_N)
