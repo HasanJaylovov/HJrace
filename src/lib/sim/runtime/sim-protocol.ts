@@ -169,6 +169,17 @@ export interface WorkerFfbStatus {
   host: string | null;
 }
 
+/**
+ * Race control for the player's overtaking aids as the page answers it (`OvertakingRaceControl`), as of a frame: an
+ * online race's, which runs on the page. `earned`: the car earned the aid at a detection point now (asked only while
+ * `racing`)
+ */
+export interface PageRaceControl {
+  racing: boolean;
+  earned: boolean;
+  aidsLocked: boolean;
+}
+
 /** The force the worker worked out last, for the page's meter */
 export interface WorkerFfbMeter {
   force: number;
@@ -202,11 +213,12 @@ export type SimCommand =
   | { type: "call"; name: CarCallable; args: unknown[]; epoch?: number }
   | { type: "steeringAssist"; settings: SteeringAssistSettings }
   /**
-   * This frame's controls; the car is driven with them until the next arrive. With `frame` (a steering wheel's car:
-   * lockstep), the worker steps the car by the frame's own time at once, as the page would have stepped it (`dtS`, the
-   * frame drawn for `wallMs`), and runs on by its own clock only while the next frame is late
+   * This frame's controls; the car is driven with them until the next arrive. With `frame` (lockstep: a steering
+   * wheel's car, and every car online), the worker steps the car by the frame's own time at once, as the page would
+   * have stepped it (`dtS`, the frame drawn for `wallMs`), and runs on by its own clock only while the next frame is
+   * late. `rc`: the race control the page answers for the car this frame (an online race's); absent, the car's own
    */
-  | { type: "inputs"; inputs: Partial<ControlInputs>; frame?: { dtS: number; wallMs: number } }
+  | { type: "inputs"; inputs: Partial<ControlInputs>; frame?: { dtS: number; wallMs: number }; rc?: PageRaceControl }
   /** Stop the clock (pause, a menu, the replay) until the next `inputs` */
   | { type: "hold" }
   /** `?perf=1`: time the simulation's work and send a `perf` event about once a second (or stop) */

@@ -3,11 +3,12 @@
  * (`sim-protocol.ts`) and advanced in whole 4 ms ticks, reporting its state after each advance. With an AI race on,
  * the race too: its field round the same car, the track environment every car shares, and the race's standing.
  *
- * A steering wheel's car runs in lockstep with the page instead: each frame's controls come with the frame's own time,
- * and the car is stepped by it at once, as the page would have stepped it: the same steps with the same controls, so
- * the same car to the bit (a wheel's rim move is spread over the frame's steps, which a car stepped by the tick would
- * not do alike). Only while the next frame is late does the car run on by the worker's clock (`coast`), its force
- * feedback with it (`worker-ffb.ts`); the late frame then steps what is left of its time.
+ * A steering wheel's car, and every car online, runs in lockstep with the page instead: each frame's controls come
+ * with the frame's own time, and the car is stepped by it at once, as the page would have stepped it: the same steps
+ * with the same controls, so the same car to the bit (a wheel's rim move is spread over the frame's steps, which a car
+ * stepped by the tick would not do alike; online, the contacts the page works out on each frame's state need it too).
+ * Only while the next frame is late does the car run on by the worker's clock (`coast`), its force feedback with it
+ * (`worker-ffb.ts`); the late frame then steps what is left of its time.
  *
  * It knows nothing of threads or timers: `sim-worker.ts` feeds it messages and wall-clock time, and the headless
  * checks drive it directly (`scripts/verify/verify-sim-runtime.ts`). Nothing here may touch the page (window, storage, DOM).
@@ -24,7 +25,7 @@ import type { OvertakingRaceControl } from "../overtaking-rules";
 import { TrackEnvironment } from "../track-environment";
 import { blankCarState, captureCarState, PAGE_OWNED_TELEMETRY } from "./car-state";
 import { FIELD_POSE_STRIDE, packFieldPoses } from "./field-frame";
-import { CAR_CALLABLE, CAR_SETTABLE, SIM_TICK_S, type RaceCommand, type SimCommand, type SimEvent } from "./sim-protocol";
+import { CAR_CALLABLE, CAR_SETTABLE, SIM_TICK_S, type PageRaceControl, type RaceCommand, type SimCommand, type SimEvent } from "./sim-protocol";
 import { WorkerFfb, type OpenFfbSocket } from "./worker-ffb";
 
 /** A stall longer than this is not caught up (s) */
@@ -109,6 +110,13 @@ export class SimRuntime {
   private frameTimeS = 0;
   private coastS = 0;
   private coasting = false;
+  /**
+   * An online race's race control for the car's overtaking aids, as the page answers it each frame (`inputs.rc`), and
+   * the car's own it stands in for while it does (undefined: not standing in)
+   */
+  private readonly pageRc: PageRaceControl = { racing: false, earned: false, aidsLocked: false };
+  private readonly pageRaceControl: OvertakingRaceControl;
+  private ownRaceControl: OvertakingRaceControl | null | undefined = undefined;
   /** A field built ahead (in the menus) for the next race, round the car it was built for */
   private spare: { field: AiOpponentField; env: TrackEnvironment; car: SimulatorCar; opponents: number } | null = null;
   /**
@@ -123,6 +131,37 @@ export class SimRuntime {
     openFfbSocket: OpenFfbSocket | null = null
   ) {
     this.wheelFfb = new WorkerFfb(emit, openFfbSocket);
+    const rc = this.pageRc;
+    this.pageRaceControl = {
+      get racing() {
+        return rc.racing;
+      },
+      earnedAtDetection: () => rc.earned,
+      get aidsLocked() {
+        return rc.aidsLocked;
+      },
+    };
+  }
+
+  /**
+   * The page's race control for the car this frame (an online race's), or none: the car's own again. An AI race here
+   * wires its own, which the page's never replaces
+   */
+  private applyPageRaceControl(rc: PageRaceControl | undefined): void {
+    const car = this.car;
+    if (!car) return;
+    if (rc && car.overtakingRules && !this.race) {
+      this.pageRc.racing = rc.racing;
+      this.pageRc.earned = rc.earned;
+      this.pageRc.aidsLocked = rc.aidsLocked;
+      if (this.ownRaceControl === undefined) {
+        this.ownRaceControl = car.raceControl;
+        car.raceControl = this.pageRaceControl;
+      }
+    } else if (this.ownRaceControl !== undefined) {
+      if (car.raceControl === this.pageRaceControl) car.raceControl = this.ownRaceControl;
+      this.ownRaceControl = undefined;
+    }
   }
 
   /** The car being simulated (the headless checks read it) */
@@ -157,6 +196,7 @@ export class SimRuntime {
         this.spare = null;
         this.car = createVehicleSim(command.vehicle, this.track, this.trackRoot, command.bodyPlan, command.profile);
         this.carNumber = command.car;
+        this.ownRaceControl = undefined;
         this.epoch = 0;
         this.inputs = {};
         this.driving = false;
@@ -202,6 +242,7 @@ export class SimRuntime {
         this.pressed.neutral ||= i.neutral === true;
         this.pressed.toggleXMode ||= i.toggleXMode === true;
         this.driving = true;
+        this.applyPageRaceControl(command.rc);
         if (command.frame) this.stepFrame(command.frame.dtS, command.frame.wallMs);
         else if (this.lockstep) {
           // Back to the worker's own clock (the wheel put away): from now on
@@ -277,6 +318,8 @@ export class SimRuntime {
         field.qualifying = setup.qualifying;
         field.startRace(setup.standing);
         env.applyWeatherSync(command.weather);
+        // (the page's race control for an online race never stands in for this race's own)
+        this.applyPageRaceControl(undefined);
         const ownRaceControl = car.raceControl;
         // The player's overtaking aids follow the race rules (the page wires its own car's the same way)
         if (car.overtakingRules) {

@@ -13,7 +13,7 @@ import type { SimulatorCar } from "../simulator-car";
 import type { CarSimProfile } from "../f12026-car/F12026CarSim";
 import { trackColliderData } from "../track-colliders";
 import { createRemoteCar, type RemoteCar } from "./remote-car";
-import { commandTransfer, eventTransfer, type RaceCommand, type SimCommand, type SimEvent } from "./sim-protocol";
+import { commandTransfer, eventTransfer, type PageRaceControl, type RaceCommand, type SimCommand, type SimEvent } from "./sim-protocol";
 import { SimRuntime } from "./sim-runtime";
 import type { OpenFfbSocket } from "./worker-ffb";
 
@@ -46,12 +46,22 @@ export interface SimHost {
   /** The simulation behind the transport is driving the adopted car */
   readonly remote: boolean;
   /**
-   * The adopted car runs in lockstep with the frames (a steering wheel's car): set before the frame's step. The
-   * simulation steps it by each frame's own time as the frame's controls arrive, as the page would have
+   * The adopted car runs in lockstep with the frames (a steering wheel's car, and every car online): set before the
+   * frame's step. The simulation steps it by each frame's own time as the frame's controls arrive, as the page would have
    */
   lockstep: boolean;
+  /**
+   * The race control the page answers for the adopted car (an online race's, for its overtaking aids), as of the frame:
+   * set before the frame's step, it goes with a lockstep frame's controls. Null: the car's own
+   */
+  raceControl: PageRaceControl | null;
   /** The simulation behind the transport drove the adopted car in the frame just ended (`endFrame`) */
   readonly droveLastFrame: boolean;
+  /**
+   * The time of the simulation's state the adopted car is read from (ms, `RemoteCar.stateWallMs`: in lockstep, the
+   * time of the frame that stepped it); null while the page's own car is read
+   */
+  readonly stateWallMs: number | null;
   /**
    * The way to an AI race in the simulation behind the transport, round the adopted car (one still being made there
    * included): null when the simulation failed
@@ -90,6 +100,7 @@ export function createSimHost(transport: SimTransport, wallNowMs: () => number =
   /** AI pose arrays read since the last went back to the simulation: they go back a few at a time (`recycle`) */
   let readPoses: Float64Array[] = [];
   let lockstep = false;
+  let raceControl: PageRaceControl | null = null;
   const unlisten = transport.listen((event) => {
     // An event about a car that has since been replaced is dropped
     if ((event.type === "ready" || event.type === "state" || event.type === "race") && event.car !== carNumber) return;
@@ -121,6 +132,7 @@ export function createSimHost(transport: SimTransport, wallNowMs: () => number =
           },
           sendColliders,
           lockstep: () => lockstep,
+          raceControl: () => raceControl,
         },
         wallNowMs
       );
@@ -154,8 +166,17 @@ export function createSimHost(transport: SimTransport, wallNowMs: () => number =
     set lockstep(on: boolean) {
       lockstep = on;
     },
+    get raceControl() {
+      return raceControl;
+    },
+    set raceControl(rc: PageRaceControl | null) {
+      raceControl = rc;
+    },
     get droveLastFrame() {
       return current?.droveLastFrame ?? false;
+    },
+    get stateWallMs() {
+      return current?.stateWallMs ?? null;
     },
     raceLink() {
       const car = current;
