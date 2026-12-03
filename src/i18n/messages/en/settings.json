@@ -456,6 +456,7 @@
     },
     "virtualMirror": {
       "label": "Mirror",
+      "hint": "Auto: shown when other cars are about (races, online rooms), in the views where your car's own mirrors are out of sight, and in the chase views during a race.",
       "options": {
         "auto": "Auto",
         "always": "Always",

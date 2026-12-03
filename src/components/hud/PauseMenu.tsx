@@ -42,7 +42,7 @@ import { focusInZone, focusOnHover, focusZone, useFocusNav } from "@/components/
 import { useInputMode } from "@/components/menu/input-mode";
 import { TrackQualityBadge } from "@/components/menu/menu-content-ui";
 import { HeroAction, RailRow, RESET_ROW_PROMPT, ShellPrompts, usePanelReadingOrder, useRowResettable } from "@/components/menu/menu-shell";
-import { Button, Card, Select, SettingRow, Tabs, Toggle } from "@/components/ui";
+import { Button, Card, Segmented, Select, SettingRow, Tabs, Toggle } from "@/components/ui";
 import { Badge } from "@/components/ui/Badge";
 import { CAMERA_MODES, DEFAULT_DRIVING_CAMERA, DRIVING_CAMERA_MODES } from "@/lib/render/camera-modes";
 import { HUD_TOUCH_NOTE, HudLayoutPicker } from "@/components/settings/HudLayoutPicker";
@@ -803,14 +803,21 @@ export const SessionPanel: React.FC<PauseMenuProps> = (p) => {
 };
 
 /**
- * The HUD tab: the layout picker (the same one as Settings > Display > HUD). The HUD is hidden under the menu, so the
- * new layout shows as soon as the race resumes; size, delta bar and the rest stay in Settings, one press away.
+ * The HUD tab: the rear-view mirror and the layout picker (the same rows as Settings > Display > HUD). The HUD is hidden
+ * under the menu, so the new layout shows as soon as the race resumes; size, delta bar and the rest stay in Settings,
+ * one press away.
  */
 const HudPanel: React.FC<{ display: DisplayPanelProps; onOpenSettings?: (category?: SettingsCategory, tab?: string) => void }> = ({
   display,
   onOpenSettings,
 }) => {
   const tx = useTranslations("hud.pauseMenu.hud");
+  const tm = useTranslations("settings.rows.virtualMirror");
+  const mirrorOptions = useMemo(
+    () => (["auto", "always", "off"] as const).map((id) => ({ id, label: tm(`options.${id}`) })),
+    [tm]
+  );
+  const mirror = display.settings.hud.virtualMirror;
   return (
     <Card
       title={tx("title")}
@@ -823,6 +830,13 @@ const HudPanel: React.FC<{ display: DisplayPanelProps; onOpenSettings?: (categor
         ) : undefined
       }
     >
+      <SettingRow label={tm("label")} hint={tm("hint")} className="mb-3">
+        <Segmented
+          options={mirrorOptions}
+          value={mirror}
+          onChange={(id) => display.onChangeSettings((s) => ({ ...s, hud: { ...s.hud, virtualMirror: id } }))}
+        />
+      </SettingRow>
       <HudLayoutPicker
         value={display.settings.hud.preset}
         onChange={(id) => display.onChangeSettings((s) => ({ ...s, hud: { ...s.hud, preset: id } }))}
