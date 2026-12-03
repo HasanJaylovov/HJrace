@@ -97,6 +97,7 @@ import {
   ABS_VALVE_BUILD,
   computeAbsWheelTarget,
   computeTcDynamicPeak,
+  lowGripSlipScale,
   stepAbsChannelValve,
   type AbsChannelStepInput,
   type AbsChannelStepOut,
@@ -122,7 +123,8 @@ import { drawnRoadRangeAt } from '../drawn-road-edges';
 import { applySpeedLimiter, keptOnGrid, readyOnGrid } from '../race-start';
 import { heldGridGear, spawnsInNeutral } from '../neutral-spawn';
 import { Lut, type LutPoints } from '../lut';
-import { tcLevelsForPeak } from '../tc-levels';
+import { TC_LEVEL_PEAK_SHARE, TC_WET_RELEASE_SHARE, tcCombinedShare, tcLevelsForPeak } from '../tc-levels';
+import { ABS_LEVEL_PEAK_SHARE } from '../abs-levels';
 
 const G = 9.81;
 const DEG2RAD = Math.PI / 180;
@@ -157,7 +159,11 @@ export interface BrakingEnvelope {
 
 /** 12-stage multi-position TC and 4-channel ABS electronics calibration */
 export interface CarElectronicsProfile {
-  /** 12 allowed lock slip ratios from most intrusive (index 0, level 12) to least intrusive (index 11, level 1) */
+  /**
+   * The car's own 12 ABS switch positions, lock slip ratios from most intrusive (index 0, level 12) to least intrusive
+   * (index 11, level 1): the autopilot's (the AI field's and the player's autopilot), at `CarSimProfile.autopilotAbs`'s
+   * levels, so the AI brakes as it did. The driver's levels are on the one scale every car shares (abs-levels.ts)
+   */
   absLevels: readonly number[];
   absDefault: number;
   absRateHz: number;
@@ -172,6 +178,11 @@ export interface CarElectronicsProfile {
    * Absent: `tcLevels`
    */
   autopilotTcLevels?: readonly number[];
+  /**
+   * TC 1 as a share of the tyre's peak drive slip: the real car's loosest switch position (`tcOneShare`, tc-levels.ts),
+   * which `tcLevels` is built with. Absent: the scale's 2 ×, on a car whose real car had no TC
+   */
+  tc1PeakShare?: number;
   /** The data's own TC slip ratio (its SLIP_RATIO_LIMIT) */
   tcDefault: number;
   tcRateHz: number;
@@ -318,21 +329,29 @@ export interface AidDials {
   tcSlipAngleLevel?: number;
   /** The slip targets `tcLevel` reads (the autopilot's, `CarElectronicsProfile.autopilotTcLevels`); absent: `tcLevels` */
   tcLevels?: readonly number[];
+  /**
+   * The slip targets `absLevel` reads: the autopilot's, the car's own switch positions (`CarElectronicsProfile.absLevels`,
+   * or the endurance maps). Absent: the driver's, the one scale (`ABS_LEVEL_PEAK_SHARE`)
+   */
+  absLevels?: readonly number[];
 }
 
 /**
  * The F1 cars' driver-assist presets on `F12026_ELECTRONICS`. Pro has no ABS, which F1 has banned since 1994, and no
- * TC, banned since 2008. TC + ABS takes a dry race setting, Full the same wheelspin as before the levels were put on
- * one scale (0.75 × the tyre's peak)
+ * TC, banned since 2008. TC + ABS takes dry race settings, TC 3 and ABS 3; Full the same wheelspin as before the levels
+ * were put on one scale (0.75 × the tyre's peak), and ABS 6 (abs-levels.ts)
  */
 export const F1_ASSIST_DIALS: Readonly<Record<DriverAssistPreset, AidDials>> = {
   pro: { tcLevel: 0, tc2Level: 6, absLevel: 0 },
-  semi_pro: { tcLevel: 3, tc2Level: 6, absLevel: 5 },
-  assisted: { tcLevel: 5, tc2Level: 9, absLevel: 9 },
+  semi_pro: { tcLevel: 3, tc2Level: 6, absLevel: 3 },
+  assisted: { tcLevel: 5, tc2Level: 9, absLevel: 6 },
 };
 
 /** The F1 cars' autopilot TC levels on `F12026_ELECTRONICS.autopilotTcLevels` (`CarSimProfile.autopilotTc`) */
 export const F1_AUTOPILOT_TC = { semi_pro: 5, assisted: 8 } as const;
+
+/** The F1 cars' autopilot ABS levels on `F12026_ELECTRONICS.absLevels` (`CarSimProfile.autopilotAbs`) */
+export const F1_AUTOPILOT_ABS = { semi_pro: 5, assisted: 9 } as const;
 
 /**
  * What differs between the cars this adapter drives: physics data, the systems the car has, setup limits, driver
@@ -428,6 +447,12 @@ export interface CarSimProfile {
    * drives as it did. Absent: the presets' own, on `tcLevels`
    */
   autopilotTc?: { semi_pro: number; assisted: number };
+  /**
+   * The autopilot's ABS level in place of the semi-pro and assisted presets' (`autopilotDials`), on
+   * `electronics.absLevels` (or the endurance maps): the presets' levels from before the ABS levels were put on one
+   * scale, so the AI brakes as it did. Absent: the presets' own
+   */
+  autopilotAbs?: { semi_pro: number; assisted: number };
   /** The plan of the body worn when it is not the vehicle model's own (`VehiclePhysicsOptions.bodyPlan`) */
   bodyPlan?: readonly (readonly [number, number])[];
   /**
@@ -450,7 +475,9 @@ export interface CarSimProfile {
   absAllowed?: boolean;
   /**
    * The ABS dial picks one of twelve maps, each a front and rear slip target as a share of the tyre's peak slip and a
-   * reapply rate (`ENDURANCE_ABS_MAPS`): qualifying, race, worn or bumpy, wet. Absent: one slip target per level
+   * reapply rate (`ENDURANCE_ABS_MAPS`): qualifying, race, worn or bumpy, wet. The autopilot reads them as they are; the
+   * driver's level sets the front target on the one scale (abs-levels.ts) and keeps its map's rear target against the
+   * front and its reapply rate. Absent: one slip target per level
    */
   enduranceAbsMaps?: boolean;
   /**
@@ -503,6 +530,7 @@ export const F12026_SIM_PROFILE: CarSimProfile = {
   aiOwnKerbShare: 0,
   assistDials: F1_ASSIST_DIALS,
   autopilotTc: F1_AUTOPILOT_TC,
+  autopilotAbs: F1_AUTOPILOT_ABS,
   keyboardSteer: OPEN_WHEEL_KEYBOARD_STEER,
 };
 
@@ -1117,18 +1145,23 @@ const autopilotPresets = new WeakMap<CarSimProfile, { semi_pro: AidDials; assist
 
 /**
  * The semi-pro and assisted presets' dials as the autopilot takes them: with `CarSimProfile.autopilotTc`'s levels on
- * `CarElectronicsProfile.autopilotTcLevels` where the car has them
+ * `CarElectronicsProfile.autopilotTcLevels` where the car has them, and `CarSimProfile.autopilotAbs`'s on the car's own
+ * ABS switch positions (`CarElectronicsProfile.absLevels`, or its endurance maps)
  */
 function autopilotPresetDials(profile: CarSimProfile): { semi_pro: AidDials; assisted: AidDials } {
   let out = autopilotPresets.get(profile);
   if (out) return out;
-  const table = (profile.electronics ?? F12026_ELECTRONICS).autopilotTcLevels;
+  const elec = profile.electronics ?? F12026_ELECTRONICS;
+  const table = elec.autopilotTcLevels;
   const ap = profile.autopilotTc;
-  const { semi_pro, assisted } = profile.assistDials;
-  out =
-    table && ap
-      ? { semi_pro: { ...semi_pro, tcLevel: ap.semi_pro, tcLevels: table }, assisted: { ...assisted, tcLevel: ap.assisted, tcLevels: table } }
-      : { semi_pro, assisted };
+  const abs = profile.autopilotAbs;
+  const dials = (d: AidDials, preset: 'semi_pro' | 'assisted'): AidDials => ({
+    ...d,
+    ...(table && ap ? { tcLevel: ap[preset], tcLevels: table } : {}),
+    absLevel: abs ? abs[preset] : d.absLevel,
+    absLevels: elec.absLevels,
+  });
+  out = { semi_pro: dials(profile.assistDials.semi_pro, 'semi_pro'), assisted: dials(profile.assistDials.assisted, 'assisted') };
   autopilotPresets.set(profile, out);
   return out;
 }
@@ -1143,9 +1176,11 @@ function assistPresetDials(profile: CarSimProfile, preset: DriverAssistPreset): 
  * Twelve ABS maps [est]: front and rear slip targets as shares of the tyre's peak slip, and the pressure's reapply rate
  * against the base. 1–3 qualifying (new tyres, the shortest stop, a rear free to rotate the car), 4–6 race (a margin on
  * the rear as the tyres wear), 7–9 worn tyres, bumps or a cold track (slower reapply, no false releases off kerbs),
- * 10–12 wet (a wider window for the wet tread)
+ * 10–12 wet (a wider window for the wet tread). The autopilot's as they are; the driver's level takes its front target
+ * from the one scale (`ABS_LEVEL_PEAK_SHARE`), so the levels rise in order, and keeps the map's rear share of the front
+ * and its reapply rate
  */
-const ENDURANCE_ABS_MAPS: readonly (readonly [number, number, number])[] = [
+export const ENDURANCE_ABS_MAPS: readonly (readonly [number, number, number])[] = [
   [1.02, 0.92, 1.22],
   [1.0, 0.9, 1.22],
   [0.98, 0.88, 1.2],
@@ -1372,6 +1407,8 @@ const _absStepIn: AbsChannelStepInput = {
   h: 0.002,
 };
 const _absStepOut: AbsChannelStepOut = { cut: 1, phase: ABS_VALVE_BUILD };
+/** The driver's ABS level as a map (`electronicAids`): front and rear slip targets as shares of the peak, reapply rate */
+const _driverAbsMap = [1, 1, 1];
 
 /**
  * Ground from the track samples (centreline + 9-point lateral height profile), with surfaces from the
@@ -3202,7 +3239,30 @@ export class F12026CarSim implements SimulatorCar {
       const steerFactor = steerTight
         ? 1 - (1 - steerTight.floor) * lightTc * Math.min(1, rimDeg / steerTight.fullAtRimDeg)
         : 1;
-      const tcEffTarget = tcBaseTarget * _tcPeakOut.targetScale * Math.max(tight.floor, latFactor * steerFactor);
+      const latSteer = Math.max(tight.floor, latFactor * steerFactor);
+      let tcEffTarget = tcBaseTarget * _tcPeakOut.targetScale * latSteer;
+      let stageASlip = ctl.tcStageASlip;
+      let releaseShare = ctl.tcReleaseShare;
+      // The driver's level on a wet road (the one scale, tc-levels.ts), blended in with the wetness so a dry road keeps
+      // the dry calibration. The target above follows the wet tyre's shrunken peak only as far as `computeTcDynamicPeak`'s
+      // headroom allows, which holds every level between 0.85 × the live and 0.85 × the dry peak at one slip: TC 3–7 did
+      // the same in heavy rain. Here the level is its share of the live peak, less what the tyre's slip angle already
+      // takes of it (`tcCombinedShare`); stage A ramps over the same share of the live peak as of the dry one; and the
+      // torque comes back slower (`TC_WET_RELEASE_SHARE`). A GT3 floored out of a wet corner otherwise stepped out at any
+      // level: its rear was already sliding when the cut came, and the wheelspin back between cuts kept it going. The
+      // autopilot's TC (its own table, `dials.tcLevels`) keeps the old law, so the AI drives as it did
+      const driverWet = dials.tcLevels === undefined ? clamp(v.wetness, 0, 1) : 0;
+      if (driverWet > 0) {
+        const share = tcLv === 1 ? (elec.tc1PeakShare ?? TC_LEVEL_PEAK_SHARE[0]) : TC_LEVEL_PEAK_SHARE[tcLv - 1];
+        const live = _tcPeakOut.peakDriveSlip;
+        const lowGrip = lowGripSlipScale(Math.min(W[dl].gripState, W[dr].gripState));
+        const combined = 1 - lightTc * (1 - tcCombinedShare(share, saDriven));
+        const wetTarget = share * live * lowGrip * combined * latSteer;
+        tcEffTarget += (wetTarget - tcEffTarget) * driverWet;
+        // `tcBaseTarget` / `share` is the dry peak the car's levels are on
+        stageASlip *= 1 - driverWet * (1 - Math.min(1, (live * share) / tcBaseTarget));
+        releaseShare *= 1 - driverWet * (1 - TC_WET_RELEASE_SHARE);
+      }
       // Weighted driven axle slip (default 0.65 * max(k_L, k_R) + 0.35 * mean(k_L, k_R)); on a four-wheel-drive car the
       // axle that spins the more (the slide term above stays with the axle the engine drives directly). Under
       // `TC_BLEND_MS` each wheel's slip speed over that speed stands in for its slip ratio
@@ -3220,10 +3280,10 @@ export class F12026CarSim implements SimulatorCar {
       const tc2 = clamp(dials.tc2Level, 1, 12);
       const tc2Norm = (tc2 - 1) / 11;
       // Stage A (0 < eTc <= 0.03 by default): smooth spark timing retard up to 25% cut
-      const stageACut = Math.min(1, eTc / ctl.tcStageASlip) * ctl.tcStageACut * (0.55 + 0.45 * tc2Norm);
+      const stageACut = Math.min(1, eTc / stageASlip) * ctl.tcStageACut * (0.55 + 0.45 * tc2Norm);
       // Stage B (past stage A): sequential cylinder cut scaled by TC2 up to 85% total cut, referenced to active tyre peak
       const peak = Math.max(0.04, _tcPeakOut.peakDriveSlip);
-      const stageBCut = eTc > ctl.tcStageASlip ? ((eTc - ctl.tcStageASlip) / peak) * (ctl.tcStageBSlope + ctl.tcStageBSlopeTc2 * tc2Norm) : 0;
+      const stageBCut = eTc > stageASlip ? ((eTc - stageASlip) / peak) * (ctl.tcStageBSlope + ctl.tcStageBSlopeTc2 * tc2Norm) : 0;
       const minThrottleShare = Math.max(0.05, ctl.tcFloor - ctl.tcFloorPerTc2 * tc2);
       if (elec.tcStyle === 'road') {
         // A road car's: the throttle closes in proportion to the excess, and opens again slowly (`ROAD_TC`)
@@ -3233,7 +3293,7 @@ export class F12026CarSim implements SimulatorCar {
       } else {
         const want = eTc > 0 ? Math.max(minThrottleShare, 1 - stageACut - stageBCut) : 1;
         const tcRate = elec.tcRateHz;
-        this.tcCut += (want - this.tcCut) * Math.min(1, (want < this.tcCut ? tcRate : tcRate * ctl.tcReleaseShare) * h);
+        this.tcCut += (want - this.tcCut) * Math.min(1, (want < this.tcCut ? tcRate : tcRate * releaseShare) * h);
         ignitionCut = this.tcCut;
       }
     } else {
@@ -3242,8 +3302,23 @@ export class F12026CarSim implements SimulatorCar {
 
     // 4-Channel Independent 3-Phase (Dump / Hold / Build) ABS referenced to each active tyre's live longitudinal peak
     const absLv = clamp(Math.round(dials.absLevel), 0, 12);
-    const absMap = this.profile.enduranceAbsMaps && absLv > 0 ? ENDURANCE_ABS_MAPS[absLv - 1] : null;
-    const absTableTarget = absLv > 0 ? elec.absLevels[clamp(12 - absLv, 0, elec.absLevels.length - 1)] : 0;
+    const carMap = this.profile.enduranceAbsMaps && absLv > 0 ? ENDURANCE_ABS_MAPS[absLv - 1] : null;
+    const absTable = dials.absLevels;
+    let absMap: readonly number[] | null = null;
+    let absTableTarget = 0;
+    if (absLv > 0 && absTable !== undefined) {
+      // The autopilot's: the car's own switch positions (or maps) as they were before the one scale
+      absMap = carMap;
+      absTableTarget = absTable[clamp(12 - absLv, 0, absTable.length - 1)];
+    } else if (absLv > 0) {
+      // The driver's: the level's share of each tyre's live peak brake slip. A car with endurance maps keeps each map's
+      // rear target against its front and its reapply rate
+      const share = ABS_LEVEL_PEAK_SHARE[absLv - 1];
+      _driverAbsMap[0] = share;
+      _driverAbsMap[1] = carMap ? (share * carMap[1]) / carMap[0] : share;
+      _driverAbsMap[2] = carMap ? carMap[2] : 1;
+      absMap = _driverAbsMap;
+    }
     const absEnabled = absLv > 0 && (absMap !== null || absTableTarget > 0);
     const cut = this.absWheelCut;
     if (this.absCut === 1) cut.fill(1);

@@ -8,7 +8,7 @@ import { OPEN_WHEEL_KEYBOARD_STEER } from '@/lib/input/keyboard-steer';
 import type { CarSoundSource } from '../CarAudio';
 import { HOSTED_CONTENT } from '../../hosted-content';
 import { NOMINAL_AIR_DENSITY, type SpeedProfileCarModel } from '../speed-profile';
-import { type CarSimProfile, F12026CarSim, F12026_ELECTRONICS, F1_ASSIST_DIALS, F1_AUTOPILOT_TC } from '../f12026-car/F12026CarSim';
+import { type CarSimProfile, F12026CarSim, F12026_ELECTRONICS, F1_ASSIST_DIALS, F1_AUTOPILOT_ABS, F1_AUTOPILOT_TC } from '../f12026-car/F12026CarSim';
 import { LC25_CAR_CONFIG, LC25_FUEL_FLOW_CURVE_KGS, LC25_STEERING, LC25_TYRE_SETUP_RANGES } from './Lc25Config';
 import { tcLevelsForPeak } from '../tc-levels';
 
@@ -66,6 +66,7 @@ export const LC25_SIM_PROFILE: CarSimProfile = {
   electronics: { ...F12026_ELECTRONICS, tcLevels: tcLevelsForPeak(0.1111) },
   assistDials: F1_ASSIST_DIALS,
   autopilotTc: F1_AUTOPILOT_TC,
+  autopilotAbs: F1_AUTOPILOT_ABS,
   // Three aero trims: Monza/low-drag (~353 km/h DRS), balanced (Spielberg ~324 km/h), Monaco high-downforce (~289 km/h)
   aeroPackagesDeg: { low_downforce: [-3.8, -6.5], balanced: [0, 0], high_downforce: [3.2, 4.8] },
   padLateralMu: 1.78,

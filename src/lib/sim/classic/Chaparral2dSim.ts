@@ -101,14 +101,16 @@ const COMMON = {
   steerRatio: 14.1,
   // The road cars' line where a circuit has one for it, else the GT3's: grip well short of a GT3's
   racingLine: 'road' as const,
-  // Levels index the electronics tables from the most intrusive (12): ABS 6 is the data's 13 %; TC 7 (11.8 %) is the
-  // level nearest its 12 %. No TC or ABS on Pro: the car has neither
+  // Levels index the electronics tables from the most intrusive (12): TC 7 (11.8 %) is the level nearest the data's
+  // 12 %; its 13 % ABS is ABS 5 on the one scale (abs-levels.ts). TC + ABS takes ABS 3, Full ABS 6. No TC or ABS on Pro:
+  // the car has neither
   assistDials: {
     pro: { tcLevel: 0, tc2Level: 6, absLevel: 0 },
-    semi_pro: { tcLevel: 0, tc2Level: 6, absLevel: 6 },
-    assisted: { tcLevel: 10, tc2Level: 9, absLevel: 9 },
+    semi_pro: { tcLevel: 0, tc2Level: 6, absLevel: 3 },
+    assisted: { tcLevel: 10, tc2Level: 9, absLevel: 6 },
   },
   autopilotTc: { semi_pro: 0, assisted: 9 },
+  autopilotAbs: { semi_pro: 6, assisted: 9 },
 };
 
 export const CHAPARRAL_2D_SIM_PROFILE: CarSimProfile = {

@@ -83,15 +83,16 @@ export const MTR_496R_SIM_PROFILE: CarSimProfile = {
   // Fuel flow with the engine's speed: 0.005659 l/s per 1000 rpm flat out, ≈ 0.048 l/s (0.036 kg/s) at 8500 rpm
   // [spec car.ini FUEL CONSUMPTION]
   fuelLPerS1000Rpm: 0.005659,
-  // Levels index the electronics tables from the most intrusive (12); TC 3 (8.5 %) is the level nearest the mod's 9 %,
-  // and ABS 6 holds 12 % slip. Pro starts on the car's own traction control, TC 3, which its data has on by default; no
-  // ABS: the car has none
+  // Levels index the electronics tables from the most intrusive (12); TC 3 (8.5 %) is the level nearest the mod's 9 %.
+  // Pro starts on the car's own traction control, TC 3, which its data has on by default; no ABS: the car has none.
+  // TC + ABS takes ABS 3 and Full ABS 6 (abs-levels.ts)
   assistDials: {
     pro: { tcLevel: 3, tc2Level: 6, absLevel: 0 },
-    semi_pro: { tcLevel: 3, tc2Level: 6, absLevel: 6 },
-    assisted: { tcLevel: 5, tc2Level: 9, absLevel: 9 },
+    semi_pro: { tcLevel: 3, tc2Level: 6, absLevel: 3 },
+    assisted: { tcLevel: 5, tc2Level: 9, absLevel: 6 },
   },
   autopilotTc: { semi_pro: 6, assisted: 9 },
+  autopilotAbs: { semi_pro: 6, assisted: 9 },
   // Light, short-locked and high on downforce: quicker into slow corners (half the grip limit ≈220 ms after the key at
   // 70 km/h instead of ≈283) and gentler at speed, where it answers the quickest of the cars (a 90 ms tap at 250 km/h
   // ≈0.7 g instead of ≈0.96)

@@ -375,8 +375,8 @@ for (const K of CARS) {
     check(`${label}: pad friction 0.70 / 1.00 / 1.00 / 0.70 at 0 / 400 / 600 / 800 °C`, [0.7, 1, 1, 0.7].every((v, i) => Math.abs(pads[i] - v) < 1e-9), pads.map((v) => fmt(v)).join(' / '));
     const dials = K.profile.assistDials!;
     const E = K.profile.electronics!;
-    check(`${label}: pro: no ABS, no TC; semi-pro: the ABS at 13 %; assisted adds a TC`, dials.pro.absLevel === 0 && dials.pro.tcLevel === 0 && dials.semi_pro.tcLevel === 0 &&
-      E.absLevels[12 - dials.semi_pro.absLevel] === 0.13 && dials.assisted.tcLevel > 0, '');
+    check(`${label}: pro: no ABS, no TC; semi-pro: ABS 3, the autopilot the ABS at 13 %; assisted adds a TC`, dials.pro.absLevel === 0 && dials.pro.tcLevel === 0 &&
+      dials.semi_pro.tcLevel === 0 && dials.semi_pro.absLevel === 3 && E.absLevels[12 - K.profile.autopilotAbs!.semi_pro] === 0.13 && dials.assisted.tcLevel > 0, '');
     // The fuel-flow model, burning (the game's sprints run on a fixed load, `SimRealismFlags.fuelUse`)
     const sim = K.make(pad);
     sim.setSimRealism({ ...SIM_REALISM_FLAGS.full, fuelUse: true });

@@ -278,9 +278,10 @@ console.log('\n== Driver aids through the adapter');
 {
   const dials = BMW_M1_PROCAR_SIM_PROFILE.assistDials;
   const E = BMW_M1_PROCAR_SIM_PROFILE.electronics!;
-  // No ABS, no TC on the car [spec electronics.ini PRESENT=0]
-  check('Pro: no ABS, no TC; semi-pro: the ABS at 12 %; assisted adds a TC', dials.pro.absLevel === 0 && dials.pro.tcLevel === 0 && dials.semi_pro.tcLevel === 0 &&
-    E.absLevels[12 - dials.semi_pro.absLevel] === 0.12 && dials.assisted.tcLevel > 0, '');
+  // No ABS, no TC on the car [spec electronics.ini PRESENT=0]. Semi-pro takes ABS 3 on the one scale (abs-levels.ts);
+  // the autopilot keeps the data's 12 %
+  check('Pro: no ABS, no TC; semi-pro: ABS 3, the autopilot the ABS at 12 %; assisted adds a TC', dials.pro.absLevel === 0 && dials.pro.tcLevel === 0 && dials.semi_pro.tcLevel === 0 &&
+    dials.semi_pro.absLevel === 3 && E.absLevels[12 - BMW_M1_PROCAR_SIM_PROFILE.autopilotAbs!.semi_pro] === 0.12 && dials.assisted.tcLevel > 0, '');
   // On a damp road the slicks spin in first at 55 km/h flat out; the assisted TC holds them above its 50 km/h floor
   const damp = { waterMm: 0.3, wetness: wetnessFromWater(0.3), ambientC: 15, rain: 0.3 };
   const exit = (preset: 'pro' | 'assisted') => {
