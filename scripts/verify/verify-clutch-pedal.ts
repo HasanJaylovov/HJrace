@@ -23,7 +23,8 @@ import { DEFAULT_PLAYER_SETTINGS, parsePlayerSettings } from '../../src/lib/sett
 import { resolveActiveClutchBinding } from '../../src/lib/input/bindings';
 import { autoClutch } from '../../src/components/settings/defs';
 import type { SettingsEnv } from '../../src/components/settings/env';
-import type { ControlInputs } from '../../src/types/f1';
+import { VEHICLE_MODEL_IDS, type ControlInputs, type VehicleModelId } from '../../src/types/f1';
+import { TC_CARS } from '../cars/tc-levels-report';
 
 const failures: string[] = [];
 const check = (name: string, ok: boolean, detail: string) => {
@@ -153,6 +154,61 @@ const stalledAgain = liana.telemetry.engineStalled === true;
 liana.autoClutch = true;
 drive(liana, 0.1, { throttle: 0, brake: 1, clutch: 0 });
 check('manual clutch: turning auto-clutch back on recovers stall', stalledAgain && liana.telemetry.engineStalled === false && liana.telemetry.rpm >= 600, `${liana.telemetry.rpm} rpm`);
+
+// Anti-stall (`ClutchData.antiStall`): a paddle-shift car, a torque converter or a centrifugal clutch on the driver's own
+// clutch doesn't stall when it stops in gear, and the pedal still takes up the drive for a launch. The H-pattern cars
+// with a pedal clutch keep the real stall
+console.log('\n== Anti-stall on the manual clutch');
+const ANTI_STALL: VehicleModelId[] = ['amg-gt3', 'bmw-m6-gt3', 'lc-lmdh', 'mtr-496r', 'nissan-r33-jgtc', 'f1-2007', 'lc25', 'lc26', 'f12026-car', 'chaparral-2d', 'chaparral-2d-67', 'ka100'];
+const REAL_STALL: VehicleModelId[] = ['bmw-m1-procar', 'porsche-934-rsr', 'nissan-r32-jtcc', 'vw-scirocco-gtx', 'liana'];
+check('every car is on one side or the other', [...ANTI_STALL, ...REAL_STALL].sort().join() === [...VEHICLE_MODEL_IDS].sort().join(), '');
+const manual = (id: VehicleModelId) => {
+  const sim = standing(() => TC_CARS[id](track));
+  sim.autoGearbox = false;
+  sim.autoClutch = false;
+  return sim;
+};
+for (const id of [...ANTI_STALL, ...REAL_STALL]) {
+  const anti = ANTI_STALL.includes(id);
+  // Away on the clutch (held, revs up, let out), up to speed in first, then braked to a stop in gear, the pedal up
+  const stop = manual(id);
+  drive(stop, 0.6, { throttle: 0.5, clutch: 1 });
+  for (let t = 0; t < 0.8; t += DT) stop.step(DT, { throttle: 0.5, clutch: 1 - t / 0.8 });
+  drive(stop, 2.5, { throttle: 0.6, clutch: 0 });
+  const awayKmh = stop.telemetry.speedKmh;
+  const awayStalled = stop.telemetry.engineStalled;
+  drive(stop, 5, { throttle: 0, brake: 1, clutch: 0 });
+  // Stopped: a car held on full brakes rocks on its springs at a km/h or two
+  const stopped = stop.telemetry.speedKmh < 3;
+  if (anti) {
+    check(
+      `${id}: braked to a stop in gear, pedal up: still running`,
+      !awayStalled && awayKmh > 10 && stopped && !stop.telemetry.engineStalled && stop.telemetry.rpm > 400,
+      `away ${awayKmh.toFixed(1)} km/h, stopped=${stopped}, stalled=${stop.telemetry.engineStalled}, ${Math.round(stop.telemetry.rpm)} rpm`,
+    );
+    // Standing in gear, the pedal up, off the throttle: no stall, and the car stays where it is
+    drive(stop, 3, { throttle: 0, brake: 0, clutch: 0 });
+    check(`${id}: standing in gear off the throttle: running, not creeping`, !stop.telemetry.engineStalled && stop.telemetry.speedKmh < 2, `stalled=${stop.telemetry.engineStalled}, ${stop.telemetry.speedKmh.toFixed(2)} km/h`);
+    // The clutch still matters: held, the car stays put on the throttle; dumped on too few revs it bogs, not stalls
+    const held = manual(id);
+    drive(held, 1.5, { throttle: 0.5, clutch: 1 });
+    const heldKmh = held.telemetry.speedKmh;
+    drive(held, 0.3, { throttle: 0, clutch: 1 });
+    drive(held, 0.3, { throttle: 0.15, clutch: 1 });
+    drive(held, 3, { throttle: 0.15, clutch: 0 });
+    check(
+      `${id}: clutch held on the throttle stays put; dumped on low revs it drives off without a stall`,
+      heldKmh < 1 && !held.telemetry.engineStalled && held.telemetry.speedKmh > 3,
+      `held ${heldKmh.toFixed(2)} km/h, then stalled=${held.telemetry.engineStalled}, ${held.telemetry.speedKmh.toFixed(1)} km/h`,
+    );
+  } else {
+    check(
+      `${id}: braked to a stop in gear, pedal up: stalls (a real pedal clutch)`,
+      !awayStalled && awayKmh > 10 && stopped && stop.telemetry.engineStalled === true,
+      `away ${awayKmh.toFixed(1)} km/h, stalled=${stop.telemetry.engineStalled}, ${Math.round(stop.telemetry.rpm)} rpm`,
+    );
+  }
+}
 
 // Auto-clutch keeps linear (1 - clutch) curve for manual starts; progressive bite-point curve applies only to manualClutch
 const autoLinear = standing(() => createSuzukiLianaSim(track));

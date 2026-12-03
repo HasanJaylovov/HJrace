@@ -465,6 +465,12 @@ export interface ClutchData {
    * its idle. Omitted = the window stays where it is
    */
   launchRpm?: number;
+  /**
+   * The car can't stall when it stops in gear on the driver's own clutch: a paddle-shift car's clutch actuator lets go
+   * before the engine dies (anti-stall), a torque converter or a centrifugal clutch slips. The pedal still takes up the
+   * drive for a launch. Absent (an H-pattern car with a pedal clutch): stopping in gear without the pedal stalls it
+   */
+  antiStall?: boolean;
 }
 
 /** `DifferentialSettingsUnits` */
@@ -1958,6 +1964,7 @@ const F12026_CLUTCH: ClutchData = {
   // Auto-clutch MIN_RPM / MAX_RPM [ref_drivetrain.ini]
   biteRpm: 2800,
   lockRpm: 4000,
+  antiStall: true,
 };
 
 /**

@@ -832,7 +832,7 @@ export const MTR_496R_CONFIG = {
   performanceModes: { PSH: mode('PSH'), RAC: mode('RAC'), BAL: mode('BAL'), LIC: mode('LIC'), CHR: mode('CHR') },
   gearbox: GEARBOX,
   // 1000 Nm clutch; the auto clutch bites at 1800 rpm and closes by 1900 [spec CLUTCH, AUTOCLUTCH]
-  clutch: { maxTorqueNm: 1000, biteRpm: 1800, lockRpm: 1900 },
+  clutch: { maxTorqueNm: 1000, biteRpm: 1800, lockRpm: 1900, antiStall: true },
   // Locking torque = preload + POWER / COAST × input torque [spec DIFFERENTIAL]
   differential: {
     type: 'LSD_Ramp',

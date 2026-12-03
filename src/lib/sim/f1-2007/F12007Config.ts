@@ -1181,7 +1181,7 @@ export const F12007_CONFIG = {
   // 600 Nm clutch; the auto clutch bites at 4500 rpm and closes by 5600 [spec CLUTCH, AUTOCLUTCH]. On the throttle in
   // first it slips at 7000 instead, where the V8 has 156 Nm: 0–100 km/h in 2.8 s (3.0 s closing at 5600); from 7500 up
   // the rears spin up and, without the TC, spin the car [est]
-  clutch: { maxTorqueNm: 600, biteRpm: 4500, lockRpm: 5600, launchRpm: 7000 },
+  clutch: { maxTorqueNm: 600, biteRpm: 4500, lockRpm: 5600, launchRpm: 7000, antiStall: true },
   // Locking torque = preload + POWER / COAST × input torque [spec DIFFERENTIAL]
   differential: {
     type: 'LSD_Ramp',

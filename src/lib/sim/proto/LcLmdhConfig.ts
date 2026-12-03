@@ -872,7 +872,7 @@ const config = (set: GearSet, rearWingDeg: number, frontWingDeg = 0) =>
       minDeploySpeedKmh: 0,
     },
     // [est]: the launch slips the clutch at 4500 rpm
-    clutch: { maxTorqueNm: 1300, biteRpm: 1800, lockRpm: 1900, launchRpm: 4500 },
+    clutch: { maxTorqueNm: 1300, biteRpm: 1800, lockRpm: 1900, launchRpm: 4500, antiStall: true },
     // The spec mechanical plate differential (Art. 9.9) [spec]: six friction faces of μ 0.075, set as the 963 reference
     // sets it [963]: a 56° drive ramp (~30 % drive lock) so the inside rear can turn on the power, a 34.7° coast ramp
     // (~65 % coast lock) holding the rear on the brakes and a lift, and 90 Nm of preload
