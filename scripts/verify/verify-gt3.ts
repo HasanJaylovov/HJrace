@@ -85,12 +85,17 @@ console.log('\n== Straight line (flat ground, ρ 1.06)');
   const b = makeCar();
   b.reset(0, 0, 0, 250 / 3.6);
   let pedalB = 1;
+  let prevSr = 0;
   let peakG = 0;
   const z0 = b.position.z;
   let dist = 0;
   run(b, 10, (c) => {
     const sr = Math.min(...c.wheels.map((w) => w.slipRatio));
-    pedalB = THREE.MathUtils.clamp(pedalB + (sr < -0.13 ? -0.1 : 0.05), 0.2, 1);
+    // Predict slip ~17 ms (2 steps at 120 Hz) ahead across the 15 ms hydraulic lag so the synthetic threshold
+    // driver stays damped instead of entering a bang-bang limit cycle (matches `measureGt3`)
+    const srLead = sr + (sr - prevSr) * 2;
+    prevSr = sr;
+    pedalB = THREE.MathUtils.clamp(pedalB + (srLead < -0.13 ? -0.06 : 0.03), 0.2, 1);
     return { throttle: 0, brake: pedalB, steer: 0 };
   }, (c) => {
     peakG = Math.max(peakG, -c.telemetry.lonG);
@@ -205,17 +210,22 @@ console.log("\n== The GT3's own handling, not the F1's");
   run(car, 0.25, () => ({ throttle: 0, brake: 1, steer: 0 }));
   check('Brake bias stays at 64 % at full pedal', Math.abs(car.dynamicBrakeBias - 0.64) < 1e-6, `${fmt(car.dynamicBrakeBias * 100, 1)} %`);
 
-  // A sliding GT3 sheds rear downforce: the wing sits in the cabin's wake, the splitter in clean air
+  // A sliding GT3 sheds rear downforce: the wing sits in the cabin's wake, the splitter in clean air.
+  // Hold the 10° aerodynamic airflow for 50 ms (~5× the 9.5 ms convective wing lag at 200 km/h) so the unsteady
+  // wake finishes convecting to the rear wing before reading steady-state downforce loss
   const aeroAtYaw = (deg: number) => {
     const c = makeCar();
     c.reset(0, 0, 0, 200 / 3.6);
     run(c, 1, () => ({ throttle: 0.5, brake: 0, steer: 0 }));
-    const speed = c.velocity.length();
-    const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(c.quaternion);
-    const side = new THREE.Vector3(1, 0, 0).applyQuaternion(c.quaternion);
     const r = (deg * Math.PI) / 180;
-    c.velocity.copy(fwd.multiplyScalar(Math.cos(r) * speed).add(side.multiplyScalar(Math.sin(r) * speed)));
-    c.step(DT, { throttle: 0.5, brake: 0, steer: 0 });
+    for (let k = 0; k < 6; k++) {
+      const speed = c.velocity.length();
+      const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(c.quaternion);
+      const side = new THREE.Vector3(1, 0, 0).applyQuaternion(c.quaternion);
+      const airWant = fwd.multiplyScalar(Math.cos(r) * speed).add(side.multiplyScalar(Math.sin(r) * speed));
+      c.windWorld.copy(c.velocity).sub(airWant);
+      c.step(DT, { throttle: 0.5, brake: 0, steer: 0 });
+    }
     const a = c as unknown as { aeroDownN: number; aeroFrontN: number };
     return { front: a.aeroFrontN, rear: a.aeroDownN - a.aeroFrontN };
   };

@@ -480,6 +480,36 @@ console.log('\n== 6. AMG GT3 telemetry braking g stability');
     maxErrPct <= 2.0 && Math.abs(meanDeltaPct) <= 2.0 && m.brakingG.length === GT3_REF.brakingG.length,
     `max tyre-bin err ${fmt(maxErrPct, 2)} %, mean ${fmt(meanOurs, 3)} g (${meanDeltaPct >= 0 ? '+' : ''}${fmt(meanDeltaPct, 2)} % vs 1.950 g)`
   );
+
+  // AMG GT3 ABS on paved run-off (0.92 grip): must stop within 12 % of road distance without wheel lock-up
+  const gt3SurfaceAbs = (surface: 'road' | 'runoff', kmh: number) => {
+    const sim = createAmgGt3Sim(flatTrack);
+    sim.assistPreset = 'semi_pro';
+    const veh = (sim as unknown as { vehicle: VehiclePhysics }).vehicle;
+    (veh as unknown as { ground: FlatGroundQuery }).ground = new FlatGroundQuery(0, surface);
+    sim.teleportToDistance(1000, kmh / 3.6);
+    for (const w of veh.wheels) w.brakeDisc.surfaceTempC = w.brakeDisc.coreTempC = 400;
+    for (let t = 0; t < 0.3; t += DT) sim.step(DT, { throttle: 0, brake: 0 });
+    const s0 = sim.sMeters;
+    let maxLock = 0;
+    for (let t = 0; t < 20 && sim.vxMs > 1; t += DT) {
+      sim.step(DT, { brake: 1 });
+      maxLock = Math.max(maxLock, -Math.min(...sim.telemetry.wheelSlipRatios));
+    }
+    return { distM: sim.sMeters - s0, maxLock };
+  };
+  const r100 = gt3SurfaceAbs('road', 100);
+  const o100 = gt3SurfaceAbs('runoff', 100);
+  const r200 = gt3SurfaceAbs('road', 200);
+  const o200 = gt3SurfaceAbs('runoff', 200);
+  check(
+    'AMG GT3 ABS on paved run-off stops within 12 % of road (100 & 200 km/h, no deep lock)',
+    o100.distM < r100.distM * 1.12 &&
+      o200.distM < r200.distM * 1.12 &&
+      o100.maxLock < 0.3 &&
+      o200.maxLock < 0.3,
+    `100: ${fmt(o100.distM, 1)} vs ${fmt(r100.distM, 1)} m (×${fmt(o100.distM / r100.distM, 3)}, lock ${fmt(o100.maxLock)}); 200: ${fmt(o200.distM, 1)} vs ${fmt(r200.distM, 1)} m (×${fmt(o200.distM / r200.distM, 3)}, lock ${fmt(o200.maxLock)})`
+  );
 }
 
 console.log(failures.length ? `\n${failures.length} check(s) failed: ${failures.join(', ')}` : '\nAll brake hydraulics & dynamic ABS/TC checks passed.');

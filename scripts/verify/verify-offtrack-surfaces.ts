@@ -35,10 +35,15 @@ function brake(cfg: CarPhysicsConfig, s: TrackSurfaceKind, kmh: number): { dist:
   const z0 = car.position.z;
   const v0 = car.speedMs;
   let pedal = 1;
+  let prevSr = 0;
   let t = 0;
   for (; t < 30 && car.speedMs > 1; t += DT) {
     const sr = Math.min(...car.wheels.map((w) => w.slipRatio));
-    pedal = THREE.MathUtils.clamp(pedal + (sr < -0.12 ? -0.06 : 0.03), 0.05, 1);
+    // Predict slip ~17 ms (2 steps at 120 Hz) ahead across the 12–15 ms hydraulic brake lag so the synthetic
+    // threshold driver stays damped on paved run-off instead of entering a lock-up limit cycle
+    const srLead = sr + (sr - prevSr) * 2;
+    prevSr = sr;
+    pedal = THREE.MathUtils.clamp(pedal + (srLead < -0.12 ? -0.06 : 0.03), 0.05, 1);
     car.step(DT, { throttle: 0, brake: pedal, steer: 0 });
   }
   return { dist: Math.abs(car.position.z - z0), g: v0 / t / G };
