@@ -1562,6 +1562,8 @@ export class F12026CarSim implements SimulatorCar {
    * gear with the throttle up, the car goes: moving before the lights go out is the jump start
    */
   public gridHold = false;
+  /** A race is on for this car, whatever its class (`SimulatorCar.inRace`) */
+  public inRace = false;
   /** On the grid hold, the driver has had the clutch in or lifted since it armed (`readyOnGrid`) */
   private gridReady = false;
   /** Rolling-start formation speed limiter (m/s); undefined when inactive */
@@ -2675,6 +2677,9 @@ export class F12026CarSim implements SimulatorCar {
   public step(dtSeconds: number, raw: Partial<ControlInputs>): CarTelemetry {
     if (!Number.isFinite(dtSeconds) || dtSeconds <= 0) return this.telemetry;
     const v = this.vehicle;
+    // The tyres keep a heat history in a race: the race's word for this car, or race control's (every AI car's, a
+    // player's car with overtaking aids)
+    v.inRace = this.inRace || !!this.raceControl?.racing;
     const inputs = {
       throttle: clamp(raw.throttle ?? 0, 0, 1),
       brake: clamp(raw.brake ?? 0, 0, 1),

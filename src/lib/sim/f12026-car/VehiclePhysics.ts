@@ -314,6 +314,21 @@ const WEAR_PER_C_LN = Math.log(1.02);
 const WEAR_TEMP_FACTOR_MIN = 0.5;
 const WEAR_TEMP_FACTOR_MAX = 3;
 /**
+ * Heat history: the grip a tyre's rubber loses for good per √(1000 K·s) run over its grip window's top, and the most
+ * it can lose. Rubber held hot keeps curing, irreversibly and the faster the hotter (post-cure); rFactor 2's tyre model
+ * keeps the same K·s history. No published figure pins the strength (Pirelli: "less peak" after a heat cycle), so it is
+ * set gentle: a GT3 soft run 5–10 °C over its window a whole 20-lap stint loses about 1 %, a tyre kept in its window
+ * nothing. rFactor 2's own F1 table (≈ 0.0099, from 12 °C under its window's top) would cost such a GT3 8 %, and a
+ * blanket-heated tyre (80 °C for 2 h, which Michelin allows) 7 %
+ */
+const HEAT_HISTORY_LOSS_PER_SQRT_KKS = 0.0025;
+const HEAT_HISTORY_MAX_LOSS = 0.08;
+
+/** The grip a tyre band keeps after `hKs` kelvin-seconds over its window's top (1 = none) */
+export function heatHistoryGrip(hKs: number): number {
+  return 1 - Math.min(HEAT_HISTORY_MAX_LOSS, HEAT_HISTORY_LOSS_PER_SQRT_KKS * Math.sqrt(Math.max(0, hKs) / 1000));
+}
+/**
  * A brush tyre's graining / blistering per unit of (slip^gamma × grip × metres rolled × gain × °C outside the grip
  * curve's peak), and the graining worn off per unit of (grip × metres rolled × gain, × slip^gamma where the tread wears
  * it off only as it slides): full graining takes tens of minutes of hard work on a cold tyre
@@ -674,6 +689,13 @@ export interface WheelState {
   bandWear: [number, number, number];
   /** Inner, Middle, Outer grip the wear leaves (the compound's wear curve at each band's wear; derived, 1 = new) */
   bandWearGrip: [number, number, number];
+  /**
+   * Inner, Middle, Outer heat history (K·s): the degrees each band's rubber has run over the grip window's top, × the
+   * time, in a race (`VehiclePhysics.inRace`); a fresh set starts at 0
+   */
+  bandHeatHistoryKs: [number, number, number];
+  /** Inner, Middle, Outer grip the heat history leaves (`heatHistoryGrip`; derived, 1 = none) */
+  bandHeatGrip: [number, number, number];
   /** Localized flat-spot severity (0..1) */
   flatSpotSeverity: number;
   /** Enveloped local radius drop at the current wheel angle from flat-spot wear (m, >= 0) */
@@ -1675,6 +1697,11 @@ export class VehiclePhysics {
   public windWorld = new THREE.Vector3();
   /** Simulation realism (tyre wear, temperature grip, wet severity) */
   public realism: SimRealismFlags = { ...FULL_REALISM };
+  /**
+   * A race is on for this car (its sim sets it every step, from the race's word and race control's): only then do its
+   * tyres keep a heat history (`WheelState.bandHeatHistoryKs`)
+   */
+  public inRace = false;
 
   private ground: GroundQuery;
   private readonly axles: [AxleRuntime, AxleRuntime];
@@ -2119,6 +2146,8 @@ export class VehiclePhysics {
         wear: 0,
         bandWear: [0, 0, 0],
         bandWearGrip: [1, 1, 1],
+        bandHeatHistoryKs: [0, 0, 0],
+        bandHeatGrip: [1, 1, 1],
         flatSpotSeverity: 0,
         flatSpotRadiusDropM: 0,
         grainLevel: 0,
@@ -2866,6 +2895,7 @@ export class VehiclePhysics {
         w.circumferentialWear.every(fin) &&
         fin(w.wear) &&
         w.bandWear.every(fin) &&
+        w.bandHeatHistoryKs.every(fin) &&
         fin(w.flatSpotSeverity) &&
         fin(w.grainLevel) &&
         fin(w.blisterLevel) &&
@@ -3012,6 +3042,8 @@ export class VehiclePhysics {
       w.wear = 0;
       w.bandWear = [0, 0, 0];
       w.bandWearGrip = [1, 1, 1];
+      w.bandHeatHistoryKs = [0, 0, 0];
+      w.bandHeatGrip = [1, 1, 1];
       w.flatSpotSeverity = 0;
       w.flatSpotRadiusDropM = 0;
       w.grainLevel = 0;
@@ -3975,11 +4007,13 @@ export class VehiclePhysics {
         // A brush tyre's graining softens it (below, at the peak slip) rather than costing grip; its blisters cost up to
         // a sixth of the grip
         const treadGrip = tyre.brush ? 1 / (1 + 0.2 * w.blisterLevel) : (1 - 0.08 * w.grainLevel) * (1 - 0.12 * w.blisterLevel);
-        // Wear: each band's own (the compound's curve against the distance its tread has slid, else the generic curve),
-        // weighted by the share of the contact pressure it carries now: a cambered tyre's worn inner band costs most
+        // Wear and heat history: each band's own (the compound's curve against the distance its tread has slid, else the
+        // generic curve; the grip its rubber lost for good running over its window), weighted by the share of the contact
+        // pressure it carries now: a cambered tyre's worn, overheated inner band costs most
         const wg = w.bandWearGrip;
-        const wearGrip = sh[0] * wg[0] + sh[1] * wg[1] + sh[2] * wg[2];
-        const degradation = wearGrip * treadGrip * (1 - 0.18 * w.dirtyLevel) * (1 - 0.05 * w.flatSpotSeverity);
+        const hg = w.bandHeatGrip;
+        const lifeGrip = sh[0] * wg[0] * hg[0] + sh[1] * wg[1] * hg[1] + sh[2] * wg[2] * hg[2];
+        const degradation = lifeGrip * treadGrip * (1 - 0.18 * w.dirtyLevel) * (1 - 0.05 * w.flatSpotSeverity);
         // Water: the tyre's response (film lubrication, aquaplaning past what its tread clears at this speed) and the
         // surface's (painted kerbs and grass go slicker than the asphalt in the same water)
         const severity = this.realism.wetSeverity;
@@ -6053,6 +6087,21 @@ export class VehiclePhysics {
         wearDelta += d / 3;
       }
       w.wear = (w.bandWear[0] + w.bandWear[1] + w.bandWear[2]) / 3;
+      // Heat history: rubber run over its window's top keeps curing (its softening oils driven off) and loses a little
+      // grip for good, the loss growing as the square root of the degrees × seconds it spent over it (`heatHistoryGrip`).
+      // In a race only, so a hot lap, practice or a time trial (a fresh set, a few laps) drives as it did; a fresh set
+      // starts clean (`setTyreBlanketState`), a stop without a tyre change keeps it
+      if (this.inRace && this.realism.tyreWearScale > 0) {
+        const topC = wearRt.peakWindowC[1];
+        for (let b = 0; b < 3; b++) {
+          const gripTempC = w.bandCarcassTempsC[b] + gripSurfShare * (w.bandTempsC[b] - w.bandCarcassTempsC[b]);
+          if (gripTempC > topC) {
+            const hKs = w.bandHeatHistoryKs[b] + (gripTempC - topC) * dt;
+            w.bandHeatHistoryKs[b] = hKs;
+            w.bandHeatGrip[b] = heatHistoryGrip(hKs);
+          }
+        }
+      }
       const numSec = w.circumferentialWear.length;
       const rimSpeed = Math.abs(w.omega * w.rollingRadius);
       const sec = (((Math.floor((w.rotationRad / (2 * Math.PI)) * numSec) % numSec) + numSec) % numSec);
