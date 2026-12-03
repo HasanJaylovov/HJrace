@@ -325,8 +325,7 @@
   "pauseMenu": {
     "tabs": {
       "label": "Sections",
-      "session": "Session",
-      "hud": "HUD",
+      "quick": "Paramètres rapides",
       "conditions": "Conditions",
       "garage": "Garage",
       "corners": "Virages",
@@ -348,21 +347,14 @@
       "endQualifying": "Terminer les qualifications",
       "endingQualifying": "Établissement de la grille…",
       "watchReplay": "Voir le replay",
-      "skipTrack": "Piste suivante",
-      "nowPlaying": "{title}, {composer}",
       "enterVr": "Entrer en VR",
-      "fullScreen": "Plein écran",
-      "leaveFullScreen": "Quitter le plein écran",
-      "fullScreenEsc": "Esc met toujours en pause ; maintenez Esc pour quitter le plein écran",
-      "recentreTilt": "Recentrer l’inclinaison",
-      "recentreTiltHint": "Tenez l’écran comme en conduisant, puis touchez",
-      "recentred": "Enregistrée comme position tout droit",
-      "noTilt": "Aucune mesure d’inclinaison. Vérifiez l’accès au mouvement",
       "settings": "Paramètres",
       "mainMenu": "Menu principal",
       "switchToUltra": "Passer en Ultra maintenant",
       "leaveUltra": "Quitter Ultra maintenant",
-      "switchRestarts": "La session redémarre"
+      "switchRestarts": "La session redémarre",
+      "raceTheAi": "Courir contre l’IA",
+      "raceSettings": "Paramètres de course"
     },
     "prompts": {
       "move": "Déplacer",
@@ -383,25 +375,34 @@
       "leavesRoom": "Quitte le salon en cours.",
       "endsSession": "Met fin à la session en cours."
     },
-    "session": {
-      "title": "Session",
-      "autopilot": "Pilote automatique",
-      "key": "Touche {key}",
+    "quick": {
       "camera": "Caméra",
+      "cameraSettings": "Paramètres de caméra",
       "cameraView": "Vue de la caméra",
       "cycle": "Changer : {key}",
+      "otherCameras": "Caméras libre et TV",
+      "otherCamerasHint": "Touches {free} et {tv}",
       "freeCamera": "Caméra libre",
-      "freeCameraHint": "Touche {key} · Glisser pour regarder, WASD pour voler, Q/E pour la hauteur",
-      "freeCameraButton": "Caméra libre",
       "exitFreeCamera": "Quitter caméra libre",
       "tv": "TV piste",
-      "tvHint": "Touche {key} · Caméras de diffusion en bord de piste",
-      "tvButton": "TV piste",
-      "exitTv": "Quitter TV"
-    },
-    "hud": {
-      "title": "Disposition du HUD",
-      "settings": "Paramètres du HUD"
+      "exitTv": "Quitter TV",
+      "view": "Affichage",
+      "hudSettings": "Paramètres du HUD",
+      "hudLayout": "Disposition du HUD",
+      "autopilot": "Pilote automatique",
+      "key": "Touche {key}",
+      "keyboardMouse": "Clavier et souris",
+      "recentreTilt": "Recentrer l’inclinaison",
+      "recentreTiltHint": "Tenez l’écran comme en conduisant, puis touchez",
+      "recentred": "Enregistrée comme position tout droit",
+      "noTilt": "Aucune mesure d’inclinaison. Vérifiez l’accès au mouvement",
+      "audioSettings": "Paramètres audio",
+      "nowPlaying": "En cours de lecture",
+      "track": "{title}, {composer}",
+      "skipTrack": "Piste suivante",
+      "graphicsSettings": "Paramètres graphiques",
+      "fullScreen": "Plein écran",
+      "fullScreenEsc": "Esc met toujours en pause ; maintenez Esc pour quitter le plein écran"
     },
     "corners": {
       "title": "Virages",

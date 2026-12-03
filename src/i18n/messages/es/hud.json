@@ -325,8 +325,7 @@
   "pauseMenu": {
     "tabs": {
       "label": "Secciones",
-      "session": "Sesión",
-      "hud": "HUD",
+      "quick": "Ajustes rápidos",
       "conditions": "Condiciones",
       "garage": "Garaje",
       "corners": "Curvas",
@@ -348,21 +347,14 @@
       "endQualifying": "Terminar clasificación",
       "endingQualifying": "Definiendo la parrilla…",
       "watchReplay": "Ver repetición",
-      "skipTrack": "Saltar tema",
-      "nowPlaying": "{title}, {composer}",
       "enterVr": "Entrar en VR",
-      "fullScreen": "Pantalla completa",
-      "leaveFullScreen": "Salir de pantalla completa",
-      "fullScreenEsc": "Esc sigue pausando; mantén Esc para salir de la pantalla completa",
-      "recentreTilt": "Recentrar inclinación",
-      "recentreTiltHint": "Sujeta la pantalla como al conducir y toca",
-      "recentred": "Guardada como posición recta",
-      "noTilt": "Sin lectura de inclinación. Revisa el acceso al movimiento",
       "settings": "Ajustes",
       "mainMenu": "Menú principal",
       "switchToUltra": "Cambiar a Ultra ahora",
       "leaveUltra": "Salir de Ultra ahora",
-      "switchRestarts": "La sesión se reinicia"
+      "switchRestarts": "La sesión se reinicia",
+      "raceTheAi": "Correr contra la IA",
+      "raceSettings": "Ajustes de carrera"
     },
     "prompts": {
       "move": "Mover",
@@ -383,25 +375,34 @@
       "leavesRoom": "Abandona la sala actual.",
       "endsSession": "Termina la sesión actual."
     },
-    "session": {
-      "title": "Sesión",
-      "autopilot": "Piloto automático",
-      "key": "Tecla {key}",
+    "quick": {
       "camera": "Cámara",
+      "cameraSettings": "Ajustes de cámara",
       "cameraView": "Vista de cámara",
       "cycle": "Alternar: {key}",
+      "otherCameras": "Cámara libre y TV",
+      "otherCamerasHint": "Teclas {free} y {tv}",
       "freeCamera": "Cámara libre",
-      "freeCameraHint": "Tecla {key} · Arrastra para mirar, WASD para volar, Q/E para la altura",
-      "freeCameraButton": "Cámara libre",
       "exitFreeCamera": "Salir de cámara libre",
       "tv": "TV de pista",
-      "tvHint": "Tecla {key} · Cámaras de transmisión junto a la pista",
-      "tvButton": "TV de pista",
-      "exitTv": "Salir de TV"
-    },
-    "hud": {
-      "title": "Diseño del HUD",
-      "settings": "Ajustes del HUD"
+      "exitTv": "Salir de TV",
+      "view": "Pantalla",
+      "hudSettings": "Ajustes del HUD",
+      "hudLayout": "Diseño del HUD",
+      "autopilot": "Piloto automático",
+      "key": "Tecla {key}",
+      "keyboardMouse": "Teclado y ratón",
+      "recentreTilt": "Recentrar inclinación",
+      "recentreTiltHint": "Sujeta la pantalla como al conducir y toca",
+      "recentred": "Guardada como posición recta",
+      "noTilt": "Sin lectura de inclinación. Revisa el acceso al movimiento",
+      "audioSettings": "Ajustes de audio",
+      "nowPlaying": "Sonando ahora",
+      "track": "{title}, {composer}",
+      "skipTrack": "Saltar tema",
+      "graphicsSettings": "Ajustes gráficos",
+      "fullScreen": "Pantalla completa",
+      "fullScreenEsc": "Esc sigue pausando; mantén Esc para salir de la pantalla completa"
     },
     "corners": {
       "title": "Curvas",

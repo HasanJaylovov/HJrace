@@ -325,8 +325,7 @@
   "pauseMenu": {
     "tabs": {
       "label": "Sezioni",
-      "session": "Sessione",
-      "hud": "HUD",
+      "quick": "Impostazioni rapide",
       "conditions": "Condizioni",
       "garage": "Garage",
       "corners": "Curve",
@@ -348,21 +347,14 @@
       "endQualifying": "Termina la qualifica",
       "endingQualifying": "Definizione della griglia…",
       "watchReplay": "Guarda il replay",
-      "skipTrack": "Salta brano",
-      "nowPlaying": "{title}, {composer}",
       "enterVr": "Entra in VR",
-      "fullScreen": "Schermo intero",
-      "leaveFullScreen": "Esci da schermo intero",
-      "fullScreenEsc": "Esc mette ancora in pausa; tieni premuto Esc per uscire dallo schermo intero",
-      "recentreTilt": "Ricentra inclinazione",
-      "recentreTiltHint": "Tieni lo schermo come quando guidi, poi tocca",
-      "recentred": "Salvata come posizione dritta",
-      "noTilt": "Nessuna lettura dell’inclinazione. Controlla l’accesso al movimento",
       "settings": "Impostazioni",
       "mainMenu": "Menu principale",
       "switchToUltra": "Passa a Ultra ora",
       "leaveUltra": "Esci da Ultra ora",
-      "switchRestarts": "La sessione riparte"
+      "switchRestarts": "La sessione riparte",
+      "raceTheAi": "Gareggia contro l’IA",
+      "raceSettings": "Impostazioni gara"
     },
     "prompts": {
       "move": "Muovi",
@@ -383,25 +375,34 @@
       "leavesRoom": "Abbandona la stanza in corso.",
       "endsSession": "Termina la sessione in corso."
     },
-    "session": {
-      "title": "Sessione",
-      "autopilot": "Pilota automatico",
-      "key": "Tasto {key}",
+    "quick": {
       "camera": "Camera",
+      "cameraSettings": "Impostazioni camera",
       "cameraView": "Vista camera",
       "cycle": "Cambia: {key}",
+      "otherCameras": "Camera libera e TV",
+      "otherCamerasHint": "Tasti {free} e {tv}",
       "freeCamera": "Camera libera",
-      "freeCameraHint": "Tasto {key} · Trascina per guardare, WASD per volare, Q/E per l’altezza",
-      "freeCameraButton": "Camera libera",
       "exitFreeCamera": "Chiudi camera libera",
       "tv": "TV a bordo pista",
-      "tvHint": "Tasto {key} · Telecamere TV a bordo pista",
-      "tvButton": "TV a bordo pista",
-      "exitTv": "Chiudi TV"
-    },
-    "hud": {
-      "title": "Layout HUD",
-      "settings": "Impostazioni HUD"
+      "exitTv": "Chiudi TV",
+      "view": "Visualizzazione",
+      "hudSettings": "Impostazioni HUD",
+      "hudLayout": "Layout HUD",
+      "autopilot": "Pilota automatico",
+      "key": "Tasto {key}",
+      "keyboardMouse": "Tastiera e mouse",
+      "recentreTilt": "Ricentra inclinazione",
+      "recentreTiltHint": "Tieni lo schermo come quando guidi, poi tocca",
+      "recentred": "Salvata come posizione dritta",
+      "noTilt": "Nessuna lettura dell’inclinazione. Controlla l’accesso al movimento",
+      "audioSettings": "Impostazioni audio",
+      "nowPlaying": "In riproduzione",
+      "track": "{title}, {composer}",
+      "skipTrack": "Salta brano",
+      "graphicsSettings": "Impostazioni grafiche",
+      "fullScreen": "Schermo intero",
+      "fullScreenEsc": "Esc mette ancora in pausa; tieni premuto Esc per uscire dallo schermo intero"
     },
     "corners": {
       "title": "Curve",

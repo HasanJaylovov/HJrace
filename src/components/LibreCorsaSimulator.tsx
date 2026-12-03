@@ -3531,6 +3531,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       {phase === "driving" || hudEditing ? (
         <F1TelemetryHud
           {...menuProps}
+          settingsEnv={settingsEnv}
           tyreCompounds={carTyreCompounds(menuProps.vehicleModel)}
           telemetrySource={telemetrySource}
           hudEditor={hudEditing ? { onClose: () => setHudEditing(false) } : null}

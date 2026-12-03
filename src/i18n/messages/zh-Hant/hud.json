@@ -325,8 +325,7 @@
   "pauseMenu": {
     "tabs": {
       "label": "選單分頁",
-      "session": "賽程",
-      "hud": "HUD",
+      "quick": "快速設定",
       "conditions": "賽道條件",
       "garage": "車庫",
       "corners": "彎道",
@@ -348,21 +347,14 @@
       "endQualifying": "結束排位賽",
       "endingQualifying": "正在決定起跑排位……",
       "watchReplay": "觀看重播",
-      "skipTrack": "跳至下一首",
-      "nowPlaying": "{title}，{composer}",
       "enterVr": "進入 VR",
-      "fullScreen": "全螢幕",
-      "leaveFullScreen": "離開全螢幕",
-      "fullScreenEsc": "Esc 仍可暫停；長按 Esc 離開全螢幕",
-      "recentreTilt": "重新置中傾斜角度",
-      "recentreTiltHint": "以駕駛時的姿勢拿著螢幕，再點一下",
-      "recentred": "已儲存為直行位置",
-      "noTilt": "未讀到傾斜角度。請檢查動態感測存取權限",
       "settings": "設定",
       "mainMenu": "主選單",
       "switchToUltra": "立即切換至極致",
       "leaveUltra": "立即離開極致",
-      "switchRestarts": "這次駕駛會重新開始"
+      "switchRestarts": "這次駕駛會重新開始",
+      "raceTheAi": "與 AI 比賽",
+      "raceSettings": "賽事設定"
     },
     "prompts": {
       "move": "移動",
@@ -383,25 +375,34 @@
       "leavesRoom": "這會離開目前的房間。",
       "endsSession": "這會結束目前的駕駛賽程。"
     },
-    "session": {
-      "title": "賽程",
-      "autopilot": "自動駕駛",
-      "key": "按鍵 {key}",
+    "quick": {
       "camera": "視角",
+      "cameraSettings": "視角設定",
       "cameraView": "視角切換",
       "cycle": "循環切換：{key}",
+      "otherCameras": "自由與轉播視角",
+      "otherCamerasHint": "按鍵 {free} 和 {tv}",
       "freeCamera": "自由視角",
-      "freeCameraHint": "按鍵 {key} · 拖曳轉向、WASD 移動、Q/E 升降",
-      "freeCameraButton": "自由視角",
       "exitFreeCamera": "離開自由視角",
       "tv": "場邊轉播視角",
-      "tvHint": "按鍵 {key} · 賽道旁的轉播鏡頭",
-      "tvButton": "場邊轉播視角",
-      "exitTv": "離開轉播視角"
-    },
-    "hud": {
-      "title": "HUD 配置",
-      "settings": "HUD 設定"
+      "exitTv": "離開轉播視角",
+      "view": "顯示",
+      "hudSettings": "HUD 設定",
+      "hudLayout": "HUD 配置",
+      "autopilot": "自動駕駛",
+      "key": "按鍵 {key}",
+      "keyboardMouse": "鍵盤與滑鼠",
+      "recentreTilt": "重新置中傾斜角度",
+      "recentreTiltHint": "以駕駛時的姿勢拿著螢幕，再點一下",
+      "recentred": "已儲存為直行位置",
+      "noTilt": "未讀到傾斜角度。請檢查動態感測存取權限",
+      "audioSettings": "音訊設定",
+      "nowPlaying": "正在播放",
+      "track": "{title}，{composer}",
+      "skipTrack": "跳至下一首",
+      "graphicsSettings": "畫面設定",
+      "fullScreen": "全螢幕",
+      "fullScreenEsc": "Esc 仍可暫停；長按 Esc 離開全螢幕"
     },
     "corners": {
       "title": "彎道",
