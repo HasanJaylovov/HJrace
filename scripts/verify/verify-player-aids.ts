@@ -10,6 +10,7 @@
  *   Intermediate, and not once the player set a TC level. The levels hold across the thresholds (no flicker).
  * - The AI's own TC is not touched: the autopilot's table and dials stay as they were.
  */
+import { ABS_SCALE } from "../../src/lib/sim/abs-levels";
 import { createFlatTestTrack } from "../lib/flat-track";
 import { VEHICLE_MODEL_IDS, type AssistPreset, type VehicleModelId } from "../../src/types/f1";
 import type { AidDials, F12026CarSim } from "../../src/lib/sim/f12026-car/F12026CarSim";
@@ -65,6 +66,7 @@ console.log("== Saved levels per car and preset");
   check("a later change keeps the dials saved before", got?.tcLevel === 5 && got?.absLevel === 7, JSON.stringify(got));
   check("another preset and another car have none", loadAidLevels("amg-gt3", "pro") === null && loadAidLevels("bmw-m6-gt3", "semi_pro") === null);
   check("on the TC scale in storage", JSON.parse(store.get("lc.garage.aids.amg-gt3")!).tcScale === TC_SCALE);
+  check("on the ABS scale in storage", JSON.parse(store.get("lc.garage.aids.amg-gt3")!).absScale === ABS_SCALE);
   saveAidLevels("amg-gt3", "semi_pro", { tcLevel: 40, tc2Level: 0 });
   const clamped = loadAidLevels("amg-gt3", "semi_pro");
   check("levels held in range (TC 0-12, TC2 1-12)", clamped?.tcLevel === 12 && clamped?.tc2Level === 1, JSON.stringify(clamped));
@@ -85,7 +87,9 @@ console.log("\n== Through a drive (the session's calls, on the real cars)");
   let car = make("amg-gt3", "semi_pro");
   aids.onCar(car, "amg-gt3");
   const preset = levels(car);
-  check("a car with nothing saved starts on its preset's levels", preset.tc === 3 && preset.abs === 9, JSON.stringify(preset));
+  // Intermediate's own levels on the AMG (TC 3, ABS 3 since ABS went on one scale), as a fresh car of it has them
+  const fresh = levels(make("amg-gt3", "semi_pro"));
+  check("a car with nothing saved starts on its preset's levels", preset.tc === fresh.tc && preset.abs === fresh.abs && preset.tc === 3, JSON.stringify(preset));
   car.setLiveTuner({ tcLevel: 6 });
   aids.onPlayer(car, { tcLevel: 6 });
   car.setLiveTuner({ absLevel: 4 });
@@ -104,10 +108,10 @@ console.log("\n== Through a drive (the session's calls, on the real cars)");
   car.assistPreset = "semi_pro";
   aids.onPreset(car);
   const reset = levels(car);
-  check("choosing a preset resets to its levels", reset.tc === 3 && reset.abs === 9, JSON.stringify(reset));
+  check("choosing a preset resets to its levels", reset.tc === fresh.tc && reset.abs === fresh.abs, JSON.stringify(reset));
   car = make("amg-gt3", "semi_pro");
   aids.onCar(car, "amg-gt3");
-  check("and the next car starts on them too", levels(car).tc === 3 && levels(car).abs === 9, JSON.stringify(levels(car)));
+  check("and the next car starts on them too", levels(car).tc === fresh.tc && levels(car).abs === fresh.abs, JSON.stringify(levels(car)));
   presetChosen("amg-gt3", "semi_pro", "semi_pro");
   check("choosing the preset already on changes nothing", loadAidLevels("amg-gt3", "semi_pro") === null);
   // ABS on a class that bans it outside Assisted stays 0 when its saved level comes back
@@ -129,6 +133,7 @@ check(
   WET_TC_DAMP >= 5 && WET_TC_DAMP <= 7 && WET_TC_RAIN >= 8 && WET_TC_RAIN <= 12 && TC_LEVEL_PEAK_SHARE.length === 12,
 );
 check("only Intermediate, only a car with no TC on it", presetGivesWetTc("semi_pro", 0) && !presetGivesWetTc("pro", 0) && !presetGivesWetTc("assisted", 0) && !presetGivesWetTc("semi_pro", 3));
+check("never the kart, which has no TC to switch on", presetGivesWetTc("semi_pro", 0, "bmw-m1-procar") && !presetGivesWetTc("semi_pro", 0, "ka100"));
 
 const noTc: VehicleModelId[] = [];
 const withTc: VehicleModelId[] = [];
@@ -152,7 +157,9 @@ for (const id of VEHICLE_MODEL_IDS) {
   tick(0.02);
   const dried = car.getLiveTunerState().tcLevel;
   const apAfter = JSON.stringify(c.autopilotDials());
-  if (dryTc === 0) {
+  if (dryTc === 0 && id === "ka100") {
+    check(`${id}: no wet TC on a kart (dry ${dry}, wet ${damp}, rain ${rain}, dried ${dried})`, dry === 0 && damp === 0 && rain === 0 && dried === 0);
+  } else if (dryTc === 0) {
     check(`${id}: Intermediate's wet TC (dry ${dry}, wet ${damp}, rain ${rain}, dried ${dried})`, dry === 0 && damp === WET_TC_DAMP && rain === WET_TC_RAIN && dried === 0);
   } else {
     check(`${id}: has TC on Intermediate (${dryTc}): left as it is in the wet`, dry === dryTc && damp === dryTc && rain === dryTc && dried === dryTc);

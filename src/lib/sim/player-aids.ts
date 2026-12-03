@@ -7,7 +7,7 @@
  *   preset's own the next time the car is made or put on that preset. Only the dials the player touched are kept, so
  *   the others stay the preset's. Choosing a preset in Settings resets the car to that preset's levels
  *   (`forgetAidLevels`).
- * - Wet TC: a car whose Intermediate TC is off (the classics, the road cars, the kart: no TC of their own) gets a TC
+ * - Wet TC: a car whose Intermediate TC is off (the classics and the road cars: no TC of their own) gets a TC
  *   level on the one scale (tc-levels.ts) on Intermediate once the track is wet, and off again once it has dried, until
  *   the player sets a TC level of their own for it. Pro keeps the real car's aids.
  *
@@ -15,6 +15,7 @@
  */
 import type { AssistPreset, LiveTunerPatch, LiveTunerState, VehicleModelId } from "@/types/f1";
 import { TC_SCALE, tcLevelOnScale } from "./tc-levels";
+import { ABS_SCALE, absLevelOnScale } from "./abs-levels";
 import { FULL_WETS_MM, lowGripCall } from "./wet-tyres";
 
 /** The aid dials the player sets and the preset puts on a car */
@@ -22,9 +23,10 @@ export const AID_DIALS = ["tcLevel", "tc2Level", "tcSlipAngleLevel", "absLevel"]
 export type AidDial = (typeof AID_DIALS)[number];
 export type AidLevels = Partial<Record<AidDial, number>>;
 
-/** What one car's file keeps: the TC scale its levels are on, and the levels per assist preset */
+/** What one car's file keeps: the TC and ABS scales its levels are on, and the levels per assist preset */
 interface SavedAids {
   tcScale: number;
+  absScale: number;
   presets: Partial<Record<AssistPreset, AidLevels>>;
 }
 
@@ -37,12 +39,15 @@ function dialLevel(dial: AidDial, value: unknown): number | undefined {
   return Math.max(dial === "tc2Level" ? 1 : 0, Math.min(12, Math.round(value)));
 }
 
-/** A car's saved levels from storage, each preset's dials in range and its TC on this scale; null with none */
+/**
+ * A car's saved levels from storage, each preset's dials in range and its TC and ABS on these scales; null with none. A
+ * file without `absScale` is on this ABS scale: the file came after it (both arrived on 4 Dec 2026)
+ */
 export function parseSavedAids(vehicle: VehicleModelId, raw: unknown): SavedAids | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   const r = raw as Record<string, unknown>;
   const presets = r.presets && typeof r.presets === "object" && !Array.isArray(r.presets) ? (r.presets as Record<string, unknown>) : {};
-  const out: SavedAids = { tcScale: TC_SCALE, presets: {} };
+  const out: SavedAids = { tcScale: TC_SCALE, absScale: ABS_SCALE, presets: {} };
   for (const preset of ASSIST_PRESETS) {
     const p = presets[preset];
     if (!p || typeof p !== "object" || Array.isArray(p)) continue;
@@ -50,7 +55,8 @@ export function parseSavedAids(vehicle: VehicleModelId, raw: unknown): SavedAids
     for (const dial of AID_DIALS) {
       const v = dialLevel(dial, (p as Record<string, unknown>)[dial]);
       if (v === undefined) continue;
-      levels[dial] = dial === "tcLevel" ? tcLevelOnScale(vehicle, v, r.tcScale) : v;
+      levels[dial] =
+        dial === "tcLevel" ? tcLevelOnScale(vehicle, v, r.tcScale) : dial === "absLevel" ? absLevelOnScale(vehicle, v, r.absScale ?? ABS_SCALE) : v;
     }
     if (Object.keys(levels).length > 0) out.presets[preset] = levels;
   }
@@ -84,13 +90,13 @@ export function loadAidLevels(vehicle: VehicleModelId, preset: AssistPreset): Ai
 
 /** Keeps `levels` (only the dials given) on top of what was saved for `vehicle` on `preset` */
 export function saveAidLevels(vehicle: VehicleModelId, preset: AssistPreset, levels: AidLevels): void {
-  const saved = readSaved(vehicle) ?? { tcScale: TC_SCALE, presets: {} };
+  const saved = readSaved(vehicle) ?? { tcScale: TC_SCALE, absScale: ABS_SCALE, presets: {} };
   const next: AidLevels = { ...saved.presets[preset] };
   for (const dial of AID_DIALS) {
     const v = dialLevel(dial, levels[dial]);
     if (v !== undefined) next[dial] = v;
   }
-  writeSaved(vehicle, { tcScale: TC_SCALE, presets: { ...saved.presets, [preset]: next } });
+  writeSaved(vehicle, { tcScale: TC_SCALE, absScale: ABS_SCALE, presets: { ...saved.presets, [preset]: next } });
 }
 
 /** Drops what was saved for `vehicle` on `preset`: the car takes that preset's own levels (the player chose it) */
@@ -99,7 +105,7 @@ export function forgetAidLevels(vehicle: VehicleModelId, preset: AssistPreset): 
   if (!saved?.presets[preset]) return;
   const presets = { ...saved.presets };
   delete presets[preset];
-  writeSaved(vehicle, { tcScale: TC_SCALE, presets });
+  writeSaved(vehicle, { tcScale: TC_SCALE, absScale: ABS_SCALE, presets });
 }
 
 /**
@@ -136,9 +142,12 @@ export function presetWetTc(lineWaterMm: number, last: number): number {
   return rain ? WET_TC_RAIN : WET_TC_DAMP;
 }
 
-/** Whether the preset gives wet TC: Intermediate, on a car whose Intermediate TC is off (none of its own) */
-export function presetGivesWetTc(preset: AssistPreset, presetTcLevel: number): boolean {
-  return preset === "semi_pro" && presetTcLevel === 0;
+/** Cars the wet TC leaves alone though they have no TC of their own: a kart has none to switch on */
+const NO_WET_TC: ReadonlySet<VehicleModelId> = new Set<VehicleModelId>(["ka100"]);
+
+/** Whether the preset gives wet TC: Intermediate, on a car whose Intermediate TC is off (none of its own), not a kart */
+export function presetGivesWetTc(preset: AssistPreset, presetTcLevel: number, vehicle?: VehicleModelId | null): boolean {
+  return preset === "semi_pro" && presetTcLevel === 0 && !(vehicle && NO_WET_TC.has(vehicle));
 }
 
 /** The car as these levels need it: the player's own, or its worker stand-in */
@@ -194,7 +203,7 @@ export class PlayerAidLevels {
 
   /** Each frame: on Intermediate, a car with no TC of its own gets the preset's wet TC while the track is wet */
   tick(car: AidCar, lineWaterMm: number, nowMs: number): void {
-    if (this.ownTc || !presetGivesWetTc(this.preset, this.presetTc)) return;
+    if (this.ownTc || !presetGivesWetTc(this.preset, this.presetTc, this.vehicle)) return;
     if (nowMs - this.lastCheckMs < WET_CHECK_MS) return;
     this.lastCheckMs = nowMs;
     this.wetTc = presetWetTc(lineWaterMm, this.wetTc);
